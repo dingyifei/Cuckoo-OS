@@ -138,7 +138,7 @@ def main():
     release21=releases['c27'];c27=pp.package_spec(release21);stock21=pp.package_spec(release21,'STOCK-1.0.6.11');c21_zip=zip_of(c27)
     assert [p['label'] for p in release21['packages']]==['TMG18','STOCK-1.0.6.11'] and [p['kind'] for p in pp.packages(release21)]==['TMG','STOCK']
     assert (c27['firmware'],c27['stockBase'],release21['hosts'],c27['acceptCurrent'])==('TMG18','1.0.6.11',['1021-full'],['1.0.5.12','1.0.6.11'])
-    assert (c27['zip']['bytes'],c27['zip']['sha256'])==(9564004,'ba0c69eb5267338f32cd28cd863bbb3cf748e9f537e88acff8a9fe4ffa446894')
+    assert (c27['zip']['bytes'],c27['zip']['sha256'])==(9564003,'8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5')
     assert (stock21['stockBase'],stock21['acceptCurrent'])==('1.0.6.11',['1.0.5.12','1.0.6.11'])
     assert (stock21['zip']['bytes'],stock21['zip']['sha256'])==(9447267,'5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e')
     stock21_zip=zip_of(stock21);assert stock21_zip.read_bytes()==stock1611.read_bytes()

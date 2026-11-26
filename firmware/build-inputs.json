@@ -334,7 +334,7 @@
   "editCount": 33,
   "moduleBytes": 191420,
   "moduleVA": "0x10929204",
-  "moduleSHA256": "7cf4bfad8ce1a5757ad9c5f176be7c5aa1f117c6e44fe7e1ddc4a6f6c91ffa3f",
+  "moduleSHA256": "4cd51228c8e04b350822a082a6d6169893b80e23116c893e1c5557f78d0e17fe",
   "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
   "stockBase": "1.0.6.11",
   "stockMembers": {
@@ -366,9 +366,9 @@
   },
   "APBytes": 8158664,
   "archive": {
-    "bytes": 9564004,
-    "sha256": "ba0c69eb5267338f32cd28cd863bbb3cf748e9f537e88acff8a9fe4ffa446894",
-    "md5": "4db3ca02b255bf58c368fb6f120a0600"
+    "bytes": 9564003,
+    "sha256": "8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5",
+    "md5": "6e8538d7a1de49c16f0e58b3ee8422c8"
   },
   "sources": [
     {
@@ -605,11 +605,11 @@
     },
     {
       "source": "battery-v1/battery_service.c",
-      "sha256": "28b2c18631908f557a8b183aff6ebece16f36be3ae2826bab7da09343a7762f1"
+      "sha256": "efa9e3bcc4ea03b7859aa846f0498bdd56726f57943f44c5efeb6d950af83533"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
-  "APSHA256": "f7c27ff37aefa15aaaf812f34c2e48fa0606bcf20f78fd74e48a4a92a6b77288",
+  "APSHA256": "c49dfef20330843f0af35b6b259b8a3c32ebb8785bf884ea3ae84c18fd08ca11",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.5",
     "lld": "Homebrew LLD 23.1.5 (compatible with GNU linkers)"

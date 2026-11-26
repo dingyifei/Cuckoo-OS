@@ -11,8 +11,8 @@
           "label": "TMG18",
           "zip": {
             "input": "tmg18/StrixOS-1.0.6.11-TurboIO-TMG18-CANDIDATE-NOT-APPROVED.zip",
-            "bytes": 9564004,
-            "sha256": "ba0c69eb5267338f32cd28cd863bbb3cf748e9f537e88acff8a9fe4ffa446894"
+            "bytes": 9564003,
+            "sha256": "8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5"
           },
           "acceptCurrent": ["1.0.5.12", "1.0.6.11"]
         },
