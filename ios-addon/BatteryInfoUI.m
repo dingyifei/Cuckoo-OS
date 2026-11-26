@@ -45,10 +45,10 @@ static NSString *SideValue(const TIOBatterySide *s,TIOBatteryRow row){
    if(!TIOBatteryWord(s,TIOBatTimerH,&w)&&!TIOBatteryWord(s,TIOBatNTimerH,&w))return nil;
    double h=TIOBatteryHours(w);return h>=48?Fmt(@"battery.value.days",Num(h/24,0)):Fmt(@"battery.value.hours",Num(h,1));}
   case RowVoltRange:{
-   if(!TIOBatteryWord(s,TIOBatMaxMinVolt,&w))return nil;double lo,hi;TIOBatteryVoltRange(w,&lo,&hi);
+   double lo,hi;if(!TIOBatteryWord(s,TIOBatMaxMinVolt,&w)||!TIOBatteryVoltRange(w,&lo,&hi))return nil;
    return Fmt(@"battery.value.voltRange",Num(lo/1000,2),Num(hi/1000,2));}
   case RowTempRange:{
-   if(!TIOBatteryWord(s,TIOBatMaxMinTemp,&w))return nil;double lo,hi;TIOBatteryTempRange(w,&lo,&hi);
+   double lo,hi;if(!TIOBatteryWord(s,TIOBatMaxMinTemp,&w)||!TIOBatteryTempRange(w,&lo,&hi))return nil;
    return Fmt(@"battery.value.tempRange",Num(lo,0),Num(hi,0));}
   default:return nil;
  }

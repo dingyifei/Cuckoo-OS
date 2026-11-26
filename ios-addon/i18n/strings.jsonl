@@ -55,10 +55,10 @@
 {"key":"battery.row.levelAverage","en":"Level (average)","zh":"电量（平均）"}
 {"key":"battery.row.showRaw","en":"Show raw values","zh":"显示原始数值"}
 {"key":"battery.row.temperature","en":"Temperature","zh":"温度"}
-{"key":"battery.row.temperatureRange","en":"Lowest to highest temperature","zh":"最低到最高温度"}
+{"key":"battery.row.temperatureRange","en":"Temperature range since the chip's last save","zh":"芯片上次保存以来的温度范围"}
 {"key":"battery.row.time","en":"Time in use","zh":"使用时长"}
 {"key":"battery.row.voltage","en":"Voltage","zh":"电压"}
-{"key":"battery.row.voltageRange","en":"Lowest to highest voltage","zh":"最低到最高电压"}
+{"key":"battery.row.voltageRange","en":"Voltage range since the chip's last save","zh":"芯片上次保存以来的电压范围"}
 {"key":"battery.value.capacity","en":"%1$@ mAh · %2$@%% of 120 mAh","zh":"%1$@ mAh · 标称 120 mAh 的 %2$@%%"}
 {"key":"battery.value.celsius","en":"%@ °C","zh":"%@ °C"}
 {"key":"battery.value.days","en":"%@ days","zh":"%@ 天"}

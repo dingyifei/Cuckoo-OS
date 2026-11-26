@@ -17,9 +17,10 @@ double TIOBatterySeconds(uint16_t raw){return raw==0xffff?NAN:raw*5.625;}
 double TIOBatteryOhms(uint16_t raw){return raw/4096.0;}
 /* Table 74, capacity step at 10 milliohm, halved for the 20 milliohm sense resistor. */
 double TIOBatteryDesignMah(uint16_t raw){static const double step[8]={1.25,2.5,5,10,12.5,20,25,50};return (raw>>6)*step[raw&7]*(10.0/20.0);}
-void TIOBatteryVoltRange(uint16_t raw,double *lo,double *hi){if(lo)*lo=(raw&0xff)*20.0;if(hi)*hi=(raw>>8)*20.0;}
-void TIOBatteryTempRange(uint16_t raw,double *lo,double *hi){if(lo)*lo=(int8_t)(raw&0xff);if(hi)*hi=(int8_t)(raw>>8);}
-void TIOBatteryCurrRange(uint16_t raw,double *lo,double *hi){if(lo)*lo=(int8_t)(raw&0xff)*20.0;if(hi)*hi=(int8_t)(raw>>8)*20.0;}
+static BOOL Range(double l,double h,double *lo,double *hi){if(l>h)return NO;if(lo)*lo=l;if(hi)*hi=h;return YES;}
+BOOL TIOBatteryVoltRange(uint16_t raw,double *lo,double *hi){return raw!=0x00ff&&Range((raw&0xff)*20.0,(raw>>8)*20.0,lo,hi);}
+BOOL TIOBatteryTempRange(uint16_t raw,double *lo,double *hi){return raw!=0x807f&&Range((int8_t)(raw&0xff),(int8_t)(raw>>8),lo,hi);}
+BOOL TIOBatteryCurrRange(uint16_t raw,double *lo,double *hi){return raw!=0x807f&&Range((int8_t)(raw&0xff)*20.0,(int8_t)(raw>>8)*20.0,lo,hi);}
 NSString *TIOBatteryRegName(TIOBatteryReg reg){
  static NSString *const names[TIOBatRegCount]={@"RepSOC",@"VCell",@"Current",@"Temp",@"RepCap",@"FullCapRep",@"FullCapNom",@"Cycles",
   @"FullCap",@"Age",@"TTE",@"TTF",@"RCell",@"TimerH",@"MaxMinVolt",@"MaxMinTemp",
@@ -98,6 +99,9 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
  if(r.result!=TBA_R_OK){[self finish:TIOText(@"battery.note.noReply") result:r.result];return YES;}
  TIOBatterySide *s=&_sides[r.chip];s->have|=(uint8_t)(1u<<r.page);s->valid[r.page]=r.valid;memcpy(s->words[r.page],r.words,sizeof r.words);
  unsigned next=r.chip*TBA_PAGES+r.page+1;
+ /* Page 0 with no valid word: the side is unreadable (no record, ship mode, a dead bus); its other pages are not asked
+    for, so a dead bus costs one reply window per side, not four. */
+ if(r.page==0&&!r.valid){s->have=(uint8_t)((1u<<TBA_PAGES)-1);next=(r.chip+1)*TBA_PAGES;}
  if(next>=TBA_CHIPS*TBA_PAGES){[self finish:nil result:TBA_R_OK];return YES;}
  [self sendChip:next/TBA_PAGES page:next%TBA_PAGES];return YES;
 }

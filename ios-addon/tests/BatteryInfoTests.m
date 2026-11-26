@@ -30,10 +30,17 @@ static void Scaling(void){
  assert(Near(TIOBatteryDesignMah(0x0345),130)&&Near(TIOBatteryDesignMah(0x2a83),850));
  /* MaxMin: high byte the maximum, low byte the minimum. */
  double lo,hi;
- TIOBatteryVoltRange(0xd5a0,&lo,&hi);assert(Near(lo,3200)&&Near(hi,4260));
- TIOBatteryTempRange(0x2df6,&lo,&hi);assert(Near(lo,-10)&&Near(hi,45));
- TIOBatteryCurrRange(0x0af0,&lo,&hi);assert(Near(lo,-320)&&Near(hi,200));
- TIOBatteryCurrRange(0x80ff,&lo,&hi);assert(Near(lo,-20)&&Near(hi,-2560));
+ assert(TIOBatteryVoltRange(0xd5a0,&lo,&hi)&&Near(lo,3200)&&Near(hi,4260));
+ assert(TIOBatteryTempRange(0x2df6,&lo,&hi)&&Near(lo,-10)&&Near(hi,45));
+ assert(TIOBatteryCurrRange(0x0af0,&lo,&hi)&&Near(lo,-320)&&Near(hi,200));
+ assert(TIOBatteryCurrRange(0xfe80,&lo,&hi)&&Near(lo,-2560)&&Near(hi,-40));
+ assert(TIOBatteryVoltRange(0xc8c8,&lo,&hi)&&Near(lo,4000)&&Near(hi,4000));   /* min equal to max is a value */
+ /* No value: the reset patterns, and any minimum above its maximum; the outputs are left untouched. */
+ lo=hi=7;
+ assert(!TIOBatteryVoltRange(0x00ff,&lo,&hi)&&!TIOBatteryTempRange(0x807f,&lo,&hi)&&!TIOBatteryCurrRange(0x807f,&lo,&hi));
+ assert(!TIOBatteryVoltRange(0xa0d5,&lo,&hi)&&!TIOBatteryTempRange(0xf62d,&lo,&hi)&&!TIOBatteryCurrRange(0x80ff,&lo,&hi));
+ assert(Near(lo,7)&&Near(hi,7));
+ assert(!TIOBatteryVoltRange(0x00ff,NULL,NULL)&&TIOBatteryTempRange(0x2df6,NULL,NULL));
  /* The slot enum follows the table: every name maps to its register. */
  static const uint16_t expect[TIOBatRegCount]={0x06,0x1a,0x1c,0x1b,0x05,0x10,0x23,0x17,0x35,0x07,0x11,0x20,0x14,0xbe,0x08,0x09,0x0a,0x1a4,0x1a5,0x1a8,0x1a9,0x1ab,0x1ac,0x1ad,0x1af,0x1b3,0x1c7,0x1d7};
  for(unsigned r=0;r<TIOBatRegCount;r++){assert(tba_regs[r/TBA_WORDS][r%TBA_WORDS]==expect[r]&&TIOBatteryRegName((TIOBatteryReg)r).length);}
@@ -88,10 +95,17 @@ static void ReadAll(void){@autoreleasepool{
  }
  /* The order: left pages 0..3, then right 0..3; each request is fresh and its low 16 bits nonzero. */
  for(unsigned i=0;i<8;i++){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[i].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==i/4&&q.page==i%4&&(q.request&0xffff));}
- /* A second readout starts empty and reads everything again. */
- f->g.rightDead=YES;[f.link readAll:f.cb];assert(f.done==2&&f.wires.count==16);
- TIOBatterySide r=[f.link side:1],l=[f.link side:0];assert(TIOBatterySideUnreadable(&r)&&!TIOBatterySideHasValues(&r)&&TIOBatterySideHasValues(&l));
+ /* A second readout starts empty and reads everything again. A dead right chip: the firmware ends each page at the
+    first failed read and the phone asks only its page 0, so 5 commands and one read on that side. */
+ unsigned reads=f->g.reads;f->g.rightDead=YES;[f.link readAll:f.cb];assert(f.done==2&&f.wires.count==13&&f->g.reads==reads+28+1&&f.link.lastResult==TBA_R_OK&&!f.link.note);
+ TIOBatterySide r=[f.link side:1],l=[f.link side:0];assert(r.have==0x0f&&TIOBatterySideUnreadable(&r)&&!TIOBatterySideHasValues(&r)&&TIOBatterySideHasValues(&l));
  uint16_t w;assert(!TIOBatteryWord(&r,TIOBatRepSOC,&w));
+ {uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[12].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==1&&q.page==0);}
+ /* A dead left chip: its page 0 only, then all of the right. */
+ f->g.rightDead=NO;f->g.leftDead=YES;[f.link readAll:f.cb];assert(f.done==3&&f.wires.count==18);
+ l=[f.link side:0];r=[f.link side:1];assert(TIOBatterySideUnreadable(&l)&&r.have==0x0f&&TIOBatterySideHasValues(&r));
+ {uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[14].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==1&&q.page==0);}
+ f->g.leftDead=NO;
  /* Another peer: nothing from these glasses is shown for it. */
  f.peer=@"glasses-other";assert(!f.link.known);TIOBatterySide gone=[f.link side:0];assert(!gone.have);
 }}
@@ -137,5 +151,5 @@ static void Strings(void){
 }
 int main(void){@autoreleasepool{
  Scaling();Caps();ReadAll();Refusals();Strings();
- puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes), caps bit 12, eight pages in order, side unreadable, refusals, mismatched replies, timeout, partial read, cancel");
+ puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns), caps bit 12, eight pages in order, a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel");
 }return 0;}

@@ -16,10 +16,12 @@ double TIOBatteryHours(uint16_t raw);          /* TimerH, nTimerH: 3.2 h */
 double TIOBatterySeconds(uint16_t raw);        /* TTE, TTF: 5.625 s; NAN for 0xffff (no estimate) */
 double TIOBatteryOhms(uint16_t raw);           /* RCell: 1/4096 ohm */
 double TIOBatteryDesignMah(uint16_t raw);      /* nDesignCap: DesignCap (bits 15:6) x the QScale (bits 2:0) capacity step */
-/* MaxMin registers: high byte the maximum, low byte the minimum. */
-void TIOBatteryVoltRange(uint16_t raw,double *minMv,double *maxMv);   /* 20 mV each, unsigned */
-void TIOBatteryTempRange(uint16_t raw,double *minC,double *maxC);     /* 1 C each, signed */
-void TIOBatteryCurrRange(uint16_t raw,double *minMa,double *maxMa);   /* 20 mA each, signed */
+/* MaxMin registers: high byte the maximum, low byte the minimum, both since the chip's last save of them. NO (outputs
+ * untouched) for "no value": the chip's reset pattern (MaxMinVolt 0x00FF, MaxMinTemp and MaxMinCurr 0x807F) or any
+ * minimum above its maximum. */
+BOOL TIOBatteryVoltRange(uint16_t raw,double *minMv,double *maxMv);   /* 20 mV each, unsigned */
+BOOL TIOBatteryTempRange(uint16_t raw,double *minC,double *maxC);     /* 1 C each, signed */
+BOOL TIOBatteryCurrRange(uint16_t raw,double *minMa,double *maxMa);   /* 20 mA each, signed */
 extern const double TIOBatteryLabelMah;        /* the pack label: 120 mAh per side */
 
 /* Slots in tba_regs (page, index). */
@@ -35,7 +37,8 @@ NSString *TIOBatteryRegName(TIOBatteryReg reg);   /* the datasheet name, for the
 /* One chip as read. A page is `have` once a reply for it came back OK; a word has a value only with its valid bit. */
 typedef struct {uint8_t have;uint8_t valid[TBA_PAGES];uint16_t words[TBA_PAGES][TBA_WORDS];} TIOBatterySide;
 BOOL TIOBatteryWord(const TIOBatterySide *side,TIOBatteryReg reg,uint16_t *out);
-/* Every page came back and not one word was read (no chip registered, ship mode, a bus error on every read). */
+/* Not one word was read: page 0 came back with no valid word (no chip registered, ship mode, a bus error), so the
+ * other pages were not asked for and count as back with nothing. */
 BOOL TIOBatterySideUnreadable(const TIOBatterySide *side);
 /* At least one word was read. */
 BOOL TIOBatterySideHasValues(const TIOBatterySide *side);
@@ -60,7 +63,8 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 @property(nonatomic,readonly) unsigned lastResult;
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed caps:(uint32_t(^)(void))caps send:(BOOL(^)(NSData *))send;
 /* Reads both chips, page by page (left 0..3, then right 0..3), and calls done once at the end. A refused page
- * (BLOCKED) or a missing reply ends the readout there; what was read so far is kept. */
+ * (BLOCKED) or a missing reply ends the readout there; what was read so far is kept. A chip whose page 0 has no
+ * valid word is unreadable: its pages 1..3 are not asked for. */
 - (void)readAll:(void(^)(void))done;
 - (BOOL)consume:(NSDictionary *)event;
 - (void)cancel;
