@@ -47,6 +47,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "Brightness.h"
 #import "MenuLayoutUI.h"
 #import "GlassesLockUI.h"
+#import "BatteryInfoUI.h"
 #import "HomeTabBridge.h"
 #import "KnowledgeUI.h"
 #import "KnowledgeClient.h"
@@ -722,6 +723,7 @@ static NSString *TIOHubBoundStatus(NSString *value) {
     else if ([key isEqual:@"focus"]) screen=TIOFocusController();
     else if ([key isEqual:@"menuLayout"]) screen=TIOMenuLayoutController();
     else if ([key isEqual:@"glassesLock"]) screen=TIOGlassesLockController();
+    else if ([key isEqual:@"glassesBattery"]) screen=TIOBatteryController();
     else if ([key isEqual:@"brightness"]) screen=TIOBrightnessController();
     else if ([key isEqual:@"developerApps"]) screen=TAPAppsController();
     else if ([key isEqual:@"dashboardEditor"]) {

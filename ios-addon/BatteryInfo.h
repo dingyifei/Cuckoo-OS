@@ -1,0 +1,68 @@
+#import <Foundation/Foundation.h>
+#include "battery_codec.h"
+/* The read-only battery readout on the phone (docs/battery-design.md). The TBQ:/TBA: records come from battery_codec.c,
+ * byte-identical with the firmware copy. The glasses send raw MAX17335 words; every scale below is applied here, so a
+ * scaling mistake is fixed without new firmware. Nothing is stored: the page reads the glasses on every visit. */
+
+/* Scales (20 milliohm sense resistor, the vendor table's and the AP driver's value; datasheet Table 14). */
+double TIOBatteryMah(uint16_t raw);            /* RepCap, FullCap*, nFullCap*: 0.25 mAh */
+double TIOBatteryPercent(uint16_t raw);        /* RepSOC, Age: 1/256 % */
+double TIOBatteryMillivolts(uint16_t raw);     /* VCell: 78.125 uV */
+double TIOBatteryMilliamps(uint16_t raw);      /* Current: signed, 78.125 uA */
+double TIOBatteryCelsius(uint16_t raw);        /* Temp: signed, 1/256 C */
+double TIOBatteryCycles(uint16_t raw);         /* Cycles: 0.25 cycle */
+unsigned TIOBatteryNvCycles(uint16_t raw);     /* nCycles: bits 15:3 (one count per cycle with the vendor's FibScl 2) */
+double TIOBatteryHours(uint16_t raw);          /* TimerH, nTimerH: 3.2 h */
+double TIOBatterySeconds(uint16_t raw);        /* TTE, TTF: 5.625 s; NAN for 0xffff (no estimate) */
+double TIOBatteryOhms(uint16_t raw);           /* RCell: 1/4096 ohm */
+double TIOBatteryDesignMah(uint16_t raw);      /* nDesignCap: DesignCap (bits 15:6) x the QScale (bits 2:0) capacity step */
+/* MaxMin registers: high byte the maximum, low byte the minimum. */
+void TIOBatteryVoltRange(uint16_t raw,double *minMv,double *maxMv);   /* 20 mV each, unsigned */
+void TIOBatteryTempRange(uint16_t raw,double *minC,double *maxC);     /* 1 C each, signed */
+void TIOBatteryCurrRange(uint16_t raw,double *minMa,double *maxMa);   /* 20 mA each, signed */
+extern const double TIOBatteryLabelMah;        /* the pack label: 120 mAh per side */
+
+/* Slots in tba_regs (page, index). */
+typedef NS_ENUM(NSUInteger,TIOBatteryReg){
+ TIOBatRepSOC,TIOBatVCell,TIOBatCurrent,TIOBatTemp,TIOBatRepCap,TIOBatFullCapRep,TIOBatFullCapNom,TIOBatCycles,
+ TIOBatFullCap,TIOBatAge,TIOBatTTE,TIOBatTTF,TIOBatRCell,TIOBatTimerH,TIOBatMaxMinVolt,TIOBatMaxMinTemp,
+ TIOBatMaxMinCurr,TIOBatNCycles,TIOBatNFullCapNom,TIOBatNBattStatus,TIOBatNFullCapRep,TIOBatNMaxMinCurr,TIOBatNMaxMinVolt,TIOBatNMaxMinTemp,
+ TIOBatNTimerH,TIOBatNDesignCap,TIOBatNPackCfg,TIOBatNProtCfg,
+ TIOBatRegCount
+};
+NSString *TIOBatteryRegName(TIOBatteryReg reg);   /* the datasheet name, for the raw section */
+
+/* One chip as read. A page is `have` once a reply for it came back OK; a word has a value only with its valid bit. */
+typedef struct {uint8_t have;uint8_t valid[TBA_PAGES];uint16_t words[TBA_PAGES][TBA_WORDS];} TIOBatterySide;
+BOOL TIOBatteryWord(const TIOBatterySide *side,TIOBatteryReg reg,uint16_t *out);
+/* Every page came back and not one word was read (no chip registered, ship mode, a bus error on every read). */
+BOOL TIOBatterySideUnreadable(const TIOBatterySide *side);
+/* At least one word was read. */
+BOOL TIOBatterySideHasValues(const TIOBatterySide *side);
+/* YES when caps (diagnostics TD_CAP_*) carry TD_CAP_BATTERY_INFO. */
+BOOL TIOBatteryCapsSupported(uint32_t caps);
+
+enum {TIOBatteryResultNotSent=0xff,TIOBatteryResultNoReply=0xfe};
+extern const double TIOBatteryReplySeconds;   /* a page without a reply after this ends the readout; never resent */
+
+@interface TIOBatteryLink:NSObject
+@property(nonatomic,readonly) BOOL busy;
+@property(nonatomic,readonly) BOOL connected;
+/* The connected glasses report TD_CAP_BATTERY_INFO. With no capability sample yet (0) the readout is tried anyway; a
+ * sample without the bit means other firmware, and nothing is sent. */
+@property(nonatomic,readonly) BOOL supported;
+@property(nonatomic,readonly) BOOL unsupported;
+/* Replies from the connected glasses are known; side[] holds them. */
+@property(nonatomic,readonly) BOOL known;
+- (TIOBatterySide)side:(unsigned)chip;
+/* The outcome of the last readout as a sentence for the page footer; nil after a complete read. */
+@property(nonatomic,readonly) NSString *note;
+@property(nonatomic,readonly) unsigned lastResult;
+- (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed caps:(uint32_t(^)(void))caps send:(BOOL(^)(NSData *))send;
+/* Reads both chips, page by page (left 0..3, then right 0..3), and calls done once at the end. A refused page
+ * (BLOCKED) or a missing reply ends the readout there; what was read so far is kept. */
+- (void)readAll:(void(^)(void))done;
+- (BOOL)consume:(NSDictionary *)event;
+- (void)cancel;
+@end
+BOOL TIOBatteryIsReply(NSDictionary *event);

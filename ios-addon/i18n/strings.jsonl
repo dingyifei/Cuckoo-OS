@@ -32,6 +32,44 @@
 {"key":"1 · 建立临时预览会话","en":"1 · Start temporary preview session"}
 {"key":"1 · 查询眼镜 SID","en":"1 · Query glasses SID"}
 {"key":"1 · 读取仪表盘基线","en":"1 · Read Dashboard baseline"}
+{"key":"battery.footer.both","en":"Level is the average of both sides. Capacity is the lower side, which runs out first.","zh":"电量为两侧平均值。容量取较低一侧，它会先耗尽。"}
+{"key":"battery.footer.main","en":"Capacity is the chip's own estimate. The chip measures it against a 130 mAh design figure, so this page shows it against the 120 mAh label instead. The cycle count is the most reliable figure. Current is shown with the chip's sign: positive is expected while charging, but that is not yet confirmed on these glasses.","zh":"容量是电池芯片自己的估算值。芯片以 130 mAh 的设计容量为基准，所以本页改为与标称的 120 mAh 比较。循环次数是最可靠的数字。电流按芯片给出的正负号显示：充电时预期为正，但尚未在这副眼镜上确认。"}
+{"key":"battery.header.both","en":"Both sides","zh":"两侧"}
+{"key":"battery.header.left","en":"Left","zh":"左侧"}
+{"key":"battery.header.raw","en":"Raw values","zh":"原始数值"}
+{"key":"battery.header.right","en":"Right","zh":"右侧"}
+{"key":"battery.header.unavailable","en":"Battery readout not available","zh":"无法读取电池信息"}
+{"key":"battery.note.blocked","en":"The glasses refused: an update is running, or they are not paired and connected.","zh":"眼镜拒绝了请求：正在更新，或未配对连接。"}
+{"key":"battery.note.canceled","en":"Reading stopped.","zh":"已停止读取。"}
+{"key":"battery.note.connect","en":"Connect the glasses to read their batteries.","zh":"请连接眼镜后再读取电池。"}
+{"key":"battery.note.noReply","en":"The glasses did not answer. Pull down to read again.","zh":"眼镜没有回应。下拉可重新读取。"}
+{"key":"battery.note.reading","en":"Reading the batteries…","zh":"正在读取电池…"}
+{"key":"battery.note.unreadable","en":"This side did not give any value.","zh":"这一侧没有返回任何数值。"}
+{"key":"battery.note.unsupported","en":"The firmware on these glasses has no battery readout. It needs TMG18 or later.","zh":"这副眼镜的固件没有电池读取功能，需要 TMG18 或更新版本。"}
+{"key":"battery.row.capacity","en":"Capacity now","zh":"当前容量"}
+{"key":"battery.row.capacityLower","en":"Capacity (lower side)","zh":"容量（较低一侧）"}
+{"key":"battery.row.current","en":"Current","zh":"电流"}
+{"key":"battery.row.cycles","en":"Cycles","zh":"循环次数"}
+{"key":"battery.row.hideRaw","en":"Hide raw values","zh":"隐藏原始数值"}
+{"key":"battery.row.level","en":"Level","zh":"电量"}
+{"key":"battery.row.levelAverage","en":"Level (average)","zh":"电量（平均）"}
+{"key":"battery.row.showRaw","en":"Show raw values","zh":"显示原始数值"}
+{"key":"battery.row.temperature","en":"Temperature","zh":"温度"}
+{"key":"battery.row.temperatureRange","en":"Lowest to highest temperature","zh":"最低到最高温度"}
+{"key":"battery.row.time","en":"Time in use","zh":"使用时长"}
+{"key":"battery.row.voltage","en":"Voltage","zh":"电压"}
+{"key":"battery.row.voltageRange","en":"Lowest to highest voltage","zh":"最低到最高电压"}
+{"key":"battery.value.capacity","en":"%1$@ mAh · %2$@%% of 120 mAh","zh":"%1$@ mAh · 标称 120 mAh 的 %2$@%%"}
+{"key":"battery.value.celsius","en":"%@ °C","zh":"%@ °C"}
+{"key":"battery.value.days","en":"%@ days","zh":"%@ 天"}
+{"key":"battery.value.hours","en":"%@ h","zh":"%@ 小时"}
+{"key":"battery.value.milliamps","en":"%@ mA","zh":"%@ mA"}
+{"key":"battery.value.none","en":"—","zh":"—"}
+{"key":"battery.value.percent","en":"%@%%","zh":"%@%%"}
+{"key":"battery.value.tempRange","en":"%1$@ to %2$@ °C","zh":"%1$@ 至 %2$@ °C"}
+{"key":"battery.value.voltRange","en":"%1$@ to %2$@ V","zh":"%1$@ 至 %2$@ V"}
+{"key":"battery.value.volts","en":"%@ V","zh":"%@ V"}
+{"key":"hub.row.glassesBattery","en":"Battery","zh":"电池"}
 {"key":"hub.row.glassesLock","en":"Glasses lock","zh":"眼镜锁"}
 {"key":"lock.action.dismiss","en":"Dismiss","zh":"知道了"}
 {"key":"lock.action.lockNow","en":"Lock now","zh":"立即锁定"}

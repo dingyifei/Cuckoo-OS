@@ -217,6 +217,10 @@
       "status": "run",
       "group": "glasses-lock"
     },
+    "tests/BatteryInfoTests.m": {
+      "status": "run",
+      "group": "battery-info"
+    },
     "tests/LanguageFlagTests.m": {
       "status": "run",
       "group": "language-flag"

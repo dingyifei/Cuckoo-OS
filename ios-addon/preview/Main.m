@@ -5,6 +5,7 @@
 #import "TIOConfirm.h"
 #import "MenuLayoutUI.h"
 #import "GlassesLockUI.h"
+#import "BatteryInfoUI.h"
 #import "TDPhoneUI.h"
 #import "GlassesTestBenchUI.h"
 #import "ResearchUI.h"
@@ -430,6 +431,11 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
         } else if ([screen isEqual:@"layout"] || [screen isEqual:@"layout-tmg7"]) {
             // The real menu layout screen with canned glasses: layout = TMG8 glasses (carousel stored), layout-tmg7 = older glasses.
             UIViewController *page=TIOMenuLayoutPreviewController([screen isEqual:@"layout"]?@"tmg8":@"tmg7");
+            if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
+        } else if ([screen hasPrefix:@"battery-"]) {
+            // The real Battery page with canned glasses: battery-ok (both sides), battery-right-unreadable (the right chip
+            // answers no register) and battery-unsupported (glasses without the readout: the explanation page).
+            UIViewController *page=TIOBatteryPreviewController([screen substringFromIndex:8]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"lock-"]) {
             // The real Glasses lock page with canned glasses: lock-off, lock-unlocked, lock-locked, lock-wrong (locked, 3 wrong tries),

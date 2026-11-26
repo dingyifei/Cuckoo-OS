@@ -22,6 +22,7 @@ static const TIOHubRowDefinition Rows[] = {
     {@"focus", @"timer", TIOHubSectionGlasses, @"", @""},
     {@"menuLayout", @"square.grid.3x3", TIOHubSectionGlasses, @"", @""},
     {@"glassesLock", @"lock", TIOHubSectionGlasses, @"", @""},
+    {@"glassesBattery", @"battery.75percent", TIOHubSectionGlasses, @"", @""},
     {@"brightness", @"sun.max", TIOHubSectionGlasses, @"", @""},
     {@"developerApps", @"square.stack.3d.up", TIOHubSectionGlasses, @"", @"TAP1"},
     {@"dashboardEditor", @"rectangle.3.group", TIOHubSectionGlasses, @"", @"TCE1"},
