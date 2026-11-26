@@ -807,7 +807,16 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # TMG17 (DND-DARK): LVGL lv_obj_move_to_index (its assert strings name it in both images) and the
                       # focus-mode manager singleton pointer (RAM; the pool word of the manager getter in both images)
                       'tio_lv_obj_move_to_index': {'old': '0x10549db5', 'new': '0x1056d85d'},
-                      'tio_focus_manager': {'old': '0x196c69f4', 'new': '0x196dfb70'}},
+                      'tio_focus_manager': {'old': '0x196c69f4', 'new': '0x196dfb70'},
+                      # TMG18 battery readout (decomp batt/READOUT-THREAD.md): the MAX17335 read primitive (string
+                      # 'max17335_read_reg'; 32 BL + 2 gap callers in both images), the ship-mode test the stock read
+                      # wrapper runs first (record byte 0x58; 19 callers in both) and the two device-record getters
+                      # (ldr r0,[table,#4] / [table,#8]). The wrapper itself is not bound: align misplaces it (1.0.6.11
+                      # inserted code ahead of it), so the module repeats its three tests
+                      'gauge_read_raw': {'old': '0x106283d1', 'new': '0x1061f12d'},
+                      'gauge_awake': {'old': '0x1062676d', 'new': '0x1061d569'},
+                      'gauge_dev_left': {'old': '0x1062674d', 'new': '0x1061d549'},
+                      'gauge_dev_right': {'old': '0x1062675d', 'new': '0x1061d559'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -848,7 +857,8 @@ REVIEWED_UNIVERSE_CHANGES = {
                   '(addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); '
                   'TMG13 adds the PIN lock\'s stock calls, the key interceptor list head (RAM) and seven entry trampolines '
                   '(addEdits); TMG14 adds the neck-monitor send and the neck rx callback\'s entry trampoline; TMG17 adds lv_obj_move_to_index '
-                  'and the focus-mode manager pointer (RAM)',
+                  'and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode '
+                  'test and the two device-record getters',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

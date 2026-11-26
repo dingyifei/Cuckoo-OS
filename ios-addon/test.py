@@ -135,6 +135,8 @@ if only is None or 'tmg4-host' in only:
     ctest('tmg13-lock-view',[FW/'tests/lock_view_test.c',FW/'src/lock-v1/lock_view.c',FW/'src/lock-v1/lock_core.c',FW/'src/common-v1/tio_text.c'],FW/'src')
     ctest('tmg13-lock-codec',[FW/'tests/lock_codec_test.c',FW/'src/lock-v1/lock_codec.c',FW/'src/lock-v1/lock_service.c',FW/'src/lock-v1/lock_store.c',FW/'src/lock-v1/lock_core.c'],FW/'src')
     ctest('tmg13-lock-native',[FW/'tests/lock_native_test.c',FW/'src/lock-v1/lock_view.c',FW/'src/lock-v1/lock_core.c',FW/'src/lock-v1/lock_service.c',FW/'src/lock-v1/lock_store.c',FW/'src/lock-v1/lock_codec.c',FW/'src/common-v1/tio_text.c'],FW/'src',['-DTD_STOCK_10412=0','-DTD_STOCK_1055=0','-DTD_STOCK_10512=0','-DTD_STOCK_10611=1','-include',FW/'src/firmware_profile.h'])   # key/wheel hooks, gates, boot, anchor, TLK: routing against stubbed stock
+    ctest('tmg18-battery-codec',[FW/'tests/battery_codec_test.c',FW/'src/battery-v1/battery_codec.c',FW/'src/battery-v1/battery_service.c'],FW/'src')   # TBQ:/TBA: records, carrier, register allow-list, paging, gate, failed reads (pure code)
+    ctest('tmg18-battery-native',[FW/'tests/battery_native_test.c',FW/'src/battery-v1/battery_codec.c',FW/'src/battery-v1/battery_service.c'],FW/'src',['-DTD_STOCK_10412=0','-DTD_STOCK_1055=0','-DTD_STOCK_10512=0','-DTD_STOCK_10611=1','-include',FW/'src/firmware_profile.h'])   # TBQ: routing, gate, ship mode, NULL record against stubbed stock
     ctest('tmg14-bth-motion',[FW/'tests/bth_motion_test.c'],FW/'bth-v1',['-I',FW/'src/lock-v1'])   # BTH head-motion body: windows, bars, 30 s rate, NaN prime at motion on, failed send
     ctest('tmg4-text',[FW/'tests/tio_text_test.c',FW/'src/common-v1/tio_text.c'],FW/'src')
     ctest('tmg4-grid',[FW/'tests/focus_grid_test.c',FW/'src/focus-v1/focus_menu.c',FW/'src/common-v1/tio_text.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src')
@@ -210,7 +212,7 @@ if only is None or 'shared-sources' in only:
     common=sorted(set(fw_sources)&set(phone_sources))
     # These must exist on both sides; a missing copy must not pass as 'not shared'.
     required_shared=['tile_config.c','tile_config.h','lang_store.c','lang_store.h','diagnostics.c','diagnostics.h','command.h',
-                     'knob_calibration.c','knob_calibration.h','lock_codec.c','lock_codec.h']
+                     'knob_calibration.c','knob_calibration.h','lock_codec.c','lock_codec.h','battery_codec.c','battery_codec.h']
     missing=[n+' ('+side+')' for n in required_shared for side,found in (('firmware',fw_sources),('phone',phone_sources)) if n not in found]
     if missing:raise RuntimeError('required shared source missing: '+', '.join(missing))
     stale=sorted(set(shared_exceptions)-set(common))

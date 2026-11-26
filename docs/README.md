@@ -17,6 +17,7 @@ Status column:
 | [Developer ecosystem](DEVELOPER_ECOSYSTEM.md) | Current | Dashboard and mini-app SDKs: your server, your glasses apps |
 | [Porting flow](porting-flow.md) | Current | How Turbo-IO moves to a new RayNeo firmware or app release |
 | [Glasses PIN lock](lock-design.md) | Current | The lock's design: what it protects against, the PIN screen, the firmware hooks and the phone side |
+| [Battery readout](battery-design.md) | Current | The read-only Battery page: the rules, the chip reads, the wire format and the scaling |
 | [iOS addon](../ios-addon/README.md) | Current | The phone addon: source, build, packaging and tests |
 | [Flashing firmware](../ios-addon/OTA.md) | Current | How the phone flashes Turbo firmware, and how to go back |
 | [When an update goes wrong](recovery.md) | Current | What the glasses do when a firmware update fails, what survives, and the way back, with how sure we are of each |

@@ -437,11 +437,11 @@
     },
     {
       "source": "diagnostics-v1/diagnostics.c",
-      "sha256": "c64769eafaf93df6deae2b22ffae648ccca3ce061edd11d519e99a778cea73dd"
+      "sha256": "f4793e5864bc791dc29eade361ac58c2734f1558120b7bc690f262a60481f79c"
     },
     {
       "source": "diagnostics-v1/diagnostics_service.c",
-      "sha256": "448e8ca48e962044a57ffb4ae6b63867e24c868ccf2605fb4b9214bc483f35ce"
+      "sha256": "ba9179cb9dacf145dbb78680f334e7ca54a8a919ce580a2a5cc4a9105d12bac6"
     },
     {
       "source": "diagnostics-v1/native_light.c",
@@ -489,7 +489,7 @@
     },
     {
       "source": "global-remote-v1/remote_native.c",
-      "sha256": "4f93adbb51f303928335975b4a381a9ddaa57f5b38c5d9b3cc32f5d1d0b22f23"
+      "sha256": "02163cd4e28a172beefab216d3bb6208793fee4c53b9be66d8e00fa4065d6bac"
     },
     {
       "source": "image-upload-test/render_idle.c",
@@ -594,6 +594,18 @@
     {
       "source": "lock-v1/lock_view.c",
       "sha256": "40f9a7293e6ffd845509ad5f8ef2f6160796dfb6fcd14d7902eed8b9db45895f"
+    },
+    {
+      "source": "battery-v1/battery_codec.c",
+      "sha256": "b7de0a2fff15ca4f300fc45e08443adc6a4132af68e9555887e8f06836fe8be3"
+    },
+    {
+      "source": "battery-v1/battery_native.c",
+      "sha256": "6f7786f33f360f2af41518456e59ab276a4639a0c3c6b2a41516d5331c677af8"
+    },
+    {
+      "source": "battery-v1/battery_service.c",
+      "sha256": "28b2c18631908f557a8b183aff6ebece16f36be3ae2826bab7da09343a7762f1"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",

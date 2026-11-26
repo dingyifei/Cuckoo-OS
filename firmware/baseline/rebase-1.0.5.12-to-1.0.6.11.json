@@ -330,6 +330,22 @@
      "tio_focus_manager": {
       "old": "0x196c69f4",
       "new": "0x196dfb70"
+     },
+     "gauge_read_raw": {
+      "old": "0x106283d1",
+      "new": "0x1061f12d"
+     },
+     "gauge_awake": {
+      "old": "0x1062676d",
+      "new": "0x1061d569"
+     },
+     "gauge_dev_left": {
+      "old": "0x1062674d",
+      "new": "0x1061d549"
+     },
+     "gauge_dev_right": {
+      "old": "0x1062675d",
+      "new": "0x1061d559"
      }
     },
     "addEdits": {
@@ -417,7 +433,7 @@
       "reason": "the derived address lies inside an unrelated sort routine; the comment names the helper that clears a 64-byte statfs buffer, calls statfs and returns the word at +8 times the 64-bit word at +32"
      }
     },
-    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM)"
+    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters"
    }
   }
  },
@@ -15482,6 +15498,413 @@
      ],
      "state": "agree",
      "answer": "0x196dfb70"
+    }
+   }
+  },
+  {
+   "symbol": "gauge_read_raw",
+   "old": "0x106283d1",
+   "new": "0x1061f12d",
+   "delta": -37540,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "call",
+    "body",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x1061f12c"
+     ],
+     "state": "agree",
+     "answer": "0x1061f12c"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 1,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 88,
+     "oldHits": "1: 0x106283d0",
+     "newHits": "1: 0x1061f12c",
+     "evidence": "T1 88 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x1061f12c"
+    },
+    "align": {
+     "anchors": "0x106283ac->0x1061f108 (fixed), 0x10628440->0x1061f19c (fixed)",
+     "block": 64,
+     "before": 15,
+     "after": 48,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 64 tokens (15 before x, 48 after), once in each span; anchors 0x106283ac->0x1061f108 (fixed), 0x10628440->0x1061f19c (fixed)",
+     "state": "agree",
+     "answer": "0x1061f12c"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x106283ac->0x1061f108 (fixed), 0x10628440->0x1061f19c (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "64 of 64 bytes",
+     "good": [
+      "0x107a9d9c->0x1083c970 (fixed)"
+     ],
+     "bad": [],
+     "evidence": "walked 64 bytes; good 0x107a9d9c->0x1083c970 (fixed)"
+    },
+    "call": {
+     "votes": "12 of 12 paired votes for 0x1061f12c (4 by G)",
+     "paired": 12,
+     "sites": 34,
+     "tried": 14,
+     "grown": [
+      "site 0x10626de4: fwd 12: old 1 new 0, refused; back 20: old 1 new 0, refused",
+      "site 0x10626e04: fwd 12: old 1 new 0, refused; back 20: old 1 new 0, refused",
+      "site 0x10626ed2: fwd 20: old 1 new 0, refused; grown: back 20, old 1 new 1 at 0x1061dc44, confirmed by 24",
+      "site 0x10626f24: fwd 20: old 1 new 0, refused; grown: back 20, old 1 new 1 at 0x1061dc96, confirmed by 24",
+      "site 0x10626f50: fwd 20: old 1 new 0, refused; grown: back 20, old 1 new 1 at 0x1061dcc2, confirmed by 24",
+      "site 0x10626f82: fwd 20: old 1 new 0, refused; grown: back 20, old 1 new 1 at 0x1061dcf4, confirmed by 24"
+     ],
+     "state": "agree",
+     "answer": "0x1061f12c"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "gauge_awake",
+   "old": "0x1062676d",
+   "new": "0x1061d569",
+   "delta": -37380,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "call",
+    "body",
+    "align"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x1061d568"
+     ],
+     "state": "agree",
+     "answer": "0x1061d568"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 2,
+     "window": "64 bytes"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 22,
+     "oldHits": "1: 0x1062676c",
+     "newHits": "1: 0x1061d568",
+     "evidence": "T1 22 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x1061d568"
+    },
+    "align": {
+     "anchors": "0x1062675c->0x1061d558 (linkld gauge_dev_right), 0x10626810->0x1061d60c (fixed)",
+     "block": 26,
+     "before": 7,
+     "after": 18,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 26 tokens (7 before x, 18 after), once in each span; anchors 0x1062675c->0x1061d558 (linkld gauge_dev_right), 0x10626810->0x1061d60c (fixed)",
+     "state": "agree",
+     "answer": "0x1061d568"
+    },
+    "start": {
+     "s": "0x1062675c",
+     "s'": "0x1061d558",
+     "row": "linkld gauge_dev_right",
+     "prefix": 16,
+     "how": "x is past the bounded body of s",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x1062675c->0x1061d558 (linkld gauge_dev_right), 0x10626810->0x1061d60c (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "none",
+     "walked": "48 of 64 bytes",
+     "good": [],
+     "bad": []
+    },
+    "call": {
+     "votes": "12 of 12 paired votes for 0x1061d568 (1 by G)",
+     "paired": 12,
+     "sites": 19,
+     "tried": 14,
+     "grown": [
+      "site 0x10626790: fwd 16: old 1 new 0, refused; back 20: old 1 new 0, refused",
+      "site 0x106268f4: fwd 16: old 1 new 0, refused; back 20: old 1 new 0, refused",
+      "site 0x1071a522: grown: fwd 20, old 1 new 1 at 0x1078f6a6, confirmed by 24; grown: back 20, old 1 new 1 at 0x1078f6a6, confirmed by 24"
+     ],
+     "state": "agree",
+     "answer": "0x1061d568"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "gauge_dev_left",
+   "old": "0x1062674d",
+   "new": "0x1061d549",
+   "delta": -37380,
+   "verdict": "changed",
+   "checks": [
+    "call",
+    "align"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "12 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "pairRule": {
+     "agreeing": [
+      "call",
+      "align"
+     ],
+     "locating": [
+      "call"
+     ],
+     "holds": true
+    },
+    "sig": {
+     "hits": 0,
+     "at": [],
+     "state": "none"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 0,
+     "window": "64 bytes"
+    },
+    "body": {
+     "note": "bounded body 10 bytes, under 12",
+     "state": "none"
+    },
+    "align": {
+     "anchors": "0x10626524->0x1061d324 (fixed), 0x1062675c->0x1061d558 (linkld gauge_dev_right)",
+     "block": 8,
+     "before": 1,
+     "after": 6,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 8 tokens (1 before x, 6 after), once in each span; anchors 0x10626524->0x1061d324 (fixed), 0x1062675c->0x1061d558 (linkld gauge_dev_right)",
+     "state": "agree",
+     "answer": "0x1061d548"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x10626524->0x1061d324 (fixed), 0x1062675c->0x1061d558 (linkld gauge_dev_right)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "none",
+     "walked": "64 of 64 bytes",
+     "good": [],
+     "bad": []
+    },
+    "call": {
+     "votes": "11 of 11 paired votes for 0x1061d548 (4 by G)",
+     "paired": 11,
+     "sites": 13,
+     "tried": 13,
+     "grown": [
+      "site 0x10625dcc: grown: fwd 20, old 1 new 1 at 0x1061cbcc, confirmed by 24; grown: back 20, old 1 new 1 at 0x1061cbcc, confirmed by 24",
+      "site 0x106426d2: fwd 20: old 1 new 0, refused; back 20: old 1 new 0, refused",
+      "site 0x10642c5a: fwd 20: old 1 new 0, refused; back 20: old 1 new 0, refused",
+      "site 0x10719c30: fwd 20: old 1 new 1 at 0x1078edb8, not confirmed by 24 (old 1 new 0), refused; grown: back 20, old 1 new 1 at 0x1078edb8, confirmed by 24",
+      "site 0x1071ba1c: grown: fwd 16, old 1 new 1 at 0x10790af4, confirmed by 20; back 20: old 1 new 0, refused",
+      "site 0x107dfd5c: grown: fwd 20, old 1 new 1 at 0x10868ea8, confirmed by 24; grown: back 20, old 1 new 1 at 0x10868ea8, confirmed by 24"
+     ],
+     "state": "agree",
+     "answer": "0x1061d548"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "gauge_dev_right",
+   "old": "0x1062675d",
+   "new": "0x1061d559",
+   "delta": -37380,
+   "verdict": "changed",
+   "checks": [
+    "call",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "12 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "pairRule": {
+     "agreeing": [
+      "call",
+      "align",
+      "edge2"
+     ],
+     "locating": [
+      "call"
+     ],
+     "holds": true
+    },
+    "sig": {
+     "hits": 0,
+     "at": [],
+     "state": "none"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 0,
+     "window": "64 bytes"
+    },
+    "body": {
+     "note": "bounded body 10 bytes, under 12",
+     "state": "none"
+    },
+    "align": {
+     "anchors": "0x1062674c->0x1061d548 (linkld gauge_dev_left), 0x1062676c->0x1061d568 (linkld gauge_awake)",
+     "block": 14,
+     "before": 7,
+     "after": 6,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 14 tokens (7 before x, 6 after), once in each span; anchors 0x1062674c->0x1061d548 (linkld gauge_dev_left), 0x1062676c->0x1061d568 (linkld gauge_awake)",
+     "state": "agree",
+     "answer": "0x1061d558"
+    },
+    "start": {
+     "s": "0x1062674c",
+     "s'": "0x1061d548",
+     "row": "linkld gauge_dev_left",
+     "prefix": 16,
+     "how": "x is past the bounded body of s",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x1062674c->0x1061d548 (linkld gauge_dev_left), 0x1062676c->0x1061d568 (linkld gauge_awake)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "64 of 64 bytes",
+     "good": [
+      "0x1062676c->0x1061d568 (linkld gauge_awake)"
+     ],
+     "bad": [],
+     "evidence": "walked 64 bytes; good 0x1062676c->0x1061d568 (linkld gauge_awake)"
+    },
+    "call": {
+     "votes": "10 of 10 paired votes for 0x1061d558",
+     "paired": 10,
+     "sites": 13,
+     "tried": 13,
+     "grown": [
+      "site 0x106426d8: fwd 12: old 1 new 0, refused; back 20: old 1 new 0, refused",
+      "site 0x10642932: fwd 12: old 1 new 1 at 0x1064f6d2, not confirmed by 16 (old 1 new 0), refused; back 20: old 1 new 0, refused",
+      "site 0x10642c60: fwd 16: old 1 new 0, refused; back 20: old 1 new 0, refused"
+     ],
+     "state": "agree",
+     "answer": "0x1061d558"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
     }
    }
   },

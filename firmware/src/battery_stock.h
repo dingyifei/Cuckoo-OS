@@ -1,0 +1,29 @@
+#ifndef TIO_BATTERY_STOCK_H
+#define TIO_BATTERY_STOCK_H
+/* Stock 1.0.6.11 functions the battery readout (battery-v1) calls: the MAX17335 gauge driver's read path, nothing else.
+   Each name is a link.ld symbol that entered the tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in
+   tools/rebase_derive.py, addedCode in tests/rebase_independent_test.py). Static evidence only (decomp
+   batt/READOUT-THREAD.md); nothing here was checked on a device.
+
+   No write primitive, write-protect toggle or setter of this driver is bound, and tests/battery_readonly_test.py fails
+   the build tree if a battery object references any stock symbol outside its allow-list.
+
+   Thread: the read primitive takes no driver lock; its one write-then-read goes through i2c_writeread to the bes_i2c
+   transfer, which holds the bus semaphore for the whole transfer. So a read from the UI thread cannot interleave with
+   the gauge work queue's transfers. */
+#include <stdbool.h>
+#include <stdint.h>
+
+/* The two device records the registrar filled (left: address 0x36 / 0x0b, right: 0x76 / 0x4b); NULL when that chip
+   was not registered. */
+extern void *gauge_dev_left(void);
+extern void *gauge_dev_right(void);
+
+/* False in ship mode (record byte 0x58 set) and for NULL. Stock's checked read wrapper refuses with -108 when this is
+   false and reads otherwise; the module does the same. */
+extern bool gauge_awake(void *dev);
+
+/* max17335_read_reg: one write-then-read of register `reg` (registers above 0xff go to the chip's second address) into
+   *out, 2 bytes little-endian. 0 on success; negative errno otherwise (-22 for NULL arguments), *out untouched. */
+extern int gauge_read_raw(void *dev,unsigned reg,uint16_t *out);
+#endif

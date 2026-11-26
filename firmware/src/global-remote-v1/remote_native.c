@@ -25,6 +25,7 @@ extern bool nav_bonded(void *),nav_folded(void *),focus_screen_on(void);
 extern int nav_connection(unsigned),tdp_rnlink_send(unsigned,const uint8_t *,unsigned,void *);
 extern const char *nav_top_app(void);
 extern bool lock_native_locked(void),lock_native_message(const uint8_t *,unsigned);
+extern bool battery_native_message(const uint8_t *,unsigned);
 extern void lock_boot_early(void);
 extern void nav_screen_on(bool),native_report_activity(void);
 extern void *tgr_indev_next(void *),*tgr_indev_group(void *),*tgr_indev_driver(void *);
@@ -115,7 +116,7 @@ unsigned tgr_knob_command(void *app,const TDCommand *q,uint32_t now){
 void tgr_knob_cancel(void *app,uint32_t now){Control *c=find();if(c&&app&&c->menu_app==app)tk_cancel(&c->knob,now);}
 void tgr_knob_observe(void *app,int32_t delta,uint32_t now){Control *c=find();if(!c||c->knob.state!=TK_ACTIVE)return;bool ok=c->menu_app==app&&allowed()&&fm_menu_plain(app);tk_observe(&c->knob,delta,now,ok,c->synthetic_depth!=0);}
 void tgr_runtime_snapshot(TDSample *s){
- if(!s)return;s->caps=TD_CAPS_TMG13;s->detent=tio_knob_detent(); /* the persisted D (400 when none is stored), with or without a control state */
+ if(!s)return;s->caps=TD_CAPS_TMG18;s->detent=tio_knob_detent(); /* the persisted D (400 when none is stored), with or without a control state */
  s->extension_valid&=TD_EXT_NAND;s->tile_generation=s->settings_flags=0;s->language=s->language_source=0;
  s->calibration_state=0;s->calibration_window=s->calibration_elapsed=s->calibration_samples=s->calibration_sequence=0;s->calibration_net=0;s->calibration_absolute=0;
  Control *c=find();if(!c)return;
@@ -164,6 +165,7 @@ void tgr_native_message(const TIONativeMessage *m){
  lock_boot_early();   /* PIN lock: a launcher message also starts the lock if the early call was skipped */
  if(!m||m->id!=TIO_STOCK_MESSAGE_RNLINK||m->bytes!=74||!m->data)return;
  if(lock_native_message(m->data,m->bytes))return;   /* TLK: (PIN lock) has its own gate and answers while locked */
+ if(battery_native_message(m->data,m->bytes))return;   /* TBQ: (battery readout, read-only) has its own gate and answers while locked */
  uint8_t raw[32];TMLCommand layout;
  if(tml_uncarrier(m->data,m->bytes,raw,false)){
   if(!tml_decode(raw,sizeof raw,&layout))return;

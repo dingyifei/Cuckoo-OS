@@ -204,7 +204,9 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'pmu_rtc_epoch': 0x1058_6a49, 'kws_enable': 0x1055_9b75,
                'kws_disable': 0x1055_9be9, 'key_queue_flush': 0x1062_c5f1, 'ots_topic_read': 0x1062_0fcd,
                'neck_send': 0x104e_892d,   # TMG14 head motion: neck_monitor_rpmsg_ap_send_to_bth
-               'tio_lv_obj_move_to_index': 0x1054_9db5},   # TMG17: LVGL lv_obj_move_to_index
+               'tio_lv_obj_move_to_index': 0x1054_9db5,   # TMG17: LVGL lv_obj_move_to_index
+               # TMG18 battery readout: MAX17335 read primitive, ship-mode test, left and right device-record getters
+               'gauge_read_raw': 0x1062_83d1, 'gauge_awake': 0x1062_676d, 'gauge_dev_left': 0x1062_674d, 'gauge_dev_right': 0x1062_675d},
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4},   # TMG17: the focus-mode manager singleton pointer
     # TMG13 entry trampolines: role -> (old address, old before[, 'pointer']); each adds resume_<name> = old + 5 to the

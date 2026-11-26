@@ -351,6 +351,8 @@ fw_build_stage() {
   fi
   rm -rf "$GATE/fw-light-off"
   python3 -I "$REPO/firmware/tests/sensors_light_off_link_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-light-off"
+  rm -rf "$GATE/fw-battery-readonly"
+  python3 -I "$REPO/firmware/tests/battery_readonly_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-battery-readonly"
 }
 fw_audit_stage() {
   local zip
