@@ -326,6 +326,13 @@ fw_layout_stage() {
   python3 -I "$REPO/firmware/tests/native_display_host_test.py" --out "$GATE/fw-layout/native_display"
   python3 -I "$REPO/firmware/tests/tio_tokens_test.py" --out "$GATE/fw-layout/tio_tokens"
   python3 -I "$REPO/firmware/tests/rebase_independent_test.py"
+  # The battery read-only rule's link.ld and register-table checks, in every gate mode (the object check, which
+  # compiles, runs in the fw-build stage of --firmware-only).
+  python3 -I - "$REPO/firmware/tests/battery_readonly_test.py" <<'PY'
+import importlib.util,sys
+spec=importlib.util.spec_from_file_location('battery_readonly_test',sys.argv[1]);test=importlib.util.module_from_spec(spec);spec.loader.exec_module(test)
+print('PASS battery read-only (link.ld, registers): %d link.ld symbols, none of %d gauge write-path entries; %d registers, no 0x60'%(test.check_link(),len(test.FORBIDDEN),test.check_registers()))
+PY
   python3 -I "$REPO/firmware/tests/stock_abi_test.py" --stock "$STOCK"
   python3 -I "$REPO/firmware/tests/stock_base_test.py"
   python3 -I "$REPO/firmware/tools/check_kept.py" "$REPO/firmware/baseline/kept" "$REPO/firmware"

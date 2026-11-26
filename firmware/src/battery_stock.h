@@ -23,7 +23,7 @@ extern void *gauge_dev_right(void);
    false and reads otherwise; the module does the same. */
 extern bool gauge_awake(void *dev);
 
-/* max17335_read_reg: one write-then-read of register `reg` (registers above 0xff go to the chip's second address) into
+/* max17335_read_reg: one write-then-read of register `reg`, 0x000..0x1ff (0x100..0x1ff go to the chip's second address), into
    *out, 2 bytes little-endian. 0 on success; negative errno otherwise (-22 for NULL arguments), *out untouched. */
 extern int gauge_read_raw(void *dev,unsigned reg,uint16_t *out);
 #endif

@@ -6,7 +6,7 @@ Releases: firmware TMG18 on stock 1.0.6.11 (modified `nuttx_ap.bin`; `nuttx_bth.
 
 ## 1. What it does
 
-The phone app has a **Battery** page in the hub's Glasses section. It shows each temple's battery: cycle count, capacity now against the 120 mAh label, level, voltage, current, temperature, time in use, and the highest and lowest voltage and temperature the chip has seen. A collapsed "Raw values" section lists every word the glasses sent, in hex.
+The phone app has a **Battery** page in the hub's Glasses section. It shows each temple's battery: cycle count, capacity now against the 120 mAh label, level, voltage, current, temperature, time in use, and the lowest and highest voltage and temperature since the chip's last save of them (a range the chip has just reset shows no value). A collapsed "Raw values" section lists every word the glasses sent, in hex.
 
 Nothing on the glasses' own display changes.
 
@@ -32,7 +32,7 @@ Stock symbols used (1.0.6.11; 1.0.5.12 in the rebase table):
 
 Stock's own checked read wrapper (FUN_1061c740) is exactly: NULL record or output → -22, ship mode → -108, otherwise the read primitive. The module repeats those three tests instead of binding it, because the rebase generator's positional method misplaces the wrapper on 1.0.6.11 (stock inserted code ahead of it) and rejects the row.
 
-**Thread.** The phone's request arrives on the UI thread; the driver's own readers run on its work queue. The read primitive takes no driver lock, but its transfer goes through NuttX `i2c_writeread` to the `bes_i2c` transfer function, which holds the bus semaphore for the whole transfer. So a read from the UI thread is serialised against every other user of the bus and cannot split stock's CommStat double write, which is itself one transfer. Stock's console `max17335 read` also reads from a thread other than the work queue. The per-chip mutex is not taken: stock's readers never take it.
+**Thread.** The phone's request arrives on the UI thread; the driver's own readers run on its work queue. The read primitive takes no driver lock, but its transfer goes through NuttX `i2c_writeread` to the `bes_i2c` transfer function, which holds the bus semaphore for the whole transfer. So a read from the UI thread is serialised against every other user of the bus and cannot split stock's CommStat double write, which is itself one transfer. Stock's console `max17335 read` also reads from a thread other than the work queue. The per-chip record mutex (FUN_1061f0f4 / FUN_1061f108) is not taken. Stock holds it around its sequences that write (among them FUN_1061cc50, FUN_1061ce14 and FUN_1061e6a8; 10 driver functions call the lock directly), and its pure readers, the checked read wrapper among them, do not. Our reads are safe without it because every bus transfer is exclusive, the CommStat unlock's double write is one such locked transfer, and a read does not depend on write-protect state, so landing between two steps of a write sequence changes nothing.
 
 ## 4. Wire format
 
@@ -40,7 +40,7 @@ Stock's own checked read wrapper (FUN_1061c740) is exactly: NULL record or outpu
 
 Command record "TBQ1": version 1, op 1 (READ_PAGE), chip (0 left, 1 right), page (0..3), request (low 16 bits nonzero), zero padding, CRC-32.
 
-Reply record "TBA1": version 1, result (OK, BLOCKED, INVALID), chip, page, the request's low 16 bits, a valid bitmap (bit i: word i was read), eight 16-bit words, CRC-32. A word that was not read is 0 with its valid bit clear: a failed read never shows an older value.
+Reply record "TBA1": version 1, result (OK, BLOCKED, INVALID), chip, page, the request's low 16 bits, a valid bitmap (bit i: word i was read), eight 16-bit words, CRC-32. A word that was not read is 0 with its valid bit clear: a failed read never shows an older value. The glasses read a page's registers in table order and end the page at the first read that fails (any nonzero return: no record, ship mode, a bus error or timeout). The result stays OK, the words before the failure are valid, and the failed word and every later one are 0 with the valid bit clear and are not attempted. So a stuck bus costs one transfer timeout per page, not eight.
 
 Registers (MAX17335 datasheet numbers):
 
@@ -59,7 +59,7 @@ Capability: `TD_CAP_BATTERY_INFO` (bit 12) in the status sample's caps word (`TD
 
 ## 5. Phone side
 
-`BatteryInfo.{h,m}` (link and scaling) and `BatteryInfoUI.{h,m}` (page). The page asks for the eight pages in turn on open and on pull to refresh, with a 3 s reply timeout per page; when one side does not answer, that side shows as unreadable and the other still shows.
+`BatteryInfo.{h,m}` (link and scaling) and `BatteryInfoUI.{h,m}` (page). The page asks for the eight pages in turn on open and on pull to refresh, with a 3 s reply timeout per page. When a side's page 0 comes back with no valid word, that side shows as unreadable and its other three pages are not asked for, so a dead bus costs one transfer timeout per side; the other side still shows.
 
 Scaling (20 milliohm sense resistor, as the vendor table and the AP driver use):
 
@@ -74,9 +74,9 @@ Scaling (20 milliohm sense resistor, as the vendor table and the AP driver use):
 | TimerH, nTimerH | 3.2 h |
 | Cycles | 0.25 cycle |
 | nCycles | bits 15:3 (one count per cycle with the vendor's FibScl 2) |
-| MaxMinVolt | high byte max, low byte min, 20 mV each |
-| MaxMinTemp | two signed bytes, 1 °C each |
-| MaxMinCurr | two signed bytes, 20 mA each |
+| MaxMinVolt | high byte max, low byte min, 20 mV each; the reset pattern 0x00FF or a minimum above the maximum shows no value |
+| MaxMinTemp | two signed bytes, 1 °C each; 0x807F (reset) or a minimum above the maximum shows no value |
+| MaxMinCurr | two signed bytes, 20 mA each; 0x807F (reset) or a minimum above the maximum shows no value |
 | nDesignCap | bits 15:6 times the QScale step (QScale 5 at 20 milliohm: 10 mAh), 130 mAh in the vendor table |
 
 What the figures mean: cycle count is the most reliable figure. Capacity is the chip's own estimate; the chip measures it against its 130 mAh design figure (so Age reads about 92 % for a cell that holds exactly its label), and the page shows it against the 120 mAh label instead. The sign of Current while charging is not yet confirmed on the glasses, so the page shows the raw sign.

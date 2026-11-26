@@ -12,7 +12,7 @@
 /* ------------------------------------------------------------------ stock model */
 static bool ota,connected=true,bonded=true,have_monitors=true;
 static int replies,reads,awake_calls;static uint8_t last_reply[74];
-typedef struct {uint8_t addr;bool ship;int fail;} Rec;   /* addr: 0x36 left, 0x76 right */
+typedef struct {uint8_t addr;bool ship;int fail;int good;} Rec;   /* addr: 0x36 left, 0x76 right; good>0: reads left before fail */
 static Rec left={.addr=0x36},right={.addr=0x76};static Rec *left_p=&left,*right_p=&right;
 static char monitors,link_;
 void *nav_monitors(void){return have_monitors?&monitors:NULL;}
@@ -27,7 +27,7 @@ void *gauge_dev_right(void){return right_p;}
 bool gauge_awake(void *dev){awake_calls++;return dev&&!((Rec *)dev)->ship;}
 int gauge_read_raw(void *dev,unsigned reg,uint16_t *out){
  Rec *r=dev;assert(r&&out&&(r==&left||r==&right)&&!r->ship);reads++;
- if(r->fail)return r->fail;
+ if(r->fail&&r->good>0){r->good--;}else if(r->fail)return r->fail;
  *out=(uint16_t)(r->addr<<8^reg);return 0;
 }
 
@@ -61,13 +61,21 @@ int main(void){
   have_monitors=false;assert(ask(0,1,7).result==TBA_R_BLOCKED);have_monitors=true;
   assert(reads==before&&awake_calls==aw);}
  /* Ship mode: stock's wrapper returns -108 without a transfer; the module does the same, so no value and no read. */
- {right.ship=true;int before=reads;TBAReply r=ask(1,0,8);assert(r.result==TBA_R_OK&&!r.valid&&reads==before);
+ {right.ship=true;int before=reads,aw=awake_calls;TBAReply r=ask(1,0,8);assert(r.result==TBA_R_OK&&!r.valid&&reads==before&&awake_calls==aw+1);
   for(unsigned i=0;i<TBA_WORDS;i++)assert(!r.words[i]);right.ship=false;}
  /* A chip that was not registered (NULL record): no value, the other side still reads. */
  {right_p=NULL;int before=reads,aw=awake_calls;TBAReply r=ask(1,1,9);assert(r.result==TBA_R_OK&&!r.valid&&reads==before&&awake_calls==aw);
   r=ask(0,1,9);assert(r.valid==0xff);right_p=&right;}
- /* Failed transfers (I2C error): no value, and the next request reads afresh. */
- {left.fail=-5;TBAReply r=ask(0,0,10);assert(!r.valid);left.fail=0;r=ask(0,0,11);assert(r.valid==0xff&&r.words[0]==(uint16_t)(0x36<<8^0x06));}
- puts("battery native PASS: TBQ routing, both records, all pages, gate refusals without bus access, ship mode, NULL record, failed reads");
+ /* Failed transfers (I2C error): the page ends at the first failure, so a failing chip costs exactly one read per
+    request; no value, and the next request reads afresh. */
+ {left.fail=-5;for(unsigned p=0;p<TBA_PAGES;p++){int before=reads;TBAReply r=ask(0,p,10);assert(r.result==TBA_R_OK&&!r.valid&&reads==before+1);}
+  left.fail=0;TBAReply r=ask(0,0,11);assert(r.valid==0xff&&r.words[0]==(uint16_t)(0x36<<8^0x06));}
+ /* Failing from mid-page: the first three words stay valid, the fourth read fails, later words are 0, invalid and not
+    attempted. */
+ {left.fail=-110;left.good=3;int before=reads;TBAReply r=ask(0,0,12);assert(r.result==TBA_R_OK&&r.valid==0x07&&reads==before+4);
+  for(unsigned i=0;i<3;i++)assert(r.words[i]==(uint16_t)(0x36<<8^tba_regs[0][i]));
+  for(unsigned i=3;i<TBA_WORDS;i++)assert(!r.words[i]);
+  left.fail=0;left.good=0;}
+ puts("battery native PASS: TBQ routing, both records, all pages, gate refusals without bus access, ship mode, NULL record, failed reads end the page");
  return 0;
 }

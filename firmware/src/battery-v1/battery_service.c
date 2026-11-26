@@ -7,6 +7,7 @@ void tba_service(const TBQCommand *q,bool allowed,TBARead read,void *ctx,TBARepl
  r->result=TBA_R_OK;
  for(unsigned i=0;i<TBA_WORDS;i++){
   uint16_t reg=tba_regs[q->page][i];if(reg==TBA_NONE)continue;
-  uint16_t v=0;if(read(ctx,q->chip,reg,&v)==0){r->words[i]=v;r->valid|=(uint8_t)(1u<<i);}
+  uint16_t v=0;if(read(ctx,q->chip,reg,&v)!=0)break;   // the page ends at the first failed read: a stuck bus costs one timeout
+  r->words[i]=v;r->valid|=(uint8_t)(1u<<i);
  }
 }

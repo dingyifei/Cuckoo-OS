@@ -85,14 +85,17 @@ int main(void){
  /* Refused (OTA, not bonded, not connected): no read at all, no value. */
  {Chip chip={0};TBQCommand k={.request=9,.op=1,.chip=0,.page=0};TBAReply out;tba_service(&k,false,chip_read,&chip,&out);
   assert(out.result==TBA_R_BLOCKED&&!out.valid&&chip.calls==0);for(unsigned i=0;i<TBA_WORDS;i++)assert(!out.words[i]);}
- /* A failed read: that word is invalid and 0 (never the junk the reader left), the others still read. */
+ /* A failed read ends the page: the words before it are valid, it and the later ones are invalid and 0 (never the junk
+    the reader left) and are not attempted. */
  {Chip chip={.fail_reg=0x1a,.fail_chip=1};TBQCommand k={.request=9,.op=1,.chip=1,.page=0};TBAReply out;tba_service(&k,true,chip_read,&chip,&out);
-  assert(out.result==TBA_R_OK&&out.valid==(0xff&~2)&&out.words[1]==0&&out.words[0]==(uint16_t)((1<<12)^0x06^0x5a5a)&&chip.calls==8);
+  assert(out.result==TBA_R_OK&&out.valid==1&&out.words[0]==(uint16_t)((1<<12)^0x06^0x5a5a)&&chip.calls==2);
+  for(unsigned i=1;i<TBA_WORDS;i++)assert(!out.words[i]);
   tba_encode(raw,&out);assert(tba_decode(raw,32,&e));}
- /* Every read fails (chip absent): OK with no valid bit, all words 0. A second request after a good one keeps nothing. */
+ /* Every read fails (chip absent): OK with no valid bit, all words 0, one read attempted. A second request after a good
+    one keeps nothing. */
  {Chip good={0};TBQCommand k={.request=9,.op=1,.chip=0,.page=1};TBAReply out;tba_service(&k,true,chip_read,&good,&out);assert(out.valid==0xff);
   Chip bad={.fail_all=true};tba_service(&k,true,chip_read,&bad,&out);
-  assert(out.result==TBA_R_OK&&!out.valid&&bad.calls==8);for(unsigned i=0;i<TBA_WORDS;i++)assert(!out.words[i]);}
+  assert(out.result==TBA_R_OK&&!out.valid&&bad.calls==1);for(unsigned i=0;i<TBA_WORDS;i++)assert(!out.words[i]);}
  /* Out-of-range commands built by hand (the decoder refuses them; the service does too) and a missing reader. */
  {Chip chip={0};TBAReply out;TBQCommand k={.request=9,.op=1,.chip=2,.page=0};tba_service(&k,true,chip_read,&chip,&out);assert(out.result==TBA_R_INVALID&&!chip.calls);
   k.chip=0;k.page=4;tba_service(&k,true,chip_read,&chip,&out);assert(out.result==TBA_R_INVALID&&!chip.calls);
