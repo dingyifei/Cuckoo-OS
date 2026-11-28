@@ -6,19 +6,27 @@ There is one tree. The release label is the single line in [`RELEASE`](RELEASE).
 
 Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
 
-## Current release: TMG17
+## Current release: TMG18
 
-TMG17 was released with C26 on 2026-11-26 (tags `fw/tmg17` and `app/c26`). The owner flashed it from C26. The release record, with every hash, what was checked and the device status, is in [RELEASE.md](../ios-addon/RELEASE.md). The previous release, C24 + TMG15 (`fw/tmg15`), is the way back.
+TMG18 is released with C27 (tags `fw/tmg18` and `app/c27`). The owner flashed it from a C27 wire-log build on 2026-11-28. The release record, with every hash, what was checked and the device status, is in [RELEASE.md](../ios-addon/RELEASE.md). The previous release, C26 + TMG17 (`fw/tmg17`), is the way back. Do not use C26 or older with TMG18: they reject its status samples (capability bit 12).
 
 | | |
 | --- | --- |
-| Phone build | C26 (release `c26` in [releases.json](../ios-addon/releases.json)) |
-| ZIP SHA-256 | `dab9cdbde8b5a29eb0f481b062ed3f82af4b56941eac8438d212dee3ffabae01` |
-| Pinned copy | `$TURBO_INPUTS/tmg17/` |
+| Phone build | C27 (release `c27` in [releases.json](../ios-addon/releases.json)) |
+| ZIP SHA-256 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
+| Pinned copy | `$TURBO_INPUTS/tmg18/` |
 
-The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG17-CANDIDATE-NOT-APPROVED.zip`, `CANDIDATE-NOT-APPROVED` included. The stock base is Strix OS 1.0.6.11 (`stockBase` in [`build-inputs.json`](build-inputs.json)). Two payloads differ from stock: the launcher image `nuttx_ap.bin` and the Bluetooth core's image `nuttx_bth.bin`. The design is in [docs/lock-design.md](../docs/lock-design.md).
+The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG18-CANDIDATE-NOT-APPROVED.zip`, `CANDIDATE-NOT-APPROVED` included. The stock base is Strix OS 1.0.6.11 (`stockBase` in [`build-inputs.json`](build-inputs.json)). Two payloads differ from stock: the launcher image `nuttx_ap.bin` and the Bluetooth core's image `nuttx_bth.bin`; against TMG17 only `nuttx_ap.bin` changed. The lock design is in [docs/lock-design.md](../docs/lock-design.md), the battery readout in [docs/battery-design.md](../docs/battery-design.md). Never flash the first TMG18 ZIP, built before the review fixes; `tools/phone_pins.py` refuses it by its SHA-256.
 
-TMG17 is TMG15, the PIN lock, with a new PIN screen (TMG16) and a fix for Do Not Disturb (TMG17). TMG13 (the lock alone) and TMG14 (the lock with head motion) were device candidates on the way to TMG15, and TMG16 was built but never flashed. None of the three is tagged.
+TMG18 is TMG17 (the PIN lock, its new PIN screen and the Do Not Disturb fix) plus a read-only battery readout. TMG13 (the lock alone) and TMG14 (the lock with head motion) were device candidates on the way to TMG15, and TMG16 was built but never flashed. None of the three is tagged.
+
+### What TMG18 adds
+
+- **A battery readout for the phone.** The phone asks for one page of one MAX17335 gauge (`TBQ:`); the glasses read up to eight of its registers with stock's own read routine and reply with the raw words, a valid mask and a result (`TBA:`). Two gauges, four pages each: 28 registers. Nothing is read until the phone's Battery page asks.
+- **Read only.** The module binds four stock gauge symbols (the raw register read, the ship-mode check and the two chip records) and no write routine, write-protect switch or setter. `tests/battery_readonly_test.py` checks this; the gate runs its link and register checks in every mode.
+- **A failing gauge is cheap.** A page ends at the first read that fails; the words read before it are kept. A gauge in ship mode is not read at all.
+- **Under the lock.** The battery request is handled right after the lock's own requests, so it is answered while the PIN lock is up.
+- Status capability bit 12 says the glasses answer battery requests.
 
 The build identity is 32 bytes in the AP. It hashes `build.py` and every source. A plain build and a `--repin` build of the release tree give the same ZIP; there is no identity carry-over any more.
 
@@ -53,7 +61,7 @@ Every stock offset the tree uses is named in [`src/stock_layout.h`](src/stock_la
 
 ### What was checked
 
-What was checked for TMG17 is in [RELEASE.md](../ios-addon/RELEASE.md#what-was-checked). For the lock itself, the emulator ran it from boot on TMG15: fold and idle locking, PIN entry, wrong-PIN waits, phone commands over the emulated link, and every branch of the Bluetooth hook.
+What was checked for TMG18 is in [RELEASE.md](../ios-addon/RELEASE.md#what-was-checked). For the lock itself, the emulator ran it from boot on TMG15: fold and idle locking, PIN entry, wrong-PIN waits, phone commands over the emulated link, and every branch of the Bluetooth hook.
 
 Not checked on the glasses: the factory reset clearing the lock, a damaged lock record, and a restart with no phone in reach.
 
@@ -79,7 +87,7 @@ These TMG12 limits still apply:
 
 ### Device check
 
-The owner ran items 1 to 10 on 2026-11-22 and 2026-11-23, on TMG14 with C23 and then on TMG15 with C24. All passed. Items 11 to 13 are new in TMG16 and TMG17. The owner flashed TMG17 from C26 and confirmed these items when accepting it on 2026-11-26.
+The owner ran items 1 to 10 on 2026-11-22 and 2026-11-23, on TMG14 with C23 and then on TMG15 with C24. All passed. Items 11 to 13 are new in TMG16 and TMG17; the owner confirmed them when accepting TMG17 on 2026-11-26. Items 14 to 16 are new in TMG18. The owner flashed TMG18 on 2026-11-28 with the C27 wire-log build installed and reported that the Battery page looks about right.
 
 1. The update completes, also with the glasses locked. They boot, and the phone reconnects without pairing again.
 2. Notifications, head-up wake and the Turbo features work as on TMG12.
@@ -94,6 +102,9 @@ The owner ran items 1 to 10 on 2026-11-22 and 2026-11-23, on TMG14 with C23 and 
 11. The PIN screen shows the digit being entered as a large numeral over a short bar, entered digits as dots and empty places as short bars. After the hint fades, the time and battery show at the top.
 12. With Do Not Disturb on, the PIN screen stays up while you enter the PIN, and the right PIN unlocks.
 13. After an unlock that follows wrong tries, the notice left untouched goes dark after about 30 s and stays dark. The next press shows it again, and a second press dismisses it.
+14. Turbo › Glasses › Battery shows both temples, with cycles, capacity, level, voltage, current and temperature, and the level is close to what the glasses show.
+15. Capacity and cycle counts look plausible on both sides, and Current is positive on the charger and negative off it. **Not reported** (as of 2026-11-28).
+16. The Battery page also reads with the PIN lock up.
 
 Not part of that run: the build identity row (Turbo › Developer › Glasses runtime, "Firmware and build", must show the identity in [RELEASE.md](../ios-addon/RELEASE.md)), and battery over a full day.
 
@@ -120,7 +131,7 @@ D=$(mktemp -d)
 python3 -I "$FW/tools/rebase_apply.py" --check --stock "$STOCK"
 python3 -I "$FW/build.py" --stock "$STOCK" --llvm-bin "$TC" --out "$D/build"
 python3 -I "$FW/build.py" --stock "$STOCK" --audit "$D/build/$ZIP"
-cmp "$D/build/$ZIP" "$TURBO_INPUTS/tmg17/$ZIP"
+cmp "$D/build/$ZIP" "$TURBO_INPUTS/tmg18/$ZIP"
 ```
 
 - `rebase_apply.py --check` confirms the tree is wholly on its stock base.
@@ -150,7 +161,7 @@ Do this only for a new release. A repin changes the build identity, so the ZIP n
    ```
    `--check` prints `PHONEPINS_OK` and the release names. `--tree-release` prints the release whose ZIP is the tree's build (today `c26`).
 
-`phone_pins.py` refuses emulator-only builds in every mode. It also refuses, by SHA-256 (`SUPERSEDED_ZIPS`), the superseded TMG12 candidates 1 to 3 and the first TMG17 ZIP, built before the fix in tmg17(2).
+`phone_pins.py` refuses emulator-only builds in every mode. It also refuses, by SHA-256 (`SUPERSEDED_ZIPS`), the superseded TMG12 candidates 1 to 3, the first TMG17 ZIP, built before the fix in tmg17(2), and the first TMG18 ZIP, built before the review fixes in tmg18(3).
 
 ## Gate
 
