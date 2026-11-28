@@ -11,7 +11,7 @@ native, bounded components. MCP does not run on the glasses.**
 
 | | Dashboard SDK | Mini-app SDK |
 | --- | --- | --- |
-| Where it appears | Home-screen card | "我的应用" (My Apps) menu, four slots |
+| Where it appears | Home-screen card | "My Apps" menu, four slots |
 | Protocol/runtime | TCE1 | TAP1 / TAX1 |
 | Display area | 256×194, 6px safe margin on all four sides | 540×180 |
 | Components | Text, icon, image, progress bar, bar chart, line chart, line, box | Text, image, button, progress bar, box |
@@ -47,12 +47,12 @@ a clearly labelled offline sample. It needs no third-party credentials, and it
 does not call MCP, flash or install anything automatically. If an output file
 already exists, the command refuses to overwrite it.
 
-Phone: "首页 → 应用广场 → 我的应用 → 导入应用 ZIP" (Home → App Gallery → My Apps → Import app ZIP).
+Phone: "Home → App Gallery → My Apps → Import app ZIP".
 Review each page, the permissions and the hash, query the current glasses
 slots, send the glasses back to their home screen, then confirm the install. An
 update with the same ID must raise version; there are four slots at most. After
-a successful install, open the app from the phone or choose it under "我的应用"
-(My Apps) on the glasses.
+a successful install, open the app from the phone or choose it under "My Apps"
+on the glasses.
 
 ## 2. Give your agent the skill in one line
 
@@ -79,8 +79,8 @@ Then paste:
 > Do not install automatically, do not flash, and do not put keys in the package
 > or the repository.
 
-Each template in the app also has "复制 Agent 开发提示词" (Copy agent
-development prompt), and the developer guide has general tasks you can copy.
+Each template in the app also has "Copy agent development
+prompt", and the developer guide has general tasks you can copy.
 Skill text: [skills/turboio-developer](../skills/turboio-developer/SKILL.md).
 
 ## 3. Connecting MCP on your own server
@@ -222,7 +222,7 @@ updates data only, without changing geometry. A layout change needs a new save.
 On a 409 conflict, read the latest draft first; do not force-overwrite it.
 
 After the user confirms, `client.publish(id, revision, hash, idempotency_key)` returns a job.
-On the phone, under "仪表盘 → 数据源" (Dashboard → Data source), bind the phone
+On the phone, under "Dashboard → Data source", bind the phone
 token for the same device, refresh the jobs, view the snapshot and confirm the
 send. Check `client.job(job_id)`: `awaiting_phone_approval → sending →
 device_accepted/failed/outcome_unknown`. A receipt does not mean the pixels
