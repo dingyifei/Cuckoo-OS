@@ -36,21 +36,21 @@ RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两
 
 <a id="ios107-update"></a>
 
-## 当前版本：C26 + TMG17
+## 当前版本：C27 + TMG18
 
-手机构建和固件必须成对使用。C26 带两个包，在它的刷写向导里二选一：TMG17，或用于回退的原厂 Strix OS 1.0.6.11。
+手机构建和固件必须成对使用。C27 带两个包，在它的刷写向导里二选一：TMG18，或用于回退的原厂 Strix OS 1.0.6.11。不要用 C26 或更早的手机构建搭配 TMG18。
 
 | | |
 |---|---|
-| 手机构建 | C26：RayNeo AI 1.0.21 (1)，完整构建 |
-| 固件 | TMG17：在 TMG15（TMG12 加眼镜 PIN 锁）基础上换了新的 PIN 界面并修复了勿扰模式问题，底座为原厂 Strix OS 1.0.6.11 |
-| TMG17 ZIP SHA-256 | `dab9cdbde8b5a29eb0f481b062ed3f82af4b56941eac8438d212dee3ffabae01` |
+| 手机构建 | C27：RayNeo AI 1.0.21 (1)，完整构建 |
+| 固件 | TMG18：在 TMG17（眼镜 PIN 锁）基础上加了只读的电池读数，底座为原厂 Strix OS 1.0.6.11 |
+| TMG18 ZIP SHA-256 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
 
-发布于 2026-11-26（标签 `app/c26` 和 `fw/tmg17`）。所有哈希、做过哪些检查以及回退方法都在[发布记录](ios-addon/RELEASE.md)里。上一个版本 C24 + TMG15 就是回退路径。
+标签 `app/c27` 和 `fw/tmg18`。所有哈希、做过哪些检查以及回退方法都在[发布记录](ios-addon/RELEASE.md)里。上一个版本 C26 + TMG17 就是回退路径。
+
+TMG18 和 C27 的新内容：Turbo › 眼镜 › 电池 页面。打开页面时从眼镜的两颗电量计读取，按左右镜腿分别显示循环次数、容量、电量、电压、电流和温度。它只读取，从不写入电量计；眼镜上锁时也能用。
 
 眼镜锁随 TMG15 加入。眼镜折叠或闲置达到设定时间后会上锁。用旋钮输入 4 位 PIN 解锁，或从手机解锁。上锁期间屏幕全黑，什么都无法启动：按键、唤醒词、麦克风都不行。打开“佩戴时保持解锁”后，戴在头上的眼镜不会上锁。这个锁能挡住随手拿起眼镜的人，但不是为抵御蓄意破解而设计的。在 Turbo › 眼镜 › 眼镜锁 中设置。
-
-TMG15 之后的新内容：按设计系统重绘的 PIN 界面，正在输入的数字放大显示（TMG16）；开着勿扰模式时 PIN 界面也会保持显示；输错次数提示在 30 秒后熄灭（TMG17）。TMG16 和 C25 从未打过标签。
 
 刷写请按 [OTA.md](ios-addon/OTA.md) 操作。只刷其中列出的 ZIP，并且只在 SHA-256 一致时刷。
 
@@ -60,6 +60,7 @@ TMG15 之后的新内容：按设计系统重绘的 PIN 界面，正在输入的
 
 | 手机 | 固件 | RayNeo AI 宿主 | 原厂 Strix OS | 标签 |
 |---|---|---|---|---|
+| C26 | TMG17 | 1.0.21 (1) | 1.0.6.11 | `app/c26`, `fw/tmg17` |
 | C24 | TMG15 | 1.0.21 (1) | 1.0.6.11 | `app/c24`, `fw/tmg15` |
 | C20, C21 | TMG12 | 1.0.21 (1) | 1.0.6.11 | `app/c20`, `app/c21`, `fw/tmg12` |
 | C18 | TMG11 | 1.0.11 (259) | 1.0.5.12 | `app/c18`, `fw/tmg11` |
@@ -86,7 +87,7 @@ TMG15 之后的新内容：按设计系统重绘的 PIN 界面，正在输入的
 
 1. 运行快速检查：`bash scripts/turbo-gate.sh --only-build`
 2. 运行完整检查：`bash scripts/turbo-gate.sh`
-3. 构建并签名 C26：`bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. 构建并签名 C27：`bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. 自己把 IPA 覆盖安装到现有 App 上，然后按 [OTA.md](ios-addon/OTA.md) 刷写。
 
 本项目公开过的原厂 App 输入（1.0.7 及更早）列在 [official-apps](official-apps/README.md) 里。它们不含任何 Turbo IO 代码。
@@ -103,7 +104,7 @@ TMG15 之后的新内容：按设计系统重绘的 PIN 界面，正在输入的
 请帮我用这个仓库构建 Turbo IO，仅供个人非商业使用。
 先阅读 README.md、AGENTS.md 和 docs/AI_SETUP.md。
 检查我的工具和未提交的改动。不要覆盖或重置任何东西。
-使用仓库自带的脚本：先运行 scripts/turbo-gate.sh，再用 scripts/turbo-package.sh --host 1021-full --wire-log 构建 C26。
+使用仓库自带的脚本：先运行 scripts/turbo-gate.sh，再用 scripts/turbo-package.sh --host 1021-full --wire-log 构建 C27。
 如果某个输入与固定的版本或哈希不符，请停下来告诉我缺了什么。绝不要为了通过而修改检查。
 不要安装 App、不要刷写眼镜、不要删除任何 App。这些由我自己做。
 密钥和签名密码由我自己输入。绝不要在聊天里索要，也绝不要提交它们。

@@ -4,7 +4,7 @@ The Turbo IO addon runs inside the RayNeo AI app on the iPhone. This folder hold
 
 You build, sign and install the app yourself. No signed IPA is published. Agents never install the app or flash the glasses.
 
-## Current build: C27 (not yet accepted)
+## Current release: C27
 
 | | |
 |---|---|
@@ -14,7 +14,7 @@ You build, sign and install the app yourself. No signed IPA is published. Agents
 | Release entry | `c27` in [releases.json](releases.json); pins in [firmware-pins-c27.json](firmware-pins-c27.json) |
 | TMG18 ZIP SHA-256 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
 
-C27 + TMG18 is on the owner's devices but is not yet accepted as released, and nothing is tagged. The last released pair is C26 + TMG17 (tags `app/c26` and `fw/tmg17`). The record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
+C27 + TMG18 is the current release (tags `app/c27` and `fw/tmg18`); the previous release, C26 + TMG17, is the way back. Do not use C26 or older with TMG18. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
 
 C27 adds the page Turbo › Glasses › Battery: cycles, capacity, level, voltage, current and temperature for each temple, read from the glasses' two battery gauges. It reads only; how it works is in [docs/battery-design.md](../docs/battery-design.md). On glasses without TMG18 the page has nothing to show.
 

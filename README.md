@@ -36,21 +36,21 @@ The glasses pictures are drawn on a Mac by the firmware's own layout code, with 
 
 <a id="ios107-update"></a>
 
-## Current release: C26 + TMG17
+## Current release: C27 + TMG18
 
-Always use the phone build and the firmware as a pair. C26 carries two packages, and you pick one in its flash wizard: TMG17, or stock Strix OS 1.0.6.11 to go back.
+Always use the phone build and the firmware as a pair. C27 carries two packages, and you pick one in its flash wizard: TMG18, or stock Strix OS 1.0.6.11 to go back. Do not use C26 or older with TMG18.
 
 | | |
 |---|---|
-| Phone build | C26: RayNeo AI 1.0.21 (1), full build |
-| Firmware | TMG17: TMG15 (TMG12 plus the glasses PIN lock) with a new PIN screen and a Do Not Disturb fix, on stock Strix OS 1.0.6.11 |
-| TMG17 ZIP SHA-256 | `dab9cdbde8b5a29eb0f481b062ed3f82af4b56941eac8438d212dee3ffabae01` |
+| Phone build | C27: RayNeo AI 1.0.21 (1), full build |
+| Firmware | TMG18: TMG17 (the glasses PIN lock) plus a read-only battery readout, on stock Strix OS 1.0.6.11 |
+| TMG18 ZIP SHA-256 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
 
-Released on 2026-11-26 (tags `app/c26` and `fw/tmg17`). Every hash, what was checked and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C24 + TMG15, is the way back.
+Tags `app/c27` and `fw/tmg18`. Every hash, what was checked and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C26 + TMG17, is the way back.
+
+New in TMG18 and C27: a Battery page in Turbo › Glasses › Battery. For each temple it shows cycles, capacity, level, voltage, current and temperature, read from the glasses' two battery gauges when you open the page. It only reads; it never writes to the gauges. It also works while the glasses are locked.
 
 The lock came with TMG15. The glasses lock after they have been folded or left idle for a set time. You unlock them with a 4-digit PIN on the knob, or from the phone. While locked, the display is dark and nothing can be started: no key, no wake word, no microphone. With "Stay unlocked while worn" on, glasses on your head do not lock. The lock keeps a casual hand off your glasses; it is not built to resist a determined one. Set it up in Turbo › Glasses › Glasses lock.
-
-New since TMG15: a PIN screen redrawn to the design system, with the digit you are entering drawn large (TMG16), a PIN screen that stays up with Do Not Disturb on, and a wrong-tries notice that goes dark after 30 s (TMG17). TMG16 and C25 were never tagged.
 
 To flash, follow [OTA.md](ios-addon/OTA.md). Flash only the ZIPs it lists, and only if the SHA-256 matches.
 
@@ -60,6 +60,7 @@ Each release is an annotated git tag. Run `git show <tag>` to see its ZIP SHA-25
 
 | Phone | Firmware | RayNeo AI host | Stock Strix OS | Tags |
 |---|---|---|---|---|
+| C26 | TMG17 | 1.0.21 (1) | 1.0.6.11 | `app/c26`, `fw/tmg17` |
 | C24 | TMG15 | 1.0.21 (1) | 1.0.6.11 | `app/c24`, `fw/tmg15` |
 | C20, C21 | TMG12 | 1.0.21 (1) | 1.0.6.11 | `app/c20`, `app/c21`, `fw/tmg12` |
 | C18 | TMG11 | 1.0.11 (259) | 1.0.5.12 | `app/c18`, `fw/tmg11` |
@@ -86,7 +87,7 @@ You need your own decrypted copy of RayNeo AI 1.0.21 (1), your own signing setup
 
 1. Run the quick check: `bash scripts/turbo-gate.sh --only-build`
 2. Run the full check: `bash scripts/turbo-gate.sh`
-3. Build and sign C26: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. Build and sign C27: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
 The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Turbo IO code.
@@ -103,7 +104,7 @@ Copy this prompt:
 Help me build Turbo IO from this repository, for personal non-commercial use.
 Read README.md, AGENTS.md and docs/AI_SETUP.md first.
 Check my tools and any uncommitted changes. Do not overwrite or reset anything.
-Use the repo's own scripts: run scripts/turbo-gate.sh, then build C26 with scripts/turbo-package.sh --host 1021-full --wire-log.
+Use the repo's own scripts: run scripts/turbo-gate.sh, then build C27 with scripts/turbo-package.sh --host 1021-full --wire-log.
 If an input does not match its pinned version or hash, stop and tell me what is missing. Never change a check to get past it.
 Do not install the app, flash the glasses or delete any app. I do those myself.
 I enter keys and signing passwords myself. Never ask for them in chat, and never commit them.
