@@ -17,7 +17,7 @@ TMG18 is TMG17 with a read-only battery readout:
 - **Read only.** The firmware binds four stock gauge symbols (a raw register read, the ship-mode check and the two chip records) and no write routine, write-protect switch or setter. `firmware/tests/battery_readonly_test.py` checks this, and the gate runs it in every mode. The design is in [docs/battery-design.md](../docs/battery-design.md).
 - **Works under the lock.** The battery request is handled right after the lock's own requests, so the page also works while the PIN lock is up.
 
-The lock screens, the PIN rules, the menus, the Bluetooth image and the OTA flow are unchanged from TMG17. Status capability bit 12 is new in TMG18; phones older than C27 reject status samples that set it, so **C26 and older must not be used with TMG18**. C27 also says what the TMG package replaces in its firmware picker (the main and Bluetooth cores).
+The lock screens, the PIN rules, the menus, the Bluetooth image and the OTA flow are unchanged from TMG17. Status capability bit 12 is new in TMG18; phones older than C27 reject status samples that set it, so **C26 and older must not be used with TMG18**. C27 also says what the TMG package replaces in its firmware picker: the AP and Bluetooth cores.
 
 C27 carries two packages and the wizard picks one: TMG18, selected at every launch, and stock Strix OS 1.0.6.11. C27 cannot flash TMG17 or older.
 
@@ -38,9 +38,9 @@ C27 carries two packages and the wizard picks one: TMG18, selected at every laun
 | Audit | 33 AP patch sites, 3 BTH patch sites, 7 startup descriptors, stock cores `Strix OS 1.0.6` build 11 |
 | Toolchain | LLVM/LLD 23.1.5 |
 | Glasses must report | Strix OS 1.0.5.12 or Strix OS 1.0.6.11 |
-| C27 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 447,886,822 bytes, SHA-256 `838a8a9a9d3dc083fe8b9db9107cd4efffb7600e783b7de97db41fb5556ef764` |
-| C27 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,836,772 bytes, SHA-256 `d05d0d5090a45d67a1dc0a878320b72b8dcbda33e7001489de14c75911fb6f1f` |
-| Build commit | `c4dd1e7` (both IPAs); the ZIP rebuilds byte for byte from it |
+| C27 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 447,886,760 bytes, SHA-256 `b28d99c25e46aafb3684076ba411b58331696347c697b12ef2accab722f77878` |
+| C27 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,836,808 bytes, SHA-256 `6b7e3d0570b0b88e796d752decd97338479e24fb5eaeb736a38f7036b01276fc` |
+| Build commit | `6bc1504` (both IPAs); the ZIP rebuilds byte for byte from it |
 
 The pins are in the `c27` entry of [releases.json](releases.json) and in [firmware-pins-c27.json](firmware-pins-c27.json). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE).
 
@@ -49,7 +49,7 @@ Never flash the first TMG18 ZIP, built before the review fixes (SHA-256 `ba0c69e
 ### What was checked
 
 - After the rebase onto main `4ac4097`, a plain build gives the pinned ZIP byte for byte, and `build.py --audit` passes on it.
-- The full gate with previews passed on `c27(7)`, the commit that adds this text (only this file differs from `c4dd1e7`).
+- The full gate with previews passed on `c27(9)`, the commit that records these hashes (only this file differs from `6bc1504`).
 - The host tests drive the firmware's read loop with a fake bus (a failing read ends the page; a dead chip costs one read per page; ship mode) and the phone's decoder and page logic (a dead side is skipped after its first page; reset and inverted ranges show no value). Each new test fails against the code before the review fixes.
 - In the emulator, TMG18 answered all 16 battery requests with a correct reply in about 0.3 s each; the emulated gauge's words decoded to the values the model holds. The emulator is not the glasses.
 - `tools/phone_pins.py` builds the phone pins from this ZIP for the 1.0.21 full host (release `c27`).
