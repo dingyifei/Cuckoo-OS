@@ -4,6 +4,65 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
 
+## Current build: C27 + TMG18 (not yet accepted)
+
+This pair is on the owner's devices but is not yet accepted as released. The owner installed a C27 wire-log build and flashed TMG18 from it, and reported that the Battery page looks about right. Still open: the owner's answers on the capacity and cycle values of both sides and on the sign of Current on and off the charger are not in yet. Nothing is tagged: the tags `app/c27` and `fw/tmg18` come only after the owner accepts the pair. Until then the released pair is C26 + TMG17 (below).
+
+The phone build on the owner's phone was packaged before the rebase onto the current main (IPA SHA-256 `18fb1de15f5c8bce6f1779b3e429a4880ec874efb2fdf65241a1fb7ff2d42d8a`). The firmware ZIP is the same file: the rebased tree rebuilds it byte for byte.
+
+TMG18 is TMG17 with a read-only battery readout:
+
+- **The Battery page.** C27 adds Turbo › Glasses › Battery. For each temple it shows cycles, capacity, level, voltage, current, temperature and time in use, the voltage and temperature ranges since the chip's last save, and the raw register words. Nothing is read until the page asks.
+- **How it reads.** The phone asks for one page of one gauge at a time; the glasses read up to eight registers of that MAX17335 with stock's own read routine and send back the raw words. A full readout is 2 chips × 4 pages, 28 registers. A page ends at the first read that fails, and the phone asks nothing more of a side whose first page read nothing, so a dead gauge costs one bus timeout per side per readout.
+- **Read only.** The firmware binds four stock gauge symbols (a raw register read, the ship-mode check and the two chip records) and no write routine, write-protect switch or setter. `firmware/tests/battery_readonly_test.py` checks this, and the gate runs it in every mode. The design is in [docs/battery-design.md](../docs/battery-design.md).
+- **Works under the lock.** The battery request is handled right after the lock's own requests, so the page also works while the PIN lock is up.
+
+The lock screens, the PIN rules, the menus, the Bluetooth image and the OTA flow are unchanged from TMG17. Status capability bit 12 is new in TMG18; phones older than C27 reject status samples that set it, so **C26 and older must not be used with TMG18**. C27 also says what the TMG package replaces in its firmware picker (the main and Bluetooth cores).
+
+C27 carries two packages and the wizard picks one: TMG18, selected at every launch, and stock Strix OS 1.0.6.11. C27 cannot flash TMG17 or older.
+
+| | |
+|---|---|
+| Phone build | C27: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
+| TMG18 ZIP | `StrixOS-1.0.6.11-TurboIO-TMG18-CANDIDATE-NOT-APPROVED.zip`, 9,564,003 bytes (the pinned name keeps `CANDIDATE-NOT-APPROVED`) |
+| TMG18 ZIP SHA-256 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
+| TMG18 ZIP MD5 | `6e8538d7a1de49c16f0e58b3ee8422c8` |
+| TMG18 AP (`nuttx_ap.bin`) | 8,158,664 bytes, SHA-256 `c49dfef20330843f0af35b6b259b8a3c32ebb8785bf884ea3ae84c18fd08ca11`, MD5 `45a0579c34630819720c6d26d80202e5` |
+| TMG18 BTH (`nuttx_bth.bin`) | 1,251,308 bytes, SHA-256 `8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd`, MD5 `3544eb350d4ba5b5665c34e0afa56435` (the same file as in TMG17) |
+| AP module | 191,420 bytes |
+| BTH module | 452 bytes |
+| TMG18 build identity (status `build`) | `df792909938178c4d410aacbfc472311a6e1a84757627655759ea58c6b2d8b24`, 32 bytes at AP offset 0x7b8986 |
+| Stock ZIP | `Strix-OS-1.0.6.11-members-canonical.zip`, 9,447,267 bytes |
+| Stock ZIP SHA-256 | `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
+| Each package | 17 files: 16 payloads and `OtaFileInfo.json`. The two differ only in `nuttx_ap.bin`, `nuttx_bth.bin` and `OtaFileInfo.json`. The other 14 payloads are stock 1.0.6.11, byte for byte. Against TMG17 only `nuttx_ap.bin` and `OtaFileInfo.json` differ. |
+| Audit | 33 AP patch sites, 3 BTH patch sites, 7 startup descriptors, stock cores `Strix OS 1.0.6` build 11 |
+| Toolchain | LLVM/LLD 23.1.5 |
+| Glasses must report | Strix OS 1.0.5.12 or Strix OS 1.0.6.11 |
+| C27 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 447,886,822 bytes, SHA-256 `838a8a9a9d3dc083fe8b9db9107cd4efffb7600e783b7de97db41fb5556ef764` |
+| C27 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,836,772 bytes, SHA-256 `d05d0d5090a45d67a1dc0a878320b72b8dcbda33e7001489de14c75911fb6f1f` |
+| Build commit | `c4dd1e7` (both IPAs); the ZIP rebuilds byte for byte from it |
+
+The pins are in the `c27` entry of [releases.json](releases.json) and in [firmware-pins-c27.json](firmware-pins-c27.json). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE).
+
+Never flash the first TMG18 ZIP, built before the review fixes (SHA-256 `ba0c69eb5267338f32cd28cd863bbb3cf748e9f537e88acff8a9fe4ffa446894`, 9,564,004 bytes). No phone build was installed with it. Only the ZIP in the table is TMG18.
+
+### What was checked
+
+- After the rebase onto main `4ac4097`, a plain build gives the pinned ZIP byte for byte, and `build.py --audit` passes on it.
+- The full gate with previews passed on `c27(7)`, the commit that adds this text (only this file differs from `c4dd1e7`).
+- The host tests drive the firmware's read loop with a fake bus (a failing read ends the page; a dead chip costs one read per page; ship mode) and the phone's decoder and page logic (a dead side is skipped after its first page; reset and inverted ranges show no value). Each new test fails against the code before the review fixes.
+- In the emulator, TMG18 answered all 16 battery requests with a correct reply in about 0.3 s each; the emulated gauge's words decoded to the values the model holds. The emulator is not the glasses.
+- `tools/phone_pins.py` builds the phone pins from this ZIP for the 1.0.21 full host (release `c27`).
+
+### Device check
+
+The owner flashed TMG18 from a C27 wire-log build and reported that the Battery page looks about right. Still open: the capacity and cycle values of both sides, and the sign of Current on and off the charger.
+
+### Way back
+
+- **C26 + TMG17, the last release** (tags `app/c26` and `fw/tmg17`). Install C26 over the existing app, then flash TMG17 from it. Do not keep C26 on the phone with TMG18 on the glasses. TMG17 ZIP SHA-256 `dab9cdbde8b5a29eb0f481b062ed3f82af4b56941eac8438d212dee3ffabae01`; after the flash the build identity reads `3906e459b7835660d61f61713af446b80cd4502552fc555d35337600e58f618c`.
+- **Stock Strix OS 1.0.6.11, from C27.** Pick it in the wizard.
+
 ## Current release: C26 + TMG17
 
 Released on 2026-11-26. C26 was installed on the owner's phone on 2026-11-24 and TMG17 was flashed from it; the owner accepted the pair on 2026-11-26. The release tags are `app/c26` and `fw/tmg17`. The previous release, C24 + TMG15, is the way back (see [Way back](#way-back)).
