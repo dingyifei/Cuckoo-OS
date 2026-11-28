@@ -4,11 +4,11 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
 
-## Current build: C27 + TMG18 (not yet accepted)
+## Current release: C27 + TMG18
 
-This pair is on the owner's devices but is not yet accepted as released. The owner installed a C27 wire-log build and flashed TMG18 from it, and reported that the Battery page looks about right. Still open: the owner's answers on the capacity and cycle values of both sides and on the sign of Current on and off the charger are not in yet. Nothing is tagged: the tags `app/c27` and `fw/tmg18` come only after the owner accepts the pair. Until then the released pair is C26 + TMG17 (below).
+Released with the tags `app/c27` and `fw/tmg18`. The owner flashed TMG18 on 2026-11-28 with a C27 wire-log build installed and reported that the Battery page looks about right (see [Device check](#device-check)). The previous release, C26 + TMG17, is the way back (see [Way back](#way-back)).
 
-The phone build on the owner's phone was packaged before the rebase onto the current main (IPA SHA-256 `18fb1de15f5c8bce6f1779b3e429a4880ec874efb2fdf65241a1fb7ff2d42d8a`). The firmware ZIP is the same file: the rebased tree rebuilds it byte for byte.
+The released phone build is the wire-log IPA in the table, SHA-256 `b28d99c25e46aafb3684076ba411b58331696347c697b12ef2accab722f77878`, built from `6bc1504`. The C27 wire-log build on the owner's phone during the device check was packaged before the branch was rebased onto main `4ac4097`, so it is not the released IPA (SHA-256 `18fb1de15f5c8bce6f1779b3e429a4880ec874efb2fdf65241a1fb7ff2d42d8a`); its battery code and pins are the same. The firmware ZIP is the same file in both: the rebased tree rebuilds it byte for byte.
 
 TMG18 is TMG17 with a read-only battery readout:
 
@@ -49,23 +49,37 @@ Never flash the first TMG18 ZIP, built before the review fixes (SHA-256 `ba0c69e
 ### What was checked
 
 - After the rebase onto main `4ac4097`, a plain build gives the pinned ZIP byte for byte, and `build.py --audit` passes on it.
-- The full gate with previews passed on `c27(9)`, the commit that records these hashes (only this file differs from `6bc1504`).
+- The full gate with previews passed on `c27(9)` (`4762fc7`; only this file differs from `6bc1504`). The full gate passed again on the commit that records this release text; the commits after `6bc1504` change docs and `tools/phone_pins.py` only, and no string, pin or UI.
 - The host tests drive the firmware's read loop with a fake bus (a failing read ends the page; a dead chip costs one read per page; ship mode) and the phone's decoder and page logic (a dead side is skipped after its first page; reset and inverted ranges show no value). Each new test fails against the code before the review fixes.
 - In the emulator, TMG18 answered all 16 battery requests with a correct reply in about 0.3 s each; the emulated gauge's words decoded to the values the model holds. The emulator is not the glasses.
-- `tools/phone_pins.py` builds the phone pins from this ZIP for the 1.0.21 full host (release `c27`).
+- `tools/phone_pins.py` builds the phone pins from this ZIP for the 1.0.21 full host (release `c27`), and refuses the first TMG18 ZIP by its SHA-256.
 
 ### Device check
 
-The owner flashed TMG18 from a C27 wire-log build and reported that the Battery page looks about right. Still open: the capacity and cycle values of both sides, and the sign of Current on and off the charger.
+The owner flashed TMG18 on 2026-11-28 with the C27 wire-log build installed and reported that the Battery page looks about right. The other TMG18 items are [items 14 to 16](../firmware/README.md#device-check) in the firmware README.
+
+**Not reported:** the capacity and cycle values of both sides, and the sign of Current on and off the charger.
 
 ### Way back
 
-- **C26 + TMG17, the last release** (tags `app/c26` and `fw/tmg17`). Install C26 over the existing app, then flash TMG17 from it. Do not keep C26 on the phone with TMG18 on the glasses. TMG17 ZIP SHA-256 `dab9cdbde8b5a29eb0f481b062ed3f82af4b56941eac8438d212dee3ffabae01`; after the flash the build identity reads `3906e459b7835660d61f61713af446b80cd4502552fc555d35337600e58f618c`.
+- **C26 + TMG17, the previous release** (tags `app/c26` and `fw/tmg17`). Install C26 over the existing app, then flash TMG17 from it straight away. Do not keep C26 on the phone with TMG18 on the glasses. TMG17 ZIP SHA-256 `dab9cdbde8b5a29eb0f481b062ed3f82af4b56941eac8438d212dee3ffabae01`; after the flash the build identity reads `3906e459b7835660d61f61713af446b80cd4502552fc555d35337600e58f618c`.
 - **Stock Strix OS 1.0.6.11, from C27.** Pick it in the wizard.
 
-## Current release: C26 + TMG17
+The steps and their costs are in [Going back](OTA.md#going-back) in OTA.md.
 
-Released on 2026-11-26. C26 was installed on the owner's phone on 2026-11-24 and TMG17 was flashed from it; the owner accepted the pair on 2026-11-26. The release tags are `app/c26` and `fw/tmg17`. The previous release, C24 + TMG15, is the way back (see [Way back](#way-back)).
+### Build
+
+1. Set `TURBO_APP1021` in `$TURBO_INPUTS/package.env`.
+2. Run the gate: `bash scripts/turbo-gate.sh`.
+3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
+
+### Flash
+
+Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
+
+## Previous release: C26 + TMG17
+
+Released on 2026-11-26; C27 + TMG18 replaces it. C26 was installed on the owner's phone on 2026-11-24 and TMG17 was flashed from it; the owner accepted the pair on 2026-11-26. The release tags are `app/c26` and `fw/tmg17`. Its own way back was C24 + TMG15 (tags `app/c24` and `fw/tmg15`; TMG15 ZIP SHA-256 `206d19f1bfb4b97f37826ed18c288c975e17ca83a066ad7d00a275c1be697d49`, build identity after the flash `429943006439d62a611dc7b1af758c2912e7d5190bc1ed5ba2e0372c748f6d26`).
 
 TMG16 and C25 were never tagged: they were built and packaged on 2026-11-23 but never installed. TMG17 contains everything in TMG16.
 
@@ -118,23 +132,6 @@ The packager writes `TIOHostProfile = ios1021` into Info.plist. That key is the 
 
 The checks in [firmware/README.md](../firmware/README.md#device-check) up to item 10 passed on TMG15 with C24 on 2026-11-23. The owner has run TMG17 with C26 since the flash and accepted it on 2026-11-26, confirming the items added for TMG16 and TMG17 (the new PIN screen, PIN entry with Do Not Disturb on, the wrong-tries notice going dark) and the "Stay unlocked while worn" switch. One report from 2026-11-25 is open: the glasses locked while worn (see Known limits in the firmware README).
 
-### Way back
-
-- **C24 + TMG15, the previous release** (tags `app/c24` and `fw/tmg15`). Install C24 over the existing app, then flash TMG15 from it. TMG15 ZIP SHA-256 `206d19f1bfb4b97f37826ed18c288c975e17ca83a066ad7d00a275c1be697d49`; after the flash the build identity reads `429943006439d62a611dc7b1af758c2912e7d5190bc1ed5ba2e0372c748f6d26`.
-- **Stock Strix OS 1.0.6.11, from C26.** Pick it in the wizard.
-
-The steps and their costs are in [Going back](OTA.md#going-back) in OTA.md.
-
-### Build
-
-1. Set `TURBO_APP1021` in `$TURBO_INPUTS/package.env`.
-2. Run the gate: `bash scripts/turbo-gate.sh`.
-3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
-
-### Flash
-
-Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
-
 ## Earlier releases
 
 Each release has annotated tags: `app/cN` for the phone build, `fw/tmgN` for the firmware. The tag message gives the build commit, the IPA or ZIP hash and the device status. Flash steps for older releases are in the git history of [OTA.md](OTA.md). Notes up to late October are in [docs/CHANGELOG.md](../docs/CHANGELOG.md), which is frozen.
@@ -151,7 +148,7 @@ Each release has annotated tags: `app/cN` for the phone build, `fw/tmgN` for the
 | C13 | 1.0.7 (230) | TMG9 | 1.0.5.5 | `def1afe2d5fdc7473147d34bd158fef3965685d1e1f57343c3753a556a7045cd` | `app/c13`, `fw/tmg9` |
 | C12 | 1.0.7 (230) | TMG8 | 1.0.5.5 | `effb10b86ef7064c02512b3f3671284ea40de6349c556383eacf70f09791fbd6` | `app/c12`, `fw/tmg8` |
 
-C14 to C25 have left `releases.json`; their entries are in git history. C22 and C23, with firmware TMG13 and TMG14, were device candidates for the lock and are not tagged. C25, with firmware TMG16, was built and packaged on 2026-11-23 but never installed or tagged. C11 is tagged `app/c11` (paired with `fw/tmg7`). Firmware TMG2 to TMG7 are tagged `fw/tmg2` to `fw/tmg7`:
+C14 to C26 have left `releases.json`; their entries are in git history. C22 and C23, with firmware TMG13 and TMG14, were device candidates for the lock and are not tagged. C25, with firmware TMG16, was built and packaged on 2026-11-23 but never installed or tagged. C11 is tagged `app/c11` (paired with `fw/tmg7`). Firmware TMG2 to TMG7 are tagged `fw/tmg2` to `fw/tmg7`:
 
 | Firmware tag | Phone | Stock base | ZIP SHA-256 |
 |---|---|---|---|
