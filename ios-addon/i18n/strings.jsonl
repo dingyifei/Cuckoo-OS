@@ -779,7 +779,7 @@
 {"key":"ota.package.pick","en":"Firmware to install","zh":"要安装的固件"}
 {"key":"ota.package.stockDetail","en":"Unmodified stock Strix OS %@","zh":"未修改的原厂 Strix OS %@"}
 {"key":"ota.package.stockName","en":"Stock %@","zh":"原厂 %@"}
-{"key":"ota.package.tmgDetail","en":"%@: Turbo main and Bluetooth cores, other files stock","zh":"%@：Turbo 主核和蓝牙核，其余文件为原厂"}
+{"key":"ota.package.tmgDetail","en":"%@: Turbo AP+BT, rest stock","zh":"%@：Turbo 主核和蓝牙核，其余为原厂"}
 {"key":"ota.package.unknown","en":"Unknown firmware package; nothing changed.","zh":"未知固件包；未做更改。"}
 {"key":"ota.version.accepted","en":"Read · %@ accepts it","zh":"已读取 · %@ 可安装"}
 {"key":"ota.protect.fail","en":"Not active on this version","zh":"此版本未生效"}

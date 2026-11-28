@@ -1047,7 +1047,7 @@ static const TIOStringRow Rows[]={
     {"ota.package.pick","Firmware to install","要安装的固件"},
     {"ota.package.stockDetail","Unmodified stock Strix OS %@","未修改的原厂 Strix OS %@"},
     {"ota.package.stockName","Stock %@","原厂 %@"},
-    {"ota.package.tmgDetail","%@: Turbo main and Bluetooth cores, other files stock","%@：Turbo 主核和蓝牙核，其余文件为原厂"},
+    {"ota.package.tmgDetail","%@: Turbo AP+BT, rest stock","%@：Turbo 主核和蓝牙核，其余为原厂"},
     {"ota.package.unknown","Unknown firmware package; nothing changed.","未知固件包；未做更改。"},
     {"ota.version.accepted","Read · %@ accepts it","已读取 · %@ 可安装"},
     {"ota.protect.fail","Not active on this version","此版本未生效"},
