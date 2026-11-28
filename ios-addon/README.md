@@ -4,17 +4,19 @@ The Turbo IO addon runs inside the RayNeo AI app on the iPhone. This folder hold
 
 You build, sign and install the app yourself. No signed IPA is published. Agents never install the app or flash the glasses.
 
-## Current release: C26
+## Current build: C27 (not yet accepted)
 
 | | |
 |---|---|
-| Phone build | C26, with firmware TMG17 |
+| Phone build | C27, with firmware TMG18 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
-| Packages | TMG17 (the glasses PIN lock on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c26` in [releases.json](releases.json); pins in [firmware-pins-c26.json](firmware-pins-c26.json) |
-| TMG17 ZIP SHA-256 | `dab9cdbde8b5a29eb0f481b062ed3f82af4b56941eac8438d212dee3ffabae01` |
+| Packages | TMG18 (TMG17 plus a read-only battery readout, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
+| Release entry | `c27` in [releases.json](releases.json); pins in [firmware-pins-c27.json](firmware-pins-c27.json) |
+| TMG18 ZIP SHA-256 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
 
-C26 + TMG17 was released on 2026-11-26 (tags `app/c26` and `fw/tmg17`). The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
+C27 + TMG18 is on the owner's devices but is not yet accepted as released, and nothing is tagged. The last released pair is C26 + TMG17 (tags `app/c26` and `fw/tmg17`). The record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
+
+C27 adds the page Turbo › Glasses › Battery: cycles, capacity, level, voltage, current and temperature for each temple, read from the glasses' two battery gauges. It reads only; how it works is in [docs/battery-design.md](../docs/battery-design.md). On glasses without TMG18 the page has nothing to show.
 
 The page Turbo › Glasses › Glasses lock came with C24. It sets the PIN and the two lock times, locks and unlocks the glasses, and holds the switch "Stay unlocked while worn". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
 
