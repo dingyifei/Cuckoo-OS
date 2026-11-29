@@ -4,6 +4,62 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
 
+## Candidate: C28 + TMG19 (measurement build, not yet accepted)
+
+Not released and not tagged. Nothing in this section has run on the glasses. The tags `app/c28` and `fw/tmg19` come only after the owner has flashed the pair and accepts it. Until then C27 + TMG18 (below) is the current release and the way back.
+
+TMG19 is TMG18 plus a measurement tool for the charge-limit study. It writes nothing to the battery chips:
+
+- **More registers.** The Battery page reads 6 pages per side instead of 4: 45 registers in all. New on the page: average current, parallel mode (ParEn), discharge block (BlockDis), charge watchdog (ChgWDTEn), the charge switch (CHGs) and BlockChg, per side.
+- **Charge hold.** A new section, "Measurement: hold charging", holds charging for 10 s, 60 s or 10 min, and has Resume charging now. While a hold runs, the glasses skip their own 500 ms charge keep-alive to the chips, so the chips should block their charge switch. A hold only takes away one of stock's writes; it adds none.
+- **Limits.** Each hold ends by itself: at its time, on Resume, when the keep-alives pause for more than 1.5 s (a cable pull, for example), on any refused request, and after 10 minutes of holding in total. A HOLD while one runs is refused. The glasses also refuse a hold (`UNSAFE`) when either chip's Config2 shows BlockDis on or cannot be read. The design and every limit are in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only).
+- **One new patch site.** A B.W entry trampoline on stock's keep-alive (0x1061_ccf0 on 1.0.6.11), derived from 1.0.5.12 by the rebase table like every other site. The owner accepted this site on 2026-11-28 in place of the keep-alive's call site.
+
+Status capability bit 13 is new in TMG19. Phones older than C28 reject status samples that set it, so **C27 and older must not be used with TMG19**. C28 reads 4 pages from TMG18 glasses and offers no hold there.
+
+C28 carries two packages: TMG19, selected at every launch, and stock Strix OS 1.0.6.11. C28 cannot flash TMG18 or older; the way back to TMG18 is C27 (below).
+
+| | |
+|---|---|
+| Phone build | C28: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
+| TMG19 ZIP | `StrixOS-1.0.6.11-TurboIO-TMG19-CANDIDATE-NOT-APPROVED.zip`, 9,565,064 bytes |
+| TMG19 ZIP SHA-256 | `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` |
+| TMG19 ZIP MD5 | `d1d2b6d51e6ace61bf7dd53597beb10b` |
+| TMG19 AP (`nuttx_ap.bin`) | 8,160,072 bytes, SHA-256 `3dd31da0172843e1fdf0197975030adace3eab6f7efcb37427917466864de3ef`, MD5 `a265050e3bbee93b4306b7342c1c6c47` |
+| TMG19 BTH (`nuttx_bth.bin`) | 1,251,308 bytes, SHA-256 `8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd`, MD5 `3544eb350d4ba5b5665c34e0afa56435` (the same file as in TMG17 and TMG18) |
+| AP module | 192,828 bytes |
+| BTH module | 452 bytes |
+| TMG19 build identity (status `build`) | `b04397b3244bbf13d3c47f413a39b615962d8d5542d633ea83ba0a0eb91262ac`, 32 bytes at AP offset 0x7b8ec6 |
+| Stock ZIP | `Strix-OS-1.0.6.11-members-canonical.zip`, 9,447,267 bytes, SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
+| Each package | 17 files: 16 payloads and `OtaFileInfo.json`. Against TMG18 only `nuttx_ap.bin` and `OtaFileInfo.json` differ. The other 14 payloads are stock 1.0.6.11, byte for byte. |
+| Audit | 34 AP patch sites, 3 BTH patch sites, 7 startup descriptors, stock cores `Strix OS 1.0.6` build 11 |
+| Toolchain | LLVM/LLD 23.1.5 |
+| Glasses must report | Strix OS 1.0.5.12 or Strix OS 1.0.6.11 |
+| C28 IPA, wire log (`--host 1021-full --wire-log`) | IPA-WIRELOG-OPEN |
+| C28 IPA, plain (`--host 1021-full`) | IPA-PLAIN-OPEN |
+| Build commit | BUILD-COMMIT-OPEN (both IPAs); the ZIP rebuilds byte for byte from it |
+
+The pins are in the `c28` entry of [releases.json](releases.json) and in [firmware-pins-c28.json](firmware-pins-c28.json). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE).
+
+Earlier TMG19 builds were never flashed and are not TMG19: only the ZIP in the table is.
+
+### What was checked (TMG19)
+
+- A plain build gives the pinned ZIP byte for byte, twice, and `build.py --audit` passes on it.
+- GATE-OPEN: the full gate with previews on the final commit.
+- Host tests run the shipped decision code (`battery_hold.c`, `battery_native.c`) against a model of the stock calls: every way a hold ends, the caps (deadline, per-chip budget, total), the start race, stale state after a restart, the Config2 refusal, and no bus access on the keep-alive path. `battery_readonly_test.py` checks that no write routine is bound and that the only edit on the gauge driver is the keep-alive trampoline. `battery_hook_image_test.py` decodes the trampoline's five branches from the built AP image and finds no other branch into them.
+- An independent code review (2026-11-28) rebuilt the candidate before this pass byte for byte, disassembled its AP image and found no blocking issue. This build carries its fixes: the Config2 refusal, the start-race margin, the image check and the doc corrections.
+- Not checked anywhere but on the glasses: whether charging comes back after a hold (BlockChg may latch), and the real ParEn, BlockDis, ChgWDTEn and sign of Current. Those are device steps 17 to 21.
+
+### Device check (TMG19)
+
+[Items 17 to 21](../firmware/README.md#tmg19-device-check-candidate-not-released) in the firmware README, in order: readout only first (stop if ParEn is off, or BlockDis or ChgWDTEn is on, on either side), then a 10 s hold on a USB cable at 40 to 70 %, then charging must come back within about 30 s, and only then 60 s and 10 min. USB only, never the case. **Not run.**
+
+### Way back (TMG19)
+
+- **C27 + TMG18, the current release** (tags `app/c27` and `fw/tmg18`). Install C27 over the existing app, then flash TMG18 from it straight away: C27 rejects TMG19's status samples. TMG18 ZIP SHA-256 `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5`; after the flash the build identity reads `df792909938178c4d410aacbfc472311a6e1a84757627655759ea58c6b2d8b24`.
+- **Stock Strix OS 1.0.6.11, from C28.** Pick it in the wizard.
+
 ## Current release: C27 + TMG18
 
 Released with the tags `app/c27` and `fw/tmg18`. The owner flashed TMG18 on 2026-11-28 with a C27 wire-log build installed and reported that the Battery page looks about right (see [Device check](#device-check)). The previous release, C26 + TMG17, is the way back (see [Way back](#way-back)).
@@ -42,7 +98,7 @@ C27 carries two packages and the wizard picks one: TMG18, selected at every laun
 | C27 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,836,808 bytes, SHA-256 `6b7e3d0570b0b88e796d752decd97338479e24fb5eaeb736a38f7036b01276fc` |
 | Build commit | `6bc1504` (both IPAs); the ZIP rebuilds byte for byte from it |
 
-The pins are in the `c27` entry of [releases.json](releases.json) and in [firmware-pins-c27.json](firmware-pins-c27.json). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE).
+The pins are in the `c27` entry of `releases.json` and in `firmware-pins-c27.json` at the tag `app/c27`. The firmware release label is in `firmware/RELEASE` at the tag `fw/tmg18`.
 
 Never flash the first TMG18 ZIP, built before the review fixes (SHA-256 `ba0c69eb5267338f32cd28cd863bbb3cf748e9f537e88acff8a9fe4ffa446894`, 9,564,004 bytes). No phone build was installed with it. Only the ZIP in the table is TMG18.
 

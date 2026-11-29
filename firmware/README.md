@@ -16,6 +16,8 @@ TMG18 is released with C27 (tags `fw/tmg18` and `app/c27`). The owner flashed it
 | ZIP SHA-256 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
 | Pinned copy | `$TURBO_INPUTS/tmg18/` |
 
+The tree itself now builds the TMG19 candidate (`firmware/RELEASE`), a measurement build that is not released: ZIP SHA-256 `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc`, pinned copy `$TURBO_INPUTS/tmg19/`, phone build C28. Its test order is the [TMG19 device check](#tmg19-device-check-candidate-not-released); its record is in [RELEASE.md](../ios-addon/RELEASE.md#candidate-c28--tmg19-measurement-build-not-yet-accepted). TMG18 rebuilds from its tag `fw/tmg18`.
+
 The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG18-CANDIDATE-NOT-APPROVED.zip`, `CANDIDATE-NOT-APPROVED` included. The stock base is Strix OS 1.0.6.11 (`stockBase` in [`build-inputs.json`](build-inputs.json)). Two payloads differ from stock: the launcher image `nuttx_ap.bin` and the Bluetooth core's image `nuttx_bth.bin`; against TMG17 only `nuttx_ap.bin` changed. The lock design is in [docs/lock-design.md](../docs/lock-design.md), the battery readout in [docs/battery-design.md](../docs/battery-design.md). Never flash the first TMG18 ZIP, built before the review fixes; `tools/phone_pins.py` refuses it by its SHA-256.
 
 TMG18 is TMG17 (the PIN lock, its new PIN screen and the Do Not Disturb fix) plus a read-only battery readout. TMG13 (the lock alone) and TMG14 (the lock with head motion) were device candidates on the way to TMG15, and TMG16 was built but never flashed. None of the three is tagged.

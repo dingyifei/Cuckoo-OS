@@ -11,12 +11,14 @@ You build, sign and install the app yourself. No signed IPA is published. Agents
 | Phone build | C27, with firmware TMG18 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
 | Packages | TMG18 (TMG17 plus a read-only battery readout, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c27` in [releases.json](releases.json); pins in [firmware-pins-c27.json](firmware-pins-c27.json) |
+| Release entry | `c27` in `releases.json` and pins in `firmware-pins-c27.json`, at the tag `app/c27` |
 | TMG18 ZIP SHA-256 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
 
 C27 + TMG18 is the current release (tags `app/c27` and `fw/tmg18`); the previous release, C26 + TMG17, is the way back. Do not use C26 or older with TMG18. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
 
 C27 adds the page Turbo › Glasses › Battery: cycles, capacity, level, voltage, current and temperature for each temple, read from the glasses' two battery gauges. It reads only; how it works is in [docs/battery-design.md](../docs/battery-design.md). On glasses without TMG18 the page has nothing to show.
+
+**Candidate, not released: C28 + TMG19.** The tree builds C28 (release `c28` in [releases.json](releases.json), pins in [firmware-pins-c28.json](firmware-pins-c28.json)). It carries TMG19 and stock 1.0.6.11. On TMG19 glasses the Battery page reads 6 pages per side and adds "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once. The hold design is in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only), the record in [RELEASE.md](RELEASE.md#candidate-c28--tmg19-measurement-build-not-yet-accepted). Not run on the glasses yet. Do not use C27 or older with TMG19.
 
 The page Turbo › Glasses › Glasses lock came with C24. It sets the PIN and the two lock times, locks and unlocks the glasses, and holds the switch "Stay unlocked while worn". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
 

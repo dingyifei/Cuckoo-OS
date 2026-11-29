@@ -50,6 +50,8 @@ Tags `app/c27` and `fw/tmg18`. Every hash, what was checked and the way back are
 
 New in TMG18 and C27: a Battery page in Turbo › Glasses › Battery. For each temple it shows cycles, capacity, level, voltage, current and temperature, read from the glasses' two battery gauges when you open the page. It only reads; it never writes to the gauges. It also works while the glasses are locked.
 
+**Candidate, not released: C28 + TMG19.** A measurement build for a future charge limit. It adds the charge-control registers to the Battery page and a "hold charging" switch that makes the glasses skip their own charge keep-alive for 10 s to 10 min. It writes nothing to the battery chips. It has not run on the glasses yet; the owner's test order is in the [firmware README](firmware/README.md#tmg19-device-check-candidate-not-released) and the record in [RELEASE.md](ios-addon/RELEASE.md#candidate-c28--tmg19-measurement-build-not-yet-accepted). Do not use C27 or older with TMG19.
+
 The lock came with TMG15. The glasses lock after they have been folded or left idle for a set time. You unlock them with a 4-digit PIN on the knob, or from the phone. While locked, the display is dark and nothing can be started: no key, no wake word, no microphone. With "Stay unlocked while worn" on, glasses on your head do not lock. The lock keeps a casual hand off your glasses; it is not built to resist a determined one. Set it up in Turbo › Glasses › Glasses lock.
 
 To flash, follow [OTA.md](ios-addon/OTA.md). Flash only the ZIPs it lists, and only if the SHA-256 matches.

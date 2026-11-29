@@ -13,9 +13,13 @@ C27 carries two firmware packages. You pick one in the wizard: TMG18, or stock S
 | TMG18 (selected at every launch) | `StrixOS-1.0.6.11-TurboIO-TMG18-CANDIDATE-NOT-APPROVED.zip` | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
 | Stock 1.0.6.11 | `Strix-OS-1.0.6.11-members-canonical.zip` | in [RELEASE.md](RELEASE.md#current-release-c27--tmg18) |
 
-The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#current-release-c27--tmg18) and the `c27` entry in [releases.json](releases.json). C27 carries both, so there is nothing to fetch from anywhere else. C27 cannot flash TMG17 or older.
+The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#current-release-c27--tmg18) and the `c27` entry in `releases.json` at the tag `app/c27`. C27 carries both, so there is nothing to fetch from anywhere else. C27 cannot flash TMG17 or older.
 
 C27 + TMG18 is released with the tags `app/c27` and `fw/tmg18`. Do not use C26 or older with TMG18. The full record, with every hash and the device status, is in [RELEASE.md](RELEASE.md). Locked glasses can be flashed; the update runs while they are locked.
+
+### Candidate: C28 + TMG19 (not yet accepted)
+
+C28 carries TMG19 (selected at every launch) and stock Strix OS 1.0.6.11, and flashes with the same steps below. TMG19 ZIP: `StrixOS-1.0.6.11-TurboIO-TMG19-CANDIDATE-NOT-APPROVED.zip`, SHA-256 `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc`, the `c28` entry in [releases.json](releases.json). It is a measurement build and not released; the record is in [RELEASE.md](RELEASE.md#candidate-c28--tmg19-measurement-build-not-yet-accepted). Do not use C27 or older with TMG19. After the flash, run [items 17 to 21](../firmware/README.md#tmg19-device-check-candidate-not-released) of the device check in order. To go back to TMG18, install C27 over the app and flash TMG18 from it straight away.
 
 Earlier releases are recorded in the git tags `fw/tmgN` (firmware) and `app/cN` (phone builds), and in [RELEASE.md](RELEASE.md). The flash steps that came with each older release are in this file's git history.
 
