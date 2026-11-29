@@ -7,6 +7,7 @@
 #include "lock_service.h"
 #include "lock_view.h"
 #include "lock_anchor.h"
+#include "../battery-v1/battery_hold.h"
 #include "../common-v1/knob_detent.h"
 #include "../common-v1/tio_ui.h"
 #include "../navigation-runtime-v1/nav_lvgl.h"
@@ -82,6 +83,8 @@ typedef struct {
  uint32_t load_ms;  /* stream_tick of the last mount check */
  uint8_t tr_state;  /* the last state sync saw (trace builds) */
  uint32_t hold;     /* the stock type-3 wake lock "turbo_lock_v1" while a time-limited lock screen is lit; 0 = none */
+ TBHold charge_hold;   /* TMG19 charge hold (battery-v1/battery_hold.h): kept here only because this is the module's one
+                          heap state that any thread can find; zeroed at boot with the rest, never touched by the lock */
 } LockCtl;
 #define PENDING_UNTIL_MS 60000u   /* also the window in which the assistant and microphone gates refuse without a lock */
 #define PENDING_EVERY_MS 1000u
@@ -234,6 +237,9 @@ static void sync(LockCtl *c,uint32_t now_ms){
 }
 static void tick(void *);
 static LockCtl *any(void){LockCtl *c=lock_anchor_any();return c&&c->magic==LOCK_MAGIC?c:NULL;}
+/* The charge hold's state for battery-v1 (UI thread and the gauge work queue): NULL before the lock exists or while its
+ * anchor is displaced, and then no hold runs (battery_hold_skip lets stock feed). */
+TBHold *lock_hold_any(void){LockCtl *c=any();return c?&c->charge_hold:NULL;}
 /* UI thread: the head node (two loads) first, then our node anywhere in the list, then the timer scan. */
 static LockCtl *ui(void){
  LockCtl *c=any();if(c)return c;

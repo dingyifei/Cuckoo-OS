@@ -346,6 +346,10 @@
      "gauge_dev_right": {
       "old": "0x1062675d",
       "new": "0x1061d559"
+     },
+     "gauge_ticks": {
+      "old": "0x10485c5d",
+      "new": "0x104a73ed"
      }
     },
     "addEdits": {
@@ -410,6 +414,13 @@
       "target": "lock_hook_neck_rx",
       "entry": "pointer",
       "arg": "stack"
+     },
+     "Entry trampoline keepalive": {
+      "old": "0x10625ef0",
+      "new": "0x1061ccf0",
+      "before": "f0b583b0",
+      "kind": "bw",
+      "target": "hold_hook_keepalive"
      }
     },
     "correctComment": {
@@ -433,7 +444,7 @@
       "reason": "the derived address lies inside an unrelated sort routine; the comment names the helper that clears a 64-byte statfs buffer, calls statfs and returns the word at +8 times the 64-bit word at +32"
      }
     },
-    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters"
+    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive's entry trampoline (charge hold)"
    }
   }
  },
@@ -15909,6 +15920,100 @@
    }
   },
   {
+   "symbol": "gauge_ticks",
+   "old": "0x10485c5d",
+   "new": "0x104a73ed",
+   "delta": 137104,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "call",
+    "body",
+    "align"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x104a73ec"
+     ],
+     "state": "agree",
+     "answer": "0x104a73ec"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 2,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 30,
+     "oldHits": "1: 0x10485c5c",
+     "newHits": "1: 0x104a73ec",
+     "evidence": "T1 30 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x104a73ec"
+    },
+    "align": {
+     "anchors": "0x10485c3c->0x104a73cc (fixed), 0x10485c7c->0x104a740c (fixed)",
+     "block": 26,
+     "before": 13,
+     "after": 12,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 26 tokens (13 before x, 12 after), once in each span; anchors 0x10485c3c->0x104a73cc (fixed), 0x10485c7c->0x104a740c (fixed)",
+     "state": "agree",
+     "answer": "0x104a73ec"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x10485c3c->0x104a73cc (fixed), 0x10485c7c->0x104a740c (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "none",
+     "walked": "62 of 64 bytes",
+     "good": [],
+     "bad": []
+    },
+    "call": {
+     "votes": "12 of 12 paired votes for 0x104a73ec",
+     "paired": 12,
+     "sites": 38,
+     "tried": 12,
+     "state": "agree",
+     "answer": "0x104a73ec"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 1,
+     "tried": 1,
+     "grown": [
+      "site 0x101cd818: fwd: no window with one old hit; back 20: old 1 new 0, refused"
+     ],
+     "state": "none"
+    }
+   }
+  },
+  {
    "symbol": "resume_can_wakeup",
    "old": "0x1055a48d",
    "new": "0x1057f039",
@@ -16750,6 +16855,106 @@
      "walked": "0 of 64 bytes",
      "good": [],
      "bad": []
+    },
+    "call": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "resume_keepalive",
+   "old": "0x10625ef5",
+   "new": "0x1061ccf5",
+   "delta": -37376,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "body",
+    "align",
+    "start",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addEdits resume",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x1061ccf4"
+     ],
+     "state": "agree",
+     "answer": "0x1061ccf4"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 5,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 52,
+     "oldHits": "1: 0x10625ef4",
+     "newHits": "1: 0x1061ccf4",
+     "evidence": "T1 52 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x1061ccf4"
+    },
+    "align": {
+     "anchors": "0x10625ef0->0x1061ccf0 (edit Entry trampoline keepalive), 0x10625f7c->0x1061cd7c (fixed)",
+     "block": 54,
+     "before": 2,
+     "after": 51,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 54 tokens (2 before x, 51 after), once in each span; anchors 0x10625ef0->0x1061ccf0 (edit Entry trampoline keepalive), 0x10625f7c->0x1061cd7c (fixed)",
+     "state": "agree",
+     "answer": "0x1061ccf4"
+    },
+    "start": {
+     "s": "0x10625ef0",
+     "s'": "0x1061ccf0",
+     "row": "edit Entry trampoline keepalive",
+     "prefix": 4,
+     "evidence": "s edit Entry trampoline keepalive 0x10625ef0->0x1061ccf0, 4-byte T2 prefix equal",
+     "state": "agree",
+     "answer": "0x1061ccf4",
+     "anchorWithoutStart": "edit Entry trampoline keepalive is accepted without start"
+    },
+    "entry": {
+     "how": "x is neither an old BL/B.W target nor an aligned code pointer",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "64 of 64 bytes",
+     "good": [
+      "0x106283ac->0x1061f108 (fixed)",
+      "0x10628440->0x1061f19c (fixed)"
+     ],
+     "bad": [],
+     "evidence": "walked 64 bytes; good 0x106283ac->0x1061f108 (fixed), 0x10628440->0x1061f19c (fixed)"
     },
     "call": {
      "votes": "0 of 0 paired votes for no single address",
@@ -20489,6 +20694,112 @@
      "tried": 1,
      "state": "agree",
      "answer": "0x10662b65"
+    },
+    "before": "rule 1: the old before"
+   }
+  },
+  {
+   "role": "Entry trampoline keepalive",
+   "kind": "bw",
+   "oldAddress": "0x10625ef0",
+   "newAddress": "0x1061ccf0",
+   "oldOffset": "0x495ef0",
+   "newOffset": "0x48ccf0",
+   "delta": -37376,
+   "oldBefore": "f0b583b0",
+   "newBefore": "f0b583b0",
+   "oldPad": 0,
+   "newPad": 0,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "call",
+    "body",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addEdits",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x1061ccf0"
+     ],
+     "state": "agree",
+     "answer": "0x1061ccf0"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 4,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 56,
+     "oldHits": "1: 0x10625ef0",
+     "newHits": "1: 0x1061ccf0",
+     "evidence": "T1 56 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x1061ccf0"
+    },
+    "align": {
+     "anchors": "0x10625e50->0x1061cc50 (fixed), 0x10625ef4->0x1061ccf4 (linkld resume_keepalive)",
+     "block": 64,
+     "before": 62,
+     "after": 1,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 64 tokens (62 before x, 1 after), once in each span; anchors 0x10625e50->0x1061cc50 (fixed), 0x10625ef4->0x1061ccf4 (linkld resume_keepalive)",
+     "state": "agree",
+     "answer": "0x1061ccf0"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x10625e50->0x1061cc50 (fixed), 0x10625ef4->0x1061ccf4 (linkld resume_keepalive)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "64 of 64 bytes",
+     "good": [
+      "0x106283ac->0x1061f108 (fixed)"
+     ],
+     "bad": [],
+     "evidence": "walked 64 bytes; good 0x106283ac->0x1061f108 (fixed)"
+    },
+    "call": {
+     "votes": "1 of 1 paired votes for 0x1061ccf0 (1 by G)",
+     "paired": 1,
+     "sites": 1,
+     "tried": 1,
+     "grown": [
+      "site 0x1071a882: fwd 20: old 1 new 0, refused; grown: back 20, old 1 new 1 at 0x1078fa06, confirmed by 24"
+     ],
+     "state": "agree",
+     "answer": "0x1061ccf0"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
     },
     "before": "rule 1: the old before"
    }

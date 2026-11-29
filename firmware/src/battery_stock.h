@@ -1,6 +1,8 @@
 #ifndef TIO_BATTERY_STOCK_H
 #define TIO_BATTERY_STOCK_H
-/* Stock 1.0.6.11 functions the battery readout (battery-v1) calls: the MAX17335 gauge driver's read path, nothing else.
+/* Stock 1.0.6.11 functions the battery readout and the charge hold (battery-v1) call: the MAX17335 gauge driver's read
+   path and the system tick, nothing else. The hold also has one entry trampoline, on the driver's keep-alive
+   (trampolines.S hold_hook_keepalive); it never calls the keep-alive except through that trampoline's stock_keepalive.
    Each name is a link.ld symbol that entered the tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in
    tools/rebase_derive.py, addedCode in tests/rebase_independent_test.py). Static evidence only (decomp
    batt/READOUT-THREAD.md); nothing here was checked on a device.
@@ -26,4 +28,8 @@ extern bool gauge_awake(void *dev);
 /* max17335_read_reg: one write-then-read of register `reg`, 0x000..0x1ff (0x100..0x1ff go to the chip's second address), into
    *out, 2 bytes little-endian. 0 on success; negative errno otherwise (-22 for NULL arguments), *out untouched. */
 extern int gauge_read_raw(void *dev,unsigned reg,uint16_t *out);
+
+/* TMG19 charge hold: NuttX clock_systime_ticks, the system tick (100 us) as 64 bits in r0:r1; 0 when the timer is missing.
+   No arguments, no lock; the gauge work-queue worker calls it itself. */
+extern uint64_t gauge_ticks(void);
 #endif

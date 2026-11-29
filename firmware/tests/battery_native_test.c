@@ -1,6 +1,7 @@
-/* Host test for the battery readout's stock bindings (src/battery-v1/battery_native.c) against a model of the stock
- * calls: the TBQ: path end to end (carrier in, one reply out on business 15), the gate (OTA, bond, connection), the
- * repeated checks of stock's read wrapper (NULL record, ship mode) and the left/right record choice.
+/* Host test for the battery readout's and charge hold's stock bindings (src/battery-v1/battery_native.c) against a model
+ * of the stock calls: the TBQ: path end to end (carrier in, one reply out on business 15), the gate (OTA, bond,
+ * connection), the repeated checks of stock's read wrapper (NULL record, ship mode), the left/right record choice, and
+ * the hold: HOLD / RELEASE replies and the keep-alive decision (battery_hold_skip) for both records.
  * The model is what the static RE says the stock calls do (decomp batt/READOUT-THREAD.md); it is not hardware evidence. */
 #include <assert.h>
 #include <stdio.h>
@@ -31,8 +32,23 @@ int gauge_read_raw(void *dev,unsigned reg,uint16_t *out){
  *out=(uint16_t)(r->addr<<8^reg);return 0;
 }
 
+static uint64_t ticks=1000000;static int tick_calls;
+uint64_t gauge_ticks(void){tick_calls++;return ticks;}
+#include "../src/battery-v1/battery_hold.h"
+static TBHold hold_state;static bool have_hold=true;
+TBHold *lock_hold_any(void){return have_hold?&hold_state:NULL;}
+
 #include "../src/battery-v1/battery_native.c"
 
+static TBAReply hold_cmd(uint8_t op,uint16_t periods,uint32_t request){
+ TBQCommand q={.request=request,.op=op,.periods=periods};uint8_t raw[32],wire[74];
+ tbq_encode(raw,&q);tba_carrier(wire,raw,false);int before=replies,rd=reads;
+ assert(battery_native_message(wire,74)&&replies==before+1&&reads==rd);   /* a hold command never reads a chip */
+ TBAReply r;assert(tba_uncarrier(last_reply,74,raw,true)&&tba_decode(raw,32,&r)&&r.request==(uint16_t)request&&r.op==op);
+ return r;
+}
+/* One keep-alive per chip, as the gauge worker calls it (through hold_hook_keepalive) every period. */
+static int feed_both(void){ticks+=TBH_PERIOD_TICKS;return battery_hold_skip(left_p)+battery_hold_skip(right_p);}
 static TBAReply ask(unsigned chip,unsigned page,uint32_t request){
  TBQCommand q={.request=request,.op=TBQ_OP_READ_PAGE,.chip=(uint8_t)chip,.page=(uint8_t)page};uint8_t raw[32],wire[74];
  tbq_encode(raw,&q);tba_carrier(wire,raw,false);int before=replies;
@@ -76,6 +92,27 @@ int main(void){
   for(unsigned i=0;i<3;i++)assert(r.words[i]==(uint16_t)(0x36<<8^tba_regs[0][i]));
   for(unsigned i=3;i<TBA_WORDS;i++)assert(!r.words[i]);
   left.fail=0;left.good=0;}
- puts("battery native PASS: TBQ routing, both records, all pages, gate refusals without bus access, ship mode, NULL record, failed reads end the page");
+ /* The charge hold end to end: HOLD from the phone, the keep-alive decision for both records, RELEASE, the gate. */
+ {feed_both();feed_both();int rd=reads;
+  TBAReply r=hold_cmd(TBQ_OP_HOLD,20,0x200);assert(r.result==TBA_R_OK&&r.words[TBH_W_ACTIVE]==1&&r.words[TBH_W_LEFT_PERIODS]==20);
+  assert(feed_both()==2&&feed_both()==2&&hold_state.skips[0]==2&&hold_state.skips[1]==2&&reads==rd);   /* no bus access */
+  /* A record that is neither registered chip's: stock runs and the hold ends. */
+  {Rec other={.addr=0x55};assert(battery_hold_skip(&other)==0&&!hold_state.end&&hold_state.reason==TBH_END_RECORD);
+   assert(battery_hold_skip(NULL)==0);}
+  r=hold_cmd(TBQ_OP_HOLD,20,0x201);assert(feed_both()==2);
+  r=hold_cmd(TBQ_OP_RELEASE,0,0x202);assert(r.result==TBA_R_OK&&!r.words[TBH_W_ACTIVE]&&r.words[TBH_W_REASON]==TBH_END_PHONE&&feed_both()==0);
+  /* The gate refuses HOLD (BLOCKED, nothing started) and a page request from a refused phone ends a running hold. */
+  ota=true;r=hold_cmd(TBQ_OP_HOLD,20,0x203);assert(r.result==TBA_R_BLOCKED&&!r.valid&&!hold_state.end);ota=false;
+  r=hold_cmd(TBQ_OP_HOLD,20,0x204);assert(r.result==TBA_R_OK&&feed_both()==2);
+  connected=false;assert(ask(0,0,0x205).result==TBA_R_BLOCKED);connected=true;
+  assert(!hold_state.end&&hold_state.reason==TBH_END_GATE&&feed_both()==0);
+  /* No hold state (the lock not started or its anchor displaced): HOLD is BLOCKED and the keep-alive always runs. */
+  have_hold=false;r=hold_cmd(TBQ_OP_HOLD,20,0x206);assert(r.result==TBA_R_BLOCKED);assert(feed_both()==0);have_hold=true;
+  /* The anchor came back after a pause: the first keep-alive sees the gap and nothing is held. */
+  r=hold_cmd(TBQ_OP_HOLD,20,0x207);assert(r.result==TBA_R_OK);have_hold=false;feed_both();feed_both();feed_both();feed_both();have_hold=true;
+  assert(feed_both()==0&&hold_state.reason==TBH_END_UNPLUG);
+  /* A dead clock: HOLD is refused, nothing starts. */
+  uint64_t keep=ticks;ticks=0;r=hold_cmd(TBQ_OP_HOLD,20,0x208);assert(r.result==TBA_R_INVALID&&!hold_state.end);ticks=keep;}
+ puts("battery native PASS: TBQ routing, both records, all pages, gate refusals without bus access, ship mode, NULL record, failed reads end the page; hold commands, keep-alive decision, release, gate, no hold state, clock");
  return 0;
 }

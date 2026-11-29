@@ -156,6 +156,13 @@ b.w resume_wheel_read
 stock_neck_rx:
 .byte 0xb0,0xb5,0x90,0xb0
 b.w resume_neck_rx
+.balign 2
+.global stock_keepalive
+.type stock_keepalive,%function
+.thumb_func
+stock_keepalive:
+.byte 0xf0,0xb5,0x83,0xb0
+b.w resume_keepalive
 
 .balign 2
 .global stream_register_shim
@@ -294,3 +301,25 @@ lock_hook_neck_rx:
  pop {r4, pc}
 1:
  b.w stock_neck_rx
+
+@ Charge hold (TMG19, docs/battery-design.md §7). The MAX17335 keep-alive (stock 0x1061ccf0, int f(record): Status :=
+@ 0xffdf under the record mutex and a write-protect unlock/lock) jumps here. Its one caller is the gauge work-queue
+@ worker, every 500 ms per chip while a charge source is present. battery_hold_skip (battery-v1/battery_native.c) does a
+@ few loads and stores and calls only the record getters and the tick: no lock, no wait, no bus access. Nonzero means
+@ hold: return 0 without calling stock, which the worker takes as a successful feed (it only logs a negative result).
+@ Zero, or any doubt inside battery_hold_skip, runs the stock prologue and resumes in stock with r0 (the record) and lr
+@ untouched. r0-r4 and lr are saved (r4 keeps the stack eight-byte aligned); POP does not change the flags.
+.balign 2
+.global hold_hook_keepalive
+.type hold_hook_keepalive,%function
+.thumb_func
+hold_hook_keepalive:
+ push {r0-r4,lr}
+ bl battery_hold_skip
+ cmp r0,#0
+ pop {r0-r4,lr}
+ bne 1f
+ b.w stock_keepalive
+1:
+ movs r0,#0
+ bx lr

@@ -206,7 +206,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'neck_send': 0x104e_892d,   # TMG14 head motion: neck_monitor_rpmsg_ap_send_to_bth
                'tio_lv_obj_move_to_index': 0x1054_9db5,   # TMG17: LVGL lv_obj_move_to_index
                # TMG18 battery readout: MAX17335 read primitive, ship-mode test, left and right device-record getters
-               'gauge_read_raw': 0x1062_83d1, 'gauge_awake': 0x1062_676d, 'gauge_dev_left': 0x1062_674d, 'gauge_dev_right': 0x1062_675d},
+               'gauge_read_raw': 0x1062_83d1, 'gauge_awake': 0x1062_676d, 'gauge_dev_left': 0x1062_674d, 'gauge_dev_right': 0x1062_675d,
+               'gauge_ticks': 0x1048_5c5d},   # TMG19 charge hold: NuttX clock_systime_ticks (clock() wraps it)
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4},   # TMG17: the focus-mode manager singleton pointer
     # TMG13 entry trampolines: role -> (old address, old before[, 'pointer']); each adds resume_<name> = old + 5 to the
@@ -220,7 +221,9 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                 'Entry trampoline key_read': (0x1080_a918, '002390b5', 'pointer', 1),
                 'Entry trampoline wheel_read': (0x1071_caf0, '2de9f04f', 'pointer', 1),
                 # TMG14: the neck rx endpoint callback, passed to rpmsg_create_ept (through an ITCM veneer) on the stack
-                'Entry trampoline neck_rx': (0x104e_923c, 'b0b590b0', 'pointer', 'stack')},
+                'Entry trampoline neck_rx': (0x104e_923c, 'b0b590b0', 'pointer', 'stack'),
+                # TMG19 charge hold: the MAX17335 keep-alive (Status := 0xffdf), one BL caller (the gauge worker)
+                'Entry trampoline keepalive': (0x1062_5ef0, 'f0b583b0')},
     newTreeChanges=dict(pruneLink={'dots_getrandom', 'dots_stock_notify', 'ce_utc_time', 'ce_focus_manager',
                                    'ce_focus_enabled', 'ce_head_mode', 'ce_stock_head_notify_resume',
                                    'ce_stock_head_start_resume', 'ce_stock_head_stop_resume',

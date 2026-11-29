@@ -816,7 +816,11 @@ REVIEWED_UNIVERSE_CHANGES = {
                       'gauge_read_raw': {'old': '0x106283d1', 'new': '0x1061f12d'},
                       'gauge_awake': {'old': '0x1062676d', 'new': '0x1061d569'},
                       'gauge_dev_left': {'old': '0x1062674d', 'new': '0x1061d549'},
-                      'gauge_dev_right': {'old': '0x1062675d', 'new': '0x1061d559'}},
+                      'gauge_dev_right': {'old': '0x1062675d', 'new': '0x1061d559'},
+                      # TMG19 charge hold (decomp batt/HOLD-BUILD-PROPOSAL.md 2a): NuttX clock_systime_ticks, the 64-bit
+                      # 100 us tick (clock() is a 3-instruction wrapper of it in both images; the gauge keep-alive
+                      # worker calls it in 1.0.6.11)
+                      'gauge_ticks': {'old': '0x10485c5d', 'new': '0x104a73ed'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -851,6 +855,10 @@ REVIEWED_UNIVERSE_CHANGES = {
             # Its pointer is the cb argument of rpmsg_create_ept, passed on the stack (arg 'stack', SETTER_BYTES).
             'Entry trampoline neck_rx': {'old': '0x104e923c', 'new': '0x10662b64', 'before': 'b0b590b0', 'kind': 'bw',
                                          'target': 'lock_hook_neck_rx', 'entry': 'pointer', 'arg': 'stack'},
+            # TMG19 charge hold: the MAX17335 keep-alive (Status := 0xffdf every 500 ms per chip while a source is
+            # present). One BL caller in each image, the gauge work-queue worker (old 0x1071a882, new 0x1078fa06).
+            'Entry trampoline keepalive': {'old': '0x10625ef0', 'new': '0x1061ccf0', 'before': 'f0b583b0', 'kind': 'bw',
+                                           'target': 'hold_hook_keepalive'},
         },
         'reason': 'referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher '
                   'global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter '
@@ -858,7 +866,7 @@ REVIEWED_UNIVERSE_CHANGES = {
                   'TMG13 adds the PIN lock\'s stock calls, the key interceptor list head (RAM) and seven entry trampolines '
                   '(addEdits); TMG14 adds the neck-monitor send and the neck rx callback\'s entry trampoline; TMG17 adds lv_obj_move_to_index '
                   'and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode '
-                  'test and the two device-record getters',
+                  'test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive\'s entry trampoline (charge hold)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

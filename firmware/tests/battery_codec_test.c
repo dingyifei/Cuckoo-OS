@@ -10,14 +10,16 @@
  * taken from the table, so a table edit has to change this list too. Never 0x60 (the command register) and nothing
  * that the readout plan does not name. */
 static const uint16_t ALLOWED[]={0x06,0x1a,0x1c,0x1b,0x05,0x10,0x23,0x17,0x35,0x07,0x11,0x20,0x14,0xbe,0x08,0x09,0x0a,
- 0x1a4,0x1a5,0x1a8,0x1a9,0x1ab,0x1ac,0x1ad,0x1af,0x1b3,0x1c7,0x1d7};
+ 0x1a4,0x1a5,0x1a8,0x1a9,0x1ab,0x1ac,0x1ad,0x1af,0x1b3,0x1c7,0x1d7,
+ /* TMG19 pages 4 and 5 (decomp batt/HOLD-BUILD-PROPOSAL.md section 1): charge control and protection state */
+ 0x00,0x0b,0x28,0x2a,0x61,0xa3,0xaf,0xd9,0xf1,0xfb,0xdb,0x1d,0x1cc,0x1e4,0x1b5,0x1c1,0xab};
 static bool allowed(uint16_t r){for(unsigned i=0;i<sizeof ALLOWED/sizeof *ALLOWED;i++)if(ALLOWED[i]==r)return true;return false;}
 
 /* A scripted chip: register r of chip c reads as (c<<12)^r^0x5a5a, except the failing ones. */
 typedef struct {int calls;uint16_t seen[64];unsigned chips[64];uint16_t fail_reg;unsigned fail_chip;bool fail_all;} Chip;
 static int chip_read(void *ctx,unsigned chip,uint16_t reg,uint16_t *out){
  Chip *c=ctx;assert(c->calls<64);c->seen[c->calls]=reg;c->chips[c->calls++]=chip;
- if(c->fail_all||(reg==c->fail_reg&&chip==c->fail_chip)){*out=0xdead;return -5;}   // writes junk: must not reach the reply
+ if(c->fail_all||(c->fail_reg&&reg==c->fail_reg&&chip==c->fail_chip)){*out=0xdead;return -5;}   // writes junk: must not reach the reply
  *out=(uint16_t)((chip<<12)^reg^0x5a5a);return 0;
 }
 static void crc_fix(uint8_t *raw){uint32_t c=tba_crc(raw,28);for(unsigned i=0;i<4;i++)raw[28+i]=(uint8_t)(c>>(8*i));}
@@ -25,15 +27,15 @@ static void crc_fix(uint8_t *raw){uint32_t c=tba_crc(raw,28);for(unsigned i=0;i<
 int main(void){
  /* CRC-32 (reflected, 0xedb88320): the standard check value. */
  assert(tba_crc((const uint8_t *)"123456789",9)==0xcbf43926u);
- /* The register table: 28 registers, each allowed exactly once, never 0x60, empty slots only at the end of page 3. */
+ /* The register table: 45 registers, each allowed exactly once, never 0x60, empty slots only at the end of page 3. */
  unsigned n=0;
  for(unsigned p=0;p<TBA_PAGES;p++)for(unsigned i=0;i<TBA_WORDS;i++){
-  uint16_t r=tba_regs[p][i];if(r==TBA_NONE){assert(p==3&&i>=4);continue;}
+  uint16_t r=tba_regs[p][i];if(r==TBA_NONE){assert(p==3&&i>=5);continue;}
   assert(r!=0x60&&r<=0x1ff&&allowed(r));n++;
   for(unsigned q=0;q<TBA_PAGES;q++)for(unsigned j=0;j<TBA_WORDS;j++)if(q!=p||j!=i)assert(tba_regs[q][j]!=r);
  }
- assert(n==sizeof ALLOWED/sizeof *ALLOWED&&n==28);
- assert(tba_slots(0)==0xff&&tba_slots(1)==0xff&&tba_slots(2)==0xff&&tba_slots(3)==0x0f&&tba_slots(4)==0);
+ assert(n==sizeof ALLOWED/sizeof *ALLOWED&&n==45);
+ assert(tba_slots(0)==0xff&&tba_slots(1)==0xff&&tba_slots(2)==0xff&&tba_slots(3)==0x1f&&tba_slots(4)==0xff&&tba_slots(5)==0xff&&tba_slots(6)==0);
 
  /* Command round trip and rejections. */
  uint8_t raw[32],wire[74],back[32];
@@ -45,7 +47,8 @@ int main(void){
  {uint8_t b[32];memcpy(b,raw,32);b[4]=2;crc_fix(b);assert(!tbq_decode(b,32,&d));}     // version
  {uint8_t b[32];memcpy(b,raw,32);b[5]=2;crc_fix(b);assert(!tbq_decode(b,32,&d));}     // op
  {uint8_t b[32];memcpy(b,raw,32);b[6]=2;crc_fix(b);assert(!tbq_decode(b,32,&d));}     // chip
- {uint8_t b[32];memcpy(b,raw,32);b[7]=4;crc_fix(b);assert(!tbq_decode(b,32,&d));}     // page
+ {uint8_t b[32];memcpy(b,raw,32);b[7]=6;crc_fix(b);assert(!tbq_decode(b,32,&d));}     // page
+ {uint8_t b[32];memcpy(b,raw,32);b[12]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));}    // periods on a page request
  {uint8_t b[32];memcpy(b,raw,32);b[8]=b[9]=0;crc_fix(b);assert(!tbq_decode(b,32,&d));}   // request low 16 bits zero
  {uint8_t b[32];memcpy(b,raw,32);b[20]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));}    // reserved byte
  {uint8_t b[32];memcpy(b,raw,32);b[28]^=1;assert(!tbq_decode(b,32,&d));}              // CRC
@@ -60,7 +63,7 @@ int main(void){
  TBAReply r={.request=0x5678,.result=TBA_R_OK,.chip=1,.page=3,.valid=0x0b,.words={0x1111,0x2222,0,0x4444}},e;
  tba_encode(raw,&r);assert(tba_decode(raw,32,&e)&&!memcmp(&e,&r,sizeof r));
  tba_carrier(wire,raw,true);assert(!memcmp(wire+6,"TBA:",4)&&tba_uncarrier(wire,74,back,true)&&!memcmp(back,raw,32));
- {TBAReply x=r;x.valid=0x1b;x.words[4]=1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));}   // valid bit on an empty slot
+ {TBAReply x=r;x.valid=0x2b;x.words[5]=1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));}   // valid bit on an empty slot
  {TBAReply x=r;x.words[2]=7;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));}               // unread word not 0
  {TBAReply x=r;x.result=TBA_R_BLOCKED;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));}     // refused with values
  {TBAReply x={.request=1,.result=TBA_R_BLOCKED,.chip=0,.page=0};tba_encode(raw,&x);assert(tba_decode(raw,32,&e)&&e.result==TBA_R_BLOCKED&&!e.valid);}
@@ -98,9 +101,9 @@ int main(void){
   assert(out.result==TBA_R_OK&&!out.valid&&bad.calls==1);for(unsigned i=0;i<TBA_WORDS;i++)assert(!out.words[i]);}
  /* Out-of-range commands built by hand (the decoder refuses them; the service does too) and a missing reader. */
  {Chip chip={0};TBAReply out;TBQCommand k={.request=9,.op=1,.chip=2,.page=0};tba_service(&k,true,chip_read,&chip,&out);assert(out.result==TBA_R_INVALID&&!chip.calls);
-  k.chip=0;k.page=4;tba_service(&k,true,chip_read,&chip,&out);assert(out.result==TBA_R_INVALID&&!chip.calls);
+  k.chip=0;k.page=6;tba_service(&k,true,chip_read,&chip,&out);assert(out.result==TBA_R_INVALID&&!chip.calls);
   k.page=0;k.op=2;tba_service(&k,true,chip_read,&chip,&out);assert(out.result==TBA_R_INVALID&&!chip.calls);
   k.op=1;tba_service(&k,true,NULL,&chip,&out);assert(out.result==TBA_R_INVALID);}
- puts("battery codec PASS: CRC, both records and the carrier, 28 allowed registers once each, paging, gate, failed reads");
+ puts("battery codec PASS: CRC, both records and the carrier, 45 allowed registers once each, paging, gate, failed reads");
  return 0;
 }
