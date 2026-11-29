@@ -35,9 +35,9 @@ C28 carries two packages: TMG19, selected at every launch, and stock Strix OS 1.
 | Audit | 34 AP patch sites, 3 BTH patch sites, 7 startup descriptors, stock cores `Strix OS 1.0.6` build 11 |
 | Toolchain | LLVM/LLD 23.1.5 |
 | Glasses must report | Strix OS 1.0.5.12 or Strix OS 1.0.6.11 |
-| C28 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 447,895,547 bytes, SHA-256 `d34984164b710a44a129f0a45627ed7f80b998e352f90ee33eae899f32090212` |
-| C28 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,846,521 bytes, SHA-256 `f82e50ec19d99591cf8f2be2ed688203744eca901297e24e303819df87b1f92b` |
-| Build commit | `a3655e1` (both IPAs); the ZIP rebuilds byte for byte from it |
+| C28 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 447,895,753 bytes, SHA-256 `f7c1cdafc791817f6487cc4b3982a200ca4ea6f1f391c7b6ef2aa98acd6d77b7` |
+| C28 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,846,921 bytes, SHA-256 `2507c0c54fed495997a45d95d98e30922ef88a023cba10a77c1267452d19fc8d` |
+| Build commit | `8e850a5` (both IPAs); the ZIP rebuilds byte for byte from it |
 
 The pins are in the `c28` entry of [releases.json](releases.json) and in [firmware-pins-c28.json](firmware-pins-c28.json). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE).
 
@@ -46,7 +46,8 @@ Earlier TMG19 builds were never flashed and are not TMG19: only the ZIP in the t
 ### What was checked (TMG19)
 
 - A plain build gives the pinned ZIP byte for byte, twice, and `build.py --audit` passes on it.
-- The full gate with previews passed on `a3655e1`, the commit both IPAs are built from. The commit that records the IPAs changes only this file.
+- The full gate with previews passed on `8e850a5`, the commit both IPAs are built from. The commit that records the IPAs changes only this file.
+- A second read-only review of the changes after the first review (2026-11-29) rebuilt the ZIP byte for byte and found no firmware issue; its text findings are fixed in `8e850a5`. Earlier C28 IPAs, built from `a3655e1` before those text fixes, were never installed and are not C28.
 - Host tests run the shipped decision code (`battery_hold.c`, `battery_native.c`) against a model of the stock calls: every way a hold ends, the caps (deadline, per-chip budget, total), the start race, stale state after a restart, the Config2 refusal, and no bus access on the keep-alive path. `battery_readonly_test.py` checks that no write routine is bound and that the only edit on the gauge driver is the keep-alive trampoline. `battery_hook_image_test.py` decodes the trampoline's five branches from the built AP image and finds no other branch into them.
 - An independent code review (2026-11-28) rebuilt the candidate before this pass byte for byte, disassembled its AP image and found no blocking issue. This build carries its fixes: the Config2 refusal, the start-race margin, the image check and the doc corrections.
 - Not checked anywhere but on the glasses: whether charging comes back after a hold (BlockChg may latch), and the real ParEn, BlockDis, ChgWDTEn and sign of Current. Those are device steps 17 to 21.
