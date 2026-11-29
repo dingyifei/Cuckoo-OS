@@ -320,11 +320,11 @@ def main():
     for name in ('default','C28','c','c23a','r22'):
         bad_releases(lambda d:d['releases'].update({name:d['releases']['c28']}),'release name '+name)
     # Two releases are valid input (each cN on 1.0.6.11 for 1021-full).
-    two=copy.deepcopy(data);two['releases']['c28']=copy.deepcopy(two['releases']['c28'])
+    two=copy.deepcopy(data);two['releases']['c29']=copy.deepcopy(two['releases']['c28'])
     with tempfile.NamedTemporaryFile('w',suffix='.json',delete=False) as f:json.dump(two,f)
-    try:assert list(pp.load_releases(f.name))==['c28','c28']
+    try:assert list(pp.load_releases(f.name))==['c28','c29']
     finally:Path(f.name).unlink()
-    # Rendering. One release: one block, selected with no define (the header defines TIO_RELEASE_C27 itself). Its JSON is
+    # Rendering. One release: one block, selected with no define (the header defines TIO_RELEASE_C28 itself). Its JSON is
     # the default package's pins plus the policy at the top level, as before, and "packages" with both entries; there is
     # no firmware-pins.json.
     computed={'c28':[(pins,members,policy),(spins,smembers,spolicy)]}
@@ -335,24 +335,24 @@ def main():
     assert written['packages'][0]=={**pins,'kind':'TMG','resource':'TurboWeReadCandidate.zip','otaVersion':policy['otaVersion'],'acceptOsVersions':policy['acceptOsVersions'],'acceptQueryCodes':policy['acceptQueryCodes']}
     assert written['packages'][1]=={**spins,'kind':'STOCK','resource':'TurboStockFirmware.zip','otaVersion':spolicy['otaVersion'],'acceptOsVersions':spolicy['acceptOsVersions'],'acceptQueryCodes':spolicy['acceptQueryCodes']}
     text=header.decode()
-    assert text.count('#define TIO_FW_DEFAULT_ZIP_SHA256 @"'+pins['zipSHA256']+'"')==1 and '#define TIO_FW_ZIP_SHA256 ' not in text and '#define TIO_RELEASE_C27 1' in text and '#error' not in text
-    assert '#if defined(TIO_RELEASE_C27)' in text and '#define TIO_FW_RELEASE @"c28"' in text and '#define TIO_FW_PACKAGE_COUNT 2u' in text
+    assert text.count('#define TIO_FW_DEFAULT_ZIP_SHA256 @"'+pins['zipSHA256']+'"')==1 and '#define TIO_FW_ZIP_SHA256 ' not in text and '#define TIO_RELEASE_C28 1' in text and '#error' not in text
+    assert '#if defined(TIO_RELEASE_C28)' in text and '#define TIO_FW_RELEASE @"c28"' in text and '#define TIO_FW_PACKAGE_COUNT 2u' in text
     assert '#define TIO_FW_OTA_VERSION @"Strix OS 1.0.6.11"' in text and '#define TIO_FW_OTA_FOLDER @"Strix_OS_1.0.6.11"' in text and '#define TIO_FW_DEFAULT_NAME @"TMG19"' in text
     assert '#define TIO_FW_RELEASE_MARKER "ota release=c28; firmware=TMG19; zip='+pins['zipSHA256']+'; accepts Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11; package=STOCK-1.0.6.11; zip='+spins['zipSHA256']+'; accepts Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11"' in text
     package_line=[line for line in text.splitlines() if line.startswith('#define TIO_FW_PACKAGES ')]
     assert len(package_line)==1 and package_line[0].count('@"memberPins":@{')==2 and package_line[0].index('@"name":@"TMG19"')<package_line[0].index('@"name":@"STOCK-1.0.6.11"')
     for entry_members in (members,smembers):
         for name,(size,digest) in entry_members.items():assert '@"%s":@[@%d,@"%s"]'%(name,size,digest) in package_line[0],name
-    assert preprocess(header,[])[:2]==(0,'RELEASE_IS @"c28"') and preprocess(header,['-DTIO_RELEASE_C27=1'])[:2]==(0,'RELEASE_IS @"c28"')
+    assert preprocess(header,[])[:2]==(0,'RELEASE_IS @"c28"') and preprocess(header,['-DTIO_RELEASE_C28=1'])[:2]==(0,'RELEASE_IS @"c28"')
     # Two releases: one block each in order, no define is a compile error, and so are two defines.
-    two_releases={'c28':c28,'c28':{**copy.deepcopy(c28),'builds':'fixture'}}
-    out2=pp.render(two_releases,{'c28':[(pins,members,{**policy,'release':'c28'})],'c28':[(pins,members,{**policy,'release':'c28'})]})
+    two_releases={'c28':c28,'c29':{**copy.deepcopy(c28),'builds':'fixture'}}
+    out2=pp.render(two_releases,{'c28':[(pins,members,{**policy,'release':'c28'})],'c29':[(pins,members,{**policy,'release':'c29'})]})
     text2=out2['FirmwarePins.h'].decode()
-    assert set(out2)=={'FirmwarePins.h','firmware-pins-c28.json','firmware-pins-c28.json'}
+    assert set(out2)=={'FirmwarePins.h','firmware-pins-c28.json','firmware-pins-c29.json'}
     assert '#define TIO_RELEASE_' not in text2 and '#error "more than one TIO_RELEASE_<NAME> defined"' in text2 and '#error "several releases: define one TIO_RELEASE_<NAME>"' in text2
-    assert text2.index('#if defined(TIO_RELEASE_C27)')<text2.index('#elif defined(TIO_RELEASE_C28)')
-    assert preprocess(out2['FirmwarePins.h'],['-DTIO_RELEASE_C28=1'])[:2]==(0,'RELEASE_IS @"c28"')
-    for defines,why in (([],'several releases'),(['-DTIO_RELEASE_C27=1','-DTIO_RELEASE_C28=1'],'more than one')):
+    assert text2.index('#if defined(TIO_RELEASE_C28)')<text2.index('#elif defined(TIO_RELEASE_C29)')
+    assert preprocess(out2['FirmwarePins.h'],['-DTIO_RELEASE_C29=1'])[:2]==(0,'RELEASE_IS @"c29"')
+    for defines,why in (([],'several releases'),(['-DTIO_RELEASE_C28=1','-DTIO_RELEASE_C29=1'],'more than one')):
         code,_line,err=preprocess(out2['FirmwarePins.h'],defines)
         if code==0 or why not in err:raise SystemExit('two releases with '+repr(defines)+' did not fail with '+why+': '+err)
     # --write, --resolve and --verify in a copy of the inputs; unknown release names and package labels are refused.
