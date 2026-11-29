@@ -23,9 +23,10 @@ LOCK_SCREENS={'lock-off':('off',False,None,0),'lock-unlocked':('unlocked',True,'
 # The explanation page (device feedback 5: the hub row is always there): screen -> the reason shown.
 LOCK_UNAVAILABLE={'lock-unsupported':'unsupported','lock-none':'connect'}
 # The Battery page with canned glasses (docs/battery-design.md §5): screen -> the sides that show values.
-BATTERY_SCREENS={'battery-ok':('left','right'),'battery-right-unreadable':('left',)}
+BATTERY_SCREENS={'battery-ok':('left','right'),'battery-right-unreadable':('left',),'battery-tmg18':('left','right')}
 BATTERY_UNAVAILABLE=('battery-unsupported',)
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE
+BATTERY_HOLD=('battery-holding',)   # TMG19 glasses during a 10 s hold (docs/battery-design.md §7)
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD
 # The menu layout screen with canned TMG8 glasses (carousel stored) and with older glasses (three rows, Carousel disabled).
 LAYOUT_SCREENS=('layout','layout-tmg7')
 SEGMENTS={'en':['Carousel','2 rows','3 rows'],'zh-Hans':['轮播','两排','三排']}
@@ -152,8 +153,11 @@ def check_lock(screen,report,lang,stem):
     if on:assert any(w['idle'] in s['footer'] for s in report['sections']),'idle footer without motion'+tag
     assert any(w['footer'] in s['footer'] for s in report['sections']),'footer'+tag
     assert (han(text) if lang=='zh-Hans' else not han(text)),'page language'+tag
-BATTERY_WORDS={'en':{'footer':'cycle count is the most reliable','unreadable':'did not give any value','unsupported':'no battery readout'},
-    'zh-Hans':{'footer':'循环次数是最可靠','unreadable':'没有返回任何数值','unsupported':'没有电池读取功能'}}
+BATTERY_WORDS={'en':{'footer':'cycle count is the most reliable','unreadable':'did not give any value','unsupported':'no battery readout',
+                     'hold':'Measurement only','on':'On','off':'Off','yes':'Yes','holding':'6 s left'},
+    'zh-Hans':{'footer':'循环次数是最可靠','unreadable':'没有返回任何数值','unsupported':'没有电池读取功能',
+               'hold':'仅用于测量','on':'开','off':'关','yes':'是','holding':'剩余 6 秒'}}
+HOLD_ROWS=('battery-hold-hold-status','battery-hold-hold-ended','battery-hold-hold-10s','battery-hold-hold-60s','battery-hold-hold-10m','battery-hold-hold-release')
 # The fixture's chips (BatteryInfoUI.m PreviewWord): side -> row id suffix -> text the value must contain.
 BATTERY_VALUES={'left':{'cycles':'152.25','level':'80.5','voltage':'3.980','current':'-12.5','temperature':'25.5','capacity':'118.5','voltage-range':'4.26','temperature-range':'45'},
     'right':{'cycles':'151.25','level':'80.0','voltage':'3.975','current':'-11.7','temperature':'26.0','capacity':'115.5'}}
@@ -168,11 +172,27 @@ def check_battery(screen,report,lang,stem):
             key='battery-%s-%s'%(side,name)
             if shown:assert key in rows and want in rows[key]['status'],key+tag+': '+str(rows.get(key))
             else:assert key not in rows,'unreadable side shows '+key+tag
-    if screen=='battery-ok':assert '115.5' in rows['battery-both-capacity']['status'],'both sides: the lower capacity'+tag
+    if screen=='battery-ok':
+        for side in ('left','right'):
+            assert rows['battery-%s-par-en'%side]['status']==w['on'] and rows['battery-%s-block-dis'%side]['status']==w['off'],'measurement rows'+tag
+            assert rows['battery-%s-charge-fet'%side]['status']==w['on'] and '60.0' in rows['battery-%s-avg-current'%side]['status'],'measurement rows'+tag
+        assert all(k in rows for k in HOLD_ROWS) and w['hold'] in footer,'the hold section'+tag
+    if screen=='battery-tmg18':assert not any(k in rows for k in HOLD_ROWS) and 'battery-left-par-en' not in rows,'TMG18 glasses: no hold, no measurement rows'+tag
+    if screen in ('battery-ok','battery-tmg18'):assert '115.5' in rows['battery-both-capacity']['status'],'both sides: the lower capacity'+tag
     else:assert 'battery-both-capacity' not in rows and w['unreadable'] in footer,'one side unreadable'+tag+': '+footer
     raw=rows['battery-raw-left']['status'];assert 'RepSOC 0x5080' in raw and '1C7 nPackCfg 0x3C40' in raw,'raw values'+tag
     if screen=='battery-right-unreadable':assert 'RepSOC —' in rows['battery-raw-right']['status'],'raw values of the unreadable side'+tag
     assert w['footer'] in footer,'footer'+tag
+    assert (han(text) if lang=='zh-Hans' else not han(text.replace('°C',''))),'page language'+tag
+def check_battery_hold(screen,report,lang,stem):
+    tag=' in '+str(stem);w=BATTERY_WORDS[lang]
+    rows={r['id']:r for s in report['sections'] for r in s['rows']};footer=' '.join(s['footer'] for s in report['sections'])
+    text=' '.join(str(r[k]) for r in rows.values() for k in ('title','status'))+footer
+    assert 'battery.' not in text,'untranslated key'+tag
+    assert all(k in rows for k in HOLD_ROWS) and w['holding'] in rows['battery-hold-hold-status']['status'],'hold status'+tag+': '+str(rows.get('battery-hold-hold-status'))
+    for side in ('left','right'):
+        assert rows['battery-%s-block-chg'%side]['status']==w['yes'] and rows['battery-%s-charge-fet'%side]['status']==w['off'],'held chip'+tag
+    assert w['hold'] in footer,'hold footer'+tag
     assert (han(text) if lang=='zh-Hans' else not han(text.replace('°C',''))),'page language'+tag
 def check_battery_unavailable(screen,report,lang,stem):
     tag=' in '+str(stem);rows=[r for s in report['sections'] for r in s['rows']];footer=' '.join(s['footer'] for s in report['sections'])
@@ -210,6 +230,7 @@ def check(root,screens):
             if screen in LOCK_UNAVAILABLE:check_lock_unavailable(screen,report,lang,stem)
             if screen in BATTERY_SCREENS:check_battery(screen,report,lang,stem)
             if screen in BATTERY_UNAVAILABLE:check_battery_unavailable(screen,report,lang,stem)
+            if screen in BATTERY_HOLD:check_battery_hold(screen,report,lang,stem)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
         for lang in LANGS:

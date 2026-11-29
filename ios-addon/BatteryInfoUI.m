@@ -19,9 +19,14 @@ static TIOBatteryLink *Link(void){
 }
 BOOL TIOBatteryConsume(NSDictionary *e){return [Link() consume:e];}
 
-typedef NS_ENUM(NSInteger,TIOBatteryRow){RowCycles,RowCapacity,RowLevel,RowVoltage,RowCurrent,RowTemp,RowTime,RowVoltRange,RowTempRange,RowRawToggle,RowRaw};
-static NSString *const RowNames[]={@"cycles",@"capacity",@"level",@"voltage",@"current",@"temperature",@"time",@"voltage-range",@"temperature-range",@"raw-toggle",@"raw"};
-static NSString *const RowText[]={@"battery.row.cycles",@"battery.row.capacity",@"battery.row.level",@"battery.row.voltage",@"battery.row.current",@"battery.row.temperature",@"battery.row.time",@"battery.row.voltageRange",@"battery.row.temperatureRange",@"battery.row.showRaw",@"battery.header.raw"};
+typedef NS_ENUM(NSInteger,TIOBatteryRow){RowCycles,RowCapacity,RowLevel,RowVoltage,RowCurrent,RowTemp,RowTime,RowVoltRange,RowTempRange,RowRawToggle,RowRaw,
+ /* TMG19 measurement rows (pages 4 and 5) and the hold section */
+ RowAvgCurrent,RowParEn,RowBlockDis,RowChgWdt,RowChargeFet,RowBlockChg,RowHoldStatus,RowHoldEnded,RowHold10s,RowHold60s,RowHold10m,RowHoldRelease};
+static NSString *const RowNames[]={@"cycles",@"capacity",@"level",@"voltage",@"current",@"temperature",@"time",@"voltage-range",@"temperature-range",@"raw-toggle",@"raw",
+ @"avg-current",@"par-en",@"block-dis",@"chg-wdt",@"charge-fet",@"block-chg",@"hold-status",@"hold-ended",@"hold-10s",@"hold-60s",@"hold-10m",@"hold-release"};
+static NSString *const RowText[]={@"battery.row.cycles",@"battery.row.capacity",@"battery.row.level",@"battery.row.voltage",@"battery.row.current",@"battery.row.temperature",@"battery.row.time",@"battery.row.voltageRange",@"battery.row.temperatureRange",@"battery.row.showRaw",@"battery.header.raw",
+ @"battery.row.avgCurrent",@"battery.row.parEn",@"battery.row.blockDis",@"battery.row.chgWdt",@"battery.row.chargeFet",@"battery.row.blockChg",@"battery.row.holdStatus",@"battery.row.holdEnded",@"battery.row.hold10s",@"battery.row.hold60s",@"battery.row.hold10m",@"battery.row.holdRelease"};
+static NSString *Bit(const TIOBatterySide *s,TIOBatteryReg reg,unsigned bit,NSString *one,NSString *zero){int b=TIOBatteryBit(s,reg,bit);return b<0?nil:TIOText(b?one:zero);}
 /* Numbers in the user's locale. */
 static NSString *Num(double v,int decimals){return [NSString localizedStringWithFormat:@"%.*f",decimals,v];}
 static NSString *Fmt(NSString *key,...){va_list a;va_start(a,key);NSString *s=[[NSString alloc]initWithFormat:TIOText(key) locale:NSLocale.currentLocale arguments:a];va_end(a);return s;}
@@ -50,6 +55,12 @@ static NSString *SideValue(const TIOBatterySide *s,TIOBatteryRow row){
   case RowTempRange:{
    double lo,hi;if(!TIOBatteryWord(s,TIOBatMaxMinTemp,&w)||!TIOBatteryTempRange(w,&lo,&hi))return nil;
    return Fmt(@"battery.value.tempRange",Num(lo,0),Num(hi,0));}
+  case RowAvgCurrent:return TIOBatteryWord(s,TIOBatAvgCurrent,&w)?Fmt(@"battery.value.milliamps",Num(TIOBatteryMilliamps(w),1)):nil;
+  case RowParEn:return Bit(s,TIOBatNPackCfg,TIOBatParEnBit,@"battery.value.on",@"battery.value.off");
+  case RowBlockDis:return Bit(s,TIOBatConfig2,TIOBatBlockDisBit,@"battery.value.on",@"battery.value.off");
+  case RowChgWdt:return Bit(s,TIOBatNProtCfg,TIOBatChgWDTEnBit,@"battery.value.on",@"battery.value.off");
+  case RowChargeFet:return Bit(s,TIOBatHProtCfg2,TIOBatChgFetBit,@"battery.value.on",@"battery.value.off");
+  case RowBlockChg:return Bit(s,TIOBatProtStatus,TIOBatBlockChgBit,@"battery.value.yes",@"battery.value.no");
   default:return nil;
  }
 }
@@ -57,6 +68,7 @@ static NSString *SideValue(const TIOBatterySide *s,TIOBatteryRow row){
 static NSString *RawText(const TIOBatterySide *s){
  NSMutableArray *lines=[NSMutableArray new];
  for(unsigned r=0;r<TIOBatRegCount;r++){uint16_t w;unsigned reg=tba_regs[r/TBA_WORDS][r%TBA_WORDS];
+  if(reg==TBA_NONE)continue;
   [lines addObject:TIOBatteryWord(s,(TIOBatteryReg)r,&w)?[NSString stringWithFormat:@"%03X %@ 0x%04X",reg,TIOBatteryRegName((TIOBatteryReg)r),w]:[NSString stringWithFormat:@"%03X %@ —",reg,TIOBatteryRegName((TIOBatteryReg)r)]];}
  return [lines componentsJoinedByString:@"\n"];
 }
@@ -64,7 +76,8 @@ static NSString *RawText(const TIOBatterySide *s){
 @interface TIOBatteryUI:UITableViewController
 @property(nonatomic,strong) TIOBatteryLink *link;
 @property(nonatomic) BOOL showRaw;
-@property(nonatomic,copy) NSArray<NSDictionary *> *layout; /* sections: side (0 left, 1 right, 2 both, 3 raw), rows, header, footer */
+@property(nonatomic,copy) NSArray<NSDictionary *> *layout; /* sections: side (0 left, 1 right, 2 both, 3 raw, 4 hold), rows, header, footer */
+@property(nonatomic,copy) NSString *fixedTime;   /* preview: a fixed "read at" time, so screenshots do not change */
 @end
 @implementation TIOBatteryUI
 - (void)viewDidLoad{
@@ -86,14 +99,20 @@ static NSString *RawText(const TIOBatterySide *s){
   self.layout=layout;[self.tableView reloadData];return;
  }
  NSArray *sideRows=@[@(RowCycles),@(RowCapacity),@(RowLevel),@(RowVoltage),@(RowCurrent),@(RowTemp),@(RowTime),@(RowVoltRange),@(RowTempRange)];
+ /* TMG19: the values the measurement steps read (docs/battery-design.md §7), on every side that has them. */
+ if(l.holdSupported)sideRows=[sideRows arrayByAddingObjectsFromArray:@[@(RowAvgCurrent),@(RowParEn),@(RowBlockDis),@(RowChgWdt),@(RowChargeFet),@(RowBlockChg)]];
+ NSString *readAt=l.readAt?Fmt(@"battery.note.readAt",[NSDateFormatter localizedStringFromDate:l.readAt dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterMediumStyle]):nil;
+ if(self.fixedTime)readAt=Fmt(@"battery.note.readAt",self.fixedTime);
  for(unsigned chip=0;chip<TBA_CHIPS;chip++){
   TIOBatterySide s=[l side:chip];NSString *header=TIOText(chip?@"battery.header.right":@"battery.header.left");
-  NSString *footer=chip==0?(l.note?:@""):@"";
+  NSString *footer=chip==0?[@[l.note?:@"",readAt?:@""] componentsJoinedByString:l.note.length&&readAt?@"\n":@""]:@"";
   if(TIOBatterySideUnreadable(&s))[layout addObject:@{@"side":@(chip),@"rows":@[],@"header":header,@"footer":[NSString stringWithFormat:@"%@%@",footer.length?[footer stringByAppendingString:@"\n\n"]:@"",TIOText(@"battery.note.unreadable")]}];
   else [layout addObject:@{@"side":@(chip),@"rows":sideRows,@"header":header,@"footer":footer}];
  }
  TIOBatterySide a=[l side:0],b=[l side:1];
  if(TIOBatterySideHasValues(&a)&&TIOBatterySideHasValues(&b))[layout addObject:@{@"side":@2,@"rows":@[@(RowLevel),@(RowCapacity)],@"header":TIOText(@"battery.header.both"),@"footer":TIOText(@"battery.footer.both")}];
+ if(l.holdSupported)[layout addObject:@{@"side":@4,@"rows":@[@(RowHoldStatus),@(RowHoldEnded),@(RowHold10s),@(RowHold60s),@(RowHold10m),@(RowHoldRelease)],
+  @"header":TIOText(@"battery.header.hold"),@"footer":TIOText(@"battery.footer.hold")}];
  [layout addObject:@{@"side":@3,@"rows":self.showRaw?@[@(RowRawToggle),@(RowRaw),@(RowRaw)]:@[@(RowRawToggle)],@"header":TIOText(@"battery.header.raw"),@"footer":TIOText(@"battery.footer.main")}];
  self.layout=layout;[self.tableView reloadData];
 }
@@ -113,11 +132,22 @@ static NSString *RawText(const TIOBatterySide *s){
  (void)t;NSDictionary *sec=self.layout[p.section];NSInteger side=[sec[@"side"] integerValue];TIOBatteryRow row=(TIOBatteryRow)[sec[@"rows"][p.row] integerValue];
  UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:row==RowRaw?UITableViewCellStyleSubtitle:UITableViewCellStyleValue1 reuseIdentifier:nil];TIOStyleResearchCell(c);
  c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;c.selectionStyle=UITableViewCellSelectionStyleNone;
- NSString *prefix=side==0?@"left":side==1?@"right":side==2?@"both":@"raw";
+ NSString *prefix=side==0?@"left":side==1?@"right":side==2?@"both":side==4?@"hold":@"raw";
  c.accessibilityIdentifier=[NSString stringWithFormat:@"battery-%@-%@",prefix,RowNames[row]];
  if(row==RowRawToggle){
   c.textLabel.text=TIOText(self.showRaw?@"battery.row.hideRaw":@"battery.row.showRaw");c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);
   c.accessibilityTraits|=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;return c;
+ }
+ if(row==RowHold10s||row==RowHold60s||row==RowHold10m||row==RowHoldRelease){
+  c.textLabel.text=TIOText(RowText[row]);c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);
+  c.accessibilityTraits|=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;return c;
+ }
+ if(row==RowHoldStatus||row==RowHoldEnded){
+  c.textLabel.text=TIOText(RowText[row]);NSString *value=nil;TIOBatteryLink *l=self.link;
+  if(l.holdKnown&&row==RowHoldStatus)value=[l holdWord:TBH_W_ACTIVE]?Fmt(@"battery.hold.status.on",Num([l holdWord:TBH_W_LEFT_PERIODS]/2.0,0)):TIOText(@"battery.hold.status.off");
+  if(l.holdKnown&&row==RowHoldEnded){unsigned why=[l holdWord:TBH_W_REASON];value=TIOText([NSString stringWithFormat:@"battery.hold.reason.%u",why<=TBH_END_LAST?why:0]);}
+  c.detailTextLabel.text=value?:TIOText(@"battery.value.none");c.detailTextLabel.textColor=TIODesignColor(value?TIODesignColorLabel:TIODesignColorLabelTertiary);
+  return c;
  }
  if(row==RowRaw){
   unsigned chip=p.row==1?0:1;TIOBatterySide s=[self.link side:chip];c.accessibilityIdentifier=chip?@"battery-raw-right":@"battery-raw-left";
@@ -133,8 +163,18 @@ static NSString *RawText(const TIOBatterySide *s){
  return c;
 }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{
- [t deselectRowAtIndexPath:p animated:YES];
- if([self.layout[p.section][@"rows"][p.row] integerValue]==RowRawToggle){self.showRaw=!self.showRaw;[self rebuild];}
+ [t deselectRowAtIndexPath:p animated:YES];TIOBatteryRow row=(TIOBatteryRow)[self.layout[p.section][@"rows"][p.row] integerValue];
+ if(row==RowRawToggle){self.showRaw=!self.showRaw;[self rebuild];return;}
+ __weak typeof(self) w=self;
+ if(row==RowHoldRelease){[self.link releaseHold:^{[w rebuild];}];[self rebuild];return;}
+ if(row!=RowHold10s&&row!=RowHold60s&&row!=RowHold10m)return;
+ /* A hold changes what the glasses do, so it is asked for once more, with the conditions of the test. */
+ uint16_t periods=TIOBatteryHoldPeriods[row==RowHold10s?0:row==RowHold60s?1:2];
+ UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"battery.hold.confirm.title") message:Fmt(@"battery.hold.confirm.message",TIOText(RowText[row])) preferredStyle:UIAlertControllerStyleAlert];
+ [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
+ [a addAction:[UIAlertAction actionWithTitle:TIOText(@"battery.hold.confirm.ok") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x){(void)x;
+  typeof(self) s=w;if(!s)return;[s.link hold:periods done:^{[w rebuild];}];[s rebuild];}]];
+ [self presentViewController:a animated:YES completion:nil];
 }
 @end
 UIViewController *TIOBatteryController(void){return [[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];}
@@ -142,11 +182,16 @@ UIViewController *TIOBatteryController(void){return [[TIOBatteryUI alloc]initWit
 #if TIO_UI_PREVIEW
 /* Canned glasses for the preview gate: a chip model answers through the real codec. Left: 80.5 %, 3.98 V, -12.5 mA,
  * 25.5 C, FullCapNom 118.5 mAh, 152.25 cycles. Right: slightly weaker, or no register at all. */
-static uint16_t PreviewWord(unsigned chip,uint16_t reg){
+static uint16_t PreviewWord(unsigned chip,uint16_t reg,BOOL holding){
  switch(reg){
+  /* TMG19 pages 4 and 5: parallel mode on, discharge block off, charge watchdog off; charging at about 60 mA, or held */
+  case 0x000:return holding?0x0000:0x0020;case 0x00b:return 0x7217;case 0x028:return 0x0048*16*20/25;case 0x02a:return 0x11b2*64/5;
+  case 0x061:return 0x00f9;case 0x0a3:return 0x0001;case 0x0af:return 0;case 0x0d9:return holding?0x0080:0;
+  case 0x0f1:return holding?0x0002:0x0003;case 0x0fb:return 0xc500;case 0x0db:return 0x0f00;case 0x01d:return holding?(uint16_t)-6:768;
+  case 0x1cc:return 0x0420;case 0x1e4:return 0x9801;case 0x1b5:return 0x067d;case 0x1c1:return 0x0100;case 0x0ab:return 0x00c0;
   case 0x006:return chip?0x5000:0x5080;            /* RepSOC 80.0 / 80.5 % */
   case 0x01a:return chip?0xc6c0:0xc700;            /* VCell 3.975 / 3.980 V */
-  case 0x01c:return chip?(uint16_t)-150:(uint16_t)-160;   /* Current -11.7 / -12.5 mA */
+  case 0x01c:return holding?(uint16_t)-8:chip?(uint16_t)-150:(uint16_t)-160;   /* Current -11.7 / -12.5 mA (held: -0.6 mA) */
   case 0x01b:return chip?0x1a00:0x1980;            /* Temp 26.0 / 25.5 C */
   case 0x005:return chip?380:386;                  /* RepCap 95.0 / 96.5 mAh */
   case 0x010:case 0x023:case 0x035:return chip?462:474;   /* 115.5 / 118.5 mAh */
@@ -162,15 +207,20 @@ static uint16_t PreviewWord(unsigned chip,uint16_t reg){
  }
 }
 UIViewController *TIOBatteryPreviewController(NSString *fixture){
- BOOL rightDead=[fixture isEqual:@"right-unreadable"];uint32_t caps=[fixture isEqual:@"unsupported"]?TD_CAPS_TMG13:TD_CAPS_TMG18;
+ BOOL rightDead=[fixture isEqual:@"right-unreadable"];uint32_t caps=[fixture isEqual:@"unsupported"]?TD_CAPS_TMG13:[fixture isEqual:@"tmg18"]?TD_CAPS_TMG18:TD_CAPS_TMG19;
+ BOOL holding=[fixture isEqual:@"holding"];
  __block __weak TIOBatteryLink *weak=nil;NSString *peer=@"preview-battery";
  TIOBatteryLink *link=[[TIOBatteryLink alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} caps:^uint32_t{return caps;} send:^BOOL(NSData *data){
   uint8_t raw[32],wire[74];TBQCommand q;if(!tba_uncarrier(data.bytes,data.length,raw,false)||!tbq_decode(raw,32,&q))return NO;
   TBAReply r={.request=(uint16_t)q.request,.result=TBA_R_OK,.chip=q.chip,.page=q.page};
-  for(unsigned i=0;i<TBA_WORDS;i++){uint16_t reg=tba_regs[q.page][i];if(reg==TBA_NONE||(rightDead&&q.chip==1))continue;r.words[i]=PreviewWord(q.chip,reg);r.valid|=(uint8_t)(1u<<i);}
+  if(q.op!=TBQ_OP_READ_PAGE){   /* hold: the reply TMG19 gives while a 10 s hold runs with 6 s left */
+   r.op=q.op;r.valid=TBH_VALID;r.words[TBH_W_ACTIVE]=1;r.words[TBH_W_LEFT_PERIODS]=12;r.words[TBH_W_SKIPS_LEFT]=r.words[TBH_W_SKIPS_RIGHT]=8;r.words[TBH_W_CAP]=TBH_CAP_PERIODS;
+  }else for(unsigned i=0;i<TBA_WORDS;i++){uint16_t reg=tba_regs[q.page][i];if(reg==TBA_NONE||(rightDead&&q.chip==1))continue;r.words[i]=PreviewWord(q.chip,reg,holding);r.valid|=(uint8_t)(1u<<i);}
   tba_encode(raw,&r);tba_carrier(wire,raw,true);
   [weak consume:@{@"eventType":@"messageReceived",@"message":@{@"deviceId":peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}];return YES;
  }];weak=link;
- TIOBatteryUI *c=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.showRaw=YES;return c;
+ TIOBatteryUI *c=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.showRaw=!holding;c.fixedTime=@"12:00:00";
+ if(holding)[link hold:TIOBatteryHoldPeriods[0] done:nil];
+ return c;
 }
 #endif
