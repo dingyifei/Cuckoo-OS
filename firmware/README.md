@@ -110,6 +110,20 @@ Not part of that run: the build identity row (Turbo › Developer › Glasses ru
 
 To go back, see [Going back](../ios-addon/OTA.md#going-back) in OTA.md.
 
+### TMG19 device check (candidate, not released)
+
+TMG19 with C28 is a measurement build for the charge-limit study. It adds the charge-control registers to the Battery page and a charge hold: the glasses skip their own 500 ms charge keep-alive for a bounded time, so the battery chips should stop charging. It writes nothing to the chips. The design and its limits are in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only). Nothing below has been run.
+
+The owner's test order (decided 2026-11-28). Every step is the owner's own action, on a USB cable, never in the charging case:
+
+17. **Readout only, hold untouched.** Read the Battery page at rest and on the cable. Note on both sides: parallel mode (ParEn), discharge block (BlockDis), charge watchdog (ChgWDTEn), the charge switch (CHGs), average current and its sign, and the raw nVChgCfg1, nChgCfg2, nDesignCap and CommStat. **Stop here if ParEn is off or BlockDis is on, on either side**: the hold cannot work, or it would lift a discharge block.
+18. **A 10 s hold** on the cable with the battery at 40 to 70 %. Read the page before, during and after. Expected: the charge switch goes off, BlockChg turns on, current drops to about 0, and ProtAlrt and Status.PA stay 0.
+19. **Charging comes back** within about 30 s of the hold ending: the charge switch on, BlockChg off, current back to its earlier value. Do not try a longer hold before this passes.
+20. **Then 60 s, then 10 min.** Note the level drift while held. Pull the cable mid-hold and **leave it out at least 2 s**: the hold must end (on a cable, stock acts on a plug-out at once, and the hold ends when feeding has paused for more than 1.5 s, so a shorter pull may not end it).
+21. **If charging does not come back** after the cable is pulled and put back, and after a restart of the glasses: stop and report. Clearing a stuck block would need a chip write, which needs its own proposal and the owner's word.
+
+Keep the battery at 40 to 70 % for these steps. A hold at a full battery may make the chip drop its full-charge state, so charging restarts as it does after a replug.
+
 ## Build
 
 You need:

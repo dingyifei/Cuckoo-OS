@@ -2,7 +2,7 @@
 
 Written by the TMG18 builder, 2026-11-25, from manager's build plan for the owner's request: "create the read only feature that shows the cycle information, capacity etc". The investigation notes behind it (the charge-limit survey and its check, the thread note `READOUT-THREAD.md`) are private working notes outside the repo; their names are kept so the findings can be traced.
 
-Releases: firmware TMG18 on stock 1.0.6.11 (modified `nuttx_ap.bin`; `nuttx_bth.bin` unchanged from TMG17), phone build C27.
+Releases: firmware TMG18 on stock 1.0.6.11 (modified `nuttx_ap.bin`; `nuttx_bth.bin` unchanged from TMG17), phone build C27. TMG19 with C28 (a candidate, not released) adds the charge-control registers and a measurement-only charge hold (§7).
 
 ## 1. What it does
 
@@ -12,11 +12,11 @@ Nothing on the glasses' own display changes.
 
 ## 2. Rules
 
-1. **Reads only.** The module calls the gauge driver's read primitive and nothing else on the chips. No write primitive, write-protect toggle or setter of the driver is bound in `link.ld`, and the command register 0x60 is never read or written, so the chip's history snapshots are out of scope.
+1. **Reads only.** The module calls the gauge driver's read primitive and nothing else on the chips. TMG19's charge hold keeps this rule: it skips one of stock's own writes and adds none (§7). No write primitive, write-protect toggle or setter of the driver is bound in `link.ld`, and the command register 0x60 is never read or written, so the chip's history snapshots are out of scope.
 2. **A host test enforces rule 1** (`firmware/tests/battery_readonly_test.py`, run by the gate's firmware stage). It fails if `link.ld` binds any address of the driver's write path, if any symbol inside the driver's code span other than the four read symbols is bound, if a battery object references any symbol outside its allow-list, or if the register table differs from the 28 registers below.
 3. **On request only.** The glasses read the chips only when the phone asks, one page per request. There is no timer and no stored state.
 4. **Not during an update.** A request is refused (`BLOCKED`, no bus access) while an OTA runs, when the glasses are not bonded, or when the phone is not connected. This is the PIN lock's `tlk_allowed()` test.
-5. **No new patch site.** The feature adds four `link.ld` symbols through the rebase table and one routing line in `tgr_native_message`.
+5. **No new patch site in TMG18.** The readout adds four `link.ld` symbols through the rebase table and one routing line in `tgr_native_message`. TMG19 adds one patch site, the keep-alive's entry trampoline, and the system tick (§7).
 
 ## 3. The chips
 
@@ -49,13 +49,15 @@ Registers (MAX17335 datasheet numbers):
 | 0 | RepSOC 0x06, VCell 0x1a, Current 0x1c, Temp 0x1b, RepCap 0x05, FullCapRep 0x10, FullCapNom 0x23, Cycles 0x17 |
 | 1 | FullCap 0x35, Age 0x07, TTE 0x11, TTF 0x20, RCell 0x14, TimerH 0xbe, MaxMinVolt 0x08, MaxMinTemp 0x09 |
 | 2 | MaxMinCurr 0x0a, nCycles 0x1a4, nFullCapNom 0x1a5, nBattStatus 0x1a8, nFullCapRep 0x1a9, nMaxMinCurr 0x1ab, nMaxMinVolt 0x1ac, nMaxMinTemp 0x1ad |
-| 3 | nTimerH 0x1af, nDesignCap 0x1b3, nPackCfg 0x1c7, nProtCfg 0x1d7 (slots 4..7 empty) |
+| 3 | nTimerH 0x1af, nDesignCap 0x1b3, nPackCfg 0x1c7, nProtCfg 0x1d7, Config2 0xab (TMG19; slots 5..7 empty) |
+| 4 (TMG19) | Status 0x00, Config 0x0b, ChargingCurrent 0x28, ChargingVoltage 0x2a, CommStat 0x61, ChgStat 0xa3, ProtAlrt 0xaf, ProtStatus 0xd9 |
+| 5 (TMG19) | HProtCfg2 0xf1, VFOCV 0xfb, PCKP 0xdb, AvgCurrent 0x1d, nVChgCfg1 0x1cc, nChgCfg2 0x1e4, nFullCfg 0x1b5, nIChgTerm 0x1c1 |
 
 The glasses send raw words; the phone scales them, so a scaling mistake is fixable without new firmware.
 
 The family is answered while the PIN lock is up, like `TLK:`; stock already sends the battery level to the phone while locked.
 
-Capability: `TD_CAP_BATTERY_INFO` (bit 12) in the status sample's caps word (`TD_CAPS_TMG18`). Phones older than C27 reject a status sample with that bit set, as phones older than C22 rejected bit 11; the phone and firmware releases go together.
+Capability: `TD_CAP_BATTERY_INFO` (bit 12) in the status sample's caps word (`TD_CAPS_TMG18`). Phones older than C27 reject a status sample with that bit set, as phones older than C22 rejected bit 11; the phone and firmware releases go together. TMG19 adds `TD_CAP_BATTERY_HOLD` (bit 13, `TD_CAPS_TMG19`): pages 4 and 5 and the hold. Phones older than C28 reject it; C28 reads 4 pages from TMG18 glasses and offers no hold there.
 
 ## 5. Phone side
 
@@ -84,3 +86,49 @@ What the figures mean: cycle count is the most reliable figure. Capacity is the 
 ## 6. What only the owner's glasses can show
 
 Whether capacity (about 120 to 130 mAh) and the cycle count look sane, the sign of Current on and off the charger, whether both sides answer, and the two configuration words nPackCfg and nProtCfg for the charge-limit study. The raw values section and the wire log exist so these can be read off a screenshot.
+
+## 7. Charge hold (TMG19, measurement only)
+
+Written for TMG19 and C28 from the charge-limit proposal and its independent check (private working notes `HOLD-BUILD-PROPOSAL.md` and `HOLD-BUILD-CHECK.md`). The owner approved the plan on 2026-11-28: one flash with the readout and the hold together, a 10 minute cap, and the test order in the firmware README's [TMG19 device check](../firmware/README.md#tmg19-device-check-candidate-not-released). Nothing here has run on the glasses.
+
+**What it does.** While a charge source is present, stock writes Status := 0xffdf to each MAX17335 every 500 ms (the keep-alive). The vendor configuration sets parallel mode (nPackCfg.ParEn), and in that mode the chip blocks its charge switch 1.4 s after the keep-alive stops. A hold skips the keep-alive. It writes nothing to the chips, and stock's voltage and current settings, its 45 to 60 °C rule and its low-battery shutdown are untouched. The hold can only remove charge.
+
+**The patch.** One B.W entry trampoline on the keep-alive (`Entry trampoline keepalive` in `build-inputs.json`). The keep-alive has one caller in both stock images, the gauge work-queue worker. `hold_hook_keepalive` (`trampolines.S`) asks `battery_hold_skip`:
+
+- If the answer is "feed", it runs stock: `stock_keepalive` replays the two relocated instructions, then jumps back to `resume_keepalive`.
+- If the answer is "hold", it returns 0. The worker treats that as a successful feed (a negative result only logs).
+
+Nothing branches into the relocated instructions. The rebase table derives the site from 1.0.5.12 like every other.
+
+**When a hold ends.** Each condition is enough alone. Every one hands the next keep-alive back to stock:
+
+| | |
+|---|---|
+| Time | The deadline. A hold runs only while 0 < deadline − now ≤ 10 min, so a stale or garbage deadline ends it instead of keeping it. |
+| Budget | Each chip is skipped at most the requested number of periods. The cap does not rest on the tick length alone. |
+| Total | Each chip is skipped at most 1200 times (10 min) per plug-in, over all holds. A HOLD while one runs is refused. A phone that resends cannot stretch a hold. |
+| Unplug | A pause in feeding of more than 3 periods (1.5 s) counts as a new plug-in. On a cable stock acts on a plug-out at once, so a cable pulled for less than about 1 s may not end a hold. The device check therefore says to leave it out at least 2 s. |
+| Phone | RELEASE, or any request from a phone that fails the gate (an update running, not bonded, not connected). |
+| Faults | A dead clock, or a chip record that is neither registered chip's. |
+| Restart | The state is zeroed at every boot (below). |
+
+**State and threads.** The module has no .data or .bss (`link.ld` asserts both empty). The `TBHold` is a field of the PIN lock's heap state (`LockCtl.charge_hold`). That state is allocated and zeroed once per boot. It is reached from any thread through the lock's anchor at the head of stock's input-interceptor list (`lock_hold_any`). Without the anchor there is no hold: stock feeds. Only the UI thread stores a nonzero deadline. The work-queue thread writes its call times and counters, and to end a hold it stores 0. A race can only end a hold early, or let one more 500 ms skip happen after a RELEASE. It can never start or lengthen one. A stale deadline left over from an earlier run fails the time test at the first keep-alive; the host tests cover that case.
+
+**Time.** `gauge_ticks` is NuttX `clock_systime_ticks`: 100 µs ticks, the same function stock's `clock()` wraps, called by the worker itself. Limits are counted in the worker's own 500 ms period (0x1388 ticks).
+
+**Wire.** `TBQ:` op 2 HOLD with a duration of 1 to 1200 periods, and op 3 RELEASE. Both are answered with the reply's op in byte 11 and six words: active, periods left, skips per chip, why the last hold ended, and the cap. HOLD and RELEASE use the same gate as the readout.
+
+**Side effects, from the check.**
+
+- While a hold runs, stock's 500 ms write-protect re-lock and about seven bus transfers per chip per period do not happen. Write protection is a register guard, not a battery protection.
+- The keep-alive also governs the discharge block when Config2.BlockDis is 1. Stock never sets that bit, and the readout shows it (step 17 stops if it is on).
+- A hold at a full battery may make the chip drop its full-charge state, so charging restarts below 100 %, as after a replug. The tests stay at 40 to 70 %.
+
+**Not proven: that charging comes back.** No datasheet sentence says a charge block clears when the keep-alive returns. Stock never clears ProtStatus.BlockChg.
+
+The check found indirect evidence: stock itself goes from unfed to fed, with no BlockChg clear, on every plug-in and every boot on a charger. If the block latched, stock glasses would not charge after a plug-in. That lowers the risk but does not remove it, because a hold interrupts charging partway, which may not behave like a plug-in.
+
+So the first device step is a 10 s hold with the owner watching, and nothing longer runs before charging is seen to return.
+
+**Phone.** From TMG19 glasses the Battery page reads 6 pages per side. It shows average current, ParEn, BlockDis, ChgWDTEn, the charge switch (CHGs) and BlockChg per side. A "Measurement: hold charging" section has the hold state, why the last hold ended, Hold for 10 s / 60 s / 10 min (each confirmed once with the test conditions) and Resume charging now. The left side's footer gives the time of the last readout.
+
