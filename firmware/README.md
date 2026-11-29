@@ -119,9 +119,9 @@ TMG19 with C28 is a measurement build for the charge-limit study. It adds the ch
 The owner's test order (decided 2026-11-28). Every step is the owner's own action, on a USB cable, never in the charging case:
 
 17. **Readout only, hold untouched.** Read the Battery page at rest and on the cable. Note on both sides: parallel mode (ParEn), discharge block (BlockDis), charge watchdog (ChgWDTEn), the charge switch (CHGs), average current and its sign, and the raw nVChgCfg1, nChgCfg2, nDesignCap and CommStat. **Stop here if ParEn is off, BlockDis is on, or ChgWDTEn is on, on either side**: the hold cannot work, it could lift a discharge block, or it could raise the charge watchdog. Do not use the hold then; report the values. (The glasses themselves refuse a hold while BlockDis is on or Config2 cannot be read: the phone then says the glasses refused because of the discharge block.)
-18. **A 10 s hold** on the cable with the battery at 40 to 70 %. Read the page before, during and after. Expected: the charge switch goes off, BlockChg turns on, current drops to about 0, and ProtAlrt and Status.PA stay 0.
-19. **Charging comes back** within about 30 s of the hold ending: the charge switch on, BlockChg off, current back to its earlier value. Do not try a longer hold before this passes.
-20. **Then 60 s, then 10 min.** Note the level drift while held. Pull the cable mid-hold, **leave it out at least 2 s**, then plug it back in and read the page. While the cable is out the page still says "Holding": the glasses only notice the pause when the keep-alives start again. After the replug, "Why the last hold ended" must say "Cable removed" ("Time up" if the hold's time ran out while the cable was out). On a cable stock acts on a plug-out at once, and the hold ends only after feeding has paused for more than 1.5 s, so a shorter pull may not end it. A hold started with no cable attached also shows "Holding" but holds nothing.
+18. **A 10 s hold** on the cable with the battery at 40 to 70 %. Pull the page down to refresh it before, during and after the hold. Expected while held: the charge switch goes off, BlockChg turns on, Current drops to about 0, and ProtAlrt and Status.PA stay 0. The two hold rows ("Hold" and "Last hold ended") show only the glasses' answer to the last hold button or "Resume charging now"; a refresh does not change them, so "Hold" keeps saying "Holding" after the hold has ended. Judge the end by the clock and the register rows. To read why it ended, tap "Resume charging now" after the hold time: "Last hold ended" then says "Time up".
+19. **Charging comes back** within about 30 s of the hold ending (refresh to see it): the charge switch on, BlockChg off, Current back to its earlier value. Do not try a longer hold before this passes.
+20. **Then 60 s, then 10 min.** Note the level drift while held. Pull the cable mid-hold, **leave it out at least 2 s**, then plug it back in and tap "Resume charging now". "Last hold ended" must say "Cable removed": the pull ended the hold. "Resumed from the phone" means the hold was still running, so the pull did not end it; report that. The glasses notice the pull only when the keep-alives start again after the replug, so the reason is "Cable removed" even if the hold's time ran out while the cable was out. On a cable stock acts on a plug-out at once, and the hold ends only after feeding has paused for more than 1.5 s, so a shorter pull may not end it. A hold started with no cable attached holds nothing.
 21. **If charging does not come back** after the cable is pulled and put back, and after a restart of the glasses: stop and report. Clearing a stuck block would need a chip write, which needs its own proposal and the owner's word.
 
 Keep the battery at 40 to 70 % for these steps. A hold at a full battery may make the chip drop its full-charge state, so charging restarts as it does after a replug.
@@ -147,7 +147,7 @@ D=$(mktemp -d)
 python3 -I "$FW/tools/rebase_apply.py" --check --stock "$STOCK"
 python3 -I "$FW/build.py" --stock "$STOCK" --llvm-bin "$TC" --out "$D/build"
 python3 -I "$FW/build.py" --stock "$STOCK" --audit "$D/build/$ZIP"
-cmp "$D/build/$ZIP" "$TURBO_INPUTS/tmg18/$ZIP"
+cmp "$D/build/$ZIP" "$TURBO_INPUTS/tmg19/$ZIP"
 ```
 
 - `rebase_apply.py --check` confirms the tree is wholly on its stock base.
@@ -175,7 +175,7 @@ Do this only for a new release. A repin changes the build identity, so the ZIP n
    python3 -I "$FW/tools/phone_pins.py" --write "$R/ios-addon" --inputs "$TURBO_INPUTS"
    python3 -I "$FW/tools/phone_pins.py" --check "$R/ios-addon" --inputs "$TURBO_INPUTS"
    ```
-   `--check` prints `PHONEPINS_OK` and the release names. `--tree-release` prints the release whose ZIP is the tree's build (today `c27`).
+   `--check` prints `PHONEPINS_OK` and the release names. `--tree-release` prints the release whose ZIP is the tree's build (today `c28`).
 
 `phone_pins.py` refuses emulator-only builds in every mode. It also refuses, by SHA-256 (`SUPERSEDED_ZIPS`), the superseded TMG12 candidates 1 to 3, the first TMG17 ZIP, built before the fix in tmg17(2), and the first TMG18 ZIP, built before the review fixes in tmg18(3).
 

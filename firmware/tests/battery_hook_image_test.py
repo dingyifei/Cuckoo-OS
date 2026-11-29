@@ -1,22 +1,32 @@
 """TMG19 charge hold: the keep-alive hook as built, read from the AP image of a firmware ZIP (not from trampolines.S).
 
 The source-level check (battery_readonly_test.py check 4) reads trampolines.S and build-inputs.json. This one decodes the
-shipped bytes, so it also covers what the assembler and linker made of them. It checks the five branches of the hook:
+shipped bytes, so it also covers what the assembler and linker made of them.
+
+Symbols: the test builds the tree once into a scratch directory (build.py, a plain build, about 10 s), requires that
+build to be the given ZIP byte for byte, and takes the module's addresses from that build's symbols.json. So the names
+below belong to exactly the bytes under test.
+
+Checks:
   1. the gauge worker's call: BL at 0x1078_fa06 -> the keep-alive entry 0x1061_ccf0 (stock, unchanged);
-  2. the entry: B.W at 0x1061_ccf0 -> the hook, which lies in the module (appended after the stock image);
-  3. the hook: push {r0-r4,lr}; BL -> the decision function (in the module); cmp r0,#0; pop.w {r0-r4,lr}; bne to the
-     skip path; B.W -> stock_keepalive (in the module); skip path movs r0,#0; bx lr;
+  2. the entry: B.W at 0x1061_ccf0 -> hold_hook_keepalive;
+  3. the hook: push {r0-r4,lr}; BL -> battery_hold_skip; cmp r0,#0; pop.w {r0-r4,lr}; bne to the skip path;
+     B.W -> stock_keepalive; skip path movs r0,#0; bx lr;
   4. stock_keepalive: the four relocated stock bytes f0b5 83b0, then B.W -> 0x1061_ccf4 (the keep-alive's third
      instruction);
-  5. nothing else in the image branches (BL, BLX, B.W, at any halfword) to the entry, the hook, the decision function,
-     stock_keepalive or 0x1061_ccf4.
-It also checks that the stock image has f0b5 83b0 at the entry and the same BL at 0x1078_fa06, so the addresses are
-the right ones for this base. No pins are checked and nothing touches a device.
+  5. battery_hold_skip is the only caller of tbh_skip;
+  6. nothing else in the image reaches the entry, the resume point, the hook, battery_hold_skip, stock_keepalive or
+     tbh_skip: the scan decodes, at every halfword, BL, BLX, B.W (T4), B<c>.W (T3), the 16-bit B (T2) and B<c> (T1),
+     CBZ and CBNZ, and reads every aligned word for a stored pointer to one of them (with or without the Thumb bit).
+It also checks that the stock image has f0b5 83b0 at the entry and the same BL at 0x1078_fa06. No pins are checked and
+nothing touches a device.
 
-  python3 -I firmware/tests/battery_hook_image_test.py --zip <firmware ZIP> --stock <stock 1.0.6.11 ZIP>
+  python3 -I firmware/tests/battery_hook_image_test.py --zip <firmware ZIP> --stock <stock 1.0.6.11 ZIP> [--llvm-bin DIR]
+  (--llvm-bin defaults to $TURBO_INPUTS/toolchain/llvm-bin)
 """
 from pathlib import Path
-import argparse,struct,zipfile
+import argparse,json,os,struct,subprocess,sys,tempfile,zipfile
+FW=Path(__file__).resolve().parents[1]
 FLASH=0x1019_0000
 ENTRY=0x1061_ccf0        # keep-alive entry (stock 1.0.6.11)
 RESUME=0x1061_ccf4       # its third instruction, where stock_keepalive goes back
@@ -26,68 +36,96 @@ RELOCATED=bytes.fromhex('f0b583b0')   # push {r4-r7,lr}; sub sp,#0xc
 def ap(zip_path):
     with zipfile.ZipFile(zip_path) as z:return z.read('nuttx_ap.bin')
 def half(image,addr):return struct.unpack_from('<H',image,addr-FLASH)[0]
+def sx(value,bits):return value-(1<<bits) if value>>(bits-1)&1 else value
 def branch32(image,addr):
-    """Decodes a Thumb-2 BL, BLX or B.W (encoding T4) at addr: (kind, target), or None."""
+    """A Thumb-2 BL, BLX, B.W (T4) or B<c>.W (T3) at addr: (kind, target), or None."""
     h1,h2=half(image,addr),half(image,addr+2)
-    if h1>>11!=0b11110:return None
-    op=h2>>12&0b1101
-    if op==0b1101:kind='bl'
-    elif op==0b1100:kind='blx'
-    elif op==0b1001:kind='b.w'
-    else:return None
+    if h1>>11!=0b11110 or not h2>>15:return None
     s=h1>>10&1;j1=h2>>13&1;j2=h2>>11&1
-    i1=1-(j1^s);i2=1-(j2^s)
-    imm=(s<<24)|(i1<<23)|(i2<<22)|((h1&0x3ff)<<12)|((h2&0x7ff)<<1)
-    if s:imm-=1<<25
-    target=addr+4+imm
-    if kind=='blx':target&=~3
-    return kind,target
+    kind={0b1101:'bl',0b1100:'blx',0b1001:'b.w'}.get(h2>>12&0b1101)   # T4 forms: BL 11x1, BLX 11x0, B.W 10x1
+    if kind:
+        i1=1-(j1^s);i2=1-(j2^s)
+        target=addr+4+sx((s<<24)|(i1<<23)|(i2<<22)|((h1&0x3ff)<<12)|((h2&0x7ff)<<1),25)
+        return kind,(target&~3 if kind=='blx' else target)
+    if h2>>14&1 or (h1>>6&0xf)>=0b1110:return None   # T3 B<c>.W: 10x0 with a real condition
+    return 'b<c>.w',addr+4+sx((s<<20)|(j2<<19)|(j1<<18)|((h1&0x3f)<<12)|((h2&0x7ff)<<1),21)
+def branch16(image,addr):
+    """A 16-bit B (T2), B<c> (T1), CBZ or CBNZ at addr: (kind, target), or None."""
+    h=half(image,addr)
+    if h>>11==0b11100:return 'b',addr+4+sx((h&0x7ff)<<1,12)
+    if h>>12==0b1101 and (h>>8&0xf)<0b1110:return 'b<c>',addr+4+sx((h&0xff)<<1,9)
+    if h&0xf500==0xb100:return 'cbz',addr+4+((h>>9&1)<<6|(h>>3&0x1f)<<1)
+    return None
 def expect_branch(image,addr,kind,what):
     got=branch32(image,addr)
     assert got and got[0]==kind,'%s: no %s at %#x (%s)'%(what,kind,addr,image[addr-FLASH:addr-FLASH+4].hex())
     return got[1]
-def check(tree_zip,stock_zip):
+def build_symbols(tree_zip,stock_zip,llvm):
+    """Builds the tree once; the build must be the given ZIP byte for byte. Returns its symbols.json."""
+    with tempfile.TemporaryDirectory(prefix='tmg19-hook-image-') as tmp:
+        out=Path(tmp)/'build'
+        r=subprocess.run([sys.executable,'-I',str(FW/'build.py'),'--stock',str(stock_zip),'--llvm-bin',str(llvm),'--out',str(out)],capture_output=True,text=True)
+        assert r.returncode==0,'the tree does not build: '+r.stdout[-2000:]+r.stderr[-2000:]
+        zips=sorted(out.glob('StrixOS-*.zip'))
+        assert len(zips)==1,'expected one ZIP from the tree build'
+        assert zips[0].read_bytes()==Path(tree_zip).read_bytes(),'the tree does not build the given ZIP, so its symbols do not describe it'
+        return {k:v&~1 for k,v in json.loads((out/'symbols.json').read_text()).items()}
+def check(tree_zip,stock_zip,symbols):
     image,stock=ap(tree_zip),ap(stock_zip)
     module=(FLASH+len(stock)-8,FLASH+len(image)-8)   # the module is appended before the 8-byte trailer
     in_module=lambda a:module[0]<=a<module[1]
+    names=('hold_hook_keepalive','battery_hold_skip','stock_keepalive','tbh_skip')
+    missing=[n for n in names if n not in symbols]
+    assert not missing,'symbols.json lacks %s'%missing
+    hook,decide,keep,tbh=(symbols[n] for n in names)
+    assert all(in_module(a) for a in (hook,decide,keep,tbh)),'a hook symbol lies outside the module'
     assert stock[ENTRY-FLASH:ENTRY-FLASH+4]==RELOCATED,'stock: the keep-alive entry is not f0b583b0'
     assert branch32(stock,CALLER)==('bl',ENTRY),'stock: no BL to the keep-alive at %#x'%CALLER
     # 1. the worker's call
     assert expect_branch(image,CALLER,'bl','worker call')==ENTRY,'the worker no longer calls the keep-alive entry'
     # 2. the entry trampoline
-    hook=expect_branch(image,ENTRY,'b.w','entry trampoline')
-    assert in_module(hook) and not hook&1,'the entry branches to %#x, outside the module'%hook
+    assert expect_branch(image,ENTRY,'b.w','entry trampoline')==hook,'the entry does not branch to hold_hook_keepalive'
     # 3. the hook
     assert half(image,hook)==0xb51f,'hook: not push {r0-r4,lr}'
-    decide=expect_branch(image,hook+2,'bl','hook decision call')
-    assert in_module(decide) and decide!=hook,'hook: the decision call goes to %#x'%decide
+    assert expect_branch(image,hook+2,'bl','hook decision call')==decide,'hook: the BL does not go to battery_hold_skip'
     assert half(image,hook+6)==0x2800,'hook: not cmp r0,#0'
     assert (half(image,hook+8),half(image,hook+10))==(0xe8bd,0x401f),'hook: not pop.w {r0-r4,lr}'
-    bne=half(image,hook+12)
-    assert bne>>8==0xd1,'hook: not bne'
-    skip=hook+12+4+((bne&0xff)-(0x100 if bne&0x80 else 0))*2
-    stock_keepalive=expect_branch(image,hook+14,'b.w','hook branch to stock_keepalive')
-    assert in_module(stock_keepalive) and stock_keepalive not in (hook,decide),'hook: stock_keepalive at %#x'%stock_keepalive
-    assert skip==hook+18 and (half(image,skip),half(image,skip+2))==(0x2000,0x4770),'hook: the skip path is not movs r0,#0; bx lr'
+    assert branch16(image,hook+12)==('b<c>',hook+18) and half(image,hook+12)>>8==0xd1,'hook: not bne to the skip path'
+    assert expect_branch(image,hook+14,'b.w','hook branch to stock_keepalive')==keep,'hook: the B.W does not go to stock_keepalive'
+    assert (half(image,hook+18),half(image,hook+20))==(0x2000,0x4770),'hook: the skip path is not movs r0,#0; bx lr'
     # 4. stock_keepalive
-    assert image[stock_keepalive-FLASH:stock_keepalive-FLASH+4]==RELOCATED,'stock_keepalive does not replay f0b583b0'
-    assert expect_branch(image,stock_keepalive+4,'b.w','stock_keepalive return')==RESUME,'stock_keepalive does not go back to %#x'%RESUME
-    # 5. no other way in
-    watched={ENTRY:'the keep-alive entry',hook:'the hook',decide:'the decision function',stock_keepalive:'stock_keepalive',RESUME:'the resume point'}
-    allowed={(CALLER,ENTRY),(ENTRY,hook),(hook+2,decide),(hook+14,stock_keepalive),(stock_keepalive+4,RESUME)}
-    found=set()
-    for off in range(0,len(image)-8-3,2):
-        got=branch32(image,FLASH+off)
-        if got and got[1] in watched:found.add((FLASH+off,got[1]))
-    extra=found-allowed
-    assert not extra,'other branches into the hook path: '+', '.join('%#x -> %s'%(a,watched[t]) for a,t in sorted(extra))
+    assert image[keep-FLASH:keep-FLASH+4]==RELOCATED,'stock_keepalive does not replay f0b583b0'
+    assert expect_branch(image,keep+4,'b.w','stock_keepalive return')==RESUME,'stock_keepalive does not go back to %#x'%RESUME
+    # 5 and 6. every way in
+    after=sorted(v for v in symbols.values() if v>decide)
+    decide_end=after[0] if after else module[1]
+    watched={ENTRY:'the keep-alive entry',RESUME:'the resume point',hook:'hold_hook_keepalive',decide:'battery_hold_skip',keep:'stock_keepalive',tbh:'tbh_skip'}
+    allowed={(CALLER,ENTRY),(ENTRY,hook),(hook+2,decide),(hook+14,keep),(keep+4,RESUME)}
+    found=set();tbh_callers=set()
+    end=len(image)-8
+    for off in range(0,end-3,2):
+        a=FLASH+off
+        for got in (branch32(image,a),branch16(image,a)):
+            if got and got[1] in watched:
+                if got[1]==tbh and decide<=a<decide_end and got[0] in ('bl','b.w'):tbh_callers.add(a)
+                else:found.add((a,got[1]))
+        if off%4==0:
+            word=struct.unpack_from('<I',image,off)[0]
+            if word&~1 in watched:found.add((a,'pointer',word&~1))
+    extra=sorted(f for f in found if f not in allowed)
+    assert not extra,'other ways into the hook path: '+', '.join('%#x -> %s%s'%(f[0],'stored pointer to ' if len(f)==3 else '',watched[f[-1]]) for f in extra)
     assert allowed<=found,'branch scan missed %s'%sorted(allowed-found)
-    return hook,decide,stock_keepalive
+    assert len(tbh_callers)==1,'battery_hold_skip calls tbh_skip %d times, expected once'%len(tbh_callers)
+    return hook,decide,keep
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--zip',type=Path,required=True);parser.add_argument('--stock',type=Path,required=True)
+    parser.add_argument('--zip',type=Path,required=True);parser.add_argument('--stock',type=Path,required=True);parser.add_argument('--llvm-bin',type=Path)
     args=parser.parse_args()
-    hook,decide,stock_keepalive=check(args.zip,args.stock)
-    print('PASS battery hook image: worker BL %#x -> %#x; entry B.W -> hook %#x; hook BL -> %#x, B.W -> stock_keepalive %#x; '
-          'stock_keepalive replays f0b583b0 and B.W -> %#x; no other branch into the path'%(CALLER,ENTRY,hook,decide,stock_keepalive,RESUME))
+    llvm=args.llvm_bin or (Path(os.environ['TURBO_INPUTS'])/'toolchain/llvm-bin' if os.environ.get('TURBO_INPUTS') else None)
+    assert llvm and llvm.is_dir(),'give --llvm-bin, or set TURBO_INPUTS (the test needs the toolchain to rebuild the tree)'
+    symbols=build_symbols(args.zip.resolve(),args.stock.resolve(),llvm.resolve())
+    hook,decide,keep=check(args.zip,args.stock,symbols)
+    print('PASS battery hook image: worker BL %#x -> %#x; entry B.W -> hold_hook_keepalive %#x; hook BL -> battery_hold_skip %#x, B.W -> stock_keepalive %#x; '
+          'stock_keepalive replays f0b583b0 and B.W -> %#x; battery_hold_skip is tbh_skip\'s only caller; no other branch (32- or 16-bit) or stored pointer into the path; '
+          'symbols from a rebuild equal to the ZIP'%(CALLER,ENTRY,hook,decide,keep,RESUME))
 if __name__=='__main__':main()
