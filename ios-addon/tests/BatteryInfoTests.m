@@ -65,7 +65,7 @@ static void Caps(void){
  assert(TIOBatteryHoldPeriods[0]==20&&TIOBatteryHoldPeriods[1]==120&&TIOBatteryHoldPeriods[2]==TBH_CAP_PERIODS);
 }
 
-typedef struct {BOOL leftDead,rightDead,blocked,mute,wrongRequest,wrongChip,wrongOp,otherDevice;unsigned commands,reads;TBQCommand last;TBHold hold;uint64_t ticks;} Glasses;
+typedef struct {BOOL leftDead,rightDead,blocked,unsafe,mute,wrongRequest,wrongChip,wrongOp,otherDevice;unsigned commands,reads;TBQCommand last;TBHold hold;uint64_t ticks;} Glasses;
 static int ChipRead(void *ctx,unsigned chip,uint16_t reg,uint16_t *out){
  Glasses *g=ctx;g->reads++;if((chip==0&&g->leftDead)||(chip==1&&g->rightDead))return -5;*out=(uint16_t)((chip?0x7000:0x3000)|reg);return 0;
 }
@@ -90,7 +90,7 @@ static NSDictionary *Event(TBAReply r,NSString *peer){
    assert(d.length==74&&!memcmp((const uint8_t *)d.bytes+6,"TBQ:",4)&&tba_uncarrier(d.bytes,d.length,raw,false)&&tbq_decode(raw,32,&q));
    f->g.commands++;f->g.last=q;if(f->g.mute)return YES;
    TBAReply r;   /* the firmware's own answer */
-   if(q.op==TBQ_OP_READ_PAGE)tba_service(&q,!f->g.blocked,ChipRead,&f->g,&r);else tbh_service(&q,!f->g.blocked,&f->g.hold,f->g.ticks,&r);
+   if(q.op==TBQ_OP_READ_PAGE)tba_service(&q,!f->g.blocked,ChipRead,&f->g,&r);else tbh_service(&q,!f->g.blocked,!f->g.unsafe,&f->g.hold,f->g.ticks,&r);
    if(f->g.wrongRequest)r.request^=1;if(f->g.wrongChip)r.chip^=1;if(f->g.wrongOp)r.op=r.op==TBQ_OP_HOLD?TBQ_OP_RELEASE:TBQ_OP_HOLD;
    [f.link consume:Event(r,f->g.otherDevice?@"other-glasses":f.peer)];return YES;}];
  }
@@ -181,6 +181,8 @@ static void Hold(void){@autoreleasepool{
   f.peer=@"glasses-other";assert(!f.link.holdKnown&&![f.link holdWord:TBH_W_REASON]);}
  /* Refused by the glasses' gate: BLOCKED, nothing started. */
  {Fixture *f=[Fixture new];f->g.blocked=YES;[f.link hold:20 done:f.cb];assert(f.done==1&&!f.link.holdKnown&&[f.link.note isEqual:TIOText(@"battery.hold.blocked")]&&!f->g.hold.end);}
+ /* Refused by the glasses' Config2 check (BlockDis on, or not read): UNSAFE, its own message, nothing started. */
+ {Fixture *f=[Fixture new];f->g.unsafe=YES;[f.link hold:20 done:f.cb];assert(f.done==1&&!f.link.holdKnown&&f.link.lastResult==TBA_R_UNSAFE&&[f.link.note isEqual:TIOText(@"battery.hold.unsafe")]&&!f->g.hold.end);}
  /* TMG18 glasses, no glasses, not allowed: nothing is sent. */
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG18;[f.link hold:20 done:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:TIOText(@"battery.hold.unsupported")]);}
  {Fixture *f=[Fixture new];f.peer=@"";[f.link hold:20 done:f.cb];assert(f.done==1&&!f.wires.count);}
@@ -196,7 +198,7 @@ static void Hold(void){@autoreleasepool{
 }}
 static void Strings(void){
  for(NSString *key in @[@"hub.row.glassesBattery",@"battery.footer.main",@"battery.note.unsupported",@"battery.value.capacity",@"battery.row.cycles",
-   @"battery.footer.hold",@"battery.hold.blocked",@"battery.hold.failed",@"battery.hold.unsupported",@"battery.hold.confirm.title",@"battery.hold.reason.7",@"battery.note.readAt"]){
+   @"battery.footer.hold",@"battery.hold.blocked",@"battery.hold.unsafe",@"battery.hold.failed",@"battery.hold.unsupported",@"battery.hold.confirm.title",@"battery.hold.reason.7",@"battery.note.readAt"]){
   NSString *t=TIOText(key);assert(t.length&&![t isEqual:key]);
  }
  NSString *format=TIOText(@"battery.value.capacity"),*cap=[NSString stringWithFormat:format,@"118.5",@"99"];assert([cap containsString:@"118.5"]&&[cap containsString:@"99%"]);

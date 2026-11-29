@@ -138,6 +138,7 @@ if only is None or 'tmg4-host' in only:
     ctest('tmg18-battery-codec',[FW/'tests/battery_codec_test.c',FW/'src/battery-v1/battery_codec.c',FW/'src/battery-v1/battery_service.c'],FW/'src')   # TBQ:/TBA: records, carrier, register allow-list, paging, gate, failed reads (pure code)
     ctest('tmg19-battery-hold',[FW/'tests/battery_hold_test.c',FW/'src/battery-v1/battery_codec.c',FW/'src/battery-v1/battery_hold.c'],FW/'src')   # HOLD/RELEASE records and every way a charge hold ends (pure code)
     ctest('tmg18-battery-native',[FW/'tests/battery_native_test.c',FW/'src/battery-v1/battery_codec.c',FW/'src/battery-v1/battery_service.c',FW/'src/battery-v1/battery_hold.c'],FW/'src',['-DTD_STOCK_10412=0','-DTD_STOCK_1055=0','-DTD_STOCK_10512=0','-DTD_STOCK_10611=1','-include',FW/'src/firmware_profile.h'])   # TBQ: routing, gate, ship mode, NULL record against stubbed stock
+    run('tmg19-battery-hook-image',['python3','-I',FW/'tests/battery_hook_image_test.py','--zip',args.tree_firmware or args.firmware,'--stock',tree_stock])   # the keep-alive hook's five branches decoded from the built AP image
     ctest('tmg14-bth-motion',[FW/'tests/bth_motion_test.c'],FW/'bth-v1',['-I',FW/'src/lock-v1'])   # BTH head-motion body: windows, bars, 30 s rate, NaN prime at motion on, failed send
     ctest('tmg4-text',[FW/'tests/tio_text_test.c',FW/'src/common-v1/tio_text.c'],FW/'src')
     ctest('tmg4-grid',[FW/'tests/focus_grid_test.c',FW/'src/focus-v1/focus_menu.c',FW/'src/common-v1/tio_text.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src')
@@ -331,7 +332,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     else:skip('tmg4-wizard','not selected by --only')
     # The 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json), replayed through the
     # same unchanged guard and gate on the full 1.0.21 host with the slices cut from this release's ZIP:
-    # every frame allowed, stage 2, 314 slices and 15,769,298 bytes; then each mutation in its own process
+    # every frame allowed, stage 2, 314 slices and 15,769,426 bytes; then each mutation in its own process
     # (stages 2 and 3 last until the app restarts), each refused.
     seen.add('flash-sequence-1021')
     if only is None or 'flash-sequence-1021' in only:
@@ -341,7 +342,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
             run('flash-sequence-1021-'+mode,[out/'flash-sequence-1021',root/'candidate',root,P/'tests/flash-sequence-1021.json',mode])
             log=(out/('flash-sequence-1021-'+mode+'.log')).read_text()
             want='PASS flash sequence replay: ' if mode=='replay' else 'PASS flash sequence mutation '+mode+': refused'
-            if want not in log or (mode=='replay' and 'stage 2 reached, 314 slices, 15769298 bytes' not in log):raise RuntimeError('flash-sequence-1021-'+mode+' did not report PASS')
+            if want not in log or (mode=='replay' and 'stage 2 reached, 314 slices, 15769426 bytes' not in log):raise RuntimeError('flash-sequence-1021-'+mode+' did not report PASS')
         # The hook protection on its own refuses authorization: before the transport hook is ready, and in a
         # build without TIO_OTA_FLASH_ENABLED (same sources, that one define left out).
         run('flash-sequence-1021-noflash-build',flags+[P/'tests/FlashSequenceTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-o',out/'flash-sequence-1021-noflash'])

@@ -33,7 +33,16 @@ bool battery_native_message(const uint8_t *data,unsigned bytes){
  if(q.op==TBQ_OP_READ_PAGE){
   if(!allowed)tbh_end(lock_hold_any(),TBH_END_GATE);   /* a phone that fails the gate ends any hold */
   tba_service(&q,allowed,tba_read,NULL,&r);
- }else tbh_service(&q,allowed,lock_hold_any(),gauge_ticks(),&r);
+ }else{
+  /* A HOLD needs both chips' Config2 read with BlockDis clear (battery_hold.h). Read only when the gate allows it, and
+     the right chip only when the left one passed: the same read path as the readout, no write. */
+  bool safe=false;
+  if(q.op==TBQ_OP_HOLD&&allowed){
+   uint16_t v=0;int rc=tba_read(NULL,0,TBH_CONFIG2,&v);safe=tbh_config2_safe(rc,v);
+   if(safe){v=0;rc=tba_read(NULL,1,TBH_CONFIG2,&v);safe=tbh_config2_safe(rc,v);}
+  }
+  tbh_service(&q,allowed,safe,lock_hold_any(),gauge_ticks(),&r);
+ }
  uint8_t out[74];tba_encode(raw,&r);tba_carrier(out,raw,true);(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);
  return true;
 }

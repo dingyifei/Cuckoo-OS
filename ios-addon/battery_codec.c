@@ -46,6 +46,7 @@ bool tba_decode(const uint8_t *p,size_t n,TBAReply *q){
   if(p[6]||p[7]||(p[5]==TBA_R_OK?valid!=TBH_VALID:valid!=0))return false;
  }else return false;
  if(p[5]!=TBA_R_OK&&valid)return false;             // a refused reply carries no value
+ if(p[5]==TBA_R_UNSAFE&&op!=TBQ_OP_HOLD)return false;   // UNSAFE answers only a HOLD
  TBAReply r={.request=u16(p+8),.result=p[5],.chip=p[6],.page=p[7],.valid=valid,.op=op};
  for(unsigned i=0;i<TBA_WORDS;i++){r.words[i]=u16(p+12+2*i);if(!(valid>>i&1)&&r.words[i])return false;}   // an unread word is 0
  if(op&&valid&&(r.words[TBH_W_ACTIVE]>1||r.words[TBH_W_LEFT_PERIODS]>TBH_CAP_PERIODS||r.words[TBH_W_REASON]>TBH_END_LAST||

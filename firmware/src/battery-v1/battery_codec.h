@@ -15,12 +15,13 @@
  * Reply record: 0 "TBA1" | 4 version 1 | 5 result | 6 chip | 7 page | 8 request & 0xffff (u16) | 10 valid (bit i: word
  * i is set) | 11 op of a hold reply (2 or 3), 0 for a page | 12..27 eight u16 words | 28 CRC-32 of 0..27. A word that
  * is not set is 0 with its valid bit clear; a reply that is not OK has no valid bit. A hold reply (HOLD or RELEASE)
- * has chip 0, page 0 and, when OK, the six status words of TBH_W_* with valid 0x3f. */
+ * has chip 0, page 0 and, when OK, the six status words of TBH_W_* with valid 0x3f. Result UNSAFE (TMG19) answers only
+ * a HOLD: a chip's Config2 (0xab) shows BlockDis, or could not be read, so no hold starts. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 enum {TBQ_OP_READ_PAGE=1,TBQ_OP_HOLD=2,TBQ_OP_RELEASE=3};
-enum {TBA_R_OK=0,TBA_R_BLOCKED,TBA_R_INVALID,TBA_R_LAST=TBA_R_INVALID};
+enum {TBA_R_OK=0,TBA_R_BLOCKED,TBA_R_INVALID,TBA_R_UNSAFE,TBA_R_LAST=TBA_R_UNSAFE};
 enum {TBA_CHIPS=2,TBA_PAGES=6,TBA_WORDS=8};
 #define TBA_NONE 0xffffu   /* an empty slot: never read */
 /* The charge hold. Times are in keep-alive periods: stock's worker re-queues itself every 0x1388 ticks of 100 us. */

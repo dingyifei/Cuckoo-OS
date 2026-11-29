@@ -134,7 +134,7 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
  if(!_allowed()){[self cancel];return YES;}
  if(_holdOp){
   if(r.result==TBA_R_OK){memcpy(_hold,r.words,sizeof _hold);_holdKnown=YES;_holdPeer=_peer;[self finish:nil result:r.result];}
-  else [self finish:TIOText(r.result==TBA_R_BLOCKED?@"battery.hold.blocked":@"battery.hold.failed") result:r.result];
+  else [self finish:TIOText(r.result==TBA_R_BLOCKED?@"battery.hold.blocked":r.result==TBA_R_UNSAFE?@"battery.hold.unsafe":@"battery.hold.failed") result:r.result];
   return YES;
  }
  if(r.result==TBA_R_BLOCKED){[self finish:TIOText(@"battery.note.blocked") result:r.result];return YES;}

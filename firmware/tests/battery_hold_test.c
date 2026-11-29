@@ -1,6 +1,7 @@
 /* Host test for the charge hold (src/battery-v1/battery_hold.c) and its records in the shared codec: HOLD / RELEASE
  * commands and hold replies, then every way a hold ends (timeout, unplug gap, phone, gate, clock, unknown record,
- * restart), the 10 minute cap, both chips, wraparound of the 32-bit tick, and that nothing ever extends a hold.
+ * restart), the 10 minute cap, both chips, wraparound of the 32-bit tick, that nothing ever extends a hold, and the
+ * Config2 refusal (UNSAFE: BlockDis set or Config2 not read).
  * Pure code: linked with no stock symbol. Ticks are 100 us; one keep-alive period is TBH_PERIOD_TICKS (500 ms). */
 #include "battery-v1/battery_hold.h"
 #include <assert.h>
@@ -11,11 +12,12 @@
 static void crc_fix(uint8_t *raw){uint32_t c=tba_crc(raw,28);for(unsigned i=0;i<4;i++)raw[28+i]=(uint8_t)(c>>(8*i));}
 /* Feeds both chips every period from t for n periods; returns how many keep-alives were skipped. */
 static unsigned run(TBHold *h,uint64_t *t,unsigned n){unsigned s=0;for(unsigned i=0;i<n;i++){*t+=P;s+=tbh_skip(h,0,*t);s+=tbh_skip(h,1,*t+7);}return s;}
-static TBAReply svc(TBHold *h,uint8_t op,uint16_t periods,bool allowed,uint64_t now){
- TBQCommand q={.request=0x4242,.op=op,.periods=periods};TBAReply r;tbh_service(&q,allowed,h,now,&r);
+static TBAReply svc_safe(TBHold *h,uint8_t op,uint16_t periods,bool allowed,bool safe,uint64_t now){
+ TBQCommand q={.request=0x4242,.op=op,.periods=periods};TBAReply r;tbh_service(&q,allowed,safe,h,now,&r);
  uint8_t raw[32];TBAReply e;tba_encode(raw,&r);assert(tba_decode(raw,32,&e)&&!memcmp(&e,&r,sizeof r));   /* every reply is valid on the wire */
  return r;
 }
+static TBAReply svc(TBHold *h,uint8_t op,uint16_t periods,bool allowed,uint64_t now){return svc_safe(h,op,periods,allowed,true,now);}
 int main(void){
  assert(P==0x1388u&&TBH_CAP_PERIODS==1200u&&TBH_GAP_PERIODS==3u);
  /* Commands. */
@@ -42,7 +44,12 @@ int main(void){
   x=r;x.words[TBH_W_ACTIVE]=0;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));          /* time left with no hold */
   x=r;x.chip=1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
   x=(TBAReply){.request=1,.result=TBA_R_BLOCKED,.op=TBQ_OP_RELEASE};tba_encode(raw,&x);assert(tba_decode(raw,32,&e)&&!e.valid);
-  x.op=1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));}
+  x.op=1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
+  /* UNSAFE answers only a HOLD, with no value. */
+  x=(TBAReply){.request=1,.result=TBA_R_UNSAFE,.op=TBQ_OP_HOLD};tba_encode(raw,&x);assert(tba_decode(raw,32,&e)&&e.result==TBA_R_UNSAFE&&!e.valid);
+  x.op=TBQ_OP_RELEASE;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
+  x.op=0;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
+  x=r;x.result=TBA_R_UNSAFE;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));}
 
  TBHold h;uint64_t t=1000000;
  /* No hold: never skips, whatever the chips and the clock do. */
@@ -63,7 +70,7 @@ int main(void){
  memset(&h,0,sizeof h);assert(!tbh_start(&h,600,t));t+=P;assert(!tbh_skip(&h,0,t)&&h.reason==TBH_END_UNPLUG);
  memset(&h,0,sizeof h);run(&h,&t,2);t+=100*P;assert(!tbh_start(&h,600,t));t+=P;assert(!tbh_skip(&h,1,t)&&h.reason==TBH_END_UNPLUG);
  /* Phone RELEASE, and the gate: a refused phone ends the hold and gets BLOCKED. */
- memset(&h,0,sizeof h);run(&h,&t,2);assert(svc(&h,TBQ_OP_HOLD,1200,true,t).words[TBH_W_LEFT_PERIODS]==1200);
+ memset(&h,0,sizeof h);run(&h,&t,2);assert(svc(&h,TBQ_OP_HOLD,1200,true,t).words[TBH_W_LEFT_PERIODS]==1199);   /* one period short of the cap */
  {TBAReply r=svc(&h,TBQ_OP_RELEASE,0,true,t+P);assert(r.result==TBA_R_OK&&!r.words[TBH_W_ACTIVE]&&!r.words[TBH_W_LEFT_PERIODS]&&r.words[TBH_W_REASON]==TBH_END_PHONE);
   t+=P;assert(!tbh_skip(&h,0,t));}
  memset(&h,0,sizeof h);run(&h,&t,2);svc(&h,TBQ_OP_HOLD,100,true,t);
@@ -77,14 +84,27 @@ int main(void){
  assert(svc(&h,TBQ_OP_HOLD,20,true,0).result==TBA_R_INVALID);
  assert(!tbh_start(&h,20,t));assert(!tbh_skip(&h,0,0)&&h.reason==TBH_END_CLOCK);
  memset(&h,0,sizeof h);run(&h,&t,2);assert(!tbh_start(&h,1200,t));
- {uint64_t back=t-P;h.last[0]=(uint32_t)(back-P);assert(!tbh_skip(&h,0,back)&&h.reason==TBH_END_CLOCK);}
+ {uint64_t back=t-2*P;h.last[0]=(uint32_t)(back-P);assert(!tbh_skip(&h,0,back)&&h.reason==TBH_END_CLOCK);}
  /* A record that is neither chip's ends the hold. */
  memset(&h,0,sizeof h);run(&h,&t,2);assert(!tbh_start(&h,20,t));t+=P;assert(!tbh_skip(&h,-1,t)&&h.reason==TBH_END_RECORD);
  /* The cap and bad durations: the service refuses more than 1200 periods (the decoder already does). */
  memset(&h,0,sizeof h);assert(tbh_start(&h,0,t)==-1&&tbh_start(&h,1201,t)==-1&&tbh_start(NULL,20,t)==-1);
  assert(svc(&h,TBQ_OP_HOLD,1201,true,t).result==TBA_R_INVALID&&!h.end);
  /* Nothing extends a hold beyond its deadline: a 1200-period hold ends after at most 1200 periods of feeding. */
- memset(&h,0,sizeof h);run(&h,&t,2);assert(!tbh_start(&h,1200,t));assert(run(&h,&t,1300)==2*1199&&h.reason==TBH_END_TIMEOUT);
+ memset(&h,0,sizeof h);run(&h,&t,2);assert(!tbh_start(&h,1200,t));assert(run(&h,&t,1300)==2*1198&&h.reason==TBH_END_TIMEOUT);
+ /* The start race: the work queue reads its tick, the UI thread starts a 10-minute hold with a slightly later tick,
+    then the work queue loads the new deadline. The deadline is one period short of the cap, so that call still holds
+    instead of ending the fresh hold with a clock fault. */
+ memset(&h,0,sizeof h);run(&h,&t,2);t+=P;assert(!tbh_start(&h,1200,t+50)&&tbh_skip(&h,0,t)&&tbh_skip(&h,1,t)&&h.end);
+ /* The Config2 refusal: BlockDis set, or the word not read, on either chip: UNSAFE and nothing starts or changes. */
+ assert(tbh_config2_safe(0,0)&&tbh_config2_safe(0,0xfffe)&&!tbh_config2_safe(0,1)&&!tbh_config2_safe(0,0x0081)&&!tbh_config2_safe(-5,0)&&!tbh_config2_safe(-108,0));
+ memset(&h,0,sizeof h);run(&h,&t,2);
+ {TBAReply r=svc_safe(&h,TBQ_OP_HOLD,20,true,false,t);assert(r.result==TBA_R_UNSAFE&&!r.valid&&!h.end&&!h.budget&&h.reason==TBH_END_NONE&&run(&h,&t,5)==0);
+  /* The gate and missing state come first (BLOCKED); RELEASE ignores the Config2 answer. */
+  assert(svc_safe(&h,TBQ_OP_HOLD,20,false,false,t).result==TBA_R_BLOCKED&&svc_safe(NULL,TBQ_OP_HOLD,20,true,false,t).result==TBA_R_BLOCKED);
+  assert(!tbh_start(&h,20,t));r=svc_safe(&h,TBQ_OP_RELEASE,0,true,false,t);assert(r.result==TBA_R_OK&&r.words[TBH_W_REASON]==TBH_END_PHONE);
+  /* UNSAFE while a hold runs changes nothing (a running hold passed the check when it started). */
+  assert(!tbh_start(&h,20,t));uint32_t end=h.end;r=svc_safe(&h,TBQ_OP_HOLD,20,true,false,t);assert(r.result==TBA_R_UNSAFE&&h.end==end);tbh_end(&h,TBH_END_PHONE);}
  /* The 32-bit tick wraps every ~4.97 days: a hold across the wrap still lasts its 20 periods. */
  memset(&h,0,sizeof h);t=0xffffffffull-5*P;run(&h,&t,1);assert(!tbh_start(&h,20,t));assert(run(&h,&t,30)==2*19&&h.reason==TBH_END_TIMEOUT);
  /* The cap is total: a HOLD while one runs is refused and changes nothing, so resending cannot stretch a hold. After
@@ -111,6 +131,7 @@ int main(void){
  /* Stale state after a restart: a TBHold that kept a deadline and last-call ticks from an earlier run while the tick
     started again from a small value. Every combination ends the hold at the first keep-alive, and stock feeds. */
  {const uint64_t before[]={5000000,0xfffff000ull,0x7fffffffull,123456789};const uint64_t after[]={1,P,100*P,0x7ffffull};
+  /* These 16 end through the gap rule: the last-call ticks are stale too. */
   for(unsigned i=0;i<4;i++)for(unsigned j=0;j<4;j++){
    memset(&h,0,sizeof h);uint64_t old=before[i];run(&h,&old,2);assert(!tbh_start(&h,1200,old));   /* left running at the "reset" */
    uint64_t now=after[j];bool skipped=tbh_skip(&h,0,now)||tbh_skip(&h,1,now);
@@ -119,13 +140,25 @@ int main(void){
   }
   /* The same with only the deadline left over (no last-call ticks), and with a deadline far in the future. */
   memset(&h,0,sizeof h);h.end=0x80000000u;h.budget=1200;assert(!tbh_skip(&h,0,1000)&&!h.end);
-  memset(&h,0,sizeof h);h.end=1000+CAP_TEST;h.budget=1200;h.last[0]=1000-P;assert(!tbh_skip(&h,0,1000)&&!h.end&&h.reason==TBH_END_CLOCK);}
+  memset(&h,0,sizeof h);h.end=1000+CAP_TEST;h.budget=1200;h.last[0]=1000-P;assert(!tbh_skip(&h,0,1000)&&!h.end&&h.reason==TBH_END_CLOCK);
+  /* Through the deadline bound with recent last-call ticks (so the gap rule does not fire): a deadline already passed
+     ends as a timeout, one further away than the cap as a clock fault. */
+  {const uint32_t now=3000000;const uint32_t ends[]={now-P,now-1,now,now+CAP_TEST,now+0x80000000u,now-0x7fffffffu};
+   for(unsigned i=0;i<6;i++){memset(&h,0,sizeof h);h.end=ends[i];h.budget=1200;h.last[0]=h.last[1]=now-P;
+    assert(!tbh_skip(&h,0,now)&&!h.end&&h.spent[0]==0);
+    assert(h.reason==((int32_t)(ends[i]-now)<=0?TBH_END_TIMEOUT:TBH_END_CLOCK));}}
+  /* A stale deadline inside (0, cap] with recent last-call ticks is the one case that holds, and only until that
+     deadline: here 10 periods, so 9 skips per chip, then stock feeds. */
+  {uint64_t now=3000000;memset(&h,0,sizeof h);h.end=(uint32_t)now+10*P;h.budget=1200;h.last[0]=h.last[1]=(uint32_t)now;
+   assert(run(&h,&now,20)==2*9&&!h.end&&h.reason==TBH_END_TIMEOUT);}}
  /* Restart: a zeroed TBHold (the lock state after boot) holds nothing. */
  memset(&h,0,sizeof h);assert(!h.end&&run(&h,&t,5)==0);
  /* Commands the hold service does not take. */
- {TBQCommand q={.request=1,.op=TBQ_OP_READ_PAGE};TBAReply r;tbh_service(&q,true,&h,t,&r);assert(r.result==TBA_R_INVALID);
-  q.op=TBQ_OP_HOLD;q.periods=5;q.chip=1;tbh_service(&q,true,&h,t,&r);assert(r.result==TBA_R_INVALID&&!h.end);}
- /* Only the work queue's end path and tbh_end ever store to end from the worker side, and they store 0. */
- puts("battery hold PASS: HOLD/RELEASE records, timeout, unplug gap, phone, gate, clock, unknown record, total cap, per-chip budget, wrap, stale state after a restart");
+ {TBQCommand q={.request=1,.op=TBQ_OP_READ_PAGE};TBAReply r;tbh_service(&q,true,true,&h,t,&r);assert(r.result==TBA_R_INVALID);
+  q.op=TBQ_OP_HOLD;q.periods=5;q.chip=1;tbh_service(&q,true,true,&h,t,&r);assert(r.result==TBA_R_INVALID&&!h.end);}
+ /* Not asserted here: that the work-queue side stores only 0 to `end`. That is a property of the compiled code (only
+    tbh_end and tbh_start store to it, and tbh_start runs on the UI thread); the TMG19 code review checked it in the
+    built tbh_skip. */
+ puts("battery hold PASS: HOLD/RELEASE records, timeout, unplug gap, phone, gate, clock, unknown record, total cap, per-chip budget, wrap, stale state after a restart (gap rule and deadline bound), start race, Config2 refusal");
  return 0;
 }

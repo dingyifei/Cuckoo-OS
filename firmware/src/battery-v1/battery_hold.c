@@ -16,7 +16,7 @@ bool tbh_skip(TBHold *h,int chip,uint64_t now64){
  if(chip!=0&&chip!=1){tbh_end(h,TBH_END_RECORD);return false;}
  uint32_t now=(uint32_t)now64,prev=h->last[chip],gap=now-prev;
  h->last[chip]=now?now:1u;                     /* 0 means "none seen" */
- bool fresh=!prev||!now64||gap>GAP_TICKS;      /* fed again after a pause (or a clock step back): a new insertion */
+ bool fresh=!prev||!now64||gap>GAP_TICKS;      /* fed again after a pause (or a clock step back): a new run of keep-alives */
  if(fresh)h->spent[chip]=0;
  uint32_t end=h->end;
  if(!end)return false;
@@ -25,15 +25,17 @@ bool tbh_skip(TBHold *h,int chip,uint64_t now64){
  if(!ticks_left(end,now64)){tbh_end(h,(int32_t)(end-now)<=0?TBH_END_TIMEOUT:TBH_END_CLOCK);return false;}
  uint32_t budget=h->budget;
  if(!budget||budget>TBH_CAP_PERIODS||h->skips[chip]>=budget){tbh_end(h,TBH_END_TIMEOUT);return false;}   /* the per-chip call budget */
- if(h->spent[chip]>=TBH_CAP_PERIODS){tbh_end(h,TBH_END_TOTAL);return false;}   /* 10 minutes per insertion, over all holds */
+ if(h->spent[chip]>=TBH_CAP_PERIODS){tbh_end(h,TBH_END_TOTAL);return false;}   /* 10 minutes per run of keep-alives, over all holds */
  h->skips[chip]++;h->spent[chip]++;
  return true;
 }
 int tbh_start(TBHold *h,unsigned periods,uint64_t now64){
  if(!h||!periods||periods>TBH_CAP_PERIODS||!now64)return -1;
  if(tbh_active(h,now64))return -2;            /* the cap is total: no extension, no replacement */
- if(h->spent[0]>=TBH_CAP_PERIODS||h->spent[1]>=TBH_CAP_PERIODS)return -2;   /* this insertion's 10 minutes are used up */
- uint32_t end=(uint32_t)now64+periods*TBH_PERIOD_TICKS;
+ if(h->spent[0]>=TBH_CAP_PERIODS||h->spent[1]>=TBH_CAP_PERIODS)return -2;   /* this run's 10 minutes are used up */
+ uint32_t span=periods*TBH_PERIOD_TICKS;
+ if(span>CAP_TICKS-TBH_PERIOD_TICKS)span=CAP_TICKS-TBH_PERIOD_TICKS;   /* the worker's tick may be a little older than ours */
+ uint32_t end=(uint32_t)now64+span;
  h->end=0;h->skips[0]=0;h->skips[1]=0;h->budget=periods;h->reason=TBH_END_NONE;
  h->end=end?end:1u;
  return 0;
@@ -48,11 +50,13 @@ static void status(const TBHold *h,uint64_t now64,TBAReply *r){
  r->words[TBH_W_CAP]=TBH_CAP_PERIODS;
  r->valid=TBH_VALID;
 }
-void tbh_service(const TBQCommand *q,bool allowed,TBHold *h,uint64_t now,TBAReply *r){
+bool tbh_config2_safe(int rc,uint16_t v){return rc==0&&!(v>>TBH_BLOCKDIS_BIT&1u);}
+void tbh_service(const TBQCommand *q,bool allowed,bool safe,TBHold *h,uint64_t now,TBAReply *r){
  memset(r,0,sizeof *r);r->request=(uint16_t)q->request;r->op=q->op==TBQ_OP_HOLD?TBQ_OP_HOLD:TBQ_OP_RELEASE;
  if((q->op!=TBQ_OP_HOLD&&q->op!=TBQ_OP_RELEASE)||q->chip||q->page){r->result=TBA_R_INVALID;return;}
  if(!allowed){tbh_end(h,TBH_END_GATE);r->result=TBA_R_BLOCKED;return;}
  if(!h){r->result=TBA_R_BLOCKED;return;}
+ if(q->op==TBQ_OP_HOLD&&!safe){r->result=TBA_R_UNSAFE;return;}
  if(q->op==TBQ_OP_HOLD){int k=tbh_start(h,q->periods,now);if(k){r->result=k==-2?TBA_R_BLOCKED:TBA_R_INVALID;return;}}
  else tbh_end(h,TBH_END_PHONE);
  r->result=TBA_R_OK;status(h,now,r);

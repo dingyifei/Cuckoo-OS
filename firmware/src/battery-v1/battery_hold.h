@@ -18,8 +18,16 @@
  * stale or garbage deadline, from a clock that stepped or a state that outlived a restart, ends the hold instead of
  * keeping it), the per-chip budget (a chip is skipped at most `budget` times, budget <= TBH_CAP_PERIODS, so the cap does
  * not rest on the tick length alone) and the total: a HOLD is refused while one runs, and each chip is skipped at most
- * TBH_CAP_PERIODS times per insertion over all holds (spent[], reset only when stock starts feeding after a pause), so a
- * phone that resends or chains holds cannot hold a chip for more than 10 minutes of keep-alives per plug-in.
+ * TBH_CAP_PERIODS times per uninterrupted run of keep-alives over all holds (spent[], reset when the hook sees no
+ * keep-alive for that chip for more than TBH_GAP_PERIODS: a plug-out, but also a stalled work queue, a displaced lock
+ * anchor or a tick that reads 0), so a phone that resends or chains holds cannot hold a chip for more than 10 minutes
+ * of keep-alives without stock feeding it in between. Any such reset also ends a running hold (the call is fresh).
+ * A start sets the deadline at most TBH_CAP_PERIODS - 1 periods ahead (the budget stays `periods`), so the work queue,
+ * which reads its tick before it loads `end`, never sees a just-started deadline beyond the cap.
+ *
+ * One more refusal, before any start: a HOLD needs both chips' Config2 (0xab) read and BlockDis (bit 0) clear. With
+ * BlockDis set the keep-alive also governs the discharge block, so skipping it could touch a protection; the glasses
+ * then answer UNSAFE and nothing starts (battery_native.c reads the two words, tbh_config2_safe decides).
  *
  * Where it lives: the module has no .data or .bss (link.ld asserts both empty). The TBHold is a field of the PIN lock's
  * heap state (LockCtl, lock-v1/lock_native.c), allocated and memset to 0 by lock_boot once per AP boot and reached from
@@ -31,7 +39,7 @@ typedef struct {
  volatile uint32_t end;        /* deadline, low 32 bits of the 100 us tick; 0 = no hold */
  volatile uint32_t last[2];    /* tick of the chip's previous keep-alive call; 0 = none seen */
  volatile uint32_t skips[2];   /* keep-alive calls skipped since the hold started */
- volatile uint32_t spent[2];   /* keep-alive calls skipped since this insertion began, over all holds (work queue only) */
+ volatile uint32_t spent[2];   /* keep-alive calls skipped in this run of keep-alives, over all holds (work queue only) */
  volatile uint32_t budget;     /* most skips per chip for this hold (its periods); written by the UI thread before `end` */
  volatile uint8_t reason;      /* TBH_END_*: why the last hold ended */
 } TBHold;
@@ -39,15 +47,20 @@ typedef struct {
  * hold). now: the 64-bit tick (0 = no clock: ends the hold). True: skip this keep-alive. */
 bool tbh_skip(TBHold *h,int chip,uint64_t now);
 /* UI thread. Starts a hold of `periods` (1..TBH_CAP_PERIODS) from now. 0: started. -1: bad arguments or no clock.
- * -2: a hold is already running (it is not extended or replaced: RELEASE first), or a chip has used this insertion's
+ * -2: a hold is already running (it is not extended or replaced: RELEASE first), or a chip has used this run's
  * TBH_CAP_PERIODS skips. Nothing changes unless 0. */
 int tbh_start(TBHold *h,unsigned periods,uint64_t now);
 /* True while a hold runs at `now` (the same self-bounding test the keep-alive uses). */
 bool tbh_active(const TBHold *h,uint64_t now);
 /* Any thread: ends a running hold with this reason; no change when none is running. */
 void tbh_end(TBHold *h,uint8_t reason);
+#define TBH_CONFIG2 0xabu          /* MAX17335 Config2 */
+#define TBH_BLOCKDIS_BIT 0u        /* Config2.BlockDis */
+/* One chip's Config2 read: rc is the read's return (0 = read), v the word. True only when it was read and BlockDis is 0. */
+bool tbh_config2_safe(int rc,uint16_t v);
 /* Answers one TBQ: HOLD or RELEASE (UI thread). h NULL: the hold state does not exist (BLOCKED). Refused by the gate:
- * any running hold ends (TBH_END_GATE) and the reply is BLOCKED. HOLD while one runs: BLOCKED, the running hold goes
- * on unchanged. A HOLD with bad arguments or no clock: INVALID. */
-void tbh_service(const TBQCommand *q,bool allowed,TBHold *h,uint64_t now,TBAReply *r);
+ * any running hold ends (TBH_END_GATE) and the reply is BLOCKED. A HOLD when `safe` is false (a chip's Config2 shows
+ * BlockDis or was not read): UNSAFE, nothing changes. HOLD while one runs: BLOCKED, the running hold goes on unchanged.
+ * A HOLD with bad arguments or no clock: INVALID. `safe` is ignored for RELEASE. */
+void tbh_service(const TBQCommand *q,bool allowed,bool safe,TBHold *h,uint64_t now,TBAReply *r);
 #endif
