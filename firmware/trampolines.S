@@ -302,7 +302,7 @@ lock_hook_neck_rx:
 1:
  b.w stock_neck_rx
 
-@ Charge hold (TMG19, docs/battery-design.md §7). The MAX17335 keep-alive (stock 0x1061ccf0, int f(record): Status :=
+@ Charge hold (TMG19, docs/battery-design.md §7). The MAX17335 keep-alive (Entry trampoline keepalive, int f(record): Status :=
 @ 0xffdf under the record mutex and a write-protect unlock/lock) jumps here. Its one caller is the gauge work-queue
 @ worker, every 500 ms per chip while a charge source is present. battery_hold_skip (battery-v1/battery_native.c) does a
 @ few loads and stores and calls only the record getters and the tick: no lock, no wait, no bus access. Nonzero means

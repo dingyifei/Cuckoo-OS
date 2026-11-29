@@ -38,7 +38,8 @@ GAUGE={'gauge_read_raw':0x1061_f12d,'gauge_awake':0x1061_d569,'gauge_dev_left':0
 # TMG19 charge hold: the system tick (outside the driver), the keep-alive trampoline's resume point (inside it: the
 # keep-alive's third instruction) and the one edit.
 HOLD_LINK={'gauge_ticks':0x104a_73ed,'resume_keepalive':0x1061_ccf5}
-KEEPALIVE_EDIT={'role':'Entry trampoline keepalive','address':'0x1061ccf0','kind':'bw','before':'f0b583b0','target':'hold_hook_keepalive','pad':0}
+KEEPALIVE=0x1061_ccf0   # the keep-alive's entry (FORBIDDEN above): the one edit allowed on the driver
+KEEPALIVE_EDIT={'role':'Entry trampoline keepalive','kind':'bw','before':'f0b583b0','target':'hold_hook_keepalive','pad':0}
 ALLOWED_EXTERNAL=set(GAUGE)|{'gauge_ticks','lock_hold_any','nav_monitors','nav_link','fm_system','tgr_ota_status','nav_bonded','nav_connection',
     'tdp_rnlink_send','memcpy','memset','memcmp','__aeabi_memcpy','__aeabi_memset','__aeabi_memclr','__aeabi_memcpy4',
     '__aeabi_memset4','__aeabi_memclr4','__aeabi_memcpy8','__aeabi_memclr8','__aeabi_memset8'}
@@ -82,7 +83,7 @@ def check_hold_patch():
     touching=[e for e in spec['edits'] if DRIVER_SPAN[0]<=int(e['address'],16)<DRIVER_SPAN[1] or int(e['address'],16) in FORBIDDEN]
     assert len(touching)==1,'%d edits land on the MAX17335 driver or its write path, expected only the keep-alive trampoline'%len(touching)
     e=touching[0]
-    assert {k:e.get(k) for k in KEEPALIVE_EDIT}==KEEPALIVE_EDIT,'the driver edit is not the keep-alive entry trampoline: %r'%e
+    assert {k:e.get(k) for k in KEEPALIVE_EDIT}==KEEPALIVE_EDIT and int(e['address'],16)==KEEPALIVE,'the driver edit is not the keep-alive entry trampoline: %r'%e
     text=(FW/'trampolines.S').read_text()
     stock=re.search(r'^stock_keepalive:\n(.*?)\n(?=\.balign|\Z)',text,re.M|re.S)
     assert stock and [l.strip() for l in stock.group(1).strip().splitlines()]==['.byte 0xf0,0xb5,0x83,0xb0','b.w resume_keepalive'],'stock_keepalive is not the four relocated bytes and the branch back'
