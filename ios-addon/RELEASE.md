@@ -6,7 +6,7 @@ This file is the single release record. The full hashes of the released firmware
 
 ## Candidate: C28 + TMG19 (measurement build, not yet accepted)
 
-Not released and not tagged. Nothing in this section has run on the glasses. The tags `app/c28` and `fw/tmg19` come only after the owner has flashed the pair and accepts it. Until then C27 + TMG18 (below) is the current release and the way back.
+Not released and not tagged. The owner flashed TMG19 on 2026-11-30 for the device check; the results are under [Device check (TMG19)](#device-check-tmg19), and the owner has not accepted the pair. The tags `app/c28` and `fw/tmg19` come only after the owner has flashed the pair and accepts it. Until then C27 + TMG18 (below) is the current release and the way back.
 
 TMG19 is TMG18 plus a measurement tool for the charge-limit study. It writes nothing to the battery chips:
 
@@ -54,7 +54,30 @@ Earlier TMG19 builds were never flashed and are not TMG19: only the ZIP in the t
 
 ### Device check (TMG19)
 
-[Items 17 to 21](../firmware/README.md#tmg19-device-check-candidate-not-released) in the firmware README, in order: readout only first (stop if ParEn is off, or BlockDis or ChgWDTEn is on, on either side), then a 10 s hold on a USB cable at 40 to 70 %, then charging must come back within about 30 s, and only then 60 s and 10 min. USB only, never the case. **Not run.**
+[Items 17 to 21](../firmware/README.md#tmg19-device-check-candidate-not-released) in the firmware README, in order: readout only first (stop if ParEn is off, or BlockDis or ChgWDTEn is on, on either side), then a 10 s hold on a USB cable at 40 to 70 %, then charging must come back within about 30 s, and only then 60 s and 10 min. USB only, never the case.
+
+**Run by the owner on 2026-11-30, 14:26 to 14:40, on a USB cable, with the C28 wire-log IPA (`f7c1cdaf…`) installed.** The values below are transcribed from the owner's screenshots (one per side) by another model, not read from a log.
+
+- **Step 17, readout.** Both sides: ParEn on, BlockDis off, ChgWDTEn off. Off the cable: CHGs on, BlockChg yes. On the cable: CHGs on, BlockChg no. So the stop rule did not trigger.
+- **Step 18, 10 s hold.** The owner reports the expected behaviour, with Current within ±2 mA while held. Normal charging was about 140 mA at the time, at about 90 % (above the 40 to 70 % the step asks for).
+- **Steps 19 and 20, 10 min hold**, started at about 14:26 to 14:27 at 76.7 / 76.8 %:
+
+  | Time | Current (avg) | CHGs | BlockChg | Voltage | Level |
+  |---|---|---|---|---|---|
+  | before | 238.7 (238.8) / 118.5 (119.2) mA | on | no | 4.301 / 4.221 V | 76.7 / 76.8 % |
+  | 14:27, held | −1.9 / −1.0 mA | off | yes | 4.217 / 4.177 V | 78.1 / 77.6 % |
+  | 14:30, held | +1.4 (−0.4) / +0.9 (−0.3) mA | off | yes | 4.146 / 4.139 V | 78.1 / 77.6 % |
+  | 14:37, after | 118.6 / 119.3 mA | on | no | 4.229 / 4.229 V | |
+  | 14:39 | 120.9 / 119.3 mA | on | no | 4.313 / 4.313 V | 81.1 / 80.7 % |
+
+  At 14:37 "Last hold ended" said "Time up", so the hold ended by itself and charging came back with no chip write. The exact end time and how long charging took to return were not captured. Temperature rose from 30 to 31.5 °C during the hold and was 35 to 37.6 °C after charging resumed.
+- **Resume.** At 14:38, "Resumed from the phone" (a hold was running when it was tapped).
+- **Cable pull**, on a 60 s hold at 14:40: "Holding, 60 s left"; after the pull, the replug and Resume, "Cable removed". Pass.
+- **Other page values.** Cycles 1.50 / 1.75; capacity 119.2 / 117.5 of 120 mAh; 38 days in use; voltage since last save 3.90 to 4.58 V and 3.84 to 4.58 V; temperature since last save 9 to 37 °C.
+
+**Not captured:** the raw rows (Status, ProtAlrt, ProtStatus, ChgStat, nVChgCfg1), so this record does not show that no protection alert was raised. The owner skipped the "Time up, then an extra hold is refused" check as covered by the host tests.
+
+**Open:** the 238.7 mA before the 10 min hold on one side (about twice the other side and the later readings) and the 4.58 V maximum on both sides.
 
 ### Way back (TMG19)
 
