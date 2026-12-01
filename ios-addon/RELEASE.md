@@ -4,6 +4,39 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
 
+## Candidate: C29 (phone only, not yet accepted)
+
+Not released and not tagged. Nothing in this section has run on the phone or the glasses. The tag `app/c29` comes only after the owner has installed C29 and accepts it. Until then C28 + TMG19 (below) is the current release.
+
+C29 is C28 plus a battery log on the Battery page. The firmware is unchanged: C29 carries the TMG19 ZIP and the stock 1.0.6.11 ZIP of C28, byte for byte, and sends the glasses no new request.
+
+- **Record.** While Record is on, the phone takes a sample: both gauges' full readout (6 pages per side from TMG19), read left and right page by page (L0 R0 L1 R1 …). The next sample starts 5 s after the last one started, or 1 s after it ended if it ran longer. Each sample becomes one JSON line with the time, both sides' decoded values (level, voltage, current, average current, temperature, CHGs, BlockChg, ParEn, BlockDis, ChgWDTEn, the charge targets, the voltage range) and every raw register in hex. Each page carries the phone's clock when its request left and when its reply came. Hold and Resume replies are written as their own lines.
+- **Share the log** exports the file through the share sheet. The phone keeps the 20 newest files.
+- **Foreground only.** Recording stops when the app leaves the foreground, and the page says so. The screen stays awake while recording.
+- **No identifiers.** The file holds no device ID, serial number, peer name or pairing data.
+- **What it costs the glasses.** Each page is the read that a page refresh already sends, serialised against the keep-alive on the bus semaphore. A sample sends only reads and cannot start, extend or end a hold. The reasoning is in [docs/battery-design.md §8](../docs/battery-design.md#8-battery-log-c29-phone-only).
+
+| | |
+|---|---|
+| Phone build | C29: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
+| Packages | The C28 pair: TMG19 ZIP SHA-256 `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` (selected at every launch) and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
+
+The pins are in the `c29` entry of [releases.json](releases.json) and in [firmware-pins-c29.json](firmware-pins-c29.json).
+
+### Device check (C29)
+
+Not run. All on a USB cable, with TMG19 on the glasses:
+
+1. Install C29 over the existing app. No flash is needed.
+2. Turbo › Glasses › Battery: the page reads as on C28. Switch Record on. Samples counts up about every 5 s, the values on the page change with it, and the screen stays on.
+3. While recording, hold charging for 10 s, then tap Resume charging now. Both work as on C28.
+4. Switch to another app and back: Record is off.
+5. Share the log and send it to the developer. It must open as text, one JSON object per line.
+
+### Way back (C29)
+
+Install C28 (tag `app/c28`) over the app. No flash: C28 carries the same TMG19.
+
 ## Current release: C28 + TMG19 (measurement build)
 
 Released with the tags `app/c28` and `fw/tmg19`. The owner flashed TMG19 on 2026-11-30 with the C28 wire-log IPA installed and released the pair on 2026-12-01. On the glasses the hold, Resume and the cable pull passed and charging came back after each hold with no chip write. The raw protection rows were not captured, and two readings are open until they are answered, before any charge-limit feature build (see [Device check](#device-check)). The previous release, C27 + TMG18, is the way back (see [Way back](#way-back)).

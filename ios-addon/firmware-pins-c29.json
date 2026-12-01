@@ -9,7 +9,7 @@
   "manifestSHA256": "83038c2cf3c454452c717c367dcf5bdeefb0ca5cafa6ecb9c3c3399503d3d021",
   "payloadBytes": 18503134,
   "payloadSlices": 370,
-  "release": "c28",
+  "release": "c29",
   "stockBase": "1.0.6.11",
   "otaVersion": "Strix OS 1.0.6.11",
   "folder": "Strix_OS_1.0.6.11",

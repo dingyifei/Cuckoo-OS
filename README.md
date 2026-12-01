@@ -50,6 +50,8 @@ Tags `app/c28` and `fw/tmg19`. Every hash, what was checked, the device check an
 
 New in TMG19 and C28, a measurement build for a future charge limit: the Battery page shows the charge-control registers, and a "hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging. It writes nothing to the battery chips, and every hold ends by itself. The owner flashed it on 2026-11-30: the holds, Resume and the cable pull worked and charging came back after each hold. Two readings from that check are still open (one side drew about twice the usual charge current once, and the chips recorded a 4.58 V maximum), so there is no charge limit yet.
 
+**Candidate, not released: C29**, a phone-only build for TMG19 glasses. It adds a battery log to the Battery page: while Record is on, the phone reads both sides every few seconds and writes each reading to a file you can share, so charging can be followed over time. No new firmware and nothing sent that writes to the battery chips. The record is in [RELEASE.md](ios-addon/RELEASE.md#candidate-c29-phone-only-not-yet-accepted).
+
 The Battery page came with TMG18 and C27. For each temple it shows cycles, capacity, level, voltage, current and temperature, read from the glasses' two battery gauges when you open the page. It also works while the glasses are locked.
 
 The lock came with TMG15. The glasses lock after they have been folded or left idle for a set time. You unlock them with a 4-digit PIN on the knob, or from the phone. While locked, the display is dark and nothing can be started: no key, no wake word, no microphone. With "Stay unlocked while worn" on, glasses on your head do not lock. The lock keeps a casual hand off your glasses; it is not built to resist a determined one. Set it up in Turbo › Glasses › Glasses lock.
@@ -90,7 +92,7 @@ You need your own decrypted copy of RayNeo AI 1.0.21 (1), your own signing setup
 
 1. Run the quick check: `bash scripts/turbo-gate.sh --only-build`
 2. Run the full check: `bash scripts/turbo-gate.sh`
-3. Build and sign C28: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. Build and sign the tree's phone build (today the C29 candidate): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
 The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Turbo IO code.
@@ -107,7 +109,7 @@ Copy this prompt:
 Help me build Turbo IO from this repository, for personal non-commercial use.
 Read README.md, AGENTS.md and docs/AI_SETUP.md first.
 Check my tools and any uncommitted changes. Do not overwrite or reset anything.
-Use the repo's own scripts: run scripts/turbo-gate.sh, then build C28 with scripts/turbo-package.sh --host 1021-full --wire-log.
+Use the repo's own scripts: run scripts/turbo-gate.sh, then build the phone release with scripts/turbo-package.sh --host 1021-full --wire-log.
 If an input does not match its pinned version or hash, stop and tell me what is missing. Never change a check to get past it.
 Do not install the app, flash the glasses or delete any app. I do those myself.
 I enter keys and signing passwords myself. Never ask for them in chat, and never commit them.

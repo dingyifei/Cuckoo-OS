@@ -11,12 +11,14 @@ You build, sign and install the app yourself. No signed IPA is published. Agents
 | Phone build | C28, with firmware TMG19 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
 | Packages | TMG19 (a measurement build: TMG18 plus the charge-control registers and a charge hold, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c28` in [releases.json](releases.json) and pins in [firmware-pins-c28.json](firmware-pins-c28.json), at the tag `app/c28` |
+| Release entry | `c28` in `releases.json` and pins in `firmware-pins-c28.json`, at the tag `app/c28` |
 | TMG19 ZIP SHA-256 | `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` |
 
 C28 + TMG19 is the current release (tags `app/c28` and `fw/tmg19`); the previous release, C27 + TMG18, is the way back. Do not use C27 or older with TMG19. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
 
 On TMG19 glasses the Battery page reads 6 pages per side and adds "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once. The hold writes nothing to the battery chips; its design is in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only). From TMG18 glasses C28 reads 4 pages and offers no hold. The page itself came with C27: cycles, capacity, level, voltage, current and temperature for each temple, read only.
+
+**Candidate, not released: C29.** The tree builds C29 (release `c29` in [releases.json](releases.json), pins in [firmware-pins-c29.json](firmware-pins-c29.json)): C28 plus a battery log on the Battery page, with the same TMG19 and stock packages. While Record is on, the phone samples both sides about every 5 s and writes JSON Lines with every raw register and every hold reply; Share the log exports the file. It records only while the app is in front. The design is in [docs/battery-design.md §8](../docs/battery-design.md#8-battery-log-c29-phone-only), the record in [RELEASE.md](RELEASE.md#candidate-c29-phone-only-not-yet-accepted).
 
 The page Turbo › Glasses › Glasses lock came with C24. It sets the PIN and the two lock times, locks and unlocks the glasses, and holds the switch "Stay unlocked while worn". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
 
