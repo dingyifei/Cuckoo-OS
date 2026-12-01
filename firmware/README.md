@@ -6,21 +6,25 @@ There is one tree. The release label is the single line in [`RELEASE`](RELEASE).
 
 Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
 
-## Current release: TMG18
+## Current release: TMG19
 
-TMG18 is released with C27 (tags `fw/tmg18` and `app/c27`). The owner flashed it from a C27 wire-log build on 2026-11-28. The release record, with every hash, what was checked and the device status, is in [RELEASE.md](../ios-addon/RELEASE.md). The previous release, C26 + TMG17 (`fw/tmg17`), is the way back. Do not use C26 or older with TMG18: they reject its status samples (capability bit 12).
+TMG19 is released with C28 (tags `fw/tmg19` and `app/c28`). It is a measurement build for the charge-limit study, not a charge limit. The owner flashed it from a C28 wire-log build on 2026-11-30 and released the pair on 2026-12-01; the test order and its outcome are under [TMG19 device check](#tmg19-device-check). The release record, with every hash, what was checked and the device status, is in [RELEASE.md](../ios-addon/RELEASE.md). The previous release, C27 + TMG18 (`fw/tmg18`), is the way back. Do not use C27 or older with TMG19: they reject its status samples (capability bit 13).
 
 | | |
 | --- | --- |
-| Phone build | C27 (release `c27` in [releases.json](../ios-addon/releases.json)) |
-| ZIP SHA-256 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
-| Pinned copy | `$TURBO_INPUTS/tmg18/` |
+| Phone build | C28 (release `c28` in [releases.json](../ios-addon/releases.json)) |
+| ZIP SHA-256 | `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` |
+| Pinned copy | `$TURBO_INPUTS/tmg19/` |
 
-The tree itself now builds the TMG19 candidate (`firmware/RELEASE`), a measurement build that is not released: ZIP SHA-256 `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc`, pinned copy `$TURBO_INPUTS/tmg19/`, phone build C28. Its test order is the [TMG19 device check](#tmg19-device-check-candidate-not-released); its record is in [RELEASE.md](../ios-addon/RELEASE.md#candidate-c28--tmg19-measurement-build-not-yet-accepted). TMG18 rebuilds from its tag `fw/tmg18`.
+The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG19-CANDIDATE-NOT-APPROVED.zip`, `CANDIDATE-NOT-APPROVED` included. The stock base is Strix OS 1.0.6.11 (`stockBase` in [`build-inputs.json`](build-inputs.json)). Two payloads differ from stock: the launcher image `nuttx_ap.bin` and the Bluetooth core's image `nuttx_bth.bin`; against TMG18 only `nuttx_ap.bin` changed. The lock design is in [docs/lock-design.md](../docs/lock-design.md), the battery readout and the charge hold in [docs/battery-design.md](../docs/battery-design.md). Never flash the first TMG18 ZIP, built before the review fixes; `tools/phone_pins.py` refuses it by its SHA-256.
 
-The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG18-CANDIDATE-NOT-APPROVED.zip`, `CANDIDATE-NOT-APPROVED` included. The stock base is Strix OS 1.0.6.11 (`stockBase` in [`build-inputs.json`](build-inputs.json)). Two payloads differ from stock: the launcher image `nuttx_ap.bin` and the Bluetooth core's image `nuttx_bth.bin`; against TMG17 only `nuttx_ap.bin` changed. The lock design is in [docs/lock-design.md](../docs/lock-design.md), the battery readout in [docs/battery-design.md](../docs/battery-design.md). Never flash the first TMG18 ZIP, built before the review fixes; `tools/phone_pins.py` refuses it by its SHA-256.
+TMG19 is TMG18 (the PIN lock, its new PIN screen, the Do Not Disturb fix and the read-only battery readout) plus the charge-control registers and a measurement-only charge hold. TMG13 (the lock alone) and TMG14 (the lock with head motion) were device candidates on the way to TMG15, and TMG16 was built but never flashed. None of the three is tagged.
 
-TMG18 is TMG17 (the PIN lock, its new PIN screen and the Do Not Disturb fix) plus a read-only battery readout. TMG13 (the lock alone) and TMG14 (the lock with head motion) were device candidates on the way to TMG15, and TMG16 was built but never flashed. None of the three is tagged.
+### What TMG19 adds
+
+- **More registers.** Six readout pages per gauge instead of four, 45 registers in all, among them average current, Config2 (ParEn, BlockDis, ChgWDTEn) and the charge switch and BlockChg.
+- **A charge hold.** While a hold runs (10 s, 60 s or 10 min, or until Resume), the glasses skip stock's own 500 ms charge keep-alive to the gauges, so the gauges block charging. It adds no write. Every way a hold ends and every cap is in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only).
+- **One new patch site.** A B.W entry trampoline on stock's keep-alive (0x1061_ccf0); `tests/battery_hook_image_test.py` decodes it from the built image.
 
 ### What TMG18 adds
 
@@ -63,7 +67,7 @@ Every stock offset the tree uses is named in [`src/stock_layout.h`](src/stock_la
 
 ### What was checked
 
-What was checked for TMG18 is in [RELEASE.md](../ios-addon/RELEASE.md#what-was-checked). For the lock itself, the emulator ran it from boot on TMG15: fold and idle locking, PIN entry, wrong-PIN waits, phone commands over the emulated link, and every branch of the Bluetooth hook.
+What was checked for TMG19 is in [RELEASE.md](../ios-addon/RELEASE.md#what-was-checked), and for TMG18 under its previous-release section there. For the lock itself, the emulator ran it from boot on TMG15: fold and idle locking, PIN entry, wrong-PIN waits, phone commands over the emulated link, and every branch of the Bluetooth hook.
 
 Not checked on the glasses: the factory reset clearing the lock, a damaged lock record, and a restart with no phone in reach.
 
@@ -112,9 +116,11 @@ Not part of that run: the build identity row (Turbo › Developer › Glasses ru
 
 To go back, see [Going back](../ios-addon/OTA.md#going-back) in OTA.md.
 
-### TMG19 device check (candidate, not released)
+### TMG19 device check
 
-TMG19 with C28 is a measurement build for the charge-limit study. It adds the charge-control registers to the Battery page and a charge hold: the glasses skip their own 500 ms charge keep-alive for a bounded time, so the battery chips should stop charging. It writes nothing to the chips. The design and its limits are in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only). Nothing below has been run.
+TMG19 with C28 is a measurement build for the charge-limit study. It adds the charge-control registers to the Battery page and a charge hold: the glasses skip their own 500 ms charge keep-alive for a bounded time, so the battery chips should stop charging. It writes nothing to the chips. The design and its limits are in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only).
+
+The owner ran these steps with C28 on 2026-11-30 and released the pair on 2026-12-01; the results are in [RELEASE.md](../ios-addon/RELEASE.md#device-check). The readout passed the stop rule, and the 10 s, 10 min, Resume and cable-pull checks passed: charging came back after each hold with no chip write. The 10 s hold ran at about 90 %, not 40 to 70 %. The raw protection rows were not captured. Two readings are open, to be answered before any charge-limit feature build: 238.7 mA on one side before the 10 min hold (about 2C), and a recorded maximum of 4.58 V on both sides.
 
 The owner's test order (decided 2026-11-28). Every step is the owner's own action, on a USB cable, never in the charging case:
 
@@ -212,6 +218,8 @@ The recipe works as written for `fw/tmg10` and `fw/tmg11`, with LLVM/LLD 23.1.5 
 
 | Tag | Stock base | Phone build |
 | --- | --- | --- |
+| `fw/tmg18` | 1.0.6.11 | C27 |
+| `fw/tmg17` | 1.0.6.11 | C26 |
 | `fw/tmg15` | 1.0.6.11 | C24 |
 | `fw/tmg12` | 1.0.6.11 | C20, C21 |
 | `fw/tmg11` | 1.0.5.12 | C18 |

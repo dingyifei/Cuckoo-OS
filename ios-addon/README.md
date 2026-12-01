@@ -4,21 +4,19 @@ The Turbo IO addon runs inside the RayNeo AI app on the iPhone. This folder hold
 
 You build, sign and install the app yourself. No signed IPA is published. Agents never install the app or flash the glasses.
 
-## Current release: C27
+## Current release: C28
 
 | | |
 |---|---|
-| Phone build | C27, with firmware TMG18 |
+| Phone build | C28, with firmware TMG19 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
-| Packages | TMG18 (TMG17 plus a read-only battery readout, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c27` in `releases.json` and pins in `firmware-pins-c27.json`, at the tag `app/c27` |
-| TMG18 ZIP SHA-256 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
+| Packages | TMG19 (a measurement build: TMG18 plus the charge-control registers and a charge hold, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
+| Release entry | `c28` in [releases.json](releases.json) and pins in [firmware-pins-c28.json](firmware-pins-c28.json), at the tag `app/c28` |
+| TMG19 ZIP SHA-256 | `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` |
 
-C27 + TMG18 is the current release (tags `app/c27` and `fw/tmg18`); the previous release, C26 + TMG17, is the way back. Do not use C26 or older with TMG18. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
+C28 + TMG19 is the current release (tags `app/c28` and `fw/tmg19`); the previous release, C27 + TMG18, is the way back. Do not use C27 or older with TMG19. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
 
-C27 adds the page Turbo › Glasses › Battery: cycles, capacity, level, voltage, current and temperature for each temple, read from the glasses' two battery gauges. It reads only; how it works is in [docs/battery-design.md](../docs/battery-design.md). On glasses without TMG18 the page has nothing to show.
-
-**Candidate, not released: C28 + TMG19.** The tree builds C28 (release `c28` in [releases.json](releases.json), pins in [firmware-pins-c28.json](firmware-pins-c28.json)). It carries TMG19 and stock 1.0.6.11. On TMG19 glasses the Battery page reads 6 pages per side and adds "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once. The hold design is in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only), the record in [RELEASE.md](RELEASE.md#candidate-c28--tmg19-measurement-build-not-yet-accepted). Not run on the glasses yet. Do not use C27 or older with TMG19.
+On TMG19 glasses the Battery page reads 6 pages per side and adds "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once. The hold writes nothing to the battery chips; its design is in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only). From TMG18 glasses C28 reads 4 pages and offers no hold. The page itself came with C27: cycles, capacity, level, voltage, current and temperature for each temple, read only.
 
 The page Turbo › Glasses › Glasses lock came with C24. It sets the PIN and the two lock times, locks and unlocks the glasses, and holds the switch "Stay unlocked while worn". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
 
@@ -39,6 +37,8 @@ Each tagged build is an annotated `app/cN` tag. The tag message gives the build 
 
 | Tag | Host app | Firmware |
 | --- | --- | --- |
+| `app/c27` | RayNeo AI 1.0.21 (1), full host | TMG18 (`fw/tmg18`) and stock 1.0.6.11 |
+| `app/c26` | RayNeo AI 1.0.21 (1), full host | TMG17 (`fw/tmg17`) and stock 1.0.6.11 |
 | `app/c24` | RayNeo AI 1.0.21 (1), full host | TMG15 (`fw/tmg15`) and stock 1.0.6.11 |
 | `app/c21` | RayNeo AI 1.0.21 (1), full host | TMG12 (`fw/tmg12`) and stock 1.0.6.11 |
 | `app/c20` | RayNeo AI 1.0.21 (1), full host | TMG12 (`fw/tmg12`) |
@@ -48,7 +48,7 @@ Each tagged build is an annotated `app/cN` tag. The tag message gives the build 
 | `app/c12` | RayNeo AI 1.0.7 (230) | TMG8 (`fw/tmg8`) |
 | `app/c11` | RayNeo AI 1.0.7 (230) | TMG7 (`fw/tmg7`) |
 
-The code for the 1.0.7 and 1.0.11 hosts and the untagged releases (C14, C15, C17) left with C21; it stays in git history. C22 and C23 were device candidates for the lock and are not tagged. C25 (TMG16) was built and packaged on 2026-11-23 but never installed or tagged. Older notes are in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md). To go back from TMG17, follow [Going back](OTA.md#going-back) in OTA.md.
+The code for the 1.0.7 and 1.0.11 hosts and the untagged releases (C14, C15, C17) left with C21; it stays in git history. C22 and C23 were device candidates for the lock and are not tagged. C25 (TMG16) was built and packaged on 2026-11-23 but never installed or tagged. Older notes are in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md). To go back from TMG19, follow [Going back](OTA.md#going-back) in OTA.md.
 
 ## Inputs
 
@@ -107,9 +107,9 @@ bash scripts/turbo-package.sh --host 1021-full --wire-log <label>
 
 The script:
 
-1. Builds the addon fresh with the gate's flags. It checks that the dylib names release `c26` and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
+1. Builds the addon fresh with the gate's flags. It checks that the dylib names release `c28` and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
 2. Checks both ZIPs against `releases.json`.
-3. Patches and signs the stock 1.0.21 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG17 and `TurboStockFirmware.zip` for stock).
+3. Patches and signs the stock 1.0.21 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG19 and `TurboStockFirmware.zip` for stock).
 4. Writes `TurboIO-local-only.ipa` and `report.json` to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The report must read `SIGNED_NOT_DEVICE_ACCEPTED`.
 
 Logs go to `$TURBO_INPUTS/package-logs/`. The script never installs anything.

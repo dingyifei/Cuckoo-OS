@@ -36,21 +36,21 @@ The glasses pictures are drawn on a Mac by the firmware's own layout code, with 
 
 <a id="ios107-update"></a>
 
-## Current release: C27 + TMG18
+## Current release: C28 + TMG19
 
-Always use the phone build and the firmware as a pair. C27 carries two packages, and you pick one in its flash wizard: TMG18, or stock Strix OS 1.0.6.11 to go back. Do not use C26 or older with TMG18.
+Always use the phone build and the firmware as a pair. C28 carries two packages, and you pick one in its flash wizard: TMG19, or stock Strix OS 1.0.6.11 to go back. Do not use C27 or older with TMG19.
 
 | | |
 |---|---|
-| Phone build | C27: RayNeo AI 1.0.21 (1), full build |
-| Firmware | TMG18: TMG17 (the glasses PIN lock) plus a read-only battery readout, on stock Strix OS 1.0.6.11 |
-| TMG18 ZIP SHA-256 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` |
+| Phone build | C28: RayNeo AI 1.0.21 (1), full build |
+| Firmware | TMG19: a measurement build, TMG18 (the PIN lock and the battery readout) plus the charge-control registers and a charge hold, on stock Strix OS 1.0.6.11 |
+| TMG19 ZIP SHA-256 | `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` |
 
-Tags `app/c27` and `fw/tmg18`. Every hash, what was checked and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C26 + TMG17, is the way back.
+Tags `app/c28` and `fw/tmg19`. Every hash, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C27 + TMG18, is the way back.
 
-New in TMG18 and C27: a Battery page in Turbo › Glasses › Battery. For each temple it shows cycles, capacity, level, voltage, current and temperature, read from the glasses' two battery gauges when you open the page. It only reads; it never writes to the gauges. It also works while the glasses are locked.
+New in TMG19 and C28, a measurement build for a future charge limit: the Battery page shows the charge-control registers, and a "hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging. It writes nothing to the battery chips, and every hold ends by itself. The owner flashed it on 2026-11-30: the holds, Resume and the cable pull worked and charging came back after each hold. Two readings from that check are still open (one side drew about twice the usual charge current once, and the chips recorded a 4.58 V maximum), so there is no charge limit yet.
 
-**Candidate, not released: C28 + TMG19.** A measurement build for a future charge limit. It adds the charge-control registers to the Battery page and a "hold charging" switch that makes the glasses skip their own charge keep-alive for 10 s to 10 min. It writes nothing to the battery chips. It has not run on the glasses yet; the owner's test order is in the [firmware README](firmware/README.md#tmg19-device-check-candidate-not-released) and the record in [RELEASE.md](ios-addon/RELEASE.md#candidate-c28--tmg19-measurement-build-not-yet-accepted). Do not use C27 or older with TMG19.
+The Battery page came with TMG18 and C27. For each temple it shows cycles, capacity, level, voltage, current and temperature, read from the glasses' two battery gauges when you open the page. It also works while the glasses are locked.
 
 The lock came with TMG15. The glasses lock after they have been folded or left idle for a set time. You unlock them with a 4-digit PIN on the knob, or from the phone. While locked, the display is dark and nothing can be started: no key, no wake word, no microphone. With "Stay unlocked while worn" on, glasses on your head do not lock. The lock keeps a casual hand off your glasses; it is not built to resist a determined one. Set it up in Turbo › Glasses › Glasses lock.
 
@@ -62,6 +62,7 @@ Each release is an annotated git tag. Run `git show <tag>` to see its ZIP SHA-25
 
 | Phone | Firmware | RayNeo AI host | Stock Strix OS | Tags |
 |---|---|---|---|---|
+| C27 | TMG18 | 1.0.21 (1) | 1.0.6.11 | `app/c27`, `fw/tmg18` |
 | C26 | TMG17 | 1.0.21 (1) | 1.0.6.11 | `app/c26`, `fw/tmg17` |
 | C24 | TMG15 | 1.0.21 (1) | 1.0.6.11 | `app/c24`, `fw/tmg15` |
 | C20, C21 | TMG12 | 1.0.21 (1) | 1.0.6.11 | `app/c20`, `app/c21`, `fw/tmg12` |
@@ -89,7 +90,7 @@ You need your own decrypted copy of RayNeo AI 1.0.21 (1), your own signing setup
 
 1. Run the quick check: `bash scripts/turbo-gate.sh --only-build`
 2. Run the full check: `bash scripts/turbo-gate.sh`
-3. Build and sign C27: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. Build and sign C28: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
 The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Turbo IO code.
@@ -106,7 +107,7 @@ Copy this prompt:
 Help me build Turbo IO from this repository, for personal non-commercial use.
 Read README.md, AGENTS.md and docs/AI_SETUP.md first.
 Check my tools and any uncommitted changes. Do not overwrite or reset anything.
-Use the repo's own scripts: run scripts/turbo-gate.sh, then build C27 with scripts/turbo-package.sh --host 1021-full --wire-log.
+Use the repo's own scripts: run scripts/turbo-gate.sh, then build C28 with scripts/turbo-package.sh --host 1021-full --wire-log.
 If an input does not match its pinned version or hash, stop and tell me what is missing. Never change a check to get past it.
 Do not install the app, flash the glasses or delete any app. I do those myself.
 I enter keys and signing passwords myself. Never ask for them in chat, and never commit them.

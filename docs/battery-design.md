@@ -2,7 +2,7 @@
 
 Written by the TMG18 builder, 2026-11-25, from manager's build plan for the owner's request: "create the read only feature that shows the cycle information, capacity etc". The investigation notes behind it (the charge-limit survey and its check, the thread note `READOUT-THREAD.md`) are private working notes outside the repo; their names are kept so the findings can be traced.
 
-Releases: firmware TMG18 on stock 1.0.6.11 (modified `nuttx_ap.bin`; `nuttx_bth.bin` unchanged from TMG17), phone build C27. TMG19 with C28 (a candidate, not released) adds the charge-control registers and a measurement-only charge hold (§7).
+Releases: firmware TMG18 on stock 1.0.6.11 (modified `nuttx_ap.bin`; `nuttx_bth.bin` unchanged from TMG17), phone build C27. TMG19 with C28 (released 2026-12-01 as a measurement build) adds the charge-control registers and a measurement-only charge hold (§7).
 
 ## 1. What it does
 
@@ -89,7 +89,7 @@ Whether capacity (about 120 to 130 mAh) and the cycle count look sane, the sign 
 
 ## 7. Charge hold (TMG19, measurement only)
 
-Written for TMG19 and C28 from the charge-limit proposal and its independent check (private working notes `HOLD-BUILD-PROPOSAL.md` and `HOLD-BUILD-CHECK.md`). The owner approved the plan on 2026-11-28: one flash with the readout and the hold together, a 10 minute cap, and the test order in the firmware README's [TMG19 device check](../firmware/README.md#tmg19-device-check-candidate-not-released). Nothing here has run on the glasses.
+Written for TMG19 and C28 from the charge-limit proposal and its independent check (private working notes `HOLD-BUILD-PROPOSAL.md` and `HOLD-BUILD-CHECK.md`). The owner approved the plan on 2026-11-28: one flash with the readout and the hold together, a 10 minute cap, and the test order in the firmware README's [TMG19 device check](../firmware/README.md#tmg19-device-check). Nothing here has run on the glasses.
 
 **What it does.** While a charge source is present, stock writes Status := 0xffdf to each MAX17335 every 500 ms (the keep-alive). The vendor configuration sets parallel mode (nPackCfg.ParEn), and in that mode the chip blocks its charge switch 1.4 s after the keep-alive stops. A hold skips the keep-alive. It writes nothing to the chips, and stock's voltage and current settings, its 45 to 60 °C rule and its low-battery shutdown are untouched. The hold can only remove charge.
 
