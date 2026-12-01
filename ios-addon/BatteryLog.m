@@ -136,7 +136,8 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
 }
 - (void)whenIdle:(void(^)(void))block{
  if(!block)return;
- if(!_sampling&&!_link.busy){block();return;}
+ /* Only a log sample is waited for. Anything else on the link (a refresh) answers the request as before: busy. */
+ if(!_sampling){block();return;}
  _pending=[block copy];
 }
 - (void)hold:(uint8_t)op periods:(uint16_t)periods result:(unsigned)result words:(const uint16_t *)words{

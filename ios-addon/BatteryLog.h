@@ -42,8 +42,9 @@ NSString *TIOBatteryLogResult(unsigned result);
 - (BOOL)startWithCaps:(uint32_t)caps;
 /* Writes the stop line and ends the schedule. A sample under way is still written when it ends. */
 - (void)stop:(NSString *)why;
-/* Runs block now if the link is free, else once the sample under way has ended (one pending block; a newer one
- * replaces it). Hold buttons go through here so they never collide with a sample. */
+/* Runs block now unless a log sample is under way; then once that sample has ended (one pending block; a newer one
+ * replaces it). Hold buttons go through here so they never collide with a sample. A refresh under way is not waited
+ * for: the hold request then finds the link busy, as on C28. */
 - (void)whenIdle:(void(^)(void))block;
 /* Takes one sample now (tests; the schedule calls it). */
 - (void)sampleNow;

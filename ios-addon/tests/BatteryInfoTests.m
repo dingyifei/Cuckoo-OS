@@ -267,6 +267,8 @@ static void Log(void){@autoreleasepool{
  __block BOOL ran=NO;[rec whenIdle:^{ran=YES;[g.link hold:20 done:nil];}];assert(ran&&g.wires.count==13);
  /* A hold asked while a sample waits for its reply runs when the sample ends. */
  g->g.mute=YES;[rec sampleNow];assert(g.link.busy);ran=NO;[rec whenIdle:^{ran=YES;}];assert(!ran);[g.link cancel];assert(ran&&rec.samples==2);g->g.mute=NO;
+ /* A refresh under way (not a sample) is not waited for: the block runs at once and never later. */
+ g->g.mute=YES;[g.link readAll:nil];ran=NO;[rec whenIdle:^{ran=YES;}];assert(ran);[g.link cancel];g->g.mute=NO;
  /* Nothing sent: the sample says so and carries no side. */
  g.allowed=NO;[rec sampleNow];g.allowed=YES;
  [rec sampleNow];[rec stop:@"switch"];assert(!rec.recording&&rec.samples==4&&changes>=6);
