@@ -46,8 +46,10 @@ enum {TIOBatParEnBit=6 /* nPackCfg */,TIOBatCmOvrdEnBit=10,TIOBatFullEnBit=13,TI
       TIOBatChgFetBit=0 /* HProtCfg2 CHGs */};
 
 
-/* One chip as read. A page is `have` once a reply for it came back OK; a word has a value only with its valid bit. */
-typedef struct {uint8_t have;uint8_t valid[TBA_PAGES];uint16_t words[TBA_PAGES][TBA_WORDS];} TIOBatterySide;
+/* One chip as read. A page is `have` once a reply for it came back OK; a word has a value only with its valid bit.
+ * sentAt and at (seconds since 1970, phone clock) are when the page's request left the phone and when its reply came
+ * back; the glasses read the page between the two. Both are 0 for a page with no reply. */
+typedef struct {uint8_t have;uint8_t valid[TBA_PAGES];uint16_t words[TBA_PAGES][TBA_WORDS];double sentAt[TBA_PAGES],at[TBA_PAGES];} TIOBatterySide;
 BOOL TIOBatteryWord(const TIOBatterySide *side,TIOBatteryReg reg,uint16_t *out);
 /* The bit of a word that was read: 1 or 0; -1 when the word was not read. */
 int TIOBatteryBit(const TIOBatterySide *side,TIOBatteryReg reg,unsigned bit);
@@ -86,6 +88,10 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
  * the end. A refused page (BLOCKED) or a missing reply ends the readout there; what was read so far is kept. A chip
  * whose page 0 has no valid word is unreadable: its other pages are not asked for. */
 - (void)readAll:(void(^)(void))done;
+/* One sample for the battery log (C29): the same pages as readAll, interleaved left and right page by page (L0 R0 L1
+ * R1 ...) so the two sides are read as close together as one reply allows. The sides on show keep the previous
+ * readout until the sample ends; then they hold what the sample read (also a partial one). Same refusals as readAll. */
+- (void)sample:(void(^)(void))done;
 /* When the last complete or partial readout ended (nil before the first). */
 @property(nonatomic,readonly) NSDate *readAt;
 /* The connected glasses report TD_CAP_BATTERY_HOLD. */
@@ -99,5 +105,8 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 - (void)releaseHold:(void(^)(void))done;
 - (BOOL)consume:(NSDictionary *)event;
 - (void)cancel;
+/* Called once for every hold request when it ends: the op (TBQ_OP_HOLD or TBQ_OP_RELEASE), the periods asked for (0 for
+ * RELEASE), the result (TBA_R_* or TIOBatteryResult*) and, for an OK reply, the TBH_W_* words (else NULL). */
+@property(nonatomic,copy) void(^holdEnded)(uint8_t op,uint16_t periods,unsigned result,const uint16_t *words);
 @end
 BOOL TIOBatteryIsReply(NSDictionary *event);

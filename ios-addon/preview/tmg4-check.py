@@ -26,7 +26,8 @@ LOCK_UNAVAILABLE={'lock-unsupported':'unsupported','lock-none':'connect'}
 BATTERY_SCREENS={'battery-ok':('left','right'),'battery-right-unreadable':('left',),'battery-tmg18':('left','right')}
 BATTERY_UNAVAILABLE=('battery-unsupported',)
 BATTERY_HOLD=('battery-holding',)   # TMG19 glasses during a 10 s hold (docs/battery-design.md §7)
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD
+BATTERY_LOG=('battery-recording',)   # C29: the battery log recording, one sample taken
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG
 # The menu layout screen with canned TMG8 glasses (carousel stored) and with older glasses (three rows, Carousel disabled).
 LAYOUT_SCREENS=('layout','layout-tmg7')
 SEGMENTS={'en':['Carousel','2 rows','3 rows'],'zh-Hans':['轮播','两排','三排']}
@@ -154,9 +155,10 @@ def check_lock(screen,report,lang,stem):
     assert any(w['footer'] in s['footer'] for s in report['sections']),'footer'+tag
     assert (han(text) if lang=='zh-Hans' else not han(text)),'page language'+tag
 BATTERY_WORDS={'en':{'footer':'cycle count is the most reliable','unreadable':'did not give any value','unsupported':'no battery readout',
-                     'hold':'Measurement only','on':'On','off':'Off','yes':'Yes','holding':'6 s left'},
+                     'hold':'Measurement only','on':'On','off':'Off','yes':'Yes','holding':'6 s left','log':'does not run in the background','logOff':'Not recording'},
     'zh-Hans':{'footer':'循环次数是最可靠','unreadable':'没有返回任何数值','unsupported':'没有电池读取功能',
-               'hold':'仅用于测量','on':'开','off':'关','yes':'是','holding':'剩余 6 秒'}}
+               'hold':'仅用于测量','on':'开','off':'关','yes':'是','holding':'剩余 6 秒','log':'不在后台运行','logOff':'未在记录'}}
+LOG_ROWS=('battery-log-log-record','battery-log-log-status','battery-log-log-share')
 HOLD_ROWS=('battery-hold-hold-status','battery-hold-hold-ended','battery-hold-hold-10s','battery-hold-hold-60s','battery-hold-hold-10m','battery-hold-hold-release')
 # The fixture's chips (BatteryInfoUI.m PreviewWord): side -> row id suffix -> text the value must contain.
 BATTERY_VALUES={'left':{'cycles':'152.25','level':'80.5','voltage':'3.980','current':'-12.5','temperature':'25.5','capacity':'118.5','voltage-range':'4.26','temperature-range':'45'},
@@ -177,6 +179,7 @@ def check_battery(screen,report,lang,stem):
             assert rows['battery-%s-par-en'%side]['status']==w['on'] and rows['battery-%s-block-dis'%side]['status']==w['off'],'measurement rows'+tag
             assert rows['battery-%s-charge-fet'%side]['status']==w['on'] and '60.0' in rows['battery-%s-avg-current'%side]['status'],'measurement rows'+tag
         assert all(k in rows for k in HOLD_ROWS) and w['hold'] in footer,'the hold section'+tag
+        assert all(k in rows for k in LOG_ROWS) and w['log'] in footer and rows['battery-log-log-status']['status']==w['logOff'] and rows['battery-log-log-record']['switchOn'] is False,'the log section'+tag
     if screen=='battery-tmg18':assert not any(k in rows for k in HOLD_ROWS) and 'battery-left-par-en' not in rows,'TMG18 glasses: no hold, no measurement rows'+tag
     if screen in ('battery-ok','battery-tmg18'):assert '115.5' in rows['battery-both-capacity']['status'],'both sides: the lower capacity'+tag
     else:assert 'battery-both-capacity' not in rows and w['unreadable'] in footer,'one side unreadable'+tag+': '+footer
@@ -193,6 +196,15 @@ def check_battery_hold(screen,report,lang,stem):
     for side in ('left','right'):
         assert rows['battery-%s-block-chg'%side]['status']==w['yes'] and rows['battery-%s-charge-fet'%side]['status']==w['off'],'held chip'+tag
     assert w['hold'] in footer,'hold footer'+tag
+    assert (han(text) if lang=='zh-Hans' else not han(text.replace('°C',''))),'page language'+tag
+def check_battery_log(screen,report,lang,stem):
+    tag=' in '+str(stem);w=BATTERY_WORDS[lang]
+    rows={r['id']:r for s in report['sections'] for r in s['rows']};footer=' '.join(s['footer'] for s in report['sections'])
+    text=' '.join(str(r[k]) for r in rows.values() for k in ('title','status'))+footer
+    assert 'battery.' not in text,'untranslated key'+tag
+    status=rows['battery-log-log-status']['status'];assert status.startswith('1') and '12:00:00' in status,'log status'+tag+': '+status
+    assert all(k in rows for k in LOG_ROWS) and w['log'] in footer and rows['battery-log-log-record']['switchOn'] is True,'log section'+tag
+    assert '80.5' in rows['battery-left-level']['status'],'the sample shows on the page'+tag
     assert (han(text) if lang=='zh-Hans' else not han(text.replace('°C',''))),'page language'+tag
 def check_battery_unavailable(screen,report,lang,stem):
     tag=' in '+str(stem);rows=[r for s in report['sections'] for r in s['rows']];footer=' '.join(s['footer'] for s in report['sections'])
@@ -231,6 +243,7 @@ def check(root,screens):
             if screen in BATTERY_SCREENS:check_battery(screen,report,lang,stem)
             if screen in BATTERY_UNAVAILABLE:check_battery_unavailable(screen,report,lang,stem)
             if screen in BATTERY_HOLD:check_battery_hold(screen,report,lang,stem)
+            if screen in BATTERY_LOG:check_battery_log(screen,report,lang,stem)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
         for lang in LANGS:

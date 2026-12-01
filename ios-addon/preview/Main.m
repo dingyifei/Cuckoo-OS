@@ -434,7 +434,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"battery-"]) {
             // The real Battery page with canned glasses: battery-ok (both sides, TMG19), battery-tmg18 (4 pages, no hold),
-            // battery-holding (TMG19 during a hold), battery-right-unreadable (the right chip answers no register) and
+            // battery-holding (TMG19 during a hold), battery-recording (the battery log on, one sample taken),
+            // battery-right-unreadable (the right chip answers no register) and
             // battery-unsupported (glasses without the readout: the explanation page).
             UIViewController *page=TIOBatteryPreviewController([screen substringFromIndex:8]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;

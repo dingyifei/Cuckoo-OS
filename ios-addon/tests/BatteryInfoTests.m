@@ -5,6 +5,7 @@
  * one side unreadable, and HOLD / RELEASE. The simulated glasses answer with the firmware's own services
  * (battery_service.c, battery_hold.c) over a scripted chip. */
 #import "BatteryInfo.h"
+#import "BatteryLog.h"
 #import "TIOLanguage.h"
 #include "battery_codec.h"
 #include "../firmware/src/battery-v1/battery_service.h"
@@ -206,7 +207,92 @@ static void Strings(void){
  assert([confirm containsString:@"10"]&&[confirm containsString:@"70%"]&&![confirm containsString:@"%%"]);
  for(unsigned i=0;i<=TBH_END_LAST;i++){NSString *k=[NSString stringWithFormat:@"battery.hold.reason.%u",i];assert(![TIOText(k) isEqual:k]);}
 }
+
+static TBQCommand Wire(NSData *d){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(d.bytes,d.length,raw,false)&&tbq_decode(raw,32,&q));return q;}
+static void Sample(void){@autoreleasepool{
+ /* A sample reads the same pages as a readout, interleaved: L0 R0 L1 R1 ... L5 R5. */
+ Fixture *f=[Fixture new];[f.link sample:f.cb];
+ assert(f.done==1&&!f.link.busy&&f.wires.count==12&&f->g.reads==90&&f.link.lastResult==TBA_R_OK&&f.link.known);
+ for(unsigned i=0;i<12;i++){TBQCommand q=Wire(f.wires[i]);assert(q.op==TBQ_OP_READ_PAGE&&q.chip==i%2&&q.page==i/2);}
+ TIOBatterySide l=[f.link side:0],r=[f.link side:1];
+ assert(l.have==0x3f&&r.have==0x3f);
+ /* Every page carries when its request left and when its reply came; the right side's page p follows the left's. */
+ for(unsigned p=0;p<6;p++){assert(l.sentAt[p]>0&&l.at[p]>=l.sentAt[p]&&r.sentAt[p]>=l.at[p]&&r.at[p]>=r.sentAt[p]);if(p)assert(l.sentAt[p]>=r.at[p-1]);}
+ uint16_t w;assert(TIOBatteryWord(&l,TIOBatRepSOC,&w)&&w==0x3006&&TIOBatteryWord(&r,TIOBatAvgCurrent,&w)&&w==0x701d);
+ /* While a sample runs, the sides on show keep the previous readout; a sample that ends early shows what it read. */
+ f->g.mute=YES;[f.link sample:f.cb];assert(f.link.busy&&f.wires.count==13);
+ l=[f.link side:0];assert(l.have==0x3f&&TIOBatteryWord(&l,TIOBatRepSOC,&w)&&w==0x3006);
+ [f.link cancel];assert(f.done==2&&!f.link.busy);l=[f.link side:0];assert(l.have==0&&!TIOBatteryWord(&l,TIOBatRepSOC,&w));
+ f->g.mute=NO;
+ /* A dead right side: its page 0 only, then the rest of the left. */
+ f->g.rightDead=YES;NSUInteger n=f.wires.count;[f.link sample:f.cb];assert(f.wires.count==n+7);
+ static const uint8_t order[7][2]={{0,0},{1,0},{0,1},{0,2},{0,3},{0,4},{0,5}};
+ for(unsigned i=0;i<7;i++){TBQCommand q=Wire(f.wires[n+i]);assert(q.chip==order[i][0]&&q.page==order[i][1]);}
+ r=[f.link side:1];assert(TIOBatterySideUnreadable(&r)&&r.at[0]>0&&r.at[1]==0);f->g.rightDead=NO;
+ /* TMG18 glasses: pages 0..3, interleaved. */
+ {Fixture *t=[Fixture new];t.caps=TD_CAPS_TMG18;[t.link sample:t.cb];assert(t.wires.count==8);for(unsigned i=0;i<8;i++){TBQCommand q=Wire(t.wires[i]);assert(q.chip==i%2&&q.page==i/2);}}
+ /* Refusals as in readAll: nothing sent, nothing shown changes. */
+ {Fixture *t=[Fixture new];[t.link readAll:t.cb];t.allowed=NO;[t.link sample:t.cb];assert(t.done==2&&t.wires.count==12&&t.link.lastResult==TIOBatteryResultNotSent);
+  TIOBatterySide s=[t.link side:0];assert(s.have==0x3f);}
+ /* holdEnded: once per hold request, with the op, the periods asked and the reply words. */
+ {Fixture *t=[Fixture new];__block unsigned calls=0;__block uint8_t lastOp=0;__block uint16_t lastPeriods=9;__block unsigned lastResult=99;__block uint16_t active=7;
+  t.link.holdEnded=^(uint8_t op,uint16_t periods,unsigned result,const uint16_t *words){calls++;lastOp=op;lastPeriods=periods;lastResult=result;active=words?words[TBH_W_ACTIVE]:7;};
+  [t.link hold:20 done:t.cb];assert(calls==1&&lastOp==TBQ_OP_HOLD&&lastPeriods==20&&lastResult==TBA_R_OK&&active==1);
+  [t.link releaseHold:t.cb];assert(calls==2&&lastOp==TBQ_OP_RELEASE&&lastPeriods==0&&lastResult==TBA_R_OK&&active==0);
+  t->g.unsafe=YES;[t.link hold:20 done:t.cb];assert(calls==3&&lastResult==TBA_R_UNSAFE&&active==7);
+  [t.link readAll:t.cb];assert(calls==3);}
+}}
+static NSArray<NSDictionary *> *Lines(NSURL *file){
+ NSString *text=[NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil];assert([text hasSuffix:@"\n"]);NSMutableArray *out=[NSMutableArray new];
+ for(NSString *line in [text componentsSeparatedByString:@"\n"]){if(!line.length)continue;id o=[NSJSONSerialization JSONObjectWithData:[line dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];assert([o isKindOfClass:NSDictionary.class]);[out addObject:o];}
+ return out;
+}
+static void Log(void){@autoreleasepool{
+ /* One side as a log entry: decoded values and the raw pages (left fixture words are 0x3000 | register). */
+ Fixture *f=[Fixture new];[f.link sample:f.cb];TIOBatterySide l=[f.link side:0];NSDictionary *d=TIOBatteryLogSide(&l);
+ assert([d[@"level_pct"] isEqual:@48.02]&&[d[@"chgs"] isEqual:@1]&&[d[@"block_chg"] isEqual:@1]&&[d[@"par_en"] isEqual:@1]&&[d[@"block_dis"] isEqual:@1]);
+ assert(fabs([d[@"current_ma"] doubleValue]-TIOBatteryMilliamps(0x301c))<0.01&&fabs([d[@"avg_current_ma"] doubleValue]-TIOBatteryMilliamps(0x301d))<0.01);
+ double lo,hi;assert(TIOBatteryVoltRange(0x3008,&lo,&hi)==NO||[d[@"max_vcell_mv"] isEqual:@(hi)]);
+ NSArray *pages=d[@"pages"];assert(pages.count==6&&[pages[0][@"page"] isEqual:@0]&&[pages[0][@"words"][0] isEqual:@"3006"]&&[pages[0][@"valid"] isEqual:@"FF"]);
+ assert([pages[3][@"words"][5] isEqual:NSNull.null]&&[pages[3][@"valid"] isEqual:@"1F"]&&[pages[5][@"sent"] doubleValue]>0);
+ /* A side with nothing read: every value null, no pages. */
+ {TIOBatterySide z={0};NSDictionary *e=TIOBatteryLogSide(&z);assert([e[@"level_pct"] isEqual:NSNull.null]&&[e[@"chgs"] isEqual:NSNull.null]&&[e[@"pages"] count]==0);}
+ NSArray *regs=TIOBatteryLogRegisters();assert(regs.count==6&&[regs[0][0] isEqual:@"0x006 RepSOC"]&&[regs[3][5] isEqual:NSNull.null]&&[regs[5][3] isEqual:@"0x01D AvgCurrent"]);
+ assert([TIOBatteryLogResult(TBA_R_OK) isEqual:@"ok"]&&[TIOBatteryLogResult(TIOBatteryResultNotSent) isEqual:@"not_sent"]&&[TIOBatteryLogResult(TBA_R_UNSAFE) isEqual:@"unsafe"]);
+ /* The recorder: start, samples, a hold, stop, in one file. */
+ NSURL *dir=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"battery-log-test-%u",arc4random()]]];
+ __block double clock=1764633600;NSDate *(^now)(void)=^{clock+=0.25;return [NSDate dateWithTimeIntervalSince1970:clock];};
+ Fixture *g=[Fixture new];TIOBatteryRecorder *rec=[[TIOBatteryRecorder alloc]initWithLink:g.link directory:dir clock:now];__block unsigned changes=0;rec.changed=^{changes++;};
+ assert([rec startWithCaps:TD_CAPS_TMG19]&&rec.recording&&rec.samples==1&&g.wires.count==12&&rec.file);
+ __block BOOL ran=NO;[rec whenIdle:^{ran=YES;[g.link hold:20 done:nil];}];assert(ran&&g.wires.count==13);
+ /* A hold asked while a sample waits for its reply runs when the sample ends. */
+ g->g.mute=YES;[rec sampleNow];assert(g.link.busy);ran=NO;[rec whenIdle:^{ran=YES;}];assert(!ran);[g.link cancel];assert(ran&&rec.samples==2);g->g.mute=NO;
+ /* Nothing sent: the sample says so and carries no side. */
+ g.allowed=NO;[rec sampleNow];g.allowed=YES;
+ [rec sampleNow];[rec stop:@"switch"];assert(!rec.recording&&rec.samples==4&&changes>=6);
+ NSArray<NSDictionary *> *lines=Lines(rec.file);NSArray *types=[lines valueForKey:@"type"];
+ assert([types isEqual:(@[@"start",@"sample",@"hold",@"sample",@"sample",@"sample",@"stop"])]);
+ NSString *caps=[NSString stringWithFormat:@"0x%08X",TD_CAPS_TMG19];
+ assert([lines[0][@"format"] isEqual:@1]&&[lines[0][@"caps"] isEqual:caps]&&[lines[0][@"pages"] isEqual:@6]&&[lines[0][@"registers"] count]==6);
+ assert([lines[1][@"n"] isEqual:@1]&&[lines[1][@"result"] isEqual:@"ok"]&&[lines[1][@"left"][@"level_pct"] isEqual:@48.02]&&[lines[1][@"right"][@"pages"] count]==6&&[lines[1][@"t"] doubleValue]>1764633600);
+ assert([lines[2][@"op"] isEqual:@"hold"]&&[lines[2][@"periods"] isEqual:@20]&&[lines[2][@"result"] isEqual:@"ok"]&&[lines[2][@"active"] isEqual:@1]&&[lines[2][@"reason_text"] isEqual:@"none"]);
+ assert([lines[3][@"result"] isEqual:@"no_reply"]);
+ assert([lines[4][@"result"] isEqual:@"not_sent"]&&lines[4][@"left"]==NSNull.null&&lines[4][@"right"]==NSNull.null);
+ assert([lines[5][@"result"] isEqual:@"ok"]&&[lines[6][@"why"] isEqual:@"switch"]&&[lines[6][@"samples"] isEqual:@4]);
+ assert([lines[0][@"time"] rangeOfString:@"T"].location!=NSNotFound&&[lines[0][@"time"] containsString:@"."]);
+ /* No device ID, peer name or pairing data in the file. */
+ NSString *text=[NSString stringWithContentsOfURL:rec.file encoding:NSUTF8StringEncoding error:nil];assert(![text containsString:g.peer]&&![text containsString:@"deviceId"]);
+ /* A hold reply after the stop is not written; a second stop changes nothing. */
+ [g.link releaseHold:nil];[rec stop:@"again"];assert(Lines(rec.file).count==7);
+ /* A stop while a sample waits: the sample line first, then the stop line. */
+ assert([rec startWithCaps:TD_CAPS_TMG19]&&rec.samples==1);g->g.mute=YES;[rec sampleNow];[rec stop:@"background"];assert(!rec.recording);[g.link cancel];g->g.mute=NO;
+ lines=Lines(rec.file);assert([[lines valueForKey:@"type"] isEqual:(@[@"start",@"sample",@"sample",@"stop"])]&&[lines[3][@"why"] isEqual:@"background"]&&[lines[3][@"samples"] isEqual:@2]);
+ /* Old files go: at most keepFiles remain. */
+ rec.keepFiles=2;for(unsigned i=0;i<3;i++){clock+=2;assert([rec startWithCaps:TD_CAPS_TMG19]);[rec stop:@"switch"];}
+ NSArray *files=[NSFileManager.defaultManager contentsOfDirectoryAtPath:dir.path error:nil];assert(files.count==2);
+ [NSFileManager.defaultManager removeItemAtURL:dir error:nil];
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Strings();
+ Scaling();Caps();ReadAll();Refusals();Hold();Strings();Sample();Log();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 and 13, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies");
 }return 0;}

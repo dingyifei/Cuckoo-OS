@@ -59,6 +59,8 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);uint32_t(^_caps)(void);BOOL(^_send)(NSData *);
  NSString *_peer,*_note;BOOL _known;TIOBatterySide _sides[TBA_CHIPS];uint32_t _request;unsigned _chip,_page,_lastResult,_pages;
  NSUInteger _epoch;void(^_done)(void);NSDate *_readAt;
+ uint8_t _plan[TBA_CHIPS*TBA_PAGES];unsigned _steps,_step;   /* the readout's (chip << 4 | page) in the order asked */
+ BOOL _staged;TIOBatterySide _stage[TBA_CHIPS];double _sentAt;uint16_t _holdPeriods;
  uint8_t _holdOp;           /* 0: the pending request is a page; TBQ_OP_HOLD / TBQ_OP_RELEASE: a hold request */
  BOOL _holdKnown;NSString *_holdPeer;uint16_t _hold[TBA_WORDS];
 }
@@ -78,27 +80,44 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
 - (uint16_t)holdWord:(unsigned)index{return index<TBA_WORDS&&self.holdKnown?_hold[index]:0;}
 - (unsigned)lastResult{return _lastResult;}
 - (void)finish:(NSString *)note result:(unsigned)result{
- if(!_holdOp)_readAt=[NSDate date];
- _note=note;_lastResult=result;_request=0;_holdOp=0;_epoch++;void(^done)(void)=_done;_done=nil;if(done)done();
+ uint8_t op=_holdOp;
+ if(!op){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
+ _staged=NO;_note=note;_lastResult=result;_request=0;_holdOp=0;_epoch++;void(^done)(void)=_done;_done=nil;
+ if(op&&_holdEnded)_holdEnded(op,_holdPeriods,result,result==TBA_R_OK?_hold:NULL);
+ if(done)done();
 }
+static double Now(void){return NSDate.date.timeIntervalSince1970;}
 - (void)cancel{if(self.busy)[self finish:TIOText(@"battery.note.canceled") result:TIOBatteryResultNoReply];}
-- (void)readAll:(void(^)(void))done{
+- (void)readAll:(void(^)(void))done{[self read:NO done:done];}
+- (void)sample:(void(^)(void))done{[self read:YES done:done];}
+- (void)read:(BOOL)interleaved done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  if(self.busy){if(done)done();return;}
  NSString *peer=[_peerNow() copy];
  if(!_allowed()||!peer.length){_note=TIOText(@"battery.note.connect");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
  if(self.unsupported){_note=TIOText(@"battery.note.unsupported");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
  if(![peer isEqual:_peer])_known=NO;_peer=peer;
- memset(_sides,0,sizeof _sides);_known=YES;   /* a new readout starts empty: nothing from an earlier one is shown as current */
- _pages=TIOBatteryPagesForCaps(_caps?_caps():0);_holdOp=0;
+ _pages=TIOBatteryPagesForCaps(_caps?_caps():0);_holdOp=0;_steps=0;_step=0;
+ for(unsigned i=0;i<TBA_CHIPS*_pages;i++){unsigned chip=interleaved?i%TBA_CHIPS:i/_pages,page=interleaved?i/TBA_CHIPS:i%_pages;_plan[_steps++]=(uint8_t)(chip<<4|page);}
+ /* A readout fills the sides on show from empty: nothing from an earlier one is shown as current. A sample fills a
+    stage and shows it when it ends, so the page does not blank every few seconds while the log records. */
+ _staged=interleaved;memset(_staged?_stage:_sides,0,sizeof _sides);if(!_staged)_known=YES;
  _done=done?[done copy]:[^{} copy];_note=TIOText(@"battery.note.reading");
- [self sendChip:0 page:0];
+ [self sendStep];
+}
+/* The next page of the plan that has no reply yet (a side found unreadable has all its pages), or the end. */
+- (void)sendStep{
+ TIOBatterySide *t=_staged?_stage:_sides;
+ while(_step<_steps&&(t[_plan[_step]>>4].have>>(_plan[_step]&15)&1))_step++;
+ if(_step>=_steps){[self finish:nil result:TBA_R_OK];return;}
+ [self sendChip:_plan[_step]>>4 page:_plan[_step]&15];
 }
 - (void)hold:(uint16_t)periods done:(void(^)(void))done{[self holdOp:TBQ_OP_HOLD periods:periods done:done];}
 - (void)releaseHold:(void(^)(void))done{[self holdOp:TBQ_OP_RELEASE periods:0 done:done];}
 - (void)holdOp:(uint8_t)op periods:(uint16_t)periods done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  if(self.busy){if(done)done();return;}
+ _holdPeriods=periods;
  NSString *peer=[_peerNow() copy];
  if(!_allowed()||!peer.length){_note=TIOText(@"battery.note.connect");if(done)done();return;}
  if(!self.holdSupported){_note=TIOText(@"battery.hold.unsupported");if(done)done();return;}
@@ -106,7 +125,7 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
  TBQCommand q={.request=Request(),.op=op,.periods=periods},verify;uint8_t raw[32],wire[74];
  tbq_encode(raw,&q);if(!tbq_decode(raw,32,&verify)){_note=TIOText(@"battery.hold.failed");if(done)done();return;}
  tba_carrier(wire,raw,false);
- _peer=peer;_done=done?[done copy]:[^{} copy];_holdOp=op;_request=q.request;_chip=0;_page=0;NSUInteger epoch=++_epoch;
+ _peer=peer;_done=done?[done copy]:[^{} copy];_holdOp=op;_staged=NO;_request=q.request;_chip=0;_page=0;NSUInteger epoch=++_epoch;
  BOOL sent=_send([NSData dataWithBytes:wire length:74]);if(_epoch!=epoch||!self.busy)return;
  if(!sent){[self finish:TIOText(@"battery.hold.failed") result:TIOBatteryResultNotSent];return;}
  __weak typeof(self) weak=self;
@@ -120,7 +139,7 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
  TBQCommand q={.request=Request(),.op=TBQ_OP_READ_PAGE,.chip=(uint8_t)chip,.page=(uint8_t)page},verify;uint8_t raw[32],wire[74];
  tbq_encode(raw,&q);if(!tbq_decode(raw,32,&verify)){[self finish:TIOText(@"battery.note.noReply") result:TIOBatteryResultNotSent];return;}
  tba_carrier(wire,raw,false);
- _request=q.request;_chip=chip;_page=page;NSUInteger epoch=++_epoch;
+ _request=q.request;_chip=chip;_page=page;NSUInteger epoch=++_epoch;_sentAt=Now();
  BOOL sent=_send([NSData dataWithBytes:wire length:74]);if(_epoch!=epoch||!self.busy)return;
  if(!sent){[self finish:TIOText(@"battery.note.noReply") result:TIOBatteryResultNotSent];return;}
  __weak typeof(self) weak=self;
@@ -139,12 +158,11 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
  }
  if(r.result==TBA_R_BLOCKED){[self finish:TIOText(@"battery.note.blocked") result:r.result];return YES;}
  if(r.result!=TBA_R_OK){[self finish:TIOText(@"battery.note.noReply") result:r.result];return YES;}
- TIOBatterySide *s=&_sides[r.chip];s->have|=(uint8_t)(1u<<r.page);s->valid[r.page]=r.valid;memcpy(s->words[r.page],r.words,sizeof r.words);
- unsigned pages=_pages?_pages:4,next=r.chip*pages+r.page+1;
+ TIOBatterySide *s=&(_staged?_stage:_sides)[r.chip];s->have|=(uint8_t)(1u<<r.page);s->valid[r.page]=r.valid;memcpy(s->words[r.page],r.words,sizeof r.words);
+ s->sentAt[r.page]=_sentAt;s->at[r.page]=Now();
  /* Page 0 with no valid word: the side is unreadable (no record, ship mode, a dead bus); its other pages are not asked
     for, so a dead bus costs one reply window per side, not one per page. */
- if(r.page==0&&!r.valid){s->have=(uint8_t)((1u<<TBA_PAGES)-1);next=(r.chip+1)*pages;}
- if(next>=TBA_CHIPS*pages){[self finish:nil result:TBA_R_OK];return YES;}
- [self sendChip:next/pages page:next%pages];return YES;
+ if(r.page==0&&!r.valid)s->have=(uint8_t)((1u<<TBA_PAGES)-1);
+ _step++;[self sendStep];return YES;
 }
 @end

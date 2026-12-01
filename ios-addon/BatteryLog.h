@@ -1,0 +1,50 @@
+#import <Foundation/Foundation.h>
+#import "BatteryInfo.h"
+/* The battery log (C29, phone only): while recording, the phone samples the existing TMG18/TMG19 readout of both
+ * gauges on a fixed interval and appends one JSON line per sample to a file the owner can share. It uses only the
+ * readout and hold requests that already exist; it sends nothing new to the glasses and nothing that writes to a chip.
+ *
+ * The file is JSON Lines (one object per line), format 1:
+ *   {"type":"start", time, t, format, interval_s, caps, pages, registers}  registers: per page, "0x006 RepSOC" or null
+ *   {"type":"sample", n, time, t, duration_s, result, note, left, right}   left/right null when nothing was sent
+ *     side: decoded values (null when the word was not read) and "pages": [{page, sent, at, valid, words}], each
+ *     word four hex digits or null; sent and at are the phone's clock when the page's request left and its reply came
+ *   {"type":"hold", time, t, op, periods, result, active, left_s, skips_left, skips_right, reason, reason_text, cap}
+ *   {"type":"stop", time, t, why, samples}
+ * time is ISO 8601 with the phone's UTC offset and milliseconds; t is the same moment in seconds since 1970. No device
+ * ID, serial number, peer name or pairing data is written. */
+
+/* The text of one side for a sample line: decoded values and the raw pages. Pure; for tests. */
+NSDictionary *TIOBatteryLogSide(const TIOBatterySide *side);
+/* The register names by page, as the start line gives them. */
+NSArray *TIOBatteryLogRegisters(void);
+/* One object as one line: sorted keys, no spaces, ending in a newline. */
+NSData *TIOBatteryLogLine(NSDictionary *object);
+/* The result names the file uses: ok, blocked, invalid, unsafe, no_reply, not_sent. */
+NSString *TIOBatteryLogResult(unsigned result);
+
+@interface TIOBatteryRecorder:NSObject
+/* dir: where log files go (created when needed); clock: the wall clock (tests pass a fixed one). */
+- (instancetype)initWithLink:(TIOBatteryLink *)link directory:(NSURL *)dir clock:(NSDate *(^)(void))clock;
+@property(nonatomic,readonly) BOOL recording;
+@property(nonatomic,readonly) NSURL *file;          /* the file being written, or the last one written; nil before */
+@property(nonatomic,readonly) NSUInteger samples;   /* samples written to the current or last file */
+@property(nonatomic,readonly) NSDate *lastSample;
+/* Seconds from the start of one sample to the start of the next; a sample that runs longer is followed after
+ * minimumGap. Defaults 5 and 1. */
+@property(nonatomic) double interval,minimumGap;
+/* Keep at most this many log files; the oldest go first when a new one starts. Default 20. */
+@property(nonatomic) NSUInteger keepFiles;
+/* Called on the main queue after every line written and on start and stop. */
+@property(nonatomic,copy) void(^changed)(void);
+/* Starts a new file with its start line and takes the first sample at once. NO (and nothing written) when the file
+ * cannot be created; caps are the glasses' capability word for the start line. */
+- (BOOL)startWithCaps:(uint32_t)caps;
+/* Writes the stop line and ends the schedule. A sample under way is still written when it ends. */
+- (void)stop:(NSString *)why;
+/* Runs block now if the link is free, else once the sample under way has ended (one pending block; a newer one
+ * replaces it). Hold buttons go through here so they never collide with a sample. */
+- (void)whenIdle:(void(^)(void))block;
+/* Takes one sample now (tests; the schedule calls it). */
+- (void)sampleNow;
+@end

@@ -5,6 +5,7 @@
 #import "ResearchUI.h"
 #import "TIODesign.h"
 #import "TDPhoneBridge.h"
+#import "BatteryLog.h"
 #include "battery_codec.h"
 #include "diagnostics.h"
 #include <math.h>
@@ -18,14 +19,29 @@ static TIOBatteryLink *Link(void){
  });return link;
 }
 BOOL TIOBatteryConsume(NSDictionary *e){return [Link() consume:e];}
+static NSString *const TIOBatteryLogChanged=@"TIOBatteryLogChanged";
+/* The battery log (BatteryLog.h): one recorder on the shared link. It records only while the app is in front: leaving
+   it stops the recording (the link refuses requests then anyway), and the screen is kept awake while it records. */
+static TIOBatteryRecorder *Recorder(void){
+ static TIOBatteryRecorder *recorder;static dispatch_once_t once;
+ dispatch_once(&once,^{
+  NSURL *dir=[[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"TurboIO/BatteryLogs" isDirectory:YES];
+  recorder=[[TIOBatteryRecorder alloc]initWithLink:Link() directory:dir clock:nil];
+  __weak TIOBatteryRecorder *weak=recorder;
+  recorder.changed=^{UIApplication.sharedApplication.idleTimerDisabled=weak.recording;[NSNotificationCenter.defaultCenter postNotificationName:TIOBatteryLogChanged object:weak];};
+  [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak stop:@"background"];}];
+ });return recorder;
+}
 
 typedef NS_ENUM(NSInteger,TIOBatteryRow){RowCycles,RowCapacity,RowLevel,RowVoltage,RowCurrent,RowTemp,RowTime,RowVoltRange,RowTempRange,RowRawToggle,RowRaw,
  /* TMG19 measurement rows (pages 4 and 5) and the hold section */
- RowAvgCurrent,RowParEn,RowBlockDis,RowChgWdt,RowChargeFet,RowBlockChg,RowHoldStatus,RowHoldEnded,RowHold10s,RowHold60s,RowHold10m,RowHoldRelease};
+ RowAvgCurrent,RowParEn,RowBlockDis,RowChgWdt,RowChargeFet,RowBlockChg,RowHoldStatus,RowHoldEnded,RowHold10s,RowHold60s,RowHold10m,RowHoldRelease,
+ /* C29: the battery log */
+ RowLogRecord,RowLogStatus,RowLogShare};
 static NSString *const RowNames[]={@"cycles",@"capacity",@"level",@"voltage",@"current",@"temperature",@"time",@"voltage-range",@"temperature-range",@"raw-toggle",@"raw",
- @"avg-current",@"par-en",@"block-dis",@"chg-wdt",@"charge-fet",@"block-chg",@"hold-status",@"hold-ended",@"hold-10s",@"hold-60s",@"hold-10m",@"hold-release"};
+ @"avg-current",@"par-en",@"block-dis",@"chg-wdt",@"charge-fet",@"block-chg",@"hold-status",@"hold-ended",@"hold-10s",@"hold-60s",@"hold-10m",@"hold-release",@"log-record",@"log-status",@"log-share"};
 static NSString *const RowText[]={@"battery.row.cycles",@"battery.row.capacity",@"battery.row.level",@"battery.row.voltage",@"battery.row.current",@"battery.row.temperature",@"battery.row.time",@"battery.row.voltageRange",@"battery.row.temperatureRange",@"battery.row.showRaw",@"battery.header.raw",
- @"battery.row.avgCurrent",@"battery.row.parEn",@"battery.row.blockDis",@"battery.row.chgWdt",@"battery.row.chargeFet",@"battery.row.blockChg",@"battery.row.holdStatus",@"battery.row.holdEnded",@"battery.row.hold10s",@"battery.row.hold60s",@"battery.row.hold10m",@"battery.row.holdRelease"};
+ @"battery.row.avgCurrent",@"battery.row.parEn",@"battery.row.blockDis",@"battery.row.chgWdt",@"battery.row.chargeFet",@"battery.row.blockChg",@"battery.row.holdStatus",@"battery.row.holdEnded",@"battery.row.hold10s",@"battery.row.hold60s",@"battery.row.hold10m",@"battery.row.holdRelease",@"battery.row.logRecord",@"battery.row.logStatus",@"battery.row.logShare"};
 static NSString *Bit(const TIOBatterySide *s,TIOBatteryReg reg,unsigned bit,NSString *one,NSString *zero){int b=TIOBatteryBit(s,reg,bit);return b<0?nil:TIOText(b?one:zero);}
 /* Numbers in the user's locale. */
 static NSString *Num(double v,int decimals){return [NSString localizedStringWithFormat:@"%.*f",decimals,v];}
@@ -76,21 +92,27 @@ static NSString *RawText(const TIOBatterySide *s){
 @interface TIOBatteryUI:UITableViewController
 @property(nonatomic,strong) TIOBatteryLink *link;
 @property(nonatomic) BOOL showRaw;
-@property(nonatomic,copy) NSArray<NSDictionary *> *layout; /* sections: side (0 left, 1 right, 2 both, 3 raw, 4 hold), rows, header, footer */
+@property(nonatomic,copy) NSArray<NSDictionary *> *layout; /* sections: side (0 left, 1 right, 2 both, 3 raw, 4 hold, 5 log), rows, header, footer */
 @property(nonatomic,copy) NSString *fixedTime;   /* preview: a fixed "read at" time, so screenshots do not change */
+@property(nonatomic,strong) TIOBatteryRecorder *recorder;
+@property(nonatomic,strong) id logObserver;
 @end
 @implementation TIOBatteryUI
 - (void)viewDidLoad{
  [super viewDidLoad];self.title=TIOText(@"hub.row.glassesBattery");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=48;
  if(!self.link)self.link=Link();
+ if(!self.recorder)self.recorder=Recorder();
+ __weak typeof(self) weak=self;
+ self.logObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOBatteryLogChanged object:self.recorder queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak rebuild];}];
  UIRefreshControl *pull=[UIRefreshControl new];[pull addTarget:self action:@selector(pulled:) forControlEvents:UIControlEventValueChanged];self.refreshControl=pull;
  [self rebuild];
 }
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self refresh];}
-- (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.link cancel];}
+- (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];if(!self.recorder.recording)[self.link cancel];}
+- (void)dealloc{if(_logObserver)[NSNotificationCenter.defaultCenter removeObserver:_logObserver];}
 - (void)pulled:(UIRefreshControl *)control{[control endRefreshing];[self refresh];}
-/* Read on open and on pull to refresh only; nothing polls. */
-- (void)refresh{__weak typeof(self) w=self;[self.link readAll:^{[w rebuild];}];[self rebuild];}
+/* Read on open and on pull to refresh, and every few seconds while the log records (the samples refresh the page). */
+- (void)refresh{if(self.recorder.recording){[self rebuild];return;}__weak typeof(self) w=self;[self.link readAll:^{[w rebuild];}];[self rebuild];}
 - (void)rebuild{
  NSMutableArray *layout=[NSMutableArray new];TIOBatteryLink *l=self.link;
  if(!l.known&&!l.busy&&(!l.connected||l.unsupported)){
@@ -113,6 +135,7 @@ static NSString *RawText(const TIOBatterySide *s){
  if(TIOBatterySideHasValues(&a)&&TIOBatterySideHasValues(&b))[layout addObject:@{@"side":@2,@"rows":@[@(RowLevel),@(RowCapacity)],@"header":TIOText(@"battery.header.both"),@"footer":TIOText(@"battery.footer.both")}];
  if(l.holdSupported)[layout addObject:@{@"side":@4,@"rows":@[@(RowHoldStatus),@(RowHoldEnded),@(RowHold10s),@(RowHold60s),@(RowHold10m),@(RowHoldRelease)],
   @"header":TIOText(@"battery.header.hold"),@"footer":TIOText(@"battery.footer.hold")}];
+ [layout addObject:@{@"side":@5,@"rows":@[@(RowLogRecord),@(RowLogStatus),@(RowLogShare)],@"header":TIOText(@"battery.header.log"),@"footer":TIOText(@"battery.footer.log")}];
  [layout addObject:@{@"side":@3,@"rows":self.showRaw?@[@(RowRawToggle),@(RowRaw),@(RowRaw)]:@[@(RowRawToggle)],@"header":TIOText(@"battery.header.raw"),@"footer":TIOText(@"battery.footer.main")}];
  self.layout=layout;[self.tableView reloadData];
 }
@@ -132,7 +155,7 @@ static NSString *RawText(const TIOBatterySide *s){
  (void)t;NSDictionary *sec=self.layout[p.section];NSInteger side=[sec[@"side"] integerValue];TIOBatteryRow row=(TIOBatteryRow)[sec[@"rows"][p.row] integerValue];
  UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:row==RowRaw?UITableViewCellStyleSubtitle:UITableViewCellStyleValue1 reuseIdentifier:nil];TIOStyleResearchCell(c);
  c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;c.selectionStyle=UITableViewCellSelectionStyleNone;
- NSString *prefix=side==0?@"left":side==1?@"right":side==2?@"both":side==4?@"hold":@"raw";
+ NSString *prefix=side==0?@"left":side==1?@"right":side==2?@"both":side==4?@"hold":side==5?@"log":@"raw";
  c.accessibilityIdentifier=[NSString stringWithFormat:@"battery-%@-%@",prefix,RowNames[row]];
  if(row==RowRawToggle){
   c.textLabel.text=TIOText(self.showRaw?@"battery.row.hideRaw":@"battery.row.showRaw");c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);
@@ -141,6 +164,24 @@ static NSString *RawText(const TIOBatterySide *s){
  if(row==RowHold10s||row==RowHold60s||row==RowHold10m||row==RowHoldRelease){
   c.textLabel.text=TIOText(RowText[row]);c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);
   c.accessibilityTraits|=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;return c;
+ }
+ if(row==RowLogRecord){
+  c.textLabel.text=TIOText(RowText[row]);UISwitch *sw=[UISwitch new];sw.on=self.recorder.recording;sw.onTintColor=TIODesignColor(TIODesignColorAccent);
+  sw.accessibilityIdentifier=@"battery-log-log-record-switch";[sw addTarget:self action:@selector(recordSwitched:) forControlEvents:UIControlEventValueChanged];c.accessoryView=sw;
+  return c;
+ }
+ if(row==RowLogStatus){
+  TIOBatteryRecorder *r=self.recorder;NSString *value=nil;
+  if(r.recording){NSString *at=self.fixedTime?:r.lastSample?[NSDateFormatter localizedStringFromDate:r.lastSample dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterMediumStyle]:@"—";
+   value=Fmt(@"battery.log.on",Num(r.samples,0),at);}
+  else value=r.file?Fmt(@"battery.log.last",Num(r.samples,0)):TIOText(@"battery.log.off");
+  c.textLabel.text=TIOText(RowText[row]);c.detailTextLabel.text=value;c.detailTextLabel.font=TIODesignMonospacedDigitFont(TIODesignTextStyleBody);c.detailTextLabel.textColor=TIODesignColor(TIODesignColorLabel);
+  return c;
+ }
+ if(row==RowLogShare){
+  BOOL can=self.recorder.file!=nil;c.textLabel.text=TIOText(RowText[row]);c.textLabel.textColor=TIODesignColor(can?TIODesignColorAccent:TIODesignColorLabelTertiary);
+  c.accessibilityTraits|=UIAccessibilityTraitButton;if(!can)c.accessibilityTraits|=UIAccessibilityTraitNotEnabled;
+  c.selectionStyle=can?UITableViewCellSelectionStyleDefault:UITableViewCellSelectionStyleNone;return c;
  }
  if(row==RowHoldStatus||row==RowHoldEnded){
   c.textLabel.text=TIOText(RowText[row]);NSString *value=nil;TIOBatteryLink *l=self.link;
@@ -166,15 +207,30 @@ static NSString *RawText(const TIOBatterySide *s){
  [t deselectRowAtIndexPath:p animated:YES];TIOBatteryRow row=(TIOBatteryRow)[self.layout[p.section][@"rows"][p.row] integerValue];
  if(row==RowRawToggle){self.showRaw=!self.showRaw;[self rebuild];return;}
  __weak typeof(self) w=self;
- if(row==RowHoldRelease){[self.link releaseHold:^{[w rebuild];}];[self rebuild];return;}
+ if(row==RowLogShare){[self shareLog];return;}
+ /* Hold requests wait for a log sample under way, so the two never collide on the one request slot. */
+ if(row==RowHoldRelease){[self.recorder whenIdle:^{[w.link releaseHold:^{[w rebuild];}];[w rebuild];}];return;}
  if(row!=RowHold10s&&row!=RowHold60s&&row!=RowHold10m)return;
  /* A hold changes what the glasses do, so it is asked for once more, with the conditions of the test. */
  uint16_t periods=TIOBatteryHoldPeriods[row==RowHold10s?0:row==RowHold60s?1:2];
  UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"battery.hold.confirm.title") message:Fmt(@"battery.hold.confirm.message",TIOText(RowText[row])) preferredStyle:UIAlertControllerStyleAlert];
  [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
  [a addAction:[UIAlertAction actionWithTitle:TIOText(@"battery.hold.confirm.ok") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x){(void)x;
-  typeof(self) s=w;if(!s)return;[s.link hold:periods done:^{[w rebuild];}];[s rebuild];}]];
+  typeof(self) s=w;if(!s)return;[s.recorder whenIdle:^{[w.link hold:periods done:^{[w rebuild];}];[w rebuild];}];}]];
  [self presentViewController:a animated:YES completion:nil];
+}
+- (void)recordSwitched:(UISwitch *)sw{
+ if(!sw.on){[self.recorder stop:@"switch"];[self rebuild];return;}
+ if(![self.recorder startWithCaps:TDGlassesCaps()]){sw.on=NO;
+  UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"battery.header.log") message:TIOText(@"battery.log.failed") preferredStyle:UIAlertControllerStyleAlert];
+  [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.ok") style:UIAlertActionStyleDefault handler:nil]];[self presentViewController:a animated:YES completion:nil];}
+ [self rebuild];
+}
+- (void)shareLog{
+ NSURL *file=self.recorder.file;if(!file)return;
+ UIActivityViewController *sheet=[[UIActivityViewController alloc]initWithActivityItems:@[file] applicationActivities:nil];
+ sheet.popoverPresentationController.sourceView=self.view;sheet.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,100,1,1);
+ [self presentViewController:sheet animated:YES completion:nil];
 }
 @end
 UIViewController *TIOBatteryController(void){return [[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];}
@@ -220,6 +276,11 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
   [weak consume:@{@"eventType":@"messageReceived",@"message":@{@"deviceId":peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}];return YES;
  }];weak=link;
  TIOBatteryUI *c=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.showRaw=!holding;c.fixedTime=@"12:00:00";
+ if([fixture isEqual:@"recording"]){   /* the log recording, one sample taken; a long interval keeps the count fixed */
+  TIOBatteryRecorder *rec=[[TIOBatteryRecorder alloc]initWithLink:link directory:[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"preview-battery-log"] isDirectory:YES] clock:nil];
+  __weak TIOBatteryRecorder *wr=rec;rec.changed=^{[NSNotificationCenter.defaultCenter postNotificationName:TIOBatteryLogChanged object:wr];};
+  rec.interval=3600;c.recorder=rec;c.showRaw=NO;[rec startWithCaps:caps];
+ }
  if(holding)[link hold:TIOBatteryHoldPeriods[0] done:nil];
  return c;
 }
