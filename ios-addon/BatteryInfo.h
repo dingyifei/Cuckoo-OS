@@ -66,6 +66,26 @@ BOOL TIOBatteryHoldCapsSupported(uint32_t caps);
 unsigned TIOBatteryPagesForCaps(uint32_t caps);
 /* The hold durations the page offers, in keep-alive periods of 500 ms: 10 s, 60 s, 10 min. */
 extern const uint16_t TIOBatteryHoldPeriods[3];
+/* YES when caps carry TD_CAP_BATTERY_LIMIT (TMG20): the automatic charge limit (TBQ: LIMIT). */
+BOOL TIOBatteryLimitCapsSupported(uint32_t caps);
+/* The charge limit choices the page offers, in displayed percent: 60, 65, ..., 95 and 100, which is off. */
+#define TIOBatteryLimitChoiceCount 9
+extern const uint8_t TIOBatteryLimitChoices[TIOBatteryLimitChoiceCount];
+#define TIOBatteryLimitOff 100u
+#define TIOBatteryLimitDefault 80u
+/* The target byte of a LIMIT for a displayed choice: 0 for 100 (off) and for anything that is not a choice. */
+uint8_t TIOBatteryLimitWireTarget(unsigned shown);
+/* The level the glasses show for a raw RepSOC (stock: 1 + 99 x raw / 0x5f00, 100 from 0x5f00 up). */
+unsigned TIOBatteryShownLevel(uint16_t raw);
+/* The phone's own charge limit setting (O1: the glasses keep it in RAM only, so the phone sends it on every connect).
+ * Kept in the addon's battery defaults suite. */
+@interface TIOChargeLimitSetting:NSObject
+- (instancetype)initWithDefaults:(NSUserDefaults *)defaults;
+@property(nonatomic) unsigned shown;      /* a TIOBatteryLimitChoices value; default TIOBatteryLimitDefault */
+@property(nonatomic) BOOL inCase;         /* the limit also applies in the charging case; default YES */
+/* The LIMIT command for this setting, plus full (+1 ask for a full charge, -1 cancel it, 0 neither). */
+- (TBQCommand)commandWithFull:(int)full;
+@end
 
 enum {TIOBatteryResultNotSent=0xff,TIOBatteryResultNoReply=0xfe};
 extern const double TIOBatteryReplySeconds;   /* a page without a reply after this ends the readout; never resent */
@@ -92,6 +112,15 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
  * R1 ...) so the two sides are read as close together as one reply allows. The sides on show keep the previous
  * readout until the sample ends; then they hold what the sample read (also a partial one). Same refusals as readAll. */
 - (void)sample:(void(^)(void))done;
+/* The same with at least `pages` pages per side (the battery log keeps the count its start line gave). */
+- (void)sample:(void(^)(void))done minimumPages:(unsigned)pages;
+/* The capability bits in use: the source's when it has them, else the last nonzero bits the connected peer reported
+ * (a status sample counts for only 300 s, but these glasses keep their firmware until they disconnect). 0 when none. */
+@property(nonatomic,readonly) uint32_t caps;
+/* Forget the remembered bits: the glasses disconnected or changed (they may come back with other firmware). */
+- (void)forgetCaps;
+/* The connected peer now (nil or empty when none). In memory only: never written to a log. */
+@property(nonatomic,readonly) NSString *currentPeer;
 /* When the last complete or partial readout ended (nil before the first). */
 @property(nonatomic,readonly) NSDate *readAt;
 /* The connected glasses report TD_CAP_BATTERY_HOLD. */
@@ -103,10 +132,21 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
  * note. One request at a time, shared with readAll. */
 - (void)hold:(uint16_t)periods done:(void(^)(void))done;
 - (void)releaseHold:(void(^)(void))done;
+/* The connected glasses report TD_CAP_BATTERY_LIMIT. */
+@property(nonatomic,readonly) BOOL limitSupported;
+/* The last OK LIMIT reply from the connected glasses (TBL_W_* words); limitKnown NO before the first. */
+@property(nonatomic,readonly) BOOL limitKnown;
+- (uint16_t)limitWord:(unsigned)index;
+/* OK LIMIT replies so far (any peer): a caller tells "answered now" from "nothing sent" by comparing it before and after. */
+@property(nonatomic,readonly) NSUInteger limitReplies;
+/* Sends one LIMIT (target 0 or a valid target, TBL_F_* flags); done once with the reply or the failure in note. One
+ * request at a time, shared with readAll and the hold: busy means nothing is sent and done runs at once. */
+- (void)limit:(uint8_t)target flags:(uint8_t)flags done:(void(^)(void))done;
 - (BOOL)consume:(NSDictionary *)event;
 - (void)cancel;
-/* Called once for every hold request when it ends: the op (TBQ_OP_HOLD or TBQ_OP_RELEASE), the periods asked for (0 for
- * RELEASE), the result (TBA_R_* or TIOBatteryResult*) and, for an OK reply, the TBH_W_* words (else NULL). */
+/* Called once for every hold or limit request when it ends: the op (TBQ_OP_HOLD, TBQ_OP_RELEASE or TBQ_OP_LIMIT), the
+ * periods asked for (0 for RELEASE; for LIMIT the target << 8 | flags sent), the result (TBA_R_* or TIOBatteryResult*)
+ * and, for an OK reply, the TBH_W_* or TBL_W_* words (else NULL). */
 @property(nonatomic,copy) void(^holdEnded)(uint8_t op,uint16_t periods,unsigned result,const uint16_t *words);
 @end
 BOOL TIOBatteryIsReply(NSDictionary *event);

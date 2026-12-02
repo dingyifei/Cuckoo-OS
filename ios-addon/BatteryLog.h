@@ -6,10 +6,13 @@
  *
  * The file is JSON Lines (one object per line), format 1:
  *   {"type":"start", time, t, format, interval_s, caps, pages, registers}  registers: per page, "0x006 RepSOC" or null
- *   {"type":"sample", n, time, t, duration_s, result, note, left, right}   left/right null when nothing was sent
+ *   {"type":"sample", n, time, t, duration_s, result, note, left, right}   left/right null when nothing was sent;
+ *     result "partial" (C30) when a readable side came back with fewer pages than the start line's, the note says how many
  *     side: decoded values (null when the word was not read) and "pages": [{page, sent, at, valid, words}], each
  *     word four hex digits or null; sent and at are the phone's clock when the page's request left and its reply came
  *   {"type":"hold", time, t, op, periods, result, active, left_s, skips_left, skips_right, reason, reason_text, cap}
+ *   {"type":"limit", time, t, target, case, full, result, armed_target, case_on, full_in_force, held_left, held_right,
+ *     case_told_100, left_level_pct, right_level_pct, left_why, right_why, source}   (C30: a LIMIT sent and its reply)
  *   {"type":"stop", time, t, why, samples}
  * time is ISO 8601 with the phone's UTC offset and milliseconds; t is the same moment in seconds since 1970. No device
  * ID, serial number, peer name or pairing data is written. */
@@ -20,7 +23,11 @@ NSDictionary *TIOBatteryLogSide(const TIOBatterySide *side);
 NSArray *TIOBatteryLogRegisters(void);
 /* One object as one line: sorted keys, no spaces, ending in a newline. */
 NSData *TIOBatteryLogLine(NSDictionary *object);
-/* The result names the file uses: ok, blocked, invalid, unsafe, no_reply, not_sent. */
+/* The fields of a limit line, added to h: what was sent (target, flags) and, for an OK reply, the TBL_W_* words. */
+NSDictionary *TIOBatteryLogLimit(NSMutableDictionary *h,unsigned target,unsigned flags,unsigned result,const uint16_t *words);
+/* Pages of a side that came back (an unreadable side counts all, as its later pages were never asked). */
+unsigned TIOBatteryLogPages(const TIOBatterySide *side);
+/* The result names the file uses: ok, blocked, invalid, unsafe, no_reply, not_sent (and "partial" on a sample line). */
 NSString *TIOBatteryLogResult(unsigned result);
 
 @interface TIOBatteryRecorder:NSObject

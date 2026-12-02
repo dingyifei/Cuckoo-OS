@@ -10,6 +10,7 @@
 #include "battery_codec.h"
 #include "../firmware/src/battery-v1/battery_service.h"
 #include "../firmware/src/battery-v1/battery_hold.h"
+#include "../firmware/src/battery-v1/battery_limit.h"
 #include "diagnostics.h"
 #include <assert.h>
 #include <math.h>
@@ -91,7 +92,9 @@ static NSDictionary *Event(TBAReply r,NSString *peer){
    assert(d.length==74&&!memcmp((const uint8_t *)d.bytes+6,"TBQ:",4)&&tba_uncarrier(d.bytes,d.length,raw,false)&&tbq_decode(raw,32,&q));
    f->g.commands++;f->g.last=q;if(f->g.mute)return YES;
    TBAReply r;   /* the firmware's own answer */
-   if(q.op==TBQ_OP_READ_PAGE)tba_service(&q,!f->g.blocked,ChipRead,&f->g,&r);else tbh_service(&q,!f->g.blocked,!f->g.unsafe,&f->g.hold,f->g.ticks,&r);
+   if(q.op==TBQ_OP_READ_PAGE)tba_service(&q,!f->g.blocked,ChipRead,&f->g,&r);
+   else if(q.op==TBQ_OP_LIMIT)tbl_service(&q,!f->g.blocked,!f->g.unsafe,&f->g.hold,f->g.ticks,&r);
+   else tbh_service(&q,!f->g.blocked,!f->g.unsafe,&f->g.hold,f->g.ticks,&r);
    if(f->g.wrongRequest)r.request^=1;if(f->g.wrongChip)r.chip^=1;if(f->g.wrongOp)r.op=r.op==TBQ_OP_HOLD?TBQ_OP_RELEASE:TBQ_OP_HOLD;
    [f.link consume:Event(r,f->g.otherDevice?@"other-glasses":f.peer)];return YES;}];
  }
@@ -197,6 +200,64 @@ static void Hold(void){@autoreleasepool{
  /* One request at a time: a hold asked for during a readout is not sent. */
  {Fixture *f=[Fixture new];f->g.mute=YES;[f.link readAll:f.cb];assert(f.link.busy);[f.link hold:20 done:f.cb];assert(f.done==1&&f.wires.count==1);[f.link cancel];}
 }}
+static void Limit(void){@autoreleasepool{
+ /* Caps: bit 14 (TMG20) on top of the TMG19 bits; older glasses never get a LIMIT. */
+ assert(TD_CAP_BATTERY_LIMIT==(1u<<14)&&TD_CAPS_TMG20==(TD_CAPS_TMG19|TD_CAP_BATTERY_LIMIT));
+ assert(TIOBatteryLimitCapsSupported(TD_CAPS_TMG20)&&!TIOBatteryLimitCapsSupported(TD_CAPS_TMG19)&&!TIOBatteryLimitCapsSupported(TD_CAP_BATTERY_LIMIT));
+ /* Choices: 60..95 go to the glasses as they are; 100 is off (0); nothing else is a target. */
+ assert(TIOBatteryLimitChoiceCount==9&&TIOBatteryLimitChoices[0]==60&&TIOBatteryLimitChoices[7]==95&&TIOBatteryLimitChoices[8]==TIOBatteryLimitOff);
+ for(unsigned i=0;i<8;i++)assert(TIOBatteryLimitWireTarget(TIOBatteryLimitChoices[i])==TIOBatteryLimitChoices[i]&&tbl_target_valid(TIOBatteryLimitChoices[i]));
+ assert(!TIOBatteryLimitWireTarget(100)&&!TIOBatteryLimitWireTarget(82)&&!TIOBatteryLimitWireTarget(55)&&!TIOBatteryLimitWireTarget(0)&&!TIOBatteryLimitWireTarget(1000));
+ /* The level the glasses show, from the stock formula: 80 from 19407 (75.8 % chip), 100 from 0x5f00 (95 % chip). */
+ assert(TIOBatteryShownLevel(19407)==80&&TIOBatteryShownLevel(19406)==79&&TIOBatteryShownLevel(0x5f00)==100&&TIOBatteryShownLevel(0x5eff)==99&&TIOBatteryShownLevel(0)==1);
+ /* The phone's setting: 80 and "also in the case" until changed; only a choice is stored; damage reads as the default. */
+ {NSString *suite=@"org.turboio.addon.battery.test";[[NSUserDefaults new] removePersistentDomainForName:suite];NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];
+  TIOChargeLimitSetting *st=[[TIOChargeLimitSetting alloc]initWithDefaults:d];assert(st.shown==80&&st.inCase);
+  TBQCommand q=[st commandWithFull:0];assert(q.op==TBQ_OP_LIMIT&&q.target==80&&q.flags==TBL_F_CASE);
+  st.shown=65;st.inCase=NO;assert(st.shown==65&&!st.inCase);st.shown=82;assert(st.shown==65);
+  q=[st commandWithFull:1];assert(q.target==65&&q.flags==TBL_F_FULL_SET);q=[st commandWithFull:-1];assert(q.flags==TBL_F_FULL_CLEAR);
+  st.shown=100;q=[st commandWithFull:0];assert(!q.target);
+  [d setObject:@"80" forKey:@"chargeLimitShown"];assert(st.shown==80);[d setObject:@77 forKey:@"chargeLimitShown"];assert(st.shown==80);
+  [[NSUserDefaults new] removePersistentDomainForName:suite];}
+ /* LIMIT through the firmware's own service: one command, OK, the glasses' state and the status words. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;__block unsigned ended=0,endedOp=0,endedArg=0;f.link.holdEnded=^(uint8_t op,uint16_t arg,unsigned result,const uint16_t *words){ended++;endedOp=op;endedArg=arg;assert(result==TBA_R_OK&&words&&words[TBL_W_TARGET]==80);};
+  assert(f.link.limitSupported&&!f.link.limitKnown&&!f.link.limitReplies);
+  [f.link limit:80 flags:TBL_F_CASE done:f.cb];assert(f.done==1&&!f.link.busy&&f.wires.count==1&&f->g.reads==0&&f.link.lastResult==TBA_R_OK&&!f.link.note);
+  {uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[0].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.op==TBQ_OP_LIMIT&&q.target==80&&q.flags==TBL_F_CASE);}
+  assert(f->g.hold.limit.target==80&&f->g.hold.limit.case_on&&f.link.limitKnown&&f.link.limitReplies==1);
+  assert([f.link limitWord:TBL_W_TARGET]==80&&[f.link limitWord:TBL_W_FLAGS]==1&&![f.link limitWord:TBL_W_HELD]&&[f.link limitWord:TBL_W_WHY_LEFT]==TBL_WHY_NO_SOURCE&&[f.link limitWord:TBL_W_LEVEL_LEFT]==TBL_LEVEL_NONE);
+  assert(ended==1&&endedOp==TBQ_OP_LIMIT&&endedArg==(80<<8|TBL_F_CASE));
+  /* A full charge asked for, and off. */
+  f.link.holdEnded=nil;
+  [f.link limit:80 flags:TBL_F_CASE|TBL_F_FULL_SET done:f.cb];assert(f.done==2&&([f.link limitWord:TBL_W_FLAGS]&2)&&(f->g.hold.limit.fo_req&1));
+  [f.link limit:0 flags:0 done:f.cb];assert(f.done==3&&!f->g.hold.limit.target&&![f.link limitWord:TBL_W_TARGET]&&[f.link limitWord:TBL_W_WHY_LEFT]==TBL_WHY_OFF&&f.link.limitReplies==3);
+  /* A readout after a limit reply still works; another peer does not see these glasses' limit state. */
+  [f.link readAll:f.cb];assert(f.wires.count==15&&f.link.lastResult==TBA_R_OK);
+  f.peer=@"glasses-other";assert(!f.link.limitKnown&&![f.link limitWord:TBL_W_FLAGS]);}
+ /* Refused: the gate (BLOCKED, and the glasses turn the limit off), Config2 (UNSAFE, nothing changes). */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:80 flags:0 done:f.cb];f->g.blocked=YES;
+  [f.link limit:85 flags:0 done:f.cb];assert(f.done==2&&!f->g.hold.limit.target&&[f.link.note isEqual:TIOText(@"battery.hold.blocked")]&&f.link.limitReplies==1);}
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.unsafe=YES;[f.link limit:80 flags:0 done:f.cb];
+  assert(f.done==1&&!f.link.limitKnown&&f.link.lastResult==TBA_R_UNSAFE&&[f.link.note isEqual:TIOText(@"battery.limit.unsafe")]&&!f->g.hold.limit.target);
+  [f.link limit:0 flags:0 done:f.cb];assert(f.link.lastResult==TBA_R_OK);}   /* off needs no Config2 */
+ /* TMG19 glasses, no glasses, not allowed, a target the glasses would refuse: nothing is sent. */
+ {Fixture *f=[Fixture new];[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:TIOText(@"battery.limit.unsupported")]);}
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.peer=@"";[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count);}
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.allowed=NO;[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:TIOText(@"battery.note.connect")]);}
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:82 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count);
+  [f.link limit:80 flags:TBL_F_FULL_SET|TBL_F_FULL_CLEAR done:f.cb];assert(f.done==2&&!f.wires.count);}
+ /* Busy: a limit asked for during a readout is not sent, and the reply count says so. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.mute=YES;[f.link readAll:f.cb];[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&f.wires.count==1&&!f.link.limitReplies);[f.link cancel];}
+ /* A reply with another op is not ours. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.wrongOp=YES;[f.link limit:80 flags:0 done:f.cb];WaitIdle(f.link);assert(f.done==1&&!f.link.limitKnown&&f.link.lastResult==TIOBatteryResultNoReply);}
+ /* The log's limit line. */
+ {uint16_t w[TBA_WORDS]={80,3,7,19407,TBL_LEVEL_NONE,TBL_WHY_HELD,TBL_WHY_NO_SOURCE,TBL_SOURCE_CASE};
+  NSDictionary *h=TIOBatteryLogLimit([NSMutableDictionary new],80,TBL_F_CASE|TBL_F_FULL_SET,TBA_R_OK,w);
+  assert([h[@"target"] isEqual:@80]&&[h[@"case"] isEqual:@YES]&&[h[@"full"] isEqual:@"set"]&&[h[@"result"] isEqual:@"ok"]&&[h[@"armed_target"] isEqual:@80]);
+  assert([h[@"full_in_force"] isEqual:@YES]&&[h[@"held_left"] isEqual:@YES]&&[h[@"case_told_100"] isEqual:@YES]&&[h[@"left_why"] isEqual:@"held"]&&[h[@"right_why"] isEqual:@"no_source"]);
+  assert(Near([h[@"left_level_pct"] doubleValue],19407/256.0)&&h[@"right_level_pct"]==NSNull.null&&[h[@"source"] isEqual:@"case"]);
+  h=TIOBatteryLogLimit([NSMutableDictionary new],0,0,TBA_R_UNSAFE,NULL);assert([h[@"result"] isEqual:@"unsafe"]&&!h[@"armed_target"]&&[h[@"full"] isEqual:@"none"]);}
+}}
 static void Strings(void){
  for(NSString *key in @[@"hub.row.glassesBattery",@"battery.footer.main",@"battery.note.unsupported",@"battery.value.capacity",@"battery.row.cycles",
    @"battery.footer.hold",@"battery.hold.blocked",@"battery.hold.unsafe",@"battery.hold.failed",@"battery.hold.unsupported",@"battery.hold.confirm.title",@"battery.hold.reason.7",@"battery.note.readAt"]){
@@ -206,6 +267,17 @@ static void Strings(void){
  NSString *confirmFormat=TIOText(@"battery.hold.confirm.message"),*confirm=[NSString stringWithFormat:confirmFormat,TIOText(@"battery.row.hold10s")];
  assert([confirm containsString:@"10"]&&[confirm containsString:@"70%"]&&![confirm containsString:@"%%"]);
  for(unsigned i=0;i<=TBH_END_LAST;i++){NSString *k=[NSString stringWithFormat:@"battery.hold.reason.%u",i];assert(![TIOText(k) isEqual:k]);}
+ /* C30: every reason a side gives, and the limit texts with their arguments. */
+ for(unsigned i=0;i<=TBL_WHY_LAST;i++){NSString *k=[NSString stringWithFormat:@"battery.limit.why.%u",i];assert(![TIOText(k) isEqual:k]);}
+ for(NSString *key in @[@"battery.header.limit",@"battery.footer.limit",@"battery.row.limitTarget",@"battery.row.limitCase",@"battery.row.limitStatus",@"battery.row.limitSides",
+   @"battery.row.limitFull",@"battery.row.limitFullCancel",@"battery.limit.choiceOff",@"battery.limit.status.unknown",@"battery.limit.status.off",@"battery.limit.status.full",
+   @"battery.limit.status.idle",@"battery.limit.status.caseOff",@"battery.limit.status.released",@"battery.limit.unsupported",@"battery.limit.unsafe",@"battery.limit.failed"]){
+  NSString *t=TIOText(key);assert(t.length&&![t isEqual:key]&&![t containsString:@"%@"]);
+ }
+ for(NSString *key in @[@"battery.limit.status.held",@"battery.limit.status.heldCase",@"battery.limit.status.charging"]){
+  NSString *t=[NSString stringWithFormat:TIOText(key),@"80%"];assert([t containsString:@"80%"]&&![t containsString:@"%@"]);}
+ for(NSString *key in @[@"battery.limit.left",@"battery.limit.right"]){NSString *t=[NSString stringWithFormat:TIOText(key),@"held",@"80%"];assert([t containsString:@"held"]&&[t containsString:@"80%"]);}
+ assert([TIOText(@"battery.limit.choiceOff") containsString:@"100"]);
 }
 
 static TBQCommand Wire(NSData *d){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(d.bytes,d.length,raw,false)&&tbq_decode(raw,32,&q));return q;}
@@ -289,12 +361,31 @@ static void Log(void){@autoreleasepool{
  /* A stop while a sample waits: the sample line first, then the stop line. */
  assert([rec startWithCaps:TD_CAPS_TMG19]&&rec.samples==1);g->g.mute=YES;[rec sampleNow];[rec stop:@"background"];assert(!rec.recording);[g.link cancel];g->g.mute=NO;
  lines=Lines(rec.file);assert([[lines valueForKey:@"type"] isEqual:(@[@"start",@"sample",@"sample",@"stop"])]&&[lines[3][@"why"] isEqual:@"background"]&&[lines[3][@"samples"] isEqual:@2]);
+ /* C29's second device log: the phone's capability bits count for only 300 s after a status sample, and from then on
+    every sample asked for 4 pages and was written as "ok". Now the link keeps the bits of the connected glasses, and the
+    recorder keeps the start line's page count, so the bits going stale changes nothing. */
+ {assert([rec startWithCaps:g.link.caps]&&rec.samples==1);NSUInteger w=g.wires.count;
+  g.caps=0;assert(g.link.caps==TD_CAPS_TMG19&&g.link.holdSupported);   /* stale: the remembered bits */
+  [rec sampleNow];assert(g.wires.count==w+12);
+  /* Even with the memory gone (forgetCaps) while the same glasses stay connected: the start line's 6 pages. */
+  [g.link forgetCaps];assert(!g.link.caps&&!g.link.holdSupported);[rec sampleNow];assert(g.wires.count==w+24);
+  /* Other glasses with no bits known: 4 pages are all the link may ask, and the sample says it is short. */
+  g.peer=@"glasses-other";[rec sampleNow];assert(g.wires.count==w+32);
+  [rec stop:@"switch"];g.peer=@"glasses-19";g.caps=TD_CAPS_TMG19;
+  NSArray<NSDictionary *> *x=Lines(rec.file);
+  assert([x[0][@"pages"] isEqual:@6]&&[x[1][@"result"] isEqual:@"ok"]&&[x[2][@"result"] isEqual:@"ok"]&&[x[3][@"result"] isEqual:@"ok"]);
+  assert([x[2][@"left"][@"pages"] count]==6&&[x[3][@"right"][@"pages"] count]==6&&x[2][@"note"]==NSNull.null);
+  assert([x[4][@"result"] isEqual:@"partial"]&&[x[4][@"note"] isEqual:@"fewer pages than the start line: left 4 of 6, right 4 of 6"]&&[x[4][@"left"][@"pages"] count]==4);
+  NSString *t=[NSString stringWithContentsOfURL:rec.file encoding:NSUTF8StringEncoding error:nil];assert(![t containsString:@"glasses-other"]&&![t containsString:@"glasses-19"]);}
+ /* A link without bits from another peer: the remembered ones do not carry over. */
+ {Fixture *h=[Fixture new];assert(h.link.caps==TD_CAPS_TMG19);h.caps=0;h.peer=@"glasses-new";assert(!h.link.caps);h.peer=@"glasses-19";assert(h.link.caps==TD_CAPS_TMG19);}
+ assert(TIOBatteryLogPages(&(TIOBatterySide){.have=0x0f})==4&&TIOBatteryLogPages(&(TIOBatterySide){.have=0x3f})==6);
  /* Old files go: at most keepFiles remain. */
  rec.keepFiles=2;for(unsigned i=0;i<3;i++){clock+=2;assert([rec startWithCaps:TD_CAPS_TMG19]);[rec stop:@"switch"];}
  NSArray *files=[NSFileManager.defaultManager contentsOfDirectoryAtPath:dir.path error:nil];assert(files.count==2);
  [NSFileManager.defaultManager removeItemAtURL:dir error:nil];
 }}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Strings();Sample();Log();
- puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 and 13, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies");
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();
+ puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14 and LIMIT through the firmware's service (setting, choices, refusals, busy, log line); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked");
 }return 0;}

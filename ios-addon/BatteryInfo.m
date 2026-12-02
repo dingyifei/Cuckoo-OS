@@ -43,6 +43,24 @@ BOOL TIOBatterySideUnreadable(const TIOBatterySide *s){return s&&s->have==(1u<<T
 BOOL TIOBatteryCapsSupported(uint32_t caps){return (caps&TD_CAP_BATTERY_INFO)!=0;}
 BOOL TIOBatteryHoldCapsSupported(uint32_t caps){return TIOBatteryCapsSupported(caps)&&(caps&TD_CAP_BATTERY_HOLD)!=0;}
 unsigned TIOBatteryPagesForCaps(uint32_t caps){return TIOBatteryHoldCapsSupported(caps)?TBA_PAGES:4;}
+BOOL TIOBatteryLimitCapsSupported(uint32_t caps){return TIOBatteryHoldCapsSupported(caps)&&(caps&TD_CAP_BATTERY_LIMIT)!=0;}
+const uint8_t TIOBatteryLimitChoices[TIOBatteryLimitChoiceCount]={60,65,70,75,80,85,90,95,TIOBatteryLimitOff};
+uint8_t TIOBatteryLimitWireTarget(unsigned shown){return shown!=TIOBatteryLimitOff&&shown&&tbl_target_valid(shown)?(uint8_t)shown:0;}
+unsigned TIOBatteryShownLevel(uint16_t raw){return raw>=0x5f00?100u:1u+99u*raw/0x5f00u;}
+@implementation TIOChargeLimitSetting {NSUserDefaults *_defaults;}
+- (instancetype)initWithDefaults:(NSUserDefaults *)defaults{if((self=[super init]))_defaults=defaults;return self;}
+- (unsigned)shown{
+ id v=[_defaults objectForKey:@"chargeLimitShown"];if(![v isKindOfClass:NSNumber.class])return TIOBatteryLimitDefault;
+ unsigned shown=[v unsignedIntValue];for(unsigned i=0;i<TIOBatteryLimitChoiceCount;i++)if(TIOBatteryLimitChoices[i]==shown)return shown;
+ return TIOBatteryLimitDefault;
+}
+- (void)setShown:(unsigned)shown{for(unsigned i=0;i<TIOBatteryLimitChoiceCount;i++)if(TIOBatteryLimitChoices[i]==shown){[_defaults setObject:@(shown) forKey:@"chargeLimitShown"];return;}}
+- (BOOL)inCase{id v=[_defaults objectForKey:@"chargeLimitInCase"];return [v isKindOfClass:NSNumber.class]?[v boolValue]:YES;}
+- (void)setInCase:(BOOL)inCase{[_defaults setBool:inCase forKey:@"chargeLimitInCase"];}
+- (TBQCommand)commandWithFull:(int)full{
+ return (TBQCommand){.op=TBQ_OP_LIMIT,.target=TIOBatteryLimitWireTarget(self.shown),.flags=(uint8_t)((self.inCase?TBL_F_CASE:0)|(full>0?TBL_F_FULL_SET:full<0?TBL_F_FULL_CLEAR:0))};
+}
+@end
 int TIOBatteryBit(const TIOBatterySide *s,TIOBatteryReg reg,unsigned bit){uint16_t w;return bit<16&&TIOBatteryWord(s,reg,&w)?(int)(w>>bit&1):-1;}
 
 static BOOL Reply(NSDictionary *e,TBAReply *out){
@@ -57,47 +75,64 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
 
 @implementation TIOBatteryLink {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);uint32_t(^_caps)(void);BOOL(^_send)(NSData *);
+ uint32_t _knownCaps;NSString *_knownCapsPeer;   /* the last nonzero caps and the peer they came from (forgetCaps clears) */
  NSString *_peer,*_note;BOOL _known;TIOBatterySide _sides[TBA_CHIPS];uint32_t _request;unsigned _chip,_page,_lastResult,_pages;
  NSUInteger _epoch;void(^_done)(void);NSDate *_readAt;
  uint8_t _plan[TBA_CHIPS*TBA_PAGES];unsigned _steps,_step;   /* the readout's (chip << 4 | page) in the order asked */
  BOOL _staged;TIOBatterySide _stage[TBA_CHIPS];double _sentAt;uint16_t _holdPeriods;
- uint8_t _holdOp;           /* 0: the pending request is a page; TBQ_OP_HOLD / TBQ_OP_RELEASE: a hold request */
+ uint8_t _holdOp;           /* 0: the pending request is a page; TBQ_OP_HOLD / TBQ_OP_RELEASE / TBQ_OP_LIMIT: a hold or limit request */
  BOOL _holdKnown;NSString *_holdPeer;uint16_t _hold[TBA_WORDS];
+ BOOL _limitKnown;NSString *_limitPeer;uint16_t _limit[TBA_WORDS];uint8_t _limitTarget,_limitFlags;NSUInteger _limitReplies;
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed caps:(uint32_t(^)(void))caps send:(BOOL(^)(NSData *))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_caps=[caps copy];_send=[send copy];_lastResult=TIOBatteryResultNotSent;}return self;
 }
 - (BOOL)busy{return _done!=nil;}
 - (BOOL)connected{return [_peerNow() length]>0;}
-- (BOOL)supported{return self.connected&&_caps&&TIOBatteryCapsSupported(_caps());}
-- (BOOL)unsupported{uint32_t caps=_caps?_caps():0;return self.connected&&caps&&!TIOBatteryCapsSupported(caps);}
+/* The source's bits when it has them; otherwise the last ones this peer reported. A status sample counts for only 300 s
+   (TDGlassesCapsFreshSeconds), and a page or a log open longer than that must not fall back to the TMG18 pages. */
+- (uint32_t)caps{
+ uint32_t caps=_caps?_caps():0;NSString *peer=_peerNow();
+ if(caps){_knownCaps=caps;_knownCapsPeer=[peer copy];return caps;}
+ return peer.length&&[peer isEqual:_knownCapsPeer]?_knownCaps:0;
+}
+- (void)forgetCaps{_knownCaps=0;_knownCapsPeer=nil;}
+- (NSString *)currentPeer{return [_peerNow() copy];}
+- (BOOL)supported{return self.connected&&TIOBatteryCapsSupported(self.caps);}
+- (BOOL)unsupported{uint32_t caps=self.caps;return self.connected&&caps&&!TIOBatteryCapsSupported(caps);}
 - (BOOL)known{return _known&&[_peer isEqual:_peerNow()];}
 - (TIOBatterySide)side:(unsigned)chip{return chip<TBA_CHIPS&&self.known?_sides[chip]:(TIOBatterySide){0};}
 - (NSString *)note{return _note;}
 - (NSDate *)readAt{return _readAt;}
-- (BOOL)holdSupported{return self.connected&&_caps&&TIOBatteryHoldCapsSupported(_caps());}
+- (BOOL)holdSupported{return self.connected&&TIOBatteryHoldCapsSupported(self.caps);}
 - (BOOL)holdKnown{return _holdKnown&&[_holdPeer isEqual:_peerNow()];}
 - (uint16_t)holdWord:(unsigned)index{return index<TBA_WORDS&&self.holdKnown?_hold[index]:0;}
 - (unsigned)lastResult{return _lastResult;}
+- (BOOL)limitSupported{return self.connected&&TIOBatteryLimitCapsSupported(self.caps);}
+- (BOOL)limitKnown{return _limitKnown&&[_limitPeer isEqual:_peerNow()];}
+- (uint16_t)limitWord:(unsigned)index{return index<TBA_WORDS&&self.limitKnown?_limit[index]:0;}
+- (NSUInteger)limitReplies{return _limitReplies;}
 - (void)finish:(NSString *)note result:(unsigned)result{
  uint8_t op=_holdOp;
  if(!op){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
  _staged=NO;_note=note;_lastResult=result;_request=0;_holdOp=0;_epoch++;void(^done)(void)=_done;_done=nil;
- if(op&&_holdEnded)_holdEnded(op,_holdPeriods,result,result==TBA_R_OK?_hold:NULL);
+ if(op==TBQ_OP_LIMIT){if(_holdEnded)_holdEnded(op,(uint16_t)(_limitTarget<<8|_limitFlags),result,result==TBA_R_OK?_limit:NULL);}
+ else if(op&&_holdEnded)_holdEnded(op,_holdPeriods,result,result==TBA_R_OK?_hold:NULL);
  if(done)done();
 }
 static double Now(void){return NSDate.date.timeIntervalSince1970;}
 - (void)cancel{if(self.busy)[self finish:TIOText(@"battery.note.canceled") result:TIOBatteryResultNoReply];}
-- (void)readAll:(void(^)(void))done{[self read:NO done:done];}
-- (void)sample:(void(^)(void))done{[self read:YES done:done];}
-- (void)read:(BOOL)interleaved done:(void(^)(void))done{
+- (void)readAll:(void(^)(void))done{[self read:NO minimum:0 done:done];}
+- (void)sample:(void(^)(void))done{[self read:YES minimum:0 done:done];}
+- (void)sample:(void(^)(void))done minimumPages:(unsigned)pages{[self read:YES minimum:pages done:done];}
+- (void)read:(BOOL)interleaved minimum:(unsigned)minimum done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  if(self.busy){if(done)done();return;}
  NSString *peer=[_peerNow() copy];
  if(!_allowed()||!peer.length){_note=TIOText(@"battery.note.connect");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
  if(self.unsupported){_note=TIOText(@"battery.note.unsupported");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
  if(![peer isEqual:_peer])_known=NO;_peer=peer;
- _pages=TIOBatteryPagesForCaps(_caps?_caps():0);_holdOp=0;_steps=0;_step=0;
+ _pages=MIN((unsigned)TBA_PAGES,MAX(TIOBatteryPagesForCaps(self.caps),minimum));_holdOp=0;_steps=0;_step=0;
  for(unsigned i=0;i<TBA_CHIPS*_pages;i++){unsigned chip=interleaved?i%TBA_CHIPS:i/_pages,page=interleaved?i/TBA_CHIPS:i%_pages;_plan[_steps++]=(uint8_t)(chip<<4|page);}
  /* A readout fills the sides on show from empty: nothing from an earlier one is shown as current. A sample fills a
     stage and shows it when it ends, so the page does not blank every few seconds while the log records. */
@@ -114,15 +149,27 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
 }
 - (void)hold:(uint16_t)periods done:(void(^)(void))done{[self holdOp:TBQ_OP_HOLD periods:periods done:done];}
 - (void)releaseHold:(void(^)(void))done{[self holdOp:TBQ_OP_RELEASE periods:0 done:done];}
+- (void)limit:(uint8_t)target flags:(uint8_t)flags done:(void(^)(void))done{
+ NSAssert(NSThread.isMainThread,@"main only");
+ if(self.busy){if(done)done();return;}
+ if(_peerNow().length&&_allowed()&&!self.limitSupported){_note=TIOText(@"battery.limit.unsupported");if(done)done();return;}
+ _limitTarget=target;_limitFlags=flags;
+ [self send:(TBQCommand){.op=TBQ_OP_LIMIT,.target=target,.flags=flags} done:done];
+}
 - (void)holdOp:(uint8_t)op periods:(uint16_t)periods done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  if(self.busy){if(done)done();return;}
  _holdPeriods=periods;
+ if(_peerNow().length&&_allowed()&&!self.holdSupported){_note=TIOText(@"battery.hold.unsupported");if(done)done();return;}
+ [self send:(TBQCommand){.op=op,.periods=periods} done:done];
+}
+/* Sends one HOLD, RELEASE or LIMIT and waits for its reply. */
+- (void)send:(TBQCommand)q done:(void(^)(void))done{
+ uint8_t op=q.op;
  NSString *peer=[_peerNow() copy];
  if(!_allowed()||!peer.length){_note=TIOText(@"battery.note.connect");if(done)done();return;}
- if(!self.holdSupported){_note=TIOText(@"battery.hold.unsupported");if(done)done();return;}
- /* The one place a hold record is encoded, and only one the glasses' own decoder accepts leaves the phone. */
- TBQCommand q={.request=Request(),.op=op,.periods=periods},verify;uint8_t raw[32],wire[74];
+ /* The one place a hold or limit record is encoded, and only one the glasses' own decoder accepts leaves the phone. */
+ q.request=Request();TBQCommand verify;uint8_t raw[32],wire[74];
  tbq_encode(raw,&q);if(!tbq_decode(raw,32,&verify)){_note=TIOText(@"battery.hold.failed");if(done)done();return;}
  tba_carrier(wire,raw,false);
  _peer=peer;_done=done?[done copy]:[^{} copy];_holdOp=op;_staged=NO;_request=q.request;_chip=0;_page=0;NSUInteger epoch=++_epoch;
@@ -151,6 +198,11 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  TBAReply r;if(!Reply(event,&r))return NO;
  if(!self.busy||![_peer isEqual:_peerNow()]||![event[@"message"][@"deviceId"]isEqual:_peer]||r.request!=(uint16_t)_request||r.chip!=_chip||r.page!=_page||r.op!=_holdOp)return YES;
  if(!_allowed()){[self cancel];return YES;}
+ if(_holdOp==TBQ_OP_LIMIT){
+  if(r.result==TBA_R_OK){memcpy(_limit,r.words,sizeof _limit);_limitKnown=YES;_limitPeer=_peer;_limitReplies++;[self finish:nil result:r.result];}
+  else [self finish:TIOText(r.result==TBA_R_BLOCKED?@"battery.hold.blocked":r.result==TBA_R_UNSAFE?@"battery.limit.unsafe":@"battery.limit.failed") result:r.result];
+  return YES;
+ }
  if(_holdOp){
   if(r.result==TBA_R_OK){memcpy(_hold,r.words,sizeof _hold);_holdKnown=YES;_holdPeer=_peer;[self finish:nil result:r.result];}
   else [self finish:TIOText(r.result==TBA_R_BLOCKED?@"battery.hold.blocked":r.result==TBA_R_UNSAFE?@"battery.hold.unsafe":@"battery.hold.failed") result:r.result];

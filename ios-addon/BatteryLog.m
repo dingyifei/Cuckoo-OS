@@ -7,6 +7,21 @@ static NSNumber *Round(double v,int decimals){double f=pow(10,decimals);return @
 static id Bit(const TIOBatterySide *s,TIOBatteryReg reg,unsigned bit){int b=TIOBatteryBit(s,reg,bit);return b<0?NSNull.null:@(b);}
 static NSString *Hex(uint16_t w){return [NSString stringWithFormat:@"%04X",w];}
 
+NSDictionary *TIOBatteryLogLimit(NSMutableDictionary *h,unsigned target,unsigned flags,unsigned result,const uint16_t *words){
+ static NSString *const why[]={@"off",@"charging",@"held",@"full_once",@"case_off",@"no_level",@"low_vcell",@"unsafe",@"no_source"};
+ static NSString *const source[]={@"none",@"usb",@"case"};
+ h[@"target"]=@(target);h[@"case"]=@((flags&TBL_F_CASE)!=0);h[@"full"]=flags&TBL_F_FULL_SET?@"set":flags&TBL_F_FULL_CLEAR?@"clear":@"none";h[@"result"]=TIOBatteryLogResult(result);
+ if(words){
+  h[@"armed_target"]=@(words[TBL_W_TARGET]);h[@"case_on"]=@((words[TBL_W_FLAGS]&1)!=0);h[@"full_in_force"]=@((words[TBL_W_FLAGS]&2)!=0);
+  h[@"held_left"]=@((words[TBL_W_HELD]&1)!=0);h[@"held_right"]=@((words[TBL_W_HELD]&2)!=0);h[@"case_told_100"]=@((words[TBL_W_HELD]&4)!=0);
+  for(unsigned c=0;c<2;c++){NSString *side=c?@"right":@"left";uint16_t level=words[TBL_W_LEVEL_LEFT+c];unsigned w=words[TBL_W_WHY_LEFT+c];
+   h[[side stringByAppendingString:@"_level_pct"]]=level==TBL_LEVEL_NONE?(id)NSNull.null:@(TIOBatteryPercent(level));
+   h[[side stringByAppendingString:@"_why"]]=w<=TBL_WHY_LAST?why[w]:@"unknown";}
+  unsigned src=words[TBL_W_SOURCE];h[@"source"]=src<=TBL_SOURCE_CASE?source[src]:@"unknown";
+ }
+ return h;
+}
+unsigned TIOBatteryLogPages(const TIOBatterySide *s){unsigned n=0;for(unsigned p=0;p<TBA_PAGES;p++)n+=s->have>>p&1;return n;}
 NSString *TIOBatteryLogResult(unsigned result){
  switch(result){case TBA_R_OK:return @"ok";case TBA_R_BLOCKED:return @"blocked";case TBA_R_INVALID:return @"invalid";case TBA_R_UNSAFE:return @"unsafe";
   case TIOBatteryResultNoReply:return @"no_reply";case TIOBatteryResultNotSent:return @"not_sent";default:return [NSString stringWithFormat:@"result_%u",result];}
@@ -55,6 +70,7 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
 @implementation TIOBatteryRecorder {
  TIOBatteryLink *_link;NSURL *_dir;NSDate *(^_clock)(void);NSFileHandle *_handle;NSUInteger _gen;BOOL _sampling;void(^_pending)(void);
  NSISO8601DateFormatter *_iso;NSString *_stopWhy;
+ unsigned _pages;NSString *_peer;   /* the start line's pages per side, and the glasses they were promised for (memory only) */
 }
 - (instancetype)initWithLink:(TIOBatteryLink *)link directory:(NSURL *)dir clock:(NSDate *(^)(void))clock{
  if((self=[super init])){
@@ -89,6 +105,7 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
  if(![NSFileManager.defaultManager createFileAtPath:url.path contents:nil attributes:nil])return NO;
  _handle=[NSFileHandle fileHandleForWritingAtPath:url.path];if(!_handle)return NO;
  _file=url;_samples=0;_lastSample=nil;_recording=YES;NSUInteger gen=++_gen;
+ _pages=TIOBatteryPagesForCaps(caps);_peer=_link.currentPeer;
  NSMutableDictionary *start=[self line:@"start"];
  [start addEntriesFromDictionary:@{@"format":@1,@"interval_s":@(_interval),@"caps":[NSString stringWithFormat:@"0x%08X",caps],@"pages":@(TIOBatteryPagesForCaps(caps)),@"registers":TIOBatteryLogRegisters()}];
  [self write:start];
@@ -116,7 +133,9 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
  NSAssert(NSThread.isMainThread,@"main only");
  if(_sampling||_link.busy)return;
  _sampling=YES;NSDate *began=_clock();NSUInteger gen=_gen;__weak typeof(self) weak=self;
- [_link sample:^{[weak sampled:began gen:gen];}];
+ /* As many pages as the start line promised, while the same glasses are connected. */
+ unsigned pages=_peer.length&&[_link.currentPeer isEqual:_peer]?_pages:0;
+ [_link sample:^{[weak sampled:began gen:gen];} minimumPages:pages];
 }
 - (void)sampled:(NSDate *)began gen:(NSUInteger)gen{
  _sampling=NO;
@@ -128,6 +147,12 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
      never logged as this sample. */
   TIOBatterySide l=[_link side:0],r=[_link side:1];
   sample[@"left"]=sent&&_link.known?TIOBatteryLogSide(&l):NSNull.null;sample[@"right"]=sent&&_link.known?TIOBatteryLogSide(&r):NSNull.null;
+  /* A readable side with fewer pages than the start line promised is never an unmarked "ok". */
+  if(sent&&_link.known&&result==TBA_R_OK){
+   unsigned nl=TIOBatteryLogPages(&l),nr=TIOBatteryLogPages(&r);
+   if(nl<_pages||nr<_pages){sample[@"result"]=@"partial";
+    sample[@"note"]=[NSString stringWithFormat:@"fewer pages than the start line: left %u of %u, right %u of %u",nl,_pages,nr,_pages];}
+  }
   _lastSample=_clock();[self write:sample];
  }
  if(!_recording&&_handle)[self close];
@@ -142,6 +167,7 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
 }
 - (void)hold:(uint8_t)op periods:(uint16_t)periods result:(unsigned)result words:(const uint16_t *)words{
  if(!_recording||!_handle)return;
+ if(op==TBQ_OP_LIMIT){[self write:TIOBatteryLogLimit([self line:@"limit"],periods>>8,periods&0xff,result,words)];return;}
  NSMutableDictionary *h=[self line:@"hold"];
  h[@"op"]=op==TBQ_OP_HOLD?@"hold":op==TBQ_OP_RELEASE?@"release":[NSString stringWithFormat:@"op_%u",op];
  h[@"periods"]=@(periods);h[@"result"]=TIOBatteryLogResult(result);

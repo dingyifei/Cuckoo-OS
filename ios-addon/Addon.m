@@ -889,6 +889,7 @@ __attribute__((constructor)) static void Load(void) {
             BOOL downloadOnly=[TIOHostProfile() isEqual:@"ios1021-download"];
             if(!downloadOnly)TIOLanguageFlagStart();
             if(!downloadOnly)TIOGlassesLockStart();
+            if(!downloadOnly)TIOChargeLimitStart();
             if(![Prefs boolForKey:@"ttsCloudRemoved"]){BOOL removed=StoreKey(@"",@"");[Prefs removeObjectForKey:@"ttsEngine"];if(removed)[Prefs setBool:YES forKey:@"ttsCloudRemoved"];} // ttsCloudRemoved: cleanup of the deleted Alibaba TTS Keychain item (account "") and engine pref; retry failed deletion next launch
             [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES,@"hubDeveloperExpanded":@NO}];
             TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);
