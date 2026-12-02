@@ -137,7 +137,7 @@ Keep the battery at 40 to 70 % for these steps. A hold at a full battery may mak
 You need:
 
 - `TURBO_INPUTS` exported in every shell. It is the folder with the toolchain, the release ZIPs and `package.env`. `scripts/turbo-gate.sh` exports it for its own stages; a direct run of `test.py` or of a test in `firmware/tests/` does not.
-- The pinned toolchain: LLVM/LLD 23.1.5 in `$TURBO_INPUTS/toolchain/llvm-bin`. It has no `llvm-objdump`, so no tool here may need one. No package manager is needed.
+- The pinned toolchain: LLVM/LLD 23.1.6 in `$TURBO_INPUTS/toolchain/llvm-bin` (since 2026-12-02; TMG10 to TMG19 were built with 23.1.5, see "Rebuild an earlier release"). It has no `llvm-objdump`, so no tool here may need one. No package manager is needed.
 - The stock ZIP of the tree's base. Get its path from `build.py --show stock-zip`; never type it by hand. For 1.0.6.11 it is a canonical ZIP of the stock members under `$TURBO_INPUTS`, made by `tools/stock_zip.py`.
 
 Build and audit:
@@ -212,7 +212,7 @@ mkdir "$D/old" && git -C "$R" archive "$TAG" firmware "firmware-research/strix-$
 python3 -I "$D/old/firmware/build.py" --stock "$D/old/firmware-research/strix-$BASE/stock/Strix-OS-$BASE-original.zip" --llvm-bin "$TC" --out "$D/old/out"
 ```
 
-The recipe works as written for `fw/tmg10` and `fw/tmg11`, with LLVM/LLD 23.1.5 (`$TURBO_INPUTS/toolchain/llvm-bin`). For `fw/tmg9`, whose pins have no `stockBase`, set `BASE=1.0.5.5` by hand and use LLVM/LLD 23.1.4 (`$TURBO_INPUTS/toolchain/llvm-23.1.4/bin`). TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, not from `firmware/`; the tag message names the folder. TMG2 does not reproduce with either toolchain; its tag note says why.
+The recipe needs the LLVM/LLD that the tag pins. `fw/tmg10` to `fw/tmg19` pin 23.1.5, which Homebrew replaced with 23.1.6 on 2026-12-01 and which is no longer on this Mac; on the owner's decision of 2026-12-02 the tree moved its pin to 23.1.6 and older tags are not rebuilt here. With 23.1.6 their own `build.py` stops at `pin mismatch: toolchain`. A `--repin` rebuild of the TMG19 sources with 23.1.6 differs from the released TMG19 ZIP only in the 32-byte build identity (`build_sha`, AP offset 0x7b8ec6..0x7b8ee5, which hashes the toolchain version among its inputs) and in `OtaFileInfo.json`, which records the AP's hashes: the compiled code is the same bytes. The released ZIPs and their hashes in `ios-addon/releases.json` stay as they are. For `fw/tmg9`, whose pins have no `stockBase`, set `BASE=1.0.5.5` by hand and use LLVM/LLD 23.1.4 (`$TURBO_INPUTS/toolchain/llvm-23.1.4/bin`). TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, not from `firmware/`; the tag message names the folder. TMG2 does not reproduce with either toolchain; its tag note says why.
 
 ## Earlier releases
 

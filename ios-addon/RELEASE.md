@@ -80,11 +80,11 @@ C28 carries two packages: TMG19, selected at every launch, and stock Strix OS 1.
 | Stock ZIP | `Strix-OS-1.0.6.11-members-canonical.zip`, 9,447,267 bytes, SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
 | Each package | 17 files: 16 payloads and `OtaFileInfo.json`. Against TMG18 only `nuttx_ap.bin` and `OtaFileInfo.json` differ. The other 14 payloads are stock 1.0.6.11, byte for byte. |
 | Audit | 34 AP patch sites, 3 BTH patch sites, 7 startup descriptors, stock cores `Strix OS 1.0.6` build 11 |
-| Toolchain | LLVM/LLD 23.1.5 |
+| Toolchain | LLVM/LLD 23.1.5 (the tree has pinned 23.1.6 since 2026-12-02; see Build) |
 | Glasses must report | Strix OS 1.0.5.12 or Strix OS 1.0.6.11 |
 | C28 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 447,895,753 bytes, SHA-256 `f7c1cdafc791817f6487cc4b3982a200ca4ea6f1f391c7b6ef2aa98acd6d77b7` |
 | C28 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,846,921 bytes, SHA-256 `2507c0c54fed495997a45d95d98e30922ef88a023cba10a77c1267452d19fc8d` |
-| Build commit | `8e850a5` (both IPAs); the ZIP rebuilds byte for byte from it |
+| Build commit | `8e850a5` (both IPAs); the ZIP rebuilds byte for byte from it with LLVM/LLD 23.1.5 |
 
 The pins are in the `c28` entry of [releases.json](releases.json) and in [firmware-pins-c28.json](firmware-pins-c28.json). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE).
 
@@ -143,6 +143,8 @@ The steps and their costs are in [Going back](OTA.md#going-back) in OTA.md.
 1. Set `TURBO_APP1021` in `$TURBO_INPUTS/package.env`.
 2. Run the gate: `bash scripts/turbo-gate.sh`.
 3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
+
+**Toolchain.** TMG19 was built with LLVM/LLD 23.1.5. Homebrew replaced it with 23.1.6 on 2026-12-01, and on the owner's decision of 2026-12-02 the tree is pinned to 23.1.6 from TMG20 on; earlier tags are not rebuilt here. Rebuilt with 23.1.6, the TMG19 sources give a ZIP that differs from the released one (SHA-256 `fd1c35d73989a68190791a5ba52a33051c5a02c726ea2f26cb6c641a2c1e3f3f` instead of `10da1fda…`) only in the 32-byte build identity at AP offset 0x7b8ec6 (it hashes the toolchain version) and in `OtaFileInfo.json`, which records the AP's hashes. The released TMG19 ZIP, its hash in `releases.json` and the phone's checks of it are unchanged.
 
 ### Flash
 

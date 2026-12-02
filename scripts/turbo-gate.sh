@@ -399,13 +399,26 @@ fw_reproduce_stage() {
   printf 'tag %s\nzip %s\n' "$tag" "$(basename "${zips[0]}")"
   printf 'sha256 %s\n' "$(shasum -a 256 "${zips[0]}" | cut -d' ' -f1)"
 }
+# The newest released tag's pinned compiler, when it is not the one in $TC: that tag cannot be rebuilt here (its build.py
+# stops at "pin mismatch: toolchain"). Since 2026-12-02 the tree pins LLVM 23.1.6 while fw/tmg10..fw/tmg19 pin 23.1.5,
+# which is no longer installed (owner: older versions are not rebuilt). Prints nothing when the compilers agree.
+fw_reproduce_toolchain_gap() {
+  local tag pinned have
+  tag=$(git -C "$REPO" tag --merged HEAD --list 'fw/tmg*' --sort=-version:refname | head -n 1) || return 0
+  [[ -n $tag ]] || return 0
+  pinned=$(git -C "$REPO" show "$tag":firmware/build-inputs.json | python3 -I -c 'import json,sys;print(json.load(sys.stdin).get("toolchain",{}).get("clang",""))') || return 0
+  have=$("$TC/clang" --version 2>/dev/null | head -n 1)
+  [[ -z $pinned || $pinned == "$have" ]] || printf '%s pins "%s"; the toolchain here is "%s"' "$tag" "$pinned" "$have"
+}
 if [[ $firmware_only == 1 ]]; then
   stage fw-rebase fw_rebase_stage
   stage fw-layout fw_layout_stage
   stage fw-build fw_build_stage
   stage fw-audit fw_audit_stage
   stage fw-tests fw_tests_stage
-  stage fw-reproduce fw_reproduce_stage
+  gap=$(fw_reproduce_toolchain_gap)
+  if [[ -n $gap ]]; then report skip fw-reproduce "$gap"; printf 'fw-reproduce: SKIP (%s)\n' "$gap"
+  else stage fw-reproduce fw_reproduce_stage; fi
   stage source-audit source_audit_stage
   for name in private build symbols pins test package-test host1021 preview; do report skip "$name" '--firmware-only'; done
   active=finish
