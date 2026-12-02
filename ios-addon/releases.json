@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN, is built on stock 1.0.6.11 and is built only for the 1.0.21 full host (1021-full). With exactly one release, a build that names none (no TIO_RELEASE, no --release) is that release. A release lists its packages: the first is a TMG build and is selected at every launch; a second one, labelled STOCK-<base>, is the base's stock package, which the owner can pick in the flash wizard instead. C29 is the only release configuration (a candidate, not a published release): it carries TMG19 and stock 1.0.6.11, flashes either from the 1.0.21 full host, and accepts glasses on 1.0.5.12 (TMG11) or 1.0.6.11 for both.",
+  "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN, is built on stock 1.0.6.11 and is built only for the 1.0.21 full host (1021-full). With exactly one release, a build that names none (no TIO_RELEASE, no --release) is that release. A release lists its packages: the first is a TMG build and is selected at every launch; a second one, labelled STOCK-<base>, is the base's stock package, which the owner can pick in the flash wizard instead. C30 is the only release configuration (a candidate, not a published release): it carries TMG20 and stock 1.0.6.11, flashes either from the 1.0.21 full host, and accepts glasses on 1.0.5.12 (TMG11) or 1.0.6.11 for both.",
   "releases": {
-    "c29": {
-      "builds": "C29: flashes TMG19 (TMG18 with the PIN lock, the head-motion hook and the battery readout, plus the measurement charge hold and the charge-control registers) or stock 1.0.6.11, picked in the wizard, from the 1.0.21 full host",
+    "c30": {
+      "builds": "C30: flashes TMG20 (TMG19 with the PIN lock, the head-motion hook, the battery readout and the measurement charge hold, plus the automatic charge limit and the charge-step registers) or stock 1.0.6.11, picked in the wizard, from the 1.0.21 full host",
       "hosts": ["1021-full"],
       "stockBase": "1.0.6.11",
       "packages": [
         {
-          "label": "TMG19",
+          "label": "TMG20",
           "zip": {
-            "input": "tmg19/StrixOS-1.0.6.11-TurboIO-TMG19-CANDIDATE-NOT-APPROVED.zip",
-            "bytes": 9565064,
-            "sha256": "10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc"
+            "input": "tmg20/StrixOS-1.0.6.11-TurboIO-TMG20-CANDIDATE-NOT-APPROVED.zip",
+            "bytes": 9566841,
+            "sha256": "e39148d479f212612eefb76b746ab3c324ab5a4937751025be9cb599e50847b6"
           },
           "acceptCurrent": ["1.0.5.12", "1.0.6.11"]
         },

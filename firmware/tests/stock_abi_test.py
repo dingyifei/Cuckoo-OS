@@ -91,9 +91,13 @@ def expected(spec):
     assert listed and listed[0]==r['newSHA256'],'unreviewed changed ABI range %s on %s'%(r['new'],t['to'])
   ranges=[(int(r['new'],16),r['bytes'],r['newSHA256']) for r in t['stockAbiRanges']]
   rows={r['role']:r for r in t['edits']}
-  # Edits added on this base: exactly the table's reviewed addEdits (format 2), each an entry trampoline whose before
-  # is the same on both bases; every earlier edit must still be a row.
-  reviewed_add=(t.get('provenance',{}).get('reviewed',{}).get('universe',{}).get('addEdits',{})) if two else {}
+  # Edits added on this base: exactly the table's reviewed addEdits and then its addCallSites (format 2). An entry
+  # trampoline's before is the same on both bases; a call site's before is a BL on both (its new target is the callee's
+  # new address, which rebase_derive.py and rebase_independent_test.py check from the images). Every earlier edit must
+  # still be a row.
+  universe=t.get('provenance',{}).get('reviewed',{}).get('universe',{}) if two else {}
+  call_sites=dict(universe.get('addCallSites',{}))
+  reviewed_add={**universe.get('addEdits',{}),**call_sites}
   added=[r for r in t['edits'] if r['role'] not in {e['role'] for e in edits}]
   assert len(t['edits'])==len(rows) and all(e['role'] in rows for e in edits),'%s to %s edits'%(t['from'],t['to'])
   assert [r['role'] for r in added]==list(reviewed_add),'%s to %s: added edits %s are not the reviewed addEdits %s'%(t['from'],t['to'],[r['role'] for r in added],list(reviewed_add))
@@ -124,7 +128,12 @@ def expected(spec):
    mapped.append(n)
   for r in added:
    a=reviewed_add[r['role']]
-   assert (r['oldAddress'],r['newAddress'],r['oldBefore'],r['newBefore'],r['kind'],r['newPad'])==(a['old'],a['new'],a['before'],a['before'],a['kind'],0),'added edit %s is not its reviewed entry'%r['role']
+   if r['role'] in call_sites:
+    nb=bytes.fromhex(r['newBefore']);h1,h2=int.from_bytes(nb[:2],'little'),int.from_bytes(nb[2:4],'little')
+    assert r['role'].startswith('Call site ') and len(nb)==4 and h1>>11==0b11110 and h2>>14==0b11 and h2>>12&1,'call site %s: newBefore %s is not a BL'%(r['role'],r['newBefore'])
+    assert (r['oldAddress'],r['newAddress'],r['oldBefore'],r['kind'],r['newPad'])==(a['old'],a['new'],a['before'],'bl',0),'added call site %s is not its reviewed entry'%r['role']
+   else:
+    assert (r['oldAddress'],r['newAddress'],r['oldBefore'],r['newBefore'],r['kind'],r['newPad'])==(a['old'],a['new'],a['before'],a['before'],a['kind'],0),'added edit %s is not its reviewed entry'%r['role']
    mapped.append({'offset':r['newOffset'],'address':r['newAddress'],'before':r['newBefore'],'role':r['role'],'kind':r['kind'],'target':a['target'],'pad':r['newPad']})
   edits,at=mapped,t['to']
  assert at==base,'stock base %r has no rebase column'%base
