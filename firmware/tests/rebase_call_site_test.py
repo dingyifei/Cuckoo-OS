@@ -11,9 +11,15 @@ windows and the masked signature), never read from the table. Each tool's check 
   - refuse a site whose old bytes are not a BL (the instruction before it), and a before that differs from the image;
   - refuse a new image where the site's masked window occurs zero times (a byte of the window changed) or twice (the
     window copied elsewhere);
-  - refuse a new site that is not the derived one (the next instruction).
+  - refuse a new site that is not the derived one (the next instruction);
+  - refuse a new BL retargeted to another function with the window unchanged (only the new-side callee check catches it);
+  - refuse an old image where the site's window occurs twice (only the old-image uniqueness check catches it).
+Each refusal must name the check that refuses it (a regex per tool), and the two cases above must be refused by that
+check alone, so removing it would let them through. It also checks that the site is an instruction start in both
+images: a linear Thumb decode from every even address 16 to 512 bytes before it lands on it.
 The images are changed in memory only."""
 import importlib.util
+import re
 import struct
 import sys
 from pathlib import Path
@@ -51,6 +57,30 @@ def main():
             raw[va - ind.FLASH:va - ind.FLASH + len(data)] = data
         return bytes(raw)
 
+    def bl(pc, target):
+        """A T4 BL at pc to target (written here from the ARM ARM, checked by the independent tool's decoder)."""
+        off = target - (pc + 4)
+        assert -(1 << 24) <= off < (1 << 24) and not off & 1
+        s = 1 if off < 0 else 0
+        i1, i2 = (off >> 23) & 1, (off >> 22) & 1
+        j1, j2 = (1 - i1) ^ s, (1 - i2) ^ s
+        h1 = 0xf000 | s << 10 | (off >> 12) & 0x3ff
+        h2 = 0xd000 | j1 << 13 | j2 << 11 | (off >> 1) & 0x7ff
+        return struct.pack('<HH', h1, h2)
+
+    # The site is an instruction start in both images: a linear decode from any even address 16 to 512 bytes back
+    # (32-bit when the first halfword's top five bits are 0b11101, 0b11110 or 0b11111) lands on it.
+    for img, site in ((old, at), (new, nat)):
+        missed = []
+        for back in range(16, 514, 2):
+            pc = site - back
+            while pc < site:
+                pc += 4 if img.h(pc) >> 11 in (0x1d, 0x1e, 0x1f) else 2
+            if pc != site:
+                missed.append(back)
+        assert not missed, 'a linear decode from %d of 249 start points before %s steps over it' % (len(missed), hex(site))
+    print('instruction start: a linear decode from each of 249 start points 16..512 bytes back lands on %s (old) and %s (new)' % (hex(at), hex(nat)))
+
     # the instruction before the site: whole and not a BL (checked here, so the case keeps meaning something)
     prev = at - 4
     assert ind.branch(old, prev) is None and not ind.branch(old, at - 2), 'the probe needs a non-BL 4 bytes before the site'
@@ -64,33 +94,50 @@ def main():
     flip = bytes([new.raw[after - ind.FLASH] ^ 0x40])
     window = new.raw[nat + lo - ind.FLASH:nat + hi - ind.FLASH]
     elsewhere = nat + lo + 0x40000
+    old_window = old.raw[at + lo - ind.FLASH:at + hi - ind.FLASH]
+    old_elsewhere = at + lo + 0x40000
+    retarget = bl(nat, wrong_new & ~1)
+    rb = ind.branch(ind.Image(changed(new, [(nat, retarget)]), key[1]), nat)
+    assert rb and rb[0] == 'bl' and rb[1] == wrong_new & ~1, 'the retargeted BL does not decode to the wrong callee: %r' % (rb,)
+    # (label, mutation, expected: None = holds; else (derive regex, independent regex, alone)). alone: that reason must
+    # be the only one, so the check named is the one that refuses the case.
     cases = [
-        ('the real site', dict(), True),
-        ('a wrong callee', dict(callee=(wrong_old, wrong_new)), False),
-        ('old bytes that are not a BL', dict(site=(prev, prev_before)), False),
-        ('a before that differs from the old image', dict(before='%08x' % (int(before, 16) ^ 1)), False),
-        ('a window that occurs zero times in the new image', dict(new=[(after, flip)]), False),
-        ('a window that occurs twice in the new image', dict(new=[(elsewhere, window)]), False),
-        ('a new site that is not the derived one', dict(nat=nat + 4), False),
+        ('the real site', dict(), None),
+        ('a wrong callee', dict(callee=(wrong_old, wrong_new)), (r'^the old before at \S+ is a BL to \S+, not to the callee', r'^the old BL at \S+ goes to \S+, not to the callee', False)),
+        ('old bytes that are not a BL', dict(site=(prev, prev_before)), (r'^the old before at \S+ \(\w+\) is not a BL', r'^the old site \S+ is not a BL', False)),
+        ('a before that differs from the old image', dict(before='%08x' % (int(before, 16) ^ 1)), (r'^the old image holds \w+ at \S+, not the before', r'^the old image does not hold', False)),
+        ('a window that occurs zero times in the new image', dict(new=[(after, flip)]), (r'occurs 0 times in the new image', r'occurs 0 times in the new image', False)),
+        ('a window that occurs twice in the new image', dict(new=[(elsewhere, window)]), (r'occurs 2 times in the new image', r'occurs 2 times in the new image', False)),
+        ('a new site that is not the derived one', dict(nat=nat + 4), (r'occurs 1 times in the new image \(\S+\), not once at', r'occurs 1 times in the new image \(\S+\), not once at', False)),
+        ('a new BL to another function, window unchanged', dict(new=[(nat, retarget)]), (r'^the new bytes at \S+ is a BL to \S+, not to the callee', r'^the new BL at \S+ goes to \S+, not to the callee', True)),
+        ('a window that occurs twice in the old image', dict(old=[(old_elsewhere, old_window)]), (r'occurs 2 times in the old image', r'occurs 2 times in the old image', True)),
     ]
-    assert len(window) == hi - lo >= 16
+    assert len(window) == hi - lo >= 16 and len(old_window) == hi - lo
     fails = []
     for label, m, ok in cases:
         o_at, o_before = m.get('site', (at, before))
         c_old, c_new = m.get('callee', (callee_old, callee_new))
         o_before = m.get('before', o_before)
         img = ind.Image(changed(new, m['new']), key[1]) if 'new' in m else new
+        oimg = ind.Image(changed(old, m['old']), key[0]) if 'old' in m else old
         n_at = m.get('nat', nat)
-        got_ind = ind.call_site_check(old, img, o_at, n_at, o_before, c_old, c_new)
-        got_der = der.call_site_check(old.raw, img.raw, o_at, n_at, bytes.fromhex(o_before), c_old, c_new)
-        for tool, got in (('independent', got_ind), ('derive', got_der)):
+        got_ind = ind.call_site_check(oimg, img, o_at, n_at, o_before, c_old, c_new)
+        got_der = der.call_site_check(oimg.raw, img.raw, o_at, n_at, bytes.fromhex(o_before), c_old, c_new)
+        for tool, got, want in (('independent', got_ind, ok and ok[1]), ('derive', got_der, ok and ok[0])):
             print('%-12s %-50s %s' % (tool, label, 'holds' if not got else 'refused: ' + '; '.join(got)))
-            if (not got) != ok:
-                fails.append('%s: %s %s' % (tool, label, 'was refused' if ok else 'was not refused'))
+            if ok is None:
+                if got:
+                    fails.append('%s: %s was refused' % (tool, label))
+                continue
+            named = [r for r in got if re.search(want, r)]
+            if not named:
+                fails.append('%s: %s was %s, not by the check matching %r' % (tool, label, 'refused' if got else 'not refused', want))
+            elif ok[2] and len(got) != 1:
+                fails.append('%s: %s was refused by %d checks, expected the named one alone' % (tool, label, len(got)))
     if fails:
         print('FAIL\n  ' + '\n  '.join(fails))
         return 1
-    print('rebase call-site rule PASS: both tools hold the real site and refuse each of %d mutations' % (len(cases) - 1))
+    print('rebase call-site rule PASS: the site is an instruction start in both images; both tools hold the real site and refuse each of %d mutations by the check named for it (the new-side callee and old-image uniqueness checks alone)' % (len(cases) - 1))
     return 0
 
 

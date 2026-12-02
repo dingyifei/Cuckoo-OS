@@ -169,7 +169,8 @@ if only is None or 'tmg4-host' in only:
     run('tmg4-cjk',['python3','-I',FW/'tools/check_cjk.py',FW])
     run('tmg10-stock-base',['python3','-I',FW/'tests/stock_base_test.py'])   # labels from stockBase, mixed cores refused, tree on one base
     run('tmg10-rebase-independent',['python3','-I',FW/'tests/rebase_independent_test.py'])   # every rebased address re-derived without the table (exports fw/tmg9)
-    run('tmg20-rebase-call-site',['python3','-I',FW/'tests/rebase_call_site_test.py'])   # both rebase tools refuse each call-site mutation
+    run('tmg20-rebase-call-site',['python3','-I',FW/'tests/rebase_call_site_test.py'])   # both rebase tools refuse each call-site mutation, each by the check named for it; the site is an instruction start
+    run('tmg20-rebase-propose',['python3','-I',FW/'tests/rebase_propose_test.py'])   # the committed table reproduces byte for byte; without addCallSites only the call-site rows differ
     run('tmg10-render-idle',['python3','-I',FW/'tests/render_idle_host_test.py','--out',out/'tmg10-render-idle'])
     groups.append('tmg4-host');print('tmg4-host: PASS')
 else:skip('tmg4-host','not selected by --only')
