@@ -25,6 +25,84 @@ def _thin(data):
     return data
 
 
+LC_SYMTAB = 0x2
+LC_DYLD_INFO = 0x22
+LC_DYLD_INFO_ONLY = 0x80000022
+LC_DYLD_EXPORTS_TRIE = 0x80000033
+N_STAB = 0xe0
+N_EXT = 0x01
+
+
+def _uleb(data, at):
+    value = shift = 0
+    while True:
+        byte = data[at]
+        at += 1
+        value |= (byte & 0x7f) << shift
+        shift += 7
+        if not byte & 0x80:
+            return value, at
+
+
+def _trie_names(data, start, size):
+    """Every exported name in a dyld export trie (terminal nodes), as llvm-nm adds them."""
+    names, stack, seen = set(), [(0, b'')], set()
+    while stack:
+        node, prefix = stack.pop()
+        if node in seen or not 0 <= node < size:
+            raise ValueError('malformed export trie')
+        seen.add(node)
+        at = start + node
+        terminal, at = _uleb(data, at)
+        if terminal:
+            names.add(prefix.decode('utf-8', 'surrogateescape'))
+        at += terminal
+        children = data[at]
+        at += 1
+        for _ in range(children):
+            end = data.index(b'\0', at)
+            edge = data[at:end]
+            child, at = _uleb(data, end + 1)
+            stack.append((child, prefix + edge))
+    return names
+
+
+def external_symbols(path):
+    """The names `nm -g` lists for the arm64 slice: every symbol table entry with N_EXT set that is not a debug (stab)
+    entry, defined or undefined, plus every name in the dyld export trie (llvm-nm adds exports the symbol table lacks).
+    Reads the image directly; nm takes about 50 s on the 1.0.21 Runner."""
+    with open(path, 'rb') as stream:
+        data = _thin(stream.read())
+    magic, cpu, _sub, _ftype, ncmds, _size = struct.unpack_from('<IiiIII', data, 0)
+    if magic != MH_MAGIC_64 or cpu != CPU_TYPE_ARM64:
+        raise ValueError('not a thin arm64 Mach-O')
+    names, symtab, at = set(), False, 32
+    for _ in range(ncmds):
+        cmd, size = struct.unpack_from('<II', data, at)
+        if cmd == LC_SYMTAB:
+            symtab = True
+            symoff, nsyms, stroff, strsize = struct.unpack_from('<IIII', data, at + 8)
+            for i in range(nsyms):
+                strx, ntype = struct.unpack_from('<IB', data, symoff + 16 * i)
+                if ntype & N_EXT and not ntype & N_STAB:
+                    if not 0 <= strx < strsize:
+                        raise ValueError('symbol name offset outside the string table')
+                    start = stroff + strx
+                    names.add(data[start:data.index(b'\0', start)].decode('utf-8', 'surrogateescape'))
+        elif cmd == LC_DYLD_EXPORTS_TRIE:
+            off, tsize = struct.unpack_from('<II', data, at + 8)
+            if tsize:
+                names |= _trie_names(data, off, tsize)
+        elif cmd in (LC_DYLD_INFO, LC_DYLD_INFO_ONLY):
+            off, tsize = struct.unpack_from('<II', data, at + 40)
+            if tsize:
+                names |= _trie_names(data, off, tsize)
+        at += size
+    if not symtab:
+        raise ValueError('no LC_SYMTAB')
+    return names
+
+
 class Image:
     def __init__(self, data):
         self.data = _thin(data)

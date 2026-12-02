@@ -266,13 +266,33 @@ def refuse_emulator_only(name, spec, build=None, tree_spec=None, tree_label=None
             raise ValueError(name + ': this is the ZIP of an emuOnly tree')
 
 
+# build.core_identity scans each core image with a regex (about 40 ms a call), and phone_pins_test calls it hundreds of
+# times on the same few images. It is a pure function of the build module, the base and the three core images, so a
+# result is kept by exactly those: the module object itself (a planted build.py is another key) and the image bytes,
+# which the dict compares byte for byte, not by a digest. A failure is never kept; a hit returns a copy.
+_CORE_IDENTITY = {}
+
+
+def core_identity(build, payloads, base):
+    cores = getattr(build, 'CORES', None)
+    images = tuple(payloads.get(name) for name in cores) if isinstance(cores, dict) else None
+    if images is None or not all(type(image) is bytes for image in images):
+        return build.core_identity(payloads, base)
+    key = (build, base, images)
+    if key not in _CORE_IDENTITY:
+        if len(_CORE_IDENTITY) >= 32:
+            _CORE_IDENTITY.clear()
+        _CORE_IDENTITY[key] = build.core_identity(payloads, base)
+    return dict(_CORE_IDENTITY[key])
+
+
 def refuse_other_base(name, raw, base, build):
     """The ZIP's own bytes must be a build on its stock base: the base's package shape, and AP, APC1 and BTH each
     reporting that base (build.core_identity). This catches an emulator-only ZIP that no longer matches any name,
     label or tree record, such as an older candidate. It needs no stock ZIP."""
     try:
         manifest_data, payloads = read_archive(raw, base)
-        build.core_identity(payloads, base)
+        core_identity(build, payloads, base)
     except (ValueError, AssertionError, KeyError, zipfile.BadZipFile) as error:
         raise ValueError(name + ': the ZIP is not a build on stock ' + base + ': ' + str(error)) from error
     return manifest_data, payloads
@@ -327,7 +347,7 @@ def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=Non
     if kind == 'TMG' and payloads['nuttx_ap.bin'] == stock_payloads['nuttx_ap.bin']:
         raise ValueError(name + ': ' + spec['firmware'] + ' carries the stock ' + base + ' AP; a TMG package must be a TMG build')
     # Never mix cores, and the base in releases.json is the one the ZIP's own cores report.
-    if build.core_identity(payloads, base) != build.core_identity(stock_payloads, base):
+    if core_identity(build, payloads, base) != core_identity(build, stock_payloads, base):
         raise ValueError(name + ': cores differ from stock ' + base)
     if kind == 'TMG' and spec['firmware'] == tree_label and (spec['zip']['sha256'] != tree_spec['archive']['sha256'] or base != tree_spec['stockBase']):
         raise ValueError(name + ': ' + tree_label + ' is the tree label but this is not the ZIP in build-inputs.json')

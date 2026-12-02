@@ -176,6 +176,28 @@ def token(value):
     return re.compile(r'(?<![0-9A-Za-z_])' + re.escape(value) + r'(?![0-9A-Za-z_])', re.I)
 
 
+# token(v).findall(text) counts the runs of TOKEN_RUN characters that equal v ignoring case, whenever v is made only of
+# hex digits, x and _: a match must start and end at a run's edges, since every character of v is in the run class.
+# The class is compiled with re.I as in token(), so the same characters count as run characters (for example U+017F
+# folds to s). Counting the runs of a file once replaces one regex pass over it per value; other values use token().
+TOKEN_RUN = re.compile(r'[0-9A-Za-z_]+', re.I)
+HEX_WORD = re.compile(r'[0-9a-fA-FxX_]+')
+
+
+def token_counts(text):
+    counts = {}
+    for run in TOKEN_RUN.findall(text):
+        key = run.lower()
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def count_token(value, text, counts):
+    if HEX_WORD.fullmatch(value):
+        return counts.get(value.lower(), 0)
+    return len(token(value).findall(text))
+
+
 def column(table, base):
     """'old' or 'new' for a stock base named in the table."""
     if base == table['from']:
@@ -242,11 +264,12 @@ def problems(fw, table, base):
     if module != [table['moduleVA'][col]]:
         out.append('link.ld module start %s' % module)
     texts = {q.relative_to(fw).as_posix(): t for q, t in scanned_files(fw)}
+    counts = {path: token_counts(text) for path, text in texts.items()}
     for v in table['values']:
-        good, stale = token(v[col]), token(v[other(col)])
+        good, stale = v[col], v[other(col)]
         for path, text in texts.items():
-            n_good = len(good.findall(text))
-            n_stale = 0 if v['old'].lower() == v['new'].lower() else len(stale.findall(text))   # an unchanged value is not stale
+            n_good = count_token(good, text, counts[path])
+            n_stale = 0 if v['old'].lower() == v['new'].lower() else count_token(stale, text, counts[path])   # an unchanged value is not stale
             expect = sites(v).get(path, 0)
             if n_stale:
                 out.append('%s: %d stale %s (%s, %s value)' % (path, n_stale, v[other(col)], v['name'], other(col)))

@@ -12,7 +12,7 @@ check would leave that hook off. Each selector must also still appear in the
 addon source file named in the row, so a hook added or renamed there without a
 row here fails too.
 """
-import importlib.util, subprocess, sys
+import importlib.util, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -108,9 +108,9 @@ def main():
                 setter = tables[R].get((cls, '-', 'set' + field[0].upper() + field[1:] + ':'))
                 assert getter and parse(getter)[0] == t, f'{app.name}: {cls}.{field} getter {getter!r}'
                 assert setter and parse(setter) == ('v', ['@', ':', t]), f'{app.name}: {cls}.{field} setter {setter!r}'
-        symbols = subprocess.run(['nm', '-g', str(app / R)], capture_output=True, text=True, check=True).stdout
+        symbols = objc.external_symbols(str(app / R))   # the names `nm -g` lists, read from the symbol table
         for symbol, _source in SWIFT_SYMBOLS:
-            assert any(line.split()[-1:] == [symbol] for line in symbols.splitlines()), f'{app.name}: missing {symbol}'
+            assert symbol in symbols, f'{app.name}: missing {symbol}'
         count = len(rows) + sum(2 * len(f) for f in WRAPPER_FIELDS.values()) + len(SWIFT_SYMBOLS)
         print(f'PASS {app}: {count} host methods, wrapper fields and symbols with the expected encodings')
 

@@ -994,10 +994,14 @@ def unreferenced(fw, built, headers, spec):
     syms = re.findall(r'^\s*(\w+)\s*=\s*0x[0-9a-fA-F]+\s*;', link, re.M)
     texts = [(fw / rel).read_text(errors='replace') for rel in list(built) + list(headers)]
     targets = {e.get('target') for e in spec['edits'] if e.get('target')}
+    # A symbol is a \w+ run (the pattern above), so \bS\b finds it in a text exactly when S is one of the text's
+    # maximal \w+ runs: one pass per text instead of one search per symbol and text.
+    words = set()
+    for x in texts:
+        words.update(re.findall(r'\w+', x))
     out = []
     for s in dict.fromkeys(syms):
-        w = re.compile(r'\b' + re.escape(s) + r'\b')
-        if s not in targets and not any(w.search(x) for x in texts):
+        if s not in targets and s not in words:
             out.append(s)
     return out, syms
 
@@ -1022,9 +1026,9 @@ def direct_headers(fw, rel, raw, headers):
     return out
 
 
-def included_headers(fw, rel, raws, headers):
+def included_headers(fw, rel, raws, headers, memo=None):
     """Every in-scope header that `rel` sees: its includes followed transitively, plus the forced include and its
-    includes."""
+    includes. memo: direct_headers results by file, valid for one check() call (same raws, headers and tree)."""
     seen, queue = [], [rel] + ([FORCED_INCLUDE] if FORCED_INCLUDE in raws else [])
     while queue:
         cur = queue.pop(0)
@@ -1032,7 +1036,13 @@ def included_headers(fw, rel, raws, headers):
             if cur in seen:
                 continue
             seen.append(cur)
-        queue += [h for h in direct_headers(fw, cur, raws[cur], headers) if h not in seen and h != rel]
+        if memo is None:
+            direct = direct_headers(fw, cur, raws[cur], headers)
+        elif cur in memo:
+            direct = memo[cur]
+        else:
+            direct = memo[cur] = direct_headers(fw, cur, raws[cur], headers)
+        queue += [h for h in direct if h not in seen and h != rel]
     return seen
 
 
@@ -1087,13 +1097,14 @@ def check(fw, table):
     for rel in headers:
         header_helpers[rel] = find_helpers(strip_parens(blank_c(raws[rel])))
     hits, stale = [], []
+    include_memo = {}
     for rel in built + tests + headers:
         raw = raws[rel]
         if rel.endswith('.S'):
             hits += scan_asm(rel, raw)
             continue
         hm = {}
-        for h in included_headers(fw, rel, raws, headers):
+        for h in included_headers(fw, rel, raws, headers, include_memo):
             for k, v in header_helpers[h].items():
                 hm.setdefault(k, set()).update(v)
         for k, v in find_helpers(strip_parens(blank_c(raw))).items():
