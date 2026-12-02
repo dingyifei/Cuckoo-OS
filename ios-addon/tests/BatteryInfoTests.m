@@ -47,7 +47,8 @@ static void Scaling(void){
  assert(!TIOBatteryVoltRange(0x00ff,NULL,NULL)&&TIOBatteryTempRange(0x2df6,NULL,NULL));
  /* The slot enum follows the table: every name maps to its register. */
  static const uint16_t expect[TIOBatRegCount]={0x06,0x1a,0x1c,0x1b,0x05,0x10,0x23,0x17,0x35,0x07,0x11,0x20,0x14,0xbe,0x08,0x09,0x0a,0x1a4,0x1a5,0x1a8,0x1a9,0x1ab,0x1ac,0x1ad,0x1af,0x1b3,0x1c7,0x1d7,
-  0xab,TBA_NONE,TBA_NONE,TBA_NONE,0x00,0x0b,0x28,0x2a,0x61,0xa3,0xaf,0xd9,0xf1,0xfb,0xdb,0x1d,0x1cc,0x1e4,0x1b5,0x1c1};
+  0xab,TBA_NONE,TBA_NONE,TBA_NONE,0x00,0x0b,0x28,0x2a,0x61,0xa3,0xaf,0xd9,0xf1,0xfb,0xdb,0x1d,0x1cc,0x1e4,0x1b5,0x1c1,
+  0x1c2,0x1c4,0x1c5,0x1ce,0x1cd,0x1cf,0x1cb,0x19c};
  for(unsigned r=0;r<TIOBatRegCount;r++){assert(tba_regs[r/TBA_WORDS][r%TBA_WORDS]==expect[r]&&(expect[r]==TBA_NONE?!TIOBatteryRegName((TIOBatteryReg)r):TIOBatteryRegName((TIOBatteryReg)r).length>0));}
  assert(!TIOBatteryRegName(TIOBatRegCount)&&TIOBatRegCount==TBA_PAGES*TBA_WORDS);
  /* Charge targets: stock's USB profile 4530 mV (0x11b2 -> (4530 x 64 + 2) / 5 = 57984) and 72 mA (x 12.8 = 921). */
@@ -63,7 +64,9 @@ static void Caps(void){
  assert(!TIOBatteryCapsSupported(TD_CAPS_TMG13)&&!TIOBatteryCapsSupported(0));
  assert(TD_CAP_BATTERY_HOLD==(1u<<13)&&TD_CAPS_TMG19==(TD_CAPS_TMG18|TD_CAP_BATTERY_HOLD));
  assert(TIOBatteryHoldCapsSupported(TD_CAPS_TMG19)&&!TIOBatteryHoldCapsSupported(TD_CAPS_TMG18)&&!TIOBatteryHoldCapsSupported(TD_CAP_BATTERY_HOLD));
- assert(TIOBatteryPagesForCaps(TD_CAPS_TMG19)==6&&TIOBatteryPagesForCaps(TD_CAPS_TMG18)==4&&TIOBatteryPagesForCaps(0)==4);
+ assert(TIOBatteryPagesForCaps(TD_CAPS_TMG20)==7&&TIOBatteryPagesForCaps(TD_CAPS_TMG19)==6&&TIOBatteryPagesForCaps(TD_CAPS_TMG18)==4&&TIOBatteryPagesForCaps(0)==4);
+ /* TMG20 page 6: the charge steps' NV configuration, named for the raw section and the log. */
+ assert(TBA_PAGES==7&&TIOBatRegCount==56&&[TIOBatteryRegName(TIOBatNChgCfg0) isEqual:@"nChgCfg0"]&&[TIOBatteryRegName(TIOBatNRSense) isEqual:@"nRSense"]&&tba_regs[6][7]==0x19c);
  assert(TIOBatteryHoldPeriods[0]==20&&TIOBatteryHoldPeriods[1]==120&&TIOBatteryHoldPeriods[2]==TBH_CAP_PERIODS);
 }
 
@@ -110,7 +113,7 @@ static void ReadAll(void){@autoreleasepool{
  for(unsigned chip=0;chip<2;chip++){
   TIOBatterySide s=[f.link side:chip];assert(s.have==0x3f&&TIOBatterySideHasValues(&s)&&!TIOBatterySideUnreadable(&s));
   for(unsigned r=0;r<TIOBatRegCount;r++){uint16_t w;uint16_t reg=tba_regs[r/TBA_WORDS][r%TBA_WORDS];
-   if(reg==TBA_NONE){assert(!TIOBatteryWord(&s,(TIOBatteryReg)r,&w));continue;}
+   if(reg==TBA_NONE||r/TBA_WORDS>=6){assert(!TIOBatteryWord(&s,(TIOBatteryReg)r,&w));continue;}   /* page 6 is TMG20's */
    assert(TIOBatteryWord(&s,(TIOBatteryReg)r,&w)&&w==(uint16_t)((chip?0x7000:0x3000)|reg));}
   assert(!TIOBatteryWord(&s,TIOBatRegCount,NULL));
  }
@@ -119,13 +122,17 @@ static void ReadAll(void){@autoreleasepool{
  /* A second readout starts empty and reads everything again. A dead right chip: the firmware ends each page at the
     first failed read and the phone asks only its page 0, so 7 commands and one read on that side. */
  unsigned reads=f->g.reads;f->g.rightDead=YES;[f.link readAll:f.cb];assert(f.done==2&&f.wires.count==19&&f->g.reads==reads+45+1&&f.link.lastResult==TBA_R_OK&&!f.link.note);
- TIOBatterySide r=[f.link side:1],l=[f.link side:0];assert(r.have==0x3f&&TIOBatterySideUnreadable(&r)&&!TIOBatterySideHasValues(&r)&&TIOBatterySideHasValues(&l));
+ TIOBatterySide r=[f.link side:1],l=[f.link side:0];assert(r.have==0x7f&&TIOBatterySideUnreadable(&r)&&!TIOBatterySideHasValues(&r)&&TIOBatterySideHasValues(&l));
  uint16_t w;assert(!TIOBatteryWord(&r,TIOBatRepSOC,&w));
  {uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[18].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==1&&q.page==0);}
  /* A dead left chip: its page 0 only, then all of the right. */
  f->g.rightDead=NO;f->g.leftDead=YES;[f.link readAll:f.cb];assert(f.done==3&&f.wires.count==26);
  l=[f.link side:0];r=[f.link side:1];assert(TIOBatterySideUnreadable(&l)&&r.have==0x3f&&TIOBatterySideHasValues(&r));
  {uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[20].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==1&&q.page==0);}
+ /* TMG20 glasses: 7 pages per side, 53 registers per side, page 6 the charge steps' NV words. */
+ {Fixture *t=[Fixture new];t.caps=TD_CAPS_TMG20;[t.link readAll:t.cb];assert(t.wires.count==14&&t->g.reads==106&&t.link.lastResult==TBA_R_OK);
+  for(unsigned i=0;i<14;i++){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(t.wires[i].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==i/7&&q.page==i%7);}
+  TIOBatterySide s=[t.link side:1];uint16_t v;assert(s.have==0x7f&&TIOBatteryWord(&s,TIOBatNStepCurr,&v)&&v==(0x7000|0x1c4)&&TIOBatteryWord(&s,TIOBatNRSense,&v)&&v==(0x7000|0x19c));}
  /* TMG18 glasses (no hold bit): pages 0..3 only, and page 3's Config2 slot (TMG19) is simply not read. */
  {Fixture *t=[Fixture new];t.caps=TD_CAPS_TMG18;[t.link readAll:t.cb];assert(t.wires.count==8&&!t.link.holdSupported);
   for(unsigned i=0;i<8;i++){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(t.wires[i].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==i/4&&q.page==i%4);}
@@ -210,31 +217,39 @@ static void Limit(void){@autoreleasepool{
  assert(!TIOBatteryLimitWireTarget(100)&&!TIOBatteryLimitWireTarget(82)&&!TIOBatteryLimitWireTarget(55)&&!TIOBatteryLimitWireTarget(0)&&!TIOBatteryLimitWireTarget(1000));
  /* The level the glasses show, from the stock formula: 80 from 19407 (75.8 % chip), 100 from 0x5f00 (95 % chip). */
  assert(TIOBatteryShownLevel(19407)==80&&TIOBatteryShownLevel(19406)==79&&TIOBatteryShownLevel(0x5f00)==100&&TIOBatteryShownLevel(0x5eff)==99&&TIOBatteryShownLevel(0)==1);
- /* The phone's setting: off and "also in the case" until changed; only a choice is stored; damage reads as the default. */
+ /* The phone's setting: off, not chosen and the report off until changed; only a choice is stored; damage reads as the
+    default and as not chosen. */
  {NSString *suite=@"org.turboio.addon.battery.test";[[NSUserDefaults new] removePersistentDomainForName:suite];NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];
-  TIOChargeLimitSetting *st=[[TIOChargeLimitSetting alloc]initWithDefaults:d];assert(st.shown==TIOBatteryLimitDefault&&st.inCase);
-  /* Off until the owner chooses: the first connect sends "off". */
-  TBQCommand q=[st commandWithFull:0];assert(TIOBatteryLimitDefault==TIOBatteryLimitOff&&q.op==TBQ_OP_LIMIT&&!q.target&&q.flags==TBL_F_CASE);
-  st.shown=80;q=[st commandWithFull:0];assert(q.target==80&&q.flags==TBL_F_CASE);
-  st.shown=65;st.inCase=NO;assert(st.shown==65&&!st.inCase);st.shown=82;assert(st.shown==65);
+  TIOChargeLimitSetting *st=[[TIOChargeLimitSetting alloc]initWithDefaults:d];assert(st.shown==TIOBatteryLimitDefault&&!st.reportFull&&!st.chosen);
+  /* Off until the owner chooses (owner, 2026-12-02): nothing is armed, and the page sends only a QUERY before a choice. */
+  TBQCommand q=[st commandWithFull:0];assert(TIOBatteryLimitDefault==TIOBatteryLimitOff&&q.op==TBQ_OP_LIMIT&&!q.target&&!q.flags);
+  st.shown=80;assert(st.chosen);q=[st commandWithFull:0];assert(q.target==80&&!q.flags);
+  st.reportFull=YES;q=[st commandWithFull:0];assert(q.flags==TBL_F_REPORT);
+  st.shown=65;st.reportFull=NO;assert(st.shown==65&&!st.reportFull);st.shown=82;assert(st.shown==65);
   q=[st commandWithFull:1];assert(q.target==65&&q.flags==TBL_F_FULL_SET);q=[st commandWithFull:-1];assert(q.flags==TBL_F_FULL_CLEAR);
-  st.shown=100;q=[st commandWithFull:0];assert(!q.target);
-  [d setObject:@"80" forKey:@"chargeLimitShown"];assert(st.shown==TIOBatteryLimitDefault);[d setObject:@77 forKey:@"chargeLimitShown"];assert(st.shown==TIOBatteryLimitDefault);
+  st.shown=100;q=[st commandWithFull:0];assert(!q.target&&st.chosen);   /* off chosen: sent, so glasses armed before are turned off */
+  [d setObject:@"80" forKey:@"chargeLimitShown"];assert(st.shown==TIOBatteryLimitDefault&&!st.chosen);[d setObject:@77 forKey:@"chargeLimitShown"];assert(st.shown==TIOBatteryLimitDefault&&!st.chosen);
   [[NSUserDefaults new] removePersistentDomainForName:suite];}
  /* LIMIT through the firmware's own service: one command, OK, the glasses' state and the status words. */
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;__block unsigned ended=0,endedOp=0,endedArg=0;f.link.holdEnded=^(uint8_t op,uint16_t arg,unsigned result,const uint16_t *words){ended++;endedOp=op;endedArg=arg;assert(result==TBA_R_OK&&words&&words[TBL_W_TARGET]==80);};
   assert(f.link.limitSupported&&!f.link.limitKnown&&!f.link.limitReplies);
-  [f.link limit:80 flags:TBL_F_CASE done:f.cb];assert(f.done==1&&!f.link.busy&&f.wires.count==1&&f->g.reads==0&&f.link.lastResult==TBA_R_OK&&!f.link.note);
-  {uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[0].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.op==TBQ_OP_LIMIT&&q.target==80&&q.flags==TBL_F_CASE);}
-  assert(f->g.hold.limit.target==80&&f->g.hold.limit.case_on&&f.link.limitKnown&&f.link.limitReplies==1);
-  assert([f.link limitWord:TBL_W_TARGET]==80&&[f.link limitWord:TBL_W_FLAGS]==1&&![f.link limitWord:TBL_W_HELD]&&[f.link limitWord:TBL_W_WHY_LEFT]==TBL_WHY_NO_SOURCE&&[f.link limitWord:TBL_W_LEVEL_LEFT]==TBL_LEVEL_NONE);
-  assert(ended==1&&endedOp==TBQ_OP_LIMIT&&endedArg==(80<<8|TBL_F_CASE));
+  [f.link limit:80 flags:TBL_F_REPORT done:f.cb];assert(f.done==1&&!f.link.busy&&f.wires.count==1&&f->g.reads==0&&f.link.lastResult==TBA_R_OK&&!f.link.note);
+  {uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[0].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.op==TBQ_OP_LIMIT&&q.target==80&&q.flags==TBL_F_REPORT);}
+  assert(f->g.hold.limit.target==80&&f->g.hold.limit.report_on&&f.link.limitKnown&&f.link.limitReplies==1);
+  assert([f.link limitWord:TBL_W_TARGET]==80&&[f.link limitWord:TBL_W_FLAGS]==1&&[f.link limitWord:TBL_W_HELD]==(TBL_ASKED_NEVER<<8)&&[f.link limitWord:TBL_W_WHY_LEFT]==TBL_WHY_NO_SOURCE&&[f.link limitWord:TBL_W_LEVEL_LEFT]==TBL_LEVEL_NONE);
+  assert(ended==1&&endedOp==TBQ_OP_LIMIT&&endedArg==(80<<8|TBL_F_REPORT));
   /* A full charge asked for, and off. */
   f.link.holdEnded=nil;
-  [f.link limit:80 flags:TBL_F_CASE|TBL_F_FULL_SET done:f.cb];assert(f.done==2&&([f.link limitWord:TBL_W_FLAGS]&2)&&(f->g.hold.limit.fo_req&1));
+  [f.link limit:80 flags:TBL_F_REPORT|TBL_F_FULL_SET done:f.cb];assert(f.done==2&&([f.link limitWord:TBL_W_FLAGS]&2)&&(f->g.hold.limit.fo_req&1));
   [f.link limit:0 flags:0 done:f.cb];assert(f.done==3&&!f->g.hold.limit.target&&![f.link limitWord:TBL_W_TARGET]&&[f.link limitWord:TBL_W_WHY_LEFT]==TBL_WHY_OFF&&f.link.limitReplies==3);
-  /* A readout after a limit reply still works; another peer does not see these glasses' limit state. */
-  [f.link readAll:f.cb];assert(f.wires.count==15&&f.link.lastResult==TBA_R_OK);
+  /* A QUERY: the status, nothing set; the charger's last request shows (age in seconds, the byte answered, the type). */
+  [f.link limit:80 flags:0 done:f.cb];f->g.hold.limit.report_at=(uint32_t)f->g.ticks-12*10000u;f->g.hold.limit.report_byte=80;
+  [f.link limit:0 flags:TBL_F_QUERY done:f.cb];assert(f.done==5&&f->g.hold.limit.target==80&&[f.link limitWord:TBL_W_TARGET]==80&&f.link.limitReplies==5);
+  assert(TIOBatteryLimitAskedSeconds([f.link limitWord:TBL_W_HELD])==12&&TIOBatteryLimitAnswer([f.link limitWord:TBL_W_SOURCE])==80&&TIOBatteryLimitSource([f.link limitWord:TBL_W_SOURCE])==TBL_SOURCE_NONE);
+  assert(TIOBatteryLimitAskedSeconds(TBL_ASKED_NEVER<<8)==-1&&TIOBatteryLimitAnswer(TBL_ANSWER_NONE<<8|2)==-1&&TIOBatteryLimitSource(TBL_ANSWER_NONE<<8|2)==TBL_SOURCE_BOX&&TIOBatteryLimitSource(3)==TBL_SOURCE_NONE);
+  [f.link limit:0 flags:0 done:f.cb];
+  /* A readout after a limit reply still works (7 pages per side on TMG20); another peer does not see these glasses' limit state. */
+  NSUInteger w0=f.wires.count;[f.link readAll:f.cb];assert(f.wires.count==w0+14&&f.link.lastResult==TBA_R_OK);
   f.peer=@"glasses-other";assert(!f.link.limitKnown&&![f.link limitWord:TBL_W_FLAGS]);}
  /* Refused: the gate (BLOCKED, and the glasses turn the limit off), Config2 (UNSAFE, nothing changes). */
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:80 flags:0 done:f.cb];f->g.blocked=YES;
@@ -247,17 +262,21 @@ static void Limit(void){@autoreleasepool{
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.peer=@"";[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count);}
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.allowed=NO;[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count&&[f.link.note isEqual:TIOText(@"battery.note.connect")]);}
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:82 flags:0 done:f.cb];assert(f.done==1&&!f.wires.count);
-  [f.link limit:80 flags:TBL_F_FULL_SET|TBL_F_FULL_CLEAR done:f.cb];assert(f.done==2&&!f.wires.count);}
+  [f.link limit:80 flags:TBL_F_FULL_SET|TBL_F_FULL_CLEAR done:f.cb];assert(f.done==2&&!f.wires.count);
+  [f.link limit:80 flags:TBL_F_QUERY done:f.cb];assert(f.done==3&&!f.wires.count);}   /* a QUERY carries no target */
  /* Busy: a limit asked for during a readout is not sent, and the reply count says so. */
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.mute=YES;[f.link readAll:f.cb];[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&f.wires.count==1&&!f.link.limitReplies);[f.link cancel];}
  /* A reply with another op is not ours. */
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.wrongOp=YES;[f.link limit:80 flags:0 done:f.cb];WaitIdle(f.link);assert(f.done==1&&!f.link.limitKnown&&f.link.lastResult==TIOBatteryResultNoReply);}
  /* The log's limit line. */
- {uint16_t w[TBA_WORDS]={80,3,7,19407,TBL_LEVEL_NONE,TBL_WHY_HELD,TBL_WHY_NO_SOURCE,TBL_SOURCE_CASE};
-  NSDictionary *h=TIOBatteryLogLimit([NSMutableDictionary new],80,TBL_F_CASE|TBL_F_FULL_SET,TBA_R_OK,w);
-  assert([h[@"target"] isEqual:@80]&&[h[@"case"] isEqual:@YES]&&[h[@"full"] isEqual:@"set"]&&[h[@"result"] isEqual:@"ok"]&&[h[@"armed_target"] isEqual:@80]);
-  assert([h[@"full_in_force"] isEqual:@YES]&&[h[@"held_left"] isEqual:@YES]&&[h[@"case_told_100"] isEqual:@YES]&&[h[@"left_why"] isEqual:@"held"]&&[h[@"right_why"] isEqual:@"no_source"]);
-  assert(Near([h[@"left_level_pct"] doubleValue],19407/256.0)&&h[@"right_level_pct"]==NSNull.null&&[h[@"source"] isEqual:@"case"]);
+ {uint16_t w[TBA_WORDS]={80,3,7|5u<<8,19407,TBL_LEVEL_NONE,TBL_WHY_HELD,TBL_WHY_NO_SOURCE,TBL_SOURCE_BOX|100u<<8};
+  NSDictionary *h=TIOBatteryLogLimit([NSMutableDictionary new],80,TBL_F_REPORT|TBL_F_FULL_SET,TBA_R_OK,w);
+  assert([h[@"query"] isEqual:@NO]&&[h[@"target"] isEqual:@80]&&[h[@"report"] isEqual:@YES]&&[h[@"full"] isEqual:@"set"]&&[h[@"result"] isEqual:@"ok"]&&[h[@"armed_target"] isEqual:@80]);
+  assert([h[@"full_in_force"] isEqual:@YES]&&[h[@"held_left"] isEqual:@YES]&&[h[@"would_answer_100"] isEqual:@YES]&&[h[@"left_why"] isEqual:@"held"]&&[h[@"right_why"] isEqual:@"no_source"]);
+  assert(Near([h[@"left_level_pct"] doubleValue],19407/256.0)&&h[@"right_level_pct"]==NSNull.null&&[h[@"source"] isEqual:@"box"]);
+  assert([h[@"report_on"] isEqual:@YES]&&[h[@"charger_asked_s"] isEqual:@5]&&[h[@"charger_answer_pct"] isEqual:@100]);
+  w[TBL_W_HELD]=TBL_ASKED_NEVER<<8;w[TBL_W_SOURCE]=TBL_ANSWER_NONE<<8;h=TIOBatteryLogLimit([NSMutableDictionary new],0,TBL_F_QUERY,TBA_R_OK,w);
+  assert([h[@"query"] isEqual:@YES]&&h[@"charger_asked_s"]==NSNull.null&&h[@"charger_answer_pct"]==NSNull.null&&[h[@"source"] isEqual:@"none"]);
   h=TIOBatteryLogLimit([NSMutableDictionary new],0,0,TBA_R_UNSAFE,NULL);assert([h[@"result"] isEqual:@"unsafe"]&&!h[@"armed_target"]&&[h[@"full"] isEqual:@"none"]);}
 }}
 static void Strings(void){
@@ -271,15 +290,17 @@ static void Strings(void){
  for(unsigned i=0;i<=TBH_END_LAST;i++){NSString *k=[NSString stringWithFormat:@"battery.hold.reason.%u",i];assert(![TIOText(k) isEqual:k]);}
  /* C30: every reason a side gives, and the limit texts with their arguments. */
  for(unsigned i=0;i<=TBL_WHY_LAST;i++){NSString *k=[NSString stringWithFormat:@"battery.limit.why.%u",i];assert(![TIOText(k) isEqual:k]);}
- for(NSString *key in @[@"battery.header.limit",@"battery.footer.limit",@"battery.row.limitTarget",@"battery.row.limitCase",@"battery.row.limitStatus",@"battery.row.limitSides",
+ for(NSString *key in @[@"battery.header.limit",@"battery.footer.limit",@"battery.row.limitTarget",@"battery.row.limitReport",@"battery.row.limitCharger",@"battery.row.limitStatus",@"battery.row.limitSides",
    @"battery.row.limitFull",@"battery.row.limitFullCancel",@"battery.limit.choiceOff",@"battery.limit.status.unknown",@"battery.limit.status.off",@"battery.limit.status.full",
-   @"battery.limit.status.idle",@"battery.limit.status.caseOff",@"battery.limit.status.released",@"battery.limit.unsupported",@"battery.limit.unsafe",@"battery.limit.failed"]){
+   @"battery.limit.status.idle",@"battery.limit.status.released",@"battery.limit.source.0",@"battery.limit.source.1",@"battery.limit.source.2",@"battery.limit.unsupported",@"battery.limit.unsafe",@"battery.limit.failed"]){
   NSString *t=TIOText(key);assert(t.length&&![t isEqual:key]&&![t containsString:@"%@"]);
  }
- for(NSString *key in @[@"battery.limit.status.held",@"battery.limit.status.heldCase",@"battery.limit.status.charging"]){
+ for(NSString *key in @[@"battery.limit.status.held",@"battery.limit.status.heldReport",@"battery.limit.status.charging"]){
   NSString *t=[NSString stringWithFormat:TIOText(key),@"80%"];assert([t containsString:@"80%"]&&![t containsString:@"%@"]);}
  for(NSString *key in @[@"battery.limit.left",@"battery.limit.right"]){NSString *t=[NSString stringWithFormat:TIOText(key),@"held",@"80%"];assert([t containsString:@"held"]&&[t containsString:@"80%"]);}
  assert([TIOText(@"battery.limit.choiceOff") containsString:@"100"]);
+ {NSString *t=[NSString stringWithFormat:TIOText(@"battery.limit.charger.asked"),@"USB",@"12",@"80%"];assert([t containsString:@"USB"]&&[t containsString:@"12"]&&[t containsString:@"80%"]&&![t containsString:@"%@"]);
+  t=[NSString stringWithFormat:TIOText(@"battery.limit.charger.never"),@"USB"];assert([t containsString:@"USB"]&&![t containsString:@"%@"]);}
 }
 
 static TBQCommand Wire(NSData *d){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(d.bytes,d.length,raw,false)&&tbq_decode(raw,32,&q));return q;}
@@ -331,7 +352,7 @@ static void Log(void){@autoreleasepool{
  assert([pages[3][@"words"][5] isEqual:NSNull.null]&&[pages[3][@"valid"] isEqual:@"1F"]&&[pages[5][@"sent"] doubleValue]>0);
  /* A side with nothing read: every value null, no pages. */
  {TIOBatterySide z={0};NSDictionary *e=TIOBatteryLogSide(&z);assert([e[@"level_pct"] isEqual:NSNull.null]&&[e[@"chgs"] isEqual:NSNull.null]&&[e[@"pages"] count]==0);}
- NSArray *regs=TIOBatteryLogRegisters();assert(regs.count==6&&[regs[0][0] isEqual:@"0x006 RepSOC"]&&[regs[3][5] isEqual:NSNull.null]&&[regs[5][3] isEqual:@"0x01D AvgCurrent"]);
+ NSArray *regs=TIOBatteryLogRegisters();assert(regs.count==7&&[regs[6][7] isEqual:@"0x19C nRSense"]&&[regs[0][0] isEqual:@"0x006 RepSOC"]&&[regs[3][5] isEqual:NSNull.null]&&[regs[5][3] isEqual:@"0x01D AvgCurrent"]);
  assert([TIOBatteryLogResult(TBA_R_OK) isEqual:@"ok"]&&[TIOBatteryLogResult(TIOBatteryResultNotSent) isEqual:@"not_sent"]&&[TIOBatteryLogResult(TBA_R_UNSAFE) isEqual:@"unsafe"]);
  /* The recorder: start, samples, a hold, stop, in one file. */
  NSURL *dir=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"battery-log-test-%u",arc4random()]]];
@@ -349,7 +370,7 @@ static void Log(void){@autoreleasepool{
  NSArray<NSDictionary *> *lines=Lines(rec.file);NSArray *types=[lines valueForKey:@"type"];
  assert([types isEqual:(@[@"start",@"sample",@"hold",@"sample",@"sample",@"sample",@"stop"])]);
  NSString *caps=[NSString stringWithFormat:@"0x%08X",TD_CAPS_TMG19];
- assert([lines[0][@"format"] isEqual:@1]&&[lines[0][@"caps"] isEqual:caps]&&[lines[0][@"pages"] isEqual:@6]&&[lines[0][@"registers"] count]==6);
+ assert([lines[0][@"format"] isEqual:@1]&&[lines[0][@"caps"] isEqual:caps]&&[lines[0][@"pages"] isEqual:@6]&&[lines[0][@"registers"] count]==7);
  assert([lines[1][@"n"] isEqual:@1]&&[lines[1][@"result"] isEqual:@"ok"]&&[lines[1][@"left"][@"level_pct"] isEqual:@48.02]&&[lines[1][@"right"][@"pages"] count]==6&&[lines[1][@"t"] doubleValue]>1764633600);
  assert([lines[2][@"op"] isEqual:@"hold"]&&[lines[2][@"periods"] isEqual:@20]&&[lines[2][@"result"] isEqual:@"ok"]&&[lines[2][@"active"] isEqual:@1]&&[lines[2][@"reason_text"] isEqual:@"none"]);
  assert([lines[3][@"result"] isEqual:@"no_reply"]);
@@ -382,6 +403,21 @@ static void Log(void){@autoreleasepool{
  /* A link without bits from another peer: the remembered ones do not carry over. */
  {Fixture *h=[Fixture new];assert(h.link.caps==TD_CAPS_TMG19);h.caps=0;h.peer=@"glasses-new";assert(!h.link.caps);h.peer=@"glasses-19";assert(h.link.caps==TD_CAPS_TMG19);}
  assert(TIOBatteryLogPages(&(TIOBatterySide){.have=0x0f})==4&&TIOBatteryLogPages(&(TIOBatterySide){.have=0x3f})==6);
+ /* C30, TMG20 glasses: 7 pages, and the limit's status from a QUERY (which changes nothing) inside each sample line; the
+    query writes no line of its own. TMG19 samples carry no limit key. */
+ assert(!lines[1][@"limit"]);
+ {Fixture *k=[Fixture new];k.caps=TD_CAPS_TMG20;TIOBatteryRecorder *r2=[[TIOBatteryRecorder alloc]initWithLink:k.link directory:dir clock:now];
+  [k.link limit:80 flags:0 done:k.cb];k->g.hold.limit.report_at=(uint32_t)k->g.ticks-3*10000u;k->g.hold.limit.report_byte=79;
+  assert([r2 startWithCaps:k.link.caps]&&r2.samples==1&&k.wires.count==1+14+1&&k->g.hold.limit.target==80);
+  TBQCommand q=Wire(k.wires.lastObject);assert(q.op==TBQ_OP_LIMIT&&q.flags==TBL_F_QUERY&&!q.target);
+  /* Pages the glasses refuse: the sample says so, and no query follows. */
+  k->g.blocked=YES;[r2 sampleNow];k->g.blocked=NO;
+  [r2 stop:@"switch"];NSArray<NSDictionary *> *x=Lines(r2.file);
+  assert([[x valueForKey:@"type"] isEqual:(@[@"start",@"sample",@"sample",@"stop"])]&&[x[0][@"pages"] isEqual:@7]&&[x[1][@"left"][@"pages"] count]==7&&[x[1][@"result"] isEqual:@"ok"]);
+  NSDictionary *lim=x[1][@"limit"];
+  assert([lim[@"query"] isEqual:@YES]&&[lim[@"result"] isEqual:@"ok"]&&[lim[@"armed_target"] isEqual:@80]&&[lim[@"charger_asked_s"] isEqual:@3]&&[lim[@"charger_answer_pct"] isEqual:@79]);
+  assert([x[2][@"result"] isEqual:@"blocked"]&&!x[2][@"limit"]&&k.wires.count==1+14+1+1);   /* refused pages: no query after them */
+ }
  /* Old files go: at most keepFiles remain. */
  rec.keepFiles=2;for(unsigned i=0;i<3;i++){clock+=2;assert([rec startWithCaps:TD_CAPS_TMG19]);[rec stop:@"switch"];}
  NSArray *files=[NSFileManager.defaultManager contentsOfDirectoryAtPath:dir.path error:nil];assert(files.count==2);
@@ -389,5 +425,5 @@ static void Log(void){@autoreleasepool{
 }}
 int main(void){@autoreleasepool{
  Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();
- puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14 and LIMIT through the firmware's service (setting, choices, refusals, busy, log line); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked");
+ puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals, busy, log line); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines");
 }return 0;}

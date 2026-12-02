@@ -30,7 +30,9 @@ NSString *TIOBatteryRegName(TIOBatteryReg reg){
   @"MaxMinCurr",@"nCycles",@"nFullCapNom",@"nBattStatus",@"nFullCapRep",@"nMaxMinCurr",@"nMaxMinVolt",@"nMaxMinTemp",
   @"nTimerH",@"nDesignCap",@"nPackCfg",@"nProtCfg",@"Config2",nil,nil,nil,
   @"Status",@"Config",@"ChargingCurrent",@"ChargingVoltage",@"CommStat",@"ChgStat",@"ProtAlrt",@"ProtStatus",
-  @"HProtCfg2",@"VFOCV",@"PCKP",@"AvgCurrent",@"nVChgCfg1",@"nChgCfg2",@"nFullCfg",@"nIChgTerm"};
+  @"HProtCfg2",@"VFOCV",@"PCKP",@"AvgCurrent",@"nVChgCfg1",@"nChgCfg2",@"nFullCfg",@"nIChgTerm",
+  @"nChgCfg0",@"nStepCurr",@"nStepVolt",@"nIChgCfg1",@"nVChgCfg2",@"nIChgCfg2",@"nChgCfg1",@"nRSense"};
+ _Static_assert(TIOBatRegCount==TBA_PAGES*TBA_WORDS,"one name per slot of tba_regs");
  return reg<TIOBatRegCount?names[reg]:nil;
 }
 BOOL TIOBatteryWord(const TIOBatterySide *s,TIOBatteryReg reg,uint16_t *out){
@@ -42,8 +44,11 @@ BOOL TIOBatterySideHasValues(const TIOBatterySide *s){if(!s)return NO;for(unsign
 BOOL TIOBatterySideUnreadable(const TIOBatterySide *s){return s&&s->have==(1u<<TBA_PAGES)-1&&!TIOBatterySideHasValues(s);}
 BOOL TIOBatteryCapsSupported(uint32_t caps){return (caps&TD_CAP_BATTERY_INFO)!=0;}
 BOOL TIOBatteryHoldCapsSupported(uint32_t caps){return TIOBatteryCapsSupported(caps)&&(caps&TD_CAP_BATTERY_HOLD)!=0;}
-unsigned TIOBatteryPagesForCaps(uint32_t caps){return TIOBatteryHoldCapsSupported(caps)?TBA_PAGES:4;}
 BOOL TIOBatteryLimitCapsSupported(uint32_t caps){return TIOBatteryHoldCapsSupported(caps)&&(caps&TD_CAP_BATTERY_LIMIT)!=0;}
+unsigned TIOBatteryPagesForCaps(uint32_t caps){return TIOBatteryLimitCapsSupported(caps)?TBA_PAGES:TIOBatteryHoldCapsSupported(caps)?6:4;}
+int TIOBatteryLimitAskedSeconds(uint16_t w){unsigned s=w>>8;return s==TBL_ASKED_NEVER?-1:(int)s;}
+int TIOBatteryLimitAnswer(uint16_t w){unsigned a=w>>8;return a<=100?(int)a:-1;}
+unsigned TIOBatteryLimitSource(uint16_t w){unsigned s=w&0xff;return s<=TBL_SOURCE_BOX?s:TBL_SOURCE_NONE;}
 const uint8_t TIOBatteryLimitChoices[TIOBatteryLimitChoiceCount]={60,65,70,75,80,85,90,95,TIOBatteryLimitOff};
 uint8_t TIOBatteryLimitWireTarget(unsigned shown){return shown!=TIOBatteryLimitOff&&shown&&tbl_target_valid(shown)?(uint8_t)shown:0;}
 unsigned TIOBatteryShownLevel(uint16_t raw){return raw>=0x5f00?100u:1u+99u*raw/0x5f00u;}
@@ -55,10 +60,12 @@ unsigned TIOBatteryShownLevel(uint16_t raw){return raw>=0x5f00?100u:1u+99u*raw/0
  return TIOBatteryLimitDefault;
 }
 - (void)setShown:(unsigned)shown{for(unsigned i=0;i<TIOBatteryLimitChoiceCount;i++)if(TIOBatteryLimitChoices[i]==shown){[_defaults setObject:@(shown) forKey:@"chargeLimitShown"];return;}}
-- (BOOL)inCase{id v=[_defaults objectForKey:@"chargeLimitInCase"];return [v isKindOfClass:NSNumber.class]?[v boolValue]:YES;}
-- (void)setInCase:(BOOL)inCase{[_defaults setBool:inCase forKey:@"chargeLimitInCase"];}
+- (BOOL)chosen{id v=[_defaults objectForKey:@"chargeLimitShown"];if(![v isKindOfClass:NSNumber.class])return NO;
+ for(unsigned i=0;i<TIOBatteryLimitChoiceCount;i++)if(TIOBatteryLimitChoices[i]==[v unsignedIntValue])return YES;return NO;}
+- (BOOL)reportFull{id v=[_defaults objectForKey:@"chargeLimitReportFull"];return [v isKindOfClass:NSNumber.class]?[v boolValue]:NO;}
+- (void)setReportFull:(BOOL)on{[_defaults setBool:on forKey:@"chargeLimitReportFull"];}
 - (TBQCommand)commandWithFull:(int)full{
- return (TBQCommand){.op=TBQ_OP_LIMIT,.target=TIOBatteryLimitWireTarget(self.shown),.flags=(uint8_t)((self.inCase?TBL_F_CASE:0)|(full>0?TBL_F_FULL_SET:full<0?TBL_F_FULL_CLEAR:0))};
+ return (TBQCommand){.op=TBQ_OP_LIMIT,.target=TIOBatteryLimitWireTarget(self.shown),.flags=(uint8_t)((self.reportFull?TBL_F_REPORT:0)|(full>0?TBL_F_FULL_SET:full<0?TBL_F_FULL_CLEAR:0))};
 }
 @end
 int TIOBatteryBit(const TIOBatterySide *s,TIOBatteryReg reg,unsigned bit){uint16_t w;return bit<16&&TIOBatteryWord(s,reg,&w)?(int)(w>>bit&1):-1;}

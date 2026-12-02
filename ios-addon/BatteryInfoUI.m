@@ -43,13 +43,15 @@ static TIOChargeLimitSetting *Setting(void){
 static NSString *const TIOChargeLimitChanged=@"TIOChargeLimitChanged";
 static NSString *ArmedPeer;   /* the peer whose glasses answered the current setting */
 /* Sends the setting (full: +1 ask for a full charge, -1 cancel it, 0 neither) once the link is free of a log sample;
-   done(YES) when the glasses answered OK just now. */
+   done(YES) when the glasses answered OK just now. Before the owner has chosen a level, only a QUERY goes out (the
+   status, nothing set): the limit stays as the glasses have it, off after every restart. */
 static void LimitSend(TIOBatteryLink *link,TIOBatteryRecorder *recorder,TIOChargeLimitSetting *setting,int full,void(^done)(BOOL ok)){
  [recorder whenIdle:^{
-  NSUInteger before=link.limitReplies;NSString *peer=[TIOProtocolDevice() copy];TBQCommand q=[setting commandWithFull:full];
+  NSUInteger before=link.limitReplies;NSString *peer=[TIOProtocolDevice() copy];
+  BOOL query=!setting.chosen&&!full;TBQCommand q=query?(TBQCommand){.op=TBQ_OP_LIMIT,.flags=TBL_F_QUERY}:[setting commandWithFull:full];
   [link limit:q.target flags:q.flags done:^{
    BOOL ok=link.limitReplies>before&&link.lastResult==TBA_R_OK;
-   if(ok&&!full&&peer.length)ArmedPeer=peer;
+   if(ok&&!full&&!query&&peer.length)ArmedPeer=peer;
    [NSNotificationCenter.defaultCenter postNotificationName:TIOChargeLimitChanged object:nil];
    if(done)done(ok);}];
  }];
@@ -67,7 +69,7 @@ static void Arm(NSTimeInterval after){
  });
 }
 static void ArmAttempt(NSString *peer,NSUInteger mine,unsigned left){
- if(!Link().limitSupported||[ArmedPeer isEqual:peer])return;
+ if(!Setting().chosen||!Link().limitSupported||[ArmedPeer isEqual:peer])return;   /* nothing to send before a level is chosen */
  LimitSend(Link(),Recorder(),Setting(),0,^(BOOL ok){
   if(ok||!left||mine!=ArmEpoch)return;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(mine==ArmEpoch&&[TIOProtocolDevice() isEqual:peer])ArmAttempt(peer,mine,left-1);});
@@ -95,13 +97,13 @@ typedef NS_ENUM(NSInteger,TIOBatteryRow){RowCycles,RowCapacity,RowLevel,RowVolta
  /* C29: the battery log */
  RowLogRecord,RowLogStatus,RowLogShare,
  /* C30: the charge limit */
- RowLimitTarget,RowLimitCase,RowLimitStatus,RowLimitSides,RowLimitFull};
+ RowLimitTarget,RowLimitReport,RowLimitStatus,RowLimitSides,RowLimitCharger,RowLimitFull};
 static NSString *const RowNames[]={@"cycles",@"capacity",@"level",@"voltage",@"current",@"temperature",@"time",@"voltage-range",@"temperature-range",@"raw-toggle",@"raw",
  @"avg-current",@"par-en",@"block-dis",@"chg-wdt",@"charge-fet",@"block-chg",@"hold-status",@"hold-ended",@"hold-10s",@"hold-60s",@"hold-10m",@"hold-release",@"log-record",@"log-status",@"log-share",
- @"target",@"case",@"status",@"sides",@"full"};
+ @"target",@"report",@"status",@"sides",@"charger",@"full"};
 static NSString *const RowText[]={@"battery.row.cycles",@"battery.row.capacity",@"battery.row.level",@"battery.row.voltage",@"battery.row.current",@"battery.row.temperature",@"battery.row.time",@"battery.row.voltageRange",@"battery.row.temperatureRange",@"battery.row.showRaw",@"battery.header.raw",
  @"battery.row.avgCurrent",@"battery.row.parEn",@"battery.row.blockDis",@"battery.row.chgWdt",@"battery.row.chargeFet",@"battery.row.blockChg",@"battery.row.holdStatus",@"battery.row.holdEnded",@"battery.row.hold10s",@"battery.row.hold60s",@"battery.row.hold10m",@"battery.row.holdRelease",@"battery.row.logRecord",@"battery.row.logStatus",@"battery.row.logShare",
- @"battery.row.limitTarget",@"battery.row.limitCase",@"battery.row.limitStatus",@"battery.row.limitSides",@"battery.row.limitFull"};
+ @"battery.row.limitTarget",@"battery.row.limitReport",@"battery.row.limitStatus",@"battery.row.limitSides",@"battery.row.limitCharger",@"battery.row.limitFull"};
 static NSString *Bit(const TIOBatterySide *s,TIOBatteryReg reg,unsigned bit,NSString *one,NSString *zero){int b=TIOBatteryBit(s,reg,bit);return b<0?nil:TIOText(b?one:zero);}
 /* Numbers in the user's locale. */
 static NSString *Num(double v,int decimals){return [NSString localizedStringWithFormat:@"%.*f",decimals,v];}
@@ -159,10 +161,9 @@ static NSString *LimitStatus(TIOBatteryLink *l){
  if(!target)return TIOText(@"battery.limit.status.off");
  if(flags&2)return TIOText(@"battery.limit.status.full");
  NSString *t=Fmt(@"battery.value.percent",Num(target,0));
- if((held&3)==3)return Fmt(held&4?@"battery.limit.status.heldCase":@"battery.limit.status.held",t);
+ if((held&3)==3)return Fmt(held&4?@"battery.limit.status.heldReport":@"battery.limit.status.held",t);
  if(wl==TBL_WHY_NO_SOURCE&&wr==TBL_WHY_NO_SOURCE)return TIOText(@"battery.limit.status.idle");
  if(wl==TBL_WHY_CHARGING||wr==TBL_WHY_CHARGING||held)return Fmt(@"battery.limit.status.charging",t);
- if(wl==TBL_WHY_CASE_OFF||wr==TBL_WHY_CASE_OFF)return TIOText(@"battery.limit.status.caseOff");
  return TIOText(@"battery.limit.status.released");
 }
 /* Each side: why, and the level the glasses would show for that side alone. */
@@ -174,6 +175,18 @@ static NSString *LimitSides(TIOBatteryLink *l){
   NSString *v=level==TBL_LEVEL_NONE?@"—":Fmt(@"battery.value.percent",Num(TIOBatteryShownLevel(level),0));
   [parts addObject:Fmt(c?@"battery.limit.right":@"battery.limit.left",w,v)];}
  return [parts componentsJoinedByString:@"\n"];
+}
+
+/* The charger: its type, and when it last asked the glasses for their level and what it was told (the device check of
+   whether the case or the clip asks at all). */
+static NSString *LimitCharger(TIOBatteryLink *l){
+ if(!l.limitKnown)return nil;
+ uint16_t held=[l limitWord:TBL_W_HELD],src=[l limitWord:TBL_W_SOURCE];
+ NSString *type=TIOText([NSString stringWithFormat:@"battery.limit.source.%u",TIOBatteryLimitSource(src)]);
+ int asked=TIOBatteryLimitAskedSeconds(held),answer=TIOBatteryLimitAnswer(src);
+ if(asked<0||answer<0)return Fmt(@"battery.limit.charger.never",type);
+ NSString *age=asked>=(int)TBL_ASKED_LONG?[Num(TBL_ASKED_LONG,0) stringByAppendingString:@"+"]:Num(asked,0);
+ return Fmt(@"battery.limit.charger.asked",type,age,Fmt(@"battery.value.percent",Num(answer,0)));
 }
 
 @interface TIOBatteryUI:UITableViewController
@@ -229,7 +242,11 @@ static NSString *LimitSides(TIOBatteryLink *l){
  TIOBatterySide a=[l side:0],b=[l side:1];
  if(TIOBatterySideHasValues(&a)&&TIOBatterySideHasValues(&b))[layout addObject:@{@"side":@2,@"rows":@[@(RowLevel),@(RowCapacity)],@"header":TIOText(@"battery.header.both"),@"footer":TIOText(@"battery.footer.both")}];
  if(l.limitSupported){
-  NSArray *rows=LimitSides(l)?@[@(RowLimitTarget),@(RowLimitCase),@(RowLimitStatus),@(RowLimitSides),@(RowLimitFull)]:@[@(RowLimitTarget),@(RowLimitCase),@(RowLimitStatus),@(RowLimitFull)];
+  NSMutableArray *rows=[@[@(RowLimitTarget),@(RowLimitReport),@(RowLimitStatus)] mutableCopy];
+  if(LimitSides(l))[rows addObject:@(RowLimitSides)];
+  if(LimitCharger(l))[rows addObject:@(RowLimitCharger)];
+  /* A full charge means something only while a level is set (or one is in force on the glasses). */
+  if(self.setting.shown!=TIOBatteryLimitOff||(l.limitKnown&&([l limitWord:TBL_W_FLAGS]&2)))[rows addObject:@(RowLimitFull)];
   [layout addObject:@{@"side":@6,@"rows":rows,@"header":TIOText(@"battery.header.limit"),@"footer":TIOText(@"battery.footer.limit")}];
  }
  if(l.holdSupported)[layout addObject:@{@"side":@4,@"rows":@[@(RowHoldStatus),@(RowHoldEnded),@(RowHold10s),@(RowHold60s),@(RowHold10m),@(RowHoldRelease)],
@@ -268,13 +285,13 @@ static NSString *LimitSides(TIOBatteryLink *l){
   c.textLabel.text=TIOText(RowText[row]);c.detailTextLabel.text=LimitChoice(self.setting.shown);c.detailTextLabel.font=TIODesignMonospacedDigitFont(TIODesignTextStyleBody);
   c.detailTextLabel.textColor=TIODesignColor(TIODesignColorAccent);c.accessibilityTraits|=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;return c;
  }
- if(row==RowLimitCase){
-  c.textLabel.text=TIOText(RowText[row]);UISwitch *sw=[UISwitch new];sw.on=self.setting.inCase;sw.onTintColor=TIODesignColor(TIODesignColorAccent);
-  sw.accessibilityIdentifier=@"battery-limit-case-switch";[sw addTarget:self action:@selector(caseSwitched:) forControlEvents:UIControlEventValueChanged];c.accessoryView=sw;
+ if(row==RowLimitReport){
+  c.textLabel.text=TIOText(RowText[row]);c.textLabel.numberOfLines=0;UISwitch *sw=[UISwitch new];sw.on=self.setting.reportFull;sw.onTintColor=TIODesignColor(TIODesignColorAccent);
+  sw.accessibilityIdentifier=@"battery-limit-report-switch";[sw addTarget:self action:@selector(reportSwitched:) forControlEvents:UIControlEventValueChanged];c.accessoryView=sw;
   return c;
  }
- if(row==RowLimitStatus||row==RowLimitSides){
-  c.textLabel.text=TIOText(RowText[row]);c.detailTextLabel.text=row==RowLimitStatus?LimitStatus(self.link):LimitSides(self.link);
+ if(row==RowLimitStatus||row==RowLimitSides||row==RowLimitCharger){
+  c.textLabel.text=TIOText(RowText[row]);c.detailTextLabel.text=row==RowLimitStatus?LimitStatus(self.link):row==RowLimitSides?LimitSides(self.link):LimitCharger(self.link);
   c.detailTextLabel.textColor=TIODesignColor(TIODesignColorLabel);c.detailTextLabel.font=TIODesignMonospacedDigitFont(TIODesignTextStyleBody);
   return c;
  }
@@ -350,7 +367,7 @@ static NSString *LimitSides(TIOBatteryLink *l){
  a.popoverPresentationController.sourceView=self.view;a.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,100,1,1);
  [self presentViewController:a animated:YES completion:nil];
 }
-- (void)caseSwitched:(UISwitch *)sw{self.setting.inCase=sw.on;ArmedPeer=nil;[self sendLimit:0];[self rebuild];}
+- (void)reportSwitched:(UISwitch *)sw{self.setting.reportFull=sw.on;ArmedPeer=nil;[self sendLimit:0];[self rebuild];}
 - (void)recordSwitched:(UISwitch *)sw{
  if(!sw.on){[self.recorder stop:@"switch"];[self rebuild];return;}
  if(![self.recorder startWithCaps:self.link.caps]){sw.on=NO;
@@ -402,9 +419,10 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
  TIOBatteryLink *link=[[TIOBatteryLink alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} caps:^uint32_t{return caps;} send:^BOOL(NSData *data){
   uint8_t raw[32],wire[74];TBQCommand q;if(!tba_uncarrier(data.bytes,data.length,raw,false)||!tbq_decode(raw,32,&q))return NO;
   TBAReply r={.request=(uint16_t)q.request,.result=TBA_R_OK,.chip=q.chip,.page=q.page};
-  if(q.op==TBQ_OP_LIMIT){   /* limit: TMG20 holding both sides at 80 % on the cable */
-   r.op=q.op;r.valid=TBL_VALID;r.words[TBL_W_TARGET]=q.target;r.words[TBL_W_FLAGS]=q.flags&TBL_F_CASE;r.words[TBL_W_HELD]=q.target?3:0;
-   r.words[TBL_W_LEVEL_LEFT]=19560;r.words[TBL_W_LEVEL_RIGHT]=19420;r.words[TBL_W_WHY_LEFT]=r.words[TBL_W_WHY_RIGHT]=q.target?TBL_WHY_HELD:TBL_WHY_OFF;r.words[TBL_W_SOURCE]=TBL_SOURCE_USB;
+  if(q.op==TBQ_OP_LIMIT){   /* limit: TMG20 holding both sides at 80 % on a cable that has not asked for the level */
+   r.op=q.op;r.valid=TBL_VALID;r.words[TBL_W_TARGET]=q.target;r.words[TBL_W_FLAGS]=q.flags&TBL_F_REPORT;r.words[TBL_W_HELD]=(uint16_t)((q.target?3:0)|TBL_ASKED_NEVER<<8);
+   r.words[TBL_W_LEVEL_LEFT]=19560;r.words[TBL_W_LEVEL_RIGHT]=19420;r.words[TBL_W_WHY_LEFT]=r.words[TBL_W_WHY_RIGHT]=q.target?TBL_WHY_HELD:TBL_WHY_OFF;
+   r.words[TBL_W_SOURCE]=(uint16_t)(TBL_SOURCE_USB|TBL_ANSWER_NONE<<8);
   }else if(q.op!=TBQ_OP_READ_PAGE){   /* hold: the reply TMG19 gives while a 10 s hold runs with 6 s left */
    r.op=q.op;r.valid=TBH_VALID;r.words[TBH_W_ACTIVE]=1;r.words[TBH_W_LEFT_PERIODS]=12;r.words[TBH_W_SKIPS_LEFT]=r.words[TBH_W_SKIPS_RIGHT]=8;r.words[TBH_W_CAP]=TBH_CAP_PERIODS;
   }else for(unsigned i=0;i<TBA_WORDS;i++){uint16_t reg=tba_regs[q.page][i];if(reg==TBA_NONE||(rightDead&&q.chip==1))continue;r.words[i]=PreviewWord(q.chip,reg,holding);r.valid|=(uint8_t)(1u<<i);}
@@ -413,7 +431,7 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
  }];weak=link;
  TIOBatteryUI *c=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.showRaw=!holding&&!limit;c.fixedTime=@"12:00:00";
  /* The preview's own setting, in a suite it clears, so a screenshot never depends on what the device has stored. */
- if(limit){NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.battery.preview"];[d removeObjectForKey:@"chargeLimitShown"];[d removeObjectForKey:@"chargeLimitInCase"];c.setting=[[TIOChargeLimitSetting alloc]initWithDefaults:d];c.setting.shown=80;}   /* the owner chose 80 */
+ if(limit){NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.battery.preview"];[d removeObjectForKey:@"chargeLimitShown"];[d removeObjectForKey:@"chargeLimitReportFull"];c.setting=[[TIOChargeLimitSetting alloc]initWithDefaults:d];c.setting.shown=80;}   /* the owner chose 80 */
  if([fixture isEqual:@"recording"]){   /* the log recording, one sample taken; a long interval keeps the count fixed */
   TIOBatteryRecorder *rec=[[TIOBatteryRecorder alloc]initWithLink:link directory:[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"preview-battery-log"] isDirectory:YES] clock:nil];
   __weak TIOBatteryRecorder *wr=rec;rec.changed=^{[NSNotificationCenter.defaultCenter postNotificationName:TIOBatteryLogChanged object:wr];};

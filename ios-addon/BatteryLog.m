@@ -8,16 +8,20 @@ static id Bit(const TIOBatterySide *s,TIOBatteryReg reg,unsigned bit){int b=TIOB
 static NSString *Hex(uint16_t w){return [NSString stringWithFormat:@"%04X",w];}
 
 NSDictionary *TIOBatteryLogLimit(NSMutableDictionary *h,unsigned target,unsigned flags,unsigned result,const uint16_t *words){
- static NSString *const why[]={@"off",@"charging",@"held",@"full_once",@"case_off",@"no_level",@"low_vcell",@"unsafe",@"no_source"};
- static NSString *const source[]={@"none",@"usb",@"case"};
- h[@"target"]=@(target);h[@"case"]=@((flags&TBL_F_CASE)!=0);h[@"full"]=flags&TBL_F_FULL_SET?@"set":flags&TBL_F_FULL_CLEAR?@"clear":@"none";h[@"result"]=TIOBatteryLogResult(result);
+ static NSString *const why[]={@"off",@"charging",@"held",@"full_once",@"no_level",@"low_vcell",@"unsafe",@"no_source"};
+ _Static_assert(sizeof why/sizeof *why==TBL_WHY_LAST+1,"one name per TBL_WHY_*");
+ static NSString *const source[]={@"none",@"usb",@"box"};
+ h[@"query"]=@((flags&TBL_F_QUERY)!=0);h[@"target"]=@(target);h[@"report"]=@((flags&TBL_F_REPORT)!=0);
+ h[@"full"]=flags&TBL_F_FULL_SET?@"set":flags&TBL_F_FULL_CLEAR?@"clear":@"none";h[@"result"]=TIOBatteryLogResult(result);
  if(words){
-  h[@"armed_target"]=@(words[TBL_W_TARGET]);h[@"case_on"]=@((words[TBL_W_FLAGS]&1)!=0);h[@"full_in_force"]=@((words[TBL_W_FLAGS]&2)!=0);
-  h[@"held_left"]=@((words[TBL_W_HELD]&1)!=0);h[@"held_right"]=@((words[TBL_W_HELD]&2)!=0);h[@"case_told_100"]=@((words[TBL_W_HELD]&4)!=0);
+  h[@"armed_target"]=@(words[TBL_W_TARGET]);h[@"report_on"]=@((words[TBL_W_FLAGS]&1)!=0);h[@"full_in_force"]=@((words[TBL_W_FLAGS]&2)!=0);
+  h[@"held_left"]=@((words[TBL_W_HELD]&1)!=0);h[@"held_right"]=@((words[TBL_W_HELD]&2)!=0);h[@"would_answer_100"]=@((words[TBL_W_HELD]&4)!=0);
+  int asked=TIOBatteryLimitAskedSeconds(words[TBL_W_HELD]),answer=TIOBatteryLimitAnswer(words[TBL_W_SOURCE]);
+  h[@"charger_asked_s"]=asked<0?(id)NSNull.null:@(asked);h[@"charger_answer_pct"]=answer<0?(id)NSNull.null:@(answer);
   for(unsigned c=0;c<2;c++){NSString *side=c?@"right":@"left";uint16_t level=words[TBL_W_LEVEL_LEFT+c];unsigned w=words[TBL_W_WHY_LEFT+c];
    h[[side stringByAppendingString:@"_level_pct"]]=level==TBL_LEVEL_NONE?(id)NSNull.null:@(TIOBatteryPercent(level));
    h[[side stringByAppendingString:@"_why"]]=w<=TBL_WHY_LAST?why[w]:@"unknown";}
-  unsigned src=words[TBL_W_SOURCE];h[@"source"]=src<=TBL_SOURCE_CASE?source[src]:@"unknown";
+  h[@"source"]=source[TIOBatteryLimitSource(words[TBL_W_SOURCE])];
  }
  return h;
 }
@@ -138,8 +142,25 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
  [_link sample:^{[weak sampled:began gen:gen];} minimumPages:pages];
 }
 - (void)sampled:(NSDate *)began gen:(NSUInteger)gen{
- _sampling=NO;
- if(_handle){
+ NSMutableDictionary *sample=_handle?[self sampleLine:began]:nil;
+ /* TMG20 glasses: the limit's status (a QUERY, which changes nothing) goes into the same sample line; only after pages
+    the glasses answered, never after a refusal or a silence. */
+ if(sample&&_link.lastResult==TBA_R_OK&&_link.limitSupported){
+  __weak typeof(self) weak=self;NSUInteger before=_link.limitReplies;
+  [_link limit:0 flags:TBL_F_QUERY done:^{[weak queried:sample replies:before began:began gen:gen];}];return;
+ }
+ [self finish:sample began:began gen:gen];
+}
+- (void)queried:(NSMutableDictionary *)sample replies:(NSUInteger)before began:(NSDate *)began gen:(NSUInteger)gen{
+ /* Only a reply to this query counts: an OK with no new reply means the query never left (the link was busy). */
+ unsigned result=_link.lastResult;BOOL fresh=_link.limitReplies>before;if(result==TBA_R_OK&&!fresh)result=TIOBatteryResultNotSent;
+ uint16_t words[TBA_WORDS];
+ for(unsigned i=0;i<TBA_WORDS;i++)words[i]=[_link limitWord:i];
+ sample[@"limit"]=TIOBatteryLogLimit([NSMutableDictionary dictionary],0,TBL_F_QUERY,result,result==TBA_R_OK&&fresh&&_link.limitKnown?words:NULL);
+ [self finish:sample began:began gen:gen];
+}
+/* The sample line from the readout just ended (not yet written). */
+- (NSMutableDictionary *)sampleLine:(NSDate *)began{
   unsigned result=_link.lastResult;BOOL sent=result!=TIOBatteryResultNotSent;
   NSMutableDictionary *sample=[self line:@"sample"];
   sample[@"n"]=@(++_samples);sample[@"duration_s"]=Round([_clock() timeIntervalSinceDate:began],3);sample[@"result"]=TIOBatteryLogResult(result);sample[@"note"]=_link.note?:NSNull.null;
@@ -153,8 +174,11 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
    if(nl<_pages||nr<_pages){sample[@"result"]=@"partial";
     sample[@"note"]=[NSString stringWithFormat:@"fewer pages than the start line: left %u of %u, right %u of %u",nl,_pages,nr,_pages];}
   }
-  _lastSample=_clock();[self write:sample];
- }
+  return sample;
+}
+- (void)finish:(NSMutableDictionary *)sample began:(NSDate *)began gen:(NSUInteger)gen{
+ _sampling=NO;
+ if(sample&&_handle){_lastSample=_clock();[self write:sample];}
  if(!_recording&&_handle)[self close];
  void(^pending)(void)=_pending;_pending=nil;if(pending)pending();
  if(_recording&&gen==_gen){double spent=[_clock() timeIntervalSinceDate:began];[self after:fmax(_interval-spent,_minimumGap) gen:gen];}
@@ -167,6 +191,7 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
 }
 - (void)hold:(uint8_t)op periods:(uint16_t)periods result:(unsigned)result words:(const uint16_t *)words{
  if(!_recording||!_handle)return;
+ if(op==TBQ_OP_LIMIT&&(periods&0xff)==TBL_F_QUERY)return;   /* a sample's own status query: written inside the sample line */
  if(op==TBQ_OP_LIMIT){[self write:TIOBatteryLogLimit([self line:@"limit"],periods>>8,periods&0xff,result,words)];return;}
  NSMutableDictionary *h=[self line:@"hold"];
  h[@"op"]=op==TBQ_OP_HOLD?@"hold":op==TBQ_OP_RELEASE?@"release":[NSString stringWithFormat:@"op_%u",op];

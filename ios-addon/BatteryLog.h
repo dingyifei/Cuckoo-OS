@@ -6,13 +6,16 @@
  *
  * The file is JSON Lines (one object per line), format 1:
  *   {"type":"start", time, t, format, interval_s, caps, pages, registers}  registers: per page, "0x006 RepSOC" or null
- *   {"type":"sample", n, time, t, duration_s, result, note, left, right}   left/right null when nothing was sent;
- *     result "partial" (C30) when a readable side came back with fewer pages than the start line's, the note says how many
+ *   {"type":"sample", n, time, t, duration_s, result, note, left, right[, limit]}   left/right null when nothing was sent;
+ *     result "partial" (C30) when a readable side came back with fewer pages than the start line's, the note says how many;
+ *     limit (C30, TMG20 glasses): the limit's status from a QUERY sent after the pages (the fields of a limit line)
  *     side: decoded values (null when the word was not read) and "pages": [{page, sent, at, valid, words}], each
  *     word four hex digits or null; sent and at are the phone's clock when the page's request left and its reply came
  *   {"type":"hold", time, t, op, periods, result, active, left_s, skips_left, skips_right, reason, reason_text, cap}
- *   {"type":"limit", time, t, target, case, full, result, armed_target, case_on, full_in_force, held_left, held_right,
- *     case_told_100, left_level_pct, right_level_pct, left_why, right_why, source}   (C30: a LIMIT sent and its reply)
+ *   {"type":"limit", time, t, query, target, report, full, result, armed_target, report_on, full_in_force, held_left,
+ *     held_right, would_answer_100, charger_asked_s, charger_answer_pct, left_level_pct, right_level_pct, left_why,
+ *     right_why, source}   (C30: a LIMIT sent and its reply; charger_asked_s null = not asked since the glasses started,
+ *     254 = that long or longer; source none, usb or box, box being the charging case or the TypeC clip)
  *   {"type":"stop", time, t, why, samples}
  * time is ISO 8601 with the phone's UTC offset and milliseconds; t is the same moment in seconds since 1970. No device
  * ID, serial number, peer name or pairing data is written. */

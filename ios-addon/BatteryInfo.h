@@ -37,6 +37,8 @@ typedef NS_ENUM(NSUInteger,TIOBatteryReg){
  /* TMG19 pages 4 and 5 */
  TIOBatStatus,TIOBatConfig,TIOBatChargingCurrent,TIOBatChargingVoltage,TIOBatCommStat,TIOBatChgStat,TIOBatProtAlrt,TIOBatProtStatus,
  TIOBatHProtCfg2,TIOBatVFOCV,TIOBatPCKP,TIOBatAvgCurrent,TIOBatNVChgCfg1,TIOBatNChgCfg2,TIOBatNFullCfg,TIOBatNIChgTerm,
+ /* TMG20 page 6: the charge steps' NV configuration */
+ TIOBatNChgCfg0,TIOBatNStepCurr,TIOBatNStepVolt,TIOBatNIChgCfg1,TIOBatNVChgCfg2,TIOBatNIChgCfg2,TIOBatNChgCfg1,TIOBatNRSense,
  TIOBatRegCount
 };
 NSString *TIOBatteryRegName(TIOBatteryReg reg);   /* the datasheet name, for the raw section; nil for an empty slot */
@@ -62,7 +64,7 @@ BOOL TIOBatterySideHasValues(const TIOBatterySide *side);
 BOOL TIOBatteryCapsSupported(uint32_t caps);
 /* YES when caps carry TD_CAP_BATTERY_HOLD (TMG19): pages 4 and 5 and the charge hold. */
 BOOL TIOBatteryHoldCapsSupported(uint32_t caps);
-/* Pages to ask for: 6 with TD_CAP_BATTERY_HOLD, else 4 (TMG18 answers pages 0..3 only). */
+/* Pages to ask for: 7 with TD_CAP_BATTERY_LIMIT (TMG20), 6 with TD_CAP_BATTERY_HOLD (TMG19), else 4 (TMG18). */
 unsigned TIOBatteryPagesForCaps(uint32_t caps);
 /* The hold durations the page offers, in keep-alive periods of 500 ms: 10 s, 60 s, 10 min. */
 extern const uint16_t TIOBatteryHoldPeriods[3];
@@ -77,14 +79,20 @@ extern const uint8_t TIOBatteryLimitChoices[TIOBatteryLimitChoiceCount];
 #define TIOBatteryLimitDefault TIOBatteryLimitOff
 /* The target byte of a LIMIT for a displayed choice: 0 for 100 (off) and for anything that is not a choice. */
 uint8_t TIOBatteryLimitWireTarget(unsigned shown);
+/* From a LIMIT reply: the seconds since the charger last asked for the level (-1: not since the glasses started;
+ * TBL_ASKED_LONG means that long or longer), the level byte answered then (-1: none), and the charger type (TBL_SOURCE_*). */
+int TIOBatteryLimitAskedSeconds(uint16_t heldWord);
+int TIOBatteryLimitAnswer(uint16_t sourceWord);
+unsigned TIOBatteryLimitSource(uint16_t sourceWord);
 /* The level the glasses show for a raw RepSOC (stock: 1 + 99 x raw / 0x5f00, 100 from 0x5f00 up). */
 unsigned TIOBatteryShownLevel(uint16_t raw);
-/* The phone's own charge limit setting (O1: the glasses keep it in RAM only, so the phone sends it on every connect).
- * Kept in the addon's battery defaults suite. */
+/* The phone's own charge limit setting (O1: the glasses keep it in RAM only, so the phone sends it on every connect once
+ * the owner has chosen a level). Kept in the addon's battery defaults suite. */
 @interface TIOChargeLimitSetting:NSObject
 - (instancetype)initWithDefaults:(NSUserDefaults *)defaults;
 @property(nonatomic) unsigned shown;      /* a TIOBatteryLimitChoices value; default TIOBatteryLimitDefault */
-@property(nonatomic) BOOL inCase;         /* the limit also applies in the charging case; default YES */
+@property(nonatomic) BOOL reportFull;     /* answer 100 to the charger's level question while held; default NO */
+@property(nonatomic,readonly) BOOL chosen; /* a level has been stored: only then is the setting sent on its own */
 /* The LIMIT command for this setting, plus full (+1 ask for a full charge, -1 cancel it, 0 neither). */
 - (TBQCommand)commandWithFull:(int)full;
 @end

@@ -34,7 +34,7 @@
 {"key":"1 · 读取仪表盘基线","en":"1 · Read Dashboard baseline"}
 {"key":"battery.footer.both","en":"Level is the average of both sides. Capacity is the lower side, which runs out first.","zh":"电量为两侧平均值。容量取较低一侧，它会先耗尽。"}
 {"key":"battery.footer.hold","en":"Measurement only. A hold makes the glasses skip their own charge keep-alive, so the chips should stop charging; nothing is written to the chips. Every hold ends by itself: at its time, on Resume charging now, when a skipped chip goes more than 1.5 s without a keep-alive (the cable came out, for example), on a request the glasses refuse because the phone is not connected or an update runs, and once 10 minutes of holding add up in one run of keep-alives. The Hold and Last hold ended rows show the glasses' answer to the last hold button or Resume only, and do not change when the page refreshes. To see that a hold has ended, refresh the page: the charge switch, BlockChg and Current come back. Resume charging now then shows under Last hold ended why it ended; Resumed from the phone means it was still running. A hold started with no charger attached holds nothing. The glasses refuse a hold if either side's discharge block (BlockDis) is on or cannot be read. Test on a USB cable, not in the case, at 40 to 70 %. Start with 10 s and check that charging comes back afterwards before trying longer. Whether charging always comes back after a hold is not yet confirmed.","zh":"仅用于测量。暂停时眼镜跳过自己的充电保活写入，电池芯片应停止充电；不会向芯片写入任何内容。每次暂停都会自行结束：到时结束、点“立即恢复充电”时结束、被跳过的芯片超过 1.5 秒没有保活时结束（例如拔出线缆）、眼镜因手机未连接或正在更新而拒绝请求时结束，以及同一段连续保活中累计暂停满 10 分钟时结束。“暂停状态”和“上次暂停结束原因”两行只显示眼镜对上一次暂停按钮或恢复按钮的回复，页面刷新时不会变化。要确认暂停已结束，请刷新页面：充电开关、BlockChg 和电流会恢复。之后点“立即恢复充电”，“上次暂停结束原因”会显示结束原因；显示“已从手机恢复”表示暂停当时仍在进行。未接充电器时开始的暂停不会暂停任何东西。如果任一侧的放电阻断（BlockDis）已开启或无法读取，眼镜会拒绝暂停。请在 USB 线缆上测试，不要在充电盒里，电量保持在 40% 到 70%。先暂停 10 秒，确认之后充电恢复，再尝试更长时间。暂停后充电是否总能恢复，目前尚未确认。"}
-{"key":"battery.footer.limit","en":"The glasses stop charging each side when it reaches this level and charge it again once it drops 5% below. Nothing is written to the battery chips: the glasses only skip their own charge keep-alive. The glasses keep the setting only until they restart, so the phone sends it again each time they connect while this app is open; until then they charge to full. In the charging case, while both sides are held, the glasses tell the case they are full so it stops feeding them, and the case light shows green. Charge to full this time lasts until you unplug the glasses or take them out of the case.","zh":"眼镜两侧各自充到此电量时停止充电，降到低于此值 5% 后再继续充电。不会向电池芯片写入任何内容：眼镜只是跳过自己的充电保活。眼镜只在重启前保留此设置，所以每次眼镜在本 App 打开时连接，手机都会重新发送；在此之前眼镜会充满。在充电盒中，两侧都保持时，眼镜会告诉充电盒电量已满，充电盒便停止供电，指示灯显示绿色。“本次充满”持续到拔下线缆或从充电盒取出眼镜为止。"}
+{"key":"battery.footer.limit","en":"The glasses stop charging each side when it reaches this level and charge it again once it drops 5% below, on any charger. Nothing is written to the battery chips: the glasses only skip their own charge keep-alive. The glasses keep the setting only until they restart, so once you have chosen a level the phone sends it again each time they connect while this app is open; until then they charge to full. With “Tell the charger it is full while held” on, the glasses answer 100% when the charger asks for their level while both sides are held: the charging case then stops powering them with the lid closed, and they run from their own batteries. When the case powers them again is not certain. Charge to full this time lasts until you unplug the glasses or take them out of the case.","zh":"眼镜两侧各自充到此电量时停止充电，降到低于此值 5% 后再继续充电，任何充电器都一样。不会向电池芯片写入任何内容：眼镜只是跳过自己的充电保活。眼镜只在重启前保留此设置，所以选定电量后，每次眼镜在本 App 打开时连接，手机都会重新发送；在此之前眼镜会充满。打开“保持时告知充电器已充满”后，两侧都保持时，眼镜在充电器询问电量时回答 100%：合上盖子时充电盒便停止供电，眼镜改用自身电池。充电盒何时再次供电并不确定。“本次充满”持续到拔下线缆或从充电盒取出眼镜为止。"}
 {"key":"battery.footer.log","en":"While Record is on, the phone reads both sides of the glasses about every 5 s and writes each reading to a file, with every raw register and every hold reply. The screen stays on while recording. Recording stops when you leave the app, lock the phone or switch apps: it does not run in the background. The file holds no device ID, serial number or pairing data. The log only reads; it sends nothing that writes to the battery chips.","zh":"打开“记录”后，手机大约每 5 秒读取一次眼镜两侧的电池，把每次读数连同全部原始寄存器和每次暂停回复写入文件。记录期间屏幕保持常亮。离开 App、锁屏或切换 App 时记录会停止：它不在后台运行。文件不含设备 ID、序列号或配对信息。记录只读取，不发送任何写入电池芯片的内容。"}
 {"key":"battery.footer.main","en":"Capacity is the chip's own estimate. The chip measures it against a 130 mAh design figure, so this page shows it against the 120 mAh label instead. The cycle count is the most reliable figure. Current is shown with the chip's sign: positive is expected while charging, but that is not yet confirmed on these glasses.","zh":"容量是电池芯片自己的估算值。芯片以 130 mAh 的设计容量为基准，所以本页改为与标称的 120 mAh 比较。循环次数是最可靠的数字。电流按芯片给出的正负号显示：充电时预期为正，但尚未在这副眼镜上确认。"}
 {"key":"battery.header.both","en":"Both sides","zh":"两侧"}
@@ -62,15 +62,19 @@
 {"key":"battery.hold.status.on","en":"Holding, %@ s left","zh":"暂停中，剩余 %@ 秒"}
 {"key":"battery.hold.unsafe","en":"The glasses refused: a side's discharge block (BlockDis) is on, or its setting could not be read. Do not use the hold on these glasses; report the Battery page values.","zh":"眼镜拒绝了请求：某一侧的放电阻断（BlockDis）已开启，或无法读取该设置。请不要在这副眼镜上使用暂停功能，并报告电池页面的数值。"}
 {"key":"battery.hold.unsupported","en":"The charge hold needs TMG19 on the glasses.","zh":"暂停充电需要眼镜使用 TMG19。"}
+{"key":"battery.limit.charger.asked","en":"%1$@; asked %2$@ s ago, answered %3$@","zh":"%1$@；%2$@ 秒前询问，回答 %3$@"}
+{"key":"battery.limit.charger.never","en":"%@; has not asked for the level since the glasses started","zh":"%@；自眼镜启动以来未询问电量"}
 {"key":"battery.limit.choiceOff","en":"100% (off)","zh":"100%（关闭）"}
 {"key":"battery.limit.failed","en":"The glasses did not answer the charge limit request.","zh":"眼镜没有回复充电上限请求。"}
 {"key":"battery.limit.left","en":"Left: %@, %@","zh":"左：%@，%@"}
 {"key":"battery.limit.right","en":"Right: %@, %@","zh":"右：%@，%@"}
-{"key":"battery.limit.status.caseOff","en":"In the case: charges to full (the limit is off there)","zh":"在充电盒中：充满为止（此处不限制）"}
+{"key":"battery.limit.source.0","en":"none","zh":"无"}
+{"key":"battery.limit.source.1","en":"USB","zh":"USB"}
+{"key":"battery.limit.source.2","en":"case or clip","zh":"充电盒或充电夹"}
 {"key":"battery.limit.status.charging","en":"Charging to %@","zh":"正在充到 %@"}
 {"key":"battery.limit.status.full","en":"Charging to full this time","zh":"本次充满"}
 {"key":"battery.limit.status.held","en":"Held at %@","zh":"保持在 %@"}
-{"key":"battery.limit.status.heldCase","en":"Held at %@; the case is told it is full","zh":"保持在 %@；已告知充电盒电量已满"}
+{"key":"battery.limit.status.heldReport","en":"Held at %@; the charger is told it is full","zh":"保持在 %@；已告知充电器电量已满"}
 {"key":"battery.limit.status.idle","en":"Not on a charger","zh":"未在充电"}
 {"key":"battery.limit.status.off","en":"Off: charges to full","zh":"关闭：充满为止"}
 {"key":"battery.limit.status.released","en":"Charging normally: the glasses cannot apply the limit now","zh":"正常充电：眼镜目前无法执行上限"}
@@ -81,11 +85,10 @@
 {"key":"battery.limit.why.1","en":"charging","zh":"充电中"}
 {"key":"battery.limit.why.2","en":"held","zh":"已保持"}
 {"key":"battery.limit.why.3","en":"charging to full","zh":"充满中"}
-{"key":"battery.limit.why.4","en":"in the case, limit off","zh":"在充电盒中，不限制"}
-{"key":"battery.limit.why.5","en":"level not readable","zh":"无法读取电量"}
-{"key":"battery.limit.why.6","en":"voltage too low to hold","zh":"电压过低，不保持"}
-{"key":"battery.limit.why.7","en":"discharge block on","zh":"放电阻断已开启"}
-{"key":"battery.limit.why.8","en":"not charging","zh":"未在充电"}
+{"key":"battery.limit.why.4","en":"level not readable","zh":"无法读取电量"}
+{"key":"battery.limit.why.5","en":"voltage too low to hold","zh":"电压过低，不保持"}
+{"key":"battery.limit.why.6","en":"discharge block on","zh":"放电阻断已开启"}
+{"key":"battery.limit.why.7","en":"not charging","zh":"未在充电"}
 {"key":"battery.log.failed","en":"The log file could not be created.","zh":"无法创建记录文件。"}
 {"key":"battery.log.last","en":"%@ in the last file","zh":"上一个文件 %@ 个"}
 {"key":"battery.log.none","en":"No log yet","zh":"还没有记录"}
@@ -117,9 +120,10 @@
 {"key":"battery.row.holdStatus","en":"Hold","zh":"暂停状态"}
 {"key":"battery.row.level","en":"Level","zh":"电量"}
 {"key":"battery.row.levelAverage","en":"Level (average)","zh":"电量（平均）"}
-{"key":"battery.row.limitCase","en":"Also in the charging case","zh":"在充电盒中也生效"}
+{"key":"battery.row.limitCharger","en":"Charger","zh":"充电器"}
 {"key":"battery.row.limitFull","en":"Charge to full this time","zh":"本次充满"}
 {"key":"battery.row.limitFullCancel","en":"Cancel the full charge","zh":"取消本次充满"}
+{"key":"battery.row.limitReport","en":"Tell the charger it is full while held","zh":"保持时告知充电器已充满"}
 {"key":"battery.row.limitSides","en":"Each side","zh":"每侧"}
 {"key":"battery.row.limitStatus","en":"Now","zh":"当前"}
 {"key":"battery.row.limitTarget","en":"Stop charging at","zh":"充到此电量停止"}
@@ -2393,8 +2397,8 @@
 {"key":"tmg8.layout.footer.needsTMG8","en":"Carousel needs glasses firmware TMG8. These glasses run %@.","zh":"轮播需要 TMG8 眼镜固件。这副眼镜运行 %@。"}
 {"key":"tmg8.layout.footer.unread","en":"Carousel needs glasses firmware TMG8. Read the glasses layout to check their version.","zh":"轮播需要 TMG8 眼镜固件。请读取眼镜布局以确认版本。"}
 {"key":"tmg8.layout.version.tmg6","en":"TMG6 or TMG7","zh":"TMG6 或 TMG7"}
-{"key": "tmg8.card.title", "en": "Demo data · 256×194 single card", "zh": "演示数据 · 256×194 单卡"}
-{"key": "tmg8.card.detail", "en": "TDC1 firmware required first. The card shows MacBook Pro · M5 Max; RAM 37.5 of 128 GB free; SSD 1.4 of 2 TB free; then three columns with a bar under each: Codex 7d 99%, Claude 5h 90%, Claude 7d 85%. No icons or divider lines. This is not a live account report. Time and battery are unchanged; to-do cards move down in the order.", "zh": "需先刷入 TDC1 固件。卡片显示 MacBook Pro · M5 Max；RAM 37.5 / 128 GB 可用；SSD 1.4 / 2 TB 可用；下方三列各带一条进度条：Codex 7d 99%、Claude 5h 90%、Claude 7d 85%。无图标、无分隔线。这不是账户实时报表。时间、电池不改，待办顺延。"}
+{"key":"tmg8.card.title","en":"Demo data · 256×194 single card","zh":"演示数据 · 256×194 单卡"}
+{"key":"tmg8.card.detail","en":"TDC1 firmware required first. The card shows MacBook Pro · M5 Max; RAM 37.5 of 128 GB free; SSD 1.4 of 2 TB free; then three columns with a bar under each: Codex 7d 99%, Claude 5h 90%, Claude 7d 85%. No icons or divider lines. This is not a live account report. Time and battery are unchanged; to-do cards move down in the order.","zh":"需先刷入 TDC1 固件。卡片显示 MacBook Pro · M5 Max；RAM 37.5 / 128 GB 可用；SSD 1.4 / 2 TB 可用；下方三列各带一条进度条：Codex 7d 99%、Claude 5h 90%、Claude 7d 85%。无图标、无分隔线。这不是账户实时报表。时间、电池不改，待办顺延。"}
 {"key":"fwexport.action.copyMD5","en":"Copy MD5","zh":"复制 MD5"}
 {"key":"fwexport.action.copySHA","en":"Copy SHA-256","zh":"复制 SHA-256"}
 {"key":"fwexport.action.delete","en":"Delete this copy","zh":"删除此副本"}
