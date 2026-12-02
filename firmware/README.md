@@ -138,8 +138,8 @@ Keep the battery at 40 to 70 % for these steps. A hold at a full battery may mak
 
 You need:
 
-- `TURBO_INPUTS` exported in every shell. It is the folder with the toolchain, the release ZIPs and `package.env`. `scripts/turbo-gate.sh` exports it for its own stages; a direct run of `test.py` or of a test in `firmware/tests/` does not.
-- The pinned toolchain: LLVM/LLD 23.1.6 in `$TURBO_INPUTS/toolchain/llvm-bin` (since 2026-12-02; TMG10 to TMG19 were built with 23.1.5, see "Rebuild an earlier release"). It has no `llvm-objdump`, so no tool here may need one. No package manager is needed.
+- `TURBO_INPUTS` exported in every shell. It is the folder with the release ZIPs, the stock files and `package.env`. `scripts/turbo-gate.sh` exports it for its own stages; a direct run of `test.py` or of a test in `firmware/tests/` does not.
+- Docker with Compose (OrbStack on the owner's Mac). The firmware is compiled and linked only in the pinned toolchain container, LLVM/LLD 23.1.6; see [Toolchain](#toolchain). The image has no `llvm-objdump`, so no tool here may need one. The host needs Python 3 for `build.py --show`, `--audit` and the checks, and no package manager.
 - The stock ZIP of the tree's base. Get its path from `build.py --show stock-zip`; never type it by hand. For 1.0.6.11 it is a canonical ZIP of the stock members under `$TURBO_INPUTS`, made by `tools/stock_zip.py`.
 
 Build and audit:
@@ -148,22 +148,48 @@ Build and audit:
 export TURBO_INPUTS=<the inputs folder>
 R=$(git rev-parse --show-toplevel)
 FW=$R/firmware
-TC=$TURBO_INPUTS/toolchain/llvm-bin
 STOCK=$(python3 -I "$FW/build.py" --show stock-zip)
 ZIP=$(python3 -I "$FW/build.py" --show archive-name)
 D=$(mktemp -d)
 python3 -I "$FW/tools/rebase_apply.py" --check --stock "$STOCK"
-python3 -I "$FW/build.py" --stock "$STOCK" --llvm-bin "$TC" --out "$D/build"
+bash "$FW/toolchain/build.sh" "$D/build"
 python3 -I "$FW/build.py" --stock "$STOCK" --audit "$D/build/$ZIP"
 cmp "$D/build/$ZIP" "$TURBO_INPUTS/tmg20/$ZIP"
 ```
 
 - `rebase_apply.py --check` confirms the tree is wholly on its stock base.
+- `toolchain/build.sh OUT` runs `build.py --stock "$STOCK" --llvm-bin /opt/llvm/bin --out OUT` in the toolchain container. `OUT` must not exist yet.
 - A plain build asserts every pin in `build-inputs.json` and stops at the first mismatch. It writes the ZIP and `audit.json` to `--out`.
 - `--audit` checks a ZIP: the patch sites in both images, the unchanged stock payloads, the startup descriptors, the stock cores, an AP below 9,600,000 bytes and a Bluetooth image no larger than its partition (0x180000 bytes).
 - `tests/rebase_independent_test.py` re-derives every rebased address. It takes about 40 s.
 
 Other `--show` values: `base` (the stock base) and `emu-only` (`false` for this tree).
+
+## Toolchain
+
+The firmware is compiled and linked only in a container. `toolchain/Dockerfile` builds LLVM/LLD from the release source, and `toolchain/run.sh` runs commands in that image through Docker Compose (`toolchain/compose.yaml`). Homebrew's LLVM plays no part, and there is no fallback to a toolchain on the host. `$TURBO_INPUTS/toolchain/`, which held the earlier Homebrew copies, is no longer read.
+
+- **Pins.** `build-inputs.json` `"toolchainImage"` pins:
+  - the recipe and its SHA-256;
+  - the base image by digest;
+  - the Debian snapshot (snapshot.debian.org) for every package;
+  - the LLVM version and the SHA-256 of its source.
+
+  `toolchain/llvm-sources.json` gives the source SHA-256 of each LLVM version an image may use. The hashes were taken from the downloaded files; the upstream signature (`.sig`) was not checked. `build.py` does not read `"toolchainImage"`, so the pin is not part of the build identity.
+- **Version strings.** LLVM is built with the vendor string `Homebrew` for the ARM target only. So `clang --version` and `ld.lld --version` print exactly the first lines pinned in `"toolchain"` (`Homebrew clang version 23.1.6`, `Homebrew LLD 23.1.6 (compatible with GNU linkers)`), which `build.py` hashes into the build identity. The image also carries Python 3.13.5 with zlib 1.3.1 from the snapshot, which deflates the ZIP.
+- **Network.** Building the image is the only step that needs the network: it fetches the base image, the snapshot packages and the LLVM source from GitHub. It takes about 11 minutes per LLVM version and is then cached. Offline with no image, `run.sh` says so and stops.
+- **Checks.** The image tag is `turboio-firmware-toolchain:llvm-<version>-<hash>`, where the hash covers every build argument, so a changed pin never reuses an older image. The image records its build arguments in `/opt/llvm/toolchain.json`. Before every command, `tools/toolchain_check.py verify` compares that file with the pin and both version lines with `"toolchain"`. A missing file, a recipe whose SHA-256 is not the pinned one, an LLVM version not in `llvm-sources.json`, or any difference fails, and the command does not run.
+
+```sh
+bash "$FW/toolchain/run.sh" --ensure      # build the image if missing, check it, print its tag and image ID
+bash "$FW/toolchain/run.sh" [--pins BUILD_INPUTS_JSON] [--ro PATH]... [--rw DIR]... -- CMD [ARG...]
+```
+
+`run.sh` mounts the repository and `$TURBO_INPUTS` read-only at their own paths, each `--ro` path read-only and each `--rw` folder read-write, so host paths work unchanged inside. The tools are in `/opt/llvm/bin`; pass `--llvm-bin /opt/llvm/bin`. The container has no network and runs as your user. `--pins` takes the LLVM version from another `build-inputs.json`, as a rebuild of a released tag does.
+
+The image ID changes whenever the image is rebuilt, even from the same recipe: the layers carry timestamps. The gate records it so that two runs can be compared. What must stay the same is the ZIP.
+
+To change the recipe, edit `toolchain/Dockerfile`, paste its new `shasum -a 256` into `"recipeSha256"`, run `run.sh --ensure`, then rebuild: the ZIP must not change. A new LLVM version needs its source SHA-256 in `llvm-sources.json`, `"llvmVersion"` and `"llvmSha256"` updated, and a repin, because the version string is in the build identity.
 
 ## Update the pins
 
@@ -172,7 +198,7 @@ Do this only for a new release. A repin changes the build identity, so the ZIP n
 1. Change the source. If the label changes, edit `RELEASE`.
 2. Run the build with `--repin` in place of a plain build:
    ```sh
-   python3 -I "$FW/build.py" --stock "$STOCK" --llvm-bin "$TC" --out "$D/repin" --repin
+   bash "$FW/toolchain/build.sh" "$D/repin" --repin
    ```
    It writes `$D/repin/build-inputs.pinned.json`.
 3. Review the diff, then copy that file over `firmware/build-inputs.json`.
@@ -191,30 +217,39 @@ Do this only for a new release. A repin changes the build identity, so the ZIP n
 
 Run `bash scripts/turbo-gate.sh --firmware-only` for the firmware checks alone. It needs no phone build, no `package.env` and no `releases.json` entry, and writes its report to `ios-addon/build/gate-firmware/`. It cannot be combined with `--preview`, `--only-build` or `--skip-tests`. Its stages, in order:
 
-1. `fw-rebase`: `rebase_apply.py --check`.
-2. `fw-layout`: the stock-layout proof, `tools/check_layout.py` (no raw stock offset in built code) and its self-test, the host drivers, the independent rebase check, `stock_abi_test`, `stock_base_test`, `tools/check_kept.py`, `tools/check_cjk.py`, the stock name and grid label tests, and the tile model.
-3. `fw-build`: a plain build of the tree, then `tests/sensors_light_off_link_test.py`. With `--tree-zip ZIP` it compiles only and uses the given ZIP.
-4. `fw-audit`: `build.py --audit` of the tree ZIP.
-5. `fw-tests`: `test.py --firmware-only`.
-6. `fw-reproduce`: rebuilds the newest `fw/tmgN` tag merged into HEAD with that tag's own `build.py` and pins.
-7. `source-audit`.
+1. `toolchain`: `toolchain/run.sh --ensure`. It builds the image if it is missing and checks it against the pin. The report records the image's tag and ID (`toolchainImage`). Without Docker, or with no image and no network, the gate fails here.
+2. `fw-rebase`: `rebase_apply.py --check`.
+3. `fw-layout`: the stock-layout proof, `tools/check_layout.py` (no raw stock offset in built code) and its self-test, the host drivers, the independent rebase check, `stock_abi_test`, `stock_base_test`, `tools/check_kept.py`, `tools/check_cjk.py`, the stock name and grid label tests, and the tile model.
+4. `fw-build`: a plain build of the tree, then `tests/sensors_light_off_link_test.py` and `tests/battery_readonly_test.py`, all in the container. With `--tree-zip ZIP` it compiles only and uses the given ZIP.
+5. `fw-audit`: `build.py --audit` of the tree ZIP.
+6. `fw-tests`: `test.py --firmware-only`.
+7. `fw-reproduce`: rebuilds the newest `fw/tmgN` tag merged into HEAD with that tag's own `build.py` and pins, in the image with the LLVM version the tag pins. The report records that image too (`fwReproduceImage`).
+8. `source-audit`.
 
 A pass ends with `GATE PASS (firmware-only, plain build)`. Run it without `--tree-zip`.
 
-The full gate (`bash scripts/turbo-gate.sh`, see [AGENTS.md](../AGENTS.md)) runs `fw-layout` but none of the other firmware-only stages. It builds the phone addon, checks the pins and runs the phone `test.py`. It looks the tree's ZIP up in `releases.json`, so a release that carries this ZIP must be listed there.
+The full gate (`bash scripts/turbo-gate.sh`, see [AGENTS.md](../AGENTS.md)) runs `fw-layout`, and `toolchain` before `test`, but none of the other firmware-only stages. It builds the phone addon, checks the pins and runs the phone `test.py`, whose `battery_hook_image_test.py` rebuilds the tree in the container. It looks the tree's ZIP up in `releases.json`, so a release that carries this ZIP must be listed there.
 
 ## Reproduce an earlier release
 
 The tree's `build.py` cannot rebuild an earlier release, because the build identity hashes `build.py` and every source. Rebuild from the tag, with its own `build.py`, pins and stock ZIP:
 
 ```sh
-TAG=fw/tmg11
+TAG=fw/tmg19
 BASE=$(git -C "$R" show "$TAG":firmware/build-inputs.json | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["stockBase"])')
-mkdir "$D/old" && git -C "$R" archive "$TAG" firmware "firmware-research/strix-$BASE/stock" | tar -x -C "$D/old"
-python3 -I "$D/old/firmware/build.py" --stock "$D/old/firmware-research/strix-$BASE/stock/Strix-OS-$BASE-original.zip" --llvm-bin "$TC" --out "$D/old/out"
+mkdir "$D/old"
+if git -C "$R" cat-file -e "$TAG:firmware-research/strix-$BASE/stock" 2>/dev/null; then
+  git -C "$R" archive "$TAG" firmware "firmware-research/strix-$BASE/stock" | tar -x -C "$D/old"
+  OLD_STOCK=$D/old/firmware-research/strix-$BASE/stock/Strix-OS-$BASE-original.zip
+else   # 1.0.6.11 keeps its stock files under $TURBO_INPUTS; the tag's build.py names the ZIP
+  git -C "$R" archive "$TAG" firmware | tar -x -C "$D/old"
+  OLD_STOCK=$(python3 -I "$D/old/firmware/build.py" --show stock-zip --inputs "$TURBO_INPUTS")
+fi
+bash "$FW/toolchain/run.sh" --pins "$D/old/firmware/build-inputs.json" --ro "$OLD_STOCK" --rw "$D/old" -- \
+  python3 -I "$D/old/firmware/build.py" --stock "$OLD_STOCK" --llvm-bin /opt/llvm/bin --out "$D/old/out"
 ```
 
-The recipe needs the LLVM/LLD that the tag pins. `fw/tmg10` to `fw/tmg19` pin 23.1.5, which Homebrew replaced with 23.1.6 on 2026-12-01 and which is no longer on this Mac; on the owner's decision of 2026-12-02 the tree moved its pin to 23.1.6 and older tags are not rebuilt here. With 23.1.6 their own `build.py` stops at `pin mismatch: toolchain`. A `--repin` rebuild of the TMG19 sources with 23.1.6 differs from the released TMG19 ZIP only in the 32-byte build identity (`build_sha`, AP offset 0x7b8ec6..0x7b8ee5, which hashes the toolchain version among its inputs) and in `OtaFileInfo.json`, which records the AP's hashes: the compiled code is the same bytes. The released ZIPs and their hashes in `ios-addon/releases.json` stay as they are. For `fw/tmg9`, whose pins have no `stockBase`, set `BASE=1.0.5.5` by hand and use LLVM/LLD 23.1.4 (`$TURBO_INPUTS/toolchain/llvm-23.1.4/bin`). TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, not from `firmware/`; the tag message names the folder. TMG2 does not reproduce with either toolchain; its tag note says why.
+The recipe needs the LLVM/LLD that the tag pins, and `--pins` picks the image with that version: `fw/tmg10` to `fw/tmg19` pin 23.1.5, TMG20 pins 23.1.6. Both versions come from this tree's recipe. The gate's `fw-reproduce` does this for the newest tag on every `--firmware-only` run. It rebuilds `fw/tmg19` to the released `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` byte for byte. That ZIP was built with Homebrew's own 23.1.5, so the match is not the container agreeing with itself. On 2026-12-02 the same recipe also rebuilt `fw/tmg10`, `fw/tmg11`, `fw/tmg12`, `fw/tmg15`, `fw/tmg17` and `fw/tmg18` to the ZIP SHA-256 in each tag message. The released ZIPs and their hashes in `ios-addon/releases.json` stay as they are. For `fw/tmg9`, whose pins have no `stockBase`, set `BASE=1.0.5.5` by hand; it pins LLVM/LLD 23.1.4, whose source SHA-256 must first be added to `toolchain/llvm-sources.json`. TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, not from `firmware/`; the tag message names the folder. TMG2 does not reproduce with either toolchain; its tag note says why.
 
 ## Earlier releases
 
@@ -243,12 +278,13 @@ The ZIP SHA-256 of each release is in its tag message and in the [release record
 | --- | --- |
 | `RELEASE` | The release label |
 | `build.py` | Build, audit, repin and `--show` |
-| `build-inputs.json` | Every pin: stock base and hashes, the patch sites, both modules, AP, BTH, ZIP and toolchain |
+| `build-inputs.json` | Every pin: stock base and hashes, the patch sites, both modules, AP, BTH, ZIP, toolchain and toolchain image |
+| `toolchain/` | The toolchain container: `Dockerfile`, `compose.yaml`, `run.sh`, `build.sh` and `llvm-sources.json` ([Toolchain](#toolchain)) |
 | `src/` | Module source; `src/stock_layout.h` names every stock offset |
 | `bth-v1/` | The head-motion module for the Bluetooth core's image |
 | `link.ld`, `trampolines.S` | The link script with the stock symbol addresses, and the patch-site trampolines |
 | `ImageWireFormat.h` | The image wire format shared with the phone |
 | `include/`, `assets/` | Build includes and the menu icon art |
 | `baseline/` | Immutable inputs carried over from older releases, and the rebase tables ([README](baseline/README.md)) |
-| `tools/` | `rebase_apply.py`, `rebase_derive.py`, `phone_pins.py`, `lock_glyphs.py`, `stock_zip.py`, `check_layout.py`, `check_kept.py`, `check_cjk.py`, `encode_icons.py`, `test_branch.py` |
+| `tools/` | `rebase_apply.py`, `rebase_derive.py`, `phone_pins.py`, `lock_glyphs.py`, `stock_zip.py`, `check_layout.py`, `check_kept.py`, `check_cjk.py`, `encode_icons.py`, `test_branch.py`, `toolchain_check.py` |
 | `tests/` | Host tests and stock proofs |

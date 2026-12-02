@@ -5,7 +5,8 @@ shipped bytes, so it also covers what the assembler and linker made of them.
 
 Symbols: the test builds the tree once into a scratch directory (build.py, a plain build, about 10 s), requires that
 build to be the given ZIP byte for byte, and takes the module's addresses from that build's symbols.json. So the names
-below belong to exactly the bytes under test.
+below belong to exactly the bytes under test. The build runs in the pinned toolchain container (toolchain/run.sh, which
+needs Docker); --llvm-bin runs it on the host with that toolchain instead.
 
 Checks:
   1. the gauge worker's call: BL at 0x1078_fa06 -> the keep-alive entry 0x1061_ccf0 (stock, unchanged);
@@ -26,10 +27,9 @@ It also checks that the stock image has f0b5 83b0 at the entry and the same BL a
 nothing touches a device.
 
   python3 -I firmware/tests/battery_hook_image_test.py --zip <firmware ZIP> --stock <stock 1.0.6.11 ZIP> [--llvm-bin DIR]
-  (--llvm-bin defaults to $TURBO_INPUTS/toolchain/llvm-bin)
 """
 from pathlib import Path
-import argparse,json,os,struct,subprocess,sys,tempfile,zipfile
+import argparse,json,struct,subprocess,sys,tempfile,zipfile
 FW=Path(__file__).resolve().parents[1]
 FLASH=0x1019_0000
 ENTRY=0x1061_ccf0        # keep-alive entry (stock 1.0.6.11)
@@ -68,10 +68,14 @@ def expect_branch(image,addr,kind,what):
     assert got and got[0]==kind,'%s: no %s at %#x (%s)'%(what,kind,addr,image[addr-FLASH:addr-FLASH+4].hex())
     return got[1]
 def build_symbols(tree_zip,stock_zip,llvm):
-    """Builds the tree once; the build must be the given ZIP byte for byte. Returns its symbols.json."""
+    """Builds the tree once (in the toolchain container when llvm is None); the build must be the given ZIP byte for
+    byte. Returns its symbols.json."""
     with tempfile.TemporaryDirectory(prefix='tmg19-hook-image-') as tmp:
         out=Path(tmp)/'build'
-        r=subprocess.run([sys.executable,'-I',str(FW/'build.py'),'--stock',str(stock_zip),'--llvm-bin',str(llvm),'--out',str(out)],capture_output=True,text=True)
+        if llvm:cmd=[sys.executable,'-I',str(FW/'build.py'),'--stock',str(stock_zip),'--llvm-bin',str(llvm),'--out',str(out)]
+        else:cmd=['bash',str(FW/'toolchain/run.sh'),'--ro',str(stock_zip),'--rw',tmp,'--',
+                  'python3','-I',str(FW/'build.py'),'--stock',str(stock_zip),'--llvm-bin','/opt/llvm/bin','--out',str(out)]
+        r=subprocess.run(cmd,capture_output=True,text=True)
         assert r.returncode==0,'the tree does not build: '+r.stdout[-2000:]+r.stderr[-2000:]
         zips=sorted(out.glob('StrixOS-*.zip'))
         assert len(zips)==1,'expected one ZIP from the tree build'
@@ -138,9 +142,8 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--zip',type=Path,required=True);parser.add_argument('--stock',type=Path,required=True);parser.add_argument('--llvm-bin',type=Path)
     args=parser.parse_args()
-    llvm=args.llvm_bin or (Path(os.environ['TURBO_INPUTS'])/'toolchain/llvm-bin' if os.environ.get('TURBO_INPUTS') else None)
-    assert llvm and llvm.is_dir(),'give --llvm-bin, or set TURBO_INPUTS (the test needs the toolchain to rebuild the tree)'
-    symbols=build_symbols(args.zip.resolve(),args.stock.resolve(),llvm.resolve())
+    assert args.llvm_bin is None or args.llvm_bin.is_dir(),'--llvm-bin: no such directory'
+    symbols=build_symbols(args.zip.resolve(),args.stock.resolve(),args.llvm_bin.resolve() if args.llvm_bin else None)
     hook,decide,keep,report=check(args.zip,args.stock,symbols)
     print('PASS battery hook image: worker BL %#x -> %#x; entry B.W -> hold_hook_keepalive %#x; hook BL -> battery_hold_skip %#x, B.W -> stock_keepalive %#x; '
           'stock_keepalive replays f0b583b0 and B.W -> %#x; battery_hold_skip is tbl_keepalive\'s only caller; no other branch (32- or 16-bit) or stored pointer into the path; '

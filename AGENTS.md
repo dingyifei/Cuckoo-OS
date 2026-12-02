@@ -73,5 +73,6 @@ Build inputs live outside the repo: the stock app, signing configuration and fir
   - The gate fills in these paths from `package.env` and `releases.json` (release ZIPs under `$TURBO_INPUTS`).
 - `bash scripts/turbo-package.sh --host 1021-full <label>` builds and signs an IPA into a new directory (`--host 1021` builds the download-only app). Run it only when the task asks for it. It never installs anything.
 - For the firmware build, the ZIP audit and pin updates, see the firmware tree's README. A release build must reproduce the ZIP recorded for its tag byte for byte.
+- The firmware toolchain runs only in its pinned container: `firmware/toolchain/run.sh` (Docker Compose under OrbStack, pinned in `firmware/build-inputs.json` `toolchainImage`). Without Docker the gate's firmware stages fail; building the image is the only step that needs the network.
 
 Report failures and skipped checks plainly. Host tests and previews don't show that a build works on the glasses; only the owner's device check does.

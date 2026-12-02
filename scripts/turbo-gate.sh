@@ -108,9 +108,14 @@ stage() {
     exit 1
   fi
 }
-# The stock ZIP of the tree's base and the toolchain, in both modes. A tree ZIP built by an earlier run is never reused.
+# The stock ZIP of the tree's base, in both modes. A tree ZIP built by an earlier run is never reused.
 STOCK=$(python3 -I "$REPO/firmware/build.py" --show stock-zip --inputs "$TURBO_INPUTS")
-TC=$TURBO_INPUTS/toolchain/llvm-bin
+# The firmware toolchain runs only in its pinned container (firmware/toolchain/run.sh): every step that compiles or
+# links firmware runs there, with the repository and $TURBO_INPUTS read-only and the gate's folder read-write, and gets
+# --llvm-bin /opt/llvm/bin. Without Docker those steps fail; there is no host toolchain fallback.
+TCRUN=$REPO/firmware/toolchain/run.sh
+TC=/opt/llvm/bin
+in_toolchain() { bash "$TCRUN" --ro "$STOCK" --rw "$GATE" -- "$@"; }
 rm -rf "$GATE/tree-build"
 # The external configuration is the only source of packaging inputs. The firmware-only gate reads none of it.
 # TURBO_APP1021 (the stock 1.0.21/1 Runner.app, a read-only test input) may also come from the environment; the
@@ -184,7 +189,7 @@ pins_stage() {
 build_tree_zip() {
   local out=$1 zips=() file
   rm -rf "$out" || return 1
-  python3 -I "$REPO/firmware/build.py" --stock "$STOCK" --llvm-bin "$TC" --out "$out" >&2 || return 1
+  in_toolchain python3 -I "$REPO/firmware/build.py" --stock "$STOCK" --llvm-bin "$TC" --out "$out" >&2 || return 1
   for file in "$out"/StrixOS-*.zip; do [[ -f $file ]] && zips+=("$file"); done
   [[ ${#zips[@]} == 1 ]] || { echo "expected exactly one StrixOS-*.zip in $out" >&2; return 1; }
   printf '%s\n' "${zips[0]}"
@@ -297,6 +302,19 @@ preview_stage() {
   bash "$ED/preview/build.sh"
   bash "$ED/preview/shoot.sh"
 }
+# The pinned toolchain image: built if missing (the only step that needs the network), checked against
+# build-inputs.json (tools/toolchain_check.py), and its tag and local image ID recorded in the report, so two runs can
+# be compared. A missing Docker, a failed image build or any difference from the pin fails the stage.
+toolchain_stage() {
+  local image
+  image=$(bash "$TCRUN" --ensure)
+  report set toolchainImage "$image"
+  printf 'toolchain image %s\n' "$image"
+}
+# Prints a report field after its stage has set it.
+report_field() {
+  python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1])).get(sys.argv[2],""))' "$REPORT" "$1"
+}
 # The firmware-only gate: the firmware tree's own checks, with no phone build, no package.env, no releases.json
 # entry and no phone_pins.py call. Without --tree-zip it builds the tree (a plain build, which asserts every pin);
 # with it, only the compile path runs and the given ZIP is audited and tested (the tree's pins may not match it).
@@ -350,16 +368,16 @@ fw_build_stage() {
   local built
   if [[ -n $tree_zip_arg ]]; then
     rm -rf "$GATE/fw-compile"
-    python3 -I "$REPO/firmware/build.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-compile" --compile-only
+    in_toolchain python3 -I "$REPO/firmware/build.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-compile" --compile-only
     printf 'compile-only build; tree ZIP given, not built: %s\n' "$tree_zip_arg"
   else
     built=$(build_tree_zip "$GATE/fw-build")
     printf 'plain build: %s\n' "$built"
   fi
   rm -rf "$GATE/fw-light-off"
-  python3 -I "$REPO/firmware/tests/sensors_light_off_link_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-light-off"
+  in_toolchain python3 -I "$REPO/firmware/tests/sensors_light_off_link_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-light-off"
   rm -rf "$GATE/fw-battery-readonly"
-  python3 -I "$REPO/firmware/tests/battery_readonly_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-battery-readonly"
+  in_toolchain python3 -I "$REPO/firmware/tests/battery_readonly_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-battery-readonly"
 }
 fw_audit_stage() {
   local zip
@@ -376,7 +394,7 @@ fw_tests_stage() {
 # C18's firmware is the newest released fw/tmgN tag. The tree itself may no longer build that ZIP (build.py's identity
 # moves with every edit), so the tag is exported and rebuilt with its own build.py and pins, which require its ZIP.
 fw_reproduce_stage() {
-  local tag base dir stock zips=() file
+  local tag base dir stock image zips=() file
   tag=$(git -C "$REPO" tag --merged HEAD --list 'fw/tmg*' --sort=-version:refname | head -n 1) || return 1
   [[ -n $tag ]] || { echo 'no fw/tmgN tag is merged into HEAD' >&2; return 1; }
   base=$(git -C "$REPO" show "$tag":firmware/build-inputs.json | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["stockBase"])') || return 1
@@ -393,32 +411,27 @@ fw_reproduce_stage() {
     stock=$(python3 -I "$dir/firmware/build.py" --show stock-zip --inputs "$TURBO_INPUTS") || return 1
   fi
   [[ -f $stock ]] || { echo "stock ZIP for $tag not found" >&2; return 1; }
-  python3 -I "$dir/firmware/build.py" --stock "$stock" --llvm-bin "$TC" --out "$dir/out" || return 1
+  # The image with the LLVM version the tag pins (its build-inputs.json "toolchain"), from this tree's recipe.
+  image=$(bash "$TCRUN" --pins "$dir/firmware/build-inputs.json" --ensure) || return 1
+  report set fwReproduceImage "$image" || return 1
+  printf 'toolchain image %s\n' "$image"
+  bash "$TCRUN" --pins "$dir/firmware/build-inputs.json" --ro "$stock" --rw "$dir" -- \
+    python3 -I "$dir/firmware/build.py" --stock "$stock" --llvm-bin "$TC" --out "$dir/out" || return 1
   for file in "$dir"/out/StrixOS-*.zip; do [[ -f $file ]] && zips+=("$file"); done
   [[ ${#zips[@]} == 1 ]] || { echo "expected exactly one StrixOS-*.zip in $dir/out" >&2; return 1; }
   printf 'tag %s\nzip %s\n' "$tag" "$(basename "${zips[0]}")"
   printf 'sha256 %s\n' "$(shasum -a 256 "${zips[0]}" | cut -d' ' -f1)"
 }
-# The newest released tag's pinned compiler, when it is not the one in $TC: that tag cannot be rebuilt here (its build.py
-# stops at "pin mismatch: toolchain"). Since 2026-12-02 the tree pins LLVM 23.1.6 while fw/tmg10..fw/tmg19 pin 23.1.5,
-# which is no longer installed (owner: older versions are not rebuilt). Prints nothing when the compilers agree.
-fw_reproduce_toolchain_gap() {
-  local tag pinned have
-  tag=$(git -C "$REPO" tag --merged HEAD --list 'fw/tmg*' --sort=-version:refname | head -n 1) || return 0
-  [[ -n $tag ]] || return 0
-  pinned=$(git -C "$REPO" show "$tag":firmware/build-inputs.json | python3 -I -c 'import json,sys;print(json.load(sys.stdin).get("toolchain",{}).get("clang",""))') || return 0
-  have=$("$TC/clang" --version 2>/dev/null | head -n 1)
-  [[ -z $pinned || $pinned == "$have" ]] || printf '%s pins "%s"; the toolchain here is "%s"' "$tag" "$pinned" "$have"
-}
 if [[ $firmware_only == 1 ]]; then
+  stage toolchain toolchain_stage
+  printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
   stage fw-rebase fw_rebase_stage
   stage fw-layout fw_layout_stage
   stage fw-build fw_build_stage
   stage fw-audit fw_audit_stage
   stage fw-tests fw_tests_stage
-  gap=$(fw_reproduce_toolchain_gap)
-  if [[ -n $gap ]]; then report skip fw-reproduce "$gap"; printf 'fw-reproduce: SKIP (%s)\n' "$gap"
-  else stage fw-reproduce fw_reproduce_stage; fi
+  stage fw-reproduce fw_reproduce_stage
+  printf 'fw-reproduce image: %s\n' "$(report_field fwReproduceImage)"
   stage source-audit source_audit_stage
   for name in private build symbols pins test package-test host1021 preview; do report skip "$name" '--firmware-only'; done
   active=finish
@@ -437,13 +450,18 @@ stage symbols symbols_stage
 stage pins pins_stage
 stage fw-layout fw_layout_stage
 if [[ $only_build == 1 ]]; then
-  for name in test package-test host1021 source-audit preview; do report skip "$name" '--only-build'; done
+  for name in toolchain test package-test host1021 source-audit preview; do report skip "$name" '--only-build'; done
 else
   if [[ $skip_tests == 1 ]]; then
+    report skip toolchain '--skip-tests (no stage left that compiles firmware)'
     report skip test '--skip-tests'
     report skip package-test '--skip-tests'
     report skip host1021 '--skip-tests'
   else
+    # test.py rebuilds the tree in the container (battery_hook_image_test), and so does test_stage for an
+    # emulator-only tree.
+    stage toolchain toolchain_stage
+    printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
     stage test test_stage
     stage package-test package_test_stage
     stage host1021 host1021_stage

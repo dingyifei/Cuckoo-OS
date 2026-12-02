@@ -63,9 +63,9 @@ The stock app, the signing setup and the release ZIPs stay outside the repo. The
 
 No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
 
-The packager finds both ZIPs under `$TURBO_INPUTS` at the paths `releases.json` names (`tmg17/…` and `tmg12-emu/stock/…`), and refuses each unless its size and SHA-256 match. The firmware stages use the LLVM tools in `$TURBO_INPUTS/toolchain/llvm-bin`.
+The packager finds both ZIPs under `$TURBO_INPUTS` at the paths `releases.json` names (`tmg17/…` and `tmg12-emu/stock/…`), and refuses each unless its size and SHA-256 match. The firmware stages compile in the pinned toolchain container (`firmware/toolchain/run.sh`; see the [firmware README](../firmware/README.md#toolchain)).
 
-You need macOS with Xcode (the iPhoneOS SDK), Node and Python 3.
+You need macOS with Xcode (the iPhoneOS SDK), Node, Python 3, and Docker with Compose (OrbStack) for the firmware stages.
 
 ## Build
 
