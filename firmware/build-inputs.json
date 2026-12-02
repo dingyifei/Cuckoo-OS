@@ -144,7 +144,7 @@
       "offset": "0x514116",
       "address": "0x106a4116",
       "before": "1e2380b5",
-      "after": "a3f291bc",
+      "after": "a4f203b9",
       "role": "Menu replacement frame_start",
       "kind": "bw",
       "target": "m8_hook_frame_start",
@@ -154,7 +154,7 @@
       "offset": "0x514126",
       "address": "0x106a4126",
       "before": "1e22a0f10f03",
-      "after": "a3f28dbc00bf",
+      "after": "a4f2ffb800bf",
       "role": "Menu replacement frame_index",
       "kind": "bw",
       "target": "m8_hook_frame_index",
@@ -214,7 +214,7 @@
       "offset": "0x51139c",
       "address": "0x106a139c",
       "before": "4ff4867050f07cfc",
-      "after": "a6f2cefa00bf00bf",
+      "after": "a6f240ff00bf00bf",
       "role": "284-byte menu allocation",
       "kind": "bl",
       "target": "port_allocate_menu",
@@ -244,7 +244,7 @@
       "offset": "0x418482",
       "address": "0x105a8482",
       "before": "00242048214b84610360",
-      "after": "9ff3c9fa00bf00bf00bf",
+      "after": "9ff33bff00bf00bf00bf",
       "role": "File callback registration",
       "kind": "bl",
       "target": "stream_register_shim",
@@ -258,7 +258,7 @@
       "kind": "bw",
       "target": "lock_hook_can_wakeup",
       "pad": 0,
-      "after": "c8f30abd"
+      "after": "c9f37cb9"
     },
     {
       "offset": "0x3f2878",
@@ -268,7 +268,7 @@
       "kind": "bw",
       "target": "lock_hook_open_remote_audio",
       "pad": 0,
-      "after": "c5f3f3b8"
+      "after": "c5f365bd"
     },
     {
       "offset": "0x3f19d8",
@@ -278,7 +278,7 @@
       "kind": "bw",
       "target": "lock_hook_open_recorder",
       "pad": 0,
-      "after": "c6f34eb8"
+      "after": "c6f3c0bc"
     },
     {
       "offset": "0x4c5a5c",
@@ -288,7 +288,7 @@
       "kind": "bw",
       "target": "lock_hook_screen_state",
       "pad": 0,
-      "after": "f2f217b8"
+      "after": "f2f289bc"
     },
     {
       "offset": "0x41a8e8",
@@ -298,7 +298,7 @@
       "kind": "bw",
       "target": "lock_hook_factory_reset",
       "pad": 0,
-      "after": "9df3dbb8"
+      "after": "9df34dbd"
     },
     {
       "offset": "0x6ff67c",
@@ -328,7 +328,7 @@
       "kind": "bw",
       "target": "lock_hook_neck_rx",
       "pad": 0,
-      "after": "e4f2a4bf"
+      "after": "e5f216bc"
     },
     {
       "offset": "0x48ccf0",
@@ -338,13 +338,23 @@
       "kind": "bw",
       "target": "hold_hook_keepalive",
       "pad": 0,
-      "after": "2af3f2be"
+      "after": "2bf364bb"
+    },
+    {
+      "offset": "0x4c27a0",
+      "address": "0x106527a0",
+      "before": "fef74ef9",
+      "role": "Call site batt_report",
+      "kind": "bl",
+      "target": "battery_report_batt",
+      "pad": 0,
+      "after": "f4f2b4ff"
     }
   ],
-  "editCount": 34,
-  "moduleBytes": 192828,
+  "editCount": 35,
+  "moduleBytes": 195132,
   "moduleVA": "0x10929204",
-  "moduleSHA256": "9b4569ea4d8d34d7081f89bdcd42014355208030cdb4f718f0e4b7954975c8fe",
+  "moduleSHA256": "32d393c505eaad53e6ce7f6852ce613e5799e5e8f1ed85e022b87e9016f17818",
   "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
   "stockBase": "1.0.6.11",
   "stockMembers": {
@@ -374,11 +384,11 @@
       "bytes": 18315227
     }
   },
-  "APBytes": 8160072,
+  "APBytes": 8162376,
   "archive": {
-    "bytes": 9565061,
-    "sha256": "fd1c35d73989a68190791a5ba52a33051c5a02c726ea2f26cb6c641a2c1e3f3f",
-    "md5": "83164d8c623c669ecd8a1a07cbd740e8"
+    "bytes": 9566841,
+    "sha256": "e39148d479f212612eefb76b746ab3c324ab5a4937751025be9cb599e50847b6",
+    "md5": "b1dd1a0cbc7d88be5e42e4bcc668baa8"
   },
   "sources": [
     {
@@ -447,11 +457,11 @@
     },
     {
       "source": "diagnostics-v1/diagnostics.c",
-      "sha256": "9ce1cf1fc8c77d8efe0fc8ba21af83051aa95aeab685b692343c3bd126bc635d"
+      "sha256": "8a5a2aa274384e3f84b28bb21685e6d88c214850370c2524f3bb90d05f97b244"
     },
     {
       "source": "diagnostics-v1/diagnostics_service.c",
-      "sha256": "d8070e5f7d91161121a3713c6dd4c4802997e9452736876d4f255b6af5afd8f7"
+      "sha256": "9f93e18111bce392f029f3306a3015ccfecb752042eb904fc2cb13405c74d946"
     },
     {
       "source": "diagnostics-v1/native_light.c",
@@ -499,7 +509,7 @@
     },
     {
       "source": "global-remote-v1/remote_native.c",
-      "sha256": "3d9981ff6a08dfb927cdcf3e99af42c3d4ce3c85e4570e1de2dfb7ba5c370421"
+      "sha256": "94c1611056eb8031fad8b54652f3502cc65609179bc6cc08fb2fbb9b1ed37c28"
     },
     {
       "source": "image-upload-test/render_idle.c",
@@ -607,11 +617,11 @@
     },
     {
       "source": "battery-v1/battery_codec.c",
-      "sha256": "3a44421e85c1f10f8f3ba670f0177d9881cbc4a686af46d22b58d2ae6efa977d"
+      "sha256": "c5b991549349832c7200ea84a6b22347ad33158c17ac6c0a0c08e109710cd9e1"
     },
     {
       "source": "battery-v1/battery_native.c",
-      "sha256": "61892512654add321d31a9328b3e13ca8d115d70b0cf7bf015ff1c356ba81777"
+      "sha256": "c92ba08e5eef17b893b5cbbb98a7656f6847f5d82dd69d4ec7bdc9128bbd2d34"
     },
     {
       "source": "battery-v1/battery_service.c",
@@ -619,11 +629,15 @@
     },
     {
       "source": "battery-v1/battery_hold.c",
-      "sha256": "333a8d7ec0974b3c3e49926ba4f811db59ee9d74e48fb573ee76b375b823f510"
+      "sha256": "b3d6d646f66199f7acbe0167e5db5153af574465725b5349161c3814e436ee63"
+    },
+    {
+      "source": "battery-v1/battery_limit.c",
+      "sha256": "d9c3949116fa69c4a9ea1fe6e27a1177fad5cd17c3618a21a3a06b11c5f565e8"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
-  "APSHA256": "f2d3cf5a8a4b0a4faddf744be815d0aeda501927899f3f82f128efebc8897092",
+  "APSHA256": "2c3ba117b75aebf7a73e9f4459143e51d01cff540cc681169bacd7e114794310",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"

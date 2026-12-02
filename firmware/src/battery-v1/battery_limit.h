@@ -6,7 +6,8 @@
  * keep-alive writes, and every way out gives the next keep-alive back to stock.
  *
  * Per chip, every keep-alive call (gauge work-queue thread, tbl_keepalive):
- * - Off (target 0 or not valid), a full charge asked for, or in the charging case with the case path off: not held.
+ * - Off (target 0 or not valid) or a full charge asked for: not held. The charger type (USB, or BOX for the case and
+ *   the TypeC clip alike, decomp batt CHARGE-LIMIT-RE-ANSWERS.md R8) is recorded and never decides anything.
  * - Config2 is read once per insertion; BlockDis set or no reply: not held until the next insertion.
  * - The level (RepSOC) and VCell are read at most every TBL_READ_PERIODS calls (and at once at an insertion), and after a
  *   failed read not again for TBL_RETRY_PERIODS; a failed read, a level above 100 % or one older than TBL_STALE_PERIODS:
@@ -22,9 +23,11 @@
  * The limit is in RAM only (TBLimit inside TBHold, zeroed at every boot): after a restart it is off until the phone
  * arms it again. There is no time cap; the level is re-read from the chip all the time instead.
  *
- * The case: tbl_case_level gives the level byte the glasses report to the charging case: 100 while both chips are
- * held by the limit (and the case path is on, no full charge asked for, each held flag confirmed by a keep-alive within
- * TBH_GAP_PERIODS), else the real level. Stock's case stops feeding when the glasses say 100 with the lid closed. */
+ * The report: tbl_report gives the level byte of the charger's status reply (the opcode-1 Batt Report, R5): 100 while
+ * both chips are held by the limit (and the report is on, no full charge asked for, each held flag confirmed by a
+ * keep-alive within TBH_GAP_PERIODS), else the real level. It records when it was asked and what it answered, so the
+ * phone can show whether the source asks at all. Stock's case stops feeding when the glasses say 100 with the lid closed
+ * and the case on battery. */
 #include "battery_hold.h"
 #include "battery_service.h"
 #define TBL_READ_PERIODS 10u       /* a level read every 10 keep-alives (5 s) per chip */
@@ -44,13 +47,16 @@ uint16_t tbl_resume_raw(unsigned target);
 bool tbl_keepalive(TBHold *h,int chip,uint64_t now,unsigned source,TBARead read,void *ctx);
 /* The limit's own decision for one chip (tbl_keepalive calls it after the manual hold's step). */
 bool tbl_step(TBHold *h,int chip,uint64_t now,bool fresh,unsigned source,TBARead read,void *ctx);
-/* The level byte for the case (any thread; reads only). real: the displayed level stock would send. */
-uint8_t tbl_case_level(const TBHold *h,uint64_t now,uint8_t real);
+/* The level byte for the charger's status reply (any thread; reads only). real: the displayed level stock would send. */
+uint8_t tbl_report_level(const TBHold *h,uint64_t now,uint8_t real);
+/* The charger link's RX thread, once per status reply: tbl_report_level, and records the time and the byte answered
+ * (report_at, report_byte: its own two words). h NULL: real, nothing recorded. */
+uint8_t tbl_report(TBHold *h,uint64_t now,uint8_t real);
 /* Any thread: turns the limit off (target 0). */
 void tbl_disarm(TBHold *h);
 /* Answers one TBQ: LIMIT (UI thread). h NULL: BLOCKED. Refused by the gate: the limit is turned off and the reply is
- * BLOCKED. A target other than 0 when `safe` is false (a chip's Config2 shows BlockDis or was not read): UNSAFE, nothing
- * changes. Otherwise the target and the case flag are set, a full charge is asked for or cancelled, and the reply
- * carries the TBL_W_* status. */
+ * BLOCKED. QUERY: the status only. A target other than 0 when `safe` is false (a chip's Config2 shows BlockDis or was not
+ * read): UNSAFE, nothing changes. Otherwise the target and the report flag are set, a full charge is asked for or
+ * cancelled, and the reply carries the TBL_W_* status. */
 void tbl_service(const TBQCommand *q,bool allowed,bool safe,TBHold *h,uint64_t now,TBAReply *r);
 #endif

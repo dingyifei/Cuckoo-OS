@@ -354,6 +354,10 @@
      "gauge_charger_type": {
       "old": "0x1071b469",
       "new": "0x107905bd"
+     },
+     "batt_shown_level": {
+      "old": "0x10721169",
+      "new": "0x10650a41"
      }
     },
     "addEdits": {
@@ -427,6 +431,16 @@
       "target": "hold_hook_keepalive"
      }
     },
+    "addCallSites": {
+     "Call site batt_report": {
+      "old": "0x10722ec8",
+      "new": "0x106527a0",
+      "before": "fef74ef9",
+      "kind": "bl",
+      "target": "battery_report_batt",
+      "callee": "batt_shown_level"
+     }
+    },
     "correctComment": {
      "lv_timer_create_comment": {
       "derived": "0x10631b44",
@@ -448,7 +462,7 @@
       "reason": "the derived address lies inside an unrelated sort routine; the comment names the helper that clears a 64-byte statfs buffer, calls statfs and returns the word at +8 times the 64-bit word at +32"
      }
     },
-    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive's entry trampoline (charge hold)"
+    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive's entry trampoline (charge hold); TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit)"
    }
   }
  },
@@ -16126,6 +16140,105 @@
    }
   },
   {
+   "symbol": "batt_shown_level",
+   "old": "0x10721169",
+   "new": "0x10650a41",
+   "delta": -853800,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "call",
+    "body",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x10650a40"
+     ],
+     "state": "agree",
+     "answer": "0x10650a40"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 3,
+     "window": "64 bytes"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 30,
+     "oldHits": "1: 0x10721168",
+     "newHits": "1: 0x10650a40",
+     "evidence": "T1 30 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x10650a40"
+    },
+    "align": {
+     "anchors": "0x107210d0->0x106509a8 (fixed), 0x107211c8->0x10650aa0 (fixed)",
+     "block": 34,
+     "before": 10,
+     "after": 23,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 34 tokens (10 before x, 23 after), once in each span; anchors 0x107210d0->0x106509a8 (fixed), 0x107211c8->0x10650aa0 (fixed)",
+     "state": "agree",
+     "answer": "0x10650a40"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x107210d0->0x106509a8 (fixed), 0x107211c8->0x10650aa0 (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "54 of 64 bytes",
+     "good": [
+      "0x106439d0->0x106560a0 (fixed)",
+      "0x10625c26->0x1061ca26 (fixed)"
+     ],
+     "bad": [],
+     "evidence": "walked 54 bytes; good 0x106439d0->0x106560a0 (fixed), 0x10625c26->0x1061ca26 (fixed)"
+    },
+    "call": {
+     "votes": "7 of 7 paired votes for 0x10650a40 (1 by G)",
+     "paired": 7,
+     "sites": 7,
+     "tried": 7,
+     "grown": [
+      "site 0x1072320c: grown: fwd 20, old 1 new 1 at 0x10652ae4, confirmed by 24; grown: back 20, old 1 new 1 at 0x10652ae4, confirmed by 24"
+     ],
+     "state": "agree",
+     "answer": "0x10650a40"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
    "symbol": "resume_can_wakeup",
    "old": "0x1055a48d",
    "new": "0x1057f039",
@@ -20914,6 +21027,112 @@
      "state": "none"
     },
     "before": "rule 1: the old before"
+   }
+  },
+  {
+   "role": "Call site batt_report",
+   "kind": "bl",
+   "oldAddress": "0x10722ec8",
+   "newAddress": "0x106527a0",
+   "oldOffset": "0x592ec8",
+   "newOffset": "0x4c27a0",
+   "delta": -853800,
+   "oldBefore": "fef74ef9",
+   "newBefore": "fef74ef9",
+   "oldPad": 0,
+   "newPad": 0,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "edge",
+    "body",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addCallSites",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x106527a0"
+     ],
+     "state": "agree",
+     "answer": "0x106527a0"
+    },
+    "edge": {
+     "state": "agree",
+     "good": [
+      "0x10721168->0x10650a40"
+     ],
+     "bad": [],
+     "branches": 6,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 512,
+     "oldHits": "1: 0x10722ec8",
+     "newHits": "1: 0x106527a0",
+     "evidence": "T1 512 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x106527a0"
+    },
+    "align": {
+     "anchors": "0x107226b0->0x10651f88 (fixed), 0x107238e4->0x106531bc (fixed)",
+     "block": 1391,
+     "before": 494,
+     "after": 896,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 1391 tokens (494 before x, 896 after), once in each span; anchors 0x107226b0->0x10651f88 (fixed), 0x107238e4->0x106531bc (fixed)",
+     "state": "agree",
+     "answer": "0x106527a0"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "how": "x is neither an old BL/B.W target nor an aligned code pointer",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "64 of 64 bytes",
+     "good": [
+      "0x10721168->0x10650a40 (linkld batt_shown_level)",
+      "0x107211c8->0x10650aa0 (fixed)",
+      "0x10721d18->0x106515f0 (fixed)"
+     ],
+     "bad": [],
+     "evidence": "walked 64 bytes; good 0x10721168->0x10650a40 (linkld batt_shown_level), 0x107211c8->0x10650aa0 (fixed), 0x10721d18->0x106515f0 (fixed)"
+    },
+    "call": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    },
+    "before": "rule 1: the old before with 1 BL/B.W re-encoded",
+    "splitsInstruction": false
    }
   }
  ],

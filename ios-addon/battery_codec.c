@@ -13,6 +13,9 @@ const uint16_t tba_regs[TBA_PAGES][TBA_WORDS]={
  {0x000,0x00b,0x028,0x02a,0x061,0x0a3,0x0af,0x0d9},
  /* 5 (TMG19): HProtCfg2, VFOCV, PCKP, AvgCurrent, nVChgCfg1, nChgCfg2, nFullCfg, nIChgTerm */
  {0x0f1,0x0fb,0x0db,0x01d,0x1cc,0x1e4,0x1b5,0x1c1},
+ /* 6 (TMG20, the charge steps' NV source): nChgCfg0, nStepCurr, nStepVolt, nIChgCfg1, nVChgCfg2, nIChgCfg2, nChgCfg1,
+    nRSense */
+ {0x1c2,0x1c4,0x1c5,0x1ce,0x1cd,0x1cf,0x1cb,0x19c},
 };
 static uint32_t u32(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
 static uint16_t u16(const uint8_t *p){return (uint16_t)(p[0]|p[1]<<8);}
@@ -32,7 +35,8 @@ bool tbq_decode(const uint8_t *p,size_t n,TBQCommand *q){
  if(op==TBQ_OP_READ_PAGE){if(p[6]>=TBA_CHIPS||p[7]>=TBA_PAGES||periods)return false;}
  else if(op==TBQ_OP_HOLD){if(p[6]||p[7]||!periods||periods>TBH_CAP_PERIODS)return false;}
  else if(op==TBQ_OP_RELEASE){if(p[6]||p[7]||periods)return false;}
- else if(op==TBQ_OP_LIMIT){if(p[6]||p[7]||!tbl_target_valid(p[12])||p[13]&~TBL_F_ALL||(p[13]&TBL_F_FULL_SET&&p[13]&TBL_F_FULL_CLEAR))return false;}
+ else if(op==TBQ_OP_LIMIT){if(p[6]||p[7]||!tbl_target_valid(p[12])||p[13]&~TBL_F_ALL||(p[13]&TBL_F_FULL_SET&&p[13]&TBL_F_FULL_CLEAR)||
+                             (p[13]&TBL_F_QUERY&&(p[13]!=TBL_F_QUERY||p[12])))return false;}
  else return false;
  for(unsigned i=14;i<28;i++)if(p[i])return false;
  if(op==TBQ_OP_LIMIT){*q=(TBQCommand){.request=u32(p+8),.op=op,.target=p[12],.flags=p[13]};return true;}
@@ -57,7 +61,9 @@ bool tba_decode(const uint8_t *p,size_t n,TBAReply *q){
  TBAReply r={.request=u16(p+8),.result=p[5],.chip=p[6],.page=p[7],.valid=valid,.op=op};
  for(unsigned i=0;i<TBA_WORDS;i++){r.words[i]=u16(p+12+2*i);if(!(valid>>i&1)&&r.words[i])return false;}   // an unread word is 0
  if(op==TBQ_OP_LIMIT&&valid){const uint16_t *w=r.words;
-  if(!tbl_target_valid(w[TBL_W_TARGET])||w[TBL_W_FLAGS]>3||w[TBL_W_HELD]>7||w[TBL_W_WHY_LEFT]>TBL_WHY_LAST||w[TBL_W_WHY_RIGHT]>TBL_WHY_LAST||w[TBL_W_SOURCE]>TBL_SOURCE_CASE)return false;
+  unsigned answer=w[TBL_W_SOURCE]>>8;
+  if(!tbl_target_valid(w[TBL_W_TARGET])||w[TBL_W_FLAGS]>3||(w[TBL_W_HELD]&0xff)>7||w[TBL_W_WHY_LEFT]>TBL_WHY_LAST||w[TBL_W_WHY_RIGHT]>TBL_WHY_LAST||
+     (w[TBL_W_SOURCE]&0xff)>TBL_SOURCE_BOX||(answer>100&&answer!=TBL_ANSWER_NONE)||((w[TBL_W_HELD]>>8==TBL_ASKED_NEVER)!=(answer==TBL_ANSWER_NONE)))return false;
   for(unsigned i=TBL_W_LEVEL_LEFT;i<=TBL_W_LEVEL_RIGHT;i++)if(w[i]>TBL_LEVEL_MAX&&w[i]!=TBL_LEVEL_NONE)return false;
  }
  if((op==TBQ_OP_HOLD||op==TBQ_OP_RELEASE)&&valid&&(r.words[TBH_W_ACTIVE]>1||r.words[TBH_W_LEFT_PERIODS]>TBH_CAP_PERIODS||r.words[TBH_W_REASON]>TBH_END_LAST||

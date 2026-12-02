@@ -824,7 +824,8 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # TMG20 charge limit (decomp batt/CHARGE-LIMIT-RE-ANSWERS.md R2): stock's charger-type getter
                       # (push {r4,r5,r7,lr}; BASEPRI 0x80; ldr.w r5,[charge block,#0x118]; return r5). The old value is
                       # the one even hit of the new getter's 44 bytes, BL displacements masked, in the old image
-                      'gauge_charger_type': {'old': '0x1071b469', 'new': '0x107905bd'}},
+                      'gauge_charger_type': {'old': '0x1071b469', 'new': '0x107905bd'},
+                      'batt_shown_level': {'old': '0x10721169', 'new': '0x10650a41'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -871,14 +872,20 @@ REVIEWED_UNIVERSE_CHANGES = {
         # accepted new address; and the masked SITE_BYTES window at the old site occurs exactly once in each image (at
         # the old site and at the accepted address). The entry-trampoline rules of addEdits are not relaxed: a call
         # site is a separate key with its own rule and no resume row.
-        'addCallSites': {},
+        'addCallSites': {
+            # TMG20 charge limit: the opcode-1 Batt Report's call of the battery-level getter (decomp batt
+            # CHARGE-LIMIT-RE-ANSWERS.md R5.1). The callee is batt_shown_level (addLinkld).
+            'Call site batt_report': {'old': '0x10722ec8', 'new': '0x106527a0', 'before': 'fef74ef9', 'kind': 'bl',
+                                      'target': 'battery_report_batt', 'callee': 'batt_shown_level'},
+        },
         'reason': 'referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher '
                   'global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter '
                   '(addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); '
                   'TMG13 adds the PIN lock\'s stock calls, the key interceptor list head (RAM) and seven entry trampolines '
                   '(addEdits); TMG14 adds the neck-monitor send and the neck rx callback\'s entry trampoline; TMG17 adds lv_obj_move_to_index '
                   'and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode '
-                  'test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive\'s entry trampoline (charge hold)',
+                  'test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive\'s entry trampoline (charge hold); '
+                  'TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

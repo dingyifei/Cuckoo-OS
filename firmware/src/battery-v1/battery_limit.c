@@ -21,12 +21,11 @@ bool tbl_step(TBHold *h,int c,uint64_t now64,bool fresh,unsigned source,TBARead 
   if(l->fo_active[c]&&l->fo_ran[c]){l->fo_active[c]=0;l->fo_ran[c]=0;}   /* the insertion it was asked for has ended */
  }
  if(l->fo_active[c])l->fo_ran[c]=1;
- l->source=(uint8_t)(source<=TBL_SOURCE_CASE?source:TBL_SOURCE_NONE);
+ l->source=(uint8_t)(source<=TBL_SOURCE_BOX?source:TBL_SOURCE_NONE);
  if(!now64)return not_held(l,c,TBL_WHY_NO_LEVEL);
  unsigned target=target_of(l);
  if(!target)return not_held(l,c,TBL_WHY_OFF);
  if(l->fo_active[c])return not_held(l,c,TBL_WHY_FULL_ONCE);
- if(source==TBL_SOURCE_CASE&&!l->case_on)return not_held(l,c,TBL_WHY_CASE_OFF);
  if(!read)return not_held(l,c,TBL_WHY_NO_LEVEL);
  if(!l->checked[c]){
   uint16_t v=0;int rc=read(ctx,(unsigned)c,TBH_CONFIG2,&v);l->checked[c]=1;
@@ -63,12 +62,19 @@ static bool held_now(const TBHold *h,int c,uint64_t now){
  const TBLimit *l=&h->limit;
  return target_of(l)&&!l->fo_active[c]&&fed(h,c,now)&&l->held[c]&&l->why[c]==TBL_WHY_HELD;
 }
-uint8_t tbl_case_level(const TBHold *h,uint64_t now,uint8_t real){
- if(!h||!now||!h->limit.case_on)return real;
+uint8_t tbl_report_level(const TBHold *h,uint64_t now,uint8_t real){
+ if(!h||!now||!h->limit.report_on)return real;
  if((h->limit.fo_req&1u)&&(h->limit.fo_req!=h->limit.fo_seen[0]||h->limit.fo_req!=h->limit.fo_seen[1]))return real;   /* a full charge just asked for */
  return held_now(h,0,now)&&held_now(h,1,now)?100:real;
 }
+uint8_t tbl_report(TBHold *h,uint64_t now,uint8_t real){
+ if(!h)return real;
+ uint8_t b=tbl_report_level(h,now,real);
+ h->limit.report_byte=b;h->limit.report_at=(uint32_t)now?(uint32_t)now:1u;
+ return b;
+}
 void tbl_disarm(TBHold *h){if(h)h->limit.target=0;}
+#define TICKS_PER_SECOND 10000u   /* the 100 us tick */
 static void status(const TBHold *h,uint64_t now,TBAReply *r){
  const TBLimit *l=&h->limit;uint32_t req=l->fo_req;
  bool fo=l->fo_active[0]||l->fo_active[1]||((req&1u)&&(req!=l->fo_seen[0]||req!=l->fo_seen[1]));
@@ -79,22 +85,26 @@ static void status(const TBHold *h,uint64_t now,TBAReply *r){
   r->words[TBL_W_LEVEL_LEFT+c]=l->level_ok[c]?l->level[c]:TBL_LEVEL_NONE;
   r->words[TBL_W_WHY_LEFT+c]=!target?TBL_WHY_OFF:!f?TBL_WHY_NO_SOURCE:l->why[c]<=TBL_WHY_LAST?l->why[c]:TBL_WHY_OFF;
  }
- if(tbl_case_level(h,now,0)==100)held|=4u;
+ if(tbl_report_level(h,now,0)==100)held|=4u;
+ uint32_t at=l->report_at,answer=l->report_byte,asked=TBL_ASKED_NEVER;
+ if(at){uint32_t s=((uint32_t)now-at)/TICKS_PER_SECOND;asked=s<TBL_ASKED_LONG?s:TBL_ASKED_LONG;}
  r->words[TBL_W_TARGET]=(uint16_t)target;
- r->words[TBL_W_FLAGS]=(uint16_t)((l->case_on?1u:0u)|(fo?2u:0u));
- r->words[TBL_W_HELD]=(uint16_t)held;
- r->words[TBL_W_SOURCE]=any&&l->source<=TBL_SOURCE_CASE?l->source:TBL_SOURCE_NONE;
+ r->words[TBL_W_FLAGS]=(uint16_t)((l->report_on?1u:0u)|(fo?2u:0u));
+ r->words[TBL_W_HELD]=(uint16_t)(held|asked<<8);
+ r->words[TBL_W_SOURCE]=(uint16_t)((any&&l->source<=TBL_SOURCE_BOX?l->source:TBL_SOURCE_NONE)|(at&&answer<=100u?answer:TBL_ANSWER_NONE)<<8);
  r->valid=TBL_VALID;
 }
 void tbl_service(const TBQCommand *q,bool allowed,bool safe,TBHold *h,uint64_t now,TBAReply *r){
  memset(r,0,sizeof *r);r->request=(uint16_t)q->request;r->op=TBQ_OP_LIMIT;
  if(q->op!=TBQ_OP_LIMIT||q->chip||q->page||!tbl_target_valid(q->target)||q->flags&~TBL_F_ALL||
-    (q->flags&TBL_F_FULL_SET&&q->flags&TBL_F_FULL_CLEAR)){r->result=TBA_R_INVALID;return;}
+    (q->flags&TBL_F_FULL_SET&&q->flags&TBL_F_FULL_CLEAR)||(q->flags&TBL_F_QUERY&&(q->flags!=TBL_F_QUERY||q->target))){
+  r->result=TBA_R_INVALID;return;}
  if(!allowed){tbl_disarm(h);r->result=TBA_R_BLOCKED;return;}
  if(!h){r->result=TBA_R_BLOCKED;return;}
+ if(q->flags&TBL_F_QUERY){r->result=TBA_R_OK;status(h,now,r);return;}
  if(q->target&&!safe){r->result=TBA_R_UNSAFE;return;}
  TBLimit *l=&h->limit;
- l->case_on=(q->flags&TBL_F_CASE)?1u:0u;
+ l->report_on=(q->flags&TBL_F_REPORT)?1u:0u;
  uint32_t req=l->fo_req;
  if(q->flags&TBL_F_FULL_SET)l->fo_req=req+((req&1u)?2u:1u);   /* odd: a new request, even while one is in force */
  else if(q->flags&TBL_F_FULL_CLEAR&&(req&1u))l->fo_req=req+1u;

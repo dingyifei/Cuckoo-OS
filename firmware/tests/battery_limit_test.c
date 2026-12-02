@@ -49,27 +49,36 @@ int main(void){
 
  /* LIMIT command records. */
  uint8_t raw[32];TBQCommand d;
- {TBQCommand q={.request=0x10001,.op=TBQ_OP_LIMIT,.target=80,.flags=TBL_F_CASE|TBL_F_FULL_SET};tbq_encode(raw,&q);
+ {TBQCommand q={.request=0x10001,.op=TBQ_OP_LIMIT,.target=80,.flags=TBL_F_REPORT|TBL_F_FULL_SET};tbq_encode(raw,&q);
   assert(raw[5]==4&&raw[12]==80&&raw[13]==3&&tbq_decode(raw,32,&d)&&d.op==TBQ_OP_LIMIT&&d.target==80&&d.flags==3&&!d.periods&&!d.chip&&!d.page);
   uint8_t b[32];
   for(unsigned t=0;t<=255;t++){memcpy(b,raw,32);b[12]=(uint8_t)t;crc_fix(b);assert(tbq_decode(b,32,&d)==tbl_target_valid(t));}
   memcpy(b,raw,32);b[13]=TBL_F_FULL_SET|TBL_F_FULL_CLEAR;crc_fix(b);assert(!tbq_decode(b,32,&d));   /* never both */
-  memcpy(b,raw,32);b[13]=8;crc_fix(b);assert(!tbq_decode(b,32,&d));
+  memcpy(b,raw,32);b[13]=16;crc_fix(b);assert(!tbq_decode(b,32,&d));
+  /* QUERY: alone and with target 0 only */
+  memcpy(b,raw,32);b[13]=TBL_F_QUERY;b[12]=0;crc_fix(b);assert(tbq_decode(b,32,&d)&&d.flags==TBL_F_QUERY&&!d.target);
+  memcpy(b,raw,32);b[13]=TBL_F_QUERY;crc_fix(b);assert(!tbq_decode(b,32,&d));
+  memcpy(b,raw,32);b[13]=TBL_F_QUERY|TBL_F_REPORT;b[12]=0;crc_fix(b);assert(!tbq_decode(b,32,&d));
   memcpy(b,raw,32);b[6]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));
   memcpy(b,raw,32);b[7]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));
   memcpy(b,raw,32);b[14]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));
   memcpy(b,raw,32);b[5]=5;crc_fix(b);assert(!tbq_decode(b,32,&d));                                /* no op 5 */
   q.target=0;q.flags=0;tbq_encode(raw,&q);assert(tbq_decode(raw,32,&d)&&!d.target);}              /* off */
  /* LIMIT replies: all eight words or none; sane values only. */
- {TBAReply e,r={.request=1,.result=TBA_R_OK,.op=TBQ_OP_LIMIT,.valid=TBL_VALID,.words={80,1,7,19407,TBL_LEVEL_NONE,TBL_WHY_HELD,TBL_WHY_NO_SOURCE,TBL_SOURCE_CASE}};
+ {TBAReply e,r={.request=1,.result=TBA_R_OK,.op=TBQ_OP_LIMIT,.valid=TBL_VALID,.words={80,1,7,19407,TBL_LEVEL_NONE,TBL_WHY_HELD,TBL_WHY_NO_SOURCE,TBL_SOURCE_BOX|100u<<8}};
   tba_encode(raw,&r);assert(raw[11]==4&&tba_decode(raw,32,&e)&&e.words[TBL_W_LEVEL_LEFT]==19407);
   TBAReply x=r;x.valid=0x7f;x.words[7]=0;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
   x=r;x.words[TBL_W_TARGET]=82;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
   x=r;x.words[TBL_W_FLAGS]=4;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
   x=r;x.words[TBL_W_HELD]=8;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
+  x=r;x.words[TBL_W_HELD]=7|TBL_ASKED_LONG<<8;tba_encode(raw,&x);assert(tba_decode(raw,32,&e));
+  x=r;x.words[TBL_W_SOURCE]=TBL_SOURCE_BOX|101u<<8;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));   /* no byte above 100 */
+  x=r;x.words[TBL_W_SOURCE]=TBL_SOURCE_BOX|TBL_ANSWER_NONE<<8;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));   /* an answer, never asked */
+  x=r;x.words[TBL_W_HELD]=7|TBL_ASKED_NEVER<<8;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
+  x=r;x.words[TBL_W_HELD]=7|TBL_ASKED_NEVER<<8;x.words[TBL_W_SOURCE]=TBL_SOURCE_BOX|TBL_ANSWER_NONE<<8;tba_encode(raw,&x);assert(tba_decode(raw,32,&e));
   x=r;x.words[TBL_W_LEVEL_RIGHT]=TBL_LEVEL_MAX+1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
   x=r;x.words[TBL_W_WHY_RIGHT]=TBL_WHY_LAST+1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
-  x=r;x.words[TBL_W_SOURCE]=3;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
+  x=r;x.words[TBL_W_SOURCE]=3|100u<<8;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
   x=r;x.chip=1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
   x=(TBAReply){.request=1,.result=TBA_R_UNSAFE,.op=TBQ_OP_LIMIT};tba_encode(raw,&x);assert(tba_decode(raw,32,&e)&&!e.valid);
   x=r;x.result=TBA_R_UNSAFE;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));}
@@ -78,7 +87,7 @@ int main(void){
  /* Off (a zeroed state, as after every boot): never held and not one read. */
  memset(&h,0,sizeof h);chips_reset(0x5000);run(&h,&t,30,s);assert(!s[0]&&!s[1]&&!chips[0].reads&&!chips[1].reads&&h.limit.why[0]==TBL_WHY_OFF);
  /* Armed at 80 below the target: stock feeds; Config2 once per insertion, the level every 10 calls. */
- memset(&h,0,sizeof h);chips_reset(19000);run(&h,&t,2,NULL);arm(&h,80,TBL_F_CASE,t);run(&h,&t,30,s);
+ memset(&h,0,sizeof h);chips_reset(19000);run(&h,&t,2,NULL);arm(&h,80,TBL_F_REPORT,t);run(&h,&t,30,s);
  assert(!s[0]&&!s[1]&&h.limit.why[0]==TBL_WHY_CHARGING&&chips[0].cfg2_reads==1&&chips[0].reads==1+2*3);
  /* Reaching the stop threshold: held from the next read on (at most 10 calls), then every call skipped. */
  chips[0].soc=19407;run(&h,&t,10,s);assert(h.limit.held[0]&&!h.limit.held[1]&&s[0]>=1&&!s[1]);
@@ -100,27 +109,30 @@ int main(void){
 
  /* Full charge once, asked for while plugged in: stock feeds for the rest of this insertion, the limit is back at the
     next one. */
- {TBAReply r=svc(&h,80,TBL_F_CASE|TBL_F_FULL_SET,true,true,t);assert(r.words[TBL_W_FLAGS]==3);
+ {TBAReply r=svc(&h,80,TBL_F_REPORT|TBL_F_FULL_SET,true,true,t);assert(r.words[TBL_W_FLAGS]==3);
   run(&h,&t,30,s);assert(!s[0]&&!s[1]&&h.limit.why[0]==TBL_WHY_FULL_ONCE);
   t+=10*P;run(&h,&t,12,s);assert(s[0]&&s[1]&&!h.limit.fo_active[0]&&!h.limit.fo_active[1]);
-  r=svc(&h,80,TBL_F_CASE,true,true,t);assert(r.words[TBL_W_FLAGS]==1);}
+  r=svc(&h,80,TBL_F_REPORT,true,true,t);assert(r.words[TBL_W_FLAGS]==1);}
  /* Asked for while unplugged: it applies to the next insertion, and ends at the one after. */
- t+=100*P;svc(&h,80,TBL_F_CASE|TBL_F_FULL_SET,true,true,t);run(&h,&t,30,s);assert(!s[0]&&!s[1]);
+ t+=100*P;svc(&h,80,TBL_F_REPORT|TBL_F_FULL_SET,true,true,t);run(&h,&t,30,s);assert(!s[0]&&!s[1]);
  t+=10*P;run(&h,&t,30,s);assert(s[0]==30&&s[1]==30);
  /* Cancelled: the limit holds again at once (the next call takes the cancel up). */
- svc(&h,80,TBL_F_CASE|TBL_F_FULL_SET,true,true,t);run(&h,&t,5,s);assert(!s[0]);
- svc(&h,80,TBL_F_CASE|TBL_F_FULL_CLEAR,true,true,t);run(&h,&t,12,s);assert(s[0]&&s[1]);
+ svc(&h,80,TBL_F_REPORT|TBL_F_FULL_SET,true,true,t);run(&h,&t,5,s);assert(!s[0]);
+ svc(&h,80,TBL_F_REPORT|TBL_F_FULL_CLEAR,true,true,t);run(&h,&t,12,s);assert(s[0]&&s[1]);
  /* A request while one is in force restarts it: it covers the insertion it was asked in, whole. */
- svc(&h,80,TBL_F_CASE|TBL_F_FULL_SET,true,true,t);run(&h,&t,2,NULL);t+=10*P;run(&h,&t,2,NULL);
- svc(&h,80,TBL_F_CASE|TBL_F_FULL_SET,true,true,t);run(&h,&t,20,s);assert(!s[0]&&!s[1]);
+ svc(&h,80,TBL_F_REPORT|TBL_F_FULL_SET,true,true,t);run(&h,&t,2,NULL);t+=10*P;run(&h,&t,2,NULL);
+ svc(&h,80,TBL_F_REPORT|TBL_F_FULL_SET,true,true,t);run(&h,&t,20,s);assert(!s[0]&&!s[1]);
  t+=10*P;run(&h,&t,20,s);assert(s[0]&&s[1]);
 
- /* The case path: off means no hold in the case and no reads; on means held as on USB. */
- source=TBL_SOURCE_CASE;svc(&h,80,0,true,true,t);{unsigned before=chips[0].reads;run(&h,&t,20,s);assert(!s[0]&&!s[1]&&chips[0].reads==before&&h.limit.why[0]==TBL_WHY_CASE_OFF);}
- svc(&h,80,TBL_F_CASE,true,true,t);assert(held_after(&h,&t,12,0)&&h.limit.held[1]);
+ /* The charger type decides nothing (R8: the case and the TypeC clip both read BOX): held on BOX with the report off
+    or on, exactly as on USB and with no source type at all; the type is recorded. */
+ for(unsigned src=TBL_SOURCE_NONE;src<=TBL_SOURCE_BOX;src++){source=src;
+  svc(&h,80,0,true,true,t);assert(held_after(&h,&t,12,0)&&h.limit.held[1]&&h.limit.source==src);
+  svc(&h,80,TBL_F_REPORT,true,true,t);run(&h,&t,12,s);assert(s[0]==12&&s[1]==12);}
+ source=7;run(&h,&t,1,NULL);assert(h.limit.source==TBL_SOURCE_NONE);   /* an unknown type is recorded as none */
  source=TBL_SOURCE_USB;
  /* Config2: BlockDis set, or no reply, at the insertion: not held until the next one. */
- memset(&h,0,sizeof h);chips_reset(20000);run(&h,&t,2,NULL);arm(&h,80,TBL_F_CASE,t);chips[1].cfg2=0x3641;
+ memset(&h,0,sizeof h);chips_reset(20000);run(&h,&t,2,NULL);arm(&h,80,TBL_F_REPORT,t);chips[1].cfg2=0x3641;
  run(&h,&t,20,s);assert(s[0]&&!s[1]&&h.limit.why[1]==TBL_WHY_UNSAFE);chips[1].cfg2=0x3640;run(&h,&t,20,s);assert(!s[1]);
  t+=10*P;assert(held_after(&h,&t,12,1));
  chips[0].fail_cfg2=-5;t+=10*P;run(&h,&t,20,s);assert(!s[0]&&s[1]&&h.limit.why[0]==TBL_WHY_UNSAFE);chips[0].fail_cfg2=0;
@@ -158,34 +170,52 @@ int main(void){
  memset(&h,0,sizeof h);chips_reset(15000);t=5000000;run(&h,&t,2,NULL);arm(&h,80,0,t);assert(!tbh_start(&h,20,t));
  run(&h,&t,19,s);assert(s[0]==19&&s[1]==19);run(&h,&t,10,s);assert(!s[0]&&!s[1]&&h.reason==TBH_END_TIMEOUT);
 
- /* The level byte for the case: 100 only while both sides are held and fed, the case path is on, and no full charge is
+ /* The status reply's level byte: 100 only while both sides are held and fed, the report is on, and no full charge is
     asked for; otherwise the real level. */
  memset(&h,0,sizeof h);chips_reset(20000);t=6000000;run(&h,&t,2,NULL);
- assert(tbl_case_level(&h,t,81)==81);                                   /* off */
- arm(&h,80,TBL_F_CASE,t);run(&h,&t,12,NULL);assert(tbl_case_level(&h,t,82)==100);
- assert(tbl_case_level(NULL,t,82)==82&&tbl_case_level(&h,0,82)==82);
- chips[1].soc=19000;t+=10*P;run(&h,&t,12,NULL);assert(h.limit.held[0]&&!h.limit.held[1]&&tbl_case_level(&h,t,79)==79);   /* one side charging */
- chips[1].soc=20000;run(&h,&t,12,NULL);assert(tbl_case_level(&h,t,82)==100);
- assert(tbl_case_level(&h,t+TBH_GAP_PERIODS*P+P,82)==82);              /* not fed: stale held flags never count */
- svc(&h,80,0,true,true,t);assert(tbl_case_level(&h,t,82)==82);          /* case path off */
- svc(&h,80,TBL_F_CASE|TBL_F_FULL_SET,true,true,t);assert(tbl_case_level(&h,t,82)==82);   /* asked for, not yet taken up */
- run(&h,&t,2,NULL);assert(tbl_case_level(&h,t,82)==82);
- svc(&h,80,TBL_F_CASE|TBL_F_FULL_CLEAR,true,true,t);run(&h,&t,12,NULL);assert(tbl_case_level(&h,t,82)==100);
- tbl_disarm(&h);assert(tbl_case_level(&h,t,82)==82);run(&h,&t,1,s);assert(!s[0]&&!s[1]);
+ assert(tbl_report_level(&h,t,81)==81);                                   /* off */
+ arm(&h,80,TBL_F_REPORT,t);run(&h,&t,12,NULL);assert(tbl_report_level(&h,t,82)==100);
+ assert(tbl_report_level(NULL,t,82)==82&&tbl_report_level(&h,0,82)==82);
+ chips[1].soc=19000;t+=10*P;run(&h,&t,12,NULL);assert(h.limit.held[0]&&!h.limit.held[1]&&tbl_report_level(&h,t,79)==79);   /* one side charging */
+ chips[1].soc=20000;run(&h,&t,12,NULL);assert(tbl_report_level(&h,t,82)==100);
+ assert(tbl_report_level(&h,t+TBH_GAP_PERIODS*P+P,82)==82);              /* not fed: stale held flags never count */
+ svc(&h,80,0,true,true,t);assert(tbl_report_level(&h,t,82)==82&&h.limit.held[0]&&h.limit.held[1]);   /* report off: still held */
+ svc(&h,80,TBL_F_REPORT|TBL_F_FULL_SET,true,true,t);assert(tbl_report_level(&h,t,82)==82);   /* asked for, not yet taken up */
+ run(&h,&t,2,NULL);assert(tbl_report_level(&h,t,82)==82);
+ svc(&h,80,TBL_F_REPORT|TBL_F_FULL_CLEAR,true,true,t);run(&h,&t,12,NULL);assert(tbl_report_level(&h,t,82)==100);
+ /* tbl_report (the RX thread at each status request) answers the same and records when and what; nothing else changes. */
+ {TBHold before=h;assert(tbl_report(&h,t,82)==100&&h.limit.report_at==(uint32_t)t&&h.limit.report_byte==100);
+  h.limit.report_at=before.limit.report_at;h.limit.report_byte=before.limit.report_byte;assert(!memcmp(&before,&h,sizeof h));}
+ assert(tbl_report(NULL,t,82)==82);
+ tbl_disarm(&h);assert(tbl_report_level(&h,t,82)==82&&tbl_report(&h,t,82)==82&&h.limit.report_byte==82);run(&h,&t,1,s);assert(!s[0]&&!s[1]);
+ assert(tbl_report(&h,0x100000000ull,82)==82&&h.limit.report_at==1);   /* a tick whose low word is 0 still counts as asked */
 
  /* The service: status words, the gate (turns the limit off), missing state, UNSAFE, bad commands. */
  memset(&h,0,sizeof h);chips_reset(20000);t=7000000;
- {TBAReply r=svc(&h,80,TBL_F_CASE,true,true,t);assert(r.result==TBA_R_OK&&r.words[TBL_W_TARGET]==80&&r.words[TBL_W_FLAGS]==1&&!r.words[TBL_W_HELD]);
-  assert(r.words[TBL_W_LEVEL_LEFT]==TBL_LEVEL_NONE&&r.words[TBL_W_WHY_LEFT]==TBL_WHY_NO_SOURCE&&r.words[TBL_W_SOURCE]==TBL_SOURCE_NONE);
-  run(&h,&t,12,NULL);r=svc(&h,80,TBL_F_CASE,true,true,t);
-  assert(r.words[TBL_W_HELD]==7&&r.words[TBL_W_LEVEL_LEFT]==20000&&r.words[TBL_W_WHY_RIGHT]==TBL_WHY_HELD&&r.words[TBL_W_SOURCE]==TBL_SOURCE_USB);
-  r=svc(&h,80,TBL_F_CASE,false,true,t);assert(r.result==TBA_R_BLOCKED&&!r.valid&&!h.limit.target);run(&h,&t,1,s);assert(!s[0]&&!s[1]);
+ {TBAReply r=svc(&h,80,TBL_F_REPORT,true,true,t);assert(r.result==TBA_R_OK&&r.words[TBL_W_TARGET]==80&&r.words[TBL_W_FLAGS]==1&&!(r.words[TBL_W_HELD]&0xff));
+  assert(r.words[TBL_W_LEVEL_LEFT]==TBL_LEVEL_NONE&&r.words[TBL_W_WHY_LEFT]==TBL_WHY_NO_SOURCE&&r.words[TBL_W_SOURCE]==(TBL_SOURCE_NONE|TBL_ANSWER_NONE<<8));
+  assert(r.words[TBL_W_HELD]>>8==TBL_ASKED_NEVER&&r.words[TBL_W_SOURCE]>>8==TBL_ANSWER_NONE);
+  run(&h,&t,12,NULL);r=svc(&h,80,TBL_F_REPORT,true,true,t);
+  assert((r.words[TBL_W_HELD]&0xff)==7&&r.words[TBL_W_LEVEL_LEFT]==20000&&r.words[TBL_W_WHY_RIGHT]==TBL_WHY_HELD&&(r.words[TBL_W_SOURCE]&0xff)==TBL_SOURCE_USB);
+  /* The last status request: its age in seconds and the byte answered. */
+  tbl_report(&h,t,83);t+=7*10000u;run(&h,&t,1,NULL);r=svc(&h,80,TBL_F_REPORT,true,true,t);
+  assert(r.words[TBL_W_HELD]>>8==7&&r.words[TBL_W_SOURCE]==(TBL_SOURCE_USB|100u<<8));
+  h.limit.report_at=(uint32_t)t-300u*10000u;r=svc(&h,80,TBL_F_REPORT,true,true,t);assert(r.words[TBL_W_HELD]>>8==TBL_ASKED_LONG);
+  h.limit.report_at=(uint32_t)t-12u*10000u;h.limit.report_byte=64;
+  /* QUERY: the same words, nothing changes (not the target, not the report flag, not a full charge). */
+  {TBHold before=h;TBQCommand q={.request=1,.op=TBQ_OP_LIMIT,.flags=TBL_F_QUERY};TBAReply qr;tbl_service(&q,true,false,&h,t,&qr);
+   assert(qr.result==TBA_R_OK&&qr.valid==TBL_VALID&&qr.words[TBL_W_TARGET]==80&&qr.words[TBL_W_FLAGS]==1&&qr.words[TBL_W_HELD]==(7|12u<<8)&&qr.words[TBL_W_SOURCE]==(TBL_SOURCE_USB|64u<<8));
+   assert(!memcmp(&before,&h,sizeof h));
+   q.target=80;tbl_service(&q,true,true,&h,t,&qr);assert(qr.result==TBA_R_INVALID&&!memcmp(&before,&h,sizeof h));
+   q.target=0;q.flags=TBL_F_QUERY|TBL_F_FULL_SET;tbl_service(&q,true,true,&h,t,&qr);assert(qr.result==TBA_R_INVALID&&!memcmp(&before,&h,sizeof h));
+   q.flags=TBL_F_QUERY;tbl_service(&q,false,true,&h,t,&qr);assert(qr.result==TBA_R_BLOCKED&&!h.limit.target);arm(&h,80,TBL_F_REPORT,t);}
+  r=svc(&h,80,TBL_F_REPORT,false,true,t);assert(r.result==TBA_R_BLOCKED&&!r.valid&&!h.limit.target);run(&h,&t,1,s);assert(!s[0]&&!s[1]);
   assert(svc(NULL,80,0,true,true,t).result==TBA_R_BLOCKED);
-  arm(&h,80,0,t);r=svc(&h,75,TBL_F_CASE,true,false,t);assert(r.result==TBA_R_UNSAFE&&!r.valid&&h.limit.target==80&&!h.limit.case_on);
+  arm(&h,80,0,t);r=svc(&h,75,TBL_F_REPORT,true,false,t);assert(r.result==TBA_R_UNSAFE&&!r.valid&&h.limit.target==80&&!h.limit.report_on);
   r=svc(&h,0,0,true,false,t);assert(r.result==TBA_R_OK&&!h.limit.target&&r.words[TBL_W_WHY_LEFT]==TBL_WHY_OFF);   /* off needs no Config2 */
   TBQCommand q={.request=1,.op=TBQ_OP_LIMIT,.target=82};tbl_service(&q,true,true,&h,t,&r);assert(r.result==TBA_R_INVALID&&!h.limit.target);
   q=(TBQCommand){.request=1,.op=TBQ_OP_LIMIT,.target=80,.flags=TBL_F_FULL_SET|TBL_F_FULL_CLEAR};tbl_service(&q,true,true,&h,t,&r);assert(r.result==TBA_R_INVALID&&!h.limit.target&&!h.limit.fo_req);
   q=(TBQCommand){.request=1,.op=TBQ_OP_HOLD,.periods=20};tbl_service(&q,true,true,&h,t,&r);assert(r.result==TBA_R_INVALID);}
- puts("battery limit PASS: thresholds of every target against the display formula, LIMIT records, hysteresis, each side on its own, insertion, full charge once, case path, Config2, failed and out-of-range reads, VCell floor, clock, damaged target, wrap, manual hold together, the case level byte, service and gate");
+ puts("battery limit PASS: thresholds of every target against the display formula, LIMIT records, hysteresis, each side on its own, insertion, full charge once, the charger type deciding nothing, Config2, failed and out-of-range reads, VCell floor, clock, damaged target, wrap, manual hold together, the status reply's level byte and its record, QUERY, service and gate");
  return 0;
 }

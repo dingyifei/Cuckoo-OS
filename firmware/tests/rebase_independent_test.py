@@ -213,7 +213,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                # TMG18 battery readout: MAX17335 read primitive, ship-mode test, left and right device-record getters
                'gauge_read_raw': 0x1062_83d1, 'gauge_awake': 0x1062_676d, 'gauge_dev_left': 0x1062_674d, 'gauge_dev_right': 0x1062_675d,
                'gauge_ticks': 0x1048_5c5d,   # TMG19 charge hold: NuttX clock_systime_ticks (clock() wraps it)
-               'gauge_charger_type': 0x1071_b469},   # TMG20 charge limit: SetChargerType's word through its getter
+               'gauge_charger_type': 0x1071_b469,   # TMG20 charge limit: SetChargerType's word through its getter
+               'batt_shown_level': 0x1072_1169},   # TMG20: the battery-level getter of the Batt Report
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4},   # TMG17: the focus-mode manager singleton pointer
     # TMG13 entry trampolines: role -> (old address, old before[, 'pointer']); each adds resume_<name> = old + 5 to the
@@ -230,7 +231,7 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                 'Entry trampoline neck_rx': (0x104e_923c, 'b0b590b0', 'pointer', 'stack'),
                 # TMG19 charge hold: the MAX17335 keep-alive (Status := 0xffdf), one BL caller (the gauge worker)
                 'Entry trampoline keepalive': (0x1062_5ef0, 'f0b583b0')},
-    addedCallSites={},
+    addedCallSites={'Call site batt_report': (0x1072_2ec8, 'fef74ef9', 'batt_shown_level')},   # TMG20 report
     # the opcode-1 Batt Report call (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R5.1; 1.0.5.12 site and getter by masked match)
     callSiteProbe=(0x1072_2ec8, 'fef74ef9', 0x1072_1169, 0x1071_b469),
     newTreeChanges=dict(pruneLink={'dots_getrandom', 'dots_stock_notify', 'ce_utc_time', 'ce_focus_manager',

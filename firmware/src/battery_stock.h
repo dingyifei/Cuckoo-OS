@@ -33,9 +33,14 @@ extern int gauge_read_raw(void *dev,unsigned reg,uint16_t *out);
    No arguments, no lock; the gauge work-queue worker calls it itself. */
 extern uint64_t gauge_ticks(void);
 
-/* TMG20 charge limit: SetChargerType's word (charge block +0x118) through stock's getter: 0 no source, 1 USB, 2 the
-   charging case. No arguments, read under BASEPRI, no lock (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R2). Every insertion
-   stores 1; it becomes 2 only when the case's first frame arrives (about 0.5 to 2.5 s in the case, up to one case poll
-   interval after an AP boot in the case), and stays 2 until the next plug-out. */
+/* TMG20 charge limit: SetChargerType's word (charge block +0x118) through stock's getter: 0 no source, 1 USB, 2 box.
+   No arguments, read under BASEPRI, no lock (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R2). Every insertion stores 1; it
+   becomes 2 at the first frame on the charger link, from the charging case or the TypeC charging clip alike (R8), and
+   stays 2 until the next plug-out. Reported to the phone only; the limit never acts on it. */
 extern int gauge_charger_type(void);
+
+/* TMG20 charge limit: the displayed level (0..100) as the charger link sends it, byte +0x14 of stock's battery topic
+   (no arguments; R5.1). Called only from battery_report_batt, which replaces stock's call of it at
+   the opcode-1 Batt Report (edit "Call site batt_report"). */
+extern int batt_shown_level(void);
 #endif

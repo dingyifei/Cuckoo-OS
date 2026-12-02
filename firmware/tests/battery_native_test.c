@@ -41,6 +41,8 @@ static uint64_t ticks=1000000;static int tick_calls;
 uint64_t gauge_ticks(void){tick_calls++;return ticks;}
 static int charger_type=1,type_calls;
 int gauge_charger_type(void){type_calls++;return charger_type;}
+static int shown_level=82,shown_calls;
+int batt_shown_level(void){shown_calls++;return shown_level;}
 #include "../src/battery-v1/battery_hold.h"
 static TBHold hold_state;static bool have_hold=true;
 TBHold *lock_hold_any(void){return have_hold?&hold_state:NULL;}
@@ -152,22 +154,33 @@ int main(void){
  {memset(&hold_state,0,sizeof hold_state);left.soc=right.soc=19500;left.vcell=right.vcell=53000;
   int rd=reads,tc=type_calls;for(int i=0;i<20;i++)assert(feed_both()==0);assert(reads==rd&&type_calls==tc);
   /* LIMIT 80: Config2 of both chips, OK; then each chip reads Config2 once, then RepSOC and VCell, and is held. */
-  TBAReply r=limit_cmd(80,TBL_F_CASE,0x300);assert(r.result==TBA_R_OK&&r.words[TBL_W_TARGET]==80&&hold_reads==2);
+  TBAReply r=limit_cmd(80,TBL_F_REPORT,0x300);assert(r.result==TBA_R_OK&&r.words[TBL_W_TARGET]==80&&hold_reads==2);
   rd=reads;assert(feed_both()==2&&reads==rd+6&&type_calls>tc);
   for(int i=0;i<9;i++)assert(feed_both()==2);assert(reads==rd+6);   /* the next level read comes 10 calls later */
   assert(feed_both()==2&&reads==rd+10);
-  r=limit_cmd(80,TBL_F_CASE,0x301);assert(r.words[TBL_W_HELD]==7&&r.words[TBL_W_LEVEL_LEFT]==19500&&r.words[TBL_W_SOURCE]==TBL_SOURCE_USB);
+  r=limit_cmd(80,TBL_F_REPORT,0x301);assert((r.words[TBL_W_HELD]&0xff)==7&&r.words[TBL_W_LEVEL_LEFT]==19500&&(r.words[TBL_W_SOURCE]&0xff)==TBL_SOURCE_USB);
+  assert(r.words[TBL_W_HELD]>>8==TBL_ASKED_NEVER&&r.words[TBL_W_SOURCE]>>8==TBL_ANSWER_NONE);
+  /* The charger's status request (the BL at the Batt Report): stock's getter first, then 100 while both are held and the
+     report is on; the request is recorded and shows in the next LIMIT reply. */
+  {int sc=shown_calls;assert(battery_report_batt()==100&&shown_calls==sc+1&&hold_state.limit.report_byte==100&&hold_state.limit.report_at==(uint32_t)ticks);
+   ticks+=3*10000u;feed_both();r=limit_cmd(80,TBL_F_REPORT,0x3a0);assert(r.words[TBL_W_HELD]>>8==3&&r.words[TBL_W_SOURCE]>>8==100);
+   r=limit_cmd(80,0,0x3a1);assert(battery_report_batt()==82&&hold_state.limit.report_byte==82);   /* report off: the real level */
+   r=limit_cmd(80,TBL_F_REPORT,0x3a2);
+   shown_level=-1;assert(battery_report_batt()==-1&&hold_state.limit.report_byte==82);   /* out of range: passed on, not recorded */
+   shown_level=101;assert(battery_report_batt()==101&&hold_state.limit.report_byte==82);shown_level=82;
+   have_hold=false;assert(battery_report_batt()==82);have_hold=true;}   /* no hold state: stock's value */
   /* Below the resume threshold on the left: it charges again at its next read, the right stays held. */
   left.soc=18000;for(int i=0;i<10;i++)feed_both();assert(feed_both()==1&&battery_hold_skip(left_p)==0);
-  /* In the charging case with the case path off: stock charges both sides; with it on, held again. */
-  left.soc=19500;charger_type=2;r=limit_cmd(80,0,0x302);assert(r.result==TBA_R_OK);rd=reads;
-  assert(feed_both()==0&&reads==rd);   /* no reads either */
-  r=limit_cmd(80,TBL_F_CASE,0x303);assert(r.words[TBL_W_SOURCE]==TBL_SOURCE_CASE&&feed_both()==1);   /* the left's last read was 18000 */
-  for(int i=0;i<10;i++)feed_both();assert(feed_both()==2);charger_type=1;
-  /* The level byte for the case: 100 while both are held, the real level otherwise. */
-  assert(tbl_case_level(lock_hold_any(),ticks,80)==100);
-  /* Off from the phone: no Config2 read, stock feeds on the next call. */
-  r=limit_cmd(0,TBL_F_CASE,0x304);assert(r.result==TBA_R_OK&&!r.words[TBL_W_TARGET]&&feed_both()==0&&tbl_case_level(lock_hold_any(),ticks,80)==80);
+  /* On the charger link (BOX: the case or the TypeC clip alike, R8): held exactly as on USB, report off or on. */
+  left.soc=19500;charger_type=2;r=limit_cmd(80,0,0x302);assert(r.result==TBA_R_OK);
+  for(int i=0;i<10;i++)feed_both();assert(feed_both()==2);   /* the left's last read was 18000: held from its next read */
+  r=limit_cmd(80,TBL_F_REPORT,0x303);assert((r.words[TBL_W_SOURCE]&0xff)==TBL_SOURCE_BOX&&feed_both()==2);
+  assert(battery_report_batt()==100);charger_type=1;
+  /* A QUERY reads the status and changes nothing: no Config2 read, the target and report flag stay. */
+  {TBHold before=hold_state;rd=reads;r=limit_cmd(0,TBL_F_QUERY,0x3b0);assert(r.result==TBA_R_OK&&r.words[TBL_W_TARGET]==80&&r.words[TBL_W_FLAGS]==1&&reads==rd);
+   assert(!memcmp(&before,&hold_state,sizeof before));}
+  /* Off from the phone: no Config2 read, stock feeds on the next call, and the charger is told the real level. */
+  r=limit_cmd(0,TBL_F_REPORT,0x304);assert(r.result==TBA_R_OK&&!r.words[TBL_W_TARGET]&&feed_both()==0&&battery_report_batt()==82);
   /* A refused phone turns the limit off (any command); the gate refuses before any read. */
   limit_cmd(80,0,0x305);assert(feed_both()==2);
   connected=false;rd=reads;assert(ask(0,0,0x306).result==TBA_R_BLOCKED&&reads==rd);connected=true;assert(!hold_state.limit.target&&feed_both()==0);
@@ -181,6 +194,6 @@ int main(void){
   /* No hold state: nothing is read and stock always feeds. */
   have_hold=false;rd=reads;assert(feed_both()==0&&reads==rd);have_hold=true;
   left.soc=right.soc=left.vcell=right.vcell=0;memset(&hold_state,0,sizeof hold_state);}
- puts("battery native PASS: TBQ routing, both records, all pages, gate refusals without bus access, ship mode, NULL record, failed reads end the page; hold commands, keep-alive decision, release, gate, no hold state, clock, Config2 check (BlockDis, failed read, ship mode, no record); limit: no reads while off, arming, level reads every 10 calls, resume, case path, case level byte, off, gate, UNSAFE, read back-off");
+ puts("battery native PASS: TBQ routing, both records, all pages, gate refusals without bus access, ship mode, NULL record, failed reads end the page; hold commands, keep-alive decision, release, gate, no hold state, clock, Config2 check (BlockDis, failed read, ship mode, no record); limit: no reads while off, arming, level reads every 10 calls, resume, the charger link held as USB, the status reply's byte through the stock getter and its record, QUERY, off, gate, UNSAFE, read back-off");
  return 0;
 }

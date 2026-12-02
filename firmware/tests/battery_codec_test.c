@@ -12,7 +12,9 @@
 static const uint16_t ALLOWED[]={0x06,0x1a,0x1c,0x1b,0x05,0x10,0x23,0x17,0x35,0x07,0x11,0x20,0x14,0xbe,0x08,0x09,0x0a,
  0x1a4,0x1a5,0x1a8,0x1a9,0x1ab,0x1ac,0x1ad,0x1af,0x1b3,0x1c7,0x1d7,
  /* TMG19 pages 4 and 5 (decomp batt/HOLD-BUILD-PROPOSAL.md section 1): charge control and protection state */
- 0x00,0x0b,0x28,0x2a,0x61,0xa3,0xaf,0xd9,0xf1,0xfb,0xdb,0x1d,0x1cc,0x1e4,0x1b5,0x1c1,0xab};
+ 0x00,0x0b,0x28,0x2a,0x61,0xa3,0xaf,0xd9,0xf1,0xfb,0xdb,0x1d,0x1cc,0x1e4,0x1b5,0x1c1,0xab,
+ /* TMG20 page 6 (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R8, NV values): the charge steps' configuration and nRSense */
+ 0x1c2,0x1c4,0x1c5,0x1ce,0x1cd,0x1cf,0x1cb,0x19c};
 static bool allowed(uint16_t r){for(unsigned i=0;i<sizeof ALLOWED/sizeof *ALLOWED;i++)if(ALLOWED[i]==r)return true;return false;}
 
 /* A scripted chip: register r of chip c reads as (c<<12)^r^0x5a5a, except the failing ones. */
@@ -27,15 +29,15 @@ static void crc_fix(uint8_t *raw){uint32_t c=tba_crc(raw,28);for(unsigned i=0;i<
 int main(void){
  /* CRC-32 (reflected, 0xedb88320): the standard check value. */
  assert(tba_crc((const uint8_t *)"123456789",9)==0xcbf43926u);
- /* The register table: 45 registers, each allowed exactly once, never 0x60, empty slots only at the end of page 3. */
+ /* The register table: 53 registers, each allowed exactly once, never 0x60, empty slots only at the end of page 3. */
  unsigned n=0;
  for(unsigned p=0;p<TBA_PAGES;p++)for(unsigned i=0;i<TBA_WORDS;i++){
   uint16_t r=tba_regs[p][i];if(r==TBA_NONE){assert(p==3&&i>=5);continue;}
   assert(r!=0x60&&r<=0x1ff&&allowed(r));n++;
   for(unsigned q=0;q<TBA_PAGES;q++)for(unsigned j=0;j<TBA_WORDS;j++)if(q!=p||j!=i)assert(tba_regs[q][j]!=r);
  }
- assert(n==sizeof ALLOWED/sizeof *ALLOWED&&n==45);
- assert(tba_slots(0)==0xff&&tba_slots(1)==0xff&&tba_slots(2)==0xff&&tba_slots(3)==0x1f&&tba_slots(4)==0xff&&tba_slots(5)==0xff&&tba_slots(6)==0);
+ assert(n==sizeof ALLOWED/sizeof *ALLOWED&&n==53&&TBA_PAGES==7);
+ assert(tba_slots(0)==0xff&&tba_slots(1)==0xff&&tba_slots(2)==0xff&&tba_slots(3)==0x1f&&tba_slots(4)==0xff&&tba_slots(5)==0xff&&tba_slots(6)==0xff&&tba_slots(7)==0);
 
  /* Command round trip and rejections. */
  uint8_t raw[32],wire[74],back[32];
@@ -47,7 +49,7 @@ int main(void){
  {uint8_t b[32];memcpy(b,raw,32);b[4]=2;crc_fix(b);assert(!tbq_decode(b,32,&d));}     // version
  {uint8_t b[32];memcpy(b,raw,32);b[5]=2;crc_fix(b);assert(!tbq_decode(b,32,&d));}     // op
  {uint8_t b[32];memcpy(b,raw,32);b[6]=2;crc_fix(b);assert(!tbq_decode(b,32,&d));}     // chip
- {uint8_t b[32];memcpy(b,raw,32);b[7]=6;crc_fix(b);assert(!tbq_decode(b,32,&d));}     // page
+ {uint8_t b[32];memcpy(b,raw,32);b[7]=6;crc_fix(b);assert(tbq_decode(b,32,&d)&&d.page==6);b[7]=7;crc_fix(b);assert(!tbq_decode(b,32,&d));}   // page 6 (TMG20) yes, 7 no
  {uint8_t b[32];memcpy(b,raw,32);b[12]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));}    // periods on a page request
  {uint8_t b[32];memcpy(b,raw,32);b[8]=b[9]=0;crc_fix(b);assert(!tbq_decode(b,32,&d));}   // request low 16 bits zero
  {uint8_t b[32];memcpy(b,raw,32);b[20]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));}    // reserved byte
@@ -101,9 +103,9 @@ int main(void){
   assert(out.result==TBA_R_OK&&!out.valid&&bad.calls==1);for(unsigned i=0;i<TBA_WORDS;i++)assert(!out.words[i]);}
  /* Out-of-range commands built by hand (the decoder refuses them; the service does too) and a missing reader. */
  {Chip chip={0};TBAReply out;TBQCommand k={.request=9,.op=1,.chip=2,.page=0};tba_service(&k,true,chip_read,&chip,&out);assert(out.result==TBA_R_INVALID&&!chip.calls);
-  k.chip=0;k.page=6;tba_service(&k,true,chip_read,&chip,&out);assert(out.result==TBA_R_INVALID&&!chip.calls);
+  k.chip=0;k.page=7;tba_service(&k,true,chip_read,&chip,&out);assert(out.result==TBA_R_INVALID&&!chip.calls);
   k.page=0;k.op=2;tba_service(&k,true,chip_read,&chip,&out);assert(out.result==TBA_R_INVALID&&!chip.calls);
   k.op=1;tba_service(&k,true,NULL,&chip,&out);assert(out.result==TBA_R_INVALID);}
- puts("battery codec PASS: CRC, both records and the carrier, 45 allowed registers once each, paging, gate, failed reads");
+ puts("battery codec PASS: CRC, both records and the carrier, 53 allowed registers once each, paging, gate, failed reads");
  return 0;
 }

@@ -36,11 +36,12 @@
  * fails the self-bounding tests above at the first keep-alive and ends the hold (battery_hold_test.c, stale state). */
 #include "battery_codec.h"
 /* The charge limit's state (TMG20, battery_limit.h), kept inside the TBHold so it shares its home and its zeroing at
- * every boot. The UI thread writes target, case_on and fo_req (whole aligned words); every other field belongs to the
- * work-queue thread (battery_limit.c tbl_step), which only reads those three. */
+ * every boot. The UI thread writes target, report_on and fo_req (whole aligned words); the charger link's RX thread
+ * writes report_at and report_byte (tbl_report); every other field belongs to the work-queue thread (battery_limit.c
+ * tbl_step), which only reads the UI's three. Each field has one writer; readers take whole aligned words. */
 typedef struct {
  volatile uint32_t target;       /* UI: 0 (off) or a valid displayed target; anything else is read as off */
- volatile uint32_t case_on;      /* UI: nonzero = the limit applies in the charging case too */
+ volatile uint32_t report_on;    /* UI: nonzero = answer 100 to the charger's status request while both sides are held */
  volatile uint32_t fo_req;       /* UI: changes at every full-charge request (odd) or cancel (even); 0 = none ever */
  volatile uint32_t fo_seen[2];   /* the fo_req value each chip last took up */
  volatile uint32_t level_at[2];  /* tick of the chip's last good level read */
@@ -55,6 +56,8 @@ typedef struct {
  volatile uint8_t fo_active[2];  /* a full charge is in force for this chip */
  volatile uint8_t fo_ran[2];     /* ... and this insertion has started with it in force */
  volatile uint8_t source;        /* TBL_SOURCE_* as the work queue last saw it */
+ volatile uint32_t report_at;    /* RX thread: tick of the last status request answered; 0 = none since boot */
+ volatile uint32_t report_byte;  /* RX thread: the level byte answered then */
 } TBLimit;
 typedef struct {
  volatile uint32_t end;        /* deadline, low 32 bits of the 100 us tick; 0 = no hold */

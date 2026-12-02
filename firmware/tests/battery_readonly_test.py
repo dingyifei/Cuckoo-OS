@@ -1,7 +1,7 @@
 """The battery module never writes to the battery chips (TMG18 rule; decomp batt/READOUT-PLAN.md rules 1 and 2). TMG19's
 charge hold keeps the rule: it can only skip stock's keep-alive write, through one entry trampoline, never add a write.
 
-Four checks, each on the real build inputs:
+Five checks, each on the real build inputs:
   1. link.ld binds no MAX17335 write path of stock 1.0.6.11: none of the write primitives, the write-protect toggles,
      and no function that calls them (FORBIDDEN: `idx.py --promoted callers` of 0x1061_f19c, 0x1061_f21c, 0x1061_c76c,
      0x1061_cc38 and 0x1061_cc44, plus the two manual-charge helpers that call the setters). Every link.ld symbol inside
@@ -9,13 +9,16 @@ Four checks, each on the real build inputs:
   2. The battery objects, compiled by build.py's own compile path (build.build(..., compile_only=True), the same flags
      as a release), reference no symbol outside ALLOWED_EXTERNAL plus what the battery objects define themselves
      (llvm-nm -u). So the module cannot call any other stock function, and no write primitive at all.
-  3. The register table in battery_codec.c holds exactly the 45 registers of the readout plan and TMG19's pages 4 and 5,
-     once each, and never the command register 0x60 (parsed from the source text, the one table both sides compile).
+  3. The register table in battery_codec.c holds exactly the 53 registers of the readout plan, TMG19's pages 4 and 5 and
+     TMG20's page 6 (the charge steps' NV configuration), once each, and never the command register 0x60 (parsed from the source text, the one table both sides compile).
      TMG20's charge limit reads only RepSOC, VCell and Config2, all readout registers (battery_limit.c, parsed).
   4. The charge hold's patch: exactly one edit lands on the gauge driver or any write-path entry, the B.W entry
      trampoline on the keep-alive (0x1061_ccf0, before f0b583b0, target hold_hook_keepalive); the hook's branches go
      only to battery_hold_skip and stock_keepalive; stock_keepalive replays exactly the four relocated bytes and goes
      back to resume_keepalive; nothing else in trampolines.S names either.
+  5. TMG20's report: exactly one edit targets battery_report_batt, the BL retarget at the opcode-1 Batt Report call
+     (0x1065_27a0, before fef74ef9, the call of the battery-level getter 0x1065_0a40, a read of stock's battery topic),
+     outside the driver; batt_shown_level binds that getter and nothing else.
 No pins are checked, no ZIP is written, and nothing touches a device.
 
   python3 -I firmware/tests/battery_readonly_test.py --stock <stock ZIP> --llvm-bin <llvm bin dir> [--out NEW_DIR]
@@ -41,16 +44,23 @@ GAUGE={'gauge_read_raw':0x1061_f12d,'gauge_awake':0x1061_d569,'gauge_dev_left':0
 HOLD_LINK={'gauge_ticks':0x104a_73ed,'resume_keepalive':0x1061_ccf5,
     # TMG20 charge limit: SetChargerType's word through its getter (push; BASEPRI; ldr.w r5,[block,#0x118]; return), decomp
     # batt CHARGE-LIMIT-RE-ANSWERS.md R2, re-read 2026-12-02 from the 1.0.6.11 bytes. A read, outside the driver.
-    'gauge_charger_type':0x1079_05bd}
+    'gauge_charger_type':0x1079_05bd,
+    # TMG20 report: the battery-level getter (memset; topic read; ldrb r0,[r7,#0x14]), R5.1. A read, outside the driver.
+    'batt_shown_level':0x1065_0a41}
+REPORT_SITE=0x1065_27a0   # the opcode-1 Batt Report's call of the battery-level getter
+REPORT_EDIT={'role':'Call site batt_report','kind':'bl','before':'fef74ef9','target':'battery_report_batt','pad':0}
 KEEPALIVE=0x1061_ccf0   # the keep-alive's entry (FORBIDDEN above): the one edit allowed on the driver
 KEEPALIVE_EDIT={'role':'Entry trampoline keepalive','kind':'bw','before':'f0b583b0','target':'hold_hook_keepalive','pad':0}
-ALLOWED_EXTERNAL=set(GAUGE)|{'gauge_ticks','gauge_charger_type','lock_hold_any','nav_monitors','nav_link','fm_system','tgr_ota_status','nav_bonded','nav_connection',
+ALLOWED_EXTERNAL=set(GAUGE)|{'gauge_ticks','gauge_charger_type','batt_shown_level','lock_hold_any','nav_monitors','nav_link','fm_system','tgr_ota_status','nav_bonded','nav_connection',
     'tdp_rnlink_send','memcpy','memset','memcmp','__aeabi_memcpy','__aeabi_memset','__aeabi_memclr','__aeabi_memcpy4',
     '__aeabi_memset4','__aeabi_memclr4','__aeabi_memcpy8','__aeabi_memclr8','__aeabi_memset8'}
 REGISTERS={0x06,0x1a,0x1c,0x1b,0x05,0x10,0x23,0x17,0x35,0x07,0x11,0x20,0x14,0xbe,0x08,0x09,0x0a,
            0x1a4,0x1a5,0x1a8,0x1a9,0x1ab,0x1ac,0x1ad,0x1af,0x1b3,0x1c7,0x1d7,
            # TMG19 pages 4 and 5 (decomp batt/HOLD-BUILD-PROPOSAL.md section 1)
-           0x00,0x0b,0x28,0x2a,0x61,0xa3,0xaf,0xd9,0xf1,0xfb,0xdb,0x1d,0x1cc,0x1e4,0x1b5,0x1c1,0xab}
+           0x00,0x0b,0x28,0x2a,0x61,0xa3,0xaf,0xd9,0xf1,0xfb,0xdb,0x1d,0x1cc,0x1e4,0x1b5,0x1c1,0xab,
+           # TMG20 page 6 (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R8): nChgCfg0, nStepCurr, nStepVolt, nIChgCfg1,
+           # nVChgCfg2, nIChgCfg2, nChgCfg1, nRSense
+           0x1c2,0x1c4,0x1c5,0x1ce,0x1cd,0x1cf,0x1cb,0x19c}
 
 def link_symbols():
     out={}
@@ -85,7 +95,7 @@ def check_registers():
     assert body,'battery_codec.c: tba_regs not found'
     code=re.sub(r'/\*.*?\*/','',body.group(1),flags=re.S)
     rows=re.findall(r'\{([^{}]*)\}',code)
-    assert len(rows)==6,'tba_regs: %d pages, expected 6'%len(rows)
+    assert len(rows)==7,'tba_regs: %d pages, expected 7'%len(rows)
     regs=[]
     for row in rows:
         cells=[c.strip() for c in row.split(',') if c.strip()]
@@ -110,6 +120,16 @@ def check_hold_patch():
     rest=text.replace(stock.group(0),'').replace(hook.group(0),'')
     assert 'stock_keepalive' not in re.sub(r'\.(global|type) stock_keepalive.*','',rest) and 'resume_keepalive' not in rest,'something else in trampolines.S names the keep-alive'
     return e['address']
+def check_report_patch():
+    spec=json.loads((FW/'build-inputs.json').read_text())
+    report=[e for e in spec['edits'] if e.get('target')=='battery_report_batt']
+    assert len(report)==1,'%d edits target battery_report_batt, expected the one Batt Report call'%len(report)
+    e=report[0]
+    assert {k:e.get(k) for k in REPORT_EDIT}==REPORT_EDIT and int(e['address'],16)==REPORT_SITE and int(e['offset'],16)==REPORT_SITE-0x1019_0000,'the report edit is not the Batt Report call: %r'%e
+    at=int(e['address'],16)
+    assert not DRIVER_SPAN[0]<=at<DRIVER_SPAN[1] and at not in FORBIDDEN,'the report edit lands on the gauge driver'
+    assert not any(e2.get('target')=='batt_shown_level' for e2 in spec['edits']),'an edit branches to the stock getter itself'
+    return e['address']
 def load_build():
     spec=importlib.util.spec_from_file_location('battery_readonly_build',FW/'build.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
@@ -130,19 +150,19 @@ def check_objects(stock,llvm,out):
         for sym in build.run([llvm/'llvm-nm','-u','-j',o]).split():
             assert sym in ALLOWED_EXTERNAL or sym in defined,'%s references %s, which is not on the read-only allow-list'%(src,sym)
             used.setdefault(sym,[]).append(src)
-    for name in list(GAUGE)+['gauge_ticks','gauge_charger_type','lock_hold_any']:
+    for name in list(GAUGE)+['gauge_ticks','gauge_charger_type','batt_shown_level','lock_hold_any']:
         assert name in used,'no battery object calls %s (the path is not the one checked here)'%name
     return sorted(s for s in used if s not in defined)
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--stock',type=Path,required=True);parser.add_argument('--llvm-bin',type=Path,required=True);parser.add_argument('--out',type=Path)
     args=parser.parse_args()
-    n_link=check_link();n_regs=check_registers();check_limit_registers();edit=check_hold_patch()
+    n_link=check_link();n_regs=check_registers();check_limit_registers();edit=check_hold_patch();report=check_report_patch()
     with tempfile.TemporaryDirectory(prefix='tmg18-battery-ro-') as tmp:
         root=args.out.resolve() if args.out else Path(tmp)/'run'
         assert not root.exists(),'Choose a fresh output directory'
         root.mkdir(parents=True)
         external=check_objects(args.stock.resolve(),args.llvm_bin.resolve(),root/'build')
     print('PASS battery read-only: link.ld (%d symbols) binds none of %d gauge write-path entries and only the four gauge read symbols and resume_keepalive inside the driver; '
-          'the battery objects reference only %s; the register table is the plan\'s %d registers, no 0x60, and the limit reads only RepSOC, VCell and Config2; the one driver edit is the keep-alive trampoline at %s'%(n_link,len(FORBIDDEN),' '.join(external),n_regs,edit))
+          'the battery objects reference only %s; the register table is the plan\'s %d registers, no 0x60, and the limit reads only RepSOC, VCell and Config2; the one driver edit is the keep-alive trampoline at %s; the report is the one BL retarget at %s'%(n_link,len(FORBIDDEN),' '.join(external),n_regs,edit,report))
 if __name__=='__main__':main()

@@ -18,6 +18,10 @@ Checks:
   6. nothing else in the image reaches the entry, the resume point, the hook, battery_hold_skip, stock_keepalive or
      tbl_keepalive: the scan decodes, at every halfword, BL, BLX, B.W (T4), B<c>.W (T3), the 16-bit B (T2) and B<c> (T1),
      CBZ and CBNZ, and reads every aligned word for a stored pointer to one of them (with or without the Thumb bit).
+  7. TMG20's report: the BL at the opcode-1 Batt Report (0x1065_27a0) goes to battery_report_batt (stock: to the
+     battery-level getter 0x1065_0a40), followed by stock's mov r9,r0 in both images; battery_report_batt calls the
+     getter once and tbl_report once; the getter's other six stock callers are unchanged and nothing else calls it;
+     nothing else reaches battery_report_batt or tbl_report (branch or stored pointer).
 It also checks that the stock image has f0b5 83b0 at the entry and the same BL at 0x1078_fa06. No pins are checked and
 nothing touches a device.
 
@@ -32,6 +36,9 @@ ENTRY=0x1061_ccf0        # keep-alive entry (stock 1.0.6.11)
 RESUME=0x1061_ccf4       # its third instruction, where stock_keepalive goes back
 CALLER=0x1078_fa06       # the gauge worker's BL to the keep-alive
 RELOCATED=bytes.fromhex('f0b583b0')   # push {r4-r7,lr}; sub sp,#0xc
+REPORT_SITE=0x1065_27a0  # TMG20: the opcode-1 Batt Report's call of the battery-level getter (decomp R5.1)
+GETTER=0x1065_0a40       # the getter (batt_shown_level)
+MOV_R9_R0=0x4681         # the instruction after the call in stock: mov r9,r0
 
 def ap(zip_path):
     with zipfile.ZipFile(zip_path) as z:return z.read('nuttx_ap.bin')
@@ -74,11 +81,11 @@ def check(tree_zip,stock_zip,symbols):
     image,stock=ap(tree_zip),ap(stock_zip)
     module=(FLASH+len(stock)-8,FLASH+len(image)-8)   # the module is appended before the 8-byte trailer
     in_module=lambda a:module[0]<=a<module[1]
-    names=('hold_hook_keepalive','battery_hold_skip','stock_keepalive','tbl_keepalive')
+    names=('hold_hook_keepalive','battery_hold_skip','stock_keepalive','tbl_keepalive','battery_report_batt','tbl_report')
     missing=[n for n in names if n not in symbols]
     assert not missing,'symbols.json lacks %s'%missing
-    hook,decide,keep,tbh=(symbols[n] for n in names)
-    assert all(in_module(a) for a in (hook,decide,keep,tbh)),'a hook symbol lies outside the module'
+    hook,decide,keep,tbh,report,trep=(symbols[n] for n in names)
+    assert all(in_module(a) for a in (hook,decide,keep,tbh,report,trep)),'a hook symbol lies outside the module'
     assert stock[ENTRY-FLASH:ENTRY-FLASH+4]==RELOCATED,'stock: the keep-alive entry is not f0b583b0'
     assert branch32(stock,CALLER)==('bl',ENTRY),'stock: no BL to the keep-alive at %#x'%CALLER
     # 1. the worker's call
@@ -96,27 +103,37 @@ def check(tree_zip,stock_zip,symbols):
     # 4. stock_keepalive
     assert image[keep-FLASH:keep-FLASH+4]==RELOCATED,'stock_keepalive does not replay f0b583b0'
     assert expect_branch(image,keep+4,'b.w','stock_keepalive return')==RESUME,'stock_keepalive does not go back to %#x'%RESUME
+    # 7, the stock side: the report site and its neighbour
+    assert branch32(stock,REPORT_SITE)==('bl',GETTER) and half(stock,REPORT_SITE+4)==MOV_R9_R0,'stock: the Batt Report call is not bl %#x; mov r9,r0'%GETTER
+    assert expect_branch(image,REPORT_SITE,'bl','report call')==report and half(image,REPORT_SITE+4)==MOV_R9_R0,'the Batt Report call does not go to battery_report_batt'
+    stock_getter_calls={FLASH+o for o in range(0,len(stock)-11,2) if branch32(stock,FLASH+o) in (('bl',GETTER),('b.w',GETTER))}
     # 5 and 6. every way in
-    after=sorted(v for v in symbols.values() if v>decide)
-    decide_end=after[0] if after else module[1]
-    watched={ENTRY:'the keep-alive entry',RESUME:'the resume point',hook:'hold_hook_keepalive',decide:'battery_hold_skip',keep:'stock_keepalive',tbh:'tbl_keepalive'}
-    allowed={(CALLER,ENTRY),(ENTRY,hook),(hook+2,decide),(hook+14,keep),(keep+4,RESUME)}
-    found=set();tbh_callers=set()
+    end_of=lambda start:min([v for v in symbols.values() if v>start]+[module[1]])
+    decide_end,report_end=end_of(decide),end_of(report)
+    watched={ENTRY:'the keep-alive entry',RESUME:'the resume point',hook:'hold_hook_keepalive',decide:'battery_hold_skip',keep:'stock_keepalive',tbh:'tbl_keepalive',
+             report:'battery_report_batt',trep:'tbl_report',GETTER:'the battery-level getter'}
+    allowed={(CALLER,ENTRY),(ENTRY,hook),(hook+2,decide),(hook+14,keep),(keep+4,RESUME),(REPORT_SITE,report)}
+    allowed|={(a,GETTER) for a in stock_getter_calls-{REPORT_SITE}}   # stock's other callers, unchanged
+    found=set();tbh_callers=set();getter_calls=set();trep_calls=set()
     end=len(image)-8
     for off in range(0,end-3,2):
         a=FLASH+off
         for got in (branch32(image,a),branch16(image,a)):
             if got and got[1] in watched:
                 if got[1]==tbh and decide<=a<decide_end and got[0] in ('bl','b.w'):tbh_callers.add(a)
+                elif got[1]==GETTER and report<=a<report_end and got[0]=='bl':getter_calls.add(a)
+                elif got[1]==trep and report<=a<report_end and got[0] in ('bl','b.w'):trep_calls.add(a)
                 else:found.add((a,got[1]))
         if off%4==0:
             word=struct.unpack_from('<I',image,off)[0]
-            if word&~1 in watched:found.add((a,'pointer',word&~1))
+            if word&~1 in watched and not (word&~1==GETTER and stock[off:off+4]==image[off:off+4]):found.add((a,'pointer',word&~1))   # a getter pointer stock has too is stock's
     extra=sorted(f for f in found if f not in allowed)
     assert not extra,'other ways into the hook path: '+', '.join('%#x -> %s%s'%(f[0],'stored pointer to ' if len(f)==3 else '',watched[f[-1]]) for f in extra)
     assert allowed<=found,'branch scan missed %s'%sorted(allowed-found)
     assert len(tbh_callers)==1,'battery_hold_skip calls tbl_keepalive %d times, expected once'%len(tbh_callers)
-    return hook,decide,keep
+    assert len(getter_calls)==1 and len(trep_calls)==1,'battery_report_batt calls the getter %d and tbl_report %d times, expected once each'%(len(getter_calls),len(trep_calls))
+    assert len(stock_getter_calls)==7,'stock has %d calls of the getter, expected 7 (R5.2)'%len(stock_getter_calls)
+    return hook,decide,keep,report
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--zip',type=Path,required=True);parser.add_argument('--stock',type=Path,required=True);parser.add_argument('--llvm-bin',type=Path)
@@ -124,8 +141,9 @@ def main():
     llvm=args.llvm_bin or (Path(os.environ['TURBO_INPUTS'])/'toolchain/llvm-bin' if os.environ.get('TURBO_INPUTS') else None)
     assert llvm and llvm.is_dir(),'give --llvm-bin, or set TURBO_INPUTS (the test needs the toolchain to rebuild the tree)'
     symbols=build_symbols(args.zip.resolve(),args.stock.resolve(),llvm.resolve())
-    hook,decide,keep=check(args.zip,args.stock,symbols)
+    hook,decide,keep,report=check(args.zip,args.stock,symbols)
     print('PASS battery hook image: worker BL %#x -> %#x; entry B.W -> hold_hook_keepalive %#x; hook BL -> battery_hold_skip %#x, B.W -> stock_keepalive %#x; '
           'stock_keepalive replays f0b583b0 and B.W -> %#x; battery_hold_skip is tbl_keepalive\'s only caller; no other branch (32- or 16-bit) or stored pointer into the path; '
-          'symbols from a rebuild equal to the ZIP'%(CALLER,ENTRY,hook,decide,keep,RESUME))
+          'the Batt Report BL %#x -> battery_report_batt %#x, which calls the getter and tbl_report once each; the getter\'s six other stock callers unchanged; '
+          'symbols from a rebuild equal to the ZIP'%(CALLER,ENTRY,hook,decide,keep,RESUME,REPORT_SITE,report))
 if __name__=='__main__':main()

@@ -331,7 +331,7 @@ fw_layout_stage() {
   python3 -I - "$REPO/firmware/tests/battery_readonly_test.py" <<'PY'
 import importlib.util,sys
 spec=importlib.util.spec_from_file_location('battery_readonly_test',sys.argv[1]);test=importlib.util.module_from_spec(spec);spec.loader.exec_module(test)
-print('PASS battery read-only (link.ld, registers): %d link.ld symbols, none of %d gauge write-path entries; %d registers, no 0x60'%(test.check_link(),len(test.FORBIDDEN),test.check_registers()))
+print('PASS battery read-only (link.ld, registers, patches): %d link.ld symbols, none of %d gauge write-path entries; %d registers, no 0x60; %d limit registers; driver edit %s; report edit %s'%(test.check_link(),len(test.FORBIDDEN),test.check_registers(),test.check_limit_registers(),test.check_hold_patch(),test.check_report_patch()))
 PY
   python3 -I "$REPO/firmware/tests/stock_abi_test.py" --stock "$STOCK"
   python3 -I "$REPO/firmware/tests/stock_base_test.py"

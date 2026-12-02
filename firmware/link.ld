@@ -138,6 +138,7 @@ gauge_dev_left = 0x1061d549;
 gauge_dev_right = 0x1061d559;
 gauge_ticks = 0x104a73ed;
 gauge_charger_type = 0x107905bd;
+batt_shown_level = 0x10650a41;
 tio_launcher_global = 0x199595d4;
 nav_business_idle = 0x105a2f35;
 nav_connection = 0x1050e94d;
