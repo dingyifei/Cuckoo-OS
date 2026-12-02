@@ -21,7 +21,7 @@ resolves, 3 when some rows are unresolved (each listed with its reason), and 1 w
 other error.
 
 Universe. Every stock address in the OLD tree (the pair's old tag): the link.ld symbols and module start, the edits
-of build-inputs.json (plus the pair's reviewed addedCode, addedRam and addedEdits), the stock ABI ranges, and every hex token under src/, include/, tests/, trampolines.S and
+of build-inputs.json (plus the pair's reviewed addedCode, addedRam, addedEdits and addedCallSites), the stock ABI ranges, and every hex token under src/, include/, tests/, trampolines.S and
 ImageWireFormat.h that falls inside the old AP image or the RAM window 0x18000000-0x1a000000. A token in that window
 that is not a stock address must be listed in NOT_STOCK with a reason, else the run fails. The old tree's
 tests/stock_abi_test.py lists the ranges on the first base only; for a later pair their old addresses come from the
@@ -170,7 +170,12 @@ NOT_STOCK = {
 # address, must be a called function entry (as addedCode) or, marked 'pointer', a stored function pointer (literal votes
 # for old | 1 name the derived value | 1, and every voting load is an LDR into r1 directly followed in both images by a
 # BL to one slot setter, the new BL target being the setter's signature answer), and its resume row must be the derived
-# edit + 5. knownBad: values known to be wrong
+# edit + 5. addedCallSites (TMG20): call-site BL retargets added after the old tree -> (old site, old before, callee),
+# callee an addedCode symbol; each joins the old universe as an edit (kind bl, no resume row), is derived like any edit,
+# and must hold call_site_check: the old before is a BL to the callee's old value, the new bytes at the derived site are
+# a BL to the callee's derived value, and the masked CALL_SITE_WINDOW occurs exactly once in each image, at the old site
+# and at the derived one. callSiteProbe: (old site, old before, callee old value, wrong callee old value) for
+# rebase_call_site_test.py's mutation cases. knownBad: values known to be wrong
 # upstream; `good` only cross-checks the derivation and is never used to derive anything. windowsDiffer=None asserts
 # nothing about the masked windows at the bad value (native_label_create has an identical-code twin). A known-bad entry
 # passes when the bad value has no caller vote and the row resolves to `good`. split=True allows one more case, for a
@@ -225,6 +230,9 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                 'Entry trampoline neck_rx': (0x104e_923c, 'b0b590b0', 'pointer', 'stack'),
                 # TMG19 charge hold: the MAX17335 keep-alive (Status := 0xffdf), one BL caller (the gauge worker)
                 'Entry trampoline keepalive': (0x1062_5ef0, 'f0b583b0')},
+    addedCallSites={},
+    # the opcode-1 Batt Report call (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R5.1; 1.0.5.12 site and getter by masked match)
+    callSiteProbe=(0x1072_2ec8, 'fef74ef9', 0x1072_1169, 0x1071_b469),
     newTreeChanges=dict(pruneLink={'dots_getrandom', 'dots_stock_notify', 'ce_utc_time', 'ce_focus_manager',
                                    'ce_focus_enabled', 'ce_head_mode', 'ce_stock_head_notify_resume',
                                    'ce_stock_head_start_resume', 'ce_stock_head_stop_resume',
@@ -551,6 +559,32 @@ def search(img, data, keep):
         if all(((raw[p + k] ^ data[k]) & keep[k]) == 0 for k in range(len(data)) if keep[k]):
             hits.append(FLASH + p)
     return hits
+
+
+CALL_SITE_WINDOW = (-8, 12)   # addedCallSites: the masked window around the site that must occur once in each image
+
+
+def call_site_check(old, new, at, nat, before, callee_old, callee_new):
+    """addedCallSites: problems of a call-site BL retarget (empty when it holds). at / nat: the old site and the derived
+    new site; before: the old 4 bytes (hex); callee_old / callee_new: the callee's old and derived values."""
+    out = []
+    if not old.has(at, 4) or old.raw[at - FLASH:at - FLASH + 4].hex() != before:
+        out.append('the old image does not hold %s at %s' % (before, hex(at)))
+    for img, pc, callee, side in ((old, at, callee_old, 'old'), (new, nat, callee_new, 'new')):
+        b = branch(img, pc) if pc is not None else None
+        if not b or b[0] != 'bl':
+            out.append('the %s site %s is not a BL' % (side, hex(pc) if pc is not None else 'None'))
+        elif callee is None or b[1] != callee & ~1:
+            out.append('the %s BL at %s goes to %s, not to the callee %s' % (side, hex(pc), hex(b[1]),
+                                                                            hex(callee & ~1) if callee is not None else 'None'))
+    s, e = at + CALL_SITE_WINDOW[0], at + CALL_SITE_WINDOW[1]
+    data, keep, _, _ = masked_window(old, s, e) if old.has(s, e - s) else (b'', b'', [], {})
+    for img, want, side in ((old, at, 'old'), (new, nat, 'new')):
+        hits = [h - CALL_SITE_WINDOW[0] for h in (search(img, data, keep) or [])] if data else []
+        if hits != [want]:
+            out.append('the masked window at %s occurs %d times in the %s image (%s), not once at %s' % (
+                hex(at), len(hits), side, ', '.join(hex(h) for h in hits[:4]) or 'none', hex(want) if want is not None else 'None'))
+    return out
 
 
 def pair(old, new, at, windows):
@@ -920,7 +954,7 @@ def not_stock_seen(fw, img):
 # ---------------------------------------------------------------- derivation
 
 def derive(old_fw, old, new, abi=None, string_changes=None, disabled=frozenset(), added_code=None, added_ram=None,
-           added_edits=None):
+           added_edits=None, added_call_sites=None):
     """Rows: one per universe address, each with the derived new value and the evidence. `disabled`: names from
     TEST_METHODS that are not applied (acceptance only)."""
     d = Deriver(old, new)
@@ -938,6 +972,11 @@ def derive(old_fw, old, new, abi=None, string_changes=None, disabled=frozenset()
         u['edits'][role] = {'role': role, 'offset': hex(value - FLASH), 'address': hex(value), 'before': before,
                             'kind': 'bw', 'pad': 0, 'added': True}
         u['link']['resume_' + name] = value + 5
+    for role, (value, before, callee) in (added_call_sites or {}).items():
+        assert role.startswith('Call site ') and role not in u['edits'] and callee in (added_code or {}) and \
+            not value & 1 and old.has(value, 4) and old.raw[value - FLASH:value - FLASH + 4].hex() == before, 'addedCallSites %s' % role
+        u['edits'][role] = {'role': role, 'offset': hex(value - FLASH), 'address': hex(value), 'before': before,
+                            'kind': 'bl', 'pad': 0, 'added': True, 'callee': callee}
     string_changes = string_changes or {}
     rows = []
 
@@ -1552,7 +1591,7 @@ def itcm_veneer(img, at):
     return word if word & 1 and word < FLASH else None
 
 
-def added_entry(added_code, rows, d, old, added_ram=None, added_edits=None):
+def added_entry(added_code, rows, d, old, added_ram=None, added_edits=None, added_call_sites=None):
     """addedCode symbols and addedEdits sites have no old-tree row behind them, so each one's old value must be shown to be
     a function start: an old BL/B.W target with at least one paired caller (T1 or T2) naming the derived value. An
     addedRam symbol must be derived by at least two literal votes. Runs after every pass that can resolve a row, so
@@ -1626,6 +1665,16 @@ def added_entry(added_code, rows, d, old, added_ram=None, added_edits=None):
         else:
             r['methods']['entry'] = 'stored pointer: %d paired ldr %s + bl to one consumer name %s' % (
                 ok, 'and stack store' if arg == 'stack' else 'r%d' % arg, hex(r['new'] | 1))
+    for role, (value, before, callee) in (added_call_sites or {}).items():
+        found = [r for r in rows if r['kind'] == 'edit' and r['name'] == role]
+        target = [r for r in rows if r['kind'] == 'link' and r['name'] == callee]
+        assert len(found) == 1 and len(target) == 1, 'added call site %s: %d rows, callee %d rows' % (role, len(found), len(target))
+        r = found[0]
+        why = call_site_check(old, d.new, value, r['new'], before, target[0]['old'], target[0]['new'])
+        if why:
+            r['problems'].append('added call site: ' + '; '.join(why))
+        else:
+            r['methods']['entry'] = 'call site: a BL to %s in both images; the masked window occurs once in each' % callee
     for kind, name, value in [('link', n, v) for n, v in added_code.items()] + \
             [('edit', role, v) for role, (v, _, *proof) in (added_edits or {}).items() if not proof]:
         found = [r for r in rows if r['kind'] == kind and r['name'] == name]
@@ -1643,7 +1692,7 @@ def added_entry(added_code, rows, d, old, added_ram=None, added_edits=None):
 
 def run(old_fw, new_fw, table_path, old, new, cfg, abi=None, derive_only=False, disabled=frozenset()):
     u, rows, d, derived = derive(old_fw, old, new, abi, cfg['stringChanges'], disabled, cfg.get('addedCode'),
-                                 cfg.get('addedRam'), cfg.get('addedEdits'))
+                                 cfg.get('addedRam'), cfg.get('addedEdits'), cfg.get('addedCallSites'))
     # the known-bad check runs before the reviewed splits, so that its split case stays load-bearing, and again after
     # them, when it must find the good value on every row a reviewed split resolved
     kb_lines, kb_fails = known_bad(cfg, rows, d, old, new)
@@ -1654,7 +1703,7 @@ def run(old_fw, new_fw, table_path, old, new, cfg, abi=None, derive_only=False, 
         lines, fails = known_bad(cfg, rows, d, old, new, applied)
         kb_lines += lines
         kb_fails += fails
-    added_entry(cfg.get('addedCode') or {}, rows, d, old, cfg.get('addedRam'), cfg.get('addedEdits'))
+    added_entry(cfg.get('addedCode') or {}, rows, d, old, cfg.get('addedRam'), cfg.get('addedEdits'), cfg.get('addedCallSites'))
     row_problems, problems = [], []
     for r in rows:
         row_problems += ['%s %s %s: %s' % (r['kind'], r['name'], hex(r['old']), p) for p in r['problems']]

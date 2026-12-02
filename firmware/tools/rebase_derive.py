@@ -864,6 +864,14 @@ REVIEWED_UNIVERSE_CHANGES = {
             'Entry trampoline keepalive': {'old': '0x10625ef0', 'new': '0x1061ccf0', 'before': 'f0b583b0', 'kind': 'bw',
                                            'target': 'hold_hook_keepalive'},
         },
+        # addCallSites (TMG20): call-site BL retargets the old tree does not have. Role 'Call site <name>', kind bl,
+        # before = the 4-byte BL there, callee = a reviewed addLinkld code symbol. Each is derived from its old address
+        # like any edit row, and must also hold, from the two images alone (call_site_check): the old before decodes as
+        # a BL to the callee's old address; the new bytes at the accepted address decode as a BL to the callee's
+        # accepted new address; and the masked SITE_BYTES window at the old site occurs exactly once in each image (at
+        # the old site and at the accepted address). The entry-trampoline rules of addEdits are not relaxed: a call
+        # site is a separate key with its own rule and no resume row.
+        'addCallSites': {},
         'reason': 'referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher '
                   'global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter '
                   '(addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); '
@@ -928,6 +936,33 @@ def find_all(data, needle, start=0, end=None):
         out.append(at)
         at = data.find(needle, at + 1, end)
     return out
+
+
+def call_site_check(old, new, oa, p, before, callee_old, callee_new):
+    """addCallSites: the reasons a call-site BL retarget does not hold (empty when it does), from the two images alone.
+    oa / p: the old site and the new address (even); before: the old 4 bytes; callee_old / callee_new: the callee's
+    old and new addresses (Thumb bit ignored)."""
+    reasons = []
+    if old[oa - FLASH: oa - FLASH + 4] != before or len(before) != 4:
+        reasons.append('the old image holds %s at %s, not the before %s' % (old[oa - FLASH: oa - FLASH + 4].hex(), hex(oa), before.hex()))
+    for image, at, code, callee, side in ((None, oa, before, callee_old, 'old before'), (new, p, None, callee_new, 'new bytes')):
+        code = code if image is None else image[at - FLASH: at - FLASH + 4]
+        h1, h2 = struct.unpack('<HH', code) if len(code) == 4 else (0, 0)
+        if not (t4(h1, h2) and h2 & 0x4000):
+            reasons.append('the %s at %s (%s) is not a BL' % (side, hex(at), code.hex()))
+        elif t4_target(at, h1, h2) != callee & ~1:
+            reasons.append('the %s at %s is a BL to %s, not to the callee at %s' % (side, hex(at), hex(t4_target(at, h1, h2)), hex(callee & ~1)))
+    if oa - FLASH + SITE_BYTES + 2 <= len(old):
+        old_hits, new_hits = masked_hits(old, old, oa, SITE_BYTES), masked_hits(new, old, oa, SITE_BYTES)
+    else:
+        old_hits, new_hits = [], []
+    if old_hits != [oa]:
+        reasons.append('the masked %d-byte window at %s occurs %d times in the old image (%s), not once' % (
+            SITE_BYTES, hex(oa), len(old_hits), ', '.join(hex(h) for h in old_hits[:4]) or 'none'))
+    if new_hits != [p]:
+        reasons.append('the masked %d-byte window at %s occurs %d times in the new image (%s), not once at %s' % (
+            SITE_BYTES, hex(oa), len(new_hits), ', '.join(hex(h) for h in new_hits[:4]) or 'none', hex(p)))
+    return reasons
 
 
 def masked_hits(image, source, address, length):
@@ -1789,6 +1824,20 @@ def propose(args):
             assert name not in linkld and name not in added, name + ': already a link.ld symbol'
             item(('linkld', name), family='linkld', old=oa + 5, text=hex(oa + 5), type='code',
                  added={'old': hex(oa + 5), 'new': hex(na + 5), 'resumeOf': role})
+        for role, e in REVIEWED_UNIVERSE_CHANGES.get(to, {}).get('addCallSites', {}).items():
+            assert role not in old_roles and ('edit', role) not in keyed, role + ': addCallSites names an edit the old tree already has'
+            assert role.startswith('Call site ') and e['kind'] == 'bl', role + ': addCallSites takes call-site BL retargets (bl) only'
+            callee = added.get(e['callee'])
+            assert callee is not None and H(callee['old']) & 1 and H(callee['new']) & 1, \
+                role + ': addCallSites callee must be a reviewed addLinkld code symbol'
+            oa, na, before = H(e['old']), H(e['new']), bytes.fromhex(e['before'])
+            assert not oa & 1 and not na & 1 and len(before) == 4, role + ': addCallSites needs even addresses and a 4-byte before'
+            h1, h2 = struct.unpack('<HH', before)
+            assert old[oa - FLASH: oa - FLASH + 4] == before and t4(h1, h2) and h2 & 0x4000 and t4_target(oa, h1, h2) == H(callee['old']) & ~1, \
+                role + ': addCallSites before must be the old image\'s BL to the callee\'s old address'
+            edit = {'role': role, 'offset': hex(oa - FLASH), 'address': e['old'], 'before': e['before'], 'kind': 'bl',
+                    'target': e['target'], 'pad': 0}
+            item(('edit', role), family='edit', type='edit', old=oa, text=e['old'], edit=edit, added=dict(e, source='addCallSites'))
         # ---- the TSV: exactly one row per item ----
         with open(args.propose, newline='') as f:
             reader = csv.DictReader(f, delimiter='\t')
@@ -1822,7 +1871,8 @@ def propose(args):
         errors += ['line %d: %s %r is a reviewed addition and takes no TSV row' % (x['line'], x['kind'], x['name']) for x in rows if x['it'].get('added')]
         for k, it in keyed.items():
             if it.get('added'):
-                source = 'reviewed:addEdits' if k[0] == 'edit' else 'reviewed:addEdits resume' if 'resumeOf' in it['added'] else 'reviewed:addLinkld'
+                source = ('reviewed:' + it['added'].get('source', 'addEdits')) if k[0] == 'edit' else \
+                    'reviewed:addEdits resume' if 'resumeOf' in it['added'] else 'reviewed:addLinkld'
                 rows.append({'it': it, 'kind': k[0], 'name': k[1], 'line': 0, 'text': it['added']['new'], 'proposal': H(it['added']['new']),
                              'info': {'verdict': 'ADDED', 'source': source, 'row': 0}})
         assert not errors and len(rows) == len(items), 'the TSV does not cover the old tree one row per item:\n  ' + '\n  '.join(errors)
@@ -2300,6 +2350,15 @@ def propose(args):
                                'load site passing the pointer to the slot setter: %s; setter %s' % (
                                    name, json.dumps({x: y for x, y in m.get('lit', {'state': 'none'}).items() if x not in ('good', 'bad')}),
                                    json.dumps(s['setter'])))
+        elif it.get('added') and it['added'].get('source') == 'addCallSites':
+            # addCallSites: a call site is no call target; the BL in both images and the once-pairing window decide,
+            # with the callee's accepted new address (the callee row must be accepted first)
+            callee = ('linkld', it['added']['callee'])
+            if callee not in acc:
+                reasons.append('call site %s: its callee %s is not an accepted row' % (name, callee[1]))
+            else:
+                reasons += ['call site %s: %s' % (name, x) for x in call_site_check(
+                    old, new, oa, p, bytes.fromhex(it['edit']['before']), keyed[callee]['old'], acc[callee])]
         elif it.get('added') and not ('call' in m and m['call']['state'] == 'agree' and m['call']['paired'] >= 1):
             # A reviewed addition (addLinkld, addEdits) has no old-tree row to vouch that its old address is a function
             # start, so its old address must be an old BL/B.W target and at least one paired old caller must name the proposal.
@@ -2383,6 +2442,7 @@ def propose(args):
         missing = sorted(prune - {k[1] for k in acc if k[0] == 'linkld'}) + sorted(set(to_link) - {k[1] for k in acc if k[0] == 'value'}) \
             + sorted(set(universe.get('addLinkld', {})) - {k[1] for k in acc if k[0] == 'linkld'}) \
             + sorted(set(universe.get('addEdits', {})) - {k[1] for k in acc if k[0] == 'edit'}) \
+            + sorted(set(universe.get('addCallSites', {})) - {k[1] for k in acc if k[0] == 'edit'}) \
             + sorted({'resume_' + r.removeprefix('Entry trampoline ') for r in universe.get('addEdits', {})} - {k[1] for k in acc if k[0] == 'linkld'})
         if missing:
             raise SystemExit('rebase table NOT written: REVIEWED_UNIVERSE_CHANGES names rows that are not accepted rows: ' + ', '.join(missing))
@@ -2443,6 +2503,8 @@ def propose(args):
                                                      'addLinkld': {k: dict(v) for k, v in universe.get('addLinkld', {}).items()},
                                                      **({'addEdits': {k: dict(v) for k, v in universe['addEdits'].items()}}
                                                         if 'addEdits' in universe else {}),
+                                                     **({'addCallSites': {k: dict(v) for k, v in universe['addCallSites'].items()}}
+                                                        if universe.get('addCallSites') else {}),
                                                      **({'correctComment': {k: dict(v, bytes=list(v['bytes'])) for k, v in universe['correctComment'].items()}}
                                                         if 'correctComment' in universe else {}),
                                                      'reason': universe['reason']}} if to in REVIEWED_UNIVERSE_CHANGES else {})}},
