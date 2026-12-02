@@ -6,7 +6,7 @@ This file is the single release record. The full hashes of the released firmware
 
 ## Candidate: C30 + TMG20 (not yet accepted)
 
-Not released and not tagged. Nothing in this section has run on the phone or the glasses. The tags `app/c30` and `fw/tmg20` come only after the owner's device check and acceptance. Until then C28 + TMG19 (below) is the current release.
+Not released and not tagged. Nothing in this section has run on the phone or the glasses. The tags `app/c30` and `fw/tmg20` come only after the owner's device check and acceptance. Until then C28 + TMG19 (below) is the current release. C30 is the next phone release after C28: C29 is skipped (owner, 2026-12-02).
 
 TMG20 adds an automatic charge limit to the glasses, and C30 sets it from the Battery page. It is off until the owner chooses a level. The design is in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c30).
 
@@ -24,16 +24,16 @@ TMG20 sets a new capability bit (14). Phones older than C30 reject every TMG20 s
 | Phone build | C30: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
 | Packages | TMG20 ZIP, 9,566,948 bytes, SHA-256 `b014bcc37968a371f1837564d2ec21408258f0ed5f6e2327921b0d0d9500db2b` (selected at every launch), and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
 | TMG20 build identity (status `build`) | `43da81aa54696471c47c193c73371daf9fcb74b5ce5ead8d3107fd90dbf20771`, 32 bytes at AP offset 0x7b9846 |
-| C30 IPA, wire log (`--host 1021-full --wire-log`) | not built yet |
-| C30 IPA, plain (`--host 1021-full`) | not built yet |
-| Build commit | not built yet |
+| C30 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 447,928,742 bytes, SHA-256 `c5717c991ebc1288a5f75915c890bc771d27d74b9c6f2f7f390ee64253c7299b` |
+| C30 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,880,913 bytes, SHA-256 `15eea1ac465961aa3cc38be6ebec07c8a0446d979784e7cae0475388c933f0e7` |
+| Build commit | `d2279c4` (both IPAs) |
 
 The pins are in the `c30` entry of [releases.json](releases.json) and in [firmware-pins-c30.json](firmware-pins-c30.json). The first TMG20 candidate (ZIP `e39148d4…`, built from `2b213c2`) was superseded after the independent firmware and phone reviews of 2026-12-02 (decomp `batt/LIMIT-BUILD-REVIEW-FW.md`, `batt/LIMIT-BUILD-REVIEW-PHONE-TOOLING.md`); it was never installed.
 
 ### What was checked (C30 + TMG20)
 
 - Two builds of the tree give the same TMG20 ZIP, byte for byte (`firmware/build-inputs.json`, toolchain 23.1.6).
-- The full gate with previews: not run yet on the final commit.
+- The full gate with previews passed on `d2279c4`, the commit both IPAs are built from (2,346 s, every stage, no step skipped). The commit that records the IPAs changes only this file and the flash guide's way-back line. The previews show the limit section in English and Chinese. The gate run before it, on `299232e`, failed only in the preview check, which still expected the footer's old wording; `d2279c4` corrects the check and changes nothing that goes into an IPA.
 - Host tests run the shipped decision code against stubbed stock: thresholds of every target against the display formula, hysteresis, each side on its own, insertion, full charge once, the charger type deciding nothing, Config2 at every read, failed and out-of-range reads, the VCell floor judged at each read (plugged in at 30 % / 3.70 V and charged through the target to a hold), a work-queue simulation with 1.0 s and 1.2 s failed reads (4 to 5 reads in 121 s on the failing chip, the healthy side held in at least 95 % of its calls, a manual hold that survived one failed read in that run; see the known limits for the cases it does not cover), clock and wrap, the manual hold together with the limit, the report byte and its record, QUERY, the gate and UNSAFE. Each half of the read back-off fix and the old floor are mutation-checked.
 - On the phone: the setting chosen or not and what is sent (a QUERY until a level is chosen), when a reply calls for sending it again, the request queue (in order, none dropped), the limit's own failure texts, the report switch, 7 pages, the charger row's values, the log's limit status, and the C29 4-page samples. The shared status-sample decoder reads TMG19 and TMG18 samples with their own bits.
 - The rebase table gains the battery-level getter and the Batt Report call site. Both rebase tools check the call site from the two stock images and refuse eight mutations of it, each by the check named for it (a retargeted new BL and a doubled old window by that check alone). The site is an instruction start in both images. `rebase_derive --propose` reproduces the committed table byte for byte, and without the call site writes the same table less its row.
@@ -43,7 +43,7 @@ The pins are in the `c30` entry of [releases.json](releases.json) and in [firmwa
 
 ### Known limits (C30 + TMG20)
 
-Both charge less than the limit asks, never more than stock. Both are on the list for the next firmware revision. The details are in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c30).
+Both charge less than the limit asks, never more than stock. The owner agreed on 2026-12-02 to ship TMG20 with both as known limits; both are fixed in the next firmware revision. The details are in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c30).
 
 - **The voltage floor has no hysteresis.** A side at the limit whose cell reads 3.85 V or more while charging and less once held switches between held and charging at each 5 s read. It then charges past the limit at about half rate, up to full at most. In the log, that side's `limit.held_left` (or `held_right`) alternates between samples, with `left_why` (or `right_why`) `low_vcell` ("voltage too low to hold") in between. This needs a cell resting under 3.85 V at 56.6 % chip level or more; the owner's log shows 4.09 to 4.13 V at about 67 %. Planned fix: no new hold after a floor release until VCell reads 3.95 V or more, or the next insertion.
 - **A failing gauge can upset the other side.** When one side's gauge reads fail (about 1 s each), the other side can see a gap of more than 1.5 s and start a new run. If it was within 5 points of the limit it tops up to the limit, and a manual hold or a started "Charge to full this time" ends. This happens only with a gauge whose reads fail. Planned fix: move both sides' last-call ticks after any read.
@@ -69,11 +69,10 @@ Not run. Cable and case are tested separately, and the long logged hold comes fi
 
 - The limit alone: choose 100 % (off). A glasses restart also turns it off, but only until C30 sends it again: with a level chosen, that happens on the next connect while the app is open.
 - Phone and firmware: C30 cannot flash TMG19 (it carries only TMG20 and stock 1.0.6.11). Install C28 (tag `app/c28`) over the app, then flash TMG19 from it straight away, as in [OTA.md](OTA.md) at the tag `app/c28`. Until TMG19 is on the glasses, C28 rejects TMG20's status samples: its Battery page reads 4 pages, and the lock, carousel and knob detent see unknown glasses. Not tested: flashing from C28 while the glasses run TMG20 (as for the earlier way-back pairs).
-- Stock: C30 can flash Stock Strix OS 1.0.6.11 with the same steps.
 
-## Superseded candidate: C29 (phone only)
+## Superseded candidate: C29 (phone only, skipped)
 
-Not released and not tagged; superseded by the C30 candidate. The owner installed C29 on 2026-12-01 and recorded two battery logs with it. Its samples fell to 4 pages after the first few minutes and were still written as "ok"; C30 fixes that ([docs/battery-design.md §8](../docs/battery-design.md#8-battery-log-c29-phone-only)).
+Never released: the owner skipped C29 on 2026-12-02, and no `app/c29` tag will exist. It was superseded by C30 because of its battery log bug (below). The owner installed C29 on 2026-12-01 and recorded two battery logs with it. Its samples fell to 4 pages after the first few minutes and were still written as "ok"; C30 fixes that ([docs/battery-design.md §8](../docs/battery-design.md#8-battery-log-c29-phone-only)).
 
 C29 is C28 plus a battery log on the Battery page. The firmware is unchanged: C29 carries the TMG19 ZIP and the stock 1.0.6.11 ZIP of C28, byte for byte, and sends the glasses no new request.
 
