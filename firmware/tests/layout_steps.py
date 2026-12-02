@@ -2,7 +2,10 @@
 
 The gate's fw-layout stage runs every step, in order, and writes report.json in its --out directory:
 
-  python3 -I firmware/tests/layout_steps.py --stock <stock ZIP of the tree's base> --out <new or empty directory>
+  python3 -I firmware/tests/layout_steps.py --stock <stock ZIP of the tree's base> --out <new or empty directory> [--jobs N]
+
+The steps are independent; --jobs N runs up to N at a time (default: TIO_JOBS, 8 when unset; --jobs 1 runs them one at a
+time, in order). Each step's log prints in table order. After a failure no further step starts; the running ones finish.
 
 Most steps also have a test.py name (TWIN). test.py runs those steps from this table under that name, unless the gate
 passes --layout-steps-done <report.json>: then test.py checks that report (every step passed, on the same tree and the
@@ -12,7 +15,7 @@ Each step writes <out>/<name>.log; a command step that takes --out gets <out>/<n
 with the flags of test.py's ctest and must print PASS. Nothing here touches a device.
 """
 from pathlib import Path
-import argparse, importlib.util, json, subprocess, sys, time
+import argparse, concurrent.futures, importlib.util, json, os, subprocess, sys, threading, time
 
 FW = Path(__file__).resolve().parents[1]
 T = FW / 'tests'
@@ -119,6 +122,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--stock', type=Path, help="the stock ZIP of the tree's base")
     parser.add_argument('--out', type=Path, help='a new or empty directory for the logs, outputs and report.json')
+    parser.add_argument('--jobs', type=int, default=int(os.environ.get('TIO_JOBS') or 8), help='steps at a time (default: TIO_JOBS, or 8)')
     parser.add_argument('--battery-readonly-static', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.battery_readonly_static:
@@ -137,22 +141,38 @@ def main():
     def write_report():
         (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     started = time.monotonic()
-    for name, twin, step in STEPS:
+    failed = threading.Event()
+    def task(name, step):
+        if failed.is_set():
+            return None   # not started: an earlier step failed
         begin = time.monotonic()
         ok, log = run_step(name, step, stock, out)
         (out / (name + '.log')).write_text(log)
-        seconds = round(time.monotonic() - begin, 3)
-        report['steps'].append({'name': name, 'twin': twin, 'status': 'PASS' if ok else 'FAIL', 'seconds': seconds})
-        sys.stdout.write(log)
-        print('%s: %s (%.1f s)' % (name, 'PASS' if ok else 'FAIL', seconds), flush=True)
         if not ok:
-            report['failedStep'] = name
-            report['seconds'] = round(time.monotonic() - started, 3)
-            write_report()
-            raise SystemExit('layout step %s failed (log %s)' % (name, out / (name + '.log')))
-    report.update(passed=True, seconds=round(time.monotonic() - started, 3))
+            failed.set()
+        return ok, log, round(time.monotonic() - begin, 3)
+    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
+        futures = [pool.submit(task, name, step) for name, _twin, step in STEPS]
+        for (name, twin, _step), future in zip(STEPS, futures):
+            result = future.result()
+            if result is None:
+                report['steps'].append({'name': name, 'twin': twin, 'status': 'NOT RUN'})
+                continue
+            ok, log, seconds = result
+            report['steps'].append({'name': name, 'twin': twin, 'status': 'PASS' if ok else 'FAIL', 'seconds': seconds})
+            sys.stdout.write(log)
+            print('%s: %s (%.1f s)' % (name, 'PASS' if ok else 'FAIL', seconds), flush=True)
+    report['jobs'] = max(1, args.jobs)
+    report['seconds'] = round(time.monotonic() - started, 3)
+    bad = [s['name'] for s in report['steps'] if s['status'] == 'FAIL']
+    if bad:
+        report['failedStep'] = bad[0]
+        report['failedSteps'] = bad
+        write_report()
+        raise SystemExit('layout steps failed: %s (logs %s)' % (', '.join(bad), ', '.join(str(out / (n + '.log')) for n in bad)))
+    report['passed'] = True
     write_report()
-    print('layout steps: PASS (%d steps, %.1f s)' % (len(STEPS), report['seconds']))
+    print('layout steps: PASS (%d steps, %d at a time, %.1f s)' % (len(STEPS), report['jobs'], report['seconds']))
 
 if __name__ == '__main__':
     main()

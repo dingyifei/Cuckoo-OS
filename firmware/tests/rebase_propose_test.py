@@ -2,7 +2,7 @@
 """The committed 1.0.5.12 -> 1.0.6.11 rebase table reproduces from its inputs, and the call-site extension (TMG20,
 rebase_derive.py addCallSites) adds nothing but its own rows.
 
-Two runs of tools/rebase_derive.py --propose, each in its own process, with the inputs the table records (the
+Two runs of tools/rebase_derive.py --propose, each in its own process (the two run at the same time), with the inputs the table records (the
 readiness TSV, the old-tree export and both stock ZIPs, under $TURBO_INPUTS):
   1. as the tool is: the output equals baseline/rebase-1.0.5.12-to-1.0.6.11.json byte for byte;
   2. with REVIEWED_UNIVERSE_CHANGES['1.0.6.11']['addCallSites'] removed: the output equals the committed table with the
@@ -35,15 +35,21 @@ def written(table):
 
 
 def propose(mode, inputs, out):
+    """Starts one --propose run; finish() waits for it and returns the table it wrote."""
     args = ['--propose', str(inputs/'decomp/dirty/si/port-readiness-1.0.6.11/sites_final_1.0.6.11.tsv'),
             '--old-tree', str(inputs/'decomp/dirty/port/f2/table/accept/tmg11/firmware'),
             '--stock-old', str(REPO/'firmware-research/strix-1.0.5.12/stock/Strix-OS-1.0.5.12-original.zip'),
             '--stock-new', str(inputs/'tmg12-emu/stock/Strix-OS-1.0.6.11-members-canonical.zip'),
             '--from', '1.0.5.12', '--to', '1.0.6.11', '--inputs-root', str(inputs),
             '--out', str(out/(mode + '.json')), '--report', str(out/(mode + '-report.json'))]
-    r = subprocess.run([sys.executable, '-I', '-c', RUN, str(FW/'tools/rebase_derive.py'), mode] + args,
-                       cwd=REPO, capture_output=True, text=True)
-    assert r.returncode == 0, '%s: rebase_derive --propose failed:\n%s%s' % (mode, r.stdout[-2000:], r.stderr[-2000:])
+    return mode, out, subprocess.Popen([sys.executable, '-I', '-c', RUN, str(FW/'tools/rebase_derive.py'), mode] + args,
+                                       cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def finish(run):
+    mode, out, process = run
+    stdout, stderr = process.communicate()
+    assert process.returncode == 0, '%s: rebase_derive --propose failed:\n%s%s' % (mode, stdout[-2000:], stderr[-2000:])
     return (out/(mode + '.json')).read_bytes()
 
 
@@ -57,9 +63,15 @@ def main():
     assert sites and 'addCallSites' in table['provenance']['reviewed']['universe'], 'the committed table has no call site'
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
-        full = propose('as-is', inputs, out)
+        runs = [propose('as-is', inputs, out), propose('without-call-sites', inputs, out)]
+        try:
+            full, bare = finish(runs[0]), finish(runs[1])
+        finally:
+            for _mode, _out, process in runs:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
         assert full == committed, 'rebase_derive --propose does not reproduce the committed table byte for byte'
-        bare = propose('without-call-sites', inputs, out)
     expected = json.loads(committed)
     expected['edits'] = [e for e in expected['edits'] if not e['role'].startswith('Call site ')]
     del expected['provenance']['reviewed']['universe']['addCallSites']

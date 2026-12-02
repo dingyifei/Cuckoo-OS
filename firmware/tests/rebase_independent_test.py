@@ -267,6 +267,8 @@ class Image:
         self.tables = copy_tables(raw)
         self._branches = None
         self._words = None
+        self._literal_blocks = {}   # literal_loads: 4 KB block -> its pc-relative loads (raw is bytes and never changes)
+        self._occurrences = {}      # occurrences: anchor bytes -> every position in raw
 
     def has(self, va, n=1):
         return FLASH <= va and va + n <= self.end
@@ -473,12 +475,24 @@ def masked_window(img, start, end, t2=False):
     return walk_window(img, start, end, t2)[:4]
 
 
+def literal_loads(img, lo, hi):
+    """(q, literal_ref(img, q)) for every even q in [lo, hi) where literal_ref is not None, in ascending q. Each 4 KB
+    block is decoded once per image (FLASH is block-aligned, so a block's even positions are the even q)."""
+    out = []
+    for block in range(lo >> 12, ((hi - 1) >> 12) + 1 if hi > lo else lo >> 12):
+        entries = img._literal_blocks.get(block)
+        if entries is None:
+            entries = img._literal_blocks[block] = [(q, r) for q in range(block << 12, (block + 1) << 12, 2)
+                                                    for r in (literal_ref(img, q),) if r]
+        out.extend(e for e in entries if lo <= e[0] < hi)
+    return out
+
+
 def walk_window(img, start, end, t2=False):
     """masked_window, plus the address where the instruction walk stopped (end itself when it lands there)."""
     lits = set()
-    for q in range(max(FLASH, start - 4096) & ~1, start, 2):    # pools after the window start, loaded from before it
-        r = literal_ref(img, q)
-        if r and start - 8 < r[0] < end:
+    for q, r in literal_loads(img, max(FLASH, start - 4096) & ~1, start):   # pools after the window start, loaded from before it
+        if start - 8 < r[0] < end:
             lits.update(range(r[0], r[0] + r[1]))
     data = img.raw[start - FLASH:end - FLASH]
     keep = bytearray(b'\xff' * len(data))
@@ -531,6 +545,20 @@ def walk_window(img, start, end, t2=False):
     return data, bytes(keep), edges, loads, pc
 
 
+def occurrences(img, anchor):
+    """Every position of anchor in img.raw (overlapping ones too), ascending; found once per image and anchor."""
+    found = img._occurrences.get(anchor)
+    if found is None:
+        found, at = [], -1
+        while True:
+            at = img.raw.find(anchor, at + 1)
+            if at < 0:
+                break
+            found.append(at)
+        found = img._occurrences[anchor] = tuple(found)
+    return found
+
+
 def search(img, data, keep):
     """Even positions in img where data matches under keep."""
     runs, i = [], 0
@@ -548,12 +576,8 @@ def search(img, data, keep):
     length, off = max(runs)
     if length < 4 or sum(bin(k).count('1') for k in keep) < 8 * min(16, len(data) // 2):
         return None
-    anchor = data[off:off + length]
-    raw, hits, at = img.raw, [], -1
-    while True:
-        at = raw.find(anchor, at + 1)
-        if at < 0:
-            break
+    raw, hits = img.raw, []
+    for at in occurrences(img, data[off:off + length]):
         p = at - off
         if p < 0 or p & 1 or p + len(data) > len(raw):
             continue

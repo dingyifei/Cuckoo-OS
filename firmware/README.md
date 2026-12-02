@@ -161,7 +161,7 @@ cmp "$D/build/$ZIP" "$TURBO_INPUTS/tmg20/$ZIP"
 - `toolchain/build.sh OUT` runs `build.py --stock "$STOCK" --llvm-bin /opt/llvm/bin --out OUT` in the toolchain container. `OUT` must not exist yet.
 - A plain build asserts every pin in `build-inputs.json` and stops at the first mismatch. It writes the ZIP and `audit.json` to `--out`.
 - `--audit` checks a ZIP: the patch sites in both images, the unchanged stock payloads, the startup descriptors, the stock cores, an AP below 9,600,000 bytes and a Bluetooth image no larger than its partition (0x180000 bytes).
-- `tests/rebase_independent_test.py` re-derives every rebased address. It takes about 40 s.
+- `tests/rebase_independent_test.py` re-derives every rebased address. It takes about 20 s.
 
 Other `--show` values: `base` (the stock base) and `emu-only` (`false` for this tree).
 
@@ -215,11 +215,11 @@ Do this only for a new release. A repin changes the build identity, so the ZIP n
 
 ## Gate
 
-Run `bash scripts/turbo-gate.sh --firmware-only` for the firmware checks alone. It needs no phone build, no `package.env` and no `releases.json` entry, and writes its report to `ios-addon/build/gate-firmware/`. It cannot be combined with `--preview`, `--only-build` or `--skip-tests`. Its stages, in order:
+Run `bash scripts/turbo-gate.sh --firmware-only` for the firmware checks alone. It needs no phone build, no `package.env` and no `releases.json` entry, and writes its report to `ios-addon/build/gate-firmware/`. It cannot be combined with `--preview`, `--only-build` or `--skip-tests`. Its stages run in lanes, at the same time: stages 1, 4 and 5 in one lane, stages 2 and 3 in another, and stage 8 in a third. Once the first two lanes pass, stages 6 and 7 run side by side. `--serial` runs one stage at a time, in this order:
 
 1. `toolchain`: `toolchain/run.sh --ensure`. It builds the image if it is missing and checks it against the pin. The report records the image's tag and ID (`toolchainImage`). Without Docker, or with no image and no network, the gate fails here.
 2. `fw-rebase`: `rebase_apply.py --check`.
-3. `fw-layout`: `tests/layout_steps.py`, one table of steps: the stock-layout proof, `tools/check_layout.py` (no raw stock offset in built code) and its self-test, the host drivers, the independent rebase check, `stock_abi_test`, `stock_base_test`, `tools/check_kept.py`, `tools/check_cjk.py`, the stock name and grid label tests, and the tile model. It writes `fw-layout/report.json`.
+3. `fw-layout`: `tests/layout_steps.py`, one table of steps, run 8 at a time (`--jobs`, from `TIO_JOBS`): the stock-layout proof, `tools/check_layout.py` (no raw stock offset in built code) and its self-test, the host drivers, the independent rebase check, `stock_abi_test`, `stock_base_test`, `tools/check_kept.py`, `tools/check_cjk.py`, the stock name and grid label tests, and the tile model. It writes `fw-layout/report.json`.
 4. `fw-build`: a plain build of the tree into `fw-build/`, then `tests/sensors_light_off_link_test.py` and `tests/battery_readonly_test.py`, all in the container. With `--tree-zip ZIP` it compiles only and uses the given ZIP.
 5. `fw-audit`: `build.py --audit` of the tree ZIP.
 6. `fw-tests`: `test.py --firmware-only`. It skips the `layout_steps.py` steps that `fw-layout` passed (`--layout-steps-done`), and `battery_hook_image_test.py` reads the `fw-build/` build (`--tree-build`) instead of building the tree again. With `--tree-zip` it still builds the tree itself.

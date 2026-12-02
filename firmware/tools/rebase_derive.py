@@ -935,8 +935,17 @@ TSV_COLUMNS = ('kind', 'name', 'addr_1012', 'final_verdict', 'new_address_1611',
 MODULE_DERIVATION = 'FLASH 0x10190000 + stock AP bytes - 8 (the module is appended before the 8-byte trailer)'
 
 
+_FOUND = {}   # find_all over a whole bytes image: (image, needle) -> offsets; bytes never change, so a hit is exact
+
+
 def find_all(data, needle, start=0, end=None):
-    """Every offset of needle in data[start:end], overlapping occurrences included."""
+    """Every offset of needle in data[start:end], overlapping occurrences included. Searches of a whole bytes image are
+    kept, so each needle is searched once per image (the images are several MB and searched thousands of times)."""
+    if start == 0 and end is None and type(data) is bytes and type(needle) is bytes:
+        found = _FOUND.get((data, needle))
+        if found is None:
+            found = _FOUND[(data, needle)] = tuple(find_all(data, needle, 0, len(data)))
+        return list(found)
     end = len(data) if end is None else end
     out, at = [], data.find(needle, start, end)
     while at >= 0:
@@ -1333,14 +1342,12 @@ class Methods:
         if n and best[1] - best[0] >= 2:
             off = best[0]
             run = data[off:best[1]]
-            at = image.find(run)
-            while at >= 0:
+            for at in find_all(image, run):
                 s = at - off
                 if s >= 0 and s % 2 == 0 and s + n <= len(image) and int.from_bytes(image[s:s + n], 'little') & mask == want:
                     hits.append(s + FLASH)
                     if limit is not None and len(hits) > limit:
                         break
-                at = image.find(run, at + 1)
         elif n:
             parts = []
             for d, k in zip(data, keep):

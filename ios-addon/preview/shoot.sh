@@ -55,9 +55,9 @@ xcrun simctl privacy "$udid" grant location "$bundle"
 container=$(xcrun simctl get_app_container "$udid" "$bundle" data)
 
 shoot() { # screen lang stem
-  local screen=$1 lang=$2 stem=$3 locale settle=4
+  local screen=$1 lang=$2 stem=$3 locale settle=0.5 waited
   case "$lang" in en) locale=en_US;; zh-Hans) locale=zh_CN;; esac
-  case "$screen" in nav|nav-active) settle=7;; esac # map tiles
+  case "$screen" in nav|nav-active) settle=5;; esac # map tiles load after the report
   : > "$stem.out"
   : > "$stem.err"
   # Remove the prior image so this run cannot pass using a stale screenshot.
@@ -68,9 +68,10 @@ shoot() { # screen lang stem
   xcrun simctl launch --terminate-running-process \
     --stdout="$stem.out" --stderr="$stem.err" "$udid" "$bundle" \
     --screen "$screen" --report -AppleLanguages "($lang)" -AppleLocale "$locale"
+  # The app writes ui-report.json (atomically) 1.5 s after PREVIEW_READY, after the screen's own scrolling and
+  # selection (0.5 to 0.7 s): wait for it, up to 34 s as before on a loaded machine, then settle briefly.
+  for waited in $(seq 1 170); do [[ -s "$container/Documents/ui-report.json" ]] && break; sleep 0.2; done
   sleep "$settle"
-  # A loaded machine can start the app slowly: wait for the report the app writes once it is ready.
-  for _ in $(seq 1 30); do [[ -s "$container/Documents/ui-report.json" ]] && break; sleep 1; done
   xcrun simctl io "$udid" screenshot "$stem.png"
   cp "$container/Documents/ui-report.json" "$stem.json"
   if [[ ! -f "$stem.png" ]] || [[ $(stat -f %z "$stem.png") -le 20000 ]]; then

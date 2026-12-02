@@ -11,8 +11,9 @@ only_build=0
 skip_tests=0
 firmware_only=0
 tree_zip_arg=
+serial=0
 usage() {
-  printf 'Usage: %s [--preview] [--only-build] [--skip-tests]\n       %s --firmware-only [--tree-zip ZIP]\n' "$0" "$0" >&2
+  printf 'Usage: %s [--preview] [--only-build] [--skip-tests] [--serial]\n       %s --firmware-only [--tree-zip ZIP] [--serial]\n' "$0" "$0" >&2
   exit 2
 }
 while [[ $# -gt 0 ]]; do
@@ -21,6 +22,7 @@ while [[ $# -gt 0 ]]; do
     --only-build) only_build=1 ;;
     --skip-tests) skip_tests=1 ;;
     --firmware-only) firmware_only=1 ;;
+    --serial) serial=1 ;;
     --tree-zip) [[ $# -ge 2 && -n $2 ]] || usage; tree_zip_arg=$2; shift ;;
     *) usage ;;
   esac
@@ -50,8 +52,10 @@ started=$(python3 -c 'import time; print(time.monotonic())')
 active=setup
 report() {
   python3 - "$REPORT" "$@" <<'PY'
-import json, os, sys, time
+import fcntl, json, os, sys, time
 path,event,*args=sys.argv[1:]
+# Stages in parallel lanes write the report too: one writer at a time.
+lock=open(path+'.lock','a');fcntl.flock(lock,fcntl.LOCK_EX)
 if event=='init':
     data={'status':'RUNNING','passed':False,'stages':[],'skipped':[],
           'seconds':0,'deviceIO':False,'hardwareValidated':False}
@@ -81,6 +85,7 @@ on_exit() {
   rc=$?
   trap - EXIT
   if [[ $rc != 0 ]]; then
+    lanes_kill || true
     report finish FAIL "$started" "$rc" "$active" || true
     if [[ $active == setup ]]; then echo 'GATE FAIL setup' >&2; fi
   fi
@@ -107,6 +112,83 @@ stage() {
     tail -n 30 "$GATE/$name.log" >&2
     exit 1
   fi
+}
+# Lanes: stages that run at the same time. Each lane is a background subshell that runs its stages in order (stage
+# NAME:FUNCTION pairs) and writes its exit status to $GATE/lanes/LABEL.rc. lanes_wait waits for lanes; when one fails,
+# every running lane's process tree gets TERM, the stages that never reported are recorded as stopped, and the gate
+# fails naming the failed stage(s). --serial runs each lane in the foreground instead, one after another, in the order
+# the lanes are started (the gate's stage order before lanes).
+TIO_JOBS=${TIO_JOBS:-8}
+[[ $serial == 0 ]] || TIO_JOBS=1
+export TIO_JOBS
+LANES=$GATE/lanes
+rm -rf "$LANES"
+mkdir -p "$LANES"
+lane_labels=()
+lane_pids=()
+lane_stages=()
+lane() {
+  local label=$1 spec names=
+  shift
+  for spec in "$@"; do names+="${names:+ }${spec%%:*}"; done
+  lane_labels+=("$label")
+  lane_stages+=("$names")
+  if [[ $serial == 1 ]]; then
+    for spec in "$@"; do stage "${spec%%:*}" "${spec#*:}"; done
+    echo 0 >"$LANES/$label.rc"
+    lane_pids+=('')
+    return 0
+  fi
+  (
+    set +e
+    (set -e; for spec in "$@"; do stage "${spec%%:*}" "${spec#*:}"; done)
+    echo $? >"$LANES/$label.rc.tmp" && mv "$LANES/$label.rc.tmp" "$LANES/$label.rc"
+  ) &
+  lane_pids+=($!)
+}
+lane_done() { [[ -f $LANES/$1.rc ]]; }
+kill_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$child"; done
+  kill -TERM "$1" 2>/dev/null || true
+}
+lanes_kill() {
+  local i
+  for i in ${lane_pids[@]+"${!lane_pids[@]}"}; do
+    [[ -n ${lane_pids[$i]} ]] || continue
+    lane_done "${lane_labels[$i]}" || kill_tree "${lane_pids[$i]}"
+  done
+  wait 2>/dev/null || true
+}
+lanes_fail() {
+  local i name failed
+  lanes_kill
+  for i in "${!lane_labels[@]}"; do
+    for name in ${lane_stages[$i]}; do
+      python3 -I -c 'import json,sys;r=json.load(open(sys.argv[1]));sys.exit(0 if any(s["name"]==sys.argv[2] for s in r["stages"]) else 1)' "$REPORT" "$name" ||
+        report skip "$name" "stopped: another lane failed ($1)"
+    done
+  done
+  failed=$(python3 -I -c 'import json,sys;print(" ".join(s["name"] for s in json.load(open(sys.argv[1]))["stages"] if s["status"]!="PASS"))' "$REPORT")
+  active=${failed:-$1}
+  printf 'GATE FAIL %s\n' "$active" >&2
+  exit 1
+}
+# lanes_wait [LABEL...]: returns when the named lanes (every lane when none is named) have ended, all passing.
+lanes_wait() {
+  local label failed want=("$@") pending
+  [[ ${#want[@]} -gt 0 ]] || want=("${lane_labels[@]}")
+  while :; do
+    failed=
+    for label in "${lane_labels[@]}"; do
+      if lane_done "$label" && [[ $(cat "$LANES/$label.rc") != 0 ]]; then failed+="${failed:+ }$label"; fi
+    done
+    [[ -z $failed ]] || lanes_fail "lane $failed"
+    pending=0
+    for label in "${want[@]}"; do lane_done "$label" || pending=1; done
+    [[ $pending == 1 ]] || return 0
+    sleep 1
+  done
 }
 # The stock ZIP of the tree's base, in both modes. A tree ZIP built by an earlier run is never reused.
 STOCK=$(python3 -I "$REPO/firmware/build.py" --show stock-zip --inputs "$TURBO_INPUTS")
@@ -346,7 +428,7 @@ fw_rebase_stage() {
 # tree ZIP, so they run before the build in both modes. Its report.json lets test.py skip the steps it shares.
 fw_layout_stage() {
   rm -rf "$GATE/fw-layout"
-  python3 -I "$REPO/firmware/tests/layout_steps.py" --stock "$STOCK" --out "$GATE/fw-layout"
+  python3 -I "$REPO/firmware/tests/layout_steps.py" --stock "$STOCK" --out "$GATE/fw-layout" --jobs "$TIO_JOBS"
 }
 fw_build_stage() {
   local built
@@ -410,16 +492,18 @@ fw_reproduce_stage() {
   printf 'sha256 %s\n' "$(shasum -a 256 "${zips[0]}" | cut -d' ' -f1)"
 }
 if [[ $firmware_only == 1 ]]; then
-  stage toolchain toolchain_stage
+  # Lanes: the toolchain, the tree build and its audit | the rebase check and the layout steps | the source audit;
+  # then, once the build and the layout steps passed, fw-tests and fw-reproduce at the same time.
+  active=lanes
+  lane build toolchain:toolchain_stage fw-build:fw_build_stage fw-audit:fw_audit_stage
+  lane layout fw-rebase:fw_rebase_stage fw-layout:fw_layout_stage
+  lane audit source-audit:source_audit_stage
+  lanes_wait build layout
+  lane tests fw-tests:fw_tests_stage
+  lane reproduce fw-reproduce:fw_reproduce_stage
+  lanes_wait
   printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
-  stage fw-rebase fw_rebase_stage
-  stage fw-layout fw_layout_stage
-  stage fw-build fw_build_stage
-  stage fw-audit fw_audit_stage
-  stage fw-tests fw_tests_stage
-  stage fw-reproduce fw_reproduce_stage
   printf 'fw-reproduce image: %s\n' "$(report_field fwReproduceImage)"
-  stage source-audit source_audit_stage
   for name in private build symbols pins test package-test host1021 preview; do report skip "$name" '--firmware-only'; done
   report skip fw-tree-pin '--firmware-only (no release ZIP; fw-build made the plain build)'
   active=finish
@@ -436,10 +520,15 @@ stage private private_stage
 stage build build_stage
 stage symbols symbols_stage
 stage pins pins_stage
-stage fw-layout fw_layout_stage
 if [[ $only_build == 1 ]]; then
+  stage fw-layout fw_layout_stage
   for name in toolchain fw-tree-pin test package-test host1021 source-audit preview; do report skip "$name" '--only-build'; done
 else
+  # Lanes after the phone build and pins: the layout steps | the toolchain and the tree build (fw-tree-pin) |
+  # package-test, then host1021 (it rebuilds build/mapkit, which package-test reads) | the source audit | the previews.
+  # test starts once the layout steps and fw-tree-pin passed (it skips the steps fw-layout ran and reads that build).
+  active=lanes
+  lane layout fw-layout:fw_layout_stage
   if [[ $skip_tests == 1 ]]; then
     report skip toolchain '--skip-tests (no stage left that compiles firmware)'
     report skip fw-tree-pin '--skip-tests'
@@ -447,16 +536,17 @@ else
     report skip package-test '--skip-tests'
     report skip host1021 '--skip-tests'
   else
-    # fw-tree-pin builds the tree in the container once; test.py reads that build.
-    stage toolchain toolchain_stage
-    printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
-    stage fw-tree-pin fw_tree_pin_stage
-    stage test test_stage
-    stage package-test package_test_stage
-    stage host1021 host1021_stage
+    lane firmware toolchain:toolchain_stage fw-tree-pin:fw_tree_pin_stage
+    lane package package-test:package_test_stage host1021:host1021_stage
   fi
-  stage source-audit source_audit_stage
-  if [[ $preview == 1 ]]; then stage preview preview_stage; else report skip preview 'not requested'; fi
+  lane audit source-audit:source_audit_stage
+  if [[ $preview == 1 ]]; then lane preview preview:preview_stage; else report skip preview 'not requested'; fi
+  if [[ $skip_tests == 0 ]]; then
+    lanes_wait layout firmware
+    lane test test:test_stage
+  fi
+  lanes_wait
+  [[ $skip_tests == 1 ]] || printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
 fi
 active=timings
 report finish PASS "$started" 0 ''

@@ -368,8 +368,10 @@ test('wrappers: --host is required and is 1021 or 1021-full; --host 1021 package
  const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8');
  assert.doesNotMatch(gate,/host1011|TURBO_APP107|TURBO_PATCHED_APP|TURBO_APP1011|TURBO_PRODUCT|TURBO_FIRMWARE|IOS107_TEST|IOS1011_TEST|--app107|--patched-app|--app1011/);
  // One test stage: the full test.py run for the first release (C30), the release groups alone for any other; the
- // real 1.0.21 app is required there, in the node tests and in the 1.0.21 package stage.
- assert.match(gate,/stage test test_stage\n    stage package-test package_test_stage\n    stage host1021 host1021_stage\n/);assert.doesNotMatch(gate,/release_stage|--host 1011-full/);
+ // real 1.0.21 app is required there, in the node tests and in the 1.0.21 package stage. The stages run in lanes:
+ // host1021 after package-test in one lane (it rebuilds build/mapkit, which package-test reads), and test once.
+ assert.match(gate,/\n    lane package package-test:package_test_stage host1021:host1021_stage\n/);
+ assert.equal(gate.match(/test:test_stage/g).length,1);assert.match(gate,/\n    lane test test:test_stage\n/);assert.doesNotMatch(gate,/release_stage|--host 1011-full/);
  for(const fn of ['test_stage','package_test_stage','host1021_stage']){const body=gate.slice(gate.indexOf(fn+'() {'),gate.indexOf('\n}\n',gate.indexOf(fn+'() {')));assert.match(body,/^[^\n]*\n  require_app1021\n/,fn);}
  assert.match(gate,/IOS1021_TEST_APP="\$TURBO_APP1021" node --test package\.test\.mjs/);
 });

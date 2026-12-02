@@ -134,20 +134,31 @@ Run the full gate from the repo root:
 bash scripts/turbo-gate.sh
 ```
 
-It runs, in order: the private-input check, the build and symbol checks, the pins check, the firmware layout checks, one full `test.py` run for C26, the node package tests, the `host1021` stage (two `--build-only` package runs, one per host) and the source audit. `--preview` adds the preview screenshots and takes about 15 minutes. `--skip-tests` skips everything from `test.py` to the host stages.
+It first runs the private-input check, the build and symbol checks and the pins check. Then these lanes run at the same time:
 
-To run `test.py` on C26 yourself, from this folder:
+- the firmware layout checks (`fw-layout`);
+- the toolchain check, then one build of the firmware tree that must equal its pinned ZIP (`fw-tree-pin`);
+- the node package tests, then the `host1021` stage: two `--build-only` package runs, one per host. `host1021` rebuilds `build/mapkit`, which the node tests read, so it waits for them;
+- the source audit;
+- with `--preview`, the preview screenshots, which take about 18 minutes and are the longest lane.
+
+One full `test.py` run for the first release in `releases.json` starts once `fw-layout` and `fw-tree-pin` have passed. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips everything from `test.py` to the host stages. `--serial` runs one stage at a time in the old order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
+
+To run `test.py` yourself, from this folder:
 
 ```bash
-python3 test.py --firmware <TMG17 ZIP> --stock-package <stock 1.0.6.11 ZIP> \
+python3 test.py --firmware <the release's TMG ZIP> --stock-package <stock 1.0.6.11 ZIP> \
   --tree-firmware <ZIP built from firmware/> --app1021 <stock 1.0.21 Runner.app> --only <groups>
 ```
 
 - `--firmware` must be the release's TMG ZIP. `--release` defaults to the only release.
-- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c26 --package STOCK-1.0.6.11` prints its path.
+- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c30 --package STOCK-1.0.6.11` prints its path.
 - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
-- Logs and test binaries go to `build/tests`, or to `--out`.
+- Steps run 8 at a time (`TIO_JOBS`), and `--serial` runs them one at a time, in order. The first failure stops new steps from starting, and the run ends naming each failed step.
+- Each step has a time limit: six times its time in [tests/step-seconds.json](tests/step-seconds.json), at least 120 s, or 600 s for a step not listed there. `TIO_TIMEOUT_SCALE` multiplies every limit. Each run writes its own times to `step-seconds.json` in its output folder. To re-measure, copy that file from a full gate run over `tests/step-seconds.json`.
+- The gate passes `--layout-steps-done` (the `fw-layout` report: those steps are skipped here, with the reason) and `--tree-build` (the `fw-tree-pin` build). Without them, `test.py` runs those steps and builds the tree itself.
+- Logs and test binaries go to `build/tests`, or to `--out`, with `report.json` and `step-seconds.json`.
 
 The release groups are `pins`, `archive`, `directory`, `flash`, `flash-sequence-1021`, `flash-packages`, `feed`, `feed-restart`, `wizard`, `tmg4-wizard`, `ios1021-full-guard`, `ios1021-full-edge`, `phone-ota-gate` and `firmware-export`. `flash-sequence-1021` replays the request order recorded during the TMG12 flash of 2026-11-15, with TMG17's sizes. The lock page and its commands are in the `glasses-lock` group. The guard sweeps are compared with digests pinned in `test.py`.
 
