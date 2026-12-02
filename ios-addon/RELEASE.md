@@ -21,7 +21,19 @@ C29 is C28 plus a battery log on the Battery page. The firmware is unchanged: C2
 | Phone build | C29: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
 | Packages | The C28 pair: TMG19 ZIP SHA-256 `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` (selected at every launch) and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
 
+| C29 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 447,910,562 bytes, SHA-256 `6ebf726cc4a43deb48b886933ba5ff18a6561f06e9f0cc1b210f27600b12a29c` |
+| C29 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,861,886 bytes, SHA-256 `a6465944601693495c6d5871f520db2c12bc257c43969773dc58d9688b9494ae` |
+| Build commit | `37f53a6` (both IPAs) |
+
 The pins are in the `c29` entry of [releases.json](releases.json) and in [firmware-pins-c29.json](firmware-pins-c29.json).
+
+### What was checked (C29)
+
+- The full gate with previews passed on `37f53a6`, the commit both IPAs are built from. The commit that records the IPAs changes only this file.
+- `phone_pins.py --check` names `c29`, with the same two ZIPs as C28.
+- Host tests: a sample's interleaved order (TMG19 and TMG18), each page's send and reply time, the sides on show kept until a sample ends, a dead side asked only page 0, the refusals, the hold report, and a recorded file read back line by line (start, samples, a hold, a sample with no reply, one with nothing sent, a stop during a sample, pruning, no peer name).
+- The preview `battery-recording` shows the log on with one sample, in English and Chinese.
+- Not checked anywhere but on the phone and glasses: the real time a sample takes, the screen staying awake, the stop on leaving the app, and the share sheet.
 
 ### Device check (C29)
 
