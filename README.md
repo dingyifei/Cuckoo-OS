@@ -50,7 +50,7 @@ Tags `app/c28` and `fw/tmg19`. Every hash, what was checked, the device check an
 
 New in TMG19 and C28, a measurement build for a future charge limit: the Battery page shows the charge-control registers, and a "hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging. It writes nothing to the battery chips, and every hold ends by itself. The owner flashed it on 2026-11-30: the holds, Resume and the cable pull worked and charging came back after each hold. Two readings from that check are still open (one side drew about twice the usual charge current once, and the chips recorded a 4.58 V maximum), so there is no charge limit yet.
 
-**Candidate, not released: C29**, a phone-only build for TMG19 glasses. It adds a battery log to the Battery page: while Record is on, the phone reads both sides every few seconds and writes each reading to a file you can share, so charging can be followed over time. No new firmware and nothing sent that writes to the battery chips. The record is in [RELEASE.md](ios-addon/RELEASE.md#candidate-c29-phone-only-not-yet-accepted).
+**Candidate, not released: C30 + TMG20**, an automatic charge limit. On the Battery page you choose a level (60 to 95 %, or 100 % for off, the default); each side of the glasses stops charging there and charges again 5 % lower, on a cable or in the case. It writes nothing to the battery chips, and the glasses keep the setting only until they restart, so the phone sends it again on each connect. An optional switch tells the charging case the glasses are full while they are held, so the case stops powering them. C30 also fixes the battery log, which in C29 fell to 4 pages per side after a few minutes. Nothing here has run on the glasses yet. The record and the device check are in [RELEASE.md](ios-addon/RELEASE.md#candidate-c30--tmg20-not-yet-accepted).
 
 The Battery page came with TMG18 and C27. For each temple it shows cycles, capacity, level, voltage, current and temperature, read from the glasses' two battery gauges when you open the page. It also works while the glasses are locked.
 
@@ -92,7 +92,7 @@ You need your own decrypted copy of RayNeo AI 1.0.21 (1), your own signing setup
 
 1. Run the quick check: `bash scripts/turbo-gate.sh --only-build`
 2. Run the full check: `bash scripts/turbo-gate.sh`
-3. Build and sign the tree's phone build (today the C29 candidate): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. Build and sign the tree's phone build (today the C30 candidate): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
 The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Turbo IO code.

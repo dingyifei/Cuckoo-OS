@@ -4,9 +4,64 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
 
-## Candidate: C29 (phone only, not yet accepted)
+## Candidate: C30 + TMG20 (not yet accepted)
 
-Not released and not tagged. Nothing in this section has run on the phone or the glasses. The tag `app/c29` comes only after the owner has installed C29 and accepts it. Until then C28 + TMG19 (below) is the current release.
+Not released and not tagged. Nothing in this section has run on the phone or the glasses. The tags `app/c30` and `fw/tmg20` come only after the owner's device check and acceptance. Until then C28 + TMG19 (below) is the current release.
+
+TMG20 adds an automatic charge limit to the glasses, and C30 sets it from the Battery page. It is off until the owner chooses a level. The design is in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c30).
+
+- **Charge limit.** "Stop charging at" 60 to 95 % in steps of 5, or 100 % (off, the default). Each side stops charging at that level and charges again 5 points lower, on any charger. It works like the TMG19 hold: the glasses skip their own charge keep-alive, so the battery chip blocks charging. Nothing is written to the chips, and the setting lives in the glasses' RAM only: a restart turns it off until the phone sends it again. Once a level is chosen, the phone sends it on every connect while the app is open. "Charge to full this time" lifts it until the glasses are unplugged.
+- **Tell the charger it is full while held.** Off by default. When on and both sides are held, the glasses answer 100 % when the charger asks for their level, so a closed charging case on its own battery stops powering them, and they run from their own batteries. When the case powers them again is not established (see the device check). While the charger is told 100, the glasses' own syslog line "Batt: %d%%" and the 0x502 trace record on that reply show 100, not the real level.
+- **Charger row.** The charger type (none, USB, or case or clip; stock cannot tell the case from the TypeC clip) and when the charger last asked the glasses for their level and what they answered.
+- **Readout page 7.** The chip's stored charge-step configuration: nChgCfg0, nStepCurr, nStepVolt, nIChgCfg1, nVChgCfg2, nIChgCfg2, nChgCfg1, nRSense. Read only; TMG19 glasses keep 6 pages.
+- **Battery log.** Fixes C29's samples falling to 4 pages after a few minutes (the phone's capability bits went stale after 300 s): the phone keeps the bits of the connected glasses, a sample asks for the start line's page count, and a short sample is written as "partial" with a note. On TMG20 each sample also carries the limit's status.
+- **Build.** The firmware is built with LLVM/LLD 23.1.6 (see the firmware README); TMG19 and older were built with 23.1.5.
+
+| | |
+|---|---|
+| Phone build | C30: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
+| Packages | TMG20 ZIP, 9,566,841 bytes, SHA-256 `e39148d479f212612eefb76b746ab3c324ab5a4937751025be9cb599e50847b6` (selected at every launch), and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
+| TMG20 build identity (status `build`) | `993ab6d632c93f8405fb416edb5eb226ec8d174c5e7c966d39c708427d9540c9`, 32 bytes at AP offset 0x7b97c6 |
+| C30 IPA, wire log (`--host 1021-full --wire-log`) | not built yet |
+| C30 IPA, plain (`--host 1021-full`) | not built yet |
+| Build commit | not built yet |
+
+The pins are in the `c30` entry of [releases.json](releases.json) and in [firmware-pins-c30.json](firmware-pins-c30.json).
+
+### What was checked (C30 + TMG20)
+
+- Two builds of the tree give the same TMG20 ZIP, byte for byte (`firmware/build-inputs.json`, toolchain 23.1.6).
+- The full gate with previews: not run yet on the final commit.
+- Host tests run the shipped decision code against stubbed stock: thresholds of every target against the display formula, hysteresis, each side on its own, insertion, full charge once, the charger type deciding nothing, Config2, failed and out-of-range reads and their 30 s back-off, the VCell floor, clock and wrap, the manual hold together with the limit, the report byte and its record, QUERY, the gate and UNSAFE. On the phone: the setting chosen or not, the report switch, 7 pages, the charger row's values, the log's limit status, and the C29 4-page samples.
+- The rebase table gains the battery-level getter and the Batt Report call site; both rebase tools check the call site from the two stock images and refuse six mutations of it.
+- The read-only audit: no gauge write path bound, 53 registers, the one driver edit is the TMG19 keep-alive trampoline, and the one report edit is the BL at the Batt Report. The hook image test decodes both sites in the built image.
+- The previews show the limit section in English and Chinese.
+- Not checked anywhere but on the phone and glasses: everything in the device check below.
+
+### Device check (C30 + TMG20)
+
+Not run. Cable and case are tested separately, and the long logged hold comes first. Keep the app in front with Battery › Record on for every step, and share each log afterwards.
+
+1. **Install and flash.** Install C30 over the existing app; never delete it. Flash TMG20 from C30 as in [OTA.md](OTA.md). Turbo › Glasses › Battery: the raw values list 7 pages per side, and "Charge limit" shows "Stop charging at 100% (off)", "Not sent to the glasses yet" or "Off: charges to full", and a Charger row.
+2. **Off, on the cable.** With the limit off, plug the cable at about 60 to 75 %. Both sides charge as on TMG19 (the log shows the 240 mA step). Nothing is held. Note what the Charger row says (type, and whether the charger asked).
+3. **The long logged hold, on the cable, report off.** Choose 80 %. Leave "Tell the charger it is full while held" off. Each side stops on reaching 80 % (Each side: held; ChargingCurrent request 0, Current near 0) while the other may still charge. Keep it plugged and logging for at least an hour, longer if possible. Stop at once (choose 100 % (off) or unplug) if a held side's current stays well above 0, its temperature climbs, or ProtStatus shows anything new.
+4. **Resume.** Unplug at 80 % and plug back in: nothing charges. Let a side fall below 75 %, or plug in at 78 %: it charges back to 80 %.
+5. **Charge to full this time**, then unplug and plug in again: the limit is back.
+6. **The cable with the report on.** Still on the cable and held, switch "Tell the charger it is full while held" on. Watch the Charger row for a few minutes. "has not asked" means the cable never asks for the level, and nothing changes. If it asks and is answered 100 %, note whether Current turns negative (the glasses run from their batteries), then switch the report off and send the log.
+7. **Restart.** Restart the glasses with the cable in. The limit is off until the phone sends it again (about 5 s after they reconnect, with the app open). The status shows it held again.
+8. **The case, short.** Report on, limit 80 %, glasses at 80 % or more. Put them in the case, close the lid for 2 minutes, open it and read the page: the Charger row says "case or clip; asked … s ago, answered 100%", and the case light was green. A side below 80 % charges first and is answered with its real level.
+9. **The case, overnight.** Report on, limit 80 %, the glasses in the closed case overnight. In the morning, open the app before taking them out, switch Record on for a few samples, and send the log: each side's level, held or not, and the charger's last request. The case may not have powered them again during the night.
+10. **Off again.** Choose 100 % (off): the status says "Off: charges to full" and both sides charge.
+
+### Way back (C30 + TMG20)
+
+- The limit alone: choose 100 % (off), or restart the glasses (the limit is in RAM only and off after every restart until the phone sends it).
+- The phone: install C28 (tag `app/c28`) over the app. C28 and C29 read TMG20 glasses as TMG19 (6 pages, no limit section) and never send a limit.
+- The firmware: flash TMG19 from C28, as in [OTA.md](OTA.md) at the tag `app/c28`.
+
+## Superseded candidate: C29 (phone only)
+
+Not released and not tagged; superseded by the C30 candidate. The owner installed C29 on 2026-12-01 and recorded two battery logs with it. Its samples fell to 4 pages after the first few minutes and were still written as "ok"; C30 fixes that ([docs/battery-design.md §8](../docs/battery-design.md#8-battery-log-c29-phone-only)).
 
 C29 is C28 plus a battery log on the Battery page. The firmware is unchanged: C29 carries the TMG19 ZIP and the stock 1.0.6.11 ZIP of C28, byte for byte, and sends the glasses no new request.
 
@@ -25,7 +80,7 @@ C29 is C28 plus a battery log on the Battery page. The firmware is unchanged: C2
 | C29 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,861,886 bytes, SHA-256 `a6465944601693495c6d5871f520db2c12bc257c43969773dc58d9688b9494ae` |
 | Build commit | `37f53a6` (both IPAs) |
 
-The pins are in the `c29` entry of [releases.json](releases.json) and in [firmware-pins-c29.json](firmware-pins-c29.json).
+The pins were the `c29` entry of `releases.json` and `firmware-pins-c29.json` at `812fe88`.
 
 ### What was checked (C29)
 

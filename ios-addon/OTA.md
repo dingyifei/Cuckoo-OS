@@ -17,9 +17,9 @@ The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Str
 
 C28 + TMG19 is released with the tags `app/c28` and `fw/tmg19`. TMG19 is a measurement build: it adds the charge-control registers and a bounded charge hold to the Battery page, and writes nothing to the battery chips. Do not use C27 or older with TMG19. The full record, with every hash and the device status, is in [RELEASE.md](RELEASE.md). Locked glasses can be flashed; the update runs while they are locked.
 
-### Candidate: C29 (phone only, not yet accepted)
+### Candidate: C30 + TMG20 (not yet accepted)
 
-C29 carries the same two packages as C28, byte for byte (the `c29` entry in [releases.json](releases.json)), and adds a battery log on the phone. Installed over C28 with TMG19 already on the glasses, it needs no flash. If you flash from C29, the steps below are the same; RayNeo offers the same "Turbo Menu TMG19 PRIVATE EXPERIMENT". The record is in [RELEASE.md](RELEASE.md#candidate-c29-phone-only-not-yet-accepted).
+C30 carries TMG20 (`StrixOS-1.0.6.11-TurboIO-TMG20-CANDIDATE-NOT-APPROVED.zip`, SHA-256 `e39148d479f212612eefb76b746ab3c324ab5a4937751025be9cb599e50847b6`) and stock 1.0.6.11 (the `c30` entry in [releases.json](releases.json)). TMG20 adds the automatic charge limit, off until you choose a level on the Battery page. Flash it with the steps below, reading TMG20 and C30 for TMG19 and C28: RayNeo offers "Turbo Menu TMG20 PRIVATE EXPERIMENT", and "Firmware and build" shows the TMG20 build identity given in the [release record](RELEASE.md#candidate-c30--tmg20-not-yet-accepted). Then run the C30 device check there. The way back is C28 + TMG19.
 
 Earlier releases are recorded in the git tags `fw/tmgN` (firmware) and `app/cN` (phone builds), and in [RELEASE.md](RELEASE.md). The flash steps that came with each older release are in this file's git history.
 

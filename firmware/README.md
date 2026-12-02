@@ -20,6 +20,8 @@ The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG19-CANDIDATE-NO
 
 TMG19 is TMG18 (the PIN lock, its new PIN screen, the Do Not Disturb fix and the read-only battery readout) plus the charge-control registers and a measurement-only charge hold. TMG13 (the lock alone) and TMG14 (the lock with head motion) were device candidates on the way to TMG15, and TMG16 was built but never flashed. None of the three is tagged.
 
+**Candidate, not released: TMG20** (with C30; the tree builds it, pinned copy `$TURBO_INPUTS/tmg20/`, ZIP SHA-256 `e39148d479f212612eefb76b746ab3c324ab5a4937751025be9cb599e50847b6`). TMG20 is TMG19 plus an automatic charge limit, off until the owner chooses a level on the phone: each side stops charging at the chosen level (60 to 95 %) by the same skipped keep-alive as the hold, on any charger, and charges again 5 points lower. It writes nothing to the chips and keeps the setting in RAM only. One more patch site: the BL at the charger link's Batt Report, so that, if the phone asks for it, the glasses answer 100 % while both sides are held and a closed charging case stops powering them. The readout gains a seventh page with the chip's charge-step configuration. The design is in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c30); the record and the device check are in [RELEASE.md](../ios-addon/RELEASE.md#candidate-c30--tmg20-not-yet-accepted).
+
 ### What TMG19 adds
 
 - **More registers.** Six readout pages per gauge instead of four, 45 registers in all, among them average current, Config2 (ParEn, BlockDis, ChgWDTEn) and the charge switch and BlockChg.
@@ -153,7 +155,7 @@ D=$(mktemp -d)
 python3 -I "$FW/tools/rebase_apply.py" --check --stock "$STOCK"
 python3 -I "$FW/build.py" --stock "$STOCK" --llvm-bin "$TC" --out "$D/build"
 python3 -I "$FW/build.py" --stock "$STOCK" --audit "$D/build/$ZIP"
-cmp "$D/build/$ZIP" "$TURBO_INPUTS/tmg19/$ZIP"
+cmp "$D/build/$ZIP" "$TURBO_INPUTS/tmg20/$ZIP"
 ```
 
 - `rebase_apply.py --check` confirms the tree is wholly on its stock base.
@@ -181,7 +183,7 @@ Do this only for a new release. A repin changes the build identity, so the ZIP n
    python3 -I "$FW/tools/phone_pins.py" --write "$R/ios-addon" --inputs "$TURBO_INPUTS"
    python3 -I "$FW/tools/phone_pins.py" --check "$R/ios-addon" --inputs "$TURBO_INPUTS"
    ```
-   `--check` prints `PHONEPINS_OK` and the release names. `--tree-release` prints the release whose ZIP is the tree's build (today `c29`, the phone-only candidate that carries the same TMG19 ZIP as C28).
+   `--check` prints `PHONEPINS_OK` and the release names. `--tree-release` prints the release whose ZIP is the tree's build (today `c30`, the candidate that carries TMG20).
 
 `phone_pins.py` refuses emulator-only builds in every mode. It also refuses, by SHA-256 (`SUPERSEDED_ZIPS`), the superseded TMG12 candidates 1 to 3, the first TMG17 ZIP, built before the fix in tmg17(2), and the first TMG18 ZIP, built before the review fixes in tmg18(3).
 
