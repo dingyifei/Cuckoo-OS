@@ -47,4 +47,4 @@ Do these only when the owner asks for them:
 
 ## Records
 
-One status file per port, kept current, and the owner's decisions as questions with defaults on the progress page. When an answer could be read two ways, ask again with lettered options before building on it.
+One status file per port, kept current, and the owner's decisions as questions with defaults in the morning report doc; the owner answers in its comments. When an answer could be read two ways, ask again with lettered options before building on it.

@@ -31,7 +31,7 @@ This is an unofficial SDK and set of patched builds for RayNeo iO glasses. It co
   - `main`;
   - annotated release tags: `fw/tmgN` for firmware and `app/cN` for phone builds.
 - Never push `archive/*` or `turbo-slim/*` tags. Never force-push or rewrite published history.
-- Work on a task branch, not `main`. Keep unrelated changes out of the commit. Don't edit `.gitignore` to make a file committable.
+- Work on a task branch, not `main`. Keep unrelated changes out of the commit. Don't un-ignore a private or generated file to make it committable.
 - **Commit subjects** follow `<line>(<n>): <what changed, in plain words>`, for example `tmg9(3): …` for firmware or `ds3(p2): …` for the phone.
   - Describe the change, not a test result.
   - Agent commits end with a `Co-Authored-By:` trailer.
@@ -45,8 +45,8 @@ Follow [docs/porting-flow.md](docs/porting-flow.md): present the whole plan to t
 
 - Pick the model tier by how much judgment the task needs: evidence-driven work (greps, inventories, hash checks, scripted rewrites, running gates) on the smallest tier; analysis, code review and independent checks on the middle tier; whole-repo decisions and the final review of anything that can brick the glasses on the top tier.
 - Every delegated agent names its model and effort. None inherits the top tier by default.
-- A failed or bad result moves up one tier. It is not retried on the same tier.
-- A checker is never a lower tier than the writer it checks, and is a different agent.
+- After a bad result, usually move up one tier. Fix the brief first if the brief was the cause; a plain retry is fine after an outage.
+- A checker is a different agent from the writer it checks, and usually not a lower tier.
 
 ## Layout
 

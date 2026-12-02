@@ -79,7 +79,7 @@ Older firmware is in the tags `fw/tmg2` to `fw/tmg6`. Dated notes up to 2026-10-
 - Flashing can leave the glasses unusable. Recovery is not guaranteed. You flash at your own risk.
 - Keep RayNeo Auto Update and AI updates off.
 - Install every new build over the existing RayNeo app. Never delete it: that wipes the pairing and the flash gate's state.
-- Never mix phone builds and firmware from different releases.
+- Do not use a phone build older than the one released with your firmware. The release record names the pairs that work.
 - Never change a version, hash or authorization check to get past a refusal.
 
 <a id="ios-原厂砸壳-ipa-下载"></a>

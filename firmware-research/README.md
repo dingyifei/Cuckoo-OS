@@ -6,7 +6,7 @@ Every custom package is an **unofficial, high-risk experiment**. If you are new 
 
 | Folder | Contents | Official original |
 | --- | --- | --- |
-| [strix-1.0.5.12](strix-1.0.5.12/stock/README.md) | Stock Strix OS 1.0.5.12 (downloaded on 2026-11-06 by the stock app 1.0.11): the build base for TMG10 and TMG11. It is for analysis and as a build input only; do not flash the stock package | [Official original ZIP / SHA-256](strix-1.0.5.12/stock/README.md), bytes unchanged, not repackaged |
+| [strix-1.0.5.12](strix-1.0.5.12/stock/README.md) | Stock Strix OS 1.0.5.12 (downloaded on 2026-11-06 by the stock app 1.0.11): the build base for TMG10 and TMG11. It is an old build input, for analysis only; do not flash this package. The stock package to flash is 1.0.6.11, from the phone build ([OTA.md](../ios-addon/OTA.md)) | [Official original ZIP / SHA-256](strix-1.0.5.12/stock/README.md), bytes unchanged, not repackaged |
 | strix-1.0.5.5 | Stock Strix OS 1.0.5.5: the build base for TMG9 and earlier. The TMIG1 research tree was deleted in C21 and is kept in git history (`git show 5b6c63d:firmware-research/strix-1.0.5.5/README.md`) | [Official original ZIP / SHA-256](strix-1.0.5.5/stock/README.md), bytes unchanged, not repackaged |
 
 The Strix OS 1.0.4.12 research tree and TVP2 (`strix-1.0.5.5-tvp2`) were deleted in cleanup(5) and are kept in git history. The stock 1.0.6.11 ZIP (the base from TMG12 on, including the current release TMG17) is not in the repo. It lives under `$TURBO_INPUTS`, and `firmware/build.py --show stock-zip` prints its path.
