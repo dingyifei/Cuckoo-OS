@@ -1,8 +1,9 @@
 #import <Foundation/Foundation.h>
 #import "BatteryInfo.h"
 /* The battery log (C29, phone only): while recording, the phone samples the existing TMG18/TMG19 readout of both
- * gauges on a fixed interval and appends one JSON line per sample to a file the owner can share. It uses only the
- * readout and hold requests that already exist; it sends nothing new to the glasses and nothing that writes to a chip.
+ * gauges on a fixed interval and appends one JSON line per sample to a file the owner can share. It sends the readout's
+ * page reads and, on TMG20 glasses (C30), one LIMIT QUERY after each sample's pages, which reads the limit's status and
+ * changes nothing. Nothing it sends writes to a chip.
  *
  * The file is JSON Lines (one object per line), format 1:
  *   {"type":"start", time, t, format, interval_s, caps, pages, registers}  registers: per page, "0x006 RepSOC" or null
@@ -14,7 +15,8 @@
  *   {"type":"hold", time, t, op, periods, result, active, left_s, skips_left, skips_right, reason, reason_text, cap}
  *   {"type":"limit", time, t, query, target, report, full, result, armed_target, report_on, full_in_force, held_left,
  *     held_right, would_answer_100, charger_asked_s, charger_answer_pct, left_level_pct, right_level_pct, left_why,
- *     right_why, source}   (C30: a LIMIT sent and its reply; charger_asked_s null = not asked since the glasses started,
+ *     right_why, source}   (C30: a LIMIT that sets something and its reply; QUERYs are never written as limit lines, so
+     query is always false here, and a sample's own QUERY goes into its sample line; charger_asked_s null = not asked since the glasses started,
  *     254 = that long or longer; source none, usb or box, box being the charging case or the TypeC clip)
  *   {"type":"stop", time, t, why, samples}
  * time is ISO 8601 with the phone's UTC offset and milliseconds; t is the same moment in seconds since 1970. No device
@@ -52,9 +54,9 @@ NSString *TIOBatteryLogResult(unsigned result);
 - (BOOL)startWithCaps:(uint32_t)caps;
 /* Writes the stop line and ends the schedule. A sample under way is still written when it ends. */
 - (void)stop:(NSString *)why;
-/* Runs block now unless a log sample is under way; then once that sample has ended (one pending block; a newer one
- * replaces it). Hold buttons go through here so they never collide with a sample. A refresh under way is not waited
- * for: the hold request then finds the link busy, as on C28. */
+/* Runs block now when neither a log sample nor another request holds the link; otherwise queues it and runs it once
+ * they have ended. Queued blocks run in order, each after the request of the one before has ended, and none is dropped
+ * (C30; C29 kept one and dropped the older). Hold and limit requests go through here so they never collide. */
 - (void)whenIdle:(void(^)(void))block;
 /* Takes one sample now (tests; the schedule calls it). */
 - (void)sampleNow;

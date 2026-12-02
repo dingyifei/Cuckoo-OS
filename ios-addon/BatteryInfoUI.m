@@ -42,38 +42,71 @@ static TIOChargeLimitSetting *Setting(void){
 }
 static NSString *const TIOChargeLimitChanged=@"TIOChargeLimitChanged";
 static NSString *ArmedPeer;   /* the peer whose glasses answered the current setting */
-/* Sends the setting (full: +1 ask for a full charge, -1 cancel it, 0 neither) once the link is free of a log sample;
-   done(YES) when the glasses answered OK just now. Before the owner has chosen a level, only a QUERY goes out (the
-   status, nothing set): the limit stays as the glasses have it, off after every restart. */
+/* The chosen setting has not reached the glasses connected now: an attempt failed or was given up, or they answered with
+   another target. The Now row says so, and the phone tries again (ArmLater, and at each readout or log sample). */
+static BOOL LimitPending;
+static unsigned SlowRetries,Resyncs;static NSDate *ResyncAt;
+static void Changed(void){[NSNotificationCenter.defaultCenter postNotificationName:TIOChargeLimitChanged object:nil];}
+/* Sends what the setting calls for (TIOChargeLimitSetting commandToSendWithFull:, full: +1 ask for a full charge, -1
+   cancel it, 0 neither) once the link is free; done(YES) when the glasses answered OK just now. Before the owner has
+   chosen a level that is a QUERY (the status, nothing set): the limit stays as the glasses have it, off after every
+   restart. */
 static void LimitSend(TIOBatteryLink *link,TIOBatteryRecorder *recorder,TIOChargeLimitSetting *setting,int full,void(^done)(BOOL ok)){
  [recorder whenIdle:^{
   NSUInteger before=link.limitReplies;NSString *peer=[TIOProtocolDevice() copy];
-  BOOL query=!setting.chosen&&!full;TBQCommand q=query?(TBQCommand){.op=TBQ_OP_LIMIT,.flags=TBL_F_QUERY}:[setting commandWithFull:full];
+  TBQCommand q=[setting commandToSendWithFull:full];BOOL query=q.flags==TBL_F_QUERY;
   [link limit:q.target flags:q.flags done:^{
    BOOL ok=link.limitReplies>before&&link.lastResult==TBA_R_OK;
    if(ok&&!full&&!query&&peer.length)ArmedPeer=peer;
-   [NSNotificationCenter.defaultCenter postNotificationName:TIOChargeLimitChanged object:nil];
+   if(!query&&!ok&&link.limitSupported)LimitPending=YES;
+   Changed();
    if(done)done(ok);}];
  }];
 }
 static void ArmAttempt(NSString *peer,NSUInteger mine,unsigned left);
+static void Arm(NSTimeInterval after);
 static NSUInteger ArmEpoch;
-/* Re-arm the glasses now connected: caps first (asked for once when not known), then up to 3 retries 2 s apart. */
+/* A re-arm that could not finish: shown as pending, and tried again 30 s later, at most 10 times per connection (a
+   readout or a log sample also tries again when the glasses answer with another target). */
+static void ArmLater(void){
+ if(!Setting().chosen)return;
+ LimitPending=YES;Changed();
+ if(SlowRetries>=10)return;
+ SlowRetries++;Arm(30);
+}
+/* Re-arm the glasses now connected: caps first (asked for once when not known), then up to 3 retries 2 s apart. Nothing
+   is asked for or sent before a level is chosen. */
 static void Arm(NSTimeInterval after){
- NSString *peer=[TIOProtocolDevice() copy];NSUInteger mine=++ArmEpoch;if(!peer.length)return;
+ NSString *peer=[TIOProtocolDevice() copy];NSUInteger mine=++ArmEpoch;if(!peer.length||!Setting().chosen)return;
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(after*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
   if(mine!=ArmEpoch||![TIOProtocolDevice() isEqual:peer])return;
   if(Link().caps){ArmAttempt(peer,mine,3);return;}
-  if(!TDGlassesCapsRefresh())return;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(mine==ArmEpoch&&[TIOProtocolDevice() isEqual:peer])ArmAttempt(peer,mine,3);});
+  if(!TDGlassesCapsRefresh()){ArmLater();return;}
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+   if(mine!=ArmEpoch||![TIOProtocolDevice() isEqual:peer])return;
+   if(!Link().caps){ArmLater();return;}   /* no capability sample yet: try again later, visibly */
+   ArmAttempt(peer,mine,3);});
  });
 }
 static void ArmAttempt(NSString *peer,NSUInteger mine,unsigned left){
  if(!Setting().chosen||!Link().limitSupported||[ArmedPeer isEqual:peer])return;   /* nothing to send before a level is chosen */
  LimitSend(Link(),Recorder(),Setting(),0,^(BOOL ok){
-  if(ok||!left||mine!=ArmEpoch)return;
+  if(ok||mine!=ArmEpoch)return;
+  if(!left){ArmLater();return;}
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(mine==ArmEpoch&&[TIOProtocolDevice() isEqual:peer])ArmAttempt(peer,mine,left-1);});
  });
+}
+/* Every OK LIMIT reply (a readout's, a log sample's QUERY, a set): glasses that answer with a target other than the
+   chosen one, or another report switch (they restarted without the phone seeing a disconnect, a refused request turned
+   the limit off, or a change did not reach them) get the
+   setting again, at most once per 30 s and 3 times in a row until a reply matches. Before a level is chosen nothing is
+   sent. */
+static void LimitAnswered(const uint16_t *words){
+ TIOChargeLimitSetting *setting=Setting();
+ if(![setting differsFromReply:words]){if(LimitPending||Resyncs){LimitPending=NO;Resyncs=0;Changed();}return;}
+ LimitPending=YES;ArmedPeer=nil;Changed();
+ if(Resyncs>=3||(ResyncAt&&-[ResyncAt timeIntervalSinceNow]<30))return;
+ Resyncs++;ResyncAt=[NSDate date];Arm(0);
 }
 void TIOChargeLimitStart(void){
  NSCAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
@@ -81,8 +114,9 @@ void TIOChargeLimitStart(void){
   __block NSString *last=[TIOProtocolDevice() copy];
   [NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;NSString *peer=[TIOProtocolDevice() copy];if([peer isEqual:last]||(!peer.length&&!last.length))return;
-   last=peer;ArmedPeer=nil;Arm(5);   /* a new connection: the glasses may have restarted, so the setting is sent again */
+   last=peer;ArmedPeer=nil;SlowRetries=0;Resyncs=0;ResyncAt=nil;Arm(5);   /* a new connection: the glasses may have restarted, so the setting is sent again */
   }];
+  Link().limitAnswered=^(const uint16_t *words){LimitAnswered(words);};
   /* The link sends only while the app is in front: a connection made in the background is armed on the way back. */
   [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;NSString *peer=TIOProtocolDevice();if(peer.length&&![ArmedPeer isEqual:peer])Arm(2);
@@ -154,14 +188,20 @@ static NSString *RawText(const TIOBatterySide *s){
 /* The charge limit's choice as the page shows it: "80%", or "100% (off)". */
 static NSString *LimitChoice(unsigned shown){return shown==TIOBatteryLimitOff?TIOText(@"battery.limit.choiceOff"):Fmt(@"battery.value.percent",Num(shown,0));}
 /* The glasses' answer in one line. */
+static NSString *LimitStatusNow(TIOBatteryLink *l);
 static NSString *LimitStatus(TIOBatteryLink *l){
+ NSString *now=LimitStatusNow(l);
+ return LimitPending&&Setting().chosen?[NSString stringWithFormat:@"%@\n%@",TIOText(@"battery.limit.status.pending"),now]:now;
+}
+static NSString *LimitStatusNow(TIOBatteryLink *l){
  if(!l.limitKnown)return TIOText(@"battery.limit.status.unknown");
  unsigned target=[l limitWord:TBL_W_TARGET],flags=[l limitWord:TBL_W_FLAGS],held=[l limitWord:TBL_W_HELD];
  unsigned wl=[l limitWord:TBL_W_WHY_LEFT],wr=[l limitWord:TBL_W_WHY_RIGHT];
  if(!target)return TIOText(@"battery.limit.status.off");
  if(flags&2)return TIOText(@"battery.limit.status.full");
  NSString *t=Fmt(@"battery.value.percent",Num(target,0));
- if((held&3)==3)return Fmt(held&4?@"battery.limit.status.heldReport":@"battery.limit.status.held",t);
+ /* Told: the charger's last request was answered 100. Would be: held, the switch on, but no request answered 100 yet. */
+ if((held&3)==3)return Fmt(!(held&4)?@"battery.limit.status.held":TIOBatteryLimitAnswer([l limitWord:TBL_W_SOURCE])==100?@"battery.limit.status.heldReport":@"battery.limit.status.heldWouldReport",t);
  if(wl==TBL_WHY_NO_SOURCE&&wr==TBL_WHY_NO_SOURCE)return TIOText(@"battery.limit.status.idle");
  if(wl==TBL_WHY_CHARGING||wr==TBL_WHY_CHARGING||held)return Fmt(@"battery.limit.status.charging",t);
  return TIOText(@"battery.limit.status.released");
@@ -182,7 +222,8 @@ static NSString *LimitSides(TIOBatteryLink *l){
 static NSString *LimitCharger(TIOBatteryLink *l){
  if(!l.limitKnown)return nil;
  uint16_t held=[l limitWord:TBL_W_HELD],src=[l limitWord:TBL_W_SOURCE];
- NSString *type=TIOText([NSString stringWithFormat:@"battery.limit.source.%u",TIOBatteryLimitSource(src)]);
+ /* The glasses look at the charger type only while a level is set (no extra call while the limit is off). */
+ NSString *type=TIOText([l limitWord:TBL_W_TARGET]?[NSString stringWithFormat:@"battery.limit.source.%u",TIOBatteryLimitSource(src)]:@"battery.limit.source.offUnknown");
  int asked=TIOBatteryLimitAskedSeconds(held),answer=TIOBatteryLimitAnswer(src);
  if(asked<0||answer<0)return Fmt(@"battery.limit.charger.never",type);
  NSString *age=asked>=(int)TBL_ASKED_LONG?[Num(TBL_ASKED_LONG,0) stringByAppendingString:@"+"]:Num(asked,0);
@@ -220,7 +261,9 @@ static NSString *LimitCharger(TIOBatteryLink *l){
  /* After the readout, glasses with the limit get the setting again, which also brings back their limit status. */
  [self.link readAll:^{typeof(self) s=w;if(!s)return;if(s.link.limitSupported)[s sendLimit:0];[s rebuild];}];[self rebuild];
 }
-- (void)sendLimit:(int)full{__weak typeof(self) w=self;LimitSend(self.link,self.recorder,self.setting,full,^(BOOL ok){(void)ok;[w rebuild];});}
+/* A change made on the page that did not reach the glasses is tried again (ArmLater), and the Now row says it is pending. */
+- (void)sendLimit:(int)full{__weak typeof(self) w=self;TIOChargeLimitSetting *setting=self.setting;
+ LimitSend(self.link,self.recorder,setting,full,^(BOOL ok){if(!ok&&setting.chosen&&setting==Setting())ArmLater();[w rebuild];});}
 - (void)rebuild{
  NSMutableArray *layout=[NSMutableArray new];TIOBatteryLink *l=self.link;
  if(!l.known&&!l.busy&&(!l.connected||l.unsupported)){
@@ -245,8 +288,8 @@ static NSString *LimitCharger(TIOBatteryLink *l){
   NSMutableArray *rows=[@[@(RowLimitTarget),@(RowLimitReport),@(RowLimitStatus)] mutableCopy];
   if(LimitSides(l))[rows addObject:@(RowLimitSides)];
   if(LimitCharger(l))[rows addObject:@(RowLimitCharger)];
-  /* A full charge means something only while a level is set (or one is in force on the glasses). */
-  if(self.setting.shown!=TIOBatteryLimitOff||(l.limitKnown&&([l limitWord:TBL_W_FLAGS]&2)))[rows addObject:@(RowLimitFull)];
+  /* A full charge means something only once a level is chosen and set (or while one is in force on the glasses). */
+  if(self.setting.chosen&&(self.setting.shown!=TIOBatteryLimitOff||(l.limitKnown&&([l limitWord:TBL_W_FLAGS]&2))))[rows addObject:@(RowLimitFull)];
   [layout addObject:@{@"side":@6,@"rows":rows,@"header":TIOText(@"battery.header.limit"),@"footer":TIOText(@"battery.footer.limit")}];
  }
  if(l.holdSupported)[layout addObject:@{@"side":@4,@"rows":@[@(RowHoldStatus),@(RowHoldEnded),@(RowHold10s),@(RowHold60s),@(RowHold10m),@(RowHoldRelease)],

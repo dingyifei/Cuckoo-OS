@@ -74,8 +74,9 @@ BOOL TIOBatteryLimitCapsSupported(uint32_t caps);
 #define TIOBatteryLimitChoiceCount 9
 extern const uint8_t TIOBatteryLimitChoices[TIOBatteryLimitChoiceCount];
 #define TIOBatteryLimitOff 100u
-/* The setting before the owner chooses one: 100 (off). The one place the default lives; 80 would arm the limit on the
- * first connect (manager, 2026-12-02: off until the owner switches it on, unless the owner says otherwise). */
+/* The setting shown before the owner chooses one: 100 (off). Nothing is sent that sets the limit until a level has been
+ * chosen (TIOChargeLimitSetting.chosen; owner, 2026-12-02: off until switched on); before that the phone only asks for
+ * the status (QUERY), whatever this default says. */
 #define TIOBatteryLimitDefault TIOBatteryLimitOff
 /* The target byte of a LIMIT for a displayed choice: 0 for 100 (off) and for anything that is not a choice. */
 uint8_t TIOBatteryLimitWireTarget(unsigned shown);
@@ -95,6 +96,13 @@ unsigned TIOBatteryShownLevel(uint16_t raw);
 @property(nonatomic,readonly) BOOL chosen; /* a level has been stored: only then is the setting sent on its own */
 /* The LIMIT command for this setting, plus full (+1 ask for a full charge, -1 cancel it, 0 neither). */
 - (TBQCommand)commandWithFull:(int)full;
+/* What the phone sends: a QUERY (the status, nothing set) until a level is chosen, whatever full asks for; after that
+ * commandWithFull:. The one place the "off until chosen" rule is decided. */
+- (TBQCommand)commandToSendWithFull:(int)full;
+/* YES when the glasses answered a LIMIT (or QUERY) with a target or report switch other than the chosen ones (words: the
+ * reply's TBL_W_* words): they restarted, a refused request turned the limit off, or a change did not reach them. NO
+ * before a level is chosen. */
+- (BOOL)differsFromReply:(const uint16_t *)words;
 @end
 
 enum {TIOBatteryResultNotSent=0xff,TIOBatteryResultNoReply=0xfe};
@@ -150,7 +158,8 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 /* OK LIMIT replies so far (any peer): a caller tells "answered now" from "nothing sent" by comparing it before and after. */
 @property(nonatomic,readonly) NSUInteger limitReplies;
 /* Sends one LIMIT (target 0 or a valid target, TBL_F_* flags); done once with the reply or the failure in note. One
- * request at a time, shared with readAll and the hold: busy means nothing is sent and done runs at once. */
+ * request at a time, shared with readAll and the hold: busy means nothing is sent and done runs at once (the caller
+ * sees no new reply in limitReplies and tries again). */
 - (void)limit:(uint8_t)target flags:(uint8_t)flags done:(void(^)(void))done;
 - (BOOL)consume:(NSDictionary *)event;
 - (void)cancel;
@@ -158,5 +167,7 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
  * periods asked for (0 for RELEASE; for LIMIT the target << 8 | flags sent), the result (TBA_R_* or TIOBatteryResult*)
  * and, for an OK reply, the TBH_W_* or TBL_W_* words (else NULL). */
 @property(nonatomic,copy) void(^holdEnded)(uint8_t op,uint16_t periods,unsigned result,const uint16_t *words);
+/* Called after every OK LIMIT reply from the connected glasses (QUERY included), with its TBL_W_* words, after done. */
+@property(nonatomic,copy) void(^limitAnswered)(const uint16_t *words);
 @end
 BOOL TIOBatteryIsReply(NSDictionary *event);

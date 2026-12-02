@@ -67,6 +67,12 @@ unsigned TIOBatteryShownLevel(uint16_t raw){return raw>=0x5f00?100u:1u+99u*raw/0
 - (TBQCommand)commandWithFull:(int)full{
  return (TBQCommand){.op=TBQ_OP_LIMIT,.target=TIOBatteryLimitWireTarget(self.shown),.flags=(uint8_t)((self.reportFull?TBL_F_REPORT:0)|(full>0?TBL_F_FULL_SET:full<0?TBL_F_FULL_CLEAR:0))};
 }
+- (TBQCommand)commandToSendWithFull:(int)full{
+ return self.chosen?[self commandWithFull:full]:(TBQCommand){.op=TBQ_OP_LIMIT,.flags=TBL_F_QUERY};
+}
+- (BOOL)differsFromReply:(const uint16_t *)words{
+ return self.chosen&&words&&(words[TBL_W_TARGET]!=TIOBatteryLimitWireTarget(self.shown)||((words[TBL_W_FLAGS]&1)!=0)!=self.reportFull);
+}
 @end
 int TIOBatteryBit(const TIOBatterySide *s,TIOBatteryReg reg,unsigned bit){uint16_t w;return bit<16&&TIOBatteryWord(s,reg,&w)?(int)(w>>bit&1):-1;}
 
@@ -177,14 +183,15 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  if(!_allowed()||!peer.length){_note=TIOText(@"battery.note.connect");if(done)done();return;}
  /* The one place a hold or limit record is encoded, and only one the glasses' own decoder accepts leaves the phone. */
  q.request=Request();TBQCommand verify;uint8_t raw[32],wire[74];
- tbq_encode(raw,&q);if(!tbq_decode(raw,32,&verify)){_note=TIOText(@"battery.hold.failed");if(done)done();return;}
+ NSString *failed=TIOText(op==TBQ_OP_LIMIT?@"battery.limit.failed":@"battery.hold.failed");
+ tbq_encode(raw,&q);if(!tbq_decode(raw,32,&verify)){_note=failed;if(done)done();return;}
  tba_carrier(wire,raw,false);
  _peer=peer;_done=done?[done copy]:[^{} copy];_holdOp=op;_staged=NO;_request=q.request;_chip=0;_page=0;NSUInteger epoch=++_epoch;
  BOOL sent=_send([NSData dataWithBytes:wire length:74]);if(_epoch!=epoch||!self.busy)return;
- if(!sent){[self finish:TIOText(@"battery.hold.failed") result:TIOBatteryResultNotSent];return;}
+ if(!sent){[self finish:failed result:TIOBatteryResultNotSent];return;}
  __weak typeof(self) weak=self;
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(TIOBatteryReplySeconds*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-  typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy)[s finish:TIOText(@"battery.hold.failed") result:TIOBatteryResultNoReply];
+  typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy)[s finish:failed result:TIOBatteryResultNoReply];
  });
 }
 - (void)sendChip:(unsigned)chip page:(unsigned)page{
@@ -206,8 +213,9 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  if(!self.busy||![_peer isEqual:_peerNow()]||![event[@"message"][@"deviceId"]isEqual:_peer]||r.request!=(uint16_t)_request||r.chip!=_chip||r.page!=_page||r.op!=_holdOp)return YES;
  if(!_allowed()){[self cancel];return YES;}
  if(_holdOp==TBQ_OP_LIMIT){
-  if(r.result==TBA_R_OK){memcpy(_limit,r.words,sizeof _limit);_limitKnown=YES;_limitPeer=_peer;_limitReplies++;[self finish:nil result:r.result];}
-  else [self finish:TIOText(r.result==TBA_R_BLOCKED?@"battery.hold.blocked":r.result==TBA_R_UNSAFE?@"battery.limit.unsafe":@"battery.limit.failed") result:r.result];
+  if(r.result==TBA_R_OK){memcpy(_limit,r.words,sizeof _limit);_limitKnown=YES;_limitPeer=_peer;_limitReplies++;uint16_t words[TBA_WORDS];memcpy(words,r.words,sizeof words);
+   [self finish:nil result:r.result];if(_limitAnswered)_limitAnswered(words);}
+  else [self finish:TIOText(r.result==TBA_R_BLOCKED?@"battery.limit.blocked":r.result==TBA_R_UNSAFE?@"battery.limit.unsafe":@"battery.limit.invalid") result:r.result];
   return YES;
  }
  if(_holdOp){

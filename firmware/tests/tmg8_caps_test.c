@@ -31,6 +31,12 @@ int main(void){
  s.caps=TD_CAPS_TMG6;assert(!td_encode(&s,wire,sizeof wire));s.detent=TK_DETENT_LEGACY;
  s.caps=TD_CAPS_TMG6;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d)&&!(d.caps&TD_CAP_MENU_CAROUSEL)); /* a TMG7 status still decodes */
  s.detent=TK_DETENT_RAW;s.caps=TD_CAPS_TMG8|(1u<<15);assert(!td_encode(&s,wire,sizeof wire)); /* nothing beyond bit 14 (TMG20) */
+ /* The C30 phone (this decoder, byte for byte ios-addon/diagnostics.c) reads TMG19 and TMG18 glasses as they are: their
+    status samples decode with their own bits, no limit bit (the way back from TMG20 flashes TMG19 with C28, and C30 on
+    TMG19 glasses sees 6 battery pages and no limit). */
+ s.detent=TK_DETENT_DEFAULT;s.caps=TD_CAPS_TMG19;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d)&&d.caps==TD_CAPS_TMG19&&!(d.caps&TD_CAP_BATTERY_LIMIT));
+ s.caps=TD_CAPS_TMG18;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d)&&d.caps==TD_CAPS_TMG18&&!(d.caps&TD_CAP_BATTERY_HOLD));
+ s.caps=TD_CAPS_TMG20;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d)&&d.caps==TD_CAPS_TMG20);s.detent=TK_DETENT_RAW;
  s.caps=TD_CAPS_TMG8|TD_CAP_KNOB_DETENT;assert(td_encode(&s,wire,sizeof wire)); /* with bit 10 the detent is the live D (300 is a valid one); bit 9 alone means exactly 300 */
  s.detent=TK_DETENT_DEFAULT;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d)&&d.caps==TD_CAPS_TMG9&&d.detent==400);s.detent=TK_DETENT_RAW;
  s.build=TD_BUILD_TMG5;s.detent=TK_DETENT_RAW;s.caps=TD_CAPS_TMG5|TD_CAP_MENU_CAROUSEL;assert(!td_encode(&s,wire,sizeof wire)); /* older builds never claim it */

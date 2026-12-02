@@ -14,6 +14,8 @@
 #include "diagnostics.h"
 #include <assert.h>
 #include <math.h>
+/* Runs the main queue for a while (the recorder waits for the link with dispatch_after). */
+static void Spin(double seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
 
 static BOOL Near(double a,double b){return fabs(a-b)<1e-9;}
 static void Scaling(void){
@@ -230,6 +232,20 @@ static void Limit(void){@autoreleasepool{
   st.shown=100;q=[st commandWithFull:0];assert(!q.target&&st.chosen);   /* off chosen: sent, so glasses armed before are turned off */
   [d setObject:@"80" forKey:@"chargeLimitShown"];assert(st.shown==TIOBatteryLimitDefault&&!st.chosen);[d setObject:@77 forKey:@"chargeLimitShown"];assert(st.shown==TIOBatteryLimitDefault&&!st.chosen);
   [[NSUserDefaults new] removePersistentDomainForName:suite];}
+ /* What the phone sends (the one decision, for the page, the re-arm and the full-charge row): a QUERY until a level is
+    chosen, whatever full or the report switch say; then the setting. And when a reply calls for sending it again. */
+ {NSString *suite=@"org.turboio.addon.battery.test2";[[NSUserDefaults new] removePersistentDomainForName:suite];NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];
+  TIOChargeLimitSetting *st=[[TIOChargeLimitSetting alloc]initWithDefaults:d];
+  for(int full=-1;full<=1;full++){TBQCommand q=[st commandToSendWithFull:full];assert(q.op==TBQ_OP_LIMIT&&!q.target&&q.flags==TBL_F_QUERY);}
+  st.reportFull=YES;assert(!st.chosen&&[st commandToSendWithFull:1].flags==TBL_F_QUERY);   /* the switch alone chooses nothing */
+  uint16_t w[TBA_WORDS]={0};assert(![st differsFromReply:w]);w[TBL_W_TARGET]=80;assert(![st differsFromReply:w]);   /* not chosen: never sent again */
+  st.shown=80;TBQCommand q=[st commandToSendWithFull:0];assert(q.target==80&&q.flags==TBL_F_REPORT);q=[st commandToSendWithFull:1];assert(q.flags==(TBL_F_REPORT|TBL_F_FULL_SET));
+  w[TBL_W_FLAGS]=1;assert(![st differsFromReply:w]);w[TBL_W_FLAGS]=1|2;assert(![st differsFromReply:w]);   /* a full charge in force is no difference */
+  w[TBL_W_FLAGS]=0;assert([st differsFromReply:w]);   /* the report switch did not reach them */
+  w[TBL_W_FLAGS]=1;w[TBL_W_TARGET]=0;assert([st differsFromReply:w]);   /* restarted, or turned off by a refused request */
+  st.shown=100;st.reportFull=NO;w[TBL_W_FLAGS]=0;assert(![st differsFromReply:w]);w[TBL_W_TARGET]=80;assert([st differsFromReply:w]);   /* off chosen: armed glasses are turned off */
+  assert(![st differsFromReply:NULL]);
+  [[NSUserDefaults new] removePersistentDomainForName:suite];}
  /* LIMIT through the firmware's own service: one command, OK, the glasses' state and the status words. */
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;__block unsigned ended=0,endedOp=0,endedArg=0;f.link.holdEnded=^(uint8_t op,uint16_t arg,unsigned result,const uint16_t *words){ended++;endedOp=op;endedArg=arg;assert(result==TBA_R_OK&&words&&words[TBL_W_TARGET]==80);};
   assert(f.link.limitSupported&&!f.link.limitKnown&&!f.link.limitReplies);
@@ -253,7 +269,11 @@ static void Limit(void){@autoreleasepool{
   f.peer=@"glasses-other";assert(!f.link.limitKnown&&![f.link limitWord:TBL_W_FLAGS]);}
  /* Refused: the gate (BLOCKED, and the glasses turn the limit off), Config2 (UNSAFE, nothing changes). */
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:80 flags:0 done:f.cb];f->g.blocked=YES;
-  [f.link limit:85 flags:0 done:f.cb];assert(f.done==2&&!f->g.hold.limit.target&&[f.link.note isEqual:TIOText(@"battery.hold.blocked")]&&f.link.limitReplies==1);}
+  [f.link limit:85 flags:0 done:f.cb];assert(f.done==2&&!f->g.hold.limit.target&&[f.link.note isEqual:TIOText(@"battery.limit.blocked")]&&f.link.limitReplies==1);}
+ /* A LIMIT with no reply: the limit's own text, not the hold's. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.mute=YES;[f.link limit:80 flags:0 done:f.cb];assert(f.link.busy);Spin(TIOBatteryReplySeconds+0.3);
+  assert(!f.link.busy&&f.done==1&&f.link.lastResult==TIOBatteryResultNoReply&&[f.link.note isEqual:TIOText(@"battery.limit.failed")]);f->g.mute=NO;
+  [f.link limit:80 flags:0 done:f.cb];assert(f.link.lastResult==TBA_R_OK);}
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.unsafe=YES;[f.link limit:80 flags:0 done:f.cb];
   assert(f.done==1&&!f.link.limitKnown&&f.link.lastResult==TBA_R_UNSAFE&&[f.link.note isEqual:TIOText(@"battery.limit.unsafe")]&&!f->g.hold.limit.target);
   [f.link limit:0 flags:0 done:f.cb];assert(f.link.lastResult==TBA_R_OK);}   /* off needs no Config2 */
@@ -292,7 +312,8 @@ static void Strings(void){
  for(unsigned i=0;i<=TBL_WHY_LAST;i++){NSString *k=[NSString stringWithFormat:@"battery.limit.why.%u",i];assert(![TIOText(k) isEqual:k]);}
  for(NSString *key in @[@"battery.header.limit",@"battery.footer.limit",@"battery.row.limitTarget",@"battery.row.limitReport",@"battery.row.limitCharger",@"battery.row.limitStatus",@"battery.row.limitSides",
    @"battery.row.limitFull",@"battery.row.limitFullCancel",@"battery.limit.choiceOff",@"battery.limit.status.unknown",@"battery.limit.status.off",@"battery.limit.status.full",
-   @"battery.limit.status.idle",@"battery.limit.status.released",@"battery.limit.source.0",@"battery.limit.source.1",@"battery.limit.source.2",@"battery.limit.unsupported",@"battery.limit.unsafe",@"battery.limit.failed"]){
+   @"battery.limit.status.idle",@"battery.limit.status.released",@"battery.limit.source.0",@"battery.limit.source.1",@"battery.limit.source.2",@"battery.limit.unsupported",@"battery.limit.unsafe",@"battery.limit.failed",
+   @"battery.limit.blocked",@"battery.limit.invalid",@"battery.limit.status.pending",@"battery.limit.source.offUnknown"]){
   NSString *t=TIOText(key);assert(t.length&&![t isEqual:key]&&![t containsString:@"%@"]);
  }
  for(NSString *key in @[@"battery.limit.status.held",@"battery.limit.status.heldReport",@"battery.limit.status.charging"]){
@@ -362,8 +383,17 @@ static void Log(void){@autoreleasepool{
  __block BOOL ran=NO;[rec whenIdle:^{ran=YES;[g.link hold:20 done:nil];}];assert(ran&&g.wires.count==13);
  /* A hold asked while a sample waits for its reply runs when the sample ends. */
  g->g.mute=YES;[rec sampleNow];assert(g.link.busy);ran=NO;[rec whenIdle:^{ran=YES;}];assert(!ran);[g.link cancel];assert(ran&&rec.samples==2);g->g.mute=NO;
- /* A refresh under way (not a sample) is not waited for: the block runs at once and never later. */
- g->g.mute=YES;[g.link readAll:nil];ran=NO;[rec whenIdle:^{ran=YES;}];assert(ran);[g.link cancel];g->g.mute=NO;
+ /* A refresh under way is waited for too (C30): the block runs once it has ended. */
+ g->g.mute=YES;[g.link readAll:nil];ran=NO;[rec whenIdle:^{ran=YES;}];assert(!ran);[g.link cancel];Spin(0.6);assert(ran);g->g.mute=NO;
+ /* Queued requests run in order and none is dropped (C30; C29 kept only the newest): asked during a sample, the first
+    runs when the sample ends, the second once the first one's request has ended. A separate recorder, so the counts
+    below stay as they are. */
+ {NSURL *dir2=[NSURL fileURLWithPath:[dir.path stringByAppendingString:@"-queue"]];Fixture *h=[Fixture new];TIOBatteryRecorder *r2=[[TIOBatteryRecorder alloc]initWithLink:h.link directory:dir2 clock:now];
+  assert([r2 startWithCaps:TD_CAPS_TMG19]);NSMutableArray *order=[NSMutableArray new];h->g.mute=YES;[r2 sampleNow];assert(h.link.busy);
+  [r2 whenIdle:^{[order addObject:@"a"];[h.link hold:20 done:nil];}];[r2 whenIdle:^{[order addObject:@"b"];}];assert(!order.count);
+  [h.link cancel];assert([order isEqual:@[@"a"]]&&h.link.busy);   /* a ran when the sample ended; its hold holds the link */
+  Spin(0.6);assert([order isEqual:@[@"a"]]);   /* b waits for the hold */
+  [h.link cancel];Spin(0.6);assert([order isEqual:(@[@"a",@"b"])]);h->g.mute=NO;[r2 stop:@"switch"];[NSFileManager.defaultManager removeItemAtURL:dir2 error:nil];}
  /* Nothing sent: the sample says so and carries no side. */
  g.allowed=NO;[rec sampleNow];g.allowed=YES;
  [rec sampleNow];[rec stop:@"switch"];assert(!rec.recording&&rec.samples==4&&changes>=6);
@@ -425,5 +455,5 @@ static void Log(void){@autoreleasepool{
 }}
 int main(void){@autoreleasepool{
  Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();
- puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals, busy, log line); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines");
+ puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines");
 }return 0;}

@@ -72,7 +72,7 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
 }
 
 @implementation TIOBatteryRecorder {
- TIOBatteryLink *_link;NSURL *_dir;NSDate *(^_clock)(void);NSFileHandle *_handle;NSUInteger _gen;BOOL _sampling;void(^_pending)(void);
+ TIOBatteryLink *_link;NSURL *_dir;NSDate *(^_clock)(void);NSFileHandle *_handle;NSUInteger _gen;BOOL _sampling;NSMutableArray *_queue;BOOL _draining;
  NSISO8601DateFormatter *_iso;NSString *_stopWhy;
  unsigned _pages;NSString *_peer;   /* the start line's pages per side, and the glasses they were promised for (memory only) */
 }
@@ -126,7 +126,7 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
  @try{[_handle synchronizeFile];[_handle closeFile];}@catch(NSException *e){(void)e;}_handle=nil;if(_changed)_changed();}
 - (void)tick:(NSUInteger)gen{
  if(!_recording||gen!=_gen)return;
- if(_link.busy||_sampling){[self after:0.5 gen:gen];return;}   /* a refresh or a hold is under way: try again shortly */
+ if(_link.busy||_sampling||_queue.count){[self after:0.5 gen:gen];return;}   /* a refresh, a hold or a waiting request first */
  [self sampleNow];
 }
 - (void)after:(double)seconds gen:(NSUInteger)gen{
@@ -180,14 +180,22 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
  _sampling=NO;
  if(sample&&_handle){_lastSample=_clock();[self write:sample];}
  if(!_recording&&_handle)[self close];
- void(^pending)(void)=_pending;_pending=nil;if(pending)pending();
+ [self drain];
  if(_recording&&gen==_gen){double spent=[_clock() timeIntervalSinceDate:began];[self after:fmax(_interval-spent,_minimumGap) gen:gen];}
 }
 - (void)whenIdle:(void(^)(void))block{
  if(!block)return;
- /* Only a log sample is waited for. Anything else on the link (a refresh) answers the request as before: busy. */
- if(!_sampling){block();return;}
- _pending=[block copy];
+ if(!_queue)_queue=[NSMutableArray new];
+ if(!_queue.count&&!_sampling&&!_link.busy){block();return;}
+ [_queue addObject:[block copy]];[self drain];
+}
+/* Runs the oldest waiting block once neither a sample nor another request holds the link; the next one waits for the
+   request that block made. Every block runs, in order: none is dropped. */
+- (void)drain{
+ while(_queue.count&&!_sampling&&!_link.busy){void(^block)(void)=_queue.firstObject;[_queue removeObjectAtIndex:0];block();}
+ if(!_queue.count||_draining)return;
+ _draining=YES;__weak typeof(self) weak=self;   /* one poll at a time while something waits */
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.25*NSEC_PER_SEC)),dispatch_get_main_queue(),^{typeof(self) s=weak;if(!s)return;s->_draining=NO;[s drain];});
 }
 - (void)hold:(uint8_t)op periods:(uint16_t)periods result:(unsigned)result words:(const uint16_t *)words{
  if(!_recording||!_handle)return;
