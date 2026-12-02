@@ -29,12 +29,12 @@ only=set(args.only.split(',')) if args.only else None
 if args.firmware_only and only and only-FIRMWARE_GROUPS:raise SystemExit('--firmware-only runs only '+', '.join(sorted(FIRMWARE_GROUPS))+'; not: '+', '.join(sorted(only-FIRMWARE_GROUPS)))
 def selected(name):
     # A group runs when --only (if given) names it and --half (if given) keeps its half.
-    if not selected(name):return False
+    if only is not None and name not in only:return False
     if args.half=='firmware' and name not in FIRMWARE_GROUPS:return False
     if args.half=='phone' and name in FIRMWARE_GROUPS:return False
     return True
 def unselected(name):
-    if not selected(name):return 'not selected by --only'
+    if only is not None and name not in only:return 'not selected by --only'
     return args.half_reason or '--half '+args.half
 manifest=json.loads((P/'tests/manifest.json').read_text())['tests']
 test_files={str(f.relative_to(P)) for f in P.rglob('*') if f.is_file()
