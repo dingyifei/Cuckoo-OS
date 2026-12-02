@@ -28,7 +28,23 @@ static unsigned source=TBL_SOURCE_USB;
 /* Feeds both chips once per period for n periods; returns the skips per chip in s[2]. */
 static void run(TBHold *h,uint64_t *t,unsigned n,unsigned s[2]){
  if(s)s[0]=s[1]=0;
- for(unsigned i=0;i<n;i++){*t+=P;bool a=tbl_keepalive(h,0,*t,source,chip_read,chips),b=tbl_keepalive(h,1,*t+7,source,chip_read,chips);if(s){s[0]+=a;s[1]+=b;}}
+ for(unsigned i=0;i<n;i++){*t+=P;bool a=tbl_keepalive(h,0,*t,source,chip_read,chips,NULL),b=tbl_keepalive(h,1,*t+7,source,chip_read,chips,NULL);if(s){s[0]+=a;s[1]+=b;}}
+}
+/* The work queue as it runs on the glasses: two keep-alive works, each re-queued 500 ms after it ends, run one at a
+   time; a good read takes 2 ms, a failed one fail_ticks, stock's keep-alive write 10 ms, or fail_ticks too on a chip
+   that does not answer at all (fail_cfg2 set): then every call of that chip is a new insertion, as in stock, and only
+   the kept back-off bounds the limit's reads. simnow is the clock. */
+static uint64_t simnow;static unsigned fail_ticks,fails[2];
+static uint64_t simclock(void){return simnow;}
+static int slow_read(void *ctx,unsigned c,uint16_t reg,uint16_t *out){
+ int rc=chip_read(ctx,c,reg,out);if(rc){simnow+=fail_ticks;fails[c]++;}else simnow+=20;return rc;
+}
+static void sim(TBHold *h,uint64_t span,unsigned skips[2],unsigned calls[2]){
+ uint64_t due[2]={simnow,simnow+P/2},end=simnow+span;skips[0]=skips[1]=calls[0]=calls[1]=0;
+ for(;;){int c=due[0]<=due[1]?0:1;if(due[c]>end)break;if(simnow<due[c])simnow=due[c];
+  bool skip=tbl_keepalive(h,c,simnow,source,slow_read,chips,simclock);calls[c]++;skips[c]+=skip;
+  if(!skip)simnow+=chips[c].fail_cfg2?fail_ticks:100u;
+  due[c]=simnow+P;}
 }
 static bool held_after(TBHold *h,uint64_t *t,unsigned n,int c){unsigned s[2];run(h,t,n,s);return h->limit.held[c]&&s[c]>0;}
 static TBAReply svc(TBHold *h,uint8_t target,uint8_t flags,bool allowed,bool safe,uint64_t now){
@@ -88,7 +104,7 @@ int main(void){
  memset(&h,0,sizeof h);chips_reset(0x5000);run(&h,&t,30,s);assert(!s[0]&&!s[1]&&!chips[0].reads&&!chips[1].reads&&h.limit.why[0]==TBL_WHY_OFF);
  /* Armed at 80 below the target: stock feeds; Config2 once per insertion, the level every 10 calls. */
  memset(&h,0,sizeof h);chips_reset(19000);run(&h,&t,2,NULL);arm(&h,80,TBL_F_REPORT,t);run(&h,&t,30,s);
- assert(!s[0]&&!s[1]&&h.limit.why[0]==TBL_WHY_CHARGING&&chips[0].cfg2_reads==1&&chips[0].reads==1+2*3);
+ assert(!s[0]&&!s[1]&&h.limit.why[0]==TBL_WHY_CHARGING&&chips[0].cfg2_reads==3&&chips[0].reads==3*3);   /* Config2 with every level read */
  /* Reaching the stop threshold: held from the next read on (at most 10 calls), then every call skipped. */
  chips[0].soc=19407;run(&h,&t,10,s);assert(h.limit.held[0]&&!h.limit.held[1]&&s[0]>=1&&!s[1]);
  run(&h,&t,40,s);assert(s[0]==40&&!s[1]&&h.limit.why[0]==TBL_WHY_HELD);
@@ -101,7 +117,7 @@ int main(void){
  chips[0].soc=19407;assert(held_after(&h,&t,10,0));
  /* An insertion (more than 3 periods without a keep-alive) clears the held state and judges against the stop
     threshold: at 78 shown (between resume and stop) it charges up to 80 again. */
- chips[0].soc=chips[1].soc=19000;t+=10*P;run(&h,&t,1,s);assert(!s[0]&&!s[1]&&!h.limit.held[0]&&chips[0].cfg2_reads==2);
+ {unsigned cr=chips[0].cfg2_reads;chips[0].soc=chips[1].soc=19000;t+=10*P;run(&h,&t,1,s);assert(!s[0]&&!s[1]&&!h.limit.held[0]&&chips[0].cfg2_reads==cr+1);}
  run(&h,&t,20,s);assert(!s[0]&&!s[1]);
  /* A gap of exactly 3 periods (a slow queue) is not an insertion. */
  chips[0].soc=chips[1].soc=19407;run(&h,&t,10,NULL);assert(h.limit.held[0]&&h.limit.held[1]);
@@ -135,12 +151,15 @@ int main(void){
  memset(&h,0,sizeof h);chips_reset(20000);run(&h,&t,2,NULL);arm(&h,80,TBL_F_REPORT,t);chips[1].cfg2=0x3641;
  run(&h,&t,20,s);assert(s[0]&&!s[1]&&h.limit.why[1]==TBL_WHY_UNSAFE);chips[1].cfg2=0x3640;run(&h,&t,20,s);assert(!s[1]);
  t+=10*P;assert(held_after(&h,&t,12,1));
- chips[0].fail_cfg2=-5;t+=10*P;run(&h,&t,20,s);assert(!s[0]&&s[1]&&h.limit.why[0]==TBL_WHY_UNSAFE);chips[0].fail_cfg2=0;
+ /* BlockDis set during an insertion: seen at the next 5 s read, not held until the next insertion. */
+ chips[1].cfg2=0x7641;run(&h,&t,11,s);assert(!h.limit.held[1]&&h.limit.why[1]==TBL_WHY_UNSAFE);chips[1].cfg2=0x7640;run(&h,&t,20,s);assert(!s[1]);t+=10*P;assert(held_after(&h,&t,12,1));
+ /* Config2 that cannot be read is a failed read: not held, and the back-off applies. */
+ {unsigned cr=chips[0].cfg2_reads;chips[0].fail_cfg2=-5;t+=10*P;run(&h,&t,20,s);assert(!s[0]&&s[1]&&h.limit.why[0]==TBL_WHY_NO_LEVEL&&chips[0].cfg2_reads==cr+1);chips[0].fail_cfg2=0;}
  /* A failed or out-of-range level read: not held; held again after the next good read. */
  memset(&h,0,sizeof h);chips_reset(20000);run(&h,&t,2,NULL);arm(&h,80,0,t);assert(held_after(&h,&t,12,0));
  chips[0].fail_soc=-110;run(&h,&t,10,s);assert(!h.limit.held[0]&&h.limit.why[0]==TBL_WHY_NO_LEVEL);
  /* After a failed read the next one waits 60 calls (30 s): a failing bus stalls the work queue at most once per 30 s. */
- {unsigned before=chips[0].reads;run(&h,&t,TBL_RETRY_PERIODS-2,NULL);assert(chips[0].reads==before);run(&h,&t,2,NULL);assert(chips[0].reads==before+1);}
+ {unsigned before=chips[0].reads;run(&h,&t,TBL_RETRY_PERIODS-2,NULL);assert(chips[0].reads==before);run(&h,&t,2,NULL);assert(chips[0].reads==before+2);}   /* Config2, then RepSOC fails */
  chips[0].fail_soc=0;assert(held_after(&h,&t,TBL_RETRY_PERIODS+1,0));
  /* A level above 100 % is a read that worked but makes no sense: not held, and read again after the normal 10 calls. */
  chips[0].soc=TBL_LEVEL_MAX+1;run(&h,&t,10,NULL);assert(!h.limit.held[0]&&h.limit.why[0]==TBL_WHY_NO_LEVEL);
@@ -148,28 +167,60 @@ int main(void){
  chips[0].fail_vcell=-5;run(&h,&t,10,NULL);assert(!h.limit.held[0]&&h.limit.why[0]==TBL_WHY_NO_LEVEL);chips[0].fail_vcell=0;
  assert(held_after(&h,&t,TBL_RETRY_PERIODS+1,0));
  /* A due tick further ahead than any schedule (the clock went back) reads at once instead of waiting it out. */
- h.limit.next_read[0]=(uint32_t)t+1000000u;{unsigned before=chips[0].reads;run(&h,&t,1,NULL);assert(chips[0].reads==before+2);}
+ h.limit.next_read[0]=(uint32_t)t+1000000u;{unsigned before=chips[0].reads;run(&h,&t,1,NULL);assert(chips[0].reads==before+3);}
  /* A level that stopped being read (the tick jumped) counts as none. */
  chips[0].soc=20000;run(&h,&t,12,NULL);assert(h.limit.held[0]);
  h.limit.level_at[0]=(uint32_t)t-(TBL_STALE_PERIODS+1)*P;h.limit.next_read[0]=(uint32_t)t+5*P;assert(!tbl_step(&h,0,t,false,source,chip_read,chips)&&h.limit.why[0]==TBL_WHY_NO_LEVEL);
  assert(!tbl_step(&h,0,t,false,source,NULL,chips)&&h.limit.why[0]==TBL_WHY_NO_LEVEL);   /* no read function: never held */
- /* The VCell floor: a high level with a low cell voltage is not held, and stays not held for the insertion even if the
-    voltage reads high again; the next insertion judges afresh. */
+ /* The VCell floor releases a held side and keeps a side from starting a hold, judged at each read, and never more: a
+    read with VCell back at the floor and the level at the stop threshold holds again, within the same insertion. */
  memset(&h,0,sizeof h);chips_reset(20000);run(&h,&t,2,NULL);arm(&h,80,0,t);assert(held_after(&h,&t,12,0));
- chips[0].vcell=TBL_VCELL_FLOOR_RAW-1;run(&h,&t,10,s);assert(!h.limit.held[0]&&h.limit.why[0]==TBL_WHY_LOW_VCELL);
- chips[0].vcell=TBL_VCELL_FLOOR_RAW;run(&h,&t,30,s);assert(!s[0]&&h.limit.why[0]==TBL_WHY_LOW_VCELL);
- t+=10*P;assert(held_after(&h,&t,12,0));
+ chips[0].vcell=TBL_VCELL_FLOOR_RAW-1;run(&h,&t,10,s);assert(!h.limit.held[0]&&h.limit.why[0]==TBL_WHY_LOW_VCELL&&h.limit.held[1]);
+ run(&h,&t,20,s);assert(!s[0]&&s[1]==20);
+ chips[0].vcell=TBL_VCELL_FLOOR_RAW;assert(held_after(&h,&t,10,0)&&h.limit.why[0]==TBL_WHY_HELD);
+ /* Released by the floor, it needs the stop threshold again (not resume) to hold. */
+ chips[0].vcell=TBL_VCELL_FLOOR_RAW-1;run(&h,&t,10,NULL);assert(!h.limit.held[0]);chips[0].vcell=53000;chips[0].soc=19000;run(&h,&t,20,s);assert(!s[0]&&h.limit.why[0]==TBL_WHY_CHARGING);
+ chips[0].soc=19407;assert(held_after(&h,&t,10,0));
+ /* F1 (review 2026-12-02): plugged in low, armed at 80. 30 % and 3.70 V at the insertion: it charges (CHARGING, not
+    LOW_VCELL) and the hold starts once a read shows the stop threshold with VCell above the floor. */
+ memset(&h,0,sizeof h);chips_reset(0x1e00);for(int c=0;c<2;c++)chips[c].vcell=47360;   /* 30 %, 3.70 V */
+ arm(&h,80,0,t);run(&h,&t,30,s);assert(!s[0]&&!s[1]&&h.limit.why[0]==TBL_WHY_CHARGING&&h.limit.why[1]==TBL_WHY_CHARGING);
+ for(uint16_t soc=0x1e00,mv=47360;soc<19407;soc+=1000,mv+=300){for(int c=0;c<2;c++){chips[c].soc=soc;chips[c].vcell=mv;}run(&h,&t,10,s);assert(!s[0]&&!s[1]);}
+ for(int c=0;c<2;c++){chips[c].soc=19407;chips[c].vcell=54000;}run(&h,&t,10,NULL);run(&h,&t,20,s);
+ assert(h.limit.held[0]&&h.limit.held[1]&&s[0]==20&&s[1]==20);   /* held at 80 in the same insertion */
+ /* The same with the level at the target while VCell still reads under the floor: no hold until it does not. */
+ memset(&h,0,sizeof h);chips_reset(19500);for(int c=0;c<2;c++)chips[c].vcell=TBL_VCELL_FLOOR_RAW-100;
+ arm(&h,80,0,t);run(&h,&t,30,s);assert(!s[0]&&h.limit.why[0]==TBL_WHY_LOW_VCELL);
+ for(int c=0;c<2;c++)chips[c].vcell=TBL_VCELL_FLOOR_RAW+500;run(&h,&t,10,NULL);run(&h,&t,10,s);assert(s[0]==10&&s[1]==10);
  /* The clock reads 0, or the record is neither chip's: not held. */
- assert(!tbl_keepalive(&h,0,0,source,chip_read,chips)&&!tbl_keepalive(&h,2,t,source,chip_read,chips)&&!tbl_keepalive(NULL,0,t,source,chip_read,chips));
+ assert(!tbl_keepalive(&h,0,0,source,chip_read,chips,NULL)&&!tbl_keepalive(&h,2,t,source,chip_read,chips,NULL)&&!tbl_keepalive(NULL,0,t,source,chip_read,chips,NULL));
  /* A target the service never writes (state damage) reads as off. */
  memset(&h,0,sizeof h);chips_reset(25000);run(&h,&t,2,NULL);h.limit.target=82;run(&h,&t,20,s);assert(!s[0]&&h.limit.why[0]==TBL_WHY_OFF);
  h.limit.target=1000;run(&h,&t,20,s);assert(!s[0]);
  /* The 32-bit tick wraps every ~4.97 days: the limit keeps holding across it, and still reads every 10 calls. */
- memset(&h,0,sizeof h);chips_reset(20000);t=0xffffffffull-5*P;run(&h,&t,1,NULL);arm(&h,80,0,t);run(&h,&t,30,s);assert(s[0]>=20&&s[1]>=20&&chips[0].reads<=1+2*4);
+ memset(&h,0,sizeof h);chips_reset(20000);t=0xffffffffull-5*P;run(&h,&t,1,NULL);arm(&h,80,0,t);run(&h,&t,30,s);assert(s[0]>=20&&s[1]>=20&&chips[0].reads<=3*4);
  /* The manual hold and the limit together: a manual hold skips whatever the limit says; when it ends, the limit decides. */
  memset(&h,0,sizeof h);chips_reset(15000);t=5000000;run(&h,&t,2,NULL);arm(&h,80,0,t);assert(!tbh_start(&h,20,t));
  run(&h,&t,19,s);assert(s[0]==19&&s[1]==19);run(&h,&t,10,s);assert(!s[0]&&!s[1]&&h.reason==TBH_END_TIMEOUT);
 
+ /* F2 (review 2026-12-02): a chip that does not answer, each failed read taking 1.0 s or 1.2 s, on the real work-queue
+    timing. The pause the failed read causes must not count as a new insertion: at most one failed read per 30 s on
+    that chip, and the other chip stays held. */
+ for(unsigned k=0;k<2;k++){
+  memset(&h,0,sizeof h);chips_reset(20000);simnow=8000000;fail_ticks=k?12000u:10000u;fails[0]=fails[1]=0;
+  unsigned sk[2],ca[2];arm(&h,80,0,simnow);sim(&h,5*P,sk,ca);assert(h.limit.held[0]&&h.limit.held[1]);
+  chips[0].fail_cfg2=chips[0].fail_soc=chips[0].fail_vcell=-110;fails[0]=0;
+  sim(&h,121u*10000u,sk,ca);
+  assert(fails[0]>=4&&fails[0]<=5&&!h.limit.held[0]&&h.limit.why[0]==TBL_WHY_NO_LEVEL);
+  assert(h.limit.held[1]&&sk[1]*20>=ca[1]*19);   /* the healthy side held in at least 95 % of its calls */
+  chips[0].fail_cfg2=chips[0].fail_soc=chips[0].fail_vcell=0;
+  /* A transient failure during a manual hold: the hold goes on (the failed read's pause is not a gap in feeding). */
+  sim(&h,40u*10000u,sk,ca);assert(h.limit.held[0]);
+  {unsigned f0=fails[0];assert(!tbh_start(&h,40,simnow));chips[0].fail_soc=-110;sim(&h,12*P,sk,ca);chips[0].fail_soc=0;
+   assert(h.end&&h.reason==TBH_END_NONE&&fails[0]==f0+1);}   /* one read fell due in 6 s and failed; the hold goes on */
+  /* A real unplug still ends it: no keep-alive for more than 1.5 s. */
+  simnow+=4*P;sim(&h,P,sk,ca);assert(!h.end&&h.reason==TBH_END_UNPLUG);
+ }
  /* The status reply's level byte: 100 only while both sides are held and fed, the report is on, and no full charge is
     asked for; otherwise the real level. */
  memset(&h,0,sizeof h);chips_reset(20000);t=6000000;run(&h,&t,2,NULL);
@@ -216,6 +267,6 @@ int main(void){
   TBQCommand q={.request=1,.op=TBQ_OP_LIMIT,.target=82};tbl_service(&q,true,true,&h,t,&r);assert(r.result==TBA_R_INVALID&&!h.limit.target);
   q=(TBQCommand){.request=1,.op=TBQ_OP_LIMIT,.target=80,.flags=TBL_F_FULL_SET|TBL_F_FULL_CLEAR};tbl_service(&q,true,true,&h,t,&r);assert(r.result==TBA_R_INVALID&&!h.limit.target&&!h.limit.fo_req);
   q=(TBQCommand){.request=1,.op=TBQ_OP_HOLD,.periods=20};tbl_service(&q,true,true,&h,t,&r);assert(r.result==TBA_R_INVALID);}
- puts("battery limit PASS: thresholds of every target against the display formula, LIMIT records, hysteresis, each side on its own, insertion, full charge once, the charger type deciding nothing, Config2, failed and out-of-range reads, VCell floor, clock, damaged target, wrap, manual hold together, the status reply's level byte and its record, QUERY, service and gate");
+ puts("battery limit PASS: thresholds of every target against the display formula, LIMIT records, hysteresis, each side on its own, insertion, full charge once, the charger type deciding nothing, Config2 at every read, failed and out-of-range reads, VCell floor at each read (plugged in at 30 % / 3.70 V and charged through the target), a 1.0 s and 1.2 s failed read on the real work-queue timing, clock, damaged target, wrap, manual hold together, the status reply's level byte and its record, QUERY, service and gate");
  return 0;
 }

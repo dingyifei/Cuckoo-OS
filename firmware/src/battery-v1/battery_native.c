@@ -51,7 +51,7 @@ bool battery_native_message(const uint8_t *data,unsigned bytes){
 /* The keep-alive decision (gauge work-queue thread, from hold_hook_keepalive). Nonzero: skip stock's keep-alive this
  * time. Zero (stock runs) when there is no hold state, when the record is neither chip's, and on every way out of a
  * manual hold (battery_hold.h) or the limit (battery_limit.h). No lock and no wait. Bus access only while the limit is
- * armed: Config2 once per insertion, RepSOC and VCell every 10 calls per chip (30 s after a failed read), through the
+ * armed: Config2, RepSOC and VCell every 10 calls per chip (30 s of ticks after a failed read), through the
  * same read path as the readout; at the BL into this hook the worker holds no lock, bus semaphore or raised BASEPRI
  * (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R1 2a). The charger type is asked for only while the limit is armed. */
 static unsigned source_now(void){int t=gauge_charger_type();return t==1?TBL_SOURCE_USB:t==2?TBL_SOURCE_BOX:TBL_SOURCE_NONE;}
@@ -70,5 +70,5 @@ int battery_hold_skip(void *dev){
  TBHold *h=lock_hold_any();if(!h)return 0;
  int chip=!dev?-1:dev==gauge_dev_left()?0:dev==gauge_dev_right()?1:-1;
  unsigned source=h->limit.target?source_now():TBL_SOURCE_NONE;
- return tbl_keepalive(h,chip,gauge_ticks(),source,tba_read,NULL)?1:0;
+ return tbl_keepalive(h,chip,gauge_ticks(),source,tba_read,NULL,gauge_ticks)?1:0;
 }

@@ -153,11 +153,11 @@ int main(void){
     type, exactly as TMG19. */
  {memset(&hold_state,0,sizeof hold_state);left.soc=right.soc=19500;left.vcell=right.vcell=53000;
   int rd=reads,tc=type_calls;for(int i=0;i<20;i++)assert(feed_both()==0);assert(reads==rd&&type_calls==tc);
-  /* LIMIT 80: Config2 of both chips, OK; then each chip reads Config2 once, then RepSOC and VCell, and is held. */
+  /* LIMIT 80: Config2 of both chips, OK; then each chip reads Config2, RepSOC and VCell, and is held. */
   TBAReply r=limit_cmd(80,TBL_F_REPORT,0x300);assert(r.result==TBA_R_OK&&r.words[TBL_W_TARGET]==80&&hold_reads==2);
   rd=reads;assert(feed_both()==2&&reads==rd+6&&type_calls>tc);
-  for(int i=0;i<9;i++)assert(feed_both()==2);assert(reads==rd+6);   /* the next level read comes 10 calls later */
-  assert(feed_both()==2&&reads==rd+10);
+  for(int i=0;i<9;i++)assert(feed_both()==2);assert(reads==rd+6);   /* the next read comes 10 calls later */
+  assert(feed_both()==2&&reads==rd+12);   /* Config2 again with every level read */
   r=limit_cmd(80,TBL_F_REPORT,0x301);assert((r.words[TBL_W_HELD]&0xff)==7&&r.words[TBL_W_LEVEL_LEFT]==19500&&(r.words[TBL_W_SOURCE]&0xff)==TBL_SOURCE_USB);
   assert(r.words[TBL_W_HELD]>>8==TBL_ASKED_NEVER&&r.words[TBL_W_SOURCE]>>8==TBL_ANSWER_NONE);
   /* The charger's status request (the BL at the Batt Report): stock's getter first, then 100 while both are held and the

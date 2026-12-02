@@ -9,6 +9,8 @@ static unsigned target_of(const TBLimit *l){uint32_t t=l->target;return t<=TBL_T
  * after `now` also counts: another thread read its tick just before the work queue stored a newer one. */
 static bool fed(const TBHold *h,int c,uint64_t now){uint32_t last=h->last[c];return last&&now&&(uint32_t)now-last+GAP_TICKS<=2u*GAP_TICKS;}
 static bool not_held(TBLimit *l,int c,uint8_t why){l->held[c]=0;l->why[c]=why;return false;}
+/* One read through the stock path, counted (tbl_keepalive moves the chip's last-call tick past the reads it made). */
+static int rd(TBLimit *l,TBARead read,void *ctx,int c,uint16_t reg,uint16_t *out){l->reads++;return read(ctx,(unsigned)c,reg,out);}
 bool tbl_step(TBHold *h,int c,uint64_t now64,bool fresh,unsigned source,TBARead read,void *ctx){
  if(!h||(c!=0&&c!=1))return false;
  TBLimit *l=&h->limit;
@@ -17,7 +19,8 @@ bool tbl_step(TBHold *h,int c,uint64_t now64,bool fresh,unsigned source,TBARead 
  uint32_t req=l->fo_req;
  if(req!=l->fo_seen[c]){l->fo_seen[c]=req;l->fo_active[c]=(uint8_t)(req&1u);l->fo_ran[c]=0;}
  if(fresh){
-  l->held[c]=0;l->next_read[c]=0;l->level_ok[c]=0;l->checked[c]=0;l->sticky[c]=0;
+  /* A new insertion: judged afresh against the stop threshold, read at once. retry_at is kept. */
+  l->held[c]=0;l->next_read[c]=0;l->level_ok[c]=0;l->sticky[c]=0;
   if(l->fo_active[c]&&l->fo_ran[c]){l->fo_active[c]=0;l->fo_ran[c]=0;}   /* the insertion it was asked for has ended */
  }
  if(l->fo_active[c])l->fo_ran[c]=1;
@@ -27,34 +30,43 @@ bool tbl_step(TBHold *h,int c,uint64_t now64,bool fresh,unsigned source,TBARead 
  if(!target)return not_held(l,c,TBL_WHY_OFF);
  if(l->fo_active[c])return not_held(l,c,TBL_WHY_FULL_ONCE);
  if(!read)return not_held(l,c,TBL_WHY_NO_LEVEL);
- if(!l->checked[c]){
-  uint16_t v=0;int rc=read(ctx,(unsigned)c,TBH_CONFIG2,&v);l->checked[c]=1;
-  if(!tbh_config2_safe(rc,v))l->sticky[c]=TBL_WHY_UNSAFE;
- }
  if(l->sticky[c])return not_held(l,c,l->sticky[c]);
- /* Due: never read this insertion, the time has come, or the due tick lies further ahead than any schedule puts it
-    (the clock went back). */
- uint32_t next=l->next_read[c];
- if(!next||(int32_t)(now-next)>=0||next-now>TBL_RETRY_PERIODS*PERIOD){
-  uint16_t soc=0,mv=0;int rc=read(ctx,(unsigned)c,TBL_REG_REPSOC,&soc);
-  bool read_ok=rc==0&&(soc>TBL_LEVEL_MAX||(rc=read(ctx,(unsigned)c,TBL_REG_VCELL,&mv))==0);
-  bool ok=read_ok&&soc<=TBL_LEVEL_MAX;
+ /* After a failed read none is made until retry_at (unless it lies further ahead than a back-off can: the clock
+    stepped). Otherwise due: never read this insertion, the time has come, or the due tick lies further ahead than any
+    schedule puts it (the clock went back). */
+ uint32_t retry=l->retry_at[c],next=l->next_read[c];
+ bool waiting=retry&&(int32_t)(now-retry)<0&&retry-now<=TBL_RETRY_PERIODS*PERIOD;
+ if(!waiting&&(!next||(int32_t)(now-next)>=0||next-now>TBL_RETRY_PERIODS*PERIOD)){
+  /* Config2, RepSOC and VCell, in that order, stopping at the first failure. */
+  uint16_t cfg=0,soc=0,mv=0;int rc=rd(l,read,ctx,c,TBH_CONFIG2,&cfg);
+  if(rc==0&&!tbh_config2_safe(0,cfg)){l->sticky[c]=TBL_WHY_UNSAFE;l->level_ok[c]=0;l->retry_at[c]=0;return not_held(l,c,TBL_WHY_UNSAFE);}
+  if(rc==0)rc=rd(l,read,ctx,c,TBL_REG_REPSOC,&soc);
+  if(rc==0&&soc<=TBL_LEVEL_MAX)rc=rd(l,read,ctx,c,TBL_REG_VCELL,&mv);
+  bool ok=rc==0&&soc<=TBL_LEVEL_MAX;
   l->level_ok[c]=ok;
   if(ok){l->level[c]=soc;l->vcell[c]=mv;l->level_at[c]=now;}
-  next=now+(read_ok?TBL_READ_PERIODS:TBL_RETRY_PERIODS)*PERIOD;l->next_read[c]=next?next:1u;
+  if(rc==0){l->retry_at[c]=0;next=now+TBL_READ_PERIODS*PERIOD;}
+  else{next=now+TBL_RETRY_PERIODS*PERIOD;if(!next)next=1u;l->retry_at[c]=next;}
+  l->next_read[c]=next?next:1u;
  }
  if(!l->level_ok[c]||now-l->level_at[c]>TBL_STALE_PERIODS*PERIOD)return not_held(l,c,TBL_WHY_NO_LEVEL);
- if(l->vcell[c]<TBL_VCELL_FLOOR_RAW){l->sticky[c]=TBL_WHY_LOW_VCELL;return not_held(l,c,TBL_WHY_LOW_VCELL);}
  uint16_t level=l->level[c];
  bool held=l->held[c]?level>=tbl_resume_raw(target):level>=tbl_stop_raw(target);
+ /* The VCell floor, judged at the last read: it releases a held side and keeps a side from starting a hold, never
+    more. Once a read shows the level at the stop threshold with VCell at or above the floor, the hold starts. */
+ if(held&&l->vcell[c]<TBL_VCELL_FLOOR_RAW)return not_held(l,c,TBL_WHY_LOW_VCELL);
  l->held[c]=held;l->why[c]=held?TBL_WHY_HELD:TBL_WHY_CHARGING;
  return held;
 }
-bool tbl_keepalive(TBHold *h,int chip,uint64_t now,unsigned source,TBARead read,void *ctx){
+bool tbl_keepalive(TBHold *h,int chip,uint64_t now,unsigned source,TBARead read,void *ctx,uint64_t (*clock)(void)){
  if(!h)return false;
  bool fresh=true,manual=tbh_step(h,chip,now,&fresh);
  if(chip!=0&&chip!=1)return manual;
+ uint32_t before=h->limit.reads;
  bool limit=tbl_step(h,chip,now,fresh,source,read,ctx);
+ /* Reads made: this chip's last call is when they ended, so the time a read took (about 1 s when it fails) does not
+    make the next call look like a new insertion. Only a later tick within TBL_STALE_PERIODS is taken. */
+ if(h->limit.reads!=before&&clock){uint32_t t=(uint32_t)clock(),d=t-(uint32_t)now;if(t&&d<=TBL_STALE_PERIODS*PERIOD)h->last[chip]=t;}
  return manual||limit;
 }
 /* Held by the limit now: armed, no full charge, fed within the gap, and its last decision was "held". */

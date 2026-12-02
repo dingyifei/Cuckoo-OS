@@ -51,8 +51,10 @@ typedef struct {
  volatile uint8_t level_ok[2];   /* the last read succeeded and was in range */
  volatile uint8_t held[2];       /* this chip's keep-alive is skipped by the limit */
  volatile uint8_t why[2];        /* TBL_WHY_* of the last decision */
- volatile uint8_t checked[2];    /* Config2 read this insertion */
- volatile uint8_t sticky[2];     /* TBL_WHY_UNSAFE or TBL_WHY_LOW_VCELL until the next insertion; 0 = none */
+ volatile uint32_t retry_at[2];  /* tick before which no read is made after a failed one; 0 = none. Kept across a
+                                    new insertion, so a failed read's own stall cannot undo its back-off */
+ volatile uint32_t reads;        /* reads made, all chips (wraps); tbl_keepalive compares it around a step */
+ volatile uint8_t sticky[2];     /* TBL_WHY_UNSAFE (Config2 BlockDis seen) until the next insertion; 0 = none */
  volatile uint8_t fo_active[2];  /* a full charge is in force for this chip */
  volatile uint8_t fo_ran[2];     /* ... and this insertion has started with it in force */
  volatile uint8_t source;        /* TBL_SOURCE_* as the work queue last saw it */

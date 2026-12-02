@@ -86,7 +86,12 @@ def check_limit_registers():
     assert regs=={'TBL_REG_REPSOC':0x06,'TBL_REG_VCELL':0x1a,'TBH_CONFIG2':0xab},'limit registers: %s'%regs
     assert set(regs.values())<=REGISTERS
     text=(FW/'src/battery-v1/battery_limit.c').read_text()
-    reads=re.findall(r'read\(ctx,\(unsigned\)c,(\w+),',text)
+    # Every read goes through rd(), which counts it and calls the read function once; rd() is called with the three
+    # registers only.
+    direct=[text[m.start():m.start()+30] for m in re.finditer(r'\bread\(',text)]
+    assert direct==['read(ctx,(unsigned)c,reg,out);'],'battery_limit.c calls the read function directly: %s'%direct
+    assert len(re.findall(r'static int rd\(TBLimit \*l,TBARead read,void \*ctx,int c,uint16_t reg,uint16_t \*out\)\{l->reads\+\+;return read\(ctx,\(unsigned\)c,reg,out\);\}',text))==1,'battery_limit.c: rd() is not the reviewed one-line wrapper'
+    reads=re.findall(r'\brd\(l,read,ctx,c,(\w+),',text)
     assert sorted(set(reads))==['TBH_CONFIG2','TBL_REG_REPSOC','TBL_REG_VCELL'],'battery_limit.c reads %s'%sorted(set(reads))
     return len(regs)
 def check_registers():

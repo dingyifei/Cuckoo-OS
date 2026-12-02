@@ -5,15 +5,21 @@
  * charge FET 1.4 s later, exactly as in a manual hold. Nothing here writes to a chip; the limit only removes stock's
  * keep-alive writes, and every way out gives the next keep-alive back to stock.
  *
- * Per chip, every keep-alive call (gauge work-queue thread, tbl_keepalive):
+ * Per chip, every keep-alive call (gauge work-queue thread, tbl_keepalive). A gap of more than TBH_GAP_PERIODS since the
+ * chip's previous call (an unplug, or the work queue stalled that long) is a new insertion: it clears the held state and
+ * ends a full charge that this insertion started.
  * - Off (target 0 or not valid) or a full charge asked for: not held. The charger type (USB, or BOX for the case and
  *   the TypeC clip alike, decomp batt CHARGE-LIMIT-RE-ANSWERS.md R8) is recorded and never decides anything.
- * - Config2 is read once per insertion; BlockDis set or no reply: not held until the next insertion.
- * - The level (RepSOC) and VCell are read at most every TBL_READ_PERIODS calls (and at once at an insertion), and after a
- *   failed read not again for TBL_RETRY_PERIODS; a failed read, a level above 100 % or one older than TBL_STALE_PERIODS:
- *   not held. Reads go through the stock read primitive on the gauge work queue, before that call's keep-alive (decomp
- *   batt CHARGE-LIMIT-RE-ANSWERS.md R1: no lock or bus semaphore held there).
- * - VCell under the floor: not held until the next insertion (a gauge reporting a high level for a low cell).
+ * - Config2, the level (RepSOC) and VCell are read together, at most every TBL_READ_PERIODS calls (5 s; at once at an
+ *   insertion). Config2 BlockDis set: not held until the next insertion. A failed read, a level above 100 % or one older
+ *   than TBL_STALE_PERIODS: not held. After a failed read no read is made for TBL_RETRY_PERIODS worth of ticks (30 s),
+ *   and that back-off survives a new insertion, so the pause the failed read itself causes cannot cut it short. Reads go
+ *   through the stock read primitive on the gauge work queue, before that call's keep-alive (decomp batt
+ *   CHARGE-LIMIT-RE-ANSWERS.md R1: no lock or bus semaphore held there), and the chip's last-call tick is moved to when
+ *   they ended, so a slow read does not count as a gap in feeding.
+ * - VCell under the floor at the last read: a held side is released and a side at the stop threshold does not start a
+ *   hold, until a read shows VCell at or above the floor again (a gauge reporting a high level for a low cell). It never
+ *   turns the limit off for the rest of an insertion: plugged in low, a side charges to the target and is held there.
  * - Otherwise held while the level is at or above the stop threshold, and, once held, until it falls below the resume
  *   threshold (5 displayed points lower). A new insertion clears the held state and judges against the stop threshold
  *   again.
@@ -32,9 +38,9 @@
 #include "battery_service.h"
 #define TBL_READ_PERIODS 10u       /* a level read every 10 keep-alives (5 s) per chip */
 #define TBL_STALE_PERIODS 20u      /* a level older than 10 s is no level */
-#define TBL_RETRY_PERIODS 60u      /* after a failed read, the next one 30 s later: a failing bus (about 1 s per failed
-                                      read, decomp batt CHARGE-LIMIT-RE-ANSWERS.md R1 2e) stalls the gauge work queue at
-                                      most once per 30 s per chip */
+#define TBL_RETRY_PERIODS 60u      /* after a failed read, the next one 30 s of ticks later: a failing bus (about 1 s per
+                                      failed read, decomp batt CHARGE-LIMIT-RE-ANSWERS.md R1 2e) stalls the gauge work
+                                      queue at most once per 30 s per chip (battery_limit_test.c: 1.0 s and 1.2 s reads) */
 #define TBL_VCELL_FLOOR_RAW 49280u /* 3850 mV in VCell's 78.125 uV */
 #define TBL_REG_REPSOC 0x006u
 #define TBL_REG_VCELL 0x01au
@@ -43,8 +49,9 @@
 uint16_t tbl_stop_raw(unsigned target);
 uint16_t tbl_resume_raw(unsigned target);
 /* Work-queue thread, once per keep-alive call: the TMG19 manual hold and then the limit. source: TBL_SOURCE_* as stock
- * knows it now; read: the stock read path (only ever reads). True: skip this keep-alive. */
-bool tbl_keepalive(TBHold *h,int chip,uint64_t now,unsigned source,TBARead read,void *ctx);
+ * knows it now; read: the stock read path (only ever reads); clock: the tick again after reads (NULL: not moved). True:
+ * skip this keep-alive. */
+bool tbl_keepalive(TBHold *h,int chip,uint64_t now,unsigned source,TBARead read,void *ctx,uint64_t (*clock)(void));
 /* The limit's own decision for one chip (tbl_keepalive calls it after the manual hold's step). */
 bool tbl_step(TBHold *h,int chip,uint64_t now,bool fresh,unsigned source,TBARead read,void *ctx);
 /* The level byte for the charger's status reply (any thread; reads only). real: the displayed level stock would send. */
