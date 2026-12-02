@@ -207,7 +207,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'tio_lv_obj_move_to_index': 0x1054_9db5,   # TMG17: LVGL lv_obj_move_to_index
                # TMG18 battery readout: MAX17335 read primitive, ship-mode test, left and right device-record getters
                'gauge_read_raw': 0x1062_83d1, 'gauge_awake': 0x1062_676d, 'gauge_dev_left': 0x1062_674d, 'gauge_dev_right': 0x1062_675d,
-               'gauge_ticks': 0x1048_5c5d},   # TMG19 charge hold: NuttX clock_systime_ticks (clock() wraps it)
+               'gauge_ticks': 0x1048_5c5d,   # TMG19 charge hold: NuttX clock_systime_ticks (clock() wraps it)
+               'gauge_charger_type': 0x1071_b469},   # TMG20 charge limit: SetChargerType's word through its getter
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4},   # TMG17: the focus-mode manager singleton pointer
     # TMG13 entry trampolines: role -> (old address, old before[, 'pointer']); each adds resume_<name> = old + 5 to the

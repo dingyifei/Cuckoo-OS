@@ -34,6 +34,9 @@
 /* TMG19: the charge hold for measurement (TBQ: HOLD / RELEASE) and readout pages 4 and 5. */
 #define TD_CAP_BATTERY_HOLD (1u<<13)
 #define TD_CAPS_TMG19 (TD_CAPS_TMG18|TD_CAP_BATTERY_HOLD)
+/* TMG20: the automatic charge limit (TBQ: LIMIT) and the level byte the glasses report to the charging case. */
+#define TD_CAP_BATTERY_LIMIT (1u<<14)
+#define TD_CAPS_TMG20 (TD_CAPS_TMG19|TD_CAP_BATTERY_LIMIT)
 enum {TD_SAMPLE=0,TD_STATUS=1,TD_CALIBRATION=2};
 enum {TD_EXT_NAND=1,TD_EXT_TILES=2,TD_EXT_LANGUAGE=4,TD_EXT_CALIBRATION=8};
 #define TD_MAX_LEASE_MS 600000u

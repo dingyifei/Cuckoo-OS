@@ -14,9 +14,9 @@ Checks:
      B.W -> stock_keepalive; skip path movs r0,#0; bx lr;
   4. stock_keepalive: the four relocated stock bytes f0b5 83b0, then B.W -> 0x1061_ccf4 (the keep-alive's third
      instruction);
-  5. battery_hold_skip is the only caller of tbh_skip;
+  5. battery_hold_skip is the only caller of tbl_keepalive (TMG20: the manual hold and the charge limit together);
   6. nothing else in the image reaches the entry, the resume point, the hook, battery_hold_skip, stock_keepalive or
-     tbh_skip: the scan decodes, at every halfword, BL, BLX, B.W (T4), B<c>.W (T3), the 16-bit B (T2) and B<c> (T1),
+     tbl_keepalive: the scan decodes, at every halfword, BL, BLX, B.W (T4), B<c>.W (T3), the 16-bit B (T2) and B<c> (T1),
      CBZ and CBNZ, and reads every aligned word for a stored pointer to one of them (with or without the Thumb bit).
 It also checks that the stock image has f0b5 83b0 at the entry and the same BL at 0x1078_fa06. No pins are checked and
 nothing touches a device.
@@ -74,7 +74,7 @@ def check(tree_zip,stock_zip,symbols):
     image,stock=ap(tree_zip),ap(stock_zip)
     module=(FLASH+len(stock)-8,FLASH+len(image)-8)   # the module is appended before the 8-byte trailer
     in_module=lambda a:module[0]<=a<module[1]
-    names=('hold_hook_keepalive','battery_hold_skip','stock_keepalive','tbh_skip')
+    names=('hold_hook_keepalive','battery_hold_skip','stock_keepalive','tbl_keepalive')
     missing=[n for n in names if n not in symbols]
     assert not missing,'symbols.json lacks %s'%missing
     hook,decide,keep,tbh=(symbols[n] for n in names)
@@ -99,7 +99,7 @@ def check(tree_zip,stock_zip,symbols):
     # 5 and 6. every way in
     after=sorted(v for v in symbols.values() if v>decide)
     decide_end=after[0] if after else module[1]
-    watched={ENTRY:'the keep-alive entry',RESUME:'the resume point',hook:'hold_hook_keepalive',decide:'battery_hold_skip',keep:'stock_keepalive',tbh:'tbh_skip'}
+    watched={ENTRY:'the keep-alive entry',RESUME:'the resume point',hook:'hold_hook_keepalive',decide:'battery_hold_skip',keep:'stock_keepalive',tbh:'tbl_keepalive'}
     allowed={(CALLER,ENTRY),(ENTRY,hook),(hook+2,decide),(hook+14,keep),(keep+4,RESUME)}
     found=set();tbh_callers=set()
     end=len(image)-8
@@ -115,7 +115,7 @@ def check(tree_zip,stock_zip,symbols):
     extra=sorted(f for f in found if f not in allowed)
     assert not extra,'other ways into the hook path: '+', '.join('%#x -> %s%s'%(f[0],'stored pointer to ' if len(f)==3 else '',watched[f[-1]]) for f in extra)
     assert allowed<=found,'branch scan missed %s'%sorted(allowed-found)
-    assert len(tbh_callers)==1,'battery_hold_skip calls tbh_skip %d times, expected once'%len(tbh_callers)
+    assert len(tbh_callers)==1,'battery_hold_skip calls tbl_keepalive %d times, expected once'%len(tbh_callers)
     return hook,decide,keep
 def main():
     parser=argparse.ArgumentParser()
@@ -126,6 +126,6 @@ def main():
     symbols=build_symbols(args.zip.resolve(),args.stock.resolve(),llvm.resolve())
     hook,decide,keep=check(args.zip,args.stock,symbols)
     print('PASS battery hook image: worker BL %#x -> %#x; entry B.W -> hold_hook_keepalive %#x; hook BL -> battery_hold_skip %#x, B.W -> stock_keepalive %#x; '
-          'stock_keepalive replays f0b583b0 and B.W -> %#x; battery_hold_skip is tbh_skip\'s only caller; no other branch (32- or 16-bit) or stored pointer into the path; '
+          'stock_keepalive replays f0b583b0 and B.W -> %#x; battery_hold_skip is tbl_keepalive\'s only caller; no other branch (32- or 16-bit) or stored pointer into the path; '
           'symbols from a rebuild equal to the ZIP'%(CALLER,ENTRY,hook,decide,keep,RESUME))
 if __name__=='__main__':main()

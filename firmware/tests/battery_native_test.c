@@ -14,11 +14,11 @@
 /* ------------------------------------------------------------------ stock model */
 static bool ota,connected=true,bonded=true,have_monitors=true;
 static int replies,reads,awake_calls;static uint8_t last_reply[74];
-typedef struct {uint8_t addr;bool ship;int fail;int good;uint16_t cfg2;} Rec;   /* addr: 0x36 left, 0x76 right; good>0: reads left before fail; cfg2: Config2 */
+typedef struct {uint8_t addr;bool ship;int fail;int good;uint16_t cfg2,soc,vcell;} Rec;   /* addr: 0x36 left, 0x76 right; good>0: reads left before fail; cfg2: Config2; soc, vcell: RepSOC and VCell when nonzero */
 static Rec left={.addr=0x36,.cfg2=0x3640},right={.addr=0x76,.cfg2=0x7640};static Rec *left_p=&left,*right_p=&right;
 static uint8_t log_addr[4];static uint16_t log_reg[4];   /* the last reads, newest at [0] */
 /* A register's value in the model: Config2 is the record's (BlockDis is its bit 0), every other register a pattern. */
-static uint16_t model(const Rec *r,unsigned reg){return reg==0xab?r->cfg2:(uint16_t)(r->addr<<8^reg);}
+static uint16_t model(const Rec *r,unsigned reg){return reg==0xab?r->cfg2:reg==0x06&&r->soc?r->soc:reg==0x1a&&r->vcell?r->vcell:(uint16_t)(r->addr<<8^reg);}
 static char monitors,link_;
 void *nav_monitors(void){return have_monitors?&monitors:NULL;}
 void *nav_link(void *m){assert(m==&monitors);return &link_;}
@@ -39,6 +39,8 @@ int gauge_read_raw(void *dev,unsigned reg,uint16_t *out){
 
 static uint64_t ticks=1000000;static int tick_calls;
 uint64_t gauge_ticks(void){tick_calls++;return ticks;}
+static int charger_type=1,type_calls;
+int gauge_charger_type(void){type_calls++;return charger_type;}
 #include "../src/battery-v1/battery_hold.h"
 static TBHold hold_state;static bool have_hold=true;
 TBHold *lock_hold_any(void){return have_hold?&hold_state:NULL;}
@@ -46,6 +48,15 @@ TBHold *lock_hold_any(void){return have_hold?&hold_state:NULL;}
 #include "../src/battery-v1/battery_native.c"
 
 static int hold_reads;   /* chip reads made by the last hold command */
+static TBAReply limit_cmd(uint8_t target,uint8_t flags,uint32_t request){
+ TBQCommand q={.request=request,.op=TBQ_OP_LIMIT,.target=target,.flags=flags};uint8_t raw[32],wire[74];
+ tbq_encode(raw,&q);tba_carrier(wire,raw,false);int before=replies,rd=reads;
+ assert(battery_native_message(wire,74)&&replies==before+1);
+ hold_reads=reads-rd;assert(target?hold_reads<=2:hold_reads==0);   /* only arming reads, and only Config2 */
+ for(int i=0;i<hold_reads;i++)assert(log_reg[i]==0xab);
+ TBAReply r;assert(tba_uncarrier(last_reply,74,raw,true)&&tba_decode(raw,32,&r)&&r.request==(uint16_t)request&&r.op==TBQ_OP_LIMIT);
+ return r;
+}
 static TBAReply hold_cmd(uint8_t op,uint16_t periods,uint32_t request){
  TBQCommand q={.request=request,.op=op,.periods=periods};uint8_t raw[32],wire[74];
  tbq_encode(raw,&q);tba_carrier(wire,raw,false);int before=replies,rd=reads;
@@ -136,6 +147,40 @@ int main(void){
   left.cfg2|=1;ota=true;r=hold_cmd(TBQ_OP_HOLD,20,0x218);assert(r.result==TBA_R_BLOCKED&&hold_reads==0);ota=false;left.cfg2&=~1u;
   /* A dead clock: HOLD is refused, nothing starts. */
   uint64_t keep=ticks;ticks=0;r=hold_cmd(TBQ_OP_HOLD,20,0x208);assert(r.result==TBA_R_INVALID&&!hold_state.end);ticks=keep;}
- puts("battery native PASS: TBQ routing, both records, all pages, gate refusals without bus access, ship mode, NULL record, failed reads end the page; hold commands, keep-alive decision, release, gate, no hold state, clock, Config2 check (BlockDis, failed read, ship mode, no record)");
+ /* The charge limit end to end (TMG20). Off: the keep-alive decision makes no read and does not ask for the charger
+    type, exactly as TMG19. */
+ {memset(&hold_state,0,sizeof hold_state);left.soc=right.soc=19500;left.vcell=right.vcell=53000;
+  int rd=reads,tc=type_calls;for(int i=0;i<20;i++)assert(feed_both()==0);assert(reads==rd&&type_calls==tc);
+  /* LIMIT 80: Config2 of both chips, OK; then each chip reads Config2 once, then RepSOC and VCell, and is held. */
+  TBAReply r=limit_cmd(80,TBL_F_CASE,0x300);assert(r.result==TBA_R_OK&&r.words[TBL_W_TARGET]==80&&hold_reads==2);
+  rd=reads;assert(feed_both()==2&&reads==rd+6&&type_calls>tc);
+  for(int i=0;i<9;i++)assert(feed_both()==2);assert(reads==rd+6);   /* the next level read comes 10 calls later */
+  assert(feed_both()==2&&reads==rd+10);
+  r=limit_cmd(80,TBL_F_CASE,0x301);assert(r.words[TBL_W_HELD]==7&&r.words[TBL_W_LEVEL_LEFT]==19500&&r.words[TBL_W_SOURCE]==TBL_SOURCE_USB);
+  /* Below the resume threshold on the left: it charges again at its next read, the right stays held. */
+  left.soc=18000;for(int i=0;i<10;i++)feed_both();assert(feed_both()==1&&battery_hold_skip(left_p)==0);
+  /* In the charging case with the case path off: stock charges both sides; with it on, held again. */
+  left.soc=19500;charger_type=2;r=limit_cmd(80,0,0x302);assert(r.result==TBA_R_OK);rd=reads;
+  assert(feed_both()==0&&reads==rd);   /* no reads either */
+  r=limit_cmd(80,TBL_F_CASE,0x303);assert(r.words[TBL_W_SOURCE]==TBL_SOURCE_CASE&&feed_both()==1);   /* the left's last read was 18000 */
+  for(int i=0;i<10;i++)feed_both();assert(feed_both()==2);charger_type=1;
+  /* The level byte for the case: 100 while both are held, the real level otherwise. */
+  assert(tbl_case_level(lock_hold_any(),ticks,80)==100);
+  /* Off from the phone: no Config2 read, stock feeds on the next call. */
+  r=limit_cmd(0,TBL_F_CASE,0x304);assert(r.result==TBA_R_OK&&!r.words[TBL_W_TARGET]&&feed_both()==0&&tbl_case_level(lock_hold_any(),ticks,80)==80);
+  /* A refused phone turns the limit off (any command); the gate refuses before any read. */
+  limit_cmd(80,0,0x305);assert(feed_both()==2);
+  connected=false;rd=reads;assert(ask(0,0,0x306).result==TBA_R_BLOCKED&&reads==rd);connected=true;assert(!hold_state.limit.target&&feed_both()==0);
+  limit_cmd(80,0,0x307);ota=true;r=limit_cmd(85,0,0x308);assert(r.result==TBA_R_BLOCKED&&!hold_state.limit.target);ota=false;
+  /* Arming needs Config2 clear on both chips (UNSAFE otherwise, nothing changes); turning off does not. */
+  r=limit_cmd(80,0,0x309);right.cfg2|=1;r=limit_cmd(75,0,0x30a);assert(r.result==TBA_R_UNSAFE&&hold_state.limit.target==80);
+  r=limit_cmd(0,0,0x30b);assert(r.result==TBA_R_OK&&!hold_state.limit.target);right.cfg2&=~1u;
+  /* A failing read on the work queue: not held, and the next read waits 60 calls. */
+  limit_cmd(80,0,0x30c);ticks+=10*TBH_PERIOD_TICKS;left.fail=-5;rd=reads;assert(battery_hold_skip(left_p)==0);
+  int after=reads;for(int i=0;i<50;i++)assert(battery_hold_skip(left_p)==0);assert(reads==after&&after<=rd+2);left.fail=0;
+  /* No hold state: nothing is read and stock always feeds. */
+  have_hold=false;rd=reads;assert(feed_both()==0&&reads==rd);have_hold=true;
+  left.soc=right.soc=left.vcell=right.vcell=0;memset(&hold_state,0,sizeof hold_state);}
+ puts("battery native PASS: TBQ routing, both records, all pages, gate refusals without bus access, ship mode, NULL record, failed reads end the page; hold commands, keep-alive decision, release, gate, no hold state, clock, Config2 check (BlockDis, failed read, ship mode, no record); limit: no reads while off, arming, level reads every 10 calls, resume, case path, case level byte, off, gate, UNSAFE, read back-off");
  return 0;
 }

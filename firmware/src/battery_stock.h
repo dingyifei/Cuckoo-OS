@@ -1,7 +1,7 @@
 #ifndef TIO_BATTERY_STOCK_H
 #define TIO_BATTERY_STOCK_H
-/* Stock 1.0.6.11 functions the battery readout and the charge hold (battery-v1) call: the MAX17335 gauge driver's read
-   path and the system tick, nothing else. The hold also has one entry trampoline, on the driver's keep-alive
+/* Stock 1.0.6.11 functions the battery readout, the charge hold and the charge limit (battery-v1) call: the MAX17335
+   gauge driver's read path, the system tick and the charger type, nothing else. The hold also has one entry trampoline, on the driver's keep-alive
    (trampolines.S hold_hook_keepalive); it never calls the keep-alive except through that trampoline's stock_keepalive.
    Each name is a link.ld symbol that entered the tree through the rebase table (REVIEWED_UNIVERSE_CHANGES addLinkld in
    tools/rebase_derive.py, addedCode in tests/rebase_independent_test.py). Static evidence only (decomp
@@ -32,4 +32,10 @@ extern int gauge_read_raw(void *dev,unsigned reg,uint16_t *out);
 /* TMG19 charge hold: NuttX clock_systime_ticks, the system tick (100 us) as 64 bits in r0:r1; 0 when the timer is missing.
    No arguments, no lock; the gauge work-queue worker calls it itself. */
 extern uint64_t gauge_ticks(void);
+
+/* TMG20 charge limit: SetChargerType's word (charge block +0x118) through stock's getter: 0 no source, 1 USB, 2 the
+   charging case. No arguments, read under BASEPRI, no lock (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R2). Every insertion
+   stores 1; it becomes 2 only when the case's first frame arrives (about 0.5 to 2.5 s in the case, up to one case poll
+   interval after an AP boot in the case), and stays 2 until the next plug-out. */
+extern int gauge_charger_type(void);
 #endif

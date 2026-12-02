@@ -1,0 +1,56 @@
+#ifndef TIO_BATTERY_LIMIT_H
+#define TIO_BATTERY_LIMIT_H
+/* The automatic charge limit (TMG20; docs/battery-design.md section 9, decomp batt/CHARGE-LIMIT-PROPOSAL.md). Built on
+ * the TMG19 charge hold: when a chip's level reaches the target, its keep-alive is skipped, so the chip blocks its own
+ * charge FET 1.4 s later, exactly as in a manual hold. Nothing here writes to a chip; the limit only removes stock's
+ * keep-alive writes, and every way out gives the next keep-alive back to stock.
+ *
+ * Per chip, every keep-alive call (gauge work-queue thread, tbl_keepalive):
+ * - Off (target 0 or not valid), a full charge asked for, or in the charging case with the case path off: not held.
+ * - Config2 is read once per insertion; BlockDis set or no reply: not held until the next insertion.
+ * - The level (RepSOC) and VCell are read at most every TBL_READ_PERIODS calls (and at once at an insertion), and after a
+ *   failed read not again for TBL_RETRY_PERIODS; a failed read, a level above 100 % or one older than TBL_STALE_PERIODS:
+ *   not held. Reads go through the stock read primitive on the gauge work queue, before that call's keep-alive (decomp
+ *   batt CHARGE-LIMIT-RE-ANSWERS.md R1: no lock or bus semaphore held there).
+ * - VCell under the floor: not held until the next insertion (a gauge reporting a high level for a low cell).
+ * - Otherwise held while the level is at or above the stop threshold, and, once held, until it falls below the resume
+ *   threshold (5 displayed points lower). A new insertion clears the held state and judges against the stop threshold
+ *   again.
+ * The thresholds come from stock's displayed level, 1 + 99 x avg / 0x5f00 (decomp CHARGE-LIMIT-SURVEY.md 2.7): the stop
+ * threshold of target T is the lowest raw RepSOC the glasses show as T.
+ *
+ * The limit is in RAM only (TBLimit inside TBHold, zeroed at every boot): after a restart it is off until the phone
+ * arms it again. There is no time cap; the level is re-read from the chip all the time instead.
+ *
+ * The case: tbl_case_level gives the level byte the glasses report to the charging case: 100 while both chips are
+ * held by the limit (and the case path is on, no full charge asked for, each held flag confirmed by a keep-alive within
+ * TBH_GAP_PERIODS), else the real level. Stock's case stops feeding when the glasses say 100 with the lid closed. */
+#include "battery_hold.h"
+#include "battery_service.h"
+#define TBL_READ_PERIODS 10u       /* a level read every 10 keep-alives (5 s) per chip */
+#define TBL_STALE_PERIODS 20u      /* a level older than 10 s is no level */
+#define TBL_RETRY_PERIODS 60u      /* after a failed read, the next one 30 s later: a failing bus (about 1 s per failed
+                                      read, decomp batt CHARGE-LIMIT-RE-ANSWERS.md R1 2e) stalls the gauge work queue at
+                                      most once per 30 s per chip */
+#define TBL_VCELL_FLOOR_RAW 49280u /* 3850 mV in VCell's 78.125 uV */
+#define TBL_REG_REPSOC 0x006u
+#define TBL_REG_VCELL 0x01au
+/* Raw RepSOC thresholds of a valid nonzero target. stop: the glasses show the target from here up; resume: they show
+ * target - 5 from here up, and a held chip below it charges again. */
+uint16_t tbl_stop_raw(unsigned target);
+uint16_t tbl_resume_raw(unsigned target);
+/* Work-queue thread, once per keep-alive call: the TMG19 manual hold and then the limit. source: TBL_SOURCE_* as stock
+ * knows it now; read: the stock read path (only ever reads). True: skip this keep-alive. */
+bool tbl_keepalive(TBHold *h,int chip,uint64_t now,unsigned source,TBARead read,void *ctx);
+/* The limit's own decision for one chip (tbl_keepalive calls it after the manual hold's step). */
+bool tbl_step(TBHold *h,int chip,uint64_t now,bool fresh,unsigned source,TBARead read,void *ctx);
+/* The level byte for the case (any thread; reads only). real: the displayed level stock would send. */
+uint8_t tbl_case_level(const TBHold *h,uint64_t now,uint8_t real);
+/* Any thread: turns the limit off (target 0). */
+void tbl_disarm(TBHold *h);
+/* Answers one TBQ: LIMIT (UI thread). h NULL: BLOCKED. Refused by the gate: the limit is turned off and the reply is
+ * BLOCKED. A target other than 0 when `safe` is false (a chip's Config2 shows BlockDis or was not read): UNSAFE, nothing
+ * changes. Otherwise the target and the case flag are set, a full charge is asked for or cancelled, and the reply
+ * carries the TBL_W_* status. */
+void tbl_service(const TBQCommand *q,bool allowed,bool safe,TBHold *h,uint64_t now,TBAReply *r);
+#endif

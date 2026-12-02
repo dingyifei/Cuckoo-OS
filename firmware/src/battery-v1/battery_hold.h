@@ -35,6 +35,27 @@
  * has a new, zeroed TBHold. Even so, nothing relies on that alone: a deadline or last-call tick left from an earlier run
  * fails the self-bounding tests above at the first keep-alive and ends the hold (battery_hold_test.c, stale state). */
 #include "battery_codec.h"
+/* The charge limit's state (TMG20, battery_limit.h), kept inside the TBHold so it shares its home and its zeroing at
+ * every boot. The UI thread writes target, case_on and fo_req (whole aligned words); every other field belongs to the
+ * work-queue thread (battery_limit.c tbl_step), which only reads those three. */
+typedef struct {
+ volatile uint32_t target;       /* UI: 0 (off) or a valid displayed target; anything else is read as off */
+ volatile uint32_t case_on;      /* UI: nonzero = the limit applies in the charging case too */
+ volatile uint32_t fo_req;       /* UI: changes at every full-charge request (odd) or cancel (even); 0 = none ever */
+ volatile uint32_t fo_seen[2];   /* the fo_req value each chip last took up */
+ volatile uint32_t level_at[2];  /* tick of the chip's last good level read */
+ volatile uint32_t next_read[2]; /* tick the next level read is due; 0 = at once (an insertion) */
+ volatile uint16_t level[2];     /* raw RepSOC (1/256 %) of that read */
+ volatile uint16_t vcell[2];     /* raw VCell (78.125 uV) of that read */
+ volatile uint8_t level_ok[2];   /* the last read succeeded and was in range */
+ volatile uint8_t held[2];       /* this chip's keep-alive is skipped by the limit */
+ volatile uint8_t why[2];        /* TBL_WHY_* of the last decision */
+ volatile uint8_t checked[2];    /* Config2 read this insertion */
+ volatile uint8_t sticky[2];     /* TBL_WHY_UNSAFE or TBL_WHY_LOW_VCELL until the next insertion; 0 = none */
+ volatile uint8_t fo_active[2];  /* a full charge is in force for this chip */
+ volatile uint8_t fo_ran[2];     /* ... and this insertion has started with it in force */
+ volatile uint8_t source;        /* TBL_SOURCE_* as the work queue last saw it */
+} TBLimit;
 typedef struct {
  volatile uint32_t end;        /* deadline, low 32 bits of the 100 us tick; 0 = no hold */
  volatile uint32_t last[2];    /* tick of the chip's previous keep-alive call; 0 = none seen */
@@ -42,10 +63,14 @@ typedef struct {
  volatile uint32_t spent[2];   /* keep-alive calls skipped in this run of keep-alives, over all holds (work queue only) */
  volatile uint32_t budget;     /* most skips per chip for this hold (its periods); written by the UI thread before `end` */
  volatile uint8_t reason;      /* TBH_END_*: why the last hold ended */
+ TBLimit limit;                /* TMG20 charge limit */
 } TBHold;
 /* Work-queue thread, once per keep-alive call. chip 0 left, 1 right, anything else a record that is neither (ends the
  * hold). now: the 64-bit tick (0 = no clock: ends the hold). True: skip this keep-alive. */
 bool tbh_skip(TBHold *h,int chip,uint64_t now);
+/* The same, also telling whether this call starts a new run of keep-alives for the chip (no call for more than
+ * TBH_GAP_PERIODS before it: an insertion, or a stalled queue). *fresh is true for an unknown record and a 0 clock. */
+bool tbh_step(TBHold *h,int chip,uint64_t now,bool *fresh);
 /* UI thread. Starts a hold of `periods` (1..TBH_CAP_PERIODS) from now. 0: started. -1: bad arguments or no clock.
  * -2: a hold is already running (it is not extended or replaced: RELEASE first), or a chip has used this run's
  * TBH_CAP_PERIODS skips. Nothing changes unless 0. */

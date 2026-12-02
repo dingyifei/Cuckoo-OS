@@ -11,12 +11,15 @@ static uint32_t ticks_left(uint32_t end,uint64_t now64){
 }
 bool tbh_active(const TBHold *h,uint64_t now){return h&&ticks_left(h->end,now)>0;}
 void tbh_end(TBHold *h,uint8_t reason){if(h&&h->end){h->end=0;h->reason=reason;}}
-bool tbh_skip(TBHold *h,int chip,uint64_t now64){
+bool tbh_skip(TBHold *h,int chip,uint64_t now64){bool fresh;return tbh_step(h,chip,now64,&fresh);}
+bool tbh_step(TBHold *h,int chip,uint64_t now64,bool *fresh_out){
+ *fresh_out=true;
  if(!h)return false;
  if(chip!=0&&chip!=1){tbh_end(h,TBH_END_RECORD);return false;}
  uint32_t now=(uint32_t)now64,prev=h->last[chip],gap=now-prev;
  h->last[chip]=now?now:1u;                     /* 0 means "none seen" */
  bool fresh=!prev||!now64||gap>GAP_TICKS;      /* fed again after a pause (or a clock step back): a new run of keep-alives */
+ *fresh_out=fresh;
  if(fresh)h->spent[chip]=0;
  uint32_t end=h->end;
  if(!end)return false;

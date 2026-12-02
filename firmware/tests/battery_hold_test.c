@@ -31,7 +31,8 @@ int main(void){
   memcpy(b,raw,32);b[6]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));                    /* a hold names no chip */
   memcpy(b,raw,32);b[7]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));
   memcpy(b,raw,32);b[14]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));
-  memcpy(b,raw,32);b[5]=4;crc_fix(b);assert(!tbq_decode(b,32,&d));}                   /* no op 4 */
+  memcpy(b,raw,32);b[5]=5;crc_fix(b);assert(!tbq_decode(b,32,&d));                    /* no op 5 */
+  memcpy(b,raw,32);b[5]=TBQ_OP_LIMIT;crc_fix(b);assert(!tbq_decode(b,32,&d));}         /* a HOLD's bytes are no LIMIT (target 20) */
  {TBQCommand q={.request=3,.op=TBQ_OP_RELEASE};tbq_encode(raw,&q);assert(tbq_decode(raw,32,&d)&&d.op==TBQ_OP_RELEASE);
   uint8_t b[32];memcpy(b,raw,32);b[12]=5;crc_fix(b);assert(!tbq_decode(b,32,&d));}
  /* Hold replies: all six words or none; sane values only. */

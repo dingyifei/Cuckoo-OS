@@ -20,8 +20,11 @@ static void w32(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v
 static void w16(uint8_t *p,uint16_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
 uint32_t tba_crc(const uint8_t *p,size_t n){uint32_t c=~0u;for(size_t i=0;i<n;i++){c^=p[i];for(unsigned b=0;b<8;b++)c=(c>>1)^(0xedb88320u&(0u-(c&1)));}return ~c;}
 uint8_t tba_slots(unsigned page){uint8_t m=0;if(page<TBA_PAGES)for(unsigned i=0;i<TBA_WORDS;i++)if(tba_regs[page][i]!=TBA_NONE)m|=(uint8_t)(1u<<i);return m;}
+bool tbl_target_valid(unsigned t){return !t||(t>=TBL_TARGET_MIN&&t<=TBL_TARGET_MAX&&(t-TBL_TARGET_MIN)%TBL_TARGET_STEP==0);}
 void tbq_encode(uint8_t *p,const TBQCommand *q){
- memset(p,0,32);memcpy(p,"TBQ1",4);p[4]=1;p[5]=q->op;p[6]=q->chip;p[7]=q->page;w32(p+8,q->request);w16(p+12,q->periods);w32(p+28,tba_crc(p,28));
+ memset(p,0,32);memcpy(p,"TBQ1",4);p[4]=1;p[5]=q->op;p[6]=q->chip;p[7]=q->page;w32(p+8,q->request);
+ if(q->op==TBQ_OP_LIMIT){p[12]=q->target;p[13]=q->flags;}else w16(p+12,q->periods);
+ w32(p+28,tba_crc(p,28));
 }
 bool tbq_decode(const uint8_t *p,size_t n,TBQCommand *q){
  if(!p||!q||n!=32||memcmp(p,"TBQ1",4)||p[4]!=1||!u16(p+8)||u32(p+28)!=tba_crc(p,28))return false;   // the reply echoes the low 16 bits, so they are nonzero
@@ -29,8 +32,10 @@ bool tbq_decode(const uint8_t *p,size_t n,TBQCommand *q){
  if(op==TBQ_OP_READ_PAGE){if(p[6]>=TBA_CHIPS||p[7]>=TBA_PAGES||periods)return false;}
  else if(op==TBQ_OP_HOLD){if(p[6]||p[7]||!periods||periods>TBH_CAP_PERIODS)return false;}
  else if(op==TBQ_OP_RELEASE){if(p[6]||p[7]||periods)return false;}
+ else if(op==TBQ_OP_LIMIT){if(p[6]||p[7]||!tbl_target_valid(p[12])||p[13]&~TBL_F_ALL||(p[13]&TBL_F_FULL_SET&&p[13]&TBL_F_FULL_CLEAR))return false;}
  else return false;
  for(unsigned i=14;i<28;i++)if(p[i])return false;
+ if(op==TBQ_OP_LIMIT){*q=(TBQCommand){.request=u32(p+8),.op=op,.target=p[12],.flags=p[13]};return true;}
  *q=(TBQCommand){.request=u32(p+8),.periods=periods,.op=op,.chip=p[6],.page=p[7]};return true;
 }
 void tba_encode(uint8_t *p,const TBAReply *q){
@@ -44,12 +49,18 @@ bool tba_decode(const uint8_t *p,size_t n,TBAReply *q){
  if(op==0){if(valid&~tba_slots(p[7]))return false;}   // a page: a valid bit only on a slot that names a register
  else if(op==TBQ_OP_HOLD||op==TBQ_OP_RELEASE){       // a hold reply: chip 0, page 0, all six status words or none
   if(p[6]||p[7]||(p[5]==TBA_R_OK?valid!=TBH_VALID:valid!=0))return false;
+ }else if(op==TBQ_OP_LIMIT){                          // a limit reply: chip 0, page 0, all eight status words or none
+  if(p[6]||p[7]||(p[5]==TBA_R_OK?valid!=TBL_VALID:valid!=0))return false;
  }else return false;
  if(p[5]!=TBA_R_OK&&valid)return false;             // a refused reply carries no value
- if(p[5]==TBA_R_UNSAFE&&op!=TBQ_OP_HOLD)return false;   // UNSAFE answers only a HOLD
+ if(p[5]==TBA_R_UNSAFE&&op!=TBQ_OP_HOLD&&op!=TBQ_OP_LIMIT)return false;   // UNSAFE answers only a HOLD or a LIMIT
  TBAReply r={.request=u16(p+8),.result=p[5],.chip=p[6],.page=p[7],.valid=valid,.op=op};
  for(unsigned i=0;i<TBA_WORDS;i++){r.words[i]=u16(p+12+2*i);if(!(valid>>i&1)&&r.words[i])return false;}   // an unread word is 0
- if(op&&valid&&(r.words[TBH_W_ACTIVE]>1||r.words[TBH_W_LEFT_PERIODS]>TBH_CAP_PERIODS||r.words[TBH_W_REASON]>TBH_END_LAST||
+ if(op==TBQ_OP_LIMIT&&valid){const uint16_t *w=r.words;
+  if(!tbl_target_valid(w[TBL_W_TARGET])||w[TBL_W_FLAGS]>3||w[TBL_W_HELD]>7||w[TBL_W_WHY_LEFT]>TBL_WHY_LAST||w[TBL_W_WHY_RIGHT]>TBL_WHY_LAST||w[TBL_W_SOURCE]>TBL_SOURCE_CASE)return false;
+  for(unsigned i=TBL_W_LEVEL_LEFT;i<=TBL_W_LEVEL_RIGHT;i++)if(w[i]>TBL_LEVEL_MAX&&w[i]!=TBL_LEVEL_NONE)return false;
+ }
+ if((op==TBQ_OP_HOLD||op==TBQ_OP_RELEASE)&&valid&&(r.words[TBH_W_ACTIVE]>1||r.words[TBH_W_LEFT_PERIODS]>TBH_CAP_PERIODS||r.words[TBH_W_REASON]>TBH_END_LAST||
                r.words[TBH_W_CAP]!=TBH_CAP_PERIODS||(!r.words[TBH_W_ACTIVE]&&r.words[TBH_W_LEFT_PERIODS])))return false;
  *q=r;return true;
 }

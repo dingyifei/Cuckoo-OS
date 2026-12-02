@@ -350,6 +350,10 @@
      "gauge_ticks": {
       "old": "0x10485c5d",
       "new": "0x104a73ed"
+     },
+     "gauge_charger_type": {
+      "old": "0x1071b469",
+      "new": "0x107905bd"
      }
     },
     "addEdits": {
@@ -16009,6 +16013,114 @@
      "grown": [
       "site 0x101cd818: fwd: no window with one old hit; back 20: old 1 new 0, refused"
      ],
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "gauge_charger_type",
+   "old": "0x1071b469",
+   "new": "0x107905bd",
+   "delta": 479572,
+   "verdict": "changed",
+   "checks": [
+    "call",
+    "body",
+    "align"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "30 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "3 hits of the 24-byte pattern built from the new image",
+    "pairRule": {
+     "agreeing": [
+      "call",
+      "body",
+      "align"
+     ],
+     "locating": [
+      "call",
+      "body"
+     ],
+     "holds": true
+    },
+    "sig": {
+     "hits": 3,
+     "at": [
+      "0x107905bc",
+      "0x1079064c",
+      "0x1079067c"
+     ],
+     "note": "old pattern not unique (3 hits in the old image: 0x1071b468, 0x1071b4f8, 0x1071b528)",
+     "state": "none"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 2,
+     "window": "64 bytes"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 42,
+     "oldHits": "1: 0x1071b468",
+     "newHits": "1: 0x107905bc",
+     "evidence": "T1 42 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x107905bc"
+    },
+    "align": {
+     "anchors": "0x1071b0b8->0x10790218 (fixed), 0x1071b4f8->0x1079064c (fixed)",
+     "block": 51,
+     "before": 0,
+     "after": 50,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 51 tokens (0 before x, 50 after), once in each span; anchors 0x1071b0b8->0x10790218 (fixed), 0x1071b4f8->0x1079064c (fixed)",
+     "state": "agree",
+     "answer": "0x107905bc"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x1071b0b8->0x10790218 (fixed), 0x1071b4f8->0x1079064c (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "none",
+     "walked": "62 of 64 bytes",
+     "good": [],
+     "bad": []
+    },
+    "call": {
+     "votes": "4 of 4 paired votes for 0x107905bc (1 by G)",
+     "paired": 4,
+     "sites": 5,
+     "tried": 5,
+     "grown": [
+      "site 0x1071ba16: grown: fwd 12, old 1 new 1 at 0x10790aee, confirmed by 16; back 20: old 1 new 0, refused",
+      "site 0x1071bf12: fwd 12: old 1 new 0, refused; back 20: old 1 new 0, refused"
+     ],
+     "state": "agree",
+     "answer": "0x107905bc"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
      "state": "none"
     }
    }

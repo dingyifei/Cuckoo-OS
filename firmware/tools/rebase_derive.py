@@ -820,7 +820,11 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # TMG19 charge hold (decomp batt/HOLD-BUILD-PROPOSAL.md 2a): NuttX clock_systime_ticks, the 64-bit
                       # 100 us tick (clock() is a 3-instruction wrapper of it in both images; the gauge keep-alive
                       # worker calls it in 1.0.6.11)
-                      'gauge_ticks': {'old': '0x10485c5d', 'new': '0x104a73ed'}},
+                      'gauge_ticks': {'old': '0x10485c5d', 'new': '0x104a73ed'},
+                      # TMG20 charge limit (decomp batt/CHARGE-LIMIT-RE-ANSWERS.md R2): stock's charger-type getter
+                      # (push {r4,r5,r7,lr}; BASEPRI 0x80; ldr.w r5,[charge block,#0x118]; return r5). The old value is
+                      # the one even hit of the new getter's 44 bytes, BL displacements masked, in the old image
+                      'gauge_charger_type': {'old': '0x1071b469', 'new': '0x107905bd'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal

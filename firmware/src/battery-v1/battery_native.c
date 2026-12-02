@@ -1,10 +1,11 @@
-/* Battery readout and charge hold: the stock bindings (docs/battery-design.md). One TBQ: command reads one page of
- * registers from one MAX17335, or starts or ends a charge hold, and answers at once on the UI thread
+/* Battery readout, charge hold and charge limit: the stock bindings (docs/battery-design.md). One TBQ: command reads one
+ * page of registers from one MAX17335, starts or ends a charge hold, or sets the charge limit, and answers at once on the
+ * UI thread
  * (LauncherThreadMsgHandler, through tgr_native_message). The readout reads only, on request only. The hold's state
  * lives in the PIN lock's heap state (lock_hold_any; the module has no .data or .bss); the gauge work queue reaches it
  * through battery_hold_skip, called by hold_hook_keepalive (trampolines.S) at every keep-alive. */
 #include "battery_service.h"
-#include "battery_hold.h"
+#include "battery_limit.h"
 #include "../battery_stock.h"
 #include <stddef.h>
 extern void *nav_monitors(void),*nav_link(void *),*fm_system(void *);
@@ -30,27 +31,33 @@ bool battery_native_message(const uint8_t *data,unsigned bytes){
  uint8_t raw[32];if(!tba_uncarrier(data,bytes,raw,false))return false;
  TBQCommand q;if(!tbq_decode(raw,sizeof raw,&q))return true;
  bool allowed=tba_allowed();TBAReply r;
- if(q.op==TBQ_OP_READ_PAGE){
-  if(!allowed)tbh_end(lock_hold_any(),TBH_END_GATE);   /* a phone that fails the gate ends any hold */
-  tba_service(&q,allowed,tba_read,NULL,&r);
- }else{
-  /* A HOLD needs both chips' Config2 read with BlockDis clear (battery_hold.h). Read only when the gate allows it, and
-     the right chip only when the left one passed: the same read path as the readout, no write. */
+ /* A phone that fails the gate ends any hold and turns the limit off: both only ever give charging back to stock. */
+ if(!allowed){TBHold *h=lock_hold_any();tbh_end(h,TBH_END_GATE);tbl_disarm(h);}
+ if(q.op==TBQ_OP_READ_PAGE)tba_service(&q,allowed,tba_read,NULL,&r);
+ else{
+  /* A HOLD, and a LIMIT that arms, need both chips' Config2 read with BlockDis clear (battery_hold.h). Read only when the
+     gate allows it, and the right chip only when the left one passed: the same read path as the readout, no write. */
   bool safe=false;
-  if(q.op==TBQ_OP_HOLD&&allowed){
+  if(allowed&&(q.op==TBQ_OP_HOLD||(q.op==TBQ_OP_LIMIT&&q.target))){
    uint16_t v=0;int rc=tba_read(NULL,0,TBH_CONFIG2,&v);safe=tbh_config2_safe(rc,v);
    if(safe){v=0;rc=tba_read(NULL,1,TBH_CONFIG2,&v);safe=tbh_config2_safe(rc,v);}
   }
-  tbh_service(&q,allowed,safe,lock_hold_any(),gauge_ticks(),&r);
+  if(q.op==TBQ_OP_LIMIT)tbl_service(&q,allowed,safe,lock_hold_any(),gauge_ticks(),&r);
+  else tbh_service(&q,allowed,safe,lock_hold_any(),gauge_ticks(),&r);
  }
  uint8_t out[74];tba_encode(raw,&r);tba_carrier(out,raw,true);(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);
  return true;
 }
 /* The keep-alive decision (gauge work-queue thread, from hold_hook_keepalive). Nonzero: skip stock's keep-alive this
  * time. Zero (stock runs) when there is no hold state, when the record is neither chip's, and on every way out of a
- * hold (battery_hold.h). No lock, no wait, no bus access. */
+ * manual hold (battery_hold.h) or the limit (battery_limit.h). No lock and no wait. Bus access only while the limit is
+ * armed: Config2 once per insertion, RepSOC and VCell every 10 calls per chip (30 s after a failed read), through the
+ * same read path as the readout; at the BL into this hook the worker holds no lock, bus semaphore or raised BASEPRI
+ * (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R1 2a). The charger type is asked for only while the limit is armed. */
+static unsigned source_now(void){int t=gauge_charger_type();return t==1?TBL_SOURCE_USB:t==2?TBL_SOURCE_CASE:TBL_SOURCE_NONE;}
 int battery_hold_skip(void *dev){
  TBHold *h=lock_hold_any();if(!h)return 0;
  int chip=!dev?-1:dev==gauge_dev_left()?0:dev==gauge_dev_right()?1:-1;
- return tbh_skip(h,chip,gauge_ticks())?1:0;
+ unsigned source=h->limit.target?source_now():TBL_SOURCE_NONE;
+ return tbl_keepalive(h,chip,gauge_ticks(),source,tba_read,NULL)?1:0;
 }
