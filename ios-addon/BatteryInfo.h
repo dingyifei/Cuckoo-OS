@@ -72,7 +72,9 @@ BOOL TIOBatteryLimitCapsSupported(uint32_t caps);
 #define TIOBatteryLimitChoiceCount 9
 extern const uint8_t TIOBatteryLimitChoices[TIOBatteryLimitChoiceCount];
 #define TIOBatteryLimitOff 100u
-#define TIOBatteryLimitDefault 80u
+/* The setting before the owner chooses one: 100 (off). The one place the default lives; 80 would arm the limit on the
+ * first connect (manager, 2026-12-02: off until the owner switches it on, unless the owner says otherwise). */
+#define TIOBatteryLimitDefault TIOBatteryLimitOff
 /* The target byte of a LIMIT for a displayed choice: 0 for 100 (off) and for anything that is not a choice. */
 uint8_t TIOBatteryLimitWireTarget(unsigned shown);
 /* The level the glasses show for a raw RepSOC (stock: 1 + 99 x raw / 0x5f00, 100 from 0x5f00 up). */

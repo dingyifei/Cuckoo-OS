@@ -210,14 +210,16 @@ static void Limit(void){@autoreleasepool{
  assert(!TIOBatteryLimitWireTarget(100)&&!TIOBatteryLimitWireTarget(82)&&!TIOBatteryLimitWireTarget(55)&&!TIOBatteryLimitWireTarget(0)&&!TIOBatteryLimitWireTarget(1000));
  /* The level the glasses show, from the stock formula: 80 from 19407 (75.8 % chip), 100 from 0x5f00 (95 % chip). */
  assert(TIOBatteryShownLevel(19407)==80&&TIOBatteryShownLevel(19406)==79&&TIOBatteryShownLevel(0x5f00)==100&&TIOBatteryShownLevel(0x5eff)==99&&TIOBatteryShownLevel(0)==1);
- /* The phone's setting: 80 and "also in the case" until changed; only a choice is stored; damage reads as the default. */
+ /* The phone's setting: off and "also in the case" until changed; only a choice is stored; damage reads as the default. */
  {NSString *suite=@"org.turboio.addon.battery.test";[[NSUserDefaults new] removePersistentDomainForName:suite];NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];
-  TIOChargeLimitSetting *st=[[TIOChargeLimitSetting alloc]initWithDefaults:d];assert(st.shown==80&&st.inCase);
-  TBQCommand q=[st commandWithFull:0];assert(q.op==TBQ_OP_LIMIT&&q.target==80&&q.flags==TBL_F_CASE);
+  TIOChargeLimitSetting *st=[[TIOChargeLimitSetting alloc]initWithDefaults:d];assert(st.shown==TIOBatteryLimitDefault&&st.inCase);
+  /* Off until the owner chooses: the first connect sends "off". */
+  TBQCommand q=[st commandWithFull:0];assert(TIOBatteryLimitDefault==TIOBatteryLimitOff&&q.op==TBQ_OP_LIMIT&&!q.target&&q.flags==TBL_F_CASE);
+  st.shown=80;q=[st commandWithFull:0];assert(q.target==80&&q.flags==TBL_F_CASE);
   st.shown=65;st.inCase=NO;assert(st.shown==65&&!st.inCase);st.shown=82;assert(st.shown==65);
   q=[st commandWithFull:1];assert(q.target==65&&q.flags==TBL_F_FULL_SET);q=[st commandWithFull:-1];assert(q.flags==TBL_F_FULL_CLEAR);
   st.shown=100;q=[st commandWithFull:0];assert(!q.target);
-  [d setObject:@"80" forKey:@"chargeLimitShown"];assert(st.shown==80);[d setObject:@77 forKey:@"chargeLimitShown"];assert(st.shown==80);
+  [d setObject:@"80" forKey:@"chargeLimitShown"];assert(st.shown==TIOBatteryLimitDefault);[d setObject:@77 forKey:@"chargeLimitShown"];assert(st.shown==TIOBatteryLimitDefault);
   [[NSUserDefaults new] removePersistentDomainForName:suite];}
  /* LIMIT through the firmware's own service: one command, OK, the glasses' state and the status words. */
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;__block unsigned ended=0,endedOp=0,endedArg=0;f.link.holdEnded=^(uint8_t op,uint16_t arg,unsigned result,const uint16_t *words){ended++;endedOp=op;endedArg=arg;assert(result==TBA_R_OK&&words&&words[TBL_W_TARGET]==80);};

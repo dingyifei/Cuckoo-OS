@@ -413,7 +413,7 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
  }];weak=link;
  TIOBatteryUI *c=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.showRaw=!holding&&!limit;c.fixedTime=@"12:00:00";
  /* The preview's own setting, in a suite it clears, so a screenshot never depends on what the device has stored. */
- if(limit){NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.battery.preview"];[d removeObjectForKey:@"chargeLimitShown"];[d removeObjectForKey:@"chargeLimitInCase"];c.setting=[[TIOChargeLimitSetting alloc]initWithDefaults:d];}
+ if(limit){NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.battery.preview"];[d removeObjectForKey:@"chargeLimitShown"];[d removeObjectForKey:@"chargeLimitInCase"];c.setting=[[TIOChargeLimitSetting alloc]initWithDefaults:d];c.setting.shown=80;}   /* the owner chose 80 */
  if([fixture isEqual:@"recording"]){   /* the log recording, one sample taken; a long interval keeps the count fixed */
   TIOBatteryRecorder *rec=[[TIOBatteryRecorder alloc]initWithLink:link directory:[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"preview-battery-log"] isDirectory:YES] clock:nil];
   __weak TIOBatteryRecorder *wr=rec;rec.changed=^{[NSNotificationCenter.defaultCenter postNotificationName:TIOBatteryLogChanged object:wr];};
