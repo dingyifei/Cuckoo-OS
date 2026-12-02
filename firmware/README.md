@@ -219,16 +219,16 @@ Run `bash scripts/turbo-gate.sh --firmware-only` for the firmware checks alone. 
 
 1. `toolchain`: `toolchain/run.sh --ensure`. It builds the image if it is missing and checks it against the pin. The report records the image's tag and ID (`toolchainImage`). Without Docker, or with no image and no network, the gate fails here.
 2. `fw-rebase`: `rebase_apply.py --check`.
-3. `fw-layout`: the stock-layout proof, `tools/check_layout.py` (no raw stock offset in built code) and its self-test, the host drivers, the independent rebase check, `stock_abi_test`, `stock_base_test`, `tools/check_kept.py`, `tools/check_cjk.py`, the stock name and grid label tests, and the tile model.
-4. `fw-build`: a plain build of the tree, then `tests/sensors_light_off_link_test.py` and `tests/battery_readonly_test.py`, all in the container. With `--tree-zip ZIP` it compiles only and uses the given ZIP.
+3. `fw-layout`: `tests/layout_steps.py`, one table of steps: the stock-layout proof, `tools/check_layout.py` (no raw stock offset in built code) and its self-test, the host drivers, the independent rebase check, `stock_abi_test`, `stock_base_test`, `tools/check_kept.py`, `tools/check_cjk.py`, the stock name and grid label tests, and the tile model. It writes `fw-layout/report.json`.
+4. `fw-build`: a plain build of the tree into `fw-build/`, then `tests/sensors_light_off_link_test.py` and `tests/battery_readonly_test.py`, all in the container. With `--tree-zip ZIP` it compiles only and uses the given ZIP.
 5. `fw-audit`: `build.py --audit` of the tree ZIP.
-6. `fw-tests`: `test.py --firmware-only`.
+6. `fw-tests`: `test.py --firmware-only`. It skips the `layout_steps.py` steps that `fw-layout` passed (`--layout-steps-done`), and `battery_hook_image_test.py` reads the `fw-build/` build (`--tree-build`) instead of building the tree again. With `--tree-zip` it still builds the tree itself.
 7. `fw-reproduce`: rebuilds the newest `fw/tmgN` tag merged into HEAD with that tag's own `build.py` and pins, in the image with the LLVM version the tag pins. The report records that image too (`fwReproduceImage`).
 8. `source-audit`.
 
 A pass ends with `GATE PASS (firmware-only, plain build)`. Run it without `--tree-zip`.
 
-The full gate (`bash scripts/turbo-gate.sh`, see [AGENTS.md](../AGENTS.md)) runs `fw-layout`, and `toolchain` before `test`, but none of the other firmware-only stages. It builds the phone addon, checks the pins and runs the phone `test.py`, whose `battery_hook_image_test.py` rebuilds the tree in the container. It looks the tree's ZIP up in `releases.json`, so a release that carries this ZIP must be listed there.
+The full gate (`bash scripts/turbo-gate.sh`, see [AGENTS.md](../AGENTS.md)) runs `fw-layout`, then `toolchain` and `fw-tree-pin` before `test`, but none of the other firmware-only stages. `fw-tree-pin` builds the tree once in the container, into `fw-build/`, and requires that build to be the tree's pinned release ZIP byte for byte. The gate also builds the phone addon, checks the pins and runs the phone `test.py`, which skips the steps `fw-layout` passed and reads the `fw-tree-pin` build. It looks the tree's ZIP up in `releases.json`, so a release that carries this ZIP must be listed there. A direct `test.py` run, without those two flags, runs every step and builds the tree itself.
 
 ## Reproduce an earlier release
 

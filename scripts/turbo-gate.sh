@@ -116,7 +116,9 @@ STOCK=$(python3 -I "$REPO/firmware/build.py" --show stock-zip --inputs "$TURBO_I
 TCRUN=$REPO/firmware/toolchain/run.sh
 TC=/opt/llvm/bin
 in_toolchain() { bash "$TCRUN" --ro "$STOCK" --rw "$GATE" -- "$@"; }
-rm -rf "$GATE/tree-build"
+# The tree is built at most once per run, into $GATE/fw-build (fw-tree-pin, or fw-build with --firmware-only); a build
+# left by an earlier run is never reused. tree-build is where older gates built an emulator-only tree.
+rm -rf "$GATE/fw-build" "$GATE/tree-build"
 # The external configuration is the only source of packaging inputs. The firmware-only gate reads none of it.
 # TURBO_APP1021 (the stock 1.0.21/1 Runner.app, a read-only test input) may also come from the environment; the
 # stages that need the real app (test, package-test, host1021) require it.
@@ -194,17 +196,13 @@ build_tree_zip() {
   [[ ${#zips[@]} == 1 ]] || { echo "expected exactly one StrixOS-*.zip in $out" >&2; return 1; }
   printf '%s\n' "${zips[0]}"
 }
-# The ZIP built from the current firmware tree (RELEASE, build-inputs.json), for test.py's tree audit.
-# An emulator-only tree has no phone release and no pinned ZIP: it is built once, into $GATE/tree-build, and reused
-# by the stages after it (the directory is cleared at the start of every run). Any other tree is its pinned release ZIP.
+# The ZIP of the current firmware tree (RELEASE, build-inputs.json), for test.py's tree audit: its pinned release ZIP.
+# An emulator-only tree has no phone release and no pinned ZIP: its ZIP is this run's build in $GATE/fw-build
+# (fw-tree-pin builds it before any stage asks).
 tree_zip() {
-  local zips=() file
-  for file in "$GATE"/tree-build/StrixOS-*.zip; do [[ -f $file ]] && zips+=("$file"); done
-  if [[ ${#zips[@]} == 1 ]]; then printf '%s\n' "${zips[0]}"; return 0; fi
-  local emu
+  local emu release
   emu=$(python3 -I "$REPO/firmware/build.py" --show emu-only) || return 1
-  if [[ $emu == true ]]; then build_tree_zip "$GATE/tree-build"; return; fi
-  local release
+  if [[ $emu == true ]]; then fw_tree_zip; return; fi
   release=$(python3 -I "$PINS" --tree-release) || return 1
   python3 -I "$PINS" --resolve "$release" --inputs "$TURBO_INPUTS"
 }
@@ -238,13 +236,26 @@ stock_package_zip() {
   label=$(stock_package_label "$1") || return 1
   [[ -z $label ]] || python3 -I "$PINS" --resolve "$1" --package "$label" --inputs "$TURBO_INPUTS"
 }
+# The tree built once, in the container, into $GATE/fw-build: a plain build (which asserts every pin) that must be the
+# tree's ZIP byte for byte, its pinned release ZIP (an emulator-only tree has none: the build is its ZIP). test.py reads
+# this build (--tree-build) instead of building the tree again for battery_hook_image_test.py.
+fw_tree_pin_stage() {
+  local built tree emu
+  built=$(build_tree_zip "$GATE/fw-build") || return 1
+  emu=$(python3 -I "$REPO/firmware/build.py" --show emu-only) || return 1
+  tree=$(tree_zip) || return 1
+  cmp "$built" "$tree" || { echo "the tree builds $(basename "$built"), which is not the tree ZIP $tree" >&2; return 1; }
+  if [[ $emu == true ]]; then echo 'emulator-only tree: no pinned release ZIP; the build is the tree ZIP'; fi
+  printf 'tree build %s\nequals %s\nsha256 %s\n' "$built" "$tree" "$(shasum -a 256 "$built" | cut -d' ' -f1)"
+}
 # The release groups of test.py: pins, archive, directory, gate, the recorded 1.0.21 flash sequence, feed, wizard and
 # full-host groups, compiled with the release's TIO_RELEASE define against its own ZIP and stock base.
 # flash-packages runs both packages of the release (TMG20 and stock 1.0.6.11) through the gate.
 RELEASE_GROUPS=pins,archive,directory,flash,flash-sequence-1021,flash-packages,feed,feed-restart,wizard,tmg4-wizard,ios1021-full-guard,ios1021-full-edge,phone-ota-gate,firmware-export
 # One full test.py run for the first release (it includes every release group and the real 1.0.21 app's groups), then
 # the release groups alone for each other release, so no group runs twice for the same release. With one release
-# (C30) that is the full run only.
+# (C30) that is the full run only. test.py skips the layout steps fw-layout passed (--layout-steps-done) and reads the
+# tree build of fw-tree-pin (--tree-build).
 test_stage() {
   require_app1021
   local tree name zip stock names first
@@ -259,10 +270,12 @@ test_stage() {
     stock_args=()
     [[ -z $stock ]] || stock_args=(--stock-package "$stock")
     if [[ $name == "$first" ]]; then
-      python3 test.py --release "$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${stock_args[@]+"${stock_args[@]}"}
+      python3 test.py --release "$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${stock_args[@]+"${stock_args[@]}"} \
+        --layout-steps-done "$GATE/fw-layout/report.json" --tree-build "$GATE/fw-build"
     else
       rm -rf "build/tests-$name"
-      python3 test.py --release "$name" --out "build/tests-$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${stock_args[@]+"${stock_args[@]}"} --only "$RELEASE_GROUPS"
+      python3 test.py --release "$name" --out "build/tests-$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${stock_args[@]+"${stock_args[@]}"} --only "$RELEASE_GROUPS" \
+        --layout-steps-done "$GATE/fw-layout/report.json" --tree-build "$GATE/fw-build"
     fi
   done
 }
@@ -328,41 +341,12 @@ fw_tree_zip() {
 fw_rebase_stage() {
   python3 -I "$REPO/firmware/tools/rebase_apply.py" --check --stock "$STOCK"
 }
-# The stock layout checks: stock_layout.h proven against the stock AP, no raw stock offset in the tree, and the host
-# drivers that run on the tree's base. They need no tree ZIP, so they run before the build in both modes.
+# The stock layout checks (firmware/tests/layout_steps.py, one table): stock_layout.h proven against the stock AP, no
+# raw stock offset in the tree, the host drivers that run on the tree's base, and the rest of the table. They need no
+# tree ZIP, so they run before the build in both modes. Its report.json lets test.py skip the steps it shares.
 fw_layout_stage() {
-  local name
   rm -rf "$GATE/fw-layout"
-  mkdir -p "$GATE/fw-layout"
-  python3 -I "$REPO/firmware/tests/stock_layout_test.py" --stock "$STOCK"
-  python3 -I "$REPO/firmware/tools/check_layout.py" "$REPO/firmware"
-  python3 -I "$REPO/firmware/tools/check_layout.py" --self-test "$REPO/firmware"
-  for name in render_idle native_ui native_status native tmg9_wheel menu_tail nav_service unarmed_services; do
-    python3 -I "$REPO/firmware/tests/${name}_host_test.py" --out "$GATE/fw-layout/$name"
-  done
-  python3 -I "$REPO/firmware/tests/native_light_host_test.py" --stock "$STOCK" --out "$GATE/fw-layout/native_light"
-  python3 -I "$REPO/firmware/tests/native_display_host_test.py" --out "$GATE/fw-layout/native_display"
-  python3 -I "$REPO/firmware/tests/tio_tokens_test.py" --out "$GATE/fw-layout/tio_tokens"
-  python3 -I "$REPO/firmware/tests/rebase_independent_test.py"
-  # The battery read-only rule's link.ld and register-table checks, in every gate mode (the object check, which
-  # compiles, runs in the fw-build stage of --firmware-only).
-  python3 -I - "$REPO/firmware/tests/battery_readonly_test.py" <<'PY'
-import importlib.util,sys
-spec=importlib.util.spec_from_file_location('battery_readonly_test',sys.argv[1]);test=importlib.util.module_from_spec(spec);spec.loader.exec_module(test)
-print('PASS battery read-only (link.ld, registers, patches): %d link.ld symbols, none of %d gauge write-path entries; %d registers, no 0x60; %d limit registers; driver edit %s; report edit %s'%(test.check_link(),len(test.FORBIDDEN),test.check_registers(),test.check_limit_registers(),test.check_hold_patch(),test.check_report_patch()))
-PY
-  python3 -I "$REPO/firmware/tests/stock_abi_test.py" --stock "$STOCK"
-  python3 -I "$REPO/firmware/tests/stock_base_test.py"
-  python3 -I "$REPO/firmware/tools/check_kept.py" "$REPO/firmware/baseline/kept" "$REPO/firmware"
-  python3 -I "$REPO/firmware/tools/check_cjk.py" "$REPO/firmware"
-  python3 -I "$REPO/firmware/tests/remote_app_name_test.py" --stock "$STOCK"
-  python3 -I "$REPO/firmware/tests/grid_label_stock_test.py" --stock "$STOCK"
-  # The tile model in both shapes: 13 items without a base define (the 1.0.5.12 pair), 14 items on 1.0.6.11.
-  for name in '' -DTD_STOCK_10611=1; do
-    xcrun clang -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined $name -I "$REPO/firmware/src" \
-      "$REPO/firmware/tests/tile_model_test.c" "$REPO/firmware/src/menu-grid-v2/tile_config.c" -o "$GATE/fw-layout/tile-model"
-    "$GATE/fw-layout/tile-model"
-  done
+  python3 -I "$REPO/firmware/tests/layout_steps.py" --stock "$STOCK" --out "$GATE/fw-layout"
 }
 fw_build_stage() {
   local built
@@ -389,7 +373,10 @@ fw_tests_stage() {
   zip=$(fw_tree_zip)
   cd "$ED"
   rm -rf build/tests-firmware
-  python3 test.py --firmware-only --tree-firmware "$zip" --tree-stock "$STOCK" --out build/tests-firmware
+  local -a built=()
+  [[ -n $tree_zip_arg ]] || built=(--tree-build "$GATE/fw-build")
+  python3 test.py --firmware-only --tree-firmware "$zip" --tree-stock "$STOCK" --out build/tests-firmware \
+    --layout-steps-done "$GATE/fw-layout/report.json" ${built[@]+"${built[@]}"}
 }
 # C18's firmware is the newest released fw/tmgN tag. The tree itself may no longer build that ZIP (build.py's identity
 # moves with every edit), so the tag is exported and rebuilt with its own build.py and pins, which require its ZIP.
@@ -434,6 +421,7 @@ if [[ $firmware_only == 1 ]]; then
   printf 'fw-reproduce image: %s\n' "$(report_field fwReproduceImage)"
   stage source-audit source_audit_stage
   for name in private build symbols pins test package-test host1021 preview; do report skip "$name" '--firmware-only'; done
+  report skip fw-tree-pin '--firmware-only (no release ZIP; fw-build made the plain build)'
   active=finish
   report finish PASS "$started" 0 ''
   if [[ -n $tree_zip_arg ]]; then
@@ -450,18 +438,19 @@ stage symbols symbols_stage
 stage pins pins_stage
 stage fw-layout fw_layout_stage
 if [[ $only_build == 1 ]]; then
-  for name in toolchain test package-test host1021 source-audit preview; do report skip "$name" '--only-build'; done
+  for name in toolchain fw-tree-pin test package-test host1021 source-audit preview; do report skip "$name" '--only-build'; done
 else
   if [[ $skip_tests == 1 ]]; then
     report skip toolchain '--skip-tests (no stage left that compiles firmware)'
+    report skip fw-tree-pin '--skip-tests'
     report skip test '--skip-tests'
     report skip package-test '--skip-tests'
     report skip host1021 '--skip-tests'
   else
-    # test.py rebuilds the tree in the container (battery_hook_image_test), and so does test_stage for an
-    # emulator-only tree.
+    # fw-tree-pin builds the tree in the container once; test.py reads that build.
     stage toolchain toolchain_stage
     printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
+    stage fw-tree-pin fw_tree_pin_stage
     stage test test_stage
     stage package-test package_test_stage
     stage host1021 host1021_stage

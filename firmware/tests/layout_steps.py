@@ -1,0 +1,158 @@
+"""The firmware layout checks, as one table: the gate's fw-layout stage and test.py's tmg4-host group read it.
+
+The gate's fw-layout stage runs every step, in order, and writes report.json in its --out directory:
+
+  python3 -I firmware/tests/layout_steps.py --stock <stock ZIP of the tree's base> --out <new or empty directory>
+
+Most steps also have a test.py name (TWIN). test.py runs those steps from this table under that name, unless the gate
+passes --layout-steps-done <report.json>: then test.py checks that report (every step passed, on the same tree and the
+same stock ZIP) and records each twin as skipped, with the reason. A direct test.py run still runs them all.
+
+Each step writes <out>/<name>.log; a command step that takes --out gets <out>/<name>. A compiled step (ctest) is built
+with the flags of test.py's ctest and must print PASS. Nothing here touches a device.
+"""
+from pathlib import Path
+import argparse, importlib.util, json, subprocess, sys, time
+
+FW = Path(__file__).resolve().parents[1]
+T = FW / 'tests'
+TOOLS = FW / 'tools'
+STOCK = object()   # placeholder: the stock ZIP of the tree's base
+OUT = object()     # placeholder: this step's own output directory
+
+def py(script, *argv):
+    return {'kind': 'cmd', 'argv': ['python3', '-I', script, *argv]}
+
+def ctest(files, include, defines=()):
+    return {'kind': 'ctest', 'files': list(files), 'include': include, 'defines': list(defines)}
+
+# (name, test.py twin or None, step). The order is the gate's.
+STEPS = [
+    ('stock_layout', 'tmg12-stock-layout', py(T / 'stock_layout_test.py', '--stock', STOCK)),
+    ('layout_lint', 'tmg12-layout-lint', py(TOOLS / 'check_layout.py', FW)),
+    ('layout_self_test', None, py(TOOLS / 'check_layout.py', '--self-test', FW)),
+    ('render_idle', 'tmg10-render-idle', py(T / 'render_idle_host_test.py', '--out', OUT)),
+    ('native_ui', 'tmg4-native-ui', py(T / 'native_ui_host_test.py', '--out', OUT)),
+    ('native_status', 'tmg4-native-status', py(T / 'native_status_host_test.py', '--out', OUT)),
+    ('native', 'tmg4-native', py(T / 'native_host_test.py', '--out', OUT)),
+    # The twin is test.py's separate group tmg9-wheel-hook (in FIRMWARE_GROUPS), not a tmg4-host step.
+    ('tmg9_wheel', 'tmg9-wheel-hook', py(T / 'tmg9_wheel_host_test.py', '--out', OUT)),
+    ('menu_tail', 'tmg12-menu-tail', py(T / 'menu_tail_host_test.py', '--out', OUT)),
+    ('nav_service', 'tmg12-nav-service', py(T / 'nav_service_host_test.py', '--out', OUT)),
+    ('unarmed_services', 'tmg12-unarmed-services', py(T / 'unarmed_services_host_test.py', '--out', OUT)),
+    ('native_light', 'tmg12-native-light', py(T / 'native_light_host_test.py', '--stock', STOCK, '--out', OUT)),   # bucket edges read from the stock image
+    ('native_display', 'tmg12-native-display', py(T / 'native_display_host_test.py', '--out', OUT)),
+    ('tio_tokens', None, py(T / 'tio_tokens_test.py', '--out', OUT)),
+    ('rebase_independent', 'tmg10-rebase-independent', py(T / 'rebase_independent_test.py')),   # every rebased address re-derived without the table
+    # The battery read-only rule's link.ld and register-table checks (the object check, which compiles, runs in the
+    # firmware-only gate's fw-build stage).
+    ('battery_readonly', None, py(Path(__file__).resolve(), '--battery-readonly-static')),
+    ('stock_abi', 'tmg4-stock-abi', py(T / 'stock_abi_test.py', '--stock', STOCK)),
+    ('stock_base', 'tmg10-stock-base', py(T / 'stock_base_test.py')),   # labels from stockBase, mixed cores refused, tree on one base
+    ('check_kept', 'tmg4-kept', py(TOOLS / 'check_kept.py', FW / 'baseline/kept', FW)),
+    ('check_cjk', 'tmg4-cjk', py(TOOLS / 'check_cjk.py', FW)),
+    ('remote_app_name', None, py(T / 'remote_app_name_test.py', '--stock', STOCK)),
+    ('grid_label_stock', None, py(T / 'grid_label_stock_test.py', '--stock', STOCK)),
+    # The tile model in both shapes: 13 items without a base define (the 1.0.5.12 pair), 14 items on 1.0.6.11.
+    ('tile_model', 'tmg12-tile-model', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src')),
+    ('tile_model_10611', 'tmg12-tile-model-10611', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src', ['-DTD_STOCK_10611=1'])),
+]
+NAMES = [name for name, _twin, _step in STEPS]
+TWINS = {twin: (name, step) for name, twin, step in STEPS if twin}
+assert len(set(NAMES)) == len(NAMES) and len(TWINS) == sum(1 for _n, twin, _s in STEPS if twin), 'duplicate step name'
+
+def command(step, stock, out):
+    """The argv of a command step, with the stock ZIP and the step's output directory filled in."""
+    return [str(stock) if a is STOCK else str(out) if a is OUT else str(a) for a in step['argv']]
+
+def ctest_build(step, binary):
+    """The compile argv of a ctest step; the same flags as test.py's ctest."""
+    return ['xcrun', 'clang', '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-fsanitize=address,undefined',
+            *step['defines'], '-I', str(step['include']), *map(str, step['files']), '-o', str(binary)]
+
+def run_step(name, step, stock, out):
+    """Runs one step; returns (passed, log text)."""
+    log = []
+    def call(argv):
+        r = subprocess.run(argv, capture_output=True, text=True)
+        log.append('$ ' + ' '.join(argv) + '\n' + r.stdout + r.stderr)
+        return r.returncode == 0, r.stdout + r.stderr
+    if step['kind'] == 'cmd':
+        ok, _text = call(command(step, stock, out / name))
+    else:
+        ok, _text = call(ctest_build(step, out / name))
+        if ok:
+            ok, text = call([str(out / name)])
+            if ok and 'PASS' not in text:
+                log.append(name + ' did not report PASS\n')
+                ok = False
+    return ok, ''.join(log)
+
+def static_battery_readonly():
+    spec = importlib.util.spec_from_file_location('battery_readonly_test', T / 'battery_readonly_test.py')
+    test = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(test)
+    print('PASS battery read-only (link.ld, registers, patches): %d link.ld symbols, none of %d gauge write-path entries; '
+          '%d registers, no 0x60; %d limit registers; driver edit %s; report edit %s'
+          % (test.check_link(), len(test.FORBIDDEN), test.check_registers(), test.check_limit_registers(),
+             test.check_hold_patch(), test.check_report_patch()))
+
+def read_report(path, stock):
+    """The steps a gate report proves passed on this tree with this stock ZIP; raises SystemExit otherwise."""
+    try:
+        report = json.loads(Path(path).read_text())
+    except (OSError, ValueError) as error:
+        raise SystemExit('--layout-steps-done: cannot read %s: %s' % (path, error))
+    if report.get('passed') is not True:
+        raise SystemExit('--layout-steps-done: %s did not pass' % path)
+    if report.get('fw') != str(FW):
+        raise SystemExit('--layout-steps-done: %s is for another tree (%s)' % (path, report.get('fw')))
+    if report.get('stock') != str(Path(stock).resolve()):
+        raise SystemExit('--layout-steps-done: %s used another stock ZIP (%s)' % (path, report.get('stock')))
+    passed = {s['name'] for s in report.get('steps', []) if s.get('status') == 'PASS'}
+    missing = [name for name in NAMES if name not in passed]
+    if missing:
+        raise SystemExit('--layout-steps-done: %s lacks a pass of %s' % (path, ', '.join(missing)))
+    return passed
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('--stock', type=Path, help="the stock ZIP of the tree's base")
+    parser.add_argument('--out', type=Path, help='a new or empty directory for the logs, outputs and report.json')
+    parser.add_argument('--battery-readonly-static', action='store_true', help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.battery_readonly_static:
+        static_battery_readonly()
+        return
+    if args.stock is None or args.out is None:
+        parser.error('--stock and --out are required')
+    stock = args.stock.resolve()
+    if not stock.is_file():
+        raise SystemExit('stock ZIP not found: %s' % stock)
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        raise SystemExit('--out must be new or empty: %s' % out)
+    report = {'passed': False, 'fw': str(FW), 'stock': str(stock), 'steps': [], 'deviceIO': False}
+    def write_report():
+        (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    started = time.monotonic()
+    for name, twin, step in STEPS:
+        begin = time.monotonic()
+        ok, log = run_step(name, step, stock, out)
+        (out / (name + '.log')).write_text(log)
+        seconds = round(time.monotonic() - begin, 3)
+        report['steps'].append({'name': name, 'twin': twin, 'status': 'PASS' if ok else 'FAIL', 'seconds': seconds})
+        sys.stdout.write(log)
+        print('%s: %s (%.1f s)' % (name, 'PASS' if ok else 'FAIL', seconds), flush=True)
+        if not ok:
+            report['failedStep'] = name
+            report['seconds'] = round(time.monotonic() - started, 3)
+            write_report()
+            raise SystemExit('layout step %s failed (log %s)' % (name, out / (name + '.log')))
+    report.update(passed=True, seconds=round(time.monotonic() - started, 3))
+    write_report()
+    print('layout steps: PASS (%d steps, %.1f s)' % (len(STEPS), report['seconds']))
+
+if __name__ == '__main__':
+    main()

@@ -1,6 +1,6 @@
 """Portable macOS offline tests. No phone, network, signing or flashing."""
 from pathlib import Path
-import argparse, fnmatch, json, os, re, shutil, subprocess, tempfile, zipfile
+import argparse, fnmatch, hashlib, json, os, re, shutil, subprocess, tempfile, zipfile
 P=Path(__file__).resolve().parent
 parser=argparse.ArgumentParser();parser.add_argument('--firmware',type=Path,help='the release ZIP under test (required unless --firmware-only)')
 parser.add_argument('--app1021',type=Path,help='stock 1.0.21/1 Runner.app (download-only and full host checks)')
@@ -11,6 +11,8 @@ parser.add_argument('--tree-firmware',type=Path,help='the ZIP built from the cur
 parser.add_argument('--tree-stock',type=Path,help="the stock ZIP of the tree's base, for the tree audit and tmg4-stock-abi (default: build.py --show stock-zip)")
 parser.add_argument('--stock-package',type=Path,help="the release's second package, the stock ZIP of its base (phone_pins.py --resolve cN --package STOCK-<base>; default: build.py --show stock-zip for the release's base)")
 parser.add_argument('--firmware-only',action='store_true',help='the tree audit and the firmware groups only (tmg4-host, tmg9-wheel-hook, tmg9-detent); needs --tree-firmware, refuses --firmware and --release')
+parser.add_argument('--layout-steps-done',type=Path,metavar='REPORT',help="the report.json of the gate's fw-layout stage (firmware/tests/layout_steps.py): the steps it proves passed on this tree and --tree-stock are skipped here, with the reason (default: run them)")
+parser.add_argument('--tree-build',type=Path,metavar='DIR',help="a plain build of the tree already made (the gate's fw-build: one StrixOS-*.zip and symbols.json); battery_hook_image_test.py uses it instead of rebuilding (default: it rebuilds in the toolchain container)")
 args=parser.parse_args()
 FIRMWARE_GROUPS={'tmg4-host','tmg9-wheel-hook','tmg9-detent'}
 if args.firmware_only:
@@ -45,6 +47,10 @@ def show_stock_zip(base=None):
 tree_stock=args.tree_stock or show_stock_zip()
 if not tree_stock.is_file():raise SystemExit('stock ZIP not found: pass --tree-stock (looked for '+str(tree_stock)+')')
 subprocess.run(['python3',FW/'build.py','--stock',tree_stock,'--audit',args.tree_firmware or args.firmware],check=True)
+# The firmware layout checks the gate's fw-layout stage also runs, from their one table.
+import importlib.util
+_spec=importlib.util.spec_from_file_location('layout_steps',FW/'tests/layout_steps.py');layout_steps=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(layout_steps)
+if args.layout_steps_done:layout_steps.read_report(args.layout_steps_done,tree_stock)
 if args.firmware_only:release=release_stock=None;release_versions=[];release_define=[]
 else:
     # The phone groups test one release configuration: its ZIP (--firmware), its stock base and its version policy.
@@ -76,6 +82,19 @@ flags+=['-DTIO_TEST_UI_LANGUAGE_ZH=1','-framework','NaturalLanguage',P/'TIOLangu
 groups=[]
 skipped=[]
 seen=set()
+built={}
+def build(name,argv):
+    # Compiles argv into out/name and returns the binary, or returns the binary of an identical compile earlier in this
+    # run (ios1021-download-guard and ios1021-host build the same guard binaries; catalog and research-catalog the same
+    # test). The key is the compile argv with each source generated under out (an adapted policy or feed) replaced by
+    # the SHA-256 of its text; the runs themselves stay separate.
+    key=json.dumps(['sha256:'+hashlib.sha256(Path(a).read_bytes()).hexdigest() if isinstance(a,Path) and out in Path(a).resolve().parents else str(a) for a in argv])
+    if key in built:
+        (out/(name+'-build.log')).write_text('identical compile, not repeated: uses '+str(built[key])+'\n')
+        return built[key]
+    run(name+'-build',argv+['-o',out/name])
+    built[key]=out/name
+    return out/name
 def skip(name,reason):
     seen.add(name)
     skipped.append([name,reason])
@@ -84,9 +103,9 @@ def test(name,files,argv=(),extra=(),san=True,runs=None):
     if only is not None and name not in only:
         skip(name,'not selected by --only');return
     compile_flags=flags if san else [f for f in flags if f!='-fsanitize=address,undefined']
-    run(name+'-build',compile_flags+list(extra)+[P/f for f in files]+['-o',out/name])
+    binary=build(name,compile_flags+list(extra)+[P/f for f in files])
     for i,arguments in enumerate(runs if runs is not None else [argv]):
-        run(name+('-'+str(i+1) if runs is not None else ''),[out/name,*arguments])
+        run(name+('-'+str(i+1) if runs is not None else ''),[binary,*arguments])
     groups.append(name);print(name+': PASS')
 def catalyst_test(name,files,argv=(),extra=()):
     seen.add(name)
@@ -105,6 +124,15 @@ def ctest(name,files,inc,flags=()):
     run(name,[out/name])
     if 'PASS' not in (out/(name+'.log')).read_text():
         raise RuntimeError(name+' did not report PASS')
+def layout_step(twin):
+    # A step of firmware/tests/layout_steps.py under its test.py name; skipped (with the reason) when the gate's fw-layout
+    # report says it passed there.
+    name,step=layout_steps.TWINS[twin]
+    if args.layout_steps_done:
+        skip(twin,"passed in the gate's fw-layout stage (layout_steps.py "+name+')');return False
+    if step['kind']=='cmd':run(twin,layout_steps.command(step,tree_stock,out/twin))
+    else:ctest(twin,step['files'],step['include'],step['defines'])
+    return True
 seen.add('tmg4-host')
 if only is None or 'tmg4-host' in only:
     run('tmg8-host',['python3','-I',FW/'tests/tmg7_host_test.py','--out',out/'tmg8-host','--brightness',out/'tmg8-host/brightness.json'])   # tokens, app runtime, nav, menu grid and carousel, card, layout EN/ZH, brightness gate (the script keeps its tmg7 name)
@@ -139,46 +167,45 @@ if only is None or 'tmg4-host' in only:
     ctest('tmg19-battery-hold',[FW/'tests/battery_hold_test.c',FW/'src/battery-v1/battery_codec.c',FW/'src/battery-v1/battery_hold.c'],FW/'src')   # HOLD/RELEASE records and every way a charge hold ends (pure code)
     ctest('tmg20-battery-limit',[FW/'tests/battery_limit_test.c',FW/'src/battery-v1/battery_codec.c',FW/'src/battery-v1/battery_hold.c',FW/'src/battery-v1/battery_limit.c'],FW/'src')   # LIMIT records, thresholds of every target, hysteresis, insertion, full once, case path, safety releases, the case level byte (pure code)
     ctest('tmg18-battery-native',[FW/'tests/battery_native_test.c',FW/'src/battery-v1/battery_codec.c',FW/'src/battery-v1/battery_service.c',FW/'src/battery-v1/battery_hold.c',FW/'src/battery-v1/battery_limit.c'],FW/'src',['-DTD_STOCK_10412=0','-DTD_STOCK_1055=0','-DTD_STOCK_10512=0','-DTD_STOCK_10611=1','-include',FW/'src/firmware_profile.h'])   # TBQ: routing, gate, ship mode, NULL record against stubbed stock
-    run('tmg19-battery-hook-image',['python3','-I',FW/'tests/battery_hook_image_test.py','--zip',args.tree_firmware or args.firmware,'--stock',tree_stock])   # the keep-alive hook decoded from the built AP image, named by a rebuild's symbols.json, and every other way in
+    run('tmg19-battery-hook-image',['python3','-I',FW/'tests/battery_hook_image_test.py','--zip',args.tree_firmware or args.firmware,'--stock',tree_stock]+(['--built',args.tree_build] if args.tree_build else []))   # the keep-alive hook decoded from the built AP image, named by a rebuild's symbols.json, and every other way in
     ctest('tmg14-bth-motion',[FW/'tests/bth_motion_test.c'],FW/'bth-v1',['-I',FW/'src/lock-v1'])   # BTH head-motion body: windows, bars, 30 s rate, NaN prime at motion on, failed send
     ctest('tmg4-text',[FW/'tests/tio_text_test.c',FW/'src/common-v1/tio_text.c'],FW/'src')
     ctest('tmg4-grid',[FW/'tests/focus_grid_test.c',FW/'src/focus-v1/focus_menu.c',FW/'src/common-v1/tio_text.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src')
-    ctest('tmg12-tile-model',[FW/'tests/tile_model_test.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src')
-    ctest('tmg12-tile-model-10611',[FW/'tests/tile_model_test.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10611=1'])
+    layout_step('tmg12-tile-model')
+    layout_step('tmg12-tile-model-10611')
     ctest('tmg12-tile-config-10611',[FW/'tests/tile_config_test.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10611=1'])
     ctest('tmg12-menu-tiles-10611',[FW/'tests/menu_tiles_test.c'],FW/'src',['-DTD_STOCK_10611=1'])
     ctest('tmg12-grid-10611',[FW/'tests/focus_grid_test.c',FW/'src/focus-v1/focus_menu.c',FW/'src/common-v1/tio_text.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src',['-DTD_STOCK_10611=1'])
     ctest('tmg12-timer-wrap-10611',[FW/'tests/timer_wrap_test.c',FW/'src/menu-grid-v2/tile_config.c',FW/'src/menu-grid-v2/menu_config.c'],FW/'src',['-DTD_STOCK_10611=1'])
-    run('tmg12-menu-tail',['python3','-I',FW/'tests/menu_tail_host_test.py','--out',out/'menu-tail-host'])
-    run('tmg12-nav-service',['python3','-I',FW/'tests/nav_service_host_test.py','--out',out/'tmg12-nav-service-host'])
-    run('tmg12-unarmed-services',['python3','-I',FW/'tests/unarmed_services_host_test.py','--out',out/'unarmed-services-host'])
+    layout_step('tmg12-menu-tail')
+    layout_step('tmg12-nav-service')
+    layout_step('tmg12-unarmed-services')
     ctest('tmg5-music',[FW/'src/music-runtime-v1/music_test.c',FW/'src/music-runtime-v1/music.c'],FW/'src/music-runtime-v1')
     ctest('tmg5-noncardinal',[FW/'tests/noncardinal_smoothing_test.c'],FW/'src')
     ctest('tmg5-smoothing',[FW/'tests/smoothing_test.c',FW/'src/navigation-runtime-v1/nav_runtime.c'],FW/'src')
     ctest('tmg4-prediction',[FW/'tests/pose_prediction_test.c',FW/'src/navigation-runtime-v1/nav_runtime.c'],FW/'src')
-    run('tmg4-native-ui',['python3','-I',FW/'tests/native_ui_host_test.py','--out',out/'tmg4-native-ui-host'])
-    run('tmg4-native-status',['python3','-I',FW/'tests/native_status_host_test.py','--out',out/'tmg4-native-status-host'])
-    run('tmg12-native-light',['python3','-I',FW/'tests/native_light_host_test.py','--stock',tree_stock,'--out',out/'tmg12-native-light'])   # bucket edges read from the stock image
-    run('tmg12-native-display',['python3','-I',FW/'tests/native_display_host_test.py','--out',out/'tmg12-native-display'])
-    run('tmg4-native',['python3','-I',FW/'tests/native_host_test.py','--out',out/'tmg4-native-host'])
-    run('tmg4-stock-abi',['python3','-I',FW/'tests/stock_abi_test.py','--stock',tree_stock])
-    run('tmg12-stock-layout',['python3','-I',FW/'tests/stock_layout_test.py','--stock',tree_stock])
-    run('tmg12-layout-lint',['python3','-I',FW/'tools/check_layout.py',FW])
+    layout_step('tmg4-native-ui')
+    layout_step('tmg4-native-status')
+    layout_step('tmg12-native-light')
+    layout_step('tmg12-native-display')
+    layout_step('tmg4-native')
+    layout_step('tmg4-stock-abi')
+    layout_step('tmg12-stock-layout')
+    layout_step('tmg12-layout-lint')
     ctest('tmg12-native-file',[FW/'src/image-upload-test/native_file_bridge_test.c',FW/'src/image-upload-test/native_file_bridge.c',FW/'src/image-upload-test/image_test.c'],FW/'src/image-upload-test')
-    run('tmg4-kept',['python3','-I',FW/'tools/check_kept.py',FW/'baseline/kept',FW])
-    run('tmg4-cjk',['python3','-I',FW/'tools/check_cjk.py',FW])
-    run('tmg10-stock-base',['python3','-I',FW/'tests/stock_base_test.py'])   # labels from stockBase, mixed cores refused, tree on one base
-    run('tmg10-rebase-independent',['python3','-I',FW/'tests/rebase_independent_test.py'])   # every rebased address re-derived without the table (exports fw/tmg9)
+    layout_step('tmg4-kept')
+    layout_step('tmg4-cjk')
+    layout_step('tmg10-stock-base')
+    layout_step('tmg10-rebase-independent')
     run('tmg20-rebase-call-site',['python3','-I',FW/'tests/rebase_call_site_test.py'])   # both rebase tools refuse each call-site mutation, each by the check named for it; the site is an instruction start
     run('tmg20-rebase-propose',['python3','-I',FW/'tests/rebase_propose_test.py'])   # the committed table reproduces byte for byte; without addCallSites only the call-site rows differ
-    run('tmg10-render-idle',['python3','-I',FW/'tests/render_idle_host_test.py','--out',out/'tmg10-render-idle'])
+    layout_step('tmg10-render-idle')
     groups.append('tmg4-host');print('tmg4-host: PASS')
 else:skip('tmg4-host','not selected by --only')
 # TMG9 bug 1: the REAL m8_hook_wheel (sliced from menu10.c) against a stock model transcribed from the disassembly; the TMG8 body must fail it.
 seen.add('tmg9-wheel-hook')
 if only is None or 'tmg9-wheel-hook' in only:
-    run('tmg9-wheel-hook',['python3','-I',FW/'tests/tmg9_wheel_host_test.py','--out',out/'tmg9-wheel-hook'])
-    groups.append('tmg9-wheel-hook');print('tmg9-wheel-hook: PASS')
+    if layout_step('tmg9-wheel-hook'):groups.append('tmg9-wheel-hook');print('tmg9-wheel-hook: PASS')
 else:skip('tmg9-wheel-hook','not selected by --only')
 # TMG9 detent D: caps bit 10, the D-carrying TMG2 SET (peer byte 2), D/50 in the menu record, the status pairing; rollback proven against copies of the TMG7/TMG8 decoders.
 seen.add('tmg9-detent')
@@ -421,8 +448,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 present=any(d.startswith('-D'+flag+'=') for d in defines)
                 if config=='full' and not present or config=='noflags' and present:raise RuntimeError('guard flag set '+config+': '+flag)
             binary=name+'-'+config
-            run(binary+'-build',flags+[P/test_file,P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',P/'DownloadOnlySafety.m',flash,feed,*sources,'-lz',*defines,'-o',out/binary])
-            run(binary,[out/binary,*argv])
+            run(binary,[build(binary,flags+[P/test_file,P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',P/'DownloadOnlySafety.m',flash,feed,*sources,'-lz',*defines]),*argv])
             log=(out/(binary+'.log')).read_text()
             if 'PASS' not in log:raise RuntimeError(binary+' did not report PASS')
             sweeps[config]=re.search(r'sweep=([0-9a-f]{64})',log).group(1)

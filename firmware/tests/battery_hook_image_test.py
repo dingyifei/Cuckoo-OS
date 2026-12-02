@@ -6,7 +6,9 @@ shipped bytes, so it also covers what the assembler and linker made of them.
 Symbols: the test builds the tree once into a scratch directory (build.py, a plain build, about 10 s), requires that
 build to be the given ZIP byte for byte, and takes the module's addresses from that build's symbols.json. So the names
 below belong to exactly the bytes under test. The build runs in the pinned toolchain container (toolchain/run.sh, which
-needs Docker); --llvm-bin runs it on the host with that toolchain instead.
+needs Docker); --llvm-bin runs it on the host with that toolchain instead. --built DIR uses a plain build the caller
+already made (the gate's fw-build directory: one StrixOS-*.zip and its symbols.json) in place of a new one, and requires
+that build to be the given ZIP byte for byte in the same way.
 
 Checks:
   1. the gauge worker's call: BL at 0x1078_fa06 -> the keep-alive entry 0x1061_ccf0 (stock, unchanged);
@@ -26,7 +28,7 @@ Checks:
 It also checks that the stock image has f0b5 83b0 at the entry and the same BL at 0x1078_fa06. No pins are checked and
 nothing touches a device.
 
-  python3 -I firmware/tests/battery_hook_image_test.py --zip <firmware ZIP> --stock <stock 1.0.6.11 ZIP> [--llvm-bin DIR]
+  python3 -I firmware/tests/battery_hook_image_test.py --zip <firmware ZIP> --stock <stock 1.0.6.11 ZIP> [--llvm-bin DIR | --built DIR]
 """
 from pathlib import Path
 import argparse,json,struct,subprocess,sys,tempfile,zipfile
@@ -77,10 +79,13 @@ def build_symbols(tree_zip,stock_zip,llvm):
                   'python3','-I',str(FW/'build.py'),'--stock',str(stock_zip),'--llvm-bin','/opt/llvm/bin','--out',str(out)]
         r=subprocess.run(cmd,capture_output=True,text=True)
         assert r.returncode==0,'the tree does not build: '+r.stdout[-2000:]+r.stderr[-2000:]
-        zips=sorted(out.glob('StrixOS-*.zip'))
-        assert len(zips)==1,'expected one ZIP from the tree build'
-        assert zips[0].read_bytes()==Path(tree_zip).read_bytes(),'the tree does not build the given ZIP, so its symbols do not describe it'
-        return {k:v&~1 for k,v in json.loads((out/'symbols.json').read_text()).items()}
+        return built_symbols(tree_zip,out)
+def built_symbols(tree_zip,out):
+    """The symbols.json of the plain build in out, whose one ZIP must be the given ZIP byte for byte."""
+    zips=sorted(out.glob('StrixOS-*.zip'))
+    assert len(zips)==1,'expected one ZIP from the tree build in %s'%out
+    assert zips[0].read_bytes()==Path(tree_zip).read_bytes(),'the tree does not build the given ZIP, so its symbols do not describe it'
+    return {k:v&~1 for k,v in json.loads((out/'symbols.json').read_text()).items()}
 def check(tree_zip,stock_zip,symbols):
     image,stock=ap(tree_zip),ap(stock_zip)
     module=(FLASH+len(stock)-8,FLASH+len(image)-8)   # the module is appended before the 8-byte trailer
@@ -140,13 +145,17 @@ def check(tree_zip,stock_zip,symbols):
     return hook,decide,keep,report
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--zip',type=Path,required=True);parser.add_argument('--stock',type=Path,required=True);parser.add_argument('--llvm-bin',type=Path)
+    parser.add_argument('--zip',type=Path,required=True);parser.add_argument('--stock',type=Path,required=True)
+    source=parser.add_mutually_exclusive_group()
+    source.add_argument('--llvm-bin',type=Path);source.add_argument('--built',type=Path,help='a plain build of the tree already made (one StrixOS-*.zip and symbols.json)')
     args=parser.parse_args()
     assert args.llvm_bin is None or args.llvm_bin.is_dir(),'--llvm-bin: no such directory'
-    symbols=build_symbols(args.zip.resolve(),args.stock.resolve(),args.llvm_bin.resolve() if args.llvm_bin else None)
+    assert args.built is None or args.built.is_dir(),'--built: no such directory'
+    if args.built:symbols=built_symbols(args.zip.resolve(),args.built.resolve())
+    else:symbols=build_symbols(args.zip.resolve(),args.stock.resolve(),args.llvm_bin.resolve() if args.llvm_bin else None)
     hook,decide,keep,report=check(args.zip,args.stock,symbols)
     print('PASS battery hook image: worker BL %#x -> %#x; entry B.W -> hold_hook_keepalive %#x; hook BL -> battery_hold_skip %#x, B.W -> stock_keepalive %#x; '
           'stock_keepalive replays f0b583b0 and B.W -> %#x; battery_hold_skip is tbl_keepalive\'s only caller; no other branch (32- or 16-bit) or stored pointer into the path; '
           'the Batt Report BL %#x -> battery_report_batt %#x, which calls the getter and tbl_report once each; the getter\'s six other stock callers unchanged; '
-          'symbols from a rebuild equal to the ZIP'%(CALLER,ENTRY,hook,decide,keep,RESUME,REPORT_SITE,report))
+          'symbols from a %s equal to the ZIP'%(CALLER,ENTRY,hook,decide,keep,RESUME,REPORT_SITE,report,'build of the tree (%s)'%args.built if args.built else 'rebuild'))
 if __name__=='__main__':main()
