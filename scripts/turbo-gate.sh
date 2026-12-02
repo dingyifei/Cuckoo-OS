@@ -12,13 +12,21 @@ skip_tests=0
 firmware_only=0
 tree_zip_arg=
 serial=0
+# Three levels. commit (the default): every check, except that a half (firmware or phone) whose inputs equal those of
+# a recorded pass is skipped (scripts/gate_cache.py; never with a dirty tree). --candidate: every check, no cache.
+# --release: the candidate's checks plus the firmware-only gate's own stages (fw-rebase, fw-build with its object
+# checks, fw-audit, fw-reproduce) and the previews, no cache. At every level: private, build, symbols, pins (the pinned
+# ZIP sizes and SHA-256), toolchain and source-audit.
+level=commit
 usage() {
-  printf 'Usage: %s [--preview] [--only-build] [--skip-tests] [--serial]\n       %s --firmware-only [--tree-zip ZIP] [--serial]\n' "$0" "$0" >&2
+  printf 'Usage: %s [--candidate | --release] [--preview] [--serial]\n       %s [--only-build | --skip-tests] [--serial]\n       %s --firmware-only [--tree-zip ZIP] [--serial]\n' "$0" "$0" "$0" >&2
   exit 2
 }
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --preview) preview=1 ;;
+    --candidate) [[ $level == commit ]] || usage; level=candidate ;;
+    --release) [[ $level == commit ]] || usage; level=release ;;
     --only-build) only_build=1 ;;
     --skip-tests) skip_tests=1 ;;
     --firmware-only) firmware_only=1 ;;
@@ -32,10 +40,15 @@ if [[ $only_build == 1 && $preview == 1 ]]; then
   echo '--only-build and --preview cannot be combined' >&2
   exit 2
 fi
-if [[ $firmware_only == 1 && ( $preview == 1 || $only_build == 1 || $skip_tests == 1 ) ]]; then
-  echo '--firmware-only cannot be combined with --preview, --only-build or --skip-tests' >&2
+if [[ $firmware_only == 1 && ( $preview == 1 || $only_build == 1 || $skip_tests == 1 || $level != commit ) ]]; then
+  echo '--firmware-only cannot be combined with --preview, --only-build, --skip-tests, --candidate or --release' >&2
   exit 2
 fi
+if [[ $level != commit && ( $only_build == 1 || $skip_tests == 1 ) ]]; then
+  echo '--only-build and --skip-tests are commit-level options' >&2
+  exit 2
+fi
+[[ $level != release ]] || preview=1
 if [[ -n $tree_zip_arg && $firmware_only == 0 ]]; then
   echo '--tree-zip is valid only with --firmware-only' >&2
   exit 2
@@ -77,6 +90,7 @@ os.replace(temporary,path)
 PY
 }
 report init
+if [[ $firmware_only == 0 ]]; then report set level "$level"; fi
 if [[ $firmware_only == 1 ]]; then
   report set mode firmware-only
   if [[ -n $tree_zip_arg ]]; then report set build compile-only; else report set build plain; fi
@@ -200,7 +214,7 @@ TC=/opt/llvm/bin
 in_toolchain() { bash "$TCRUN" --ro "$STOCK" --rw "$GATE" -- "$@"; }
 # The tree is built at most once per run, into $GATE/fw-build (fw-tree-pin, or fw-build with --firmware-only); a build
 # left by an earlier run is never reused. tree-build is where older gates built an emulator-only tree.
-rm -rf "$GATE/fw-build" "$GATE/tree-build"
+rm -rf "$GATE/fw-build" "$GATE/tree-build" "$GATE/cache"
 # The external configuration is the only source of packaging inputs. The firmware-only gate reads none of it.
 # TURBO_APP1021 (the stock 1.0.21/1 Runner.app, a read-only test input) may also come from the environment; the
 # stages that need the real app (test, package-test, host1021) require it.
@@ -323,12 +337,41 @@ stock_package_zip() {
 # this build (--tree-build) instead of building the tree again for battery_hook_image_test.py.
 fw_tree_pin_stage() {
   local built tree emu
-  built=$(build_tree_zip "$GATE/fw-build") || return 1
+  if [[ $level == release ]]; then
+    built=$(fw_tree_zip) || return 1   # the release level's fw-build stage made the plain build of this run
+    echo "the plain build of this run's fw-build stage: $(basename "$built")"
+  else
+    built=$(build_tree_zip "$GATE/fw-build") || return 1
+  fi
   emu=$(python3 -I "$REPO/firmware/build.py" --show emu-only) || return 1
   tree=$(tree_zip) || return 1
   cmp "$built" "$tree" || { echo "the tree builds $(basename "$built"), which is not the tree ZIP $tree" >&2; return 1; }
   if [[ $emu == true ]]; then echo 'emulator-only tree: no pinned release ZIP; the build is the tree ZIP'; fi
   printf 'tree build %s\nequals %s\nsha256 %s\n' "$built" "$tree" "$(shasum -a 256 "$built" | cut -d' ' -f1)"
+}
+# The cache decision for both halves (scripts/gate_cache.py check). The keys are computed at every level, so a
+# candidate or release pass is recorded too; only the commit level skips a half on a hit. Writes
+# $GATE/cache/HALF.{key,decision,why}.
+cache_stage() {
+  local half image rc
+  rm -rf "$GATE/cache"
+  mkdir -p "$GATE/cache"
+  image=$(report_field toolchainImage)
+  for half in firmware phone; do
+    set +e
+    python3 -I "$REPO/scripts/gate_cache.py" check "$half" --inputs "$TURBO_INPUTS" --stock "$STOCK" --toolchain "$image" \
+      --app1021 "$TURBO_APP1021" --out "$GATE/cache/$half.key" >"$GATE/cache/$half.why"
+    rc=$?
+    set -e
+    if [[ $rc == 0 && $level == commit ]]; then
+      echo skip >"$GATE/cache/$half.decision"
+    else
+      echo run >"$GATE/cache/$half.decision"
+      if [[ $level != commit ]]; then printf '%s half: run (%s level: no cache)\n' "$half" "$level" >"$GATE/cache/$half.why"; fi
+      [[ -s $GATE/cache/$half.why ]] || printf '%s half: run (the key could not be computed; see cache.log)\n' "$half" >"$GATE/cache/$half.why"
+    fi
+    cat "$GATE/cache/$half.why"
+  done
 }
 # The release groups of test.py: pins, archive, directory, gate, the recorded 1.0.21 flash sequence, feed, wizard and
 # full-host groups, compiled with the release's TIO_RELEASE define against its own ZIP and stock base.
@@ -341,7 +384,15 @@ RELEASE_GROUPS=pins,archive,directory,flash,flash-sequence-1021,flash-packages,f
 test_stage() {
   require_app1021
   local tree name zip stock names first
-  local -a stock_args
+  local -a stock_args half_args=()
+  # A half skipped by the cache is left out (test.py --half, with the cache's reason); the fw-layout report and the
+  # fw-tree-pin build exist only when the firmware half ran.
+  if [[ $run_firmware == skip ]]; then
+    half_args=(--half phone --half-reason "$cache_firmware")
+  else
+    [[ $run_phone == run ]] || half_args=(--half firmware --half-reason "$cache_phone")
+    half_args+=(--layout-steps-done "$GATE/fw-layout/report.json" --tree-build "$GATE/fw-build")
+  fi
   tree=$(tree_zip)
   names=$(release_list)
   first=$(first_release)
@@ -353,11 +404,11 @@ test_stage() {
     [[ -z $stock ]] || stock_args=(--stock-package "$stock")
     if [[ $name == "$first" ]]; then
       python3 test.py --release "$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${stock_args[@]+"${stock_args[@]}"} \
-        --layout-steps-done "$GATE/fw-layout/report.json" --tree-build "$GATE/fw-build"
+        ${half_args[@]+"${half_args[@]}"}
     else
       rm -rf "build/tests-$name"
       python3 test.py --release "$name" --out "build/tests-$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${stock_args[@]+"${stock_args[@]}"} --only "$RELEASE_GROUPS" \
-        --layout-steps-done "$GATE/fw-layout/report.json" --tree-build "$GATE/fw-build"
+        ${half_args[@]+"${half_args[@]}"}
     fi
   done
 }
@@ -520,33 +571,68 @@ stage private private_stage
 stage build build_stage
 stage symbols symbols_stage
 stage pins pins_stage
+run_firmware=run
+run_phone=run
+cache_firmware=
+cache_phone=
 if [[ $only_build == 1 ]]; then
   stage fw-layout fw_layout_stage
-  for name in toolchain fw-tree-pin test package-test host1021 source-audit preview; do report skip "$name" '--only-build'; done
-else
-  # Lanes after the phone build and pins: the layout steps | the toolchain and the tree build (fw-tree-pin) |
-  # package-test, then host1021 (it rebuilds build/mapkit, which package-test reads) | the source audit | the previews.
-  # test starts once the layout steps and fw-tree-pin passed (it skips the steps fw-layout ran and reads that build).
+  for name in toolchain cache fw-tree-pin test package-test host1021 source-audit preview; do report skip "$name" '--only-build'; done
+elif [[ $skip_tests == 1 ]]; then
   active=lanes
   lane layout fw-layout:fw_layout_stage
-  if [[ $skip_tests == 1 ]]; then
-    report skip toolchain '--skip-tests (no stage left that compiles firmware)'
-    report skip fw-tree-pin '--skip-tests'
-    report skip test '--skip-tests'
-    report skip package-test '--skip-tests'
-    report skip host1021 '--skip-tests'
-  else
-    lane firmware toolchain:toolchain_stage fw-tree-pin:fw_tree_pin_stage
-    lane package package-test:package_test_stage host1021:host1021_stage
-  fi
+  report skip toolchain '--skip-tests (no stage left that compiles firmware)'
+  for name in cache fw-tree-pin test package-test host1021; do report skip "$name" '--skip-tests'; done
   lane audit source-audit:source_audit_stage
   if [[ $preview == 1 ]]; then lane preview preview:preview_stage; else report skip preview 'not requested'; fi
-  if [[ $skip_tests == 0 ]]; then
-    lanes_wait layout firmware
+  lanes_wait
+else
+  stage toolchain toolchain_stage
+  printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
+  stage cache cache_stage
+  run_firmware=$(cat "$GATE/cache/firmware.decision")
+  run_phone=$(cat "$GATE/cache/phone.decision")
+  cache_firmware=$(cat "$GATE/cache/firmware.why")
+  cache_phone=$(cat "$GATE/cache/phone.why")
+  printf '%s\n%s\n' "$cache_firmware" "$cache_phone"
+  report set cacheFirmware "$cache_firmware"
+  report set cachePhone "$cache_phone"
+  # Lanes: the layout steps | the tree build (fw-tree-pin; at release, fw-build first and fw-audit after) |
+  # package-test, then host1021 (it rebuilds build/mapkit, which package-test reads) | the source audit | at release,
+  # fw-rebase and fw-reproduce | the previews. test starts once the layout steps and fw-tree-pin passed (it skips the
+  # steps fw-layout ran and reads that build). A half the cache skips leaves out its stages and its test.py groups.
+  active=lanes
+  if [[ $run_firmware == run ]]; then
+    lane layout fw-layout:fw_layout_stage
+    if [[ $level == release ]]; then
+      lane firmware fw-build:fw_build_stage fw-tree-pin:fw_tree_pin_stage fw-audit:fw_audit_stage
+    else
+      lane firmware fw-tree-pin:fw_tree_pin_stage
+    fi
+  else
+    for name in fw-layout fw-tree-pin; do report skip "$name" "$cache_firmware"; done
+  fi
+  if [[ $run_phone == run ]]; then
+    lane package package-test:package_test_stage host1021:host1021_stage
+  else
+    for name in package-test host1021; do report skip "$name" "$cache_phone"; done
+  fi
+  lane audit source-audit:source_audit_stage
+  if [[ $level == release ]]; then
+    lane rebase fw-rebase:fw_rebase_stage
+    lane reproduce fw-reproduce:fw_reproduce_stage
+  else
+    for name in fw-rebase fw-build fw-audit fw-reproduce; do report skip "$name" 'release level only'; done
+  fi
+  if [[ $preview == 1 ]]; then lane preview preview:preview_stage; else report skip preview 'release level (or --preview) only'; fi
+  if [[ $run_firmware == run || $run_phone == run ]]; then
+    [[ $run_firmware == skip ]] || lanes_wait layout firmware
     lane test test:test_stage
+  else
+    report skip test 'both halves: a recorded pass with the same inputs'
   fi
   lanes_wait
-  [[ $skip_tests == 1 ]] || printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
+  [[ $level != release ]] || printf 'fw-reproduce image: %s\n' "$(report_field fwReproduceImage)"
 fi
 active=timings
 report finish PASS "$started" 0 ''
@@ -555,9 +641,24 @@ python3 - "$REPORT" "$TURBO_INPUTS/baseline/timings.txt" <<'PY'
 import json,sys
 with open(sys.argv[1]) as stream: report=json.load(stream)
 with open(sys.argv[2],'a') as stream:
-    stream.write('turbo-gate.sh PASS '+str(report['seconds'])+' s\n')
+    stream.write('turbo-gate.sh PASS '+str(report['seconds'])+' s ('+report.get('level','commit')+' level)\n')
     for stage in report['stages']:
         if stage['name']=='test': stream.write('test.py full '+str(stage['seconds'])+' s (gate)\n')
-print('GATE PASS '+str(report['seconds'])+' s')
+PY
+# Record each half that ran in full, for the commit level's cache (never fatal: a pass that is not recorded just runs
+# again next time).
+if [[ $only_build == 0 && $skip_tests == 0 ]]; then
+  for half in firmware phone; do
+    if [[ $(cat "$GATE/cache/$half.decision" 2>/dev/null) == run && -f $GATE/cache/$half.key ]]; then
+      python3 -I "$REPO/scripts/gate_cache.py" record "$half" --key "$GATE/cache/$half.key" --inputs "$TURBO_INPUTS" \
+        --report "$REPORT" || echo "cache: the $half half was not recorded"
+    fi
+  done
+fi
+python3 -I - "$REPORT" <<'PY'
+import json,sys
+report=json.load(open(sys.argv[1]))
+for skip in report['skipped']:print('skipped %s: %s'%(skip['name'],skip['reason']))
+print('GATE PASS (%s level) %s s'%(report.get('level','commit'),report['seconds']))
 PY
 trap - EXIT

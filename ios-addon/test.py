@@ -12,17 +12,30 @@ parser.add_argument('--tree-stock',type=Path,help="the stock ZIP of the tree's b
 parser.add_argument('--stock-package',type=Path,help="the release's second package, the stock ZIP of its base (phone_pins.py --resolve cN --package STOCK-<base>; default: build.py --show stock-zip for the release's base)")
 parser.add_argument('--firmware-only',action='store_true',help='the tree audit and the firmware groups only (tmg4-host, tmg9-wheel-hook, tmg9-detent); needs --tree-firmware, refuses --firmware and --release')
 parser.add_argument('--layout-steps-done',type=Path,metavar='REPORT',help="the report.json of the gate's fw-layout stage (firmware/tests/layout_steps.py): the steps it proves passed on this tree and --tree-stock are skipped here, with the reason (default: run them)")
+parser.add_argument('--half',choices=('firmware','phone'),help='only the firmware groups (tmg4-host, tmg9-wheel-hook, tmg9-detent) or only the other groups; the others are recorded as skipped with --half-reason (the gate passes it when the other half passed in a cached run)')
+parser.add_argument('--half-reason',help='the reason recorded for the groups --half leaves out')
 parser.add_argument('--serial',action='store_true',help='run one step at a time, in order (default: TIO_JOBS steps at a time, 8 when unset)')
 parser.add_argument('--tree-build',type=Path,metavar='DIR',help="a plain build of the tree already made (the gate's fw-build: one StrixOS-*.zip and symbols.json); battery_hook_image_test.py uses it instead of rebuilding (default: it rebuilds in the toolchain container)")
 args=parser.parse_args()
 FIRMWARE_GROUPS={'tmg4-host','tmg9-wheel-hook','tmg9-detent'}
+if args.half_reason and not args.half:raise SystemExit('--half-reason needs --half')
 if args.firmware_only:
+    if args.half:raise SystemExit('--firmware-only refuses --half')
     if args.firmware is not None:raise SystemExit('--firmware-only refuses --firmware')
     if args.release is not None:raise SystemExit('--firmware-only refuses --release')
     if args.tree_firmware is None:raise SystemExit('--firmware-only needs --tree-firmware')
 elif args.firmware is None:raise SystemExit('pass --firmware')
 only=set(args.only.split(',')) if args.only else None
 if args.firmware_only and only and only-FIRMWARE_GROUPS:raise SystemExit('--firmware-only runs only '+', '.join(sorted(FIRMWARE_GROUPS))+'; not: '+', '.join(sorted(only-FIRMWARE_GROUPS)))
+def selected(name):
+    # A group runs when --only (if given) names it and --half (if given) keeps its half.
+    if not selected(name):return False
+    if args.half=='firmware' and name not in FIRMWARE_GROUPS:return False
+    if args.half=='phone' and name in FIRMWARE_GROUPS:return False
+    return True
+def unselected(name):
+    if not selected(name):return 'not selected by --only'
+    return args.half_reason or '--half '+args.half
 manifest=json.loads((P/'tests/manifest.json').read_text())['tests']
 test_files={str(f.relative_to(P)) for f in P.rglob('*') if f.is_file()
     and 'build' not in f.relative_to(P).parts
@@ -209,8 +222,8 @@ def skip(name,reason):
     skipped.append([name,reason])
 def test(name,files,argv=(),extra=(),san=True,runs=None,after=()):
     seen.add(name)
-    if only is not None and name not in only:
-        skip(name,'not selected by --only');return
+    if not selected(name):
+        skip(name,unselected(name));return
     compile_flags=flags if san else [f for f in flags if f!='-fsanitize=address,undefined']
     def body():
         binary=build(name,compile_flags+list(extra)+[P/f for f in files])
@@ -222,8 +235,8 @@ def test(name,files,argv=(),extra=(),san=True,runs=None,after=()):
 catalyst_lock=threading.Lock()   # catalyst-home is one folder
 def catalyst_test(name,files,argv=(),extra=()):
     seen.add(name)
-    if only is not None and name not in only:
-        skip(name,'not selected by --only');return
+    if not selected(name):
+        skip(name,unselected(name));return
     catalyst=['xcrun','clang','-target','arm64-apple-ios16.0-macabi','-fobjc-arc','-fmodules',
         '-framework','Foundation','-framework','UIKit','-I',P]
     def body():
@@ -252,7 +265,7 @@ def layout_step(twin):
     else:ctest(twin,step['files'],step['include'],step['defines'])
     return True
 seen.add('tmg4-host')
-if only is None or 'tmg4-host' in only:
+if selected('tmg4-host'):
     with collect('tmg4-host'):
         run('tmg8-host',['python3','-I',FW/'tests/tmg7_host_test.py','--out',out/'tmg8-host','--brightness',out/'tmg8-host/brightness.json'])   # tokens, app runtime, nav, menu grid and carousel, card, layout EN/ZH, brightness gate (the script keeps its tmg7 name)
         ctest('tmg6-passing',[FW/'tests/tmg6_passing_test.c',FW/'src/navigation-runtime-v1/nav_runtime.c'],FW/'src')
@@ -319,19 +332,19 @@ if only is None or 'tmg4-host' in only:
         run('tmg20-rebase-call-site',['python3','-I',FW/'tests/rebase_call_site_test.py'])   # both rebase tools refuse each call-site mutation, each by the check named for it; the site is an instruction start
         run('tmg20-rebase-propose',['python3','-I',FW/'tests/rebase_propose_test.py'])   # the committed table reproduces byte for byte; without addCallSites only the call-site rows differ
         layout_step('tmg10-render-idle')
-else:skip('tmg4-host','not selected by --only')
+else:skip('tmg4-host',unselected('tmg4-host'))
 # TMG9 bug 1: the REAL m8_hook_wheel (sliced from menu10.c) against a stock model transcribed from the disassembly; the TMG8 body must fail it.
 seen.add('tmg9-wheel-hook')
-if only is None or 'tmg9-wheel-hook' in only:
+if selected('tmg9-wheel-hook'):
     if args.layout_steps_done:layout_step('tmg9-wheel-hook')   # recorded as skipped
     else:
         with collect('tmg9-wheel-hook'):layout_step('tmg9-wheel-hook')
-else:skip('tmg9-wheel-hook','not selected by --only')
+else:skip('tmg9-wheel-hook',unselected('tmg9-wheel-hook'))
 # TMG9 detent D: caps bit 10, the D-carrying TMG2 SET (peer byte 2), D/50 in the menu record, the status pairing; rollback proven against copies of the TMG7/TMG8 decoders.
 seen.add('tmg9-detent')
-if only is None or 'tmg9-detent' in only:
+if selected('tmg9-detent'):
     with collect('tmg9-detent'):ctest('tmg9-detent',[FW/'tests/tmg9_detent_test.c',FW/'src/menu-grid-v2/menu_config.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')
-else:skip('tmg9-detent','not selected by --only')
+else:skip('tmg9-detent',unselected('tmg9-detent'))
 if args.firmware_only:
     # Every other manifest group is skipped by name; the run ends before the release ZIP is opened.
     for group in sorted({v['group'] for v in manifest.values() if v['status']=='run'}-FIRMWARE_GROUPS):skip(group,'firmware-only')
@@ -339,7 +352,7 @@ if args.firmware_only:
     (out/'report.json').write_text(json.dumps({'passed':True,'firmwareOnly':True,'jobs':JOBS,'groups':groups,'deviceIO':False,'hardwareValidated':False,'skipped':skipped,'excluded':sum(v['status']=='excluded' for v in manifest.values())},indent=2)+'\n')
     raise SystemExit(0)
 seen.add('shared-sources')
-if only is None or 'shared-sources' in only:
+if selected('shared-sources'):
     # Every C/H file name present in both the firmware tree and the addon must be byte-identical, except these.
     shared_exceptions={
         # The firmware copy (in the firmware build) has the TMG7 caret and TMG8 brightness rule and a tint callback;
@@ -379,10 +392,10 @@ if only is None or 'shared-sources' in only:
         compared+=1
     if not compared:raise RuntimeError('shared-sources compared no file')
     groups.append('shared-sources');say(f'shared-sources: PASS ({compared} identical, {len(shared_exceptions)} listed exceptions)')
-else:skip('shared-sources','not selected by --only')
+else:skip('shared-sources',unselected('shared-sources'))
 
 seen.add('pins')
-if only is None or 'pins' in only:
+if selected('pins'):
     # This release's ZIP against its firmware-pins JSON and its stock base; the gate runs the full generator --check.
     with collect('pins'):
         run('pins',['python3','-I',FW/'tools/phone_pins.py','--verify',args.release,'--zip',args.firmware,'--dir',P])
@@ -392,7 +405,7 @@ if only is None or 'pins' in only:
         # not given here are read from $TURBO_INPUTS.
         zips=[args.firmware]+([args.tree_firmware] if args.tree_firmware and args.tree_firmware.resolve()!=args.firmware.resolve() else [])
         run('pins-generator',['python3','-I',FW/'tests/phone_pins_test.py',*zips])
-else:skip('pins','not selected by --only')
+else:skip('pins',unselected('pins'))
 
 test('host',['HostCompatibilityTests.m'])
 test('guard',['ExperimentalOTAGuardTests.m','ExperimentalOTAGuard.m'])
@@ -416,7 +429,7 @@ test('glasses-lock',['tests/GlassesLockTests.m','GlassesLock.m','lock_codec.c'])
 test('battery-info',['tests/BatteryInfoTests.m','BatteryInfo.m','BatteryLog.m','battery_codec.c','../firmware/src/battery-v1/battery_service.c','../firmware/src/battery-v1/battery_hold.c','../firmware/src/battery-v1/battery_limit.c'])   # TBQ:/TBA: through the shared codec against the firmware services, scaling of every field, caps bits 12 to 14, paging, refusals, timeout, hold, limit
 test('menu-lens',['tests/MenuLensTests.m','MenuLens.m'],extra=['-framework','CoreGraphics'])
 test('tile-layout',['tests/TileLayoutTests.m','MenuLayout.m','menu_config.c','tile_config.c'])
-if only is None or 'tile-layout' in only:
+if selected('tile-layout'):
     run('tile-roundtrip',['python3','-I',P/'tests/tile_roundtrip.py',out/'tile-roundtrip'])
 test('apple-ai-core',['AppleAICoreTests.m','AppleAICore.m'])
 test('no-network-turn',['tests/NoNetworkTurnTests.m','NoNetworkTurn.m','NoNetworkTurnHost.m','Core.m'],extra=['-framework','Network','-DTIO_NO_NETWORK_TESTING=1'])
@@ -427,9 +440,9 @@ test('music-clock',['tests/MusicClockTests.m'])
 test('music-navigation',['tests/MusicNavigationTests.m','GlassesBench.m','card.c','MusicPlayer.m','MusicBridge.m','NativeNavigationUI.m','NativeNavigation.m','TNVTransport.m','TIOGlassesFileTransport.m','nav_runtime.c','music.c','SpotifyHTTP.m','SpotifyAuth.m','SpotifyAPI.m','SpotifyLyrics.m','SpotifyCover.m','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-framework','Security','-framework','CoreGraphics','-framework','ImageIO'])
 test('glasses-bench',['tests/GlassesBenchTests.m','GlassesBench.m','card.c'])
 seen.add('bench-layout')
-if only is None or 'bench-layout' in only:
+if selected('bench-layout'):
     with collect('bench-layout'):ctest('bench-layout',[P/'tests/GlassesBenchLayout_test.c'],FW/'src')   # the bench lyric fixtures under the firmware's own wrapping
-else:skip('bench-layout','not selected by --only')
+else:skip('bench-layout',unselected('bench-layout'))
 test('spotify-lyrics',['SpotifyHTTP.m','SpotifyLyrics.m','tests/SpotifyLyricsTests.m'],[P/'tests/fixtures/spotify'])
 test('spotify-auth',['SpotifyHTTP.m','SpotifyAuth.m','tests/SpotifyAuthTests.m'],[P/'tests/fixtures/spotify'],['-framework','Security'])
 test('spotify-api',['SpotifyHTTP.m','SpotifyAuth.m','SpotifyAPI.m','tests/SpotifyAPITests.m'],[P/'tests/fixtures/spotify'],['-framework','Security'])
@@ -472,20 +485,20 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         'NSBundle.mainBundle.infoDictionary':'TMG4HostInfo()',
         'NSUserDefaults.standardUserDefaults.dictionaryRepresentation':'TMG4Prefs()'}
     seen.add('tmg4-wizard')
-    if only is None or 'tmg4-wizard' in only:
+    if selected('tmg4-wizard'):
         # The full 1.0.21 host (tests/FullHostFixture.h): the main image seam as in the guard groups.
         adapted=adapted_policy('tmg4-wizard-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
         with collect('tmg4-wizard'):
             built_wizard=run('tmg4-wizard-build',flags+[P/'tests/TMG4WizardTests.m',P/'OTAWizardModel.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-o',out/'tmg4-wizard'])
             for version in release_versions:
                 then(built_wizard,'tmg4-wizard-'+version[len('Strix OS '):],[out/'tmg4-wizard',root/'candidate',root,version])
-    else:skip('tmg4-wizard','not selected by --only')
+    else:skip('tmg4-wizard',unselected('tmg4-wizard'))
     # The 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json), replayed through the
     # same unchanged guard and gate on the full 1.0.21 host with the slices cut from this release's ZIP:
     # every frame allowed, stage 2, 314 slices and 15,771,858 bytes; then each mutation in its own process
     # (stages 2 and 3 last until the app restarts), each refused.
     seen.add('flash-sequence-1021')
-    if only is None or 'flash-sequence-1021' in only:
+    if selected('flash-sequence-1021'):
         adapted=adapted_policy('flash-sequence-1021-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
         with collect('flash-sequence-1021','flash-sequence-1021: PASS (replay, 11 mutations, and the hook protection in a flash and a non-flash build)'):
             built_sequence=run('flash-sequence-1021-build',flags+[P/'tests/FlashSequenceTests.m',P/'ExperimentalOTA.m',P/'ExperimentalOTAGuard.m',adapted,'-lz','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-o',out/'flash-sequence-1021'])
@@ -501,12 +514,12 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                 def unprotected_check(log,binary=binary,state=state):
                     if 'PASS flash sequence unprotected: authorization refused without the hook protection (flash build '+state+')' not in log:raise RuntimeError(binary+'-unprotected did not report PASS')
                 then(before,binary+'-unprotected',[out/binary,root/'candidate',root,P/'tests/flash-sequence-1021.json','unprotected'],unprotected_check)
-    else:skip('flash-sequence-1021','not selected by --only')
+    else:skip('flash-sequence-1021',unselected('flash-sequence-1021'))
     # The two packages of the release (tests/FlashPackagesTests.m) through the same unchanged guard and gate with both
     # real ZIPs: the stock replay of the recorded sequence, cross refusals, sizes, selection changes, a fresh process,
     # and (with a test-only package table in a copy of ExperimentalOTA.m) the per-package version acceptance.
     seen.add('flash-packages')
-    if only is None or 'flash-packages' in only:
+    if selected('flash-packages'):
         if not stock_label:raise RuntimeError('flash-packages: release '+args.release+' has no stock package')
         # The stock slice totals, computed here from the stock ZIP in the recorded file order (not written out by hand).
         fixture=json.loads((P/'tests/flash-sequence-1021.json').read_text());slice_bytes=fixture['sliceBytes']
@@ -531,7 +544,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
                     if 'PASS flash packages '+mode not in log:raise RuntimeError('flash-packages-'+mode+' did not report PASS')
                     if mode=='stock-replay' and ' %d slices, %d bytes'%(stock_slices,stock_bytes) not in log:raise RuntimeError('flash-packages-stock-replay: slice totals differ')
                 then(built_version if mode=='version' else built_packages,'flash-packages-'+mode,[out/binary,*base,mode]+([str(stock_slices),str(stock_bytes)] if mode=='stock-replay' else []),packages_check)
-    else:skip('flash-packages','not selected by --only')
+    else:skip('flash-packages',unselected('flash-packages'))
     # The guard groups: the same unchanged flash policy and feed with fake host info. G1: the refusal
     # must not depend on build flags. Each test is built in every flag set below; every build must print
     # the same sweep, and that sweep must equal the group's pinned digest.
@@ -588,16 +601,16 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         return job(name+'-sweep',compare,after=configs)
     # Download-only 1.0.21/1 host (C19 onward): the business-9 refusal, flag-independent.
     seen.add('ios1021-download-guard')
-    if only is None or 'ios1021-download-guard' in only:
+    if selected('ios1021-download-guard'):
         with collect('ios1021-download-guard'):guard_group('ios1021-download-guard',[],GUARD_SWEEPS['download-only'])
-    else:skip('ios1021-download-guard','not selected by --only')
+    else:skip('ios1021-download-guard',unselected('ios1021-download-guard'))
     # D5: the stock teleprompter sendFile allow-list, same unchanged policy and the same flag sets.
     seen.add('stock-teleprompter')
-    if only is None or 'stock-teleprompter' in only:
+    if selected('stock-teleprompter'):
         # R3: the test sets the OTA gate stage through this seam.
         stage_seam={'static NSUInteger GateStage(void){return ':'NSUInteger TMG4StageOverride(void);\nstatic NSUInteger GateStage(void){if(TMG4StageOverride()!=NSUIntegerMax)return TMG4StageOverride();return '}
         with collect('stock-teleprompter'):guard_group('stock-teleprompter',[],GUARD_SWEEPS['stock-teleprompter'],'tests/StockTeleprompterSendTests.m',stage_seam,host_named=False)
-    else:skip('stock-teleprompter','not selected by --only')
+    else:skip('stock-teleprompter',unselected('stock-teleprompter'))
     # Full 1.0.21 host (ios1021, C20 onward): every business-9 frame goes through the one flash gate in every
     # flag set, and at stage 0 its sweep is one pinned digest. With --app1021 the guard test checks the real
     # Runner too. The edge test covers profile marker near misses, raw-JSON size queries, frame, payload and
@@ -605,14 +618,14 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     # XPASS once fixed. The authorized gate is run by tmg4-wizard and flash-sequence-1021.
     for name,test_file,real,want in (('ios1021-full-guard','tests/FullHostGuardTests.m',True,'full-guard'),('ios1021-full-edge','tests/FullHostEdgeTests.m',False,'full-edge')):
         seen.add(name)
-        if only is None or name in only:
+        if selected(name):
             full_flash={config:'-DTIO_OTA_FLASH_ENABLED=1' in defines for config,(defines,_s,_f) in guard_configs.items()}
             with collect(name):guard_group(name,[args.app1021/'Runner',args.app1021/'Info.plist'] if real and args.app1021 else [],GUARD_SWEEPS[want],test_file,None,full_flash)
-        else:skip(name,'not selected by --only')
+        else:skip(name,unselected(name))
     # The stock 1.0.21/1 app: the same pins as package.mjs (ios1021-download and ios1021 share them), the
     # Runner UUID, the route records at the 1.0.21 offsets, and the download-only guard on the real Runner.
     seen.add('ios1021-host')
-    if (only is None or 'ios1021-host' in only) and args.app1021:
+    if (selected('ios1021-host')) and args.app1021:
         import plistlib
         app=args.app1021
         def host_checks():
@@ -639,7 +652,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         with collect('ios1021-host'):
             job('ios1021-host-pins',host_checks)
             guard_group('ios1021-host',[app/'Runner',app/'Info.plist'],GUARD_SWEEPS['download-only'])
-    else:skip('ios1021-host','needs --app1021' if not args.app1021 else 'not selected by --only')
+    else:skip('ios1021-host','needs --app1021' if not args.app1021 else unselected('ios1021-host'))
     wait([f for _,f in jobs[mark:]])
 
 for name,files in [('camera-link',['CameraLink.m','CameraProfiles.c']),('camera-image',['CameraImage.m']),('camera-capture',['CameraCapture.m'])]:
@@ -653,7 +666,7 @@ test('image-upload-transport',['ImageUploadTransportTests.m', 'ImageUploadTransp
 # input one byte different must be refused before anything is written, and OTAHost.h must accept the
 # output only for ios1021, at the 1.0.21 offsets.
 seen.add('ota-host-1021')
-if (only is None or 'ota-host-1021' in only) and args.app1021:
+if (selected('ota-host-1021')) and args.app1021:
     route_out=out/'ota-host-1021-route'
     stock_app=args.app1021/'Frameworks/App.framework/App'
     def route_patch():
@@ -671,13 +684,13 @@ if (only is None or 'ota-host-1021' in only) and args.app1021:
         near.unlink()
     test('ota-host-1021',['OTAHost1021Tests.m'],[stock_app,route_out/'App'],after=[job('ota-host-1021-patch',route_patch)])
 else:
-    skip('ota-host-1021','needs --app1021' if not args.app1021 else 'not selected by --only')
+    skip('ota-host-1021','needs --app1021' if not args.app1021 else unselected('ota-host-1021'))
 # Every host method the addon hooks or calls, with its exact type encoding, in each stock host given.
 seen.add('host-selectors')
 selector_apps=[a for a in (args.app1021,) if a]
-if (only is None or 'host-selectors' in only) and selector_apps:
+if (selected('host-selectors')) and selector_apps:
     with collect('host-selectors'):run('host-selectors',['python3','-I',P/'tests/host_selectors.py',P,*selector_apps])
-else:skip('host-selectors','needs --app1021' if not selector_apps else 'not selected by --only')
+else:skip('host-selectors','needs --app1021' if not selector_apps else unselected('host-selectors'))
 
 # WP0 step 7: previously orphaned tests.
 test('core',['Tests.m', 'Core.m'],argv=[],extra=['-fmodules', '-Wno-unused-parameter'])
@@ -690,7 +703,7 @@ test('research-catalog',['ResearchCatalogTests.m','ResearchCatalog.m'],[],['-fra
 test('research-catalog-wire',['ResearchCatalogTests.m','ResearchCatalog.m'],[],['-framework','AppKit','-DTIO_MAPKIT_ENABLED=1','-DTIO_IMAGE_RX_LAB=1','-DTIO_DISPLAY_PHONE=1','-DTIO_DISPLAY_FLASH=1','-DTIO_WIRE_LOG=1'])
 test('todo-protocol',['TodoProtocolTests.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules'])
 restart_dir=out/'protocol-restart-dir'
-if only is None or 'protocol-restart' in only:
+if selected('protocol-restart'):
     import shutil
     shutil.rmtree(restart_dir,ignore_errors=True);restart_dir.mkdir()
 test('protocol-restart',['ProtocolRestartTests.m', 'ProtocolContext.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules', '-DNSHomeDirectory=TIOTestHome'],runs=[['write',restart_dir],['read',restart_dir]])
@@ -703,7 +716,7 @@ test('alwayson-ogg',['AlwaysOnOggTests.m', 'AlwaysOnOgg.m'],argv=[],extra=['-fmo
 # Clench Lab model (TIO_IMAGE_RX_LAB). Also writes one complete synthetic session under build/tests/clench-sample/
 # for a separate run of the offline session validator; this group does not import or run that validator.
 clench_sample=out/'clench-sample'
-if only is None or 'clench-lab' in only:
+if selected('clench-lab'):
     import shutil
     shutil.rmtree(clench_sample,ignore_errors=True)
 test('clench-lab',['ClenchLabTests.m','ClenchLab.m','A2UIProtocol.m','AlwaysOnAudioFiles.m','AlwaysOnOgg.m'],argv=[clench_sample],extra=['-fmodules','-lz','-DTIO_IMAGE_RX_LAB=1','-DNSHomeDirectory=TIOTestHome'])
@@ -711,11 +724,13 @@ test('subtitle-hud',['SubtitleHUDTests.m', 'SubtitleHUDCore.m'],argv=[],extra=['
 test('hometab',['HomeTabLayoutTests.m', 'HomeTabLayout.m'],argv=[],extra=['-fmodules'])
 test('tio-design',['TIODesignTests.m'],argv=[ROOT/'docs/design-system/tokens.json'])
 seen.add('tio-design-literals')
-if only is None or 'tio-design-literals' in only:
+if selected('tio-design-literals'):
     with collect('tio-design-literals'):run('tio-design-literals',['python3','-I',P/'tests/design_literals.py',P])
+else:skip('tio-design-literals',unselected('tio-design-literals'))
 seen.add('tio-design-swift')
-if only is None or 'tio-design-swift' in only:
+if selected('tio-design-swift'):
     with collect('tio-design-swift'):run('tio-design-swift',['python3','-I',P/'tests/tio_design_swift.py',ROOT/'docs/design-system/tokens.json',P/'local-translation/src/TIODesign.swift'])
+else:skip('tio-design-swift',unselected('tio-design-swift'))
 test('a2ui-protocol',['A2UIProtocolTests.m', 'A2UIProtocol.m'],argv=[],extra=['-fmodules'])
 test('dashboard-card',['DashboardCardTests.m', 'DashboardCard.m', 'A2UIProtocol.m', 'card.c'],argv=[],extra=['-fmodules'])
 test('glasses-log-contract',['GlassesLogContractTests.m', 'GlassesLogContract.m', 'A2UIProtocol.m'],argv=[],extra=['-fmodules'])
@@ -737,8 +752,9 @@ test('display-frame-pacing',['DisplayFramePacingTests.m', 'DisplayPhoneSession.m
 # UIKit Catalyst attempts failed on baseline; see manifest exclusion reasons.
 
 seen.add('apple-ai-swift')
-if only is None or 'apple-ai-swift' in only:
+if selected('apple-ai-swift'):
     with collect('apple-ai-swift'):run('apple-ai-swift',['python3',P/'apple-ai/test.py'])
+else:skip('apple-ai-swift',unselected('apple-ai-swift'))
 wait()
 if only is None:
     missing={v['group'] for v in manifest.values() if v['status']=='run'}-set(groups)-{n for n,_ in skipped}

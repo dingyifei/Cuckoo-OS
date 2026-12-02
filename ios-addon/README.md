@@ -134,15 +134,18 @@ Run the full gate from the repo root:
 bash scripts/turbo-gate.sh
 ```
 
-It first runs the private-input check, the build and symbol checks and the pins check. Then these lanes run at the same time:
+That is the commit level. `--candidate` runs every check with no cache, and `--release` adds the release-only firmware stages and the previews (see [AGENTS.md](../AGENTS.md#build-and-check)).
+
+It first runs the private-input check, the build and symbol checks, the pins check, the toolchain check and the cache decision. At the commit level, the cache skips a half (firmware or phone) when a recorded pass had exactly the same inputs, and never with a dirty tree (`scripts/gate_cache.py` lists what each key covers). Then these lanes run at the same time:
 
 - the firmware layout checks (`fw-layout`);
-- the toolchain check, then one build of the firmware tree that must equal its pinned ZIP (`fw-tree-pin`);
+- one build of the firmware tree that must equal its pinned ZIP (`fw-tree-pin`; at `--release`, `fw-build` makes the build with its object checks and `fw-audit` follows);
 - the node package tests, then the `host1021` stage: two `--build-only` package runs, one per host. `host1021` rebuilds `build/mapkit`, which the node tests read, so it waits for them;
 - the source audit;
-- with `--preview`, the preview screenshots, which take about 18 minutes and are the longest lane.
+- at `--release`, `fw-rebase` and `fw-reproduce`;
+- at `--release` (or with `--preview`), the preview screenshots, which take about 17 minutes and are the longest lane.
 
-One full `test.py` run for the first release in `releases.json` starts once `fw-layout` and `fw-tree-pin` have passed. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips everything from `test.py` to the host stages. `--serial` runs one stage at a time in the old order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
+One full `test.py` run for the first release in `releases.json` starts once `fw-layout` and `fw-tree-pin` have passed. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips everything from `test.py` to the host stages. `--serial` runs one stage at a time in the old order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
 
 To run `test.py` yourself, from this folder:
 
@@ -157,6 +160,7 @@ python3 test.py --firmware <the release's TMG ZIP> --stock-package <stock 1.0.6.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
 - Steps run 8 at a time (`TIO_JOBS`), and `--serial` runs them one at a time, in order. The first failure stops new steps from starting, and the run ends naming each failed step.
 - Each step has a time limit: six times its time in [tests/step-seconds.json](tests/step-seconds.json), at least 120 s, or 600 s for a step not listed there. `TIO_TIMEOUT_SCALE` multiplies every limit. Each run writes its own times to `step-seconds.json` in its output folder. To re-measure, copy that file from a full gate run over `tests/step-seconds.json`.
+- `--half firmware` runs only the firmware groups (`tmg4-host`, `tmg9-wheel-hook`, `tmg9-detent`), and `--half phone` only the others; `--half-reason` is the reason recorded for the groups left out.
 - The gate passes `--layout-steps-done` (the `fw-layout` report: those steps are skipped here, with the reason) and `--tree-build` (the `fw-tree-pin` build). Without them, `test.py` runs those steps and builds the tree itself.
 - Logs and test binaries go to `build/tests`, or to `--out`, with `report.json` and `step-seconds.json`.
 

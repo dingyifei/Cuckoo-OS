@@ -64,10 +64,14 @@ Follow [docs/porting-flow.md](docs/porting-flow.md): present the whole plan to t
 
 Build inputs live outside the repo: the stock app, signing configuration and firmware ZIP. The scripts read them from `$TURBO_INPUTS/package.env`. None of the commands below touches a device.
 
-- `bash scripts/turbo-gate.sh` runs the full check: addon build, symbol checks, `test.py` against the pinned firmware, the node tests, and the source audit.
-- `bash scripts/turbo-gate.sh --only-build` is the quick check for each commit.
-- `bash scripts/turbo-gate.sh --preview` adds the preview screenshot matrix and takes about 15 minutes. Run it once on the final commit before handing off, not after every commit.
-- `python3 ios-addon/test.py --firmware <TMG zip> --stock-package <stock zip> --tree-firmware <tree zip> --app1021 <stock 1.0.21 Runner.app>` runs the test groups directly.
+The gate has three levels. At every level it runs the private-input check, the addon build, the symbol checks, the pins (each release ZIP's size and SHA-256), the toolchain check and the source audit. It runs its stages in parallel lanes and prints every skipped stage with the reason.
+
+- `bash scripts/turbo-gate.sh` is the **commit** level, for each commit. It runs every check, but skips a half (the firmware checks or the phone checks) when a recorded pass had exactly the same inputs (`scripts/gate_cache.py`). It never skips anything when the tree has uncommitted changes or untracked files. A commit that touches only `ios-addon/` usually skips the firmware half; any other commit runs both halves.
+- `bash scripts/turbo-gate.sh --candidate` runs every check with no cache. Run it before `turbo-package.sh`.
+- `bash scripts/turbo-gate.sh --release` runs the candidate's checks, the firmware-only gate's own stages (`fw-rebase`, `fw-build` with its object checks, `fw-audit`, `fw-reproduce`) and the preview screenshot matrix, with no cache. It takes about 17 minutes, almost all of it previews. Run it once on the final commit before handing off or releasing, not after every commit.
+- `--serial` runs one stage and one test step at a time, in order. `TIO_JOBS` sets how many test steps run at once (default 8), and `TIO_TIMEOUT_SCALE` multiplies every test step's time limit.
+- `--only-build` (build, symbols, pins and the firmware layout checks) and `--skip-tests` still work at the commit level. `--preview` adds the previews to the commit or candidate level.
+- `python3 ios-addon/test.py --firmware <TMG zip> --stock-package <stock zip> --tree-firmware <tree zip> --app1021 <stock 1.0.21 Runner.app>` runs the test groups directly, 8 steps at a time (`--serial` for one at a time).
   - `--firmware` is the TMG package of the phone release under test, and `--stock-package` its stock package (`releases.json`). `--release` defaults to the only release (today `c30`).
   - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
   - The gate fills in these paths from `package.env` and `releases.json` (release ZIPs under `$TURBO_INPUTS`).

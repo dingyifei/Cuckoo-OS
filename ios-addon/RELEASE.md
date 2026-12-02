@@ -207,7 +207,7 @@ The steps and their costs are in [Going back](OTA.md#going-back) in OTA.md.
 ### Build
 
 1. Set `TURBO_APP1021` in `$TURBO_INPUTS/package.env`.
-2. Run the gate: `bash scripts/turbo-gate.sh`.
+2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release` (`--candidate` skips the previews and the release-only firmware stages).
 3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
 
 **Toolchain.** TMG19 was built with LLVM/LLD 23.1.5. Homebrew replaced it with 23.1.6 on 2026-12-01, and on the owner's decision of 2026-12-02 the tree is pinned to 23.1.6 from TMG20 on; earlier tags are not rebuilt here. Rebuilt with 23.1.6, the TMG19 sources give a ZIP that differs from the released one (SHA-256 `fd1c35d73989a68190791a5ba52a33051c5a02c726ea2f26cb6c641a2c1e3f3f` instead of `10da1fda…`) only in the 32-byte build identity at AP offset 0x7b8ec6 (it hashes the toolchain version) and in `OtaFileInfo.json`, which records the AP's hashes. The released TMG19 ZIP, its hash in `releases.json` and the phone's checks of it are unchanged.

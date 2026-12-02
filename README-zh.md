@@ -90,8 +90,8 @@ TMG19 和 C28 的新内容，这是为将来的充电上限做测量的构建：
 
 你需要自己的 RayNeo AI 1.0.21 (1) 解密副本、自己的签名配置，以及一个放在仓库外的 `package.env` 文件。脚本通过 `$TURBO_INPUTS` 找到这个文件。下面的命令都不会碰设备。
 
-1. 运行快速检查：`bash scripts/turbo-gate.sh --only-build`
-2. 运行完整检查：`bash scripts/turbo-gate.sh`
+1. 每次提交运行检查：`bash scripts/turbo-gate.sh`。如果某一半（固件或手机）的输入与一次已记录的通过完全相同，就跳过那一半。
+2. 打包前运行全部检查，不用缓存：`bash scripts/turbo-gate.sh --candidate`。发布时用 `--release`，它还会运行只在发布时做的固件检查和预览截图。
 3. 构建并签名仓库当前的手机构建（目前为 C30 候选版）：`bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. 自己把 IPA 覆盖安装到现有 App 上，然后按 [OTA.md](ios-addon/OTA.md) 刷写。
 
