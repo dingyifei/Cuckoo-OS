@@ -1,0 +1,8 @@
+{
+  "source": "https://github.com/llvm/llvm-project/releases/download/llvmorg-VERSION/llvm-project-VERSION.src.tar.xz",
+  "note": "The SHA-256 of each LLVM release source a toolchain image may be built from (the Dockerfile checks it). Each was taken from the downloaded file; the upstream signature (.sig) was not checked. 23.1.5 built TMG10 to TMG19, 23.1.6 builds TMG20.",
+  "sha256": {
+    "23.1.5": "fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e",
+    "23.1.6": "d3b86ab29cfb4445a6652e5c2642ccc75e04e38084dde3701d323320f35a31da"
+  }
+}

@@ -1,0 +1,19 @@
+# The firmware toolchain container (Dockerfile). Use it through run.sh, which sets every TIO_TC_* variable from the pin
+# (tools/toolchain_check.py spec), builds the image when it is missing, adds the same-path mounts and checks the image
+# before each command. The container has no network and writes only to the folders run.sh mounts read-write.
+name: turboio-firmware
+services:
+  firmware:
+    build:
+      context: .
+      args:
+        BASE: ${TIO_TC_BASE:?run through run.sh}
+        SNAPSHOT: ${TIO_TC_SNAPSHOT:?run through run.sh}
+        LLVM_VERSION: ${TIO_TC_LLVM_VERSION:?run through run.sh}
+        LLVM_SHA256: ${TIO_TC_LLVM_SHA256:?run through run.sh}
+        RECIPE_SHA256: ${TIO_TC_RECIPE_SHA256:?run through run.sh}
+    image: ${TIO_TC_IMAGE:?run through run.sh}
+    network_mode: none
+    environment:
+      TURBO_INPUTS: ${TURBO_INPUTS:-}
+      PYTHONDONTWRITEBYTECODE: "1"

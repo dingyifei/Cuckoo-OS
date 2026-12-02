@@ -642,6 +642,14 @@
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"
   },
+  "toolchainImage": {
+    "recipe": "toolchain/Dockerfile",
+    "recipeSha256": "c8639c9cab7fb9cc881d137d67ee4bf3a174c3012c82ba8ebe1d2c04a6700e1d",
+    "base": "debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
+    "snapshot": "20261201T000000Z",
+    "llvmVersion": "23.1.6",
+    "llvmSha256": "d3b86ab29cfb4445a6652e5c2642ccc75e04e38084dde3701d323320f35a31da"
+  },
   "extras": [
     {
       "path": "src/port_allocate.c",
