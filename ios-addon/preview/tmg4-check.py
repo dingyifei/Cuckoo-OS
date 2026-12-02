@@ -161,8 +161,8 @@ BATTERY_WORDS={'en':{'footer':'cycle count is the most reliable','unreadable':'d
                'hold':'仅用于测量','on':'开','off':'关','yes':'是','holding':'剩余 6 秒','log':'不在后台运行','logOff':'未在记录'}}
 LOG_ROWS=('battery-log-log-record','battery-log-log-status','battery-log-log-share')
 LIMIT_ROWS=('battery-limit-target','battery-limit-report','battery-limit-status','battery-limit-sides','battery-limit-charger','battery-limit-full')
-LIMIT_WORDS={'en':{'held':'Held at 80%','side':'held','full':'Charge to full this time','footer':'charge it again once it drops 5% below','charger':'USB; has not asked'},
-    'zh-Hans':{'held':'保持在 80%','side':'已保持','full':'本次充满','footer':'降到低于此值 5% 后再继续充电','charger':'USB；自眼镜启动以来未询问'}}
+LIMIT_WORDS={'en':{'held':'Held at 80%','side':'held','full':'Charge to full this time','footer':'charge it again once it shows less than this level minus 5','charger':'USB; has not asked'},
+    'zh-Hans':{'held':'保持在 80%','side':'已保持','full':'本次充满','footer':'显示电量低于此值减 5 后再继续充电','charger':'USB；自眼镜启动以来未询问'}}
 HOLD_ROWS=('battery-hold-hold-status','battery-hold-hold-ended','battery-hold-hold-10s','battery-hold-hold-60s','battery-hold-hold-10m','battery-hold-hold-release')
 # The fixture's chips (BatteryInfoUI.m PreviewWord): side -> row id suffix -> text the value must contain.
 BATTERY_VALUES={'left':{'cycles':'152.25','level':'80.5','voltage':'3.980','current':'-12.5','temperature':'25.5','capacity':'118.5','voltage-range':'4.26','temperature-range':'45'},
