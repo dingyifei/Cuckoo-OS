@@ -513,6 +513,9 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
     }
 
     NSString *screen=Argument(@"--screen")?:@"hub";
+    // The name the screen was asked by: the ready and nil lines print it, since shoot.sh waits for that full name, while
+    // the -unset and -nokey suffixes are stripped from screen below so it still chooses the page.
+    NSString *askedScreen=screen;
     // <screen>-unset: that screen with Custom model chosen and no endpoint, so nothing answers (push-mode-unset, settings-unset).
     // Addon.m reads the choice from previewAnswerMode; a registered default is not stored, and a launch argument still wins.
     if ([screen hasSuffix:@"-unset"]) {[NSUserDefaults.standardUserDefaults registerDefaults:@{@"previewAnswerMode":@2}];screen=[screen substringToIndex:screen.length-6];}
@@ -666,13 +669,13 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
         }
         if (!presented) {
             host.view.backgroundColor=UIColor.systemRedColor;
-            fprintf(stderr,"PREVIEW_NIL %s\n",screen.UTF8String);fflush(stderr);
+            fprintf(stderr,"PREVIEW_NIL %s\n",askedScreen.UTF8String);fflush(stderr);
             return;
         }
         presented.modalPresentationStyle=UIModalPresentationFullScreen;
         [host presentViewController:presented animated:NO completion:^{
             presented.view.accessibilityIdentifier=@"preview-ready";
-            fprintf(stderr,"PREVIEW_READY %s %s\n",screen.UTF8String,NSStringFromClass(presented.class).UTF8String);
+            fprintf(stderr,"PREVIEW_READY %s %s\n",askedScreen.UTF8String,NSStringFromClass(presented.class).UTF8String);
             fflush(stderr);
             if (wizard) {
                 [navigation pushViewController:TIOExperimentalOTAController() animated:NO];

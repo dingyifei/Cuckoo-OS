@@ -75,6 +75,8 @@ HUB_PAGES={
 HUB_PAGES['settings-unset']=HUB_PAGES['settings']
 # settings-nokey: Custom model chosen with an endpoint and a model but no key, which TIORequest refuses the same way.
 HUB_PAGES['settings-nokey']=HUB_PAGES['settings']
+# Every screen that is the Settings page, so a check that applies to Settings applies to its variants too.
+SETTINGS_SCREENS=('settings','settings-unset','settings-nokey')
 HUB_TILES=['navigation','camera','focus','music','localTranslation','recordings']
 HUB_SWITCHES={'tts','pauseMusic','capture','tray','testReplies'}
 # Home's strips and tray badge for the preview's trip: Coit Tower, 11 minutes left; the focus timer has no End.
@@ -702,7 +704,7 @@ def check_hub(screen,report,lang,stem,size):
     home=screen in ('hub','hub-running')
     # The top bar, outer slot first: Close, then the page's (i) (Settings and Developer), then the page's own buttons.
     bar=[f['id'] for f in report['kit'] if f.get('bar')]
-    assert bar==(['hub-close','hub-settings'] if home else ['hub-close','info-button'] if screen in ('settings','developer') else ['hub-close']),'top bar order'+tag+': '+str(bar)
+    assert bar==(['hub-close','hub-settings'] if home else ['hub-close','info-button'] if screen in SETTINGS_SCREENS+('developer',) else ['hub-close']),'top bar order'+tag+': '+str(bar)
     if home or screen=='glasses':
         card=facts.get('hub-glasses-card');assert card and card['element'] and card['label'].startswith('RayNeo iO'),'status card'+tag
         assert card['button']==(1 if home else 0) and card['frame'][3]>=44,'the card opens Glasses from Home only'+tag
