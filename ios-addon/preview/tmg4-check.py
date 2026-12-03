@@ -750,7 +750,8 @@ CONFIRM_SCREENS={'confirm-capture':{'en':('Save Lifelog text?','Make sure everyo
 INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','Web search','About me','Read answers aloud','Pause music','Save Lifelog text','Conversation memory'],'Done'),
                                'zh-Hans':('设置',['回答方式','自有模型','联网搜索','关于我','朗读回答','暂停音乐','保存智记文字','对话上下文'],'完成')},
               'info-clenchLab':{'en':('Clench Lab',['Lab sessions'],'Done'),'zh-Hans':('咬合实验',['实验记录'],'完成')},
-              'info-knowledge':{'en':('Knowledge & agents',['Connect your knowledge'],'Done'),'zh-Hans':('知识库与 Agent',['连接你的知识'],'完成')}}
+              'info-knowledge':{'en':('Knowledge & agents',['Connect your knowledge'],'Done'),'zh-Hans':('知识库与 Agent',['连接你的知识'],'完成')},
+              'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Tile order and visibility'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','入口顺序与显示'],'完成')}}
 def check_confirm(screen,report,lang,stem,size):
     tag=' in '+str(stem);title,warning,action,cancel=CONFIRM_SCREENS[screen][lang];facts={f['id']:f for f in report['kit']}
     assert report['controllerClass']=='TIOConfirmSheet' and report['screen']==title,'the confirm sheet is open'+tag+': '+report['controllerClass']+' '+report['screen']
@@ -794,7 +795,8 @@ def check_info(screen,report,lang,stem):
     assert all(bodies.get(i,'').strip() for i,_ in found),'every heading has its text'+tag
     bar=[f for f in report['kit'] if f.get('bar')];assert [f['id'] for f in bar]==['info-done'] and bar[0]['label']==done,'Done'+tag
     text=' '.join(t for _,t in found)+' '+' '.join(bodies.values())
-    assert not re.search(r'\bhub\.[a-z]',text) and not re.search(r'\bT[A-Z]{2}[0-9]\b',text),'no key or feature code'+tag
+    # No release name either (TMG8): the help says "newer firmware". Codes are matched next to Chinese text too, where \b sees no boundary.
+    assert not re.search(r'\bhub\.[a-z]',text) and not re.search(r'(?<![A-Za-z0-9])T[A-Z]{2}[0-9](?![A-Za-z0-9])|TMG[0-9]',text),'no key, feature code or release name'+tag
     assert (han(text) if lang=='zh-Hans' else not han(text)),'language'+tag
 def check_tray(screen,report,lang,stem):
     """The tray over the host's tab bar during the preview's trip: the badge with the minutes left sits on TurboIO, and

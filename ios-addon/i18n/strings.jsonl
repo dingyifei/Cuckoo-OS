@@ -1,6 +1,6 @@
 {"key":"\n---\n\n# 输入转写（原样保留）\n\n%@\n","en":"\n---\n\n# Input transcript (preserved verbatim)\n\n%@\n"}
 {"key":"\n内存容量不是当前可分配量；渲染提交不是面板 FPS。会话编号不是启动计数。本报告不等于崩溃日志；缓冲丢弃/传输缺口不能被解释为完整记录。\n","en":"\nMemory capacity is not the amount currently allocatable; render submissions are not panel FPS. A session ID is not a boot count. This report is not a crash log; a record with dropped buffers or transfer gaps must not be treated as complete.\n"}
-{"key":"\n前3秒完整显示，随后小提示；10秒后释放亮屏保持，随后按系统息屏。短按暂停/继续，长按停止并退出（TFP1-04）；手机断连也可操作。抬头需开启原厂头控；到时空闲才提醒。重启眼镜会中断本轮计时。","en":"\nShow the full timer for the first 3 seconds, then a small hint; release the keep-awake setting after 10 seconds and follow the system screen-off timer. Short press to pause/resume; long press to stop and exit (TFP1-04). Works even when the phone disconnects. Raise-to-wake requires the factory head-control feature. When time is up, alerts appear only while the glasses are idle. Restarting the glasses interrupts this timer."}
+{"key":"\n前3秒完整显示，随后小提示；10秒后释放亮屏保持，随后按系统息屏。短按暂停/继续，长按停止并退出（TFP1-04）；手机断连也可操作。抬头需开启原厂头控；到时空闲才提醒。重启眼镜会中断本轮计时。","en":"\nShow the full timer for the first 3 seconds, then a small hint; release the keep-awake setting after 10 seconds and follow the system screen-off timer. Short press to pause/resume; long press to stop and exit. Works even when the phone disconnects. Raise-to-wake requires the factory head-control feature. When time is up, alerts appear only while the glasses are idle. Restarting the glasses interrupts this timer.","zh":"\n前3秒完整显示，随后小提示；10秒后释放亮屏保持，随后按系统息屏。短按暂停/继续，长按停止并退出；手机断连也可操作。抬头需开启原厂头控；到时空闲才提醒。重启眼镜会中断本轮计时。"}
 {"key":"\n存在范围限制或跳过文件","en":"\nSome scope limits apply or files were skipped"}
 {"key":"\n官方完成回调：%lu；语音退出入口：%@","en":"\nRayNeo app completion callbacks: %lu; voice exit entry point: %@"}
 {"key":" · 已保存","en":" · Saved"}
@@ -88,7 +88,7 @@
 {"key":"battery.limit.status.released","en":"Charging normally: the glasses cannot apply the limit now","zh":"正常充电：眼镜目前无法执行上限"}
 {"key":"battery.limit.status.unknown","en":"Not sent to the glasses yet","zh":"尚未发送到眼镜"}
 {"key":"battery.limit.unsafe","en":"The glasses refused: a side's discharge block (BlockDis) is on, or its setting could not be read. The limit stays off.","zh":"眼镜拒绝了：某一侧的放电阻断（BlockDis）已开启，或无法读取该设置。充电上限保持关闭。"}
-{"key":"battery.limit.unsupported","en":"The charge limit needs TMG20 on the glasses.","zh":"充电上限需要眼镜使用 TMG20。"}
+{"key":"battery.limit.unsupported","en":"The charge limit needs newer firmware on the glasses.","zh":"充电上限需要更新的眼镜固件。"}
 {"key":"battery.limit.why.0","en":"off","zh":"关闭"}
 {"key":"battery.limit.why.1","en":"charging","zh":"充电中"}
 {"key":"battery.limit.why.2","en":"held","zh":"已保持"}
@@ -442,7 +442,7 @@
 {"key":"common.editor.draftFull","en":"Draft limit reached","zh":"草稿已满"}
 {"key":"common.editor.draftFullDetail","en":"Swipe left to remove phone drafts you no longer need. Glasses cards are not affected.","zh":"左滑移除不需要的手机草稿，不影响眼镜上的卡片。"}
 {"key":"common.editor.footer","en":"Choose a template, drag components, and crop your own icons.\nUp to 8 phone drafts; config snapshots only, with no automatic network access. Preview on phone; sending requires the companion glasses firmware.","zh":"选择模板，拖动组件，裁剪自己的图标。\n最多 8 张本机草稿；仅配置快照，不自动联网。手机预览可用，发送需要配套的眼镜固件。"}
-{"key":"common.editor.firmwarePrerequisite","en":"Confirm the companion TCE1 firmware is installed on the glasses. This page does not flash firmware or automatically detect old firmware.","zh":"请先确认眼镜已经安装 TCE1 配套固件。此页面不会刷机，也不能自动识别旧固件。"}
+{"key":"common.editor.firmwarePrerequisite","en":"Confirm the companion glasses firmware is installed. This page does not flash firmware or automatically detect old firmware.","zh":"请先确认眼镜已经安装配套的眼镜固件。此页面不会刷机，也不能自动识别旧固件。"}
 {"key":"common.editor.imageReadDetail","en":"Choose a standard image up to 50 MB. Download iCloud photos first.","zh":"请选择不超过 50 MB 的普通图片；iCloud 图片请先下载。"}
 {"key":"common.editor.imageReadFailed","en":"Could not read image","zh":"图片读取失败"}
 {"key":"common.editor.layer.back","en":"Move to back","zh":"移到最后层"}
@@ -1387,7 +1387,7 @@
 {"key":"尚未停止","en":"Not stopped yet"}
 {"key":"尚未初始化","en":"Not initialized yet"}
 {"key":"尚未发送：未取得近期官方通信。请回官方首页确认眼镜连接，再进入本页；不是等待两分钟。","en":"Not sent yet: no recent RayNeo app communication. Return to the RayNeo app home page, confirm the glasses connection, then open this page. This is not a two-minute connection wait."}
-{"key":"尚未同步 · 需要 TMU1 新固件","en":"Not synced yet · Requires new TMU1 firmware"}
+{"key":"尚未同步 · 需要 TMU1 新固件","en":"Not synced yet · Needs newer firmware on the glasses","zh":"尚未同步 · 需要更新的眼镜固件"}
 {"key":"尚未开始","en":"Not started yet"}
 {"key":"尚未接管","en":"Not yet taken over"}
 {"key":"尚未收到回调","en":"No callback received yet"}
@@ -1529,7 +1529,7 @@
 {"key":"总量 128 GB · 演示","en":"Total 128 GB · Demo"}
 {"key":"成功","en":"Success"}
 {"key":"成帧中：%lu / 139 块；尚未提交画面","en":"Building frame: %lu / 139 blocks; image not submitted yet"}
-{"key":"我已安装配套 TCE1 固件","en":"I installed the companion TCE1 firmware"}
+{"key":"我已安装配套 TCE1 固件","en":"I installed the companion glasses firmware","zh":"我已安装配套的眼镜固件"}
 {"key":"我的仪表盘 · 可视化编辑","en":"My Dashboard · Visual editor"}
 {"key":"我的后端数据源","en":"My backend data source"}
 {"key":"我的应用","en":"My apps"}
@@ -1650,7 +1650,7 @@
 {"key":"无错误说明","en":"No error details"}
 {"key":"日常对话","en":"Everyday chat"}
 {"key":"日志事件不匹配，已隔离但不复制；没有重试","en":"Log event mismatch; isolated but not copied; no retry"}
-{"key":"旧 TDC1 不支持编辑器，不能发送。此次只提交当前预览快照，不获取真实账户数据。%@\n%@","en":"Old TDC1 firmware does not support the editor; sending to it is unavailable. Only the current preview snapshot is submitted; no real account data is fetched. %@\n%@"}
+{"key":"旧 TDC1 不支持编辑器，不能发送。此次只提交当前预览快照，不获取真实账户数据。%@\n%@","en":"Older glasses firmware does not support the editor; sending to it is unavailable. Only the current preview snapshot is submitted; no real account data is fetched. %@\n%@","zh":"较旧的眼镜固件不支持编辑器，不能发送。此次只提交当前预览快照，不获取真实账户数据。%@\n%@"}
 {"key":"旧固件 · 网易云音乐","en":"Legacy firmware · NetEase Cloud Music"}
 {"key":"旧帧传输超时已丢弃；可选择较低分辨率，未堆积图片","en":"Old frame timed out and was discarded; choose a lower resolution if needed. Old images were not queued."}
 {"key":"明确开启保存后，查看与分享音频副本","en":"After explicitly enabling saving, view and share audio copies"}
@@ -1917,13 +1917,13 @@
 {"key":"眼镜日志 · 仅本机","en":"Glasses logs · This device only"}
 {"key":"眼镜显示会话未打开；请先进入 Turbo Display SID 页面，再重新查询","en":"Glasses display session is not open; open the Turbo Display SID page first, then query again"}
 {"key":"眼镜显示的十进制 SID","en":"Decimal SID shown on the glasses"}
-{"key":"眼镜未回执：确认 TMU1 固件和蓝牙。传输已停止。","en":"No acknowledgement from glasses: check TMU1 firmware and Bluetooth. Transmission stopped."}
+{"key":"眼镜未回执：确认 TMU1 固件和蓝牙。传输已停止。","en":"No acknowledgement from glasses: check the glasses firmware and Bluetooth. Transmission stopped.","zh":"眼镜未回执：请确认眼镜固件和蓝牙。传输已停止。"}
 {"key":"眼镜未回执；需 TMG2 固件。结果未知，请重新读取，不自动重试","en":"No acknowledgement from glasses; TMG2 firmware required. Result unknown. Read again; will not retry automatically."}
 {"key":"眼镜未回执；需 TMG4 固件。结果未知，请重新读取，不自动重试","en":"No acknowledgement from glasses; TMG4 firmware required. Result unknown. Read again; will not retry automatically."}
 {"key":"眼镜未连接","en":"Glasses not connected"}
 {"key":"眼镜未连接；已开始的眼镜计时不受影响","en":"Glasses not connected; any timer already started on the glasses is unaffected"}
 {"key":"眼镜独立计时","en":"Timer on glasses"}
-{"key":"眼镜独立计时 · 需要 TFP1 新固件","en":"Timer on glasses · Requires new TFP1 firmware"}
+{"key":"眼镜独立计时 · 需要 TFP1 新固件","en":"Timer on glasses · Needs newer firmware on the glasses","zh":"眼镜独立计时 · 需要更新的眼镜固件"}
 {"key":"眼镜确认卸载成功，请读取基线核对测试卡已移除","en":"Glasses confirmed uninstall succeeded. Read the baseline to verify the test card was removed."}
 {"key":"眼镜菜单布局","en":"Glasses menu layout"}
 {"key":"眼镜语音播报 · 实验","en":"Glasses voice announcements · Experimental"}
@@ -1988,7 +1988,7 @@
 {"key":"等待文件任务提交确认…","en":"Waiting for file task submission confirmation…"}
 {"key":"等待查询 TDP1；以真实回执判断固件能力","en":"Waiting to query TDP1; determine firmware capability from the actual acknowledgement"}
 {"key":"等待眼镜保存布局…","en":"Waiting for glasses to save the layout…"}
-{"key":"等待眼镜回执超时；请确认已刷入 TFP1，勿重复开始","en":"Glasses acknowledgement timed out. Confirm TFP1 is installed; do not repeat the start command."}
+{"key":"等待眼镜回执超时；请确认已刷入 TFP1，勿重复开始","en":"Glasses acknowledgement timed out. Confirm the companion glasses firmware is installed; do not repeat the start command.","zh":"等待眼镜回执超时；请确认已刷入配套的眼镜固件，勿重复开始"}
 {"key":"等待眼镜首条采样","en":"Waiting for the first glasses sample"}
 {"key":"精选 · 先试一试","en":"Featured · Try it"}
 {"key":"系统堆峰值","en":"System heap peak"}
@@ -2043,7 +2043,7 @@
 {"key":"范围与限制","en":"Scope and limits"}
 {"key":"草稿不是对象","en":"Draft is not an object"}
 {"key":"草稿仅保存在本机，不含服务密钥。","en":"Drafts stay on this phone and contain no service keys."}
-{"key":"草稿只在手机。需 TCE1 固件，发送后仍需镜片确认。","en":"Draft stays on the phone. Requires TCE1 firmware; confirm on the glasses after sending."}
+{"key":"草稿只在手机。需 TCE1 固件，发送后仍需镜片确认。","en":"Draft stays on the phone. Needs the companion glasses firmware; confirm on the glasses after sending.","zh":"草稿只在手机。需要配套的眼镜固件，发送后仍需镜片确认。"}
 {"key":"草稿已满","en":"Draft limit reached"}
 {"key":"草稿无法编码","en":"Could not encode draft"}
 {"key":"草稿校验失败","en":"Draft validation failed"}
@@ -2216,7 +2216,7 @@
 {"key":"随机字符串验收（不调自有 API）","en":"Random-string check (does not call custom API)"}
 {"key":"随身应用","en":"Wearable apps"}
 {"key":"隔离钩子：%@；已阻止 %@ 次发送\n来源开放：%@ · 固件查询 %@ · App 查询 %@ · 下载 %@\n这是只下载构建，没有解除发送隔离的入口。","en":"Isolation hook: %@; sends blocked: %@\nSource open: %@ · Firmware query %@ · App query %@ · Download %@\nDownload-only build. No control is available to lift send isolation."}
-{"key":"需 TAP1 实验固件。先查询四槽状态，再导入应用；此页不会刷机。","en":"Requires TAP1 experimental firmware. Query the four slots first, then import the app; this page does not flash firmware."}
+{"key":"需 TAP1 实验固件。先查询四槽状态，再导入应用；此页不会刷机。","en":"Needs the companion experimental glasses firmware. Query the four slots first, then import the app; this page does not flash firmware.","zh":"需要配套的实验眼镜固件。先查询四槽状态，再导入应用；此页不会刷机。"}
 {"key":"需要 iOS 26 及以上、完整的 LOCAL-TRANSLATION-PHONE-01 私用包。原有语音与字幕没有被接管。","en":"Requires iOS 26 or later and the complete LOCAL-TRANSLATION-PHONE-01 private package. Existing voice and captions were not taken over."}
 {"key":"需要会话有效且无在途任务；退出手机页会停止续租，不保证镜片立即关闭","en":"Session must be valid with no in-flight task. Leaving the phone page stops lease renewal; immediate closure of the glasses display is not guaranteed."}
 {"key":"需要你实际确认首页且没有录音/智记/提词/对话，不以手机发送成功判断退出。","en":"Check the actual glasses state: home page shown, with no recording, Lifelog, teleprompter, or conversation running. A successful phone send does not confirm exit."}
@@ -2528,8 +2528,8 @@
 {"key":"menu.tiles.restore.title","en":"Restore the built-in order?","zh":"恢复内置顺序？"}
 {"key":"menu.tiles.restore.message","en":"The glasses get the built-in tile order with every tile shown.","zh":"眼镜将恢复内置的入口顺序，并显示全部入口。"}
 {"key":"menu.tiles.restore.action","en":"Restore","zh":"恢复"}
-{"key":"menu.info.layout","en":"Layout\nCarousel shows one app at a time with its status, and the wheel moves from the last app back to the first. The grids show all apps on two or three rows, and a small dot marks the apps that are running. Carousel needs glasses firmware TMG8. A new layout shows the next time you open the menu: it does not close the app you are in or wake the display. The order of the apps stays the same, and the glasses keep the layout after a restart.","zh":"布局\n轮播一次显示一个应用及其状态，滚轮从最后一个应用会回到第一个。网格把所有应用排成两排或三排，小圆点表示正在运行的应用。轮播需要 TMG8 眼镜固件。新布局在下次打开菜单时显示，不会退出当前应用，也不会唤醒屏幕。应用顺序不变，眼镜重启后仍保留布局。"}
-{"key":"menu.info.wheel","en":"Wheel step\nThe menu moves one item each time the wheel turns by this many counts. A full turn is about 2000 counts, so 400 moves about 5 items per turn; smaller steps move faster. When you stop tapping, the step is saved on the glasses and then confirmed by reading it back from them; nothing is retried by itself. On TMG8 and later, lists wrap from the last item to the first; before that they stop at the ends. Changing the step needs glasses firmware TMG9.","zh":"滚轮步长\n滚轮每转过这么多计数，菜单移动一项。转一整圈约 2000 计数，所以 400 约为每圈 5 项；步长越小，移动越快。停止点按后，步长会保存到眼镜，再从眼镜读回来确认；不会自动重试。TMG8 及以后的固件中，列表从最后一项回到第一项；更早的固件停在首项和末项。调整步长需要 TMG9 眼镜固件。"}
+{"key":"menu.info.layout","en":"Layout\nCarousel shows one app at a time with its status, and the wheel moves from the last app back to the first. The grids show all apps on two or three rows, and a small dot marks the apps that are running. Carousel needs newer firmware on the glasses. A new layout shows the next time you open the menu: it does not close the app you are in or wake the display. The order of the apps stays the same, and the glasses keep the layout after a restart.","zh":"布局\n轮播一次显示一个应用及其状态，滚轮从最后一个应用会回到第一个。网格把所有应用排成两排或三排，小圆点表示正在运行的应用。轮播需要更新的眼镜固件。新布局在下次打开菜单时显示，不会退出当前应用，也不会唤醒屏幕。应用顺序不变，眼镜重启后仍保留布局。"}
+{"key":"menu.info.wheel","en":"Wheel step\nThe menu moves one item each time the wheel turns by this many counts. A full turn is about 2000 counts, so 400 moves about 5 items per turn; smaller steps move faster. When you stop tapping, the step is saved on the glasses and then confirmed by reading it back from them; nothing is retried by itself. With newer glasses firmware, lists wrap from the last item to the first; older firmware stops at the ends. Changing the step needs newer firmware on the glasses.","zh":"滚轮步长\n滚轮每转过这么多计数，菜单移动一项。转一整圈约 2000 计数，所以 400 约为每圈 5 项；步长越小，移动越快。停止点按后，步长会保存到眼镜，再从眼镜读回来确认；不会自动重试。较新的眼镜固件中，列表从最后一项回到第一项；较旧的固件停在首项和末项。调整步长需要更新的眼镜固件。"}
 {"key":"menu.info.tiles","en":"Tile order and visibility\nDrag the custom tiles into the order you want and switch off the ones you do not need; Camera always shows. Save stores the order on the glasses and checks the copy they keep. Open the menu on the glasses before you save.","zh":"入口顺序与显示\n拖动自定义入口调整顺序，关闭不需要的入口；相机始终显示。保存会把顺序存到眼镜上，并校验眼镜保留的副本。保存前请先在眼镜上打开主菜单。"}
 {"key":"bench.blocked","en":"A firmware transfer is running, so the test bench sends nothing.","zh":"固件传输进行中，测试台不会发送任何内容。"}
 {"key":"bench.blocked.title","en":"Sending is off","zh":"发送已关闭"}

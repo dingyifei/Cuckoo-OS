@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import sys
@@ -306,6 +307,48 @@ class CommittedStringsTests(unittest.TestCase):
         self.assertEqual(places,{'phone':self.rows['我的应用']['en'],'glasses':'My Apps'})
         self.assertEqual({self.rows[k]['zh'] for k in ('hub.row.developerApps','tmg4.tile.11')},{'我的应用'})
         for term in glossary['termsByPlace']:self.assertNotIn(term,glossary['terms'])
+
+    # A firmware release name (TMG20) or a feature code (TNV1, TCE1: T, two capitals, a digit) belongs only where a reader
+    # needs it: Developer and the labs it opens, the firmware pages and Developer › Feature codes. A user page (Home, Glasses,
+    # Settings and what they open) says "newer firmware" or "the companion glasses firmware" instead (docs/design-system/
+    # SPEC.md, text budget). Every string whose shown text names one is listed here by where it is shown, so a new one fails
+    # until someone places it. The Chinese text is the row's zh, or its key when it has none.
+    CODE=re.compile(r'TMG[0-9]+|(?<![A-Za-z0-9])T[A-Z]{2}[0-9](?![A-Za-z0-9])')
+    MAY_NAME_A_CODE={
+        'developer page':(),
+        'lab page':(
+            # Developer › Labs › Developer dashboard (DashboardPhone.m); the prompt is also Test bench's (GlassesTestBenchUI.m).
+            'TDC1 测试卡 · 演示数据，未读取真实账户或 Mac','common.editor.dashboardPrompt','tmg8.card.detail',
+            # Developer › Labs › Display phone (DisplayPhoneUI.m, DisplayPhoneSession.m).
+            '保留TDP1传图测试。先在眼镜进入Turbo Display SID页面，再查询。原生导航请从导航页开启。本包的TNV1升级需另行明确授权，默认锁定。',
+            '等待查询 TDP1；以真实回执判断固件能力',
+            # Developer › Labs › Battery lab: the hold's rows are only there (BatteryInfoUI.m).
+            'battery.hold.unsupported'),
+        'firmware and OTA':(),
+        'feature codes page':(),
+        'not shown':(
+            # The native navigation session's note: written only to the navigation trace and native-navigation-status.json,
+            # which are read off the phone (NavigationService.m, NativeNavigationUI.m).
+            'tmg4.nav.requiresPose2','导航协议超时；停止发送，请确认已刷TNV1固件并用实体键退出旧画面。','TNV1专用固件：手机开始导航后可自动打开眼镜页面',
+            # TIOMenuLayoutLink's note (MenuLayout.m): Menu and wheel draws its own save lines and reads it nowhere.
+            '读取眼镜布局后可切换；需 TMG4 固件','眼镜未回执；需 TMG4 固件。结果未知，请重新读取，不自动重试',
+            'tmg8.layout.carouselNeedsTMG8','tmg9.layout.detentNeedsTMG9',
+            # My apps › Copy the development task: copied for the reader's coding agent, never shown. TCE1 and TAP1 are the API
+            # names in docs/DEVELOPER_ECOSYSTEM.md that the agent looks up (AppGallery.inc).
+            '请使用 Turbo IO 的 turboio-developer Skill，阅读 https://github.com/dingyifei/Turbo-IO/blob/main/docs/DEVELOPER_ECOSYSTEM.md 。在我的 Server 连接我授权的 MCP，只读获取我选择的数据，密钥留在 Server。仪表盘使用 TCE1 API 的草稿/发布/手机批准；小应用使用 TAP1 540×180 原生组件、20KiB 解压预算、最多4页，生成 ZIP 并校验/预览。先离线演示，再接真实数据；不要假装联网、自动安装、刷机或执行付款等写操作。交付源码、ZIP、SHA256、测试、部署配置和手机导入步骤。App v1 是数据快照包，自动刷新和按钮后端回流尚未接入。',
+            # No source asks for these any more.
+            'TLC1 全天智记共存候选','已刷 TCE1，发送此版','已刷入 TDC1 固件？','开发者仪表盘 · TDC1','眼镜未回执；需 TMG2 固件。结果未知，请重新读取，不自动重试',
+            '眼镜运行状态 · TDG1','确认已刷入 TCE1？','请先确认眼镜已经安装 TCE1 配套固件。此页面不会刷机，也不能自动识别旧固件。',
+            '读取眼镜布局后可切换；需 TMG2 固件','遥控拍照 · TCM1')}
+
+    def test_codes_only_where_a_reader_needs_them(self):
+        named=sorted(key for key,row in self.rows.items() if self.CODE.search(row['en']) or self.CODE.search(row.get('zh',key)))
+        listed=[key for keys in self.MAY_NAME_A_CODE.values() for key in keys]
+        self.assertEqual(len(listed),len(set(listed)),'a key listed twice')
+        self.assertEqual(sorted(set(listed)-set(named)),[],'listed, but it names no code: take it off the list')
+        self.assertEqual(sorted(set(named)-set(listed)),[],'names a code: say it in plain words, or list it with where it is shown')
+        # The pattern finds a code next to Chinese text, where \b does not see a word boundary.
+        self.assertTrue(self.CODE.search('保留TDP1传图') and self.CODE.search('需要 TMG20。') and not self.CODE.search('TTS10 RTMU1 iOS17'))
 
 
 class PostfixKeepTests(unittest.TestCase):
