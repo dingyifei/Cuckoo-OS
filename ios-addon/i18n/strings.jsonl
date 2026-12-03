@@ -269,8 +269,6 @@
 {"key":"AI 正在排版…","en":"AI is laying out the card…"}
 {"key":"AI 生成卡片","en":"AI card creator"}
 {"key":"AI只能选择内置图标，照片请在编辑器中添加","en":"AI can only use built-in icons. Add photos in the editor."}
-{"key":"API 测试失败","en":"API test failed"}
-{"key":"API 测试结果","en":"API test result"}
 {"key":"API、Schema、ZIP、测试与 GitHub 分发","en":"API, schema, ZIP, tests, and GitHub distribution"}
 {"key":"ASR final 已到达，等待官方聊天回包模板","en":"ASR final received; waiting for RayNeo app chat response template"}
 {"key":"Agent 与工具","en":"Agents and tools"}
@@ -279,7 +277,6 @@
 {"key":"Codex · 只读知识库查询，连接状态见知识库。","en":"Codex · Read-only knowledge base queries; see Knowledge base for connection status."}
 {"key":"DISPLAY PHONE 06 · 诊断","en":"DISPLAY PHONE 06 · Diagnostics"}
 {"key":"DeepSeek：关闭思考扩展参数","en":"DeepSeek: Send parameter to disable thinking"}
-{"key":"Key 格式或钥匙串写入失败。","en":"Invalid API key format or Keychain write failed."}
 {"key":"LVGL 历史峰值","en":"LVGL historical peak"}
 {"key":"LVGL 当前用量","en":"Current LVGL usage"}
 {"key":"LVGL 最大空闲块","en":"Largest free LVGL block"}
@@ -310,8 +307,6 @@
 {"key":"TNV1专用固件：手机开始导航后可自动打开眼镜页面","en":"With TNV1 firmware, phone navigation can automatically open the glasses page"}
 {"key":"TURBO IO · 本机布局示例 7392","en":"TURBO IO · Phone layout sample 7392"}
 {"key":"TURBO IO · 选择回答方式，管理自己的模型与搜索服务。","en":"TURBO IO · Choose an answer mode and manage your own models and search services."}
-{"key":"TinyFish API Key（不回显）","en":"TinyFish API key (not shown)"}
-{"key":"TinyFish 搜索配置","en":"TinyFish search settings"}
 {"key":"Token 保存到钥匙串，不写入草稿","en":"Token is saved in Keychain, not in drafts"}
 {"key":"Turbo IO UI 测试","en":"Turbo IO UI test"}
 {"key":"Turbo IO 私用研究扩展","en":"Turbo IO private research extension"}
@@ -534,12 +529,35 @@
 {"key":"create_todo已调用官方入口；等待真实列表，不宣称创建成功","en":"create_todo called through the RayNeo app entry point; waiting for the real list; not claiming success"}
 {"key":"create_todo未确认唯一新ID，结果未知；禁止重试","en":"create_todo did not confirm a unique new ID; result unknown; do not retry"}
 {"key":"create_todo调用异常，结果未知；禁止重试","en":"create_todo call raised an exception; result unknown; do not retry"}
+{"key":"hub.aboutMe.clear.title","en":"Clear About me?","zh":"清除“关于我”？"}
+{"key":"hub.aboutMe.footer","en":"Stays on this phone and is sent with each request to your model.","zh":"只保存在这台手机上，并随每次请求发送给你的模型。"}
+{"key":"hub.aboutMe.label","en":"Background","zh":"背景信息"}
 {"key":"hub.aboutMe.placeholder","en":"e.g. Call me Alex. I design products in Toronto.","zh":"例如：叫我小李，在多伦多做产品设计。"}
-{"key":"hub.alert.aboutMe.message","en":"Optional background the model may use, such as how to address you, your job or your city.","zh":"可选。供模型参考的背景信息，如称呼、职业或城市。"}
-{"key":"hub.alert.api.message","en":"Enter the full HTTPS /chat/completions URL.","zh":"填写完整 HTTPS /chat/completions 地址。"}
+{"key":"hub.api.answer","en":"Answer with this model","zh":"用此模型回答"}
+{"key":"hub.api.answer.unset","en":"Needs a saved endpoint","zh":"需要先保存接口地址"}
+{"key":"hub.api.endpoint","en":"Endpoint","zh":"接口地址"}
+{"key":"hub.api.endpoint.error","en":"Use https:// and end with /chat/completions.","zh":"需以 https:// 开头、以 /chat/completions 结尾。"}
+{"key":"hub.api.footer","en":"The key stays in this phone’s Keychain, and a new endpoint needs a new key.","zh":"密钥只保存在这台手机的钥匙串中，更换接口地址需要新的密钥。"}
+{"key":"hub.api.model","en":"Model","zh":"模型"}
+{"key":"hub.api.model.error","en":"Enter a model name of up to 160 characters.","zh":"请填写模型名称，最多 160 个字符。"}
+{"key":"hub.api.model.placeholder","en":"Name as the server lists it","zh":"服务器上的模型名称"}
+{"key":"hub.api.remove","en":"Remove custom model","zh":"移除自有模型"}
+{"key":"hub.api.remove.failed","en":"The Keychain kept the key, so nothing was removed.","zh":"钥匙串未能删除密钥，因此没有移除任何内容。"}
+{"key":"hub.api.remove.message","en":"The endpoint, model name and key are deleted from this phone, and conversation memory is cleared.","zh":"接口地址、模型名称和密钥将从这台手机删除，对话上下文也会清空。"}
+{"key":"hub.api.remove.messageAnswer","en":"The endpoint, model name and key are deleted from this phone, conversation memory is cleared, and Answer with goes back to the RayNeo assistant.","zh":"接口地址、模型名称和密钥将从这台手机删除，对话上下文也会清空，回答方式改回 RayNeo 助手。"}
+{"key":"hub.api.remove.title","en":"Remove custom model?","zh":"移除自有模型？"}
+{"key":"hub.api.test","en":"Test connection","zh":"测试连接"}
+{"key":"hub.api.test.noKey","en":"Enter the API key first","zh":"请先填写 API 密钥"}
+{"key":"hub.api.test.ok","en":"Replied in %.1f s","zh":"%.1f 秒后回复"}
+{"key":"hub.api.thinking","en":"Deep thinking","zh":"深度思考"}
+{"key":"hub.form.apiKey","en":"API key","zh":"API 密钥"}
+{"key":"hub.form.connection","en":"Connection","zh":"连接"}
+{"key":"hub.form.keyPlaceholder","en":"Paste the key","zh":"粘贴密钥"}
+{"key":"hub.form.keychainFailed","en":"The Keychain did not save the key.","zh":"钥匙串未能保存密钥。"}
+{"key":"hub.form.remove","en":"Remove","zh":"移除"}
+{"key":"hub.form.use","en":"Use","zh":"使用"}
 {"key":"hub.alert.capture.message","en":"Saves only final recognized text received after enabling to the extension's local directory.","zh":"仅将之后收到的最终识别文字另存于本机扩展目录。"}
 {"key":"hub.alert.history.message","en":"Clears only chat history in this extension's memory; RayNeo app records are not deleted.","zh":"仅清空本扩展内存中的聊天历史，不删除官方记录。"}
-{"key":"hub.alert.search.message","en":"When enabled, the custom model may send necessary search terms to TinyFish and receive search summaries.","zh":"开启后，自有模型可把必要检索词发给 TinyFish，将搜索摘要交回模型。"}
 {"key":"hub.alert.tools.message","en":"knowledge_query / knowledge_query_status: %@.","zh":"knowledge_query / knowledge_query_status：%@。"}
 {"key":"hub.card.connected","en":"Connected","zh":"已连接"}
 {"key":"hub.card.name","en":"RayNeo iO","zh":"RayNeo iO"}
@@ -584,7 +602,6 @@
 {"key":"hub.row.a2ui","en":"Custom UI test","zh":"自定义 UI 测试"}
 {"key":"hub.row.aboutMe","en":"About me","zh":"关于我"}
 {"key":"hub.row.api","en":"Custom model","zh":"自有模型"}
-{"key":"hub.row.apiTest","en":"Test model API","zh":"测试模型接口"}
 {"key":"hub.row.appleAI","en":"Apple Intelligence","zh":"Apple 智能"}
 {"key":"hub.row.archive","en":"Export archive","zh":"导出归档"}
 {"key":"hub.row.brightness","en":"Display","zh":"显示"}
@@ -612,14 +629,12 @@
 {"key":"hub.row.prompt","en":"System prompt","zh":"系统提示词"}
 {"key":"hub.row.recordings","en":"Recordings","zh":"录音"}
 {"key":"hub.row.search","en":"Web search","zh":"联网搜索"}
-{"key":"hub.row.searchTest","en":"Test web search","zh":"测试联网搜索"}
 {"key":"hub.row.sensorLog","en":"Sensor log","zh":"传感器日志"}
 {"key":"hub.row.status","en":"Hook status","zh":"挂钩状态"}
 {"key":"hub.row.subtitleHUD","en":"Subtitle navigation","zh":"字幕导航"}
 {"key":"subtitleHUD.footer.leaveStops","en":"Leaving the app stops the test, even briefly for Control Center or a call.","zh":"离开 App 会停止测试，即使只是短暂打开控制中心或接听电话。"}
 {"key":"subtitleHUD.stop.background","en":"The app went to the background","zh":"应用进入后台"}
 {"key":"hub.row.testReplies","en":"Test replies","zh":"测试回复"}
-{"key":"hub.row.thinking","en":"Turn off deep thinking","zh":"关闭深度思考"}
 {"key":"hub.row.todoTest","en":"To-do protocol test","zh":"待办协议测试"}
 {"key":"hub.row.tools","en":"Model tools","zh":"模型工具"}
 {"key":"hub.row.tts","en":"Read answers aloud","zh":"朗读回答"}
@@ -1072,7 +1087,6 @@
 {"key":"保存之后的最终文字","en":"Save subsequent final text"}
 {"key":"保存全天智记文字？","en":"Save All-day Lifelog text?"}
 {"key":"保存失败","en":"Save failed"}
-{"key":"保存并启用","en":"Save and enable"}
 {"key":"保存照片失败，请检查照片权限和存储空间。","en":"Could not save photo. Check photo permissions and available storage."}
 {"key":"保留 FIX 01，使用人工 SID；无需新固件","en":"Keep FIX 01; use manual SID; no new firmware required"}
 {"key":"保留TDP1传图测试。先在眼镜进入Turbo Display SID页面，再查询。原生导航请从导航页开启。本包的TNV1升级需另行明确授权，默认锁定。","en":"Keeps the TDP1 image transfer test. First open the Turbo Display SID page on the glasses, then query. Start native navigation from the Navigation page. The TNV1 update in this package requires separate explicit authorization and is locked by default."}
@@ -1308,7 +1322,6 @@
 {"key":"实时字幕、本地翻译与声音记录。","en":"Live captions, on-device translation, and audio notes."}
 {"key":"实时字幕与翻译 · 本机验收","en":"Live captions and translation · On-device validation"}
 {"key":"实时音频","en":"Live audio"}
-{"key":"实际搜索请求：%lu 次\n%@","en":"Actual search requests: %lu\n%@"}
 {"key":"实验固件 · 仅校验","en":"Experimental firmware · Validation only"}
 {"key":"实验固件 · 有风险","en":"Experimental firmware · Risky"}
 {"key":"容器卡 6333\n第二行完整显示","en":"Container card 6333\nSecond line fully visible"}
@@ -1587,7 +1600,6 @@
 {"key":"断开","en":"Disconnect"}
 {"key":"断开后端配置","en":"Disconnect backend"}
 {"key":"断开后端？","en":"Disconnect backend?"}
-{"key":"新 API Key（不回显）","en":"New API key (not shown)"}
 {"key":"新增一张自定义文字卡？","en":"Add a custom text card?"}
 {"key":"新建卡片","en":"New card"}
 {"key":"新文字","en":"New text"}
@@ -1646,7 +1658,6 @@
 {"key":"服务返回重定向，未携带 Key 跟随。","en":"Service redirected the request; the API key was not sent with the redirect."}
 {"key":"服务重定向被拒绝，Token 未转发。","en":"Service redirect rejected. Token was not forwarded."}
 {"key":"服务：%@\n模型：%@\n%lu 字符，%lu 段顺序处理，可能产生费用。仅发这份文字，不发音频、聊天历史或官方凭据。原文保留，生成独立 Markdown。","en":"Service: %@\nModel: %@\n%lu characters, processed in order across %lu segments; fees may apply. Only this text is sent, not audio, chat history, or RayNeo app credentials. Original text is retained and a separate Markdown file is created."}
-{"key":"未保存","en":"Not saved"}
 {"key":"未分享","en":"Not shared"}
 {"key":"未到","en":"Not yet"}
 {"key":"未匹配","en":"Unmatched"}
@@ -1663,7 +1674,6 @@
 {"key":"未发送：请保持连接、App 前台，并先结束升级会话（刷完后重开 App）。","en":"Not sent: keep connected, keep the app in the foreground, and end the update session first (reopen the app after flashing)."}
 {"key":"未发送：请保持连接并停留前台，等待上一条回执","en":"Not sent: keep the connection active and the app in the foreground; wait for the previous acknowledgement."}
 {"key":"未发送：请先连接并进入眼镜 Turbo Display 页面，再查询 SID。","en":"Not sent: connect, open Turbo Display on the glasses, then query the SID."}
-{"key":"未启用","en":"Not enabled"}
 {"key":"未启用：版本或回调不匹配","en":"Not enabled: version or callback mismatch"}
 {"key":"未安装","en":"Not installed"}
 {"key":"未完成","en":"Incomplete"}
@@ -1742,7 +1752,6 @@
 {"key":"模型与接口","en":"Models and APIs"}
 {"key":"模型与语音","en":"Models and voice"}
 {"key":"模型可用工具","en":"Available model tools"}
-{"key":"模型名称","en":"Model name"}
 {"key":"模型响应超过64KiB，已停止。","en":"Model response exceeded 64 KiB. Stopped."}
 {"key":"模型响应超过大小限制。","en":"Model response exceeded the size limit."}
 {"key":"模型响应过大，已停止。","en":"Model response too large. Stopped."}
@@ -1932,7 +1941,6 @@
 {"key":"移除","en":"Remove"}
 {"key":"移除卡片","en":"Remove card"}
 {"key":"移除回读有差异，请核对；未继续修改。","en":"Readback after removal differs; check it; no further changes made."}
-{"key":"移除本机搜索 Key","en":"Remove local search key"}
 {"key":"移除本测试卡","en":"Remove this test card"}
 {"key":"移除测试卡","en":"Remove test card"}
 {"key":"空结果或无效响应","en":"Empty result or invalid response"}
@@ -1993,7 +2001,6 @@
 {"key":"翻译","en":"Translation"}
 {"key":"联网与工具","en":"Internet and tools"}
 {"key":"联网搜索 · TinyFish","en":"Web search · TinyFish"}
-{"key":"联网测试结果","en":"Web search test result"}
 {"key":"联网路网就绪 · © OpenStreetMap · 非高德底图","en":"Online road network ready · © OpenStreetMap · Not an AMap base map"}
 {"key":"能力回执不兼容；没有启用新显示功能","en":"Incompatible capability acknowledgement; new display feature not enabled"}
 {"key":"自动保存失败 · 可手动分享","en":"Auto-save failed · Can share manually"}
@@ -2007,7 +2014,6 @@
 {"key":"自定义回复结束，已提交官方收尾回调","en":"Custom reply ended; RayNeo app completion callback submitted"}
 {"key":"自定义模型（实验）","en":"Custom model (experimental)"}
 {"key":"自有模型","en":"Custom model"}
-{"key":"自有模型接口","en":"Custom model interface"}
 {"key":"范围与限制","en":"Scope and limits"}
 {"key":"草稿不是对象","en":"Draft is not an object"}
 {"key":"草稿仅保存在本机，不含服务密钥。","en":"Drafts stay on this phone and contain no service keys."}
@@ -2057,7 +2063,6 @@
 {"key":"请先返回官方首页确认眼镜连接","en":"Return to the RayNeo app home page and confirm the glasses connection first."}
 {"key":"请先连接眼镜、结束其他任务并退出升级保护；未启动相机。","en":"Connect the glasses, finish other tasks, and exit the update lock first. Camera not started."}
 {"key":"请先连接眼镜。","en":"Connect the glasses first."}
-{"key":"请先配置并开启 TinyFish 搜索。","en":"Configure and enable TinyFish search first."}
 {"key":"请先配置知识库连接。","en":"Configure the knowledge base connection first."}
 {"key":"请先配置连接，并选择 Codex。","en":"Configure the connection and select Codex first."}
 {"key":"请先重新查询槽位；未取得当前会话，不能安装或控制应用。","en":"Query the slots again first; the current session has not been obtained, so apps cannot be installed or controlled."}
@@ -2178,7 +2183,6 @@
 {"key":"重做","en":"Redo"}
 {"key":"重复或旧请求","en":"Duplicate or old request"}
 {"key":"重置","en":"Reset"}
-{"key":"钥匙串写入失败。","en":"Keychain write failed."}
 {"key":"钥匙串删除失败；搜索已关闭。","en":"Keychain deletion failed; search is disabled."}
 {"key":"锁屏在途文件未确认完成；结果未知，未重试。请回前台检查并退出旧会话。","en":"In-flight file was not confirmed complete while screen was locked; result unknown; not retried. Return to the foreground, check, and exit the old session."}
 {"key":"长查询保留在 Mac；刷新结果可继续查看。本版未接 APNs，退出后不保证主动通知。","en":"Long queries remain on the Mac; refresh to keep viewing results. APNs is not connected in this version, so notifications after leaving are not guaranteed."}
@@ -2193,7 +2197,6 @@
 {"key":"需要你实际确认首页且没有录音/智记/提词/对话，不以手机发送成功判断退出。","en":"Check the actual glasses state: home page shown, with no recording, Lifelog, teleprompter, or conversation running. A successful phone send does not confirm exit."}
 {"key":"需要允许保存照片后才能拍照，未启动相机。","en":"Allow photo saving before taking a photo. Camera not started."}
 {"key":"需要先确认当前版本的聊天回包 domain。请先用官方模式完成一次问答，开发者核对后才开启接管。","en":"First confirm the chat-response domain for the current version. Complete one Q&A in RayNeo app mode; takeover can be enabled only after a developer verifies it."}
-{"key":"需要有效的 HTTPS chat/completions 地址和模型名称。","en":"A valid HTTPS chat/completions URL and model name are required."}
 {"key":"需要非空 UTF-8 TXT/MD，最多 30 万字符 / 2 MB；不会悄悄截断全文。","en":"A non-empty UTF-8 TXT/MD file is required (up to 300,000 characters / 2 MB); the full text will not be silently truncated."}
 {"key":"静态格式已核对，镜片未验。替换同一张测试卡；先读基线，一次只测一项。","en":"Static format checked; glasses display unverified. Replaces the same test card. Read the baseline first; test one item at a time."}
 {"key":"非预期设备、会话、清单或分片，发送被拒绝","en":"Unexpected device, session, manifest, or chunk; send rejected."}
@@ -2622,7 +2625,15 @@
 {"key":"hub.status.off","en":"Off","zh":"关闭"}
 {"key":"hub.status.glassesLanguage.unsynced","en":"Not synced","zh":"未同步"}
 {"key":"hub.status.aboutMe.set","en":"Set","zh":"已设置"}
-{"key":"hub.search.off","en":"Turn off search","zh":"关闭搜索"}
+{"key":"hub.search.footer","en":"Search terms go to TinyFish, so it is not for sensitive searches.","zh":"检索词会发送给 TinyFish，因此不适合敏感搜索。"}
+{"key":"hub.search.key.error","en":"A search key starts with sk-tinyfish- and has no spaces.","zh":"搜索密钥以 sk-tinyfish- 开头，且不含空格。"}
+{"key":"hub.search.remove","en":"Remove key","zh":"移除密钥"}
+{"key":"hub.search.remove.message","en":"The key is deleted from this phone and web search turns off.","zh":"密钥将从这台手机删除，联网搜索随之关闭。"}
+{"key":"hub.search.remove.title","en":"Remove the search key?","zh":"移除搜索密钥？"}
+{"key":"hub.search.test","en":"Test search","zh":"测试搜索"}
+{"key":"hub.search.test.none","en":"Replied without searching the web","zh":"已回复，但没有联网搜索"}
+{"key":"hub.search.test.off","en":"Save a key and turn on web search first","zh":"请先保存密钥并开启联网搜索"}
+{"key":"hub.search.test.ok","en":"Searched the web and replied in %.1f s","zh":"已联网搜索，%.1f 秒后回复"}
 {"key":"hub.card.lockOff","en":"Lock off","zh":"未开启锁定"}
 {"key":"hub.row.tray","en":"Turbo in the tab bar","zh":"标签栏中的 Turbo"}
 {"key":"hub.tile.localTranslation","en":"Live captions","zh":"实时字幕"}

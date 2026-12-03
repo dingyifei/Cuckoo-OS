@@ -124,9 +124,12 @@ FOUNDATION_EXPORT void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveSt
 /* A switch item's state. The switch sets it; set it in code (a change that failed, a choice made elsewhere) and call
  * reloadForm: the switch moves without calling changed. */
 @property(nonatomic) BOOL on;
-/* NO greys a switch item (title, switch, VoiceOver dimmed) or turns an action's button off, for example while no endpoint
- * is set. YES by default; takes effect on reloadForm. */
+/* NO greys a switch or destructive item (title, switch, VoiceOver dimmed; a greyed destructive row does nothing when
+ * tapped) or turns an action's button off, for example while no endpoint is set. YES by default; takes effect on
+ * reloadForm. */
 @property(nonatomic) BOOL enabled;
+/* A line under a switch item's title, read after it: why the switch is greyed ("Needs a key"). Takes effect on reloadForm. */
+@property(nonatomic,copy,nullable) NSString *detail;
 @end
 
 @interface TIOKitFormSection : NSObject

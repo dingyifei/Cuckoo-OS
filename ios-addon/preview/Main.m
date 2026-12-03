@@ -13,6 +13,7 @@
 #import "EditorCrop.h"
 #import "TIODesign.h"
 #import "camera-v1/CameraUI.h"
+#import "TIOKit.h"
 #include <stdio.h>
 // Design-system gallery (docs/design-system): every token as TIODesign renders
 // it, following the system appearance. DESIGN_SELFTEST compares the compiled
@@ -110,6 +111,7 @@ extern NSDictionary *TIOPreviewKitSettleFacts(void);
 extern NSArray<NSString *> *TIOGlassesLockPreviewSent(void);
 extern BOOL TIOPreviewOpenHub(UINavigationController *hub,NSString *key);
 extern UIViewController *TIOPreviewRecordingsController(NSString *fixture);
+extern void TIOPreviewUseSavedSettings(void);
 extern void TIOPreviewStartTrip(void);
 extern void TIOPreviewHomeTabBar(UIWindow *window,NSArray<NSString *> *names,NSInteger minutes);
 
@@ -472,6 +474,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
     // push-<row key> opens that row's screen from Home through the pages on the way; glasses, settings and developer are
     // those pages themselves, and voice is Settings scrolled to its Voice group.
     BOOL pushScreen=[screen hasPrefix:@"push-"];
+    // push-<row key>-saved: the same screen with the preview's saved settings (TIOPreviewUseSavedSettings in Addon.m).
+    BOOL saved=pushScreen&&[screen hasSuffix:@"-saved"];if (saved) TIOPreviewUseSavedSettings();
     BOOL pageScreen=[@[@"glasses",@"settings",@"developer"] containsObject:screen];
     // camera-running and camera-stopped are the camera page opened from Home in a state it reaches only with a camera and
     // glasses; camera-quality is its Quality choice, open over it.
@@ -606,10 +610,16 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                 BOOL zh=[TIOUILanguage() isEqual:TIOLangChinese];
                 TIOPreviewHomeTabBar(self.window,zh?@[@"RayNeo",@"眼镜",@"记忆",@"发现"]:@[@"RayNeo",@"Glasses",@"Memory",@"Discover"],[Argument(@"--trip-minutes")?:@"11" integerValue]);
             } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || cameraScreen || HasArgument(@"--hub")) {
-                NSString *key=pushScreen?[screen substringFromIndex:5]:pageScreen?screen:cameraScreen?@"camera":[screen isEqual:@"voice"]?@"settings":Argument(@"--push");
+                NSString *key=pushScreen?[screen substringWithRange:NSMakeRange(5,screen.length-5-(saved?6:0))]:pageScreen?screen:cameraScreen?@"camera":[screen isEqual:@"voice"]?@"settings":Argument(@"--push");
                 if (key) SelectHubKey(navigation,key);
                 // After the push has settled, as the other screens' scrolls do: the page it lands on is then the top one.
                 if (cameraScreen) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{TCCameraPreviewFixture(navigation.topViewController,[screen substringFromIndex:7]);});
+                // --form-text <field key>=<text>: typed into the form page just opened, to look at its error line and Save.
+                NSString *typed=Argument(@"--form-text");NSRange split=typed?[typed rangeOfString:@"="]:NSMakeRange(NSNotFound,0);
+                if (split.location!=NSNotFound) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{
+                    TIOKitFormController *form=(TIOKitFormController *)navigation.topViewController;if (![form isKindOfClass:TIOKitFormController.class]) return;
+                    [form.model setText:[typed substringFromIndex:NSMaxRange(split)] forKey:[typed substringToIndex:split.location]];[form reloadForm];
+                });
             }
             if([screen isEqual:@"tiles"]||[screen isEqual:@"knob"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);if(table){[table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1] atScrollPosition:UITableViewScrollPositionTop animated:NO];CGPoint offset=table.contentOffset;offset.y=MAX(-table.adjustedContentInset.top,offset.y-36);[table setContentOffset:offset animated:NO];}});
             if([screen isEqual:@"tiles"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.7*NSEC_PER_SEC)),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);[table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:2]];});

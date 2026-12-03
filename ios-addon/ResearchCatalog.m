@@ -39,8 +39,8 @@ static const TIOHubRowDefinition Rows[] = {
 
     // Settings: the phone app and the assistant.
     {@"mode", @"sparkles", 1, @"settings", TIOHubGroupAssistant, @""},
+    // Custom model's page has Deep thinking and Test connection; Web search's page has Test search.
     {@"api", @"cube", 1, @"settings", TIOHubGroupAssistant, @""},
-    {@"thinking", @"bolt", 1, @"settings", TIOHubGroupAssistant, @""},
     {@"search", @"globe", 1, @"settings", TIOHubGroupAssistant, @""},
     {@"knowledge", @"books.vertical", 1, @"settings", TIOHubGroupAssistant, @""},
     {@"aboutMe", @"person.text.rectangle", 1, @"settings", TIOHubGroupAssistant, @""},
@@ -69,8 +69,6 @@ static const TIOHubRowDefinition Rows[] = {
     {@"cameraCounters", @"camera.viewfinder", 3, @"developer", TIOHubGroupStatus, @""},
     // The test responder, which Answer with no longer lists.
     {@"testReplies", @"dice", 3, @"developer", TIOHubGroupTests, @""},
-    {@"apiTest", @"bubble.left.and.bubble.right", 3, @"developer", TIOHubGroupTests, @""},
-    {@"searchTest", @"magnifyingglass", 3, @"developer", TIOHubGroupTests, @""},
     {@"ttsTest", @"play.circle", 3, @"developer", TIOHubGroupTests, @""},
     {@"todoTest", @"checklist", 3, @"developer", TIOHubGroupTests, @""},
 #if TIO_APPLE_AI

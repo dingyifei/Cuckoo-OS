@@ -42,23 +42,24 @@ HUB_PAGES={
  'hub-running':[],   # Home during a trip and a focus timer (PreviewFixtures.m TIOPreviewStartTrip)
  'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','glassesLanguage']),
             ('Protect','保护',['glassesLock','glassesBattery'])],
- 'settings':[('Assistant','助手',['mode','api','thinking','search','knowledge','aboutMe']),('Voice','语音',['tts','ttsSpeed','exit']),
+ 'settings':[('Assistant','助手',['mode','api','search','knowledge','aboutMe']),('Voice','语音',['tts','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
  'developer':[('Logs','日志',['glassesLog','sensorLog']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
-              ('Tests','测试',['testReplies','apiTest','searchTest','ttsTest','todoTest']),
+              ('Tests','测试',['testReplies','ttsTest','todoTest']),
               ('Labs','实验室',['testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 HUB_TILES=['navigation','camera','focus','music','localTranslation','recordings']
-HUB_SWITCHES={'tts','thinking','capture','tray','testReplies'}
+HUB_SWITCHES={'tts','capture','tray','testReplies'}
 # Home's strips and tray badge for the preview's trip: Coit Tower, 11 minutes left; the focus timer has no End.
 HUB_RUNNING={'en':{'trip':'Navigating to Coit Tower','end':'End','running':'Running','focus':'Focus timer','captions':'Live captions',
                    'badge':'11 min','turbo':'TurboIO, navigating, 11 minutes left'},
              'zh-Hans':{'trip':'正在导航前往Coit Tower','end':'结束','running':'运行中','focus':'专注计时','captions':'实时字幕',
                         'badge':'11 分钟','turbo':'TurboIO，正在导航，剩余 11 分钟'}}
-HUB_ACTIONS={'apiTest','searchTest','ttsTest','archive'}
+HUB_ACTIONS={'ttsTest','archive'}
 # Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory.
 HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version'},
             'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用'}}
 LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LIMIT+KIT_SCREENS[1:]+('glasses','settings','developer')
+LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
 # Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
 # a refused layout, a layout read that could not be sent, and the wheel step fixtures.
 LAYOUT_SCREENS=('layout','layout-tmg7','layout-failed','layout-unread')+KNOB_STEP_SCREENS
@@ -440,6 +441,61 @@ def check_choice(screen,report,lang,stem):
     else:assert not action and len(report['sections'])==1,'no command on the page'+tag
     footers=[s['footer'] for s in report['sections'] if s['footer']]
     assert footers==([footer[1] if zh else footer[0]] if footer else []),'footer'+tag+': '+str(footers)
+# The form pages that Settings rows open (Addon.m on TIOKitFormController), with nothing saved and with the preview's saved
+# settings (push-<key>-saved: Addon.m TIOPreviewUseSavedSettings). screen -> (row key, saved). Per page: English and Chinese
+# title, group titles, row ids in order and the footers the table reports (Custom model's sits over its Test button).
+FORM_PAGES={'push-api':('api',False),'push-api-saved':('api',True),'push-search':('search',False),'push-search-saved':('search',True),
+            'push-aboutMe':('aboutMe',False),'push-aboutMe-saved':('aboutMe',True)}
+FORM_LAYOUT={'api':('Custom model','自有模型',[('Connection','连接'),('Use','使用'),('','')],
+                    ['kit-form-endpoint','kit-form-model','kit-form-key','kit-form-switch-1-0','kit-form-switch-1-1','kit-form-destructive-2'],['','','']),
+             'search':('Web search','联网搜索',[('Connection','连接'),('Use','使用'),('','')],['kit-form-key','kit-form-switch-1-0','kit-form-destructive-2'],['','sensitive','']),
+             'aboutMe':('About me','关于我',[('',''),('','')],['kit-form-aboutMe','kit-form-destructive-1'],['model',''])}
+FORM_WORDS={'en':{'secret':'Saved · tap to replace','paste':'Paste the key','save':'Save','api':'Test connection','search':'Test search',
+                  'answer':'Answer with this model','thinking':'Deep thinking','unset':'Needs a saved endpoint','nokey':'Needs a key',
+                  'sensitive':'Search terms go to TinyFish, so it is not for sensitive searches.','model':'Stays on this phone and is sent with each request to your model.'},
+            'zh-Hans':{'secret':'已保存 · 轻点可替换','paste':'粘贴密钥','save':'保存','api':'测试连接','search':'测试搜索',
+                       'answer':'用此模型回答','thinking':'深度思考','unset':'需要先保存接口地址','nokey':'需要密钥',
+                       'sensitive':'检索词会发送给 TinyFish，因此不适合敏感搜索。','model':'只保存在这台手机上，并随每次请求发送给你的模型。'}}
+def check_form(screen,report,lang,stem,size):
+    """A typed setting: labelled fields that show what is saved but never a saved key, Save off until something changes,
+    a switch greyed with its reason while it cannot work, the red button at the bottom greyed while nothing is saved, and
+    the consequence line as a footer."""
+    tag=' in '+str(stem);zh=lang=='zh-Hans';page,saved=FORM_PAGES[screen];title,title_zh,groups,ids,footers=FORM_LAYOUT[page];w=FORM_WORDS[lang]
+    assert report['controllerClass']=='TIOKitFormController','not the form page'+tag+': '+report['controllerClass']
+    assert report['screen']==(title_zh if zh else title),'page title'+tag+': '+report['screen']
+    sections=report['sections'];rows={r['id']:r for s in sections for r in s['rows']}
+    assert [s['title'] for s in sections]==[g[1] if zh else g[0] for g in groups],'group titles'+tag+': '+str([s['title'] for s in sections])
+    assert [r['id'] for s in sections for r in s['rows']]==ids,'rows'+tag+': '+str([r['id'] for s in sections for r in s['rows']])
+    assert [s['footer'] for s in sections]==[w[f] if f else '' for f in footers],'footers'+tag+': '+str([s['footer'] for s in sections])
+    facts={};[facts.setdefault(f['id'],f) for f in report['kit']]
+    assert facts['kit-form-save']['label']==w['save'] and facts['kit-form-save']['enabled'] is False,'Save is off until something changes'+tag
+    destructive=rows[ids[-1]];assert destructive['axButton']==1 and destructive['axDimmed']==(0 if saved else 1),'the red button is greyed while nothing is saved'+tag
+    def field(key):return facts.get('kit-field-'+key) if size==AX_SIZE else facts['kit-field-'+key]
+    if page in ('api','search'):
+        key=field('key')
+        if key:assert key['secure'] and key['text']=='' and key['placeholder']==(w['secret'] if saved else w['paste'] if page=='api' else 'sk-tinyfish-…'),'the key field'+tag+': '+key['placeholder']
+        action=facts.get('kit-form-action-0')
+        if size==STANDARD_SIZE or action:assert action['label']==w[page] and action['frame'][3]>=44 and facts['kit-form-result-0']['hidden'],'the test button, no result yet'+tag
+    if page=='api':
+        endpoint,model=field('endpoint'),field('model')
+        if endpoint:assert endpoint['text']==('https://example.com/v1/chat/completions' if saved else '') and model['text']==('my-model' if saved else ''),'saved endpoint and model'+tag
+        answer,thinking=rows['kit-form-switch-1-0'],rows['kit-form-switch-1-1']
+        assert answer['switchOn'] is saved and answer['axDimmed']==(0 if saved else 1),'Answer with this model follows the saved endpoint'+tag
+        assert (answer['axLabel']==w['answer']) if saved else (answer['axLabel'].startswith(w['answer']) and answer['axLabel'].endswith(w['unset'])),'the greyed switch says why'+tag+': '+answer['axLabel']
+        assert thinking['switchOn'] is True and thinking['axDimmed']==0 and thinking['axLabel']==w['thinking'],'Deep thinking, on by default'+tag
+    elif page=='search':
+        toggle=rows['kit-form-switch-1-0']
+        assert toggle['switchOn'] is saved and toggle['axDimmed']==(0 if saved else 1),'the search switch needs a saved key'+tag
+        assert not saved or toggle['axLabel']==TITLE_SEARCH[lang],'search switch'+tag
+        if not saved:assert toggle['axLabel'].endswith(w['nokey']),'the greyed switch says why'+tag+': '+toggle['axLabel']
+    else:
+        about=field('aboutMe')
+        if about:assert about['text']==('Call me Alex. I design products in Toronto.' if saved else ''),'About me text'+tag
+    text=' '.join([report['screen']]+[s['title']+' '+s['footer'] for s in sections]+[str(r.get(k) or '') for r in rows.values() for k in ('axLabel','axValue')]
+                  +[str(f.get(k) or '') for f in report['kit'] for k in ('label','placeholder')])
+    assert not re.search(r'\b(hub|kit)\.[a-zA-Z]',text),'untranslated key'+tag
+    assert (han(text) if zh else not han(text)),'page language'+tag
+TITLE_SEARCH={'en':'Web search','zh-Hans':'联网搜索'}
 def check_hub(screen,report,lang,stem,size):
     """A Turbo page: its groups and rows in order, each row one VoiceOver element with its title alone in the label (no
     description under it) and a state in the value slot; switches, commands and the unavailable row as their kinds; on Home
@@ -641,6 +697,7 @@ def check(root,screens):
             if screen in KIT_SCREENS:check_kit(screen,report,lang,stem,size)
             if screen in HUB_PAGES:check_hub(screen,report,lang,stem,size)
             if screen in CHOICE_PAGES:check_choice(screen,report,lang,stem)
+            if screen in FORM_PAGES:check_form(screen,report,lang,stem,size)
             if screen=='tray':check_tray(screen,report,lang,stem)
             if screen in CAMERA_SCREENS or screen=='camera-quality':check_camera(screen,report,lang,stem)
             if screen in RECORDINGS_SCREENS:check_recordings(screen,report,lang,stem,size)

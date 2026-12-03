@@ -421,7 +421,7 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  BOOL ax=KitAX(self.traitCollection),destructive=_kind==TIOKitRowDestructive;
  _titleLabel.text=_title;
  BOOL grey=_kind==TIOKitRowUnavailable||_disabled;
- _titleLabel.textColor=TIODesignColor(destructive?TIODesignColorStatusDanger:grey?TIODesignColorLabelTertiary:_kind==TIOKitRowAction?TIODesignColorAccent:TIODesignColorLabel);
+ _titleLabel.textColor=TIODesignColor(destructive&&!_disabled?TIODesignColorStatusDanger:grey?TIODesignColorLabelTertiary:_kind==TIOKitRowAction?TIODesignColorAccent:TIODesignColorLabel);
  _detailLabel.text=_detail;_detailLabel.hidden=!_detail.length;
  _detailLabel.textColor=TIODesignColor(_disabled?TIODesignColorLabelTertiary:TIODesignColorLabelSecondary);
  _titleLabel.textAlignment=destructive?NSTextAlignmentCenter:NSTextAlignmentNatural;
@@ -587,10 +587,11 @@ void TIOKitRowSetDetail(UITableViewCell *cell, NSString *detail){
  BOOL had=row.detail.length>0;row.detail=detail;[row update];
  if(had!=(detail.length>0))KitRemeasure(cell);
 }
-/* A form's switch item that cannot be used now: greyed in words and look, and its switch is off limits. */
+/* A form's switch or destructive item that cannot be used now: greyed in words and look, and its switch is off limits. */
 static void KitRowSetEnabled(UITableViewCell *cell, BOOL enabled){
  TIOKitRowView *row=KitFindRow(cell);if(!row||row.disabled==!enabled)return;
  row.disabled=!enabled;row.toggle.enabled=enabled;row.stepper.enabled=enabled;[row update];
+ if(row.kind==TIOKitRowDestructive)cell.selectionStyle=enabled?UITableViewCellSelectionStyleDefault:UITableViewCellSelectionStyleNone;
 }
 
 #pragma mark Choice list page
@@ -684,7 +685,7 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
 - (BOOL)showError:(NSString *)error;   /* YES when the line appeared or went */
 - (BOOL)takeHeightChange;              /* YES once after the wrapped text gained or lost a line */
 @end
-@implementation TIOKitFieldView{UILabel *_label,*_errorLabel,*_placeholder;UIStackView *_errorLine;NSString *_name;UITextField *_secure;UITextView *_plain;CGFloat _height;}
+@implementation TIOKitFieldView{UILabel *_label,*_errorLabel,*_placeholder;UIStackView *_errorLine;NSString *_name;UITextField *_secure;UITextView *_plain;CGFloat _height;NSLayoutConstraint *_placeholderFloor;}
 - (instancetype)initWithField:(TIOKitFormField *)field{
  if(!(self=[super initWithFrame:CGRectZero]))return nil;
  _name=field.label;
@@ -704,6 +705,8 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
   _placeholder.translatesAutoresizingMaskIntoConstraints=NO;[_plain addSubview:_placeholder];
   [NSLayoutConstraint activateConstraints:@[[_placeholder.topAnchor constraintEqualToAnchor:_plain.topAnchor],[_placeholder.leadingAnchor constraintEqualToAnchor:_plain.leadingAnchor],
    [_placeholder.widthAnchor constraintEqualToAnchor:_plain.widthAnchor]]];
+  // A placeholder that wraps keeps the empty field as tall as its lines, so it never runs into the row below.
+  _placeholderFloor=[_plain.heightAnchor constraintGreaterThanOrEqualToAnchor:_placeholder.heightAnchor];
   input=_plain;
  }
  input.keyboardType=(UIKeyboardType)field.keyboardType;input.returnKeyType=UIReturnKeyNext;
@@ -729,7 +732,7 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
  if(_secure)_secure.attributedPlaceholder=placeholder.length?[[NSAttributedString alloc]initWithString:placeholder attributes:@{NSForegroundColorAttributeName:TIODesignColor(TIODesignColorLabelTertiary)}]:nil;
  else{_placeholder.text=placeholder;[self updatePlaceholder];}
 }
-- (void)updatePlaceholder{_placeholder.hidden=_plain.text.length>0||!_placeholder.text.length;}
+- (void)updatePlaceholder{_placeholder.hidden=_plain.text.length>0||!_placeholder.text.length;_placeholderFloor.active=!_placeholder.hidden;}
 - (BOOL)showError:(NSString *)error{
  BOOL was=!_errorLine.hidden;_errorLabel.text=error;_errorLine.hidden=!error.length;
  // VoiceOver hears the error with the field's name; the visible line is hidden from it so it is not read twice.
@@ -738,7 +741,8 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
 }
 - (BOOL)takeHeightChange{
  if(!_plain||_plain.bounds.size.width<=0)return NO;
- CGFloat h=ceil([_plain sizeThatFits:CGSizeMake(_plain.bounds.size.width,CGFLOAT_MAX)].height);
+ CGFloat w=_plain.bounds.size.width,h=ceil([_plain sizeThatFits:CGSizeMake(w,CGFLOAT_MAX)].height);
+ if(!_placeholder.hidden)h=MAX(h,ceil([_placeholder sizeThatFits:CGSizeMake(w,CGFLOAT_MAX)].height));
  if(fabs(h-_height)<.5)return NO;
  _height=h;return YES;
 }
@@ -889,10 +893,10 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
   cell.selectionStyle=UITableViewCellSelectionStyleNone;cell.accessibilityIdentifier=[@"kit-form-" stringByAppendingString:item.field.key];
   _fieldViews[item.field.key]=view;[self syncField:item.field.key];TIODesignStyleRow(cell);
  }else if(item.kind==KitItemSwitch){
-  TIOKitSwitchRow(cell,item.title,item.on,^(BOOL on){item.on=on;if(item.changed)item.changed(on);});KitRowSetEnabled(cell,item.enabled);
+  TIOKitSwitchRow(cell,item.title,item.on,^(BOOL on){item.on=on;if(item.changed)item.changed(on);});KitRowSetEnabled(cell,item.enabled);TIOKitRowSetDetail(cell,item.detail);
   cell.accessibilityIdentifier=[NSString stringWithFormat:@"kit-form-switch-%ld-%ld",(long)path.section,(long)path.row];
  }else{
-  TIOKitDestructiveRow(cell,item.title);
+  TIOKitDestructiveRow(cell,item.title);KitRowSetEnabled(cell,item.enabled);
   cell.accessibilityIdentifier=[NSString stringWithFormat:@"kit-form-destructive-%ld",(long)path.section];
  }
  _cells[path]=cell;return cell;
@@ -901,7 +905,7 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
  [tableView deselectRowAtIndexPath:path animated:YES];
  TIOKitFormItem *item=_sections[path.section].rows[path.row];
  if(item.kind==KitItemField)[_fieldViews[item.field.key] focus];
- else if(item.kind==KitItemDestructive&&item.runDestructive){[self.view endEditing:YES];item.runDestructive();}
+ else if(item.kind==KitItemDestructive&&item.enabled&&item.runDestructive){[self.view endEditing:YES];item.runDestructive();}
 }
 /* Return moves to the next field, and from the last one closes the keyboard. */
 - (void)focusAfter:(NSString *)key{
@@ -919,13 +923,14 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
 - (void)reloadForm{
  BOOL resized=NO;for(NSString *key in _order)resized|=[self syncField:key];
  for(TIOKitActionFooter *f in _footers.allValues)[f update];
- // Switch items set in code: the switch follows without calling changed, and a disabled one greys.
+ // Switch items set in code: the switch follows without calling changed, a disabled one greys, as a disabled
+ // destructive row does, and its detail line says why.
  [_sections enumerateObjectsUsingBlock:^(TIOKitFormSection *s,NSUInteger section,BOOL *stop){
   [s.rows enumerateObjectsUsingBlock:^(TIOKitFormItem *item,NSUInteger row,BOOL *stop2){
-   UITableViewCell *cell=item.kind==KitItemSwitch?self->_cells[[NSIndexPath indexPathForRow:row inSection:section]]:nil;if(!cell)return;
+   UITableViewCell *cell=item.kind==KitItemSwitch||item.kind==KitItemDestructive?self->_cells[[NSIndexPath indexPathForRow:row inSection:section]]:nil;if(!cell)return;
    UISwitch *toggle=[cell.accessoryView isKindOfClass:UISwitch.class]?(UISwitch *)cell.accessoryView:nil;
    if(toggle.on!=item.on)[toggle setOn:item.on animated:cell.window!=nil];
-   KitRowSetEnabled(cell,item.enabled);
+   KitRowSetEnabled(cell,item.enabled);if(item.kind==KitItemSwitch)TIOKitRowSetDetail(cell,item.detail);
   }];
  }];
  _saveItem.enabled=_model.canSave;

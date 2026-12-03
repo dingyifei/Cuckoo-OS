@@ -97,20 +97,34 @@ static BOOL VoiceExitReady=NO;
 static NSUInteger CompletionEvents;
 static TIOVoiceTTS *VoiceTTS;
 
+#if TIO_UI_PREVIEW
+// The simulator preview is signed without entitlements and has no Keychain: its keys live in memory for one launch.
+static NSMutableDictionary<NSString *,NSString *> *PreviewKeys;
+#else
 static NSDictionary *KeyQuery(NSString *host) {return @{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:Domain,(__bridge id)kSecAttrAccount:host};}
+#endif
 static NSString *ReadKey(NSString *host) {
+#if TIO_UI_PREVIEW
+    return PreviewKeys[host]?:@"";
+#else
     NSMutableDictionary *q=[KeyQuery(host) mutableCopy];q[(__bridge id)kSecReturnData]=@YES;
     CFTypeRef out=NULL; if(SecItemCopyMatching((__bridge CFDictionaryRef)q,&out)!=errSecSuccess)return @"";
     return [[NSString alloc]initWithData:CFBridgingRelease(out) encoding:NSUTF8StringEncoding]?:@"";
+#endif
 }
 static BOOL TTSOn(void){return [Prefs boolForKey:@"ttsEnabled"];}
 static BOOL StoreKey(NSString *host,NSString *key) {
+#if TIO_UI_PREVIEW
+    if(!PreviewKeys)PreviewKeys=[NSMutableDictionary new];
+    PreviewKeys[host]=key.length?key:nil;return YES;
+#else
     NSDictionary *q=KeyQuery(host);
     if(!key.length){OSStatus s=SecItemDelete((__bridge CFDictionaryRef)q);return s==errSecSuccess||s==errSecItemNotFound;}
     NSDictionary *attrs=@{(__bridge id)kSecValueData:[key dataUsingEncoding:NSUTF8StringEncoding],(__bridge id)kSecAttrAccessible:(__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly};
     OSStatus result=SecItemUpdate((__bridge CFDictionaryRef)q,(__bridge CFDictionaryRef)attrs);
     if(result==errSecItemNotFound){NSMutableDictionary *all=[q mutableCopy];[all addEntriesFromDictionary:attrs];result=SecItemAdd((__bridge CFDictionaryRef)all,NULL);}
     return result==errSecSuccess;
+#endif
 }
 static void ImportPrivateBootstrap(void){
     // User-requested private IPA only. Never log resource data or overwrite a
@@ -142,6 +156,8 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
 
 @interface TIORequest : TIOWebChatRequest
 @property(nonatomic,copy) NSArray<NSDictionary *> *history;
+// Test connection on the Custom model page: the typed endpoint, model and key in place of the saved ones.
+@property(nonatomic,copy) NSDictionary<NSString *,NSString *> *config;
 #if TIO_APPLE_AI
 @property(nonatomic) BOOL voiceTurn;
 @property(nonatomic) BOOL configMissing;
@@ -176,8 +192,9 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
         };
     }
 #endif
-    NSString *endpoint=[Prefs stringForKey:@"endpoint"]?:@"",*model=[Prefs stringForKey:@"model"]?:@"";
-    NSURL *url=TIOValidateEndpoint(endpoint); NSString *key=ReadKey(endpoint);
+    NSDictionary<NSString *,NSString *> *config=self.config;
+    NSString *endpoint=(config?config[@"endpoint"]:[Prefs stringForKey:@"endpoint"])?:@"",*model=(config?config[@"model"]:[Prefs stringForKey:@"model"])?:@"";
+    NSURL *url=TIOValidateEndpoint(endpoint); NSString *key=(config?config[@"key"]:ReadKey(endpoint))?:@"";
     NSDictionary *payload=TIOChatRequestWithHistory(model,question,_history?:@[]);
     if(!url||!payload||!key.length){
 #if TIO_APPLE_AI
@@ -638,7 +655,7 @@ static NSString *AboutBody(void){
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)ip {
     NSDictionary *row=self.sections[ip.section][@"rows"][ip.row];NSString *key=row[@"key"],*title=row[@"title"];
     UITableViewCell *cell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-    NSDictionary<NSString *,NSArray<NSString *> *> *toggles=@{@"tts":@[@"ttsEnabled",NSStringFromSelector(@selector(ttsToggle:))],@"thinking":@[@"deepseekDisableThinking",NSStringFromSelector(@selector(thinking:))],
+    NSDictionary<NSString *,NSArray<NSString *> *> *toggles=@{@"tts":@[@"ttsEnabled",NSStringFromSelector(@selector(ttsToggle:))],
         @"exit":@[@"voiceExitCommands",NSStringFromSelector(@selector(voiceExit:))],@"capture":@[@"captureFinalText",NSStringFromSelector(@selector(capture:))]};
     NSArray<NSString *> *toggle=toggles[key];
     if ([key isEqual:@"exit"]&&!VoiceExitReady) TIOKitUnavailableRow(cell,title,TIOHubValue(key,@{}));
@@ -647,13 +664,12 @@ static NSString *AboutBody(void){
     // The test responder, out of Answer with: on selects it as that list did; off goes back to the RayNeo assistant.
     else if ([key isEqual:@"testReplies"]) {__weak typeof(self) weak=self;TIOKitSwitchRow(cell,title,[Prefs integerForKey:@"mode"]==1,^(BOOL on){[weak setAnswerMode:on?1:0];});}
     else if (toggle) {UISwitch *control=TIOKitSwitchRow(cell,title,[Prefs boolForKey:toggle[0]],^(BOOL on){});[control addTarget:self action:NSSelectorFromString(toggle[1]) forControlEvents:UIControlEventValueChanged];}
-    else if ([@[@"apiTest",@"searchTest",@"ttsTest",@"archive"] containsObject:key]) TIOKitActionRow(cell,title);
+    else if ([@[@"ttsTest",@"archive"] containsObject:key]) TIOKitActionRow(cell,title);
     else TIOKitValueRow(cell,title,TIOHubValue(key,[self factsForKey:key]));
     cell.accessibilityIdentifier=[@"hub-" stringByAppendingString:key];
     return cell;
 }
 
-- (void)thinking:(UISwitch *)sender {[Prefs setBool:sender.on forKey:@"deepseekDisableThinking"];}
 // Voice speed: the five steps of TIOVoiceTTSSpeedMultiplier. The page stays open after a choice, so Play sample speaks
 // the test sentence at the speed just chosen.
 - (void)ttsSpeed {
@@ -679,43 +695,150 @@ static NSString *AboutBody(void){
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,8*NSEC_PER_SEC),dispatch_get_main_queue(),^{[Prefs setObject:VoiceTTS.status?:@"" forKey:@"ttsTestDiagnostic"];[weak.tableView reloadData];});
 }
 - (void)voiceExit:(UISwitch *)sender {[Prefs setBool:sender.on forKey:@"voiceExitCommands"];}
+// About me: one field that wraps over as many lines as the text needs, saved with the existing rule (white space folded
+// to single spaces, at most 500 characters); the field then shows the text as stored.
 - (void)configureAboutMe {
-    UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"hub.row.aboutMe") message:TIOText(@"hub.alert.aboutMe.message") preferredStyle:UIAlertControllerStyleAlert];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *f){f.text=[Prefs stringForKey:@"aboutMe"];f.placeholder=TIOText(@"hub.aboutMe.placeholder");}];
-    [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
-    __weak UIAlertController *weakAlert=a;
-    [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action){NSString *v=TIOSanitizeAboutMe(weakAlert.textFields.firstObject.text);if(v.length)[Prefs setObject:v forKey:@"aboutMe"];else [Prefs removeObjectForKey:@"aboutMe"];TIOSetUserProfile(v);[self.tableView reloadData];}]];
-    [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.clear") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action){[Prefs removeObjectForKey:@"aboutMe"];TIOSetUserProfile(nil);[self.tableView reloadData];}]];
-    [self presentViewController:a animated:YES completion:nil];
+    NSString *saved=[Prefs stringForKey:@"aboutMe"]?:@"";__block __weak TIOKitFormController *weakForm=nil;__block __weak TIOKitFormItem *weakClear=nil;
+    TIOKitFormField *field=[TIOKitFormField fieldWithKey:@"aboutMe" label:TIOText(@"hub.aboutMe.label") text:saved];field.placeholder=TIOText(@"hub.aboutMe.placeholder");
+    TIOKitFormItem *clear=[TIOKitFormItem destructiveItemWithTitle:TIOText(@"common.clear") run:^{
+        TIOKitFormController *form=weakForm;if(!form)return;
+        TIOConfirm(form,TIOText(@"hub.aboutMe.clear.title"),nil,TIOText(@"common.clear"),YES,^{
+            [Prefs removeObjectForKey:@"aboutMe"];TIOSetUserProfile(nil);
+            [form.model fieldForKey:@"aboutMe"].text=@"";weakClear.enabled=NO;[form reloadForm];
+        });
+    }];
+    clear.enabled=saved.length>0;weakClear=clear;
+    TIOKitFormSave save=^(NSDictionary<NSString *,NSString *> *values,void (^done)(NSDictionary<NSString *,NSString *> *)){
+        NSString *v=TIOSanitizeAboutMe(values[@"aboutMe"]);if(v.length)[Prefs setObject:v forKey:@"aboutMe"];else [Prefs removeObjectForKey:@"aboutMe"];TIOSetUserProfile(v);
+        done(nil);
+        TIOKitFormController *form=weakForm;[form.model fieldForKey:@"aboutMe"].text=v;weakClear.enabled=v.length>0;[form reloadForm];
+    };
+    TIOKitFormController *form=[[TIOKitFormController alloc]initWithTitle:TIOText(@"hub.row.aboutMe") sections:@[
+        [TIOKitFormSection sectionWithHeader:nil footer:TIOText(@"hub.aboutMe.footer") items:@[[TIOKitFormItem itemWithField:field]]],
+        [TIOKitFormSection sectionWithHeader:nil footer:nil items:@[clear]]] save:save];
+    weakForm=form;[self.navigationController pushViewController:form animated:YES];
 }
-// Web search is a value row now (On, Off or Needs a key), so the switch it had moved here: while search is on, the
-// alert can turn it off and keep the key.
+// Web search: the key in the Keychain, a switch that turns search off and keeps the key, the existing test with its
+// result under the button, and Remove key behind a confirm. The switch needs a saved key; the first key saved turns
+// search on, as Save and enable did, and a key saved later leaves the switch where it is.
 - (void)configureSearch {
-    UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"TinyFish 搜索配置") message:TIOText(@"hub.alert.search.message") preferredStyle:UIAlertControllerStyleAlert];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *f){f.placeholder=TIOText(@"TinyFish API Key（不回显）");f.secureTextEntry=YES;f.autocapitalizationType=UITextAutocapitalizationTypeNone;f.autocorrectionType=UITextAutocorrectionTypeNo;}];
-    [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:TIOText(@"保存并启用") style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){NSString *key=a.textFields[0].text?:@"";a.textFields[0].text=@"";if((key.length&&(![key hasPrefix:@"sk-tinyfish-"]||[key rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location!=NSNotFound||!StoreKey(@"https://api.search.tinyfish.ai",key)))||(!key.length&&!ReadKey(@"https://api.search.tinyfish.ai").length)){Alert(TIOText(@"未保存"),TIOText(@"Key 格式或钥匙串写入失败。"));return;}[Controller cancel];[Prefs setBool:YES forKey:@"tinyfishEnabled"];[self.tableView reloadData];}]];
-    if ([Prefs boolForKey:@"tinyfishEnabled"]) [a addAction:[UIAlertAction actionWithTitle:TIOText(@"hub.search.off") style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){[Prefs setBool:NO forKey:@"tinyfishEnabled"];[Controller cancel];[self.tableView reloadData];}]];
-    [a addAction:[UIAlertAction actionWithTitle:TIOText(@"移除本机搜索 Key") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x){[Controller cancel];[Prefs setBool:NO forKey:@"tinyfishEnabled"];BOOL ok=StoreKey(@"https://api.search.tinyfish.ai",@"");[self.tableView reloadData];if(!ok)Alert(TIOText(@"未移除"),TIOText(@"钥匙串删除失败；搜索已关闭。"));}]];[self presentViewController:a animated:YES completion:nil];
-}
-- (void)testSearch {
-    if(![Prefs boolForKey:@"tinyfishEnabled"]||!ReadKey(@"https://api.search.tinyfish.ai").length){Alert(TIOText(@"未启用"),TIOText(@"请先配置并开启 TinyFish 搜索。"));return;}
-    [_testRequest cancel];_testRequest=[TIORequest new];__weak typeof(self) weak=self;
-    _testRequest.update=^(NSString *text,BOOL done,NSString *error){if(done){typeof(self) strong=weak;Alert(TIOText(@"联网测试结果"),[NSString stringWithFormat:TIOText(@"实际搜索请求：%lu 次\n%@"),(unsigned long)strong.testRequest.searchCount,error?:text]);}};
-    [_testRequest startQuestion:@"Search the web for the official address of the TinyFish Search API and answer in one sentence with the official source URL."];
+    NSString *host=@"https://api.search.tinyfish.ai";BOOL hasKey=ReadKey(host).length>0;__weak typeof(self) weak=self;
+    __block __weak TIOKitFormController *weakForm=nil;__block __weak TIOKitFormItem *weakRemove=nil;
+    TIOKitFormField *key=[TIOKitFormField secretFieldWithKey:@"key" label:TIOText(@"hub.form.apiKey") saved:hasKey];key.placeholder=@"sk-tinyfish-…";
+    NSString *badKey=TIOText(@"hub.search.key.error");
+    BOOL (^wellFormed)(NSString *)=^BOOL(NSString *text){return [text hasPrefix:@"sk-tinyfish-"]&&[text rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location==NSNotFound;};
+    key.check=^NSString *(NSString *text){return !text.length||wellFormed(text)?nil:badKey;};
+    TIOKitFormItem *test=[TIOKitFormItem actionItemWithTitle:TIOText(@"hub.search.test") run:^(NSDictionary<NSString *,NSString *> *values,void (^done)(NSString *,BOOL)){
+        TIOPanel *panel=weak;
+        if(!panel||![Prefs boolForKey:@"tinyfishEnabled"]||!ReadKey(host).length){done(TIOText(@"hub.search.test.off"),NO);return;}
+        [panel.testRequest cancel];TIORequest *request=[TIORequest new];panel.testRequest=request;__weak TIORequest *weakRequest=request;NSTimeInterval start=NSProcessInfo.processInfo.systemUptime;
+        request.update=^(NSString *text,BOOL finished,NSString *error){
+            if(!finished)return;
+            TIORequest *ran=weakRequest;NSUInteger searches=ran.searchCount;TIOPanel *owner=weak;if(ran&&owner.testRequest==ran)owner.testRequest=nil;
+            NSString *format=TIOText(@"hub.search.test.ok");
+            if(error)done(error,NO);else if(!searches)done(TIOText(@"hub.search.test.none"),NO);else done([NSString stringWithFormat:format,NSProcessInfo.processInfo.systemUptime-start],YES);
+        };
+        [request startQuestion:@"Search the web for the official address of the TinyFish Search API and answer in one sentence with the official source URL."];
+    }];
+    TIOKitFormItem *toggle=[TIOKitFormItem switchItemWithTitle:TIOText(@"hub.row.search") on:hasKey&&[Prefs boolForKey:@"tinyfishEnabled"] changed:^(BOOL on){[Prefs setBool:on forKey:@"tinyfishEnabled"];[Controller cancel];}];
+    NSString *noKey=TIOText(@"hub.status.search.nokey");toggle.enabled=hasKey;toggle.detail=hasKey?nil:noKey;
+    TIOKitFormItem *remove=[TIOKitFormItem destructiveItemWithTitle:TIOText(@"hub.search.remove") run:^{
+        TIOKitFormController *form=weakForm;if(!form)return;
+        TIOConfirm(form,TIOText(@"hub.search.remove.title"),TIOText(@"hub.search.remove.message"),TIOText(@"hub.form.remove"),YES,^{
+            [Controller cancel];[Prefs setBool:NO forKey:@"tinyfishEnabled"];BOOL ok=StoreKey(host,@"");
+            if(!ok)Alert(TIOText(@"未移除"),TIOText(@"钥匙串删除失败；搜索已关闭。"));
+            BOOL left=ReadKey(host).length>0;[form.model fieldForKey:@"key"].saved=left;toggle.on=NO;toggle.enabled=left;toggle.detail=left?nil:noKey;weakRemove.enabled=left;[form reloadForm];
+        });
+    }];
+    remove.enabled=hasKey;weakRemove=remove;
+    TIOKitFormSave save=^(NSDictionary<NSString *,NSString *> *values,void (^done)(NSDictionary<NSString *,NSString *> *)){
+        NSString *typed=values[@"key"]?:@"";BOOL first=!ReadKey(host).length;
+        if(!wellFormed(typed)){done(@{@"key":badKey});return;}
+        if(!StoreKey(host,typed)){done(@{@"key":TIOText(@"hub.form.keychainFailed")});return;}
+        [Controller cancel];if(first)[Prefs setBool:YES forKey:@"tinyfishEnabled"];
+        done(nil);
+        toggle.enabled=YES;toggle.detail=nil;toggle.on=[Prefs boolForKey:@"tinyfishEnabled"];weakRemove.enabled=YES;[weakForm reloadForm];
+    };
+    TIOKitFormController *form=[[TIOKitFormController alloc]initWithTitle:TIOText(@"hub.row.search") sections:@[
+        [TIOKitFormSection sectionWithHeader:TIOText(@"hub.form.connection") footer:nil items:@[[TIOKitFormItem itemWithField:key],test]],
+        [TIOKitFormSection sectionWithHeader:TIOText(@"hub.form.use") footer:TIOText(@"hub.search.footer") items:@[toggle]],
+        [TIOKitFormSection sectionWithHeader:nil footer:nil items:@[remove]]] save:save];
+    weakForm=form;[self.navigationController pushViewController:form animated:YES];
 }
 - (void)capture:(UISwitch *)sender {
     if(!sender.on){[Prefs setBool:NO forKey:@"captureFinalText"];return;}
     sender.on=NO;
     TIOConfirm(self,TIOText(@"hub.confirm.capture.title"),TIOText(@"hub.alert.capture.message"),TIOText(@"hub.confirm.capture.action"),NO,^{Controller.captureEpoch=NSUUID.UUID.UUIDString;[Prefs setBool:YES forKey:@"captureFinalText"];[self.tableView reloadData];});
 }
+// Custom model: a form page. Save keeps the existing rules (an HTTPS chat/completions address, a model name, the key in
+// the Keychain under that address) and clears the conversation memory when the address or the model changes. It no
+// longer resets Answer with: the switch here sets the same mode the Answer with page does, and needs a saved address.
+// Deep thinking is on unless the stored "disable thinking" preference is set; the preference keeps its meaning.
 - (void)configure {
-    UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"自有模型接口") message:TIOText(@"hub.alert.api.message") preferredStyle:UIAlertControllerStyleAlert];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *f){f.placeholder=@"https://…/v1/chat/completions";f.text=[Prefs stringForKey:@"endpoint"];f.keyboardType=UIKeyboardTypeURL;f.autocapitalizationType=UITextAutocapitalizationTypeNone;f.autocorrectionType=UITextAutocorrectionTypeNo;}];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *f){f.placeholder=TIOText(@"模型名称");f.text=[Prefs stringForKey:@"model"];f.autocapitalizationType=UITextAutocapitalizationTypeNone;f.autocorrectionType=UITextAutocorrectionTypeNo;}];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *f){f.placeholder=TIOText(@"新 API Key（不回显）");f.secureTextEntry=YES;f.autocapitalizationType=UITextAutocapitalizationTypeNone;f.autocorrectionType=UITextAutocorrectionTypeNo;}];
-    [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){NSString *url=a.textFields[0].text?:@"",*model=a.textFields[1].text?:@"",*key=a.textFields[2].text?:@"";NSURL *valid=TIOValidateEndpoint(url);if(!valid||!TIOChatRequest(model,TIOText(@"测试"))){Alert(TIOText(@"未保存"),TIOText(@"需要有效的 HTTPS chat/completions 地址和模型名称。"));return;}url=valid.absoluteString;if(key.length&&!StoreKey(url,key)){Alert(TIOText(@"未保存"),TIOText(@"钥匙串写入失败。"));return;}[Controller cancel];if(![[Prefs stringForKey:@"endpoint"] isEqual:url]||![[Prefs stringForKey:@"model"] isEqual:model])[Controller.history clear];[Prefs setInteger:0 forKey:@"mode"];[Prefs setObject:url forKey:@"endpoint"];[Prefs setObject:model forKey:@"model"];[self.tableView reloadData];}]];[self presentViewController:a animated:YES completion:nil];
+    NSString *saved=[Prefs stringForKey:@"endpoint"]?:@"",*probe=TIOText(@"测试");__weak typeof(self) weak=self;
+    __block __weak TIOKitFormController *weakForm=nil;__block __weak TIOKitFormItem *weakRemove=nil;
+    NSString *badEndpoint=TIOText(@"hub.api.endpoint.error"),*badModel=TIOText(@"hub.api.model.error");
+    TIOKitFormField *endpoint=[TIOKitFormField fieldWithKey:@"endpoint" label:TIOText(@"hub.api.endpoint") text:saved];
+    endpoint.literal=YES;endpoint.keyboardType=UIKeyboardTypeURL;endpoint.placeholder=@"https://…/v1/chat/completions";
+    endpoint.check=^NSString *(NSString *text){return TIOValidateEndpoint(text)?nil:badEndpoint;};
+    TIOKitFormField *model=[TIOKitFormField fieldWithKey:@"model" label:TIOText(@"hub.api.model") text:[Prefs stringForKey:@"model"]];
+    model.literal=YES;model.placeholder=TIOText(@"hub.api.model.placeholder");
+    model.check=^NSString *(NSString *text){return TIOChatRequest(text,probe)?nil:badModel;};
+    TIOKitFormField *key=[TIOKitFormField secretFieldWithKey:@"key" label:TIOText(@"hub.form.apiKey") saved:saved.length&&ReadKey(saved).length];
+    key.placeholder=TIOText(@"hub.form.keyPlaceholder");
+    // The existing API test, sent to what is typed: a key typed here, else the one saved for the typed address.
+    TIOKitFormItem *test=[TIOKitFormItem actionItemWithTitle:TIOText(@"hub.api.test") run:^(NSDictionary<NSString *,NSString *> *values,void (^done)(NSString *,BOOL)){
+        TIOPanel *panel=weak;NSString *url=TIOValidateEndpoint(values[@"endpoint"]?:@"").absoluteString,*name=values[@"model"]?:@"";
+        if(!panel||!url.length){done(badEndpoint,NO);return;}
+        if(!TIOChatRequest(name,probe)){done(badModel,NO);return;}
+        NSString *secret=values[@"key"].length?values[@"key"]:ReadKey(url);
+        if(!secret.length){done(TIOText(@"hub.api.test.noKey"),NO);return;}
+        [panel.testRequest cancel];TIORequest *request=[TIORequest new];request.config=@{@"endpoint":url,@"model":name,@"key":secret};panel.testRequest=request;
+        __weak TIORequest *weakRequest=request;NSTimeInterval start=NSProcessInfo.processInfo.systemUptime;
+        request.update=^(NSString *text,BOOL finished,NSString *error){
+            if(!finished)return;
+            TIORequest *ran=weakRequest;TIOPanel *owner=weak;if(ran&&owner.testRequest==ran)owner.testRequest=nil;
+            NSString *format=TIOText(@"hub.api.test.ok");
+            if(error)done(error,NO);else done([NSString stringWithFormat:format,NSProcessInfo.processInfo.systemUptime-start],YES);
+        };
+        [request startQuestion:@"Reply with exactly: API test passed."];
+    }];
+    TIOKitFormItem *answer=[TIOKitFormItem switchItemWithTitle:TIOText(@"hub.api.answer") on:[Prefs integerForKey:@"mode"]==2 changed:^(BOOL on){[weak setAnswerMode:on?2:0];}];
+    NSString *unset=TIOText(@"hub.api.answer.unset");answer.enabled=TIOValidateEndpoint(saved)!=nil;answer.detail=answer.enabled?nil:unset;
+    TIOKitFormItem *thinking=[TIOKitFormItem switchItemWithTitle:TIOText(@"hub.api.thinking") on:![Prefs boolForKey:@"deepseekDisableThinking"] changed:^(BOOL on){[Prefs setBool:!on forKey:@"deepseekDisableThinking"];}];
+    TIOKitFormItem *remove=[TIOKitFormItem destructiveItemWithTitle:TIOText(@"hub.api.remove") run:^{
+        TIOKitFormController *form=weakForm;if(!form)return;
+        NSString *message=TIOText([Prefs integerForKey:@"mode"]==2?@"hub.api.remove.messageAnswer":@"hub.api.remove.message");
+        TIOConfirm(form,TIOText(@"hub.api.remove.title"),message,TIOText(@"hub.form.remove"),YES,^{
+            // The key goes first: if the Keychain keeps it, nothing else changes, so no key stays behind without its address.
+            NSString *stored=[Prefs stringForKey:@"endpoint"]?:@"";
+            if(stored.length&&!StoreKey(stored,@"")){Alert(TIOText(@"未移除"),TIOText(@"hub.api.remove.failed"));return;}
+            if([Prefs integerForKey:@"mode"]==2)[weak setAnswerMode:0];
+            [Controller cancel];[Controller.history clear];[Prefs removeObjectForKey:@"endpoint"];[Prefs removeObjectForKey:@"model"];
+            // What was typed and not saved stays in the fields.
+            for(TIOKitFormField *f in form.model.fields){f.text=@"";f.saved=NO;}
+            answer.on=NO;answer.enabled=NO;answer.detail=unset;weakRemove.enabled=NO;[form reloadForm];
+        });
+    }];
+    remove.enabled=saved.length||[Prefs stringForKey:@"model"].length;weakRemove=remove;
+    TIOKitFormSave save=^(NSDictionary<NSString *,NSString *> *values,void (^done)(NSDictionary<NSString *,NSString *> *)){
+        NSString *name=values[@"model"]?:@"",*typedKey=values[@"key"]?:@"";NSURL *valid=TIOValidateEndpoint(values[@"endpoint"]?:@"");
+        if(!valid){done(@{@"endpoint":badEndpoint});return;}
+        if(!TIOChatRequest(name,probe)){done(@{@"model":badModel});return;}
+        NSString *url=valid.absoluteString;
+        if(typedKey.length&&!StoreKey(url,typedKey)){done(@{@"key":TIOText(@"hub.form.keychainFailed")});return;}
+        [Controller cancel];if(![[Prefs stringForKey:@"endpoint"] isEqual:url]||![[Prefs stringForKey:@"model"] isEqual:name])[Controller.history clear];
+        [Prefs setObject:url forKey:@"endpoint"];[Prefs setObject:name forKey:@"model"];
+        done(nil);
+        // The address as stored, whether a key is saved for it, and the rows that need a saved address.
+        TIOKitFormController *form=weakForm;[form.model fieldForKey:@"endpoint"].text=url;[form.model fieldForKey:@"key"].saved=ReadKey(url).length>0;
+        answer.enabled=YES;answer.detail=nil;weakRemove.enabled=YES;[form reloadForm];
+    };
+    TIOKitFormController *form=[[TIOKitFormController alloc]initWithTitle:TIOText(@"hub.row.api") sections:@[
+        [TIOKitFormSection sectionWithHeader:TIOText(@"hub.form.connection") footer:TIOText(@"hub.api.footer") items:@[[TIOKitFormItem itemWithField:endpoint],[TIOKitFormItem itemWithField:model],[TIOKitFormItem itemWithField:key],test]],
+        [TIOKitFormSection sectionWithHeader:TIOText(@"hub.form.use") footer:nil items:@[answer,thinking]],
+        [TIOKitFormSection sectionWithHeader:nil footer:nil items:@[remove]]] save:save];
+    weakForm=form;[self.navigationController pushViewController:form animated:YES];
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)ip {
@@ -797,7 +920,7 @@ static NSString *AboutBody(void){
         NSDictionary *diagnostics=@{@"ui":TIOLanguageDiagnostics(),@"glasses":TIOLanguageFlagStatus()};
         NSData *data=[NSJSONSerialization dataWithJSONObject:diagnostics options:NSJSONWritingPrettyPrinted error:nil];
         TIONotice(self,TIOText(@"hub.row.languageStatus"),[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]?:@"{}");return;
-    } else if ([@[@"tts",@"thinking",@"exit",@"capture",@"tray",@"testReplies"] containsObject:key]) return;
+    } else if ([@[@"tts",@"exit",@"capture",@"tray",@"testReplies"] containsObject:key]) return;
     else if ([key isEqual:@"recordings"]) screen=TIORecordingsController();
     else {[self performKey:key];return;}
     if (screen) [self.navigationController pushViewController:screen animated:YES];
@@ -829,12 +952,10 @@ static NSString *AboutBody(void){
     if ([key isEqual:@"mode"]) {[self chooseAnswerMode];return;}
     if ([key isEqual:@"api"]) {[self configure];return;}
     if ([key isEqual:@"search"]) {[self configureSearch];return;}
-    if ([key isEqual:@"searchTest"]) {[self testSearch];return;}
     if ([key isEqual:@"todoTest"]) {TIOOpenTodoRuntime(self);return;}
     if ([key isEqual:@"tools"]) {NSString *format=TIOText(@"hub.alert.tools.message");Alert(TIOText(@"hub.row.tools"),[NSString stringWithFormat:format,TIOKnowledgeEnabled()?TIOText(@"hub.info.tools.active"):TIOText(@"hub.info.tools.inactive")]);return;}
     if ([key isEqual:@"history"]) {TIOConfirm(self,TIOText(@"hub.confirm.history.title"),TIOText(@"hub.alert.history.message"),TIOText(@"hub.confirm.history.action"),YES,^{[Controller cancel];[Controller.history clear];[Prefs setInteger:0 forKey:@"mode"];[self.tableView reloadData];});return;}
     if ([key isEqual:@"prompt"]) {Alert(TIOText(@"当前系统提示词"),TIOSystemPrompt([Prefs stringForKey:@"model"]?:TIOText(@"尚未配置")));return;}
-    if ([key isEqual:@"apiTest"]) {[_testRequest cancel];_testRequest=[TIORequest new];__weak typeof(self) weakSelf=self;_testRequest.update=^(NSString *text,BOOL done,NSString *error){if(done){Alert(error?TIOText(@"API 测试失败"):TIOText(@"API 测试结果"),error?:text);weakSelf.testRequest=nil;}};[_testRequest startQuestion:@"Reply with exactly: API test passed."];return;}
     if ([key isEqual:@"archive"]) {dispatch_async(ArchiveQueue,^{NSError *error=nil;NSArray *urls=[Archive exportAt:NSDate.date error:&error];dispatch_async(dispatch_get_main_queue(),^{if(!urls){Alert(TIOText(@"暂无可分享文件"),error.localizedDescription?:TIOText(@"导出失败，原件未改。"));return;}UIActivityViewController *sheet=[[UIActivityViewController alloc]initWithActivityItems:urls applicationActivities:nil];sheet.popoverPresentationController.sourceView=self.view;sheet.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,100,1,1);[self presentViewController:sheet animated:YES completion:nil];});});return;}
     if ([key isEqual:@"status"]) {NSString *message=[[TIOText(Diagnostic) stringByAppendingFormat:TIOText(@"\n官方完成回调：%lu；语音退出入口：%@"),(unsigned long)CompletionEvents,VoiceExitReady?TIOText(@"已校验"):TIOText(@"不可用")] copy];TIONotice(self,TIOText(@"hub.row.status"),message);[self.tableView reloadData];return;}
 }
@@ -844,6 +965,9 @@ static NSString *AboutBody(void){
 // Simulator-only host uses these same UIKit controllers, no official binary,
 // credentials, hardware hooks or network-backed model service.
 #if TIO_UI_PREVIEW
+// The push-<key>-saved screens (preview/Main.m): Custom model, Web search and About me with something saved.
+static BOOL PreviewSaved;
+void TIOPreviewUseSavedSettings(void){PreviewSaved=YES;}
 UIViewController *TIOCreateTurboPreview(void){
     Prefs=[[NSUserDefaults alloc]initWithSuiteName:@"io.turboio.research.preview"];
     [Prefs registerDefaults:@{@"appleFallback":@YES,@"mode":@0,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
@@ -852,6 +976,15 @@ UIViewController *TIOCreateTurboPreview(void){
     NSUserDefaults *launch=NSUserDefaults.standardUserDefaults;NSString *endpoint=[launch stringForKey:@"previewEndpoint"];
     [Prefs setInteger:[launch integerForKey:@"previewAnswerMode"] forKey:@"mode"];
     if (endpoint.length) [Prefs setObject:endpoint forKey:@"endpoint"]; else [Prefs removeObjectForKey:@"endpoint"];
+    // Likewise no model, no key (the preview keeps keys in memory, see StoreKey), search off, no About me and deep
+    // thinking on, unless the screen asks for saved settings: then the custom model answers, search is on and About me is set.
+    for (NSString *name in @[@"model",@"aboutMe",@"tinyfishEnabled",@"deepseekDisableThinking"]) [Prefs removeObjectForKey:name];
+    if (PreviewSaved) {
+        NSString *url=@"https://example.com/v1/chat/completions";
+        [Prefs setObject:url forKey:@"endpoint"];[Prefs setObject:@"my-model" forKey:@"model"];[Prefs setInteger:2 forKey:@"mode"];StoreKey(url,@"preview");
+        StoreKey(@"https://api.search.tinyfish.ai",@"preview");[Prefs setBool:YES forKey:@"tinyfishEnabled"];
+        [Prefs setObject:@"Call me Alex. I design products in Toronto." forKey:@"aboutMe"];
+    }
     TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);
     VoiceTTS=[TIOVoiceTTS new];VoiceTTS.fallbackLanguage=AddonUILanguage();VoiceTTS.willBeginTurn=^{TMMusicPauseForVoice();};
     Controller=[TIOController new];Diagnostic=TIOText(@"界面预览：未连接眼镜，未加载官方通信库");

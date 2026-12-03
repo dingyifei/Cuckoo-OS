@@ -55,14 +55,14 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
         @"glasses": @[@[@(TIOHubGroupFirmware), @[@"experimentalOTA"]],
                       @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"glassesLanguage"]],
                       @[@(TIOHubGroupProtect), @[@"glassesLock",@"glassesBattery"]]],
-        @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"thinking",@"search",@"knowledge",@"aboutMe"]],
+        @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"search",@"knowledge",@"aboutMe"]],
                        @[@(TIOHubGroupVoice), @[@"tts",@"ttsSpeed",@"exit"]],
                        @[@(TIOHubGroupPrivacy), @[@"capture",@"history",@"archive"]],
                        @[@(TIOHubGroupApp), @[@"language",@"tray"]],
                        @[@(TIOHubGroupAbout), @[@"about",@"developer"]]],
         @"developer": @[@[@(TIOHubGroupLogs), logs],
                         @[@(TIOHubGroupStatus), @[@"status",@"languageStatus",@"diagnosticsRuntime",@"tools",@"prompt",@"cameraCounters"]],
-                        @[@(TIOHubGroupTests), @[@"testReplies",@"apiTest",@"searchTest",@"ttsTest",@"todoTest"]],
+                        @[@(TIOHubGroupTests), @[@"testReplies",@"ttsTest",@"todoTest"]],
                         @[@(TIOHubGroupLabs), labs],
                         @[@(TIOHubGroupTools), tools]],
     };
@@ -155,12 +155,15 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
 
 // Nothing disappears but the entries removed on purpose: brightness (the Display page has no control), assistantMore
 // (the More settings page, whose rows moved to Settings and Developer), agent (the same picker is on the Knowledge page),
-// and summary, lifelog, lifelogText and lifelogAudio (Transcript cleanup is now an action on a text item and the Lifelog
-// rows a segment, all on the page the Recordings tile opens). The new rows are the seven added on purpose; tray ("Turbo in
-// the tab bar") replaces the hidden press on the tray's TurboIO button, Camera counters holds what the camera page printed,
-// and testReplies is the test responder that Answer with no longer lists.
+// summary, lifelog, lifelogText and lifelogAudio (Transcript cleanup is now an action on a text item and the Lifelog
+// rows a segment, all on the page the Recordings tile opens), thinking (Deep thinking is a switch on the Custom model
+// page), apiTest (Test connection on that page) and searchTest (Test search on the Web search page). The new rows are
+// the seven added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
+// Camera counters holds what the camera page printed, and testReplies is the test responder that Answer with no longer
+// lists.
 static void CheckAccounting(NSString *profile, BOOL fullHost) {
-    NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio"]];
+    NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
+                                           @"thinking",@"apiTest",@"searchTest"]];
     NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters",@"testReplies"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
@@ -269,7 +272,7 @@ static void CheckValues(BOOL chinese) {
         Expect(key, @{}, nil);
     }
     // Switches, commands and pages carry no value; neither do the tiles that have no cheap state.
-    for (NSString *key in @[@"tts",@"thinking",@"capture",@"tray",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",@"apiTest",@"searchTest",
+    for (NSString *key in @[@"tts",@"capture",@"tray",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
                             @"glassesBattery",@"glassesLog",@"testBench",@"cameraCounters"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
