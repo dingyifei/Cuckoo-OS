@@ -33,9 +33,9 @@ The steps are the same for both packages. The first attempt is also the dry run.
 3. In RayNeo › Glasses › Software version, switch Auto Update on, then off. This saves the setting the gate reads.
 4. Open Turbo › Glasses › Glasses firmware. Charge the glasses above 50% and keep them connected.
 5. **Check** step: under **Firmware to install**, pick the package. TMG20 is selected each time the app starts; pick **Stock 1.0.6.11** only to go back to stock.
-6. Every row must pass. The package row reads "Verified on this phone", "Local download source" reads "Running", "Transfer protection" reads "On", and "Auto Update off" reads "Off". "Glasses version read" can wait until step 10. Tap **Continue**.
-   - If "Auto Update off" shows **Fix**, tap it and follow the prompt.
-   - If any other row fails, stop. Do not continue.
+6. The card at the top must read **Ready to continue**. The checks that passed fold into one row ("4 checks passed"); tap it to see them: the package reads "Verified on this phone", "Local download source" reads "Running", "Transfer protection" reads "On", and "Auto Update off" reads "Off". "Glasses version read" can wait under **Before install** until step 10. Tap **Continue**.
+   - If "Auto Update off" is listed under **Needs you**, tap its **Fix** and follow the prompt.
+   - If any other check is listed under **Needs you**, stop. Do not continue.
 7. **Download** step: tap **Open download for 15 min**. Then tap **Go to RayNeo**.
 8. In RayNeo › Glasses › Software version, tap Download. RayNeo offers "Turbo Menu TMG20 PRIVATE EXPERIMENT", or "Stock 1.0.6.11" if you picked stock. Wait for "Ready to install". Do not tap Start install yet. Go back to Turbo.
 9. "Downloaded package" shows a check mark and reads "Every file matches TMG20", or "Every file matches Stock 1.0.6.11" with the stock package picked.

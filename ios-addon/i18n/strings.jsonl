@@ -847,7 +847,7 @@
 {"key":"ota.identity.notAuthorized","en":"%@ test flash is not authorized; start command not sent. First confirm %@ risk on the firmware page.","zh":"%@ 试刷尚未授权；开始指令未发送。请先在固件页完成 %@ 风险确认。"}
 {"key":"ota.identity.payloadMismatch","en":"%@ is missing from the folder or does not match %@; not sent.","zh":"%@ 在文件夹中缺失或与 %@ 不一致；未发送。"}
 {"key":"ota.identity.sizeMismatch","en":"File size mismatch. Only the fixed %@ experimental ZIP is accepted; not saved or sent.","zh":"文件大小不符。只接受固定 %@ 实验 ZIP，未保存、未发送。"}
-{"key":"ota.info.body","en":"Turbo serves a verified %1$@ package to RayNeo's own updater on this phone. Only the AP image differs from stock Strix OS %2$@; a full update still writes the other stock partitions. Nothing is sent to the glasses until you authorize. Back up first. Recovery is not guaranteed.","zh":"Turbo 在本机向 RayNeo 自带的升级流程提供已校验的 %1$@ 固件包。只有 AP 镜像与原厂 Strix OS %2$@ 不同，完整升级仍会写入其他原厂分区。授权前不会向眼镜发送任何内容。请先备份，不保证可恢复。"}
+{"key":"ota.info.body","en":"Turbo serves a verified %1$@ package to RayNeo's own updater on this phone. Only the AP and Bluetooth images differ from stock Strix OS %2$@; a full update still writes the other stock partitions. Nothing is sent to the glasses until you authorize. Back up first. Recovery is not guaranteed.","zh":"Turbo 在本机向 RayNeo 自带的升级流程提供已校验的 %1$@ 固件包。只有 AP 镜像和蓝牙镜像与原厂 Strix OS %2$@ 不同，完整升级仍会写入其他原厂分区。授权前不会向眼镜发送任何内容。请先备份，不保证可恢复。"}
 {"key":"ota.info.title","en":"About firmware install","zh":"关于固件安装"}
 {"key":"ota.install.after","en":"When the glasses restart, close and reopen RayNeo.","zh":"眼镜重启后，请关闭并重新打开 RayNeo。"}
 {"key":"ota.install.authorize","en":"Authorize install","zh":"授权安装"}
@@ -870,9 +870,7 @@
 {"key":"ota.package.locked","en":"A transfer has started; the firmware choice can't change until RayNeo restarts.","zh":"传输已开始；重启 RayNeo 前不能更改固件选择。"}
 {"key":"ota.package.notChanged","en":"Firmware choice not changed","zh":"未更改固件选择"}
 {"key":"ota.package.pick","en":"Firmware to install","zh":"要安装的固件"}
-{"key":"ota.package.stockDetail","en":"Unmodified stock Strix OS %@","zh":"未修改的原厂 Strix OS %@"}
 {"key":"ota.package.stockName","en":"Stock %@","zh":"原厂 %@"}
-{"key":"ota.package.tmgDetail","en":"%@: Turbo AP+BT, rest stock","zh":"%@：Turbo 主核和蓝牙核，其余为原厂"}
 {"key":"ota.package.unknown","en":"Unknown firmware package; nothing changed.","zh":"未知固件包；未做更改。"}
 {"key":"ota.version.accepted","en":"Read · %@ accepts it","zh":"已读取 · %@ 可安装"}
 {"key":"ota.protect.fail","en":"Not active on this version","zh":"此版本未生效"}
@@ -2265,8 +2263,18 @@
 {"key":"；已请求退出，镜片未确认","en":"; exit requested, but not confirmed by glasses"}
 {"key":"；文件已结束，可在眼镜开页后重新查询","en":"; file complete; query again after opening the page on the glasses"}
 {"key":"；警告：其他卡片配置发生变化，请检查，不自动覆盖恢复","en":"; Warning: other card configuration changed. Check it; the tool will not overwrite it automatically to restore the prior state."}
-{"key":"ota.summary.one","en":"1 check needs attention","zh":"有 1 项检查需要处理"}
-{"key":"ota.summary.many","en":"%ld checks need attention","zh":"有 %ld 项检查需要处理"}
+{"key":"ota.summary.one","en":"1 thing needs you","zh":"有 1 项需要你处理"}
+{"key":"ota.summary.many","en":"%ld things need you","zh":"有 %ld 项需要你处理"}
+{"key":"ota.summary.ready","en":"Ready to continue","zh":"可以继续"}
+{"key":"ota.card.glasses","en":"On the glasses","zh":"眼镜上"}
+{"key":"ota.card.app","en":"In this app","zh":"本应用中"}
+{"key":"ota.card.unconfirmed","en":"Not confirmed","zh":"未确认"}
+{"key":"ota.group.needs","en":"Needs you","zh":"需要你处理"}
+{"key":"ota.group.install","en":"Before install","zh":"安装前"}
+{"key":"ota.passed.one","en":"1 check passed","zh":"1 项检查已通过"}
+{"key":"ota.passed.many","en":"%ld checks passed","zh":"%ld 项检查已通过"}
+{"key":"ota.passed.show","en":"Show","zh":"展开"}
+{"key":"ota.passed.hide","en":"Hide","zh":"收起"}
 {"key":"ota.continue.why","en":"Fix the items above to continue.","zh":"处理以上事项后即可继续。"}
 {"key":"ota.state.ok","en":"Passed","zh":"已通过"}
 {"key":"ota.state.blocked","en":"Blocked","zh":"受阻"}

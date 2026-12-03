@@ -2,6 +2,7 @@
 """Check the WP5 preview matrix produced by wp5-screens.sh."""
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -10,9 +11,16 @@ FIXTURES = (
     'stale-version', 'ready-authorize', 'authorized', 'installing', 'failed',
     'full-directory',
 )
+# Step 1 opened from the step strip in fixtures that start on a later step: name -> (fixture, passed checks opened).
+STEP_ONE_VIEWS = {
+    'step1-stale-version': ('stale-version', False),
+    'step1-failed': ('failed', False),
+    'step1-passed': ('ready-download', True),
+    'step1-package-late': ('ready-download', False),   # --ota-package-late: the package check runs, then fails
+}
 # The Turbo pages: Home (hub), Glasses, Settings, Developer and the Lifelog page under Home.
 PAGES = ('hub', 'glasses', 'settings', 'developer', 'lifelog')
-STEMS = PAGES + tuple(f'ota-{name}' for name in FIXTURES)
+STEMS = PAGES + tuple(f'ota-{name}' for name in FIXTURES + tuple(STEP_ONE_VIEWS))
 # Each page's group titles in order; Home's tiles sit above its table, and untitled groups are ''.
 GROUPS = {
     'hub': (['More'], ['更多']),
@@ -36,7 +44,71 @@ EXPECTED_OTA = {
     'installing': (3, False),
     'failed': (3, True),
     'full-directory': (2, True),
+    'step1-stale-version': (1, True),
+    'step1-failed': (1, False),
+    'step1-passed': (1, True),
+    'step1-package-late': (1, False),
 }
+# Step 1 (S11): a card names the version on the glasses and the one in this app over one pill; only the checks that need
+# the user are listed, in full, the version read under Before install, and the passed checks fold into one row.
+#   name -> (groups as (English title, Chinese title, row ids), passed count, pill tone, Continue enabled)
+PICKER = ('Firmware to install', '要安装的固件', ['ota-package-picker-row'])
+NEEDS = ('Needs you', '需要你处理')
+LATER = ('Before install', '安装前', ['ota-check-version'])
+FOLDED = ('', '', ['ota-passed'])
+STEP_ONE = {
+    'missing-key': ([PICKER, NEEDS + (['ota-check-autoUpdate'],), LATER, FOLDED], 3, 'needs', False),
+    'auto-on': ([PICKER, NEEDS + (['ota-check-autoUpdate'],), LATER, FOLDED], 3, 'needs', False),
+    'step1-stale-version': ([PICKER, LATER, FOLDED], 4, 'ready', True),
+    'step1-failed': ([PICKER, FOLDED], 5, 'stopped', False),
+    'step1-passed': ([PICKER, LATER, ('', '', ['ota-passed', 'ota-check-package', 'ota-check-source', 'ota-check-protect',
+                                               'ota-check-autoUpdate'])], 4, 'ready', True),
+    'step1-package-late': ([PICKER, NEEDS + (['ota-check-package'],), LATER, FOLDED], 3, 'needs', False),
+}
+FOLD_WORDS = {'en': ('{} checks passed', 'Show', 'Hide'), 'zh': ('{} 项检查已通过', '展开', '收起')}
+STOPPED = 'unexpected slice'   # the failed fixture's failure (OTAWizardModel.m), shown in full on the card
+
+
+def firmware_name():
+    """The TMG package this build installs (FirmwarePins.h): the wizard's subtitle and card name it."""
+    match = re.search(r'@"name":@"(TMG[0-9]+)"', (Path(__file__).resolve().parent.parent / 'FirmwarePins.h').read_text())
+    return match.group(1) if match else '(no TMG package in FirmwarePins.h)'
+
+
+def check_step_one(name, case, lang, report, primary, failures):
+    groups, passed, tone, enabled = STEP_ONE[case]
+    sections = report.get('sections', [])
+    titles = [section.get('title', '') for section in sections]
+    want = [group[0 if lang == 'en' else 1] for group in groups]
+    if titles != want:
+        failures.append(f'{name}: step 1 groups {titles!r} != {want!r}')
+    # The headers on screen say the same: a check that changes state with the same rows open still redraws its group title.
+    shown = [section.get('shownTitle') for section in sections]
+    if any(seen is not None and seen != title for seen, title in zip(shown, titles)):
+        failures.append(f'{name}: step 1 headers on screen {shown!r} != {titles!r}')
+    ids = [[row.get('id', '') for row in section.get('rows', [])] for section in sections]
+    if ids != [group[2] for group in groups]:
+        failures.append(f'{name}: step 1 rows {ids!r} != {[group[2] for group in groups]!r}')
+    rows = {row.get('id', ''): row for section in sections for row in section.get('rows', [])}
+    fold, show, hide = FOLD_WORDS[lang]
+    folded = rows.get('ota-passed', {})
+    opened = len(groups[-1][2]) > 1
+    if folded.get('title') != fold.format(passed) or folded.get('status') != (hide if opened else show):
+        failures.append(f'{name}: passed row {folded.get("title")!r} / {folded.get("status")!r}')
+    for identifier, row in rows.items():
+        if identifier.startswith('ota-check-') and (not row.get('status', '').strip() or row.get('status', '').endswith('…')):
+            failures.append(f'{name}: {identifier} does not show its status in full: {row.get("status")!r}')
+    # The pill and Continue read the same rule: ready exactly when Continue is enabled; "needs you" never beside it.
+    summary, card = report.get('otaSummary') or {}, report.get('otaCard') or {}
+    is_enabled = bool(primary) and primary.get('enabled') is True
+    if summary.get('tone') != tone or is_enabled is not enabled or (summary.get('tone') == 'ready') is not is_enabled:
+        failures.append(f'{name}: pill {summary!r} beside Continue enabled={is_enabled}')
+    if bool(report.get('otaReason')) is not (tone == 'needs'):
+        failures.append(f'{name}: reason under Continue {report.get("otaReason")!r} with a {tone} pill')
+    if firmware_name() not in card.get('label', '') or not summary.get('word') or summary.get('word') not in card.get('value', ''):
+        failures.append(f'{name}: card {card!r} does not name {firmware_name()} or its pill')
+    if (STOPPED in card.get('value', '')) is not (tone == 'stopped'):
+        failures.append(f'{name}: card value {card.get("value")!r} and the stopped install')
 
 
 def has_cjk(value):
@@ -68,7 +140,8 @@ def check(out):
         if not isinstance(report, dict):
             failures.append(f'{name}: report is not an object')
             continue
-        if 'TMG2' in json.dumps(report, ensure_ascii=False):
+        # The old TMG2 release by name; TMG20 and later are not it.
+        if re.search(r'TMG2(?![0-9])', json.dumps(report, ensure_ascii=False)):
             failures.append(f'{name}: contains TMG2')
         sections = report.get('sections', [])
         buttons = report.get('buttons', [])
@@ -141,13 +214,13 @@ def check(out):
                     if not label.strip() or ', ' in label or '，' in label:
                         failures.append(f'{page}-{lang}: row {row.get("id", "")!r} is not one element with its title alone: {label!r}')
 
-        for fixture in FIXTURES:
+        for fixture in FIXTURES + tuple(STEP_ONE_VIEWS):
             name = f'ota-{fixture}-{lang}'
             report = reports.get(name)
             if not report:
                 continue
-            if 'TMG3' not in report.get('subtitle', ''):
-                failures.append(f'{name}: subtitle does not name TMG3')
+            if firmware_name() not in report.get('subtitle', ''):
+                failures.append(f'{name}: subtitle does not name {firmware_name()}')
             steps = report.get('steps', [])
             buttons = {button.get('id'): button for button in report.get('buttons', [])}
             primary = buttons.get('ota-primary')
@@ -156,6 +229,8 @@ def check(out):
                     failures.append(f'{name}: unavailable has visible steps')
                 if primary and not primary.get('hidden'):
                     failures.append(f'{name}: unavailable has visible primary button')
+                if report.get('otaCard') or report.get('otaSummary'):
+                    failures.append(f'{name}: unavailable shows the step-1 card')
                 continue
             if [step.get('id') for step in steps] != ['ota-step-1', 'ota-step-2', 'ota-step-3']:
                 failures.append(f'{name}: expected exactly three ordered steps')
@@ -165,6 +240,10 @@ def check(out):
                 failures.append(f'{name}: selected step {selected} != {[expected_step]}')
             if not primary or primary.get('hidden') or primary.get('enabled') is not expected_enabled:
                 failures.append(f'{name}: primary visibility/enabled state incorrect')
+            if expected_step == 1:
+                check_step_one(name, fixture, lang, report, primary, failures)
+            elif report.get('otaCard') or report.get('otaSummary'):
+                failures.append(f'{name}: the step-1 card shows on step {expected_step}')
             if fixture == 'authorized':
                 secondary = buttons.get('ota-secondary')
                 if not secondary or secondary.get('hidden'):

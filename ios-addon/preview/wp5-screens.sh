@@ -75,6 +75,11 @@ for lang in en zh; do
     for fixture in "${fixtures[@]}"; do
         shoot "ota-$fixture" "$lang" --ota-wizard --ota-fixture "$fixture"
     done
+    # Step 1 opened from the step strip (wp5-check.py STEP_ONE_VIEWS).
+    shoot "ota-step1-stale-version" "$lang" --ota-wizard --ota-fixture stale-version --ota-step 1
+    shoot "ota-step1-failed" "$lang" --ota-wizard --ota-fixture failed --ota-step 1
+    shoot "ota-step1-passed" "$lang" --ota-wizard --ota-fixture ready-download --ota-step 1 --ota-show-passed
+    shoot "ota-step1-package-late" "$lang" --ota-wizard --ota-fixture ready-download --ota-package-late
 done
 xcrun simctl terminate "$DEV" "$BID" || true
 

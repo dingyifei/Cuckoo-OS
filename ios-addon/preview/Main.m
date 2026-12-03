@@ -259,15 +259,23 @@ static NSDictionary *ReportFor(UIViewController *controller) {
                 [row addEntriesFromDictionary:kitRow];[rows addObject:row];
             }
             NSString *footer=[dataSource respondsToSelector:@selector(tableView:titleForFooterInSection:)]?[dataSource tableView:table titleForFooterInSection:section]:nil;
-            [sections addObject:@{@"title":HeaderTitle(table,section),@"footer":footer?:@"",@"rows":rows}];
+            // shownTitle: what the header on screen says (null when it is not on screen), which a missed reload leaves stale.
+            UITableViewHeaderFooterView *shown=[table headerViewForSection:section];
+            id shownTitle=shown?(shown.textLabel.text?:@""):NSNull.null;
+            [sections addObject:@{@"title":HeaderTitle(table,section),@"shownTitle":shownTitle,@"footer":footer?:@"",@"rows":rows}];
         }
     }
-    __block NSString *subtitle=@"";
+    __block NSString *subtitle=@"",*otaReason=@"";
+    // The firmware wizard's step-1 card (its label and value as VoiceOver reads them) and the tone and word of its pill.
+    __block NSDictionary *otaCard=@{},*otaSummary=@{};
     NSMutableArray *buttons=[NSMutableArray array],*steps=[NSMutableArray array];
     Visit(controller.view,^(UIView *view){
         NSString *identifier=view.accessibilityIdentifier;
         if ([identifier isEqual:@"ota-subtitle"] && [view isKindOfClass:UILabel.class] && !EffectivelyHidden(view))
             subtitle=((UILabel *)view).text?:@"";
+        if ([identifier isEqual:@"ota-reason"] && [view isKindOfClass:UILabel.class] && !EffectivelyHidden(view)) otaReason=((UILabel *)view).text?:@"";
+        if ([identifier isEqual:@"ota-version-card"] && !EffectivelyHidden(view)) otaCard=@{@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@""};
+        if ([identifier hasPrefix:@"ota-summary-"] && !EffectivelyHidden(view)) otaSummary=@{@"tone":[identifier substringFromIndex:12],@"word":view.accessibilityLabel?:@""};
         if ([identifier isEqual:@"ota-primary"] || [identifier isEqual:@"ota-secondary"]) {
             UIButton *button=[view isKindOfClass:UIButton.class]?(UIButton *)view:nil;
             if (button) [buttons addObject:@{@"id":identifier,
@@ -296,6 +304,7 @@ static NSDictionary *ReportFor(UIViewController *controller) {
     NSString *style=controller.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark?@"dark":controller.traitCollection.userInterfaceStyle==UIUserInterfaceStyleLight?@"light":@"unspecified";
     return @{@"screen":screen,@"controllerClass":NSStringFromClass(controller.class),@"navigation":TIOPreviewNavigationFacts(controller),
              @"interfaceStyle":style,@"contentSizeCategory":controller.traitCollection.preferredContentSizeCategory?:@"",@"subtitle":subtitle,@"layout":layout,
+             @"otaCard":otaCard,@"otaSummary":otaSummary,@"otaReason":otaReason,
              @"preferredLanguage":NSLocale.preferredLanguages.firstObject?:@"",@"deviceIO":@NO,@"hardwareValidated":@NO,
              @"sections":sections,@"buttons":buttons,@"steps":steps,@"editing":@(table.editing),@"selectionWhileEditing":@(table.allowsSelectionDuringEditing),
              @"kit":KitFacts(controller),@"kitSettle":TIOPreviewKitSettleFacts(),@"tray":TrayFacts(controller.view.window),@"lockSent":TIOGlassesLockPreviewSent()};
@@ -464,6 +473,11 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
         UIViewController *captionsPage=nil; // pushed from the hub after it is on screen
         if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||running||[screen isEqual:@"voice"]||pushScreen||pageScreen)) {
             if (wizard) TIOOTAWizardUseFixture(fixture?:@"ready-authorize");
+            // --ota-package-late: the package check runs, then fails before the wizard's next tick, with the same rows open.
+            if (wizard && HasArgument(@"--ota-package-late")) {
+                TIOOTAWizardSetFixturePackage(NSNull.null);
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.5*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TIOOTAWizardSetFixturePackage(@NO);});
+            }
             UIViewController *hub=TIOCreateTurboPreview();
             if ([hub isKindOfClass:UINavigationController.class]) {
                 navigation=(UINavigationController *)hub;
@@ -546,6 +560,20 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             fflush(stderr);
             if (wizard) {
                 [navigation pushViewController:TIOExperimentalOTAController() animated:NO];
+                // --ota-step N taps step N in the strip (only a step the wizard lets the user reach opens); --ota-show-passed
+                // then opens step 1's passed checks.
+                NSString *otaStep=Argument(@"--ota-step");BOOL showPassed=HasArgument(@"--ota-show-passed");
+                if (otaStep) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/3),dispatch_get_main_queue(),^{
+                    Visit(navigation.topViewController.view,^(UIView *v){if([v.accessibilityIdentifier isEqual:[@"ota-step-" stringByAppendingString:otaStep]]&&[v isKindOfClass:UIControl.class])[(UIControl *)v sendActionsForControlEvents:UIControlEventTouchUpInside];});
+                });
+                // After the step's table is laid out, as a user's tap would be.
+                if (showPassed) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.8*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+                    UITableView *table=FindTable(navigation.topViewController);id<UITableViewDataSource> ds=table.dataSource;
+                    if (ds) for(NSInteger section=0;section<[ds numberOfSectionsInTableView:table];section++)for(NSInteger row=0;row<[ds tableView:table numberOfRowsInSection:section];row++){
+                        NSIndexPath *ip=[NSIndexPath indexPathForRow:row inSection:section];
+                        if([[[ds tableView:table cellForRowAtIndexPath:ip] accessibilityIdentifier] isEqual:@"ota-passed"]){[table.delegate tableView:table didSelectRowAtIndexPath:ip];return;}
+                    }
+                });
             } else if (captionsPage) {
                 [navigation pushViewController:captionsPage animated:NO];
             } else if ([screen isEqual:@"tray"]) {

@@ -8,6 +8,7 @@
 #import "ResearchUI.h"
 #import "TIODesign.h"
 #import "TIOConfirm.h"
+#import "TIOKitModel.h"
 #import "TIOLanguage.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <stdarg.h>
@@ -73,6 +74,10 @@ static NSString *ShortStatus(NSString *value) {
     return [[value substringToIndex:boundary] stringByAppendingString:@"…"];
 }
 
+// The checks Continue waits for (canContinueFromCheck in OTAWizardModel.m), in the order step 1 lists them. The version
+// read is what Install waits for (canAuthorize), so step 1 lists it apart.
+static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source",@"protect",@"autoUpdate"]; }
+
 @interface TIOWizardStepControl : UIControl
 @property(nonatomic) NSInteger step;
 @property(nonatomic) UIImageView *icon;
@@ -90,10 +95,10 @@ static NSString *ShortStatus(NSString *value) {
 @property(nonatomic) UIButton *primary;
 @property(nonatomic) UIButton *secondary;
 @property(nonatomic) UILabel *reason;
-@property(nonatomic) UIView *summaryHolder;
-@property(nonatomic) UIView *summaryPill;
-@property(nonatomic,copy) NSString *summaryKey;
-@property(nonatomic) NSLayoutConstraint *summaryHeight;
+@property(nonatomic) UIView *cardHolder;
+@property(nonatomic) UIView *card;
+@property(nonatomic,copy) NSString *cardKey;
+@property(nonatomic) NSLayoutConstraint *cardHeight;
 @property(nonatomic) BOOL largeTitleWas;
 @property(nonatomic) NSDictionary *snapshot;
 @property(nonatomic) NSInteger step;
@@ -108,9 +113,10 @@ static NSString *ShortStatus(NSString *value) {
 @property(nonatomic) BOOL directoryBusy;
 @property(nonatomic) BOOL actionBusy;
 @property(nonatomic) NSTimer *timer;
-@property(nonatomic) NSUInteger renderedRows;
-@property(nonatomic) TIOOTAPhase renderedPhase;
-@property(nonatomic) NSInteger renderedStep;
+@property(nonatomic,copy) NSString *renderedLayout;
+// Step 1's groups, each @{title, rows (keys), passed (count, on the folded row's group)}; empty on the other steps.
+@property(nonatomic,copy) NSArray<NSDictionary *> *checkSections;
+@property(nonatomic) BOOL passedOpen;
 @property(nonatomic) UISegmentedControl *packagePicker;
 - (void)refreshSnapshot;
 - (void)startPackageVerification;
@@ -242,9 +248,9 @@ static NSString *InfoBody(void) {
     strip.axis=UILayoutConstraintAxisHorizontal;
     strip.distribution=UIStackViewDistributionFillEqually;
     [header addSubview:strip];
-    UIView *holder=[UIView new];self.summaryHolder=holder;holder.translatesAutoresizingMaskIntoConstraints=NO;
+    UIView *holder=[UIView new];self.cardHolder=holder;holder.translatesAutoresizingMaskIntoConstraints=NO;
     [header addSubview:holder];
-    self.summaryHeight=[holder.heightAnchor constraintEqualToConstant:0];self.summaryHeight.active=YES;
+    self.cardHeight=[holder.heightAnchor constraintEqualToConstant:0];self.cardHeight.active=YES;
     [NSLayoutConstraint activateConstraints:@[
         [strip.topAnchor constraintEqualToAnchor:subtitle.bottomAnchor constant:14],
         [strip.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20],
@@ -349,21 +355,19 @@ static NSString *InfoBody(void) {
     if (self.packageOK) inputs[@"packageOK"]=self.packageOK;
     if (self.directoryOK) inputs[@"directoryOK"]=self.directoryOK;
     NSDictionary *next=TIOOTAWizardSnapshot(inputs);
-    TIOOTAPhase phase=[next[@"phase"] integerValue];
     if (!self.initializedStep || !self.choseStep) {
         self.step=MAX(1,MIN(3,[next[@"suggestedStep"] integerValue]));
         self.initializedStep=YES;
     }
-    NSUInteger oldRows=self.renderedRows;
-    TIOOTAPhase oldPhase=self.renderedPhase;
-    NSInteger oldStep=self.renderedStep;
     self.snapshot=next;
-    NSUInteger rows=[self rowCount];
-    self.renderedRows=rows;self.renderedPhase=phase;self.renderedStep=self.step;
+    self.checkSections=[self listsChecks]?[self checkSectionsFor:next]:@[];
+    NSString *layout=[self layoutSignature];
+    BOOL relayout=![layout isEqualToString:self.renderedLayout];self.renderedLayout=layout;
     [self updateHeader];
     [self updateButtons];
-    if (oldRows!=rows || oldPhase!=phase || oldStep!=self.step) {
-        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone];
+    // Step 1's groups come and go with the checks, so a change of rows reloads the whole table.
+    if (relayout) {
+        [self.tableView reloadData];
     } else {
         for (NSIndexPath *path in self.tableView.indexPathsForVisibleRows) {
             UITableViewCell *cell=[self.tableView cellForRowAtIndexPath:path];
@@ -383,7 +387,6 @@ static NSString *InfoBody(void) {
 
 - (void)updateHeader {
     BOOL unavailable=[self.snapshot[@"phase"] integerValue]==TIOOTAPhaseUnavailable;
-    [self updateSummary:unavailable];
     self.subtitle.text=TIOFormat(@"ota.subtitle",FirmwareName());
     self.stepStrip.hidden=unavailable;
     for (TIOWizardStepControl *control in self.stepControls) {
@@ -403,38 +406,88 @@ static NSString *InfoBody(void) {
     }
 }
 
-- (NSUInteger)blockerCount {
+- (BOOL)listsChecks { return self.step==1 && [self.snapshot[@"phase"] integerValue]!=TIOOTAPhaseUnavailable; }
+
+// Step 1 lists only what needs the user: the checks Continue waits for that have not passed (titled Checking while they
+// are all still running), then the version read while Install still waits for it. The passed checks fold into one row.
+- (NSArray<NSDictionary *> *)checkSectionsFor:(NSDictionary *)s {
+    NSMutableArray *sections=[NSMutableArray arrayWithObject:@{@"title":TIOText(@"ota.package.pick"),@"rows":@[@"picker"]}];
+    NSMutableArray *open=[NSMutableArray array],*passed=[NSMutableArray array];BOOL needs=NO;
+    for (NSString *key in ContinueChecks()) {
+        TIOOTACheck state=[s[key] integerValue];
+        if (state==TIOOTACheckOK) [passed addObject:key]; else {[open addObject:key];if (state!=TIOOTACheckPending) needs=YES;}
+    }
+    if (open.count) [sections addObject:@{@"title":TIOText(needs?@"ota.group.needs":@"ota.state.pending"),@"rows":open}];
+    if ([s[@"version"] integerValue]==TIOOTACheckOK) [passed addObject:@"version"];
+    else [sections addObject:@{@"title":TIOText(@"ota.group.install"),@"rows":@[@"version"]}];
+    if (passed.count) [sections addObject:@{@"passed":@(passed.count),@"rows":[@[@"passed"] arrayByAddingObjectsFromArray:self.passedOpen?passed:@[]]}];
+    return sections;
+}
+
+// Each group's title is part of it: a check that goes from running to failed keeps the same rows but turns Checking into
+// Needs you, and only a reload redraws a section header.
+- (NSString *)layoutSignature {
+    NSMutableArray *groups=[NSMutableArray array];
+    for (NSDictionary *section in self.checkSections) [groups addObject:[NSString stringWithFormat:@"%@:%@",section[@"title"]?:@"",[section[@"rows"] componentsJoinedByString:@","]]];
+    NSString *rows=[self listsChecks]?[groups componentsJoinedByString:@"|"]:[NSString stringWithFormat:@"%lu",(unsigned long)[self rowCount]];
+    return [NSString stringWithFormat:@"%ld|%@|%@",(long)self.step,self.snapshot[@"phase"],rows];
+}
+
+- (NSString *)keyAt:(NSIndexPath *)path {
+    if (![self listsChecks] || path.section<0 || path.section>=(NSInteger)self.checkSections.count) return nil;
+    NSArray *rows=self.checkSections[path.section][@"rows"];
+    return path.row>=0 && path.row<(NSInteger)rows.count?rows[path.row]:nil;
+}
+
+// The checks Continue waits for that the user has to act on: failed or waiting for an action, not ones still running.
+- (NSUInteger)needCount {
     NSUInteger n=0;
-    for (NSString *key in @[@"package",@"source",@"protect",@"autoUpdate",@"version"])
-        if ([self.snapshot[key] integerValue]!=TIOOTACheckOK) n++;
+    for (NSString *key in ContinueChecks()) {
+        TIOOTACheck state=[self.snapshot[key] integerValue];
+        if (state==TIOOTACheckFail || state==TIOOTACheckAction) n++;
+    }
     return n;
 }
 
-// Presentation only: a pill that counts the unfinished checks on step 1.
-- (void)updateSummary:(BOOL)unavailable {
-    NSUInteger count=[self blockerCount];
-    BOOL show=!unavailable && self.step==1 && count>0;
-    // The 1 s timer calls this every tick. Rebuild the pill and re-fit the header only when what they show changes
-    // (blocker count, step, availability, width, text size); a rebuilt pill would drop the VoiceOver focus every second.
+// Step 1's card: the version on the glasses and the one this app installs, over one summary pill. The pill reads the
+// Continue button's own state (updateButtons sets it first), so it never says something needs the user beside an enabled
+// Continue, nor that all is ready beside a disabled one; a disabled Continue with nothing to fix says checking, or the
+// install's stage, with the failure in full after a stopped install.
+- (void)updateCard {
+    NSDictionary *s=self.snapshot;
+    BOOL unavailable=[s[@"phase"] integerValue]==TIOOTAPhaseUnavailable,show=[self listsChecks];
+    NSInteger stage=[s[@"stage"] integerValue];NSUInteger need=[self needCount];
+    TIODesignStatus tone=TIODesignStatusNeutral;
+    NSString *word=TIOText(@"ota.state.pending"),*tag=@"checking",*failure=@"";
+    if (self.primary.enabled) {tone=TIODesignStatusOk;word=TIOText(@"ota.summary.ready");tag=@"ready";}
+    else if (need) {tone=TIODesignStatusWarn;word=need==1?TIOText(@"ota.summary.one"):TIOFormat(@"ota.summary.many",(long)need);tag=@"needs";}
+    else if (stage>=1) {
+        word=TIOText(TIOOTAWizardHubStatusKey(s));tag=stage==3?@"stopped":@"stage";
+        if (stage==3) {tone=TIODesignStatusDanger;failure=TIOFormat(@"ota.install.failed",s[@"failure"]?:@"");}
+    }
+    // Not OK means either no version was read or the one read is not one the package accepts, so the card says neither.
+    NSString *glasses=[s[@"version"] integerValue]==TIOOTACheckOK?TIOFormat(@"ota.version.accepted",FirmwareName()):TIOText(@"ota.card.unconfirmed");
+    NSString *app=FirmwareName();
+    // The 1 s timer calls this every tick. Rebuild the card and re-fit the header only when what they show changes
+    // (words, step, availability, width, text size); a rebuilt card would drop the VoiceOver focus every second.
     CGFloat fitWidth=self.tableView.bounds.size.width>0?self.tableView.bounds.size.width:self.view.bounds.size.width;
-    NSString *key=[NSString stringWithFormat:@"%d|%lu|%d|%.0f|%@",show,(unsigned long)count,unavailable,fitWidth,self.traitCollection.preferredContentSizeCategory];
-    if ([key isEqualToString:self.summaryKey]&&self.tableView.tableHeaderView==self.header) return;
-    self.summaryKey=key;
-    [self.summaryPill removeFromSuperview];self.summaryPill=nil;
+    NSString *key=[NSString stringWithFormat:@"%d|%d|%@|%@|%@|%@|%@|%.0f|%@",show,unavailable,tag,word,glasses,app,failure,fitWidth,self.traitCollection.preferredContentSizeCategory];
+    if ([key isEqualToString:self.cardKey]&&self.tableView.tableHeaderView==self.header) return;
+    self.cardKey=key;
+    [self.card removeFromSuperview];self.card=nil;
     if (show) {
-        NSString *word=count==1?TIOText(@"ota.summary.one"):TIOFormat(@"ota.summary.many",(long)count);
-        UIView *pill=TIODesignStatusPill(TIODesignStatusWarn,word);
-        pill.translatesAutoresizingMaskIntoConstraints=NO;
-        [self.summaryHolder addSubview:pill];
+        UIView *card=[self cardWithGlasses:glasses app:app tone:tone word:word tag:tag failure:failure];
+        card.translatesAutoresizingMaskIntoConstraints=NO;
+        [self.cardHolder addSubview:card];
         [NSLayoutConstraint activateConstraints:@[
-            [pill.topAnchor constraintEqualToAnchor:self.summaryHolder.topAnchor],
-            [pill.bottomAnchor constraintEqualToAnchor:self.summaryHolder.bottomAnchor],
-            [pill.leadingAnchor constraintEqualToAnchor:self.summaryHolder.leadingAnchor],
-            [pill.trailingAnchor constraintLessThanOrEqualToAnchor:self.summaryHolder.trailingAnchor]]];
-        self.summaryPill=pill;
-        self.summaryHeight.active=NO;
+            [card.topAnchor constraintEqualToAnchor:self.cardHolder.topAnchor],
+            [card.bottomAnchor constraintEqualToAnchor:self.cardHolder.bottomAnchor],
+            [card.leadingAnchor constraintEqualToAnchor:self.cardHolder.leadingAnchor],
+            [card.trailingAnchor constraintEqualToAnchor:self.cardHolder.trailingAnchor]]];
+        self.card=card;
+        self.cardHeight.active=NO;
     } else {
-        self.summaryHeight.active=YES;
+        self.cardHeight.active=YES;
     }
     CGFloat width=self.tableView.bounds.size.width>0?self.tableView.bounds.size.width:self.view.bounds.size.width;
     if (width<=0) width=UIScreen.mainScreen.bounds.size.width;
@@ -445,6 +498,53 @@ static NSString *InfoBody(void) {
         withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height;
     CGRect frame=self.header.frame;frame.size.height=MAX(height,unavailable?44:0);
     self.header.frame=frame;self.tableView.tableHeaderView=self.header;
+}
+
+static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text) {
+    UILabel *label=[UILabel new];label.font=font;label.textColor=TIODesignColor(color);label.text=text;
+    label.numberOfLines=0;label.adjustsFontForContentSizeCategory=YES;
+    return label;
+}
+
+// One element for VoiceOver: the two versions, then the pill's word (and a stopped install's failure).
+- (UIView *)cardWithGlasses:(NSString *)glasses app:(NSString *)app tone:(TIODesignStatus)tone word:(NSString *)word
+                        tag:(NSString *)tag failure:(NSString *)failure {
+    BOOL ax=UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
+    UIStackView *root=[UIStackView new];root.axis=UILayoutConstraintAxisVertical;root.spacing=TIOSpace2;
+    for (NSArray<NSString *> *pair in @[@[TIOText(@"ota.card.glasses"),glasses],@[TIOText(@"ota.card.app"),app]]) {
+        UILabel *name=CardLabel(TIODesignFont(TIODesignTextStyleSubheadline),TIODesignColorLabelSecondary,pair[0]);
+        UILabel *value=CardLabel(TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorLabel,pair[1]);
+        // Beside its name the value keeps to the right and wraps there; at accessibility sizes it goes under the name.
+        value.textAlignment=ax?NSTextAlignmentNatural:NSTextAlignmentRight;
+        [name setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [name setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [value setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+        UIStackView *line=[[UIStackView alloc] initWithArrangedSubviews:@[name,value]];
+        line.axis=ax?UILayoutConstraintAxisVertical:UILayoutConstraintAxisHorizontal;
+        line.spacing=ax?TIOSpace1/2:TIOSpace3;line.alignment=ax?UIStackViewAlignmentFill:UIStackViewAlignmentFirstBaseline;
+        [root addArrangedSubview:line];
+    }
+    UIView *pill=TIODesignStatusPill(tone,word);pill.accessibilityIdentifier=[@"ota-summary-" stringByAppendingString:tag];
+    UIView *spacer=[UIView new];
+    [spacer setContentHuggingPriority:UILayoutPriorityDefaultLow-1 forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *pillLine=[[UIStackView alloc] initWithArrangedSubviews:@[pill,spacer]];pillLine.alignment=UIStackViewAlignmentCenter;
+    [root setCustomSpacing:TIOSpace3 afterView:root.arrangedSubviews.lastObject];
+    [root addArrangedSubview:pillLine];
+    if (failure.length) [root addArrangedSubview:CardLabel(TIODesignFont(TIODesignTextStyleSubheadline),TIODesignColorStatusDanger,failure)];
+    UIView *card=[UIView new];
+    card.backgroundColor=TIODesignColor(TIODesignColorBgRaised);
+    card.layer.cornerRadius=TIORadiusLG;card.layer.cornerCurve=kCACornerCurveContinuous;
+    root.translatesAutoresizingMaskIntoConstraints=NO;root.userInteractionEnabled=NO;[card addSubview:root];
+    [NSLayoutConstraint activateConstraints:@[
+        [root.topAnchor constraintEqualToAnchor:card.topAnchor constant:TIOSpace4],
+        [root.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-TIOSpace4],
+        [root.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:TIOSpace4],
+        [root.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-TIOSpace4]]];
+    card.isAccessibilityElement=YES;card.accessibilityTraits=UIAccessibilityTraitStaticText;
+    card.accessibilityIdentifier=@"ota-version-card";
+    card.accessibilityLabel=TIOKitSpoken(@[TIOText(@"ota.card.glasses"),glasses,TIOText(@"ota.card.app"),app]);
+    card.accessibilityValue=TIOKitSpoken(@[word,failure]);
+    return card;
 }
 
 - (void)selectStep:(TIOWizardStepControl *)sender {
@@ -460,7 +560,7 @@ static NSString *InfoBody(void) {
     NSDictionary *s=self.snapshot;
     BOOL unavailable=[s[@"phase"] integerValue]==TIOOTAPhaseUnavailable;
     self.actionBar.hidden=unavailable;
-    if (unavailable) return;
+    if (unavailable) { [self updateCard];return; }
     NSInteger stage=[s[@"stage"] integerValue];
     NSString *primaryTitle=nil,*secondaryTitle=nil;
     BOOL primaryEnabled=NO,primaryDestructive=NO,secondaryDestructive=NO;
@@ -482,7 +582,8 @@ static NSString *InfoBody(void) {
         }
         if (stage==1) secondaryTitle=TIOText(@"ota.install.revoke");
     }
-    BOOL showReason=self.step==1 && !primaryEnabled;
+    // "Fix the items above" only while step 1 lists something for the user to fix; otherwise the card says why.
+    BOOL showReason=self.step==1 && !primaryEnabled && [self needCount]>0;
     self.reason.hidden=!showReason;
     self.reason.text=showReason?TIOText(@"ota.continue.why"):nil;
     [self.primary setTitle:primaryTitle forState:UIControlStateNormal];
@@ -497,25 +598,41 @@ static NSString *InfoBody(void) {
         self.secondary.enabled=!self.actionBusy;
     }
     [self.view setNeedsLayout];
+    [self updateCard];
 }
 
+// Steps 2 and 3, and the unavailable page; step 1's rows are in checkSections.
 - (NSUInteger)rowCount {
     if ([self.snapshot[@"phase"] integerValue]==TIOOTAPhaseUnavailable) return 1;
-    if (self.step==1) return 6;
     if (self.step==2) return 3;
     return [self.snapshot[@"stage"] integerValue]>=1?4:3;
 }
 
-- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 1; }
-- (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(__unused NSInteger)section { return [self rowCount]; }
-- (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(__unused NSInteger)section {
+- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return [self listsChecks]?(NSInteger)self.checkSections.count:1; }
+- (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    if (![self listsChecks]) return [self rowCount];
+    return section<(NSInteger)self.checkSections.count?[self.checkSections[section][@"rows"] count]:0;
+}
+- (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     if ([self.snapshot[@"phase"] integerValue]==TIOOTAPhaseUnavailable) return TIOText(@"ota.title");
+    if ([self listsChecks]) return section<(NSInteger)self.checkSections.count?self.checkSections[section][@"title"]:nil;
     return StepName(self.step);
 }
 - (UITableViewCell *)tableView:(__unused UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
-    UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    BOOL fold=[[self keyAt:path] isEqual:@"passed"];
+    UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:fold?UITableViewCellStyleValue1:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     [self configureCell:cell at:path];
     return cell;
+}
+// The folded row opens and closes the passed checks in place; a tap on any other row does nothing.
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
+    [tableView deselectRowAtIndexPath:path animated:YES];
+    if (![[self keyAt:path] isEqual:@"passed"]) return;
+    self.passedOpen=!self.passedOpen;
+    self.checkSections=[self checkSectionsFor:self.snapshot];self.renderedLayout=[self layoutSignature];
+    [tableView reloadData];[tableView layoutIfNeeded];
+    UITableViewCell *fold=[tableView cellForRowAtIndexPath:path];
+    if (fold) UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,fold);
 }
 - (void)tableView:(__unused UITableView *)tableView willDisplayHeaderView:(UIView *)view forSection:(__unused NSInteger)section {
     if ([view isKindOfClass:UITableViewHeaderFooterView.class]) {
@@ -542,12 +659,13 @@ static NSString *InfoBody(void) {
         NSMutableDictionary *next=[attributes mutableCopy];next[NSFontAttributeName]=TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold);return next;
     };
     button.configuration=configuration;
-    [button.heightAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin].active=YES;
-    [button.widthAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin].active=YES;
     button.accessibilityIdentifier=identifier;
     button.tag=tag;
     [button addTarget:self action:@selector(fixTapped:) forControlEvents:UIControlEventTouchUpInside];
+    // At least 44 pt by its frame, not by constraints: a cell measured again with a constrained accessory came out the
+    // accessory's height, which cut a status that wraps beside it.
     [button sizeToFit];
+    CGRect frame=button.frame;frame.size.width=MAX(frame.size.width,TIOHitMin);frame.size.height=MAX(frame.size.height,TIOHitMin);button.frame=frame;
     return button;
 }
 
@@ -571,18 +689,26 @@ static NSString *InfoBody(void) {
         title=TIOText(@"ota.unavailable");
         detail=@"";
         cell.imageView.image=[UIImage systemImageNamed:@"info.circle"];
-    } else if (self.step==1) {
-        if (row==0) {
-            // The package picker: the first package at every launch; disabled once a transfer has started.
-            NSDictionary *package=SelectedPackage();
-            cell.textLabel.text=TIOText(@"ota.package.pick");
-            cell.detailTextLabel.text=[package[@"kind"] isEqual:@"STOCK"]?TIOFormat(@"ota.package.stockDetail",TIO_FW_BASE):TIOFormat(@"ota.package.tmgDetail",FirmwareName());
-            cell.accessoryView=[self pickerForStage:[s[@"stage"] integerValue]];
+    } else if ([self listsChecks]) {
+        NSString *key=[self keyAt:path];
+        if ([key isEqual:@"picker"]) {
+            // The package picker across the row, under its group's title: the first package at every launch; disabled
+            // once a transfer has started. What each package holds is in the page's (i).
+            UISegmentedControl *picker=[self pickerForStage:[s[@"stage"] integerValue]];
+            if (picker.superview!=cell.contentView) {
+                picker.translatesAutoresizingMaskIntoConstraints=NO;[cell.contentView addSubview:picker];
+                UILayoutGuide *margins=cell.contentView.layoutMarginsGuide;
+                [NSLayoutConstraint activateConstraints:@[
+                    [picker.topAnchor constraintEqualToAnchor:margins.topAnchor],[picker.bottomAnchor constraintEqualToAnchor:margins.bottomAnchor],
+                    [picker.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor],[picker.trailingAnchor constraintEqualToAnchor:margins.trailingAnchor]]];
+            }
+            cell.textLabel.text=nil;cell.detailTextLabel.text=nil;cell.isAccessibilityElement=NO;
             cell.accessibilityIdentifier=@"ota-package-picker-row";
             return;
         }
-        row--;
-        if (row==0) {
+        if ([key isEqual:@"passed"]) { [self configurePassed:cell section:path.section];return; }
+        // Each check with its full status and its one action, wherever it is listed.
+        if ([key isEqual:@"package"]) {
             title=TIOFormat(@"ota.check.package",FirmwareName());
             state=[s[@"package"] integerValue];
             detail=state==TIOOTACheckOK?TIOText(@"ota.package.ok"):
@@ -590,24 +716,27 @@ static NSString *InfoBody(void) {
                    self.packageMissing?TIOText(@"ota.package.missing"):TIOText(@"ota.package.bad");
             if (state==TIOOTACheckFail && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.package.import") identifier:@"ota-fix-package" tag:1];
             cell.accessibilityIdentifier=@"ota-check-package";
-        } else if (row==1) {
+        } else if ([key isEqual:@"source"]) {
             title=TIOText(@"ota.check.source");state=[s[@"source"] integerValue];
             detail=TIOText(state==TIOOTACheckOK?@"ota.source.ok":state==TIOOTACheckPending?@"ota.source.pending":@"ota.source.fail");
             cell.accessibilityIdentifier=@"ota-check-source";
-        } else if (row==2) {
+        } else if ([key isEqual:@"protect"]) {
             title=TIOText(@"ota.check.protect");state=[s[@"protect"] integerValue];
             detail=TIOText(state==TIOOTACheckOK?@"ota.protect.ok":@"ota.protect.fail");
             cell.accessibilityIdentifier=@"ota-check-protect";
-        } else if (row==3) {
+        } else if ([key isEqual:@"autoUpdate"]) {
             title=TIOText(@"ota.check.auto");state=[s[@"autoUpdate"] integerValue];
             TIOAutoUpdateState autoState=[s[@"autoUpdateState"] integerValue];
             detail=TIOText(autoState==TIOAutoUpdateOff?@"ota.auto.off":autoState==TIOAutoUpdateOn?@"ota.auto.on":@"ota.auto.missing");
             if (state==TIOOTACheckAction && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-autoUpdate" tag:2];
             cell.accessibilityIdentifier=@"ota-check-autoUpdate";
-        } else {
+        } else if ([key isEqual:@"version"]) {
+            // The version read's one action, the same Fix as on the Install step: where to read it.
             title=TIOText(@"ota.check.version");state=[s[@"version"] integerValue];
-            detail=[self versionStatus];cell.accessibilityIdentifier=@"ota-check-version";
-        }
+            detail=[self versionStatus];
+            if (state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
+            cell.accessibilityIdentifier=@"ota-check-version";
+        } else return;
     } else if (self.step==2) {
         if (row==0) {
             title=TIOText(@"ota.step.download");
@@ -661,7 +790,8 @@ static NSString *InfoBody(void) {
 - (void)finishCell:(UITableViewCell *)cell title:(NSString *)title detail:(NSString *)detail state:(TIOOTACheck)state {
     NSDictionary *s=self.snapshot;
     cell.textLabel.text=title;
-    cell.detailTextLabel.text=ShortStatus(detail);
+    // Step 1 shows each check's status in full; steps 2 and 3 still shorten theirs.
+    cell.detailTextLabel.text=[self listsChecks]?detail:ShortStatus(detail);
     if (title && [s[@"phase"] integerValue]!=TIOOTAPhaseUnavailable) {
         NSString *symbol=state==TIOOTACheckOK?@"checkmark.circle.fill":
                          state==TIOOTACheckFail?@"xmark.circle.fill":
@@ -677,6 +807,22 @@ static NSString *InfoBody(void) {
         cell.imageView.isAccessibilityElement=NO;
         cell.detailTextLabel.accessibilityLabel=[NSString stringWithFormat:@"%@. %@",cell.imageView.accessibilityLabel,detail?:@""];
     }
+}
+
+// The passed checks folded into one row: how many, and Show or Hide; a tap opens or closes them under it.
+- (void)configurePassed:(UITableViewCell *)cell section:(NSInteger)section {
+    NSUInteger n=[self.checkSections[section][@"passed"] unsignedIntegerValue];
+    cell.textLabel.text=n==1?TIOText(@"ota.passed.one"):TIOFormat(@"ota.passed.many",(long)n);
+    cell.detailTextLabel.text=TIOText(self.passedOpen?@"ota.passed.hide":@"ota.passed.show");
+    cell.detailTextLabel.font=TIODesignFont(TIODesignTextStyleBody);
+    UIImageSymbolConfiguration *configuration=[[UIImageSymbolConfiguration configurationWithTextStyle:UIFontTextStyleFootnote]
+        configurationByApplyingConfiguration:[UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightSemibold]];
+    UIImageView *chevron=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:self.passedOpen?@"chevron.up":@"chevron.down" withConfiguration:configuration]];
+    chevron.tintColor=TIODesignColor(TIODesignColorLabelTertiary);chevron.isAccessibilityElement=NO;
+    cell.accessoryView=chevron;
+    cell.selectionStyle=UITableViewCellSelectionStyleDefault;
+    cell.accessibilityTraits=UIAccessibilityTraitButton;
+    cell.accessibilityIdentifier=@"ota-passed";
 }
 
 - (NSString *)versionStatus {
@@ -894,11 +1040,18 @@ static NSString *InfoBody(void) {
 UIViewController *TIOExperimentalOTAController(void) { return [TIOOTAWizard new]; }
 
 #if TIO_UI_PREVIEW
+// The package check's result in place of the fixture's: NSNull leaves it running, a number is its result, nil the fixture's.
+static id FixturePackageOK;
+void TIOOTAWizardSetFixturePackage(id packageOK) { FixturePackageOK=packageOK; }
 void TIOOTAWizardUseFixture(NSString *name) {
     [TIOOTAWizard class]; // Force +initialize before replacing the action blocks.
     FixtureMode=YES;
     NSString *fixture=[name copy];
-    Inputs=^{ return TIOOTAWizardFixture(fixture); };
+    Inputs=^{
+        NSMutableDictionary *inputs=[TIOOTAWizardFixture(fixture) mutableCopy];
+        if (FixturePackageOK) inputs[@"packageOK"]=FixturePackageOK==NSNull.null?nil:FixturePackageOK;
+        return (NSDictionary *)inputs;
+    };
     RefreshReport=^{};
     OpenDownload=^BOOL(__unused NSError **error){return YES;};
     CloseDownload=^{};
