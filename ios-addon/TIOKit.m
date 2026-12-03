@@ -1,0 +1,904 @@
+#import "TIOKit.h"
+#import "TIOLanguage.h"
+
+/* Sizes the reviewed drafts draw that are not tokens of their own, made from tokens. */
+static const CGFloat KitDisc=TIOHitMin+TIOSpace1/2;       /* 46 pt: the glasses disc on the status card */
+static const CGFloat KitStripDisc=TIOIconTile+TIOSpace1;  /* 34 pt: the icon disc on a running strip */
+
+#pragma mark Shared pieces
+
+static BOOL KitAX(UITraitCollection *traits){return UIContentSizeCategoryIsAccessibilityCategory(traits.preferredContentSizeCategory);}
+
+static UILabel *KitLabelOf(Class cls,UIFont *font,TIODesignColorToken color){
+ UILabel *l=[cls new];l.font=font;l.textColor=TIODesignColor(color);l.numberOfLines=0;l.adjustsFontForContentSizeCategory=YES;return l;
+}
+static UILabel *KitLabel(UIFont *font,TIODesignColorToken color){return KitLabelOf(UILabel.class,font,color);}
+static UIStackView *KitStack(NSArray<UIView *> *views,UILayoutConstraintAxis axis,CGFloat spacing,UIStackViewAlignment alignment){
+ UIStackView *s=[[UIStackView alloc]initWithArrangedSubviews:views];s.axis=axis;s.spacing=spacing;s.alignment=alignment;return s;
+}
+static void KitPin(UIView *view,UIView *host,CGFloat vertical,CGFloat horizontal){
+ view.translatesAutoresizingMaskIntoConstraints=NO;[host addSubview:view];
+ [NSLayoutConstraint activateConstraints:@[[view.topAnchor constraintEqualToAnchor:host.topAnchor constant:vertical],[view.bottomAnchor constraintEqualToAnchor:host.bottomAnchor constant:-vertical],
+  [view.leadingAnchor constraintEqualToAnchor:host.leadingAnchor constant:horizontal],[view.trailingAnchor constraintEqualToAnchor:host.trailingAnchor constant:-horizontal]]];
+}
+/* A symbol that follows Dynamic Type through its text style. Decorative: the element around it says the same in words. */
+static UIImageView *KitSymbol(NSString *name,UIFontTextStyle style,UIImageSymbolWeight weight,TIODesignColorToken color){
+ UIImageSymbolConfiguration *c=[[UIImageSymbolConfiguration configurationWithTextStyle:style] configurationByApplyingConfiguration:[UIImageSymbolConfiguration configurationWithWeight:weight]];
+ UIImageView *v=[[UIImageView alloc]initWithImage:[UIImage systemImageNamed:name withConfiguration:c]];
+ v.tintColor=TIODesignColor(color);v.contentMode=UIViewContentModeCenter;v.isAccessibilityElement=NO;v.accessibilityElementsHidden=YES;
+ [v setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+ [v setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+ return v;
+}
+/* A glyph centred in a fixed disc: the disc does not grow with the text, so the glyph keeps the text style's size at Large. */
+static UIView *KitDiscView(NSString *symbol,CGFloat side,TIODesignTextStyle style,UIImageSymbolWeight weight,TIODesignColorToken fill,TIODesignColorToken ink){
+ UIView *disc=[UIView new];disc.backgroundColor=TIODesignColor(fill);disc.layer.cornerRadius=side/2;
+ UIImageSymbolConfiguration *c=[UIImageSymbolConfiguration configurationWithPointSize:TIODesignTextStyleSize(style) weight:weight];
+ UIImageView *glyph=[[UIImageView alloc]initWithImage:[UIImage systemImageNamed:symbol withConfiguration:c]?:[UIImage systemImageNamed:@"circle" withConfiguration:c]];
+ glyph.tintColor=TIODesignColor(ink);glyph.contentMode=UIViewContentModeCenter;glyph.translatesAutoresizingMaskIntoConstraints=NO;[disc addSubview:glyph];
+ disc.translatesAutoresizingMaskIntoConstraints=NO;disc.isAccessibilityElement=NO;disc.accessibilityElementsHidden=YES;
+ [NSLayoutConstraint activateConstraints:@[[disc.widthAnchor constraintEqualToConstant:side],[disc.heightAnchor constraintEqualToConstant:side],
+  [glyph.centerXAnchor constraintEqualToAnchor:disc.centerXAnchor],[glyph.centerYAnchor constraintEqualToAnchor:disc.centerYAnchor]]];
+ return disc;
+}
+static UIImageView *KitChevron(void){return KitSymbol(@"chevron.right",UIFontTextStyleFootnote,UIImageSymbolWeightSemibold,TIODesignColorLabelTertiary);}
+/* A small capsule button: a text style for its title, foreground and fill tokens (fill < 0: none). */
+static UIButton *KitSmallButton(NSString *title,UIFont *font,TIODesignColorToken ink,TIODesignColorToken fill,NSDirectionalEdgeInsets insets){
+ UIButtonConfiguration *c=UIButtonConfiguration.plainButtonConfiguration;
+ c.title=title;c.baseForegroundColor=TIODesignColor(ink);c.cornerStyle=UIButtonConfigurationCornerStyleCapsule;c.contentInsets=insets;
+ if((NSInteger)fill>=0)c.background.backgroundColor=TIODesignColor(fill);
+ c.titleTextAttributesTransformer=^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *attributes){
+  NSMutableDictionary *m=[attributes mutableCopy];m[NSFontAttributeName]=font;return m;
+ };
+ UIButton *b=[UIButton buttonWithConfiguration:c primaryAction:nil];b.titleLabel.adjustsFontForContentSizeCategory=YES;
+ [b setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+ [b setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+ return b;
+}
+/* A small button may draw smaller than 44 pt; its touch area is widened to hit-min inside the view that holds it. */
+static UIView *KitHit(UIView *host,UIButton *button,CGPoint point){
+ if(!button||button.hidden||!button.enabled||!button.window)return nil;
+ CGRect r=[button convertRect:button.bounds toView:host];
+ r=CGRectInset(r,-MAX(0,(TIOHitMin-r.size.width)/2),-MAX(0,(TIOHitMin-r.size.height)/2));
+ return CGRectContainsPoint(r,point)?button:nil;
+}
+static void KitAnnounce(NSString *text){if(text.length&&UIAccessibilityIsVoiceOverRunning())UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,text);}
+
+#pragma mark Glasses status card
+
+/* A battery bar: a bg-sunken capsule track with an accent fill for the level. */
+@interface TIOKitBar:UIView
+@property(nonatomic) CGFloat fraction;
+@end
+@implementation TIOKitBar{UIView *_fill;}
+- (instancetype)initWithFrame:(CGRect)frame{
+ if(!(self=[super initWithFrame:frame]))return nil;
+ self.backgroundColor=TIODesignColor(TIODesignColorBgSunken);self.clipsToBounds=YES;
+ _fill=[UIView new];_fill.backgroundColor=TIODesignColor(TIODesignColorAccent);[self addSubview:_fill];
+ self.isAccessibilityElement=NO;return self;
+}
+- (CGSize)intrinsicContentSize{return CGSizeMake(UIViewNoIntrinsicMetric,TIOSpace2);}
+- (void)setFraction:(CGFloat)fraction{_fraction=MAX(0,MIN(1,fraction));[self setNeedsLayout];}
+- (void)layoutSubviews{
+ [super layoutSubviews];CGFloat h=self.bounds.size.height;
+ self.layer.cornerRadius=h/2;_fill.layer.cornerRadius=h/2;
+ _fill.frame=CGRectMake(0,0,round(self.bounds.size.width*_fraction),h);
+}
+@end
+
+/* A wrapping label in a centred horizontal stack is measured at a guessed width, narrower than the one it is laid out at,
+ * so a long name made the card a line or more too tall, with its words floating in the extra room. This label wraps at the
+ * width it was given, and measures itself again when that changes. */
+@interface TIOKitWrapLabel:UILabel
+@end
+@implementation TIOKitWrapLabel
+- (void)setBounds:(CGRect)bounds{
+ [super setBounds:bounds];CGFloat w=bounds.size.width;
+ if(w>0&&fabs(self.preferredMaxLayoutWidth-w)>.5){self.preferredMaxLayoutWidth=w;[self invalidateIntrinsicContentSize];}
+}
+@end
+
+static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitLabelOf(TIOKitWrapLabel.class,font,color);}
+
+@implementation TIOKitGlassesCard{UIStackView *_root;BOOL _ax;}
+- (instancetype)initWithInfo:(TIOKitGlassesInfo *)info{
+ if(!(self=[super initWithFrame:CGRectZero]))return nil;
+ self.backgroundColor=TIODesignColor(TIODesignColorBgRaised);
+ self.layer.cornerRadius=TIORadiusLG;self.layer.cornerCurve=kCACornerCurveContinuous;
+ self.isAccessibilityElement=YES;self.accessibilityIdentifier=@"kit-card";
+ [self.heightAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin].active=YES;
+ _info=info?:[TIOKitGlassesInfo new];[self rebuild];return self;
+}
+- (void)setInfo:(TIOKitGlassesInfo *)info{_info=info?:[TIOKitGlassesInfo new];[self rebuild];}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous{
+ [super traitCollectionDidChange:previous];
+ if(KitAX(self.traitCollection)!=_ax)[self rebuild];
+}
+- (void)setHighlighted:(BOOL)highlighted{
+ [super setHighlighted:highlighted];
+ self.backgroundColor=TIODesignColor(highlighted&&_info.opens?TIODesignColorAccentSoft:TIODesignColorBgRaised);
+}
+- (UIStackView *)barFor:(BOOL)left percent:(NSInteger)percent{
+ UILabel *side=KitLabel(TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorLabelSecondary);
+ side.text=TIOText(left?@"kit.battery.leftShort":@"kit.battery.rightShort");
+ UILabel *number=KitLabel(TIODesignMonospacedDigitFont(TIODesignTextStyleSubheadline),TIODesignColorLabel);
+ number.text=[NSString stringWithFormat:@"%ld%%",(long)percent];number.textAlignment=NSTextAlignmentRight;number.numberOfLines=1;
+ TIOKitBar *bar=[TIOKitBar new];bar.fraction=percent/100.0;
+ for(UILabel *l in @[side,number]){
+  [l setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+  [l setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+ }
+ return KitStack(@[side,bar,number],UILayoutConstraintAxisHorizontal,TIOSpace2,UIStackViewAlignmentCenter);
+}
+- (void)rebuild{
+ [_root removeFromSuperview];_ax=KitAX(self.traitCollection);
+ TIOKitGlassesInfo *info=_info;
+ UIView *disc=KitDiscView(@"eyeglasses",KitDisc,TIODesignTextStyleTitle2,UIImageSymbolWeightRegular,TIODesignColorAccentSoft,TIODesignColorAccent);
+ UILabel *name=KitWrapLabel(TIODesignFont(TIODesignTextStyleHeadline),TIODesignColorLabel);name.text=info.name;name.accessibilityIdentifier=@"kit-card-name";
+ UILabel *detail=KitWrapLabel(TIODesignFont(TIODesignTextStyleSubheadline),TIODesignColorLabelSecondary);detail.text=info.detail;detail.hidden=!info.detail.length;
+ UIStackView *labels=KitStack(@[name,detail],UILayoutConstraintAxisVertical,TIOSpace1/2,UIStackViewAlignmentFill);
+ UIView *pill=TIODesignStatusPill((TIODesignStatus)info.status,info.statusWord?:@"");
+ // A stack view has no size of its own, so the priorities go on the labels: the name takes the room, the pill hugs its word.
+ for(UILabel *l in @[name,detail]){
+  [l setContentHuggingPriority:UILayoutPriorityDefaultLow-1 forAxis:UILayoutConstraintAxisHorizontal];
+  [l setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+ }
+ for(UIView *v in pill.subviews)if([v isKindOfClass:UILabel.class]){
+  [v setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+  [v setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisHorizontal];
+ }
+ // At accessibility sizes the pill drops under the name, as on the hub card today.
+ UIStackView *head=KitStack(@[disc,labels,pill],_ax?UILayoutConstraintAxisVertical:UILayoutConstraintAxisHorizontal,TIOSpace3,_ax?UIStackViewAlignmentLeading:UIStackViewAlignmentCenter);
+ // Stacked, the labels take the full width so they wrap at the card's edge, not at their first guess.
+ if(_ax)[labels.widthAnchor constraintEqualToAnchor:head.widthAnchor].active=YES;
+ NSMutableArray<UIView *> *top=[NSMutableArray arrayWithObject:head];
+ if(info.opens)[top addObject:KitChevron()];
+ UIStackView *root=KitStack(@[KitStack(top,UILayoutConstraintAxisHorizontal,TIOSpace2,UIStackViewAlignmentCenter)],UILayoutConstraintAxisVertical,TIOSpace3,UIStackViewAlignmentFill);
+ NSMutableArray<UIStackView *> *bars=[NSMutableArray new];
+ if(info.leftPercent>=0&&info.leftPercent<=100)[bars addObject:[self barFor:YES percent:info.leftPercent]];
+ if(info.rightPercent>=0&&info.rightPercent<=100)[bars addObject:[self barFor:NO percent:info.rightPercent]];
+ if(bars.count){
+  [root addArrangedSubview:KitStack(bars,UILayoutConstraintAxisVertical,TIOSpace2,UIStackViewAlignmentFill)];
+  // The side letters and the numbers line up in columns.
+  for(NSUInteger i=1;i<bars.count;i++)for(NSUInteger k=0;k<3;k+=2)
+   [bars[i].arrangedSubviews[k].widthAnchor constraintEqualToAnchor:bars[0].arrangedSubviews[k].widthAnchor].active=YES;
+ }
+ if(info.statusLine.length){UILabel *line=KitLabel(TIODesignFont(TIODesignTextStyleSubheadline),TIODesignColorLabelSecondary);line.text=info.statusLine;[root addArrangedSubview:line];}
+ root.userInteractionEnabled=NO;KitPin(root,self,TIOSpace4,TIOSpace4);_root=root;
+ self.userInteractionEnabled=info.opens;
+ self.accessibilityLabel=info.spokenLabel;
+ self.accessibilityTraits=info.opens?UIAccessibilityTraitButton:UIAccessibilityTraitStaticText;
+}
+@end
+
+#pragma mark Running strips
+
+@implementation TIOKitRunningItem
++ (instancetype)itemWithSymbol:(NSString *)symbol title:(NSString *)title detail:(NSString *)detail end:(void (^)(void))end{
+ TIOKitRunningItem *item=[self new];item->_symbol=[symbol copy]?:@"circle";item->_title=[title copy]?:@"";item->_detail=[detail copy];
+ item->_end=[end copy];if(!item->_end)item->_end=^{};
+ return item;
+}
+@end
+
+@interface TIOKitStripView:UIView
+@end
+@implementation TIOKitStripView{UIStackView *_root;UIButton *_end;NSLayoutConstraint *_infoWidth;}
+- (instancetype)initWithItem:(TIOKitRunningItem *)item index:(NSUInteger)index{
+ if(!(self=[super initWithFrame:CGRectZero]))return nil;
+ self.backgroundColor=TIODesignColor(TIODesignColorAccentSoft);self.layer.cornerCurve=kCACornerCurveContinuous;
+ UIView *disc=KitDiscView(item.symbol,KitStripDisc,TIODesignTextStyleHeadline,UIImageSymbolWeightSemibold,TIODesignColorAccentFill,TIODesignColorOnAccent);
+ UILabel *title=KitLabel(TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorLabel);title.text=item.title;
+ UILabel *detail=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorLabelSecondary);detail.text=item.detail;detail.hidden=!item.detail.length;
+ UIStackView *text=KitStack(@[title,detail],UILayoutConstraintAxisVertical,0,UIStackViewAlignmentFill);
+ UIStackView *info=KitStack(@[disc,text],UILayoutConstraintAxisHorizontal,TIOSpace3,UIStackViewAlignmentCenter);
+ // Destructive but soft: status-danger on bg-raised holds 5.4:1 in light, where red on its own tint over accent-soft does not.
+ _end=KitSmallButton(TIOText(@"kit.end"),TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorStatusDanger,TIODesignColorBgRaised,
+                     NSDirectionalEdgeInsetsMake(TIOSpace2,TIOSpace4,TIOSpace2,TIOSpace4));
+ void (^end)(void)=item.end;
+ [_end addAction:[UIAction actionWithHandler:^(UIAction *a){end();}] forControlEvents:UIControlEventTouchUpInside];
+ _root=KitStack(@[info,_end],UILayoutConstraintAxisHorizontal,TIOSpace3,UIStackViewAlignmentCenter);
+ KitPin(_root,self,TIOSpace3,TIOSpace3);_infoWidth=[info.widthAnchor constraintEqualToAnchor:_root.widthAnchor];[self layoutForTraits];
+ // Two elements: the strip's words, with End as an action too, and the End button itself.
+ info.isAccessibilityElement=YES;info.accessibilityLabel=TIOKitStripSpoken(item.title,item.detail);
+ info.accessibilityIdentifier=[NSString stringWithFormat:@"kit-strip-%lu",(unsigned long)index];
+ info.accessibilityCustomActions=@[[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"kit.end") actionHandler:^BOOL(UIAccessibilityCustomAction *a){end();return YES;}]];
+ _end.accessibilityLabel=TIOText(@"kit.end");_end.accessibilityValue=item.title;
+ _end.accessibilityIdentifier=[NSString stringWithFormat:@"kit-strip-%lu-end",(unsigned long)index];
+ self.accessibilityElements=@[info,_end];
+ return self;
+}
+- (void)layoutForTraits{
+ BOOL ax=KitAX(self.traitCollection);
+ // Stacked at accessibility sizes: the words take the full width and End sits under them.
+ _root.axis=ax?UILayoutConstraintAxisVertical:UILayoutConstraintAxisHorizontal;_root.alignment=ax?UIStackViewAlignmentLeading:UIStackViewAlignmentCenter;
+ _infoWidth.active=ax;
+}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous{[super traitCollectionDidChange:previous];[self layoutForTraits];}
+- (void)layoutSubviews{[super layoutSubviews];self.layer.cornerRadius=MIN(TIORadiusLG,self.bounds.size.height/2);}
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event{return KitHit(self,_end,point)?:[super hitTest:point withEvent:event];}
+@end
+
+@implementation TIOKitRunningStack{UIStackView *_stack;NSLayoutConstraint *_empty;}
+- (instancetype)initWithFrame:(CGRect)frame{
+ if(!(self=[super initWithFrame:frame]))return nil;
+ _stack=KitStack(@[],UILayoutConstraintAxisVertical,TIOSpace3,UIStackViewAlignmentFill);KitPin(_stack,self,0,0);
+ _empty=[self.heightAnchor constraintEqualToConstant:0];
+ self.items=@[];return self;
+}
+- (void)setItems:(NSArray<TIOKitRunningItem *> *)items{
+ _items=[items copy]?:@[];
+ for(UIView *v in _stack.arrangedSubviews){[_stack removeArrangedSubview:v];[v removeFromSuperview];}
+ [_items enumerateObjectsUsingBlock:^(TIOKitRunningItem *item,NSUInteger i,BOOL *stop){[self->_stack addArrangedSubview:[[TIOKitStripView alloc]initWithItem:item index:i]];}];
+ // Nothing running takes no room: hidden collapses it in a stack, and the zero height holds it anywhere else.
+ self.hidden=!_items.count;_empty.active=!_items.count;
+}
+@end
+
+#pragma mark Function tiles
+
+@implementation TIOKitTile
++ (instancetype)tileWithSymbol:(NSString *)symbol section:(NSInteger)section title:(NSString *)title state:(NSString *)state live:(BOOL)live open:(void (^)(void))open{
+ TIOKitTile *t=[self new];t->_symbol=[symbol copy]?:@"circle";t->_section=section;t->_title=[title copy]?:@"";t->_state=[state copy];t->_live=live;
+ t->_open=[open copy];if(!t->_open)t->_open=^{};
+ return t;
+}
+@end
+
+@interface TIOKitTileView:UIControl
+@end
+@implementation TIOKitTileView
+- (instancetype)initWithTile:(TIOKitTile *)tile index:(NSUInteger)index{
+ if(!(self=[super initWithFrame:CGRectZero]))return nil;
+ self.backgroundColor=TIODesignColor(TIODesignColorBgRaised);self.layer.cornerRadius=TIORadiusLG;self.layer.cornerCurve=kCACornerCurveContinuous;
+ UIImageView *icon=[[UIImageView alloc]initWithImage:TIODesignHubIcon(tile.symbol,tile.section)];
+ // The icon keeps its 30 pt in a full-width slot, so the labels below can fill the width and wrap at the tile's edge.
+ UIView *iconSlot=[UIView new];icon.translatesAutoresizingMaskIntoConstraints=NO;[iconSlot addSubview:icon];
+ [NSLayoutConstraint activateConstraints:@[[icon.widthAnchor constraintEqualToConstant:TIOIconTile],[icon.heightAnchor constraintEqualToConstant:TIOIconTile],
+  [icon.topAnchor constraintEqualToAnchor:iconSlot.topAnchor],[icon.bottomAnchor constraintEqualToAnchor:iconSlot.bottomAnchor],[icon.leadingAnchor constraintEqualToAnchor:iconSlot.leadingAnchor]]];
+ UILabel *title=KitLabel(TIODesignFont(TIODesignTextStyleHeadline),TIODesignColorLabel);title.text=tile.title;
+ NSString *stateText=TIOKitTileState(tile.state,tile.live);
+ // A live tile's state is in accent and semibold; the word itself ("Running", "25 min left") carries the meaning.
+ UILabel *state=KitLabel(tile.live?TIODesignFontWeight(TIODesignTextStyleFootnote,UIFontWeightSemibold):TIODesignFont(TIODesignTextStyleFootnote),
+                         tile.live?TIODesignColorAccent:TIODesignColorLabelSecondary);
+ state.text=stateText;state.hidden=!stateText.length;
+ UIStackView *stack=KitStack(@[iconSlot,title,state],UILayoutConstraintAxisVertical,TIOSpace1,UIStackViewAlignmentFill);
+ [stack setCustomSpacing:TIOSpace2 afterView:iconSlot];stack.userInteractionEnabled=NO;
+ stack.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:stack];
+ [NSLayoutConstraint activateConstraints:@[[stack.topAnchor constraintEqualToAnchor:self.topAnchor constant:TIOSpace3],
+  [stack.bottomAnchor constraintLessThanOrEqualToAnchor:self.bottomAnchor constant:-TIOSpace3],
+  [stack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:TIOSpace4],[stack.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-TIOSpace4],
+  [self.heightAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin*2]]];
+ void (^open)(void)=tile.open;
+ [self addAction:[UIAction actionWithHandler:^(UIAction *a){open();}] forControlEvents:UIControlEventTouchUpInside];
+ self.isAccessibilityElement=YES;self.accessibilityLabel=TIOKitTileSpoken(tile.title,tile.state,tile.live);
+ self.accessibilityTraits=UIAccessibilityTraitButton;self.accessibilityIdentifier=[NSString stringWithFormat:@"kit-tile-%lu",(unsigned long)index];
+ return self;
+}
+- (void)setHighlighted:(BOOL)highlighted{[super setHighlighted:highlighted];self.backgroundColor=TIODesignColor(highlighted?TIODesignColorAccentSoft:TIODesignColorBgRaised);}
+@end
+
+@implementation TIOKitTileGrid{UIStackView *_stack;BOOL _ax;}
+- (instancetype)initWithFrame:(CGRect)frame{
+ if(!(self=[super initWithFrame:frame]))return nil;
+ _stack=KitStack(@[],UILayoutConstraintAxisVertical,TIOSpace3,UIStackViewAlignmentFill);KitPin(_stack,self,0,0);
+ _tiles=@[];return self;
+}
+- (void)setTiles:(NSArray<TIOKitTile *> *)tiles{_tiles=[tiles copy]?:@[];[self rebuild];}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous{
+ [super traitCollectionDidChange:previous];
+ if(KitAX(self.traitCollection)!=_ax)[self rebuild];
+}
+- (void)rebuild{
+ _ax=KitAX(self.traitCollection);NSUInteger columns=_ax?1:2;
+ for(UIView *v in _stack.arrangedSubviews){[_stack removeArrangedSubview:v];[v removeFromSuperview];}
+ for(NSUInteger i=0;i<_tiles.count;i+=columns){
+  NSMutableArray<UIView *> *row=[NSMutableArray new];
+  for(NSUInteger k=i;k<i+columns;k++)[row addObject:k<_tiles.count?[[TIOKitTileView alloc]initWithTile:_tiles[k] index:k]:[UIView new]];
+  UIStackView *line=KitStack(row,UILayoutConstraintAxisHorizontal,TIOSpace3,UIStackViewAlignmentFill);line.distribution=UIStackViewDistributionFillEqually;
+  [_stack addArrangedSubview:line];
+ }
+}
+@end
+
+#pragma mark Setting rows
+
+/* The content of a setting row and its one VoiceOver element. The switch or stepper sits in the cell's accessory and is
+ * hidden from VoiceOver; this element acts for it (activate toggles, swipe up and down steps). */
+@interface TIOKitRowView:UIView
+@property(nonatomic) TIOKitRowKind kind;
+@property(nonatomic,copy) NSString *title;
+@property(nonatomic,copy) NSString *detail;
+@property(nonatomic,copy) NSString *value;
+@property(nonatomic) BOOL disabled;
+@property(nonatomic) TIOKitSaveState state;
+@property(nonatomic,copy) void (^retry)(void);
+@property(nonatomic,strong) UISwitch *toggle;
+@property(nonatomic,copy) void (^changed)(BOOL on);
+@property(nonatomic,strong) UIStepper *stepper;
+@property(nonatomic,copy) NSString *(^format)(double value);
+@property(nonatomic,copy) void (^settled)(double value);
+@property(nonatomic,strong) TIOKitSettle *settle;
+@property(nonatomic,readonly) BOOL statusShown;
+- (void)update;
+- (void)scheduleSettle:(NSTimeInterval)delay;
+@end
+@implementation TIOKitRowView{UILabel *_titleLabel,*_detailLabel,*_valueLabel,*_statusLabel;UIImageView *_statusIcon;UIActivityIndicatorView *_spinner;UIButton *_retryButton;UIStackView *_root,*_lead,*_statusLine;NSTimer *_timer;}
+- (instancetype)initWithFrame:(CGRect)frame{
+ if(!(self=[super initWithFrame:frame]))return nil;
+ _titleLabel=KitLabel(TIODesignFont(TIODesignTextStyleBody),TIODesignColorLabel);
+ _detailLabel=KitLabel(TIODesignFont(TIODesignTextStyleSubheadline),TIODesignColorLabelSecondary);_detailLabel.hidden=YES;
+ _valueLabel=KitLabel(TIODesignFont(TIODesignTextStyleBody),TIODesignColorLabelSecondary);
+ [_valueLabel setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh+1 forAxis:UILayoutConstraintAxisHorizontal];
+ [_valueLabel setContentHuggingPriority:UILayoutPriorityDefaultHigh+1 forAxis:UILayoutConstraintAxisHorizontal];
+ [_titleLabel setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+ _statusIcon=KitSymbol(@"checkmark.circle.fill",UIFontTextStyleFootnote,UIImageSymbolWeightRegular,TIODesignColorStatusOk);
+ _spinner=[[UIActivityIndicatorView alloc]initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+ _spinner.color=TIODesignColor(TIODesignColorLabelSecondary);_spinner.hidesWhenStopped=YES;_spinner.isAccessibilityElement=NO;
+ _statusLabel=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorLabelSecondary);
+ _retryButton=KitSmallButton(TIOText(@"kit.retry"),TIODesignFontWeight(TIODesignTextStyleFootnote,UIFontWeightSemibold),TIODesignColorAccent,TIODesignColorAccentSoft,
+                             NSDirectionalEdgeInsetsMake(TIOSpace1,TIOSpace3,TIOSpace1,TIOSpace3));
+ _retryButton.accessibilityIdentifier=@"kit-row-retry";
+ __weak typeof(self) weak=self;
+ [_retryButton addAction:[UIAction actionWithHandler:^(UIAction *a){TIOKitRowView *row=weak;if(row.retry)row.retry();}] forControlEvents:UIControlEventTouchUpInside];
+ // The labels fill their column so they wrap at its edge; the spacer keeps Retry right after its words.
+ UIView *spacer=[UIView new];
+ [spacer setContentHuggingPriority:UILayoutPriorityDefaultLow-1 forAxis:UILayoutConstraintAxisHorizontal];
+ [spacer setContentCompressionResistancePriority:UILayoutPriorityDefaultLow-1 forAxis:UILayoutConstraintAxisHorizontal];
+ _statusLine=KitStack(@[_statusIcon,_spinner,_statusLabel,_retryButton,spacer],UILayoutConstraintAxisHorizontal,TIOSpace1,UIStackViewAlignmentCenter);
+ [_statusLine setCustomSpacing:TIOSpace2 afterView:_statusLabel];
+ _lead=KitStack(@[_titleLabel,_detailLabel,_statusLine],UILayoutConstraintAxisVertical,TIOSpace1/2,UIStackViewAlignmentFill);
+ _root=KitStack(@[_lead,_valueLabel],UILayoutConstraintAxisHorizontal,TIOSpace3,UIStackViewAlignmentCenter);
+ _root.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:_root];
+ NSLayoutConstraint *bottom=[_root.bottomAnchor constraintEqualToAnchor:self.bottomAnchor];bottom.priority=UILayoutPriorityRequired-1;
+ [NSLayoutConstraint activateConstraints:@[[_root.topAnchor constraintEqualToAnchor:self.topAnchor],bottom,
+  [_root.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],[_root.trailingAnchor constraintEqualToAnchor:self.trailingAnchor]]];
+ return self;
+}
+- (void)dealloc{[_timer invalidate];[self flushSettle];}
+/* A tap that has not settled when the row becomes another row or goes away is sent now, to the block it was tapped under.
+ * It goes a moment later on the main queue, so the page is not called back in the middle of configuring a cell. */
+- (void)flushSettle{
+ double value=0;void (^settled)(double)=_settled;
+ if(settled&&[_settle flush:&value])dispatch_async(dispatch_get_main_queue(),^{settled(value);});
+}
+- (void)reset{
+ [_timer invalidate];_timer=nil;[self flushSettle];
+ [_toggle removeTarget:self action:NULL forControlEvents:UIControlEventAllEvents];[_stepper removeTarget:self action:NULL forControlEvents:UIControlEventAllEvents];
+ _toggle=nil;_stepper=nil;_changed=nil;_format=nil;_settled=nil;_settle=nil;_retry=nil;_value=nil;_detail=nil;_disabled=NO;_state=TIOKitSaveNone;
+}
+- (BOOL)statusShown{return _state!=TIOKitSaveNone&&_kind!=TIOKitRowUnavailable&&_kind!=TIOKitRowDestructive&&_kind!=TIOKitRowAction;}
+- (void)update{
+ BOOL ax=KitAX(self.traitCollection),destructive=_kind==TIOKitRowDestructive;
+ _titleLabel.text=_title;
+ BOOL grey=_kind==TIOKitRowUnavailable||_disabled;
+ _titleLabel.textColor=TIODesignColor(destructive?TIODesignColorStatusDanger:grey?TIODesignColorLabelTertiary:_kind==TIOKitRowAction?TIODesignColorAccent:TIODesignColorLabel);
+ _detailLabel.text=_detail;_detailLabel.hidden=!_detail.length;
+ _detailLabel.textColor=TIODesignColor(_disabled?TIODesignColorLabelTertiary:TIODesignColorLabelSecondary);
+ _titleLabel.textAlignment=destructive?NSTextAlignmentCenter:NSTextAlignmentNatural;
+ // The reason a row is unavailable is information the user needs, so it stays label-secondary; only the title greys.
+ _valueLabel.text=_value;_valueLabel.hidden=destructive||!_value.length;
+ _valueLabel.textAlignment=ax?NSTextAlignmentNatural:NSTextAlignmentRight;
+ // Beside the title the value keeps to its text, so the title column takes the room; under it, it takes the full line.
+ [_valueLabel setContentHuggingPriority:ax?UILayoutPriorityDefaultLow:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+ // At accessibility sizes the value moves under the title and its detail, above the status line (ListRow).
+ if(ax&&_valueLabel.superview!=_lead)[_lead insertArrangedSubview:_valueLabel atIndex:[_lead.arrangedSubviews indexOfObject:_statusLine]];
+ else if(!ax&&_valueLabel.superview!=_root)[_root addArrangedSubview:_valueLabel];
+ BOOL shown=self.statusShown;_statusLine.hidden=!shown;
+ TIODesignColorToken tone=_state==TIOKitSaveSaved?TIODesignColorStatusOk:_state==TIOKitSaveFailed?TIODesignColorStatusDanger:TIODesignColorLabelSecondary;
+ _statusLabel.text=TIOKitSaveStateText(_state);_statusLabel.textColor=TIODesignColor(tone);
+ // Every state pairs a word with a symbol: a spinner while sending, a check when saved, a stop sign when not.
+ _statusIcon.hidden=_state==TIOKitSaveSending;
+ _statusIcon.image=[UIImage systemImageNamed:_state==TIOKitSaveFailed?@"xmark.octagon.fill":@"checkmark.circle.fill" withConfiguration:_statusIcon.image.symbolConfiguration];
+ _statusIcon.tintColor=TIODesignColor(tone);
+ if(shown&&_state==TIOKitSaveSending)[_spinner startAnimating];else [_spinner stopAnimating];
+ _retryButton.hidden=!(shown&&_state==TIOKitSaveFailed&&_retry);
+}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous{[super traitCollectionDidChange:previous];[self update];}
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event{return KitHit(self,_retryButton,point)?:[super hitTest:point withEvent:event];}
+- (void)toggled:(UISwitch *)sender{if(_changed)_changed(sender.on);}
+- (void)stepped:(UIStepper *)sender{
+ [_settle tap:sender.value];self.value=_format?_format(sender.value):[NSString stringWithFormat:@"%g",sender.value];[self update];
+ [self scheduleSettle:TIOKitSettleDelay];
+}
+- (void)scheduleSettle:(NSTimeInterval)delay{
+ [_timer invalidate];__weak typeof(self) weak=self;
+ _timer=[NSTimer scheduledTimerWithTimeInterval:delay repeats:NO block:^(NSTimer *timer){[weak settleNow];}];
+}
+- (void)settleNow{
+ _timer=nil;double value=0;
+ if([_settle settle:&value]){if(_settled)_settled(value);return;}
+ if(_settle.pending)[self scheduleSettle:MAX(0.05,_settle.due-NSProcessInfo.processInfo.systemUptime)];
+}
+#pragma mark VoiceOver
+- (BOOL)isAccessibilityElement{return YES;}
+- (NSString *)accessibilityLabel{return TIOKitRowSpokenLabel(_kind,_title,_detail,_state);}
+- (NSString *)accessibilityValue{
+ if(_kind!=TIOKitRowSwitch)return TIOKitRowSpokenValue(_kind,_value,_state);
+ // The switch's own value and traits read as "switch button, on"; UIKit fills them in only while an assistive technology runs.
+ NSString *own=_toggle.accessibilityValue;return own.length?own:TIOKitSwitchWord(_toggle.on);
+}
+- (UIAccessibilityTraits)accessibilityTraits{
+ return [self kindTraits]|(_disabled?UIAccessibilityTraitNotEnabled:0);
+}
+- (UIAccessibilityTraits)kindTraits{
+ switch(_kind){
+  case TIOKitRowSwitch:return _toggle.accessibilityTraits?:UIAccessibilityTraitButton;
+  case TIOKitRowStepper:return UIAccessibilityTraitAdjustable;
+  case TIOKitRowUnavailable:return UIAccessibilityTraitStaticText|UIAccessibilityTraitNotEnabled;
+  default:return UIAccessibilityTraitButton;
+ }
+}
+- (BOOL)accessibilityActivate{
+ if(_kind!=TIOKitRowSwitch||!_toggle||!_toggle.enabled)return NO;   // other rows: the tap selects the cell
+ [_toggle setOn:!_toggle.on animated:YES];[_toggle sendActionsForControlEvents:UIControlEventValueChanged];return YES;
+}
+- (void)step:(double)direction{
+ if(!_stepper)return;
+ double v=MAX(_stepper.minimumValue,MIN(_stepper.maximumValue,_stepper.value+direction*_stepper.stepValue));
+ if(v==_stepper.value)return;
+ _stepper.value=v;[_stepper sendActionsForControlEvents:UIControlEventValueChanged];
+}
+- (void)accessibilityIncrement{[self step:1];}
+- (void)accessibilityDecrement{[self step:-1];}
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions{
+ if(_retryButton.hidden)return @[];
+ __weak typeof(self) weak=self;
+ return @[[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"kit.retry") actionHandler:^BOOL(UIAccessibilityCustomAction *a){TIOKitRowView *row=weak;if(row.retry)row.retry();return YES;}]];
+}
+@end
+
+static TIOKitRowView *KitFindRow(UITableViewCell *cell){
+ for(UIView *v in cell.contentView.subviews)if([v isKindOfClass:TIOKitRowView.class])return (TIOKitRowView *)v;
+ return nil;
+}
+/* Finds or adds the row content, clears what an earlier configuration left, and makes the content the cell's one element. */
+static TIOKitRowView *KitRow(UITableViewCell *cell,TIOKitRowKind kind,NSString *title){
+ TIOKitRowView *row=KitFindRow(cell);
+ if(!row){
+  row=[TIOKitRowView new];row.translatesAutoresizingMaskIntoConstraints=NO;[cell.contentView addSubview:row];
+  UILayoutGuide *g=cell.contentView.layoutMarginsGuide;
+  [NSLayoutConstraint activateConstraints:@[[row.topAnchor constraintEqualToAnchor:g.topAnchor],[row.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
+   [row.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],[row.trailingAnchor constraintEqualToAnchor:g.trailingAnchor]]];
+ }
+ [row reset];
+ cell.accessoryView=nil;cell.accessoryType=UITableViewCellAccessoryNone;cell.selectionStyle=UITableViewCellSelectionStyleDefault;cell.userInteractionEnabled=YES;
+ cell.textLabel.text=nil;cell.detailTextLabel.text=nil;cell.imageView.image=nil;
+ cell.isAccessibilityElement=NO;cell.accessibilityElements=@[row];
+ row.kind=kind;row.title=title?:@"";
+ return row;
+}
+static void KitFinish(UITableViewCell *cell,TIOKitRowView *row){[row update];TIODesignStyleRow(cell);}
+
+void TIOKitValueRow(UITableViewCell *cell, NSString *title, NSString *value){
+ TIOKitRowView *row=KitRow(cell,TIOKitRowValue,title);row.value=value;
+ cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;KitFinish(cell,row);
+}
+UISwitch *TIOKitSwitchRow(UITableViewCell *cell, NSString *title, BOOL on, void (^changed)(BOOL on)){
+ TIOKitRowView *row=KitRow(cell,TIOKitRowSwitch,title);
+ UISwitch *toggle=[UISwitch new];toggle.on=on;toggle.onTintColor=TIODesignColor(TIODesignColorAccent);toggle.accessibilityElementsHidden=YES;
+ [toggle addTarget:row action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
+ row.toggle=toggle;row.changed=changed;cell.accessoryView=toggle;cell.selectionStyle=UITableViewCellSelectionStyleNone;
+ KitFinish(cell,row);return toggle;
+}
+UIStepper *TIOKitStepperRow(UITableViewCell *cell, NSString *title, double value, double minimum, double maximum, double step,
+                            NSString *(^format)(double value), void (^settled)(double value)){
+ // A page reloads its table often (a status timer, a reply from the glasses). The same row configured again while a tap
+ // waits keeps that tap, so the stepper does not jump back and the change still settles; KitRow's reset would send it early.
+ TIOKitRowView *old=KitFindRow(cell);TIOKitSettle *carry=nil;
+ if(old.kind==TIOKitRowStepper&&old.stepper&&old.settle.pending&&[old.title isEqual:title?:@""]&&old.stepper.minimumValue==minimum
+    &&old.stepper.maximumValue==maximum&&old.stepper.stepValue==step){carry=old.settle;old.settle=nil;}
+ TIOKitRowView *row=KitRow(cell,TIOKitRowStepper,title);
+ UIStepper *stepper=[UIStepper new];stepper.minimumValue=minimum;stepper.maximumValue=maximum;stepper.stepValue=step;stepper.value=value;
+ stepper.accessibilityElementsHidden=YES;[stepper addTarget:row action:@selector(stepped:) forControlEvents:UIControlEventValueChanged];
+ row.stepper=stepper;row.format=format;row.settled=settled;
+ if(carry){
+  carry.reported=value;stepper.value=carry.value;row.settle=carry;
+  [row scheduleSettle:MAX(0.05,carry.due-NSProcessInfo.processInfo.systemUptime)];
+ }else row.settle=[[TIOKitSettle alloc]initWithValue:stepper.value clock:nil];
+ row.value=format?format(stepper.value):[NSString stringWithFormat:@"%g",stepper.value];
+ cell.accessoryView=stepper;cell.selectionStyle=UITableViewCellSelectionStyleNone;
+ KitFinish(cell,row);return stepper;
+}
+void TIOKitUnavailableRow(UITableViewCell *cell, NSString *title, NSString *reason){
+ TIOKitRowView *row=KitRow(cell,TIOKitRowUnavailable,title);row.value=reason;
+ cell.selectionStyle=UITableViewCellSelectionStyleNone;cell.userInteractionEnabled=NO;KitFinish(cell,row);
+}
+void TIOKitDestructiveRow(UITableViewCell *cell, NSString *title){KitFinish(cell,KitRow(cell,TIOKitRowDestructive,title));}
+void TIOKitActionRow(UITableViewCell *cell, NSString *title){KitFinish(cell,KitRow(cell,TIOKitRowAction,title));}
+
+static UITableView *KitTable(UIView *view){
+ for(UIView *v=view.superview;v;v=v.superview)if([v isKindOfClass:UITableView.class])return (UITableView *)v;
+ return nil;
+}
+/* A line that appears or goes changes a row's height: the table measures again without reloading the cell. */
+static void KitRemeasureTable(UITableView *table){
+ if(!table.window)return;
+ [UIView performWithoutAnimation:^{[table performBatchUpdates:nil completion:nil];}];
+}
+static void KitRemeasure(UIView *inside){KitRemeasureTable(KitTable(inside));}
+void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveState state, void (^retry)(void)){
+ TIOKitRowView *row=KitFindRow(cell);if(!row)return;
+ BOOL shown=row.statusShown,failed=row.state==TIOKitSaveFailed;
+ row.state=state;row.retry=retry;[row update];
+ if(shown!=row.statusShown)KitRemeasure(cell);
+ if(state==TIOKitSaveFailed&&!failed&&cell.window)KitAnnounce(TIOKitSpoken(@[row.title?:@"",TIOKitSaveStateText(state)?:@""]));
+}
+
+void TIOKitRowSetDetail(UITableViewCell *cell, NSString *detail){
+ TIOKitRowView *row=KitFindRow(cell);if(!row)return;
+ BOOL had=row.detail.length>0;row.detail=detail;[row update];
+ if(had!=(detail.length>0))KitRemeasure(cell);
+}
+/* A form's switch item that cannot be used now: greyed in words and look, and its switch is off limits. */
+static void KitRowSetEnabled(UITableViewCell *cell, BOOL enabled){
+ TIOKitRowView *row=KitFindRow(cell);if(!row||row.disabled==!enabled)return;
+ row.disabled=!enabled;row.toggle.enabled=enabled;row.stepper.enabled=enabled;[row update];
+}
+
+#pragma mark Choice list page
+
+@implementation TIOKitChoiceController{NSString *_footer;void (^_chose)(NSInteger);}
+- (instancetype)initWithTitle:(NSString *)title model:(TIOKitChoiceModel *)model footer:(NSString *)footer chose:(void (^)(NSInteger))chose{
+ if(!(self=[super initWithStyle:UITableViewStyleInsetGrouped]))return nil;
+ self.title=title;_model=model;_footer=[footer copy];_chose=[chose copy];return self;
+}
+- (void)viewDidLoad{[super viewDidLoad];TIODesignStyleTable(self);}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{return _model.choices.count;}
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{return _footer;}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path{
+ UITableViewCell *c=[tableView dequeueReusableCellWithIdentifier:@"kit-choice"]?:[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"kit-choice"];
+ NSInteger i=path.row;TIOKitChoice *option=_model.choices[i];BOOL current=i==_model.current;
+ c.textLabel.text=option.title;c.detailTextLabel.text=option.detail;
+ c.accessoryType=current?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryNone;
+ c.userInteractionEnabled=option.available;c.selectionStyle=option.available?UITableViewCellSelectionStyleDefault:UITableViewCellSelectionStyleNone;
+ // The checkmark is also the Selected trait, and an unavailable option is dimmed in words, not only in grey.
+ c.accessibilityLabel=[_model spokenLabelAt:i];c.accessibilityValue=[_model spokenValueAt:i];
+ c.accessibilityTraits=UIAccessibilityTraitButton|(current?UIAccessibilityTraitSelected:0)|(option.available?0:UIAccessibilityTraitNotEnabled);
+ c.accessibilityIdentifier=[NSString stringWithFormat:@"kit-choice-%ld",(long)i];
+ TIODesignStyleRow(c);return c;
+}
+- (BOOL)tableView:(UITableView *)tableView shouldHighlightRowAtIndexPath:(NSIndexPath *)path{return [_model canChoose:path.row];}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path{
+ [tableView deselectRowAtIndexPath:path animated:YES];
+ if(![_model canChoose:path.row])return;
+ BOOL changed=[_model choose:path.row];[tableView reloadData];
+ if(changed&&_chose)_chose(path.row);
+ UINavigationController *nav=self.navigationController;
+ if(nav.viewControllers.count>1&&nav.topViewController==self)[nav popViewControllerAnimated:YES];
+}
+@end
+
+#pragma mark Form page
+
+typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitItemAction,KitItemDestructive};
+@interface TIOKitFormItem()
+@property(nonatomic) TIOKitFormItemKind kind;
+@property(nonatomic,strong) TIOKitFormField *field;
+@property(nonatomic,copy) NSString *title;
+@property(nonatomic) BOOL busy;
+@property(nonatomic,copy) void (^changed)(BOOL on);
+@property(nonatomic,copy) void (^run)(NSDictionary<NSString *,NSString *> *values, void (^done)(NSString *result, BOOL ok));
+@property(nonatomic,copy) void (^runDestructive)(void);
+@end
+@implementation TIOKitFormItem
+- (instancetype)init{if((self=[super init]))_enabled=YES;return self;}
++ (instancetype)itemWithField:(TIOKitFormField *)field{TIOKitFormItem *i=[self new];i.kind=KitItemField;i.field=field;i.title=field.label;return i;}
++ (instancetype)switchItemWithTitle:(NSString *)title on:(BOOL)on changed:(void (^)(BOOL))changed{TIOKitFormItem *i=[self new];i.kind=KitItemSwitch;i.title=title;i.on=on;i.changed=changed;return i;}
++ (instancetype)actionItemWithTitle:(NSString *)title run:(void (^)(NSDictionary<NSString *,NSString *> *, void (^)(NSString *, BOOL)))run{TIOKitFormItem *i=[self new];i.kind=KitItemAction;i.title=title;i.run=run;return i;}
++ (instancetype)destructiveItemWithTitle:(NSString *)title run:(void (^)(void))run{TIOKitFormItem *i=[self new];i.kind=KitItemDestructive;i.title=title;i.runDestructive=run;return i;}
+@end
+
+@interface TIOKitFormSection()
+@property(nonatomic,copy) NSString *header,*footer;
+@property(nonatomic,copy) NSArray<TIOKitFormItem *> *rows;   /* the items shown as rows */
+@property(nonatomic,strong) TIOKitFormItem *action;          /* shown under the group, after the footer */
+@end
+@implementation TIOKitFormSection
++ (instancetype)sectionWithHeader:(NSString *)header footer:(NSString *)footer items:(NSArray<TIOKitFormItem *> *)items{
+ TIOKitFormSection *s=[self new];s.header=header;s.footer=footer;NSMutableArray *rows=[NSMutableArray new];
+ for(TIOKitFormItem *item in items){if(item.kind==KitItemAction&&!s.action)s.action=item;else if(item.kind!=KitItemAction)[rows addObject:item];}
+ s.rows=rows;return s;
+}
+@end
+
+/* A labelled field: the label stays above the field, the error line sits under it. A plain field wraps its text onto as
+ * many lines as it needs, so a long address stays readable at every text size; a secret is a secure one-line field. */
+@interface TIOKitFieldView:UIView<UITextFieldDelegate,UITextViewDelegate>
+- (instancetype)initWithField:(TIOKitFormField *)field;
+@property(nonatomic,copy) NSString *text;
+@property(nonatomic,readonly) BOOL editing;
+@property(nonatomic,copy) void (^began)(void);
+@property(nonatomic,copy) void (^changed)(NSString *text);
+@property(nonatomic,copy) void (^ended)(void);
+@property(nonatomic,copy) void (^returned)(void);
+- (void)focus;
+- (void)setPlaceholder:(NSString *)placeholder;
+- (BOOL)showError:(NSString *)error;   /* YES when the line appeared or went */
+- (BOOL)takeHeightChange;              /* YES once after the wrapped text gained or lost a line */
+@end
+@implementation TIOKitFieldView{UILabel *_label,*_errorLabel,*_placeholder;UIStackView *_errorLine;NSString *_name;UITextField *_secure;UITextView *_plain;CGFloat _height;}
+- (instancetype)initWithField:(TIOKitFormField *)field{
+ if(!(self=[super initWithFrame:CGRectZero]))return nil;
+ _name=field.label;
+ _label=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorLabelSecondary);_label.text=field.label;_label.accessibilityElementsHidden=YES;
+ UIView<UITextInputTraits> *input;
+ if(field.secret){
+  _secure=[UITextField new];_secure.font=TIODesignFont(TIODesignTextStyleBody);_secure.adjustsFontForContentSizeCategory=YES;
+  _secure.textColor=TIODesignColor(TIODesignColorLabel);_secure.tintColor=TIODesignColor(TIODesignColorAccent);
+  _secure.borderStyle=UITextBorderStyleNone;_secure.clearButtonMode=UITextFieldViewModeWhileEditing;_secure.secureTextEntry=YES;_secure.delegate=self;
+  [_secure addTarget:self action:@selector(secureChanged) forControlEvents:UIControlEventEditingChanged];
+  input=_secure;
+ }else{
+  _plain=[UITextView new];_plain.font=TIODesignFont(TIODesignTextStyleBody);_plain.adjustsFontForContentSizeCategory=YES;
+  _plain.textColor=TIODesignColor(TIODesignColorLabel);_plain.tintColor=TIODesignColor(TIODesignColorAccent);_plain.backgroundColor=UIColor.clearColor;
+  _plain.scrollEnabled=NO;_plain.textContainerInset=UIEdgeInsetsZero;_plain.textContainer.lineFragmentPadding=0;_plain.delegate=self;
+  _placeholder=KitLabel(TIODesignFont(TIODesignTextStyleBody),TIODesignColorLabelTertiary);_placeholder.accessibilityElementsHidden=YES;
+  _placeholder.translatesAutoresizingMaskIntoConstraints=NO;[_plain addSubview:_placeholder];
+  [NSLayoutConstraint activateConstraints:@[[_placeholder.topAnchor constraintEqualToAnchor:_plain.topAnchor],[_placeholder.leadingAnchor constraintEqualToAnchor:_plain.leadingAnchor],
+   [_placeholder.widthAnchor constraintEqualToAnchor:_plain.widthAnchor]]];
+  input=_plain;
+ }
+ input.keyboardType=(UIKeyboardType)field.keyboardType;input.returnKeyType=UIReturnKeyNext;
+ if(field.literal){input.autocorrectionType=UITextAutocorrectionTypeNo;input.autocapitalizationType=UITextAutocapitalizationTypeNone;input.spellCheckingType=UITextSpellCheckingTypeNo;}
+ input.accessibilityIdentifier=[@"kit-field-" stringByAppendingString:field.key];
+ _errorLabel=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorStatusDanger);
+ _errorLine=KitStack(@[KitSymbol(@"exclamationmark.circle.fill",UIFontTextStyleFootnote,UIImageSymbolWeightRegular,TIODesignColorStatusDanger),_errorLabel],
+                     UILayoutConstraintAxisHorizontal,TIOSpace1,UIStackViewAlignmentFirstBaseline);
+ _errorLine.hidden=YES;_errorLine.accessibilityElementsHidden=YES;
+ UIStackView *stack=KitStack(@[_label,input,_errorLine],UILayoutConstraintAxisVertical,TIOSpace1/2,UIStackViewAlignmentFill);
+ stack.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:stack];
+ NSLayoutConstraint *bottom=[stack.bottomAnchor constraintEqualToAnchor:self.bottomAnchor];bottom.priority=UILayoutPriorityRequired-1;
+ [NSLayoutConstraint activateConstraints:@[[stack.topAnchor constraintEqualToAnchor:self.topAnchor],bottom,
+  [stack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],[stack.trailingAnchor constraintEqualToAnchor:self.trailingAnchor]]];
+ [self showError:nil];return self;
+}
+- (UIView *)input{return _secure?(UIView *)_secure:(UIView *)_plain;}
+- (NSString *)text{return (_secure?_secure.text:_plain.text)?:@"";}
+- (void)setText:(NSString *)text{if(_secure)_secure.text=text;else{_plain.text=text;[self updatePlaceholder];}}
+- (BOOL)editing{return _secure?_secure.isEditing:_plain.isFirstResponder;}
+- (void)focus{[self.input becomeFirstResponder];}
+- (void)setPlaceholder:(NSString *)placeholder{
+ if(_secure)_secure.attributedPlaceholder=placeholder.length?[[NSAttributedString alloc]initWithString:placeholder attributes:@{NSForegroundColorAttributeName:TIODesignColor(TIODesignColorLabelTertiary)}]:nil;
+ else{_placeholder.text=placeholder;[self updatePlaceholder];}
+}
+- (void)updatePlaceholder{_placeholder.hidden=_plain.text.length>0||!_placeholder.text.length;}
+- (BOOL)showError:(NSString *)error{
+ BOOL was=!_errorLine.hidden;_errorLabel.text=error;_errorLine.hidden=!error.length;
+ // VoiceOver hears the error with the field's name; the visible line is hidden from it so it is not read twice.
+ self.input.accessibilityLabel=TIOKitFieldSpoken(_name,error);
+ return was!=!_errorLine.hidden;
+}
+- (BOOL)takeHeightChange{
+ if(!_plain||_plain.bounds.size.width<=0)return NO;
+ CGFloat h=ceil([_plain sizeThatFits:CGSizeMake(_plain.bounds.size.width,CGFLOAT_MAX)].height);
+ if(fabs(h-_height)<.5)return NO;
+ _height=h;return YES;
+}
+- (void)secureChanged{if(_changed)_changed(self.text);}
+- (void)textFieldDidBeginEditing:(UITextField *)textField{if(_began)_began();}
+- (void)textFieldDidEndEditing:(UITextField *)textField{if(_ended)_ended();}
+- (BOOL)textFieldShouldReturn:(UITextField *)textField{if(_returned)_returned();return NO;}
+- (void)textViewDidBeginEditing:(UITextView *)textView{if(_began)_began();}
+- (void)textViewDidEndEditing:(UITextView *)textView{if(_ended)_ended();}
+// Return moves on, as in a one-line field; a pasted line break is dropped, since every field holds one line of text.
+- (BOOL)textView:(UITextView *)textView shouldChangeTextInRange:(NSRange)range replacementText:(NSString *)text{
+ if(![text isEqual:@"\n"])return YES;
+ if(_returned)_returned();
+ return NO;
+}
+- (void)textViewDidChange:(UITextView *)textView{
+ if([textView.text rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location!=NSNotFound)
+  textView.text=[[textView.text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsJoinedByString:@""];
+ [self updatePlaceholder];if(_changed)_changed(self.text);
+}
+@end
+
+/* The footer of a section with an action: the footer sentence, the button and its result line. */
+@interface TIOKitActionFooter:UITableViewHeaderFooterView
+@property(nonatomic,strong,readonly) UIButton *button;
+- (instancetype)initWithFooter:(NSString *)footer item:(TIOKitFormItem *)item index:(NSInteger)index;
+- (void)update;
+@end
+@implementation TIOKitActionFooter{TIOKitFormItem *_item;UILabel *_resultLabel;UIImageView *_resultIcon;UIStackView *_result;}
+- (instancetype)initWithFooter:(NSString *)footer item:(TIOKitFormItem *)item index:(NSInteger)index{
+ if(!(self=[super initWithReuseIdentifier:nil]))return nil;
+ _item=item;
+ UILabel *text=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorLabelSecondary);text.text=footer;text.hidden=!footer.length;
+ _button=[UIButton buttonWithType:UIButtonTypeSystem];[_button setTitle:item.title forState:UIControlStateNormal];
+ _button.translatesAutoresizingMaskIntoConstraints=NO;TIODesignStyleButton(_button,TIODesignButtonSecondary);
+ _button.accessibilityIdentifier=[NSString stringWithFormat:@"kit-form-action-%ld",(long)index];_button.accessibilityLabel=item.title;
+ _resultLabel=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorStatusOk);
+ _resultIcon=KitSymbol(@"checkmark.circle.fill",UIFontTextStyleFootnote,UIImageSymbolWeightRegular,TIODesignColorStatusOk);
+ _result=KitStack(@[_resultIcon,_resultLabel],UILayoutConstraintAxisHorizontal,TIOSpace1,UIStackViewAlignmentFirstBaseline);
+ _result.isAccessibilityElement=YES;_result.accessibilityTraits=UIAccessibilityTraitStaticText;
+ _result.accessibilityIdentifier=[NSString stringWithFormat:@"kit-form-result-%ld",(long)index];
+ UIStackView *stack=KitStack(@[text,_button,_result],UILayoutConstraintAxisVertical,TIOSpace2,UIStackViewAlignmentFill);
+ [stack setCustomSpacing:TIOSpace3 afterView:text];
+ stack.translatesAutoresizingMaskIntoConstraints=NO;[self.contentView addSubview:stack];
+ UILayoutGuide *g=self.contentView.layoutMarginsGuide;
+ NSLayoutConstraint *bottom=[stack.bottomAnchor constraintEqualToAnchor:g.bottomAnchor];bottom.priority=UILayoutPriorityRequired-1;
+ [NSLayoutConstraint activateConstraints:@[[stack.topAnchor constraintEqualToAnchor:g.topAnchor],bottom,
+  [stack.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],[stack.trailingAnchor constraintEqualToAnchor:g.trailingAnchor]]];
+ [self update];return self;
+}
+- (void)update{
+ UIButtonConfiguration *c=_button.configuration;c.showsActivityIndicator=_item.busy;_button.configuration=c;_button.enabled=!_item.busy&&_item.enabled;
+ TIODesignColorToken tone=_item.resultOK?TIODesignColorStatusOk:TIODesignColorStatusDanger;
+ _resultLabel.text=_item.result;_resultLabel.textColor=TIODesignColor(tone);_resultIcon.tintColor=TIODesignColor(tone);
+ _resultIcon.image=[UIImage systemImageNamed:_item.resultOK?@"checkmark.circle.fill":@"xmark.octagon.fill" withConfiguration:_resultIcon.image.symbolConfiguration];
+ _result.hidden=!_item.result.length;_result.accessibilityLabel=_item.result;
+}
+@end
+
+/* "Not saved" over the form after a failed save, with the caller's message under it: a failure without a field error is
+ * seen, not only announced to VoiceOver. */
+@interface TIOKitFailureLine:UIView
+- (void)showMessage:(NSString *)message spoken:(NSString *)spoken;
+@end
+@implementation TIOKitFailureLine{UILabel *_message;}
+- (instancetype)initWithFrame:(CGRect)frame{
+ if(!(self=[super initWithFrame:frame]))return nil;
+ UILabel *title=KitLabel(TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorStatusDanger);title.text=TIOText(@"kit.notSaved");
+ _message=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorLabelSecondary);
+ UIStackView *words=KitStack(@[title,_message],UILayoutConstraintAxisVertical,TIOSpace1/2,UIStackViewAlignmentFill);
+ UIStackView *line=KitStack(@[KitSymbol(@"xmark.octagon.fill",UIFontTextStyleSubheadline,UIImageSymbolWeightRegular,TIODesignColorStatusDanger),words],
+                            UILayoutConstraintAxisHorizontal,TIOSpace2,UIStackViewAlignmentFirstBaseline);
+ // In line with the section headers and footers: the group's 16 pt inset plus the row's 20 pt.
+ line.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:line];
+ NSLayoutConstraint *bottom=[line.bottomAnchor constraintEqualToAnchor:self.bottomAnchor];bottom.priority=UILayoutPriorityRequired-1;
+ [NSLayoutConstraint activateConstraints:@[[line.topAnchor constraintEqualToAnchor:self.topAnchor constant:TIOSpace4],bottom,
+  [line.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:TIOSpace4+TIOSpace5],[line.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-(TIOSpace4+TIOSpace5)]]];
+ self.isAccessibilityElement=YES;self.accessibilityTraits=UIAccessibilityTraitStaticText;self.accessibilityIdentifier=@"kit-form-failure";
+ return self;
+}
+- (void)showMessage:(NSString *)message spoken:(NSString *)spoken{_message.text=message;_message.hidden=!message.length;self.accessibilityLabel=spoken;}
+@end
+
+@implementation TIOKitFormController{
+ NSArray<TIOKitFormSection *> *_sections;TIOKitFormSave _save;UIBarButtonItem *_saveItem;TIOKitFailureLine *_failure;
+ NSMutableDictionary<NSIndexPath *,UITableViewCell *> *_cells;NSMutableDictionary<NSNumber *,TIOKitActionFooter *> *_footers;
+ NSMutableDictionary<NSString *,TIOKitFieldView *> *_fieldViews;NSMutableArray<NSString *> *_order;
+}
+- (instancetype)initWithTitle:(NSString *)title sections:(NSArray<TIOKitFormSection *> *)sections save:(TIOKitFormSave)save{
+ if(!(self=[super initWithStyle:UITableViewStyleInsetGrouped]))return nil;
+ self.title=title;_sections=[sections copy]?:@[];_save=[save copy];
+ NSMutableArray<TIOKitFormField *> *fields=[NSMutableArray new];_order=[NSMutableArray new];
+ for(TIOKitFormSection *s in _sections)for(TIOKitFormItem *item in s.rows)if(item.kind==KitItemField){[fields addObject:item.field];[_order addObject:item.field.key];}
+ _model=[[TIOKitFormModel alloc]initWithFields:fields];
+ _cells=[NSMutableDictionary new];_footers=[NSMutableDictionary new];_fieldViews=[NSMutableDictionary new];
+ // Save sits in the trailing bar slot; the Turbo hub adds its Close beside it.
+ _saveItem=[[UIBarButtonItem alloc]initWithTitle:TIOText(@"common.save") style:UIBarButtonItemStylePlain target:self action:@selector(saveTapped)];
+ _saveItem.accessibilityIdentifier=@"kit-form-save";self.navigationItem.rightBarButtonItem=_saveItem;
+ // Save as the draft draws it, in tokens: semibold accent words on the bar's glass, label-tertiary when off. The Done style
+ // filled it with system blue, and its off state drew full-white words on the dark bar, so off looked on.
+ UIFont *bold=TIODesignFontWeight(TIODesignTextStyleBody,UIFontWeightSemibold);_saveItem.tintColor=TIODesignColor(TIODesignColorAccent);
+ [_saveItem setTitleTextAttributes:@{NSFontAttributeName:bold,NSForegroundColorAttributeName:TIODesignColor(TIODesignColorAccent)} forState:UIControlStateNormal];
+ [_saveItem setTitleTextAttributes:@{NSFontAttributeName:bold,NSForegroundColorAttributeName:TIODesignColor(TIODesignColorLabelTertiary)} forState:UIControlStateDisabled];
+ _failure=[TIOKitFailureLine new];
+ return self;
+}
+- (void)viewDidLoad{
+ [super viewDidLoad];TIODesignStyleTable(self);
+ self.tableView.sectionFooterHeight=UITableViewAutomaticDimension;self.tableView.estimatedSectionFooterHeight=TIOButtonHeight;
+ [self reloadForm];
+}
+/* The failure line is the table's header view, which a table sizes only from its frame. */
+- (void)viewDidLayoutSubviews{
+ [super viewDidLayoutSubviews];
+ UITableView *t=self.tableView;UIView *h=t.tableHeaderView;if(!h)return;
+ CGFloat w=t.bounds.size.width;
+ CGFloat height=ceil([h systemLayoutSizeFittingSize:CGSizeMake(w,0) withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height);
+ if(fabs(h.frame.size.width-w)>.5||fabs(h.frame.size.height-height)>.5){h.frame=CGRectMake(0,0,w,height);t.tableHeaderView=h;}
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView{return _sections.count;}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{return _sections[section].rows.count;}
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section{return _sections[section].header;}
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{return _sections[section].action?nil:_sections[section].footer;}
+- (UIView *)tableView:(UITableView *)tableView viewForFooterInSection:(NSInteger)section{
+ TIOKitFormSection *s=_sections[section];if(!s.action)return nil;
+ TIOKitActionFooter *f=_footers[@(section)];
+ if(!f){
+  f=[[TIOKitActionFooter alloc]initWithFooter:s.footer item:s.action index:section];_footers[@(section)]=f;
+  __weak typeof(self) weak=self;TIOKitFormItem *item=s.action;
+  [f.button addAction:[UIAction actionWithHandler:^(UIAction *a){[weak runAction:item footer:section];}] forControlEvents:UIControlEventTouchUpInside];
+ }
+ return f;
+}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path{
+ // A form is short and its fields keep focus and typed text, so each row keeps its own cell.
+ UITableViewCell *cell=_cells[path];if(cell)return cell;
+ TIOKitFormItem *item=_sections[path.section].rows[path.row];
+ cell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+ if(item.kind==KitItemField){
+  TIOKitFieldView *view=[[TIOKitFieldView alloc]initWithField:item.field];NSString *key=item.field.key;__weak typeof(self) weak=self;
+  view.began=^{TIOKitFormController *page=weak;page.model.editingKey=key;[page reloadForm];};
+  view.changed=^(NSString *text){TIOKitFormController *page=weak;[page.model setText:text forKey:key];[page reloadForm];};
+  view.ended=^{TIOKitFormController *page=weak;if([page.model.editingKey isEqual:key])page.model.editingKey=nil;[page reloadForm];};
+  view.returned=^{[weak focusAfter:key];};
+  view.translatesAutoresizingMaskIntoConstraints=NO;[cell.contentView addSubview:view];UILayoutGuide *g=cell.contentView.layoutMarginsGuide;
+  [NSLayoutConstraint activateConstraints:@[[view.topAnchor constraintEqualToAnchor:g.topAnchor],[view.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
+   [view.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],[view.trailingAnchor constraintEqualToAnchor:g.trailingAnchor]]];
+  cell.selectionStyle=UITableViewCellSelectionStyleNone;cell.accessibilityIdentifier=[@"kit-form-" stringByAppendingString:item.field.key];
+  _fieldViews[item.field.key]=view;[self syncField:item.field.key];TIODesignStyleRow(cell);
+ }else if(item.kind==KitItemSwitch){
+  TIOKitSwitchRow(cell,item.title,item.on,^(BOOL on){item.on=on;if(item.changed)item.changed(on);});KitRowSetEnabled(cell,item.enabled);
+  cell.accessibilityIdentifier=[NSString stringWithFormat:@"kit-form-switch-%ld-%ld",(long)path.section,(long)path.row];
+ }else{
+  TIOKitDestructiveRow(cell,item.title);
+  cell.accessibilityIdentifier=[NSString stringWithFormat:@"kit-form-destructive-%ld",(long)path.section];
+ }
+ _cells[path]=cell;return cell;
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path{
+ [tableView deselectRowAtIndexPath:path animated:YES];
+ TIOKitFormItem *item=_sections[path.section].rows[path.row];
+ if(item.kind==KitItemField)[_fieldViews[item.field.key] focus];
+ else if(item.kind==KitItemDestructive&&item.runDestructive){[self.view endEditing:YES];item.runDestructive();}
+}
+/* Return moves to the next field, and from the last one closes the keyboard. */
+- (void)focusAfter:(NSString *)key{
+ NSUInteger i=[_order indexOfObject:key];
+ if(i!=NSNotFound&&i+1<_order.count)[_fieldViews[_order[i+1]] focus];else [self.view endEditing:YES];
+}
+/* The model's text, placeholder and error for one field; the text is left alone while the user is typing in it. */
+- (BOOL)syncField:(NSString *)key{
+ TIOKitFieldView *view=_fieldViews[key];if(!view)return NO;
+ if(!view.editing)view.text=[_model textForKey:key];
+ [view setPlaceholder:[_model placeholderForKey:key]];
+ BOOL resized=[view showError:[_model errorForKey:key]];
+ return [view takeHeightChange]||resized;
+}
+- (void)reloadForm{
+ BOOL resized=NO;for(NSString *key in _order)resized|=[self syncField:key];
+ for(TIOKitActionFooter *f in _footers.allValues)[f update];
+ // Switch items set in code: the switch follows without calling changed, and a disabled one greys.
+ [_sections enumerateObjectsUsingBlock:^(TIOKitFormSection *s,NSUInteger section,BOOL *stop){
+  [s.rows enumerateObjectsUsingBlock:^(TIOKitFormItem *item,NSUInteger row,BOOL *stop2){
+   UITableViewCell *cell=item.kind==KitItemSwitch?self->_cells[[NSIndexPath indexPathForRow:row inSection:section]]:nil;if(!cell)return;
+   UISwitch *toggle=[cell.accessoryView isKindOfClass:UISwitch.class]?(UISwitch *)cell.accessoryView:nil;
+   if(toggle.on!=item.on)[toggle setOn:item.on animated:cell.window!=nil];
+   KitRowSetEnabled(cell,item.enabled);
+  }];
+ }];
+ _saveItem.enabled=_model.canSave;
+ BOOL failed=_model.failed;[_failure showMessage:_model.failureMessage spoken:_model.failureSpoken];
+ if(self.isViewLoaded&&(self.tableView.tableHeaderView!=nil)!=failed){self.tableView.tableHeaderView=failed?_failure:nil;[self.view setNeedsLayout];}
+ if(resized&&self.isViewLoaded)KitRemeasureTable(self.tableView);
+}
+- (void)saveTapped{
+ [self.view endEditing:YES];
+ if(![_model beginSave])return;
+ _saveItem.enabled=NO;
+ __weak typeof(self) weak=self;
+ void (^finish)(NSDictionary<NSString *,NSString *> *)=^(NSDictionary<NSString *,NSString *> *errors){
+  TIOKitFormController *page=weak;if(!page)return;
+  if(errors){
+   [page.model saveFailed:errors];
+   NSString *first=nil;for(NSString *key in page->_order){if(errors[key].length){first=errors[key];break;}}
+   KitAnnounce(TIOKitSpoken(@[TIOText(@"kit.notSaved"),first?:@""]));
+  }else{
+   [page.model saveSucceeded];
+   // A typed secret leaves the field once saved; the field then says it is saved.
+   for(NSString *key in page->_order)page->_fieldViews[key].text=[page.model textForKey:key];
+  }
+  [page reloadForm];
+ };
+ _save(_model.valuesToSave,^(NSDictionary<NSString *,NSString *> *errors){
+  if(NSThread.isMainThread)finish(errors);else dispatch_async(dispatch_get_main_queue(),^{finish(errors);});
+ });
+}
+- (void)runAction:(TIOKitFormItem *)item footer:(NSInteger)section{
+ if(item.busy||!item.run)return;
+ [self.view endEditing:YES];item.busy=YES;[_footers[@(section)] update];
+ __weak typeof(self) weak=self;
+ item.run(_model.valuesToSave,^(NSString *result,BOOL ok){
+  void (^show)(void)=^{
+   item.busy=NO;item.result=result;item.resultOK=ok;
+   TIOKitFormController *page=weak;if(!page)return;
+   [page->_footers[@(section)] update];if(page.isViewLoaded)KitRemeasureTable(page.tableView);KitAnnounce(result);
+  };
+  if(NSThread.isMainThread)show();else dispatch_async(dispatch_get_main_queue(),show);
+ });
+}
+@end

@@ -727,6 +727,7 @@ test('clench-lab',['ClenchLabTests.m','ClenchLab.m','A2UIProtocol.m','AlwaysOnAu
 test('subtitle-hud',['SubtitleHUDTests.m', 'SubtitleHUDCore.m'],argv=[],extra=['-fmodules'])
 test('hometab',['HomeTabLayoutTests.m', 'HomeTabLayout.m'],argv=[],extra=['-fmodules'])
 test('tio-design',['TIODesignTests.m'],argv=[ROOT/'docs/design-system/tokens.json'])
+test('tio-kit',['tests/TIOKitModelTests.m','TIOKitModel.m'],argv=[],extra=['-fmodules'])   # the shared building blocks' words, settle rule, choice and form state
 seen.add('tio-design-literals')
 if selected('tio-design-literals'):
     with collect('tio-design-literals'):run('tio-design-literals',['python3','-I',P/'tests/design_literals.py',P])

@@ -7,6 +7,8 @@
 #import "NavigationService.h"
 #import "NavigationGuidance.h"
 #import "TIOLanguage.h"
+#import "TIOKit.h"
+#import "ResearchUI.h"
 
 #if TIO_UI_PREVIEW
 // Canned data only: WP5 supplies UI injection. These fixtures never open grants.
@@ -178,5 +180,178 @@ UIViewController *TIOPreviewCaptionsController(NSString *fixture) {
     id page=((id(*)(id,SEL,id))objc_msgSend)(panel,make,fixture?:@"listening");
     if (![page isKindOfClass:UIViewController.class]) return nil;
     return page; // the preview pushes it from the hub, as production does, so the hub's navigation delegate styles it
+}
+
+// ---- The shared building blocks (TIOKit.h) with the reviewed drafts' example content ----
+// kit-home: the status card, one running strip and six tiles; kit-settings: every setting row kind and save state;
+// kit-choice: the Answer with list; kit-form: the Custom model form with an error under Endpoint. The example text is
+// fixture content in both languages; the components' own words (End, Retry, Saved on the glasses...) come from TIOText.
+static NSString *KitWord(NSString *en,NSString *zh) {return [TIOUILanguage() isEqual:TIOLangChinese]?zh:en;}
+
+static UIView *KitHeader(NSString *text) {
+    UILabel *header=[UILabel new];header.text=text;header.numberOfLines=0;TIODesignStyleHeaderLabel(header);
+    header.accessibilityTraits=UIAccessibilityTraitHeader;
+    UIView *headerRow=[UIView new];header.translatesAutoresizingMaskIntoConstraints=NO;[headerRow addSubview:header];
+    [NSLayoutConstraint activateConstraints:@[[header.topAnchor constraintEqualToAnchor:headerRow.topAnchor],[header.bottomAnchor constraintEqualToAnchor:headerRow.bottomAnchor],
+        [header.leadingAnchor constraintEqualToAnchor:headerRow.leadingAnchor constant:TIOSpace4],[header.trailingAnchor constraintEqualToAnchor:headerRow.trailingAnchor constant:-TIOSpace4]]];
+    return headerRow;
+}
+
+static UIViewController *KitHomePage(void) {
+    UIViewController *page=[UIViewController new];page.title=@"Turbo";page.view.backgroundColor=TIODesignColor(TIODesignColorBg);
+    UIBarButtonItem *gear=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:nil action:NULL];
+    gear.accessibilityLabel=KitWord(@"Settings",@"设置");page.navigationItem.rightBarButtonItems=@[gear];
+    UIScrollView *scroll=[UIScrollView new];scroll.translatesAutoresizingMaskIntoConstraints=NO;[page.view addSubview:scroll];
+    UIStackView *stack=[UIStackView new];stack.axis=UILayoutConstraintAxisVertical;stack.spacing=TIOSpace3;stack.translatesAutoresizingMaskIntoConstraints=NO;
+    stack.layoutMarginsRelativeArrangement=YES;stack.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(TIOSpace2,TIOSpace4,TIOSpace8,TIOSpace4);[scroll addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [scroll.topAnchor constraintEqualToAnchor:page.view.topAnchor],[scroll.bottomAnchor constraintEqualToAnchor:page.view.bottomAnchor],
+        [scroll.leadingAnchor constraintEqualToAnchor:page.view.leadingAnchor],[scroll.trailingAnchor constraintEqualToAnchor:page.view.trailingAnchor],
+        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor],[stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor],
+        [stack.leadingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor],[stack.trailingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor]]];
+    TIOKitGlassesInfo *info=[TIOKitGlassesInfo new];
+    info.name=@"RayNeo iO";info.detail=KitWord(@"TMG20 · Unlocked",@"TMG20 · 已解锁");info.status=TIODesignStatusOk;info.statusWord=KitWord(@"Connected",@"已连接");
+    info.leftPercent=80;info.rightPercent=80;info.statusLine=KitWord(@"Charging · holds at 80%",@"正在充电 · 保持在 80%");info.opens=YES;
+    [stack addArrangedSubview:[[TIOKitGlassesCard alloc] initWithInfo:info]];
+    TIOKitRunningStack *running=[TIOKitRunningStack new];
+    running.items=@[[TIOKitRunningItem itemWithSymbol:@"location.north.fill" title:KitWord(@"Navigating to Coit Tower",@"正在导航到 Coit Tower")
+                                               detail:KitWord(@"Turn left in 120 m · 11 min left",@"120 米后左转 · 还剩 11 分钟") end:^{}]];
+    [stack addArrangedSubview:running];
+    UIView *headerRow=KitHeader(KitWord(@"Start",@"开始"));
+    [stack addArrangedSubview:headerRow];[stack setCustomSpacing:TIOSpace6 afterView:running];[stack setCustomSpacing:TIOSpace2 afterView:headerRow];
+    TIOKitTileGrid *grid=[TIOKitTileGrid new];
+    grid.tiles=@[[TIOKitTile tileWithSymbol:@"location.north.line" section:0 title:KitWord(@"Navigation",@"导航") state:nil live:YES open:^{}],
+                 [TIOKitTile tileWithSymbol:@"camera" section:0 title:KitWord(@"Camera remote",@"遥控拍照") state:nil live:NO open:^{}],
+                 [TIOKitTile tileWithSymbol:@"timer" section:0 title:KitWord(@"Focus timer",@"专注计时") state:KitWord(@"25 min",@"25 分钟") live:NO open:^{}],
+                 [TIOKitTile tileWithSymbol:@"music.note" section:2 title:KitWord(@"Music",@"音乐") state:KitWord(@"Not playing",@"未在播放") live:NO open:^{}],
+                 [TIOKitTile tileWithSymbol:@"character.bubble" section:2 title:KitWord(@"Live captions",@"实时字幕") state:KitWord(@"English → Chinese",@"英文 → 中文") live:NO open:^{}],
+                 [TIOKitTile tileWithSymbol:@"waveform.circle" section:2 title:KitWord(@"Recordings",@"录音") state:KitWord(@"3 files",@"3 个文件") live:NO open:^{}]];
+    [stack addArrangedSubview:grid];
+    // A second card that tests the layout, not a draft: a name that wraps, with no detail, battery or chevron. The card
+    // must fit its words, with 16 pt above and below them.
+    UIView *otherHeader=KitHeader(KitWord(@"Other glasses",@"其他眼镜"));[stack setCustomSpacing:TIOSpace6 afterView:grid];
+    [stack addArrangedSubview:otherHeader];[stack setCustomSpacing:TIOSpace2 afterView:otherHeader];
+    TIOKitGlassesInfo *other=[TIOKitGlassesInfo new];
+    other.name=KitWord(@"The spare RayNeo iO glasses that stay in the travel case for long trips",@"放在旅行收纳盒里、长途出行时才带上的那副备用 RayNeo iO 眼镜");
+    other.status=TIODesignStatusNeutral;other.statusWord=KitWord(@"Not connected",@"未连接");
+    TIOKitGlassesCard *otherCard=[[TIOKitGlassesCard alloc] initWithInfo:other];otherCard.accessibilityIdentifier=@"kit-card-long";
+    [stack addArrangedSubview:otherCard];
+    return page;
+}
+
+// The stepper row configured again between a tap and its settle, as a page's reload does, and then reused for another row.
+// The report carries what happened (TIOPreviewKitSettleFacts); tmg4-check.py asserts that the tap was kept and settled once,
+// and that the reuse sent its waiting tap rather than losing it.
+static NSMutableDictionary *KitSettleFacts;
+static void KitSettleCheck(void) {
+    if (KitSettleFacts) return;
+    KitSettleFacts=[@{@"settled":[NSMutableArray array]} mutableCopy];
+    NSMutableArray *settled=KitSettleFacts[@"settled"];
+    UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    NSString *(^number)(double)=^NSString *(double v){return [NSString stringWithFormat:@"%.0f",v];};
+    void (^configure)(void)=^{TIOKitStepperRow(cell,@"Wheel step",400,300,600,50,number,^(double v){[settled addObject:@(v)];});};
+    configure();
+    UIStepper *stepper=(UIStepper *)cell.accessoryView;stepper.value=450;[stepper sendActionsForControlEvents:UIControlEventValueChanged];
+    configure();   // the reload: the page still says 400
+    KitSettleFacts[@"shownAfterReload"]=@(((UIStepper *)cell.accessoryView).value);
+    KitSettleFacts[@"spokenAfterReload"]=[cell.accessibilityElements.firstObject accessibilityValue]?:@"";
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        KitSettleFacts[@"settledBeforeDelay"]=@(settled.count);
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.9*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        // Reuse for another row while a second tap waits: that tap goes out at once.
+        UIStepper *again=(UIStepper *)cell.accessoryView;again.value=500;[again sendActionsForControlEvents:UIControlEventValueChanged];
+        TIOKitValueRow(cell,@"Voice speed",@"1.2×");
+    });
+}
+NSDictionary *TIOPreviewKitSettleFacts(void) {return KitSettleFacts?[KitSettleFacts copy]:@{};}
+
+// A grouped table built only from the row helpers: value, action, switch, stepper (with a detail line), unavailable and destructive rows, and the
+// three save states of a setting stored on the glasses.
+@interface TIOPreviewKitSettings : UITableViewController
+@property(nonatomic,copy) NSArray<NSDictionary *> *groups;
+@end
+@implementation TIOPreviewKitSettings
+- (instancetype)init {
+    if (!(self=[super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
+    self.title=KitWord(@"Settings",@"设置");
+    NSString *(^number)(double)=^NSString *(double v){return [NSString stringWithFormat:@"%.0f",v];};
+    self.groups=@[
+        @{@"title":KitWord(@"On the glasses",@"眼镜上"),@"rows":@[
+            ^(UITableViewCell *c){TIOKitValueRow(c,KitWord(@"Charge limit",@"充电上限"),@"80%");TIOKitRowSetSaveState(c,TIOKitSaveSaved,nil);c.accessibilityIdentifier=@"kit-row-charge";},
+            // Language before Wheel: at accessibility sizes its Retry stays on screen for the matrix check.
+            ^(UITableViewCell *c){
+                __weak UITableViewCell *weak=c;
+                TIOKitValueRow(c,KitWord(@"Language on glasses",@"眼镜语言"),KitWord(@"English",@"英文"));
+                TIOKitRowSetSaveState(c,TIOKitSaveFailed,^{UITableViewCell *cell=weak;if(cell)TIOKitRowSetSaveState(cell,TIOKitSaveSaved,nil);});
+                c.accessibilityIdentifier=@"kit-row-language";},
+            ^(UITableViewCell *c){TIOKitStepperRow(c,KitWord(@"Wheel step",@"滚轮步长"),400,300,600,50,number,^(double v){});TIOKitRowSetDetail(c,KitWord(@"5 items per turn",@"每圈 5 项"));TIOKitRowSetSaveState(c,TIOKitSaveSending,nil);c.accessibilityIdentifier=@"kit-row-wheel";},
+            ^(UITableViewCell *c){TIOKitUnavailableRow(c,KitWord(@"Stay unlocked while worn",@"佩戴时保持解锁"),KitWord(@"Needs TMG20",@"需要 TMG20"));c.accessibilityIdentifier=@"kit-row-worn";},
+            ^(UITableViewCell *c){TIOKitActionRow(c,KitWord(@"Charge to full this time",@"本次充满"));c.accessibilityIdentifier=@"kit-row-full";}]},
+        @{@"title":KitWord(@"Voice",@"语音"),@"rows":@[
+            ^(UITableViewCell *c){TIOKitSwitchRow(c,KitWord(@"Read answers aloud",@"朗读回答"),YES,^(BOOL on){});c.accessibilityIdentifier=@"kit-row-read";},
+            ^(UITableViewCell *c){TIOKitValueRow(c,KitWord(@"Voice speed",@"朗读速度"),@"1.2×");c.accessibilityIdentifier=@"kit-row-speed";},
+            ^(UITableViewCell *c){TIOKitValueRow(c,KitWord(@"Answer with",@"回答方式"),KitWord(@"RayNeo assistant",@"RayNeo 助手"));c.accessibilityIdentifier=@"kit-row-answer";}]},
+        @{@"title":@"",@"rows":@[
+            ^(UITableViewCell *c){TIOKitDestructiveRow(c,KitWord(@"Clear conversation memory",@"清除对话记忆"));c.accessibilityIdentifier=@"kit-row-clear";}]}];
+    return self;
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {return self.groups.count;}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {return [self.groups[section][@"rows"] count];}
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {NSString *t=self.groups[section][@"title"];return t.length?t:nil;}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
+    UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    void (^configure)(UITableViewCell *)=self.groups[path.section][@"rows"][path.row];configure(cell);return cell;
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {[tableView deselectRowAtIndexPath:path animated:YES];}
+@end
+
+static UIViewController *KitChoicePage(void) {
+    TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc] initWithChoices:@[
+        [TIOKitChoice choiceWithTitle:KitWord(@"RayNeo assistant",@"RayNeo 助手") detail:KitWord(@"The app answers as it does today.",@"由 App 照常回答。")],
+        [TIOKitChoice unavailableChoiceWithTitle:KitWord(@"Custom model",@"自有模型") reason:KitWord(@"Set an endpoint in Custom model first.",@"请先在“自有模型”中设置接口地址。")],
+        [TIOKitChoice choiceWithTitle:KitWord(@"Apple on-device",@"Apple 设备端") detail:KitWord(@"Answers on this iPhone, also offline.",@"在这台 iPhone 上回答，离线也可用。")]] current:0];
+    return [[TIOKitChoiceController alloc] initWithTitle:KitWord(@"Answer with",@"回答方式") model:model
+        footer:KitWord(@"Your questions go to the one you choose.",@"你的问题会发给所选的一方。") chose:^(NSInteger index){}];
+}
+
+static UIViewController *KitFormPage(void) {
+    TIOKitFormField *endpoint=[TIOKitFormField fieldWithKey:@"endpoint" label:KitWord(@"Endpoint",@"接口地址") text:@"https://example.com/v1/chat/completions"];
+    endpoint.literal=YES;endpoint.keyboardType=UIKeyboardTypeURL;
+    NSString *https=KitWord(@"Use an address that starts with https://",@"请使用以 https:// 开头的地址");
+    endpoint.check=^NSString *(NSString *text){return [text hasPrefix:@"https://"]?nil:https;};
+    TIOKitFormField *model=[TIOKitFormField fieldWithKey:@"model" label:KitWord(@"Model",@"模型") text:@"my-model"];model.literal=YES;
+    NSString *needModel=KitWord(@"Enter a model name",@"请输入模型名称");
+    model.check=^NSString *(NSString *text){return text.length?nil:needModel;};
+    TIOKitFormField *key=[TIOKitFormField secretFieldWithKey:@"key" label:KitWord(@"API key",@"API 密钥") saved:YES];
+    TIOKitFormItem *test=[TIOKitFormItem actionItemWithTitle:KitWord(@"Test connection",@"测试连接") run:^(NSDictionary *values,void (^done)(NSString *,BOOL)){
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.8*NSEC_PER_SEC)),dispatch_get_main_queue(),^{done(KitWord(@"Replied in 0.8 s",@"0.8 秒后回复"),YES);});
+    }];
+    test.result=KitWord(@"Replied in 0.8 s",@"0.8 秒后回复");test.resultOK=YES;
+    NSArray *sections=@[
+        [TIOKitFormSection sectionWithHeader:KitWord(@"Connection",@"连接")
+            footer:KitWord(@"The key stays in this phone's Keychain. A new endpoint needs a new key.",@"密钥只保存在这台手机的钥匙串中。更换接口地址需要新的密钥。")
+            items:@[[TIOKitFormItem itemWithField:endpoint],[TIOKitFormItem itemWithField:model],[TIOKitFormItem itemWithField:key],test]],
+        [TIOKitFormSection sectionWithHeader:KitWord(@"Use",@"使用") footer:nil items:@[
+            [TIOKitFormItem switchItemWithTitle:KitWord(@"Answer with this model",@"用此模型回答") on:YES changed:^(BOOL on){}],
+            [TIOKitFormItem switchItemWithTitle:KitWord(@"Deep thinking",@"深度思考") on:YES changed:^(BOOL on){}]]],
+        [TIOKitFormSection sectionWithHeader:nil footer:nil items:@[[TIOKitFormItem destructiveItemWithTitle:KitWord(@"Remove custom model",@"移除自有模型") run:^{}]]]];
+    TIOKitFormController *form=[[TIOKitFormController alloc] initWithTitle:KitWord(@"Custom model",@"自有模型") sections:sections
+        save:^(NSDictionary *values,void (^done)(NSDictionary *)){dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.8*NSEC_PER_SEC)),dispatch_get_main_queue(),^{done(nil);});}];
+    // The endpoint was edited to an http:// address: its error line shows and Save stays off.
+    [form.model setText:@"http://example.com/v1/chat/completions" forKey:@"endpoint"];
+    return form;
+}
+
+// name: home, settings, choice or form. Returns the Turbo hub with the page on top of the stack it is reached through.
+UIViewController *TIOPreviewKitController(NSString *name) {
+    UINavigationController *hub=TIOCreateTurboHub(KitHomePage());
+    UIViewController *settings=[TIOPreviewKitSettings new];
+    if ([name isEqual:@"settings"]) KitSettleCheck();
+    if ([name isEqual:@"settings"]) [hub setViewControllers:@[hub.viewControllers.firstObject,settings] animated:NO];
+    else if ([name isEqual:@"choice"]) [hub setViewControllers:@[hub.viewControllers.firstObject,settings,KitChoicePage()] animated:NO];
+    else if ([name isEqual:@"form"]) [hub setViewControllers:@[hub.viewControllers.firstObject,settings,KitFormPage()] animated:NO];
+    else if (![name isEqual:@"home"]) return nil;
+    return hub;
 }
 #endif

@@ -158,6 +158,20 @@
 {"key":"battery.value.yes","en":"Yes","zh":"是"}
 {"key":"hub.row.glassesBattery","en":"Battery","zh":"电池"}
 {"key":"hub.row.glassesLock","en":"Glasses lock","zh":"眼镜锁"}
+{"key":"kit.battery.left","en":"Left %@","zh":"左侧 %@"}
+{"key":"kit.battery.leftShort","en":"L","zh":"左"}
+{"key":"kit.battery.right","en":"Right %@","zh":"右侧 %@"}
+{"key":"kit.battery.rightShort","en":"R","zh":"右"}
+{"key":"kit.end","en":"End","zh":"结束"}
+{"key":"kit.fieldError","en":"%@, error: %@","zh":"%@，错误：%@"}
+{"key":"kit.notSaved","en":"Not saved","zh":"未保存"}
+{"key":"kit.off","en":"Off","zh":"关"}
+{"key":"kit.on","en":"On","zh":"开"}
+{"key":"kit.retry","en":"Retry","zh":"重试"}
+{"key":"kit.running","en":"Running","zh":"运行中"}
+{"key":"kit.saved","en":"Saved on the glasses","zh":"已保存到眼镜"}
+{"key":"kit.secretSaved","en":"Saved · tap to replace","zh":"已保存 · 轻点可替换"}
+{"key":"kit.sending","en":"Sending…","zh":"正在发送…"}
 {"key":"lock.action.dismiss","en":"Dismiss","zh":"知道了"}
 {"key":"lock.action.lockNow","en":"Lock now","zh":"立即锁定"}
 {"key":"lock.action.unlock","en":"Unlock glasses","zh":"解锁眼镜"}

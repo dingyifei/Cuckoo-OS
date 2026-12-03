@@ -357,6 +357,11 @@
       "group": "tio-design",
       "note": "Host test: compiled TIODesign.inc tables equal docs/design-system/tokens.json."
     },
+    "tests/TIOKitModelTests.m": {
+      "status": "run",
+      "group": "tio-kit",
+      "note": "Host test of TIOKitModel: VoiceOver labels of the card, strips, tiles and rows, the stepper's settle rule on an injected clock, the choice list and the form's state."
+    },
     "tests/DownloadOnlySafetyTests.m": {
       "status": "run",
       "group": "download-only-safety",

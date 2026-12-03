@@ -104,6 +104,8 @@ extern NSDictionary *TIOPreviewOTAFixture(NSString *state);
 extern UIViewController *TIOPreviewNavigationController(NSString *state);
 extern NSDictionary *TIOPreviewNavigationFacts(UIViewController *panel);
 extern UIViewController *TIOPreviewCaptionsController(NSString *fixture);
+extern UIViewController *TIOPreviewKitController(NSString *name);
+extern NSDictionary *TIOPreviewKitSettleFacts(void);
 
 static BOOL HasArgument(NSString *name) {
     return [NSProcessInfo.processInfo.arguments containsObject:name];
@@ -152,6 +154,40 @@ static NSString *HeaderTitle(UITableView *table,NSInteger section) {
     return foldTitle?:@"";
 }
 
+// What VoiceOver reads for a shared-building-block row (TIOKit.h): the cell's one element.
+static NSDictionary *KitRowFacts(UITableViewCell *cell) {
+    if (![cell.accessibilityIdentifier hasPrefix:@"kit-"]) return @{};
+    id element=cell.accessibilityElements.firstObject?:cell;
+    UIAccessibilityTraits traits=[element accessibilityTraits];
+    return @{@"axLabel":[element accessibilityLabel]?:@"",@"axValue":[element accessibilityValue]?:@"",
+             @"axButton":@((traits&UIAccessibilityTraitButton)!=0),@"axSelected":@((traits&UIAccessibilityTraitSelected)!=0),
+             @"axDimmed":@((traits&UIAccessibilityTraitNotEnabled)!=0),@"axAdjustable":@((traits&UIAccessibilityTraitAdjustable)!=0)};
+}
+
+// The shared building blocks outside table rows (card, strips, tiles, form fields, footers, Save): label, value, traits and
+// where they sit on screen, so the matrix can check the composed labels, the 44 pt targets and the one-column tile grid.
+static NSArray *KitFacts(UIViewController *controller) {
+    NSMutableArray *facts=[NSMutableArray array];
+    Visit(controller.view,^(UIView *view){
+        NSString *identifier=view.accessibilityIdentifier;
+        if (![identifier hasPrefix:@"kit-"] || [view isKindOfClass:UITableViewCell.class]) return;
+        CGRect frame=[view convertRect:view.bounds toView:nil];
+        NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
+            @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
+            @"enabled":@(![view isKindOfClass:UIControl.class]||((UIControl *)view).enabled),
+            @"frame":@[@(CGRectGetMinX(frame)),@(CGRectGetMinY(frame)),@(CGRectGetWidth(frame)),@(CGRectGetHeight(frame))]} mutableCopy];
+        if ([view isKindOfClass:UITextField.class]) {
+            UITextField *field=(UITextField *)view;
+            fact[@"text"]=field.isSecureTextEntry?@"":field.text?:@"";fact[@"secure"]=@(field.isSecureTextEntry);
+            fact[@"placeholder"]=field.attributedPlaceholder.string?:field.placeholder?:@"";
+        } else if ([view isKindOfClass:UITextView.class]) fact[@"text"]=((UITextView *)view).text?:@"";
+        [facts addObject:fact];
+    });
+    for (UIBarButtonItem *item in controller.navigationItem.rightBarButtonItems)
+        if ([item.accessibilityIdentifier hasPrefix:@"kit-"]) [facts addObject:@{@"id":item.accessibilityIdentifier,@"label":item.title?:@"",@"enabled":@(item.enabled)}];
+    return facts;
+}
+
 static NSDictionary *ReportFor(UIViewController *controller) {
     [controller loadViewIfNeeded];
     UITableView *table=FindTable(controller);
@@ -166,7 +202,7 @@ static NSDictionary *ReportFor(UIViewController *controller) {
             for (NSInteger row=0;row<count;row++) {
                 NSIndexPath *path=[NSIndexPath indexPathForRow:row inSection:section];
                 UITableViewCell *cell=[table cellForRowAtIndexPath:path]?:[dataSource tableView:table cellForRowAtIndexPath:path];
-                [rows addObject:@{@"id":cell.accessibilityIdentifier?:@"",
+                NSMutableDictionary *row=[@{@"id":cell.accessibilityIdentifier?:@"",
                                   @"title":cell.textLabel.text?:@"",
                                   @"status":cell.detailTextLabel.text?:@"",
                                   @"enabled":@(cell.userInteractionEnabled),
@@ -177,7 +213,8 @@ static NSDictionary *ReportFor(UIViewController *controller) {
                                   @"stepperEnabled":[cell.accessoryView isKindOfClass:UIStepper.class]?@(((UIStepper *)cell.accessoryView).enabled):NSNull.null,
                                   @"accessory":@(table.editing?cell.editingAccessoryType:cell.accessoryType),
                                   @"editingSwitch":@([cell.editingAccessoryView isKindOfClass:UISwitch.class]),
-                                  @"rendered":@([table cellForRowAtIndexPath:path]!=nil)}];
+                                  @"rendered":@([table cellForRowAtIndexPath:path]!=nil)} mutableCopy];
+                [row addEntriesFromDictionary:KitRowFacts(cell)];[rows addObject:row];
             }
             NSString *footer=[dataSource respondsToSelector:@selector(tableView:titleForFooterInSection:)]?[dataSource tableView:table titleForFooterInSection:section]:nil;
             [sections addObject:@{@"title":HeaderTitle(table,section),@"footer":footer?:@"",@"rows":rows}];
@@ -218,7 +255,8 @@ static NSDictionary *ReportFor(UIViewController *controller) {
     return @{@"screen":screen,@"controllerClass":NSStringFromClass(controller.class),@"navigation":TIOPreviewNavigationFacts(controller),
              @"interfaceStyle":style,@"contentSizeCategory":controller.traitCollection.preferredContentSizeCategory?:@"",@"subtitle":subtitle,@"layout":layout,
              @"preferredLanguage":NSLocale.preferredLanguages.firstObject?:@"",@"deviceIO":@NO,@"hardwareValidated":@NO,
-             @"sections":sections,@"buttons":buttons,@"steps":steps,@"editing":@(table.editing),@"selectionWhileEditing":@(table.allowsSelectionDuringEditing)};
+             @"sections":sections,@"buttons":buttons,@"steps":steps,@"editing":@(table.editing),@"selectionWhileEditing":@(table.allowsSelectionDuringEditing),
+             @"kit":KitFacts(controller),@"kitSettle":TIOPreviewKitSettleFacts()};
 }
 
 static void WriteReport(UINavigationController *navigation,UIViewController *fallback) {
@@ -405,6 +443,11 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if ([page isKindOfClass:UINavigationController.class]) navigation=(UINavigationController *)page;
             else if (page) navigation=TIOCreateTurboHub(page);
             presented=navigation;
+        } else if ([screen hasPrefix:@"kit-"]) {
+            // The shared building blocks (TIOKit.h) with the reviewed drafts' content: kit-home, kit-settings, kit-choice, kit-form.
+            UIViewController *page=TIOPreviewKitController([screen substringFromIndex:4]);
+            if ([page isKindOfClass:UINavigationController.class]) navigation=(UINavigationController *)page;
+            presented=navigation;
         } else if ([screen isEqual:@"tokens"]) {DesignSelfTest();navigation=[[UINavigationController alloc]initWithRootViewController:TokensSample()];presented=navigation;
         } else if ([screen isEqual:@"nav"]||[screen isEqual:@"nav-active"]) {
             // The real TIOMapKitNavigationPanel with a stub route; nav-active is the navigating state (End shown).
@@ -476,7 +519,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if([screen isEqual:@"tiles"]||[screen isEqual:@"knob"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);if(table){[table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1] atScrollPosition:UITableViewScrollPositionTop animated:NO];CGPoint offset=table.contentOffset;offset.y=MAX(-table.adjustedContentInset.top,offset.y-36);[table setContentOffset:offset animated:NO];}});
             if([screen isEqual:@"tiles"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.7*NSEC_PER_SEC)),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);[table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:2]];});
             if([screen isEqual:@"voice"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);id<UITableViewDataSource> ds=table.dataSource;for(NSInteger section=0;section<[ds numberOfSectionsInTableView:table];section++)for(NSInteger row=0;row<[ds tableView:table numberOfRowsInSection:section];row++){NSIndexPath *ip=[NSIndexPath indexPathForRow:row inSection:section];if([[[ds tableView:table cellForRowAtIndexPath:ip] accessibilityIdentifier] isEqual:@"hub-ttsSpeed"])[table scrollToRowAtIndexPath:ip atScrollPosition:UITableViewScrollPositionMiddle animated:NO];}});
-            if ([screen isEqual:@"tokens"]&&HasArgument(@"--scroll-bottom")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{Visit(navigation.topViewController.view,^(UIView *v){if([v isKindOfClass:UIScrollView.class]&&![v isKindOfClass:UITableView.class]){UIScrollView *sv=(UIScrollView *)v;[sv setContentOffset:CGPointMake(0,MAX(0,sv.contentSize.height-sv.bounds.size.height+sv.adjustedContentInset.bottom)) animated:NO];}});});
+            if (([screen isEqual:@"tokens"]||[screen isEqual:@"kit-home"])&&HasArgument(@"--scroll-bottom")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{Visit(navigation.topViewController.view,^(UIView *v){if([v isKindOfClass:UIScrollView.class]&&![v isKindOfClass:UITableView.class]){UIScrollView *sv=(UIScrollView *)v;[sv setContentOffset:CGPointMake(0,MAX(0,sv.contentSize.height-sv.bounds.size.height+sv.adjustedContentInset.bottom)) animated:NO];}});});
             if (HasArgument(@"--scroll-bottom")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{ScrollHubBottom(navigation);});
             if (HasArgument(@"--report")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.5*NSEC_PER_SEC)),dispatch_get_main_queue(),^{WriteReport(navigation,presented);});
         }];

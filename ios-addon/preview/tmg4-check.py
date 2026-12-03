@@ -28,7 +28,9 @@ BATTERY_UNAVAILABLE=('battery-unsupported',)
 BATTERY_HOLD=('battery-holding',)   # TMG19 glasses during a 10 s hold (docs/battery-design.md §7)
 BATTERY_LOG=('battery-recording',)   # C29: the battery log recording, one sample taken
 BATTERY_LIMIT=('battery-limit',)   # C30: TMG20 glasses holding both sides at the 80 % charge limit
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LIMIT
+# The shared building blocks of the new phone structure (TIOKit.h) on canned data (PreviewFixtures.m, TIOPreviewKitController).
+KIT_SCREENS=('kit-home','kit-settings','kit-choice','kit-form')
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LIMIT+KIT_SCREENS[1:]
 # The menu layout screen with canned TMG8 glasses (carousel stored) and with older glasses (three rows, Carousel disabled).
 LAYOUT_SCREENS=('layout','layout-tmg7')
 SEGMENTS={'en':['Carousel','2 rows','3 rows'],'zh-Hans':['轮播','两排','三排']}
@@ -228,6 +230,65 @@ def check_battery_unavailable(screen,report,lang,stem):
     tag=' in '+str(stem);rows=[r for s in report['sections'] for r in s['rows']];footer=' '.join(s['footer'] for s in report['sections'])
     assert not rows,'no rows on the explanation page'+tag
     assert 'battery.' not in footer and BATTERY_WORDS[lang]['unsupported'] in footer and BATTERY_WORDS[lang]['footer'] in footer,'explanation'+tag+': '+footer
+KIT_WORDS={'en':{'left':'Left 80%','right':'Right 80%','end':'End','running':'Running','saved':'Saved on the glasses','sending':'Sending…','notSaved':'Not saved',
+                 'on':'On','needs':'TMG20','error':', error: ','secret':'Saved · tap to replace','save':'Save','comma':', ','perTurn':'5 items per turn'},
+    'zh-Hans':{'left':'左侧 80%','right':'右侧 80%','end':'结束','running':'运行中','saved':'已保存到眼镜','sending':'正在发送…','notSaved':'未保存',
+               'on':'开','needs':'TMG20','error':'，错误：','secret':'已保存 · 轻点可替换','save':'保存','comma':', ','perTurn':'每圈 5 项'}}
+def check_kit(screen,report,lang,stem,size):
+    """Each control is one labelled element whose words carry its state, in the page's language; tiles are two columns,
+    one at accessibility sizes; targets are at least 44 pt."""
+    tag=' in '+str(stem);w=KIT_WORDS[lang]
+    facts={};rows={r['id']:r for s in report['sections'] for r in s['rows']}
+    for f in report['kit']:facts.setdefault(f['id'],f)
+    text=' '.join([report['screen']]+[str(f.get(k) or '') for f in report['kit'] for k in ('label','value','text','placeholder')]+
+                  [str(r.get(k) or '') for r in rows.values() for k in ('title','status','axLabel','axValue')]+[s['title']+' '+s['footer'] for s in report['sections']])
+    assert not re.search(r'\bkit\.[a-zA-Z]',text),'untranslated key'+tag
+    assert (han(text) if lang=='zh-Hans' else not han(text)),'page language'+tag
+    assert all(r['axLabel'].strip() for r in rows.values() if r['id'].startswith(('kit-row-','kit-choice-','kit-form-switch-','kit-form-destructive-'))),'a row without a VoiceOver label'+tag
+    if screen=='kit-home':
+        card=facts['kit-card'];label=card['label']
+        assert card['element'] and card['button']==1 and card['frame'][3]>=44,'the card is one button'+tag
+        assert label.startswith('RayNeo iO') and w['left'] in label and w['right'] in label and label.index(w['left'])<label.index(w['right']),'card label'+tag+': '+label
+        strip,end=facts['kit-strip-0'],facts['kit-strip-0-end']
+        assert strip['element'] and 'Coit Tower' in strip['label'] and strip['label'].count(', ')>=1,'strip label'+tag+': '+strip['label']
+        assert end['label']==w['end'] and 'Coit Tower' in end['value'] and not end['hidden'],'End names what it ends'+tag
+        tiles=[facts.get('kit-tile-%d'%i) for i in range(6)];assert all(tiles) and 'kit-tile-6' not in facts,'six tiles'+tag
+        assert all(t['element'] and t['button']==1 and t['label'].strip() and t['frame'][3]>=88 for t in tiles),'tiles are labelled buttons'+tag
+        assert tiles[0]['label'].endswith(w['running']),'the live tile says so in words'+tag+': '+tiles[0]['label']
+        columns={round(t['frame'][0]) for t in tiles};assert len(columns)==(1 if size==AX_SIZE else 2),'tile columns'+tag+': '+str(sorted(columns))
+        # A name that wraps: the card fits its words with 16 pt above and below, not the extra line a narrow first guess measured.
+        if size==STANDARD_SIZE:
+            long,names=facts['kit-card-long'],[f for f in report['kit'] if f['id']=='kit-card-name']
+            assert len(names)==2 and abs(long['frame'][3]-(names[1]['frame'][3]+32))<1,'long-name card height'+tag+': '+str(long['frame'])+' '+str(names[-1]['frame'])
+    elif screen=='kit-settings':
+        charge,full,wheel,language,worn,read,clear=(rows['kit-row-'+k] for k in ('charge','full','wheel','language','worn','read','clear'))
+        assert full['axButton']==1 and full['axLabel'].strip() and not full['axValue'] and full['accessory']==0,'action row'+tag+': '+full['axValue']
+        assert charge['axValue'].endswith(w['saved']) and charge['axButton']==1 and charge['accessory']==1,'value row with its state'+tag+': '+charge['axValue']
+        assert wheel['stepperValue']==400 and wheel['stepperEnabled'] and wheel['axAdjustable']==1 and wheel['axValue']=='400, '+w['sending'],'stepper row'+tag+': '+wheel['axValue']
+        assert wheel['axLabel'].count(KIT_WORDS[lang]['comma'])==1 and wheel['axLabel'].endswith(w['perTurn']),'the detail line is read after the title'+tag+': '+wheel['axLabel']
+        # A reload between a tap and its settle keeps the tap and still settles it once; a reuse sends a waiting tap at once.
+        settle=report['kitSettle'];assert settle=={'shownAfterReload':450,'spokenAfterReload':'450','settledBeforeDelay':0,'settled':[450,500]},'stepper reload'+tag+': '+str(settle)
+        assert language['axValue'].endswith(w['notSaved']),'failed row'+tag+': '+language['axValue']
+        assert [f['hidden'] for f in report['kit'] if f['id']=='kit-row-retry'].count(False)==1,'one visible Retry'+tag
+        assert worn['enabled'] is False and worn['axDimmed']==1 and w['needs'] in worn['axValue'],'unavailable row says why'+tag+': '+worn['axValue']
+        # While an assistive technology runs on the simulator UIKit gives the switch its own value "1" (VoiceOver says "on"); otherwise the row says the word.
+        assert read['switchOn'] is True and read['axValue'] in (w['on'],'1') and read['axButton']==1,'switch row'+tag+': '+read['axValue']
+        assert clear['axButton']==1 and not clear['axValue'],'destructive row'+tag
+    elif screen=='kit-choice':
+        choices=[rows.get('kit-choice-%d'%i) for i in range(3)];assert all(choices),'three options'+tag
+        assert [c['accessory']==3 for c in choices]==[True,False,False] and [c['axSelected'] for c in choices]==[1,0,0],'the current option has the checkmark'+tag
+        assert choices[1]['enabled'] is False and choices[1]['axDimmed']==1 and choices[1]['axValue'].strip(),'the unavailable option says why'+tag
+        assert all(c['axValue'].strip() for c in choices),'each option has its description'+tag
+    else:
+        save,endpoint,key=facts['kit-form-save'],facts['kit-field-endpoint'],facts['kit-field-key']
+        assert save['label']==w['save'] and save['enabled'] is False,'Save is off while a field is invalid'+tag
+        assert w['error'] in endpoint['label'] and endpoint['text'].startswith('http://'),'the error is read with the field'+tag+': '+endpoint['label']
+        assert key['placeholder']==w['secret'] and key['text']=='','a saved secret is not read back'+tag
+        # At accessibility sizes the action's footer and the rows under it are below the fold, so the table has not built them.
+        if size==STANDARD_SIZE or 'kit-form-action-0' in facts:
+            action,result=facts['kit-form-action-0'],facts['kit-form-result-0']
+            assert action['label'].strip() and action['frame'][3]>=44 and result['element'] and result['label'].strip(),'action and its result'+tag
+        if size==STANDARD_SIZE:assert rows['kit-form-switch-1-0']['switchOn'] is True and rows['kit-form-destructive-2']['axButton']==1,'switch and destructive rows'+tag
 def check_panel(screen,report,stem):
     assert report['controllerClass']==PANELS[screen],'not the real panel in '+str(stem)+': '+report['controllerClass']
     if screen in ('nav','nav-active'):
@@ -263,6 +324,7 @@ def check(root,screens):
             if screen in BATTERY_HOLD:check_battery_hold(screen,report,lang,stem)
             if screen in BATTERY_LOG:check_battery_log(screen,report,lang,stem)
             if screen in BATTERY_LIMIT:check_battery_limit(screen,report,lang,stem)
+            if screen in KIT_SCREENS:check_kit(screen,report,lang,stem,size)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
         for lang in LANGS:

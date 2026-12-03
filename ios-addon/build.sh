@@ -183,6 +183,8 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   HomeTabBridge.m \
   ResearchCatalog.m \
   TIODesign.m \
+  TIOKitModel.m \
+  TIOKit.m \
   ResearchUI.m \
   TIOConfirm.m \
   OTAWizardModel.m \

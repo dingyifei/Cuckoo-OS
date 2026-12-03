@@ -1,0 +1,132 @@
+#import <UIKit/UIKit.h>
+#import "TIODesign.h"
+#import "TIOKitModel.h"
+NS_ASSUME_NONNULL_BEGIN
+
+/* Shared building blocks of the phone UI's three places (Home, Glasses, Settings; docs/design-system). Tokens only, both
+ * appearances, Dynamic Type up to the accessibility sizes, 44 pt targets, and one VoiceOver element per card, tile and
+ * row, whose words come from TIOKitModel.h. They take plain values and blocks; none of them talks to the glasses.
+ * The views keep the blocks they are given (End, open, changed, settled, Retry, run) as long as they live, and the page
+ * keeps the views: a block that needs the page captures it weakly (__weak typeof(self) weak=self), or the page leaks. */
+
+#pragma mark Glasses status card
+
+/* Name, one line under it, a status pill, a bar per known battery side, an optional status line and chevron. With
+ * info.opens it is a button (UIControlEventTouchUpInside); without, it is static text. One element either way. */
+@interface TIOKitGlassesCard : UIControl
+- (instancetype)initWithInfo:(TIOKitGlassesInfo *)info;
+@property(nonatomic,strong) TIOKitGlassesInfo *info;   /* setting it redraws the card */
+@end
+
+#pragma mark Running strips
+
+@interface TIOKitRunningItem : NSObject
++ (instancetype)itemWithSymbol:(NSString *)symbol title:(NSString *)title detail:(nullable NSString *)detail end:(void (^)(void))end;
+@property(nonatomic,copy,readonly) NSString *symbol,*title;
+@property(nonatomic,copy,readonly,nullable) NSString *detail;
+@property(nonatomic,copy,readonly) void (^end)(void);
+@end
+
+/* One strip per running item: icon, title, one detail line and a small End button. No items: hidden, no height. */
+@interface TIOKitRunningStack : UIView
+@property(nonatomic,copy) NSArray<TIOKitRunningItem *> *items;
+@end
+
+#pragma mark Function tiles
+
+@interface TIOKitTile : NSObject
+/* section picks the icon tile's colour as in TIODesignHubIcon: 0 Glasses, 1 Assistant, 2 Media, 3 Developer. live: the
+ * function is running; its state line is then in accent and says so ("Running" when state is nil). */
++ (instancetype)tileWithSymbol:(NSString *)symbol section:(NSInteger)section title:(NSString *)title
+                         state:(nullable NSString *)state live:(BOOL)live open:(void (^)(void))open;
+@property(nonatomic,copy,readonly) NSString *symbol,*title;
+@property(nonatomic,copy,readonly,nullable) NSString *state;
+@property(nonatomic,readonly) NSInteger section;
+@property(nonatomic,readonly) BOOL live;
+@property(nonatomic,copy,readonly) void (^open)(void);
+@end
+
+/* Two columns of tiles; one column from the first accessibility text size. Each tile is one button. */
+@interface TIOKitTileGrid : UIView
+@property(nonatomic,copy) NSArray<TIOKitTile *> *tiles;
+@end
+
+#pragma mark Setting rows
+
+/* Each helper turns a cell of an inset-grouped table into one kind of setting row, so existing table pages can adopt
+ * them. A configured cell is one VoiceOver element (title, detail, value, state). Give each kind its own reuse identifier.
+ * The page still handles selection: a value row pushes its choice list, an action or destructive row runs its action. */
+FOUNDATION_EXPORT void TIOKitValueRow(UITableViewCell *cell, NSString *title, NSString *_Nullable value);
+FOUNDATION_EXPORT UISwitch *TIOKitSwitchRow(UITableViewCell *cell, NSString *title, BOOL on, void (^changed)(BOOL on));
+/* The value stands beside the stepper and follows every tap; settled gets it once the user has stopped tapping for
+ * TIOKitSettleDelay (0.6 s), and only when it differs from the value before. Configuring the same row again (same title,
+ * range and step) while a tap waits keeps the tap: the stepper shows it, value becomes the one it is compared with, and
+ * it still settles on time. A cell configured as another row, or freed, sends a waiting tap at once to the settled block
+ * it was tapped under, a moment later on the main queue, so a reload or a reuse never loses a change. */
+FOUNDATION_EXPORT UIStepper *TIOKitStepperRow(UITableViewCell *cell, NSString *title, double value, double minimum, double maximum,
+                                              double step, NSString *(^format)(double value), void (^settled)(double value));
+/* The row stays, greyed and not selectable; the value slot says why ("Needs TMG20"). */
+FOUNDATION_EXPORT void TIOKitUnavailableRow(UITableViewCell *cell, NSString *title, NSString *reason);
+FOUNDATION_EXPORT void TIOKitDestructiveRow(UITableViewCell *cell, NSString *title);
+/* A command in accent ("Test voice", "Charge to full this time"): no value, no chevron. */
+FOUNDATION_EXPORT void TIOKitActionRow(UITableViewCell *cell, NSString *title);
+/* A secondary line under the title ("5 items per turn"), read after the title. Call it after the row helper, which
+ * clears it; nil removes it. */
+FOUNDATION_EXPORT void TIOKitRowSetDetail(UITableViewCell *cell, NSString *_Nullable detail);
+/* The status line under the title of a setting stored on the glasses: Sending…, Saved on the glasses, or Not saved with
+ * a Retry button (and a Retry VoiceOver action) that calls retry. TIOKitSaveNone removes the line. */
+FOUNDATION_EXPORT void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveState state, void (^_Nullable retry)(void));
+
+#pragma mark Choice list page
+
+/* One row per option with its one-line description and a checkmark on the current one; an unavailable option is
+ * greyed with its reason as the description. Choosing another option calls chose and pops the page. */
+@interface TIOKitChoiceController : UITableViewController
+- (instancetype)initWithTitle:(NSString *)title model:(TIOKitChoiceModel *)model footer:(nullable NSString *)footer
+                        chose:(void (^)(NSInteger index))chose;
+@property(nonatomic,strong,readonly) TIOKitChoiceModel *model;
+@end
+
+#pragma mark Form page
+
+@interface TIOKitFormItem : NSObject
+/* A labelled field: the label stays above it and an error line appears under it. A plain field wraps long text onto
+ * more lines; a secret is one secure line. */
++ (instancetype)itemWithField:(TIOKitFormField *)field;
+/* A switch row; like every switch it takes effect at once, not with Save. */
++ (instancetype)switchItemWithTitle:(NSString *)title on:(BOOL)on changed:(void (^)(BOOL on))changed;
+/* A button below the group with a result line under it ("Test connection", then "Replied in 0.8 s"). run gets the
+ * form's current values and calls done with the line to show. At most one per section. */
++ (instancetype)actionItemWithTitle:(NSString *)title
+                                run:(void (^)(NSDictionary<NSString *,NSString *> *values, void (^done)(NSString *result, BOOL ok)))run;
+/* A red row; put it in the last section. */
++ (instancetype)destructiveItemWithTitle:(NSString *)title run:(void (^)(void))run;
+@property(nonatomic,copy,nullable) NSString *result;   /* an action's result line, for example one kept from before */
+@property(nonatomic) BOOL resultOK;
+/* A switch item's state. The switch sets it; set it in code (a change that failed, a choice made elsewhere) and call
+ * reloadForm: the switch moves without calling changed. */
+@property(nonatomic) BOOL on;
+/* NO greys a switch item (title, switch, VoiceOver dimmed) or turns an action's button off, for example while no endpoint
+ * is set. YES by default; takes effect on reloadForm. */
+@property(nonatomic) BOOL enabled;
+@end
+
+@interface TIOKitFormSection : NSObject
++ (instancetype)sectionWithHeader:(nullable NSString *)header footer:(nullable NSString *)footer items:(NSArray<TIOKitFormItem *> *)items;
+@end
+
+/* save gets valuesToSave and calls done with nil when it worked, or with errors when it did not: field key -> text for the
+ * line under that field, TIOKitFormMessageKey -> text for the whole form, or empty. A failed save keeps what was typed and
+ * shows "Not saved" over the form, with that message under it. */
+typedef void (^TIOKitFormSave)(NSDictionary<NSString *,NSString *> *values, void (^done)(NSDictionary<NSString *,NSString *> *_Nullable errors));
+
+/* Groups of labelled fields with Save in the navigation bar, enabled only when something changed and every field is valid. */
+@interface TIOKitFormController : UITableViewController
+- (instancetype)initWithTitle:(NSString *)title sections:(NSArray<TIOKitFormSection *> *)sections save:(TIOKitFormSave)save;
+@property(nonatomic,strong,readonly) TIOKitFormModel *model;
+/* Shows the model's text, errors, failure line and Save state, and the items' on and enabled, again after a change made
+ * in code. */
+- (void)reloadForm;
+@end
+
+NS_ASSUME_NONNULL_END
