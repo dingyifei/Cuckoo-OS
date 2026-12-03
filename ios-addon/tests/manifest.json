@@ -188,6 +188,11 @@
       "status": "run",
       "group": "coordinates"
     },
+    "tests/NavigationServiceTests.m": {
+      "status": "run",
+      "group": "navigation-service",
+      "note": "TIONavigationService through its seams (fake glasses session, clock, app state, screen, route search and location manager): a trip survives the page closing and Turbo closing with no STOP and its tick running; End sends exactly one STOP and leaves nothing running; arrival ends the trip 3 s later; revoked location ends a live trip; resign/background/active do not jump the simulation clock; idle with no page runs nothing; the frames offered to the glasses equal those built from the same pure guidance helpers."
+    },
     "tests/FirmwareExportTests.m": {
       "status": "run",
       "group": "firmware-export",

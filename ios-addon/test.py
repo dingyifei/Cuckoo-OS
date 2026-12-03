@@ -418,6 +418,8 @@ test('tmg6-navigation',['NativeNavigation.m','nav_runtime.c','tests/TMG6Navigati
 test('tmg6-route',['NavigationGuidance.m','RoadMap.m','nav_runtime.c','tests/TMG6RouteTests.m'])
 test('guidance',['NavigationGuidance.m','tests/NavigationGuidanceTests.m'])
 test('labels',['RoadMap.m','NavigationGuidance.m','RoadTiles.m','nav_runtime.c','tests/RoadMapLabelTests.m'],[],['-DTIO_MAPKIT_ENABLED=1'])
+# A trip belongs to the navigation service: it outlives the page and Turbo, ends only by End, arrival or lost location, offers the same frames, and nothing runs when idle.
+test('navigation-service',['tests/NavigationServiceTests.m','NavigationService.m','NavigationGuidance.m','RoadMap.m','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
 test('tiles',['RoadTiles.m','tests/RoadTilesTests.m'])
 test('rate',['NativeNavigation.m','nav_runtime.c','tests/PoseRateTests.m'],extra=['-Dcalloc=TNVTestCalloc'])
 test('tmg5-navigation',['NativeNavigation.m','nav_runtime.c','NavigationGuidance.m','tests/TMG5NavigationTests.m'],extra=['-Dcalloc=TNVTestCalloc'])

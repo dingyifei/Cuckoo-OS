@@ -1,0 +1,276 @@
+#import "NavigationService.h"
+#import "NavigationGuidance.h"
+#import "NativeNavigation.h"
+#import "TIOLanguage.h"
+#include <assert.h>
+#include <math.h>
+// MKPlacemark is deprecated on newer SDKs; the service still builds its map items with it.
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+// A trip belongs to TIONavigationService, not to the Navigation page. This drives the service through its seams on
+// macOS, with no UIKit, network or glasses: the page's calls (attach, appear, close) are made by hand, the glasses
+// session, clock, app state, screen and route search are fakes, and the location manager is a subclass that only
+// records. Built with -DTIO_MAPKIT_ENABLED=1 -DNSHomeDirectory=TIOTestHome.
+static NSString *Home;
+NSString *NSHomeDirectory(void){assert(Home.length);return Home;}   // test.py defines NSHomeDirectory=TIOTestHome for every linked source
+// NativeNavigationUI.m (UIKit) is not linked: record the lifecycle marks the service leaves at its moments.
+static NSMutableArray<NSString *> *Lifecycle;static NSMutableArray<NSNumber *> *ReplayPaused;
+void TNVLifecycle(NSString *event){[Lifecycle addObject:event];}
+void TNVReplayPaused(BOOL paused){[ReplayPaused addObject:@(paused)];}
+static NSString *FormatText(NSString *key){return TIOText(key);}
+
+@interface FakeLocator:CLLocationManager
+@property CLAuthorizationStatus status;
+@property BOOL updating;
+@property NSUInteger starts,requests;
+@end
+@implementation FakeLocator
+- (CLAuthorizationStatus)authorizationStatus{return self.status;}
+- (void)requestWhenInUseAuthorization{self.requests++;}
+- (void)startUpdatingLocation{self.updating=YES;self.starts++;}
+- (void)stopUpdatingLocation{self.updating=NO;}
+@end
+// MKRoute and MKRouteStep have no public initialisers with values: subclasses supply what GuideRoute reads.
+@interface FakeStep:MKRouteStep
+@property MKPolyline *line;
+@property NSString *text;
+@end
+@implementation FakeStep
+- (MKPolyline *)polyline{return self.line;}
+- (NSString *)instructions{return self.text;}
+- (CLLocationDistance)distance{return 100;}
+@end
+@interface FakeRoute:MKRoute
+@property MKPolyline *line;
+@property NSArray<MKRouteStep *> *list;
+@end
+@implementation FakeRoute
+- (MKPolyline *)polyline{return self.line;}
+- (NSArray<MKRouteStep *> *)steps{return self.list;}
+- (NSTimeInterval)expectedTravelTime{return 1000;}
+- (CLLocationDistance)distance{return 1400;}
+@end
+static FakeRoute *Route(const double (*points)[2],NSUInteger count,NSArray<NSString *> *instructions){
+    CLLocationCoordinate2D c[8];NSMutableArray *steps=[NSMutableArray new];for(NSUInteger i=0;i<count;i++)c[i]=CLLocationCoordinate2DMake(points[i][0],points[i][1]);
+    for(NSUInteger i=0;i<count;i++){FakeStep *s=[FakeStep new];CLLocationCoordinate2D two[2]={c[i],c[MIN(i+1,count-1)]};s.line=[MKPolyline polylineWithCoordinates:two count:2];s.text=instructions[i];[steps addObject:s];}
+    FakeRoute *r=[FakeRoute new];r.line=[MKPolyline polylineWithCoordinates:c count:count];r.list=steps;return r;
+}
+static const double Trip[4][2]={{37.7955,-122.3937},{37.7990,-122.3996},{37.8008,-122.4040},{37.8024,-122.4058}};
+static FakeRoute *TripRoute(void){return Route(Trip,4,@[@"Head northwest on The Embarcadero",@"Turn left onto Battery Street",@"Turn right onto Filbert Street",@"Arrive at Coit Tower"]);}
+static const double Detour[2][2]={{37.8055,-122.3937},{37.8024,-122.4058}};
+static FakeRoute *DetourRoute(void){return Route(Detour,2,@[@"Head west on Bay Street",@"Arrive at Coit Tower"]);}
+static CLLocation *Fix(double lat,double lon,double accuracy,double course,double speed){
+    return [[CLLocation alloc]initWithCoordinate:CLLocationCoordinate2DMake(lat,lon) altitude:0 horizontalAccuracy:accuracy verticalAccuracy:-1 course:course speed:speed timestamp:NSDate.date];
+}
+
+// The world the service sees.
+@interface World:NSObject
+@property NSTimeInterval now;
+@property NSString *app;
+@property BOOL idle,accept,active;
+@property NSMutableArray<NSDictionary *> *starts,*offers;
+@property NSUInteger stops,pumps,opens;
+@property NSMutableArray<MKDirectionsRequest *> *requests;
+@property NSMutableArray *answers;   // route searches not yet answered: MapKit answers later, on the main queue
+@property FakeLocator *locator;
+@end
+@implementation World
+- (instancetype)init{if((self=[super init])){_now=1000;_app=@"active";_accept=YES;_starts=[NSMutableArray new];_offers=[NSMutableArray new];_requests=[NSMutableArray new];_answers=[NSMutableArray new];_locator=[FakeLocator new];}return self;}
+- (TIONavigationSeams *)seams{
+    TIONavigationSeams *s=[TIONavigationSeams new];World *w=self;
+    s.glassesStart=^BOOL(NSDictionary *frame){[w.starts addObject:frame];w.active=w.accept;return w.accept;};
+    s.glassesOffer=^(NSDictionary *frame){[w.offers addObject:frame];};
+    s.glassesPump=^{w.pumps++;};
+    s.glassesStop=^{w.stops++;w.active=NO;};
+    s.glassesStatus=^NSDictionary *{return @{@"active":@(w.active),@"busy":@NO,@"failed":@NO};};
+    s.captionsStatus=^NSDictionary *{return @{@"phase":@"idle"};};
+    s.clock=^NSTimeInterval{return w.now;};
+    s.appState=^NSString *{return w.app;};
+    s.backgroundLocation=^BOOL{return NO;};
+    s.idleTimerDisabled=^BOOL{return w.idle;};
+    s.setIdleTimerDisabled=^(BOOL disabled){w.idle=disabled;};
+    s.directions=^(MKDirectionsRequest *request,void(^done)(MKRoute *,NSError *)){[w.requests addObject:request];[w.answers addObject:[done copy]];};
+    s.openMaps=^BOOL(NSArray *items,NSDictionary *options){w.opens++;return YES;};
+    s.locator=w.locator;
+    return s;
+}
+- (void)answer:(MKRoute *)route{assert(self.answers.count);void(^done)(MKRoute *,NSError *)=self.answers.firstObject;[self.answers removeObjectAtIndex:0];done(route,nil);}
+@end
+
+// What a page would be told.
+@interface Page:NSObject<TIONavigationServiceDelegate>
+@property NSUInteger changes,ticks,moves,firstFixes;
+@property NSMutableArray<NSNumber *> *routes;
+@property BOOL shows;
+@end
+@implementation Page
+- (instancetype)init{if((self=[super init]))_routes=[NSMutableArray new];return self;}
+- (void)navigationServiceChanged:(TIONavigationService *)service{self.changes++;}
+- (void)navigationServiceTicked:(TIONavigationService *)service{self.ticks++;}
+- (void)navigationService:(TIONavigationService *)service simulatedTo:(CLLocationCoordinate2D)position{self.moves++;}
+- (void)navigationService:(TIONavigationService *)service foundRoute:(BOOL)reroute{[self.routes addObject:@(reroute)];}
+- (void)navigationServiceFirstFix:(TIONavigationService *)service{self.firstFixes++;}
+- (void)navigationService:(TIONavigationService *)service showsUserLocation:(BOOL)shows{self.shows=shows;}
+@end
+
+static void Spin(NSTimeInterval seconds){NSDate *until=[NSDate dateWithTimeIntervalSinceNow:seconds];while(until.timeIntervalSinceNow>0)CFRunLoopRunInMode(kCFRunLoopDefaultMode,until.timeIntervalSinceNow,false);}
+static double Elapsed(TIONavigationService *s){return [[s valueForKey:@"simElapsed"] doubleValue];}
+
+// The frame -updateAt: builds for these inputs, written out again from the pure helpers it calls (NavigationGuidance
+// and TNVNormalizeCoordinates). The road map is off, so TIORoadMap returns the frame unchanged. *hint is the snap step
+// the service carries between frames. observedAt (wall time) is checked against the clock separately.
+static NSDictionary *Expected(TIOGuideRoute *guide,NSInteger *hint,double lat,double lon,double course,double speed,NSTimeInterval locationAt,BOOL simulated,BOOL simDone,BOOL rerouting,NSString *destination){
+    TIOGuideSnapResult s=TIOGuideSnap(guide,lat,lon,*hint);if(s.offRoute<=TIOGuideOffRouteMeters)*hint=s.step;
+    BOOL arrive=TIOGuideArrived(guide,s,lat,lon)||(simulated&&simDone);
+    TIOGuideProgressResult p=TIOGuideProgress(guide,s);NSInteger icon=arrive?TIOGuideIconArrive:rerouting?TIOGuideIconUnknown:TIOGuideIcon(guide,s.step);
+    NSString *turn=rerouting&&!arrive?@"Rerouting…":TIOGuideTurnText(icon);
+    NSString *road=icon==TIOGuideIconArrive?(destination?:@""):rerouting?@"":TIOGuideManeuverRoad(guide,s.step);
+    BOOL matched=s.offRoute<=15;double plat=matched?s.lat:lat,plon=matched?s.lon:lon;
+    NSArray *ahead=TIOGuideUpcoming(guide,s,512);
+    NSMutableDictionary *f=[@{@"phase":@"navigating",@"icon":@(icon),@"meters":@(arrive?0:TIOGuideRoundMeters(p.toManeuver)),@"turn":turn,@"road":road,@"remainingMeters":@(arrive?0:TIOGuideRoundMeters(p.remainingMeters)),
+        @"remainingSeconds":@(arrive?0:60*(long)ceil(p.remainingSeconds/60)),@"simulated":@(simulated),@"segment":@(s.step),@"tnrSource":simulated?@"mapkit-simulation":@"mapkit-realtime"} mutableCopy];
+    [f addEntriesFromDictionary:TNVNormalizeCoordinates(ahead)];
+    f[@"navSpeed"]=@(isfinite(speed)&&speed>=0?speed:0);f[@"tnrLocation"]=@[@(plat),@(plon)];f[@"tnrLocationAt"]=@(locationAt);f[@"navHeading"]=@((unsigned)lround(TIOGuideHeading(course,speed,s.bearing))%360);
+    f[@"tnrCurrentRoad"]=s.step>0?TIOGuideFullRoadName(guide.steps[s.step-1].instructions):(guide.initialRoad?:@"");
+    f[@"tnrNextRoad"]=TIOGuideFullRoadName(guide.steps[s.step].instructions);
+    f[@"tnrRoute"]=guide.points;f[@"tnrRouteStart"]=@(s.segment);
+    return f;
+}
+// Every key equal; observedAt inside the wall-clock window; tnrLocationAt within slack for a live fix (its age is read twice).
+static void SameFrame(NSDictionary *got,NSDictionary *want,NSTimeInterval wallBefore,NSTimeInterval wallAfter,double slack){
+    NSMutableDictionary *g=[got mutableCopy],*w=[want mutableCopy];double observed=[g[@"observedAt"] doubleValue];
+    assert(observed>=wallBefore&&observed<=wallAfter);[g removeObjectForKey:@"observedAt"];
+    if(slack>0){assert(fabs([g[@"tnrLocationAt"] doubleValue]-[w[@"tnrLocationAt"] doubleValue])<=slack);[g removeObjectForKey:@"tnrLocationAt"];[w removeObjectForKey:@"tnrLocationAt"];}
+    NSMutableSet *keys=[NSMutableSet setWithArray:g.allKeys];[keys addObjectsFromArray:w.allKeys];
+    for(NSString *k in keys)if(![g[k] isEqual:w[k]]){fprintf(stderr,"frame key %s: offered %s, expected %s\n",k.UTF8String,[g[k] description].UTF8String,[w[k] description].UTF8String);abort();}
+}
+static MKMapItem *Destination(void){return [[MKMapItem alloc]initWithPlacemark:[[MKPlacemark alloc]initWithCoordinate:CLLocationCoordinate2DMake(Trip[3][0],Trip[3][1])]];}
+static CLLocationCoordinate2D Start(void){return CLLocationCoordinate2DMake(Trip[0][0],Trip[0][1]);}
+// The page plans the trip: destination, simulation start, route search answered.
+static void Plan(TIONavigationService *s,World *w,NSInteger mode){
+    [s setDestination:Destination() name:@"Coit Tower"];[s setSimulationStart:Start()];[s planFrom:Start() mode:mode];
+    assert(s.planning&&[s.note isEqual:TIOText(@"nav.note.finding")]);[w answer:TripRoute()];assert(!s.planning&&s.guide&&!s.note);
+}
+
+int main(void){@autoreleasepool{
+    Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:NO attributes:nil error:nil]);
+    Lifecycle=[NSMutableArray new];ReplayPaused=[NSMutableArray new];
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{@"TurboMapKitNearbyRoadsV3":@NO} forName:NSArgumentDomain]; // roads off, nothing written
+    World *w=[World new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;
+    TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];Page *page=[Page new];
+    Spin(0.1); // CoreLocation may report the authorization once the delegate is set; with no page and no trip it starts nothing
+    assert(w.locator.delegate==s);
+
+    // No trip and no page: no tick, no location updates, the screen left alone.
+    assert(!s.ticking&&!w.locator.updating&&!w.idle&&!s.navigating);
+    // A page opens and closes with no trip: it runs only while on screen, never holds the screen, sends no STOP.
+    [s attachPage:page];[s pageWillAppear:page];assert(s.ticking&&w.locator.updating&&page.shows&&!w.idle);
+    [s pageClosed];assert(!s.ticking&&!w.locator.updating&&!w.idle&&w.stops==0&&!s.delegate&&[Lifecycle.lastObject isEqual:@"mapkit-panel-closed"]);
+
+    // Plan and start a simulated trip on the page. The route search runs in the service, in the page's mode.
+    [s attachPage:page];[s pageWillAppear:page];
+    [s locationManager:w.locator didUpdateLocations:@[Fix(Trip[0][0],Trip[0][1],5,0,0)]];assert(page.firstFixes==1&&s.fix);
+    Plan(s,w,ModeWalk);assert(w.requests.lastObject.transportType==MKDirectionsTransportTypeWalking&&[page.routes isEqual:@[@NO]]);
+    // GuideRoute read the steps' polylines (MapKit keeps them as map points, so coordinates come back to within 1e-9);
+    // the zero-length arrival step carries no geometry and is left out.
+    NSArray *first=s.guide.points.firstObject;assert(s.guide.steps.count==3&&s.guide.points.count==4&&[s.guide.steps[1].instructions isEqual:@"Turn left onto Battery Street"]);
+    assert(fabs([first[0] doubleValue]-Trip[0][0])<1e-9&&fabs([first[1] doubleValue]-Trip[0][1])<1e-9);
+    [s startSimulated:YES mode:ModeWalk];
+    assert(s.navigating&&s.simulated&&s.mode==ModeWalk&&s.ticking&&w.idle&&[s.note isEqual:TIOText(@"nav.note.keepUnlocked")]); // the page shows the trip: the screen stays on
+
+    // Frames: what reaches the glasses is what the pure helpers give for the same route and positions.
+    NSInteger hint=0;NSTimeInterval before,after;
+    w.now+=0.3;before=NSDate.date.timeIntervalSince1970;[s tick];after=NSDate.date.timeIntervalSince1970;
+    assert(w.starts.count==1&&w.offers.count==0&&page.moves==1&&s.hasSimPosition);
+    TIOGuidePose pose=TIOGuideSimulate(s.guide,Elapsed(s),1.4);
+    SameFrame(w.starts[0],Expected(s.guide,&hint,pose.lat,pose.lon,pose.heading,1.4,w.now,YES,pose.done,NO,@"Coit Tower"),before,after,0);
+    assert([s.display isEqual:w.starts[0]]&&s.simPosition.latitude==pose.lat&&s.simPosition.longitude==pose.lon);
+    w.now+=0.1;[s tick];assert(w.offers.count==0); // a new frame every 0.2 s
+    w.now+=0.15;before=NSDate.date.timeIntervalSince1970;[s tick];after=NSDate.date.timeIntervalSince1970;assert(w.offers.count==1);
+    pose=TIOGuideSimulate(s.guide,Elapsed(s),1.4);
+    SameFrame(w.offers[0],Expected(s.guide,&hint,pose.lat,pose.lon,pose.heading,1.4,w.now,YES,pose.done,NO,@"Coit Tower"),before,after,0);
+    w.now+=550;before=NSDate.date.timeIntervalSince1970;[s tick];after=NSDate.date.timeIntervalSince1970;assert(w.offers.count==2); // about 770 m along: the second step
+    pose=TIOGuideSimulate(s.guide,Elapsed(s),1.4);assert(!pose.done);
+    SameFrame(w.offers[1],Expected(s.guide,&hint,pose.lat,pose.lon,pose.heading,1.4,w.now,YES,pose.done,NO,@"Coit Tower"),before,after,0);
+    assert([w.offers[1][@"segment"] integerValue]>0);
+
+    // The page closes, then Turbo closes: still navigating, no STOP, the tick still runs, the screen is given back.
+    [s pageClosed];assert(s.navigating&&s.ticking&&w.locator.updating&&!w.idle&&w.stops==0);
+    [NSNotificationCenter.defaultCenter postNotificationName:@"TIOResearchClosed" object:nil];
+    NSUInteger pumps=w.pumps,ticks=page.ticks;Spin(0.35);
+    assert(s.navigating&&w.stops==0&&w.pumps>pumps&&page.ticks==ticks); // the timer ticks with no page attached
+    // Opening Navigation during the trip shows that trip: nothing is forgotten, and the screen is held again.
+    [s attachPage:page];assert(s.navigating&&[s.destinationName isEqual:@"Coit Tower"]&&s.guide&&s.route&&s.hasSimStart&&s.display);
+    [s pageWillAppear:page];assert(w.idle&&s.delegate==page);
+
+    // Resign active, background, active: the trip survives and the simulation clock does not jump across the pause.
+    double elapsed=Elapsed(s);
+    [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationWillResignActiveNotification" object:nil];assert([ReplayPaused isEqual:@[@YES]]);
+    [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationDidEnterBackgroundNotification" object:nil];assert(s.inBackground&&[Lifecycle.lastObject isEqual:@"mapkit-background"]);
+    w.now+=600;[s tick];assert(Elapsed(s)==elapsed&&s.navigating);
+    [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];
+    assert([ReplayPaused isEqual:(@[@YES,@NO])]&&!s.inBackground&&[Lifecycle.lastObject isEqual:@"mapkit-foreground"]);
+    w.now+=0.25;[s tick];assert(fabs(Elapsed(s)-(elapsed+0.25))<1e-9&&s.navigating);
+
+    // End from outside the page: exactly one STOP, idle, nothing left running, the trace saved.
+    [s pageClosed];assert(s.navigating&&!w.idle);
+    [s endTrip];
+    assert(w.stops==1&&!s.navigating&&!s.ticking&&!w.locator.updating&&!w.idle&&[s.note isEqual:TIOText(@"nav.note.ended")]);
+    NSDictionary *trace=[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:[Home stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/mapkit-navigation-trace.json"]] options:0 error:nil];
+    assert([[trace[@"events"] firstObject][@"event"] isEqual:@"start-simulation"]&&[[trace[@"events"] lastObject][@"event"] isEqual:@"stop"]);
+    // A new page after a trip that ended away from it starts empty, as a page always did.
+    [s attachPage:page];assert(!s.destination&&!s.guide&&!s.fix&&!s.note&&!s.hasSimStart);
+
+    // Arrival ends the trip by itself, 3 s after the arrival frame, with no page on screen.
+    [s pageWillAppear:page];Plan(s,w,ModeWalk);[s startSimulated:YES mode:ModeWalk];
+    w.now+=0.3;[s tick];assert(w.starts.count==2);
+    [s pageClosed];NSUInteger offers=w.offers.count;
+    w.now+=5000;[s tick];
+    assert(s.arrived&&s.navigating&&w.offers.count==offers+1&&[w.offers.lastObject[@"icon"] isEqual:@(TIOGuideIconArrive)]&&[w.offers.lastObject[@"meters"] isEqual:@0]);
+    NSString *arrived=[NSString stringWithFormat:FormatText(@"nav.note.arrived"),@"Coit Tower"];assert([s.note isEqual:arrived]);
+    Spin(2.5);assert(s.navigating&&w.stops==1);
+    Spin(1.0);assert(!s.navigating&&w.stops==2&&[s.note isEqual:arrived]&&!s.ticking&&!w.locator.updating&&!w.idle);
+
+    // The glasses refuse to start: the phone keeps navigating, and the alert waits for the page instead of showing.
+    [s attachPage:page];[s pageWillAppear:page];Plan(s,w,ModeWalk);w.accept=NO;
+    [s startSimulated:YES mode:ModeWalk];w.now+=0.3;[s tick];
+    assert(w.starts.count==3&&s.navigating&&s.glassesTried);
+    assert([[s takePendingAlert] isEqual:(@[TIOText(@"nav.alert.glasses.title"),TIOText(@"nav.alert.glasses.message")])]&&![s takePendingAlert]);
+    [s endTrip];assert(w.stops==3&&!s.navigating&&s.ticking); // the page is still on screen
+    [s pageClosed];assert(!s.ticking&&!w.locator.updating);
+    w.accept=YES;
+
+    // A live trip: fixes drive the frames, rerouting runs in the trip's mode, and losing location access ends it.
+    [s attachPage:page];[s pageWillAppear:page];
+    [s locationManager:w.locator didUpdateLocations:@[Fix(Trip[0][0],Trip[0][1],5,0,0)]];assert(page.firstFixes==2);
+    Plan(s,w,ModeDrive);assert(w.requests.lastObject.transportType==MKDirectionsTransportTypeAutomobile);
+    [s startSimulated:NO mode:ModeDrive];
+    assert(s.navigating&&!s.simulated&&w.locator.activityType==CLActivityTypeAutomotiveNavigation&&w.locator.desiredAccuracy==kCLLocationAccuracyBestForNavigation&&w.idle);
+    hint=0;double lat=Trip[0][0]+.3*(Trip[1][0]-Trip[0][0]),lon=Trip[0][1]+.3*(Trip[1][1]-Trip[0][1]);
+    w.now+=1;CLLocation *fix=Fix(lat,lon,5,300,10);before=NSDate.date.timeIntervalSince1970;[s locationManager:w.locator didUpdateLocations:@[fix]];after=NSDate.date.timeIntervalSince1970;
+    assert(w.starts.count==4);
+    SameFrame(w.starts.lastObject,Expected(s.guide,&hint,lat,lon,300,10,w.now-MAX(0,-fix.timestamp.timeIntervalSinceNow),NO,NO,NO,@"Coit Tower"),before,after,0.5);
+    // Weak signal: a poor fix still gives a frame; after 5 s of them a note and no frames; a good fix clears the note.
+    offers=w.offers.count;w.now+=1;fix=Fix(lat,lon,60,300,10);before=NSDate.date.timeIntervalSince1970;[s locationManager:w.locator didUpdateLocations:@[fix]];after=NSDate.date.timeIntervalSince1970;
+    assert(w.offers.count==offers+1);SameFrame(w.offers.lastObject,Expected(s.guide,&hint,lat,lon,300,10,w.now-MAX(0,-fix.timestamp.timeIntervalSinceNow),NO,NO,NO,@"Coit Tower"),before,after,0.5);
+    w.now+=6;[s locationManager:w.locator didUpdateLocations:@[Fix(lat,lon,60,300,10)]];assert(w.offers.count==offers+1&&[s.note isEqual:TIOText(@"nav.note.weak")]);
+    w.now+=1;fix=Fix(lat,lon,5,300,10);before=NSDate.date.timeIntervalSince1970;[s locationManager:w.locator didUpdateLocations:@[fix]];after=NSDate.date.timeIntervalSince1970;
+    assert(!s.note&&w.offers.count==offers+2);SameFrame(w.offers.lastObject,Expected(s.guide,&hint,lat,lon,300,10,w.now-MAX(0,-fix.timestamp.timeIntervalSinceNow),NO,NO,NO,@"Coit Tower"),before,after,0.5);
+    // Three fixes well off the route: the third starts a reroute, and its frame says so.
+    double far=Detour[0][0];
+    for(int i=0;i<3;i++){w.now+=1;fix=Fix(far,Detour[0][1],5,0,10);before=NSDate.date.timeIntervalSince1970;[s locationManager:w.locator didUpdateLocations:@[fix]];after=NSDate.date.timeIntervalSince1970;
+        SameFrame(w.offers.lastObject,Expected(s.guide,&hint,far,Detour[0][1],0,10,w.now-MAX(0,-fix.timestamp.timeIntervalSinceNow),NO,NO,i==2,@"Coit Tower"),before,after,0.5);}
+    assert(s.rerouting&&[s.note isEqual:TIOText(@"nav.note.offRoute")]&&[w.offers.lastObject[@"turn"] isEqual:@"Rerouting…"]);
+    assert(w.requests.lastObject.transportType==MKDirectionsTransportTypeAutomobile&&fabs(w.requests.lastObject.source.placemark.coordinate.latitude-far)<1e-9);
+    [w answer:DetourRoute()];
+    assert(!s.rerouting&&[s.note isEqual:TIOText(@"nav.note.newRoute")]&&s.guide.steps.count==1&&s.guide.points.count==2&&[page.routes.lastObject isEqual:@YES]&&s.navigating);
+    // Location access revoked during the live trip ends it with the existing note.
+    w.locator.status=kCLAuthorizationStatusDenied;[s locationManagerDidChangeAuthorization:w.locator];
+    assert(!s.navigating&&w.stops==4&&[s.note isEqual:TIOText(@"nav.note.locationOff")]&&!page.shows&&!w.idle);
+    [s pageClosed];assert(!s.ticking&&!w.locator.updating&&!w.idle);
+    // With no page and no trip, location access coming back starts nothing.
+    w.locator.status=kCLAuthorizationStatusAuthorizedAlways;NSUInteger starts=w.locator.starts;[s locationManagerDidChangeAuthorization:w.locator];
+    assert(!w.locator.updating&&w.locator.starts==starts&&!s.ticking);
+
+    assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
+    puts("PASS navigation service: trips outlive the page and Turbo, end only by End, arrival or lost location; frames unchanged; nothing runs when idle");
+}return 0;}

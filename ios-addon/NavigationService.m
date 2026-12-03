@@ -1,0 +1,334 @@
+#import "NavigationService.h"
+#import "TIOLanguage.h"
+#import "RoadMap.h"
+#import "NativeNavigation.h"
+#import "NativeNavigationUI.h"
+#import "NavigationSubtitleHUD.h"
+#if TARGET_OS_IPHONE
+#import <UIKit/UIKit.h>
+#import "DisplayPhoneUI.h"
+#else
+// The macOS host test has no UIKit; it posts the names UIKit uses. macOS has no when-in-use authorization, so the
+// host build gives the name iOS's value.
+static NSString *const UIApplicationWillResignActiveNotification=@"UIApplicationWillResignActiveNotification";
+static NSString *const UIApplicationDidBecomeActiveNotification=@"UIApplicationDidBecomeActiveNotification";
+static NSString *const UIApplicationDidEnterBackgroundNotification=@"UIApplicationDidEnterBackgroundNotification";
+#define kCLAuthorizationStatusAuthorizedWhenInUse ((CLAuthorizationStatus)4)
+#endif
+#include <math.h>
+// MKPlacemark is deprecated on newer SDKs but is the iOS 16 way to build a map item.
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+
+static NSString *const RoadsKey=@"TurboMapKitNearbyRoadsV3"; // V3: route corridor saved on the phone for dead zones; asks again
+static double SimSpeed(NSInteger mode){return mode==ModeDrive?11:mode==ModeCycle?4.5:1.4;}
+static MKDirectionsTransportType Transport(NSInteger mode){return mode==ModeDrive?MKDirectionsTransportTypeAutomobile:mode==ModeCycle?MKDirectionsTransportTypeCycling:MKDirectionsTransportTypeWalking;}
+// TIOText with a printf template: a plain wrapper keeps clang from treating the key as the format.
+static NSString *FormatText(NSString *key){return TIOText(key);}
+static NSString *GlassesBusy(TIONavigationSeams *seams){
+    if(![seams.captionsStatus()[@"phase"] isEqual:@"idle"])return TIOText(@"nav.busy.captions");
+    return nil;
+}
+static NSArray *Coordinates(MKPolyline *line){
+    NSUInteger n=line.pointCount;if(!n||n>200000)return @[];CLLocationCoordinate2D *c=calloc(n,sizeof *c);if(!c)return @[];
+    [line getCoordinates:c range:NSMakeRange(0,n)];NSMutableArray *out=[NSMutableArray arrayWithCapacity:n];
+    for(NSUInteger i=0;i<n;i++)[out addObject:@[@(c[i].latitude),@(c[i].longitude)]];free(c);return out;
+}
+static TIOGuideRoute *GuideRoute(MKRoute *route){
+    NSMutableArray *steps=[NSMutableArray new];
+    for(MKRouteStep *s in route.steps){NSArray *points=Coordinates(s.polyline);if(points.count)[steps addObject:[TIOGuideStep stepWithPoints:points instructions:s.instructions]];}
+    return [TIOGuideRoute routeWithSteps:steps expectedSeconds:route.expectedTravelTime];
+}
+
+@implementation TIONavigationSeams
++ (instancetype)appSeams{
+    TIONavigationSeams *s=[self new];
+    s.clock=^NSTimeInterval{return NSProcessInfo.processInfo.systemUptime;};
+    s.directions=^(MKDirectionsRequest *request,void(^done)(MKRoute *,NSError *)){
+        [[[MKDirections alloc]initWithRequest:request] calculateDirectionsWithCompletionHandler:^(MKDirectionsResponse *response,NSError *error){done(response.routes.firstObject,error);}];
+    };
+    s.openMaps=^BOOL(NSArray<MKMapItem *> *items,NSDictionary *options){return [MKMapItem openMapsWithItems:items launchOptions:options];};
+    s.locator=[CLLocationManager new];
+#if TARGET_OS_IPHONE
+    s.glassesStart=^BOOL(NSDictionary *frame){return TDPPhoneNavigationStart(frame);};
+    s.glassesOffer=^(NSDictionary *frame){TDPPhoneNavigationOffer(frame);};
+    s.glassesPump=^{TDPPhoneNavigationPump();};
+    s.glassesStop=^{TDPPhoneNavigationStop();};
+    s.glassesStatus=^NSDictionary *{return TDPPhoneNavigationStatus();};
+    s.captionsStatus=^NSDictionary *{return TIOSubtitleNavigationStatus();};
+    s.appState=^NSString *{switch(UIApplication.sharedApplication.applicationState){case UIApplicationStateActive:return @"active";case UIApplicationStateInactive:return @"inactive";default:return @"background";}};
+    // The host app is expected to declare the location background mode; check rather than assume, since
+    // enabling background updates without it raises an exception.
+    s.backgroundLocation=^BOOL{id m=[NSBundle.mainBundle objectForInfoDictionaryKey:@"UIBackgroundModes"];return [m isKindOfClass:NSArray.class]&&[m containsObject:@"location"];};
+    s.idleTimerDisabled=^BOOL{return UIApplication.sharedApplication.idleTimerDisabled;};
+    s.setIdleTimerDisabled=^(BOOL disabled){UIApplication.sharedApplication.idleTimerDisabled=disabled;};
+#endif
+    return s;
+}
+@end
+
+@interface TIONavigationService()
+@property(nonatomic,readwrite) MKMapItem *destination;
+@property(nonatomic,readwrite,copy) NSString *destinationName;
+@property(nonatomic,readwrite) CLLocationCoordinate2D simStart,simPosition;
+@property(nonatomic,readwrite) BOOL hasSimStart,hasSimPosition;
+@property(nonatomic,readwrite) MKRoute *route;
+@property(nonatomic,readwrite) TIOGuideRoute *guide;
+@property(nonatomic,readwrite) CLLocation *fix;
+@property(nonatomic,readwrite) BOOL planning,navigating,simulated,rerouting,arrived,glassesTried,inBackground;
+@property(nonatomic,readwrite) NSInteger mode;
+@property(nonatomic,readwrite) NSDictionary *display;
+@property BOOL weak,simPaused,glassesStarted;
+@property NSUInteger generation;
+@property NSInteger snapStep;
+@property TIOGuideRerouteState reroute;
+@property NSTimeInterval simElapsed,simLastTick,lastOffer,firstFrameAt,weakSince;
+@property TIORoadMap *roadMap;
+@property NSTimer *timer;
+@property CLLocationManager *locator;
+@property BOOL idleBefore,openMapsPending;
+@property NSTimeInterval openMapsAt,lastTrace,lastTraceSave;
+@property NSUInteger offers,fixes;
+@property NSMutableArray *trace;
+// Who is looking: the page on screen keeps the tick and location running and, during a trip, the screen on.
+@property BOOL pageVisible,holdingScreen;
+@property NSArray<NSString *> *pendingAlert;
+@end
+
+@implementation TIONavigationService
++ (instancetype)shared{
+    NSAssert(NSThread.isMainThread,@"main only");static TIONavigationService *service;static dispatch_once_t once;
+    dispatch_once(&once,^{service=[[TIONavigationService alloc]initWithSeams:[TIONavigationSeams appSeams]];});return service;
+}
+- (instancetype)initWithSeams:(TIONavigationSeams *)seams{
+    if(!(self=[super init]))return nil;_seams=seams;
+    self.roadMap=[[TIORoadMap alloc]initWithWGS84ToMap:^NSArray *(double lat,double lon){return @[@(lat),@(lon)];}];
+    self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.reroute=TIOGuideRerouteInitial();
+    self.locator=seams.locator;self.locator.delegate=self;self.locator.desiredAccuracy=kCLLocationAccuracyBest;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(resignActive) name:UIApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(becomeActive) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(enterBackground) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    return self;
+}
+- (void)dealloc{[self.timer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];}
+- (void)changed{[self.delegate navigationServiceChanged:self];}
+// The service never presents anything: what would have been an alert waits here until the page is on screen.
+- (void)leaveAlert:(NSString *)title message:(NSString *)message{self.pendingAlert=@[title,message];[self changed];}
+- (NSArray<NSString *> *)takePendingAlert{NSArray *alert=self.pendingAlert;self.pendingAlert=nil;return alert;}
+- (BOOL)ticking{return self.timer.valid;}
+- (BOOL)roadsEnabled{return self.roadMap.enabled;}
+- (NSDictionary *)roadCoverage{return self.roadMap.coverageStatus;}
+- (NSDictionary *)glassesStatus{return self.seams.glassesStatus();}
+
+#pragma mark Page
+- (void)attachPage:(id<TIONavigationServiceDelegate>)page{self.delegate=page;if(!self.navigating)[self forgetPlan];}
+- (void)pageWillAppear:(id<TIONavigationServiceDelegate>)page{self.delegate=page;self.pageVisible=YES;[self settle];[self startLocating];}
+- (void)pageClosed{
+    // Leaving the page or closing Turbo does not end a trip: the trip keeps its tick and location updates here.
+    TNVLifecycle(@"mapkit-panel-closed");self.pageVisible=NO;self.delegate=nil;
+    if(!self.navigating){[self.roadMap reset];[self.roadMap forgetSavedRoads];[self forgetPlan];}
+    [self settle];
+}
+// What a new page started from when it held the trip itself: no destination, route, fix or notes.
+- (void)forgetPlan{
+    self.generation++;self.planning=NO;self.rerouting=NO;self.destination=nil;self.destinationName=nil;self.route=nil;self.guide=nil;self.hasSimStart=NO;
+    self.fix=nil;self.note=nil;self.display=nil;self.inBackground=NO;self.openMapsPending=NO;self.pendingAlert=nil;
+    self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.reroute=TIOGuideRerouteInitial();
+}
+// Resources follow need: the tick and location updates run while the page is on screen or a trip runs, and
+// nothing runs when neither is true. The screen is kept on only while the page shows a running trip.
+- (void)settle{
+    BOOL want=self.pageVisible||self.navigating;
+    if(want&&!self.timer){__weak typeof(self) weak=self;self.timer=[NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *t){[weak tick];}];[NSRunLoop.mainRunLoop addTimer:self.timer forMode:NSRunLoopCommonModes];}
+    if(!want){[self.timer invalidate];self.timer=nil;[self.locator stopUpdatingLocation];}
+    BOOL hold=self.navigating&&self.pageVisible;
+    if(hold!=self.holdingScreen){self.holdingScreen=hold;if(hold){self.idleBefore=self.seams.idleTimerDisabled();self.seams.setIdleTimerDisabled(YES);}else self.seams.setIdleTimerDisabled(self.idleBefore);}
+}
+
+#pragma mark Location
+- (void)startLocating{
+    CLAuthorizationStatus s=self.locator.authorizationStatus;
+    if(s==kCLAuthorizationStatusNotDetermined){[self.locator requestWhenInUseAuthorization];return;}
+    if(s==kCLAuthorizationStatusAuthorizedWhenInUse||s==kCLAuthorizationStatusAuthorizedAlways){[self.delegate navigationService:self showsUserLocation:YES];[self.locator startUpdatingLocation];}
+}
+- (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager{
+    CLAuthorizationStatus s=manager.authorizationStatus;BOOL ok=s==kCLAuthorizationStatusAuthorizedWhenInUse||s==kCLAuthorizationStatusAuthorizedAlways;
+    if(ok){if(self.pageVisible||self.navigating)[self startLocating];} // with no page and no trip nothing runs
+    else if(s!=kCLAuthorizationStatusNotDetermined){[self.delegate navigationService:self showsUserLocation:NO];if(self.navigating&&!self.simulated)[self stopNavigation:TIOText(@"nav.note.locationOff")];}
+}
+- (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations{
+    CLLocation *l=locations.lastObject;if(!l||l.horizontalAccuracy<0||fabs(l.timestamp.timeIntervalSinceNow)>4)return;
+    BOOL centerFirst=!self.fix;self.fix=l;
+    if(centerFirst)[self.delegate navigationServiceFirstFix:self]; // the page centers the map, or plans a destination chosen before the first fix
+    if(!self.navigating||self.simulated||self.arrived)return;
+    NSTimeInterval now=self.seams.clock();
+    if(l.horizontalAccuracy>50){if(!self.weakSince)self.weakSince=now;if(now-self.weakSince>5&&!self.weak){self.weak=YES;self.note=TIOText(@"nav.note.weak");[self changed];}}
+    else{self.weakSince=0;if(self.weak){self.weak=NO;self.note=nil;}}
+    if(self.weak||l.horizontalAccuracy>80)return;
+    self.fixes++;[self updateAt:l.coordinate.latitude lon:l.coordinate.longitude course:l.course speed:l.speed now:now];
+    self.seams.glassesPump(); // timers may be coalesced in the background; fixes keep the glasses fed
+}
+
+#pragma mark Destination
+- (void)setDestination:(MKMapItem *)item name:(NSString *)name{self.destination=item;self.destinationName=name;}
+- (void)setSimulationStart:(CLLocationCoordinate2D)start{self.simStart=start;self.hasSimStart=YES;}
+- (void)clearSimulationStart{self.hasSimStart=NO;}
+
+#pragma mark Routing
+- (void)planFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode{[self calculateFrom:from mode:mode reroute:NO];}
+- (void)calculateFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode reroute:(BOOL)reroute{
+    if(!self.destination)return;NSUInteger g=++self.generation;self.planning=!reroute;if(!reroute){self.route=nil;self.guide=nil;}
+    MKDirectionsRequest *r=[MKDirectionsRequest new];r.source=[[MKMapItem alloc]initWithPlacemark:[[MKPlacemark alloc]initWithCoordinate:from]];r.destination=self.destination;
+    r.transportType=Transport(mode);r.requestsAlternateRoutes=NO;
+    if(!reroute){self.note=TIOText(@"nav.note.finding");[self changed];}
+    self.seams.directions(r,^(MKRoute *route,NSError *error){
+        if(g!=self.generation)return;TIOGuideRoute *guide=route?GuideRoute(route):nil;
+        if(!guide){self.planning=NO;self.rerouting=NO;self.note=reroute?TIOText(@"nav.note.rerouteFail"):error.localizedDescription.length?[NSString stringWithFormat:FormatText(@"nav.note.noRouteWhy"),error.localizedDescription]:TIOText(@"nav.note.noRoute");[self changed];return;}
+        self.route=route;self.guide=guide;self.planning=NO;self.snapStep=0;
+        // Save the street map along the whole route now (often still on Wi-Fi); a reroute adds its new corridor.
+        if([NSUserDefaults.standardUserDefaults boolForKey:RoadsKey]){self.roadMap.allowNetwork=YES;if(!reroute&&!self.navigating)[self.roadMap forgetSavedRoads];[self.roadMap prefetchRoute:guide.points];}
+        if(reroute){self.rerouting=NO;self.note=TIOText(@"nav.note.newRoute");}
+        else self.note=nil;
+        [self.delegate navigationService:self foundRoute:reroute]; // the page draws the new line
+        [self changed];
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,45*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(g==self.generation&&(self.planning||self.rerouting)){self.planning=NO;self.rerouting=NO;self.note=TIOText(@"nav.note.timeout");[self changed];}});
+}
+
+#pragma mark Navigation
+- (void)startSimulated:(BOOL)sim mode:(NSInteger)mode{
+    if(self.navigating||!self.guide||self.planning)return;
+    if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}}
+    self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
+    self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
+    self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
+    self.locator.desiredAccuracy=kCLLocationAccuracyBestForNavigation;self.locator.distanceFilter=kCLDistanceFilterNone;
+    self.locator.activityType=self.mode==ModeDrive?CLActivityTypeAutomotiveNavigation:self.mode==ModeCycle?CLActivityTypeOtherNavigation:CLActivityTypeFitness;
+    // Keep running behind Apple Maps or the lock screen. Location updates keep the process alive,
+    // which also keeps the simulation timer and the glasses transport running.
+    if(self.seams.backgroundLocation()){self.locator.allowsBackgroundLocationUpdates=YES;self.locator.pausesLocationUpdatesAutomatically=NO;
+#if TARGET_OS_IPHONE
+        self.locator.showsBackgroundLocationIndicator=YES;
+#endif
+        [self.locator startUpdatingLocation];}
+    self.offers=0;self.fixes=0;self.trace=[NSMutableArray new];[self traceEvent:sim?@"start-simulation":@"start-live"];
+    self.note=!self.seams.backgroundLocation()?TIOText(@"nav.note.keepUnlocked"):sim?TIOText(@"nav.note.simulating"):TIOText(@"nav.note.navigating");
+    [self settle];[self changed]; // settle keeps the screen on while the page shows the trip
+}
+- (void)endTrip{[self stopNavigation:self.navigating?TIOText(@"nav.note.ended"):nil];}
+- (void)stopNavigation:(NSString *)message{
+    BOOL was=self.navigating;self.navigating=NO;self.generation++;self.rerouting=NO;self.weak=NO;self.simPaused=NO;
+    self.seams.glassesStop(); // also asks a failed session to send its one farewell STOP
+    self.glassesStarted=NO;self.glassesTried=NO;[self.roadMap reset];if(was)[self.roadMap forgetSavedRoads]; // a trip's route corridor is not kept after it ends
+    if(was){self.locator.desiredAccuracy=kCLLocationAccuracyBest;
+        if(self.seams.backgroundLocation()){self.locator.allowsBackgroundLocationUpdates=NO;self.locator.pausesLocationUpdatesAutomatically=YES;}
+        [self traceEvent:@"stop"];[self saveTrace];}
+    self.openMapsPending=NO;
+    if(message)self.note=message;[self settle];[self changed]; // settle gives the screen back and, with no page, stops the tick and location
+}
+- (void)resignActive{
+    if(!self.navigating)return;[self traceEvent:@"inactive"];
+    // Without the background mode the process will be suspended: pause cleanly instead.
+    if(self.simulated&&!self.seams.backgroundLocation()){self.simPaused=YES;TNVReplayPaused(YES);}
+}
+- (void)enterBackground{if(!self.navigating)return;self.inBackground=YES;TNVLifecycle(@"mapkit-background");[self traceEvent:@"background"];[self saveTrace];}
+- (void)becomeActive{
+    if(self.navigating){self.inBackground=NO;TNVLifecycle(@"mapkit-foreground");[self traceEvent:@"active"];}
+    if(self.simPaused){self.simPaused=NO;TNVReplayPaused(NO);}
+    self.simLastTick=self.seams.clock();
+}
+// The timer calls this 10 times a second; a host test drives it directly.
+- (void)tick{
+    self.seams.glassesPump();NSTimeInterval now=self.seams.clock();
+    if(self.navigating&&self.simulated&&!self.simPaused&&!self.arrived&&self.guide){
+        self.simElapsed+=MAX(0,now-self.simLastTick);self.simLastTick=now;
+        if(now-self.lastOffer>=0.2){TIOGuidePose p=TIOGuideSimulate(self.guide,self.simElapsed,SimSpeed(self.mode));self.simPosition=CLLocationCoordinate2DMake(p.lat,p.lon);self.hasSimPosition=YES;
+            [self.delegate navigationService:self simulatedTo:self.simPosition]; // the page moves its marker and follows it
+            [self updateAt:p.lat lon:p.lon course:p.heading speed:SimSpeed(self.mode) now:now];}
+    }
+    if(self.glassesStarted){NSDictionary *s=self.seams.glassesStatus();if([s[@"failed"] boolValue]||(![s[@"active"] boolValue]&&![s[@"busy"] boolValue])){self.glassesStarted=NO;if(self.navigating&&!self.arrived)self.note=TIOText(@"nav.note.lost");}}
+    if(self.openMapsPending&&(self.glassesStarted||(self.glassesTried&&!self.glassesStarted)||now-self.openMapsAt>8)){self.openMapsPending=NO;[self openAppleMaps];}
+    if(self.navigating&&now-self.lastTrace>=2)[self traceEvent:@"tick"];
+    if(self.navigating&&now-self.lastTraceSave>=5)[self saveTrace];
+    [self.delegate navigationServiceTicked:self]; // the page's map-saving progress and its redraw
+}
+- (void)updateAt:(double)lat lon:(double)lon course:(double)course speed:(double)speed now:(NSTimeInterval)now{
+    if(!self.navigating||self.arrived||!self.guide)return;self.lastOffer=now;
+    TIOGuideSnapResult s=TIOGuideSnap(self.guide,lat,lon,self.snapStep);
+    if(!self.simulated&&!self.rerouting&&TIOGuideShouldReroute(&_reroute,s.offRoute,now)){self.rerouting=YES;self.note=TIOText(@"nav.note.offRoute");[self calculateFrom:CLLocationCoordinate2DMake(lat,lon) mode:self.mode reroute:YES];}
+    if(s.offRoute<=TIOGuideOffRouteMeters)self.snapStep=s.step;
+    BOOL arrive=TIOGuideArrived(self.guide,s,lat,lon)||(self.simulated&&TIOGuideSimulate(self.guide,self.simElapsed,SimSpeed(self.mode)).done);
+    TIOGuideProgressResult p=TIOGuideProgress(self.guide,s);NSInteger icon=arrive?TIOGuideIconArrive:self.rerouting?TIOGuideIconUnknown:TIOGuideIcon(self.guide,s.step);
+    NSString *turn=self.rerouting&&!arrive?@"Rerouting…":TIOGuideTurnText(icon); // glasses-facing wording, sent unchanged
+    NSString *road=icon==TIOGuideIconArrive?(self.destinationName?:@""):self.rerouting?@"":TIOGuideManeuverRoad(self.guide,s.step);
+    // Show the matched position when close to the route; the raw fix when clearly off it.
+    BOOL matched=s.offRoute<=15;double plat=matched?s.lat:lat,plon=matched?s.lon:lon;
+    NSArray *ahead=TIOGuideUpcoming(self.guide,s,512);
+    NSMutableDictionary *f=[@{@"phase":@"navigating",@"icon":@(icon),@"meters":@(arrive?0:TIOGuideRoundMeters(p.toManeuver)),@"turn":turn,@"road":road,@"remainingMeters":@(arrive?0:TIOGuideRoundMeters(p.remainingMeters)),@"remainingSeconds":@(arrive?0:60*(long)ceil(p.remainingSeconds/60)),
+        @"simulated":@(self.simulated),@"segment":@(s.step),@"observedAt":@(NSDate.date.timeIntervalSince1970),@"tnrSource":self.simulated?@"mapkit-simulation":@"mapkit-realtime"} mutableCopy];
+    [f addEntriesFromDictionary:TNVNormalizeCoordinates(ahead)];
+    f[@"navSpeed"]=@(isfinite(speed)&&speed>=0?speed:0);f[@"tnrLocation"]=@[@(plat),@(plon)];f[@"tnrLocationAt"]=@(self.simulated?now:now-MAX(0,-self.fix.timestamp.timeIntervalSinceNow));f[@"navHeading"]=@((unsigned)lround(TIOGuideHeading(course,speed,s.bearing))%360);
+    f[@"tnrCurrentRoad"]=s.step>0?TIOGuideFullRoadName(self.guide.steps[s.step-1].instructions):(self.guide.initialRoad?:@"");
+    f[@"tnrNextRoad"]=TIOGuideFullRoadName(self.guide.steps[s.step].instructions);
+    f[@"tnrRoute"]=self.guide.points;f[@"tnrRouteStart"]=@(s.segment);
+    NSDictionary *frame=[self.roadMap decorate:f coordinates:ahead];self.display=frame;
+    if(!self.firstFrameAt)self.firstFrameAt=now;
+    if(self.glassesStarted){self.seams.glassesOffer(frame);self.offers++;}
+    else if(!self.glassesTried&&(!self.roadMap.enabled||frame[@"tnrScene"]||now-self.firstFrameAt>5))[self startGlasses:frame];
+    if(arrive)[self arriveWithFrame:frame];
+}
+- (void)startGlasses:(NSDictionary *)frame{
+    if(![self.seams.appState() isEqual:@"active"])return;self.glassesTried=YES;
+    NSString *busy=GlassesBusy(self.seams);if(busy){self.note=[[busy stringByAppendingString:@" "] stringByAppendingString:TIOText(@"nav.busy.suffix")];return;}
+    self.glassesStarted=self.seams.glassesStart(frame);
+    if(!self.glassesStarted)[self leaveAlert:TIOText(@"nav.alert.glasses.title") message:TIOText(@"nav.alert.glasses.message")];
+}
+- (void)arriveWithFrame:(NSDictionary *)frame{
+    self.arrived=YES;self.note=[NSString stringWithFormat:FormatText(@"nav.note.arrived"),self.destinationName?:TIOText(@"nav.dest.yours")];[self changed];NSUInteger g=self.generation;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(g==self.generation&&self.arrived)[self stopNavigation:self.note];});
+}
+
+#pragma mark Apple Maps hand-off
+- (void)openAppleMapsAfterGlasses{
+    self.openMapsPending=YES;self.openMapsAt=self.seams.clock();self.note=TIOText(@"nav.note.connectingMaps");[self changed];
+}
+- (void)openAppleMaps{
+    if(!self.destination)return;NSString *mode=self.mode==ModeDrive?MKLaunchOptionsDirectionsModeDriving:self.mode==ModeCycle?MKLaunchOptionsDirectionsModeCycling:MKLaunchOptionsDirectionsModeWalking;
+    [self traceEvent:@"open-apple-maps"];
+    BOOL ok=self.seams.openMaps(@[[MKMapItem mapItemForCurrentLocation],self.destination],@{MKLaunchOptionsDirectionsModeKey:mode});
+    if(!ok)[self leaveAlert:TIOText(@"nav.alert.maps.title") message:TIOText(@"nav.alert.maps.message")];
+}
+
+#pragma mark Glasses and roads
+- (BOOL)reconnect{
+    if([self.seams.glassesStatus()[@"busy"] boolValue])return NO;
+    if([self.seams.glassesStatus()[@"active"] boolValue])self.seams.glassesStop();
+    self.glassesStarted=NO;self.glassesTried=NO;self.firstFrameAt=0;self.note=TIOText(@"nav.note.reconnecting");[self changed];return YES;
+}
+- (BOOL)roadsAllowed{return [NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];}
+- (void)setRoadsAllowed:(BOOL)allowed{
+    NSUserDefaults *u=NSUserDefaults.standardUserDefaults;
+    if(!allowed){[u setBool:NO forKey:RoadsKey];self.roadMap.enabled=NO;self.roadMap.allowNetwork=NO;[self.roadMap forgetSavedRoads];return;}
+    [u setBool:YES forKey:RoadsKey];self.roadMap.enabled=YES;self.roadMap.allowNetwork=YES;if(self.guide)[self.roadMap prefetchRoute:self.guide.points];
+}
+
+#pragma mark Background trace
+// Evidence for the unresolved background stall: what the app, location and glasses
+// transport were doing, sampled every 2 s. No coordinates are stored.
+- (void)traceEvent:(NSString *)event{
+    if(!self.trace)return;self.lastTrace=self.seams.clock();NSDictionary *s=self.seams.glassesStatus();
+    NSMutableDictionary *e=[@{@"event":event,@"t":@(round(self.lastTrace*10)/10),@"app":self.seams.appState(),@"fixes":@(self.fixes),@"offers":@(self.offers),@"glassesStarted":@(self.glassesStarted),@"simulated":@(self.simulated),@"rerouting":@(self.rerouting),@"weak":@(self.weak)} mutableCopy];
+    if(self.fix)e[@"fixAge"]=@(round(-self.fix.timestamp.timeIntervalSinceNow*10)/10);
+    NSDictionary *roads=self.roadMap.coverageStatus;e[@"roadsOn"]=@(self.roadMap.enabled);e[@"roadFeatures"]=roads[@"features"]?:@0;e[@"roadRequests"]=roads[@"requests"]?:@0;e[@"roadLoading"]=roads[@"requestInFlight"]?:@NO;e[@"tilesWanted"]=roads[@"tiles"][@"wanted"]?:@0;e[@"tilesSaved"]=roads[@"tiles"][@"saved"]?:@0;e[@"tilesFailed"]=roads[@"tiles"][@"failed"]?:@0;e[@"tileBytes"]=roads[@"tiles"][@"downloadedBytes"]?:@0;
+    for(NSString *k in @[@"active",@"busy",@"failed",@"snapshots",@"maps",@"poses",@"ackMs",@"fileMs",@"poseAgeMs",@"replayPaused",@"inFlightOp",@"files",@"backoff",@"mapPaths",@"mapLabels"])if(s[k])e[k]=s[k];
+    [self.trace addObject:e];if(self.trace.count>900)[self.trace removeObjectAtIndex:0];
+}
+- (void)saveTrace{
+    if(!self.trace.count)return;self.lastTraceSave=self.seams.clock();
+    NSString *dir=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon"];
+    [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];
+    NSString *file=[dir stringByAppendingPathComponent:@"mapkit-navigation-trace.json"];
+    NSDictionary *d=@{@"build":@"MAPKIT-NAV-06",@"backgroundLocationMode":@(self.seams.backgroundLocation()),@"saved":@(NSDate.date.timeIntervalSince1970),@"events":[self.trace copy]};
+    NSData *data=[NSJSONSerialization dataWithJSONObject:d options:0 error:nil];
+    if([data writeToFile:file options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil])[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:file error:nil];
+}
+@end

@@ -4,6 +4,7 @@
 #import <objc/message.h>
 #import <dlfcn.h>
 #import "MapKitNavigationUI.h"
+#import "NavigationService.h"
 #import "NavigationGuidance.h"
 #import "TIOLanguage.h"
 
@@ -70,8 +71,9 @@ NSDictionary *TIOPreviewOTAFixture(NSString *state) {
 }
 
 // ---- Navigation: the real TIOMapKitNavigationPanel with a stub route ----
-// MKRoute has no public initialiser, so a subclass supplies the canned numbers that the
-// panel reads. Nothing here plans a route, starts location or contacts the glasses.
+// The plan and the trip live in TIONavigationService; the panel shows them. MKRoute has no public initialiser,
+// so a subclass supplies the canned numbers that the panel reads from the service. Nothing here plans a route,
+// starts a trip or contacts the glasses.
 @interface TIOPreviewRoute : MKRoute
 @property(nonatomic,strong) MKPolyline *stubLine;
 @end
@@ -87,7 +89,8 @@ static void StubSet(id object,NSString *key,id value) {[object setValue:value fo
 // state: @"ready" (route planned, not started) or @"active" (navigating, End shown).
 UIViewController *TIOPreviewNavigationController(NSString *state) {
     UIViewController *panel=TIOMapKitNavigationController();
-    [panel loadViewIfNeeded];
+    [panel loadViewIfNeeded]; // attaches the panel to the shared service, which has no trip yet, so it starts empty
+    TIONavigationService *service=TIONavigationService.shared;
     static const double pts[][2]={{37.7955,-122.3937},{37.7990,-122.3996},{37.8008,-122.4040},{37.8024,-122.4058}};
     NSMutableArray *stepPoints=[NSMutableArray array];
     CLLocationCoordinate2D coords[4];
@@ -101,8 +104,8 @@ UIViewController *TIOPreviewNavigationController(NSString *state) {
     TIOPreviewRoute *route=[TIOPreviewRoute new];
     route.stubLine=[MKPolyline polylineWithCoordinates:coords count:4];
     MKMapItem *destination=[[MKMapItem alloc] initWithPlacemark:[[MKPlacemark alloc] initWithCoordinate:coords[3]]];
-    StubSet(panel,@"destination",destination);StubSet(panel,@"destinationName",@"Coit Tower");
-    StubSet(panel,@"route",route);StubSet(panel,@"guide",guide);StubSet(panel,@"note",nil);
+    StubSet(service,@"destination",destination);StubSet(service,@"destinationName",@"Coit Tower");
+    StubSet(service,@"route",route);StubSet(service,@"guide",guide);StubSet(service,@"note",nil);
     // Live source (the default is Simulate, which hides the Apple Maps hand-off); the board shows both buttons.
     ((UISegmentedControl *)[panel valueForKey:@"sourceControl"]).selectedSegmentIndex=1;
     UISearchBar *search=[panel valueForKey:@"search"];search.text=@"Coit Tower";
@@ -110,15 +113,17 @@ UIViewController *TIOPreviewNavigationController(NSString *state) {
     MKPointAnnotation *pin=[MKPointAnnotation new];pin.coordinate=coords[3];pin.title=@"Coit Tower";[map addAnnotation:pin];StubSet(panel,@"destinationPin",pin);
     [map addOverlay:route.stubLine level:MKOverlayLevelAboveRoads];StubSet(panel,@"line",route.stubLine);
     if ([state isEqual:@"active"]) {
-        // Live-style navigation: the simulation clock is not running, so the shot is deterministic and the
-        // map is not followed. The glasses attempt is already spent (glassesTried), so the panel's
-        // timer never starts a glasses session; the simulator has no location fix to feed updates.
-        StubSet(panel,@"navigating",@YES);StubSet(panel,@"simulated",@NO);StubSet(panel,@"glassesTried",@YES);
-        StubSet(panel,@"display",@{@"turn":@"Turn left",@"icon":@(TIOGuideIconLeft),@"meters":@120,@"road":@"Battery Street",@"remainingSeconds":@(11*60),@"remainingMeters":@1500,
+        // Live-style navigation: the simulation clock is not running, so the shot is deterministic. The glasses
+        // attempt is already spent (glassesTried), so the service's tick never starts a glasses session; the
+        // simulator has no location fix to feed updates.
+        StubSet(service,@"navigating",@YES);StubSet(service,@"simulated",@NO);StubSet(service,@"glassesTried",@YES);
+        StubSet(service,@"display",@{@"turn":@"Turn left",@"icon":@(TIOGuideIconLeft),@"meters":@120,@"road":@"Battery Street",@"remainingSeconds":@(11*60),@"remainingMeters":@1500,
             @"tnrPassing":[TIOText(@"nav.passing") stringByReplacingOccurrencesOfString:@"%@" withString:@"The Embarcadero"],@"tnrLocation":@[@(pts[1][0]),@(pts[1][1])]});
     }
     SEL refresh=NSSelectorFromString(@"refresh");
     if ([panel respondsToSelector:refresh]) ((void(*)(id,SEL))objc_msgSend)(panel,refresh);
+    // The panel follows the user on a live trip; the shot keeps the map still on the stub route, as before.
+    map.userTrackingMode=MKUserTrackingModeNone;map.showsUserLocation=NO;
     UINavigationController *navigation=[[UINavigationController alloc] initWithRootViewController:panel];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.8*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         [map setVisibleMapRect:route.stubLine.boundingMapRect edgePadding:UIEdgeInsetsMake(200,40,300,40) animated:NO];
@@ -136,7 +141,7 @@ NSDictionary *TIOPreviewNavigationFacts(UIViewController *panel) {
         @try {return [[panel valueForKey:key] text]?:@"";} @catch (NSException *e) {return @"";}
     };
     BOOL navigating=NO,hasGuide=NO;
-    @try {navigating=[[panel valueForKey:@"navigating"] boolValue];hasGuide=[panel valueForKey:@"guide"]!=nil;} @catch (NSException *e) {}
+    @try {id service=[panel valueForKey:@"service"];navigating=[[service valueForKey:@"navigating"] boolValue];hasGuide=[service valueForKey:@"guide"]!=nil;} @catch (NSException *e) {}
     // The last action button on screen (Apple Maps, else End or Start) must sit fully inside the window and
     // inside every scroll view and clipping ancestor above it, so a button hidden below a fold fails.
     UIView *last=nil;

@@ -90,6 +90,7 @@
       "RoadMap.m",
       "NativeNavigation.m",
       "NativeNavigationUI.m",
+      "NavigationService.m",
       "MapKitNavigationUI.m"
     ],
     "B4": [

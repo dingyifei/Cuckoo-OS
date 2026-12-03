@@ -101,6 +101,7 @@ if [[ ${TIO_MAPKIT_ENABLED:-0} == 1 ]]; then
   nav_options=(-DTIO_MAPKIT_ENABLED=1 \
   -framework MapKit \
   NavigationGuidance.m \
+  NavigationService.m \
   MapKitNavigationUI.m \
   RoadTiles.m)
 fi

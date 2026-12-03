@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 // Provider-neutral guidance over [lat,lon] polylines. Foundation only: MapKit
-// conversion lives in MapKitNavigationUI.m so this file stays unit-testable.
+// conversion lives in NavigationService.m so this file stays unit-testable.
 // Icons use the AMap numbering already mapped to TNIcon by TNVScene.
 enum {TIOGuideIconUnknown=0,TIOGuideIconLeft=2,TIOGuideIconRight=3,TIOGuideIconSlightLeft=4,TIOGuideIconSlightRight=5,TIOGuideIconSharpLeft=6,TIOGuideIconSharpRight=7,TIOGuideIconUTurn=8,TIOGuideIconStraight=9,TIOGuideIconRoundabout=11,TIOGuideIconArrive=15};
 FOUNDATION_EXPORT const double TIOGuideOffRouteMeters,TIOGuideArriveMeters;

@@ -26,7 +26,7 @@ static Walk Run(unsigned caps,BOOL background,double fileSeconds,unsigned speedQ
  for(unsigned tick=0;tick<1200;tick++){ // 60 s at 50 ms, like the TNVPump timer
   double t=tick*0.05;
   if(t-offerAt>=0.2-1e-9){offerAt=t;double along=((caps&2)&&!speedQ)?0:1.4*t,left=500-along;
-   // MapKitNavigationUI rounds distances to display steps before offering.
+   // NavigationService rounds distances to display steps before offering.
    long meters=left<100?lround(left/5)*5:lround(left/10)*10;
    uint8_t pose[12]={0};pose[0]=1;int16_t x=(int16_t)lround(along*4),y=0;pose[8]=90;if(turnAt>=0&&t>=turnAt){x=(int16_t)lround(1.4*turnAt*4);y=(int16_t)lround(1.4*(t-turnAt)*4);pose[8]=180;}memcpy(pose+4,&x,2);memcpy(pose+6,&y,2);
    NSMutableDictionary *f=[@{@"phase":@"navigating",@"icon":@3,@"meters":@(meters),@"remainingMeters":@(meters+200),@"remainingSeconds":@(60*(long)ceil((meters+200)/1.4/60)),@"road":@"Main St",@"turn":@"Turn right",
