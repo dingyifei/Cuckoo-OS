@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN, is built on stock 1.0.6.11 and is built only for the 1.0.21 full host (1021-full). With exactly one release, a build that names none (no TIO_RELEASE, no --release) is that release. A release lists its packages: the first is a TMG build and is selected at every launch; a second one, labelled STOCK-<base>, is the base's stock package, which the owner can pick in the flash wizard instead. C31 is the only release configuration: it carries TMG20 (as C30 did, which it replaces) and stock 1.0.6.11, flashes either from the 1.0.21 full host, and accepts glasses on 1.0.5.12 (TMG11) or 1.0.6.11 for both.",
+  "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN, is built on stock 1.0.6.11 and is built only for the 1.0.21 full host (1021-full). With exactly one release, a build that names none (no TIO_RELEASE, no --release) is that release. A release lists its packages: the first is a TMG build and is selected at every launch; a second one, labelled STOCK-<base>, is the base's stock package, which the owner can pick in the flash wizard instead. C32 is the only release configuration (font test 1, a private experiment, not a published release; the published release is C31 with TMG20, tag app/c31): it carries TMG21 and stock 1.0.6.11, flashes either from the 1.0.21 full host, and accepts glasses on 1.0.5.12 (TMG11) or 1.0.6.11 for both.",
   "releases": {
-    "c31": {
-      "builds": "C31: flashes TMG20 (TMG19 with the PIN lock, the head-motion hook, the battery readout and the measurement charge hold, plus the automatic charge limit and the charge-step registers) or stock 1.0.6.11, picked in the wizard, from the 1.0.21 full host",
+    "c32": {
+      "builds": "C32: flashes TMG21 (font test 1, a private experiment: TMG20 with 12 px pixel tables ahead of Roboto on the 20 px default-chain font and the same tables doubled on the 24 px one) or stock 1.0.6.11, picked in the wizard, from the 1.0.21 full host",
       "hosts": ["1021-full"],
       "stockBase": "1.0.6.11",
       "packages": [
         {
-          "label": "TMG20",
+          "label": "TMG21",
           "zip": {
-            "input": "tmg20/StrixOS-1.0.6.11-TurboIO-TMG20-CANDIDATE-NOT-APPROVED.zip",
-            "bytes": 9566948,
-            "sha256": "b014bcc37968a371f1837564d2ec21408258f0ed5f6e2327921b0d0d9500db2b"
+            "input": "tmg21/StrixOS-1.0.6.11-TurboIO-TMG21-CANDIDATE-NOT-APPROVED.zip",
+            "bytes": 9707439,
+            "sha256": "bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30"
           },
           "acceptCurrent": ["1.0.5.12", "1.0.6.11"]
         },

@@ -154,6 +154,52 @@
 /* Image decoder: its name string. */
 #define TIO_STOCK_IMAGE_DECODER_NAME 0x10u
 
+/* LVGL font (lv_font_t), the font manager node that holds one, and the built-in plain-text (fmt_txt) font format. */
+/* Font manager node: the LVGL font it holds. */
+#define TIO_STOCK_FONT_NODE_FONT 0x78u
+/* Font manager node: its font size in pixels (a byte). */
+#define TIO_STOCK_FONT_NODE_SIZE 0x2du
+/* Font manager: the regular style, the third argument of the node finder (it matches the node's style). */
+#define TIO_STOCK_FONT_STYLE_REGULAR 0u
+/* Font manager: the text font size in pixels, one of the sizes the getters keep a cached font for. */
+#define TIO_STOCK_FONT_SIZE_TEXT 20u
+/* Font manager: the title font size in pixels, one of the sizes the getters keep a cached font for. */
+#define TIO_STOCK_FONT_SIZE_TITLE 24u
+/* LVGL font: its size. */
+#define TIO_STOCK_LV_FONT_BYTES 0x24u
+/* LVGL font: the glyph descriptor callback. */
+#define TIO_STOCK_LV_FONT_GET_GLYPH_DSC 0x0u
+/* LVGL font: the glyph bitmap callback. */
+#define TIO_STOCK_LV_FONT_GET_GLYPH_BITMAP 0x4u
+/* LVGL font: the glyph release callback (NULL is allowed). */
+#define TIO_STOCK_LV_FONT_RELEASE_GLYPH 0x8u
+/* LVGL font: the line height in pixels (32 bits). */
+#define TIO_STOCK_LV_FONT_LINE_HEIGHT 0xcu
+/* LVGL font: the baseline in pixels above the bottom of the line (32 bits). */
+#define TIO_STOCK_LV_FONT_BASE_LINE 0x10u
+/* LVGL font: the byte holding the subpixel mode (bits 0 and 1) and the kerning-off bit (bit 2). */
+#define TIO_STOCK_LV_FONT_FLAGS 0x14u
+/* LVGL font: the underline position (a signed byte). */
+#define TIO_STOCK_LV_FONT_UNDERLINE_POSITION 0x15u
+/* LVGL font: the underline thickness (a signed byte). */
+#define TIO_STOCK_LV_FONT_UNDERLINE_THICKNESS 0x16u
+/* LVGL font: the format descriptor that its callbacks read. */
+#define TIO_STOCK_LV_FONT_DSC 0x18u
+/* LVGL font: the fallback font, asked for a glyph this font does not have. */
+#define TIO_STOCK_LV_FONT_FALLBACK 0x1cu
+/* LVGL font: the user data pointer. */
+#define TIO_STOCK_LV_FONT_USER_DATA 0x20u
+/* Plain-text font descriptor: the glyph record array. */
+#define TIO_STOCK_FMT_TXT_GLYPH_DSC 0x4u
+/* Plain-text font descriptor: the 16-bit field word (cmap count, bits per pixel, kern classes, bitmap format). */
+#define TIO_STOCK_FMT_TXT_BITFIELD 0x12u
+/* Plain-text glyph record: its size. */
+#define TIO_STOCK_FMT_TXT_GLYPH_BYTES 8u
+/* Plain-text glyph record: the box width in pixels (a byte). */
+#define TIO_STOCK_FMT_TXT_GLYPH_BOX_W 0x4u
+/* Plain-text glyph record: the box height in pixels (a byte). */
+#define TIO_STOCK_FMT_TXT_GLYPH_BOX_H 0x5u
+
 /* Light sensor sample: the light manager's cached copy that the latest-light getter (link.ld tio_light_latest) returns. */
 /* Light sample: size of the sample the getter copies out. */
 #define TIO_STOCK_LIGHT_SAMPLE_BYTES 0x10u

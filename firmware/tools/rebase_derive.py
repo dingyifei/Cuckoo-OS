@@ -825,7 +825,20 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # (push {r4,r5,r7,lr}; BASEPRI 0x80; ldr.w r5,[charge block,#0x118]; return r5). The old value is
                       # the one even hit of the new getter's 44 bytes, BL displacements masked, in the old image
                       'gauge_charger_type': {'old': '0x1071b469', 'new': '0x107905bd'},
-                      'batt_shown_level': {'old': '0x10721169', 'new': '0x10650a41'}},
+                      'batt_shown_level': {'old': '0x10721169', 'new': '0x10650a41'},
+                      # TMG21 font test (decomp future-surveys 05b Route B): the font node finder (route +0x2e, size
+                      # +0x2d, style +0x30; its pool word is the font manager pointer in both images; five BL callers
+                      # in both) and LVGL lv_malloc (lv_ll_ins_tail and lv_realloc call it; 'lv_realloc' and lv_mem.c
+                      # name it in both): each old value is the one even hit of the new body, BL and pc-relative load
+                      # offsets masked, in the old image; the same holds for the glyph preloader's state reset (no
+                      # arguments; clears the counters, stamps the tick), the callee of the hooked call, whose one BL
+                      # caller is the preloader start (lv_rayneo_fonts_preload_batch). LVGL's built-in font (RAM):
+                      # the one lv_font_t that stores the fmt_txt glyph callbacks, which the module copies from it; the
+                      # old value is the runtime address of the .data word pair (the two callbacks of 1.0.5.12)
+                      'font_find_node': {'old': '0x1063efb5', 'new': '0x1064b219'},
+                      'tio_lv_malloc': {'old': '0x104bb365', 'new': '0x104dd265'},
+                      'font_preload_reset': {'old': '0x1071ec4d', 'new': '0x1079ddcd'},
+                      'tio_lv_font_builtin': {'old': '0x181a683c', 'new': '0x181b7d58'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -877,6 +890,15 @@ REVIEWED_UNIVERSE_CHANGES = {
             # CHARGE-LIMIT-RE-ANSWERS.md R5.1). The callee is batt_shown_level (addLinkld).
             'Call site batt_report': {'old': '0x10722ec8', 'new': '0x106527a0', 'before': 'fef74ef9', 'kind': 'bl',
                                       'target': 'battery_report_batt', 'callee': 'batt_shown_level'},
+            # TMG21 font test: the glyph preloader start's call of its state reset, right after its first log line and
+            # before it stores the font list (once per boot: the preloader start has one caller, the font manager init,
+            # and always reaches this call; r0 is not used after it). The shim calls font_preload_reset, then installs
+            # the fonts. Not the init's call of the preloader start: the log line number after it changed
+            # (mov.w r2,#0x530 / movw r2,#0x551), so neither its caller window nor a 24-byte signature pairs there; the
+            # preloader start's last call (its background task start) is refused by the independent test's call-site
+            # window (too few unmasked bytes).
+            'Call site font_preload': {'old': '0x1071ed98', 'new': '0x1079df18', 'before': 'fff758ff', 'kind': 'bl',
+                                       'target': 'tft_preload_shim', 'callee': 'font_preload_reset'},
         },
         'reason': 'referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher '
                   'global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter '
@@ -885,7 +907,9 @@ REVIEWED_UNIVERSE_CHANGES = {
                   '(addEdits); TMG14 adds the neck-monitor send and the neck rx callback\'s entry trampoline; TMG17 adds lv_obj_move_to_index '
                   'and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode '
                   'test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive\'s entry trampoline (charge hold); '
-                  'TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit)',
+                  'TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit); '
+                  'TMG21 adds the font node finder, lv_malloc, the glyph preloader\'s state reset and its call in the preloader '
+                  'start (addCallSites), and the built-in font (RAM) (font test)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

@@ -111,6 +111,17 @@ void TIOConfirm(UIViewController *from, NSString *title, NSString *message,
     });
 }
 
+/* Where a choice list opens. On iOS 26 an iPhone action sheet is a popover at this rect. A scroll view's bounds move
+   with its content, so a fixed point near the top of a table scrolled down lies above the screen and the list cannot
+   be seen (C31 fixed the same thing for the charge limit list). The anchor is 100 pt below the top of what is on
+   screen, under any bars: where it was before on a page that is not scrolled. */
+static CGRect TIOChooseAnchor(UIView *view) {
+    CGRect bounds=view.bounds;
+    CGFloat top=CGRectGetMinY(bounds);
+    if ([view isKindOfClass:UIScrollView.class]) top+=((UIScrollView *)view).adjustedContentInset.top;
+    return CGRectMake(CGRectGetMidX(bounds),top+100,1,1);
+}
+
 void TIOChoose(UIViewController *from, NSString *title, NSString *message,
                NSArray<NSString *> *options, NSInteger selected, NSIndexSet *destructive,
                void(^chosen)(NSInteger index)) {
@@ -132,7 +143,7 @@ void TIOChoose(UIViewController *from, NSString *title, NSString *message,
         [alert addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
         UIPopoverPresentationController *popover=alert.popoverPresentationController;
         popover.sourceView=presenter.view;
-        popover.sourceRect=CGRectMake(CGRectGetMidX(presenter.view.bounds),100,1,1);
+        popover.sourceRect=TIOChooseAnchor(presenter.view);
         [presenter presentViewController:alert animated:YES completion:nil];
     });
 }

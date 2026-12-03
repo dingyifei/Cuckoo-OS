@@ -1,0 +1,102 @@
+#ifndef TFT_FONT_ABI_H
+#define TFT_FONT_ABI_H
+/* The stock 1.0.6.11 LVGL font ABI that font test 1 writes: the lv_font_t header, the fmt_txt descriptor and its cmaps.
+   The structs below are asserted against src/stock_layout.h names where stock has two readers of the field, which
+   tests/stock_layout_test.py proves from the stock image. The rest are read by one stock function only (this LVGL build
+   has one fmt_txt reader per field: the cmap lookup, the glyph descriptor callback or the bitmap callback), so the rule
+   of two witnesses cannot hold; they are this module's own constants (TFT_ABI_*), each with its one reader, read on the
+   stock bytes (decomp si/future-surveys/font-test-1/ABI.md), and the emulator render of the tables is their
+   second check. The glyph entries are two words each, packed by tools/font_tables.py. */
+#include <stddef.h>
+#include <stdint.h>
+#include "font_stock.h"
+
+/* Read by one stock function each, on 1.0.6.11 (ABI.md lists the instructions; stock addresses are not written here,
+   because the rebase checks read every address under src/ as a site to carry between bases). */
+#define TFT_ABI_FONT_ROUTE_EN 2u             /* the English route: set only by the font manager init, at +0x2e of its route-2 template nodes (ABI.md section 9) */
+#define TFT_ABI_FMT_TXT_BYTES 0x14u          /* fmt_txt descriptor size: only in the data (Montserrat's dsc, then its kern table at +0x14; section 3) */
+#define TFT_ABI_FMT_TXT_BITMAP 0x0u          /* glyph_bitmap: the bitmap callback (section 3) */
+#define TFT_ABI_FMT_TXT_CMAPS 0x8u           /* cmaps: the cmap lookup (section 3) */
+#define TFT_ABI_FMT_TXT_BITFIELD_BPP1 0x200u /* bpp 1 in bits 9..12: a ubfx in the glyph descriptor callback, a compare in the bitmap callback (section 3) */
+#define TFT_ABI_CMAP_BYTES 0x14u             /* cmap stride: the cmap lookup (section 6) */
+#define TFT_ABI_CMAP_UNICODE_LIST 0x8u       /* the cmap lookup (section 6) */
+#define TFT_ABI_CMAP_LIST_LENGTH 0x10u       /* the cmap lookup (section 6) */
+#define TFT_ABI_CMAP_TYPE 0x12u              /* the cmap lookup; a value above 3 finds nothing (section 6) */
+#define TFT_ABI_CMAP_FORMAT0_TINY 2u         /* glyph id = glyph_id_start + offset (section 6) */
+#define TFT_ABI_CMAP_SPARSE_TINY 3u          /* glyph id = glyph_id_start + index in unicode_list (section 6) */
+#define TFT_ABI_GLYPH_OFS_Y 0x7u             /* ofs_y, a signed byte: the glyph descriptor callback (section 4) */
+
+typedef struct TFTFont TFTFont;
+struct TFTFont {
+  void (*get_glyph_dsc)(void);
+  void (*get_glyph_bitmap)(void);
+  void (*release_glyph)(void);
+  int32_t line_height;
+  int32_t base_line;
+  uint8_t subpx_kerning;
+  int8_t underline_position;
+  int8_t underline_thickness;
+  const void *dsc;
+  const TFTFont *fallback;
+  void *user_data;
+};
+
+typedef struct {
+  uint32_t range_start;
+  uint16_t range_length;
+  uint16_t glyph_id_start;
+  const uint16_t *unicode_list;
+  const void *glyph_id_ofs_list;
+  uint16_t list_length;
+  uint8_t type;
+} TFTCmap;
+
+typedef struct {
+  const uint8_t *glyph_bitmap;
+  const uint32_t *glyph_dsc;
+  const TFTCmap *cmaps;
+  const void *kern_dsc;
+  uint16_t kern_scale;
+  uint16_t bits;
+} TFTDsc;
+
+#if UINTPTR_MAX == 0xffffffffu   /* the stock layout is 32-bit; the host tests run 64-bit */
+_Static_assert(sizeof(TFTFont) == TIO_STOCK_LV_FONT_BYTES, "lv_font_t size");
+_Static_assert(offsetof(TFTFont, get_glyph_dsc) == TIO_STOCK_LV_FONT_GET_GLYPH_DSC, "lv_font_t get_glyph_dsc");
+_Static_assert(offsetof(TFTFont, get_glyph_bitmap) == TIO_STOCK_LV_FONT_GET_GLYPH_BITMAP, "lv_font_t get_glyph_bitmap");
+_Static_assert(offsetof(TFTFont, release_glyph) == TIO_STOCK_LV_FONT_RELEASE_GLYPH, "lv_font_t release_glyph");
+_Static_assert(offsetof(TFTFont, line_height) == TIO_STOCK_LV_FONT_LINE_HEIGHT, "lv_font_t line_height");
+_Static_assert(offsetof(TFTFont, base_line) == TIO_STOCK_LV_FONT_BASE_LINE, "lv_font_t base_line");
+_Static_assert(offsetof(TFTFont, subpx_kerning) == TIO_STOCK_LV_FONT_FLAGS, "lv_font_t subpixel and kerning-off bits");
+_Static_assert(offsetof(TFTFont, underline_position) == TIO_STOCK_LV_FONT_UNDERLINE_POSITION, "lv_font_t underline_position");
+_Static_assert(offsetof(TFTFont, underline_thickness) == TIO_STOCK_LV_FONT_UNDERLINE_THICKNESS, "lv_font_t underline_thickness");
+_Static_assert(offsetof(TFTFont, dsc) == TIO_STOCK_LV_FONT_DSC, "lv_font_t dsc");
+_Static_assert(offsetof(TFTFont, fallback) == TIO_STOCK_LV_FONT_FALLBACK, "lv_font_t fallback");
+_Static_assert(offsetof(TFTFont, user_data) == TIO_STOCK_LV_FONT_USER_DATA, "lv_font_t user_data");
+_Static_assert(sizeof(TFTDsc) == TFT_ABI_FMT_TXT_BYTES, "fmt_txt descriptor size");
+_Static_assert(offsetof(TFTDsc, glyph_bitmap) == TFT_ABI_FMT_TXT_BITMAP, "fmt_txt glyph_bitmap");
+_Static_assert(offsetof(TFTDsc, glyph_dsc) == TIO_STOCK_FMT_TXT_GLYPH_DSC, "fmt_txt glyph_dsc");
+_Static_assert(offsetof(TFTDsc, cmaps) == TFT_ABI_FMT_TXT_CMAPS, "fmt_txt cmaps");
+_Static_assert(offsetof(TFTDsc, bits) == TIO_STOCK_FMT_TXT_BITFIELD, "fmt_txt bitfield");
+_Static_assert(sizeof(TFTCmap) == TFT_ABI_CMAP_BYTES, "cmap size");
+_Static_assert(offsetof(TFTCmap, unicode_list) == TFT_ABI_CMAP_UNICODE_LIST, "cmap unicode_list");
+_Static_assert(offsetof(TFTCmap, list_length) == TFT_ABI_CMAP_LIST_LENGTH, "cmap list_length");
+_Static_assert(offsetof(TFTCmap, type) == TFT_ABI_CMAP_TYPE, "cmap type");
+#endif
+/* A glyph entry: word 0 = bitmap_index | adv_w << 20, word 1 = box_w, box_h, ofs_x, ofs_y as bytes, low byte first. */
+_Static_assert(TIO_STOCK_FMT_TXT_GLYPH_BYTES == sizeof(uint32_t) * 2, "glyph entry size");
+_Static_assert(TIO_STOCK_FMT_TXT_GLYPH_BOX_W == sizeof(uint32_t), "glyph box_w is the low byte of word 1");
+_Static_assert(TIO_STOCK_FMT_TXT_GLYPH_BOX_H == sizeof(uint32_t) + sizeof(uint8_t), "glyph box_h is the second byte of word 1");
+_Static_assert(TFT_ABI_GLYPH_OFS_Y == sizeof(uint32_t) * 2 - sizeof(uint8_t), "glyph ofs_y is the high byte of word 1");
+
+/* The descriptor's bitfield: cmap count in the low bits, then bpp 1, no kern classes, plain bitmaps. */
+#define TFT_DSC_BITS(cmaps) ((uint16_t)((cmaps) | TFT_ABI_FMT_TXT_BITFIELD_BPP1))
+#define TFT_DSC(bitmap, glyph, cmaps, n) {(const uint8_t *)(bitmap), (glyph), (cmaps), NULL, 0, TFT_DSC_BITS(n)}
+#define TFT_CMAP_RUN(start, length, gid) {(start), (length), (gid), NULL, NULL, 0, TFT_ABI_CMAP_FORMAT0_TINY}
+#define TFT_CMAP_SPARSE(start, length, gid, list, n) {(start), (length), (gid), (list), NULL, (n), TFT_ABI_CMAP_SPARSE_TINY}
+/* A font template: the shim copies it to LVGL heap and fills in the two callbacks from LVGL's built-in font. */
+#define TFT_FONT(dsc, line, base, under_pos, under_thick) \
+  {NULL, NULL, NULL, (line), (base), 0, (under_pos), (under_thick), (dsc), NULL, NULL}
+/* The copyright and licence notice, kept in the image next to the tables (OFL notice; see LICENSES/). */
+#define TFT_NOTICE(text) __attribute__((used)) static const char tft_notice[] = text;
+#endif

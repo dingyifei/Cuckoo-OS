@@ -32,9 +32,9 @@ TMG20 sets a new capability bit (14). Phones older than C30 reject every TMG20 s
 | C31 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,881,216 bytes, SHA-256 `c28adfe5ab98de667333976858205d5b10569ff60e093d1c21a505c15f45c7f6` |
 | Build commit | `7a40d45` (both IPAs) |
 
-The released phone build is the wire-log IPA in the table. The device check ran on an earlier C31 build: IPA SHA-256 `bb4f36e5231123755edfdddde24f1cf318e58c7960039dd18578b9c5b0b66f9a` (wire log, 447,928,831 bytes), built from `0da750b`, the picker fix. Its release configuration was still named `c30`. `7a40d45` renames the configuration to `c31`. That changes the addon's release marker ("ota release=c31") and nothing else that goes into an IPA.
+The released phone build is the wire-log IPA in the table; the owner installed it on 2026-12-03, and the glasses kept the TMG20 that C30 had flashed. The device check ran on an earlier C31 build: IPA SHA-256 `bb4f36e5231123755edfdddde24f1cf318e58c7960039dd18578b9c5b0b66f9a` (wire log, 447,928,831 bytes), built from `0da750b`, the picker fix. Its release configuration was still named `c30`. `7a40d45` renames the configuration to `c31`. That changes the addon's release marker ("ota release=c31") and nothing else that goes into an IPA.
 
-The pins are in the `c31` entry of [releases.json](releases.json) and in [firmware-pins-c31.json](firmware-pins-c31.json). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE). The first TMG20 candidate (ZIP `e39148d4…`, built from `2b213c2`) was superseded after the independent firmware and phone reviews of 2026-12-02 (decomp `batt/LIMIT-BUILD-REVIEW-FW.md`, `batt/LIMIT-BUILD-REVIEW-PHONE-TOOLING.md`); it was never installed.
+The pins are in the `c31` entry of `releases.json` and in `firmware-pins-c31.json` at the tag `app/c31` (since tmg21(1) the tree's files hold C32). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE). The first TMG20 candidate (ZIP `e39148d4…`, built from `2b213c2`) was superseded after the independent firmware and phone reviews of 2026-12-02 (decomp `batt/LIMIT-BUILD-REVIEW-FW.md`, `batt/LIMIT-BUILD-REVIEW-PHONE-TOOLING.md`); it was never installed.
 
 ### What was checked (C31 + TMG20)
 
@@ -108,9 +108,74 @@ Both charge less than the limit asks, never more than stock. The owner agreed on
 2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release` (`--candidate` skips the previews and the release-only firmware stages).
 3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
 
+Since tmg21(1) the tree builds C32 + TMG21; build C31 + TMG20 from the tags `app/c31` and `fw/tmg20`.
+
 ### Flash
 
 Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
+
+## Private experiment: C32 + TMG21 (font test 1)
+
+**Not a release.** C32 + TMG21 is the first font test (decomp `si/future-surveys/10-font-test-proposal.md`): it shows the owner 12 px pixel text on the lens. There are no `app/c32` or `fw/tmg21` tags. The current release stays C31 + TMG20, and it is the way back. Nothing here was tested on the glasses yet.
+
+TMG21 is TMG20 plus four 1 bpp tables made from Fusion Pixel Font 12px Mono (OFL 1.1; the notice is in the image and the licence texts in `firmware/src/font-v1/LICENSES/`). It changes no charge code: TMG20's two known limits are still in it, and the charge limit, the hold and the readout work as in C31 + TMG20.
+
+- **20 px default-chain text** (most labels, menus, widgets, notification titles, the numeric display at 20 px, and zh-language text through the punctuation filter): a Latin table (ASCII, Latin-1, curly quotes; 198 glyphs) and a CJK table (3,750 hanzi and marks of the 3,781-code-point target set) at 12 px, ahead of Roboto 20. Anything the tables lack falls through to stock (Roboto 20, then the CN font), so nothing goes blank; that text stays 20 px.
+- **24 px default-chain text** (titles): the same tables doubled, each pixel a 2 × 2 block.
+- **Stock:** 18 px text (card bodies, 18 px rows), light, bold, the teleprompter's Latin (Iosevka), the pixel route, and the on-demand sizes (stopwatch, big digits). One screen will often show pixel text next to anti-aliased stock text; that is part of what the owner judges.
+- **How:** once per boot, at the end of the font manager's init, the glyph preloader start's call of its state reset goes to the module's shim instead. The shim runs the reset, then puts Latin → CJK → stock Roboto on the 20 px and 24 px English nodes, from one 0x48-byte LVGL heap block per size. If a node, its font or the heap block is missing, that size stays stock. The tables are in flash; nothing is written to flash.
+
+C32 is C31 with the TMG21 ZIP in place of TMG20, plus two phone fixes:
+- every action-sheet choice list (TIOChoose) opens on screen when its page is scrolled down; on iOS 26 such a list is a popover at its anchor, and the anchor was fixed to the top of the page's content (C31 had fixed only the "Stop charging at" list);
+- five battery strings, in English and Chinese, say the charging clip (充电夹) or the charger where they said a USB cable; the hold end reason reads "Off the charger".
+
+C32 carries TMG21 and stock 1.0.6.11 only. Its pins are the `c32` entry of [releases.json](releases.json) and [firmware-pins-c32.json](firmware-pins-c32.json).
+
+| | |
+|---|---|
+| Phone build | C32: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
+| Packages | TMG21 ZIP `StrixOS-1.0.6.11-TurboIO-TMG21-CANDIDATE-NOT-APPROVED.zip`, 9,707,439 bytes, SHA-256 `bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30` (selected at every launch), and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
+| TMG21 `nuttx_ap.bin` | 8,521,160 bytes (TMG20 + 358,656), 1,078,840 below the 9,600,000-byte limit |
+| TMG21 build identity (status `build`) | `513d497d0f9f17279d869197ca9047943193af7afa2a3681b4e6c253b2dc0038`, 32 bytes at AP offset 0x7b98c6 |
+| C32 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,065,233 bytes, SHA-256 `4dc192c0839d6e83c83baa1cd45afbf58757d7c61e67255f7781f1a7129a5a02` |
+| C32 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,017,349 bytes, SHA-256 `f2082f9c654990646c28b2f80831c59e1139733a2b8a458fcd2648e76530b906` |
+| Build commit | `3d0b585` (both IPAs) |
+
+### What was checked (C32 + TMG21)
+
+- Two builds of the tree give the same TMG21 ZIP, byte for byte, and `build.py --audit` passes.
+- The tables: `tools/font_tables.py --check` regenerates them byte for byte from the pinned Fusion Pixel release, and `tests/font_tables_test.py` decodes every glyph of the four tables, by the stock fmt_txt rules, back to the font file's pixels (24 px against the doubled 12 px ones), and checks that every code point 0 to 0xFFFF finds a glyph exactly when its table should hold it.
+- The stock ABI the tables rely on (lv_font_t, the fmt_txt descriptor, glyph records, 1 bpp bit order, cmap types, the font node) was read on the 1.0.6.11 bytes (decomp `si/future-surveys/font-test-1/ABI.md`). 22 of its offsets and values have two witnesses in `stock_layout.h`; the fields only one stock function reads are the module's own constants, and the emulator render is their second check.
+- The shim's stock calls (the reset, the node finder, `lv_malloc`, the built-in font) were read on the bytes, with their 1.0.5.12 counterparts (`font-test-1/SITES.md`). Both rebase tools accept the new symbols and the call site, and the independent rebase check re-derives all 247 addresses. The proposal's site, the init's call of the preloader start, could not be carried from 1.0.5.12 and is not used.
+- A host test runs the shim against stubbed stock: the reset first, the pair on both nodes with the built-in font's callbacks, and every miss leaving that size stock.
+- The battery hook image test now reads the build's mapping symbols, because TMG21's longer code made three non-instructions decode as branches into the charge hook path; planted branches and pointers in every region are still caught.
+- The candidate-level gate passed on `3d0b585`.
+
+### Emulator step (C32 + TMG21)
+
+The TMG21 AP against TMG20's in the emulator, in Chinese and in English, with the same scripted knob and crown inputs at fixed virtual times; a repeated run is identical frame for frame, so every difference comes from the image (decomp `emu/font-test-1/CONTROL.md` and `TMG21.md`; before/after sheets in `frames/compare/`). The emulator runs the stock Bluetooth core, which TMG21 does not change against TMG20.
+
+- **Stability.** Every screen TMG20 reaches, TMG21 reaches: home, the menu with all 14 labels, the Navigation voice-hint page, My Apps, the Live Captions toast and its error page, the screen going off and the crown wake. No assert, no hang, the same 4 guest-error classes as the control and no new log line.
+- **The install.** The shim ran once, 21.1 s into boot, for 20 px and then 24 px. At that moment the LVGL heap is exactly 144 bytes (2 × 0x48) above the control's; later it ends 20 to 28 KB below it (FreeType caches far fewer glyphs; inferred).
+- **No table font reaches FreeType.** The four watched FreeType entries are never reached, and FreeType's glyph entry only ever sees FreeType fonts. The English 20 px and 24 px FreeType fonts drop from 8,192 and 7,694 glyph requests (Chinese run) and 17,746 and 19,611 (English run) to 0, except 59 requests in the English run for three traditional hanzi the tables lack, which Roboto's chain draws at 20 px as designed.
+- **What changes on screen.** 20 px text is now 12 px pixel text (ink about 10 to 11 px high instead of 15 to 19), and in layouts made for 20 px the lines below it move up 5 to 15 px. 24 px titles (menu labels, the error title) are pixel text at 2×. 18 px text is unchanged, and the Navigation voice page is identical pixel for pixel.
+- **Not reached in the emulator:** the teleprompter, a notification card, Recorder and the PIN lock.
+
+### Device check (C32 + TMG21): for the owner
+
+Not run yet. Install C32 over the app, then flash TMG21 from it as in [OTA.md](OTA.md) (TMG21 in place of TMG20; same steps, same wizard). Record on.
+
+1. **Boot and stability.** The glasses boot. The menu, a notification, subtitles (Live Captions) and the teleprompter open without a restart or hang. The teleprompter and notification cards were not reached in the emulator, so this is their first run.
+2. **Firmware and build first.** Turbo › Developer › Glasses runtime, "Firmware and build", shows the TMG21 build identity from the table above (`513d497d…`) under `TMG6`, the status format's name, which TMG20 shows too. If it does, but no 20 px text is pixel text, the shim did not run (or stock's own pixel font failed at init, which skips it): take the way back, do not test further.
+3. **Legibility.** 12 px pixel text where 20 px text was, next to stock 18 px text, and 24 px titles at 2×. Is an 11 × 11 hanzi readable on the lens? How do the 1 bpp edges sit next to anti-aliased text? Is the line height right in layouts made for 20 px?
+4. **Latin details.** `Don’t` with no gap; é and ü in pixel style; the clock colon in `14:05`.
+5. **C31's pages still work** on C32: TMG status, Battery (charge limit, readout pages), the PIN lock.
+6. **C32's phone fixes.** A choice list opens on screen with its page scrolled down to it; the Battery page's hold and limit footers say the charging clip, not a USB cable.
+
+### Way back (C32 + TMG21)
+
+- **C31 + TMG20.** Install the C31 wire-log IPA (table above, `423a9aea…`) over the app, then flash TMG20 from it. C32 cannot flash TMG20 (it carries only TMG21 and stock).
+- **Stock Strix OS 1.0.6.11, from C32.** Pick it in the wizard.
 
 ## Superseded candidate: C30 (never released)
 
