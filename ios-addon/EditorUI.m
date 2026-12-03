@@ -143,7 +143,11 @@ static NSNumber *Integer(NSString *s){NSScanner *scan=[NSScanner scannerWithStri
 @property NSArray *drafts;
 @end
 @implementation TCELibrary
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"仪表盘");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=330;self.navigationItem.rightBarButtonItems=@[[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(create)],[[UIBarButtonItem alloc]initWithTitle:TIOText(@"数据源") style:UIBarButtonItemStylePlain target:self action:@selector(backend)]];}
+- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"仪表盘");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=330;
+ // Data source is an icon so that with Close beside it the bar still has room for the page's title.
+ UIBarButtonItem *add=[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(create)],*source=[[UIBarButtonItem alloc]initWithImage:[UIImage systemImageNamed:@"server.rack"] style:UIBarButtonItemStylePlain target:self action:@selector(backend)];
+ add.accessibilityIdentifier=@"hub-dashboard-add";source.accessibilityIdentifier=@"hub-dashboard-source";add.accessibilityLabel=TIOText(@"新建卡片");source.accessibilityLabel=TIOText(@"数据源");
+ self.navigationItem.rightBarButtonItems=@[add,source];}
 - (void)backend{[self.navigationController pushViewController:TCEBackendController() animated:YES];}
 - (void)viewWillAppear:(BOOL)a{[super viewWillAppear:a];_drafts=Load();[self.tableView reloadData];}
 - (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s{return MAX(_drafts.count,1);}

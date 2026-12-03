@@ -53,7 +53,7 @@ static BOOL Ready(NSString *peer){return UIApplication.sharedApplication.applica
 @implementation TCEBackendLibrary
 - (void)viewDidAppear:(BOOL)a{[super viewDidAppear:a];_visible=YES;}
 - (void)viewDidDisappear:(BOOL)a{[super viewDidDisappear:a];_visible=NO;if(_request){[_request cancel];_request=nil;}}
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"我的后端数据源");TIOStyleResearchTable(self);_jobs=@[];_message=TIOText(@"连接用户自己的 HTTPS API。只读取你授权的设备任务；不会上传本机草稿或聊天。");}
+- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"我的后端数据源");TIOAttachInfo(self,self.title,TIOText(@"hub.info.topic.editor.backend"));TIOStyleResearchTable(self);_jobs=@[];_message=TIOText(@"连接用户自己的 HTTPS API。只读取你授权的设备任务；不会上传本机草稿或聊天。");}
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t{return 3;}
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{return s==0?2:s==1?1:MAX(_jobs.count,1);}
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s{return s==0?TIOText(@"连接"):s==1?TIOText(@"同步"):TIOText(@"待发布与最近状态");}

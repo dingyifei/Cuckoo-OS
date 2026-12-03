@@ -187,7 +187,7 @@ NSDictionary *TIOPreviewNavigationFacts(UIViewController *panel) {
     @try {UIView *mode=[panel valueForKey:@"modeControl"];modeVisible=mode&&!mode.hidden&&mode.window;} @catch (NSException *e) {}
     // The Options rows (one kit row element each: title, value, switch) and the ⋯ menu's items, so the matrix can check
     // that the settings are rows showing their state and the menu holds actions only.
-    NSMutableArray *options=[NSMutableArray array],*menu=[NSMutableArray array];
+    NSMutableArray *options=[NSMutableArray array],*menu=[NSMutableArray array];NSString *menuHint=@"";
     @try {
         UITableView *table=[panel valueForKey:@"optionsTable"];NSInteger count=[table.dataSource tableView:table numberOfRowsInSection:0];
         for (NSInteger i=0;i<count;i++) {
@@ -197,7 +197,7 @@ NSDictionary *TIOPreviewNavigationFacts(UIViewController *panel) {
                 @"button":@(([row accessibilityTraits]&UIAccessibilityTraitButton)!=0),@"chevron":@(cell.accessoryType==UITableViewCellAccessoryDisclosureIndicator),
                 @"switchOn":toggle?@(toggle.on):NSNull.null,@"onScreen":@(shown(cell))}];
         }
-        UIButton *more=[panel valueForKey:@"moreButton"];
+        UIButton *more=[panel valueForKey:@"moreButton"];menuHint=more.accessibilityHint?:@"";
         for (UIMenuElement *item in more.menu.children) {
             if ([item isKindOfClass:UIMenu.class]) {for (UIMenuElement *inner in ((UIMenu *)item).children) [menu addObject:inner.title?:@""];}
             else [menu addObject:item.title?:@""];
@@ -214,7 +214,7 @@ NSDictionary *TIOPreviewNavigationFacts(UIViewController *panel) {
              @"startVisible":@(!hidden(@"startButton")),@"endVisible":@(!hidden(@"stopButton")),@"appleMapsVisible":@(!hidden(@"appleMapsButton")),
              @"modeControlVisible":@(modeVisible),@"lastActionOnScreen":@(actionOnScreen),@"lastActionFrame":NSStringFromCGRect(actionFrame),
              @"searchText":[[panel valueForKey:@"search"] text]?:@"",
-             @"options":options,@"optionsVisible":@(!hidden(@"optionsGroup")),@"optionsHeader":text(@"optionsHeader"),@"optionsFooter":text(@"optionsFooter"),@"menu":menu};
+             @"options":options,@"optionsVisible":@(!hidden(@"optionsGroup")),@"optionsHeader":text(@"optionsHeader"),@"optionsFooter":text(@"optionsFooter"),@"menu":menu,@"menuHint":menuHint};
 }
 
 // ---- Captions: the real Apple captions panel (Swift) with canned state ----

@@ -924,7 +924,7 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
  for(TIOKitFormSection *s in _sections)for(TIOKitFormItem *item in s.rows)if(item.kind==KitItemField){[fields addObject:item.field];[_order addObject:item.field.key];}
  _model=[[TIOKitFormModel alloc]initWithFields:fields];
  _cells=[NSMutableDictionary new];_footers=[NSMutableDictionary new];_fieldViews=[NSMutableDictionary new];
- // Save sits in the trailing bar slot; the Turbo hub adds its Close beside it.
+ // Save sits in the trailing bar; the Turbo hub puts its Close in the outer slot beside it.
  _saveItem=[[UIBarButtonItem alloc]initWithTitle:TIOText(@"common.save") style:UIBarButtonItemStylePlain target:self action:@selector(saveTapped)];
  _saveItem.accessibilityIdentifier=@"kit-form-save";self.navigationItem.rightBarButtonItem=_saveItem;
  // Save as the draft draws it, in tokens: semibold accent words on the bar's glass, label-tertiary when off. The Done style

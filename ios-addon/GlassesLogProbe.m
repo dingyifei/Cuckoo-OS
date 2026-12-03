@@ -99,7 +99,7 @@ static void Start(void){
 }
 @interface TIOGlassesLogPanel:UITableViewController @end
 @implementation TIOGlassesLogPanel
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.glassesLog");[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:@"TIOGlassesLogChanged" object:nil];Restore();}
+- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.glassesLog");TIOAttachInfo(self,TIOText(@"hub.row.glassesLog"),TIOText(@"common.ui.glassesLog.info"));[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:@"TIOGlassesLogChanged" object:nil];Restore();}
 - (void)dealloc{[NSNotificationCenter.defaultCenter removeObserver:self];}
 - (void)refresh{[self.tableView reloadData];}
 - (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s{return 3;}

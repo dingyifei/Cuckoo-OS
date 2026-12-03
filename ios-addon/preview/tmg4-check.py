@@ -71,7 +71,7 @@ HUB_ACTIONS={'ttsTest','archive'}
 HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version','chargeLimit':'Not connected'},
             'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用','chargeLimit':'未连接'}}
 HUB_UNAVAILABLE=('exit','chargeLimit')
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+KIT_SCREENS[1:]+('glasses','settings','developer')
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+KIT_SCREENS[1:]+('glasses','settings','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
 # Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
 # a refused layout, a layout read that could not be sent, and the wheel step fixtures.
@@ -639,6 +639,9 @@ def check_hub(screen,report,lang,stem,size):
         if want and key not in HUB_UNAVAILABLE:assert r['axValue']==want,'value'+tag+': '+r['id']+' '+r['axValue']
     facts={};[facts.setdefault(f['id'],f) for f in report['kit']]
     home=screen in ('hub','hub-running')
+    # The top bar, outer slot first: Close, then the page's (i) (Settings and Developer), then the page's own buttons.
+    bar=[f['id'] for f in report['kit'] if f.get('bar')]
+    assert bar==(['hub-close','hub-settings'] if home else ['hub-close','info-button'] if screen in ('settings','developer') else ['hub-close']),'top bar order'+tag+': '+str(bar)
     if home or screen=='glasses':
         card=facts.get('hub-glasses-card');assert card and card['element'] and card['label'].startswith('RayNeo iO'),'status card'+tag
         assert card['button']==(1 if home else 0) and card['frame'][3]>=44,'the card opens Glasses from Home only'+tag
@@ -666,6 +669,54 @@ def check_hub(screen,report,lang,stem,size):
             assert trip['frame'][1]<focus['frame'][1]<tiles[0]['frame'][1],'strips above the tiles, the trip first'+tag
             assert facts['hub-navigation']['label'].endswith(w['running']),'the Navigation tile says Running'+tag+': '+facts['hub-navigation']['label']
     else:assert 'hub-settings' not in facts and not any(f['id'].startswith('hub-') and f['id'][4:] in HUB_TILES for f in report['kit']),'no gear, no tiles'+tag
+# S9: a confirm is a sheet at the moment of the action (TIOConfirm.m), the warning in it; each page has its own (i), whose
+# topics have headings. confirm-<row> is the row's page with its switch just turned on; info-<page> is the page's (i) open.
+CONFIRM_SCREENS={'confirm-capture':{'en':('Save Lifelog text?','Make sure everyone in them agrees.','Save text','Cancel'),
+                                    'zh-Hans':('保存智记文字？','请确保对话中的每个人都同意。','保存文字','取消')}}
+INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','Web search','About me','Read answers aloud','Save Lifelog text','Conversation memory'],'Done'),
+                               'zh-Hans':('设置',['回答方式','自有模型','联网搜索','关于我','朗读回答','保存智记文字','对话上下文'],'完成')}}
+def check_confirm(screen,report,lang,stem,size):
+    tag=' in '+str(stem);title,warning,action,cancel=CONFIRM_SCREENS[screen][lang];facts={f['id']:f for f in report['kit']}
+    assert report['controllerClass']=='TIOConfirmSheet' and report['screen']==title,'the confirm sheet is open'+tag+': '+report['controllerClass']+' '+report['screen']
+    parts=[facts.get(k) for k in ('confirm-title','confirm-message','confirm-action','confirm-cancel')];assert all(parts),'title, message, action and Cancel'+tag
+    head,message,act,back=parts
+    assert head['text']==title and warning in message['text'],'the question and its warning'+tag+': '+message['text']
+    # (Traits such as button are read only while an assistive technology runs; the words are always there.)
+    assert act['label']==act['text']==action and back['label']==back['text']==cancel and not act['hidden'] and not back['hidden'],'the action names it, then Cancel'+tag
+    assert head['frame'][1]<message['frame'][1]<act['frame'][1]<back['frame'][1] and min(act['frame'][3],back['frame'][3])>=44,'order and button height'+tag
+    text=' '.join(str(f.get(k) or '') for f in report['kit'] for k in ('label','text'))
+    assert not re.search(r'\b[a-z]+\.[a-z]+\.[a-z]',text) and (han(text) if lang=='zh-Hans' else not han(text)),'language'+tag
+    # As tall as its words: at the usual text size the whole sheet, Cancel included, is in the lower half of the window,
+    # under the page it asks about.
+    height=report['windowSize'][1]
+    if size==STANDARD_SIZE:assert head['frame'][1]>height/2 and back['frame'][1]+back['frame'][3]<=height,'a short sheet'+tag+': '+str(head['frame'])+' of '+str(height)
+# The same action runs on the same answer: confirm-<row>-answered taps the sheet's action, -cancelled its Cancel. Once the
+# sheet has gone the page is back on top, with the row's switch on only after the action.
+CONFIRM_ANSWERS={'confirm-capture-answered':('capture',True),'confirm-capture-cancelled':('capture',False)}
+def check_confirm_answer(screen,report,lang,stem):
+    tag=' in '+str(stem);key,on=CONFIRM_ANSWERS[screen];zh=lang=='zh-Hans'
+    assert report['controllerClass']=='TIOPanel' and report['screen']==('设置' if zh else 'Settings'),'the sheet has gone and Settings is on top'+tag+': '+report['controllerClass']
+    assert not any(f['id'].startswith('confirm-') for f in report['kit']),'no confirm left on screen'+tag
+    rows=[r for s in report['sections'] for r in s['rows'] if r.get('id')=='hub-'+key];assert len(rows)==1,'the row'+tag
+    assert rows[0]['switchOn'] is on and rows[0]['axValue'] in ((('开' if zh else 'On'),'1') if on else (('关' if zh else 'Off'),'0')),'the answer'+(' ran' if on else ' left the switch off')+tag+': '+str(rows[0]['switchOn'])
+# Glasses › Dashboard keeps Close and its two buttons with room for its name: the bar draws the whole title.
+BAR_TITLE_SCREENS={'push-dashboardEditor':('Dashboard','仪表盘',['hub-close','hub-dashboard-add','hub-dashboard-source'])}
+def check_bar_title(screen,report,lang,stem,size):
+    tag=' in '+str(stem);en,zh,bar=BAR_TITLE_SCREENS[screen];title=report.get('barTitle') or {}
+    assert [f['id'] for f in report['kit'] if f.get('bar')]==bar and all(f['label'].strip() for f in report['kit'] if f.get('bar')),'Close, then the labelled buttons'+tag
+    # At the usual text size (the bar's title does not grow with the text size the accessibility pass sets).
+    if size==STANDARD_SIZE:assert title.get('title')==(zh if lang=='zh-Hans' else en) and title.get('shown') and title.get('whole'),'the bar shows the whole title'+tag+': '+str(title)
+def check_info(screen,report,lang,stem):
+    tag=' in '+str(stem);title,headings,done=INFO_SCREENS[screen][lang]
+    assert report['controllerClass']=='TIOInfoSheet' and report['screen']==title,'the (i) is open'+tag+': '+report['controllerClass']
+    found=sorted((int(f['id'].rsplit('-',1)[1]),f['text']) for f in report['kit'] if f['id'].startswith('info-heading-'))
+    bodies={int(f['id'].rsplit('-',1)[1]):f['text'] for f in report['kit'] if f['id'].startswith('info-body-')}
+    assert [t for _,t in found]==headings,'one heading per topic'+tag+': '+str([t for _,t in found])
+    assert all(bodies.get(i,'').strip() for i,_ in found),'every heading has its text'+tag
+    bar=[f for f in report['kit'] if f.get('bar')];assert [f['id'] for f in bar]==['info-done'] and bar[0]['label']==done,'Done'+tag
+    text=' '.join(t for _,t in found)+' '+' '.join(bodies.values())
+    assert not re.search(r'\bhub\.[a-z]',text) and not re.search(r'\bT[A-Z]{2}[0-9]\b',text),'no key or feature code'+tag
+    assert (han(text) if lang=='zh-Hans' else not han(text)),'language'+tag
 def check_tray(screen,report,lang,stem):
     """The tray over the host's tab bar during the preview's trip: the badge with the minutes left sits on TurboIO, and
     VoiceOver reads it with TurboIO, not as an element of its own."""
@@ -850,6 +901,9 @@ def check_panel(screen,report,lang,stem):
         else:assert nav['notes']=='beforeOptions','at large text the status notes come before Options: '+str(stem)+' '+nav['notes']
         # The ⋯ menu: actions only (Reconnect glasses during a trip, the route's steps, About), no setting.
         assert nav['menu']==([w['reconnect']] if active else [])+[w['steps'],w['about']],'the ⋯ menu holds actions only: '+str(stem)+' '+str(nav['menu'])
+        # Its spoken hint names exactly what the menu holds now: Reconnect glasses only during a trip.
+        hint=nav.get('menuHint','')
+        assert all(item in hint for item in nav['menu']) and (active or w['reconnect'] not in hint),'the ⋯ hint names the menu as it is: '+str(stem)+' '+hint
     else:
         assert report['sections'] and any(s['rows'] for s in report['sections']),'captions fixture rendered no rows: '+str(stem)
         # Never "Nothing leaves this iPhone" while glasses sync sends the caption text to the glasses.
@@ -902,6 +956,10 @@ def check(root,screens):
             if screen in TILE_SCREENS:check_tiles(screen,report,lang,stem)
             if screen in MUSIC_SCREENS:check_music(screen,report,lang,stem)
             if screen=='push-developerApps':check_apps(screen,report,lang,stem)
+            if screen in CONFIRM_SCREENS:check_confirm(screen,report,lang,stem,size)
+            if screen in INFO_SCREENS:check_info(screen,report,lang,stem)
+            if screen in CONFIRM_ANSWERS:check_confirm_answer(screen,report,lang,stem)
+            if screen in BAR_TITLE_SCREENS:check_bar_title(screen,report,lang,stem,size)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
         for lang in LANGS:

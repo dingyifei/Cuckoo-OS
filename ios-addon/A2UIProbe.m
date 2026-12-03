@@ -75,7 +75,7 @@ void TIOA2UIObserveEvent(NSDictionary *event){
 }
 @interface TIOA2UIPanel:UITableViewController @end
 @implementation TIOA2UIPanel
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.a2ui");LoadOwner();[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:@"TIOA2UIChanged" object:nil];}
+- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.a2ui");TIOAttachInfo(self,TIOText(@"hub.row.a2ui"),TIOText(@"hub.info.topic.editor.a2ui"));LoadOwner();[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:@"TIOA2UIChanged" object:nil];}
 - (void)dealloc{[NSNotificationCenter.defaultCenter removeObserver:self];}
 - (void)refresh{[self.tableView reloadData];}
 - (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s{return 9;}
@@ -88,7 +88,7 @@ void TIOA2UIObserveEvent(NSDictionary *event){
         if(!Owned){Owned=[@"turbo_ui_" stringByAppendingString:[NSUUID.UUID.UUIDString.lowercaseString stringByReplacingOccurrencesOfString:@"-" withString:@""]];OwnedDevice=Device;Save(@"owner.json",@{@"id":Owned,@"device":Device});}
     }else if(!Owned){Note=TIOText(@"没有本工具创建的测试卡，不执行卸载");[self refresh];return;}
     NSString *operation=@[@"",@"query",@"text",@"layout",@"uninstall",@"bar",@"line",@"card",@"list"][p.row];
-    TIOConfirm(self,p.row==4?TIOText(@"common.editor.a2uiUninstallTitle"):p.row==2?TIOText(@"common.editor.a2uiAddTitle"):TIOText(@"common.editor.a2uiContinueTitle"),TIOText(@"common.editor.a2uiPrompt"),TIOText(@"common.editor.a2uiAction"),NO,^{Send([operation isEqual:@"uninstall"]?TIOA2UIUninstall(Owned):TIOA2UIFixtureInstall(Owned,operation),operation);});
+    TIOConfirm(self,p.row==4?TIOText(@"common.editor.a2uiUninstallTitle"):p.row==2?TIOText(@"common.editor.a2uiAddTitle"):TIOText(@"common.editor.a2uiContinueTitle"),TIOText(@"common.editor.a2uiPrompt"),p.row==4?TIOText(@"common.editor.a2uiUninstallAction"):p.row==2?TIOText(@"common.editor.a2uiAddAction"):TIOText(@"common.editor.a2uiAction"),NO,^{Send([operation isEqual:@"uninstall"]?TIOA2UIUninstall(Owned):TIOA2UIFixtureInstall(Owned,operation),operation);});
 }
 @end
 UIViewController *TIOA2UIController(void){return [[TIOA2UIPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];}

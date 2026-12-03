@@ -100,6 +100,7 @@ static NSString *GalleryHeadline(NSUInteger count){
  UIButtonConfiguration *c=_tabMenu.configuration;c.title=[_tabs titleForSegmentAtIndex:MAX(0,_tabs.selectedSegmentIndex)];_tabMenu.configuration=c;_tabMenu.menu=[UIMenu menuWithChildren:actions];}
 /* The page opens on the tab its title names, My apps; the App Gallery and the guide are one tap away. */
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.developerApps");self.mode=0;TIOStyleResearchTable(self);
+ TIOAttachInfo(self,TIOText(@"hub.row.developerApps"),[@[TIOText(@"hub.info.topic.editor.appFlow"),TIOText(@"hub.info.topic.editor.appInstall")] componentsJoinedByString:@"\n\n"]);
  self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=96;
  UILabel *title=[UILabel new];title.text=TIOText(@"把想法，戴在眼前。");title.font=TIODesignFontWeight(TIODesignTextStyleTitle2,UIFontWeightSemibold);title.adjustsFontForContentSizeCategory=YES;title.textColor=TIOInk();title.numberOfLines=0;title.accessibilityTraits|=UIAccessibilityTraitHeader;
  UILabel *detail=[UILabel new];detail.text=GalleryHeadline(GalleryItems().count);detail.numberOfLines=0;detail.textColor=TIODesignColor(TIODesignColorLabelSecondary);detail.font=TIODesignFont(TIODesignTextStyleSubheadline);detail.adjustsFontForContentSizeCategory=YES;detail.accessibilityIdentifier=@"apps-headline";

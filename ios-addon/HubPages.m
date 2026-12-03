@@ -1,5 +1,6 @@
 #import "HubPages.h"
 #import "TIOLanguage.h"
+#import "TIOConfirm.h"
 
 @implementation TIOHubTop{UIStackView *_stack;}
 - (instancetype)initWithInfo:(TIOKitGlassesInfo *)info tiles:(NSArray<TIOKitTile *> *)tiles{
@@ -37,10 +38,7 @@
 @implementation TIOHubTextPage
 - (void)loadView{
  UIView *view=[UIView new];view.backgroundColor=TIODesignColor(TIODesignColorBg);
- UITextView *text=[UITextView new];text.translatesAutoresizingMaskIntoConstraints=NO;text.backgroundColor=UIColor.clearColor;
- text.text=self.body;text.editable=NO;text.selectable=YES;text.dataDetectorTypes=UIDataDetectorTypeNone;
- text.font=TIODesignFont(TIODesignTextStyleBody);text.textColor=TIODesignColor(TIODesignColorLabel);text.adjustsFontForContentSizeCategory=YES;
- text.textContainerInset=UIEdgeInsetsMake(TIOSpace4,TIOSpace5,TIOSpace6,TIOSpace5);text.accessibilityIdentifier=@"hub-about-text";
+ UIScrollView *text=TIOHelpView(self.body);text.accessibilityIdentifier=@"hub-about-text";
  [view addSubview:text];
  [NSLayoutConstraint activateConstraints:@[[text.topAnchor constraintEqualToAnchor:view.topAnchor],[text.bottomAnchor constraintEqualToAnchor:view.bottomAnchor],
   [text.leadingAnchor constraintEqualToAnchor:view.leadingAnchor],[text.trailingAnchor constraintEqualToAnchor:view.trailingAnchor]]];

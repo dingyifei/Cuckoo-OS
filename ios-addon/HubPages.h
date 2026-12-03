@@ -18,7 +18,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setRunningItems:(NSArray<TIOKitRunningItem *> *)items;
 @end
 
-/* A page of selectable text (About Turbo). */
+/* A page of help text with headings, as an (i) shows it (About Turbo). */
 FOUNDATION_EXPORT UIViewController *TIOHubTextController(NSString *title, NSString *body);
 /* Every row of the catalog that has a build code, its title and its code (Developer > Feature codes). */
 FOUNDATION_EXPORT UIViewController *TIOHubCodesController(NSString *title, NSArray<NSDictionary *> *catalog);

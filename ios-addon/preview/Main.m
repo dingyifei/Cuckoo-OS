@@ -151,6 +151,18 @@ static BOOL EffectivelyHidden(UIView *view) {
     return NO;
 }
 
+// The page's title as the navigation bar draws it: a crowded bar drops or squeezes the title label, so this reports the
+// label carrying the title, whether it is drawn and whether it has its full width.
+static NSDictionary *BarTitleFacts(UIViewController *controller) {
+    UINavigationBar *bar=controller.navigationController.navigationBar;NSString *title=controller.navigationItem.title?:controller.title;
+    if (!bar || !title.length) return @{};
+    __block UILabel *found=nil;
+    Visit(bar,^(UIView *view){if (!found && [view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqual:title] && !EffectivelyHidden(view) && view.bounds.size.width>0) found=(UILabel *)view;});
+    if (!found) return @{@"title":title,@"shown":@NO};
+    CGRect frame=[found convertRect:found.bounds toView:nil];
+    return @{@"title":title,@"shown":@YES,@"whole":@(frame.size.width+.5>=found.intrinsicContentSize.width),@"frame":@[@(frame.origin.x),@(frame.origin.y),@(frame.size.width),@(frame.size.height)]};
+}
+
 static UITableView *FindTable(UIViewController *controller) {
     if ([controller isKindOfClass:UITableViewController.class]) return ((UITableViewController *)controller).tableView;
     __block UITableView *found=nil;
@@ -207,8 +219,9 @@ static NSArray *KitFacts(UIViewController *controller) {
         NSString *identifier=view.accessibilityIdentifier;
         BOOL layoutLine=[identifier isEqual:@"layout-save"]||[identifier isEqual:@"layout-retry"];
         // focus- and apps-: the focus timer's duration, clock and End and reset; My apps' tabs and headline. battery-: the
-        // Battery page's gauges, status pill and empty state, recorded when they are one element.
-        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"captions-",@"focus-",@"apps-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"battery-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
+        // Battery page's gauges, status pill and empty state, recorded when they are one element. confirm-: a confirm
+        // sheet's words and buttons; info-: an (i) sheet's headings and paragraphs.
+        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"captions-",@"focus-",@"apps-",@"confirm-",@"info-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"battery-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
         CGRect frame=[view convertRect:view.bounds toView:nil];
         NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
             @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
@@ -230,8 +243,9 @@ static NSArray *KitFacts(UIViewController *controller) {
         }
         [facts addObject:fact];
     });
+    // The bar's buttons in their order, the outer one first (rightBarButtonItems).
     for (UIBarButtonItem *item in controller.navigationItem.rightBarButtonItems)
-        if ([item.accessibilityIdentifier hasPrefix:@"kit-"]||[item.accessibilityIdentifier hasPrefix:@"hub-"]) [facts addObject:@{@"id":item.accessibilityIdentifier,@"label":item.title?:item.accessibilityLabel?:@"",@"enabled":@(item.enabled)}];
+        if (HasAnyPrefix(item.accessibilityIdentifier,@[@"kit-",@"hub-",@"info-"])) [facts addObject:@{@"id":item.accessibilityIdentifier,@"label":item.title?:item.accessibilityLabel?:@"",@"enabled":@(item.enabled),@"bar":@YES}];
     return facts;
 }
 
@@ -323,7 +337,9 @@ static NSDictionary *ReportFor(UIViewController *controller) {
     if(layout.count&&table){NSMutableDictionary *facts=[layout mutableCopy];facts[@"footer"]=[table.dataSource respondsToSelector:@selector(tableView:titleForFooterInSection:)]?[table.dataSource tableView:table titleForFooterInSection:1]?:@"":@"";layout=facts;}
     NSString *screen=controller.navigationItem.title?:controller.title?:@"";
     NSString *style=controller.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark?@"dark":controller.traitCollection.userInterfaceStyle==UIUserInterfaceStyleLight?@"light":@"unspecified";
-    return @{@"screen":screen,@"controllerClass":NSStringFromClass(controller.class),@"navigation":TIOPreviewNavigationFacts(controller),
+    CGSize window=controller.view.window.bounds.size;
+    return @{@"screen":screen,@"controllerClass":NSStringFromClass(controller.class),@"navigation":TIOPreviewNavigationFacts(controller),@"barTitle":BarTitleFacts(controller),
+             @"windowSize":@[@(window.width),@(window.height)],
              @"interfaceStyle":style,@"contentSizeCategory":controller.traitCollection.preferredContentSizeCategory?:@"",@"subtitle":subtitle,@"layout":layout,
              @"otaCard":otaCard,@"otaSummary":otaSummary,@"otaReason":otaReason,
              @"preferredLanguage":NSLocale.preferredLanguages.firstObject?:@"",@"deviceIO":@NO,@"hardwareValidated":@NO,
@@ -375,6 +391,31 @@ static void ScrollHubBottom(UINavigationController *navigation) {
     }
 }
 
+// The row's switch turned on as a finger would: the row scrolled into view, the switch moved and its action sent. On, not
+// over: a setting an earlier launch left on still asks, as the page's switch handler asks whenever it is turned on.
+static void TurnOnSwitchRow(UIViewController *page,NSString *identifier) {
+    UITableView *table=FindTable(page);id<UITableViewDataSource> dataSource=table.dataSource;if (!dataSource) return;
+    NSInteger sections=[dataSource respondsToSelector:@selector(numberOfSectionsInTableView:)]?[dataSource numberOfSectionsInTableView:table]:1;
+    for (NSInteger section=0;section<sections;section++) for (NSInteger row=0;row<[dataSource tableView:table numberOfRowsInSection:section];row++) {
+        NSIndexPath *path=[NSIndexPath indexPathForRow:row inSection:section];
+        if (![[[dataSource tableView:table cellForRowAtIndexPath:path] accessibilityIdentifier] isEqual:identifier]) continue;
+        [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];[table layoutIfNeeded];
+        __block UISwitch *toggle=nil;UITableViewCell *cell=[table cellForRowAtIndexPath:path];
+        if (cell) Visit(cell,^(UIView *view){if (!toggle&&[view isKindOfClass:UISwitch.class]) toggle=(UISwitch *)view;});
+        if ([cell.accessoryView isKindOfClass:UISwitch.class]) toggle=(UISwitch *)cell.accessoryView;
+        if (!toggle) {NSLog(@"WP5_SWITCH_NOT_FOUND %@",identifier);return;}
+        [toggle setOn:YES animated:NO];[toggle sendActionsForControlEvents:UIControlEventValueChanged];return;
+    }
+    NSLog(@"WP5_ROW_NOT_FOUND %@",identifier);
+}
+
+// The page's (i), tapped.
+static void TapInfo(UIViewController *page) {
+    for (UIBarButtonItem *item in page.navigationItem.rightBarButtonItems)
+        if ([item.accessibilityIdentifier isEqual:@"info-button"]) {[UIApplication.sharedApplication sendAction:item.action to:item.target from:item forEvent:nil];return;}
+    NSLog(@"WP5_INFO_NOT_FOUND %@",NSStringFromClass(page.class));
+}
+
 // A real UIKit alert reproduces the timing of a credential Save action. No
 // private UIAlertAction invocation is needed: the helper is called at the
 // same point, just before or just after an animated source dismissal starts.
@@ -389,6 +430,8 @@ static void FinishConfirmRace(NSArray<NSDictionary *> *results) {
     NSURL *path=[documents URLByAppendingPathComponent:@"confirm-race-report.json"];
     NSData *data=[NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingPrettyPrinted|NSJSONWritingSortedKeys error:nil];
     BOOL written=data && [data writeToURL:path atomically:YES];
+    // With --report the same result is also the screen report, for a screenshot tool that reads only that file.
+    if (HasArgument(@"--report")) [data writeToURL:[documents URLByAppendingPathComponent:@"ui-report.json"] atomically:YES];
     fprintf(stderr,"CONFIRM_RACE_%s %lu\n",passed&&written?"PASS":"FAIL",(unsigned long)results.count);
     fflush(stderr);
 }
@@ -421,14 +464,15 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             (host.presentedViewController==source || host.presentedViewController==nil));
         if (!dismissing) [source dismissViewControllerAnimated:YES completion:nil];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.85*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-            UIViewController *top=host.presentedViewController;
-            BOOL onScreen=[top isKindOfClass:UIAlertController.class] && top.view.window!=nil && !top.isBeingDismissed;
-            BOOL expected=onScreen && [((UIAlertController *)top).title isEqualToString:targetTitle];
+            // A notice and a choice are alerts; a confirm is the confirm sheet (TIOConfirm.m), titled with its question.
+            UIViewController *top=host.presentedViewController;Class shown=kind==1?NSClassFromString(@"TIOConfirmSheet"):UIAlertController.class;
+            BOOL onScreen=shown && [top isKindOfClass:shown] && top.view.window!=nil && !top.isBeingDismissed;
+            BOOL expected=onScreen && [top.title isEqualToString:targetTitle];
             BOOL pass=sourceWasVisible && noPrematureTarget && expected && callbackCount==0;
             [results addObject:@{@"kind":kindName,@"state":state,@"pass":@(pass),
                                  @"sourceWasVisible":@(sourceWasVisible),@"noPrematureTarget":@(noPrematureTarget),
                                  @"targetOnScreen":@(expected),
-                                 @"observedTitle":onScreen?(((UIAlertController *)top).title?:@""):@"",
+                                 @"observedTitle":onScreen?(top.title?:@""):@"",
                                  @"callbackCount":@(callbackCount)}];
             dispatch_block_t next=^{ RunConfirmRaceCase(host,index+1,results,finished); };
             if (host.presentedViewController) [host dismissViewControllerAnimated:NO completion:next];
@@ -492,6 +536,14 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
     BOOL knowledgeScreen=[@[@"knowledge-agent",@"knowledge-legacy"] containsObject:screen];
     NSUserDefaults *knowledge=[[NSUserDefaults alloc] initWithSuiteName:@"io.turboio.official-knowledge"];
     if ([screen isEqual:@"knowledge-legacy"]) [knowledge setObject:@"Hermes" forKey:@"agent"]; else [knowledge removeObjectForKey:@"agent"];
+    // confirm-<row key> is that row's page with its switch turned on, so the switch's confirm sheet is open over it;
+    // info-<page or row key> is that page with its (i) open.
+    BOOL confirmScreen=[screen hasPrefix:@"confirm-"],infoScreen=[screen hasPrefix:@"info-"];
+    // confirm-<row key>-answered taps the sheet's action and confirm-<row key>-cancelled its Cancel, to see what each
+    // answer leaves on the page once the sheet has gone (--answer-confirm on confirm-<row key> taps the action too).
+    NSString *confirmAnswer=!confirmScreen?nil:[screen hasSuffix:@"-answered"]?@"answered":[screen hasSuffix:@"-cancelled"]?@"cancelled":HasArgument(@"--answer-confirm")?@"answered":nil;
+    NSString *confirmKey=!confirmScreen?nil:[screen hasSuffix:@"-answered"]?[screen substringWithRange:NSMakeRange(8,screen.length-8-9)]:
+        [screen hasSuffix:@"-cancelled"]?[screen substringWithRange:NSMakeRange(8,screen.length-8-10)]:[screen substringFromIndex:8];
     TIOSetUILanguageOverride(@"auto");
     // hub-running is Home during a trip and a focus timer (the timer's end is stored, so every other screen starts with
     // none); the other screens have nothing running.
@@ -504,7 +556,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
         UINavigationController *navigation=nil;
         UIViewController *captionsPage=nil; // pushed from the hub after it is on screen
         UIViewController *recordingsPage=nil; // the same
-        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||running||[screen isEqual:@"voice"]||pushScreen||pageScreen||cameraScreen||knowledgeScreen)) {
+        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||running||[screen isEqual:@"voice"]||pushScreen||pageScreen||cameraScreen||knowledgeScreen||confirmScreen||infoScreen)) {
             if (wizard) TIOOTAWizardUseFixture(fixture?:@"ready-authorize");
             // --ota-package-late: the package check runs, then fails before the wizard's next tick, with the same rows open.
             if (wizard && HasArgument(@"--ota-package-late")) {
@@ -635,9 +687,19 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             } else if ([screen isEqual:@"tray"]) {
                 BOOL zh=[TIOUILanguage() isEqual:TIOLangChinese];
                 TIOPreviewHomeTabBar(self.window,zh?@[@"RayNeo",@"眼镜",@"记忆",@"发现"]:@[@"RayNeo",@"Glasses",@"Memory",@"Discover"],[Argument(@"--trip-minutes")?:@"11" integerValue]);
-            } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || cameraScreen || knowledgeScreen || HasArgument(@"--hub")) {
-                NSString *key=pushScreen?[screen substringWithRange:NSMakeRange(5,screen.length-5-(saved?6:0))]:pageScreen?screen:cameraScreen?@"camera":knowledgeScreen?@"knowledge":[screen isEqual:@"voice"]?@"settings":Argument(@"--push");
+            } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || cameraScreen || knowledgeScreen || confirmScreen || infoScreen || HasArgument(@"--hub")) {
+                NSString *key=pushScreen?[screen substringWithRange:NSMakeRange(5,screen.length-5-(saved?6:0))]:pageScreen?screen:cameraScreen?@"camera":knowledgeScreen?@"knowledge":[screen isEqual:@"voice"]?@"settings":
+                    confirmScreen?confirmKey:infoScreen?[screen substringFromIndex:5]:Argument(@"--push");
                 if (key) SelectHubKey(navigation,key);
+                // As a user's tap would, once the page has settled: the row's switch, or the page's (i).
+                if (confirmScreen) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.6*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TurnOnSwitchRow(navigation.topViewController,[@"hub-" stringByAppendingString:key]);});
+                // Then the answer's button is tapped once the sheet is up; the report waits for the sheet to go (below).
+                NSString *answerButton=[confirmAnswer isEqual:@"answered"]?@"confirm-action":confirmAnswer?@"confirm-cancel":nil;
+                if (answerButton) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.2*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+                    UIViewController *sheet=navigation.presentedViewController;if (!sheet) return;
+                    Visit(sheet.view,^(UIView *v){if ([v.accessibilityIdentifier isEqual:answerButton]&&[v isKindOfClass:UIControl.class]) [(UIControl *)v sendActionsForControlEvents:UIControlEventTouchUpInside];});
+                });
+                if (infoScreen) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.6*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TapInfo(navigation.topViewController);});
                 // After the push has settled, as the other screens' scrolls do: the page it lands on is then the top one.
                 if (cameraScreen) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{TCCameraPreviewFixture(navigation.topViewController,[screen substringFromIndex:7]);});
                 // The Agent row tapped, as a user opens the list.
@@ -654,7 +716,12 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if([screen isEqual:@"voice"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);id<UITableViewDataSource> ds=table.dataSource;for(NSInteger section=0;section<[ds numberOfSectionsInTableView:table];section++)for(NSInteger row=0;row<[ds tableView:table numberOfRowsInSection:section];row++){NSIndexPath *ip=[NSIndexPath indexPathForRow:row inSection:section];if([[[ds tableView:table cellForRowAtIndexPath:ip] accessibilityIdentifier] isEqual:@"hub-ttsSpeed"])[table scrollToRowAtIndexPath:ip atScrollPosition:UITableViewScrollPositionMiddle animated:NO];}});
             if (([screen isEqual:@"tokens"]||[screen isEqual:@"kit-home"])&&HasArgument(@"--scroll-bottom")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{Visit(navigation.topViewController.view,^(UIView *v){if([v isKindOfClass:UIScrollView.class]&&![v isKindOfClass:UITableView.class]){UIScrollView *sv=(UIScrollView *)v;[sv setContentOffset:CGPointMake(0,MAX(0,sv.contentSize.height-sv.bounds.size.height+sv.adjustedContentInset.bottom)) animated:NO];}});});
             if (HasArgument(@"--scroll-bottom")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{ScrollHubBottom(navigation);});
-            if (HasArgument(@"--report")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.5*NSEC_PER_SEC)),dispatch_get_main_queue(),^{WriteReport(navigation,presented);});
+            // An answered confirm reports once the sheet has gone and the caller's work has run (tapped at 1.2 s). What the
+            // answer saved is then put back, so the next launch starts from the settings this one found.
+            NSString *previewSuite=@"io.turboio.research.preview";NSDictionary *saved=confirmAnswer?[NSUserDefaults.standardUserDefaults persistentDomainForName:previewSuite]?:@{}:nil;
+            if (HasArgument(@"--report")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((confirmAnswer?2.6:1.5)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+                WriteReport(navigation,presented);if (saved) [NSUserDefaults.standardUserDefaults setPersistentDomain:saved forName:previewSuite];
+            });
         }];
     });
 }

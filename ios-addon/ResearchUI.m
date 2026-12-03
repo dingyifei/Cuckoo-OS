@@ -62,20 +62,21 @@ UIViewController *TIOFocusController(void){return [TIOFocus new];}
  self.navigationBar.standardAppearance=a;self.navigationBar.scrollEdgeAppearance=edge;
 }
 - (void)closeResearch{TIOCloseResearch(self);}
+// Every page: Close in the outer slot, the (i) inward of it, then the page's own buttons, however many it has.
 - (void)ensureCloseForController:(UIViewController *)v{
- NSMutableArray<UIBarButtonItem *> *info=[NSMutableArray new],*other=[NSMutableArray new];
+ NSMutableArray<UIBarButtonItem *> *info=[NSMutableArray new],*other=[NSMutableArray new];UIBarButtonItem *close=nil;
  for(UIBarButtonItem *item in v.navigationItem.rightBarButtonItems?:@[]){
-  if(item.tag==7921)continue;
+  if(item.tag==7921){close=item;continue;}
   if(item.tag==7922)[info addObject:item];else [other addObject:item];
  }
- NSMutableArray<UIBarButtonItem *> *items=[NSMutableArray arrayWithArray:info];
- if(other.count<2){
-  UIBarButtonItem *close=[[UIBarButtonItem alloc]initWithImage:[UIImage systemImageNamed:@"xmark"] style:UIBarButtonItemStylePlain target:self action:@selector(closeResearch)];
-  close.tag=7921;close.accessibilityLabel=TIOText(@"common.close");close.accessibilityIdentifier=@"hub-close";
-  [items addObject:close];
+ if(!close){
+  close=[[UIBarButtonItem alloc]initWithImage:[UIImage systemImageNamed:@"xmark"] style:UIBarButtonItemStylePlain target:self action:@selector(closeResearch)];
+  close.tag=7921;close.accessibilityIdentifier=@"hub-close";
  }
- [items addObjectsFromArray:other];
- v.navigationItem.rightBarButtonItems=items;
+ close.accessibilityLabel=TIOText(@"common.close");
+ NSMutableArray<UIBarButtonItem *> *items=[NSMutableArray arrayWithObject:close];
+ [items addObjectsFromArray:info];[items addObjectsFromArray:other];
+ if(![items isEqualToArray:v.navigationItem.rightBarButtonItems?:@[]])v.navigationItem.rightBarButtonItems=items;
 }
 - (void)navigationController:(UINavigationController *)n willShowViewController:(UIViewController *)v animated:(BOOL)animated{
  v.view.tintColor=TIOAccent();TIOStyleFeatureSurface(v.view);

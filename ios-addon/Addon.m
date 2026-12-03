@@ -432,16 +432,18 @@ static void AlwaysOnHook(id self,SEL cmd,id value) {
 
 // The download-only host keeps its one plain list on the root page: no tiles, no gear, no other page.
 static BOOL DownloadOnlyHub(void){return [TIOHostProfile() isEqual:@"ios1021-download"];}
-// What the (i) on the Turbo page used to show, without the build codes: Developer > Feature codes lists those now.
-static NSString *AboutBody(void){
-    NSMutableString *body=[TIOText(@"hub.info.body") mutableCopy];
-    for (NSString *infoKey in [[TIOStringTable() allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
-        if (![infoKey hasPrefix:@"hub.info.topic."]) continue;
-        NSString *details=TIOText(infoKey);
-        if ([infoKey isEqual:@"hub.info.topic.tools"]) details=[NSString stringWithFormat:details,TIOText(TIOKnowledgeEnabled()?@"hub.info.tools.active":@"hub.info.tools.inactive")];
-        [body appendFormat:@"\n\n%@",details];
+// About Turbo: only what is about Turbo as a whole. Each other topic is behind the (i) of the page it is about, and the
+// build codes are under Developer › Feature codes.
+static NSString *AboutBody(void){return TIOText(@"hub.info.body");}
+// The (i) of Settings and of Developer: one topic per row that needs more than its title, under the row's name.
+static NSString *PageHelp(NSString *page){
+    if ([page isEqual:TIOHubPageSettings]) return [@[TIOText(@"hub.info.topic.mode"),TIOText(@"hub.info.topic.api"),TIOText(@"hub.info.topic.search"),TIOText(@"hub.info.topic.aboutMe"),
+        TIOText(@"hub.info.topic.voice"),TIOText(@"hub.info.topic.capture"),TIOText(@"hub.info.topic.history")] componentsJoinedByString:@"\n\n"];
+    if ([page isEqual:TIOHubPageDeveloper]) {
+        NSString *tools=TIOText(@"hub.info.topic.tools");
+        return [@[TIOText(@"hub.info.topic.developer"),[NSString stringWithFormat:tools,TIOText(TIOKnowledgeEnabled()?@"hub.info.tools.active":@"hub.info.tools.inactive")]] componentsJoinedByString:@"\n\n"];
     }
-    return body;
+    return nil;
 }
 
 @interface TIOPanel : UITableViewController
@@ -585,7 +587,7 @@ static NSString *AboutBody(void){
     self.tableView.tableHeaderView=self.top;[self fitHeader];
 }
 // Home: the gear opens Settings, and the close button stays (TIOHubNavigation adds it). The download-only host has no
-// Settings, so its root keeps the (i) with the same text.
+// Settings, so its root keeps the (i) with the About Turbo text. Settings and Developer have their own (i).
 - (void)updateBar {
     UINavigationItem *item=self.navigationItem;
     if (self.home) {
@@ -596,6 +598,7 @@ static NSString *AboutBody(void){
         }
         gear.accessibilityLabel=TIOText(@"hub.page.settings");
     } else if (!self.page.length) TIOAttachInfo(self,TIOText(@"hub.row.about"),AboutBody());
+    else {NSString *help=PageHelp(self.page);if (help) TIOAttachInfo(self,TIOHubPageTitle(self.page,TIOHostProfile()),help);}
 }
 - (void)fitHeader {
     UIView *header=self.tableView.tableHeaderView;CGFloat width=self.tableView.bounds.size.width;

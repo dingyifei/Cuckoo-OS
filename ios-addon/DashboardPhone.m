@@ -90,7 +90,7 @@ NSString *TDCBenchNote(void){return TIOText(Note);}   // the note is a Chinese s
 #ifndef TDC_HOST_TEST
 @interface TDCDashboardPanel:UITableViewController @end
 @implementation TDCDashboardPanel
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.dashboardCard");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=88;[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:@"TDCDashboardChanged" object:nil];}
+- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.dashboardCard");TIOAttachInfo(self,TIOText(@"hub.row.dashboardCard"),TIOText(@"hub.info.topic.editor.dashboard"));TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=88;[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:@"TDCDashboardChanged" object:nil];}
 - (void)dealloc{[NSNotificationCenter.defaultCenter removeObserver:self];}
 - (void)refresh{[self.tableView reloadData];}
 - (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s{return 6;}

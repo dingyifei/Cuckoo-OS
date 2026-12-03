@@ -203,7 +203,7 @@ static NSString *LensSymbol(NSInteger icon){
     self.backButton=[self glassButton:TIOText(@"hub.title") symbol:@"chevron.left" label:TIOText(@"nav.back.a11y")];
     [self.backButton addTarget:self action:@selector(backTapped) forControlEvents:UIControlEventTouchUpInside];
     self.moreButton=[self glassButton:nil symbol:@"ellipsis" label:TIOText(@"nav.more")];
-    self.moreButton.accessibilityHint=TIOText(@"nav.options.hint");self.moreButton.showsMenuAsPrimaryAction=YES;
+    self.moreButton.showsMenuAsPrimaryAction=YES;
     [self.view addSubview:self.backButton];[self.view addSubview:self.moreButton];
     // Top card: search and the Walk/Cycle/Drive capsule. Simulate/Live is the Position row in the sheet.
     UIStackView *top=[UIStackView new];top.axis=UILayoutConstraintAxisVertical;top.spacing=TIOSpace2;top.layoutMargins=UIEdgeInsetsMake(TIOSpace2,TIOSpace2,TIOSpace2,TIOSpace2);top.layoutMarginsRelativeArrangement=YES;top.translatesAutoresizingMaskIntoConstraints=NO;
@@ -613,6 +613,9 @@ static NSString *LensSymbol(NSInteger icon){
     if(s.route)[items addObject:[UIAction actionWithTitle:TIOText(@"nav.steps.title") image:[UIImage systemImageNamed:@"list.number"] identifier:nil handler:^(UIAction *a){[me showSteps];}]];
     [items addObject:[UIAction actionWithTitle:TIOText(@"nav.menu.notes") image:[UIImage systemImageNamed:@"info.circle"] identifier:nil handler:^(UIAction *a){[me alert:TIOText(@"nav.menu.notes") message:TIOText(@"nav.options.message")];}]];
     self.moreButton.menu=[UIMenu menuWithTitle:@"" children:items];
+    // The spoken hint names what the menu holds now: Reconnect glasses only during a trip, Route steps only with a route.
+    NSListFormatter *list=[NSListFormatter new];list.locale=[NSLocale localeWithLocaleIdentifier:[TIOUILanguage() isEqual:TIOLangChinese]?@"zh_Hans":@"en"];
+    self.moreButton.accessibilityHint=[list stringFromItems:[items valueForKey:@"title"]];
 }
 
 #pragma mark Options

@@ -76,6 +76,7 @@ enum { SecRecord, SecStart, SecFiles, SecCount };
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = TIOText(@"hub.row.wireLog");
+    TIOAttachInfo(self, TIOText(@"hub.row.wireLog"), TIOText(@"wirelog.info.body"));
     self.tableView.accessibilityIdentifier = @"wirelog-table";
     self.cached = TIOWireLogStatus();
 }
@@ -95,8 +96,9 @@ enum { SecRecord, SecStart, SecFiles, SecCount };
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return SecCount; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == SecFiles ? 2 : 1; }
+// What the file holds is said once, in the confirm that turns recording on; the details are behind the (i).
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-    if (s == SecRecord) return TIOText(@"wirelog.footer.privacy");
+    if (s == SecRecord) return nil;
     if (s == SecStart) return TIOText(@"wirelog.footer.start");
     return TIOText(@"wirelog.footer.files");
 }
@@ -134,12 +136,24 @@ enum { SecRecord, SecStart, SecFiles, SecCount };
     TIOStyleResearchCell(cell);
     return cell;
 }
+// Turning recording on, now or at every launch, asks first: the switch goes back off and turns on only on Record.
+// Turning it off takes effect at once.
 - (void)toggleRecording:(UISwitch *)sw {
-    if (sw.on) TIOWireLogStart(); else TIOWireLogStop();
-    TIOWireLogUIInstall();
-    [self refreshStatus];
+    if (!sw.on) { TIOWireLogStop(); TIOWireLogUIInstall(); [self refreshStatus]; return; }
+    sw.on = NO;
+    __weak typeof(self) weak = self;
+    TIOConfirm(self, TIOText(@"wirelog.record.title"), TIOText(@"wirelog.record.message"), TIOText(@"wirelog.record.action"), NO, ^{
+        TIOWireLogStart(); TIOWireLogUIInstall(); [weak refreshStatus];
+    });
 }
-- (void)toggleAutoStart:(UISwitch *)sw { TIOWireLogSetAutoStart(sw.on); }
+- (void)toggleAutoStart:(UISwitch *)sw {
+    if (!sw.on) { TIOWireLogSetAutoStart(NO); return; }
+    sw.on = NO;
+    __weak typeof(self) weak = self;
+    TIOConfirm(self, TIOText(@"wirelog.autostart.title"), TIOText(@"wirelog.record.message"), TIOText(@"wirelog.autostart.action"), NO, ^{
+        TIOWireLogSetAutoStart(YES); [weak.tableView reloadData];
+    });
+}
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];
     if (ip.section != SecFiles) return;
@@ -160,7 +174,7 @@ enum { SecRecord, SecStart, SecFiles, SecCount };
 - (void)deleteAll {
     if (TIOWireLogActive()) { TIONotice(self, TIOText(@"wirelog.delete"), TIOText(@"wirelog.delete.running")); return; }
     __weak typeof(self) weak = self;
-    TIOConfirm(self, TIOText(@"wirelog.delete"), TIOText(@"wirelog.delete.message"), TIOText(@"wirelog.delete"), YES, ^{
+    TIOConfirm(self, TIOText(@"wirelog.delete.title"), TIOText(@"wirelog.delete.message"), TIOText(@"wirelog.delete"), YES, ^{
         for (NSURL *u in TIOWireLogFiles()) [NSFileManager.defaultManager removeItemAtURL:u error:nil];
         [weak.tableView reloadData];
     });
