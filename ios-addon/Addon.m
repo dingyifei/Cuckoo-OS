@@ -443,7 +443,7 @@ static NSString *AboutBody(void){return TIOText(@"hub.info.body");}
 // The (i) of Settings and of Developer: one topic per row that needs more than its title, under the row's name.
 static NSString *PageHelp(NSString *page){
     if ([page isEqual:TIOHubPageSettings]) return [@[TIOText(@"hub.info.topic.mode"),TIOText(@"hub.info.topic.api"),TIOText(@"hub.info.topic.search"),TIOText(@"hub.info.topic.aboutMe"),
-        TIOText(@"hub.info.topic.voice"),TIOText(@"hub.info.topic.capture"),TIOText(@"hub.info.topic.history")] componentsJoinedByString:@"\n\n"];
+        TIOText(@"hub.info.topic.voice"),TIOText(@"hub.info.topic.pauseMusic"),TIOText(@"hub.info.topic.capture"),TIOText(@"hub.info.topic.history")] componentsJoinedByString:@"\n\n"];
     if ([page isEqual:TIOHubPageDeveloper]) {
         NSString *tools=TIOText(@"hub.info.topic.tools");
         return [@[TIOText(@"hub.info.topic.developer"),[NSString stringWithFormat:tools,TIOText(TIOKnowledgeEnabled()?@"hub.info.tools.active":@"hub.info.tools.inactive")]] componentsJoinedByString:@"\n\n"];
@@ -679,6 +679,8 @@ static NSString *PageHelp(NSString *page){
     if ([key isEqual:@"exit"]&&!VoiceExitReady) TIOKitUnavailableRow(cell,title,TIOHubValue(key,@{}));
     // Stored by the tray itself (HomeTabBridge.m), which applies it at once.
     else if ([key isEqual:@"tray"]) TIOKitSwitchRow(cell,title,TIOHomeTabTrayEnabled(),^(BOOL on){TIOHomeTabSetTrayEnabled(on);});
+    // Stored by AssistantAudio.m alone (unset reads as on); the next answer follows it.
+    else if ([key isEqual:@"pauseMusic"]) TIOKitSwitchRow(cell,title,TIOAssistantAudioPausesMusic(),^(BOOL on){TIOAssistantAudioSetPausesMusic(on);});
     // The test responder, out of Answer with: on selects it as that list did; off goes back to the RayNeo assistant.
     else if ([key isEqual:@"testReplies"]) {__weak typeof(self) weak=self;TIOKitSwitchRow(cell,title,[Prefs integerForKey:@"mode"]==1,^(BOOL on){[weak setAnswerMode:on?1:0];});}
     else if (toggle) {UISwitch *control=TIOKitSwitchRow(cell,title,[Prefs boolForKey:toggle[0]],^(BOOL on){});[control addTarget:self action:NSSelectorFromString(toggle[1]) forControlEvents:UIControlEventValueChanged];}
@@ -946,7 +948,7 @@ static NSString *PageHelp(NSString *page){
         NSDictionary *diagnostics=@{@"ui":TIOLanguageDiagnostics(),@"glasses":TIOLanguageFlagStatus()};
         NSData *data=[NSJSONSerialization dataWithJSONObject:diagnostics options:NSJSONWritingPrettyPrinted error:nil];
         TIONotice(self,TIOText(@"hub.row.languageStatus"),[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]?:@"{}");return;
-    } else if ([@[@"tts",@"exit",@"capture",@"tray",@"testReplies"] containsObject:key]) return;
+    } else if ([@[@"tts",@"pauseMusic",@"exit",@"capture",@"tray",@"testReplies"] containsObject:key]) return;
     else if ([key isEqual:@"recordings"]) screen=TIORecordingsController();
     else {[self performKey:key];return;}
     if (screen) [self.navigationController pushViewController:screen animated:YES];

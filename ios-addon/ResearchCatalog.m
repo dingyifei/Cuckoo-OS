@@ -46,6 +46,8 @@ static const TIOHubRowDefinition Rows[] = {
     {@"knowledge", @"books.vertical", 1, @"settings", TIOHubGroupAssistant, @""},
     {@"aboutMe", @"person.text.rectangle", 1, @"settings", TIOHubGroupAssistant, @""},
     {@"tts", @"speaker.wave.2", 1, @"settings", TIOHubGroupVoice, @""},
+    // "Pause music for the assistant" (AssistantAudio.h): the only row for that setting.
+    {@"pauseMusic", @"pause.circle", 1, @"settings", TIOHubGroupVoice, @""},
     {@"ttsSpeed", @"speedometer", 1, @"settings", TIOHubGroupVoice, @""},
     {@"exit", @"waveform", 1, @"settings", TIOHubGroupVoice, @""},
     {@"capture", @"square.and.arrow.down", 2, @"settings", TIOHubGroupPrivacy, @""},

@@ -55,7 +55,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
                       @[@(TIOHubGroupProtect), @[@"glassesLock",@"chargeLimit"]],
                       @[@(TIOHubGroupDetails), @[@"glassesBattery"]]],
         @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"search",@"knowledge",@"aboutMe"]],
-                       @[@(TIOHubGroupVoice), @[@"tts",@"ttsSpeed",@"exit"]],
+                       @[@(TIOHubGroupVoice), @[@"tts",@"pauseMusic",@"ttsSpeed",@"exit"]],
                        @[@(TIOHubGroupPrivacy), @[@"capture",@"history",@"archive"]],
                        @[@(TIOHubGroupApp), @[@"language",@"tray"]],
                        @[@(TIOHubGroupAbout), @[@"about",@"developer"]]],
@@ -158,15 +158,15 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
 // summary, lifelog, lifelogText and lifelogAudio (Transcript cleanup is now an action on a text item and the Lifelog
 // rows a segment, all on the page the Recordings tile opens), thinking (Deep thinking is a switch on the Custom model
 // page), apiTest (Test connection on that page) and searchTest (Test search on the Web search page). The new rows are
-// the nine added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
+// the ten added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
 // Camera counters holds what the camera page printed, testReplies is the test responder that Answer with no longer
-// lists, Charge limit opens the Battery page's level list from Glasses, and Battery lab holds the Battery page's
-// developer tools.
+// lists, Charge limit opens the Battery page's level list from Glasses, Battery lab holds the Battery page's
+// developer tools, and pauseMusic ("Pause music") is the switch for "Pause music for the assistant" (AssistantAudio.h).
 static void CheckAccounting(NSString *profile, BOOL fullHost) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
     NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters",@"testReplies",
-                                         @"chargeLimit",@"batteryLab"]];
+                                         @"chargeLimit",@"batteryLab",@"pauseMusic"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -191,6 +191,8 @@ static void CheckDownloadOnly(void) {
         assert(TIOHubSectionsForProfile(page, profile).count == 0 && TIOHubPathToPage(page, profile) == nil);
     }
     assert(!RowForKey(download, @"experimentalOTA") && !RowForKey(download, @"mode") && !RowForKey(download, @"glassesLanguage"));
+    // Pause music follows Read answers aloud: neither is on this host.
+    assert(!RowForKey(download, @"tts") && !RowForKey(download, @"pauseMusic"));
     NSDictionary *exportRow = RowForKey(download, @"firmwareExport");
     assert(![exportRow[@"code"] length] && [NSImage imageWithSystemSymbolName:exportRow[@"icon"] accessibilityDescription:nil] != nil);
     assert([TIOHubPathToPage(@"", profile) isEqual:@[@""]] && [TIOHubPageOfKey(@"language", profile) isEqualToString:@""]);
@@ -276,7 +278,7 @@ static void CheckValues(BOOL chinese) {
         Expect(key, @{}, nil);
     }
     // Switches, commands and pages carry no value; neither do the tiles that have no cheap state.
-    for (NSString *key in @[@"tts",@"capture",@"tray",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",
+    for (NSString *key in @[@"tts",@"pauseMusic",@"capture",@"tray",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
                             @"glassesBattery",@"batteryLab",@"glassesLog",@"testBench",@"cameraCounters"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
@@ -328,6 +330,7 @@ int main(void) {
         assert([englishGroups isEqual:(@[@"Assistant",@"Voice",@"Privacy and data",@"App",@""])]);
         NSString *englishLanguageTitle = RowForKey(catalog, @"language")[@"title"];
         assert([RowForKey(catalog, @"tray")[@"title"] isEqualToString:@"Turbo in the tab bar"]);
+        assert([RowForKey(catalog, @"pauseMusic")[@"title"] isEqualToString:@"Pause music"]);
         CheckValues(NO);CheckTileTitles(NO);
         TIOSetUILanguageOverride(@"zh");
         NSArray<NSDictionary *> *chineseCatalog = TIOHubCatalog();
@@ -339,6 +342,7 @@ int main(void) {
         assert([TIOHubGroupFooter(TIOHubGroupLabs) rangeOfString:@"眼镜"].location != NSNotFound);
         CheckValues(YES);CheckTileTitles(YES);
         assert([RowForKey(chineseCatalog, @"tray")[@"title"] isEqualToString:@"标签栏中的 Turbo"]);
+        assert([RowForKey(chineseCatalog, @"pauseMusic")[@"title"] isEqualToString:@"暂停音乐"]);
         TIOSetUILanguageOverride(@"auto");
         NSLog(@"PASS: hub pages, groups, order, removed and added rows, hosts, icons, titles, values and language switching");
     }

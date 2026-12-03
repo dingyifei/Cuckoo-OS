@@ -53,13 +53,13 @@ HUB_PAGES={
  'hub-running':[],   # Home during a trip and a focus timer (PreviewFixtures.m TIOPreviewStartTrip)
  'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','glassesLanguage']),
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
- 'settings':[('Assistant','助手',['mode','api','search','knowledge','aboutMe']),('Voice','语音',['tts','ttsSpeed','exit']),
+ 'settings':[('Assistant','助手',['mode','api','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
  'developer':[('Logs','日志',['glassesLog','sensorLog']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
               ('Labs','实验室',['batteryLab','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 HUB_TILES=['navigation','camera','focus','music','localTranslation','recordings']
-HUB_SWITCHES={'tts','capture','tray','testReplies'}
+HUB_SWITCHES={'tts','pauseMusic','capture','tray','testReplies'}
 # Home's strips and tray badge for the preview's trip: Coit Tower, 11 minutes left; the focus timer has no End.
 HUB_RUNNING={'en':{'trip':'Navigating to Coit Tower','end':'End','running':'Running','focus':'Focus timer','captions':'Live captions',
                    'badge':'11 min','turbo':'TurboIO, navigating, 11 minutes left'},
@@ -631,6 +631,8 @@ def check_hub(screen,report,lang,stem,size):
         assert label.strip() and ', ' not in label and '，' not in label,'a row is one element with its title alone'+tag+': '+r['id']+' '+label
         assert len(r.get('axValue',''))<=limit,'value too long'+tag+': '+r['id']
         # The value follows the switch. While an assistive technology runs on the simulator UIKit gives the switch its own value ("1" or "0"); otherwise the row says the word.
+        # Pause music reads as on until it is set, and the preview never sets it.
+        if key=='pauseMusic':assert r['switchOn'] is True,'Pause music is on by default'+tag+': '+str(r['switchOn'])
         if key in HUB_SWITCHES:assert r['switchOn'] is not None and r['axButton']==1 and r['axValue'] in ((('开' if zh else 'On'),'1') if r['switchOn'] else (('关' if zh else 'Off'),'0')),'switch row'+tag+': '+r['id']+' '+r['axValue']
         elif key in HUB_ACTIONS:assert r['accessory']==0 and r['axButton']==1 and not r['axValue'],'command row'+tag+': '+r['id']
         elif key in HUB_UNAVAILABLE:assert r['enabled'] is False and r['axDimmed']==1 and r['axValue']==HUB_VALUES[lang][key],'unavailable row says why'+tag+': '+r['id']+' '+r['axValue']
@@ -673,8 +675,8 @@ def check_hub(screen,report,lang,stem,size):
 # topics have headings. confirm-<row> is the row's page with its switch just turned on; info-<page> is the page's (i) open.
 CONFIRM_SCREENS={'confirm-capture':{'en':('Save Lifelog text?','Make sure everyone in them agrees.','Save text','Cancel'),
                                     'zh-Hans':('保存智记文字？','请确保对话中的每个人都同意。','保存文字','取消')}}
-INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','Web search','About me','Read answers aloud','Save Lifelog text','Conversation memory'],'Done'),
-                               'zh-Hans':('设置',['回答方式','自有模型','联网搜索','关于我','朗读回答','保存智记文字','对话上下文'],'完成')}}
+INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','Web search','About me','Read answers aloud','Pause music','Save Lifelog text','Conversation memory'],'Done'),
+                               'zh-Hans':('设置',['回答方式','自有模型','联网搜索','关于我','朗读回答','暂停音乐','保存智记文字','对话上下文'],'完成')}}
 def check_confirm(screen,report,lang,stem,size):
     tag=' in '+str(stem);title,warning,action,cancel=CONFIRM_SCREENS[screen][lang];facts={f['id']:f for f in report['kit']}
     assert report['controllerClass']=='TIOConfirmSheet' and report['screen']==title,'the confirm sheet is open'+tag+': '+report['controllerClass']+' '+report['screen']
