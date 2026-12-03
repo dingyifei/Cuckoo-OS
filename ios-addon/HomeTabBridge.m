@@ -17,19 +17,43 @@
 @property(nonatomic) CAGradientLayer *glassSheen;
 @property(nonatomic) NSString *appearanceKey;
 @property(nonatomic) NSArray<UIButton *> *buttons;
-@property(nonatomic) NSArray *targets;
 @property(nonatomic) NSArray<NSDictionary *> *items;
 @property(nonatomic) NSTimer *timer;
 @property(nonatomic) NSHashTable *engines;
-@property(nonatomic) BOOL queued,keyboardVisible,enabled;
-@property(nonatomic) NSString *state,*lastWritten;
+@property(nonatomic) BOOL queued,eventQueued,keyboardVisible,enabled;
+@property(nonatomic) NSString *state,*stateKey,*lastWritten;
 @property(nonatomic) NSUInteger treeCount,activations;
 @property(nonatomic) NSUInteger semanticsCount;
 @property(nonatomic) NSUInteger ensureAttempts;
-@property(nonatomic) NSTimeInterval lastEnsure;
+@property(nonatomic) NSTimeInterval lastEnsure,lastEventWalk;
+// Held state: the bar drawn from the last validated layout while the host's tree is empty.
+@property(nonatomic) TIOHomeTabPresentation presentation;
+@property(nonatomic) id lastLayout;                    // TIOHomeTabStoredLayout form; read back with TIOHomeTabStoredTitles
+@property(nonatomic) NSUInteger lastSelected;           // slot selected in the last validated layout of this process
+@property(nonatomic) NSTimeInterval heldSince;
+@property(nonatomic) BOOL sawTree,everHeld,walkedEmpty;
+@property(nonatomic) NSUInteger pendingSlot;            // a host-tab tap waiting for a validating walk
+@property(nonatomic) NSTimeInterval pendingAt;
+@property(nonatomic) NSUInteger quickGeneration;
+@property(nonatomic) BOOL quickFromActivation;          // the running quick chain was started by activation
+@property(nonatomic) NSTimeInterval quickUntil;
 - (void)refresh;
 @end
 static TIOHomeTabBridge *Bridge;
+static NSTimeInterval Uptime(void){return NSProcessInfo.processInfo.systemUptime;}
+static BOOL AppActive(void){return UIApplication.sharedApplication.applicationState==UIApplicationStateActive;}
+// The four titles and the window they were validated for, so a cold launch can draw the held bar.
+static NSUserDefaults *LayoutStore(void){return [[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.hometabs"];}
+static NSString *const LayoutKey=@"lastLayout";
+static NSString *StateText(const char *key){
+    if(!strcmp(key,"off"))return TIOText(@"已临时恢复官方底栏（重启恢复扩展）");
+    if(!strcmp(key,"covered"))return TIOText(@"详情、弹层或键盘显示中");
+    if(!strcmp(key,"voiceover"))return TIOText(@"VoiceOver：保留官方导航");
+    if(!strcmp(key,"not-flutter"))return TIOText(@"不是官方 Flutter 页面");
+    if(!strcmp(key,"validated"))return TIOText(@"官方四项 + TurboIO");
+    if(!strcmp(key,"held"))return TIOText(@"tray.state.held");
+    return TIOText(@"等待完整的官方四项导航；未覆盖底栏");
+}
 static UIWindow *HomeWindow(void){for(UIScene *s in UIApplication.sharedApplication.connectedScenes)if(s.activationState==UISceneActivationStateForegroundActive&&[s isKindOfClass:UIWindowScene.class])for(UIWindow *w in ((UIWindowScene *)s).windows)if(w.isKeyWindow)return w;
     for(UIWindow *w in UIApplication.sharedApplication.windows)if(w.isKeyWindow)return w;return nil;
 }
@@ -64,12 +88,43 @@ static void Walk(id obj,UIWindow *window,NSMutableArray *hits,NSHashTable *seen,
     }@catch(NSException *e){/* Unknown container: fail closed, keep official UI. */}
 }
 @implementation TIOHomeTabBridge
-- (instancetype)init{if((self=[super init])){_engines=NSHashTable.weakObjectsHashTable;_state=TIOText(@"等待官方主页");_enabled=YES;}return self;}
+- (instancetype)init{if((self=[super init])){_engines=NSHashTable.weakObjectsHashTable;_state=TIOText(@"等待官方主页");_stateKey=@"waiting";_enabled=YES;_presentation=TIOHomeTabHidden;_lastSelected=NSNotFound;_pendingSlot=NSNotFound;_lastLayout=[LayoutStore() objectForKey:LayoutKey];}return self;}
 - (void)schedule{if(_queued)return;_queued=YES;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,150*NSEC_PER_MSEC),dispatch_get_main_queue(),^{self.queued=NO;[self refresh];});}
-- (void)active{self.ensureAttempts=0;self.lastEnsure=0;[self.timer invalidate];__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){[weak refresh];}];[self refresh];}
-- (void)inactive{[self.timer invalidate];self.timer=nil;self.bar.hidden=YES;}
+// Flutter's semantics-update notification (observed in TIOStartHomeTabBridge).
+// It has never been seen on a device, so bound what it costs: one walk per
+// 150 ms, 300 ms once the bar is validated.
+- (void)semanticsUpdated{
+    if(self.eventQueued||!AppActive())return;self.eventQueued=YES;double gap=self.presentation==TIOHomeTabValidated?0.3:0.15,wait=fmax(0,self.lastEventWalk+gap-Uptime());
+    __weak typeof(self) weak=self;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(wait*NSEC_PER_SEC)),dispatch_get_main_queue(),^{typeof(self) s=weak;if(!s)return;s.eventQueued=NO;s.lastEventWalk=Uptime();[s refresh];});
+}
+// After activation (until the bar is validated) and while held (while the walk
+// finds an empty tree), check again at 0, 100, 250 and 500 ms and then every
+// 250 ms, for at most the hold bound, instead of once a second. A hold entered
+// during an activation chain keeps the activation rule (TIOHomeTabQuickContinues).
+- (void)quickStart:(BOOL)now fromActivation:(BOOL)fromActivation{self.quickFromActivation=fromActivation||(self.quickFromActivation&&Uptime()<self.quickUntil);self.quickUntil=Uptime()+TIOHomeTabHoldSeconds;NSUInteger generation=++self.quickGeneration;if(now)[self refresh];[self quickNext:0 generation:generation];}
+- (void)quickNext:(NSUInteger)step generation:(NSUInteger)generation{
+    if(generation!=self.quickGeneration||!TIOHomeTabQuickContinues(self.quickFromActivation,self.walkedEmpty,self.presentation)||!AppActive()||Uptime()>=self.quickUntil)return;
+    double delay=step==0?0.1:step==1?0.15:0.25;__weak typeof(self) weak=self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delay*NSEC_PER_SEC)),dispatch_get_main_queue(),^{typeof(self) s=weak;if(!s||generation!=s.quickGeneration)return;[s refresh];[s quickNext:step+1 generation:generation];});
+}
+// ensureSemanticsEnabled: once for each engine; once on every activation,
+// whatever the count from before the app left says; and while the walk just
+// found an empty tree, at most every 0.5 s and ten times per foreground. A
+// request is answered a frame or more later, so a later walk sees it.
+- (void)askSemantics:(UIViewController *)flutter always:(BOOL)always emptyTree:(BOOL)empty{
+    @try{if(![flutter respondsToSelector:NSSelectorFromString(@"engine")])return;id engine=((id(*)(id,SEL))objc_msgSend)(flutter,NSSelectorFromString(@"engine"));SEL ensure=NSSelectorFromString(@"ensureSemanticsEnabled");NSTimeInterval now=Uptime();
+        if(!engine||![engine respondsToSelector:ensure])return;
+        BOOL retry=empty&&self.ensureAttempts<10&&now-self.lastEnsure>=0.5;
+        if(!always&&!retry&&[self.engines containsObject:engine])return;
+        [self.engines addObject:engine];self.lastEnsure=now;self.ensureAttempts++;((void(*)(id,SEL))objc_msgSend)(engine,ensure);}@catch(NSException *e){}
+}
+- (void)active{self.ensureAttempts=0;self.lastEnsure=0;[self.timer invalidate];__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){[weak refresh];}];
+    [self askSemantics:FlutterRoot(HomeWindow().rootViewController) always:YES emptyTree:NO];[self quickStart:YES fromActivation:YES];}
+// Control Center, a banner, a permission alert or the app switcher: keep the
+// bar exactly as it is. Only the timer stops, and a waiting tap is dropped.
+- (void)inactive{[self.timer invalidate];self.timer=nil;self.pendingSlot=NSNotFound;self.quickGeneration++;self.quickFromActivation=NO;}
 - (void)keyboard:(NSNotification *)n{CGRect r=[n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];UIWindow *w=HomeWindow();CGRect local=[w convertRect:r fromWindow:nil];self.keyboardVisible=w&&CGRectIntersectsRect(local,w.bounds)&&local.size.height>80;[self refresh];}
-- (void)hide:(NSString *)state fallback:(BOOL)fallback{self.state=state;self.bar.hidden=YES;self.targets=nil;self.fallback.hidden=!fallback;[self writeStatus];}
+- (void)hide:(NSString *)state fallback:(BOOL)fallback{if(!self.enabled)self.stateKey=@"off";self.presentation=TIOHomeTabHidden;self.state=state;self.bar.hidden=YES;self.fallback.hidden=!fallback;[self writeStatus];}
 - (void)makeBar:(UIWindow *)w{
     if(!self.bar){self.bar=[UIView new];self.bar.accessibilityIdentifier=@"turboio-official-home-tabs";self.bar.layer.cornerRadius=29;self.bar.layer.cornerCurve=kCACornerCurveContinuous;self.bar.backgroundColor=UIColor.clearColor;
         // Frost the Flutter capsule underneath rather than making the entire
@@ -99,18 +154,9 @@ static void Walk(id obj,UIWindow *window,NSMutableArray *hits,NSHashTable *seen,
     self.glass.frame=self.bar.bounds;
     [CATransaction begin];[CATransaction setDisableActions:YES];self.glassSheen.frame=self.bar.bounds;self.bar.layer.shadowPath=[UIBezierPath bezierPathWithRoundedRect:self.bar.bounds cornerRadius:29].CGPath;[CATransaction commit];
 }
-- (void)refresh{
-    UIWindow *w=HomeWindow();UIViewController *root=w.rootViewController;
-    if(!w||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){[self hide:TIOText(@"应用不在前台") fallback:NO];return;}
-    if(!self.enabled){[self hide:TIOText(@"已临时恢复官方底栏（重启恢复扩展）") fallback:YES];return;}
-    if(root.presentedViewController||self.keyboardVisible){[self hide:TIOText(@"详情、弹层或键盘显示中") fallback:NO];return;}
-    if(UIAccessibilityIsVoiceOverRunning()){[self hide:TIOText(@"VoiceOver：保留官方导航") fallback:YES];return;}
-    UIViewController *flutter=FlutterRoot(root);if(!flutter){[self hide:TIOText(@"不是官方 Flutter 页面") fallback:YES];return;}
-    @try{if([flutter respondsToSelector:NSSelectorFromString(@"engine")]){id engine=((id(*)(id,SEL))objc_msgSend)(flutter,NSSelectorFromString(@"engine"));SEL ensure=NSSelectorFromString(@"ensureSemanticsEnabled");NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
-        // The initial engine/view attachment can reset semantics after launch.
-        // Retry only a cold, empty tree, at most ten times per foreground.
-        BOOL coldRetry=self.semanticsCount==0&&self.ensureAttempts<10&&now-self.lastEnsure>=2;
-        if(engine&&[engine respondsToSelector:ensure]&&(![self.engines containsObject:engine]||coldRetry)){[self.engines addObject:engine];self.lastEnsure=now;self.ensureAttempts++;((void(*)(id,SEL))objc_msgSend)(engine,ensure);}}}@catch(NSException *e){}
+// One walk of the host's accessibility tree: sets the Semantics count and the
+// status rows, and returns the validated layout (with its live targets) or nil.
+- (NSDictionary *)walk:(UIViewController *)flutter window:(UIWindow *)w{
     NSMutableArray *hits=[NSMutableArray new];NSUInteger count=0;NSHashTable *walked=[NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];Walk(flutter.view,w,hits,walked,0,&count,0);self.treeCount=count;
     // Native decoration is not proof that Flutter has published semantics.
     // Keep the existing bounded cold-start retry even with a richer view tree.
@@ -130,32 +176,74 @@ static void Walk(id obj,UIWindow *window,NSMutableArray *hits,NSHashTable *seen,
     }
     hits=resolved;NSArray *candidates=TIOHomeTabCandidates(hits);NSMutableArray *clean=[NSMutableArray new];
     for(NSDictionary *hit in hits){NSMutableDictionary *row=[hit mutableCopy];[row removeObjectForKey:@"object"];[clean addObject:row];}self.items=clean;
-    NSDictionary *layout=TIOHomeTabLayout(candidates,w.bounds.size.width,w.bounds.size.height,w.safeAreaInsets.bottom);
-    if(!layout){[self hide:TIOText(@"等待完整的官方四项导航；未覆盖底栏") fallback:YES];return;}
-    [self makeBar:w];self.bar.frame=CGRectMake([layout[@"x"] doubleValue],[layout[@"y"] doubleValue],[layout[@"width"] doubleValue],[layout[@"height"] doubleValue]);
-    self.targets=[layout[@"items"] valueForKey:@"object"];self.bar.hidden=NO;self.fallback.hidden=YES;self.state=TIOText(@"官方四项 + TurboIO");
+    return TIOHomeTabLayout(candidates,w.bounds.size.width,w.bounds.size.height,w.safeAreaInsets.bottom);
+}
+// Show, hold or hide (TIOHomeTabDecide). Held draws the last validated
+// titles and selection in the frame for this window, with no host targets.
+- (void)refresh{
+    UIWindow *w=HomeWindow();UIViewController *root=w.rootViewController,*flutter=FlutterRoot(root);NSTimeInterval now=Uptime();
+    double W=w.bounds.size.width,H=w.bounds.size.height,inset=w.safeAreaInsets.bottom;
+    TIOHomeTabInputs in={.enabled=self.enabled,.active=AppActive(),.presented=root.presentedViewController!=nil,.keyboard=self.keyboardVisible,.voiceOver=UIAccessibilityIsVoiceOverRunning(),.flutterRoot=flutter!=nil,.coldStart=!self.sawTree&&!self.everHeld,.previous=self.presentation,.heldSeconds=now-self.heldSince};
+    if(in.active&&!w){self.stateKey=@"no-window";[self hide:TIOText(@"应用不在前台") fallback:NO];return;}
+    NSDictionary *layout=nil;NSArray<NSString *> *heldTitles=nil;self.walkedEmpty=NO;
+    // Walk only while every ordinary show condition holds; never while the app is not active.
+    if(in.active&&in.enabled&&!in.presented&&!in.keyboard&&!in.voiceOver&&in.flutterRoot){
+        [self askSemantics:flutter always:NO emptyTree:NO];layout=[self walk:flutter window:w];heldTitles=TIOHomeTabStoredTitles(self.lastLayout,W,H,inset);
+        in.semanticsNodes=self.semanticsCount;in.freshLayout=layout!=nil;in.lastLayout=heldTitles!=nil;
+        // Ask again only after a walk found the tree empty, so a later walk sees the answer.
+        if(self.semanticsCount)self.sawTree=YES;else{self.walkedEmpty=YES;[self askSemantics:flutter always:NO emptyTree:YES];}
+    }
+    TIOHomeTabDecision d=TIOHomeTabDecide(in);if(d.frozen)return;
+    self.stateKey=@(d.state);
+    if(d.presentation==TIOHomeTabHidden){self.pendingSlot=NSNotFound;[self hide:StateText(d.state) fallback:d.fallback];return;}
+    BOOL validated=d.presentation==TIOHomeTabValidated,entering=!validated&&self.presentation!=TIOHomeTabHeld;
+    if(entering){self.heldSince=now;self.everHeld=YES;}
+    self.presentation=d.presentation;
+    NSDictionary *frame=validated?layout:TIOHomeTabFrame(W,H,inset);NSArray<NSString *> *names=validated?[layout[@"items"] valueForKey:@"name"]:heldTitles;
+    BOOL marks[4];NSUInteger selectedSlot=NSNotFound;
+    for(NSUInteger i=0;i<4;i++){marks[i]=validated?[layout[@"items"][i][@"selected"] boolValue]:i==self.lastSelected;if(marks[i]&&selectedSlot==NSNotFound)selectedSlot=i;}
+    [self makeBar:w];self.bar.frame=CGRectMake([frame[@"x"] doubleValue],[frame[@"y"] doubleValue],[frame[@"width"] doubleValue],[frame[@"height"] doubleValue]);
+    self.bar.hidden=NO;self.fallback.hidden=YES;self.state=StateText(d.state);
     for(NSUInteger i=0;i<4;i++){
-        UIButton *button=self.buttons[i];NSString *name=layout[@"items"][i][@"name"];
+        UIButton *button=self.buttons[i];NSString *name=names[i];
         if(![button.configuration.title isEqual:name]){UIButtonConfiguration *config=[button.configuration copy];config.title=name;button.configuration=config;}
         button.accessibilityLabel=name;button.accessibilityIdentifier=[@"home-tab-" stringByAppendingString:name];
     }
     BOOL dark=flutter.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;[self styleGlass:dark];
     CGFloat width=self.bar.bounds.size.width/5;self.selection.hidden=YES;
-    for(NSUInteger i=0;i<5;i++){UIButton *button=self.buttons[i];button.frame=CGRectMake(i*width,0,width,58);BOOL selected=i<4&&[layout[@"items"][i][@"selected"] boolValue];button.accessibilityTraits=UIAccessibilityTraitButton|(selected?UIAccessibilityTraitSelected:0);button.tintColor=selected?(dark?[UIColor colorWithRed:0.48 green:1 blue:0.78 alpha:1]:[UIColor colorWithRed:0 green:0.39 blue:0.29 alpha:1]):(dark?[UIColor colorWithWhite:0.88 alpha:1]:[UIColor colorWithWhite:0.25 alpha:1]);if(selected){self.selection.hidden=NO;self.selection.frame=CGRectMake(i*width+3,5,width-6,48);}}
+    for(NSUInteger i=0;i<5;i++){UIButton *button=self.buttons[i];button.frame=CGRectMake(i*width,0,width,58);BOOL selected=i<4&&marks[i];button.accessibilityTraits=UIAccessibilityTraitButton|(selected?UIAccessibilityTraitSelected:0);button.tintColor=selected?(dark?[UIColor colorWithRed:0.48 green:1 blue:0.78 alpha:1]:[UIColor colorWithRed:0 green:0.39 blue:0.29 alpha:1]):(dark?[UIColor colorWithWhite:0.88 alpha:1]:[UIColor colorWithWhite:0.25 alpha:1]);if(selected){self.selection.hidden=NO;self.selection.frame=CGRectMake(i*width+3,5,width-6,48);}}
+    // Remember what was validated; the store is written only when it changes.
+    if(validated){self.lastSelected=selectedSlot;NSDictionary *stored=TIOHomeTabStoredLayout(layout,W,H,inset);if(stored&&![stored isEqual:self.lastLayout]){self.lastLayout=stored;[LayoutStore() setObject:stored forKey:LayoutKey];}}
     [self writeStatus];
+    if(entering)[self quickStart:NO fromActivation:NO];
+    // A waiting tap reaches the host only through a target this pass's own
+    // walk found and validated; never from a stored target.
+    TIOHomeTabTapAction tap=TIOHomeTabPendingTap(self.pendingSlot,self.pendingAt,now,d.presentation);
+    if(tap==TIOHomeTabTapDrop)self.pendingSlot=NSNotFound;
+    else if(tap==TIOHomeTabTapDeliver){NSUInteger slot=self.pendingSlot;self.pendingSlot=NSNotFound;[self activate:layout[@"items"][slot][@"object"]];}
 }
 - (void)tap:(UIButton *)button{
-    NSUInteger index=button.tag;[self refresh];if(self.bar.hidden||self.targets.count!=4)return;
-    if(index==4){self.bar.hidden=YES;if(self.openResearch)self.openResearch();return;}
-    if(index>=4)return;id target=self.targets[index];BOOL result=NO;@try{result=[target accessibilityActivate];}@catch(NSException *e){}
+    NSUInteger index=button.tag;
+    // TurboIO opens at once, from a held bar as from a validated one.
+    if(index==4){if(self.bar.hidden)return;self.bar.hidden=YES;if(self.openResearch)self.openResearch();return;}
+    if(index>=4)return;
+    // A host tab: remember the tap and walk now. A walk that validates the bar
+    // delivers it, now or (while held) within 2 s; otherwise it is dropped.
+    self.pendingSlot=index;self.pendingAt=Uptime();[self refresh];
+}
+- (void)activate:(id)target{
+    BOOL result=NO;@try{result=[target accessibilityActivate];}@catch(NSException *e){}
     if(!result){self.enabled=NO;[self hide:TIOText(@"官方点击未确认，已恢复官方底栏") fallback:YES];return;}self.activations++;[self schedule];
 }
 - (void)restore:(UILongPressGestureRecognizer *)g{if(g.state==UIGestureRecognizerStateBegan){self.enabled=NO;[self hide:TIOText(@"已临时恢复官方底栏（重启恢复扩展）") fallback:YES];}}
-- (NSDictionary *)status{return @{@"revision":@"home-tabs-v7-i18n",@"appearance":self.appearanceKey?:@"",@"ensureAttempts":@(self.ensureAttempts),@"state":self.state?:@"",@"visible":@(self.bar&&!self.bar.hidden),@"treeNodes":@(self.treeCount),@"tabs":self.items?:@[],@"activations":@(self.activations),@"implementation":@"native accessibility navigation adapter"};}
+- (NSDictionary *)status{return @{@"revision":@"home-tabs-v8-held",@"presentation":TIOHomeTabPresentationName(self.presentation),@"stateKey":self.stateKey?:@"",@"appearance":self.appearanceKey?:@"",@"ensureAttempts":@(self.ensureAttempts),@"state":self.state?:@"",@"visible":@(self.bar&&!self.bar.hidden),@"treeNodes":@(self.treeCount),@"tabs":self.items?:@[],@"activations":@(self.activations),@"implementation":@"native accessibility navigation adapter"};}
 - (void)writeStatus{NSData *data=[NSJSONSerialization dataWithJSONObject:[self status] options:NSJSONWritingSortedKeys error:nil];NSString *signature=[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding];if(!signature||[signature isEqual:self.lastWritten])return;self.lastWritten=signature;NSString *path=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/HomeTabs-status.json"];[NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];[data writeToFile:path options:NSDataWritingAtomic error:nil];[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:path error:nil];}
 @end
 void TIOStartHomeTabBridge(UIButton *fallback,void (^openResearch)(void)){
     if(Bridge){Bridge.fallback=fallback;[Bridge refresh];return;}Bridge=[TIOHomeTabBridge new];Bridge.fallback=fallback;Bridge.openResearch=openResearch;
-    NSNotificationCenter *n=NSNotificationCenter.defaultCenter;[n addObserver:Bridge selector:@selector(schedule) name:@"FlutterSemanticsUpdateNotification" object:nil];[n addObserver:Bridge selector:@selector(active) name:UIApplicationDidBecomeActiveNotification object:nil];[n addObserver:Bridge selector:@selector(inactive) name:UIApplicationWillResignActiveNotification object:nil];[n addObserver:Bridge selector:@selector(keyboard:) name:UIKeyboardWillChangeFrameNotification object:nil];[n addObserver:Bridge selector:@selector(schedule) name:@"TIOResearchClosed" object:nil];[Bridge active];
+    // Flutter's constant names its notification ...Notification, but the name
+    // actually posted (the constant's value, in the pinned Flutter image) is
+    // the one below; tests/host_selectors.py checks it.
+    NSNotificationCenter *n=NSNotificationCenter.defaultCenter;[n addObserver:Bridge selector:@selector(semanticsUpdated) name:@"FlutterSemanticsUpdate" object:nil];[n addObserver:Bridge selector:@selector(active) name:UIApplicationDidBecomeActiveNotification object:nil];[n addObserver:Bridge selector:@selector(inactive) name:UIApplicationWillResignActiveNotification object:nil];[n addObserver:Bridge selector:@selector(keyboard:) name:UIKeyboardWillChangeFrameNotification object:nil];[n addObserver:Bridge selector:@selector(refresh) name:@"TIOResearchClosed" object:nil];[Bridge active];
 }
 NSDictionary *TIOHomeTabBridgeStatus(void){return Bridge?[Bridge status]:@{@"state":TIOText(@"尚未初始化")};}

@@ -33,17 +33,28 @@ NSArray<NSDictionary *> *TIOHomeTabCandidates(NSArray<NSDictionary *> *hits){
     }
     return result;
 }
+// Only the complete allowed official layouts, not arbitrary aliases mixed across pages.
+static BOOL OfficialTitles(NSArray *names){
+    for(NSArray *set in @[@[@"RayNeo",/*i18n:keep*/@"眼镜",/*i18n:keep*/@"记忆",/*i18n:keep*/@"发现"],
+                          @[@"RayNeo",/*i18n:keep*/@"眼镜",/*i18n:keep*/@"回忆",/*i18n:keep*/@"探索"],
+                          @[@"RayNeo",@"Glasses",@"Memory",@"Discover"],
+                          @[@"RayNeo",/*i18n:keep*/@"眼鏡",/*i18n:keep*/@"記憶",/*i18n:keep*/@"發現"],
+                          @[@"RayNeo",/*i18n:keep*/@"眼鏡",/*i18n:keep*/@"回憶",/*i18n:keep*/@"探索"]])if([names isEqual:set])return YES;
+    return NO;
+}
+static BOOL PortraitWindow(double w,double h,double inset){return isfinite(w)&&isfinite(h)&&isfinite(inset)&&w>=300&&h>=480&&w<h&&inset>=0&&inset<=80;}
+// Matches the observed official capsule, leaving its page/assistant above
+// untouched. Never resize Flutter's rendering surface or intercept it.
+NSDictionary *TIOHomeTabFrame(double w,double h,double inset){
+    if(!PortraitWindow(w,h,inset))return nil;
+    return @{@"x":@24,@"y":@(h-inset-64),@"width":@(w-48),@"height":@58};
+}
 NSDictionary *TIOHomeTabLayout(NSArray<NSDictionary *> *nodes,double w,double h,double inset){
-    if(!isfinite(w)||!isfinite(h)||!isfinite(inset)||w<300||h<480||w>=h||inset<0||inset>80||nodes.count!=4)return nil;
+    if(!PortraitWindow(w,h,inset)||nodes.count!=4)return nil;
     NSArray *sorted=[nodes sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a,NSDictionary *b){return [a[@"x"] compare:b[@"x"]];}];
     NSArray *names=[sorted valueForKey:@"name"];
-    // Only the complete allowed official layouts, not arbitrary aliases
-    // mixed across pages. Retain the actual label for the native button title.
-    if(![names isEqual:@[@"RayNeo",/*i18n:keep*/@"眼镜",/*i18n:keep*/@"记忆",/*i18n:keep*/@"发现"]]&&
-       ![names isEqual:@[@"RayNeo",/*i18n:keep*/@"眼镜",/*i18n:keep*/@"回忆",/*i18n:keep*/@"探索"]]&&
-       ![names isEqual:@[@"RayNeo",@"Glasses",@"Memory",@"Discover"]]&&
-       ![names isEqual:@[@"RayNeo",/*i18n:keep*/@"眼鏡",/*i18n:keep*/@"記憶",/*i18n:keep*/@"發現"]]&&
-       ![names isEqual:@[@"RayNeo",/*i18n:keep*/@"眼鏡",/*i18n:keep*/@"回憶",/*i18n:keep*/@"探索"]])return nil;
+    // Retain the actual label for the native button title.
+    if(!OfficialTitles(names))return nil;
     double previous=-1,minY=INFINITY,maxY=-INFINITY;
     for(NSUInteger i=0;i<4;i++){
         NSDictionary *n=sorted[i];double x=[n[@"x"] doubleValue],y=[n[@"y"] doubleValue],nw=[n[@"width"] doubleValue],nh=[n[@"height"] doubleValue];
@@ -51,7 +62,49 @@ NSDictionary *TIOHomeTabLayout(NSArray<NSDictionary *> *nodes,double w,double h,
         double center=x+nw/2;if(i&&center-previous<w*0.12)return nil;previous=center;minY=fmin(minY,y+nh/2);maxY=fmax(maxY,y+nh/2);
     }
     if(maxY-minY>24)return nil;
-    // Matches the observed official capsule, leaving its page/assistant above
-    // untouched. Never resize Flutter's rendering surface or intercept it.
-    return @{@"x":@24,@"y":@(h-inset-64),@"width":@(w-48),@"height":@58,@"items":sorted};
+    NSMutableDictionary *layout=[TIOHomeTabFrame(w,h,inset) mutableCopy];layout[@"items"]=sorted;return layout;
+}
+const double TIOHomeTabHoldSeconds=5,TIOHomeTabTapSeconds=2;
+NSString *TIOHomeTabPresentationName(TIOHomeTabPresentation p){return p==TIOHomeTabValidated?@"validated":p==TIOHomeTabHeld?@"held":@"hidden";}
+static TIOHomeTabDecision Decision(TIOHomeTabPresentation p,BOOL fallback,const char *state){return (TIOHomeTabDecision){.presentation=p,.fallback=fallback,.frozen=NO,.state=state};}
+TIOHomeTabDecision TIOHomeTabDecide(TIOHomeTabInputs in){
+    // Control Center, a banner, a permission alert or the app switcher only
+    // take active state away: the bar keeps what it had, nothing is walked.
+    if(!in.active)return (TIOHomeTabDecision){.presentation=in.previous,.fallback=NO,.frozen=YES,.state="inactive"};
+    // Every other reason to hide applies at once, held or not.
+    if(!in.enabled)return Decision(TIOHomeTabHidden,YES,"off");
+    if(in.presented||in.keyboard)return Decision(TIOHomeTabHidden,NO,"covered");
+    if(in.voiceOver)return Decision(TIOHomeTabHidden,YES,"voiceover");
+    if(!in.flutterRoot)return Decision(TIOHomeTabHidden,YES,"not-flutter");
+    // A published tree decides by itself: the four tabs, or no bar.
+    if(in.freshLayout)return Decision(TIOHomeTabValidated,NO,"validated");
+    if(in.semanticsNodes>0)return Decision(TIOHomeTabHidden,YES,"incomplete");
+    // Empty tree: the host has not published it yet. Hold the last layout,
+    // but only one that was showing (or, on a cold launch, the stored one),
+    // and never for longer than the hold bound.
+    if(!in.lastLayout)return Decision(TIOHomeTabHidden,YES,"incomplete");
+    if(in.previous==TIOHomeTabHeld)return isfinite(in.heldSeconds)&&in.heldSeconds>=0&&in.heldSeconds<TIOHomeTabHoldSeconds?Decision(TIOHomeTabHeld,NO,"held"):Decision(TIOHomeTabHidden,YES,"held-expired");
+    if(in.previous==TIOHomeTabValidated||(in.previous==TIOHomeTabHidden&&in.coldStart))return Decision(TIOHomeTabHeld,NO,"held");
+    return Decision(TIOHomeTabHidden,YES,"incomplete");
+}
+BOOL TIOHomeTabQuickContinues(BOOL fromActivation,BOOL walkedEmpty,TIOHomeTabPresentation presentation){return fromActivation?presentation!=TIOHomeTabValidated:walkedEmpty;}
+TIOHomeTabTapAction TIOHomeTabPendingTap(NSUInteger slot,double tappedAt,double now,TIOHomeTabPresentation presentation){
+    if(slot==NSNotFound)return TIOHomeTabTapNone;
+    double age=now-tappedAt;
+    if(slot>3||!isfinite(age)||age<0||age>TIOHomeTabTapSeconds||presentation==TIOHomeTabHidden)return TIOHomeTabTapDrop;
+    return presentation==TIOHomeTabValidated?TIOHomeTabTapDeliver:TIOHomeTabTapKeep;
+}
+static BOOL SameMeasure(id value,double expected){return [value isKindOfClass:NSNumber.class]&&isfinite([value doubleValue])&&fabs([value doubleValue]-expected)<0.5;}
+NSDictionary *TIOHomeTabStoredLayout(NSDictionary *layout,double w,double h,double inset){
+    if(![layout isKindOfClass:NSDictionary.class]||![layout[@"items"] isKindOfClass:NSArray.class]||!PortraitWindow(w,h,inset))return nil;
+    NSArray *titles=[layout[@"items"] valueForKey:@"name"];if(!OfficialTitles(titles))return nil;
+    return @{@"version":@1,@"width":@(w),@"height":@(h),@"inset":@(inset),@"titles":titles};
+}
+NSArray<NSString *> *TIOHomeTabStoredTitles(id stored,double w,double h,double inset){
+    if(![stored isKindOfClass:NSDictionary.class]||!PortraitWindow(w,h,inset))return nil;
+    NSDictionary *s=stored;NSArray *titles=s[@"titles"];
+    if(![s[@"version"] isEqual:@1]||!SameMeasure(s[@"width"],w)||!SameMeasure(s[@"height"],h)||!SameMeasure(s[@"inset"],inset))return nil;
+    if(![titles isKindOfClass:NSArray.class]||titles.count!=4)return nil;
+    for(id title in titles)if(![title isKindOfClass:NSString.class])return nil;
+    return OfficialTitles(titles)?titles:nil;
 }

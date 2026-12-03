@@ -6,3 +6,43 @@ FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHomeTabCandidates(NSArray<NSDictio
 // Pure validation: only the four observed official tabs, in order, near the
 // bottom of a portrait viewport. An incomplete/ambiguous tree is not a tab bar.
 FOUNDATION_EXPORT NSDictionary *TIOHomeTabLayout(NSArray<NSDictionary *> *nodes,double width,double height,double safeBottom);
+// The bar's frame ({x,y,width,height}) for a window size and bottom inset; nil outside a portrait phone window.
+FOUNDATION_EXPORT NSDictionary *TIOHomeTabFrame(double width,double height,double safeBottom);
+
+// How the tray is drawn. Held: from the last validated layout, while the host's Semantics tree is empty.
+typedef NS_ENUM(NSInteger,TIOHomeTabPresentation){TIOHomeTabHidden=0,TIOHomeTabHeld=1,TIOHomeTabValidated=2};
+FOUNDATION_EXPORT NSString *TIOHomeTabPresentationName(TIOHomeTabPresentation presentation);
+// A hold ends this many seconds after it began.
+FOUNDATION_EXPORT const double TIOHomeTabHoldSeconds;
+typedef struct{
+    BOOL enabled,active,presented,keyboard,voiceOver,flutterRoot;
+    NSUInteger semanticsNodes;      // Semantics nodes the walk of this pass found
+    BOOL freshLayout;               // TIOHomeTabLayout accepted this pass's walk
+    BOOL lastLayout;                // a last validated layout exists for this window size and inset
+    BOOL coldStart;                 // this process has neither seen a published tree nor held the bar yet
+    TIOHomeTabPresentation previous;
+    double heldSeconds;             // since the current hold began (read only when previous is held)
+}TIOHomeTabInputs;
+typedef struct{
+    TIOHomeTabPresentation presentation;
+    BOOL fallback;                  // the floating Turbo button is shown
+    BOOL frozen;                    // the app is not active: change nothing, walk nothing
+    const char *state;              // a stable key for status and the state text
+}TIOHomeTabDecision;
+FOUNDATION_EXPORT TIOHomeTabDecision TIOHomeTabDecide(TIOHomeTabInputs inputs);
+
+// The quick re-check chain (0, 100, 250, 500 ms, then every 250 ms, within the hold bound) goes on after a pass when
+// this says so. A chain started by activation runs until the bar is validated, so a tree published in parts on return
+// is re-checked quickly too; a chain started by entering a hold runs while the walk finds the tree empty.
+FOUNDATION_EXPORT BOOL TIOHomeTabQuickContinues(BOOL fromActivation,BOOL walkedEmpty,TIOHomeTabPresentation presentation);
+
+// A host-tab tap made while the bar is held waits for a validating walk at most this long.
+FOUNDATION_EXPORT const double TIOHomeTabTapSeconds;
+typedef NS_ENUM(NSInteger,TIOHomeTabTapAction){TIOHomeTabTapNone=0,TIOHomeTabTapKeep,TIOHomeTabTapDeliver,TIOHomeTabTapDrop};
+// slot NSNotFound: no tap waiting. Deliver only in a pass whose own walk validated the bar.
+FOUNDATION_EXPORT TIOHomeTabTapAction TIOHomeTabPendingTap(NSUInteger slot,double tappedAt,double now,TIOHomeTabPresentation presentation);
+
+// The persisted last layout: {"version":1,"width","height","inset","titles":[four names]}. Built only from a layout
+// TIOHomeTabLayout accepted; read back only for the same window size and inset and one of the official title sets.
+FOUNDATION_EXPORT NSDictionary *TIOHomeTabStoredLayout(NSDictionary *layout,double width,double height,double safeBottom);
+FOUNDATION_EXPORT NSArray<NSString *> *TIOHomeTabStoredTitles(id stored,double width,double height,double safeBottom);

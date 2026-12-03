@@ -5,6 +5,7 @@ class_ro_t and method_list_t records (relative and pointer method lists,
 chained-fixup or plain pointers). Used by test.py's host selector parity group.
 
 methods(path) -> {(class_name, '+'|'-', selector): type_encoding}
+c_strings(path) -> {every whole NUL-terminated string in __cstring, as bytes}
 """
 import struct
 
@@ -253,6 +254,17 @@ def methods(path):
     with open(path, 'rb') as stream:
         image = Image(stream.read())
     return {(demangle_class(c), s, sel): t for (c, s, sel), t in image.methods().items()}
+
+
+def c_strings(path):
+    """Every whole NUL-terminated string in the arm64 slice's __cstring section, as bytes. A string counts only as an
+    entry of its own (a NUL before and after it), never as the start or the tail of a longer one."""
+    with open(path, 'rb') as stream:
+        image = Image(stream.read())
+    if '__cstring' not in image.sections:
+        raise ValueError('no __cstring section')
+    _addr, size, offset = image.sections['__cstring']
+    return set(image.data[offset:offset + size].split(b'\0'))
 
 
 if __name__ == '__main__':

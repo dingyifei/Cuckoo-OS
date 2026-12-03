@@ -868,12 +868,20 @@ BOOL TIOHostDownloadOnlyGuardActive(void) {
     return TIODownloadOnlyGuardActiveFor(TIOHostProfile(),TIOGlassesChannelHookInstalled(),[TIOOTAGuardStatus()[@"transportHookReady"] boolValue])&&
         TIOOTADownloadOnlyHost();
 }
-static void AddEntry(void) {
-    UIViewController *top=TopController();UIWindow *window=top.view.window;if(!window)return;
-    if(TIOInsideTurboHub(top)){Entry.hidden=YES;return;}
+// YES once the host window exists and the entry (and, on the full host, the tray bridge) is in place.
+static BOOL AddEntry(void) {
+    UIViewController *top=TopController();UIWindow *window=top.view.window;if(!window)return NO;
+    if(TIOInsideTurboHub(top)){Entry.hidden=YES;return YES;}
     if(!Entry){Entry=[UIButton buttonWithType:UIButtonTypeSystem];[Entry setTitle:TIOText(@"hub.entry") forState:UIControlStateNormal];Entry.accessibilityLabel=TIOText(@"hub.title");Entry.backgroundColor=TIODesignColor(TIODesignColorAccentFill);[Entry setTitleColor:TIODesignColor(TIODesignColorOnAccent) forState:UIControlStateNormal];Entry.titleLabel.font=TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold);Entry.layer.cornerRadius=TIOHitMin/2;[Entry addTarget:TIOEntryTarget.class action:@selector(show) forControlEvents:UIControlEventTouchUpInside];}
     Entry.hidden=NO;Entry.frame=CGRectMake(window.bounds.size.width-70,window.safeAreaInsets.top+80,58,TIOHitMin);[window addSubview:Entry];
     if(VersionMatches())TIOStartHomeTabBridge(Entry,^{[TIOEntryTarget show];});
+    return YES;
+}
+// Start as soon as the host window exists, so the tray can be on screen from
+// the first active frame: every 100 ms for at most 5 s, stopping at the first success.
+static void PollEntry(NSUInteger left) {
+    if(AddEntry()||!left)return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{PollEntry(left-1);});
 }
 __attribute__((constructor)) static void Load(void) {
     // Do not message Foundation/UIKit or create an ObjC autorelease pool under
@@ -956,7 +964,7 @@ __attribute__((constructor)) static void Load(void) {
             [loadInfo writeToFile:[NSTemporaryDirectory() stringByAppendingPathComponent:@"TurboIOPrivateAddon-load.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
             [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){AddEntry();}];
             [NSNotificationCenter.defaultCenter addObserverForName:@"TIOResearchClosed" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){AddEntry();}];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(),^{AddEntry();});
+            PollEntry(50);
         }
     });
 }

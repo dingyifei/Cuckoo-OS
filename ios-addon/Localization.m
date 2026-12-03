@@ -1281,6 +1281,7 @@ static const TIOStringRow Rows[]={
     {"tmg9.knob.state.unavailable","Not available on these glasses","这副眼镜不支持"},
     {"tmg9.knob.title","Knob step","旋钮步长"},
     {"tmg9.layout.detentNeedsTMG9","The knob step needs glasses firmware TMG9. Nothing was sent.","旋钮步长需要 TMG9 眼镜固件，未发送任何设置。"},
+    {"tray.state.held","Showing the last RayNeo app tabs while they load","按上次的官方四项显示，等待加载"},
     {"一次导出 Markdown 与 JSON","Export Markdown and JSON together",NULL},
     {"三排 · 九宫格（默认）","Three rows · 3×3 grid (default)",NULL},
     {"上一张照片还在保存，请稍候。","The previous photo is still saving. Please wait.",NULL},

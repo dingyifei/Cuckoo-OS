@@ -1971,6 +1971,7 @@
 {"key":"等待回执超时，结果未知；查看镜片 #1 和图片，不自动重发。","en":"Acknowledgement timed out; result unknown. Check #1 and the image on the glasses display; no automatic resend."}
 {"key":"等待在途包结束后退出导航","en":"Waiting for in-flight packets to finish before exiting navigation"}
 {"key":"等待完整的官方四项导航；未覆盖底栏","en":"Waiting for all four RayNeo app tabs; tab bar not overridden"}
+{"key":"tray.state.held","en":"Showing the last RayNeo app tabs while they load","zh":"按上次的官方四项显示，等待加载"}
 {"key":"等待官方主页","en":"Waiting for the RayNeo app home page"}
 {"key":"等待官方字幕预览→退出样本","en":"Waiting for RayNeo app caption preview → exit sample"}
 {"key":"等待官方预览与退出样本","en":"Waiting for RayNeo app preview and exit sample"}
