@@ -27,6 +27,9 @@ import Translation
     private var direction = "en-zh", glasses = false, hostAvailable = false
     private var ports: [CaptionMicrophoneInput.Port] = [], portUID = "", portName = ""
     private var active = false, starting = false, preparing = false, generation = 0
+    /// Captions stopped because the app went to the background: one tap on the bar starts them again. The idle confirmation
+    /// is skipped only for phone-only captions; with glasses sync the host needs a fresh one (the glasses may have moved on).
+    private var resumable = false
     private var sid = "", state = "", original = "", translated = "", sent = ""
     private var lines: [String] = [], pending: [String] = []
     private var timer: Timer?, startTask: Task<Void, Never>?, translationTask: Task<Void, Never>?
@@ -51,7 +54,9 @@ import Translation
         mic.onFailure = { [weak self] _ in guard let self else { return }; self.stop(self.t("Microphone route changed; capture stopped.", "麦克风路由改变，已停止收音。")) }
         speech.onText = { [weak self] text, final in self?.receive(text, final: final) }
         speech.onFailure = { [weak self] _ in guard let self else { return }; self.stop(self.t("Speech capture stopped. Check resources and the microphone route.", "语音收集已停止，请检查资源和麦克风路由。")) }
-        NotificationCenter.default.addObserver(self, selector: #selector(inactive), name: UIApplication.willResignActiveNotification, object: nil)
+        // Control Center, a banner or a call only make the app inactive: captions keep going. They stop when the app really
+        // enters the background (nothing listens or reaches the glasses from there), and one tap resumes them.
+        NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
     }
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -71,13 +76,13 @@ import Translation
                          targetPlaceholder: t("The translation appears here.", "译文会显示在这里。"))
         header.setText(source: original, target: translated)
         let running = active || starting
-        footer.set(title: running ? t("Stop captions", "停止字幕") : t("Start captions", "开始字幕"), prominent: !running, enabled: running || !preparing)
+        footer.set(title: running ? t("Stop captions", "停止字幕") : resumable ? t("Resume captions", "继续字幕") : t("Start captions", "开始字幕"), prominent: !running, enabled: running || !preparing)
         view.setNeedsLayout()
     }
     private func languageName(_ code: String) -> String { code == "en" ? t("English", "英语") : t("Chinese", "中文") }
     private var directionNames: [String] { [t("English → Chinese", "英语 → 中文"), t("Chinese → English", "中文 → 英语"), t("English only", "仅英语"), t("Chinese only", "仅中文")] }
     private func showTranscript() { header.setText(source: original, target: translated); view.setNeedsLayout() }
-    @objc private func toggleSession() { if active || starting { stop(t("Stopped", "已停止")) } else if !preparing { confirm() } }
+    @objc private func toggleSession() { if active || starting { stop(t("Stopped", "已停止")) } else if !preparing { if resumable && !glasses { start() } else { confirm() } } }
     @objc private func glassesChanged(_ sender: UISwitch) {
         guard hostAvailable, !active, !starting, !preparing else { sender.setOn(glasses, animated: false); return }
         glasses = sender.isOn; prefs.set(glasses, forKey: "appleCaptionGlasses"); refresh()
@@ -98,7 +103,11 @@ import Translation
     }
     deinit { NotificationCenter.default.removeObserver(self) }
     public override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); stop(t("Stopped", "已停止")) }
-    @objc private func inactive() { stop(t("App is no longer active; capture stopped.", "应用已离开前台，收音已停止。")) }
+    @objc private func enteredBackground() {
+        guard active || starting else { return }
+        stop(t("Captions stopped when the app went to the background. Tap Resume captions to continue.", "应用进入后台时字幕已停止。点“继续字幕”继续。"))
+        resumable = true; if isViewLoaded { refresh() }
+    }
     public override func numberOfSections(in tableView: UITableView) -> Int { 2 }
     public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { section == 0 ? 3 : 2 }
     public override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
@@ -191,7 +200,7 @@ import Translation
         alert.addAction(UIAlertAction(title: t("Cancel", "取消"), style: .cancel)); alert.addAction(UIAlertAction(title: t("Confirm idle and start", "确认空闲并开始"), style: .default) { [weak self] _ in self?.start() }); present(alert, animated: true)
     }
     private func start() {
-        guard !active, !starting, !preparing else { return }; starting = true; generation += 1; let epoch = generation
+        guard !active, !starting, !preparing else { return }; starting = true; resumable = false; generation += 1; let epoch = generation
         state = t("Starting on-device speech…", "正在启动本机语音…"); refresh()
         startTask = Task { [weak self] in guard let self else { return }
             do {
@@ -204,7 +213,7 @@ import Translation
                 let format = try await self.speech.prepare(locale: Locale(identifier: self.locale))
                 self.ports = try await self.mic.prepare()
                 let chosen = self.portUID.isEmpty ? self.ports.first(where: { $0.type == AVAudioSession.Port.builtInMic.rawValue }) : self.ports.first(where: { $0.uid == self.portUID })
-                guard let chosen, self.generation == epoch, UIApplication.shared.applicationState == .active else { throw CaptionFailure.routeChanged }
+                guard let chosen, self.generation == epoch, UIApplication.shared.applicationState != .background else { throw CaptionFailure.routeChanged }
                 self.portUID = chosen.uid; self.portName = chosen.name
                 try await self.mic.start(uid: chosen.uid, format: format); try Task.checkCancellation()
                 guard self.generation == epoch else { throw CancellationError() }
@@ -240,7 +249,7 @@ import Translation
         if AppleCaptionHost.call("text", ["sid": sid, "text": text])["ok"] as? Bool == true { sent = text; lastSend = Date() }
     }
     private func stop(_ reason: String) {
-        generation += 1; starting = false; active = false; startTask?.cancel(); startTask = nil; timer?.invalidate(); timer = nil
+        generation += 1; starting = false; active = false; resumable = false; startTask?.cancel(); startTask = nil; timer?.invalidate(); timer = nil
         mic.stop(); speech.stop(); translator.cancel(); translationTask?.cancel(); translationTask = nil; pending = []
         if !sid.isEmpty { _ = AppleCaptionHost.call("stop", ["sid": sid]); sid = "" }
         state = reason; if isViewLoaded { refresh() }

@@ -6,6 +6,7 @@
  * (battery_service.c, battery_hold.c) over a scripted chip. */
 #import "BatteryInfo.h"
 #import "BatteryLog.h"
+#import "AppPresence.h"
 #import "TIOLanguage.h"
 #include "battery_codec.h"
 #include "../firmware/src/battery-v1/battery_service.h"
@@ -453,7 +454,35 @@ static void Log(void){@autoreleasepool{
  NSArray *files=[NSFileManager.defaultManager contentsOfDirectoryAtPath:dir.path error:nil];assert(files.count==2);
  [NSFileManager.defaultManager removeItemAtURL:dir error:nil];
 }}
+/* The app's lifecycle as UIKit posts it (UIApplicationState 0 active, 1 inactive, 2 background); the link's gate follows
+   the state the way BatteryInfoUI.m sets it (TIOAppPresenceAllows). */
+static void Life(Fixture *f,NSNotificationCenter *c,NSInteger state,NSString *name){f.allowed=TIOAppPresenceAllows(state);[c postNotificationName:name object:nil];}
+/* The glasses' answer to the last command, given late (the fixture was muted when it was sent). */
+static void Late(Fixture *f){TBAReply r;tba_service(&f->g.last,!f->g.blocked,ChipRead,&f->g,&r);[f.link consume:Event(r,f.peer)];}
+/* An interruption is not a stop (AppPresence.h), wired as BatteryInfoUI.m wires it: the link's presence cancels on a real
+   background, and the page's reads again when the app is active after one. */
+static void Presence(void){@autoreleasepool{
+ NSNotificationCenter *c=[NSNotificationCenter new];Fixture *f=[Fixture new];__block unsigned back=0;
+ TIOAppPresence *link=[[TIOAppPresence alloc]initWithCenter:c left:^{[f.link cancel];} back:nil];
+ TIOAppPresence *page=[[TIOAppPresence alloc]initWithCenter:c left:nil back:^{back++;[f.link readAll:f.cb];}];
+ /* Control Center, a banner, a call or a permission alert: the readout under way finishes, and a new one goes out. */
+ f->g.mute=YES;[f.link readAll:f.cb];assert(f.link.busy&&f.wires.count==1);
+ Life(f,c,1,@"UIApplicationWillResignActiveNotification");assert(f.link.busy&&f.done==0&&!link.away);
+ f->g.mute=NO;Late(f);assert(!f.link.busy&&f.done==1&&f.wires.count==12&&f.link.lastResult==TBA_R_OK&&f.link.known);
+ [f.link readAll:f.cb];assert(f.done==2&&f.wires.count==24&&f.link.lastResult==TBA_R_OK);
+ Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(!back&&f.wires.count==24);
+ /* A real background: the readout ends at once, a late reply is dropped, nothing is asked from the background. */
+ f->g.mute=YES;[f.link readAll:f.cb];assert(f.link.busy&&f.wires.count==25);
+ Life(f,c,1,@"UIApplicationWillResignActiveNotification");assert(f.link.busy);
+ Life(f,c,2,@"UIApplicationDidEnterBackgroundNotification");assert(link.away&&page.away&&!f.link.busy&&f.done==3&&f.link.lastResult==TIOBatteryResultNoReply);
+ f->g.mute=NO;Late(f);assert(!f.link.busy&&f.wires.count==25);
+ [f.link readAll:f.cb];assert(f.done==4&&f.wires.count==25&&[f.link.note isEqual:TIOText(@"battery.note.connect")]);
+ /* Active again after the background: the page reads again by itself, once. */
+ Life(f,c,1,@"UIApplicationWillEnterForegroundNotification");assert(!back&&f.wires.count==25);
+ Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&!page.away&&f.done==5&&f.wires.count==37&&f.link.lastResult==TBA_R_OK&&f.link.known);
+ Life(f,c,1,@"UIApplicationWillResignActiveNotification");Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&f.wires.count==37);
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();
- puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines");
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();
+ puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

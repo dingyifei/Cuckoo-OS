@@ -87,3 +87,5 @@ NSDictionary *TIOSubtitleStopContract(NSDictionary *j,NSString *sid){
     if([self.phase isEqual:@"stopping"]&&now>=self.deadline)[self mark:@"uncertain" note:TIOText(@"退出效果待确认；请用实体按钮退出，并在页面确认后再试")];
 }
 @end
+BOOL TIOSubtitleOutlastsInterruption(TIOSubtitleTrial *t){return t.active&&t.liveCaption;}
+BOOL TIOSubtitleMaySend(NSUInteger type,TIOSubtitleTrial *t,BOOL active,BOOL background){return type==3||active||(!background&&TIOSubtitleOutlastsInterruption(t));}

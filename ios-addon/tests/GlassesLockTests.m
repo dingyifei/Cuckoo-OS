@@ -3,6 +3,7 @@
  * change reads a fresh token first, nothing is resent, the caps bit gates every send, MOTION_ON refused is handled, and
  * the page model follows the reply. The simulated glasses use the same codec and the firmware's own token session. */
 #import "GlassesLock.h"
+#import "AppPresence.h"
 #import "TIOLanguage.h"
 #include "lock_codec.h"
 #include "diagnostics.h"
@@ -248,6 +249,35 @@ static void Model(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"auto");
 }}
 
+/* The app's lifecycle as UIKit posts it (UIApplicationState 0 active, 1 inactive, 2 background); the link's gate follows
+ * the state the way GlassesLockUI.m sets it (TIOAppPresenceAllows). */
+static void Life(Fixture *f,NSNotificationCenter *c,NSInteger state,NSString *name){f.allowed=TIOAppPresenceAllows(state);[c postNotificationName:name object:nil];}
+/* The glasses' answer to the last command, given late (the fixture was muted when it was sent). */
+static void Late(Fixture *f){f->g.mute=NO;TLKReply r=Answer(&f->g,f.wires.lastObject,f.now);[f.link consume:Event(r,f.peer)];}
+/* An interruption is not a stop (AppPresence.h), wired as GlassesLockUI.m wires it: the link's presence cancels on a real
+ * background, and the page's reads the state again when the app is active after one. */
+static void Presence(void){@autoreleasepool{
+ NSNotificationCenter *c=[NSNotificationCenter new];Fixture *f=[Fixture new];f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;__block unsigned back=0;
+ TIOAppPresence *link=[[TIOAppPresence alloc]initWithCenter:c left:^{[f.link cancel];} back:nil];
+ TIOAppPresence *page=[[TIOAppPresence alloc]initWithCenter:c left:nil back:^{back++;[f.link query:f.cb];}];
+ /* Control Center, a banner, a call or a permission alert: the read under way finishes, and a change still goes out. */
+ f->g.mute=YES;[f.link query:f.cb];assert(f.link.busy&&f.wires.count==1);
+ Life(f,c,1,@"UIApplicationWillResignActiveNotification");assert(f.link.busy&&f.done==0&&!link.away);
+ Late(f);assert(!f.link.busy&&f.done==1&&f.link.known&&f.link.lastResult==TLK_R_OK&&f.link.model.phase==TIOLockPhaseLocked);
+ [f.link unlock:f.cb];assert(f.done==2&&f.wires.count==2&&f->g.last.op==TLK_OP_UNLOCK&&f.link.model.phase==TIOLockPhaseUnlocked);
+ Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(!back&&f.wires.count==2);
+ /* A real background: the request ends at once, a late reply is dropped, nothing is sent from the background. */
+ f->g.mute=YES;[f.link query:f.cb];assert(f.link.busy&&f.wires.count==3);
+ Life(f,c,1,@"UIApplicationWillResignActiveNotification");assert(f.link.busy);
+ Life(f,c,2,@"UIApplicationDidEnterBackgroundNotification");assert(link.away&&!f.link.busy&&f.done==3&&f.link.lastResult==TIOLockResultNoReply);
+ f->g.flags|=TLK_F_LOCKED;   /* meanwhile the glasses lock themselves (folded); the dropped reply does not say so */
+ Late(f);assert(!f.link.busy&&f.wires.count==3&&f.link.model.phase==TIOLockPhaseUnlocked);
+ [f.link query:f.cb];assert(f.done==4&&f.wires.count==3);
+ /* Active again after the background: the page reads the state again by itself, once, and sees the lock. */
+ Life(f,c,1,@"UIApplicationWillEnterForegroundNotification");assert(!back);
+ Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&!page.away&&f.done==5&&f.wires.count==4&&f.link.model.phase==TIOLockPhaseLocked);
+ Life(f,c,1,@"UIApplicationWillResignActiveNotification");Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&f.wires.count==4);
+}}
 int main(void){@autoreleasepool{
  Codec();
  Exchange();
@@ -257,5 +287,6 @@ int main(void){@autoreleasepool{
  FirstContactLocked();
  Motion();
  Model();
- puts("GlassesLock phone PASS: shared codec records, query-then-change with a fresh token, exact reply matching, no resend, caps bit 11 gate, caps sample stale or refused while locked: row shown, Unlock works, first contact while locked: QUERY proves the lock, no answer: Not available, MOTION_ON refused, early-drop counter, state to page model");
+ Presence();
+ puts("GlassesLock phone PASS: an interruption does not end a request, a real background does and the page reads again after it; shared codec records, query-then-change with a fresh token, exact reply matching, no resend, caps bit 11 gate, caps sample stale or refused while locked: row shown, Unlock works, first contact while locked: QUERY proves the lock, no answer: Not available, MOTION_ON refused, early-drop counter, state to page model");
 }return 0;}

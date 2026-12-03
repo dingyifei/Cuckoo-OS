@@ -591,6 +591,8 @@
 {"key":"hub.row.sensorLog","en":"Sensor log","zh":"传感器日志"}
 {"key":"hub.row.status","en":"Hook status","zh":"挂钩状态"}
 {"key":"hub.row.subtitleHUD","en":"Subtitle navigation","zh":"字幕导航"}
+{"key":"subtitleHUD.footer.leaveStops","en":"Leaving the app stops the test, even briefly for Control Center or a call.","zh":"离开 App 会停止测试，即使只是短暂打开控制中心或接听电话。"}
+{"key":"subtitleHUD.stop.background","en":"The app went to the background","zh":"应用进入后台"}
 {"key":"hub.row.summary","en":"Transcript cleanup","zh":"转写整理"}
 {"key":"hub.row.thinking","en":"Turn off deep thinking","zh":"关闭深度思考"}
 {"key":"hub.row.todoTest","en":"To-do protocol test","zh":"待办协议测试"}
@@ -2287,6 +2289,9 @@
 {"key":"camera.quality","en":"Preview quality","zh":"取景画质"}
 {"key":"camera.orientation","en":"Orientation","zh":"取景方向"}
 {"key":"camera.countdown","en":"Countdown","zh":"倒计时"}
+{"key":"camera.stopped.background","en":"The camera stopped when the app went to the background. Tap Start camera again to resume.","zh":"应用进入后台时相机已停止。点“重新开启相机”即可继续。"}
+{"key":"camera.action.startAgain","en":"Start camera again","zh":"重新开启相机"}
+{"key":"camera.action.startAgainIn","en":"Camera can start again in %u s","zh":"%u 秒后可重新开启相机"}
 {"key":"focus.duration","en":"Timer length","zh":"计时时长"}
 {"key":"focus.target","en":"Run timer on","zh":"计时位置"}
 {"key":"hub.row.clenchLab","en":"Clench Lab","zh":"咬合实验"}

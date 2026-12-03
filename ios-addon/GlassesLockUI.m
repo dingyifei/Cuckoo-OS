@@ -7,16 +7,18 @@
 #import "TIOConfirm.h"
 #import "TDPhoneBridge.h"
 #import "TDPhoneRun.h"
+#import "AppPresence.h"
 #include "lock_codec.h"
 #include "diagnostics.h"
 
 static TIOGlassesLockLink *Link(void){
  static TIOGlassesLockLink *link;static dispatch_once_t once;
  dispatch_once(&once,^{link=[[TIOGlassesLockLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
-  id stage=TIOOTAFlashStatus()[@"stage"];return UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
+  id stage=TIOOTAFlashStatus()[@"stage"];return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
  } clock:^{return NSProcessInfo.processInfo.systemUptime;} caps:^uint32_t{return TDGlassesCaps();} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(15,data);}];
  link.seen=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.lock"];
- [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[link cancel];}];
+ /* Control Center or a call only interrupts (AppPresence.h): a request under way finishes; a real background ends it. */
+ static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[link cancel];} back:nil];
  });return link;
 }
 static TIOLockMotion *Motion(void){
@@ -70,6 +72,7 @@ static NSString *Minutes(unsigned minutes){NSString *format=TIOText(@"lock.minut
 @property(nonatomic,strong) TIOGlassesLockLink *link;
 @property(nonatomic,strong) TIOLockMotion *motion;
 @property(nonatomic,copy) NSArray<NSDictionary *> *layout; /* sections: rows (TIOLockRow), header, footer */
+@property(nonatomic,strong) TIOAppPresence *presence;
 @end
 @implementation TIOGlassesLockUI
 - (void)viewDidLoad{
@@ -77,6 +80,9 @@ static NSString *Minutes(unsigned minutes){NSString *format=TIOText(@"lock.minut
  if(!self.link)self.link=Link();
  if(!self.motion)self.motion=Motion();
  UIRefreshControl *pull=[UIRefreshControl new];[pull addTarget:self action:@selector(pulled:) forControlEvents:UIControlEventValueChanged];self.refreshControl=pull;
+ /* A real background cancels the request (Link): back in front with this page on screen, it reads the state again by itself. */
+ __weak typeof(self) weak=self;
+ self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:nil back:^{typeof(self) s=weak;if(s.isViewLoaded&&s.view.window)[s refresh];}];
  [self rebuild];
 }
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self refresh];}

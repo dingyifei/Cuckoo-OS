@@ -2,12 +2,13 @@
 #import "TIOLanguage.h"
 #import "ProtocolContext.h"
 #import "ExperimentalOTAFlash.h"
+#import "AppPresence.h"
 #import <UIKit/UIKit.h>
 static TIOLanguageFlagLink *Link(void){
  static TIOLanguageFlagLink *link;static dispatch_once_t once;
  dispatch_once(&once,^{link=[[TIOLanguageFlagLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
   id stage=TIOOTAFlashStatus()[@"stage"];
-  return UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
+  return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
  } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(15,data);}];});return link;
 }
 static NSUInteger PushEpoch;
@@ -25,7 +26,9 @@ void TIOLanguageFlagStart(void){
   for(NSString *name in @[UIApplicationDidBecomeActiveNotification,TIOUILanguageDidChangeNotification,TIOProtocolDeviceDidChangeNotification]){
    [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){SchedulePush();}];
   }
-  [center addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){++PushEpoch;[Link() cancel];}];
+  // Control Center or a call only interrupts (AppPresence.h): a push under way finishes; a real background drops it and
+  // the push scheduled for it. didBecomeActive above pushes again, after an interruption as after a background.
+  static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:center left:^{++PushEpoch;[Link() cancel];} back:nil];
   // Installation can happen after didBecomeActive; the first peer notification
   // supplies the target when the cold-launch push finds none.
   SchedulePush();

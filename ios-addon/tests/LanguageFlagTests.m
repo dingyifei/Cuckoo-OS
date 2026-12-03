@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import "LanguageFlag.h"
+#import "AppPresence.h"
 #include "lang_flag.h"
 #include <assert.h>
 #include <string.h>
@@ -80,4 +81,33 @@ static void Link(void){
  // Reconnecting through nil clears unsupported; unchanged peer does not.
  f=[Fixture new];[f.link pushLanguage:TLG_EN];f.now+=3;CHECK(State(f,@"unsupported"));f.peer=nil;CHECK(State(f,@"idle"));f.peer=@"peer-a";[f.link pushLanguage:TLG_EN];CHECK(f.sent.count==2);
 }
-int main(void){@autoreleasepool{Codec();Link();printf("language-flag: PASS (%u checks)\n",Checks);}return 0;}
+// The app's lifecycle as UIKit posts it (UIApplicationState 0 active, 1 inactive, 2 background); the link's gate follows the
+// state the way LanguageFlagRuntime.m sets it (TIOAppPresenceAllows).
+static void Life(Fixture *f,NSNotificationCenter *c,NSInteger state,NSString *name){f.allowed=TIOAppPresenceAllows(state);[c postNotificationName:name object:nil];}
+// An interruption is not a stop (AppPresence.h), wired as LanguageFlagRuntime.m wires it: only a real background drops the push.
+static void Presence(void){
+ CHECK(TIOAppPresenceAllows(0)&&TIOAppPresenceAllows(1)&&!TIOAppPresenceAllows(2));
+ NSNotificationCenter *c=[NSNotificationCenter new];Fixture *f=[Fixture new];__block unsigned left=0,back=0;
+ TIOAppPresence *p=[[TIOAppPresence alloc]initWithCenter:c left:^{left++;[f.link cancel];} back:^{back++;}];
+ // Control Center, a banner, a call or a permission alert: the push under way completes, and coming back is not a return.
+ [f.link pushLanguage:TLG_ZH];CHECK(f.link.busy);
+ Life(f,c,1,@"UIApplicationWillResignActiveNotification");CHECK(f.link.busy&&State(f,@"sending")&&!left&&!p.away);
+ Ack(f,TLG_ZH);CHECK(State(f,@"acked")&&!f.link.busy);
+ f.now+=31;[f.link pushLanguage:TLG_ZH];CHECK(f.sent.count==2);Ack(f,TLG_ZH);   // while inactive a new push still goes out
+ Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");CHECK(!left&&!back);
+ // A real background: the push is dropped, its late ACK completes nothing, and nothing is sent from the background.
+ f.now+=31;[f.link pushLanguage:TLG_EN];TLGCommand inflight=Sent(f);CHECK(f.sent.count==3&&f.link.busy);
+ Life(f,c,1,@"UIApplicationWillResignActiveNotification");CHECK(f.link.busy);
+ Life(f,c,2,@"UIApplicationDidEnterBackgroundNotification");CHECK(left==1&&p.away&&!f.link.busy&&State(f,@"idle"));
+ CHECK([f.link consume:Event(f.peer,inflight,TLG_EN,TLG_OK)]);CHECK(State(f,@"idle"));
+ [f.link pushLanguage:TLG_EN];CHECK(f.sent.count==3);
+ // Active again after the background: back once; the runtime's didBecomeActive push goes out.
+ Life(f,c,1,@"UIApplicationWillEnterForegroundNotification");CHECK(!back&&p.away);
+ Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");CHECK(back==1&&!p.away);
+ [f.link pushLanguage:TLG_EN];CHECK(f.sent.count==4&&f.link.busy);Ack(f,TLG_EN);CHECK(State(f,@"acked"));
+ Life(f,c,1,@"UIApplicationWillResignActiveNotification");Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");CHECK(back==1&&left==1);
+ // The observers go with the object.
+ __block unsigned gone=0;@autoreleasepool{TIOAppPresence *q=[[TIOAppPresence alloc]initWithCenter:c left:^{gone++;} back:^{gone++;}];(void)q;}
+ [c postNotificationName:@"UIApplicationDidEnterBackgroundNotification" object:nil];[c postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];CHECK(!gone&&left==2&&back==2);
+}
+int main(void){@autoreleasepool{Codec();Link();Presence();printf("language-flag: PASS (%u checks)\n",Checks);}return 0;}

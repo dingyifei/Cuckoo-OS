@@ -428,9 +428,9 @@ test('tmg5-navigation',['NativeNavigation.m','nav_runtime.c','NavigationGuidance
 test('tmg5-roads',['RoadMap.m','nav_runtime.c','tests/TMG5RoadFilterTests.m'])
 test('session',['NativeNavigationTests.m','NativeNavigation.m','TNVTransport.m','nav_runtime.c','tests/diagnostic_stub.m'])
 test('glasses-file',['tests/GlassesFileTransportTests.m','TIOGlassesFileTransport.m','tests/diagnostic_stub.m','tests/fixtures/wp8/LegacyFocusTransport.m','tests/fixtures/wp8/LegacyMusicTransport.m','tests/fixtures/wp8/LegacyTDTransport.m','focus.c','music.c','command.c','diagnostics.c'])
-test('menu-layout',['MenuLayoutTests.m','MenuLayout.m','menu_config.c','tile_config.c'])
-test('glasses-lock',['tests/GlassesLockTests.m','GlassesLock.m','lock_codec.c'])   # TLK:/TKA: through the shared codec, token exchange, caps bit 11, caps stale or refused while locked (seen glasses), first contact while locked (QUERY proves the lock), MOTION_ON refused, page model
-test('battery-info',['tests/BatteryInfoTests.m','BatteryInfo.m','BatteryLog.m','battery_codec.c','../firmware/src/battery-v1/battery_service.c','../firmware/src/battery-v1/battery_hold.c','../firmware/src/battery-v1/battery_limit.c'])   # TBQ:/TBA: through the shared codec against the firmware services, scaling of every field, caps bits 12 to 14, paging, refusals, timeout, hold, limit
+test('menu-layout',['MenuLayoutTests.m','MenuLayout.m','menu_config.c','tile_config.c','AppPresence.m'])
+test('glasses-lock',['tests/GlassesLockTests.m','GlassesLock.m','lock_codec.c','AppPresence.m'])   # TLK:/TKA: through the shared codec, token exchange, caps bit 11, caps stale or refused while locked (seen glasses), first contact while locked (QUERY proves the lock), MOTION_ON refused, page model
+test('battery-info',['tests/BatteryInfoTests.m','BatteryInfo.m','BatteryLog.m','battery_codec.c','AppPresence.m','../firmware/src/battery-v1/battery_service.c','../firmware/src/battery-v1/battery_hold.c','../firmware/src/battery-v1/battery_limit.c'])   # TBQ:/TBA: through the shared codec against the firmware services, scaling of every field, caps bits 12 to 14, paging, refusals, timeout, hold, limit
 test('menu-lens',['tests/MenuLensTests.m','MenuLens.m'],extra=['-framework','CoreGraphics'])
 test('tile-layout',['tests/TileLayoutTests.m','MenuLayout.m','menu_config.c','tile_config.c'])
 if selected('tile-layout'):
@@ -451,7 +451,7 @@ test('spotify-lyrics',['SpotifyHTTP.m','SpotifyLyrics.m','tests/SpotifyLyricsTes
 test('spotify-auth',['SpotifyHTTP.m','SpotifyAuth.m','tests/SpotifyAuthTests.m'],[P/'tests/fixtures/spotify'],['-framework','Security'])
 test('spotify-api',['SpotifyHTTP.m','SpotifyAuth.m','SpotifyAPI.m','tests/SpotifyAPITests.m'],[P/'tests/fixtures/spotify'],['-framework','Security'])
 test('spotify-cover',['SpotifyCover.m','tests/SpotifyCoverTests.m'],[],['-framework','CoreGraphics','-framework','ImageIO'])
-test('language-flag',['tests/LanguageFlagTests.m','LanguageFlag.m','lang_flag.c'])
+test('language-flag',['tests/LanguageFlagTests.m','LanguageFlag.m','lang_flag.c','AppPresence.m'])
 test('runtime-status',['tests/TDRuntimeTests.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','knob_calibration.c'])
 # The old tmg5-native-status run re-ran the frozen TMG5 copy of native_status_host_test.py; with one firmware tree it would repeat tmg4-native-status exactly, so it is dropped.
 test('voice-tts',['VoiceTTSTests.m','VoiceTTSText.m'])

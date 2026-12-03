@@ -6,6 +6,7 @@
 #import "TIODesign.h"
 #import "TDPhoneBridge.h"
 #import "BatteryLog.h"
+#import "AppPresence.h"
 #include "battery_codec.h"
 #include "diagnostics.h"
 #include <math.h>
@@ -13,9 +14,10 @@
 static TIOBatteryLink *Link(void){
  static TIOBatteryLink *link;static dispatch_once_t once;
  dispatch_once(&once,^{link=[[TIOBatteryLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
-  id stage=TIOOTAFlashStatus()[@"stage"];return UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
+  id stage=TIOOTAFlashStatus()[@"stage"];return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
  } caps:^uint32_t{return TDGlassesCaps();} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(15,data);}];
- [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[link cancel];}];
+ /* Control Center or a call only interrupts (AppPresence.h): a readout under way finishes; a real background ends it. */
+ static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[link cancel];} back:nil];
  /* Glasses that disconnect may come back with other firmware: their remembered capability bits go. */
  [NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[link forgetCaps];}];
  });return link;
@@ -23,7 +25,8 @@ static TIOBatteryLink *Link(void){
 BOOL TIOBatteryConsume(NSDictionary *e){return [Link() consume:e];}
 static NSString *const TIOBatteryLogChanged=@"TIOBatteryLogChanged";
 /* The battery log (BatteryLog.h): one recorder on the shared link. It records only while the app is in front: leaving
-   it stops the recording (the link refuses requests then anyway), and the screen is kept awake while it records. */
+   it, even for Control Center or a call, stops the recording (a developer tool, unlike the readout, which an
+   interruption does not end), and the screen is kept awake while it records. */
 static TIOBatteryRecorder *Recorder(void){
  static TIOBatteryRecorder *recorder;static dispatch_once_t once;
  dispatch_once(&once,^{
@@ -238,6 +241,7 @@ static NSString *LimitCharger(TIOBatteryLink *l){
 @property(nonatomic,strong) TIOBatteryRecorder *recorder;
 @property(nonatomic,strong) id logObserver,limitObserver;
 @property(nonatomic,strong) TIOChargeLimitSetting *setting;
+@property(nonatomic,strong) TIOAppPresence *presence;
 @end
 @implementation TIOBatteryUI
 - (void)viewDidLoad{
@@ -249,6 +253,8 @@ static NSString *LimitCharger(TIOBatteryLink *l){
  self.logObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOBatteryLogChanged object:self.recorder queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak rebuild];}];
  self.limitObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOChargeLimitChanged object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak rebuild];}];
  UIRefreshControl *pull=[UIRefreshControl new];[pull addTarget:self action:@selector(pulled:) forControlEvents:UIControlEventValueChanged];self.refreshControl=pull;
+ /* A real background cancels the readout (Link): back in front with this page on screen, it reads again by itself. */
+ self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:nil back:^{typeof(self) s=weak;if(s.isViewLoaded&&s.view.window)[s refresh];}];
  [self rebuild];
 }
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self refresh];}

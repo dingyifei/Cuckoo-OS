@@ -46,7 +46,7 @@ static void Evidence(NSString *direction,NSDictionary *e){
 static BOOL Send(NSUInteger type,NSDictionary *j){
     if(!NSThread.isMainThread||!Plugin||!Route||!Device||Sending||![TIOProtocolDevice() isEqual:Device])return NO;
     if(type==5&&TextPending)return NO;
-    if(type!=3&&UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return NO;
+    UIApplicationState state=UIApplication.sharedApplication.applicationState;if(!TIOSubtitleMaySend(type,Trial,state==UIApplicationStateActive,state==UIApplicationStateBackground))return NO;
     Class td=NSClassFromString(@"FlutterStandardTypedData"),call=NSClassFromString(@"FlutterMethodCall");SEL typed=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
     NSData *data=TIOSubtitlePacket(type,j);if(!data||![td respondsToSelector:typed]||![call respondsToSelector:make]||![Plugin respondsToSelector:handle])return NO;
     NSMutableDictionary *args=[Route mutableCopy];args[@"businessId"]=@19;args[@"payload"]=((id(*)(id,SEL,id))objc_msgSend)(td,typed,data);
@@ -62,7 +62,10 @@ static BOOL Send(NSUInteger type,NSDictionary *j){
 static void Ensure(void){
     if(Trial)return;Trial=[TIOSubtitleTrial new];Trial.send=^BOOL(NSUInteger t,NSDictionary *j){return Send(t,j);};Trial.changed=^{Save();};
     Guard=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){if(TextPending&&Now()>=TextDeadline){TextPending=NO;[Trial stop:TIOText(@"SDK文字提交8秒无完成回调") now:Now()];}[Trial tick:Now()];}];
-    for(NSString *name in @[UIApplicationWillResignActiveNotification,@"TIOResearchClosed"])[NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ConfirmedIdle=NO;[Trial stop:TIOText(@"手机离开前台或研究页面关闭") now:Now()];}];
+    // The developer test and navigation stop as soon as the app leaves the front; live captions outlast an interruption
+    // (Control Center, a banner, a call) and stop when the app enters the background (TIOSubtitleOutlastsInterruption).
+    for(NSString *name in @[UIApplicationWillResignActiveNotification,@"TIOResearchClosed"])[NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){if([n.name isEqual:UIApplicationWillResignActiveNotification]&&TIOSubtitleOutlastsInterruption(Trial))return;ConfirmedIdle=NO;[Trial stop:TIOText(@"手机离开前台或研究页面关闭") now:Now()];}];
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ConfirmedIdle=NO;[Trial stop:TIOText(@"subtitleHUD.stop.background") now:Now()];}];
 }
 NSDictionary *TIOSubtitleNavigationStatus(void){Ensure();return @{@"sid":Trial.sid?:@"",@"navigation":@(Trial.navigation),@"phase":Trial.phase,@"pending":@(TextPending),@"available":@(Available()),@"note":Trial.note?:@""};}
 BOOL TIOSubtitleConfirmIdle(void){
@@ -122,6 +125,8 @@ void TIOSubtitleObserveEvent(NSDictionary *event){
 - (void)viewWillAppear:(BOOL)a{[super viewWillAppear:a];__weak typeof(self) w=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){[w.tableView reloadData];}];}
 - (void)viewDidDisappear:(BOOL)a{[super viewDidDisappear:a];[self.timer invalidate];self.timer=nil;[Trial stop:TIOText(@"离开字幕测试页") now:Now()];}
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{return 8;}
+/* A developer tool: unlike live captions, it stops as soon as the app leaves the front (Ensure), and the page says so. */
+- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{return TIOText(@"subtitleHUD.footer.leaveStops");}
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
     UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
     c.textLabel.text=@[TIOText(@"当前采集状态"),TIOText(@"可选：重新学习官方字幕配置"),TIOText(@"确认眼镜已退出，当前没有任何任务"),TIOText(@"1 · 建立临时预览会话"),TIOText(@"2 · 发 A：7392／右转80米"),TIOText(@"3 · 发 B：9264／右转60米"),TIOText(@"4 · 发 C：3815／右转35米"),TIOText(@"停止测试（需要镜片确认退出）")][p.row];

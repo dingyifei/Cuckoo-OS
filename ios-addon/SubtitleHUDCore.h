@@ -25,3 +25,9 @@ NSDictionary *TIOSubtitleStopContract(NSDictionary *observed,NSString *previewSI
 - (void)tick:(NSTimeInterval)now;
 - (BOOL)active;
 @end
+/* Leaving the front. Control Center, a banner or a call only make the app inactive: a live-caption session goes on, and
+ * stops when the app enters the background. The developer test and navigation stop as soon as the app is inactive. */
+BOOL TIOSubtitleOutlastsInterruption(TIOSubtitleTrial *trial);
+/* The exit (type 3) always goes out, so the lens is let go; anything else needs the app in front, or only inactive (not in
+ * the background) for a live-caption session. */
+BOOL TIOSubtitleMaySend(NSUInteger type,TIOSubtitleTrial *trial,BOOL appActive,BOOL appBackground);

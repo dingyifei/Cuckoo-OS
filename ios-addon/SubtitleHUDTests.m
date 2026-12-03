@@ -38,5 +38,14 @@ int main(void){@autoreleasepool{
     [t receive:@{@"type":@8,@"json":@{@"sid":t.sid,@"code":@1}} now:1801];
     assert([t sendNavigationText:@"nav" now:1802]);assert(![t sendNavigationText:@"nav2" now:1802.5]);
     [t tick:2040];assert([t.phase isEqual:@"stopping"]);
+    // An interruption (inactive) keeps a live-caption session and its packets; the background ends it. The developer test and
+    // navigation still stop and stay silent as soon as the app is inactive; the exit always goes out.
+    TIOSubtitleTrial *c=[TIOSubtitleTrial new];c.send=t.send;assert(!TIOSubtitleOutlastsInterruption(c));
+    assert([c startLiveCaptionWithPreview:preview stop:stop now:3000]);[c receive:@{@"type":@8,@"json":@{@"sid":c.sid,@"code":@1}} now:3001];
+    assert(TIOSubtitleOutlastsInterruption(c));assert(TIOSubtitleMaySend(5,c,NO,NO));assert(TIOSubtitleMaySend(5,c,YES,NO));assert(!TIOSubtitleMaySend(5,c,NO,YES));assert(TIOSubtitleMaySend(3,c,NO,YES));
+    [c stop:@"background" now:3002];assert([c.phase isEqual:@"stopping"]);assert(TIOSubtitleOutlastsInterruption(c));   // stopping is still active: the exit is not cut short
+    c.phase=@"idle";assert(!TIOSubtitleOutlastsInterruption(c));assert(!TIOSubtitleMaySend(5,c,NO,NO));   // a finished live caption no longer counts
+    for(int nav=0;nav<2;nav++){TIOSubtitleTrial *d=[TIOSubtitleTrial new];d.send=t.send;assert(nav?[d startNavigationWithPreview:preview stop:stop now:3100]:[d startWithPreview:preview stop:stop now:3100]);
+        assert(d.active&&!TIOSubtitleOutlastsInterruption(d));assert(!TIOSubtitleMaySend(5,d,NO,NO));assert(!TIOSubtitleMaySend(7,d,NO,NO));assert(TIOSubtitleMaySend(5,d,YES,NO));assert(TIOSubtitleMaySend(3,d,NO,NO));}
     NSLog(@"PASS subtitle HUD: original guards plus isolated live caption 0.5s/384bytes/20min; mock only.");
 }return 0;}

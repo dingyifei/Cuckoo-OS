@@ -8,12 +8,13 @@
 #import "MenuLens.h"
 #import "TDPhoneBridge.h"
 #import "TDPhoneRun.h"
+#import "AppPresence.h"
 #include "menu_config.h"
 #import <objc/message.h>
 static TIOMenuLayoutLink *Link(void){
  static TIOMenuLayoutLink *link;static dispatch_once_t once;
  dispatch_once(&once,^{link=[[TIOMenuLayoutLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
-  id stage=TIOOTAFlashStatus()[@"stage"];return UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
+  id stage=TIOOTAFlashStatus()[@"stage"];return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
  } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){
   id plugin=TIOProtocolPlugin();Class td=NSClassFromString(@"FlutterStandardTypedData"),mc=NSClassFromString(@"FlutterMethodCall");SEL wrap=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
   if(!plugin||![plugin respondsToSelector:handle]||![td respondsToSelector:wrap]||![mc respondsToSelector:make])return NO;
@@ -21,7 +22,8 @@ static TIOMenuLayoutLink *Link(void){
   args[@"payload"]=((id(*)(id,SEL,id))objc_msgSend)(td,wrap,data);
   @try{id call=((id(*)(id,SEL,id,id))objc_msgSend)(mc,make,@"rayneonet_sendMessage",args);((void(*)(id,SEL,id,id))objc_msgSend)(plugin,handle,call,[^(id result){/* submission is not an ACK */} copy]);return YES;}@catch(NSException *e){return NO;}
  }];
- [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[link cancel];}];
+ /* Control Center or a call only interrupts (AppPresence.h): a request under way finishes; a real background ends it. */
+ static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[link cancel];} back:nil];
  });return link;
 }
 static TIOTileLayoutLink *TileLink(void);
@@ -88,6 +90,7 @@ static void LensText(NSString *text,UIFont *font,UIColor *color,CGFloat x,CGFloa
 @property(nonatomic) NSUInteger pick,known; /* the layout shown and chosen, and the last one the glasses confirmed */
 @property(nonatomic) NSTimeInterval capsAsked; /* uptime of the last status request for the caps bit */
 @property(nonatomic) BOOL syncedCaps; /* the caps bit the last sync read: a stored carousel is drawn differently with and without it */
+@property(nonatomic,strong) TIOAppPresence *presence;
 @end
 enum {SectionPreview,SectionLayout,SectionTiles,SectionGlasses,SectionNotes,SectionCount};
 @implementation TIOMenuLayoutUI
@@ -102,6 +105,9 @@ enum {SectionPreview,SectionLayout,SectionTiles,SectionGlasses,SectionNotes,Sect
  self.segments=[[UISegmentedControl alloc]initWithItems:@[TIOText(@"tmg8.layout.seg.carousel"),TIOText(@"tmg8.layout.seg.rows2"),TIOText(@"tmg8.layout.seg.rows3")]];
  self.segments.accessibilityIdentifier=@"layout-segments";[self.segments addTarget:self action:@selector(picked:) forControlEvents:UIControlEventValueChanged];
  self.segmentsHost=TIODesignSegmentedChoice(self.segments,TIOText(@"hub.row.menuLayout"));self.segmentsHost.translatesAutoresizingMaskIntoConstraints=NO;
+ /* A real background cancels the read (Link): back in front with this page on screen, it reads the layout again by itself. */
+ __weak typeof(self) weak=self;
+ self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:nil back:^{typeof(self) s=weak;if(s.isViewLoaded&&s.view.window)[s refresh];}];
  [self render];
 }
 - (void)viewWillAppear:(BOOL)animated{
@@ -196,21 +202,28 @@ static BOOL TileMenuSend(NSData *data){
 }
 static TIOTileLayoutLink *TileLink(void){
  static TIOTileLayoutLink *link;static dispatch_once_t once;dispatch_once(&once,^{link=[[TIOTileLayoutLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
-  id stage=TIOOTAFlashStatus()[@"stage"];return UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
+  id stage=TIOOTAFlashStatus()[@"stage"];return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
  } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){return TileMenuSend(data);}];
- [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[link cancel];}];});return link;
+ static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[link cancel];} back:nil];});return link;   /* as Link() */
 }
 static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4.tile.0",@"tmg4.tile.1",@"tmg4.tile.2",@"tmg4.tile.3",@"tmg4.tile.4",@"tmg4.tile.5",@"tmg4.tile.6",@"tmg4.tile.7",@"tmg4.tile.8",@"tmg4.tile.9",@"tmg4.tile.10",@"tmg4.tile.11",@"tmg4.tile.12"};return tile<13?TIOText(keys[tile]):@"";}
 @interface TIOTileEditor:UITableViewController
 @property(nonatomic,strong) TIOTileLayoutLink *link;
 @property(nonatomic,strong) NSMutableArray<NSNumber *> *draft;
 @property(nonatomic) NSUInteger hidden;
+@property(nonatomic) BOOL edited; /* the draft was changed on the page since the glasses' order was loaded into it */
+@property(nonatomic,strong) TIOAppPresence *presence;
 @end
 @implementation TIOTileEditor
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"tmg4.tiles.title");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=62;self.tableView.editing=YES;self.tableView.allowsSelectionDuringEditing=YES;self.draft=[@[@7,@8,@9,@10,@11,@12]mutableCopy];}
+- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"tmg4.tiles.title");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=62;self.tableView.editing=YES;self.tableView.allowsSelectionDuringEditing=YES;self.draft=[@[@7,@8,@9,@10,@11,@12]mutableCopy];
+ /* A real background cancels the read (TileLink): back in front with this page on screen, read again by itself. An edited
+  * draft is kept: only the glasses' order is read, so Save works again without losing the edit. */
+ __weak typeof(self) weak=self;
+ self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:nil back:^{typeof(self) s=weak;if(!s.isViewLoaded||!s.view.window)return;
+  if(s.edited){[s.link query:^{[weak.tableView reloadData];}];[s.tableView reloadData];}else [s read];}];}
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self read];}
 - (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.link cancel];}
-- (void)loadDraft{NSArray *order=self.link.order;if(order.count==13){self.draft=[[order subarrayWithRange:NSMakeRange(7,6)]mutableCopy];self.hidden=self.link.hide;}}
+- (void)loadDraft{NSArray *order=self.link.order;if(order.count==13){self.draft=[[order subarrayWithRange:NSMakeRange(7,6)]mutableCopy];self.hidden=self.link.hide;self.edited=NO;}}
 - (void)read{__weak typeof(self) weak=self;[self.link query:^{[weak loadDraft];[weak.tableView reloadData];}];[self.tableView reloadData];}
 - (void)save{
  if(!self.link.ready){__weak typeof(self) weak=self;[self.link query:^{if(weak.link.ready)[weak save];else [weak.tableView reloadData];}];[self.tableView reloadData];return;}
@@ -247,13 +260,13 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
  [NSLayoutConstraint activateConstraints:@[[capsule.leadingAnchor constraintEqualToAnchor:c.contentView.leadingAnchor constant:TIOSpace4],[capsule.trailingAnchor constraintEqualToAnchor:c.contentView.trailingAnchor constant:-TIOSpace4],[capsule.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:TIOSpace1],[capsule.bottomAnchor constraintEqualToAnchor:c.contentView.bottomAnchor constant:-TIOSpace1],tall]];
  c.userInteractionEnabled=enabled;c.accessibilityTraits=UIAccessibilityTraitButton|(enabled?0:UIAccessibilityTraitNotEnabled);c.accessibilityLabel=titles[row];c.accessibilityIdentifier=ids[row];
 }
-- (void)visibility:(UISwitch *)sender{if(sender.tag<7||sender.tag>11)return;if(sender.on)self.hidden&=~(1u<<sender.tag);else self.hidden|=1u<<sender.tag;}
+- (void)visibility:(UISwitch *)sender{if(sender.tag<7||sender.tag>11)return;if(sender.on)self.hidden&=~(1u<<sender.tag);else self.hidden|=1u<<sender.tag;self.edited=YES;}
 - (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)p{(void)t;return p.section==1;}
 - (BOOL)tableView:(UITableView *)t canMoveRowAtIndexPath:(NSIndexPath *)p{(void)t;return p.section==1&&self.link.order.count==13&&!self.link.busy;}
 - (UITableViewCellEditingStyle)tableView:(UITableView *)t editingStyleForRowAtIndexPath:(NSIndexPath *)p{(void)t;(void)p;return UITableViewCellEditingStyleNone;}
 - (BOOL)tableView:(UITableView *)t shouldIndentWhileEditingRowAtIndexPath:(NSIndexPath *)p{(void)t;(void)p;return NO;}
 - (NSIndexPath *)tableView:(UITableView *)t targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from toProposedIndexPath:(NSIndexPath *)to{(void)t;return to.section==1?to:from;}
-- (void)tableView:(UITableView *)t moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to{(void)t;if(from.section!=1||to.section!=1||from.row>=6||to.row>=6)return;NSNumber *tile=self.draft[from.row];[self.draft removeObjectAtIndex:from.row];[self.draft insertObject:tile atIndex:to.row];}
+- (void)tableView:(UITableView *)t moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to{(void)t;if(from.section!=1||to.section!=1||from.row>=6||to.row>=6)return;NSNumber *tile=self.draft[from.row];[self.draft removeObjectAtIndex:from.row];[self.draft insertObject:tile atIndex:to.row];self.edited=YES;}
 /* The capsules are buttons, not list rows: no hairline between them. Hide the separator with a zero-length one, exactly as wide as the cell (an inset larger than the cell draws the line in the margin outside the card). */
 - (void)tableView:(UITableView *)t willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)p{(void)t;if(p.section==2)cell.separatorInset=UIEdgeInsetsMake(0,cell.bounds.size.width,0,0);}
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];if(p.section!=2)return;if(p.row==1)[self read];else if(p.row==0)[self save];else{self.draft=[@[@7,@8,@9,@10,@11,@12]mutableCopy];self.hidden=0;[self save];}}

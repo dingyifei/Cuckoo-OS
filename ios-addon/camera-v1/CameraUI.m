@@ -10,6 +10,7 @@
 #import "../DisplayPhoneUI.h"
 #import "../ResearchUI.h"
 #import "../TIODesign.h"
+#import "../AppPresence.h"
 #import <AVFoundation/AVFoundation.h>
 #import <Photos/Photos.h>
 #import <CoreImage/CoreImage.h>
@@ -29,7 +30,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 @property(nonatomic) dispatch_queue_t captureQueue,frameQueue;
 @property(nonatomic) CIContext *ci;
 @property(nonatomic) TCCameraLink *link;
-@property(nonatomic) NSTimer *timer;
+@property(nonatomic) NSTimer *timer,*restartTimer;
 @property(nonatomic) UILabel *status,*metric,*countLabel;
 @property(nonatomic) UILabel *profileHint;
 @property(nonatomic) UIView *previewBox;
@@ -39,6 +40,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 @property(nonatomic) UISlider *zoomSlider;
 @property(nonatomic,copy) NSString *peer;
 @property(nonatomic,copy) NSString *failure;
+@property(nonatomic,copy) NSString *stopNote; /* why the camera stopped by itself (background, session interrupted); the button then says Start camera again */
 @property(nonatomic) unsigned phase;
 @property(nonatomic) BOOL wants,configured,capturing,previousIdle,configuredIdle;
 @property(nonatomic) double countdown,reviewUntil,captureStartedAt,lastDiagnosticAt;
@@ -58,7 +60,10 @@ static void Report(NSString *event,NSError *error){
 }
 void TCCameraReportLoaded(void){Report(@"loaded-without-opening-camera",nil);}
 static double Now(void){return NSProcessInfo.processInfo.systemUptime;}
-static BOOL Gate(void){return [TIOOTAFlashStatus()[@"stage"]isEqual:@0]&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive;}
+/* A keyed format string (TIOText checks the key, not the text, as a format). */
+static NSString *Fmt(NSString *key,...){va_list a;va_start(a,key);NSString *s=[[NSString alloc]initWithFormat:TIOText(key) locale:NSLocale.currentLocale arguments:a];va_end(a);return s;}
+/* Inactive is allowed: Control Center, a banner or a call only interrupt, and the preview keeps going (AppPresence.h). */
+static BOOL Gate(void){return [TIOOTAFlashStatus()[@"stage"]isEqual:@0]&&TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState);}
 static BOOL Send(NSData *wire,NSString *peer){
  if(!Gate()||![peer isEqual:TIOProtocolDevice()])return NO;
  id plugin=TIOProtocolPlugin();Class td=NSClassFromString(@"FlutterStandardTypedData"),mc=NSClassFromString(@"FlutterMethodCall");SEL wrap=NSSelectorFromString(@"typedDataWithBytes:"),make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
@@ -89,12 +94,13 @@ static BOOL Send(NSData *wire,NSString *peer){
  UIScrollView *scroll=[UIScrollView new];scroll.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:scroll];UILayoutGuide *safe=self.view.safeAreaLayoutGuide;[NSLayoutConstraint activateConstraints:@[[scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],[scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],[scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],[scroll.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor]]];
  UIStackView *stack=[[UIStackView alloc]initWithArrangedSubviews:@[self.previewBox,self.status,TIODesignSegmentedChoice(self.profiles,TIOText(@"camera.quality")),self.profileHint,TIODesignSegmentedChoice(self.directions,TIOText(@"camera.orientation")),TIODesignSegmentedChoice(self.delays,TIOText(@"camera.countdown")),self.zoomSlider,self.startButton,self.shutterButton,self.metric,help]];stack.axis=UILayoutConstraintAxisVertical;stack.spacing=TIOSpace4;stack.translatesAutoresizingMaskIntoConstraints=NO;[scroll addSubview:stack];
  [NSLayoutConstraint activateConstraints:@[[stack.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor constant:20],[stack.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor constant:-20],[stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:16],[stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-24],[stack.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-40],[self.previewBox.heightAnchor constraintEqualToAnchor:self.previewBox.widthAnchor multiplier:.85]]];
- [self.previewBox addSubview:self.countLabel];[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(interrupted:) name:UIApplicationWillResignActiveNotification object:nil];[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(interrupted:) name:AVCaptureSessionWasInterruptedNotification object:nil];[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(interrupted:) name:AVCaptureSessionRuntimeErrorNotification object:nil];
+ [self.previewBox addSubview:self.countLabel];[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(enteredBackground) name:UIApplicationDidEnterBackgroundNotification object:nil];[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(interrupted:) name:AVCaptureSessionWasInterruptedNotification object:nil];[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(interrupted:) name:AVCaptureSessionRuntimeErrorNotification object:nil];
 }
 - (UIButton *)button:(NSString *)title action:(SEL)action{UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];[b setTitle:title forState:UIControlStateNormal];TIODesignStyleButton(b,TIODesignButtonPrimary);[b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];return b;}
 - (void)viewDidLayoutSubviews{[super viewDidLayoutSubviews];self.preview.frame=self.previewBox.bounds;self.countLabel.frame=self.previewBox.bounds;}
-- (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self stop];}
-- (void)dealloc{[NSNotificationCenter.defaultCenter removeObserver:self];[self.timer invalidate];}
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];if(self.stopNote&&!self.wants)[self restartWait];}
+- (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self stop];[self.restartTimer invalidate];self.restartTimer=nil;}
+- (void)dealloc{[NSNotificationCenter.defaultCenter removeObserver:self];[self.timer invalidate];[self.restartTimer invalidate];}
 - (void)delayChanged{[NSUserDefaults.standardUserDefaults setInteger:self.delays.selectedSegmentIndex forKey:@"TCCameraDelay"];}
 - (void)profileChanged{unsigned i=(unsigned)MAX(0,MIN(TC_PREVIEW_PROFILES-1,self.profiles.selectedSegmentIndex));atomic_store(&_previewProfile,i);atomic_fetch_add(&_formatRevision,1);[NSUserDefaults.standardUserDefaults setInteger:i forKey:@"TCCameraPreviewProfile"];const TCPreviewProfile *p=tc_preview_profile(i);self.profileHint.text=[NSString stringWithFormat:TIOText(@"%u×%u · %u级灰度 · 单帧最多等待%.1f秒\n只保留最新待传帧，切档不会堆积旧画面。"),p->width,p->height,1u<<p->bits,p->frameSeconds];}
 - (void)directionChanged{if(self.capturing||self.countdown>0){self.directions.selectedSegmentIndex=atomic_load(&_landscape)?1:0;return;}
@@ -102,11 +108,26 @@ static BOOL Send(NSData *wire,NSString *peer){
  AVCaptureVideoOrientation orientation=landscape?AVCaptureVideoOrientationLandscapeRight:AVCaptureVideoOrientationPortrait;
  if(self.preview.connection.isVideoOrientationSupported)self.preview.connection.videoOrientation=orientation;
  dispatch_async(self.captureQueue,^{if(!self.configured)return;AVCaptureConnection *vc=[self.video connectionWithMediaType:AVMediaTypeVideo],*pc=[self.photo connectionWithMediaType:AVMediaTypeVideo];if(vc.isVideoOrientationSupported)vc.videoOrientation=orientation;if(pc.isVideoOrientationSupported)pc.videoOrientation=orientation;});}
-- (void)interrupted:(NSNotification *)n{BOOL app=[n.name isEqual:UIApplicationWillResignActiveNotification];if(!app&&n.object&&n.object!=self.session)return;
- dispatch_async(dispatch_get_main_queue(),^{if(self.wants&&(!app||self.link.active)){[self stop];Report(@"interrupted-and-stopped",nil);self.status.text=TIOText(@"相机被中断或手机进入后台，已停止；请重新开启。");}});}
+/* The capture session was interrupted or failed: stopped, and the primary button starts it again. */
+- (void)interrupted:(NSNotification *)n{if(n.object&&n.object!=self.session)return;
+ dispatch_async(dispatch_get_main_queue(),^{if(self.wants){Report(@"interrupted-and-stopped",nil);[self haltWith:TIOText(@"相机被中断或手机进入后台，已停止；请重新开启。")];}});}
+/* The app really left (not Control Center or a call, which only make it inactive): nothing goes to the glasses or the
+ * camera in the background, so it stops, and coming back shows that, with one tap on the primary button to start again. */
+- (void)enteredBackground{if(!self.wants)return;Report(@"background-stopped",nil);[self haltWith:TIOText(@"camera.stopped.background")];}
+- (void)haltWith:(NSString *)note{self.stopNote=note;[self stop];self.status.text=note;}
+/* A stop the user did not ask for: from the background the close cannot reach the glasses, so they hold the camera link
+ * until CameraCooldown (up to 32 s, longer if a reply was due). Until then the start would be refused, so the button is
+ * off and counts down; after that it says Start camera again and one tap starts the camera. */
+- (void)restartWait{double left=CameraCooldown-Now();BOOL waiting=self.stopNote&&!self.wants&&(left>0||self.link.active);
+ if(!waiting){[self.restartTimer invalidate];self.restartTimer=nil;self.startButton.enabled=YES;if(self.stopNote&&!self.wants)[self.startButton setTitle:TIOText(@"camera.action.startAgain") forState:UIControlStateNormal];return;}
+ self.startButton.enabled=NO;[self.startButton setTitle:self.link.active?TIOText(@"camera.action.startAgain"):Fmt(@"camera.action.startAgainIn",(unsigned)ceil(left)) forState:UIControlStateNormal];
+ if(!self.restartTimer){__weak TCView *w=self;self.restartTimer=[NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[w restartWait];}];[NSRunLoop.mainRunLoop addTimer:self.restartTimer forMode:NSRunLoopCommonModes];}}
 - (void)startOrStop{if(self.wants){[self stop];return;}if(self.capturing){self.status.text=TIOText(@"上一张照片还在保存，请稍候。");return;}
  if(!TCPhotoDelegateReady(self.class)){self.status.text=TIOText(@"照片处理回调未通过检查，未开启相机；请更新手机端。");Report(@"callback-contract-rejected",nil);return;}
+ if(self.stopNote&&(Now()<CameraCooldown||self.link.active)){[self restartWait];return;}   /* the glasses still hold the last link: keep the restart label */
  if(!TDPPhoneAutomaticIdle()||!Gate()||!TIOProtocolDevice().length){self.status.text=TIOText(@"请先连接眼镜、结束其他任务并退出升级保护；未启动相机。");return;}
+ /* Clear the stop note only now that the start can go ahead, so a refused tap keeps saying how to restart. */
+ self.stopNote=nil;[self.restartTimer invalidate];self.restartTimer=nil;[self.startButton setTitle:TIOText(@"开启相机与眼镜取景") forState:UIControlStateNormal];
  self.wants=YES;self.failure=nil;Active=self;unsigned gen=atomic_fetch_add(&_generation,1)+1;self.status.text=TIOText(@"正在请求相机和照片保存权限…");
  void(^ready)(void)=^{dispatch_async(dispatch_get_main_queue(),^{if(!self.wants||atomic_load(&self->_generation)!=gen)return;[self configure];});};
  [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL ok){if(!ok){dispatch_async(dispatch_get_main_queue(),^{[self stop];self.status.text=TIOText(@"未获得相机权限，请在系统设置中开启。");});return;}
@@ -138,7 +159,8 @@ static BOOL Send(NSData *wire,NSString *peer){
  if(!self.wants&&!self.link.active)return;self.wants=NO;atomic_fetch_add(&_generation,1);atomic_store(&_wantFrames,false);self.countdown=0;self.countLabel.text=@"";self.shutterButton.enabled=NO;
  if(self.link.active)CameraCooldown=Now()+32;[self.link close];if(self.configuredIdle){UIApplication.sharedApplication.idleTimerDisabled=self.previousIdle;self.configuredIdle=NO;}
  AVCaptureSession *session=self.session;dispatch_async(self.captureQueue,^{[session stopRunning];});[self.preview removeFromSuperlayer];self.preview=nil;
- [self.startButton setTitle:TIOText(@"开启相机与眼镜取景") forState:UIControlStateNormal];if(!self.link.active){[self.timer invalidate];self.timer=nil;if(Active==self)Active=nil;}
+ [self.startButton setTitle:self.stopNote?TIOText(@"camera.action.startAgain"):TIOText(@"开启相机与眼镜取景") forState:UIControlStateNormal];if(!self.link.active){[self.timer invalidate];self.timer=nil;if(Active==self)Active=nil;}
+ if(self.stopNote)[self restartWait];
 }
 - (void)zoomChanged{
  if(!self.wants||self.capturing||self.countdown>0)return;double value=self.zoomSlider.value;AVCaptureDevice *device=self.device;
@@ -156,6 +178,7 @@ static BOOL Send(NSData *wire,NSString *peer){
 - (void)captureFailed:(NSError *)error{self.capturing=NO;self.phase=TC_ERROR;self.failure=error.localizedDescription;Report(@"capture-failed",error);unsigned gen=atomic_load(&_generation);
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{if(self.wants&&gen==atomic_load(&self->_generation)&&self.phase==TC_ERROR)self.phase=TC_LIVE;});}
 - (void)tick{
+ if(self.wants&&!TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState))[self enteredBackground];   /* a tick can come before the notification */
  if(self.wants&&(!Gate()||![self.peer isEqual:TIOProtocolDevice()])){[self.link invalidate:TIOText(@"连接或升级保护状态改变，已停止预览")];[self stop];}
  double now=Now();if(self.countdown>0){if(now>=self.countdown)[self takePhoto];else self.countLabel.text=[NSString stringWithFormat:@"%u",(unsigned)ceil(self.countdown-now)];}
  if(self.wants&&self.capturing&&now-self.captureStartedAt>20){self.failure=TIOText(@"拍摄或保存超时，已停止取景；照片仍可能完成保存，不会自动补拍。");Report(@"capture-timeout-no-retry",nil);[self stop];self.status.text=self.failure;}
@@ -163,10 +186,10 @@ static BOOL Send(NSData *wire,NSString *peer){
  [self.link state:self.phase zoom:(unsigned)lround(self.device.videoZoomFactor*100) remaining:self.countdown>0?(unsigned)MIN(10000,ceil(MAX(0,self.countdown-now))*1000):0];[self.link tick];
  atomic_store(&_wantFrames,self.wants&&self.link.ready&&(self.phase==TC_LIVE||self.phase==TC_COUNTDOWN));
  const TCPreviewProfile *profile=tc_preview_profile(atomic_load(&_previewProfile));
- self.status.text=self.failure?:self.link.note;self.metric.text=[NSString stringWithFormat:TIOText(@"%.1fx · 已选%u×%u / %u灰 · 已提交 %lu 帧\n上一帧%u×%u · %.2f 秒 · %.1f KiB / %lu 包\n累计发送 %.1f KiB · 丢弃 %lu 旧帧"),self.device.videoZoomFactor,profile->width,profile->height,1u<<profile->bits,(unsigned long)self.link.frames,self.link.lastFrameWidth,self.link.lastFrameHeight,self.link.lastFrameSeconds,self.link.lastFrameBytes/1024.0,(unsigned long)self.link.lastFramePackets,self.link.bytes/1024.0,(unsigned long)self.link.dropped];
+ self.status.text=self.stopNote?:self.failure?:self.link.note;self.metric.text=[NSString stringWithFormat:TIOText(@"%.1fx · 已选%u×%u / %u灰 · 已提交 %lu 帧\n上一帧%u×%u · %.2f 秒 · %.1f KiB / %lu 包\n累计发送 %.1f KiB · 丢弃 %lu 旧帧"),self.device.videoZoomFactor,profile->width,profile->height,1u<<profile->bits,(unsigned long)self.link.frames,self.link.lastFrameWidth,self.link.lastFrameHeight,self.link.lastFrameSeconds,self.link.lastFrameBytes/1024.0,(unsigned long)self.link.lastFramePackets,self.link.bytes/1024.0,(unsigned long)self.link.dropped];
  if(self.wants&&now-self.lastDiagnosticAt>=2){self.lastDiagnosticAt=now;NSDictionary *stats=@{@"build":@"TCM1-PHONE-04",@"timestamp":@(NSDate.date.timeIntervalSince1970),@"selectedProfile":@(atomic_load(&_previewProfile)),@"phase":@(self.phase),@"landscape":@(atomic_load(&_landscape)),@"framesCommitted":@(self.link.frames),@"lastWidth":@(self.link.lastFrameWidth),@"lastHeight":@(self.link.lastFrameHeight),@"lastBits":@(self.link.lastFrameBits),@"lastFrameSeconds":@(self.link.lastFrameSeconds),@"lastFrameBytes":@(self.link.lastFrameBytes),@"lastFramePackets":@(self.link.lastFramePackets),@"dropped":@(self.link.dropped),@"capturing":@(self.capturing),@"error":self.failure?:@""};
   NSURL *dir=[NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/CameraTCM1"] isDirectory:YES];NSURL *file=[dir URLByAppendingPathComponent:@"performance.json"];NSData *data=[NSJSONSerialization dataWithJSONObject:stats options:NSJSONWritingPrettyPrinted error:nil];[data writeToURL:file options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:file.path error:nil];}
- if(!self.link.active){if(self.link.closedCleanly)CameraCooldown=0;else CameraCooldown=MAX(CameraCooldown,Now()+32);self.status.text=self.link.note;[self stop];[self.timer invalidate];self.timer=nil;if(Active==self)Active=nil;}
+ if(!self.link.active){if(self.link.closedCleanly)CameraCooldown=0;else CameraCooldown=MAX(CameraCooldown,Now()+32);self.status.text=self.stopNote?:self.link.note;[self stop];[self.timer invalidate];self.timer=nil;if(Active==self)Active=nil;}
 }
 - (void)captureOutput:(AVCaptureOutput *)output didOutputSampleBuffer:(CMSampleBufferRef)sample fromConnection:(AVCaptureConnection *)connection{
  (void)output;(void)connection;if(!atomic_load(&_wantFrames))return;const TCPreviewProfile *profile=tc_preview_profile(atomic_load(&_previewProfile));double now=Now();if(now-_lastSample<profile->sampleSeconds||atomic_exchange(&_mailboxPending,true))return;_lastSample=now;unsigned gen=atomic_load(&_generation),revision=atomic_load(&_formatRevision);unsigned w=profile->width,h=profile->height,bits=profile->bits;

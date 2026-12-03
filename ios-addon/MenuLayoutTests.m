@@ -1,5 +1,7 @@
 #import "MenuLayout.h"
+#import "AppPresence.h"
 #include "menu_config.h"
+#include "tile_config.h"
 #include "diagnostics.h"
 #include <assert.h>
 static NSDictionary *Event(TMLCommand q,unsigned rows,unsigned result,uint32_t token,NSString *peer){
@@ -178,6 +180,44 @@ static void Knob(void){@autoreleasepool{
  caps=TD_CAPS_TMG9;peer=@"glasses-other";assert(step.enabled);[step reset];
  puts("MenuLayout knob step PASS: confirmed only by the status read-back, pending/failed states, deadlines and no retry, disabled below TMG9, every D round-trips through the real store");
 }}
+static NSDictionary *TileEvent(TTReply r){uint8_t raw[32],wire[74];tt_reply_encode(raw,&r);tt_carrier(wire,raw,true);return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":@"glasses-a",@"payload":[NSData dataWithBytes:wire length:74]}};}
+/* An interruption is not a stop (AppPresence.h), wired as MenuLayoutUI.m wires both links: the gate follows the app's state
+ * (UIApplicationState 0 active, 1 inactive, 2 background) through TIOAppPresenceAllows, each link's presence cancels on a real
+ * background, and the page on screen reads again when the app is active after one. */
+static void Presence(void){@autoreleasepool{
+ __block NSInteger state=0;__block NSData *sent;__block unsigned sends=0,done=0,back=0;NSNotificationCenter *c=[NSNotificationCenter new];
+ TIOMenuLayoutLink *link=[[TIOMenuLayoutLink alloc]initWithPeer:^{return @"glasses-a";} allowed:^{return TIOAppPresenceAllows(state);} clock:^{return 100.0;} send:^BOOL(NSData *p){sent=p;sends++;return YES;}];
+ TIOAppPresence *wire=[[TIOAppPresence alloc]initWithCenter:c left:^{[link cancel];} back:nil];
+ TIOAppPresence *page=[[TIOAppPresence alloc]initWithCenter:c left:nil back:^{back++;[link query:^{done++;}];}];
+ void(^life)(NSInteger,NSString *)=^(NSInteger s,NSString *name){state=s;[c postNotificationName:name object:nil];};
+ TMLCommand(^last)(void)=^{uint8_t raw[32];TMLCommand q;assert(tml_uncarrier(sent.bytes,sent.length,raw,false)&&tml_decode(raw,32,&q));return q;};
+ /* Control Center, a banner, a call or a permission alert: the read under way finishes, and its token still makes the change. */
+ [link query:^{done++;}];TMLCommand q=last();assert(link.busy);
+ life(1,@"UIApplicationWillResignActiveNotification");assert(link.busy&&!wire.away);
+ assert([link consume:Event(q,3,0,77,@"glasses-a")]&&!link.busy&&done==1&&link.ready&&link.rows==3);
+ [link choose:2 done:^{done++;}];q=last();assert(q.op==TML_SET&&q.token==77&&sends==2);assert([link consume:Event(q,2,0,0,@"glasses-a")]&&link.rows==2&&done==2);
+ life(0,@"UIApplicationDidBecomeActiveNotification");assert(!back&&sends==2);
+ /* A real background: the read ends at once, a late reply is dropped, nothing goes out from the background. */
+ [link query:^{done++;}];q=last();assert(link.busy&&sends==3);
+ life(1,@"UIApplicationWillResignActiveNotification");assert(link.busy);
+ life(2,@"UIApplicationDidEnterBackgroundNotification");assert(wire.away&&!link.busy&&done==3&&!link.ready&&!link.rows);
+ assert([link consume:Event(q,2,0,78,@"glasses-a")]&&!link.ready&&!link.rows);
+ [link query:^{done++;}];assert(sends==3&&done==4);
+ /* Active again after the background: the page reads again by itself, once. */
+ life(1,@"UIApplicationWillEnterForegroundNotification");assert(!back);
+ life(0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&!page.away&&sends==4&&link.busy);q=last();assert(q.op==TML_QUERY);
+ assert([link consume:Event(q,2,0,79,@"glasses-a")]&&link.ready&&link.rows==2&&done==5);
+ life(1,@"UIApplicationWillResignActiveNotification");life(0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&sends==4);
+ /* The tile editor's link, the same way. */
+ __block NSData *tileSent;TIOTileLayoutLink *tiles=[[TIOTileLayoutLink alloc]initWithPeer:^{return @"glasses-a";} allowed:^BOOL{return TIOAppPresenceAllows(state);} clock:^{return 100.0;} send:^BOOL(NSData *d){tileSent=d;return YES;}];
+ TIOAppPresence *tileWire=[[TIOAppPresence alloc]initWithCenter:c left:^{[tiles cancel];} back:nil];
+ TTCommand(^tq)(void)=^{uint8_t raw[32];TTCommand t;assert(tt_uncarrier(tileSent.bytes,tileSent.length,raw,false)&&tt_decode(raw,32,&t));return t;};
+ [tiles query:nil];TTCommand t=tq();life(1,@"UIApplicationWillResignActiveNotification");assert(tiles.busy&&!tileWire.away);
+ TTReply a={.request=t.request,.client=t.client,.token=9,.op=TT_QUERY,.count=13};assert([tiles consume:TileEvent(a)]&&!tiles.busy&&tiles.ready&&tiles.order.count==13);
+ [tiles query:nil];t=tq();life(2,@"UIApplicationDidEnterBackgroundNotification");assert(tileWire.away&&!tiles.busy&&!tiles.order);
+ a.request=t.request;a.client=t.client;assert([tiles consume:TileEvent(a)]&&!tiles.ready&&!tiles.order);
+ life(0,@"UIApplicationDidBecomeActiveNotification");assert(!tileWire.away&&back==2);
+}}
 int main(void){@autoreleasepool{
  __block NSString *peer=@"glasses-a";__block BOOL allowed=YES,submitted=YES;__block double now=100;__block NSData *sent;__block unsigned sends=0,done=0;
  TIOMenuLayoutLink *link=[[TIOMenuLayoutLink alloc]initWithPeer:^{return peer;} allowed:^{return allowed;} clock:^{return now;} send:^BOOL(NSData *p){sent=p;sends++;return submitted;}];
@@ -204,5 +244,6 @@ int main(void){@autoreleasepool{
  Carousel();
  Detent();
  Knob();
- puts("MenuLayout phone PASS: query-before-write, exact peer/request/op, ACK-not-submission, no queued writes, expiry, OTA/background cancel, timeout and no retry");
+ Presence();
+ puts("MenuLayout phone PASS: query-before-write, exact peer/request/op, ACK-not-submission, no queued writes, expiry, OTA/background cancel, timeout and no retry; an interruption does not end a read, a real background does and the page reads again after it");
 }}

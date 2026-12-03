@@ -129,6 +129,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   lang_flag.c \
   lang_store.c \
   knob_calibration.c \
+  AppPresence.m \
   LanguageFlag.m \
   LanguageFlagRuntime.m \
   MenuLayout.m \
