@@ -124,6 +124,7 @@ BOOL TDPPhoneNavigationStart(NSDictionary *frame){
  if(NavFeed.active||Session.busy||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return NO;
  [Session setForegroundActive:NO];return TNVStart(frame);
 }
+BOOL TDPPhoneNavigationCanStart(void){return !NavFeed.active&&!Session.busy&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&TNVCanStart();}
 void TDPPhoneNavigationOffer(NSDictionary *frame){TNVOffer(frame);}
 void TDPPhoneNavigationPump(void){TNVPump();}
 void TDPPhoneNavigationStop(void){TNVStop();}

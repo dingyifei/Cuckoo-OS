@@ -26,6 +26,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "PrivateBootstrap.h"
 #if TIO_MAPKIT_ENABLED
 #import "MapKitNavigationUI.h"
+#import "NavigationService.h"
 #endif
 #import "ResearchCatalog.h"
 #import "HostCompatibility.h"
@@ -536,8 +537,22 @@ static NSString *TIOHubBoundStatus(NSString *value) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(cancelPanelTest) name:@"TIOResearchClosed" object:nil];
     for (NSString *name in @[@"TIOHubReload",TIOUILanguageDidChangeNotification,UIApplicationDidBecomeActiveNotification,TIOProtocolDeviceDidChangeNotification])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:name object:nil];
+#if TIO_MAPKIT_ENABLED
+    // A running trip shows in the Navigation row. Not -refresh: it would also ask the glasses for their lock bits.
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(navigationChanged) name:TIONavigationServiceDidChangeNotification object:nil];
+#endif
     [self refresh];
 }
+#if TIO_MAPKIT_ENABLED
+// The service posts up to once a second during a trip, while the row's text changes about once a minute. Reload only a
+// shown Navigation row whose text differs, so the other cells (a switch being dragged, VoiceOver's focus) stay as they are.
+- (void)navigationChanged {
+    NSString *status=[self statusForKey:@"navigation"]?:@"";NSMutableArray<NSIndexPath *> *stale=[NSMutableArray new];
+    for (NSIndexPath *ip in self.tableView.indexPathsForVisibleRows)
+        if ([self.sections[ip.section][@"rows"][ip.row][@"key"] isEqual:@"navigation"] && ![([self.tableView cellForRowAtIndexPath:ip].detailTextLabel.text?:@"") isEqual:status]) [stale addObject:ip];
+    if (stale.count) [self.tableView reloadRowsAtIndexPaths:stale withRowAnimation:UITableViewRowAnimationNone];
+}
+#endif
 - (void)viewWillAppear:(BOOL)animated {[super viewWillAppear:animated];[self refresh];}
 - (void)cancelPanelTest {[_testRequest cancel];_testRequest=nil;}
 - (void)dealloc {[NSNotificationCenter.defaultCenter removeObserver:self];[_testRequest cancel];}
@@ -602,7 +617,11 @@ static NSString *TIOHubBoundStatus(NSString *value) {
     else if ([key isEqual:@"exit"]) status=VoiceExitReady?nil:TIOText(@"hub.status.exit.unavailable");
     else if ([key isEqual:@"history"]) {NSString *format=TIOText(@"hub.status.history");status=[NSString stringWithFormat:format,(unsigned long)[Controller.history snapshot].count];}
     else if ([key isEqual:@"tools"]) status=TIOText(@"hub.status.tools");
+#if TIO_MAPKIT_ENABLED
+    else if ([key isEqual:@"navigation"]) {TIONavigationSummary *trip=TIONavigationService.existing.summary;status=trip.running?trip.shortText:TIOText(@"hub.status.navigation");}
+#else
     else if ([key isEqual:@"navigation"]) status=TIOText(@"hub.status.navigation");
+#endif
     else if ([key isEqual:@"focus"]) {
         NSUserDefaults *focus=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.focus"];
         NSTimeInterval remaining=[focus doubleForKey:@"end"]-NSDate.date.timeIntervalSince1970;

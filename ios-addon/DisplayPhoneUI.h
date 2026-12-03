@@ -6,6 +6,7 @@ BOOL TDPPhoneRouteReply(NSDictionary *event,void(^completion)(BOOL));
 BOOL TDPPhonePauseForOTA(void);
 BOOL TDPPhoneCaptionInputIdle(void);
 BOOL TDPPhoneNavigationStart(NSDictionary *frame);
+BOOL TDPPhoneNavigationCanStart(void);   // TDPPhoneNavigationStart would not refuse before trying
 void TDPPhoneNavigationOffer(NSDictionary *frame);
 void TDPPhoneNavigationPump(void);
 void TDPPhoneNavigationStop(void);

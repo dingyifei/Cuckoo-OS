@@ -788,6 +788,11 @@
 {"key":"nav.start.simulation","en":"Start simulation","zh":"开始模拟"}
 {"key":"nav.steps.none","en":"No steps.","zh":"没有步骤。"}
 {"key":"nav.steps.title","en":"Route steps","zh":"路线步骤"}
+{"key":"nav.summary.arrived","en":"Arrived at %@","zh":"已到达%@"}
+{"key":"nav.summary.left","en":"%@ left","zh":"剩余 %@"}
+{"key":"nav.summary.navigating","en":"Navigating to %@","zh":"正在导航前往%@"}
+{"key":"nav.summary.simulating","en":"Simulating a trip to %@","zh":"正在模拟前往%@"}
+{"key":"nav.summary.turn","en":"%1$@ in %2$@","zh":"%2$@后%1$@"}
 {"key":"nav.title.ready","en":"Route ready","zh":"路线已就绪"}
 {"key":"nav.turn.arrive","en":"Arrive","zh":"到达"}
 {"key":"nav.turn.follow","en":"Follow the route","zh":"沿路线行驶"}

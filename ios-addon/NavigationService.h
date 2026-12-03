@@ -18,6 +18,7 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 @property(nonatomic,copy) void(^glassesPump)(void);
 @property(nonatomic,copy) void(^glassesStop)(void);
 @property(nonatomic,copy) NSDictionary *(^glassesStatus)(void);
+@property(nonatomic,copy) BOOL(^glassesCanStart)(void);           // a start would not be refused before trying (music page, session, flash, no glasses)
 @property(nonatomic,copy) NSDictionary *(^captionsStatus)(void);   // the captions session, which can hold the glasses
 @property(nonatomic,copy) NSTimeInterval(^clock)(void);            // system uptime
 @property(nonatomic,copy) NSString *(^appState)(void);             // active, inactive or background
@@ -29,6 +30,26 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 @property(nonatomic,strong) CLLocationManager *locator;
 + (instancetype)appSeams;
 @end
+
+// Posted on the main thread when a trip starts, ends or arrives, when it loses or regains the glasses, and at most once
+// a second while its numbers change. Other screens read -summary.
+extern NSString *const TIONavigationServiceDidChangeNotification;
+typedef NS_ENUM(NSInteger,TIONavigationGlasses){TIONavigationGlassesNone,TIONavigationGlassesConnected,TIONavigationGlassesReconnecting,TIONavigationGlassesLost};
+// A running trip as other screens show it. Text is in the UI language.
+@interface TIONavigationSummary:NSObject
+@property(nonatomic,readonly) BOOL running,simulated,arrived;
+@property(nonatomic,readonly,copy) NSString *destinationName;
+@property(nonatomic,readonly,copy) NSString *title;        // "Navigating to Coit Tower"; nil with no trip
+@property(nonatomic,readonly,copy) NSString *detail;       // "Turn left in 120 m · 11 min left"
+@property(nonatomic,readonly,copy) NSString *shortText;    // "Navigating to Coit Tower · 11 min left", for a list row
+@property(nonatomic,readonly,copy) NSString *glassesText;  // "Glasses not connected"
+@property(nonatomic,readonly) NSInteger minutesLeft;       // -1 when not known
+@property(nonatomic,readonly) TIONavigationGlasses glasses;
+@end
+// The page's formatters, shared with the summary.
+NSString *TIONavMeters(double meters);
+NSString *TIONavMinutes(double seconds);
+NSString *TIONavTurnText(NSInteger icon);
 
 // How the page learns of changes. The page reads the service's properties and never sets trip state.
 @protocol TIONavigationServiceDelegate<NSObject>
@@ -42,6 +63,7 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 
 @interface TIONavigationService:NSObject<CLLocationManagerDelegate>
 + (instancetype)shared;
++ (instancetype)existing;   // the shared service if something has made it, without making it (nil means no trip)
 - (instancetype)initWithSeams:(TIONavigationSeams *)seams NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 @property(nonatomic,weak) id<TIONavigationServiceDelegate> delegate;
@@ -79,7 +101,14 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 - (void)planFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode;
 // The trip.
 - (void)startSimulated:(BOOL)simulated mode:(NSInteger)mode;
-- (void)endTrip;                     // the End button, and the way for any other caller to end a trip
+- (void)endTrip;                     // the End button
+- (void)endTripWithReason:(NSString *)reason;   // any other caller: a short word for why
+@property(nonatomic,readonly,copy) NSString *endReason;   // why the last trip ended by -endTrip or -endTripWithReason:
+- (TIONavigationSummary *)summary;
+// Automatic reconnect: when the app comes to the front, or the glasses come back while it is in front, a trip whose
+// glasses session is not running gets it restarted, at most three times per return (at once, then 3 s and 5 s after
+// the attempt before), never while the app is not active, the captions hold the glasses or a start would be refused.
+@property(nonatomic,readonly) NSUInteger reconnectAttempts;   // automatic attempts since the app last came to the front
 - (void)openAppleMapsAfterGlasses;   // after a live start: hand off to Apple Maps once the glasses session has had its try
 - (void)openAppleMaps;
 - (BOOL)reconnect;                   // NO when the glasses are busy; then nothing was done

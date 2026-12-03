@@ -54,11 +54,17 @@ void TNVPump(void){
  d[@"lifecycleTrace"]=[LifecycleTrace copy]?:@[];d[@"drainActive"]=@(DrainActive);d[@"drainResult"]=DrainResult?:@"none";
  NSString *file=[root stringByAppendingPathComponent:@"native-navigation-status.json"];[[NSJSONSerialization dataWithJSONObject:d options:NSJSONWritingSortedKeys error:nil] writeToFile:file options:NSDataWritingAtomic error:nil];[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:file error:nil];
 }
+// What TNVStart would refuse before it touches anything: the music page, a session that cannot be replaced yet, a
+// firmware flash, no glasses. The navigation service asks this before an automatic reconnect, so it spends no attempt.
+BOOL TNVCanStart(void){
+ return NSThread.isMainThread&&TMMusicPauseForOTA()&&(!Session||Session.replaceable)&&![TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue]&&TIOProtocolDevice().length;
+}
 BOOL TNVStart(NSDictionary *frame){
  NSCAssert(NSThread.isMainThread,@"main only");
  // The reverse gate stays: the glasses refuse a navigation START while their music page is open. Say so instead of failing silently.
  if(!TMMusicPauseForOTA()){StartNote=TIOText(@"nav.blockedByMusic");return NO;}
- if(Session.active||Session.busy||[TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue])return NO;StartNote=nil;
+ // A failed session's unresolved file blocks a new one only for TNVAbandonFileSeconds (NativeNavigation.m says why that is safe).
+ if((Session&&!Session.replaceable)||[TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue])return NO;StartNote=nil;
  NSString *device=TIOProtocolDevice();if(!device.length)return NO;TNScene scene;if(!TNVScene(frame,TNVAlways(),&scene))return NO;
  NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;uint64_t last=[[defaults objectForKey:@"TurboNavigationSessionCounterV1"] unsignedLongLongValue];
  uint64_t epoch=(uint64_t)MAX(1,NSDate.date.timeIntervalSince1970);uint64_t sid=MAX(last+1,epoch);if(sid>UINT32_MAX)return NO;

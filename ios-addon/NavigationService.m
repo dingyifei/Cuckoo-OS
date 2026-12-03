@@ -7,12 +7,14 @@
 #if TARGET_OS_IPHONE
 #import <UIKit/UIKit.h>
 #import "DisplayPhoneUI.h"
+#import "ProtocolContext.h"
 #else
 // The macOS host test has no UIKit; it posts the names UIKit uses. macOS has no when-in-use authorization, so the
 // host build gives the name iOS's value.
 static NSString *const UIApplicationWillResignActiveNotification=@"UIApplicationWillResignActiveNotification";
 static NSString *const UIApplicationDidBecomeActiveNotification=@"UIApplicationDidBecomeActiveNotification";
 static NSString *const UIApplicationDidEnterBackgroundNotification=@"UIApplicationDidEnterBackgroundNotification";
+static NSString *const TIOProtocolDeviceDidChangeNotification=@"TIOProtocolDeviceDidChange";
 #define kCLAuthorizationStatusAuthorizedWhenInUse ((CLAuthorizationStatus)4)
 #endif
 #include <math.h>
@@ -20,10 +22,31 @@ static NSString *const UIApplicationDidEnterBackgroundNotification=@"UIApplicati
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
 static NSString *const RoadsKey=@"TurboMapKitNearbyRoadsV3"; // V3: route corridor saved on the phone for dead zones; asks again
+NSString *const TIONavigationServiceDidChangeNotification=@"TIONavigationServiceDidChange";
+// Automatic reconnect. A return to the front (or the glasses coming back while in front) opens a window of
+// kAutoWindow seconds with kAutoAttempts attempts: the first at once, the next kAutoGaps seconds after the one before
+// (0, 3 and 8 s when nothing blocks them). An attempt waits, uncounted, while a start would be refused; the window
+// outlasts a failed session's unresolved file (TNVAbandonFileSeconds, 90 s). It closes when the app leaves the front,
+// when the glasses accept an attempt's START, or when the attempts are spent. A start the phone only handed to its file
+// sender proves nothing: the sender's refusal, the 8 s deadline and the glasses' BUSY or STALE all come later.
+enum{kAutoAttempts=3};static const NSTimeInterval kAutoGaps[kAutoAttempts-1]={3,5},kAutoWindow=120;
 static double SimSpeed(NSInteger mode){return mode==ModeDrive?11:mode==ModeCycle?4.5:1.4;}
 static MKDirectionsTransportType Transport(NSInteger mode){return mode==ModeDrive?MKDirectionsTransportTypeAutomobile:mode==ModeCycle?MKDirectionsTransportTypeCycling:MKDirectionsTransportTypeWalking;}
 // TIOText with a printf template: a plain wrapper keeps clang from treating the key as the format.
 static NSString *FormatText(NSString *key){return TIOText(key);}
+NSString *TIONavMeters(double m){if(!isfinite(m)||m<0)return @"—";if(m>=1000)return [NSString stringWithFormat:FormatText(@"nav.unit.km"),m/1000];long r=m<50?lround(m):lround(m/10)*10;return [NSString stringWithFormat:FormatText(@"nav.unit.m"),r];}
+NSString *TIONavMinutes(double s){if(!isfinite(s)||s<0)return @"—";long m=MAX(1,lround(ceil(s/60)));return m>=60?[NSString stringWithFormat:FormatText(@"nav.unit.hmin"),m/60,m%60]:[NSString stringWithFormat:FormatText(@"nav.unit.min"),m];}
+// Turn wording for the screen. The glasses frame keeps its own English text (sent unchanged).
+NSString *TIONavTurnText(NSInteger icon){
+    switch(icon){
+        case TIOGuideIconLeft:return TIOText(@"nav.turn.left");case TIOGuideIconRight:return TIOText(@"nav.turn.right");
+        case TIOGuideIconSlightLeft:return TIOText(@"nav.turn.slightLeft");case TIOGuideIconSlightRight:return TIOText(@"nav.turn.slightRight");
+        case TIOGuideIconSharpLeft:return TIOText(@"nav.turn.sharpLeft");case TIOGuideIconSharpRight:return TIOText(@"nav.turn.sharpRight");
+        case TIOGuideIconUTurn:return TIOText(@"nav.turn.uturn");case TIOGuideIconStraight:return TIOText(@"nav.turn.straight");
+        case TIOGuideIconRoundabout:return TIOText(@"nav.turn.roundabout");case TIOGuideIconArrive:return TIOText(@"nav.turn.arrive");
+        default:return TIOText(@"nav.turn.follow");
+    }
+}
 static NSString *GlassesBusy(TIONavigationSeams *seams){
     if(![seams.captionsStatus()[@"phase"] isEqual:@"idle"])return TIOText(@"nav.busy.captions");
     return nil;
@@ -38,6 +61,24 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
     for(MKRouteStep *s in route.steps){NSArray *points=Coordinates(s.polyline);if(points.count)[steps addObject:[TIOGuideStep stepWithPoints:points instructions:s.instructions]];}
     return [TIOGuideRoute routeWithSteps:steps expectedSeconds:route.expectedTravelTime];
 }
+
+@interface TIONavigationSummary()
+@property(nonatomic,readwrite) BOOL running,simulated,arrived;
+@property(nonatomic,readwrite,copy) NSString *destinationName,*title,*detail,*shortText,*glassesText;
+@property(nonatomic,readwrite) NSInteger minutesLeft;
+@property(nonatomic,readwrite) TIONavigationGlasses glasses;
+@end
+@implementation TIONavigationSummary
+- (instancetype)init{if((self=[super init]))_minutesLeft=-1;return self;}
+static BOOL Same(id a,id b){return a==b||[a isEqual:b];}
+// What is posted at once (a trip starting, ending or arriving, the glasses lost or back), as against the numbers.
+- (BOOL)sameEvent:(TIONavigationSummary *)o{return o&&o.running==_running&&o.simulated==_simulated&&o.arrived==_arrived&&o.glasses==_glasses&&Same(o.destinationName,_destinationName);}
+- (BOOL)isEqual:(id)object{
+    TIONavigationSummary *o=object;
+    return [o isKindOfClass:TIONavigationSummary.class]&&[self sameEvent:o]&&o.minutesLeft==_minutesLeft&&Same(o.title,_title)&&Same(o.detail,_detail)&&Same(o.shortText,_shortText)&&Same(o.glassesText,_glassesText);
+}
+- (NSUInteger)hash{return _title.hash^_detail.hash^(NSUInteger)_glasses;}
+@end
 
 @implementation TIONavigationSeams
 + (instancetype)appSeams{
@@ -54,6 +95,7 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
     s.glassesPump=^{TDPPhoneNavigationPump();};
     s.glassesStop=^{TDPPhoneNavigationStop();};
     s.glassesStatus=^NSDictionary *{return TDPPhoneNavigationStatus();};
+    s.glassesCanStart=^BOOL{return TDPPhoneNavigationCanStart();};
     s.captionsStatus=^NSDictionary *{return TIOSubtitleNavigationStatus();};
     s.appState=^NSString *{switch(UIApplication.sharedApplication.applicationState){case UIApplicationStateActive:return @"active";case UIApplicationStateInactive:return @"inactive";default:return @"background";}};
     // The host app is expected to declare the location background mode; check rather than assume, since
@@ -92,13 +134,21 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
 // Who is looking: the page on screen keeps the tick and location running and, during a trip, the screen on.
 @property BOOL pageVisible,holdingScreen;
 @property NSArray<NSString *> *pendingAlert;
+// Automatic reconnect: the open window's end (0 when closed), the earliest next attempt, and whether the next start is one.
+@property(nonatomic,readwrite) NSUInteger reconnectAttempts;
+@property NSTimeInterval autoUntil,autoNextAt,lastPost;
+@property BOOL autoStart,glassesEverStarted,autoAwaiting; // autoAwaiting: an automatic attempt's session, START not yet accepted
+@property(nonatomic,readwrite,copy) NSString *endReason;
+@property TIONavigationSummary *posted;   // what the last notification announced
 @end
 
 @implementation TIONavigationService
+static TIONavigationService *Shared;
 + (instancetype)shared{
-    NSAssert(NSThread.isMainThread,@"main only");static TIONavigationService *service;static dispatch_once_t once;
-    dispatch_once(&once,^{service=[[TIONavigationService alloc]initWithSeams:[TIONavigationSeams appSeams]];});return service;
+    NSAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
+    dispatch_once(&once,^{Shared=[[TIONavigationService alloc]initWithSeams:[TIONavigationSeams appSeams]];});return Shared;
 }
++ (instancetype)existing{NSAssert(NSThread.isMainThread,@"main only");return Shared;}
 - (instancetype)initWithSeams:(TIONavigationSeams *)seams{
     if(!(self=[super init]))return nil;_seams=seams;
     self.roadMap=[[TIORoadMap alloc]initWithWGS84ToMap:^NSArray *(double lat,double lon){return @[@(lat),@(lon)];}];
@@ -107,10 +157,12 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(resignActive) name:UIApplicationWillResignActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(becomeActive) name:UIApplicationDidBecomeActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(enterBackground) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(glassesCameBack) name:TIOProtocolDeviceDidChangeNotification object:nil];
+    self.posted=[self summary];
     return self;
 }
 - (void)dealloc{[self.timer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];}
-- (void)changed{[self.delegate navigationServiceChanged:self];}
+- (void)changed{[self.delegate navigationServiceChanged:self];[self publish];}
 // The service never presents anything: what would have been an alert waits here until the page is on screen.
 - (void)leaveAlert:(NSString *)title message:(NSString *)message{self.pendingAlert=@[title,message];[self changed];}
 - (NSArray<NSString *> *)takePendingAlert{NSArray *alert=self.pendingAlert;self.pendingAlert=nil;return alert;}
@@ -166,6 +218,7 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
     if(self.weak||l.horizontalAccuracy>80)return;
     self.fixes++;[self updateAt:l.coordinate.latitude lon:l.coordinate.longitude course:l.course speed:l.speed now:now];
     self.seams.glassesPump(); // timers may be coalesced in the background; fixes keep the glasses fed
+    [self publish];
 }
 
 #pragma mark Destination
@@ -200,6 +253,7 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
     if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}}
     self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
+    self.glassesEverStarted=NO;self.autoStart=NO;self.endReason=nil;
     self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
     self.locator.desiredAccuracy=kCLLocationAccuracyBestForNavigation;self.locator.distanceFilter=kCLDistanceFilterNone;
     self.locator.activityType=self.mode==ModeDrive?CLActivityTypeAutomotiveNavigation:self.mode==ModeCycle?CLActivityTypeOtherNavigation:CLActivityTypeFitness;
@@ -214,7 +268,8 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
     self.note=!self.seams.backgroundLocation()?TIOText(@"nav.note.keepUnlocked"):sim?TIOText(@"nav.note.simulating"):TIOText(@"nav.note.navigating");
     [self settle];[self changed]; // settle keeps the screen on while the page shows the trip
 }
-- (void)endTrip{[self stopNavigation:self.navigating?TIOText(@"nav.note.ended"):nil];}
+- (void)endTrip{[self endTripWithReason:@"end-button"];}
+- (void)endTripWithReason:(NSString *)reason{if(self.navigating)self.endReason=reason;[self stopNavigation:self.navigating?TIOText(@"nav.note.ended"):nil];}
 - (void)stopNavigation:(NSString *)message{
     BOOL was=self.navigating;self.navigating=NO;self.generation++;self.rerouting=NO;self.weak=NO;self.simPaused=NO;
     self.seams.glassesStop(); // also asks a failed session to send its one farewell STOP
@@ -226,6 +281,7 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
     if(message)self.note=message;[self settle];[self changed]; // settle gives the screen back and, with no page, stops the tick and location
 }
 - (void)resignActive{
+    self.autoUntil=0; // no automatic reconnect while the app is not active
     if(!self.navigating)return;[self traceEvent:@"inactive"];
     // Without the background mode the process will be suspended: pause cleanly instead.
     if(self.simulated&&!self.seams.backgroundLocation()){self.simPaused=YES;TNVReplayPaused(YES);}
@@ -235,6 +291,29 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
     if(self.navigating){self.inBackground=NO;TNVLifecycle(@"mapkit-foreground");[self traceEvent:@"active"];}
     if(self.simPaused){self.simPaused=NO;TNVReplayPaused(NO);}
     self.simLastTick=self.seams.clock();
+    self.reconnectAttempts=0;self.autoNextAt=0;[self openReconnectWindow]; // a return to the front: a new set of automatic attempts
+}
+// The glasses came back (a new or returning device). In front, attempts not yet spent may use them, keeping their spacing.
+- (void)glassesCameBack{if([self.seams.appState() isEqual:@"active"])[self openReconnectWindow];}
+- (void)openReconnectWindow{
+    self.autoUntil=self.seams.clock()+kAutoWindow;
+    if(self.navigating&&!self.arrived&&self.glassesTried&&!self.glassesStarted&&[self reconnectPending]&&[self.note isEqual:TIOText(@"nav.note.lost")])self.note=TIOText(@"nav.note.reconnecting");
+    [self autoReconnect];[self changed];
+}
+- (BOOL)reconnectPending{return self.autoUntil>self.seams.clock()&&self.reconnectAttempts<kAutoAttempts&&[self.seams.appState() isEqual:@"active"];}
+// One automatic attempt, when one is due and nothing would refuse it. The tick, a return to the front and the glasses
+// coming back call this. An attempt does what Reconnect glasses does: the next frame starts the session.
+- (void)autoReconnect{
+    if(!self.autoUntil)return;NSTimeInterval now=self.seams.clock();
+    if(now>=self.autoUntil||self.reconnectAttempts>=kAutoAttempts){ // the window is over: say so if the glasses are still lost
+        self.autoUntil=0;
+        if(self.navigating&&!self.arrived&&self.glassesTried&&!self.glassesStarted&&[self.note isEqual:TIOText(@"nav.note.reconnecting")]){self.note=TIOText(@"nav.note.lost");[self changed];}
+        return;}
+    // No trip; the trip's first start or an attempt is still to come; a session runs; or it is too soon.
+    if(!self.navigating||self.arrived||!self.glassesTried||self.glassesStarted||now+0.001<self.autoNextAt)return; // 1 ms: the tick's clock steps are not exact
+    if(![self.seams.appState() isEqual:@"active"]||GlassesBusy(self.seams)||!self.seams.glassesCanStart||!self.seams.glassesCanStart())return; // waits, uncounted
+    self.reconnectAttempts++;self.autoNextAt=self.reconnectAttempts<kAutoAttempts?now+kAutoGaps[self.reconnectAttempts-1]:now;
+    self.autoStart=YES;self.glassesTried=NO;self.firstFrameAt=0;self.note=TIOText(@"nav.note.reconnecting");[self traceEvent:@"auto-reconnect"];[self changed];
 }
 // The timer calls this 10 times a second; a host test drives it directly.
 - (void)tick{
@@ -245,11 +324,15 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
             [self.delegate navigationService:self simulatedTo:self.simPosition]; // the page moves its marker and follows it
             [self updateAt:p.lat lon:p.lon course:p.heading speed:SimSpeed(self.mode) now:now];}
     }
-    if(self.glassesStarted){NSDictionary *s=self.seams.glassesStatus();if([s[@"failed"] boolValue]||(![s[@"active"] boolValue]&&![s[@"busy"] boolValue])){self.glassesStarted=NO;if(self.navigating&&!self.arrived)self.note=TIOText(@"nav.note.lost");}}
+    if(self.glassesStarted){NSDictionary *s=self.seams.glassesStatus();if([s[@"failed"] boolValue]||(![s[@"active"] boolValue]&&![s[@"busy"] boolValue])){self.glassesStarted=NO;self.autoAwaiting=NO;if(self.navigating&&!self.arrived)self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost");}
+        // The glasses accepted the attempt's START (committed, or acknowledged OK while its file result is pending): the window closes.
+        else if(self.autoAwaiting&&[s[@"active"] boolValue]&&([s[@"snapshots"] unsignedIntegerValue]||[s[@"inFlightAck"] boolValue])){self.autoAwaiting=NO;self.autoUntil=0;}}
+    [self autoReconnect];
     if(self.openMapsPending&&(self.glassesStarted||(self.glassesTried&&!self.glassesStarted)||now-self.openMapsAt>8)){self.openMapsPending=NO;[self openAppleMaps];}
     if(self.navigating&&now-self.lastTrace>=2)[self traceEvent:@"tick"];
     if(self.navigating&&now-self.lastTraceSave>=5)[self saveTrace];
     [self.delegate navigationServiceTicked:self]; // the page's map-saving progress and its redraw
+    [self publish];
 }
 - (void)updateAt:(double)lat lon:(double)lon course:(double)course speed:(double)speed now:(NSTimeInterval)now{
     if(!self.navigating||self.arrived||!self.guide)return;self.lastOffer=now;
@@ -277,10 +360,12 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
     if(arrive)[self arriveWithFrame:frame];
 }
 - (void)startGlasses:(NSDictionary *)frame{
-    if(![self.seams.appState() isEqual:@"active"])return;self.glassesTried=YES;
+    if(![self.seams.appState() isEqual:@"active"])return;self.glassesTried=YES;BOOL automatic=self.autoStart;self.autoStart=NO;
     NSString *busy=GlassesBusy(self.seams);if(busy){self.note=[[busy stringByAppendingString:@" "] stringByAppendingString:TIOText(@"nav.busy.suffix")];return;}
-    self.glassesStarted=self.seams.glassesStart(frame);
-    if(!self.glassesStarted)[self leaveAlert:TIOText(@"nav.alert.glasses.title") message:TIOText(@"nav.alert.glasses.message")];
+    self.glassesStarted=self.seams.glassesStart(frame);self.autoAwaiting=automatic&&self.glassesStarted; // the window stays open until the glasses accept (the tick)
+    if(self.glassesStarted){self.glassesEverStarted=YES;if([self.note isEqual:TIOText(@"nav.note.reconnecting")])self.note=nil;}
+    else if(automatic)self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost"); // no alert: the next attempt or the note says it
+    else [self leaveAlert:TIOText(@"nav.alert.glasses.title") message:TIOText(@"nav.alert.glasses.message")];
 }
 - (void)arriveWithFrame:(NSDictionary *)frame{
     self.arrived=YES;self.note=[NSString stringWithFormat:FormatText(@"nav.note.arrived"),self.destinationName?:TIOText(@"nav.dest.yours")];[self changed];NSUInteger g=self.generation;
@@ -300,9 +385,38 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
 
 #pragma mark Glasses and roads
 - (BOOL)reconnect{
-    if([self.seams.glassesStatus()[@"busy"] boolValue])return NO;
+    NSDictionary *status=self.seams.glassesStatus(); // a failed session's unresolved file blocks only until it is abandoned
+    if([status[@"busy"] boolValue]&&![status[@"fileAbandoned"] boolValue])return NO;
     if([self.seams.glassesStatus()[@"active"] boolValue])self.seams.glassesStop();
     self.glassesStarted=NO;self.glassesTried=NO;self.firstFrameAt=0;self.note=TIOText(@"nav.note.reconnecting");[self changed];return YES;
+}
+#pragma mark Published state
+- (TIONavigationGlasses)glassesState{
+    if(!self.navigating)return TIONavigationGlassesNone;if(self.glassesStarted)return TIONavigationGlassesConnected;
+    return !self.glassesTried||[self reconnectPending]?TIONavigationGlassesReconnecting:TIONavigationGlassesLost;
+}
+- (TIONavigationSummary *)summary{
+    TIONavigationSummary *m=[TIONavigationSummary new];if(!self.navigating)return m;
+    m.running=YES;m.simulated=self.simulated;m.arrived=self.arrived;m.destinationName=self.destinationName;m.glasses=[self glassesState];
+    m.glassesText=m.glasses==TIONavigationGlassesConnected?TIOText(@"nav.glasses.connected"):m.glasses==TIONavigationGlassesLost?TIOText(@"nav.glasses.notConnected"):self.glassesEverStarted?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.glasses.connecting");
+    NSString *name=self.destinationName?:TIOText(@"nav.dest.yours");
+    if(self.arrived){m.title=[NSString stringWithFormat:FormatText(@"nav.summary.arrived"),name];m.shortText=m.title;m.detail=@"";m.minutesLeft=0;return m;}
+    m.title=[NSString stringWithFormat:FormatText(self.simulated?@"nav.summary.simulating":@"nav.summary.navigating"),name];
+    NSDictionary *d=self.display;double seconds=d?[d[@"remainingSeconds"] doubleValue]:self.route?self.route.expectedTravelTime:-1;
+    NSMutableArray *parts=[NSMutableArray new];
+    if(d)[parts addObject:self.rerouting?TIOText(@"nav.turn.rerouting"):[NSString stringWithFormat:FormatText(@"nav.summary.turn"),TIONavTurnText([d[@"icon"] integerValue]),TIONavMeters([d[@"meters"] doubleValue])]];
+    if(isfinite(seconds)&&seconds>=0){
+        NSString *left=[NSString stringWithFormat:FormatText(@"nav.summary.left"),TIONavMinutes(seconds)];[parts addObject:left];
+        m.minutesLeft=MAX(1,lround(ceil(seconds/60)));m.shortText=[NSString stringWithFormat:@"%@ · %@",m.title,left];
+    }else m.shortText=m.title;
+    m.detail=[parts componentsJoinedByString:@" · "];
+    return m;
+}
+// At once for an event, and at most once a second while only the numbers change (the tick posts what waited).
+- (void)publish{
+    TIONavigationSummary *now=[self summary],*last=self.posted;if([now isEqual:last])return;
+    NSTimeInterval t=self.seams.clock();if([now sameEvent:last]&&t-self.lastPost<1)return;
+    self.posted=now;self.lastPost=t;[NSNotificationCenter.defaultCenter postNotificationName:TIONavigationServiceDidChangeNotification object:self];
 }
 - (BOOL)roadsAllowed{return [NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];}
 - (void)setRoadsAllowed:(BOOL)allowed{

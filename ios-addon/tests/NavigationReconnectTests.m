@@ -1,0 +1,262 @@
+#import "NavigationService.h"
+#import "NavigationGuidance.h"
+#import "NativeNavigation.h"
+#import "TIOLanguage.h"
+#include <assert.h>
+#include <math.h>
+// MKPlacemark is deprecated on newer SDKs; the service still builds its map items with it.
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+// The glasses reconnect by themselves, and a trip is visible outside its page. Three parts, on macOS with fakes:
+//  1. TNVSession: a failed session's unresolved file blocks a new session for TNVAbandonFileSeconds, never longer and
+//     never less, and a phone that starts sessions by that rule never has two navigation files in flight.
+//  2. TIONavigationService's automatic reconnect with an injected clock: attempts at 0, 3 and 8 s, at most three per
+//     return to the front, reset at the next return; none while not active, blocked, busy, with no trip, or once a
+//     session runs; the glasses coming back while in front.
+//  3. The summary other screens show, in English and Chinese, and the change notification's pacing.
+// Built with -DTIO_MAPKIT_ENABLED=1 -DNSHomeDirectory=TIOTestHome.
+static NSString *Home;
+NSString *NSHomeDirectory(void){assert(Home.length);return Home;}
+void TNVLifecycle(NSString *event){}
+void TNVReplayPaused(BOOL paused){}
+
+#pragma mark 1. The busy bound
+static NSDictionary *SessionFrame(void){return @{@"phase":@"navigating",@"icon":@3,@"meters":@80,@"remainingMeters":@1200,@"remainingSeconds":@600,@"road":@"Battery Street",@"turn":@"Turn right",@"navPoints":@[@[@100,@900],@[@100,@500],@[@900,@500]],@"navHeading":@90};}
+static NSDictionary *FileResult(NSString *native){return @{@"eventType":@"fileShareSuccess",@"device":@{@"id":@"peer"},@"taskId":native,@"fileName":@"turbo-navigation.tnv",@"role":@"sender"};}
+static void BusyBound(void){
+    __block NSTimeInterval now=100;__block TNVSubmitted submit;__block NSUInteger sends=0;
+    TNVSession *(^Make)(uint32_t)=^TNVSession *(uint32_t sid){return [[TNVSession alloc]initWithDevice:@"peer" session:sid clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){sends++;submit=done;} cleanup:nil];};
+    assert(TNVAbandonFileSeconds==90);
+    // The phone's file sender takes the START, then nothing comes back: the 8 s deadline fails the session with its file unresolved.
+    TNVSession *a=Make(20);assert([a start:SessionFrame() always:NO]);submit(YES,@"native-a");
+    assert(a.active&&a.busy&&a.fileInFlight&&!a.replaceable);
+    now+=7.9;[a pump];assert(a.active&&!a.replaceable);
+    now+=0.2;[a pump];NSTimeInterval failedAt=now;
+    assert(!a.active&&[a.status[@"failed"] boolValue]&&a.busy&&!a.fileInFlight&&!a.replaceable&&![a.status[@"fileAbandoned"] boolValue]);
+    now=failedAt+TNVAbandonFileSeconds-0.01;[a pump];assert(!a.replaceable&&![a.status[@"fileAbandoned"] boolValue]);
+    now=failedAt+TNVAbandonFileSeconds;assert(a.replaceable&&[a.status[@"fileAbandoned"] boolValue]);
+    assert(a.busy&&[a.status[@"busy"] boolValue]&&!a.fileInFlight); // busy keeps its meaning: the OTA gates still wait for that file
+    [a consume:FileResult(@"native-a")];assert(!a.busy&&a.replaceable&&![a.status[@"fileAbandoned"] boolValue]); // a late result still settles it
+    // The file's own result after the failure frees the session at once, as before.
+    TNVSession *b=Make(21);assert([b start:SessionFrame() always:NO]);submit(YES,@"native-b");now+=8.1;[b pump];assert(!b.replaceable);
+    [b consume:FileResult(@"native-b")];assert(!b.busy&&b.replaceable);
+    // The sender refusing the file frees it at once too.
+    TNVSession *c=Make(22);assert([c start:SessionFrame() always:NO]);submit(NO,nil);assert(!c.busy&&c.replaceable&&[c.status[@"failed"] boolValue]);
+    // The farewell STOP of a failed session is a file in flight: not replaceable while it is out, and its own failure starts a new bound.
+    [b stop];assert(b.active&&b.busy&&!b.replaceable);submit(YES,@"native-stop");now+=8.1;[b pump];NSTimeInterval stopFailed=now;
+    assert(!b.active&&b.busy&&!b.replaceable);now=stopFailed+TNVAbandonFileSeconds;assert(b.replaceable);
+
+    // A phone that asks every 0.5 s to start a session, by TNVStart's rule (only when the current one can be replaced),
+    // over a link that loses every file. Whenever a new file goes out, every earlier file has either its result or a
+    // failure at least TNVAbandonFileSeconds old, measured here from the pump that saw it fail: never two in flight.
+    NSMutableArray<TNVSession *> *old=[NSMutableArray new];NSMutableArray<NSNumber *> *failSeen=[NSMutableArray new],*startAt=[NSMutableArray new];
+    TNVSession *current=nil;uint32_t sid=30;NSTimeInterval end=now+500;
+    while(now<end){
+        now+=0.5;[current pump];
+        if(current&&[current.status[@"failed"] boolValue]&&failSeen.count<old.count)[failSeen addObject:@(now)];
+        if(current&&!current.replaceable)continue;
+        for(NSUInteger i=0;i<old.count;i++){TNVSession *o=old[i];assert(!o.active);if(o.busy)assert(i<failSeen.count&&now-failSeen[i].doubleValue>=TNVAbandonFileSeconds-1e-9);}
+        TNVSession *next=Make(++sid);NSUInteger before=sends;
+        if([next start:SessionFrame() always:NO]){assert(sends==before+1);submit(YES,[NSString stringWithFormat:@"native-%u",sid]);[old addObject:next];[startAt addObject:@(now)];current=next;}
+    }
+    assert(startAt.count>=5);
+    for(NSUInteger i=1;i<startAt.count;i++)assert(startAt[i].doubleValue-startAt[i-1].doubleValue>=8+TNVAbandonFileSeconds); // the 8 s deadline, then the bound
+}
+
+#pragma mark 2 and 3. The service
+@interface FakeLocator:CLLocationManager
+@end
+@implementation FakeLocator
+- (CLAuthorizationStatus)authorizationStatus{return kCLAuthorizationStatusAuthorizedAlways;}
+- (void)requestWhenInUseAuthorization{}
+- (void)startUpdatingLocation{}
+- (void)stopUpdatingLocation{}
+@end
+@interface FakeStep:MKRouteStep
+@property MKPolyline *line;
+@property NSString *text;
+@end
+@implementation FakeStep
+- (MKPolyline *)polyline{return self.line;}
+- (NSString *)instructions{return self.text;}
+@end
+@interface FakeRoute:MKRoute
+@property MKPolyline *line;
+@property NSArray<MKRouteStep *> *list;
+@end
+@implementation FakeRoute
+- (MKPolyline *)polyline{return self.line;}
+- (NSArray<MKRouteStep *> *)steps{return self.list;}
+- (NSTimeInterval)expectedTravelTime{return 1000;}
+- (CLLocationDistance)distance{return 1400;}
+@end
+static const double Trip[4][2]={{37.7955,-122.3937},{37.7990,-122.3996},{37.8008,-122.4040},{37.8024,-122.4058}};
+static FakeRoute *TripRoute(void){
+    NSArray *text=@[@"Head northwest on The Embarcadero",@"Turn left onto Battery Street",@"Turn right onto Filbert Street",@"Arrive at Coit Tower"];
+    CLLocationCoordinate2D c[4];NSMutableArray *steps=[NSMutableArray new];for(int i=0;i<4;i++)c[i]=CLLocationCoordinate2DMake(Trip[i][0],Trip[i][1]);
+    for(int i=0;i<4;i++){FakeStep *s=[FakeStep new];CLLocationCoordinate2D two[2]={c[i],c[MIN(i+1,3)]};s.line=[MKPolyline polylineWithCoordinates:two count:2];s.text=text[i];[steps addObject:s];}
+    FakeRoute *r=[FakeRoute new];r.line=[MKPolyline polylineWithCoordinates:c count:4];r.list=steps;return r;
+}
+
+// The world the service sees. canStart is what TNVStart would say before trying (the music page, a flash, no glasses);
+// the session's own state (active, failed, busy, abandoned) blocks a start the same way TNVSession.replaceable does.
+// confirm: the glasses accept a START (its snapshot commits). Without it a start is only handed to the file sender, as in
+// the app, where the sender's refusal, the 8 s deadline or the glasses' BUSY arrive later as a failure.
+@interface World:NSObject
+@property NSTimeInterval now;
+@property NSString *app,*captions;
+@property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm;
+@property NSMutableArray<NSNumber *> *starts;   // the clock at each glasses start
+@property NSUInteger stops;
+@property NSMutableArray *answers;
+@end
+@implementation World
+- (instancetype)init{if((self=[super init])){_now=1000;_app=@"active";_captions=@"idle";_accept=YES;_canStart=YES;_confirm=YES;_starts=[NSMutableArray new];_answers=[NSMutableArray new];}return self;}
+- (TIONavigationSeams *)seams{
+    TIONavigationSeams *s=[TIONavigationSeams new];World *w=self;
+    s.glassesStart=^BOOL(NSDictionary *frame){[w.starts addObject:@(w.now)];w.active=w.accept;w.failed=!w.accept;return w.accept;};
+    s.glassesOffer=^(NSDictionary *frame){};
+    s.glassesPump=^{};
+    s.glassesStop=^{w.stops++;w.active=NO;};
+    s.glassesStatus=^NSDictionary *{return @{@"active":@(w.active),@"busy":@(w.busy),@"failed":@(w.failed),@"fileAbandoned":@(w.abandoned),@"snapshots":@(w.active&&w.confirm?1:0)};};
+    s.glassesCanStart=^BOOL{return w.canStart&&!w.active&&(!w.busy||w.abandoned);};
+    s.captionsStatus=^NSDictionary *{return @{@"phase":w.captions};};
+    s.clock=^NSTimeInterval{return w.now;};
+    s.appState=^NSString *{return w.app;};
+    s.backgroundLocation=^BOOL{return NO;};
+    s.idleTimerDisabled=^BOOL{return w.idle;};
+    s.setIdleTimerDisabled=^(BOOL disabled){w.idle=disabled;};
+    s.directions=^(MKDirectionsRequest *request,void(^done)(MKRoute *,NSError *)){[w.answers addObject:[done copy]];};
+    s.openMaps=^BOOL(NSArray *items,NSDictionary *options){return YES;};
+    s.locator=[FakeLocator new];
+    return s;
+}
+@end
+static void Post(NSString *name){[NSNotificationCenter.defaultCenter postNotificationName:name object:nil];}
+static void Leave(World *w){w.app=@"inactive";Post(@"UIApplicationWillResignActiveNotification");w.app=@"background";Post(@"UIApplicationDidEnterBackgroundNotification");}
+static void Return(World *w){w.app=@"active";Post(@"UIApplicationDidBecomeActiveNotification");}
+static void GlassesFail(World *w){w.active=NO;w.failed=YES;}
+// Ticks every 0.1 s, as the timer does. attempts gets the clock at each automatic attempt a tick makes.
+static void Run(TIONavigationService *s,World *w,double seconds,NSMutableArray<NSNumber *> *attempts){
+    for(int i=0;i<(int)lround(seconds*10);i++){NSUInteger n=s.reconnectAttempts;w.now+=0.1;[s tick];if(attempts&&s.reconnectAttempts>n)[attempts addObject:@(w.now)];}
+}
+static void StartTrip(TIONavigationService *s,World *w,BOOL simulated){
+    [s setDestination:[[MKMapItem alloc]initWithPlacemark:[[MKPlacemark alloc]initWithCoordinate:CLLocationCoordinate2DMake(Trip[3][0],Trip[3][1])]] name:@"Coit Tower"];
+    [s setSimulationStart:CLLocationCoordinate2DMake(Trip[0][0],Trip[0][1])];[s planFrom:CLLocationCoordinate2DMake(Trip[0][0],Trip[0][1]) mode:ModeWalk];
+    void(^done)(MKRoute *,NSError *)=w.answers.lastObject;[w.answers removeLastObject];done(TripRoute(),nil);assert(s.guide);
+    [s startSimulated:simulated mode:ModeWalk];assert(s.navigating);
+}
+static BOOL Near(NSNumber *a,double b){return fabs(a.doubleValue-b)<=0.11;}
+
+static void Reconnect(void){
+    World *w=[World new];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
+    NSMutableArray<NSNumber *> *attempts=[NSMutableArray new];
+    // A trip with the glasses: the first start is the trip's own, not an attempt.
+    StartTrip(s,w,YES);Run(s,w,1,attempts);assert(w.starts.count==1&&w.active&&s.reconnectAttempts==0&&s.summary.glasses==TIONavigationGlassesConnected);
+
+    // Lock: the session fails behind it. Nothing is attempted while the app is not active, however long.
+    Leave(w);GlassesFail(w);Run(s,w,60,attempts);
+    assert(w.starts.count==1&&!attempts.count&&s.summary.glasses==TIONavigationGlassesLost&&[s.note isEqual:TIOText(@"nav.note.lost")]);
+    // Back in front while a start would be refused (the music page): the attempts wait, uncounted.
+    w.canStart=NO;Return(w);Run(s,w,10,attempts);
+    assert(w.starts.count==1&&!attempts.count&&s.summary.glasses==TIONavigationGlassesReconnecting&&[s.note isEqual:TIOText(@"nav.note.reconnecting")]);
+    // Unblocked, but the glasses keep refusing: three attempts at 0, 3 and 8 s, each one start, no alert, then no more.
+    w.canStart=YES;w.accept=NO;NSTimeInterval t0=w.now;Run(s,w,200,attempts);
+    assert(attempts.count==3&&Near(attempts[0],t0+0.1)&&Near(attempts[1],attempts[0].doubleValue+3)&&Near(attempts[2],attempts[0].doubleValue+8));
+    assert(w.starts.count==4&&!s.takePendingAlert&&s.reconnectAttempts==3);
+    for(int i=0;i<3;i++)assert(w.starts[1+i].doubleValue-attempts[i].doubleValue<=0.31); // the next frame starts the session
+    assert(s.summary.glasses==TIONavigationGlassesLost&&[s.note isEqual:TIOText(@"nav.note.lost")]);
+
+    // The next return resets the count and attempts at once (inside the return itself). This attempt connects; once a
+    // session runs nothing more is attempted.
+    Leave(w);w.accept=YES;Return(w);assert(s.reconnectAttempts==1);Run(s,w,30,attempts);
+    assert(s.reconnectAttempts==1&&w.starts.count==5&&w.active&&s.summary.glasses==TIONavigationGlassesConnected&&!s.note);
+    // A failure in front with no return and no glasses event is left to the user (Reconnect glasses), not retried.
+    GlassesFail(w);Run(s,w,30,attempts);assert(s.reconnectAttempts==1&&w.starts.count==5&&s.summary.glasses==TIONavigationGlassesLost);
+    // The glasses come back while in front: an attempt not yet spent goes at once (its spacing has passed).
+    Post(@"TIOProtocolDeviceDidChange");assert(s.reconnectAttempts==2);Run(s,w,1,attempts);assert(s.reconnectAttempts==2&&w.starts.count==6&&w.active);
+    // The glasses coming back while not active do nothing.
+    Leave(w);GlassesFail(w);Run(s,w,1,attempts);Post(@"TIOProtocolDeviceDidChange");Run(s,w,10,attempts);assert(s.reconnectAttempts==2&&w.starts.count==6);
+
+    // Captions holding the glasses: no attempt until they let go.
+    w.captions=@"running";Return(w);Run(s,w,10,attempts);assert(s.reconnectAttempts==0&&w.starts.count==6);
+    w.captions=@"idle";Run(s,w,1,attempts);assert(s.reconnectAttempts==1&&w.starts.count==7&&w.active);
+    // A failed session's unresolved file blocks until it is abandoned; the attempt goes then, inside the window.
+    Leave(w);GlassesFail(w);w.busy=YES;Return(w);Run(s,w,30,attempts);assert(s.reconnectAttempts==0&&w.starts.count==7);
+    assert(![s reconnect]); // Reconnect glasses says busy, as before
+    w.abandoned=YES;Run(s,w,1,attempts);assert(s.reconnectAttempts==1&&w.starts.count==8);w.busy=w.abandoned=NO;
+    // The window ends 120 s after the return: a start that becomes possible later is not attempted.
+    Leave(w);GlassesFail(w);w.canStart=NO;Return(w);Run(s,w,125,attempts);w.canStart=YES;Run(s,w,10,attempts);
+    assert(s.reconnectAttempts==0&&w.starts.count==8&&s.summary.glasses==TIONavigationGlassesLost&&[s.note isEqual:TIOText(@"nav.note.lost")]);
+    // The manual Reconnect stays: the next frame starts the session.
+    assert([s reconnect]);Run(s,w,1,attempts);assert(w.starts.count==9&&w.active&&s.reconnectAttempts==0);
+
+    // An attempt that is handed off but never accepted (the link still waking up after a lock) keeps the window open:
+    // the first fails 2 s later, the second's file never resolves (the 8 s deadline, busy until the bound), and the
+    // third goes once that file is abandoned, still inside the window. Then the glasses are lost, and nothing more.
+    Leave(w);GlassesFail(w);Run(s,w,1,attempts);w.confirm=NO;Return(w);NSTimeInterval back=w.now;[attempts removeAllObjects];
+    assert(s.reconnectAttempts==1);Run(s,w,2,attempts);assert(w.starts.count==10&&w.active&&s.summary.glasses==TIONavigationGlassesConnected);
+    GlassesFail(w);Run(s,w,0.1,attempts);assert(s.summary.glasses==TIONavigationGlassesReconnecting&&[s.note isEqual:TIOText(@"nav.note.reconnecting")]);
+    Run(s,w,1.5,attempts);assert(attempts.count==1&&Near(attempts[0],back+3)&&s.reconnectAttempts==2&&w.starts.count==11&&w.active);
+    Run(s,w,8,attempts);GlassesFail(w);w.busy=YES;Run(s,w,60,attempts);assert(s.reconnectAttempts==2&&w.starts.count==11&&s.summary.glasses==TIONavigationGlassesReconnecting);
+    w.abandoned=YES;Run(s,w,1,attempts);assert(s.reconnectAttempts==3&&attempts.count==2&&w.starts.count==12&&w.now-back<120);
+    w.busy=w.abandoned=NO;GlassesFail(w);Run(s,w,0.1,attempts);assert(s.summary.glasses==TIONavigationGlassesLost&&[s.note isEqual:TIOText(@"nav.note.lost")]);
+    Run(s,w,100,attempts);assert(s.reconnectAttempts==3&&w.starts.count==12&&!s.takePendingAlert);
+    // The window closes when the glasses accept an attempt's START, not when it is handed off: a later failure waits for the user.
+    Leave(w);Return(w);Run(s,w,1,attempts);assert(s.reconnectAttempts==1&&w.starts.count==13&&w.active);
+    Run(s,w,5,attempts);w.confirm=YES;Run(s,w,0.1,attempts);GlassesFail(w);Run(s,w,30,attempts);
+    assert(s.reconnectAttempts==1&&w.starts.count==13&&s.summary.glasses==TIONavigationGlassesLost);
+    assert([s reconnect]);Run(s,w,1,attempts);assert(w.starts.count==14&&w.active);
+
+    // No trip: a return attempts nothing.
+    [s endTripWithReason:@"test"];assert(!s.navigating&&[s.endReason isEqual:@"test"]&&s.summary.glasses==TIONavigationGlassesNone);
+    Leave(w);GlassesFail(w);Return(w);Run(s,w,10,attempts);assert(s.reconnectAttempts==0&&w.starts.count==14);
+}
+
+static void Summary(void){
+    NSString *language=TIOUILanguageOverride();
+    World *w=[World new];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
+    NSMutableArray<NSArray *> *posts=[NSMutableArray new]; // clock and summary at each notification
+    id token=[NSNotificationCenter.defaultCenter addObserverForName:TIONavigationServiceDidChangeNotification object:s queue:nil usingBlock:^(NSNotification *n){[posts addObject:@[@(w.now),[s summary]]];}];
+    TIOSetUILanguageOverride(@"en");
+    assert(!s.summary.running&&!s.summary.title&&s.summary.minutesLeft==-1&&s.summary.glasses==TIONavigationGlassesNone);
+    // A live trip: the numbers come from the last frame.
+    StartTrip(s,w,NO);assert(posts.count==1&&[posts[0][1] running]);
+    [s setValue:@{@"icon":@(TIOGuideIconLeft),@"meters":@120,@"remainingSeconds":@660} forKey:@"display"];
+    TIONavigationSummary *m=s.summary;
+    assert(m.running&&!m.simulated&&!m.arrived&&[m.destinationName isEqual:@"Coit Tower"]&&m.minutesLeft==11);
+    assert([m.title isEqual:@"Navigating to Coit Tower"]&&[m.detail isEqual:@"Turn left in 120 m · 11 min left"]&&[m.shortText isEqual:@"Navigating to Coit Tower · 11 min left"]);
+    assert(m.glasses==TIONavigationGlassesReconnecting&&[m.glassesText isEqual:@"Connecting glasses…"]);
+    TIOSetUILanguageOverride(@"zh");m=s.summary;
+    assert([m.title isEqual:@"正在导航前往Coit Tower"]&&[m.detail isEqual:@"120 米后左转 · 剩余 11 分钟"]&&[m.shortText isEqual:@"正在导航前往Coit Tower · 剩余 11 分钟"]&&[m.glassesText isEqual:@"正在连接眼镜…"]);
+    // Numbers that change every 0.1 s are announced at most once a second.
+    TIOSetUILanguageOverride(@"en");[posts removeAllObjects];
+    for(int i=0;i<50;i++){w.now+=0.1;[s setValue:@{@"icon":@(TIOGuideIconLeft),@"meters":@(500-10*i),@"remainingSeconds":@660} forKey:@"display"];[s tick];}
+    assert(posts.count>=4&&posts.count<=6);for(NSUInteger i=1;i<posts.count;i++)assert([posts[i][0] doubleValue]-[posts[i-1][0] doubleValue]>=1-1e-9);
+    [s endTripWithReason:@"test"];assert(![posts.lastObject[1] running]);
+
+    // A simulated trip: connected, then the glasses lost (no return, so no attempt), each announced at once.
+    w.now+=5;[posts removeAllObjects];StartTrip(s,w,YES);assert(posts.count==1);
+    w.now+=0.3;[s tick];assert(posts.count==2&&[posts[1][1] glasses]==TIONavigationGlassesConnected);
+    m=s.summary;assert(m.simulated&&[m.title isEqual:@"Simulating a trip to Coit Tower"]&&[m.glassesText isEqual:@"Glasses connected"]&&m.minutesLeft>0&&[m.detail hasSuffix:@" min left"]);
+    TIOSetUILanguageOverride(@"zh");m=s.summary;assert([m.title isEqual:@"正在模拟前往Coit Tower"]&&[m.glassesText isEqual:@"眼镜已连接"]&&[m.detail containsString:@" · 剩余 "]);
+    TIOSetUILanguageOverride(@"en");GlassesFail(w);NSUInteger before=posts.count;w.now+=0.1;[s tick];
+    assert(posts.count==before+1&&[posts.lastObject[1] glasses]==TIONavigationGlassesLost);
+    m=s.summary;assert(m.running&&m.glasses==TIONavigationGlassesLost&&[m.glassesText isEqual:@"Glasses not connected"]);
+    TIOSetUILanguageOverride(@"zh");assert([s.summary.glassesText isEqual:@"眼镜未连接"]);
+    // Arrival: announced at once; no numbers left.
+    TIOSetUILanguageOverride(@"en");before=posts.count;w.now+=5000;[s tick];
+    m=s.summary;assert(s.arrived&&m.arrived&&posts.count>before&&[posts.lastObject[1] arrived]);
+    assert([m.title isEqual:@"Arrived at Coit Tower"]&&[m.shortText isEqual:@"Arrived at Coit Tower"]&&m.minutesLeft==0&&!m.detail.length);
+    TIOSetUILanguageOverride(@"zh");assert([s.summary.title isEqual:@"已到达Coit Tower"]);
+    [s endTripWithReason:@"test"];assert(![posts.lastObject[1] running]);
+    [NSNotificationCenter.defaultCenter removeObserver:token];TIOSetUILanguageOverride(language);
+}
+
+int main(void){@autoreleasepool{
+    Home=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:NO attributes:nil error:nil]);
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{@"TurboMapKitNearbyRoadsV3":@NO} forName:NSArgumentDomain]; // roads off, nothing written
+    TIOSetUILanguageOverride(@"en");
+    BusyBound();Reconnect();Summary();
+    assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
+    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip or once a session runs; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
+}return 0;}

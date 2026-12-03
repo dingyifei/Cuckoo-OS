@@ -66,6 +66,22 @@ BOOL TNVScene(NSDictionary *d,BOOL always,TNScene *s){
  if(s->point_count)s->position=s->points[0];if(Number(d[@"navHeading"],359))s->heading=[d[@"navHeading"] unsignedIntValue];return YES;
 }
 static const NSTimeInterval kYieldWindow=0.4,kYieldCooldown=1.0;
+// The stuck file after a failure. -fail: keeps _fileBusy, because the phone's file sender may still own the file. Only
+// that file's own result clears it: the sender refusing it, or fileShareSuccess/fileShareFailed for its native task
+// (-consume:). When the link drops (lock, app switch, glasses gone, -backgroundDrainExpired, -disconnect) that result
+// may never come, and the session stayed busy until Turbo restarted, so TNVStart refused every new session.
+// The bound: a failed session's unresolved file stops blocking a new session TNVAbandonFileSeconds (90 s) after the
+// failure. Why that is safe:
+//  - A navigation file is at most 4 KB, one chunk that a working link carries in about a second (fileMs above 1 s
+//    already counts as slow). The session gave it 8 s before failing it; a file still unresolved 90 s after that went
+//    out on a link that was lost, so no file of the old session is moving when the next session sends its START.
+//  - A late copy of the old file could not change what the glasses show anyway: the next START carries a higher session
+//    id (TNVStart's persisted counter), and the glasses answer every packet of an older session with STALE or
+//    NO_SESSION (firmware nav_runtime.c tn_receive and nav_service.c).
+//  - Only starting a new session changes. busy is unchanged, so the OTA gates still wait for the old file; fileInFlight
+//    was already NO for a failed session; the farewell STOP still waits for the file's own result; and the file stays
+//    on disk (never deleted on timeout).
+const NSTimeInterval TNVAbandonFileSeconds=90;
 @implementation TNVSession{
  NSString *_device,*_task,*_nativeTask,*_note;uint32_t _sid,_seq;NSTimeInterval(^_clock)(void);void(^_sender)(NSData *,NSString *,TNVSubmitted);void(^_cleanup)(NSString *);
  NSData *_packet,*_latest,*_committed,*_sending;NSMutableArray *_early;BOOL _active,_fileBusy,_ack,_submitted,_failed,_stopping,_always;
@@ -76,12 +92,16 @@ static const NSTimeInterval kYieldWindow=0.4,kYieldCooldown=1.0;
  NSMutableArray *_trace;
  NSTimeInterval _deadline,_lastOffer,_lastCommit,_lastWire,_next;NSUInteger _count;unsigned _op;
  NSTimeInterval _yieldSince,_yieldHold;NSUInteger _yields;
+ NSTimeInterval _failedAt;
 }
 - (instancetype)initWithDevice:(NSString *)device session:(uint32_t)sid clock:(NSTimeInterval(^)(void))clock sender:(void(^)(NSData *,NSString *,TNVSubmitted))sender cleanup:(void(^)(NSString *))cleanup{if(!device.length||!sid||!clock||!sender)return nil;if((self=[super init])){_device=[device copy];_sid=sid;_clock=[clock copy];_sender=[sender copy];_cleanup=[cleanup copy];_note=TIOText(@"尚未开始");}return self;}
 - (void)dealloc{free(_mirror);}
 - (BOOL)active{return _active;}- (BOOL)backoff{return _background||_clock()<_backoffUntil;}- (void)setBackground:(BOOL)background{_background=background;}- (BOOL)busy{return _packet||_fileBusy;}
 // A failed session keeps an uncertain native file but is no longer sending, so it does not hold the link against music.
 - (BOOL)fileInFlight{return _packet||(_fileBusy&&!_failed);}
+// A failed session's unresolved file blocks a new session for TNVAbandonFileSeconds after the failure (see above).
+- (BOOL)fileAbandoned{return _failed&&_fileBusy&&!_packet&&_clock()-_failedAt>=TNVAbandonFileSeconds;}
+- (BOOL)replaceable{return !_active&&(!self.busy||self.fileAbandoned);}
 - (BOOL)peerHolds{return self.peerFileInFlight&&self.peerFileInFlight();}
 // Called only where a non-urgent packet is about to go out. Yield for at most kYieldWindow, then not again for kYieldCooldown.
 - (BOOL)yieldToPeer{
@@ -92,8 +112,8 @@ static const NSTimeInterval kYieldWindow=0.4,kYieldCooldown=1.0;
  _yieldSince=now;_yieldHold=now+kYieldWindow+kYieldCooldown;_yields++;return YES;
 }
 - (void)trace:(NSString *)event{if(!_trace)_trace=[NSMutableArray new];[_trace addObject:@{@"event":event,@"at":@(_clock()),@"seq":@(_seq),@"op":@(_op),@"ack":@(_ack),@"fileBusy":@(_fileBusy),@"submitted":@(_submitted),@"paused":@(_paused),@"pose2":@(_pose2)}];if(_trace.count>48)[_trace removeObjectAtIndex:0];}
-- (NSDictionary *)status{return @{@"active":@(_active),@"busy":@(self.busy),@"note":_note?:@"",@"snapshots":@(_count),@"session":@(_sid),@"sequence":@(_seq),@"always":@(_always),@"failed":@(_failed),@"maps":@(_maps),@"poses":@(_poses),@"mapBytes":@(_mapV2?_map2Latest.length:_mapLatest.length),@"mapPaths":@(_mapLatest.length>=16?U16((const uint8_t *)_mapLatest.bytes+6):0),@"mapLabels":@(_map2Latest.length>=16?U16((const uint8_t *)_map2Latest.bytes+10):0),@"mapMode":@(_extended),@"roadLabels":@(_mapV2),@"replayPaused":@(_paused),@"source":_source?:@"unknown",@"ackMs":@(_ackMs),@"fileMs":@(_fileMs),@"commitMs":@(_commitMs),@"poseAgeMs":@(_poseAgeMs),@"wireBytes":@(_wireBytes),@"files":@(_files),@"backoff":@(self.backoff),@"pose2":@(_pose2),@"pose2MaxErrorQm":@(_pose2MaxError),@"yields":@(_yields),@"inFlightOp":@(_packet?_op:0),@"inFlightAck":@(_ack),@"nativeFilePending":@(_fileBusy),@"trace":[_trace copy]?:@[]};}
-- (void)fail:(NSString *)note{[self trace:@"failed"];_active=NO;_failed=YES;_packet=nil;_note=note;/* preserve uncertain native file ownership */}
+- (NSDictionary *)status{return @{@"active":@(_active),@"busy":@(self.busy),@"note":_note?:@"",@"snapshots":@(_count),@"session":@(_sid),@"sequence":@(_seq),@"always":@(_always),@"failed":@(_failed),@"maps":@(_maps),@"poses":@(_poses),@"mapBytes":@(_mapV2?_map2Latest.length:_mapLatest.length),@"mapPaths":@(_mapLatest.length>=16?U16((const uint8_t *)_mapLatest.bytes+6):0),@"mapLabels":@(_map2Latest.length>=16?U16((const uint8_t *)_map2Latest.bytes+10):0),@"mapMode":@(_extended),@"roadLabels":@(_mapV2),@"replayPaused":@(_paused),@"source":_source?:@"unknown",@"ackMs":@(_ackMs),@"fileMs":@(_fileMs),@"commitMs":@(_commitMs),@"poseAgeMs":@(_poseAgeMs),@"wireBytes":@(_wireBytes),@"files":@(_files),@"backoff":@(self.backoff),@"pose2":@(_pose2),@"pose2MaxErrorQm":@(_pose2MaxError),@"yields":@(_yields),@"inFlightOp":@(_packet?_op:0),@"inFlightAck":@(_ack),@"nativeFilePending":@(_fileBusy),@"fileAbandoned":@(self.fileAbandoned),@"trace":[_trace copy]?:@[]};}
+- (void)fail:(NSString *)note{[self trace:@"failed"];if(!_failed)_failedAt=_clock();_active=NO;_failed=YES;_packet=nil;_note=note;/* preserve uncertain native file ownership */}
 - (void)finish{if(!_packet||!_ack||_fileBusy||!_submitted)return;unsigned op=_op;_commitMs=(_clock()-_lastWire)*1000;_packet=nil;_nativeTask=nil;_early=nil;if(_cleanup)_cleanup(_task);_task=nil;_next=_clock()+(_extended?0:1);
  if(_pose2&&_mirror&&op>=TNR_SCENE&&op<=TNR_POSE2){
   (void)tnr_receive(_mirror,op,_sending.bytes,_sending.length,MirrorMilliseconds(_lastWire+_ackMs/1000.0));

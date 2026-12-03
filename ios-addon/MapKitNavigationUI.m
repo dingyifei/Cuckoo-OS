@@ -19,21 +19,12 @@ static UIFont *ChromeFont(TIODesignTextStyle style,UIFontWeight weight){
     UIFont *base=TIODesignFontWeight(style,weight);
     return [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[base fontWithSize:TIODesignTextStyleSize(style)] maximumPointSize:28];
 }
-static NSString *Meters(double m){if(!isfinite(m)||m<0)return @"—";if(m>=1000)return [NSString stringWithFormat:FormatText(@"nav.unit.km"),m/1000];long r=m<50?lround(m):lround(m/10)*10;return [NSString stringWithFormat:FormatText(@"nav.unit.m"),r];}
-static NSString *Minutes(double s){if(!isfinite(s)||s<0)return @"—";long m=MAX(1,lround(ceil(s/60)));return m>=60?[NSString stringWithFormat:FormatText(@"nav.unit.hmin"),m/60,m%60]:[NSString stringWithFormat:FormatText(@"nav.unit.min"),m];}
+// Distance, time and turn wording come from the service, which shares them with the trip summary other screens show.
+static NSString *Meters(double m){return TIONavMeters(m);}
+static NSString *Minutes(double s){return TIONavMinutes(s);}
+static NSString *TurnText(NSInteger icon){return TIONavTurnText(icon);}
 static NSString *Clock(double s){if(!isfinite(s)||s<0)return @"—";NSDateFormatter *f=[NSDateFormatter new];f.timeStyle=NSDateFormatterShortStyle;f.dateStyle=NSDateFormatterNoStyle;return [f stringFromDate:[NSDate dateWithTimeIntervalSinceNow:s]];}
 
-// Turn wording for the screen. The glasses frame keeps its own English text (sent unchanged).
-static NSString *TurnText(NSInteger icon){
-    switch(icon){
-        case TIOGuideIconLeft:return TIOText(@"nav.turn.left");case TIOGuideIconRight:return TIOText(@"nav.turn.right");
-        case TIOGuideIconSlightLeft:return TIOText(@"nav.turn.slightLeft");case TIOGuideIconSlightRight:return TIOText(@"nav.turn.slightRight");
-        case TIOGuideIconSharpLeft:return TIOText(@"nav.turn.sharpLeft");case TIOGuideIconSharpRight:return TIOText(@"nav.turn.sharpRight");
-        case TIOGuideIconUTurn:return TIOText(@"nav.turn.uturn");case TIOGuideIconStraight:return TIOText(@"nav.turn.straight");
-        case TIOGuideIconRoundabout:return TIOText(@"nav.turn.roundabout");case TIOGuideIconArrive:return TIOText(@"nav.turn.arrive");
-        default:return TIOText(@"nav.turn.follow");
-    }
-}
 static NSString *LensSymbol(NSInteger icon){
     switch(icon){
         case TIOGuideIconLeft:case TIOGuideIconSharpLeft:return @"arrow.turn.up.left";

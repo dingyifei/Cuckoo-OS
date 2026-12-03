@@ -188,6 +188,11 @@
       "status": "run",
       "group": "coordinates"
     },
+    "tests/NavigationReconnectTests.m": {
+      "status": "run",
+      "group": "navigation-reconnect",
+      "note": "A failed TNVSession's unresolved file blocks a new session for exactly TNVAbandonFileSeconds (busy unchanged for the OTA gates) and a phone starting sessions by that rule never has two files in flight; the service's automatic reconnect with an injected clock: attempts at 0, 3 and 8 s, at most three per return, reset at the next return, none while not active, blocked, captions-busy, file-busy, with no trip or once a session runs, the glasses coming back while in front; the trip summary in English and Chinese (running, simulated, arrived, glasses lost) and the change notification at once for events, at most once a second for numbers."
+    },
     "tests/NavigationServiceTests.m": {
       "status": "run",
       "group": "navigation-service",
