@@ -246,6 +246,10 @@
       "status": "run",
       "group": "battery-info"
     },
+    "tests/AssistantAudioTests.m": {
+      "status": "run",
+      "group": "assistant-audio"
+    },
     "tests/LanguageFlagTests.m": {
       "status": "run",
       "group": "language-flag"

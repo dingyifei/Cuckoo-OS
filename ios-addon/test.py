@@ -463,6 +463,7 @@ test('language-flag',['tests/LanguageFlagTests.m','LanguageFlag.m','lang_flag.c'
 test('runtime-status',['tests/TDRuntimeTests.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','knob_calibration.c'])
 # The old tmg5-native-status run re-ran the frozen TMG5 copy of native_status_host_test.py; with one firmware tree it would repeat tmg4-native-status exactly, so it is dropped.
 test('voice-tts',['VoiceTTSTests.m','VoiceTTSText.m'])
+test('assistant-audio',['tests/AssistantAudioTests.m','AssistantAudioCore.c'])
 with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     root=Path(tmp)
     for name,archive in [('stock',release_stock),('candidate',args.firmware),('stock-package',stock_package)]:

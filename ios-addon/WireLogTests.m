@@ -838,8 +838,29 @@ static void TestProtocolBytes(void) {
     assert([r[8][@"codec"] isEqualToString:@"raw"] && IsHead(r[8][@"data"], garbage));
 }
 
+// Native notes (the assistant audio session): written only while recording, with their kind and fields, and the
+// fields redacted like channel values.
+static void TestNativeNote(void) {
+    NSURL *dir = TempDir();
+    Fresh(dir, 0, 0);
+    TIOWireLogNativeNote(@"wake", @{@"a": @1}); // stopped: nothing
+    TIOWireLogStart();
+    TIOWireLogNativeNote(@"player.create", @{@"session": @{@"category": @"AVAudioSessionCategoryPlayback", @"outputs": @[@"CarAudio"]},
+                                             @"reason": @"eligible", @"deviceId": @"x1", @"accessToken": @"t"});
+    TIOWireLogNativeNote(@"release", nil);
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir);
+    assert(r.count == 2);
+    assert([r[0][@"dir"] isEqualToString:@"native.note"] && [r[0][@"kind"] isEqualToString:@"player.create"] && [r[0][@"channel"] isEqualToString:@"native"]);
+    NSDictionary *f = r[0][@"fields"];
+    assert([f[@"reason"] isEqualToString:@"eligible"] && [f[@"session"][@"outputs"] isEqual:@[@"CarAudio"]]);
+    assert(![f[@"deviceId"] isEqual:@"x1"] && ![f[@"accessToken"] isEqual:@"t"]); // redacted
+    assert([r[1][@"kind"] isEqualToString:@"release"] && !r[1][@"fields"]);
+}
+
 int main(void) {
     @autoreleasepool {
+        TestNativeNote();
         TestRedaction();
         TestJSON();
         TestSpecFixtures();

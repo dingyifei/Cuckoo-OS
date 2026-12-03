@@ -34,6 +34,13 @@ HOOKED = [
     (R, P + 'AlwaysOnResultListenerBridge', '-', 'onAlwaysOnResponse:', 'v24@0:8@16', ('v', ['@']), 'Addon.m'),
     (R, P + 'RayneoNetPluginBridge', '-', 'handleMethodCall:result:', 'v32@0:8@16@?24', ('v', ['@', '@']), 'DownloadOnlySafety.m'),
     (R, 'RayNeoAppStateAdapterImpl', '-', 'isAppInForeground', 'B16@0:8', ('Bc', []), 'NoNetworkTurnHost.m'),
+    # The stock answer player (AssistantAudio.m): its session setup and the end of each answer.
+    (R, 'RayNeoAudioPlayerAdapterImpl', '-', 'onCreate:', 'B24@0:8@16', ('Bc', ['@']), 'AssistantAudio.m'),
+    (R, 'RayNeoAudioPlayerAdapterImpl', '-', 'onStart', 'B16@0:8', ('Bc', []), 'AssistantAudio.m'),
+    (R, 'RayNeoAudioPlayerAdapterImpl', '-', 'onPlayAudio:', 'B24@0:8@16', ('Bc', ['@']), 'AssistantAudio.m'),
+    (R, 'RayNeoAudioPlayerAdapterImpl', '-', 'onSendFinish', 'B16@0:8', ('Bc', []), 'AssistantAudio.m'),
+    (R, 'RayNeoAudioPlayerAdapterImpl', '-', 'handleBufferQueueDrained', 'v16@0:8', ('v', []), 'AssistantAudio.m'),
+    (R, 'RayNeoAudioPlayerAdapterImpl', '-', 'onDestroy', 'B16@0:8', ('Bc', []), 'AssistantAudio.m'),
     (F, 'FlutterEngine', '-', 'sendOnChannel:message:binaryReply:', 'v40@0:8@16@24@?32', ('v', ['@', '@', '@']), 'DownloadOnlySafety.m'),
     (F, 'FlutterEngine', '-', 'setMessageHandlerOnChannel:binaryMessageHandler:', 'q32@0:8@16@?24', ('vqlQ', ['@', '@']), 'WireLog.m'),
     (F, 'FlutterEngine', '-', 'setMessageHandlerOnChannel:binaryMessageHandler:taskQueue:', 'q40@0:8@16@?24@32', ('vqlQ', ['@', '@', '@']), 'WireLog.m'),
