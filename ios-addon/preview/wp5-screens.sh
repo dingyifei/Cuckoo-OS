@@ -69,9 +69,9 @@ shoot() {
 fixtures=(unavailable missing-key auto-on ready-download download-open stale-version ready-authorize authorized installing failed full-directory)
 for lang in en zh; do
     shoot hub "$lang" --hub
-    shoot hub-dev "$lang" --hub --expand-developer --scroll-bottom
-    shoot more "$lang" --hub --push assistantMore
-    shoot lifelog "$lang" --hub --push lifelog
+    for page in glasses settings developer lifelog; do
+        shoot "$page" "$lang" --hub --push "$page"
+    done
     for fixture in "${fixtures[@]}"; do
         shoot "ota-$fixture" "$lang" --ota-wizard --ota-fixture "$fixture"
     done

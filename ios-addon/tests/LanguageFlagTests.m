@@ -81,6 +81,24 @@ static void Link(void){
  // Reconnecting through nil clears unsupported; unchanged peer does not.
  f=[Fixture new];[f.link pushLanguage:TLG_EN];f.now+=3;CHECK(State(f,@"unsupported"));f.peer=nil;CHECK(State(f,@"idle"));f.peer=@"peer-a";[f.link pushLanguage:TLG_EN];CHECK(f.sent.count==2);
 }
+// The Glasses page shows the confirmed language and reloads it on `changed` (LanguageFlagRuntime.m posts a notification).
+static void Changes(void){
+ Fixture *f=[Fixture new];NSMutableArray<NSString *> *seen=[NSMutableArray new];__weak Fixture *w=f;
+ f.link.changed=^{[seen addObject:[w.link valueForKey:@"_state"]];};
+ // After a choice: the old confirmation, then the push two seconds later, then the new confirmation; each is reported.
+ [f.link pushLanguage:TLG_EN];Ack(f,TLG_EN);CHECK([seen isEqual:(@[@"sending",@"acked"])]);
+ f.now+=2;[f.link pushLanguage:TLG_ZH];CHECK([seen.lastObject isEqual:@"sending"]&&seen.count==3);Ack(f,TLG_ZH);CHECK([seen.lastObject isEqual:@"acked"]&&seen.count==4&&[f.link.status[@"lang"]isEqual:@1]);
+ // Reading the state, a suppressed push and an unchanged state report nothing.
+ (void)f.link.status;(void)f.link.busy;[f.link pushLanguage:TLG_ZH];CHECK(seen.count==4&&f.sent.count==2);
+ // A real background with nothing in flight keeps the confirmation: the push after the return is suppressed while it is fresh.
+ [f.link cancel];CHECK(State(f,@"acked")&&seen.count==4&&[f.link.status[@"lang"]isEqual:@1]);f.now+=10;[f.link pushLanguage:TLG_ZH];CHECK(f.sent.count==2&&State(f,@"acked"));
+ // A background with a push in flight drops it (idle) and says so; the later push and its confirmation are reported.
+ f.now+=31;[f.link pushLanguage:TLG_EN];[f.link cancel];CHECK(State(f,@"idle")&&[seen.lastObject isEqual:@"idle"]&&seen.count==6);
+ [f.link pushLanguage:TLG_EN];Ack(f,TLG_EN);CHECK([seen.lastObject isEqual:@"acked"]&&seen.count==8);
+ // A change found while reading the state (the 3 s deadline, another device) is reported too.
+ [f.link syncLanguage:TLG_ZH];f.now+=3;CHECK(State(f,@"unsupported")&&[seen.lastObject isEqual:@"unsupported"]&&seen.count==10);
+ f.peer=@"peer-b";CHECK(State(f,@"idle")&&[seen.lastObject isEqual:@"idle"]&&seen.count==11);
+}
 // The app's lifecycle as UIKit posts it (UIApplicationState 0 active, 1 inactive, 2 background); the link's gate follows the
 // state the way LanguageFlagRuntime.m sets it (TIOAppPresenceAllows).
 static void Life(Fixture *f,NSNotificationCenter *c,NSInteger state,NSString *name){f.allowed=TIOAppPresenceAllows(state);[c postNotificationName:name object:nil];}
@@ -110,4 +128,4 @@ static void Presence(void){
  __block unsigned gone=0;@autoreleasepool{TIOAppPresence *q=[[TIOAppPresence alloc]initWithCenter:c left:^{gone++;} back:^{gone++;}];(void)q;}
  [c postNotificationName:@"UIApplicationDidEnterBackgroundNotification" object:nil];[c postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];CHECK(!gone&&left==2&&back==2);
 }
-int main(void){@autoreleasepool{Codec();Link();Presence();printf("language-flag: PASS (%u checks)\n",Checks);}return 0;}
+int main(void){@autoreleasepool{Codec();Link();Changes();Presence();printf("language-flag: PASS (%u checks)\n",Checks);}return 0;}

@@ -9,6 +9,5 @@ FOUNDATION_EXPORT UINavigationController *TIOCreateTurboHub(UIViewController *ro
 FOUNDATION_EXPORT UIImage *TIOHubIcon(NSString *symbol,NSInteger section);
 FOUNDATION_EXPORT void TIOHubReload(void);
 FOUNDATION_EXPORT UIViewController *TIOFocusController(void);
-FOUNDATION_EXPORT UIView *TIOFoldHeader(NSString *title,BOOL expanded,void(^toggle)(void));
 FOUNDATION_EXPORT void TIOStyleAction(UIButton *button,BOOL primary,BOOL destructive);
 FOUNDATION_EXPORT UIView *TIOEmptyState(NSString *symbol,NSString *title,NSString *detail);

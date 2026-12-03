@@ -519,8 +519,7 @@
 {"key":"hub.alert.mode.message","en":"Choosing experimental takeover sends the recognized question to your configured service.","zh":"选择实验接管会将识别后的问题发给你配置的服务。"}
 {"key":"hub.alert.search.message","en":"When enabled, the custom model may send necessary search terms to TinyFish and receive search summaries.","zh":"开启后，自有模型可把必要检索词发给 TinyFish，将搜索摘要交回模型。"}
 {"key":"hub.alert.tools.message","en":"knowledge_query / knowledge_query_status: %@.","zh":"knowledge_query / knowledge_query_status：%@。"}
-{"key":"hub.card.detected","en":"Detected","zh":"已识别"}
-{"key":"hub.card.firmware","en":"Firmware %@","zh":"固件 %@"}
+{"key":"hub.card.detected","en":"Connected","zh":"已连接"}
 {"key":"hub.card.name","en":"RayNeo iO","zh":"RayNeo iO"}
 {"key":"hub.card.notDetected","en":"Not detected","zh":"未识别"}
 {"key":"hub.choose.mode.apple","en":"Apple on-device model","zh":"Apple 本机模型"}
@@ -532,13 +531,8 @@
 {"key":"hub.confirm.capture.title","en":"Save All-day Lifelog text?","zh":"保存全天智记文字？"}
 {"key":"hub.confirm.history.action","en":"Clear","zh":"清空"}
 {"key":"hub.confirm.history.title","en":"Clear custom model context?","zh":"清空自有模型上下文？"}
-{"key":"hub.developer.footer","en":"Test tools. Some send data to the glasses.","zh":"测试工具，部分会向眼镜发送数据。"}
 {"key":"hub.entry","en":"Turbo","zh":"Turbo"}
-{"key":"hub.fold.collapsed","en":"%@, collapsed. Double-tap to expand.","zh":"%@，已收起，轻点两下展开"}
-{"key":"hub.fold.expanded","en":"%@, expanded. Double-tap to collapse.","zh":"%@，已展开，轻点两下收起"}
-{"key":"hub.info.body","en":"Turbo adds features to the RayNeo app. Each feature has one row. Voice recognition stays with RayNeo and may use its cloud. Answers are read aloud on this phone and play through the glasses. Conversation memory keeps the last 50 answers until the app quits. Developer tools may call your configured services; a passing test does not prove the glasses showed it.","zh":"Turbo 为 RayNeo App 增加功能，每项功能只有一个入口。语音识别仍由 RayNeo 完成，可能经过其云端。回答在本机朗读，经眼镜播放。对话上下文仅保留本次运行最近 50 条。开发者工具可能调用你配置的服务；测试通过不代表眼镜已显示。"}
-{"key":"hub.info.codes","en":"Build codes","zh":"构建代号"}
-{"key":"hub.info.title","en":"About Turbo","zh":"关于 Turbo"}
+{"key":"hub.info.body","en":"Turbo adds features to the RayNeo app. Each feature has one entry. Voice recognition stays with RayNeo and may use its cloud. Answers are read aloud on this phone and play through the glasses. Conversation memory keeps the last 50 answers until the app quits. Developer tools may call your configured services; a passing test does not prove the glasses showed it.","zh":"Turbo 为 RayNeo App 增加功能，每项功能只有一个入口。语音识别仍由 RayNeo 完成，可能经过其云端。回答在本机朗读，经眼镜播放。对话上下文仅保留本次运行最近 50 条。开发者工具可能调用你配置的服务；测试通过不代表眼镜已显示。"}
 {"key":"hub.info.tools.active","en":"enabled","zh":"已开启"}
 {"key":"hub.info.tools.inactive","en":"not enabled; configure the knowledge connection","zh":"未开启，请在知识库配置连接"}
 {"key":"hub.info.topic.aboutMe","en":"About me\nOptional background the model may use, such as how to address you, your job or your city. Stored only on this iPhone and sent with each request to your own model. Up to 500 characters.","zh":"关于我\n可选。供模型参考的背景信息，如称呼、职业或城市。只存在本机，并随每次自有模型请求发送。最多 500 字。"}
@@ -567,12 +561,10 @@
 {"key":"hub.notice.takeover.title","en":"Not yet taken over","zh":"尚未接管"}
 {"key":"hub.row.a2ui","en":"Custom UI test","zh":"自定义 UI 测试"}
 {"key":"hub.row.aboutMe","en":"About me","zh":"关于我"}
-{"key":"hub.row.agent","en":"Agent","zh":"Agent"}
 {"key":"hub.row.api","en":"Custom model","zh":"自有模型"}
 {"key":"hub.row.apiTest","en":"Test model API","zh":"测试模型接口"}
 {"key":"hub.row.appleAI","en":"Apple Intelligence","zh":"Apple 智能"}
 {"key":"hub.row.archive","en":"Export archive","zh":"导出归档"}
-{"key":"hub.row.assistantMore","en":"More settings","zh":"更多设置"}
 {"key":"hub.row.brightness","en":"Display","zh":"显示"}
 {"key":"hub.row.camera","en":"Camera remote","zh":"遥控拍照"}
 {"key":"hub.row.capture","en":"Save final text","zh":"保存最终文字"}
@@ -614,37 +606,22 @@
 {"key":"hub.row.tts","en":"Read answers aloud","zh":"朗读回答"}
 {"key":"hub.row.ttsSpeed","en":"Voice speed","zh":"朗读速度"}
 {"key":"hub.row.ttsTest","en":"Test voice","zh":"测试朗读"}
-{"key":"hub.section.assistant","en":"Assistant","zh":"助手"}
 {"key":"hub.section.developer","en":"Developer","zh":"开发者"}
-{"key":"hub.section.glasses","en":"Glasses","zh":"眼镜"}
-{"key":"hub.section.media","en":"Media","zh":"媒体"}
 {"key":"hub.status.api.unset","en":"Not set","zh":"未设置"}
-{"key":"hub.status.exit.unavailable","en":"Not available on this version","zh":"此版本不可用"}
+{"key":"hub.status.exit.unavailable","en":"Not on this version","zh":"此版本不可用"}
 {"key":"hub.status.focus.idle","en":"%ld min","zh":"%ld 分钟"}
 {"key":"hub.status.focus.running","en":"%@ left","zh":"剩余 %@"}
-{"key":"hub.status.history","en":"%lu of 50 answers","zh":"%lu / 50 条回答"}
-{"key":"hub.status.knowledge.codex","en":"Codex · read-only","zh":"Codex · 只读"}
-{"key":"hub.status.knowledge.none","en":"No agent connected","zh":"未连接 Agent"}
+{"key":"hub.status.history","en":"%lu of 50","zh":"%lu / 50"}
 {"key":"hub.status.language.auto","en":"Automatic","zh":"自动"}
 {"key":"hub.status.language.en","en":"English","zh":"English"}
 {"key":"hub.status.language.zh","en":"Chinese","zh":"中文"}
-{"key":"hub.status.lifelog.off","en":"Not saving","zh":"未保存"}
-{"key":"hub.status.lifelog.on","en":"Saving final text","zh":"正在保存最终文字"}
 {"key":"hub.status.mode.apple","en":"Apple on-device","zh":"Apple 本机"}
 {"key":"hub.status.mode.custom","en":"Custom model","zh":"自有模型"}
 {"key":"hub.status.mode.official","en":"RayNeo assistant","zh":"RayNeo 助手"}
 {"key":"hub.status.mode.test","en":"Test replies","zh":"测试回复"}
-{"key":"hub.status.more","en":"Thinking, voice exit, prompt","zh":"深度思考、语音退出、提示词"}
-{"key":"hub.status.navigation","en":"Apple Maps turn-by-turn","zh":"Apple 地图逐向导航"}
-{"key":"hub.status.recordings","en":"Audio, TXT, Markdown","zh":"音频、TXT、Markdown"}
-{"key":"hub.status.search.nokey","en":"Needs an API key","zh":"需要 API 密钥"}
-{"key":"hub.status.search.ready","en":"TinyFish key saved","zh":"已保存 TinyFish 密钥"}
-{"key":"hub.status.status.off","en":"Not active on this version","zh":"此版本未生效"}
-{"key":"hub.status.status.ok","en":"Hooks active","zh":"挂钩已生效"}
-{"key":"hub.status.tools","en":"Search, to-dos, knowledge","zh":"搜索、待办、知识库"}
-{"key":"hub.status.tts.off","en":"Off","zh":"已关闭"}
-{"key":"hub.status.tts.on","en":"On-device voice","zh":"本机语音"}
-{"key":"hub.status.ttsSpeed","en":"English and Chinese","zh":"中英文通用"}
+{"key":"hub.status.search.nokey","en":"Needs a key","zh":"需要密钥"}
+{"key":"hub.status.status.off","en":"Not active","zh":"未生效"}
+{"key":"hub.status.status.ok","en":"Active","zh":"已生效"}
 {"key":"hub.title","en":"Turbo","zh":"Turbo"}
 {"key":"hub.title.singleImageTest","en":"Single image test","zh":"单张传图测试"}
 {"key":"hub.ttsTest.off.message","en":"Turn on “Read answers aloud” first.","zh":"请打开“回答同步朗读”开关。"}
@@ -1579,7 +1556,6 @@
 {"key":"撤销","en":"Undo"}
 {"key":"撤销下载来源","en":"Revoke download source"}
 {"key":"撤销尚未开始的试刷授权","en":"Revoke test-flash authorization before it starts"}
-{"key":"播放","en":"Play"}
 {"key":"播放测试语音","en":"Play test voice"}
 {"key":"操作事件来自已校验的协议回执，不等于镜片视觉确认；采样静默不能确认为蓝牙断开。关闭/崩溃后最后存盘状态可能为 active，不能视为仍在运行。","en":"Operation events come from validated protocol acknowledgements and do not confirm what appeared on the glasses display. Silent sampling does not confirm Bluetooth disconnection. After app closure or a crash, the last saved state may say active; that does not mean it is still running."}
 {"key":"操作已取消；重新读取眼镜布局，不补发旧设置","en":"Canceled. Read the glasses layout again; old settings will not be resent"}
@@ -2110,7 +2086,6 @@
 {"key":"请先返回官方首页确认眼镜连接","en":"Return to the RayNeo app home page and confirm the glasses connection first."}
 {"key":"请先连接眼镜、结束其他任务并退出升级保护；未启动相机。","en":"Connect the glasses, finish other tasks, and exit the update lock first. Camera not started."}
 {"key":"请先连接眼镜。","en":"Connect the glasses first."}
-{"key":"请先配置","en":"Configure first"}
 {"key":"请先配置并开启 TinyFish 搜索。","en":"Configure and enable TinyFish search first."}
 {"key":"请先配置知识库连接。","en":"Configure the knowledge base connection first."}
 {"key":"请先配置连接，并选择 Codex。","en":"Configure the connection and select Codex first."}
@@ -2248,7 +2223,6 @@
 {"key":"需要 iOS 26 及以上、完整的 LOCAL-TRANSLATION-PHONE-01 私用包。原有语音与字幕没有被接管。","en":"Requires iOS 26 or later and the complete LOCAL-TRANSLATION-PHONE-01 private package. Existing voice and captions were not taken over."}
 {"key":"需要会话有效且无在途任务；退出手机页会停止续租，不保证镜片立即关闭","en":"Session must be valid with no in-flight task. Leaving the phone page stops lease renewal; immediate closure of the glasses display is not guaranteed."}
 {"key":"需要你实际确认首页且没有录音/智记/提词/对话，不以手机发送成功判断退出。","en":"Check the actual glasses state: home page shown, with no recording, Lifelog, teleprompter, or conversation running. A successful phone send does not confirm exit."}
-{"key":"需要你自己的 TinyFish API Key。","en":"Your own TinyFish API key is required."}
 {"key":"需要允许保存照片后才能拍照，未启动相机。","en":"Allow photo saving before taking a photo. Camera not started."}
 {"key":"需要先确认当前版本的聊天回包 domain。请先用官方模式完成一次问答，开发者核对后才开启接管。","en":"First confirm the chat-response domain for the current version. Complete one Q&A in RayNeo app mode; takeover can be enabled only after a developer verifies it."}
 {"key":"需要有效的 HTTPS chat/completions 地址和模型名称。","en":"A valid HTTPS chat/completions URL and model name are required."}
@@ -2617,3 +2591,30 @@
 {"key":"wirelog.delete.message","en":"Deletes every recorded log file on this phone.","zh":"删除这台手机上所有已记录的日志文件。","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.delete.running","en":"Stop recording first.","zh":"请先停止记录。","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.footer.files","en":"Files rotate at 20 MB and the folder is capped at 200 MB; the oldest go first. Use Export logs to share them. They are not included in iCloud or computer backups.","zh":"文件在 20 MB 时轮换，文件夹总量上限 200 MB，先删最旧的。请用“导出日志”分享。这些文件不会进入 iCloud 或电脑备份。","if":"TIO_WIRE_LOG"}
+{"key":"hub.group.more","en":"More","zh":"更多"}
+{"key":"hub.group.start","en":"Start","zh":"开始"}
+{"key":"hub.group.firmware","en":"Firmware","zh":"固件"}
+{"key":"hub.group.onGlasses","en":"On the glasses","zh":"眼镜上"}
+{"key":"hub.group.protect","en":"Protect","zh":"保护"}
+{"key":"hub.group.assistant","en":"Assistant","zh":"助手"}
+{"key":"hub.group.voice","en":"Voice","zh":"语音"}
+{"key":"hub.group.privacy","en":"Privacy and data","zh":"隐私与数据"}
+{"key":"hub.group.app","en":"App","zh":"应用"}
+{"key":"hub.group.logs","en":"Logs","zh":"日志"}
+{"key":"hub.group.status","en":"Status","zh":"状态"}
+{"key":"hub.group.tests","en":"Tests","zh":"测试"}
+{"key":"hub.group.labs","en":"Labs","zh":"实验室"}
+{"key":"hub.group.tools","en":"Tools","zh":"工具"}
+{"key":"hub.group.labs.footer","en":"Labs can send data to the glasses.","zh":"实验室功能可能向眼镜发送数据。"}
+{"key":"hub.page.glasses","en":"Glasses","zh":"眼镜"}
+{"key":"hub.page.settings","en":"Settings","zh":"设置"}
+{"key":"hub.row.glassesLanguage","en":"Language on glasses","zh":"眼镜语言"}
+{"key":"hub.row.about","en":"About Turbo","zh":"关于 Turbo"}
+{"key":"hub.row.developer","en":"Developer","zh":"开发者"}
+{"key":"hub.row.featureCodes","en":"Feature codes","zh":"功能代号"}
+{"key":"hub.status.on","en":"On","zh":"开启"}
+{"key":"hub.status.off","en":"Off","zh":"关闭"}
+{"key":"hub.status.glassesLanguage.unsynced","en":"Not synced","zh":"未同步"}
+{"key":"hub.status.aboutMe.set","en":"Set","zh":"已设置"}
+{"key":"hub.search.off","en":"Turn off search","zh":"关闭搜索"}
+{"key":"hub.card.lockOff","en":"Lock off","zh":"未开启锁定"}

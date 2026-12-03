@@ -9,8 +9,12 @@ static TIOLanguageFlagLink *Link(void){
  dispatch_once(&once,^{link=[[TIOLanguageFlagLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
   id stage=TIOOTAFlashStatus()[@"stage"];
   return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
- } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(15,data);}];});return link;
+ } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(15,data);}];
+  // The Glasses page shows the confirmed language and learns of a change from here, posted after -status has returned.
+  link.changed=^{dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOLanguageFlagDidChangeNotification object:nil];});};
+ });return link;
 }
+NSNotificationName const TIOLanguageFlagDidChangeNotification=@"TIOLanguageFlagDidChange";
 static NSUInteger PushEpoch;
 static void SchedulePush(void){
  NSCAssert(NSThread.isMainThread,@"main only");NSUInteger epoch=++PushEpoch;

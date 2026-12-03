@@ -1,21 +1,72 @@
 #import <Foundation/Foundation.h>
 
-typedef NS_ENUM(NSInteger, TIOHubSection) {
-    TIOHubSectionGlasses = 0,
-    TIOHubSectionAssistant = 1,
-    TIOHubSectionMedia = 2,
-    TIOHubSectionDeveloper = 3,
+/* The phone UI's places (docs/design-system) and every row on them. A page is named by a string: @"" is the root (Home on
+ * the full host and with no profile, the one plain list on the download-only host), @"glasses" and @"settings" are
+ * reached from Home (the status card and the gear), and a row whose key names a page opens it (@"developer" from
+ * Settings, @"lifelog" from Home). Where a control lives: it changes the glasses, Glasses; it changes the phone app or
+ * the assistant, Settings; it only matters while one feature is in use, that feature's page. */
+typedef NS_ENUM(NSInteger, TIOHubGroup) {
+    TIOHubGroupTiles = 0,      /* Home: the function tiles */
+    TIOHubGroupMore,           /* Home: More */
+    TIOHubGroupLifelog,        /* the Lifelog page (no title) */
+    TIOHubGroupFirmware,       /* Glasses */
+    TIOHubGroupOnGlasses,
+    TIOHubGroupProtect,
+    TIOHubGroupAssistant,      /* Settings */
+    TIOHubGroupVoice,
+    TIOHubGroupPrivacy,
+    TIOHubGroupApp,
+    TIOHubGroupAbout,          /* Settings' last group (no title): About Turbo and Developer */
+    TIOHubGroupLogs,           /* Developer */
+    TIOHubGroupStatus,
+    TIOHubGroupTests,
+    TIOHubGroupLabs,
+    TIOHubGroupTools,
+    TIOHubGroupList,           /* the download-only host's one plain list (no title) */
 };
 
-// A row has key, localized title, SF Symbol icon, section, parent, and build code.
-// The base rows (no host profile: the UI preview, the Mac tests, an unsupported app).
+FOUNDATION_EXPORT NSString *const TIOHubPageHome;        /* @"" */
+FOUNDATION_EXPORT NSString *const TIOHubPageGlasses;     /* @"glasses" */
+FOUNDATION_EXPORT NSString *const TIOHubPageSettings;    /* @"settings" */
+FOUNDATION_EXPORT NSString *const TIOHubPageDeveloper;   /* @"developer" */
+
+/* A row: key, localized title, SF Symbol icon, tint (the icon tile's colour as in TIODesignHubIcon: 0 Glasses,
+ * 1 Assistant, 2 Media, 3 Developer), page, group (TIOHubGroup) and build code. */
+/* The base rows (no host profile: the UI preview, the Mac tests, an unsupported app). */
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubCatalog(void);
-FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubSections(NSString *parent);
-// Rows for a host profile (TIOHostProfile()). The download-only profile
-// "ios1021-download" gets only the stock firmware export and the language row:
-// no TMG flash wizard and no feature panels. The full profile "ios1021"
-// gets TIOHubCatalog() plus the firmware export row under Developer. Any other
-// value gets TIOHubCatalog().
+FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubSections(NSString *page);
+/* Rows for a host profile (TIOHostProfile()). The download-only profile "ios1021-download" gets only the stock firmware
+ * export and the language row (and the wire log row in a TIO_WIRE_LOG build), as one plain list on the root page: no TMG
+ * flash wizard, no feature rows, no other page. The full profile "ios1021" gets TIOHubCatalog() plus the firmware export
+ * row under Developer > Tools. Any other value gets TIOHubCatalog(). */
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile);
-FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubSectionsForProfile(NSString *parent, NSString *profile);
-FOUNDATION_EXPORT NSString *TIOHubSectionTitle(TIOHubSection section);
+/* The groups of one page in order: group, title ("" for none), footer ("" for none) and rows. Empty for a page that does
+ * not exist on that host. */
+FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubSectionsForProfile(NSString *page, NSString *profile);
+FOUNDATION_EXPORT NSString *TIOHubGroupTitle(TIOHubGroup group);
+FOUNDATION_EXPORT NSString *TIOHubGroupFooter(TIOHubGroup group);
+/* The navigation title of a page: Turbo for the root, else the page's own name or the title of the row that opens it. */
+FOUNDATION_EXPORT NSString *TIOHubPageTitle(NSString *page, NSString *profile);
+/* The page a row is on, or nil when the host has no such row. */
+FOUNDATION_EXPORT NSString *TIOHubPageOfKey(NSString *key, NSString *profile);
+/* The pages a user passes from the root to reach a page, the root first and the page last; nil when the host has no
+ * such page. */
+FOUNDATION_EXPORT NSArray<NSString *> *TIOHubPathToPage(NSString *page, NSString *profile);
+
+/* The value a row shows on the right: the current state in a word or two, never a description; nil for none. Bounded to
+ * 40 composed characters (20 in Chinese), the ellipsis included. facts holds what the phone knows, in memory (Addon.m
+ * reads it; nothing here asks the glasses):
+ *   language        the stored UI language choice: auto, en or zh
+ *   glassesLanguage the language flag link's status (TIOLanguageFlagStatus): a language only once the glasses confirmed it
+ *   mode            NSNumber, the chosen responder
+ *   model           the custom model's name
+ *   searchKey, searchOn   NSNumber BOOLs: a TinyFish key is stored, web search is on
+ *   knowledgeAgent  the agent answering knowledge queries, nil while the knowledge tools are off
+ *   ttsSpeed        NSNumber, the voice speed multiplier
+ *   history         NSNumber, answers in conversation memory
+ *   aboutMe         the About me text
+ *   hooks           NSNumber BOOL, the voice hooks are installed
+ *   focusRemaining, focusMinutes   NSNumber: seconds left of a running focus timer, the timer's length
+ *   languageStatus  the language flag link's state word (Developer page)
+ *   text            a state another module already put in words (lock, firmware wizard, export guard, wire log, Apple) */
+FOUNDATION_EXPORT NSString *TIOHubValue(NSString *key, NSDictionary *facts);

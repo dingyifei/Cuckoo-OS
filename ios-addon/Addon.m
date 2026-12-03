@@ -39,6 +39,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "ExperimentalOTAFeed.h"
 #import "ExperimentalOTAFlash.h"
 #import "ResearchUI.h"
+#import "HubPages.h"
 #import <math.h>
 #import "TIOConfirm.h"
 #import "TIODesign.h"
@@ -415,85 +416,118 @@ static void AlwaysOnHook(id self,SEL cmd,id value) {
     dispatch_async(ArchiveQueue,^{NSError *error=nil;BOOL ok=[Archive recordText:text round:identity role:role at:NSDate.date error:&error];dispatch_async(dispatch_get_main_queue(),^{Diagnostic=ok?TIOText(@"全天智记最终文字已保存到扩展本机归档"):TIOText(@"全天智记归档失败，官方数据未改");});});
 }
 
-// Leading glasses card: name, an optional firmware line and whether the RayNeo app has
-// reported a device. Words plus a symbol; battery is not read passively. `detail` is the
-// firmware the glasses themselves reported; with none observed it is nil and the line and its
-// VoiceOver phrase are left out (the bundled candidate is not what the glasses run, and it
-// belongs on the Glasses firmware row). stacked is set from the accessibility content size:
-// the pill drops under the labels.
-static UIView *TIOHubStatusCard(NSString *name,NSString *detail,TIODesignStatus status,NSString *word,BOOL stacked) {
-    UIView *card=[UIView new];
-    card.backgroundColor=TIODesignColor(TIODesignColorBgRaised);
-    card.layer.cornerRadius=TIORadiusLG;card.layer.cornerCurve=kCACornerCurveContinuous;
-    UIView *tile=[UIView new];tile.backgroundColor=TIODesignColor(TIODesignColorAccentSoft);tile.layer.cornerRadius=24;
-    UIImageView *glyph=[[UIImageView alloc]initWithImage:[UIImage systemImageNamed:@"eyeglasses" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightRegular]]];
-    glyph.tintColor=TIODesignColor(TIODesignColorAccent);glyph.contentMode=UIViewContentModeScaleAspectFit;
-    glyph.translatesAutoresizingMaskIntoConstraints=NO;tile.translatesAutoresizingMaskIntoConstraints=NO;[tile addSubview:glyph];
-    [NSLayoutConstraint activateConstraints:@[[tile.widthAnchor constraintEqualToConstant:48],[tile.heightAnchor constraintEqualToConstant:48],
-        [glyph.centerXAnchor constraintEqualToAnchor:tile.centerXAnchor],[glyph.centerYAnchor constraintEqualToAnchor:tile.centerYAnchor]]];
-    UILabel *title=[UILabel new],*sub=[UILabel new];
-    title.text=name;title.font=TIODesignFontWeight(TIODesignTextStyleHeadline,UIFontWeightSemibold);title.textColor=TIODesignColor(TIODesignColorLabel);
-    sub.text=detail;sub.hidden=!detail.length;sub.font=TIODesignFont(TIODesignTextStyleSubheadline);sub.textColor=TIODesignColor(TIODesignColorLabelSecondary);
-    for (UILabel *l in @[title,sub]) {l.numberOfLines=0;l.adjustsFontForContentSizeCategory=YES;}
-    UIStackView *labels=[[UIStackView alloc]initWithArrangedSubviews:@[title,sub]];labels.axis=UILayoutConstraintAxisVertical;labels.spacing=TIOSpace1/2;
-    [labels setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    UIView *pill=TIODesignStatusPill(status,word);
-    UIStackView *stack=[[UIStackView alloc]initWithArrangedSubviews:@[tile,labels,pill]];
-    stack.axis=stacked?UILayoutConstraintAxisVertical:UILayoutConstraintAxisHorizontal;
-    stack.alignment=stacked?UIStackViewAlignmentLeading:UIStackViewAlignmentCenter;stack.spacing=TIOSpace3+TIOSpace1/2;
-    [pill setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    stack.translatesAutoresizingMaskIntoConstraints=NO;[card addSubview:stack];
-    [NSLayoutConstraint activateConstraints:@[[stack.topAnchor constraintEqualToAnchor:card.topAnchor constant:TIOSpace4],[stack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-TIOSpace4],
-        [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:TIOSpace4],[stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-TIOSpace4],
-        [card.heightAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin]]];
-    // One element; the pill's word is part of the sentence.
-    card.isAccessibilityElement=YES;
-    card.accessibilityLabel=detail.length?[NSString stringWithFormat:@"%@, %@, %@",name,[NSString stringWithFormat:TIOText(@"hub.card.firmware"),detail],word]:[NSString stringWithFormat:@"%@, %@",name,word];
-    card.accessibilityTraits=UIAccessibilityTraitStaticText;card.accessibilityIdentifier=@"hub-glasses-card";
-    return card;
+// The download-only host keeps its one plain list on the root page: no tiles, no gear, no other page.
+static BOOL DownloadOnlyHub(void){return [TIOHostProfile() isEqual:@"ios1021-download"];}
+// What the (i) on the Turbo page used to show, without the build codes: Developer > Feature codes lists those now.
+static NSString *AboutBody(void){
+    NSMutableString *body=[TIOText(@"hub.info.body") mutableCopy];
+    for (NSString *infoKey in [[TIOStringTable() allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
+        if (![infoKey hasPrefix:@"hub.info.topic."]) continue;
+        NSString *details=TIOText(infoKey);
+        if ([infoKey isEqual:@"hub.info.topic.tools"]) details=[NSString stringWithFormat:details,TIOText(TIOKnowledgeEnabled()?@"hub.info.tools.active":@"hub.info.tools.inactive")];
+        [body appendFormat:@"\n\n%@",details];
+    }
+    return body;
 }
 
 @interface TIOPanel : UITableViewController
 @property(nonatomic) TIORequest *testRequest;
 @property(nonatomic,copy) NSString *page;
-@property(nonatomic) NSArray<NSDictionary *> *sections;
+@property(nonatomic) NSArray<NSDictionary *> *sections;   // the table's groups; Home's tiles are in the header instead
+@property(nonatomic) NSArray<NSDictionary *> *tileRows;
+@property(nonatomic) TIOHubTop *top;
+@property(nonatomic) BOOL tripRunning;
+- (void)openKey:(NSString *)key;
 @end
 
-// Status text is bounded by composed characters so a model name or diagnostic
-// cannot split an emoji or exceed the hub's per-language status budget.
-static NSString *TIOHubBoundStatus(NSString *value) {
-    if (![value isKindOfClass:NSString.class] || !value.length) return nil;
-    NSUInteger limit = [TIOUILanguage() hasPrefix:@"zh"] ? 20 : 40;
-    __block NSUInteger count=0, end=0, beforeLast=0;
-    [value enumerateSubstringsInRange:NSMakeRange(0,value.length)
-                             options:NSStringEnumerationByComposedCharacterSequences
-                          usingBlock:^(NSString *part, NSRange range, NSRange enclosing, BOOL *stop) {
-        if (count == limit) { *stop=YES; return; }
-        beforeLast=end; count++; end=NSMaxRange(range);
-    }];
-    if (end == value.length) return value;
-    // The ellipsis is part of the limit.
-    return [[value substringToIndex:beforeLast] stringByAppendingString:@"…"];
-}
-
 @implementation TIOPanel
-- (NSDictionary *)catalogRowForKey:(NSString *)key {
-    for (NSDictionary *row in TIOHubCatalogForProfile(TIOHostProfile())) if ([row[@"key"] isEqual:key]) return row;
-    return nil;
-}
-- (void)updateCard {
-    if (self.page.length) {self.tableView.tableHeaderView=nil;return;}
-    // No firmware line: the catalog's code for the OTA row is the bundled candidate (TMG7), not what the glasses run, and the
-    // glasses keep reporting their previous build identity until a flash has been done and read back.
+- (BOOL)home {return !self.page.length&&!DownloadOnlyHub();}
+// The card says only what is already in memory: whether the RayNeo app reported a device, the last lock QUERY, and the
+// last battery readout or charge limit reply. Showing it starts no read. It names no firmware: the glasses report only
+// their protocol family ("TMG6" from TMG6 to TMG20), not the build they run.
+- (TIOKitGlassesInfo *)glassesInfo {
+    TIOKitGlassesInfo *info=[TIOKitGlassesInfo new];info.name=TIOText(@"hub.card.name");
     BOOL seen=TIOProtocolDevice().length>0;
-    UIView *card=TIOHubStatusCard(TIOText(@"hub.card.name"),nil,
-        seen?TIODesignStatusOk:TIODesignStatusNeutral,TIOText(seen?@"hub.card.detected":@"hub.card.notDetected"),
-        UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory));
-    UIView *holder=[UIView new];card.translatesAutoresizingMaskIntoConstraints=NO;[holder addSubview:card];
-    [NSLayoutConstraint activateConstraints:@[[card.topAnchor constraintEqualToAnchor:holder.topAnchor constant:TIOSpace2],[card.bottomAnchor constraintEqualToAnchor:holder.bottomAnchor],
-        [card.leadingAnchor constraintEqualToAnchor:holder.layoutMarginsGuide.leadingAnchor],[card.trailingAnchor constraintEqualToAnchor:holder.layoutMarginsGuide.trailingAnchor]]];
-    holder.layoutMargins=UIEdgeInsetsMake(0,TIOSpace4,0,TIOSpace4);
-    self.tableView.tableHeaderView=holder;[self fitHeader];
+    info.status=seen?TIODesignStatusOk:TIODesignStatusNeutral;info.statusWord=TIOText(seen?@"hub.card.detected":@"hub.card.notDetected");
+    info.opens=self.home;
+    // The download-only host sends no addon frame and keeps the card it had: name and pill.
+    if (!seen||DownloadOnlyHub()) return info;
+    NSString *lock=TIOGlassesLockHubStatus();
+    if (lock.length) info.detail=[lock isEqual:TIOText(@"lock.state.off")]?TIOText(@"hub.card.lockOff"):lock;
+    NSInteger left=TIOKitNoBattery,right=TIOKitNoBattery;NSString *line=nil;
+    TIOBatteryCachedState(&left,&right,&line);
+    info.leftPercent=left>=0?left:TIOKitNoBattery;info.rightPercent=right>=0?right:TIOKitNoBattery;info.statusLine=line;
+    return info;
+}
+// A tile shows a state only when one is known and cheap: the focus timer's time, a running trip. Never a description.
+- (NSArray<TIOKitTile *> *)tiles {
+    NSMutableArray<TIOKitTile *> *tiles=[NSMutableArray new];__weak typeof(self) weak=self;self.tripRunning=NO;
+    for (NSDictionary *row in self.tileRows) {
+        NSString *key=row[@"key"],*state=nil;BOOL live=NO;
+        if ([key isEqual:@"focus"]) {NSDictionary *facts=[self factsForKey:key];state=TIOHubValue(key,facts);live=[facts[@"focusRemaining"] doubleValue]>0;}
+#if TIO_MAPKIT_ENABLED
+        if ([key isEqual:@"navigation"]) live=self.tripRunning=TIONavigationService.existing.summary.running;
+#endif
+        TIOKitTile *tile=[TIOKitTile tileWithSymbol:row[@"icon"] section:[row[@"tint"] integerValue] title:row[@"title"] state:state live:live open:^{[weak openKey:key];}];
+        tile.identifier=[@"hub-" stringByAppendingString:key];[tiles addObject:tile];
+    }
+    return tiles;
+}
+// What TIOHubValue needs for one row, read from the phone's own settings and memory.
+- (NSDictionary *)factsForKey:(NSString *)key {
+    if ([key isEqual:@"language"]) return @{@"language":TIOUILanguageOverride()?:@"auto"};
+    if ([key isEqual:@"glassesLanguage"]) return @{@"glassesLanguage":TIOLanguageFlagStatus()?:@{}};
+    if ([key isEqual:@"languageStatus"]) return @{@"languageStatus":TIOLanguageFlagStatus()[@"state"]?:@""};
+    if ([key isEqual:@"mode"]) return @{@"mode":@([Prefs integerForKey:@"mode"])};
+    if ([key isEqual:@"api"]) return @{@"model":[Prefs stringForKey:@"model"]?:@""};
+    if ([key isEqual:@"search"]) return @{@"searchKey":@(ReadKey(@"https://api.search.tinyfish.ai").length>0),@"searchOn":@([Prefs boolForKey:@"tinyfishEnabled"])};
+    if ([key isEqual:@"knowledge"]) return TIOKnowledgeEnabled()?@{@"knowledgeAgent":TIOSelectedAgent()}:@{};
+    if ([key isEqual:@"aboutMe"]) return @{@"aboutMe":[Prefs stringForKey:@"aboutMe"]?:@""};
+    if ([key isEqual:@"ttsSpeed"]) return @{@"ttsSpeed":@(TIOVoiceTTSSpeedMultiplier(Prefs))};
+    if ([key isEqual:@"history"]) return @{@"history":@([Controller.history snapshot].count)};
+    if ([key isEqual:@"status"]) return @{@"hooks":@(HooksReady)};
+    if ([key isEqual:@"focus"]) {
+        NSUserDefaults *focus=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.focus"];
+        return @{@"focusRemaining":@([focus doubleForKey:@"end"]-NSDate.date.timeIntervalSince1970),@"focusMinutes":@([focus integerForKey:@"minutes"])};
+    }
+    NSString *text=nil;
+    if ([key isEqual:@"glassesLock"]) text=TIOGlassesLockHubStatus();
+    else if ([key isEqual:@"firmwareExport"]) text=TIOFirmwareExportHubStatus();
+    else if ([key isEqual:@"experimentalOTA"]) {
+        NSDictionary *snapshot=TIOOTAWizardSnapshot(@{@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},@"guard":TIOOTAGuardStatus()?:@{},@"prefs":NSUserDefaults.standardUserDefaults.dictionaryRepresentation?:@{}});
+        NSString *statusKey=TIOOTAWizardHubStatusKey(snapshot);
+        text=[statusKey isEqual:@"ota.hub.download"] ? [NSString stringWithFormat:TIOText(statusKey),TIOOTAFormatClock([snapshot[@"downloadSecondsLeft"] integerValue])] : TIOText(statusKey);
+    }
+#if TIO_WIRE_LOG
+    else if ([key isEqual:@"wireLog"]) text=TIOWireLogStatusLine();
+#endif
+#if TIO_APPLE_AI
+    else if ([key isEqual:@"appleAI"]) text=TIOAppleAIStatusLine();
+#endif
+    return text?@{@"text":text}:@{};
+}
+// Home and the Glasses page start with the status card; Home adds the running strips and the tiles under it.
+- (void)updateTop {
+    if (self.page.length&&![self.page isEqual:TIOHubPageGlasses]) {self.tableView.tableHeaderView=nil;self.top=nil;return;}
+    TIOKitGlassesInfo *info=[self glassesInfo];NSArray<TIOKitTile *> *tiles=self.home?[self tiles]:nil;
+    if (!self.top) {
+        self.top=[[TIOHubTop alloc]initWithInfo:info tiles:tiles];
+        [self.top.card addTarget:self action:@selector(openGlasses) forControlEvents:UIControlEventTouchUpInside];
+    } else {self.top.card.info=info;if(tiles)self.top.grid.tiles=tiles;}
+    self.tableView.tableHeaderView=self.top;[self fitHeader];
+}
+// Home: the gear opens Settings, and the close button stays (TIOHubNavigation adds it). The download-only host has no
+// Settings, so its root keeps the (i) with the same text.
+- (void)updateBar {
+    UINavigationItem *item=self.navigationItem;
+    if (self.home) {
+        UIBarButtonItem *gear=nil;for (UIBarButtonItem *b in item.rightBarButtonItems) if (b.tag==7923) gear=b;
+        if (!gear) {
+            gear=[[UIBarButtonItem alloc]initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(openSettings)];
+            gear.tag=7923;gear.accessibilityIdentifier=@"hub-settings";item.rightBarButtonItems=[(item.rightBarButtonItems?:@[]) arrayByAddingObject:gear];
+        }
+        gear.accessibilityLabel=TIOText(@"hub.page.settings");
+    } else if (!self.page.length) TIOAttachInfo(self,TIOText(@"hub.row.about"),AboutBody());
 }
 - (void)fitHeader {
     UIView *header=self.tableView.tableHeaderView;CGFloat width=self.tableView.bounds.size.width;
@@ -502,33 +536,16 @@ static NSString *TIOHubBoundStatus(NSString *value) {
     if (fabs(header.frame.size.height-size.height)>.5||fabs(header.frame.size.width-width)>.5) {header.frame=CGRectMake(0,0,width,size.height);self.tableView.tableHeaderView=header;}
 }
 - (void)viewDidLayoutSubviews {[super viewDidLayoutSubviews];[self fitHeader];}
-- (void)traitCollectionDidChange:(UITraitCollection *)previous {[super traitCollectionDidChange:previous];if(!self.page.length)[self updateCard];}
 - (void)refresh {
-    self.sections=TIOHubSectionsForProfile(self.page,TIOHostProfile());
+    NSString *profile=TIOHostProfile();NSMutableArray<NSDictionary *> *groups=[NSMutableArray new];NSArray<NSDictionary *> *tiles=@[];
+    for (NSDictionary *group in TIOHubSectionsForProfile(self.page,profile)) {if ([group[@"group"] integerValue]==TIOHubGroupTiles) tiles=group[@"rows"];else [groups addObject:group];}
+    self.sections=groups;self.tileRows=tiles;
     // The Glasses lock row is always shown (device feedback 5: hiding it on a stale or refused caps sample lost Unlock
-    // exactly while locked); its page explains when the glasses are missing or lack the lock. Only a hub that has the
-    // row asks for the capability bits (never the download-only host).
-    if ([[self.sections valueForKeyPath:@"@unionOfArrays.rows.key"] containsObject:@"glassesLock"]) TIOGlassesLockHubRefresh();
-    self.title=self.page.length ? ([self catalogRowForKey:self.page][@"title"] ?: TIOText(@"hub.title")) : TIOText(@"hub.title");
-    if (!self.page.length) {
-        NSMutableString *body=[TIOText(@"hub.info.body") mutableCopy];
-        for (NSString *infoKey in [[TIOStringTable() allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
-            if (![infoKey hasPrefix:@"hub.info.topic."]) continue;
-            NSString *details=TIOText(infoKey);
-            if ([infoKey isEqual:@"hub.info.topic.tools"]) {
-                NSString *state=TIOText(TIOKnowledgeEnabled()?@"hub.info.tools.active":@"hub.info.tools.inactive");
-                details=[NSString stringWithFormat:details,state];
-            }
-            [body appendFormat:@"\n\n%@",details];
-        }
-        [body appendFormat:@"\n\n%@: \n",TIOText(@"hub.info.codes")];
-        for (NSDictionary *row in TIOHubCatalogForProfile(TIOHostProfile())) {
-            NSString *code=row[@"code"];
-            if (code.length) [body appendFormat:@"%@ — %@\n",row[@"title"],code];
-        }
-        TIOAttachInfo(self,TIOText(@"hub.info.title"),body);
-    }
-    [self updateCard];
+    // exactly while locked); its page explains when the glasses are missing or lack the lock. Only a page that has the
+    // row asks for the capability bits: the Glasses page, never Home and never the download-only host.
+    if ([[groups valueForKeyPath:@"@unionOfArrays.rows.key"] containsObject:@"glassesLock"]) TIOGlassesLockHubRefresh();
+    self.title=TIOHubPageTitle(self.page,profile);
+    [self updateBar];[self updateTop];
     [self.tableView reloadData];
 }
 - (void)viewDidLoad {
@@ -537,133 +554,52 @@ static NSString *TIOHubBoundStatus(NSString *value) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(cancelPanelTest) name:@"TIOResearchClosed" object:nil];
     for (NSString *name in @[@"TIOHubReload",TIOUILanguageDidChangeNotification,UIApplicationDidBecomeActiveNotification,TIOProtocolDeviceDidChangeNotification])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:name object:nil];
+    // The glasses confirm a language about two seconds after a choice or a return to the app; the rows that show it
+    // follow without a -refresh (which would ask the Glasses page's lock bits again).
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(languageFlagChanged) name:TIOLanguageFlagDidChangeNotification object:nil];
 #if TIO_MAPKIT_ENABLED
-    // A running trip shows in the Navigation row. Not -refresh: it would also ask the glasses for their lock bits.
+    // A running trip shows on Home's Navigation tile. Not -refresh: on the Glasses page it would also ask for the lock bits.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(navigationChanged) name:TIONavigationServiceDidChangeNotification object:nil];
 #endif
     [self refresh];
 }
 #if TIO_MAPKIT_ENABLED
-// The service posts up to once a second during a trip, while the row's text changes about once a minute. Reload only a
-// shown Navigation row whose text differs, so the other cells (a switch being dragged, VoiceOver's focus) stay as they are.
+// The service posts up to once a second during a trip; the tiles are built again only when a trip starts or ends, so a
+// tile being pressed or VoiceOver's focus stays where it is.
 - (void)navigationChanged {
-    NSString *status=[self statusForKey:@"navigation"]?:@"";NSMutableArray<NSIndexPath *> *stale=[NSMutableArray new];
-    for (NSIndexPath *ip in self.tableView.indexPathsForVisibleRows)
-        if ([self.sections[ip.section][@"rows"][ip.row][@"key"] isEqual:@"navigation"] && ![([self.tableView cellForRowAtIndexPath:ip].detailTextLabel.text?:@"") isEqual:status]) [stale addObject:ip];
-    if (stale.count) [self.tableView reloadRowsAtIndexPaths:stale withRowAnimation:UITableViewRowAnimationNone];
+    if (!self.top.grid||TIONavigationService.existing.summary.running==self.tripRunning) return;
+    self.top.grid.tiles=[self tiles];[self fitHeader];
 }
 #endif
+- (void)languageFlagChanged {
+    NSMutableArray<NSIndexPath *> *paths=[NSMutableArray new];
+    [self.sections enumerateObjectsUsingBlock:^(NSDictionary *group,NSUInteger section,BOOL *stop){
+        [group[@"rows"] enumerateObjectsUsingBlock:^(NSDictionary *row,NSUInteger index,BOOL *inner){
+            if ([@[@"glassesLanguage",@"languageStatus"] containsObject:row[@"key"]]) [paths addObject:[NSIndexPath indexPathForRow:(NSInteger)index inSection:(NSInteger)section]];
+        }];
+    }];
+    if (paths.count) [self.tableView reloadRowsAtIndexPaths:paths withRowAnimation:UITableViewRowAnimationNone];
+}
 - (void)viewWillAppear:(BOOL)animated {[super viewWillAppear:animated];[self refresh];}
 - (void)cancelPanelTest {[_testRequest cancel];_testRequest=nil;}
 - (void)dealloc {[NSNotificationCenter.defaultCenter removeObserver:self];[_testRequest cancel];}
 - (void)close {[_testRequest cancel];[self dismissViewControllerAnimated:YES completion:nil];}
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {return self.sections.count;}
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    NSDictionary *group=self.sections[section];
-    if (!self.page.length && [group[@"section"] integerValue]==TIOHubSectionDeveloper && ![Prefs boolForKey:@"hubDeveloperExpanded"]) return 0;
-    return [group[@"rows"] count];
-}
-- (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
-    NSDictionary *group=self.sections[section];
-    if (self.page.length || [group[@"section"] integerValue]!=TIOHubSectionDeveloper) return nil;
-    __weak typeof(self) weak=self;
-    return TIOFoldHeader(group[@"title"],[Prefs boolForKey:@"hubDeveloperExpanded"],^{
-        [Prefs setBool:![Prefs boolForKey:@"hubDeveloperExpanded"] forKey:@"hubDeveloperExpanded"];
-        [weak.tableView reloadSections:[NSIndexSet indexSetWithIndex:section]
-                     withRowAnimation:UIAccessibilityIsReduceMotionEnabled()?UITableViewRowAnimationNone:UITableViewRowAnimationFade];
-    });
-}
-- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
-    if (self.page.length || [self.sections[section][@"section"] integerValue]!=TIOHubSectionDeveloper) return UITableViewAutomaticDimension;
-    UIView *fold=[self tableView:tableView viewForHeaderInSection:section];
-    CGSize size=[fold systemLayoutSizeFittingSize:CGSizeMake(tableView.bounds.size.width,UILayoutFittingCompressedSize.height) withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
-    return MAX(TIOHitMin,ceil(size.height));
-}
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    NSDictionary *group=self.sections[section];
-    return !self.page.length && [group[@"section"] integerValue]==TIOHubSectionDeveloper ? nil : group[@"title"];
-}
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    NSDictionary *group=self.sections[section];
-    return !self.page.length && [group[@"section"] integerValue]==TIOHubSectionDeveloper && [Prefs boolForKey:@"hubDeveloperExpanded"] ? TIOText(@"hub.developer.footer") : nil;
-}
-- (NSString *)statusForKey:(NSString *)key {
-    NSString *status=nil;
-    if ([key isEqual:@"language"]) {
-        NSString *code=TIOUILanguageOverride();
-        status=TIOText([@"hub.status.language." stringByAppendingString:[@[@"auto",@"en",@"zh"] containsObject:code]?code:@"auto"]);
-    } else if ([key isEqual:@"languageStatus"]) status=TIOLanguageFlagStatus()[@"state"];
-    else if ([key isEqual:@"glassesLock"]) status=TIOGlassesLockHubStatus();
-    else if ([key isEqual:@"mode"]) {
-        NSInteger mode=[Prefs integerForKey:@"mode"];
-        NSString *kind=mode==1?@"test":mode==2?@"custom":@"official"; // WP7 adds mode 3.
-#if TIO_APPLE_AI
-        if(mode==3)kind=@"apple";
-#endif
-        status=TIOText([@"hub.status.mode." stringByAppendingString:kind]);
-    }
-#if TIO_APPLE_AI
-    else if ([key isEqual:@"appleAI"]) status=TIOAppleAIStatusLine();
-#endif
-#if TIO_WIRE_LOG
-    else if ([key isEqual:@"wireLog"]) status=TIOWireLogStatusLine();
-#endif
-    else if ([key isEqual:@"api"]) status=[Prefs stringForKey:@"model"]?:TIOText(@"hub.status.api.unset");
-    else if ([key isEqual:@"tts"]) status=TIOText(TTSOn()?@"hub.status.tts.on":@"hub.status.tts.off");
-    else if ([key isEqual:@"ttsSpeed"]) status=TIOText(@"hub.status.ttsSpeed");
-    else if ([key isEqual:@"search"]) status=TIOText(ReadKey(@"https://api.search.tinyfish.ai").length?@"hub.status.search.ready":@"hub.status.search.nokey");
-    else if ([key isEqual:@"knowledge"]) status=TIOText([TIOSelectedAgent() isEqual:@"Codex"]?@"hub.status.knowledge.codex":@"hub.status.knowledge.none");
-    else if ([key isEqual:@"assistantMore"]) status=TIOText(@"hub.status.more");
-    else if ([key isEqual:@"exit"]) status=VoiceExitReady?nil:TIOText(@"hub.status.exit.unavailable");
-    else if ([key isEqual:@"history"]) {NSString *format=TIOText(@"hub.status.history");status=[NSString stringWithFormat:format,(unsigned long)[Controller.history snapshot].count];}
-    else if ([key isEqual:@"tools"]) status=TIOText(@"hub.status.tools");
-#if TIO_MAPKIT_ENABLED
-    else if ([key isEqual:@"navigation"]) {TIONavigationSummary *trip=TIONavigationService.existing.summary;status=trip.running?trip.shortText:TIOText(@"hub.status.navigation");}
-#else
-    else if ([key isEqual:@"navigation"]) status=TIOText(@"hub.status.navigation");
-#endif
-    else if ([key isEqual:@"focus"]) {
-        NSUserDefaults *focus=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.focus"];
-        NSTimeInterval remaining=[focus doubleForKey:@"end"]-NSDate.date.timeIntervalSince1970;
-        if (remaining>0) {NSString *format=TIOText(@"hub.status.focus.running");status=[NSString stringWithFormat:format,TIOOTAFormatClock((NSInteger)ceil(remaining))];}
-        else {NSString *format=TIOText(@"hub.status.focus.idle");status=[NSString stringWithFormat:format,(long)MAX(1,[focus integerForKey:@"minutes"]?:25)];}
-    } else if ([key isEqual:@"recordings"]) status=TIOText(@"hub.status.recordings");
-    else if ([key isEqual:@"lifelog"] || [key isEqual:@"capture"]) status=TIOText([Prefs boolForKey:@"captureFinalText"]?@"hub.status.lifelog.on":@"hub.status.lifelog.off");
-    else if ([key isEqual:@"status"]) status=TIOText(HooksReady?@"hub.status.status.ok":@"hub.status.status.off");
-    else if ([key isEqual:@"firmwareExport"]) status=TIOFirmwareExportHubStatus();
-    else if ([key isEqual:@"experimentalOTA"]) {
-        NSDictionary *snapshot=TIOOTAWizardSnapshot(@{@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},@"guard":TIOOTAGuardStatus()?:@{},@"prefs":NSUserDefaults.standardUserDefaults.dictionaryRepresentation?:@{}});
-        NSString *statusKey=TIOOTAWizardHubStatusKey(snapshot);
-        status=[statusKey isEqual:@"ota.hub.download"] ? [NSString stringWithFormat:TIOText(statusKey),TIOOTAFormatClock([snapshot[@"downloadSecondsLeft"] integerValue])] : TIOText(statusKey);
-    } else if ([key isEqual:@"aboutMe"]) status=[Prefs stringForKey:@"aboutMe"];
-    return TIOHubBoundStatus(status);
-}
-- (UIView *)accessoryForKey:(NSString *)key {
-    NSString *pref=nil;SEL action=NULL;BOOL enabled=YES;
-    if ([key isEqual:@"tts"]) {pref=@"ttsEnabled";action=@selector(ttsToggle:);}
-    else if ([key isEqual:@"thinking"]) {pref=@"deepseekDisableThinking";action=@selector(thinking:);}
-    else if ([key isEqual:@"exit"]) {pref=@"voiceExitCommands";action=@selector(voiceExit:);enabled=VoiceExitReady;}
-    else if ([key isEqual:@"search"]) {pref=@"tinyfishEnabled";action=@selector(searchToggle:);}
-    else if ([key isEqual:@"capture"]) {pref=@"captureFinalText";action=@selector(capture:);}
-    if (pref) {UISwitch *control=[UISwitch new];control.on=[Prefs boolForKey:pref];control.enabled=enabled;[control addTarget:self action:action forControlEvents:UIControlEventValueChanged];return control;}
-    if ([key isEqual:@"ttsSpeed"]) return TIODesignValueAccessory([NSString stringWithFormat:@"%.3g×",TIOVoiceTTSSpeedMultiplier(Prefs)]);
-    if ([key isEqual:@"agent"]) {__weak typeof(self) weak=self;return TIOAgentPicker(^{[weak.tableView reloadData];});}
-    if ([key isEqual:@"ttsTest"]) {
-        UIButton *button=[UIButton buttonWithType:UIButtonTypeSystem];[button setTitle:TIOText(@"播放") forState:UIControlStateNormal];button.accessibilityIdentifier=@"research-tts-play-button";button.frame=CGRectMake(0,0,58,TIOHitMin);
-        [button addTarget:self action:@selector(testTTS) forControlEvents:UIControlEventTouchUpInside];return button;
-    }
-    return nil;
-}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {return [self.sections[section][@"rows"] count];}
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {NSString *title=self.sections[section][@"title"];return title.length?title:nil;}
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {NSString *footer=self.sections[section][@"footer"];return footer.length?footer:nil;}
+// Rows: title left and the current state right. A switch for an on/off setting, an accent command for a test or an
+// export, a greyed row with the reason when it cannot work here; no icons and nothing under the title.
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)ip {
-    NSDictionary *row=self.sections[ip.section][@"rows"][ip.row];NSString *key=row[@"key"];
-    UITableViewCell *cell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    cell.textLabel.text=row[@"title"];cell.detailTextLabel.text=[self statusForKey:key];
-    cell.imageView.image=TIOHubIcon(row[@"icon"],[row[@"section"] integerValue]);
-    cell.accessoryView=[self accessoryForKey:key];
-    // Toggle rows read as one element: "Read answers aloud, switch, on".
-    if ([cell.accessoryView isKindOfClass:UISwitch.class]) cell.accessoryView.accessibilityLabel=row[@"title"];
-    if ([key isEqual:@"ttsSpeed"]) {cell.accessibilityValue=[NSString stringWithFormat:@"%.3g×",TIOVoiceTTSSpeedMultiplier(Prefs)];cell.accessibilityTraits|=UIAccessibilityTraitButton;}
-    if (!cell.accessoryView && ![@[@"status",@"prompt",@"tools",@"ttsTest"] containsObject:key]) cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+    NSDictionary *row=self.sections[ip.section][@"rows"][ip.row];NSString *key=row[@"key"],*title=row[@"title"];
+    UITableViewCell *cell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    NSDictionary<NSString *,NSArray<NSString *> *> *toggles=@{@"tts":@[@"ttsEnabled",NSStringFromSelector(@selector(ttsToggle:))],@"thinking":@[@"deepseekDisableThinking",NSStringFromSelector(@selector(thinking:))],
+        @"exit":@[@"voiceExitCommands",NSStringFromSelector(@selector(voiceExit:))],@"capture":@[@"captureFinalText",NSStringFromSelector(@selector(capture:))]};
+    NSArray<NSString *> *toggle=toggles[key];
+    if ([key isEqual:@"exit"]&&!VoiceExitReady) TIOKitUnavailableRow(cell,title,TIOHubValue(key,@{}));
+    else if (toggle) {UISwitch *control=TIOKitSwitchRow(cell,title,[Prefs boolForKey:toggle[0]],^(BOOL on){});[control addTarget:self action:NSSelectorFromString(toggle[1]) forControlEvents:UIControlEventValueChanged];}
+    else if ([@[@"apiTest",@"searchTest",@"ttsTest",@"archive"] containsObject:key]) TIOKitActionRow(cell,title);
+    else TIOKitValueRow(cell,title,TIOHubValue(key,[self factsForKey:key]));
     cell.accessibilityIdentifier=[@"hub-" stringByAppendingString:key];
     return cell;
 }
@@ -683,7 +619,6 @@ static NSString *TIOHubBoundStatus(NSString *value) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,8*NSEC_PER_SEC),dispatch_get_main_queue(),^{[Prefs setObject:VoiceTTS.status?:@"" forKey:@"ttsTestDiagnostic"];[weak.tableView reloadData];});
 }
 - (void)voiceExit:(UISwitch *)sender {[Prefs setBool:sender.on forKey:@"voiceExitCommands"];}
-- (void)searchToggle:(UISwitch *)sender {if(sender.on&&!ReadKey(@"https://api.search.tinyfish.ai").length){sender.on=NO;Alert(TIOText(@"请先配置"),TIOText(@"需要你自己的 TinyFish API Key。"));return;}[Prefs setBool:sender.on forKey:@"tinyfishEnabled"];[Controller cancel];}
 - (void)configureAboutMe {
     UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"hub.row.aboutMe") message:TIOText(@"hub.alert.aboutMe.message") preferredStyle:UIAlertControllerStyleAlert];
     [a addTextFieldWithConfigurationHandler:^(UITextField *f){f.text=[Prefs stringForKey:@"aboutMe"];f.placeholder=TIOText(@"hub.aboutMe.placeholder");}];
@@ -693,11 +628,14 @@ static NSString *TIOHubBoundStatus(NSString *value) {
     [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.clear") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action){[Prefs removeObjectForKey:@"aboutMe"];TIOSetUserProfile(nil);[self.tableView reloadData];}]];
     [self presentViewController:a animated:YES completion:nil];
 }
+// Web search is a value row now (On, Off or Needs a key), so the switch it had moved here: while search is on, the
+// alert can turn it off and keep the key.
 - (void)configureSearch {
     UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"TinyFish 搜索配置") message:TIOText(@"hub.alert.search.message") preferredStyle:UIAlertControllerStyleAlert];
     [a addTextFieldWithConfigurationHandler:^(UITextField *f){f.placeholder=TIOText(@"TinyFish API Key（不回显）");f.secureTextEntry=YES;f.autocapitalizationType=UITextAutocapitalizationTypeNone;f.autocorrectionType=UITextAutocorrectionTypeNo;}];
     [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
     [a addAction:[UIAlertAction actionWithTitle:TIOText(@"保存并启用") style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){NSString *key=a.textFields[0].text?:@"";a.textFields[0].text=@"";if((key.length&&(![key hasPrefix:@"sk-tinyfish-"]||[key rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location!=NSNotFound||!StoreKey(@"https://api.search.tinyfish.ai",key)))||(!key.length&&!ReadKey(@"https://api.search.tinyfish.ai").length)){Alert(TIOText(@"未保存"),TIOText(@"Key 格式或钥匙串写入失败。"));return;}[Controller cancel];[Prefs setBool:YES forKey:@"tinyfishEnabled"];[self.tableView reloadData];}]];
+    if ([Prefs boolForKey:@"tinyfishEnabled"]) [a addAction:[UIAlertAction actionWithTitle:TIOText(@"hub.search.off") style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){[Prefs setBool:NO forKey:@"tinyfishEnabled"];[Controller cancel];[self.tableView reloadData];}]];
     [a addAction:[UIAlertAction actionWithTitle:TIOText(@"移除本机搜索 Key") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x){[Controller cancel];[Prefs setBool:NO forKey:@"tinyfishEnabled"];BOOL ok=StoreKey(@"https://api.search.tinyfish.ai",@"");[self.tableView reloadData];if(!ok)Alert(TIOText(@"未移除"),TIOText(@"钥匙串删除失败；搜索已关闭。"));}]];[self presentViewController:a animated:YES completion:nil];
 }
 - (void)testSearch {
@@ -721,12 +659,16 @@ static NSString *TIOHubBoundStatus(NSString *value) {
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)ip {
-    NSDictionary *row=self.sections[ip.section][@"rows"][ip.row];NSString *key=row[@"key"];
+    NSDictionary *row=self.sections[ip.section][@"rows"][ip.row];
     [tableView deselectRowAtIndexPath:ip animated:YES];
-    if ([TIOHubSectionsForProfile(key,TIOHostProfile()) count]) {TIOPanel *child=[[TIOPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];child.page=key;[self.navigationController pushViewController:child animated:YES];return;}
-    [self openKey:key];
+    [self openKey:row[@"key"]];
 }
+- (void)openPage:(NSString *)page {TIOPanel *child=[[TIOPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];child.page=page;[self.navigationController pushViewController:child animated:YES];}
+- (void)openGlasses {[self openPage:TIOHubPageGlasses];}
+- (void)openSettings {[self openPage:TIOHubPageSettings];}
 - (void)openKey:(NSString *)key {
+    // A row whose key names a page opens that page (Developer, Lifelog).
+    if ([TIOHubSectionsForProfile(key,TIOHostProfile()) count]) {[self openPage:key];return;}
 #if TIO_APPLE_AI
     if([key isEqual:@"appleAI"]){[self.navigationController pushViewController:TIOAppleAIController() animated:YES];return;}
 #endif
@@ -748,7 +690,9 @@ static NSString *TIOHubBoundStatus(NSString *value) {
     else if ([key isEqual:@"dashboardEditor"]) {
         TCEAIConfigure(^NSDictionary *{NSString *e=[Prefs stringForKey:@"endpoint"]?:@"";return @{@"endpoint":e,@"model":[Prefs stringForKey:@"model"]?:@"",@"key":ReadKey(e)?:@"",@"disableThinking":@([Prefs boolForKey:@"deepseekDisableThinking"])};});
         screen=TCEEditorController();
-    } else if ([key isEqual:@"language"]) {
+    } else if ([key isEqual:@"language"] || [key isEqual:@"glassesLanguage"]) {
+        // One setting: the phone's language also decides what the glasses are told (LanguageFlagRuntime.m), so both rows
+        // open the same choice.
         NSArray *values=@[@"auto",@"en",@"zh"];
         NSUInteger found=[values indexOfObject:TIOUILanguageOverride()];NSInteger selected=found==NSNotFound?0:(NSInteger)found;
         TIOChoose(self,TIOText(@"hub.row.language"),nil,@[TIOText(@"hub.language.auto"),TIOText(@"hub.language.en"),TIOText(@"hub.language.zh")],selected,nil,^(NSInteger index){
@@ -762,6 +706,8 @@ static NSString *TIOHubBoundStatus(NSString *value) {
     } else if ([key isEqual:@"knowledge"]) {TIOOpenKnowledge(self);return;}
     else if ([key isEqual:@"music"]) screen=TMMusicController();
     else if ([key isEqual:@"localTranslation"]) {TIOOpenLocalTranslation(self);return;}
+    else if ([key isEqual:@"about"]) screen=TIOHubTextController(TIOText(@"hub.row.about"),AboutBody());
+    else if ([key isEqual:@"featureCodes"]) screen=TIOHubCodesController(TIOText(@"hub.row.featureCodes"),TIOHubCatalogForProfile(TIOHostProfile()));
     else if ([key isEqual:@"diagnosticsRuntime"]) screen=TDDiagnosticsController();
     else if ([key isEqual:@"glassesLog"]) screen=TIOGlassesLogController();
     else if ([key isEqual:@"sensorLog"]) screen=TIOSyslogPullController();
@@ -786,7 +732,7 @@ static NSString *TIOHubBoundStatus(NSString *value) {
         NSDictionary *diagnostics=@{@"ui":TIOLanguageDiagnostics(),@"glasses":TIOLanguageFlagStatus()};
         NSData *data=[NSJSONSerialization dataWithJSONObject:diagnostics options:NSJSONWritingPrettyPrinted error:nil];
         TIONotice(self,TIOText(@"hub.row.languageStatus"),[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]?:@"{}");return;
-    } else if ([@[@"tts",@"ttsSpeed",@"thinking",@"exit",@"capture",@"agent"] containsObject:key]) return;
+    } else if ([@[@"tts",@"thinking",@"exit",@"capture"] containsObject:key]) return;
     else if ([@[@"recordings",@"summary",@"lifelogText",@"lifelogAudio"] containsObject:key]) {
         NSUInteger index=[@[@"recordings",@"summary",@"lifelogText",@"lifelogAudio"] indexOfObject:key];
         Class cls=NSClassFromString(@[@"TIORecordingExportsPanel",@"TIORecordingTextPanel",@"TIOLifelogExportsPanel",@"TIOAlwaysOnAudioPanel"][index]);
@@ -826,7 +772,7 @@ static NSString *TIOHubBoundStatus(NSString *value) {
 #if TIO_UI_PREVIEW
 UIViewController *TIOCreateTurboPreview(void){
     Prefs=[[NSUserDefaults alloc]initWithSuiteName:@"io.turboio.research.preview"];
-    [Prefs registerDefaults:@{@"appleFallback":@YES,@"mode":@0,@"voiceExitCommands":@YES,@"ttsEnabled":@YES,@"hubDeveloperExpanded":@NO}];
+    [Prefs registerDefaults:@{@"appleFallback":@YES,@"mode":@0,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
     TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);
     VoiceTTS=[TIOVoiceTTS new];VoiceTTS.fallbackLanguage=AddonUILanguage();VoiceTTS.willBeginTurn=^{TMMusicPauseForVoice();};
     Controller=[TIOController new];Diagnostic=TIOText(@"界面预览：未连接眼镜，未加载官方通信库");
@@ -834,6 +780,19 @@ UIViewController *TIOCreateTurboPreview(void){
     Archive=[[TIOTranscriptArchive alloc]initWithDirectory:[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"ResearchPreview"]]];
     TIOPanel *root=[[TIOPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];root.page=@"";
     return TIOCreateTurboHub(root);
+}
+// Opens a page (glasses, settings, developer, lifelog) or a row's screen from Home the way a user gets there: each page on
+// the way is pushed, then the row is opened on its own page. NO when this host has no such page or row.
+BOOL TIOPreviewOpenHub(UINavigationController *hub,NSString *key){
+    NSString *profile=TIOHostProfile();TIOPanel *panel=(TIOPanel *)hub.viewControllers.firstObject;
+    NSString *page=TIOHubSectionsForProfile(key,profile).count?key:TIOHubPageOfKey(key,profile);
+    NSArray<NSString *> *path=page?TIOHubPathToPage(page,profile):nil;
+    if (!path||![panel isKindOfClass:TIOPanel.class]) return NO;
+    for (NSString *step in [path subarrayWithRange:NSMakeRange(1,path.count-1)]) {
+        TIOPanel *child=[[TIOPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];child.page=step;[hub pushViewController:child animated:NO];panel=child;
+    }
+    if (![page isEqual:key]) [panel openKey:key];
+    return YES;
 }
 #endif
 
@@ -918,7 +877,7 @@ __attribute__((constructor)) static void Load(void) {
             if(!downloadOnly)TIOGlassesLockStart();
             if(!downloadOnly)TIOChargeLimitStart();
             if(![Prefs boolForKey:@"ttsCloudRemoved"]){BOOL removed=StoreKey(@"",@"");[Prefs removeObjectForKey:@"ttsEngine"];if(removed)[Prefs setBool:YES forKey:@"ttsCloudRemoved"];} // ttsCloudRemoved: cleanup of the deleted Alibaba TTS Keychain item (account "") and engine pref; retry failed deletion next launch
-            [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES,@"hubDeveloperExpanded":@NO}];
+            [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
             TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);
             Controller=[TIOController new];
             ImportPrivateBootstrap();

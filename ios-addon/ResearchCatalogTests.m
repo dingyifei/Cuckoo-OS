@@ -8,22 +8,6 @@ static NSDictionary *RowForKey(NSArray<NSDictionary *> *catalog, NSString *key) 
     return nil;
 }
 
-static void CheckSectionOrder(NSArray<NSDictionary *> *sections, NSString *parent) {
-    NSInteger previous = -1;
-    for (NSDictionary *group in sections) {
-        NSInteger section = [group[@"section"] integerValue];
-        assert(section >= TIOHubSectionGlasses && section <= TIOHubSectionDeveloper);
-        assert(section > previous);
-        assert([group[@"title"] isEqualToString:TIOHubSectionTitle(section)]);
-        assert([group[@"rows"] count] > 0);
-        for (NSDictionary *row in group[@"rows"]) {
-            assert([row[@"section"] integerValue] == section);
-            assert([row[@"parent"] isEqualToString:parent]);
-        }
-        previous = section;
-    }
-}
-
 static void CheckTitles(NSArray<NSDictionary *> *catalog, NSUInteger maxLength) {
     NSRegularExpression *code = [NSRegularExpression regularExpressionWithPattern:@"[A-Z]{2,}[0-9]" options:0 error:NULL];
     for (NSDictionary *row in catalog) {
@@ -40,121 +24,290 @@ static void CheckTitles(NSArray<NSDictionary *> *catalog, NSUInteger maxLength) 
     }
 }
 
+// The pages of the full catalog and their groups, in order: page -> @[@[group, @[keys]], ...]. firmwareExport is in
+// Developer > Tools on the full host only.
+static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
+    NSMutableArray *tiles = [NSMutableArray new];
+#if TIO_MAPKIT_ENABLED
+    [tiles addObject:@"navigation"];
+#endif
+    [tiles addObjectsFromArray:@[@"camera",@"focus",@"music",@"localTranslation",@"recordings"]];
+    NSMutableArray *logs = [NSMutableArray new], *labs = [NSMutableArray new];
+#if TIO_WIRE_LOG
+    [logs addObject:@"wireLog"];
+#endif
+    [logs addObjectsFromArray:@[@"glassesLog",@"sensorLog"]];
+#if TIO_APPLE_AI
+    [labs addObject:@"appleAI"];
+#endif
+    [labs addObject:@"testBench"];
+#if TIO_IMAGE_RX_LAB && TIO_DISPLAY_PHONE
+    [labs addObject:@"displayPhone"];
+#endif
+#if TIO_IMAGE_RX_LAB
+    [labs addObjectsFromArray:@[@"imageRXLab",@"clenchLab"]];
+#endif
+    [labs addObjectsFromArray:@[@"dashboardCard",@"a2ui",@"subtitleHUD"]];
+    NSArray *tools = fullHost ? @[@"firmwareExport",@"featureCodes"] : @[@"featureCodes"];
+    return @{
+        @"": @[@[@(TIOHubGroupTiles), tiles], @[@(TIOHubGroupMore), @[@"summary",@"lifelog"]]],
+        @"lifelog": @[@[@(TIOHubGroupLifelog), @[@"lifelogText",@"lifelogAudio"]]],
+        @"glasses": @[@[@(TIOHubGroupFirmware), @[@"experimentalOTA"]],
+                      @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"glassesLanguage"]],
+                      @[@(TIOHubGroupProtect), @[@"glassesLock",@"glassesBattery"]]],
+        @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"thinking",@"search",@"knowledge",@"aboutMe"]],
+                       @[@(TIOHubGroupVoice), @[@"tts",@"ttsSpeed",@"exit"]],
+                       @[@(TIOHubGroupPrivacy), @[@"capture",@"history",@"archive"]],
+                       @[@(TIOHubGroupApp), @[@"language"]],
+                       @[@(TIOHubGroupAbout), @[@"about",@"developer"]]],
+        @"developer": @[@[@(TIOHubGroupLogs), logs],
+                        @[@(TIOHubGroupStatus), @[@"status",@"languageStatus",@"diagnosticsRuntime",@"tools",@"prompt"]],
+                        @[@(TIOHubGroupTests), @[@"apiTest",@"searchTest",@"ttsTest",@"todoTest"]],
+                        @[@(TIOHubGroupLabs), labs],
+                        @[@(TIOHubGroupTools), tools]],
+    };
+}
+static NSArray<NSString *> *PageOrder(void) {return @[@"", @"lifelog", @"glasses", @"settings", @"developer"];}
+
+// One page's groups exactly as expected: group, title, footer, row keys, and each row's page and group fields.
+static void CheckPage(NSString *page, NSString *profile, NSArray *expected) {
+    NSArray<NSDictionary *> *sections = TIOHubSectionsForProfile(page, profile);
+    assert(sections.count == expected.count);
+    for (NSUInteger i = 0; i < sections.count; i++) {
+        NSDictionary *group = sections[i];TIOHubGroup want = [expected[i][0] integerValue];
+        assert([group[@"group"] integerValue] == want);
+        assert([group[@"title"] isEqualToString:TIOHubGroupTitle(want)] && [group[@"footer"] isEqualToString:TIOHubGroupFooter(want)]);
+        assert([[group[@"rows"] valueForKey:@"key"] isEqual:expected[i][1]]);
+        for (NSDictionary *row in group[@"rows"]) assert([row[@"page"] isEqualToString:page] && [row[@"group"] integerValue] == want);
+    }
+}
+
+static void CheckFullStructure(NSString *profile, BOOL fullHost) {
+    NSDictionary<NSString *, NSArray *> *pages = ExpectedPages(fullHost);
+    NSArray<NSDictionary *> *catalog = TIOHubCatalogForProfile(profile);
+    NSMutableArray<NSString *> *order = [NSMutableArray new];
+    for (NSString *page in PageOrder()) {
+        CheckPage(page, profile, pages[page]);
+        for (NSArray *group in pages[page]) [order addObjectsFromArray:group[1]];
+    }
+    // The catalog is the pages in navigation order, each key once; no key is on a page not listed above.
+    assert([[catalog valueForKey:@"key"] isEqual:order]);
+    assert([NSSet setWithArray:order].count == order.count);
+    for (NSDictionary *row in catalog) {
+        assert([row[@"icon"] length] && [NSImage imageWithSystemSymbolName:row[@"icon"] accessibilityDescription:nil] != nil);
+        NSInteger tint = [row[@"tint"] integerValue];assert(tint >= 0 && tint <= 3);
+        assert(row[@"code"] != nil);
+        assert([TIOHubPageOfKey(row[@"key"], profile) isEqualToString:row[@"page"]]);
+        // A row that is not itself a page opens no page; every page is reachable from Home through pages.
+        BOOL isPage = [pages.allKeys containsObject:row[@"key"]];
+        assert((TIOHubSectionsForProfile(row[@"key"], profile).count > 0) == isPage);
+        NSArray *path = TIOHubPathToPage(row[@"page"], profile);
+        assert(path.count >= 1 && [path.firstObject isEqualToString:@""] && [path.lastObject isEqualToString:row[@"page"]]);
+    }
+    assert([TIOHubPathToPage(@"", profile) isEqual:@[@""]]);
+    assert([TIOHubPathToPage(@"glasses", profile) isEqual:(@[@"",@"glasses"])]);
+    assert([TIOHubPathToPage(@"settings", profile) isEqual:(@[@"",@"settings"])]);
+    assert([TIOHubPathToPage(@"developer", profile) isEqual:(@[@"",@"settings",@"developer"])]);
+    assert([TIOHubPathToPage(@"lifelog", profile) isEqual:(@[@"",@"lifelog"])]);
+    assert(TIOHubPathToPage(@"unknown", profile) == nil && TIOHubSectionsForProfile(@"unknown", profile).count == 0);
+    assert(TIOHubPageOfKey(@"unknown", profile) == nil);
+    // The firmware row's code is the bundled build's name; Feature codes lists it with the other codes.
+    NSRegularExpression *firmware = [NSRegularExpression regularExpressionWithPattern:@"^TMG[0-9]+$" options:0 error:NULL];
+    NSString *otaCode = RowForKey(catalog, @"experimentalOTA")[@"code"];
+    assert([firmware numberOfMatchesInString:otaCode options:0 range:NSMakeRange(0,otaCode.length)] == 1);
+    assert([RowForKey(catalog, @"camera")[@"code"] isEqualToString:@"TCM1"] && ![RowForKey(catalog, @"mode")[@"code"] length]);
+    // Only the Labs group has a footer; untitled groups are the tiles, the Lifelog page, Settings' last group.
+    for (TIOHubGroup group = TIOHubGroupTiles; group <= TIOHubGroupList; group++) {
+        BOOL untitled = group == TIOHubGroupTiles || group == TIOHubGroupLifelog || group == TIOHubGroupAbout || group == TIOHubGroupList;
+        assert((TIOHubGroupTitle(group).length == 0) == untitled);
+        assert((TIOHubGroupFooter(group).length > 0) == (group == TIOHubGroupLabs));
+    }
+}
+
+// Every key of the catalog before this structure, under the same build flags.
+static NSSet<NSString *> *OldKeys(BOOL fullHost) {
+    NSMutableSet *keys = [NSMutableSet setWithArray:@[@"experimentalOTA",@"camera",@"focus",@"menuLayout",@"glassesLock",@"glassesBattery",@"brightness",
+        @"developerApps",@"dashboardEditor",@"language",@"mode",@"api",@"tts",@"ttsSpeed",@"search",@"knowledge",@"assistantMore",@"agent",@"thinking",
+        @"exit",@"aboutMe",@"tools",@"prompt",@"history",@"music",@"localTranslation",@"recordings",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
+        @"capture",@"archive",@"status",@"diagnosticsRuntime",@"glassesLog",@"sensorLog",@"languageStatus",@"dashboardCard",@"testBench",@"a2ui",
+        @"apiTest",@"searchTest",@"todoTest",@"ttsTest",@"subtitleHUD"]];
+    if (fullHost) [keys addObject:@"firmwareExport"];
+#if TIO_MAPKIT_ENABLED
+    [keys addObject:@"navigation"];
+#endif
+#if TIO_APPLE_AI
+    [keys addObject:@"appleAI"];
+#endif
+#if TIO_WIRE_LOG
+    [keys addObject:@"wireLog"];
+#endif
+#if TIO_IMAGE_RX_LAB && TIO_DISPLAY_PHONE
+    [keys addObject:@"displayPhone"];
+#endif
+#if TIO_IMAGE_RX_LAB
+    [keys addObjectsFromArray:@[@"imageRXLab",@"clenchLab"]];
+#endif
+    return keys;
+}
+
+// Nothing disappears but the three entries removed on purpose: brightness (the Display page has no control),
+// assistantMore (the More settings page, whose rows moved to Settings and Developer) and agent (the same picker is on the
+// Knowledge page). The new rows are the four added on purpose.
+static void CheckAccounting(NSString *profile, BOOL fullHost) {
+    NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent"]];
+    NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes"]];
+    NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
+    NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
+    assert([now isEqualToSet:want]);
+    for (NSString *key in OldKeys(fullHost)) assert([now containsObject:key] || [removed containsObject:key]);
+    for (NSString *key in removed) assert(![now containsObject:key]);
+}
+
+static void CheckDownloadOnly(void) {
+    // Unchanged from before: the export and the language row, and the passive wire log in a wire log build, as one
+    // plain list on the root page; no TMG wizard, no feature row and no other page.
+    NSString *profile = @"ios1021-download";
+    NSArray<NSDictionary *> *download = TIOHubCatalogForProfile(profile);
+#if TIO_WIRE_LOG
+    NSArray *keys = @[@"firmwareExport",@"language",@"wireLog"];
+#else
+    NSArray *keys = @[@"firmwareExport",@"language"];
+#endif
+    assert([[download valueForKey:@"key"] isEqual:keys]);
+    CheckPage(@"", profile, @[@[@(TIOHubGroupList), keys]]);
+    assert([TIOHubSectionsForProfile(@"", profile).firstObject[@"title"] isEqualToString:@""]);
+    for (NSString *page in @[@"lifelog",@"glasses",@"settings",@"developer",@"assistantMore"]) {
+        assert(TIOHubSectionsForProfile(page, profile).count == 0 && TIOHubPathToPage(page, profile) == nil);
+    }
+    assert(!RowForKey(download, @"experimentalOTA") && !RowForKey(download, @"mode") && !RowForKey(download, @"glassesLanguage"));
+    NSDictionary *exportRow = RowForKey(download, @"firmwareExport");
+    assert(![exportRow[@"code"] length] && [NSImage imageWithSystemSymbolName:exportRow[@"icon"] accessibilityDescription:nil] != nil);
+    assert([TIOHubPathToPage(@"", profile) isEqual:@[@""]] && [TIOHubPageOfKey(@"language", profile) isEqualToString:@""]);
+    CheckTitles(download, 28);
+}
+
+// Every value is a state in a few words, never a description: no sentence, no list.
+static void CheckState(NSString *value) {
+    assert(value.length > 0);
+    assert([value componentsSeparatedByString:@" "].count <= 4);
+    assert(![value hasSuffix:@"."] && ![value hasSuffix:@"。"] && [value rangeOfString:@","].location == NSNotFound && [value rangeOfString:@"，"].location == NSNotFound);
+}
+static void Expect(NSString *key, NSDictionary *facts, NSString *want) {
+    NSString *value = TIOHubValue(key, facts);
+    if (!want) {assert(value == nil);return;}
+    assert([value isEqualToString:want]);CheckState(value);
+}
+
+static void CheckValues(BOOL chinese) {
+    TIOSetUILanguageOverride(chinese ? @"zh" : @"en");
+    NSString *(^w)(NSString *, NSString *) = ^NSString *(NSString *en, NSString *zh) {return chinese ? zh : en;};
+    Expect(@"language", @{@"language":@"auto"}, w(@"Automatic", @"自动"));
+    Expect(@"language", @{@"language":@"en"}, @"English");
+    Expect(@"language", @{@"language":@"zh"}, w(@"Chinese", @"中文"));
+    Expect(@"language", @{}, w(@"Automatic", @"自动"));
+    // The glasses' language only once they confirmed it; sending, idle, unsupported or a refusal is not a language.
+    Expect(@"glassesLanguage", @{@"glassesLanguage":@{@"state":@"acked",@"lang":@1,@"source":@2,@"lastAckAge":@0}}, w(@"Chinese", @"中文"));
+    Expect(@"glassesLanguage", @{@"glassesLanguage":@{@"state":@"acked",@"lang":@0,@"source":@2,@"lastAckAge":@4}}, @"English");
+    for (NSString *state in @[@"idle",@"sending",@"unsupported",@"blocked",@"failed"])
+        Expect(@"glassesLanguage", @{@"glassesLanguage":@{@"state":state,@"lang":@1,@"source":@0,@"lastAckAge":@-1}}, w(@"Not synced", @"未同步"));
+    Expect(@"glassesLanguage", @{}, w(@"Not synced", @"未同步"));
+    Expect(@"mode", @{@"mode":@0}, w(@"RayNeo assistant", @"RayNeo 助手"));
+    Expect(@"mode", @{@"mode":@1}, w(@"Test replies", @"测试回复"));
+    Expect(@"mode", @{@"mode":@2}, w(@"Custom model", @"自有模型"));
+#if TIO_APPLE_AI
+    Expect(@"mode", @{@"mode":@3}, w(@"Apple on-device", @"Apple 本机"));
+#endif
+    Expect(@"api", @{@"model":@"deepseek-chat"}, @"deepseek-chat");
+    Expect(@"api", @{@"model":@""}, w(@"Not set", @"未设置"));
+    Expect(@"search", @{@"searchKey":@NO,@"searchOn":@YES}, w(@"Needs a key", @"需要密钥"));
+    Expect(@"search", @{@"searchKey":@YES,@"searchOn":@YES}, w(@"On", @"开启"));
+    Expect(@"search", @{@"searchKey":@YES,@"searchOn":@NO}, w(@"Off", @"关闭"));
+    Expect(@"knowledge", @{@"knowledgeAgent":@"Codex"}, @"Codex");
+    Expect(@"knowledge", @{}, w(@"Off", @"关闭"));
+    Expect(@"aboutMe", @{@"aboutMe":@"Call me Alex. I design products in Toronto."}, w(@"Set", @"已设置"));
+    Expect(@"aboutMe", @{@"aboutMe":@""}, w(@"Not set", @"未设置"));
+    Expect(@"ttsSpeed", @{@"ttsSpeed":@1.2}, @"1.2×");
+    Expect(@"ttsSpeed", @{@"ttsSpeed":@1.35}, @"1.35×");
+    Expect(@"history", @{@"history":@3}, w(@"3 of 50", @"3 / 50"));
+    Expect(@"exit", @{}, w(@"Not on this version", @"此版本不可用"));
+    Expect(@"status", @{@"hooks":@YES}, w(@"Active", @"已生效"));
+    Expect(@"status", @{@"hooks":@NO}, w(@"Not active", @"未生效"));
+    Expect(@"focus", @{@"focusRemaining":@124.2,@"focusMinutes":@40}, w(@"2:05 left", @"剩余 2:05"));
+    Expect(@"focus", @{@"focusRemaining":@-3,@"focusMinutes":@40}, w(@"40 min", @"40 分钟"));
+    Expect(@"focus", @{@"focusRemaining":@0,@"focusMinutes":@0}, w(@"25 min", @"25 分钟"));
+    Expect(@"languageStatus", @{@"languageStatus":@"acked"}, @"acked");
+    // Values another module words are passed through as they are.
+    NSMutableArray<NSString *> *worded = [@[@"glassesLock",@"experimentalOTA",@"firmwareExport",@"appleAI"] mutableCopy];
+#if TIO_WIRE_LOG
+    [worded addObject:@"wireLog"];
+#else
+    // A build without the recorder has no wire log row, so no value either.
+    assert(TIOHubValue(@"wireLog", @{@"text":@"Off"}) == nil);
+#endif
+    for (NSString *key in worded) {
+        Expect(key, @{@"text":w(@"Unlocked", @"已解锁")}, w(@"Unlocked", @"已解锁"));
+        Expect(key, @{}, nil);
+    }
+    // Switches, commands and pages carry no value; neither do the tiles that have no cheap state.
+    for (NSString *key in @[@"tts",@"thinking",@"capture",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",@"apiTest",@"searchTest",
+                            @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"summary",@"lifelog",@"menuLayout",
+                            @"glassesBattery",@"glassesLog",@"testBench"])
+        assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
+    // Bounded by composed characters, the ellipsis included: 40 in English, 20 in Chinese.
+    NSString *longModel = [@"" stringByPaddingToLength:60 withString:@"m" startingAtIndex:0];
+    NSString *bounded = TIOHubValue(@"api", @{@"model":longModel});
+    assert(bounded.length == (chinese ? 20 : 40) && [bounded hasSuffix:@"…"]);
+    // An emoji with a skin tone is one composed character: it is never split.
+    NSMutableString *emoji = [NSMutableString new];for (int i = 0; i < 50; i++) [emoji appendString:@"👍🏽"];
+    NSString *cut = TIOHubValue(@"api", @{@"model":emoji});
+    __block NSUInteger composed = 0;
+    [cut enumerateSubstringsInRange:NSMakeRange(0,cut.length) options:NSStringEnumerationByComposedCharacterSequences usingBlock:^(NSString *part, NSRange r, NSRange e, BOOL *stop) {
+        composed++;assert([part isEqualToString:@"👍🏽"] || [part isEqualToString:@"…"]);
+    }];
+    assert(composed == (chinese ? 20 : 40) && [cut hasSuffix:@"…"]);
+}
+
 int main(void) {
     @autoreleasepool {
         TIOSetUILanguageOverride(@"en");
+        // No host profile (preview, Mac tests, an unknown app): the full catalog without the firmware export row.
         NSArray<NSDictionary *> *catalog = TIOHubCatalog();
-        NSMutableSet<NSString *> *keys = [NSMutableSet new];
-        NSMutableDictionary<NSString *, NSDictionary *> *rootRows = [NSMutableDictionary new];
-        for (NSDictionary *row in catalog) {
-            NSString *key = row[@"key"];
-            NSString *parent = row[@"parent"];
-            assert(key.length && [row[@"icon"] length] && parent && row[@"code"]);
-            assert(![keys containsObject:key]);
-            [keys addObject:key];
-            if (!parent.length) rootRows[key] = row;
-            assert([NSImage imageWithSystemSymbolName:row[@"icon"] accessibilityDescription:nil] != nil);
-        }
-
-        NSArray<NSDictionary *> *root = TIOHubSections(@"");
-        CheckSectionOrder(root, @"");
-        assert([root.lastObject[@"section"] integerValue] == TIOHubSectionDeveloper);
-        NSMutableDictionary<NSString *, NSNumber *> *visits = [NSMutableDictionary new];
-        NSMutableSet<NSString *> *parents = [NSMutableSet setWithObject:@""];
-        for (NSDictionary *row in catalog) if ([row[@"parent"] length]) {
-            NSDictionary *ancestor = rootRows[row[@"parent"]];
-            assert(ancestor);
-            assert([ancestor[@"section"] isEqual:row[@"section"]]);
-            [parents addObject:row[@"parent"]];
-        }
-        for (NSString *parent in parents) {
-            NSArray<NSDictionary *> *sections = TIOHubSections(parent);
-            CheckSectionOrder(sections, parent);
-            for (NSDictionary *group in sections) for (NSDictionary *row in group[@"rows"]) {
-                NSString *key = row[@"key"];
-                visits[key] = @([visits[key] integerValue] + 1);
-            }
-        }
-        for (NSString *key in keys) assert([visits[key] integerValue] == 1);
-        assert(visits.count == keys.count);
-
-        NSDictionary *ota = RowForKey(catalog, @"experimentalOTA");
-        NSDictionary *language = RowForKey(catalog, @"language");
-        NSDictionary *languageStatus = RowForKey(catalog, @"languageStatus");
-        assert([ota[@"section"] integerValue] == TIOHubSectionGlasses);
-        assert([language[@"section"] integerValue] == TIOHubSectionGlasses && [language[@"parent"] isEqualToString:@""]);
-        assert([languageStatus[@"section"] integerValue] == TIOHubSectionDeveloper && [languageStatus[@"parent"] isEqualToString:@""]);
-        NSRegularExpression *firmware = [NSRegularExpression regularExpressionWithPattern:@"^TMG[0-9]+$" options:0 error:NULL];
-        NSString *otaCode = ota[@"code"];
-        assert([firmware numberOfMatchesInString:otaCode options:0 range:NSMakeRange(0,otaCode.length)] == 1);
-        assert(TIOHubSections(@"assistantMore").count);
-        assert(TIOHubSections(@"lifelog").count);
-        assert(TIOHubSections(@"unknown").count == 0);
-
-        for (NSString *key in @[@"language",@"languageStatus",@"aboutMe",@"ttsTest",@"music",@"experimentalOTA",@"lifelogText",@"lifelogAudio",@"capture",@"archive"]) assert([keys containsObject:key]);
-        for (NSString *key in @[@"uiLanguage",@"searchKey",@"ttsEngine",@"ttsKey",@"weread",@"didi",@"netease",@"contextEnglish",@"dots",@"enhancedLifelog",@"notificationArchive",@"news",@"newsTeleprompter"]) assert(![keys containsObject:key]);
-
-#if TIO_APPLE_AI
-        assert([keys containsObject:@"appleAI"]);
-        NSDictionary *apple=RowForKey(catalog,@"appleAI");assert([apple[@"section"] integerValue]==TIOHubSectionDeveloper&&![apple[@"parent"] length]&&[apple[@"icon"] isEqual:@"sparkles"]);
-#else
-        assert(![keys containsObject:@"appleAI"]);
-#endif
-        CheckTitles(catalog, 28);
-        // No host profile (preview, Mac tests, an unknown app): the base hub, no firmware export row. Download-only host: export and language only, never the TMG wizard.
-        assert(![keys containsObject:@"firmwareExport"]);
+        CheckFullStructure(nil, NO);
+        CheckAccounting(nil, NO);
         assert([TIOHubCatalogForProfile(nil) isEqual:catalog] && [TIOHubCatalogForProfile(@"ios107") isEqual:catalog] && [TIOHubCatalogForProfile(@"other") isEqual:catalog]);
-        NSArray<NSDictionary *> *download = TIOHubCatalogForProfile(@"ios1021-download");
-#if TIO_WIRE_LOG
-        // A wire log build also shows the passive recorder row on the download-only host, and on the full host.
-        assert([keys containsObject:@"wireLog"]);
-        assert([[download valueForKey:@"key"] isEqual:(@[@"firmwareExport",@"language",@"wireLog"])]);
-        NSDictionary *wireRow = RowForKey(download, @"wireLog");
-        assert([wireRow[@"section"] integerValue] == TIOHubSectionDeveloper && ![wireRow[@"parent"] length]);
-#else
-        assert(![keys containsObject:@"wireLog"]);
-        assert([[download valueForKey:@"key"] isEqual:(@[@"firmwareExport",@"language"])]);
-#endif
-        assert(!RowForKey(download, @"experimentalOTA"));
-        NSDictionary *exportRow = RowForKey(download, @"firmwareExport");
-        assert([exportRow[@"section"] integerValue] == TIOHubSectionGlasses && ![exportRow[@"parent"] length] && ![exportRow[@"code"] length]);
-        assert([NSImage imageWithSystemSymbolName:exportRow[@"icon"] accessibilityDescription:nil] != nil);
-        NSArray<NSDictionary *> *downloadRoot = TIOHubSectionsForProfile(@"", @"ios1021-download");
-        CheckSectionOrder(downloadRoot, @"");
-#if TIO_WIRE_LOG
-        assert(downloadRoot.count == 2 && [downloadRoot[0][@"rows"] count] == 2 && [downloadRoot[1][@"rows"] count] == 1);
-        assert([downloadRoot[1][@"rows"][0][@"key"] isEqual:@"wireLog"]);
-#else
-        assert(downloadRoot.count == 1 && [downloadRoot[0][@"rows"] count] == 2);
-#endif
-        for (NSString *parent in @[@"assistantMore",@"lifelog"]) assert(TIOHubSectionsForProfile(parent, @"ios1021-download").count == 0);
-        CheckTitles(download, 28);
-        // Full 1.0.21 host: every base row (the TMG wizard included) plus the export row, under Developer.
-        NSArray<NSDictionary *> *fullHost = TIOHubCatalogForProfile(@"ios1021");
-        assert(fullHost.count == catalog.count + 1);
-        NSMutableArray *withoutExport = [fullHost mutableCopy];
-        NSDictionary *fullExport = RowForKey(fullHost, @"firmwareExport");
-        assert(fullExport && [fullExport[@"section"] integerValue] == TIOHubSectionDeveloper && ![fullExport[@"parent"] length] && ![fullExport[@"code"] length]);
-        [withoutExport removeObject:fullExport];
-        assert([withoutExport isEqual:catalog]);
-        assert(RowForKey(fullHost, @"experimentalOTA") && RowForKey(fullHost, @"mode"));
-        NSArray<NSDictionary *> *fullRoot = TIOHubSectionsForProfile(@"", @"ios1021");
-        CheckSectionOrder(fullRoot, @"");
-        assert([fullRoot.lastObject[@"section"] integerValue] == TIOHubSectionDeveloper && [[fullRoot.lastObject[@"rows"] valueForKey:@"key"] containsObject:@"firmwareExport"]);
-        assert(![[fullRoot.firstObject[@"rows"] valueForKey:@"key"] containsObject:@"firmwareExport"]);
-        for (NSString *parent in @[@"assistantMore",@"lifelog"]) assert([TIOHubSectionsForProfile(parent, @"ios1021") isEqual:TIOHubSectionsForProfile(parent, @"other")]);
-        CheckTitles(fullHost, 28);
-        // Near-miss and retired profile names get the base hub, never the export row or the download-only hub.
+        assert([TIOHubSections(@"settings") isEqual:TIOHubSectionsForProfile(@"settings", nil)]);
+        // Near-miss and retired profile names get the base catalog, never the export row or the download-only list.
         for (NSString *near in @[@"ios1021-full",@"IOS1021",@"ios1021 ",@"ios10211",@"ios1011"]) assert([TIOHubCatalogForProfile(near) isEqual:catalog]);
-        NSString *englishLanguageTitle = language[@"title"];
+        // The full 1.0.21 host: every row, the TMG wizard included, plus the export row in Developer > Tools.
+        CheckFullStructure(@"ios1021", YES);
+        CheckAccounting(@"ios1021", YES);
+        NSMutableArray *withoutExport = [TIOHubCatalogForProfile(@"ios1021") mutableCopy];
+        [withoutExport removeObject:RowForKey(withoutExport, @"firmwareExport")];
+        assert([withoutExport isEqual:catalog]);
+        CheckDownloadOnly();
+        CheckTitles(catalog, 28);CheckTitles(TIOHubCatalogForProfile(@"ios1021"), 28);
+        for (NSString *key in @[@"uiLanguage",@"searchKey",@"ttsEngine",@"ttsKey",@"weread",@"didi",@"netease",@"contextEnglish",@"dots",@"enhancedLifelog",@"notificationArchive",@"news",@"newsTeleprompter"]) assert(!RowForKey(catalog, key));
+#if TIO_APPLE_AI
+        assert([RowForKey(catalog,@"appleAI")[@"icon"] isEqual:@"sparkles"]);
+#endif
+        assert([TIOHubPageTitle(@"", nil) isEqualToString:@"Turbo"] && [TIOHubPageTitle(@"glasses", nil) isEqualToString:@"Glasses"]);
+        assert([TIOHubPageTitle(@"settings", nil) isEqualToString:@"Settings"] && [TIOHubPageTitle(@"developer", nil) isEqualToString:@"Developer"]);
+        assert([TIOHubPageTitle(@"lifelog", nil) isEqualToString:TIOText(@"hub.row.lifelog")]);
+        NSArray *englishGroups = [TIOHubSections(@"settings") valueForKey:@"title"];
+        assert([englishGroups isEqual:(@[@"Assistant",@"Voice",@"Privacy and data",@"App",@""])]);
+        NSString *englishLanguageTitle = RowForKey(catalog, @"language")[@"title"];
+        CheckValues(NO);
         TIOSetUILanguageOverride(@"zh");
         NSArray<NSDictionary *> *chineseCatalog = TIOHubCatalog();
         CheckTitles(chineseCatalog, 14);
         CheckTitles(TIOHubCatalogForProfile(@"ios1021-download"), 14);
         assert(![RowForKey(chineseCatalog, @"language")[@"title"] isEqualToString:englishLanguageTitle]);
-        assert([TIOHubSections(@"").firstObject[@"title"] isEqualToString:TIOText(@"hub.section.glasses")]);
+        assert([[TIOHubSections(@"settings") valueForKey:@"title"] isEqual:(@[@"助手",@"语音",@"隐私与数据",@"应用",@""])]);
+        assert([TIOHubPageTitle(@"glasses", nil) isEqualToString:@"眼镜"] && [TIOHubPageTitle(@"settings", nil) isEqualToString:@"设置"]);
+        assert([TIOHubGroupFooter(TIOHubGroupLabs) rangeOfString:@"眼镜"].location != NSNotFound);
+        CheckValues(YES);
         TIOSetUILanguageOverride(@"auto");
-        NSLog(@"PASS: hub catalog keys, routes, order, icons, titles and language switching");
+        NSLog(@"PASS: hub pages, groups, order, removed and added rows, hosts, icons, titles, values and language switching");
     }
     return 0;
 }

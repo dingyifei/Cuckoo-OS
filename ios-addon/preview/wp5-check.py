@@ -10,7 +10,21 @@ FIXTURES = (
     'stale-version', 'ready-authorize', 'authorized', 'installing', 'failed',
     'full-directory',
 )
-STEMS = ('hub', 'hub-dev', 'more', 'lifelog') + tuple(f'ota-{name}' for name in FIXTURES)
+# The Turbo pages: Home (hub), Glasses, Settings, Developer and the Lifelog page under Home.
+PAGES = ('hub', 'glasses', 'settings', 'developer', 'lifelog')
+STEMS = PAGES + tuple(f'ota-{name}' for name in FIXTURES)
+# Each page's group titles in order; Home's tiles sit above its table, and untitled groups are ''.
+GROUPS = {
+    'hub': (['More'], ['更多']),
+    'glasses': (['Firmware', 'On the glasses', 'Protect'], ['固件', '眼镜上', '保护']),
+    'settings': (['Assistant', 'Voice', 'Privacy and data', 'App', ''], ['助手', '语音', '隐私与数据', '应用', '']),
+    'developer': (['Logs', 'Status', 'Tests', 'Labs', 'Tools'], ['日志', '状态', '测试', '实验室', '工具']),
+    'lifelog': ([''], ['']),
+}
+# Rows a page must have: the one language setting shows in Settings and, as the glasses' language, on Glasses.
+REQUIRED = {'hub': {'hub-summary', 'hub-lifelog'}, 'glasses': {'hub-experimentalOTA', 'hub-glassesLanguage', 'hub-glassesLock'},
+            'settings': {'hub-language', 'hub-mode', 'hub-developer', 'hub-about'}, 'developer': {'hub-featureCodes', 'hub-status'},
+            'lifelog': {'hub-lifelogText', 'hub-lifelogAudio'}}
 EXPECTED_OTA = {
     'missing-key': (1, False),
     'auto-on': (1, False),
@@ -81,7 +95,7 @@ def check(out):
                 failures.append(f'{name}: CJK in English UI text')
         else:
             titles = [section.get('title', '') for section in sections if isinstance(section, dict)]
-            if not any(titles):
+            if not any(titles) and not name.startswith('lifelog-'):
                 failures.append(f'{name}: no non-empty section title')
             if any(title and not has_cjk(title) for title in titles):
                 failures.append(f'{name}: section title lacks CJK')
@@ -99,36 +113,33 @@ def check(out):
                     failures.append(f'{name}: status too long for {row.get("id", "")}: {len(status)}>{limit}')
 
     for lang in ('en', 'zh'):
-        first = reports.get(f'hub-{lang}')
-        expanded = reports.get(f'hub-dev-{lang}')
-        expected = ['Glasses', 'Assistant', 'Media', 'Developer'] if lang == 'en' else ['眼镜', '助手', '媒体', '开发者']
-        for label, report in (('hub', first), ('hub-dev', expanded)):
+        seen = set()
+        for page in PAGES:
+            report = reports.get(f'{page}-{lang}')
             if not report:
                 continue
             sections = report.get('sections', [])
             titles = [section.get('title', '') for section in sections]
+            expected = GROUPS[page][0 if lang == 'en' else 1]
             if titles != expected:
-                failures.append(f'{label}-{lang}: section order {titles!r} != {expected!r}')
-            if len(sections) == 4:
-                developer_rows = sections[3].get('rows', [])
-                if (label == 'hub' and developer_rows) or (label == 'hub-dev' and not developer_rows):
-                    failures.append(f'{label}-{lang}: Developer collapse state incorrect')
-                glasses_ids = [row.get('id') for row in sections[0].get('rows', [])]
-                if 'hub-language' not in glasses_ids:
-                    failures.append(f'{label}-{lang}: Language row missing from Glasses')
-        seen = set()
-        for label in ('hub-dev', 'more', 'lifelog'):
-            report = reports.get(f'{label}-{lang}')
-            if not report:
-                continue
-            for section in report.get('sections', []):
+                failures.append(f'{page}-{lang}: group order {titles!r} != {expected!r}')
+            ids = [row.get('id', '') for section in sections for row in section.get('rows', [])]
+            missing = REQUIRED[page] - set(ids)
+            if missing:
+                failures.append(f'{page}-{lang}: rows missing {sorted(missing)}')
+            # Every row is a route under its own key, and each route is on one page only.
+            for identifier in ids:
+                if not identifier.startswith('hub-'):
+                    failures.append(f'{page}-{lang}: non-hub row id {identifier!r}')
+                if identifier in seen:
+                    failures.append(f'{page}-{lang}: duplicate route {identifier!r}')
+                seen.add(identifier)
+            # One element per row, its title alone: no description under a title.
+            for section in sections:
                 for row in section.get('rows', []):
-                    identifier = row.get('id', '')
-                    if not identifier.startswith('hub-'):
-                        failures.append(f'{label}-{lang}: non-hub row id {identifier!r}')
-                    if identifier in seen:
-                        failures.append(f'{label}-{lang}: duplicate route {identifier!r}')
-                    seen.add(identifier)
+                    label = row.get('axLabel', '')
+                    if not label.strip() or ', ' in label or '，' in label:
+                        failures.append(f'{page}-{lang}: row {row.get("id", "")!r} is not one element with its title alone: {label!r}')
 
         for fixture in FIXTURES:
             name = f'ota-{fixture}-{lang}'
@@ -177,7 +188,7 @@ def check(out):
         for failure in failures:
             print(f'- {failure}')
         return 1
-    print('WP5 CHECK PASS: 28 PNGs and 28 reports')
+    print(f'WP5 CHECK PASS: {len(expected_names)} PNGs and {len(expected_names)} reports')
     return 0
 
 

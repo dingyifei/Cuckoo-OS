@@ -44,6 +44,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic,readonly) NSInteger section;
 @property(nonatomic,readonly) BOOL live;
 @property(nonatomic,copy,readonly) void (^open)(void);
+/* The tile's accessibility identifier, for a page whose checks know its functions by key; kit-tile-<index> when nil. */
+@property(nonatomic,copy,nullable) NSString *identifier;
 @end
 
 /* Two columns of tiles; one column from the first accessibility text size. Each tile is one button. */

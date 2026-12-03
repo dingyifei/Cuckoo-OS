@@ -272,7 +272,7 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  void (^open)(void)=tile.open;
  [self addAction:[UIAction actionWithHandler:^(UIAction *a){open();}] forControlEvents:UIControlEventTouchUpInside];
  self.isAccessibilityElement=YES;self.accessibilityLabel=TIOKitTileSpoken(tile.title,tile.state,tile.live);
- self.accessibilityTraits=UIAccessibilityTraitButton;self.accessibilityIdentifier=[NSString stringWithFormat:@"kit-tile-%lu",(unsigned long)index];
+ self.accessibilityTraits=UIAccessibilityTraitButton;self.accessibilityIdentifier=tile.identifier?:[NSString stringWithFormat:@"kit-tile-%lu",(unsigned long)index];
  return self;
 }
 - (void)setHighlighted:(BOOL)highlighted{[super setHighlighted:highlighted];self.backgroundColor=TIODesignColor(highlighted?TIODesignColorAccentSoft:TIODesignColorBgRaised);}

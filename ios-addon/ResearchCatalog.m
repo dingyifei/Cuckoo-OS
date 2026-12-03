@@ -2,83 +2,94 @@
 #import "TIOLanguage.h"
 #import "FirmwarePins.h"
 
+NSString *const TIOHubPageHome=@"";
+NSString *const TIOHubPageGlasses=@"glasses";
+NSString *const TIOHubPageSettings=@"settings";
+NSString *const TIOHubPageDeveloper=@"developer";
+
 typedef struct {
     __unsafe_unretained NSString *key;
     __unsafe_unretained NSString *icon;
-    TIOHubSection section;
-    __unsafe_unretained NSString *parent;
+    NSInteger tint;
+    __unsafe_unretained NSString *page;
+    TIOHubGroup group;
     __unsafe_unretained NSString *code;
 } TIOHubRowDefinition;
 
-// Keep this order aligned with the hub: Glasses, Assistant, Media, Developer.
-// The only dynamic code is the OTA build name, resolved below.
+// Page by page, group by group, in the order they are shown. The only dynamic code is the OTA build name, resolved below.
 static const TIOHubRowDefinition Rows[] = {
-    {@"experimentalOTA", @"arrow.down.circle", TIOHubSectionGlasses, @"", @""},
-    {@"firmwareExport", @"square.and.arrow.up.on.square", TIOHubSectionGlasses, @"", @""},
+    // Home: what the glasses are doing and what you can start.
 #if TIO_MAPKIT_ENABLED
-    {@"navigation", @"location.north.line", TIOHubSectionGlasses, @"", @"TNV1"},
+    {@"navigation", @"location.north.line", 0, @"", TIOHubGroupTiles, @"TNV1"},
 #endif
-    {@"camera", @"camera", TIOHubSectionGlasses, @"", @"TCM1"},
-    {@"focus", @"timer", TIOHubSectionGlasses, @"", @""},
-    {@"menuLayout", @"square.grid.3x3", TIOHubSectionGlasses, @"", @""},
-    {@"glassesLock", @"lock", TIOHubSectionGlasses, @"", @""},
-    {@"glassesBattery", @"battery.75percent", TIOHubSectionGlasses, @"", @""},
-    {@"brightness", @"sun.max", TIOHubSectionGlasses, @"", @""},
-    {@"developerApps", @"square.stack.3d.up", TIOHubSectionGlasses, @"", @"TAP1"},
-    {@"dashboardEditor", @"rectangle.3.group", TIOHubSectionGlasses, @"", @"TCE1"},
-    {@"language", @"textformat", TIOHubSectionGlasses, @"", @""},
+    {@"camera", @"camera", 0, @"", TIOHubGroupTiles, @"TCM1"},
+    {@"focus", @"timer", 0, @"", TIOHubGroupTiles, @""},
+    {@"music", @"music.note", 2, @"", TIOHubGroupTiles, @"TMU1"},
+    {@"localTranslation", @"character.bubble", 2, @"", TIOHubGroupTiles, @""},
+    {@"recordings", @"waveform.circle", 2, @"", TIOHubGroupTiles, @""},
+    // Until the Recordings page takes them in.
+    {@"summary", @"text.badge.star", 2, @"", TIOHubGroupMore, @""},
+    {@"lifelog", @"doc.text", 2, @"", TIOHubGroupMore, @""},
+    {@"lifelogText", @"doc.text", 2, @"lifelog", TIOHubGroupLifelog, @""},
+    {@"lifelogAudio", @"waveform.circle", 2, @"lifelog", TIOHubGroupLifelog, @""},
 
-    {@"mode", @"sparkles", TIOHubSectionAssistant, @"", @""},
-    {@"api", @"cube", TIOHubSectionAssistant, @"", @""},
-    {@"tts", @"speaker.wave.2", TIOHubSectionAssistant, @"", @""},
-    {@"ttsSpeed", @"speedometer", TIOHubSectionAssistant, @"", @""},
-    {@"search", @"globe", TIOHubSectionAssistant, @"", @""},
-    {@"knowledge", @"books.vertical", TIOHubSectionAssistant, @"", @""},
-    {@"assistantMore", @"slider.horizontal.3", TIOHubSectionAssistant, @"", @""},
-    {@"agent", @"cpu", TIOHubSectionAssistant, @"assistantMore", @""},
-    {@"thinking", @"bolt", TIOHubSectionAssistant, @"assistantMore", @""},
-    {@"exit", @"waveform", TIOHubSectionAssistant, @"assistantMore", @""},
-    {@"aboutMe", @"person.text.rectangle", TIOHubSectionAssistant, @"assistantMore", @""},
-    {@"tools", @"wrench.and.screwdriver", TIOHubSectionAssistant, @"assistantMore", @""},
-    {@"prompt", @"text.bubble", TIOHubSectionAssistant, @"assistantMore", @""},
-    {@"history", @"clock.arrow.circlepath", TIOHubSectionAssistant, @"assistantMore", @""},
+    // Glasses: the device, its state and everything stored on it.
+    {@"experimentalOTA", @"arrow.down.circle", 0, @"glasses", TIOHubGroupFirmware, @""},
+    {@"menuLayout", @"square.grid.3x3", 0, @"glasses", TIOHubGroupOnGlasses, @""},
+    {@"dashboardEditor", @"rectangle.3.group", 0, @"glasses", TIOHubGroupOnGlasses, @"TCE1"},
+    {@"developerApps", @"square.stack.3d.up", 0, @"glasses", TIOHubGroupOnGlasses, @"TAP1"},
+    {@"glassesLanguage", @"textformat", 0, @"glasses", TIOHubGroupOnGlasses, @""},
+    {@"glassesLock", @"lock", 0, @"glasses", TIOHubGroupProtect, @""},
+    {@"glassesBattery", @"battery.75percent", 0, @"glasses", TIOHubGroupProtect, @""},
 
-    {@"music", @"music.note", TIOHubSectionMedia, @"", @"TMU1"},
-    {@"localTranslation", @"character.bubble", TIOHubSectionMedia, @"", @""},
-    {@"recordings", @"waveform.circle", TIOHubSectionMedia, @"", @""},
-    {@"summary", @"text.badge.star", TIOHubSectionMedia, @"", @""},
-    {@"lifelog", @"doc.text", TIOHubSectionMedia, @"", @""},
-    {@"lifelogText", @"doc.text", TIOHubSectionMedia, @"lifelog", @""},
-    {@"lifelogAudio", @"waveform.circle", TIOHubSectionMedia, @"lifelog", @""},
-    {@"capture", @"square.and.arrow.down", TIOHubSectionMedia, @"lifelog", @""},
-    {@"archive", @"square.and.arrow.up", TIOHubSectionMedia, @"lifelog", @""},
+    // Settings: the phone app and the assistant.
+    {@"mode", @"sparkles", 1, @"settings", TIOHubGroupAssistant, @""},
+    {@"api", @"cube", 1, @"settings", TIOHubGroupAssistant, @""},
+    {@"thinking", @"bolt", 1, @"settings", TIOHubGroupAssistant, @""},
+    {@"search", @"globe", 1, @"settings", TIOHubGroupAssistant, @""},
+    {@"knowledge", @"books.vertical", 1, @"settings", TIOHubGroupAssistant, @""},
+    {@"aboutMe", @"person.text.rectangle", 1, @"settings", TIOHubGroupAssistant, @""},
+    {@"tts", @"speaker.wave.2", 1, @"settings", TIOHubGroupVoice, @""},
+    {@"ttsSpeed", @"speedometer", 1, @"settings", TIOHubGroupVoice, @""},
+    {@"exit", @"waveform", 1, @"settings", TIOHubGroupVoice, @""},
+    {@"capture", @"square.and.arrow.down", 2, @"settings", TIOHubGroupPrivacy, @""},
+    {@"history", @"clock.arrow.circlepath", 1, @"settings", TIOHubGroupPrivacy, @""},
+    {@"archive", @"square.and.arrow.up", 2, @"settings", TIOHubGroupPrivacy, @""},
+    {@"language", @"textformat", 0, @"settings", TIOHubGroupApp, @""},
+    {@"about", @"info.circle", 3, @"settings", TIOHubGroupAbout, @""},
+    {@"developer", @"hammer", 3, @"settings", TIOHubGroupAbout, @""},
 
-#if TIO_APPLE_AI
-    {@"appleAI", @"sparkles", TIOHubSectionDeveloper, @"", @""},
-#endif
-    {@"status", @"checkmark.shield", TIOHubSectionDeveloper, @"", @""},
-    {@"diagnosticsRuntime", @"gauge.with.dots.needle.67percent", TIOHubSectionDeveloper, @"", @"TDG1"},
-    {@"glassesLog", @"doc.text.magnifyingglass", TIOHubSectionDeveloper, @"", @""},
-    {@"sensorLog", @"sensor", TIOHubSectionDeveloper, @"", @""},
+    // Developer, at the bottom of Settings.
 #if TIO_WIRE_LOG
-    {@"wireLog", @"record.circle", TIOHubSectionDeveloper, @"", @""},
+    {@"wireLog", @"record.circle", 3, @"developer", TIOHubGroupLogs, @""},
 #endif
-    {@"languageStatus", @"character.bubble", TIOHubSectionDeveloper, @"", @""},
+    {@"glassesLog", @"doc.text.magnifyingglass", 3, @"developer", TIOHubGroupLogs, @""},
+    {@"sensorLog", @"sensor", 3, @"developer", TIOHubGroupLogs, @""},
+    {@"status", @"checkmark.shield", 3, @"developer", TIOHubGroupStatus, @""},
+    {@"languageStatus", @"character.bubble", 3, @"developer", TIOHubGroupStatus, @""},
+    {@"diagnosticsRuntime", @"gauge.with.dots.needle.67percent", 3, @"developer", TIOHubGroupStatus, @"TDG1"},
+    {@"tools", @"wrench.and.screwdriver", 1, @"developer", TIOHubGroupStatus, @""},
+    {@"prompt", @"text.bubble", 1, @"developer", TIOHubGroupStatus, @""},
+    {@"apiTest", @"bubble.left.and.bubble.right", 3, @"developer", TIOHubGroupTests, @""},
+    {@"searchTest", @"magnifyingglass", 3, @"developer", TIOHubGroupTests, @""},
+    {@"ttsTest", @"play.circle", 3, @"developer", TIOHubGroupTests, @""},
+    {@"todoTest", @"checklist", 3, @"developer", TIOHubGroupTests, @""},
+#if TIO_APPLE_AI
+    {@"appleAI", @"sparkles", 3, @"developer", TIOHubGroupLabs, @""},
+#endif
+    {@"testBench", @"testtube.2", 3, @"developer", TIOHubGroupLabs, @"TMU1 TFP1 TDC1"},
 #if TIO_IMAGE_RX_LAB && TIO_DISPLAY_PHONE
-    {@"displayPhone", @"rectangle.connected.to.line.below", TIOHubSectionDeveloper, @"", @"PHONE 06"},
+    {@"displayPhone", @"rectangle.connected.to.line.below", 3, @"developer", TIOHubGroupLabs, @"PHONE 06"},
 #endif
 #if TIO_IMAGE_RX_LAB
-    {@"imageRXLab", @"photo", TIOHubSectionDeveloper, @"", @"N8W FIX 01"},
-    {@"clenchLab", @"waveform.and.magnifyingglass", TIOHubSectionDeveloper, @"", @"CLENCH A1"},
+    {@"imageRXLab", @"photo", 3, @"developer", TIOHubGroupLabs, @"N8W FIX 01"},
+    {@"clenchLab", @"waveform.and.magnifyingglass", 3, @"developer", TIOHubGroupLabs, @"CLENCH A1"},
 #endif
-    {@"dashboardCard", @"chart.bar.xaxis", TIOHubSectionDeveloper, @"", @"TDC1"},
-    {@"testBench", @"testtube.2", TIOHubSectionDeveloper, @"", @"TMU1 TFP1 TDC1"},
-    {@"a2ui", @"rectangle.on.rectangle", TIOHubSectionDeveloper, @"", @"A2UI 7392/8642"},
-    {@"apiTest", @"bubble.left.and.bubble.right", TIOHubSectionDeveloper, @"", @""},
-    {@"searchTest", @"magnifyingglass", TIOHubSectionDeveloper, @"", @""},
-    {@"todoTest", @"checklist", TIOHubSectionDeveloper, @"", @""},
-    {@"ttsTest", @"play.circle", TIOHubSectionDeveloper, @"", @""},
-    {@"subtitleHUD", @"text.bubble", TIOHubSectionDeveloper, @"", @"v1.1"},
+    {@"dashboardCard", @"chart.bar.xaxis", 3, @"developer", TIOHubGroupLabs, @"TDC1"},
+    {@"a2ui", @"rectangle.on.rectangle", 3, @"developer", TIOHubGroupLabs, @"A2UI 7392/8642"},
+    {@"subtitleHUD", @"text.bubble", 3, @"developer", TIOHubGroupLabs, @"v1.1"},
+    {@"firmwareExport", @"square.and.arrow.up.on.square", 0, @"developer", TIOHubGroupTools, @""},
+    {@"featureCodes", @"list.bullet.rectangle", 3, @"developer", TIOHubGroupTools, @""},
 };
 
 static NSString *FirmwareCode(void) {
@@ -89,22 +100,29 @@ static NSString *FirmwareCode(void) {
     return [pattern firstMatchInString:code options:0 range:NSMakeRange(0, code.length)] ? code : TIO_FW_DEFAULT_NAME;
 }
 
-// The firmware export row exists only on the 1.0.21 host. On the download-only host
-// it and the language row are the whole hub, plus the wire log row when the
-// build has it (TIO_WIRE_LOG=1): the recorder is passive and only reads the channel.
-// The full host ("ios1021") gets every row, with the export row moved under Developer.
-// Everything else (no profile: the UI preview, the Mac tests, or an app that is not the
-// supported host) is the base hub without the export row; on such an app the feature
-// hooks stay off anyway, because they require the full host's pinned image.
-static BOOL RowOnHost(NSString *key, BOOL downloadOnly, BOOL fullHost) {
-    BOOL exportRow = [key isEqualToString:@"firmwareExport"];
-    if (fullHost) return YES;
-    if (!downloadOnly) return !exportRow;
-    if (exportRow || [key isEqualToString:@"language"]) return YES;
-#if TIO_WIRE_LOG
-    if ([key isEqualToString:@"wireLog"]) return YES;
+static NSDictionary *RowDictionary(const TIOHubRowDefinition *row, NSString *page, TIOHubGroup group) {
+    NSString *code = [row->key isEqualToString:@"experimentalOTA"] ? FirmwareCode() : row->code;
+#if TIO_APPLE_AI
+    NSString *title = TIOText([row->key isEqual:@"localTranslation"] ? @"apple.captions.title" : [@"hub.row." stringByAppendingString:row->key]);
+#else
+    NSString *title = TIOText([@"hub.row." stringByAppendingString:row->key]);
 #endif
-    return NO;
+    return @{@"key":row->key, @"title":title, @"icon":row->icon, @"tint":@(row->tint), @"page":page, @"group":@(group), @"code":code};
+}
+
+// The firmware export row exists only on the 1.0.21 hosts. On the download-only host it and the language row are the
+// whole root list, plus the wire log row when the build has it (TIO_WIRE_LOG=1): the recorder is passive and only reads
+// the channel. That host gets no other row and no other page: no TMG flash wizard, no feature rows. The full host
+// ("ios1021") gets every row, the export row under Developer > Tools. Everything else (no profile: the UI preview, the
+// Mac tests, or an app that is not the supported host) is the base catalog without the export row; on such an app the
+// feature hooks stay off anyway, because they require the full host's pinned image.
+// Today's order on that host: the export, the language, then the wire log.
+static NSArray<NSString *> *DownloadOnlyKeys(void) {
+#if TIO_WIRE_LOG
+    return @[@"firmwareExport", @"language", @"wireLog"];
+#else
+    return @[@"firmwareExport", @"language"];
+#endif
 }
 
 NSArray<NSDictionary *> *TIOHubCatalog(void) {return TIOHubCatalogForProfile(nil);}
@@ -112,48 +130,148 @@ NSArray<NSDictionary *> *TIOHubCatalog(void) {return TIOHubCatalogForProfile(nil
 NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile) {
     BOOL downloadOnly = [profile isEqualToString:@"ios1021-download"];
     BOOL fullHost = [profile isEqualToString:@"ios1021"];
-    NSMutableArray<NSDictionary *> *catalog = [NSMutableArray arrayWithCapacity:sizeof(Rows)/sizeof(Rows[0])];
-    for (NSUInteger index = 0; index < sizeof(Rows)/sizeof(Rows[0]); index++) {
+    NSUInteger count = sizeof(Rows)/sizeof(Rows[0]);
+    NSMutableArray<NSDictionary *> *catalog = [NSMutableArray arrayWithCapacity:count];
+    if (downloadOnly) {
+        for (NSString *key in DownloadOnlyKeys()) {
+            for (NSUInteger index = 0; index < count; index++) {
+                if (![Rows[index].key isEqualToString:key]) continue;
+                [catalog addObject:RowDictionary(&Rows[index], TIOHubPageHome, TIOHubGroupList)];
+            }
+        }
+        return catalog;
+    }
+    for (NSUInteger index = 0; index < count; index++) {
         const TIOHubRowDefinition *row = &Rows[index];
-        if (!RowOnHost(row->key, downloadOnly, fullHost)) continue;
-        TIOHubSection section = fullHost && [row->key isEqualToString:@"firmwareExport"] ? TIOHubSectionDeveloper : row->section;
-        NSString *code = [row->key isEqualToString:@"experimentalOTA"] ? FirmwareCode() : row->code;
-        [catalog addObject:@{@"key":row->key,
-#if TIO_APPLE_AI
-                             @"title":TIOText([row->key isEqual:@"localTranslation"]?@"apple.captions.title":[@"hub.row." stringByAppendingString:row->key]),
-#else
-                             @"title":TIOText([@"hub.row." stringByAppendingString:row->key]),
-#endif
-                             @"icon":row->icon,
-                             @"section":@(section),
-                             @"parent":row->parent,
-                             @"code":code}];
+        if (!fullHost && [row->key isEqualToString:@"firmwareExport"]) continue;
+        [catalog addObject:RowDictionary(row, row->page, row->group)];
     }
     return catalog;
 }
 
-NSString *TIOHubSectionTitle(TIOHubSection section) {
-    switch (section) {
-        case TIOHubSectionGlasses: return TIOText(@"hub.section.glasses");
-        case TIOHubSectionAssistant: return TIOText(@"hub.section.assistant");
-        case TIOHubSectionMedia: return TIOText(@"hub.section.media");
-        case TIOHubSectionDeveloper: return TIOText(@"hub.section.developer");
+NSString *TIOHubGroupTitle(TIOHubGroup group) {
+    switch (group) {
+        case TIOHubGroupMore: return TIOText(@"hub.group.more");
+        case TIOHubGroupFirmware: return TIOText(@"hub.group.firmware");
+        case TIOHubGroupOnGlasses: return TIOText(@"hub.group.onGlasses");
+        case TIOHubGroupProtect: return TIOText(@"hub.group.protect");
+        case TIOHubGroupAssistant: return TIOText(@"hub.group.assistant");
+        case TIOHubGroupVoice: return TIOText(@"hub.group.voice");
+        case TIOHubGroupPrivacy: return TIOText(@"hub.group.privacy");
+        case TIOHubGroupApp: return TIOText(@"hub.group.app");
+        case TIOHubGroupLogs: return TIOText(@"hub.group.logs");
+        case TIOHubGroupStatus: return TIOText(@"hub.group.status");
+        case TIOHubGroupTests: return TIOText(@"hub.group.tests");
+        case TIOHubGroupLabs: return TIOText(@"hub.group.labs");
+        case TIOHubGroupTools: return TIOText(@"hub.group.tools");
+        case TIOHubGroupTiles: case TIOHubGroupLifelog: case TIOHubGroupAbout: case TIOHubGroupList: return @"";
     }
     return @"";
 }
 
-NSArray<NSDictionary *> *TIOHubSections(NSString *parent) {return TIOHubSectionsForProfile(parent, nil);}
+// A footer only for a consequence: what leaves the phone, what changes on the glasses.
+NSString *TIOHubGroupFooter(TIOHubGroup group) {return group == TIOHubGroupLabs ? TIOText(@"hub.group.labs.footer") : @"";}
 
-NSArray<NSDictionary *> *TIOHubSectionsForProfile(NSString *parent, NSString *profile) {
+NSArray<NSDictionary *> *TIOHubSections(NSString *page) {return TIOHubSectionsForProfile(page, nil);}
+
+NSArray<NSDictionary *> *TIOHubSectionsForProfile(NSString *page, NSString *profile) {
+    NSString *target = page ?: TIOHubPageHome;
     NSMutableArray<NSDictionary *> *sections = [NSMutableArray new];
-    NSString *target = parent ?: @"";
-    NSArray<NSDictionary *> *catalog = TIOHubCatalogForProfile(profile);
-    for (TIOHubSection section = TIOHubSectionGlasses; section <= TIOHubSectionDeveloper; section++) {
-        NSMutableArray<NSDictionary *> *rows = [NSMutableArray new];
-        for (NSDictionary *row in catalog) {
-            if ([row[@"section"] integerValue] == section && [row[@"parent"] isEqualToString:target]) [rows addObject:row];
+    NSMutableDictionary<NSNumber *, NSMutableArray *> *byGroup = [NSMutableDictionary new];
+    for (NSDictionary *row in TIOHubCatalogForProfile(profile)) {
+        if (![row[@"page"] isEqualToString:target]) continue;
+        NSMutableArray *rows = byGroup[row[@"group"]];
+        if (!rows) {
+            rows = [NSMutableArray new]; byGroup[row[@"group"]] = rows;
+            TIOHubGroup group = [row[@"group"] integerValue];
+            [sections addObject:@{@"group":row[@"group"], @"title":TIOHubGroupTitle(group), @"footer":TIOHubGroupFooter(group), @"rows":rows}];
         }
-        if (rows.count) [sections addObject:@{@"section":@(section), @"title":TIOHubSectionTitle(section), @"rows":rows}];
+        [rows addObject:row];
     }
     return sections;
+}
+
+NSString *TIOHubPageOfKey(NSString *key, NSString *profile) {
+    for (NSDictionary *row in TIOHubCatalogForProfile(profile)) if ([row[@"key"] isEqualToString:key]) return row[@"page"];
+    return nil;
+}
+
+NSString *TIOHubPageTitle(NSString *page, NSString *profile) {
+    if (!page.length) return TIOText(@"hub.title");
+    if ([page isEqualToString:TIOHubPageGlasses]) return TIOText(@"hub.page.glasses");
+    if ([page isEqualToString:TIOHubPageSettings]) return TIOText(@"hub.page.settings");
+    for (NSDictionary *row in TIOHubCatalogForProfile(profile)) if ([row[@"key"] isEqualToString:page]) return row[@"title"];
+    return TIOText(@"hub.title");
+}
+
+NSArray<NSString *> *TIOHubPathToPage(NSString *page, NSString *profile) {
+    NSString *target = page ?: TIOHubPageHome;
+    if (!TIOHubSectionsForProfile(target, profile).count) return nil;
+    NSMutableArray<NSString *> *path = [NSMutableArray arrayWithObject:target];
+    // Glasses and Settings are opened from Home itself (the status card and the gear); any other page by its row.
+    while ([path.firstObject length]) {
+        NSString *current = path.firstObject;
+        NSString *parent = [@[TIOHubPageGlasses, TIOHubPageSettings] containsObject:current] ? TIOHubPageHome : TIOHubPageOfKey(current, profile);
+        if (!parent || [path containsObject:parent]) return nil;
+        [path insertObject:parent atIndex:0];
+    }
+    return path;
+}
+
+// Value text is bounded by composed characters so a model name or diagnostic cannot split an emoji or exceed the
+// per-language budget of the value slot.
+static NSString *Bounded(NSString *value) {
+    if (![value isKindOfClass:NSString.class] || !value.length) return nil;
+    NSUInteger limit = [TIOUILanguage() hasPrefix:@"zh"] ? 20 : 40;
+    __block NSUInteger count=0, end=0, beforeLast=0;
+    [value enumerateSubstringsInRange:NSMakeRange(0,value.length)
+                             options:NSStringEnumerationByComposedCharacterSequences
+                          usingBlock:^(NSString *part, NSRange range, NSRange enclosing, BOOL *stop) {
+        if (count == limit) { *stop=YES; return; }
+        beforeLast=end; count++; end=NSMaxRange(range);
+    }];
+    if (end == value.length) return value;
+    // The ellipsis is part of the limit.
+    return [[value substringToIndex:beforeLast] stringByAppendingString:@"…"];
+}
+
+static NSString *LanguageName(NSString *code) {
+    return TIOText([@"hub.status.language." stringByAppendingString:[@[@"auto",@"en",@"zh"] containsObject:code] ? code : @"auto"]);
+}
+
+NSString *TIOHubValue(NSString *key, NSDictionary *facts) {
+    NSString *value = nil;
+    if ([key isEqual:@"language"]) value = LanguageName(facts[@"language"]);
+    else if ([key isEqual:@"glassesLanguage"]) {
+        // The link says "acked" only after these glasses stored the language it sent (LanguageFlag.m); any other state
+        // (idle, sending, unsupported, a refusal) means no language is confirmed for the glasses connected now.
+        NSDictionary *flag = facts[@"glassesLanguage"];
+        BOOL confirmed = [flag isKindOfClass:NSDictionary.class] && [flag[@"state"] isEqual:@"acked"];
+        value = confirmed ? LanguageName([flag[@"lang"] integerValue] == 1 ? @"zh" : @"en") : TIOText(@"hub.status.glassesLanguage.unsynced");
+    } else if ([key isEqual:@"mode"]) {
+        NSInteger mode = [facts[@"mode"] integerValue];
+        NSString *kind = mode == 1 ? @"test" : mode == 2 ? @"custom" : @"official";
+#if TIO_APPLE_AI
+        if (mode == 3) kind = @"apple";
+#endif
+        value = TIOText([@"hub.status.mode." stringByAppendingString:kind]);
+    } else if ([key isEqual:@"api"]) value = [facts[@"model"] length] ? facts[@"model"] : TIOText(@"hub.status.api.unset");
+    else if ([key isEqual:@"search"]) value = TIOText(![facts[@"searchKey"] boolValue] ? @"hub.status.search.nokey" : [facts[@"searchOn"] boolValue] ? @"hub.status.on" : @"hub.status.off");
+    else if ([key isEqual:@"knowledge"]) value = [facts[@"knowledgeAgent"] length] ? facts[@"knowledgeAgent"] : TIOText(@"hub.status.off");
+    else if ([key isEqual:@"aboutMe"]) value = TIOText([facts[@"aboutMe"] length] ? @"hub.status.aboutMe.set" : @"hub.status.api.unset");
+    else if ([key isEqual:@"ttsSpeed"]) value = [NSString stringWithFormat:@"%.3g×", [facts[@"ttsSpeed"] doubleValue]];
+    else if ([key isEqual:@"history"]) {NSString *format = TIOText(@"hub.status.history"); value = [NSString stringWithFormat:format, (unsigned long)[facts[@"history"] unsignedIntegerValue]];}
+    else if ([key isEqual:@"exit"]) value = TIOText(@"hub.status.exit.unavailable");
+    else if ([key isEqual:@"status"]) value = TIOText([facts[@"hooks"] boolValue] ? @"hub.status.status.ok" : @"hub.status.status.off");
+    else if ([key isEqual:@"focus"]) {
+        NSInteger remaining = (NSInteger)ceil([facts[@"focusRemaining"] doubleValue]);
+        NSString *running = TIOText(@"hub.status.focus.running"), *idle = TIOText(@"hub.status.focus.idle");
+        if (remaining > 0) value = [NSString stringWithFormat:running, [NSString stringWithFormat:@"%ld:%02ld", (long)(remaining/60), (long)(remaining%60)]];
+        else value = [NSString stringWithFormat:idle, (long)MAX(1, [facts[@"focusMinutes"] integerValue] ?: 25)];
+    } else if ([key isEqual:@"languageStatus"]) value = facts[@"languageStatus"];
+    else if ([@[@"glassesLock", @"experimentalOTA", @"firmwareExport", @"appleAI"] containsObject:key]) value = facts[@"text"];
+#if TIO_WIRE_LOG
+    else if ([key isEqual:@"wireLog"]) value = facts[@"text"];
+#endif
+    return Bounded(value);
 }

@@ -31,24 +31,6 @@ void TIOStyleResearchCell(UITableViewCell *c){TIODesignStyleRow(c);}
 void TIOStyleResearchTable(UITableViewController *c){
  TIODesignStyleTable(c);
 }
-UIView *TIOFoldHeader(NSString *title,BOOL expanded,void(^toggle)(void)){
- UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
- UIButtonConfiguration *c=[UIButtonConfiguration plainButtonConfiguration];
- c.title=title;
- c.image=[UIImage systemImageNamed:expanded?@"chevron.down":@"chevron.right"
-                    withConfiguration:[UIImageSymbolConfiguration configurationWithTextStyle:UIFontTextStyleFootnote]];
- c.imagePlacement=NSDirectionalRectEdgeTrailing;c.imagePadding=TIOSpace3;
- c.baseForegroundColor=TIODesignColor(TIODesignColorLabelSecondary);
- c.contentInsets=NSDirectionalEdgeInsetsMake(TIOSpace2,TIOSpace5,TIOSpace2,TIOSpace5);
- c.titleTextAttributesTransformer=^NSDictionary *(NSDictionary *a){NSMutableDictionary *m=[a mutableCopy];m[NSFontAttributeName]=TIODesignFontWeight(TIODesignTextStyleFootnote,UIFontWeightSemibold);return m;};
- b.configuration=c;b.contentHorizontalAlignment=UIControlContentHorizontalAlignmentLeading;
- [b.heightAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin].active=YES;
- NSString *labelFormat=TIOText(expanded?@"hub.fold.expanded":@"hub.fold.collapsed");
- b.accessibilityLabel=[NSString stringWithFormat:labelFormat,title];
- b.accessibilityIdentifier=@"hub-section-developer";
- [b addAction:[UIAction actionWithHandler:^(UIAction *a){if(toggle)toggle();}] forControlEvents:UIControlEventTouchUpInside];
- return b;
-}
 
 #include "FeatureComponents.inc"
 #import "FocusBridge.h"

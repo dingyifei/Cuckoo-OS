@@ -106,6 +106,7 @@ extern NSDictionary *TIOPreviewNavigationFacts(UIViewController *panel);
 extern UIViewController *TIOPreviewCaptionsController(NSString *fixture);
 extern UIViewController *TIOPreviewKitController(NSString *name);
 extern NSDictionary *TIOPreviewKitSettleFacts(void);
+extern BOOL TIOPreviewOpenHub(UINavigationController *hub,NSString *key);
 
 static BOOL HasArgument(NSString *name) {
     return [NSProcessInfo.processInfo.arguments containsObject:name];
@@ -154,9 +155,10 @@ static NSString *HeaderTitle(UITableView *table,NSInteger section) {
     return foldTitle?:@"";
 }
 
-// What VoiceOver reads for a shared-building-block row (TIOKit.h): the cell's one element.
+// What VoiceOver reads for a shared-building-block row (TIOKit.h): the cell's one element. The Turbo pages' rows (hub-)
+// are built from the same row helpers.
 static NSDictionary *KitRowFacts(UITableViewCell *cell) {
-    if (![cell.accessibilityIdentifier hasPrefix:@"kit-"]) return @{};
+    if (![cell.accessibilityIdentifier hasPrefix:@"kit-"] && !([cell.accessibilityIdentifier hasPrefix:@"hub-"] && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
     return @{@"axLabel":[element accessibilityLabel]?:@"",@"axValue":[element accessibilityValue]?:@"",
@@ -166,11 +168,12 @@ static NSDictionary *KitRowFacts(UITableViewCell *cell) {
 
 // The shared building blocks outside table rows (card, strips, tiles, form fields, footers, Save): label, value, traits and
 // where they sit on screen, so the matrix can check the composed labels, the 44 pt targets and the one-column tile grid.
+// Home's card and tiles carry hub- identifiers (the tiles are named by their keys) and are recorded the same way.
 static NSArray *KitFacts(UIViewController *controller) {
     NSMutableArray *facts=[NSMutableArray array];
     Visit(controller.view,^(UIView *view){
         NSString *identifier=view.accessibilityIdentifier;
-        if (![identifier hasPrefix:@"kit-"] || [view isKindOfClass:UITableViewCell.class]) return;
+        if (!([identifier hasPrefix:@"kit-"]||([identifier hasPrefix:@"hub-"]&&view.isAccessibilityElement)) || [view isKindOfClass:UITableViewCell.class]) return;
         CGRect frame=[view convertRect:view.bounds toView:nil];
         NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
             @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
@@ -184,7 +187,7 @@ static NSArray *KitFacts(UIViewController *controller) {
         [facts addObject:fact];
     });
     for (UIBarButtonItem *item in controller.navigationItem.rightBarButtonItems)
-        if ([item.accessibilityIdentifier hasPrefix:@"kit-"]) [facts addObject:@{@"id":item.accessibilityIdentifier,@"label":item.title?:@"",@"enabled":@(item.enabled)}];
+        if ([item.accessibilityIdentifier hasPrefix:@"kit-"]||[item.accessibilityIdentifier hasPrefix:@"hub-"]) [facts addObject:@{@"id":item.accessibilityIdentifier,@"label":item.title?:item.accessibilityLabel?:@"",@"enabled":@(item.enabled)}];
     return facts;
 }
 
@@ -202,9 +205,11 @@ static NSDictionary *ReportFor(UIViewController *controller) {
             for (NSInteger row=0;row<count;row++) {
                 NSIndexPath *path=[NSIndexPath indexPathForRow:row inSection:section];
                 UITableViewCell *cell=[table cellForRowAtIndexPath:path]?:[dataSource tableView:table cellForRowAtIndexPath:path];
+                // A row helper's cell has no text labels of its own: its one element carries the title and the value.
+                NSDictionary *kitRow=KitRowFacts(cell);
                 NSMutableDictionary *row=[@{@"id":cell.accessibilityIdentifier?:@"",
-                                  @"title":cell.textLabel.text?:@"",
-                                  @"status":cell.detailTextLabel.text?:@"",
+                                  @"title":cell.textLabel.text?:kitRow[@"axLabel"]?:@"",
+                                  @"status":cell.detailTextLabel.text?:kitRow[@"axValue"]?:@"",
                                   @"enabled":@(cell.userInteractionEnabled),
                                   @"movable":@([dataSource respondsToSelector:@selector(tableView:canMoveRowAtIndexPath:)]&&[dataSource tableView:table canMoveRowAtIndexPath:path]),
                                   @"speedStep":[cell.accessoryView isKindOfClass:UISegmentedControl.class]?@(((UISegmentedControl *)cell.accessoryView).selectedSegmentIndex):NSNull.null,
@@ -214,7 +219,7 @@ static NSDictionary *ReportFor(UIViewController *controller) {
                                   @"accessory":@(table.editing?cell.editingAccessoryType:cell.accessoryType),
                                   @"editingSwitch":@([cell.editingAccessoryView isKindOfClass:UISwitch.class]),
                                   @"rendered":@([table cellForRowAtIndexPath:path]!=nil)} mutableCopy];
-                [row addEntriesFromDictionary:KitRowFacts(cell)];[rows addObject:row];
+                [row addEntriesFromDictionary:kitRow];[rows addObject:row];
             }
             NSString *footer=[dataSource respondsToSelector:@selector(tableView:titleForFooterInSection:)]?[dataSource tableView:table titleForFooterInSection:section]:nil;
             [sections addObject:@{@"title":HeaderTitle(table,section),@"footer":footer?:@"",@"rows":rows}];
@@ -282,31 +287,14 @@ static void WriteReport(UINavigationController *navigation,UIViewController *fal
     else NSLog(@"WP5_REPORT_FAILED");
 }
 
+// Opens a page or a row's screen the way a user gets there from Home (TIOPreviewOpenHub in Addon.m).
 static void SelectHubKey(UINavigationController *navigation,NSString *key) {
-    UIViewController *root=navigation.viewControllers.firstObject;
-    UITableView *table=FindTable(root);
-    if (!table || !key.length) return;
-    NSString *identifier=[@"hub-" stringByAppendingString:key];
-    id<UITableViewDataSource> dataSource=table.dataSource;
-    NSInteger sections=[dataSource respondsToSelector:@selector(numberOfSectionsInTableView:)] ?
-        [dataSource numberOfSectionsInTableView:table] : 1;
-    for (NSInteger section=0;section<sections;section++) {
-        NSInteger rows=[dataSource tableView:table numberOfRowsInSection:section];
-        for (NSInteger row=0;row<rows;row++) {
-            NSIndexPath *path=[NSIndexPath indexPathForRow:row inSection:section];
-            UITableViewCell *cell=[dataSource tableView:table cellForRowAtIndexPath:path];
-            if (![cell.accessibilityIdentifier isEqual:identifier]) continue;
-            id<UITableViewDelegate> delegate=(id<UITableViewDelegate>)root;
-            if ([delegate respondsToSelector:@selector(tableView:didSelectRowAtIndexPath:)])
-                [delegate tableView:table didSelectRowAtIndexPath:path];
-            return;
-        }
-    }
-    NSLog(@"WP5_PUSH_NOT_FOUND %@",key);
+    if (!key.length) return;
+    if (!TIOPreviewOpenHub(navigation,key)) NSLog(@"WP5_PUSH_NOT_FOUND %@",key);
 }
 
 static void ScrollHubBottom(UINavigationController *navigation) {
-    UITableView *table=FindTable(navigation.viewControllers.firstObject);
+    UITableView *table=FindTable(navigation.topViewController);
     id<UITableViewDataSource> dataSource=table.dataSource;
     if (!table || !dataSource) return;
     NSInteger sections=[dataSource respondsToSelector:@selector(numberOfSectionsInTableView:)] ?
@@ -422,15 +410,16 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
         fprintf(stderr,"PREVIEW_OTA_FIXTURE %s %s\n",fixture.UTF8String,json.UTF8String);
         fflush(stderr);
     }
-    // push-<hub row key> opens that row's screen from the hub; developer rows need the fold open.
+    // push-<row key> opens that row's screen from Home through the pages on the way; glasses, settings and developer are
+    // those pages themselves, and voice is Settings scrolled to its Voice group.
     BOOL pushScreen=[screen hasPrefix:@"push-"];
-    [[NSUserDefaults.alloc initWithSuiteName:@"io.turboio.research.preview"] setBool:HasArgument(@"--expand-developer")||pushScreen forKey:@"hubDeveloperExpanded"];
+    BOOL pageScreen=[@[@"glasses",@"settings",@"developer"] containsObject:screen];
     TIOSetUILanguageOverride(@"auto");
     dispatch_async(dispatch_get_main_queue(),^{
         UIViewController *presented=nil;
         UINavigationController *navigation=nil;
         UIViewController *captionsPage=nil; // pushed from the hub after it is on screen
-        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||[screen isEqual:@"voice"]||pushScreen)) {
+        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||[screen isEqual:@"voice"]||pushScreen||pageScreen)) {
             if (wizard) TIOOTAWizardUseFixture(fixture?:@"ready-authorize");
             UIViewController *hub=TIOCreateTurboPreview();
             if ([hub isKindOfClass:UINavigationController.class]) {
@@ -512,8 +501,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                 [navigation pushViewController:TIOExperimentalOTAController() animated:NO];
             } else if (captionsPage) {
                 [navigation pushViewController:captionsPage animated:NO];
-            } else if ([screen isEqual:@"hub"] || pushScreen || HasArgument(@"--hub")) {
-                NSString *key=pushScreen?[screen substringFromIndex:5]:Argument(@"--push");
+            } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || HasArgument(@"--hub")) {
+                NSString *key=pushScreen?[screen substringFromIndex:5]:pageScreen?screen:[screen isEqual:@"voice"]?@"settings":Argument(@"--push");
                 if (key) SelectHubKey(navigation,key);
             }
             if([screen isEqual:@"tiles"]||[screen isEqual:@"knob"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);if(table){[table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1] atScrollPosition:UITableViewScrollPositionTop animated:NO];CGPoint offset=table.contentOffset;offset.y=MAX(-table.adjustedContentInset.top,offset.y-36);[table setContentOffset:offset animated:NO];}});

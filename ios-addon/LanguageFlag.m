@@ -17,7 +17,8 @@ BOOL TIOLanguageFlagIsReply(NSDictionary *e){return Reply(e,NULL);}
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_clock=[clock copy];_send=[send copy];_state=@"idle";_sequence=arc4random();}return self;
 }
-- (void)finish:(NSString *)state{_request=0;_pending=NO;_epoch++;_state=state;}
+- (void)setState:(NSString *)state{if([_state isEqual:state])return;_state=state;if(_changed)_changed();}
+- (void)finish:(NSString *)state{_request=0;_pending=NO;_epoch++;[self setState:state];}
 - (void)refresh{
  NSAssert(NSThread.isMainThread,@"main only");
  NSString *peer=_peerNow();if(!peer.length)peer=nil;
@@ -30,14 +31,16 @@ BOOL TIOLanguageFlagIsReply(NSDictionary *e){return Reply(e,NULL);}
  [self refresh];double age=_hasAck?_clock()-_ackAt:-1;
  return @{@"state":_state,@"lang":@(_lang),@"source":@(_source),@"lastAckAge":@(age>=0?age:-1)};
 }
-- (void)cancel{[self refresh];[self finish:_unsupported?@"unsupported":@"idle"];}
+// With nothing in flight a confirmation stays what the glasses last stored: the push after the return is skipped while
+// that ACK is fresh, so turning it into "idle" would read as never synced.
+- (void)cancel{[self refresh];if(!_request&&[_state isEqual:@"acked"])return;[self finish:_unsupported?@"unsupported":@"idle"];}
 - (void)pushLanguage:(uint8_t)lang{
  [self refresh];if(lang>TLG_ZH||!_allowed()||!_peer.length||_unsupported)return;
  if(_request){_pending=YES;_pendingLang=lang;return;}
  double now=_clock();if(_ackUsable&&lang==_ackLang&&now>=_ackAt&&now-_ackAt<30)return;
  if(++_sequence==0)++_sequence;
  TLGCommand q={_sequence,TLG_SET,lang};uint8_t raw[32],wire[74];tlg_encode(raw,&q);tlg_carrier(wire,raw,false);
- _ackUsable=NO;_request=q.request;_target=lang;_lang=lang;_sentAt=now;_state=@"sending";NSUInteger epoch=++_epoch;
+ _ackUsable=NO;_request=q.request;_target=lang;_lang=lang;_sentAt=now;[self setState:@"sending"];NSUInteger epoch=++_epoch;
  // Arm the transaction before calling the transport: a test or host can reply synchronously.
  BOOL sent=_send([NSData dataWithBytes:wire length:74]);
  if(_epoch!=epoch||!_request)return;

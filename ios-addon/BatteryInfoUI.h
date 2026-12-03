@@ -9,6 +9,11 @@ BOOL TIOBatteryConsume(NSDictionary *event);
  * comes to the front with glasses connected that have not had it yet. Retries a refused or unanswered send 3 times,
  * 2 s apart. Sends nothing to glasses without TD_CAP_BATTERY_LIMIT. */
 void TIOChargeLimitStart(void);
+/* What the phone already holds about the connected glasses' battery, for the glasses status card: each side's level as
+ * the glasses show it (from the last charge limit reply, else from the last readout; -1 when neither read that side) and,
+ * while the glasses hold a charge limit, its state in words (nil otherwise). Memory only: it sends nothing and starts no
+ * readout. */
+void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line);
 #if TIO_UI_PREVIEW
 /* fixture: @"ok" (both sides read, TMG19), @"tmg18" (TMG18 glasses: 4 pages, no hold), @"holding" (TMG19 during a
  * hold), @"limit" (TMG20 glasses holding both sides at 80 %), @"right-unreadable" (the right chip answers no register) or

@@ -30,7 +30,24 @@ BATTERY_LOG=('battery-recording',)   # C29: the battery log recording, one sampl
 BATTERY_LIMIT=('battery-limit',)   # C30: TMG20 glasses holding both sides at the 80 % charge limit
 # The shared building blocks of the new phone structure (TIOKit.h) on canned data (PreviewFixtures.m, TIOPreviewKitController).
 KIT_SCREENS=('kit-home','kit-settings','kit-choice','kit-form')
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LIMIT+KIT_SCREENS[1:]
+# The Turbo pages (Addon.m TIOPanel on ResearchCatalog.m) as the preview builds them (MapKit, image lab and display phone on;
+# no Apple AI, no wire log): screen -> [(English group title, Chinese group title, row ids)]. Home's tiles are in its header.
+HUB_PAGES={
+ 'hub':[('More','更多',['summary','lifelog'])],
+ 'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','glassesLanguage']),
+            ('Protect','保护',['glassesLock','glassesBattery'])],
+ 'settings':[('Assistant','助手',['mode','api','thinking','search','knowledge','aboutMe']),('Voice','语音',['tts','ttsSpeed','exit']),
+             ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language']),('','',['about','developer'])],
+ 'developer':[('Logs','日志',['glassesLog','sensorLog']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt']),
+              ('Tests','测试',['apiTest','searchTest','ttsTest','todoTest']),
+              ('Labs','实验室',['testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
+HUB_TILES=['navigation','camera','focus','music','localTranslation','recordings']
+HUB_SWITCHES={'tts','thinking','capture'}
+HUB_ACTIONS={'apiTest','searchTest','ttsTest','archive'}
+# Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory.
+HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version'},
+            'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用'}}
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LIMIT+KIT_SCREENS[1:]+('glasses','settings','developer')
 # The menu layout screen with canned TMG8 glasses (carousel stored) and with older glasses (three rows, Carousel disabled).
 LAYOUT_SCREENS=('layout','layout-tmg7')
 SEGMENTS={'en':['Carousel','2 rows','3 rows'],'zh-Hans':['轮播','两排','三排']}
@@ -289,6 +306,44 @@ def check_kit(screen,report,lang,stem,size):
             action,result=facts['kit-form-action-0'],facts['kit-form-result-0']
             assert action['label'].strip() and action['frame'][3]>=44 and result['element'] and result['label'].strip(),'action and its result'+tag
         if size==STANDARD_SIZE:assert rows['kit-form-switch-1-0']['switchOn'] is True and rows['kit-form-destructive-2']['axButton']==1,'switch and destructive rows'+tag
+def check_hub(screen,report,lang,stem,size):
+    """A Turbo page: its groups and rows in order, each row one VoiceOver element with its title alone in the label (no
+    description under it) and a state in the value slot; switches, commands and the unavailable row as their kinds; on Home
+    the status card as one button and the six tiles by key; on Glasses the same card, not a button."""
+    tag=' in '+str(stem);zh=lang=='zh-Hans';sections=report['sections'];expected=HUB_PAGES[screen]
+    assert report['controllerClass']=='TIOPanel','not the Turbo page'+tag+': '+report['controllerClass']
+    assert [s['title'] for s in sections]==[g[1] if zh else g[0] for g in expected],'group titles'+tag+': '+str([s['title'] for s in sections])
+    assert [[r['id'] for r in s['rows']] for s in sections]==[['hub-'+k for k in g[2]] for g in expected],'rows'+tag
+    footers=[s['footer'] for s in sections];labs=[i for i,g in enumerate(expected) if g[0]=='Labs']
+    assert all(f=='' for i,f in enumerate(footers) if i not in labs) and all(footers[i].strip() for i in labs),'footers'+tag+': '+str(footers)
+    rows=[r for s in sections for r in s['rows']];limit=20 if zh else 40
+    text=' '.join([report['screen']]+[s['title']+' '+s['footer'] for s in sections]+[str(r.get(k) or '') for r in rows for k in ('axLabel','axValue')])
+    assert not re.search(r'\bhub\.[a-z]',text),'untranslated key'+tag
+    assert (han(text) if zh else not han(text)),'page language'+tag
+    if screen!='developer':assert not re.search(r'[A-Z]{2,}[0-9]',text),'an internal code outside the Developer page'+tag
+    for r in rows:
+        key=r['id'][4:];label=r.get('axLabel','')
+        assert label.strip() and ', ' not in label and '，' not in label,'a row is one element with its title alone'+tag+': '+r['id']+' '+label
+        assert len(r.get('axValue',''))<=limit,'value too long'+tag+': '+r['id']
+        # The value follows the switch. While an assistive technology runs on the simulator UIKit gives the switch its own value ("1" or "0"); otherwise the row says the word.
+        if key in HUB_SWITCHES:assert r['switchOn'] is not None and r['axButton']==1 and r['axValue'] in ((('开' if zh else 'On'),'1') if r['switchOn'] else (('关' if zh else 'Off'),'0')),'switch row'+tag+': '+r['id']+' '+r['axValue']
+        elif key in HUB_ACTIONS:assert r['accessory']==0 and r['axButton']==1 and not r['axValue'],'command row'+tag+': '+r['id']
+        elif key=='exit':assert r['enabled'] is False and r['axDimmed']==1 and r['axValue']==HUB_VALUES[lang]['exit'],'unavailable row says why'+tag
+        else:assert r['accessory']==1 and r['axButton']==1 and r['switchOn'] is None,'value row'+tag+': '+r['id']
+        want=HUB_VALUES[lang].get(key)
+        if want and key!='exit':assert r['axValue']==want,'value'+tag+': '+r['id']+' '+r['axValue']
+    facts={};[facts.setdefault(f['id'],f) for f in report['kit']]
+    if screen in ('hub','glasses'):
+        card=facts.get('hub-glasses-card');assert card and card['element'] and card['label'].startswith('RayNeo iO'),'status card'+tag
+        assert card['button']==(1 if screen=='hub' else 0) and card['frame'][3]>=44,'the card opens Glasses from Home only'+tag
+    else:assert 'hub-glasses-card' not in facts,'no card'+tag
+    if screen=='hub':
+        tiles=[facts.get('hub-'+k) for k in HUB_TILES];assert all(tiles),'six tiles by key'+tag+': '+str([k for k in HUB_TILES if 'hub-'+k not in facts])
+        assert [round(t['frame'][1]) for t in tiles]==sorted(round(t['frame'][1]) for t in tiles),'tiles in order'+tag
+        assert all(t['element'] and t['button']==1 and t['label'].strip() and t['frame'][3]>=88 for t in tiles),'tiles are labelled buttons'+tag
+        columns={round(t['frame'][0]) for t in tiles};assert len(columns)==(1 if size==AX_SIZE else 2),'tile columns'+tag+': '+str(sorted(columns))
+        gear=facts.get('hub-settings');assert gear and gear['label']==('设置' if zh else 'Settings'),'the gear opens Settings'+tag
+    else:assert 'hub-settings' not in facts and not any(f['id'].startswith('hub-') and f['id'][4:] in HUB_TILES for f in report['kit']),'no gear, no tiles'+tag
 def check_panel(screen,report,stem):
     assert report['controllerClass']==PANELS[screen],'not the real panel in '+str(stem)+': '+report['controllerClass']
     if screen in ('nav','nav-active'):
@@ -325,6 +380,7 @@ def check(root,screens):
             if screen in BATTERY_LOG:check_battery_log(screen,report,lang,stem)
             if screen in BATTERY_LIMIT:check_battery_limit(screen,report,lang,stem)
             if screen in KIT_SCREENS:check_kit(screen,report,lang,stem,size)
+            if screen in HUB_PAGES:check_hub(screen,report,lang,stem,size)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
         for lang in LANGS:

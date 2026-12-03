@@ -233,6 +233,18 @@ static NSString *LimitCharger(TIOBatteryLink *l){
  return Fmt(@"battery.limit.charger.asked",type,age,Fmt(@"battery.value.percent",Num(answer,0)));
 }
 
+void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
+ TIOBatteryLink *l=Link();NSInteger sides[2]={-1,-1};
+ for(unsigned c=0;c<2;c++){
+  uint16_t level=l.limitKnown?[l limitWord:TBL_W_LEVEL_LEFT+c]:TBL_LEVEL_NONE,w;
+  if(level!=TBL_LEVEL_NONE)sides[c]=TIOBatteryShownLevel(level);
+  else if(l.known){TIOBatterySide side=[l side:c];if(TIOBatteryWord(&side,TIOBatRepSOC,&w))sides[c]=TIOBatteryShownLevel(w);}
+ }
+ if(left)*left=sides[0];if(right)*right=sides[1];
+ /* Off on the glasses: they charge as stock does and report no charger, so there is no state worth a line. */
+ if(line)*line=l.limitKnown&&[l limitWord:TBL_W_TARGET]?LimitStatusNow(l):nil;
+}
+
 @interface TIOBatteryUI:UITableViewController
 @property(nonatomic,strong) TIOBatteryLink *link;
 @property(nonatomic) BOOL showRaw;
