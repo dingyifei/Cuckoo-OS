@@ -932,6 +932,16 @@ void TIOWireLogNativeToDart(NSString *channel, NSData *message) {
     } @catch (NSException *e) { Fail([NSString stringWithFormat:@"%@: %@", e.name, e.reason ?: @""]); }
 }
 
+void TIOWireLogNativeNote(NSString *kind, NSDictionary *fields) {
+    if (!atomic_load(&gActive)) return;
+    @try {
+        NSMutableDictionary *rec = NewRecord(@"native.note", @"native");
+        rec[@"kind"] = [kind isKindOfClass:NSString.class] ? [kind copy] : @"?";
+        if ([fields isKindOfClass:NSDictionary.class]) rec[@"_jv_fields"] = [fields copy];
+        WLEnqueue(rec);
+    } @catch (NSException *e) { Fail([NSString stringWithFormat:@"%@: %@", e.name, e.reason ?: @""]); }
+}
+
 // The method name of a standard-codec method call, read without decoding the arguments.
 static NSString *PeekMethod(NSData *d) {
     if (![d isKindOfClass:NSData.class] || d.length < 3 || ((const uint8_t *)d.bytes)[0] != kStdString) return nil;

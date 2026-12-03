@@ -248,6 +248,9 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   -lz \
   VoiceTTS.m \
   VoiceTTSText.m \
+  AssistantAudioCore.c \
+  AssistantAudio.m \
+  -framework CallKit \
   SpotifyHTTP.m \
   SpotifyLyrics.m \
   SpotifyAuth.m \

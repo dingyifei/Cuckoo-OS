@@ -33,6 +33,10 @@ FOUNDATION_EXPORT id TIOWireLogWrapBridgeResult(NSString *channel, id call, id r
 FOUNDATION_EXPORT void TIOWireLogBridgeForwarded(id wrappedResult, id call);
 // Native -> Dart message (FlutterEngine sendOnChannel). Cheap; decoding happens on the writer queue.
 FOUNDATION_EXPORT void TIOWireLogNativeToDart(NSString *channel, NSData *message);
+// A native event that no channel carries (the assistant audio session: AssistantAudio.m), recorded as dir
+// "native.note" with its kind and fields. The fields go through the same redaction as channel values; callers pass
+// port types and flags, never port names or identifiers.
+FOUNDATION_EXPORT void TIOWireLogNativeNote(NSString *kind, NSDictionary *fields);
 // Wraps a FlutterBinaryMessageHandler for a matching channel; returns it unchanged otherwise.
 FOUNDATION_EXPORT id TIOWireLogWrapHandler(NSString *channel, id handler);
 FOUNDATION_EXPORT BOOL TIOInstallWireLogHook(void);

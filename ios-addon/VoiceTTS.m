@@ -1,6 +1,7 @@
 #import "VoiceTTS.h"
 #import <AVFAudio/AVFAudio.h>
 #import "TIOScript.h"
+#import "AssistantAudio.h"
 
 @interface TIOVoiceTTS () <AVSpeechSynthesizerDelegate>
 @property(nonatomic,strong) AVSpeechSynthesizer *localSynth;
@@ -11,6 +12,8 @@
 @property(nonatomic) NSUInteger generation,segments,totalCharacters;
 @property(nonatomic) NSUInteger localOutstanding;
 @property(nonatomic) BOOL finalRequested;
+// This answer speaks under the assistant audio session (Playback, released when speech ends; AssistantAudio.h).
+@property(nonatomic) BOOL managedSession;
 @property(nonatomic,strong) NSMutableDictionary *voiceCache;
 @end
 
@@ -36,11 +39,20 @@
     [self.queue removeAllObjects];self.full=@"";self.pending=@"";
     self.segments=0;self.totalCharacters=0;self.finalRequested=NO;
     [self.voiceCache removeAllObjects];self.state=@"idle";
+    [self endManagedSession];
 }
+- (void)endManagedSession {if(!self.managedSession)return;self.managedSession=NO;TIOAssistantAudioSpeechEnd();}
 - (void)beginTurn {if(self.willBeginTurn)self.willBeginTurn();[self cancel];}
 + (BOOL)bluetoothRouteActive {
     for(AVAudioSessionPortDescription *out in AVAudioSession.sharedInstance.currentRoute.outputs)
         if([out.portType isEqual:AVAudioSessionPortBluetoothA2DP]||[out.portType isEqual:AVAudioSessionPortBluetoothHFP])return YES;
+    return NO;
+}
+// Where an answer can be heard: Bluetooth glasses or headphones, or the car (CarPlay).
++ (BOOL)audioRouteActive {
+    if(TIOVoiceTTS.bluetoothRouteActive)return YES;
+    for(AVAudioSessionPortDescription *out in AVAudioSession.sharedInstance.currentRoute.outputs)
+        if([out.portType isEqual:AVAudioSessionPortCarAudio])return YES;
     return NO;
 }
 - (NSString *)status {return [self statusForLanguage:self.fallbackLanguage];}
@@ -63,12 +75,20 @@
     if(self.segments>=18)self.pending=@"";
     [diag setObject:@{@"pendingLength":@(self.pending.length),@"queueCount":@(self.queue.count),@"segments":@(self.segments),@"used":@(used)} forKey:@"ttsAppendResult"];
     if(self.queue.count)[self speakLocalQueue];
-    else if(self.finalRequested&&!self.localOutstanding&&self.full.length)self.state=@"done";
+    else if(self.finalRequested&&!self.localOutstanding&&self.full.length){self.state=@"done";[self endManagedSession];}
 }
 - (void)speakLocalQueue {
     if(!self.queue.count)return;
-    NSError *activationError=nil;[AVAudioSession.sharedInstance setActive:YES error:&activationError];
-    if(!TIOVoiceTTS.bluetoothRouteActive){self.state=@"noAudio";[self.queue removeAllObjects];return;}
+    // With "Pause music for the assistant" on: Playback with no options, the route checked before anything is
+    // activated, and the session released when the speech ends. Otherwise (off, a call, or a session that captions
+    // or a recorder holds) the session is activated as before.
+    TIOAssistantSpeech speech=self.managedSession?TIOAssistantSpeechManaged:TIOAssistantAudioSpeechBegin(^BOOL{return TIOVoiceTTS.audioRouteActive;});
+    if(speech==TIOAssistantSpeechNoAudio){self.state=@"noAudio";[self.queue removeAllObjects];return;}
+    if(speech==TIOAssistantSpeechManaged)self.managedSession=YES;
+    else {
+        NSError *activationError=nil;[AVAudioSession.sharedInstance setActive:YES error:&activationError];
+        if(!TIOVoiceTTS.audioRouteActive){self.state=@"noAudio";[self.queue removeAllObjects];return;}
+    }
     if(!self.localSynth){self.localSynth=[AVSpeechSynthesizer new];self.localSynth.delegate=self;
         self.localSynth.usesApplicationAudioSession=YES;}
     while(self.queue.count) {
@@ -86,12 +106,12 @@
 - (void)speechSynthesizer:(AVSpeechSynthesizer *)synth didFinishSpeechUtterance:(AVSpeechUtterance *)utterance {
     if(synth!=self.localSynth)return;
     if(self.localOutstanding)self.localOutstanding--;
-    if(self.finalRequested&&!self.localOutstanding)self.state=@"done";
+    if(self.finalRequested&&!self.localOutstanding){self.state=@"done";[self endManagedSession];}
 }
 - (void)speechSynthesizer:(AVSpeechSynthesizer *)synth didCancelSpeechUtterance:(AVSpeechUtterance *)utterance {
     if(synth!=self.localSynth)return;
     if(self.localOutstanding)self.localOutstanding--;
-    if(!self.localOutstanding)self.state=@"interrupted";
+    if(!self.localOutstanding){self.state=@"interrupted";[self endManagedSession];}
 }
 - (AVSpeechSynthesisVoice *)voiceForLanguage:(NSString *)language {
     BOOL chinese=TIOScriptLanguageIsChinese(language);

@@ -22,6 +22,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "GlassesChannelHook.h"
 #import "TodoProtocol.h"
 #import "MusicPlayer.h"
+#import "AssistantAudio.h"
 #import "TDPhoneBridge.h"
 #import "PrivateBootstrap.h"
 #if TIO_MAPKIT_ENABLED
@@ -372,11 +373,13 @@ static void AsrHook(id self,SEL cmd,id text,BOOL final,id sid) {
 #endif
 #if TIO_APPLE_AI
 static void AudioStartHook(id self,SEL cmd) {
+    TIOAssistantAudioWake();
     void (^work)(void)=^{TIONoNetworkAudioStart();TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
     TIONoNetworkSubmit(TIONoNetworkAudioEvent,self,NO,work);
 }
 #else
 static void AudioStartHook(id self,SEL cmd) {
+    TIOAssistantAudioWake();
     void (^work)(void)=^{TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);
 }
@@ -396,11 +399,13 @@ static void NlpHook(id self,SEL cmd,id value) {
 #endif
 #if TIO_APPLE_AI
 static void CompleteHook(id self,SEL cmd) {
+    TIOAssistantAudioResponseComplete();
     void (^work)(void)=^{CompletionEvents++;if(Controller.voiceExited)return;if(TIONoNetworkComplete(self))return;[Controller completeOfficialVoice];if(![Prefs integerForKey:@"mode"]||!(Controller.listener==self&&Controller.ownsTurn))OriginalComplete(self,cmd);};
     TIONoNetworkSubmit(TIONoNetworkCompleteEvent,self,NO,work);
 }
 #else
 static void CompleteHook(id self,SEL cmd) {
+    TIOAssistantAudioResponseComplete();
     void (^work)(void)=^{CompletionEvents++;if(Controller.voiceExited)return;[Controller completeOfficialVoice];if(![Prefs integerForKey:@"mode"]||!(Controller.listener==self&&Controller.ownsTurn))OriginalComplete(self,cmd);};
     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);
 }
@@ -912,6 +917,8 @@ __attribute__((constructor)) static void Load(void) {
             Class helper=NSClassFromString(@"rayneo_venus_sdk_plugin.VoiceAssistantHelper");
             VoiceExitReady=valid&&Signature(object_getClass(helper),@"shared",2,"@",@[])&&Signature(helper,@"stopWorkflow",2,"v",@[])&&Signature(voice,@"onAudioRecordStart",2,"v",@[]);
             if(VoiceExitReady)OriginalAudioStart=(void *)method_setImplementation(class_getInstanceMethod(voice,NSSelectorFromString(@"onAudioRecordStart")),(IMP)AudioStartHook);
+            // The answer player plays under Playback when "Pause music for the assistant" is on (AssistantAudio.h).
+            if(valid&&VoiceExitReady)TIOAssistantAudioInstall();
 #if TIO_APPLE_AI
             if(valid&&VoiceExitReady)TIONoNetworkInstall(voice,
                 ^BOOL(id value,NSString *question,id listener){return [Controller takeLocalTurn:value question:question listener:listener];},
@@ -940,6 +947,7 @@ __attribute__((constructor)) static void Load(void) {
             [loadInfo appendString:@"display extension=MUSIC-OTA-PHONE-01; numeric diagnostics; OTA writes disabled; legacy N8W retained\n"];
 #endif
 #endif
+            [loadInfo appendFormat:@"assistantAudio=%@\n",TIOAssistantAudioInstallState()];
             [loadInfo appendFormat:@"hostProfile=%@; transportHook=%d; downloadOnlyGuard=%d; stockTraffic=%d\n%@\n",TIOHostProfile()?:@"none",TIOGlassesChannelHookInstalled(),TIOHostDownloadOnlyGuardActive(),TIOGlassesChannelStockTrafficSeen(),TIOOTADownloadOnlyGuardMarker];
             // Full 1.0.21 host: every OTA frame goes through the flash gate; transfer frames need one authorization.
             if(TIOOTAFullHost())[loadInfo appendFormat:@"fullHost=1\n%@\n",TIOOTAFullHostGuardMarker];
