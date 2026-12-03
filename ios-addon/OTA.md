@@ -33,9 +33,10 @@ The steps name the screens of the phone builds after C32: Glasses opens from the
 - Developer is a group at the bottom of the list; expand it.
 - Battery is a row in the list's Glasses group. Its page lists every reading, with "Show raw values" at the end, and "Stop charging at" under Charge limit.
 - The Check step shows every check as a row, and every row must pass. If "Auto Update off" shows **Fix**, tap it and follow the prompt. If any other row fails, stop. Do not continue.
+- The two wire log switches in step 2 turn on without asking, and the questions in steps 10 and 11 are alerts in the middle of the screen, with the same buttons.
 
 1. Install C31 over the existing app. It must be packaged with `--wire-log`, or the Wire log row in step 2 is missing.
-2. Open Turbo › Settings › Developer › Wire log. Switch on **Record channel traffic** and **Start recording at launch**. Keep a wire log of every flash; if the gate refuses, this log is what you send.
+2. Open Turbo › Settings › Developer › Wire log. Switch on **Record channel traffic** and tap **Record** in the sheet that asks. Then switch on **Start recording at launch** and tap **Record at launch**. Keep a wire log of every flash; if the gate refuses, this log is what you send.
 3. In RayNeo › Glasses › Software version, switch Auto Update on, then off. This saves the setting the gate reads.
 4. Open Turbo › Glasses › Glasses firmware. Charge the glasses above 50% and keep them connected.
 5. **Check** step: under **Firmware to install**, pick the package. TMG20 is selected each time the app starts; pick **Stock 1.0.6.11** only to go back to stock.
@@ -47,8 +48,8 @@ The steps name the screens of the phone builds after C32: Glasses opens from the
 9. "Downloaded package" shows a check mark and reads "Every file matches TMG20", or "Every file matches Stock 1.0.6.11" with the stock package picked.
    - If it shows a red cross and a line that starts with a file name and "is missing from the…" (cut short on screen), see [Folder already in use](#folder-already-in-use-文件夹已被占用).
    - If the 15 minutes run out first, open the download window again and repeat step 8.
-10. Tap **Install** in the step bar at the top. "Glasses version read" must read "Read · <package> accepts it". If it reads "Read it on the RayNeo firmware page", tap **Fix**, then **Go to RayNeo** in the dialog. Open RayNeo › Glasses › Software version so it reads the glasses, then come back. The read has no time limit. It is cleared when the glasses disconnect or the app restarts. Each new report replaces it, and a report counts only if it names Strix OS 1.0.5.12 or 1.0.6.11 with the last update confirmed.
-11. Tap **Authorize install**. Read the dialog, then tap **Authorize**. The row reads "Authorized · tap Start install in RayNeo". This allows one transfer. Tap Start install within 15 minutes and keep the glasses connected; otherwise the authorization lapses and you authorize again.
+10. Tap **Install** in the step bar at the top. "Glasses version read" must read "Read · <package> accepts it". If it reads "Read it on the RayNeo firmware page", tap **Fix**, then **Go to RayNeo** in the sheet that opens. Open RayNeo › Glasses › Software version so it reads the glasses, then come back. The read has no time limit. It is cleared when the glasses disconnect or the app restarts. Each new report replaces it, and a report counts only if it names Strix OS 1.0.5.12 or 1.0.6.11 with the last update confirmed.
+11. Tap **Authorize install**. Read the sheet that opens, then tap **Authorize**. The row reads "Authorized · tap Start install in RayNeo". This allows one transfer. Tap Start install within 15 minutes and keep the glasses connected; otherwise the authorization lapses and you authorize again.
 12. Tap **Go to RayNeo**. In Software version, tap Start install.
 13. Wait. Keep both devices on and connected. The Install row reads "Installing · N parts verified". RayNeo finishes, then the glasses restart and reconnect.
 14. Close and reopen the RayNeo app.

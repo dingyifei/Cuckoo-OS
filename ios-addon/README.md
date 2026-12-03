@@ -198,7 +198,7 @@ The wire log records the traffic between the RayNeo app's Dart layer and its nat
 - It records calls into the RayneoNet bridge with their results, native-to-Dart messages on the `rayneonet` and `rayneo_venus_sdk_plugin` channels, and Dart-to-native calls on the other `rayneo` and `venus` channels.
 - It changes no arguments, results, ordering or threading, and it bypasses no gate.
 - Glasses protocol frames are kept in full. Other byte fields keep only their length, SHA-256 and first 32 bytes. Credential-like values and device, account and user IDs are replaced before writing. Notification, caption and speech text is kept, so treat the files as private.
-- Open Turbo › Settings › Developer › Wire log and switch on "Record channel traffic" to start it. "Start recording at launch" is off by default.
+- Open Turbo › Settings › Developer › Wire log and switch on "Record channel traffic" to start it; it asks each time you switch it on, with what the file holds, and starts on "Record". "Start recording at launch" is off by default and asks the same way.
 - Files go to `Documents/turbo-wirelog/wirelog-<UTC time>.jsonl`, 20 MB per file and 200 MB in all; the oldest are dropped first. Use **Export logs** to share them.
 
 Tests: the `wire-log` group.

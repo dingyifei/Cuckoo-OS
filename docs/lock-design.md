@@ -90,7 +90,7 @@ All screens follow the glasses rules in `docs/design-system/README.md`: 540×180
 
 ## 4. On the phone
 
-A row "Glasses lock" on the Glasses page (Turbo › Glasses, in its Protect group), always shown (since the C22 respin: hiding it on a stale or refused capability sample lost Unlock while locked). The phone remembers, per glasses, that they have the lock. Its value is the state: "Off", "Unlocked", "Locked". The status card on Home and on the Glasses page shows the same state ("Lock off" when it is off). With no glasses or glasses without the lock, the page explains why.
+A row "Glasses lock" on the Glasses page (Turbo › Glasses, in its Protect group), always shown (since the C22 respin: hiding it on a stale or refused capability sample lost Unlock while locked). The phone remembers, per glasses, that they have the lock. Its value is the state: "Off", "Unlocked", "Locked". The status card on Home and on the Glasses page shows the same state ("Lock off" when it is off). With no glasses the page shows only the unavailable page "Glasses not connected" with Try again; with glasses without the lock, "Needs newer firmware" with Update firmware (the EmptyState component's unavailable pages).
 
 The page (inset grouped, per the phone rules in `docs/design-system/SPEC.md`):
 

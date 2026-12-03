@@ -37,18 +37,22 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 ### 2026-12-03 · The phone app's new layout: Home, Glasses and Settings
 
-**Three places instead of one long list.** TurboIO in the tab bar opens Home: a card with the glasses' state, a strip for a running trip or focus timer, and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions and Recordings. Tapping the card opens **Glasses**: Glasses firmware, Menu and wheel, Dashboard, My apps, Language on glasses, Glasses lock, Charge limit and Battery details. The gear opens **Settings**: Assistant (Answer with, Custom model, Web search, Knowledge & agents, About me), Voice (Read answers aloud, Voice speed, Voice exit phrases), Privacy and data (Save final text, Conversation memory, Export archive), App (Language, Turbo in the tab bar), About Turbo and Developer. **Developer** holds the logs, status pages, tests, labs and tools that used to fold out at the bottom of the Turbo page. Where everything lives, and the rule for anything new, is in [design-system/SPEC.md](design-system/SPEC.md).
+**Three places instead of one long list.** TurboIO in the tab bar opens Home: a card with the glasses' state, a strip for a running trip or focus timer, and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions and Recordings. Tapping the card opens **Glasses**: Glasses firmware, Menu and wheel, Dashboard, My apps, Language on glasses, Glasses lock, Charge limit and Battery details. The gear opens **Settings**: Assistant (Answer with, Custom model, Web search, Knowledge & agents, About me), Voice (Read answers aloud, Pause music, Voice speed, Voice exit phrases), Privacy and data (Save Lifelog text, Conversation memory, Export archive), App (Language, Turbo in the tab bar), About Turbo and Developer. **Developer** holds the logs, status pages, tests, labs and tools that used to fold out at the bottom of the Turbo page. Where everything lives, and the rule for anything new, is in [design-system/SPEC.md](design-system/SPEC.md).
 
 **What moved or went away.**
 - More settings is gone: Deep thinking is on the Custom model page, Voice exit phrases is in Settings, and System prompt and Model tools are on Developer.
-- Transcript cleanup and the Lifelog rows are gone: Recordings is one page with the segments Audio, Text and Lifelog. Saving Lifelog text is the switch Save final text in Settings › Privacy and data.
+- Transcript cleanup and the Lifelog rows are gone: Recordings is one page with the segments Audio, Text and Lifelog. Saving Lifelog text is the switch Save Lifelog text in Settings › Privacy and data, which asks each time you turn it on.
 - Menu layout is now Menu and wheel, and the wheel step moved there from Developer › Glasses runtime, as a stepper that saves itself.
 - Display is gone; it had no control. The Lifelog coexistence patch it described is in the [project README](../README.md#what-it-looks-like) ("With Lifelog on").
 - The Battery page opens with two gauges, the charge limit and a Health table, and All readings lists the rest. The hold, the battery log, the chip flags and the raw values are in Developer › Battery lab.
-- The test responder left Answer with and is Developer › Test replies. The camera counters and the feature codes are on Developer too.
-- The (i) on the old Turbo page is now About Turbo in Settings, and a page's longer help is behind its own (i).
+- The test responder left Answer with and is Developer › Test replies. Turning Test replies off goes back to the choice it replaced when that choice can answer, and otherwise to RayNeo assistant. The camera counters and the feature codes are on Developer too.
+- Music's Redirect URI and Copy callback log are in Developer › Logs › Spotify sign-in.
+- The (i) on the old Turbo page is now About Turbo in Settings, which holds only what is about Turbo. Every other topic is behind the (i) of the page it is about, under headings.
+- On Menu and wheel, the wheel step, Carousel's note and Tile order's notes no longer name a firmware release: the wheel step says "Needs newer firmware" and the note "Carousel needs newer firmware."
 
 **One way to change a setting.** A switch takes effect at once. A choice opens a list page with a checkmark (Answer with, Language, Voice speed, the lock times, the charge limit). A number is a stepper that saves when you stop tapping. Typed text is a form page with labelled fields (Custom model, Web search, About me, Music's Client ID). A setting stored on the glasses says Sending…, Saved on the glasses, or Not saved with Retry. Something not available stays, greyed, with the reason. Remove and Clear are red buttons at the bottom of their page, behind a confirm.
+
+**Confirms and pages that cannot work.** A confirm is a sheet from the bottom whose button names the action ("Save text", "Delete logs"), red when something is lost. A warning or a consent sentence sits in the confirm, at the moment of the action, instead of in a footer: turning on Save Lifelog text, or Record channel traffic and Start recording at launch in the wire log, asks first. A page that cannot work shows one page with one button: "Glasses not connected" with Try again, or "Needs newer firmware" with Update firmware, which opens Glasses firmware. Battery details, All readings, Battery lab and Glasses lock use it.
 
 **What works differently.**
 - A trip keeps running when you leave Navigation or close Turbo. Home shows it as a strip with End, TurboIO in the tab bar shows the minutes left, and the glasses reconnect by themselves when you come back to the app.
@@ -59,6 +63,17 @@ Newest first. Each entry states its public scope and acceptance limits.
 - The firmware page's Check step lists only what needs you, under a card with both versions; the checks that passed fold into one row.
 - The Glasses lock page is one state card with its action, and one group of lock settings.
 - Knowledge & agents offers only an agent that is connected; the others stay greyed with "Not connected".
+- Answer with shows what really answers. A Custom model that cannot send (no valid address, no model name or no saved key) answers through Apple on-device when the build has it, it is available and its fallback is on. When nothing can answer, no option is checked, the row reads "No answer" and questions get an error reply. The option that cannot work says what is missing.
+- Custom model's address error names the rule it breaks, such as "The address must start with https://." Test search also counts the model's search requests.
+- A Knowledge & agents connection file in the app's Documents folder is deleted once read, also when its connection is refused.
+- On arrival, TurboIO in the tab bar says Arrived instead of "0 min".
+- The Navigation sheet's details scroll below its grabber.
+- When the focus timer runs on the phone, saving a new length no longer ends a paused session: a running or paused session keeps its time left, and the new length starts with the next one.
+- Closing Battery details while All readings or the level list is open stops the readout.
+- The Recordings Markdown copy, saved Lifelog text, the Lifelog export in Settings and Lifelog audio copies are named in the app's language instead of always in Chinese.
+- On Home, Recordings shows how many audio files it has, and Music shows Playing or Paused while the player follows a song.
+
+**Audio over CarPlay.** When a glasses wake starts the assistant, music and other audio pause while the answer plays and can resume when it ends, instead of the car switching to call quality. The switch is Settings › Voice › Pause music, on by default; off keeps the RayNeo app's own handling. Whether the car leaves its voice path, whether each music app resumes and whether answers play through the car still need a test in a car.
 
 This changes the phone addon only; the firmware is unchanged. Host tests and simulator previews cover the new pages; they do not show that the app works on the glasses.
 
