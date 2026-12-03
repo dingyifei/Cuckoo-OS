@@ -102,6 +102,7 @@ if [[ ${TIO_MAPKIT_ENABLED:-0} == 1 ]]; then
   -framework MapKit \
   NavigationGuidance.m \
   NavigationService.m \
+  NavigationTrace.m \
   MapKitNavigationUI.m \
   RoadTiles.m)
 fi

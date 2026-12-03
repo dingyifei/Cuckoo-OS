@@ -196,7 +196,12 @@
     "tests/NavigationServiceTests.m": {
       "status": "run",
       "group": "navigation-service",
-      "note": "TIONavigationService through its seams (fake glasses session, clock, app state, screen, route search and location manager): a trip survives the page closing and Turbo closing with no STOP and its tick running; End sends exactly one STOP and leaves nothing running; arrival ends the trip 3 s later; revoked location ends a live trip; resign/background/active do not jump the simulation clock; idle with no page runs nothing; the frames offered to the glasses equal those built from the same pure guidance helpers."
+      "note": "TIONavigationService through its seams (fake glasses session, clock, app state, screen, route search and location manager): a trip survives the page closing and Turbo closing with no STOP and its tick running; End sends exactly one STOP and leaves nothing running; arrival ends the trip 3 s later; revoked location ends a live trip; resign/background/active do not jump the simulation clock; idle with no page runs nothing; the frames offered to the glasses equal those built from the same pure guidance helpers; each trip end (End, another caller, arrival, lost location) leaves its reason and time in the service and as the trip trace's last line, and glasses losses are trace events, not ends."
+    },
+    "tests/NavigationTraceTests.m": {
+      "status": "run",
+      "group": "navigation-trace",
+      "note": "The navigation trace writer with an injected clock and a counting file layer: a simulated two-hour trip (a tick every 2 s, lifecycle events) writes under 3 MiB, every byte once (the old whole-file rewrite every 5 s: hundreds of MB); ticks reach the disk with the next event or once a minute; 0700 directory, 0600 files; two trips kept; a trip whose process died gets an unrecorded end line at the next start, on its own line after a cut-off write; ticks stop at the per-trip cap with one marker line, lifecycle events at a higher cap, and the end line is always written."
     },
     "tests/FirmwareExportTests.m": {
       "status": "run",

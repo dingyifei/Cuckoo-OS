@@ -91,6 +91,7 @@
       "NativeNavigation.m",
       "NativeNavigationUI.m",
       "NavigationService.m",
+      "NavigationTrace.m",
       "MapKitNavigationUI.m"
     ],
     "B4": [

@@ -65,7 +65,7 @@ static CLLocation *Fix(double lat,double lon,double accuracy,double course,doubl
 // The world the service sees.
 @interface World:NSObject
 @property NSTimeInterval now;
-@property NSString *app;
+@property NSString *app,*note;   // note: the session's footnote, as its status reports it
 @property BOOL idle,accept,active;
 @property NSMutableArray<NSDictionary *> *starts,*offers;
 @property NSUInteger stops,pumps,opens;
@@ -81,7 +81,7 @@ static CLLocation *Fix(double lat,double lon,double accuracy,double course,doubl
     s.glassesOffer=^(NSDictionary *frame){[w.offers addObject:frame];};
     s.glassesPump=^{w.pumps++;};
     s.glassesStop=^{w.stops++;w.active=NO;};
-    s.glassesStatus=^NSDictionary *{return @{@"active":@(w.active),@"busy":@NO,@"failed":@NO};};
+    s.glassesStatus=^NSDictionary *{return @{@"active":@(w.active),@"busy":@NO,@"failed":@NO,@"note":w.note?:@""};};
     s.captionsStatus=^NSDictionary *{return @{@"phase":@"idle"};};
     s.clock=^NSTimeInterval{return w.now;};
     s.appState=^NSString *{return w.app;};
@@ -112,6 +112,14 @@ static CLLocation *Fix(double lat,double lon,double accuracy,double course,doubl
 - (void)navigationService:(TIONavigationService *)service showsUserLocation:(BOOL)shows{self.shows=shows;}
 @end
 
+static NSString *TracePath(NSString *name){return [[Home stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon"] stringByAppendingPathComponent:name];}
+static NSArray<NSDictionary *> *TraceLines(NSString *name){
+    NSString *text=[NSString stringWithContentsOfFile:TracePath(name) encoding:NSUTF8StringEncoding error:nil];assert([text hasSuffix:@"\n"]);NSMutableArray *out=[NSMutableArray new];
+    for(NSString *l in [[text substringToIndex:text.length-1] componentsSeparatedByString:@"\n"]){NSDictionary *o=[NSJSONSerialization JSONObjectWithData:[l dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];assert([o isKindOfClass:NSDictionary.class]);[out addObject:o];}
+    return out;
+}
+static NSArray<NSString *> *TraceEvents(NSArray<NSDictionary *> *lines){return [lines valueForKey:@"event"];}
+static int Mode(NSString *name){return [[NSFileManager.defaultManager attributesOfItemAtPath:TracePath(name) error:nil][NSFilePosixPermissions] intValue];}
 static void Spin(NSTimeInterval seconds){NSDate *until=[NSDate dateWithTimeIntervalSinceNow:seconds];while(until.timeIntervalSinceNow>0)CFRunLoopRunInMode(kCFRunLoopDefaultMode,until.timeIntervalSinceNow,false);}
 static double Elapsed(TIONavigationService *s){return [[s valueForKey:@"simElapsed"] doubleValue];}
 
@@ -211,12 +219,20 @@ int main(void){@autoreleasepool{
     assert([ReplayPaused isEqual:(@[@YES,@NO])]&&!s.inBackground&&[Lifecycle.lastObject isEqual:@"mapkit-foreground"]);
     w.now+=0.25;[s tick];assert(fabs(Elapsed(s)-(elapsed+0.25))<1e-9&&s.navigating);
 
-    // End from outside the page: exactly one STOP, idle, nothing left running, the trace saved.
+    // End from outside the page: exactly one STOP, idle, nothing left running, the trace's last line says why.
     [s pageClosed];assert(s.navigating&&!w.idle);
-    [s endTrip];
+    NSDate *wallBefore=NSDate.date;[s endTrip];
     assert(w.stops==1&&!s.navigating&&!s.ticking&&!w.locator.updating&&!w.idle&&[s.note isEqual:TIOText(@"nav.note.ended")]);
-    NSDictionary *trace=[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:[Home stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/mapkit-navigation-trace.json"]] options:0 error:nil];
-    assert([[trace[@"events"] firstObject][@"event"] isEqual:@"start-simulation"]&&[[trace[@"events"] lastObject][@"event"] isEqual:@"stop"]);
+    assert([s.endReason isEqual:@"end-button"]&&[s.endedAt timeIntervalSinceDate:wallBefore]>=0&&s.endedAt.timeIntervalSinceNow<=0);
+    NSArray<NSDictionary *> *trace=TraceLines(@"mapkit-navigation-trace.jsonl");
+    assert([trace.firstObject[@"event"] isEqual:@"start-simulation"]&&[trace.firstObject[@"build"] isEqual:@"MAPKIT-NAV-07"]&&[trace.firstObject[@"backgroundLocationMode"] isEqual:@NO]&&trace.firstObject[@"time"]);
+    assert([trace.lastObject[@"event"] isEqual:@"end"]&&[trace.lastObject[@"reason"] isEqual:@"end-button"]&&[trace.lastObject[@"time"] isEqual:@(s.endedAt.timeIntervalSince1970)]);
+    NSArray *lifecycle=[TraceEvents(trace) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != 'tick'"]];
+    assert([lifecycle isEqual:(@[@"start-simulation",@"glasses-start",@"inactive",@"background",@"active",@"end"])]&&[TraceEvents(trace) containsObject:@"tick"]);
+    assert(Mode(@"mapkit-navigation-trace.jsonl")==0600);
+    for(NSDictionary *l in trace)for(NSString *k in l)assert(![k hasPrefix:@"tnr"]&&![k hasPrefix:@"nav"]&&![l[k] isKindOfClass:NSArray.class]&&![l[k] isKindOfClass:NSDictionary.class]); // no coordinates: only plain values
+    // A tick line is the size the trace test's bound assumes (under 800 bytes).
+    for(NSDictionary *l in trace)assert([NSJSONSerialization dataWithJSONObject:l options:0 error:nil].length<800);
     // A new page after a trip that ended away from it starts empty, as a page always did.
     [s attachPage:page];assert(!s.destination&&!s.guide&&!s.fix&&!s.note&&!s.hasSimStart);
 
@@ -229,6 +245,10 @@ int main(void){@autoreleasepool{
     NSString *arrived=[NSString stringWithFormat:FormatText(@"nav.note.arrived"),@"Coit Tower"];assert([s.note isEqual:arrived]);
     Spin(2.5);assert(s.navigating&&w.stops==1);
     Spin(1.0);assert(!s.navigating&&w.stops==2&&[s.note isEqual:arrived]&&!s.ticking&&!w.locator.updating&&!w.idle);
+    // The trip before is now the previous file, unchanged; this one ends with arrived.
+    assert([TraceLines(@"mapkit-navigation-trace-previous.jsonl") isEqual:trace]&&[s.endReason isEqual:@"arrived"]);
+    trace=TraceLines(@"mapkit-navigation-trace.jsonl");
+    assert([TraceEvents(trace) containsObject:@"arrived"]&&[trace.lastObject[@"event"] isEqual:@"end"]&&[trace.lastObject[@"reason"] isEqual:@"arrived"]);
 
     // The glasses refuse to start: the phone keeps navigating, and the alert waits for the page instead of showing.
     [s attachPage:page];[s pageWillAppear:page];Plan(s,w,ModeWalk);w.accept=NO;
@@ -266,11 +286,26 @@ int main(void){@autoreleasepool{
     // Location access revoked during the live trip ends it with the existing note.
     w.locator.status=kCLAuthorizationStatusDenied;[s locationManagerDidChangeAuthorization:w.locator];
     assert(!s.navigating&&w.stops==4&&[s.note isEqual:TIOText(@"nav.note.locationOff")]&&!page.shows&&!w.idle);
+    assert([s.endReason isEqual:@"location-off"]);trace=TraceLines(@"mapkit-navigation-trace.jsonl");
+    assert([trace.firstObject[@"event"] isEqual:@"start-live"]&&[trace.lastObject[@"reason"] isEqual:@"location-off"]);
+    NSArray *events=TraceEvents(trace);assert([events indexOfObject:@"reroute"]<[events indexOfObject:@"reroute-found"]&&[events indexOfObject:@"reroute-found"]<events.count-1);
     [s pageClosed];assert(!s.ticking&&!w.locator.updating&&!w.idle);
     // With no page and no trip, location access coming back starts nothing.
     w.locator.status=kCLAuthorizationStatusAuthorizedAlways;NSUInteger starts=w.locator.starts;[s locationManagerDidChangeAuthorization:w.locator];
     assert(!w.locator.updating&&w.locator.starts==starts&&!s.ticking);
 
+    // A glasses session lost mid-trip is not a trip end: the trace logs it with the session's note, and the trip goes on
+    // until another screen ends it (-endTripWithReason:), which leaves that caller's word.
+    [s attachPage:page];[s pageWillAppear:page];Plan(s,w,ModeWalk);[s startSimulated:YES mode:ModeWalk];[s pageClosed];
+    w.now+=0.3;[s tick];assert(w.starts.count==5&&w.active);
+    w.active=NO;w.note=@"Navigation protocol timed out";w.now+=0.3;[s tick];assert(s.navigating&&[s.endReason isEqual:@"location-off"]); // still the last trip's
+    [s endTripWithReason:@"home-row"];assert(!s.navigating&&[s.endReason isEqual:@"home-row"]&&w.stops==5);
+    trace=TraceLines(@"mapkit-navigation-trace.jsonl");NSUInteger lost=[TraceEvents(trace) indexOfObject:@"glasses-lost"];
+    assert(lost!=NSNotFound&&[trace[lost][@"glassesNote"] isEqual:@"Navigation protocol timed out"]&&[trace.lastObject[@"reason"] isEqual:@"home-row"]);
+    assert([[TraceEvents(trace) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == 'end'"]] count]==1);
+    // Ending with no trip running records nothing new.
+    NSDate *ended=s.endedAt;[s endTripWithReason:@"again"];assert([s.endReason isEqual:@"home-row"]&&s.endedAt==ended&&[TraceLines(@"mapkit-navigation-trace.jsonl") isEqual:trace]);
+
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
-    puts("PASS navigation service: trips outlive the page and Turbo, end only by End, arrival or lost location; frames unchanged; nothing runs when idle");
+    puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; nothing runs when idle");
 }return 0;}

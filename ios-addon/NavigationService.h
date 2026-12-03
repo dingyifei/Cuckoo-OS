@@ -6,7 +6,7 @@
 // One service for the process, main thread only. It owns everything a running trip needs (route, location, tick,
 // rerouting, road map, the frames for the glasses and the glasses session); the page is a view of it. Leaving the
 // page, closing Turbo, the background and the lock screen do not end a trip. It ends when the user ends it
-// (-endTrip), on arrival, or when location access goes away during a live trip.
+// (-endTrip, or -endTripWithReason: from elsewhere), on arrival, or when location access goes away during a live trip.
 enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the Walk/Cycle/Drive control
 @class TIONavigationService;
 
@@ -103,7 +103,10 @@ NSString *TIONavTurnText(NSInteger icon);
 - (void)startSimulated:(BOOL)simulated mode:(NSInteger)mode;
 - (void)endTrip;                     // the End button
 - (void)endTripWithReason:(NSString *)reason;   // any other caller: a short word for why
-@property(nonatomic,readonly,copy) NSString *endReason;   // why the last trip ended by -endTrip or -endTripWithReason:
+// Why the last trip ended, and when; kept until the next trip ends. end-button (-endTrip), the word an
+// -endTripWithReason: caller gave, arrived, or location-off. The trace's end line says the same.
+@property(nonatomic,readonly,copy) NSString *endReason;
+@property(nonatomic,readonly) NSDate *endedAt;
 - (TIONavigationSummary *)summary;
 // Automatic reconnect: when the app comes to the front, or the glasses come back while it is in front, a trip whose
 // glasses session is not running gets it restarted, at most three times per return (at once, then 3 s and 5 s after
