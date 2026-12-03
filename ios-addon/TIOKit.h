@@ -94,7 +94,8 @@ FOUNDATION_EXPORT void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveSt
 #pragma mark Choice list page
 
 /* One row per option with its one-line description and a checkmark on the current one; an unavailable option is
- * greyed with its reason as the description. Choosing another option calls chose and pops the page. */
+ * greyed with its reason as the description. Choosing another option calls chose and pops the page; as the first page of
+ * a sheet (for a page that must stay on screen under it, like a running camera) it closes the sheet instead. */
 @interface TIOKitChoiceController : UITableViewController
 - (instancetype)initWithTitle:(NSString *)title model:(TIOKitChoiceModel *)model footer:(nullable NSString *)footer
                         chose:(void (^)(NSInteger index))chose;

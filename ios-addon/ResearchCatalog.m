@@ -71,6 +71,7 @@ static const TIOHubRowDefinition Rows[] = {
     {@"diagnosticsRuntime", @"gauge.with.dots.needle.67percent", 3, @"developer", TIOHubGroupStatus, @"TDG1"},
     {@"tools", @"wrench.and.screwdriver", 1, @"developer", TIOHubGroupStatus, @""},
     {@"prompt", @"text.bubble", 1, @"developer", TIOHubGroupStatus, @""},
+    {@"cameraCounters", @"camera.viewfinder", 3, @"developer", TIOHubGroupStatus, @""},
     {@"apiTest", @"bubble.left.and.bubble.right", 3, @"developer", TIOHubGroupTests, @""},
     {@"searchTest", @"magnifyingglass", 3, @"developer", TIOHubGroupTests, @""},
     {@"ttsTest", @"play.circle", 3, @"developer", TIOHubGroupTests, @""},

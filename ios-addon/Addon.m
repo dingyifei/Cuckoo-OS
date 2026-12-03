@@ -730,6 +730,7 @@ static NSString *AboutBody(void){
     else if ([key isEqual:@"navigation"]) screen=TIOMapKitNavigationController();
 #endif
     else if ([key isEqual:@"camera"]) screen=TCCameraController();
+    else if ([key isEqual:@"cameraCounters"]) screen=TCCameraCountersController();
     else if ([key isEqual:@"focus"]) screen=TIOFocusController();
     else if ([key isEqual:@"menuLayout"]) screen=TIOMenuLayoutController();
     else if ([key isEqual:@"glassesLock"]) screen=TIOGlassesLockController();

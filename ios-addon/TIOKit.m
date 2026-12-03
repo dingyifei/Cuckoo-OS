@@ -623,6 +623,8 @@ static void KitRowSetEnabled(UITableViewCell *cell, BOOL enabled){
  if(changed&&_chose)_chose(path.row);
  UINavigationController *nav=self.navigationController;
  if(nav.viewControllers.count>1&&nav.topViewController==self)[nav popViewControllerAnimated:YES];
+ else if(nav.viewControllers.firstObject==self&&nav.presentingViewController&&(nav.modalPresentationStyle==UIModalPresentationPageSheet||nav.modalPresentationStyle==UIModalPresentationFormSheet))
+  [nav dismissViewControllerAnimated:YES completion:nil];
 }
 @end
 

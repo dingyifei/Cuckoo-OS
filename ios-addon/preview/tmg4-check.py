@@ -43,7 +43,7 @@ HUB_PAGES={
             ('Protect','保护',['glassesLock','glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','thinking','search','knowledge','aboutMe']),('Voice','语音',['tts','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
- 'developer':[('Logs','日志',['glassesLog','sensorLog']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt']),
+ 'developer':[('Logs','日志',['glassesLog','sensorLog']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
               ('Tests','测试',['apiTest','searchTest','ttsTest','todoTest']),
               ('Labs','实验室',['testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 HUB_TILES=['navigation','camera','focus','music','localTranslation','recordings']
@@ -457,6 +457,36 @@ def check_tray(screen,report,lang,stem):
     assert tx<=bx+bw/2<=tx+tw and by<ty+th/2 and bx>=0 and bx+bw<=bar['frame'][0]+bar['frame'][2]+12,'the badge sits on TurboIO'+tag+': '+str(badge['frame'])+' '+str(turbo['frame'])
     others=[f for k,f in tray.items() if k.startswith('home-tab-') and k not in ('home-tab-trip-badge','home-tab-TurboIO')]
     assert len(others)==4 and all(f['label']==f['id'][9:] for f in others),'the other tabs are read by name alone'+tag
+# The Camera remote page (camera-v1/CameraUI.m): screen -> state. push-camera is the page as opened, camera-running the
+# camera on (Take photo and Stop), camera-stopped after the app went to the background (the glasses still hold the link).
+CAMERA_SCREENS={'push-camera':'idle','camera-running':'running','camera-stopped':'stopped'}
+CAMERA_WORDS={'en':{'start':'Start camera','take':'Take photo','stop':'Stop','again':'Camera can start again in','options':'Options','titles':['Quality','View','Countdown','Zoom'],'quality':['Fast','Balanced','Sharp','Detailed']},
+    'zh-Hans':{'start':'开启相机','take':'拍照','stop':'停止','again':'秒后可重新开启相机','options':'选项','titles':['画质','取景方向','倒计时','变焦'],'quality':['快速','均衡','清晰','细腻']}}
+def check_camera(screen,report,lang,stem):
+    """One primary button that says what it does now, Stop only while the camera runs, the options as one group of rows
+    (each one VoiceOver element with its value), and the Quality choice named for what the user gets."""
+    tag=' in '+str(stem);w=CAMERA_WORDS[lang];zh=lang=='zh-Hans';rows=[r for s in report['sections'] for r in s['rows']]
+    text=' '.join([report['screen']]+[s['title']+' '+s['footer'] for s in report['sections']]+[str(r.get(k) or '') for r in rows for k in ('axLabel','axValue')]
+                  +[str(f.get(k) or '') for f in report['kit'] if f['id'].startswith('camera-') for k in ('label','text')])
+    assert not re.search(r'\bcamera\.[a-z]',text) and not re.search(r'[A-Z]{2,}[0-9]',text),'untranslated key or internal code'+tag
+    assert (han(text) if zh else not han(text)),'page language'+tag
+    if screen=='camera-quality':
+        assert report['controllerClass']=='TIOKitChoiceController' and report['screen']==w['titles'][0],'the Quality choice'+tag
+        assert [r['axLabel'] for r in rows]==w['quality'] and all(r['axValue'].strip() and re.search(r'[0-9]',r['axValue']) for r in rows),'quality names and descriptions'+tag
+        assert [r['axSelected'] for r in rows].count(1)==1 and report['sections'][0]['footer'].strip(),'one current quality and the footer'+tag
+        return
+    state=CAMERA_SCREENS[screen];facts={f['id']:f for f in report['kit'] if f['id'].startswith('camera-')}
+    assert report['controllerClass']=='TCView','not the camera page'+tag+': '+report['controllerClass']
+    assert [s['title'] for s in report['sections']]==[w['options']] and report['sections'][0]['footer'].strip(),'one Options group with its footer'+tag
+    assert [r['id'] for r in rows]==['camera-quality','camera-view','camera-countdown','camera-zoom'],'option rows'+tag
+    assert [r['axLabel'] for r in rows]==w['titles'] and all(r['axValue'].strip() and len(r['axValue'])<=(20 if zh else 40) for r in rows),'each row reads its title and value'+tag
+    assert all(r['accessory']==1 and r['axButton']==1 for r in rows[:3]) and rows[0]['axValue'] in w['quality'],'value rows'+tag
+    zoom=rows[3];assert zoom['axAdjustable']==1 and zoom['axValue'].endswith('×') and zoom['axDimmed']==(0 if state=='running' else 1),'zoom row works only while the camera runs'+tag
+    primary,stop,status=facts['camera-primary'],facts['camera-stop'],facts['camera-status']
+    assert not primary['hidden'] and primary['frame'][3]>=44 and status['text'].strip(),'primary button and status line'+tag
+    if state=='idle':assert primary['label']==w['start'] and primary['enabled'] and stop['hidden'],'Start camera alone'+tag+': '+primary['label']
+    elif state=='running':assert primary['label']==w['take'] and primary['enabled'] and not stop['hidden'] and stop['label']==w['stop'] and stop['enabled'] and stop['frame'][3]>=44,'Take photo with Stop'+tag
+    else:assert w['again'] in primary['label'] and not primary['enabled'] and stop['hidden'],'the restart countdown'+tag+': '+primary['label']
 def check_panel(screen,report,stem):
     assert report['controllerClass']==PANELS[screen],'not the real panel in '+str(stem)+': '+report['controllerClass']
     if screen in ('nav','nav-active'):
@@ -495,6 +525,7 @@ def check(root,screens):
             if screen in KIT_SCREENS:check_kit(screen,report,lang,stem,size)
             if screen in HUB_PAGES:check_hub(screen,report,lang,stem,size)
             if screen=='tray':check_tray(screen,report,lang,stem)
+            if screen in CAMERA_SCREENS or screen=='camera-quality':check_camera(screen,report,lang,stem)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
         for lang in LANGS:

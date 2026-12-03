@@ -11,7 +11,6 @@
 {"key":"# 全天智记已保存文字\n\n仅含启用扩展保存后收到的最终文字，不是完整历史或原音频。时间为手机接收时间。\n\n","en":"# All-day Lifelog saved text\n\nIncludes only final text received after saving was enabled in the extension; not the complete history or original audio. Times are when the phone received it.\n\n"}
 {"key":"# 自有模型整理\n\n模型：%@\n\n来源：用户确认的转写文字；保留官方 ASR。共 %lu 段，全部处理完成。以下是逐段整理，不冒充全文综合结论；行动项仅为建议，未自动创建待办。\n\n","en":"# Custom model summary\n\nModel: %@\n\nSource: user-confirmed transcript; original RayNeo app ASR retained. %lu segments processed. The following is a segment-by-segment summary, not an overall conclusion. Action items are suggestions only; no to-dos were created automatically.\n\n"}
 {"key":"## 第 %lu 段\n\n%@\n\n","en":"## Segment %lu\n\n%@\n\n"}
-{"key":"%.1fx · 已选%u×%u / %u灰 · 已提交 %lu 帧\n上一帧%u×%u · %.2f 秒 · %.1f KiB / %lu 包\n累计发送 %.1f KiB · 丢弃 %lu 旧帧","en":"%.1fx · Selected %u×%u / %u gray levels · Submitted %lu frames\nPrevious frame %u×%u · %.2f sec · %.1f KiB / %lu packets\nSent %.1f KiB total · Dropped %lu old frames"}
 {"key":"%@\n## 自动记录\n\n运行：%@；手机版：DIAGNOSTICS-PHONE-02；进程：%d；快照版本：%lu。\n\n状态：%@；停止原因：%@；事件：%lu；事件淘汰：%lu。\n\n完整时间线见 JSON。协议回执不等于镜片视觉确认；采样静默的原因可能未知。报告不是崩溃转储。\n","en":"%@\n## Automatic record\n\nRun: %@; phone build: DIAGNOSTICS-PHONE-02; process: %d; snapshot version: %lu.\n\nStatus: %@; stop reason: %@; events: %lu; events evicted: %lu.\n\nSee JSON for the full timeline. A protocol acknowledgement does not confirm what appeared on the glasses display; the reason for silent sampling may be unknown. This report is not a crash dump.\n"}
 {"key":"%@\n发送上下文：%@\n任务记录：%@","en":"%@\nSend context: %@\nTask record: %@"}
 {"key":"%@\n官方发送上下文：%@","en":"%@\nRayNeo app send context: %@"}
@@ -26,7 +25,6 @@
 {"key":"%lu 个组件 · 本机草稿 · 点按编辑","en":"%lu components · Phone draft · Tap to edit"}
 {"key":"%lu 个组件 · 点选使用 · 示例数据","en":"%lu components · Tap to use · Sample data"}
 {"key":"%u 米","en":"%u m"}
-{"key":"%u×%u · %u级灰度 · 单帧最多等待%.1f秒\n只保留最新待传帧，切档不会堆积旧画面。","en":"%u×%u · %u-level grayscale · Max wait %.1f sec per frame\nKeeps only the newest frame queued; changing profiles does not create a backlog of old images."}
 {"key":"0–100 · 静态示例","en":"0–100 · Static demo"}
 {"key":"1 · 从照片选择","en":"1 · Choose from Photos"}
 {"key":"1 · 建立临时预览会话","en":"1 · Start temporary preview session"}
@@ -225,10 +223,8 @@
 {"key":"实验来源宿主版本/UUID/标记不匹配","en":"Experimental source host version, UUID, or marker mismatch"}
 {"key":"实验查询路径或对象头不匹配，未启动服务","en":"Experimental query path or object header mismatch; service not started"}
 {"key":"10 分钟到期 · 本轮结束","en":"10-minute lease expired · Session ended"}
-{"key":"10 秒","en":"10 sec"}
 {"key":"10 秒未收到首条采样","en":"No first sample received after 10 sec"}
 {"key":"10秒无匹配设置回执","en":"No matching settings acknowledgement after 10 sec"}
-{"key":"128 · 快","en":"128 · Fast"}
 {"key":"15 分钟","en":"15 min"}
 {"key":"180秒未保存归档，结果未知。未取消眼镜任务；迟到事件继续隔离，不重试","en":"No archive saved after 180 sec; result unknown. Glasses task not canceled; late events remain isolated; no retry."}
 {"key":"2 · 传输预览（%d×%d）","en":"2 · Transfer preview (%d×%d)"}
@@ -245,14 +241,12 @@
 {"key":"20秒未收到匹配回执，结果未知；不自动重传。先刷新基线，再决定清理","en":"No matching acknowledgement after 20 sec; result unknown; no automatic retransmission. Refresh the baseline before deciding whether to clean up."}
 {"key":"25 分钟","en":"25 min"}
 {"key":"25% / 50% / 75%，RAM 64/128GB；再次点发送恢复原值。","en":"25% / 50% / 75%, RAM 64/128GB; tap Send again to restore the original values."}
-{"key":"256 · 细腻","en":"256 · Detailed"}
 {"key":"256–1024 PNG 阶梯样本已在 Mac 准备；此页不会把手机缩图冒充眼镜大图能力。","en":"256–1024 PNG size ladder prepared on Mac; this page does not present a phone thumbnail as proof of large-image capability on the glasses."}
 {"key":"25秒内未观察到唯一新项；结果未知，不自动重发","en":"No unique new item was found within 25 sec; result unknown; not resent automatically"}
 {"key":"3 · 发 B：9264／右转60米","en":"3 · Send B: 9264 / turn right in 60 m"}
 {"key":"3 · 发送 20×20 测试标记","en":"3 · Send 20×20 test marker"}
 {"key":"3 · 发送到眼镜","en":"3 · Send to glasses"}
 {"key":"3 · 更新排版卡 8642","en":"3 · Update layout card 8642"}
-{"key":"3 秒","en":"3 sec"}
 {"key":"3 页 · 天气图标 / 预报 / 指数 · 非实时数据","en":"3 pages · Weather icons / forecast / index · Not live data"}
 {"key":"30秒短时验收（会提醒）","en":"30-second quick check (with reminder)"}
 {"key":"3分钟实验结束；请用眼镜实体键退出","en":"3-minute test ended; use the physical glasses button to exit"}
@@ -264,7 +258,6 @@
 {"key":"4分钟保护到期","en":"4-minute safety timer expired"}
 {"key":"5 · 左右转切换并局部发送","en":"5 · Switch left / right turn and send the changed region"}
 {"key":"5 · 柱状图 6111","en":"5 · Bar chart 6111"}
-{"key":"5 秒","en":"5 sec"}
 {"key":"512×128 灰度 · 手机布局预览\n箭头 / 距离 / 路名 / 示意小地图\n不是实时导航，也不是眼镜截图","en":"512×128 grayscale · Phone layout preview\nArrow / distance / road name / schematic mini-map\nNot live navigation or a glasses screenshot"}
 {"key":"5–120分钟；运行中的计时不变。","en":"5–120 minutes; changing this does not affect a running timer."}
 {"key":"6 · 折线图 6222","en":"6 · Line chart 6222"}
@@ -1185,7 +1178,7 @@
 {"key":"发送转写文字？","en":"Send transcript text?"}
 {"key":"取景器已关闭，控制权已释放","en":"Viewfinder closed; control released"}
 {"key":"取景帧已提交 · 以镜片为准","en":"Viewfinder frame submitted · Check glasses display"}
-{"key":"取景能力不匹配或握手延迟过高，请重新连接 TCM1 固件","en":"Viewfinder capability mismatch or handshake latency too high. Reconnect using TCM1 firmware"}
+{"key":"取景能力不匹配或握手延迟过高，请重新连接 TCM1 固件","en":"The glasses viewfinder does not match or answered too slowly. Reconnect the glasses or update their firmware.","zh":"眼镜取景器不匹配或应答太慢。请重新连接眼镜，或更新眼镜固件。"}
 {"key":"取消","en":"Cancel"}
 {"key":"取消本次整理","en":"Cancel this summary"}
 {"key":"取消生成","en":"Cancel generation"}
@@ -1449,7 +1442,6 @@
 {"key":"开启保存后使用一次官方全天智记，停止后刷新。","en":"Use All-day Lifelog in the RayNeo app once after enabling saving, then stop it and refresh."}
 {"key":"开启后，自有模型可把必要检索词发给 TinyFish，将搜索摘要交回模型。官方 ASR 不变。不适合检索敏感信息。Key 仅存本机钥匙串；留空保留已有 Key。","en":"When enabled, the custom model may send necessary search terms to TinyFish and receive search summaries. RayNeo app ASR is unchanged. Not suitable for sensitive searches. The API key is stored only in this device's Keychain; leave blank to retain the existing key."}
 {"key":"开启本机音频保存","en":"Enable local audio saving"}
-{"key":"开启相机与眼镜取景","en":"Start camera and glasses viewfinder"}
 {"key":"开启过采集后，会自动保存采样或失败原因。","en":"After capture is enabled, samples or the failure reason are saved automatically."}
 {"key":"开始 / 继续","en":"Start / resume"}
 {"key":"开始15分钟长休息","en":"Start 15-minute long break"}
@@ -1523,7 +1515,6 @@
 {"key":"批准当前文档，等待服务确认…","en":"Approving this document; waiting for service confirmation…"}
 {"key":"批准结果格式错误，未发送，请刷新确认。","en":"Invalid approval response format. Not sent; refresh to confirm."}
 {"key":"把想法，戴在眼前。","en":"Bring your ideas into view."}
-{"key":"把手机放好，在这里开启相机后用眼镜旋钮拍照。","en":"Set your phone down, start the camera here, then take photos with the glasses crown."}
 {"key":"折线图","en":"Line chart"}
 {"key":"折线图 6222","en":"Line chart 6222"}
 {"key":"报告已自动保存到本机","en":"Report automatically saved on this device"}
@@ -1607,9 +1598,7 @@
 {"key":"旁路保存最终文字","en":"Save final text separately"}
 {"key":"旁路文字只含开启后收到的全天智记。音频分享使用官方已准备的本机文件，不删原件。当前录音全文的自动 Markdown 导出尚未接通。","en":"Parallel text includes only All-day Lifelog received after saving was enabled. Audio sharing uses local files already prepared by the RayNeo app; originals are not deleted. Automatic Markdown export of the current recording transcript is not available yet."}
 {"key":"旋钮滚动选择，短按执行，长按退出。最多四个应用，只运行一个。","en":"Scroll the crown to select, short press to activate, long press to exit. Up to four apps; only one runs at a time."}
-{"key":"旋钮：短按拍照 · 滚动变焦 · 长按取消/退出\n本版眼镜取景区上限256×144，高档更清楚但刷新更慢。手机横放后选择横向，可用满取景框；不裁剪画面。\n手机需保持此页在前台，不锁屏。原片保存在照片库；预览仅本机处理，不上传。","en":"Crown: short press to take photo · Scroll to zoom · Long press to cancel/exit\nThis glasses viewfinder is limited to 256×144. Higher quality looks sharper but refreshes more slowly. Rotate the phone to landscape and select landscape to fill the viewfinder; the image is not cropped.\nKeep this page open in the foreground and do not lock the phone. The original is saved to Photos; preview processing stays on this device and is not uploaded."}
 {"key":"无","en":"None"}
-{"key":"无倒计时","en":"No countdown"}
 {"key":"无效","en":"Invalid"}
 {"key":"无效的番茄时钟参数","en":"Invalid Focus timer parameters"}
 {"key":"无有效JSON","en":"No valid JSON"}
@@ -1774,7 +1763,6 @@
 {"key":"模型输出不是追加流，已提交错误收尾","en":"Model output was not an append-only stream; error completion submitted"}
 {"key":"模板效果示例 · 点按选择模板或用 AI 创建","en":"Template preview · Tap to choose or create with AI"}
 {"key":"横向位置","en":"Horizontal position"}
-{"key":"横向取景","en":"Landscape view"}
 {"key":"次","en":"count"}
 {"key":"正在%@ · %lu 字节 · 等待传输完成及眼镜回执","en":"Processing %@ · %lu bytes · Waiting for transfer completion and glasses acknowledgement"}
 {"key":"正在%@ · %lu字节","en":"Processing %@ · %lu bytes"}
@@ -1789,7 +1777,7 @@
 {"key":"正在本机解码…","en":"Decoding on this device…"}
 {"key":"正在查询SID；随后自动加载初始画面（约20秒）","en":"Querying SID; then loading the initial canvas automatically (~20 sec)"}
 {"key":"正在校验…","en":"Validating…"}
-{"key":"正在核对 TCM1 取景能力…","en":"Checking TCM1 viewfinder capability…"}
+{"key":"正在核对 TCM1 取景能力…","en":"Checking the glasses viewfinder…","zh":"正在核对眼镜取景器…"}
 {"key":"正在等待眼镜…","en":"Waiting for glasses…"}
 {"key":"正在等待眼镜回执，请稍候","en":"Waiting for glasses acknowledgement; please wait."}
 {"key":"正在等待眼镜确认…","en":"Waiting for glasses confirmation…"}
@@ -1963,7 +1951,6 @@
 {"key":"空结果或无效响应","en":"Empty result or invalid response"}
 {"key":"空闲","en":"Idle"}
 {"key":"立即停止提供元数据和 ZIP。发送隔离保持到退出此进程，不自动恢复。","en":"Immediately stops serving metadata and ZIP. Send isolation stays active until this process exits; normal sending is not restored automatically."}
-{"key":"竖向取景","en":"Portrait view"}
 {"key":"第%lu段已提交（不是镜片回执）；请检查覆盖/追加、loading和常亮","en":"Segment %lu submitted (not a glasses acknowledgement); check replace vs. append, loading, and screen staying on"}
 {"key":"第三行 · 结束 6444","en":"Third row · End 6444"}
 {"key":"第二行 · 仅显示测试","en":"Second row · Display-only test"}
@@ -2001,7 +1988,6 @@
 {"key":"组件编码超过 2048 字节","en":"Component encoding exceeds 2048 bytes"}
 {"key":"组件超出安全显示区域","en":"Component is outside the safe display area"}
 {"key":"组件需要对齐 2 像素网格","en":"Components must align to a 2-pixel grid"}
-{"key":"结束取景","en":"End viewfinder"}
 {"key":"结束并重置","en":"End and reset"}
 {"key":"结束本轮专注？","en":"End this focus session?"}
 {"key":"结果未知 · 请核对眼镜","en":"Result unknown · Check glasses"}
@@ -2285,9 +2271,49 @@
 {"key":"apps.review.pages","en":"Pages","zh":"页面"}
 {"key":"apps.recipe.preview","en":"Template preview on the glasses display","zh":"眼镜显示屏上的模板预览"}
 {"key":"camera.zoom","en":"Zoom","zh":"变焦"}
-{"key":"camera.quality","en":"Preview quality","zh":"取景画质"}
-{"key":"camera.orientation","en":"Orientation","zh":"取景方向"}
+{"key":"camera.quality","en":"Quality","zh":"画质"}
+{"key":"camera.orientation","en":"View","zh":"取景方向"}
 {"key":"camera.countdown","en":"Countdown","zh":"倒计时"}
+{"key":"camera.action.start","en":"Start camera","zh":"开启相机"}
+{"key":"camera.action.stop","en":"Stop","zh":"停止"}
+{"key":"camera.hint","en":"Then take photos with the glasses crown.","zh":"然后用眼镜旋钮拍照。"}
+{"key":"camera.options","en":"Options","zh":"选项"}
+{"key":"camera.options.footer","en":"Photos are saved to Photos on this phone.","zh":"照片保存在这台手机的照片图库中。"}
+{"key":"camera.quality.fast","en":"Fast","zh":"快速"}
+{"key":"camera.quality.balanced","en":"Balanced","zh":"均衡"}
+{"key":"camera.quality.sharp","en":"Sharp","zh":"清晰"}
+{"key":"camera.quality.detailed","en":"Detailed","zh":"细腻"}
+{"key":"camera.quality.size.small","en":"Small","zh":"小画面"}
+{"key":"camera.quality.size.medium","en":"Medium","zh":"中画面"}
+{"key":"camera.quality.size.full","en":"Full size","zh":"全尺寸"}
+{"key":"camera.quality.detail","en":"%@, %u grey levels, up to %g s a frame","zh":"%@，%u 级灰度，每帧最长 %g 秒"}
+{"key":"camera.quality.footer","en":"Higher quality is sharper on the glasses but refreshes more slowly.","zh":"画质越高，眼镜上越清楚，但刷新越慢。"}
+{"key":"camera.view.portrait","en":"Portrait","zh":"竖向"}
+{"key":"camera.view.landscape","en":"Landscape","zh":"横向"}
+{"key":"camera.view.portrait.detail","en":"Phone upright","zh":"手机竖放"}
+{"key":"camera.view.landscape.detail","en":"Phone on its side, fills the glasses view","zh":"手机横放，填满眼镜取景区"}
+{"key":"camera.countdown.off","en":"Off","zh":"关闭"}
+{"key":"camera.countdown.seconds","en":"%u s","zh":"%u 秒"}
+{"key":"camera.info.title","en":"About Camera remote","zh":"关于遥控拍照"}
+{"key":"camera.info.crown","en":"The glasses crown\nPress to take a photo, turn to zoom, press and hold to cancel a countdown or leave the camera.","zh":"眼镜旋钮\n短按拍照，滚动变焦，长按取消倒计时或退出相机。"}
+{"key":"camera.info.quality","en":"Quality\nThe glasses show the picture at up to 256×144. Higher quality looks sharper but refreshes more slowly. Only the newest frame waits to be sent, so changing quality never builds a backlog.","zh":"画质\n眼镜上的取景画面最大 256×144。画质越高越清楚，但刷新越慢。只保留最新一帧待发送，切换画质不会积压旧画面。"}
+{"key":"camera.info.view","en":"View\nTo fill the glasses view, turn the phone on its side and choose Landscape. The picture is never cropped.","zh":"取景方向\n要填满眼镜取景区，请把手机横放并选择“横向”。画面不会被裁剪。"}
+{"key":"camera.info.running","en":"While the camera runs\nKeep this page open and the phone unlocked. Leaving the page or the app stops the camera.","zh":"相机运行时\n保持此页打开，不要锁屏。离开此页或应用时，相机会停止。"}
+{"key":"camera.info.privacy","en":"Privacy\nThe original photo is saved in Photos on this phone. The preview for the glasses is made on this phone and is not uploaded.","zh":"隐私\n原片保存在这台手机的照片图库中。给眼镜的预览只在本机生成，不会上传。"}
+{"key":"hub.row.cameraCounters","en":"Camera counters","zh":"相机计数"}
+{"key":"camera.counters.running","en":"Running","zh":"运行中"}
+{"key":"camera.counters.last","en":"Last session","zh":"上次运行"}
+{"key":"camera.counters.none","en":"No session yet","zh":"尚未运行"}
+{"key":"camera.counters.none.detail","en":"Start the camera once and its counts show here.","zh":"开启一次相机后，计数会显示在这里。"}
+{"key":"camera.counters.profile","en":"%u×%u · %u grey levels","zh":"%u×%u · %u 级灰度"}
+{"key":"camera.counters.frames","en":"Frames sent","zh":"已发送帧"}
+{"key":"camera.counters.lastFrame","en":"Last frame","zh":"上一帧"}
+{"key":"camera.counters.lastFrame.value","en":"%u×%u · %.2f s","zh":"%u×%u · %.2f 秒"}
+{"key":"camera.counters.lastSize","en":"Last frame size","zh":"上一帧大小"}
+{"key":"camera.counters.lastSize.value","en":"%.1f KiB · %lu packets","zh":"%.1f KiB · %lu 包"}
+{"key":"camera.counters.total","en":"Sent in total","zh":"累计发送"}
+{"key":"camera.counters.total.value","en":"%.1f KiB","zh":"%.1f KiB"}
+{"key":"camera.counters.dropped","en":"Old frames dropped","zh":"丢弃的旧帧"}
 {"key":"camera.stopped.background","en":"The camera stopped when the app went to the background. Tap Start camera again to resume.","zh":"应用进入后台时相机已停止。点“重新开启相机”即可继续。"}
 {"key":"camera.action.startAgain","en":"Start camera again","zh":"重新开启相机"}
 {"key":"camera.action.startAgainIn","en":"Camera can start again in %u s","zh":"%u 秒后可重新开启相机"}

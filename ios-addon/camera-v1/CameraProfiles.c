@@ -8,6 +8,10 @@ static const TCPreviewProfile Profiles[TC_PREVIEW_PROFILES]={
  {256,144,4,.50,8.0}
 };
 const TCPreviewProfile *tc_preview_profile(unsigned index){return &Profiles[index<TC_PREVIEW_PROFILES?index:TC_PREVIEW_DEFAULT];}
+unsigned tc_preview_start_profile(long stored,int chosen){
+ if(stored<0||stored>=TC_PREVIEW_PROFILES||(stored==3&&!chosen))return TC_PREVIEW_DEFAULT;
+ return (unsigned)stored;
+}
 double tc_preview_frame_budget(unsigned w,unsigned h,unsigned bits){
  if(bits!=2&&bits!=4)return 0;
  if(w==128&&h==72)return 2.5;

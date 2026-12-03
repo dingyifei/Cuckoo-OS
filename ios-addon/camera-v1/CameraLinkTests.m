@@ -50,5 +50,10 @@ int main(void){@autoreleasepool{
  TCCameraLink *late=[[TCCameraLink alloc]initWithPeer:@"test" sender:^BOOL(NSData *d){sent=d;submits++;return YES;} clock:^double{return now;}];[late start];NSUInteger count=submits;now+=4;[late tick];[late tick];assert(!late.active&&submits==count);[late consume:Event(&ack,@"test")];assert(!late.active);free(rx);
  for(unsigned i=0;i<TC_PREVIEW_PROFILES;i++)TestProfile(i);
  assert(tc_preview_profile(999)==tc_preview_profile(TC_PREVIEW_DEFAULT));assert(!tc_preview_frame_budget(512,288,4));
+ // Start profile: nothing saved or out of range is the default; the 3 that earlier builds saved on every open is the default
+ // unless the user chose it; any other saved value, and a chosen 3, is kept.
+ assert(TC_PREVIEW_DEFAULT==0);assert(tc_preview_start_profile(-1,0)==TC_PREVIEW_DEFAULT&&tc_preview_start_profile(-1,1)==TC_PREVIEW_DEFAULT);
+ assert(tc_preview_start_profile(4,1)==TC_PREVIEW_DEFAULT&&tc_preview_start_profile(3,0)==TC_PREVIEW_DEFAULT&&tc_preview_start_profile(3,1)==3);
+ for(long i=0;i<3;i++)assert(tc_preview_start_profile(i,0)==i&&tc_preview_start_profile(i,1)==i);
  NSLog(@"PASS: real receiver, all four profiles with slow ACKs, fixed buffer, metrics, latest-only, stale shutter isolation, close and no retry");
 }return 0;}

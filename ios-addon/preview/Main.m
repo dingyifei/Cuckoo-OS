@@ -12,6 +12,7 @@
 #import "EditorUI.h"
 #import "EditorCrop.h"
 #import "TIODesign.h"
+#import "camera-v1/CameraUI.h"
 #include <stdio.h>
 // Design-system gallery (docs/design-system): every token as TIODesign renders
 // it, following the system appearance. DESIGN_SELFTEST compares the compiled
@@ -170,7 +171,8 @@ static NSString *HeaderTitle(UITableView *table,NSInteger section) {
 }
 
 // What VoiceOver reads for a shared-building-block row (TIOKit.h): the cell's one element. The Turbo pages' rows (hub-)
-// and the rows of the pages built from the same row helpers: Glasses lock (lock-) and Menu and wheel (knob-, layout-).
+// and the rows of the pages built from the same row helpers: Glasses lock (lock-), Menu and wheel (knob-, layout-) and the
+// camera page (camera-), whose zoom row is its own one element.
 static BOOL HasAnyPrefix(NSString *identifier,NSArray<NSString *> *prefixes) {
     for (NSString *prefix in prefixes) if ([identifier hasPrefix:prefix]) return YES;
     return NO;
@@ -178,7 +180,7 @@ static BOOL HasAnyPrefix(NSString *identifier,NSArray<NSString *> *prefixes) {
 static NSDictionary *KitRowFacts(UITableViewCell *cell) {
     NSString *identifier=cell.accessibilityIdentifier;
     BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-"]);
-    if (![identifier hasPrefix:@"kit-"] && !(helper && cell.accessibilityElements.count)) return @{};
+    if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-"]) && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
     return @{@"axLabel":[element accessibilityLabel]?:@"",@"axValue":[element accessibilityValue]?:@"",
@@ -189,14 +191,14 @@ static NSDictionary *KitRowFacts(UITableViewCell *cell) {
 // The shared building blocks outside table rows (card, strips, tiles, form fields, footers, Save): label, value, traits and
 // where they sit on screen, so the matrix can check the composed labels, the 44 pt targets and the one-column tile grid.
 // Home's card and tiles carry hub- identifiers (the tiles are named by their keys) and are recorded the same way, as are
-// the Glasses lock page's state card and its buttons (lock-) and the Menu and wheel page's layout save line and its Retry
-// (layout-save, layout-retry).
+// the Glasses lock page's state card and its buttons (lock-), the Menu and wheel page's layout save line and its Retry
+// (layout-save, layout-retry) and the camera page's buttons and status line (camera-).
 static NSArray *KitFacts(UIViewController *controller) {
     NSMutableArray *facts=[NSMutableArray array];
     Visit(controller.view,^(UIView *view){
         NSString *identifier=view.accessibilityIdentifier;
         BOOL layoutLine=[identifier isEqual:@"layout-save"]||[identifier isEqual:@"layout-retry"];
-        if (!([identifier hasPrefix:@"kit-"]||(HasAnyPrefix(identifier,@[@"hub-",@"lock-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
+        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
         CGRect frame=[view convertRect:view.bounds toView:nil];
         NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
             @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
@@ -207,6 +209,7 @@ static NSArray *KitFacts(UIViewController *controller) {
             fact[@"text"]=field.isSecureTextEntry?@"":field.text?:@"";fact[@"secure"]=@(field.isSecureTextEntry);
             fact[@"placeholder"]=field.attributedPlaceholder.string?:field.placeholder?:@"";
         } else if ([view isKindOfClass:UITextView.class]) fact[@"text"]=((UITextView *)view).text?:@"";
+        else if ([identifier hasPrefix:@"camera-"] && [view isKindOfClass:UILabel.class]) fact[@"text"]=((UILabel *)view).text?:@"";
         [facts addObject:fact];
     });
     for (UIBarButtonItem *item in controller.navigationItem.rightBarButtonItems)
@@ -460,6 +463,9 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
     // those pages themselves, and voice is Settings scrolled to its Voice group.
     BOOL pushScreen=[screen hasPrefix:@"push-"];
     BOOL pageScreen=[@[@"glasses",@"settings",@"developer"] containsObject:screen];
+    // camera-running and camera-stopped are the camera page opened from Home in a state it reaches only with a camera and
+    // glasses; camera-quality is its Quality choice, open over it.
+    BOOL cameraScreen=[@[@"camera-running",@"camera-stopped",@"camera-quality"] containsObject:screen];
     TIOSetUILanguageOverride(@"auto");
     // hub-running is Home during a trip and a focus timer (the timer's end is stored, so every other screen starts with
     // none); the other screens have nothing running.
@@ -471,7 +477,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
         UIViewController *presented=nil;
         UINavigationController *navigation=nil;
         UIViewController *captionsPage=nil; // pushed from the hub after it is on screen
-        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||running||[screen isEqual:@"voice"]||pushScreen||pageScreen)) {
+        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||running||[screen isEqual:@"voice"]||pushScreen||pageScreen||cameraScreen)) {
             if (wizard) TIOOTAWizardUseFixture(fixture?:@"ready-authorize");
             // --ota-package-late: the package check runs, then fails before the wizard's next tick, with the same rows open.
             if (wizard && HasArgument(@"--ota-package-late")) {
@@ -579,9 +585,11 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             } else if ([screen isEqual:@"tray"]) {
                 BOOL zh=[TIOUILanguage() isEqual:TIOLangChinese];
                 TIOPreviewHomeTabBar(self.window,zh?@[@"RayNeo",@"眼镜",@"记忆",@"发现"]:@[@"RayNeo",@"Glasses",@"Memory",@"Discover"],[Argument(@"--trip-minutes")?:@"11" integerValue]);
-            } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || HasArgument(@"--hub")) {
-                NSString *key=pushScreen?[screen substringFromIndex:5]:pageScreen?screen:[screen isEqual:@"voice"]?@"settings":Argument(@"--push");
+            } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || cameraScreen || HasArgument(@"--hub")) {
+                NSString *key=pushScreen?[screen substringFromIndex:5]:pageScreen?screen:cameraScreen?@"camera":[screen isEqual:@"voice"]?@"settings":Argument(@"--push");
                 if (key) SelectHubKey(navigation,key);
+                // After the push has settled, as the other screens' scrolls do: the page it lands on is then the top one.
+                if (cameraScreen) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{TCCameraPreviewFixture(navigation.topViewController,[screen substringFromIndex:7]);});
             }
             if([screen isEqual:@"tiles"]||[screen isEqual:@"knob"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);if(table){[table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1] atScrollPosition:UITableViewScrollPositionTop animated:NO];CGPoint offset=table.contentOffset;offset.y=MAX(-table.adjustedContentInset.top,offset.y-36);[table setContentOffset:offset animated:NO];}});
             if([screen isEqual:@"tiles"])dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.7*NSEC_PER_SEC)),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);[table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:2]];});

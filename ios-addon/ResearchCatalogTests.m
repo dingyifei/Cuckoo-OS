@@ -61,7 +61,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
                        @[@(TIOHubGroupApp), @[@"language",@"tray"]],
                        @[@(TIOHubGroupAbout), @[@"about",@"developer"]]],
         @"developer": @[@[@(TIOHubGroupLogs), logs],
-                        @[@(TIOHubGroupStatus), @[@"status",@"languageStatus",@"diagnosticsRuntime",@"tools",@"prompt"]],
+                        @[@(TIOHubGroupStatus), @[@"status",@"languageStatus",@"diagnosticsRuntime",@"tools",@"prompt",@"cameraCounters"]],
                         @[@(TIOHubGroupTests), @[@"apiTest",@"searchTest",@"ttsTest",@"todoTest"]],
                         @[@(TIOHubGroupLabs), labs],
                         @[@(TIOHubGroupTools), tools]],
@@ -152,11 +152,11 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
 
 // Nothing disappears but the three entries removed on purpose: brightness (the Display page has no control),
 // assistantMore (the More settings page, whose rows moved to Settings and Developer) and agent (the same picker is on the
-// Knowledge page). The new rows are the five added on purpose; tray ("Turbo in the tab bar") replaces the hidden press
-// on the tray's TurboIO button.
+// Knowledge page). The new rows are the six added on purpose; tray ("Turbo in the tab bar") replaces the hidden press
+// on the tray's TurboIO button, and Camera counters holds what the camera page printed.
 static void CheckAccounting(NSString *profile, BOOL fullHost) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent"]];
-    NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray"]];
+    NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -266,7 +266,7 @@ static void CheckValues(BOOL chinese) {
     // Switches, commands and pages carry no value; neither do the tiles that have no cheap state.
     for (NSString *key in @[@"tts",@"thinking",@"capture",@"tray",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",@"apiTest",@"searchTest",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"summary",@"lifelog",@"menuLayout",
-                            @"glassesBattery",@"glassesLog",@"testBench"])
+                            @"glassesBattery",@"glassesLog",@"testBench",@"cameraCounters"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
     // Bounded by composed characters, the ellipsis included: 40 in English, 20 in Chinese.
     NSString *longModel = [@"" stringByPaddingToLength:60 withString:@"m" startingAtIndex:0];
