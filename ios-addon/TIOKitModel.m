@@ -72,6 +72,13 @@ NSString *TIOKitRowSpokenValue(TIOKitRowKind kind, NSString *value, TIOKitSaveSt
 
 NSString *TIOKitSwitchWord(BOOL on){return TIOText(on?@"kit.on":@"kit.off");}
 
+#pragma mark Unavailable page
+
+NSString *TIOKitUnavailableTitle(TIOKitUnavailable cause){return TIOText(cause==TIOKitUnavailableNeedsFirmware?@"kit.unavailable.firmware":@"kit.unavailable.notConnected");}
+NSString *TIOKitUnavailableDetail(TIOKitUnavailable cause){return TIOText(cause==TIOKitUnavailableNeedsFirmware?@"kit.unavailable.firmwareDetail":@"kit.unavailable.notConnectedDetail");}
+NSString *TIOKitUnavailableAction(TIOKitUnavailable cause){return TIOText(cause==TIOKitUnavailableNeedsFirmware?@"kit.unavailable.update":@"kit.unavailable.tryAgain");}
+NSString *TIOKitUnavailableReason(TIOKitUnavailable cause){return TIOText(cause==TIOKitUnavailableNeedsFirmware?@"kit.unavailable.firmware":@"kit.unavailable.notConnectedShort");}
+
 #pragma mark Stepper settle rule
 
 const NSTimeInterval TIOKitSettleDelay=0.6;

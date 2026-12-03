@@ -680,6 +680,25 @@ static void KitRowSetEnabled(UITableViewCell *cell, BOOL enabled){
  if(row.kind==TIOKitRowDestructive)cell.selectionStyle=enabled?UITableViewCellSelectionStyleDefault:UITableViewCellSelectionStyleNone;
 }
 
+#pragma mark Unavailable page
+
+UIView *TIOKitUnavailableView(TIOKitUnavailable cause, void (^action)(void)){
+ BOOL firmware=cause==TIOKitUnavailableNeedsFirmware;
+ /* The firmware cause has the Glasses firmware row's symbol, so the two causes differ at a glance too. */
+ UIView *state=TIODesignEmptyState(firmware?@"arrow.down.circle":@"eyeglasses",TIOKitUnavailableTitle(cause),TIOKitUnavailableDetail(cause),action?TIOKitUnavailableAction(cause):nil,action);
+ /* VoiceOver reads the title (a heading), the sentence, then the button; said here, not left to UIKit, so the preview's
+    checks see the same. */
+ NSArray<NSString *> *names=@[@"kit-unavailable-title",@"kit-unavailable-detail"];NSUInteger label=0;
+ for(UIView *v in [state isKindOfClass:UIStackView.class]?((UIStackView *)state).arrangedSubviews:@[]){
+  if([v isKindOfClass:UILabel.class]&&label<names.count){v.accessibilityIdentifier=names[label++];v.isAccessibilityElement=YES;}
+  else if([v isKindOfClass:UIButton.class]){v.accessibilityIdentifier=@"kit-unavailable-action";v.isAccessibilityElement=YES;v.accessibilityTraits=UIAccessibilityTraitButton;}
+ }
+ UIView *box=[UIView new];box.accessibilityIdentifier=@"kit-unavailable";state.translatesAutoresizingMaskIntoConstraints=NO;[box addSubview:state];
+ [NSLayoutConstraint activateConstraints:@[[state.topAnchor constraintEqualToAnchor:box.topAnchor constant:TIOSpace8],[state.bottomAnchor constraintEqualToAnchor:box.bottomAnchor],
+  [state.leadingAnchor constraintEqualToAnchor:box.leadingAnchor],[state.trailingAnchor constraintEqualToAnchor:box.trailingAnchor]]];
+ return box;
+}
+
 #pragma mark Choice list page
 
 @implementation TIOKitChoiceController{NSString *_footer,*_actionTitle;void (^_chose)(NSInteger);void (^_action)(NSInteger);}

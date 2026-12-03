@@ -102,6 +102,16 @@ FOUNDATION_EXPORT void TIOKitRowSetDetail(UITableViewCell *cell, NSString *_Null
  * a Retry button (and a Retry VoiceOver action) that calls retry. TIOKitSaveNone removes the line. */
 FOUNDATION_EXPORT void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveState state, void (^_Nullable retry)(void));
 
+#pragma mark Unavailable page
+
+/* What a page that cannot work without the glasses or on their firmware shows in place of its controls: the shared empty
+ * state (TIODesignEmptyState) with the cause's symbol and words (TIOKitModel.h), well below the bar, and its one button
+ * when there is something to do from here. Not connected: Try again, and action reads the glasses again as pulling down
+ * does. Needs newer firmware: Update firmware, and action opens Glasses firmware (TIOGlassesFirmwareOpener); nil on a host
+ * without that page leaves the button out. The page puts it in its table's header, with no groups under it. Its title,
+ * sentence and button are kit-unavailable-title, kit-unavailable-detail and kit-unavailable-action. */
+FOUNDATION_EXPORT UIView *TIOKitUnavailableView(TIOKitUnavailable cause, void (^_Nullable action)(void));
+
 #pragma mark Choice list page
 
 /* One row per option with its one-line description and a checkmark on the current one; an unavailable option is

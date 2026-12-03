@@ -174,6 +174,19 @@ static void FormState(void){
  [g setText:@"" forKey:@"nonexistent"];assert(![g fieldForKey:@"nonexistent"]&&[[g textForKey:@"nonexistent"] isEqual:@""]);
 }
 
+// The unavailable page: two causes, each with its own words, the row reason matching, and no release or feature code.
+static void Unavailable(void){
+ assert([TIOKitUnavailableTitle(TIOKitUnavailableNotConnected) isEqual:@"Glasses not connected"]&&[TIOKitUnavailableTitle(TIOKitUnavailableNeedsFirmware) isEqual:@"Needs newer firmware"]);
+ assert([TIOKitUnavailableAction(TIOKitUnavailableNotConnected) isEqual:@"Try again"]&&[TIOKitUnavailableAction(TIOKitUnavailableNeedsFirmware) isEqual:@"Update firmware"]);
+ assert([TIOKitUnavailableReason(TIOKitUnavailableNotConnected) isEqual:@"Not connected"]&&[TIOKitUnavailableReason(TIOKitUnavailableNeedsFirmware) isEqual:TIOKitUnavailableTitle(TIOKitUnavailableNeedsFirmware)]);
+ NSRegularExpression *code=[NSRegularExpression regularExpressionWithPattern:@"[A-Z]{2,}[0-9]" options:0 error:nil];
+ for(NSNumber *n in @[@(TIOKitUnavailableNotConnected),@(TIOKitUnavailableNeedsFirmware)]){TIOKitUnavailable cause=n.integerValue;
+  NSString *detail=TIOKitUnavailableDetail(cause);assert([detail hasSuffix:@"."]&&[detail componentsSeparatedByString:@". "].count==1);   // one sentence
+  for(NSString *s in @[TIOKitUnavailableTitle(cause),detail,TIOKitUnavailableAction(cause),TIOKitUnavailableReason(cause)])assert(s.length&&![s hasPrefix:@"kit."]&&![code firstMatchInString:s options:0 range:NSMakeRange(0,s.length)]);
+ }
+ assert(![TIOKitUnavailableDetail(TIOKitUnavailableNotConnected) isEqual:TIOKitUnavailableDetail(TIOKitUnavailableNeedsFirmware)]);
+}
+
 static void Chinese(void){
  TIOSetUILanguageOverride(@"zh");
  assert([TIOKitSaveStateText(TIOKitSaveSaved) isEqual:@"已保存到眼镜"]&&[TIOKitSaveStateText(TIOKitSaveSending) isEqual:@"正在发送…"]&&[TIOKitSaveStateText(TIOKitSaveFailed) isEqual:@"未保存"]);
@@ -183,7 +196,9 @@ static void Chinese(void){
  assert([TIOKitFieldSpoken(@"模型",@"请输入模型名称") isEqual:@"模型，错误：请输入模型名称"]);
  [f setText:@"my-model" forKey:@"model"];assert([f beginSave]);[f saveFailed:nil];assert([f.failureSpoken isEqual:@"未保存"]);
  assert([TIOKitGaugesSpoken(TIOKitNoBattery,80,@"无数值",nil) isEqual:@"左侧, 无数值, 右侧 80%"]);
- for(NSString *key in @[@"kit.end",@"kit.retry",@"kit.battery.leftShort",@"kit.battery.rightShort",@"kit.battery.right",@"kit.battery.leftName",@"kit.battery.rightName",@"kit.fieldError"]){
+ assert([TIOKitUnavailableTitle(TIOKitUnavailableNotConnected) isEqual:@"眼镜未连接"]&&[TIOKitUnavailableReason(TIOKitUnavailableNotConnected) isEqual:@"未连接"]&&[TIOKitUnavailableTitle(TIOKitUnavailableNeedsFirmware) isEqual:@"需要更新的固件"]);
+ for(NSString *key in @[@"kit.end",@"kit.retry",@"kit.battery.leftShort",@"kit.battery.rightShort",@"kit.battery.right",@"kit.battery.leftName",@"kit.battery.rightName",@"kit.fieldError",
+                        @"kit.unavailable.notConnectedDetail",@"kit.unavailable.tryAgain",@"kit.unavailable.firmwareDetail",@"kit.unavailable.update"]){
   NSString *zh=TIOText(key);assert(zh.length&&![zh isEqual:key]&&TIOHanCount(zh)>0);
  }
  TIOSetUILanguageOverride(@"en");
@@ -193,6 +208,6 @@ static void Chinese(void){
 
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");
- SpokenText();Card();StripsAndTiles();Rows();Settle();Choice();FormState();Chinese();
- puts("PASS: kit spoken labels, settle rule, choice and form state");
+ SpokenText();Card();StripsAndTiles();Rows();Settle();Choice();FormState();Unavailable();Chinese();
+ puts("PASS: kit spoken labels, settle rule, choice and form state, unavailable page words");
 }return 0;}

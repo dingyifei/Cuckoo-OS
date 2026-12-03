@@ -630,18 +630,19 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             // The real Battery page with canned glasses: battery-ok (both sides, TMG19), battery-tmg18 (4 pages, no hold),
             // battery-limit (TMG20 glasses holding both sides at the 80 % charge limit),
             // battery-right-unreadable (the right chip answers no register) and
-            // battery-unsupported (glasses without the readout: the explanation page); Battery lab with battery-holding (TMG19
-            // during a hold), battery-recording (the battery log on, one sample taken) and battery-lab (as battery-limit);
-            // All readings with battery-readings; battery-limit-choice, the level list open over the page; battery-limit-off
-            // (TMG20 glasses before a level is chosen); and battery-lab-tmg18, battery-lab-right-unreadable and
-            // battery-readings-right-unreadable (Battery lab and All readings with those glasses).
+            // battery-unsupported and battery-none (the unavailable page: glasses without the readout, no glasses); Battery lab
+            // with battery-holding (TMG19 during a hold), battery-recording (the battery log on, one sample taken) and
+            // battery-lab (as battery-limit); All readings with battery-readings; battery-limit-choice, the level list open over
+            // the page; battery-limit-off (TMG20 glasses before a level is chosen); and battery-lab-tmg18,
+            // battery-lab-right-unreadable, battery-lab-none and battery-readings-right-unreadable (Battery lab and All readings
+            // with those glasses).
             UIViewController *page=TIOBatteryPreviewController([screen substringFromIndex:8]);
             if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;
             else if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"lock-"]) {
             // The real Glasses lock page with canned glasses: lock-off, lock-unlocked, lock-locked, lock-wrong (locked, 3 wrong tries),
             // lock-saved and lock-failed (After folding set to 10 min: stored, not saved), lock-unread (no answer yet),
-            // lock-unsupported and lock-none (the explanation page: glasses without the lock, no glasses).
+            // lock-unsupported and lock-none (the unavailable page: glasses without the lock, no glasses).
             UIViewController *page=TIOGlassesLockPreviewController([screen substringFromIndex:5]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen isEqual:@"runtime"] || [screen isEqual:@"knob"]) {

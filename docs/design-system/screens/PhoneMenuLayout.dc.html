@@ -100,7 +100,7 @@ class Component extends DCLogic {
         previewLabel: 'Glasses menu preview, ' + (layout === 'carousel' ? 'carousel' : layout === 'rows2' ? '2 rows' : '3 rows') + ', Music focused',
         footer: tmg8
           ? (layout === 'carousel' ? 'One app at a time, with its status. Turn the knob to move; it wraps from the last app to the first.' : 'All apps on a grid. A small dot marks apps that are running.')
-          : 'Carousel needs glasses firmware TMG8. These glasses run TMG7.',
+          : 'Carousel needs newer firmware.',
         tiles: ['Music', 'Navigation', 'Pomodoro', 'Camera'],
         segs: SEGS.map(([k, label]) => {
           const disabled = !tmg8 && k === 'carousel', on = k === layout;

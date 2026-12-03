@@ -24,15 +24,23 @@ LOCK_SCREENS={'lock-off':('off',False,None,0),'lock-unlocked':('unlocked',True,'
               'lock-saved':('unlocked',True,'lock-lock-now',0),'lock-failed':('unlocked',True,'lock-lock-now',0),'lock-unread':('unknown',False,'lock-read',0)}
 # A timer chosen on the page: screen -> (the value After folding shows, the state it says, the fold time the card names).
 LOCK_SAVES={'lock-saved':(10,'saved',10),'lock-failed':(10,'notSaved',5)}
-# The explanation page (device feedback 5: the hub row is always there): screen -> the reason shown.
-LOCK_UNAVAILABLE={'lock-unsupported':'unsupported','lock-none':'connect'}
+# The unavailable page every Turbo page shows when it cannot work here (TIOKit.h TIOKitUnavailableView; device feedback 5: the
+# lock's hub row is always there): screen -> (the page, the cause). Glasses not connected offers Try again; Needs newer
+# firmware offers Update firmware, since the preview's host has Glasses firmware.
+UNAVAILABLE_SCREENS={'battery-unsupported':('battery','firmware'),'battery-none':('battery','connect'),'battery-lab-none':('batteryLab','connect'),
+                     'lock-unsupported':('lock','firmware'),'lock-none':('lock','connect')}
+UNAVAILABLE_WORDS={'en':{'connect':('Glasses not connected','Turn them on and keep them near this phone.','Try again'),
+                         'firmware':('Needs newer firmware','Update the glasses firmware, then open this page again.','Update firmware'),
+                         'battery':'Battery','batteryLab':'Battery lab','lock':'Glasses lock'},
+    'zh-Hans':{'connect':('眼镜未连接','请打开眼镜，并放在这部手机附近。','重试'),
+               'firmware':('需要更新的固件','请先更新眼镜固件，再打开此页面。','更新固件'),
+               'battery':'电池','batteryLab':'电池实验室','lock':'眼镜锁'}}
 # The Battery page with canned glasses (docs/battery-design.md §5; S3): screen -> (the sides that show values, the level
 # each gauge shows, the charge limit row: 'needs' for glasses without the limit, 'held' for TMG20 glasses holding at 80 %,
 # 'off' for TMG20 glasses before a level is chosen).
 BATTERY_SCREENS={'battery-ok':(('left','right'),(84,84),'needs'),'battery-right-unreadable':(('left',),(84,None),'needs'),
                  'battery-tmg18':(('left','right'),(84,84),'needs'),'battery-limit':(('left','right'),(80,80),'held'),
                  'battery-limit-off':(('left','right'),(80,80),'off')}
-BATTERY_UNAVAILABLE=('battery-unsupported',)
 # Developer › Battery lab: the hold, the log and the limit's details moved there from the Battery page.
 BATTERY_HOLD=('battery-holding',)   # TMG19 glasses during a 10 s hold (docs/battery-design.md §7)
 BATTERY_LOG=('battery-recording',)   # C29: the battery log recording, one sample taken
@@ -71,7 +79,7 @@ HUB_ACTIONS={'ttsTest','archive'}
 HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version','chargeLimit':'Not connected'},
             'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用','chargeLimit':'未连接'}}
 HUB_UNAVAILABLE=('exit','chargeLimit')
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+KIT_SCREENS[1:]+('glasses','settings','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings')
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+KIT_SCREENS[1:]+('glasses','settings','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
 # Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
 # a refused layout, a layout read that could not be sent, and the wheel step fixtures.
@@ -144,10 +152,10 @@ MENU_FIXTURES={'layout':(0,True,None,('off','6.7')),'layout-tmg7':(2,False,None,
     'knob-tmg9-failed':(0,True,None,('on',450,'4.4','notSaved',True)),'knob-tmg9-sending':(0,True,None,('on',450,'4.4','sending',False)),
     # 450 tapped and the page left before the tap settled: the page opened in its place reads 450 from the glasses, so the tap was sent on leaving.
     'knob-tmg9-left':(0,True,None,('on',450,'4.4',None,True))}
-MENU_WORDS={'en':{'layout':'Layout','wheel':'Wheel','tiles':'Tiles','step':'Wheel step','items':'items per turn','footer':'Smaller steps move the menu faster.','needs':'Needs TMG9',
-                  'unread':'Not read yet','tileRow':'Tile order and visibility','saved':'Saved on the glasses','notSaved':'Not saved','sending':'Sending…','notRead':'Not read'},
-    'zh-Hans':{'layout':'布局','wheel':'滚轮','tiles':'入口','step':'滚轮步长','items':'每圈约','footer':'步长越小，菜单移动越快。','needs':'需要 TMG9',
-               'unread':'尚未读取','tileRow':'入口顺序与显示','saved':'已保存到眼镜','notSaved':'未保存','sending':'正在发送…','notRead':'未能读取'}}
+MENU_WORDS={'en':{'layout':'Layout','wheel':'Wheel','tiles':'Tiles','step':'Wheel step','items':'items per turn','footer':'Smaller steps move the menu faster.','needs':'Needs newer firmware',
+                  'carousel':'Carousel needs newer firmware.','unread':'Not read yet','tileRow':'Tile order and visibility','saved':'Saved on the glasses','notSaved':'Not saved','sending':'Sending…','notRead':'Not read'},
+    'zh-Hans':{'layout':'布局','wheel':'滚轮','tiles':'入口','step':'滚轮步长','items':'每圈约','footer':'步长越小，菜单移动越快。','needs':'需要更新的固件',
+               'carousel':'轮播需要更新的眼镜固件。','unread':'尚未读取','tileRow':'入口顺序与显示','saved':'已保存到眼镜','notSaved':'未保存','sending':'正在发送…','notRead':'未能读取'}}
 def check_layout(screen,report,lang,stem,size):
     """The lens preview, the layout segments with their save line, the wheel step as one setting row and the tile order row. The first two
     rows are on screen at every size; at the accessibility size the wheel row's Retry may be below the fold, so it is checked when present."""
@@ -167,10 +175,12 @@ def check_layout(screen,report,lang,stem,size):
     footer=facts.get('footer','')
     if carousel:assert footer=='','no layout footer while Carousel can be chosen'+tag+': '+footer
     else:
-        # The version is named once a status sample told it; before that the footnote names only what Carousel needs.
+        # Carousel greyed: once a status sample told that the glasses' firmware lacks it, the footnote says so in the shared words and
+        # names no release (the sample's label is only the protocol family). Before any sample nothing is claimed about the firmware:
+        # the layout's own line says Not read.
         unread=wheel[0]=='unread'
-        assert 'TMG8' in footer and (('TMG6' not in footer and 'TMG7' not in footer) if unread else ('TMG6' in footer and 'TMG7' in footer)),'older glasses footnote must name TMG8 and the version they run'+tag+': '+footer
-        assert (han(footer) if lang=='zh-Hans' else not han(footer)),'footnote language'+tag
+        assert footer==('' if unread else w['carousel']),'Carousel greyed: why, and only when the firmware is known'+tag+': '+footer
+        assert not re.search(r'TMG[0-9]',footer),'a release code in the footnote'+tag+': '+footer
     assert sections[2]['footer']==w['footer'],'wheel footer'+tag+': '+sections[2]['footer']
     # The layout's save line under the segments: one element that names the layout and its state; Retry only when not saved or not read.
     assert 'layout-save' in kit and 'layout-retry' in kit,'no layout save line'+tag
@@ -188,7 +198,7 @@ def check_layout(screen,report,lang,stem,size):
     elif wheel[0]=='off':
         items=wheel[1]
         assert items in label,'items per turn of the fixed step'+tag+': '+label
-        assert r['enabled'] is False and r['axDimmed']==1 and r['stepperValue'] is None and r['axValue']==w['needs'],'the wheel step needs TMG9 on these glasses'+tag+': '+r.get('axValue','')
+        assert r['enabled'] is False and r['axDimmed']==1 and r['stepperValue'] is None and r['axValue']==w['needs'],'the wheel step needs newer firmware (TMG9) on these glasses'+tag+': '+r.get('axValue','')
     else:
         _,value,items,state,enabled=wheel
         assert items in label,'items per turn of the shown step'+tag+': '+label
@@ -239,20 +249,30 @@ def check_bench(screen,report,lang,stem,size):
     assert (han(card['bench-note-tile']['status']) if lang=='zh-Hans' else not han(card['bench-note-tile']['status'])),'note language in '+str(stem)
     assert '30' in card['bench-note-tile']['status'] and ('Live view' in card['bench-note-camera']['status'] or '实时取景' in card['bench-note-camera']['status']),'on-screen notes in '+str(stem)
     assert not card['bench-note-route']['status'].strip()=='' ,'route note in '+str(stem)
-LOCK_WORDS={'en':{'off':'Off','unlocked':'Unlocked','locked':'Locked','unknown':'Not read yet','wrong':'wrong tries since last unlock','footer':'can always unlock them',
+LOCK_WORDS={'en':{'off':'Off','unlocked':'Unlocked','locked':'Locked','unknown':'Not read yet','wrong':'wrong tries since last unlock',
                   'always':'This phone can always unlock the glasses.','group':'Lock','idle':'Also while worn','min':'%d min','folding':'Locks %d min after folding',
                   'offLine':'do not ask for a PIN','lock-unlock':'Unlock glasses','lock-lock-now':'Lock now','lock-read':'Read again','dismiss':'Dismiss',
                   'saved':'Saved on the glasses','notSaved':'Not saved','storage':'could not save the setting','noReply':'did not answer'},
-    'zh-Hans':{'off':'关闭','unlocked':'已解锁','locked':'已锁定','unknown':'尚未读取','wrong':'上次解锁后输错','footer':'始终可以解锁眼镜',
+    'zh-Hans':{'off':'关闭','unlocked':'已解锁','locked':'已锁定','unknown':'尚未读取','wrong':'上次解锁后输错',
                'always':'这部手机始终可以解锁眼镜。','group':'锁定','idle':'佩戴时也计时','min':'%d 分钟','folding':'折叠 %d 分钟后锁定',
                'offLine':'不会要求输入 PIN','lock-unlock':'解锁眼镜','lock-lock-now':'立即锁定','lock-read':'重新读取','dismiss':'知道了',
                'saved':'已保存到眼镜','notSaved':'未保存','storage':'眼镜无法保存设置','noReply':'眼镜没有回应'}}
-LOCK_REASONS={'en':{'unsupported':'do not have the lock','connect':'Connect the glasses'},'zh-Hans':{'unsupported':'没有锁定功能','connect':'请连接眼镜'}}
-def check_lock_unavailable(screen,report,lang,stem):
-    tag=' in '+str(stem);rows=[r for s in report['sections'] for r in s['rows']];footer=' '.join(s['footer'] for s in report['sections'])
-    assert not rows,'no controls on the explanation page'+tag
-    assert not re.search(r'\block\.[a-z]',footer) and LOCK_REASONS[lang][LOCK_UNAVAILABLE[screen]] in footer and LOCK_WORDS[lang]['footer'] in footer,'explanation'+tag+': '+footer
-    assert (han(footer) if lang=='zh-Hans' else not han(footer)),'page language'+tag
+def check_unavailable(screen,report,lang,stem):
+    """One pattern on every page that cannot work here (S15): no groups and no controls, the shared empty state with what is wrong,
+    what to do and its one button, the same words on every page for the same cause, and no release or feature code."""
+    page,cause=UNAVAILABLE_SCREENS[screen];w=UNAVAILABLE_WORDS[lang];tag=' in '+str(stem)
+    facts={};[facts.setdefault(f['id'],f) for f in report['kit']]
+    assert report['screen']==w[page],'page title'+tag+': '+report['screen']
+    assert not report['sections'],'no groups or controls under the unavailable page'+tag
+    assert not any(k in facts for k in ('battery-gauges','battery-status','lock-card')),'no gauges or lock card on the unavailable page'+tag
+    title,detail,action=w[cause];t,d,a=(facts.get('kit-unavailable-'+k) for k in ('title','detail','action'))
+    assert t and t['text']==title and t['element'] and not t['hidden'],'what is wrong'+tag+': '+str(t)
+    assert d and d['text']==detail and d['element'] and not d['hidden'],'what to do'+tag+': '+str(d)
+    assert a and a['text']==action and a['element'] and a['button'] and a['enabled'] and not a['hidden'] and a['frame'][3]>=44,'its one button'+tag+': '+str(a)
+    assert t['frame'][1]<d['frame'][1]<a['frame'][1],'title, sentence and button, in that order'+tag
+    text=' '.join(str(f.get('text') or '') for f in facts.values())
+    assert not re.search(r'[A-Z]{2,}[0-9]',text) and not re.search(r'\b(kit|battery|lock|hub)\.[a-zA-Z]',text),'a code or an untranslated key'+tag+': '+text
+    assert (han(text) if lang=='zh-Hans' else not han(text)),'page language'+tag
 def check_lock(screen,report,lang,stem,size):
     """The Glasses lock page (S4): one state card with the state, its one action and what the card's last action did, then one
     group with the feature switch and, while it is on, the two timers and Change PIN; a timer that was changed says where the
@@ -299,8 +319,7 @@ def check_lock(screen,report,lang,stem,size):
     # What the glasses were sent: the read on entry, and for a timer picked on its list page SET_TIME alone on that read's
     # token; going to the list and back neither drops the token nor reads again.
     sent=report.get('lockSent');assert sent==(['QUERY','SET_TIME'] if screen in LOCK_SAVES else ['QUERY']),'commands sent'+tag+': '+str(sent)
-BATTERY_WORDS={'en':{'unavailable':'Battery readout not available','unsupported':'no battery readout',
-                     'hold':'Measurement only','on':'On','off':'Off','yes':'Yes','no':'No','holding':'6 s left','log':'does not run in the background','logOff':'Not recording',
+BATTERY_WORDS={'en':{'holdRow':'Hold','hold':'Measurement only','on':'On','off':'Off','yes':'Yes','no':'No','holding':'6 s left','log':'does not run in the background','logOff':'Not recording',
                      'title':'Battery','labTitle':'Battery lab','readingsTitle':'All readings','limitGroup':'Charge limit','health':'Health','left':'Left','right':'Right',
                      'both':'Both sides','holdGroup':'Measurement: hold charging','logGroup':'Battery log','rawGroup':'Raw values',
                      'leftPct':'Left %d%%','rightPct':'Right %d%%','leftName':'Left','rightName':'Right','noValue':'No value','leftValue':'Left %s','rightValue':'Right %s',
@@ -309,8 +328,7 @@ BATTERY_WORDS={'en':{'unavailable':'Battery readout not available','unsupported'
                      'readings':'All readings','capacity':'Capacity','cycles':'Cycles','temperature':'Temperature','voltage':'Voltage','choiceOff':'100% (off)',
                      'choiceFooter':'Each side stops charging at this level and charges again once it is 5 below it.',
                      'offLine':'Off: charges to full','unreadable':'This side did not give any value.','footerMain':'The cycle count is the most reliable figure.'},
-    'zh-Hans':{'unavailable':'无法读取电池信息','unsupported':'没有电池读取功能',
-               'hold':'仅用于测量','on':'开','off':'关','yes':'是','no':'否','holding':'剩余 6 秒','log':'不在后台运行','logOff':'未在记录',
+    'zh-Hans':{'holdRow':'暂停状态','hold':'仅用于测量','on':'开','off':'关','yes':'是','no':'否','holding':'剩余 6 秒','log':'不在后台运行','logOff':'未在记录',
                'title':'电池','labTitle':'电池实验室','readingsTitle':'全部读数','limitGroup':'充电上限','health':'健康','left':'左侧','right':'右侧',
                'both':'两侧','holdGroup':'测量：暂停充电','logGroup':'电池记录','rawGroup':'原始数值',
                'leftPct':'左侧 %d%%','rightPct':'右侧 %d%%','leftName':'左侧','rightName':'右侧','noValue':'无数值','leftValue':'左侧 %s','rightValue':'右侧 %s',
@@ -399,11 +417,11 @@ def check_battery_readings(screen,report,lang,stem):
 def check_battery_lab(screen,report,lang,stem):
     """Developer › Battery lab: the current and the chip flags of each side, the limit's details with the report switch (TMG20),
     the hold measurement, the battery log and the raw values, with their texts as the Battery page had them. TMG18 glasses
-    have no hold and no chip flags (the hold rows send HOLD and RELEASE, so they stay off glasses without it); a side that gave
-    no value has no rows and says so, and its raw values show dashes."""
+    have no chip flags, and their hold group is one greyed row that says why (the hold rows send HOLD and RELEASE, so they stay
+    off glasses without it); a side that gave no value has no rows and says so, and its raw values show dashes."""
     w=BATTERY_WORDS[lang];lw=LIMIT_WORDS[lang];tag,sections,rows,footer,facts,text=battery_page(report,lang,stem,w['labTitle'])
     lab=screen=='battery-lab';raw=screen in BATTERY_LAB;holding=screen in BATTERY_HOLD;hold=screen not in BATTERY_TMG18;dead=screen in BATTERY_RIGHT_DEAD
-    assert [s['title'] for s in sections]==[w['left'],w['right']]+([w['limitGroup']] if lab else [])+([w['holdGroup']] if hold else [])+[w['logGroup'],w['rawGroup']],'groups'+tag+': '+str([s['title'] for s in sections])
+    assert [s['title'] for s in sections]==[w['left'],w['right']]+([w['limitGroup']] if lab else [])+[w['holdGroup'],w['logGroup'],w['rawGroup']],'groups'+tag+': '+str([s['title'] for s in sections])
     flags=['current']+(['avg-current','par-en','block-dis','chg-wdt','charge-fet','block-chg'] if hold else [])
     for side in ('left','right'):
         ids=[r['id'] for r in sections[0 if side=='left' else 1]['rows']]
@@ -417,7 +435,11 @@ def check_battery_lab(screen,report,lang,stem):
         else:assert rows['battery-%s-charge-fet'%side]['status']==w['on'] and rows['battery-%s-block-chg'%side]['status']==w['no'] and '60.0' in rows['battery-%s-avg-current'%side]['status'],'charging chip'+tag
     assert '-12.5' in rows['battery-left-current']['status'] or holding,'left current'+tag
     if hold:assert all(k in rows for k in HOLD_ROWS) and w['hold'] in footer,'the hold section'+tag
-    else:assert not any(k.startswith('battery-hold-') for k in rows) and w['hold'] not in footer,'TMG18 glasses: no hold'+tag
+    else:
+        # A feature older firmware lacks stays visible, greyed, with why; nothing in its group sends HOLD or RELEASE.
+        group=[s for s in sections if s['title']==w['holdGroup']][0];r=rows.get('battery-hold-hold-status')
+        assert [x['id'] for x in group['rows']]==['battery-hold-hold-status'] and not group['footer'] and w['hold'] not in footer,'TMG18 glasses: one greyed hold row'+tag+': '+str(group)
+        assert r['axLabel']==w['holdRow'] and r['enabled'] is False and r['axDimmed']==1 and r['axValue']==w['needs'] and r['accessory']==0,'the hold greyed with why'+tag+': '+str(r)
     assert all(k in rows for k in LOG_ROWS) and w['log'] in footer,'the log section'+tag
     if holding:assert w['holding'] in rows['battery-hold-hold-status']['status'],'hold status'+tag+': '+rows['battery-hold-hold-status']['status']
     if screen in BATTERY_LOG:
@@ -446,13 +468,6 @@ def check_battery_choice(screen,report,lang,stem):
     assert [r['axLabel'] for r in choices]==['%d%%'%v for v in range(60,100,5)]+[w['choiceOff']],'levels'+tag+': '+str([r['axLabel'] for r in choices])
     assert [r['axSelected'] for r in choices]==[1 if i==4 else 0 for i in range(9)] and [r['accessory'] for r in choices].count(3)==1,'80 % marked'+tag
     assert sections[0]['footer']==w['choiceFooter'],'footer'+tag+': '+sections[0]['footer']
-def check_battery_unavailable(screen,report,lang,stem):
-    """Glasses without the readout: why, and nothing to set or read."""
-    w=BATTERY_WORDS[lang];tag,sections,rows,footer,facts,text=battery_page(report,lang,stem,w['title'])
-    assert not sections and 'battery-gauges' not in facts,'no rows or gauges on the explanation page'+tag
-    assert not re.search(r'[A-Z]{2,}[0-9]',text),'an internal code on the Battery page'+tag
-    title,detail=facts.get('battery-empty-title'),facts.get('battery-empty-detail')
-    assert title and title['text']==w['unavailable'] and detail and w['unsupported'] in detail['text'] and not detail['hidden'],'explanation'+tag+': '+str(detail)
 KIT_WORDS={'en':{'left':'Left 80%','right':'Right 80%','end':'End','running':'Running','saved':'Saved on the glasses','sending':'Sending…','notSaved':'Not saved',
                  'on':'On','needs':'TMG20','error':', error: ','secret':'Saved · tap to replace','save':'Save','comma':', ','perTurn':'5 items per turn',
                  'gaugesAlone':'Left 84%, Right, No value'},
@@ -940,9 +955,8 @@ def check(root,screens):
             if screen in PANELS:check_panel(screen,report,lang,stem)
             if screen in BENCH_SCREENS:check_bench(screen,report,lang,stem,size)
             if screen in LOCK_SCREENS:check_lock(screen,report,lang,stem,size)
-            if screen in LOCK_UNAVAILABLE:check_lock_unavailable(screen,report,lang,stem)
+            if screen in UNAVAILABLE_SCREENS:check_unavailable(screen,report,lang,stem)
             if screen in BATTERY_SCREENS:check_battery(screen,report,lang,stem,size)
-            if screen in BATTERY_UNAVAILABLE:check_battery_unavailable(screen,report,lang,stem)
             if screen in BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB:check_battery_lab(screen,report,lang,stem)
             if screen in BATTERY_READINGS:check_battery_readings(screen,report,lang,stem)
             if screen in BATTERY_CHOICE:check_battery_choice(screen,report,lang,stem)

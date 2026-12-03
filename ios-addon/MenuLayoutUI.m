@@ -229,16 +229,12 @@ static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"
 /* The layout the glasses confirmed, as it is drawn: a stored carousel on a peer without the TMG8 bit draws as the 2-row grid. */
 - (NSUInteger)confirmed{NSUInteger rows=self.link.rows;if(rows==TML_CAROUSEL&&!self.link.glassesReportTMG8Caps)rows=2;return rows>=1&&rows<=3?rows:0;}
 - (void)sync{self.syncedCaps=self.link.glassesReportTMG8Caps;NSUInteger rows=[self confirmed];if(rows)self.known=rows;self.pick=rows?:(self.known?:3);}
-- (NSString *)firmwareName{
- NSString *name=self.firmware?self.firmware():nil;if(!name.length)return nil;
- return [name isEqual:@"TMG6"]?TIOText(@"tmg8.layout.version.tmg6"):name; /* TMG6 and TMG7 share the build field */
-}
-/* Under the segments only while Carousel cannot be chosen: why. What each layout does is behind the page's (i). */
-- (NSString *)footer{
- if(self.link.glassesReportTMG8Caps)return nil;
- NSString *version=[self firmwareName];
- return version?[NSString stringWithFormat:TIOText(@"tmg8.layout.footer.needsTMG8"),version]:TIOText(@"tmg8.layout.footer.unread");
-}
+/* A status sample has told what these glasses run (its label is only the protocol family, so it is never shown). */
+- (BOOL)firmwareKnown{return self.firmware&&self.firmware().length;}
+/* Under the segments only while Carousel cannot be chosen because the glasses' firmware lacks it. Before a status sample
+ * that is not known, and the line says nothing: the layout's own line says Not read. What each layout does is behind the
+ * page's (i). */
+- (NSString *)footer{return self.link.glassesReportTMG8Caps||![self firmwareKnown]?nil:TIOText(@"menu.layout.carouselNeedsFirmware");}
 - (NSString *)layoutName:(NSUInteger)rows{return TIOText(rows==TIOMenuLensCarousel?@"tmg8.layout.seg.carousel":rows==TIOMenuLensRows2?@"tmg8.layout.seg.rows2":@"tmg8.layout.seg.rows3");}
 /* Everything that follows the link, the caps bit or the selection; cheap and idempotent, so the poll may call it. */
 - (void)render{
@@ -285,8 +281,8 @@ static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"
  if([self wheelShown]!=reported)return TIOKitSaveFailed;
  return self.step.state==TIOKnobStepConfirmed?TIOKitSaveSaved:TIOKitSaveNone;
 }
-/* Why the step cannot be changed here: the glasses' status has no TMG9 bit, or there is no status sample yet. */
-- (NSString *)wheelReason{return self.firmware&&self.firmware()?TIOText(@"menu.wheel.needsTMG9"):TIOText(@"menu.wheel.unread");}
+/* Why the step cannot be changed here: the glasses' status has no TMG9 bit (older firmware), or there is no status sample yet. */
+- (NSString *)wheelReason{return [self firmwareKnown]?TIOKitUnavailableReason(TIOKitUnavailableNeedsFirmware):TIOText(@"menu.wheel.unread");}
 - (NSString *)wheelSignature{
  BOOL on=self.step.enabled;
  return [NSString stringWithFormat:@"%d|%d|%lu|%lu|%ld|%@",on,on&&!self.link.busy&&self.step.state!=TIOKnobStepPending,(unsigned long)[self wheelShown],(unsigned long)[self reportedDetent],(long)[self wheelSaveState],on?@"":[self wheelReason]];

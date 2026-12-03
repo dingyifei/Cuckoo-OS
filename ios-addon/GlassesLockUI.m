@@ -216,12 +216,17 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
  self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{weak.covered=NO;} back:^{typeof(self) s=weak;if(s.isViewLoaded&&s.view.window)[s refresh];}];
  self.card=[TIOLockCard new];self.card.translatesAutoresizingMaskIntoConstraints=NO;
  [self.card.action addTarget:self action:@selector(cardAction) forControlEvents:UIControlEventTouchUpInside];[self.card.dismiss addTarget:self action:@selector(dismissFailures) forControlEvents:UIControlEventTouchUpInside];
- // The inset grouped table puts its groups on its own layout margins; the card takes the same margins.
- UIView *header=[UIView new];header.preservesSuperviewLayoutMargins=YES;header.directionalLayoutMargins=NSDirectionalEdgeInsetsZero;[header addSubview:self.card];
- [NSLayoutConstraint activateConstraints:@[[self.card.topAnchor constraintEqualToAnchor:header.topAnchor constant:TIOSpace2],[self.card.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-TIOSpace2],
-  [self.card.leadingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.leadingAnchor],[self.card.trailingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.trailingAnchor]]];
- self.header=header;
+ self.header=[self marginsAround:self.card top:TIOSpace2];
  [self rebuild];
+}
+/* The inset grouped table puts its groups on its own layout margins; the card, or the unavailable page, takes the same.
+ * The unavailable page sits as far down as on the Battery page. */
+- (UIView *)marginsAround:(UIView *)view top:(CGFloat)top{
+ UIView *header=[UIView new];header.preservesSuperviewLayoutMargins=YES;header.directionalLayoutMargins=NSDirectionalEdgeInsetsZero;
+ view.translatesAutoresizingMaskIntoConstraints=NO;[header addSubview:view];
+ [NSLayoutConstraint activateConstraints:@[[view.topAnchor constraintEqualToAnchor:header.topAnchor constant:top],[view.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-TIOSpace2],
+  [view.leadingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.leadingAnchor],[view.trailingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.trailingAnchor]]];
+ return header;
 }
 /* The timer list is a page of its own, where the timers used to be an action sheet over this one. Going there and back
  * keeps the link as the sheet did: the token read on entry stays valid, so SET_TIME goes out alone, and coming back reads
@@ -258,11 +263,12 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
 }
 - (void)rebuild{
  TIOLockModel m=self.link.model;[self attachInfo:m.motionSupported];
- /* No glasses, or glasses without the lock (and none seen on them): the explanation page, no controls. */
+ /* No glasses, or glasses without the lock (and none seen on them): the unavailable page every Turbo page shows, no
+  * controls. With glasses connected the cause is their firmware, as before; Try again reads as pulling down does. */
  if(!self.link.known&&!self.link.supported&&!self.link.undecided){
-  NSString *why=TIOText(self.link.connected?@"lock.note.unsupported":@"lock.note.connect");
-  self.layout=@[@{@"rows":@[],@"header":TIOText(@"lock.header.unavailable"),@"footer":[NSString stringWithFormat:@"%@\n\n%@",why,TIOText(@"lock.footer.main")]}];
-  self.tableView.tableHeaderView=nil;[self.tableView reloadData];return;
+  BOOL firmware=self.link.connected;__weak typeof(self) w=self;self.layout=@[];
+  UIView *state=TIOKitUnavailableView(firmware?TIOKitUnavailableNeedsFirmware:TIOKitUnavailableNotConnected,firmware?TIOGlassesFirmwareOpener(self):^{[w refresh];});
+  self.tableView.tableHeaderView=[self marginsAround:state top:TIOSpace4];[self.tableView reloadData];[self fitHeader];return;
  }
  /* One group: the feature switch, and while it is on the timers, the worn switch (glasses with head motion) and Change PIN. */
  NSMutableArray *rows=[NSMutableArray arrayWithObject:@(RowEnable)];
@@ -415,7 +421,7 @@ UIViewController *TIOGlassesLockPreviewController(NSString *fixture){
  if([fixture isEqual:@"unlocked"]||change)flags=TLK_F_ENABLED;
  else if([fixture isEqual:@"locked"])flags=TLK_F_ENABLED|TLK_F_LOCKED;
  else if([fixture isEqual:@"wrong"]){flags=TLK_F_ENABLED|TLK_F_LOCKED;wrong=3;unacked=3;}
- /* "unsupported": glasses without the lock; "none": no glasses connected (the explanation page, device feedback 5); "unread":
+ /* "unsupported": glasses without the lock; "none": no glasses connected (the unavailable page, device feedback 5); "unread":
   * glasses with the lock whose link takes nothing, so the page has no answer to show. */
  uint32_t caps=[fixture isEqual:@"unsupported"]?TD_CAPS_TMG9:[fixture isEqual:@"none"]?0:TD_CAP_PIN_LOCK;
  __block __weak TIOGlassesLockLink *weak=nil;NSString *peer=[fixture isEqual:@"none"]?@"":@"preview-lock";

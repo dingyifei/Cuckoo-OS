@@ -988,6 +988,13 @@ static NSString *PageHelp(NSString *page){
     if ([key isEqual:@"status"]) {NSString *message=[[TIOText(Diagnostic) stringByAppendingFormat:TIOText(@"\n官方完成回调：%lu；语音退出入口：%@"),(unsigned long)CompletionEvents,VoiceExitReady?TIOText(@"已校验"):TIOText(@"不可用")] copy];TIONotice(self,TIOText(@"hub.row.status"),message);[self.tableView reloadData];return;}
 }
 @end
+// Update firmware on a page whose feature needs newer firmware: only where this host lists Glasses firmware, so the
+// download-only host, which never shows the flash wizard, gets no button.
+dispatch_block_t TIOGlassesFirmwareOpener(UIViewController *page) {
+    if (!TIOHubPageOfKey(@"experimentalOTA",TIOHostProfile())) return nil;
+    __weak UIViewController *weak=page;
+    return ^{UIViewController *p=weak;UINavigationController *nav=p.navigationController;UIViewController *screen=nav?TIOExperimentalOTAController():nil;if (screen) [nav pushViewController:screen animated:YES];};
+}
 
 
 // Simulator-only host uses these same UIKit controllers, no official binary,

@@ -311,11 +311,10 @@ static TIOKitSaveState LimitSaveState(TIOBatteryLink *l,TIOChargeLimitSetting *s
  uint16_t words[TBA_WORDS];for(unsigned i=0;i<TBA_WORDS;i++)words[i]=[l limitWord:i];
  return [setting differsFromReply:words]?TIOKitSaveNone:TIOKitSaveSaved;
 }
+/* A feature these glasses lack says why: older firmware once their capability bits are known, else not read yet. */
+static NSString *Missing(TIOBatteryLink *l){return l.caps?TIOKitUnavailableReason(TIOKitUnavailableNeedsFirmware):TIOText(@"battery.limit.notRead");}
 /* Glasses without the limit say why; before their capability bits are known there is nothing to choose from yet. */
-static NSString *LimitUnavailable(TIOBatteryLink *l){
- if(l.limitSupported)return nil;
- return TIOText(l.caps?@"battery.limit.needsFirmware":@"battery.limit.notRead");
-}
+static NSString *LimitUnavailable(TIOBatteryLink *l){return l.limitSupported?nil:Missing(l);}
 /* The levels, one row each, the current one marked; choosing one stores it and sends it as the list used to. */
 static UIViewController *LimitChoicePage(NSString *title,TIOBatteryLink *link,TIOBatteryRecorder *recorder,TIOChargeLimitSetting *setting){
  NSMutableArray<TIOKitChoice *> *choices=[NSMutableArray new];NSInteger current=-1;
@@ -330,7 +329,7 @@ static UIViewController *LimitChoicePage(NSString *title,TIOBatteryLink *link,TI
 NSString *TIOChargeLimitValue(void){unsigned shown=Setting().shown;return shown==TIOBatteryLimitOff?TIOText(@"battery.value.off"):Fmt(@"battery.value.percent",Num(shown,0));}
 /* The same guard as the Battery page's: with no glasses that page has no limit row, and before their capability bits are
    known its row says Not read yet. */
-NSString *TIOChargeLimitUnavailableReason(void){TIOBatteryLink *l=Link();return l.connected?LimitUnavailable(l):TIOText(@"battery.limit.notConnected");}
+NSString *TIOChargeLimitUnavailableReason(void){TIOBatteryLink *l=Link();return l.connected?LimitUnavailable(l):TIOKitUnavailableReason(TIOKitUnavailableNotConnected);}
 TIOKitSaveState TIOChargeLimitSaveState(void){return LimitSaveState(Link(),Setting());}
 NSString *TIOChargeLimitNote(void){return LimitNote;}
 void TIOChargeLimitRetry(void){ArmedPeer=nil;LimitChange(Link(),Recorder(),Setting(),0,nil);}
@@ -434,9 +433,7 @@ typedef NS_ENUM(NSInteger,TIOBatteryPage){TIOBatteryPageMain,TIOBatteryPageReadi
 /* Two gauges and one status line, the charge limit under them, then four health readings of both sides in one table. */
 - (void)rebuildMain{
  TIOBatteryLink *l=self.link;
- if([self unavailable]){
-  [self showTop:[self emptyView:TIOText(l.connected?@"battery.note.unsupported":@"battery.note.connect")]];self.layout=@[];return;
- }
+ if([self unavailable]){[self showTop:[self unavailableView]];self.layout=@[];return;}
  [self showTop:[self gaugesView]];
  NSMutableArray *limit=[NSMutableArray arrayWithObject:@(RowLimitTarget)];
  /* A full charge means something only once a level is chosen and set (or while one is in force on the glasses). */
@@ -470,12 +467,12 @@ typedef NS_ENUM(NSInteger,TIOBatteryPage){TIOBatteryPageMain,TIOBatteryPageReadi
  if(l.limitKnown){UIView *pill=TIODesignStatusPill(LimitTone(l),LimitStatusNow(l));pill.accessibilityIdentifier=@"battery-status";[stack addArrangedSubview:pill];}
  return stack;
 }
-/* No glasses, or glasses without the readout: why, and nothing to set. */
-- (UIView *)emptyView:(NSString *)why{
- UIView *view=TIODesignEmptyState(@"eyeglasses",TIOText(@"battery.header.unavailable"),why,nil,nil);
- NSArray *names=@[@"battery-empty-title",@"battery-empty-detail"];NSUInteger label=0;
- for(UIView *v in [view isKindOfClass:UIStackView.class]?((UIStackView *)view).arrangedSubviews:@[])if([v isKindOfClass:UILabel.class]&&label<names.count){v.accessibilityIdentifier=names[label++];v.isAccessibilityElement=YES;}
- return view;
+/* No glasses, or glasses without the readout: the unavailable page every Turbo page shows, and nothing to set or read.
+   The cause is the one -unavailable found: no peer, or a capability sample without the readout. Try again reads as
+   pulling down does. */
+- (UIView *)unavailableView{
+ __weak typeof(self) w=self;BOOL firmware=self.link.connected;
+ return TIOKitUnavailableView(firmware?TIOKitUnavailableNeedsFirmware:TIOKitUnavailableNotConnected,firmware?TIOGlassesFirmwareOpener(self):^{[w refresh];});
 }
 /* A Health row: the reading, then the left and right sides' values in two columns that line up down the table. One element
    ("Capacity", "Left 99%, Right 96%"); at accessibility sizes the values go under the title, each with its side. The first
@@ -519,13 +516,9 @@ typedef NS_ENUM(NSInteger,TIOBatteryPage){TIOBatteryPageMain,TIOBatteryPageReadi
 
 #pragma mark All readings and Battery lab
 - (void)rebuildDetails{
- self.tableView.tableHeaderView=nil;self.top=nil;
  NSMutableArray *layout=[NSMutableArray new];TIOBatteryLink *l=self.link;BOOL lab=self.kind==TIOBatteryPageLab;
- if([self unavailable]){
-  NSString *why=TIOText(l.connected?@"battery.note.unsupported":@"battery.note.connect");
-  [layout addObject:@{@"side":@(-1),@"rows":@[],@"header":TIOText(@"battery.header.unavailable"),@"footer":[NSString stringWithFormat:@"%@\n\n%@",why,TIOText(@"battery.footer.main")]}];
-  self.layout=layout;return;
- }
+ if([self unavailable]){[self showTop:[self unavailableView]];self.layout=@[];return;}
+ [self.top removeFromSuperview];self.tableView.tableHeaderView=nil;self.top=nil;
  /* All readings: every reading of each side. Battery lab: the current and, on TMG19, the values the measurement steps read
     (docs/battery-design.md §7). */
  NSArray *sideRows=lab?@[@(RowCurrent)]:@[@(RowCycles),@(RowCapacity),@(RowLevel),@(RowVoltage),@(RowCurrent),@(RowTemp),@(RowTime),@(RowVoltRange),@(RowTempRange)];
@@ -549,8 +542,11 @@ typedef NS_ENUM(NSInteger,TIOBatteryPage){TIOBatteryPageMain,TIOBatteryPageReadi
   if(LimitCharger(l))[rows addObject:@(RowLimitCharger)];
   [layout addObject:@{@"side":@6,@"rows":rows,@"header":TIOText(@"battery.header.limit"),@"footer":[self withNote:LimitNote footer:TIOText(@"battery.footer.limit")]}];
  }
+ /* The hold lives only here: glasses without it keep the group, with one greyed row that says why and sends nothing.
+    (The limit stays greyed on the Battery page; its details here are for glasses that have it.) */
  if(l.holdSupported)[layout addObject:@{@"side":@4,@"rows":@[@(RowHoldStatus),@(RowHoldEnded),@(RowHold10s),@(RowHold60s),@(RowHold10m),@(RowHoldRelease)],
   @"header":TIOText(@"battery.header.hold"),@"footer":[self withNote:self.holdNote footer:TIOText(@"battery.footer.hold")]}];
+ else [layout addObject:@{@"side":@4,@"rows":@[@(RowHoldStatus)],@"header":TIOText(@"battery.header.hold"),@"footer":@""}];
  [layout addObject:@{@"side":@5,@"rows":@[@(RowLogRecord),@(RowLogStatus),@(RowLogShare)],@"header":TIOText(@"battery.header.log"),@"footer":TIOText(@"battery.footer.log")}];
  [layout addObject:@{@"side":@3,@"rows":self.showRaw?@[@(RowRawToggle),@(RowRaw),@(RowRaw)]:@[@(RowRawToggle)],@"header":TIOText(@"battery.header.raw"),@"footer":TIOText(@"battery.footer.main")}];
  self.layout=layout;
@@ -573,6 +569,10 @@ typedef NS_ENUM(NSInteger,TIOBatteryPage){TIOBatteryPageMain,TIOBatteryPageReadi
  if(side==7)return [self healthCell:row];
  if(self.kind==TIOBatteryPageMain&&side==6)return [self limitCell:row];
  if(row==RowReadings){UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];TIOKitValueRow(c,TIOText(RowText[row]),nil);c.accessibilityIdentifier=@"battery-readings";return c;}
+ if(side==4&&!self.link.holdSupported){
+  UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];TIOKitUnavailableRow(c,TIOText(RowText[row]),Missing(self.link));
+  c.accessibilityIdentifier=[@"battery-hold-" stringByAppendingString:RowNames[row]];return c;
+ }
  UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:row==RowRaw?UITableViewCellStyleSubtitle:UITableViewCellStyleValue1 reuseIdentifier:nil];TIOStyleResearchCell(c);
  c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;c.selectionStyle=UITableViewCellSelectionStyleNone;
  NSString *prefix=side==0?@"left":side==1?@"right":side==2?@"both":side==4?@"hold":side==5?@"log":side==6?@"limit":@"raw";
@@ -702,14 +702,15 @@ static uint16_t PreviewWord(unsigned chip,uint16_t reg,BOOL holding){
 }
 UIViewController *TIOBatteryPreviewController(NSString *fixture){
  /* lab, limit-choice: TMG20 glasses holding at 80 % as in limit, on Battery lab or with the level list open over the page.
-    limit-off: TMG20 glasses before a level is chosen. lab-<x> and readings-<x>: Battery lab (raw values open) and All
-    readings with the glasses of fixture <x> (tmg18, right-unreadable). */
+    limit-off: TMG20 glasses before a level is chosen. unsupported: glasses without the readout; none: no glasses. lab-<x>
+    and readings-<x>: Battery lab (raw values open) and All readings with the glasses of fixture <x> (tmg18,
+    right-unreadable, none). */
  BOOL labOf=[fixture hasPrefix:@"lab-"],readingsOf=[fixture hasPrefix:@"readings-"];
  NSString *glasses=labOf?[fixture substringFromIndex:4]:readingsOf?[fixture substringFromIndex:9]:fixture;
  BOOL rightDead=[glasses isEqual:@"right-unreadable"];BOOL limit=[@[@"limit",@"lab",@"limit-choice"] containsObject:fixture];
- uint32_t caps=[fixture isEqual:@"unsupported"]?TD_CAPS_TMG13:[glasses isEqual:@"tmg18"]?TD_CAPS_TMG18:limit||[fixture isEqual:@"limit-off"]?TD_CAPS_TMG20:TD_CAPS_TMG19;
+ uint32_t caps=[glasses isEqual:@"unsupported"]?TD_CAPS_TMG13:[glasses isEqual:@"tmg18"]?TD_CAPS_TMG18:limit||[fixture isEqual:@"limit-off"]?TD_CAPS_TMG20:TD_CAPS_TMG19;
  BOOL holding=[fixture isEqual:@"holding"];
- __block __weak TIOBatteryLink *weak=nil;NSString *peer=@"preview-battery";
+ __block __weak TIOBatteryLink *weak=nil;NSString *peer=[glasses isEqual:@"none"]?@"":@"preview-battery";
  TIOBatteryLink *link=[[TIOBatteryLink alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} caps:^uint32_t{return caps;} send:^BOOL(NSData *data){
   uint8_t raw[32],wire[74];TBQCommand q;if(!tba_uncarrier(data.bytes,data.length,raw,false)||!tbq_decode(raw,32,&q))return NO;
   TBAReply r={.request=(uint16_t)q.request,.result=TBA_R_OK,.chip=q.chip,.page=q.page};

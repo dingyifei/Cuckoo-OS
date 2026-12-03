@@ -13,6 +13,9 @@ FOUNDATION_EXPORT void TIOCloseResearch(UIViewController *source);
 FOUNDATION_EXPORT UINavigationController *TIOCreateTurboHub(UIViewController *root);
 FOUNDATION_EXPORT UIImage *TIOHubIcon(NSString *symbol,NSInteger section);
 FOUNDATION_EXPORT void TIOHubReload(void);
+/* The one button of a page whose feature needs newer firmware (TIOKitUnavailableView): opens Glasses firmware over page,
+ * as its row on the Glasses page does. nil where this host has no such row, so the page shows no button. */
+FOUNDATION_EXPORT dispatch_block_t TIOGlassesFirmwareOpener(UIViewController *page);
 FOUNDATION_EXPORT UIViewController *TIOFocusController(void);
 FOUNDATION_EXPORT void TIOStyleAction(UIButton *button,BOOL primary,BOOL destructive);
 FOUNDATION_EXPORT UIView *TIOEmptyState(NSString *symbol,NSString *title,NSString *detail);

@@ -44,7 +44,6 @@
 {"key":"battery.header.log","en":"Battery log","zh":"电池记录"}
 {"key":"battery.header.raw","en":"Raw values","zh":"原始数值"}
 {"key":"battery.header.right","en":"Right","zh":"右侧"}
-{"key":"battery.header.unavailable","en":"Battery readout not available","zh":"无法读取电池信息"}
 {"key":"battery.hold.blocked","en":"The glasses refused: a hold is already running, the 10-minute total is used up (take the glasses off the charger for at least 2 s to reset it), or they are not paired and connected.","zh":"眼镜拒绝了请求：已有暂停在进行、10 分钟总额已用完（让眼镜离开充电器至少 2 秒可重置），或未配对连接。"}
 {"key":"battery.hold.confirm.message","en":"%@. Use the charging clip, not the case, with the battery at 40 to 70%%. The hold ends by itself.","zh":"%@。请使用充电夹，不要用充电盒，电量保持在 40%% 到 70%%。暂停会自行结束。"}
 {"key":"battery.hold.confirm.ok","en":"Hold","zh":"暂停"}
@@ -72,8 +71,6 @@
 {"key":"battery.limit.invalid","en":"The glasses refused the charge limit request as not valid.","zh":"眼镜认为充电上限请求无效，已拒绝。"}
 {"key":"battery.limit.held","en":"Held while this phone is connected to the glasses.","zh":"仅在这部手机连接眼镜时保持。"}
 {"key":"battery.limit.left","en":"Left: %@, %@","zh":"左：%@，%@"}
-{"key":"battery.limit.needsFirmware","en":"Needs newer firmware","zh":"需要更新的固件"}
-{"key":"battery.limit.notConnected","en":"Not connected","zh":"未连接"}
 {"key":"battery.limit.notRead","en":"Not read yet","zh":"尚未读取"}
 {"key":"battery.limit.right","en":"Right: %@, %@","zh":"右：%@，%@"}
 {"key":"battery.limit.source.0","en":"none","zh":"无"}
@@ -185,6 +182,13 @@
 {"key":"kit.saved","en":"Saved on the glasses","zh":"已保存到眼镜"}
 {"key":"kit.secretSaved","en":"Saved · tap to replace","zh":"已保存 · 轻点可替换"}
 {"key":"kit.sending","en":"Sending…","zh":"正在发送…"}
+{"key":"kit.unavailable.notConnected","en":"Glasses not connected","zh":"眼镜未连接"}
+{"key":"kit.unavailable.notConnectedDetail","en":"Turn them on and keep them near this phone.","zh":"请打开眼镜，并放在这部手机附近。"}
+{"key":"kit.unavailable.notConnectedShort","en":"Not connected","zh":"未连接"}
+{"key":"kit.unavailable.tryAgain","en":"Try again","zh":"重试"}
+{"key":"kit.unavailable.firmware","en":"Needs newer firmware","zh":"需要更新的固件"}
+{"key":"kit.unavailable.firmwareDetail","en":"Update the glasses firmware, then open this page again.","zh":"请先更新眼镜固件，再打开此页面。"}
+{"key":"kit.unavailable.update","en":"Update firmware","zh":"更新固件"}
 {"key":"lock.action.dismiss","en":"Dismiss","zh":"知道了"}
 {"key":"lock.action.lockNow","en":"Lock now","zh":"立即锁定"}
 {"key":"lock.action.read","en":"Read again","zh":"重新读取"}
@@ -193,7 +197,6 @@
 {"key":"lock.card.off","en":"The glasses do not ask for a PIN","zh":"眼镜不会要求输入 PIN"}
 {"key":"lock.damaged","en":"Lock record damaged. Unlock the glasses and set a new PIN.","zh":"锁定记录已损坏。请解锁眼镜并设置新 PIN。"}
 {"key":"lock.footer.always","en":"This phone can always unlock the glasses.","zh":"这部手机始终可以解锁眼镜。"}
-{"key":"lock.footer.main","en":"The phone paired with the glasses can always unlock them.","zh":"与眼镜配对的手机始终可以解锁眼镜。"}
 {"key":"lock.header.lock","en":"Lock","zh":"锁定"}
 {"key":"lock.idle.worn","en":"Also while worn","zh":"佩戴时也计时"}
 {"key":"lock.info.auto","en":"Automatic locking\nAfter folding: glasses folded for at least this long lock when they are unfolded. When idle: glasses not used for this long lock before their screen turns on again. Without head motion only knob and button use counts, so worn glasses also lock after the idle time. Choose 240 min to lock mainly when folded.","zh":"自动锁定\n折叠后：眼镜折叠达到这段时间后，再打开时会锁定。闲置时：眼镜在这段时间内没有使用，屏幕再次亮起前会锁定。没有头部动作时，只有旋钮和按键操作算作使用，所以即使正在佩戴，眼镜也会在闲置时间后锁定。选择 240 分钟可主要在折叠后锁定。"}
@@ -1013,7 +1016,7 @@
 {"key":"tmg4.tiles.invalid","en":"Invalid tile configuration. Camera must remain visible.","zh":"入口设置无效，相机必须保持可见。"}
 {"key":"tmg4.tiles.loaded","en":"Saved configuration read. Drag custom tiles and choose which to show, then Save.","zh":"已读取保存的设置。拖动自定义入口并选择显示项，然后保存。"}
 {"key":"tmg4.tiles.read","en":"Read from glasses","zh":"读取眼镜设置"}
-{"key":"tmg4.tiles.readFirst","en":"Read the glasses menu before editing. Requires TMG4.","zh":"编辑前请读取眼镜菜单，需要 TMG4。"}
+{"key":"tmg4.tiles.readFirst","en":"Read the glasses menu before editing.","zh":"编辑前请读取眼镜菜单。"}
 {"key":"tmg4.tiles.reading","en":"Reading the saved tile configuration…","zh":"正在读取已保存的入口设置…"}
 {"key":"tmg4.tiles.reset","en":"Restore and save built-in order","zh":"恢复并保存内置顺序"}
 {"key":"tmg4.tiles.save","en":"Save to glasses","zh":"保存到眼镜"}
@@ -1022,7 +1025,7 @@
 {"key":"tmg4.tiles.stock","en":"Fixed stock tiles","zh":"固定的系统入口"}
 {"key":"tmg4.tiles.storage","en":"Storage verification failed. Read again to check the actual state.","zh":"存储校验失败，请重新读取以确认实际状态。"}
 {"key":"tmg4.tiles.title","en":"Tile order and visibility","zh":"入口顺序与显示"}
-{"key":"tmg4.tiles.unavailable","en":"Open the glasses launcher first, then read again. Requires TMG4.","zh":"请先打开眼镜主菜单再重新读取，需要 TMG4。"}
+{"key":"tmg4.tiles.unavailable","en":"Open the glasses launcher first, then read again.","zh":"请先打开眼镜主菜单，再重新读取。"}
 {"key":"tmg4.tiles.uncertain","en":"No verified acknowledgment. Open the glasses menu and read again; no automatic retry.","zh":"未收到有效确认。请打开眼镜菜单并重新读取，不会自动重试。"}
 {"key":"一次导出 Markdown 与 JSON","en":"Export Markdown and JSON together"}
 {"key":"三排 · 九宫格（默认）","en":"Three rows · 3×3 grid (default)"}
@@ -2430,9 +2433,6 @@
 {"key":"tmg8.layout.previewCaption","en":"On your glasses · approximate","zh":"眼镜上的效果 · 示意"}
 {"key":"tmg8.layout.preview.a11y","en":"Glasses menu preview, %@, %@ focused","zh":"眼镜菜单预览，%@，焦点在%@"}
 {"key":"tmg8.layout.preview.status","en":"Playing · Blinding Lights","zh":"正在播放 · Blinding Lights"}
-{"key":"tmg8.layout.footer.needsTMG8","en":"Carousel needs glasses firmware TMG8; these glasses run %@.","zh":"轮播需要 TMG8 眼镜固件，这副眼镜运行 %@。"}
-{"key":"tmg8.layout.footer.unread","en":"Carousel needs glasses firmware TMG8.","zh":"轮播需要 TMG8 眼镜固件。"}
-{"key":"tmg8.layout.version.tmg6","en":"TMG6 or TMG7","zh":"TMG6 或 TMG7"}
 {"key":"tmg8.card.title","en":"Demo data · 256×194 single card","zh":"演示数据 · 256×194 单卡"}
 {"key":"tmg8.card.detail","en":"TDC1 firmware required first. The card shows MacBook Pro · M5 Max; RAM 37.5 of 128 GB free; SSD 1.4 of 2 TB free; then three columns with a bar under each: Codex 7d 99%, Claude 5h 90%, Claude 7d 85%. No icons or divider lines. This is not a live account report. Time and battery are unchanged; to-do cards move down in the order.","zh":"需先刷入 TDC1 固件。卡片显示 MacBook Pro · M5 Max；RAM 37.5 / 128 GB 可用；SSD 1.4 / 2 TB 可用；下方三列各带一条进度条：Codex 7d 99%、Claude 5h 90%、Claude 7d 85%。无图标、无分隔线。这不是账户实时报表。时间、电池不改，待办顺延。"}
 {"key":"fwexport.action.copyMD5","en":"Copy MD5","zh":"复制 MD5"}
@@ -2503,9 +2503,9 @@
 {"key":"menu.wheel.step","en":"Wheel step","zh":"滚轮步长"}
 {"key":"menu.wheel.perTurn","en":"%@ items per turn","zh":"每圈约 %@ 项"}
 {"key":"menu.wheel.footer","en":"Smaller steps move the menu faster.","zh":"步长越小，菜单移动越快。"}
-{"key":"menu.wheel.needsTMG9","en":"Needs TMG9","zh":"需要 TMG9"}
 {"key":"menu.wheel.unread","en":"Not read yet","zh":"尚未读取"}
 {"key":"menu.layout.notRead","en":"Not read","zh":"未能读取"}
+{"key":"menu.layout.carouselNeedsFirmware","en":"Carousel needs newer firmware.","zh":"轮播需要更新的眼镜固件。"}
 {"key":"menu.tiles.header","en":"Tiles","zh":"入口"}
 {"key":"menu.tiles.shown","en":"%lu shown","zh":"显示 %lu 个"}
 {"key":"menu.tiles.discard.title","en":"Discard tile changes?","zh":"放弃入口的更改？"}
@@ -2603,7 +2603,6 @@
 {"key":"fwexport.banner.authorized","en":"A TMG flash is authorized on this install. Start installs from the TMG wizard only.","zh":"本机已授权一次 TMG 刷写。只从 TMG 向导开始安装。"}
 {"key":"hub.status.firmwareExport.authorized","en":"Flash authorized","zh":"已授权刷写"}
 {"key":"hub.status.firmwareExport.locked","en":"Flashing locked","zh":"刷写已锁定"}
-{"key":"lock.header.unavailable","en":"Not available","zh":"不可用"}
 {"key":"hub.row.wireLog","en":"Wire log","zh":"通信记录","if":"TIO_WIRE_LOG"}
 {"key":"hub.status.wireLog.off","en":"Off","zh":"已关闭","if":"TIO_WIRE_LOG"}
 {"key":"hub.status.wireLog.on","en":"Recording · %lu records","zh":"录制中 · %lu 条","if":"TIO_WIRE_LOG"}
