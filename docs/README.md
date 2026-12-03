@@ -17,7 +17,7 @@ Status column:
 | [Developer ecosystem](DEVELOPER_ECOSYSTEM.md) | Current | Dashboard and mini-app SDKs: your server, your glasses apps |
 | [Porting flow](porting-flow.md) | Current | How Turbo-IO moves to a new RayNeo firmware or app release |
 | [Glasses PIN lock](lock-design.md) | Current | The lock's design: what it protects against, the PIN screen, the firmware hooks and the phone side |
-| [Battery readout](battery-design.md) | Current | The read-only Battery page: the rules, the chip reads, the wire format and the scaling |
+| [Battery readout](battery-design.md) | Current | The Battery page and Battery lab: the rules, the chip reads, the wire format, the scaling, the hold, the log and the charge limit |
 | [iOS addon](../ios-addon/README.md) | Current | The phone addon: source, build, packaging and tests |
 | [Flashing firmware](../ios-addon/OTA.md) | Current | How the phone flashes Turbo firmware, and how to go back |
 | [When an update goes wrong](recovery.md) | Current | What the glasses do when a firmware update fails, what survives, and the way back, with how sure we are of each |
@@ -27,11 +27,11 @@ Status column:
 | [Original app inputs](../official-apps/README.md) | Current | Where the stock app inputs come from, and their versions |
 | [Licensing](LICENSING.md) | Current | Non-commercial terms and third-party boundaries |
 | [Source release](SOURCE_RELEASE.md) | Historical | The older source-release notes. It names `scripts/export-source.mjs`, which no longer exists, and other platforms' releases; `scripts/check-source.mjs` is the audit that exists today |
-| [Changelog](CHANGELOG.md) | Historical | Dated updates and acceptance records up to 2026-10-23, moved out of the README; frozen in cleanup(6), links to removed files unlinked |
+| [Changelog](CHANGELOG.md) | Historical | Dated updates and acceptance records up to 2026-10-23, moved out of the README and frozen in cleanup(6), links to removed files unlinked; one later entry, the phone app's new layout of 2026-12-03 |
 
 ## Design system
 
-[Design system](design-system/README.md) is the UI spec for the phone and the lens. [SPEC.md](design-system/SPEC.md) lists its files: the tokens (`tokens.json`, checked against the phone and the firmware code by host tests), one README per component under [`design-system/components/`](design-system/components/), and the screen boards.
+[Design system](design-system/README.md) is the UI spec for the phone and the lens. [SPEC.md](design-system/SPEC.md) gives the phone app's structure (Home, Glasses, Settings and Developer, and where a new thing goes), the one way to show and change a setting, and the text budget, and lists the files: the tokens (`tokens.json`, checked against the phone and the firmware code by host tests), one README per component under [`design-system/components/`](design-system/components/), and the screen boards.
 
 ## V1 standalone client (archived)
 

@@ -90,9 +90,9 @@ All screens follow the glasses rules in `docs/design-system/README.md`: 540×180
 
 ## 4. On the phone
 
-A hub row "Glasses lock" in the Glasses section, always shown (since the C22 respin: hiding it on a stale or refused capability sample lost Unlock while locked). The phone remembers, per glasses, that they have the lock. Its subtitle is the state: "Off", "Unlocked", "Locked". With no glasses or glasses without the lock, the page explains why.
+A row "Glasses lock" on the Glasses page (Turbo › Glasses, in its Protect group), always shown (since the C22 respin: hiding it on a stale or refused capability sample lost Unlock while locked). The phone remembers, per glasses, that they have the lock. Its value is the state: "Off", "Unlocked", "Locked". The status card on Home and on the Glasses page shows the same state ("Lock off" when it is off). With no glasses or glasses without the lock, the page explains why.
 
-The page (inset grouped, per the phone rules; redesigned in the phone UI review, screen S4):
+The page (inset grouped, per the phone rules in `docs/design-system/SPEC.md`):
 
 - **State card** at the top: symbol plus word ("Off", "Unlocked", "Locked", or "Not read yet"), one line under it ("Locks 5 min after folding"), and its one action: **Unlock glasses** (the one filled button) while locked, **Lock now** (secondary) while unlocked, **Read again** before the glasses have answered. When there were wrong tries: `status-warn` "3 wrong tries since last unlock" with a "Dismiss" button. What the card's actions and the reads did ("Waiting for the glasses…", "The glasses did not answer…") shows on the card.
 - One group, **Lock**:

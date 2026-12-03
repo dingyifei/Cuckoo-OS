@@ -16,16 +16,16 @@ You build, sign and install the app yourself. No signed IPA is published. Agents
 
 C31 + TMG20 is the current release (tags `app/c31` and `fw/tmg20`); the previous release, C28 + TMG19, is the way back. C29 and older must not be used with TMG20 (they reject capability bit 14): install C31 before flashing it. C30 was never released: on iOS 26 its "Stop charging at" list opened above the screen once the page was scrolled down, and C31 anchors it to the row. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
 
-On TMG20 glasses (caps bit 14) the Battery page reads 7 pages per side and adds "Charge limit":
-- "Stop charging at", 60 to 95 % or 100 % (off, the default), with where the level is (Saved on the glasses, or Not saved with Retry); the Glasses page's "Charge limit" row opens the same list (greyed, with why, while no glasses are connected or their capabilities are not read yet);
+On TMG20 glasses (caps bit 14) the Battery page (Turbo › Glasses › Battery details) reads 7 pages per side and adds "Charge limit":
+- "Stop charging at", 60 to 95 % or 100 % (off, the default), with where the level is (Saved on the glasses, or Not saved with Retry); the Glasses page's "Charge limit" row opens the same list, and while no level can be set it is greyed with the reason ("Not connected", "Not read yet" or "Needs newer firmware");
 - "Charge to full this time", shown once a level is chosen;
-- in Developer › Battery lab: "Tell the charger it is full while held" (off by default), the glasses' answer and each side, and the charger: its type, and when it last asked for the level.
+- in Turbo › Settings › Developer › Battery lab: "Tell the charger it is full while held" (off by default), the glasses' answer and each side, and the charger: its type, and when it last asked for the level.
 
 The phone keeps the setting and sends it on each connect once a level is chosen, and again when the glasses answer with another setting; the glasses keep it in RAM only. The battery log keeps the start line's page count (C29's samples fell to 4 pages after a few minutes) and writes the limit's status into each TMG20 sample. The design is in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c31), the device check in [RELEASE.md](RELEASE.md#device-check-c31--tmg20).
 
-The measurement hold came with C28 and TMG19: "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once; it writes nothing to the battery chips ([docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only)). From TMG19 glasses C31 reads 6 pages and offers no limit; from TMG18 glasses, 4 pages and no hold. The page itself came with C27: cycles, capacity, level, voltage, current and temperature for each temple, read only.
+The measurement hold came with C28 and TMG19 and is in Battery lab: "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once; it writes nothing to the battery chips ([docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only)). From TMG19 glasses C31 reads 6 pages and offers no limit; from TMG18 glasses, 4 pages and no hold. The Battery page itself came with C27; its All readings page lists cycles, capacity, level, voltage, current and temperature for each temple.
 
-The page Turbo › Glasses › Glasses lock came with C24. It sets the PIN and the two lock times, locks and unlocks the glasses, and holds the switch "Stay unlocked while worn". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
+The page Turbo › Glasses › Glasses lock came with C24. Its state card locks and unlocks the glasses ("Lock now", "Unlock glasses"), and one group holds "Lock with PIN", the two lock times ("After folding", "When idle"), "Stay unlocked while worn" (on glasses that report head motion) and "Change PIN". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
 
 The addon knows only RayNeo AI 1.0.21 (1). An older RayNeo app (1.0.2 to 1.0.11) gets no profile, no features and no flashing, and the packager refuses to build for it. The download-only build (`--host 1021`, profile `ios1021-download`) carries no firmware and cannot flash.
 
@@ -198,14 +198,14 @@ The wire log records the traffic between the RayNeo app's Dart layer and its nat
 - It records calls into the RayneoNet bridge with their results, native-to-Dart messages on the `rayneonet` and `rayneo_venus_sdk_plugin` channels, and Dart-to-native calls on the other `rayneo` and `venus` channels.
 - It changes no arguments, results, ordering or threading, and it bypasses no gate.
 - Glasses protocol frames are kept in full. Other byte fields keep only their length, SHA-256 and first 32 bytes. Credential-like values and device, account and user IDs are replaced before writing. Notification, caption and speech text is kept, so treat the files as private.
-- Open Turbo › Developer › Wire log to start it. "Start recording at launch" is off by default.
+- Open Turbo › Settings › Developer › Wire log and switch on "Record channel traffic" to start it. "Start recording at launch" is off by default.
 - Files go to `Documents/turbo-wirelog/wirelog-<UTC time>.jsonl`, 20 MB per file and 200 MB in all; the oldest are dropped first. Use **Export logs** to share them.
 
 Tests: the `wire-log` group.
 
 ## No-network answers (`TIO_APPLE_AI=1`)
 
-With this flag, the Apple on-device mode (3), or the endpoint mode (2) with Apple fallback, answers after the host's final speech result when no official reply arrives. Keep the RayNeo app in the foreground. After each launch, finish one official Q&A, then choose the answer mode again; launch resets it to Official (0). Status, the wait time and a copyable event timeline are in Turbo › Developer › Apple Intelligence. The timeline never stores questions, answers or error text.
+With this flag, the Apple on-device mode (3), or the endpoint mode (2) with Apple fallback, answers after the host's final speech result when no official reply arrives. Keep the RayNeo app in the foreground. After each launch, finish one official Q&A, then choose the mode again in Turbo › Settings › Answer with; launch resets Answer with to "RayNeo assistant" (0). Status, the wait time and a copyable event timeline are in Turbo › Settings › Developer › Apple Intelligence. The timeline never stores questions, answers or error text.
 
 Tests: the `no-network-turn` group.
 

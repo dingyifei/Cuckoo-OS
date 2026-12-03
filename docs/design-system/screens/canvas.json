@@ -33,7 +33,7 @@
    "y": 300,
    "w": 1320,
    "h": 970,
-   "title": "Phone · Hub · shipped C11",
+   "title": "Phone · Hub · shipped C11, now Home, Glasses and Settings",
    "page": "phone"
   },
   "Navigation.dc.html": {
@@ -73,7 +73,7 @@
    "y": 2480,
    "w": 1320,
    "h": 970,
-   "title": "Phone · Menu layout · shipped C11",
+   "title": "Phone · Menu layout (now Menu and wheel) · shipped C11",
    "page": "phone"
   },
   "Knob.dc.html": {
@@ -89,7 +89,7 @@
    "y": 3570,
    "w": 1320,
    "h": 970,
-   "title": "Phone · Assistant & speech · shipped C11",
+   "title": "Phone · Assistant & speech · shipped C11, now in Settings",
    "page": "phone"
   },
   "LensNav.dc.html": {
@@ -213,7 +213,7 @@
    "y": 2580,
    "w": 1320,
    "h": 970,
-   "title": "Round 2 · Phone · Menu layout · shipped C12",
+   "title": "Round 2 · Phone · Menu layout (now Menu and wheel) · shipped C12",
    "page": "round2",
    "is_interactive": true
   },
@@ -299,7 +299,7 @@
   "n-navigation": {
    "x": 3200,
    "y": 300,
-   "text": "Shipped in C11. Navigation (MapKit panel). The current column is rebuilt from MapKitNavigationUI.m because shoot.sh 'nav' captures a different HUD sample. Proposed: keep the map-first layout. Only search and travel mode stay on top. Simulate/Live moves into the ⋯ menu. The bottom card becomes a standard sheet with a grabber, a green lens preview and a glasses pill. Start is primary, Apple Maps secondary, and End appears only while navigating. Fonts move from systemFontOfSize to text styles, and the ~22 hard-coded strings go through TIOText.",
+   "text": "Shipped in C11. Navigation (MapKit panel). The current column is rebuilt from MapKitNavigationUI.m because shoot.sh 'nav' captures a different HUD sample. Proposed: keep the map-first layout. Only search and travel mode stay on top. Simulate/Live moves into the ⋯ menu (today it is the Position row under Options in the sheet, and the ⋯ menu holds Reconnect glasses, Route steps and About background guidance). The bottom card becomes a standard sheet with a grabber, a green lens preview and a glasses pill. Start is primary, Apple Maps secondary, and End appears only while navigating. Fonts move from systemFontOfSize to text styles, and the ~22 hard-coded strings go through TIOText.",
    "w": 340,
    "fill": "green",
    "page": "phone"

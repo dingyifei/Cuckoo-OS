@@ -26,13 +26,19 @@ The glasses show green on a see-through lens; black here is transparent there. E
 | **Dashboard.** A card you lay out yourself, filled from your own data source. | <img src="docs/images/readme/glasses-dashboard.png" width="400" alt="Glasses dashboard card: three lines of text and three meters"> | <img src="docs/images/readme/phone-dashboard.png" width="170" alt="Phone page: the dashboard editor"> |
 | **Mini-apps.** Small pages built with the app SDK; the knob moves the focus and a press selects. | <img src="docs/images/readme/glasses-mini-app.png" width="400" alt="Glasses mini-app: a commute page with two choices"> | |
 | **Glasses lock.** A 4-digit PIN entered with the knob. The glasses lock when folded or left idle. | <img src="docs/images/readme/glasses-lock.png" width="400" alt="Glasses PIN screen: two digits entered as dots, the third digit 7 over a bar"> | <img src="docs/images/readme/phone-lock.png" width="170" alt="Phone page: glasses lock with Lock now and the two lock times"> |
-| **Assistant and captions.** Your own AI model behind the glasses assistant, and live captions with translation. | | <img src="docs/images/readme/phone-assistant.png" width="170" alt="Phone page: assistant settings"> <img src="docs/images/readme/phone-captions.png" width="170" alt="Phone page: live captions in English and Chinese"> |
+| **Assistant and captions.** Your own AI model behind the glasses assistant, and live captions with translation. | | <img src="docs/images/readme/phone-captions.png" width="170" alt="Phone page: live captions in English and Chinese"> |
 
-All of it is reached from one hub page in the RayNeo app:
+The glasses pictures are drawn on a Mac by the firmware's own layout code, with a substitute font, so spacing and positions are the real ones and the letter shapes are close. The phone pictures are simulator screenshots of the addon's pages with sample data, taken before the pages got their current layout. Neither is a photo through the lens.
 
-<img src="docs/images/readme/phone-hub.png" width="220" alt="Phone hub: Glasses firmware, Navigation, Camera remote, Focus timer, Menu layout, Glasses lock and more">
+**With Lifelog on.** The Turbo glasses pages (Navigation, Music, the focus timer, the camera viewfinder and mini-apps) use a copy of stock's "nothing else is running" check without its Lifelog test, so they also open while RayNeo's All-day Lifelog records in the background. The rest of the check stays: they still wait while another app is in front or the assistant is active. Whether recording, audio and wake-up then work side by side still needs a check on the glasses.
 
-The glasses pictures are drawn on a Mac by the firmware's own layout code, with a substitute font, so spacing and positions are the real ones and the letter shapes are close. The phone pictures are simulator screenshots of the addon's pages with sample data. Neither is a photo through the lens.
+In the RayNeo app, TurboIO in the tab bar opens Turbo. When that tab is not shown, for example after you switch it off in Settings, the floating Turbo button does. Turbo has three places:
+
+- **Home** shows the glasses' status, a strip for anything running (a trip, the focus timer) and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions and Recordings.
+- **Glasses**, opened by tapping the status card, holds the battery and charge limit, the firmware, the menu and wheel, the dashboard, your mini-apps, the language on the glasses and the lock.
+- **Settings**, behind the gear, holds the assistant, voice, privacy and data, and the app's own language and tab. Its last row opens **Developer**: logs, status pages, tests and labs.
+
+A path such as Turbo › Glasses › Glasses lock starts on Home.
 
 <a id="ios107-update"></a>
 
@@ -52,9 +58,9 @@ New in TMG20 and C31: an automatic charge limit. On the Battery page you choose 
 
 The owner tested it on the clip on the night of 2026-12-02 and accepted it on 2026-12-03. Each side stopped at 80 % and stayed there, a restart and a replug came back to the limit within seconds, and "Charge to full this time" charged to 100 %. The hour-long hold and the case were not tested. C30, the first phone build with the limit, was never released: on iOS 26 its level list opened off screen.
 
-New in TMG19 and C28, a measurement build: Developer › Battery lab shows the charge-control registers, and its "hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging.
+New in TMG19 and C28, a measurement build: Turbo › Settings › Developer › Battery lab shows the charge-control registers, and its "Measurement: hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging.
 
-The Battery page came with TMG18 and C27. For each temple it shows cycles, capacity, level, voltage, current and temperature, read from the glasses' two battery gauges when you open the page. It also works while the glasses are locked.
+The Battery page (Turbo › Glasses › Battery details) came with TMG18 and C27. It reads the glasses' two battery gauges when you open it, and shows each temple's level, a Health table of capacity, cycles, temperature and voltage, and under All readings every value, current included. It also works while the glasses are locked.
 
 The lock came with TMG15. The glasses lock after they have been folded or left idle for a set time. You unlock them with a 4-digit PIN on the knob, or from the phone. While locked, the display is dark and nothing can be started: no key, no wake word, no microphone. With "Stay unlocked while worn" on, glasses on your head do not lock. The lock keeps a casual hand off your glasses; it is not built to resist a determined one. Set it up in Turbo › Glasses › Glasses lock.
 
@@ -77,7 +83,7 @@ Each release is an annotated git tag. Run `git show <tag>` to see its ZIP SHA-25
 | C12 | TMG8 | 1.0.7 (230) | 1.0.5.5 | `app/c12`, `fw/tmg8` |
 | C11 | TMG7 | 1.0.7 (230) | 1.0.5.5 | `app/c11`, `fw/tmg7` |
 
-Older firmware is in the tags `fw/tmg2` to `fw/tmg6`. Dated notes up to 2026-10-23 are in the [changelog](docs/CHANGELOG.md).
+Older firmware is in the tags `fw/tmg2` to `fw/tmg6`. Dated notes up to 2026-10-23, and what changed with the phone app's new layout, are in the [changelog](docs/CHANGELOG.md).
 
 ## Before you flash
 

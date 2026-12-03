@@ -28,8 +28,14 @@ Earlier releases are recorded in the git tags `fw/tmgN` (firmware) and `app/cN` 
 
 The steps are the same for both packages. The first attempt is also the dry run. Before the transfer starts, the phone's gate refuses anything it does not expect, and nothing is flashed. If it refuses, go to [If the gate refuses](#if-the-gate-refuses).
 
+The steps name the screens of the phone builds after C32: Glasses opens from the status card at the top of Turbo, and Developer is the last row of Settings, behind the gear. C31 and C32 still have the earlier single Turbo list:
+
+- Developer is a group at the bottom of the list; expand it.
+- Battery is a row in the list's Glasses group. Its page lists every reading, with "Show raw values" at the end, and "Stop charging at" under Charge limit.
+- The Check step shows every check as a row, and every row must pass. If "Auto Update off" shows **Fix**, tap it and follow the prompt. If any other row fails, stop. Do not continue.
+
 1. Install C31 over the existing app. It must be packaged with `--wire-log`, or the Wire log row in step 2 is missing.
-2. Open Turbo › Developer (expand it) › Wire log. Switch on **Record channel traffic** and **Start recording at launch**. Keep a wire log of every flash; if the gate refuses, this log is what you send.
+2. Open Turbo › Settings › Developer › Wire log. Switch on **Record channel traffic** and **Start recording at launch**. Keep a wire log of every flash; if the gate refuses, this log is what you send.
 3. In RayNeo › Glasses › Software version, switch Auto Update on, then off. This saves the setting the gate reads.
 4. Open Turbo › Glasses › Glasses firmware. Charge the glasses above 50% and keep them connected.
 5. **Check** step: under **Firmware to install**, pick the package. TMG20 is selected each time the app starts; pick **Stock 1.0.6.11** only to go back to stock.
@@ -59,7 +65,7 @@ A refusal shows either as a message in the wizard, or as RayNeo's install failin
 
 1. Do not change any setting to get past the refusal. Never relax a version, hash or authorization check.
 2. If the Install row reads "Stopped: …", write that line down. Otherwise note what the Install row reads.
-3. Open Turbo › Developer (expand it) › Wire log and tap **Export logs**.
+3. Open Turbo › Settings › Developer › Wire log and tap **Export logs**.
 4. Hand the screenshots, the failure line and the exported log to the developer. Wait for a corrected build.
 
 ## Folder already in use (文件夹已被占用)
@@ -71,15 +77,15 @@ This cannot flash the wrong package. Authorization needs all 17 pinned files, `O
 1. Keep the download window open and tap Download again in RayNeo › Glasses › Software version. RayNeo has downloaded the Turbo package over its own stock files before.
 2. If the check still fails, stop.
 3. Do not delete the app. Do not move or edit RayNeo's files by hand. Do not relax any check.
-4. Export the wire log (Turbo › Developer › Wire log › **Export logs**) and hand it to the developer.
+4. Export the wire log (Turbo › Settings › Developer › Wire log › **Export logs**) and hand it to the developer.
 
 ## After the flash
 
 1. Close and reopen the RayNeo app.
 2. RayNeo › Glasses › Software version shows Strix OS 1.0.6.11. If it shows another version, stop and tell the developer.
-3. After TMG20: Turbo › Developer (expand it) › Glasses runtime, row "Firmware and build", shows the TMG20 build identity given in [RELEASE.md](RELEASE.md#current-release-c31--tmg20). After stock, the Turbo glasses features are gone.
+3. After TMG20: Turbo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG20 build identity given in [RELEASE.md](RELEASE.md#current-release-c31--tmg20). After stock, the Turbo glasses features are gone.
 4. After TMG20, if the lock was on before the flash, the glasses start locked. Unlock with the PIN or from Turbo › Glasses › Glasses lock. If the lock was never set up, it is off until you set a PIN there.
-5. After TMG20: Turbo › Glasses › Battery lists 7 pages per side, and "Charge limit" shows "Stop charging at 100% (off)" until you choose a level. What the owner checked on 2026-12-02 and 03 is in the [device check](RELEASE.md#device-check-c31--tmg20).
+5. After TMG20: Turbo › Glasses › Battery details shows a level in both gauges and "Off: charges to full" under them, and under Charge limit, "Stop charging at" reads "100% (off)" until you choose a level. In Turbo › Settings › Developer › Battery lab, **Show raw values** lists each side's seventh readout page, nChgCfg0 to nRSense, with values. What the owner checked on 2026-12-02 and 03 is in the [device check](RELEASE.md#device-check-c31--tmg20).
 
 ## Going back
 

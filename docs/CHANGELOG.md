@@ -1,6 +1,6 @@
 # Changelog
 
-> **Frozen (2026-11-15, cleanup(6)):** this file is no longer updated. cleanup(1)–(6) deleted the Android, HarmonyOS, V1, Apple Watch, TVP2/TAR2 and Strix OS 1.0.4.12 research trees it mentions, and most of the screenshots. Links and images that pointed to those deleted files were turned into plain text or removed. The original files stay in git history (for example `git show 5b6c63d:<path>`). In 2026-11 the text was translated from Chinese to English; the facts are unchanged.
+> **Frozen (2026-11-15, cleanup(6)):** the entries up to 2026-10-23 are no longer updated, and releases are recorded in the `fw/tmgN` and `app/cN` tags and in [RELEASE.md](../ios-addon/RELEASE.md). The one later entry is the phone app's new layout of 2026-12-03. cleanup(1)–(6) deleted the Android, HarmonyOS, V1, Apple Watch, TVP2/TAR2 and Strix OS 1.0.4.12 research trees it mentions, and most of the screenshots. Links and images that pointed to those deleted files were turned into plain text or removed. The original files stay in git history (for example `git show 5b6c63d:<path>`). In 2026-11 the text was translated from Chinese to English; the facts are unchanged.
 
 Update notes and historical acceptance records from 2026-09-22 to 2026-10-23, moved out of the [project home page](../README.md). The text was kept as it was; only the links were fixed, and phrases such as "above" that pointed at home-page content were turned into links. Later firmware versions are in [`firmware/`](../firmware/README.md) and the `fw/tmgN` tags.
 
@@ -12,6 +12,7 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 | Date | Update | Public scope |
 | --- | --- | --- |
+| 2026-12-03 | [The phone app's new layout: Home, Glasses and Settings](#phone-layout-2026-12) | Phone addon source only, no firmware change; not in a released phone build yet (C31 and C32 have the earlier Turbo page) |
 | 2026-10-23 | [TVP2 / TAR2 native sharp mirroring](#tvp2-tar2-update) | 540×220 pixel for pixel, full frame / zoomed region / grayscale; a user tested on iPhone 17 Pro Max and reported it works; published the as-flashed firmware, a reproducible build, the HD transfer code and a standalone GPLv3 receiver SDK; no personal merged IPA, account or video |
 | 2026-10-19 | [Stock iOS 1.0.7 (230) decrypted · unsigned input](../official-apps/ios/1.0.7/README.md) | Turbo IO not merged; 95 code signatures and store license metadata removed; SHA-256 and audit included; works with the latest APP107 packager; merge and sign it yourself |
 | 2026-10-19 | [iOS 1.0.7 (230) APP107 adaptation and OTA enabled](#ios107-update) | Features reported working on iPhone 17 Pro Max; TMG2 flashed successfully through the official 1.0.7 update flow; published redacted source, the dedicated query adapter and the packaging tool; full checks and one-time authorization kept; inherits NAVS3; firmware reused unchanged |
@@ -31,6 +32,35 @@ Newest first. Each entry states its public scope and acceptance limits.
 | 2026-09-22 | [ANIM60 local animation](#animation-test) | Animation experiment source and a standalone firmware candidate; not a general animated-image upload |
 
 > **Custom firmware is experimental. If you are not a developer, do not flash it.** AP changes can still leave the glasses unable to boot or lose OTA. Do not mix firmware, phone gates or authorizations from different candidates. Rolling back to stock is not a guaranteed unbrick. Success on a device does not make it a stable production release.
+
+<a id="phone-layout-2026-12"></a>
+
+### 2026-12-03 · The phone app's new layout: Home, Glasses and Settings
+
+**Three places instead of one long list.** TurboIO in the tab bar opens Home: a card with the glasses' state, a strip for a running trip or focus timer, and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions and Recordings. Tapping the card opens **Glasses**: Glasses firmware, Menu and wheel, Dashboard, My apps, Language on glasses, Glasses lock, Charge limit and Battery details. The gear opens **Settings**: Assistant (Answer with, Custom model, Web search, Knowledge & agents, About me), Voice (Read answers aloud, Voice speed, Voice exit phrases), Privacy and data (Save final text, Conversation memory, Export archive), App (Language, Turbo in the tab bar), About Turbo and Developer. **Developer** holds the logs, status pages, tests, labs and tools that used to fold out at the bottom of the Turbo page. Where everything lives, and the rule for anything new, is in [design-system/SPEC.md](design-system/SPEC.md).
+
+**What moved or went away.**
+- More settings is gone: Deep thinking is on the Custom model page, Voice exit phrases is in Settings, and System prompt and Model tools are on Developer.
+- Transcript cleanup and the Lifelog rows are gone: Recordings is one page with the segments Audio, Text and Lifelog. Saving Lifelog text is the switch Save final text in Settings › Privacy and data.
+- Menu layout is now Menu and wheel, and the wheel step moved there from Developer › Glasses runtime, as a stepper that saves itself.
+- Display is gone; it had no control. The Lifelog coexistence patch it described is in the [project README](../README.md#what-it-looks-like) ("With Lifelog on").
+- The Battery page opens with two gauges, the charge limit and a Health table, and All readings lists the rest. The hold, the battery log, the chip flags and the raw values are in Developer › Battery lab.
+- The test responder left Answer with and is Developer › Test replies. The camera counters and the feature codes are on Developer too.
+- The (i) on the old Turbo page is now About Turbo in Settings, and a page's longer help is behind its own (i).
+
+**One way to change a setting.** A switch takes effect at once. A choice opens a list page with a checkmark (Answer with, Language, Voice speed, the lock times, the charge limit). A number is a stepper that saves when you stop tapping. Typed text is a form page with labelled fields (Custom model, Web search, About me, Music's Client ID). A setting stored on the glasses says Sending…, Saved on the glasses, or Not saved with Retry. Something not available stays, greyed, with the reason. Remove and Clear are red buttons at the bottom of their page, behind a confirm.
+
+**What works differently.**
+- A trip keeps running when you leave Navigation or close Turbo. Home shows it as a strip with End, TurboIO in the tab bar shows the minutes left, and the glasses reconnect by themselves when you come back to the app.
+- Control Center, a banner, a call or a permission alert no longer stop the camera remote or live captions; going to the background does, and coming back offers one tap to start again.
+- The Turbo tab is on screen from the first frame and stays through those interruptions. Settings › App › Turbo in the tab bar switches it off; the floating Turbo button then opens Turbo.
+- Navigation's settings (Position, Nearby roads, Keep glasses display on) are rows under Options; Live is the default position source, and Drive warns at Start. The ⋯ menu holds Reconnect glasses, Route steps and About background guidance.
+- The camera remote has one primary button, its options as rows and the fastest quality by default.
+- The firmware page's Check step lists only what needs you, under a card with both versions; the checks that passed fold into one row.
+- The Glasses lock page is one state card with its action, and one group of lock settings.
+- Knowledge & agents offers only an agent that is connected; the others stay greyed with "Not connected".
+
+This changes the phone addon only; the firmware is unchanged. Host tests and simulator previews cover the new pages; they do not show that the app works on the glasses.
 
 <a id="tvp2-tar2-update"></a>
 

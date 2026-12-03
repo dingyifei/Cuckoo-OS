@@ -4,7 +4,7 @@ English | [中文](README-zh.md)
 
 2026-09-26. **MCP runs on your server; the glasses only show bounded native components.** These ZIPs use original demo content. They ship no third-party service code, authorization, accounts or keys. They are not 20 finished, network-connected apps.
 
-On the phone: **TurboIO → App Gallery**, with three tabs: My Apps / App Gallery / Developer guide. Each template has a preview, a reference project, configuration requirements, an agent prompt and ZIP export. The four existing basic examples are still there. Under TAP1 the glasses hold at most four apps, so 20 templates in the gallery does not mean 20 installed apps.
+On the phone: **Turbo › Glasses › My apps**, with three tabs: My apps / App Gallery / Developer guide. It opens on My apps; the templates are under App Gallery. Each template has a preview, a reference project, configuration requirements, an agent prompt and ZIP export. The four existing basic examples are still there. Under TAP1 the glasses hold at most four apps, so 20 templates in the gallery does not mean 20 installed apps.
 
 Read the [full developer guide](../docs/DEVELOPER_ECOSYSTEM.md) first, then copy a prompt from the table to an agent such as Codex or Claude Code. The upstream projects were found through [awesome-china-mcp](https://github.com/zackchewa/awesome-china-mcp); the actual tool names, fields, authorization and licenses are whatever each project states. We don't copy upstream implementations or proxy upstream services.
 

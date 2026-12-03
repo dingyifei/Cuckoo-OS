@@ -14,12 +14,13 @@ Turbo IO has two surfaces that work as a pair. The **phone** is where people set
 
 ## Content fundamentals
 
-- **Plain, short, verb-first.** Say what will happen: "Start navigation", "Check for update", "Show on glasses". Avoid system words such as "payload", "lease" or "opcode" in UI. They belong in Developer rows.
+- **Plain, short, verb-first.** Say what will happen: "Start navigation", "Check for update", "Show on glasses". Avoid system words such as "payload", "lease" or "opcode" in UI. They belong on Developer pages.
 - **Sentence case** everywhere ("Glasses firmware", not "Glasses Firmware"). No ALL CAPS, no exclamation marks, no emoji.
-- **Address the user as "you" only when needed.** Most rows are nouns ("Screen timeout"), and their subtitles state the current value ("Always", "25 min", "Ready to check").
+- **Address the user as "you" only when needed.** Most rows are nouns ("Screen timeout"), and their value states the current state ("Always", "25 min", "Ready to check"), never a description.
+- **Keep to the text budget** in [SPEC.md](SPEC.md#text-budget): a row title of up to three words, one footer sentence for a consequence, the rest behind the page's (i), warnings in the confirm.
 - **Every string goes through `TIOText()`** with an EN and a ZH-Hans value in `i18n/strings.jsonl`. Design for ZH being about 40% shorter and EN about 30% longer than the mockup. Rows wrap; they never truncate meaningful text.
 - **Glasses copy is a glance.** Use at most 4 words in band B ("Turn right", "100 m"), numbers before nouns, and units abbreviated ("km", "min"). Never put instructions in band B. Instructions are hints, and hints are transient (see Glasses foundations).
-- Real examples to keep: "Apple Maps turn-by-turn", "Ready to check", "Looks up lyrics on lrclib.net using only the song title, artist, and duration."
+- Real examples to keep: "Ready to check", "Looks up lyrics on lrclib.net using only the song title, artist, and duration."
 - Keep row titles short enough not to truncate: the Music developer row is "Copy callback log", not "Copy Spotify callback diagnostics".
 
 ## Phone foundations (iOS)
@@ -51,9 +52,9 @@ Turbo IO has two surfaces that work as a pair. The **phone** is where people set
 - Every tappable thing is at least `hit-min` (44pt). Full-width buttons are `button-height` (50pt) capsules (`radius-pill`).
 
 **Navigation.**
-- The hub is a navigation stack with a large title. Sub-pages push with standard titles.
-- Use sheets for confirm and pickers, and full-screen covers only for the OTA wizard.
-- Close is the system xmark in the top-trailing bar slot, and Info is the info.circle button beside it.
+- Turbo is a navigation stack. Home has a large title; Glasses, Settings, Developer and every feature page push with standard titles. Where each thing lives is in [SPEC.md](SPEC.md#phone-structure).
+- A choice opens a pushed list page (`TIOKitChoiceController`); a page that must stay on screen under it, such as a running camera, shows the list in a sheet. Use sheets for confirms, and full-screen covers only for the OTA wizard.
+- Close is the system xmark in the top-trailing bar slot. On Home the gear beside it opens Settings; on other pages Info is the info.circle button beside it.
 
 **Motion.** Use system transitions only. When `UIAccessibilityIsReduceMotionEnabled()` is on, replace slides with cross-fades and stop any looping animation.
 
@@ -107,7 +108,7 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
 ## Iconography
 
 - **Phone:** SF Symbols only, in `label` or `accent`.
-  - Hub rows use a 30pt `icon-tile` (`radius-sm`) with a 15pt semibold glyph.
+  - Home's function tiles use a 30pt `icon-tile` (`radius-sm`) with a 15pt semibold glyph. Setting rows on Glasses, Settings and Developer carry no icon.
   - Tile colors by section: Glasses `accent-fill`/`on-accent`, Assistant `tile-assistant`, Media `tile-media`, Developer `tile-developer`, each with a white glyph.
   - No custom image icons.
 - **Glasses:**

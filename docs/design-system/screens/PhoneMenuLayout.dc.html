@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Phone menu layout</title>
+<title>Phone menu and wheel</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -22,7 +22,7 @@ button{font:inherit;cursor:pointer}
       <div style="display: flex; align-items: center; padding: 0 4px; height: 44px;">
         <button aria-label="Back to Turbo" style="height: 44px; border: 0; background: transparent; color: {{p.accent}}; display: flex; align-items: center; gap: 4px; font-size: 17px; padding: 0 8px;"><svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="{{p.accent}}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Turbo</button>
       </div>
-      <div style="padding: 2px 20px 12px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: .4px;">Menu layout</div>
+      <div style="padding: 2px 20px 12px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: .4px;">Menu and wheel</div>
       <div style="margin: 0 16px; padding: 16px; border-radius: 26px; background: {{p.raised}}; display: flex; flex-direction: column; gap: 10px;">
         <div role="img" aria-label="{{p.previewLabel}}" style="height: 120px; border-radius: 12px; background: #000000; overflow: hidden;">
           <svg width="100%" height="120" viewBox="0 0 540 220" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
@@ -38,7 +38,7 @@ button{font:inherit;cursor:pointer}
         <div style="display: flex; justify-content: space-between; font-size: 12px; color: {{p.sec}};"><span>On your glasses · approximate</span><span>540 × 220</span></div>
       </div>
       <div style="padding: 22px 36px 7px; font-size: 13px; color: {{p.sec}};">Layout</div>
-      <div style="margin: 0 16px; padding: 2px; border-radius: 9px; background: {{p.sunken}}; display: flex; height: 32px;" role="radiogroup" aria-label="Menu layout">
+      <div style="margin: 0 16px; padding: 2px; border-radius: 9px; background: {{p.sunken}}; display: flex; height: 32px;" role="radiogroup" aria-label="Layout">
         <sc-for list="{{p.segs}}" as="s" hint-placeholder-count="3">
         <button role="radio" aria-checked="{{s.on}}" aria-disabled="{{s.disabled}}" onClick="{{s.pick}}" style="flex: 1; border: 0; border-radius: 7px; background: {{s.bg}}; color: {{s.fg}}; font-size: 13px; font-weight: 600; box-shadow: {{s.shadow}};">{{s.label}}</button>
         </sc-for>

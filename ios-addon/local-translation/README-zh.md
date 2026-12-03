@@ -48,7 +48,7 @@ TIO_LOCAL_TRANSLATION=1 bash ios-addon/build.sh embedded
 python3 ios-addon/local-translation/test.py
 ```
 
-第一个命令生成 `module/TurboCaptionTranslation.dylib` 和依赖资源，不使用开发者证书。第二个生成 `ios-addon/build/local-translation/TurboIOPrivateAddon.dylib`，增加「TurboIO → 资料 → Apple / Hy-MT2 本地翻译」入口。默认构建不带此入口；旧 iOS 不加载26+模块。也可与既有导航/音乐构建开关组合，但仍须遵守各自固件门禁，不因此授权刷机。
+第一个命令生成 `module/TurboCaptionTranslation.dylib` 和依赖资源，不使用开发者证书。第二个生成 `ios-addon/build/local-translation/TurboIOPrivateAddon.dylib`，带它的构建中，首页的“实时字幕”磁贴会打开「字幕 · 本地翻译」。默认构建中该磁贴只显示「实时字幕不可用」；旧 iOS 不加载26+模块。也可与既有导航/音乐构建开关组合，但仍须遵守各自固件门禁，不因此授权刷机。
 
 Hy-MT 使用固定 STQ CPU/ARM NEON 内核，不是 Metal/ANE 后端。默认线程数最多6，可选至8但不超过设备核心数，保留温控/低电量降档、取消、15秒单次超时、1024 token上下文、384 token输出上限与退出释放。
 
@@ -72,7 +72,7 @@ node ios-addon/package.mjs \
 
 ## 4. 手机上使用
 
-1. 打开「TurboIO → 资料 → Apple / Hy-MT2 本地翻译」。先测试短句；Apple先准备语言包，Hy-MT自动校验本机随包模型。
+1. 打开 Turbo，点“实时字幕”磁贴。带本模块的构建会打开「字幕 · 本地翻译」。先测试短句；Apple先准备语言包，Hy-MT自动校验本机随包模型。
 2. 点右上角麦克风进入“英语离线字幕”；选择仅英文或翻译引擎、输入设备、是否同步眼镜。
 3. 先停止音乐/TTS/对话/录音/导航等其他任务，再主动点开始并允许麦克风。模型首次校验加载可能需数秒。
 4. 开启镜片同步时等待本次SID成功回执；失败可关闭镜片同步，先在手机测收音。不强抢官方会话。

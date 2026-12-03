@@ -48,7 +48,7 @@ TIO_LOCAL_TRANSLATION=1 bash ios-addon/build.sh embedded
 python3 ios-addon/local-translation/test.py
 ```
 
-The first command produces `module/TurboCaptionTranslation.dylib` and its resources; it uses no developer certificate. The second produces `ios-addon/build/local-translation/TurboIOPrivateAddon.dylib`, which adds the "TurboIO → Library → Apple / Hy-MT2 local translation" entry. The default build has no such entry, and older iOS versions do not load the 26+ module. You can combine it with the existing navigation and music build switches, but each still follows its own firmware gate, and none of this authorizes a flash.
+The first command produces `module/TurboCaptionTranslation.dylib` and its resources; it uses no developer certificate. The second produces `ios-addon/build/local-translation/TurboIOPrivateAddon.dylib`, with which the Live captions tile on Home opens "字幕 · 本地翻译" (Captions · local translation). In the default build the tile only shows "Live captions unavailable", and older iOS versions do not load the 26+ module. You can combine it with the existing navigation and music build switches, but each still follows its own firmware gate, and none of this authorizes a flash.
 
 Hy-MT uses a fixed STQ CPU/ARM NEON kernel, not a Metal or ANE backend. The default thread count is at most 6, selectable up to 8 but never above the device's core count. It keeps thermal and low-power step-down, cancellation, a 15-second per-call timeout, a 1024-token context, a 384-token output limit, and release on exit.
 
@@ -72,7 +72,7 @@ Replace the placeholder paths and signing arguments with your own. **Do not ente
 
 ## 4. Use it on the phone
 
-1. Open "TurboIO → Library → Apple / Hy-MT2 local translation". Test a short sentence first. For Apple, prepare the language packs first; Hy-MT verifies the bundled on-device model automatically.
+1. Open Turbo and tap the Live captions tile. In a build with this module it opens "字幕 · 本地翻译" (Captions · local translation). Test a short sentence first. For Apple, prepare the language packs first; Hy-MT verifies the bundled on-device model automatically.
 2. Tap the microphone at the top right to enter "英语离线字幕" (Offline English captions). Choose English only or a translation engine, the input device, and whether to sync to the glasses.
 3. First stop other tasks such as music, TTS, conversation, recording and navigation. Then tap start yourself and allow the microphone. The first model check and load can take a few seconds.
 4. With lens sync on, wait for this session's SID success receipt. If it fails, turn lens sync off and test capture on the phone first. It does not seize the official session.
