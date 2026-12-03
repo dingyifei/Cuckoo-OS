@@ -170,9 +170,15 @@ static NSString *HeaderTitle(UITableView *table,NSInteger section) {
 }
 
 // What VoiceOver reads for a shared-building-block row (TIOKit.h): the cell's one element. The Turbo pages' rows (hub-)
-// and the Glasses lock page's (lock-) are built from the same row helpers.
+// and the rows of the pages built from the same row helpers: Glasses lock (lock-) and Menu and wheel (knob-, layout-).
+static BOOL HasAnyPrefix(NSString *identifier,NSArray<NSString *> *prefixes) {
+    for (NSString *prefix in prefixes) if ([identifier hasPrefix:prefix]) return YES;
+    return NO;
+}
 static NSDictionary *KitRowFacts(UITableViewCell *cell) {
-    if (![cell.accessibilityIdentifier hasPrefix:@"kit-"] && !(([cell.accessibilityIdentifier hasPrefix:@"hub-"]||[cell.accessibilityIdentifier hasPrefix:@"lock-"]) && cell.accessibilityElements.count)) return @{};
+    NSString *identifier=cell.accessibilityIdentifier;
+    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-"]);
+    if (![identifier hasPrefix:@"kit-"] && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
     return @{@"axLabel":[element accessibilityLabel]?:@"",@"axValue":[element accessibilityValue]?:@"",
@@ -183,12 +189,14 @@ static NSDictionary *KitRowFacts(UITableViewCell *cell) {
 // The shared building blocks outside table rows (card, strips, tiles, form fields, footers, Save): label, value, traits and
 // where they sit on screen, so the matrix can check the composed labels, the 44 pt targets and the one-column tile grid.
 // Home's card and tiles carry hub- identifiers (the tiles are named by their keys) and are recorded the same way, as are
-// the Glasses lock page's state card and its buttons (lock-).
+// the Glasses lock page's state card and its buttons (lock-) and the Menu and wheel page's layout save line and its Retry
+// (layout-save, layout-retry).
 static NSArray *KitFacts(UIViewController *controller) {
     NSMutableArray *facts=[NSMutableArray array];
     Visit(controller.view,^(UIView *view){
         NSString *identifier=view.accessibilityIdentifier;
-        if (!([identifier hasPrefix:@"kit-"]||(([identifier hasPrefix:@"hub-"]||[identifier hasPrefix:@"lock-"])&&view.isAccessibilityElement)) || [view isKindOfClass:UITableViewCell.class]) return;
+        BOOL layoutLine=[identifier isEqual:@"layout-save"]||[identifier isEqual:@"layout-retry"];
+        if (!([identifier hasPrefix:@"kit-"]||(HasAnyPrefix(identifier,@[@"hub-",@"lock-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
         CGRect frame=[view convertRect:view.bounds toView:nil];
         NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
             @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
@@ -496,9 +504,11 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
         } else if ([screen isEqual:@"tiles"]) {
             UIViewController *page=TIOTileEditorPreviewController();
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
-        } else if ([screen isEqual:@"layout"] || [screen isEqual:@"layout-tmg7"]) {
-            // The real menu layout screen with canned glasses: layout = TMG8 glasses (carousel stored), layout-tmg7 = older glasses.
-            UIViewController *page=TIOMenuLayoutPreviewController([screen isEqual:@"layout"]?@"tmg8":@"tmg7");
+        } else if ([screen isEqual:@"layout"] || [screen hasPrefix:@"layout-"] || [screen hasPrefix:@"knob-"]) {
+            // The real Menu and wheel page with canned glasses: layout = TMG8 glasses (carousel stored), layout-tmg7 = older glasses,
+            // layout-failed, layout-unread and the wheel step's knob-tmg9, knob-tmg9-confirmed, knob-tmg9-failed, knob-tmg9-sending, knob-tmg9-left,
+            // knob-tmg8 (see TIOMenuLayoutPreviewController).
+            UIViewController *page=TIOMenuLayoutPreviewController([screen isEqual:@"layout"]?@"tmg8":[screen isEqual:@"layout-tmg7"]?@"tmg7":screen);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"battery-"]) {
             // The real Battery page with canned glasses: battery-ok (both sides, TMG19), battery-tmg18 (4 pages, no hold),
@@ -514,9 +524,9 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             // lock-unsupported and lock-none (the explanation page: glasses without the lock, no glasses).
             UIViewController *page=TIOGlassesLockPreviewController([screen substringFromIndex:5]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
-        } else if ([screen isEqual:@"runtime"] || [screen isEqual:@"knob"] || [screen hasPrefix:@"knob-"]) {
-            // knob-<fixture> is the knob screen with the knob step setting's canned glasses: tmg9, tmg9-confirmed, tmg9-failed, tmg8 (see TDPhonePreviewController).
-            NSString *runtimeFixture=Argument(@"--runtime-fixture")?:([screen hasPrefix:@"knob-"]?[screen substringFromIndex:5]:[screen isEqual:@"knob"]?@"completed":@"normal");
+        } else if ([screen isEqual:@"runtime"] || [screen isEqual:@"knob"]) {
+            // Developer › Glasses runtime; knob is its one-turn measurement, completed.
+            NSString *runtimeFixture=Argument(@"--runtime-fixture")?:([screen isEqual:@"knob"]?@"completed":@"normal");
             UIViewController *page=TDPhonePreviewController(runtimeFixture);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen isEqual:@"music"]) {

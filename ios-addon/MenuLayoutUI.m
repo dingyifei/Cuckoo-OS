@@ -9,6 +9,8 @@
 #import "TDPhoneBridge.h"
 #import "TDPhoneRun.h"
 #import "AppPresence.h"
+#import "TIOKit.h"
+#import "TIOConfirm.h"
 #include "menu_config.h"
 #import <objc/message.h>
 static TIOMenuLayoutLink *Link(void){
@@ -27,7 +29,6 @@ static TIOMenuLayoutLink *Link(void){
  });return link;
 }
 static TIOTileLayoutLink *TileLink(void);
-TIOMenuLayoutLink *TIOMenuLayoutSharedLink(void){return Link();}
 BOOL TIOMenuLayoutConsume(NSDictionary *e){return [Link() consume:e]||[TileLink() consume:e];}
 static NSString *TileName(NSUInteger tile);
 /* The phone-side picture of the glasses menu (docs/design-system PhoneMenuLayout, LensMenuCarousel and LensMenuGrid2, 540 x 220
@@ -78,52 +79,152 @@ static void LensText(NSString *text,UIFont *font,UIColor *color,CGFloat x,CGFloa
 }
 @end
 
+/* The layout's save state under its segments, in the words and look of a setting row's (TIOKit.h): a spinner and Sending…, a check and Saved on
+ * the glasses, or a stop sign, Not saved (Not read when the page could not read the layout) and Retry. One VoiceOver element; Retry is its action. */
+@interface TIOMenuSaveLine:UIView
+@property(nonatomic,copy) void(^retry)(void);
+@property(nonatomic,copy) NSString *subject; /* read before the state: "Layout" */
+- (void)setState:(TIOKitSaveState)state text:(NSString *)text;
+@end
+@implementation TIOMenuSaveLine{UIImageView *_icon;UIActivityIndicatorView *_spinner;UILabel *_label;UIButton *_button;}
+- (instancetype)initWithFrame:(CGRect)frame{
+ if(!(self=[super initWithFrame:frame]))return nil;
+ _icon=[UIImageView new];_icon.preferredSymbolConfiguration=[UIImageSymbolConfiguration configurationWithTextStyle:UIFontTextStyleFootnote];_icon.contentMode=UIViewContentModeCenter;[_icon setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+ _spinner=[[UIActivityIndicatorView alloc]initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];_spinner.hidesWhenStopped=YES;_spinner.color=TIODesignColor(TIODesignColorLabelSecondary);
+ _label=[UILabel new];_label.font=TIODesignFont(TIODesignTextStyleFootnote);_label.adjustsFontForContentSizeCategory=YES;_label.numberOfLines=0;
+ UIButtonConfiguration *c=UIButtonConfiguration.plainButtonConfiguration;c.title=TIOText(@"kit.retry");c.baseForegroundColor=TIODesignColor(TIODesignColorAccent);c.background.backgroundColor=TIODesignColor(TIODesignColorAccentSoft);
+ c.cornerStyle=UIButtonConfigurationCornerStyleCapsule;c.contentInsets=NSDirectionalEdgeInsetsMake(TIOSpace1,TIOSpace3,TIOSpace1,TIOSpace3);
+ UIFont *font=TIODesignFontWeight(TIODesignTextStyleFootnote,UIFontWeightSemibold);c.titleTextAttributesTransformer=^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *a){NSMutableDictionary *m=[a mutableCopy];m[NSFontAttributeName]=font;return m;};
+ __weak typeof(self) weak=self;
+ _button=[UIButton buttonWithConfiguration:c primaryAction:[UIAction actionWithHandler:^(UIAction *a){(void)a;TIOMenuSaveLine *s=weak;if(s.retry)s.retry();}]];_button.titleLabel.adjustsFontForContentSizeCategory=YES;_button.accessibilityIdentifier=@"layout-retry";
+ [_button setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];[_button setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+ UIView *spacer=[UIView new];[spacer setContentHuggingPriority:UILayoutPriorityDefaultLow-1 forAxis:UILayoutConstraintAxisHorizontal];[spacer setContentCompressionResistancePriority:UILayoutPriorityDefaultLow-1 forAxis:UILayoutConstraintAxisHorizontal];
+ UIStackView *line=[[UIStackView alloc]initWithArrangedSubviews:@[_icon,_spinner,_label,_button,spacer]];line.spacing=TIOSpace1;line.alignment=UIStackViewAlignmentCenter;[line setCustomSpacing:TIOSpace2 afterView:_label];
+ line.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:line];
+ [NSLayoutConstraint activateConstraints:@[[line.topAnchor constraintEqualToAnchor:self.topAnchor],[line.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],[line.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],[line.trailingAnchor constraintEqualToAnchor:self.trailingAnchor]]];
+ self.isAccessibilityElement=YES;self.accessibilityIdentifier=@"layout-save";[self setState:TIOKitSaveNone text:nil];return self;
+}
+- (void)setState:(TIOKitSaveState)state text:(NSString *)text{
+ TIODesignColorToken tone=state==TIOKitSaveSaved?TIODesignColorStatusOk:state==TIOKitSaveFailed?TIODesignColorStatusDanger:TIODesignColorLabelSecondary;
+ _label.text=state==TIOKitSaveNone?nil:text?:TIOKitSaveStateText(state);_label.textColor=TIODesignColor(tone);
+ _icon.hidden=state==TIOKitSaveSending;_icon.image=[UIImage systemImageNamed:state==TIOKitSaveFailed?@"xmark.octagon.fill":@"checkmark.circle.fill"];_icon.tintColor=TIODesignColor(tone);
+ if(state==TIOKitSaveSending)[_spinner startAnimating];else [_spinner stopAnimating];
+ _button.hidden=state!=TIOKitSaveFailed||!self.retry;self.hidden=state==TIOKitSaveNone;
+}
+- (NSString *)accessibilityLabel{return TIOKitSpoken(@[self.subject?:@"",_label.text?:@""]);}
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions{
+ if(_button.hidden)return @[];__weak typeof(self) weak=self;
+ return @[[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"kit.retry") actionHandler:^BOOL(UIAccessibilityCustomAction *a){(void)a;TIOMenuSaveLine *s=weak;if(s.retry)s.retry();return YES;}]];
+}
+/* Retry draws smaller than 44 pt; its touch area is widened to TIOHitMin. */
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event{
+ if(!_button.hidden&&_button.window){CGRect r=[_button convertRect:_button.bounds toView:self];r=CGRectInset(r,-MAX(0,(TIOHitMin-r.size.width)/2),-MAX(0,(TIOHitMin-r.size.height)/2));if(CGRectContainsPoint(r,point))return _button;}
+ return [super hitTest:point withEvent:event];
+}
+@end
+
+/* Where the last layout read or write of this page ended. */
+typedef NS_ENUM(NSUInteger,TIOMenuLayoutSave){TIOMenuLayoutSaveNone,TIOMenuLayoutSaveSending,TIOMenuLayoutSaveSaved,TIOMenuLayoutSaveFailed,TIOMenuLayoutSaveUnread};
 @interface TIOMenuLayoutUI:UITableViewController
 @property(nonatomic,strong) TIOMenuLayoutLink *link;
 @property(nonatomic,copy) NSString *(^firmware)(void); /* firmware label of the last status sample, nil when none */
-@property(nonatomic,copy) void(^refreshCaps)(void); /* asks the glasses for a status sample */
+@property(nonatomic,copy) BOOL(^refreshCaps)(void); /* asks the glasses for a status sample; NO when none can be asked for now */
+@property(nonatomic,copy) uint32_t(^detent)(void); /* the D of the last fresh status sample (TDGlassesDetent), 0 when unknown */
 @property(nonatomic,strong) UISegmentedControl *segments;
-@property(nonatomic,strong) UIView *segmentsHost;
+@property(nonatomic,strong) UIStackView *layoutBox; /* the segments and their save line */
+@property(nonatomic,strong) TIOMenuSaveLine *saveLine;
 @property(nonatomic,strong) TIOMenuLensView *lens;
 @property(nonatomic,strong) UILabel *caption;
 @property(nonatomic,strong) NSTimer *poll;
 @property(nonatomic) NSUInteger pick,known; /* the layout shown and chosen, and the last one the glasses confirmed */
 @property(nonatomic) NSTimeInterval capsAsked; /* uptime of the last status request for the caps bit */
 @property(nonatomic) BOOL syncedCaps; /* the caps bit the last sync read: a stored carousel is drawn differently with and without it */
+@property(nonatomic) TIOMenuLayoutSave saved;
+@property(nonatomic) NSUInteger failedRows; /* the layout a write that failed tried to store; Retry sends it again */
+@property(nonatomic,copy) NSString *drawnFooter; /* the layout footer the table last asked for */
 @property(nonatomic,strong) TIOAppPresence *presence;
+/* The wheel step (TMG9): the same TIOKnobStep write through this link and status read-back that Developer › Glasses runtime's Apply step made. */
+@property(nonatomic,strong) TIOKnobStep *step;
+@property(nonatomic) NSUInteger draft; /* the D the stepper settled on; 0 = follow what the glasses report */
+@property(nonatomic) TIOKnobStepState announced;
+@property(nonatomic,strong) UITableViewCell *wheelCell; /* kept: configured again in place, a tap that has not settled stays (TIOKitStepperRow) */
+@property(nonatomic,weak) UIStepper *stepper;
+@property(nonatomic,copy) NSString *wheelDrawn; /* what the wheel row last showed, so a tick that changes nothing leaves it (and VoiceOver focus) alone */
+@property(nonatomic) BOOL away; /* covered by a page pushed over it (Tile order): a settled step waits until this page is back */
+@property(nonatomic) BOOL resume; /* a step settled or cut off while away: sent once the page has read the glasses again */
+#if TIO_UI_PREVIEW
+@property(nonatomic,copy) void(^previewAction)(TIOMenuLayoutUI *page); /* the fixture's change, made once the page is on screen */
+#endif
 @end
-enum {SectionPreview,SectionLayout,SectionTiles,SectionGlasses,SectionNotes,SectionCount};
+enum {SectionPreview,SectionLayout,SectionWheel,SectionTiles,SectionCount};
+static const double CountsPerTurn=2000; /* the board estimate the items-per-turn figure is based on */
+static NSUInteger ValidDetent(uint32_t d){return tml_detent_valid(d)?d:0;}
+static NSString *MenuFormat(NSString *key,...){va_list args;va_start(args,key);NSString *value=[[NSString alloc]initWithFormat:TIOText(key) arguments:args];va_end(args);return value;}
+/* "5.0 items per turn": one item per D counts, about 2000 / D items per turn. */
+static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"menu.wheel.perTurn",[NSString stringWithFormat:@"%.1f",CountsPerTurn/detent]):nil;}
 @implementation TIOMenuLayoutUI
 - (void)viewDidLoad{
  [super viewDidLoad];self.title=TIOText(@"hub.row.menuLayout");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=90;
  if(!self.link)self.link=Link();
  if(!self.firmware)self.firmware=^NSString *{return TDGlassesFirmware();};
- if(!self.refreshCaps)self.refreshCaps=^{(void)TDGlassesCapsRefresh();};
+ if(!self.refreshCaps)self.refreshCaps=^BOOL{return TDGlassesCapsRefresh();};
+ if(!self.detent)self.detent=^uint32_t{return TDGlassesDetent();};
  self.pick=3;
  self.lens=[TIOMenuLensView new];self.lens.translatesAutoresizingMaskIntoConstraints=NO;self.lens.accessibilityIdentifier=@"layout-preview";
  self.caption=[UILabel new];self.caption.translatesAutoresizingMaskIntoConstraints=NO;self.caption.numberOfLines=0;self.caption.text=TIOText(@"tmg8.layout.previewCaption");TIODesignStyleHeaderLabel(self.caption);
  self.segments=[[UISegmentedControl alloc]initWithItems:@[TIOText(@"tmg8.layout.seg.carousel"),TIOText(@"tmg8.layout.seg.rows2"),TIOText(@"tmg8.layout.seg.rows3")]];
  self.segments.accessibilityIdentifier=@"layout-segments";[self.segments addTarget:self action:@selector(picked:) forControlEvents:UIControlEventValueChanged];
- self.segmentsHost=TIODesignSegmentedChoice(self.segments,TIOText(@"hub.row.menuLayout"));self.segmentsHost.translatesAutoresizingMaskIntoConstraints=NO;
- /* A real background cancels the read (Link): back in front with this page on screen, it reads the layout again by itself. */
  __weak typeof(self) weak=self;
+ self.saveLine=[TIOMenuSaveLine new];self.saveLine.subject=TIOText(@"tmg8.layout.header");self.saveLine.retry=^{[weak retryLayout];};
+ self.layoutBox=[[UIStackView alloc]initWithArrangedSubviews:@[TIODesignSegmentedChoice(self.segments,TIOText(@"tmg8.layout.header")),self.saveLine]];self.layoutBox.axis=UILayoutConstraintAxisVertical;self.layoutBox.spacing=TIOSpace2;self.layoutBox.translatesAutoresizingMaskIntoConstraints=NO;
+ self.step=[[TIOKnobStep alloc]initWithLink:self.link reported:^uint32_t{typeof(self) s=weak;return s.detent?s.detent():0;} refresh:^BOOL{typeof(self) s=weak;return s.refreshCaps?s.refreshCaps():NO;} clock:^double{return NSProcessInfo.processInfo.systemUptime;}];
+ self.wheelCell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+ TIOAttachInfo(self,TIOText(@"hub.row.menuLayout"),[@[TIOText(@"menu.info.layout"),TIOText(@"menu.info.wheel"),TIOText(@"menu.info.tiles")] componentsJoinedByString:@"\n\n"]);
+ /* A real background cancels the read (Link): back in front with this page on screen, it reads the layout again by itself. */
  self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:nil back:^{typeof(self) s=weak;if(s.isViewLoaded&&s.view.window)[s refresh];}];
- [self render];
+ [self render];[self configureWheel];
 }
 - (void)viewWillAppear:(BOOL)animated{
- [super viewWillAppear:animated];[self refresh];
+ [super viewWillAppear:animated];self.away=NO;[self refresh];
  __weak typeof(self) w=self;[self.poll invalidate];self.poll=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){[w tick];}];
 }
-- (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.poll invalidate];self.poll=nil;[self.link cancel];}
-- (void)refresh{
- __weak typeof(self) w=self;
- [self.link query:^{typeof(self) s=w;[s sync];[s render];[s.tableView reloadData];[s askCaps];}];[self render];[self.tableView reloadData];
+#if TIO_UI_PREVIEW
+- (void)viewDidAppear:(BOOL)animated{[super viewDidAppear:animated];void(^action)(TIOMenuLayoutUI *)=self.previewAction;self.previewAction=nil;if(action)action(self);}
+#endif
+/* Leaving is stopping, so a wheel tap that has not settled settles now rather than being lost with the page. Under Tile order the page keeps it
+ * and sends it once it is back (a step cut off by the cancel goes again then), so tile and layout commands never overlap, as before. Leaving
+ * for good, it is sent now and a step write under way is left to finish, as Apply step's was. Any other read or write of this page ends here. */
+- (void)viewWillDisappear:(BOOL)animated{
+ [super viewWillDisappear:animated];[self.poll invalidate];self.poll=nil;
+ UINavigationController *nav=self.navigationController;self.away=[nav.viewControllers containsObject:self]&&nav.topViewController!=self&&!nav.isBeingDismissed;
+ TIOKitRowSettleNow(self.wheelCell);
+ BOOL stepping=self.step.state==TIOKnobStepPending;if(self.away&&stepping)self.resume=YES;
+ if(self.away||!stepping)[self.link cancel];
 }
+/* Closed with Tile order still on top: a step that waited for this page is sent now, or it would be lost. */
+- (void)dealloc{if(_resume)[self applyStep];}
+- (void)refresh{
+ BOOL reads=!self.link.busy; /* a busy link answers at once without reading: that is not this page's read */
+ __weak typeof(self) w=self;
+ [self.link query:^{typeof(self) s=w;if(reads)s.saved=s.link.rows?TIOMenuLayoutSaveNone:TIOMenuLayoutSaveUnread;[s sync];[s render];[s.tableView reloadData];[s askCaps];[s resumeStep];}];[self render];[self.tableView reloadData];
+}
+- (void)resumeStep{if(!self.resume||self.away)return;self.resume=NO;[self applyStep];[self renderWheel];}
 /* The status sample that carries the caps bit goes stale (TDGlassesCapsFreshSeconds); ask again well before, so the Carousel segment does not flip off on a long visit. */
-- (void)askCaps{self.capsAsked=NSProcessInfo.processInfo.systemUptime;if(self.refreshCaps)self.refreshCaps();}
+- (void)askCaps{self.capsAsked=NSProcessInfo.processInfo.systemUptime;if(self.refreshCaps)(void)self.refreshCaps();}
 - (void)tick{
- [self render];
+ [self.step poll];[self render];[self renderWheel];
  if(!self.link.busy&&NSProcessInfo.processInfo.systemUptime-self.capsAsked>=TDGlassesCapsRefreshSeconds)[self askCaps];
+}
+- (void)setSaved:(TIOMenuLayoutSave)saved{
+ if(_saved==saved)return;_saved=saved;BOOL shown=!self.saveLine.hidden;
+ [self.saveLine setState:saved==TIOMenuLayoutSaveSending?TIOKitSaveSending:saved==TIOMenuLayoutSaveSaved?TIOKitSaveSaved:saved==TIOMenuLayoutSaveNone?TIOKitSaveNone:TIOKitSaveFailed text:saved==TIOMenuLayoutSaveUnread?TIOText(@"menu.layout.notRead"):nil];
+ if(shown!=!self.saveLine.hidden&&self.tableView.window)[UIView performWithoutAnimation:^{[self.tableView performBatchUpdates:nil completion:nil];}];
+ if(saved!=TIOMenuLayoutSaveNone&&saved!=TIOMenuLayoutSaveSending&&UIAccessibilityIsVoiceOverRunning())UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,self.saveLine.accessibilityLabel);
+}
+- (void)retryLayout{
+ if(self.link.busy)return;
+ if(self.saved==TIOMenuLayoutSaveUnread)[self refresh];
+ else if(self.saved==TIOMenuLayoutSaveFailed&&self.failedRows&&(self.failedRows!=TIOMenuLensCarousel||self.link.glassesReportTMG8Caps))[self chooseLayout:self.failedRows];
 }
 /* The layout the glasses confirmed, as it is drawn: a stored carousel on a peer without the TMG8 bit draws as the 2-row grid. */
 - (NSUInteger)confirmed{NSUInteger rows=self.link.rows;if(rows==TML_CAROUSEL&&!self.link.glassesReportTMG8Caps)rows=2;return rows>=1&&rows<=3?rows:0;}
@@ -132,8 +233,9 @@ enum {SectionPreview,SectionLayout,SectionTiles,SectionGlasses,SectionNotes,Sect
  NSString *name=self.firmware?self.firmware():nil;if(!name.length)return nil;
  return [name isEqual:@"TMG6"]?TIOText(@"tmg8.layout.version.tmg6"):name; /* TMG6 and TMG7 share the build field */
 }
+/* Under the segments only while Carousel cannot be chosen: why. What each layout does is behind the page's (i). */
 - (NSString *)footer{
- if(self.link.glassesReportTMG8Caps)return TIOText(self.pick==TIOMenuLensCarousel?@"tmg8.layout.footer.carousel":@"tmg8.layout.footer.grid");
+ if(self.link.glassesReportTMG8Caps)return nil;
  NSString *version=[self firmwareName];
  return version?[NSString stringWithFormat:TIOText(@"tmg8.layout.footer.needsTMG8"),version]:TIOText(@"tmg8.layout.footer.unread");
 }
@@ -153,42 +255,119 @@ enum {SectionPreview,SectionLayout,SectionTiles,SectionGlasses,SectionNotes,Sect
  NSUInteger tile=visible.count?vis[focus]:9;
  [self.lens setLayout:(TIOMenuLensLayout)self.pick visible:visible focus:focus name:TileName(tile) status:tile==9?TIOText(@"tmg8.layout.preview.status"):@""];
  TIODesignStyleLensPreview(self.lens,[NSString stringWithFormat:TIOText(@"tmg8.layout.preview.a11y"),[self layoutName:self.pick],TileName(tile)]);
- NSString *footer=[self footer];UITableViewHeaderFooterView *view=[self.tableView footerViewForSection:SectionLayout];
- if(view&&![view.textLabel.text isEqual:footer]){view.textLabel.text=footer;[view setNeedsLayout];[self.tableView beginUpdates];[self.tableView endUpdates];}
+ /* The footer comes and goes with the caps bit: the section is drawn again only when its words change. */
+ NSString *footer=[self footer];
+ if(!(footer==self.drawnFooter||[footer isEqual:self.drawnFooter])&&self.tableView.window)[UIView performWithoutAnimation:^{[self.tableView reloadSections:[NSIndexSet indexSetWithIndex:SectionLayout] withRowAnimation:UITableViewRowAnimationNone];}];
 }
 - (void)picked:(UISegmentedControl *)control{
  NSUInteger rows=(NSUInteger)control.selectedSegmentIndex+1;
  if(rows==TIOMenuLensCarousel&&!self.link.glassesReportTMG8Caps){[self render];return;}
- self.pick=rows;[self render];
- __weak typeof(self) w=self;[self.link choose:rows done:^{typeof(self) s=w;[s sync];[s render];[s.tableView reloadData];}];[self render];[self.tableView reloadData];
+ [self chooseLayout:rows];
 }
+/* The layout applies on tap, as before; the line under the segments says whether the glasses stored it. */
+- (void)chooseLayout:(NSUInteger)rows{
+ self.pick=rows;self.saved=TIOMenuLayoutSaveSending;[self render];
+ __weak typeof(self) w=self;[self.link choose:rows done:^{typeof(self) s=w;BOOL stored=s.link.rows==rows;[s sync];s.failedRows=stored?0:rows;s.saved=stored?TIOMenuLayoutSaveSaved:TIOMenuLayoutSaveFailed;[s render];[s.tableView reloadData];}];[self render];[self.tableView reloadData];
+}
+
+#pragma mark Wheel step
+- (NSUInteger)reportedDetent{return ValidDetent(self.detent?self.detent():0);}
+/* The D the stepper shows: the one being sent, else the user's pick, else what the glasses report, else the TMG9 default. */
+- (NSUInteger)wheelShown{
+ if(self.step.state==TIOKnobStepPending)return self.step.target;
+ NSUInteger d=self.draft?:[self reportedDetent];return d?:(NSUInteger)TIOLensWheelDetentDefault;
+}
+/* Sending while the step model waits for the glasses; Saved once it confirmed by reading the status back; Not saved while the stepper shows a D the
+ * glasses do not report (the write failed, or the model declined it because the link was busy). */
+- (TIOKitSaveState)wheelSaveState{
+ if(self.step.state==TIOKnobStepPending)return TIOKitSaveSending;
+ NSUInteger reported=[self reportedDetent];if(!reported)return TIOKitSaveNone;
+ if([self wheelShown]!=reported)return TIOKitSaveFailed;
+ return self.step.state==TIOKnobStepConfirmed?TIOKitSaveSaved:TIOKitSaveNone;
+}
+/* Why the step cannot be changed here: the glasses' status has no TMG9 bit, or there is no status sample yet. */
+- (NSString *)wheelReason{return self.firmware&&self.firmware()?TIOText(@"menu.wheel.needsTMG9"):TIOText(@"menu.wheel.unread");}
+- (NSString *)wheelSignature{
+ BOOL on=self.step.enabled;
+ return [NSString stringWithFormat:@"%d|%d|%lu|%lu|%ld|%@",on,on&&!self.link.busy&&self.step.state!=TIOKnobStepPending,(unsigned long)[self wheelShown],(unsigned long)[self reportedDetent],(long)[self wheelSaveState],on?@"":[self wheelReason]];
+}
+- (void)configureWheel{
+ UITableViewCell *c=self.wheelCell;NSString *title=TIOText(@"menu.wheel.step");__weak typeof(self) weak=self;
+ if(!self.step.enabled){TIOKitUnavailableRow(c,title,[self wheelReason]);TIOKitRowSetDetail(c,PerTurn([self reportedDetent]));self.stepper=nil;}
+ else{
+  UIStepper *stepper=TIOKitStepperRow(c,title,[self wheelShown],TIOLensWheelDetentMin,TIOLensWheelDetentMax,TIOLensWheelDetentStep,^NSString *(double v){return [NSString stringWithFormat:@"%.0f",v];},^(double v){[weak wheelSettled:v];});
+  /* Off while the link is busy or the glasses have not answered; the status line says Sending and VoiceOver hears the row dimmed. */
+  stepper.enabled=!self.link.busy&&self.step.state!=TIOKnobStepPending;
+  [stepper addTarget:self action:@selector(wheelStepped:) forControlEvents:UIControlEventValueChanged];self.stepper=stepper;
+  TIOKitRowSetDetail(c,PerTurn(stepper.value)); /* the stepper's value, which is a tap that has not settled yet when there is one */
+  [self showWheelState];
+ }
+ c.accessibilityIdentifier=@"knob-step";self.wheelDrawn=[self wheelSignature];
+}
+- (void)showWheelState{__weak typeof(self) weak=self;TIOKitRowSetSaveState(self.wheelCell,[self wheelSaveState],^{[weak applyStep];[weak renderWheel];});}
+- (void)renderWheel{
+ TIOKnobStepState state=self.step.state;
+ if(state!=TIOKnobStepPending&&self.draft&&self.draft==[self reportedDetent])self.draft=0; /* the glasses have it: follow what they report from now on */
+ if(state!=self.announced){self.announced=state;if(state==TIOKnobStepConfirmed&&UIAccessibilityIsVoiceOverRunning())UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,TIOKitSpoken(@[TIOText(@"menu.wheel.step"),TIOKitSaveStateText(TIOKitSaveSaved)]));}
+ /* A new stepper under the finger would drop the touch; the next tick catches up. */
+ if(self.stepper.tracking||[[self wheelSignature]isEqual:self.wheelDrawn])return;
+ [self configureWheel];
+ if(self.tableView.window)[UIView performWithoutAnimation:^{[self.tableView performBatchUpdates:nil completion:nil];}];
+}
+/* Each tap: the items per turn follow the stepper, and a Saved or Not saved line no longer describes what is shown. Nothing is sent until the
+ * taps settle (wheelSettled:). */
+- (void)wheelStepped:(UIStepper *)stepper{
+ if(self.step.state==TIOKnobStepPending)return;
+ [self.step reset];self.announced=self.step.state;TIOKitRowSetDetail(self.wheelCell,PerTurn(stepper.value));[self showWheelState];self.wheelDrawn=[self wheelSignature];
+}
+- (void)wheelSettled:(double)value{
+ NSUInteger d=(NSUInteger)llround(value);if(!tml_detent_valid((unsigned)d)||self.step.state==TIOKnobStepPending||!self.step.enabled)return;
+ self.draft=d==[self reportedDetent]?0:d;[self.step reset];self.announced=self.step.state;
+ if(self.away){self.resume=self.draft!=0;[self renderWheel];return;} /* settled as Tile order covered the page: sent when it is back */
+ [self applyStep];[self renderWheel];
+}
+/* What the Apply step button did: the chosen D, unless the glasses already report it, through the knob step model (write, then status read-back). */
+- (void)applyStep{
+ NSUInteger reported=[self reportedDetent],draft=[self wheelShown];
+ if(!draft||draft==reported||self.step.state==TIOKnobStepPending)return;
+ if([self.step apply:draft])self.announced=self.step.state;
+}
+
+#pragma mark Table
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t{return SectionCount;}
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{return 1;}
-- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s{return s==SectionLayout?TIOText(@"tmg8.layout.header"):s==SectionTiles?TIOText(@"tmg4.tiles.title"):s==SectionGlasses?TIOText(@"当前眼镜"):nil;}
-- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{return s==SectionLayout?[self footer]:nil;}
+- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s{return s==SectionLayout?TIOText(@"tmg8.layout.header"):s==SectionWheel?TIOText(@"menu.wheel.header"):s==SectionTiles?TIOText(@"menu.tiles.header"):nil;}
+- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{
+ if(s==SectionLayout){self.drawnFooter=[self footer];return self.drawnFooter;}
+ return s==SectionWheel?TIOText(@"menu.wheel.footer"):nil;
+}
+/* How many tiles the menu shows, once the tile order has been read (Tile order and visibility); Camera always shows. */
+- (NSString *)tilesShown{
+ TIOTileLayoutLink *tiles=TileLink();if(tiles.order.count!=13)return nil;
+ NSUInteger shown=0;for(NSUInteger tile=7;tile<=12;tile++)if(tile==12||!(tiles.hide>>tile&1))shown++;
+ return MenuFormat(/*i18n:id*/@"menu.tiles.shown",(unsigned long)shown);
+}
 - (void)embed:(UIView *)view in:(UITableViewCell *)c top:(CGFloat)top bottom:(CGFloat)bottom{
  [view removeFromSuperview];[c.contentView addSubview:view];
  [NSLayoutConstraint activateConstraints:@[[view.leadingAnchor constraintEqualToAnchor:c.contentView.leadingAnchor constant:TIOSpace4],[view.trailingAnchor constraintEqualToAnchor:c.contentView.trailingAnchor constant:-TIOSpace4],[view.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:top],[view.bottomAnchor constraintEqualToAnchor:c.contentView.bottomAnchor constant:-bottom]]];
 }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
+ if(p.section==SectionWheel){if(!self.stepper.tracking)[self configureWheel];return self.wheelCell;}
  UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];TIOStyleResearchCell(c);c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
+ if(p.section==SectionTiles){TIOKitValueRow(c,TIOText(@"tmg4.tiles.title"),[self tilesShown]);c.accessibilityIdentifier=@"layout-tiles";return c;}
  if(p.section==SectionPreview){
-  c.selectionStyle=UITableViewCellSelectionStyleNone;c.textLabel.text=nil;c.detailTextLabel.text=nil;
+  c.selectionStyle=UITableViewCellSelectionStyleNone;c.textLabel.text=nil;c.detailTextLabel.text=nil;c.accessibilityIdentifier=@"layout-lens";
   UIView *lens=self.lens;[lens removeFromSuperview];[self.caption removeFromSuperview];[c.contentView addSubview:lens];[c.contentView addSubview:self.caption];
   [NSLayoutConstraint activateConstraints:@[[lens.leadingAnchor constraintEqualToAnchor:c.contentView.leadingAnchor constant:TIOSpace3],[lens.trailingAnchor constraintEqualToAnchor:c.contentView.trailingAnchor constant:-TIOSpace3],[lens.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:TIOSpace3],
    [lens.heightAnchor constraintEqualToAnchor:lens.widthAnchor multiplier:TIOLensMenuH/TIOLensPageW],
    [self.caption.leadingAnchor constraintEqualToAnchor:c.contentView.leadingAnchor constant:TIOSpace4],[self.caption.trailingAnchor constraintEqualToAnchor:c.contentView.trailingAnchor constant:-TIOSpace4],[self.caption.topAnchor constraintEqualToAnchor:lens.bottomAnchor constant:TIOSpace2],[self.caption.bottomAnchor constraintEqualToAnchor:c.contentView.bottomAnchor constant:-TIOSpace3]]];
   return c;
  }
- if(p.section==SectionLayout){c.selectionStyle=UITableViewCellSelectionStyleNone;c.textLabel.text=nil;c.detailTextLabel.text=nil;[self embed:self.segmentsHost in:c top:TIOSpace2 bottom:TIOSpace2];return c;}
- if(p.section==SectionTiles){c.textLabel.text=TIOText(@"tmg4.tiles.title");c.detailTextLabel.text=TIOText(@"tmg4.tiles.instructions");c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;c.accessibilityIdentifier=@"layout-tiles";}
- else if(p.section==SectionGlasses){c.textLabel.text=self.link.busy?TIOText(@"正在与眼镜通信…"):TIOText(@"读取眼镜布局");c.detailTextLabel.text=self.link.note;c.imageView.image=[UIImage systemImageNamed:@"arrow.clockwise"];c.accessibilityIdentifier=@"layout-read";c.userInteractionEnabled=!self.link.busy;}
- else{c.textLabel.text=TIOText(@"只调整菜单排版");c.detailTextLabel.text=TIOText(@"入口顺序和实体按键不变。眼镜保存后重启仍生效；首次升级默认三排。切换不会退出当前应用或唤醒屏幕，回菜单后查看。旧固件必须先更新 TMG4；无能力回执不会发送修改。");c.selectionStyle=UITableViewCellSelectionStyleNone;c.userInteractionEnabled=NO;}
- return c;
+ c.selectionStyle=UITableViewCellSelectionStyleNone;c.textLabel.text=nil;c.detailTextLabel.text=nil;c.accessibilityIdentifier=@"layout-choice";[self embed:self.layoutBox in:c top:TIOSpace2 bottom:TIOSpace2];return c;
 }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{
  [t deselectRowAtIndexPath:p animated:YES];
- if(p.section==SectionGlasses)[self refresh];else if(p.section==SectionTiles)[self.navigationController pushViewController:TIOTileEditorController() animated:YES];
+ if(p.section==SectionTiles)[self.navigationController pushViewController:TIOTileEditorController() animated:YES];
 }
 @end
 UIViewController *TIOMenuLayoutController(void){return [[TIOMenuLayoutUI alloc]initWithStyle:UITableViewStyleInsetGrouped];}
@@ -285,16 +464,44 @@ UIViewController *TIOTileEditorPreviewController(void){
 #endif
 #if TIO_UI_PREVIEW
 #include "diagnostics.h"
-/* Canned glasses for the preview gate: fixture "tmg8" reports the TMG8 caps bit and stores the carousel, any other fixture is
- * TMG7 glasses with three rows. As on a cold app run, the tmg8 caps bit arrives only after the layout reply (when the screen asks for the status sample). The link, the writer guard and the codec are the real ones; only the glasses are simulated. */
+#include "knob_calibration.h"
+/* Canned glasses for the preview gate. The layout link, the knob step model, the status session and the codecs are the real ones; only the glasses
+ * are simulated. As on a cold app run, the caps bits and D arrive with the status sample the page asks for after the layout reply. Fixtures:
+ * tmg8 (carousel stored, fixed step 300), tmg7 (three rows, no carousel, the 600 older glasses report), layout-failed (TMG8 glasses refuse the 2-row
+ * layout), layout-unread (nothing reaches the glasses: neither the layout read nor the status request can be sent), knob-tmg9 (D = 400),
+ * knob-tmg9-confirmed (450 saved and read back), knob-tmg9-failed (the glasses refuse 450), knob-tmg9-sending (450 sent, no answer yet),
+ * knob-tmg9-left (450 tapped, the page left before it settled, opened again) and knob-tmg8 (as tmg8). */
 UIViewController *TIOMenuLayoutPreviewController(NSString *fixture){
- BOOL tmg8=[fixture isEqual:@"tmg8"];__block BOOL capsKnown=NO;__block unsigned rows=tmg8?TML_CAROUSEL:3,generation=7;__block __weak TIOMenuLayoutLink *weak=nil;
- TIOMenuLayoutLink *link=[[TIOMenuLayoutLink alloc]initWithPeer:^{return @"preview-layout";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} caps:^uint32_t{return tmg8?(capsKnown?TD_CAPS_TMG8:0):TD_CAPS_TMG6;} send:^BOOL(NSData *data){
-  TMLCommand q;uint8_t raw[32];if(!tml_uncarrier(data.bytes,data.length,raw,false)||!tml_decode(raw,32,&q))return NO;
-  if(q.op==TML_SET&&q.rows!=rows){rows=q.rows;generation++;}
-  TMLState state={.token=q.op==TML_QUERY?99:0,.stored={.rows=rows,.generation=generation}};uint8_t reply[32],wire[74];tml_reply(reply,&state,&q,TML_OK);tml_carrier(wire,reply,true);
-  [weak consume:@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"preview-layout",@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}];return YES;
- }];weak=link;
- TIOMenuLayoutUI *c=[[TIOMenuLayoutUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.firmware=^NSString *{return @"TMG6";};c.refreshCaps=^{capsKnown=YES;};return c;
+ BOOL tmg9=[fixture hasPrefix:@"knob-tmg9"],tmg7=[fixture isEqual:@"tmg7"],refuse=[fixture isEqual:@"knob-tmg9-failed"]||[fixture isEqual:@"layout-failed"];
+ BOOL mute=[fixture isEqual:@"knob-tmg9-sending"],unsent=[fixture isEqual:@"layout-unread"];
+ __block uint32_t glassesD=tmg9?TK_DETENT_DEFAULT:tmg7?TK_DETENT_LEGACY:TK_DETENT_RAW;__block unsigned rows=tmg7?3:TML_CAROUSEL,generation=7;
+ __block __weak TDRuntimeSession *weakRuntime=nil;__block __weak TIOMenuLayoutLink *weakLink=nil;
+ TDRuntimeSession *runtime=[[TDRuntimeSession alloc]initWithPeer:^{return @"preview-layout";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(TDCommand q){
+  if(q.op!=TDQ_STATUS||unsent)return NO;
+  TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=tmg9?TD_CAPS_TMG9:tmg7?TD_CAPS_TMG6:TD_CAPS_TMG8,.detent=glassesD};memset(s.build_sha,0x66,32);
+  uint8_t raw[TD_WIRE_BYTES];if(!td_encode(&s,raw,sizeof raw))return NO;[weakRuntime receive:[NSData dataWithBytes:raw length:sizeof raw] device:@"preview-layout"];return YES;
+ }];weakRuntime=runtime;
+ TIOMenuLayoutLink *link=[[TIOMenuLayoutLink alloc]initWithPeer:^{return @"preview-layout";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} caps:^uint32_t{return weakRuntime.glassesCaps;} send:^BOOL(NSData *data){
+  TMLCommand q;uint8_t raw[32];if(unsent||!tml_uncarrier(data.bytes,data.length,raw,false)||!tml_decode(raw,32,&q))return NO;
+  if(q.op==TML_SET&&mute)return YES; /* sent, and the glasses never answer: the link gives up after 3 s */
+  unsigned result=TML_OK;
+  if(q.op==TML_SET){if(refuse)result=TML_STORAGE;else{if(q.detent)glassesD=q.detent;if(q.rows!=rows){rows=q.rows;generation++;}}}
+  TMLState state={.token=q.op==TML_QUERY?99:0,.stored={.rows=rows,.generation=generation}};uint8_t reply[32],wire[74];tml_reply(reply,&state,&q,result);tml_carrier(wire,reply,true);
+  [weakLink consume:@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"preview-layout",@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}];return YES;
+ }];weakLink=link;
+ TIOMenuLayoutUI *(^make)(void)=^TIOMenuLayoutUI *{
+  TIOMenuLayoutUI *c=[[TIOMenuLayoutUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;
+  c.firmware=^NSString *{return runtime.glassesFirmware;};c.refreshCaps=^BOOL{return [runtime query];};c.detent=^uint32_t{return runtime.glassesDetent;};return c;
+ };
+ TIOMenuLayoutUI *c=make();
+ /* The user's change, made once the page has read the glasses: 450 with the stepper, or the 2-row layout. knob-tmg9-left taps 450 and leaves before
+  * the tap settles; the page opened again in its place reads 450 from the glasses, which it does only if the leaving page sent it. */
+ if([fixture isEqual:@"layout-failed"])c.previewAction=^(TIOMenuLayoutUI *page){[page chooseLayout:2];};
+ else if([fixture isEqual:@"knob-tmg9-left"])c.previewAction=^(TIOMenuLayoutUI *page){
+  UIStepper *stepper=page.stepper;stepper.value=450;[stepper sendActionsForControlEvents:UIControlEventValueChanged];
+  [page.navigationController setViewControllers:@[make()] animated:NO];
+ };
+ else if(tmg9&&![fixture isEqual:@"knob-tmg9"])c.previewAction=^(TIOMenuLayoutUI *page){page.draft=450;[page applyStep];[page.step poll];[page renderWheel];};
+ return c;
 }
 #endif

@@ -76,6 +76,9 @@ FOUNDATION_EXPORT UISwitch *TIOKitSwitchRow(UITableViewCell *cell, NSString *tit
  * it was tapped under, a moment later on the main queue, so a reload or a reuse never loses a change. */
 FOUNDATION_EXPORT UIStepper *TIOKitStepperRow(UITableViewCell *cell, NSString *title, double value, double minimum, double maximum,
                                               double step, NSString *(^format)(double value), void (^settled)(double value));
+/* A stepper row's tap that has not settled goes to its settled block now, within this call: for a page that is about to
+ * leave the screen and must still act on it. Nothing happens when no tap waits. */
+FOUNDATION_EXPORT void TIOKitRowSettleNow(UITableViewCell *cell);
 /* The row stays, greyed and not selectable; the value slot says why ("Needs TMG20"). */
 FOUNDATION_EXPORT void TIOKitUnavailableRow(UITableViewCell *cell, NSString *title, NSString *reason);
 FOUNDATION_EXPORT void TIOKitDestructiveRow(UITableViewCell *cell, NSString *title);

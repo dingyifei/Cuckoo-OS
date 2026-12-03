@@ -1,12 +1,14 @@
 #import <UIKit/UIKit.h>
 #import "MenuLayout.h"
+/* Glasses › Menu and wheel: the lens preview, the layout, the wheel step (TMG9) and the way to the tile order. */
 UIViewController *TIOMenuLayoutController(void);
-/* The one layout link of the app (replies are routed to it by TIOMenuLayoutConsume). The knob step setting writes D through it. */
-TIOMenuLayoutLink *TIOMenuLayoutSharedLink(void);
 
 UIViewController *TIOTileEditorController(void);
 #if TIO_UI_PREVIEW
-/* fixture: @"tmg8" (glasses report the TMG8 caps bit, carousel stored) or @"tmg7" (older glasses, three rows). */
+/* The page with canned glasses. fixture: @"tmg8" (TMG8 glasses, carousel stored), @"tmg7" (older glasses, three rows), @"layout-failed" (TMG8 glasses
+ * refuse the 2-row layout), @"layout-unread" (nothing reaches the glasses), or a wheel step fixture: @"knob-tmg9" (TMG9 glasses, D = 400),
+ * @"knob-tmg9-confirmed" (450 saved and read back), @"knob-tmg9-failed" (the glasses refuse the 450), @"knob-tmg9-sending" (450 sent, no answer yet),
+ * @"knob-tmg9-left" (450 tapped, the page left before the tap settled and opened again), @"knob-tmg8" (TMG8 glasses, fixed at 300). */
 UIViewController *TIOMenuLayoutPreviewController(NSString *fixture);
 UIViewController *TIOTileEditorPreviewController(void);
 #endif

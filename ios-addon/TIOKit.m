@@ -370,6 +370,7 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
 @property(nonatomic,readonly) BOOL statusShown;
 - (void)update;
 - (void)scheduleSettle:(NSTimeInterval)delay;
+- (void)settleAtOnce;
 @end
 @implementation TIOKitRowView{UILabel *_titleLabel,*_detailLabel,*_valueLabel,*_statusLabel;UIImageView *_statusIcon;UIActivityIndicatorView *_spinner;UIButton *_retryButton;UIStackView *_root,*_lead,*_statusLine;NSTimer *_timer;}
 - (instancetype)initWithFrame:(CGRect)frame{
@@ -458,6 +459,11 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  if([_settle settle:&value]){if(_settled)_settled(value);return;}
  if(_settle.pending)[self scheduleSettle:MAX(0.05,_settle.due-NSProcessInfo.processInfo.systemUptime)];
 }
+/* As flushSettle, but within the call: the page that asks is still there to act on the value. */
+- (void)settleAtOnce{
+ [_timer invalidate];_timer=nil;double value=0;
+ if(_settled&&[_settle flush:&value])_settled(value);
+}
 #pragma mark VoiceOver
 - (BOOL)isAccessibilityElement{return YES;}
 - (NSString *)accessibilityLabel{return TIOKitRowSpokenLabel(_kind,_title,_detail,_state);}
@@ -467,7 +473,8 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  NSString *own=_toggle.accessibilityValue;return own.length?own:TIOKitSwitchWord(_toggle.on);
 }
 - (UIAccessibilityTraits)accessibilityTraits{
- return [self kindTraits]|(_disabled?UIAccessibilityTraitNotEnabled:0);
+ // A page may turn the stepper off for a while (a value being sent); VoiceOver then hears it dimmed and cannot adjust it.
+ return [self kindTraits]|(_disabled||(_stepper&&!_stepper.enabled)?UIAccessibilityTraitNotEnabled:0);
 }
 - (UIAccessibilityTraits)kindTraits{
  switch(_kind){
@@ -482,7 +489,7 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  [_toggle setOn:!_toggle.on animated:YES];[_toggle sendActionsForControlEvents:UIControlEventValueChanged];return YES;
 }
 - (void)step:(double)direction{
- if(!_stepper)return;
+ if(!_stepper||!_stepper.enabled)return;
  double v=MAX(_stepper.minimumValue,MIN(_stepper.maximumValue,_stepper.value+direction*_stepper.stepValue));
  if(v==_stepper.value)return;
  _stepper.value=v;[_stepper sendActionsForControlEvents:UIControlEventValueChanged];
@@ -572,6 +579,8 @@ void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveState state, void (^
  if(shown!=row.statusShown)KitRemeasure(cell);
  if(state==TIOKitSaveFailed&&!failed&&cell.window)KitAnnounce(TIOKitSpoken(@[row.title?:@"",TIOKitSaveStateText(state)?:@""]));
 }
+
+void TIOKitRowSettleNow(UITableViewCell *cell){[KitFindRow(cell) settleAtOnce];}
 
 void TIOKitRowSetDetail(UITableViewCell *cell, NSString *detail){
  TIOKitRowView *row=KitFindRow(cell);if(!row)return;

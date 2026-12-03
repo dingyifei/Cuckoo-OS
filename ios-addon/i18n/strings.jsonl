@@ -594,7 +594,7 @@
 {"key":"hub.row.lifelogAudio","en":"Saved audio","zh":"已保存音频"}
 {"key":"hub.row.lifelogText","en":"Saved text","zh":"已保存文字"}
 {"key":"hub.row.localTranslation","en":"Live captions & translation","zh":"实时字幕与翻译"}
-{"key":"hub.row.menuLayout","en":"Menu layout","zh":"菜单布局"}
+{"key":"hub.row.menuLayout","en":"Menu and wheel","zh":"菜单与滚轮"}
 {"key":"hub.row.mode","en":"Answer with","zh":"回答方式"}
 {"key":"hub.row.music","en":"Music","zh":"音乐"}
 {"key":"hub.row.navigation","en":"Navigation","zh":"导航"}
@@ -1092,7 +1092,6 @@
 {"key":"先重新查询眼镜槽位。","en":"Query the glasses slots again first."}
 {"key":"先预览范围，再确认发送文字","en":"Preview the scope, then confirm to send the text"}
 {"key":"入口未加载","en":"Entry not loaded"}
-{"key":"入口顺序和实体按键不变。眼镜保存后重启仍生效；首次升级默认三排。切换不会退出当前应用或唤醒屏幕，回菜单后查看。旧固件必须先更新 TMG4；无能力回执不会发送修改。","en":"Entry order and physical buttons stay unchanged. The glasses retain the saved layout after restart; the first upgrade defaults to three rows. Switching does not exit the current app or wake the display; return to the menu to see it. Older firmware must be updated to TMG4 first; without a capability acknowledgement, no change is sent."}
 {"key":"全天智记","en":"All-day Lifelog"}
 {"key":"全天智记导出","en":"All-day Lifelog export"}
 {"key":"全天智记归档失败，官方数据未改","en":"All-day Lifelog archive failed; RayNeo app data unchanged"}
@@ -1214,7 +1213,6 @@
 {"key":"只移除这张眼镜卡片？","en":"Remove this glasses card only?"}
 {"key":"只读查询，不启动应用、不自动刷固件","en":"Read-only query; does not start an app and does not flash firmware automatically"}
 {"key":"只读能力","en":"Read-only capability"}
-{"key":"只调整菜单排版","en":"Adjusts menu layout only"}
 {"key":"可交给 Agent 修改，也可保存到文件","en":"Hand to your agent to modify, or save to a file"}
 {"key":"可安装的离线示例 · 真实数据由你自己的 Server 提供","en":"Installable offline examples · Real data comes from your own server"}
 {"key":"可用","en":"Available"}
@@ -1476,7 +1474,6 @@
 {"key":"当前版本停止入口未通过校验，未启用","en":"Stop entry point for this version has not passed validation; not enabled"}
 {"key":"当前状态 · COMPONENTS 01","en":"Current status · COMPONENTS 01"}
 {"key":"当前状态 · log-local-v3","en":"Current status · log-local-v3"}
-{"key":"当前眼镜","en":"Current glasses"}
 {"key":"当前系统提示词","en":"Current system prompt"}
 {"key":"当前详情的全量转写读取尚未接通。可先导入已有完整 TXT/MD 文件生成 Markdown；不会把屏幕上可见的几段当作全文。","en":"Full transcript access for the current recording is not connected yet. You can import an existing complete TXT/MD file to create Markdown; visible excerpts are not treated as the full transcript."}
 {"key":"当前语音模型 Tools","en":"Current voice model tools"}
@@ -1783,7 +1780,6 @@
 {"key":"次","en":"count"}
 {"key":"正在%@ · %lu 字节 · 等待传输完成及眼镜回执","en":"Processing %@ · %lu bytes · Waiting for transfer completion and glasses acknowledgement"}
 {"key":"正在%@ · %lu字节","en":"Processing %@ · %lu bytes"}
-{"key":"正在与眼镜通信…","en":"Communicating with glasses…"}
 {"key":"正在修正不合规布局（1/1）…","en":"Fixing an invalid layout (1/1)…"}
 {"key":"正在关闭取景器…","en":"Closing viewfinder…"}
 {"key":"正在加载初始画布；期间仅保留最新导航，不排队","en":"Loading the initial canvas; only the latest navigation update is retained, with no queue."}
@@ -2124,7 +2120,6 @@
 {"key":"读取当前卡片顺序","en":"Read current card order"}
 {"key":"读取当前状态","en":"Read current status"}
 {"key":"读取最终顺序","en":"Read final order"}
-{"key":"读取眼镜布局","en":"Read glasses layout"}
 {"key":"读取眼镜布局后可切换；需 TMG2 固件","en":"Read the glasses layout before switching; requires TMG2 firmware"}
 {"key":"读取眼镜布局后可切换；需 TMG4 固件","en":"Read the glasses layout before switching; requires TMG4 firmware"}
 {"key":"调整进度","en":"Adjust progress"}
@@ -2404,10 +2399,8 @@
 {"key":"tmg8.layout.previewCaption","en":"On your glasses · approximate","zh":"眼镜上的效果 · 示意"}
 {"key":"tmg8.layout.preview.a11y","en":"Glasses menu preview, %@, %@ focused","zh":"眼镜菜单预览，%@，焦点在%@"}
 {"key":"tmg8.layout.preview.status","en":"Playing · Blinding Lights","zh":"正在播放 · Blinding Lights"}
-{"key":"tmg8.layout.footer.carousel","en":"One app at a time, with its status. Turn the knob to move; it wraps from the last app to the first.","zh":"一次显示一个应用及其状态。转动旋钮切换，从最后一个应用会回到第一个。"}
-{"key":"tmg8.layout.footer.grid","en":"All apps on a grid. A small dot marks apps that are running.","zh":"所有应用排成网格，小圆点表示正在运行的应用。"}
-{"key":"tmg8.layout.footer.needsTMG8","en":"Carousel needs glasses firmware TMG8. These glasses run %@.","zh":"轮播需要 TMG8 眼镜固件。这副眼镜运行 %@。"}
-{"key":"tmg8.layout.footer.unread","en":"Carousel needs glasses firmware TMG8. Read the glasses layout to check their version.","zh":"轮播需要 TMG8 眼镜固件。请读取眼镜布局以确认版本。"}
+{"key":"tmg8.layout.footer.needsTMG8","en":"Carousel needs glasses firmware TMG8; these glasses run %@.","zh":"轮播需要 TMG8 眼镜固件，这副眼镜运行 %@。"}
+{"key":"tmg8.layout.footer.unread","en":"Carousel needs glasses firmware TMG8.","zh":"轮播需要 TMG8 眼镜固件。"}
 {"key":"tmg8.layout.version.tmg6","en":"TMG6 or TMG7","zh":"TMG6 或 TMG7"}
 {"key":"tmg8.card.title","en":"Demo data · 256×194 single card","zh":"演示数据 · 256×194 单卡"}
 {"key":"tmg8.card.detail","en":"TDC1 firmware required first. The card shows MacBook Pro · M5 Max; RAM 37.5 of 128 GB free; SSD 1.4 of 2 TB free; then three columns with a bar under each: Codex 7d 99%, Claude 5h 90%, Claude 7d 85%. No icons or divider lines. This is not a live account report. Time and battery are unchanged; to-do cards move down in the order.","zh":"需先刷入 TDC1 固件。卡片显示 MacBook Pro · M5 Max；RAM 37.5 / 128 GB 可用；SSD 1.4 / 2 TB 可用；下方三列各带一条进度条：Codex 7d 99%、Claude 5h 90%、Claude 7d 85%。无图标、无分隔线。这不是账户实时报表。时间、电池不改，待办顺延。"}
@@ -2475,24 +2468,18 @@
 {"key":"hub.status.firmwareExport.guarded","en":"OTA blocked · stock calls seen","zh":"已阻止传输，已看到官方调用"}
 {"key":"hub.status.firmwareExport.unguarded","en":"Guard NOT active","zh":"防护未生效"}
 {"key":"hub.status.firmwareExport.waiting","en":"Guard installed · no stock calls yet","zh":"防护已安装，未见官方调用"}
-{"key":"tmg9.knob.title","en":"Knob step","zh":"旋钮步长"}
-{"key":"tmg9.knob.current","en":"Current step","zh":"当前步长"}
-{"key":"tmg9.knob.format","en":"%@ counts · %@ items per turn","zh":"%@ 计数 · 每圈约 %@ 项"}
-{"key":"tmg9.knob.choose","en":"New step","zh":"新步长"}
-{"key":"tmg9.knob.chooseHint","en":"Changes in steps of 50 counts, from 300 to 600.","zh":"每次调整 50 计数，范围 300 到 600。"}
-{"key":"tmg9.knob.apply","en":"Apply step","zh":"应用步长"}
-{"key":"tmg9.knob.result","en":"Result","zh":"结果"}
-{"key":"tmg9.knob.state.idle","en":"Not changed","zh":"未更改"}
-{"key":"tmg9.knob.state.unavailable","en":"Not available on these glasses","zh":"这副眼镜不支持"}
-{"key":"tmg9.knob.state.pending","en":"Saving %@ counts on the glasses…","zh":"正在把 %@ 计数保存到眼镜…"}
-{"key":"tmg9.knob.state.confirmed","en":"Confirmed by the glasses: %@ counts","zh":"眼镜已确认：%@ 计数"}
-{"key":"tmg9.knob.state.failed","en":"Not confirmed. The glasses did not report the new step; nothing was retried. Read the status and try again.","zh":"未确认：眼镜没有报告新的步长，也没有自动重试。请刷新状态后再试。"}
-{"key":"tmg9.knob.footer.step","en":"One item per %@ counts, about %@ items per turn at 2000 counts per turn.","zh":"每 %@ 计数移动一项；每圈约 %@ 项（按每圈 2000 计数）。"}
-{"key":"tmg8.knob.wrap","en":"Lists wrap from the last item to the first.","zh":"列表从最后一项回到第一项。"}
-{"key":"tmg8.knob.noWrap","en":"Lists stop at the first and last item. Wrapping comes with TMG8.","zh":"列表停在首项和末项；首尾循环需要 TMG8。"}
-{"key":"tmg9.knob.hint","en":"A new step is saved on the glasses, then confirmed by reading it back from their status.","zh":"新步长会保存到眼镜，再从眼镜状态读回来确认。"}
-{"key":"tmg9.knob.readFirst","en":"Refresh the status first, so the step setting can check the glasses.","zh":"请先刷新状态，让步长设置检查眼镜。"}
-{"key":"tmg9.knob.needsTMG9","en":"Changing the knob step needs glasses firmware TMG9. These glasses use a fixed step.","zh":"调整旋钮步长需要 TMG9 眼镜固件。这副眼镜使用固定步长。"}
+{"key":"menu.wheel.header","en":"Wheel","zh":"滚轮"}
+{"key":"menu.wheel.step","en":"Wheel step","zh":"滚轮步长"}
+{"key":"menu.wheel.perTurn","en":"%@ items per turn","zh":"每圈约 %@ 项"}
+{"key":"menu.wheel.footer","en":"Smaller steps move the menu faster.","zh":"步长越小，菜单移动越快。"}
+{"key":"menu.wheel.needsTMG9","en":"Needs TMG9","zh":"需要 TMG9"}
+{"key":"menu.wheel.unread","en":"Not read yet","zh":"尚未读取"}
+{"key":"menu.layout.notRead","en":"Not read","zh":"未能读取"}
+{"key":"menu.tiles.header","en":"Tiles","zh":"入口"}
+{"key":"menu.tiles.shown","en":"%lu shown","zh":"显示 %lu 个"}
+{"key":"menu.info.layout","en":"Layout\nCarousel shows one app at a time with its status, and the wheel moves from the last app back to the first. The grids show all apps on two or three rows, and a small dot marks the apps that are running. Carousel needs glasses firmware TMG8. A new layout shows the next time you open the menu: it does not close the app you are in or wake the display. The order of the apps stays the same, and the glasses keep the layout after a restart.","zh":"布局\n轮播一次显示一个应用及其状态，滚轮从最后一个应用会回到第一个。网格把所有应用排成两排或三排，小圆点表示正在运行的应用。轮播需要 TMG8 眼镜固件。新布局在下次打开菜单时显示，不会退出当前应用，也不会唤醒屏幕。应用顺序不变，眼镜重启后仍保留布局。"}
+{"key":"menu.info.wheel","en":"Wheel step\nThe menu moves one item each time the wheel turns by this many counts. A full turn is about 2000 counts, so 400 moves about 5 items per turn; smaller steps move faster. When you stop tapping, the step is saved on the glasses and then confirmed by reading it back from them; nothing is retried by itself. On TMG8 and later, lists wrap from the last item to the first; before that they stop at the ends. Changing the step needs glasses firmware TMG9.","zh":"滚轮步长\n滚轮每转过这么多计数，菜单移动一项。转一整圈约 2000 计数，所以 400 约为每圈 5 项；步长越小，移动越快。停止点按后，步长会保存到眼镜，再从眼镜读回来确认；不会自动重试。TMG8 及以后的固件中，列表从最后一项回到第一项；更早的固件停在首项和末项。调整步长需要 TMG9 眼镜固件。"}
+{"key":"menu.info.tiles","en":"Tile order and visibility\nDrag the custom tiles into the order you want and switch off the ones you do not need; Camera always shows. Save stores the order on the glasses and checks the copy they keep. Open the menu on the glasses before you save.","zh":"入口顺序与显示\n拖动自定义入口调整顺序，关闭不需要的入口；相机始终显示。保存会把顺序存到眼镜上，并校验眼镜保留的副本。保存前请先在眼镜上打开主菜单。"}
 {"key":"bench.blocked","en":"A firmware transfer is running, so the test bench sends nothing.","zh":"固件传输进行中，测试台不会发送任何内容。"}
 {"key":"bench.blocked.title","en":"Sending is off","zh":"发送已关闭"}
 {"key":"bench.card.field.claude5h","en":"Claude 5-hour usage","zh":"Claude 5 小时用量"}

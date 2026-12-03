@@ -14,8 +14,8 @@ LANGS=('en','zh-Hans')
 APPEARANCES=('light','dark')
 STANDARD_SIZE='UICTContentSizeCategoryL'
 AX_SIZE='UICTContentSizeCategoryAccessibilityXXXL'
-KNOB_STEP_SCREENS=('knob-tmg9','knob-tmg9-confirmed','knob-tmg9-failed','knob-tmg8')
-TABLE_SCREENS=('tiles','runtime','knob')+KNOB_STEP_SCREENS
+KNOB_STEP_SCREENS=('knob-tmg9','knob-tmg9-confirmed','knob-tmg9-failed','knob-tmg9-sending','knob-tmg9-left','knob-tmg8')
+TABLE_SCREENS=('tiles','runtime','knob')
 # Screens whose navigation title is localized today; the others only assert the process language.
 BENCH_SCREENS=('push-testBench','bench-lyrics','bench-song','bench-card','bench-timer')
 # The Glasses lock page with canned glasses (docs/lock-design.md §4): screen -> (phase, switch on, the card's action id or None,
@@ -57,9 +57,10 @@ HUB_ACTIONS={'apiTest','searchTest','ttsTest','archive'}
 # Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory.
 HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version'},
             'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用'}}
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LIMIT+KIT_SCREENS[1:]+('glasses','settings','developer')
-# The menu layout screen with canned TMG8 glasses (carousel stored) and with older glasses (three rows, Carousel disabled).
-LAYOUT_SCREENS=('layout','layout-tmg7')
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LIMIT+KIT_SCREENS[1:]+('glasses','settings','developer')
+# Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
+# a refused layout, a layout read that could not be sent, and the wheel step fixtures.
+LAYOUT_SCREENS=('layout','layout-tmg7','layout-failed','layout-unread')+KNOB_STEP_SCREENS
 SEGMENTS={'en':['Carousel','2 rows','3 rows'],'zh-Hans':['轮播','两排','三排']}
 PANELS={'nav':'TIOMapKitNavigationPanel','nav-active':'TIOMapKitNavigationPanel','captions':'TIOAppleCaptionPanel'}
 
@@ -82,51 +83,87 @@ def check_table(screen,report,lang,stem,size):
         assert custom[0]['switchOn'] is None and custom[0]['accessory']==3,'Camera must stay visible in reversed fixture'
         assert {r['id'] for r in sections[2]['rows']}=={'tiles-read','tiles-save','tiles-reset'}
     else:
-        # Status, calibration, knob step, capture, resources, integrity.
-        assert len(sections)==6 and len(sections[0]['rows'])==8 and len(sections[1]['rows'])==5 and len(sections[2]['rows'])==4,'section shape in '+str(stem)
+        # Status, calibration, capture, resources, integrity. The wheel step moved to Glasses › Menu and wheel (check_layout).
+        assert len(sections)==5 and len(sections[0]['rows'])==8 and len(sections[1]['rows'])==5,'section shape in '+str(stem)
         assert {r['id'] for r in sections[1]['rows'][2:]}=={'knob-start','knob-finish','knob-cancel'}
         if screen=='knob':assert '4800' in sections[1]['rows'][1]['status'],'completed one-turn fixture missing'
-        check_knob_step(screen,sections,lang,stem)
-# What each canned glasses reports and what the knob step section must then show (docs: ds3.md item 6).
-#   screen -> (firmware label, reported D, items per turn, setting enabled, stepper value, apply enabled)
-KNOB_FIXTURES={'runtime':('TMG4',600,'3.3',False,None,False),'knob':('TMG4',600,'3.3',False,None,False),
-    'knob-tmg8':('TMG6',300,'6.7',False,None,False),'knob-tmg9':('TMG6',400,'5.0',True,400,False),
-    'knob-tmg9-confirmed':('TMG6',450,'4.4',True,450,False),'knob-tmg9-failed':('TMG6',400,'5.0',True,450,True)}
-WORDS={'en':{'items':'items per turn','confirmed':'Confirmed by the glasses','failed':'Not confirmed','unavailable':'Not available','idle':'Not changed','needs':'TMG9','wrap':'wrap from the last item','nowrap':'Wrapping comes with TMG8'},
-       'zh-Hans':{'items':'每圈约','confirmed':'眼镜已确认','failed':'未确认','unavailable':'这副眼镜不支持','idle':'未更改','needs':'TMG9','wrap':'回到第一项','nowrap':'首尾循环需要 TMG8'}}
-def check_knob_step(screen,sections,lang,stem):
-    firmware,detent,items,enabled,value,apply_enabled=KNOB_FIXTURES[screen];w=WORDS[lang];rows=sections[2]['rows'];footer=sections[2]['footer'];tag=' in '+str(stem)
-    assert firmware in sections[0]['rows'][1]['status'] and ('6'*8 if firmware=='TMG6' else '4'*8) in sections[0]['rows'][1]['status'],'wrong fixture glasses'+tag
-    assert str(detent) in sections[0]['rows'][6]['status'],'the status detent row must show the reported D'+tag
-    assert [r['id'] for r in rows]==['knob-step-current','knob-step-choose','knob-step-apply','knob-step-result'],'step rows'+tag
-    current,choose,apply,result=rows
-    assert str(detent) in current['status'] and items in current['status'] and w['items'] in current['status'],'current step must show the reported D and items per turn'+tag
-    assert (choose['stepperEnabled'] is not None)==True and choose['stepperEnabled']==enabled,'stepper enabled only with caps bit 10'+tag
-    if value is not None:assert choose['stepperValue']==value,'stepper value'+tag
-    assert choose['stepperValue'] is not None and 300<=choose['stepperValue']<=600 and choose['stepperValue']%50==0,'stepper range'+tag
-    assert apply['enabled']==apply_enabled,'apply must be live only for a pending change on a TMG9 peer'+tag
-    assert (han(footer) if lang=='zh-Hans' else not han(footer)),'footer language'+tag
-    if not enabled:assert w['needs'] in footer and w['unavailable'] in result['status'],'the disabled setting must say it needs TMG9'+tag
-    else:assert w['needs'] not in footer,'TMG9 glasses must not be told to need TMG9'+tag
-    assert (w['wrap'] in footer) if screen!='knob' and screen!='runtime' else (w['nowrap'] in footer),'wrap sentence follows the TMG8 bit'+tag
-    expect={'knob-tmg9':w['idle'],'knob-tmg9-confirmed':w['confirmed'],'knob-tmg9-failed':w['failed']}.get(screen)
-    if expect:assert expect in result['status'],'result state'+tag+': '+result['status']
-    if screen=='knob-tmg9-confirmed':assert '450' in result['status']
-    text=' '.join([footer]+[r[k] for r in rows for k in ('title','status')])
-    assert 'tmg8.' not in text and 'tmg9.' not in text,'untranslated key'+tag
-def check_layout(screen,report,lang,stem):
-    facts=report['layout'];segments=facts['segments'];tmg8=screen=='layout'
-    assert [x['title'] for x in segments]==SEGMENTS[lang],'segment titles in '+str(stem)+': '+str([x['title'] for x in segments])
-    assert [x['selected'] for x in segments]==([True,False,False] if tmg8 else [False,False,True]),'wrong selected layout in '+str(stem)
-    assert [x['enabled'] for x in segments]==([True,True,True] if tmg8 else [False,True,True]),'Carousel must be enabled only for TMG8 glasses: '+str(stem)
-    assert facts['previewIsElement'] and facts['preview'].strip(),'lens preview must be one VoiceOver element: '+str(stem)
-    assert SEGMENTS[lang][0 if tmg8 else 2] in facts['preview'],'preview summary does not name the layout: '+str(stem)
-    text=' '.join([facts['preview'],facts['footer']]+[r[k] for s in report['sections'] for r in s['rows'] for k in ('title','status')])
-    assert 'tmg8.' not in text and 'tmg4.' not in text,'untranslated key in '+str(stem)
-    assert (han(facts['footer']) if lang=='zh-Hans' else not han(facts['footer'])),'footnote language in '+str(stem)
-    if tmg8:assert 'TMG8' not in facts['footer'],'TMG8 glasses must not be told to need TMG8: '+str(stem)
-    else:assert 'TMG8' in facts['footer'] and 'TMG6' in facts['footer'] and 'TMG7' in facts['footer'],'older glasses footnote must name TMG8 and the version they run: '+str(stem)
-    assert len(report['sections'])==5 and any(r['id']=='layout-read' for s in report['sections'] for r in s['rows']),'sections in '+str(stem)
+        assert not any(r['id'].startswith('knob-step') for s in sections for r in s['rows']),'the wheel step is still on the runtime page in '+str(stem)
+        # The fixture's older TMG4-style glasses, and the D they report in the status rows.
+        assert 'TMG4' in sections[0]['rows'][1]['status'] and '4'*8 in sections[0]['rows'][1]['status'],'wrong fixture glasses in '+str(stem)
+        assert '600' in sections[0]['rows'][6]['status'],'the status detent row must show the reported D in '+str(stem)
+        text=' '.join(s['footer'] for s in sections)
+        assert 'tmg8.' not in text and 'tmg9.' not in text,'untranslated key in '+str(stem)
+# Glasses › Menu and wheel with each canned glasses (MenuLayoutUI.m TIOMenuLayoutPreviewController):
+#   screen -> (selected layout, Carousel enabled, layout save line, wheel step)
+#   wheel step: ('off', items per turn of the fixed D), ('unread',) when no status was read, or ('on', stepper value, items per turn,
+#   save state, stepper enabled)
+MENU_FIXTURES={'layout':(0,True,None,('off','6.7')),'layout-tmg7':(2,False,None,('off','3.3')),
+    'layout-failed':(0,True,'notSaved',('off','6.7')),'layout-unread':(2,False,'notRead',('unread',)),'knob-tmg8':(0,True,None,('off','6.7')),
+    'knob-tmg9':(0,True,None,('on',400,'5.0',None,True)),'knob-tmg9-confirmed':(0,True,None,('on',450,'4.4','saved',True)),
+    'knob-tmg9-failed':(0,True,None,('on',450,'4.4','notSaved',True)),'knob-tmg9-sending':(0,True,None,('on',450,'4.4','sending',False)),
+    # 450 tapped and the page left before the tap settled: the page opened in its place reads 450 from the glasses, so the tap was sent on leaving.
+    'knob-tmg9-left':(0,True,None,('on',450,'4.4',None,True))}
+MENU_WORDS={'en':{'layout':'Layout','wheel':'Wheel','tiles':'Tiles','step':'Wheel step','items':'items per turn','footer':'Smaller steps move the menu faster.','needs':'Needs TMG9',
+                  'unread':'Not read yet','tileRow':'Tile order and visibility','saved':'Saved on the glasses','notSaved':'Not saved','sending':'Sending…','notRead':'Not read'},
+    'zh-Hans':{'layout':'布局','wheel':'滚轮','tiles':'入口','step':'滚轮步长','items':'每圈约','footer':'步长越小，菜单移动越快。','needs':'需要 TMG9',
+               'unread':'尚未读取','tileRow':'入口顺序与显示','saved':'已保存到眼镜','notSaved':'未保存','sending':'正在发送…','notRead':'未能读取'}}
+def check_layout(screen,report,lang,stem,size):
+    """The lens preview, the layout segments with their save line, the wheel step as one setting row and the tile order row. The first two
+    rows are on screen at every size; at the accessibility size the wheel row's Retry may be below the fold, so it is checked when present."""
+    selected,carousel,line,wheel=MENU_FIXTURES[screen];w=MENU_WORDS[lang];tag=' in '+str(stem);sections=report['sections']
+    facts=report['layout'];kit={};[kit.setdefault(f['id'],[]).append(f) for f in report['kit']]
+    assert report['controllerClass']=='TIOMenuLayoutUI','not the Menu and wheel page'+tag+': '+report['controllerClass']
+    assert [[r['id'] for r in s['rows']] for s in sections]==[['layout-lens'],['layout-choice'],['knob-step'],['layout-tiles']],'rows'+tag
+    assert [s['title'] for s in sections]==['',w['layout'],w['wheel'],w['tiles']],'group titles'+tag+': '+str([s['title'] for s in sections])
+    assert 'segments' in facts and 'preview' in facts,'no layout segments or lens preview on screen'+tag
+    segments=facts['segments']
+    assert [x['title'] for x in segments]==SEGMENTS[lang],'segment titles'+tag+': '+str([x['title'] for x in segments])
+    assert [bool(x['selected']) for x in segments]==[i==selected for i in range(3)],'wrong selected layout'+tag
+    assert [bool(x['enabled']) for x in segments]==[carousel,True,True],'Carousel must be enabled only for TMG8 glasses'+tag
+    assert facts['previewIsElement'] and facts['preview'].strip(),'lens preview must be one VoiceOver element'+tag
+    assert SEGMENTS[lang][selected] in facts['preview'],'preview summary does not name the layout'+tag
+    # The layout footer says only why Carousel cannot be chosen; what each layout does is behind the page's (i).
+    footer=facts.get('footer','')
+    if carousel:assert footer=='','no layout footer while Carousel can be chosen'+tag+': '+footer
+    else:
+        # The version is named once a status sample told it; before that the footnote names only what Carousel needs.
+        unread=wheel[0]=='unread'
+        assert 'TMG8' in footer and (('TMG6' not in footer and 'TMG7' not in footer) if unread else ('TMG6' in footer and 'TMG7' in footer)),'older glasses footnote must name TMG8 and the version they run'+tag+': '+footer
+        assert (han(footer) if lang=='zh-Hans' else not han(footer)),'footnote language'+tag
+    assert sections[2]['footer']==w['footer'],'wheel footer'+tag+': '+sections[2]['footer']
+    # The layout's save line under the segments: one element that names the layout and its state; Retry only when not saved or not read.
+    assert 'layout-save' in kit and 'layout-retry' in kit,'no layout save line'+tag
+    save,retry=kit['layout-save'][0],kit['layout-retry'][0]
+    assert save['hidden']==(line is None),'layout save line'+tag
+    if line:assert save['element'] and save['label']==w['layout']+', '+w[line],'layout save line words'+tag+': '+save['label']
+    assert retry['hidden']==(line is None),'layout Retry'+tag
+    # The wheel step: one row whose element reads title, items per turn, then value and state.
+    r=sections[2]['rows'][0];label=r.get('axLabel','')
+    if wheel[0]=='unread':
+        # No status sample: nothing to compute items per turn from, and the value says why the row cannot be used.
+        assert label==w['step'] and r['enabled'] is False and r['axDimmed']==1 and r['stepperValue'] is None and r['axValue']==w['unread'],'unread wheel step'+tag+': '+label+' / '+r.get('axValue','')
+    else:assert label.startswith(w['step']) and w['items'] in label,'wheel row label'+tag+': '+label
+    if wheel[0]=='unread':pass
+    elif wheel[0]=='off':
+        items=wheel[1]
+        assert items in label,'items per turn of the fixed step'+tag+': '+label
+        assert r['enabled'] is False and r['axDimmed']==1 and r['stepperValue'] is None and r['axValue']==w['needs'],'the wheel step needs TMG9 on these glasses'+tag+': '+r.get('axValue','')
+    else:
+        _,value,items,state,enabled=wheel
+        assert items in label,'items per turn of the shown step'+tag+': '+label
+        assert r['stepperValue']==value and 300<=r['stepperValue']<=600 and r['stepperValue']%50==0,'stepper value'+tag+': '+str(r['stepperValue'])
+        assert r['stepperEnabled']==enabled and r['axAdjustable']==1 and r['axDimmed']==(0 if enabled else 1),'stepper live except while sending'+tag
+        assert r['axValue']==', '.join([str(value)]+([w[state]] if state else [])),'wheel value and state'+tag+': '+r['axValue']
+        # At the accessibility size the wheel row is below the fold: the table keeps its cell hidden there, so Retry can only be counted
+        # at the standard size; at the accessibility size no Retry may show unless the step is not saved.
+        shown=[f for f in kit.get('kit-row-retry',[]) if not f['hidden']]
+        if size==STANDARD_SIZE:assert len(shown)==(1 if state=='notSaved' else 0),'Retry only when the step is not saved'+tag
+        else:assert len(shown)<=(1 if state=='notSaved' else 0),'Retry only when the step is not saved'+tag
+    tiles=sections[3]['rows'][0]
+    assert tiles['axLabel']==w['tileRow'] and tiles['accessory']==1 and tiles['axButton']==1 and tiles['enabled'],'tile order row'+tag
+    text=' '.join([report['screen'],footer,facts.get('preview','')]+[s['title']+' '+s['footer'] for s in sections]+[str(r.get(k) or '') for s in sections for r in s['rows'] for k in ('title','status','axLabel','axValue')])
+    assert not re.search(r'\b(tmg[0-9]|menu|kit|hub)\.[a-zA-Z]',text),'untranslated key'+tag
+    assert (han(text) if lang=='zh-Hans' else not han(text)),'page language'+tag
 def check_bench(screen,report,lang,stem,size):
     """The Glasses test bench: eleven sections of demo-data rows, the fixtures behind them and nothing untranslated."""
     sections=report['sections'];ids=[[r['id'] for r in s['rows']] for s in sections]
@@ -445,7 +482,7 @@ def check(root,screens):
             assert report['contentSizeCategory']==size,'wrong text size in '+str(stem)+': '+report['contentSizeCategory']
             if screen in LOCALIZED_TITLE:assert not han(report['screen']) if lang=='en' else han(report['screen']),'wrong UI language: '+str(stem)
             if screen in TABLE_SCREENS:check_table(screen,report,lang,stem,size)
-            if screen in LAYOUT_SCREENS:check_layout(screen,report,lang,stem)
+            if screen in LAYOUT_SCREENS:check_layout(screen,report,lang,stem,size)
             if screen in PANELS:check_panel(screen,report,stem)
             if screen in BENCH_SCREENS:check_bench(screen,report,lang,stem,size)
             if screen in LOCK_SCREENS:check_lock(screen,report,lang,stem,size)
