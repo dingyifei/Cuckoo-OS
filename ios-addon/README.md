@@ -4,21 +4,28 @@ The Turbo IO addon runs inside the RayNeo AI app on the iPhone. This folder hold
 
 You build, sign and install the app yourself. No signed IPA is published. Agents never install the app or flash the glasses.
 
-## Current release: C28
+## Current release: C31
 
 | | |
 |---|---|
-| Phone build | C28, with firmware TMG19 |
+| Phone build | C31, with firmware TMG20 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
-| Packages | TMG19 (a measurement build: TMG18 plus the charge-control registers and a charge hold, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c28` in `releases.json` and pins in `firmware-pins-c28.json`, at the tag `app/c28` |
-| TMG19 ZIP SHA-256 | `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` |
+| Packages | TMG20 (TMG19 plus an automatic charge limit, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
+| Release entry | `c31` in [releases.json](releases.json) and pins in [firmware-pins-c31.json](firmware-pins-c31.json), at the tag `app/c31` |
+| TMG20 ZIP SHA-256 | `b014bcc37968a371f1837564d2ec21408258f0ed5f6e2327921b0d0d9500db2b` |
 
-C28 + TMG19 is the current release (tags `app/c28` and `fw/tmg19`); the previous release, C27 + TMG18, is the way back. Do not use C27 or older with TMG19. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
+C31 + TMG20 is the current release (tags `app/c31` and `fw/tmg20`); the previous release, C28 + TMG19, is the way back. C29 and older must not be used with TMG20 (they reject capability bit 14): install C31 before flashing it. C30 was never released: on iOS 26 its "Stop charging at" list opened above the screen once the page was scrolled down, and C31 anchors it to the row. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
 
-On TMG19 glasses the Battery page reads 6 pages per side and adds "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once. The hold writes nothing to the battery chips; its design is in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only). From TMG18 glasses C28 reads 4 pages and offers no hold. The page itself came with C27: cycles, capacity, level, voltage, current and temperature for each temple, read only.
+On TMG20 glasses (caps bit 14) the Battery page reads 7 pages per side and adds "Charge limit":
+- "Stop charging at", 60 to 95 % or 100 % (off, the default);
+- "Tell the charger it is full while held", off by default;
+- the glasses' answer and each side;
+- the charger: its type, and when it last asked for the level;
+- "Charge to full this time", shown once a level is chosen.
 
-**Candidate, not released: C30 + TMG20.** The tree builds C30 (release `c30` in [releases.json](releases.json), pins in [firmware-pins-c30.json](firmware-pins-c30.json)) with TMG20 and stock 1.0.6.11. On TMG20 glasses (caps bit 14) the Battery page adds "Charge limit": Stop charging at 60 to 95 % or 100 % (off, the default), "Tell the charger it is full while held" (off by default), the glasses' answer, each side, the charger (its type and when it last asked for the level) and Charge to full this time (shown once a level is chosen). The phone keeps the setting and sends it on each connect once a level is chosen, and again when the glasses answer with another setting; the glasses keep it in RAM only. C29 and older must not be used with TMG20 (they reject capability bit 14): install C30 before flashing it. The page reads 7 pages per side from TMG20. The battery log keeps the start line's page count (C29's samples fell to 4 pages after a few minutes) and writes the limit's status into each TMG20 sample. The design is in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c30), the record in [RELEASE.md](RELEASE.md#candidate-c30--tmg20-not-yet-accepted).
+The phone keeps the setting and sends it on each connect once a level is chosen, and again when the glasses answer with another setting; the glasses keep it in RAM only. The battery log keeps the start line's page count (C29's samples fell to 4 pages after a few minutes) and writes the limit's status into each TMG20 sample. The design is in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c31), the device check in [RELEASE.md](RELEASE.md#device-check-c31--tmg20).
+
+The measurement hold came with C28 and TMG19: "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once; it writes nothing to the battery chips ([docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only)). From TMG19 glasses C31 reads 6 pages and offers no limit; from TMG18 glasses, 4 pages and no hold. The page itself came with C27: cycles, capacity, level, voltage, current and temperature for each temple, read only.
 
 The page Turbo › Glasses › Glasses lock came with C24. It sets the PIN and the two lock times, locks and unlocks the glasses, and holds the switch "Stay unlocked while worn". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
 
@@ -39,6 +46,7 @@ Each tagged build is an annotated `app/cN` tag. The tag message gives the build 
 
 | Tag | Host app | Firmware |
 | --- | --- | --- |
+| `app/c28` | RayNeo AI 1.0.21 (1), full host | TMG19 (`fw/tmg19`) and stock 1.0.6.11 |
 | `app/c27` | RayNeo AI 1.0.21 (1), full host | TMG18 (`fw/tmg18`) and stock 1.0.6.11 |
 | `app/c26` | RayNeo AI 1.0.21 (1), full host | TMG17 (`fw/tmg17`) and stock 1.0.6.11 |
 | `app/c24` | RayNeo AI 1.0.21 (1), full host | TMG15 (`fw/tmg15`) and stock 1.0.6.11 |

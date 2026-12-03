@@ -36,21 +36,23 @@ The glasses pictures are drawn on a Mac by the firmware's own layout code, with 
 
 <a id="ios107-update"></a>
 
-## Current release: C28 + TMG19
+## Current release: C31 + TMG20
 
-Always use the phone build and the firmware as a pair. C28 carries two packages, and you pick one in its flash wizard: TMG19, or stock Strix OS 1.0.6.11 to go back. Do not use C27 or older with TMG19.
+Always use the phone build and the firmware as a pair. C31 carries two packages, and you pick one in its flash wizard: TMG20, or stock Strix OS 1.0.6.11 to go back. Do not use C29 or older with TMG20.
 
 | | |
 |---|---|
-| Phone build | C28: RayNeo AI 1.0.21 (1), full build |
-| Firmware | TMG19: a measurement build, TMG18 (the PIN lock and the battery readout) plus the charge-control registers and a charge hold, on stock Strix OS 1.0.6.11 |
-| TMG19 ZIP SHA-256 | `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` |
+| Phone build | C31: RayNeo AI 1.0.21 (1), full build |
+| Firmware | TMG20: TMG19 (the PIN lock, the battery readout and the measurement hold) plus an automatic charge limit, on stock Strix OS 1.0.6.11 |
+| TMG20 ZIP SHA-256 | `b014bcc37968a371f1837564d2ec21408258f0ed5f6e2327921b0d0d9500db2b` |
 
-Tags `app/c28` and `fw/tmg19`. Every hash, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C27 + TMG18, is the way back.
+Tags `app/c31` and `fw/tmg20`. Every hash, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C28 + TMG19, is the way back.
 
-New in TMG19 and C28, a measurement build for a future charge limit: the Battery page shows the charge-control registers, and a "hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging. It writes nothing to the battery chips, and every hold ends by itself. The owner flashed it on 2026-11-30: the holds, Resume and the cable pull worked and charging came back after each hold. Two readings from that check are still open (one side drew about twice the usual charge current once, and the chips recorded a 4.58 V maximum), so there is no charge limit yet.
+New in TMG20 and C31: an automatic charge limit. On the Battery page you choose a level (60 to 95 %, or 100 % for off, the default). Each side of the glasses stops charging there and charges again once it shows less than the level minus 5, on the charging clip or in the case. It writes nothing to the battery chips. The glasses keep the setting only until they restart, so the phone sends it again on each connect. An optional switch tells the charger the glasses are full while they are held, so a charging case on its own battery with the lid closed stops powering them; the clip never asks, so on the clip the switch changes nothing.
 
-**Candidate, not released: C30 + TMG20**, an automatic charge limit. On the Battery page you choose a level (60 to 95 %, or 100 % for off, the default); each side of the glasses stops charging there and charges again once it shows less than the level minus 5, on a cable or in the case. It writes nothing to the battery chips, and the glasses keep the setting only until they restart, so the phone sends it again on each connect. An optional switch tells the charger the glasses are full while they are held, so a charging case on its own battery with the lid closed stops powering them. Install C30 before flashing TMG20: C29 and older cannot read TMG20 glasses. C30 also fixes the battery log, which in C29 fell to 4 pages per side after a few minutes. Nothing here has run on the glasses yet. The record and the device check are in [RELEASE.md](ios-addon/RELEASE.md#candidate-c30--tmg20-not-yet-accepted).
+The owner tested it on the clip on the night of 2026-12-02 and accepted it on 2026-12-03. Each side stopped at 80 % and stayed there, a restart and a replug came back to the limit within seconds, and "Charge to full this time" charged to 100 %. The hour-long hold and the case were not tested. C30, the first phone build with the limit, was never released: on iOS 26 its level list opened off screen.
+
+New in TMG19 and C28, a measurement build: the Battery page shows the charge-control registers, and a "hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging.
 
 The Battery page came with TMG18 and C27. For each temple it shows cycles, capacity, level, voltage, current and temperature, read from the glasses' two battery gauges when you open the page. It also works while the glasses are locked.
 
@@ -64,6 +66,7 @@ Each release is an annotated git tag. Run `git show <tag>` to see its ZIP SHA-25
 
 | Phone | Firmware | RayNeo AI host | Stock Strix OS | Tags |
 |---|---|---|---|---|
+| C28 | TMG19 | 1.0.21 (1) | 1.0.6.11 | `app/c28`, `fw/tmg19` |
 | C27 | TMG18 | 1.0.21 (1) | 1.0.6.11 | `app/c27`, `fw/tmg18` |
 | C26 | TMG17 | 1.0.21 (1) | 1.0.6.11 | `app/c26`, `fw/tmg17` |
 | C24 | TMG15 | 1.0.21 (1) | 1.0.6.11 | `app/c24`, `fw/tmg15` |
@@ -92,7 +95,7 @@ You need your own decrypted copy of RayNeo AI 1.0.21 (1), your own signing setup
 
 1. Run the check for each commit: `bash scripts/turbo-gate.sh`. It skips the firmware or phone checks when a recorded pass had the same inputs.
 2. Before packaging, run every check with no cache: `bash scripts/turbo-gate.sh --candidate`. For a release, `--release` adds the release-only firmware checks and the preview screenshots.
-3. Build and sign the tree's phone build (today the C30 candidate): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. Build and sign the tree's phone build (today C31): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
 The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Turbo IO code.
