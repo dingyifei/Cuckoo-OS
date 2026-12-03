@@ -4,6 +4,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 #import "RecordingText.h"
+#import "RecordingsUI.h"
 #import "ResearchUI.h"
 #import "TIOConfirm.h"
 #import "TIODesign.h"
@@ -17,6 +18,8 @@ static NSString *TextKey(NSString *endpoint){
     return [[NSString alloc]initWithData:CFBridgingRelease(result) encoding:NSUTF8StringEncoding]?:@"";
 }
 static void TextAlert(UIViewController *vc,NSString *message){TIONotice(vc,TIOText(@"common.ui.recordingText.notice.title"),message);}
+// The model is set up under Settings > Custom model; the sentence names that row by its own title.
+static NSString *SetupText(void){NSString *format=TIOText(@"recordings.cleanup.setup");return [NSString stringWithFormat:format,TIOText(@"hub.row.api")];}
 static NSURL *SaveText(NSString *name,NSString *text){
     // Only independent extension documents; never modify official transcripts.
     NSURL *root=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"TurboIOPrivateNotes"];
@@ -49,7 +52,7 @@ static void ShareText(UIViewController *vc,NSURL *file){if(!file){TextAlert(vc,T
     NSDictionary *body=TIORecordingSummaryPayload(self.model,self.chunks[self.answers.count],self.disableThinking);if(!body){[self finish:TIOText(@"文字分段或模型配置无效，未继续发送。")];return;}
     NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:TextEndpoint(self.endpoint)];r.HTTPMethod=@"POST";r.timeoutInterval=120;[r setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];[r setValue:@"application/json" forHTTPHeaderField:@"Accept"];[r setValue:[@"Bearer " stringByAppendingString:self.key] forHTTPHeaderField:@"Authorization"];r.HTTPBody=[NSJSONSerialization dataWithJSONObject:body options:0 error:nil];if(self.progress)self.progress(self.answers.count+1,self.chunks.count);[[self.session dataTaskWithRequest:r] resume];
 }
-- (void)start{if(!self.chunks.count||!TextEndpoint(self.endpoint)||!self.key.length){[self finish:TIOText(@"请先在研究菜单配置自有模型地址、模型和 Key。")];return;}self.answers=[NSMutableArray new];NSURLSessionConfiguration *c=NSURLSessionConfiguration.ephemeralSessionConfiguration;c.HTTPCookieStorage=nil;c.URLCredentialStorage=nil;c.URLCache=nil;c.timeoutIntervalForResource=180;self.session=[NSURLSession sessionWithConfiguration:c delegate:self delegateQueue:NSOperationQueue.mainQueue];[self next];}
+- (void)start{if(!self.chunks.count||!TextEndpoint(self.endpoint)||!self.key.length){[self finish:SetupText()];return;}self.answers=[NSMutableArray new];NSURLSessionConfiguration *c=NSURLSessionConfiguration.ephemeralSessionConfiguration;c.HTTPCookieStorage=nil;c.URLCredentialStorage=nil;c.URLCache=nil;c.timeoutIntervalForResource=180;self.session=[NSURLSession sessionWithConfiguration:c delegate:self delegateQueue:NSOperationQueue.mainQueue];[self next];}
 - (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)t willPerformHTTPRedirection:(NSHTTPURLResponse *)r newRequest:(NSURLRequest *)req completionHandler:(void (^)(NSURLRequest *))cb{cb(nil);[self finish:TIOText(@"服务返回重定向，未携带 Key 跟随。")];}
 - (void)URLSession:(NSURLSession *)s dataTask:(NSURLSessionDataTask *)t didReceiveResponse:(NSURLResponse *)r completionHandler:(void (^)(NSURLSessionResponseDisposition))cb{NSInteger code=[r isKindOfClass:NSHTTPURLResponse.class]?((NSHTTPURLResponse *)r).statusCode:0;if(code!=200||r.expectedContentLength>2*1024*1024||![r.MIMEType.lowercaseString isEqual:@"application/json"]){cb(NSURLSessionResponseCancel);[self finish:[NSString stringWithFormat:TIOText(@"服务未返回有效 JSON（HTTP %ld）。未保存错误正文；原转写未改。"),(long)code]];}else cb(NSURLSessionResponseAllow);}
 - (void)URLSession:(NSURLSession *)s dataTask:(NSURLSessionDataTask *)t didReceiveData:(NSData *)d{if(self.ended)return;if(self.received.length+d.length>2*1024*1024){[self finish:TIOText(@"模型响应超过大小限制。")];return;}[self.received appendData:d];}
@@ -66,7 +69,7 @@ static void ShareText(UIViewController *vc,NSURL *file){if(!file){TextAlert(vc,T
 @property(nonatomic) UIButton *runButton,*shareButton,*cancelButton;
 @end
 @implementation TIORecordingTextPanel
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"文字整理");self.view.backgroundColor=TIOPaper();
+- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"recordings.cleanup.title");self.view.backgroundColor=TIOPaper();
     self.info=[UILabel new];self.info.text=TIOText(@"保留官方 ASR。导入或粘贴完整转写，确认后仅上传文字；不覆盖官方内容。");self.info.numberOfLines=0;self.info.font=TIODesignFont(TIODesignTextStyleFootnote);
     self.editor=[UITextView new];self.editor.font=TIODesignFont(TIODesignTextStyleBody);self.editor.text=self.initialText?:@"";
     UIButton *run=[UIButton buttonWithType:UIButtonTypeSystem];[run setTitle:TIOText(@"用当前自有模型整理") forState:UIControlStateNormal];[run addTarget:self action:@selector(confirm) forControlEvents:UIControlEventTouchUpInside];
@@ -92,7 +95,7 @@ static void ShareText(UIViewController *vc,NSURL *file){if(!file){TextAlert(vc,T
 - (void)documentPicker:(UIDocumentPickerViewController *)p didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls{NSURL *file=urls.firstObject;if(!file)return;NSNumber *bytes=nil;[file getResourceValue:&bytes forKey:NSURLFileSizeKey error:nil];NSString *text=bytes&&bytes.unsignedLongLongValue<=2*1024*1024?[NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil]:nil;if(!TIORecordingTextChunks(text)){TextAlert(self,TIOText(@"需要非空 UTF-8 TXT/MD，最多 30 万字符 / 2 MB；不会悄悄截断全文。"));return;}self.editor.text=text;[self updateActions];self.info.text=TIOText(@"已导入本机文本，尚未上传。请核对是否为完整转写。");}
 - (void)confirm{if(self.job)return;NSArray *chunks=TIORecordingTextChunks(self.editor.text);if(!chunks){TextAlert(self,TIOText(@"先导入或粘贴完整转写，最多 30 万字符。不自动读取剪贴板或把屏幕几段当作全文。"));return;}
     NSUserDefaults *prefs=TextPrefs();NSString *endpoint=[prefs stringForKey:@"endpoint"]?:@"",*model=[prefs stringForKey:@"model"]?:@"";
-    if(!TextEndpoint(endpoint)||!TIORecordingSummaryPayload(model,chunks[0],NO)){TextAlert(self,TIOText(@"请先在研究菜单配置有效的自有模型接口。"));return;}
+    if(!TextEndpoint(endpoint)||!TIORecordingSummaryPayload(model,chunks[0],NO)){TextAlert(self,SetupText());return;}
     NSString *source=[self.editor.text copy];BOOL thinking=[prefs boolForKey:@"deepseekDisableThinking"];
     __weak typeof(self) weak=self;TIOConfirm(self,TIOText(@"common.ui.recordingText.send.title"),[NSString stringWithFormat:TIOText(@"服务：%@\n模型：%@\n%lu 字符，%lu 段顺序处理，可能产生费用。仅发这份文字，不发音频、聊天历史或官方凭据。原文保留，生成独立 Markdown。"),TextEndpoint(endpoint).host,model,(unsigned long)source.length,(unsigned long)chunks.count],TIOText(@"common.ui.recordingText.send.action"),NO,^{typeof(self) self=weak;if(!self)return;NSString *key=TextKey(endpoint);if(!key.length){TextAlert(self,TIOText(@"当前服务没有可用的自有 Key，未发送文字。"));return;}
         TIORecordingSummaryJob *job=[TIORecordingSummaryJob new];self.job=job;job.endpoint=endpoint;job.model=model;job.key=key;job.chunks=chunks;job.disableThinking=thinking;self.editor.editable=NO;self.resultFile=nil;
@@ -111,12 +114,7 @@ static NSString *CapturedLifelogText(void){
     NSMutableString *text=[NSMutableString stringWithString:TIOText(@"# 全天智记已保存文字\n\n仅含启用扩展保存后收到的最终文字，不是完整历史或原音频。时间为手机接收时间。\n\n")];
     for(id r in rows){if(![r isKindOfClass:NSDictionary.class]||![r[@"text"] isKindOfClass:NSString.class]||![r[@"at"] isKindOfClass:NSString.class])return nil;[text appendFormat:@"## %@\n\n%@\n\n",r[@"at"],r[@"text"]];}return text;
 }
-@interface TIOLifelogExportsPanel:UITableViewController
-@end
-@implementation TIOLifelogExportsPanel
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"已保存智记文字");TIOStyleResearchTable(self);TIOAttachInfo(self,TIOText(@"记下的片段"),TIOText(@"仅展示扩展已保存的内容，不冒充历史全量。"));}
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{return 2;}
-- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{return TIOText(@"只包含在“资料”页开启保存后收到的最终文字，不代表官方历史全量。音频保存与分享请返回资料页直接打开。");}
-- (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip{UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];TIOStyleResearchCell(c);c.textLabel.text=@[TIOText(@"导出已保存文字 Markdown"),TIOText(@"用自有模型整理已保存文字"),TIOText(@"原音频导出（尚未接通）")][ip.row];c.detailTextLabel.numberOfLines=0;c.detailTextLabel.text=@[TIOText(@"本机独立副本 · AirDrop / 存储到文件"),TIOText(@"先预览范围，再确认发送文字"),TIOText(@"等待确认官方缓存文件与会话关联")][ip.row];if(ip.row==2){c.textLabel.textColor=TIODesignColor(TIODesignColorLabelSecondary);c.selectionStyle=UITableViewCellSelectionStyleNone;}else c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;return c;}
-- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip{[t deselectRowAtIndexPath:ip animated:YES];if(ip.row==2)return;dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{NSString *text=CapturedLifelogText();NSURL *file=ip.row==0&&text?SaveText(/*i18n:keep*/@"全天智记.md",text):nil;dispatch_async(dispatch_get_main_queue(),^{if(!text){TextAlert(self,TIOText(@"尚无扩展保存的最终文字。先在研究菜单开启旁路保存，再使用官方全天智记；旧历史还不能自动导出。"));return;}if(ip.row==0)ShareText(self,file);else {TIORecordingTextPanel *p=[TIORecordingTextPanel new];p.initialText=text;[self.navigationController pushViewController:p animated:YES];}});});}
-@end
+UIViewController *TIORecordingCleanupController(NSString *text){TIORecordingTextPanel *p=[TIORecordingTextPanel new];p.initialText=text;return p;}
+// What the Saved text page's two rows did, now the actions on the Recordings page's Saved text item: the same read, the same
+// independent file and share sheet, the same editor. Saving is turned on in Settings (its row title is used here).
+void TIOLifelogTextRun(UIViewController *from,BOOL cleanup){dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{NSString *text=CapturedLifelogText();NSURL *file=!cleanup&&text?SaveText(/*i18n:keep*/@"全天智记.md",text):nil;dispatch_async(dispatch_get_main_queue(),^{if(!text){NSString *format=TIOText(@"recordings.lifelog.text.none");TextAlert(from,[NSString stringWithFormat:format,TIOText(@"hub.row.capture")]);return;}if(!cleanup)ShareText(from,file);else [from.navigationController pushViewController:TIORecordingCleanupController(text) animated:YES];});});}

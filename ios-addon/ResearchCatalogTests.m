@@ -25,7 +25,8 @@ static void CheckTitles(NSArray<NSDictionary *> *catalog, NSUInteger maxLength) 
 }
 
 // The pages of the full catalog and their groups, in order: page -> @[@[group, @[keys]], ...]. firmwareExport is in
-// Developer > Tools on the full host only.
+// Developer > Tools on the full host only. Home has the tiles alone: the Recordings page holds what More and the Lifelog
+// page had.
 static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
     NSMutableArray *tiles = [NSMutableArray new];
 #if TIO_MAPKIT_ENABLED
@@ -50,8 +51,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
     [labs addObjectsFromArray:@[@"dashboardCard",@"a2ui",@"subtitleHUD"]];
     NSArray *tools = fullHost ? @[@"firmwareExport",@"featureCodes"] : @[@"featureCodes"];
     return @{
-        @"": @[@[@(TIOHubGroupTiles), tiles], @[@(TIOHubGroupMore), @[@"summary",@"lifelog"]]],
-        @"lifelog": @[@[@(TIOHubGroupLifelog), @[@"lifelogText",@"lifelogAudio"]]],
+        @"": @[@[@(TIOHubGroupTiles), tiles]],
         @"glasses": @[@[@(TIOHubGroupFirmware), @[@"experimentalOTA"]],
                       @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"glassesLanguage"]],
                       @[@(TIOHubGroupProtect), @[@"glassesLock",@"glassesBattery"]]],
@@ -67,7 +67,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
                         @[@(TIOHubGroupTools), tools]],
     };
 }
-static NSArray<NSString *> *PageOrder(void) {return @[@"", @"lifelog", @"glasses", @"settings", @"developer"];}
+static NSArray<NSString *> *PageOrder(void) {return @[@"", @"glasses", @"settings", @"developer"];}
 
 // One page's groups exactly as expected: group, title, footer, row keys, and each row's page and group fields.
 static void CheckPage(NSString *page, NSString *profile, NSArray *expected) {
@@ -108,7 +108,10 @@ static void CheckFullStructure(NSString *profile, BOOL fullHost) {
     assert([TIOHubPathToPage(@"glasses", profile) isEqual:(@[@"",@"glasses"])]);
     assert([TIOHubPathToPage(@"settings", profile) isEqual:(@[@"",@"settings"])]);
     assert([TIOHubPathToPage(@"developer", profile) isEqual:(@[@"",@"settings",@"developer"])]);
-    assert([TIOHubPathToPage(@"lifelog", profile) isEqual:(@[@"",@"lifelog"])]);
+    // The Lifelog page and Home's More group are gone: their rows are segments of the Recordings page, a tile on Home.
+    assert(TIOHubPathToPage(@"lifelog", profile) == nil && TIOHubSectionsForProfile(@"lifelog", profile).count == 0);
+    assert([TIOHubPageOfKey(@"recordings", profile) isEqualToString:@""] && TIOHubSectionsForProfile(@"recordings", profile).count == 0);
+    for (NSString *key in @[@"summary",@"lifelog",@"lifelogText",@"lifelogAudio"]) assert(TIOHubPageOfKey(key, profile) == nil);
     assert(TIOHubPathToPage(@"unknown", profile) == nil && TIOHubSectionsForProfile(@"unknown", profile).count == 0);
     assert(TIOHubPageOfKey(@"unknown", profile) == nil);
     // The firmware row's code is the bundled build's name; Feature codes lists it with the other codes.
@@ -116,9 +119,9 @@ static void CheckFullStructure(NSString *profile, BOOL fullHost) {
     NSString *otaCode = RowForKey(catalog, @"experimentalOTA")[@"code"];
     assert([firmware numberOfMatchesInString:otaCode options:0 range:NSMakeRange(0,otaCode.length)] == 1);
     assert([RowForKey(catalog, @"camera")[@"code"] isEqualToString:@"TCM1"] && ![RowForKey(catalog, @"mode")[@"code"] length]);
-    // Only the Labs group has a footer; untitled groups are the tiles, the Lifelog page, Settings' last group.
+    // Only the Labs group has a footer; untitled groups are the tiles, Settings' last group and the download-only list.
     for (TIOHubGroup group = TIOHubGroupTiles; group <= TIOHubGroupList; group++) {
-        BOOL untitled = group == TIOHubGroupTiles || group == TIOHubGroupLifelog || group == TIOHubGroupAbout || group == TIOHubGroupList;
+        BOOL untitled = group == TIOHubGroupTiles || group == TIOHubGroupAbout || group == TIOHubGroupList;
         assert((TIOHubGroupTitle(group).length == 0) == untitled);
         assert((TIOHubGroupFooter(group).length > 0) == (group == TIOHubGroupLabs));
     }
@@ -150,12 +153,13 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
     return keys;
 }
 
-// Nothing disappears but the three entries removed on purpose: brightness (the Display page has no control),
-// assistantMore (the More settings page, whose rows moved to Settings and Developer) and agent (the same picker is on the
-// Knowledge page). The new rows are the six added on purpose; tray ("Turbo in the tab bar") replaces the hidden press
-// on the tray's TurboIO button, and Camera counters holds what the camera page printed.
+// Nothing disappears but the entries removed on purpose: brightness (the Display page has no control), assistantMore
+// (the More settings page, whose rows moved to Settings and Developer), agent (the same picker is on the Knowledge page),
+// and summary, lifelog, lifelogText and lifelogAudio (Transcript cleanup is now an action on a text item and the Lifelog
+// rows a segment, all on the page the Recordings tile opens). The new rows are the six added on purpose; tray ("Turbo in
+// the tab bar") replaces the hidden press on the tray's TurboIO button, and Camera counters holds what the camera page printed.
 static void CheckAccounting(NSString *profile, BOOL fullHost) {
-    NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent"]];
+    NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio"]];
     NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
@@ -265,7 +269,7 @@ static void CheckValues(BOOL chinese) {
     }
     // Switches, commands and pages carry no value; neither do the tiles that have no cheap state.
     for (NSString *key in @[@"tts",@"thinking",@"capture",@"tray",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",@"apiTest",@"searchTest",
-                            @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"summary",@"lifelog",@"menuLayout",
+                            @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
                             @"glassesBattery",@"glassesLog",@"testBench",@"cameraCounters"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
     // Bounded by composed characters, the ellipsis included: 40 in English, 20 in Chinese.
@@ -307,7 +311,9 @@ int main(void) {
 #endif
         assert([TIOHubPageTitle(@"", nil) isEqualToString:@"Turbo"] && [TIOHubPageTitle(@"glasses", nil) isEqualToString:@"Glasses"]);
         assert([TIOHubPageTitle(@"settings", nil) isEqualToString:@"Settings"] && [TIOHubPageTitle(@"developer", nil) isEqualToString:@"Developer"]);
-        assert([TIOHubPageTitle(@"lifelog", nil) isEqualToString:TIOText(@"hub.row.lifelog")]);
+        // Home is the tiles alone, and a key that is no page has the root's title.
+        assert(TIOHubSections(@"").count == 1 && [TIOHubSections(@"").firstObject[@"group"] integerValue] == TIOHubGroupTiles);
+        assert([TIOHubPageTitle(@"lifelog", nil) isEqualToString:@"Turbo"]);
         NSArray *englishGroups = [TIOHubSections(@"settings") valueForKey:@"title"];
         assert([englishGroups isEqual:(@[@"Assistant",@"Voice",@"Privacy and data",@"App",@""])]);
         NSString *englishLanguageTitle = RowForKey(catalog, @"language")[@"title"];

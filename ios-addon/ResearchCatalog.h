@@ -3,12 +3,10 @@
 /* The phone UI's places (docs/design-system) and every row on them. A page is named by a string: @"" is the root (Home on
  * the full host and with no profile, the one plain list on the download-only host), @"glasses" and @"settings" are
  * reached from Home (the status card and the gear), and a row whose key names a page opens it (@"developer" from
- * Settings, @"lifelog" from Home). Where a control lives: it changes the glasses, Glasses; it changes the phone app or
- * the assistant, Settings; it only matters while one feature is in use, that feature's page. */
+ * Settings). Where a control lives: it changes the glasses, Glasses; it changes the phone app or the assistant,
+ * Settings; it only matters while one feature is in use, that feature's page. */
 typedef NS_ENUM(NSInteger, TIOHubGroup) {
-    TIOHubGroupTiles = 0,      /* Home: the function tiles */
-    TIOHubGroupMore,           /* Home: More */
-    TIOHubGroupLifelog,        /* the Lifelog page (no title) */
+    TIOHubGroupTiles = 0,      /* Home: the function tiles, Home's only group */
     TIOHubGroupFirmware,       /* Glasses */
     TIOHubGroupOnGlasses,
     TIOHubGroupProtect,

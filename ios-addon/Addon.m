@@ -14,9 +14,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "Core.h"
 #import "LanguageFlag.h"
 #import "LocalTranslationEntry.h"
-#import "RecordingExports.h"
-#import "RecordingText.h"
-#import "AlwaysOnAudio.h"
+#import "RecordingsUI.h"
 #import "WebSearch.h"
 #import "TodoRuntime.h"
 #import "GlassesChannelHook.h"
@@ -716,7 +714,7 @@ static NSString *AboutBody(void){
 - (void)openGlasses {[self openPage:TIOHubPageGlasses];}
 - (void)openSettings {[self openPage:TIOHubPageSettings];}
 - (void)openKey:(NSString *)key {
-    // A row whose key names a page opens that page (Developer, Lifelog).
+    // A row whose key names a page opens that page (Developer).
     if ([TIOHubSectionsForProfile(key,TIOHostProfile()) count]) {[self openPage:key];return;}
 #if TIO_APPLE_AI
     if([key isEqual:@"appleAI"]){[self.navigationController pushViewController:TIOAppleAIController() animated:YES];return;}
@@ -783,11 +781,8 @@ static NSString *AboutBody(void){
         NSData *data=[NSJSONSerialization dataWithJSONObject:diagnostics options:NSJSONWritingPrettyPrinted error:nil];
         TIONotice(self,TIOText(@"hub.row.languageStatus"),[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]?:@"{}");return;
     } else if ([@[@"tts",@"thinking",@"exit",@"capture",@"tray"] containsObject:key]) return;
-    else if ([@[@"recordings",@"summary",@"lifelogText",@"lifelogAudio"] containsObject:key]) {
-        NSUInteger index=[@[@"recordings",@"summary",@"lifelogText",@"lifelogAudio"] indexOfObject:key];
-        Class cls=NSClassFromString(@[@"TIORecordingExportsPanel",@"TIORecordingTextPanel",@"TIOLifelogExportsPanel",@"TIOAlwaysOnAudioPanel"][index]);
-        screen=[cls isSubclassOfClass:UITableViewController.class]?[(UITableViewController *)[cls alloc]initWithStyle:UITableViewStyleInsetGrouped]:[cls new];
-    } else {[self performKey:key];return;}
+    else if ([key isEqual:@"recordings"]) screen=TIORecordingsController();
+    else {[self performKey:key];return;}
     if (screen) [self.navigationController pushViewController:screen animated:YES];
 }
 - (void)performKey:(NSString *)key {
@@ -831,7 +826,7 @@ UIViewController *TIOCreateTurboPreview(void){
     TIOPanel *root=[[TIOPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];root.page=@"";
     return TIOCreateTurboHub(root);
 }
-// Opens a page (glasses, settings, developer, lifelog) or a row's screen from Home the way a user gets there: each page on
+// Opens a page (glasses, settings, developer) or a row's screen from Home the way a user gets there: each page on
 // the way is pushed, then the row is opened on its own page. NO when this host has no such page or row.
 BOOL TIOPreviewOpenHub(UINavigationController *hub,NSString *key){
     NSString *profile=TIOHostProfile();TIOPanel *panel=(TIOPanel *)hub.viewControllers.firstObject;

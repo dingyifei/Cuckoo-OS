@@ -288,7 +288,6 @@
 {"key":"MCP 灵感模板 · 连接自己的 Server","en":"MCP templates · Connect your own server"}
 {"key":"MCP、数据获取与凭据都在你自己的 Server。手机预览并确认安装，眼镜只运行有界原生界面。","en":"MCP, data access, and credentials stay on your own server. Preview and confirm installation on your phone; the glasses run only bounded native interfaces."}
 {"key":"Mac 服务已连接 · Codex 按查询启动","en":"Mac service connected · Codex starts on demand"}
-{"key":"Markdown 文本","en":"Markdown text"}
 {"key":"N8 图片接收 · 人工会话","en":"N8 image reception · Manual session"}
 {"key":"N8W · 传图 FIX 01","en":"N8W · Image transfer FIX 01"}
 {"key":"N8W 单张传图 · FIX 01","en":"N8W single-image upload · FIX 01"}
@@ -337,13 +336,36 @@
 {"key":"apple.model.unavailable","en":"Apple model unavailable","zh":"Apple 模型不可用"}
 {"key":"apple.recording.auto","en":"Transcribe on device · Auto","zh":"本机转写 · 自动"}
 {"key":"apple.recording.en","en":"Transcribe on device · English","zh":"本机转写 · 英语"}
-{"key":"apple.recording.markdown","en":"Share Markdown","zh":"分享 Markdown"}
 {"key":"apple.recording.progress","en":"Transcribing on device","zh":"正在本机转写"}
 {"key":"apple.recording.result","en":"Transcript","zh":"转写结果"}
 {"key":"apple.recording.share","en":"Share copy","zh":"分享副本"}
-{"key":"apple.recording.summarize","en":"Summarize","zh":"生成摘要"}
 {"key":"apple.recording.title","en":"Recording actions","zh":"录音操作"}
 {"key":"apple.recording.zh","en":"Transcribe on device · Chinese","zh":"本机转写 · 中文"}
+{"key":"recordings.segment.audio","en":"Audio","zh":"音频"}
+{"key":"recordings.segment.text","en":"Text","zh":"文字"}
+{"key":"recordings.segment.lifelog","en":"Lifelog","zh":"全天智记"}
+{"key":"recordings.audio.empty.title","en":"No audio yet","zh":"还没有音频"}
+{"key":"recordings.audio.empty.detail","en":"In a recording's Share menu in the RayNeo app, choose Audio. It shows up here.","zh":"在官方 App 中打开录音的“分享”菜单并选择“音频”，文件会出现在这里。"}
+{"key":"recordings.audio.footer","en":"Sharing sends a copy; the recording in the RayNeo app stays as it is.","zh":"分享的是副本，官方 App 中的录音保持不变。"}
+{"key":"recordings.text.empty.title","en":"Import a transcript","zh":"导入转写文字"}
+{"key":"recordings.text.empty.detail","en":"Share a TXT or MD file as Markdown, or clean it up with your custom model.","zh":"把 TXT 或 MD 文件分享为 Markdown，或用自有模型整理。"}
+{"key":"recordings.text.import","en":"Import TXT or MD","zh":"导入 TXT 或 MD"}
+{"key":"recordings.action.markdown","en":"Share Markdown","zh":"分享 Markdown"}
+{"key":"recordings.action.cleanup","en":"Clean up","zh":"整理"}
+{"key":"recordings.cleanup.title","en":"Transcript cleanup","zh":"转写整理"}
+{"key":"recordings.cleanup.setup","en":"Set up %@ in Settings first.","zh":"请先在“设置”中配置“%@”。"}
+{"key":"recordings.lifelog.text","en":"Saved text","zh":"已保存文字"}
+{"key":"recordings.lifelog.text.none","en":"Nothing is saved yet. Turn on %@ in Settings, then use Lifelog in the RayNeo app; earlier text cannot be exported.","zh":"还没有保存的文字。请先在“设置”中开启“%@”，再使用官方全天智记；之前的文字无法导出。"}
+{"key":"recordings.lifelog.save","en":"Save audio","zh":"保存音频"}
+{"key":"recordings.lifelog.unavailable","en":"Not on this version","zh":"此版本不可用"}
+{"key":"recordings.lifelog.state","en":"%1$@ · %2$@ live, %3$@ cached packets","zh":"%1$@ · 实时包 %2$@，缓存包 %3$@"}
+{"key":"recordings.lifelog.running","en":"Lifelog is running","zh":"全天智记运行中"}
+{"key":"recordings.lifelog.stopped","en":"Lifelog is not running","zh":"全天智记未运行"}
+{"key":"recordings.lifelog.footer","en":"Saved audio stays on this phone and is not deleted automatically.","zh":"保存的音频只留在本机，不会自动删除。"}
+{"key":"recordings.lifelog.saved","en":"Saved audio","zh":"已保存音频"}
+{"key":"recordings.lifelog.empty.title","en":"No saved audio","zh":"没有已保存的音频"}
+{"key":"recordings.lifelog.empty.detail","en":"Turn on %@, then start and stop Lifelog in the RayNeo app.","zh":"开启“%@”后，在官方 App 中开始并结束一次全天智记。"}
+{"key":"recordings.info.body","en":"Audio\nWhen you choose Share › Audio on a recording in the RayNeo app, it prepares an audio file on this phone. This list shows those files, newest first. It does not follow the recording you have open, so check the name and time. Tap a file to share a separate copy, for example by AirDrop or to Files. No public link is made and the original is not deleted.\n\nText\nImport a complete UTF-8 TXT or MD file of up to 8 MB. Share Markdown makes a separate Markdown copy. Clean up opens the text in the editor: after you confirm, only the text goes to your custom model, part by part, and the result is saved as a separate Markdown file. The RayNeo app's transcript is not changed. The full transcript of a recording in the RayNeo app cannot be read here yet.\n\nLifelog\nSaved text holds only the final text received after %1$@ was turned on in Settings, not the full history. Times are when the phone received it.\n%2$@ keeps the audio of later Lifelog sessions on this phone. It saves audio only, not event text. It does not start the microphone or Lifelog, does not bring back earlier audio, uploads nothing and deletes nothing, so turn it off when you are done. Make sure everyone recorded has agreed. Check the switch again after the RayNeo app restarts.\nBefore you share a saved file, stop Lifelog in the RayNeo app and turn %2$@ off, then pull down to refresh. Live and cached audio can be separate files; they are not joined and may have gaps. PCM files are raw audio and do not play as WAV.","zh":"音频\n在官方 App 的录音中选择“分享 › 音频”后，官方 App 会在本机生成音频文件。此列表按时间从新到旧列出这些文件，不会自动对应当前打开的录音，请核对名称和时间。轻点文件会分享一份独立副本，可用 AirDrop 或存储到“文件”。不会生成公开链接，也不会删除原录音。\n\n文字\n可导入完整的 UTF-8 TXT 或 MD 文件，最大 8 MB。“分享 Markdown”会生成独立的 Markdown 副本。“整理”会在编辑器中打开文字：确认后只把这些文字分段发给你的自有模型，结果另存为独立的 Markdown 文件，不改动官方转写。目前还不能在这里读取官方 App 中录音的完整转写。\n\n全天智记\n已保存文字只包含在“设置”中开启“%1$@”之后收到的最终文字，不是完整历史。时间为手机接收的时间。\n“%2$@”会在本机保存之后每次全天智记的音频，只保存音频，不记录事件正文。它不会启动麦克风或全天智记，不会找回之前的音频，不上传也不删除任何内容，用完请关闭。请确保被录音的人都已同意。官方 App 重启后请重新确认开关。\n分享已保存的文件前，请先在官方 App 中结束全天智记并关闭“%2$@”，再下拉刷新。实时与缓存音频可能是分开的文件，不会自动拼接，也可能有缺失。PCM 是原始音频，不能当作 WAV 播放。"}
 {"key":"apple.requirements","en":"Requires iOS 26+, Apple Intelligence on, matching device and Siri languages, and the TurboAppleAI module.","zh":"需要 iOS 26 或更新版本、开启 Apple 智能、设备语言与 Siri 语言一致，并已打包 TurboAppleAI 模块。"}
 {"key":"apple.section.actions","en":"Actions","zh":"操作"}
 {"key":"apple.section.status","en":"Status","zh":"状态"}
@@ -583,9 +605,6 @@
 {"key":"hub.row.knowledge","en":"Knowledge & agents","zh":"知识库与 Agent"}
 {"key":"hub.row.language","en":"Language","zh":"语言"}
 {"key":"hub.row.languageStatus","en":"Language status","zh":"语言状态"}
-{"key":"hub.row.lifelog","en":"Lifelog","zh":"全天智记"}
-{"key":"hub.row.lifelogAudio","en":"Saved audio","zh":"已保存音频"}
-{"key":"hub.row.lifelogText","en":"Saved text","zh":"已保存文字"}
 {"key":"hub.row.localTranslation","en":"Live captions & translation","zh":"实时字幕与翻译"}
 {"key":"hub.row.menuLayout","en":"Menu and wheel","zh":"菜单与滚轮"}
 {"key":"hub.row.mode","en":"Answer with","zh":"回答方式"}
@@ -600,7 +619,6 @@
 {"key":"hub.row.subtitleHUD","en":"Subtitle navigation","zh":"字幕导航"}
 {"key":"subtitleHUD.footer.leaveStops","en":"Leaving the app stops the test, even briefly for Control Center or a call.","zh":"离开 App 会停止测试，即使只是短暂打开控制中心或接听电话。"}
 {"key":"subtitleHUD.stop.background","en":"The app went to the background","zh":"应用进入后台"}
-{"key":"hub.row.summary","en":"Transcript cleanup","zh":"转写整理"}
 {"key":"hub.row.thinking","en":"Turn off deep thinking","zh":"关闭深度思考"}
 {"key":"hub.row.todoTest","en":"To-do protocol test","zh":"待办协议测试"}
 {"key":"hub.row.tools","en":"Model tools","zh":"模型工具"}
@@ -979,7 +997,6 @@
 {"key":"不可用","en":"Unavailable"}
 {"key":"不携带聊天历史 · 显示实际搜索次数","en":"No chat history sent · Shows the actual search count"}
 {"key":"不支持的草稿版本或字段","en":"Unsupported draft version or fields"}
-{"key":"不改变官方ASR/模型，不自动上传","en":"Does not change RayNeo app ASR/model or upload automatically"}
 {"key":"不是官方 Flutter 页面","en":"Not a RayNeo app Flutter page"}
 {"key":"专注","en":"Focus"}
 {"key":"专注一件事","en":"Focus on one thing"}
@@ -997,7 +1014,6 @@
 {"key":"仅发送当前图片，不启动 OTA，不上传云端","en":"Sends only the current image; does not start OTA or upload to the cloud."}
 {"key":"仅在你看见7392后测试：标题、分隔线、图标、横竖排","en":"Test only after seeing 7392: title, divider, icon, horizontal/vertical layout."}
 {"key":"仅将之后收到的最终识别文字另存于本机扩展目录，重启后仍保持开启，直到你手动关闭。包含真实谈话内容，请确保相关人员同意。不启动麦克风，不自动上传。","en":"Saves only final recognized text received after enabling to the extension's local directory. It remains enabled after restart until you turn it off manually. Contains real conversation content; ensure everyone involved consents. Does not start the microphone and does not upload automatically."}
-{"key":"仅展示扩展已保存的内容，不冒充历史全量。","en":"Shows only content saved by the extension, not the complete history."}
 {"key":"仅提交一次官方创建回调；等待官方真实列表和ID，未声明成功","en":"Submitted the RayNeo app creation callback once; waiting for the real list and ID; not declared successful"}
 {"key":"仅新增/卸载本工具拥有的测试卡，不发送全量看板覆盖，不启用刷新订阅或传感器，不改固件。安装回执 ≠ 镜片可见。退出页面不会删除测试卡，可回来手动卸载。","en":"Only adds or removes test cards owned by this tool. Does not send a full Dashboard overwrite, enable refresh subscriptions or sensors, or change firmware. Installation acknowledgement ≠ visible on the glasses display. Leaving this page does not remove the test card; you can return and uninstall it manually."}
 {"key":"仅本机日志验收？","en":"Local log validation only?"}
@@ -1041,7 +1057,6 @@
 {"key":"使用自己的 HTTPS 服务及 phone 角色 Token。读取身份后，将其设备 ID 绑定到当前连接的眼镜；本轮不发送卡片。","en":"Use your own HTTPS service and phone-role token. Read its identity, then bind its device ID to the connected glasses. This attempt sends no cards."}
 {"key":"例如：微信中某项目最近有什么进展？","en":"For example: What has changed recently with a project in WeChat?"}
 {"key":"保存","en":"Save"}
-{"key":"保存之后的智记音频","en":"Save audio from future Lifelog sessions"}
 {"key":"保存之后的智记音频？","en":"Save audio from future Lifelog sessions?"}
 {"key":"保存之后的最终文字","en":"Save subsequent final text"}
 {"key":"保存全天智记文字？","en":"Save All-day Lifelog text?"}
@@ -1050,7 +1065,6 @@
 {"key":"保存照片失败，请检查照片权限和存储空间。","en":"Could not save photo. Check photo permissions and available storage."}
 {"key":"保留 FIX 01，使用人工 SID；无需新固件","en":"Keep FIX 01; use manual SID; no new firmware required"}
 {"key":"保留TDP1传图测试。先在眼镜进入Turbo Display SID页面，再查询。原生导航请从导航页开启。本包的TNV1升级需另行明确授权，默认锁定。","en":"Keeps the TDP1 image transfer test. First open the Turbo Display SID page on the glasses, then query. Start native navigation from the Navigation page. The TNV1 update in this package requires separate explicit authorization and is locked by default."}
-{"key":"保留官方 ASR · 手动确认 · 独立 Markdown","en":"Original RayNeo app ASR · Manually confirmed · Separate Markdown"}
 {"key":"保留官方 ASR。导入或粘贴完整转写，确认后仅上传文字；不覆盖官方内容。","en":"Original RayNeo app ASR is retained. Import or paste the complete transcript; only the text is uploaded after you confirm. RayNeo app content is not overwritten."}
 {"key":"保留错误码","en":"Reserved error code"}
 {"key":"修改名称","en":"Edit name"}
@@ -1067,8 +1081,6 @@
 {"key":"先关闭手机互联网、保留蓝牙，并结束其他眼镜任务。此操作会让眼镜生成日志归档；可能包含私人信息。扩展接收本次任务，不调用上传、不自动解压、不删除原件。未恢复前请勿操作官方日志反馈。","en":"Turn off phone internet, keep Bluetooth on, and end other glasses tasks first. This creates a glasses log archive that may contain private information. The extension receives this task; it makes no upload call, does not unzip automatically, and does not delete originals. Do not use RayNeo app log feedback until recovery is complete."}
 {"key":"先刷新眼镜状态","en":"Refresh glasses status first"}
 {"key":"先刷新眼镜计时状态，再操作以免覆盖已有专注","en":"Refresh the glasses timer status before acting to avoid replacing an existing focus session"}
-{"key":"先在官方App停止本次全天智记，再刷新并选文件分享。仅列出官方智记调试sessions目录，不含mock输入或字幕音频。实时/缓存可能是不同分段，不自动拼接、不承诺无缺包。PCM是原始格式，不能直接当WAV播放。","en":"Stop this All-day Lifelog session in the RayNeo app first, then refresh and choose files to share. Lists only the RayNeo app Lifelog debug sessions directory; excludes mock input and caption audio. Live and cached audio may be separate segments; they are not joined automatically, and missing packets are possible. PCM is raw audio and cannot be played directly as WAV."}
-{"key":"先在官方录音详情：分享 → 音频，生成所需格式。这里列出已生成的文件，不自动对应当前详情；请核对名称和时间。点击后分享独立副本，可选 AirDrop 或存储到文件。不会生成公开链接，不删原录音。","en":"On the RayNeo app recording details page, choose Share → Audio to create the desired format first. This list shows files already created and does not automatically match the current detail page; check the name and time. Tap a file to share a separate copy via AirDrop or Save to Files. No public link is created, and the original recording is not deleted."}
 {"key":"先在手机选图，再在眼镜打开 Turbo Image RX；这样不会浪费眼镜 120 秒的窗口。","en":"Choose an image on the phone first, then open Turbo Image RX on the glasses; this avoids wasting the glasses’ 120-second window."}
 {"key":"先在眼镜打开Turbo Display，再启动高德模拟","en":"Open Turbo Display on the glasses first, then start AMap simulation"}
 {"key":"先在眼镜进入 Turbo Display SID 页面。只查询一次，5秒无匹配回执停止；不根据旧提示猜测固件版本。","en":"First open the Turbo Display SID page on the glasses. Sends only one query and stops if no matching acknowledgement arrives within 5 seconds. Does not guess the firmware version from an old notice."}
@@ -1081,15 +1093,11 @@
 {"key":"先连接目标眼镜。配置会绑定当前眼镜，避免发到其他设备。","en":"Connect the target glasses first. Configuration is bound to the connected glasses to avoid sending to another device."}
 {"key":"先选择组件","en":"Select a component first"}
 {"key":"先重新查询眼镜槽位。","en":"Query the glasses slots again first."}
-{"key":"先预览范围，再确认发送文字","en":"Preview the scope, then confirm to send the text"}
 {"key":"入口未加载","en":"Entry not loaded"}
 {"key":"全天智记","en":"All-day Lifelog"}
-{"key":"全天智记导出","en":"All-day Lifelog export"}
 {"key":"全天智记归档失败，官方数据未改","en":"All-day Lifelog archive failed; RayNeo app data unchanged"}
 {"key":"全天智记文字","en":"All-day Lifelog text"}
 {"key":"全天智记最终文字已保存到扩展本机归档","en":"All-day Lifelog final text saved to the extension’s local archive"}
-{"key":"全天智记正在运行，请先停止再分享","en":"All-day Lifelog is running. Stop it before sharing."}
-{"key":"全天智记音频","en":"All-day Lifelog audio"}
 {"key":"全部分段已整理，已另存本机 Markdown（含输入原文）。点击分享可 AirDrop / 存储到文件。","en":"All segments summarized and saved as a local Markdown file (including the input transcript). Tap Share to use AirDrop or Save to Files."}
 {"key":"公开区域离线路网 · © OpenStreetMap","en":"Public-area offline road network · © OpenStreetMap"}
 {"key":"关闭 TurboIO","en":"Close Turbo IO"}
@@ -1156,7 +1164,6 @@
 {"key":"原图解码是另一项测试","en":"Original-image decoding is a separate test"}
 {"key":"原片已保存，缩略图生成失败。","en":"Original saved, but thumbnail creation failed."}
 {"key":"原生导航已提交 · 镜片效果待确认","en":"Native navigation submitted · Glasses display effect awaiting confirmation"}
-{"key":"原音频导出（尚未接通）","en":"Original audio export (not connected yet)"}
 {"key":"参数形状不匹配，未调用。","en":"Parameter shape does not match; not called."}
 {"key":"参考项目","en":"Reference projects"}
 {"key":"双列指标","en":"Two-col metrics"}
@@ -1185,9 +1192,7 @@
 {"key":"变化超过32个小区域；本次未发送，请手动选择整图更新","en":"More than 32 regions changed; not sent. Choose a full-image update manually."}
 {"key":"只下载","en":"Download only"}
 {"key":"只下载验收，不刷眼镜","en":"Download-only check, no glasses flashing"}
-{"key":"只保存开启之后官方全天智记收到的音频，不启动麦克风/智记，不恢复历史未保存音频。仅本机，关闭附加事件正文日志。持续开启会占用存储，用完请关闭；不会自动删除文件。App重开后需重新核对开关。","en":"Saves only audio received by All-day Lifelog in the RayNeo app after you enable this. Does not start the microphone or Lifelog, and cannot restore older unsaved audio. Stored on this device only; extra event-body logging is off. Keeping this on uses storage; turn it off when finished. Files are not deleted automatically. Recheck the setting after reopening the app."}
 {"key":"只修改手机预览，不自动发送","en":"Phone preview only; does not send automatically"}
-{"key":"只包含在“资料”页开启保存后收到的最终文字，不代表官方历史全量。音频保存与分享请返回资料页直接打开。","en":"Includes only final text received after saving was enabled on the \"Library\" page; not the complete RayNeo app history. For audio saving and sharing, open that feature directly from the Library page."}
 {"key":"只发临时设置，不发字幕录音启动；等待同SID回执后才能发A。4分钟保护；锁屏/离开时请求退出。","en":"Sends only temporary settings, not a command to start caption recording. Wait for the same-SID acknowledgement before sending A. Four-minute safety timer; requests exit when the phone locks or you leave this page."}
 {"key":"只发给当前配对眼镜，不上传云端、不刷固件。真实文件吞吐待验，超时后不会盲目重发。","en":"Only sends to the currently paired glasses. No cloud upload or firmware flashing. Real file throughput is not yet verified; no blind retry after a timeout."}
 {"key":"只安装此预览包，不刷固件。最多四个应用；相同 ID 仅允许更高版本更新。请让眼镜回首页并结束其他任务。","en":"Install this preview package only; does not flash firmware. Up to four apps; the same ID can only be updated to a higher version. Return the glasses to Home and finish other tasks first."}
@@ -1259,8 +1264,6 @@
 {"key":"基线%@ · %lu/%lu块 · %.2f秒\n%@","en":"Baseline %@ · %lu/%lu blocks · %.2f sec\n%@"}
 {"key":"填写完整 HTTPS /chat/completions 地址。Key 仅存手机钥匙串；留空保留同一地址的旧 Key，改地址不会带过去。","en":"Enter the full HTTPS /chat/completions URL. The key is saved only in the phone’s Keychain. Leave blank to keep the old key for the same URL; changing the URL will not carry it over."}
 {"key":"声音、阅读与灵感，随你出发。","en":"Take sound, reading, and inspiration with you."}
-{"key":"声音与文字，保存到自己的文件。","en":"Sound and text, saved to your files."}
-{"key":"声音档案","en":"Audio archive"}
 {"key":"复制 Agent 开发提示词","en":"Copy agent development prompt"}
 {"key":"复制 Skill 安装命令","en":"Copy skill installation command"}
 {"key":"复制完整开发任务","en":"Copy full development task"}
@@ -1289,11 +1292,8 @@
 {"key":"官方字幕会话或设备变化，停止本次实验","en":"RayNeo app caption session or device changed; stopping this test"}
 {"key":"官方待办接管本轮；自有回复已取消，完成回调交回官方","en":"RayNeo app to-do took over this turn; custom reply canceled, completion callback returned to the RayNeo app"}
 {"key":"官方文件通道返回失败，未确认显示。请勿重复发送。","en":"RayNeo app file channel failed; display was not confirmed. Do not resend."}
-{"key":"官方本地音频保存","en":"RayNeo app local audio saving"}
-{"key":"官方本机保存开关 · 开启后的音频 · AirDrop","en":"RayNeo app local saving switch · Audio saved after enabling · AirDrop"}
 {"key":"官方点击未确认，已恢复官方底栏","en":"RayNeo app tap not confirmed; restored its tab bar"}
 {"key":"官方默认","en":"RayNeo app default"}
-{"key":"实时包 %@ / 缓存包 %@；%@","en":"Live packets %@ / Cached packets %@; %@"}
 {"key":"实时字幕、本地翻译与声音记录。","en":"Live captions, on-device translation, and audio notes."}
 {"key":"实时字幕与翻译 · 本机验收","en":"Live captions and translation · On-device validation"}
 {"key":"实时音频","en":"Live audio"}
@@ -1308,7 +1308,6 @@
 {"key":"对齐","en":"Alignment"}
 {"key":"对齐 / 层级","en":"Alignment / layers"}
 {"key":"对齐与图层","en":"Alignment and layers"}
-{"key":"导入 TXT / MD 并分享 Markdown","en":"Import TXT / MD and share as Markdown"}
 {"key":"导入失败，未发送。","en":"Import failed. Not sent."}
 {"key":"导入应用 ZIP","en":"Import app ZIP"}
 {"key":"导入或粘贴转写，确认后交给自有模型","en":"Import or paste a transcript, confirm, then send it to the custom model"}
@@ -1317,7 +1316,6 @@
 {"key":"导出 Markdown 或整理已保存文字","en":"Export Markdown or summarize saved text"}
 {"key":"导出失败，原件未改。","en":"Export failed; original unchanged."}
 {"key":"导出失败，未修改眼镜。","en":"Export failed; glasses were not changed."}
-{"key":"导出已保存文字 Markdown","en":"Export saved text as Markdown"}
 {"key":"导出文字归档","en":"Export text archive"}
 {"key":"导出示例 ZIP","en":"Export example ZIP"}
 {"key":"导航协议超时；停止发送，请确认已刷TNV1固件并用实体键退出旧画面。","en":"Navigation protocol timed out; stopped sending. Confirm TNV1 is installed and exit the old screen with the physical button."}
@@ -1333,7 +1331,6 @@
 {"key":"封装后的蓝牙数据包超过限制","en":"Wrapped Bluetooth packet exceeds the limit"}
 {"key":"将新增/更新本测试卡并置顶，其余卡片按原序后移。仅演示数值，不读取账户和电脑。旧固件不支持该原生排版。","en":"Adds or updates this test card and moves it to the top; other cards move down in their original order. Demo values only; does not read accounts or computers. Older firmware does not support this native layout."}
 {"key":"将通过官方待办流程尝试新增一条随机编号测试项，不动其他待办。即使超时也不自动重发。","en":"The RayNeo app to-do flow will attempt to add a randomly numbered test item without changing other to-dos. It will not automatically resend, even if it times out."}
-{"key":"尚无扩展保存的最终文字。先在研究菜单开启旁路保存，再使用官方全天智记；旧历史还不能自动导出。","en":"No final text has been saved by the extension yet. Enable parallel saving in the Research menu, then use All-day Lifelog in the RayNeo app. Older history cannot be exported automatically yet."}
 {"key":"尚无查询","en":"No query yet"}
 {"key":"尚未停止","en":"Not stopped yet"}
 {"key":"尚未初始化","en":"Not initialized yet"}
@@ -1365,10 +1362,7 @@
 {"key":"左滑移除不需要的手机草稿，不影响眼镜上的卡片。","en":"Swipe left to remove phone drafts you no longer need. Glasses cards are not affected."}
 {"key":"已临时恢复官方底栏（重启恢复扩展）","en":"RayNeo app tab bar temporarily restored (extension returns after restart)"}
 {"key":"已保存文字","en":"Saved text"}
-{"key":"已保存文字 · 历史全文/原音频仍待接通","en":"Saved text · Full history / original audio not available yet"}
-{"key":"已保存智记文字","en":"Saved Lifelog text"}
 {"key":"已保存独立日志副本；原件未删，本模块未上传。压缩格式待Mac核验","en":"Saved a separate log copy; original not deleted and this module did not upload it. Compression format awaits verification on a Mac."}
-{"key":"已保存音频副本","en":"Saved audio copies"}
 {"key":"已关闭画面","en":"View closed"}
 {"key":"已到","en":"Received"}
 {"key":"已刷 TCE1，发送此版","en":"TCE1 flashed; send this version"}
@@ -1439,7 +1433,6 @@
 {"key":"开发者仪表盘 · TDC1","en":"Developer Dashboard · TDC1"}
 {"key":"开发者诊断","en":"Developer diagnostics"}
 {"key":"开启 15 分钟只下载验收","en":"Enable 15-minute download-only check"}
-{"key":"开启保存后使用一次官方全天智记，停止后刷新。","en":"Use All-day Lifelog in the RayNeo app once after enabling saving, then stop it and refresh."}
 {"key":"开启后，自有模型可把必要检索词发给 TinyFish，将搜索摘要交回模型。官方 ASR 不变。不适合检索敏感信息。Key 仅存本机钥匙串；留空保留已有 Key。","en":"When enabled, the custom model may send necessary search terms to TinyFish and receive search summaries. RayNeo app ASR is unchanged. Not suitable for sensitive searches. The API key is stored only in this device's Keychain; leave blank to retain the existing key."}
 {"key":"开启本机音频保存","en":"Enable local audio saving"}
 {"key":"开启过采集后，会自动保存采样或失败原因。","en":"After capture is enabled, samples or the failure reason are saved automatically."}
@@ -1457,23 +1450,18 @@
 {"key":"当前区域路网暂缺 · 保留已有道路","en":"Road data temporarily unavailable here · Keeping existing roads"}
 {"key":"当前回答方式","en":"Current answer mode"}
 {"key":"当前安装包缺少此功能，请检查完整构建。","en":"This feature is missing from this build. Check the complete build."}
-{"key":"当前官方版本或音频接口尚未就绪","en":"Current RayNeo app version or audio interface is not ready yet"}
 {"key":"当前操作尚未完成，请等待。","en":"Current operation is not finished; please wait."}
 {"key":"当前服务没有可用的自有 Key，未发送文字。","en":"No custom API key is available for this service; no text was sent."}
-{"key":"当前未运行全天智记","en":"All-day Lifelog is not currently running"}
 {"key":"当前版本停止入口未通过校验，未启用","en":"Stop entry point for this version has not passed validation; not enabled"}
 {"key":"当前状态 · COMPONENTS 01","en":"Current status · COMPONENTS 01"}
 {"key":"当前状态 · log-local-v3","en":"Current status · log-local-v3"}
 {"key":"当前系统提示词","en":"Current system prompt"}
-{"key":"当前详情的全量转写读取尚未接通。可先导入已有完整 TXT/MD 文件生成 Markdown；不会把屏幕上可见的几段当作全文。","en":"Full transcript access for the current recording is not connected yet. You can import an existing complete TXT/MD file to create Markdown; visible excerpts are not treated as the full transcript."}
 {"key":"当前语音模型 Tools","en":"Current voice model tools"}
 {"key":"当前采集状态","en":"Current capture status"}
 {"key":"录音与分享","en":"Recording and sharing"}
 {"key":"录音与整理","en":"Recording and summaries"}
 {"key":"录音与文件分享","en":"Recording and file sharing"}
 {"key":"录音与文字","en":"Recording and text"}
-{"key":"录音与文本分享","en":"Recording and text sharing"}
-{"key":"录音与文本导出","en":"Recording and text export"}
 {"key":"录音与智记","en":"Recording and Lifelog"}
 {"key":"录音整理.md","en":"Recording summary.md"}
 {"key":"录音转写","en":"Recording transcript"}
@@ -1529,7 +1517,6 @@
 {"key":"授权有效期必须在 0 至 900 秒之间。","en":"Authorization lifetime must be greater than 0 and at most 900 seconds."}
 {"key":"授权：%@ · 已开始：%@\n清单匹配：%@ · 已核对分片 %@\n%@ · 固件查询 %@\nHTTP自检：%@\n%@\n%@","en":"Authorized: %@ · Started: %@\nManifest match: %@ · Chunks checked: %@\n%@ · Firmware query %@\nHTTP self-check: %@\n%@\n%@"}
 {"key":"接入你的 Server","en":"Connect your server"}
-{"key":"接口不可用","en":"Interface unavailable"}
 {"key":"接口与密钥","en":"API and keys"}
 {"key":"接收与显示状态","en":"Reception and display status"}
 {"key":"接收包数","en":"Received packets"}
@@ -1580,13 +1567,11 @@
 {"key":"文字","en":"Text"}
 {"key":"文字7392 → 排版8642 → 单卡卸载；需镜片验收","en":"Text 7392 → layout 8642 → uninstall one card; glasses display validation required"}
 {"key":"文字为空、过长或含控制字符","en":"Text is empty, too long, or contains control characters"}
-{"key":"文字仅含扩展明确开启后保存的最终文字；官方历史全文仍待接通。音频使用官方本机保存接口，需先明确开启，仅覆盖之后的智记，不代表历史全量。","en":"Text includes only final text saved by the extension after explicitly enabling saving; full RayNeo app history is not available yet. Audio uses the RayNeo app local saving interface and requires explicit enabling; it includes only Lifelog audio received afterward, not the full history."}
 {"key":"文字便笺","en":"Text note"}
 {"key":"文字分段或模型配置无效，未继续发送。","en":"Text segment or model configuration is invalid; no further text was sent."}
 {"key":"文字可能裁切：%@。手机字体仅近似预览，请缩短文字或调整字号/区域。","en":"Text may be clipped: %@. Phone fonts provide only an approximate preview; shorten the text or adjust the font size or text area."}
 {"key":"文字太长，请缩短内容或缩小字号","en":"Text is too long. Shorten it or reduce the font size."}
 {"key":"文字提交失败","en":"Text submission failed"}
-{"key":"文字整理","en":"Text summary"}
 {"key":"文字样式或区域无效","en":"Invalid text style or area"}
 {"key":"断开","en":"Disconnect"}
 {"key":"断开后端配置","en":"Disconnect backend"}
@@ -1596,7 +1581,6 @@
 {"key":"新建卡片","en":"New card"}
 {"key":"新文字","en":"New text"}
 {"key":"旁路保存最终文字","en":"Save final text separately"}
-{"key":"旁路文字只含开启后收到的全天智记。音频分享使用官方已准备的本机文件，不删原件。当前录音全文的自动 Markdown 导出尚未接通。","en":"Parallel text includes only All-day Lifelog received after saving was enabled. Audio sharing uses local files already prepared by the RayNeo app; originals are not deleted. Automatic Markdown export of the current recording transcript is not available yet."}
 {"key":"旋钮滚动选择，短按执行，长按退出。最多四个应用，只运行一个。","en":"Scroll the crown to select, short press to activate, long press to exit. Up to four apps; only one runs at a time."}
 {"key":"无","en":"None"}
 {"key":"无效","en":"Invalid"}
@@ -1620,7 +1604,6 @@
 {"key":"旧固件 · 网易云音乐","en":"Legacy firmware · NetEase Cloud Music"}
 {"key":"旧帧传输超时已丢弃；可选择较低分辨率，未堆积图片","en":"Old frame timed out and was discarded; choose a lower resolution if needed. Old images were not queued."}
 {"key":"明确开启保存后，查看与分享音频副本","en":"After explicitly enabling saving, view and share audio copies"}
-{"key":"明确开启后才保存，分享前先停止录制。","en":"Saving requires explicit enabling. Stop recording before sharing."}
 {"key":"是","en":"Yes"}
 {"key":"显示与遥控","en":"Display and remote control"}
 {"key":"显示兼容性","en":"Display compatibility"}
@@ -1633,8 +1616,6 @@
 {"key":"暂停专注","en":"Pause focus"}
 {"key":"暂无任务","en":"No tasks yet"}
 {"key":"暂无可分享文件","en":"No files to share yet"}
-{"key":"暂无已保存音频","en":"No saved audio yet"}
-{"key":"暂无已准备音频","en":"No prepared audio yet"}
 {"key":"暂无引用","en":"No citations yet"}
 {"key":"暂无本扩展保存的最终文字。请先开启旁路保存，再使用官方全天智记；旧历史记录暂未导入。","en":"No final text has been saved by this extension yet. Enable parallel saving first, then use All-day Lifelog in the RayNeo app. Older history has not been imported."}
 {"key":"暂无本次完整整理结果。取消、超时或截断不会生成成功文件。","en":"No complete summary is available for this request. Canceled, timed-out, or truncated results are not saved as completed summaries."}
@@ -1706,12 +1687,10 @@
 {"key":"本实验每次 App 启动仅提交一张。已有任务不自动重发；先确认结束并退出眼镜页面，再重启 App 做下一轮。","en":"This experiment allows at most one image submission per app launch. Existing tasks are not automatically resent; confirm they have ended and exit the glasses page before restarting the app for another run."}
 {"key":"本机升级来源已启动，仅返回“无更新”。已收到 %@ 次查询。\n同版本缓存及官方宿主尚待验收；编译门禁禁止提供实验包。没有发送到眼镜。","en":"Local update source is running and returns only \"No update\". Queries received: %@.\nSame-version cache and the RayNeo app host still await validation; the compile-time gate prevents serving experimental packages. Nothing was sent to glasses."}
 {"key":"本机升级来源组件已编译，当前包未启用实验路由。官方调度尚待验收。\n不覆盖官方缓存、不修改同版本升级开关、不向眼镜发送。","en":"Local update-source component is compiled, but experimental routing is not enabled in this build. RayNeo app dispatch still awaits validation.\nDoes not overwrite the RayNeo app cache, change the same-version update setting, or send anything to glasses."}
-{"key":"本机已准备的音频","en":"Prepared audio on this device"}
 {"key":"本机服务已启动，未替换监听器。","en":"Local service is running; listener was not replaced."}
 {"key":"本机服务未启动。","en":"Local service is not running."}
 {"key":"本机来源尚未启动，未开放下载。","en":"Local source has not started; downloads are disabled."}
 {"key":"本机来源端口暂不可用；会重试，未改用其他地址或远程服务。","en":"Local source port is temporarily unavailable; it will retry. No other address or remote service was used."}
-{"key":"本机独立副本 · AirDrop / 存储到文件","en":"Separate local copy · AirDrop / Save to Files"}
 {"key":"本机计时 · 返回或切后台不会重置\n不向眼镜发送，不提供手机后台提醒。","en":"Phone timer · Not reset when you go back or switch apps\nNot sent to glasses; no phone background reminders."}
 {"key":"本机音频 / TXT / Markdown · AirDrop与文件","en":"Local audio / TXT / Markdown · AirDrop and Files"}
 {"key":"本次会话的文件额度不足，未启动局部更新","en":"Not enough file quota for this session; partial update not started."}
@@ -1784,7 +1763,6 @@
 {"key":"正在请求相机和照片保存权限…","en":"Requesting camera and photo-saving permissions…"}
 {"key":"正在请求自动打开原生导航","en":"Requesting automatic launch of native navigation"}
 {"key":"正在读取…","en":"Reading…"}
-{"key":"正在读取本机文件…","en":"Reading local file…"}
 {"key":"正在读取眼镜布局…","en":"Reading glasses layout…"}
 {"key":"正在读取选中的图片（iCloud 图片可能需要下载）…","en":"Loading selected image (iCloud photos may need to download)…"}
 {"key":"正在采集 · 可返回使用其他功能","en":"Sampling · You can return to other features"}
@@ -1841,13 +1819,11 @@
 {"key":"用户确认镜片已退出；仍不是协议回执","en":"User confirmed the glasses have exited; still not a protocol acknowledgement"}
 {"key":"用户确认镜片已退出；非协议回执","en":"User confirmed the glasses have exited; not a protocol acknowledgement"}
 {"key":"用户结束本机字幕","en":"User ended on-device captions"}
-{"key":"用自有模型整理已保存文字","en":"Summarize saved text with a custom model"}
 {"key":"由你确认后安装到自己的 Agent","en":"Install in your own agent only after your confirmation"}
 {"key":"画布无效；本次未发送","en":"Canvas invalid; not sent"}
 {"key":"画面没有变化，未发送任何蓝牙数据","en":"Image unchanged; no Bluetooth data sent"}
 {"key":"界面语言","en":"Interface language"}
 {"key":"界面预览：未连接眼镜，未加载官方通信库","en":"UI preview: glasses not connected; RayNeo app communication library not loaded"}
-{"key":"留住这一刻","en":"Save this moment"}
 {"key":"番茄命令传输失败","en":"Focus timer command transmission failed"}
 {"key":"番茄命令提交失败；未确认眼镜状态","en":"Focus timer command submission failed; glasses status was not confirmed"}
 {"key":"番茄时钟","en":"Focus timer"}
@@ -1970,7 +1946,6 @@
 {"key":"等待眼镜保存布局…","en":"Waiting for glasses to save the layout…"}
 {"key":"等待眼镜回执超时；请确认已刷入 TFP1，勿重复开始","en":"Glasses acknowledgement timed out. Confirm TFP1 is installed; do not repeat the start command."}
 {"key":"等待眼镜首条采样","en":"Waiting for the first glasses sample"}
-{"key":"等待确认官方缓存文件与会话关联","en":"Waiting to verify the session linked to the RayNeo app cached file"}
 {"key":"精选 · 先试一试","en":"Featured · Try it"}
 {"key":"系统堆峰值","en":"System heap peak"}
 {"key":"系统堆用量","en":"System heap usage"}
@@ -2036,7 +2011,6 @@
 {"key":"计时将回到所选时长。","en":"The timer will return to the selected duration."}
 {"key":"让 Codex 查知识库","en":"Ask Codex to search the knowledge base"}
 {"key":"让好想法慢慢发生","en":"Let good ideas unfold"}
-{"key":"记下的片段","en":"Saved snippets"}
 {"key":"设备上下文改变 · 已结束","en":"Device context changed · Session ended"}
 {"key":"设备发生变化；测试停止，未绑定","en":"Device changed; test stopped and not bound"}
 {"key":"设备变化，未发送。","en":"Device changed; not sent."}
@@ -2066,8 +2040,6 @@
 {"key":"请先在官方眼镜软件版本页关闭自动更新；未读到明确关闭状态，不授予试刷权限。","en":"Turn off automatic updates on the RayNeo app glasses software version page first. Without a clear disabled status, test flashing is not authorized."}
 {"key":"请先在官方首页保持眼镜连接，再读取仪表盘基线","en":"Keep the glasses connected on the RayNeo app home page, then read the Dashboard baseline."}
 {"key":"请先在模型与对话里配置自定义模型地址、模型和 Key。无需重复填写。","en":"Set up a custom model URL, model, and API key in Models & Chat. You do not need to enter them again."}
-{"key":"请先在研究菜单配置有效的自有模型接口。","en":"Configure a valid custom model endpoint in the Research menu first."}
-{"key":"请先在研究菜单配置自有模型地址、模型和 Key。","en":"Configure a custom model URL, model, and API key in the Research menu first."}
 {"key":"请先用眼镜语音新增一条专用测试待办，再在两分钟内回此页测试。","en":"Use voice on the glasses to add a dedicated test to-do first, then return here within two minutes to test."}
 {"key":"请先确认眼镜已经安装 TCE1 配套固件。此页面不会刷机，也不能自动识别旧固件。","en":"Confirm the companion TCE1 firmware is installed on the glasses. This page does not flash firmware or automatically detect old firmware."}
 {"key":"请先等待当前操作结束。","en":"Wait for the current operation to finish first."}
@@ -2100,7 +2072,6 @@
 {"key":"读取原顺序","en":"Read original order"}
 {"key":"读取失败。请先把文件下载到本机后重试。","en":"Read failed. Download the file to this device first, then retry."}
 {"key":"读取安装结果","en":"Read installation result"}
-{"key":"读取官方状态","en":"Read RayNeo app status"}
 {"key":"读取当前卡片顺序","en":"Read current card order"}
 {"key":"读取当前状态","en":"Read current status"}
 {"key":"读取最终顺序","en":"Read final order"}
@@ -2117,7 +2088,6 @@
 {"key":"路网缓存已清理","en":"Road network cache cleared"}
 {"key":"身份不符或眼镜发生变化，未保存。请使用 phone 角色 Token。","en":"Identity mismatch or glasses changed; not saved. Use a phone-role token."}
 {"key":"转写整理","en":"Transcript summaries"}
-{"key":"转写文字 → 自有模型整理","en":"Transcript text → Custom model summary"}
 {"key":"转写文字整理","en":"Transcript summaries"}
 {"key":"输入 SID","en":"Enter SID"}
 {"key":"输入想查询的问题","en":"Enter your question"}
@@ -2226,9 +2196,7 @@
 {"key":"音乐包编码失败","en":"Music packet encoding failed"}
 {"key":"音乐播放器 · 演示","en":"Music player · Demo"}
 {"key":"音乐随行","en":"Music on the go"}
-{"key":"音频 AirDrop / 存储到文件 · TXT/MD 导入分享","en":"Audio: AirDrop / Save to Files · Import and share TXT/MD"}
 {"key":"音频、转写集中管理；分享只创建副本，不删除原件。","en":"Audio and transcripts in one place; sharing creates a copy and does not delete the original."}
-{"key":"音频保存与分享","en":"Audio saving and sharing"}
 {"key":"音频保存已开启。请用官方界面开启一次短智记，停止后回这里刷新。之前未保存的历史音频不会出现。","en":"Audio saving is on. Start a short All-day Lifelog session in the RayNeo app, stop it, then return here and refresh. Older audio that was not saved will not appear."}
 {"key":"预览回执拒绝或格式未知，不强制抢占","en":"Preview acknowledgement rejected or format unknown; will not force takeover."}
 {"key":"预览并发送到眼镜","en":"Preview and send to glasses"}
@@ -2619,7 +2587,6 @@
 {"key":"wirelog.delete.message","en":"Deletes every recorded log file on this phone.","zh":"删除这台手机上所有已记录的日志文件。","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.delete.running","en":"Stop recording first.","zh":"请先停止记录。","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.footer.files","en":"Files rotate at 20 MB and the folder is capped at 200 MB; the oldest go first. Use Export logs to share them. They are not included in iCloud or computer backups.","zh":"文件在 20 MB 时轮换，文件夹总量上限 200 MB，先删最旧的。请用“导出日志”分享。这些文件不会进入 iCloud 或电脑备份。","if":"TIO_WIRE_LOG"}
-{"key":"hub.group.more","en":"More","zh":"更多"}
 {"key":"hub.group.start","en":"Start","zh":"开始"}
 {"key":"hub.group.firmware","en":"Firmware","zh":"固件"}
 {"key":"hub.group.onGlasses","en":"On the glasses","zh":"眼镜上"}

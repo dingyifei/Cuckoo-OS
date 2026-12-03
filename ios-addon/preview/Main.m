@@ -109,6 +109,7 @@ extern UIViewController *TIOPreviewKitController(NSString *name);
 extern NSDictionary *TIOPreviewKitSettleFacts(void);
 extern NSArray<NSString *> *TIOGlassesLockPreviewSent(void);
 extern BOOL TIOPreviewOpenHub(UINavigationController *hub,NSString *key);
+extern UIViewController *TIOPreviewRecordingsController(NSString *fixture);
 extern void TIOPreviewStartTrip(void);
 extern void TIOPreviewHomeTabBar(UIWindow *window,NSArray<NSString *> *names,NSInteger minutes);
 
@@ -178,9 +179,10 @@ static BOOL HasAnyPrefix(NSString *identifier,NSArray<NSString *> *prefixes) {
     return NO;
 }
 static NSDictionary *KitRowFacts(UITableViewCell *cell) {
+    // rec-: the Recordings page's rows, built from the same helpers.
     NSString *identifier=cell.accessibilityIdentifier;
     BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-"]);
-    if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-"]) && !(helper && cell.accessibilityElements.count)) return @{};
+    if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-"]) && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
     return @{@"axLabel":[element accessibilityLabel]?:@"",@"axValue":[element accessibilityValue]?:@"",
@@ -198,7 +200,7 @@ static NSArray *KitFacts(UIViewController *controller) {
     Visit(controller.view,^(UIView *view){
         NSString *identifier=view.accessibilityIdentifier;
         BOOL layoutLine=[identifier isEqual:@"layout-save"]||[identifier isEqual:@"layout-retry"];
-        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
+        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
         CGRect frame=[view convertRect:view.bounds toView:nil];
         NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
             @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
@@ -209,7 +211,15 @@ static NSArray *KitFacts(UIViewController *controller) {
             fact[@"text"]=field.isSecureTextEntry?@"":field.text?:@"";fact[@"secure"]=@(field.isSecureTextEntry);
             fact[@"placeholder"]=field.attributedPlaceholder.string?:field.placeholder?:@"";
         } else if ([view isKindOfClass:UITextView.class]) fact[@"text"]=((UITextView *)view).text?:@"";
-        else if ([identifier hasPrefix:@"camera-"] && [view isKindOfClass:UILabel.class]) fact[@"text"]=((UILabel *)view).text?:@"";
+        // What a plain label or button shows: UIKit gives them their spoken words only while an assistive technology runs.
+        else if ([view isKindOfClass:UILabel.class]) fact[@"text"]=((UILabel *)view).text?:@"";
+        else if ([view isKindOfClass:UIButton.class]) fact[@"text"]=((UIButton *)view).configuration.title?:[(UIButton *)view titleForState:UIControlStateNormal]?:@"";
+        else if ([view isKindOfClass:UISegmentedControl.class]) {
+            // A page's segments: their titles and the one shown (hidden behind a menu at accessibility sizes).
+            UISegmentedControl *control=(UISegmentedControl *)view;NSMutableArray *titles=[NSMutableArray array];
+            for (NSInteger i=0;i<control.numberOfSegments;i++) [titles addObject:[control titleForSegmentAtIndex:i]?:@""];
+            fact[@"segments"]=titles;fact[@"selected"]=@(control.selectedSegmentIndex);
+        }
         [facts addObject:fact];
     });
     for (UIBarButtonItem *item in controller.navigationItem.rightBarButtonItems)
@@ -477,6 +487,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
         UIViewController *presented=nil;
         UINavigationController *navigation=nil;
         UIViewController *captionsPage=nil; // pushed from the hub after it is on screen
+        UIViewController *recordingsPage=nil; // the same
         if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||running||[screen isEqual:@"voice"]||pushScreen||pageScreen||cameraScreen)) {
             if (wizard) TIOOTAWizardUseFixture(fixture?:@"ready-authorize");
             // --ota-package-late: the package check runs, then fails before the wizard's next tick, with the same rows open.
@@ -511,6 +522,13 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             // Pushed from the real hub, as production does, so the hub's navigation delegate styles it (its large title stays).
             captionsPage=TIOPreviewCaptionsController(Argument(@"--captions-fixture")?:@"listening");
             UIViewController *hub=captionsPage?TIOCreateTurboPreview():nil;
+            if ([hub isKindOfClass:UINavigationController.class]) navigation=(UINavigationController *)hub;
+            presented=navigation;
+        } else if ([screen hasPrefix:@"recordings-"]) {
+            // The Recordings page on one segment with canned lists (PreviewFixtures.m): recordings-text, recordings-lifelog,
+            // recordings-files, recordings-lifelog-files, recordings-lifelog-busy. Pushed from the real hub as the Recordings tile pushes it.
+            recordingsPage=TIOPreviewRecordingsController([screen substringFromIndex:11]);
+            UIViewController *hub=recordingsPage?TIOCreateTurboPreview():nil;
             if ([hub isKindOfClass:UINavigationController.class]) navigation=(UINavigationController *)hub;
             presented=navigation;
         } else if ([screen isEqual:@"ota"]) {
@@ -582,6 +600,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                 });
             } else if (captionsPage) {
                 [navigation pushViewController:captionsPage animated:NO];
+            } else if (recordingsPage) {
+                [navigation pushViewController:recordingsPage animated:NO];
             } else if ([screen isEqual:@"tray"]) {
                 BOOL zh=[TIOUILanguage() isEqual:TIOLangChinese];
                 TIOPreviewHomeTabBar(self.window,zh?@[@"RayNeo",@"眼镜",@"记忆",@"发现"]:@[@"RayNeo",@"Glasses",@"Memory",@"Discover"],[Argument(@"--trip-minutes")?:@"11" integerValue]);

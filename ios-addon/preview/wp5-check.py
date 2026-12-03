@@ -18,21 +18,21 @@ STEP_ONE_VIEWS = {
     'step1-passed': ('ready-download', True),
     'step1-package-late': ('ready-download', False),   # --ota-package-late: the package check runs, then fails
 }
-# The Turbo pages: Home (hub), Glasses, Settings, Developer and the Lifelog page under Home.
-PAGES = ('hub', 'glasses', 'settings', 'developer', 'lifelog')
+# The Turbo pages: Home (hub), Glasses, Settings and Developer. Recordings, Transcript cleanup and Lifelog are one page
+# behind Home's Recordings tile, not a Turbo page.
+PAGES = ('hub', 'glasses', 'settings', 'developer')
 STEMS = PAGES + tuple(f'ota-{name}' for name in FIXTURES + tuple(STEP_ONE_VIEWS))
-# Each page's group titles in order; Home's tiles sit above its table, and untitled groups are ''.
+# Each page's group titles in order; Home's tiles sit above its table and Home has no group, and untitled groups are ''.
 GROUPS = {
-    'hub': (['More'], ['更多']),
+    'hub': ([], []),
     'glasses': (['Firmware', 'On the glasses', 'Protect'], ['固件', '眼镜上', '保护']),
     'settings': (['Assistant', 'Voice', 'Privacy and data', 'App', ''], ['助手', '语音', '隐私与数据', '应用', '']),
     'developer': (['Logs', 'Status', 'Tests', 'Labs', 'Tools'], ['日志', '状态', '测试', '实验室', '工具']),
-    'lifelog': ([''], ['']),
 }
-# Rows a page must have: the one language setting shows in Settings and, as the glasses' language, on Glasses.
-REQUIRED = {'hub': {'hub-summary', 'hub-lifelog'}, 'glasses': {'hub-experimentalOTA', 'hub-glassesLanguage', 'hub-glassesLock'},
-            'settings': {'hub-language', 'hub-mode', 'hub-developer', 'hub-about'}, 'developer': {'hub-featureCodes', 'hub-status'},
-            'lifelog': {'hub-lifelogText', 'hub-lifelogAudio'}}
+# Rows a page must have: the one language setting shows in Settings and, as the glasses' language, on Glasses. Home has
+# no rows (its tiles are not table rows); the group check above pins that.
+REQUIRED = {'hub': set(), 'glasses': {'hub-experimentalOTA', 'hub-glassesLanguage', 'hub-glassesLock'},
+            'settings': {'hub-language', 'hub-mode', 'hub-developer', 'hub-about'}, 'developer': {'hub-featureCodes', 'hub-status'}}
 EXPECTED_OTA = {
     'missing-key': (1, False),
     'auto-on': (1, False),
@@ -115,6 +115,12 @@ def has_cjk(value):
     return any(0x4E00 <= ord(char) <= 0x9FFF for char in str(value))
 
 
+def home_labels(report):
+    """What VoiceOver reads on Home's status card, tiles and gear (their hub- ids in the report's kit facts)."""
+    return [str(fact.get('label', '')) for fact in report.get('kit', [])
+            if isinstance(fact, dict) and str(fact.get('id', '')).startswith('hub-')]
+
+
 def check(out):
     failures = []
     reports = {}
@@ -164,11 +170,16 @@ def check(out):
                         for field in ('title', 'status')]
             strings += [button.get('title', '') for button in buttons]
             strings += [step.get('label', '') for step in report.get('steps', []) if isinstance(step, dict)]
+            strings += home_labels(report) if name.startswith('hub-') else []
             if any(has_cjk(value) for value in strings):
                 failures.append(f'{name}: CJK in English UI text')
         else:
             titles = [section.get('title', '') for section in sections if isinstance(section, dict)]
-            if not any(titles) and not name.startswith('lifelog-'):
+            if name.startswith('hub-'):
+                # Home has no groups: its words are the status card's and the tiles'.
+                if not any(has_cjk(label) for label in home_labels(report)):
+                    failures.append(f'{name}: no Chinese on the status card or the tiles')
+            elif not any(titles):
                 failures.append(f'{name}: no non-empty section title')
             if any(title and not has_cjk(title) for title in titles):
                 failures.append(f'{name}: section title lacks CJK')

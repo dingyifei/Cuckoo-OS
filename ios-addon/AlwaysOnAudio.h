@@ -10,5 +10,4 @@ FOUNDATION_EXPORT NSURL * _Nullable TIOAOAudioCopy(NSURL *home,NSURL *source,NSE
 // Ogg/Opus only. The same stable copy and Ogg structure check as TIOAOAudioCopy, but the copy keeps the official bytes
 // (no granule rewrite). *granules is "official-legacy-20ms" or "toc-correct". Clench Lab research copies use it.
 FOUNDATION_EXPORT NSURL * _Nullable TIOAOAudioCopyVerbatim(NSURL *home,NSURL *source,NSString * _Nullable * _Nullable granules,NSError **error);
-FOUNDATION_EXPORT void TIOInstallAlwaysOnAudioMenu(void);
 NS_ASSUME_NONNULL_END

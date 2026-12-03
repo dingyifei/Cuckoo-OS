@@ -233,14 +233,11 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   FirmwareExport.m \
   FirmwareExportUI.m \
   DownloadOnlySafety.m \
-  RecordingExportsMenu.m \
   RecordingText.m \
   RecordingTextUI.m \
-  RecordingTextMenu.m \
   AlwaysOnAudioFiles.m \
   AlwaysOnOgg.m \
   AlwaysOnAudioNative.m \
-  AlwaysOnAudioUI.m \
   TDPhoneStore.m \
   TDPhoneRun.m \
   TDPhoneUI.m \

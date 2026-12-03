@@ -9,6 +9,7 @@
 #import "TIOLanguage.h"
 #import "TIOKit.h"
 #import "ResearchUI.h"
+#import "RecordingsUI.h"
 
 #if TIO_UI_PREVIEW
 // Canned data only: WP5 supplies UI injection. These fixtures never open grants.
@@ -351,6 +352,34 @@ static UIViewController *KitFormPage(void) {
     // The endpoint was edited to an http:// address: its error line shows and Save stays off.
     [form.model setText:@"http://example.com/v1/chat/completions" forKey:@"endpoint"];
     return form;
+}
+
+// ---- Recordings: the real page on one segment, with canned lists instead of the files in this sandbox ----
+// text and lifelog: the Text and Lifelog segments as the preview has them (nothing saved, no RayNeo Lifelog controller);
+// files: two prepared audio files; lifelog-files: audio saving on, Lifelog not running, two saved copies; lifelog-busy:
+// Lifelog shown while an audio copy is still being made (the page busy, its saved list not read yet). Nothing is
+// written to disk and nothing is shared: the rows point at no file.
+UIViewController *TIOPreviewRecordingsController(NSString *fixture) {
+    NSDictionary *segments=@{@"text":@1,@"lifelog":@2,@"files":@0,@"lifelog-files":@2,@"lifelog-busy":@2};
+    if (!segments[fixture]) return nil;
+    UIViewController *page=TIORecordingsController();[page setValue:segments[fixture] forKey:@"segment"];
+    if ([fixture isEqual:@"lifelog-busy"]) [page setValue:@YES forKey:@"busy"];
+    NSDate *(^at)(NSInteger)=^NSDate *(NSInteger minute){
+        NSDateComponents *c=[NSDateComponents new];c.year=2026;c.month=12;c.day=3;c.hour=9;c.minute=minute;
+        return [NSCalendar.currentCalendar dateFromComponents:c];
+    };
+    NSArray *audio=@[], *saved=@[];
+    if ([fixture isEqual:@"files"]) audio=@[
+        @{@"url":[NSURL fileURLWithPath:@"/preview/team-sync.m4a"],@"name":KitWord(@"Team sync.m4a",@"周会.m4a"),@"date":at(41),@"bytes":@4718592},
+        @{@"url":[NSURL fileURLWithPath:@"/preview/interview.mp3"],@"name":KitWord(@"Interview with Dana.mp3",@"采访记录.mp3"),@"date":at(5),@"bytes":@12058624}];
+    if ([fixture isEqual:@"lifelog-files"]) saved=@[
+        @{@"url":[NSURL fileURLWithPath:@"/preview/realtime_0001.opus"],@"name":@"realtime_0001.opus",@"kind":TIOText(@"实时音频"),@"date":at(38),@"bytes":@1153434},
+        @{@"url":[NSURL fileURLWithPath:@"/preview/cached_0001.pcm"],@"name":@"cached_0001.pcm",@"kind":TIOText(@"缓存音频"),@"date":at(37),@"bytes":@3840000}];
+    NSDictionary *status=[fixture hasPrefix:@"lifelog-"]?@{@"dumpEnabled":@YES,@"alwaysOnRunning":@NO,@"realtimePackets":@120,@"cachedPackets":@8}:nil;
+    [page setValue:^NSArray *{return audio;} forKey:@"audioFiles"];
+    [page setValue:^NSArray *{return saved;} forKey:@"savedFiles"];
+    [page setValue:^NSDictionary *{return status;} forKey:@"lifelogStatus"];
+    return page;
 }
 
 // name: home, settings, choice or form. Returns the Turbo hub with the page on top of the stack it is reached through.

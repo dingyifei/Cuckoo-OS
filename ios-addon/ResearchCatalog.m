@@ -27,11 +27,6 @@ static const TIOHubRowDefinition Rows[] = {
     {@"music", @"music.note", 2, @"", TIOHubGroupTiles, @"TMU1"},
     {@"localTranslation", @"character.bubble", 2, @"", TIOHubGroupTiles, @""},
     {@"recordings", @"waveform.circle", 2, @"", TIOHubGroupTiles, @""},
-    // Until the Recordings page takes them in.
-    {@"summary", @"text.badge.star", 2, @"", TIOHubGroupMore, @""},
-    {@"lifelog", @"doc.text", 2, @"", TIOHubGroupMore, @""},
-    {@"lifelogText", @"doc.text", 2, @"lifelog", TIOHubGroupLifelog, @""},
-    {@"lifelogAudio", @"waveform.circle", 2, @"lifelog", TIOHubGroupLifelog, @""},
 
     // Glasses: the device, its state and everything stored on it.
     {@"experimentalOTA", @"arrow.down.circle", 0, @"glasses", TIOHubGroupFirmware, @""},
@@ -159,7 +154,6 @@ NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile) {
 
 NSString *TIOHubGroupTitle(TIOHubGroup group) {
     switch (group) {
-        case TIOHubGroupMore: return TIOText(@"hub.group.more");
         case TIOHubGroupFirmware: return TIOText(@"hub.group.firmware");
         case TIOHubGroupOnGlasses: return TIOText(@"hub.group.onGlasses");
         case TIOHubGroupProtect: return TIOText(@"hub.group.protect");
@@ -172,7 +166,7 @@ NSString *TIOHubGroupTitle(TIOHubGroup group) {
         case TIOHubGroupTests: return TIOText(@"hub.group.tests");
         case TIOHubGroupLabs: return TIOText(@"hub.group.labs");
         case TIOHubGroupTools: return TIOText(@"hub.group.tools");
-        case TIOHubGroupTiles: case TIOHubGroupLifelog: case TIOHubGroupAbout: case TIOHubGroupList: return @"";
+        case TIOHubGroupTiles: case TIOHubGroupAbout: case TIOHubGroupList: return @"";
     }
     return @"";
 }

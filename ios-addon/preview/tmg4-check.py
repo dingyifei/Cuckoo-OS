@@ -35,10 +35,11 @@ BATTERY_LIMIT=('battery-limit',)   # C30: TMG20 glasses holding both sides at th
 # The shared building blocks of the new phone structure (TIOKit.h) on canned data (PreviewFixtures.m, TIOPreviewKitController).
 KIT_SCREENS=('kit-home','kit-settings','kit-choice','kit-form')
 # The Turbo pages (Addon.m TIOPanel on ResearchCatalog.m) as the preview builds them (MapKit, image lab and display phone on;
-# no Apple AI, no wire log): screen -> [(English group title, Chinese group title, row ids)]. Home's tiles are in its header.
+# no Apple AI, no wire log): screen -> [(English group title, Chinese group title, row ids)]. Home's tiles are in its header,
+# and Home has no group under them: Transcript cleanup and Lifelog are on the Recordings page.
 HUB_PAGES={
- 'hub':[('More','更多',['summary','lifelog'])],
- 'hub-running':[('More','更多',['summary','lifelog'])],   # Home during a trip and a focus timer (PreviewFixtures.m TIOPreviewStartTrip)
+ 'hub':[],
+ 'hub-running':[],   # Home during a trip and a focus timer (PreviewFixtures.m TIOPreviewStartTrip)
  'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','glassesLanguage']),
             ('Protect','保护',['glassesLock','glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','thinking','search','knowledge','aboutMe']),('Voice','语音',['tts','ttsSpeed','exit']),
@@ -63,6 +64,17 @@ LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread',
 LAYOUT_SCREENS=('layout','layout-tmg7','layout-failed','layout-unread')+KNOB_STEP_SCREENS
 SEGMENTS={'en':['Carousel','2 rows','3 rows'],'zh-Hans':['轮播','两排','三排']}
 PANELS={'nav':'TIOMapKitNavigationPanel','nav-active':'TIOMapKitNavigationPanel','captions':'TIOAppleCaptionPanel'}
+# The Recordings page (RecordingExportsUI.m): screen -> (segment shown, canned files). push-recordings opens it from Home as
+# its tile does (no files in the preview); the others push it with PreviewFixtures.m's canned lists. 'busy': Lifelog shown
+# while an audio copy is still being made, its saved list not read yet.
+RECORDINGS_SCREENS={'push-recordings':(0,False),'recordings-text':(1,False),'recordings-lifelog':(2,False),'recordings-files':(0,True),'recordings-lifelog-files':(2,True),
+                    'recordings-lifelog-busy':(2,'busy')}
+REC_WORDS={'en':{'title':'Recordings','segments':['Audio','Text','Lifelog'],'noAudio':'No audio yet','text':'Import a transcript','import':'Import TXT or MD',
+                 'groups':['Text','Audio'],'saved':'Saved audio','savedText':'Saved text','save':'Save audio','unavailable':'Not on this version',
+                 'stopped':'Lifelog is not running','noSaved':'No saved audio','files':['Team sync.m4a','Interview with Dana.mp3'],'copy':'copy'},
+           'zh-Hans':{'title':'录音','segments':['音频','文字','全天智记'],'noAudio':'还没有音频','text':'导入转写文字','import':'导入 TXT 或 MD',
+                 'groups':['文字','音频'],'saved':'已保存音频','savedText':'已保存文字','save':'保存音频','unavailable':'此版本不可用',
+                 'stopped':'全天智记未运行','noSaved':'没有已保存的音频','files':['周会.m4a','采访记录.mp3'],'copy':'副本'}}
 
 def han(s):return any('㐀'<=c<='鿿' for c in s)
 def matrix():
@@ -401,7 +413,9 @@ def check_hub(screen,report,lang,stem,size):
     footers=[s['footer'] for s in sections];labs=[i for i,g in enumerate(expected) if g[0]=='Labs']
     assert all(f=='' for i,f in enumerate(footers) if i not in labs) and all(footers[i].strip() for i in labs),'footers'+tag+': '+str(footers)
     rows=[r for s in sections for r in s['rows']];limit=20 if zh else 40
-    text=' '.join([report['screen']]+[s['title']+' '+s['footer'] for s in sections]+[str(r.get(k) or '') for r in rows for k in ('axLabel','axValue')])
+    # The card's, tiles' and gear's words count too: Home has no group under its tiles.
+    text=' '.join([report['screen']]+[s['title']+' '+s['footer'] for s in sections]+[str(r.get(k) or '') for r in rows for k in ('axLabel','axValue')]
+                  +[str(f.get('label') or '') for f in report['kit'] if f['id'].startswith('hub-')])
     assert not re.search(r'\bhub\.[a-z]',text),'untranslated key'+tag
     assert (han(text) if zh else not han(text)),'page language'+tag
     if screen!='developer':assert not re.search(r'[A-Z]{2,}[0-9]',text),'an internal code outside the Developer page'+tag
@@ -487,6 +501,52 @@ def check_camera(screen,report,lang,stem):
     if state=='idle':assert primary['label']==w['start'] and primary['enabled'] and stop['hidden'],'Start camera alone'+tag+': '+primary['label']
     elif state=='running':assert primary['label']==w['take'] and primary['enabled'] and not stop['hidden'] and stop['label']==w['stop'] and stop['enabled'] and stop['frame'][3]>=44,'Take photo with Stop'+tag
     else:assert w['again'] in primary['label'] and not primary['enabled'] and stop['hidden'],'the restart countdown'+tag+': '+primary['label']
+def check_recordings(screen,report,lang,stem,size):
+    """One page, three segments: the segment shown, its list as rows (one VoiceOver element each, title then detail) or the
+    empty state that says what to do, Text's Import action, and Lifelog's saved text, audio switch and saved copies."""
+    segment,files=RECORDINGS_SCREENS[screen];w=REC_WORDS[lang];tag=' in '+str(stem);zh=lang=='zh-Hans'
+    assert report['controllerClass']=='TIORecordingsPanel','not the Recordings page'+tag+': '+report['controllerClass']
+    assert report['screen']==w['title'],'title'+tag+': '+report['screen']
+    facts={};[facts.setdefault(f['id'],f) for f in report['kit']]
+    seg=facts.get('rec-segments');assert seg and seg['segments']==w['segments'] and seg['selected']==segment,'segments'+tag+': '+str(seg)
+    sections=report['sections'];rows={r['id']:r for s in sections for r in s['rows']}
+    text=' '.join([report['screen']]+[s['title']+' '+s['footer'] for s in sections]+[str(r.get(k) or '') for r in rows.values() for k in ('axLabel','axValue')]
+                  +[str(f.get(k) or '') for f in report['kit'] for k in ('label','text')]+[' '.join(f.get('segments',[])) for f in report['kit']])
+    assert not re.search(r'\brecordings\.[a-z]',text),'untranslated key'+tag
+    assert (han(text) if zh else not han(text)),'page language'+tag
+    assert not re.search(r'[A-Z]{2,}[0-9]',text),'an internal code'+tag
+    assert all(r['axLabel'].strip() for r in rows.values()),'a row without its VoiceOver label'+tag
+    # The empty state's title, sentence and button are plain UIKit views: the report has the text they show.
+    title,detail,action=facts.get('rec-empty-title'),facts.get('rec-empty-detail'),facts.get('rec-empty-action')
+    empty=None if title is None else title['text']
+    assert empty is None or (detail and detail['text'].strip() and not title['hidden'] and not detail['hidden']),'an empty state says what to do'+tag
+    if segment==0 and files:
+        assert [s['title'] for s in sections]==[''] and list(rows)==['rec-audio-0','rec-audio-1'],'audio rows'+tag+': '+str(list(rows))
+        for r,name in zip(rows.values(),w['files']):
+            assert r['axLabel'].startswith(name+(', ')) and '12-03' in r['axLabel'] and r['accessory']==1 and r['axButton']==1 and not r['axValue'],'audio row'+tag+': '+r['axLabel']
+        assert w['copy'] in sections[0]['footer'] and empty is None,'the footer says a copy is shared; no empty state'+tag
+    elif segment==0:
+        assert not sections and empty==w['noAudio'] and action is None,'no audio: the empty state, no button'+tag+': '+str(empty)
+    elif segment==1:
+        assert not sections and empty==w['text'],'Text: the empty state'+tag+': '+str(empty)
+        assert action and action['text']==w['import'] and action['enabled'] and action['frame'][3]>=44 and not action['hidden'],'Text: the Import button'+tag
+    else:
+        assert [s['title'] for s in sections]==w['groups']+([w['saved']] if files is True else []),'Lifelog groups'+tag+': '+str([s['title'] for s in sections])
+        saved=rows['rec-lifelog-text'];assert saved['axLabel']==w['savedText'] and saved['accessory']==1 and saved['axButton']==1,'saved text row'+tag
+        save=rows['rec-lifelog-save']
+        if files=='busy':
+            # The Lifelog state is read even while the page is busy: the switch shows it, never "Not on this version";
+            # the saved list is not read yet, so neither its rows nor its empty state show.
+            assert save['switchOn'] is True and save['axValue']!=w['unavailable'] and save['axLabel'].startswith(w['save']+(', ')) and w['stopped'] in save['axLabel'],'busy: the audio switch'+tag+': '+save['axLabel']+' / '+save['axValue']
+            assert not any(k.startswith('rec-saved-') for k in rows) and empty is None,'busy: no saved list yet'+tag
+        elif files:
+            # While an assistive technology runs on the simulator UIKit gives the switch its own value "1".
+            assert save['switchOn'] is True and save['axButton']==1 and save['axLabel'].startswith(w['save']+(', ')) and w['stopped'] in save['axLabel'] and '120' in save['axLabel'],'audio switch'+tag+': '+save['axLabel']
+            assert [k for k in rows if k.startswith('rec-saved-')]==['rec-saved-0','rec-saved-1'] and 'opus' in rows['rec-saved-0']['axLabel'] and 'pcm' in rows['rec-saved-1']['axLabel'],'saved copies'+tag
+            assert sections[1]['footer'].strip() and empty is None,'the switch footer; no empty state'+tag
+        else:
+            assert save['enabled'] is False and save['axDimmed']==1 and save['axValue']==w['unavailable'] and save['switchOn'] is None,'no Lifelog controller: the row says why'+tag+': '+save['axValue']
+            assert not sections[1]['footer'] and empty==w['noSaved'] and action is None,'no saved audio: the empty state'+tag+': '+str(empty)
 def check_panel(screen,report,stem):
     assert report['controllerClass']==PANELS[screen],'not the real panel in '+str(stem)+': '+report['controllerClass']
     if screen in ('nav','nav-active'):
@@ -526,6 +586,7 @@ def check(root,screens):
             if screen in HUB_PAGES:check_hub(screen,report,lang,stem,size)
             if screen=='tray':check_tray(screen,report,lang,stem)
             if screen in CAMERA_SCREENS or screen=='camera-quality':check_camera(screen,report,lang,stem)
+            if screen in RECORDINGS_SCREENS:check_recordings(screen,report,lang,stem,size)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
         for lang in LANGS:

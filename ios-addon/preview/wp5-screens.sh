@@ -69,7 +69,7 @@ shoot() {
 fixtures=(unavailable missing-key auto-on ready-download download-open stale-version ready-authorize authorized installing failed full-directory)
 for lang in en zh; do
     shoot hub "$lang" --hub
-    for page in glasses settings developer lifelog; do
+    for page in glasses settings developer; do
         shoot "$page" "$lang" --hub --push "$page"
     done
     for fixture in "${fixtures[@]}"; do

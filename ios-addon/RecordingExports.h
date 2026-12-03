@@ -4,5 +4,4 @@ NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOPreparedAudioFiles(NSURL *home);
 FOUNDATION_EXPORT NSURL * _Nullable TIOAudioShareCopy(NSURL *home, NSURL *source, NSError **error);
 FOUNDATION_EXPORT NSURL * _Nullable TIOMarkdownShareFile(NSURL *home, NSString *title, NSString *text, NSError **error);
-FOUNDATION_EXPORT void TIOInstallRecordingExportMenu(void);
 NS_ASSUME_NONNULL_END
