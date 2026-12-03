@@ -136,6 +136,7 @@ C32 carries TMG21 and stock 1.0.6.11 only. Its pins are the `c32` entry of [rele
 | Phone build | C32: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
 | Packages | TMG21 ZIP `StrixOS-1.0.6.11-TurboIO-TMG21-CANDIDATE-NOT-APPROVED.zip`, 9,707,439 bytes, SHA-256 `bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30` (selected at every launch), and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
 | TMG21 `nuttx_ap.bin` | 8,521,160 bytes (TMG20 + 358,656), 1,078,840 below the 9,600,000-byte limit |
+| TMG21 build identity (status `build`) | `513d497d0f9f17279d869197ca9047943193af7afa2a3681b4e6c253b2dc0038`, 32 bytes at AP offset 0x7b98c6 |
 | C32 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,065,233 bytes, SHA-256 `4dc192c0839d6e83c83baa1cd45afbf58757d7c61e67255f7781f1a7129a5a02` |
 | C32 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,017,349 bytes, SHA-256 `f2082f9c654990646c28b2f80831c59e1139733a2b8a458fcd2648e76530b906` |
 | Build commit | `3d0b585` (both IPAs) |
@@ -165,7 +166,7 @@ The TMG21 AP against TMG20's in the emulator, in Chinese and in English, with th
 Not run yet. Install C32 over the app, then flash TMG21 from it as in [OTA.md](OTA.md) (TMG21 in place of TMG20; same steps, same wizard). Record on.
 
 1. **Boot and stability.** The glasses boot. The menu, a notification, subtitles (Live Captions) and the teleprompter open without a restart or hang. The teleprompter and notification cards were not reached in the emulator, so this is their first run.
-2. **Firmware and build first.** It shows TMG21. If it does, but no 20 px text is pixel text, the shim did not run (or stock's own pixel font failed at init, which skips it): take the way back, do not test further.
+2. **Firmware and build first.** Turbo › Developer › Glasses runtime, "Firmware and build", shows the TMG21 build identity from the table above (`513d497d…`) under `TMG6`, the status format's name, which TMG20 shows too. If it does, but no 20 px text is pixel text, the shim did not run (or stock's own pixel font failed at init, which skips it): take the way back, do not test further.
 3. **Legibility.** 12 px pixel text where 20 px text was, next to stock 18 px text, and 24 px titles at 2×. Is an 11 × 11 hanzi readable on the lens? How do the 1 bpp edges sit next to anti-aliased text? Is the line height right in layouts made for 20 px?
 4. **Latin details.** `Don’t` with no gap; é and ü in pixel style; the clock colon in `14:05`.
 5. **C31's pages still work** on C32: TMG status, Battery (charge limit, readout pages), the PIN lock.
