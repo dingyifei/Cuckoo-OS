@@ -643,7 +643,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             // the page; battery-limit-off (TMG20 glasses before a level is chosen); and battery-lab-tmg18,
             // battery-lab-right-unreadable, battery-lab-none and battery-readings-right-unreadable (Battery lab and All readings
             // with those glasses); battery-closed (the Battery page popped with All readings over it, while it reads: the
-            // Glasses page under it says the readout stopped).
+            // Glasses page under it says the readout stopped); battery-closed-background (the same after a trip to the
+            // background and a pull to refresh in All readings).
             UIViewController *page=TIOBatteryPreviewController([screen substringFromIndex:8]);
             if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;
             else if(page)navigation=TIOCreateTurboHub(page);presented=navigation;

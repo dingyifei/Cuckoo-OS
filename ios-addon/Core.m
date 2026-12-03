@@ -84,6 +84,9 @@ NSInteger TIOAnswerModeInEffect(NSInteger mode, BOOL customReady, BOOL appleAvai
     if (customReady) return 2;
     return mode == 2 && appleFallback && appleAvailable ? 3 : -1;
 }
+BOOL TIOAnswerModeNeedsApple(NSInteger mode, BOOL customReady, BOOL appleFallback) {
+    return mode == 3 || (mode == 2 && !customReady && appleFallback);
+}
 NSInteger TIOAnswerModeAfterTestReplies(NSInteger before, BOOL customReady, BOOL appleAvailable, BOOL appleFallback) {
     return before != 1 && TIOAnswerModeInEffect(before, customReady, appleAvailable, appleFallback) == before ? before : 0;
 }

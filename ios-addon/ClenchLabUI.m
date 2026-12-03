@@ -89,7 +89,8 @@ static NSString *Clock(NSTimeInterval at){NSDateFormatter *f=[NSDateFormatter ne
 @implementation TIOClenchLabPanel
 - (void)viewDidLoad{
  [super viewDidLoad];self.title=TIOText(@"hub.row.clenchLab");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=TIOHitMin*2;self.label=Lab().label;
- TIOAttachInfo(self,TIOText(@"hub.row.clenchLab"),TIOText(@"clench.footer.privacy"));
+ /* The (i) says what the privacy footer says, under a heading (TIOHelpView), as the other pages' help does. */
+ TIOAttachInfo(self,TIOText(@"hub.row.clenchLab"),[NSString stringWithFormat:@"%@\n%@",TIOText(@"clench.info.heading"),TIOText(@"clench.footer.privacy")]);
  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(labChanged) name:TIOClenchLabChangedNotification object:nil];
  // A temporary zip left by an interrupted share is removed; nothing in the session folders is touched.
  if(!Sharing)[NSFileManager.defaultManager removeItemAtURL:TIOClenchDefaultExportRoot() error:nil];

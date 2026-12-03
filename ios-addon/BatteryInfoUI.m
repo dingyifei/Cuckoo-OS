@@ -373,6 +373,7 @@ static void LeaveScreen(TIOBatteryPage kind,TIOBatteryLink *link,TIOBatteryRecor
 @property(nonatomic,strong) UIView *top;          /* the Battery page: gauges and the status line, or why there is no readout */
 @property(nonatomic,weak) UIViewController *child;   /* a page this one pushed (the level list, All readings) */
 @property(nonatomic) BOOL covered;                /* under that page: the link is kept as it is, and nothing is read on return */
+@property(nonatomic) BOOL readOnReturn;           /* a real background ended the readout while covered: read again on return */
 @property(nonatomic) BOOL fullSending;            /* Charge to full this time (or its cancel) is on its way */
 @property(nonatomic,copy) NSString *fullNote,*holdNote;   /* why the last full charge or hold request did not work, shown by its control */
 @end
@@ -390,13 +391,15 @@ static void LeaveScreen(TIOBatteryPage kind,TIOBatteryLink *link,TIOBatteryRecor
  self.limitObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOChargeLimitDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak rebuild];}];
  self.readObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOBatteryReadChanged object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak rebuild];}];
  UIRefreshControl *pull=[UIRefreshControl new];[pull addTarget:self action:@selector(pulled:) forControlEvents:UIControlEventValueChanged];self.refreshControl=pull;
- /* A real background cancels the readout (Link): back in front with this page on screen, it reads again by itself. */
- self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{weak.covered=NO;} back:^{typeof(self) s=weak;if(s.isViewLoaded&&s.view.window)[s refresh];}];
+ /* A real background cancels the readout (Link): back in front with this page on screen, it reads again by itself; under a
+    page of its own it stays covered (the leave watch in push: relies on that) and reads again when that page is popped. */
+ self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{typeof(self) s=weak;if(s.covered)s.readOnReturn=YES;} back:^{typeof(self) s=weak;if(s.isViewLoaded&&s.view.window)[s refresh];}];
  [self rebuild];
 }
 /* Read on open and on pull to refresh. All readings shows what the Battery page under it read, and reads only when pulled.
    Under a page of its own (the level list, All readings) a page keeps the link as it is and does not read again on return. */
-- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];if(self.covered){self.covered=NO;[self rebuild];return;}if(self.kind!=TIOBatteryPageReadings)[self refresh];else [self rebuild];}
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];BOOL again=self.readOnReturn;self.readOnReturn=NO;
+ if(self.covered){self.covered=NO;if(!again){[self rebuild];return;}}if(self.kind!=TIOBatteryPageReadings)[self refresh];else [self rebuild];}
 - (void)viewWillDisappear:(BOOL)animated{
  [super viewWillDisappear:animated];
  if(self.child&&self.navigationController.topViewController==self.child&&!self.isMovingFromParentViewController){self.covered=YES;return;}
@@ -728,12 +731,13 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
  /* lab, limit-choice: TMG20 glasses holding at 80 % as in limit, on Battery lab or with the level list open over the page.
     limit-off: TMG20 glasses before a level is chosen. unsupported: glasses without the readout; none: no glasses. lab-<x>
     and readings-<x>: Battery lab (raw values open) and All readings with the glasses of fixture <x> (tmg18,
-    right-unreadable, none). closed: the Battery page closed with All readings over it (below). */
+    right-unreadable, none). closed: the Battery page closed with All readings over it (below); closed-background: the same
+    after a trip to the background and a pull to refresh in All readings. */
  BOOL labOf=[fixture hasPrefix:@"lab-"],readingsOf=[fixture hasPrefix:@"readings-"];
  NSString *glasses=labOf?[fixture substringFromIndex:4]:readingsOf?[fixture substringFromIndex:9]:fixture;
  BOOL rightDead=[glasses isEqual:@"right-unreadable"];BOOL limit=[@[@"limit",@"lab",@"limit-choice"] containsObject:fixture];
  uint32_t caps=[glasses isEqual:@"unsupported"]?TD_CAPS_TMG13:[glasses isEqual:@"tmg18"]?TD_CAPS_TMG18:limit||[fixture isEqual:@"limit-off"]?TD_CAPS_TMG20:TD_CAPS_TMG19;
- BOOL holding=[fixture isEqual:@"holding"],slow=[fixture isEqual:@"closed"];   /* closed: each page answers a second after it is asked for */
+ BOOL holding=[fixture isEqual:@"holding"],away=[fixture isEqual:@"closed-background"],slow=away||[fixture isEqual:@"closed"];   /* closed: each page answers a second after it is asked for */
  __block __weak TIOBatteryLink *weak=nil;NSString *peer=[glasses isEqual:@"none"]?@"":@"preview-battery";
  TIOBatteryLink *link=[[TIOBatteryLink alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} caps:^uint32_t{return caps;} send:^BOOL(NSData *data){
   uint8_t raw[32],wire[74];TBQCommand q;if(!tba_uncarrier(data.bytes,data.length,raw,false)||!tbq_decode(raw,32,&q))return NO;
@@ -775,8 +779,17 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
   UINavigationController *hub=TIOCreateTurboHub(under);[hub pushViewController:c animated:NO];__weak TIOBatteryUI *page=c;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.3*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TIOBatteryUI *p=page;
    for(NSUInteger s=0;s<p.layout.count;s++){NSUInteger r=[p.layout[s][@"rows"] indexOfObject:@(RowReadings)];if(r!=NSNotFound){[p tableView:p.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:(NSInteger)r inSection:(NSInteger)s]];break;}}});
+  /* closed-background: with All readings open, the app goes to the background (which ends the readout, as Link's own
+     presence does) and comes back, so All readings reads again; then it is pulled to refresh before both pages are popped. */
+  if(away)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.5*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+   [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];[link cancel];
+   [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+   TIOBatteryUI *readings=(TIOBatteryUI *)page.child;if([readings isKindOfClass:TIOBatteryUI.class])[readings pulled:readings.refreshControl];});
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.9*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[hub popToRootViewControllerAnimated:NO];});
-  [NSTimer scheduledTimerWithTimeInterval:.1 repeats:YES block:^(NSTimer *t){line.text=link.busy?TIOText(@"battery.note.reading"):link.note?:@"";}];
+  /* closed-background keeps the Battery page alive after the pop, as a host that still holds it would, so its leave watch
+     decides by the page's covered flag and not by the page being gone. */
+  TIOBatteryUI *kept=away?c:nil;
+  [NSTimer scheduledTimerWithTimeInterval:.1 repeats:YES block:^(NSTimer *t){(void)kept;line.text=link.busy?TIOText(@"battery.note.reading"):link.note?:@"";}];
   return hub;
  }
  if(![fixture isEqual:@"limit-choice"])return c;

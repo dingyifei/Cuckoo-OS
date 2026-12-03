@@ -10,7 +10,9 @@
 @property(nonatomic) NSString *status;
 @end
 @implementation TIOKnowledgePanel
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.knowledge");TIOStyleResearchTable(self);self.job=TIOKnowledgeSnapshot();self.status=TIOText(@"projectmanager · 只读查询");[self refreshSources];TIOAttachInfo(self,TIOText(@"连接你的知识"),TIOText(@"从眼镜提问，让 Agent 查证来源。"));}
+- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.knowledge");TIOStyleResearchTable(self);self.job=TIOKnowledgeSnapshot();self.status=TIOText(@"projectmanager · 只读查询");[self refreshSources];
+    // The (i) is named after the page, and its one topic has a heading (TIOHelpView), as the other pages' help does.
+    TIOAttachInfo(self,TIOText(@"hub.row.knowledge"),[NSString stringWithFormat:@"%@\n%@",TIOText(@"连接你的知识"),TIOText(@"从眼镜提问，让 Agent 查证来源。")]);}
 - (void)dealloc{[self.client cancel];}
 - (void)viewDidDisappear:(BOOL)animated{[super viewDidDisappear:animated];if(!self.navigationController||!self.view.window)[self.client cancel];}
 - (void)alert:(NSString *)text{TIONotice(self,TIOText(@"common.ui.knowledge.notice.title"),text);}

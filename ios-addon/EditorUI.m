@@ -151,7 +151,7 @@ static NSNumber *Integer(NSString *s){NSScanner *scan=[NSScanner scannerWithStri
 - (void)backend{[self.navigationController pushViewController:TCEBackendController() animated:YES];}
 - (void)viewWillAppear:(BOOL)a{[super viewWillAppear:a];_drafts=Load();[self.tableView reloadData];}
 - (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s{return MAX(_drafts.count,1);}
-- (NSString *)tableView:(UITableView *)v titleForFooterInSection:(NSInteger)s{return TIOText(@"TCE1 · 选择模板，拖动组件，裁剪自己的图标。\n最多 8 张本机草稿；仅配置快照，不自动联网。手机预览可用，发送需要配套 TCE1 固件。");}
+- (NSString *)tableView:(UITableView *)v titleForFooterInSection:(NSInteger)s{return TIOText(@"common.editor.footer");}
 - (UITableViewCell *)tableView:(UITableView *)v cellForRowAtIndexPath:(NSIndexPath *)p{
  UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];TIOStyleResearchCell(c);
  NSDictionary *d=_drafts.count?_drafts[p.row]:TCETemplate(0,@"turbo_ui_card_empty");

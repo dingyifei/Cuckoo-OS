@@ -10,6 +10,9 @@ FOUNDATION_EXPORT NSString * _Nullable TIOEndpointProblem(NSString *input);
 // that is not set up (TIOCustomModelProblem) when the Apple fallback is on and the model is available; or -1 when the turn
 // gets only an error reply (Custom model not set up otherwise, Apple on-device while the model is not available).
 FOUNDATION_EXPORT NSInteger TIOAnswerModeInEffect(NSInteger mode, BOOL customReady, BOOL appleAvailable, BOOL appleFallback);
+// Whether TIOAnswerModeInEffect's result depends on the Apple model being available: the stored choice is Apple on-device,
+// or Custom model is not set up and the Apple fallback is on. Asking loads the Apple module, so callers ask only then.
+FOUNDATION_EXPORT BOOL TIOAnswerModeNeedsApple(NSInteger mode, BOOL customReady, BOOL appleFallback);
 // Test replies turned off: the choice it replaced when that choice still answers by itself, else the RayNeo assistant (0).
 FOUNDATION_EXPORT NSInteger TIOAnswerModeAfterTestReplies(NSInteger before, BOOL customReady, BOOL appleAvailable, BOOL appleFallback);
 // Why a Custom model turn would stop before sending, by TIORequest's own test (a valid endpoint, a model name it can send,

@@ -313,7 +313,6 @@
 {"key":"SHA-256 不匹配。拒绝未知、旧版或已修改的包，未发送。","en":"SHA-256 mismatch. Unknown, outdated, or modified packages are rejected; not sent."}
 {"key":"SID 无效或设备已改变，未开启。","en":"SID invalid or device changed; not started."}
 {"key":"Server 与发布边界","en":"Server and distribution boundaries"}
-{"key":"TCE1 · 选择模板，拖动组件，裁剪自己的图标。\n最多 8 张本机草稿；仅配置快照，不自动联网。手机预览可用，发送需要配套 TCE1 固件。","en":"TCE1 · Choose a template, drag components, and crop your own icons.\nUp to 8 phone drafts; config snapshots only, with no automatic network access. Preview on phone; sending requires companion TCE1 firmware."}
 {"key":"TDC1 测试卡 · 演示数据，未读取真实账户或 Mac","en":"TDC1 test card · Demo data; no real account or Mac data read"}
 {"key":"TLC1 全天智记共存候选","en":"TLC1 All-day Lifelog coexistence candidate"}
 {"key":"TNV1专用固件：手机开始导航后可自动打开眼镜页面","en":"With TNV1 firmware, phone navigation can automatically open the glasses page"}
@@ -442,6 +441,7 @@
 {"key":"common.editor.draftCapacityDetail","en":"Up to 8 local cards can be saved. Remove unneeded drafts first.","zh":"最多保存 8 张本机卡片，请先清理不需要的草稿。"}
 {"key":"common.editor.draftFull","en":"Draft limit reached","zh":"草稿已满"}
 {"key":"common.editor.draftFullDetail","en":"Swipe left to remove phone drafts you no longer need. Glasses cards are not affected.","zh":"左滑移除不需要的手机草稿，不影响眼镜上的卡片。"}
+{"key":"common.editor.footer","en":"Choose a template, drag components, and crop your own icons.\nUp to 8 phone drafts; config snapshots only, with no automatic network access. Preview on phone; sending requires the companion glasses firmware.","zh":"选择模板，拖动组件，裁剪自己的图标。\n最多 8 张本机草稿；仅配置快照，不自动联网。手机预览可用，发送需要配套的眼镜固件。"}
 {"key":"common.editor.firmwarePrerequisite","en":"Confirm the companion TCE1 firmware is installed on the glasses. This page does not flash firmware or automatically detect old firmware.","zh":"请先确认眼镜已经安装 TCE1 配套固件。此页面不会刷机，也不能自动识别旧固件。"}
 {"key":"common.editor.imageReadDetail","en":"Choose a standard image up to 50 MB. Download iCloud photos first.","zh":"请选择不超过 50 MB 的普通图片；iCloud 图片请先下载。"}
 {"key":"common.editor.imageReadFailed","en":"Could not read image","zh":"图片读取失败"}
@@ -2430,6 +2430,7 @@
 {"key":"clench.wake.sent","en":"Sent. The glasses do not confirm this setting.","zh":"已发送。眼镜不会回传此设置的确认。"}
 {"key":"clench.wake.failed","en":"Could not send.","zh":"发送失败。"}
 {"key":"clench.wake.footer","en":"Sent only: the glasses do not report this setting back, so the row shows what was last sent, not the glasses' state.","zh":"仅发送：眼镜不会回报此设置，因此这里显示的是上次发送的内容，而不是眼镜的状态。"}
+{"key":"clench.info.heading","en":"Lab sessions","zh":"实验记录"}
 {"key":"clench.footer.privacy","en":"Lab sessions stay on this phone, are not backed up, and leave it only when you share them. The official app's own debug audio and event files stay in its debug folder; deleting a session here does not remove them.","zh":"实验记录只保存在这台手机上，不会备份，只有你分享时才会离开手机。官方 App 自己的调试音频和事件文件保留在它的调试文件夹中，在这里删除记录不会删除它们。"}
 {"key":"clench.sessions.dump.retry","en":"%ld official audio files so far. Some could not be copied yet: attach again.","zh":"目前已附加 %ld 个官方音频文件。部分文件暂时无法复制，请再次附加。"}
 {"key":"clench.attach.partial","en":"Attached %ld files and %ld events. Some official files could not be copied yet. Attach again in a moment.","zh":"已附加 %ld 个文件和 %ld 条事件。部分官方文件暂时无法复制，请稍后再次附加。"}

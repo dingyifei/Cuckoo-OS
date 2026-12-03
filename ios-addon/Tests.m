@@ -66,6 +66,14 @@ int main(void) { @autoreleasepool {
         assert(TIOAnswerModeAfterTestReplies(2,ready,apple,fallback)==(ready?2:0));
         assert(TIOAnswerModeAfterTestReplies(3,ready,apple,fallback)==(apple?3:0));
     }
+    // Apple's availability (which loads the Apple module) is asked only when the answer depends on it: for every stored
+    // choice where TIOAnswerModeNeedsApple is NO the result is the same either way, and where it is YES it differs.
+    for(NSInteger mode=0;mode<5;mode++)for(int ready=0;ready<2;ready++)for(int fallback=0;fallback<2;fallback++){
+        BOOL needs=TIOAnswerModeNeedsApple(mode,ready,fallback);
+        assert(needs==(mode==3||(mode==2&&!ready&&fallback)));
+        assert(needs==(TIOAnswerModeInEffect(mode,ready,YES,fallback)!=TIOAnswerModeInEffect(mode,ready,NO,fallback)));
+        assert(needs||TIOAnswerModeAfterTestReplies(mode,ready,YES,fallback)==TIOAnswerModeAfterTestReplies(mode,ready,NO,fallback));
+    }
     // Test search's line says how many search requests the model made, whatever the outcome.
     for(NSString *lang in @[@"en",@"zh"]){
         TIOSetUILanguageOverride(lang);

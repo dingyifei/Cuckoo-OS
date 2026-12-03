@@ -53,7 +53,9 @@ BATTERY_RIGHT_DEAD=('battery-right-unreadable','battery-lab-right-unreadable','b
 BATTERY_CHOICE=('battery-limit-choice',)   # the level list the Charge limit row opens, 80 % chosen
 # The Battery page popped together with All readings over it while it reads slow glasses: the Glasses page under it shows
 # what the shared link does then. Closed while covered, the page ends its readout as it does when it leaves by itself.
-BATTERY_CLOSED={'battery-closed':{'en':('Glasses','Reading stopped.'),'zh-Hans':('眼镜','已停止读取。')}}
+# battery-closed-background: the same after a trip to the background (which uncovers nothing) and a pull to refresh in All
+# readings, so the readout running at Close is the one All readings started over the covered page.
+BATTERY_CLOSED={screen:{'en':('Glasses','Reading stopped.'),'zh-Hans':('眼镜','已停止读取。')} for screen in ('battery-closed','battery-closed-background')}
 # The shared building blocks of the new phone structure (TIOKit.h) on canned data (PreviewFixtures.m, TIOPreviewKitController).
 KIT_SCREENS=('kit-home','kit-settings','kit-choice','kit-form')
 # The Turbo pages (Addon.m TIOPanel on ResearchCatalog.m) as the preview builds them (MapKit, image lab and display phone on;
@@ -94,7 +96,7 @@ HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history
 HUB_SCREEN_VALUES={'settings-unset':{'en':{'mode':'No answer'},'zh-Hans':{'mode':'无法回答'}}}
 HUB_SCREEN_VALUES['settings-nokey']=HUB_SCREEN_VALUES['settings-unset']
 HUB_UNAVAILABLE=('exit','chargeLimit')
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','push-spotifySignIn','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings')
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','push-spotifySignIn','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings','info-clenchLab','info-knowledge')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
 # Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
 # a refused layout, a layout read that could not be sent, and the wheel step fixtures.
@@ -735,9 +737,18 @@ def check_hub(screen,report,lang,stem,size):
 # S9: a confirm is a sheet at the moment of the action (TIOConfirm.m), the warning in it; each page has its own (i), whose
 # topics have headings. confirm-<row> is the row's page with its switch just turned on; info-<page> is the page's (i) open.
 CONFIRM_SCREENS={'confirm-capture':{'en':('Save Lifelog text?','Make sure everyone in them agrees.','Save text','Cancel'),
-                                    'zh-Hans':('保存智记文字？','请确保对话中的每个人都同意。','保存文字','取消')}}
+                                    'zh-Hans':('保存智记文字？','请确保对话中的每个人都同意。','保存文字','取消')},
+                # The confirms Tile order (tiles-leave, tiles-restore) and Music (music-clientid) ask before they act.
+                'tiles-leave':{'en':('Discard tile changes?','The new order and visibility are not saved on the glasses.','Discard','Cancel'),
+                               'zh-Hans':('放弃入口的更改？','新的顺序和显示设置尚未保存到眼镜。','放弃更改','取消')},
+                'tiles-restore':{'en':('Restore the built-in order?','The glasses get the built-in tile order with every tile shown.','Restore','Cancel'),
+                                 'zh-Hans':('恢复内置顺序？','眼镜将恢复内置的入口顺序，并显示全部入口。','恢复','取消')},
+                'music-clientid':{'en':('Change the Client ID?','You will be signed out of Spotify and need to connect again.','Change and sign out','Cancel'),
+                                  'zh-Hans':('更换 Client ID？','这会退出 Spotify 登录，之后需要重新连接。','更换并退出登录','取消')}}
 INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','Web search','About me','Read answers aloud','Pause music','Save Lifelog text','Conversation memory'],'Done'),
-                               'zh-Hans':('设置',['回答方式','自有模型','联网搜索','关于我','朗读回答','暂停音乐','保存智记文字','对话上下文'],'完成')}}
+                               'zh-Hans':('设置',['回答方式','自有模型','联网搜索','关于我','朗读回答','暂停音乐','保存智记文字','对话上下文'],'完成')},
+              'info-clenchLab':{'en':('Clench Lab',['Lab sessions'],'Done'),'zh-Hans':('咬合实验',['实验记录'],'完成')},
+              'info-knowledge':{'en':('Knowledge & agents',['Connect your knowledge'],'Done'),'zh-Hans':('知识库与 Agent',['连接你的知识'],'完成')}}
 def check_confirm(screen,report,lang,stem,size):
     tag=' in '+str(stem);title,warning,action,cancel=CONFIRM_SCREENS[screen][lang];facts={f['id']:f for f in report['kit']}
     assert report['controllerClass']=='TIOConfirmSheet' and report['screen']==title,'the confirm sheet is open'+tag+': '+report['controllerClass']+' '+report['screen']
@@ -762,13 +773,16 @@ def check_confirm_answer(screen,report,lang,stem):
     assert not any(f['id'].startswith('confirm-') for f in report['kit']),'no confirm left on screen'+tag
     rows=[r for s in report['sections'] for r in s['rows'] if r.get('id')=='hub-'+key];assert len(rows)==1,'the row'+tag
     assert rows[0]['switchOn'] is on and rows[0]['axValue'] in ((('开' if zh else 'On'),'1') if on else (('关' if zh else 'Off'),'0')),'the answer'+(' ran' if on else ' left the switch off')+tag+': '+str(rows[0]['switchOn'])
-# Glasses › Dashboard keeps Close and its two buttons with room for its name: the bar draws the whole title.
+# Glasses › Dashboard keeps Close and its two buttons with room for its name: the bar draws the whole title, and its footer
+# names no feature code.
 BAR_TITLE_SCREENS={'push-dashboardEditor':('Dashboard','仪表盘',['hub-close','hub-dashboard-add','hub-dashboard-source'])}
 def check_bar_title(screen,report,lang,stem,size):
     tag=' in '+str(stem);en,zh,bar=BAR_TITLE_SCREENS[screen];title=report.get('barTitle') or {}
     assert [f['id'] for f in report['kit'] if f.get('bar')]==bar and all(f['label'].strip() for f in report['kit'] if f.get('bar')),'Close, then the labelled buttons'+tag
     # At the usual text size (the bar's title does not grow with the text size the accessibility pass sets).
     if size==STANDARD_SIZE:assert title.get('title')==(zh if lang=='zh-Hans' else en) and title.get('shown') and title.get('whole'),'the bar shows the whole title'+tag+': '+str(title)
+    # A user page names no feature code (they belong on Developer pages): the footer says what it means instead.
+    footers=[s.get('footer') or '' for s in report['sections']];assert any(footers) and not any(re.search(r'\bT[A-Z]{2}[0-9]\b',f) for f in footers),'no feature code in a footer'+tag+': '+str(footers)
 def check_info(screen,report,lang,stem):
     tag=' in '+str(stem);title,headings,done=INFO_SCREENS[screen][lang]
     assert report['controllerClass']=='TIOInfoSheet' and report['screen']==title,'the (i) is open'+tag+': '+report['controllerClass']
@@ -907,7 +921,8 @@ def check_tiles(screen,report,lang,stem):
     with an edit and Restore each ask first."""
     tag=' in '+str(stem);w=TILE_WORDS[lang]
     if screen!='tiles-unread':
-        assert report['controllerClass']=='UIAlertController' and report['screen']==w[screen],'the question before it acts'+tag+': '+report['controllerClass']+' '+report['screen'];return
+        # The confirm sheet (TIOConfirm); check_confirm pins its warning, its action and Cancel (CONFIRM_SCREENS).
+        assert report['controllerClass']=='TIOConfirmSheet' and report['screen']==w[screen],'the question before it acts'+tag+': '+report['controllerClass']+' '+report['screen'];return
     assert report['controllerClass']=='TIOTileEditor','not Tile order'+tag
     sections=report['sections'];actions={r['id']:r for r in sections[2]['rows']};custom=sections[1]['rows']
     assert actions['tiles-save']['enabled'] is False and actions['tiles-read']['enabled'] and actions['tiles-reset']['enabled'],'Save off, Read and Restore on'+tag
@@ -938,7 +953,8 @@ def check_music(screen,report,lang,stem):
     elif screen=='music-timeout':
         assert report['controllerClass']=='TIOKitChoiceController' and report['screen']==w['timeout'],'the Screen timeout choice page'+tag
         assert [r['axLabel'] for r in rows]==w['choices'] and [r['axSelected'] for r in rows].count(1)==1,'three choices, one chosen'+tag
-    else:assert report['controllerClass']=='UIAlertController' and report['screen']==w['change'],'a new Client ID asks first'+tag+': '+report['screen']
+    # The confirm sheet (TIOConfirm); check_confirm pins its warning, its action and Cancel (CONFIRM_SCREENS).
+    else:assert report['controllerClass']=='TIOConfirmSheet' and report['screen']==w['change'],'a new Client ID asks first'+tag+': '+report['controllerClass']+' '+report['screen']
 # My apps (AppUI.m) opened from the Glasses page. The preview bundles no app catalogue, so the headline names no count (it said 20 whatever
 # the catalogue held), and the page opens on the tab its title names.
 APPS_WORDS={'en':{'tabs':['My apps','App Gallery','Developer guide'],'headline':'Connect your own server and create your own small apps.'},

@@ -461,8 +461,12 @@ static BOOL AppleModelAvailable(void){
     return NO;
 #endif
 }
+// Apple's availability is asked only when the result depends on it (TIOAnswerModeNeedsApple): asking loads the Apple
+// module, which Settings would otherwise do each time it is drawn.
+static BOOL AppleModelAvailableFor(NSInteger mode,BOOL ready,BOOL fallback){return TIOAnswerModeNeedsApple(mode,ready,fallback)&&AppleModelAvailable();}
 static NSInteger AnswerModeInEffect(NSInteger mode){
-    return TIOAnswerModeInEffect(mode,!CustomModelProblem(),AppleModelAvailable(),[Prefs boolForKey:@"appleFallback"]);
+    BOOL ready=!CustomModelProblem(),fallback=[Prefs boolForKey:@"appleFallback"];
+    return TIOAnswerModeInEffect(mode,ready,AppleModelAvailableFor(mode,ready,fallback),fallback);
 }
 // The Answer with choice that Test replies replaced, for as long as the app runs (the choice itself starts at the RayNeo
 // assistant on every launch).
@@ -1020,7 +1024,8 @@ static NSInteger ModeBeforeTestReplies;
     NSInteger mode=[Prefs integerForKey:@"mode"];
     if(on){if(mode!=1)ModeBeforeTestReplies=mode;[self setAnswerMode:1];return;}
     if(mode!=1){[self.tableView reloadData];return;}   // a switch drawn before another page changed the choice
-    [self setAnswerMode:TIOAnswerModeAfterTestReplies(ModeBeforeTestReplies,!CustomModelProblem(),AppleModelAvailable(),[Prefs boolForKey:@"appleFallback"])];
+    BOOL ready=!CustomModelProblem(),fallback=[Prefs boolForKey:@"appleFallback"];
+    [self setAnswerMode:TIOAnswerModeAfterTestReplies(ModeBeforeTestReplies,ready,AppleModelAvailableFor(ModeBeforeTestReplies,ready,fallback),fallback)];
 }
 - (void)setAnswerMode:(NSInteger)i {
 #if TIO_APPLE_AI
