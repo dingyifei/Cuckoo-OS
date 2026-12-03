@@ -18,8 +18,12 @@ KNOB_STEP_SCREENS=('knob-tmg9','knob-tmg9-confirmed','knob-tmg9-failed','knob-tm
 TABLE_SCREENS=('tiles','runtime','knob')+KNOB_STEP_SCREENS
 # Screens whose navigation title is localized today; the others only assert the process language.
 BENCH_SCREENS=('push-testBench','bench-lyrics','bench-song','bench-card','bench-timer')
-# The Glasses lock page with canned glasses (docs/lock-design.md §4): screen -> (phase, switch on, action row id or None, wrong tries).
-LOCK_SCREENS={'lock-off':('off',False,None,0),'lock-unlocked':('unlocked',True,'lock-lock-now',0),'lock-locked':('locked',True,'lock-unlock',0),'lock-wrong':('locked',True,'lock-unlock',3)}
+# The Glasses lock page with canned glasses (docs/lock-design.md §4): screen -> (phase, switch on, the card's action id or None,
+# wrong tries). lock-saved and lock-failed set After folding to 10 min on the page; lock-unread has glasses that never answer.
+LOCK_SCREENS={'lock-off':('off',False,None,0),'lock-unlocked':('unlocked',True,'lock-lock-now',0),'lock-locked':('locked',True,'lock-unlock',0),'lock-wrong':('locked',True,'lock-unlock',3),
+              'lock-saved':('unlocked',True,'lock-lock-now',0),'lock-failed':('unlocked',True,'lock-lock-now',0),'lock-unread':('unknown',False,'lock-read',0)}
+# A timer chosen on the page: screen -> (the value After folding shows, the state it says, the fold time the card names).
+LOCK_SAVES={'lock-saved':(10,'saved',10),'lock-failed':(10,'notSaved',5)}
 # The explanation page (device feedback 5: the hub row is always there): screen -> the reason shown.
 LOCK_UNAVAILABLE={'lock-unsupported':'unsupported','lock-none':'connect'}
 # The Battery page with canned glasses (docs/battery-design.md §5): screen -> the sides that show values.
@@ -157,29 +161,66 @@ def check_bench(screen,report,lang,stem,size):
     assert (han(card['bench-note-tile']['status']) if lang=='zh-Hans' else not han(card['bench-note-tile']['status'])),'note language in '+str(stem)
     assert '30' in card['bench-note-tile']['status'] and ('Live view' in card['bench-note-camera']['status'] or '实时取景' in card['bench-note-camera']['status']),'on-screen notes in '+str(stem)
     assert not card['bench-note-route']['status'].strip()=='' ,'route note in '+str(stem)
-LOCK_WORDS={'en':{'off':'Off','unlocked':'Unlocked','locked':'Locked','wrong':'wrong tries since last unlock','footer':'can always unlock them','idle':'lock after the idle time even while worn'},
-    'zh-Hans':{'off':'关闭','unlocked':'已解锁','locked':'已锁定','wrong':'上次解锁后输错','footer':'始终可以解锁眼镜','idle':'也会在闲置时间后锁定'}}
+LOCK_WORDS={'en':{'off':'Off','unlocked':'Unlocked','locked':'Locked','unknown':'Not read yet','wrong':'wrong tries since last unlock','footer':'can always unlock them',
+                  'always':'This phone can always unlock the glasses.','group':'Lock','idle':'Also while worn','min':'%d min','folding':'Locks %d min after folding',
+                  'offLine':'do not ask for a PIN','lock-unlock':'Unlock glasses','lock-lock-now':'Lock now','lock-read':'Read again','dismiss':'Dismiss',
+                  'saved':'Saved on the glasses','notSaved':'Not saved','storage':'could not save the setting','noReply':'did not answer'},
+    'zh-Hans':{'off':'关闭','unlocked':'已解锁','locked':'已锁定','unknown':'尚未读取','wrong':'上次解锁后输错','footer':'始终可以解锁眼镜',
+               'always':'这部手机始终可以解锁眼镜。','group':'锁定','idle':'佩戴时也计时','min':'%d 分钟','folding':'折叠 %d 分钟后锁定',
+               'offLine':'不会要求输入 PIN','lock-unlock':'解锁眼镜','lock-lock-now':'立即锁定','lock-read':'重新读取','dismiss':'知道了',
+               'saved':'已保存到眼镜','notSaved':'未保存','storage':'眼镜无法保存设置','noReply':'眼镜没有回应'}}
 LOCK_REASONS={'en':{'unsupported':'do not have the lock','connect':'Connect the glasses'},'zh-Hans':{'unsupported':'没有锁定功能','connect':'请连接眼镜'}}
 def check_lock_unavailable(screen,report,lang,stem):
     tag=' in '+str(stem);rows=[r for s in report['sections'] for r in s['rows']];footer=' '.join(s['footer'] for s in report['sections'])
     assert not rows,'no controls on the explanation page'+tag
     assert not re.search(r'\block\.[a-z]',footer) and LOCK_REASONS[lang][LOCK_UNAVAILABLE[screen]] in footer and LOCK_WORDS[lang]['footer'] in footer,'explanation'+tag+': '+footer
     assert (han(footer) if lang=='zh-Hans' else not han(footer)),'page language'+tag
-def check_lock(screen,report,lang,stem):
-    phase,on,action,wrong=LOCK_SCREENS[screen];w=LOCK_WORDS[lang];tag=' in '+str(stem)
-    rows={r['id']:r for s in report['sections'] for r in s['rows']};text=' '.join(str(r[k]) for r in rows.values() for k in ('title','status'))+' '.join(s['footer'] for s in report['sections'])
-    assert 'lock.' not in text and 'hub.row.' not in text,'untranslated key'+tag
-    assert rows['lock-enable']['switchOn'] is on,'Lock with PIN switch'+tag
-    status=rows['lock-status']
-    if wrong:assert str(wrong) in status['title'] and w['wrong'] in status['title'] and status['status']==w[phase],'wrong-tries status'+tag+': '+status['title']
-    else:assert status['title']==w[phase],'status word'+tag+': '+status['title']
-    actions=[i for i in ('lock-unlock','lock-lock-now') if i in rows];assert actions==([action] if action else []),'action rows'+tag+': '+str(actions)
-    settings={'lock-fold','lock-idle','lock-change-pin'};assert (settings<=set(rows)) if on else not (settings&set(rows)),'settings rows follow the switch'+tag
-    # The fixtures are firmware without the motion hook: no worn switch, and the idle footer says worn glasses lock.
-    assert 'lock-worn' not in rows,'no worn switch without motion support'+tag
-    if on:assert any(w['idle'] in s['footer'] for s in report['sections']),'idle footer without motion'+tag
-    assert any(w['footer'] in s['footer'] for s in report['sections']),'footer'+tag
+def check_lock(screen,report,lang,stem,size):
+    """The Glasses lock page (S4): one state card with the state, its one action and what the card's last action did, then one
+    group with the feature switch and, while it is on, the two timers and Change PIN; a timer that was changed says where the
+    change is, and only that row does."""
+    phase,on,action,wrong=LOCK_SCREENS[screen];w=LOCK_WORDS[lang];tag=' in '+str(stem);sections=report['sections']
+    rows={r['id']:r for s in sections for r in s['rows']};facts={};[facts.setdefault(f['id'],f) for f in report['kit']]
+    text=' '.join(str(r.get(k) or '') for r in rows.values() for k in ('title','status','axLabel','axValue'))+' '+' '.join(s['title']+' '+s['footer'] for s in sections)+' '+\
+         ' '.join(str(f.get('label') or '') for f in report['kit'] if f['id'].startswith('lock-'))
+    assert 'lock.' not in text and 'hub.row.' not in text and not re.search(r'\bkit\.[a-z]',text),'untranslated key'+tag
     assert (han(text) if lang=='zh-Hans' else not han(text)),'page language'+tag
+    # The card: its words are one element that starts with the state; its one action is a labelled button at least 44 pt tall.
+    card=facts.get('lock-card');assert card and card['element'] and not card['hidden'],'state card'+tag
+    label=card['label'];assert label.startswith(w[phase]),'card state'+tag+': '+label
+    if wrong:assert str(wrong) in label and w['wrong'] in label,'wrong tries on the card'+tag+': '+label
+    else:assert w['wrong'] not in label,'no wrong tries'+tag+': '+label
+    shown=[i for i in ('lock-read','lock-unlock','lock-lock-now') if i in facts and not facts[i]['hidden']]
+    assert shown==([action] if action else []),'card action'+tag+': '+str(shown)
+    if action:
+        b=facts[action];assert b['label']==w[action] and b['element'] and b['button'] and b['enabled'] and b['frame'][3]>=44,'card action button'+tag+': '+str(b)
+    dismiss=facts.get('lock-dismiss');assert bool(dismiss and not dismiss['hidden'])==bool(wrong),'Dismiss goes with the wrong tries'+tag
+    if wrong:assert dismiss['label']==w['dismiss'] and dismiss['element'] and dismiss['button'] and dismiss['enabled'],'Dismiss'+tag
+    if phase=='unlocked':assert w['folding']%LOCK_SAVES.get(screen,(5,None,5))[2] in label,'the card names the fold time the glasses have'+tag+': '+label
+    if phase=='off':assert w['offLine'] in label,'the card says what Off means'+tag+': '+label
+    if phase=='unknown':assert w['noReply'] in label,'what the read did shows on the card'+tag+': '+label
+    # One group under it, with the reassurance as its footer. The fixtures are firmware without the motion hook: no worn
+    # switch, and When idle says it counts while worn.
+    assert [s['title'] for s in sections]==[w['group']],'one group'+tag+': '+str([s['title'] for s in sections])
+    ids=[r['id'] for r in sections[0]['rows']];assert ids==(['lock-enable','lock-fold','lock-idle','lock-change-pin'] if on else ['lock-enable']),'rows'+tag+': '+str(ids)
+    assert rows['lock-enable']['switchOn'] is on,'Lock with PIN switch'+tag
+    assert sections[0]['footer']==w['always'],'footer under the group'+tag+': '+sections[0]['footer']
+    assert all(r['axLabel'].strip() for r in rows.values()),'a row without a VoiceOver label'+tag
+    if on:
+        fold,idle,pin=rows['lock-fold'],rows['lock-idle'],rows['lock-change-pin']
+        assert all(r['accessory']==1 and r['axButton'] for r in (fold,idle,pin)),'value rows open their page'+tag
+        assert idle['axLabel'].endswith(w['idle']) and idle['axValue']==w['min']%5,'When idle'+tag+': '+idle['axLabel']+' '+idle['axValue']
+        value,state,_=LOCK_SAVES.get(screen,(5,None,5))
+        assert fold['axValue']==(w['min']%value+(', '+w[state] if state else '')),'After folding'+tag+': '+fold['axValue']
+        if state=='notSaved':
+            assert w['storage'] in fold['axLabel'],'why it was not saved'+tag+': '+fold['axLabel']
+            # At accessibility sizes the row may be below the fold, so the table has not built it.
+            retries=[f for f in report['kit'] if f['id']=='kit-row-retry' and not f['hidden']];assert len(retries)==1 or (size==AX_SIZE and not retries),'one visible Retry'+tag
+    saves=[r['id'] for r in rows.values() if any(w[k] in r['axLabel']+' '+r['axValue'] for k in ('saved','notSaved'))]
+    assert saves==(['lock-fold'] if screen in LOCK_SAVES else []),'only the row that changed says so'+tag+': '+str(saves)
+    # What the glasses were sent: the read on entry, and for a timer picked on its list page SET_TIME alone on that read's
+    # token; going to the list and back neither drops the token nor reads again.
+    sent=report.get('lockSent');assert sent==(['QUERY','SET_TIME'] if screen in LOCK_SAVES else ['QUERY']),'commands sent'+tag+': '+str(sent)
 BATTERY_WORDS={'en':{'footer':'cycle count is the most reliable','unreadable':'did not give any value','unsupported':'no battery readout',
                      'hold':'Measurement only','on':'On','off':'Off','yes':'Yes','holding':'6 s left','log':'does not run in the background','logOff':'Not recording'},
     'zh-Hans':{'footer':'循环次数是最可靠','unreadable':'没有返回任何数值','unsupported':'没有电池读取功能',
@@ -407,7 +448,7 @@ def check(root,screens):
             if screen in LAYOUT_SCREENS:check_layout(screen,report,lang,stem)
             if screen in PANELS:check_panel(screen,report,stem)
             if screen in BENCH_SCREENS:check_bench(screen,report,lang,stem,size)
-            if screen in LOCK_SCREENS:check_lock(screen,report,lang,stem)
+            if screen in LOCK_SCREENS:check_lock(screen,report,lang,stem,size)
             if screen in LOCK_UNAVAILABLE:check_lock_unavailable(screen,report,lang,stem)
             if screen in BATTERY_SCREENS:check_battery(screen,report,lang,stem)
             if screen in BATTERY_UNAVAILABLE:check_battery_unavailable(screen,report,lang,stem)

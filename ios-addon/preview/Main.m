@@ -106,6 +106,7 @@ extern NSDictionary *TIOPreviewNavigationFacts(UIViewController *panel);
 extern UIViewController *TIOPreviewCaptionsController(NSString *fixture);
 extern UIViewController *TIOPreviewKitController(NSString *name);
 extern NSDictionary *TIOPreviewKitSettleFacts(void);
+extern NSArray<NSString *> *TIOGlassesLockPreviewSent(void);
 extern BOOL TIOPreviewOpenHub(UINavigationController *hub,NSString *key);
 extern void TIOPreviewStartTrip(void);
 extern void TIOPreviewHomeTabBar(UIWindow *window,NSArray<NSString *> *names,NSInteger minutes);
@@ -169,9 +170,9 @@ static NSString *HeaderTitle(UITableView *table,NSInteger section) {
 }
 
 // What VoiceOver reads for a shared-building-block row (TIOKit.h): the cell's one element. The Turbo pages' rows (hub-)
-// are built from the same row helpers.
+// and the Glasses lock page's (lock-) are built from the same row helpers.
 static NSDictionary *KitRowFacts(UITableViewCell *cell) {
-    if (![cell.accessibilityIdentifier hasPrefix:@"kit-"] && !([cell.accessibilityIdentifier hasPrefix:@"hub-"] && cell.accessibilityElements.count)) return @{};
+    if (![cell.accessibilityIdentifier hasPrefix:@"kit-"] && !(([cell.accessibilityIdentifier hasPrefix:@"hub-"]||[cell.accessibilityIdentifier hasPrefix:@"lock-"]) && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
     return @{@"axLabel":[element accessibilityLabel]?:@"",@"axValue":[element accessibilityValue]?:@"",
@@ -181,12 +182,13 @@ static NSDictionary *KitRowFacts(UITableViewCell *cell) {
 
 // The shared building blocks outside table rows (card, strips, tiles, form fields, footers, Save): label, value, traits and
 // where they sit on screen, so the matrix can check the composed labels, the 44 pt targets and the one-column tile grid.
-// Home's card and tiles carry hub- identifiers (the tiles are named by their keys) and are recorded the same way.
+// Home's card and tiles carry hub- identifiers (the tiles are named by their keys) and are recorded the same way, as are
+// the Glasses lock page's state card and its buttons (lock-).
 static NSArray *KitFacts(UIViewController *controller) {
     NSMutableArray *facts=[NSMutableArray array];
     Visit(controller.view,^(UIView *view){
         NSString *identifier=view.accessibilityIdentifier;
-        if (!([identifier hasPrefix:@"kit-"]||([identifier hasPrefix:@"hub-"]&&view.isAccessibilityElement)) || [view isKindOfClass:UITableViewCell.class]) return;
+        if (!([identifier hasPrefix:@"kit-"]||(([identifier hasPrefix:@"hub-"]||[identifier hasPrefix:@"lock-"])&&view.isAccessibilityElement)) || [view isKindOfClass:UITableViewCell.class]) return;
         CGRect frame=[view convertRect:view.bounds toView:nil];
         NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
             @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
@@ -288,7 +290,7 @@ static NSDictionary *ReportFor(UIViewController *controller) {
              @"interfaceStyle":style,@"contentSizeCategory":controller.traitCollection.preferredContentSizeCategory?:@"",@"subtitle":subtitle,@"layout":layout,
              @"preferredLanguage":NSLocale.preferredLanguages.firstObject?:@"",@"deviceIO":@NO,@"hardwareValidated":@NO,
              @"sections":sections,@"buttons":buttons,@"steps":steps,@"editing":@(table.editing),@"selectionWhileEditing":@(table.allowsSelectionDuringEditing),
-             @"kit":KitFacts(controller),@"kitSettle":TIOPreviewKitSettleFacts(),@"tray":TrayFacts(controller.view.window)};
+             @"kit":KitFacts(controller),@"kitSettle":TIOPreviewKitSettleFacts(),@"tray":TrayFacts(controller.view.window),@"lockSent":TIOGlassesLockPreviewSent()};
 }
 
 static void WriteReport(UINavigationController *navigation,UIViewController *fallback) {
@@ -508,6 +510,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"lock-"]) {
             // The real Glasses lock page with canned glasses: lock-off, lock-unlocked, lock-locked, lock-wrong (locked, 3 wrong tries),
+            // lock-saved and lock-failed (After folding set to 10 min: stored, not saved), lock-unread (no answer yet),
             // lock-unsupported and lock-none (the explanation page: glasses without the lock, no glasses).
             UIViewController *page=TIOGlassesLockPreviewController([screen substringFromIndex:5]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;

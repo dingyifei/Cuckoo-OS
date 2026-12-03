@@ -174,11 +174,19 @@
 {"key":"kit.sending","en":"Sending…","zh":"正在发送…"}
 {"key":"lock.action.dismiss","en":"Dismiss","zh":"知道了"}
 {"key":"lock.action.lockNow","en":"Lock now","zh":"立即锁定"}
+{"key":"lock.action.read","en":"Read again","zh":"重新读取"}
 {"key":"lock.action.unlock","en":"Unlock glasses","zh":"解锁眼镜"}
+{"key":"lock.card.folding","en":"Locks %u min after folding","zh":"折叠 %u 分钟后锁定"}
+{"key":"lock.card.off","en":"The glasses do not ask for a PIN","zh":"眼镜不会要求输入 PIN"}
 {"key":"lock.damaged","en":"Lock record damaged. Unlock the glasses and set a new PIN.","zh":"锁定记录已损坏。请解锁眼镜并设置新 PIN。"}
+{"key":"lock.footer.always","en":"This phone can always unlock the glasses.","zh":"这部手机始终可以解锁眼镜。"}
 {"key":"lock.footer.main","en":"The phone paired with the glasses can always unlock them.","zh":"与眼镜配对的手机始终可以解锁眼镜。"}
-{"key":"lock.footer.worn","en":"Uses head motion. Works after this phone has connected to the glasses. When off, the glasses lock after the idle time even while worn.","zh":"使用头部动作。本手机连接眼镜后生效。关闭时，即使正在佩戴，眼镜也会在闲置时间后锁定。"}
-{"key":"lock.header.auto","en":"Lock automatically","zh":"自动锁定"}
+{"key":"lock.header.lock","en":"Lock","zh":"锁定"}
+{"key":"lock.idle.worn","en":"Also while worn","zh":"佩戴时也计时"}
+{"key":"lock.info.auto","en":"Automatic locking\nAfter folding: glasses folded for at least this long lock when they are unfolded. When idle: glasses not used for this long lock before their screen turns on again. Without head motion only knob and button use counts, so worn glasses also lock after the idle time. Choose 240 min to lock mainly when folded.","zh":"自动锁定\n折叠后：眼镜折叠达到这段时间后，再打开时会锁定。闲置时：眼镜在这段时间内没有使用，屏幕再次亮起前会锁定。没有头部动作时，只有旋钮和按键操作算作使用，所以即使正在佩戴，眼镜也会在闲置时间后锁定。选择 240 分钟可主要在折叠后锁定。"}
+{"key":"lock.info.title","en":"About the glasses lock","zh":"关于眼镜锁"}
+{"key":"lock.info.unlock","en":"Unlocking\nThe phone paired with the glasses can always unlock them, without the PIN. Change PIN does not ask for the old PIN, so it also helps when the PIN is forgotten.","zh":"解锁\n与眼镜配对的手机无需 PIN 即可随时解锁眼镜。更改 PIN 不需要旧 PIN，忘记 PIN 时也可以用它。"}
+{"key":"lock.info.worn","en":"Stay unlocked while worn\nUses head motion. Works after this phone has connected to the glasses. When off, the glasses lock after the idle time even while worn.","zh":"佩戴时保持解锁\n使用头部动作。本手机连接眼镜后生效。关闭时，即使正在佩戴，眼镜也会在闲置时间后锁定。"}
 {"key":"lock.minutes","en":"%u min","zh":"%u 分钟"}
 {"key":"lock.note.blocked","en":"The glasses refused: an update is running or they are not connected.","zh":"眼镜拒绝了请求：正在升级或未连接。"}
 {"key":"lock.note.canceled","en":"Canceled. Nothing will be resent; read the glasses again.","zh":"已取消。不会补发；请重新读取眼镜。"}
@@ -204,12 +212,12 @@
 {"key":"lock.pin.title","en":"New PIN","zh":"新 PIN"}
 {"key":"lock.row.changePin","en":"Change PIN","zh":"更改 PIN"}
 {"key":"lock.row.enable","en":"Lock with PIN","zh":"使用 PIN 锁定"}
-{"key":"lock.row.fold","en":"After folded","zh":"折叠后"}
+{"key":"lock.row.fold","en":"After folding","zh":"折叠后"}
 {"key":"lock.row.idle","en":"When idle","zh":"闲置时"}
 {"key":"lock.row.worn","en":"Stay unlocked while worn","zh":"佩戴时保持解锁"}
 {"key":"lock.state.locked","en":"Locked","zh":"已锁定"}
 {"key":"lock.state.off","en":"Off","zh":"关闭"}
-{"key":"lock.state.unknown","en":"Not read yet. Tap to read the glasses.","zh":"尚未读取。轻点读取眼镜。"}
+{"key":"lock.state.unknown","en":"Not read yet","zh":"尚未读取"}
 {"key":"lock.state.unlocked","en":"Unlocked","zh":"已解锁"}
 {"key":"lock.worn.offAfterDrops","en":"Turned off: the glasses lost the connection twice right after head motion was switched on.","zh":"已关闭：开启头部动作后，眼镜连续两次断开连接。"}
 {"key":"lock.wrong.many","en":"%u wrong tries since last unlock","zh":"上次解锁后输错 %u 次"}
@@ -2571,7 +2579,6 @@
 {"key":"fwexport.banner.authorized","en":"A TMG flash is authorized on this install. Start installs from the TMG wizard only.","zh":"本机已授权一次 TMG 刷写。只从 TMG 向导开始安装。"}
 {"key":"hub.status.firmwareExport.authorized","en":"Flash authorized","zh":"已授权刷写"}
 {"key":"hub.status.firmwareExport.locked","en":"Flashing locked","zh":"刷写已锁定"}
-{"key":"lock.footer.idleNoMotion","en":"These glasses count only knob and button use, so they lock after the idle time even while worn. Choose 240 min to lock mainly when folded.","zh":"这副眼镜只把旋钮和按键操作算作使用，所以即使正在佩戴，也会在闲置时间后锁定。选择 240 分钟可主要在折叠后锁定。"}
 {"key":"lock.header.unavailable","en":"Not available","zh":"不可用"}
 {"key":"hub.row.wireLog","en":"Wire log","zh":"通信记录","if":"TIO_WIRE_LOG"}
 {"key":"hub.status.wireLog.off","en":"Off","zh":"已关闭","if":"TIO_WIRE_LOG"}

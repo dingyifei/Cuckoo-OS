@@ -92,19 +92,21 @@ All screens follow the glasses rules in `docs/design-system/README.md`: 540×180
 
 A hub row "Glasses lock" in the Glasses section, always shown (since the C22 respin: hiding it on a stale or refused capability sample lost Unlock while locked). The phone remembers, per glasses, that they have the lock. Its subtitle is the state: "Off", "Unlocked", "Locked". With no glasses or glasses without the lock, the page explains why.
 
-The page (inset grouped, per the phone rules):
+The page (inset grouped, per the phone rules; redesigned in the phone UI review, screen S4):
 
-- **Lock with PIN** switch. Turning it on asks for a new 4-digit PIN twice, then sets it. Turning it off asks for confirmation.
-- **Status** row: symbol plus word. When there were wrong tries: `status-warn` "3 wrong tries since last unlock" with a "Dismiss" action.
-- **Unlock glasses** (the one filled button) while locked; **Lock now** (secondary) while unlocked.
-- **After folded** and **When idle**: 1 to 240 minutes each, defaults 5 and 5.
-- **Stay unlocked while worn** switch, with the footer "Uses head motion. Works after this phone has connected to the glasses. When off, the glasses lock after the idle time even while worn." See §7.
-- **Change PIN**. Does not ask for the old PIN, so it is also the "forgot PIN" path.
-- Footer: "The phone paired with the glasses can always unlock them."
+- **State card** at the top: symbol plus word ("Off", "Unlocked", "Locked", or "Not read yet"), one line under it ("Locks 5 min after folding"), and its one action: **Unlock glasses** (the one filled button) while locked, **Lock now** (secondary) while unlocked, **Read again** before the glasses have answered. When there were wrong tries: `status-warn` "3 wrong tries since last unlock" with a "Dismiss" button. What the card's actions and the reads did ("Waiting for the glasses…", "The glasses did not answer…") shows on the card.
+- One group, **Lock**:
+  - **Lock with PIN** switch, the feature itself. Turning it on asks for a new 4-digit PIN twice, then sets it. Turning it off asks for confirmation.
+  - **After folding** and **When idle**: 1 to 240 minutes each, defaults 5 and 5, chosen on a list page. Glasses without head motion add "Also while worn" under When idle.
+  - **Stay unlocked while worn** switch, only on glasses that report head motion. See §7.
+  - **Change PIN**. Does not ask for the old PIN, so it is also the "forgot PIN" path.
+  - Footer: "This phone can always unlock the glasses."
+- The switch, the timers and Change PIN are stored on the glasses, so their row says Sending…, Saved on the glasses, or Not saved with the glasses' reason and Retry. The worn switch is kept on the phone and shows only why it is off or what the glasses refused.
+- The (i) holds the longer help: who can unlock, how the two timers count, and (with head motion) what the worn switch does.
 
 No secret is kept (owner, 14:52). Whichever phone is currently paired with the glasses and runs the addon can do everything on this page. Nothing about the lock is stored on the phone except the "Stay unlocked while worn" switch and its early-drop counter (§7): the page reads the state from the glasses each time.
 
-Strings in EN and ZH through `TIOText()`. Preview fixtures for: off, unlocked, locked, locked with wrong tries.
+Strings in EN and ZH through `TIOText()`. Preview fixtures for: off, unlocked, locked, locked with wrong tries, a timer saved, a timer not saved, no answer yet, glasses without the lock, and no glasses.
 
 ## 5. Phone command
 
@@ -192,7 +194,7 @@ Still to be shown in the emulator: carousel freeze with no backlog at unlock, ke
 
 *The rule.* The glasses lock once the last motion message and the last knob or key input are both older than the idle time. Once that has happened they are locked, even if they are then picked up. Motion never delays the fold lock. A display wake caused by a notification, a call or the phone does not count as use.
 
-*While the hook is off* (switch off, or no phone has connected since boot) there is no motion signal, and only knob and key input count as use. The glasses then lock after the idle time even if worn. The phone page says so under the switch.
+*While the hook is off* (switch off, or no phone has connected since boot) there is no motion signal, and only knob and key input count as use. The glasses then lock after the idle time even if worn. The phone page says so in its (i), and under When idle on glasses without head motion.
 
 *Thresholds.* The first build uses the detector's own "moving" flag and spread value. Whether the vendor's bar separates "on a head" from "on a desk" well enough is a device calibration.
 

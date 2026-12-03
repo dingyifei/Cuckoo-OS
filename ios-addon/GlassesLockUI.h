@@ -15,8 +15,11 @@ void TIOGlassesLockHubRefresh(void);
  * "motion supported", and count early link drops (§7). Nothing is sent while the switch is off. */
 void TIOGlassesLockStart(void);
 #if TIO_UI_PREVIEW
-/* fixture: @"off", @"unlocked", @"locked", @"wrong" (locked, 3 wrong tries since the last unlock), @"unsupported" (glasses
- * without the lock) or @"none" (no glasses). The page, link and codec
- * are the real ones; only the glasses are simulated. */
+/* fixture: @"off", @"unlocked", @"locked", @"wrong" (locked, 3 wrong tries since the last unlock), @"saved" and @"failed"
+ * (unlocked, After folding set to 10 min on the page: stored, or answered "could not save"), @"unread" (no answer to
+ * read), @"unsupported" (glasses without the lock) or @"none" (no glasses). The page, link and codec are the real ones;
+ * only the glasses are simulated. "saved" and "failed" pick the value on the real timer list page. */
 UIViewController *TIOGlassesLockPreviewController(NSString *fixture);
+/* The commands the canned glasses of the last fixture were sent, in order (QUERY, SET_TIME, ...). */
+NSArray<NSString *> *TIOGlassesLockPreviewSent(void);
 #endif
