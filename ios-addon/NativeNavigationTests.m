@@ -20,7 +20,7 @@ int main(int argc,char **argv){@autoreleasepool{
  now+=1.1;[s pump];assert(sends==2);[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-2");assert([s consume:File(@"sdk-native-2")]);assert(s.busy);assert([s consume:Ack(wire,0)]);assert(!s.busy);
  now+=1.1;[s pump];assert(sends==2); // identical scene does not flood
  [s setAlways:YES];now+=1;[s pump];assert(sends==3);[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-3");[s consume:Ack(wire,0)];[s consume:File(@"sdk-native-3")];
- now+=20;[s pump];assert(sends==4&&((const uint8_t *)wire.bytes)[5]==TN_HEARTBEAT);[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-4");[s consume:Ack(wire,0)];[s consume:File(@"sdk-native-4")];now+=1.1;[s pump];assert(sends==4);
+ now+=20;[s pump];assert(sends==4&&((const uint8_t *)wire.bytes)[5]==TN_UPDATE);/* no offer for 20 s: the latest scene again (keep-alive), not a heartbeat */[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-4");[s consume:Ack(wire,0)];[s consume:File(@"sdk-native-4")];now+=1.1;[s pump];assert(sends==4);
  [s stop];assert(sends==5&&((const uint8_t *)wire.bytes)[5]==TN_STOP);[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-5");[s consume:Ack(wire,0)];[s consume:File(@"sdk-native-5")];assert(!s.active&&!s.busy&&cleanups==5);
  assert(![s start:Frame(40) always:NO]); // Each START requires a new persisted monotonic SID.
  s=[[TNVSession alloc]initWithDevice:@"test-peer" session:11 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
@@ -40,7 +40,7 @@ int main(int argc,char **argv){@autoreleasepool{
   now+=4;[s pump];assert(s.active&&![s.status[@"failed"] boolValue]);Settle();assert(s.active&&[s.status[@"poses"] unsignedIntValue]==1);}
 
  // TMG8 background route state. The glasses close their page (long press, launcher hidden) but keep the route: every reply stays OK and active, only
- // awake is clear (the panel is not held). The phone has no page-closed signal, so its normal UPDATE and heartbeat cadence goes on unchanged.
+ // awake is clear (the panel is not held). The phone has no page-closed signal, so its normal UPDATE and keep-alive cadence goes on unchanged.
  {__block unsigned n=0;
   s=[[TNVSession alloc]initWithDevice:@"test-peer" session:13 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;n++;} cleanup:nil];
   void(^Settle)(BOOL)=^(BOOL awake){NSString *native=[NSString stringWithFormat:@"bg-%u",n];submit(YES,native);[s consume:AckAwake(wire,0,awake)];[s consume:File(native)];assert(!s.busy);};
@@ -53,12 +53,54 @@ int main(int argc,char **argv){@autoreleasepool{
    now+=0.05;[s pump];assert(n==base+1+(unsigned)i);   // nothing more inside the same second
   }
   now+=10.5;[s pump];assert(s.busy&&((const uint8_t *)wire.bytes)[5]==TN_UPDATE);Settle(NO);   // an unchanged route is refreshed every 10 s: the glasses' 60 s limit never nears
-  now+=16;[s pump];assert(s.busy&&((const uint8_t *)wire.bytes)[5]==TN_HEARTBEAT);Settle(NO);assert(s.active);   // no fresh offer: only liveness
+  now+=16;[s pump];assert(s.busy&&((const uint8_t *)wire.bytes)[5]==TN_UPDATE);Settle(NO);assert(s.active);   // no fresh offer: the latest scene again, so the glasses keep the route
   now+=1.1;[s stop];assert(s.busy&&((const uint8_t *)wire.bytes)[5]==TN_STOP);Settle(NO);assert(!s.active);   // route end from the phone
   // Glasses without the background state (TMG7) answer the first UPDATE after a page close with NO_SESSION: the phone's session ends there.
   s=[[TNVSession alloc]initWithDevice:@"test-peer" session:14 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;n++;} cleanup:nil];
   assert([s start:Frame(90) always:NO]);Settle(YES);now+=1.1;[s offer:Frame(80)];[s pump];assert(s.busy);
   submit(YES,@"closed");[s consume:Ack(wire,TN_NO_SESSION)];[s consume:File(@"closed")];assert(!s.active&&[s.status[@"failed"] boolValue]);}
+ // Keep-alive. The glasses end a route 60 s after its last START or UPDATE (TN_IDLE_MS); heartbeats, poses and maps do not refresh it. A running
+ // trip sends one at least every 15 s (commits at most 20 s apart) for 3 minutes: with no new offer, with poses flowing (also when the pump runs
+ // only as often as a pose falls due, and in the background), and with music waiting for the link. No pose or map older than 4 s goes out.
+ {__block NSData *kw=nil;__block TNVSubmitted ks=nil;__block BOOL out=NO,peer=NO;__block NSTimeInterval sentAt=0,lastSend=0,lastCommit=0,maxSend=0,maxCommit=0,poseAt=-100;
+  __block unsigned refreshes=0,locations=0,stale=0,total=0,settled=0,turn=0;
+  uint8_t kmap[32]={0};kmap[0]=1;kmap[4]=320&255;kmap[5]=320>>8;kmap[6]=1;kmap[8]=2;kmap[16]=2;kmap[18]=6;int16_t kpts[4]={0,0,40,40};memcpy(kmap+24,kpts,8);NSData *mapData=[NSData dataWithBytes:kmap length:32];
+  NSDictionary *(^MapFrame)(void)=^{uint8_t pose[12]={0};pose[0]=1;pose[4]=turn&1?40:0;pose[8]=turn&1?90:0;turn++;   // each offer moves and turns the car: a correction is always due
+   NSMutableDictionary *f=[Frame(80) mutableCopy];f[@"tnrScene"]=mapData;f[@"tnrPose"]=[NSData dataWithBytes:pose length:12];f[@"tnrPoseAt"]=@(now);poseAt=now;return f;};
+  TNVSession *(^Make)(uint32_t)=^(uint32_t sid){TNVSession *k=[[TNVSession alloc]initWithDevice:@"test-peer" session:sid clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){
+    assert(!out);out=YES;kw=b;ks=done;sentAt=now;total++;unsigned op=((const uint8_t *)b.bytes)[5];   // one file in flight at a time
+    if(op==TN_START||op==TN_UPDATE){maxSend=MAX(maxSend,now-lastSend);lastSend=now;refreshes++;}
+    if(op==TNR_SCENE||op==TNR_SCENE2||op==TNR_POSE||op==TNR_POSE2){locations++;if(now-poseAt>4)stale++;}} cleanup:nil];
+   k.peerWaiting=^{return peer;};return k;};
+  void(^Reset)(void)=^{kw=nil;ks=nil;out=peer=NO;lastSend=lastCommit=now;maxSend=maxCommit=0;refreshes=locations=stale=total=0;poseAt=-100;};
+  void(^Settle)(TNVSession *,unsigned)=^(TNVSession *k,unsigned result){unsigned op=((const uint8_t *)kw.bytes)[5];NSString *native=[NSString stringWithFormat:@"keep-%u",++settled];
+   ks(YES,native);[k consume:Ack(kw,result)];[k consume:File(native)];out=NO;if(!result){assert(!k.busy);if(op==TN_START||op==TN_UPDATE){maxCommit=MAX(maxCommit,now-lastCommit);lastCommit=now;}}};
+  // A file settles 0.25 s after it went out, between pumps; every step ends with an offer (when on) and a pump. The UI pumps every 50 ms; a
+  // slower pump lands every time after the 0.2 s (1 s in the background) a pose waits, which is what used to crowd out the periodic UPDATE.
+  void(^Drive)(TNVSession *,NSTimeInterval,NSTimeInterval,BOOL)=^(TNVSession *k,NSTimeInterval seconds,NSTimeInterval step,BOOL offers){
+   NSTimeInterval end=now+seconds;while(now<end-1e-6){NSTimeInterval next=now+step;if(out&&sentAt+0.25<next){now=MAX(now,sentAt+0.25);Settle(k,0);}now=next;if(offers)[k offer:MapFrame()];[k pump];}
+   maxSend=MAX(maxSend,now-lastSend);maxCommit=MAX(maxCommit,now-lastCommit);};
+  // Offers stop right after START (phone still, or no location in the background), alone and with music waiting the whole time.
+  for(int waiting=0;waiting<2;waiting++){TNVSession *k=Make(20+waiting);Reset();peer=waiting;assert([k start:Frame(500) always:NO]);Drive(k,180,0.05,NO);
+   assert(k.active&&![k.status[@"failed"] boolValue]&&refreshes>=13&&maxSend<=15&&maxCommit<=20&&locations==0);}
+  // Map mode: offers stop after 5 s of poses. The route is kept alive and no old pose or map is replayed.
+  {TNVSession *k=Make(22);Reset();assert([k start:MapFrame() always:NO]);Drive(k,5,0.05,YES);assert(locations>0&&[k.status[@"mapMode"] boolValue]);Drive(k,180,0.05,NO);
+   assert(k.active&&![k.status[@"failed"] boolValue]&&refreshes>=13&&maxSend<=15&&maxCommit<=20&&stale==0);}
+  // Map mode with poses flowing for 3 minutes: pump every 50 ms, every 0.5 s and (background) every 1.5 s; then the same with music waiting.
+  struct {NSTimeInterval step;BOOL background,peer;} runs[]={{0.05,NO,NO},{0.5,NO,NO},{1.5,YES,NO},{0.05,NO,YES},{0.5,NO,YES},{1.5,YES,YES}};
+  for(unsigned i=0;i<sizeof runs/sizeof *runs;i++){TNVSession *k=Make(30+i);Reset();peer=runs[i].peer;[k setBackground:runs[i].background];assert([k start:MapFrame() always:NO]);Drive(k,180,runs[i].step,YES);
+   assert(k.active&&![k.status[@"failed"] boolValue]&&[k.status[@"poses"] unsignedIntValue]>=40&&refreshes>=13&&maxSend<=15&&maxCommit<=20&&stale==0);}
+  // No keep-alive while replay is paused.
+  {TNVSession *k=Make(40);Reset();assert([k start:Frame(500) always:NO]);now+=0.3;Settle(k,0);[k setReplayPaused:YES];Drive(k,180,0.05,NO);assert(k.active&&total==1);}
+  // An overdue repeat does not go ahead of STOP, and nothing follows the STOP.
+  {TNVSession *k=Make(41);Reset();assert([k start:Frame(500) always:NO]);now+=0.3;Settle(k,0);now+=13;[k stop];assert(out&&((const uint8_t *)kw.bytes)[5]==TN_STOP&&total==2);
+   now+=0.3;Settle(k,0);assert(!k.active);Drive(k,180,0.05,NO);assert(total==2);
+   // A STOP asked for while the repeat is in flight goes next, still ahead of any further repeat.
+   k=Make(42);Reset();assert([k start:Frame(500) always:NO]);now+=0.3;Settle(k,0);now+=13;[k pump];assert(out&&((const uint8_t *)kw.bytes)[5]==TN_UPDATE);[k stop];assert(total==2);
+   now+=7;Settle(k,0);now+=1;[k pump];assert(out&&((const uint8_t *)kw.bytes)[5]==TN_STOP&&total==3);now+=0.3;Settle(k,0);assert(!k.active);Drive(k,180,0.05,NO);assert(total==3);}
+  // None after a failure (the glasses ended the route), and none with no session.
+  {TNVSession *k=Make(43);Reset();assert([k start:Frame(500) always:NO]);now+=0.3;Settle(k,TN_NO_SESSION);assert(!k.active&&[k.status[@"failed"] boolValue]);Drive(k,180,0.05,NO);assert(total==1);
+   k=Make(44);Reset();Drive(k,180,0.05,NO);assert(total==0&&!k.active);}}
  // Sender rejects wrong-peer / malformed data before touching SDK; cleanup is scoped.
  NSURL *root=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString] isDirectory:YES];
  __block BOOL called=NO,finished=NO;
@@ -68,5 +110,5 @@ int main(int argc,char **argv){@autoreleasepool{
  NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:2];while(!finished&&[limit timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];assert(called&&finished);[transport cleanup:tid];assert([[NSFileManager.defaultManager contentsOfDirectoryAtPath:root.path error:nil] count]==0);
  [NSFileManager.defaultManager removeItemAtURL:root error:nil];
  if(argc==2){NSDictionary *record=@{@"syntheticOnly":@YES,@"packets":trace};assert([[NSJSONSerialization dataWithJSONObject:record options:NSJSONWritingPrettyPrinted error:nil] writeToFile:@(argv[1]) atomically:YES]);}
- puts("PASS TNV1 codec, real SDK task binding, early file/ACK ordering, latest-only pacing, heartbeat freshness, STOP, timeout/late ACK, post-failure STOP, slow pose survives, glasses page closed keeps the cadence (TMG8) and a NO_SESSION reply ends it (TMG7), bounded geometry, scoped transport and cleanup");
+ puts("PASS TNV1 codec, real SDK task binding, early file/ACK ordering, latest-only pacing, keep-alive (a refreshing packet every 15 s with no offer, poses flowing, music waiting or the background; none paused, stopping, failed or idle), STOP, timeout/late ACK, post-failure STOP, slow pose survives, glasses page closed keeps the cadence (TMG8) and a NO_SESSION reply ends it (TMG7), bounded geometry, scoped transport and cleanup");
 }return 0;}

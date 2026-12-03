@@ -65,7 +65,8 @@ BOOL TNVScene(NSDictionary *d,BOOL always,TNScene *s){
  NSArray *points=d[@"navPoints"];if(points){if(![points isKindOfClass:NSArray.class]||points.count>32)return NO;for(id pair in points){if(![pair isKindOfClass:NSArray.class]||[pair count]!=2||!Number(pair[0],1023)||!Number(pair[1],1023))return NO;s->points[s->point_count++]=(TNPoint){[pair[0] unsignedIntValue],[pair[1] unsignedIntValue]};}}
  if(s->point_count)s->position=s->points[0];if(Number(d[@"navHeading"],359))s->heading=[d[@"navHeading"] unsignedIntValue];return YES;
 }
-static const NSTimeInterval kYieldWindow=0.4,kYieldCooldown=1.0;
+// kKeepAlive: the glasses end a route 60 s after its last START or UPDATE (TN_IDLE_MS); see -pump.
+static const NSTimeInterval kYieldWindow=0.4,kYieldCooldown=1.0,kKeepAlive=11;
 // The stuck file after a failure. -fail: keeps _fileBusy, because the phone's file sender may still own the file. Only
 // that file's own result clears it: the sender refusing it, or fileShareSuccess/fileShareFailed for its native task
 // (-consume:). When the link drops (lock, app switch, glasses gone, -backgroundDrainExpired, -disconnect) that result
@@ -90,7 +91,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  NSString *_source;double _ackMs,_fileMs,_commitMs,_poseAgeMs;NSUInteger _wireBytes;
  BOOL _pose2;TNRState *_mirror;unsigned _speedLatest,_speedCommitted;NSTimeInterval _lastCorrection;BOOL _sceneSinceCorrection;double _pose2MaxError;
  NSMutableArray *_trace;
- NSTimeInterval _deadline,_lastOffer,_lastCommit,_lastWire,_next;NSUInteger _count;unsigned _op;
+ NSTimeInterval _deadline,_lastOffer,_lastCommit,_lastWire,_lastRefresh,_next;NSUInteger _count;unsigned _op;
  NSTimeInterval _yieldSince,_yieldHold;NSUInteger _yields;
  NSTimeInterval _failedAt;
 }
@@ -131,7 +132,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
 }
 - (BOOL)send:(enum TNOp)op scene:(NSData *)scene{
  if(self.busy||_failed||_seq==UINT32_MAX||[self peerHolds])return NO;uint8_t b[TNR_MAX_BYTES];size_t n=op>=TNR_SCENE?tnr_wrap(b,sizeof b,op,_sid,++_seq,scene.bytes,scene.length):tn_encode(b,sizeof b,op,_sid,++_seq,scene?(const TNScene *)scene.bytes:NULL);if(!n)return NO;
- _packet=[NSData dataWithBytes:b length:n];_wireBytes+=n;_files++;_task=NSUUID.UUID.UUIDString;_nativeTask=nil;_early=[NSMutableArray new];_ack=_submitted=NO;_fileBusy=YES;_op=op;_sending=op>=TNR_SCENE?[_packet subdataWithRange:NSMakeRange(32,_packet.length-32)]:[scene copy];_lastWire=_clock();_deadline=_lastWire+8;/* poses too: a slow background transfer is late, and failing loses STOP */NSString *task=_task;
+ _packet=[NSData dataWithBytes:b length:n];_wireBytes+=n;_files++;_task=NSUUID.UUID.UUIDString;_nativeTask=nil;_early=[NSMutableArray new];_ack=_submitted=NO;_fileBusy=YES;_op=op;_sending=op>=TNR_SCENE?[_packet subdataWithRange:NSMakeRange(32,_packet.length-32)]:[scene copy];_lastWire=_clock();if(op==TN_START||op==TN_UPDATE)_lastRefresh=_lastWire;_deadline=_lastWire+8;/* poses too: a slow background transfer is late, and failing loses STOP */NSString *task=_task;
  [self trace:@"send"];__weak typeof(self) weak=self;_sender(_packet,task,^(BOOL ok,NSString *native){TNVSession *s=weak;if(!s||![task isEqual:s->_task])return;
   if(!ok||![native isKindOfClass:NSString.class]||!native.length||native.length>256){s->_fileBusy=NO;[s fail:TIOText(@"文件提交失败；停止导航发送")];return;}
   s->_submitted=YES;s->_nativeTask=[native copy];NSArray *early=[s->_early copy];s->_early=nil;for(NSDictionary *e in early)[s consume:e];[s finish];});return YES;
@@ -167,6 +168,11 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  // One in-flight file, one latest geometry and one latest pose. Never replay old locations.
  NSTimeInterval now=_clock();
  if(_extended&&_mapCommitted&&!_mapLatest){[self send:(enum TNOp)TNR_CLEAR scene:nil];return;}
+ // Keep-alive. Only START and UPDATE refresh the glasses' 60 s route timer; heartbeats, poses and maps do not. A phone standing still or in the
+ // background has no fresh offer, and a steady pose stream can take every slot, so the latest text and numbers go again 11 s after the last
+ // ones, ahead of poses, maps and a waiting peer. With one file in flight (8 s deadline) the next leaves within 20 s. Not a location: no pose
+ // or map is sent for it.
+ if(now-_lastRefresh>=kKeepAlive){[self send:TN_UPDATE scene:_latest?:_committed];return;}
  BOOL fresh=now-_lastOffer<=15;
  BOOL changed=![_latest isEqual:_committed],urgent=NO;
  if(_latest&&_committed){const TNScene *a=_latest.bytes,*b=_committed.bytes;urgent=a->icon!=b->icon||a->mode!=b->mode||strcmp(a->road,b->road)||strcmp(a->turn,b->turn);
@@ -201,7 +207,8 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
   if(_passingCap&&_mapCommitted&&_passingLatest&&![_passingLatest isEqual:_passingCommitted]&&U32(_passingLatest.bytes)==U32(_mapCommitted.bytes)){if([self yieldToPeer])return;[self send:(enum TNOp)TNR_PASSING scene:_passingLatest];return;}
  }
  if(!_extended&&fresh&&changed){if(!urgent&&[self yieldToPeer])return;[self send:TN_UPDATE scene:_latest];return;}
- if(_clock()-_lastWire>=10)[self send:TN_HEARTBEAT scene:nil];
+ // Liveness after 10 quiet seconds is the latest scene, not a heartbeat: a heartbeat would not keep the route.
+ if(_clock()-_lastWire>=10)[self send:TN_UPDATE scene:_latest?:_committed];
 }
 - (BOOL)consume:(NSDictionary *)e{
  if(![e isKindOfClass:NSDictionary.class])return NO;NSString *type=e[@"eventType"];
