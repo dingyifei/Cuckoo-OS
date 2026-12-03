@@ -386,7 +386,7 @@ static NSString *LimitCharger(TIOBatteryLink *l){
  if(row==RowRawToggle){self.showRaw=!self.showRaw;[self rebuild];return;}
  __weak typeof(self) w=self;
  if(row==RowLogShare){[self shareLog];return;}
- if(row==RowLimitTarget){[self pickLimit];return;}
+ if(row==RowLimitTarget){[self pickLimitAt:[t rectForRowAtIndexPath:p]];return;}
  if(row==RowLimitFull){BOOL inForce=self.link.limitKnown&&([self.link limitWord:TBL_W_FLAGS]&2);[self sendLimit:inForce?-1:1];return;}
  /* Hold requests wait for a log sample under way, so the two never collide on the one request slot. */
  if(row==RowHoldRelease){[self.recorder whenIdle:^{[w.link releaseHold:^{[w rebuild];}];[w rebuild];}];return;}
@@ -399,7 +399,9 @@ static NSString *LimitCharger(TIOBatteryLink *l){
   typeof(self) s=w;if(!s)return;[s.recorder whenIdle:^{[w.link hold:periods done:^{[w rebuild];}];[w rebuild];}];}]];
  [self presentViewController:a animated:YES completion:nil];
 }
-- (void)pickLimit{
+/* The list opens at the row (row: its rect in the table). On iOS 26 an iPhone action sheet is a popover at its anchor,
+   and a fixed point near the top of the table's scrolled content lies above the screen once the page is scrolled down. */
+- (void)pickLimitAt:(CGRect)row{
  UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"battery.row.limitTarget") message:nil preferredStyle:UIAlertControllerStyleActionSheet];
  __weak typeof(self) w=self;
  for(unsigned i=0;i<TIOBatteryLimitChoiceCount;i++){unsigned shown=TIOBatteryLimitChoices[i];
@@ -407,7 +409,7 @@ static NSString *LimitCharger(TIOBatteryLink *l){
    typeof(self) s=w;if(!s)return;s.setting.shown=shown;ArmedPeer=nil;[s sendLimit:0];[s rebuild];}];
   [a addAction:x];}
  [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
- a.popoverPresentationController.sourceView=self.view;a.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,100,1,1);
+ a.popoverPresentationController.sourceView=self.tableView;a.popoverPresentationController.sourceRect=row;
  [self presentViewController:a animated:YES completion:nil];
 }
 - (void)reportSwitched:(UISwitch *)sw{self.setting.reportFull=sw.on;ArmedPeer=nil;[self sendLimit:0];[self rebuild];}
