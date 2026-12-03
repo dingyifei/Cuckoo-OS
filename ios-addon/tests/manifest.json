@@ -193,6 +193,11 @@
       "group": "navigation-reconnect",
       "note": "A failed TNVSession's unresolved file blocks a new session for exactly TNVAbandonFileSeconds (busy unchanged for the OTA gates) and a phone starting sessions by that rule never has two files in flight; the service's automatic reconnect with an injected clock: attempts at 0, 3 and 8 s, at most three per return, reset at the next return, none while not active, blocked, captions-busy, file-busy, with no trip or once a session runs, the glasses coming back while in front; none after the glasses answered that the session is gone (NO_SESSION or STALE) until the manual reconnect, while a timeout or lost link is still retried; no window opened with no trip running, and a trip end closes an open one; the trip summary and Home's running strip made from it in English and Chinese (running, simulated, arrived, glasses lost) and the change notification at once for events, at most once a second for numbers, with the running flag and minutes left the tray reads from its userInfo."
     },
+    "tests/NavigationSourceTests.m": {
+      "status": "run",
+      "group": "navigation-source",
+      "note": "The Navigation page's Position choice as the service keeps it: Live with nothing saved; Simulate once chosen, kept when a new page attaches (which forgets the plan) and by a new service, since the defaults hold it; Live again once chosen."
+    },
     "tests/NavigationServiceTests.m": {
       "status": "run",
       "group": "navigation-service",

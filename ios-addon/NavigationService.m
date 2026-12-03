@@ -24,6 +24,7 @@ static NSString *const TIOProtocolDeviceDidChangeNotification=@"TIOProtocolDevic
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
 static NSString *const RoadsKey=@"TurboMapKitNearbyRoadsV3"; // V3: route corridor saved on the phone for dead zones; asks again
+static NSString *const SourceKey=@"TurboMapKitSimulateV1";   // the Position choice; unset is Live
 NSString *const TIONavigationServiceDidChangeNotification=TIONavigationNoticeName;
 // Automatic reconnect. A return to the front (or the glasses coming back while in front) opens a window of
 // kAutoWindow seconds with kAutoAttempts attempts: the first at once, the next kAutoGaps seconds after the one before
@@ -454,6 +455,9 @@ static TIONavigationService *Shared;
     if(!allowed){[u setBool:NO forKey:RoadsKey];self.roadMap.enabled=NO;self.roadMap.allowNetwork=NO;[self.roadMap forgetSavedRoads];return;}
     [u setBool:YES forKey:RoadsKey];self.roadMap.enabled=YES;self.roadMap.allowNetwork=YES;if(self.guide)[self.roadMap prefetchRoute:self.guide.points];
 }
+// Kept across opens of the page, so Live stays the source until the user picks Simulate. A running trip keeps its own.
+- (BOOL)simulationChosen{return [NSUserDefaults.standardUserDefaults boolForKey:SourceKey];}
+- (void)setSimulationChosen:(BOOL)chosen{[NSUserDefaults.standardUserDefaults setBool:chosen forKey:SourceKey];}
 
 #pragma mark Background trace
 // Evidence for the unresolved background stall: what the app, location and glasses transport were doing, sampled every

@@ -424,6 +424,8 @@ test('labels',['RoadMap.m','NavigationGuidance.m','RoadTiles.m','nav_runtime.c',
 test('navigation-service',['tests/NavigationServiceTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
 # The glasses reconnect by themselves within bounds, a failed file blocks a new session for 90 s at most, and the trip summary other screens show.
 test('navigation-reconnect',['tests/NavigationReconnectTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
+# The Navigation page's Position choice: Live until the user picks Simulate, kept by the service across pages.
+test('navigation-source',['tests/NavigationSourceTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
 # The navigation trace is appended, never rewritten: a two-hour trip writes a few MB, one trip's file is capped, every trip has an end line.
 test('navigation-trace',['tests/NavigationTraceTests.m','NavigationTrace.m'])
 # TNVPauseForOTA through the real NativeNavigationUI.m on a controlled clock: replacing a session whose file was never resolved keeps it NO until Turbo restarts.

@@ -75,6 +75,11 @@ REC_WORDS={'en':{'title':'Recordings','segments':['Audio','Text','Lifelog'],'noA
            'zh-Hans':{'title':'录音','segments':['音频','文字','全天智记'],'noAudio':'还没有音频','text':'导入转写文字','import':'导入 TXT 或 MD',
                  'groups':['文字','音频'],'saved':'已保存音频','savedText':'已保存文字','save':'保存音频','unavailable':'此版本不可用',
                  'stopped':'全天智记未运行','noSaved':'没有已保存的音频','files':['周会.m4a','采访记录.mp3'],'copy':'副本'}}
+# Navigation: the settings are Options rows that show their state (both fixtures choose Live), and the ⋯ menu holds actions only.
+NAV_WORDS={'en':{'header':'Options','footer':'The trip keeps running when you leave this page.','position':'Position','live':'Live','roads':'Nearby roads',
+                 'display':'Keep glasses display on','on':'On','off':'Off','reconnect':'Reconnect glasses','steps':'Route steps','about':'About background guidance'},
+           'zh-Hans':{'header':'选项','footer':'离开本页后，行程仍会继续。','position':'位置','live':'实时','roads':'周边道路',
+                      'display':'眼镜屏幕常亮','on':'开','off':'关','reconnect':'重新连接眼镜','steps':'路线步骤','about':'关于后台导航'}}
 
 def han(s):return any('㐀'<=c<='鿿' for c in s)
 def matrix():
@@ -547,7 +552,7 @@ def check_recordings(screen,report,lang,stem,size):
         else:
             assert save['enabled'] is False and save['axDimmed']==1 and save['axValue']==w['unavailable'] and save['switchOn'] is None,'no Lifelog controller: the row says why'+tag+': '+save['axValue']
             assert not sections[1]['footer'] and empty==w['noSaved'] and action is None,'no saved audio: the empty state'+tag+': '+str(empty)
-def check_panel(screen,report,stem):
+def check_panel(screen,report,lang,stem):
     assert report['controllerClass']==PANELS[screen],'not the real panel in '+str(stem)+': '+report['controllerClass']
     if screen in ('nav','nav-active'):
         nav=report['navigation'];active=screen=='nav-active'
@@ -558,6 +563,24 @@ def check_panel(screen,report,stem):
         assert nav['lastActionOnScreen'],'the last action button is clipped or off screen (Apple Maps unreachable): '+str(stem)+' '+nav['lastActionFrame']
         assert nav['modeControlVisible']!=active,'Walk/Cycle/Drive must be hidden while navigating and shown otherwise: '+str(stem)
         assert not active or nav['searchText'].strip(),'the collapsed top card must still show the destination: '+str(stem)
+        # Options: Position (a value row with its choice page), Nearby roads and Keep glasses display on (switches), in that
+        # order, each one element read as title and state; the footer says leaving the page does not end the trip.
+        w=NAV_WORDS[lang];opts=nav['options']
+        assert nav['optionsVisible'] and nav['optionsHeader']==w['header'] and nav['optionsFooter']==w['footer'],'the Options group, its header and footer: '+str(stem)
+        assert [o['id'] for o in opts]==['nav-option-source','nav-option-roads','nav-option-display'],'the settings are the Options rows, Position first (no simulation start with Live): '+str(stem)+' '+str([o['id'] for o in opts])
+        source,roads,display=opts
+        assert source['label']==w['position'] and source['value']==w['live'] and source['chevron'] and source['button'] and source['switchOn'] is None,'Position shows Live and opens its choice page: '+str(stem)+' '+str(source)
+        for row,title in ((roads,w['roads']),(display,w['display'])):
+            assert row['label']==title and row['switchOn'] in (True,False) and not row['chevron'],'a switch row: '+str(stem)+' '+str(row)
+            assert row['value'] in ((w['on'],'1') if row['switchOn'] else (w['off'],'0')),'the switch row reads its state: '+str(stem)+' '+str(row)
+        # At rest every setting and the footer are on screen, as drawn, not one scroll away. The status notes sit under the
+        # buttons, or at accessibility sizes in the details above Options, never under the whole group.
+        if report['contentSizeCategory']==STANDARD_SIZE:
+            assert all(o['onScreen'] for o in opts) and nav['optionsFooterOnScreen'],'every Options row and the footer show at rest: '+str(stem)+' '+str([o['onScreen'] for o in opts])
+            assert nav['notes']=='footer','the status notes sit under the buttons: '+str(stem)+' '+nav['notes']
+        else:assert nav['notes']=='beforeOptions','at large text the status notes come before Options: '+str(stem)+' '+nav['notes']
+        # The ⋯ menu: actions only (Reconnect glasses during a trip, the route's steps, About), no setting.
+        assert nav['menu']==([w['reconnect']] if active else [])+[w['steps'],w['about']],'the ⋯ menu holds actions only: '+str(stem)+' '+str(nav['menu'])
     else:
         assert report['sections'] and any(s['rows'] for s in report['sections']),'captions fixture rendered no rows: '+str(stem)
 def check(root,screens):
@@ -573,7 +596,7 @@ def check(root,screens):
             if screen in LOCALIZED_TITLE:assert not han(report['screen']) if lang=='en' else han(report['screen']),'wrong UI language: '+str(stem)
             if screen in TABLE_SCREENS:check_table(screen,report,lang,stem,size)
             if screen in LAYOUT_SCREENS:check_layout(screen,report,lang,stem,size)
-            if screen in PANELS:check_panel(screen,report,stem)
+            if screen in PANELS:check_panel(screen,report,lang,stem)
             if screen in BENCH_SCREENS:check_bench(screen,report,lang,stem,size)
             if screen in LOCK_SCREENS:check_lock(screen,report,lang,stem,size)
             if screen in LOCK_UNAVAILABLE:check_lock_unavailable(screen,report,lang,stem)

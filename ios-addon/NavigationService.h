@@ -92,6 +92,7 @@ NSString *TIONavTurnText(NSInteger icon);
 @property(nonatomic,readonly) BOOL roadsEnabled;                    // the road map is on now
 @property(nonatomic,readonly) BOOL roadsAllowed;                    // the saved nearby-roads choice
 - (void)setRoadsAllowed:(BOOL)allowed;
+@property(nonatomic) BOOL simulationChosen;                         // the saved Position choice: Simulate, else Live (the default); a trip is given its source at its start
 - (NSDictionary *)roadCoverage;
 - (NSDictionary *)glassesStatus;
 // The page. Each open builds a new page: attaching it with no trip running forgets the last plan, so the page

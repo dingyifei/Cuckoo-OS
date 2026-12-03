@@ -89,11 +89,17 @@ NSDictionary *TIOPreviewOTAFixture(NSString *state) {
 
 static void StubSet(id object,NSString *key,id value) {[object setValue:value forKey:key];}
 
-// state: @"ready" (route planned, not started) or @"active" (navigating, End shown).
+// state: @"ready" (route planned, not started) or @"active" (navigating, End shown). The launch argument -TIOPreviewNav
+// shows the page's other states: scrolled (the sheet's details scrolled to the lens preview), simulate (Simulate chosen,
+// with its start row), simStart and position (their choice pages), drive (Drive chosen and Start tapped: the warning)
+// and roads (Nearby roads switched on: the consent).
 UIViewController *TIOPreviewNavigationController(NSString *state) {
     UIViewController *panel=TIOMapKitNavigationController();
-    [panel loadViewIfNeeded]; // attaches the panel to the shared service, which has no trip yet, so it starts empty
     TIONavigationService *service=TIONavigationService.shared;
+    // No location manager: the shot needs no location permission or fix, so no system prompt covers it.
+    StubSet(service,@"locator",nil);
+    [panel loadViewIfNeeded]; // attaches the panel to the shared service, which has no trip yet, so it starts empty
+    NSString *variant=[NSUserDefaults.standardUserDefaults stringForKey:@"TIOPreviewNav"]?:@"";
     static const double pts[][2]={{37.7955,-122.3937},{37.7990,-122.3996},{37.8008,-122.4040},{37.8024,-122.4058}};
     NSMutableArray *stepPoints=[NSMutableArray array];
     CLLocationCoordinate2D coords[4];
@@ -109,8 +115,10 @@ UIViewController *TIOPreviewNavigationController(NSString *state) {
     MKMapItem *destination=[[MKMapItem alloc] initWithPlacemark:[[MKPlacemark alloc] initWithCoordinate:coords[3]]];
     StubSet(service,@"destination",destination);StubSet(service,@"destinationName",@"Coit Tower");
     StubSet(service,@"route",route);StubSet(service,@"guide",guide);StubSet(service,@"note",nil);
-    // Live source (the default is Simulate, which hides the Apple Maps hand-off); the board shows both buttons.
-    ((UISegmentedControl *)[panel valueForKey:@"sourceControl"]).selectedSegmentIndex=1;
+    // Live, the default source, unless the variant chose Simulate (which hides the Apple Maps hand-off). Saved on the
+    // simulator, so it is set every time.
+    service.simulationChosen=[variant isEqual:@"simulate"]||[variant isEqual:@"simStart"];
+    if ([variant isEqual:@"drive"]) ((UISegmentedControl *)[panel valueForKey:@"modeControl"]).selectedSegmentIndex=ModeDrive;
     UISearchBar *search=[panel valueForKey:@"search"];search.text=@"Coit Tower";
     MKMapView *map=[panel valueForKey:@"map"];
     MKPointAnnotation *pin=[MKPointAnnotation new];pin.coordinate=coords[3];pin.title=@"Coit Tower";[map addAnnotation:pin];StubSet(panel,@"destinationPin",pin);
@@ -130,6 +138,11 @@ UIViewController *TIOPreviewNavigationController(NSString *state) {
     UINavigationController *navigation=[[UINavigationController alloc] initWithRootViewController:panel];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.8*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         [map setVisibleMapRect:route.stubLine.boundingMapRect edgePadding:UIEdgeInsetsMake(200,40,300,40) animated:NO];
+        // The variant's tap, as the user makes it; nothing here starts a trip or saves roads (both wait for a confirm).
+        NSDictionary *taps=@{@"position":@"openSource",@"simStart":@"openSimStart",@"drive":@"start"};
+        if (taps[variant]) ((void(*)(id,SEL))objc_msgSend)(panel,NSSelectorFromString(taps[variant]));
+        if ([variant isEqual:@"roads"]) ((void(*)(id,SEL,BOOL))objc_msgSend)(panel,NSSelectorFromString(@"roadsSwitched:"),YES);
+        if ([variant isEqual:@"scrolled"]) {UIScrollView *details=[panel valueForKey:@"sheetScroll"];[details setContentOffset:CGPointMake(0,MAX(0,details.contentSize.height-CGRectGetHeight(details.bounds))) animated:NO];}
     });
     return navigation;
 }
@@ -161,19 +174,47 @@ NSDictionary *TIOPreviewNavigationFacts(UIViewController *panel) {
     for (NSString *key in @[@"startButton",@"stopButton",@"appleMapsButton"]) {
         @try {UIView *button=[panel valueForKey:key];if (button&&!button.hidden) last=button;} @catch (NSException *e) {}
     }
-    BOOL actionOnScreen=NO,modeVisible=NO;CGRect actionFrame=CGRectZero;
-    if (last.window) {
-        UIWindow *window=last.window;actionFrame=[last convertRect:last.bounds toView:window];
-        actionOnScreen=CGRectContainsRect(window.bounds,actionFrame);
-        for (UIView *up=last.superview;up&&up!=window&&actionOnScreen;up=up.superview) {
-            if ([up isKindOfClass:UIScrollView.class]||up.clipsToBounds) actionOnScreen=CGRectContainsRect([up convertRect:up.bounds toView:window],actionFrame);
+    BOOL (^shown)(UIView *)=^BOOL(UIView *view){
+        if (!view.window||view.hidden) return NO;
+        UIWindow *window=view.window;CGRect frame=[view convertRect:view.bounds toView:window];BOOL inside=CGRectContainsRect(window.bounds,frame);
+        for (UIView *up=view.superview;up&&up!=window&&inside;up=up.superview) {
+            if (up.hidden) return NO;
+            if ([up isKindOfClass:UIScrollView.class]||up.clipsToBounds) inside=CGRectContainsRect([up convertRect:up.bounds toView:window],frame);
         }
-    }
+        return inside;
+    };
+    BOOL actionOnScreen=shown(last),modeVisible=NO;CGRect actionFrame=last.window?[last convertRect:last.bounds toView:last.window]:CGRectZero;
     @try {UIView *mode=[panel valueForKey:@"modeControl"];modeVisible=mode&&!mode.hidden&&mode.window;} @catch (NSException *e) {}
-    return @{@"navigating":@(navigating),@"routeLoaded":@(hasGuide),@"title":text(@"titleLabel"),@"metrics":text(@"metricsLabel"),
+    // The Options rows (one kit row element each: title, value, switch) and the ⋯ menu's items, so the matrix can check
+    // that the settings are rows showing their state and the menu holds actions only.
+    NSMutableArray *options=[NSMutableArray array],*menu=[NSMutableArray array];
+    @try {
+        UITableView *table=[panel valueForKey:@"optionsTable"];NSInteger count=[table.dataSource tableView:table numberOfRowsInSection:0];
+        for (NSInteger i=0;i<count;i++) {
+            NSIndexPath *path=[NSIndexPath indexPathForRow:i inSection:0];UITableViewCell *cell=[table cellForRowAtIndexPath:path]?:[table.dataSource tableView:table cellForRowAtIndexPath:path];
+            id row=cell.accessibilityElements.firstObject?:cell;UISwitch *toggle=[cell.accessoryView isKindOfClass:UISwitch.class]?(UISwitch *)cell.accessoryView:nil;
+            [options addObject:@{@"id":cell.accessibilityIdentifier?:@"",@"label":[row accessibilityLabel]?:@"",@"value":[row accessibilityValue]?:@"",
+                @"button":@(([row accessibilityTraits]&UIAccessibilityTraitButton)!=0),@"chevron":@(cell.accessoryType==UITableViewCellAccessoryDisclosureIndicator),
+                @"switchOn":toggle?@(toggle.on):NSNull.null,@"onScreen":@(shown(cell))}];
+        }
+        UIButton *more=[panel valueForKey:@"moreButton"];
+        for (UIMenuElement *item in more.menu.children) {
+            if ([item isKindOfClass:UIMenu.class]) {for (UIMenuElement *inner in ((UIMenu *)item).children) [menu addObject:inner.title?:@""];}
+            else [menu addObject:item.title?:@""];
+        }
+    } @catch (NSException *e) {}
+    // Where the status notes sit: under the buttons, or (large text) in the details, before or after the Options group.
+    NSString *notes=@"";BOOL footerShown=NO;
+    @try {
+        UIStackView *content=[panel valueForKey:@"sheetContent"];UIView *detail=[panel valueForKey:@"detailLabel"],*group=[panel valueForKey:@"optionsGroup"];
+        NSUInteger at=[content.arrangedSubviews indexOfObject:detail],groupAt=[content.arrangedSubviews indexOfObject:group];
+        notes=at==NSNotFound?@"footer":(at<groupAt?@"beforeOptions":@"afterOptions");footerShown=shown([panel valueForKey:@"optionsFooter"]);
+    } @catch (NSException *e) {}
+    return @{@"navigating":@(navigating),@"routeLoaded":@(hasGuide),@"notes":notes,@"optionsFooterOnScreen":@(footerShown),@"title":text(@"titleLabel"),@"metrics":text(@"metricsLabel"),
              @"startVisible":@(!hidden(@"startButton")),@"endVisible":@(!hidden(@"stopButton")),@"appleMapsVisible":@(!hidden(@"appleMapsButton")),
              @"modeControlVisible":@(modeVisible),@"lastActionOnScreen":@(actionOnScreen),@"lastActionFrame":NSStringFromCGRect(actionFrame),
-             @"searchText":[[panel valueForKey:@"search"] text]?:@""};
+             @"searchText":[[panel valueForKey:@"search"] text]?:@"",
+             @"options":options,@"optionsVisible":@(!hidden(@"optionsGroup")),@"optionsHeader":text(@"optionsHeader"),@"optionsFooter":text(@"optionsFooter"),@"menu":menu};
 }
 
 // ---- Captions: the real Apple captions panel (Swift) with canned state ----

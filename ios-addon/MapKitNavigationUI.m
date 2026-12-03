@@ -1,6 +1,8 @@
 #import "MapKitNavigationUI.h"
 #import "NavigationService.h"
 #import "TIODesign.h"
+#import "TIOKit.h"
+#import "TIOConfirm.h"
 #import "TIOLanguage.h"
 #import "NavigationGuidance.h"
 #import "ResearchUI.h"
@@ -98,13 +100,40 @@ static NSString *LensSymbol(NSInteger icon){
 }
 @end
 
+// The Options group in the sheet: kit rows in a table that does not scroll and is as tall as its rows, so the sheet's
+// details scroll it with the rest.
+@interface TIONavOptionsTable:UITableView
+@end
+@implementation TIONavOptionsTable
+- (void)setContentSize:(CGSize)size{BOOL changed=!CGSizeEqualToSize(size,self.contentSize);[super setContentSize:size];if(changed)[self invalidateIntrinsicContentSize];}
+- (CGSize)intrinsicContentSize{return CGSizeMake(UIViewNoIntrinsicMetric,self.contentSize.height);}
+@end
+// The simulation start's choice page. Choosing Point on map while it is already the choice picks a new point, so the
+// current option answers too (the kit's page calls back only on a change).
+@interface TIONavStartChoice:TIOKitChoiceController
+@property(nonatomic,copy) void(^again)(NSInteger index);
+@end
+@implementation TIONavStartChoice
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{
+    BOOL same=p.row==self.model.current&&[self.model canChoose:p.row];void(^again)(NSInteger)=self.again;
+    [super tableView:t didSelectRowAtIndexPath:p];if(same&&again)again(p.row);
+}
+@end
+
 @interface TIOMapKitNavigationPanel:UIViewController<MKMapViewDelegate,UISearchBarDelegate,MKLocalSearchCompleterDelegate,UITableViewDataSource,UITableViewDelegate,TIONavigationServiceDelegate>
 @property TIONavigationService *service; // the trip and the plan live there; this page shows them and never ends a trip by closing
 @property MKMapView *map;
 @property UISearchBar *search;
 @property UITableView *results;
 @property MKLocalSearchCompleter *completer;
-@property UISegmentedControl *modeControl,*sourceControl;
+@property UISegmentedControl *modeControl;
+// Options: Position, the simulation start (Simulate only, before a trip), nearby roads and the glasses display, as rows
+// that show their state. The table is rebuilt only when what it shows changes.
+@property UIStackView *optionsGroup;
+@property UILabel *optionsHeader,*optionsFooter;
+@property TIONavOptionsTable *optionsTable;
+@property NSArray<NSString *> *optionKeys;
+@property NSString *optionsKey;
 @property UILabel *titleLabel,*detailLabel,*metricsLabel,*glassesLabel;
 @property UIButton *startButton,*stopButton,*appleMapsButton;
 @property BOOL pickingStart,showingTrip;
@@ -118,7 +147,7 @@ static NSString *LensSymbol(NSInteger icon){
 @property UIView *topCard,*sheet,*grabber,*pillHolder,*pill;
 @property UIStackView *titleRow,*buttonRow,*sheetContent,*sheetFooter;
 @property BOOL footnotesInContent;
-@property NSLayoutConstraint *buttonRatio,*pillWidth;
+@property NSLayoutConstraint *buttonRatio,*pillWidth,*restHeight;
 @property UIScrollView *sheetScroll;
 @property TIONavLensView *lensView;
 @property BOOL collapsed;
@@ -173,11 +202,10 @@ static NSString *LensSymbol(NSInteger icon){
     // Glass back and options buttons.
     self.backButton=[self glassButton:TIOText(@"hub.title") symbol:@"chevron.left" label:TIOText(@"nav.back.a11y")];
     [self.backButton addTarget:self action:@selector(backTapped) forControlEvents:UIControlEventTouchUpInside];
-    self.moreButton=[self glassButton:nil symbol:@"ellipsis" label:TIOText(@"nav.options.title")];
+    self.moreButton=[self glassButton:nil symbol:@"ellipsis" label:TIOText(@"nav.more")];
     self.moreButton.accessibilityHint=TIOText(@"nav.options.hint");self.moreButton.showsMenuAsPrimaryAction=YES;
     [self.view addSubview:self.backButton];[self.view addSubview:self.moreButton];
-    // Top card: search and the Walk/Cycle/Drive capsule. Simulate/Live lives in the options menu; the
-    // source control below only holds that choice (the menu writes it) and is never shown.
+    // Top card: search and the Walk/Cycle/Drive capsule. Simulate/Live is the Position row in the sheet.
     UIStackView *top=[UIStackView new];top.axis=UILayoutConstraintAxisVertical;top.spacing=TIOSpace2;top.layoutMargins=UIEdgeInsetsMake(TIOSpace2,TIOSpace2,TIOSpace2,TIOSpace2);top.layoutMarginsRelativeArrangement=YES;top.translatesAutoresizingMaskIntoConstraints=NO;
     [self glass:top radius:TIORadiusLG];self.topCard=top;
     self.search=[UISearchBar new];self.search.placeholder=TIOText(@"nav.search.placeholder");self.search.delegate=self;self.search.searchBarStyle=UISearchBarStyleMinimal;
@@ -190,13 +218,13 @@ static NSString *LensSymbol(NSInteger icon){
     self.modeControl=[[UISegmentedControl alloc]initWithItems:@[TIOText(@"nav.mode.walk"),TIOText(@"nav.mode.cycle"),TIOText(@"nav.mode.drive")]];self.modeControl.selectedSegmentIndex=ModeWalk;
     [self.modeControl addTarget:self action:@selector(optionsChanged) forControlEvents:UIControlEventValueChanged];self.modeControl.accessibilityLabel=TIOText(@"nav.mode.a11y");
     [self styleSegments:self.modeControl];[self.modeControl.heightAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin].active=YES;[top addArrangedSubview:self.modeControl];
-    self.sourceControl=[[UISegmentedControl alloc]initWithItems:@[TIOText(@"nav.source.simulate"),TIOText(@"nav.source.live")]];self.sourceControl.selectedSegmentIndex=0;
     [self.view addSubview:top];
     self.results=[UITableView new];self.results.translatesAutoresizingMaskIntoConstraints=NO;self.results.dataSource=self;self.results.delegate=self;self.results.layer.cornerRadius=TIORadiusLG/2;self.results.layer.masksToBounds=YES;self.results.hidden=YES;
     self.results.backgroundColor=TIODesignColor(TIODesignColorBgRaised);self.results.separatorColor=TIODesignColor(TIODesignColorSeparator);[self.view addSubview:self.results];
     self.completer=[MKLocalSearchCompleter new];self.completer.delegate=self;self.completer.resultTypes=MKLocalSearchCompleterResultTypeAddress|MKLocalSearchCompleterResultTypePointOfInterest;
-    // Bottom sheet: grabber, title and metrics with the glasses pill, lens preview, Start / Apple Maps (End while navigating), footnote.
-    UIView *sheet=[UIView new];sheet.translatesAutoresizingMaskIntoConstraints=NO;sheet.backgroundColor=TIODesignColor(TIODesignColorBgRaised);self.sheet=sheet;
+    // Bottom sheet: grabber, title and metrics with the glasses pill, Options, lens preview, Start / Apple Maps (End while
+    // navigating), footnote. It is the page's own surface (bg), so the Options rows stand out as a group, as on a settings page.
+    UIView *sheet=[UIView new];sheet.translatesAutoresizingMaskIntoConstraints=NO;sheet.backgroundColor=TIODesignColor(TIODesignColorBg);self.sheet=sheet;
     sheet.layer.cornerRadius=TIORadiusLG;sheet.layer.maskedCorners=kCALayerMinXMinYCorner|kCALayerMaxXMinYCorner;sheet.layer.cornerCurve=kCACornerCurveContinuous;
     sheet.layer.shadowColor=TIODesignColor(TIODesignColorLensBlack).CGColor;sheet.layer.shadowOpacity=.12;sheet.layer.shadowRadius=TIOSpace5;sheet.layer.shadowOffset=CGSizeMake(0,-TIOSpace1);
     self.titleLabel=[self label:TIODesignTextStyleTitle3 weight:UIFontWeightSemibold];self.titleLabel.accessibilityTraits|=UIAccessibilityTraitHeader;
@@ -216,11 +244,13 @@ static NSString *LensSymbol(NSInteger icon){
     self.buttonRatio=[self.appleMapsButton.widthAnchor constraintEqualToAnchor:self.startButton.widthAnchor multiplier:.5];self.buttonRatio.priority=UILayoutPriorityDefaultHigh;self.buttonRatio.active=YES;
     // The details scroll; the actions (and the footnotes, until text grows large) sit in a footer under the scroll
     // view, so Start, End and Apple Maps are always on screen whatever the text size.
-    UIStackView *content=[[UIStackView alloc]initWithArrangedSubviews:@[self.titleRow,self.metricsLabel,self.lensView]];self.sheetContent=content;
-    content.axis=UILayoutConstraintAxisVertical;content.spacing=TIOSpace3-2;[content setCustomSpacing:2 afterView:self.titleRow];content.translatesAutoresizingMaskIntoConstraints=NO;
+    [self buildOptions];
+    // Options come before the lens preview, so the settings' state is on screen at rest (as drawn) and the preview is one scroll away.
+    UIStackView *content=[[UIStackView alloc]initWithArrangedSubviews:@[self.titleRow,self.metricsLabel,self.optionsGroup,self.lensView]];self.sheetContent=content;
+    content.axis=UILayoutConstraintAxisVertical;content.spacing=TIOSpace3-2;[content setCustomSpacing:2 afterView:self.titleRow];[content setCustomSpacing:TIOSpace5 afterView:self.optionsGroup];content.translatesAutoresizingMaskIntoConstraints=NO;
     UIStackView *footer=[[UIStackView alloc]initWithArrangedSubviews:@[self.buttonRow,self.detailLabel,self.glassesLabel]];self.sheetFooter=footer;
     footer.axis=UILayoutConstraintAxisVertical;footer.spacing=TIOSpace3-2;footer.translatesAutoresizingMaskIntoConstraints=NO;
-    for(UIView *v in @[self.titleLabel,self.metricsLabel,self.detailLabel,self.glassesLabel])[v setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
+    for(UIView *v in @[self.titleLabel,self.metricsLabel,self.detailLabel,self.glassesLabel,self.optionsHeader,self.optionsFooter,self.optionsTable])[v setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
     UIScrollView *scroll=[UIScrollView new];scroll.translatesAutoresizingMaskIntoConstraints=NO;scroll.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;scroll.alwaysBounceVertical=NO;self.sheetScroll=scroll;
     [scroll addSubview:content];[sheet addSubview:scroll];[sheet addSubview:footer];
     // The grabber's 44 pt hit area overlaps the sheet's top margin; tap or drag toggles the details.
@@ -234,6 +264,8 @@ static NSString *LensSymbol(NSInteger icon){
     // Sheet height follows its content (top margin included) up to 62% of the screen, then the details scroll above the footer.
     NSLayoutConstraint *capHeight=[sheet.heightAnchor constraintLessThanOrEqualToAnchor:self.view.heightAnchor multiplier:.62];capHeight.priority=UILayoutPriorityDefaultHigh+1;
     NSLayoutConstraint *fit=[scroll.heightAnchor constraintEqualToAnchor:content.heightAnchor constant:TIOSpace6];fit.priority=UILayoutPriorityDefaultLow; // below every compression resistance: the cap shrinks the scroll view, never the content
+    // The sheet rests at the end of the Options group (viewDidLayoutSubviews sets where): all three rows and the footer show, the map keeps its room.
+    self.restHeight=[scroll.heightAnchor constraintLessThanOrEqualToConstant:10000];self.restHeight.priority=UILayoutPriorityDefaultLow+1;self.restHeight.active=YES;
     [NSLayoutConstraint activateConstraints:@[
         [self.map.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[self.map.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],[self.map.topAnchor constraintEqualToAnchor:self.view.topAnchor],[self.map.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [self.backButton.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:TIOSpace2],[self.backButton.topAnchor constraintEqualToAnchor:safe.topAnchor],
@@ -258,6 +290,23 @@ static NSString *LensSymbol(NSInteger icon){
     if(!self.service.navigating)self.service.note=TIOText(@"nav.hint.search");
     [self showPlan];[self adaptLayout];[self refresh];
 }
+// Options header, rows and footer. The rows' text lines up with the header's, as in an inset group.
+- (void)buildOptions{
+    UIView *(^inset)(UILabel *)=^UIView *(UILabel *l){UIStackView *v=[[UIStackView alloc]initWithArrangedSubviews:@[l]];v.layoutMarginsRelativeArrangement=YES;v.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(0,TIOSpace4,0,TIOSpace4);return v;};
+    self.optionsHeader=[self label:TIODesignTextStyleFootnote weight:UIFontWeightRegular];TIODesignStyleHeaderLabel(self.optionsHeader);self.optionsHeader.text=TIOText(@"nav.options.title");self.optionsHeader.accessibilityTraits|=UIAccessibilityTraitHeader;
+    self.optionsFooter=[self label:TIODesignTextStyleFootnote weight:UIFontWeightRegular];TIODesignStyleHeaderLabel(self.optionsFooter);self.optionsFooter.text=TIOText(@"nav.options.footer");
+    // A plain table drawn as one rounded group (bg-raised on the sheet's bg) that spans the sheet's content width.
+    TIONavOptionsTable *t=[[TIONavOptionsTable alloc]initWithFrame:CGRectZero style:UITableViewStylePlain];self.optionsTable=t;
+    t.dataSource=self;t.delegate=self;t.scrollEnabled=NO;t.scrollsToTop=NO;t.backgroundColor=TIODesignColor(TIODesignColorBgRaised);t.tintColor=TIODesignColor(TIODesignColorAccent);
+    t.layer.cornerRadius=TIORadiusLG;t.layer.cornerCurve=kCACornerCurveContinuous;t.layer.masksToBounds=YES;
+    t.separatorColor=TIODesignColor(TIODesignColorSeparator);t.separatorInset=UIEdgeInsetsMake(0,TIOSpace4,0,TIOSpace4);
+    t.rowHeight=UITableViewAutomaticDimension;t.estimatedRowHeight=TIOHitMin+TIOSpace2;t.sectionHeaderTopPadding=0;
+    t.preservesSuperviewLayoutMargins=NO;t.insetsLayoutMarginsFromSafeArea=NO;t.cellLayoutMarginsFollowReadableWidth=NO;t.directionalLayoutMargins=NSDirectionalEdgeInsetsZero;
+    t.tableFooterView=[UIView new];t.accessibilityIdentifier=@"nav-options";
+    self.optionsGroup=[[UIStackView alloc]initWithArrangedSubviews:@[inset(self.optionsHeader),t,inset(self.optionsFooter)]];self.optionsGroup.axis=UILayoutConstraintAxisVertical;self.optionsGroup.spacing=TIOSpace2;
+    // The gap above the group belongs to the group, whatever precedes it (at large text the status notes move in front of it).
+    self.optionsGroup.layoutMarginsRelativeArrangement=YES;self.optionsGroup.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(TIOSpace5-(TIOSpace3-2),0,0,0);
+}
 // What the service already holds when the page opens during a trip: destination, simulation start and route line.
 // The trip's own map views (simulation marker, following the user) come from syncTrip.
 - (void)showPlan{
@@ -280,10 +329,12 @@ static NSString *LensSymbol(NSInteger icon){
     BOOL large=UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
     self.titleRow.axis=large?UILayoutConstraintAxisVertical:UILayoutConstraintAxisHorizontal;self.titleRow.alignment=large?UIStackViewAlignmentFill:UIStackViewAlignmentTop;
     self.buttonRow.axis=large?UILayoutConstraintAxisVertical:UILayoutConstraintAxisHorizontal;self.buttonRow.distribution=UIStackViewDistributionFill;self.buttonRatio.active=!large;self.pillWidth.active=!large;
-    // Large text: the footnotes join the scrolling details so the footer is only the buttons.
+    // Large text: the footnotes join the scrolling details, under the title and metrics and above Options, so the footer is
+    // only the buttons and a status such as a lost connection stays near the top rather than under the whole group.
     if(large!=self.footnotesInContent){
         self.footnotesInContent=large;
-        for(UIView *note in @[self.detailLabel,self.glassesLabel]){[note removeFromSuperview];[(large?self.sheetContent:self.sheetFooter) addArrangedSubview:note];}
+        for(UIView *note in @[self.detailLabel,self.glassesLabel]){[note removeFromSuperview];
+            if(large)[self.sheetContent insertArrangedSubview:note atIndex:[self.sheetContent.arrangedSubviews indexOfObject:self.optionsGroup]];else [self.sheetFooter addArrangedSubview:note];}
     }
 }
 - (void)viewDidLayoutSubviews{
@@ -292,6 +343,10 @@ static NSString *LensSymbol(NSInteger icon){
     UIStackView *pillStack=[self.pill isKindOfClass:UIStackView.class]?(UIStackView *)self.pill:nil;UILabel *word=[pillStack.arrangedSubviews.lastObject isKindOfClass:UILabel.class]?pillStack.arrangedSubviews.lastObject:nil;
     CGFloat room=MAX(0,CGRectGetWidth(self.pillHolder.bounds)-4*TIOSpace2-TIOSpace5);
     if(word&&room>0&&fabs(word.preferredMaxLayoutWidth-room)>.5){word.preferredMaxLayoutWidth=room;[word invalidateIntrinsicContentSize];[self.pill invalidateIntrinsicContentSize];}
+    // Resting height: the details down to the end of the Options group, its footer included (in the scroll's content, which
+    // starts space-6 down), so every setting shows its state; the lens preview below is one scroll away. The 62% cap still wins.
+    CGFloat rest=self.optionsGroup.hidden?10000:TIOSpace6+CGRectGetMaxY(self.optionsGroup.frame);
+    if(fabs(self.restHeight.constant-rest)>.5)self.restHeight.constant=rest;
     // Keep Apple's attribution and the compass clear of the floating cards.
     self.map.layoutMargins=UIEdgeInsetsMake(CGRectGetMaxY(self.topCard.frame),TIOSpace2,MAX(0,CGRectGetHeight(self.view.bounds)-CGRectGetMinY(self.sheet.frame)),TIOSpace2);
 }
@@ -317,7 +372,7 @@ static NSString *LensSymbol(NSInteger icon){
     UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,nil);
 }
 - (void)applySheetVisibility{
-    self.lensView.hidden=self.collapsed||!self.service.guide;self.detailLabel.hidden=self.collapsed||!self.detailLabel.text.length;
+    self.lensView.hidden=self.collapsed||!self.service.guide;self.optionsGroup.hidden=self.collapsed;self.detailLabel.hidden=self.collapsed||!self.detailLabel.text.length;
     self.glassesLabel.hidden=self.collapsed||!self.glassesLabel.text.length;
 }
 - (void)viewWillAppear:(BOOL)animated{
@@ -325,7 +380,7 @@ static NSString *LensSymbol(NSInteger icon){
     [self.navigationController setNavigationBarHidden:YES animated:animated]; // the map owns the top edge
     [self.service pageWillAppear:self]; // the tick and location run while the page is on screen
 }
-- (void)viewDidAppear:(BOOL)animated{[super viewDidAppear:animated];[self showPendingAlert];}
+- (void)viewDidAppear:(BOOL)animated{[super viewDidAppear:animated];[self.sheetScroll flashScrollIndicators];[self showPendingAlert];} // the indicator says the preview is below
 - (void)viewWillDisappear:(BOOL)animated{
     [super viewWillDisappear:animated];
     if(self.isMovingFromParentViewController||self.navigationController.topViewController!=self)[self.navigationController setNavigationBarHidden:NO animated:animated];
@@ -372,7 +427,7 @@ static NSString *LensSymbol(NSInteger icon){
 - (void)syncTrip{
     TIONavigationService *s=self.service;if(s.navigating==self.showingTrip)return;self.showingTrip=s.navigating;
     if(s.navigating){
-        self.modeControl.selectedSegmentIndex=s.mode;self.sourceControl.selectedSegmentIndex=s.simulated?0:1;
+        self.modeControl.selectedSegmentIndex=s.mode;
         if(s.simulated){self.simMarker=[MKPointAnnotation new];self.simMarker.title=TIOText(@"nav.pin.simPosition");if(s.hasSimPosition)self.simMarker.coordinate=s.simPosition;[self.map addAnnotation:self.simMarker];}
         else [self.map setUserTrackingMode:MKUserTrackingModeFollowWithHeading animated:YES];
     }else{
@@ -386,12 +441,13 @@ static NSString *LensSymbol(NSInteger icon){
 - (void)completer:(MKLocalSearchCompleter *)c didFailWithError:(NSError *)error{self.results.hidden=YES;}
 - (void)searchBar:(UISearchBar *)bar textDidChange:(NSString *)text{if(!text.length){self.results.hidden=YES;return;}self.completer.region=self.map.region;self.completer.queryFragment=text;}
 - (void)searchBarSearchButtonClicked:(UISearchBar *)bar{MKLocalSearchRequest *r=[MKLocalSearchRequest new];r.naturalLanguageQuery=bar.text;r.region=self.map.region;[self runSearch:r];}
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{return MIN(self.completer.results.count,(NSUInteger)8);}
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{if(t==self.optionsTable)return self.optionKeys.count;return MIN(self.completer.results.count,(NSUInteger)8);}
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
+    if(t==self.optionsTable)return [self optionCell:p];
     UITableViewCell *c=[t dequeueReusableCellWithIdentifier:@"r"]?:[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"r"];
     MKLocalSearchCompletion *r=self.completer.results[p.row];c.textLabel.text=r.title;c.detailTextLabel.text=r.subtitle;TIODesignStyleRow(c);return c;
 }
-- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];if(p.row>=(NSInteger)self.completer.results.count)return;[self runSearch:[[MKLocalSearchRequest alloc]initWithCompletion:self.completer.results[p.row]]];}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];if(t==self.optionsTable){[self optionTapped:p];return;}if(p.row>=(NSInteger)self.completer.results.count)return;[self runSearch:[[MKLocalSearchRequest alloc]initWithCompletion:self.completer.results[p.row]]];}
 - (void)runSearch:(MKLocalSearchRequest *)request{
     [self.search resignFirstResponder];self.results.hidden=YES;if(self.service.navigating){[self alert:TIOText(@"nav.alert.endFirst.title") message:TIOText(@"nav.alert.endFirst.dest")];return;}
     [[[MKLocalSearch alloc]initWithRequest:request] startWithCompletionHandler:^(MKLocalSearchResponse *response,NSError *error){
@@ -402,7 +458,7 @@ static NSString *LensSymbol(NSInteger icon){
 - (void)longPress:(UILongPressGestureRecognizer *)g{
     if(g.state!=UIGestureRecognizerStateBegan||self.service.navigating)return;
     CLLocationCoordinate2D c=[self.map convertPoint:[g locationInView:self.map] toCoordinateFromView:self.map];
-    if(self.pickingStart){self.pickingStart=NO;[self.service setSimulationStart:c];self.sourceControl.selectedSegmentIndex=0;
+    if(self.pickingStart){self.pickingStart=NO;[self.service setSimulationStart:c];self.service.simulationChosen=YES;
         if(self.startPin)[self.map removeAnnotation:self.startPin];self.startPin=[MKPointAnnotation new];self.startPin.coordinate=c;self.startPin.title=TIOText(@"nav.pin.simStart");[self.map addAnnotation:self.startPin];
         if(self.service.destination)[self plan];else{self.service.note=TIOText(@"nav.note.startSet");[self refresh];}return;}
     [self setDestination:[[MKMapItem alloc]initWithPlacemark:[[MKPlacemark alloc]initWithCoordinate:c]] name:TIOText(@"nav.dest.pin")];
@@ -414,7 +470,7 @@ static NSString *LensSymbol(NSInteger icon){
 }
 - (void)optionsChanged{
     TIONavigationService *s=self.service;
-    if(s.navigating){self.modeControl.selectedSegmentIndex=s.mode;self.sourceControl.selectedSegmentIndex=s.simulated?0:1;[self alert:TIOText(@"nav.alert.endFirst.title") message:TIOText(@"nav.alert.endFirst.options")];return;}
+    if(s.navigating){self.modeControl.selectedSegmentIndex=s.mode;[self alert:TIOText(@"nav.alert.endFirst.title") message:TIOText(@"nav.alert.endFirst.options")];return;}
     if(s.destination)[self plan];else[self refresh];
 }
 
@@ -424,9 +480,11 @@ static NSString *LensSymbol(NSInteger icon){
     if(sim&&s.hasSimStart){*valid=YES;return s.simStart;}
     *valid=s.fix&&fabs(s.fix.timestamp.timeIntervalSinceNow)<120;return s.fix.coordinate;
 }
+// The source the page plans and starts with: the running trip's own, else the saved Position choice (Live unless chosen).
+- (BOOL)simulating{TIONavigationService *s=self.service;return s.navigating?s.simulated:s.simulationChosen;}
 // Planning before a start: the page picks the origin and mode; the service finds the route (and later reroutes).
 - (void)plan{
-    BOOL sim=self.sourceControl.selectedSegmentIndex==0,valid=NO;CLLocationCoordinate2D from=[self originForSimulation:sim valid:&valid];
+    BOOL sim=[self simulating],valid=NO;CLLocationCoordinate2D from=[self originForSimulation:sim valid:&valid];
     if(!valid){self.service.note=sim?TIOText(@"nav.note.waitSim"):TIOText(@"nav.note.waitLive");[self refresh];return;}
     [self.service planFrom:from mode:self.modeControl.selectedSegmentIndex];
 }
@@ -436,17 +494,25 @@ static NSString *LensSymbol(NSInteger icon){
 }
 
 #pragma mark Navigation
-- (void)start{[self.service startSimulated:self.sourceControl.selectedSegmentIndex==0 mode:self.modeControl.selectedSegmentIndex];}
+- (void)start{[self confirmDrive:^(TIOMapKitNavigationPanel *me){[me.service startSimulated:[me simulating] mode:me.modeControl.selectedSegmentIndex];}];}
 - (void)stopTapped{[self.service endTrip];}
+// Drive: every trip start first shows the "not for driving" warning, with Start and Cancel. Walk and Cycle start at once.
+- (void)confirmDrive:(void(^)(TIOMapKitNavigationPanel *me))go{
+    if(self.modeControl.selectedSegmentIndex!=ModeDrive){go(self);return;}
+    __weak typeof(self) weak=self;
+    TIOConfirm(self,TIOText(@"nav.drive.title"),TIOText(@"nav.options.message"),TIOText(@"nav.start"),NO,^{TIOMapKitNavigationPanel *me=weak;if(me)go(me);});
+}
 
 #pragma mark Apple Maps hand-off
 - (void)appleMapsTapped{
     TIONavigationService *s=self.service;
     if(s.navigating){[s openAppleMaps];return;}
     if(!s.guide||s.planning)return;
-    // Start first: the glasses session can only open while this app is in front.
-    self.sourceControl.selectedSegmentIndex=1;[self start];if(!s.navigating)return;
-    [s openAppleMapsAfterGlasses];
+    // Start first: the glasses session can only open while this app is in front. The hand-off is offered only for Live.
+    [self confirmDrive:^(TIOMapKitNavigationPanel *me){
+        [s startSimulated:NO mode:me.modeControl.selectedSegmentIndex];if(!s.navigating)return;
+        [s openAppleMapsAfterGlasses];
+    }];
 }
 
 #pragma mark UI
@@ -500,7 +566,7 @@ static NSString *LensSymbol(NSInteger icon){
 }
 - (void)refresh{
     TIONavigationService *s=self.service;[self syncTrip];
-    self.lastUI=NSProcessInfo.processInfo.systemUptime;BOOL sim=self.sourceControl.selectedSegmentIndex==0;NSDictionary *d=s.display;
+    self.lastUI=NSProcessInfo.processInfo.systemUptime;BOOL sim=[self simulating];NSDictionary *d=s.display;
     if(s.navigating&&d){
         self.titleLabel.text=[NSString stringWithFormat:@"%@ · %@",[self turnTextFor:d],Meters([d[@"meters"] doubleValue])];
         NSString *road=d[@"road"];self.detailLabel.text=s.note?:(road.length?road:(s.simulated?TIOText(@"nav.detail.simulatedRoute"):TIOText(@"nav.turn.follow")));
@@ -520,7 +586,7 @@ static NSString *LensSymbol(NSInteger icon){
     NSDictionary *lens=[self lensModel];self.lensView.model=lens;
     TIODesignStyleLensPreview(self.lensView,lens?[NSString stringWithFormat:FormatText(@"nav.lens.a11y"),lens[@"summary"]]:@"");
     self.grabber.accessibilityLabel=TIOText(self.collapsed?@"nav.sheet.expand":@"nav.sheet.collapse");
-    [self applySheetVisibility];[self refreshMenu];[self showPendingAlert];
+    [self applySheetVisibility];[self refreshOptions];[self refreshMenu];[self showPendingAlert];
 }
 - (NSString *)metricsForSeconds:(double)sec meters:(double)meters{
     return [NSString stringWithFormat:@"%@ · %@ · %@",Minutes(sec),Meters(meters),[NSString stringWithFormat:FormatText(@"nav.metrics.arrive"),Clock(sec)]];
@@ -537,37 +603,79 @@ static NSString *LensSymbol(NSInteger icon){
     }else if(wanted)[parts addObject:TIOText(@"nav.roads.saved")];
     return [parts componentsJoinedByString:@" · "];
 }
-// Simulate/Live, nearby roads and the glasses controls live in the ⋯ menu. It is rebuilt only when what it
-// offers changes, never while it is open for the same state.
+// The ⋯ menu holds actions only (the settings are the Options rows). It is rebuilt only when what it offers changes,
+// never while it is open for the same state.
 - (void)refreshMenu{
-    TIONavigationService *s=self.service;BOOL sim=self.sourceControl.selectedSegmentIndex==0,roads=s.roadsAllowed;
-    NSString *key=[NSString stringWithFormat:@"%d%d%d%d%d%d",sim,s.navigating,s.route!=nil,s.hasSimStart,roads,TNVAlways()];
+    TIONavigationService *s=self.service;NSString *key=[NSString stringWithFormat:@"%d%d",s.navigating,s.route!=nil];
     if([key isEqual:self.menuKey])return;self.menuKey=key;
-    __weak typeof(self) me=self;
-    UIAction *simulate=[UIAction actionWithTitle:TIOText(@"nav.source.simulate") image:[UIImage systemImageNamed:@"play.circle"] identifier:nil handler:^(UIAction *a){me.sourceControl.selectedSegmentIndex=0;[me optionsChanged];}];
-    UIAction *live=[UIAction actionWithTitle:TIOText(@"nav.source.live") image:[UIImage systemImageNamed:@"location"] identifier:nil handler:^(UIAction *a){me.sourceControl.selectedSegmentIndex=1;[me optionsChanged];}];
-    simulate.state=sim?UIMenuElementStateOn:UIMenuElementStateOff;live.state=sim?UIMenuElementStateOff:UIMenuElementStateOn;
-    if(s.navigating){simulate.attributes=live.attributes=UIMenuElementAttributesDisabled;}
-    UIMenu *source=[UIMenu menuWithTitle:TIOText(@"nav.source.title") image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[simulate,live]];
-    NSMutableArray *glasses=[NSMutableArray new];
-    [glasses addObject:[UIAction actionWithTitle:TIOText(roads?@"nav.menu.roadsOff":@"nav.menu.roadsOn") image:[UIImage systemImageNamed:@"road.lanes"] identifier:nil handler:^(UIAction *a){[me toggleRoads];}]];
-    [glasses addObject:[UIAction actionWithTitle:TIOText(TNVAlways()?@"nav.menu.displaySleep":@"nav.menu.displayOn") image:[UIImage systemImageNamed:@"eyeglasses"] identifier:nil handler:^(UIAction *a){TNVSetAlways(!TNVAlways());me.menuKey=nil;[me refresh];}]];
-    if(s.navigating)[glasses addObject:[UIAction actionWithTitle:TIOText(@"nav.menu.reconnect") image:[UIImage systemImageNamed:@"arrow.triangle.2.circlepath"] identifier:nil handler:^(UIAction *a){[me reconnect];}]];
-    NSMutableArray *route=[NSMutableArray new];
-    if(!s.navigating){
-        [route addObject:[UIAction actionWithTitle:TIOText(@"nav.menu.setStart") image:[UIImage systemImageNamed:@"mappin.and.ellipse"] identifier:nil handler:^(UIAction *a){me.pickingStart=YES;me.service.note=TIOText(@"nav.note.pickStart");[me refresh];}]];
-        if(s.hasSimStart)[route addObject:[UIAction actionWithTitle:TIOText(@"nav.menu.simHere") image:[UIImage systemImageNamed:@"location.circle"] identifier:nil handler:^(UIAction *a){[me.service clearSimulationStart];if(me.startPin)[me.map removeAnnotation:me.startPin];me.startPin=nil;if(me.service.destination)[me plan];}]];
-    }
-    if(s.route)[route addObject:[UIAction actionWithTitle:TIOText(@"nav.steps.title") image:[UIImage systemImageNamed:@"list.number"] identifier:nil handler:^(UIAction *a){[me showSteps];}]];
-    [route addObject:[UIAction actionWithTitle:TIOText(@"nav.menu.notes") image:[UIImage systemImageNamed:@"info.circle"] identifier:nil handler:^(UIAction *a){[me alert:TIOText(@"nav.options.title") message:TIOText(@"nav.options.message")];}]];
-    self.moreButton.menu=[UIMenu menuWithTitle:TIOText(@"nav.options.title") children:@[source,[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:glasses],[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:route]]];
+    __weak typeof(self) me=self;NSMutableArray *items=[NSMutableArray new];
+    if(s.navigating)[items addObject:[UIAction actionWithTitle:TIOText(@"nav.menu.reconnect") image:[UIImage systemImageNamed:@"arrow.triangle.2.circlepath"] identifier:nil handler:^(UIAction *a){[me reconnect];}]];
+    if(s.route)[items addObject:[UIAction actionWithTitle:TIOText(@"nav.steps.title") image:[UIImage systemImageNamed:@"list.number"] identifier:nil handler:^(UIAction *a){[me showSteps];}]];
+    [items addObject:[UIAction actionWithTitle:TIOText(@"nav.menu.notes") image:[UIImage systemImageNamed:@"info.circle"] identifier:nil handler:^(UIAction *a){[me alert:TIOText(@"nav.menu.notes") message:TIOText(@"nav.options.message")];}]];
+    self.moreButton.menu=[UIMenu menuWithTitle:@"" children:items];
 }
-- (void)toggleRoads{
-    if(self.service.roadsAllowed){[self.service setRoadsAllowed:NO];[self refresh];return;}
-    UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"nav.roads.title") message:TIOText(@"nav.roads.message") preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:TIOText(@"nav.roads.allow") style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){[self.service setRoadsAllowed:YES];[self refresh];}]];
-    [self presentViewController:a animated:YES completion:nil];
+
+#pragma mark Options
+- (void)refreshOptions{
+    TIONavigationService *s=self.service;BOOL sim=[self simulating];
+    NSMutableArray *keys=[NSMutableArray arrayWithObject:@"source"];if(sim&&!s.navigating)[keys addObject:@"start"];[keys addObjectsFromArray:@[@"roads",@"display"]];
+    NSString *key=[NSString stringWithFormat:@"%@|%d%d%d%d%d%d",[keys componentsJoinedByString:@","],sim,s.navigating,s.hasSimStart,self.pickingStart,s.roadsAllowed,TNVAlways()];
+    if([key isEqual:self.optionsKey])return;self.optionsKey=key;self.optionKeys=keys;[self.optionsTable reloadData];
+}
+- (NSString *)simStartValue{return TIOText(self.pickingStart?@"nav.simStart.unplaced":self.service.hasSimStart?@"nav.simStart.point":@"nav.simStart.here");}
+- (UITableViewCell *)optionCell:(NSIndexPath *)p{
+    NSString *key=self.optionKeys[p.row];TIONavigationService *s=self.service;__weak typeof(self) weak=self;
+    UITableViewCell *c=[self.optionsTable dequeueReusableCellWithIdentifier:key]?:[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:key];
+    if([key isEqual:@"source"])TIOKitValueRow(c,TIOText(@"nav.row.position"),TIOText([self simulating]?@"nav.source.simulate":@"nav.source.live"));
+    else if([key isEqual:@"start"])TIOKitValueRow(c,TIOText(@"nav.pin.simStart"),[self simStartValue]);
+    else if([key isEqual:@"roads"])TIOKitSwitchRow(c,TIOText(@"nav.row.roads"),s.roadsAllowed,^(BOOL on){[weak roadsSwitched:on];});
+    else TIOKitSwitchRow(c,TIOText(@"nav.row.display"),TNVAlways(),^(BOOL on){TNVSetAlways(on);[weak refresh];});
+    // The group's rounded edge closes it: no separator under the last row.
+    c.separatorInset=p.row+1==(NSInteger)self.optionKeys.count?UIEdgeInsetsMake(0,10000,0,0):UIEdgeInsetsMake(0,TIOSpace4,0,TIOSpace4);
+    c.accessibilityIdentifier=[@"nav-option-" stringByAppendingString:key];return c;
+}
+- (void)optionTapped:(NSIndexPath *)p{
+    NSString *key=p.row<(NSInteger)self.optionKeys.count?self.optionKeys[p.row]:nil;
+    if([key isEqual:@"source"])[self openSource];else if([key isEqual:@"start"])[self openSimStart];
+}
+// Position: Live or Simulate. During a trip the page shows the trip's source, and the other one waits for the trip to end.
+- (void)openSource{
+    BOOL sim=[self simulating];NSString *locked=self.service.navigating?TIOText(@"nav.alert.endFirst.options"):nil;
+    TIOKitChoice *(^option)(NSString *,NSString *,BOOL)=^TIOKitChoice *(NSString *title,NSString *detail,BOOL current){return locked&&!current?[TIOKitChoice unavailableChoiceWithTitle:title reason:locked]:[TIOKitChoice choiceWithTitle:title detail:detail];};
+    TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:@[option(TIOText(@"nav.source.live"),TIOText(@"nav.choice.live"),!sim),option(TIOText(@"nav.source.simulate"),TIOText(@"nav.choice.simulate"),sim)] current:sim?1:0];
+    __weak typeof(self) weak=self;
+    [self.navigationController pushViewController:[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"nav.row.position") model:model footer:nil chose:^(NSInteger i){[weak chooseSimulation:i==1];}] animated:YES];
+}
+- (void)chooseSimulation:(BOOL)sim{
+    TIONavigationService *s=self.service;if(!s.navigating){s.simulationChosen=sim;if(!sim)[self stopPicking];}
+    [self optionsChanged]; // replans a chosen destination from the new source; during a trip it says to end it first
+}
+// A long-press waiting to set the simulation start goes back to choosing a destination.
+- (void)stopPicking{
+    TIONavigationService *s=self.service;if(!self.pickingStart)return;self.pickingStart=NO;
+    if([s.note isEqual:TIOText(@"nav.note.pickStart")])s.note=s.destination?nil:TIOText(@"nav.hint.search");
+}
+// Where a simulation starts: here, or a point the user long-presses on the map.
+- (void)openSimStart{
+    NSInteger current=self.pickingStart||self.service.hasSimStart?1:0;
+    TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:@[[TIOKitChoice choiceWithTitle:TIOText(@"nav.simStart.here") detail:nil],[TIOKitChoice choiceWithTitle:TIOText(@"nav.simStart.point") detail:TIOText(@"nav.simStart.pointDetail")]] current:current];
+    __weak typeof(self) weak=self;void(^chose)(NSInteger)=^(NSInteger i){[weak chooseSimStart:i];};
+    TIONavStartChoice *page=[[TIONavStartChoice alloc]initWithTitle:TIOText(@"nav.pin.simStart") model:model footer:nil chose:chose];page.again=chose;
+    [self.navigationController pushViewController:page animated:YES];
+}
+- (void)chooseSimStart:(NSInteger)index{
+    TIONavigationService *s=self.service;if(s.navigating)return;
+    if(index==1){self.pickingStart=YES;s.note=TIOText(@"nav.note.pickStart");[self refresh];return;}
+    [self stopPicking];[s clearSimulationStart];if(self.startPin)[self.map removeAnnotation:self.startPin];self.startPin=nil;
+    if(s.destination)[self plan];else [self refresh];
+}
+// Nearby roads take effect at once when turned off. Turning them on asks first, as before: the switch goes back off and
+// turns on only when the user allows it.
+- (void)roadsSwitched:(BOOL)on{
+    if(!on){[self.service setRoadsAllowed:NO];[self refresh];return;}
+    __weak typeof(self) weak=self;
+    dispatch_async(dispatch_get_main_queue(),^{weak.optionsKey=nil;[weak refreshOptions];});
+    TIOConfirm(self,TIOText(@"nav.roads.title"),TIOText(@"nav.roads.message"),TIOText(@"nav.roads.allow"),NO,^{[weak.service setRoadsAllowed:YES];[weak refresh];});
 }
 - (void)reconnect{
     if(![self.service reconnect])[self alert:TIOText(@"nav.alert.busy.title") message:TIOText(@"nav.alert.busy.message")];

@@ -720,6 +720,8 @@
 {"key":"nav.blockedByMusic","en":"The glasses music page is open. Close it on the glasses, then start navigation again.","zh":"眼镜的音乐页正开着。请先在眼镜上关闭，再重新开始导航。"}
 {"key":"nav.busy.captions","en":"Caption navigation is still running.","zh":"字幕导航仍在运行。"}
 {"key":"nav.busy.suffix","en":"Stop it, then use ⋯ › Reconnect glasses.","zh":"请先停止它，然后使用 ⋯ › 重新连接眼镜。"}
+{"key":"nav.choice.live","en":"Follows where you go","zh":"跟随你的实际位置"}
+{"key":"nav.choice.simulate","en":"Moves along the route by itself","zh":"沿路线自动前进"}
 {"key":"nav.dest.default","en":"Destination","zh":"目的地"}
 {"key":"nav.dest.pin","en":"Dropped pin","zh":"放置的图钉"}
 {"key":"nav.dest.yours","en":"your destination","zh":"你的目的地"}
@@ -727,6 +729,7 @@
 {"key":"nav.detail.simHere","en":"Simulated from your location","zh":"从你的位置模拟"}
 {"key":"nav.detail.simStart","en":"Simulated from the chosen start","zh":"从所选起点模拟"}
 {"key":"nav.detail.simulatedRoute","en":"Simulated route","zh":"模拟路线"}
+{"key":"nav.drive.title","en":"Not for driving","zh":"不适用于驾驶"}
 {"key":"nav.end","en":"End","zh":"结束"}
 {"key":"nav.glasses.connected","en":"Glasses connected","zh":"眼镜已连接"}
 {"key":"nav.glasses.connected.short","en":"Connected","zh":"已连接"}
@@ -740,24 +743,19 @@
 {"key":"nav.lens.a11y","en":"Glasses preview: %@","zh":"眼镜预览：%@"}
 {"key":"nav.lens.approx","en":"Approximate preview of the glasses display","zh":"眼镜显示的近似预览"}
 {"key":"nav.lens.onto","en":"onto %@","zh":"进入 %@"}
-{"key":"nav.menu.displayOn","en":"Keep glasses display on","zh":"保持眼镜显示屏常亮"}
-{"key":"nav.menu.displaySleep","en":"Let glasses display sleep","zh":"允许眼镜显示屏休眠"}
 {"key":"nav.menu.notes","en":"About background guidance","zh":"关于后台导航"}
 {"key":"nav.menu.reconnect","en":"Reconnect glasses","zh":"重新连接眼镜"}
-{"key":"nav.menu.roadsOff","en":"Turn off nearby roads on glasses","zh":"关闭眼镜上的周边道路"}
-{"key":"nav.menu.roadsOn","en":"Show nearby roads on glasses…","zh":"在眼镜上显示周边道路…"}
-{"key":"nav.menu.setStart","en":"Set simulation start (long-press map)","zh":"设置模拟起点（长按地图）"}
-{"key":"nav.menu.simHere","en":"Simulate from my location","zh":"从我的位置模拟"}
 {"key":"nav.metrics.arrive","en":"arrive %@","zh":"%@ 到达"}
 {"key":"nav.mode.a11y","en":"Travel by","zh":"出行方式"}
 {"key":"nav.mode.cycle","en":"Cycle","zh":"骑行"}
 {"key":"nav.mode.drive","en":"Drive","zh":"驾车"}
 {"key":"nav.mode.walk","en":"Walk","zh":"步行"}
+{"key":"nav.more","en":"More","zh":"更多"}
 {"key":"nav.note.arrived","en":"Arrived at %@.","zh":"已到达%@。"}
 {"key":"nav.note.connectingMaps","en":"Connecting the glasses, then opening Apple Maps…","zh":"正在连接眼镜，然后打开 Apple 地图…"}
 {"key":"nav.note.ended","en":"Navigation ended.","zh":"导航已结束。"}
 {"key":"nav.note.finding","en":"Finding a route…","zh":"正在规划路线…"}
-{"key":"nav.note.keepUnlocked","en":"Keep the phone unlocked with this screen open.","zh":"请保持手机解锁并停留在本页面。"}
+{"key":"nav.note.keepUnlocked","en":"Keep the phone unlocked with this app open.","zh":"请保持手机解锁，并让本 App 留在前台。"}
 {"key":"nav.note.locationOff","en":"Location access was turned off.","zh":"定位权限已关闭。"}
 {"key":"nav.note.lost","en":"Lost the glasses connection. Use ⋯ › Reconnect glasses.","zh":"眼镜连接已断开。请使用 ⋯ › 重新连接眼镜。"}
 {"key":"nav.note.navigating","en":"Navigating. You can switch to Apple Maps or lock the phone (experimental).","zh":"正在导航。可以切换到 Apple 地图或锁屏（实验功能）。"}
@@ -772,11 +770,12 @@
 {"key":"nav.note.startSet","en":"Start set. Now choose a destination.","zh":"起点已设置。现在选择目的地。"}
 {"key":"nav.note.timeout","en":"Route search timed out. Check your connection and try again.","zh":"路线搜索超时。请检查网络后重试。"}
 {"key":"nav.note.waitLive","en":"Waiting for your location. Allow location access for live navigation.","zh":"正在等待你的位置。实时导航需要允许定位。"}
-{"key":"nav.note.waitSim","en":"Waiting for your location. Or use ⋯ › Set simulation start, then long-press the map.","zh":"正在等待你的位置。也可以使用 ⋯ › 设置模拟起点，然后长按地图。"}
+{"key":"nav.note.waitSim","en":"Waiting for your location. Or set Simulation start to Point on map.","zh":"正在等待你的位置。也可以把“模拟起点”设为“地图上的点”。"}
 {"key":"nav.note.weak","en":"Weak GPS signal. Guidance resumes when the signal improves.","zh":"GPS 信号弱。信号恢复后会继续导航。"}
-{"key":"nav.options.hint","en":"Simulate or live, nearby roads, reconnect glasses","zh":"模拟或实时、周边道路、重新连接眼镜"}
+{"key":"nav.options.footer","en":"The trip keeps running when you leave this page.","zh":"离开本页后，行程仍会继续。"}
+{"key":"nav.options.hint","en":"Reconnect glasses, route steps and help","zh":"重新连接眼镜、路线步骤和说明"}
 {"key":"nav.options.message","en":"Guidance behind Apple Maps or the lock screen is experimental; if the glasses freeze, return to this screen. Not for driving.","zh":"在 Apple 地图或锁屏后运行的导航属于实验功能；如果眼镜画面卡住，请回到本页面。不适用于驾驶。"}
-{"key":"nav.options.title","en":"Navigation options","zh":"导航选项"}
+{"key":"nav.options.title","en":"Options","zh":"选项"}
 {"key":"nav.passing","en":"Passing %@","zh":"经过 %@"}
 {"key":"nav.pin.simPosition","en":"Simulated position","zh":"模拟位置"}
 {"key":"nav.pin.simStart","en":"Simulation start","zh":"模拟起点"}
@@ -788,13 +787,19 @@
 {"key":"nav.roads.saving","en":"Saving map %lu/%lu","zh":"正在保存地图 %lu/%lu"}
 {"key":"nav.roads.title","en":"Show nearby roads?","zh":"显示周边道路？"}
 {"key":"nav.roads.waiting","en":"Roads waiting","zh":"道路等待中"}
+{"key":"nav.row.display","en":"Keep glasses display on","zh":"眼镜屏幕常亮"}
+{"key":"nav.row.position","en":"Position","zh":"位置"}
+{"key":"nav.row.roads","en":"Nearby roads","zh":"周边道路"}
 {"key":"nav.search.a11y","en":"Search for a destination","zh":"搜索目的地"}
 {"key":"nav.search.placeholder","en":"Where to?","zh":"去哪里？"}
 {"key":"nav.sheet.collapse","en":"Hide details","zh":"收起详情"}
 {"key":"nav.sheet.expand","en":"Show details","zh":"展开详情"}
+{"key":"nav.simStart.here","en":"My location","zh":"我的位置"}
+{"key":"nav.simStart.point","en":"Point on map","zh":"地图上的点"}
+{"key":"nav.simStart.pointDetail","en":"Long-press the map to place it","zh":"长按地图来放置"}
+{"key":"nav.simStart.unplaced","en":"Not placed yet","zh":"尚未放置"}
 {"key":"nav.source.live","en":"Live","zh":"实时"}
 {"key":"nav.source.simulate","en":"Simulate","zh":"模拟"}
-{"key":"nav.source.title","en":"Position source","zh":"位置来源"}
 {"key":"nav.start","en":"Start","zh":"开始"}
 {"key":"nav.start.finding","en":"Finding route…","zh":"正在规划路线…"}
 {"key":"nav.start.simulation","en":"Start simulation","zh":"开始模拟"}
