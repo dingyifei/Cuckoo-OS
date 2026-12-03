@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""Generate src/font-v1/font_tables.inc: the font test's 1 bpp LVGL fmt_txt tables, from Fusion Pixel 12px Mono.
+
+Font test 1 (TMG21, a private experiment) draws the 20 px and 24 px default-chain text from two chained tables per size,
+Latin first and then CJK, ahead of stock Roboto (src/font-v1/font_test.c). This tool writes the four tables, their
+lv_font_t templates and the in-image notice, and copies the font's licence texts next to them. Host only; standard
+library only; never connects to a device.
+
+Inputs, under $TURBO_INPUTS/fonts/fusion-pixel-12px-v2026.11.10/, each pinned below by SHA-256:
+  fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip  the upstream release zip (github.com/TakWolf/fusion-pixel-font,
+                                                          release 2026.11.10); its latin and zh_hans BDF files and its
+                                                          four licence texts are pinned too
+  list3500_elephantnose.txt                              the 3,500 common hanzi of the 1988 list (github.com/elephantnose/
+                                                          characters), used only to choose which glyphs go in
+
+Tables:
+  lat12  from the latin file: ASCII 0x20..0x7E, Latin-1 0xA0..0xFF (the font has no U+00AD) and the eight General
+         Punctuation forms the latin file draws 6 px wide: U+2018 2019 201C 201D 2024 2025 2026 2027 (U+00B7 is in
+         Latin-1). 198 glyphs.
+  cjk12  from the zh_hans file: the target set of survey 05 = the 3,500 list, ASCII, ASCII punctuation, GB2312 row 1
+         (the gb2312 codec at A1A1..A1FE) and U+FF01..FF5E: 3,781 code points, of which the font has 3,750. Code points
+         it lacks are left out and fall through to the stock chain.
+  lat24, cjk24  the same glyphs doubled: each pixel a 2x2 block; box, offsets and advance x2; line height 24, base 4.
+
+Format (stock 1.0.6.11 LVGL fmt_txt; src/font-v1/font_abi.h asserts the layout against src/stock_layout.h names and,
+for the fields one stock function reads, its own TFT_ABI_* constants): bpp 1, plain bitmaps (bitmap_format 0), no
+kerning. Each glyph's bitmap is its tight ink box, rows top to bottom, bits MSB first and continuing across rows, padded
+to a byte at the glyph's end; an inkless glyph (space) has a 0x0 box.
+glyph_dsc entry 0 is reserved (all zero); glyph ids follow code point order from 1. A glyph_dsc entry is two words:
+bitmap_index | adv_w << 20 (adv_w in 1/16 px), then box_w | box_h << 8 | ofs_x << 16 | ofs_y << 24 (ofs_y = the ink
+box's bottom row above the baseline, as BDF BBX y). Bitmaps are emitted as little-endian words, so the bytes are in order;
+32-bit words are written in decimal (see emit_words).
+Cmaps: code points in sorted runs; a run of RUN_MIN or more consecutive code points is a FORMAT0_TINY cmap, and the code
+points between runs form SPARSE_TINY cmaps (u16 offsets from range_start, ascending) whose ranges never reach into a
+neighbour's, because stock's lookup answers from the first cmap whose range holds the code point.
+
+usage: font_tables.py [--inputs DIR] [--out INC] [--licenses DIR] [--check] [--sizes]
+  --check   write nothing; exit 1 unless the .inc and the licence copies equal the regeneration byte for byte
+  --sizes   print each table's byte counts
+"""
+import argparse
+import hashlib
+import io
+import os
+import sys
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, '..'))
+DEFAULT_OUT = os.path.join(ROOT, 'src', 'font-v1', 'font_tables.inc')
+DEFAULT_LICENSES = os.path.join(ROOT, 'src', 'font-v1', 'LICENSES')
+FONT_DIR = os.path.join('fonts', 'fusion-pixel-12px-v2026.11.10')
+ZIP_NAME = 'fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip'
+ZIP_SHA256 = 'bbf8efa39f165dee5e52ed1c2ccc21f7d7d32dd6e536190cba55065220b2c0a5'
+LIST_NAME = 'list3500_elephantnose.txt'
+LIST_SHA256 = '21e94a29b6c63de1e0635d5757ffa2d3097dc653261ea3b0183baeb451bad48c'
+MEMBERS = {   # zip member -> sha256
+    'fusion-pixel-12px-monospaced-latin.bdf': '98f4556252e3f2b7be844c0ac7428772686c734872325c7d716698b8b899378d',
+    'fusion-pixel-12px-monospaced-zh_hans.bdf': 'fce624869a7ddc228b45173d8a9f9a3a7a7f3e86ad8008d23d5611218d608f08',
+}
+LICENSES = {  # zip member -> (file name under LICENSES/, sha256); copied verbatim
+    'OFL.txt': ('fusion-pixel-OFL.txt', 'bc518cf64b8032c07690f33cc270c35c179255a6ac8efa7c165ebae7e8f76a63'),
+    'LICENSES/ark-pixel/OFL.txt': ('ark-pixel-OFL.txt', '3ab41567e68e3988ba1ef16dd2644eca95ca5648ea12e7d46e6287fc0bbe5aee'),
+    'LICENSES/cubic-11/OFL.txt': ('cubic-11-OFL.txt', '2b6e5938e5cffa0b9e183bd05f8c363e174e7ebed1a0556e2855fd1707fa2188'),
+    'LICENSES/galmuri/LICENSE.txt': ('galmuri-LICENSE.txt', '86a3ee9495f942f0243f18c103da9faca27adb88142613edb8bb852e56c892c1'),
+}
+LAT_PUNCT = (0x2018, 0x2019, 0x201C, 0x201D, 0x2024, 0x2025, 0x2026, 0x2027)
+RUN_MIN = 8            # consecutive code points that make a FORMAT0_TINY cmap
+CMAP_FORMAT0_TINY = 2  # stock cmap type values (TFT_ABI_CMAP_* in font_abi.h; these are the generator's copies)
+CMAP_SPARSE_TINY = 3
+SPARSE_SPAN = 0x10000  # a SPARSE_TINY range and its u16 offsets stay below this
+WORDS_PER_LINE = 8
+NOTICE = ('Fusion Pixel Font 12px Mono 2026.11.10, Copyright (c) 2022, TakWolf (https://takwolf.com), '
+          'licensed under the SIL Open Font License, Version 1.1; with glyphs from Ark Pixel Font '
+          '(Copyright (c) 2021, TakWolf), Cubic 11 and Galmuri (Copyright (c) 2019-2025 Lee Minseo). '
+          'Modified Version: subset, 1 bpp tables, doubled for 24 px. Licence texts ship with the source '
+          '(firmware/src/font-v1/LICENSES). Font name in this firmware: turbo-px12.')
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def inputs_dir(given=None):
+    base = given or os.environ.get('TURBO_INPUTS')
+    if not base:
+        raise SystemExit('font_tables: TURBO_INPUTS is not set (or pass --inputs)')
+    return os.path.join(base, FONT_DIR)
+
+
+def load_inputs(directory):
+    """(members {name: bytes}, licence texts {zip name: bytes}, the 3,500 list as code points), every one checked."""
+    zpath = os.path.join(directory, ZIP_NAME)
+    data = open(zpath, 'rb').read()
+    if sha(data) != ZIP_SHA256:
+        raise SystemExit('font_tables: %s is not the pinned zip' % ZIP_NAME)
+    members, licences = {}, {}
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for name, want in MEMBERS.items():
+            members[name] = z.read(name)
+            if sha(members[name]) != want:
+                raise SystemExit('font_tables: zip member %s is not the pinned file' % name)
+        for name, (_, want) in LICENSES.items():
+            licences[name] = z.read(name)
+            if sha(licences[name]) != want:
+                raise SystemExit('font_tables: zip member %s is not the pinned licence' % name)
+    listed = open(os.path.join(directory, LIST_NAME), 'rb').read()
+    if sha(listed) != LIST_SHA256:
+        raise SystemExit('font_tables: %s is not the pinned list' % LIST_NAME)
+    hanzi = [ord(c) for c in listed.decode('utf-8') if not c.isspace()]
+    assert len(hanzi) == len(set(hanzi)) == 3500 and all(0x4E00 <= c <= 0x9FFF for c in hanzi), 'unexpected 3,500 list'
+    return members, licences, hanzi
+
+
+def parse_bdf(data):
+    """{code point: (dwidth, (w, h, xoff, yoff), [row ints, MSB = leftmost of w])} and the font properties."""
+    glyphs, props, cur, rows = {}, {}, None, None
+    for line in data.decode('ascii').splitlines():
+        word = line.split(' ', 1)[0]
+        if rows is not None:
+            if word == 'ENDCHAR':
+                w = cur['bbx'][0]
+                bits = len(rows[0]) * 4 if rows else 0
+                cur['rows'] = [int(r, 16) >> (bits - w) if bits else 0 for r in rows]
+                if cur['enc'] >= 0:
+                    glyphs[cur['enc']] = (cur['dw'], cur['bbx'], cur['rows'])
+                cur, rows = None, None
+            else:
+                rows.append(line.strip())
+        elif word == 'STARTCHAR':
+            cur = {}
+        elif cur is None:
+            if word in ('FONT_ASCENT', 'FONT_DESCENT', 'UNDERLINE_POSITION', 'UNDERLINE_THICKNESS', 'PIXEL_SIZE'):
+                props[word] = int(line.split()[1])
+        elif word == 'ENCODING':
+            cur['enc'] = int(line.split()[1])
+        elif word == 'DWIDTH':
+            cur['dw'] = int(line.split()[1])
+        elif word == 'BBX':
+            cur['bbx'] = tuple(int(v) for v in line.split()[1:5])
+        elif word == 'BITMAP':
+            rows = []
+    return glyphs, props
+
+
+def tight(glyph):
+    """(adv_px, box_w, box_h, ofs_x, ofs_y, rows) of the ink box; rows are ints of box_w bits, MSB leftmost."""
+    dw, (w, h, xoff, yoff), rows = glyph
+    assert len(rows) == h
+    ink = [i for i, r in enumerate(rows) if r]
+    if not ink:
+        return dw, 0, 0, 0, 0, []
+    cols = 0
+    for r in rows:
+        cols |= r
+    left = next(i for i in range(w) if cols >> (w - 1 - i) & 1)
+    right = next(i for i in reversed(range(w)) if cols >> (w - 1 - i) & 1)
+    top, bottom = ink[0], ink[-1]
+    bw = right - left + 1
+    box = [(rows[i] >> (w - 1 - right)) & ((1 << bw) - 1) for i in range(top, bottom + 1)]
+    return dw, bw, bottom - top + 1, xoff + left, yoff + (h - 1 - bottom), box
+
+
+def doubled(t):
+    adv, bw, bh, ox, oy, rows = t
+    out = []
+    for r in rows:
+        d = 0
+        for i in range(bw):
+            if r >> (bw - 1 - i) & 1:
+                d |= 3 << (2 * (bw - 1 - i))
+        out += [d, d]
+    return adv * 2, bw * 2, bh * 2, ox * 2, oy * 2, out
+
+
+def pack(bw, rows):
+    """MSB-first bits, continuing across rows, padded to a byte at the end."""
+    bits = ''.join(format(r, '0%db' % bw) for r in rows) if bw else ''
+    bits += '0' * (-len(bits) % 8)
+    return bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8))
+
+
+def cmaps_for(codes):
+    """[(range_start, range_length, gid_start, offsets or None, type)] for sorted unique code points, gids from 1."""
+    runs, i = [], 0
+    while i < len(codes):
+        j = i
+        while j + 1 < len(codes) and codes[j + 1] == codes[j] + 1:
+            j += 1
+        runs.append(codes[i:j + 1])
+        i = j + 1
+    out, gid, loose = [], 1, []
+
+    def flush():
+        nonlocal gid, loose
+        while loose:
+            start = loose[0]
+            part = [c for c in loose if c - start < SPARSE_SPAN]
+            loose = loose[len(part):]
+            out.append((start, part[-1] - start + 1, gid, [c - start for c in part], CMAP_SPARSE_TINY))
+            gid += len(part)
+
+    for run in runs:
+        if len(run) >= RUN_MIN:
+            flush()
+            out.append((run[0], len(run), gid, None, CMAP_FORMAT0_TINY))
+            gid += len(run)
+        else:
+            loose += run
+    flush()
+    for (s, n, _, _, _), (s2, _, _, _, _) in zip(out, out[1:]):
+        assert s + n <= s2, 'cmap ranges overlap'
+    assert all(0 < n < SPARSE_SPAN for _, n, _, _, _ in out)
+    return out
+
+
+def build_table(glyphs, codes, scale):
+    """Bitmap bytes, glyph words and cmaps for `codes` (sorted, all present), at 1x or 2x."""
+    bitmap, words = bytearray(), [0, 0]   # entry 0 reserved
+    for c in codes:
+        t = tight(glyphs[c])
+        if scale == 2:
+            t = doubled(t)
+        adv, bw, bh, ox, oy, rows = t
+        index = len(bitmap)
+        bitmap += pack(bw, rows)
+        assert index < 1 << 20 and 0 <= adv * 16 < 1 << 12 and 0 <= bw < 256 and 0 <= bh < 256
+        assert -128 <= ox < 128 and -128 <= oy < 128
+        words += [index | (adv * 16) << 20, bw | bh << 8 | (ox & 0xff) << 16 | (oy & 0xff) << 24]
+    return bytes(bitmap), words, cmaps_for(codes)
+
+
+def tables():
+    members, licences, hanzi = load_inputs(inputs_dir(ARGS.inputs))
+    lat, lat_props = parse_bdf(members['fusion-pixel-12px-monospaced-latin.bdf'])
+    zh, zh_props = parse_bdf(members['fusion-pixel-12px-monospaced-zh_hans.bdf'])
+    for p in (lat_props, zh_props):
+        assert (p['PIXEL_SIZE'], p['FONT_ASCENT'], p['FONT_DESCENT']) == (12, 10, 2), p
+    ascii_ = list(range(0x20, 0x7F))
+    lat_codes = sorted(c for c in ascii_ + list(range(0xA0, 0x100)) + list(LAT_PUNCT) if c in lat)
+    assert len(lat_codes) == 198 and 0xAD not in lat_codes
+    row1 = {ord(bytes([0xA1, b]).decode('gb2312')) for b in range(0xA1, 0xFF)}
+    punct = {c for c in ascii_ if not chr(c).isalnum() and c != 0x20}
+    target = set(hanzi) | set(ascii_) | punct | row1 | set(range(0xFF01, 0xFF5F))
+    assert len(target) == 3781, len(target)
+    cjk_codes = sorted(c for c in target if c in zh)
+    assert len(cjk_codes) == 3750, len(cjk_codes)
+    line = lat_props['FONT_ASCENT'] + lat_props['FONT_DESCENT']
+    base = lat_props['FONT_DESCENT']
+    under = (lat_props['UNDERLINE_POSITION'], lat_props['UNDERLINE_THICKNESS'])
+    out = []
+    for name, glyphs, codes in (('lat', lat, lat_codes), ('cjk', zh, cjk_codes)):
+        for scale in (1, 2):
+            out.append(dict(name='%s%d' % (name, 12 * scale), codes=codes, line=line * scale, base=base * scale,
+                            under=(under[0] * scale, under[1] * scale), table=build_table(glyphs, codes, scale)))
+    return out, licences
+
+
+def words_le(data):
+    data = data + bytes(-len(data) % 4)
+    return [int.from_bytes(data[i:i + 4], 'little') for i in range(0, len(data), 4)]
+
+
+def emit_words(ctype, name, words, comment):
+    # 32-bit words are decimal: rebase_apply.py and rebase_independent_test.py read every hex token under src/ in a
+    # stock window as a stock address, and packed glyph data lands there by chance. 16-bit values cannot reach a window.
+    t = ['/* %s */\nstatic const %s %s[%d] = {\n' % (comment, ctype, name, len(words))]
+    fmt = '0x%04x,' if ctype == 'uint16_t' else '%du,'
+    per = WORDS_PER_LINE * (2 if ctype == 'uint16_t' else 1)
+    for i in range(0, len(words), per):
+        t.append(''.join(fmt % w for w in words[i:i + per]) + '\n')
+    t.append('};\n')
+    return ''.join(t)
+
+
+def render(ts):
+    t = ['/* Generated by tools/font_tables.py; do not edit. Font test 1 (TMG21, a private experiment).\n',
+         ' * Font Software: Fusion Pixel Font 12px Mono, release 2026.11.10 (latin and zh_hans BDF files),\n',
+         ' * Copyright (c) 2022, TakWolf (https://takwolf.com), with glyphs from Ark Pixel Font, Cubic 11 and Galmuri.\n',
+         ' * Licensed under the SIL Open Font License, Version 1.1; the licence texts are in LICENSES/ next to this file.\n',
+         ' * This file is a Modified Version of the Font Software (a subset converted to 1 bpp tables, and doubled for\n',
+         ' * 24 px). It is named turbo-px12 here and is not the original font. */\n',
+         '#ifndef TFT_FONT_TABLES_INC\n#define TFT_FONT_TABLES_INC\n',
+         'TFT_NOTICE("%s");\n' % NOTICE]
+    for d in ts:
+        n = d['name']
+        bitmap, words, cmaps = d['table']
+        t.append('\n/* %s: %d glyphs, line height %d, base line %d; bitmap %d B, glyph_dsc %d B, %d cmaps */\n' % (
+            n, len(d['codes']), d['line'], d['base'], len(bitmap), 4 * len(words), len(cmaps)))
+        t.append(emit_words('uint32_t', 'tft_%s_bitmap' % n, words_le(bitmap), 'bitmap bytes as little-endian words'))
+        t.append(emit_words('uint32_t', 'tft_%s_glyph' % n, words, 'glyph_dsc: two words per glyph id, id 0 reserved'))
+        rows = []
+        for k, (start, length, gid, offsets, kind) in enumerate(cmaps):
+            if offsets is not None:
+                t.append(emit_words('uint16_t', 'tft_%s_list%d' % (n, k), offsets,
+                                    'cmap %d: offsets from U+%04X' % (k, start)))
+                rows.append('TFT_CMAP_SPARSE(0x%04x, %d, %d, tft_%s_list%d, %d),' % (start, length, gid, n, k, len(offsets)))
+            else:
+                rows.append('TFT_CMAP_RUN(0x%04x, %d, %d),' % (start, length, gid))
+        t.append('static const TFTCmap tft_%s_cmaps[%d] = {\n' % (n, len(cmaps)) + '\n'.join(rows) + '\n};\n')
+        t.append('static const TFTDsc tft_%s_dsc = TFT_DSC(tft_%s_bitmap, tft_%s_glyph, tft_%s_cmaps, %d);\n' % (
+            n, n, n, n, len(cmaps)))
+        t.append('static const TFTFont tft_%s_font = TFT_FONT(&tft_%s_dsc, %d, %d, %d, %d);\n' % (
+            n, n, d['line'], d['base'], d['under'][0], d['under'][1]))
+    t.append('#endif\n')
+    return ''.join(t)
+
+
+def sizes(ts):
+    total = 0
+    for d in ts:
+        bitmap, words, cmaps = d['table']
+        lists = sum(2 * len(c[3]) for c in cmaps if c[3] is not None)
+        n = len(bitmap) + 4 * len(words) + lists + 0x14 * len(cmaps) + 0x14 + 0x24
+        total += n
+        print('%-6s glyphs %4d  bitmap %7d  glyph_dsc %6d  lists %5d  cmaps %2d  total %7d' % (
+            d['name'], len(d['codes']), len(bitmap), 4 * len(words), lists, len(cmaps), n))
+    print('all tables %d B (before alignment)' % total)
+
+
+def main():
+    global ARGS
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--inputs', help='the inputs folder (default: $TURBO_INPUTS)')
+    ap.add_argument('--out', default=DEFAULT_OUT)
+    ap.add_argument('--licenses', default=DEFAULT_LICENSES)
+    ap.add_argument('--check', action='store_true')
+    ap.add_argument('--sizes', action='store_true')
+    ARGS = ap.parse_args()
+    ts, licences = tables()
+    if ARGS.sizes:
+        sizes(ts)
+    text = render(ts).encode('ascii')
+    files = {ARGS.out: text}
+    for name, (copy, _) in LICENSES.items():
+        files[os.path.join(ARGS.licenses, copy)] = licences[name]
+    if ARGS.check:
+        bad = [os.path.relpath(p, ROOT) for p, data in files.items()
+               if not os.path.exists(p) or open(p, 'rb').read() != data]
+        if bad:
+            print('font tables differ from the regeneration (run: python3 -I tools/font_tables.py): ' + ', '.join(bad))
+            return 1
+        print('FONT_TABLES_OK: font_tables.inc and %d licence texts match the regeneration' % len(LICENSES))
+        return 0
+    os.makedirs(ARGS.licenses, exist_ok=True)
+    for p, data in files.items():
+        with open(p, 'wb') as f:
+            f.write(data)
+    print('wrote %s (%d bytes) and %d licence texts' % (os.path.relpath(ARGS.out, ROOT), len(text), len(LICENSES)))
+    return 0
+
+
+ARGS = None
+if __name__ == '__main__':
+    sys.exit(main())

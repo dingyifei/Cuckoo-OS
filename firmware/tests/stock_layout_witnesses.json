@@ -39,7 +39,13 @@
    "sha256=be8cd9da1dfd9a0e1f8db3678d0e1cdad099b09532189c3ffc836720a74cb03e,len=41": 1,
    "sha256=93502c762a6dad0fc57e04384d9028681791ddba29fe9941fc6cb123d9e529e6,len=31": 2,
    "sha256=1803e82ea8c76b4719140429f4e9bdae08970d9117790e2e91bdbc65fd81a9d1,len=93": 1,
-   "sha256=d14347080cc7fbe053f2cc0a01b575bfd770c0223bda179775e653f1be12e091,len=47": 4
+   "sha256=d14347080cc7fbe053f2cc0a01b575bfd770c0223bda179775e653f1be12e091,len=47": 4,
+   "sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21": 2,
+   "sha256=d71b5628a38d677cf079d8ef07401385f6d8857dfbe92d4548d40311968e4b3e,len=24": 1,
+   "sha256=7454ad320bcff16fc002fd37830cc8e2eba98432d69dce40c20e23db6db16bf8,len=32": 1,
+   "sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39": 2,
+   "sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35": 5,
+   "sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79": 1
   }
  },
  "moduleMessageIds": [
@@ -3237,6 +3243,866 @@
    },
    "transform": "id",
    "why": "the overlay's bring-to-front loads its root object and clears the hidden flag on it before it moves it to the top"
+  },
+  {
+   "constant": "TIO_STOCK_FONT_NODE_FONT",
+   "n": 1,
+   "where": "call:call:call:link:menu_font@0x8@0x18@0x16",
+   "at": 138,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 4,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The default-chain getter returns the font at this offset of the first default node whose size matches."
+  },
+  {
+   "constant": "TIO_STOCK_FONT_NODE_FONT",
+   "n": 2,
+   "where": "call:call:call:link:menu_font@0x8@0x6@0xc8",
+   "at": 364,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The node creator stores the font that the FreeType create call returned at this offset of the new node."
+  },
+  {
+   "constant": "TIO_STOCK_FONT_NODE_SIZE",
+   "n": 1,
+   "where": "call:call:call:link:menu_font@0x8@0x18@0x16",
+   "at": 130,
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The default-chain getter compares the requested size with this byte of each default node."
+  },
+  {
+   "constant": "TIO_STOCK_FONT_NODE_SIZE",
+   "n": 2,
+   "where": "call:call:call:link:menu_font@0x8@0x2a@0x54",
+   "at": 82,
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The node finder compares the requested size with this byte of each node it walks."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_BYTES",
+   "n": 1,
+   "where": "str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0",
+   "at": 240,
+   "function": {
+    "where": "str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0",
+    "at": -104
+   },
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 2
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 236,
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 11,
+      "rn": 4
+     },
+     "field": 12
+    },
+    {
+     "at": 244,
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 0,
+      "rm": 11
+     }
+    },
+    {
+     "at": 346,
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 5,
+      "rm": 11
+     }
+    }
+   ],
+   "why": "The numeric display font builder clears the font it builds at slot plus 0xc with this size; it returns that address as the font."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_BYTES",
+   "n": 2,
+   "where": "call:call:link:menu_font@0x8@0x22",
+   "at": 474,
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 2
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 476,
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 0,
+      "rm": 9
+     }
+    }
+   ],
+   "why": "The punctuation-filter font builder clears the font header in its slot with this size before filling it in."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_GET_GLYPH_DSC",
+   "n": 1,
+   "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
+   "at": 74,
+   "function": {
+    "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
+    "at": -36
+   },
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 6,
+    "rn": 9
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 78,
+     "shape": "blx-reg",
+     "regs": {
+      "rm": 6
+     }
+    }
+   ],
+   "why": "The glyph walker loads each font's glyph descriptor callback from this offset and calls it."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_GET_GLYPH_DSC",
+   "n": 2,
+   "where": "ptr:str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0@0xfc",
+   "at": 42,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 9,
+    "rn": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 66,
+     "shape": "blx-reg",
+     "regs": {
+      "rm": 9
+     }
+    }
+   ],
+   "why": "The numeric display glyph callback loads its source font's glyph descriptor callback from this offset and calls it."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_GET_GLYPH_BITMAP",
+   "n": 1,
+   "where": "str:sha256=d71b5628a38d677cf079d8ef07401385f6d8857dfbe92d4548d40311968e4b3e,len=24#0",
+   "at": 16,
+   "function": {
+    "where": "str:sha256=d71b5628a38d677cf079d8ef07401385f6d8857dfbe92d4548d40311968e4b3e,len=24#0",
+    "at": -28
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 18,
+     "shape": "blx-reg",
+     "regs": {
+      "rm": 3
+     }
+    }
+   ],
+   "why": "The glyph bitmap call loads the resolved font's bitmap callback from this offset and calls it."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_GET_GLYPH_BITMAP",
+   "n": 2,
+   "where": "ptr:str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0@0x10a",
+   "at": 24,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 36,
+     "shape": "blx-reg",
+     "regs": {
+      "rm": 3
+     }
+    }
+   ],
+   "why": "The numeric display bitmap callback loads its source font's bitmap callback from this offset and calls it."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_RELEASE_GLYPH",
+   "n": 1,
+   "where": "call:str:sha256=7454ad320bcff16fc002fd37830cc8e2eba98432d69dce40c20e23db6db16bf8,len=32#0@0x4c2",
+   "at": 10,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 14,
+     "shape": "blx-reg",
+     "regs": {
+      "rm": 3
+     }
+    }
+   ],
+   "why": "The glyph release call loads the resolved font's release callback from this offset and calls it when it is set."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_RELEASE_GLYPH",
+   "n": 2,
+   "where": "ptr:call:call:call:link:menu_font@0x8@0x22@0x18e@0xec",
+   "at": 16,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 20,
+     "shape": "blx-reg",
+     "regs": {
+      "rm": 3
+     }
+    }
+   ],
+   "why": "The tail-route release callback loads the resolved font's release callback from this offset and calls it."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_LINE_HEIGHT",
+   "n": 1,
+   "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
+   "at": 144,
+   "function": {
+    "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
+    "at": -36
+   },
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 8
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": -24,
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 8,
+      "rm": 0
+     }
+    }
+   ],
+   "why": "When no font in the chain has the glyph, the walker sizes the placeholder box from this word of the first font."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_LINE_HEIGHT",
+   "n": 2,
+   "where": "str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0",
+   "at": 66,
+   "function": {
+    "where": "str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0",
+    "at": -104
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 1,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "The numeric display font builder compares this word of the source font with the colon font's."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_BASE_LINE",
+   "n": 1,
+   "where": "str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0",
+   "at": 76,
+   "function": {
+    "where": "str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0",
+    "at": -104
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 1,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "The numeric display font builder compares this word of the source font with the colon font's, after the line height."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_BASE_LINE",
+   "n": 2,
+   "where": "call:call:link:menu_font@0x8@0x22",
+   "at": 502,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 8
+   },
+   "transform": "id",
+   "why": "The punctuation-filter font builder copies this word of its source font into the font it builds."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_FLAGS",
+   "n": 1,
+   "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
+   "at": 54,
+   "function": {
+    "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
+    "at": -36
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 9
+   },
+   "transform": "id",
+   "why": "The glyph walker tests the kerning-off bit of this byte before it passes the next letter on."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_FLAGS",
+   "n": 2,
+   "where": "ptr:str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0@0xfc",
+   "at": 52,
+   "shape": "ldrb-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The numeric display glyph callback tests the kerning-off bit of this byte of its source font."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_UNDERLINE_POSITION",
+   "n": 1,
+   "where": "str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0",
+   "at": 328,
+   "function": {
+    "where": "str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0",
+    "at": -104
+   },
+   "shape": "strb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": {
+    "add": -12
+   },
+   "context": [
+    {
+     "at": 236,
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 11,
+      "rn": 4
+     },
+     "field": 12
+    }
+   ],
+   "why": "The numeric display font builder copies the source font's underline position into its font at slot plus 0xc."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_UNDERLINE_POSITION",
+   "n": 2,
+   "where": "str:sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35#0",
+   "at": 840,
+   "function": {
+    "where": "str:sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35#0",
+    "at": -38
+   },
+   "shape": "strb-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": {
+    "add": -4
+   },
+   "context": [
+    {
+     "at": 780,
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 8,
+      "rn": 4
+     },
+     "field": 4
+    }
+   ],
+   "why": "FreeType font create stores the scaled underline position into its font, which sits at descriptor plus 4."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_UNDERLINE_THICKNESS",
+   "n": 1,
+   "where": "str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0",
+   "at": 340,
+   "function": {
+    "where": "str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0",
+    "at": -104
+   },
+   "shape": "strb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": {
+    "add": -12
+   },
+   "context": [
+    {
+     "at": 236,
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 11,
+      "rn": 4
+     },
+     "field": 12
+    }
+   ],
+   "why": "The numeric display font builder copies the source font's underline thickness into its font at slot plus 0xc."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_UNDERLINE_THICKNESS",
+   "n": 2,
+   "where": "str:sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35#0",
+   "at": 842,
+   "function": {
+    "where": "str:sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35#0",
+    "at": -38
+   },
+   "shape": "strb-imm5",
+   "regs": {
+    "rt": 5,
+    "rn": 4
+   },
+   "transform": {
+    "add": -4
+   },
+   "context": [
+    {
+     "at": 780,
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 8,
+      "rn": 4
+     },
+     "field": 4
+    }
+   ],
+   "why": "FreeType font create stores the underline thickness (at least 1) into its font, which sits at descriptor plus 4."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_DSC",
+   "n": 1,
+   "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+   "at": 66,
+   "function": {
+    "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+    "at": 42
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 5,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The plain-text glyph descriptor callback loads its format descriptor from this offset of the font argument."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_DSC",
+   "n": 2,
+   "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+   "at": -378,
+   "function": {
+    "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+    "at": -398
+   },
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 9,
+    "rn": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": -390,
+     "shape": "ldr-imm5",
+     "regs": {
+      "rt": 0,
+      "rn": 0
+     },
+     "field": 0
+    }
+   ],
+   "why": "The plain-text bitmap callback loads the format descriptor from this offset of the resolved font."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_FALLBACK",
+   "n": 1,
+   "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
+   "at": 94,
+   "function": {
+    "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
+    "at": -36
+   },
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 9,
+    "rn": 9
+   },
+   "transform": "id",
+   "why": "The glyph walker moves to the next font of the chain through this offset."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_FALLBACK",
+   "n": 2,
+   "where": "call:call:call:link:menu_font@0x8@0x6@0xe2",
+   "at": 188,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 5,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The font manager's set-fallback stores the new fallback at this offset once its cycle check passes."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_USER_DATA",
+   "n": 1,
+   "where": "call:ptr:str:sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39#0@0xfc@0x1a",
+   "at": 8,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The numeric display slot lookup reads the slot from this offset of the font and checks the font is that slot's."
+  },
+  {
+   "constant": "TIO_STOCK_LV_FONT_USER_DATA",
+   "n": 2,
+   "where": "ptr:call:call:link:menu_font@0x8@0x22@0x1e8",
+   "at": 16,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "The punctuation-filter bitmap callback reads its source font from this offset of the resolved font."
+  },
+  {
+   "constant": "TIO_STOCK_FMT_TXT_GLYPH_DSC",
+   "n": 1,
+   "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+   "at": 82,
+   "function": {
+    "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+    "at": 42
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 2,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "The plain-text glyph descriptor callback loads the glyph record array from this offset of its descriptor."
+  },
+  {
+   "constant": "TIO_STOCK_FMT_TXT_GLYPH_DSC",
+   "n": 2,
+   "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+   "at": -362,
+   "function": {
+    "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+    "at": -398
+   },
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 2,
+    "rn": 9
+   },
+   "transform": "id",
+   "why": "The plain-text bitmap callback loads the glyph record array from this offset of its descriptor."
+  },
+  {
+   "constant": "TIO_STOCK_FMT_TXT_BITFIELD",
+   "n": 1,
+   "where": "call:str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0@0x44",
+   "at": 22,
+   "shape": "ldrh-imm5",
+   "regs": {
+    "rt": 6,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 20,
+     "shape": "ldr-imm5",
+     "regs": {
+      "rt": 4,
+      "rn": 3
+     },
+     "field": 24
+    }
+   ],
+   "why": "The cmap lookup reads the cmap count from the low 9 bits of this halfword of the descriptor."
+  },
+  {
+   "constant": "TIO_STOCK_FMT_TXT_BITFIELD",
+   "n": 2,
+   "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+   "at": 148,
+   "function": {
+    "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+    "at": 42
+   },
+   "shape": "ldrb-imm5",
+   "regs": {
+    "rt": 2,
+    "rn": 5
+   },
+   "transform": {
+    "add": -1
+   },
+   "why": "The plain-text glyph descriptor callback reads bits per pixel from the high byte of this halfword, one byte up."
+  },
+  {
+   "constant": "TIO_STOCK_FMT_TXT_GLYPH_BYTES",
+   "n": 1,
+   "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+   "at": 86,
+   "function": {
+    "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+    "at": 42
+   },
+   "shape": "add.w-lsl",
+   "regs": {
+    "rd": 2,
+    "rn": 2,
+    "rm": 9
+   },
+   "transform": "id",
+   "why": "The plain-text glyph descriptor callback indexes the glyph record array by glyph id with this scale."
+  },
+  {
+   "constant": "TIO_STOCK_FMT_TXT_GLYPH_BYTES",
+   "n": 2,
+   "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+   "at": -358,
+   "function": {
+    "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+    "at": -398
+   },
+   "shape": "add.w-lsl",
+   "regs": {
+    "rd": 8,
+    "rn": 2,
+    "rm": 0
+   },
+   "transform": "id",
+   "why": "The plain-text bitmap callback indexes the glyph record array by glyph id with this scale."
+  },
+  {
+   "constant": "TIO_STOCK_FMT_TXT_GLYPH_BOX_W",
+   "n": 1,
+   "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+   "at": 132,
+   "function": {
+    "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+    "at": 42
+   },
+   "shape": "ldrb-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 2
+   },
+   "transform": "id",
+   "why": "The plain-text glyph descriptor callback copies the box width byte from this offset of the glyph record."
+  },
+  {
+   "constant": "TIO_STOCK_FMT_TXT_GLYPH_BOX_W",
+   "n": 2,
+   "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+   "at": -354,
+   "function": {
+    "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+    "at": -398
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 8
+   },
+   "transform": "id",
+   "why": "The plain-text bitmap callback reads the box width byte from this offset of the glyph record."
+  },
+  {
+   "constant": "TIO_STOCK_FMT_TXT_GLYPH_BOX_H",
+   "n": 1,
+   "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+   "at": 128,
+   "function": {
+    "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+    "at": 42
+   },
+   "shape": "ldrb-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 2
+   },
+   "transform": "id",
+   "why": "The plain-text glyph descriptor callback copies the box height byte from this offset of the glyph record."
+  },
+  {
+   "constant": "TIO_STOCK_FMT_TXT_GLYPH_BOX_H",
+   "n": 2,
+   "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+   "at": -350,
+   "function": {
+    "where": "str:sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79#0",
+    "at": -398
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 1,
+    "rn": 8
+   },
+   "transform": "id",
+   "why": "The plain-text bitmap callback reads the box height byte from this offset of the glyph record."
+  },
+  {
+   "constant": "TIO_STOCK_FONT_STYLE_REGULAR",
+   "n": 1,
+   "where": "call:call:link:menu_font@0x8@0x2a",
+   "at": 74,
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 2
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 84,
+     "shape": "bl",
+     "target": "call:call:call:link:menu_font@0x8@0x2a@0x54"
+    }
+   ],
+   "why": "The size and style getter passes this style as the third argument of the node finder, which compares it with each node."
+  },
+  {
+   "constant": "TIO_STOCK_FONT_STYLE_REGULAR",
+   "n": 2,
+   "where": "call:call:call:call:link:menu_font@0x8@0x22@0x18e@0x34",
+   "at": 66,
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 2
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 76,
+     "shape": "bl",
+     "target": "call:call:call:link:menu_font@0x8@0x2a@0x54"
+    }
+   ],
+   "why": "The font-by-route getter passes this style as the third argument of the node finder for every route it looks up."
+  },
+  {
+   "constant": "TIO_STOCK_FONT_SIZE_TEXT",
+   "n": 1,
+   "where": "call:call:link:menu_font@0x8@0x18",
+   "at": -22,
+   "function": {
+    "where": "call:call:link:menu_font@0x8@0x18",
+    "at": -24
+   },
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": -18,
+     "shape": "bl",
+     "target": "call:call:call:link:menu_font@0x8@0x18@0x16"
+    }
+   ],
+   "why": "The fixed-size default font getter asks the default-chain getter for this size and falls back to the built-in font."
+  },
+  {
+   "constant": "TIO_STOCK_FONT_SIZE_TEXT",
+   "n": 2,
+   "where": "call:call:link:menu_font@0x8@0x18",
+   "at": 2,
+   "shape": "cmp-imm8",
+   "regs": {
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The sized font getter returns its cached font for this size before it asks the default chain."
+  },
+  {
+   "constant": "TIO_STOCK_FONT_SIZE_TITLE",
+   "n": 1,
+   "where": "call:call:link:menu_font@0x8@0x18",
+   "at": 8,
+   "shape": "cmp-imm8",
+   "regs": {
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The sized font getter returns its second cached font for this size before it asks the default chain."
+  },
+  {
+   "constant": "TIO_STOCK_FONT_SIZE_TITLE",
+   "n": 2,
+   "where": "call:call:call:call:link:menu_font@0x8@0x22@0x18e@0x2c",
+   "at": 58,
+   "shape": "cmp-imm8",
+   "regs": {
+    "rn": 6
+   },
+   "transform": "id",
+   "why": "The route-0 font getter keeps a cached font for this size and stores a newly made one there."
   }
  ]
 }

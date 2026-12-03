@@ -57,7 +57,7 @@ SAME_FUNCTION_EXCEPTION = ('TIO_STOCK_MESSAGE_ID_MAX', 'same-function: bound and
 # Decision R3: the one derived constant, with its parts. Any other derived header macro is refused.
 DERIVED_CONSTANT = ('TIO_MENU_SCROLL_POSITION_OFFSET', ('TIO_STOCK_MENU_MOTION', 'TIO_STOCK_MOTION_POSITION'))
 # The number of context entries over all records, so that a dropped context is noticed.
-CONTEXT_ENTRIES = 112
+CONTEXT_ENTRIES = 132
 # A +1 witness is an unsigned compare whose bound is inclusive: the next flag reader is bls (in range) or bhi (out
 # of range), with only flag-preserving register moves between. bcc/bcs would make the bound exclusive.
 PLUS_ONE_SHAPES = ('cmp-imm8', 'cmp.w-imm')
@@ -149,6 +149,9 @@ ENC = {
     # 32-bit data processing (modified immediate, S = 0 for mov.w and add.w)
     'mov.w-imm': dict(n=4, fixed=[(0xfbff, 0xf04f), (0x8000, 0x0000)], valid=_modimm_ok, regs=lambda h, g: {'rd': (g >> 8) & 0xf}, field=lambda h, g, a: expand_imm(_i12(h, g)), low=(1, 0)),
     'add.w-imm': dict(n=4, fixed=[(0xfbf0, 0xf100), (0x8000, 0x0000)], valid=_modimm_ok, regs=lambda h, g: {'rd': (g >> 8) & 0xf, 'rn': h & 0xf}, field=lambda h, g, a: expand_imm(_i12(h, g)), low=(1, 0)),
+    # 32-bit add (register) with an LSL shift and S = 0: its field is the scale 1 << shift, the element size of an array
+    # indexed by a register (only a shift can carry it; every other bit is a register or the shift amount).
+    'add.w-lsl': dict(n=4, fixed=[(0xfff0, 0xeb00), (0x8030, 0x0000)], regs=lambda h, g: {'rd': (g >> 8) & 0xf, 'rn': h & 0xf, 'rm': g & 0xf}, field=lambda h, g, a: 1 << ((g >> 10 & 0x1c) | (g >> 6 & 3)), low=(1, 6)),
     'cmp.w-imm': dict(n=4, fixed=[(0xfbf0, 0xf1b0), (0x8f00, 0x0f00)], valid=_modimm_ok, regs=lambda h, g: {'rn': h & 0xf}, field=lambda h, g, a: expand_imm(_i12(h, g)), low=(1, 0)),
     # 16-bit loads and stores, immediate offset
     'ldr-imm5': dict(n=2, fixed=[(0xf800, 0x6800)], regs=lambda h, g: {'rt': h & 7, 'rn': _lo3(h, 3)}, field=lambda h, g, a: ((h >> 6) & 31) * 4, low=(0, 6)),
@@ -1575,6 +1578,8 @@ def asm_text(d, img):
         return '%s %s, #%d' % (s.split('-')[0], R('rd' if 'rd' in r else 'rn'), f)
     if s == 'add.w-imm':
         return 'add.w %s, %s, #%d' % (R('rd'), R('rn'), f)
+    if s == 'add.w-lsl':
+        return 'add.w %s, %s, %s, lsl #%d' % (R('rd'), R('rn'), R('rm'), f.bit_length() - 1)
     if s.endswith('-imm5'):
         return '%s.n %s, %s' % (s.split('-')[0], R('rt'), mem())
     if s.endswith('-imm12'):

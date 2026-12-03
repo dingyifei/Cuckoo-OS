@@ -214,9 +214,13 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'gauge_read_raw': 0x1062_83d1, 'gauge_awake': 0x1062_676d, 'gauge_dev_left': 0x1062_674d, 'gauge_dev_right': 0x1062_675d,
                'gauge_ticks': 0x1048_5c5d,   # TMG19 charge hold: NuttX clock_systime_ticks (clock() wraps it)
                'gauge_charger_type': 0x1071_b469,   # TMG20 charge limit: SetChargerType's word through its getter
-               'batt_shown_level': 0x1072_1169},   # TMG20: the battery-level getter of the Batt Report
+               'batt_shown_level': 0x1072_1169,   # TMG20: the battery-level getter of the Batt Report
+               # TMG21 font test: the font node finder (route, size, style, out) and LVGL lv_malloc
+               'font_find_node': 0x1063_efb5, 'tio_lv_malloc': 0x104b_b365,
+               'font_preload_reset': 0x1071_ec4d},   # TMG21: the glyph preloader's state reset
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
-              'tio_focus_manager': 0x196c_69f4},   # TMG17: the focus-mode manager singleton pointer
+              'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
+              'tio_lv_font_builtin': 0x181a_683c},   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
     # TMG13 entry trampolines: role -> (old address, old before[, 'pointer']); each adds resume_<name> = old + 5 to the
     # old universe. ('pointer', arg): reached only through a stored function pointer (no BL caller), loaded into r<arg>
     # right before the BL that consumes it (the indev slot setter, or the LVGL timer constructor)
@@ -231,7 +235,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                 'Entry trampoline neck_rx': (0x104e_923c, 'b0b590b0', 'pointer', 'stack'),
                 # TMG19 charge hold: the MAX17335 keep-alive (Status := 0xffdf), one BL caller (the gauge worker)
                 'Entry trampoline keepalive': (0x1062_5ef0, 'f0b583b0')},
-    addedCallSites={'Call site batt_report': (0x1072_2ec8, 'fef74ef9', 'batt_shown_level')},   # TMG20 report
+    addedCallSites={'Call site batt_report': (0x1072_2ec8, 'fef74ef9', 'batt_shown_level'),   # TMG20 report
+                    'Call site font_preload': (0x1071_ed98, 'fff758ff', 'font_preload_reset')},   # TMG21 font test
     # the opcode-1 Batt Report call (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R5.1; 1.0.5.12 site and getter by masked match)
     callSiteProbe=(0x1072_2ec8, 'fef74ef9', 0x1072_1169, 0x1071_b469),
     newTreeChanges=dict(pruneLink={'dots_getrandom', 'dots_stock_notify', 'ce_utc_time', 'ce_focus_manager',
