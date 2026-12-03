@@ -56,6 +56,7 @@ static const TIOHubRowDefinition Rows[] = {
     {@"history", @"clock.arrow.circlepath", 1, @"settings", TIOHubGroupPrivacy, @""},
     {@"archive", @"square.and.arrow.up", 2, @"settings", TIOHubGroupPrivacy, @""},
     {@"language", @"textformat", 0, @"settings", TIOHubGroupApp, @""},
+    {@"tray", @"dock.rectangle", 0, @"settings", TIOHubGroupApp, @""},
     {@"about", @"info.circle", 3, @"settings", TIOHubGroupAbout, @""},
     {@"developer", @"hammer", 3, @"settings", TIOHubGroupAbout, @""},
 
@@ -126,6 +127,12 @@ static NSArray<NSString *> *DownloadOnlyKeys(void) {
 }
 
 NSArray<NSDictionary *> *TIOHubCatalog(void) {return TIOHubCatalogForProfile(nil);}
+
+// A tile's title fits one line, so every tile on Home has the same height; the page a tile opens keeps the row's title.
+NSString *TIOHubTileTitle(NSDictionary *row) {
+    if ([row[@"key"] isEqualToString:@"localTranslation"]) return TIOText(@"hub.tile.localTranslation");
+    return row[@"title"];
+}
 
 NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile) {
     BOOL downloadOnly = [profile isEqualToString:@"ios1021-download"];

@@ -34,15 +34,21 @@ KIT_SCREENS=('kit-home','kit-settings','kit-choice','kit-form')
 # no Apple AI, no wire log): screen -> [(English group title, Chinese group title, row ids)]. Home's tiles are in its header.
 HUB_PAGES={
  'hub':[('More','更多',['summary','lifelog'])],
+ 'hub-running':[('More','更多',['summary','lifelog'])],   # Home during a trip and a focus timer (PreviewFixtures.m TIOPreviewStartTrip)
  'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','glassesLanguage']),
             ('Protect','保护',['glassesLock','glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','thinking','search','knowledge','aboutMe']),('Voice','语音',['tts','ttsSpeed','exit']),
-             ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language']),('','',['about','developer'])],
+             ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
  'developer':[('Logs','日志',['glassesLog','sensorLog']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt']),
               ('Tests','测试',['apiTest','searchTest','ttsTest','todoTest']),
               ('Labs','实验室',['testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 HUB_TILES=['navigation','camera','focus','music','localTranslation','recordings']
-HUB_SWITCHES={'tts','thinking','capture'}
+HUB_SWITCHES={'tts','thinking','capture','tray'}
+# Home's strips and tray badge for the preview's trip: Coit Tower, 11 minutes left; the focus timer has no End.
+HUB_RUNNING={'en':{'trip':'Navigating to Coit Tower','end':'End','running':'Running','focus':'Focus timer','captions':'Live captions',
+                   'badge':'11 min','turbo':'TurboIO, navigating, 11 minutes left'},
+             'zh-Hans':{'trip':'正在导航前往Coit Tower','end':'结束','running':'运行中','focus':'专注计时','captions':'实时字幕',
+                        'badge':'11 分钟','turbo':'TurboIO，正在导航，剩余 11 分钟'}}
 HUB_ACTIONS={'apiTest','searchTest','ttsTest','archive'}
 # Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory.
 HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version'},
@@ -333,17 +339,46 @@ def check_hub(screen,report,lang,stem,size):
         want=HUB_VALUES[lang].get(key)
         if want and key!='exit':assert r['axValue']==want,'value'+tag+': '+r['id']+' '+r['axValue']
     facts={};[facts.setdefault(f['id'],f) for f in report['kit']]
-    if screen in ('hub','glasses'):
+    home=screen in ('hub','hub-running')
+    if home or screen=='glasses':
         card=facts.get('hub-glasses-card');assert card and card['element'] and card['label'].startswith('RayNeo iO'),'status card'+tag
-        assert card['button']==(1 if screen=='hub' else 0) and card['frame'][3]>=44,'the card opens Glasses from Home only'+tag
+        assert card['button']==(1 if home else 0) and card['frame'][3]>=44,'the card opens Glasses from Home only'+tag
+        # No glasses in the preview: the pill says so (the stock app's link events, not a remembered device id).
+        assert card['label'].endswith('未连接' if zh else 'Not connected'),'the card says the glasses are not connected'+tag+': '+card['label']
     else:assert 'hub-glasses-card' not in facts,'no card'+tag
-    if screen=='hub':
+    if home:
         tiles=[facts.get('hub-'+k) for k in HUB_TILES];assert all(tiles),'six tiles by key'+tag+': '+str([k for k in HUB_TILES if 'hub-'+k not in facts])
         assert [round(t['frame'][1]) for t in tiles]==sorted(round(t['frame'][1]) for t in tiles),'tiles in order'+tag
         assert all(t['element'] and t['button']==1 and t['label'].strip() and t['frame'][3]>=88 for t in tiles),'tiles are labelled buttons'+tag
         columns={round(t['frame'][0]) for t in tiles};assert len(columns)==(1 if size==AX_SIZE else 2),'tile columns'+tag+': '+str(sorted(columns))
+        # One height for every tile: a title is one line and a row of tiles is as tall as the first.
+        assert len({round(t['frame'][3]) for t in tiles})==1,'tile heights'+tag+': '+str(sorted({round(t['frame'][3]) for t in tiles}))
+        w=HUB_RUNNING[lang];assert facts['hub-localTranslation']['label']==w['captions'],'the captions tile title'+tag+': '+facts['hub-localTranslation']['label']
         gear=facts.get('hub-settings');assert gear and gear['label']==('设置' if zh else 'Settings'),'the gear opens Settings'+tag
+        strips=[f for f in report['kit'] if f['id'].startswith('hub-running-')]
+        if screen=='hub':assert not strips and not facts['hub-navigation']['label'].endswith(w['running']),'nothing runs on idle Home'+tag
+        else:
+            # The trip's strip: the summary's words, one button that opens Navigation, and End naming what it ends.
+            trip,end,focus=facts.get('hub-running-navigation'),facts.get('hub-running-navigation-end'),facts.get('hub-running-focus')
+            assert trip and trip['element'] and trip['button']==1 and trip['label'].startswith(w['trip']),'trip strip'+tag+': '+str(trip and trip['label'])
+            assert end and end['label']==w['end'] and end['value']==w['trip'] and not end['hidden'],'End names the trip'+tag
+            assert focus and focus['element'] and focus['button']==1 and focus['label'].startswith(w['focus']),'focus strip'+tag
+            assert 'hub-running-focus-end' not in facts,'the focus strip has no End (its stop is on its page, behind a confirm)'+tag
+            assert trip['frame'][1]<focus['frame'][1]<tiles[0]['frame'][1],'strips above the tiles, the trip first'+tag
+            assert facts['hub-navigation']['label'].endswith(w['running']),'the Navigation tile says Running'+tag+': '+facts['hub-navigation']['label']
     else:assert 'hub-settings' not in facts and not any(f['id'].startswith('hub-') and f['id'][4:] in HUB_TILES for f in report['kit']),'no gear, no tiles'+tag
+def check_tray(screen,report,lang,stem):
+    """The tray over the host's tab bar during the preview's trip: the badge with the minutes left sits on TurboIO, and
+    VoiceOver reads it with TurboIO, not as an element of its own."""
+    tag=' in '+str(stem);w=HUB_RUNNING[lang];tray={f['id']:f for f in report['tray']}
+    bar,badge,turbo=tray.get('turboio-official-home-tabs'),tray.get('home-tab-trip-badge'),tray.get('home-tab-TurboIO')
+    assert bar and not bar['hidden'] and badge and turbo,'the tray, its badge and TurboIO'+tag+': '+str(sorted(tray))
+    assert badge['text']==w['badge'] and not badge['hidden'] and not badge['element'],'badge words'+tag+': '+badge['text']
+    assert turbo['label']==w['turbo'],'TurboIO is read with the trip'+tag+': '+turbo['label']
+    bx,by,bw,bh=badge['frame'];tx,ty,tw,th=turbo['frame']
+    assert tx<=bx+bw/2<=tx+tw and by<ty+th/2 and bx>=0 and bx+bw<=bar['frame'][0]+bar['frame'][2]+12,'the badge sits on TurboIO'+tag+': '+str(badge['frame'])+' '+str(turbo['frame'])
+    others=[f for k,f in tray.items() if k.startswith('home-tab-') and k not in ('home-tab-trip-badge','home-tab-TurboIO')]
+    assert len(others)==4 and all(f['label']==f['id'][9:] for f in others),'the other tabs are read by name alone'+tag
 def check_panel(screen,report,stem):
     assert report['controllerClass']==PANELS[screen],'not the real panel in '+str(stem)+': '+report['controllerClass']
     if screen in ('nav','nav-active'):
@@ -381,6 +416,7 @@ def check(root,screens):
             if screen in BATTERY_LIMIT:check_battery_limit(screen,report,lang,stem)
             if screen in KIT_SCREENS:check_kit(screen,report,lang,stem,size)
             if screen in HUB_PAGES:check_hub(screen,report,lang,stem,size)
+            if screen=='tray':check_tray(screen,report,lang,stem)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
         for lang in LANGS:

@@ -1,4 +1,5 @@
 #import "NavigationService.h"
+#import "NavigationNotice.h"
 #import "TIOLanguage.h"
 #import "RoadMap.h"
 #import "NativeNavigation.h"
@@ -23,7 +24,7 @@ static NSString *const TIOProtocolDeviceDidChangeNotification=@"TIOProtocolDevic
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
 static NSString *const RoadsKey=@"TurboMapKitNearbyRoadsV3"; // V3: route corridor saved on the phone for dead zones; asks again
-NSString *const TIONavigationServiceDidChangeNotification=@"TIONavigationServiceDidChange";
+NSString *const TIONavigationServiceDidChangeNotification=TIONavigationNoticeName;
 // Automatic reconnect. A return to the front (or the glasses coming back while in front) opens a window of
 // kAutoWindow seconds with kAutoAttempts attempts: the first at once, the next kAutoGaps seconds after the one before
 // (0, 3 and 8 s when nothing blocks them). An attempt waits, uncounted, while a start would be refused; the window
@@ -65,7 +66,7 @@ static TIOGuideRoute *GuideRoute(MKRoute *route){
 
 @interface TIONavigationSummary()
 @property(nonatomic,readwrite) BOOL running,simulated,arrived;
-@property(nonatomic,readwrite,copy) NSString *destinationName,*title,*detail,*shortText,*glassesText;
+@property(nonatomic,readwrite,copy) NSString *destinationName,*title,*detail,*glassesText;
 @property(nonatomic,readwrite) NSInteger minutesLeft;
 @property(nonatomic,readwrite) TIONavigationGlasses glasses;
 @end
@@ -76,10 +77,19 @@ static BOOL Same(id a,id b){return a==b||[a isEqual:b];}
 - (BOOL)sameEvent:(TIONavigationSummary *)o{return o&&o.running==_running&&o.simulated==_simulated&&o.arrived==_arrived&&o.glasses==_glasses&&Same(o.destinationName,_destinationName);}
 - (BOOL)isEqual:(id)object{
     TIONavigationSummary *o=object;
-    return [o isKindOfClass:TIONavigationSummary.class]&&[self sameEvent:o]&&o.minutesLeft==_minutesLeft&&Same(o.title,_title)&&Same(o.detail,_detail)&&Same(o.shortText,_shortText)&&Same(o.glassesText,_glassesText);
+    return [o isKindOfClass:TIONavigationSummary.class]&&[self sameEvent:o]&&o.minutesLeft==_minutesLeft&&Same(o.title,_title)&&Same(o.detail,_detail)&&Same(o.glassesText,_glassesText);
 }
 - (NSUInteger)hash{return _title.hash^_detail.hash^(NSUInteger)_glasses;}
 @end
+NSDictionary<NSString *,NSString *> *TIONavigationStrip(TIONavigationSummary *m){
+    if(!m.running)return nil;NSString *detail=m.detail?:@"";
+    if(m.glasses==TIONavigationGlassesLost&&!m.arrived){
+        NSString *left=m.minutesLeft>=0?[NSString stringWithFormat:FormatText(@"nav.summary.left"),TIONavMinutes(m.minutesLeft*60)]:nil;
+        detail=left?[NSString stringWithFormat:@"%@ · %@",m.glassesText,left]:m.glassesText?:@"";
+    }
+    return @{@"symbol":m.arrived?@"flag.fill":@"location.north.fill",@"title":m.title?:@"",@"detail":detail};
+}
+void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navigating)[service endTripWithReason:@"ended-outside-page"];}
 
 @implementation TIONavigationSeams
 + (instancetype)appSeams{
@@ -405,15 +415,15 @@ static TIONavigationService *Shared;
     m.running=YES;m.simulated=self.simulated;m.arrived=self.arrived;m.destinationName=self.destinationName;m.glasses=[self glassesState];
     m.glassesText=m.glasses==TIONavigationGlassesConnected?TIOText(@"nav.glasses.connected"):m.glasses==TIONavigationGlassesLost?TIOText(@"nav.glasses.notConnected"):self.glassesEverStarted?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.glasses.connecting");
     NSString *name=self.destinationName?:TIOText(@"nav.dest.yours");
-    if(self.arrived){m.title=[NSString stringWithFormat:FormatText(@"nav.summary.arrived"),name];m.shortText=m.title;m.detail=@"";m.minutesLeft=0;return m;}
+    if(self.arrived){m.title=[NSString stringWithFormat:FormatText(@"nav.summary.arrived"),name];m.detail=@"";m.minutesLeft=0;return m;}
     m.title=[NSString stringWithFormat:FormatText(self.simulated?@"nav.summary.simulating":@"nav.summary.navigating"),name];
     NSDictionary *d=self.display;double seconds=d?[d[@"remainingSeconds"] doubleValue]:self.route?self.route.expectedTravelTime:-1;
     NSMutableArray *parts=[NSMutableArray new];
     if(d)[parts addObject:self.rerouting?TIOText(@"nav.turn.rerouting"):[NSString stringWithFormat:FormatText(@"nav.summary.turn"),TIONavTurnText([d[@"icon"] integerValue]),TIONavMeters([d[@"meters"] doubleValue])]];
     if(isfinite(seconds)&&seconds>=0){
         NSString *left=[NSString stringWithFormat:FormatText(@"nav.summary.left"),TIONavMinutes(seconds)];[parts addObject:left];
-        m.minutesLeft=MAX(1,lround(ceil(seconds/60)));m.shortText=[NSString stringWithFormat:@"%@ · %@",m.title,left];
-    }else m.shortText=m.title;
+        m.minutesLeft=MAX(1,lround(ceil(seconds/60)));
+    }
     m.detail=[parts componentsJoinedByString:@" · "];
     return m;
 }
@@ -421,7 +431,8 @@ static TIONavigationService *Shared;
 - (void)publish{
     TIONavigationSummary *now=[self summary],*last=self.posted;if([now isEqual:last])return;
     NSTimeInterval t=self.seams.clock();if([now sameEvent:last]&&t-self.lastPost<1)return;
-    self.posted=now;self.lastPost=t;[NSNotificationCenter.defaultCenter postNotificationName:TIONavigationServiceDidChangeNotification object:self];
+    self.posted=now;self.lastPost=t;
+    [NSNotificationCenter.defaultCenter postNotificationName:TIONavigationServiceDidChangeNotification object:self userInfo:@{TIONavigationNoticeRunning:@(now.running),TIONavigationNoticeMinutesLeft:@(now.minutesLeft)}];
 }
 - (BOOL)roadsAllowed{return [NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];}
 - (void)setRoadsAllowed:(BOOL)allowed{

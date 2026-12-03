@@ -519,9 +519,9 @@
 {"key":"hub.alert.mode.message","en":"Choosing experimental takeover sends the recognized question to your configured service.","zh":"选择实验接管会将识别后的问题发给你配置的服务。"}
 {"key":"hub.alert.search.message","en":"When enabled, the custom model may send necessary search terms to TinyFish and receive search summaries.","zh":"开启后，自有模型可把必要检索词发给 TinyFish，将搜索摘要交回模型。"}
 {"key":"hub.alert.tools.message","en":"knowledge_query / knowledge_query_status: %@.","zh":"knowledge_query / knowledge_query_status：%@。"}
-{"key":"hub.card.detected","en":"Connected","zh":"已连接"}
+{"key":"hub.card.connected","en":"Connected","zh":"已连接"}
 {"key":"hub.card.name","en":"RayNeo iO","zh":"RayNeo iO"}
-{"key":"hub.card.notDetected","en":"Not detected","zh":"未识别"}
+{"key":"hub.card.notConnected","en":"Not connected","zh":"未连接"}
 {"key":"hub.choose.mode.apple","en":"Apple on-device model","zh":"Apple 本机模型"}
 {"key":"hub.choose.mode.custom","en":"Custom model (experimental)","zh":"自定义模型（实验）"}
 {"key":"hub.choose.mode.official","en":"RayNeo app default","zh":"官方默认"}
@@ -2618,3 +2618,14 @@
 {"key":"hub.status.aboutMe.set","en":"Set","zh":"已设置"}
 {"key":"hub.search.off","en":"Turn off search","zh":"关闭搜索"}
 {"key":"hub.card.lockOff","en":"Lock off","zh":"未开启锁定"}
+{"key":"hub.row.tray","en":"Turbo in the tab bar","zh":"标签栏中的 Turbo"}
+{"key":"hub.tile.localTranslation","en":"Live captions","zh":"实时字幕"}
+{"key":"tray.state.off","en":"Turned off in Settings","zh":"已在设置中关闭"}
+{"key":"tray.badge.minutes","en":"%ld min","zh":"%ld 分钟"}
+{"key":"tray.badge.hours","en":"%ld h","zh":"%ld 小时"}
+{"key":"tray.spoken.minute","en":"1 minute","zh":"1 分钟"}
+{"key":"tray.spoken.minutes","en":"%ld minutes","zh":"%ld 分钟"}
+{"key":"tray.spoken.hour","en":"1 hour","zh":"1 小时"}
+{"key":"tray.spoken.hours","en":"%ld hours","zh":"%ld 小时"}
+{"key":"tray.label.trip","en":"%1$@, navigating, %2$@ left","zh":"%1$@，正在导航，剩余 %2$@"}
+{"key":"tray.label.navigating","en":"%@, navigating","zh":"%@，正在导航"}

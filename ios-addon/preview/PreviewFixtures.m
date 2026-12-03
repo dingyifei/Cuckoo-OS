@@ -133,6 +133,16 @@ UIViewController *TIOPreviewNavigationController(NSString *state) {
     return navigation;
 }
 
+// hub-running: Home during a trip to Coit Tower, 11 minutes left, with the glasses session counted as running. The
+// service is given a trip's state as nav-active gives it to the page; nothing plans a route, ticks or talks to glasses.
+void TIOPreviewStartTrip(void) {
+    TIONavigationService *service=TIONavigationService.shared;
+    CLLocationCoordinate2D tower=CLLocationCoordinate2DMake(37.8024,-122.4058);
+    StubSet(service,@"destination",[[MKMapItem alloc] initWithPlacemark:[[MKPlacemark alloc] initWithCoordinate:tower]]);StubSet(service,@"destinationName",@"Coit Tower");
+    StubSet(service,@"navigating",@YES);StubSet(service,@"simulated",@NO);StubSet(service,@"glassesTried",@YES);StubSet(service,@"glassesStarted",@YES);
+    StubSet(service,@"display",@{@"turn":@"Turn left",@"icon":@(TIOGuideIconLeft),@"meters":@120,@"road":@"Battery Street",@"remainingSeconds":@(11*60),@"remainingMeters":@1500});
+}
+
 // What the report records about the panel, read by key so a renamed property reports NO rather than crashing.
 NSDictionary *TIOPreviewNavigationFacts(UIViewController *panel) {
     if (![NSStringFromClass(panel.class) isEqual:@"TIOMapKitNavigationPanel"]) return @{};

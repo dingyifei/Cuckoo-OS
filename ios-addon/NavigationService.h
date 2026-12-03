@@ -32,7 +32,8 @@ enum {ModeWalk=0,ModeCycle=1,ModeDrive=2}; // travel modes, in the order of the 
 @end
 
 // Posted on the main thread when a trip starts, ends or arrives, when it loses or regains the glasses, and at most once
-// a second while its numbers change. Other screens read -summary.
+// a second while its numbers change. Other screens read -summary; code that cannot link the service (the tray) reads the
+// userInfo described in NavigationNotice.h, under the same name.
 extern NSString *const TIONavigationServiceDidChangeNotification;
 typedef NS_ENUM(NSInteger,TIONavigationGlasses){TIONavigationGlassesNone,TIONavigationGlassesConnected,TIONavigationGlassesReconnecting,TIONavigationGlassesLost};
 // A running trip as other screens show it. Text is in the UI language.
@@ -41,11 +42,16 @@ typedef NS_ENUM(NSInteger,TIONavigationGlasses){TIONavigationGlassesNone,TIONavi
 @property(nonatomic,readonly,copy) NSString *destinationName;
 @property(nonatomic,readonly,copy) NSString *title;        // "Navigating to Coit Tower"; nil with no trip
 @property(nonatomic,readonly,copy) NSString *detail;       // "Turn left in 120 m · 11 min left"
-@property(nonatomic,readonly,copy) NSString *shortText;    // "Navigating to Coit Tower · 11 min left", for a list row
 @property(nonatomic,readonly,copy) NSString *glassesText;  // "Glasses not connected"
 @property(nonatomic,readonly) NSInteger minutesLeft;       // -1 when not known
 @property(nonatomic,readonly) TIONavigationGlasses glasses;
 @end
+// Home's running strip for a trip, from a summary: symbol, title and detail (TIOKitRunningItem's words); nil with no
+// trip. With the glasses lost the detail says so before the time left.
+FOUNDATION_EXPORT NSDictionary<NSString *,NSString *> *TIONavigationStrip(TIONavigationSummary *summary);
+// The strip's End: ends a running trip as ended outside its page ("ended-outside-page"), with no confirm. Pressed again,
+// or once the trip is over, it does nothing, so one press sends one STOP.
+FOUNDATION_EXPORT void TIONavigationEndOutsidePage(TIONavigationService *service);
 // The page's formatters, shared with the summary.
 NSString *TIONavMeters(double meters);
 NSString *TIONavMinutes(double seconds);

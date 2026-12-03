@@ -15,6 +15,30 @@ int main(int argc,char **argv){@autoreleasepool{
     assert(!TIOTodoCreateIntent(@"other",@"create_task",@{@"task":@{@"content":@"synthetic todo"}}));
     const uint8_t malformed[]={0x08};
     assert(!TIOTodoEnvelope([NSData dataWithBytes:malformed length:sizeof malformed]));
+    // The glasses link as the stock app's channel reports it (wire log shapes: bleStateChanged and mfiStateChanged with
+    // newState and the device map's isConnected). Unknown until the first such event; a change is posted once.
+    __block NSUInteger linkPosts=0;
+    id linkToken=[NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *n){linkPosts++;}];
+    NSDictionary *(^link)(NSString *,NSString *,NSString *,id)=^NSDictionary *(NSString *type,NSString *state,NSString *device,id connected){
+        NSMutableDictionary *d=[@{@"id":device,@"bleState":state,@"mfiState":@"disconnected"} mutableCopy];if(connected)d[@"isConnected"]=connected;
+        return @{@"eventType":type,@"newState":state,@"device":d};};
+    assert(TIOProtocolLinkState()==TIOProtocolLinkUnknown);
+    for(id ignored in @[@{@"eventType":@"discoverStateChanged",@"state":@"end"},@{@"eventType":@"bleStateChanged",@"newState":@"connected"},link(@"bondStateChanged",@"bonded",@"glasses-a",@YES),
+                        link(@"bleStateChanged",@"connected",@"glasses-a",nil),link(@"bleStateChanged",@"connected",@"glasses-a",@"true"),link(@"bleStateChanged",@"connected",@"",@YES),@[],NSNull.null])TIOProtocolObserveLink(ignored);
+    assert(TIOProtocolLinkState()==TIOProtocolLinkUnknown&&linkPosts==0);
+    TIOProtocolObserveLink(link(@"bleStateChanged",@"connecting",@"glasses-a",@NO));assert(TIOProtocolLinkState()==TIOProtocolLinkDown&&linkPosts==1);
+    TIOProtocolObserveLink(link(@"bleStateChanged",@"connected",@"glasses-a",@NO));assert(TIOProtocolLinkState()==TIOProtocolLinkDown&&linkPosts==1);
+    TIOProtocolObserveLink(link(@"mfiStateChanged",@"connected",@"glasses-a",@YES));assert(TIOProtocolLinkState()==TIOProtocolLinkUp&&linkPosts==2);
+    TIOProtocolObserveLink(link(@"bleStateChanged",@"authSuccess",@"glasses-a",@YES));assert(TIOProtocolLinkState()==TIOProtocolLinkUp&&linkPosts==2);
+    // Out of range: the stock app's disconnect event says so, while the last device the stock app sent to stays.
+    TIOProtocolObserveLink(link(@"bleStateChanged",@"interrupt",@"glasses-a",@YES));assert(TIOProtocolLinkState()==TIOProtocolLinkUp);
+    TIOProtocolObserveLink(link(@"bleStateChanged",@"disconnected",@"glasses-a",@NO));assert(TIOProtocolLinkState()==TIOProtocolLinkDown&&linkPosts==3);
+    // Another device's state does not hide this one's: up while any device is up.
+    TIOProtocolObserveLink(link(@"bleStateChanged",@"authSuccess",@"glasses-b",@YES));assert(TIOProtocolLinkState()==TIOProtocolLinkUp&&linkPosts==4);
+    TIOProtocolObserveLink(link(@"bleStateChanged",@"disconnected",@"glasses-a",@NO));assert(TIOProtocolLinkState()==TIOProtocolLinkUp&&linkPosts==4);
+    TIOProtocolObserveLink(link(@"mfiStateChanged",@"disconnected",@"glasses-b",@NO));assert(TIOProtocolLinkState()==TIOProtocolLinkDown&&linkPosts==5);
+    [NSNotificationCenter.defaultCenter removeObserver:linkToken];
+    NSLog(@"PASS: the glasses link follows the stock app's link events, unknown until the first");
     if([mode isEqual:@"write"]){
         NSDictionary *sub=@{@"config":@{@"font_size":@2,@"content_width":@100,@"max_lines":@5,@"position":@"center",@"is_display":@YES,@"straight_view":@"original"}};assert(TIOProtocolSaveTemplate(@"subtitle",@"device-test",sub));
         for(NSNumber *n in @[@2,@3]){NSDictionary *p=@{@"did":@"PRIVATE-OLD-ID",@"total":@999,@"checksum":@"deadbeef",@"action":@1,@"scroll":n,@"speed":@120,@"countdown":@3,@"gear":@1,@"depth":@0,@"size":@2,@"width":@80,@"leading":@1};NSString *kind=n.integerValue==2?@"tele-auto":@"tele-manual";assert(TIOProtocolSaveTemplate(kind,@"device-test",@{@"prepare":p,@"start":p,@"fileKeys":@[@"deviceId",@"taskId",@"filePath"]}));

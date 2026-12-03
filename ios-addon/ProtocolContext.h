@@ -7,6 +7,13 @@ id TIOProtocolPlugin(void);
 NSString *TIOProtocolDevice(void);
 NSDictionary *TIOProtocolRoute(NSInteger business);
 extern NSString *const TIOProtocolDeviceDidChangeNotification;
+// The glasses link as the stock app's own channel reports it: its bleStateChanged and mfiStateChanged events carry the
+// device's isConnected. TIOProtocolDevice() is only the last device the stock app sent to, and stays set out of range.
+// Unknown until the first such event in this process; up while any device reports connected.
+typedef NS_ENUM(NSInteger,TIOProtocolLink){TIOProtocolLinkUnknown=-1,TIOProtocolLinkDown=0,TIOProtocolLinkUp=1};
+void TIOProtocolObserveLink(NSDictionary *event);   // every decoded rayneonet event, on the main thread
+TIOProtocolLink TIOProtocolLinkState(void);
+extern NSString *const TIOProtocolLinkDidChangeNotification;   // posted when TIOProtocolLinkState() changes
 BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload);
 // Version/device scoped, sanitized templates only. No payload text, paths,
 // device identifiers, credentials, old session IDs or live-ready flags on disk.

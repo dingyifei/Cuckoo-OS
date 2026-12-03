@@ -58,7 +58,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
         @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"thinking",@"search",@"knowledge",@"aboutMe"]],
                        @[@(TIOHubGroupVoice), @[@"tts",@"ttsSpeed",@"exit"]],
                        @[@(TIOHubGroupPrivacy), @[@"capture",@"history",@"archive"]],
-                       @[@(TIOHubGroupApp), @[@"language"]],
+                       @[@(TIOHubGroupApp), @[@"language",@"tray"]],
                        @[@(TIOHubGroupAbout), @[@"about",@"developer"]]],
         @"developer": @[@[@(TIOHubGroupLogs), logs],
                         @[@(TIOHubGroupStatus), @[@"status",@"languageStatus",@"diagnosticsRuntime",@"tools",@"prompt"]],
@@ -152,10 +152,11 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
 
 // Nothing disappears but the three entries removed on purpose: brightness (the Display page has no control),
 // assistantMore (the More settings page, whose rows moved to Settings and Developer) and agent (the same picker is on the
-// Knowledge page). The new rows are the four added on purpose.
+// Knowledge page). The new rows are the five added on purpose; tray ("Turbo in the tab bar") replaces the hidden press
+// on the tray's TurboIO button.
 static void CheckAccounting(NSString *profile, BOOL fullHost) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent"]];
-    NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes"]];
+    NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -184,6 +185,20 @@ static void CheckDownloadOnly(void) {
     assert(![exportRow[@"code"] length] && [NSImage imageWithSystemSymbolName:exportRow[@"icon"] accessibilityDescription:nil] != nil);
     assert([TIOHubPathToPage(@"", profile) isEqual:@[@""]] && [TIOHubPageOfKey(@"language", profile) isEqualToString:@""]);
     CheckTitles(download, 28);
+}
+
+// Home's tiles: every title is one line, so the tiles have one height (at most 14 characters in English, 4 in Chinese at
+// the default size on a 402 pt phone). Only the captions tile is shorter than its row, whose page keeps the long title.
+static void CheckTileTitles(BOOL chinese) {
+    NSArray<NSDictionary *> *tiles = TIOHubSectionsForProfile(@"", @"ios1021").firstObject[@"rows"];
+    assert(tiles.count >= 5 && [TIOHubSectionsForProfile(@"", @"ios1021").firstObject[@"group"] integerValue] == TIOHubGroupTiles);
+    for (NSDictionary *row in tiles) {
+        NSString *title = TIOHubTileTitle(row);
+        assert(title.length > 0 && title.length <= (chinese ? 4 : 14) && [title rangeOfString:@"\n"].location == NSNotFound);
+        if ([row[@"key"] isEqual:@"localTranslation"]) {
+            assert([title isEqualToString:chinese ? @"实时字幕" : @"Live captions"] && ![title isEqualToString:row[@"title"]] && [row[@"title"] hasPrefix:title]);
+        } else assert([title isEqualToString:row[@"title"]]);
+    }
 }
 
 // Every value is a state in a few words, never a description: no sentence, no list.
@@ -249,7 +264,7 @@ static void CheckValues(BOOL chinese) {
         Expect(key, @{}, nil);
     }
     // Switches, commands and pages carry no value; neither do the tiles that have no cheap state.
-    for (NSString *key in @[@"tts",@"thinking",@"capture",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",@"apiTest",@"searchTest",
+    for (NSString *key in @[@"tts",@"thinking",@"capture",@"tray",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",@"apiTest",@"searchTest",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"summary",@"lifelog",@"menuLayout",
                             @"glassesBattery",@"glassesLog",@"testBench"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
@@ -296,7 +311,8 @@ int main(void) {
         NSArray *englishGroups = [TIOHubSections(@"settings") valueForKey:@"title"];
         assert([englishGroups isEqual:(@[@"Assistant",@"Voice",@"Privacy and data",@"App",@""])]);
         NSString *englishLanguageTitle = RowForKey(catalog, @"language")[@"title"];
-        CheckValues(NO);
+        assert([RowForKey(catalog, @"tray")[@"title"] isEqualToString:@"Turbo in the tab bar"]);
+        CheckValues(NO);CheckTileTitles(NO);
         TIOSetUILanguageOverride(@"zh");
         NSArray<NSDictionary *> *chineseCatalog = TIOHubCatalog();
         CheckTitles(chineseCatalog, 14);
@@ -305,7 +321,8 @@ int main(void) {
         assert([[TIOHubSections(@"settings") valueForKey:@"title"] isEqual:(@[@"助手",@"语音",@"隐私与数据",@"应用",@""])]);
         assert([TIOHubPageTitle(@"glasses", nil) isEqualToString:@"眼镜"] && [TIOHubPageTitle(@"settings", nil) isEqualToString:@"设置"]);
         assert([TIOHubGroupFooter(TIOHubGroupLabs) rangeOfString:@"眼镜"].location != NSNotFound);
-        CheckValues(YES);
+        CheckValues(YES);CheckTileTitles(YES);
+        assert([RowForKey(chineseCatalog, @"tray")[@"title"] isEqualToString:@"标签栏中的 Turbo"]);
         TIOSetUILanguageOverride(@"auto");
         NSLog(@"PASS: hub pages, groups, order, removed and added rows, hosts, icons, titles, values and language switching");
     }

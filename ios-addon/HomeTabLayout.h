@@ -15,7 +15,8 @@ FOUNDATION_EXPORT NSString *TIOHomeTabPresentationName(TIOHomeTabPresentation pr
 // A hold ends this many seconds after it began.
 FOUNDATION_EXPORT const double TIOHomeTabHoldSeconds;
 typedef struct{
-    BOOL enabled,active,presented,keyboard,voiceOver,flutterRoot;
+    BOOL trayOn;                    // the stored "Turbo in the tab bar" switch (Settings > App)
+    BOOL enabled,active,presented,keyboard,voiceOver,flutterRoot;   // enabled: no host tap went unconfirmed since launch
     NSUInteger semanticsNodes;      // Semantics nodes the walk of this pass found
     BOOL freshLayout;               // TIOHomeTabLayout accepted this pass's walk
     BOOL lastLayout;                // a last validated layout exists for this window size and inset
@@ -29,6 +30,8 @@ typedef struct{
     BOOL frozen;                    // the app is not active: change nothing, walk nothing
     const char *state;              // a stable key for status and the state text
 }TIOHomeTabDecision;
+// With the switch off, every state is hidden ("tray-off") and the bar is taken out of the window; the floating button
+// is shown unless a page or the keyboard covers the host, as with the switch on. With it on, the table is unchanged.
 FOUNDATION_EXPORT TIOHomeTabDecision TIOHomeTabDecide(TIOHomeTabInputs inputs);
 
 // The quick re-check chain (0, 100, 250, 500 ms, then every 250 ms, within the hold bound) goes on after a pass when
@@ -46,3 +49,15 @@ FOUNDATION_EXPORT TIOHomeTabTapAction TIOHomeTabPendingTap(NSUInteger slot,doubl
 // TIOHomeTabLayout accepted; read back only for the same window size and inset and one of the official title sets.
 FOUNDATION_EXPORT NSDictionary *TIOHomeTabStoredLayout(NSDictionary *layout,double width,double height,double safeBottom);
 FOUNDATION_EXPORT NSArray<NSString *> *TIOHomeTabStoredTitles(id stored,double width,double height,double safeBottom);
+
+// The trip badge on the TurboIO button. The tray reads the navigation notice's userInfo (NavigationNotice.h), never the
+// service: YES while a trip runs, with its whole minutes left (-1 when not known).
+FOUNDATION_EXPORT BOOL TIOHomeTabTripFromNotice(NSDictionary *userInfo,NSInteger *minutes);
+// "11 min" under an hour, "2 h" (to the nearest hour) from an hour on; nil when the time is not known.
+FOUNDATION_EXPORT NSString *TIOHomeTabTripBadge(NSInteger minutes);
+// The button's VoiceOver label: "TurboIO", or during a trip "TurboIO, navigating, 11 minutes left".
+FOUNDATION_EXPORT NSString *TIOHomeTabTurboLabel(BOOL navigating,NSInteger minutes);
+// The badge changes at most once a minute: YES when wanted should replace shown now. A badge that appears or goes away
+// (a trip starts or ends) does so at once.
+FOUNDATION_EXPORT const double TIOHomeTabBadgeSeconds;
+FOUNDATION_EXPORT BOOL TIOHomeTabBadgeDue(NSString *shown,NSString *wanted,double shownAt,double now);

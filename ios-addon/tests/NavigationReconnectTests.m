@@ -215,40 +215,57 @@ static void Reconnect(void){
 static void Summary(void){
     NSString *language=TIOUILanguageOverride();
     World *w=[World new];TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];
-    NSMutableArray<NSArray *> *posts=[NSMutableArray new]; // clock and summary at each notification
-    id token=[NSNotificationCenter.defaultCenter addObserverForName:TIONavigationServiceDidChangeNotification object:s queue:nil usingBlock:^(NSNotification *n){[posts addObject:@[@(w.now),[s summary]]];}];
+    NSMutableArray<NSArray *> *posts=[NSMutableArray new]; // clock, summary and userInfo at each notification
+    id token=[NSNotificationCenter.defaultCenter addObserverForName:TIONavigationServiceDidChangeNotification object:s queue:nil usingBlock:^(NSNotification *n){[posts addObject:@[@(w.now),[s summary],n.userInfo?:@{}]];}];
+    // The tray reads the notice by name and userInfo only (NavigationNotice.h): the same name, the summary's running and minutes.
+    assert([TIONavigationServiceDidChangeNotification isEqualToString:@"TIONavigationServiceDidChange"]);
+    void (^NoticeMatches)(void)=^{for(NSArray *p in posts){TIONavigationSummary *at=p[1];assert([p[2] isEqual:(@{@"running":@(at.running),@"minutesLeft":@(at.minutesLeft)})]);}};
     TIOSetUILanguageOverride(@"en");
-    assert(!s.summary.running&&!s.summary.title&&s.summary.minutesLeft==-1&&s.summary.glasses==TIONavigationGlassesNone);
+    assert(!s.summary.running&&!s.summary.title&&s.summary.minutesLeft==-1&&s.summary.glasses==TIONavigationGlassesNone&&!TIONavigationStrip(s.summary)&&!TIONavigationStrip(nil));
     // A live trip: the numbers come from the last frame.
-    StartTrip(s,w,NO);assert(posts.count==1&&[posts[0][1] running]);
+    StartTrip(s,w,NO);assert(posts.count==1&&[posts[0][1] running]&&[posts[0][2][@"running"] isEqual:@YES]);
     [s setValue:@{@"icon":@(TIOGuideIconLeft),@"meters":@120,@"remainingSeconds":@660} forKey:@"display"];
     TIONavigationSummary *m=s.summary;
     assert(m.running&&!m.simulated&&!m.arrived&&[m.destinationName isEqual:@"Coit Tower"]&&m.minutesLeft==11);
-    assert([m.title isEqual:@"Navigating to Coit Tower"]&&[m.detail isEqual:@"Turn left in 120 m · 11 min left"]&&[m.shortText isEqual:@"Navigating to Coit Tower · 11 min left"]);
+    assert([m.title isEqual:@"Navigating to Coit Tower"]&&[m.detail isEqual:@"Turn left in 120 m · 11 min left"]);
     assert(m.glasses==TIONavigationGlassesReconnecting&&[m.glassesText isEqual:@"Connecting glasses…"]);
+    // Home's strip for it: the summary's title and detail line.
+    assert([TIONavigationStrip(m) isEqual:(@{@"symbol":@"location.north.fill",@"title":@"Navigating to Coit Tower",@"detail":@"Turn left in 120 m · 11 min left"})]);
     TIOSetUILanguageOverride(@"zh");m=s.summary;
-    assert([m.title isEqual:@"正在导航前往Coit Tower"]&&[m.detail isEqual:@"120 米后左转 · 剩余 11 分钟"]&&[m.shortText isEqual:@"正在导航前往Coit Tower · 剩余 11 分钟"]&&[m.glassesText isEqual:@"正在连接眼镜…"]);
+    assert([m.title isEqual:@"正在导航前往Coit Tower"]&&[m.detail isEqual:@"120 米后左转 · 剩余 11 分钟"]&&[m.glassesText isEqual:@"正在连接眼镜…"]);
+    assert([TIONavigationStrip(m) isEqual:(@{@"symbol":@"location.north.fill",@"title":@"正在导航前往Coit Tower",@"detail":@"120 米后左转 · 剩余 11 分钟"})]);
     // Numbers that change every 0.1 s are announced at most once a second.
     TIOSetUILanguageOverride(@"en");[posts removeAllObjects];
     for(int i=0;i<50;i++){w.now+=0.1;[s setValue:@{@"icon":@(TIOGuideIconLeft),@"meters":@(500-10*i),@"remainingSeconds":@660} forKey:@"display"];[s tick];}
     assert(posts.count>=4&&posts.count<=6);for(NSUInteger i=1;i<posts.count;i++)assert([posts[i][0] doubleValue]-[posts[i-1][0] doubleValue]>=1-1e-9);
-    [s endTripWithReason:@"test"];assert(![posts.lastObject[1] running]);
+    assert([posts.lastObject[2] isEqual:(@{@"running":@YES,@"minutesLeft":@11})]);
+    [s endTripWithReason:@"test"];assert(![posts.lastObject[1] running]&&[posts.lastObject[2] isEqual:(@{@"running":@NO,@"minutesLeft":@-1})]&&!TIONavigationStrip(s.summary));
+    NoticeMatches();
 
     // A simulated trip: connected, then the glasses lost (no return, so no attempt), each announced at once.
     w.now+=5;[posts removeAllObjects];StartTrip(s,w,YES);assert(posts.count==1);
     w.now+=0.3;[s tick];assert(posts.count==2&&[posts[1][1] glasses]==TIONavigationGlassesConnected);
     m=s.summary;assert(m.simulated&&[m.title isEqual:@"Simulating a trip to Coit Tower"]&&[m.glassesText isEqual:@"Glasses connected"]&&m.minutesLeft>0&&[m.detail hasSuffix:@" min left"]);
+    NSDictionary *strip=TIONavigationStrip(m);
+    assert([strip[@"symbol"] isEqual:@"location.north.fill"]&&[strip[@"title"] isEqual:@"Simulating a trip to Coit Tower"]&&[strip[@"detail"] isEqual:m.detail]&&strip.count==3);
     TIOSetUILanguageOverride(@"zh");m=s.summary;assert([m.title isEqual:@"正在模拟前往Coit Tower"]&&[m.glassesText isEqual:@"眼镜已连接"]&&[m.detail containsString:@" · 剩余 "]);
+    assert([TIONavigationStrip(m)[@"title"] isEqual:@"正在模拟前往Coit Tower"]&&[TIONavigationStrip(m)[@"detail"] isEqual:m.detail]);
     TIOSetUILanguageOverride(@"en");GlassesFail(w);NSUInteger before=posts.count;w.now+=0.1;[s tick];
     assert(posts.count==before+1&&[posts.lastObject[1] glasses]==TIONavigationGlassesLost);
     m=s.summary;assert(m.running&&m.glasses==TIONavigationGlassesLost&&[m.glassesText isEqual:@"Glasses not connected"]);
+    // With the glasses lost the strip says so before the time left, in place of the next turn.
+    NSString *left=[NSString stringWithFormat:@"Glasses not connected · %ld min left",(long)m.minutesLeft];
+    assert([TIONavigationStrip(m) isEqual:(@{@"symbol":@"location.north.fill",@"title":@"Simulating a trip to Coit Tower",@"detail":left})]);
     TIOSetUILanguageOverride(@"zh");assert([s.summary.glassesText isEqual:@"眼镜未连接"]);
+    assert([TIONavigationStrip(s.summary)[@"detail"] isEqual:([NSString stringWithFormat:@"眼镜未连接 · 剩余 %ld 分钟",(long)m.minutesLeft])]);
     // Arrival: announced at once; no numbers left.
     TIOSetUILanguageOverride(@"en");before=posts.count;w.now+=5000;[s tick];
-    m=s.summary;assert(s.arrived&&m.arrived&&posts.count>before&&[posts.lastObject[1] arrived]);
-    assert([m.title isEqual:@"Arrived at Coit Tower"]&&[m.shortText isEqual:@"Arrived at Coit Tower"]&&m.minutesLeft==0&&!m.detail.length);
-    TIOSetUILanguageOverride(@"zh");assert([s.summary.title isEqual:@"已到达Coit Tower"]);
-    [s endTripWithReason:@"test"];assert(![posts.lastObject[1] running]);
+    m=s.summary;assert(s.arrived&&m.arrived&&posts.count>before&&[posts.lastObject[1] arrived]&&[posts.lastObject[2] isEqual:(@{@"running":@YES,@"minutesLeft":@0})]);
+    assert([m.title isEqual:@"Arrived at Coit Tower"]&&m.minutesLeft==0&&!m.detail.length);
+    assert([TIONavigationStrip(m) isEqual:(@{@"symbol":@"flag.fill",@"title":@"Arrived at Coit Tower",@"detail":@""})]);
+    TIOSetUILanguageOverride(@"zh");assert([s.summary.title isEqual:@"已到达Coit Tower"]&&[TIONavigationStrip(s.summary)[@"title"] isEqual:@"已到达Coit Tower"]);
+    [s endTripWithReason:@"test"];assert(![posts.lastObject[1] running]&&!TIONavigationStrip(s.summary));
+    NoticeMatches();
     [NSNotificationCenter.defaultCenter removeObserver:token];TIOSetUILanguageOverride(language);
 }
 

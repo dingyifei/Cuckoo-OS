@@ -22,6 +22,20 @@ void TIOProtocolObserveEvent(NSDictionary *e){
     if(![e isKindOfClass:NSDictionary.class])return;
     if([e[@"eventType"] isEqual:@"messageReceived"]){id m=e[@"message"];if([m isKindOfClass:NSDictionary.class]&&CurrentDevice&&Text(m[@"deviceId"])&&![m[@"deviceId"] isEqual:CurrentDevice]){CurrentDevice=nil;CurrentPlugin=nil;}}
 }
+NSString *const TIOProtocolLinkDidChangeNotification=@"TIOProtocolLinkDidChange";
+static NSMutableDictionary<NSString *,NSNumber *> *Links;   // device id -> isConnected, from the last link event of each
+TIOProtocolLink TIOProtocolLinkState(void){
+    if(!Links.count)return TIOProtocolLinkUnknown;
+    for(NSNumber *up in Links.allValues)if(up.boolValue)return TIOProtocolLinkUp;
+    return TIOProtocolLinkDown;
+}
+void TIOProtocolObserveLink(NSDictionary *e){
+    if(![e isKindOfClass:NSDictionary.class]||![@[@"bleStateChanged",@"mfiStateChanged"] containsObject:e[@"eventType"]])return;
+    NSDictionary *d=e[@"device"];if(![d isKindOfClass:NSDictionary.class]||!Text(d[@"id"])||![d[@"isConnected"] isKindOfClass:NSNumber.class])return;
+    TIOProtocolLink before=TIOProtocolLinkState();if(!Links)Links=[NSMutableDictionary new];
+    Links[[d[@"id"] copy]]=@([d[@"isConnected"] boolValue]);
+    if(TIOProtocolLinkState()!=before)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
+}
 id TIOProtocolPlugin(void){return CurrentPlugin;}
 NSString *TIOProtocolDevice(void){return CurrentPlugin?CurrentDevice:nil;}
 NSDictionary *TIOProtocolRoute(NSInteger business){return TIOProtocolDevice()?@{@"deviceId":CurrentDevice,@"businessId":@(business)}:nil;}

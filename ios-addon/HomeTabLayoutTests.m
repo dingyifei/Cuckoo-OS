@@ -1,5 +1,7 @@
 #import "HomeTabLayout.h"
+#import "TIOLanguage.h"
 #include <assert.h>
+#include <math.h>
 int main(void){@autoreleasepool{
     NSMutableArray *nodes=[NSMutableArray new];NSArray *names=@[@"RayNeo",@"眼镜",@"记忆",@"发现"];
     for(int i=0;i<4;i++)[nodes addObject:@{@"name":names[i],@"x":@(24+i*93),@"y":@814,@"width":@93,@"height":@58,@"actionable":@YES}];
@@ -61,7 +63,7 @@ int main(void){@autoreleasepool{
     for(NSString *key in frame)assert([full[key] isEqual:frame[key]]);
     assert(!TIOHomeTabFrame(912,420,34)&&!TIOHomeTabFrame(420,912,NAN)&&!TIOHomeTabFrame(420,912,81)&&!TIOHomeTabFrame(299,912,34));
     // Decision table. Base: every show condition holds and a fresh walk validated the four tabs.
-    TIOHomeTabInputs base={.enabled=YES,.active=YES,.presented=NO,.keyboard=NO,.voiceOver=NO,.flutterRoot=YES,.semanticsNodes=12,.freshLayout=YES,.lastLayout=YES,.coldStart=NO,.previous=TIOHomeTabValidated,.heldSeconds=0};
+    TIOHomeTabInputs base={.trayOn=YES,.enabled=YES,.active=YES,.presented=NO,.keyboard=NO,.voiceOver=NO,.flutterRoot=YES,.semanticsNodes=12,.freshLayout=YES,.lastLayout=YES,.coldStart=NO,.previous=TIOHomeTabValidated,.heldSeconds=0};
     TIOHomeTabInputs in=base;TIOHomeTabDecision d=TIOHomeTabDecide(in);
     assert(d.presentation==TIOHomeTabValidated&&!d.fallback&&!d.frozen&&!strcmp(d.state,"validated"));
     for(NSInteger p=TIOHomeTabHidden;p<=TIOHomeTabValidated;p++){in=base;in.previous=p;assert(TIOHomeTabDecide(in).presentation==TIOHomeTabValidated);}
@@ -105,6 +107,60 @@ int main(void){@autoreleasepool{
     in=held;in.semanticsNodes=9;d=TIOHomeTabDecide(in);assert(d.presentation==TIOHomeTabHidden&&d.fallback);
     assert([TIOHomeTabPresentationName(TIOHomeTabValidated) isEqual:@"validated"]&&[TIOHomeTabPresentationName(TIOHomeTabHeld) isEqual:@"held"]&&[TIOHomeTabPresentationName(TIOHomeTabHidden) isEqual:@"hidden"]);
     NSLog(@"PASS: show, hold and hide decision, every row");
+    // The stored switch, in every state. Off: hidden, never frozen, the floating button unless a page or the keyboard
+    // covers the host. On: the decision above, row for row (the reference below restates the table in the tray commit's order).
+    TIOHomeTabDecision (^reference)(TIOHomeTabInputs)=^TIOHomeTabDecision(TIOHomeTabInputs x){
+        TIOHomeTabDecision r={.presentation=TIOHomeTabHidden,.fallback=YES,.frozen=NO,.state="incomplete"};
+        if(!x.active){r.presentation=x.previous;r.fallback=NO;r.frozen=YES;r.state="inactive";return r;}
+        if(!x.enabled){r.state="off";return r;}
+        if(x.presented||x.keyboard){r.fallback=NO;r.state="covered";return r;}
+        if(x.voiceOver){r.state="voiceover";return r;}
+        if(!x.flutterRoot){r.state="not-flutter";return r;}
+        if(x.freshLayout){r.presentation=TIOHomeTabValidated;r.fallback=NO;r.state="validated";return r;}
+        if(x.semanticsNodes>0||!x.lastLayout)return r;
+        if(x.previous==TIOHomeTabHeld){if(isfinite(x.heldSeconds)&&x.heldSeconds>=0&&x.heldSeconds<TIOHomeTabHoldSeconds){r.presentation=TIOHomeTabHeld;r.fallback=NO;r.state="held";}else r.state="held-expired";return r;}
+        if(x.previous==TIOHomeTabValidated||(x.previous==TIOHomeTabHidden&&x.coldStart)){r.presentation=TIOHomeTabHeld;r.fallback=NO;r.state="held";}
+        return r;
+    };
+    double heldTimes[]={0,1,5,NAN};NSUInteger rows=0;
+    for(unsigned bits=0;bits<(1u<<9);bits++)for(NSInteger p=TIOHomeTabHidden;p<=TIOHomeTabValidated;p++)for(int t=0;t<4;t++)for(int nodes=0;nodes<2;nodes++){
+        TIOHomeTabInputs x={.enabled=bits&1,.active=bits>>1&1,.presented=bits>>2&1,.keyboard=bits>>3&1,.voiceOver=bits>>4&1,.flutterRoot=bits>>5&1,.freshLayout=bits>>6&1,.lastLayout=bits>>7&1,.coldStart=bits>>8&1,.previous=p,.heldSeconds=heldTimes[t],.semanticsNodes=nodes?9:0};
+        x.trayOn=NO;d=TIOHomeTabDecide(x);
+        assert(d.presentation==TIOHomeTabHidden&&!d.frozen&&d.fallback==!(x.presented||x.keyboard)&&!strcmp(d.state,"tray-off"));
+        x.trayOn=YES;d=TIOHomeTabDecide(x);TIOHomeTabDecision want=reference(x);
+        assert(d.presentation==want.presentation&&d.fallback==want.fallback&&d.frozen==want.frozen&&!strcmp(d.state,want.state)&&strcmp(d.state,"tray-off"));
+        rows++;
+    }
+    assert(rows==(1u<<9)*3*4*2);
+    NSLog(@"PASS: the tray switch: off hides in every state, on leaves every row as it was (%lu rows each)",(unsigned long)rows);
+    // The trip badge and the TurboIO label, in English and Chinese.
+    NSString *language=TIOUILanguageOverride();
+    TIOSetUILanguageOverride(@"en");
+    assert([TIOHomeTabTripBadge(0) isEqual:@"0 min"]&&[TIOHomeTabTripBadge(1) isEqual:@"1 min"]&&[TIOHomeTabTripBadge(59) isEqual:@"59 min"]);
+    assert([TIOHomeTabTripBadge(60) isEqual:@"1 h"]&&[TIOHomeTabTripBadge(89) isEqual:@"1 h"]&&[TIOHomeTabTripBadge(90) isEqual:@"2 h"]&&[TIOHomeTabTripBadge(600) isEqual:@"10 h"]);
+    assert(!TIOHomeTabTripBadge(-1));
+    assert([TIOHomeTabTurboLabel(NO,11) isEqual:@"TurboIO"]&&[TIOHomeTabTurboLabel(YES,11) isEqual:@"TurboIO, navigating, 11 minutes left"]);
+    assert([TIOHomeTabTurboLabel(YES,1) isEqual:@"TurboIO, navigating, 1 minute left"]&&[TIOHomeTabTurboLabel(YES,0) isEqual:@"TurboIO, navigating, 0 minutes left"]);
+    assert([TIOHomeTabTurboLabel(YES,60) isEqual:@"TurboIO, navigating, 1 hour left"]&&[TIOHomeTabTurboLabel(YES,61) isEqual:@"TurboIO, navigating, 1 hour 1 minute left"]);
+    assert([TIOHomeTabTurboLabel(YES,600) isEqual:@"TurboIO, navigating, 10 hours left"]&&[TIOHomeTabTurboLabel(YES,125) isEqual:@"TurboIO, navigating, 2 hours 5 minutes left"]);
+    assert([TIOHomeTabTurboLabel(YES,-1) isEqual:@"TurboIO, navigating"]);
+    TIOSetUILanguageOverride(@"zh");
+    assert([TIOHomeTabTripBadge(0) isEqual:@"0 分钟"]&&[TIOHomeTabTripBadge(1) isEqual:@"1 分钟"]&&[TIOHomeTabTripBadge(59) isEqual:@"59 分钟"]&&[TIOHomeTabTripBadge(60) isEqual:@"1 小时"]&&[TIOHomeTabTripBadge(600) isEqual:@"10 小时"]);
+    assert([TIOHomeTabTurboLabel(NO,11) isEqual:@"TurboIO"]&&[TIOHomeTabTurboLabel(YES,11) isEqual:@"TurboIO，正在导航，剩余 11 分钟"]&&[TIOHomeTabTurboLabel(YES,1) isEqual:@"TurboIO，正在导航，剩余 1 分钟"]);
+    assert([TIOHomeTabTurboLabel(YES,125) isEqual:@"TurboIO，正在导航，剩余 2 小时 5 分钟"]&&[TIOHomeTabTurboLabel(YES,-1) isEqual:@"TurboIO，正在导航"]);
+    TIOSetUILanguageOverride(language);
+    // What the tray takes from the notice: a running trip and its minutes, nothing else.
+    NSInteger minutes=99;
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@11},&minutes)&&minutes==11);
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@-1},&minutes)&&minutes==-1);
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES},&minutes)&&minutes==-1&&TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@"11"},&minutes)&&minutes==-1);
+    assert(!TIOHomeTabTripFromNotice(@{@"running":@NO,@"minutesLeft":@11},&minutes)&&minutes==-1&&!TIOHomeTabTripFromNotice(nil,&minutes)&&!TIOHomeTabTripFromNotice(@{@"running":@"yes"},&minutes)&&!TIOHomeTabTripFromNotice((id)@[],&minutes));
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@(NAN)},&minutes)&&minutes==-1);
+    // The badge appears and goes away at once and changes its number at most once a minute.
+    assert(TIOHomeTabBadgeSeconds==60);
+    assert(TIOHomeTabBadgeDue(nil,@"11 min",0,0)&&TIOHomeTabBadgeDue(@"11 min",nil,100,100.5)&&!TIOHomeTabBadgeDue(@"11 min",@"11 min",100,500)&&!TIOHomeTabBadgeDue(nil,nil,0,0));
+    assert(!TIOHomeTabBadgeDue(@"11 min",@"10 min",100,159.9)&&TIOHomeTabBadgeDue(@"11 min",@"10 min",100,160)&&TIOHomeTabBadgeDue(@"11 min",@"10 min",100,99)&&TIOHomeTabBadgeDue(@"11 min",@"10 min",NAN,100));
+    NSLog(@"PASS: the trip badge for 0, 1, 59, 60 and 600 minutes and the TurboIO label, in English and Chinese, from the notice, at most once a minute");
     // The quick re-check chain: after activation it runs until the bar is validated, also through a partly published
     // tree (hidden, tree not empty); a chain started by a hold runs only while the tree is empty.
     assert(TIOHomeTabQuickContinues(YES,NO,TIOHomeTabHidden)&&TIOHomeTabQuickContinues(YES,YES,TIOHomeTabHidden)&&TIOHomeTabQuickContinues(YES,YES,TIOHomeTabHeld)&&TIOHomeTabQuickContinues(YES,NO,TIOHomeTabHeld));

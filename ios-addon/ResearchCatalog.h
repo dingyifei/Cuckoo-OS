@@ -45,6 +45,8 @@ FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *pro
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubSectionsForProfile(NSString *page, NSString *profile);
 FOUNDATION_EXPORT NSString *TIOHubGroupTitle(TIOHubGroup group);
 FOUNDATION_EXPORT NSString *TIOHubGroupFooter(TIOHubGroup group);
+/* The title a Home tile shows: the row's title, shortened to one line where it is longer ("Live captions"). */
+FOUNDATION_EXPORT NSString *TIOHubTileTitle(NSDictionary *row);
 /* The navigation title of a page: Turbo for the root, else the page's own name or the title of the row that opens it. */
 FOUNDATION_EXPORT NSString *TIOHubPageTitle(NSString *page, NSString *profile);
 /* The page a row is on, or nil when the host has no such row. */

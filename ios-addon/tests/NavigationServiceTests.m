@@ -305,6 +305,11 @@ int main(void){@autoreleasepool{
     assert([[TraceEvents(trace) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == 'end'"]] count]==1);
     // Ending with no trip running records nothing new.
     NSDate *ended=s.endedAt;[s endTripWithReason:@"again"];assert([s.endReason isEqual:@"home-row"]&&s.endedAt==ended&&[TraceLines(@"mapkit-navigation-trace.jsonl") isEqual:trace]);
+    // Home's strip End: one STOP however often it is pressed, with its word in the trace; with no trip it sends nothing.
+    NSUInteger stops=w.stops;TIONavigationEndOutsidePage(s);TIONavigationEndOutsidePage(nil);assert(w.stops==stops&&[s.endReason isEqual:@"home-row"]);
+    [s attachPage:page];[s pageWillAppear:page];Plan(s,w,ModeWalk);[s startSimulated:YES mode:ModeWalk];[s pageClosed];w.now+=0.3;[s tick];assert(s.navigating);
+    TIONavigationEndOutsidePage(s);TIONavigationEndOutsidePage(s);
+    assert(!s.navigating&&w.stops==stops+1&&[s.endReason isEqual:@"ended-outside-page"]&&[TraceLines(@"mapkit-navigation-trace.jsonl").lastObject[@"reason"] isEqual:@"ended-outside-page"]);
 
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
     puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; nothing runs when idle");

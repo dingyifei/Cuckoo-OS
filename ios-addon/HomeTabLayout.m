@@ -1,4 +1,6 @@
 #import "HomeTabLayout.h"
+#import "NavigationNotice.h"
+#import "TIOLanguage.h"
 #include <math.h>
 static NSArray<NSArray<NSString *> *> *TabNamesBySlot(void){
     return @[@[@"RayNeo"],@[/*i18n:keep*/@"眼镜",@"Glasses",/*i18n:keep*/@"眼鏡"],@[/*i18n:keep*/@"记忆",/*i18n:keep*/@"回忆",@"Memory",/*i18n:keep*/@"記憶",/*i18n:keep*/@"回憶"],@[/*i18n:keep*/@"发现",/*i18n:keep*/@"探索",@"Discover",/*i18n:keep*/@"發現"]];
@@ -68,6 +70,8 @@ const double TIOHomeTabHoldSeconds=5,TIOHomeTabTapSeconds=2;
 NSString *TIOHomeTabPresentationName(TIOHomeTabPresentation p){return p==TIOHomeTabValidated?@"validated":p==TIOHomeTabHeld?@"held":@"hidden";}
 static TIOHomeTabDecision Decision(TIOHomeTabPresentation p,BOOL fallback,const char *state){return (TIOHomeTabDecision){.presentation=p,.fallback=fallback,.frozen=NO,.state=state};}
 TIOHomeTabDecision TIOHomeTabDecide(TIOHomeTabInputs in){
+    // Switched off in Settings: no bar in any state, not even a frozen one. The floating button follows the covered rule.
+    if(!in.trayOn)return Decision(TIOHomeTabHidden,!(in.presented||in.keyboard),"tray-off");
     // Control Center, a banner, a permission alert or the app switcher only
     // take active state away: the bar keeps what it had, nothing is walked.
     if(!in.active)return (TIOHomeTabDecision){.presentation=in.previous,.fallback=NO,.frozen=YES,.state="inactive"};
@@ -107,4 +111,34 @@ NSArray<NSString *> *TIOHomeTabStoredTitles(id stored,double w,double h,double i
     if(![titles isKindOfClass:NSArray.class]||titles.count!=4)return nil;
     for(id title in titles)if(![title isKindOfClass:NSString.class])return nil;
     return OfficialTitles(titles)?titles:nil;
+}
+BOOL TIOHomeTabTripFromNotice(NSDictionary *info,NSInteger *minutes){
+    if(minutes)*minutes=-1;
+    if(![info isKindOfClass:NSDictionary.class]||![info[TIONavigationNoticeRunning] isKindOfClass:NSNumber.class]||![info[TIONavigationNoticeRunning] boolValue])return NO;
+    id m=info[TIONavigationNoticeMinutesLeft];
+    if(minutes&&[m isKindOfClass:NSNumber.class]&&isfinite([m doubleValue])&&[m doubleValue]>=0&&[m doubleValue]<100000)*minutes=[m integerValue];
+    return YES;
+}
+// TIOText with a printf template: a plain wrapper keeps clang from treating the key as the format.
+static NSString *FormatText(NSString *key){return TIOText(key);}
+NSString *TIOHomeTabTripBadge(NSInteger m){
+    if(m<0)return nil;
+    return m<60?[NSString stringWithFormat:FormatText(@"tray.badge.minutes"),(long)m]:[NSString stringWithFormat:FormatText(@"tray.badge.hours"),lround(m/60.0)];
+}
+static NSString *SpokenTime(NSInteger m){
+    NSString *(^unit)(long,NSString *,NSString *)=^NSString *(long n,NSString *one,NSString *many){return n==1?TIOText(one):[NSString stringWithFormat:FormatText(many),n];};
+    if(m<60)return unit((long)m,@"tray.spoken.minute",@"tray.spoken.minutes");
+    NSString *hours=unit((long)(m/60),@"tray.spoken.hour",@"tray.spoken.hours");
+    return m%60?[NSString stringWithFormat:@"%@ %@",hours,unit((long)(m%60),@"tray.spoken.minute",@"tray.spoken.minutes")]:hours;
+}
+NSString *TIOHomeTabTurboLabel(BOOL navigating,NSInteger m){
+    NSString *name=@"TurboIO";
+    if(!navigating)return name;
+    return m<0?[NSString stringWithFormat:FormatText(@"tray.label.navigating"),name]:[NSString stringWithFormat:FormatText(@"tray.label.trip"),name,SpokenTime(m)];
+}
+const double TIOHomeTabBadgeSeconds=60;
+BOOL TIOHomeTabBadgeDue(NSString *shown,NSString *wanted,double shownAt,double now){
+    if(shown==wanted||[shown isEqual:wanted])return NO;
+    if(!shown||!wanted)return YES;
+    double age=now-shownAt;return !isfinite(age)||age<0||age>=TIOHomeTabBadgeSeconds;
 }

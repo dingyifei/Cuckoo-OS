@@ -436,19 +436,26 @@ static NSString *AboutBody(void){
 @property(nonatomic) NSArray<NSDictionary *> *sections;   // the table's groups; Home's tiles are in the header instead
 @property(nonatomic) NSArray<NSDictionary *> *tileRows;
 @property(nonatomic) TIOHubTop *top;
-@property(nonatomic) BOOL tripRunning;
+// Home while it is on screen: the strips and tiles follow what runs, at most once a second (-liveUpdate).
+@property(nonatomic) NSTimer *liveTimer;
+@property(nonatomic) NSTimeInterval liveAt;
+@property(nonatomic) BOOL liveQueued,onScreen;
 - (void)openKey:(NSString *)key;
 @end
 
 @implementation TIOPanel
 - (BOOL)home {return !self.page.length&&!DownloadOnlyHub();}
-// The card says only what is already in memory: whether the RayNeo app reported a device, the last lock QUERY, and the
+// The card says only what is already in memory: whether the glasses are connected now, the last lock QUERY, and the
 // last battery readout or charge limit reply. Showing it starts no read. It names no firmware: the glasses report only
 // their protocol family ("TMG6" from TMG6 to TMG20), not the build they run.
 - (TIOKitGlassesInfo *)glassesInfo {
     TIOKitGlassesInfo *info=[TIOKitGlassesInfo new];info.name=TIOText(@"hub.card.name");
-    BOOL seen=TIOProtocolDevice().length>0;
-    info.status=seen?TIODesignStatusOk:TIODesignStatusNeutral;info.statusWord=TIOText(seen?@"hub.card.detected":@"hub.card.notDetected");
+    // The pill follows the stock app's own link events (ProtocolContext.h): a device id alone stays set while the
+    // glasses are out of range or off. Before the first such event in this process, a device the stock app has sent to
+    // counts as connected, as the stock app only sends over a live link.
+    BOOL seen=TIOProtocolDevice().length>0;TIOProtocolLink link=TIOProtocolLinkState();
+    BOOL connected=link==TIOProtocolLinkUp||(link==TIOProtocolLinkUnknown&&seen);
+    info.status=connected?TIODesignStatusOk:TIODesignStatusNeutral;info.statusWord=TIOText(connected?@"hub.card.connected":@"hub.card.notConnected");
     info.opens=self.home;
     // The download-only host sends no addon frame and keeps the card it had: name and pill.
     if (!seen||DownloadOnlyHub()) return info;
@@ -459,20 +466,65 @@ static NSString *AboutBody(void){
     info.leftPercent=left>=0?left:TIOKitNoBattery;info.rightPercent=right>=0?right:TIOKitNoBattery;info.statusLine=line;
     return info;
 }
-// A tile shows a state only when one is known and cheap: the focus timer's time, a running trip. Never a description.
+// A tile shows a state only when one is known and cheap: the focus timer's time, a running trip ("Running"). Never a
+// description. Its title is one line (TIOHubTileTitle), so the tiles have one height.
 - (NSArray<TIOKitTile *> *)tiles {
-    NSMutableArray<TIOKitTile *> *tiles=[NSMutableArray new];__weak typeof(self) weak=self;self.tripRunning=NO;
+    NSMutableArray<TIOKitTile *> *tiles=[NSMutableArray new];__weak typeof(self) weak=self;
     for (NSDictionary *row in self.tileRows) {
         NSString *key=row[@"key"],*state=nil;BOOL live=NO;
         if ([key isEqual:@"focus"]) {NSDictionary *facts=[self factsForKey:key];state=TIOHubValue(key,facts);live=[facts[@"focusRemaining"] doubleValue]>0;}
 #if TIO_MAPKIT_ENABLED
-        if ([key isEqual:@"navigation"]) live=self.tripRunning=TIONavigationService.existing.summary.running;
+        if ([key isEqual:@"navigation"]) live=TIONavigationService.existing.summary.running;
 #endif
-        TIOKitTile *tile=[TIOKitTile tileWithSymbol:row[@"icon"] section:[row[@"tint"] integerValue] title:row[@"title"] state:state live:live open:^{[weak openKey:key];}];
+        TIOKitTile *tile=[TIOKitTile tileWithSymbol:row[@"icon"] section:[row[@"tint"] integerValue] title:TIOHubTileTitle(row) state:state live:live open:^{[weak openKey:key];}];
         tile.identifier=[@"hub-" stringByAppendingString:key];[tiles addObject:tile];
     }
     return tiles;
 }
+// What runs now, one strip each; tapping a strip opens the function's page. A trip's End ends it as the page's End does,
+// with no confirm. The focus timer's stop lives on its own page behind a confirm (FocusUI.inc), so its strip has no End.
+- (NSArray<TIOKitRunningItem *> *)runningItems {
+    NSMutableArray<TIOKitRunningItem *> *items=[NSMutableArray new];__weak typeof(self) weak=self;
+#if TIO_MAPKIT_ENABLED
+    NSDictionary *trip=TIONavigationStrip(TIONavigationService.existing.summary);
+    if (trip) {
+        // One STOP: a trip that is already over is not ended again (a second press before the strip goes).
+        TIOKitRunningItem *item=[TIOKitRunningItem itemWithSymbol:trip[@"symbol"] title:trip[@"title"] detail:trip[@"detail"] end:^{TIONavigationEndOutsidePage(TIONavigationService.existing);}];
+        item.open=^{[weak openKey:@"navigation"];};item.identifier=@"hub-running-navigation";[items addObject:item];
+    }
+#endif
+    NSDictionary *focus=[self factsForKey:@"focus"];
+    if ([focus[@"focusRemaining"] doubleValue]>0) {
+        TIOKitRunningItem *item=[TIOKitRunningItem itemWithSymbol:@"timer" title:TIOText(@"hub.row.focus") detail:TIOHubValue(@"focus",focus) end:nil];
+        item.open=^{[weak openKey:@"focus"];};item.identifier=@"hub-running-focus";[items addObject:item];
+    }
+    return items;
+}
+// Home while it is on screen: the strips and the tiles' state lines change in place, never by a table reload, at most
+// once a second; a strip that appears or goes away (a trip or the timer starts or ends) does so at once. The timer runs
+// only while Home is on screen and something runs.
+- (void)liveUpdate {
+    if (!self.home||!self.top.grid) return;
+    NSArray<TIOKitRunningItem *> *items=[self runningItems];NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
+    BOOL same=[[items valueForKey:@"identifier"] isEqual:[self.top.running.items valueForKey:@"identifier"]];
+    if (same&&now-self.liveAt<1) {
+        if (!self.liveQueued) {self.liveQueued=YES;__weak typeof(self) weak=self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((self.liveAt+1-now)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{weak.liveQueued=NO;[weak liveUpdate];});}
+        return;
+    }
+    // The header is measured again; it is set again only when a strip came, went or changed its height.
+    self.liveAt=now;[self.top setRunningItems:items];self.top.grid.tiles=[self tiles];[self fitHeader];
+    [self followLive];
+}
+- (void)followLive {
+    BOOL want=self.home&&self.onScreen&&self.top.running.items.count>0;
+    if (want&&!self.liveTimer) {__weak typeof(self) weak=self;self.liveTimer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){[weak liveUpdate];}];}
+    else if (!want) {[self.liveTimer invalidate];self.liveTimer=nil;}
+}
+- (void)viewDidAppear:(BOOL)animated {[super viewDidAppear:animated];self.onScreen=YES;[self followLive];}
+- (void)viewDidDisappear:(BOOL)animated {[super viewDidDisappear:animated];self.onScreen=NO;[self followLive];}
+// The stock app reported the link going up or down: only the card changes (a -refresh would ask the Glasses page's lock bits).
+- (void)linkChanged {if (!self.top) return;self.top.card.info=[self glassesInfo];[self fitHeader];}
 // What TIOHubValue needs for one row, read from the phone's own settings and memory.
 - (NSDictionary *)factsForKey:(NSString *)key {
     if ([key isEqual:@"language"]) return @{@"language":TIOUILanguageOverride()?:@"auto"};
@@ -514,6 +566,7 @@ static NSString *AboutBody(void){
         self.top=[[TIOHubTop alloc]initWithInfo:info tiles:tiles];
         [self.top.card addTarget:self action:@selector(openGlasses) forControlEvents:UIControlEventTouchUpInside];
     } else {self.top.card.info=info;if(tiles)self.top.grid.tiles=tiles;}
+    if (self.home) {[self.top setRunningItems:[self runningItems]];self.liveAt=NSProcessInfo.processInfo.systemUptime;[self followLive];}
     self.tableView.tableHeaderView=self.top;[self fitHeader];
 }
 // Home: the gear opens Settings, and the close button stays (TIOHubNavigation adds it). The download-only host has no
@@ -558,19 +611,13 @@ static NSString *AboutBody(void){
     // follow without a -refresh (which would ask the Glasses page's lock bits again).
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(languageFlagChanged) name:TIOLanguageFlagDidChangeNotification object:nil];
 #if TIO_MAPKIT_ENABLED
-    // A running trip shows on Home's Navigation tile. Not -refresh: on the Glasses page it would also ask for the lock bits.
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(navigationChanged) name:TIONavigationServiceDidChangeNotification object:nil];
+    // A running trip shows on Home's strip and Navigation tile. Not -refresh: on the Glasses page it would also ask for the
+    // lock bits. The service posts at once for a start or an end and at most once a second for its numbers.
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(liveUpdate) name:TIONavigationServiceDidChangeNotification object:nil];
 #endif
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(linkChanged) name:TIOProtocolLinkDidChangeNotification object:nil];
     [self refresh];
 }
-#if TIO_MAPKIT_ENABLED
-// The service posts up to once a second during a trip; the tiles are built again only when a trip starts or ends, so a
-// tile being pressed or VoiceOver's focus stays where it is.
-- (void)navigationChanged {
-    if (!self.top.grid||TIONavigationService.existing.summary.running==self.tripRunning) return;
-    self.top.grid.tiles=[self tiles];[self fitHeader];
-}
-#endif
 - (void)languageFlagChanged {
     NSMutableArray<NSIndexPath *> *paths=[NSMutableArray new];
     [self.sections enumerateObjectsUsingBlock:^(NSDictionary *group,NSUInteger section,BOOL *stop){
@@ -582,7 +629,7 @@ static NSString *AboutBody(void){
 }
 - (void)viewWillAppear:(BOOL)animated {[super viewWillAppear:animated];[self refresh];}
 - (void)cancelPanelTest {[_testRequest cancel];_testRequest=nil;}
-- (void)dealloc {[NSNotificationCenter.defaultCenter removeObserver:self];[_testRequest cancel];}
+- (void)dealloc {[NSNotificationCenter.defaultCenter removeObserver:self];[_testRequest cancel];[_liveTimer invalidate];}
 - (void)close {[_testRequest cancel];[self dismissViewControllerAnimated:YES completion:nil];}
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {return self.sections.count;}
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {return [self.sections[section][@"rows"] count];}
@@ -597,6 +644,8 @@ static NSString *AboutBody(void){
         @"exit":@[@"voiceExitCommands",NSStringFromSelector(@selector(voiceExit:))],@"capture":@[@"captureFinalText",NSStringFromSelector(@selector(capture:))]};
     NSArray<NSString *> *toggle=toggles[key];
     if ([key isEqual:@"exit"]&&!VoiceExitReady) TIOKitUnavailableRow(cell,title,TIOHubValue(key,@{}));
+    // Stored by the tray itself (HomeTabBridge.m), which applies it at once.
+    else if ([key isEqual:@"tray"]) TIOKitSwitchRow(cell,title,TIOHomeTabTrayEnabled(),^(BOOL on){TIOHomeTabSetTrayEnabled(on);});
     else if (toggle) {UISwitch *control=TIOKitSwitchRow(cell,title,[Prefs boolForKey:toggle[0]],^(BOOL on){});[control addTarget:self action:NSSelectorFromString(toggle[1]) forControlEvents:UIControlEventValueChanged];}
     else if ([@[@"apiTest",@"searchTest",@"ttsTest",@"archive"] containsObject:key]) TIOKitActionRow(cell,title);
     else TIOKitValueRow(cell,title,TIOHubValue(key,[self factsForKey:key]));
@@ -732,7 +781,7 @@ static NSString *AboutBody(void){
         NSDictionary *diagnostics=@{@"ui":TIOLanguageDiagnostics(),@"glasses":TIOLanguageFlagStatus()};
         NSData *data=[NSJSONSerialization dataWithJSONObject:diagnostics options:NSJSONWritingPrettyPrinted error:nil];
         TIONotice(self,TIOText(@"hub.row.languageStatus"),[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]?:@"{}");return;
-    } else if ([@[@"tts",@"thinking",@"exit",@"capture"] containsObject:key]) return;
+    } else if ([@[@"tts",@"thinking",@"exit",@"capture",@"tray"] containsObject:key]) return;
     else if ([@[@"recordings",@"summary",@"lifelogText",@"lifelogAudio"] containsObject:key]) {
         NSUInteger index=[@[@"recordings",@"summary",@"lifelogText",@"lifelogAudio"] indexOfObject:key];
         Class cls=NSClassFromString(@[@"TIORecordingExportsPanel",@"TIORecordingTextPanel",@"TIOLifelogExportsPanel",@"TIOAlwaysOnAudioPanel"][index]);

@@ -176,37 +176,61 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
 @implementation TIOKitRunningItem
 + (instancetype)itemWithSymbol:(NSString *)symbol title:(NSString *)title detail:(NSString *)detail end:(void (^)(void))end{
  TIOKitRunningItem *item=[self new];item->_symbol=[symbol copy]?:@"circle";item->_title=[title copy]?:@"";item->_detail=[detail copy];
- item->_end=[end copy];if(!item->_end)item->_end=^{};
+ item->_end=[end copy];
  return item;
 }
+/* What a strip is built from, as against the words it shows. */
+- (NSString *)kind{return [NSString stringWithFormat:@"%@|%@|%d%d",_symbol,_identifier?:@"",_end!=nil,_open!=nil];}
 @end
 
-@interface TIOKitStripView:UIView
+/* A strip's words: one VoiceOver element, which opens the strip's page when activated. */
+@interface TIOKitStripWords:UIStackView
+@property(nonatomic,copy) BOOL (^activate)(void);
 @end
-@implementation TIOKitStripView{UIStackView *_root;UIButton *_end;NSLayoutConstraint *_infoWidth;}
+@implementation TIOKitStripWords
+- (BOOL)accessibilityActivate{return self.activate?self.activate():NO;}
+@end
+
+/* A strip that opens its page is one control: a touch anywhere but End is the strip's (hitTest), so it highlights and
+ * opens on release. */
+@interface TIOKitStripView:UIControl
+@property(nonatomic,strong) TIOKitRunningItem *item;
+@end
+@implementation TIOKitStripView{UIStackView *_root;TIOKitStripWords *_info;UILabel *_title,*_detail;UIButton *_end;NSLayoutConstraint *_infoWidth;}
 - (instancetype)initWithItem:(TIOKitRunningItem *)item index:(NSUInteger)index{
  if(!(self=[super initWithFrame:CGRectZero]))return nil;
  self.backgroundColor=TIODesignColor(TIODesignColorAccentSoft);self.layer.cornerCurve=kCACornerCurveContinuous;
  UIView *disc=KitDiscView(item.symbol,KitStripDisc,TIODesignTextStyleHeadline,UIImageSymbolWeightSemibold,TIODesignColorAccentFill,TIODesignColorOnAccent);
- UILabel *title=KitLabel(TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorLabel);title.text=item.title;
- UILabel *detail=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorLabelSecondary);detail.text=item.detail;detail.hidden=!item.detail.length;
- UIStackView *text=KitStack(@[title,detail],UILayoutConstraintAxisVertical,0,UIStackViewAlignmentFill);
- UIStackView *info=KitStack(@[disc,text],UILayoutConstraintAxisHorizontal,TIOSpace3,UIStackViewAlignmentCenter);
- // Destructive but soft: status-danger on bg-raised holds 5.4:1 in light, where red on its own tint over accent-soft does not.
- _end=KitSmallButton(TIOText(@"kit.end"),TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorStatusDanger,TIODesignColorBgRaised,
-                     NSDirectionalEdgeInsetsMake(TIOSpace2,TIOSpace4,TIOSpace2,TIOSpace4));
- void (^end)(void)=item.end;
- [_end addAction:[UIAction actionWithHandler:^(UIAction *a){end();}] forControlEvents:UIControlEventTouchUpInside];
- _root=KitStack(@[info,_end],UILayoutConstraintAxisHorizontal,TIOSpace3,UIStackViewAlignmentCenter);
- KitPin(_root,self,TIOSpace3,TIOSpace3);_infoWidth=[info.widthAnchor constraintEqualToAnchor:_root.widthAnchor];[self layoutForTraits];
- // Two elements: the strip's words, with End as an action too, and the End button itself.
- info.isAccessibilityElement=YES;info.accessibilityLabel=TIOKitStripSpoken(item.title,item.detail);
- info.accessibilityIdentifier=[NSString stringWithFormat:@"kit-strip-%lu",(unsigned long)index];
- info.accessibilityCustomActions=@[[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"kit.end") actionHandler:^BOOL(UIAccessibilityCustomAction *a){end();return YES;}]];
- _end.accessibilityLabel=TIOText(@"kit.end");_end.accessibilityValue=item.title;
- _end.accessibilityIdentifier=[NSString stringWithFormat:@"kit-strip-%lu-end",(unsigned long)index];
- self.accessibilityElements=@[info,_end];
- return self;
+ _title=KitLabel(TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorLabel);
+ _detail=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorLabelSecondary);
+ UIStackView *text=KitStack(@[_title,_detail],UILayoutConstraintAxisVertical,0,UIStackViewAlignmentFill);
+ // A strip that opens its page shows a chevron where End would be; with End, End holds that place (the reviewed draft).
+ NSMutableArray<UIView *> *parts=[NSMutableArray arrayWithObjects:disc,text,nil];if(item.open&&!item.end)[parts addObject:KitChevron()];
+ _info=[[TIOKitStripWords alloc]initWithArrangedSubviews:parts];_info.axis=UILayoutConstraintAxisHorizontal;_info.spacing=TIOSpace3;_info.alignment=UIStackViewAlignmentCenter;
+ NSString *identifier=item.identifier?:[NSString stringWithFormat:@"kit-strip-%lu",(unsigned long)index];
+ __weak typeof(self) weak=self;
+ _info.activate=^BOOL{void (^open)(void)=weak.item.open;if(open)open();return open!=nil;};
+ NSMutableArray<UIView *> *row=[NSMutableArray arrayWithObject:_info];
+ if(item.end){
+  // Destructive but soft: status-danger on bg-raised holds 5.4:1 in light, where red on its own tint over accent-soft does not.
+  _end=KitSmallButton(TIOText(@"kit.end"),TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorStatusDanger,TIODesignColorBgRaised,
+                      NSDirectionalEdgeInsetsMake(TIOSpace2,TIOSpace4,TIOSpace2,TIOSpace4));
+  [_end addAction:[UIAction actionWithHandler:^(UIAction *a){void (^end)(void)=weak.item.end;if(end)end();}] forControlEvents:UIControlEventTouchUpInside];
+  _end.isAccessibilityElement=YES;_end.accessibilityLabel=TIOText(@"kit.end");_end.accessibilityIdentifier=[identifier stringByAppendingString:@"-end"];[row addObject:_end];
+  // The strip's words carry End as an action too.
+  _info.accessibilityCustomActions=@[[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"kit.end") actionHandler:^BOOL(UIAccessibilityCustomAction *a){void (^end)(void)=weak.item.end;if(end)end();return end!=nil;}]];
+ }
+ if(item.open)[self addAction:[UIAction actionWithHandler:^(UIAction *a){void (^open)(void)=weak.item.open;if(open)open();}] forControlEvents:UIControlEventTouchUpInside];
+ _root=KitStack(row,UILayoutConstraintAxisHorizontal,TIOSpace3,UIStackViewAlignmentCenter);
+ KitPin(_root,self,TIOSpace3,TIOSpace3);_infoWidth=[_info.widthAnchor constraintEqualToAnchor:_root.widthAnchor];[self layoutForTraits];
+ _info.isAccessibilityElement=YES;_info.accessibilityIdentifier=identifier;_info.accessibilityTraits=item.open?UIAccessibilityTraitButton:UIAccessibilityTraitStaticText;
+ self.accessibilityElements=_end?@[_info,_end]:@[_info];
+ self.item=item;return self;
+}
+/* The words change in place; the kind (symbol, End, open) was checked by the stack. */
+- (void)setItem:(TIOKitRunningItem *)item{
+ _item=item;_title.text=item.title;_detail.text=item.detail;_detail.hidden=!item.detail.length;
+ _info.accessibilityLabel=TIOKitStripSpoken(item.title,item.detail);_end.accessibilityValue=item.title;
 }
 - (void)layoutForTraits{
  BOOL ax=KitAX(self.traitCollection);
@@ -216,7 +240,12 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
 }
 - (void)traitCollectionDidChange:(UITraitCollection *)previous{[super traitCollectionDidChange:previous];[self layoutForTraits];}
 - (void)layoutSubviews{[super layoutSubviews];self.layer.cornerRadius=MIN(TIORadiusLG,self.bounds.size.height/2);}
-- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event{return KitHit(self,_end,point)?:[super hitTest:point withEvent:event];}
+- (void)setHighlighted:(BOOL)highlighted{[super setHighlighted:highlighted];self.backgroundColor=TIODesignColor(highlighted&&_item.open?TIODesignColorBgSunken:TIODesignColorAccentSoft);}
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event{
+ UIView *end=KitHit(self,_end,point);if(end)return end;
+ if(_item.open&&self.userInteractionEnabled&&!self.hidden)return [self pointInside:point withEvent:event]?self:nil;
+ return [super hitTest:point withEvent:event];
+}
 @end
 
 @implementation TIOKitRunningStack{UIStackView *_stack;NSLayoutConstraint *_empty;}
@@ -227,7 +256,11 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  self.items=@[];return self;
 }
 - (void)setItems:(NSArray<TIOKitRunningItem *> *)items{
- _items=[items copy]?:@[];
+ NSArray<TIOKitRunningItem *> *old=_items;_items=[items copy]?:@[];
+ NSArray<TIOKitStripView *> *strips=(NSArray<TIOKitStripView *> *)_stack.arrangedSubviews;
+ if(old.count==_items.count&&strips.count==_items.count&&[[old valueForKey:@"kind"] isEqual:[_items valueForKey:@"kind"]]){
+  [_items enumerateObjectsUsingBlock:^(TIOKitRunningItem *item,NSUInteger i,BOOL *stop){strips[i].item=item;}];return;
+ }
  for(UIView *v in _stack.arrangedSubviews){[_stack removeArrangedSubview:v];[v removeFromSuperview];}
  [_items enumerateObjectsUsingBlock:^(TIOKitRunningItem *item,NSUInteger i,BOOL *stop){[self->_stack addArrangedSubview:[[TIOKitStripView alloc]initWithItem:item index:i]];}];
  // Nothing running takes no room: hidden collapses it in a stack, and the zero height holds it anywhere else.
@@ -243,11 +276,14 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  t->_open=[open copy];if(!t->_open)t->_open=^{};
  return t;
 }
+/* What a tile is built from, as against its state line. */
+- (NSString *)kind{return [NSString stringWithFormat:@"%@|%ld|%@|%@",_symbol,(long)_section,_title,_identifier?:@""];}
 @end
 
 @interface TIOKitTileView:UIControl
+@property(nonatomic,strong) TIOKitTile *tile;
 @end
-@implementation TIOKitTileView
+@implementation TIOKitTileView{UILabel *_state;}
 - (instancetype)initWithTile:(TIOKitTile *)tile index:(NSUInteger)index{
  if(!(self=[super initWithFrame:CGRectZero]))return nil;
  self.backgroundColor=TIODesignColor(TIODesignColorBgRaised);self.layer.cornerRadius=TIORadiusLG;self.layer.cornerCurve=kCACornerCurveContinuous;
@@ -257,11 +293,7 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  [NSLayoutConstraint activateConstraints:@[[icon.widthAnchor constraintEqualToConstant:TIOIconTile],[icon.heightAnchor constraintEqualToConstant:TIOIconTile],
   [icon.topAnchor constraintEqualToAnchor:iconSlot.topAnchor],[icon.bottomAnchor constraintEqualToAnchor:iconSlot.bottomAnchor],[icon.leadingAnchor constraintEqualToAnchor:iconSlot.leadingAnchor]]];
  UILabel *title=KitLabel(TIODesignFont(TIODesignTextStyleHeadline),TIODesignColorLabel);title.text=tile.title;
- NSString *stateText=TIOKitTileState(tile.state,tile.live);
- // A live tile's state is in accent and semibold; the word itself ("Running", "25 min left") carries the meaning.
- UILabel *state=KitLabel(tile.live?TIODesignFontWeight(TIODesignTextStyleFootnote,UIFontWeightSemibold):TIODesignFont(TIODesignTextStyleFootnote),
-                         tile.live?TIODesignColorAccent:TIODesignColorLabelSecondary);
- state.text=stateText;state.hidden=!stateText.length;
+ UILabel *state=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorLabelSecondary);_state=state;
  UIStackView *stack=KitStack(@[iconSlot,title,state],UILayoutConstraintAxisVertical,TIOSpace1,UIStackViewAlignmentFill);
  [stack setCustomSpacing:TIOSpace2 afterView:iconSlot];stack.userInteractionEnabled=NO;
  stack.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:stack];
@@ -269,11 +301,18 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
   [stack.bottomAnchor constraintLessThanOrEqualToAnchor:self.bottomAnchor constant:-TIOSpace3],
   [stack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:TIOSpace4],[stack.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-TIOSpace4],
   [self.heightAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin*2]]];
- void (^open)(void)=tile.open;
- [self addAction:[UIAction actionWithHandler:^(UIAction *a){open();}] forControlEvents:UIControlEventTouchUpInside];
- self.isAccessibilityElement=YES;self.accessibilityLabel=TIOKitTileSpoken(tile.title,tile.state,tile.live);
- self.accessibilityTraits=UIAccessibilityTraitButton;self.accessibilityIdentifier=tile.identifier?:[NSString stringWithFormat:@"kit-tile-%lu",(unsigned long)index];
- return self;
+ __weak typeof(self) weak=self;
+ [self addAction:[UIAction actionWithHandler:^(UIAction *a){void (^open)(void)=weak.tile.open;if(open)open();}] forControlEvents:UIControlEventTouchUpInside];
+ self.isAccessibilityElement=YES;self.accessibilityTraits=UIAccessibilityTraitButton;self.accessibilityIdentifier=tile.identifier?:[NSString stringWithFormat:@"kit-tile-%lu",(unsigned long)index];
+ self.tile=tile;return self;
+}
+/* The state line and the label change in place; the kind (symbol, section, title) was checked by the grid. */
+- (void)setTile:(TIOKitTile *)tile{
+ _tile=tile;NSString *stateText=TIOKitTileState(tile.state,tile.live);
+ // A live tile's state is in accent and semibold; the word itself ("Running", "25 min left") carries the meaning.
+ _state.font=tile.live?TIODesignFontWeight(TIODesignTextStyleFootnote,UIFontWeightSemibold):TIODesignFont(TIODesignTextStyleFootnote);
+ _state.textColor=TIODesignColor(tile.live?TIODesignColorAccent:TIODesignColorLabelSecondary);
+ _state.text=stateText;_state.hidden=!stateText.length;self.accessibilityLabel=TIOKitTileSpoken(tile.title,tile.state,tile.live);
 }
 - (void)setHighlighted:(BOOL)highlighted{[super setHighlighted:highlighted];self.backgroundColor=TIODesignColor(highlighted?TIODesignColorAccentSoft:TIODesignColorBgRaised);}
 @end
@@ -284,7 +323,14 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  _stack=KitStack(@[],UILayoutConstraintAxisVertical,TIOSpace3,UIStackViewAlignmentFill);KitPin(_stack,self,0,0);
  _tiles=@[];return self;
 }
-- (void)setTiles:(NSArray<TIOKitTile *> *)tiles{_tiles=[tiles copy]?:@[];[self rebuild];}
+- (void)setTiles:(NSArray<TIOKitTile *> *)tiles{
+ NSArray<TIOKitTile *> *old=_tiles;_tiles=[tiles copy]?:@[];NSMutableArray<TIOKitTileView *> *views=[NSMutableArray new];
+ for(UIStackView *line in _stack.arrangedSubviews)for(UIView *v in line.arrangedSubviews)if([v isKindOfClass:TIOKitTileView.class])[views addObject:(TIOKitTileView *)v];
+ if(old.count==_tiles.count&&views.count==_tiles.count&&[[old valueForKey:@"kind"] isEqual:[_tiles valueForKey:@"kind"]]){
+  [_tiles enumerateObjectsUsingBlock:^(TIOKitTile *tile,NSUInteger i,BOOL *stop){views[i].tile=tile;}];return;
+ }
+ [self rebuild];
+}
 - (void)traitCollectionDidChange:(UITraitCollection *)previous{
  [super traitCollectionDidChange:previous];
  if(KitAX(self.traitCollection)!=_ax)[self rebuild];
@@ -296,7 +342,9 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
   NSMutableArray<UIView *> *row=[NSMutableArray new];
   for(NSUInteger k=i;k<i+columns;k++)[row addObject:k<_tiles.count?[[TIOKitTileView alloc]initWithTile:_tiles[k] index:k]:[UIView new]];
   UIStackView *line=KitStack(row,UILayoutConstraintAxisHorizontal,TIOSpace3,UIStackViewAlignmentFill);line.distribution=UIStackViewDistributionFillEqually;
-  [_stack addArrangedSubview:line];
+  // One height for every tile: a row whose tiles have no state line is as tall as one whose tiles have one.
+  UIStackView *first=_stack.arrangedSubviews.firstObject;[_stack addArrangedSubview:line];
+  if(first)[line.heightAnchor constraintEqualToAnchor:first.heightAnchor].active=YES;
  }
 }
 @end

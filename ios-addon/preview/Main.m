@@ -107,6 +107,19 @@ extern UIViewController *TIOPreviewCaptionsController(NSString *fixture);
 extern UIViewController *TIOPreviewKitController(NSString *name);
 extern NSDictionary *TIOPreviewKitSettleFacts(void);
 extern BOOL TIOPreviewOpenHub(UINavigationController *hub,NSString *key);
+extern void TIOPreviewStartTrip(void);
+extern void TIOPreviewHomeTabBar(UIWindow *window,NSArray<NSString *> *names,NSInteger minutes);
+
+// tray: the Turbo tray as it is drawn over the RayNeo app's tab bar, here over a plain page, with an 11-minute trip's badge.
+static UIViewController *TrayHostPage(void) {
+    UIViewController *page=[UIViewController new];page.title=@"RayNeo";page.view.backgroundColor=TIODesignColor(TIODesignColorBg);
+    UILabel *note=[UILabel new];note.text=[TIOUILanguage() isEqual:TIOLangChinese]?@"预览：RayNeo App 的页面":@"Preview: a RayNeo app page";
+    note.font=TIODesignFont(TIODesignTextStyleBody);note.adjustsFontForContentSizeCategory=YES;note.numberOfLines=0;note.textColor=TIODesignColor(TIODesignColorLabelSecondary);
+    note.translatesAutoresizingMaskIntoConstraints=NO;[page.view addSubview:note];
+    [NSLayoutConstraint activateConstraints:@[[note.leadingAnchor constraintEqualToAnchor:page.view.layoutMarginsGuide.leadingAnchor],[note.trailingAnchor constraintEqualToAnchor:page.view.layoutMarginsGuide.trailingAnchor],
+        [note.topAnchor constraintEqualToAnchor:page.view.safeAreaLayoutGuide.topAnchor constant:TIOSpace4]]];
+    return page;
+}
 
 static BOOL HasArgument(NSString *name) {
     return [NSProcessInfo.processInfo.arguments containsObject:name];
@@ -191,6 +204,20 @@ static NSArray *KitFacts(UIViewController *controller) {
     return facts;
 }
 
+// The Turbo tray, when one is drawn in the window (the tray screen): each button's VoiceOver label and the trip badge's
+// words, with where they sit, so the matrix can check that the badge is read with TurboIO and sits on it.
+static NSArray *TrayFacts(UIWindow *window) {
+    NSMutableArray *facts=[NSMutableArray array];if(!window)return facts;
+    Visit(window,^(UIView *view){
+        NSString *identifier=view.accessibilityIdentifier;if(![identifier hasPrefix:@"home-tab"]&&![identifier isEqual:@"turboio-official-home-tabs"])return;
+        CGRect frame=[view convertRect:view.bounds toView:nil];
+        [facts addObject:@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"text":[view isKindOfClass:UILabel.class]?((UILabel *)view).text?:@"":@"",
+            @"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
+            @"frame":@[@(CGRectGetMinX(frame)),@(CGRectGetMinY(frame)),@(CGRectGetWidth(frame)),@(CGRectGetHeight(frame))]}];
+    });
+    return facts;
+}
+
 static NSDictionary *ReportFor(UIViewController *controller) {
     [controller loadViewIfNeeded];
     UITableView *table=FindTable(controller);
@@ -261,7 +288,7 @@ static NSDictionary *ReportFor(UIViewController *controller) {
              @"interfaceStyle":style,@"contentSizeCategory":controller.traitCollection.preferredContentSizeCategory?:@"",@"subtitle":subtitle,@"layout":layout,
              @"preferredLanguage":NSLocale.preferredLanguages.firstObject?:@"",@"deviceIO":@NO,@"hardwareValidated":@NO,
              @"sections":sections,@"buttons":buttons,@"steps":steps,@"editing":@(table.editing),@"selectionWhileEditing":@(table.allowsSelectionDuringEditing),
-             @"kit":KitFacts(controller),@"kitSettle":TIOPreviewKitSettleFacts()};
+             @"kit":KitFacts(controller),@"kitSettle":TIOPreviewKitSettleFacts(),@"tray":TrayFacts(controller.view.window)};
 }
 
 static void WriteReport(UINavigationController *navigation,UIViewController *fallback) {
@@ -415,11 +442,17 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
     BOOL pushScreen=[screen hasPrefix:@"push-"];
     BOOL pageScreen=[@[@"glasses",@"settings",@"developer"] containsObject:screen];
     TIOSetUILanguageOverride(@"auto");
+    // hub-running is Home during a trip and a focus timer (the timer's end is stored, so every other screen starts with
+    // none); the other screens have nothing running.
+    BOOL running=[screen isEqual:@"hub-running"];
+    NSUserDefaults *focus=[[NSUserDefaults alloc] initWithSuiteName:@"org.turboio.addon.focus"];
+    if (running) {[focus setDouble:NSDate.date.timeIntervalSince1970+24*60+30 forKey:@"end"];TIOPreviewStartTrip();}
+    else [focus removeObjectForKey:@"end"];
     dispatch_async(dispatch_get_main_queue(),^{
         UIViewController *presented=nil;
         UINavigationController *navigation=nil;
         UIViewController *captionsPage=nil; // pushed from the hub after it is on screen
-        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||[screen isEqual:@"voice"]||pushScreen||pageScreen)) {
+        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||running||[screen isEqual:@"voice"]||pushScreen||pageScreen)) {
             if (wizard) TIOOTAWizardUseFixture(fixture?:@"ready-authorize");
             UIViewController *hub=TIOCreateTurboPreview();
             if ([hub isKindOfClass:UINavigationController.class]) {
@@ -438,6 +471,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if ([page isKindOfClass:UINavigationController.class]) navigation=(UINavigationController *)page;
             presented=navigation;
         } else if ([screen isEqual:@"tokens"]) {DesignSelfTest();navigation=[[UINavigationController alloc]initWithRootViewController:TokensSample()];presented=navigation;
+        } else if ([screen isEqual:@"tray"]) {navigation=[[UINavigationController alloc]initWithRootViewController:TrayHostPage()];presented=navigation;
         } else if ([screen isEqual:@"nav"]||[screen isEqual:@"nav-active"]) {
             // The real TIOMapKitNavigationPanel with a stub route; nav-active is the navigating state (End shown).
             UIViewController *page=TIOPreviewNavigationController([screen isEqual:@"nav-active"]?@"active":@"ready");
@@ -501,6 +535,9 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                 [navigation pushViewController:TIOExperimentalOTAController() animated:NO];
             } else if (captionsPage) {
                 [navigation pushViewController:captionsPage animated:NO];
+            } else if ([screen isEqual:@"tray"]) {
+                BOOL zh=[TIOUILanguage() isEqual:TIOLangChinese];
+                TIOPreviewHomeTabBar(self.window,zh?@[@"RayNeo",@"眼镜",@"记忆",@"发现"]:@[@"RayNeo",@"Glasses",@"Memory",@"Discover"],[Argument(@"--trip-minutes")?:@"11" integerValue]);
             } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || HasArgument(@"--hub")) {
                 NSString *key=pushScreen?[screen substringFromIndex:5]:pageScreen?screen:[screen isEqual:@"voice"]?@"settings":Argument(@"--push");
                 if (key) SelectHubKey(navigation,key);

@@ -21,13 +21,20 @@ NS_ASSUME_NONNULL_BEGIN
 #pragma mark Running strips
 
 @interface TIOKitRunningItem : NSObject
-+ (instancetype)itemWithSymbol:(NSString *)symbol title:(NSString *)title detail:(nullable NSString *)detail end:(void (^)(void))end;
+/* end nil: the strip has no End button, for a function whose stop needs its own page. */
++ (instancetype)itemWithSymbol:(NSString *)symbol title:(NSString *)title detail:(nullable NSString *)detail end:(nullable void (^)(void))end;
 @property(nonatomic,copy,readonly) NSString *symbol,*title;
 @property(nonatomic,copy,readonly,nullable) NSString *detail;
-@property(nonatomic,copy,readonly) void (^end)(void);
+@property(nonatomic,copy,readonly,nullable) void (^end)(void);
+/* Tapping the strip outside End opens the function's page; nil leaves the strip as text. */
+@property(nonatomic,copy,nullable) void (^open)(void);
+/* The strip's accessibility identifier (End adds "-end"), for a page whose checks know it by key; kit-strip-<index> when nil. */
+@property(nonatomic,copy,nullable) NSString *identifier;
 @end
 
-/* One strip per running item: icon, title, one detail line and a small End button. No items: hidden, no height. */
+/* One strip per running item: icon, title, one detail line and a small End button. No items: hidden, no height.
+ * Items of the same kinds as the strips shown (symbol, identifier, End and open given or not) update those strips in
+ * place, so a strip refreshed every second keeps a press or VoiceOver's focus; other items build the strips again. */
 @interface TIOKitRunningStack : UIView
 @property(nonatomic,copy) NSArray<TIOKitRunningItem *> *items;
 @end
@@ -48,7 +55,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic,copy,nullable) NSString *identifier;
 @end
 
-/* Two columns of tiles; one column from the first accessibility text size. Each tile is one button. */
+/* Two columns of tiles; one column from the first accessibility text size. Each tile is one button, and every row of
+ * tiles is as tall as the tallest. Tiles with the same symbols, sections, titles and identifiers as those shown update
+ * their state lines in place; other tiles build the grid again. */
 @interface TIOKitTileGrid : UIView
 @property(nonatomic,copy) NSArray<TIOKitTile *> *tiles;
 @end
