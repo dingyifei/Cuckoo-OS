@@ -349,6 +349,17 @@ static BOOL Reading;static NSString *ReadNote;
    of both sides) and Developer › Battery lab (the chip flags, the limit's details and report switch, the hold measurement,
    the battery log and the raw values, as the Battery page had them). */
 typedef NS_ENUM(NSInteger,TIOBatteryPage){TIOBatteryPageMain,TIOBatteryPageReadings,TIOBatteryPageLab};
+/* A page leaving the screen ends the readout it started, unless the battery log records (its samples read on). All readings
+   only shows what the page under it read, and leaves the link as it is. */
+static void LeaveScreen(TIOBatteryPage kind,TIOBatteryLink *link,TIOBatteryRecorder *recorder){if(kind!=TIOBatteryPageReadings&&!recorder.recording)[link cancel];}
+/* A hidden, empty view in a page a battery page pushed: left runs when that page's view leaves the window. */
+@interface TIOBatteryLeaveWatch:UIView
+@property(nonatomic,copy) void(^left)(void);
+@end
+@implementation TIOBatteryLeaveWatch{BOOL _shown;}
+- (instancetype)init{if((self=[super initWithFrame:CGRectZero])){self.hidden=YES;self.userInteractionEnabled=NO;self.isAccessibilityElement=NO;}return self;}
+- (void)didMoveToWindow{[super didMoveToWindow];if(self.window){_shown=YES;return;}if(_shown&&self.left)self.left();}
+@end
 @interface TIOBatteryUI:UITableViewController
 @property(nonatomic) TIOBatteryPage kind;
 @property(nonatomic,strong) TIOBatteryLink *link;
@@ -389,7 +400,7 @@ typedef NS_ENUM(NSInteger,TIOBatteryPage){TIOBatteryPageMain,TIOBatteryPageReadi
 - (void)viewWillDisappear:(BOOL)animated{
  [super viewWillDisappear:animated];
  if(self.child&&self.navigationController.topViewController==self.child&&!self.isMovingFromParentViewController){self.covered=YES;return;}
- if(self.kind!=TIOBatteryPageReadings&&!self.recorder.recording)[self.link cancel];
+ LeaveScreen(self.kind,self.link,self.recorder);
 }
 - (void)viewDidLayoutSubviews{[super viewDidLayoutSubviews];[self fitHeader];}
 - (void)dealloc{for(id o in @[_logObserver?:NSNull.null,_limitObserver?:NSNull.null,_readObserver?:NSNull.null])if(o!=NSNull.null)[NSNotificationCenter.defaultCenter removeObserver:o];}
@@ -633,7 +644,20 @@ typedef NS_ENUM(NSInteger,TIOBatteryPage){TIOBatteryPageMain,TIOBatteryPageReadi
  c.detailTextLabel.textColor=TIODesignColor(value?TIODesignColorLabel:TIODesignColorLabelTertiary);
  return c;
 }
-- (void)push:(UIViewController *)page{self.child=page;[self.navigationController pushViewController:page animated:YES];}
+/* The level list and All readings have no hook of their own for when they go: a hidden view in each says when its page leaves
+   the window, looked at once that has settled. Back on this page, viewWillAppear has run (covered is NO); still on a stack on
+   screen under more pages, nothing yet. Popped together with the page over it (this page may be freed by then) or closed with
+   the whole stack (Close), this page has left the screen too, so its readout ends as it does when the page leaves by itself. */
+- (void)push:(UIViewController *)page{
+ self.child=page;TIOBatteryLeaveWatch *watch=[TIOBatteryLeaveWatch new];__weak typeof(self) weak=self;
+ TIOBatteryPage kind=self.kind;TIOBatteryLink *link=self.link;TIOBatteryRecorder *recorder=self.recorder;
+ watch.left=^{dispatch_async(dispatch_get_main_queue(),^{
+  typeof(self) s=weak;UINavigationController *nav=s.navigationController;
+  if(s&&(!s.covered||(nav.view.window&&[nav.viewControllers containsObject:s])))return;
+  s.covered=NO;LeaveScreen(kind,link,recorder);
+ });};
+ [page.view addSubview:watch];[self.navigationController pushViewController:page animated:YES];
+}
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{
  [t deselectRowAtIndexPath:p animated:YES];TIOBatteryRow row=(TIOBatteryRow)[self.layout[p.section][@"rows"][p.row] integerValue];
  if(row==RowRawToggle){self.showRaw=!self.showRaw;[self rebuild];return;}
@@ -704,12 +728,12 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
  /* lab, limit-choice: TMG20 glasses holding at 80 % as in limit, on Battery lab or with the level list open over the page.
     limit-off: TMG20 glasses before a level is chosen. unsupported: glasses without the readout; none: no glasses. lab-<x>
     and readings-<x>: Battery lab (raw values open) and All readings with the glasses of fixture <x> (tmg18,
-    right-unreadable, none). */
+    right-unreadable, none). closed: the Battery page closed with All readings over it (below). */
  BOOL labOf=[fixture hasPrefix:@"lab-"],readingsOf=[fixture hasPrefix:@"readings-"];
  NSString *glasses=labOf?[fixture substringFromIndex:4]:readingsOf?[fixture substringFromIndex:9]:fixture;
  BOOL rightDead=[glasses isEqual:@"right-unreadable"];BOOL limit=[@[@"limit",@"lab",@"limit-choice"] containsObject:fixture];
  uint32_t caps=[glasses isEqual:@"unsupported"]?TD_CAPS_TMG13:[glasses isEqual:@"tmg18"]?TD_CAPS_TMG18:limit||[fixture isEqual:@"limit-off"]?TD_CAPS_TMG20:TD_CAPS_TMG19;
- BOOL holding=[fixture isEqual:@"holding"];
+ BOOL holding=[fixture isEqual:@"holding"],slow=[fixture isEqual:@"closed"];   /* closed: each page answers a second after it is asked for */
  __block __weak TIOBatteryLink *weak=nil;NSString *peer=[glasses isEqual:@"none"]?@"":@"preview-battery";
  TIOBatteryLink *link=[[TIOBatteryLink alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} caps:^uint32_t{return caps;} send:^BOOL(NSData *data){
   uint8_t raw[32],wire[74];TBQCommand q;if(!tba_uncarrier(data.bytes,data.length,raw,false)||!tbq_decode(raw,32,&q))return NO;
@@ -722,7 +746,8 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
    r.op=q.op;r.valid=TBH_VALID;r.words[TBH_W_ACTIVE]=1;r.words[TBH_W_LEFT_PERIODS]=12;r.words[TBH_W_SKIPS_LEFT]=r.words[TBH_W_SKIPS_RIGHT]=8;r.words[TBH_W_CAP]=TBH_CAP_PERIODS;
   }else for(unsigned i=0;i<TBA_WORDS;i++){uint16_t reg=tba_regs[q.page][i];if(reg==TBA_NONE||(rightDead&&q.chip==1))continue;r.words[i]=PreviewWord(q.chip,reg,holding);r.valid|=(uint8_t)(1u<<i);}
   tba_encode(raw,&r);tba_carrier(wire,raw,true);
-  [weak consume:@{@"eventType":@"messageReceived",@"message":@{@"deviceId":peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}];return YES;
+  NSDictionary *reply=@{@"eventType":@"messageReceived",@"message":@{@"deviceId":peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}};
+  if(slow)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{[weak consume:reply];});else [weak consume:reply];return YES;
  }];weak=link;
  TIOBatteryUI *c=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.fixedTime=@"12:00:00";
  /* The hold, the log and the lab fixture are Battery lab (the raw values open on lab); readings is All readings. */
@@ -739,6 +764,21 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
  if(holding)[link hold:TIOBatteryHoldPeriods[0] done:nil];
  /* All readings shows what the Battery page under it read: the canned glasses are read once here, as that page would. */
  if(c.kind==TIOBatteryPageReadings)[link readAll:nil];
+ if(slow){
+  /* closed: the Battery page starts reading, All readings is opened from its row, then both are popped at once back to the
+     Glasses page under them. That page's line shows what the shared link does then: reading still, or how it stopped. */
+  UIViewController *under=[UIViewController new];under.title=TIOText(@"hub.page.glasses");under.view.backgroundColor=TIODesignColor(TIODesignColorBg);
+  UILabel *line=[UILabel new];line.accessibilityIdentifier=@"battery-closed-readout";line.isAccessibilityElement=YES;line.numberOfLines=0;line.font=TIODesignFont(TIODesignTextStyleBody);line.adjustsFontForContentSizeCategory=YES;
+  line.textColor=TIODesignColor(TIODesignColorLabelSecondary);line.translatesAutoresizingMaskIntoConstraints=NO;[under.view addSubview:line];
+  [NSLayoutConstraint activateConstraints:@[[line.leadingAnchor constraintEqualToAnchor:under.view.layoutMarginsGuide.leadingAnchor],[line.trailingAnchor constraintEqualToAnchor:under.view.layoutMarginsGuide.trailingAnchor],
+   [line.topAnchor constraintEqualToAnchor:under.view.safeAreaLayoutGuide.topAnchor constant:TIOSpace4]]];
+  UINavigationController *hub=TIOCreateTurboHub(under);[hub pushViewController:c animated:NO];__weak TIOBatteryUI *page=c;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.3*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TIOBatteryUI *p=page;
+   for(NSUInteger s=0;s<p.layout.count;s++){NSUInteger r=[p.layout[s][@"rows"] indexOfObject:@(RowReadings)];if(r!=NSNotFound){[p tableView:p.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:(NSInteger)r inSection:(NSInteger)s]];break;}}});
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.9*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[hub popToRootViewControllerAnimated:NO];});
+  [NSTimer scheduledTimerWithTimeInterval:.1 repeats:YES block:^(NSTimer *t){line.text=link.busy?TIOText(@"battery.note.reading"):link.note?:@"";}];
+  return hub;
+ }
  if(![fixture isEqual:@"limit-choice"])return c;
  /* The level list as the Charge limit row opens it, over the page that has read the glasses. */
  UINavigationController *hub=TIOCreateTurboHub(c);

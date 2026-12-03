@@ -115,9 +115,10 @@ extern BOOL TIOPreviewOpenHub(UINavigationController *hub,NSString *key);
 extern UIViewController *TIOPreviewRecordingsController(NSString *fixture);
 extern void TIOPreviewUseSavedSettings(void);
 extern void TIOPreviewStartTrip(void);
-extern void TIOPreviewHomeTabBar(UIWindow *window,NSArray<NSString *> *names,NSInteger minutes);
+extern void TIOPreviewHomeTabBar(UIWindow *window,NSArray<NSString *> *names,NSDictionary *notice);
 
-// tray: the Turbo tray as it is drawn over the RayNeo app's tab bar, here over a plain page, with an 11-minute trip's badge.
+// tray: the Turbo tray as it is drawn over the RayNeo app's tab bar, here over a plain page, with an 11-minute trip's badge;
+// tray-arrived: the same tray once the trip has arrived.
 static UIViewController *TrayHostPage(void) {
     UIViewController *page=[UIViewController new];page.title=@"RayNeo";page.view.backgroundColor=TIODesignColor(TIODesignColorBg);
     UILabel *note=[UILabel new];note.text=[TIOUILanguage() isEqual:TIOLangChinese]?@"预览：RayNeo App 的页面":@"Preview: a RayNeo app page";
@@ -586,7 +587,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if ([page isKindOfClass:UINavigationController.class]) navigation=(UINavigationController *)page;
             presented=navigation;
         } else if ([screen isEqual:@"tokens"]) {DesignSelfTest();navigation=[[UINavigationController alloc]initWithRootViewController:TokensSample()];presented=navigation;
-        } else if ([screen isEqual:@"tray"]) {navigation=[[UINavigationController alloc]initWithRootViewController:TrayHostPage()];presented=navigation;
+        } else if ([screen isEqual:@"tray"]||[screen isEqual:@"tray-arrived"]) {navigation=[[UINavigationController alloc]initWithRootViewController:TrayHostPage()];presented=navigation;
         } else if ([screen isEqual:@"nav"]||[screen isEqual:@"nav-active"]) {
             // The real TIOMapKitNavigationPanel with a stub route; nav-active is the navigating state (End shown).
             UIViewController *page=TIOPreviewNavigationController([screen isEqual:@"nav-active"]?@"active":@"ready");
@@ -619,7 +620,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;else if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"focus-"]) {
             // The focus timer on a store of its own: focus-custom (a custom length kept, a session paused), focus-minutes (200 typed and saved),
-            // focus-shortened (a session paused after its length was shortened).
+            // focus-shortened (a session paused after its length was shortened), focus-paused (a new length saved while paused).
             UIViewController *page=TIOFocusPreviewController([screen substringFromIndex:6]);
             if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;presented=navigation;
         } else if ([screen hasPrefix:@"music-"]) {
@@ -641,7 +642,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             // battery-lab (as battery-limit); All readings with battery-readings; battery-limit-choice, the level list open over
             // the page; battery-limit-off (TMG20 glasses before a level is chosen); and battery-lab-tmg18,
             // battery-lab-right-unreadable, battery-lab-none and battery-readings-right-unreadable (Battery lab and All readings
-            // with those glasses).
+            // with those glasses); battery-closed (the Battery page popped with All readings over it, while it reads: the
+            // Glasses page under it says the readout stopped).
             UIViewController *page=TIOBatteryPreviewController([screen substringFromIndex:8]);
             if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;
             else if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
@@ -691,9 +693,12 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                 [navigation pushViewController:captionsPage animated:NO];
             } else if (recordingsPage) {
                 [navigation pushViewController:recordingsPage animated:NO];
-            } else if ([screen isEqual:@"tray"]) {
-                BOOL zh=[TIOUILanguage() isEqual:TIOLangChinese];
-                TIOPreviewHomeTabBar(self.window,zh?@[@"RayNeo",@"眼镜",@"记忆",@"发现"]:@[@"RayNeo",@"Glasses",@"Memory",@"Discover"],[Argument(@"--trip-minutes")?:@"11" integerValue]);
+            } else if ([screen isEqual:@"tray"]||[screen isEqual:@"tray-arrived"]) {
+                // The navigation notice the service posts: a trip with --trip-minutes left (11; -1: no trip), or tray-arrived's
+                // trip in the 3 s between arrival and its end.
+                BOOL zh=[TIOUILanguage() isEqual:TIOLangChinese];NSInteger minutes=[Argument(@"--trip-minutes")?:@"11" integerValue];
+                NSDictionary *notice=[screen isEqual:@"tray-arrived"]?@{@"running":@YES,@"minutesLeft":@-1,@"arrived":@YES}:@{@"running":@(minutes>=0),@"minutesLeft":@(minutes),@"arrived":@NO};
+                TIOPreviewHomeTabBar(self.window,zh?@[@"RayNeo",@"眼镜",@"记忆",@"发现"]:@[@"RayNeo",@"Glasses",@"Memory",@"Discover"],notice);
             } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || cameraScreen || knowledgeScreen || confirmScreen || infoScreen || HasArgument(@"--hub")) {
                 NSString *key=pushScreen?[screen substringWithRange:NSMakeRange(5,screen.length-5-(saved?6:0))]:pageScreen?screen:cameraScreen?@"camera":knowledgeScreen?@"knowledge":[screen isEqual:@"voice"]?@"settings":
                     confirmScreen?confirmKey:infoScreen?[screen substringFromIndex:5]:Argument(@"--push");

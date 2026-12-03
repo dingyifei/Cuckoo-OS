@@ -212,3 +212,6 @@ static UIView *Box(UIView *content,CGFloat top,CGFloat below){
 @end
 
 UIViewController *TIORecordingsController(void){return [[TIORecordingsPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];}
+void TIORecordingsCountAudio(void (^done)(NSUInteger count)){
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{NSUInteger count=TIOPreparedAudioFiles(Home()).count;dispatch_async(dispatch_get_main_queue(),^{if(done)done(count);});});
+}

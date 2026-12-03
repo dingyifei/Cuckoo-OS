@@ -42,7 +42,7 @@
 @property(nonatomic) BOOL trayOn;                       // the stored switch, read at start and set from Settings
 // The trip badge: the trip as the last navigation notice gave it, and what the badge shows (at most one change a minute).
 @property(nonatomic) UILabel *badge;
-@property(nonatomic) BOOL tripRunning,badgeQueued;
+@property(nonatomic) BOOL tripRunning,tripArrived,badgeArrived,badgeQueued;
 @property(nonatomic) NSInteger tripMinutes,badgeMinutes;
 @property(nonatomic,copy) NSString *badgeShown;
 @property(nonatomic) NSTimeInterval badgeShownAt;
@@ -217,11 +217,11 @@ static void Walk(id obj,UIWindow *window,NSMutableArray *hits,NSHashTable *seen,
     [self drawBadge];
 }
 // The service's notice (NavigationNotice.h): a trip started, ended, or its numbers changed (at most once a second).
-- (void)navigationNotice:(NSNotification *)n{NSInteger minutes=-1;self.tripRunning=TIOHomeTabTripFromNotice(n.userInfo,&minutes);self.tripMinutes=minutes;[self applyBadge];}
-// A badge appears and goes away at once; a new number waits until the shown one is a minute old (TIOHomeTabBadgeDue).
+- (void)navigationNotice:(NSNotification *)n{NSInteger minutes=-1;BOOL arrived=NO;self.tripRunning=TIOHomeTabTripFromNotice(n.userInfo,&minutes,&arrived);self.tripMinutes=minutes;self.tripArrived=arrived;[self applyBadge];}
+// A badge appears, says Arrived and goes away at once; a new number waits until the shown one is a minute old (TIOHomeTabBadgeDue).
 - (void)applyBadge{
-    NSString *wanted=self.tripRunning?TIOHomeTabTripBadge(self.tripMinutes):nil;NSTimeInterval now=Uptime();
-    if(TIOHomeTabBadgeDue(self.badgeShown,wanted,self.badgeShownAt,now)){self.badgeShown=wanted;self.badgeShownAt=now;self.badgeMinutes=wanted?self.tripMinutes:-1;}
+    BOOL arrived=self.tripRunning&&self.tripArrived;NSString *wanted=self.tripRunning?TIOHomeTabTripBadge(self.tripMinutes,arrived):nil;NSTimeInterval now=Uptime();
+    if(TIOHomeTabBadgeDue(self.badgeShown,wanted,arrived,self.badgeShownAt,now)){self.badgeShown=wanted;self.badgeShownAt=now;self.badgeMinutes=wanted?self.tripMinutes:-1;self.badgeArrived=wanted&&arrived;}
     else if(wanted&&![wanted isEqual:self.badgeShown]&&!self.badgeQueued){
         self.badgeQueued=YES;__weak typeof(self) weak=self;double wait=fmax(0.05,self.badgeShownAt+TIOHomeTabBadgeSeconds-now);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(wait*NSEC_PER_SEC)),dispatch_get_main_queue(),^{typeof(self) s=weak;if(!s)return;s.badgeQueued=NO;[s applyBadge];});
@@ -230,7 +230,7 @@ static void Walk(id obj,UIWindow *window,NSMutableArray *hits,NSHashTable *seen,
 }
 - (void)drawBadge{
     UIButton *turbo=self.buttons.lastObject;if(!self.badge||!turbo)return;
-    turbo.accessibilityLabel=TIOHomeTabTurboLabel(self.tripRunning,self.badgeShown?self.badgeMinutes:-1);
+    turbo.accessibilityLabel=TIOHomeTabTurboLabel(self.tripRunning,self.badgeShown&&self.badgeArrived,self.badgeShown?self.badgeMinutes:-1);
     self.badge.text=self.badgeShown;self.badge.hidden=!self.badgeShown.length;if(self.badge.hidden)return;
     CGFloat w=ceil([self.badgeShown sizeWithAttributes:@{NSFontAttributeName:self.badge.font}].width)+12,h=16;CGRect b=turbo.frame;
     self.badge.frame=CGRectMake(round(CGRectGetMidX(b)-w/2),-h/2,w,h);[self.bar bringSubviewToFront:self.badge];
@@ -301,11 +301,11 @@ NSDictionary *TIOHomeTabBridgeStatus(void){return Bridge?[Bridge status]:@{@"sta
 void TIOHomeTabSetTrayEnabled(BOOL on){[LayoutStore() setBool:on forKey:TrayKey];[Bridge trayChanged];}
 #if TIO_UI_PREVIEW
 // The preview has no host tab bar to validate: it draws the bar with the titles it is given, the first one selected, as
-// the bar would be held, and the badge for a trip with these minutes left (-1: no trip).
-void TIOPreviewHomeTabBar(UIWindow *window,NSArray<NSString *> *names,NSInteger minutes){
+// the bar would be held, and the badge for the trip a navigation notice with this userInfo gives (nil: no trip).
+void TIOPreviewHomeTabBar(UIWindow *window,NSArray<NSString *> *names,NSDictionary *notice){
     static TIOHomeTabBridge *preview;preview=[TIOHomeTabBridge new];
     NSDictionary *frame=TIOHomeTabFrame(window.bounds.size.width,window.bounds.size.height,window.safeAreaInsets.bottom);if(!frame||names.count!=4)return;
-    BOOL marks[4]={YES,NO,NO,NO};preview.tripRunning=minutes>=0;preview.tripMinutes=minutes;[preview applyBadge];
+    BOOL marks[4]={YES,NO,NO,NO};[preview navigationNotice:[NSNotification notificationWithName:TIONavigationNoticeName object:nil userInfo:notice]];
     [preview drawIn:window frame:frame names:names marks:marks dark:window.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark];
 }
 #endif

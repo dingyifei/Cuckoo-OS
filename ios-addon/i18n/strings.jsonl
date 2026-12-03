@@ -371,6 +371,8 @@
 {"key":"recordings.lifelog.saved","en":"Saved audio","zh":"已保存音频"}
 {"key":"recordings.lifelog.empty.title","en":"No saved audio","zh":"没有已保存的音频"}
 {"key":"recordings.lifelog.empty.detail","en":"Turn on %@, then start and stop Lifelog in the RayNeo app.","zh":"开启“%@”后，在官方 App 中开始并结束一次全天智记。"}
+{"key":"recordings.file.lifelog","en":"Lifelog","zh":"全天智记"}
+{"key":"recordings.file.lifelogAudio","en":"Lifelog audio","zh":"全天智记音频"}
 {"key":"recordings.info.body","en":"Audio\nWhen you choose Share › Audio on a recording in the RayNeo app, it prepares an audio file on this phone. This list shows those files, newest first. It does not follow the recording you have open, so check the name and time. Tap a file to share a separate copy, for example by AirDrop or to Files. No public link is made and the original is not deleted.\n\nText\nImport a complete UTF-8 TXT or MD file of up to 8 MB. Share Markdown makes a separate Markdown copy. Clean up opens the text in the editor: after you confirm, only the text goes to your custom model, part by part, and the result is saved as a separate Markdown file. The RayNeo app's transcript is not changed. The full transcript of a recording in the RayNeo app cannot be read here yet.\n\nLifelog\nSaved text holds only the final text received after %1$@ was turned on in Settings, not the full history. Times are when the phone received it.\n%2$@ keeps the audio of later Lifelog sessions on this phone. It saves audio only, not event text. It does not start the microphone or Lifelog, does not bring back earlier audio, uploads nothing and deletes nothing, so turn it off when you are done. Make sure everyone recorded has agreed. Check the switch again after the RayNeo app restarts.\nBefore you share a saved file, stop Lifelog in the RayNeo app and turn %2$@ off, then pull down to refresh. Live and cached audio can be separate files; they are not joined and may have gaps. PCM files are raw audio and do not play as WAV.","zh":"音频\n在官方 App 的录音中选择“分享 › 音频”后，官方 App 会在本机生成音频文件。此列表按时间从新到旧列出这些文件，不会自动对应当前打开的录音，请核对名称和时间。轻点文件会分享一份独立副本，可用 AirDrop 或存储到“文件”。不会生成公开链接，也不会删除原录音。\n\n文字\n可导入完整的 UTF-8 TXT 或 MD 文件，最大 8 MB。“分享 Markdown”会生成独立的 Markdown 副本。“整理”会在编辑器中打开文字：确认后只把这些文字分段发给你的自有模型，结果另存为独立的 Markdown 文件，不改动官方转写。目前还不能在这里读取官方 App 中录音的完整转写。\n\n全天智记\n已保存文字只包含在“设置”中开启“%1$@”之后收到的最终文字，不是完整历史。时间为手机接收的时间。\n“%2$@”会在本机保存之后每次全天智记的音频，只保存音频，不记录事件正文。它不会启动麦克风或全天智记，不会找回之前的音频，不上传也不删除任何内容，用完请关闭。请确保被录音的人都已同意。官方 App 重启后请重新确认开关。\n分享已保存的文件前，请先在官方 App 中结束全天智记并关闭“%2$@”，再下拉刷新。实时与缓存音频可能是分开的文件，不会自动拼接，也可能有缺失。PCM 是原始音频，不能当作 WAV 播放。"}
 {"key":"apple.requirements","en":"Requires iOS 26+, Apple Intelligence on, matching device and Siri languages, and the TurboAppleAI module.","zh":"需要 iOS 26 或更新版本、开启 Apple 智能、设备语言与 Siri 语言一致，并已打包 TurboAppleAI 模块。"}
 {"key":"apple.section.actions","en":"Actions","zh":"操作"}
@@ -667,6 +669,8 @@
 {"key":"hub.status.exit.unavailable","en":"Not on this version","zh":"此版本不可用"}
 {"key":"hub.status.focus.idle","en":"%ld min","zh":"%ld 分钟"}
 {"key":"hub.status.focus.running","en":"%@ left","zh":"剩余 %@"}
+{"key":"hub.status.recordings.one","en":"1 audio file","zh":"1 个音频"}
+{"key":"hub.status.recordings.many","en":"%ld audio files","zh":"%ld 个音频"}
 {"key":"hub.status.history","en":"%lu of 50","zh":"%lu / 50"}
 {"key":"hub.status.language.auto","en":"Automatic","zh":"自动"}
 {"key":"hub.status.language.en","en":"English","zh":"English"}
@@ -2327,7 +2331,7 @@
 {"key":"focus.target","en":"Run timer on","zh":"计时位置"}
 {"key":"focus.minutes.label","en":"Minutes","zh":"分钟数"}
 {"key":"focus.minutes.range","en":"Enter a whole number from 5 to 120.","zh":"请输入 5 到 120 之间的整数。"}
-{"key":"focus.minutes.footer","en":"A timer that is running keeps its length.","zh":"正在进行的计时不受影响。"}
+{"key":"focus.minutes.footer","en":"A running or paused timer keeps its time left; the new length starts with the next one.","zh":"进行中或已暂停的计时保留剩余时间，新时长从下一轮开始。"}
 {"key":"hub.row.clenchLab","en":"Clench Lab","zh":"咬合实验"}
 {"key":"clench.section.status","en":"Status","zh":"状态"}
 {"key":"clench.section.setup","en":"Setup","zh":"设置"}
@@ -2675,9 +2679,11 @@
 {"key":"tray.state.off","en":"Turned off in Settings","zh":"已在设置中关闭"}
 {"key":"tray.badge.minutes","en":"%ld min","zh":"%ld 分钟"}
 {"key":"tray.badge.hours","en":"%ld h","zh":"%ld 小时"}
+{"key":"tray.badge.arrived","en":"Arrived","zh":"已到达"}
 {"key":"tray.spoken.minute","en":"1 minute","zh":"1 分钟"}
 {"key":"tray.spoken.minutes","en":"%ld minutes","zh":"%ld 分钟"}
 {"key":"tray.spoken.hour","en":"1 hour","zh":"1 小时"}
 {"key":"tray.spoken.hours","en":"%ld hours","zh":"%ld 小时"}
 {"key":"tray.label.trip","en":"%1$@, navigating, %2$@ left","zh":"%1$@，正在导航，剩余 %2$@"}
 {"key":"tray.label.navigating","en":"%@, navigating","zh":"%@，正在导航"}
+{"key":"tray.label.arrived","en":"%@, you have arrived","zh":"%@，已到达目的地"}

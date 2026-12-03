@@ -112,17 +112,20 @@ NSArray<NSString *> *TIOHomeTabStoredTitles(id stored,double w,double h,double i
     for(id title in titles)if(![title isKindOfClass:NSString.class])return nil;
     return OfficialTitles(titles)?titles:nil;
 }
-BOOL TIOHomeTabTripFromNotice(NSDictionary *info,NSInteger *minutes){
-    if(minutes)*minutes=-1;
+BOOL TIOHomeTabTripFromNotice(NSDictionary *info,NSInteger *minutes,BOOL *arrived){
+    if(minutes)*minutes=-1;if(arrived)*arrived=NO;
     if(![info isKindOfClass:NSDictionary.class]||![info[TIONavigationNoticeRunning] isKindOfClass:NSNumber.class]||![info[TIONavigationNoticeRunning] boolValue])return NO;
+    id a=info[TIONavigationNoticeArrived];if([a isKindOfClass:NSNumber.class]&&[a boolValue]){if(arrived)*arrived=YES;return YES;}
+    // A trip under way has a minute or more left; 0 is never a time to show.
     id m=info[TIONavigationNoticeMinutesLeft];
-    if(minutes&&[m isKindOfClass:NSNumber.class]&&isfinite([m doubleValue])&&[m doubleValue]>=0&&[m doubleValue]<100000)*minutes=[m integerValue];
+    if(minutes&&[m isKindOfClass:NSNumber.class]&&isfinite([m doubleValue])&&[m doubleValue]>=1&&[m doubleValue]<100000)*minutes=[m integerValue];
     return YES;
 }
 // TIOText with a printf template: a plain wrapper keeps clang from treating the key as the format.
 static NSString *FormatText(NSString *key){return TIOText(key);}
-NSString *TIOHomeTabTripBadge(NSInteger m){
-    if(m<0)return nil;
+NSString *TIOHomeTabTripBadge(NSInteger m,BOOL arrived){
+    if(arrived)return TIOText(@"tray.badge.arrived");
+    if(m<1)return nil;
     return m<60?[NSString stringWithFormat:FormatText(@"tray.badge.minutes"),(long)m]:[NSString stringWithFormat:FormatText(@"tray.badge.hours"),lround(m/60.0)];
 }
 static NSString *SpokenTime(NSInteger m){
@@ -131,14 +134,15 @@ static NSString *SpokenTime(NSInteger m){
     NSString *hours=unit((long)(m/60),@"tray.spoken.hour",@"tray.spoken.hours");
     return m%60?[NSString stringWithFormat:@"%@ %@",hours,unit((long)(m%60),@"tray.spoken.minute",@"tray.spoken.minutes")]:hours;
 }
-NSString *TIOHomeTabTurboLabel(BOOL navigating,NSInteger m){
+NSString *TIOHomeTabTurboLabel(BOOL navigating,BOOL arrived,NSInteger m){
     NSString *name=@"TurboIO";
     if(!navigating)return name;
-    return m<0?[NSString stringWithFormat:FormatText(@"tray.label.navigating"),name]:[NSString stringWithFormat:FormatText(@"tray.label.trip"),name,SpokenTime(m)];
+    if(arrived)return [NSString stringWithFormat:FormatText(@"tray.label.arrived"),name];
+    return m<1?[NSString stringWithFormat:FormatText(@"tray.label.navigating"),name]:[NSString stringWithFormat:FormatText(@"tray.label.trip"),name,SpokenTime(m)];
 }
 const double TIOHomeTabBadgeSeconds=60;
-BOOL TIOHomeTabBadgeDue(NSString *shown,NSString *wanted,double shownAt,double now){
+BOOL TIOHomeTabBadgeDue(NSString *shown,NSString *wanted,BOOL arrived,double shownAt,double now){
     if(shown==wanted||[shown isEqual:wanted])return NO;
-    if(!shown||!wanted)return YES;
+    if(!shown||!wanted||arrived)return YES;
     double age=now-shownAt;return !isfinite(age)||age<0||age>=TIOHomeTabBadgeSeconds;
 }

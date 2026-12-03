@@ -3,4 +3,5 @@
 // (TIONavigationServiceDidChangeNotification) with this userInfo; HomeTabLayout.m reads it.
 #define TIONavigationNoticeName @"TIONavigationServiceDidChange"
 #define TIONavigationNoticeRunning @"running"          // NSNumber BOOL: a trip runs
-#define TIONavigationNoticeMinutesLeft @"minutesLeft"  // NSNumber: whole minutes left, -1 when not known
+#define TIONavigationNoticeMinutesLeft @"minutesLeft"  // NSNumber: whole minutes left (1 or more), -1 when not known or arrived
+#define TIONavigationNoticeArrived @"arrived"          // NSNumber BOOL: the trip has arrived; it ends about 3 s later

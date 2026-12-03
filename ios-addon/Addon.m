@@ -478,6 +478,9 @@ static NSInteger ModeBeforeTestReplies;
 @property(nonatomic) NSTimer *liveTimer;
 @property(nonatomic) NSTimeInterval liveAt;
 @property(nonatomic) BOOL liveQueued,onScreen;
+// Home's Recordings tile: the Audio list's count from the last read (each refresh reads it again, off the main queue).
+@property(nonatomic) NSNumber *recordingFiles;
+@property(nonatomic) BOOL countingRecordings;
 - (void)openKey:(NSString *)key;
 @end
 
@@ -504,13 +507,16 @@ static NSInteger ModeBeforeTestReplies;
     info.leftPercent=left>=0?left:TIOKitNoBattery;info.rightPercent=right>=0?right:TIOKitNoBattery;info.statusLine=line;
     return info;
 }
-// A tile shows a state only when one is known and cheap: the focus timer's time, a running trip ("Running"). Never a
-// description. Its title is one line (TIOHubTileTitle), so the tiles have one height.
+// A tile shows a state only when one is known and cheap: the focus timer's time, a running trip ("Running"), the song the
+// player follows (Playing or Paused) and how many audio files the Recordings page lists. Never a description. Camera and
+// Live captions have none: each stops when its page leaves the screen, so neither runs while Home shows. Its title is one
+// line (TIOHubTileTitle), so the tiles have one height.
 - (NSArray<TIOKitTile *> *)tiles {
     NSMutableArray<TIOKitTile *> *tiles=[NSMutableArray new];__weak typeof(self) weak=self;
     for (NSDictionary *row in self.tileRows) {
         NSString *key=row[@"key"],*state=nil;BOOL live=NO;
         if ([key isEqual:@"focus"]) {NSDictionary *facts=[self factsForKey:key];state=TIOHubValue(key,facts);live=[facts[@"focusRemaining"] doubleValue]>0;}
+        if ([key isEqual:@"music"]||[key isEqual:@"recordings"]) {NSDictionary *facts=[self factsForKey:key];state=TIOHubValue(key,facts);live=[facts[@"musicPlaying"] boolValue];}
 #if TIO_MAPKIT_ENABLED
         if ([key isEqual:@"navigation"]) live=TIONavigationService.existing.summary.running;
 #endif
@@ -554,8 +560,9 @@ static NSInteger ModeBeforeTestReplies;
     self.liveAt=now;[self.top setRunningItems:items];self.top.grid.tiles=[self tiles];[self fitHeader];
     [self followLive];
 }
+// Also while the Music tile shows a song the player follows, so Playing and Paused stay current on Home.
 - (void)followLive {
-    BOOL want=self.home&&self.onScreen&&self.top.running.items.count>0;
+    BOOL want=self.home&&self.onScreen&&(self.top.running.items.count>0||TMMusicHubFacts()!=nil);
     if (want&&!self.liveTimer) {__weak typeof(self) weak=self;self.liveTimer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){[weak liveUpdate];}];}
     else if (!want) {[self.liveTimer invalidate];self.liveTimer=nil;}
 }
@@ -581,6 +588,8 @@ static NSInteger ModeBeforeTestReplies;
         NSUserDefaults *focus=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.focus"];
         return @{@"focusRemaining":@([focus doubleForKey:@"end"]-NSDate.date.timeIntervalSince1970),@"focusMinutes":@([focus integerForKey:@"minutes"])};
     }
+    if ([key isEqual:@"music"]) return TMMusicHubFacts()?:@{};
+    if ([key isEqual:@"recordings"]) return self.recordingFiles?@{@"recordingFiles":self.recordingFiles}:@{};
     NSString *text=nil;
     if ([key isEqual:@"glassesLock"]) text=TIOGlassesLockHubStatus();
     else if ([key isEqual:@"chargeLimit"]) text=TIOChargeLimitValue();
@@ -641,6 +650,17 @@ static NSInteger ModeBeforeTestReplies;
     self.title=TIOHubPageTitle(self.page,profile);
     [self updateBar];[self updateTop];
     [self.tableView reloadData];
+    if (self.home) [self countRecordings];
+}
+// The Recordings tile's count, read again at each refresh of Home: the RayNeo app adds files while Turbo is closed.
+- (void)countRecordings {
+    if (self.countingRecordings) return;
+    self.countingRecordings=YES;__weak typeof(self) weak=self;
+    TIORecordingsCountAudio(^(NSUInteger count){
+        typeof(self) s=weak;if (!s) return;
+        s.countingRecordings=NO;if ([s.recordingFiles isEqual:@(count)]) return;
+        s.recordingFiles=@(count);if (s.home&&s.top.grid) {s.top.grid.tiles=[s tiles];[s fitHeader];}
+    });
 }
 - (void)viewDidLoad {
     [super viewDidLoad];self.page=self.page?:@"";TIOStyleResearchTable(self);

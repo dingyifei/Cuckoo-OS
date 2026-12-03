@@ -49,14 +49,14 @@ static NSInteger TIOFocusMinutes(NSString *text){
 - (void)showReset:(BOOL)shown{if(self.resetButton.hidden==shown)self.resetButton.hidden=!shown;}
 - (void)refresh{if(self.eyeMode){TFFocusBridge *b=TFFocusBridge.shared;[b pump];NSDictionary *q=b.snapshot;unsigned state=[q[@"status"]unsignedIntValue],phase=[q[@"phase"]unsignedIntValue];NSInteger seconds=(NSInteger)ceil(b.remaining);if(state==TF_IDLE||state==TF_STOPPED)seconds=[self.prefs integerForKey:@"minutes"]*60;self.clockLabel.text=q?[NSString stringWithFormat:@"%02ld:%02ld",(long)seconds/60,(long)seconds%60]:@"--:--";self.status.text=!q?TIOText(@"先刷新眼镜状态"):state==TF_RUNNING?(phase?TIOText(@"休息中"):TIOText(@"专注中")):state==TF_PAUSED?TIOText(/*i18n:ui*/@"已暂停"):state==TF_DONE?TIOText(@"这一轮完成了"):TIOText(@"准备开始");UIButtonConfiguration *cfg=self.toggle.configuration;cfg.title=!b.ready?TIOText(@"连接并刷新状态"):state==TF_RUNNING?TIOText(@"暂停"):state==TF_PAUSED?TIOText(@"继续"):TIOText(@"开始专注");self.toggle.configuration=cfg;self.toggle.enabled=!b.busy;self.duration.enabled=state!=TF_RUNNING&&state!=TF_PAUSED&&!b.busy;self.peekButton.hidden=NO;self.peekButton.enabled=!b.busy;[self showReset:q&&(state==TF_RUNNING||state==TF_PAUSED)];self.eyeNote.text=[b.note stringByAppendingString:TIOText(@"\n前3秒完整显示，随后小提示；10秒后释放亮屏保持，随后按系统息屏。短按暂停/继续，长按停止并退出（TFP1-04）；手机断连也可操作。抬头需开启原厂头控；到时空闲才提醒。重启眼镜会中断本轮计时。")];return;}self.toggle.enabled=YES;self.peekButton.hidden=YES;self.eyeNote.text=TIOText(@"本机计时 · 返回或切后台不会重置\n不向眼镜发送，不提供手机后台提醒。");double left=[self remaining];if([self.prefs doubleForKey:@"end"]>0&&left<=0){[self.prefs setDouble:0 forKey:@"end"];[self.prefs setDouble:0 forKey:@"remaining"];}NSInteger seconds=(NSInteger)ceil(left);self.clockLabel.text=[NSString stringWithFormat:@"%02ld:%02ld",(long)seconds/60,(long)seconds%60];BOOL running=[self.prefs doubleForKey:@"end"]>0;UIButtonConfiguration *cfg=self.toggle.configuration;cfg.title=running?TIOText(@"暂停专注"):left<=0?TIOText(@"再来一轮"):TIOText(@"开始 / 继续");self.toggle.configuration=cfg;self.duration.enabled=!running;[self showReset:running||(left>0&&left!=[self.prefs integerForKey:@"minutes"]*60)];self.status.text=left<=0?TIOText(@"这一轮完成了，休息一下。"):running?TIOText(@"专注进行中"):TIOText(@"这次，专注一件事。");}
 - (void)toggleTimer{if(self.eyeMode){TFFocusBridge *b=TFFocusBridge.shared;if(!b.ready){[b query];[self refresh];return;}unsigned state=[b.snapshot[@"status"]unsignedIntValue];[b perform:state==TF_RUNNING?TF_PAUSE:state==TF_PAUSED?TF_RESUME:TF_START seconds:(state==TF_RUNNING||state==TF_PAUSED)?0:(unsigned)[self.prefs integerForKey:@"minutes"]*60 phase:0];[self refresh];return;}double left=[self remaining];if([self.prefs doubleForKey:@"end"]>0){[self.prefs setDouble:left forKey:@"remaining"];[self.prefs setDouble:0 forKey:@"end"];}else{if(left<=0)left=[self.prefs integerForKey:@"minutes"]*60;[self.prefs setDouble:NSDate.date.timeIntervalSince1970+left forKey:@"end"];}[self refresh];}
-- (void)changeDuration{NSInteger i=self.duration.selectedSegmentIndex;if(i<0||i>=(NSInteger)self.durations.count)return;[self.prefs setInteger:self.durations[i].integerValue forKey:@"minutes"];if(self.eyeMode){[self refresh];return;}[self reset];}
+- (void)changeDuration{NSInteger i=self.duration.selectedSegmentIndex;if(i<0||i>=(NSInteger)self.durations.count)return;if(self.eyeMode){[self.prefs setInteger:self.durations[i].integerValue forKey:@"minutes"];[self refresh];return;}[self useMinutes:self.durations[i].integerValue];}
 - (void)confirmReset{__weak typeof(self) w=self;TIOConfirm(self,TIOText(@"common.ui.focus.reset.title"),TIOText(@"common.ui.focus.reset.message"),TIOText(@"common.ui.focus.reset.action"),YES,^{[w reset];});}
 - (void)reset{if(self.eyeMode){[TFFocusBridge.shared perform:TF_STOP seconds:0 phase:0];[self refresh];return;}[self.prefs setDouble:0 forKey:@"end"];[self.prefs setDouble:[self.prefs integerForKey:@"minutes"]*60 forKey:@"remaining"];[self refresh];}
 - (void)changeTarget{[self.prefs setBool:self.eyeMode forKey:@"eyeMode"];if(self.eyeMode)[TFFocusBridge.shared query];[self refresh];}
 - (void)peek{TFFocusBridge *b=TFFocusBridge.shared;if(b.ready&&[b.snapshot[@"sid"]unsignedIntValue])[b perform:TF_PEEK seconds:0 phase:0];else[b query];[self refresh];}
 - (void)more{__weak typeof(self) w=self;NSArray *rest=@[@{@"sec":@300,@"phase":@1},@{@"sec":@900,@"phase":@2},@{@"sec":@30,@"phase":@0}];NSMutableArray *options=[NSMutableArray arrayWithObject:TIOText(@"common.ui.focus.more.custom")];if(self.eyeMode)[options addObjectsFromArray:@[TIOText(@"common.ui.focus.more.short"),TIOText(@"common.ui.focus.more.long"),TIOText(@"common.ui.focus.more.test")]];TIOChoose(self,TIOText(@"common.ui.focus.more.title"),TIOText(@"common.ui.focus.more.message"),options,-1,nil,^(NSInteger index){if(index==0){[w customDuration];return;}if(index<1||index>3)return;NSDictionary *p=rest[index-1];[TFFocusBridge.shared perform:TF_START seconds:[p[@"sec"]unsignedIntValue] phase:[p[@"phase"]unsignedIntValue]];[w refresh];});}
 /* Focus duration is a form: a length outside 5 to 120 minutes is refused with the reason under the field and what was typed stays.
- * A saved length becomes the custom duration choice; a running timer keeps its length, as before. */
+ * A saved length becomes the custom duration choice; a running or paused session keeps its time left (useMinutes:). */
 - (TIOKitFormController *)minutesForm{
  TIOKitFormField *field=[TIOKitFormField fieldWithKey:@"minutes" label:TIOText(@"focus.minutes.label") text:[NSString stringWithFormat:@"%ld",(long)[self.prefs integerForKey:@"minutes"]]];field.keyboardType=UIKeyboardTypeNumberPad;field.literal=YES;
  NSString *range=TIOText(@"focus.minutes.range");__weak typeof(self) w=self;
@@ -67,7 +67,14 @@ static NSInteger TIOFocusMinutes(NSString *text){
  }];
 }
 - (void)customDuration{[self.navigationController pushViewController:[self minutesForm] animated:YES];}
-- (void)useMinutes:(NSInteger)n{[self.prefs setInteger:n forKey:@"minutes"];if(![@[@15,@25,@45] containsObject:@(n)])[self.prefs setInteger:n forKey:@"custom"];[self syncDurations];if(!self.eyeMode&&[self.prefs doubleForKey:@"end"]<=0)[self reset];[self refresh];}
+/* Phone mode: a running or paused session keeps the time it has left, and the new length starts with the next session. Only
+ * with no session (the clock at the old length, or a round finished) does the clock show the new length at once. A paused
+ * session is any other time left (see showReset:), so it is told apart before the length changes. */
+- (void)useMinutes:(NSInteger)n{
+ BOOL session=!self.eyeMode&&([self.prefs doubleForKey:@"end"]>0||[self pausedSession]);
+ [self.prefs setInteger:n forKey:@"minutes"];if(![@[@15,@25,@45] containsObject:@(n)])[self.prefs setInteger:n forKey:@"custom"];[self syncDurations];if(!self.eyeMode&&!session)[self reset];[self refresh];
+}
+- (BOOL)pausedSession{double left=[self remaining];return [self.prefs doubleForKey:@"end"]<=0&&left>0&&left!=[self.prefs integerForKey:@"minutes"]*60;}
 - (void)viewWillAppear:(BOOL)a{[super viewWillAppear:a];if(self.eyeMode)[TFFocusBridge.shared query];[self refresh];[self.ticker invalidate];__weak typeof(self) w=self;self.ticker=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){[w refresh];}];}
 #if TIO_UI_PREVIEW
 - (void)viewDidAppear:(BOOL)a{[super viewDidAppear:a];void(^action)(TIOFocus *)=self.previewAction;self.previewAction=nil;if(action)action(self);}
@@ -77,9 +84,10 @@ static NSInteger TIOFocusMinutes(NSString *text){
 #if TIO_UI_PREVIEW
 /* Canned states on a store of their own, so the real timer's store and every other screen stay as they are. custom: 40 minutes
  * typed before and a session paused at 30:00; minutes: Focus duration opened, 200 typed and saved; shortened: a 25 minute session
- * running at 24:00, the length set to 15 through the form (which leaves a running timer alone), then paused. */
+ * running at 24:00, the length set to 15 through the form (which leaves a running timer alone), then paused; paused: custom's
+ * session paused at 30:00, then 15 typed into Focus duration and saved, which keeps the paused session. */
 UIViewController *TIOFocusPreviewController(NSString *fixture){
- BOOL custom=[fixture isEqual:@"custom"],shortened=[fixture isEqual:@"shortened"];if(!custom&&!shortened&&![fixture isEqual:@"minutes"])return nil;
+ BOOL paused=[fixture isEqual:@"paused"],custom=[fixture isEqual:@"custom"]||paused,shortened=[fixture isEqual:@"shortened"];if(!custom&&!shortened&&![fixture isEqual:@"minutes"])return nil;
  NSUserDefaults *prefs=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.preview.focus"];
  [prefs setInteger:custom?40:25 forKey:@"minutes"];[prefs setInteger:custom?40:0 forKey:@"custom"];[prefs setDouble:custom?30*60:25*60 forKey:@"remaining"];[prefs setDouble:0 forKey:@"end"];[prefs setBool:NO forKey:@"eyeMode"];
  TIOFocus *page=[TIOFocus new];page.prefs=prefs;
@@ -87,8 +95,8 @@ UIViewController *TIOFocusPreviewController(NSString *fixture){
  UIViewController *home=[UIViewController new];home.title=TIOText(@"hub.title");home.view.backgroundColor=TIODesignColor(TIODesignColorBg);
  UINavigationController *hub=TIOCreateTurboHub(home);[hub pushViewController:page animated:NO];
  if(shortened)page.previewAction=^(TIOFocus *p){[p.prefs setDouble:NSDate.date.timeIntervalSince1970+24*60 forKey:@"end"];[p useMinutes:15];[p toggleTimer];};
- else if(!custom)page.previewAction=^(TIOFocus *p){
-  TIOKitFormController *form=[p minutesForm];[p.navigationController pushViewController:form animated:NO];[form.model setText:@"200" forKey:@"minutes"];[form reloadForm];
+ else if(!custom||paused)page.previewAction=^(TIOFocus *p){
+  TIOKitFormController *form=[p minutesForm];[p.navigationController pushViewController:form animated:NO];[form.model setText:paused?@"15":@"200" forKey:@"minutes"];[form reloadForm];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.3*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
    for(UIBarButtonItem *item in form.navigationItem.rightBarButtonItems)if([item.accessibilityIdentifier isEqual:@"kit-form-save"])[UIApplication.sharedApplication sendAction:item.action to:item.target from:item forEvent:nil];
   });

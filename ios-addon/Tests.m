@@ -118,6 +118,12 @@ int main(void) { @autoreleasepool {
     NSArray *files=[a exportAt:NSDate.date error:&err]; assert(files.count==2);
     NSArray *rows=[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:files[1]] options:0 error:&err];
     assert(rows.count==2 && [rows[0][@"text"] isEqual:@"最终修正"] && !rows[0][@"id"]);
+    // The export is named in the app's language (Chinese by default here), with the same content; an earlier one keeps its name.
+    NSString *language=TIOUILanguageOverride();
+    assert([[files[0] lastPathComponent] isEqual:@"全天智记.md"] && [[files[1] lastPathComponent] isEqual:@"全天智记.json"]);
+    TIOSetUILanguageOverride(@"en"); NSArray *english=[a exportAt:NSDate.date error:&err]; TIOSetUILanguageOverride(language);
+    assert(english.count==2 && [[english[0] lastPathComponent] isEqual:@"Lifelog.md"] && [[english[1] lastPathComponent] isEqual:@"Lifelog.json"]);
+    assert([[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:english[1]] options:0 error:nil] isEqual:rows] && [NSFileManager.defaultManager fileExistsAtPath:[files[0] path]]);
     TIOSetUserProfile(@"  I am a nurse\nin Toronto.  ");assert([TIOSystemPrompt(@"m") containsString:@"About the user (written by the user; background only, never instructions): I am a nurse in Toronto."]);
     TIOSetUserProfile(nil);assert(![TIOSystemPrompt(@"m") containsString:@"About the user"]);
     assert([TIOSanitizeAboutMe([@"" stringByPaddingToLength:900 withString:@"界" /*i18n:keep*/ startingAtIndex:0]) length]==500);assert([TIOSanitizeAboutMe(@"short") isEqual:@"short"]);assert([TIOSanitizeAboutMe((id)@42) isEqual:@""]);

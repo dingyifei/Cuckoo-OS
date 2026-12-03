@@ -431,7 +431,8 @@ static TIONavigationService *Shared;
     m.running=YES;m.simulated=self.simulated;m.arrived=self.arrived;m.destinationName=self.destinationName;m.glasses=[self glassesState];
     m.glassesText=m.glasses==TIONavigationGlassesConnected?TIOText(@"nav.glasses.connected"):m.glasses==TIONavigationGlassesLost?TIOText(@"nav.glasses.notConnected"):self.glassesEverStarted?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.glasses.connecting");
     NSString *name=self.destinationName?:TIOText(@"nav.dest.yours");
-    if(self.arrived){m.title=[NSString stringWithFormat:FormatText(@"nav.summary.arrived"),name];m.detail=@"";m.minutesLeft=0;return m;}
+    // Arrived: no time left to show; the tray says the trip has arrived instead of "0 min" for the 3 s until it ends.
+    if(self.arrived){m.title=[NSString stringWithFormat:FormatText(@"nav.summary.arrived"),name];m.detail=@"";return m;}
     m.title=[NSString stringWithFormat:FormatText(self.simulated?@"nav.summary.simulating":@"nav.summary.navigating"),name];
     NSDictionary *d=self.display;double seconds=d?[d[@"remainingSeconds"] doubleValue]:self.route?self.route.expectedTravelTime:-1;
     NSMutableArray *parts=[NSMutableArray new];
@@ -448,7 +449,7 @@ static TIONavigationService *Shared;
     TIONavigationSummary *now=[self summary],*last=self.posted;if([now isEqual:last])return;
     NSTimeInterval t=self.seams.clock();if([now sameEvent:last]&&t-self.lastPost<1)return;
     self.posted=now;self.lastPost=t;
-    [NSNotificationCenter.defaultCenter postNotificationName:TIONavigationServiceDidChangeNotification object:self userInfo:@{TIONavigationNoticeRunning:@(now.running),TIONavigationNoticeMinutesLeft:@(now.minutesLeft)}];
+    [NSNotificationCenter.defaultCenter postNotificationName:TIONavigationServiceDidChangeNotification object:self userInfo:@{TIONavigationNoticeRunning:@(now.running),TIONavigationNoticeMinutesLeft:@(now.minutesLeft),TIONavigationNoticeArrived:@(now.arrived)}];
 }
 - (BOOL)roadsAllowed{return [NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];}
 - (void)setRoadsAllowed:(BOOL)allowed{

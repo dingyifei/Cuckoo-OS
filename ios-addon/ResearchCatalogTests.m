@@ -274,6 +274,16 @@ static void CheckValues(BOOL chinese) {
     Expect(@"focus", @{@"focusRemaining":@-3,@"focusMinutes":@40}, w(@"40 min", @"40 分钟"));
     Expect(@"focus", @{@"focusRemaining":@0,@"focusMinutes":@0}, w(@"25 min", @"25 分钟"));
     Expect(@"languageStatus", @{@"languageStatus":@"acked"}, @"acked");
+    // Home's Music tile: only a song the player follows; Recordings: how many audio files its Audio list has.
+    Expect(@"music", @{@"musicPlaying":@YES}, w(@"Playing", @"播放中"));
+    Expect(@"music", @{@"musicPlaying":@NO}, w(@"Paused", @"已暂停"));
+    Expect(@"music", @{}, nil);
+    Expect(@"music", @{@"musicPlaying":@"yes"}, nil);
+    Expect(@"recordings", @{@"recordingFiles":@0}, w(@"No audio yet", @"还没有音频"));
+    Expect(@"recordings", @{@"recordingFiles":@1}, w(@"1 audio file", @"1 个音频"));
+    Expect(@"recordings", @{@"recordingFiles":@12}, w(@"12 audio files", @"12 个音频"));
+    Expect(@"recordings", @{}, nil);
+    Expect(@"recordings", @{@"recordingFiles":@-1}, nil);
     // Values another module words are passed through as they are.
     NSMutableArray<NSString *> *worded = [@[@"glassesLock",@"chargeLimit",@"experimentalOTA",@"firmwareExport",@"appleAI"] mutableCopy];
 #if TIO_WIRE_LOG
@@ -286,7 +296,8 @@ static void CheckValues(BOOL chinese) {
         Expect(key, @{@"text":w(@"Unlocked", @"已解锁")}, w(@"Unlocked", @"已解锁"));
         Expect(key, @{}, nil);
     }
-    // Switches, commands and pages carry no value; neither do the tiles that have no cheap state.
+    // Switches, commands and pages carry no value; neither do the tiles that have no cheap state (Camera and Live captions stop
+    // when their page leaves the screen), nor Music and Recordings without their own facts.
     for (NSString *key in @[@"tts",@"pauseMusic",@"capture",@"tray",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
                             @"glassesBattery",@"batteryLab",@"glassesLog",@"spotifySignIn",@"testBench",@"cameraCounters"])

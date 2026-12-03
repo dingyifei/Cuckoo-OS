@@ -51,13 +51,15 @@ FOUNDATION_EXPORT NSDictionary *TIOHomeTabStoredLayout(NSDictionary *layout,doub
 FOUNDATION_EXPORT NSArray<NSString *> *TIOHomeTabStoredTitles(id stored,double width,double height,double safeBottom);
 
 // The trip badge on the TurboIO button. The tray reads the navigation notice's userInfo (NavigationNotice.h), never the
-// service: YES while a trip runs, with its whole minutes left (-1 when not known).
-FOUNDATION_EXPORT BOOL TIOHomeTabTripFromNotice(NSDictionary *userInfo,NSInteger *minutes);
-// "11 min" under an hour, "2 h" (to the nearest hour) from an hour on; nil when the time is not known.
-FOUNDATION_EXPORT NSString *TIOHomeTabTripBadge(NSInteger minutes);
-// The button's VoiceOver label: "TurboIO", or during a trip "TurboIO, navigating, 11 minutes left".
-FOUNDATION_EXPORT NSString *TIOHomeTabTurboLabel(BOOL navigating,NSInteger minutes);
+// service: YES while a trip runs, with its whole minutes left (1 or more; -1 when not known) or, for the 3 s between
+// arrival and the trip's end, arrived (minutes -1). A time of 0 minutes is never taken.
+FOUNDATION_EXPORT BOOL TIOHomeTabTripFromNotice(NSDictionary *userInfo,NSInteger *minutes,BOOL *arrived);
+// "11 min" under an hour, "2 h" (to the nearest hour) from an hour on, "Arrived" once arrived; nil when the time is not
+// known (or less than a minute).
+FOUNDATION_EXPORT NSString *TIOHomeTabTripBadge(NSInteger minutes,BOOL arrived);
+// The button's VoiceOver label: "TurboIO", or during a trip "TurboIO, navigating, 11 minutes left", then "TurboIO, you have arrived".
+FOUNDATION_EXPORT NSString *TIOHomeTabTurboLabel(BOOL navigating,BOOL arrived,NSInteger minutes);
 // The badge changes at most once a minute: YES when wanted should replace shown now. A badge that appears or goes away
-// (a trip starts or ends) does so at once.
+// (a trip starts or ends) does so at once, and so does the arrived badge (arrived: wanted is it).
 FOUNDATION_EXPORT const double TIOHomeTabBadgeSeconds;
-FOUNDATION_EXPORT BOOL TIOHomeTabBadgeDue(NSString *shown,NSString *wanted,double shownAt,double now);
+FOUNDATION_EXPORT BOOL TIOHomeTabBadgeDue(NSString *shown,NSString *wanted,BOOL arrived,double shownAt,double now);

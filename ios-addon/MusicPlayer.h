@@ -8,6 +8,9 @@ FOUNDATION_EXPORT BOOL TMMusicPauseForOTA(void);
 FOUNDATION_EXPORT BOOL TMMusicFileInFlight(void);
 FOUNDATION_EXPORT BOOL TMMusicFileWaiting(void);
 FOUNDATION_EXPORT void TMMusicPauseForVoice(void);
+// Home's Music tile: @{@"musicPlaying":@(BOOL)} while the player follows a song (it asks Spotify every 3 s while the Music
+// page is open or the glasses show the song), else nil: a song read earlier may have changed since. Never makes the player.
+FOUNDATION_EXPORT NSDictionary *TMMusicHubFacts(void);
 @interface TMPlayer:NSObject
 + (instancetype)shared;
 @property(nonatomic,readonly) NSDictionary *song;

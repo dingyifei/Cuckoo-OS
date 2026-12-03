@@ -43,7 +43,7 @@ typedef NS_ENUM(NSInteger,TIONavigationGlasses){TIONavigationGlassesNone,TIONavi
 @property(nonatomic,readonly,copy) NSString *title;        // "Navigating to Coit Tower"; nil with no trip
 @property(nonatomic,readonly,copy) NSString *detail;       // "Turn left in 120 m · 11 min left"
 @property(nonatomic,readonly,copy) NSString *glassesText;  // "Glasses not connected"
-@property(nonatomic,readonly) NSInteger minutesLeft;       // -1 when not known
+@property(nonatomic,readonly) NSInteger minutesLeft;       // 1 or more; -1 when not known or arrived
 @property(nonatomic,readonly) TIONavigationGlasses glasses;
 @end
 // Home's running strip for a trip, from a summary: symbol, title and detail (TIOKitRunningItem's words); nil with no

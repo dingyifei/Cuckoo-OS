@@ -283,7 +283,9 @@ NSDictionary *TIOChatRequestWithHistory(NSString *model, NSString *question, NSA
             for(NSString *line in [row[@"text"] componentsSeparatedByString:@"\n"]) [md appendFormat:@"> %@\n",line];
             [md appendString:@"\n"];
         }
-        NSURL *markdown=[folder URLByAppendingPathComponent:/*i18n:keep*/@"全天智记.md"], *json=[folder URLByAppendingPathComponent:/*i18n:keep*/@"全天智记.json"];
+        // Named in the app's language; each export has its own folder, so earlier exports keep their names.
+        NSString *name=TIOText(@"recordings.file.lifelog");
+        NSURL *markdown=[folder URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"md"]], *json=[folder URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"json"]];
         NSData *data=[NSJSONSerialization dataWithJSONObject:publicRows options:NSJSONWritingPrettyPrinted error:error];
         if(!data || ![data writeToURL:json options:NSDataWritingAtomic error:error] || ![md writeToURL:markdown atomically:YES encoding:NSUTF8StringEncoding error:error]) return nil;
         for(NSURL *file in @[markdown,json]) [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:file.path error:nil];

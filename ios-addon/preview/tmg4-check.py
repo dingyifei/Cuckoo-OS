@@ -51,6 +51,9 @@ BATTERY_READINGS=('battery-readings','battery-readings-right-unreadable')   # Al
 BATTERY_TMG18=('battery-tmg18','battery-lab-tmg18')   # TMG18 glasses: 4 pages, no hold
 BATTERY_RIGHT_DEAD=('battery-right-unreadable','battery-lab-right-unreadable','battery-readings-right-unreadable')
 BATTERY_CHOICE=('battery-limit-choice',)   # the level list the Charge limit row opens, 80 % chosen
+# The Battery page popped together with All readings over it while it reads slow glasses: the Glasses page under it shows
+# what the shared link does then. Closed while covered, the page ends its readout as it does when it leaves by itself.
+BATTERY_CLOSED={'battery-closed':{'en':('Glasses','Reading stopped.'),'zh-Hans':('眼镜','已停止读取。')}}
 # The shared building blocks of the new phone structure (TIOKit.h) on canned data (PreviewFixtures.m, TIOPreviewKitController).
 KIT_SCREENS=('kit-home','kit-settings','kit-choice','kit-form')
 # The Turbo pages (Addon.m TIOPanel on ResearchCatalog.m) as the preview builds them (MapKit, image lab and display phone on;
@@ -77,6 +80,10 @@ HUB_RUNNING={'en':{'trip':'Navigating to Coit Tower','end':'End','running':'Runn
                    'badge':'11 min','turbo':'TurboIO, navigating, 11 minutes left'},
              'zh-Hans':{'trip':'正在导航前往Coit Tower','end':'结束','running':'运行中','focus':'专注计时','captions':'实时字幕',
                         'badge':'11 分钟','turbo':'TurboIO，正在导航，剩余 11 分钟'}}
+# Home's Recordings and Music tiles as VoiceOver reads them in the preview: no prepared audio files, no song followed.
+HUB_TILE_STATES={'en':{'recordings':'Recordings, No audio yet','music':'Music'},'zh-Hans':{'recordings':'录音, 还没有音频','music':'音乐'}}
+# The tray once the trip has arrived (tray-arrived): the service's notice for the 3 s before the trip ends.
+TRAY_ARRIVED={'en':{'badge':'Arrived','turbo':'TurboIO, you have arrived'},'zh-Hans':{'badge':'已到达','turbo':'TurboIO，已到达目的地'}}
 HUB_ACTIONS={'ttsTest','archive'}
 # Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory, the
 # RayNeo assistant answering. With no glasses the charge limit cannot be chosen (the Battery page's guard), so its row is
@@ -87,7 +94,7 @@ HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history
 HUB_SCREEN_VALUES={'settings-unset':{'en':{'mode':'No answer'},'zh-Hans':{'mode':'无法回答'}}}
 HUB_SCREEN_VALUES['settings-nokey']=HUB_SCREEN_VALUES['settings-unset']
 HUB_UNAVAILABLE=('exit','chargeLimit')
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','push-spotifySignIn','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings')
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','push-spotifySignIn','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
 # Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
 # a refused layout, a layout read that could not be sent, and the wheel step fixtures.
@@ -476,6 +483,11 @@ def check_battery_choice(screen,report,lang,stem):
     assert [r['axLabel'] for r in choices]==['%d%%'%v for v in range(60,100,5)]+[w['choiceOff']],'levels'+tag+': '+str([r['axLabel'] for r in choices])
     assert [r['axSelected'] for r in choices]==[1 if i==4 else 0 for i in range(9)] and [r['accessory'] for r in choices].count(3)==1,'80 % marked'+tag
     assert sections[0]['footer']==w['choiceFooter'],'footer'+tag+': '+sections[0]['footer']
+def check_battery_closed(screen,report,lang,stem):
+    """Both pages popped at once: the readout the Battery page started is canceled, not left running until it ends."""
+    title,note=BATTERY_CLOSED[screen][lang];tag,sections,rows,footer,facts,text=battery_page(report,lang,stem,title)
+    assert report['controllerClass']=='UIViewController' and not sections,'back on the page under Battery'+tag+': '+report['controllerClass']
+    line=facts.get('battery-closed-readout');assert line and line['text']==note,'the readout stopped with the page'+tag+': '+str(line and line['text'])
 KIT_WORDS={'en':{'left':'Left 80%','right':'Right 80%','end':'End','running':'Running','saved':'Saved on the glasses','sending':'Sending…','notSaved':'Not saved',
                  'on':'On','needs':'TMG20','error':', error: ','secret':'Saved · tap to replace','save':'Save','comma':', ','perTurn':'5 items per turn',
                  'gaugesAlone':'Left 84%, Right, No value'},
@@ -703,6 +715,10 @@ def check_hub(screen,report,lang,stem,size):
         # One height for every tile: a title is one line and a row of tiles is as tall as the first.
         assert len({round(t['frame'][3]) for t in tiles})==1,'tile heights'+tag+': '+str(sorted({round(t['frame'][3]) for t in tiles}))
         w=HUB_RUNNING[lang];assert facts['hub-localTranslation']['label']==w['captions'],'the captions tile title'+tag+': '+facts['hub-localTranslation']['label']
+        # Recordings counts the Audio list (none in the preview: its empty state's words); Music has no state while the player
+        # follows no song, as here.
+        t=HUB_TILE_STATES[lang];assert facts['hub-recordings']['label']==t['recordings'],'the Recordings tile counts its files'+tag+': '+facts['hub-recordings']['label']
+        assert facts['hub-music']['label']==t['music'],'no Music state without a followed song'+tag+': '+facts['hub-music']['label']
         gear=facts.get('hub-settings');assert gear and gear['label']==('设置' if zh else 'Settings'),'the gear opens Settings'+tag
         strips=[f for f in report['kit'] if f['id'].startswith('hub-running-')]
         if screen=='hub':assert not strips and not facts['hub-navigation']['label'].endswith(w['running']),'nothing runs on idle Home'+tag
@@ -766,12 +782,14 @@ def check_info(screen,report,lang,stem):
     assert (han(text) if lang=='zh-Hans' else not han(text)),'language'+tag
 def check_tray(screen,report,lang,stem):
     """The tray over the host's tab bar during the preview's trip: the badge with the minutes left sits on TurboIO, and
-    VoiceOver reads it with TurboIO, not as an element of its own."""
-    tag=' in '+str(stem);w=HUB_RUNNING[lang];tray={f['id']:f for f in report['tray']}
+    VoiceOver reads it with TurboIO, not as an element of its own. tray-arrived: in the 3 s between arrival and the trip's
+    end the badge and the label say the trip has arrived, never 0 minutes."""
+    tag=' in '+str(stem);w=TRAY_ARRIVED[lang] if screen=='tray-arrived' else HUB_RUNNING[lang];tray={f['id']:f for f in report['tray']}
     bar,badge,turbo=tray.get('turboio-official-home-tabs'),tray.get('home-tab-trip-badge'),tray.get('home-tab-TurboIO')
     assert bar and not bar['hidden'] and badge and turbo,'the tray, its badge and TurboIO'+tag+': '+str(sorted(tray))
     assert badge['text']==w['badge'] and not badge['hidden'] and not badge['element'],'badge words'+tag+': '+badge['text']
     assert turbo['label']==w['turbo'],'TurboIO is read with the trip'+tag+': '+turbo['label']
+    assert not re.search(r'(^|\D)0 (min|分钟)',badge['text']+' '+turbo['label']),'never 0 minutes'+tag
     bx,by,bw,bh=badge['frame'];tx,ty,tw,th=turbo['frame']
     assert tx<=bx+bw/2<=tx+tw and by<ty+th/2 and bx>=0 and bx+bw<=bar['frame'][0]+bar['frame'][2]+12,'the badge sits on TurboIO'+tag+': '+str(badge['frame'])+' '+str(turbo['frame'])
     others=[f for k,f in tray.items() if k.startswith('home-tab-') and k not in ('home-tab-trip-badge','home-tab-TurboIO')]
@@ -857,8 +875,10 @@ def check_recordings(screen,report,lang,stem,size):
 # The focus timer (FocusUI.inc): screen -> (duration segments in minutes, the one chosen, the clock, End and reset shown). push-focus is
 # the page from Home with nothing stored; focus-custom has 40 minutes typed before and a session paused at 30:00 (TIOFocusPreviewController);
 # focus-minutes is Focus duration with 200 typed and saved; focus-shortened is a 25 minute session at 24:00 whose length was set to
-# 15 while it ran, then paused, so more time is left than the length now chosen.
-FOCUS_SCREENS={'push-focus':([15,25,45],1,'25:00',False),'focus-custom':([15,25,45,40],3,'30:00',True),'focus-shortened':([15,25,45],0,'24:00',True)}
+# 15 while it ran, then paused, so more time is left than the length now chosen; focus-paused is focus-custom's session paused at
+# 30:00 with 15 then saved in Focus duration: the paused session keeps its 30:00 and its End and reset, and 15 is chosen for the next.
+FOCUS_SCREENS={'push-focus':([15,25,45],1,'25:00',False),'focus-custom':([15,25,45,40],3,'30:00',True),'focus-shortened':([15,25,45],0,'24:00',True),
+               'focus-paused':([15,25,45,40],0,'30:00',True)}
 FOCUS_WORDS={'en':{'min':'%d min','form':'Focus duration','field':'Minutes','range':'Enter a whole number from 5 to 120.','notSaved':'Not saved'},
              'zh-Hans':{'min':'%d 分钟','form':'专注时长','field':'分钟数','range':'请输入 5 到 120 之间的整数。','notSaved':'未保存'}}
 def check_focus(screen,report,lang,stem):
@@ -939,6 +959,7 @@ def check_panel(screen,report,lang,stem):
         assert nav['endVisible']==active,'End must show only while navigating: '+str(stem)
         assert nav['startVisible']!=active,'Start must hide while navigating: '+str(stem)
         assert nav['lastActionOnScreen'],'the last action button is clipped or off screen (Apple Maps unreachable): '+str(stem)+' '+nav['lastActionFrame']
+        assert nav['grabberClear'],'the details must scroll below the grabber, never under it: '+str(stem)+' '+nav['grabberGap']
         assert nav['modeControlVisible']!=active,'Walk/Cycle/Drive must be hidden while navigating and shown otherwise: '+str(stem)
         assert not active or nav['searchText'].strip(),'the collapsed top card must still show the destination: '+str(stem)
         # Options: Position (a value row with its choice page), Nearby roads and Keep glasses display on (switches), in that
@@ -1001,11 +1022,12 @@ def check(root,screens):
             if screen in BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB:check_battery_lab(screen,report,lang,stem)
             if screen in BATTERY_READINGS:check_battery_readings(screen,report,lang,stem)
             if screen in BATTERY_CHOICE:check_battery_choice(screen,report,lang,stem)
+            if screen in BATTERY_CLOSED:check_battery_closed(screen,report,lang,stem)
             if screen in KIT_SCREENS:check_kit(screen,report,lang,stem,size)
             if screen in HUB_PAGES:check_hub(screen,report,lang,stem,size)
             if screen in CHOICE_PAGES:check_choice(screen,report,lang,stem)
             if screen in FORM_PAGES:check_form(screen,report,lang,stem,size)
-            if screen=='tray':check_tray(screen,report,lang,stem)
+            if screen in ('tray','tray-arrived'):check_tray(screen,report,lang,stem)
             if screen in CAMERA_SCREENS or screen=='camera-quality':check_camera(screen,report,lang,stem)
             if screen in RECORDINGS_SCREENS:check_recordings(screen,report,lang,stem,size)
             if screen in KNOWLEDGE_SCREENS:check_knowledge(screen,report,lang,stem)

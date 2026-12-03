@@ -210,7 +210,14 @@ NSDictionary *TIOPreviewNavigationFacts(UIViewController *panel) {
         NSUInteger at=[content.arrangedSubviews indexOfObject:detail],groupAt=[content.arrangedSubviews indexOfObject:group];
         notes=at==NSNotFound?@"footer":(at<groupAt?@"beforeOptions":@"afterOptions");footerShown=shown([panel valueForKey:@"optionsFooter"]);
     } @catch (NSException *e) {}
-    return @{@"navigating":@(navigating),@"routeLoaded":@(hasGuide),@"notes":notes,@"optionsFooterOnScreen":@(footerShown),@"title":text(@"titleLabel"),@"metrics":text(@"metricsLabel"),
+    // The details scroll in a clipping view that starts below the grabber's bar, so scrolled content is never drawn under it.
+    BOOL grabberClear=NO;NSString *grabberGap=@"";
+    @try {
+        UIView *sheet=[panel valueForKey:@"sheet"],*grabber=[panel valueForKey:@"grabber"],*bar=grabber.subviews.firstObject;UIScrollView *details=[panel valueForKey:@"sheetScroll"];
+        if (bar&&details.superview==sheet) {CGRect barFrame=[bar convertRect:bar.bounds toView:sheet];grabberClear=details.clipsToBounds&&CGRectGetMinY(details.frame)>=CGRectGetMaxY(barFrame);
+            grabberGap=[NSString stringWithFormat:@"bar ends %.1f, details start %.1f",CGRectGetMaxY(barFrame),CGRectGetMinY(details.frame)];}
+    } @catch (NSException *e) {}
+    return @{@"navigating":@(navigating),@"routeLoaded":@(hasGuide),@"notes":notes,@"optionsFooterOnScreen":@(footerShown),@"grabberClear":@(grabberClear),@"grabberGap":grabberGap,@"title":text(@"titleLabel"),@"metrics":text(@"metricsLabel"),
              @"startVisible":@(!hidden(@"startButton")),@"endVisible":@(!hidden(@"stopButton")),@"appleMapsVisible":@(!hidden(@"appleMapsButton")),
              @"modeControlVisible":@(modeVisible),@"lastActionOnScreen":@(actionOnScreen),@"lastActionFrame":NSStringFromCGRect(actionFrame),
              @"searchText":[[panel valueForKey:@"search"] text]?:@"",

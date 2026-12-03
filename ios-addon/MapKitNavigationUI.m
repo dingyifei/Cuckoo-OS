@@ -263,7 +263,7 @@ static NSString *LensSymbol(NSInteger icon){
     UILayoutGuide *scrollContent=scroll.contentLayoutGuide,*scrollFrame=scroll.frameLayoutGuide;
     // Sheet height follows its content (top margin included) up to 62% of the screen, then the details scroll above the footer.
     NSLayoutConstraint *capHeight=[sheet.heightAnchor constraintLessThanOrEqualToAnchor:self.view.heightAnchor multiplier:.62];capHeight.priority=UILayoutPriorityDefaultHigh+1;
-    NSLayoutConstraint *fit=[scroll.heightAnchor constraintEqualToAnchor:content.heightAnchor constant:TIOSpace6];fit.priority=UILayoutPriorityDefaultLow; // below every compression resistance: the cap shrinks the scroll view, never the content
+    NSLayoutConstraint *fit=[scroll.heightAnchor constraintEqualToAnchor:content.heightAnchor constant:TIOSpace6-TIOSpace5];fit.priority=UILayoutPriorityDefaultLow; // below every compression resistance: the cap shrinks the scroll view, never the content
     // The sheet rests at the end of the Options group (viewDidLayoutSubviews sets where): all three rows and the footer show, the map keeps its room.
     self.restHeight=[scroll.heightAnchor constraintLessThanOrEqualToConstant:10000];self.restHeight.priority=UILayoutPriorityDefaultLow+1;self.restHeight.active=YES;
     [NSLayoutConstraint activateConstraints:@[
@@ -274,12 +274,14 @@ static NSString *LensSymbol(NSInteger icon){
         [self.results.leadingAnchor constraintEqualToAnchor:top.leadingAnchor],[self.results.trailingAnchor constraintEqualToAnchor:top.trailingAnchor],[self.results.topAnchor constraintEqualToAnchor:top.bottomAnchor constant:TIOSpace2],[self.results.heightAnchor constraintEqualToConstant:280],
         [sheet.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[sheet.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],[sheet.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [sheet.topAnchor constraintGreaterThanOrEqualToAnchor:top.bottomAnchor constant:TIOSpace2],
-        [scroll.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor],[scroll.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor],[scroll.topAnchor constraintEqualToAnchor:sheet.topAnchor],
+        // The details scroll in a view that starts under the grabber's bar (8 to 13 pt down), so scrolled content is clipped
+        // below it and never drawn under it; with the content 4 pt further down, the title sits space-6 down as before.
+        [scroll.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor],[scroll.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor],[scroll.topAnchor constraintEqualToAnchor:sheet.topAnchor constant:TIOSpace5],
         [footer.topAnchor constraintEqualToAnchor:scroll.bottomAnchor constant:TIOSpace3-2],[footer.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor constant:TIOSpace5],[footer.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor constant:-TIOSpace5],
         [footer.bottomAnchor constraintEqualToAnchor:sheet.safeAreaLayoutGuide.bottomAnchor constant:-TIOSpace2],fit,
         capHeight,
         [content.leadingAnchor constraintEqualToAnchor:scrollContent.leadingAnchor constant:TIOSpace5],[content.trailingAnchor constraintEqualToAnchor:scrollContent.trailingAnchor constant:-TIOSpace5],
-        [content.topAnchor constraintEqualToAnchor:scrollContent.topAnchor constant:TIOSpace6],[content.bottomAnchor constraintEqualToAnchor:scrollContent.bottomAnchor],
+        [content.topAnchor constraintEqualToAnchor:scrollContent.topAnchor constant:TIOSpace6-TIOSpace5],[content.bottomAnchor constraintEqualToAnchor:scrollContent.bottomAnchor],
         [content.widthAnchor constraintEqualToAnchor:scrollFrame.widthAnchor constant:-2*TIOSpace5],
                 [grabber.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor],[grabber.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor],[grabber.topAnchor constraintEqualToAnchor:sheet.topAnchor],[grabber.heightAnchor constraintEqualToConstant:TIOHitMin],
         [bar.centerXAnchor constraintEqualToAnchor:grabber.centerXAnchor],[bar.topAnchor constraintEqualToAnchor:grabber.topAnchor constant:TIOSpace2],[bar.widthAnchor constraintEqualToConstant:36],[bar.heightAnchor constraintEqualToConstant:5]]];
@@ -344,8 +346,9 @@ static NSString *LensSymbol(NSInteger icon){
     CGFloat room=MAX(0,CGRectGetWidth(self.pillHolder.bounds)-4*TIOSpace2-TIOSpace5);
     if(word&&room>0&&fabs(word.preferredMaxLayoutWidth-room)>.5){word.preferredMaxLayoutWidth=room;[word invalidateIntrinsicContentSize];[self.pill invalidateIntrinsicContentSize];}
     // Resting height: the details down to the end of the Options group, its footer included (in the scroll's content, which
-    // starts space-6 down), so every setting shows its state; the lens preview below is one scroll away. The 62% cap still wins.
-    CGFloat rest=self.optionsGroup.hidden?10000:TIOSpace6+CGRectGetMaxY(self.optionsGroup.frame);
+    // starts 4 pt down in a scroll view that starts space-5 down), so every setting shows its state; the lens preview below
+    // is one scroll away. The 62% cap still wins.
+    CGFloat rest=self.optionsGroup.hidden?10000:TIOSpace6-TIOSpace5+CGRectGetMaxY(self.optionsGroup.frame);
     if(fabs(self.restHeight.constant-rest)>.5)self.restHeight.constant=rest;
     // Keep Apple's attribution and the compass clear of the floating cards.
     self.map.layoutMargins=UIEdgeInsetsMake(CGRectGetMaxY(self.topCard.frame),TIOSpace2,MAX(0,CGRectGetHeight(self.view.bounds)-CGRectGetMinY(self.sheet.frame)),TIOSpace2);

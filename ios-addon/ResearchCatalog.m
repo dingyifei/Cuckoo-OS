@@ -273,6 +273,17 @@ NSString *TIOHubValue(NSString *key, NSDictionary *facts) {
         NSString *running = TIOText(@"hub.status.focus.running"), *idle = TIOText(@"hub.status.focus.idle");
         if (remaining > 0) value = [NSString stringWithFormat:running, [NSString stringWithFormat:@"%ld:%02ld", (long)(remaining/60), (long)(remaining%60)]];
         else value = [NSString stringWithFormat:idle, (long)MAX(1, [facts[@"focusMinutes"] integerValue] ?: 25)];
+    } else if ([key isEqual:@"music"]) {
+        // Only what the player follows now (TMMusicHubFacts); with no fact the tile has no state line.
+        id playing = facts[@"musicPlaying"];
+        if ([playing isKindOfClass:NSNumber.class]) value = TIOText([playing boolValue] ? @"music.status.playing" : @"music.status.paused");
+    } else if ([key isEqual:@"recordings"]) {
+        // The Recordings page's Audio list, counted (TIORecordingsCountAudio); none: its empty state's words.
+        id files = facts[@"recordingFiles"];
+        if ([files isKindOfClass:NSNumber.class] && [files integerValue] >= 0) {
+            NSInteger count = [files integerValue];NSString *many = TIOText(@"hub.status.recordings.many");
+            value = count == 0 ? TIOText(@"recordings.audio.empty.title") : count == 1 ? TIOText(@"hub.status.recordings.one") : [NSString stringWithFormat:many, (long)count];
+        }
     } else if ([key isEqual:@"languageStatus"]) value = facts[@"languageStatus"];
     else if ([@[@"glassesLock", @"chargeLimit", @"experimentalOTA", @"firmwareExport", @"appleAI"] containsObject:key]) value = facts[@"text"];
 #if TIO_WIRE_LOG

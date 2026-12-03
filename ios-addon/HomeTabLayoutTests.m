@@ -136,31 +136,47 @@ int main(void){@autoreleasepool{
     // The trip badge and the TurboIO label, in English and Chinese.
     NSString *language=TIOUILanguageOverride();
     TIOSetUILanguageOverride(@"en");
-    assert([TIOHomeTabTripBadge(0) isEqual:@"0 min"]&&[TIOHomeTabTripBadge(1) isEqual:@"1 min"]&&[TIOHomeTabTripBadge(59) isEqual:@"59 min"]);
-    assert([TIOHomeTabTripBadge(60) isEqual:@"1 h"]&&[TIOHomeTabTripBadge(89) isEqual:@"1 h"]&&[TIOHomeTabTripBadge(90) isEqual:@"2 h"]&&[TIOHomeTabTripBadge(600) isEqual:@"10 h"]);
-    assert(!TIOHomeTabTripBadge(-1));
-    assert([TIOHomeTabTurboLabel(NO,11) isEqual:@"TurboIO"]&&[TIOHomeTabTurboLabel(YES,11) isEqual:@"TurboIO, navigating, 11 minutes left"]);
-    assert([TIOHomeTabTurboLabel(YES,1) isEqual:@"TurboIO, navigating, 1 minute left"]&&[TIOHomeTabTurboLabel(YES,0) isEqual:@"TurboIO, navigating, 0 minutes left"]);
-    assert([TIOHomeTabTurboLabel(YES,60) isEqual:@"TurboIO, navigating, 1 hour left"]&&[TIOHomeTabTurboLabel(YES,61) isEqual:@"TurboIO, navigating, 1 hour 1 minute left"]);
-    assert([TIOHomeTabTurboLabel(YES,600) isEqual:@"TurboIO, navigating, 10 hours left"]&&[TIOHomeTabTurboLabel(YES,125) isEqual:@"TurboIO, navigating, 2 hours 5 minutes left"]);
-    assert([TIOHomeTabTurboLabel(YES,-1) isEqual:@"TurboIO, navigating"]);
+    assert([TIOHomeTabTripBadge(1,NO) isEqual:@"1 min"]&&[TIOHomeTabTripBadge(59,NO) isEqual:@"59 min"]);
+    assert([TIOHomeTabTripBadge(60,NO) isEqual:@"1 h"]&&[TIOHomeTabTripBadge(89,NO) isEqual:@"1 h"]&&[TIOHomeTabTripBadge(90,NO) isEqual:@"2 h"]&&[TIOHomeTabTripBadge(600,NO) isEqual:@"10 h"]);
+    // Never "0 min": no time is no badge, and an arrived trip says so whatever the minutes.
+    assert(!TIOHomeTabTripBadge(-1,NO)&&!TIOHomeTabTripBadge(0,NO));
+    assert([TIOHomeTabTripBadge(-1,YES) isEqual:@"Arrived"]&&[TIOHomeTabTripBadge(0,YES) isEqual:@"Arrived"]&&[TIOHomeTabTripBadge(11,YES) isEqual:@"Arrived"]);
+    assert([TIOHomeTabTurboLabel(NO,NO,11) isEqual:@"TurboIO"]&&[TIOHomeTabTurboLabel(YES,NO,11) isEqual:@"TurboIO, navigating, 11 minutes left"]);
+    assert([TIOHomeTabTurboLabel(YES,NO,1) isEqual:@"TurboIO, navigating, 1 minute left"]&&[TIOHomeTabTurboLabel(YES,NO,0) isEqual:@"TurboIO, navigating"]);
+    assert([TIOHomeTabTurboLabel(YES,NO,60) isEqual:@"TurboIO, navigating, 1 hour left"]&&[TIOHomeTabTurboLabel(YES,NO,61) isEqual:@"TurboIO, navigating, 1 hour 1 minute left"]);
+    assert([TIOHomeTabTurboLabel(YES,NO,600) isEqual:@"TurboIO, navigating, 10 hours left"]&&[TIOHomeTabTurboLabel(YES,NO,125) isEqual:@"TurboIO, navigating, 2 hours 5 minutes left"]);
+    assert([TIOHomeTabTurboLabel(YES,NO,-1) isEqual:@"TurboIO, navigating"]);
+    assert([TIOHomeTabTurboLabel(YES,YES,-1) isEqual:@"TurboIO, you have arrived"]&&[TIOHomeTabTurboLabel(YES,YES,0) isEqual:@"TurboIO, you have arrived"]&&[TIOHomeTabTurboLabel(NO,YES,-1) isEqual:@"TurboIO"]);
     TIOSetUILanguageOverride(@"zh");
-    assert([TIOHomeTabTripBadge(0) isEqual:@"0 分钟"]&&[TIOHomeTabTripBadge(1) isEqual:@"1 分钟"]&&[TIOHomeTabTripBadge(59) isEqual:@"59 分钟"]&&[TIOHomeTabTripBadge(60) isEqual:@"1 小时"]&&[TIOHomeTabTripBadge(600) isEqual:@"10 小时"]);
-    assert([TIOHomeTabTurboLabel(NO,11) isEqual:@"TurboIO"]&&[TIOHomeTabTurboLabel(YES,11) isEqual:@"TurboIO，正在导航，剩余 11 分钟"]&&[TIOHomeTabTurboLabel(YES,1) isEqual:@"TurboIO，正在导航，剩余 1 分钟"]);
-    assert([TIOHomeTabTurboLabel(YES,125) isEqual:@"TurboIO，正在导航，剩余 2 小时 5 分钟"]&&[TIOHomeTabTurboLabel(YES,-1) isEqual:@"TurboIO，正在导航"]);
+    assert([TIOHomeTabTripBadge(1,NO) isEqual:@"1 分钟"]&&[TIOHomeTabTripBadge(59,NO) isEqual:@"59 分钟"]&&[TIOHomeTabTripBadge(60,NO) isEqual:@"1 小时"]&&[TIOHomeTabTripBadge(600,NO) isEqual:@"10 小时"]);
+    assert(!TIOHomeTabTripBadge(0,NO)&&[TIOHomeTabTripBadge(-1,YES) isEqual:@"已到达"]);
+    assert([TIOHomeTabTurboLabel(NO,NO,11) isEqual:@"TurboIO"]&&[TIOHomeTabTurboLabel(YES,NO,11) isEqual:@"TurboIO，正在导航，剩余 11 分钟"]&&[TIOHomeTabTurboLabel(YES,NO,1) isEqual:@"TurboIO，正在导航，剩余 1 分钟"]);
+    assert([TIOHomeTabTurboLabel(YES,NO,125) isEqual:@"TurboIO，正在导航，剩余 2 小时 5 分钟"]&&[TIOHomeTabTurboLabel(YES,NO,-1) isEqual:@"TurboIO，正在导航"]&&[TIOHomeTabTurboLabel(YES,NO,0) isEqual:@"TurboIO，正在导航"]);
+    assert([TIOHomeTabTurboLabel(YES,YES,-1) isEqual:@"TurboIO，已到达目的地"]);
     TIOSetUILanguageOverride(language);
-    // What the tray takes from the notice: a running trip and its minutes, nothing else.
-    NSInteger minutes=99;
-    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@11},&minutes)&&minutes==11);
-    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@-1},&minutes)&&minutes==-1);
-    assert(TIOHomeTabTripFromNotice(@{@"running":@YES},&minutes)&&minutes==-1&&TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@"11"},&minutes)&&minutes==-1);
-    assert(!TIOHomeTabTripFromNotice(@{@"running":@NO,@"minutesLeft":@11},&minutes)&&minutes==-1&&!TIOHomeTabTripFromNotice(nil,&minutes)&&!TIOHomeTabTripFromNotice(@{@"running":@"yes"},&minutes)&&!TIOHomeTabTripFromNotice((id)@[],&minutes));
-    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@(NAN)},&minutes)&&minutes==-1);
-    // The badge appears and goes away at once and changes its number at most once a minute.
+    // What the tray takes from the notice: a running trip and its minutes (1 or more), or that it has arrived, nothing else.
+    NSInteger minutes=99;BOOL arrived=YES;
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@11},&minutes,&arrived)&&minutes==11&&!arrived);
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@11,@"arrived":@NO},&minutes,&arrived)&&minutes==11&&!arrived);
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@-1},&minutes,&arrived)&&minutes==-1&&!arrived);
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES},&minutes,&arrived)&&minutes==-1&&TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@"11"},&minutes,&arrived)&&minutes==-1);
+    assert(!TIOHomeTabTripFromNotice(@{@"running":@NO,@"minutesLeft":@11},&minutes,&arrived)&&minutes==-1&&!TIOHomeTabTripFromNotice(nil,&minutes,&arrived)&&!TIOHomeTabTripFromNotice(@{@"running":@"yes"},&minutes,&arrived)&&!TIOHomeTabTripFromNotice((id)@[],&minutes,&arrived));
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@(NAN)},&minutes,&arrived)&&minutes==-1);
+    // Arrival (the service's notice for the 3 s before the trip ends): arrived, no minutes, even from a notice that still has some.
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@-1,@"arrived":@YES},&minutes,&arrived)&&minutes==-1&&arrived);
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@0,@"arrived":@YES},&minutes,&arrived)&&minutes==-1&&arrived);
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@3,@"arrived":@YES},&minutes,&arrived)&&minutes==-1&&arrived);
+    assert(!TIOHomeTabTripFromNotice(@{@"running":@NO,@"minutesLeft":@-1,@"arrived":@YES},&minutes,&arrived)&&minutes==-1&&!arrived);
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@-1,@"arrived":@"yes"},&minutes,&arrived)&&!arrived);
+    // A notice with 0 minutes and no arrival (an older sender): no time, so no "0 min" badge and no "0 minutes left".
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@0},&minutes,&arrived)&&minutes==-1&&!arrived&&!TIOHomeTabTripBadge(minutes,arrived));
+    assert(TIOHomeTabTripFromNotice(@{@"running":@YES,@"minutesLeft":@0.5},&minutes,&arrived)&&minutes==-1);
+    // The badge appears and goes away at once and changes its number at most once a minute; Arrived replaces it at once.
     assert(TIOHomeTabBadgeSeconds==60);
-    assert(TIOHomeTabBadgeDue(nil,@"11 min",0,0)&&TIOHomeTabBadgeDue(@"11 min",nil,100,100.5)&&!TIOHomeTabBadgeDue(@"11 min",@"11 min",100,500)&&!TIOHomeTabBadgeDue(nil,nil,0,0));
-    assert(!TIOHomeTabBadgeDue(@"11 min",@"10 min",100,159.9)&&TIOHomeTabBadgeDue(@"11 min",@"10 min",100,160)&&TIOHomeTabBadgeDue(@"11 min",@"10 min",100,99)&&TIOHomeTabBadgeDue(@"11 min",@"10 min",NAN,100));
-    NSLog(@"PASS: the trip badge for 0, 1, 59, 60 and 600 minutes and the TurboIO label, in English and Chinese, from the notice, at most once a minute");
+    assert(TIOHomeTabBadgeDue(nil,@"11 min",NO,0,0)&&TIOHomeTabBadgeDue(@"11 min",nil,NO,100,100.5)&&!TIOHomeTabBadgeDue(@"11 min",@"11 min",NO,100,500)&&!TIOHomeTabBadgeDue(nil,nil,NO,0,0));
+    assert(!TIOHomeTabBadgeDue(@"11 min",@"10 min",NO,100,159.9)&&TIOHomeTabBadgeDue(@"11 min",@"10 min",NO,100,160)&&TIOHomeTabBadgeDue(@"11 min",@"10 min",NO,100,99)&&TIOHomeTabBadgeDue(@"11 min",@"10 min",NO,NAN,100));
+    assert(TIOHomeTabBadgeDue(@"1 min",@"Arrived",YES,100,100.5)&&!TIOHomeTabBadgeDue(@"Arrived",@"Arrived",YES,100,100.5)&&TIOHomeTabBadgeDue(@"Arrived",nil,NO,100,100.5));
+    NSLog(@"PASS: the trip badge for 1, 59, 60 and 600 minutes, never 0, Arrived at arrival, and the TurboIO label, in English and Chinese, from the notice, at most once a minute");
     // The quick re-check chain: after activation it runs until the bar is validated, also through a partly published
     // tree (hidden, tree not empty); a chain started by a hold runs only while the tree is empty.
     assert(TIOHomeTabQuickContinues(YES,NO,TIOHomeTabHidden)&&TIOHomeTabQuickContinues(YES,YES,TIOHomeTabHidden)&&TIOHomeTabQuickContinues(YES,YES,TIOHomeTabHeld)&&TIOHomeTabQuickContinues(YES,NO,TIOHomeTabHeld));

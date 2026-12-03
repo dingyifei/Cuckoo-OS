@@ -332,7 +332,13 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (BOOL)fileInFlight{return _bridge.fileInFlight;}
 - (BOOL)fileWaiting{return _bridge.waiting;}
 - (void)pauseForVoice{}
+/* Only while the poll timer keeps the song current (its own condition); the test bench's demo song is not the user's. */
+- (NSDictionary *)hubFacts{
+ if(!_state||_demo||!TMSpotifyAuth.shared.signedIn||!(_panelVisible||(_glasses&&_bridge.active)))return nil;
+ return @{@"musicPlaying":@(self.playing)};
+}
 @end
+NSDictionary *TMMusicHubFacts(void){return [Live hubFacts];}
 BOOL TMMusicConsume(NSDictionary *e){return [[TMPlayer shared]consume:e];}
 BOOL TMMusicPauseForOTA(void){return [[TMPlayer shared]otaIdle];}
 BOOL TMMusicFileInFlight(void){return [Live fileInFlight];}
