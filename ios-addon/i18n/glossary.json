@@ -13,7 +13,6 @@
     "番茄时钟": "Focus timer",
     "仪表盘": "Dashboard",
     "卡片": "card",
-    "我的应用": "My Apps",
     "应用广场": "App Gallery",
     "固件": "firmware",
     "刷机": "flash",
@@ -32,6 +31,12 @@
     "沙箱": "sandbox",
     "诊断": "Diagnostics",
     "实验": "experimental"
+  },
+  "termsByPlace": {
+    "我的应用": {
+      "phone": "My apps",
+      "glasses": "My Apps"
+    }
   },
   "verbatimCodes": [
     "TMG2",
@@ -54,6 +59,7 @@
     "Keep middle-dot separators ( · ), newline structure and format specifier order.",
     "Map full-width punctuation to ASCII.",
     "Use sentence case.",
+    "A term in termsByPlace is written by where it shows: phone for the phone's pages and tabs, in sentence case; glasses for a name on the glasses (a tile or their menu), in Title Case like the other tile names.",
     "Advisory length: at most 1.6 times the Chinese character count plus 10."
   ]
 }

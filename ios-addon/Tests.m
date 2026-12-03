@@ -1,4 +1,5 @@
 #import "Core.h"
+#import "TIOLanguage.h"
 #include <assert.h>
 int main(void) { @autoreleasepool {
     TIOIdleExitGate *gate=[TIOIdleExitGate new];NSUInteger g=[gate beginTurn];
@@ -30,6 +31,54 @@ int main(void) { @autoreleasepool {
     assert(!TIOIsEligibleChat(@"",@"",@"",NO,NO));
     assert(TIOValidateEndpoint(@"https://example.com/v1/chat/completions"));
     for(NSString *bad in @[@"http://example.com/chat/completions",@"https://user:pass@example.com/chat/completions",@"https://example.com/chat/completions?key=secret",@"https://example.com/"]) assert(!TIOValidateEndpoint(bad));
+    // The Custom model page names the rule an address breaks; TIOEndpointProblem refuses exactly what TIOValidateEndpoint
+    // refuses, and each rule has its own sentence in both languages.
+    NSDictionary<NSString *,NSString *> *problems=@{@"http://example.com/v1/chat/completions":@"scheme",@"example.com/v1/chat/completions":@"scheme",@"":@"scheme",
+        @"https:///v1/chat/completions":@"host",@"https://user:pass@example.com/v1/chat/completions":@"login",@"https://user@example.com/v1/chat/completions":@"login",
+        @"https://example.com/v1/chat/completions?key=secret":@"query",@"https://example.com/v1/chat/completions#top":@"fragment",
+        @"https://example.com/v1/":@"path",@"https://example.com/v1/chat/completions/extra":@"path",@"https://exa mple.com/v1/chat/completions":@"invalid"};
+    for(NSString *input in problems){assert([TIOEndpointProblem(input) isEqual:problems[input]]&&!TIOValidateEndpoint(input));}
+    for(NSString *good in @[@"https://example.com/v1/chat/completions",@" HTTPS://api.example.com:8443/chat/completions \n",@"https://example.com/chat/completions"])assert(!TIOEndpointProblem(good)&&TIOValidateEndpoint(good));
+    NSMutableSet *rules=[NSMutableSet setWithArray:problems.allValues];
+    for(NSString *rule in rules){
+        NSString *key=[@"hub.api.endpoint.error." stringByAppendingString:rule],*en=TIOTextForLanguage(key,@"en"),*zh=TIOTextForLanguage(key,@"zh");
+        assert(![en isEqual:key]&&![zh isEqual:key]&&![en isEqual:zh]);
+        for(NSString *other in rules)if(![other isEqual:rule])assert(![en isEqual:TIOTextForLanguage([@"hub.api.endpoint.error." stringByAppendingString:other],@"en")]);
+    }
+    assert([TIOTextForLanguage(@"hub.api.endpoint.error.query",@"en") containsString:@"?"]&&[TIOTextForLanguage(@"hub.api.endpoint.error.fragment",@"en") containsString:@"#"]);
+    // Custom model can send only as TIORequest would: a valid endpoint, a model name it can send and a key stored for the
+    // endpoint. An endpoint and model saved without a key (Save allows it) is not set up.
+    NSString *goodURL=@"https://example.com/v1/chat/completions";
+    assert(!TIOCustomModelProblem(goodURL,@"my-model",@"k"));
+    assert([TIOCustomModelProblem(goodURL,@"my-model",@"") isEqual:@"noKey"]);
+    assert([TIOCustomModelProblem(@"",@"my-model",@"k") isEqual:@"unset"]&&[TIOCustomModelProblem(@"http://example.com/v1/chat/completions",@"my-model",@"k") isEqual:@"unset"]);
+    assert([TIOCustomModelProblem(goodURL,@"",@"k") isEqual:@"unset"]&&[TIOCustomModelProblem(@"",@"",@"") isEqual:@"unset"]);
+    for(NSString *problem in @[@"unset",@"noKey"]){NSString *key=[@"hub.mode.custom." stringByAppendingString:problem];assert(![TIOTextForLanguage(key,@"en") isEqual:key]&&![TIOTextForLanguage(key,@"zh") isEqual:key]);}
+    // Answer with names what answers now: 0 RayNeo assistant, 1 test replies, 2 Custom model, 3 Apple on-device, -1 an error
+    // reply only. Arguments: the stored choice, Custom model set up (TIOCustomModelProblem nil), the Apple model available,
+    // the Apple fallback on.
+    for(int ready=0;ready<2;ready++)for(int apple=0;apple<2;apple++)for(int fallback=0;fallback<2;fallback++){
+        assert(TIOAnswerModeInEffect(0,ready,apple,fallback)==0&&TIOAnswerModeInEffect(1,ready,apple,fallback)==1);
+        assert(TIOAnswerModeInEffect(3,ready,apple,fallback)==(apple?3:-1));
+        assert(TIOAnswerModeInEffect(2,ready,apple,fallback)==(ready?2:apple&&fallback?3:-1));
+        // Turning Test replies off goes back to the choice it replaced only when that choice answers by itself.
+        assert(TIOAnswerModeAfterTestReplies(0,ready,apple,fallback)==0&&TIOAnswerModeAfterTestReplies(1,ready,apple,fallback)==0);
+        assert(TIOAnswerModeAfterTestReplies(2,ready,apple,fallback)==(ready?2:0));
+        assert(TIOAnswerModeAfterTestReplies(3,ready,apple,fallback)==(apple?3:0));
+    }
+    // Test search's line says how many search requests the model made, whatever the outcome.
+    for(NSString *lang in @[@"en",@"zh"]){
+        TIOSetUILanguageOverride(lang);
+        NSString *count=TIOTextForLanguage(@"hub.search.test.count",lang),*two=[NSString stringWithFormat:count,(unsigned long)2],*none=[NSString stringWithFormat:count,(unsigned long)0];
+        assert([two containsString:@"2"]&&![two isEqual:count]);
+        NSString *okFormat=TIOTextForLanguage(@"hub.search.test.ok",lang),*searched=[NSString stringWithFormat:okFormat,3.25];
+        NSString *ok=[NSString stringWithFormat:@"%@ · %@",searched,two],*replied=[NSString stringWithFormat:@"%@ · %@",TIOTextForLanguage(@"hub.search.test.none",lang),none];
+        NSString *failed=[@"Search failed (HTTP 401) · " stringByAppendingString:[NSString stringWithFormat:count,(unsigned long)1]];
+        assert([TIOSearchTestResult(nil,2,3.25) isEqual:ok]&&[ok containsString:@"3.2"]);
+        assert([TIOSearchTestResult(nil,0,1) isEqual:replied]);
+        assert([TIOSearchTestResult(@"Search failed (HTTP 401)",1,1) isEqual:failed]);
+    }
+    TIOSetUILanguageOverride(@"auto");
     assert(TIOChatRequest(@"model",@"测试")); assert(!TIOChatRequest(@"",@"测试"));
     NSString *modelID=@"deepseek-v4.1-flash-expires-on-0910";
     NSString *prompt=TIOSystemPrompt(modelID);

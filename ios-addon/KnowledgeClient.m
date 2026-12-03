@@ -30,8 +30,11 @@ NSDictionary *TIOKnowledgeSnapshot(void){NSData *data=[Settings() dataForKey:@"s
 void TIOImportKnowledgeConnection(void){
     NSString *path=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/TurboIOKnowledgeConnection.json"];
     NSDictionary *attr=[NSFileManager.defaultManager attributesOfItemAtPath:path error:nil];if(![attr[NSFileType] isEqual:NSFileTypeRegular]||[attr[NSFileSize] unsignedIntegerValue]>8192)return;
-    NSDictionary *j=[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:path] options:0 error:nil];if(![j isKindOfClass:NSDictionary.class]||![j[@"endpoint"] isKindOfClass:NSString.class]||![j[@"token"] isKindOfClass:NSString.class])return;
-    if(TIOConfigureKnowledge(j[@"endpoint"],j[@"token"])){TIOSetKnowledgeEnabled(YES);[NSFileManager.defaultManager removeItemAtPath:path error:nil];}
+    // Once read, the file goes whether or not its connection is accepted: a refused one would otherwise keep its token in
+    // Documents, and the token lives only in the Keychain.
+    NSData *data=[NSData dataWithContentsOfFile:path];if(!data)return;[NSFileManager.defaultManager removeItemAtPath:path error:nil];
+    NSDictionary *j=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];if(![j isKindOfClass:NSDictionary.class]||![j[@"endpoint"] isKindOfClass:NSString.class]||![j[@"token"] isKindOfClass:NSString.class])return;
+    if(TIOConfigureKnowledge(j[@"endpoint"],j[@"token"]))TIOSetKnowledgeEnabled(YES);
 }
 @interface TIOKnowledgeClient()
 @property(nonatomic) NSURLSession *session;

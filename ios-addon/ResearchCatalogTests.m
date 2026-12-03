@@ -35,7 +35,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
 #if TIO_WIRE_LOG
     [logs addObject:@"wireLog"];
 #endif
-    [logs addObjectsFromArray:@[@"glassesLog",@"sensorLog"]];
+    [logs addObjectsFromArray:@[@"glassesLog",@"sensorLog",@"spotifySignIn"]];
 #if TIO_APPLE_AI
     [labs addObject:@"appleAI"];
 #endif
@@ -158,15 +158,16 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
 // summary, lifelog, lifelogText and lifelogAudio (Transcript cleanup is now an action on a text item and the Lifelog
 // rows a segment, all on the page the Recordings tile opens), thinking (Deep thinking is a switch on the Custom model
 // page), apiTest (Test connection on that page) and searchTest (Test search on the Web search page). The new rows are
-// the ten added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
+// the eleven added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
 // Camera counters holds what the camera page printed, testReplies is the test responder that Answer with no longer
 // lists, Charge limit opens the Battery page's level list from Glasses, Battery lab holds the Battery page's
-// developer tools, and pauseMusic ("Pause music") is the switch for "Pause music for the assistant" (AssistantAudio.h).
+// developer tools, pauseMusic ("Pause music") is the switch for "Pause music for the assistant" (AssistantAudio.h),
+// and Spotify sign-in holds the Music page's redirect address and callback log.
 static void CheckAccounting(NSString *profile, BOOL fullHost) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
     NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters",@"testReplies",
-                                         @"chargeLimit",@"batteryLab",@"pauseMusic"]];
+                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"spotifySignIn"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -213,6 +214,12 @@ static void CheckTileTitles(BOOL chinese) {
     NSString *captions = chinese ? @"实时字幕" : @"Live captions";
     assert([RowForKey(tiles, @"localTranslation")[@"title"] isEqualToString:captions]);
     for (NSString *key in @[@"apple.captions.unavailable.title",@"common.ui.localTranslation.unavailable.title",@"nav.busy.captions"]) assert([TIOText(key) hasPrefix:captions]);
+    // The notice that says Live captions cannot open names no internal package code (LOCAL-TRANSLATION-PHONE-01 was one).
+    NSRegularExpression *code = [NSRegularExpression regularExpressionWithPattern:@"[A-Z]{2,}(-[A-Z0-9]+)+|[A-Z]{2,}[0-9]" options:0 error:NULL];
+    for (NSString *key in @[@"common.ui.localTranslation.unavailable.title",@"common.ui.localTranslation.unavailable.message"]) {
+        NSString *text = TIOText(key);
+        assert(text.length && ![text isEqualToString:key] && [code numberOfMatchesInString:text options:0 range:NSMakeRange(0,text.length)] == 0);
+    }
 }
 
 // Every value is a state in a few words, never a description: no sentence, no list.
@@ -246,6 +253,8 @@ static void CheckValues(BOOL chinese) {
 #if TIO_APPLE_AI
     Expect(@"mode", @{@"mode":@3}, w(@"Apple on-device", @"Apple 本机"));
 #endif
+    // The value is what answers now (TIOAnswerModeInEffect): -1 when a question gets only an error reply.
+    Expect(@"mode", @{@"mode":@-1}, w(@"No answer", @"无法回答"));
     Expect(@"api", @{@"model":@"deepseek-chat"}, @"deepseek-chat");
     Expect(@"api", @{@"model":@""}, w(@"Not set", @"未设置"));
     Expect(@"search", @{@"searchKey":@NO,@"searchOn":@YES}, w(@"Needs a key", @"需要密钥"));
@@ -280,7 +289,7 @@ static void CheckValues(BOOL chinese) {
     // Switches, commands and pages carry no value; neither do the tiles that have no cheap state.
     for (NSString *key in @[@"tts",@"pauseMusic",@"capture",@"tray",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
-                            @"glassesBattery",@"batteryLab",@"glassesLog",@"testBench",@"cameraCounters"])
+                            @"glassesBattery",@"batteryLab",@"glassesLog",@"spotifySignIn",@"testBench",@"cameraCounters"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
     // Bounded by composed characters, the ellipsis included: 40 in English, 20 in Chinese.
     NSString *longModel = [@"" stringByPaddingToLength:60 withString:@"m" startingAtIndex:0];

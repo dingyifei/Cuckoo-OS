@@ -13,6 +13,8 @@ FOUNDATION_EXPORT BOOL TIOKnowledgeEnabled(void);
 FOUNDATION_EXPORT void TIOSetKnowledgeEnabled(BOOL enabled);
 FOUNDATION_EXPORT BOOL TIOConfigureKnowledge(NSString *endpoint,NSString *token);
 FOUNDATION_EXPORT NSDictionary *TIOKnowledgeSnapshot(void);
+/* Reads Documents/TurboIOKnowledgeConnection.json (a regular file of at most 8 KB), deletes it, and stores the connection
+ * when TIOConfigureKnowledge accepts it; a refused file is deleted too, so its token never stays outside the Keychain. */
 FOUNDATION_EXPORT void TIOImportKnowledgeConnection(void);
 @interface TIOKnowledgeClient:NSObject<NSURLSessionTaskDelegate>
 @property(nonatomic) BOOL cancelled;

@@ -64,6 +64,8 @@ static const TIOHubRowDefinition Rows[] = {
 #endif
     {@"glassesLog", @"doc.text.magnifyingglass", 3, @"developer", TIOHubGroupLogs, @""},
     {@"sensorLog", @"sensor", 3, @"developer", TIOHubGroupLogs, @""},
+    // The Music page's redirect address and callback log, which only matter when the Spotify sign-in fails.
+    {@"spotifySignIn", @"music.note.list", 3, @"developer", TIOHubGroupLogs, @""},
     {@"status", @"checkmark.shield", 3, @"developer", TIOHubGroupStatus, @""},
     {@"languageStatus", @"character.bubble", 3, @"developer", TIOHubGroupStatus, @""},
     {@"diagnosticsRuntime", @"gauge.with.dots.needle.67percent", 3, @"developer", TIOHubGroupStatus, @"TDG1"},
@@ -251,8 +253,9 @@ NSString *TIOHubValue(NSString *key, NSDictionary *facts) {
         BOOL confirmed = [flag isKindOfClass:NSDictionary.class] && [flag[@"state"] isEqual:@"acked"];
         value = confirmed ? LanguageName([flag[@"lang"] integerValue] == 1 ? @"zh" : @"en") : TIOText(@"hub.status.glassesLanguage.unsynced");
     } else if ([key isEqual:@"mode"]) {
+        // What answers now (Addon.m passes TIOAnswerModeInEffect): -1 when a question gets only an error reply.
         NSInteger mode = [facts[@"mode"] integerValue];
-        NSString *kind = mode == 1 ? @"test" : mode == 2 ? @"custom" : @"official";
+        NSString *kind = mode < 0 ? @"none" : mode == 1 ? @"test" : mode == 2 ? @"custom" : @"official";
 #if TIO_APPLE_AI
         if (mode == 3) kind = @"apple";
 #endif

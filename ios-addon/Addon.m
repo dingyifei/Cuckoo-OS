@@ -450,6 +450,23 @@ static NSString *PageHelp(NSString *page){
     }
     return nil;
 }
+// Answer with, as a turn would run now: whether Custom model can send (TIOCustomModelProblem, the stored endpoint, model
+// and the key TIORequest reads), the Apple model and its fallback switch decide whether the stored choice answers
+// (TIOAnswerModeInEffect). A build without Apple on-device never falls back to it.
+static NSString *CustomModelProblem(void){NSString *endpoint=[Prefs stringForKey:@"endpoint"]?:@"";return TIOCustomModelProblem(endpoint,[Prefs stringForKey:@"model"]?:@"",ReadKey(endpoint));}
+static BOOL AppleModelAvailable(void){
+#if TIO_APPLE_AI
+    return [TIOAppleModelAvailability()[@"available"] boolValue];
+#else
+    return NO;
+#endif
+}
+static NSInteger AnswerModeInEffect(NSInteger mode){
+    return TIOAnswerModeInEffect(mode,!CustomModelProblem(),AppleModelAvailable(),[Prefs boolForKey:@"appleFallback"]);
+}
+// The Answer with choice that Test replies replaced, for as long as the app runs (the choice itself starts at the RayNeo
+// assistant on every launch).
+static NSInteger ModeBeforeTestReplies;
 
 @interface TIOPanel : UITableViewController
 @property(nonatomic) TIORequest *testRequest;
@@ -551,7 +568,8 @@ static NSString *PageHelp(NSString *page){
     if ([key isEqual:@"language"]) return @{@"language":TIOUILanguageOverride()?:@"auto"};
     if ([key isEqual:@"glassesLanguage"]) return @{@"glassesLanguage":TIOLanguageFlagStatus()?:@{}};
     if ([key isEqual:@"languageStatus"]) return @{@"languageStatus":TIOLanguageFlagStatus()[@"state"]?:@""};
-    if ([key isEqual:@"mode"]) return @{@"mode":@([Prefs integerForKey:@"mode"])};
+    // Answer with names what answers now, which is not always what was chosen (AnswerModeInEffect).
+    if ([key isEqual:@"mode"]) return @{@"mode":@(AnswerModeInEffect([Prefs integerForKey:@"mode"]))};
     if ([key isEqual:@"api"]) return @{@"model":[Prefs stringForKey:@"model"]?:@""};
     if ([key isEqual:@"search"]) return @{@"searchKey":@(ReadKey(@"https://api.search.tinyfish.ai").length>0),@"searchOn":@([Prefs boolForKey:@"tinyfishEnabled"])};
     if ([key isEqual:@"knowledge"]) return TIOKnowledgeEnabled()?@{@"knowledgeAgent":TIOSelectedAgent()}:@{};
@@ -681,8 +699,8 @@ static NSString *PageHelp(NSString *page){
     else if ([key isEqual:@"tray"]) TIOKitSwitchRow(cell,title,TIOHomeTabTrayEnabled(),^(BOOL on){TIOHomeTabSetTrayEnabled(on);});
     // Stored by AssistantAudio.m alone (unset reads as on); the next answer follows it.
     else if ([key isEqual:@"pauseMusic"]) TIOKitSwitchRow(cell,title,TIOAssistantAudioPausesMusic(),^(BOOL on){TIOAssistantAudioSetPausesMusic(on);});
-    // The test responder, out of Answer with: on selects it as that list did; off goes back to the RayNeo assistant.
-    else if ([key isEqual:@"testReplies"]) {__weak typeof(self) weak=self;TIOKitSwitchRow(cell,title,[Prefs integerForKey:@"mode"]==1,^(BOOL on){[weak setAnswerMode:on?1:0];});}
+    // The test responder, out of Answer with: on selects it as that list did; off goes back to the choice it replaced.
+    else if ([key isEqual:@"testReplies"]) {__weak typeof(self) weak=self;TIOKitSwitchRow(cell,title,[Prefs integerForKey:@"mode"]==1,^(BOOL on){[weak setTestReplies:on];});}
     else if (toggle) {UISwitch *control=TIOKitSwitchRow(cell,title,[Prefs boolForKey:toggle[0]],^(BOOL on){});[control addTarget:self action:NSSelectorFromString(toggle[1]) forControlEvents:UIControlEventValueChanged];}
     else if ([@[@"ttsTest",@"archive"] containsObject:key]) TIOKitActionRow(cell,title);
     // Stored on the glasses: the row says where the level is, as the Battery page's does; glasses without the limit say why.
@@ -762,8 +780,7 @@ static NSString *PageHelp(NSString *page){
         request.update=^(NSString *text,BOOL finished,NSString *error){
             if(!finished)return;
             TIORequest *ran=weakRequest;NSUInteger searches=ran.searchCount;TIOPanel *owner=weak;if(ran&&owner.testRequest==ran)owner.testRequest=nil;
-            NSString *format=TIOText(@"hub.search.test.ok");
-            if(error)done(error,NO);else if(!searches)done(TIOText(@"hub.search.test.none"),NO);else done([NSString stringWithFormat:format,NSProcessInfo.processInfo.systemUptime-start],YES);
+            done(TIOSearchTestResult(error,searches,NSProcessInfo.processInfo.systemUptime-start),!error&&searches>0);
         };
         [request startQuestion:@"Search the web for the official address of the TinyFish Search API and answer in one sentence with the official source URL."];
     }];
@@ -804,10 +821,12 @@ static NSString *PageHelp(NSString *page){
 - (void)configure {
     NSString *saved=[Prefs stringForKey:@"endpoint"]?:@"",*probe=TIOText(@"测试");__weak typeof(self) weak=self;
     __block __weak TIOKitFormController *weakForm=nil;__block __weak TIOKitFormItem *weakRemove=nil;
-    NSString *badEndpoint=TIOText(@"hub.api.endpoint.error"),*badModel=TIOText(@"hub.api.model.error");
+    NSString *badModel=TIOText(@"hub.api.model.error");
+    // The rule the address breaks, by name (TIOEndpointProblem), not one sentence for all of them.
+    NSString *(^badEndpoint)(NSString *)=^NSString *(NSString *text){NSString *problem=TIOEndpointProblem(text?:@"");return problem?TIOText([@"hub.api.endpoint.error." stringByAppendingString:problem]):nil;};
     TIOKitFormField *endpoint=[TIOKitFormField fieldWithKey:@"endpoint" label:TIOText(@"hub.api.endpoint") text:saved];
     endpoint.literal=YES;endpoint.keyboardType=UIKeyboardTypeURL;endpoint.placeholder=@"https://…/v1/chat/completions";
-    endpoint.check=^NSString *(NSString *text){return TIOValidateEndpoint(text)?nil:badEndpoint;};
+    endpoint.check=^NSString *(NSString *text){return badEndpoint(text);};
     TIOKitFormField *model=[TIOKitFormField fieldWithKey:@"model" label:TIOText(@"hub.api.model") text:[Prefs stringForKey:@"model"]];
     model.literal=YES;model.placeholder=TIOText(@"hub.api.model.placeholder");
     model.check=^NSString *(NSString *text){return TIOChatRequest(text,probe)?nil:badModel;};
@@ -816,7 +835,7 @@ static NSString *PageHelp(NSString *page){
     // The existing API test, sent to what is typed: a key typed here, else the one saved for the typed address.
     TIOKitFormItem *test=[TIOKitFormItem actionItemWithTitle:TIOText(@"hub.api.test") run:^(NSDictionary<NSString *,NSString *> *values,void (^done)(NSString *,BOOL)){
         TIOPanel *panel=weak;NSString *url=TIOValidateEndpoint(values[@"endpoint"]?:@"").absoluteString,*name=values[@"model"]?:@"";
-        if(!panel||!url.length){done(badEndpoint,NO);return;}
+        if(!panel||!url.length){done(badEndpoint(values[@"endpoint"])?:TIOText(@"hub.api.endpoint.error.invalid"),NO);return;}
         if(!TIOChatRequest(name,probe)){done(badModel,NO);return;}
         NSString *secret=values[@"key"].length?values[@"key"]:ReadKey(url);
         if(!secret.length){done(TIOText(@"hub.api.test.noKey"),NO);return;}
@@ -850,7 +869,7 @@ static NSString *PageHelp(NSString *page){
     remove.enabled=saved.length||[Prefs stringForKey:@"model"].length;weakRemove=remove;
     TIOKitFormSave save=^(NSDictionary<NSString *,NSString *> *values,void (^done)(NSDictionary<NSString *,NSString *> *)){
         NSString *name=values[@"model"]?:@"",*typedKey=values[@"key"]?:@"";NSURL *valid=TIOValidateEndpoint(values[@"endpoint"]?:@"");
-        if(!valid){done(@{@"endpoint":badEndpoint});return;}
+        if(!valid){done(@{@"endpoint":badEndpoint(values[@"endpoint"])?:TIOText(@"hub.api.endpoint.error.invalid")});return;}
         if(!TIOChatRequest(name,probe)){done(@{@"model":badModel});return;}
         NSString *url=valid.absoluteString;
         if(typedKey.length&&!StoreKey(url,typedKey)){done(@{@"key":TIOText(@"hub.form.keychainFailed")});return;}
@@ -921,6 +940,7 @@ static NSString *PageHelp(NSString *page){
         }];
     } else if ([key isEqual:@"knowledge"]) {TIOOpenKnowledge(self);return;}
     else if ([key isEqual:@"music"]) screen=TMMusicController();
+    else if ([key isEqual:@"spotifySignIn"]) screen=TMMusicSignInController();
     else if ([key isEqual:@"localTranslation"]) {TIOOpenLocalTranslation(self);return;}
     else if ([key isEqual:@"about"]) screen=TIOHubTextController(TIOText(@"hub.row.about"),AboutBody());
     else if ([key isEqual:@"featureCodes"]) screen=TIOHubCodesController(TIOText(@"hub.row.featureCodes"),TIOHubCatalogForProfile(TIOHostProfile()));
@@ -954,21 +974,33 @@ static NSString *PageHelp(NSString *page){
     if (screen) [self.navigationController pushViewController:screen animated:YES];
 }
 // Answer with: the mode values are 0 RayNeo assistant, 1 the test responder (Developer > Tests), 2 Custom model and
-// 3 Apple on-device. Custom model needs a valid endpoint first: without one nothing would be taken over.
+// 3 Apple on-device. Custom model needs a valid endpoint and its key first (CustomModelProblem): without them a turn
+// stops before sending, so the option is greyed with what is missing. The checkmark
+// is on what answers now (AnswerModeInEffect): a stored choice that cannot work keeps its reason and loses the mark, and
+// when nothing answers, no option has it and the footer says what a question gets instead.
 - (void)chooseAnswerMode {
     NSMutableArray<NSNumber *> *modes=[NSMutableArray arrayWithObjects:@0,@2,nil];
     NSMutableArray<TIOKitChoice *> *choices=[NSMutableArray arrayWithObject:[TIOKitChoice choiceWithTitle:TIOText(@"hub.status.mode.official") detail:TIOText(@"hub.mode.official.detail")]];
-    BOOL endpoint=TIOValidateEndpoint([Prefs stringForKey:@"endpoint"]?:@"")!=nil;
-    [choices addObject:endpoint?[TIOKitChoice choiceWithTitle:TIOText(@"hub.status.mode.custom") detail:TIOText(@"hub.mode.custom.detail")]
-                               :[TIOKitChoice unavailableChoiceWithTitle:TIOText(@"hub.status.mode.custom") reason:TIOText(@"hub.mode.custom.unset")]];
+    NSString *problem=CustomModelProblem();
+    [choices addObject:!problem?[TIOKitChoice choiceWithTitle:TIOText(@"hub.status.mode.custom") detail:TIOText(@"hub.mode.custom.detail")]
+                               :[TIOKitChoice unavailableChoiceWithTitle:TIOText(@"hub.status.mode.custom") reason:TIOText([@"hub.mode.custom." stringByAppendingString:problem])]];
 #if TIO_APPLE_AI
     NSDictionary *availability=TIOAppleModelAvailability();[modes addObject:@3];
     [choices addObject:[availability[@"available"] boolValue]?[TIOKitChoice choiceWithTitle:TIOText(@"hub.status.mode.apple") detail:TIOText(@"hub.mode.apple.detail")]
                                                              :[TIOKitChoice unavailableChoiceWithTitle:TIOText(@"hub.status.mode.apple") reason:TIOAppleErrorMessage(availability[@"reason"])]];
 #endif
-    NSUInteger current=[modes indexOfObject:@([Prefs integerForKey:@"mode"])];__weak typeof(self) weak=self;
+    NSInteger answering=AnswerModeInEffect([Prefs integerForKey:@"mode"]);
+    NSUInteger current=answering<0?NSNotFound:[modes indexOfObject:@(answering)];__weak typeof(self) weak=self;
     TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:choices current:current==NSNotFound?-1:(NSInteger)current];
-    [self.navigationController pushViewController:[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.mode") model:model footer:nil chose:^(NSInteger index){[weak setAnswerMode:modes[(NSUInteger)index].integerValue];}] animated:YES];
+    [self.navigationController pushViewController:[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.mode") model:model footer:answering<0?TIOText(@"hub.mode.none.footer"):nil chose:^(NSInteger index){[weak setAnswerMode:modes[(NSUInteger)index].integerValue];}] animated:YES];
+}
+// Test replies: on remembers the choice it replaces; off goes back to that choice when it still answers by itself
+// (TIOAnswerModeAfterTestReplies), else to the RayNeo assistant.
+- (void)setTestReplies:(BOOL)on {
+    NSInteger mode=[Prefs integerForKey:@"mode"];
+    if(on){if(mode!=1)ModeBeforeTestReplies=mode;[self setAnswerMode:1];return;}
+    if(mode!=1){[self.tableView reloadData];return;}   // a switch drawn before another page changed the choice
+    [self setAnswerMode:TIOAnswerModeAfterTestReplies(ModeBeforeTestReplies,!CustomModelProblem(),AppleModelAvailable(),[Prefs boolForKey:@"appleFallback"])];
 }
 - (void)setAnswerMode:(NSInteger)i {
 #if TIO_APPLE_AI
@@ -1014,6 +1046,7 @@ UIViewController *TIOCreateTurboPreview(void){
     // Likewise no model, no key (the preview keeps keys in memory, see StoreKey), search off, no About me and deep
     // thinking on, unless the screen asks for saved settings: then the custom model answers, search is on and About me is set.
     for (NSString *name in @[@"model",@"aboutMe",@"tinyfishEnabled",@"deepseekDisableThinking"]) [Prefs removeObjectForKey:name];
+    NSString *previewModel=[launch stringForKey:@"previewModel"];if (previewModel.length) [Prefs setObject:previewModel forKey:@"model"];
     if (PreviewSaved) {
         NSString *url=@"https://example.com/v1/chat/completions";
         [Prefs setObject:url forKey:@"endpoint"];[Prefs setObject:@"my-model" forKey:@"model"];[Prefs setInteger:2 forKey:@"mode"];StoreKey(url,@"preview");

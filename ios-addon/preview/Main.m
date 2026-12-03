@@ -512,6 +512,12 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
     }
 
     NSString *screen=Argument(@"--screen")?:@"hub";
+    // <screen>-unset: that screen with Custom model chosen and no endpoint, so nothing answers (push-mode-unset, settings-unset).
+    // Addon.m reads the choice from previewAnswerMode; a registered default is not stored, and a launch argument still wins.
+    if ([screen hasSuffix:@"-unset"]) {[NSUserDefaults.standardUserDefaults registerDefaults:@{@"previewAnswerMode":@2}];screen=[screen substringToIndex:screen.length-6];}
+    // <screen>-nokey: Custom model chosen with an endpoint and a model saved but no key, which Save allows; a turn stops
+    // before sending, so nothing answers either (push-mode-nokey, settings-nokey).
+    if ([screen hasSuffix:@"-nokey"]) {[NSUserDefaults.standardUserDefaults registerDefaults:@{@"previewAnswerMode":@2,@"previewEndpoint":@"https://example.com/v1/chat/completions",@"previewModel":@"my-model"}];screen=[screen substringToIndex:screen.length-6];}
     NSString *fixture=Argument(@"--ota-fixture");
     BOOL wizard=HasArgument(@"--ota-wizard");
     if (fixture) {

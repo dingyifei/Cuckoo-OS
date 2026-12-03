@@ -93,15 +93,14 @@
 }
 
 /* Board order: now playing (signed in), Glasses (incl. lyrics), Spotify (one
- * Client ID row), Developer (redirect URI, callback diagnostics). */
-typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionSpotify, TMMusicSectionDeveloper };
+ * Client ID row). The redirect URI and the callback log are Developer › Spotify sign-in (TMMusicSignInController). */
+typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionSpotify };
 
 - (NSArray<NSNumber *> *)sections {
     NSMutableArray *list = [NSMutableArray array];
     if (TMSpotifyAuth.shared.signedIn) [list addObject:@(TMMusicSectionNowPlaying)];
     [list addObject:@(TMMusicSectionGlasses)];
     [list addObject:@(TMMusicSectionSpotify)];
-    [list addObject:@(TMMusicSectionDeveloper)];
     return list;
 }
 
@@ -118,12 +117,6 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         case TMMusicSectionSpotify:
             if (!self.isConfigured) return 1;
             return TMSpotifyAuth.shared.signedIn ? 3 : 2;
-        case TMMusicSectionDeveloper:
-#if TIO_DISPLAY_DIAGNOSTICS
-            return 2;
-#else
-            return 1;
-#endif
     }
     return 0;
 }
@@ -133,7 +126,6 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         case TMMusicSectionNowPlaying: return TIOText(@"music.nowPlaying");
         case TMMusicSectionGlasses: return TIOText(@"music.glasses");
         case TMMusicSectionSpotify: return TIOText(@"music.spotify");
-        case TMMusicSectionDeveloper: return TIOText(@"hub.section.developer");
     }
     return nil;
 }
@@ -299,22 +291,6 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
     }
-    if (kind == TMMusicSectionDeveloper && r == 0) {
-        UITableViewCell *cell = [self basicCell:@"redirect"];
-        cell.textLabel.text = TIOText(@"music.redirect");
-        cell.detailTextLabel.text = TMSpotifyAuth.shared.redirect ?: TMSpotifyDefaultRedirect;
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        return cell;
-    }
-#if TIO_DISPLAY_DIAGNOSTICS
-    if (kind == TMMusicSectionDeveloper && r == 1) {
-        UITableViewCell *cell = [self basicCell:@"callback-diagnostics"];
-        cell.textLabel.text = TIOText(@"music.callback.copy");
-        cell.detailTextLabel.text = TMSpotifyAuth.shared.callbackDiagnostics.length ? TMSpotifyAuth.shared.callbackDiagnostics : TIOText(@"music.callback.none");
-        cell.detailTextLabel.numberOfLines = 0;
-        return cell;
-    }
-#endif
     return [self basicCell:@"empty"];
 }
 
@@ -399,16 +375,6 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     });
 }
 
-- (void)chooseRedirect {
-    NSArray *options=@[TIOText(@"common.ui.music.redirect.custom"),TIOText(@"common.ui.music.redirect.loopback")];NSInteger selected=[TMSpotifyAuth.shared.redirect isEqual:TMSpotifyLoopbackRedirect]?1:0;TIOChoose(self,TIOText(@"common.ui.music.redirect.title"),nil,options,selected,nil,^(NSInteger index){if(index==0){
-        TMSpotifyAuth.shared.redirect = TMSpotifyDefaultRedirect;
-        [self syncStructureAndReload];
-    }else if(index==1){
-        TMSpotifyAuth.shared.redirect = TMSpotifyLoopbackRedirect;
-        [self syncStructureAndReload];
-    }});
-}
-
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     NSInteger s = indexPath.section, r = indexPath.row;
@@ -433,20 +399,88 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         if (r == 2) [self confirmSignOut];
         return;
     }
-    if (kind == TMMusicSectionDeveloper) {
-        if (r == 0) [self chooseRedirect];
-#if TIO_DISPLAY_DIAGNOSTICS
-        else if (r == 1 && TMSpotifyAuth.shared.callbackDiagnostics.length) {
-            UIPasteboard.generalPasteboard.string = TMSpotifyAuth.shared.callbackDiagnostics;
-        }
-#endif
-    }
 }
 
 @end
 
 UIViewController *TMMusicController(void) {
     return [[TMMusicPanel alloc] initWithStyle:UITableViewStyleInsetGrouped];
+}
+
+/* Developer › Spotify sign-in: the rows the Music page had under Developer, as they were. Redirect URI picks the app link
+ * or the local loopback; Copy callback log (builds with the display diagnostics) copies what the last sign-in callback
+ * brought back. */
+@interface TMMusicSignInPanel : UITableViewController
+@end
+
+@implementation TMMusicSignInPanel
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = TIOText(@"hub.row.spotifySignIn");
+    TIODesignStyleTable(self);
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 56;
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self.tableView reloadData];
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+#if TIO_DISPLAY_DIAGNOSTICS
+    return 2;
+#else
+    return 1;
+#endif
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    NSString *reuse = indexPath.row == 0 ? @"redirect" : @"callback-diagnostics";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:reuse];
+    cell.textLabel.textColor = TIODesignColor(TIODesignColorLabel);
+    cell.detailTextLabel.textColor = TIODesignColor(TIODesignColorLabelSecondary);
+    cell.backgroundColor = TIODesignColor(TIODesignColorBgRaised);
+    TIODesignStyleRow(cell);   /* text styles, wrapping and the standard row padding, the long callback log included */
+    if (indexPath.row == 0) {
+        cell.textLabel.text = TIOText(@"music.redirect");
+        cell.detailTextLabel.text = TMSpotifyAuth.shared.redirect ?: TMSpotifyDefaultRedirect;
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    } else {
+        cell.textLabel.text = TIOText(@"music.callback.copy");
+        cell.detailTextLabel.text = TMSpotifyAuth.shared.callbackDiagnostics.length ? TMSpotifyAuth.shared.callbackDiagnostics : TIOText(@"music.callback.none");
+        cell.detailTextLabel.numberOfLines = 0;
+        cell.accessoryType = UITableViewCellAccessoryNone;
+    }
+    cell.accessibilityIdentifier = [@"spotify-" stringByAppendingString:reuse];
+    return cell;
+}
+
+- (void)chooseRedirect {
+    NSArray *options=@[TIOText(@"common.ui.music.redirect.custom"),TIOText(@"common.ui.music.redirect.loopback")];NSInteger selected=[TMSpotifyAuth.shared.redirect isEqual:TMSpotifyLoopbackRedirect]?1:0;TIOChoose(self,TIOText(@"common.ui.music.redirect.title"),nil,options,selected,nil,^(NSInteger index){if(index==0){
+        TMSpotifyAuth.shared.redirect = TMSpotifyDefaultRedirect;
+        [self.tableView reloadData];
+    }else if(index==1){
+        TMSpotifyAuth.shared.redirect = TMSpotifyLoopbackRedirect;
+        [self.tableView reloadData];
+    }});
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.row == 0) [self chooseRedirect];
+#if TIO_DISPLAY_DIAGNOSTICS
+    else if (indexPath.row == 1 && TMSpotifyAuth.shared.callbackDiagnostics.length) {
+        UIPasteboard.generalPasteboard.string = TMSpotifyAuth.shared.callbackDiagnostics;
+    }
+#endif
+}
+
+@end
+
+UIViewController *TMMusicSignInController(void) {
+    return [[TMMusicSignInPanel alloc] initWithStyle:UITableViewStyleInsetGrouped];
 }
 
 #if TIO_UI_PREVIEW

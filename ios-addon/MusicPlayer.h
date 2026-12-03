@@ -1,5 +1,7 @@
 #import <UIKit/UIKit.h>
 FOUNDATION_EXPORT UIViewController *TMMusicController(void);
+/* Developer › Spotify sign-in: the redirect address and the callback log, out of the Music page. */
+FOUNDATION_EXPORT UIViewController *TMMusicSignInController(void);
 FOUNDATION_EXPORT BOOL TMMusicConsume(NSDictionary *);
 FOUNDATION_EXPORT BOOL TMMusicPauseForOTA(void);
 // The shared BLE file link: one native file in flight across music and navigation.

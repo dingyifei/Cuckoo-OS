@@ -63,9 +63,13 @@ HUB_PAGES={
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
- 'developer':[('Logs','日志',['glassesLog','sensorLog']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
+ 'developer':[('Logs','日志',['glassesLog','sensorLog','spotifySignIn']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
               ('Labs','实验室',['batteryLab','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
+# settings-unset: Settings with Custom model chosen and no endpoint (preview/Main.m), so Answer with says nothing answers.
+HUB_PAGES['settings-unset']=HUB_PAGES['settings']
+# settings-nokey: Custom model chosen with an endpoint and a model but no key, which TIORequest refuses the same way.
+HUB_PAGES['settings-nokey']=HUB_PAGES['settings']
 HUB_TILES=['navigation','camera','focus','music','localTranslation','recordings']
 HUB_SWITCHES={'tts','pauseMusic','capture','tray','testReplies'}
 # Home's strips and tray badge for the preview's trip: Coit Tower, 11 minutes left; the focus timer has no End.
@@ -74,12 +78,16 @@ HUB_RUNNING={'en':{'trip':'Navigating to Coit Tower','end':'End','running':'Runn
              'zh-Hans':{'trip':'正在导航前往Coit Tower','end':'结束','running':'运行中','focus':'专注计时','captions':'实时字幕',
                         'badge':'11 分钟','turbo':'TurboIO，正在导航，剩余 11 分钟'}}
 HUB_ACTIONS={'ttsTest','archive'}
-# Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory. With no
-# glasses the charge limit cannot be chosen (the Battery page's guard), so its row is greyed with why.
-HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version','chargeLimit':'Not connected'},
-            'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用','chargeLimit':'未连接'}}
+# Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory, the
+# RayNeo assistant answering. With no glasses the charge limit cannot be chosen (the Battery page's guard), so its row is
+# greyed with why.
+HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version','chargeLimit':'Not connected','mode':'RayNeo assistant'},
+            'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用','chargeLimit':'未连接','mode':'RayNeo 助手'}}
+# Values a screen's own state changes: Answer with names what answers, and with Custom model chosen but no endpoint nothing does.
+HUB_SCREEN_VALUES={'settings-unset':{'en':{'mode':'No answer'},'zh-Hans':{'mode':'无法回答'}}}
+HUB_SCREEN_VALUES['settings-nokey']=HUB_SCREEN_VALUES['settings-unset']
 HUB_UNAVAILABLE=('exit','chargeLimit')
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+KIT_SCREENS[1:]+('glasses','settings','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings')
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','push-spotifySignIn','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
 # Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
 # a refused layout, a layout read that could not be sent, and the wheel step fixtures.
@@ -542,10 +550,21 @@ def check_kit(screen,report,lang,stem,size):
 # one footer in English and Chinese or None). Language is the same page from Settings and from Glasses.
 SPEEDS=['0.9×','1.0×','1.2×','1.35×','1.5×']
 LANGUAGE_PAGE=('Language','语言',['Automatic','English','Chinese'],['自动','English','中文'],0,set(),False,('The glasses use the same language.','眼镜也使用同一语言。'))
+# push-mode-unset: Custom model chosen with no endpoint. The checkmark is on what answers, so with nothing answering no option
+# has it, Custom model keeps its reason, and the footer says what a question gets instead.
 CHOICE_PAGES={'push-mode':('Answer with','回答方式',['RayNeo assistant','Custom model'],['RayNeo 助手','自有模型'],0,{1},False,None),
+              'push-mode-unset':('Answer with','回答方式',['RayNeo assistant','Custom model'],['RayNeo 助手','自有模型'],-1,{1},False,
+                                 ('Nothing can answer now, so questions get an error reply.','现在没有可用的回答方式，提问只会收到错误提示。')),
               'push-ttsSpeed':('Voice speed','朗读速度',SPEEDS,SPEEDS,2,set(),True,None),
               'push-language':LANGUAGE_PAGE,'push-glassesLanguage':LANGUAGE_PAGE}
+# push-mode-nokey: Custom model chosen with an endpoint and a model but no key. A turn stops before sending, as with no
+# endpoint, so nothing is checked and Custom model is greyed with the missing key as its reason.
+CHOICE_PAGES['push-mode-nokey']=CHOICE_PAGES['push-mode-unset']
 CHOICE_SAMPLE={'en':'Play sample','zh-Hans':'试听'}
+# screen -> (the option that cannot be chosen, the reason it shows in place of its description).
+CUSTOM_UNSET=(1,{'en':'Set an endpoint in Custom model first.','zh-Hans':'请先在“自有模型”中设置接口地址。'})
+CHOICE_REASONS={'push-mode':CUSTOM_UNSET,'push-mode-unset':CUSTOM_UNSET,
+                'push-mode-nokey':(1,{'en':'Save an API key in Custom model first.','zh-Hans':'请先在“自有模型”中保存 API 密钥。'})}
 def check_choice(screen,report,lang,stem):
     """A Settings choice: one row per option with its one-line description, the checkmark on the current option alone, an
     option that cannot be chosen greyed with its reason; no test responder and no old name in Answer with; Play sample as a
@@ -564,6 +583,8 @@ def check_choice(screen,report,lang,stem):
     assert not re.search(r'\b(hub|kit)\.[a-zA-Z]',text),'untranslated key'+tag
     assert (han(text) if zh else not han(text)),'page language'+tag
     assert not re.search(r'Random|随机|Test replies|测试回复|Response model|回答模型|app default|官方默认',text),'the test responder or an old name'+tag
+    reason=CHOICE_REASONS.get(screen)
+    if reason:assert choices[reason[0]]['status']==reason[1][lang],'the option that cannot work says why'+tag+': '+choices[reason[0]]['status']
     action=[r for r in rows if r['id']=='kit-choice-action']
     if sample:assert len(action)==1 and action[0]['axButton']==1 and action[0]['axLabel']==CHOICE_SAMPLE[lang] and action[0]['accessory']==0 and not action[0]['axValue'],'Play sample'+tag
     else:assert not action and len(report['sections'])==1,'no command on the page'+tag
@@ -571,19 +592,22 @@ def check_choice(screen,report,lang,stem):
     assert footers==([footer[1] if zh else footer[0]] if footer else []),'footer'+tag+': '+str(footers)
 # The form pages that Settings rows open (Addon.m on TIOKitFormController), with nothing saved and with the preview's saved
 # settings (push-<key>-saved: Addon.m TIOPreviewUseSavedSettings). screen -> (row key, saved). Per page: English and Chinese
-# title, group titles, row ids in order and the footers the table reports (Custom model's sits over its Test button).
+# title, group titles, row ids in order and the footer each group shows: the table's, or for a group with a button the
+# sentence over that button (kit-form-footer-<group>), as Custom model's Keychain line is.
 FORM_PAGES={'push-api':('api',False),'push-api-saved':('api',True),'push-search':('search',False),'push-search-saved':('search',True),
             'push-aboutMe':('aboutMe',False),'push-aboutMe-saved':('aboutMe',True)}
 FORM_LAYOUT={'api':('Custom model','自有模型',[('Connection','连接'),('Use','使用'),('','')],
-                    ['kit-form-endpoint','kit-form-model','kit-form-key','kit-form-switch-1-0','kit-form-switch-1-1','kit-form-destructive-2'],['','','']),
+                    ['kit-form-endpoint','kit-form-model','kit-form-key','kit-form-switch-1-0','kit-form-switch-1-1','kit-form-destructive-2'],['keychain','','']),
              'search':('Web search','联网搜索',[('Connection','连接'),('Use','使用'),('','')],['kit-form-key','kit-form-switch-1-0','kit-form-destructive-2'],['','sensitive','']),
              'aboutMe':('About me','关于我',[('',''),('','')],['kit-form-aboutMe','kit-form-destructive-1'],['model',''])}
 FORM_WORDS={'en':{'secret':'Saved · tap to replace','paste':'Paste the key','save':'Save','api':'Test connection','search':'Test search',
                   'answer':'Answer with this model','thinking':'Deep thinking','unset':'Needs a saved endpoint','nokey':'Needs a key',
-                  'sensitive':'Search terms go to TinyFish, so it is not for sensitive searches.','model':'Stays on this phone and is sent with each request to your model.'},
+                  'sensitive':'Search terms go to TinyFish, so it is not for sensitive searches.','model':'Stays on this phone and is sent with each request to your model.',
+                  'keychain':'The key stays in this phone’s Keychain, and a new endpoint needs a new key.'},
             'zh-Hans':{'secret':'已保存 · 轻点可替换','paste':'粘贴密钥','save':'保存','api':'测试连接','search':'测试搜索',
                        'answer':'用此模型回答','thinking':'深度思考','unset':'需要先保存接口地址','nokey':'需要密钥',
-                       'sensitive':'检索词会发送给 TinyFish，因此不适合敏感搜索。','model':'只保存在这台手机上，并随每次请求发送给你的模型。'}}
+                       'sensitive':'检索词会发送给 TinyFish，因此不适合敏感搜索。','model':'只保存在这台手机上，并随每次请求发送给你的模型。',
+                       'keychain':'密钥只保存在这台手机的钥匙串中，更换接口地址需要新的密钥。'}}
 def check_form(screen,report,lang,stem,size):
     """A typed setting: labelled fields that show what is saved but never a saved key, Save off until something changes,
     a switch greyed with its reason while it cannot work, the red button at the bottom greyed while nothing is saved, and
@@ -594,8 +618,14 @@ def check_form(screen,report,lang,stem,size):
     sections=report['sections'];rows={r['id']:r for s in sections for r in s['rows']}
     assert [s['title'] for s in sections]==[g[1] if zh else g[0] for g in groups],'group titles'+tag+': '+str([s['title'] for s in sections])
     assert [r['id'] for s in sections for r in s['rows']]==ids,'rows'+tag+': '+str([r['id'] for s in sections for r in s['rows']])
-    assert [s['footer'] for s in sections]==[w[f] if f else '' for f in footers],'footers'+tag+': '+str([s['footer'] for s in sections])
     facts={};[facts.setdefault(f['id'],f) for f in report['kit']]
+    # A group with a button (Test connection, Test search) shows its footer over the button, where the table does not report it.
+    for i,(s,f) in enumerate(zip(sections,footers)):
+        over=facts.get('kit-form-footer-%d'%i)
+        # At accessibility sizes that footer is below the fold of Custom model and Web search, so the table has not built it.
+        if over is None and i==0 and page in ('api','search') and size==AX_SIZE:continue
+        shown=s['footer'] or (over['text'] if over and not over['hidden'] else '')
+        assert shown==(w[f] if f else '') and not (s['footer'] and over),'footer of group %d'%i+tag+': '+shown
     assert facts['kit-form-save']['label']==w['save'] and facts['kit-form-save']['enabled'] is False,'Save is off until something changes'+tag
     destructive=rows[ids[-1]];assert destructive['axButton']==1 and destructive['axDimmed']==(0 if saved else 1),'the red button is greyed while nothing is saved'+tag
     def field(key):return facts.get('kit-field-'+key) if size==AX_SIZE else facts['kit-field-'+key]
@@ -652,7 +682,7 @@ def check_hub(screen,report,lang,stem,size):
         elif key in HUB_ACTIONS:assert r['accessory']==0 and r['axButton']==1 and not r['axValue'],'command row'+tag+': '+r['id']
         elif key in HUB_UNAVAILABLE:assert r['enabled'] is False and r['axDimmed']==1 and r['axValue']==HUB_VALUES[lang][key],'unavailable row says why'+tag+': '+r['id']+' '+r['axValue']
         else:assert r['accessory']==1 and r['axButton']==1 and r['switchOn'] is None,'value row'+tag+': '+r['id']
-        want=HUB_VALUES[lang].get(key)
+        want=HUB_SCREEN_VALUES.get(screen,{}).get(lang,{}).get(key) or HUB_VALUES[lang].get(key)
         if want and key not in HUB_UNAVAILABLE:assert r['axValue']==want,'value'+tag+': '+r['id']+' '+r['axValue']
     facts={};[facts.setdefault(f['id'],f) for f in report['kit']]
     home=screen in ('hub','hub-running')
@@ -866,14 +896,25 @@ def check_tiles(screen,report,lang,stem):
     assert not any(r['movable'] for r in custom) and custom[-1]['switchOn'] is None and custom[-1]['accessory']==3,'the built-in order, not editable'+tag
 # Music (MusicUI.m): Screen timeout is a value row (music); its choice page (music-timeout); the question a new Client ID asks while signed in
 # (music-clientid, TMMusicPreviewController).
-MUSIC_SCREENS=('music','music-timeout','music-clientid')
-MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min'],'change':'Change the Client ID?'},
-             'zh-Hans':{'timeout':'熄屏时间','choices':['常亮','30 秒','1 分钟'],'change':'更换 Client ID？'}}
+# The redirect address and the callback log left the Music page for Developer › Spotify sign-in (push-spotifySignIn,
+# TMMusicSignInController): the same two rows, the callback log empty in the preview.
+MUSIC_SCREENS=('music','music-timeout','music-clientid','push-spotifySignIn')
+MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min'],'change':'Change the Client ID?','developer':'Developer',
+                   'signIn':'Spotify sign-in','moved':['Redirect URI','Copy callback log'],'noCallback':'No callback received this session'},
+             'zh-Hans':{'timeout':'熄屏时间','choices':['常亮','30 秒','1 分钟'],'change':'更换 Client ID？','developer':'开发者',
+                        'signIn':'Spotify 登录','moved':['Redirect URI','复制回调日志'],'noCallback':'本次会话尚未收到回调'}}
 def check_music(screen,report,lang,stem):
     tag=' in '+str(stem);w=MUSIC_WORDS[lang];rows=[r for s in report['sections'] for r in s['rows']]
-    if screen=='music':
+    if screen=='push-spotifySignIn':
+        assert report['controllerClass']=='TMMusicSignInPanel' and report['screen']==w['signIn'],'not Spotify sign-in'+tag+': '+report['controllerClass']
+        assert [r['id'] for r in rows]==['spotify-redirect','spotify-callback-diagnostics'] and [r['title'] for r in rows]==w['moved'],'its two rows'+tag+': '+str([r['title'] for r in rows])
+        redirect,log=rows
+        assert '://' in redirect['status'] and redirect['accessory']==1 and redirect['enabled'],'Redirect URI shows the address and opens its choice'+tag+': '+redirect['status']
+        assert log['status']==w['noCallback'] and log['accessory']==0,'the callback log, empty in the preview'+tag+': '+log['status']
+    elif screen=='music':
         timeout=[r for r in rows if r['id']=='music-timeout'];assert len(timeout)==1,'one Screen timeout row'+tag
         t=timeout[0];assert t['axLabel']==w['timeout'] and t['axValue'] in w['choices'] and t['accessory']==1 and t['axButton']==1 and t['speedStep'] is None,'Screen timeout is a value row, no segments'+tag+': '+str(t)
+        assert w['developer'] not in [s['title'] for s in report['sections']] and not set(w['moved'])&{r['title'] for r in rows},'no developer rows on the Music page'+tag
     elif screen=='music-timeout':
         assert report['controllerClass']=='TIOKitChoiceController' and report['screen']==w['timeout'],'the Screen timeout choice page'+tag
         assert [r['axLabel'] for r in rows]==w['choices'] and [r['axSelected'] for r in rows].count(1)==1,'three choices, one chosen'+tag

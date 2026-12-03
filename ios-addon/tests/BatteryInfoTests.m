@@ -308,6 +308,9 @@ static void Strings(void){
  NSString *format=TIOText(@"battery.value.capacity"),*cap=[NSString stringWithFormat:format,@"118.5",@"99"];assert([cap containsString:@"118.5"]&&[cap containsString:@"99%"]);
  NSString *confirmFormat=TIOText(@"battery.hold.confirm.message"),*confirm=[NSString stringWithFormat:confirmFormat,TIOText(@"battery.row.hold10s")];
  assert([confirm containsString:@"10"]&&[confirm containsString:@"70%"]&&![confirm containsString:@"%%"]);
+ // Both languages give the same range with its two percent signs (one escaped %% each), so the strings tool's format check passes.
+ for(NSString *lang in @[@"en",@"zh"]){NSString *langFormat=TIOTextForLanguage(@"battery.hold.confirm.message",lang),*text=[NSString stringWithFormat:langFormat,@"x"];
+  assert([text containsString:@"40%"]&&[text containsString:@"70%"]&&![text containsString:@"%%"]&&[langFormat componentsSeparatedByString:@"%%"].count==3);}
  for(unsigned i=0;i<=TBH_END_LAST;i++){NSString *k=[NSString stringWithFormat:@"battery.hold.reason.%u",i];assert(![TIOText(k) isEqual:k]);}
  /* C30: every reason a side gives, and the limit texts with their arguments. */
  for(unsigned i=0;i<=TBL_WHY_LAST;i++){NSString *k=[NSString stringWithFormat:@"battery.limit.why.%u",i];assert(![TIOText(k) isEqual:k]);}

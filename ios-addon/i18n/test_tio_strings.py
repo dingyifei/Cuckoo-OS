@@ -287,6 +287,27 @@ class ToolTests(unittest.TestCase):
 
 
 
+class CommittedStringsTests(unittest.TestCase):
+    """The repository's own strings.jsonl and glossary.json, not a fixture."""
+    def setUp(self):
+        self.root=Path(t.__file__).resolve().parent.parent
+        self.rows=t.Tool(self.root).load_rows()
+
+    def test_every_row_passes_the_translation_rules(self):
+        # What `tio_strings.py check` reports for a row: Chinese in the English text, or format specifiers that differ
+        # between the languages, %% included (battery.hold.confirm.message once had one %% in English and two in Chinese).
+        self.assertEqual([e for row in self.rows.values() for e in t.Tool.validate_translation(row)],[])
+
+    def test_glossary_term_by_place(self):
+        # 我的应用 is "My apps" on the phone (the page and its tab) and "My Apps" on the glasses (the tile), as the strings say.
+        glossary=json.loads((self.root/'i18n/glossary.json').read_text(encoding='utf-8'))
+        places=glossary['termsByPlace']['我的应用']
+        self.assertEqual(places,{'phone':self.rows['hub.row.developerApps']['en'],'glasses':self.rows['tmg4.tile.11']['en']})
+        self.assertEqual(places,{'phone':self.rows['我的应用']['en'],'glasses':'My Apps'})
+        self.assertEqual({self.rows[k]['zh'] for k in ('hub.row.developerApps','tmg4.tile.11')},{'我的应用'})
+        for term in glossary['termsByPlace']:self.assertNotIn(term,glossary['terms'])
+
+
 class PostfixKeepTests(unittest.TestCase):
     def marker(self,source):
         return [g.marker for g in t.literal_groups(source)]

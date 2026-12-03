@@ -63,6 +63,39 @@ NSURL *TIOValidateEndpoint(NSString *input) {
     if (![c.path hasSuffix:@"/chat/completions"]) return nil;
     return c.URL;
 }
+// The same tests as TIOValidateEndpoint, one at a time, so the page can say which one failed (Tests.m checks that the two agree).
+NSString *TIOEndpointProblem(NSString *input) {
+    if (![input isKindOfClass:NSString.class]) return @"invalid";
+    NSURLComponents *c = [NSURLComponents componentsWithString:[input stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]];
+    if (!c) return @"invalid";
+    if (![c.scheme.lowercaseString isEqual:@"https"]) return @"scheme";
+    if (!c.host.length) return @"host";
+    if (c.user || c.password) return @"login";
+    if (c.query) return @"query";
+    if (c.fragment) return @"fragment";
+    if (![c.path hasSuffix:@"/chat/completions"]) return @"path";
+    return nil;
+}
+NSInteger TIOAnswerModeInEffect(NSInteger mode, BOOL customReady, BOOL appleAvailable, BOOL appleFallback) {
+    if (mode == 0 || mode == 1) return mode;
+    if (mode == 3) return appleAvailable ? 3 : -1;
+    // Custom model (and any other stored value, which TIORequest sends to the endpoint the same way): the endpoint answers;
+    // when it is not set up only a Custom model turn falls back to Apple on-device (TIOAppleShouldFallback).
+    if (customReady) return 2;
+    return mode == 2 && appleFallback && appleAvailable ? 3 : -1;
+}
+NSInteger TIOAnswerModeAfterTestReplies(NSInteger before, BOOL customReady, BOOL appleAvailable, BOOL appleFallback) {
+    return before != 1 && TIOAnswerModeInEffect(before, customReady, appleAvailable, appleFallback) == before ? before : 0;
+}
+NSString *TIOCustomModelProblem(NSString *endpoint, NSString *model, NSString *key) {
+    if (!TIOValidateEndpoint(endpoint ?: @"") || !TIOChatRequest(model ?: @"", @"?")) return @"unset";
+    return key.length ? nil : @"noKey";
+}
+NSString *TIOSearchTestResult(NSString *error, NSUInteger searches, NSTimeInterval seconds) {
+    NSString *ok = TIOText(@"hub.search.test.ok"), *count = TIOText(@"hub.search.test.count");
+    NSString *outcome = error ?: searches ? [NSString stringWithFormat:ok, seconds] : TIOText(@"hub.search.test.none");
+    return [NSString stringWithFormat:@"%@ · %@", outcome, [NSString stringWithFormat:count, (unsigned long)searches]];
+}
 
 NSString *TIOScriptLanguage(NSString *text, NSString *fallback) {
     NSUInteger han=0,words=0;BOOL inLatin=NO;

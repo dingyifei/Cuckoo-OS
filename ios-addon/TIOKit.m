@@ -881,6 +881,7 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
  if(!(self=[super initWithReuseIdentifier:nil]))return nil;
  _item=item;
  UILabel *text=KitLabel(TIODesignFont(TIODesignTextStyleFootnote),TIODesignColorLabelSecondary);text.text=footer;text.hidden=!footer.length;
+ text.accessibilityIdentifier=[NSString stringWithFormat:@"kit-form-footer-%ld",(long)index];   /* the preview report reads the group's footer here */
  _button=[UIButton buttonWithType:UIButtonTypeSystem];[_button setTitle:item.title forState:UIControlStateNormal];
  _button.translatesAutoresizingMaskIntoConstraints=NO;TIODesignStyleButton(_button,TIODesignButtonSecondary);
  _button.accessibilityIdentifier=[NSString stringWithFormat:@"kit-form-action-%ld",(long)index];_button.accessibilityLabel=item.title;

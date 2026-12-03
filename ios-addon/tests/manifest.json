@@ -386,6 +386,11 @@
       "group": "knowledge-agents",
       "note": "Host test of the Knowledge page's Agent list: all five agents listed, only Codex (the one with an executor) can be chosen, the others greyed with the reason, an earlier build's pick stays marked, and a refused pick stores nothing."
     },
+    "tests/KnowledgeImportTests.m": {
+      "status": "run",
+      "group": "knowledge-import",
+      "note": "Host test of the knowledge connection import: a file that was read is deleted when its connection is refused too, so its token never stays in Documents; a file over 8 KB or a folder is not read and stays."
+    },
     "tests/DownloadOnlySafetyTests.m": {
       "status": "run",
       "group": "download-only-safety",

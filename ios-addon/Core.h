@@ -2,6 +2,22 @@
 
 NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT NSURL * _Nullable TIOValidateEndpoint(NSString *input);
+// Why TIOValidateEndpoint refuses an address: invalid (not a URL), scheme, host, login (user or password), query, fragment
+// or path; nil exactly when it accepts it. The Custom model page names that rule under the field.
+FOUNDATION_EXPORT NSString * _Nullable TIOEndpointProblem(NSString *input);
+// What answers a voice turn the addon takes over, by the stored Answer with choice (0 RayNeo assistant, 1 test replies,
+// 2 Custom model, 3 Apple on-device), as TIORequest runs it: the choice itself; Apple on-device for a Custom model turn
+// that is not set up (TIOCustomModelProblem) when the Apple fallback is on and the model is available; or -1 when the turn
+// gets only an error reply (Custom model not set up otherwise, Apple on-device while the model is not available).
+FOUNDATION_EXPORT NSInteger TIOAnswerModeInEffect(NSInteger mode, BOOL customReady, BOOL appleAvailable, BOOL appleFallback);
+// Test replies turned off: the choice it replaced when that choice still answers by itself, else the RayNeo assistant (0).
+FOUNDATION_EXPORT NSInteger TIOAnswerModeAfterTestReplies(NSInteger before, BOOL customReady, BOOL appleAvailable, BOOL appleFallback);
+// Why a Custom model turn would stop before sending, by TIORequest's own test (a valid endpoint, a model name it can send,
+// a key stored for that endpoint): @"unset" for the endpoint or model, @"noKey" for the key, nil when it can send.
+FOUNDATION_EXPORT NSString * _Nullable TIOCustomModelProblem(NSString *endpoint, NSString *model, NSString *key);
+// The line under Test search: how the test ended (the error, a reply with or without a web search) and, as the Developer
+// test it replaced did, how many search requests the model made.
+FOUNDATION_EXPORT NSString *TIOSearchTestResult(NSString * _Nullable error, NSUInteger searches, NSTimeInterval seconds);
 FOUNDATION_EXPORT NSDictionary * _Nullable TIOChatRequest(NSString *model, NSString *question);
 FOUNDATION_EXPORT NSString *TIOSystemPrompt(NSString *model);
 FOUNDATION_EXPORT NSString *TIOScriptLanguage(NSString * _Nullable text, NSString * _Nullable fallback);

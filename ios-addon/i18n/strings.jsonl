@@ -45,7 +45,7 @@
 {"key":"battery.header.raw","en":"Raw values","zh":"原始数值"}
 {"key":"battery.header.right","en":"Right","zh":"右侧"}
 {"key":"battery.hold.blocked","en":"The glasses refused: a hold is already running, the 10-minute total is used up (take the glasses off the charger for at least 2 s to reset it), or they are not paired and connected.","zh":"眼镜拒绝了请求：已有暂停在进行、10 分钟总额已用完（让眼镜离开充电器至少 2 秒可重置），或未配对连接。"}
-{"key":"battery.hold.confirm.message","en":"%@. Use the charging clip, not the case, with the battery at 40 to 70%%. The hold ends by itself.","zh":"%@。请使用充电夹，不要用充电盒，电量保持在 40%% 到 70%%。暂停会自行结束。"}
+{"key":"battery.hold.confirm.message","en":"%@. Use the charging clip, not the case, with the battery at 40%% to 70%%. The hold ends by itself.","zh":"%@。请使用充电夹，不要用充电盒，电量保持在 40%% 到 70%%。暂停会自行结束。"}
 {"key":"battery.hold.confirm.ok","en":"Hold","zh":"暂停"}
 {"key":"battery.hold.confirm.title","en":"Hold charging?","zh":"暂停充电？"}
 {"key":"battery.hold.failed","en":"The glasses did not answer the hold request.","zh":"眼镜没有回应暂停请求。"}
@@ -500,7 +500,7 @@
 {"key":"knowledge.agent.notConnected","en":"Not connected","zh":"未接入"}
 {"key":"knowledge.agent.value.notConnected","en":"%@ · Not connected","zh":"%@ · 未接入"}
 {"key":"knowledge.footer.token","en":"The token is stored only in this phone's Keychain.","zh":"令牌只存在本机钥匙串中。"}
-{"key":"common.ui.localTranslation.unavailable.message","en":"Requires iOS 26 or later and the complete LOCAL-TRANSLATION-PHONE-01 private package. Existing voice and captions were not taken over.","zh":"需要 iOS 26 及以上、完整的 LOCAL-TRANSLATION-PHONE-01 私用包。原有语音与字幕没有被接管。"}
+{"key":"common.ui.localTranslation.unavailable.message","en":"Requires iOS 26 or later and the complete private captions package. Existing voice and captions were not taken over.","zh":"需要 iOS 26 及以上、完整的私用字幕包。原有语音与字幕没有被接管。"}
 {"key":"common.ui.localTranslation.unavailable.title","en":"Live captions unavailable","zh":"实时字幕不可用"}
 {"key":"common.ui.music.redirect.custom","en":"App link (recommended)","zh":"应用回调（推荐）"}
 {"key":"common.ui.music.redirect.loopback","en":"Local loopback (if Spotify rejects the app link)","zh":"本机回环（Spotify 拒绝应用回调时使用）"}
@@ -554,7 +554,13 @@
 {"key":"hub.api.answer","en":"Answer with this model","zh":"用此模型回答"}
 {"key":"hub.api.answer.unset","en":"Needs a saved endpoint","zh":"需要先保存接口地址"}
 {"key":"hub.api.endpoint","en":"Endpoint","zh":"接口地址"}
-{"key":"hub.api.endpoint.error","en":"Use https:// and end with /chat/completions.","zh":"需以 https:// 开头、以 /chat/completions 结尾。"}
+{"key":"hub.api.endpoint.error.fragment","en":"Remove # and what follows it from the address.","zh":"请删去地址中 # 及其后的部分。"}
+{"key":"hub.api.endpoint.error.host","en":"Add the server name after https://.","zh":"请在 https:// 后填写服务器地址。"}
+{"key":"hub.api.endpoint.error.invalid","en":"This is not a valid web address.","zh":"这不是有效的网址。"}
+{"key":"hub.api.endpoint.error.login","en":"Leave the user name and password out of the address.","zh":"地址中不能包含用户名和密码。"}
+{"key":"hub.api.endpoint.error.path","en":"The address must end with /chat/completions.","zh":"地址需以 /chat/completions 结尾。"}
+{"key":"hub.api.endpoint.error.query","en":"Remove ? and what follows it from the address.","zh":"请删去地址中 ? 及其后的部分。"}
+{"key":"hub.api.endpoint.error.scheme","en":"The address must start with https://.","zh":"地址需以 https:// 开头。"}
 {"key":"hub.api.footer","en":"The key stays in this phone’s Keychain, and a new endpoint needs a new key.","zh":"密钥只保存在这台手机的钥匙串中，更换接口地址需要新的密钥。"}
 {"key":"hub.api.model","en":"Model","zh":"模型"}
 {"key":"hub.api.model.error","en":"Enter a model name of up to 160 characters.","zh":"请填写模型名称，最多 160 个字符。"}
@@ -610,6 +616,8 @@
 {"key":"hub.mode.apple.detail","en":"Answers on this iPhone, also offline.","zh":"在这台 iPhone 上回答，离线也可用。"}
 {"key":"hub.mode.custom.detail","en":"Questions go to your endpoint.","zh":"问题会发到你的接口地址。"}
 {"key":"hub.mode.custom.unset","en":"Set an endpoint in Custom model first.","zh":"请先在“自有模型”中设置接口地址。"}
+{"key":"hub.mode.custom.noKey","en":"Save an API key in Custom model first.","zh":"请先在“自有模型”中保存 API 密钥。"}
+{"key":"hub.mode.none.footer","en":"Nothing can answer now, so questions get an error reply.","zh":"现在没有可用的回答方式，提问只会收到错误提示。"}
 {"key":"hub.mode.official.detail","en":"The app answers as it does today.","zh":"由 App 照常回答。"}
 {"key":"hub.notice.takeover.message","en":"Turbo answers from your next ordinary question. Commands, such as adding a to-do, stay with the RayNeo app.","zh":"从你的下一个普通问题开始由 Turbo 回答。添加待办等指令仍由 RayNeo App 处理。"}
 {"key":"hub.notice.takeover.title","en":"Starts with the next question","zh":"从下一个问题开始"}
@@ -643,6 +651,7 @@
 {"key":"hub.row.recordings","en":"Recordings","zh":"录音"}
 {"key":"hub.row.search","en":"Web search","zh":"联网搜索"}
 {"key":"hub.row.sensorLog","en":"Sensor log","zh":"传感器日志"}
+{"key":"hub.row.spotifySignIn","en":"Spotify sign-in","zh":"Spotify 登录"}
 {"key":"hub.row.status","en":"Hook status","zh":"挂钩状态"}
 {"key":"hub.row.subtitleHUD","en":"Subtitle navigation","zh":"字幕导航"}
 {"key":"subtitleHUD.footer.leaveStops","en":"Leaving the app stops the test, even briefly for Control Center or a call.","zh":"离开 App 会停止测试，即使只是短暂打开控制中心或接听电话。"}
@@ -654,7 +663,6 @@
 {"key":"hub.row.pauseMusic","en":"Pause music","zh":"暂停音乐"}
 {"key":"hub.row.ttsSpeed","en":"Voice speed","zh":"朗读速度"}
 {"key":"hub.row.ttsTest","en":"Test voice","zh":"测试朗读"}
-{"key":"hub.section.developer","en":"Developer","zh":"开发者"}
 {"key":"hub.status.api.unset","en":"Not set","zh":"未设置"}
 {"key":"hub.status.exit.unavailable","en":"Not on this version","zh":"此版本不可用"}
 {"key":"hub.status.focus.idle","en":"%ld min","zh":"%ld 分钟"}
@@ -665,6 +673,7 @@
 {"key":"hub.status.language.zh","en":"Chinese","zh":"中文"}
 {"key":"hub.status.mode.apple","en":"Apple on-device","zh":"Apple 本机"}
 {"key":"hub.status.mode.custom","en":"Custom model","zh":"自有模型"}
+{"key":"hub.status.mode.none","en":"No answer","zh":"无法回答"}
 {"key":"hub.status.mode.official","en":"RayNeo assistant","zh":"RayNeo 助手"}
 {"key":"hub.status.mode.test","en":"Test replies","zh":"测试回复"}
 {"key":"hub.status.search.nokey","en":"Needs a key","zh":"需要密钥"}
@@ -2657,6 +2666,7 @@
 {"key":"hub.search.remove.message","en":"The key is deleted from this phone and web search turns off.","zh":"密钥将从这台手机删除，联网搜索随之关闭。"}
 {"key":"hub.search.remove.title","en":"Remove the search key?","zh":"移除搜索密钥？"}
 {"key":"hub.search.test","en":"Test search","zh":"测试搜索"}
+{"key":"hub.search.test.count","en":"Search requests: %lu","zh":"搜索请求：%lu 次"}
 {"key":"hub.search.test.none","en":"Replied without searching the web","zh":"已回复，但没有联网搜索"}
 {"key":"hub.search.test.off","en":"Save a key and turn on web search first","zh":"请先保存密钥并开启联网搜索"}
 {"key":"hub.search.test.ok","en":"Searched the web and replied in %.1f s","zh":"已联网搜索，%.1f 秒后回复"}
