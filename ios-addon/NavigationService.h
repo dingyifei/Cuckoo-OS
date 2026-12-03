@@ -99,6 +99,7 @@ NSString *TIONavTurnText(NSInteger icon);
 - (void)attachPage:(id<TIONavigationServiceDelegate>)page;
 - (void)pageWillAppear:(id<TIONavigationServiceDelegate>)page;
 - (void)pageClosed;
+- (void)checkPage;   // the page is held weakly: one that went away without -pageClosed is closed now (its -dealloc calls this; so does every tick)
 - (NSArray<NSString *> *)takePendingAlert;  // a title and message the trip logic left for the page, handed out once
 // Planning before a start.
 - (void)setDestination:(MKMapItem *)item name:(NSString *)name;
@@ -107,16 +108,18 @@ NSString *TIONavTurnText(NSInteger icon);
 - (void)planFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode;
 // The trip.
 - (void)startSimulated:(BOOL)simulated mode:(NSInteger)mode;
-- (void)endTrip;                     // the End button
+- (void)endTrip;                     // the End button; with no trip running both do nothing (no STOP to the glasses)
 - (void)endTripWithReason:(NSString *)reason;   // any other caller: a short word for why
 // Why the last trip ended, and when; kept until the next trip ends. end-button (-endTrip), the word an
 // -endTripWithReason: caller gave, arrived, or location-off. The trace's end line says the same.
 @property(nonatomic,readonly,copy) NSString *endReason;
 @property(nonatomic,readonly) NSDate *endedAt;
 - (TIONavigationSummary *)summary;
-// Automatic reconnect: when the app comes to the front, or the glasses come back while it is in front, a trip whose
-// glasses session is not running gets it restarted, at most three times per return (at once, then 3 s and 5 s after
-// the attempt before), never while the app is not active, the captions hold the glasses or a start would be refused.
+// Automatic reconnect: when the app comes to the front, or the glasses come back while it is in front, with a trip
+// running, a trip whose glasses session is not running gets it restarted, at most three times per return (at once, then
+// 3 s and 5 s after the attempt before), never while the app is not active, the captions hold the glasses or a start
+// would be refused, and never after the glasses answered that the session is gone (NO_SESSION or STALE: their page may
+// have been closed on purpose) until the user reconnects. A trip end closes the window.
 @property(nonatomic,readonly) NSUInteger reconnectAttempts;   // automatic attempts since the app last came to the front
 - (void)openAppleMapsAfterGlasses;   // after a live start: hand off to Apple Maps once the glasses session has had its try
 - (void)openAppleMaps;

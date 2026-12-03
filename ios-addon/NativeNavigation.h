@@ -27,5 +27,31 @@ extern const NSTimeInterval TNVAbandonFileSeconds;
 // A new session may replace this one: it is not active, and it is not busy, or it failed and its unresolved file has
 // passed TNVAbandonFileSeconds (NativeNavigation.m says why that is safe). busy keeps its meaning for the OTA gates.
 @property(nonatomic,readonly) BOOL replaceable,fileAbandoned;
+@property(nonatomic,readonly) BOOL failed;
+// The session failed on a reply from the glasses that its session is gone: NO_SESSION, STALE, or OK with the session not
+// active. Not set by a timeout, a link loss or a file failure. The navigation service does not reconnect by itself after it.
+@property(nonatomic,readonly) BOOL sessionGone;
 @property(nonatomic,readonly) NSDictionary *status;
+@end
+
+// TNVPauseForOTA (NativeNavigationUI.m), here so a host test reaches it. NativeNavigationUI.m holds one session at a
+// time. Before the 90 s bound a failed session with an unresolved file stayed busy, so it was never replaced and
+// TNVPauseForOTA said NO until that file got its result or Turbo restarted. Replacing it (TNVReplacingLeavesFile) now
+// drops the only object that would see that result, so the replacement is remembered (fileLeftBehind, for the life of
+// the process) and the answer stays NO until Turbo restarts: never YES where it was NO before.
+BOOL TNVReplacingLeavesFile(TNVSession *old);
+BOOL TNVPauseForOTARule(TNVSession *current,BOOL fileLeftBehind);
+
+// native-navigation-status.json, offered from TNVPump (20 times a second), TNVStart and TNVStop. It is for reading off
+// the phone; nothing in the repository reads it. Its content changes with every packet, and a full rewrite every second
+// (about 7200 for a two-hour trip) was steady disk load during a trip. It is written when its content other than the
+// timestamp changed and the last write is at least TNVStatusFileSeconds old, and at once when the session's phase
+// changes (a new session, active, failed) or after -mark (a start or a stop): about 720 writes for a two-hour trip,
+// plus one per start, stop or failure. The content is built at most once a second unless a write is due at once.
+extern const NSTimeInterval TNVStatusFileSeconds;
+@interface TNVStatusFile:NSObject
+- (instancetype)initWithClock:(NSTimeInterval(^)(void))clock write:(void(^)(NSData *json))write;
+- (void)mark;   // a start or a stop: the next -update: writes at once
+- (void)update:(NSDictionary *(^)(void))status phase:(NSString *)phase;   // status without its timestamp; the file adds it
+@property(nonatomic,readonly) NSUInteger writes;
 @end

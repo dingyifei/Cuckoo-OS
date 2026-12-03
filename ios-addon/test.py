@@ -424,6 +424,8 @@ test('navigation-service',['tests/NavigationServiceTests.m','NavigationService.m
 test('navigation-reconnect',['tests/NavigationReconnectTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
 # The navigation trace is appended, never rewritten: a two-hour trip writes a few MB, one trip's file is capped, every trip has an end line.
 test('navigation-trace',['tests/NavigationTraceTests.m','NavigationTrace.m'])
+# TNVPauseForOTA through the real NativeNavigationUI.m on a controlled clock: replacing a session whose file was never resolved keeps it NO until Turbo restarts.
+test('navigation-pause',['tests/NavigationPauseTests.m','NativeNavigationUI.m','NativeNavigation.m','TNVTransport.m','nav_runtime.c','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome'])
 test('tiles',['RoadTiles.m','tests/RoadTilesTests.m'])
 test('rate',['NativeNavigation.m','nav_runtime.c','tests/PoseRateTests.m'],extra=['-Dcalloc=TNVTestCalloc'])
 test('tmg5-navigation',['NativeNavigation.m','nav_runtime.c','NavigationGuidance.m','tests/TMG5NavigationTests.m'],extra=['-Dcalloc=TNVTestCalloc'])

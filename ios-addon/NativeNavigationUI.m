@@ -7,7 +7,9 @@
 #import "ExperimentalOTAFlash.h"
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
-static TNVSession *Session;static TNVTransport *Transport;static NSTimer *Timer;static NSString *Peer;static NSTimeInterval LastSave;
+static TNVSession *Session;static TNVTransport *Transport;static NSTimer *Timer;static NSString *Peer;
+static BOOL FileLeftBehind;   // a session with an unresolved file was replaced: TNVPauseForOTA stays NO until Turbo restarts (TNVPauseForOTARule)
+static TNVStatusFile *StatusFile;
 static NSString *Lifecycle;
 static NSString *StartNote;   // why the last TNVStart said no, shown as the status note until a session runs
 static NSMutableArray *LifecycleTrace;
@@ -43,16 +45,24 @@ NSDictionary *TNVStatus(void){
  NSMutableDictionary *d=[status mutableCopy];d[@"note"]=StartNote;return d;
 }
 BOOL TNVConsume(NSDictionary *e){if(Peer&&![Peer isEqual:TIOProtocolDevice()])[Session disconnect];BOOL used=[Session consume:e];CheckDrain();return used;}
-BOOL TNVPauseForOTA(void){return !Session.active&&!Session.busy;}
+BOOL TNVPauseForOTA(void){return TNVPauseForOTARule(Session,FileLeftBehind);}
 BOOL TNVFileInFlight(void){return Session.fileInFlight;}
+// native-navigation-status.json is for reading off the phone (nothing in Turbo reads it); TNVStatusFile paces it.
+static void SaveStatus(void){
+ if(!StatusFile)StatusFile=[[TNVStatusFile alloc]initWithClock:^{return NSProcessInfo.processInfo.systemUptime;} write:^(NSData *json){
+  NSString *root=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon"];
+  [NSFileManager.defaultManager createDirectoryAtPath:root withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];
+  NSString *file=[root stringByAppendingPathComponent:@"native-navigation-status.json"];[json writeToFile:file options:NSDataWritingAtomic error:nil];[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:file error:nil];
+ }];
+ NSString *phase=[NSString stringWithFormat:@"%p %d %d",(__bridge void *)Session,Session.active,Session.failed];
+ [StatusFile update:^NSDictionary *{
+  NSMutableDictionary *d=[TNVStatus() mutableCopy];d[@"build"]=@"TNR3-PHONE-01";d[@"lifecycle"]=Lifecycle?:@"none";d[@"physicalVerified"]=@NO;d[@"appState"]=@(UIApplication.sharedApplication.applicationState);
+  d[@"lifecycleTrace"]=[LifecycleTrace copy]?:@[];d[@"drainActive"]=@(DrainActive);d[@"drainResult"]=DrainResult?:@"none";d[@"fileLeftBehind"]=@(FileLeftBehind);return d;
+ } phase:phase];
+}
 void TNVPump(void){
  if(Peer&&![Peer isEqual:TIOProtocolDevice()])[Session disconnect];
- [Session setBackground:UIApplication.sharedApplication.applicationState==UIApplicationStateBackground];[Session pump];CheckDrain();NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;if(now-LastSave<1)return;LastSave=now;
- NSString *root=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon"];
- [NSFileManager.defaultManager createDirectoryAtPath:root withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];
- NSMutableDictionary *d=[TNVStatus() mutableCopy];d[@"build"]=@"TNR3-PHONE-01";d[@"lifecycle"]=Lifecycle?:@"none";d[@"physicalVerified"]=@NO;d[@"timestamp"]=@(NSDate.date.timeIntervalSince1970);d[@"appState"]=@(UIApplication.sharedApplication.applicationState);
- d[@"lifecycleTrace"]=[LifecycleTrace copy]?:@[];d[@"drainActive"]=@(DrainActive);d[@"drainResult"]=DrainResult?:@"none";
- NSString *file=[root stringByAppendingPathComponent:@"native-navigation-status.json"];[[NSJSONSerialization dataWithJSONObject:d options:NSJSONWritingSortedKeys error:nil] writeToFile:file options:NSDataWritingAtomic error:nil];[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:file error:nil];
+ [Session setBackground:UIApplication.sharedApplication.applicationState==UIApplicationStateBackground];[Session pump];CheckDrain();SaveStatus();
 }
 // What TNVStart would refuse before it touches anything: the music page, a session that cannot be replaced yet, a
 // firmware flash, no glasses. The navigation service asks this before an automatic reconnect, so it spends no attempt.
@@ -76,9 +86,12 @@ BOOL TNVStart(NSDictionary *frame){
   if(!plugin||![cls respondsToSelector:make]||![plugin respondsToSelector:handle])return NO;
   @try{id call=((id(*)(id,SEL,id,id))objc_msgSend)(cls,make,method,args);((void(*)(id,SEL,id,id))objc_msgSend)(plugin,handle,call,[result copy]);return YES;}@catch(NSException *e){return NO;}
  }];TNVTransport *transport=Transport;
+ if(TNVReplacingLeavesFile(Session))FileLeftBehind=YES;   // the old session's file is no longer tracked: keep the flash gates closed
+ [StatusFile mark];
  Session=[[TNVSession alloc]initWithDevice:device session:(uint32_t)sid clock:^{return NSProcessInfo.processInfo.systemUptime;} sender:^(NSData *packet,NSString *task,TNVSubmitted done){[transport send:packet task:task submitted:done];} cleanup:^(NSString *task){[transport cleanup:task];}];
  Session.peerFileInFlight=^{return TMMusicFileInFlight();};Session.peerWaiting=^{return TMMusicFileWaiting();};
- if(!Timer){Timer=[NSTimer timerWithTimeInterval:0.05 repeats:YES block:^(NSTimer *t){TNVPump();}];[NSRunLoop.mainRunLoop addTimer:Timer forMode:NSRunLoopCommonModes];}return [Session start:frame always:TNVAlways()];
+ if(!Timer){Timer=[NSTimer timerWithTimeInterval:0.05 repeats:YES block:^(NSTimer *t){TNVPump();}];[NSRunLoop.mainRunLoop addTimer:Timer forMode:NSRunLoopCommonModes];}
+ BOOL started=[Session start:frame always:TNVAlways()];SaveStatus();return started;   // a start is in the file at once
 }
 void TNVOffer(NSDictionary *frame){[Session offer:frame];}
-void TNVStop(void){[Session stop];}
+void TNVStop(void){[Session stop];[StatusFile mark];SaveStatus();}   // so is a stop; a failure is written at the next pump (its phase changed)

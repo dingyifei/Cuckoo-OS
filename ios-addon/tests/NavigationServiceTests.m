@@ -301,16 +301,36 @@ int main(void){@autoreleasepool{
     w.active=NO;w.note=@"Navigation protocol timed out";w.now+=0.3;[s tick];assert(s.navigating&&[s.endReason isEqual:@"location-off"]); // still the last trip's
     [s endTripWithReason:@"home-row"];assert(!s.navigating&&[s.endReason isEqual:@"home-row"]&&w.stops==5);
     trace=TraceLines(@"mapkit-navigation-trace.jsonl");NSUInteger lost=[TraceEvents(trace) indexOfObject:@"glasses-lost"];
-    assert(lost!=NSNotFound&&[trace[lost][@"glassesNote"] isEqual:@"Navigation protocol timed out"]&&[trace.lastObject[@"reason"] isEqual:@"home-row"]);
+    assert(lost!=NSNotFound&&[trace[lost][@"glassesNote"] isEqual:@"Navigation protocol timed out"]&&[trace[lost][@"sessionGone"] isEqual:@NO]&&[trace.lastObject[@"reason"] isEqual:@"home-row"]);
     assert([[TraceEvents(trace) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == 'end'"]] count]==1);
-    // Ending with no trip running records nothing new.
-    NSDate *ended=s.endedAt;[s endTripWithReason:@"again"];assert([s.endReason isEqual:@"home-row"]&&s.endedAt==ended&&[TraceLines(@"mapkit-navigation-trace.jsonl") isEqual:trace]);
+    // Ending with no trip running records nothing new and does nothing: no STOP reaches a glasses session it does not own.
+    NSDate *ended=s.endedAt;w.active=YES;[s endTripWithReason:@"again"];[s endTrip];
+    assert([s.endReason isEqual:@"home-row"]&&s.endedAt==ended&&[TraceLines(@"mapkit-navigation-trace.jsonl") isEqual:trace]&&w.stops==5&&w.active);
+    w.active=NO;
     // Home's strip End: one STOP however often it is pressed, with its word in the trace; with no trip it sends nothing.
     NSUInteger stops=w.stops;TIONavigationEndOutsidePage(s);TIONavigationEndOutsidePage(nil);assert(w.stops==stops&&[s.endReason isEqual:@"home-row"]);
     [s attachPage:page];[s pageWillAppear:page];Plan(s,w,ModeWalk);[s startSimulated:YES mode:ModeWalk];[s pageClosed];w.now+=0.3;[s tick];assert(s.navigating);
     TIONavigationEndOutsidePage(s);TIONavigationEndOutsidePage(s);
     assert(!s.navigating&&w.stops==stops+1&&[s.endReason isEqual:@"ended-outside-page"]&&[TraceLines(@"mapkit-navigation-trace.jsonl").lastObject[@"reason"] isEqual:@"ended-outside-page"]);
+    w.active=NO;
+
+    // A missed close: the page goes away without -pageClosed. The service holds it weakly, and the next tick (or the
+    // page's -dealloc, through -checkPage) closes it, so the tick and location updates do not run on for ever.
+    @autoreleasepool{Page *gone=[Page new];[s attachPage:gone];[s pageWillAppear:gone];assert(s.ticking&&w.locator.updating);}
+    assert(!s.delegate&&s.ticking);[s tick];assert(!s.ticking&&!w.locator.updating&&!w.idle&&[Lifecycle.lastObject isEqual:@"mapkit-panel-closed"]);
+    @autoreleasepool{Page *gone=[Page new];[s attachPage:gone];[s pageWillAppear:gone];}
+    [s checkPage];assert(!s.ticking&&!w.locator.updating);
+    // During a trip a vanished page gives the screen back and the trip runs on; a page that is still there is left alone.
+    [s attachPage:page];[s pageWillAppear:page];Plan(s,w,ModeWalk);[s startSimulated:YES mode:ModeWalk];[s checkPage];assert(s.delegate==page&&w.idle);
+    @autoreleasepool{Page *gone=[Page new];[s attachPage:gone];[s pageWillAppear:gone];assert(w.idle);}
+    w.now+=0.3;[s tick];assert(s.navigating&&s.ticking&&!w.idle&&!s.delegate);
+
+    // A trip that ends in the background: the return to the front clears inBackground, so the page refreshes again.
+    [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationWillResignActiveNotification" object:nil];
+    [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationDidEnterBackgroundNotification" object:nil];assert(s.inBackground);
+    [s endTripWithReason:@"home-row"];assert(!s.navigating&&s.inBackground);
+    [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];assert(!s.inBackground);
 
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
-    puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; nothing runs when idle");
+    puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag");
 }return 0;}

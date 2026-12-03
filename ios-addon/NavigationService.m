@@ -28,8 +28,10 @@ NSString *const TIONavigationServiceDidChangeNotification=TIONavigationNoticeNam
 // Automatic reconnect. A return to the front (or the glasses coming back while in front) opens a window of
 // kAutoWindow seconds with kAutoAttempts attempts: the first at once, the next kAutoGaps seconds after the one before
 // (0, 3 and 8 s when nothing blocks them). An attempt waits, uncounted, while a start would be refused; the window
-// outlasts a failed session's unresolved file (TNVAbandonFileSeconds, 90 s). It closes when the app leaves the front,
-// when the glasses accept an attempt's START, or when the attempts are spent. A start the phone only handed to its file
+// outlasts a failed session's unresolved file (TNVAbandonFileSeconds, 90 s). It opens only with a trip running, and
+// closes when the app leaves the front, when the glasses accept an attempt's START, when the attempts are spent or when
+// the trip ends. No attempt follows a failure that was the glasses answering that the session is gone (NO_SESSION,
+// STALE): the phone cannot tell a page closed there on purpose from a restart or another page taking over. A start the phone only handed to its file
 // sender proves nothing: the sender's refusal, the 8 s deadline and the glasses' BUSY or STALE all come later.
 enum{kAutoAttempts=3};static const NSTimeInterval kAutoGaps[kAutoAttempts-1]={3,5},kAutoWindow=120;
 static double SimSpeed(NSInteger mode){return mode==ModeDrive?11:mode==ModeCycle?4.5:1.4;}
@@ -149,6 +151,8 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
 @property(nonatomic,readwrite) NSUInteger reconnectAttempts;
 @property NSTimeInterval autoUntil,autoNextAt,lastPost;
 @property BOOL autoStart,glassesEverStarted,autoAwaiting; // autoAwaiting: an automatic attempt's session, START not yet accepted
+// The glasses answered that the trip's session is gone (sessionGone): no automatic reconnect until the user reconnects or starts a trip.
+@property BOOL glassesGone;
 @property(nonatomic,readwrite,copy) NSString *endReason;
 @property(nonatomic,readwrite) NSDate *endedAt;
 @property TIONavigationSummary *posted;   // what the last notification announced
@@ -192,6 +196,9 @@ static TIONavigationService *Shared;
     if(!self.navigating){[self.roadMap reset];[self.roadMap forgetSavedRoads];[self forgetPlan];}
     [self settle];
 }
+// The page is held weakly. One that went away without -pageClosed (the page's -dealloc and every tick ask) is closed
+// here, so a missed close cannot keep the tick and location updates running for ever.
+- (void)checkPage{if(self.pageVisible&&!self.delegate)[self pageClosed];}
 // What a new page started from when it held the trip itself: no destination, route, fix or notes.
 - (void)forgetPlan{
     self.generation++;self.planning=NO;self.rerouting=NO;self.destination=nil;self.destinationName=nil;self.route=nil;self.guide=nil;self.hasSimStart=NO;
@@ -266,7 +273,7 @@ static TIONavigationService *Shared;
     if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}}
     self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
-    self.glassesEverStarted=NO;self.autoStart=NO;
+    self.glassesEverStarted=NO;self.autoStart=NO;self.glassesGone=NO;
     self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
     self.locator.desiredAccuracy=kCLLocationAccuracyBestForNavigation;self.locator.distanceFilter=kCLDistanceFilterNone;
     self.locator.activityType=self.mode==ModeDrive?CLActivityTypeAutomotiveNavigation:self.mode==ModeCycle?CLActivityTypeOtherNavigation:CLActivityTypeFitness;
@@ -282,7 +289,8 @@ static TIONavigationService *Shared;
     [self settle];[self changed]; // settle keeps the screen on while the page shows the trip
 }
 - (void)endTrip{[self endTripWithReason:@"end-button"];}
-- (void)endTripWithReason:(NSString *)reason{[self stopNavigation:self.navigating?TIOText(@"nav.note.ended"):nil reason:reason.length?reason:@"unnamed"];}
+// With no trip there is nothing to end: the glasses session may then be another owner's, so it is not stopped either.
+- (void)endTripWithReason:(NSString *)reason{if(!self.navigating)return;[self stopNavigation:TIOText(@"nav.note.ended") reason:reason.length?reason:@"unnamed"];}
 // Every trip end comes here with why: end-button, the word an -endTripWithReason: caller gave, arrived or location-off.
 - (void)stopNavigation:(NSString *)message reason:(NSString *)reason{
     BOOL was=self.navigating;self.navigating=NO;self.generation++;self.rerouting=NO;self.weak=NO;self.simPaused=NO;
@@ -291,7 +299,7 @@ static TIONavigationService *Shared;
     if(was){self.locator.desiredAccuracy=kCLLocationAccuracyBest;
         if(self.seams.backgroundLocation()){self.locator.allowsBackgroundLocationUpdates=NO;self.locator.pausesLocationUpdatesAutomatically=YES;}
         self.endReason=reason;self.endedAt=NSDate.date;[self endTrace:reason];}
-    self.openMapsPending=NO;
+    self.openMapsPending=NO;self.autoUntil=0;self.autoAwaiting=NO; // no automatic reconnect after a trip ends
     if(message)self.note=message;[self settle];[self changed]; // settle gives the screen back and, with no page, stops the tick and location
 }
 - (void)resignActive{
@@ -302,19 +310,22 @@ static TIONavigationService *Shared;
 }
 - (void)enterBackground{if(!self.navigating)return;self.inBackground=YES;TNVLifecycle(@"mapkit-background");[self traceEvent:@"background"];}
 - (void)becomeActive{
-    if(self.navigating){self.inBackground=NO;TNVLifecycle(@"mapkit-foreground");[self traceEvent:@"active"];}
+    self.inBackground=NO; // on every return: a trip that ended in the background must not leave the page's refresh off
+    if(self.navigating){TNVLifecycle(@"mapkit-foreground");[self traceEvent:@"active"];}
     if(self.simPaused){self.simPaused=NO;TNVReplayPaused(NO);}
     self.simLastTick=self.seams.clock();
-    self.reconnectAttempts=0;self.autoNextAt=0;[self openReconnectWindow]; // a return to the front: a new set of automatic attempts
+    // A return to the front with a trip running: a new set of automatic attempts. With no trip the window stays shut,
+    // and a trip started later connects through its own start.
+    self.reconnectAttempts=0;self.autoNextAt=0;if(self.navigating)[self openReconnectWindow];
 }
 // The glasses came back (a new or returning device). In front, attempts not yet spent may use them, keeping their spacing.
-- (void)glassesCameBack{if([self.seams.appState() isEqual:@"active"])[self openReconnectWindow];}
+- (void)glassesCameBack{if(self.navigating&&[self.seams.appState() isEqual:@"active"])[self openReconnectWindow];}
 - (void)openReconnectWindow{
     self.autoUntil=self.seams.clock()+kAutoWindow;
     if(self.navigating&&!self.arrived&&self.glassesTried&&!self.glassesStarted&&[self reconnectPending]&&[self.note isEqual:TIOText(@"nav.note.lost")])self.note=TIOText(@"nav.note.reconnecting");
     [self autoReconnect];[self changed];
 }
-- (BOOL)reconnectPending{return self.autoUntil>self.seams.clock()&&self.reconnectAttempts<kAutoAttempts&&[self.seams.appState() isEqual:@"active"];}
+- (BOOL)reconnectPending{return !self.glassesGone&&self.autoUntil>self.seams.clock()&&self.reconnectAttempts<kAutoAttempts&&[self.seams.appState() isEqual:@"active"];}
 // One automatic attempt, when one is due and nothing would refuse it. The tick, a return to the front and the glasses
 // coming back call this. An attempt does what Reconnect glasses does: the next frame starts the session.
 - (void)autoReconnect{
@@ -323,23 +334,26 @@ static TIONavigationService *Shared;
         self.autoUntil=0;
         if(self.navigating&&!self.arrived&&self.glassesTried&&!self.glassesStarted&&[self.note isEqual:TIOText(@"nav.note.reconnecting")]){self.note=TIOText(@"nav.note.lost");[self changed];}
         return;}
-    // No trip; the trip's first start or an attempt is still to come; a session runs; or it is too soon.
-    if(!self.navigating||self.arrived||!self.glassesTried||self.glassesStarted||now+0.001<self.autoNextAt)return; // 1 ms: the tick's clock steps are not exact
+    // No trip; the trip's first start or an attempt is still to come; a session runs; the glasses said its session is
+    // gone (maybe closed there on purpose: the phone cannot tell); or it is too soon.
+    if(!self.navigating||self.arrived||!self.glassesTried||self.glassesStarted||self.glassesGone||now+0.001<self.autoNextAt)return; // 1 ms: the tick's clock steps are not exact
     if(![self.seams.appState() isEqual:@"active"]||GlassesBusy(self.seams)||!self.seams.glassesCanStart||!self.seams.glassesCanStart())return; // waits, uncounted
     self.reconnectAttempts++;self.autoNextAt=self.reconnectAttempts<kAutoAttempts?now+kAutoGaps[self.reconnectAttempts-1]:now;
     self.autoStart=YES;self.glassesTried=NO;self.firstFrameAt=0;self.note=TIOText(@"nav.note.reconnecting");[self traceEvent:@"auto-reconnect"];[self changed];
 }
 // The timer calls this 10 times a second; a host test drives it directly.
 - (void)tick{
-    self.seams.glassesPump();NSTimeInterval now=self.seams.clock();
+    [self checkPage];self.seams.glassesPump();NSTimeInterval now=self.seams.clock();
     if(self.navigating&&self.simulated&&!self.simPaused&&!self.arrived&&self.guide){
         self.simElapsed+=MAX(0,now-self.simLastTick);self.simLastTick=now;
         if(now-self.lastOffer>=0.2){TIOGuidePose p=TIOGuideSimulate(self.guide,self.simElapsed,SimSpeed(self.mode));self.simPosition=CLLocationCoordinate2DMake(p.lat,p.lon);self.hasSimPosition=YES;
             [self.delegate navigationService:self simulatedTo:self.simPosition]; // the page moves its marker and follows it
             [self updateAt:p.lat lon:p.lon course:p.heading speed:SimSpeed(self.mode) now:now];}
     }
-    if(self.glassesStarted){NSDictionary *s=self.seams.glassesStatus();if([s[@"failed"] boolValue]||(![s[@"active"] boolValue]&&![s[@"busy"] boolValue])){self.glassesStarted=NO;self.autoAwaiting=NO;if(self.navigating&&!self.arrived)self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost");
-            [self traceEvent:@"glasses-lost" with:@{@"glassesNote":s[@"note"]?:@""}];} // not a trip end; the session's note says why (deadline, device changed, file submit failed)
+    if(self.glassesStarted){NSDictionary *s=self.seams.glassesStatus();if([s[@"failed"] boolValue]||(![s[@"active"] boolValue]&&![s[@"busy"] boolValue])){self.glassesStarted=NO;self.autoAwaiting=NO;
+            if([s[@"failed"] boolValue]&&[s[@"sessionGone"] boolValue])self.glassesGone=YES; // a reply, not a timeout or a lost link
+            if(self.navigating&&!self.arrived)self.note=[self reconnectPending]?TIOText(@"nav.note.reconnecting"):TIOText(@"nav.note.lost");
+            [self traceEvent:@"glasses-lost" with:@{@"glassesNote":s[@"note"]?:@"",@"sessionGone":@(self.glassesGone)}];} // not a trip end; the session's note says why (deadline, device changed, file submit failed, the glasses' reply)
         // The glasses accepted the attempt's START (committed, or acknowledged OK while its file result is pending): the window closes.
         else if(self.autoAwaiting&&[s[@"active"] boolValue]&&([s[@"snapshots"] unsignedIntegerValue]||[s[@"inFlightAck"] boolValue])){self.autoAwaiting=NO;self.autoUntil=0;[self traceEvent:@"glasses-accepted"];}}
     [self autoReconnect];
@@ -403,7 +417,7 @@ static TIONavigationService *Shared;
     NSDictionary *status=self.seams.glassesStatus(); // a failed session's unresolved file blocks only until it is abandoned
     if([status[@"busy"] boolValue]&&![status[@"fileAbandoned"] boolValue]){[self traceEvent:@"reconnect-refused"];return NO;}
     if([self.seams.glassesStatus()[@"active"] boolValue])self.seams.glassesStop();
-    self.glassesStarted=NO;self.glassesTried=NO;self.firstFrameAt=0;self.note=TIOText(@"nav.note.reconnecting");[self traceEvent:@"reconnect"];[self changed];return YES;
+    self.glassesStarted=NO;self.glassesTried=NO;self.glassesGone=NO;self.firstFrameAt=0;self.note=TIOText(@"nav.note.reconnecting");[self traceEvent:@"reconnect"];[self changed];return YES;
 }
 #pragma mark Published state
 - (TIONavigationGlasses)glassesState{

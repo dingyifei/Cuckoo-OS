@@ -24,7 +24,7 @@ int main(int argc,char **argv){@autoreleasepool{
  [s stop];assert(sends==5&&((const uint8_t *)wire.bytes)[5]==TN_STOP);[trace addObject:[wire base64EncodedStringWithOptions:0]];submit(YES,@"sdk-native-5");[s consume:Ack(wire,0)];[s consume:File(@"sdk-native-5")];assert(!s.active&&!s.busy&&cleanups==5);
  assert(![s start:Frame(40) always:NO]); // Each START requires a new persisted monotonic SID.
  s=[[TNVSession alloc]initWithDevice:@"test-peer" session:11 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
- assert([s start:Frame(40) always:NO]);now+=9;[s pump];assert(!s.active&&s.busy);submit(YES,@"late-task");[s consume:File(@"late-task")];[s consume:Ack(wire,0)];assert(!s.active&&!s.busy);assert(![s start:Frame(40) always:NO]);
+ assert([s start:Frame(40) always:NO]);now+=9;[s pump];assert(!s.active&&s.busy&&s.failed&&!s.sessionGone&&![s.status[@"sessionGone"] boolValue]);submit(YES,@"late-task");[s consume:File(@"late-task")];[s consume:Ack(wire,0)];assert(!s.active&&!s.busy);assert(![s start:Frame(40) always:NO]); // a timeout is not the glasses' answer (sessionGone stays NO)
  // A failed session still owes the glasses a STOP once its uncertain file settles.
  [s stop];assert(s.busy&&((const uint8_t *)wire.bytes)[5]==TN_STOP);submit(YES,@"farewell");[s consume:Ack(wire,0)];[s consume:File(@"farewell")];assert(!s.active&&!s.busy);
  [s stop];assert(!s.busy); // only one farewell
@@ -58,7 +58,7 @@ int main(int argc,char **argv){@autoreleasepool{
   // Glasses without the background state (TMG7) answer the first UPDATE after a page close with NO_SESSION: the phone's session ends there.
   s=[[TNVSession alloc]initWithDevice:@"test-peer" session:14 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;n++;} cleanup:nil];
   assert([s start:Frame(90) always:NO]);Settle(YES);now+=1.1;[s offer:Frame(80)];[s pump];assert(s.busy);
-  submit(YES,@"closed");[s consume:Ack(wire,TN_NO_SESSION)];[s consume:File(@"closed")];assert(!s.active&&[s.status[@"failed"] boolValue]);}
+  submit(YES,@"closed");[s consume:Ack(wire,TN_NO_SESSION)];[s consume:File(@"closed")];assert(!s.active&&[s.status[@"failed"] boolValue]&&s.sessionGone&&[s.status[@"sessionGone"] boolValue]);}
  // Keep-alive. The glasses end a route 60 s after its last START or UPDATE (TN_IDLE_MS); heartbeats, poses and maps do not refresh it. A running
  // trip sends one at least every 15 s (commits at most 20 s apart) for 3 minutes: with no new offer, with poses flowing (also when the pump runs
  // only as often as a pose falls due, and in the background), and with music waiting for the link. No pose or map older than 4 s goes out.
@@ -101,6 +101,53 @@ int main(int argc,char **argv){@autoreleasepool{
   // None after a failure (the glasses ended the route), and none with no session.
   {TNVSession *k=Make(43);Reset();assert([k start:Frame(500) always:NO]);now+=0.3;Settle(k,TN_NO_SESSION);assert(!k.active&&[k.status[@"failed"] boolValue]);Drive(k,180,0.05,NO);assert(total==1);
    k=Make(44);Reset();Drive(k,180,0.05,NO);assert(total==0&&!k.active);}}
+ // Which failures are the glasses saying the session is gone (the service then does not reconnect by itself): NO_SESSION
+ // and STALE, and OK for a session no longer active. BUSY, a bad packet, UI_FAILED, a timeout or a lost link are not.
+ for(unsigned result=TN_BAD_PACKET;result<=TN_NO_SESSION;result++){
+  s=[[TNVSession alloc]initWithDevice:@"test-peer" session:50+result clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
+  assert([s start:Frame(90) always:NO]);submit(YES,@"answer");assert([s consume:Ack(wire,result)]);
+  assert(s.failed&&!s.active&&s.sessionGone==(result==TN_NO_SESSION||result==TN_STALE)&&[s.status[@"sessionGone"] boolValue]==s.sessionGone);}
+ s=[[TNVSession alloc]initWithDevice:@"test-peer" session:60 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
+ assert([s start:Frame(90) always:NO]);submit(YES,@"inactive");assert([s consume:AckAwake(wire,TN_OK,NO)]&&!s.failed&&s.active); // START answered OK and active
+ [s consume:File(@"inactive")];assert(!s.busy);
+ now+=1.1;[s offer:Frame(70)];[s pump];assert(s.busy);submit(YES,@"inactive-2");
+ {const uint8_t *p=wire.bytes;uint8_t raw[32];tn_reply_encode(raw,32,(TNReply){.result=TN_OK,.sid=U32(p+8),.sequence=U32(p+12),.active=NO});NSMutableString *hex=[NSMutableString new];for(int i=0;i<32;i++)[hex appendFormat:@"%02x",raw[i]];
+  NSData *json=[NSJSONSerialization dataWithJSONObject:@{@"cmd":@"turbo_nav_v1",@"payload":@{@"value":@0,@"mode":@0,@"data":hex}} options:0 error:nil];uint8_t header[]={8,1,16,6,26,(uint8_t)json.length};NSMutableData *pb=[NSMutableData dataWithBytes:header length:6];[pb appendData:json];
+  NSDictionary *inactive=@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"test-peer",@"businessId":@15,@"payload":pb}};assert([s consume:inactive]);assert(s.failed&&s.sessionGone);}
+ s=[[TNVSession alloc]initWithDevice:@"test-peer" session:61 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
+ assert([s start:Frame(90) always:NO]);submit(YES,@"link");[s disconnect];assert(s.failed&&!s.sessionGone);
+ // native-navigation-status.json (TNVStatusFile). A two-hour trip pumped every 50 ms, its content changing every second, writes once every
+ // TNVStatusFileSeconds (it used to be rewritten every second: 7200 times), and builds its content at most once a second. A failure, a new
+ // session or a stop is written at once, and unchanged content is never written again.
+ {__block NSTimeInterval t=0;__block NSUInteger written=0,builds=0,counter=0;__block NSData *last=nil;
+  TNVStatusFile *f=[[TNVStatusFile alloc]initWithClock:^{return t;} write:^(NSData *json){written++;last=json;}];
+  NSDictionary *(^Status)(void)=^NSDictionary *{builds++;return @{@"active":@YES,@"snapshots":@(counter)};};
+  assert(TNVStatusFileSeconds==10);[f update:Status phase:@"a 1 0"];assert(written==1&&f.writes==1);
+  NSTimeInterval lastAt=0,gap=1e9;
+  while(t<7200){t+=0.05;counter=(NSUInteger)t;NSUInteger n=written;[f update:Status phase:@"a 1 0"];if(written>n){gap=MIN(gap,t-lastAt);lastAt=t;}}
+  assert(written>=719&&written<=721&&gap>=TNVStatusFileSeconds-0.002&&builds<=7202);
+  NSUInteger before=written;t+=0.05;counter++;[f update:Status phase:@"a 0 1"];assert(written==before+1);   // the failure, 50 ms after the last look
+  t+=0.05;counter++;[f mark];[f update:Status phase:@"a 0 1"];assert(written==before+2);                     // the stop
+  t+=0.05;counter++;[f update:Status phase:@"b 1 0"];assert(written==before+3);                              // a new session
+  NSDictionary *o=[NSJSONSerialization JSONObjectWithData:last options:0 error:nil];assert([o[@"snapshots"] isEqual:@(counter)]&&[o[@"timestamp"] doubleValue]>1e9);
+  before=written;for(int i=0;i<4000;i++){t+=0.05;[f update:Status phase:@"b 1 0"];}assert(written==before);   // nothing changed: nothing written
+  [f mark];[f update:Status phase:@"b 1 0"];assert(written==before);
+  // Content that does not serialise (a NaN) is not written and does not raise; a due write retries it once a second, not at every pump.
+  __block BOOL odd=YES;NSUInteger built=builds;NSDictionary *(^Odd)(void)=^NSDictionary *{builds++;return odd?@{@"x":@(NAN)}:@{@"x":@1};};
+  [f mark];for(int i=0;i<40;i++){t+=0.05;[f update:Odd phase:@"b 1 0"];}assert(written==before&&builds-built<=3);
+  odd=NO;t+=1.01;[f update:Odd phase:@"b 1 0"];assert(written==before+1);}
+ // TNVPauseForOTA's rule. It answers as before (no active session, nothing busy) until a session with an unresolved file is replaced; from
+ // then on NO for the rest of the process, so the flash gates never open on a file nobody tracks any more.
+ {s=[[TNVSession alloc]initWithDevice:@"test-peer" session:70 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
+  assert(TNVPauseForOTARule(nil,NO)&&!TNVPauseForOTARule(nil,YES)&&!TNVReplacingLeavesFile(nil));
+  assert([s start:Frame(90) always:NO]);submit(YES,@"stuck");assert(!TNVPauseForOTARule(s,NO));now+=8.1;[s pump];
+  assert(s.failed&&s.busy&&!TNVPauseForOTARule(s,NO));now+=TNVAbandonFileSeconds;assert(s.replaceable&&s.busy&&!TNVPauseForOTARule(s,NO));
+  BOOL left=TNVReplacingLeavesFile(s);assert(left);
+  TNVSession *next=[[TNVSession alloc]initWithDevice:@"test-peer" session:71 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
+  assert([next start:Frame(90) always:NO]&&!TNVPauseForOTARule(next,left));submit(NO,nil);assert(!next.active&&!next.busy);
+  assert(TNVPauseForOTARule(next,NO)&&!TNVPauseForOTARule(next,left));   // the new session ended: the old rule would say YES; the replacement keeps NO
+  // A failed session whose file got its result before the replacement leaves nothing behind, as before the bound.
+  [s consume:File(@"stuck")];assert(!s.busy&&!TNVReplacingLeavesFile(s)&&TNVPauseForOTARule(s,NO));}
  // Sender rejects wrong-peer / malformed data before touching SDK; cleanup is scoped.
  NSURL *root=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString] isDirectory:YES];
  __block BOOL called=NO,finished=NO;
@@ -110,5 +157,5 @@ int main(int argc,char **argv){@autoreleasepool{
  NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:2];while(!finished&&[limit timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];assert(called&&finished);[transport cleanup:tid];assert([[NSFileManager.defaultManager contentsOfDirectoryAtPath:root.path error:nil] count]==0);
  [NSFileManager.defaultManager removeItemAtURL:root error:nil];
  if(argc==2){NSDictionary *record=@{@"syntheticOnly":@YES,@"packets":trace};assert([[NSJSONSerialization dataWithJSONObject:record options:NSJSONWritingPrettyPrinted error:nil] writeToFile:@(argv[1]) atomically:YES]);}
- puts("PASS TNV1 codec, real SDK task binding, early file/ACK ordering, latest-only pacing, keep-alive (a refreshing packet every 15 s with no offer, poses flowing, music waiting or the background; none paused, stopping, failed or idle), STOP, timeout/late ACK, post-failure STOP, slow pose survives, glasses page closed keeps the cadence (TMG8) and a NO_SESSION reply ends it (TMG7), bounded geometry, scoped transport and cleanup");
+ puts("PASS TNV1 codec, real SDK task binding, early file/ACK ordering, latest-only pacing, keep-alive (a refreshing packet every 15 s with no offer, poses flowing, music waiting or the background; none paused, stopping, failed or idle), STOP, timeout/late ACK, post-failure STOP, slow pose survives, glasses page closed keeps the cadence (TMG8) and a NO_SESSION reply ends it (TMG7), which failures are the glasses saying the session is gone, the status file written at most every 10 s and at once on a start, stop or failure, the flash pause kept shut after a session with an unresolved file is replaced, bounded geometry, scoped transport and cleanup");
 }return 0;}

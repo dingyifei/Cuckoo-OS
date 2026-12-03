@@ -104,7 +104,7 @@ static FakeRoute *TripRoute(void){
 @interface World:NSObject
 @property NSTimeInterval now;
 @property NSString *app,*captions;
-@property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm;
+@property BOOL accept,active,failed,busy,abandoned,canStart,idle,confirm,gone;   // gone: the failure was the glasses' NO_SESSION or STALE
 @property NSMutableArray<NSNumber *> *starts;   // the clock at each glasses start
 @property NSUInteger stops;
 @property NSMutableArray *answers;
@@ -113,11 +113,11 @@ static FakeRoute *TripRoute(void){
 - (instancetype)init{if((self=[super init])){_now=1000;_app=@"active";_captions=@"idle";_accept=YES;_canStart=YES;_confirm=YES;_starts=[NSMutableArray new];_answers=[NSMutableArray new];}return self;}
 - (TIONavigationSeams *)seams{
     TIONavigationSeams *s=[TIONavigationSeams new];World *w=self;
-    s.glassesStart=^BOOL(NSDictionary *frame){[w.starts addObject:@(w.now)];w.active=w.accept;w.failed=!w.accept;return w.accept;};
+    s.glassesStart=^BOOL(NSDictionary *frame){[w.starts addObject:@(w.now)];w.active=w.accept;w.failed=!w.accept;w.gone=NO;return w.accept;};
     s.glassesOffer=^(NSDictionary *frame){};
     s.glassesPump=^{};
     s.glassesStop=^{w.stops++;w.active=NO;};
-    s.glassesStatus=^NSDictionary *{return @{@"active":@(w.active),@"busy":@(w.busy),@"failed":@(w.failed),@"fileAbandoned":@(w.abandoned),@"snapshots":@(w.active&&w.confirm?1:0)};};
+    s.glassesStatus=^NSDictionary *{return @{@"active":@(w.active),@"busy":@(w.busy),@"failed":@(w.failed),@"fileAbandoned":@(w.abandoned),@"sessionGone":@(w.gone),@"snapshots":@(w.active&&w.confirm?1:0)};};
     s.glassesCanStart=^BOOL{return w.canStart&&!w.active&&(!w.busy||w.abandoned);};
     s.captionsStatus=^NSDictionary *{return @{@"phase":w.captions};};
     s.clock=^NSTimeInterval{return w.now;};
@@ -207,9 +207,31 @@ static void Reconnect(void){
     assert(s.reconnectAttempts==1&&w.starts.count==13&&s.summary.glasses==TIONavigationGlassesLost);
     assert([s reconnect]);Run(s,w,1,attempts);assert(w.starts.count==14&&w.active);
 
-    // No trip: a return attempts nothing.
+    // The glasses answer that the session is gone (NO_SESSION or STALE; their page may have been closed on purpose, and
+    // the phone cannot tell): no automatic attempt at this return, the next, or the glasses coming back, and the note
+    // says lost, not reconnecting. The manual Reconnect still works and clears it.
+    w.gone=YES;GlassesFail(w);Run(s,w,0.1,attempts);assert(s.summary.glasses==TIONavigationGlassesLost&&[s.note isEqual:TIOText(@"nav.note.lost")]);
+    Leave(w);Return(w);Run(s,w,30,attempts);Post(@"TIOProtocolDeviceDidChange");Run(s,w,10,attempts);
+    assert(s.reconnectAttempts==0&&w.starts.count==14&&s.summary.glasses==TIONavigationGlassesLost&&[s.note isEqual:TIOText(@"nav.note.lost")]);
+    Leave(w);Return(w);Run(s,w,10,attempts);assert(s.reconnectAttempts==0&&w.starts.count==14);
+    assert([s reconnect]);Run(s,w,1,attempts);assert(w.starts.count==15&&w.active&&!w.gone);
+    // A timeout or a lost link after that is retried as before (the window of the last return is still open).
+    GlassesFail(w);Run(s,w,1,attempts);assert(s.reconnectAttempts==1&&w.starts.count==16&&w.active);
+
+    // No trip: a return attempts nothing, and opens no window.
     [s endTripWithReason:@"test"];assert(!s.navigating&&[s.endReason isEqual:@"test"]&&s.summary.glasses==TIONavigationGlassesNone);
-    Leave(w);GlassesFail(w);Return(w);Run(s,w,10,attempts);assert(s.reconnectAttempts==0&&w.starts.count==14);
+    Leave(w);GlassesFail(w);Return(w);Run(s,w,10,attempts);assert(s.reconnectAttempts==0&&w.starts.count==16&&[[s valueForKey:@"autoUntil"] doubleValue]==0);
+    Post(@"TIOProtocolDeviceDidChange");assert([[s valueForKey:@"autoUntil"] doubleValue]==0);
+    // So a trip started soon after connects through its own start, and a failure in front waits for the next return.
+    StartTrip(s,w,YES);Run(s,w,1,attempts);assert(w.starts.count==17&&w.active&&s.reconnectAttempts==0);
+    GlassesFail(w);Run(s,w,30,attempts);assert(s.reconnectAttempts==0&&w.starts.count==17&&s.summary.glasses==TIONavigationGlassesLost);
+    // Ending a trip closes an open window: no attempt reaches the next trip.
+    w.confirm=NO;Leave(w);Return(w);assert(s.reconnectAttempts==1);Run(s,w,1,attempts);assert(w.starts.count==18&&w.active);
+    GlassesFail(w);Run(s,w,0.1,attempts);assert(s.summary.glasses==TIONavigationGlassesReconnecting); // the window is open: two attempts to come
+    [s endTripWithReason:@"test"];assert([[s valueForKey:@"autoUntil"] doubleValue]==0);w.confirm=YES;
+    StartTrip(s,w,YES);Run(s,w,1,attempts);assert(w.starts.count==19&&w.active);
+    GlassesFail(w);Run(s,w,30,attempts);assert(s.reconnectAttempts==1&&w.starts.count==19&&s.summary.glasses==TIONavigationGlassesLost);
+    [s endTripWithReason:@"test"];
 }
 
 static void Summary(void){
@@ -275,5 +297,5 @@ int main(void){@autoreleasepool{
     TIOSetUILanguageOverride(@"en");
     BusyBound();Reconnect();Summary();
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
-    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip or once a session runs; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
+    puts("PASS navigation reconnect: a failed file blocks a new session for 90 s and never two files are in flight; automatic attempts at 0, 3 and 8 s, at most three per return, none while inactive, blocked, busy, with no trip, once a session runs or after the glasses said the session is gone, and no window without a trip or after a trip ends; the trip summary in English and Chinese, announced at once for events and at most once a second for numbers");
 }return 0;}

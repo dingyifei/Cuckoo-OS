@@ -74,14 +74,18 @@ static const NSTimeInterval kYieldWindow=0.4,kYieldCooldown=1.0,kKeepAlive=11;
 // The bound: a failed session's unresolved file stops blocking a new session TNVAbandonFileSeconds (90 s) after the
 // failure. Why that is safe:
 //  - A navigation file is at most 4 KB, one chunk that a working link carries in about a second (fileMs above 1 s
-//    already counts as slow). The session gave it 8 s before failing it; a file still unresolved 90 s after that went
-//    out on a link that was lost, so no file of the old session is moving when the next session sends its START.
+//    already counts as slow). What holds on every path: the file went to the phone's file sender (-send:) before the
+//    session failed, so when the bound ends the sender has had it for more than 90 s. Only the 8 s deadline (-pump, or
+//    an ACK after it) gave it 8 s before the failure; a disconnect, the background drain or a rejecting reply can fail
+//    the session sooner after the file went out. A file still unresolved 90 s after the failure went out on a link that was lost,
+//    so no file of the old session is moving when the next session sends its START.
 //  - A late copy of the old file could not change what the glasses show anyway: the next START carries a higher session
 //    id (TNVStart's persisted counter), and the glasses answer every packet of an older session with STALE or
 //    NO_SESSION (firmware nav_runtime.c tn_receive and nav_service.c).
-//  - Only starting a new session changes. busy is unchanged, so the OTA gates still wait for the old file; fileInFlight
-//    was already NO for a failed session; the farewell STOP still waits for the file's own result; and the file stays
-//    on disk (never deleted on timeout).
+//  - Only starting a new session changes. busy is unchanged, so the OTA gates still wait for the old file while its
+//    session is the current one, and once a new session replaces it TNVPauseForOTA stays NO for the rest of the process
+//    (TNVPauseForOTARule below); fileInFlight was already NO for a failed session; the farewell STOP still waits for
+//    the file's own result; and the file stays on disk (never deleted on timeout).
 const NSTimeInterval TNVAbandonFileSeconds=90;
 @implementation TNVSession{
  NSString *_device,*_task,*_nativeTask,*_note;uint32_t _sid,_seq;NSTimeInterval(^_clock)(void);void(^_sender)(NSData *,NSString *,TNVSubmitted);void(^_cleanup)(NSString *);
@@ -93,7 +97,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  NSMutableArray *_trace;
  NSTimeInterval _deadline,_lastOffer,_lastCommit,_lastWire,_lastRefresh,_next;NSUInteger _count;unsigned _op;
  NSTimeInterval _yieldSince,_yieldHold;NSUInteger _yields;
- NSTimeInterval _failedAt;
+ NSTimeInterval _failedAt;BOOL _gone;
 }
 - (instancetype)initWithDevice:(NSString *)device session:(uint32_t)sid clock:(NSTimeInterval(^)(void))clock sender:(void(^)(NSData *,NSString *,TNVSubmitted))sender cleanup:(void(^)(NSString *))cleanup{if(!device.length||!sid||!clock||!sender)return nil;if((self=[super init])){_device=[device copy];_sid=sid;_clock=[clock copy];_sender=[sender copy];_cleanup=[cleanup copy];_note=TIOText(@"尚未开始");}return self;}
 - (void)dealloc{free(_mirror);}
@@ -103,6 +107,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
 // A failed session's unresolved file blocks a new session for TNVAbandonFileSeconds after the failure (see above).
 - (BOOL)fileAbandoned{return _failed&&_fileBusy&&!_packet&&_clock()-_failedAt>=TNVAbandonFileSeconds;}
 - (BOOL)replaceable{return !_active&&(!self.busy||self.fileAbandoned);}
+- (BOOL)failed{return _failed;}- (BOOL)sessionGone{return _gone;}
 - (BOOL)peerHolds{return self.peerFileInFlight&&self.peerFileInFlight();}
 // Called only where a non-urgent packet is about to go out. Yield for at most kYieldWindow, then not again for kYieldCooldown.
 - (BOOL)yieldToPeer{
@@ -113,7 +118,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  _yieldSince=now;_yieldHold=now+kYieldWindow+kYieldCooldown;_yields++;return YES;
 }
 - (void)trace:(NSString *)event{if(!_trace)_trace=[NSMutableArray new];[_trace addObject:@{@"event":event,@"at":@(_clock()),@"seq":@(_seq),@"op":@(_op),@"ack":@(_ack),@"fileBusy":@(_fileBusy),@"submitted":@(_submitted),@"paused":@(_paused),@"pose2":@(_pose2)}];if(_trace.count>48)[_trace removeObjectAtIndex:0];}
-- (NSDictionary *)status{return @{@"active":@(_active),@"busy":@(self.busy),@"note":_note?:@"",@"snapshots":@(_count),@"session":@(_sid),@"sequence":@(_seq),@"always":@(_always),@"failed":@(_failed),@"maps":@(_maps),@"poses":@(_poses),@"mapBytes":@(_mapV2?_map2Latest.length:_mapLatest.length),@"mapPaths":@(_mapLatest.length>=16?U16((const uint8_t *)_mapLatest.bytes+6):0),@"mapLabels":@(_map2Latest.length>=16?U16((const uint8_t *)_map2Latest.bytes+10):0),@"mapMode":@(_extended),@"roadLabels":@(_mapV2),@"replayPaused":@(_paused),@"source":_source?:@"unknown",@"ackMs":@(_ackMs),@"fileMs":@(_fileMs),@"commitMs":@(_commitMs),@"poseAgeMs":@(_poseAgeMs),@"wireBytes":@(_wireBytes),@"files":@(_files),@"backoff":@(self.backoff),@"pose2":@(_pose2),@"pose2MaxErrorQm":@(_pose2MaxError),@"yields":@(_yields),@"inFlightOp":@(_packet?_op:0),@"inFlightAck":@(_ack),@"nativeFilePending":@(_fileBusy),@"fileAbandoned":@(self.fileAbandoned),@"trace":[_trace copy]?:@[]};}
+- (NSDictionary *)status{return @{@"active":@(_active),@"busy":@(self.busy),@"note":_note?:@"",@"snapshots":@(_count),@"session":@(_sid),@"sequence":@(_seq),@"always":@(_always),@"failed":@(_failed),@"maps":@(_maps),@"poses":@(_poses),@"mapBytes":@(_mapV2?_map2Latest.length:_mapLatest.length),@"mapPaths":@(_mapLatest.length>=16?U16((const uint8_t *)_mapLatest.bytes+6):0),@"mapLabels":@(_map2Latest.length>=16?U16((const uint8_t *)_map2Latest.bytes+10):0),@"mapMode":@(_extended),@"roadLabels":@(_mapV2),@"replayPaused":@(_paused),@"source":_source?:@"unknown",@"ackMs":@(_ackMs),@"fileMs":@(_fileMs),@"commitMs":@(_commitMs),@"poseAgeMs":@(_poseAgeMs),@"wireBytes":@(_wireBytes),@"files":@(_files),@"backoff":@(self.backoff),@"pose2":@(_pose2),@"pose2MaxErrorQm":@(_pose2MaxError),@"yields":@(_yields),@"inFlightOp":@(_packet?_op:0),@"inFlightAck":@(_ack),@"nativeFilePending":@(_fileBusy),@"fileAbandoned":@(self.fileAbandoned),@"sessionGone":@(_gone),@"trace":[_trace copy]?:@[]};}
 - (void)fail:(NSString *)note{[self trace:@"failed"];if(!_failed)_failedAt=_clock();_active=NO;_failed=YES;_packet=nil;_note=note;/* preserve uncertain native file ownership */}
 - (void)finish{if(!_packet||!_ack||_fileBusy||!_submitted)return;unsigned op=_op;_commitMs=(_clock()-_lastWire)*1000;_packet=nil;_nativeTask=nil;_early=nil;if(_cleanup)_cleanup(_task);_task=nil;_next=_clock()+(_extended?0:1);
  if(_pose2&&_mirror&&op>=TNR_SCENE&&op<=TNR_POSE2){
@@ -224,7 +229,33 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  TNReply q;uint32_t caps=0;if(!DecodeReply(e,&q,&caps))return NO;if(![e[@"message"][@"deviceId"] isEqual:_device])return NO;
  if(!_packet||q.sid!=_sid||q.sequence!=_seq)return YES;
  if(_clock()>=_deadline){[self fail:TIOText(@"收到迟到回执，未恢复发送")];return YES;}
- if(q.result!=TN_OK||(_op!=TN_STOP&&!q.active)){[self fail:[NSString stringWithFormat:TIOText(@"眼镜拒绝导航（%u）；先退出其他任务后重新开启"),q.result]];return YES;}
+ // NO_SESSION, STALE, or OK with the session not active: the glasses no longer hold this session (their page closed with no route kept, the route expired,
+ // stock Navigation took over, they restarted). The phone cannot tell which, so it does not reconnect by itself after it.
+ if(q.result!=TN_OK||(_op!=TN_STOP&&!q.active)){_gone=q.result==TN_NO_SESSION||q.result==TN_STALE||q.result==TN_OK;[self fail:[NSString stringWithFormat:TIOText(@"眼镜拒绝导航（%u）；先退出其他任务后重新开启"),q.result]];return YES;}
  if(_op==TN_QUERY){if(!(caps&2)){[self fail:TIOText(@"tmg4.nav.requiresPose2")];return YES;}_mapV2=!!(caps&1);_passingCap=!!(caps&8);if(!_mirror)_mirror=calloc(1,sizeof *_mirror);if(!_mirror){[self fail:TIOText(@"tmg4.nav.noMirror")];return YES;}_mirror->smooth=!!(caps&4);_pose2=YES;}if(!_ack)_ackMs=(_clock()-_lastWire)*1000;_ack=YES;[self trace:@"ack"];[self finish];return YES;
+}
+@end
+
+// A session is replaced only when it is replaceable: a busy one then holds an abandoned file (TNVAbandonFileSeconds).
+BOOL TNVReplacingLeavesFile(TNVSession *old){return old.busy;}
+BOOL TNVPauseForOTARule(TNVSession *current,BOOL fileLeftBehind){return !fileLeftBehind&&!current.active&&!current.busy;}
+
+const NSTimeInterval TNVStatusFileSeconds=10;
+@implementation TNVStatusFile{
+ NSTimeInterval(^_clock)(void);void(^_write)(NSData *);NSData *_written;NSString *_phase;NSTimeInterval _lastLook,_lastWrite;BOOL _marked,_looked,_invalid;
+}
+- (instancetype)initWithClock:(NSTimeInterval(^)(void))clock write:(void(^)(NSData *))write{if((self=[super init])){_clock=[clock copy];_write=[write copy];}return self;}
+- (void)mark{_marked=YES;}
+- (void)update:(NSDictionary *(^)(void))build phase:(NSString *)phase{
+ NSTimeInterval now=_clock();BOOL urgent=_marked||!(_phase==phase||[_phase isEqual:phase]);
+ // 1 ms: the pump's clock steps are not exact. A due write whose content did not serialise is retried once a second.
+ if((!urgent||_invalid)&&_looked&&now+0.001<_lastLook+1)return;_looked=YES;_lastLook=now;
+ NSDictionary *status=build();_invalid=![NSJSONSerialization isValidJSONObject:status];if(_invalid)return;   // a NaN would raise
+ NSData *body=[NSJSONSerialization dataWithJSONObject:status options:NSJSONWritingSortedKeys error:nil];
+ _marked=NO;_phase=[phase copy];
+ if([body isEqual:_written]||(!urgent&&_written&&now+0.001<_lastWrite+TNVStatusFileSeconds))return;
+ NSMutableDictionary *d=[status mutableCopy];d[@"timestamp"]=@(NSDate.date.timeIntervalSince1970);
+ NSData *json=[NSJSONSerialization dataWithJSONObject:d options:NSJSONWritingSortedKeys error:nil];if(!json)return;
+ _written=body;_lastWrite=now;_writes++;_write(json);
 }
 @end

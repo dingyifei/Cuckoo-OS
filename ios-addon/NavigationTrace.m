@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <math.h>
 // A tick line is about 600 bytes and comes every 2 s, so 4 MiB of ticks is about 3.5 hours of trip. Lifecycle events
 // come a few times a minute at most; the extra MiB keeps them for the rest of a long trip after the ticks stop.
 const unsigned long long TIONavigationTraceTickCap=4ull<<20,TIONavigationTraceEventCap=5ull<<20;
@@ -96,6 +97,13 @@ static BOOL EndsTrip(NSData *tail,BOOL *partial){
 - (void)endTrip:(NSDictionary *)line{
     if(!self.open)return;NSMutableDictionary *e=[line mutableCopy];
     if(self.droppedTicks)e[@"droppedTicks"]=@(self.droppedTicks);if(self.droppedEvents)e[@"droppedEvents"]=@(self.droppedEvents);
-    [self flushWith:Line(e)];self.open=NO;
+    // A line that cannot be written (a value that is not finite) would leave the trip unended, and the next start would
+    // call it unrecorded. The end and its reason go out anyway, with only what is sure to serialise.
+    NSData *d=Line(e);
+    if(!d){NSMutableDictionary *m=[@{@"event":@"end",@"partial":@YES} mutableCopy];double t=round(_clock()*10)/10;if(isfinite(t))m[@"t"]=@(t);
+        if([e[@"reason"] isKindOfClass:NSString.class])m[@"reason"]=e[@"reason"];
+        id time=e[@"time"];m[@"time"]=[time isKindOfClass:NSNumber.class]&&isfinite([time doubleValue])?time:@(NSDate.date.timeIntervalSince1970);
+        d=Line(m);}
+    [self flushWith:d];self.open=NO;
 }
 @end

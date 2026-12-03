@@ -5,7 +5,8 @@
 // a lifecycle event goes out at once. The current trip is mapkit-navigation-trace.jsonl and the trip before it
 // mapkit-navigation-trace-previous.jsonl, both in Library/Application Support/TurboIOPrivateAddon (0700), each file
 // 0600 with protection until the first unlock. A trip's first line carries the header (build, backgroundLocationMode,
-// time) and its last line is {"event":"end","reason":...}. A trip whose process died has no end line; the next trip
+// time) and its last line is {"event":"end","reason":...} (only event, reason, t and time, with "partial":true, when
+// the full line does not serialise). A trip whose process died has no end line; the next trip
 // start appends {"event":"end","reason":"unrecorded"} to it before it becomes the previous file. One trip's file keeps
 // ticks up to TIONavigationTraceTickCap bytes and lifecycle events up to TIONavigationTraceEventCap; the end line is
 // always written. No coordinates are stored.

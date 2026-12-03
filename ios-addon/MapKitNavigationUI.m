@@ -337,6 +337,9 @@ static NSString *LensSymbol(NSInteger icon){
     if(!self.isMovingFromParentViewController&&!self.isBeingDismissed&&!self.navigationController.isBeingDismissed)return;
     [self.service pageClosed];
 }
+// Gone some other way than the checks above: the service holds the page weakly and sees it went (a newer page it
+// already attached is left alone).
+- (void)dealloc{[_service checkPage];}
 - (void)alert:(NSString *)title message:(NSString *)message{UIAlertController *a=[UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.ok") style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];}
 // The service never presents anything: an alert its trip logic left waits until this page is on screen.
 - (void)showPendingAlert{

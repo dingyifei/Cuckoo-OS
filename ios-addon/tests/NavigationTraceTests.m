@@ -123,6 +123,17 @@ int main(void){@autoreleasepool{
     // A line that is not JSON is left out rather than raising.
     TIONavigationTrace *odd=[[TIONavigationTrace alloc]initWithDirectory:dir files:files clock:clock];[odd startTrip:Event(@"start-live",now)];unsigned long long before=odd.tripBytes;
     [odd event:@{@"event":@"bad",@"t":@(NAN)}];assert(odd.tripBytes==before);
+    // An end line that is not JSON still ends the trip with its reason: event, reason, t and time, marked partial.
+    NSMutableDictionary *badEnd=[Event(@"end",now) mutableCopy];badEnd[@"reason"]=@"end-button";badEnd[@"fixAge"]=@(NAN);badEnd[@"time"]=@(1.75e9);
+    [odd endTrip:badEnd];NSDictionary *oddEnd=Lines(odd.path).lastObject;
+    assert(!odd.open&&[oddEnd isEqual:(@{@"event":@"end",@"reason":@"end-button",@"partial":@YES,@"t":@(round(now*10)/10),@"time":@(1.75e9)})]);
+    // A time that is not finite either: the wall clock stands in, the reason stays.
+    TIONavigationTrace *odder=[[TIONavigationTrace alloc]initWithDirectory:dir files:files clock:clock];[odder startTrip:Event(@"start-live",now)];
+    NSTimeInterval wall=NSDate.date.timeIntervalSince1970;[odder endTrip:@{@"event":@"end",@"reason":@"arrived",@"t":@(now),@"time":@(INFINITY)}];
+    NSDictionary *odderEnd=Lines(odder.path).lastObject;assert([odderEnd[@"reason"] isEqual:@"arrived"]&&[odderEnd[@"time"] doubleValue]>=wall&&[odderEnd[@"partial"] isEqual:@YES]);
+    // The next start finds that trip ended: no unrecorded end is added after it.
+    TIONavigationTrace *after2=[[TIONavigationTrace alloc]initWithDirectory:dir files:files clock:clock];[after2 startTrip:Event(@"start-live",now)];
+    assert([Lines(after2.previousPath).lastObject isEqual:odderEnd]);
 
     assert([NSFileManager.defaultManager removeItemAtPath:root error:nil]);
     printf("PASS navigation trace: appended only, %lu bytes for a two-hour trip (bound %llu), flushed with events or once a minute, capped per trip, two trips kept, every trip ends with an end line\n",(unsigned long)tripA.length,Bound);
