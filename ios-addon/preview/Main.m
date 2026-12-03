@@ -183,10 +183,12 @@ static BOOL HasAnyPrefix(NSString *identifier,NSArray<NSString *> *prefixes) {
     return NO;
 }
 static NSDictionary *KitRowFacts(UITableViewCell *cell) {
-    // rec-: the Recordings page's rows, built from the same helpers; music-: the Music page's Screen timeout row.
+    // rec-: the Recordings page's rows, built from the same helpers; music-: the Music page's Screen timeout row. battery-:
+    // the Battery page's helper rows and Health table, whose cells are one element (the other battery pages' plain rows
+    // add only their spoken words).
     NSString *identifier=cell.accessibilityIdentifier;
-    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-"]);
-    if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"music-"]) && !(helper && cell.accessibilityElements.count)) return @{};
+    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-"]);
+    if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"music-",@"battery-health-"]) && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
     return @{@"axLabel":[element accessibilityLabel]?:@"",@"axValue":[element accessibilityValue]?:@"",
@@ -204,8 +206,9 @@ static NSArray *KitFacts(UIViewController *controller) {
     Visit(controller.view,^(UIView *view){
         NSString *identifier=view.accessibilityIdentifier;
         BOOL layoutLine=[identifier isEqual:@"layout-save"]||[identifier isEqual:@"layout-retry"];
-        // focus- and apps-: the focus timer's duration, clock and End and reset; My apps' tabs and headline.
-        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"captions-",@"focus-",@"apps-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
+        // focus- and apps-: the focus timer's duration, clock and End and reset; My apps' tabs and headline. battery-: the
+        // Battery page's gauges, status pill and empty state, recorded when they are one element.
+        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"captions-",@"focus-",@"apps-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"battery-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
         CGRect frame=[view convertRect:view.bounds toView:nil];
         NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
             @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
@@ -573,12 +576,16 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"battery-"]) {
             // The real Battery page with canned glasses: battery-ok (both sides, TMG19), battery-tmg18 (4 pages, no hold),
-            // battery-holding (TMG19 during a hold), battery-recording (the battery log on, one sample taken),
             // battery-limit (TMG20 glasses holding both sides at the 80 % charge limit),
             // battery-right-unreadable (the right chip answers no register) and
-            // battery-unsupported (glasses without the readout: the explanation page).
+            // battery-unsupported (glasses without the readout: the explanation page); Battery lab with battery-holding (TMG19
+            // during a hold), battery-recording (the battery log on, one sample taken) and battery-lab (as battery-limit);
+            // All readings with battery-readings; battery-limit-choice, the level list open over the page; battery-limit-off
+            // (TMG20 glasses before a level is chosen); and battery-lab-tmg18, battery-lab-right-unreadable and
+            // battery-readings-right-unreadable (Battery lab and All readings with those glasses).
             UIViewController *page=TIOBatteryPreviewController([screen substringFromIndex:8]);
-            if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
+            if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;
+            else if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"lock-"]) {
             // The real Glasses lock page with canned glasses: lock-off, lock-unlocked, lock-locked, lock-wrong (locked, 3 wrong tries),
             // lock-saved and lock-failed (After folding set to 10 min: stored, not saved), lock-unread (no answer yet),

@@ -470,7 +470,7 @@ static NSString *AboutBody(void){
     BOOL seen=TIOProtocolDevice().length>0;TIOProtocolLink link=TIOProtocolLinkState();
     BOOL connected=link==TIOProtocolLinkUp||(link==TIOProtocolLinkUnknown&&seen);
     info.status=connected?TIODesignStatusOk:TIODesignStatusNeutral;info.statusWord=TIOText(connected?@"hub.card.connected":@"hub.card.notConnected");
-    info.opens=self.home;
+    info.opens=self.home;info.gauges=[self.page isEqual:TIOHubPageGlasses];
     // The download-only host sends no addon frame and keeps the card it had: name and pill.
     if (!seen||DownloadOnlyHub()) return info;
     NSString *lock=TIOGlassesLockHubStatus();
@@ -558,6 +558,7 @@ static NSString *AboutBody(void){
     }
     NSString *text=nil;
     if ([key isEqual:@"glassesLock"]) text=TIOGlassesLockHubStatus();
+    else if ([key isEqual:@"chargeLimit"]) text=TIOChargeLimitValue();
     else if ([key isEqual:@"firmwareExport"]) text=TIOFirmwareExportHubStatus();
     else if ([key isEqual:@"experimentalOTA"]) {
         NSDictionary *snapshot=TIOOTAWizardSnapshot(@{@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},@"guard":TIOOTAGuardStatus()?:@{},@"prefs":NSUserDefaults.standardUserDefaults.dictionaryRepresentation?:@{}});
@@ -624,6 +625,8 @@ static NSString *AboutBody(void){
     // The glasses confirm a language about two seconds after a choice or a return to the app; the rows that show it
     // follow without a -refresh (which would ask the Glasses page's lock bits again).
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(languageFlagChanged) name:TIOLanguageFlagDidChangeNotification object:nil];
+    // The same for the charge limit: its row and the card's battery line follow a change, a reply or a retry.
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(chargeLimitChanged) name:TIOChargeLimitDidChangeNotification object:nil];
 #if TIO_MAPKIT_ENABLED
     // A running trip shows on Home's strip and Navigation tile. Not -refresh: on the Glasses page it would also ask for the
     // lock bits. The service posts at once for a start or an end and at most once a second for its numbers.
@@ -640,6 +643,14 @@ static NSString *AboutBody(void){
         }];
     }];
     if (paths.count) [self.tableView reloadRowsAtIndexPaths:paths withRowAnimation:UITableViewRowAnimationNone];
+}
+- (void)chargeLimitChanged {
+    [self linkChanged];
+    [self.sections enumerateObjectsUsingBlock:^(NSDictionary *group,NSUInteger section,BOOL *stop){
+        [group[@"rows"] enumerateObjectsUsingBlock:^(NSDictionary *row,NSUInteger index,BOOL *inner){
+            if ([row[@"key"] isEqual:@"chargeLimit"]) [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:(NSInteger)index inSection:(NSInteger)section]] withRowAnimation:UITableViewRowAnimationNone];
+        }];
+    }];
 }
 - (void)viewWillAppear:(BOOL)animated {[super viewWillAppear:animated];[self refresh];}
 - (void)cancelPanelTest {[_testRequest cancel];_testRequest=nil;}
@@ -664,6 +675,13 @@ static NSString *AboutBody(void){
     else if ([key isEqual:@"testReplies"]) {__weak typeof(self) weak=self;TIOKitSwitchRow(cell,title,[Prefs integerForKey:@"mode"]==1,^(BOOL on){[weak setAnswerMode:on?1:0];});}
     else if (toggle) {UISwitch *control=TIOKitSwitchRow(cell,title,[Prefs boolForKey:toggle[0]],^(BOOL on){});[control addTarget:self action:NSSelectorFromString(toggle[1]) forControlEvents:UIControlEventValueChanged];}
     else if ([@[@"ttsTest",@"archive"] containsObject:key]) TIOKitActionRow(cell,title);
+    // Stored on the glasses: the row says where the level is, as the Battery page's does; glasses without the limit say why.
+    else if ([key isEqual:@"chargeLimit"]) {
+        NSString *why=TIOChargeLimitUnavailableReason();
+        if (why) TIOKitUnavailableRow(cell,title,why);
+        else {TIOKitSaveState state=TIOChargeLimitSaveState();TIOKitValueRow(cell,title,TIOHubValue(key,[self factsForKey:key]));
+            TIOKitRowSetDetail(cell,state==TIOKitSaveFailed?TIOChargeLimitNote():nil);TIOKitRowSetSaveState(cell,state,state==TIOKitSaveFailed?^{TIOChargeLimitRetry();}:nil);}
+    }
     else TIOKitValueRow(cell,title,TIOHubValue(key,[self factsForKey:key]));
     cell.accessibilityIdentifier=[@"hub-" stringByAppendingString:key];
     return cell;
@@ -868,6 +886,8 @@ static NSString *AboutBody(void){
     else if ([key isEqual:@"menuLayout"]) screen=TIOMenuLayoutController();
     else if ([key isEqual:@"glassesLock"]) screen=TIOGlassesLockController();
     else if ([key isEqual:@"glassesBattery"]) screen=TIOBatteryController();
+    else if ([key isEqual:@"chargeLimit"]) {if (!TIOChargeLimitUnavailableReason()) screen=TIOChargeLimitChoiceController();}
+    else if ([key isEqual:@"batteryLab"]) screen=TIOBatteryLabController();
     else if ([key isEqual:@"developerApps"]) screen=TAPAppsController();
     else if ([key isEqual:@"dashboardEditor"]) {
         TCEAIConfigure(^NSDictionary *{NSString *e=[Prefs stringForKey:@"endpoint"]?:@"";return @{@"endpoint":e,@"model":[Prefs stringForKey:@"model"]?:@"",@"key":ReadKey(e)?:@"",@"disableThinking":@([Prefs boolForKey:@"deepseekDisableThinking"])};});

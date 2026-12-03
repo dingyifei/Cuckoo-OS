@@ -25,14 +25,14 @@ STEMS = PAGES + tuple(f'ota-{name}' for name in FIXTURES + tuple(STEP_ONE_VIEWS)
 # Each page's group titles in order; Home's tiles sit above its table and Home has no group, and untitled groups are ''.
 GROUPS = {
     'hub': ([], []),
-    'glasses': (['Firmware', 'On the glasses', 'Protect'], ['固件', '眼镜上', '保护']),
+    'glasses': (['Firmware', 'On the glasses', 'Protect', ''], ['固件', '眼镜上', '保护', '']),
     'settings': (['Assistant', 'Voice', 'Privacy and data', 'App', ''], ['助手', '语音', '隐私与数据', '应用', '']),
     'developer': (['Logs', 'Status', 'Tests', 'Labs', 'Tools'], ['日志', '状态', '测试', '实验室', '工具']),
 }
 # Rows a page must have: the one language setting shows in Settings and, as the glasses' language, on Glasses. Home has
 # no rows (its tiles are not table rows); the group check above pins that.
-REQUIRED = {'hub': set(), 'glasses': {'hub-experimentalOTA', 'hub-glassesLanguage', 'hub-glassesLock'},
-            'settings': {'hub-language', 'hub-mode', 'hub-developer', 'hub-about'}, 'developer': {'hub-featureCodes', 'hub-status'}}
+REQUIRED = {'hub': set(), 'glasses': {'hub-experimentalOTA', 'hub-glassesLanguage', 'hub-glassesLock', 'hub-chargeLimit', 'hub-glassesBattery'},
+            'settings': {'hub-language', 'hub-mode', 'hub-developer', 'hub-about'}, 'developer': {'hub-featureCodes', 'hub-status', 'hub-batteryLab'}}
 EXPECTED_OTA = {
     'missing-key': (1, False),
     'auto-on': (1, False),

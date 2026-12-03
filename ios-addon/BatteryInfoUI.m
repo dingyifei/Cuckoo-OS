@@ -4,6 +4,8 @@
 #import "ExperimentalOTAFlash.h"
 #import "ResearchUI.h"
 #import "TIODesign.h"
+#import "TIOKit.h"
+#import "TIOConfirm.h"
 #import "TDPhoneBridge.h"
 #import "BatteryLog.h"
 #import "AppPresence.h"
@@ -24,6 +26,8 @@ static TIOBatteryLink *Link(void){
 }
 BOOL TIOBatteryConsume(NSDictionary *e){return [Link() consume:e];}
 static NSString *const TIOBatteryLogChanged=@"TIOBatteryLogChanged";
+/* A readout started by one of the battery pages began or ended: the others on the stack show it too. */
+static NSString *const TIOBatteryReadChanged=@"TIOBatteryReadChanged";
 /* The battery log (BatteryLog.h): one recorder on the shared link. It records only while the app is in front: leaving
    it, even for Control Center or a call, stops the recording (a developer tool, unlike the readout, which an
    interruption does not end), and the screen is kept awake while it records. */
@@ -43,13 +47,17 @@ static TIOChargeLimitSetting *Setting(void){
  static TIOChargeLimitSetting *setting;static dispatch_once_t once;
  dispatch_once(&once,^{setting=[[TIOChargeLimitSetting alloc]initWithDefaults:[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.battery"]];});return setting;
 }
-static NSString *const TIOChargeLimitChanged=@"TIOChargeLimitChanged";
+NSString *const TIOChargeLimitDidChangeNotification=@"TIOChargeLimitChanged";
 static NSString *ArmedPeer;   /* the peer whose glasses answered the current setting */
 /* The chosen setting has not reached the glasses connected now: an attempt failed or was given up, or they answered with
-   another target. The Now row says so, and the phone tries again (ArmLater, and at each readout or log sample). */
+   another target. The limit row says Not saved, and the phone tries again (ArmLater, and at each readout or log sample). */
 static BOOL LimitPending;
+/* Why the last set of the chosen level did not reach the glasses, shown under the Charge limit row while it says Not saved.
+   Every set (a change, its Retry, a re-arm) replaces it and every OK reply clears it, so it is never a reason left from an
+   older attempt. */
+static NSString *LimitNote;
 static unsigned SlowRetries,Resyncs;static NSDate *ResyncAt;
-static void Changed(void){[NSNotificationCenter.defaultCenter postNotificationName:TIOChargeLimitChanged object:nil];}
+static void Changed(void){[NSNotificationCenter.defaultCenter postNotificationName:TIOChargeLimitDidChangeNotification object:nil];}
 /* Sends what the setting calls for (TIOChargeLimitSetting commandToSendWithFull:, full: +1 ask for a full charge, -1
    cancel it, 0 neither) once the link is free; done(YES) when the glasses answered OK just now. Before the owner has
    chosen a level that is a QUERY (the status, nothing set): the limit stays as the glasses have it, off after every
@@ -62,6 +70,7 @@ static void LimitSend(TIOBatteryLink *link,TIOBatteryRecorder *recorder,TIOCharg
    BOOL ok=link.limitReplies>before&&link.lastResult==TBA_R_OK;
    if(ok&&!full&&!query&&peer.length)ArmedPeer=peer;
    if(!query&&!ok&&link.limitSupported)LimitPending=YES;
+   if(!query&&!full)LimitNote=ok||link.busy?nil:link.note;   /* busy: the note is another request's, not this one's */
    Changed();
    if(done)done(ok);}];
  }];
@@ -84,10 +93,11 @@ static void Arm(NSTimeInterval after){
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(after*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
   if(mine!=ArmEpoch||![TIOProtocolDevice() isEqual:peer])return;
   if(Link().caps){ArmAttempt(peer,mine,3);return;}
-  if(!TDGlassesCapsRefresh()){ArmLater();return;}
+  /* Nothing is sent without the capability bits, so an older attempt's reason is not this one's. */
+  if(!TDGlassesCapsRefresh()){LimitNote=nil;ArmLater();return;}
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{
    if(mine!=ArmEpoch||![TIOProtocolDevice() isEqual:peer])return;
-   if(!Link().caps){ArmLater();return;}   /* no capability sample yet: try again later, visibly */
+   if(!Link().caps){LimitNote=nil;ArmLater();return;}   /* no capability sample yet: try again later, visibly */
    ArmAttempt(peer,mine,3);});
  });
 }
@@ -106,8 +116,9 @@ static void ArmAttempt(NSString *peer,NSUInteger mine,unsigned left){
    sent. */
 static void LimitAnswered(const uint16_t *words){
  TIOChargeLimitSetting *setting=Setting();
- if(![setting differsFromReply:words]){if(LimitPending||Resyncs){LimitPending=NO;Resyncs=0;Changed();}return;}
- LimitPending=YES;ArmedPeer=nil;Changed();
+ /* Either way an earlier attempt's reason no longer applies: the glasses answered, with the setting or with another one. */
+ if(![setting differsFromReply:words]){if(LimitPending||Resyncs||LimitNote){LimitPending=NO;Resyncs=0;LimitNote=nil;Changed();}return;}
+ LimitPending=YES;LimitNote=nil;ArmedPeer=nil;Changed();
  if(Resyncs>=3||(ResyncAt&&-[ResyncAt timeIntervalSinceNow]<30))return;
  Resyncs++;ResyncAt=[NSDate date];Arm(0);
 }
@@ -127,6 +138,21 @@ void TIOChargeLimitStart(void){
   if(last.length)Arm(5);
  });
 }
+/* A change made on a page (a level chosen, its Retry, the report switch) and the re-send after each page readout: LimitSend,
+   and a change that did not reach the glasses is tried again (ArmLater). While a chosen setting is on its way its row says
+   Sending…, and why the glasses did not take it shows under that row. done gets the note to show by the control (nil when
+   the glasses answered OK, or when the link was busy with another request, whose note is not this one's). */
+static BOOL LimitSending;
+static void LimitChange(TIOBatteryLink *link,TIOBatteryRecorder *recorder,TIOChargeLimitSetting *setting,int full,void(^done)(NSString *note)){
+ BOOL set=!full&&setting.chosen;if(set){LimitSending=YES;Changed();}
+ LimitSend(link,recorder,setting,full,^(BOOL ok){
+  NSString *note=ok||link.busy?nil:link.note;
+  if(set)LimitSending=NO;
+  if(!ok&&setting.chosen&&setting==Setting())ArmLater();
+  if(done)done(note);
+  if(set)Changed();
+ });
+}
 
 typedef NS_ENUM(NSInteger,TIOBatteryRow){RowCycles,RowCapacity,RowLevel,RowVoltage,RowCurrent,RowTemp,RowTime,RowVoltRange,RowTempRange,RowRawToggle,RowRaw,
  /* TMG19 measurement rows (pages 4 and 5) and the hold section */
@@ -134,13 +160,16 @@ typedef NS_ENUM(NSInteger,TIOBatteryRow){RowCycles,RowCapacity,RowLevel,RowVolta
  /* C29: the battery log */
  RowLogRecord,RowLogStatus,RowLogShare,
  /* C30: the charge limit */
- RowLimitTarget,RowLimitReport,RowLimitStatus,RowLimitSides,RowLimitCharger,RowLimitFull};
+ RowLimitTarget,RowLimitReport,RowLimitStatus,RowLimitSides,RowLimitCharger,RowLimitFull,
+ /* The Battery page: the Health table's column names and its rows, and the row that opens All readings */
+ RowHealthSides,RowHealthCapacity,RowHealthCycles,RowHealthTemp,RowHealthVoltage,RowReadings};
 static NSString *const RowNames[]={@"cycles",@"capacity",@"level",@"voltage",@"current",@"temperature",@"time",@"voltage-range",@"temperature-range",@"raw-toggle",@"raw",
  @"avg-current",@"par-en",@"block-dis",@"chg-wdt",@"charge-fet",@"block-chg",@"hold-status",@"hold-ended",@"hold-10s",@"hold-60s",@"hold-10m",@"hold-release",@"log-record",@"log-status",@"log-share",
- @"target",@"report",@"status",@"sides",@"charger",@"full"};
+ @"target",@"report",@"status",@"sides",@"charger",@"full",@"sides",@"capacity",@"cycles",@"temperature",@"voltage",@"readings"};
 static NSString *const RowText[]={@"battery.row.cycles",@"battery.row.capacity",@"battery.row.level",@"battery.row.voltage",@"battery.row.current",@"battery.row.temperature",@"battery.row.time",@"battery.row.voltageRange",@"battery.row.temperatureRange",@"battery.row.showRaw",@"battery.header.raw",
  @"battery.row.avgCurrent",@"battery.row.parEn",@"battery.row.blockDis",@"battery.row.chgWdt",@"battery.row.chargeFet",@"battery.row.blockChg",@"battery.row.holdStatus",@"battery.row.holdEnded",@"battery.row.hold10s",@"battery.row.hold60s",@"battery.row.hold10m",@"battery.row.holdRelease",@"battery.row.logRecord",@"battery.row.logStatus",@"battery.row.logShare",
- @"battery.row.limitTarget",@"battery.row.limitReport",@"battery.row.limitStatus",@"battery.row.limitSides",@"battery.row.limitCharger",@"battery.row.limitFull"};
+ @"battery.row.limitTarget",@"battery.row.limitReport",@"battery.row.limitStatus",@"battery.row.limitSides",@"battery.row.limitCharger",@"battery.row.limitFull",
+ @"battery.header.health",@"battery.row.capacity",@"battery.row.cycles",@"battery.row.temperature",@"battery.row.voltage",@"battery.row.readings"};
 static NSString *Bit(const TIOBatterySide *s,TIOBatteryReg reg,unsigned bit,NSString *one,NSString *zero){int b=TIOBatteryBit(s,reg,bit);return b<0?nil:TIOText(b?one:zero);}
 /* Numbers in the user's locale. */
 static NSString *Num(double v,int decimals){return [NSString localizedStringWithFormat:@"%.*f",decimals,v];}
@@ -179,6 +208,20 @@ static NSString *SideValue(const TIOBatterySide *s,TIOBatteryRow row){
   default:return nil;
  }
 }
+/* The Health table's short form of the same readings: capacity as a share of the label, whole cycles, voltage to 10 mV. */
+static NSString *HealthValue(const TIOBatterySide *s,TIOBatteryRow row){
+ uint16_t w;
+ switch(row){
+  case RowHealthCapacity:return TIOBatteryWord(s,TIOBatFullCapNom,&w)?Fmt(@"battery.value.percent",Num(100*TIOBatteryMah(w)/TIOBatteryLabelMah,0)):nil;
+  case RowHealthCycles:
+   if(TIOBatteryWord(s,TIOBatCycles,&w))return Num(floor(TIOBatteryCycles(w)),0);
+   if(TIOBatteryWord(s,TIOBatNCycles,&w))return Num(TIOBatteryNvCycles(w),0);
+   return nil;
+  case RowHealthTemp:return SideValue(s,RowTemp);
+  case RowHealthVoltage:return TIOBatteryWord(s,TIOBatVCell,&w)?Fmt(@"battery.value.volts",Num(TIOBatteryMillivolts(w)/1000,2)):nil;
+  default:return nil;
+ }
+}
 /* Every word of one side in hex, with its register; a dash for a word that was not read. */
 static NSString *RawText(const TIOBatterySide *s){
  NSMutableArray *lines=[NSMutableArray new];
@@ -209,6 +252,15 @@ static NSString *LimitStatusNow(TIOBatteryLink *l){
  if(wl==TBL_WHY_CHARGING||wr==TBL_WHY_CHARGING||held)return Fmt(@"battery.limit.status.charging",t);
  return TIOText(@"battery.limit.status.released");
 }
+/* The tone of LimitStatusNow's line on the Battery page's pill: held or charging as asked is fine, off the charger is
+   neutral, and a limit the glasses cannot apply now is a warning. Mirrors LimitStatusNow's order. */
+static TIODesignStatus LimitTone(TIOBatteryLink *l){
+ if(![l limitWord:TBL_W_TARGET])return TIODesignStatusNeutral;   /* off: they charge to full, as stock does */
+ unsigned flags=[l limitWord:TBL_W_FLAGS],held=[l limitWord:TBL_W_HELD],wl=[l limitWord:TBL_W_WHY_LEFT],wr=[l limitWord:TBL_W_WHY_RIGHT];
+ if(flags&2||(held&3)==3)return TIODesignStatusOk;
+ if(wl==TBL_WHY_NO_SOURCE&&wr==TBL_WHY_NO_SOURCE)return TIODesignStatusNeutral;
+ return wl==TBL_WHY_CHARGING||wr==TBL_WHY_CHARGING||held?TIODesignStatusOk:TIODesignStatusWarn;
+}
 /* Each side: why, and the level the glasses would show for that side alone. */
 static NSString *LimitSides(TIOBatteryLink *l){
  if(!l.limitKnown||![l limitWord:TBL_W_TARGET])return nil;
@@ -233,92 +285,280 @@ static NSString *LimitCharger(TIOBatteryLink *l){
  return Fmt(@"battery.limit.charger.asked",type,age,Fmt(@"battery.value.percent",Num(answer,0)));
 }
 
+/* A side's level as the glasses show it: from the last charge limit reply, else from the last readout; -1 when neither
+   read that side. */
+static NSInteger SideShown(TIOBatteryLink *l,unsigned c){
+ uint16_t level=l.limitKnown?[l limitWord:TBL_W_LEVEL_LEFT+c]:TBL_LEVEL_NONE,w;
+ if(level!=TBL_LEVEL_NONE)return TIOBatteryShownLevel(level);
+ if(l.known){TIOBatterySide side=[l side:c];if(TIOBatteryWord(&side,TIOBatRepSOC,&w))return TIOBatteryShownLevel(w);}
+ return -1;
+}
 void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
- TIOBatteryLink *l=Link();NSInteger sides[2]={-1,-1};
- for(unsigned c=0;c<2;c++){
-  uint16_t level=l.limitKnown?[l limitWord:TBL_W_LEVEL_LEFT+c]:TBL_LEVEL_NONE,w;
-  if(level!=TBL_LEVEL_NONE)sides[c]=TIOBatteryShownLevel(level);
-  else if(l.known){TIOBatterySide side=[l side:c];if(TIOBatteryWord(&side,TIOBatRepSOC,&w))sides[c]=TIOBatteryShownLevel(w);}
- }
- if(left)*left=sides[0];if(right)*right=sides[1];
+ TIOBatteryLink *l=Link();
+ if(left)*left=SideShown(l,0);if(right)*right=SideShown(l,1);
  /* Off on the glasses: they charge as stock does and report no charger, so there is no state worth a line. */
  if(line)*line=l.limitKnown&&[l limitWord:TBL_W_TARGET]?LimitStatusNow(l):nil;
 }
 
+/* Where the chosen limit is: Sending… while a change is on its way, Not saved while it has not reached the glasses
+   connected now (the phone also tries again by itself), Saved on the glasses once their reply carries it; nothing before a
+   level is chosen, since nothing is stored on the glasses then. */
+static TIOKitSaveState LimitSaveState(TIOBatteryLink *l,TIOChargeLimitSetting *setting){
+ if(LimitSending)return TIOKitSaveSending;
+ if(!setting.chosen)return TIOKitSaveNone;
+ if(LimitPending)return TIOKitSaveFailed;
+ if(!l.limitKnown)return TIOKitSaveNone;
+ uint16_t words[TBA_WORDS];for(unsigned i=0;i<TBA_WORDS;i++)words[i]=[l limitWord:i];
+ return [setting differsFromReply:words]?TIOKitSaveNone:TIOKitSaveSaved;
+}
+/* Glasses without the limit say why; before their capability bits are known there is nothing to choose from yet. */
+static NSString *LimitUnavailable(TIOBatteryLink *l){
+ if(l.limitSupported)return nil;
+ return TIOText(l.caps?@"battery.limit.needsFirmware":@"battery.limit.notRead");
+}
+/* The levels, one row each, the current one marked; choosing one stores it and sends it as the list used to. */
+static UIViewController *LimitChoicePage(NSString *title,TIOBatteryLink *link,TIOBatteryRecorder *recorder,TIOChargeLimitSetting *setting){
+ NSMutableArray<TIOKitChoice *> *choices=[NSMutableArray new];NSInteger current=-1;
+ for(unsigned i=0;i<TIOBatteryLimitChoiceCount;i++){unsigned shown=TIOBatteryLimitChoices[i];[choices addObject:[TIOKitChoice choiceWithTitle:LimitChoice(shown) detail:nil]];if(shown==setting.shown)current=(NSInteger)i;}
+ TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:choices current:current];
+ return [[TIOKitChoiceController alloc]initWithTitle:title model:model footer:TIOText(@"battery.limit.choiceFooter") chose:^(NSInteger index){
+  if(index<0||index>=TIOBatteryLimitChoiceCount)return;
+  setting.shown=TIOBatteryLimitChoices[index];ArmedPeer=nil;LimitChange(link,recorder,setting,0,nil);
+ }];
+}
+/* The Glasses page's Charge limit row: the same setting, list and save state as the Battery page's. */
+NSString *TIOChargeLimitValue(void){unsigned shown=Setting().shown;return shown==TIOBatteryLimitOff?TIOText(@"battery.value.off"):Fmt(@"battery.value.percent",Num(shown,0));}
+/* The same guard as the Battery page's: with no glasses that page has no limit row, and before their capability bits are
+   known its row says Not read yet. */
+NSString *TIOChargeLimitUnavailableReason(void){TIOBatteryLink *l=Link();return l.connected?LimitUnavailable(l):TIOText(@"battery.limit.notConnected");}
+TIOKitSaveState TIOChargeLimitSaveState(void){return LimitSaveState(Link(),Setting());}
+NSString *TIOChargeLimitNote(void){return LimitNote;}
+void TIOChargeLimitRetry(void){ArmedPeer=nil;LimitChange(Link(),Recorder(),Setting(),0,nil);}
+UIViewController *TIOChargeLimitChoiceController(void){return LimitChoicePage(TIOText(@"hub.row.chargeLimit"),Link(),Recorder(),Setting());}
+/* The (i) of the Battery and All readings pages: what the limit does, what the readings mean, and the Both sides figures. */
+static NSString *InfoBody(void){
+ NSMutableArray *parts=[NSMutableArray new];
+ for(NSArray *topic in @[@[@"battery.header.limit",@"battery.footer.limit"],@[@"battery.header.health",@"battery.footer.main"],@[@"battery.header.both",@"battery.footer.both"]])
+  [parts addObject:[NSString stringWithFormat:@"%@\n%@",TIOText(topic[0]),TIOText(topic[1])]];
+ return [parts componentsJoinedByString:@"\n\n"];
+}
+/* A readout started by a battery page: reading, or why it stopped (nil after a complete one). One for all the pages, which
+   share the link. */
+static BOOL Reading;static NSString *ReadNote;
+
+/* Three pages on the one link: the Battery page (gauges, the charge limit, the Health table), All readings (every reading
+   of both sides) and Developer › Battery lab (the chip flags, the limit's details and report switch, the hold measurement,
+   the battery log and the raw values, as the Battery page had them). */
+typedef NS_ENUM(NSInteger,TIOBatteryPage){TIOBatteryPageMain,TIOBatteryPageReadings,TIOBatteryPageLab};
 @interface TIOBatteryUI:UITableViewController
+@property(nonatomic) TIOBatteryPage kind;
 @property(nonatomic,strong) TIOBatteryLink *link;
 @property(nonatomic) BOOL showRaw;
-@property(nonatomic,copy) NSArray<NSDictionary *> *layout; /* sections: side (0 left, 1 right, 2 both, 3 raw, 4 hold, 5 log, 6 limit), rows, header, footer */
+@property(nonatomic,copy) NSArray<NSDictionary *> *layout; /* sections: side (0 left, 1 right, 2 both, 3 raw, 4 hold, 5 log, 6 limit, 7 health, 8 readings), rows, header, footer */
 @property(nonatomic,copy) NSString *fixedTime;   /* preview: a fixed "read at" time, so screenshots do not change */
 @property(nonatomic,strong) TIOBatteryRecorder *recorder;
-@property(nonatomic,strong) id logObserver,limitObserver;
+@property(nonatomic,strong) id logObserver,limitObserver,readObserver;
 @property(nonatomic,strong) TIOChargeLimitSetting *setting;
 @property(nonatomic,strong) TIOAppPresence *presence;
+@property(nonatomic,strong) UIView *top;          /* the Battery page: gauges and the status line, or why there is no readout */
+@property(nonatomic,weak) UIViewController *child;   /* a page this one pushed (the level list, All readings) */
+@property(nonatomic) BOOL covered;                /* under that page: the link is kept as it is, and nothing is read on return */
+@property(nonatomic) BOOL fullSending;            /* Charge to full this time (or its cancel) is on its way */
+@property(nonatomic,copy) NSString *fullNote,*holdNote;   /* why the last full charge or hold request did not work, shown by its control */
 @end
 @implementation TIOBatteryUI
 - (void)viewDidLoad{
- [super viewDidLoad];self.title=TIOText(@"hub.row.glassesBattery");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=48;
+ [super viewDidLoad];
+ self.title=TIOText(self.kind==TIOBatteryPageLab?@"hub.row.batteryLab":self.kind==TIOBatteryPageReadings?@"battery.row.readings":@"battery.title");
+ TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=48;
  if(!self.link)self.link=Link();
  if(!self.recorder)self.recorder=Recorder();
  if(!self.setting)self.setting=Setting();
+ if(self.kind!=TIOBatteryPageLab)TIOAttachInfo(self,TIOText(@"battery.info.title"),InfoBody());
  __weak typeof(self) weak=self;
  self.logObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOBatteryLogChanged object:self.recorder queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak rebuild];}];
- self.limitObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOChargeLimitChanged object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak rebuild];}];
+ self.limitObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOChargeLimitDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak rebuild];}];
+ self.readObserver=[NSNotificationCenter.defaultCenter addObserverForName:TIOBatteryReadChanged object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak rebuild];}];
  UIRefreshControl *pull=[UIRefreshControl new];[pull addTarget:self action:@selector(pulled:) forControlEvents:UIControlEventValueChanged];self.refreshControl=pull;
  /* A real background cancels the readout (Link): back in front with this page on screen, it reads again by itself. */
- self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:nil back:^{typeof(self) s=weak;if(s.isViewLoaded&&s.view.window)[s refresh];}];
+ self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{weak.covered=NO;} back:^{typeof(self) s=weak;if(s.isViewLoaded&&s.view.window)[s refresh];}];
  [self rebuild];
 }
-- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self refresh];}
-- (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];if(!self.recorder.recording)[self.link cancel];}
-- (void)dealloc{if(_logObserver)[NSNotificationCenter.defaultCenter removeObserver:_logObserver];if(_limitObserver)[NSNotificationCenter.defaultCenter removeObserver:_limitObserver];}
+/* Read on open and on pull to refresh. All readings shows what the Battery page under it read, and reads only when pulled.
+   Under a page of its own (the level list, All readings) a page keeps the link as it is and does not read again on return. */
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];if(self.covered){self.covered=NO;[self rebuild];return;}if(self.kind!=TIOBatteryPageReadings)[self refresh];else [self rebuild];}
+- (void)viewWillDisappear:(BOOL)animated{
+ [super viewWillDisappear:animated];
+ if(self.child&&self.navigationController.topViewController==self.child&&!self.isMovingFromParentViewController){self.covered=YES;return;}
+ if(self.kind!=TIOBatteryPageReadings&&!self.recorder.recording)[self.link cancel];
+}
+- (void)viewDidLayoutSubviews{[super viewDidLayoutSubviews];[self fitHeader];}
+- (void)dealloc{for(id o in @[_logObserver?:NSNull.null,_limitObserver?:NSNull.null,_readObserver?:NSNull.null])if(o!=NSNull.null)[NSNotificationCenter.defaultCenter removeObserver:o];}
 - (void)pulled:(UIRefreshControl *)control{[control endRefreshing];[self refresh];}
 /* Read on open and on pull to refresh, and every few seconds while the log records (the samples refresh the page). */
 - (void)refresh{
  if(self.recorder.recording){[self rebuild];return;}__weak typeof(self) w=self;
  /* After the readout, glasses with the limit get the setting again, which also brings back their limit status. */
- [self.link readAll:^{typeof(self) s=w;if(!s)return;if(s.link.limitSupported)[s sendLimit:0];[s rebuild];}];[self rebuild];
+ Reading=YES;ReadNote=nil;
+ [self.link readAll:^{typeof(self) s=w;Reading=NO;if(!s)return;ReadNote=s.link.note;if(s.link.limitSupported)[s sendLimit:0];
+  [NSNotificationCenter.defaultCenter postNotificationName:TIOBatteryReadChanged object:nil];[s rebuild];}];[self rebuild];
 }
-/* A change made on the page that did not reach the glasses is tried again (ArmLater), and the Now row says it is pending. */
-- (void)sendLimit:(int)full{__weak typeof(self) w=self;TIOChargeLimitSetting *setting=self.setting;
- LimitSend(self.link,self.recorder,setting,full,^(BOOL ok){if(!ok&&setting.chosen&&setting==Setting())ArmLater();[w rebuild];});}
+/* A change made on the page that did not reach the glasses is tried again (ArmLater), and its row says Not saved. */
+- (void)sendLimit:(int)full{__weak typeof(self) w=self;if(full)self.fullSending=YES;
+ LimitChange(self.link,self.recorder,self.setting,full,^(NSString *note){typeof(self) s=w;if(full){s.fullSending=NO;s.fullNote=note;}[s rebuild];});}
+- (void)fitHeader{
+ UIView *header=self.tableView.tableHeaderView;CGFloat width=self.tableView.bounds.size.width;if(!header||width<=0)return;
+ CGSize size=[header systemLayoutSizeFittingSize:CGSizeMake(width,UILayoutFittingCompressedSize.height) withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
+ if(fabs(header.frame.size.height-size.height)>.5||fabs(header.frame.size.width-width)>.5){header.frame=CGRectMake(0,0,width,size.height);self.tableView.tableHeaderView=header;}
+}
+- (BOOL)unavailable{TIOBatteryLink *l=self.link;return !l.known&&!l.busy&&(!l.connected||l.unsupported);}
+/* What the last readout did, under the readings: reading, why it stopped, or when it ended (pull: and how to read again). */
+- (NSString *)readLine:(BOOL)pull{
+ if(Reading)return TIOText(@"battery.note.reading");
+ if(ReadNote.length)return ReadNote;
+ NSDate *at=self.link.readAt;if(!at&&!self.fixedTime)return nil;
+ NSString *time=self.fixedTime?:[NSDateFormatter localizedStringFromDate:at dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterMediumStyle];
+ return Fmt(pull?@"battery.note.readAtPull":@"battery.note.readAt",time);
+}
 - (void)rebuild{
- NSMutableArray *layout=[NSMutableArray new];TIOBatteryLink *l=self.link;
- if(!l.known&&!l.busy&&(!l.connected||l.unsupported)){
+ if(self.kind==TIOBatteryPageMain)[self rebuildMain];else [self rebuildDetails];
+ [self.tableView reloadData];[self fitHeader];
+}
+- (BOOL)ax{return UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous{
+ [super traitCollectionDidChange:previous];BOOL was=previous.preferredContentSizeCategory.length&&UIContentSizeCategoryIsAccessibilityCategory(previous.preferredContentSizeCategory);
+ if(self.isViewLoaded&&self.ax!=was)[self rebuild];
+}
+
+#pragma mark The Battery page
+/* Two gauges and one status line, the charge limit under them, then four health readings of both sides in one table. */
+- (void)rebuildMain{
+ TIOBatteryLink *l=self.link;
+ if([self unavailable]){
+  [self showTop:[self emptyView:TIOText(l.connected?@"battery.note.unsupported":@"battery.note.connect")]];self.layout=@[];return;
+ }
+ [self showTop:[self gaugesView]];
+ NSMutableArray *limit=[NSMutableArray arrayWithObject:@(RowLimitTarget)];
+ /* A full charge means something only once a level is chosen and set (or while one is in force on the glasses). */
+ if(l.limitSupported&&self.setting.chosen&&(self.setting.shown!=TIOBatteryLimitOff||(l.limitKnown&&([l limitWord:TBL_W_FLAGS]&2))))[limit addObject:@(RowLimitFull)];
+ NSArray *health=@[@(RowHealthCapacity),@(RowHealthCycles),@(RowHealthTemp),@(RowHealthVoltage)];
+ if(!self.ax)health=[@[@(RowHealthSides)] arrayByAddingObjectsFromArray:health];
+ self.layout=@[@{@"side":@6,@"rows":limit,@"header":TIOText(@"battery.header.limit"),@"footer":l.limitSupported?TIOText(@"battery.limit.held"):@""},
+  @{@"side":@7,@"rows":health,@"header":TIOText(@"battery.header.health"),@"footer":[self readLine:YES]?:@""},
+  @{@"side":@8,@"rows":@[@(RowReadings)],@"header":@"",@"footer":@""}];
+}
+- (void)showTop:(UIView *)view{
+ [self.top removeFromSuperview];self.top=view;
+ // The inset grouped table puts its groups on its own layout margins; the header takes the same margins.
+ UIView *header=[UIView new];header.preservesSuperviewLayoutMargins=YES;header.directionalLayoutMargins=NSDirectionalEdgeInsetsZero;
+ view.translatesAutoresizingMaskIntoConstraints=NO;[header addSubview:view];
+ [NSLayoutConstraint activateConstraints:@[[view.topAnchor constraintEqualToAnchor:header.topAnchor constant:TIOSpace4],[view.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-TIOSpace2],
+  [view.leadingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.leadingAnchor],[view.trailingAnchor constraintEqualToAnchor:header.layoutMarginsGuide.trailingAnchor]]];
+ self.tableView.tableHeaderView=header;
+}
+/* The gauges answer how full each side is; the line under them whether they charge, whenever the glasses have answered
+   about the limit (off: they charge to full). Glasses without the limit say nothing about charging that the page can trust
+   (the sign of Current is not confirmed), so there is no line for them. A side that did not give any value says so in its
+   ring. */
+- (UIView *)gaugesView{
+ TIOBatteryLink *l=self.link;TIOKitBatteryGauges *gauges=[TIOKitBatteryGauges new];gauges.accessibilityIdentifier=@"battery-gauges";
+ NSInteger level[2];NSString *reason[2];
+ for(unsigned c=0;c<2;c++){TIOBatterySide s=[l side:c];level[c]=SideShown(l,c);reason[c]=level[c]<0&&TIOBatterySideUnreadable(&s)?TIOText(@"battery.gauge.noValue"):nil;}
+ gauges.leftPercent=level[0]>=0?level[0]:TIOKitNoBattery;gauges.rightPercent=level[1]>=0?level[1]:TIOKitNoBattery;gauges.leftReason=reason[0];gauges.rightReason=reason[1];
+ UIStackView *stack=[[UIStackView alloc]initWithArrangedSubviews:@[gauges]];stack.axis=UILayoutConstraintAxisVertical;stack.alignment=UIStackViewAlignmentCenter;stack.spacing=TIOSpace4;
+ [gauges.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active=YES;
+ if(l.limitKnown){UIView *pill=TIODesignStatusPill(LimitTone(l),LimitStatusNow(l));pill.accessibilityIdentifier=@"battery-status";[stack addArrangedSubview:pill];}
+ return stack;
+}
+/* No glasses, or glasses without the readout: why, and nothing to set. */
+- (UIView *)emptyView:(NSString *)why{
+ UIView *view=TIODesignEmptyState(@"eyeglasses",TIOText(@"battery.header.unavailable"),why,nil,nil);
+ NSArray *names=@[@"battery-empty-title",@"battery-empty-detail"];NSUInteger label=0;
+ for(UIView *v in [view isKindOfClass:UIStackView.class]?((UIStackView *)view).arrangedSubviews:@[])if([v isKindOfClass:UILabel.class]&&label<names.count){v.accessibilityIdentifier=names[label++];v.isAccessibilityElement=YES;}
+ return view;
+}
+/* A Health row: the reading, then the left and right sides' values in two columns that line up down the table. One element
+   ("Capacity", "Left 99%, Right 96%"); at accessibility sizes the values go under the title, each with its side. The first
+   row names the columns and is not read: every row's value says its sides. */
+- (UITableViewCell *)healthCell:(TIOBatteryRow)row{
+ UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];TIOStyleResearchCell(c);c.selectionStyle=UITableViewCellSelectionStyleNone;
+ BOOL head=row==RowHealthSides,ax=self.ax;NSString *values[2];NSString *const sides[2]={@"kit.battery.leftName",@"kit.battery.rightName"};
+ for(unsigned chip=0;chip<2;chip++){TIOBatterySide s=[self.link side:chip];values[chip]=head?TIOText(sides[chip]):HealthValue(&s,row)?:TIOText(@"battery.value.none");}
+ UILabel *title=[UILabel new],*left=[UILabel new],*right=[UILabel new];
+ for(UILabel *x in @[title,left,right]){x.numberOfLines=0;x.adjustsFontForContentSizeCategory=YES;
+  x.font=head?TIODesignFont(TIODesignTextStyleFootnote):x==title?TIODesignFont(TIODesignTextStyleBody):TIODesignMonospacedDigitFont(TIODesignTextStyleBody);
+  x.textColor=TIODesignColor(head||(x!=title&&ax)?TIODesignColorLabelSecondary:TIODesignColorLabel);}
+ title.text=head?@"":TIOText(RowText[row]);
+ left.text=ax?Fmt(@"kit.battery.left",values[0]):values[0];right.text=ax?Fmt(@"kit.battery.right",values[1]):values[1];
+ UIStackView *stack=[[UIStackView alloc]initWithArrangedSubviews:@[title,left,right]];stack.spacing=ax?TIOSpace1:TIOSpace3;
+ stack.axis=ax?UILayoutConstraintAxisVertical:UILayoutConstraintAxisHorizontal;stack.alignment=ax?UIStackViewAlignmentLeading:UIStackViewAlignmentFirstBaseline;
+ stack.translatesAutoresizingMaskIntoConstraints=NO;[c.contentView addSubview:stack];UILayoutGuide *g=c.contentView.layoutMarginsGuide;
+ [NSLayoutConstraint activateConstraints:@[[stack.topAnchor constraintEqualToAnchor:g.topAnchor],[stack.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
+  [stack.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],[stack.trailingAnchor constraintEqualToAnchor:g.trailingAnchor]]];
+ if(!ax){for(UILabel *x in @[left,right]){x.textAlignment=NSTextAlignmentRight;[x.widthAnchor constraintEqualToAnchor:g.widthAnchor multiplier:.27].active=YES;}}
+ c.isAccessibilityElement=!head;c.accessibilityElementsHidden=head;
+ if(!head){c.accessibilityLabel=title.text;c.accessibilityValue=TIOKitSpoken(@[Fmt(@"kit.battery.left",values[0]),Fmt(@"kit.battery.right",values[1])]);c.accessibilityTraits=UIAccessibilityTraitStaticText;}
+ c.accessibilityIdentifier=[@"battery-health-" stringByAppendingString:RowNames[row]];
+ TIODesignStyleRow(c);return c;
+}
+/* The level row opens the list; it says where the chosen level is, and why it did not reach the glasses with Retry. */
+- (UITableViewCell *)limitCell:(TIOBatteryRow)row{
+ UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];TIOBatteryLink *l=self.link;__weak typeof(self) w=self;
+ if(row==RowLimitTarget){
+  NSString *why=LimitUnavailable(l);
+  if(why)TIOKitUnavailableRow(c,TIOText(RowText[row]),why);
+  else{TIOKitSaveState state=LimitSaveState(l,self.setting);TIOKitValueRow(c,TIOText(RowText[row]),LimitChoice(self.setting.shown));
+   TIOKitRowSetDetail(c,state==TIOKitSaveFailed?LimitNote:nil);
+   TIOKitRowSetSaveState(c,state,state==TIOKitSaveFailed?^{typeof(self) s=w;if(!s)return;ArmedPeer=nil;[s sendLimit:0];}:nil);}
+ }else{
+  BOOL inForce=l.limitKnown&&([l limitWord:TBL_W_FLAGS]&2);
+  TIOKitActionRow(c,TIOText(inForce?@"battery.row.limitFullCancel":RowText[row]));TIOKitRowSetDetail(c,self.fullSending?TIOText(@"kit.sending"):self.fullNote);
+ }
+ c.accessibilityIdentifier=[@"battery-limit-" stringByAppendingString:RowNames[row]];return c;
+}
+
+#pragma mark All readings and Battery lab
+- (void)rebuildDetails{
+ self.tableView.tableHeaderView=nil;self.top=nil;
+ NSMutableArray *layout=[NSMutableArray new];TIOBatteryLink *l=self.link;BOOL lab=self.kind==TIOBatteryPageLab;
+ if([self unavailable]){
   NSString *why=TIOText(l.connected?@"battery.note.unsupported":@"battery.note.connect");
   [layout addObject:@{@"side":@(-1),@"rows":@[],@"header":TIOText(@"battery.header.unavailable"),@"footer":[NSString stringWithFormat:@"%@\n\n%@",why,TIOText(@"battery.footer.main")]}];
-  self.layout=layout;[self.tableView reloadData];return;
+  self.layout=layout;return;
  }
- NSArray *sideRows=@[@(RowCycles),@(RowCapacity),@(RowLevel),@(RowVoltage),@(RowCurrent),@(RowTemp),@(RowTime),@(RowVoltRange),@(RowTempRange)];
- /* TMG19: the values the measurement steps read (docs/battery-design.md §7), on every side that has them. */
- if(l.holdSupported)sideRows=[sideRows arrayByAddingObjectsFromArray:@[@(RowAvgCurrent),@(RowParEn),@(RowBlockDis),@(RowChgWdt),@(RowChargeFet),@(RowBlockChg)]];
- NSString *readAt=l.readAt?Fmt(@"battery.note.readAt",[NSDateFormatter localizedStringFromDate:l.readAt dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterMediumStyle]):nil;
- if(self.fixedTime)readAt=Fmt(@"battery.note.readAt",self.fixedTime);
+ /* All readings: every reading of each side. Battery lab: the current and, on TMG19, the values the measurement steps read
+    (docs/battery-design.md §7). */
+ NSArray *sideRows=lab?@[@(RowCurrent)]:@[@(RowCycles),@(RowCapacity),@(RowLevel),@(RowVoltage),@(RowCurrent),@(RowTemp),@(RowTime),@(RowVoltRange),@(RowTempRange)];
+ if(lab&&l.holdSupported)sideRows=[sideRows arrayByAddingObjectsFromArray:@[@(RowAvgCurrent),@(RowParEn),@(RowBlockDis),@(RowChgWdt),@(RowChargeFet),@(RowBlockChg)]];
  for(unsigned chip=0;chip<TBA_CHIPS;chip++){
   TIOBatterySide s=[l side:chip];NSString *header=TIOText(chip?@"battery.header.right":@"battery.header.left");
-  NSString *footer=chip==0?[@[l.note?:@"",readAt?:@""] componentsJoinedByString:l.note.length&&readAt?@"\n":@""]:@"";
+  NSString *footer=chip==0?[self readLine:NO]?:@"":@"";
   if(TIOBatterySideUnreadable(&s))[layout addObject:@{@"side":@(chip),@"rows":@[],@"header":header,@"footer":[NSString stringWithFormat:@"%@%@",footer.length?[footer stringByAppendingString:@"\n\n"]:@"",TIOText(@"battery.note.unreadable")]}];
   else [layout addObject:@{@"side":@(chip),@"rows":sideRows,@"header":header,@"footer":footer}];
  }
- TIOBatterySide a=[l side:0],b=[l side:1];
- if(TIOBatterySideHasValues(&a)&&TIOBatterySideHasValues(&b))[layout addObject:@{@"side":@2,@"rows":@[@(RowLevel),@(RowCapacity)],@"header":TIOText(@"battery.header.both"),@"footer":TIOText(@"battery.footer.both")}];
+ if(!lab){
+  TIOBatterySide a=[l side:0],b=[l side:1];
+  if(TIOBatterySideHasValues(&a)&&TIOBatterySideHasValues(&b))[layout addObject:@{@"side":@2,@"rows":@[@(RowLevel),@(RowCapacity)],@"header":TIOText(@"battery.header.both"),@"footer":@""}];
+  self.layout=layout;return;
+ }
+ /* The limit's details for the device checks, with the switch that tells the charger the glasses are full. A change's
+    result shows over the explanation. */
  if(l.limitSupported){
-  NSMutableArray *rows=[@[@(RowLimitTarget),@(RowLimitReport),@(RowLimitStatus)] mutableCopy];
+  NSMutableArray *rows=[@[@(RowLimitReport),@(RowLimitStatus)] mutableCopy];
   if(LimitSides(l))[rows addObject:@(RowLimitSides)];
   if(LimitCharger(l))[rows addObject:@(RowLimitCharger)];
-  /* A full charge means something only once a level is chosen and set (or while one is in force on the glasses). */
-  if(self.setting.chosen&&(self.setting.shown!=TIOBatteryLimitOff||(l.limitKnown&&([l limitWord:TBL_W_FLAGS]&2))))[rows addObject:@(RowLimitFull)];
-  [layout addObject:@{@"side":@6,@"rows":rows,@"header":TIOText(@"battery.header.limit"),@"footer":TIOText(@"battery.footer.limit")}];
+  [layout addObject:@{@"side":@6,@"rows":rows,@"header":TIOText(@"battery.header.limit"),@"footer":[self withNote:LimitNote footer:TIOText(@"battery.footer.limit")]}];
  }
  if(l.holdSupported)[layout addObject:@{@"side":@4,@"rows":@[@(RowHoldStatus),@(RowHoldEnded),@(RowHold10s),@(RowHold60s),@(RowHold10m),@(RowHoldRelease)],
-  @"header":TIOText(@"battery.header.hold"),@"footer":TIOText(@"battery.footer.hold")}];
+  @"header":TIOText(@"battery.header.hold"),@"footer":[self withNote:self.holdNote footer:TIOText(@"battery.footer.hold")]}];
  [layout addObject:@{@"side":@5,@"rows":@[@(RowLogRecord),@(RowLogStatus),@(RowLogShare)],@"header":TIOText(@"battery.header.log"),@"footer":TIOText(@"battery.footer.log")}];
  [layout addObject:@{@"side":@3,@"rows":self.showRaw?@[@(RowRawToggle),@(RowRaw),@(RowRaw)]:@[@(RowRawToggle)],@"header":TIOText(@"battery.header.raw"),@"footer":TIOText(@"battery.footer.main")}];
- self.layout=layout;[self.tableView reloadData];
+ self.layout=layout;
 }
+- (NSString *)withNote:(NSString *)note footer:(NSString *)footer{return note.length?[NSString stringWithFormat:@"%@\n\n%@",note,footer]:footer;}
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t{(void)t;return (NSInteger)self.layout.count;}
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{(void)t;return (NSInteger)[self.layout[s][@"rows"] count];}
-- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s{(void)t;return self.layout[s][@"header"];}
+- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s{(void)t;NSString *h=self.layout[s][@"header"];return h.length?h:nil;}
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{(void)t;NSString *f=self.layout[s][@"footer"];return f.length?f:nil;}
 /* "Both sides": the average level, and the lower of the two capacities (the weaker side limits the glasses). */
 - (NSString *)bothValue:(TIOBatteryRow)row{
@@ -330,6 +570,9 @@ void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
 }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
  (void)t;NSDictionary *sec=self.layout[p.section];NSInteger side=[sec[@"side"] integerValue];TIOBatteryRow row=(TIOBatteryRow)[sec[@"rows"][p.row] integerValue];
+ if(side==7)return [self healthCell:row];
+ if(self.kind==TIOBatteryPageMain&&side==6)return [self limitCell:row];
+ if(row==RowReadings){UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];TIOKitValueRow(c,TIOText(RowText[row]),nil);c.accessibilityIdentifier=@"battery-readings";return c;}
  UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:row==RowRaw?UITableViewCellStyleSubtitle:UITableViewCellStyleValue1 reuseIdentifier:nil];TIOStyleResearchCell(c);
  c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;c.selectionStyle=UITableViewCellSelectionStyleNone;
  NSString *prefix=side==0?@"left":side==1?@"right":side==2?@"both":side==4?@"hold":side==5?@"log":side==6?@"limit":@"raw";
@@ -342,10 +585,6 @@ void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
   c.textLabel.text=TIOText(RowText[row]);c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);
   c.accessibilityTraits|=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;return c;
  }
- if(row==RowLimitTarget){
-  c.textLabel.text=TIOText(RowText[row]);c.detailTextLabel.text=LimitChoice(self.setting.shown);c.detailTextLabel.font=TIODesignMonospacedDigitFont(TIODesignTextStyleBody);
-  c.detailTextLabel.textColor=TIODesignColor(TIODesignColorAccent);c.accessibilityTraits|=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;return c;
- }
  if(row==RowLimitReport){
   c.textLabel.text=TIOText(RowText[row]);c.textLabel.numberOfLines=0;UISwitch *sw=[UISwitch new];sw.on=self.setting.reportFull;sw.onTintColor=TIODesignColor(TIODesignColorAccent);
   sw.accessibilityIdentifier=@"battery-limit-report-switch";[sw addTarget:self action:@selector(reportSwitched:) forControlEvents:UIControlEventValueChanged];c.accessoryView=sw;
@@ -355,11 +594,6 @@ void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
   c.textLabel.text=TIOText(RowText[row]);c.detailTextLabel.text=row==RowLimitStatus?LimitStatus(self.link):row==RowLimitSides?LimitSides(self.link):LimitCharger(self.link);
   c.detailTextLabel.textColor=TIODesignColor(TIODesignColorLabel);c.detailTextLabel.font=TIODesignMonospacedDigitFont(TIODesignTextStyleBody);
   return c;
- }
- if(row==RowLimitFull){
-  BOOL inForce=self.link.limitKnown&&([self.link limitWord:TBL_W_FLAGS]&2);
-  c.textLabel.text=TIOText(inForce?@"battery.row.limitFullCancel":RowText[row]);c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);
-  c.accessibilityTraits|=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;return c;
  }
  if(row==RowLogRecord){
   c.textLabel.text=TIOText(RowText[row]);UISwitch *sw=[UISwitch new];sw.on=self.recorder.recording;sw.onTintColor=TIODesignColor(TIODesignColorAccent);
@@ -399,35 +633,26 @@ void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
  c.detailTextLabel.textColor=TIODesignColor(value?TIODesignColorLabel:TIODesignColorLabelTertiary);
  return c;
 }
+- (void)push:(UIViewController *)page{self.child=page;[self.navigationController pushViewController:page animated:YES];}
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{
  [t deselectRowAtIndexPath:p animated:YES];TIOBatteryRow row=(TIOBatteryRow)[self.layout[p.section][@"rows"][p.row] integerValue];
  if(row==RowRawToggle){self.showRaw=!self.showRaw;[self rebuild];return;}
  __weak typeof(self) w=self;
  if(row==RowLogShare){[self shareLog];return;}
- if(row==RowLimitTarget){[self pickLimitAt:[t rectForRowAtIndexPath:p]];return;}
- if(row==RowLimitFull){BOOL inForce=self.link.limitKnown&&([self.link limitWord:TBL_W_FLAGS]&2);[self sendLimit:inForce?-1:1];return;}
- /* Hold requests wait for a log sample under way, so the two never collide on the one request slot. */
- if(row==RowHoldRelease){[self.recorder whenIdle:^{[w.link releaseHold:^{[w rebuild];}];[w rebuild];}];return;}
+ if(row==RowLimitTarget){if(self.link.limitSupported)[self push:LimitChoicePage(TIOText(@"battery.row.limitTarget"),self.link,self.recorder,self.setting)];return;}
+ if(row==RowLimitFull){BOOL inForce=self.link.limitKnown&&([self.link limitWord:TBL_W_FLAGS]&2);[self sendLimit:inForce?-1:1];[self rebuild];return;}
+ if(row==RowReadings){TIOBatteryUI *page=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];page.kind=TIOBatteryPageReadings;
+  page.link=self.link;page.recorder=self.recorder;page.setting=self.setting;page.fixedTime=self.fixedTime;[self push:page];return;}
+ /* Hold requests wait for a log sample under way, so the two never collide on the one request slot. Their result shows
+    over the hold section's explanation. */
+ if(row==RowHoldRelease){self.holdNote=nil;[self.recorder whenIdle:^{[w.link releaseHold:^{w.holdNote=w.link.note;[w rebuild];}];[w rebuild];}];return;}
  if(row!=RowHold10s&&row!=RowHold60s&&row!=RowHold10m)return;
  /* A hold changes what the glasses do, so it is asked for once more, with the conditions of the test. */
  uint16_t periods=TIOBatteryHoldPeriods[row==RowHold10s?0:row==RowHold60s?1:2];
  UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"battery.hold.confirm.title") message:Fmt(@"battery.hold.confirm.message",TIOText(RowText[row])) preferredStyle:UIAlertControllerStyleAlert];
  [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
  [a addAction:[UIAlertAction actionWithTitle:TIOText(@"battery.hold.confirm.ok") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x){(void)x;
-  typeof(self) s=w;if(!s)return;[s.recorder whenIdle:^{[w.link hold:periods done:^{[w rebuild];}];[w rebuild];}];}]];
- [self presentViewController:a animated:YES completion:nil];
-}
-/* The list opens at the row (row: its rect in the table). On iOS 26 an iPhone action sheet is a popover at its anchor,
-   and a fixed point near the top of the table's scrolled content lies above the screen once the page is scrolled down. */
-- (void)pickLimitAt:(CGRect)row{
- UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"battery.row.limitTarget") message:nil preferredStyle:UIAlertControllerStyleActionSheet];
- __weak typeof(self) w=self;
- for(unsigned i=0;i<TIOBatteryLimitChoiceCount;i++){unsigned shown=TIOBatteryLimitChoices[i];
-  UIAlertAction *x=[UIAlertAction actionWithTitle:LimitChoice(shown) style:UIAlertActionStyleDefault handler:^(UIAlertAction *y){(void)y;
-   typeof(self) s=w;if(!s)return;s.setting.shown=shown;ArmedPeer=nil;[s sendLimit:0];[s rebuild];}];
-  [a addAction:x];}
- [a addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
- a.popoverPresentationController.sourceView=self.tableView;a.popoverPresentationController.sourceRect=row;
+  typeof(self) s=w;if(!s)return;s.holdNote=nil;[s.recorder whenIdle:^{[w.link hold:periods done:^{w.holdNote=w.link.note;[w rebuild];}];[w rebuild];}];}]];
  [self presentViewController:a animated:YES completion:nil];
 }
 - (void)reportSwitched:(UISwitch *)sw{self.setting.reportFull=sw.on;ArmedPeer=nil;[self sendLimit:0];[self rebuild];}
@@ -446,6 +671,7 @@ void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
 }
 @end
 UIViewController *TIOBatteryController(void){return [[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];}
+UIViewController *TIOBatteryLabController(void){TIOBatteryUI *page=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];page.kind=TIOBatteryPageLab;return page;}
 
 #if TIO_UI_PREVIEW
 /* Canned glasses for the preview gate: a chip model answers through the real codec. Left: 80.5 %, 3.98 V, -12.5 mA,
@@ -475,14 +701,19 @@ static uint16_t PreviewWord(unsigned chip,uint16_t reg,BOOL holding){
  }
 }
 UIViewController *TIOBatteryPreviewController(NSString *fixture){
- BOOL rightDead=[fixture isEqual:@"right-unreadable"];BOOL limit=[fixture isEqual:@"limit"];
- uint32_t caps=[fixture isEqual:@"unsupported"]?TD_CAPS_TMG13:[fixture isEqual:@"tmg18"]?TD_CAPS_TMG18:limit?TD_CAPS_TMG20:TD_CAPS_TMG19;
+ /* lab, limit-choice: TMG20 glasses holding at 80 % as in limit, on Battery lab or with the level list open over the page.
+    limit-off: TMG20 glasses before a level is chosen. lab-<x> and readings-<x>: Battery lab (raw values open) and All
+    readings with the glasses of fixture <x> (tmg18, right-unreadable). */
+ BOOL labOf=[fixture hasPrefix:@"lab-"],readingsOf=[fixture hasPrefix:@"readings-"];
+ NSString *glasses=labOf?[fixture substringFromIndex:4]:readingsOf?[fixture substringFromIndex:9]:fixture;
+ BOOL rightDead=[glasses isEqual:@"right-unreadable"];BOOL limit=[@[@"limit",@"lab",@"limit-choice"] containsObject:fixture];
+ uint32_t caps=[fixture isEqual:@"unsupported"]?TD_CAPS_TMG13:[glasses isEqual:@"tmg18"]?TD_CAPS_TMG18:limit||[fixture isEqual:@"limit-off"]?TD_CAPS_TMG20:TD_CAPS_TMG19;
  BOOL holding=[fixture isEqual:@"holding"];
  __block __weak TIOBatteryLink *weak=nil;NSString *peer=@"preview-battery";
  TIOBatteryLink *link=[[TIOBatteryLink alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} caps:^uint32_t{return caps;} send:^BOOL(NSData *data){
   uint8_t raw[32],wire[74];TBQCommand q;if(!tba_uncarrier(data.bytes,data.length,raw,false)||!tbq_decode(raw,32,&q))return NO;
   TBAReply r={.request=(uint16_t)q.request,.result=TBA_R_OK,.chip=q.chip,.page=q.page};
-  if(q.op==TBQ_OP_LIMIT){   /* limit: TMG20 holding both sides at 80 % on a cable that has not asked for the level */
+  if(q.op==TBQ_OP_LIMIT){   /* limit: TMG20 holding both sides at 80 % on a charger that has not asked for the level */
    r.op=q.op;r.valid=TBL_VALID;r.words[TBL_W_TARGET]=q.target;r.words[TBL_W_FLAGS]=q.flags&TBL_F_REPORT;r.words[TBL_W_HELD]=(uint16_t)((q.target?3:0)|TBL_ASKED_NEVER<<8);
    r.words[TBL_W_LEVEL_LEFT]=19560;r.words[TBL_W_LEVEL_RIGHT]=19420;r.words[TBL_W_WHY_LEFT]=r.words[TBL_W_WHY_RIGHT]=q.target?TBL_WHY_HELD:TBL_WHY_OFF;
    r.words[TBL_W_SOURCE]=(uint16_t)(TBL_SOURCE_USB|TBL_ANSWER_NONE<<8);
@@ -492,15 +723,25 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
   tba_encode(raw,&r);tba_carrier(wire,raw,true);
   [weak consume:@{@"eventType":@"messageReceived",@"message":@{@"deviceId":peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}];return YES;
  }];weak=link;
- TIOBatteryUI *c=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.showRaw=!holding&&!limit;c.fixedTime=@"12:00:00";
+ TIOBatteryUI *c=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;c.fixedTime=@"12:00:00";
+ /* The hold, the log and the lab fixture are Battery lab (the raw values open on lab); readings is All readings. */
+ c.kind=[@[@"holding",@"recording",@"lab"] containsObject:fixture]||labOf?TIOBatteryPageLab:[fixture isEqual:@"readings"]||readingsOf?TIOBatteryPageReadings:TIOBatteryPageMain;
+ c.showRaw=[fixture isEqual:@"lab"]||labOf;
  /* The preview's own setting, in a suite it clears, so a screenshot never depends on what the device has stored. */
- if(limit){NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.battery.preview"];[d removeObjectForKey:@"chargeLimitShown"];[d removeObjectForKey:@"chargeLimitReportFull"];c.setting=[[TIOChargeLimitSetting alloc]initWithDefaults:d];c.setting.shown=80;}   /* the owner chose 80 */
+ if(limit||[fixture isEqual:@"limit-off"]){NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.battery.preview"];[d removeObjectForKey:@"chargeLimitShown"];[d removeObjectForKey:@"chargeLimitReportFull"];c.setting=[[TIOChargeLimitSetting alloc]initWithDefaults:d];
+  if(limit)c.setting.shown=80;}   /* the owner chose 80; limit-off: nothing chosen yet */
  if([fixture isEqual:@"recording"]){   /* the log recording, one sample taken; a long interval keeps the count fixed */
   TIOBatteryRecorder *rec=[[TIOBatteryRecorder alloc]initWithLink:link directory:[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"preview-battery-log"] isDirectory:YES] clock:nil];
   __weak TIOBatteryRecorder *wr=rec;rec.changed=^{[NSNotificationCenter.defaultCenter postNotificationName:TIOBatteryLogChanged object:wr];};
-  rec.interval=3600;c.recorder=rec;c.showRaw=NO;[rec startWithCaps:caps];
+  rec.interval=3600;c.recorder=rec;[rec startWithCaps:caps];
  }
  if(holding)[link hold:TIOBatteryHoldPeriods[0] done:nil];
- return c;
+ /* All readings shows what the Battery page under it read: the canned glasses are read once here, as that page would. */
+ if(c.kind==TIOBatteryPageReadings)[link readAll:nil];
+ if(![fixture isEqual:@"limit-choice"])return c;
+ /* The level list as the Charge limit row opens it, over the page that has read the glasses. */
+ UINavigationController *hub=TIOCreateTurboHub(c);
+ [hub pushViewController:LimitChoicePage(TIOText(@"battery.row.limitTarget"),link,Recorder(),c.setting) animated:NO];
+ return hub;
 }
 #endif

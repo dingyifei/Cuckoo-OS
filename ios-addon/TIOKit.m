@@ -4,6 +4,8 @@
 /* Sizes the reviewed drafts draw that are not tokens of their own, made from tokens. */
 static const CGFloat KitDisc=TIOHitMin+TIOSpace1/2;       /* 46 pt: the glasses disc on the status card */
 static const CGFloat KitStripDisc=TIOIconTile+TIOSpace1;  /* 34 pt: the icon disc on a running strip */
+static const CGFloat KitRing=TIOHitMin*2+TIOSpace6+TIOSpace1;   /* 116 pt: a battery gauge at the Large text size */
+static const CGFloat KitRingLine=TIOSpace2+TIOSpace1/2;       /* 10 pt: its stroke */
 
 #pragma mark Shared pieces
 
@@ -86,6 +88,83 @@ static void KitAnnounce(NSString *text){if(text.length&&UIAccessibilityIsVoiceOv
 }
 @end
 
+#pragma mark Battery gauges
+
+/* One side's ring: a bg-sunken track, an accent arc for the level from the top, and the level, or why there is none,
+ * inside. It grows with the text size up to the room two rings have side by side on a phone. */
+@interface TIOKitRing:UIView
+- (void)setPercent:(NSInteger)percent reason:(NSString *)reason;
+@end
+@implementation TIOKitRing{CAShapeLayer *_track,*_fill;UILabel *_inside;NSLayoutConstraint *_size;CGFloat _fraction;}
+- (instancetype)initWithFrame:(CGRect)frame{
+ if(!(self=[super initWithFrame:frame]))return nil;
+ _track=[CAShapeLayer layer];_fill=[CAShapeLayer layer];
+ for(CAShapeLayer *l in @[_track,_fill]){l.fillColor=UIColor.clearColor.CGColor;l.lineWidth=KitRingLine;l.lineCap=kCALineCapRound;[self.layer addSublayer:l];}
+ _inside=KitLabel(TIODesignFont(TIODesignTextStyleSubheadline),TIODesignColorLabelSecondary);_inside.textAlignment=NSTextAlignmentCenter;
+ _inside.numberOfLines=2;_inside.adjustsFontSizeToFitWidth=YES;_inside.minimumScaleFactor=.4;_inside.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:_inside];
+ _size=[self.widthAnchor constraintEqualToConstant:KitRing];
+ // The words stay inside the ring: a square inscribed in its inner circle is about 0.7 of the diameter.
+ [NSLayoutConstraint activateConstraints:@[_size,[self.heightAnchor constraintEqualToAnchor:self.widthAnchor],
+  [_inside.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],[_inside.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+  [_inside.widthAnchor constraintLessThanOrEqualToAnchor:self.widthAnchor multiplier:.68],[_inside.heightAnchor constraintLessThanOrEqualToAnchor:self.heightAnchor multiplier:.68]]];
+ self.isAccessibilityElement=NO;self.accessibilityElementsHidden=YES;[self fitSize];return self;
+}
+- (void)fitSize{
+ CGFloat scaled=[[UIFontMetrics metricsForTextStyle:UIFontTextStyleTitle1] scaledValueForValue:KitRing compatibleWithTraitCollection:self.traitCollection];
+ _size.constant=round(MIN(scaled,KitRing+TIOSpace8+TIOSpace2));
+}
+- (void)setPercent:(NSInteger)percent reason:(NSString *)reason{
+ BOOL known=percent>=0&&percent<=100;_fraction=known?percent/100.0:0;
+ if(known){
+  NSMutableAttributedString *t=[[NSMutableAttributedString alloc]initWithString:[NSString stringWithFormat:@"%ld",(long)percent]
+   attributes:@{NSFontAttributeName:TIODesignMonospacedDigitFont(TIODesignTextStyleLargeTitle),NSForegroundColorAttributeName:TIODesignColor(TIODesignColorLabel)}];
+  [t appendAttributedString:[[NSAttributedString alloc]initWithString:@"%" attributes:@{NSFontAttributeName:TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),NSForegroundColorAttributeName:TIODesignColor(TIODesignColorLabelSecondary)}]];
+  _inside.attributedText=t;_inside.numberOfLines=1;
+ }else{_inside.attributedText=nil;_inside.font=TIODesignFont(reason.length?TIODesignTextStyleSubheadline:TIODesignTextStyleTitle2);_inside.textColor=TIODesignColor(reason.length?TIODesignColorLabelSecondary:TIODesignColorLabelTertiary);
+  _inside.text=reason.length?reason:@"—";_inside.numberOfLines=2;}
+ [self setNeedsLayout];
+}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous{[super traitCollectionDidChange:previous];[self fitSize];[self setNeedsLayout];}
+- (void)layoutSubviews{
+ [super layoutSubviews];CGFloat d=MIN(self.bounds.size.width,self.bounds.size.height);if(d<=KitRingLine)return;
+ UIBezierPath *path=[UIBezierPath bezierPathWithArcCenter:CGPointMake(self.bounds.size.width/2,self.bounds.size.height/2) radius:(d-KitRingLine)/2 startAngle:-M_PI_2 endAngle:3*M_PI_2 clockwise:YES];
+ _track.path=path.CGPath;_fill.path=path.CGPath;_fill.strokeEnd=_fraction;_fill.hidden=_fraction<=0;
+ // Layer colours do not follow the appearance by themselves: they are resolved for the ring's traits each layout.
+ _track.strokeColor=[TIODesignColor(TIODesignColorBgSunken) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+ _fill.strokeColor=[TIODesignColor(TIODesignColorAccent) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+}
+@end
+
+@implementation TIOKitBatteryGauges{TIOKitRing *_rings[2];}
+- (instancetype)initWithFrame:(CGRect)frame{
+ if(!(self=[super initWithFrame:frame]))return nil;
+ _leftPercent=_rightPercent=TIOKitNoBattery;NSMutableArray<UIView *> *columns=[NSMutableArray new];
+ for(NSUInteger i=0;i<2;i++){
+  _rings[i]=[TIOKitRing new];
+  UILabel *name=KitLabel(TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold),TIODesignColorLabel);name.textAlignment=NSTextAlignmentCenter;
+  name.text=TIOText(i?@"kit.battery.rightName":@"kit.battery.leftName");
+  [columns addObject:KitStack(@[_rings[i],name],UILayoutConstraintAxisVertical,TIOSpace2,UIStackViewAlignmentCenter)];
+ }
+ UIStackView *row=KitStack(columns,UILayoutConstraintAxisHorizontal,TIOSpace8,UIStackViewAlignmentTop);
+ row.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:row];
+ [NSLayoutConstraint activateConstraints:@[[row.topAnchor constraintEqualToAnchor:self.topAnchor],[row.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+  [row.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],[row.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.leadingAnchor],
+  [columns[0].widthAnchor constraintEqualToAnchor:columns[1].widthAnchor]]];
+ self.isAccessibilityElement=YES;self.accessibilityTraits=UIAccessibilityTraitStaticText;self.accessibilityIdentifier=@"kit-gauges";
+ [self update];return self;
+}
+- (void)setLeftPercent:(NSInteger)p{_leftPercent=p;[self update];}
+- (void)setRightPercent:(NSInteger)p{_rightPercent=p;[self update];}
+- (void)setLeftReason:(NSString *)r{_leftReason=[r copy];[self update];}
+- (void)setRightReason:(NSString *)r{_rightReason=[r copy];[self update];}
+- (void)update{
+ [_rings[0] setPercent:_leftPercent reason:_leftReason];[_rings[1] setPercent:_rightPercent reason:_rightReason];
+ self.accessibilityLabel=TIOKitGaugesSpoken(_leftPercent,_rightPercent,_leftReason,_rightReason);
+}
+// The number's fonts are in its attributed text, which does not follow the text size by itself.
+- (void)traitCollectionDidChange:(UITraitCollection *)previous{[super traitCollectionDidChange:previous];[self update];}
+@end
+
 /* A wrapping label in a centred horizontal stack is measured at a guessed width, narrower than the one it is laid out at,
  * so a long name made the card a line or more too tall, with its words floating in the extra room. This label wraps at the
  * width it was given, and measures itself again when that changes. */
@@ -155,15 +234,22 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  if(info.opens)[top addObject:KitChevron()];
  UIStackView *root=KitStack(@[KitStack(top,UILayoutConstraintAxisHorizontal,TIOSpace2,UIStackViewAlignmentCenter)],UILayoutConstraintAxisVertical,TIOSpace3,UIStackViewAlignmentFill);
  NSMutableArray<UIStackView *> *bars=[NSMutableArray new];
- if(info.leftPercent>=0&&info.leftPercent<=100)[bars addObject:[self barFor:YES percent:info.leftPercent]];
- if(info.rightPercent>=0&&info.rightPercent<=100)[bars addObject:[self barFor:NO percent:info.rightPercent]];
+ BOOL anySide=(info.leftPercent>=0&&info.leftPercent<=100)||(info.rightPercent>=0&&info.rightPercent<=100);
+ // The Glasses page: the two gauges the Battery page opens with; the card's one element already reads both sides.
+ if(info.gauges&&anySide){
+  TIOKitBatteryGauges *gauges=[TIOKitBatteryGauges new];gauges.leftPercent=info.leftPercent;gauges.rightPercent=info.rightPercent;
+  gauges.isAccessibilityElement=NO;gauges.accessibilityElementsHidden=YES;gauges.accessibilityIdentifier=nil;[root addArrangedSubview:gauges];
+ }
+ if(!info.gauges&&info.leftPercent>=0&&info.leftPercent<=100)[bars addObject:[self barFor:YES percent:info.leftPercent]];
+ if(!info.gauges&&info.rightPercent>=0&&info.rightPercent<=100)[bars addObject:[self barFor:NO percent:info.rightPercent]];
  if(bars.count){
   [root addArrangedSubview:KitStack(bars,UILayoutConstraintAxisVertical,TIOSpace2,UIStackViewAlignmentFill)];
   // The side letters and the numbers line up in columns.
   for(NSUInteger i=1;i<bars.count;i++)for(NSUInteger k=0;k<3;k+=2)
    [bars[i].arrangedSubviews[k].widthAnchor constraintEqualToAnchor:bars[0].arrangedSubviews[k].widthAnchor].active=YES;
  }
- if(info.statusLine.length){UILabel *line=KitLabel(TIODesignFont(TIODesignTextStyleSubheadline),TIODesignColorLabelSecondary);line.text=info.statusLine;[root addArrangedSubview:line];}
+ if(info.statusLine.length){UILabel *line=KitLabel(TIODesignFont(TIODesignTextStyleSubheadline),TIODesignColorLabelSecondary);line.text=info.statusLine;
+  if(info.gauges&&anySide)line.textAlignment=NSTextAlignmentCenter;[root addArrangedSubview:line];}
  root.userInteractionEnabled=NO;KitPin(root,self,TIOSpace4,TIOSpace4);_root=root;
  self.userInteractionEnabled=info.opens;
  self.accessibilityLabel=info.spokenLabel;

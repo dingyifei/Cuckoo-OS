@@ -23,6 +23,13 @@ NSString *TIOKitBatterySpoken(BOOL left, NSInteger percent){
  NSString *key=left?@"kit.battery.left":@"kit.battery.right",*format=TIOText(key);
  return [NSString stringWithFormat:format,[NSString stringWithFormat:@"%ld%%",(long)percent]];
 }
+NSString *TIOKitGaugesSpoken(NSInteger left, NSInteger right, NSString *leftReason, NSString *rightReason){
+ NSString *(^side)(BOOL,NSInteger,NSString *)=^NSString *(BOOL isLeft,NSInteger percent,NSString *reason){
+  if(KnownPercent(percent))return TIOKitBatterySpoken(isLeft,percent);
+  return reason.length?TIOKitSpoken(@[TIOText(isLeft?@"kit.battery.leftName":@"kit.battery.rightName"),reason]):@"";
+ };
+ return TIOKitSpoken(@[side(YES,left,leftReason),side(NO,right,rightReason)]);
+}
 
 @implementation TIOKitGlassesInfo
 - (instancetype)init{

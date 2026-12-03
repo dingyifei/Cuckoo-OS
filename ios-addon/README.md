@@ -17,11 +17,9 @@ You build, sign and install the app yourself. No signed IPA is published. Agents
 C31 + TMG20 is the current release (tags `app/c31` and `fw/tmg20`); the previous release, C28 + TMG19, is the way back. C29 and older must not be used with TMG20 (they reject capability bit 14): install C31 before flashing it. C30 was never released: on iOS 26 its "Stop charging at" list opened above the screen once the page was scrolled down, and C31 anchors it to the row. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
 
 On TMG20 glasses (caps bit 14) the Battery page reads 7 pages per side and adds "Charge limit":
-- "Stop charging at", 60 to 95 % or 100 % (off, the default);
-- "Tell the charger it is full while held", off by default;
-- the glasses' answer and each side;
-- the charger: its type, and when it last asked for the level;
-- "Charge to full this time", shown once a level is chosen.
+- "Stop charging at", 60 to 95 % or 100 % (off, the default), with where the level is (Saved on the glasses, or Not saved with Retry); the Glasses page's "Charge limit" row opens the same list (greyed, with why, while no glasses are connected or their capabilities are not read yet);
+- "Charge to full this time", shown once a level is chosen;
+- in Developer › Battery lab: "Tell the charger it is full while held" (off by default), the glasses' answer and each side, and the charger: its type, and when it last asked for the level.
 
 The phone keeps the setting and sends it on each connect once a level is chosen, and again when the glasses answer with another setting; the glasses keep it in RAM only. The battery log keeps the start line's page count (C29's samples fell to 4 pages after a few minutes) and writes the limit's status into each TMG20 sample. The design is in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c31), the device check in [RELEASE.md](RELEASE.md#device-check-c31--tmg20).
 

@@ -10,6 +10,7 @@ typedef NS_ENUM(NSInteger, TIOHubGroup) {
     TIOHubGroupFirmware,       /* Glasses */
     TIOHubGroupOnGlasses,
     TIOHubGroupProtect,
+    TIOHubGroupDetails,        /* Glasses' last group (no title): Battery details */
     TIOHubGroupAssistant,      /* Settings */
     TIOHubGroupVoice,
     TIOHubGroupPrivacy,
@@ -68,5 +69,5 @@ FOUNDATION_EXPORT NSArray<NSString *> *TIOHubPathToPage(NSString *page, NSString
  *   hooks           NSNumber BOOL, the voice hooks are installed
  *   focusRemaining, focusMinutes   NSNumber: seconds left of a running focus timer, the timer's length
  *   languageStatus  the language flag link's state word (Developer page)
- *   text            a state another module already put in words (lock, firmware wizard, export guard, wire log, Apple) */
+ *   text            a state another module already put in words (lock, charge limit, firmware wizard, export guard, wire log, Apple) */
 FOUNDATION_EXPORT NSString *TIOHubValue(NSString *key, NSDictionary *facts);

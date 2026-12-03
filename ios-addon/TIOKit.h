@@ -11,11 +11,22 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma mark Glasses status card
 
-/* Name, one line under it, a status pill, a bar per known battery side, an optional status line and chevron. With
- * info.opens it is a button (UIControlEventTouchUpInside); without, it is static text. One element either way. */
+/* Name, one line under it, a status pill, a bar per known battery side (with info.gauges the two ring gauges instead), an
+ * optional status line and chevron. With info.opens it is a button (UIControlEventTouchUpInside); without, it is static
+ * text. One element either way. */
 @interface TIOKitGlassesCard : UIControl
 - (instancetype)initWithInfo:(TIOKitGlassesInfo *)info;
 @property(nonatomic,strong) TIOKitGlassesInfo *info;   /* setting it redraws the card */
+@end
+
+#pragma mark Battery gauges
+
+/* Two ring gauges, left and right: the level inside each ring and the side's name under it. A side whose level is not
+ * known shows an empty ring with its reason inside ("No value"), or a dash without one. One VoiceOver element
+ * (TIOKitGaugesSpoken), kit-gauges unless the page names it. */
+@interface TIOKitBatteryGauges : UIView
+@property(nonatomic) NSInteger leftPercent,rightPercent;               /* 0...100, or TIOKitNoBattery (the default) */
+@property(nonatomic,copy,nullable) NSString *leftReason,*rightReason;   /* shown in a side's ring while its level is not known */
 @end
 
 #pragma mark Running strips

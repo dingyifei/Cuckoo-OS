@@ -31,7 +31,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
     [tiles addObject:@"navigation"];
 #endif
     [tiles addObjectsFromArray:@[@"camera",@"focus",@"music",@"localTranslation",@"recordings"]];
-    NSMutableArray *logs = [NSMutableArray new], *labs = [NSMutableArray new];
+    NSMutableArray *logs = [NSMutableArray new], *labs = [NSMutableArray arrayWithObject:@"batteryLab"];
 #if TIO_WIRE_LOG
     [logs addObject:@"wireLog"];
 #endif
@@ -52,7 +52,8 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
         @"": @[@[@(TIOHubGroupTiles), tiles]],
         @"glasses": @[@[@(TIOHubGroupFirmware), @[@"experimentalOTA"]],
                       @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"glassesLanguage"]],
-                      @[@(TIOHubGroupProtect), @[@"glassesLock",@"glassesBattery"]]],
+                      @[@(TIOHubGroupProtect), @[@"glassesLock",@"chargeLimit"]],
+                      @[@(TIOHubGroupDetails), @[@"glassesBattery"]]],
         @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"search",@"knowledge",@"aboutMe"]],
                        @[@(TIOHubGroupVoice), @[@"tts",@"ttsSpeed",@"exit"]],
                        @[@(TIOHubGroupPrivacy), @[@"capture",@"history",@"archive"]],
@@ -117,9 +118,10 @@ static void CheckFullStructure(NSString *profile, BOOL fullHost) {
     NSString *otaCode = RowForKey(catalog, @"experimentalOTA")[@"code"];
     assert([firmware numberOfMatchesInString:otaCode options:0 range:NSMakeRange(0,otaCode.length)] == 1);
     assert([RowForKey(catalog, @"camera")[@"code"] isEqualToString:@"TCM1"] && ![RowForKey(catalog, @"mode")[@"code"] length]);
-    // Only the Labs group has a footer; untitled groups are the tiles, Settings' last group and the download-only list.
+    // Only the Labs group has a footer; untitled groups are the tiles, Glasses' and Settings' last groups and the
+    // download-only list.
     for (TIOHubGroup group = TIOHubGroupTiles; group <= TIOHubGroupList; group++) {
-        BOOL untitled = group == TIOHubGroupTiles || group == TIOHubGroupAbout || group == TIOHubGroupList;
+        BOOL untitled = group == TIOHubGroupTiles || group == TIOHubGroupDetails || group == TIOHubGroupAbout || group == TIOHubGroupList;
         assert((TIOHubGroupTitle(group).length == 0) == untitled);
         assert((TIOHubGroupFooter(group).length > 0) == (group == TIOHubGroupLabs));
     }
@@ -156,13 +158,15 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
 // summary, lifelog, lifelogText and lifelogAudio (Transcript cleanup is now an action on a text item and the Lifelog
 // rows a segment, all on the page the Recordings tile opens), thinking (Deep thinking is a switch on the Custom model
 // page), apiTest (Test connection on that page) and searchTest (Test search on the Web search page). The new rows are
-// the seven added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
-// Camera counters holds what the camera page printed, and testReplies is the test responder that Answer with no longer
-// lists.
+// the nine added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
+// Camera counters holds what the camera page printed, testReplies is the test responder that Answer with no longer
+// lists, Charge limit opens the Battery page's level list from Glasses, and Battery lab holds the Battery page's
+// developer tools.
 static void CheckAccounting(NSString *profile, BOOL fullHost) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
-    NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters",@"testReplies"]];
+    NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters",@"testReplies",
+                                         @"chargeLimit",@"batteryLab"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -260,7 +264,7 @@ static void CheckValues(BOOL chinese) {
     Expect(@"focus", @{@"focusRemaining":@0,@"focusMinutes":@0}, w(@"25 min", @"25 分钟"));
     Expect(@"languageStatus", @{@"languageStatus":@"acked"}, @"acked");
     // Values another module words are passed through as they are.
-    NSMutableArray<NSString *> *worded = [@[@"glassesLock",@"experimentalOTA",@"firmwareExport",@"appleAI"] mutableCopy];
+    NSMutableArray<NSString *> *worded = [@[@"glassesLock",@"chargeLimit",@"experimentalOTA",@"firmwareExport",@"appleAI"] mutableCopy];
 #if TIO_WIRE_LOG
     [worded addObject:@"wireLog"];
 #else
@@ -274,7 +278,7 @@ static void CheckValues(BOOL chinese) {
     // Switches, commands and pages carry no value; neither do the tiles that have no cheap state.
     for (NSString *key in @[@"tts",@"capture",@"tray",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
-                            @"glassesBattery",@"glassesLog",@"testBench",@"cameraCounters"])
+                            @"glassesBattery",@"batteryLab",@"glassesLog",@"testBench",@"cameraCounters"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
     // Bounded by composed characters, the ellipsis included: 40 in English, 20 in Chinese.
     NSString *longModel = [@"" stringByPaddingToLength:60 withString:@"m" startingAtIndex:0];

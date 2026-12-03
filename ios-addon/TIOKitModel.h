@@ -23,12 +23,16 @@ FOUNDATION_EXPORT const NSInteger TIOKitNoBattery;
 @property(nonatomic) NSInteger leftPercent,rightPercent;     /* 0...100, or TIOKitNoBattery (the default) */
 @property(nonatomic,copy,nullable) NSString *statusLine;     /* "Charging · holds at 80%" */
 @property(nonatomic) BOOL opens;                             /* a chevron, and the card is a button */
+@property(nonatomic) BOOL gauges;                            /* two ring gauges in place of the bars (the Glasses page) */
 /* The card's one VoiceOver label: name, detail, pill word, each known side's battery, status line. */
 @property(nonatomic,readonly) NSString *spokenLabel;
 @end
 
 /* "Left 80%" for VoiceOver; nil for TIOKitNoBattery. */
 FOUNDATION_EXPORT NSString *_Nullable TIOKitBatterySpoken(BOOL left, NSInteger percent);
+/* The two battery gauges as one element: "Left 80%, Right 79%". A side whose level is not known is read with the reason
+ * its gauge shows ("Right, No value"), or not at all without one. */
+FOUNDATION_EXPORT NSString *TIOKitGaugesSpoken(NSInteger left, NSInteger right, NSString *_Nullable leftReason, NSString *_Nullable rightReason);
 
 #pragma mark Running strips and tiles
 

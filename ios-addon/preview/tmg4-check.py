@@ -26,12 +26,23 @@ LOCK_SCREENS={'lock-off':('off',False,None,0),'lock-unlocked':('unlocked',True,'
 LOCK_SAVES={'lock-saved':(10,'saved',10),'lock-failed':(10,'notSaved',5)}
 # The explanation page (device feedback 5: the hub row is always there): screen -> the reason shown.
 LOCK_UNAVAILABLE={'lock-unsupported':'unsupported','lock-none':'connect'}
-# The Battery page with canned glasses (docs/battery-design.md §5): screen -> the sides that show values.
-BATTERY_SCREENS={'battery-ok':('left','right'),'battery-right-unreadable':('left',),'battery-tmg18':('left','right')}
+# The Battery page with canned glasses (docs/battery-design.md §5; S3): screen -> (the sides that show values, the level
+# each gauge shows, the charge limit row: 'needs' for glasses without the limit, 'held' for TMG20 glasses holding at 80 %,
+# 'off' for TMG20 glasses before a level is chosen).
+BATTERY_SCREENS={'battery-ok':(('left','right'),(84,84),'needs'),'battery-right-unreadable':(('left',),(84,None),'needs'),
+                 'battery-tmg18':(('left','right'),(84,84),'needs'),'battery-limit':(('left','right'),(80,80),'held'),
+                 'battery-limit-off':(('left','right'),(80,80),'off')}
 BATTERY_UNAVAILABLE=('battery-unsupported',)
+# Developer › Battery lab: the hold, the log and the limit's details moved there from the Battery page.
 BATTERY_HOLD=('battery-holding',)   # TMG19 glasses during a 10 s hold (docs/battery-design.md §7)
 BATTERY_LOG=('battery-recording',)   # C29: the battery log recording, one sample taken
-BATTERY_LIMIT=('battery-limit',)   # C30: TMG20 glasses holding both sides at the 80 % charge limit
+# Raw values open: C30 TMG20 glasses holding both sides at the 80 % charge limit, TMG18 glasses (no hold, no chip flags) and
+# TMG19 glasses whose right chip answers no register.
+BATTERY_LAB=('battery-lab','battery-lab-tmg18','battery-lab-right-unreadable')
+BATTERY_READINGS=('battery-readings','battery-readings-right-unreadable')   # All readings, behind the Battery page (TMG19)
+BATTERY_TMG18=('battery-tmg18','battery-lab-tmg18')   # TMG18 glasses: 4 pages, no hold
+BATTERY_RIGHT_DEAD=('battery-right-unreadable','battery-lab-right-unreadable','battery-readings-right-unreadable')
+BATTERY_CHOICE=('battery-limit-choice',)   # the level list the Charge limit row opens, 80 % chosen
 # The shared building blocks of the new phone structure (TIOKit.h) on canned data (PreviewFixtures.m, TIOPreviewKitController).
 KIT_SCREENS=('kit-home','kit-settings','kit-choice','kit-form')
 # The Turbo pages (Addon.m TIOPanel on ResearchCatalog.m) as the preview builds them (MapKit, image lab and display phone on;
@@ -41,12 +52,12 @@ HUB_PAGES={
  'hub':[],
  'hub-running':[],   # Home during a trip and a focus timer (PreviewFixtures.m TIOPreviewStartTrip)
  'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','glassesLanguage']),
-            ('Protect','保护',['glassesLock','glassesBattery'])],
+            ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','search','knowledge','aboutMe']),('Voice','语音',['tts','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
  'developer':[('Logs','日志',['glassesLog','sensorLog']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
-              ('Labs','实验室',['testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
+              ('Labs','实验室',['batteryLab','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 HUB_TILES=['navigation','camera','focus','music','localTranslation','recordings']
 HUB_SWITCHES={'tts','capture','tray','testReplies'}
 # Home's strips and tray badge for the preview's trip: Coit Tower, 11 minutes left; the focus timer has no End.
@@ -55,10 +66,12 @@ HUB_RUNNING={'en':{'trip':'Navigating to Coit Tower','end':'End','running':'Runn
              'zh-Hans':{'trip':'正在导航前往Coit Tower','end':'结束','running':'运行中','focus':'专注计时','captions':'实时字幕',
                         'badge':'11 分钟','turbo':'TurboIO，正在导航，剩余 11 分钟'}}
 HUB_ACTIONS={'ttsTest','archive'}
-# Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory.
-HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version'},
-            'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用'}}
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LIMIT+KIT_SCREENS[1:]+('glasses','settings','developer')
+# Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory. With no
+# glasses the charge limit cannot be chosen (the Battery page's guard), so its row is greyed with why.
+HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history':'0 of 50','exit':'Not on this version','chargeLimit':'Not connected'},
+            'zh-Hans':{'language':'自动','glassesLanguage':'未同步','history':'0 / 50','exit':'此版本不可用','chargeLimit':'未连接'}}
+HUB_UNAVAILABLE=('exit','chargeLimit')
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(LOCK_UNAVAILABLE)+tuple(BATTERY_SCREENS)+BATTERY_UNAVAILABLE+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+KIT_SCREENS[1:]+('glasses','settings','developer')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
 # Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
 # a refused layout, a layout read that could not be sent, and the wheel step fixtures.
@@ -286,10 +299,28 @@ def check_lock(screen,report,lang,stem,size):
     # What the glasses were sent: the read on entry, and for a timer picked on its list page SET_TIME alone on that read's
     # token; going to the list and back neither drops the token nor reads again.
     sent=report.get('lockSent');assert sent==(['QUERY','SET_TIME'] if screen in LOCK_SAVES else ['QUERY']),'commands sent'+tag+': '+str(sent)
-BATTERY_WORDS={'en':{'footer':'cycle count is the most reliable','unreadable':'did not give any value','unsupported':'no battery readout',
-                     'hold':'Measurement only','on':'On','off':'Off','yes':'Yes','holding':'6 s left','log':'does not run in the background','logOff':'Not recording'},
-    'zh-Hans':{'footer':'循环次数是最可靠','unreadable':'没有返回任何数值','unsupported':'没有电池读取功能',
-               'hold':'仅用于测量','on':'开','off':'关','yes':'是','holding':'剩余 6 秒','log':'不在后台运行','logOff':'未在记录'}}
+BATTERY_WORDS={'en':{'unavailable':'Battery readout not available','unsupported':'no battery readout',
+                     'hold':'Measurement only','on':'On','off':'Off','yes':'Yes','no':'No','holding':'6 s left','log':'does not run in the background','logOff':'Not recording',
+                     'title':'Battery','labTitle':'Battery lab','readingsTitle':'All readings','limitGroup':'Charge limit','health':'Health','left':'Left','right':'Right',
+                     'both':'Both sides','holdGroup':'Measurement: hold charging','logGroup':'Battery log','rawGroup':'Raw values',
+                     'leftPct':'Left %d%%','rightPct':'Right %d%%','leftName':'Left','rightName':'Right','noValue':'No value','leftValue':'Left %s','rightValue':'Right %s',
+                     'held':'Held at 80%','target':'Stop charging at','saved':'Saved on the glasses','full':'Charge to full this time','needs':'Needs newer firmware',
+                     'heldLine':'Held while this phone is connected to the glasses.','readAt':'Read at 12:00:00. Pull down to read again.','readAtShort':'Read at 12:00:00',
+                     'readings':'All readings','capacity':'Capacity','cycles':'Cycles','temperature':'Temperature','voltage':'Voltage','choiceOff':'100% (off)',
+                     'choiceFooter':'Each side stops charging at this level and charges again once it is 5 below it.',
+                     'offLine':'Off: charges to full','unreadable':'This side did not give any value.','footerMain':'The cycle count is the most reliable figure.'},
+    'zh-Hans':{'unavailable':'无法读取电池信息','unsupported':'没有电池读取功能',
+               'hold':'仅用于测量','on':'开','off':'关','yes':'是','no':'否','holding':'剩余 6 秒','log':'不在后台运行','logOff':'未在记录',
+               'title':'电池','labTitle':'电池实验室','readingsTitle':'全部读数','limitGroup':'充电上限','health':'健康','left':'左侧','right':'右侧',
+               'both':'两侧','holdGroup':'测量：暂停充电','logGroup':'电池记录','rawGroup':'原始数值',
+               'leftPct':'左侧 %d%%','rightPct':'右侧 %d%%','leftName':'左侧','rightName':'右侧','noValue':'无数值','leftValue':'左侧 %s','rightValue':'右侧 %s',
+               'held':'保持在 80%','target':'充到此电量停止','saved':'已保存到眼镜','full':'本次充满','needs':'需要更新的固件',
+               'heldLine':'仅在这部手机连接眼镜时保持。','readAt':'读取时间 12:00:00。下拉可重新读取。','readAtShort':'读取时间 12:00:00',
+               'readings':'全部读数','capacity':'容量','cycles':'循环次数','temperature':'温度','voltage':'电压','choiceOff':'100%（关闭）',
+               'choiceFooter':'每侧充到此电量即停止充电，低于此值 5 后再继续充电。',
+               'offLine':'关闭：充满为止','unreadable':'这一侧没有返回任何数值。','footerMain':'循环次数是最可靠的数字。'}}
+# The Health table of the fixture's chips (left, right): capacity against the 120 mAh label, whole cycles, 10 mV.
+HEALTH_VALUES={'capacity':('99%','96%'),'cycles':('152','151'),'temperature':('25.5 °C','26.0 °C'),'voltage':('3.98 V','3.98 V')}
 LOG_ROWS=('battery-log-log-record','battery-log-log-status','battery-log-log-share')
 LIMIT_ROWS=('battery-limit-target','battery-limit-report','battery-limit-status','battery-limit-sides','battery-limit-charger','battery-limit-full')
 LIMIT_WORDS={'en':{'held':'Held at 80%','side':'held','full':'Charge to full this time','footer':'charge it again once it shows less than this level minus 5','charger':'USB; has not asked'},
@@ -298,71 +329,137 @@ HOLD_ROWS=('battery-hold-hold-status','battery-hold-hold-ended','battery-hold-ho
 # The fixture's chips (BatteryInfoUI.m PreviewWord): side -> row id suffix -> text the value must contain.
 BATTERY_VALUES={'left':{'cycles':'152.25','level':'80.5','voltage':'3.980','current':'-12.5','temperature':'25.5','capacity':'118.5','voltage-range':'4.26','temperature-range':'45'},
     'right':{'cycles':'151.25','level':'80.0','voltage':'3.975','current':'-11.7','temperature':'26.0','capacity':'115.5'}}
-def check_battery(screen,report,lang,stem):
-    tag=' in '+str(stem);w=BATTERY_WORDS[lang]
-    rows={r['id']:r for s in report['sections'] for r in s['rows']};footer=' '.join(s['footer'] for s in report['sections'])
-    text=' '.join(str(r[k]) for r in rows.values() for k in ('title','status'))+footer
-    assert 'battery.' not in text and 'hub.row.' not in text,'untranslated key'+tag
+def battery_page(report,lang,stem,title):
+    """The rows by id, every footer, the words on the page (rows, VoiceOver, groups and the battery views) and the checks every
+    battery page shares: its title, nothing untranslated, the page language."""
+    tag=' in '+str(stem);sections=report['sections']
+    rows={r['id']:r for s in sections for r in s['rows']};footer=' '.join(s['footer'] for s in sections)
+    facts={};[facts.setdefault(f['id'],f) for f in report['kit'] if f['id'].startswith(('battery-','kit-choice-'))]
+    text=' '.join([report['screen']]+[s['title'] for s in sections]+[str(r.get(k) or '') for r in rows.values() for k in ('title','status','axLabel','axValue')]
+                  +[str(f.get(k) or '') for f in facts.values() for k in ('label','text')])+' '+footer
+    assert report['screen']==title,'page title'+tag+': '+report['screen']
+    assert not re.search(r'\b(battery|kit|hub)\.[a-zA-Z]',text),'untranslated key'+tag
+    assert (han(text) if lang=='zh-Hans' else not han(text)),'page language'+tag
+    return tag,sections,rows,footer,facts,text
+def check_battery(screen,report,lang,stem,size):
+    """The Battery page (S3): two gauges and, while the glasses hold a limit, one status line under them; the charge limit row
+    (the level and where it is, or greyed with why) with Charge to full this time; one Health table of four readings for both
+    sides; All readings. Nothing of Battery lab is here, and no internal code."""
+    sides,levels,limit=BATTERY_SCREENS[screen];w=BATTERY_WORDS[lang]
+    tag,sections,rows,footer,facts,text=battery_page(report,lang,stem,w['title'])
+    assert report['controllerClass']=='TIOBatteryUI','not the Battery page'+tag+': '+report['controllerClass']
+    assert not re.search(r'[A-Z]{2,}[0-9]',text),'an internal code on the Battery page'+tag
+    assert [s['title'] for s in sections]==[w['limitGroup'],w['health'],''],'groups'+tag+': '+str([s['title'] for s in sections])
+    health=(['battery-health-sides'] if size==STANDARD_SIZE else [])+['battery-health-'+k for k in ('capacity','cycles','temperature','voltage')]
+    want=[['battery-limit-target']+(['battery-limit-full'] if limit=='held' else []),health,['battery-readings']]
+    assert [[r['id'] for r in s['rows']] for s in sections]==want,'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
+    # The gauges: one element that reads both sides; a side that gave no value says so in its ring.
+    g=facts.get('battery-gauges');assert g and g['element'] and not g['hidden'],'gauges'+tag
+    spoken=[(w['leftPct'] if i==0 else w['rightPct'])%v if v is not None else (w['leftName'] if i==0 else w['rightName'])+', '+w['noValue'] for i,v in enumerate(levels)]
+    assert g['label']==', '.join(spoken),'gauges label'+tag+': '+g['label']
+    pill=facts.get('battery-status')
+    if limit in ('held','off'):assert pill and pill['label']==w['held' if limit=='held' else 'offLine'] and not pill['hidden'] and pill['frame'][1]>g['frame'][1],'the status line under the gauges'+tag+': '+str(pill)
+    else:assert not pill,'no status line from glasses without the limit'+tag
+    # The level row: the chosen level and Saved on the glasses, opening the list; glasses without the limit grey it with why.
+    target=rows['battery-limit-target'];assert target['axLabel']==w['target'],'level row title'+tag+': '+target['axLabel']
+    if limit=='held':
+        assert target['axValue']=='80%, '+w['saved'] and target['accessory']==1 and target['axButton']==1 and target['enabled'],'level row'+tag+': '+target['axValue']
+        full=rows['battery-limit-full'];assert full['axLabel']==w['full'] and full['accessory']==0 and full['axButton']==1 and not full['axValue'],'full charge row'+tag
+        assert sections[0]['footer']==w['heldLine'],'limit footer'+tag+': '+sections[0]['footer']
+    elif limit=='off':   # nothing chosen yet: the default level, nothing stored on the glasses to say Saved or Not saved
+        assert target['axValue']==w['choiceOff'] and target['accessory']==1 and target['axButton']==1 and target['enabled'],'level row before a choice'+tag+': '+target['axValue']
+        assert sections[0]['footer']==w['heldLine'],'limit footer'+tag+': '+sections[0]['footer']
+    else:assert target['enabled'] is False and target['axDimmed']==1 and target['axValue']==w['needs'] and sections[0]['footer']=='','greyed level row'+tag+': '+target['axValue']
+    # Health: each row one element, its sides in its value; a side not read shows a dash.
+    for name,(left,right) in HEALTH_VALUES.items():
+        r=rows['battery-health-'+name];right=right if 'right' in sides else '—'
+        assert r['axLabel']==w[name] and r['axValue']==(w['leftValue']%left)+', '+(w['rightValue']%right),'health row'+tag+': '+r['axLabel']+' / '+r['axValue']
+    if size==STANDARD_SIZE:assert rows['battery-health-sides']['axLabel']=='' and rows['battery-health-sides']['axValue']=='','the column names are not read'+tag
+    assert sections[1]['footer']==w['readAt'],'read line under the table'+tag+': '+sections[1]['footer']
+    readings=rows['battery-readings'];assert readings['axLabel']==w['readings'] and readings['accessory']==1 and readings['axButton']==1,'All readings row'+tag
+    assert not any(k.startswith(('battery-hold-','battery-log-','battery-raw-','battery-left-','battery-right-','battery-both-')) for k in rows),'Battery lab or All readings rows on the page'+tag
+    assert not any(k in rows for k in LIMIT_ROWS[1:5]),'the limit details are in Battery lab'+tag
+def check_battery_readings(screen,report,lang,stem):
+    """All readings: every reading of each side, as the Battery page listed them, and both sides; no chip flags. A side that
+    gave no value has no rows and says so, and then there is no Both sides group."""
+    w=BATTERY_WORDS[lang];tag,sections,rows,footer,facts,text=battery_page(report,lang,stem,w['readingsTitle'])
+    dead=screen in BATTERY_RIGHT_DEAD
+    assert [s['title'] for s in sections]==[w['left'],w['right']]+([] if dead else [w['both']]),'groups'+tag+': '+str([s['title'] for s in sections])
     for side in ('left','right'):
-        shown=side in BATTERY_SCREENS[screen]
         for name,want in BATTERY_VALUES[side].items():
             key='battery-%s-%s'%(side,name)
-            if shown:assert key in rows and want in rows[key]['status'],key+tag+': '+str(rows.get(key))
-            else:assert key not in rows,'unreadable side shows '+key+tag
-    if screen=='battery-ok':
-        for side in ('left','right'):
-            assert rows['battery-%s-par-en'%side]['status']==w['on'] and rows['battery-%s-block-dis'%side]['status']==w['off'],'measurement rows'+tag
-            assert rows['battery-%s-charge-fet'%side]['status']==w['on'] and '60.0' in rows['battery-%s-avg-current'%side]['status'],'measurement rows'+tag
-        assert all(k in rows for k in HOLD_ROWS) and w['hold'] in footer,'the hold section'+tag
-        assert all(k in rows for k in LOG_ROWS) and w['log'] in footer and rows['battery-log-log-status']['status']==w['logOff'] and rows['battery-log-log-record']['switchOn'] is False,'the log section'+tag
-        assert not any(k in rows for k in LIMIT_ROWS),'TMG19 glasses: no charge limit section'+tag
-    if screen=='battery-tmg18':assert not any(k in rows for k in HOLD_ROWS) and 'battery-left-par-en' not in rows,'TMG18 glasses: no hold, no measurement rows'+tag
-    if screen in ('battery-ok','battery-tmg18'):assert '115.5' in rows['battery-both-capacity']['status'],'both sides: the lower capacity'+tag
-    else:assert 'battery-both-capacity' not in rows and w['unreadable'] in footer,'one side unreadable'+tag+': '+footer
-    raw=rows['battery-raw-left']['status'];assert 'RepSOC 0x5080' in raw and '1C7 nPackCfg 0x3C40' in raw,'raw values'+tag
-    if screen=='battery-right-unreadable':assert 'RepSOC —' in rows['battery-raw-right']['status'],'raw values of the unreadable side'+tag
-    assert w['footer'] in footer,'footer'+tag
-    assert (han(text) if lang=='zh-Hans' else not han(text.replace('°C',''))),'page language'+tag
-def check_battery_hold(screen,report,lang,stem):
-    tag=' in '+str(stem);w=BATTERY_WORDS[lang]
-    rows={r['id']:r for s in report['sections'] for r in s['rows']};footer=' '.join(s['footer'] for s in report['sections'])
-    text=' '.join(str(r[k]) for r in rows.values() for k in ('title','status'))+footer
-    assert 'battery.' not in text,'untranslated key'+tag
-    assert all(k in rows for k in HOLD_ROWS) and w['holding'] in rows['battery-hold-hold-status']['status'],'hold status'+tag+': '+str(rows.get('battery-hold-hold-status'))
+            if side=='right' and dead:assert key not in rows,'unreadable side shows '+key+tag
+            else:assert key in rows and want in rows[key]['status'],key+tag+': '+str(rows.get(key))
+    if dead:
+        assert not sections[1]['rows'] and not any(k.startswith(('battery-right-','battery-both-')) for k in rows),'one side unreadable: no rows, no Both sides'+tag
+        assert sections[1]['footer']==w['unreadable'],'one side unreadable: it says so'+tag+': '+sections[1]['footer']
+    else:assert '115.5' in rows['battery-both-capacity']['status'],'both sides: the lower capacity'+tag
+    assert sections[0]['footer']==w['readAtShort'],'read line'+tag+': '+sections[0]['footer']
+    assert not any(k.endswith(('-par-en','-block-dis','-chg-wdt','-charge-fet','-block-chg','-avg-current')) for k in rows),'chip flags are in Battery lab'+tag
+def check_battery_lab(screen,report,lang,stem):
+    """Developer › Battery lab: the current and the chip flags of each side, the limit's details with the report switch (TMG20),
+    the hold measurement, the battery log and the raw values, with their texts as the Battery page had them. TMG18 glasses
+    have no hold and no chip flags (the hold rows send HOLD and RELEASE, so they stay off glasses without it); a side that gave
+    no value has no rows and says so, and its raw values show dashes."""
+    w=BATTERY_WORDS[lang];lw=LIMIT_WORDS[lang];tag,sections,rows,footer,facts,text=battery_page(report,lang,stem,w['labTitle'])
+    lab=screen=='battery-lab';raw=screen in BATTERY_LAB;holding=screen in BATTERY_HOLD;hold=screen not in BATTERY_TMG18;dead=screen in BATTERY_RIGHT_DEAD
+    assert [s['title'] for s in sections]==[w['left'],w['right']]+([w['limitGroup']] if lab else [])+([w['holdGroup']] if hold else [])+[w['logGroup'],w['rawGroup']],'groups'+tag+': '+str([s['title'] for s in sections])
+    flags=['current']+(['avg-current','par-en','block-dis','chg-wdt','charge-fet','block-chg'] if hold else [])
     for side in ('left','right'):
-        assert rows['battery-%s-block-chg'%side]['status']==w['yes'] and rows['battery-%s-charge-fet'%side]['status']==w['off'],'held chip'+tag
-    assert w['hold'] in footer,'hold footer'+tag
-    assert (han(text) if lang=='zh-Hans' else not han(text.replace('°C',''))),'page language'+tag
-def check_battery_log(screen,report,lang,stem):
-    tag=' in '+str(stem);w=BATTERY_WORDS[lang]
-    rows={r['id']:r for s in report['sections'] for r in s['rows']};footer=' '.join(s['footer'] for s in report['sections'])
-    text=' '.join(str(r[k]) for r in rows.values() for k in ('title','status'))+footer
-    assert 'battery.' not in text,'untranslated key'+tag
-    status=rows['battery-log-log-status']['status'];assert status.startswith('1') and '12:00:00' in status,'log status'+tag+': '+status
-    assert all(k in rows for k in LOG_ROWS) and w['log'] in footer and rows['battery-log-log-record']['switchOn'] is True,'log section'+tag
-    assert '80.5' in rows['battery-left-level']['status'],'the sample shows on the page'+tag
-    assert (han(text) if lang=='zh-Hans' else not han(text.replace('°C',''))),'page language'+tag
-def check_battery_limit(screen,report,lang,stem):
-    tag=' in '+str(stem);w=LIMIT_WORDS[lang]
-    rows={r['id']:r for s in report['sections'] for r in s['rows']};footer=' '.join(s['footer'] for s in report['sections'])
-    text=' '.join(str(r[k]) for r in rows.values() for k in ('title','status'))+footer
-    assert 'battery.' not in text,'untranslated key'+tag
-    assert all(k in rows for k in LIMIT_ROWS),'limit rows'+tag+': '+str([k for k in LIMIT_ROWS if k not in rows])
-    assert rows['battery-limit-target']['status']=='80%' and rows['battery-limit-report']['switchOn'] is False,'80 % chosen, the report off (its default)'+tag
-    assert w['charger'] in rows['battery-limit-charger']['status'],'charger row'+tag+': '+rows['battery-limit-charger']['status']
-    assert rows['battery-limit-status']['status']==w['held'],'limit status'+tag+': '+rows['battery-limit-status']['status']
-    sides=rows['battery-limit-sides']['status'];assert sides.count(w['side'])==2 and sides.count('80%')==2,'each side'+tag+': '+sides
-    assert rows['battery-limit-full']['title']==w['full'] and w['footer'] in footer,'full charge row and footer'+tag
-    assert all(k in rows for k in HOLD_ROWS) and all(k in rows for k in LOG_ROWS),'the hold and log sections stay'+tag
-    assert (han(text) if lang=='zh-Hans' else not han(text.replace('°C',''))),'page language'+tag
+        ids=[r['id'] for r in sections[0 if side=='left' else 1]['rows']]
+        if side=='right' and dead:
+            assert not ids and not any(k.startswith('battery-right-') for k in rows) and sections[1]['footer']==w['unreadable'],'one side unreadable: no rows, it says so'+tag+': '+sections[1]['footer']
+            continue
+        assert ids==['battery-%s-%s'%(side,k) for k in flags],'side rows'+tag+': '+str(ids)
+        if not hold:continue
+        assert rows['battery-%s-par-en'%side]['status']==w['on'] and rows['battery-%s-block-dis'%side]['status']==w['off'] and rows['battery-%s-chg-wdt'%side]['status']==w['off'],'chip flags'+tag
+        if holding:assert rows['battery-%s-block-chg'%side]['status']==w['yes'] and rows['battery-%s-charge-fet'%side]['status']==w['off'],'held chip'+tag
+        else:assert rows['battery-%s-charge-fet'%side]['status']==w['on'] and rows['battery-%s-block-chg'%side]['status']==w['no'] and '60.0' in rows['battery-%s-avg-current'%side]['status'],'charging chip'+tag
+    assert '-12.5' in rows['battery-left-current']['status'] or holding,'left current'+tag
+    if hold:assert all(k in rows for k in HOLD_ROWS) and w['hold'] in footer,'the hold section'+tag
+    else:assert not any(k.startswith('battery-hold-') for k in rows) and w['hold'] not in footer,'TMG18 glasses: no hold'+tag
+    assert all(k in rows for k in LOG_ROWS) and w['log'] in footer,'the log section'+tag
+    if holding:assert w['holding'] in rows['battery-hold-hold-status']['status'],'hold status'+tag+': '+rows['battery-hold-hold-status']['status']
+    if screen in BATTERY_LOG:
+        status=rows['battery-log-log-status']['status'];assert status.startswith('1') and '12:00:00' in status and rows['battery-log-log-record']['switchOn'] is True,'log status'+tag+': '+status
+    else:assert rows['battery-log-log-status']['status']==w['logOff'] and rows['battery-log-log-record']['switchOn'] is False,'log off'+tag
+    if lab:
+        assert all(k in rows for k in LIMIT_ROWS[1:5]) and rows['battery-limit-report']['switchOn'] is False,'limit details, the report off (its default)'+tag
+        assert rows['battery-limit-status']['status']==lw['held'] and lw['charger'] in rows['battery-limit-charger']['status'],'limit status and charger'+tag
+        s=rows['battery-limit-sides']['status'];assert s.count(lw['side'])==2 and s.count('80%')==2,'each side'+tag+': '+s
+        assert lw['footer'] in sections[2]['footer'],'limit footer'+tag
+    else:assert not any(k in rows for k in LIMIT_ROWS),'glasses without the limit: no limit details'+tag
+    if raw:
+        assert [r['id'] for r in sections[-1]['rows']]==['battery-raw-raw-toggle','battery-raw-left','battery-raw-right'],'raw values open'+tag
+        left=rows['battery-raw-left']['status'];assert 'RepSOC 0x5080' in left and '1C7 nPackCfg 0x3C40' in left,'raw values'+tag
+        right=rows['battery-raw-right']['status']
+        if dead:assert 'RepSOC —' in right and '0x' not in right,'raw values of the unreadable side'+tag
+        else:assert 'RepSOC 0x5000' in right,'raw values of the right side'+tag
+    else:assert [r['id'] for r in sections[-1]['rows']]==['battery-raw-raw-toggle'],'raw values closed'+tag
+    assert w['footerMain'] in sections[-1]['footer'],'what the readings mean, under the raw values'+tag+': '+sections[-1]['footer']
+    assert 'battery-limit-target' not in rows and 'battery-limit-full' not in rows and not any(k.startswith('battery-health-') for k in rows) and 'battery-gauges' not in facts,'Battery page rows in the lab'+tag
+def check_battery_choice(screen,report,lang,stem):
+    """The level list: the nine levels in order, 80 % marked, and the footer that says what a level does."""
+    w=BATTERY_WORDS[lang];tag,sections,rows,footer,facts,text=battery_page(report,lang,stem,w['target'])
+    assert report['controllerClass']=='TIOKitChoiceController','not the level list'+tag
+    choices=[r for s in sections for r in s['rows']]
+    assert [r['axLabel'] for r in choices]==['%d%%'%v for v in range(60,100,5)]+[w['choiceOff']],'levels'+tag+': '+str([r['axLabel'] for r in choices])
+    assert [r['axSelected'] for r in choices]==[1 if i==4 else 0 for i in range(9)] and [r['accessory'] for r in choices].count(3)==1,'80 % marked'+tag
+    assert sections[0]['footer']==w['choiceFooter'],'footer'+tag+': '+sections[0]['footer']
 def check_battery_unavailable(screen,report,lang,stem):
-    tag=' in '+str(stem);rows=[r for s in report['sections'] for r in s['rows']];footer=' '.join(s['footer'] for s in report['sections'])
-    assert not rows,'no rows on the explanation page'+tag
-    assert 'battery.' not in footer and BATTERY_WORDS[lang]['unsupported'] in footer and BATTERY_WORDS[lang]['footer'] in footer,'explanation'+tag+': '+footer
+    """Glasses without the readout: why, and nothing to set or read."""
+    w=BATTERY_WORDS[lang];tag,sections,rows,footer,facts,text=battery_page(report,lang,stem,w['title'])
+    assert not sections and 'battery-gauges' not in facts,'no rows or gauges on the explanation page'+tag
+    assert not re.search(r'[A-Z]{2,}[0-9]',text),'an internal code on the Battery page'+tag
+    title,detail=facts.get('battery-empty-title'),facts.get('battery-empty-detail')
+    assert title and title['text']==w['unavailable'] and detail and w['unsupported'] in detail['text'] and not detail['hidden'],'explanation'+tag+': '+str(detail)
 KIT_WORDS={'en':{'left':'Left 80%','right':'Right 80%','end':'End','running':'Running','saved':'Saved on the glasses','sending':'Sending…','notSaved':'Not saved',
-                 'on':'On','needs':'TMG20','error':', error: ','secret':'Saved · tap to replace','save':'Save','comma':', ','perTurn':'5 items per turn'},
+                 'on':'On','needs':'TMG20','error':', error: ','secret':'Saved · tap to replace','save':'Save','comma':', ','perTurn':'5 items per turn',
+                 'gaugesAlone':'Left 84%, Right, No value'},
     'zh-Hans':{'left':'左侧 80%','right':'右侧 80%','end':'结束','running':'运行中','saved':'已保存到眼镜','sending':'正在发送…','notSaved':'未保存',
-               'on':'开','needs':'TMG20','error':'，错误：','secret':'已保存 · 轻点可替换','save':'保存','comma':', ','perTurn':'每圈 5 项'}}
+               'on':'开','needs':'TMG20','error':'，错误：','secret':'已保存 · 轻点可替换','save':'保存','comma':', ','perTurn':'每圈 5 项',
+               'gaugesAlone':'左侧 84%, 右侧, 无数值'}}
+TIO_RING=116   # a battery gauge's diameter at the Large text size (TIOKit.m KitRing)
 def check_kit(screen,report,lang,stem,size):
     """Each control is one labelled element whose words carry its state, in the page's language; tiles are two columns,
     one at accessibility sizes; targets are at least 44 pt."""
@@ -388,7 +485,13 @@ def check_kit(screen,report,lang,stem,size):
         # A name that wraps: the card fits its words with 16 pt above and below, not the extra line a narrow first guess measured.
         if size==STANDARD_SIZE:
             long,names=facts['kit-card-long'],[f for f in report['kit'] if f['id']=='kit-card-name']
-            assert len(names)==2 and abs(long['frame'][3]-(names[1]['frame'][3]+32))<1,'long-name card height'+tag+': '+str(long['frame'])+' '+str(names[-1]['frame'])
+            assert len(names)==3 and abs(long['frame'][3]-(names[1]['frame'][3]+32))<1,'long-name card height'+tag+': '+str(long['frame'])+' '+str(names[1]['frame'])
+        # The Glasses page's card draws the two gauges in place of the bars and reads them as the bars are read; the gauges
+        # alone read a side with no value with its reason.
+        rings,gauges=facts['kit-card-gauges'],facts['kit-gauges']
+        assert rings['element'] and rings['button']==0 and w['left'] in rings['label'] and w['right'] in rings['label'],'gauges card'+tag+': '+rings['label']
+        assert rings['frame'][3]>=TIO_RING,'the gauges are in the card'+tag+': '+str(rings['frame'])
+        assert gauges['element'] and gauges['label']==w['gaugesAlone'],'gauges alone'+tag+': '+gauges['label']
     elif screen=='kit-settings':
         charge,full,wheel,language,worn,read,clear=(rows['kit-row-'+k] for k in ('charge','full','wheel','language','worn','read','clear'))
         assert full['axButton']==1 and full['axLabel'].strip() and not full['axValue'] and full['accessory']==0,'action row'+tag+': '+full['axValue']
@@ -530,10 +633,10 @@ def check_hub(screen,report,lang,stem,size):
         # The value follows the switch. While an assistive technology runs on the simulator UIKit gives the switch its own value ("1" or "0"); otherwise the row says the word.
         if key in HUB_SWITCHES:assert r['switchOn'] is not None and r['axButton']==1 and r['axValue'] in ((('开' if zh else 'On'),'1') if r['switchOn'] else (('关' if zh else 'Off'),'0')),'switch row'+tag+': '+r['id']+' '+r['axValue']
         elif key in HUB_ACTIONS:assert r['accessory']==0 and r['axButton']==1 and not r['axValue'],'command row'+tag+': '+r['id']
-        elif key=='exit':assert r['enabled'] is False and r['axDimmed']==1 and r['axValue']==HUB_VALUES[lang]['exit'],'unavailable row says why'+tag
+        elif key in HUB_UNAVAILABLE:assert r['enabled'] is False and r['axDimmed']==1 and r['axValue']==HUB_VALUES[lang][key],'unavailable row says why'+tag+': '+r['id']+' '+r['axValue']
         else:assert r['accessory']==1 and r['axButton']==1 and r['switchOn'] is None,'value row'+tag+': '+r['id']
         want=HUB_VALUES[lang].get(key)
-        if want and key!='exit':assert r['axValue']==want,'value'+tag+': '+r['id']+' '+r['axValue']
+        if want and key not in HUB_UNAVAILABLE:assert r['axValue']==want,'value'+tag+': '+r['id']+' '+r['axValue']
     facts={};[facts.setdefault(f['id'],f) for f in report['kit']]
     home=screen in ('hub','hub-running')
     if home or screen=='glasses':
@@ -782,11 +885,11 @@ def check(root,screens):
             if screen in BENCH_SCREENS:check_bench(screen,report,lang,stem,size)
             if screen in LOCK_SCREENS:check_lock(screen,report,lang,stem,size)
             if screen in LOCK_UNAVAILABLE:check_lock_unavailable(screen,report,lang,stem)
-            if screen in BATTERY_SCREENS:check_battery(screen,report,lang,stem)
+            if screen in BATTERY_SCREENS:check_battery(screen,report,lang,stem,size)
             if screen in BATTERY_UNAVAILABLE:check_battery_unavailable(screen,report,lang,stem)
-            if screen in BATTERY_HOLD:check_battery_hold(screen,report,lang,stem)
-            if screen in BATTERY_LOG:check_battery_log(screen,report,lang,stem)
-            if screen in BATTERY_LIMIT:check_battery_limit(screen,report,lang,stem)
+            if screen in BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB:check_battery_lab(screen,report,lang,stem)
+            if screen in BATTERY_READINGS:check_battery_readings(screen,report,lang,stem)
+            if screen in BATTERY_CHOICE:check_battery_choice(screen,report,lang,stem)
             if screen in KIT_SCREENS:check_kit(screen,report,lang,stem,size)
             if screen in HUB_PAGES:check_hub(screen,report,lang,stem,size)
             if screen in CHOICE_PAGES:check_choice(screen,report,lang,stem)

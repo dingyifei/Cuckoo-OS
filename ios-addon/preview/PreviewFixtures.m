@@ -288,6 +288,17 @@ static UIViewController *KitHomePage(void) {
     other.status=TIODesignStatusNeutral;other.statusWord=KitWord(@"Not connected",@"未连接");
     TIOKitGlassesCard *otherCard=[[TIOKitGlassesCard alloc] initWithInfo:other];otherCard.accessibilityIdentifier=@"kit-card-long";
     [stack addArrangedSubview:otherCard];
+    // The Glasses page's card: the two gauges in place of the bars (the Glasses draft), and the gauges alone with a side
+    // that gave no value, as the Battery page shows them.
+    UIView *gaugesHeader=KitHeader(KitWord(@"Battery gauges",@"电量环"));[stack setCustomSpacing:TIOSpace6 afterView:otherCard];
+    [stack addArrangedSubview:gaugesHeader];[stack setCustomSpacing:TIOSpace2 afterView:gaugesHeader];
+    TIOKitGlassesInfo *rings=[TIOKitGlassesInfo new];
+    rings.name=@"RayNeo iO";rings.status=TIODesignStatusOk;rings.statusWord=KitWord(@"Connected",@"已连接");rings.leftPercent=80;rings.rightPercent=80;
+    rings.statusLine=KitWord(@"Held at 80%",@"保持在 80%");rings.gauges=YES;
+    TIOKitGlassesCard *ringCard=[[TIOKitGlassesCard alloc] initWithInfo:rings];ringCard.accessibilityIdentifier=@"kit-card-gauges";
+    [stack addArrangedSubview:ringCard];
+    TIOKitBatteryGauges *gauges=[TIOKitBatteryGauges new];gauges.leftPercent=84;gauges.rightReason=KitWord(@"No value",@"无数值");
+    [stack addArrangedSubview:gauges];[stack setCustomSpacing:TIOSpace6 afterView:ringCard];
     return page;
 }
 

@@ -52,7 +52,7 @@ New in TMG20 and C31: an automatic charge limit. On the Battery page you choose 
 
 The owner tested it on the clip on the night of 2026-12-02 and accepted it on 2026-12-03. Each side stopped at 80 % and stayed there, a restart and a replug came back to the limit within seconds, and "Charge to full this time" charged to 100 %. The hour-long hold and the case were not tested. C30, the first phone build with the limit, was never released: on iOS 26 its level list opened off screen.
 
-New in TMG19 and C28, a measurement build: the Battery page shows the charge-control registers, and a "hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging.
+New in TMG19 and C28, a measurement build: Developer › Battery lab shows the charge-control registers, and its "hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging.
 
 The Battery page came with TMG18 and C27. For each temple it shows cycles, capacity, level, voltage, current and temperature, read from the glasses' two battery gauges when you open the page. It also works while the glasses are locked.
 

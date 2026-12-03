@@ -24,6 +24,10 @@ static void Card(void){
  info.rightPercent=TIOKitNoBattery;info.detail=nil;
  assert([info.spokenLabel isEqual:@"RayNeo iO, Connected, Left 80%, Charging, holds at 80%"]);
  assert(!TIOKitBatterySpoken(YES,-1)&&!TIOKitBatterySpoken(NO,101)&&[TIOKitBatterySpoken(NO,0) isEqual:@"Right 0%"]);
+ // The gauges: a side not known is read with the reason its gauge shows, or left out without one.
+ assert([TIOKitGaugesSpoken(84,79,nil,nil) isEqual:@"Left 84%, Right 79%"]);
+ assert([TIOKitGaugesSpoken(84,TIOKitNoBattery,nil,@"No value") isEqual:@"Left 84%, Right, No value"]);
+ assert([TIOKitGaugesSpoken(TIOKitNoBattery,TIOKitNoBattery,nil,nil) isEqual:@""]);
 }
 
 static void StripsAndTiles(void){
@@ -178,7 +182,8 @@ static void Chinese(void){
  TIOKitFormModel *f=Form(YES);assert([[f placeholderForKey:@"key"] isEqual:@"已保存 · 轻点可替换"]);
  assert([TIOKitFieldSpoken(@"模型",@"请输入模型名称") isEqual:@"模型，错误：请输入模型名称"]);
  [f setText:@"my-model" forKey:@"model"];assert([f beginSave]);[f saveFailed:nil];assert([f.failureSpoken isEqual:@"未保存"]);
- for(NSString *key in @[@"kit.end",@"kit.retry",@"kit.battery.leftShort",@"kit.battery.rightShort",@"kit.battery.right",@"kit.fieldError"]){
+ assert([TIOKitGaugesSpoken(TIOKitNoBattery,80,@"无数值",nil) isEqual:@"左侧, 无数值, 右侧 80%"]);
+ for(NSString *key in @[@"kit.end",@"kit.retry",@"kit.battery.leftShort",@"kit.battery.rightShort",@"kit.battery.right",@"kit.battery.leftName",@"kit.battery.rightName",@"kit.fieldError"]){
   NSString *zh=TIOText(key);assert(zh.length&&![zh isEqual:key]&&TIOHanCount(zh)>0);
  }
  TIOSetUILanguageOverride(@"en");

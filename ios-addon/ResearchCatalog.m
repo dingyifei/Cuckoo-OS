@@ -35,7 +35,8 @@ static const TIOHubRowDefinition Rows[] = {
     {@"developerApps", @"square.stack.3d.up", 0, @"glasses", TIOHubGroupOnGlasses, @"TAP1"},
     {@"glassesLanguage", @"textformat", 0, @"glasses", TIOHubGroupOnGlasses, @""},
     {@"glassesLock", @"lock", 0, @"glasses", TIOHubGroupProtect, @""},
-    {@"glassesBattery", @"battery.75percent", 0, @"glasses", TIOHubGroupProtect, @""},
+    {@"chargeLimit", @"bolt.circle", 0, @"glasses", TIOHubGroupProtect, @""},
+    {@"glassesBattery", @"battery.75percent", 0, @"glasses", TIOHubGroupDetails, @""},
 
     // Settings: the phone app and the assistant.
     {@"mode", @"sparkles", 1, @"settings", TIOHubGroupAssistant, @""},
@@ -71,6 +72,7 @@ static const TIOHubRowDefinition Rows[] = {
     {@"testReplies", @"dice", 3, @"developer", TIOHubGroupTests, @""},
     {@"ttsTest", @"play.circle", 3, @"developer", TIOHubGroupTests, @""},
     {@"todoTest", @"checklist", 3, @"developer", TIOHubGroupTests, @""},
+    {@"batteryLab", @"battery.100percent.bolt", 3, @"developer", TIOHubGroupLabs, @""},
 #if TIO_APPLE_AI
     {@"appleAI", @"sparkles", 3, @"developer", TIOHubGroupLabs, @""},
 #endif
@@ -162,7 +164,7 @@ NSString *TIOHubGroupTitle(TIOHubGroup group) {
         case TIOHubGroupTests: return TIOText(@"hub.group.tests");
         case TIOHubGroupLabs: return TIOText(@"hub.group.labs");
         case TIOHubGroupTools: return TIOText(@"hub.group.tools");
-        case TIOHubGroupTiles: case TIOHubGroupAbout: case TIOHubGroupList: return @"";
+        case TIOHubGroupTiles: case TIOHubGroupDetails: case TIOHubGroupAbout: case TIOHubGroupList: return @"";
     }
     return @"";
 }
@@ -267,7 +269,7 @@ NSString *TIOHubValue(NSString *key, NSDictionary *facts) {
         if (remaining > 0) value = [NSString stringWithFormat:running, [NSString stringWithFormat:@"%ld:%02ld", (long)(remaining/60), (long)(remaining%60)]];
         else value = [NSString stringWithFormat:idle, (long)MAX(1, [facts[@"focusMinutes"] integerValue] ?: 25)];
     } else if ([key isEqual:@"languageStatus"]) value = facts[@"languageStatus"];
-    else if ([@[@"glassesLock", @"experimentalOTA", @"firmwareExport", @"appleAI"] containsObject:key]) value = facts[@"text"];
+    else if ([@[@"glassesLock", @"chargeLimit", @"experimentalOTA", @"firmwareExport", @"appleAI"] containsObject:key]) value = facts[@"text"];
 #if TIO_WIRE_LOG
     else if ([key isEqual:@"wireLog"]) value = facts[@"text"];
 #endif
