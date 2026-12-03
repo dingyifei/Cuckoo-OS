@@ -331,6 +331,16 @@ int main(void){@autoreleasepool{
     [s endTripWithReason:@"home-row"];assert(!s.navigating&&s.inBackground);
     [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];assert(!s.inBackground);
 
+    // The note names what holds the glasses as its own page does: Live captions, or the Developer subtitle navigation test.
+    assert(!TIONavigationCaptionsBusy(@{@"phase":@"idle",@"liveCaption":@YES}));
+    for(NSString *phase in @[@"starting",@"ready",@"stopping",@"uncertain"]){
+        assert([TIONavigationCaptionsBusy(@{@"phase":phase,@"navigation":@YES,@"liveCaption":@YES}) isEqual:TIOText(@"nav.busy.captions")]);
+        assert([TIONavigationCaptionsBusy(@{@"phase":phase,@"navigation":@YES,@"liveCaption":@NO}) isEqual:TIOText(@"nav.busy.subtitleHUD")]);
+    }
+    assert([TIONavigationCaptionsBusy(nil) isEqual:TIOText(@"nav.busy.subtitleHUD")]); // no status: still waits, as before
+    assert([TIOTextForLanguage(@"nav.busy.captions",@"en") hasPrefix:@"Live captions"]&&[TIOTextForLanguage(@"nav.busy.captions",@"zh") hasPrefix:@"实时字幕"]);
+    assert([TIOTextForLanguage(@"nav.busy.subtitleHUD",@"en") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"en")]&&[TIOTextForLanguage(@"nav.busy.subtitleHUD",@"zh") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"zh")]);
+
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
-    puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag");
+    puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag; the busy note names Live captions or the subtitle navigation test");
 }return 0;}

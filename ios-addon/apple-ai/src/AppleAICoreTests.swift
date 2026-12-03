@@ -39,8 +39,12 @@ import Foundation
         precondition(taiCaptionDisplay(source: huge, translated: huge, sourceLabel: huge, targetLabel: huge, preview: true).utf8.count <= 384)
         TAIL10n.language = "zh"
         precondition(TAIL10n.t("Hello", "你好") == "你好")
+        precondition(taiCaptionPrivacy(glasses: true) == "文字会发送到眼镜" && taiCaptionPrivacy(glasses: false) == "内容不会离开此 iPhone")
         TAIL10n.language = "en"
         precondition(TAIL10n.t("Hello", "你好") == "Hello")
+        // With glasses sync on, caption text goes to the glasses: the pill never says that nothing leaves the phone.
+        precondition(taiCaptionPrivacy(glasses: true) == "Text goes to the glasses" && !taiCaptionPrivacy(glasses: true).contains("Nothing leaves"))
+        precondition(taiCaptionPrivacy(glasses: false) == "Nothing leaves this iPhone")
         var events: [(String, Bool, String?)] = []
         let active = TAIResponseLifecycle { events.append(($0, $1, $2)) }
         active.emit("Hello", done: false); active.supersede()

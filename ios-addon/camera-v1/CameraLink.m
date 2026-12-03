@@ -8,6 +8,15 @@ static NSData *Reply(NSDictionary *e){
  NSData *d=m[@"payload"];uint8_t raw[TC_RAW_MAX];size_t n=tc_unwrap(d.bytes,d.length,raw,sizeof raw,true);TCPacket q;if(!n||!tc_decode(raw,n,&q,true)||q.length)return nil;return [NSData dataWithBytes:raw length:n];
 }
 BOOL TCCameraIsReply(NSDictionary *e){return Reply(e)!=nil;}
+/* The stock 1.0.21 app sends bleStateChanged and mfiStateChanged (its binary has no "bleStateChange"). An MFi state word
+ * alone is not a lost link: the MFi side reads disconnected while the glasses talk over BLE. */
+BOOL TCCameraLinkLost(NSDictionary *e,NSString *peer){
+ if(![e isKindOfClass:NSDictionary.class]||![peer isKindOfClass:NSString.class]||!peer.length)return NO;
+ NSString *type=e[@"eventType"];NSDictionary *d=e[@"device"];
+ if(![@[@"bleStateChanged",@"mfiStateChanged"] containsObject:type]||![d isKindOfClass:NSDictionary.class]||![d[@"id"] isEqual:peer])return NO;
+ if([d[@"isConnected"] isKindOfClass:NSNumber.class]&&![d[@"isConnected"] boolValue])return YES;
+ return [type isEqual:@"bleStateChanged"]&&[@[@"disconnected",@"connectFail",@"interrupted",@"interrupt",@"connectTimeOut",@"authFailed",@"authInterrupt"] containsObject:e[@"newState"]];
+}
 @implementation TCCameraLink{
  NSString *_peer,*_note;BOOL(^_send)(NSData *);double(^_clock)(void);
  BOOL _ready,_active,_closing,_stateDirty,_frameReview,_latestReview,_closedCleanly;unsigned _phase,_zoom,_remaining,_w,_h,_bits,_lw,_lh,_lb,_offset;

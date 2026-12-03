@@ -183,7 +183,7 @@ static BOOL HasAnyPrefix(NSString *identifier,NSArray<NSString *> *prefixes) {
 static NSDictionary *KitRowFacts(UITableViewCell *cell) {
     // rec-: the Recordings page's rows, built from the same helpers.
     NSString *identifier=cell.accessibilityIdentifier;
-    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-"]);
+    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-"]);
     if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-"]) && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
@@ -196,13 +196,13 @@ static NSDictionary *KitRowFacts(UITableViewCell *cell) {
 // where they sit on screen, so the matrix can check the composed labels, the 44 pt targets and the one-column tile grid.
 // Home's card and tiles carry hub- identifiers (the tiles are named by their keys) and are recorded the same way, as are
 // the Glasses lock page's state card and its buttons (lock-), the Menu and wheel page's layout save line and its Retry
-// (layout-save, layout-retry) and the camera page's buttons and status line (camera-).
+// (layout-save, layout-retry), the camera page's buttons and status line (camera-) and the Live captions pills (captions-).
 static NSArray *KitFacts(UIViewController *controller) {
     NSMutableArray *facts=[NSMutableArray array];
     Visit(controller.view,^(UIView *view){
         NSString *identifier=view.accessibilityIdentifier;
         BOOL layoutLine=[identifier isEqual:@"layout-save"]||[identifier isEqual:@"layout-retry"];
-        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
+        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"captions-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
         CGRect frame=[view convertRect:view.bounds toView:nil];
         NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
             @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
@@ -478,8 +478,14 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
     BOOL saved=pushScreen&&[screen hasSuffix:@"-saved"];if (saved) TIOPreviewUseSavedSettings();
     BOOL pageScreen=[@[@"glasses",@"settings",@"developer"] containsObject:screen];
     // camera-running and camera-stopped are the camera page opened from Home in a state it reaches only with a camera and
-    // glasses; camera-quality is its Quality choice, open over it.
-    BOOL cameraScreen=[@[@"camera-running",@"camera-stopped",@"camera-quality"] containsObject:screen];
+    // glasses; camera-linklost is the running camera after the stock app reports its glasses' link lost; camera-quality is
+    // its Quality choice, open over it.
+    BOOL cameraScreen=[@[@"camera-running",@"camera-stopped",@"camera-linklost",@"camera-quality"] containsObject:screen];
+    // knowledge-agent is the Knowledge page's Agent list, open over it; knowledge-legacy is the page with an agent an earlier
+    // build let the user pick, which has no executor. Every other screen starts with none stored (Codex).
+    BOOL knowledgeScreen=[@[@"knowledge-agent",@"knowledge-legacy"] containsObject:screen];
+    NSUserDefaults *knowledge=[[NSUserDefaults alloc] initWithSuiteName:@"io.turboio.official-knowledge"];
+    if ([screen isEqual:@"knowledge-legacy"]) [knowledge setObject:@"Hermes" forKey:@"agent"]; else [knowledge removeObjectForKey:@"agent"];
     TIOSetUILanguageOverride(@"auto");
     // hub-running is Home during a trip and a focus timer (the timer's end is stored, so every other screen starts with
     // none); the other screens have nothing running.
@@ -492,7 +498,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
         UINavigationController *navigation=nil;
         UIViewController *captionsPage=nil; // pushed from the hub after it is on screen
         UIViewController *recordingsPage=nil; // the same
-        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||running||[screen isEqual:@"voice"]||pushScreen||pageScreen||cameraScreen)) {
+        if (wizard || HasArgument(@"--hub") || ([screen isEqual:@"hub"]||running||[screen isEqual:@"voice"]||pushScreen||pageScreen||cameraScreen||knowledgeScreen)) {
             if (wizard) TIOOTAWizardUseFixture(fixture?:@"ready-authorize");
             // --ota-package-late: the package check runs, then fails before the wizard's next tick, with the same rows open.
             if (wizard && HasArgument(@"--ota-package-late")) {
@@ -609,11 +615,13 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             } else if ([screen isEqual:@"tray"]) {
                 BOOL zh=[TIOUILanguage() isEqual:TIOLangChinese];
                 TIOPreviewHomeTabBar(self.window,zh?@[@"RayNeo",@"眼镜",@"记忆",@"发现"]:@[@"RayNeo",@"Glasses",@"Memory",@"Discover"],[Argument(@"--trip-minutes")?:@"11" integerValue]);
-            } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || cameraScreen || HasArgument(@"--hub")) {
-                NSString *key=pushScreen?[screen substringWithRange:NSMakeRange(5,screen.length-5-(saved?6:0))]:pageScreen?screen:cameraScreen?@"camera":[screen isEqual:@"voice"]?@"settings":Argument(@"--push");
+            } else if ([screen isEqual:@"hub"] || [screen isEqual:@"voice"] || pushScreen || pageScreen || cameraScreen || knowledgeScreen || HasArgument(@"--hub")) {
+                NSString *key=pushScreen?[screen substringWithRange:NSMakeRange(5,screen.length-5-(saved?6:0))]:pageScreen?screen:cameraScreen?@"camera":knowledgeScreen?@"knowledge":[screen isEqual:@"voice"]?@"settings":Argument(@"--push");
                 if (key) SelectHubKey(navigation,key);
                 // After the push has settled, as the other screens' scrolls do: the page it lands on is then the top one.
                 if (cameraScreen) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{TCCameraPreviewFixture(navigation.topViewController,[screen substringFromIndex:7]);});
+                // The Agent row tapped, as a user opens the list.
+                if ([screen isEqual:@"knowledge-agent"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{UITableView *table=FindTable(navigation.topViewController);[table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];});
                 // --form-text <field key>=<text>: typed into the form page just opened, to look at its error line and Save.
                 NSString *typed=Argument(@"--form-text");NSRange split=typed?[typed rangeOfString:@"="]:NSMakeRange(NSNotFound,0);
                 if (split.location!=NSNotFound) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{

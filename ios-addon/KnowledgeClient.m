@@ -1,12 +1,22 @@
 #import "KnowledgeClient.h"
 #import "TIOLanguage.h"
+#import "TIOKitModel.h"
 #import <Security/Security.h>
 static NSUserDefaults *Settings(void){return [[NSUserDefaults alloc]initWithSuiteName:@"io.turboio.official-knowledge"];}
 static NSDictionary *KeyQuery(void){return @{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:@"io.turboio.official-knowledge",(__bridge id)kSecAttrAccount:@"bridge-token"};}
 static NSString *Token(void){NSMutableDictionary *q=[KeyQuery() mutableCopy];q[(__bridge id)kSecReturnData]=@YES;CFTypeRef out=NULL;if(SecItemCopyMatching((__bridge CFDictionaryRef)q,&out)!=errSecSuccess)return @"";return [[NSString alloc]initWithData:CFBridgingRelease(out) encoding:NSUTF8StringEncoding]?:@"";}
 NSString *TIOKnowledgeEndpoint(void){return [Settings() stringForKey:@"endpoint"]?:@"";}
 NSString *TIOSelectedAgent(void){return [Settings() stringForKey:@"agent"]?:@"Codex";}
-BOOL TIOKnowledgeEnabled(void){return [Settings() boolForKey:@"enabled"]&&[TIOSelectedAgent() isEqual:@"Codex"]&&TIOKnowledgeEndpoint().length&&Token().length;}
+NSArray<NSString *> *TIOKnowledgeAgents(void){return @[@"Codex",@"Claude Code",@"Hermes",@"WorkBuddy",@"OpenClaw"];}
+BOOL TIOKnowledgeAgentConnected(NSString *agent){return [agent isEqual:@"Codex"];}
+TIOKitChoiceModel *TIOKnowledgeAgentChoices(NSString *selected){
+    NSMutableArray<TIOKitChoice *> *choices=[NSMutableArray new];
+    for(NSString *name in TIOKnowledgeAgents())[choices addObject:TIOKnowledgeAgentConnected(name)?[TIOKitChoice choiceWithTitle:name detail:nil]:[TIOKitChoice unavailableChoiceWithTitle:name reason:TIOText(@"knowledge.agent.notConnected")]];
+    // An agent stored by an earlier build that offered all five stays marked, so the page says why the tool is off.
+    return [[TIOKitChoiceModel alloc]initWithChoices:choices current:selected?(NSInteger)[TIOKnowledgeAgents() indexOfObject:selected]:-1];
+}
+BOOL TIOSelectKnowledgeAgent(NSString *agent){if(!TIOKnowledgeAgentConnected(agent))return NO;[Settings() setObject:agent forKey:@"agent"];return YES;}
+BOOL TIOKnowledgeEnabled(void){return [Settings() boolForKey:@"enabled"]&&TIOKnowledgeAgentConnected(TIOSelectedAgent())&&TIOKnowledgeEndpoint().length&&Token().length;}
 void TIOSetKnowledgeEnabled(BOOL on){[Settings() setBool:on forKey:@"enabled"];}
 BOOL TIOConfigureKnowledge(NSString *endpoint,NSString *token){
     NSURLComponents *u=[NSURLComponents componentsWithString:endpoint];

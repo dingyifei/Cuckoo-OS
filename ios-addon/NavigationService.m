@@ -52,10 +52,11 @@ NSString *TIONavTurnText(NSInteger icon){
         default:return TIOText(@"nav.turn.follow");
     }
 }
-static NSString *GlassesBusy(TIONavigationSeams *seams){
-    if(![seams.captionsStatus()[@"phase"] isEqual:@"idle"])return TIOText(@"nav.busy.captions");
-    return nil;
+NSString *TIONavigationCaptionsBusy(NSDictionary *status){
+    if([status[@"phase"] isEqual:@"idle"])return nil;
+    return TIOText([status[@"liveCaption"] boolValue]?@"nav.busy.captions":@"nav.busy.subtitleHUD");
 }
+static NSString *GlassesBusy(TIONavigationSeams *seams){return TIONavigationCaptionsBusy(seams.captionsStatus());}
 static NSArray *Coordinates(MKPolyline *line){
     NSUInteger n=line.pointCount;if(!n||n>200000)return @[];CLLocationCoordinate2D *c=calloc(n,sizeof *c);if(!c)return @[];
     [line getCoordinates:c range:NSMakeRange(0,n)];NSMutableArray *out=[NSMutableArray arrayWithCapacity:n];

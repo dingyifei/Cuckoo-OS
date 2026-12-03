@@ -19,3 +19,7 @@
 - (void)tick;
 @end
 BOOL TCCameraIsReply(NSDictionary *event);
+/* YES when a stock app link event says the camera's glasses (peer, by device.id) lost the link: a bleStateChanged or
+ * mfiStateChanged whose device map says isConnected false (the facts TIOProtocolObserveLink reads), or a bleStateChanged
+ * whose newState is a failure word. The words rest on a test fixture, not a recording. */
+BOOL TCCameraLinkLost(NSDictionary *event,NSString *peer);

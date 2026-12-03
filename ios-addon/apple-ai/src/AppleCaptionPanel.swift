@@ -47,6 +47,7 @@ import Translation
         glasses = hostAvailable && prefs.bool(forKey: "appleCaptionGlasses")
         if !hostAvailable { prefs.set(false, forKey: "appleCaptionGlasses") }
         TIODesign.styleTable(tableView)
+        header.privacyPill.accessibilityIdentifier = "captions-privacy"
         tableView.tableHeaderView = header
         footer.button.addTarget(self, action: #selector(toggleSession), for: .touchUpInside)
         refresh(); refreshResources()
@@ -70,7 +71,7 @@ import Translation
         if active { header.statusPill.set(t("Listening on device", "正在本机收音"), kind: .ok) }
         else if starting { header.statusPill.set(t("Starting…", "正在启动…"), kind: .warn) }
         else { header.statusPill.set(t("Not listening", "未在收音"), kind: .neutral) }
-        header.privacyPill.set(t("Nothing leaves this iPhone", "内容不会离开此 iPhone"), kind: .neutral)
+        header.privacyPill.set(taiCaptionPrivacy(glasses: glasses), kind: .neutral)
         header.configure(sourceName: languageName(source), targetName: source == target ? nil : languageName(target),
                          sourcePlaceholder: t("Captions appear here once you start.", "开始后，字幕会显示在这里。"),
                          targetPlaceholder: t("The translation appears here.", "译文会显示在这里。"))
@@ -287,9 +288,10 @@ extension AppleCaptionPanel {
         if Thread.isMainThread { return MainActor.assumeIsolated(build) }
         return DispatchQueue.main.sync { MainActor.assumeIsolated(build) }
     }
+    /// "listening" and "idle" have glasses sync on; "phone" is idle with captions on this iPhone only.
     fileprivate func applyPreviewFixture(_ fixture: String) {
-        hostAvailable = true; glasses = true; direction = "en-zh"; portName = t("iPhone", "iPhone"); ports = []
-        if fixture == "idle" {
+        hostAvailable = true; glasses = fixture != "phone"; direction = "en-zh"; portName = t("iPhone", "iPhone"); ports = []
+        if fixture == "idle" || fixture == "phone" {
             active = false; state = ""; original = ""; translated = ""
         } else {
             active = true; state = t("Listening on device", "正在本机收音")

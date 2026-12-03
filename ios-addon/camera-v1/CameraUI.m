@@ -345,8 +345,11 @@ BOOL TCCameraIdleForOTA(void){return Now()>=CameraCooldown&&(!Active||(!Active.w
 BOOL TCCameraRouteReply(NSDictionary *e,void(^done)(BOOL)){
  if(!TCCameraIsReply(e))return NO;void(^work)(void)=^{BOOL owned=[Active.link consume:e];if(done)done(owned||TCCameraIsReply(e));};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);return YES;
 }
-void TCCameraObserveConnection(NSDictionary *e){if(![e isKindOfClass:NSDictionary.class]||![e[@"eventType"]isEqual:@"bleStateChange"]||![e[@"device"]isKindOfClass:NSDictionary.class]||![e[@"device"][@"id"]isEqual:Active.peer])return;
- if([@[@"disconnected",@"connectFail",@"interrupted",@"connectTimeOut",@"authFailed",@"authInterrupt"]containsObject:e[@"newState"]]){[Active.link invalidate:TIOText(@"蓝牙连接中断，已停止相机，不自动续拍")];[Active stop];}}
+/* The stock app's link events, under the names it really sends (TCCameraLinkLost): the camera's own glasses gone stops it.
+ * It ends like the tick's unclean close: the glasses may still hold the camera link, so the 32 s cooldown keeps the OTA
+ * idle check and Start camera waiting, and the page shows why it stopped (haltWith, then restartWait counts down). */
+void TCCameraObserveConnection(NSDictionary *e){TCView *view=Active;if(!TCCameraLinkLost(e,view.peer))return;
+ NSString *note=TIOText(@"蓝牙连接中断，已停止相机，不自动续拍");CameraCooldown=MAX(CameraCooldown,Now()+32);[view.link invalidate:note];[view haltWith:note];}
 
 #pragma mark Developer > Camera counters
 /* The frame and packet counters the camera page used to print under its buttons. The camera stops when its page goes, so
@@ -389,6 +392,10 @@ void TCCameraPreviewFixture(UIViewController *page,NSString *fixture){
  if(![page isKindOfClass:TCView.class])return;TCView *view=(TCView *)page;[view loadViewIfNeeded];
  if([fixture isEqual:@"running"]){view.wants=YES;view.shutterReady=YES;[view updateButtons];[view setNote:TIOText(@"眼镜取景器已连接 · 低帧率压缩预览")];}
  else if([fixture isEqual:@"stopped"]){CameraCooldown=Now()+23;view.stopNote=TIOText(@"camera.stopped.background");[view setNote:view.stopNote];[view restartWait];}
+ else if([fixture isEqual:@"linklost"]){   /* the running camera, then the real observer with the event shape TCCameraLinkLost reads */
+  NSString *peer=@"preview-glasses";view.peer=peer;view.link=[[TCCameraLink alloc]initWithPeer:peer sender:^BOOL(NSData *d){(void)d;return YES;} clock:^double{return Now();}];[view.link start];
+  view.wants=YES;view.shutterReady=YES;Active=view;[view updateButtons];[view setNote:TIOText(@"眼镜取景器已连接 · 低帧率压缩预览")];
+  TCCameraObserveConnection(@{@"eventType":@"bleStateChanged",@"device":@{@"id":peer,@"isConnected":@NO}});}
  else if([fixture isEqual:@"quality"])[view choose:0];
 }
 #endif

@@ -65,6 +65,14 @@ LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved',
 LAYOUT_SCREENS=('layout','layout-tmg7','layout-failed','layout-unread')+KNOB_STEP_SCREENS
 SEGMENTS={'en':['Carousel','2 rows','3 rows'],'zh-Hans':['轮播','两排','三排']}
 PANELS={'nav':'TIOMapKitNavigationPanel','nav-active':'TIOMapKitNavigationPanel','captions':'TIOAppleCaptionPanel'}
+# The captions fixture runs with glasses sync on: the privacy pill says the caption text goes to the glasses.
+CAPTION_PRIVACY={'en':'Text goes to the glasses','zh-Hans':'文字会发送到眼镜'}
+# Settings › Knowledge & agents (KnowledgeUI.m): knowledge-agent is its Agent list, open over it; knowledge-legacy is the page
+# with an agent an earlier build let the user pick (Hermes), which has no executor. Only Codex can be chosen.
+KNOWLEDGE_SCREENS=('knowledge-agent','knowledge-legacy')
+KNOWLEDGE_WORDS={'en':{'page':'Knowledge & agents','reason':'Not connected','legacy':'Hermes, Not connected'},
+                 'zh-Hans':{'page':'知识库与 Agent','reason':'未接入','legacy':'Hermes, 未接入'}}
+KNOWLEDGE_AGENTS=['Codex','Claude Code','Hermes','WorkBuddy','OpenClaw']
 # The Recordings page (RecordingExportsUI.m): screen -> (segment shown, canned files). push-recordings opens it from Home as
 # its tile does (no files in the preview); the others push it with PreviewFixtures.m's canned lists. 'busy': Lifelog shown
 # while an audio copy is still being made, its saved list not read yet.
@@ -566,10 +574,11 @@ def check_tray(screen,report,lang,stem):
     others=[f for k,f in tray.items() if k.startswith('home-tab-') and k not in ('home-tab-trip-badge','home-tab-TurboIO')]
     assert len(others)==4 and all(f['label']==f['id'][9:] for f in others),'the other tabs are read by name alone'+tag
 # The Camera remote page (camera-v1/CameraUI.m): screen -> state. push-camera is the page as opened, camera-running the
-# camera on (Take photo and Stop), camera-stopped after the app went to the background (the glasses still hold the link).
-CAMERA_SCREENS={'push-camera':'idle','camera-running':'running','camera-stopped':'stopped'}
-CAMERA_WORDS={'en':{'start':'Start camera','take':'Take photo','stop':'Stop','again':'Camera can start again in','options':'Options','titles':['Quality','View','Countdown','Zoom'],'quality':['Fast','Balanced','Sharp','Detailed']},
-    'zh-Hans':{'start':'开启相机','take':'拍照','stop':'停止','again':'秒后可重新开启相机','options':'选项','titles':['画质','取景方向','倒计时','变焦'],'quality':['快速','均衡','清晰','细腻']}}
+# camera on (Take photo and Stop), camera-stopped after the app went to the background (the glasses still hold the link),
+# camera-linklost after the stock app reported the camera's glasses gone: the same countdown, and the status says why.
+CAMERA_SCREENS={'push-camera':'idle','camera-running':'running','camera-stopped':'stopped','camera-linklost':'lost'}
+CAMERA_WORDS={'en':{'start':'Start camera','take':'Take photo','stop':'Stop','again':'Camera can start again in','lost':'Bluetooth disconnected; camera stopped.','options':'Options','titles':['Quality','View','Countdown','Zoom'],'quality':['Fast','Balanced','Sharp','Detailed']},
+    'zh-Hans':{'start':'开启相机','take':'拍照','stop':'停止','again':'秒后可重新开启相机','lost':'蓝牙连接中断，已停止相机','options':'选项','titles':['画质','取景方向','倒计时','变焦'],'quality':['快速','均衡','清晰','细腻']}}
 def check_camera(screen,report,lang,stem):
     """One primary button that says what it does now, Stop only while the camera runs, the options as one group of rows
     (each one VoiceOver element with its value), and the Quality choice named for what the user gets."""
@@ -595,6 +604,7 @@ def check_camera(screen,report,lang,stem):
     if state=='idle':assert primary['label']==w['start'] and primary['enabled'] and stop['hidden'],'Start camera alone'+tag+': '+primary['label']
     elif state=='running':assert primary['label']==w['take'] and primary['enabled'] and not stop['hidden'] and stop['label']==w['stop'] and stop['enabled'] and stop['frame'][3]>=44,'Take photo with Stop'+tag
     else:assert w['again'] in primary['label'] and not primary['enabled'] and stop['hidden'],'the restart countdown'+tag+': '+primary['label']
+    if state=='lost':assert status['text'].startswith(w['lost']),'a lost link says why the camera stopped'+tag+': '+status['text']
 def check_recordings(screen,report,lang,stem,size):
     """One page, three segments: the segment shown, its list as rows (one VoiceOver element each, title then detail) or the
     empty state that says what to do, Text's Import action, and Lifelog's saved text, audio switch and saved copies."""
@@ -672,6 +682,22 @@ def check_panel(screen,report,lang,stem):
         assert nav['menu']==([w['reconnect']] if active else [])+[w['steps'],w['about']],'the ⋯ menu holds actions only: '+str(stem)+' '+str(nav['menu'])
     else:
         assert report['sections'] and any(s['rows'] for s in report['sections']),'captions fixture rendered no rows: '+str(stem)
+        # Never "Nothing leaves this iPhone" while glasses sync sends the caption text to the glasses.
+        lang='zh-Hans' if report['preferredLanguage'].startswith('zh') else 'en'
+        pills=[f for f in report['kit'] if f['id']=='captions-privacy']
+        assert len(pills)==1 and pills[0]['label']==CAPTION_PRIVACY[lang] and pills[0]['element'] and not pills[0]['hidden'],'the privacy pill with glasses sync: '+str(stem)+' '+str(pills)
+def check_knowledge(screen,report,lang,stem):
+    tag=' in '+str(stem);w=KNOWLEDGE_WORDS[lang];rows=[r for s in report['sections'] for r in s['rows']]
+    if screen=='knowledge-agent':
+        assert report['controllerClass']=='TIOKitChoiceController' and report['screen']=='Agent','not the Agent list'+tag+': '+report['controllerClass']
+        assert [r['axLabel'] for r in rows]==KNOWLEDGE_AGENTS,'every agent is listed'+tag
+        assert [r['axSelected'] for r in rows]==[1,0,0,0,0] and rows[0]['enabled'] and rows[0]['axDimmed']==0,'Codex, the one with an executor, is current and can be chosen'+tag
+        assert all(not r['enabled'] and r['axDimmed']==1 and r['axValue']==w['reason'] for r in rows[1:]),'the others are greyed with the reason'+tag
+    else:
+        assert report['controllerClass']=='TIOKnowledgePanel' and report['screen']==w['page'],'not the Knowledge page'+tag+': '+report['controllerClass']
+        agent=[r for r in rows if r['id']=='knowledge-agent']
+        assert len(agent)==1 and agent[0]['axLabel']=='Agent' and agent[0]['axValue']==w['legacy'] and agent[0]['enabled'],'the stored agent says it has no executor'+tag+': '+str(agent)
+        assert rows[0]['switchOn'] is False,'the knowledge tool is off without an executor'+tag
 def check(root,screens):
     receipts=[]
     for screen in screens:
@@ -701,6 +727,7 @@ def check(root,screens):
             if screen=='tray':check_tray(screen,report,lang,stem)
             if screen in CAMERA_SCREENS or screen=='camera-quality':check_camera(screen,report,lang,stem)
             if screen in RECORDINGS_SCREENS:check_recordings(screen,report,lang,stem,size)
+            if screen in KNOWLEDGE_SCREENS:check_knowledge(screen,report,lang,stem)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
         for lang in LANGS:

@@ -44,7 +44,6 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "ProtocolContext.h"
 #import "OTAWizardModel.h"
 #import "ExperimentalOTAGuard.h"
-#import "Brightness.h"
 #import "MenuLayoutUI.h"
 #import "GlassesLockUI.h"
 #import "BatteryInfoUI.h"
@@ -869,7 +868,6 @@ static NSString *AboutBody(void){
     else if ([key isEqual:@"menuLayout"]) screen=TIOMenuLayoutController();
     else if ([key isEqual:@"glassesLock"]) screen=TIOGlassesLockController();
     else if ([key isEqual:@"glassesBattery"]) screen=TIOBatteryController();
-    else if ([key isEqual:@"brightness"]) screen=TIOBrightnessController();
     else if ([key isEqual:@"developerApps"]) screen=TAPAppsController();
     else if ([key isEqual:@"dashboardEditor"]) {
         TCEAIConfigure(^NSDictionary *{NSString *e=[Prefs stringForKey:@"endpoint"]?:@"";return @{@"endpoint":e,@"model":[Prefs stringForKey:@"model"]?:@"",@"key":ReadKey(e)?:@"",@"disableThinking":@([Prefs boolForKey:@"deepseekDisableThinking"])};});

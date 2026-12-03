@@ -99,11 +99,7 @@ static NSString *FirmwareCode(void) {
 
 static NSDictionary *RowDictionary(const TIOHubRowDefinition *row, NSString *page, TIOHubGroup group) {
     NSString *code = [row->key isEqualToString:@"experimentalOTA"] ? FirmwareCode() : row->code;
-#if TIO_APPLE_AI
-    NSString *title = TIOText([row->key isEqual:@"localTranslation"] ? @"apple.captions.title" : [@"hub.row." stringByAppendingString:row->key]);
-#else
     NSString *title = TIOText([@"hub.row." stringByAppendingString:row->key]);
-#endif
     return @{@"key":row->key, @"title":title, @"icon":row->icon, @"tint":@(row->tint), @"page":page, @"group":@(group), @"code":code};
 }
 
@@ -124,9 +120,9 @@ static NSArray<NSString *> *DownloadOnlyKeys(void) {
 
 NSArray<NSDictionary *> *TIOHubCatalog(void) {return TIOHubCatalogForProfile(nil);}
 
-// A tile's title fits one line, so every tile on Home has the same height; the page a tile opens keeps the row's title.
+// A tile's title fits one line, so every tile on Home has the same height. Each is its row's title: a function has one
+// name on every screen (Live captions on its tile, its page and its notices alike).
 NSString *TIOHubTileTitle(NSDictionary *row) {
-    if ([row[@"key"] isEqualToString:@"localTranslation"]) return TIOText(@"hub.tile.localTranslation");
     return row[@"title"];
 }
 

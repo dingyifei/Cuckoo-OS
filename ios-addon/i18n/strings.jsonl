@@ -273,7 +273,6 @@
 {"key":"ASR final 已到达，等待官方聊天回包模板","en":"ASR final received; waiting for RayNeo app chat response template"}
 {"key":"Agent 与工具","en":"Agents and tools"}
 {"key":"Apple / Hy-MT2 本地翻译","en":"Apple / Hy-MT2 local translation"}
-{"key":"Codex App Server · Mac 执行","en":"Codex App Server · Run on Mac"}
 {"key":"Codex · 只读知识库查询，连接状态见知识库。","en":"Codex · Read-only knowledge base queries; see Knowledge base for connection status."}
 {"key":"DISPLAY PHONE 06 · 诊断","en":"DISPLAY PHONE 06 · Diagnostics"}
 {"key":"DeepSeek：关闭思考扩展参数","en":"DeepSeek: Send parameter to disable thinking"}
@@ -323,9 +322,8 @@
 {"key":"apple.assets.installed","en":"Installed","zh":"已安装"}
 {"key":"apple.assets.supported","en":"Supported; prepare resources","zh":"支持，请准备资源"}
 {"key":"apple.assets.unsupported","en":"Unsupported","zh":"不支持"}
-{"key":"apple.captions.title","en":"Live captions (on-device)","zh":"实时字幕（本机）"}
-{"key":"apple.captions.unavailable.message","en":"Requires iOS 26+ and the packaged TurboAppleAI module. The Hy-MT2 module is optional. Prepare speech and translation packs from the caption page.","zh":"需要 iOS 26 或更新版本，并已打包 TurboAppleAI 模块。Hy-MT2 模块可选。请在字幕页准备语音和翻译资源。"}
-{"key":"apple.captions.unavailable.title","en":"On-device captions unavailable","zh":"本机字幕不可用"}
+{"key":"apple.captions.unavailable.message","en":"Requires iOS 26+ and the packaged TurboAppleAI module. The Hy-MT2 module is optional. Prepare speech and translation packs on the Live captions page.","zh":"需要 iOS 26 或更新版本，并已打包 TurboAppleAI 模块。Hy-MT2 模块可选。请在实时字幕页面准备语音和翻译资源。"}
+{"key":"apple.captions.unavailable.title","en":"Live captions unavailable","zh":"实时字幕不可用"}
 {"key":"apple.fallback.detail","en":"Applies only to voice questions in custom-endpoint mode. The official voice service must remain reachable.","zh":"仅用于自有接口模式的语音问题，官方语音服务仍须可用。"}
 {"key":"apple.fallback.title","en":"Use Apple model when my endpoint fails","zh":"自有接口失败时改用 Apple 模型"}
 {"key":"apple.model.unavailable","en":"Apple model unavailable","zh":"Apple 模型不可用"}
@@ -482,8 +480,12 @@
 {"key":"common.ui.glassesLog.start.message","en":"Turn off phone internet, keep Bluetooth on, and end other glasses tasks first.","zh":"先关闭手机互联网、保留蓝牙，并结束其他眼镜任务。"}
 {"key":"common.ui.glassesLog.start.title","en":"Local log validation only?","zh":"仅本机日志验收？"}
 {"key":"common.ui.knowledge.notice.title","en":"Knowledge base","zh":"知识库"}
+{"key":"knowledge.agent.title","en":"Agent","zh":"Agent"}
+{"key":"knowledge.agent.notConnected","en":"Not connected","zh":"未接入"}
+{"key":"knowledge.agent.value.notConnected","en":"%@ · Not connected","zh":"%@ · 未接入"}
+{"key":"knowledge.footer.token","en":"The token is stored only in this phone's Keychain.","zh":"令牌只存在本机钥匙串中。"}
 {"key":"common.ui.localTranslation.unavailable.message","en":"Requires iOS 26 or later and the complete LOCAL-TRANSLATION-PHONE-01 private package. Existing voice and captions were not taken over.","zh":"需要 iOS 26 及以上、完整的 LOCAL-TRANSLATION-PHONE-01 私用包。原有语音与字幕没有被接管。"}
-{"key":"common.ui.localTranslation.unavailable.title","en":"Local translation not loaded","zh":"本地翻译未加载"}
+{"key":"common.ui.localTranslation.unavailable.title","en":"Live captions unavailable","zh":"实时字幕不可用"}
 {"key":"common.ui.music.redirect.custom","en":"App link (recommended)","zh":"应用回调（推荐）"}
 {"key":"common.ui.music.redirect.loopback","en":"Local loopback (if Spotify rejects the app link)","zh":"本机回环（Spotify 拒绝应用回调时使用）"}
 {"key":"common.ui.music.redirect.title","en":"Redirect URI","zh":"Redirect URI"}
@@ -604,7 +606,6 @@
 {"key":"hub.row.api","en":"Custom model","zh":"自有模型"}
 {"key":"hub.row.appleAI","en":"Apple Intelligence","zh":"Apple 智能"}
 {"key":"hub.row.archive","en":"Export archive","zh":"导出归档"}
-{"key":"hub.row.brightness","en":"Display","zh":"显示"}
 {"key":"hub.row.camera","en":"Camera remote","zh":"遥控拍照"}
 {"key":"hub.row.capture","en":"Save final text","zh":"保存最终文字"}
 {"key":"hub.row.dashboardCard","en":"Developer dashboard","zh":"开发者仪表盘"}
@@ -621,7 +622,7 @@
 {"key":"hub.row.knowledge","en":"Knowledge & agents","zh":"知识库与 Agent"}
 {"key":"hub.row.language","en":"Language","zh":"语言"}
 {"key":"hub.row.languageStatus","en":"Language status","zh":"语言状态"}
-{"key":"hub.row.localTranslation","en":"Live captions & translation","zh":"实时字幕与翻译"}
+{"key":"hub.row.localTranslation","en":"Live captions","zh":"实时字幕"}
 {"key":"hub.row.menuLayout","en":"Menu and wheel","zh":"菜单与滚轮"}
 {"key":"hub.row.mode","en":"Answer with","zh":"回答方式"}
 {"key":"hub.row.music","en":"Music","zh":"音乐"}
@@ -739,7 +740,8 @@
 {"key":"nav.appleMaps","en":"Apple Maps","zh":"Apple 地图"}
 {"key":"nav.back.a11y","en":"Back to Turbo","zh":"返回 Turbo"}
 {"key":"nav.blockedByMusic","en":"The glasses music page is open. Close it on the glasses, then start navigation again.","zh":"眼镜的音乐页正开着。请先在眼镜上关闭，再重新开始导航。"}
-{"key":"nav.busy.captions","en":"Caption navigation is still running.","zh":"字幕导航仍在运行。"}
+{"key":"nav.busy.captions","en":"Live captions is still running.","zh":"实时字幕仍在运行。"}
+{"key":"nav.busy.subtitleHUD","en":"Subtitle navigation is still running.","zh":"字幕导航仍在运行。"}
 {"key":"nav.busy.suffix","en":"Stop it, then use ⋯ › Reconnect glasses.","zh":"请先停止它，然后使用 ⋯ › 重新连接眼镜。"}
 {"key":"nav.choice.live","en":"Follows where you go","zh":"跟随你的实际位置"}
 {"key":"nav.choice.simulate","en":"Moves along the route by itself","zh":"沿路线自动前进"}
@@ -1034,9 +1036,7 @@
 {"key":"两排 · 舒展留白","en":"Two rows · More spacious"}
 {"key":"之后使用官方全天智记时，额外在本机保存真实谈话音频，请确保已获相关人员同意。可能占用较大空间，不上传、不自动删除，不恢复过去的录音。此操作本身不启动智记。","en":"When you next use All-day Lifelog in the RayNeo app, this also saves real conversation audio on this device. Make sure everyone involved has agreed. It may use substantial storage. Audio is not uploaded. Files are not deleted automatically, and past recordings are not restored. This action does not start Lifelog."}
 {"key":"交给 Agent：开发、打包、校验、导入","en":"Give to your agent: develop, package, validate, import"}
-{"key":"亮度实验仍暂停","en":"Brightness experiment remains paused"}
 {"key":"人工 SID 实验已开启，请在 30 秒内点发送。接收是否成功看镜片图片及 #1，自动显示 ACK 尚未接入。","en":"Manual SID test enabled; tap Send within 30 seconds. Check the image and #1 on the glasses display to verify receipt; an automatic ACK for image display is not implemented yet."}
-{"key":"仅 Codex 已接执行器；其他 Agent 可选择但尚未连接。令牌存手机钥匙串。","en":"Only Codex is connected to an executor; other agents can be selected but are not connected. The token is stored in the phone Keychain."}
 {"key":"仅发送当前图片，不启动 OTA，不上传云端","en":"Sends only the current image; does not start OTA or upload to the cloud."}
 {"key":"仅在你看见7392后测试：标题、分隔线、图标、横竖排","en":"Test only after seeing 7392: title, divider, icon, horizontal/vertical layout."}
 {"key":"仅将之后收到的最终识别文字另存于本机扩展目录，重启后仍保持开启，直到你手动关闭。包含真实谈话内容，请确保相关人员同意。不启动麦克风，不自动上传。","en":"Saves only final recognized text received after enabling to the extension's local directory. It remains enabled after restart until you turn it off manually. Contains real conversation content; ensure everyone involved consents. Does not start the microphone and does not upload automatically."}
@@ -1520,7 +1520,6 @@
 {"key":"手机草稿保留，不删除天气、待办或其他卡片。","en":"Phone drafts stay. Weather, to-dos, and other cards are not deleted."}
 {"key":"手机解压目录 · 只读复核","en":"Phone extracted directory · Read-only review"}
 {"key":"打开固定候选校验页；不会自动授权、下载或刷写。刷写前仍需结束所有任务（包括全天智记），确认电量并单次授权。","en":"Open the fixed candidate validation page; no automatic authorization, download, or flashing. Before flashing, end all tasks (including All-day Lifelog), check the battery, and grant one-time authorization."}
-{"key":"执行 Agent","en":"Execution agent"}
 {"key":"执行测试","en":"Run test"}
 {"key":"扩展错误计数","en":"Extension errors"}
 {"key":"批准内容与预览不一致，未发送；请核对后端状态。","en":"Approval content differs from preview. Not sent; check backend status."}
@@ -1693,7 +1692,6 @@
 {"key":"未移除","en":"Not removed"}
 {"key":"未获得相机权限，请在系统设置中开启。","en":"Camera permission not granted. Enable it in Settings."}
 {"key":"未读取","en":"Not read"}
-{"key":"未连接执行器","en":"No executor connected"}
 {"key":"未配置；不会使用 Mac 凭据","en":"Not configured; Mac credentials will not be used"}
 {"key":"本包仅测试手机显示链路。OTA 更新已锁定；未生成、安装新眼镜固件。","en":"This package tests only the phone display path. OTA updates are locked; no new glasses firmware was generated or installed."}
 {"key":"本卡已移除，其他卡片及原顺序保留。","en":"This card was removed; other cards and their original order are preserved."}
@@ -1720,7 +1718,6 @@
 {"key":"本次已取消，原录音、转写及之前已保存的整理结果不变。","en":"Canceled. The original recording, transcript, and previously saved summaries are unchanged."}
 {"key":"本次引用来源","en":"Sources cited in this query"}
 {"key":"本次采样耗时（毫秒）","en":"Latest sample duration (ms)"}
-{"key":"本版不包含 TBL1 亮度锁定和平滑补丁，保留 TGR1 的原厂亮度与抬头逻辑。不会更改你当前的设置。","en":"This version does not include the TBL1 brightness lock and smoothing patch. It retains the TGR1 factory brightness and raise-to-wake behavior. Your current settings will not change."}
 {"key":"本轮任务未完成归档核验，或设备不匹配；未重复发送。请保留当前状态，由Mac核对日志。","en":"This run did not complete archive verification or the device did not match; not resent. Preserve the current state and have the logs checked on a Mac."}
 {"key":"本轮尚在等待回执。","en":"This round is still waiting for an acknowledgement."}
 {"key":"本轮未完成或结果未知，正在同步回执；不自动重发。","en":"This attempt did not finish or the result is unknown. Syncing acknowledgement; no automatic resend."}
@@ -2014,6 +2011,7 @@
 {"key":"自定义回复结束，已提交官方收尾回调","en":"Custom reply ended; RayNeo app completion callback submitted"}
 {"key":"自定义模型（实验）","en":"Custom model (experimental)"}
 {"key":"自有模型","en":"Custom model"}
+{"key":"自有模型接口","en":"Custom model interface"}
 {"key":"范围与限制","en":"Scope and limits"}
 {"key":"草稿不是对象","en":"Draft is not an object"}
 {"key":"草稿仅保存在本机，不含服务密钥。","en":"Drafts stay on this phone and contain no service keys."}
@@ -2155,7 +2153,6 @@
 {"key":"适配与回调","en":"Compatibility and callbacks"}
 {"key":"选图失败：只支持单帧 PNG/JPEG，最多 16MP、20 MiB。","en":"Image selection failed: single-frame PNG/JPEG only, up to 16MP / 20 MiB."}
 {"key":"选择","en":"Select"}
-{"key":"选择 Agent","en":"Select agent"}
 {"key":"选择回答模型","en":"Choose response model"}
 {"key":"选择实验接管会将识别后的问题发给你配置的服务。未知业务仍走官方；无已验证聊天模板时只保留选择、不接管。","en":"Choosing experimental takeover sends the recognized question to your configured service. Unknown functions still use the RayNeo app; without a validated chat template, only the selection is retained and takeover stays off."}
 {"key":"选择模板 · 所见即所得","en":"Choose a template · What you see is what you get"}
@@ -2205,7 +2202,6 @@
 {"key":"靠右","en":"Right"}
 {"key":"靠左","en":"Left"}
 {"key":"音乐","en":"Music"}
-{"key":"音乐、读书、番茄、导航、滴滴和小应用不再仅因后台智记开关开启而被拒绝。前台应用占用和助手活动检查仍保留；真实采集、音频资源与唤醒共存需要实机验证。不是纯原厂固件；刷写可能失败，不保证救砖。","en":"Music, reading, Focus timer, Navigation, DiDi, and small apps are no longer blocked solely because background Lifelog is enabled. Foreground app occupancy and assistant activity checks remain. Coexistence of actual capture, audio resources, and wake behavior still needs on-device verification. This is not stock firmware; flashing may fail, and recovery from bricking is not guaranteed."}
 {"key":"音乐传输失败","en":"Music transmission failed"}
 {"key":"音乐包编码失败","en":"Music packet encoding failed"}
 {"key":"音乐播放器 · 演示","en":"Music player · Demo"}
@@ -2475,7 +2471,7 @@
 {"key":"fwexport.section.found","en":"Found in the RayNeo app's folders","zh":"官方应用目录中找到的文件"}
 {"key":"fwexport.section.roots","en":"Searched locations","zh":"查找位置"}
 {"key":"fwexport.section.status","en":"Status","zh":"状态"}
-{"key":"fwexport.status.footer","en":"Auto Update stays off. In the RayNeo firmware page, check for an update, download it, and stop at Ready to install. Never tap Start install.","zh":"自动更新保持关闭。在官方固件页面检查更新并下载，停在“准备安装”，不要点“开始安装”。"}
+{"key":"fwexport.status.footer","en":"Auto Update stays off. To export, check for an update in the RayNeo firmware page, download it and stop at Ready to install. Never tap Start install for an export.","zh":"自动更新保持关闭。如需导出，在官方固件页面检查更新并下载，停在“准备安装”。导出时不要点“开始安装”。"}
 {"key":"fwexport.title","en":"Stock firmware export","zh":"导出官方固件"}
 {"key":"fwexport.version","en":"Version %@","zh":"版本 %@"}
 {"key":"fwexport.wizard.blocked","en":"This download-only build cannot flash the glasses. Use Stock firmware export.","zh":"仅下载构建不能刷写眼镜，请使用“导出官方固件”。"}
@@ -2636,7 +2632,6 @@
 {"key":"hub.search.test.ok","en":"Searched the web and replied in %.1f s","zh":"已联网搜索，%.1f 秒后回复"}
 {"key":"hub.card.lockOff","en":"Lock off","zh":"未开启锁定"}
 {"key":"hub.row.tray","en":"Turbo in the tab bar","zh":"标签栏中的 Turbo"}
-{"key":"hub.tile.localTranslation","en":"Live captions","zh":"实时字幕"}
 {"key":"tray.state.off","en":"Turned off in Settings","zh":"已在设置中关闭"}
 {"key":"tray.badge.minutes","en":"%ld min","zh":"%ld 分钟"}
 {"key":"tray.badge.hours","en":"%ld h","zh":"%ld 小时"}

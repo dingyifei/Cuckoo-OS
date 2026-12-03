@@ -27,6 +27,33 @@ static void TestProfile(unsigned index){
  unsigned max=(1u<<p->bits)-1;for(unsigned y=0;y<TC_HEIGHT;y++)for(unsigned x=0;x<TC_WIDTH;x++)assert(rx->pixels[rx->active][y*TC_WIDTH+x]==((b[(y*p->height/TC_HEIGHT)*p->width+x*p->width/TC_WIDTH]*max+127)/255)*255/max);
  free(rx);
 }
+/* The stock app's link events in the shape ProtocolRestartTests.m holds (top-level eventType, newState and device; device has
+ * id, bleState, mfiState and isConnected). Its binary sends bleStateChanged and mfiStateChanged, never "bleStateChange", so
+ * a listener on the old names would never stop the camera. The newState words rest on that fixture, not a recording. */
+static NSDictionary *Link(NSString *type,NSString *state,NSString *device,id connected){
+ NSMutableDictionary *d=[@{@"id":device,@"bleState":state,@"mfiState":@"disconnected"} mutableCopy];if(connected)d[@"isConnected"]=connected;
+ return @{@"eventType":type,@"newState":state,@"device":d};
+}
+static void TestLinkLost(void){
+ // Lost by the device map, as TIOProtocolObserveLink reads it, under either event name; only the camera's own peer.
+ assert(TCCameraLinkLost(Link(@"bleStateChanged",@"disconnected",@"glasses-a",@NO),@"glasses-a"));
+ assert(TCCameraLinkLost(Link(@"mfiStateChanged",@"disconnected",@"glasses-a",@NO),@"glasses-a"));
+ assert(TCCameraLinkLost(Link(@"bleStateChanged",@"connecting",@"glasses-a",@NO),@"glasses-a"));
+ assert(!TCCameraLinkLost(Link(@"bleStateChanged",@"disconnected",@"glasses-b",@NO),@"glasses-a"));
+ // The old names never come from the stock app; they are not link events.
+ for(NSString *old in @[@"bleStateChange",@"mfiStateChange",@"bondStateChanged",@"discoverStateChanged"])assert(!TCCameraLinkLost(Link(old,@"disconnected",@"glasses-a",@NO),@"glasses-a"));
+ // The newState words are a second trigger on the BLE event, "interrupt" (the fixture's word) beside "interrupted".
+ for(NSString *word in @[@"disconnected",@"connectFail",@"interrupted",@"interrupt",@"connectTimeOut",@"authFailed",@"authInterrupt"]){
+  assert(TCCameraLinkLost(Link(@"bleStateChanged",word,@"glasses-a",@YES),@"glasses-a"));
+  assert(TCCameraLinkLost(Link(@"bleStateChanged",word,@"glasses-a",nil),@"glasses-a"));
+  assert(!TCCameraLinkLost(Link(@"mfiStateChanged",word,@"glasses-a",@YES),@"glasses-a"));   // the MFi side reads disconnected while BLE carries the link
+ }
+ for(NSString *word in @[@"connected",@"connecting",@"authSuccess",@"bonded"])assert(!TCCameraLinkLost(Link(@"bleStateChanged",word,@"glasses-a",@YES),@"glasses-a"));
+ // A device map that does not say false (missing, a string) leaves only the words; no camera peer, no event, no device: nothing.
+ assert(!TCCameraLinkLost(Link(@"bleStateChanged",@"connected",@"glasses-a",@"false"),@"glasses-a"));
+ assert(!TCCameraLinkLost(Link(@"bleStateChanged",@"disconnected",@"glasses-a",@NO),nil)&&!TCCameraLinkLost(Link(@"bleStateChanged",@"disconnected",@"",@NO),@""));
+ assert(!TCCameraLinkLost(@{@"eventType":@"bleStateChanged",@"newState":@"disconnected"},@"glasses-a")&&!TCCameraLinkLost((NSDictionary *)@[],@"glasses-a")&&!TCCameraLinkLost(nil,@"glasses-a"));
+}
 int main(void){@autoreleasepool{
  __block double now=1;__block NSData *sent;__block NSUInteger submits=0;TCCameraLink *link=[[TCCameraLink alloc]initWithPeer:@"test" sender:^BOOL(NSData *d){assert(!sent);sent=d;submits++;return YES;} clock:^double{return now;}];
  [link start];assert(link.active&&!link.ready);TCPacket q=Packet(sent),ack=q;ack.a=256;ack.b=144;ack.c=1;sent=nil;
@@ -55,5 +82,6 @@ int main(void){@autoreleasepool{
  assert(TC_PREVIEW_DEFAULT==0);assert(tc_preview_start_profile(-1,0)==TC_PREVIEW_DEFAULT&&tc_preview_start_profile(-1,1)==TC_PREVIEW_DEFAULT);
  assert(tc_preview_start_profile(4,1)==TC_PREVIEW_DEFAULT&&tc_preview_start_profile(3,0)==TC_PREVIEW_DEFAULT&&tc_preview_start_profile(3,1)==3);
  for(long i=0;i<3;i++)assert(tc_preview_start_profile(i,0)==i&&tc_preview_start_profile(i,1)==i);
- NSLog(@"PASS: real receiver, all four profiles with slow ACKs, fixed buffer, metrics, latest-only, stale shutter isolation, close and no retry");
+ TestLinkLost();
+ NSLog(@"PASS: real receiver, all four profiles with slow ACKs, fixed buffer, metrics, latest-only, stale shutter isolation, close and no retry, lost link by the stock app's event names");
 }return 0;}

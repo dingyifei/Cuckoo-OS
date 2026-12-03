@@ -52,6 +52,9 @@ FOUNDATION_EXPORT NSDictionary<NSString *,NSString *> *TIONavigationStrip(TIONav
 // The strip's End: ends a running trip as ended outside its page ("ended-outside-page"), with no confirm. Pressed again,
 // or once the trip is over, it does nothing, so one press sends one STOP.
 FOUNDATION_EXPORT void TIONavigationEndOutsidePage(TIONavigationService *service);
+// What holds the glasses while the captions session (seams.captionsStatus) is not idle, named as its own page names it:
+// Live captions with glasses sync, else the Developer subtitle navigation test. nil while idle; a start then waits.
+FOUNDATION_EXPORT NSString *TIONavigationCaptionsBusy(NSDictionary *captionsStatus);
 // The page's formatters, shared with the summary.
 NSString *TIONavMeters(double meters);
 NSString *TIONavMinutes(double seconds);

@@ -15,10 +15,8 @@ static void CheckTitles(NSArray<NSDictionary *> *catalog, NSUInteger maxLength) 
         assert(title.length > 0 && title.length <= maxLength);
         assert([title rangeOfString:@"·"].location == NSNotFound);
         assert([code numberOfMatchesInString:title options:0 range:NSMakeRange(0,title.length)] == 0);
+        // Every row is named by its own hub.row string, under every build flag (Apple AI included).
         NSString *stringKey = [@"hub.row." stringByAppendingString:row[@"key"]];
-#if TIO_APPLE_AI
-        if([row[@"key"] isEqual:@"localTranslation"])stringKey=@"apple.captions.title";
-#endif
         assert([title isEqualToString:TIOText(stringKey)]);
         assert(![title isEqualToString:stringKey]);
     }
@@ -196,17 +194,19 @@ static void CheckDownloadOnly(void) {
 }
 
 // Home's tiles: every title is one line, so the tiles have one height (at most 14 characters in English, 4 in Chinese at
-// the default size on a 402 pt phone). Only the captions tile is shorter than its row, whose page keeps the long title.
+// the default size on a 402 pt phone), and each is its row's title. Live captions has that one name on its tile, its row,
+// the notices that say it cannot open and the navigation note that says it still runs.
 static void CheckTileTitles(BOOL chinese) {
     NSArray<NSDictionary *> *tiles = TIOHubSectionsForProfile(@"", @"ios1021").firstObject[@"rows"];
     assert(tiles.count >= 5 && [TIOHubSectionsForProfile(@"", @"ios1021").firstObject[@"group"] integerValue] == TIOHubGroupTiles);
     for (NSDictionary *row in tiles) {
         NSString *title = TIOHubTileTitle(row);
         assert(title.length > 0 && title.length <= (chinese ? 4 : 14) && [title rangeOfString:@"\n"].location == NSNotFound);
-        if ([row[@"key"] isEqual:@"localTranslation"]) {
-            assert([title isEqualToString:chinese ? @"实时字幕" : @"Live captions"] && ![title isEqualToString:row[@"title"]] && [row[@"title"] hasPrefix:title]);
-        } else assert([title isEqualToString:row[@"title"]]);
+        assert([title isEqualToString:row[@"title"]]);
     }
+    NSString *captions = chinese ? @"实时字幕" : @"Live captions";
+    assert([RowForKey(tiles, @"localTranslation")[@"title"] isEqualToString:captions]);
+    for (NSString *key in @[@"apple.captions.unavailable.title",@"common.ui.localTranslation.unavailable.title",@"nav.busy.captions"]) assert([TIOText(key) hasPrefix:captions]);
 }
 
 // Every value is a state in a few words, never a description: no sentence, no list.
@@ -308,6 +308,8 @@ int main(void) {
         [withoutExport removeObject:RowForKey(withoutExport, @"firmwareExport")];
         assert([withoutExport isEqual:catalog]);
         CheckDownloadOnly();
+        // The Display page went with its row: it had no control, so no page is left to title.
+        assert([TIOTextForLanguage(@"hub.row.brightness", @"en") isEqualToString:@"hub.row.brightness"]);
         CheckTitles(catalog, 28);CheckTitles(TIOHubCatalogForProfile(@"ios1021"), 28);
         for (NSString *key in @[@"uiLanguage",@"searchKey",@"ttsEngine",@"ttsKey",@"weread",@"didi",@"netease",@"contextEnglish",@"dots",@"enhancedLifelog",@"notificationArchive",@"news",@"newsTeleprompter"]) assert(!RowForKey(catalog, key));
 #if TIO_APPLE_AI

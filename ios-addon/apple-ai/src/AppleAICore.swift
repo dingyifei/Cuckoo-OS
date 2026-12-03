@@ -73,6 +73,11 @@ func taiCaptionDisplay(source: String, translated: String, sourceLabel: String, 
     return taiTail(sourceLabel, bytes: 12) + ": " + taiTail(source, bytes: 130) + "\n" +
         taiTail(targetLabel, bytes: 12) + (preview ? "…" : "") + ": " + taiTail(translated, bytes: 210)
 }
+/// The Live captions privacy pill: what leaves the phone. Speech and translation stay on it; with glasses sync the
+/// caption text goes to the glasses.
+func taiCaptionPrivacy(glasses: Bool) -> String {
+    glasses ? TAIL10n.t("Text goes to the glasses", "文字会发送到眼镜") : TAIL10n.t("Nothing leaves this iPhone", "内容不会离开此 iPhone")
+}
 enum TAIL10n {
     private static let lock = NSLock()
     private static var code = "en"

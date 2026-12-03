@@ -67,7 +67,8 @@ static void Ensure(void){
     for(NSString *name in @[UIApplicationWillResignActiveNotification,@"TIOResearchClosed"])[NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){if([n.name isEqual:UIApplicationWillResignActiveNotification]&&TIOSubtitleOutlastsInterruption(Trial))return;ConfirmedIdle=NO;[Trial stop:TIOText(@"手机离开前台或研究页面关闭") now:Now()];}];
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){ConfirmedIdle=NO;[Trial stop:TIOText(@"subtitleHUD.stop.background") now:Now()];}];
 }
-NSDictionary *TIOSubtitleNavigationStatus(void){Ensure();return @{@"sid":Trial.sid?:@"",@"navigation":@(Trial.navigation),@"phase":Trial.phase,@"pending":@(TextPending),@"available":@(Available()),@"note":Trial.note?:@""};}
+// liveCaption: the session is Live captions with glasses sync, not the Developer test, so other pages can name it.
+NSDictionary *TIOSubtitleNavigationStatus(void){Ensure();return @{@"sid":Trial.sid?:@"",@"navigation":@(Trial.navigation),@"liveCaption":@(Trial.liveCaption),@"phase":Trial.phase,@"pending":@(TextPending),@"available":@(Available()),@"note":Trial.note?:@""};}
 BOOL TIOSubtitleConfirmIdle(void){
     Ensure();if(Trial.active&&![@[@"stopping",@"uncertain"] containsObject:Trial.phase])return NO;
     Trial.phase=@"idle";Trial.sid=nil;TextPending=NO;Capturing=NO;RestoreContext();ConfirmedIdle=YES;ConfirmedAt=Now();Trial.note=TIOText(@"用户确认镜片已退出；非协议回执");Save();return YES;

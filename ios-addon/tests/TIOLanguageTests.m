@@ -76,6 +76,23 @@ static void Text(void) {
     Equal(TIOReplyLanguageInstruction(@"zh"),@"Reply in Simplified Chinese.");
     Equal(TIOReplyLanguageInstruction(@"en"),@"Reply in English.");
 }
+// The full host's firmware wizard says to tap Start install in RayNeo once a flash is authorized, and the firmware export
+// page is on both hosts. So no text forbids Start install without saying when it holds: for an export, or while the
+// guard is not installed (fwexport.guard.off.detail, which is true on either host).
+static void StartInstallWording(void) {
+    NSRegularExpression *forbid=[NSRegularExpression regularExpressionWithPattern:/*i18n:keep*/@"(never|do not|don't) tap .?Start install|(不要|绝不要|请勿|别)点.?开始安装" options:NSRegularExpressionCaseInsensitive error:NULL];
+    NSUInteger forbidding=0;
+    for (NSString *key in TIOStringTable()) for (NSString *lang in @[@"en",@"zh"]) {
+        NSString *text=TIOTextForLanguage(key,lang);
+        if (![forbid numberOfMatchesInString:text options:0 range:NSMakeRange(0,text.length)]) continue;
+        forbidding++;
+        BOOL scoped=[text rangeOfString:@"export" options:NSCaseInsensitiveSearch].location!=NSNotFound||[text rangeOfString:/*i18n:keep*/@"导出"].location!=NSNotFound||[key isEqual:@"fwexport.guard.off.detail"];
+        if (!scoped) fprintf(stderr,"Start install forbidden without saying when: %s (%s)\n",key.UTF8String,lang.UTF8String);
+        assert(scoped);
+    }
+    assert(forbidding>=4);   // the export page's footer and the guard-off detail, in both languages
+    Equal(TIOTextForLanguage(@"ota.install.authorized",@"en"),@"Authorized · tap Start install in RayNeo");
+}
 static void TestOverrideAndCache(void) {
 #if TIO_TEST_UI_LANGUAGE_ZH
 #if TIO_UI_PREVIEW
@@ -111,6 +128,6 @@ static void TestOverrideAndCache(void) {
 #endif
 }
 int main(void) { @autoreleasepool {
-    Resolution(); HostProbe(); Text(); TestOverrideAndCache();
+    Resolution(); HostProbe(); Text(); StartInstallWording(); TestOverrideAndCache();
     puts("TIOLanguageTests: PASS");
 } return 0; }
