@@ -1,6 +1,6 @@
 # Strix OS 1.0.5.12 · Official original firmware archive
 
-2026-11-06. **This is the official stock version, with no Turbo IO changes. It is not a modified build and not a repacked ZIP. It is only an analysis and build input; never flash the stock package.**
+2026-11-06. **This is the official stock version, with no Turbo IO changes. It is not a modified build and not a repacked ZIP. It is an old analysis and build input; do not flash this 1.0.5.12 package. The stock package to flash is 1.0.6.11, from the phone build ([OTA.md](../../../ios-addon/OTA.md)).**
 
 **[Download the original ZIP](Strix-OS-1.0.5.12-original.zip) · [SHA256SUMS](SHA256SUMS) · [TMG10 build notes](../../../firmware/README.md)**
 
