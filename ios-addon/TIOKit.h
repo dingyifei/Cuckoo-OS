@@ -100,6 +100,9 @@ FOUNDATION_EXPORT void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveSt
 - (instancetype)initWithTitle:(NSString *)title model:(TIOKitChoiceModel *)model footer:(nullable NSString *)footer
                         chose:(void (^)(NSInteger index))chose;
 @property(nonatomic,strong,readonly) TIOKitChoiceModel *model;
+/* A command under the list ("Play sample") that gets the current option (-1 when none is). A page with one stays open
+ * after a choice, so the user can try the new option at once. Set it before the page is shown. */
+- (void)setActionTitle:(NSString *)title run:(void (^)(NSInteger current))run;
 @end
 
 #pragma mark Form page

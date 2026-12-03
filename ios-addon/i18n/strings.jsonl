@@ -539,17 +539,11 @@
 {"key":"hub.alert.api.message","en":"Enter the full HTTPS /chat/completions URL.","zh":"填写完整 HTTPS /chat/completions 地址。"}
 {"key":"hub.alert.capture.message","en":"Saves only final recognized text received after enabling to the extension's local directory.","zh":"仅将之后收到的最终识别文字另存于本机扩展目录。"}
 {"key":"hub.alert.history.message","en":"Clears only chat history in this extension's memory; RayNeo app records are not deleted.","zh":"仅清空本扩展内存中的聊天历史，不删除官方记录。"}
-{"key":"hub.alert.mode.message","en":"Choosing experimental takeover sends the recognized question to your configured service.","zh":"选择实验接管会将识别后的问题发给你配置的服务。"}
 {"key":"hub.alert.search.message","en":"When enabled, the custom model may send necessary search terms to TinyFish and receive search summaries.","zh":"开启后，自有模型可把必要检索词发给 TinyFish，将搜索摘要交回模型。"}
 {"key":"hub.alert.tools.message","en":"knowledge_query / knowledge_query_status: %@.","zh":"knowledge_query / knowledge_query_status：%@。"}
 {"key":"hub.card.connected","en":"Connected","zh":"已连接"}
 {"key":"hub.card.name","en":"RayNeo iO","zh":"RayNeo iO"}
 {"key":"hub.card.notConnected","en":"Not connected","zh":"未连接"}
-{"key":"hub.choose.mode.apple","en":"Apple on-device model","zh":"Apple 本机模型"}
-{"key":"hub.choose.mode.custom","en":"Custom model (experimental)","zh":"自定义模型（实验）"}
-{"key":"hub.choose.mode.official","en":"RayNeo app default","zh":"官方默认"}
-{"key":"hub.choose.mode.test","en":"Random-string check (does not call custom API)","zh":"随机字符串验收（不调自有 API）"}
-{"key":"hub.choose.mode.title","en":"Response model","zh":"回答模型"}
 {"key":"hub.confirm.capture.action","en":"Enable local saving","zh":"启用本机保存"}
 {"key":"hub.confirm.capture.title","en":"Save All-day Lifelog text?","zh":"保存全天智记文字？"}
 {"key":"hub.confirm.history.action","en":"Clear","zh":"清空"}
@@ -577,9 +571,14 @@
 {"key":"hub.info.topic.ui.glassesLog.start.message","en":"This creates a glasses log archive that may contain private information. The extension receives this task; it makes no upload call, does not unzip automatically, and does not delete originals. Do not use RayNeo app log feedback until recovery is complete.","zh":"此操作会让眼镜生成日志归档；可能包含私人信息。扩展接收本次任务，不调用上传、不自动解压、不删除原件。未恢复前请勿操作官方日志反馈。"}
 {"key":"hub.info.topic.ui.subtitle.confirm.message","en":"This is not a protocol exit acknowledgement.","zh":"这不是协议退出回执。"}
 {"key":"hub.info.topic.ui.todo.create.message","en":"It will not automatically resend, even if it times out.","zh":"即使超时也不自动重发。"}
-{"key":"hub.language.auto","en":"Automatic (follow iPhone)","zh":"自动（跟随 iPhone）"}
-{"key":"hub.language.en","en":"English","zh":"English"}
-{"key":"hub.language.zh","en":"Chinese","zh":"中文"}
+{"key":"hub.language.auto.detail","en":"Follows the iPhone’s language.","zh":"跟随 iPhone 的语言。"}
+{"key":"hub.language.en.detail","en":"Turbo always uses English.","zh":"Turbo 始终使用英文。"}
+{"key":"hub.language.footer","en":"The glasses use the same language.","zh":"眼镜也使用同一语言。"}
+{"key":"hub.language.zh.detail","en":"Turbo always uses Chinese.","zh":"Turbo 始终使用中文。"}
+{"key":"hub.mode.apple.detail","en":"Answers on this iPhone, also offline.","zh":"在这台 iPhone 上回答，离线也可用。"}
+{"key":"hub.mode.custom.detail","en":"Questions go to your endpoint.","zh":"问题会发到你的接口地址。"}
+{"key":"hub.mode.custom.unset","en":"Set an endpoint in Custom model first.","zh":"请先在“自有模型”中设置接口地址。"}
+{"key":"hub.mode.official.detail","en":"The app answers as it does today.","zh":"由 App 照常回答。"}
 {"key":"hub.notice.takeover.message","en":"First confirm the chat-response domain for the current version.","zh":"需要先确认当前版本的聊天回包 domain。"}
 {"key":"hub.notice.takeover.title","en":"Not yet taken over","zh":"尚未接管"}
 {"key":"hub.row.a2ui","en":"Custom UI test","zh":"自定义 UI 测试"}
@@ -619,6 +618,7 @@
 {"key":"hub.row.subtitleHUD","en":"Subtitle navigation","zh":"字幕导航"}
 {"key":"subtitleHUD.footer.leaveStops","en":"Leaving the app stops the test, even briefly for Control Center or a call.","zh":"离开 App 会停止测试，即使只是短暂打开控制中心或接听电话。"}
 {"key":"subtitleHUD.stop.background","en":"The app went to the background","zh":"应用进入后台"}
+{"key":"hub.row.testReplies","en":"Test replies","zh":"测试回复"}
 {"key":"hub.row.thinking","en":"Turn off deep thinking","zh":"关闭深度思考"}
 {"key":"hub.row.todoTest","en":"To-do protocol test","zh":"待办协议测试"}
 {"key":"hub.row.tools","en":"Model tools","zh":"模型工具"}
@@ -643,6 +643,12 @@
 {"key":"hub.status.status.ok","en":"Active","zh":"已生效"}
 {"key":"hub.title","en":"Turbo","zh":"Turbo"}
 {"key":"hub.title.singleImageTest","en":"Single image test","zh":"单张传图测试"}
+{"key":"hub.ttsSpeed.default","en":"A little faster. The default.","zh":"稍快，默认值。"}
+{"key":"hub.ttsSpeed.faster","en":"Faster.","zh":"较快。"}
+{"key":"hub.ttsSpeed.fastest","en":"The fastest.","zh":"最快。"}
+{"key":"hub.ttsSpeed.normal","en":"The iPhone’s normal rate.","zh":"iPhone 的正常语速。"}
+{"key":"hub.ttsSpeed.sample","en":"Play sample","zh":"试听"}
+{"key":"hub.ttsSpeed.slower","en":"A little slower than normal.","zh":"比正常稍慢。"}
 {"key":"hub.ttsTest.off.message","en":"Turn on “Read answers aloud” first.","zh":"请打开“回答同步朗读”开关。"}
 {"key":"hub.ttsTest.off.title","en":"Turn it on first","zh":"请先开启"}
 {"key":"knowledge_query / knowledge_query_status：%@。Codex只读检索微信归档、项目与学习资料，引用来源；不修改知识库。\n\ncreate_todo：标题新增，交给官方入口；等待列表新ID才确认，超时不重试。\nweb_search：TinyFish公开搜索，需开启联网。\n\n待办工具不支持修改、删除、完成、提醒时间，暂不写入知识库网页。只有真实语音会话拥有待办执行上下文。","en":"knowledge_query / knowledge_query_status: %@. Codex searches WeChat archives, projects, and learning materials in read-only mode and cites sources; it does not modify the knowledge base.\n\ncreate_todo: Adds a title through the RayNeo app entry point. Confirmed only after a new ID appears in the list; no retry on timeout.\nweb_search: Public TinyFish search; internet access must be enabled.\n\nTo-do tools cannot edit, delete, complete, or set reminder times and currently do not write to knowledge base web pages. Only real voice sessions have the to-do execution context."}

@@ -644,6 +644,8 @@ static NSString *AboutBody(void){
     if ([key isEqual:@"exit"]&&!VoiceExitReady) TIOKitUnavailableRow(cell,title,TIOHubValue(key,@{}));
     // Stored by the tray itself (HomeTabBridge.m), which applies it at once.
     else if ([key isEqual:@"tray"]) TIOKitSwitchRow(cell,title,TIOHomeTabTrayEnabled(),^(BOOL on){TIOHomeTabSetTrayEnabled(on);});
+    // The test responder, out of Answer with: on selects it as that list did; off goes back to the RayNeo assistant.
+    else if ([key isEqual:@"testReplies"]) {__weak typeof(self) weak=self;TIOKitSwitchRow(cell,title,[Prefs integerForKey:@"mode"]==1,^(BOOL on){[weak setAnswerMode:on?1:0];});}
     else if (toggle) {UISwitch *control=TIOKitSwitchRow(cell,title,[Prefs boolForKey:toggle[0]],^(BOOL on){});[control addTarget:self action:NSSelectorFromString(toggle[1]) forControlEvents:UIControlEventValueChanged];}
     else if ([@[@"apiTest",@"searchTest",@"ttsTest",@"archive"] containsObject:key]) TIOKitActionRow(cell,title);
     else TIOKitValueRow(cell,title,TIOHubValue(key,[self factsForKey:key]));
@@ -652,7 +654,18 @@ static NSString *AboutBody(void){
 }
 
 - (void)thinking:(UISwitch *)sender {[Prefs setBool:sender.on forKey:@"deepseekDisableThinking"];}
-- (void)ttsSpeed {UIAlertController *alert=[UIAlertController alertControllerWithTitle:TIOText(@"hub.row.ttsSpeed") message:nil preferredStyle:UIAlertControllerStyleAlert];NSArray *titles=@[@"0.9×",@"1.0×",@"1.2×",@"1.35×",@"1.5×"];__weak typeof(self) weak=self;for(NSInteger step=0;step<5;step++)[alert addAction:[UIAlertAction actionWithTitle:titles[step] style:UIAlertActionStyleDefault handler:^(UIAlertAction *action){(void)action;[Prefs setInteger:step forKey:@"ttsSpeedStep"];[weak.tableView reloadData];}]];[alert addAction:[UIAlertAction actionWithTitle:TIOText(@"取消") style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:alert animated:YES completion:nil];}
+// Voice speed: the five steps of TIOVoiceTTSSpeedMultiplier. The page stays open after a choice, so Play sample speaks
+// the test sentence at the speed just chosen.
+- (void)ttsSpeed {
+    NSArray<NSString *> *titles=@[@"0.9×",@"1.0×",@"1.2×",@"1.35×",@"1.5×"];
+    NSArray<NSString *> *details=@[TIOText(@"hub.ttsSpeed.slower"),TIOText(@"hub.ttsSpeed.normal"),TIOText(@"hub.ttsSpeed.default"),TIOText(@"hub.ttsSpeed.faster"),TIOText(@"hub.ttsSpeed.fastest")];
+    NSMutableArray<TIOKitChoice *> *choices=[NSMutableArray new];
+    for (NSUInteger step=0;step<titles.count;step++) [choices addObject:[TIOKitChoice choiceWithTitle:titles[step] detail:details[step]]];
+    TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:choices current:TIOVoiceTTSSpeedStep(Prefs)];__weak typeof(self) weak=self;
+    TIOKitChoiceController *page=[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.ttsSpeed") model:model footer:nil chose:^(NSInteger step){[Prefs setInteger:step forKey:@"ttsSpeedStep"];[weak.tableView reloadData];}];
+    [page setActionTitle:TIOText(@"hub.ttsSpeed.sample") run:^(NSInteger step){[weak testTTS];}];
+    [self.navigationController pushViewController:page animated:YES];
+}
 - (void)ttsToggle:(UISwitch *)sender {[Prefs setBool:sender.on forKey:@"ttsEnabled"];if(!sender.on)[VoiceTTS cancel];[self.tableView reloadData];}
 - (void)testTTS {
     [Prefs setObject:TIOText(@"已触发固定短句测试") forKey:@"ttsTestDiagnostic"];
@@ -743,14 +756,18 @@ static NSString *AboutBody(void){
         // open the same choice.
         NSArray *values=@[@"auto",@"en",@"zh"];
         NSUInteger found=[values indexOfObject:TIOUILanguageOverride()];NSInteger selected=found==NSNotFound?0:(NSInteger)found;
-        TIOChoose(self,TIOText(@"hub.row.language"),nil,@[TIOText(@"hub.language.auto"),TIOText(@"hub.language.en"),TIOText(@"hub.language.zh")],selected,nil,^(NSInteger index){
+        TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:@[
+            [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.auto") detail:TIOText(@"hub.language.auto.detail")],
+            [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.en") detail:TIOText(@"hub.language.en.detail")],
+            [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.zh") detail:TIOText(@"hub.language.zh.detail")]] current:selected];
+        screen=[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.language") model:model footer:TIOText(@"hub.language.footer") chose:^(NSInteger index){
             if (index<0 || index>=values.count) return;
             TIOSetUILanguageOverride(values[index]);
             // WP1's setter invalidates its cache but does not post here.
             TIOUILanguage();
             [NSNotificationCenter.defaultCenter postNotificationName:TIOUILanguageDidChangeNotification object:nil];
             TIOHubReload();
-        });return;
+        }];
     } else if ([key isEqual:@"knowledge"]) {TIOOpenKnowledge(self);return;}
     else if ([key isEqual:@"music"]) screen=TMMusicController();
     else if ([key isEqual:@"localTranslation"]) {TIOOpenLocalTranslation(self);return;}
@@ -780,24 +797,36 @@ static NSString *AboutBody(void){
         NSDictionary *diagnostics=@{@"ui":TIOLanguageDiagnostics(),@"glasses":TIOLanguageFlagStatus()};
         NSData *data=[NSJSONSerialization dataWithJSONObject:diagnostics options:NSJSONWritingPrettyPrinted error:nil];
         TIONotice(self,TIOText(@"hub.row.languageStatus"),[[NSString alloc]initWithData:data encoding:NSUTF8StringEncoding]?:@"{}");return;
-    } else if ([@[@"tts",@"thinking",@"exit",@"capture",@"tray"] containsObject:key]) return;
+    } else if ([@[@"tts",@"thinking",@"exit",@"capture",@"tray",@"testReplies"] containsObject:key]) return;
     else if ([key isEqual:@"recordings"]) screen=TIORecordingsController();
     else {[self performKey:key];return;}
     if (screen) [self.navigationController pushViewController:screen animated:YES];
 }
+// Answer with: the mode values are 0 RayNeo assistant, 1 the test responder (Developer > Tests), 2 Custom model and
+// 3 Apple on-device. Custom model needs a valid endpoint first: without one nothing would be taken over.
+- (void)chooseAnswerMode {
+    NSMutableArray<NSNumber *> *modes=[NSMutableArray arrayWithObjects:@0,@2,nil];
+    NSMutableArray<TIOKitChoice *> *choices=[NSMutableArray arrayWithObject:[TIOKitChoice choiceWithTitle:TIOText(@"hub.status.mode.official") detail:TIOText(@"hub.mode.official.detail")]];
+    BOOL endpoint=TIOValidateEndpoint([Prefs stringForKey:@"endpoint"]?:@"")!=nil;
+    [choices addObject:endpoint?[TIOKitChoice choiceWithTitle:TIOText(@"hub.status.mode.custom") detail:TIOText(@"hub.mode.custom.detail")]
+                               :[TIOKitChoice unavailableChoiceWithTitle:TIOText(@"hub.status.mode.custom") reason:TIOText(@"hub.mode.custom.unset")]];
+#if TIO_APPLE_AI
+    NSDictionary *availability=TIOAppleModelAvailability();[modes addObject:@3];
+    [choices addObject:[availability[@"available"] boolValue]?[TIOKitChoice choiceWithTitle:TIOText(@"hub.status.mode.apple") detail:TIOText(@"hub.mode.apple.detail")]
+                                                             :[TIOKitChoice unavailableChoiceWithTitle:TIOText(@"hub.status.mode.apple") reason:TIOAppleErrorMessage(availability[@"reason"])]];
+#endif
+    NSUInteger current=[modes indexOfObject:@([Prefs integerForKey:@"mode"])];__weak typeof(self) weak=self;
+    TIOKitChoiceModel *model=[[TIOKitChoiceModel alloc]initWithChoices:choices current:current==NSNotFound?-1:(NSInteger)current];
+    [self.navigationController pushViewController:[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.mode") model:model footer:nil chose:^(NSInteger index){[weak setAnswerMode:modes[(NSUInteger)index].integerValue];}] animated:YES];
+}
+- (void)setAnswerMode:(NSInteger)i {
+#if TIO_APPLE_AI
+    if(i==3){NSDictionary *availability=TIOAppleModelAvailability();if(![availability[@"available"] boolValue]){Alert(TIOText(@"apple.model.unavailable"),TIOAppleErrorMessage(availability[@"reason"]));return;}}
+#endif
+    [Controller cancel];[Prefs setInteger:i forKey:@"mode"];[self.tableView reloadData];if(i&&![Prefs stringForKey:@"verifiedChatDomain"])Alert(TIOText(@"hub.notice.takeover.title"),TIOText(@"hub.notice.takeover.message"));
+}
 - (void)performKey:(NSString *)key {
-    if ([key isEqual:@"mode"]) {
-        NSArray *titles=@[TIOText(@"hub.choose.mode.official"),TIOText(@"hub.choose.mode.test"),TIOText(@"hub.choose.mode.custom")]; // WP7 appends option 4.
-#if TIO_APPLE_AI
-        titles=[titles arrayByAddingObject:TIOText(@"hub.choose.mode.apple")];
-#endif
-        TIOChoose(self,TIOText(@"hub.choose.mode.title"),TIOText(@"hub.alert.mode.message"),titles,[Prefs integerForKey:@"mode"],nil,^(NSInteger i){
-#if TIO_APPLE_AI
-            if(i==3){NSDictionary *availability=TIOAppleModelAvailability();if(![availability[@"available"] boolValue]){Alert(TIOText(@"apple.model.unavailable"),TIOAppleErrorMessage(availability[@"reason"]));return;}}
-#endif
-            [Controller cancel];[Prefs setInteger:i forKey:@"mode"];[self.tableView reloadData];if(i&&![Prefs stringForKey:@"verifiedChatDomain"])Alert(TIOText(@"hub.notice.takeover.title"),TIOText(@"hub.notice.takeover.message"));
-        });return;
-    }
+    if ([key isEqual:@"mode"]) {[self chooseAnswerMode];return;}
     if ([key isEqual:@"api"]) {[self configure];return;}
     if ([key isEqual:@"search"]) {[self configureSearch];return;}
     if ([key isEqual:@"searchTest"]) {[self testSearch];return;}
@@ -818,6 +847,11 @@ static NSString *AboutBody(void){
 UIViewController *TIOCreateTurboPreview(void){
     Prefs=[[NSUserDefaults alloc]initWithSuiteName:@"io.turboio.research.preview"];
     [Prefs registerDefaults:@{@"appleFallback":@YES,@"mode":@0,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
+    // Answer with's states come from the launch (-previewAnswerMode 2 -previewEndpoint https://…), so a launch without
+    // them is on the RayNeo assistant with no endpoint, whatever an earlier launch chose.
+    NSUserDefaults *launch=NSUserDefaults.standardUserDefaults;NSString *endpoint=[launch stringForKey:@"previewEndpoint"];
+    [Prefs setInteger:[launch integerForKey:@"previewAnswerMode"] forKey:@"mode"];
+    if (endpoint.length) [Prefs setObject:endpoint forKey:@"endpoint"]; else [Prefs removeObjectForKey:@"endpoint"];
     TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);
     VoiceTTS=[TIOVoiceTTS new];VoiceTTS.fallbackLanguage=AddonUILanguage();VoiceTTS.willBeginTurn=^{TMMusicPauseForVoice();};
     Controller=[TIOController new];Diagnostic=TIOText(@"界面预览：未连接眼镜，未加载官方通信库");

@@ -595,15 +595,21 @@ static void KitRowSetEnabled(UITableViewCell *cell, BOOL enabled){
 
 #pragma mark Choice list page
 
-@implementation TIOKitChoiceController{NSString *_footer;void (^_chose)(NSInteger);}
+@implementation TIOKitChoiceController{NSString *_footer,*_actionTitle;void (^_chose)(NSInteger);void (^_action)(NSInteger);}
 - (instancetype)initWithTitle:(NSString *)title model:(TIOKitChoiceModel *)model footer:(NSString *)footer chose:(void (^)(NSInteger))chose{
  if(!(self=[super initWithStyle:UITableViewStyleInsetGrouped]))return nil;
  self.title=title;_model=model;_footer=[footer copy];_chose=[chose copy];return self;
 }
+- (void)setActionTitle:(NSString *)title run:(void (^)(NSInteger))run{_actionTitle=[title copy];_action=[run copy];if(self.isViewLoaded)[self.tableView reloadData];}
 - (void)viewDidLoad{[super viewDidLoad];TIODesignStyleTable(self);}
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{return _model.choices.count;}
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{return _footer;}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView{return _action?2:1;}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{return section?1:_model.choices.count;}
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{return section?nil:_footer;}
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path{
+ if(path.section){
+  UITableViewCell *a=[tableView dequeueReusableCellWithIdentifier:@"kit-choice-action"]?:[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"kit-choice-action"];
+  TIOKitActionRow(a,_actionTitle?:@"");a.accessibilityIdentifier=@"kit-choice-action";return a;
+ }
  UITableViewCell *c=[tableView dequeueReusableCellWithIdentifier:@"kit-choice"]?:[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"kit-choice"];
  NSInteger i=path.row;TIOKitChoice *option=_model.choices[i];BOOL current=i==_model.current;
  c.textLabel.text=option.title;c.detailTextLabel.text=option.detail;
@@ -615,12 +621,14 @@ static void KitRowSetEnabled(UITableViewCell *cell, BOOL enabled){
  c.accessibilityIdentifier=[NSString stringWithFormat:@"kit-choice-%ld",(long)i];
  TIODesignStyleRow(c);return c;
 }
-- (BOOL)tableView:(UITableView *)tableView shouldHighlightRowAtIndexPath:(NSIndexPath *)path{return [_model canChoose:path.row];}
+- (BOOL)tableView:(UITableView *)tableView shouldHighlightRowAtIndexPath:(NSIndexPath *)path{return path.section||[_model canChoose:path.row];}
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path{
  [tableView deselectRowAtIndexPath:path animated:YES];
+ if(path.section){if(_action)_action(_model.current);return;}
  if(![_model canChoose:path.row])return;
  BOOL changed=[_model choose:path.row];[tableView reloadData];
  if(changed&&_chose)_chose(path.row);
+ if(_action)return;
  UINavigationController *nav=self.navigationController;
  if(nav.viewControllers.count>1&&nav.topViewController==self)[nav popViewControllerAnimated:YES];
  else if(nav.viewControllers.firstObject==self&&nav.presentingViewController&&(nav.modalPresentationStyle==UIModalPresentationPageSheet||nav.modalPresentationStyle==UIModalPresentationFormSheet))

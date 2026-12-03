@@ -45,10 +45,10 @@ HUB_PAGES={
  'settings':[('Assistant','助手',['mode','api','thinking','search','knowledge','aboutMe']),('Voice','语音',['tts','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
  'developer':[('Logs','日志',['glassesLog','sensorLog']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
-              ('Tests','测试',['apiTest','searchTest','ttsTest','todoTest']),
+              ('Tests','测试',['testReplies','apiTest','searchTest','ttsTest','todoTest']),
               ('Labs','实验室',['testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 HUB_TILES=['navigation','camera','focus','music','localTranslation','recordings']
-HUB_SWITCHES={'tts','thinking','capture','tray'}
+HUB_SWITCHES={'tts','thinking','capture','tray','testReplies'}
 # Home's strips and tray badge for the preview's trip: Coit Tower, 11 minutes left; the focus timer has no End.
 HUB_RUNNING={'en':{'trip':'Navigating to Coit Tower','end':'End','running':'Running','focus':'Focus timer','captions':'Live captions',
                    'badge':'11 min','turbo':'TurboIO, navigating, 11 minutes left'},
@@ -407,6 +407,39 @@ def check_kit(screen,report,lang,stem,size):
             action,result=facts['kit-form-action-0'],facts['kit-form-result-0']
             assert action['label'].strip() and action['frame'][3]>=44 and result['element'] and result['label'].strip(),'action and its result'+tag
         if size==STANDARD_SIZE:assert rows['kit-form-switch-1-0']['switchOn'] is True and rows['kit-form-destructive-2']['axButton']==1,'switch and destructive rows'+tag
+# The choice pages that Settings rows open (Addon.m on TIOKitChoiceController), as the preview builds them: no Apple AI,
+# no endpoint, the default speed, the language left on Automatic. screen -> (English title, Chinese title, English options,
+# Chinese options, the checked option, the options that cannot be chosen, whether Play sample is on the page, the page's
+# one footer in English and Chinese or None). Language is the same page from Settings and from Glasses.
+SPEEDS=['0.9×','1.0×','1.2×','1.35×','1.5×']
+LANGUAGE_PAGE=('Language','语言',['Automatic','English','Chinese'],['自动','English','中文'],0,set(),False,('The glasses use the same language.','眼镜也使用同一语言。'))
+CHOICE_PAGES={'push-mode':('Answer with','回答方式',['RayNeo assistant','Custom model'],['RayNeo 助手','自有模型'],0,{1},False,None),
+              'push-ttsSpeed':('Voice speed','朗读速度',SPEEDS,SPEEDS,2,set(),True,None),
+              'push-language':LANGUAGE_PAGE,'push-glassesLanguage':LANGUAGE_PAGE}
+CHOICE_SAMPLE={'en':'Play sample','zh-Hans':'试听'}
+def check_choice(screen,report,lang,stem):
+    """A Settings choice: one row per option with its one-line description, the checkmark on the current option alone, an
+    option that cannot be chosen greyed with its reason; no test responder and no old name in Answer with; Play sample as a
+    command under Voice speed's options; a footer only where the page names a consequence (Language: the glasses follow)."""
+    tag=' in '+str(stem);zh=lang=='zh-Hans';title,title_zh,options,options_zh,current,unavailable,sample,footer=CHOICE_PAGES[screen]
+    assert report['controllerClass']=='TIOKitChoiceController','not the choice page'+tag+': '+report['controllerClass']
+    assert report['screen']==(title_zh if zh else title),'page title'+tag+': '+report['screen']
+    rows=[r for s in report['sections'] for r in s['rows']];choices=[r for r in rows if re.fullmatch(r'kit-choice-\d+',r['id'])]
+    assert [c['id'] for c in choices]==['kit-choice-%d'%i for i in range(len(options))],'options'+tag+': '+str([r['id'] for r in rows])
+    assert [c['title'] for c in choices]==(options_zh if zh else options),'option titles'+tag+': '+str([c['title'] for c in choices])
+    assert [c['accessory']==3 for c in choices]==[i==current for i in range(len(choices))] and [c['axSelected'] for c in choices]==[i==current for i in range(len(choices))],'the checkmark'+tag
+    for i,c in enumerate(choices):
+        assert c['status'].strip() and '\n' not in c['status'] and c['axValue'].strip(),'one line under each option'+tag+': '+c['id']
+        assert c['enabled']==(i not in unavailable) and c['axDimmed']==(i in unavailable),'an option that cannot be chosen'+tag+': '+c['id']
+    text=' '.join([report['screen']]+[s['title']+' '+s['footer'] for s in report['sections']]+[str(r.get(k) or '') for r in rows for k in ('title','status','axLabel','axValue')])
+    assert not re.search(r'\b(hub|kit)\.[a-zA-Z]',text),'untranslated key'+tag
+    assert (han(text) if zh else not han(text)),'page language'+tag
+    assert not re.search(r'Random|随机|Test replies|测试回复|Response model|回答模型|app default|官方默认',text),'the test responder or an old name'+tag
+    action=[r for r in rows if r['id']=='kit-choice-action']
+    if sample:assert len(action)==1 and action[0]['axButton']==1 and action[0]['axLabel']==CHOICE_SAMPLE[lang] and action[0]['accessory']==0 and not action[0]['axValue'],'Play sample'+tag
+    else:assert not action and len(report['sections'])==1,'no command on the page'+tag
+    footers=[s['footer'] for s in report['sections'] if s['footer']]
+    assert footers==([footer[1] if zh else footer[0]] if footer else []),'footer'+tag+': '+str(footers)
 def check_hub(screen,report,lang,stem,size):
     """A Turbo page: its groups and rows in order, each row one VoiceOver element with its title alone in the label (no
     description under it) and a state in the value slot; switches, commands and the unavailable row as their kinds; on Home
@@ -607,6 +640,7 @@ def check(root,screens):
             if screen in BATTERY_LIMIT:check_battery_limit(screen,report,lang,stem)
             if screen in KIT_SCREENS:check_kit(screen,report,lang,stem,size)
             if screen in HUB_PAGES:check_hub(screen,report,lang,stem,size)
+            if screen in CHOICE_PAGES:check_choice(screen,report,lang,stem)
             if screen=='tray':check_tray(screen,report,lang,stem)
             if screen in CAMERA_SCREENS or screen=='camera-quality':check_camera(screen,report,lang,stem)
             if screen in RECORDINGS_SCREENS:check_recordings(screen,report,lang,stem,size)
