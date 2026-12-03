@@ -5,6 +5,7 @@
 #import "SpotifySignIn.h"
 #import "TIOLanguage.h"
 #import "TIODesign.h"
+#import "TIOKit.h"
 
 @interface TMMusicPanel : UITableViewController
 @property(nonatomic,strong) NSTimer *refreshTimer;
@@ -12,6 +13,10 @@
 @property(nonatomic,copy) NSString *footerError;
 @property(nonatomic) BOOL previousSignedIn;
 @property(nonatomic) BOOL previousConfigured;
+#if TIO_UI_PREVIEW
+@property(nonatomic) BOOL previewSignedIn;   /* the Client ID form as a signed-in user sees it; the page itself stays signed out */
+@property(nonatomic,copy) void (^previewAction)(TMMusicPanel *panel);   /* the fixture's step, once the page is on screen */
+#endif
 @end
 
 @implementation TMMusicPanel
@@ -56,6 +61,15 @@
     self.refreshTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:self
         selector:@selector(refreshNowPlayingRows) userInfo:nil repeats:YES];
 }
+
+#if TIO_UI_PREVIEW
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    void (^action)(TMMusicPanel *) = self.previewAction;
+    self.previewAction = nil;
+    if (action) action(self);
+}
+#endif
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
@@ -267,15 +281,11 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         return cell;
     }
     if (kind == TMMusicSectionGlasses && r == 1) {
-        UITableViewCell *cell = [self basicCell:@"timeout"];
-        cell.textLabel.text = TIOText(@"music.timeout");
-        UISegmentedControl *segments = [[UISegmentedControl alloc] initWithItems:@[
-            TIOText(@"music.timeout.always"), TIOText(@"music.timeout.30"), TIOText(@"music.timeout.60")]];
-        segments.selectedSegmentIndex = MAX(0, MIN(2, TMPlayer.shared.mode));
-        segments.accessibilityLabel = TIOText(@"music.timeout");
-        [segments addTarget:self action:@selector(timeoutChanged:) forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = segments;
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        /* One of three: a value row that opens its choice page. */
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"timeout-value"] ?:
+            [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"timeout-value"];
+        TIOKitValueRow(cell, TIOText(@"music.timeout"), self.timeoutNames[MAX(0, MIN(2, TMPlayer.shared.mode))]);
+        cell.accessibilityIdentifier = @"music-timeout";
         return cell;
     }
     if (kind == TMMusicSectionGlasses && r == 2) {
@@ -320,29 +330,67 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 }
 
 - (void)glassesChanged:(UISwitch *)sender { TMPlayer.shared.glasses = sender.isOn; }
-- (void)timeoutChanged:(UISegmentedControl *)sender { TMPlayer.shared.mode = sender.selectedSegmentIndex; }
+
+- (NSArray<NSString *> *)timeoutNames {
+    return @[TIOText(@"music.timeout.always"), TIOText(@"music.timeout.30"), TIOText(@"music.timeout.60")];
+}
+
+- (UIViewController *)timeoutChoice {
+    NSMutableArray<TIOKitChoice *> *choices = [NSMutableArray array];
+    for (NSString *name in self.timeoutNames) [choices addObject:[TIOKitChoice choiceWithTitle:name detail:nil]];
+    TIOKitChoiceModel *model = [[TIOKitChoiceModel alloc] initWithChoices:choices current:MAX(0, MIN(2, TMPlayer.shared.mode))];
+    __weak typeof(self) weakSelf = self;
+    return [[TIOKitChoiceController alloc] initWithTitle:TIOText(@"music.timeout") model:model footer:nil chose:^(NSInteger index) {
+        TMPlayer.shared.mode = index;
+        [weakSelf.tableView reloadData];
+    }];
+}
+
+- (BOOL)isSignedIn {
+#if TIO_UI_PREVIEW
+    if (self.previewSignedIn) return YES;
+#endif
+    return TMSpotifyAuth.shared.signedIn;
+}
 - (void)lyricsChanged:(UISwitch *)sender {
     [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"TurboSpotifyLyricsV1"];
     [TMPlayer.shared refreshNow];
 }
 
-- (void)showClientIDEditor {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:TIOText(@"music.clientID")
-        message:nil preferredStyle:UIAlertControllerStyleAlert];
-    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.text = TMSpotifyAuth.shared.clientID;
-        field.placeholder = TIOText(@"music.clientID");
-        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
-        field.autocorrectionType = UITextAutocorrectionTypeNo;
-        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+/* The Client ID is a form page. A new ID while signed in signs you out (the stored sign-in belongs to the old one), so the
+ * group says so and Save asks first; cancelling keeps what was typed and changes nothing. */
+- (TIOKitFormController *)clientIDForm {
+    NSString *invalid = TIOText(@"music.clientID.invalid");
+    TIOKitFormField *field = [TIOKitFormField fieldWithKey:@"clientID" label:TIOText(@"music.clientID") text:TMSpotifyAuth.shared.clientID ?: @""];
+    field.literal = YES;
+    field.check = ^NSString *(NSString *text) {
+        return TMSpotifyValidClientID([text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]) ? nil : invalid;
+    };
+    TIOKitFormSection *section = [TIOKitFormSection sectionWithHeader:nil footer:self.isSignedIn ? TIOText(@"music.clientID.signsOut") : nil
+        items:@[[TIOKitFormItem itemWithField:field]]];
+    __weak typeof(self) weakSelf = self;
+    TIOKitFormController *form = [[TIOKitFormController alloc] initWithTitle:TIOText(@"music.clientID") sections:@[section]
+        save:^(NSDictionary<NSString *,NSString *> *values, void (^done)(NSDictionary<NSString *,NSString *> *errors)) {
+        if (![TMSpotifyAuth.shared setClientIDString:values[@"clientID"] ?: @""]) { done(@{@"clientID": invalid}); return; }
+        done(nil);
+        TMMusicPanel *panel = weakSelf;
+        if (!panel) return;
+        panel.footerError = nil;
+        [panel syncStructureAndReload];
+        [panel.navigationController popToViewController:panel animated:YES];
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:TIOText(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:TIOText(@"music.save") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-        NSString *value = alert.textFields.firstObject.text ?: @"";
-        self.footerError = [TMSpotifyAuth.shared setClientIDString:value] ? nil : TIOText(@"music.clientID.invalid");
-        [self syncStructureAndReload];
-    }]];
-    [self presentViewController:alert animated:YES completion:nil];
+    __weak TIOKitFormController *weakForm = form;
+    form.confirmSave = ^(NSDictionary<NSString *,NSString *> *values, void (^proceed)(void)) {
+        NSString *typed = [values[@"clientID"] ?: @"" stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (!weakSelf.isSignedIn || [typed isEqual:TMSpotifyAuth.shared.clientID]) { proceed(); return; }
+        TIOConfirm(weakForm, TIOText(@"music.clientID.change.title"), TIOText(@"music.clientID.change.message"),
+                   TIOText(@"music.clientID.change.action"), YES, proceed);
+    };
+    return form;
+}
+
+- (void)showClientIDEditor {
+    [self.navigationController pushViewController:[self clientIDForm] animated:YES];
 }
 
 - (void)confirmSignOut {
@@ -365,6 +413,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     NSInteger s = indexPath.section, r = indexPath.row;
     TMMusicSection kind = [self kindOfSection:s];
+    if (kind == TMMusicSectionGlasses && r == 1) { [self.navigationController pushViewController:[self timeoutChoice] animated:YES]; return; }
     if (kind == TMMusicSectionSpotify) {
         if (r == 0) { [self showClientIDEditor]; return; }
         if (!TMSpotifyAuth.shared.signedIn) {
@@ -399,3 +448,27 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 UIViewController *TMMusicController(void) {
     return [[TMMusicPanel alloc] initWithStyle:UITableViewStyleInsetGrouped];
 }
+
+#if TIO_UI_PREVIEW
+/* The Music page with one step taken. timeout: Screen timeout's choice page open. clientid: signed in, a new Client ID typed and
+ * Save tapped, so the question about signing out is on screen. Nothing is stored: the question is never answered. */
+UIViewController *TMMusicPreviewController(NSString *fixture) {
+    TMMusicPanel *panel = [[TMMusicPanel alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    if ([fixture isEqual:@"timeout"]) panel.previewAction = ^(TMMusicPanel *page) {
+        [page.navigationController pushViewController:[page timeoutChoice] animated:NO];
+    };
+    else if ([fixture isEqual:@"clientid"]) panel.previewAction = ^(TMMusicPanel *page) {
+        page.previewSignedIn = YES;
+        TIOKitFormController *form = [page clientIDForm];
+        [page.navigationController pushViewController:form animated:NO];
+        [form.model setText:@"0123456789abcdef0123456789abcdef" forKey:@"clientID"];
+        [form reloadForm];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            for (UIBarButtonItem *item in form.navigationItem.rightBarButtonItems)
+                if ([item.accessibilityIdentifier isEqual:@"kit-form-save"]) [UIApplication.sharedApplication sendAction:item.action to:item.target from:item forEvent:nil];
+        });
+    };
+    else return nil;
+    return panel;
+}
+#endif

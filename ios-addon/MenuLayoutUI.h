@@ -10,5 +10,7 @@ UIViewController *TIOTileEditorController(void);
  * @"knob-tmg9-confirmed" (450 saved and read back), @"knob-tmg9-failed" (the glasses refuse the 450), @"knob-tmg9-sending" (450 sent, no answer yet),
  * @"knob-tmg9-left" (450 tapped, the page left before the tap settled and opened again), @"knob-tmg8" (TMG8 glasses, fixed at 300). */
 UIViewController *TIOMenuLayoutPreviewController(NSString *fixture);
-UIViewController *TIOTileEditorPreviewController(void);
+/* Tile order with canned glasses. fixture: @"" (an order read), @"unread" (the first read fails, then Save is tapped), @"leave" (an edit,
+ * then Back) or @"restore" (Restore tapped). */
+UIViewController *TIOTileEditorPreviewController(NSString *fixture);
 #endif

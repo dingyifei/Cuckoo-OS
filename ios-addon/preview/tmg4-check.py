@@ -108,6 +108,8 @@ def check_table(screen,report,lang,stem,size):
         switches=[r['switchOn'] for r in custom if r['switchOn'] is not None];assert len(switches)==5 and switches.count(False)==2 and switches.count(True)==3
         assert custom[0]['switchOn'] is None and custom[0]['accessory']==3,'Camera must stay visible in reversed fixture'
         assert {r['id'] for r in sections[2]['rows']}=={'tiles-read','tiles-save','tiles-reset'}
+        # The order was read, so Save is offered with Read and Restore (tiles-unread pins the other side).
+        assert all(r['enabled'] for r in sections[2]['rows']),'Save, Read and Restore once the order was read in '+str(stem)
     else:
         # Status, calibration, capture, resources, integrity. The wheel step moved to Glasses › Menu and wheel (check_layout).
         assert len(sections)==5 and len(sections[0]['rows'])==8 and len(sections[1]['rows'])==5,'section shape in '+str(stem)
@@ -651,6 +653,71 @@ def check_recordings(screen,report,lang,stem,size):
         else:
             assert save['enabled'] is False and save['axDimmed']==1 and save['axValue']==w['unavailable'] and save['switchOn'] is None,'no Lifelog controller: the row says why'+tag+': '+save['axValue']
             assert not sections[1]['footer'] and empty==w['noSaved'] and action is None,'no saved audio: the empty state'+tag+': '+str(empty)
+# The focus timer (FocusUI.inc): screen -> (duration segments in minutes, the one chosen, the clock, End and reset shown). push-focus is
+# the page from Home with nothing stored; focus-custom has 40 minutes typed before and a session paused at 30:00 (TIOFocusPreviewController);
+# focus-minutes is Focus duration with 200 typed and saved; focus-shortened is a 25 minute session at 24:00 whose length was set to
+# 15 while it ran, then paused, so more time is left than the length now chosen.
+FOCUS_SCREENS={'push-focus':([15,25,45],1,'25:00',False),'focus-custom':([15,25,45,40],3,'30:00',True),'focus-shortened':([15,25,45],0,'24:00',True)}
+FOCUS_WORDS={'en':{'min':'%d min','form':'Focus duration','field':'Minutes','range':'Enter a whole number from 5 to 120.','notSaved':'Not saved'},
+             'zh-Hans':{'min':'%d 分钟','form':'专注时长','field':'分钟数','range':'请输入 5 到 120 之间的整数。','notSaved':'未保存'}}
+def check_focus(screen,report,lang,stem):
+    """A custom length stays among the duration choices, chosen; End and reset shows only while a session runs or is paused; a length
+    outside 5 to 120 minutes is refused with the reason under the field, and what was typed stays."""
+    tag=' in '+str(stem);w=FOCUS_WORDS[lang];facts={}
+    for f in report['kit']:facts.setdefault(f['id'],f)
+    if screen=='focus-minutes':
+        assert report['controllerClass']=='TIOKitFormController' and report['screen']==w['form'],'the Focus duration form'+tag+': '+report['screen']
+        field,failure,save=facts.get('kit-field-minutes'),facts.get('kit-form-failure'),facts.get('kit-form-save')
+        assert field and field['text']=='200' and field['label'].startswith(w['field']) and field['label'].endswith(w['range']),'200 kept, the reason under the field'+tag+': '+str(field)
+        assert failure and not failure['hidden'] and failure['label'].startswith(w['notSaved']) and save and save['enabled'],'Not saved over the form, Save offered again'+tag
+        return
+    minutes,chosen,clock,session=FOCUS_SCREENS[screen]
+    assert report['controllerClass']=='TIOFocus','not the focus timer'+tag+': '+report['controllerClass']
+    seg=facts.get('focus-duration');assert seg and seg['segments']==[w['min']%m for m in minutes] and seg['selected']==chosen,'duration choices'+tag+': '+str(seg)
+    assert facts['focus-clock']['text']==clock,'clock'+tag+': '+facts['focus-clock']['text']
+    reset=facts.get('focus-reset');assert reset and reset['hidden']==(not session),'End and reset only with a session to end'+tag
+# Tile order (MenuLayoutUI.m TIOTileEditorPreviewController): tiles-unread's first read is not sent and Save is tapped after it; tiles-leave
+# edits and taps Back; tiles-restore taps Restore. The last two show their question.
+TILE_SCREENS=('tiles-unread','tiles-leave','tiles-restore')
+TILE_WORDS={'en':{'uncertain':'No verified acknowledgment. Open the glasses menu and read again; no automatic retry.','tiles-leave':'Discard tile changes?','tiles-restore':'Restore the built-in order?'},
+            'zh-Hans':{'uncertain':'未收到有效确认。请打开眼镜菜单并重新读取，不会自动重试。','tiles-leave':'放弃入口的更改？','tiles-restore':'恢复内置顺序？'}}
+def check_tiles(screen,report,lang,stem):
+    """Save is not offered before the order was read, so a failed read is never followed by a write of the built-in order; leaving
+    with an edit and Restore each ask first."""
+    tag=' in '+str(stem);w=TILE_WORDS[lang]
+    if screen!='tiles-unread':
+        assert report['controllerClass']=='UIAlertController' and report['screen']==w[screen],'the question before it acts'+tag+': '+report['controllerClass']+' '+report['screen'];return
+    assert report['controllerClass']=='TIOTileEditor','not Tile order'+tag
+    sections=report['sections'];actions={r['id']:r for r in sections[2]['rows']};custom=sections[1]['rows']
+    assert actions['tiles-save']['enabled'] is False and actions['tiles-read']['enabled'] and actions['tiles-reset']['enabled'],'Save off, Read and Restore on'+tag
+    # Without the guard the tapped Save reads again and writes the built-in order: the footer would then say it was saved.
+    assert sections[2]['footer']==w['uncertain'],'the tapped Save wrote nothing'+tag+': '+sections[2]['footer']
+    assert not any(r['movable'] for r in custom) and custom[-1]['switchOn'] is None and custom[-1]['accessory']==3,'the built-in order, not editable'+tag
+# Music (MusicUI.m): Screen timeout is a value row (music); its choice page (music-timeout); the question a new Client ID asks while signed in
+# (music-clientid, TMMusicPreviewController).
+MUSIC_SCREENS=('music','music-timeout','music-clientid')
+MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min'],'change':'Change the Client ID?'},
+             'zh-Hans':{'timeout':'熄屏时间','choices':['常亮','30 秒','1 分钟'],'change':'更换 Client ID？'}}
+def check_music(screen,report,lang,stem):
+    tag=' in '+str(stem);w=MUSIC_WORDS[lang];rows=[r for s in report['sections'] for r in s['rows']]
+    if screen=='music':
+        timeout=[r for r in rows if r['id']=='music-timeout'];assert len(timeout)==1,'one Screen timeout row'+tag
+        t=timeout[0];assert t['axLabel']==w['timeout'] and t['axValue'] in w['choices'] and t['accessory']==1 and t['axButton']==1 and t['speedStep'] is None,'Screen timeout is a value row, no segments'+tag+': '+str(t)
+    elif screen=='music-timeout':
+        assert report['controllerClass']=='TIOKitChoiceController' and report['screen']==w['timeout'],'the Screen timeout choice page'+tag
+        assert [r['axLabel'] for r in rows]==w['choices'] and [r['axSelected'] for r in rows].count(1)==1,'three choices, one chosen'+tag
+    else:assert report['controllerClass']=='UIAlertController' and report['screen']==w['change'],'a new Client ID asks first'+tag+': '+report['screen']
+# My apps (AppUI.m) opened from the Glasses page. The preview bundles no app catalogue, so the headline names no count (it said 20 whatever
+# the catalogue held), and the page opens on the tab its title names.
+APPS_WORDS={'en':{'tabs':['My apps','App Gallery','Developer guide'],'headline':'Connect your own server and create your own small apps.'},
+            'zh-Hans':{'tabs':['我的应用','应用广场','开发指南'],'headline':'连接你自己的 Server，创造自己的小应用。'}}
+def check_apps(screen,report,lang,stem):
+    tag=' in '+str(stem);w=APPS_WORDS[lang];facts={}
+    for f in report['kit']:facts.setdefault(f['id'],f)
+    assert report['controllerClass']=='TAPLibrary','not My apps'+tag
+    tabs=facts.get('apps-sections');assert tabs and tabs['segments']==w['tabs'] and tabs['selected']==0 and tabs['segments'][0]==report['screen'],'opens on the tab its title names'+tag+': '+str(tabs)
+    assert [len(s['rows']) for s in report['sections']]==[2,4],'the My apps tab: install, then four slots'+tag
+    headline=facts.get('apps-headline');assert headline and headline['text']==w['headline'] and not re.search(r'[0-9]',headline['text']),'the count is the catalogue\'s'+tag+': '+str(headline)
 def check_panel(screen,report,lang,stem):
     assert report['controllerClass']==PANELS[screen],'not the real panel in '+str(stem)+': '+report['controllerClass']
     if screen in ('nav','nav-active'):
@@ -728,6 +795,10 @@ def check(root,screens):
             if screen in CAMERA_SCREENS or screen=='camera-quality':check_camera(screen,report,lang,stem)
             if screen in RECORDINGS_SCREENS:check_recordings(screen,report,lang,stem,size)
             if screen in KNOWLEDGE_SCREENS:check_knowledge(screen,report,lang,stem)
+            if screen in FOCUS_SCREENS or screen=='focus-minutes':check_focus(screen,report,lang,stem)
+            if screen in TILE_SCREENS:check_tiles(screen,report,lang,stem)
+            if screen in MUSIC_SCREENS:check_music(screen,report,lang,stem)
+            if screen=='push-developerApps':check_apps(screen,report,lang,stem)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
         for lang in LANGS:

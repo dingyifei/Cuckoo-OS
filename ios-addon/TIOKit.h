@@ -145,6 +145,10 @@ typedef void (^TIOKitFormSave)(NSDictionary<NSString *,NSString *> *values, void
 @interface TIOKitFormController : UITableViewController
 - (instancetype)initWithTitle:(NSString *)title sections:(NSArray<TIOKitFormSection *> *)sections save:(TIOKitFormSave)save;
 @property(nonatomic,strong,readonly) TIOKitFormModel *model;
+/* Asked on Save, before save, for a change with a consequence the user agrees to first ("this signs you out"): it gets
+ * the values and calls proceed to save them. Not calling proceed is a cancel: nothing is saved and the form stays as
+ * typed, with no Not saved line. nil saves at once. */
+@property(nonatomic,copy,nullable) void (^confirmSave)(NSDictionary<NSString *,NSString *> *values, void (^proceed)(void));
 /* Shows the model's text, errors, failure line and Save state, and the items' on and enabled, again after a change made
  * in code. */
 - (void)reloadForm;

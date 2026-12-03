@@ -73,6 +73,11 @@ static BOOL TAPInBandB(CGRect r){return r.origin.y>=112&&CGRectGetMaxY(r)<=172;}
 - (void)confirm{TAPPhoneBridge *b=TAPPhoneBridge.shared;if(!b.ready){Notice(self,TIOText(@"common.editor.querySlotsFirst"));return;}NSString *peer=[b.peer copy];NSDictionary *snapshot=b.snapshot,*package=_package;TIOConfirm(self,TIOText(@"common.editor.appInstallTitle"),TIOText(@"common.editor.appInstallPrompt"),TIOText(@"common.editor.appInstallAction"),NO,^{if(!b.ready||![b.peer isEqual:peer]||![b.snapshot isEqual:snapshot]){Notice(self,TIOText(@"会话状态已变化，请重新查询和确认。"));return;}[b install:package];});}
 @end
 #include "AppGallery.inc"
+/* The count is the catalogue's, so the line says what the App Gallery tab lists; with no catalogue in the build it names no number. */
+static NSString *GalleryHeadline(NSUInteger count){
+ if(!count)return TIOText(@"apps.headline.none");
+ NSString *format=TIOText(@"apps.headline.count");return count==1?TIOText(@"apps.headline.one"):[NSString stringWithFormat:format,(unsigned long)count];
+}
 @interface TAPLibrary:UITableViewController<UIDocumentPickerDelegate>
 @property BOOL importing;
 @property NSInteger mode;
@@ -93,11 +98,12 @@ static BOOL TAPInBandB(CGRect r){return r.origin.y>=112&&CGRectGetMaxY(r)<=172;}
   action.state=index==_tabs.selectedSegmentIndex?UIMenuElementStateOn:UIMenuElementStateOff;[actions addObject:action];
  }
  UIButtonConfiguration *c=_tabMenu.configuration;c.title=[_tabs titleForSegmentAtIndex:MAX(0,_tabs.selectedSegmentIndex)];_tabMenu.configuration=c;_tabMenu.menu=[UIMenu menuWithChildren:actions];}
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.developerApps");self.mode=1;TIOStyleResearchTable(self);
+/* The page opens on the tab its title names, My apps; the App Gallery and the guide are one tap away. */
+- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.developerApps");self.mode=0;TIOStyleResearchTable(self);
  self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=96;
  UILabel *title=[UILabel new];title.text=TIOText(@"把想法，戴在眼前。");title.font=TIODesignFontWeight(TIODesignTextStyleTitle2,UIFontWeightSemibold);title.adjustsFontForContentSizeCategory=YES;title.textColor=TIOInk();title.numberOfLines=0;title.accessibilityTraits|=UIAccessibilityTraitHeader;
- UILabel *detail=[UILabel new];detail.text=TIOText(@"20 个 MCP 灵感模板\n连接你自己的 Server，创造自己的小应用。");detail.numberOfLines=0;detail.textColor=TIODesignColor(TIODesignColorLabelSecondary);detail.font=TIODesignFont(TIODesignTextStyleSubheadline);detail.adjustsFontForContentSizeCategory=YES;
- _tabs=[[UISegmentedControl alloc]initWithItems:@[TIOText(@"我的应用"),TIOText(@"应用广场"),TIOText(@"开发指南")]];_tabs.selectedSegmentIndex=1;_tabs.selectedSegmentTintColor=TIODesignColor(TIODesignColorAccentSoft);[_tabs.heightAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin].active=YES;[_tabs addTarget:self action:@selector(switchTab:) forControlEvents:UIControlEventValueChanged];_tabs.accessibilityIdentifier=@"apps-sections";
+ UILabel *detail=[UILabel new];detail.text=GalleryHeadline(GalleryItems().count);detail.numberOfLines=0;detail.textColor=TIODesignColor(TIODesignColorLabelSecondary);detail.font=TIODesignFont(TIODesignTextStyleSubheadline);detail.adjustsFontForContentSizeCategory=YES;detail.accessibilityIdentifier=@"apps-headline";
+ _tabs=[[UISegmentedControl alloc]initWithItems:@[TIOText(@"我的应用"),TIOText(@"应用广场"),TIOText(@"开发指南")]];_tabs.selectedSegmentIndex=0;_tabs.selectedSegmentTintColor=TIODesignColor(TIODesignColorAccentSoft);[_tabs.heightAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin].active=YES;[_tabs addTarget:self action:@selector(switchTab:) forControlEvents:UIControlEventValueChanged];_tabs.accessibilityIdentifier=@"apps-sections";
  _tabMenu=[UIButton buttonWithType:UIButtonTypeSystem];UIButtonConfiguration *menuStyle=UIButtonConfiguration.tintedButtonConfiguration;menuStyle.baseForegroundColor=TIODesignColor(TIODesignColorAccent);menuStyle.background.backgroundColor=TIODesignColor(TIODesignColorAccentSoft);menuStyle.cornerStyle=UIButtonConfigurationCornerStyleCapsule;menuStyle.image=[UIImage systemImageNamed:@"chevron.up.chevron.down"];menuStyle.imagePlacement=NSDirectionalRectEdgeTrailing;menuStyle.imagePadding=TIOSpace2;
  _tabMenu.configuration=menuStyle;_tabMenu.showsMenuAsPrimaryAction=YES;_tabMenu.accessibilityIdentifier=@"apps-sections-menu";[_tabMenu.heightAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin].active=YES;[self styleTabs];
  UIStackView *stack=[[UIStackView alloc]initWithArrangedSubviews:@[title,detail,_tabs,_tabMenu]];stack.axis=UILayoutConstraintAxisVertical;stack.spacing=TIOSpace3;stack.translatesAutoresizingMaskIntoConstraints=NO;

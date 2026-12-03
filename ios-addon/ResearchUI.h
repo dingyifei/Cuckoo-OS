@@ -5,6 +5,11 @@ FOUNDATION_EXPORT UIColor *TIOPaper(void);
 FOUNDATION_EXPORT void TIOStyleResearchTable(UITableViewController *controller);
 FOUNDATION_EXPORT void TIOStyleResearchCell(UITableViewCell *cell);
 FOUNDATION_EXPORT void TIOCloseResearch(UIViewController *source);
+/* A page with changes it has not saved (Tile order). Before the Turbo hub closes over it, TIOCloseResearch asks it: YES when it
+ * asked the user, and it calls leave once they agree; NO lets the hub close at once. */
+@protocol TIOLeaveGuard<NSObject>
+- (BOOL)confirmLeaving:(void(^)(void))leave;
+@end
 FOUNDATION_EXPORT UINavigationController *TIOCreateTurboHub(UIViewController *root);
 FOUNDATION_EXPORT UIImage *TIOHubIcon(NSString *symbol,NSInteger section);
 FOUNDATION_EXPORT void TIOHubReload(void);

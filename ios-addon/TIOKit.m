@@ -940,6 +940,11 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
 }
 - (void)saveTapped{
  [self.view endEditing:YES];
+ if(!_model.canSave)return;
+ if(_confirmSave){__weak typeof(self) weak=self;_confirmSave(_model.valuesToSave,^{[weak saveNow];});return;}
+ [self saveNow];
+}
+- (void)saveNow{
  if(![_model beginSave])return;
  _saveItem.enabled=NO;
  __weak typeof(self) weak=self;

@@ -386,12 +386,16 @@ static TIOTileLayoutLink *TileLink(void){
  static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[link cancel];} back:nil];});return link;   /* as Link() */
 }
 static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4.tile.0",@"tmg4.tile.1",@"tmg4.tile.2",@"tmg4.tile.3",@"tmg4.tile.4",@"tmg4.tile.5",@"tmg4.tile.6",@"tmg4.tile.7",@"tmg4.tile.8",@"tmg4.tile.9",@"tmg4.tile.10",@"tmg4.tile.11",@"tmg4.tile.12"};return tile<13?TIOText(keys[tile]):@"";}
-@interface TIOTileEditor:UITableViewController
+@interface TIOTileEditor:UITableViewController<TIOLeaveGuard>
 @property(nonatomic,strong) TIOTileLayoutLink *link;
 @property(nonatomic,strong) NSMutableArray<NSNumber *> *draft;
 @property(nonatomic) NSUInteger hidden;
 @property(nonatomic) BOOL edited; /* the draft was changed on the page since the glasses' order was loaded into it */
+@property(nonatomic) BOOL loaded; /* the draft holds an order read from the glasses; until then it is the built-in order and Save is off */
 @property(nonatomic,strong) TIOAppPresence *presence;
+#if TIO_UI_PREVIEW
+@property(nonatomic,copy) void(^previewAction)(TIOTileEditor *page); /* the fixture's change, made once the page is on screen */
+#endif
 @end
 @implementation TIOTileEditor
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"tmg4.tiles.title");TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=62;self.tableView.editing=YES;self.tableView.allowsSelectionDuringEditing=YES;self.draft=[@[@7,@8,@9,@10,@11,@12]mutableCopy];
@@ -400,12 +404,34 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
  __weak typeof(self) weak=self;
  self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:nil back:^{typeof(self) s=weak;if(!s.isViewLoaded||!s.view.window)return;
   if(s.edited){[s.link query:^{[weak.tableView reloadData];}];[s.tableView reloadData];}else [s read];}];}
-- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self read];}
-- (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.link cancel];}
-- (void)loadDraft{NSArray *order=self.link.order;if(order.count==13){self.draft=[[order subarrayWithRange:NSMakeRange(7,6)]mutableCopy];self.hidden=self.link.hide;self.edited=NO;}}
+/* Back with changes that are not saved asks first (confirmLeaving:); the swipe back is off while there are any. Only over another page:
+ * on a page with no Back button a back action would add one. */
+- (void)viewWillAppear:(BOOL)animated{
+ [super viewWillAppear:animated];[self read];[self guardSwipe];__weak typeof(self) weak=self;
+ self.navigationItem.backAction=self.navigationController.viewControllers.firstObject==self?nil:[UIAction actionWithHandler:^(UIAction *a){(void)a;[weak leave];}];
+}
+#if TIO_UI_PREVIEW
+- (void)viewDidAppear:(BOOL)animated{[super viewDidAppear:animated];void(^action)(TIOTileEditor *)=self.previewAction;self.previewAction=nil;if(action)action(self);}
+#endif
+- (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.link cancel];self.navigationController.interactivePopGestureRecognizer.enabled=YES;}
+- (void)setEdited:(BOOL)edited{_edited=edited;[self guardSwipe];}
+- (void)guardSwipe{UINavigationController *nav=self.navigationController;if(nav.topViewController==self)nav.interactivePopGestureRecognizer.enabled=!self.edited;}
+- (void)leave{__weak typeof(self) weak=self;void(^pop)(void)=^{[weak.navigationController popViewControllerAnimated:YES];};if(![self confirmLeaving:pop])pop();}
+- (BOOL)confirmLeaving:(void(^)(void))leave{
+ if(!self.edited)return NO;
+ TIOConfirm(self,TIOText(@"menu.tiles.discard.title"),TIOText(@"menu.tiles.discard.message"),TIOText(@"menu.tiles.discard.action"),YES,leave);return YES;
+}
+- (void)loadDraft{NSArray *order=self.link.order;if(order.count==13){self.draft=[[order subarrayWithRange:NSMakeRange(7,6)]mutableCopy];self.hidden=self.link.hide;self.edited=NO;self.loaded=YES;}}
 - (void)read{__weak typeof(self) weak=self;[self.link query:^{[weak loadDraft];[weak.tableView reloadData];}];[self.tableView reloadData];}
-- (void)save{
- if(!self.link.ready){__weak typeof(self) weak=self;[self.link query:^{if(weak.link.ready)[weak save];else [weak.tableView reloadData];}];[self.tableView reloadData];return;}
+/* Save sends only an order that was read from the glasses: after a failed read the draft is still the built-in order, which
+ * would otherwise go out in place of theirs. Restore and save sends the built-in order on purpose, once confirmed. */
+- (void)save{if(self.loaded)[self write];}
+- (void)restore{
+ __weak typeof(self) weak=self;
+ TIOConfirm(self,TIOText(@"menu.tiles.restore.title"),TIOText(@"menu.tiles.restore.message"),TIOText(@"menu.tiles.restore.action"),YES,^{typeof(self) s=weak;if(!s)return;s.draft=[@[@7,@8,@9,@10,@11,@12]mutableCopy];s.hidden=0;[s write];});
+}
+- (void)write{
+ if(!self.link.ready){__weak typeof(self) weak=self;[self.link query:^{if(weak.link.ready)[weak write];else [weak.tableView reloadData];}];[self.tableView reloadData];return;}
  NSMutableArray *order=[NSMutableArray arrayWithArray:@[@0,@1,@2,@3,@4,@5,@6]];[order addObjectsFromArray:self.draft];__weak typeof(self) weak=self;NSUInteger hide=self.hidden;
  [self.link saveOrder:order hide:hide done:^{typeof(self) s=weak;if([s.link.order isEqual:order]&&s.link.hide==hide)[s loadDraft];[s.tableView reloadData];}];[self.tableView reloadData];
 }
@@ -423,10 +449,10 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
  return c;
 }
 /* Save is the primary action; Read and Restore are secondary. The link's status
- * sentence is stated once, in this section's footer, not under every button. */
+ * sentence is stated once, in this section's footer, not under every button. Save is off until the order was read. */
 - (void)styleAction:(UITableViewCell *)c row:(NSInteger)row{
  NSString *titles[]={TIOText(@"tmg4.tiles.save"),TIOText(@"tmg4.tiles.read"),TIOText(@"tmg4.tiles.reset")};NSString *ids[]={@"tiles-save",@"tiles-read",@"tiles-reset"};
- BOOL enabled=!self.link.busy,primary=row==0;
+ BOOL enabled=!self.link.busy&&(row!=0||self.loaded),primary=row==0;
  c.detailTextLabel.text=nil;c.backgroundColor=UIColor.clearColor;c.backgroundView=nil;c.selectedBackgroundView=nil;c.selectionStyle=UITableViewCellSelectionStyleNone;
  c.textLabel.text=titles[row];c.textLabel.hidden=YES; /* the capsule label below is drawn instead, so the table styling cannot recolor it */
  UIColor *ink=!enabled?TIODesignColor(TIODesignColorLabelTertiary):primary?TIODesignColor(TIODesignColorOnAccent):TIODesignColor(TIODesignColorAccent);
@@ -448,18 +474,34 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
 - (void)tableView:(UITableView *)t moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to{(void)t;if(from.section!=1||to.section!=1||from.row>=6||to.row>=6)return;NSNumber *tile=self.draft[from.row];[self.draft removeObjectAtIndex:from.row];[self.draft insertObject:tile atIndex:to.row];self.edited=YES;}
 /* The capsules are buttons, not list rows: no hairline between them. Hide the separator with a zero-length one, exactly as wide as the cell (an inset larger than the cell draws the line in the margin outside the card). */
 - (void)tableView:(UITableView *)t willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)p{(void)t;if(p.section==2)cell.separatorInset=UIEdgeInsetsMake(0,cell.bounds.size.width,0,0);}
-- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];if(p.section!=2)return;if(p.row==1)[self read];else if(p.row==0)[self save];else{self.draft=[@[@7,@8,@9,@10,@11,@12]mutableCopy];self.hidden=0;[self save];}}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];if(p.section!=2)return;if(p.row==1)[self read];else if(p.row==0)[self save];else [self restore];}
 @end
 UIViewController *TIOTileEditorController(void){TIOTileEditor *c=[[TIOTileEditor alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=TileLink();return c;}
 #if TIO_UI_PREVIEW
-UIViewController *TIOTileEditorPreviewController(void){
+/* The page with canned glasses. fixture: @"" (a reversed order read, then Save as Main.m taps it), @"unread" (the first read cannot be sent,
+ * the glasses answer later, and Save is tapped: nothing may be written), @"leave" (an edit, then Back: the discard question) or @"restore"
+ * (Restore tapped: its question). leave is pushed over a page, so it has a Back button. */
+UIViewController *TIOTileEditorPreviewController(NSString *fixture){
+ BOOL unread=[fixture isEqual:@"unread"],leave=[fixture isEqual:@"leave"],restore=[fixture isEqual:@"restore"];__block NSUInteger sends=0;
  __block TTConfig config;tt_unrank(719,0x180,&config);__block uint32_t generation=7;__block __weak TIOTileLayoutLink *weak=nil;
  TIOTileLayoutLink *link=[[TIOTileLayoutLink alloc]initWithPeer:^{return @"preview-tiles";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){
+  if(unread&&sends++==0)return NO;
   TTCommand q;uint8_t raw[32];if(!tt_uncarrier(data.bytes,data.length,raw,false)||!tt_decode(raw,32,&q))return NO;
   if(q.op==TT_SET){TTConfig next;tt_unrank(q.rank,q.hide,&next);uint16_t old;tt_rank(&config,&old);if(old!=q.rank||config.hide!=q.hide){config=next;generation++;if(!generation)generation=1;}}
   TTVisible visible;tt_compact(&config,&visible);uint16_t rank;tt_rank(&config,&rank);TTReply r={.request=q.request,.client=q.client,.token=q.op==TT_QUERY?99:0,.generation=generation,.rank=rank,.hide=config.hide,.op=q.op,.count=visible.count};uint8_t wire[74];tt_reply_encode(raw,&r);tt_carrier(wire,raw,true);
   NSDictionary *event=@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"preview-tiles",@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}};[weak consume:event];return YES;
- }];weak=link;TIOTileEditor *c=[[TIOTileEditor alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;return c;
+ }];weak=link;TIOTileEditor *c=[[TIOTileEditor alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;
+ NSIndexPath *save=[NSIndexPath indexPathForRow:0 inSection:2],*reset=[NSIndexPath indexPathForRow:2 inSection:2];
+ if(unread)c.previewAction=^(TIOTileEditor *page){[page.tableView scrollToRowAtIndexPath:reset atScrollPosition:UITableViewScrollPositionBottom animated:NO];[page tableView:page.tableView didSelectRowAtIndexPath:save];};
+ if(restore)c.previewAction=^(TIOTileEditor *page){[page.tableView scrollToRowAtIndexPath:reset atScrollPosition:UITableViewScrollPositionBottom animated:NO];[page tableView:page.tableView didSelectRowAtIndexPath:reset];};
+ if(!leave)return c;
+ /* The third custom tile moved up one place, then Back as the bar's button sends it. */
+ c.previewAction=^(TIOTileEditor *page){
+  [page tableView:page.tableView moveRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:1] toIndexPath:[NSIndexPath indexPathForRow:1 inSection:1]];[page.tableView reloadData];
+  [page.navigationItem.backAction performWithSender:nil target:nil];
+ };
+ UIViewController *under=[UIViewController new];under.title=TIOText(@"hub.row.menuLayout");under.view.backgroundColor=TIODesignColor(TIODesignColorBg);
+ UINavigationController *hub=TIOCreateTurboHub(under);[hub pushViewController:c animated:NO];return hub;
 }
 #endif
 #if TIO_UI_PREVIEW

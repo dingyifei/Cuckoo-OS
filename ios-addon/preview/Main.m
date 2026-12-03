@@ -102,6 +102,8 @@ static UIViewController *TokensSample(void){
 
 extern UIViewController *TIOCreateTurboPreview(void);
 extern UIViewController *TMMusicController(void);
+extern UIViewController *TMMusicPreviewController(NSString *fixture);
+extern UIViewController *TIOFocusPreviewController(NSString *fixture);
 extern NSDictionary *TIOPreviewOTAFixture(NSString *state);
 extern UIViewController *TIOPreviewNavigationController(NSString *state);
 extern NSDictionary *TIOPreviewNavigationFacts(UIViewController *panel);
@@ -181,10 +183,10 @@ static BOOL HasAnyPrefix(NSString *identifier,NSArray<NSString *> *prefixes) {
     return NO;
 }
 static NSDictionary *KitRowFacts(UITableViewCell *cell) {
-    // rec-: the Recordings page's rows, built from the same helpers.
+    // rec-: the Recordings page's rows, built from the same helpers; music-: the Music page's Screen timeout row.
     NSString *identifier=cell.accessibilityIdentifier;
     BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-"]);
-    if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-"]) && !(helper && cell.accessibilityElements.count)) return @{};
+    if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"music-"]) && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
     return @{@"axLabel":[element accessibilityLabel]?:@"",@"axValue":[element accessibilityValue]?:@"",
@@ -202,7 +204,8 @@ static NSArray *KitFacts(UIViewController *controller) {
     Visit(controller.view,^(UIView *view){
         NSString *identifier=view.accessibilityIdentifier;
         BOOL layoutLine=[identifier isEqual:@"layout-save"]||[identifier isEqual:@"layout-retry"];
-        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"captions-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
+        // focus- and apps-: the focus timer's duration, clock and End and reset; My apps' tabs and headline.
+        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"captions-",@"focus-",@"apps-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
         CGRect frame=[view convertRect:view.bounds toView:nil];
         NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
             @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
@@ -549,9 +552,19 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             // The real Glasses test bench with canned values, scrolled to one section: bench-lyrics, bench-song, bench-card or bench-timer.
             UIViewController *page=TIOGlassesTestBenchPreviewController([screen substringFromIndex:6]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
-        } else if ([screen isEqual:@"tiles"]) {
-            UIViewController *page=TIOTileEditorPreviewController();
-            if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
+        } else if ([screen isEqual:@"tiles"] || [screen hasPrefix:@"tiles-"]) {
+            // Tile order with canned glasses: tiles, tiles-unread, tiles-leave and tiles-restore (TIOTileEditorPreviewController).
+            UIViewController *page=TIOTileEditorPreviewController([screen isEqual:@"tiles"]?@"":[screen substringFromIndex:6]);
+            if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;else if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
+        } else if ([screen hasPrefix:@"focus-"]) {
+            // The focus timer on a store of its own: focus-custom (a custom length kept, a session paused), focus-minutes (200 typed and saved),
+            // focus-shortened (a session paused after its length was shortened).
+            UIViewController *page=TIOFocusPreviewController([screen substringFromIndex:6]);
+            if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;presented=navigation;
+        } else if ([screen hasPrefix:@"music-"]) {
+            // The Music page with Screen timeout's choice page open (music-timeout) or the Client ID question (music-clientid).
+            UIViewController *page=TMMusicPreviewController([screen substringFromIndex:6]);
+            if(page)navigation=[[UINavigationController alloc] initWithRootViewController:page];presented=navigation;
         } else if ([screen isEqual:@"layout"] || [screen hasPrefix:@"layout-"] || [screen hasPrefix:@"knob-"]) {
             // The real Menu and wheel page with canned glasses: layout = TMG8 glasses (carousel stored), layout-tmg7 = older glasses,
             // layout-failed, layout-unread and the wheel step's knob-tmg9, knob-tmg9-confirmed, knob-tmg9-failed, knob-tmg9-sending, knob-tmg9-left,

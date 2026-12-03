@@ -7,8 +7,16 @@ UIColor *TIOInk(void){return TIODesignColor(TIODesignColorLabel);}
 UIColor *TIOPaper(void){return TIODesignColor(TIODesignColorBg);}
 UIColor *TIOAccent(void){return TIODesignColor(TIODesignColorAccent);}
 static void Pin(UIView *v,UIView *p,CGFloat inset){v.translatesAutoresizingMaskIntoConstraints=NO;[p addSubview:v];[NSLayoutConstraint activateConstraints:@[[v.leadingAnchor constraintEqualToAnchor:p.leadingAnchor constant:inset],[v.trailingAnchor constraintEqualToAnchor:p.trailingAnchor constant:-inset],[v.topAnchor constraintEqualToAnchor:p.topAnchor constant:inset],[v.bottomAnchor constraintEqualToAnchor:p.bottomAnchor constant:-inset]]];}
+static void TIOCloseResearchNow(UIViewController *source);
 void TIOCloseResearch(UIViewController *source){
  if(!source)return;
+ /* Close would drop changes the page on top has not saved (TIOLeaveGuard): it asks first, and the hub closes once the user agrees. */
+ UINavigationController *nav=[source isKindOfClass:UINavigationController.class]?(UINavigationController *)source:source.navigationController;
+ id top=nav.topViewController;
+ if([top conformsToProtocol:@protocol(TIOLeaveGuard)]&&[(id<TIOLeaveGuard>)top confirmLeaving:^{TIOCloseResearchNow(source);}])return;
+ TIOCloseResearchNow(source);
+}
+static void TIOCloseResearchNow(UIViewController *source){
  UIViewController *c=source;
  // A sheet may already be detached when its close action reaches us.
  if(!source.view.window&&source.presentingViewController)c=source.presentingViewController;

@@ -225,7 +225,6 @@
 {"key":"10 分钟到期 · 本轮结束","en":"10-minute lease expired · Session ended"}
 {"key":"10 秒未收到首条采样","en":"No first sample received after 10 sec"}
 {"key":"10秒无匹配设置回执","en":"No matching settings acknowledgement after 10 sec"}
-{"key":"15 分钟","en":"15 min"}
 {"key":"180秒未保存归档，结果未知。未取消眼镜任务；迟到事件继续隔离，不重试","en":"No archive saved after 180 sec; result unknown. Glasses task not canceled; late events remain isolated; no retry."}
 {"key":"2 · 传输预览（%d×%d）","en":"2 · Transfer preview (%d×%d)"}
 {"key":"2 · 发 A：7392／右转80米","en":"2 · Send A: 7392 / turn right in 80 m"}
@@ -233,13 +232,11 @@
 {"key":"2 · 安装文字卡 7392","en":"2 · Install text card 7392"}
 {"key":"2 页 · 入门交互 · 已安装的同版本无需重装","en":"2 pages · Intro interaction · No reinstall if the same version is already installed"}
 {"key":"2 页 · 自定义图标 / 容量 / 额度 · 固定数据","en":"2 pages · Custom icons / capacity / quotas · Fixed data"}
-{"key":"20 个 MCP 灵感模板\n连接你自己的 Server，创造自己的小应用。","en":"20 MCP templates\nConnect your own server and create your own small apps."}
 {"key":"20 秒无新采样 · 原因未知，已结束","en":"No new samples for 20 sec · Cause unknown; stopped"}
 {"key":"20 秒未回执，结果未知；没有自动重发。请先看眼镜，勿连续点击。","en":"No acknowledgement after 20 sec; result unknown; no automatic resend. Check the glasses first; do not tap repeatedly."}
 {"key":"20分钟字幕保护到期","en":"20-minute caption safety timer expired"}
 {"key":"20秒未回执，结果未知；没有自动重发。请读取状态核对。","en":"No acknowledgement after 20 sec; result unknown; no automatic resend. Read status to verify."}
 {"key":"20秒未收到匹配回执，结果未知；不自动重传。先刷新基线，再决定清理","en":"No matching acknowledgement after 20 sec; result unknown; no automatic retransmission. Refresh the baseline before deciding whether to clean up."}
-{"key":"25 分钟","en":"25 min"}
 {"key":"25% / 50% / 75%，RAM 64/128GB；再次点发送恢复原值。","en":"25% / 50% / 75%, RAM 64/128GB; tap Send again to restore the original values."}
 {"key":"256–1024 PNG 阶梯样本已在 Mac 准备；此页不会把手机缩图冒充眼镜大图能力。","en":"256–1024 PNG size ladder prepared on Mac; this page does not present a phone thumbnail as proof of large-image capability on the glasses."}
 {"key":"25秒内未观察到唯一新项；结果未知，不自动重发","en":"No unique new item was found within 25 sec; result unknown; not resent automatically"}
@@ -254,12 +251,10 @@
 {"key":"4 · 发 C：3815／右转35米","en":"4 · Send C: 3815 / turn right in 35 m"}
 {"key":"4 · 距离 80 / 60 米切换并局部发送","en":"4 · Switch between 80 / 60 m and send the changed region"}
 {"key":"4 页 · 封面 / 歌词 / 暂停态 · 不播放音频","en":"4 pages · Cover / lyrics / paused state · No audio playback"}
-{"key":"45 分钟","en":"45 min"}
 {"key":"4分钟保护到期","en":"4-minute safety timer expired"}
 {"key":"5 · 左右转切换并局部发送","en":"5 · Switch left / right turn and send the changed region"}
 {"key":"5 · 柱状图 6111","en":"5 · Bar chart 6111"}
 {"key":"512×128 灰度 · 手机布局预览\n箭头 / 距离 / 路名 / 示意小地图\n不是实时导航，也不是眼镜截图","en":"512×128 grayscale · Phone layout preview\nArrow / distance / road name / schematic mini-map\nNot live navigation or a glasses screenshot"}
-{"key":"5–120分钟；运行中的计时不变。","en":"5–120 minutes; changing this does not affect a running timer."}
 {"key":"6 · 折线图 6222","en":"6 · Line chart 6222"}
 {"key":"6 · 重发同图（应为零传输）","en":"6 · Resend same image (expected: zero transfer)"}
 {"key":"60 秒未收齐回执，结果未知。没有自动重发；先核对眼镜并重新查询。","en":"Not all acknowledgements received within 60 sec; result unknown. No automatic resend; check the glasses and query again."}
@@ -679,6 +674,10 @@
 {"key":"music.clientID","en":"Client ID","zh":"Client ID"}
 {"key":"music.clientID.help","en":"Create an app at developer.spotify.com, add this Redirect URI: %@, then enter its Client ID here.","zh":"在 developer.spotify.com 创建应用，添加此 Redirect URI：%@，然后在此输入 Client ID。"}
 {"key":"music.clientID.invalid","en":"A Client ID must contain 32 hexadecimal characters.","zh":"Client ID 必须由 32 位十六进制字符组成。"}
+{"key":"music.clientID.signsOut","en":"A new Client ID signs you out of Spotify.","zh":"更换 Client ID 会退出 Spotify 登录。"}
+{"key":"music.clientID.change.title","en":"Change the Client ID?","zh":"更换 Client ID？"}
+{"key":"music.clientID.change.message","en":"You will be signed out of Spotify and need to connect again.","zh":"这会退出 Spotify 登录，之后需要重新连接。"}
+{"key":"music.clientID.change.action","en":"Change and sign out","zh":"更换并退出登录"}
 {"key":"music.clientID.notSet","en":"Not set","zh":"未设置"}
 {"key":"music.connect","en":"Connect Spotify","zh":"连接 Spotify"}
 {"key":"music.connected","en":"Connected","zh":"已连接"}
@@ -702,7 +701,6 @@
 {"key":"music.redirect","en":"Redirect URI","zh":"Redirect URI"}
 {"key":"music.redirect.custom","en":"App link (recommended)","zh":"应用回调（推荐）"}
 {"key":"music.redirect.loopback","en":"Local loopback (if Spotify rejects the app link)","zh":"本机回环（Spotify 拒绝应用回调时使用）"}
-{"key":"music.save","en":"Save","zh":"保存"}
 {"key":"music.showOnGlasses","en":"Show on glasses","zh":"在眼镜上显示"}
 {"key":"music.signOut","en":"Sign out","zh":"退出登录"}
 {"key":"music.signOut.confirm","en":"Sign out of Spotify on this phone?","zh":"在本机退出 Spotify？"}
@@ -722,7 +720,7 @@
 {"key":"music.timeout","en":"Screen timeout","zh":"熄屏时间"}
 {"key":"music.timeout.30","en":"30 s","zh":"30 秒"}
 {"key":"music.timeout.60","en":"1 min","zh":"1 分钟"}
-{"key":"music.timeout.always","en":"Always","zh":"常亮"}
+{"key":"music.timeout.always","en":"Never","zh":"常亮"}
 {"key":"music.title","en":"Music","zh":"音乐"}
 {"key":"nav.alert.busy.message","en":"Wait a few seconds for the last update to finish, then try again.","zh":"请等几秒让上一次更新完成，然后重试。"}
 {"key":"nav.alert.busy.title","en":"Glasses busy","zh":"眼镜正忙"}
@@ -1504,7 +1502,7 @@
 {"key":"我已安装配套 TCE1 固件","en":"I installed the companion TCE1 firmware"}
 {"key":"我的仪表盘 · 可视化编辑","en":"My Dashboard · Visual editor"}
 {"key":"我的后端数据源","en":"My backend data source"}
-{"key":"我的应用","en":"My Apps"}
+{"key":"我的应用","en":"My apps"}
 {"key":"我的应用 · SDK","en":"My Apps · SDK"}
 {"key":"我的应用 · 开发者预览","en":"My Apps · Developer preview"}
 {"key":"或从文件选择 PNG / JPEG","en":"Or choose PNG / JPEG from Files"}
@@ -2248,6 +2246,9 @@
 {"key":"editor.crop.threshold","en":"Brightness threshold","zh":"亮度阈值"}
 {"key":"apps.review.pages","en":"Pages","zh":"页面"}
 {"key":"apps.recipe.preview","en":"Template preview on the glasses display","zh":"眼镜显示屏上的模板预览"}
+{"key":"apps.headline.count","en":"%lu MCP templates\nConnect your own server and create your own small apps.","zh":"%lu 个 MCP 灵感模板\n连接你自己的 Server，创造自己的小应用。"}
+{"key":"apps.headline.one","en":"1 MCP template\nConnect your own server and create your own small apps.","zh":"1 个 MCP 灵感模板\n连接你自己的 Server，创造自己的小应用。"}
+{"key":"apps.headline.none","en":"Connect your own server and create your own small apps.","zh":"连接你自己的 Server，创造自己的小应用。"}
 {"key":"camera.zoom","en":"Zoom","zh":"变焦"}
 {"key":"camera.quality","en":"Quality","zh":"画质"}
 {"key":"camera.orientation","en":"View","zh":"取景方向"}
@@ -2297,6 +2298,9 @@
 {"key":"camera.action.startAgainIn","en":"Camera can start again in %u s","zh":"%u 秒后可重新开启相机"}
 {"key":"focus.duration","en":"Timer length","zh":"计时时长"}
 {"key":"focus.target","en":"Run timer on","zh":"计时位置"}
+{"key":"focus.minutes.label","en":"Minutes","zh":"分钟数"}
+{"key":"focus.minutes.range","en":"Enter a whole number from 5 to 120.","zh":"请输入 5 到 120 之间的整数。"}
+{"key":"focus.minutes.footer","en":"A timer that is running keeps its length.","zh":"正在进行的计时不受影响。"}
 {"key":"hub.row.clenchLab","en":"Clench Lab","zh":"咬合实验"}
 {"key":"clench.section.status","en":"Status","zh":"状态"}
 {"key":"clench.section.setup","en":"Setup","zh":"设置"}
@@ -2489,6 +2493,12 @@
 {"key":"menu.layout.notRead","en":"Not read","zh":"未能读取"}
 {"key":"menu.tiles.header","en":"Tiles","zh":"入口"}
 {"key":"menu.tiles.shown","en":"%lu shown","zh":"显示 %lu 个"}
+{"key":"menu.tiles.discard.title","en":"Discard tile changes?","zh":"放弃入口的更改？"}
+{"key":"menu.tiles.discard.message","en":"The new order and visibility are not saved on the glasses.","zh":"新的顺序和显示设置尚未保存到眼镜。"}
+{"key":"menu.tiles.discard.action","en":"Discard","zh":"放弃更改"}
+{"key":"menu.tiles.restore.title","en":"Restore the built-in order?","zh":"恢复内置顺序？"}
+{"key":"menu.tiles.restore.message","en":"The glasses get the built-in tile order with every tile shown.","zh":"眼镜将恢复内置的入口顺序，并显示全部入口。"}
+{"key":"menu.tiles.restore.action","en":"Restore","zh":"恢复"}
 {"key":"menu.info.layout","en":"Layout\nCarousel shows one app at a time with its status, and the wheel moves from the last app back to the first. The grids show all apps on two or three rows, and a small dot marks the apps that are running. Carousel needs glasses firmware TMG8. A new layout shows the next time you open the menu: it does not close the app you are in or wake the display. The order of the apps stays the same, and the glasses keep the layout after a restart.","zh":"布局\n轮播一次显示一个应用及其状态，滚轮从最后一个应用会回到第一个。网格把所有应用排成两排或三排，小圆点表示正在运行的应用。轮播需要 TMG8 眼镜固件。新布局在下次打开菜单时显示，不会退出当前应用，也不会唤醒屏幕。应用顺序不变，眼镜重启后仍保留布局。"}
 {"key":"menu.info.wheel","en":"Wheel step\nThe menu moves one item each time the wheel turns by this many counts. A full turn is about 2000 counts, so 400 moves about 5 items per turn; smaller steps move faster. When you stop tapping, the step is saved on the glasses and then confirmed by reading it back from them; nothing is retried by itself. On TMG8 and later, lists wrap from the last item to the first; before that they stop at the ends. Changing the step needs glasses firmware TMG9.","zh":"滚轮步长\n滚轮每转过这么多计数，菜单移动一项。转一整圈约 2000 计数，所以 400 约为每圈 5 项；步长越小，移动越快。停止点按后，步长会保存到眼镜，再从眼镜读回来确认；不会自动重试。TMG8 及以后的固件中，列表从最后一项回到第一项；更早的固件停在首项和末项。调整步长需要 TMG9 眼镜固件。"}
 {"key":"menu.info.tiles","en":"Tile order and visibility\nDrag the custom tiles into the order you want and switch off the ones you do not need; Camera always shows. Save stores the order on the glasses and checks the copy they keep. Open the menu on the glasses before you save.","zh":"入口顺序与显示\n拖动自定义入口调整顺序，关闭不需要的入口；相机始终显示。保存会把顺序存到眼镜上，并校验眼镜保留的副本。保存前请先在眼镜上打开主菜单。"}
