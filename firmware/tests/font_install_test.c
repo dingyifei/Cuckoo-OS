@@ -1,7 +1,10 @@
 /* Host test for font test 1's install path (src/font-v1/font_test.c) against stubbed stock: the preloader's state reset
  * runs first, once; then the 20 px and 24 px default-chain nodes (route EN, regular) get Latin -> CJK -> their own stock
- * font, from one LVGL heap block per size, with the built-in font's two callbacks; a missing node, a node with no font
- * or a failed allocation leaves that size exactly as stock; nothing else is written. Built with the tree's base flags. */
+ * font, from one LVGL heap block per size, with the built-in font's glyph descriptor callback and the module's bitmap
+ * callback; a missing node, a node with no font or a failed allocation leaves that size exactly as stock; nothing else
+ * is written. The bitmap callback (TMG22) returns NULL without calling stock when it gets no draw buffer, as the
+ * teleprompter precache passes, and otherwise calls the built-in font's callback with the same three arguments and
+ * returns its result. Built with the tree's base flags. */
 #include "font-v1/font_test.h"
 #include "font-v1/font_abi.h"
 #include <assert.h>
@@ -16,8 +19,19 @@ static _Alignas(8) unsigned char heap[256];
 static size_t heap_used;
 
 static void glyph_dsc_cb(void) {}
-static void glyph_bitmap_cb(void) {}
-const TFTFont tio_lv_font_builtin = {glyph_dsc_cb, glyph_bitmap_cb, NULL, 16, 3, 0, -1, 1, NULL, NULL, NULL};
+static int bitmap_calls;
+static const void *bitmap_glyph, *bitmap_buf;
+static uint32_t bitmap_letter;
+static const void *glyph_bitmap_cb(const void *glyph, uint32_t letter, void *draw_buf)
+{
+  bitmap_calls++;
+  bitmap_glyph = glyph;
+  bitmap_letter = letter;
+  bitmap_buf = draw_buf;
+  return draw_buf;   /* as the fmt_txt callback does */
+}
+const TFTFont tio_lv_font_builtin = {glyph_dsc_cb, (void (*)(void))glyph_bitmap_cb, NULL, 16, 3, 0, -1, 1, NULL, NULL,
+                                     NULL};
 
 void font_preload_reset(void) { reset_calls++; }
 void *font_find_node(int route, int size, int style, void **first)
@@ -72,8 +86,10 @@ static void check_pair(const Node *n, const Node *before, const TFTFont *stock, 
   const TFTFont *cjk = lat->fallback;
   assert(cjk == lat + 1);
   assert(cjk->fallback == stock);
+  assert(lat->get_glyph_bitmap == cjk->get_glyph_bitmap);
   for (const TFTFont *f = lat; f != stock; f = f->fallback) {
-    assert(f->get_glyph_dsc == glyph_dsc_cb && f->get_glyph_bitmap == glyph_bitmap_cb);
+    assert(f->get_glyph_dsc == glyph_dsc_cb);
+    assert(f->get_glyph_bitmap && f->get_glyph_bitmap != tio_lv_font_builtin.get_glyph_bitmap);
     assert(f->release_glyph == NULL && f->user_data == NULL && f->subpx_kerning == 0);
     assert(f->line_height == line && f->base_line == base);
     const TFTDsc *d = f->dsc;
@@ -113,8 +129,23 @@ int main(void)
   assert(reset_calls == 1 && alloc_calls == 2);
   assert(memcmp(&node20, &before20, sizeof node20) == 0 && memcmp(&node24, &before24, sizeof node24) == 0);
 
+  /* The bitmap callback: no draw buffer, no stock call and NULL; a buffer, the stock callback with the same arguments. */
+  reset();
+  tft_preload_shim();
+  for (int n = 0; n < 2; n++) {
+    const TFTFont *f = font_of(n ? &node24 : &node20);
+    TFTGlyphBitmap bitmap = (TFTGlyphBitmap)f->get_glyph_bitmap;
+    unsigned char glyph[24], buf[32];
+    bitmap_calls = 0;
+    assert(bitmap(glyph, 'A', NULL) == NULL && bitmap_calls == 0);
+    assert(bitmap(glyph, 0x4e2d, NULL) == NULL && bitmap_calls == 0);
+    assert(bitmap(glyph, 'A', buf) == buf && bitmap_calls == 1);
+    assert(bitmap_glyph == glyph && bitmap_letter == 'A' && bitmap_buf == buf);
+  }
+
   printf("PASS font install: the preloader's reset first, once; 20 and 24 px nodes get Latin -> CJK -> stock from one "
-         "heap block each, with the built-in font's callbacks, only the font word written; a missing node, an empty "
-         "node or a failed allocation leaves that size stock\n");
+         "heap block each, with the built-in font's descriptor callback and the module's bitmap callback, only the font "
+         "word written; a missing node, an empty node or a failed allocation leaves that size stock; the bitmap "
+         "callback returns NULL without calling stock when it gets no draw buffer and otherwise forwards to stock\n");
   return 0;
 }

@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN, is built on stock 1.0.6.11 and is built only for the 1.0.21 full host (1021-full). With exactly one release, a build that names none (no TIO_RELEASE, no --release) is that release. A release lists its packages: the first is a TMG build and is selected at every launch; a second one, labelled STOCK-<base>, is the base's stock package, which the owner can pick in the flash wizard instead. C33 is the only release configuration (a test build, not a published release: the new layout, CarPlay audio and C32's phone fixes, carrying TMG21, font test 1, a private experiment; C32 was superseded before it was installed, and the published release is C31 with TMG20, tag app/c31): it carries TMG21 and stock 1.0.6.11, flashes either from the 1.0.21 full host, and accepts glasses on 1.0.5.12 (TMG11) or 1.0.6.11 for both.",
+  "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN, is built on stock 1.0.6.11 and is built only for the 1.0.21 full host (1021-full). With exactly one release, a build that names none (no TIO_RELEASE, no --release) is that release. A release lists its packages: the first is a TMG build and is selected at every launch; a second one, labelled STOCK-<base>, is the base's stock package, which the owner can pick in the flash wizard instead. C34 is the only release configuration (a test build, not a published release: C33's phone code, the new layout, CarPlay audio and C32's phone fixes, with a hold on the teleprompter list for glasses that still run TMG21, carrying TMG22, font test 1 with its fix; TMG21 restarted the glasses whenever the phone sent a teleprompter list with entries, so C33 is superseded, and the published release is C31 with TMG20, tag app/c31): it carries TMG22 and stock 1.0.6.11, flashes either from the 1.0.21 full host, and accepts glasses on 1.0.5.12 (TMG11) or 1.0.6.11 for both.",
   "releases": {
-    "c33": {
-      "builds": "C33: flashes TMG21 (font test 1, a private experiment: TMG20 with 12 px pixel tables ahead of Roboto on the 20 px default-chain font and the same tables doubled on the 24 px one) or stock 1.0.6.11, picked in the wizard, from the 1.0.21 full host",
+    "c34": {
+      "builds": "C34: flashes TMG22 (TMG21's font test 1 with the fix for its restart loop: the pixel fonts draw nothing when stock asks for a glyph with no buffer, as the teleprompter's list prewarm does) or stock 1.0.6.11, picked in the wizard, from the 1.0.21 full host",
       "hosts": ["1021-full"],
       "stockBase": "1.0.6.11",
       "packages": [
         {
-          "label": "TMG21",
+          "label": "TMG22",
           "zip": {
-            "input": "tmg21/StrixOS-1.0.6.11-TurboIO-TMG21-CANDIDATE-NOT-APPROVED.zip",
-            "bytes": 9707439,
-            "sha256": "bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30"
+            "input": "tmg22/StrixOS-1.0.6.11-TurboIO-TMG22-CANDIDATE-NOT-APPROVED.zip",
+            "bytes": 9707468,
+            "sha256": "60df61ffceab2e8d5a3cd95290515623b50de38f45b0120d3deca9d554eb638c"
           },
           "acceptCurrent": ["1.0.5.12", "1.0.6.11"]
         },

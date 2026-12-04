@@ -26,6 +26,11 @@
 #define TFT_ABI_CMAP_SPARSE_TINY 3u          /* glyph id = glyph_id_start + index in unicode_list (section 6) */
 #define TFT_ABI_GLYPH_OFS_Y 0x7u             /* ofs_y, a signed byte: the glyph descriptor callback (section 4) */
 
+/* The bitmap callback as stock calls it: lv_font_get_glyph_bitmap passes its three arguments through unchanged to the
+   resolved font's callback, and the fmt_txt callback reads the code point from the second and the draw buffer from the
+   third, then returns the buffer (ABI.md; the precache's call with no buffer is decomp si/recovery-tmg21/Q7-crash-path.md). */
+typedef const void *(*TFTGlyphBitmap)(const void *glyph_dsc, uint32_t letter, void *draw_buf);
+
 typedef struct TFTFont TFTFont;
 struct TFTFont {
   void (*get_glyph_dsc)(void);

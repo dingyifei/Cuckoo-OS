@@ -15,12 +15,28 @@
    because stock writes a font's fallback at run time and the module has no .data or .bss; their two fmt_txt callbacks
    are copied from LVGL's built-in font. If the built-in font has no callbacks, or a node, its font or the heap block is
    missing, that size stays stock. Nothing is written to flash, no message is added, and the capability bits stay
-   TMG20's. */
+   TMG20's.
+
+   TMG22 fixes TMG21's boot loop: the bitmap callback is the module's own (tft_glyph_bitmap below), which draws nothing
+   when a caller passes no draw buffer. */
 #include <stdint.h>
 #include <string.h>
 #include "font_abi.h"
 #include "font_test.h"
 #include "font_tables.inc"
+
+/* The pair's bitmap callback. Stock warms FreeType's glyph cache by asking for glyph bitmaps with no draw buffer: the
+   teleprompter's file-list precache does it with the 20 px and 24 px default fonts, which are these, each time the phone
+   sends a list with entries in it. FreeType's callback never reads the buffer. The fmt_txt callback writes the glyph into
+   it: with no buffer it reads the word at byte 16 of memory and writes the pixels where that word points, which is what
+   restarted TMG21 on every connect. A pixel table has no cache to warm, so with no buffer this returns NULL, which the
+   callers take as nothing drawn and nothing to release. With a buffer it is the built-in font's fmt_txt callback, read
+   at each call because the module has no .data. */
+static const void *tft_glyph_bitmap(const void *glyph, uint32_t letter, void *draw_buf)
+{
+  if (!draw_buf) return NULL;
+  return ((TFTGlyphBitmap)tio_lv_font_builtin.get_glyph_bitmap)(glyph, letter, draw_buf);
+}
 
 static void install(int size, const TFTFont *latin, const TFTFont *cjk)
 {
@@ -35,7 +51,7 @@ static void install(int size, const TFTFont *latin, const TFTFont *cjk)
   memcpy(&pair[1], cjk, sizeof(TFTFont));
   for (int i = 0; i < 2; i++) {
     pair[i].get_glyph_dsc = tio_lv_font_builtin.get_glyph_dsc;
-    pair[i].get_glyph_bitmap = tio_lv_font_builtin.get_glyph_bitmap;
+    pair[i].get_glyph_bitmap = (void (*)(void))tft_glyph_bitmap;
   }
   pair[1].fallback = stock;
   pair[0].fallback = &pair[1];

@@ -19,8 +19,9 @@ refuses a ZIP whose own package shape or cores (AP, APC1, BTH) are not on its st
 ZIP listed under a phone base is refused even when no name, label or tree record marks it. An older emulator-only
 ZIP that is a valid build on a base that has since become a phone release base (the TMG12 candidates 1 to 3 on
 1.0.6.11) is refused by its pinned SHA-256 (SUPERSEDED_ZIPS), in every mode, before the ZIP is read. So are the first
-TMG17 ZIP, a valid 1.0.6.11 phone build made before the fix in tmg17(2), and the first TMG18 ZIP, made before
-the review fixes in tmg18(3).
+TMG17 ZIP, a valid 1.0.6.11 phone build made before the fix in tmg17(2), the first TMG18 ZIP, made before
+the review fixes in tmg18(3), and TMG21, which restarts the glasses whenever the phone sends a teleprompter list with
+entries (fixed in TMG22).
 
 Output (--write DIR / --check DIR):
   FirmwarePins.h          one block per release, chosen at compile time by TIO_RELEASE_<NAME>. With no define, the
@@ -73,6 +74,7 @@ SUPERSEDED_ZIPS = {
     '007f1dd77b5b93eba3451e4df2ca6ba18264cee1444d9b97b40355b60f103325': 'TMG12 emulator-only candidate 3',
     'dbe8cfbb7e8733ffea62f144211bd3a0ac0716f61d6f94c7c31414760d1b7b87': 'the first TMG17 ZIP, built before the fix in tmg17(2)',
     'ba0c69eb5267338f32cd28cd863bbb3cf748e9f537e88acff8a9fe4ffa446894': 'the first TMG18 ZIP, built before the review fixes in tmg18(3)',
+    'bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30': 'TMG21, which restarts the glasses whenever the phone sends a teleprompter list with entries (fixed in TMG22)',
 }
 
 
