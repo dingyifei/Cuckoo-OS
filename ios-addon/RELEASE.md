@@ -116,7 +116,7 @@ Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, 
 
 ## Test build: C34 + TMG22 (C33 with the teleprompter fix)
 
-**Not a release.** C34 is the phone build that replaces C33. It carries TMG22, which is TMG21 with two fixes, and stock 1.0.6.11. There are no `app/c34` or `fw/tmg22` tags. The current release stays C31 + TMG20, and it is the way back. **The C34 IPAs are not built yet**; the table below gets their hashes when they are.
+**Not a release.** C34 is the phone build that replaces C33. It carries TMG22, which is TMG21 with two fixes, and stock 1.0.6.11. There are no `app/c34` or `fw/tmg22` tags. The current release stays C31 + TMG20, and it is the way back. The C34 IPAs are in the table below; install the wire-log one.
 
 **Why C33 is replaced.** On 2026-12-03 the owner flashed TMG21 from C33. While the phone was connected, the glasses restarted about every 24 s. With both teleprompter documents deleted on the phone, TMG21 stayed up (owner, on the device). The cause:
 - When the glasses connect, they ask the phone for the teleprompter document list (business 20), and the stock app answers with the list. The phone also pushes changes while connected: a new, imported, edited, opened or pinned document, or a deletion. After every list message the glasses rebuild their list, and when it has at least one entry they warm a glyph cache for it: a 16 ms timer walks each document's title in the 24 px font and its date and preview in the 20 px font, asking for every glyph's bitmap **with no draw buffer**. An empty list starts no timer, which is why deleting every document kept TMG21 up.
@@ -149,12 +149,15 @@ C34 is C33 with:
 | TMG22 `nuttx_ap.bin` | 8,521,288 bytes, SHA-256 `3bb6e68dab4a86a45dd9f585c6f89ab4c8a600bdeff38da897b9561ecdb8f1fd` (TMG21 + 128), 1,078,712 below the 9,600,000-byte limit |
 | TMG22 build identity (status `build`) | `97776628c1579f0c3e45051caa2b1fdd04bd901a2d0a70fd93421d3e5e8362a8`, 32 bytes at AP offset 0x7b9946 |
 | TMG21 build identity (held by C34) | `513d497d0f9f17279d869197ca9047943193af7afa2a3681b4e6c253b2dc0038` |
-| C34 IPAs | not built |
+| C34 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,297,597 bytes, SHA-256 `3850efa812063a4b07c641af367f2b9c04b47f7c201bb7b12b464c536ca799e1` |
+| C34 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,243,889 bytes, SHA-256 `f718613bd427cc81fa63f1dca608e8f5827d9cf2524871d1f0ccc35318430df3` |
+| Build commit | `3774e98` (both IPAs) |
 
 Its pins are the `c34` entry of [releases.json](releases.json) and [firmware-pins-c34.json](firmware-pins-c34.json). `phone_pins.py` refuses the TMG21 ZIP (`bdcdd08a…`) and the first TMG22 ZIP (`60df61ff…`).
 
 ### What was checked (C34 + TMG22)
 
+- The release-level gate passed on `3774e98`, the commit both IPAs are built from (2,510.6 s, every stage, no cache, previews included, the firmware ZIP reproduced byte for byte). Both IPAs carry the TMG22 ZIP `f83c642b…` and stock `5821506f…`, and their addon names release c34 with TMG22 (read from each IPA after packaging). The commit that records the IPAs changes only this file.
 - **The cause, in the emulator** (decomp `emu/font-test-1/`, the same harness as C33's emulator step). A two-item teleprompter list shaped like the one in the owner's wire log (the same fields, totals and timestamps; the log's titles and previews are scrubbed, so they were refilled with text of about the same length, CJK in some runs and ASCII in others), injected after `sync_time`. TMG21 faults on the prewarm's first tick, with ASCII titles and with CJK titles, from the menu, from Recorder and from home: `PANIC!!! Memory Management Fault`, CFSR 0x82, MMFAR 0x10, in the UI task at the fmt_txt callback (PC 0x105745ee, r2 = 0), then the board reset sequence. TMG21 with the same session but no list does not fault, and TMG20 with the list does not fault. The four weather and clock frames of the same session, injected alone, fault on neither.
 - **The MPU rule** was read twice, independently: the boot MPU table at 0x101968a8 has two byte-identical regions over 0x0–0x1FFFF (RW, execute-never), nothing at run time changes either, and under the Armv8-M MPU an access that two regions match is a MemManage fault. So the read at 0x10 faults before anything is written.
 - **TMG22's fix.** The font module's host test runs the new callback against stubbed stock: with no buffer it returns NULL and calls nothing, for Latin and CJK and for both sizes; with a buffer it calls the built-in fmt_txt callback with the same three arguments and returns its result. The bytes in the built AP (0x10948392) are `cbz r2` → return 0, else the built-in font's callback read at call time.
@@ -187,7 +190,7 @@ Two TMG22 APs ran against TMG20's in the same harness (decomp `emu/font-test-1/`
 
 ### Device check (C34): for the owner
 
-Not run yet. Install the C34 wire-log IPA (table above, once built) over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout. If the glasses restart, hang or show a blank teleprompter page at any step, stop, take the way back and send the wire log.
+Not run yet. Install the C34 wire-log IPA (table above, `3850efa8…`) over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout. If the glasses restart, hang or show a blank teleprompter page at any step, stop, take the way back and send the wire log.
 
 **A. The teleprompter with documents (first, before anything else).** Keep at least two documents in the RayNeo app's teleprompter, one of them in Chinese if you have one.
 
