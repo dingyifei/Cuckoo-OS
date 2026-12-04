@@ -48,21 +48,30 @@ static BOOL Integer(id v,NSInteger *out){
     *out=(NSInteger)d;return YES;
 }
 
-NSNumber *TIOListHoldChunkOf(id method,id arguments){
-    if(![method isKindOfClass:NSString.class]||![method isEqualToString:@"rayneonet_sendMessage"])return nil;
-    if(![arguments isKindOfClass:NSDictionary.class])return nil;
-    NSInteger business=0;if(!Integer(((NSDictionary *)arguments)[@"businessId"],&business)||business!=20)return nil;
-    NSData *bytes=PayloadBytes(((NSDictionary *)arguments)[@"payload"]);if(!bytes)return nil;
-    uint64_t type=0;NSData *json=nil;if(!Fields(bytes,&type,&json)||type!=1||!json.length)return nil;
+BOOL TIOListHoldParse(id method,id arguments,TIOListHoldMessage *message){
+    if(![method isKindOfClass:NSString.class]||![method isEqualToString:@"rayneonet_sendMessage"])return NO;
+    if(![arguments isKindOfClass:NSDictionary.class])return NO;
+    NSInteger business=0;if(!Integer(((NSDictionary *)arguments)[@"businessId"],&business)||business!=20)return NO;
+    NSData *bytes=PayloadBytes(((NSDictionary *)arguments)[@"payload"]);if(!bytes)return NO;
+    uint64_t type=0;NSData *json=nil;if(!Fields(bytes,&type,&json)||type!=1||!json.length)return NO;
     id body=nil;
-    @try{body=[NSJSONSerialization JSONObjectWithData:json options:0 error:nil];}@catch(__unused NSException *e){return nil;}
-    if(![body isKindOfClass:NSDictionary.class])return nil;
-    NSInteger action=0;if(!Integer(((NSDictionary *)body)[@"action"],&action)||action!=2)return nil;
+    @try{body=[NSJSONSerialization JSONObjectWithData:json options:0 error:nil];}@catch(__unused NSException *e){return NO;}
+    if(![body isKindOfClass:NSDictionary.class])return NO;
+    NSInteger action=0;if(!Integer(((NSDictionary *)body)[@"action"],&action)||action!=2)return NO;
+    TIOListHoldMessage m={NO,0,1};
     id items=((NSDictionary *)body)[@"items"];
-    if(![items isKindOfClass:NSArray.class]||![(NSArray *)items count])return nil;
+    m.entries=[items isKindOfClass:NSArray.class]&&[(NSArray *)items count]>0;
+    NSInteger listType=0;if(Integer(((NSDictionary *)body)[@"type"],&listType))m.type=listType;
     id info=((NSDictionary *)body)[@"chunkinfo"];NSInteger chunk=0;
-    if([info isKindOfClass:NSDictionary.class]&&Integer(((NSDictionary *)info)[@"chunkid"],&chunk)&&chunk>0)return @(chunk);
-    return @1;
+    if([info isKindOfClass:NSDictionary.class]&&Integer(((NSDictionary *)info)[@"chunkid"],&chunk)&&chunk>0)m.chunk=chunk;
+    *message=m;return YES;
+}
+
+TIOListHoldStep TIOListHoldStepFor(TIOListHoldMessage m,NSUInteger kept){
+    BOOL replaces=m.type==TIOListHoldFullSync&&m.chunk<=1;
+    if(replaces)return m.entries?TIOListHoldRestart:(kept?TIOListHoldClearPass:TIOListHoldPass);
+    if(kept)return TIOListHoldKeep;
+    return m.entries&&m.type!=TIOListHoldDelete?TIOListHoldKeep:TIOListHoldPass;
 }
 
 TIOListHoldVerdict TIOListHoldVerdictForBuild(NSString *build){

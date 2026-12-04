@@ -16,8 +16,8 @@ static NSString *Peer;                       // the glasses this verdict and the
 static TIOListHoldVerdict Verdict;
 static double Since;                         // when this verdict's connection began: older status samples do not count
 static NSUInteger Epoch;                     // bumped on every reset; stale timers see it and stop
-static NSMutableArray<NSDictionary *> *Kept; // {chunk, call, forward}: the newest list's chunks, in arrival order
-static const NSUInteger KeepAtMost=64;      // chunks; a longer list keeps its first 64
+static NSMutableArray<NSDictionary *> *Kept; // {chunk, call, forward}: the list messages since the newest full sync, in order
+static const NSUInteger KeepAtMost=64;      // calls; past that, later ones are held without being kept
 static NSUInteger Held,Released,Passed;
 static BOOL Started,HeldHere;                // HeldHere: something was held on this connection
 
@@ -111,22 +111,32 @@ BOOL TIOListHoldIntercept(id call,id reply,void (^forward)(id call)){
     if(!Started)return NO;
     id method=nil,args=nil;
     @try{method=[call valueForKey:@"method"];args=[call valueForKey:@"arguments"];}@catch(__unused NSException *e){return NO;}
-    NSNumber *chunk=TIOListHoldChunkOf(method,args);
-    if(!chunk)return NO;
+    TIOListHoldMessage m;if(!TIOListHoldParse(method,args,&m))return NO;
+    NSNumber *chunk=@(m.chunk),*type=@(m.type);
     if(!NSThread.isMainThread){
-        // The channel hook already runs on the main queue; anything else is held without being kept.
+        // The channel hook already runs on the main queue. Anything else that could fill the glasses' list is held
+        // without being kept; the rest passes.
+        if(TIOListHoldStepFor(m,0)==TIOListHoldPass)return NO;
         Held++;if(reply)((void(^)(id))reply)(@{@"success":@YES});return YES;
     }
     PeerChanged();
-    if(Verdict==TIOListHoldSafe&&[Device(call) isEqual:Peer]){Passed++;return NO;}
+    BOOL ours=Peer.length&&[Device(call) isEqual:Peer];
+    if(Verdict==TIOListHoldSafe&&ours){Passed++;return NO;}
+    // Calls for other glasses are never kept: the step is taken as if nothing were kept.
+    TIOListHoldStep step=TIOListHoldStepFor(m,ours?Kept.count:0);
+    if(step==TIOListHoldPass||step==TIOListHoldClearPass){
+        if(step==TIOListHoldClearPass){Note(@"drop",@{@"kept":@(Kept.count),@"why":@"empty list"});[Kept removeAllObjects];}
+        Passed++;Note(@"pass",@{@"chunk":chunk,@"type":type,@"entries":@(m.entries)});
+        return NO;
+    }
     Held++;HeldHere=YES;
-    BOOL keep=Peer.length&&[Device(call) isEqual:Peer]&&forward;
+    BOOL keep=ours&&forward;
     if(keep){
-        // Chunk 1 starts a new list: the chunks of an older one are not sent.
-        if(chunk.integerValue<=1)[Kept removeAllObjects];
+        // Chunk 1 of a full sync replaces the list: the calls kept before it are not sent.
+        if(step==TIOListHoldRestart)[Kept removeAllObjects];
         if(Kept.count<KeepAtMost)[Kept addObject:@{@"chunk":chunk,@"call":call,@"forward":[forward copy]}];else keep=NO;
     }
-    Note(@"hold",@{@"chunk":chunk,@"kept":@(keep)});
+    Note(@"hold",@{@"chunk":chunk,@"type":type,@"kept":@(keep)});
     if(reply)((void(^)(id))reply)(@{@"success":@YES});
     return YES;
 }

@@ -53,6 +53,25 @@ static NSDictionary *Args(id business, id payload) {
 @implementation FakeTyped
 @end
 
+// The chunk number of a call that is held when nothing is kept, else nil (the hold's first decision on a connection).
+static NSNumber *TIOListHoldChunkOf(id method, id arguments) {
+    TIOListHoldMessage m;
+    if (!TIOListHoldParse(method, arguments, &m)) return nil;
+    return TIOListHoldStepFor(m, 0) == TIOListHoldPass ? nil : @(m.chunk);
+}
+static TIOListHoldMessage Parsed(NSString *json) {
+    TIOListHoldMessage m = {NO, -1, -1};
+    assert(TIOListHoldParse(@"rayneonet_sendMessage", Args(@20, Packet(json)), &m));
+    return m;
+}
+static NSString *Update(int type, NSString *chunkinfo, NSString *items) {
+    NSMutableString *j = [NSMutableString stringWithFormat:@"{\"action\": 2, \"type\": %d, \"total\": 2", type];
+    if (chunkinfo) [j appendFormat:@", \"chunkinfo\": %@", chunkinfo];
+    if (items) [j appendFormat:@", \"items\": %@", items];
+    [j appendString:@"}"];
+    return j;
+}
+
 static void Held(void) {
     NSData *real = Packet(List(Chunk(@1), TwoItems()));
     assert(real.length > 500);
@@ -128,6 +147,80 @@ static void Malformed(void) {
     assert(!TIOListHoldChunkOf(@"rayneonet_sendMessage", Args(@20, [NSData dataWithBytes:endless length:sizeof endless])));
 }
 
+// Every list type the glasses rebuild after (1 full sync, 2 pin, 3 add, 4 delete, 5 content update): with nothing
+// kept, any message with entries is held except a delete, which cannot fill the glasses' empty list; an untitled
+// document is held too (the glasses then warm the did and the date).
+static void Types(void) {
+    for (int type = 1; type <= 5; type++) {
+        TIOListHoldMessage m = Parsed(Update(type, Chunk(@1), TwoItems()));
+        assert(m.entries && m.type == type && m.chunk == 1);
+        TIOListHoldStep step = TIOListHoldStepFor(m, 0);
+        if (type == 1) assert(step == TIOListHoldRestart);
+        else if (type == 4) assert(step == TIOListHoldPass);
+        else assert(step == TIOListHoldKeep);
+        // The phone's incremental pushes carry chunkinfo too, or none: the step is the same.
+        assert(TIOListHoldStepFor(Parsed(Update(type, nil, TwoItems())), 0) == step);
+        // With no entries nothing can fill the list: it passes.
+        for (NSString *items in @[@"[]", @"null", @"{}"]) {
+            TIOListHoldMessage e = Parsed(Update(type, Chunk(@1), items));
+            assert(!e.entries && TIOListHoldStepFor(e, 0) == TIOListHoldPass);
+        }
+        assert(TIOListHoldStepFor(Parsed(Update(type, Chunk(@1), nil)), 0) == TIOListHoldPass);
+    }
+    NSString *untitled = [NSString stringWithFormat:@"[%@]", Item(@"", @"")];
+    assert(TIOListHoldStepFor(Parsed(Update(3, Chunk(@1), untitled)), 0) == TIOListHoldKeep);
+    assert(TIOListHoldStepFor(Parsed(Update(1, Chunk(@1), untitled)), 0) == TIOListHoldRestart);
+    // A missing or unusable type is not a full sync and not a delete: held, appended.
+    for (NSString *t in @[@"null", @"\"1\"", @"1.5", @"true"]) {
+        NSString *j = [NSString stringWithFormat:@"{\"action\": 2, \"type\": %@, \"items\": %@}", t, TwoItems()];
+        TIOListHoldMessage m = Parsed(j);
+        assert(m.type == 0 && TIOListHoldStepFor(m, 0) == TIOListHoldKeep && TIOListHoldStepFor(m, 3) == TIOListHoldKeep);
+    }
+}
+
+// With calls kept, every list message is kept after them in order, except chunk 1 of a full sync, which replaces them.
+static void Steps(void) {
+    for (int type = 2; type <= 5; type++) {
+        assert(TIOListHoldStepFor(Parsed(Update(type, Chunk(@1), TwoItems())), 1) == TIOListHoldKeep);
+        assert(TIOListHoldStepFor(Parsed(Update(type, Chunk(@1), @"[]")), 1) == TIOListHoldKeep);
+    }
+    assert(TIOListHoldStepFor(Parsed(Update(1, Chunk(@1), TwoItems())), 5) == TIOListHoldRestart);
+    assert(TIOListHoldStepFor(Parsed(Update(1, Chunk(@1), @"[]")), 5) == TIOListHoldClearPass);
+    assert(TIOListHoldStepFor(Parsed(Update(1, Chunk(@1), @"[]")), 0) == TIOListHoldPass);
+    assert(TIOListHoldStepFor(Parsed(Update(1, Chunk(@2), TwoItems())), 1) == TIOListHoldKeep);
+    assert(TIOListHoldStepFor(Parsed(Update(1, Chunk(@2), @"[]")), 1) == TIOListHoldKeep);
+    assert(TIOListHoldStepFor(Parsed(Update(1, Chunk(@2), @"[]")), 0) == TIOListHoldPass);
+
+    // A session, applied the way ListHold.m applies the steps: what is sent now, and what is kept for the release.
+    NSArray *session = @[
+        @[@"sync",  Update(1, Chunk(@1), TwoItems())],  // the reply to the glasses' request: kept
+        @[@"add",   Update(3, Chunk(@1), TwoItems())],  // a new document: after it
+        @[@"pin",   Update(2, Chunk(@1), TwoItems())],
+        @[@"del",   Update(4, Chunk(@1), TwoItems())],  // a delete with documents kept: after them, in order
+        @[@"edit",  Update(5, Chunk(@1), TwoItems())],
+        @[@"sync2", Update(1, Chunk(@1), TwoItems())],  // a new full sync: replaces all of the above
+        @[@"add2",  Update(3, nil, TwoItems())],
+        @[@"empty", Update(1, Chunk(@1), @"[]")],       // every document deleted: the kept calls go, the empty list is sent
+        @[@"del2",  Update(4, Chunk(@1), TwoItems())],  // nothing kept: the glasses' list is empty, a delete passes
+        @[@"add3",  Update(3, Chunk(@1), TwoItems())],  // and a new document is held again
+    ];
+    NSMutableArray *kept = [NSMutableArray array], *sent = [NSMutableArray array];
+    NSArray *keptAfter[10] = {
+        @[@"sync"], @[@"sync", @"add"], @[@"sync", @"add", @"pin"], @[@"sync", @"add", @"pin", @"del"],
+        @[@"sync", @"add", @"pin", @"del", @"edit"], @[@"sync2"], @[@"sync2", @"add2"], @[], @[], @[@"add3"]};
+    for (NSUInteger i = 0; i < session.count; i++) {
+        NSString *name = session[i][0];
+        switch (TIOListHoldStepFor(Parsed(session[i][1]), kept.count)) {
+            case TIOListHoldPass: [sent addObject:name]; break;
+            case TIOListHoldClearPass: [kept removeAllObjects]; [sent addObject:name]; break;
+            case TIOListHoldRestart: [kept removeAllObjects]; [kept addObject:name]; break;
+            case TIOListHoldKeep: [kept addObject:name]; break;
+        }
+        assert([kept isEqual:keptAfter[i]]);
+    }
+    assert([sent isEqual:(@[@"empty", @"del2"])]);
+}
+
 static void Verdicts(void) {
     NSString *tmg21 = @"513d497d0f9f17279d869197ca9047943193af7afa2a3681b4e6c253b2dc0038";
     assert([TIOListHoldTMG21Build isEqual:tmg21]);
@@ -145,7 +238,7 @@ static void Verdicts(void) {
 }
 
 int main(void) {
-    @autoreleasepool {Held(); Passed(); Malformed(); Verdicts();}
-    puts("PASS list hold: business-20 teleprompter list replies with entries are held with their chunk number and nothing else; empty lists, other business-20 sends, weather and malformed payloads pass; malformed identities are refused");
+    @autoreleasepool {Held(); Passed(); Malformed(); Types(); Steps(); Verdicts();}
+    puts("PASS list hold: business-20 teleprompter list messages that could fill the glasses' list are held and kept in order (every list type, untitled documents too), a full sync replaces what is kept, an empty one and a delete with nothing kept pass; other business-20 sends, weather and malformed payloads pass; malformed identities are refused");
     return 0;
 }
