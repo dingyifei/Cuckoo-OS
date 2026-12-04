@@ -251,6 +251,9 @@ int main(void) { @autoreleasepool {
         "[2.002] [7] [ap] 00000000 00000000 00000000 00000000\n"
         "[2.002] [7] [ap] reset mode:1\n"
         "[2.003] [7] [ap] sched_dumpstack: backtrace|7: 0x10000003 0x10000005\n"
+        "[2.003] [7] [ap] sched_dumpstack: backtrace|7: 0x10000007\n"
+        "[2.003] [7] [ap] sched_dumpstack: backtrace| 0: 0x00000011 0x00000013\n"
+        "[2.003] [7] [ap] sched_dumpstack: backtrace|12: 0x00000015\n"
         "[2.004] [7] [ap] board_reset: done\n";
     NSData *record = RecordFrame(Bytes(panic));
     NSData *noise = [NSMutableData dataWithLength:4000];
@@ -260,10 +263,11 @@ int main(void) { @autoreleasepool {
     assert([r[@"name"] isEqual:@"rn_crash_2026.12.03_21.14.05.123.lz4"] && [r[@"time"] isEqual:@"2026-12-03 21:14:05"]);
     assert([r[@"text"] isEqual:panic] && [r[@"textBytes"] isEqual:@(Bytes(panic).length)]);
     NSArray *fault = r[@"faultLines"];
-    assert(fault.count == 8);
+    assert(fault.count == 9);   // the faulting task's two backtrace lines; the other tasks' stacks are left out
     assert([fault[0] hasSuffix:@"PANIC!!! Memory Management Fault:"] && [fault[1] containsString:@"CFSR: 00000082 MMFAR: 00000010"]);
     assert([fault[2] hasSuffix:@"Data access violation"] && [fault[3] containsString:@"Assertion failed"]);
-    assert([fault[5] containsString:@"PC: 10000002"] && [fault[6] hasSuffix:@"reset mode:1"] && [fault[7] containsString:@"backtrace"]);
+    assert([fault[5] containsString:@"PC: 10000002"] && [fault[6] hasSuffix:@"reset mode:1"] && [fault[7] hasSuffix:@"backtrace|7: 0x10000003 0x10000005"]);
+    assert([fault[8] hasSuffix:@"backtrace|7: 0x10000007"]);
     for (NSString *l in fault) assert(![l containsString:@"boot: ready"] && ![l containsString:@"board_reset"]);
 
     // The lz4 tool's linked frame as the record; crashlog.lz4 carries no time.

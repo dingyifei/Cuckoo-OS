@@ -271,7 +271,17 @@ NSArray<NSString *> *TIOCrashFaultLines(NSString *text, NSUInteger maxLines) {
     // The fault and its reason, the registers, the assert, the reset mode and the backtrace.
     dispatch_once(&once, ^{ needles = @[@"PANIC", @"Fault", @"CFSR", @"MMFAR", @"BFAR", @"HFSR", @"violation", @"Assert", @"assert", @"up_dump_register", @"reset mode", @"backtrace"]; });
     NSMutableArray *hits = [NSMutableArray new];
+    __block NSString *faultTask = nil;
     [text enumerateLinesUsingBlock:^(NSString *line, BOOL *stop) {
+        // The panic dumps the faulting task's stack first, then every other task's: only the first task's lines here.
+        NSRange bt = [line rangeOfString:@"backtrace|"];
+        if (bt.location != NSNotFound) {
+            NSString *rest = [line substringFromIndex:NSMaxRange(bt)];
+            NSRange colon = [rest rangeOfString:@":"];
+            NSString *task = [(colon.location == NSNotFound ? rest : [rest substringToIndex:colon.location]) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if (!faultTask) faultTask = task;
+            else if (![task isEqual:faultTask]) return;
+        }
         for (NSString *k in needles) {
             if ([line rangeOfString:k].location == NSNotFound) continue;
             NSString *t = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];

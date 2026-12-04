@@ -28,8 +28,9 @@ FOUNDATION_EXPORT BOOL TIOCrashRecordIsMemberName(NSString *name);
 // the name carries no time (crashlog.lz4) or the time is not in that form.
 FOUNDATION_EXPORT NSString *_Nullable TIOCrashRecordTime(NSString *memberName);
 
-// The lines worth reading first: the fault, its registers, the assert, the reset mode and the backtrace, in the order
-// they appear, at most maxLines, each cut to 300 characters.
+// The lines worth reading first: the fault, its registers, the assert, the reset mode and the faulting task's backtrace
+// (the first task the panic dumps; the other tasks' stacks stay in the full text), in the order they appear, at most
+// maxLines, each cut to 300 characters.
 FOUNDATION_EXPORT NSArray<NSString *> *TIOCrashFaultLines(NSString *text, NSUInteger maxLines);
 
 // Panic text bytes to a string: UTF-8, else Latin-1; NUL and other control characters except tab and newline removed.
