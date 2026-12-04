@@ -4,9 +4,134 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
 
-## Current release: C31 + TMG20
+## Current release: C34 + TMG22
 
-The owner tested the pair on the glasses on the night of 2026-12-02 and accepted it on 2026-12-03 ("we can call it working at this state"). The tags are `app/c31` and `fw/tmg20`. C31 is the next phone release after C28: C29 and C30 were never released (below). The previous release, C28 + TMG19, is the way back.
+The owner installed C34 and flashed TMG22 from it on 2026-12-04, reported that C34 works and that the teleprompter works after the flash, and released the pair the same day. The tags are `app/c34` and `fw/tmg22`, both on the build commit `3774e98`. The released phone build is the wire-log IPA in the table. C34 is the next phone release after C31: C32 and C33 were never released, and TMG21 and the first TMG22 ZIP are superseded (below); none of them is tagged. The previous release, C31 + TMG20, is the way back.
+
+Against C31 + TMG20, the release brings:
+- **The phone's new layout:** Home, Glasses and Settings in place of the single Turbo list, with Developer as the last row of Settings; confirms are sheets whose button names the action. Also **CarPlay audio** (Settings › Voice › Pause music) and C32's two phone fixes. All three are described in [C33's section](#superseded-test-build-c33--tmg21-restarts-the-glasses-when-the-teleprompter-has-documents).
+- **12 px pixel text on the glasses** (font test 1, Fusion Pixel Font, OFL 1.1): labels, menus, list cards, the dashboard and toasts draw from 12 px pixel tables, and 24 px titles from the same tables at 2×. The teleprompter's document body, 18 px text, and the Chinese error-page and focus-mode texts stay in stock fonts. What uses the tables is in [TMG21 (font test 1)](#tmg21-font-test-1) and in TMG22's limits below.
+- **The teleprompter list hold** (below), the phone's safety net for glasses still on TMG21.
+
+TMG22 changes no charge code: the charge limit and its two known limits, the battery readout, the measurement hold and the PIN lock are TMG20's.
+
+**Why C33 is replaced.** On 2026-12-03 the owner flashed TMG21 from C33. While the phone was connected, the glasses restarted about every 24 s. With both teleprompter documents deleted on the phone, TMG21 stayed up (owner, on the device). The cause:
+- When the glasses connect, they ask the phone for the teleprompter document list (business 20), and the stock app answers with the list. The phone also pushes changes while connected: a new, imported, edited, opened or pinned document, or a deletion. After every list message the glasses rebuild their list, and when it has at least one entry they warm a glyph cache for it: a 16 ms timer walks each document's title in the 24 px font and its date and preview in the 20 px font, asking for every glyph's bitmap **with no draw buffer**. An empty list starts no timer, which is why deleting every document kept TMG21 up.
+- Stock's 20 px and 24 px fonts are FreeType fonts, and FreeType's bitmap callback never touches the buffer. TMG21 put its pixel tables ahead of them with LVGL's stock fmt_txt bitmap callback. That callback's first use of the buffer is a read of its pixel pointer at address 0x10.
+- The glasses' MPU covers 0x0–0x1FFFF with two identical regions, and an access that matches two regions is a fault. So the read stops at once with a MemManage fault (MMFAR 0x10) in the UI task: a panic dump, then a restart about 5 s later. Nothing is written.
+- The answer to the phone went out before the fault, so the phone saw a normal reply, and the cycle repeated on every reconnect.
+
+**The first TMG22 ZIP was replaced before any install.** It had the fix for the restart, but in the emulator its teleprompter document body drew accented Latin letters, ° and CJK as 12 px pixel glyphs inside full-size text. The body's main font is stock's Chinese punctuation wrapper. It draws six marks (· ‘ ’ “ ” …) itself and sends every other character to the default font it saw when stock made it, and stock makes it on first use, after the pixel tables are in. That ZIP (`60df61ff…`) never left the build machine; `phone_pins.py` refuses it.
+
+C34 is C33 with:
+- **TMG22 in place of TMG21** as the wizard's default package. TMG22 gives the pixel tables their own bitmap callback: with no buffer it returns no bitmap, which every caller takes as "nothing drawn"; with a buffer it calls LVGL's fmt_txt callback, as TMG21 did. It also keeps every other stock font from falling back into the tables. At boot, before it installs them, it asks stock for the 20 px and 24 px punctuation wrappers, so they keep stock Roboto, as on TMG20. And when a dashboard board label asks for its bold font, a bold font that took the tables as its fallback gets the stock fallback back. The tables now serve only the 20 px and 24 px default font itself, which the labels use.
+- **The teleprompter list hold**, a safety net for glasses still on TMG21 (`ListHold.h`, `ListHoldRules.h`). On each connection the phone reads the glasses' build identity (the same diagnostics read the lock and the charge limit use). Until it has read an identity that is not TMG21's, every teleprompter list message that could give the glasses a list with entries (the full sync that answers their request, and the add, pin and content pushes) is answered "sent" to the stock app but kept on the phone, in order. Once the identity reads as anything else, the kept messages go to the glasses in the order they came, and later ones pass. A new full sync replaces what is kept. An empty full sync, and a deletion while nothing is kept, are sent at once: they leave the glasses' list empty. With TMG21 on the glasses the messages stay kept for the whole connection, and the status line on Home's card says that teleprompter documents are not sent and the glasses firmware needs an update. Nothing else is held: weather, clock, notifications and every other message pass as before.
+- Everything else is C33's, unchanged: the new layout, CarPlay audio and C32's two phone fixes ([C33's section](#superseded-test-build-c33--tmg21-restarts-the-glasses-when-the-teleprompter-has-documents)).
+
+**The hold's limits.**
+- Glasses that never give a build identity (stock firmware, or a Turbo build without the diagnostics read) never get a teleprompter list with entries from C34: on those glasses the teleprompter shows no documents. C34 is for glasses on TMG22; with stock glasses, use C31.
+- The identity is read only while the app is in the foreground and no flash is running. List messages sent while the verdict is unknown wait, at most 64 of them since the newest full sync. When the link drops or other glasses connect, kept messages are dropped, and the stock app sends a full list again when the glasses next ask (every connect).
+- The stock app is told every held reply was sent. If the Dart side treats a held list as delivered and waits for something the glasses never answer, the teleprompter page on the phone may look stuck while the verdict is unknown. Not reported; the owner's report does not describe the phone's teleprompter page.
+- No timeout releases a held list: a list reaches the glasses only after a Safe verdict.
+
+**TMG22's limits.** The owner decided (2026-12-04) that the reading text below stays on the tables in TMG22, and that the Chinese error-page and focus-mode texts go back to stock fonts, as on TMG20.
+- Reading text that asks for the default font directly, as labels do, still uses the tables, as on TMG21: captions and translation, assistant text, notification card bodies, the conversation-assist question and to-do items. A long notification's 12 px text can run past the card's bottom edge and under the close pill (emulator replay), where TMG20 cuts it off with "…". A character the tables lack (Cyrillic, kana, Hangul, rare hanzi, ł ő č) draws at full size inside a 12 px line there.
+- On failure paths only (a light or bold font that cannot be made, or Iosevka missing), stock still falls back into the tables.
+- A bold font first made for a dashboard numeral, before any board label asks for it, falls back into the tables until a board label asks.
+
+| | |
+|---|---|
+| Phone build | C34: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
+| Packages | TMG22 ZIP `StrixOS-1.0.6.11-TurboIO-TMG22-CANDIDATE-NOT-APPROVED.zip`, 9,707,584 bytes, SHA-256 `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` (selected at every launch), and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
+| TMG22 `nuttx_ap.bin` | 8,521,288 bytes, SHA-256 `3bb6e68dab4a86a45dd9f585c6f89ab4c8a600bdeff38da897b9561ecdb8f1fd` (TMG21 + 128), 1,078,712 below the 9,600,000-byte limit |
+| TMG22 `nuttx_bth.bin` | SHA-256 `8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd`, the same file as in TMG17 to TMG20 |
+| Each package | 17 files: 16 payloads and `OtaFileInfo.json`. Against TMG20 only `nuttx_ap.bin` and `OtaFileInfo.json` differ. |
+| TMG22 build identity (status `build`) | `97776628c1579f0c3e45051caa2b1fdd04bd901a2d0a70fd93421d3e5e8362a8`, 32 bytes at AP offset 0x7b9946 |
+| Toolchain | LLVM/LLD 23.1.6 |
+| TMG21 build identity (held by C34) | `513d497d0f9f17279d869197ca9047943193af7afa2a3681b4e6c253b2dc0038` |
+| C34 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,297,597 bytes, SHA-256 `3850efa812063a4b07c641af367f2b9c04b47f7c201bb7b12b464c536ca799e1` |
+| C34 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,243,889 bytes, SHA-256 `f718613bd427cc81fa63f1dca608e8f5827d9cf2524871d1f0ccc35318430df3` |
+| Build commit | `3774e98` (both IPAs, and the tags `app/c34` and `fw/tmg22`); the tree's firmware build at it equals the pinned ZIP byte for byte |
+
+Its pins are the `c34` entry of [releases.json](releases.json) and [firmware-pins-c34.json](firmware-pins-c34.json), at the tag `app/c34`. The firmware release label is in [firmware/RELEASE](../firmware/RELEASE). `phone_pins.py` refuses the TMG21 ZIP (`bdcdd08a…`) and the first TMG22 ZIP (`60df61ff…`).
+
+### What was checked (C34 + TMG22)
+
+- The release-level gate passed on `3774e98`, the commit both IPAs are built from (2,510.6 s, every stage, no cache, previews included, the firmware ZIP reproduced byte for byte). Both IPAs carry the TMG22 ZIP `f83c642b…` and stock `5821506f…`, and their addon names release c34 with TMG22 (read from each IPA after packaging). The commit that records the IPAs changes only this file.
+- **The cause, in the emulator** (decomp `emu/font-test-1/`, the same harness as C33's emulator step). A two-item teleprompter list shaped like the one in the owner's wire log (the same fields, totals and timestamps; the log's titles and previews are scrubbed, so they were refilled with text of about the same length, CJK in some runs and ASCII in others), injected after `sync_time`. TMG21 faults on the prewarm's first tick, with ASCII titles and with CJK titles, from the menu, from Recorder and from home: `PANIC!!! Memory Management Fault`, CFSR 0x82, MMFAR 0x10, in the UI task at the fmt_txt callback (PC 0x105745ee, r2 = 0), then the board reset sequence. TMG21 with the same session but no list does not fault, and TMG20 with the list does not fault. The four weather and clock frames of the same session, injected alone, fault on neither.
+- **The MPU rule** was read twice, independently: the boot MPU table at 0x101968a8 has two byte-identical regions over 0x0–0x1FFFF (RW, execute-never), nothing at run time changes either, and under the Armv8-M MPU an access that two regions match is a MemManage fault. So the read at 0x10 faults before anything is written.
+- **TMG22's fix.** The font module's host test runs the new callback against stubbed stock: with no buffer it returns NULL and calls nothing, for Latin and CJK and for both sizes; with a buffer it calls the built-in fmt_txt callback with the same three arguments and returns its result. The bytes in the built AP (0x10948392) are `cbz r2` → return 0, else the built-in font's callback read at call time.
+- **TMG22's fallback fix** (static census of every fallback edge into the 20 px and 24 px default fonts on stock 1.0.6.11: three lanes, two verifiers each, two designs and a critic that ran the tree's own call-site checks; decomp `si/recovery-tmg21/fallback-census/`). Outside allocation and font-load failures, only two stock fonts took the tables: the punctuation wrapper of each size (the teleprompter body, and the Chinese error-page and focus-mode texts) and the bold clone of each size (bold board labels). The two calls inside the font manager where the wrapper and the bold clone take their fallback fail the rebase tool's call-site window, so the wrapper is made before the tables go in, and the bold clone is repaired at the board label's font request, the one new call site (0x106b95aa), which passes every check. The host test covers the wrapper request (once per size, while the node holds the stock font; no wrapper keeps that size stock) and the board request (its arguments passed through, a fallback into the tables changed to the stock value, anything else left alone); four code mutations each fail it. In the built AP the board site branches to the new function, the shim asks for kind 2 at 20 and 24, and the stock wrapper code is unchanged. Not changed: the teleprompter's Latin getter falls back to the default font when Iosevka is missing (a failure path only); the rebase tool cannot carry that callee.
+- **TMG22's build.** A plain build and a `--repin` build of the tree give the same ZIP, byte for byte (`f83c642b…`). The rebase table was regenerated with the new symbol and call site (176 link.ld rows, 37 edits, nothing rejected). `phone_pins.py` refuses TMG21 and the first TMG22 (`SUPERSEDED_ZIPS`), and the phone pins, the flash fixture (manifest `cbb4fee0…`, `nuttx_ap.bin` 8,521,288 bytes in 167 slices, 16,130,642 slice bytes) and the flash tests follow the TMG22 ZIP.
+- **Why NULL is the right answer** (static, each claim read twice; decomp `si/recovery-tmg21/`): the prewarm uses the bitmap call only to warm FreeType's glyph cache, and it never reads the result except to decide whether to release it. What the list shows comes from a preview-text cache the same timer fills, and that does not depend on the bitmap. Our tables keep no glyph cache, so there is nothing to warm; decoding into a scratch buffer would be wasted, and a dummy pointer would be unsafe for a caller that reads it. The only other caller that passes no buffer, the Chinese font preloader, also handles NULL. No other code on the teleprompter path passes no buffer or reads FreeType-only fields of these fonts (scans and their gaps in the notes).
+- **The hold.** Host tests (`tests/ListHoldTests.m`, test group `list-hold`) build the list messages the way the stock app does in the owner's wire log and check: every list type with entries is held when nothing is kept, except a deletion; untitled documents are held; empty lists, other business-20 sends (the state sync on connect), weather and clock, other businesses and malformed payloads pass; a ten-message session keeps the right messages in the right order (a full sync replaces, an empty one clears and passes, a deletion with nothing kept passes); every truncation of a real packet is refused or still read whole; malformed build identities count as unknown. Five planted mistakes in the rules each fail the tests. The intercept sits after the flash guard on the stock bridge call, so it sees every list message whatever sends it.
+- **Gates.** Candidate level, no cache, on each commit: c34(2) `87bd366` passed (173.0 s); tmg22(1) `9387c2c` failed one flash test that still expected TMG21's name and slice bytes, fixed in tmg22(2) `e1be763` (passed, 170.8 s); c34(3) `96bf5aa` passed (169.7 s); tmg22(3) `d9c1b5c` failed the phone pins test, whose hand-written list of superseded ZIPs lacked the first TMG22, fixed in tmg22(4) `d8d766c` (passed, 166.0 s). A release-level dry run on `96bf5aa` (the first TMG22) passed in 2,344 s, previews and fw-reproduce included.
+- **The pixel text on the glasses** (the owner's observation on TMG21, 2026-12-03, before the restarts were traced): it looks clean, with no junk rows, no garbage in titles and no pauses. So the risks the emulator could not rule out for drawing 1 bpp tables through the glasses' GPU path (stray last rows, stale pixels in large glyphs) are not seen on the hardware.
+- **Not verified:**
+  - on the phone and the glasses, anything beyond the owner's report (device check, below): the hold's timing against a real connect, whether answering "sent" for a kept list upsets the RayNeo app's teleprompter page, and the rest of the checklist;
+  - a real file transfer: in the emulator the document body is handed to the glasses' receive callback directly (emulator step);
+  - the first-draw cost on the glasses' real clock; the emulator times are relative only.
+
+### Emulator step (TMG22)
+
+Two TMG22 APs ran against TMG20's in the same harness (decomp `emu/font-test-1/`): the first build (`ebe9fe7b…`, runs `tmg22-*`), whose document body showed the fallback fault, and the final one (`3bb6e68d…`, runs `tmg22b-*`). Read-only hooks count calls to our bitmap callback (0x1094834e on the first, 0x10948392 on the final), to the stock fmt_txt callback (0x105745dc), with and without a buffer, and the prewarm timer's ticks (0x106c84c0). The emulator's low-memory model is unchanged.
+
+- **The input that faults TMG21**, with the CJK list and with the ASCII list: no fault, panic or reset on either TMG22 (0 MemManage, 0 HardFault and 0 forced panics in the ring; no CPU sample in a fault handler). On the final TMG22 the prewarm ran to the end, 47 ticks, in each run. Its 364 bitmap requests with no buffer reached our callback and returned NULL; the stock fmt_txt callback saw 0 calls with no buffer, and 119 and 111 with one (the normal draws, through our callback). A memory dump in the same runs shows the pair in place: on each size, pair[0] falls back to pair[1], and pair[1] to the stock Roboto font, which is also the fallback of that size's punctuation wrapper.
+- **Low memory.** The emulator's MPU faults on any access to 0x0–0x1FFFF, as the TMG21 runs show, so a run with no fault made no access there. There is no per-access watch: a watchpoint stops this emulator.
+- **Soak, 260 s**, the same session (`sync_time`, the CJK list, the four weather and clock frames), menu open: no fault on the final TMG22, the first one or TMG20. The LVGL heap climbs the same way on all three from 40 s to 120 s (the board and its cards filling in), then stays flat to 255 s apart from two identical steps of about 2.5 KB. At 255 s the final TMG22 uses 9,988,652 bytes, 25,052 below TMG20 and 280 below the first TMG22. On the first TMG22 and TMG20 the screen is static after about 60 s (only the minute updates flush: 123 and 125 flushes in the first 20 s window, 46 and 47 in the next), so neither has a redraw loop; the prewarm took 48 ticks (0.9 s) against 70 (1.3 s).
+- **The teleprompter.** The same script on TMG22 and TMG20, in English and in Chinese (runs `*-en-cap-tele3`, `*-zh-cap-tele3`). A two-document list from the phone (an ASCII and a CJK title) opens from the menu and shows both cards; the knob moves between them; a crown press on a document asks the phone for it. The emulator cannot run the file transfer, so the phone's reply and the body (3,260 bytes of Latin, Latin-1, ° and CJK) are handed to the glasses' file-receive callback directly. The document shows, the knob pages it forward and back, a crown long press returns home, and the list opens again from the glasses' cache. Every step is reached on every image, with no fault; the stock fmt_txt callback never sees a call with no buffer.
+  - **The look, final TMG22:** the document pages are pixel-identical to TMG20's, in English and in Chinese (whole 540×280 frames, header included): é, ü, ã, ñ, ç, ° and CJK at full size. The list cards, the second card, home and the list on reopening are pixel-identical to the first TMG22's: the list's title, date and preview are our 12 px pixel text, as designed. In RAM after boot, the 20 px and 24 px punctuation wrappers already exist, with the stock Roboto font as their fallback and Roboto's line metrics (23/5 and 28/6), read at 30 s and 70 s.
+  - **The look, first TMG22:** Iosevka has no é, ü, ã, ñ, ç or °, so those fell back through the wrapper to our 12 px table and showed as small raised pixel glyphs inside 20 px words, and the body's CJK was 12 px pixel text (sheets in the decomp notes).
+  - **A Chinese document** (tele4: 2,480 bytes, mostly CJK, with the six marks, digits and a few Latin words). On the final TMG22 the document is pixel-identical to TMG20's on page 1 and after three knob steps, in Chinese and in English. On the first TMG22 the hanzi and marks were tiny 12 px glyphs between full-size Iosevka digits, and the quotes and · sat at the wrong height.
+  - First draw, first TMG22 against TMG20 (English; Chinese in brackets): the list snapshot took 13–14 ms against 21–22 (12–18 against 18–25), the document's prepare 34 ms against 40 (29 against 30), and receive-to-shown 144 ms against 152 (139 against 146). The prewarm ran 43 ticks (0.76 s) against 62 and 63 (1.1–1.2 s). Our callback answered all 333 of its no-buffer calls with NULL. On the final TMG22 the prewarm ran 42 and 43 ticks, and the stock fmt_txt callback saw 3,128 and 2,407 calls with a buffer (English, Chinese).
+  - Not reached: the phone's own file transfer, starting playback (it needs the phone's start handshake, and in smart mode the microphone), and the reading-position sync back to the phone.
+- **Labels.** The label scenario (home and board, the menu with all 14 entries, the Navigation hint, My Apps, the Live Captions toast in its phases, the error page, idle and wake), final TMG22 against the first, frame by frame: in English 49 of 50 frames are identical, in Chinese 47 of 50. The other differences: one toast frame per language differs only in a 28×28 box, the spinner's animation phase at the capture moment. The Chinese error page's body line ("出现未知错误，请稍后重试。") was small pixel text on the first TMG22 and is now pixel-identical to TMG20's: it uses the same punctuation wrapper as the teleprompter body, so it is stock again. The English error page, the toasts' text, the menu and the rest stay pixel text.
+- **A replay of the owner's phone session** ([firmware/README.md](../firmware/README.md#emulator-replay-required-for-font-firmware); decomp `emu/replay/`). All seven variants (ASCII, Latin-1, °, CJK, emoji, empty and 4 KB strings) on the final TMG22, on the first one and on TMG20 as the control: 138 messages injected per run (the 3 business-16 messages are skipped; see the replay's limits). No run has a fault, panic, assert or reset. Every handled-message count equals the control's: 67 launcher messages, 6 weather and 6 clock frames, 167 to-do and schedule lines (302 with 4 KB strings), 3 teleprompter full syncs, the notification card added. Every image drops the virtual phone's link at about 56 s (no ANCS server in the emulator), after which 4 teleprompter state messages arrive stale on all of them. The LVGL heap is flat at the end of every run and 16.6–24.6 KB below the control's. The notification card draws on every image, and the final TMG22's card frames are identical to the first one's: its text is 12 px pixel text, and with 4 KB strings it runs past the card's bottom edge (the limit above). Emoji draw as boxes on every image, TMG20 included.
+
+### Device check (C34 + TMG22)
+
+**Run by the owner on 2026-12-04.** The owner installed the C34 wire-log IPA (`3850efa8…`) over the app, flashed TMG22 from C34, and reported: "C34 worked, after fw flash teleprompter work". That is the whole report: C34 worked, and after the firmware flash the teleprompter worked. It does not say which steps below were run or with which documents, and it does not mention playback, the phone's sync, the bold board labels, notifications, Live Captions, navigation, the car, the Battery page or the lock; none of those is checked on TMG22. The owner released the pair the same day.
+
+The checklist the owner was given follows. The steps the report does not cover stay open.
+
+Install the C34 wire-log IPA (table above, `3850efa8…`) over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout. If the glasses restart, hang or show a blank teleprompter page at any step, stop, take the way back and send the wire log.
+
+**A. The teleprompter with documents (first, before anything else).** Keep at least two documents in the RayNeo app's teleprompter, one of them in Chinese if you have one.
+
+1. **Before the flash, glasses still on TMG21.** Connect. The glasses must stay up for at least two minutes: the hold is what keeps them up. The status line on Home's card says that teleprompter documents are not sent. The wire log shows `list.hold` lines with verdict `tmg21` and `hold`, and no `release`. Then, still connected, edit one document on the phone and add a short new one: the glasses stay up (the hold keeps these pushes too). If the glasses restart at any point here, stop: the hold failed; flash nothing and send the wire log.
+2. **Flash TMG22 from C34** as in [OTA.md](OTA.md), with TMG22 in place of TMG20 and C34 in place of C31. Same wizard, same checks; record the flash. (If the glasses are on TMG20, the hold releases at once; flash TMG22 the same way.)
+3. **After the flash.** Turbo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG22 identity (`97776628…`) under `TMG6`. The wire log shows verdict `safe`, then `release` for each kept chunk. The notice is gone.
+4. **Stay connected for five minutes** with the documents in place: no restart, no slowdown. Disconnect and reconnect twice (Bluetooth off and on): no restart.
+5. **Open the teleprompter on the glasses.** The list shows both documents, each with its title, date and preview, all in 12 px pixel text (titles at 2×).
+6. **Open a document.** Its text appears, the first time and again after going back. Scroll to the end with the knob or the phone, then go back to the list, then out to the menu. Expected from the emulator: the body looks exactly as on TMG20, accented letters, ° and Chinese included, all at full size; only the page header and the list are pixel text.
+7. **Change documents on the phone with the glasses connected:** add one, edit it, open it in the phone's preview, pin and unpin it, then delete one. After each, the list on the glasses follows, with no restart.
+8. **Delete every document:** the list is empty, no restart. Add one back.
+
+**B. The rest of TMG22, as C33's part C** (TMG22 is TMG21 plus the fix, so the same checks apply): legibility of the 12 px pixel text and the 24 px titles at 2×, the Latin details (`Don’t`, é and ü, the clock colon), a notification card (known limit from the emulator: a long notification's 12 px text can run past the card's bottom edge and under the close pill, where TMG20 cuts it off with "…"), a dashboard bold label with Chinese text (full-size hanzi, as on TMG20), Live Captions and the menu, and TMG20's features: status, Battery (charge limit, readout pages) and the PIN lock.
+
+**C. The new layout and CarPlay audio**, if C33's parts A and B were not run yet: C33's checklist applies to C34 unchanged.
+
+### Way back (C34 + TMG22)
+
+- **C31 + TMG20, the previous release** (tags `app/c31` and `fw/tmg20`). Install the C31 wire-log IPA (C31's table, `423a9aea…`) over the app, then flash TMG20 from C31 as in [OTA.md](OTA.md) at the tag `app/c31`. C34 cannot flash TMG20: it carries only TMG22 and stock. C31 should read TMG22 glasses as it reads TMG20, because TMG22 keeps TMG20's status format and capability bits (read from the code, not tested). Not tested: flashing from C31 while the glasses run TMG22, as for the earlier way-back pairs. Cost: the new layout, CarPlay audio and the pixel text are gone.
+- **Stock Strix OS 1.0.6.11, from C34.** Pick it in the wizard. Stock gives no build identity, so C34 then keeps the teleprompter list from the glasses (the hold's limits, above); with stock glasses, install C31 as well. Cost: the Turbo glasses features and the lock are gone until you flash TMG22 again.
+- Never TMG21 or the first TMG22 ZIP: `phone_pins.py` refuses both.
+
+### Build
+
+1. Set `TURBO_APP1021` in `$TURBO_INPUTS/package.env`.
+2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release` (`--candidate` skips the previews and the release-only firmware stages).
+3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
+
+The tree builds C34 + TMG22, released at its build commit with the tags `app/c34` and `fw/tmg22`. Build C31 + TMG20 from the tags `app/c31` and `fw/tmg20`.
+
+### Flash
+
+Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
+
+## Previous release: C31 + TMG20
+
+Released with the tags `app/c31` and `fw/tmg20`; C34 + TMG22 replaces it, and it is the way back from C34 + TMG22. The owner tested the pair on the glasses on the night of 2026-12-02 and accepted it on 2026-12-03 ("we can call it working at this state"). C31 was the next phone release after C28: C29 and C30 were never released (below). Its own way back was C28 + TMG19 (tags `app/c28` and `fw/tmg19`; [Earlier releases](#earlier-releases)).
 
 TMG20 adds an automatic charge limit to the glasses, and C31 sets it from the Battery page. It is off until the owner chooses a level. The design is in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c31).
 
@@ -102,119 +227,9 @@ Both charge less than the limit asks, never more than stock. The owner agreed on
 - Phone and firmware: C31 cannot flash TMG19 (it carries only TMG20 and stock 1.0.6.11). Install C28 (tag `app/c28`) over the app, then flash TMG19 from it straight away, as in [OTA.md](OTA.md) at the tag `app/c28`. Until TMG19 is on the glasses, C28 rejects TMG20's status samples: its Battery page reads 4 pages, and the lock, carousel and knob detent see unknown glasses. Not tested: flashing from C28 while the glasses run TMG20 (as for the earlier way-back pairs).
 - **Stock Strix OS 1.0.6.11, from C31.** Pick it in the wizard.
 
-### Build
-
-1. Set `TURBO_APP1021` in `$TURBO_INPUTS/package.env`.
-2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release` (`--candidate` skips the previews and the release-only firmware stages).
-3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
-
-The tree now builds C34 + TMG22; build C31 + TMG20 from the tags `app/c31` and `fw/tmg20`.
-
-### Flash
-
-Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
-
-## Test build: C34 + TMG22 (C33 with the teleprompter fix)
-
-**Not a release.** C34 is the phone build that replaces C33. It carries TMG22, which is TMG21 with two fixes, and stock 1.0.6.11. There are no `app/c34` or `fw/tmg22` tags. The current release stays C31 + TMG20, and it is the way back. The C34 IPAs are in the table below; install the wire-log one.
-
-**Why C33 is replaced.** On 2026-12-03 the owner flashed TMG21 from C33. While the phone was connected, the glasses restarted about every 24 s. With both teleprompter documents deleted on the phone, TMG21 stayed up (owner, on the device). The cause:
-- When the glasses connect, they ask the phone for the teleprompter document list (business 20), and the stock app answers with the list. The phone also pushes changes while connected: a new, imported, edited, opened or pinned document, or a deletion. After every list message the glasses rebuild their list, and when it has at least one entry they warm a glyph cache for it: a 16 ms timer walks each document's title in the 24 px font and its date and preview in the 20 px font, asking for every glyph's bitmap **with no draw buffer**. An empty list starts no timer, which is why deleting every document kept TMG21 up.
-- Stock's 20 px and 24 px fonts are FreeType fonts, and FreeType's bitmap callback never touches the buffer. TMG21 put its pixel tables ahead of them with LVGL's stock fmt_txt bitmap callback. That callback's first use of the buffer is a read of its pixel pointer at address 0x10.
-- The glasses' MPU covers 0x0–0x1FFFF with two identical regions, and an access that matches two regions is a fault. So the read stops at once with a MemManage fault (MMFAR 0x10) in the UI task: a panic dump, then a restart about 5 s later. Nothing is written.
-- The answer to the phone went out before the fault, so the phone saw a normal reply, and the cycle repeated on every reconnect.
-
-**The first TMG22 ZIP was replaced before any install.** It had the fix for the restart, but in the emulator its teleprompter document body drew accented Latin letters, ° and CJK as 12 px pixel glyphs inside full-size text. The body's main font is stock's Chinese punctuation wrapper. It draws six marks (· ‘ ’ “ ” …) itself and sends every other character to the default font it saw when stock made it, and stock makes it on first use, after the pixel tables are in. That ZIP (`60df61ff…`) never left the build machine; `phone_pins.py` refuses it.
-
-C34 is C33 with:
-- **TMG22 in place of TMG21** as the wizard's default package. TMG22 gives the pixel tables their own bitmap callback: with no buffer it returns no bitmap, which every caller takes as "nothing drawn"; with a buffer it calls LVGL's fmt_txt callback, as TMG21 did. It also keeps every other stock font from falling back into the tables. At boot, before it installs them, it asks stock for the 20 px and 24 px punctuation wrappers, so they keep stock Roboto, as on TMG20. And when a dashboard board label asks for its bold font, a bold font that took the tables as its fallback gets the stock fallback back. The tables now serve only the 20 px and 24 px default font itself, which the labels use.
-- **The teleprompter list hold**, a safety net for glasses still on TMG21 (`ListHold.h`, `ListHoldRules.h`). On each connection the phone reads the glasses' build identity (the same diagnostics read the lock and the charge limit use). Until it has read an identity that is not TMG21's, every teleprompter list message that could give the glasses a list with entries (the full sync that answers their request, and the add, pin and content pushes) is answered "sent" to the stock app but kept on the phone, in order. Once the identity reads as anything else, the kept messages go to the glasses in the order they came, and later ones pass. A new full sync replaces what is kept. An empty full sync, and a deletion while nothing is kept, are sent at once: they leave the glasses' list empty. With TMG21 on the glasses the messages stay kept for the whole connection, and the status line on Home's card says that teleprompter documents are not sent and the glasses firmware needs an update. Nothing else is held: weather, clock, notifications and every other message pass as before.
-- Everything else is C33's, unchanged: the new layout, CarPlay audio and C32's two phone fixes ([C33's section](#superseded-test-build-c33--tmg21-restarts-the-glasses-when-the-teleprompter-has-documents)).
-
-**The hold's limits.**
-- Glasses that never give a build identity (stock firmware, or a Turbo build without the diagnostics read) never get a teleprompter list with entries from C34: on those glasses the teleprompter shows no documents. Accepted for a test build: C34 is for glasses on TMG22, and stock glasses have C31.
-- The identity is read only while the app is in the foreground and no flash is running. List messages sent while the verdict is unknown wait, at most 64 of them since the newest full sync. When the link drops or other glasses connect, kept messages are dropped, and the stock app sends a full list again when the glasses next ask (every connect).
-- The stock app is told every held reply was sent. If the Dart side treats a held list as delivered and waits for something the glasses never answer, the teleprompter page on the phone may look stuck while the verdict is unknown. Not seen; the device check looks for it.
-- No timeout releases a held list: a list reaches the glasses only after a Safe verdict.
-
-**TMG22's limits.** The owner decided (2026-12-04) that the reading text below stays on the tables in TMG22, and that the Chinese error-page and focus-mode texts go back to stock fonts, as on TMG20.
-- Reading text that asks for the default font directly, as labels do, still uses the tables, as on TMG21: captions and translation, assistant text, notification card bodies, the conversation-assist question and to-do items. A long notification's 12 px text can run past the card's bottom edge and under the close pill (emulator replay), where TMG20 cuts it off with "…". A character the tables lack (Cyrillic, kana, Hangul, rare hanzi, ł ő č) draws at full size inside a 12 px line there.
-- On failure paths only (a light or bold font that cannot be made, or Iosevka missing), stock still falls back into the tables.
-- A bold font first made for a dashboard numeral, before any board label asks for it, falls back into the tables until a board label asks.
-
-| | |
-|---|---|
-| Phone build | C34: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
-| Packages | TMG22 ZIP `StrixOS-1.0.6.11-TurboIO-TMG22-CANDIDATE-NOT-APPROVED.zip`, 9,707,584 bytes, SHA-256 `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` (selected at every launch), and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
-| TMG22 `nuttx_ap.bin` | 8,521,288 bytes, SHA-256 `3bb6e68dab4a86a45dd9f585c6f89ab4c8a600bdeff38da897b9561ecdb8f1fd` (TMG21 + 128), 1,078,712 below the 9,600,000-byte limit |
-| TMG22 build identity (status `build`) | `97776628c1579f0c3e45051caa2b1fdd04bd901a2d0a70fd93421d3e5e8362a8`, 32 bytes at AP offset 0x7b9946 |
-| TMG21 build identity (held by C34) | `513d497d0f9f17279d869197ca9047943193af7afa2a3681b4e6c253b2dc0038` |
-| C34 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,297,597 bytes, SHA-256 `3850efa812063a4b07c641af367f2b9c04b47f7c201bb7b12b464c536ca799e1` |
-| C34 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,243,889 bytes, SHA-256 `f718613bd427cc81fa63f1dca608e8f5827d9cf2524871d1f0ccc35318430df3` |
-| Build commit | `3774e98` (both IPAs) |
-
-Its pins are the `c34` entry of [releases.json](releases.json) and [firmware-pins-c34.json](firmware-pins-c34.json). `phone_pins.py` refuses the TMG21 ZIP (`bdcdd08a…`) and the first TMG22 ZIP (`60df61ff…`).
-
-### What was checked (C34 + TMG22)
-
-- The release-level gate passed on `3774e98`, the commit both IPAs are built from (2,510.6 s, every stage, no cache, previews included, the firmware ZIP reproduced byte for byte). Both IPAs carry the TMG22 ZIP `f83c642b…` and stock `5821506f…`, and their addon names release c34 with TMG22 (read from each IPA after packaging). The commit that records the IPAs changes only this file.
-- **The cause, in the emulator** (decomp `emu/font-test-1/`, the same harness as C33's emulator step). A two-item teleprompter list shaped like the one in the owner's wire log (the same fields, totals and timestamps; the log's titles and previews are scrubbed, so they were refilled with text of about the same length, CJK in some runs and ASCII in others), injected after `sync_time`. TMG21 faults on the prewarm's first tick, with ASCII titles and with CJK titles, from the menu, from Recorder and from home: `PANIC!!! Memory Management Fault`, CFSR 0x82, MMFAR 0x10, in the UI task at the fmt_txt callback (PC 0x105745ee, r2 = 0), then the board reset sequence. TMG21 with the same session but no list does not fault, and TMG20 with the list does not fault. The four weather and clock frames of the same session, injected alone, fault on neither.
-- **The MPU rule** was read twice, independently: the boot MPU table at 0x101968a8 has two byte-identical regions over 0x0–0x1FFFF (RW, execute-never), nothing at run time changes either, and under the Armv8-M MPU an access that two regions match is a MemManage fault. So the read at 0x10 faults before anything is written.
-- **TMG22's fix.** The font module's host test runs the new callback against stubbed stock: with no buffer it returns NULL and calls nothing, for Latin and CJK and for both sizes; with a buffer it calls the built-in fmt_txt callback with the same three arguments and returns its result. The bytes in the built AP (0x10948392) are `cbz r2` → return 0, else the built-in font's callback read at call time.
-- **TMG22's fallback fix** (static census of every fallback edge into the 20 px and 24 px default fonts on stock 1.0.6.11: three lanes, two verifiers each, two designs and a critic that ran the tree's own call-site checks; decomp `si/recovery-tmg21/fallback-census/`). Outside allocation and font-load failures, only two stock fonts took the tables: the punctuation wrapper of each size (the teleprompter body, and the Chinese error-page and focus-mode texts) and the bold clone of each size (bold board labels). The two calls inside the font manager where the wrapper and the bold clone take their fallback fail the rebase tool's call-site window, so the wrapper is made before the tables go in, and the bold clone is repaired at the board label's font request, the one new call site (0x106b95aa), which passes every check. The host test covers the wrapper request (once per size, while the node holds the stock font; no wrapper keeps that size stock) and the board request (its arguments passed through, a fallback into the tables changed to the stock value, anything else left alone); four code mutations each fail it. In the built AP the board site branches to the new function, the shim asks for kind 2 at 20 and 24, and the stock wrapper code is unchanged. Not changed: the teleprompter's Latin getter falls back to the default font when Iosevka is missing (a failure path only); the rebase tool cannot carry that callee.
-- **TMG22's build.** A plain build and a `--repin` build of the tree give the same ZIP, byte for byte (`f83c642b…`). The rebase table was regenerated with the new symbol and call site (176 link.ld rows, 37 edits, nothing rejected). `phone_pins.py` refuses TMG21 and the first TMG22 (`SUPERSEDED_ZIPS`), and the phone pins, the flash fixture (manifest `cbb4fee0…`, `nuttx_ap.bin` 8,521,288 bytes in 167 slices, 16,130,642 slice bytes) and the flash tests follow the TMG22 ZIP.
-- **Why NULL is the right answer** (static, each claim read twice; decomp `si/recovery-tmg21/`): the prewarm uses the bitmap call only to warm FreeType's glyph cache, and it never reads the result except to decide whether to release it. What the list shows comes from a preview-text cache the same timer fills, and that does not depend on the bitmap. Our tables keep no glyph cache, so there is nothing to warm; decoding into a scratch buffer would be wasted, and a dummy pointer would be unsafe for a caller that reads it. The only other caller that passes no buffer, the Chinese font preloader, also handles NULL. No other code on the teleprompter path passes no buffer or reads FreeType-only fields of these fonts (scans and their gaps in the notes).
-- **The hold.** Host tests (`tests/ListHoldTests.m`, test group `list-hold`) build the list messages the way the stock app does in the owner's wire log and check: every list type with entries is held when nothing is kept, except a deletion; untitled documents are held; empty lists, other business-20 sends (the state sync on connect), weather and clock, other businesses and malformed payloads pass; a ten-message session keeps the right messages in the right order (a full sync replaces, an empty one clears and passes, a deletion with nothing kept passes); every truncation of a real packet is refused or still read whole; malformed build identities count as unknown. Five planted mistakes in the rules each fail the tests. The intercept sits after the flash guard on the stock bridge call, so it sees every list message whatever sends it.
-- **Gates.** Candidate level, no cache, on each commit: c34(2) `87bd366` passed (173.0 s); tmg22(1) `9387c2c` failed one flash test that still expected TMG21's name and slice bytes, fixed in tmg22(2) `e1be763` (passed, 170.8 s); c34(3) `96bf5aa` passed (169.7 s); tmg22(3) `d9c1b5c` failed the phone pins test, whose hand-written list of superseded ZIPs lacked the first TMG22, fixed in tmg22(4) `d8d766c` (passed, 166.0 s). A release-level dry run on `96bf5aa` (the first TMG22) passed in 2,344 s, previews and fw-reproduce included.
-- **The pixel text on the glasses** (the owner's observation on TMG21, 2026-12-03, before the restarts were traced): it looks clean, with no junk rows, no garbage in titles and no pauses. So the risks the emulator could not rule out for drawing 1 bpp tables through the glasses' GPU path (stray last rows, stale pixels in large glyphs) are not seen on the hardware.
-- **Not verified:**
-  - anything else on the phone or the glasses: the hold's timing against a real connect, and whether answering "sent" for a kept list upsets the RayNeo app's teleprompter page (the device check looks for both);
-  - a real file transfer: in the emulator the document body is handed to the glasses' receive callback directly (emulator step);
-  - the first-draw cost on the glasses' real clock; the emulator times are relative only.
-
-### Emulator step (TMG22)
-
-Two TMG22 APs ran against TMG20's in the same harness (decomp `emu/font-test-1/`): the first build (`ebe9fe7b…`, runs `tmg22-*`), whose document body showed the fallback fault, and the final one (`3bb6e68d…`, runs `tmg22b-*`). Read-only hooks count calls to our bitmap callback (0x1094834e on the first, 0x10948392 on the final), to the stock fmt_txt callback (0x105745dc), with and without a buffer, and the prewarm timer's ticks (0x106c84c0). The emulator's low-memory model is unchanged.
-
-- **The input that faults TMG21**, with the CJK list and with the ASCII list: no fault, panic or reset on either TMG22 (0 MemManage, 0 HardFault and 0 forced panics in the ring; no CPU sample in a fault handler). On the final TMG22 the prewarm ran to the end, 47 ticks, in each run. Its 364 bitmap requests with no buffer reached our callback and returned NULL; the stock fmt_txt callback saw 0 calls with no buffer, and 119 and 111 with one (the normal draws, through our callback). A memory dump in the same runs shows the pair in place: on each size, pair[0] falls back to pair[1], and pair[1] to the stock Roboto font, which is also the fallback of that size's punctuation wrapper.
-- **Low memory.** The emulator's MPU faults on any access to 0x0–0x1FFFF, as the TMG21 runs show, so a run with no fault made no access there. There is no per-access watch: a watchpoint stops this emulator.
-- **Soak, 260 s**, the same session (`sync_time`, the CJK list, the four weather and clock frames), menu open: no fault on the final TMG22, the first one or TMG20. The LVGL heap climbs the same way on all three from 40 s to 120 s (the board and its cards filling in), then stays flat to 255 s apart from two identical steps of about 2.5 KB. At 255 s the final TMG22 uses 9,988,652 bytes, 25,052 below TMG20 and 280 below the first TMG22. On the first TMG22 and TMG20 the screen is static after about 60 s (only the minute updates flush: 123 and 125 flushes in the first 20 s window, 46 and 47 in the next), so neither has a redraw loop; the prewarm took 48 ticks (0.9 s) against 70 (1.3 s).
-- **The teleprompter.** The same script on TMG22 and TMG20, in English and in Chinese (runs `*-en-cap-tele3`, `*-zh-cap-tele3`). A two-document list from the phone (an ASCII and a CJK title) opens from the menu and shows both cards; the knob moves between them; a crown press on a document asks the phone for it. The emulator cannot run the file transfer, so the phone's reply and the body (3,260 bytes of Latin, Latin-1, ° and CJK) are handed to the glasses' file-receive callback directly. The document shows, the knob pages it forward and back, a crown long press returns home, and the list opens again from the glasses' cache. Every step is reached on every image, with no fault; the stock fmt_txt callback never sees a call with no buffer.
-  - **The look, final TMG22:** the document pages are pixel-identical to TMG20's, in English and in Chinese (whole 540×280 frames, header included): é, ü, ã, ñ, ç, ° and CJK at full size. The list cards, the second card, home and the list on reopening are pixel-identical to the first TMG22's: the list's title, date and preview are our 12 px pixel text, as designed. In RAM after boot, the 20 px and 24 px punctuation wrappers already exist, with the stock Roboto font as their fallback and Roboto's line metrics (23/5 and 28/6), read at 30 s and 70 s.
-  - **The look, first TMG22:** Iosevka has no é, ü, ã, ñ, ç or °, so those fell back through the wrapper to our 12 px table and showed as small raised pixel glyphs inside 20 px words, and the body's CJK was 12 px pixel text (sheets in the decomp notes).
-  - **A Chinese document** (tele4: 2,480 bytes, mostly CJK, with the six marks, digits and a few Latin words). On the final TMG22 the document is pixel-identical to TMG20's on page 1 and after three knob steps, in Chinese and in English. On the first TMG22 the hanzi and marks were tiny 12 px glyphs between full-size Iosevka digits, and the quotes and · sat at the wrong height.
-  - First draw, first TMG22 against TMG20 (English; Chinese in brackets): the list snapshot took 13–14 ms against 21–22 (12–18 against 18–25), the document's prepare 34 ms against 40 (29 against 30), and receive-to-shown 144 ms against 152 (139 against 146). The prewarm ran 43 ticks (0.76 s) against 62 and 63 (1.1–1.2 s). Our callback answered all 333 of its no-buffer calls with NULL. On the final TMG22 the prewarm ran 42 and 43 ticks, and the stock fmt_txt callback saw 3,128 and 2,407 calls with a buffer (English, Chinese).
-  - Not reached: the phone's own file transfer, starting playback (it needs the phone's start handshake, and in smart mode the microphone), and the reading-position sync back to the phone.
-- **Labels.** The label scenario (home and board, the menu with all 14 entries, the Navigation hint, My Apps, the Live Captions toast in its phases, the error page, idle and wake), final TMG22 against the first, frame by frame: in English 49 of 50 frames are identical, in Chinese 47 of 50. The other differences: one toast frame per language differs only in a 28×28 box, the spinner's animation phase at the capture moment. The Chinese error page's body line ("出现未知错误，请稍后重试。") was small pixel text on the first TMG22 and is now pixel-identical to TMG20's: it uses the same punctuation wrapper as the teleprompter body, so it is stock again. The English error page, the toasts' text, the menu and the rest stay pixel text.
-- **A replay of the owner's phone session** ([firmware/README.md](../firmware/README.md#emulator-replay-required-for-font-firmware); decomp `emu/replay/`). All seven variants (ASCII, Latin-1, °, CJK, emoji, empty and 4 KB strings) on the final TMG22, on the first one and on TMG20 as the control: 138 messages injected per run (the 3 business-16 messages are skipped; see the replay's limits). No run has a fault, panic, assert or reset. Every handled-message count equals the control's: 67 launcher messages, 6 weather and 6 clock frames, 167 to-do and schedule lines (302 with 4 KB strings), 3 teleprompter full syncs, the notification card added. Every image drops the virtual phone's link at about 56 s (no ANCS server in the emulator), after which 4 teleprompter state messages arrive stale on all of them. The LVGL heap is flat at the end of every run and 16.6–24.6 KB below the control's. The notification card draws on every image, and the final TMG22's card frames are identical to the first one's: its text is 12 px pixel text, and with 4 KB strings it runs past the card's bottom edge (the limit above). Emoji draw as boxes on every image, TMG20 included.
-
-### Device check (C34): for the owner
-
-Not run yet. Install the C34 wire-log IPA (table above, `3850efa8…`) over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout. If the glasses restart, hang or show a blank teleprompter page at any step, stop, take the way back and send the wire log.
-
-**A. The teleprompter with documents (first, before anything else).** Keep at least two documents in the RayNeo app's teleprompter, one of them in Chinese if you have one.
-
-1. **Before the flash, glasses still on TMG21.** Connect. The glasses must stay up for at least two minutes: the hold is what keeps them up. The status line on Home's card says that teleprompter documents are not sent. The wire log shows `list.hold` lines with verdict `tmg21` and `hold`, and no `release`. Then, still connected, edit one document on the phone and add a short new one: the glasses stay up (the hold keeps these pushes too). If the glasses restart at any point here, stop: the hold failed; flash nothing and send the wire log.
-2. **Flash TMG22 from C34** as in [OTA.md](OTA.md), with TMG22 in place of TMG20 and C34 in place of C31. Same wizard, same checks; record the flash. (If the glasses are on TMG20, the hold releases at once; flash TMG22 the same way.)
-3. **After the flash.** Turbo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG22 identity (`97776628…`) under `TMG6`. The wire log shows verdict `safe`, then `release` for each kept chunk. The notice is gone.
-4. **Stay connected for five minutes** with the documents in place: no restart, no slowdown. Disconnect and reconnect twice (Bluetooth off and on): no restart.
-5. **Open the teleprompter on the glasses.** The list shows both documents, each with its title, date and preview, all in 12 px pixel text (titles at 2×).
-6. **Open a document.** Its text appears, the first time and again after going back. Scroll to the end with the knob or the phone, then go back to the list, then out to the menu. Expected from the emulator: the body looks exactly as on TMG20, accented letters, ° and Chinese included, all at full size; only the page header and the list are pixel text.
-7. **Change documents on the phone with the glasses connected:** add one, edit it, open it in the phone's preview, pin and unpin it, then delete one. After each, the list on the glasses follows, with no restart.
-8. **Delete every document:** the list is empty, no restart. Add one back.
-
-**B. The rest of TMG22, as C33's part C** (TMG22 is TMG21 plus the fix, so the same checks apply): legibility of the 12 px pixel text and the 24 px titles at 2×, the Latin details (`Don’t`, é and ü, the clock colon), a notification card (known limit from the emulator: a long notification's 12 px text can run past the card's bottom edge and under the close pill, where TMG20 cuts it off with "…"), a dashboard bold label with Chinese text (full-size hanzi, as on TMG20), Live Captions and the menu, and TMG20's features: status, Battery (charge limit, readout pages) and the PIN lock.
-
-**C. The new layout and CarPlay audio**, if C33's parts A and B were not run yet: C33's checklist applies to C34 unchanged.
-
-### Way back (C34 + TMG22)
-
-- **C31 + TMG20** (a written fallback; the pair the owner accepted on 2026-12-03). Install the C31 wire-log IPA (C31's table, `423a9aea…`) over the app, then flash TMG20 from C31 as in [OTA.md](OTA.md). C34 cannot flash TMG20 (it carries only TMG22 and stock). With the glasses on TMG21, flash before going back: C31 has no hold, so TMG21 with C31 restarts again while the teleprompter has documents.
-- **Stock Strix OS 1.0.6.11, from C34.** Pick it in the wizard. Stock gives no build identity, so C34 then holds the teleprompter list (the hold's limits, above).
-
 ## Superseded test build: C33 + TMG21 (restarts the glasses when the teleprompter has documents)
 
-**Superseded by C34 (above). Never flash TMG21** (`bdcdd08a…`; `phone_pins.py` refuses it). The owner installed C33 and flashed TMG21 on 2026-12-03. While the phone was connected and the RayNeo app's teleprompter had documents, TMG21 restarted the glasses about every 24 s; C34's section has the cause. C33's phone code is in C34 unchanged. Below is C33's record as it was written, apart from part C of the device check.
+**Superseded by C34 (above); neither C33 nor TMG21 is tagged. Never flash TMG21** (`bdcdd08a…`; `phone_pins.py` refuses it). The owner installed C33 and flashed TMG21 on 2026-12-03. While the phone was connected and the RayNeo app's teleprompter had documents, TMG21 restarted the glasses about every 24 s; C34's section has the cause. C33's phone code is in C34 unchanged. Below is C33's record as it was written, apart from part C of the device check.
 
 **Not a release.** C33 is the phone build the owner installs to try the new layout and the CarPlay audio change. It carries TMG21 (font test 1, a private experiment) and stock 1.0.6.11. There are no `app/c33` or `fw/tmg21` tags. The current release stays C31 + TMG20, and it is the way back. Nothing here was tested on the glasses or in a car yet.
 
@@ -414,101 +429,13 @@ Not run. All on the charging clip, with TMG19 on the glasses:
 
 Install C28 (tag `app/c28`) over the app. No flash: C28 carries the same TMG19.
 
-## Previous release: C28 + TMG19 (measurement build)
-
-Released with the tags `app/c28` and `fw/tmg19`; C31 + TMG20 replaces it. The owner flashed TMG19 on 2026-11-30 with the C28 wire-log IPA installed and released the pair on 2026-12-01. On the glasses the hold, Resume and taking the glasses off the clip passed and charging came back after each hold with no chip write. The raw protection rows were not captured, and two readings are open until they are answered, before any charge-limit feature build (see [Device check](#device-check)). Its own way back was C27 + TMG18 (see [Way back](#way-back)).
-
-The released phone build is the wire-log IPA in the table, the one installed for the device check.
-
-TMG19 is a measurement build: TMG18 plus a measurement tool for the charge-limit study, not a charge limit. It writes nothing to the battery chips:
-
-- **More registers.** The Battery page reads 6 pages per side instead of 4: 45 registers in all. New on the page: average current, parallel mode (ParEn), discharge block (BlockDis), charge watchdog (ChgWDTEn), the charge switch (CHGs) and BlockChg, per side.
-- **Charge hold.** A new section, "Measurement: hold charging", holds charging for 10 s, 60 s or 10 min, and has Resume charging now. While a hold runs, the glasses skip their own 500 ms charge keep-alive to the chips, so the chips should block their charge switch. A hold only takes away one of stock's writes; it adds none.
-- **Limits.** Each hold ends by itself: at its time, on Resume, when the keep-alives pause for more than 1.5 s (taking the glasses off the clip, for example), on any request the gate refuses (an update running, not bonded, not connected), and after 10 minutes in total per run of keep-alives (a pause over 1.5 s starts a new run). A HOLD while one runs is refused. The glasses also refuse a hold (`UNSAFE`) when either chip's Config2 shows BlockDis on or cannot be read. The design and every limit are in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only).
-- **One new patch site.** A B.W entry trampoline on stock's keep-alive (0x1061_ccf0 on 1.0.6.11), derived from 1.0.5.12 by the rebase table like every other site. The owner accepted this site on 2026-11-28 in place of the keep-alive's call site.
-
-Status capability bit 13 is new in TMG19. Phones older than C28 reject status samples that set it, so **C27 and older must not be used with TMG19**. C28 reads 4 pages from TMG18 glasses and offers no hold there.
-
-C28 carries two packages: TMG19, selected at every launch, and stock Strix OS 1.0.6.11. C28 cannot flash TMG18 or older; the way back to TMG18 is C27 (below).
-
-| | |
-|---|---|
-| Phone build | C28: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
-| TMG19 ZIP | `StrixOS-1.0.6.11-TurboIO-TMG19-CANDIDATE-NOT-APPROVED.zip`, 9,565,064 bytes (the pinned name keeps `CANDIDATE-NOT-APPROVED`) |
-| TMG19 ZIP SHA-256 | `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` |
-| TMG19 ZIP MD5 | `d1d2b6d51e6ace61bf7dd53597beb10b` |
-| TMG19 AP (`nuttx_ap.bin`) | 8,160,072 bytes, SHA-256 `3dd31da0172843e1fdf0197975030adace3eab6f7efcb37427917466864de3ef`, MD5 `a265050e3bbee93b4306b7342c1c6c47` |
-| TMG19 BTH (`nuttx_bth.bin`) | 1,251,308 bytes, SHA-256 `8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd`, MD5 `3544eb350d4ba5b5665c34e0afa56435` (the same file as in TMG17 and TMG18) |
-| AP module | 192,828 bytes |
-| BTH module | 452 bytes |
-| TMG19 build identity (status `build`) | `b04397b3244bbf13d3c47f413a39b615962d8d5542d633ea83ba0a0eb91262ac`, 32 bytes at AP offset 0x7b8ec6 |
-| Stock ZIP | `Strix-OS-1.0.6.11-members-canonical.zip`, 9,447,267 bytes, SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
-| Each package | 17 files: 16 payloads and `OtaFileInfo.json`. Against TMG18 only `nuttx_ap.bin` and `OtaFileInfo.json` differ. The other 14 payloads are stock 1.0.6.11, byte for byte. |
-| Audit | 34 AP patch sites, 3 BTH patch sites, 7 startup descriptors, stock cores `Strix OS 1.0.6` build 11 |
-| Toolchain | LLVM/LLD 23.1.5 (the tree has pinned 23.1.6 since 2026-12-02; see Build) |
-| Glasses must report | Strix OS 1.0.5.12 or Strix OS 1.0.6.11 |
-| C28 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 447,895,753 bytes, SHA-256 `f7c1cdafc791817f6487cc4b3982a200ca4ea6f1f391c7b6ef2aa98acd6d77b7` |
-| C28 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 447,846,921 bytes, SHA-256 `2507c0c54fed495997a45d95d98e30922ef88a023cba10a77c1267452d19fc8d` |
-| Build commit | `8e850a5` (both IPAs); the ZIP rebuilds byte for byte from it with LLVM/LLD 23.1.5 |
-
-The pins are in the `c28` entry of `releases.json` and in `firmware-pins-c28.json` at the tag `app/c28`. The firmware release label is in `firmware/RELEASE` at the tag `fw/tmg19`.
-
-Earlier TMG19 builds were never flashed and are not TMG19: only the ZIP in the table is.
-
-### What was checked
-
-- A plain build gives the pinned ZIP byte for byte, twice, and `build.py --audit` passes on it.
-- The full gate with previews passed on `8e850a5`, the commit both IPAs are built from. The commit that records the IPAs changes only this file.
-- A second read-only review of the changes after the first review (2026-11-29) rebuilt the ZIP byte for byte and found no firmware issue; its text findings are fixed in `8e850a5`. Earlier C28 IPAs, built from `a3655e1` before those text fixes, were never installed and are not C28.
-- Host tests run the shipped decision code (`battery_hold.c`, `battery_native.c`) against a model of the stock calls: every way a hold ends, the caps (deadline, per-chip budget, total), the start race, stale state after a restart, the Config2 refusal, and no bus access on the keep-alive path. `battery_readonly_test.py` checks that no write routine is bound and that the only edit on the gauge driver is the keep-alive trampoline. `battery_hook_image_test.py` decodes the trampoline's five branches from the built AP image and finds no other branch into them.
-- An independent code review (2026-11-28) rebuilt the candidate before this pass byte for byte, disassembled its AP image and found no blocking issue. This build carries its fixes: the Config2 refusal, the start-race margin, the image check and the doc corrections.
-- Only the glasses could show whether charging comes back after a hold (BlockChg might have latched) and the real ParEn, BlockDis, ChgWDTEn and sign of Current. Device steps 17 to 21 covered them (below).
-
-### Device check
-
-[Items 17 to 21](../firmware/README.md#tmg19-device-check) in the firmware README, in order: readout only first (stop if ParEn is off, or BlockDis or ChgWDTEn is on, on either side), then a 10 s hold on the charging clip at 40 to 70 %, then charging must come back within about 30 s, and only then 60 s and 10 min. The clip only, never the case.
-
-**Run by the owner on 2026-11-30, 14:26 to 14:40, on the charging clip (written down then as "a USB cable"; the glasses charge only from the clip or the case), with the C28 wire-log IPA (`f7c1cdaf…`) installed.** The values below are transcribed from the owner's screenshots (one per side) by another model, not read from a log.
-
-- **Step 17, readout.** Both sides: ParEn on, BlockDis off, ChgWDTEn off. Off the clip: CHGs on, BlockChg yes. On the clip: CHGs on, BlockChg no. So the stop rule did not trigger.
-- **Step 18, 10 s hold.** The owner reports the expected behaviour, with Current within ±2 mA while held. Normal charging was about 140 mA at the time, at about 90 % (above the 40 to 70 % the step asks for).
-- **Steps 19 and 20, 10 min hold**, started at about 14:26 to 14:27 at 76.7 / 76.8 %:
-
-  | Time | Current (avg) | CHGs | BlockChg | Voltage | Level |
-  |---|---|---|---|---|---|
-  | before | 238.7 (238.8) / 118.5 (119.2) mA | on | no | 4.301 / 4.221 V | 76.7 / 76.8 % |
-  | 14:27, held | −1.9 / −1.0 mA | off | yes | 4.217 / 4.177 V | 78.1 / 77.6 % |
-  | 14:30, held | +1.4 (−0.4) / +0.9 (−0.3) mA | off | yes | 4.146 / 4.139 V | 78.1 / 77.6 % |
-  | 14:37, after | 118.6 / 119.3 mA | on | no | 4.229 / 4.229 V | |
-  | 14:39 | 120.9 / 119.3 mA | on | no | 4.313 / 4.313 V | 81.1 / 80.7 % |
-
-  At 14:37 "Last hold ended" said "Time up", so the hold ended by itself and charging came back with no chip write. The exact end time and how long charging took to return were not captured. Temperature rose from 30 to 31.5 °C during the hold and was 35 to 37.6 °C after charging resumed.
-- **Resume.** At 14:38, "Resumed from the phone" (a hold was running when it was tapped).
-- **Off the clip**, on a 60 s hold at 14:40: "Holding, 60 s left"; after taking them off, putting them back and Resume, "Cable removed" (the app's wording for a charger gap). Pass.
-- **Other page values.** Cycles 1.50 / 1.75; capacity 119.2 / 117.5 of 120 mAh; 38 days in use; voltage since last save 3.90 to 4.58 V and 3.84 to 4.58 V; temperature since last save 9 to 37 °C.
-
-**Not captured:** the raw rows (Status, ProtAlrt, ProtStatus, ChgStat, nVChgCfg1), so this record does not show that no protection alert was raised. The owner skipped the "Time up, then an extra hold is refused" check as covered by the host tests.
-
-The owner released the pair on 2026-12-01 after this check.
-
-**Open, to be answered before any charge-limit feature build:**
-
-- **238.7 mA on one side before the 10 min hold**, with AvgCurrent 238.8 mA and 4.301 V, against 118.5 mA and 4.221 V on the other side. That is about 2C for a 120 mAh cell, and about twice the other side and every later reading. The owner confirmed from the photo that it reads 238.7 mA. Why one side drew it is not known.
-- **4.58 V recorded maximum on both sides** (MaxMinVolt, since the chip's last save). That is above a normal charge voltage. A hold only removes a keep-alive, so it cannot raise the voltage, but this check cannot tell whether the maximum was recorded before TMG19. The raw ProtStatus, ProtAlrt, Status and nVChgCfg1 rows would show whether a protection event was logged.
-
-### Way back
-
-- **C27 + TMG18** (tags `app/c27` and `fw/tmg18`). Install C27 over the existing app, then flash TMG18 from it straight away: C27 rejects TMG19's status samples. TMG18 ZIP SHA-256 `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5`; after the flash the build identity reads `df792909938178c4d410aacbfc472311a6e1a84757627655759ea58c6b2d8b24`.
-- **Stock Strix OS 1.0.6.11, from C28.** Pick it in the wizard.
-
-The steps and their costs are in [Going back](OTA.md#going-back) in OTA.md.
-
 ## Earlier releases
 
 Each release has annotated tags: `app/cN` for the phone build, `fw/tmgN` for the firmware. The tag message gives the build commit, the IPA or ZIP hash and the device status. Flash steps for older releases are in the git history of [OTA.md](OTA.md). Notes up to late October are in [docs/CHANGELOG.md](../docs/CHANGELOG.md), which is frozen.
 
 | Phone | Host | Firmware | Stock base | ZIP SHA-256 | Tags |
 |---|---|---|---|---|---|
+| C28 | 1.0.21 (1) full | TMG19, or stock 1.0.6.11 | 1.0.6.11 | `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` | `app/c28`, `fw/tmg19` |
 | C27 | 1.0.21 (1) full | TMG18, or stock 1.0.6.11 | 1.0.6.11 | `8a2e681b18a0a491758c14ca023a1e9583b6796b06fcc1f9698c8d04c8a037d5` | `app/c27`, `fw/tmg18` |
 | C26 | 1.0.21 (1) full | TMG17, or stock 1.0.6.11 | 1.0.6.11 | `dab9cdbde8b5a29eb0f481b062ed3f82af4b56941eac8438d212dee3ffabae01` | `app/c26`, `fw/tmg17` |
 | C24 | 1.0.21 (1) full | TMG15, or stock 1.0.6.11 | 1.0.6.11 | `206d19f1bfb4b97f37826ed18c288c975e17ca83a066ad7d00a275c1be697d49` | `app/c24`, `fw/tmg15` |
@@ -521,7 +448,7 @@ Each release has annotated tags: `app/cN` for the phone build, `fw/tmgN` for the
 | C13 | 1.0.7 (230) | TMG9 | 1.0.5.5 | `def1afe2d5fdc7473147d34bd158fef3965685d1e1f57343c3753a556a7045cd` | `app/c13`, `fw/tmg9` |
 | C12 | 1.0.7 (230) | TMG8 | 1.0.5.5 | `effb10b86ef7064c02512b3f3671284ea40de6349c556383eacf70f09791fbd6` | `app/c12`, `fw/tmg8` |
 
-C14 to C30 have left `releases.json`; their entries are in git history. C22 and C23, with firmware TMG13 and TMG14, were device candidates for the lock and are not tagged. C25, with firmware TMG16, was built and packaged on 2026-11-23 but never installed or tagged. C11 is tagged `app/c11` (paired with `fw/tmg7`). Firmware TMG2 to TMG7 are tagged `fw/tmg2` to `fw/tmg7`:
+C14 to C33 have left `releases.json`; their entries are in git history. C22 and C23, with firmware TMG13 and TMG14, were device candidates for the lock and are not tagged. C25, with firmware TMG16, was built and packaged on 2026-11-23 but never installed or tagged. C11 is tagged `app/c11` (paired with `fw/tmg7`). Firmware TMG2 to TMG7 are tagged `fw/tmg2` to `fw/tmg7`:
 
 | Firmware tag | Phone | Stock base | ZIP SHA-256 |
 |---|---|---|---|

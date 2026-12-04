@@ -6,33 +6,28 @@ There is one tree. The release label is the single line in [`RELEASE`](RELEASE).
 
 Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
 
-## Current release: TMG20
+## Current release: TMG22
 
-TMG20 is released with C31 (tags `fw/tmg20` and `app/c31`). It is TMG19 plus an automatic charge limit. The owner tested the pair on the glasses on the night of 2026-12-02, on the charging clip, and accepted it on 2026-12-03; the results are in [RELEASE.md](../ios-addon/RELEASE.md#device-check-c31--tmg20). The release record, with every hash and what was checked, is there too. The previous release, C28 + TMG19 (`fw/tmg19`), is the way back. Do not use C29 or older with TMG20: they reject its status samples (capability bit 14).
-
-| | |
-| --- | --- |
-| Phone build | C31 (release `c31` in `ios-addon/releases.json` at the tag `app/c31`) |
-| ZIP SHA-256 | `b014bcc37968a371f1837564d2ec21408258f0ed5f6e2327921b0d0d9500db2b` |
-| Pinned copy | `$TURBO_INPUTS/tmg20/` |
-
-The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG20-CANDIDATE-NOT-APPROVED.zip`, `CANDIDATE-NOT-APPROVED` included. The stock base is Strix OS 1.0.6.11 (`stockBase` in [`build-inputs.json`](build-inputs.json)). Two payloads differ from stock: the launcher image `nuttx_ap.bin` and the Bluetooth core's image `nuttx_bth.bin`; against TMG19 only `nuttx_ap.bin` changed. The lock design is in [docs/lock-design.md](../docs/lock-design.md), the battery readout, the charge hold and the charge limit in [docs/battery-design.md](../docs/battery-design.md). Never flash the first TMG20 ZIP (`e39148d4…`), built before the review fixes; only the ZIP in the table is TMG20.
-
-TMG20 is TMG19 (the PIN lock, its PIN screen, the Do Not Disturb fix, the read-only battery readout, the charge-control registers and the measurement-only charge hold) plus the charge limit. TMG13 (the lock alone) and TMG14 (the lock with head motion) were device candidates on the way to TMG15, and TMG16 was built but never flashed. None of the three is tagged.
-
-### The tree now: TMG22 (font test 1 with its fixes, a private experiment)
-
-The tree builds TMG22, not TMG20. TMG22 is TMG21 with two fixes. TMG21 is TMG20 with 12 px pixel tables (Fusion Pixel Font, OFL 1.1) ahead of Roboto on the 20 px default-chain font, and the same tables doubled on the 24 px one. It is a private experiment for the owner's legibility check, not a release: it has no tag, and it changes no charge code, so TMG20's two known limits are still in it. The phone build that carries it is C34 (release `c34` in [releases.json](../ios-addon/releases.json)); its record, the emulator step and the device checklist are in [RELEASE.md](../ios-addon/RELEASE.md#test-build-c34--tmg22-c33-with-the-teleprompter-fix). A font firmware also needs the [emulator replay](#emulator-replay-required-for-font-firmware). TMG20 is rebuilt from its tag ([Reproduce an earlier release](#reproduce-an-earlier-release)).
-
-**Never flash TMG21** (`bdcdd08a…`; `phone_pins.py` refuses it). On the owner's glasses it restarted every 24 s while the phone was connected and had teleprompter documents. When the phone answers the glasses' teleprompter list request with a list that has entries, stock warms a glyph cache for the list's titles: it asks the 20 px and 24 px fonts for each glyph's bitmap with no draw buffer. FreeType's callback ignores the missing buffer. TMG21's tables used the stock fmt_txt callback, which writes the glyph into the buffer, so it read the word at address 16 and the MPU stopped it with a MemManage fault, then a panic and a restart. The emulator shows the fault on TMG21 with the same list and none on TMG20. TMG22 gives the tables their own bitmap callback, which returns no bitmap when it gets no buffer and otherwise calls the stock one.
-
-**Never flash the first TMG22 ZIP** (`60df61ff…`; `phone_pins.py` refuses it). It was built and superseded before any install. In the emulator its teleprompter document body drew accented letters, the degree sign and CJK at 12 px from the tables, inside full-size text. The body's main font is stock's Chinese punctuation wrapper: it draws six marks (· ‘ ’ “ ” …) and sends everything else to the default font it saw when it was made, and stock makes it on first use, after the tables are in. The ZIP below asks for the 20 px and 24 px wrappers at boot, before it installs the tables, so they keep stock Roboto as on TMG20. It also gives a bold clone that took the tables as its fallback (a dashboard board label's bold font) the stock fallback back ('Call site font_board_bold'). So the tables serve only a direct request for the 20 px or 24 px default font: labels, list cards, menus, the dashboard, toasts and English error pages. The Chinese error-page text shares the wrapper, so it is stock again, as on TMG20. Reading text that asks for the default font directly (captions and translation, assistant text, notification bodies) still uses the tables.
+TMG22 is released with C34 (tags `fw/tmg22` and `app/c34`). It is TMG20 with 12 px pixel text on the glasses (font test 1) and the two fixes made after TMG21 restarted the owner's glasses. The owner installed C34, flashed TMG22 from it on 2026-12-04 and reported that C34 works and that the teleprompter works after the flash; nothing more was reported ([RELEASE.md](../ios-addon/RELEASE.md#device-check-c34--tmg22)). The release record, with every hash and what was checked, is there too. The previous release, C31 + TMG20 (`fw/tmg20`), is the way back. TMG22 changes no charge code, so TMG20's two known limits are still in it.
 
 | | |
 | --- | --- |
+| Phone build | C34 (release `c34` in `ios-addon/releases.json` at the tag `app/c34`) |
 | ZIP SHA-256 | `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` (9,707,584 bytes) |
 | `nuttx_ap.bin` | 8,521,288 bytes, 358,784 more than TMG20; 1,078,712 below the 9,600,000-byte limit |
 | Pinned copy | `$TURBO_INPUTS/tmg22/` |
+
+The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG22-CANDIDATE-NOT-APPROVED.zip`, `CANDIDATE-NOT-APPROVED` included. The stock base is Strix OS 1.0.6.11 (`stockBase` in [`build-inputs.json`](build-inputs.json)). Two payloads differ from stock: the launcher image `nuttx_ap.bin` and the Bluetooth core's image `nuttx_bth.bin`; against TMG20 only `nuttx_ap.bin` changed. The lock design is in [docs/lock-design.md](../docs/lock-design.md), the battery readout, the charge hold and the charge limit in [docs/battery-design.md](../docs/battery-design.md). A font firmware also needs the [emulator replay](#emulator-replay-required-for-font-firmware). TMG20 is rebuilt from its tag ([Reproduce an earlier release](#reproduce-an-earlier-release)).
+
+TMG22 is TMG20 (the PIN lock, its PIN screen, the Do Not Disturb fix, the read-only battery readout, the charge-control registers, the measurement-only charge hold and the charge limit) plus the pixel text. TMG21 and the first TMG22 ZIP were superseded and are not tagged. TMG13 (the lock alone) and TMG14 (the lock with head motion) were device candidates on the way to TMG15, and TMG16 was built but never flashed. None of the three is tagged.
+
+### What TMG22 adds
+
+TMG21 put 12 px pixel tables (Fusion Pixel Font, OFL 1.1) ahead of Roboto on the 20 px default-chain font, and the same tables doubled on the 24 px one. TMG22 is TMG21 with two fixes.
+
+**Never flash TMG21** (`bdcdd08a…`; `phone_pins.py` refuses it). On the owner's glasses it restarted every 24 s while the phone was connected and had teleprompter documents. When the phone answers the glasses' teleprompter list request with a list that has entries, stock warms a glyph cache for the list's titles: it asks the 20 px and 24 px fonts for each glyph's bitmap with no draw buffer. FreeType's callback ignores the missing buffer. TMG21's tables used the stock fmt_txt callback, which writes the glyph into the buffer, so it read the word at address 16 and the MPU stopped it with a MemManage fault, then a panic and a restart. The emulator shows the fault on TMG21 with the same list and none on TMG20. TMG22 gives the tables their own bitmap callback, which returns no bitmap when it gets no buffer and otherwise calls the stock one.
+
+**Never flash the first TMG22 ZIP** (`60df61ff…`; `phone_pins.py` refuses it). It was built and superseded before any install. In the emulator its teleprompter document body drew accented letters, the degree sign and CJK at 12 px from the tables, inside full-size text. The body's main font is stock's Chinese punctuation wrapper: it draws six marks (· ‘ ’ “ ” …) and sends everything else to the default font it saw when it was made, and stock makes it on first use, after the tables are in. TMG22 asks for the 20 px and 24 px wrappers at boot, before it installs the tables, so they keep stock Roboto as on TMG20. It also gives a bold clone that took the tables as its fallback (a dashboard board label's bold font) the stock fallback back ('Call site font_board_bold'). So the tables serve only a direct request for the 20 px or 24 px default font: labels, list cards, menus, the dashboard, toasts and English error pages. The Chinese error-page text shares the wrapper, so it is stock again, as on TMG20. Reading text that asks for the default font directly (captions and translation, assistant text, notification bodies) still uses the tables.
 
 The module is `src/font-v1`. Its tables are generated by `tools/font_tables.py` from the Fusion Pixel release ZIP under `$TURBO_INPUTS/fonts/` (`--check` compares, `tests/font_tables_test.py` decodes every glyph back to the font file). It has two hooks: the glyph preloader start's one call of its state reset ('Call site font_preload'), which runs once per boot at the end of the font manager's init, and the dashboard board label's font request ('Call site font_board_bold').
 
@@ -89,7 +84,7 @@ An edit's `role` in `build-inputs.json` is a key as well as a label: the baselin
 
 ### What was checked
 
-What was checked for TMG20 is in [RELEASE.md](../ios-addon/RELEASE.md#what-was-checked-c31--tmg20), and for TMG19 under its previous-release section there. For the lock itself, the emulator ran it from boot on TMG15: fold and idle locking, PIN entry, wrong-PIN waits, phone commands over the emulated link, and every branch of the Bluetooth hook.
+What was checked for TMG22 is in [RELEASE.md](../ios-addon/RELEASE.md#what-was-checked-c34--tmg22), for TMG20 in its previous-release section there, and for TMG19 in the C28 section of `ios-addon/RELEASE.md` at the tag `app/c31`. For the lock itself, the emulator ran it from boot on TMG15: fold and idle locking, PIN entry, wrong-PIN waits, phone commands over the emulated link, and every branch of the Bluetooth hook.
 
 Not checked on the glasses: the factory reset clearing the lock, a damaged lock record, and a restart with no phone in reach.
 
@@ -142,7 +137,7 @@ To go back, see [Going back](../ios-addon/OTA.md#going-back) in OTA.md.
 
 TMG19 with C28 is a measurement build for the charge-limit study. It adds the charge-control registers to the Battery page and a charge hold: the glasses skip their own 500 ms charge keep-alive for a bounded time, so the battery chips should stop charging. It writes nothing to the chips. The design and its limits are in [docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only).
 
-The owner ran these steps with C28 on 2026-11-30 and released the pair on 2026-12-01; the results are in [RELEASE.md](../ios-addon/RELEASE.md#device-check). The readout passed the stop rule, and the 10 s, 10 min, Resume and off-the-clip checks passed: charging came back after each hold with no chip write. The 10 s hold ran at about 90 %, not 40 to 70 %. The raw protection rows were not captured. Two readings are open, to be answered before any charge-limit feature build: 238.7 mA on one side before the 10 min hold (about 2C), and a recorded maximum of 4.58 V on both sides.
+The owner ran these steps with C28 on 2026-11-30 and released the pair on 2026-12-01; the full results are in the C28 section of `ios-addon/RELEASE.md` at the tag `app/c31` (`git show app/c31:ios-addon/RELEASE.md`). The readout passed the stop rule, and the 10 s, 10 min, Resume and off-the-clip checks passed: charging came back after each hold with no chip write. The 10 s hold ran at about 90 %, not 40 to 70 %. The raw protection rows were not captured. Two readings are open, to be answered before any charge-limit feature build: 238.7 mA on one side before the 10 min hold (about 2C), and a recorded maximum of 4.58 V on both sides.
 
 The owner's test order (decided 2026-11-28). Every step is the owner's own action, on the charging clip (written then as "a USB cable"; the glasses charge only from the clip or the case), never in the charging case:
 
@@ -299,12 +294,13 @@ bash "$FW/toolchain/run.sh" --pins "$D/old/firmware/build-inputs.json" --ro "$OL
   python3 -I "$D/old/firmware/build.py" --stock "$OLD_STOCK" --llvm-bin /opt/llvm/bin --out "$D/old/out"
 ```
 
-The recipe needs the LLVM/LLD that the tag pins, and `--pins` picks the image with that version: `fw/tmg10` to `fw/tmg19` pin 23.1.5, TMG20 pins 23.1.6. Both versions come from this tree's recipe. The gate's `fw-reproduce` does this for the newest tag on every `--firmware-only` run. It rebuilds `fw/tmg19` to the released `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` byte for byte. That ZIP was built with Homebrew's own 23.1.5, so the match is not the container agreeing with itself. On 2026-12-02 the same recipe also rebuilt `fw/tmg10`, `fw/tmg11`, `fw/tmg12`, `fw/tmg15`, `fw/tmg17` and `fw/tmg18` to the ZIP SHA-256 in each tag message. The released ZIPs and their hashes in `ios-addon/releases.json` stay as they are. For `fw/tmg9`, whose pins have no `stockBase`, set `BASE=1.0.5.5` by hand; it pins LLVM/LLD 23.1.4, whose source SHA-256 must first be added to `toolchain/llvm-sources.json`. TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, not from `firmware/`; the tag message names the folder. TMG2 does not reproduce with either toolchain; its tag note says why.
+The recipe needs the LLVM/LLD that the tag pins, and `--pins` picks the image with that version: `fw/tmg10` to `fw/tmg19` pin 23.1.5, `fw/tmg20` and `fw/tmg22` pin 23.1.6. Both versions come from this tree's recipe. The gate's `fw-reproduce` does this for the newest tag on every `--firmware-only` run. It rebuilds `fw/tmg19` to the released `10da1fda85e73218092d8f4c6372e319ee2c7551f9d321cfb45f52d9a4fa3ddc` byte for byte. That ZIP was built with Homebrew's own 23.1.5, so the match is not the container agreeing with itself. On 2026-12-02 the same recipe also rebuilt `fw/tmg10`, `fw/tmg11`, `fw/tmg12`, `fw/tmg15`, `fw/tmg17` and `fw/tmg18` to the ZIP SHA-256 in each tag message. The released ZIPs and their hashes in `ios-addon/releases.json` stay as they are. For `fw/tmg9`, whose pins have no `stockBase`, set `BASE=1.0.5.5` by hand; it pins LLVM/LLD 23.1.4, whose source SHA-256 must first be added to `toolchain/llvm-sources.json`. TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, not from `firmware/`; the tag message names the folder. TMG2 does not reproduce with either toolchain; its tag note says why.
 
 ## Earlier releases
 
 | Tag | Stock base | Phone build |
 | --- | --- | --- |
+| `fw/tmg20` | 1.0.6.11 | C31 |
 | `fw/tmg19` | 1.0.6.11 | C28 |
 | `fw/tmg18` | 1.0.6.11 | C27 |
 | `fw/tmg17` | 1.0.6.11 | C26 |

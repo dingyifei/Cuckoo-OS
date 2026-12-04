@@ -12,7 +12,7 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 | Date | Update | Public scope |
 | --- | --- | --- |
-| 2026-12-03 | [The phone app's new layout: Home, Glasses and Settings](#phone-layout-2026-12) | Phone addon source only, no firmware change; not in a released phone build yet; C34, a test build, carries it, as C33 did before it was superseded (C31 has the earlier Turbo page) |
+| 2026-12-03 | [The phone app's new layout: Home, Glasses and Settings](#phone-layout-2026-12) | Phone addon source only, no firmware change; released in C34 (tag `app/c34`, 2026-12-04), with TMG22; C33 carried it before it was superseded (C31 has the earlier Turbo page) |
 | 2026-10-23 | [TVP2 / TAR2 native sharp mirroring](#tvp2-tar2-update) | 540×220 pixel for pixel, full frame / zoomed region / grayscale; a user tested on iPhone 17 Pro Max and reported it works; published the as-flashed firmware, a reproducible build, the HD transfer code and a standalone GPLv3 receiver SDK; no personal merged IPA, account or video |
 | 2026-10-19 | [Stock iOS 1.0.7 (230) decrypted · unsigned input](../official-apps/ios/1.0.7/README.md) | Turbo IO not merged; 95 code signatures and store license metadata removed; SHA-256 and audit included; works with the latest APP107 packager; merge and sign it yourself |
 | 2026-10-19 | [iOS 1.0.7 (230) APP107 adaptation and OTA enabled](#ios107-update) | Features reported working on iPhone 17 Pro Max; TMG2 flashed successfully through the official 1.0.7 update flow; published redacted source, the dedicated query adapter and the packaging tool; full checks and one-time authorization kept; inherits NAVS3; firmware reused unchanged |

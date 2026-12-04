@@ -4,26 +4,26 @@ The Turbo IO addon runs inside the RayNeo AI app on the iPhone. This folder hold
 
 You build, sign and install the app yourself. No signed IPA is published. Agents never install the app or flash the glasses.
 
-## Current release: C31
+## Current release: C34
 
 | | |
 |---|---|
-| Phone build | C31, with firmware TMG20 |
+| Phone build | C34, with firmware TMG22 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
-| Packages | TMG20 (TMG19 plus an automatic charge limit, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c31` in `releases.json` and pins in `firmware-pins-c31.json`, at the tag `app/c31` (the tree now holds C34, the test build with the new layout, CarPlay audio and TMG22; see [RELEASE.md](RELEASE.md)) |
-| TMG20 ZIP SHA-256 | `b014bcc37968a371f1837564d2ec21408258f0ed5f6e2327921b0d0d9500db2b` |
+| Packages | TMG22 (TMG20 plus 12 px pixel text, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
+| Release entry | `c34` in `releases.json` and pins in `firmware-pins-c34.json`, at the tag `app/c34` |
+| TMG22 ZIP SHA-256 | `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` |
 
-C31 + TMG20 is the current release (tags `app/c31` and `fw/tmg20`); the previous release, C28 + TMG19, is the way back. C29 and older must not be used with TMG20 (they reject capability bit 14): install C31 before flashing it. C30 was never released: on iOS 26 its "Stop charging at" list opened above the screen once the page was scrolled down, and C31 anchors it to the row. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
+C34 + TMG22 is the current release (tags `app/c34` and `fw/tmg22`); the previous release, C31 + TMG20, is the way back. Against C31, C34 brings the new layout (Home, Glasses and Settings, with Developer as the last row of Settings), CarPlay audio (Settings › Voice › Pause music) and the teleprompter list hold (`ListHold.h`): until the glasses report a build identity that is not TMG21's, the phone keeps every teleprompter list message that would give them documents, because TMG21 restarts when it gets one. C32 and C33 were never released. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
 
-On TMG20 glasses (caps bit 14) the Battery page (Turbo › Glasses › Battery details) reads 7 pages per side and adds "Charge limit":
+On TMG20 and TMG22 glasses (caps bit 14) the Battery page (Turbo › Glasses › Battery details) reads 7 pages per side and adds "Charge limit":
 - "Stop charging at", 60 to 95 % or 100 % (off, the default), with where the level is (Saved on the glasses, or Not saved with Retry); the Glasses page's "Charge limit" row opens the same list, and while no level can be set it is greyed with the reason ("Not connected", "Not read yet" or "Needs newer firmware");
 - "Charge to full this time", shown once a level is chosen;
 - in Turbo › Settings › Developer › Battery lab: "Tell the charger it is full while held" (off by default), the glasses' answer and each side, and the charger: its type, and when it last asked for the level.
 
 The phone keeps the setting and sends it on each connect once a level is chosen, and again when the glasses answer with another setting; the glasses keep it in RAM only. The battery log keeps the start line's page count (C29's samples fell to 4 pages after a few minutes) and writes the limit's status into each TMG20 sample. The design is in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c31), the device check in [RELEASE.md](RELEASE.md#device-check-c31--tmg20).
 
-The measurement hold came with C28 and TMG19 and is in Battery lab: "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once; it writes nothing to the battery chips ([docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only)). From TMG19 glasses C31 reads 6 pages and offers no limit; from TMG18 glasses, 4 pages and no hold. The Battery page itself came with C27; its All readings page lists cycles, capacity, level, voltage, current and temperature for each temple.
+The measurement hold came with C28 and TMG19 and is in Battery lab: "Measurement: hold charging" (10 s, 60 s, 10 min, Resume charging now), each hold confirmed once; it writes nothing to the battery chips ([docs/battery-design.md §7](../docs/battery-design.md#7-charge-hold-tmg19-measurement-only)). From TMG19 glasses the phone reads 6 pages and offers no limit; from TMG18 glasses, 4 pages and no hold. The Battery page itself came with C27; its All readings page lists cycles, capacity, level, voltage, current and temperature for each temple.
 
 The page Turbo › Glasses › Glasses lock came with C24. Its state card locks and unlocks the glasses ("Lock now", "Unlock glasses"), and one group holds "Lock with PIN", the two lock times ("After folding", "When idle"), "Stay unlocked while worn" (on glasses that report head motion) and "Change PIN". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
 
@@ -44,6 +44,7 @@ Each tagged build is an annotated `app/cN` tag. The tag message gives the build 
 
 | Tag | Host app | Firmware |
 | --- | --- | --- |
+| `app/c31` | RayNeo AI 1.0.21 (1), full host | TMG20 (`fw/tmg20`) and stock 1.0.6.11 |
 | `app/c28` | RayNeo AI 1.0.21 (1), full host | TMG19 (`fw/tmg19`) and stock 1.0.6.11 |
 | `app/c27` | RayNeo AI 1.0.21 (1), full host | TMG18 (`fw/tmg18`) and stock 1.0.6.11 |
 | `app/c26` | RayNeo AI 1.0.21 (1), full host | TMG17 (`fw/tmg17`) and stock 1.0.6.11 |
@@ -56,7 +57,7 @@ Each tagged build is an annotated `app/cN` tag. The tag message gives the build 
 | `app/c12` | RayNeo AI 1.0.7 (230) | TMG8 (`fw/tmg8`) |
 | `app/c11` | RayNeo AI 1.0.7 (230) | TMG7 (`fw/tmg7`) |
 
-The code for the 1.0.7 and 1.0.11 hosts and the untagged releases (C14, C15, C17) left with C21; it stays in git history. C22 and C23 were device candidates for the lock and are not tagged. C25 (TMG16) was built and packaged on 2026-11-23 but never installed or tagged. Older notes are in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md). To go back from TMG19, follow [Going back](OTA.md#going-back) in OTA.md.
+The code for the 1.0.7 and 1.0.11 hosts and the untagged releases (C14, C15, C17) left with C21; it stays in git history. C22 and C23 were device candidates for the lock and are not tagged. C25 (TMG16) was built and packaged on 2026-11-23 but never installed or tagged. Older notes are in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md). To go back from TMG22, follow [Going back](OTA.md#going-back) in OTA.md.
 
 ## Inputs
 
@@ -115,9 +116,9 @@ bash scripts/turbo-package.sh --host 1021-full --wire-log <label>
 
 The script:
 
-1. Builds the addon fresh with the gate's flags. It checks that the dylib names release `c28` and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
+1. Builds the addon fresh with the gate's flags. It checks that the dylib names the release in `releases.json` (today `c34`) and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
 2. Checks both ZIPs against `releases.json`.
-3. Patches and signs the stock 1.0.21 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG19 and `TurboStockFirmware.zip` for stock).
+3. Patches and signs the stock 1.0.21 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG22 and `TurboStockFirmware.zip` for stock).
 4. Writes `TurboIO-local-only.ipa` and `report.json` to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The report must read `SIGNED_NOT_DEVICE_ACCEPTED`.
 
 Logs go to `$TURBO_INPUTS/package-logs/`. The script never installs anything.
@@ -161,7 +162,7 @@ python3 test.py --firmware <the release's TMG ZIP> --stock-package <stock 1.0.6.
 ```
 
 - `--firmware` must be the release's TMG ZIP. `--release` defaults to the only release.
-- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c31 --package STOCK-1.0.6.11` prints its path.
+- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c34 --package STOCK-1.0.6.11` prints its path.
 - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
 - Steps run 8 at a time (`TIO_JOBS`), and `--serial` runs them one at a time, in order. The first failure stops new steps from starting, and the run ends naming each failed step.

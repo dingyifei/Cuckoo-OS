@@ -4,18 +4,18 @@
 
 This guide flashes firmware onto the RayNeo iO glasses from the Turbo phone build, through RayNeo's own updater. You do every step yourself, on your own iPhone. Agents never install the app or flash the glasses. Flashing is high risk: a bad flash can leave the glasses unusable, and recovery is not guaranteed.
 
-## Current release: C31 + TMG20
+## Current release: C34 + TMG22
 
-C31 carries two firmware packages. You pick one in the wizard: TMG20, or stock Strix OS 1.0.6.11.
+C34 carries two firmware packages. You pick one in the wizard: TMG22, or stock Strix OS 1.0.6.11.
 
 | Package | ZIP | SHA-256 |
 |---|---|---|
-| TMG20 (selected at every launch) | `StrixOS-1.0.6.11-TurboIO-TMG20-CANDIDATE-NOT-APPROVED.zip` | `b014bcc37968a371f1837564d2ec21408258f0ed5f6e2327921b0d0d9500db2b` |
-| Stock 1.0.6.11 | `Strix-OS-1.0.6.11-members-canonical.zip` | in [RELEASE.md](RELEASE.md#current-release-c31--tmg20) |
+| TMG22 (selected at every launch) | `StrixOS-1.0.6.11-TurboIO-TMG22-CANDIDATE-NOT-APPROVED.zip` | `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` |
+| Stock 1.0.6.11 | `Strix-OS-1.0.6.11-members-canonical.zip` | in [RELEASE.md](RELEASE.md#current-release-c34--tmg22) |
 
-The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#current-release-c31--tmg20) and the `c31` entry in `releases.json` at the tag `app/c31`. C31 carries both, so there is nothing to fetch from anywhere else. C31 cannot flash TMG19 or older.
+The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#current-release-c34--tmg22) and the `c34` entry in `releases.json` at the tag `app/c34`. C34 carries both, so there is nothing to fetch from anywhere else. C34 cannot flash TMG20 or older.
 
-C31 + TMG20 is released with the tags `app/c31` and `fw/tmg20`. TMG20 adds an automatic charge limit, off until you choose a level on the Battery page, and writes nothing to the battery chips. Do not use C29 or older with TMG20: they reject its status samples (capability bit 14). C30 was never released. The full record, with every hash and the device status, is in [RELEASE.md](RELEASE.md). Locked glasses can be flashed; the update runs while they are locked.
+C34 + TMG22 is released with the tags `app/c34` and `fw/tmg22`. TMG22 is TMG20 with 12 px pixel text on the glasses; it changes no charge code. Never flash TMG21 or the first TMG22 ZIP: `phone_pins.py` refuses both, and no released phone build carries them. C32 and C33 were never released. The full record, with every hash and the device status, is in [RELEASE.md](RELEASE.md). Locked glasses can be flashed; the update runs while they are locked.
 
 Earlier releases are recorded in the git tags `fw/tmgN` (firmware) and `app/cN` (phone builds), and in [RELEASE.md](RELEASE.md). The flash steps that came with each older release are in this file's git history.
 
@@ -28,24 +28,24 @@ Earlier releases are recorded in the git tags `fw/tmgN` (firmware) and `app/cN` 
 
 The steps are the same for both packages. The first attempt is also the dry run. Before the transfer starts, the phone's gate refuses anything it does not expect, and nothing is flashed. If it refuses, go to [If the gate refuses](#if-the-gate-refuses).
 
-The steps name the screens of C33 and later: Glasses opens from the status card at the top of Turbo, and Developer is the last row of Settings, behind the gear. C31 still has the earlier single Turbo list:
+The steps name the screens of C34: Glasses opens from the status card at the top of Turbo, and Developer is the last row of Settings, behind the gear. C31, the way back, still has the earlier single Turbo list:
 
 - Developer is a group at the bottom of the list; expand it.
 - Battery is a row in the list's Glasses group. Its page lists every reading, with "Show raw values" at the end, and "Stop charging at" under Charge limit.
 - The Check step shows every check as a row, and every row must pass. If "Auto Update off" shows **Fix**, tap it and follow the prompt. If any other row fails, stop. Do not continue.
 - The two wire log switches in step 2 turn on without asking, and the questions in steps 10 and 11 are alerts in the middle of the screen, with the same buttons.
 
-1. Install C31 over the existing app. It must be packaged with `--wire-log`, or the Wire log row in step 2 is missing.
+1. Install C34 over the existing app. It must be packaged with `--wire-log`, or the Wire log row in step 2 is missing.
 2. Open Turbo › Settings › Developer › Wire log. Switch on **Record channel traffic** and tap **Record** in the sheet that asks. Then switch on **Start recording at launch** and tap **Record at launch**. Keep a wire log of every flash; if the gate refuses, this log is what you send.
 3. In RayNeo › Glasses › Software version, switch Auto Update on, then off. This saves the setting the gate reads.
 4. Open Turbo › Glasses › Glasses firmware. Charge the glasses above 50% and keep them connected.
-5. **Check** step: under **Firmware to install**, pick the package. TMG20 is selected each time the app starts; pick **Stock 1.0.6.11** only to go back to stock.
+5. **Check** step: under **Firmware to install**, pick the package. TMG22 is selected each time the app starts; pick **Stock 1.0.6.11** only to go back to stock.
 6. The card at the top must read **Ready to continue**. The checks that passed fold into one row ("4 checks passed"); tap it to see them: the package reads "Verified on this phone", "Local download source" reads "Running", "Transfer protection" reads "On", and "Auto Update off" reads "Off". "Glasses version read" can wait under **Before install** until step 10. Tap **Continue**.
    - If "Auto Update off" is listed under **Needs you**, tap its **Fix** and follow the prompt.
    - If any other check is listed under **Needs you**, stop. Do not continue.
 7. **Download** step: tap **Open download for 15 min**. Then tap **Go to RayNeo**.
-8. In RayNeo › Glasses › Software version, tap Download. RayNeo offers "Turbo Menu TMG20 PRIVATE EXPERIMENT", or "Stock 1.0.6.11" if you picked stock. Wait for "Ready to install". Do not tap Start install yet. Go back to Turbo.
-9. "Downloaded package" shows a check mark and reads "Every file matches TMG20", or "Every file matches Stock 1.0.6.11" with the stock package picked.
+8. In RayNeo › Glasses › Software version, tap Download. RayNeo offers "Turbo Menu TMG22 PRIVATE EXPERIMENT", or "Stock 1.0.6.11" if you picked stock. Wait for "Ready to install". Do not tap Start install yet. Go back to Turbo.
+9. "Downloaded package" shows a check mark and reads "Every file matches TMG22", or "Every file matches Stock 1.0.6.11" with the stock package picked.
    - If it shows a red cross and a line that starts with a file name and "is missing from the…" (cut short on screen), see [Folder already in use](#folder-already-in-use-文件夹已被占用).
    - If the 15 minutes run out first, open the download window again and repeat step 8.
 10. Tap **Install** in the step bar at the top. "Glasses version read" must read "Read · <package> accepts it". If it reads "Read it on the RayNeo firmware page", tap **Fix**, then **Go to RayNeo** in the sheet that opens. Open RayNeo › Glasses › Software version so it reads the glasses, then come back. The read has no time limit. It is cleared when the glasses disconnect or the app restarts. Each new report replaces it, and a report counts only if it names Strix OS 1.0.5.12 or 1.0.6.11 with the last update confirmed.
@@ -71,7 +71,7 @@ A refusal shows either as a message in the wizard, or as RayNeo's install failin
 
 ## Folder already in use (文件夹已被占用)
 
-RayNeo keeps downloaded firmware in `ota/Strix_OS_1.0.6.11` inside its container. Both packages use that folder. After a TMG20 flash it holds TMG20; after a stock flash, or after RayNeo's own stock download, it holds stock. If it holds the other package, RayNeo may reuse those files instead of downloading the one you picked. The folder check then fails, usually on `OtaFileInfo.json`, the first file it checks, and flashing stays locked. The screen shows the start of the message; the full line ("… is missing from the folder or does not match <package>; not sent.") is in the wire log.
+RayNeo keeps downloaded firmware in `ota/Strix_OS_1.0.6.11` inside its container. Both packages use that folder. After a TMG22 flash it holds TMG22; after a stock flash, or after RayNeo's own stock download, it holds stock. If it holds the other package, RayNeo may reuse those files instead of downloading the one you picked. The folder check then fails, usually on `OtaFileInfo.json`, the first file it checks, and flashing stays locked. The screen shows the start of the message; the full line ("… is missing from the folder or does not match <package>; not sent.") is in the wire log.
 
 This cannot flash the wrong package. Authorization needs all 17 pinned files, `OtaFileInfo.json` included, to match the package you picked, byte for byte. Extra files in the folder are ignored.
 
@@ -84,21 +84,22 @@ This cannot flash the wrong package. Authorization needs all 17 pinned files, `O
 
 1. Close and reopen the RayNeo app.
 2. RayNeo › Glasses › Software version shows Strix OS 1.0.6.11. If it shows another version, stop and tell the developer.
-3. After TMG20: Turbo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG20 build identity given in [RELEASE.md](RELEASE.md#current-release-c31--tmg20). After stock, the Turbo glasses features are gone.
-4. After TMG20, if the lock was on before the flash, the glasses start locked. Unlock with the PIN or from Turbo › Glasses › Glasses lock. If the lock was never set up, it is off until you set a PIN there.
-5. After TMG20: Turbo › Glasses › Battery details shows a level in both gauges and "Off: charges to full" under them, and under Charge limit, "Stop charging at" reads "100% (off)" until you choose a level. In Turbo › Settings › Developer › Battery lab, **Show raw values** lists each side's seventh readout page, nChgCfg0 to nRSense, with values. What the owner checked on 2026-12-02 and 03 is in the [device check](RELEASE.md#device-check-c31--tmg20).
+3. After TMG22: Turbo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG22 build identity given in [RELEASE.md](RELEASE.md#current-release-c34--tmg22). After stock, the Turbo glasses features are gone.
+4. After TMG22, if the lock was on before the flash, the glasses start locked. Unlock with the PIN or from Turbo › Glasses › Glasses lock. If the lock was never set up, it is off until you set a PIN there.
+5. After TMG22, as after TMG20: Turbo › Glasses › Battery details shows a level in both gauges and "Off: charges to full" under them, and under Charge limit, "Stop charging at" reads "100% (off)" until you choose a level. In Turbo › Settings › Developer › Battery lab, **Show raw values** lists each side's seventh readout page, nChgCfg0 to nRSense, with values. What the owner checked on 2026-12-02 and 03 is in the [C31 device check](RELEASE.md#device-check-c31--tmg20).
+6. After TMG22: labels, menus and list cards on the glasses are 12 px pixel text, and the teleprompter shows your documents. C34 sends them once it has read the TMG22 identity.
 
 ## Going back
 
 The glasses roll back on their own only before the new firmware confirms: if Bluetooth advertising has not started within about 10 s of its first boot, or if the glasses restart before that. They roll back to the last update that confirmed, and only if one exists; with none they stay in the installer. Neither case has been seen on a device. See [When an update goes wrong](../docs/recovery.md). Otherwise the flashed firmware stays until you flash something else.
 
-If TMG20 misbehaves, first choose 100 % (off) on the Battery page: that alone turns the limit off. If that is not enough, pick one:
+If TMG22 misbehaves, pick one. If only the charge limit misbehaves, first choose 100 % (off) on the Battery page: that alone turns the limit off.
 
-- **C28 + TMG19, the previous release.** Install C28 (tag `app/c28`) over the existing app, then flash TMG19 from it with the same steps, straight away: C28 does not understand TMG20's status reports, so do nothing else with C28 until TMG19 is on the glasses. TMG19's ZIP SHA-256 and build identity are in [the C28 section](RELEASE.md#previous-release-c28--tmg19-measurement-build) of RELEASE.md. Cost: the charge limit and the seventh readout page are gone; the measurement hold stays.
-- **Stock Strix OS 1.0.6.11, from C31.** Pick Stock 1.0.6.11 in the wizard and flash with the same steps. It restores the stock launcher and the stock Bluetooth image. Cost: the Turbo glasses features and the lock are gone until you flash TMG20 again, which C31 also does.
-- **A corrected TMG20.** Wait for the fix. It comes as a new phone build and flashes with the same steps. Cost: the wait.
+- **C31 + TMG20, the previous release.** Install C31 (tag `app/c31`; the wire-log IPA in [the C31 section](RELEASE.md#previous-release-c31--tmg20)) over the existing app, then flash TMG20 from it with the same steps; C31 has the earlier single Turbo list (see the notes under Flash). TMG20's ZIP SHA-256 and build identity are in the C31 section. C31 should read TMG22 glasses as TMG20 until you flash, because TMG22 keeps TMG20's status format (read from the code, not tested). Cost: the new layout, CarPlay audio and the pixel text are gone; the charge limit, the lock and the Battery page stay.
+- **Stock Strix OS 1.0.6.11, from C34.** Pick Stock 1.0.6.11 in the wizard and flash with the same steps. It restores the stock launcher and the stock Bluetooth image. Cost: the Turbo glasses features and the lock are gone until you flash TMG22 again, which C34 also does. Stock glasses give no build identity, so C34 keeps the teleprompter documents from them; install C31 if you need them.
+- **A corrected TMG22.** Wait for the fix. It comes as a new phone build and flashes with the same steps. Cost: the wait.
 
-All three are same-version flashes. The 1.0.6.11 installer compares no version, so it does not refuse one. Same-version flashes of TMG packages worked on 2026-11-22 and 2026-11-23, and again for TMG17 from C26, TMG18 from C27, TMG19 from C28 and TMG20 over TMG19 on 2026-12-02; a stock flash has not been tried.
+All three are same-version flashes. The 1.0.6.11 installer compares no version, so it does not refuse one. Same-version flashes of TMG packages worked on 2026-11-22 and 2026-11-23, again for TMG17 from C26, TMG18 from C27, TMG19 from C28 and TMG20 over TMG19 on 2026-12-02, TMG21 from C33 on 2026-12-03 and TMG22 from C34 on 2026-12-04; a stock flash has not been tried.
 
 All three need the phone link. If the glasses stop answering the phone, hold the knob down until they restart, then try again. After a restart the head-motion hook in the Bluetooth image is off until the phone reconnects.
 
@@ -115,14 +116,16 @@ The lock record stays on the glasses through a flash, stock included. If you wan
 - **2026-11-28, C27.** The owner flashed TMG18 over TMG17 with a C27 wire-log build installed (packaged before the branch was rebased onto the current main, so it is not the released IPA; see [RELEASE.md](RELEASE.md)). The owner reported that the Battery page looks about right.
 - **2026-11-30, C28.** The owner flashed TMG19 over TMG18 with the C28 wire-log IPA installed and ran the TMG19 device check: the readout, the 10 s and 10 min holds, Resume and taking the glasses off the charging clip passed, and charging came back after each hold. The owner released the pair on 2026-12-01.
 - **2026-12-02, C30 and C31.** The owner flashed TMG20 over TMG19, and that night ran the charge-limit device check on the charging clip with the C31 picker-fix build installed ([RELEASE.md](RELEASE.md#device-check-c31--tmg20)). The owner accepted the pair on 2026-12-03.
+- **2026-12-03, C33.** The owner flashed TMG21 from C33. The flash completed, but TMG21 then restarted the glasses about every 24 s while the phone was connected and the teleprompter had documents ([RELEASE.md](RELEASE.md#superseded-test-build-c33--tmg21-restarts-the-glasses-when-the-teleprompter-has-documents)). TMG21 is superseded.
+- **2026-12-04, C34.** The owner installed C34, flashed TMG22 from it and reported that C34 works and that the teleprompter works after the flash ([RELEASE.md](RELEASE.md#device-check-c34--tmg22)). The owner released the pair the same day.
 - The package picker, the single Authorize confirmation and the version read without a time limit were used for each of the flashes from C23, C24, C26, C27 and C28.
 
 ## Not yet confirmed on a device
 
 - A flash of the stock package. The stock flash in the recorded file order is 310 slices, 15,576,146 bytes (computed, not flashed).
-- That RayNeo 1.0.21 downloads again when the folder holds stock and you picked TMG20, or the other way round.
-- A flash from 1.0.5.12 with C31.
-- Going back from C31 to C28 by installing C28 over it, and flashing TMG19 from C28 while the glasses run TMG20.
+- That RayNeo 1.0.21 downloads again when the folder holds stock and you picked TMG22, or the other way round.
+- A flash from 1.0.5.12 with C34.
+- Going back from C34 to C31 by installing C31 over it, and flashing TMG20 from C31 while the glasses run TMG22.
 
 ## Why official updates are redirected
 

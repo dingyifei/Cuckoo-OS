@@ -2,7 +2,7 @@
 
 Written by the TMG18 builder, 2026-11-25, from manager's build plan for the owner's request: "create the read only feature that shows the cycle information, capacity etc". The investigation notes behind it (the charge-limit survey and its check, the thread note `READOUT-THREAD.md`) are private working notes outside the repo; their names are kept so the findings can be traced.
 
-Releases: firmware TMG18 on stock 1.0.6.11 (modified `nuttx_ap.bin`; `nuttx_bth.bin` unchanged from TMG17), phone build C27. TMG19 with C28 (released 2026-12-01 as a measurement build) adds the charge-control registers and a measurement-only charge hold (§7). TMG20 with C31 (accepted on the device 2026-12-03; C30 was never released) adds the charge limit (§9).
+Releases: firmware TMG18 on stock 1.0.6.11 (modified `nuttx_ap.bin`; `nuttx_bth.bin` unchanged from TMG17), phone build C27. TMG19 with C28 (released 2026-12-01 as a measurement build) adds the charge-control registers and a measurement-only charge hold (§7). TMG20 with C31 (accepted on the device 2026-12-03; C30 was never released) adds the charge limit (§9). TMG22 with C34 (released 2026-12-04) carries TMG20's battery code unchanged.
 
 ## 1. What it does
 
