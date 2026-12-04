@@ -11,7 +11,7 @@ You build, sign and install the app yourself. No signed IPA is published. Agents
 | Phone build | C31, with firmware TMG20 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
 | Packages | TMG20 (TMG19 plus an automatic charge limit, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c31` in `releases.json` and pins in `firmware-pins-c31.json`, at the tag `app/c31` (the tree now holds C32, the TMG21 font test; see [RELEASE.md](RELEASE.md#private-experiment-c32--tmg21-font-test-1)) |
+| Release entry | `c31` in `releases.json` and pins in `firmware-pins-c31.json`, at the tag `app/c31` (the tree now holds C33, the test build with the new layout, CarPlay audio and TMG21; see [RELEASE.md](RELEASE.md#test-build-c33--tmg21-new-layout-carplay-audio-font-test-1)) |
 | TMG20 ZIP SHA-256 | `b014bcc37968a371f1837564d2ec21408258f0ed5f6e2327921b0d0d9500db2b` |
 
 C31 + TMG20 is the current release (tags `app/c31` and `fw/tmg20`); the previous release, C28 + TMG19, is the way back. C29 and older must not be used with TMG20 (they reject capability bit 14): install C31 before flashing it. C30 was never released: on iOS 26 its "Stop charging at" list opened above the screen once the page was scrolled down, and C31 anchors it to the row. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.

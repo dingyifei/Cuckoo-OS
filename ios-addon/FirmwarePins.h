@@ -3,12 +3,12 @@
 // define, the only release is selected when there is one; with several, no define is a compile error.
 #ifndef TIO_FIRMWARE_PINS_H
 #define TIO_FIRMWARE_PINS_H
-#if !defined(TIO_RELEASE_C32)
-#define TIO_RELEASE_C32 1
+#if !defined(TIO_RELEASE_C33)
+#define TIO_RELEASE_C33 1
 #endif
-#if defined(TIO_RELEASE_C32)
-#define TIO_FW_RELEASE @"c32"
-#define TIO_FW_RELEASE_MARKER "ota release=c32; firmware=TMG21; zip=bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30; accepts Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11; package=STOCK-1.0.6.11; zip=5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e; accepts Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11"
+#if defined(TIO_RELEASE_C33)
+#define TIO_FW_RELEASE @"c33"
+#define TIO_FW_RELEASE_MARKER "ota release=c33; firmware=TMG21; zip=bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30; accepts Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11; package=STOCK-1.0.6.11; zip=5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e; accepts Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11"
 #define TIO_FW_BASE @"1.0.6.11"
 #define TIO_FW_OTA_VERSION @"Strix OS 1.0.6.11"
 #define TIO_FW_OTA_FOLDER @"Strix_OS_1.0.6.11"

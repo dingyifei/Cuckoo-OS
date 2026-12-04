@@ -19,7 +19,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     NSData *data=[NSData dataWithContentsOfURL:source];assert(data);
     assert(!TIOCheckExperimentalOTA(data,stock,&error));
     error=nil;NSDictionary *ok=TIOCheckExperimentalOTA(data,tmg,&error);assert(ok&&!error);
-    // The summary is the pins' difference from the stock package (C32: TMG21 changes the AP and the Bluetooth core).
+    // The summary is the pins' difference from the stock package (C33: TMG21 changes the AP and the Bluetooth core).
     {NSMutableArray *diff=[NSMutableArray array];NSDictionary *tp=tmg[@"memberPins"],*sp=stock[@"memberPins"];
      for(NSString *n in [tp.allKeys sortedArrayUsingSelector:@selector(compare:)])if(![n isEqual:@"OtaFileInfo.json"]&&![tp[n] isEqual:sp[n]])[diff addObject:n];
      assert([diff containsObject:@"nuttx_ap.bin"]&&[ok[@"changedPayloads"] isEqual:diff]&&[TIOOTAChangedPayloads(tmg) isEqual:diff]&&[TIOOTAChangedPayloads(stock) isEqual:@[]]);

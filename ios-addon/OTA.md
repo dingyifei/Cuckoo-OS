@@ -28,7 +28,7 @@ Earlier releases are recorded in the git tags `fw/tmgN` (firmware) and `app/cN` 
 
 The steps are the same for both packages. The first attempt is also the dry run. Before the transfer starts, the phone's gate refuses anything it does not expect, and nothing is flashed. If it refuses, go to [If the gate refuses](#if-the-gate-refuses).
 
-The steps name the screens of the phone builds after C32: Glasses opens from the status card at the top of Turbo, and Developer is the last row of Settings, behind the gear. C31 and C32 still have the earlier single Turbo list:
+The steps name the screens of C33 and later: Glasses opens from the status card at the top of Turbo, and Developer is the last row of Settings, behind the gear. C31 still has the earlier single Turbo list:
 
 - Developer is a group at the bottom of the list; expand it.
 - Battery is a row in the list's Glasses group. Its page lists every reading, with "Show raw values" at the end, and "Stop charging at" under Charge limit.

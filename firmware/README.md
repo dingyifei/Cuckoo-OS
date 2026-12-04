@@ -22,7 +22,7 @@ TMG20 is TMG19 (the PIN lock, its PIN screen, the Do Not Disturb fix, the read-o
 
 ### The tree now: TMG21 (font test 1, a private experiment)
 
-The tree builds TMG21, not TMG20. TMG21 is TMG20 with 12 px pixel tables (Fusion Pixel Font, OFL 1.1) ahead of Roboto on the 20 px default-chain font, and the same tables doubled on the 24 px one. It is a private experiment for the owner's legibility check, not a release: it has no tag, and it changes no charge code, so TMG20's two known limits are still in it. The phone build that carries it is C32 (release `c32` in [releases.json](../ios-addon/releases.json)); its record, the emulator step and the device checklist are in [RELEASE.md](../ios-addon/RELEASE.md#private-experiment-c32--tmg21-font-test-1). TMG20 is rebuilt from its tag ([Reproduce an earlier release](#reproduce-an-earlier-release)).
+The tree builds TMG21, not TMG20. TMG21 is TMG20 with 12 px pixel tables (Fusion Pixel Font, OFL 1.1) ahead of Roboto on the 20 px default-chain font, and the same tables doubled on the 24 px one. It is a private experiment for the owner's legibility check, not a release: it has no tag, and it changes no charge code, so TMG20's two known limits are still in it. The phone build that carries it is C33 (release `c33` in [releases.json](../ios-addon/releases.json)), which replaced C32 before it was installed; its record, the emulator step and the device checklist are in [RELEASE.md](../ios-addon/RELEASE.md#test-build-c33--tmg21-new-layout-carplay-audio-font-test-1). TMG20 is rebuilt from its tag ([Reproduce an earlier release](#reproduce-an-earlier-release)).
 
 | | |
 | --- | --- |
@@ -225,7 +225,7 @@ Do this only for a new release. A repin changes the build identity, so the ZIP n
    python3 -I "$FW/tools/phone_pins.py" --write "$R/ios-addon" --inputs "$TURBO_INPUTS"
    python3 -I "$FW/tools/phone_pins.py" --check "$R/ios-addon" --inputs "$TURBO_INPUTS"
    ```
-   `--check` prints `PHONEPINS_OK` and the release names. `--tree-release` prints the release whose ZIP is the tree's build (today `c32`, the release that carries TMG21).
+   `--check` prints `PHONEPINS_OK` and the release names. `--tree-release` prints the release whose ZIP is the tree's build (today `c33`, the release that carries TMG21).
 
 `phone_pins.py` refuses emulator-only builds in every mode. It also refuses, by SHA-256 (`SUPERSEDED_ZIPS`), the superseded TMG12 candidates 1 to 3, the first TMG17 ZIP, built before the fix in tmg17(2), and the first TMG18 ZIP, built before the review fixes in tmg18(3).
 

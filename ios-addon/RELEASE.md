@@ -34,7 +34,7 @@ TMG20 sets a new capability bit (14). Phones older than C30 reject every TMG20 s
 
 The released phone build is the wire-log IPA in the table; the owner installed it on 2026-12-03, and the glasses kept the TMG20 that C30 had flashed. The device check ran on an earlier C31 build: IPA SHA-256 `bb4f36e5231123755edfdddde24f1cf318e58c7960039dd18578b9c5b0b66f9a` (wire log, 447,928,831 bytes), built from `0da750b`, the picker fix. Its release configuration was still named `c30`. `7a40d45` renames the configuration to `c31`. That changes the addon's release marker ("ota release=c31") and nothing else that goes into an IPA.
 
-The pins are in the `c31` entry of `releases.json` and in `firmware-pins-c31.json` at the tag `app/c31` (since tmg21(1) the tree's files hold C32). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE). The first TMG20 candidate (ZIP `e39148d4…`, built from `2b213c2`) was superseded after the independent firmware and phone reviews of 2026-12-02 (decomp `batt/LIMIT-BUILD-REVIEW-FW.md`, `batt/LIMIT-BUILD-REVIEW-PHONE-TOOLING.md`); it was never installed.
+The pins are in the `c31` entry of `releases.json` and in `firmware-pins-c31.json` at the tag `app/c31` (the tree's files now hold C33). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE). The first TMG20 candidate (ZIP `e39148d4…`, built from `2b213c2`) was superseded after the independent firmware and phone reviews of 2026-12-02 (decomp `batt/LIMIT-BUILD-REVIEW-FW.md`, `batt/LIMIT-BUILD-REVIEW-PHONE-TOOLING.md`); it was never installed.
 
 ### What was checked (C31 + TMG20)
 
@@ -108,50 +108,61 @@ Both charge less than the limit asks, never more than stock. The owner agreed on
 2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release` (`--candidate` skips the previews and the release-only firmware stages).
 3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
 
-Since tmg21(1) the tree builds C32 + TMG21; build C31 + TMG20 from the tags `app/c31` and `fw/tmg20`.
+The tree now builds C33 + TMG21; build C31 + TMG20 from the tags `app/c31` and `fw/tmg20`.
 
 ### Flash
 
 Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
 
-## Private experiment: C32 + TMG21 (font test 1)
+## Test build: C33 + TMG21 (new layout, CarPlay audio, font test 1)
 
-**Not a release.** C32 + TMG21 is the first font test (decomp `si/future-surveys/10-font-test-proposal.md`): it shows the owner 12 px pixel text on the lens. There are no `app/c32` or `fw/tmg21` tags. The current release stays C31 + TMG20, and it is the way back. Nothing here was tested on the glasses yet.
+**Not a release.** C33 is the phone build the owner installs to try the new layout and the CarPlay audio change. It carries TMG21 (font test 1, a private experiment) and stock 1.0.6.11. There are no `app/c33` or `fw/tmg21` tags. The current release stays C31 + TMG20, and it is the way back. Nothing here was tested on the glasses or in a car yet.
 
-TMG21 is TMG20 plus four 1 bpp tables made from Fusion Pixel Font 12px Mono (OFL 1.1; the notice is in the image and the licence texts in `firmware/src/font-v1/LICENSES/`). It changes no charge code: TMG20's two known limits are still in it, and the charge limit, the hold and the readout work as in C31 + TMG20.
+C33 is C31 with:
+- **The new layout.** Home, Glasses and Settings replace the single Turbo list, and Developer is the last row of Settings. Confirms are sheets whose button names the action, and a page that cannot work shows one unavailable page. The full list is in the [changelog](../docs/CHANGELOG.md#phone-layout-2026-12).
+- **CarPlay audio.** With Settings › Voice › Pause music on (the default), the RayNeo app's answer player plays a glasses wake's answer under the Playback audio category, so music and other audio pause instead of the car switching to its call-quality voice path. When the turn ends, the phone releases the audio session and tells other apps they may resume (NotifyOthersOnDeactivation). Turbo's own spoken answers (Read answers aloud) do the same, and no longer refuse the CarPlay output. Off keeps the RayNeo app's own handling. The rules are in `AssistantAudioCore.h`.
+- **C32's two phone fixes:**
+  - every action-sheet choice list (TIOChoose) opens on screen when its page is scrolled down; on iOS 26 such a list is a popover at its anchor, and the anchor was fixed to the top of the page's content (C31 had fixed only the "Stop charging at" list);
+  - five battery strings, in English and Chinese, say the charging clip (充电夹) or the charger where they said a USB cable; the hold end reason reads "Off the charger".
+- **TMG21 in place of TMG20** as the wizard's default package (below). C33 cannot flash TMG20.
+
+**C33 on TMG20 glasses.** The phone decides what it shows from the capability bits in the glasses' status, and TMG21 reports exactly TMG20's: the same status format (TMG6) and the same bits. So C33 should work fully with the glasses still on TMG20: status, Battery, the charge limit, the lock and the menu. This was read from the code and the TMG20 to TMG21 diff, not tested; C32 never ran on the glasses. The owner can install C33, try the layout and the car on TMG20, and flash TMG21 later or never.
+
+C33 carries TMG21 and stock 1.0.6.11 only, the same two ZIPs as C32. Its pins are the `c33` entry of [releases.json](releases.json) and [firmware-pins-c33.json](firmware-pins-c33.json).
+
+| | |
+|---|---|
+| Phone build | C33: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
+| Packages | TMG21 ZIP `StrixOS-1.0.6.11-TurboIO-TMG21-CANDIDATE-NOT-APPROVED.zip`, 9,707,439 bytes, SHA-256 `bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30` (selected at every launch), and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
+| TMG21 `nuttx_ap.bin` | 8,521,160 bytes (TMG20 + 358,656), 1,078,840 below the 9,600,000-byte limit |
+| TMG21 build identity (status `build`) | `513d497d0f9f17279d869197ca9047943193af7afa2a3681b4e6c253b2dc0038`, 32 bytes at AP offset 0x7b98c6 |
+| TMG20 build identity, for comparison | `43da81aa54696471c47c193c73371daf9fcb74b5ce5ead8d3107fd90dbf20771` (C31's table) |
+
+### TMG21 (font test 1)
+
+TMG21 is the first font test (decomp `si/future-surveys/10-font-test-proposal.md`): it shows the owner 12 px pixel text on the lens. It is TMG20 plus four 1 bpp tables made from Fusion Pixel Font 12px Mono (OFL 1.1; the notice is in the image and the licence texts in `firmware/src/font-v1/LICENSES/`). It changes no charge code: TMG20's two known limits are still in it, and the charge limit, the hold and the readout work as in C31 + TMG20.
 
 - **20 px default-chain text** (most labels, menus, widgets, notification titles, the numeric display at 20 px, and zh-language text through the punctuation filter): a Latin table (ASCII, Latin-1, curly quotes; 198 glyphs) and a CJK table (3,750 hanzi and marks of the 3,781-code-point target set) at 12 px, ahead of Roboto 20. Anything the tables lack falls through to stock (Roboto 20, then the CN font), so nothing goes blank; that text stays 20 px.
 - **24 px default-chain text** (titles): the same tables doubled, each pixel a 2 × 2 block.
 - **Stock:** 18 px text (card bodies, 18 px rows), light, bold, the teleprompter's Latin (Iosevka), the pixel route, and the on-demand sizes (stopwatch, big digits). One screen will often show pixel text next to anti-aliased stock text; that is part of what the owner judges.
 - **How:** once per boot, at the end of the font manager's init, the glyph preloader start's call of its state reset goes to the module's shim instead. The shim runs the reset, then puts Latin → CJK → stock Roboto on the 20 px and 24 px English nodes, from one 0x48-byte LVGL heap block per size. If a node, its font or the heap block is missing, that size stays stock. The tables are in flash; nothing is written to flash.
 
-C32 is C31 with the TMG21 ZIP in place of TMG20, plus two phone fixes:
-- every action-sheet choice list (TIOChoose) opens on screen when its page is scrolled down; on iOS 26 such a list is a popover at its anchor, and the anchor was fixed to the top of the page's content (C31 had fixed only the "Stop charging at" list);
-- five battery strings, in English and Chinese, say the charging clip (充电夹) or the charger where they said a USB cable; the hold end reason reads "Off the charger".
+### What was checked (C33 + TMG21)
 
-C32 carries TMG21 and stock 1.0.6.11 only. Its pins are the `c32` entry of [releases.json](releases.json) and [firmware-pins-c32.json](firmware-pins-c32.json).
+- The release-level gate passed on `4ea92ee`, the new layout's head before the rename (2,367 s, previews included: 575 shots, 115 screens × 5), and so did the firmware wizard's own screenshot matrix, which no gate runs (38 screenshots and 38 reports).
+- **The flash path.** The flash gate and its checks (`ExperimentalOTA.m`, `ExperimentalOTAFlash.m`, `ExperimentalOTAGuard.m`, `ExperimentalOTAFeed.m`, `OTAWizardModel.m`), their tests and the firmware tree are byte for byte C32's, apart from the release name in comments; `FirmwarePins.h` and the pins file differ only in the release name. The new layout changes two files on the flash path, both read line by line:
+  - `TIOConfirm.m`: every confirm, the flash authorization's included, is now a sheet. Its action runs at most once, only from the action button, and only after the sheet has gone, as it did after an alert. Cancel, swiping the sheet down and the VoiceOver escape gesture run nothing.
+  - `ExperimentalOTAUI.m`: presentation only. Step 1 lists the checks that need the user and folds the passed ones into one row, under a card with both versions. Continue and Install are enabled by the same model calls as before, and the new Fix on step 1's version row opens the same instructions as the one on the Install step.
+- **CarPlay audio.** Host tests of the rules as pure functions: eligibility, a session in use by another feature, the wake window, the still-ours check, the turn model, the release timer and the stall guard; ten planted mistakes in the rules each fail them. The host check finds the six hooked player methods with their pinned encodings in the 1.0.21 Runner. The wire log's new session notes carry port types only, never device names, and are redacted like the rest of the log. Not checked anywhere but in a car: see the device check.
+- **TMG21**, as checked for C32:
+  - Two builds of the tree give the same TMG21 ZIP, byte for byte, and `build.py --audit` passes.
+  - The tables: `tools/font_tables.py --check` regenerates them byte for byte from the pinned Fusion Pixel release, and `tests/font_tables_test.py` decodes every glyph of the four tables, by the stock fmt_txt rules, back to the font file's pixels (24 px against the doubled 12 px ones), and checks that every code point 0 to 0xFFFF finds a glyph exactly when its table should hold it.
+  - The stock ABI the tables rely on (lv_font_t, the fmt_txt descriptor, glyph records, 1 bpp bit order, cmap types, the font node) was read on the 1.0.6.11 bytes (decomp `si/future-surveys/font-test-1/ABI.md`). 22 of its offsets and values have two witnesses in `stock_layout.h`; the fields only one stock function reads are the module's own constants, and the emulator render is their second check.
+  - The shim's stock calls (the reset, the node finder, `lv_malloc`, the built-in font) were read on the bytes, with their 1.0.5.12 counterparts (`font-test-1/SITES.md`). Both rebase tools accept the new symbols and the call site, and the independent rebase check re-derives all 247 addresses. The proposal's site, the init's call of the preloader start, could not be carried from 1.0.5.12 and is not used.
+  - A host test runs the shim against stubbed stock: the reset first, the pair on both nodes with the built-in font's callbacks, and every miss leaving that size stock.
+  - The battery hook image test now reads the build's mapping symbols, because TMG21's longer code made three non-instructions decode as branches into the charge hook path; planted branches and pointers in every region are still caught.
 
-| | |
-|---|---|
-| Phone build | C32: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
-| Packages | TMG21 ZIP `StrixOS-1.0.6.11-TurboIO-TMG21-CANDIDATE-NOT-APPROVED.zip`, 9,707,439 bytes, SHA-256 `bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30` (selected at every launch), and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
-| TMG21 `nuttx_ap.bin` | 8,521,160 bytes (TMG20 + 358,656), 1,078,840 below the 9,600,000-byte limit |
-| TMG21 build identity (status `build`) | `513d497d0f9f17279d869197ca9047943193af7afa2a3681b4e6c253b2dc0038`, 32 bytes at AP offset 0x7b98c6 |
-| C32 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,065,233 bytes, SHA-256 `4dc192c0839d6e83c83baa1cd45afbf58757d7c61e67255f7781f1a7129a5a02` |
-| C32 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,017,349 bytes, SHA-256 `f2082f9c654990646c28b2f80831c59e1139733a2b8a458fcd2648e76530b906` |
-| Build commit | `3d0b585` (both IPAs) |
-
-### What was checked (C32 + TMG21)
-
-- Two builds of the tree give the same TMG21 ZIP, byte for byte, and `build.py --audit` passes.
-- The tables: `tools/font_tables.py --check` regenerates them byte for byte from the pinned Fusion Pixel release, and `tests/font_tables_test.py` decodes every glyph of the four tables, by the stock fmt_txt rules, back to the font file's pixels (24 px against the doubled 12 px ones), and checks that every code point 0 to 0xFFFF finds a glyph exactly when its table should hold it.
-- The stock ABI the tables rely on (lv_font_t, the fmt_txt descriptor, glyph records, 1 bpp bit order, cmap types, the font node) was read on the 1.0.6.11 bytes (decomp `si/future-surveys/font-test-1/ABI.md`). 22 of its offsets and values have two witnesses in `stock_layout.h`; the fields only one stock function reads are the module's own constants, and the emulator render is their second check.
-- The shim's stock calls (the reset, the node finder, `lv_malloc`, the built-in font) were read on the bytes, with their 1.0.5.12 counterparts (`font-test-1/SITES.md`). Both rebase tools accept the new symbols and the call site, and the independent rebase check re-derives all 247 addresses. The proposal's site, the init's call of the preloader start, could not be carried from 1.0.5.12 and is not used.
-- A host test runs the shim against stubbed stock: the reset first, the pair on both nodes with the built-in font's callbacks, and every miss leaving that size stock.
-- The battery hook image test now reads the build's mapping symbols, because TMG21's longer code made three non-instructions decode as branches into the charge hook path; planted branches and pointers in every region are still caught.
-- The candidate-level gate passed on `3d0b585`.
-
-### Emulator step (C32 + TMG21)
+### Emulator step (TMG21)
 
 The TMG21 AP against TMG20's in the emulator, in Chinese and in English, with the same scripted knob and crown inputs at fixed virtual times; a repeated run is identical frame for frame, so every difference comes from the image (decomp `emu/font-test-1/CONTROL.md` and `TMG21.md`; before/after sheets in `frames/compare/`). The emulator runs the stock Bluetooth core, which TMG21 does not change against TMG20.
 
@@ -161,21 +172,81 @@ The TMG21 AP against TMG20's in the emulator, in Chinese and in English, with th
 - **What changes on screen.** 20 px text is now 12 px pixel text (ink about 10 to 11 px high instead of 15 to 19), and in layouts made for 20 px the lines below it move up 5 to 15 px. 24 px titles (menu labels, the error title) are pixel text at 2×. 18 px text is unchanged, and the Navigation voice page is identical pixel for pixel.
 - **Not reached in the emulator:** the teleprompter, a notification card, Recorder and the PIN lock.
 
-### Device check (C32 + TMG21): for the owner
+### Device check (C33): for the owner
 
-Not run yet. Install C32 over the app, then flash TMG21 from it as in [OTA.md](OTA.md) (TMG21 in place of TMG20; same steps, same wizard). Record on.
+Not run yet. Three parts, in this order. Install the C33 wire-log IPA over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout. Parts A and B need no flash: the glasses stay on TMG20.
 
-1. **Boot and stability.** The glasses boot. The menu, a notification, subtitles (Live Captions) and the teleprompter open without a restart or hang. The teleprompter and notification cards were not reached in the emulator, so this is their first run.
-2. **Firmware and build first.** Turbo › Developer › Glasses runtime, "Firmware and build", shows the TMG21 build identity from the table above (`513d497d…`) under `TMG6`, the status format's name, which TMG20 shows too. If it does, but no 20 px text is pixel text, the shim did not run (or stock's own pixel font failed at init, which skips it): take the way back, do not test further.
-3. **Legibility.** 12 px pixel text where 20 px text was, next to stock 18 px text, and 24 px titles at 2×. Is an 11 × 11 hanzi readable on the lens? How do the 1 bpp edges sit next to anti-aliased text? Is the line height right in layouts made for 20 px?
-4. **Latin details.** `Don’t` with no gap; é and ü in pixel style; the clock colon in `14:05`.
-5. **C31's pages still work** on C32: TMG status, Battery (charge limit, readout pages), the PIN lock.
-6. **C32's phone fixes.** A choice list opens on screen with its page scrolled down to it; the Battery page's hold and limit footers say the charging clip, not a USB cable.
+**A. The new layout, with TMG20 on the glasses.**
 
-### Way back (C32 + TMG21)
+First turn Record on: Turbo › Settings › Developer › Wire log › Record channel traffic, then **Record** in the sheet that asks. The wire log's two confirm sheets and its (i) were never seen in the previews (the preview build has no wire log), so if the sheet does not come or Record does not stay on, stop and tell the developer.
 
-- **C31 + TMG20.** Install the C31 wire-log IPA (table above, `423a9aea…`) over the app, then flash TMG20 from it. C32 cannot flash TMG20 (it carries only TMG21 and stock).
-- **Stock Strix OS 1.0.6.11, from C32.** Pick it in the wizard.
+Phone only:
+1. Open the RayNeo app: the Turbo tab is there from the first frame, and after going to the background and back.
+2. Home: the status card and six tiles; the card opens Glasses, the gear opens Settings.
+3. Settings: every row shows its value. Answer with, Language and Voice speed open list pages; Custom model, Web search and About me open form pages (a failed save keeps what was typed; Test connection and Test search are on the pages).
+4. Settings › App › "Turbo in the tab bar" off and on.
+5. Settings › Privacy and data › Save Lifelog text on: a sheet with "Save text" and Cancel; swiping it down cancels.
+6. Glasses › Battery details and Glasses lock with no glasses connected: "Glasses not connected", with Try again.
+7. Recordings: the Audio, Text and Lifelog segments. Developer: Logs, Status, Tests, Battery lab.
+
+With the glasses (TMG20, no flash):
+
+8. The Home card's pill turns Connected, and back when the glasses go out of range.
+9. Battery: two gauges, the charge limit (pick a level: Sending, then Saved on the glasses), the health table, All readings.
+10. Glasses lock: the state card; change After folding and When idle and watch the saved state.
+11. Menu and wheel: the wheel step stepper saves itself; Tile order asks before dropping changes.
+12. Camera remote: a photo with the countdown; Control Center and back keeps it running; the background stops it; out of range stops it with the link message.
+13. Live captions: Control Center does not stop them; the background does; with glasses sync, Resume asks.
+14. Navigation, Walk, Live source: start, leave the page, lock the phone for two minutes, switch apps: the route stays on the glasses; Home shows the strip with End and the tab shows the minutes. Stand still for over a minute: the route stays (the display stays lit in smart mode). Out of range and back: it reconnects by itself. Arrival: the tab says Arrived. End from the strip. Drive: the warning sheet at Start.
+
+The firmware page, without installing:
+
+15. Glasses › Glasses firmware: the step 1 card ("On the glasses", "In this app"); "Needs you" lists only what is open; Continue is enabled only when nothing is. Do not go on to install here; flashing TMG21 is part C.
+
+**B. In the car, over CarPlay** (wired or wireless; note which). Settings › Voice › Pause music is on unless a step says otherwise.
+
+1. Play music. Wake from the glasses and ask something short. Expected:
+   - the music pauses when the RayNeo app's answer player starts, either at the wake or when the answer starts (which of the two is not known yet; the wire log shows it);
+   - the answer plays through the car speakers;
+   - about 2 s after the answer ends, the music comes back at full quality.
+2. Ask a follow-up straight after an answer. The music should stay paused between rounds and come back after the last answer, or about 12 s after the listener closes.
+3. Wake and say nothing. The music should not stay paused.
+4. **A/B.** Turn Pause music off and repeat step 1: this should be the old drop to call quality. Then force-quit the RayNeo app: if the quality returns, the session the app held was the cause. Turn Pause music back on.
+5. Repeat step 1 with each music app you use (Apple Music, Spotify, a podcast app). Does each one resume by itself?
+6. **Nothing else changed:**
+   - a phone call during or just after a wake: no audio glitches, and the music does not resume during the call;
+   - live captions, the RayNeo app's and Turbo's;
+   - a RayNeo recording;
+   - Read answers aloud off, then on.
+7. Stop Record and share the wire log (turn Record on again before part C). Its `native.note` lines show the audio session at each step.
+
+Still unproven until this part runs: whether Playback keeps the car off its voice path (the change rests on this), whether each music app resumes, whether answers play through the car (the RayNeo app's and Turbo's own), the RayNeo player's real order of events (if its end is never reported, the stall guard resumes the music about 20 s late), and whether the listener's automatic reopen after an answer counts as a new wake (if not, the music may resume between rounds and pause again at the next answer). One known limit: a category left behind by captions or the recorder after they stopped looks like a feature still using the microphone, so the next answer keeps the RayNeo app's own handling; the wire log shows it as reason `sessionInUse`.
+
+**C. Only if the owner chooses: flash TMG21 and look at the font.**
+
+1. **Before the flash.** Turbo › Settings › Developer › Glasses runtime, row "Firmware and build", shows the TMG20 build identity (`43da81aa…`, table above) under `TMG6`.
+2. **Flash TMG21 from C33** as in [OTA.md](OTA.md), with TMG21 in place of TMG20 and C33 in place of C31 (OTA.md's steps already name C33's screens). Same wizard, same checks; record the flash.
+3. **After the flash.** The same row shows the TMG21 build identity (`513d497d…`) under `TMG6`, the status format's name, which TMG20 shows too. If it still shows `43da81aa…`, TMG21 is not on the glasses. If it shows `513d497d…` but no 20 px text is pixel text, the shim did not run (or stock's own pixel font failed at init, which skips it): take the way back and do not test further.
+4. **Boot and stability.** The glasses boot. The menu, a notification, subtitles (Live Captions) and the teleprompter open without a restart or hang. The teleprompter and notification cards were not reached in the emulator, so this is their first run.
+5. **Legibility.** 12 px pixel text where 20 px text was, next to stock 18 px text, and 24 px titles at 2×. Is an 11 × 11 hanzi readable on the lens? How do the 1 bpp edges sit next to anti-aliased text? Is the line height right in layouts made for 20 px?
+6. **Latin details.** `Don’t` with no gap; é and ü in pixel style; the clock colon in `14:05`.
+7. **TMG20's features still work** on TMG21: status, Battery (charge limit, readout pages), the PIN lock.
+
+### Way back (C33 + TMG21)
+
+- **C31 + TMG20.** Install the C31 wire-log IPA (C31's table, `423a9aea…`) over the app. If the glasses are still on TMG20, that is all. If TMG21 was flashed, flash TMG20 from C31 as in [OTA.md](OTA.md). C33 cannot flash TMG20 (it carries only TMG21 and stock).
+- **Stock Strix OS 1.0.6.11, from C33.** Pick it in the wizard.
+
+## Superseded candidate: C32 (never installed)
+
+Never installed: on 2026-12-03 the owner chose to install the new layout instead, and C33 replaces C32. C33 carries C32's TMG21 and both of its phone fixes, unchanged. No `app/c32` tag will exist. C32 was C31 with the TMG21 ZIP in place of TMG20, plus the two phone fixes.
+
+| C32 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,065,233 bytes, SHA-256 `4dc192c0839d6e83c83baa1cd45afbf58757d7c61e67255f7781f1a7129a5a02` |
+|---|---|
+| C32 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,017,349 bytes, SHA-256 `f2082f9c654990646c28b2f80831c59e1139733a2b8a458fcd2648e76530b906` |
+| Build commit | `3d0b585` (both IPAs) |
+
+The pins were the `c32` entry of `releases.json` and `firmware-pins-c32.json` at `539c985`, with the same two ZIPs as C33.
 
 ## Superseded candidate: C30 (never released)
 
