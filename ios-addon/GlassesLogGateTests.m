@@ -1,48 +1,126 @@
 #import "GlassesLogGate.h"
 #import "A2UIProbe.h"
 #include <assert.h>
-int main(void){@autoreleasepool{
- NSString *task=@"73920000-1234-4567-8123-000000008642";
- NSDictionary *ack=@{@"eventType":@"messageReceived",@"message":@{@"businessId":@11,@"deviceId":@"test",@"payload":TIOA2UIPacket(17,0,@{@"cmd":@"start_log_task_ack",@"payload":@{@"mode":@0,@"value":@0,@"data":task}})}};
- NSMutableDictionary *file=[@{@"eventType":@"fileShareSuccess",@"device":@{@"id":@"test"},@"role":@"receiver",@"taskId":task,@"fileName":@"venus_123_log.tar.lz4",@"filePath":@"/private/mock/venus_123_log.tar.lz4"} mutableCopy];
- TIOGlassesLogGate *g=[[TIOGlassesLogGate alloc]initWithSnapshot:nil];assert(![[g accept:ack][@"consume"] boolValue]);assert([g beginForDevice:@"test"]);assert(![g beginForDevice:@"test"]);
- assert([[g accept:ack][@"consume"] boolValue]);assert([g accept:file][@"candidate"]);
- file[@"device"]=@{@"id":@"other"};assert(![[g accept:file][@"consume"] boolValue]);file[@"device"]=@{@"id":@"test"};
- file[@"taskId"]=NSUUID.UUID.UUIDString;assert(![[g accept:file][@"consume"] boolValue]);file[@"taskId"]=task;
- file[@"fileName"]=@"voice.ogg";assert([[g accept:file][@"consume"] boolValue]);assert(![g accept:file][@"candidate"]);file[@"fileName"]=@"venus_123_log.tar.lz4";
- TIOGlassesLogGate *restored=[[TIOGlassesLogGate alloc]initWithSnapshot:g.snapshot];assert(![restored beginForDevice:@"test"]);assert([[restored accept:file][@"consume"] boolValue]);
- TIOGlassesLogGate *early=[[TIOGlassesLogGate alloc]initWithSnapshot:nil];assert([early beginForDevice:@"test"]);assert([[early accept:file][@"awaitingAck"] boolValue]);
- NSDictionary *emptyAck=@{@"eventType":@"messageReceived",@"message":@{@"businessId":@11,@"deviceId":@"test",@"payload":TIOA2UIPacket(17,0,@{@"cmd":@"start_log_task_ack",@"payload":@{@"mode":@0,@"value":@0,@"data":@""}})}};
- assert([[early accept:emptyAck][@"consume"] boolValue]);assert([early accept:ack][@"candidate"]);
- assert(![[early accept:@{@"eventType":@"unrelated"}][@"consume"] boolValue]);
- assert(![early ownsRequestForDevice:@"test"]);assert([early.snapshot[@"settled"] boolValue]);
- NSDictionary *otherAck=@{@"eventType":@"messageReceived",@"message":@{@"businessId":@11,@"deviceId":@"test",@"payload":TIOA2UIPacket(17,0,@{@"cmd":@"start_log_task_ack",@"payload":@{@"mode":@0,@"value":@0,@"data":NSUUID.UUID.UUIDString}})}};
- assert(![[early accept:otherAck][@"consume"] boolValue]);
- TIOGlassesLogGate *compactGate=[[TIOGlassesLogGate alloc]initWithSnapshot:nil];assert([compactGate beginForDevice:@"test"]);
- NSString *compact=[task stringByReplacingOccurrencesOfString:@"-" withString:@""];
- NSDictionary *compactAck=@{@"eventType":@"messageReceived",@"message":@{@"businessId":@11,@"deviceId":@"test",@"payload":TIOA2UIPacket(17,0,@{@"cmd":@"start_log_task_ack",@"payload":@{@"mode":@0,@"value":@0,@"data":compact}})}};
- assert([[compactGate accept:compactAck][@"consume"] boolValue]);file[@"taskId"]=compact;file[@"filePath"]=@"/private/mock/tmp/ShareFileRecevier/900150983CD24FB0D6963F7D28E17F72";assert([compactGate accept:file][@"candidate"]);
- TIOGlassesLogGate *recovery=[[TIOGlassesLogGate alloc]initWithSnapshot:nil];assert(![recovery reconcileRecoveredTask:compact device:@"test"]);assert([recovery beginForDevice:@"test"]);assert(![recovery reconcileRecoveredTask:compact device:@"other"]);assert(![recovery reconcileRecoveredTask:@"bad" device:@"test"]);assert([recovery reconcileRecoveredTask:compact device:@"test"]);assert(![recovery ownsRequestForDevice:@"test"]);assert(![recovery reconcileRecoveredTask:NSUUID.UUID.UUIDString device:@"test"]);
- NSDictionary *before=recovery.snapshot;
- assert(![recovery beginNextForDevice:@"other" persist:^BOOL(NSDictionary *s){(void)s;return YES;}]);
- assert(![recovery beginNextForDevice:@"test" persist:^BOOL(NSDictionary *s){(void)s;return NO;}]);
- assert([before isEqual:recovery.snapshot]);
- __block NSDictionary *saved;
- assert([recovery beginNextForDevice:@"test" persist:^BOOL(NSDictionary *s){saved=s;return YES;}]);
- assert([saved isEqual:recovery.snapshot]);assert([recovery ownsRequestForDevice:@"test"]);
- assert(![recovery beginNextForDevice:@"test" persist:^BOOL(NSDictionary *s){(void)s;return YES;}]);
- assert([[recovery accept:ack][@"retired"] boolValue]);assert([[recovery accept:file][@"retired"] boolValue]);
- recovery=[[TIOGlassesLogGate alloc]initWithSnapshot:saved];
- assert(![recovery reconcileRecoveredTask:task device:@"test"]); // crash cannot revive previous receipt
- assert([[recovery accept:file][@"retired"] boolValue]);
- NSString *newTask=NSUUID.UUID.UUIDString.lowercaseString;file[@"taskId"]=newTask;
- assert([[recovery accept:file][@"awaitingAck"] boolValue]);
- NSDictionary *newAck=@{@"eventType":@"messageReceived",@"message":@{@"businessId":@11,@"deviceId":@"test",@"payload":TIOA2UIPacket(17,1,@{@"cmd":@"start_log_task_ack",@"payload":@{@"mode":@0,@"value":@0,@"data":newTask}})}};
- assert([recovery accept:newAck][@"candidate"]);assert(![recovery ownsRequestForDevice:@"test"]);
- for(unsigned i=0;i<30;i++){
-   assert([recovery beginNextForDevice:@"test" persist:^BOOL(NSDictionary *s){(void)s;return YES;}]);
-   assert([recovery reconcileRecoveredTask:NSUUID.UUID.UUIDString device:@"test"]);
- }
- assert(![recovery beginNextForDevice:@"test" persist:^BOOL(NSDictionary *s){(void)s;return YES;}]);
- NSLog(@"PASS: ACK/file ordering, atomic renewal, persistence failure, restart, old receipt/late event isolation, 32-round bound; no I/O");
-}return 0;}
+// Host tests for the crash record fetch's gate. Synthetic events only; no I/O.
+static NSDictionary *Ack(NSString *device, NSNumber *value, NSString *task) {
+    return @{@"eventType": @"messageReceived", @"message": @{@"businessId": @11, @"deviceId": device,
+             @"payload": TIOA2UIPacket(17, 0, @{@"cmd": @"start_log_task_ack", @"payload": @{@"mode": @0, @"value": value, @"data": task}})}};
+}
+static NSMutableDictionary *File(NSString *type, NSString *device, NSString *task) {
+    NSMutableDictionary *e = [@{@"eventType": type, @"device": @{@"id": device}, @"role": @"receiver", @"taskId": task} mutableCopy];
+    if ([type isEqual:@"fileShareSuccess"]) { e[@"fileName"] = @"venus_123_log.tar.lz4"; e[@"filePath"] = @"/private/mock/venus_123_log.tar.lz4"; }
+    return e;
+}
+static BOOL (^const Yes)(NSDictionary *) = ^BOOL(NSDictionary *s) { (void)s; return YES; };
+static BOOL (^const No)(NSDictionary *) = ^BOOL(NSDictionary *s) { (void)s; return NO; };
+static BOOL Consumed(NSDictionary *d) { return [d[@"consume"] boolValue]; }
+
+int main(void) { @autoreleasepool {
+    NSString *task = @"73920000-1234-4567-8123-000000008642", *compact = [task stringByReplacingOccurrencesOfString:@"-" withString:@""];
+
+    // No round: nothing is taken. A failed persist opens nothing.
+    TIOGlassesLogGate *g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    assert(!Consumed([g accept:Ack(@"dev", @0, compact)]));
+    assert(![g beginForDevice:@"dev" persist:No] && !g.roundOpen && [g.snapshot isEqual:@{}]);
+    assert(![g beginForDevice:@"" persist:Yes]);
+    __block NSDictionary *saved = nil;
+    assert([g beginForDevice:@"dev" persist:^BOOL(NSDictionary *s) { saved = s; return YES; }]);
+    assert([saved isEqual:g.snapshot] && [saved[@"open"] isEqual:@YES] && g.roundOpen && [g ownsRequestForDevice:@"dev"] && ![g ownsRequestForDevice:@"other"]);
+    assert(![g beginForDevice:@"dev" persist:Yes]);   // one round at a time
+
+    // ACK (the glasses send the task id as 32 hex digits), then the archive: the candidate, and the round is over.
+    NSDictionary *d = [g accept:Ack(@"dev", @0, compact)];
+    assert(Consumed(d) && [d[@"ack"][@"taskID"] isEqual:task] && [d[@"ack"][@"status"] isEqual:@0] && !d[@"candidate"]);
+    assert(!Consumed([g accept:Ack(@"other", @0, compact)]));                              // another device's ACK
+    assert(Consumed([g accept:File(@"fileShareStart", @"dev", compact)]));
+    assert(Consumed([g accept:File(@"fileShareProgress", @"dev", compact)]));
+    assert(!Consumed([g accept:File(@"fileShareProgress", @"other", compact)]));
+    NSMutableDictionary *sender = File(@"fileShareProgress", @"dev", compact); sender[@"role"] = @"sender";
+    assert(!Consumed([g accept:sender]));
+    assert(!Consumed([g accept:File(@"fileShareSuccess", @"dev", NSUUID.UUID.UUIDString)]));   // another task, round has its own
+    NSMutableDictionary *wrong = File(@"fileShareSuccess", @"dev", compact); wrong[@"fileName"] = @"voice.ogg";
+    assert([[g accept:wrong][@"mismatch"] boolValue] && g.roundOpen);
+    d = [g accept:File(@"fileShareSuccess", @"dev", task)];
+    assert(Consumed(d) && [d[@"candidate"][@"taskID"] isEqual:task] && !g.roundOpen && ![g ownsRequestForDevice:@"dev"]);
+    // The settled task's late events and its second ACK (value 4 can follow value 0) stay away from Flutter.
+    assert([[g accept:File(@"fileShareSuccess", @"dev", task)][@"retired"] boolValue]);
+    assert([[g accept:Ack(@"dev", @4, task)][@"retired"] boolValue]);
+    // A task the fetch never saw is the RayNeo app's: not taken.
+    assert(!Consumed([g accept:Ack(@"dev", @0, NSUUID.UUID.UUIDString)]));
+    assert(!Consumed([g accept:File(@"fileShareSuccess", @"dev", NSUUID.UUID.UUIDString)]));
+    assert(!Consumed([g accept:@{@"eventType": @"unrelated"}]));
+
+    // Persisted: the known task survives a restart.
+    TIOGlassesLogGate *restored = [[TIOGlassesLogGate alloc] initWithSnapshot:g.snapshot];
+    assert(!restored.roundOpen && [[restored accept:File(@"fileShareProgress", @"dev", task)][@"retired"] boolValue]);
+
+    // The glasses' refusals and failures arrive as ACKs of this round; the caller closes it.
+    g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    assert([g beginForDevice:@"dev" persist:Yes]);
+    d = [g accept:Ack(@"dev", @1, @"")];
+    assert(Consumed(d) && [d[@"ack"][@"status"] isEqual:@1] && [d[@"ack"][@"taskID"] isEqual:@""] && g.roundOpen);
+    assert(![g closeWithPersist:No] && g.roundOpen);   // a failed persist changes nothing
+    assert([g closeWithPersist:Yes] && !g.roundOpen && ![g closeWithPersist:Yes]);
+    // Closed before an ACK with a task: the device's next ACK is this round's late answer, retired with its files.
+    NSString *late = NSUUID.UUID.UUIDString.lowercaseString;
+    assert([g.snapshot[@"orphan"] isEqual:@YES]);
+    assert([[g accept:Ack(@"dev", @0, late)][@"retired"] boolValue]);
+    assert([[g accept:File(@"fileShareSuccess", @"dev", late)][@"retired"] boolValue]);
+    assert(!Consumed([g accept:Ack(@"dev", @0, NSUUID.UUID.UUIDString)]));   // only the one
+
+    // Value 4 after value 0 within the round; a failed transfer.
+    g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    assert([g beginForDevice:@"dev" persist:Yes]);
+    assert(Consumed([g accept:Ack(@"dev", @0, task)]));
+    d = [g accept:Ack(@"dev", @4, task)];
+    assert(Consumed(d) && [d[@"ack"][@"status"] isEqual:@4]);
+    assert([[g accept:File(@"fileShareFailed", @"dev", task)][@"failed"] boolValue]);
+    assert([[g accept:Ack(@"dev", @0, NSUUID.UUID.UUIDString)][@"mismatch"] boolValue]);   // another task while ours is known
+    assert([g closeWithPersist:Yes] && [g.snapshot[@"orphan"] isEqual:@NO]);
+    assert([[g accept:File(@"fileShareSuccess", @"dev", task)][@"retired"] boolValue]);
+
+    // An archive before its ACK is held; it is accepted only when the ACK names its task.
+    g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    assert([g beginForDevice:@"dev" persist:Yes]);
+    assert([[g accept:File(@"fileShareSuccess", @"dev", task)][@"awaitingAck"] boolValue]);
+    assert(!Consumed([g accept:File(@"fileShareProgress", @"dev", task)]));   // not known yet: only the success is held
+    d = [g accept:Ack(@"dev", @0, task)];
+    assert(Consumed(d) && d[@"candidate"] && !g.roundOpen);
+    // Held, then an ACK for another task: refused, and the held task is retired.
+    g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    assert([g beginForDevice:@"dev" persist:Yes]);
+    assert([[g accept:File(@"fileShareSuccess", @"dev", task)][@"awaitingAck"] boolValue]);
+    d = [g accept:Ack(@"dev", @0, late)];
+    assert([d[@"mismatch"] boolValue] && !d[@"candidate"] && g.roundOpen);
+    assert([[g accept:File(@"fileShareSuccess", @"dev", task)][@"retired"] boolValue]);
+    // Held, then closed without an ACK: the held task is retired too.
+    g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    assert([g beginForDevice:@"dev" persist:Yes]);
+    assert([[g accept:File(@"fileShareSuccess", @"dev", task)][@"awaitingAck"] boolValue]);
+    assert([g closeWithPersist:Yes]);
+    assert([[g accept:File(@"fileShareSuccess", @"dev", task)][@"retired"] boolValue]);
+
+    // An open round survives a restart as open (the caller closes it at launch).
+    g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    assert([g beginForDevice:@"dev" persist:Yes]);
+    assert(Consumed([g accept:Ack(@"dev", @0, task)]));
+    restored = [[TIOGlassesLogGate alloc] initWithSnapshot:g.snapshot];
+    assert(restored.roundOpen && [restored ownsRequestForDevice:@"dev"] && [[restored accept:File(@"fileShareSuccess", @"dev", task)] objectForKey:@"candidate"]);
+
+    // Rounds never run out: the newest 32 tasks stay known, the oldest go.
+    g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    NSMutableArray *tasks = [NSMutableArray new];
+    for (int k = 0; k < 40; k++) {
+        NSString *t = NSUUID.UUID.UUIDString.lowercaseString;
+        [tasks addObject:t];
+        assert([g beginForDevice:(k % 2 ? @"dev" : @"dev2") persist:Yes]);
+        assert(Consumed([g accept:Ack(k % 2 ? @"dev" : @"dev2", @0, t)]));
+        assert([g closeWithPersist:Yes]);
+    }
+    NSArray *known = g.snapshot[@"known"];
+    assert(known.count == 32 && [known.lastObject isEqual:tasks.lastObject] && ![known containsObject:tasks[7]] && [known containsObject:tasks[8]]);
+    restored = [[TIOGlassesLogGate alloc] initWithSnapshot:g.snapshot];
+    assert([restored.snapshot[@"known"] isEqual:known]);
+
+    NSLog(@"PASS: rounds open, settle and close; refusals and failures; late ACK of a closed round; held archive before its ACK; restart; 32 newest tasks kept; persist failures change nothing; no I/O");
+} return 0; }

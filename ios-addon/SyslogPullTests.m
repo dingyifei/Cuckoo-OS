@@ -68,4 +68,13 @@ int main(void){@autoreleasepool{
     assert(TIOSyslogProbeLines(Str(all)).count==7);
     assert(TIOSyslogProbeLines(Str(@"nothing here\n")).count==0&&TIOSyslogProbeLines(nil).count==0);
     NSMutableString *many=[NSMutableString new];for(int i=0;i<500;i++)[many appendString:@"OTS line\n"];assert(TIOSyslogProbeLines(Str(many)).count==200);
+    // crash-record presence lines (C35), as the glasses print them: one per needle, in order with the sensor lines
+    NSString *crash=@"[1.0] [APP_INFO] [AnalyticsCrashEventReporter.cpp:501] reportCrashEventInternal - crash marker already reported: 0123456789abcdef\n"
+        "[1.0] syslog_crashmonitor_file_read invalid log magic: ffffffff\nOTS ok\n[1.0] log_data_read succeed to read 155648 bytes\n"
+        "need_dump_prev_panic: 1\nPrevious crash captured at 12.5 s\nCrash happened!!!\nplain\n";
+    lines=TIOSyslogProbeLines(Str(crash));
+    assert(lines.count==7&&[lines[0] containsString:@"crash marker already reported"]&&[lines[1] containsString:@"invalid log magic"]&&[lines[2] isEqual:@"OTS ok"]&&[lines[6] isEqual:@"Crash happened!!!"]);
+    // a crash loop cannot push out the sensor lines: each kind keeps its own cap
+    NSMutableString *flood=[NSMutableString new];for(int i=0;i<500;i++)[flood appendString:@"Crash happened!!!\n"];for(int i=0;i<500;i++)[flood appendString:@"OTS line\n"];
+    lines=TIOSyslogProbeLines(Str(flood));assert(lines.count==220&&[lines[19] isEqual:@"Crash happened!!!"]&&[lines[20] isEqual:@"OTS line"]);
     puts("syslog-pull: PASS");return 0;}}

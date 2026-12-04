@@ -1,5 +1,5 @@
 #import "SyslogPull.h"
-static const NSUInteger kMaxFile=16u<<20,kMaxLines=200,kMaxLineLen=300;
+static const NSUInteger kMaxFile=16u<<20,kMaxLines=200,kMaxCrashLines=20,kMaxLineLen=300;
 
 NSDictionary *TIOSyslogRequest(void){const uint8_t b[4]={0xA1,0x00,0x00,0x12};return @{@"businessId":@16,@"payload":[NSData dataWithBytes:b length:4]};}
 
@@ -110,13 +110,19 @@ NSArray<NSString *> *TIOSyslogProbeLines(NSData *text){
     if(![text isKindOfClass:NSData.class]||!text.length)return @[];
     NSString *s=[[NSString alloc]initWithData:text encoding:NSUTF8StringEncoding]?:[[NSString alloc]initWithData:text encoding:NSISOLatin1StringEncoding];
     if(!s)return @[];
-    static NSArray *needles;static dispatch_once_t once;dispatch_once(&once,^{needles=@[@"sensor type:",@"LSM6DSO32",@"LSM6DSV16X",@"ST IMU",@"icm45608",@"mmc5603",@"W1160",@"W1161",@"[KNOB]",@"OTS",@"initHallStatus",@"hall init"];});
-    NSMutableArray *hits=[NSMutableArray new];
+    static NSArray *needles,*crashNeedles;static dispatch_once_t once;dispatch_once(&once,^{needles=@[@"sensor type:",@"LSM6DSO32",@"LSM6DSV16X",@"ST IMU",@"icm45608",@"mmc5603",@"W1160",@"W1161",@"[KNOB]",@"OTS",@"initHallStatus",@"hall init"];
+        // Whether the glasses hold a crash record (C35): read at every boot; the panic itself only on the first boot after it.
+        crashNeedles=@[@"crash marker already reported",@"invalid log magic",@"log_data_read",@"need_dump_prev_panic",@"Previous crash captured",@"Crash happened"];});
+    NSMutableArray *hits=[NSMutableArray new];__block NSUInteger sensor=0,crash=0;
+    BOOL (^has)(NSString *,NSArray *)=^BOOL(NSString *line,NSArray *keys){for(NSString *k in keys)if([line rangeOfString:k].location!=NSNotFound)return YES;return NO;};
     [s enumerateLinesUsingBlock:^(NSString *line,BOOL *stop){
-        for(NSString *k in needles)if([line rangeOfString:k].location!=NSNotFound){
-            NSString *t=[line stringByReplacingOccurrencesOfString:@"\0" withString:@""];
+        // Each kind has its own cap, so a crash loop's lines never push out the sensor lines.
+        BOOL take=NO;
+        if(sensor<kMaxLines&&has(line,needles)){sensor++;take=YES;}
+        else if(crash<kMaxCrashLines&&has(line,crashNeedles)){crash++;take=YES;}
+        if(take){NSString *t=[line stringByReplacingOccurrencesOfString:@"\0" withString:@""];
             if(t.length>kMaxLineLen)t=[t substringToIndex:kMaxLineLen];
-            [hits addObject:t];break;}
-        if(hits.count>=kMaxLines)*stop=YES;}];
+            [hits addObject:t];}
+        if(sensor>=kMaxLines&&crash>=kMaxCrashLines)*stop=YES;}];
     return hits;
 }

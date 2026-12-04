@@ -1,112 +1,442 @@
 #import "GlassesLogProbe.h"
-#import "TIOConfirm.h"
-#import "TIOLanguage.h"
 #import "GlassesLogGate.h"
 #import "GlassesLogContract.h"
+#import "CrashRecord.h"
 #import "A2UIProbe.h"
+#import "TIOConfirm.h"
+#import "TIOKit.h"
+#import "TIODesign.h"
+#import "TIOLanguage.h"
+#if TIO_WIRE_LOG
+#import "WireLog.h"
+#endif
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #import <CommonCrypto/CommonDigest.h>
+
+// Developer › Crash record (C35). On a tap and a confirm, the phone sends the stock "log task" request once (business
+// 11, PbMsg type 16), the way the RayNeo app asks for glasses logs. The glasses answer with an ACK naming a task, pack
+// their logs into venus_<n>_log.tar.lz4 and send it; the stock receiver saves it under tmp/ShareFileRecevier. The ACK
+// and the file events of that task never reach Flutter (GlassesLogGate). The archive is copied with its MD5 checked,
+// read (CrashRecord.h), and deleted: only the crash record is kept, in this app's own folder. The original stays where
+// the stock receiver put it; the stock SDK empties that folder at its next start. Nothing is uploaded, and nothing is
+// sent to the glasses but the one request: the glasses' crash slot is only read, never cleared.
+
+static NSString *const kChanged = @"TIOCrashRecordChanged";
+static const NSUInteger kArchiveCopyMax = 64u << 20;
+static const NSTimeInterval kRouteFresh = 120, kAckWait = 90, kRoundWait = 600, kStockQuiet = 120;
+static const NSUInteger kShownTextBytes = 64u << 10;
+
+typedef NS_ENUM(NSInteger, TIOCrashPhase) { TIOCrashIdle, TIOCrashAsking, TIOCrashPreparing, TIOCrashReceiving, TIOCrashReading };
+
 static __weak id Plugin;
-static NSDictionary *Route;
-static NSString *Device,*Note=/*i18n:id*/@"尚未请求眼镜日志。请保持官方眼镜连接。";
-static NSURL *Archive;
-static NSTimeInterval RouteAt,Started;
-static BOOL Copying,Restoring;
-static __thread void *OwnCall;
-static id Get(id o,NSString *k){@try{return [o valueForKey:k];}@catch(NSException *e){return nil;}}
-static NSData *Bytes(id o){if([o isKindOfClass:NSData.class])return o;id d=Get(o,@"data");return [d isKindOfClass:NSData.class]?d:nil;}
-static NSURL *Directory(void){NSURL *u=[[NSURL fileURLWithPath:NSHomeDirectory()] URLByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/GlassesLogProbe" isDirectory:YES];
- [NSFileManager.defaultManager createDirectoryAtURL:u withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];[u setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];return u.URLByResolvingSymlinksInPath;}
-static BOOL Save(NSString *name,NSDictionary *data){NSURL *u=[Directory() URLByAppendingPathComponent:name];NSData *b=[NSJSONSerialization dataWithJSONObject:data options:NSJSONWritingSortedKeys error:nil];BOOL ok=b&&[b writeToURL:u options:NSDataWritingAtomic error:nil];if(ok)[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600,NSFileProtectionKey:NSFileProtectionCompleteUntilFirstUserAuthentication} ofItemAtPath:u.path error:nil];return ok;}
-static TIOGlassesLogGate *Gate(void){static TIOGlassesLogGate *g;static dispatch_once_t once;dispatch_once(&once,^{NSData *b=[NSData dataWithContentsOfURL:[Directory() URLByAppendingPathComponent:@"owner.json"]];id s=b?[NSJSONSerialization JSONObjectWithData:b options:0 error:nil]:nil;g=[[TIOGlassesLogGate alloc]initWithSnapshot:s];});return g;}
-static void Changed(NSString *note,NSDictionary *extra){dispatch_async(dispatch_get_main_queue(),^{Note=note;NSMutableDictionary *s=[extra mutableCopy]?:[NSMutableDictionary new];s[@"state"]=note;s[@"time"]=@(NSDate.date.timeIntervalSince1970);s[@"archiveSaved"]=@(Archive!=nil);s[@"runtimeVersion"]=@"log-local-v3";if(Archive)s[@"savedName"]=Archive.lastPathComponent;Save(@"status.json",s);[NSNotificationCenter.defaultCenter postNotificationName:@"TIOGlassesLogChanged" object:nil];});}
-static NSString *SHA(NSData *b){if(!b.length)return nil;unsigned char h[CC_SHA256_DIGEST_LENGTH];CC_SHA256(b.bytes,(CC_LONG)b.length,h);NSMutableString *s=[NSMutableString new];for(unsigned i=0;i<sizeof(h);i++)[s appendFormat:@"%02x",h[i]];return s;}
-static void Restore(void){
- if(Archive||Restoring||Copying)return;Restoring=YES;NSURL *dir=Directory();NSDictionary *owner=Gate().snapshot;
- dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
-   NSData *raw=[NSData dataWithContentsOfURL:[dir URLByAppendingPathComponent:@"archive.json"]];id receipt=raw?[NSJSONSerialization JSONObjectWithData:raw options:0 error:nil]:nil;
-   NSURL *valid=nil;BOOL recovered=NO;
-   if([receipt isKindOfClass:NSDictionary.class]){id name=receipt[@"savedName"],bytes=receipt[@"bytes"],hash=receipt[@"sha256"];
-     BOOL named=[name isKindOfClass:NSString.class]&&[name isEqual:[name lastPathComponent]]&&[name hasPrefix:@"research-"]&&[name hasSuffix:@".tar.lz4"];
-     BOOL matched=owner.count&&[receipt[@"device"] isEqual:owner[@"device"]]&&TIOGlassesLogTaskID(receipt[@"task"]);
-     if(named&&matched&&[bytes isKindOfClass:NSNumber.class]&&[bytes unsignedLongLongValue]>0&&[bytes unsignedLongLongValue]<=32*1024*1024&&[hash isKindOfClass:NSString.class]){
-       NSURL *u=[dir URLByAppendingPathComponent:name];NSDictionary *candidate=@{@"fileName":name,@"filePath":u.path};u=TIOGlassesLogLocalURL(candidate,[NSURL fileURLWithPath:NSHomeDirectory()],32*1024*1024);
-       NSData *b=u?[NSData dataWithContentsOfURL:u options:NSDataReadingMappedIfSafe error:nil]:nil;
-       if(b.length==[bytes unsignedLongLongValue]&&[SHA(b) isEqual:hash]){valid=u;recovered=[receipt[@"source"] isEqual:@"mac-recovered-v1"];}
-     }
-   }
-   dispatch_async(dispatch_get_main_queue(),^{Restoring=NO;
-     if(valid&&[Gate() reconcileRecoveredTask:receipt[@"task"] device:receipt[@"device"]]&&Save(@"owner.json",Gate().snapshot)){
-       Archive=valid;[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600,NSFileProtectionKey:NSFileProtectionCompleteUntilFirstUserAuthentication} ofItemAtPath:valid.path error:nil];[valid setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
-       Changed(recovered?TIOText(@"已恢复首次日志副本，可分享；SHA256核对通过。首次隔离失败，这不是重新采集。"):TIOText(@"已恢复本地日志副本，可分享；SHA256核对通过。"),@{@"recoveredFromMac":@(recovered),@"bytes":receipt[@"bytes"]});
-     }else Changed(raw?TIOText(@"已有归档恢复凭据，但验证未通过；未重新采集。"):owner.count?TIOText(@"检测到历史任务，尚无可验证副本。未重发，也不是等待两分钟连接。"):TIOText(@"尚未采集。先确认官方眼镜连接，再请求一次。"),@{@"restoreFailed":@(raw!=nil)});
-   });
- });
+static NSDictionary *Route;                       // the stock sendMessage arguments, payload removed
+static NSString *Device;
+static NSTimeInterval RouteAt, StockTaskAt, Started;
+static TIOCrashPhase Phase;
+static NSString *Problem;                         // why the last fetch ended without a record
+static NSDictionary *Record;                      // record.json
+static NSString *Text;                            // the first kShownTextBytes of the record text
+static BOOL Injecting;
+static void *OwnCall;
+
+#pragma mark Files
+
+static NSURL *Directory(void) {
+    NSURL *u = [[NSURL fileURLWithPath:NSHomeDirectory()] URLByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/CrashRecord" isDirectory:YES];
+    [NSFileManager.defaultManager createDirectoryAtURL:u withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions: @0700} error:nil];
+    [u setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+    return u.URLByResolvingSymlinksInPath;
 }
-void TIOGlassesLogObserveCall(id plugin,NSString *method,NSDictionary *args){
- if(!NSThread.isMainThread||![method isEqual:@"rayneonet_sendMessage"]||![args[@"businessId"] isEqual:@15]||![args[@"deviceId"] isKindOfClass:NSString.class]||!TIOA2UIDecode(Bytes(args[@"payload"])))return;
- Device=args[@"deviceId"];Plugin=plugin;NSMutableDictionary *r=[args mutableCopy];[r removeObjectForKey:@"payload"];Route=r;RouteAt=NSDate.date.timeIntervalSince1970;
+static NSURL *FileURL(NSString *name) { return [Directory() URLByAppendingPathComponent:name]; }
+static BOOL WriteFile(NSString *name, NSData *data) {
+    NSURL *u = FileURL(name);
+    if (![data writeToURL:u options:NSDataWritingAtomic error:nil]) return NO;
+    [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions: @0600, NSFileProtectionKey: NSFileProtectionCompleteUntilFirstUserAuthentication} ofItemAtPath:u.path error:nil];
+    return YES;
 }
-BOOL TIOGlassesLogBlockCall(id call){
- if((__bridge void *)call==OwnCall)return NO;id args=Get(call,@"arguments");
- if(![Get(call,@"method") isEqual:@"rayneonet_sendMessage"]||![args isKindOfClass:NSDictionary.class]||![args[@"businessId"] isEqual:@11])return NO;
- NSDictionary *pb=TIOA2UIDecode(Bytes(args[@"payload"]));return [pb[@"type"] isEqual:@16]&&[Gate() ownsRequestForDevice:args[@"deviceId"]];
+static BOOL WriteJSON(NSString *name, NSDictionary *object) {
+    NSData *b = [NSJSONSerialization dataWithJSONObject:object options:NSJSONWritingSortedKeys error:nil];
+    return b && WriteFile(name, b);
 }
-BOOL TIOGlassesLogConsumeEvent(NSDictionary *event){
- // Synchronous decision before Flutter delivery, not a late async observer.
- NSDictionary *decision;@synchronized(Gate()){NSDictionary *before=Gate().snapshot;decision=[Gate() accept:event];if(![decision[@"consume"] boolValue])return NO;if(![before isEqual:Gate().snapshot])Save(@"owner.json",Gate().snapshot);}
- NSDictionary *candidate=decision[@"candidate"],*ack=decision[@"ack"];
- dispatch_async(dispatch_get_main_queue(),^{
-   NSString *task=candidate[@"taskID"]?:ack[@"taskID"];
-   if([decision[@"retired"] boolValue]||(task.length&&[Gate().snapshot[@"retired"] containsObject:task]))return;
-   if(ack)Changed(TIOText(@"已截获眼镜日志任务回执；等待匹配UUID的归档，不转交Flutter"),@{@"ackStatus":ack[@"status"],@"hasTaskID":@([ack[@"taskID"] length]>0)});
-   if([decision[@"awaitingAck"] boolValue])Changed(TIOText(@"归档事件先于回执：已隔离，等待任务UUID核对"),@{});
-   if([decision[@"mismatch"] boolValue])Changed(TIOText(@"日志事件不匹配，已隔离但不复制；没有重试"),@{});
-   if(!candidate||Copying||Archive)return;
-   if(!TIOGlassesLogWindowValid(Started,NSDate.date.timeIntervalSince1970,UIApplication.sharedApplication.applicationState==UIApplicationStateActive,YES)){Changed(TIOText(@"迟到或后台文件事件已隔离，未复制；原文件保留，任务结果未知"),@{});return;}
-   Copying=YES;NSURL *dir=Directory(),*home=[NSURL fileURLWithPath:NSHomeDirectory()];
-   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
-     NSURL *copy=TIOGlassesLogCopy(candidate,home,dir,32*1024*1024);NSMutableDictionary *meta=[NSMutableDictionary new];
-     if(copy){[NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600,NSFileProtectionKey:NSFileProtectionCompleteUntilFirstUserAuthentication} ofItemAtPath:copy.path error:nil];[copy setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
-       NSData *b=[NSData dataWithContentsOfURL:copy options:NSDataReadingMappedIfSafe error:nil];if(b.length){unsigned char hash[CC_SHA256_DIGEST_LENGTH];CC_SHA256(b.bytes,(CC_LONG)b.length,hash);NSMutableString *hex=[NSMutableString new];for(unsigned i=0;i<sizeof(hash);i++)[hex appendFormat:@"%02x",hash[i]];meta[@"bytes"]=@(b.length);meta[@"sha256"]=hex;}else{meta[@"hashReadFailed"]=@YES;}
-       meta[@"savedName"]=copy.lastPathComponent;meta[@"formatVerified"]=@NO;
-     }
-     dispatch_async(dispatch_get_main_queue(),^{Copying=NO;BOOL saved=NO;if(copy&&meta[@"sha256"]){NSMutableDictionary *receipt=[meta mutableCopy];receipt[@"device"]=Gate().snapshot[@"device"];receipt[@"task"]=Gate().snapshot[@"task"];receipt[@"source"]=@"native-receiver";saved=Save(@"archive.json",receipt);}if(saved)Archive=copy;Changed(saved?TIOText(@"已保存独立日志副本；原件未删，本模块未上传。压缩格式待Mac核验"):TIOText(@"归档或恢复凭据校验失败；保留文件，不允许新一轮，请由Mac检查"),meta);});
-   });
- });return YES;
+static NSDictionary *ReadJSON(NSString *name) {
+    NSData *b = [NSData dataWithContentsOfURL:FileURL(name)];
+    id o = b ? [NSJSONSerialization JSONObjectWithData:b options:0 error:nil] : nil;
+    return [o isKindOfClass:NSDictionary.class] ? o : nil;
 }
-static BOOL Renewable(void){NSDictionary *s=Gate().snapshot;return Archive&&!Copying&&!Restoring&&[s[@"settled"] boolValue]&&[s[@"device"] isEqual:Device]&&[s[@"quarantined"] count]<32;}
-static BOOL Ready(void){return !Copying&&!Restoring&&Plugin&&Route&&Device.length&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&NSDate.date.timeIntervalSince1970-RouteAt>=0&&NSDate.date.timeIntervalSince1970-RouteAt<120&&(!Gate().snapshot.count||Renewable());}
-static void Start(void){
- if(Gate().snapshot.count&&!Renewable()){Changed(TIOText(@"本轮任务未完成归档核验，或设备不匹配；未重复发送。请保留当前状态，由Mac核对日志。"),@{@"alreadyArmed":@YES});return;}
- if(!Ready()){Changed(TIOText(@"尚未发送：未取得近期官方通信。请回官方首页确认眼镜连接，再进入本页；不是等待两分钟。"),@{@"notSubmitted":@YES});return;}
- Class typed=NSClassFromString(@"FlutterStandardTypedData"),cls=NSClassFromString(@"FlutterMethodCall");SEL make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),bytes=NSSelectorFromString(@"typedDataWithBytes:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
- if(![typed respondsToSelector:bytes]||![cls respondsToSelector:make]||![Plugin respondsToSelector:handle]){Changed(TIOText(@"未发送：官方传输ABI不可用"),@{});return;}
- uint32_t seq=arc4random_uniform(0x3fffffff)+1;NSData *packet=TIOA2UIPacket(16,seq,@{@"cmd":@"start_log_task",@"payload":@{@"value":@0,@"mode":@0,@"data":@""}});
- NSMutableDictionary *a=[Route mutableCopy];a[@"businessId"]=@11;a[@"payload"]=((id(*)(id,SEL,id))objc_msgSend)(typed,bytes,packet);id call=((id(*)(id,SEL,id,id))objc_msgSend)(cls,make,@"rayneonet_sendMessage",a);
- if(Archive){
-   NSData *raw=[NSData dataWithContentsOfURL:[Directory() URLByAppendingPathComponent:@"archive.json"]];NSDictionary *receipt=raw?[NSJSONSerialization JSONObjectWithData:raw options:0 error:nil]:nil;
-   NSDictionary *s=Gate().snapshot;NSURL *safe=TIOGlassesLogLocalURL(@{@"fileName":Archive.lastPathComponent,@"filePath":Archive.path},[NSURL fileURLWithPath:NSHomeDirectory()],32*1024*1024);
-   NSData *old=safe?[NSData dataWithContentsOfURL:safe options:NSDataReadingMappedIfSafe error:nil]:nil;
-   BOOL verified=[receipt isKindOfClass:NSDictionary.class]&&[receipt[@"device"] isEqual:Device]&&[TIOGlassesLogTaskID(receipt[@"task"]) isEqual:s[@"task"]]&&[receipt[@"savedName"] isEqual:Archive.lastPathComponent]&&old.length==[receipt[@"bytes"] unsignedLongLongValue]&&old.length&&[SHA(old) isEqual:receipt[@"sha256"]];
-   if(!verified||!Save([NSString stringWithFormat:@"receipt-%@.json",s[@"task"]],receipt)||![Gate() beginNextForDevice:Device persist:^BOOL(NSDictionary *next){return Save(@"owner.json",next);}]){Changed(TIOText(@"未发送：旧归档核验或新隔离记录保存失败；保留旧副本"),@{});return;}
-   Archive=nil;
- }else if(![Gate() beginForDevice:Device]||!Save(@"owner.json",Gate().snapshot)){Changed(TIOText(@"未发送：无法建立持久化隔离记录"),@{});return;}
- Started=NSDate.date.timeIntervalSince1970;Changed(TIOText(@"已请求一次眼镜日志，等待回执；180秒接收窗口，不自动重试"),@{@"sequence":@(seq)});
- NSTimeInterval round=Started;OwnCall=(__bridge void *)call;@try{((void(*)(id,SEL,id,id))objc_msgSend)(Plugin,handle,call,[^(id r){dispatch_async(dispatch_get_main_queue(),^{if(Started!=round||Archive)return;BOOL accepted=[r isKindOfClass:NSDictionary.class]&&[r[@"success"] isEqual:@YES];Changed(accepted?TIOText(@"SDK接收了请求，仍需眼镜回执和归档"):TIOText(@"SDK回调未确认成功，结果未知；不重试，隔离保留"),@{@"transportAccepted":@(accepted)});});} copy]);}@catch(NSException *e){Changed(TIOText(@"发送调用异常，结果未知；隔离保留，不重试"),@{});}@finally{OwnCall=NULL;}
- dispatch_after(dispatch_time(DISPATCH_TIME_NOW,180*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(Started==round&&!Archive&&!Copying)Changed(TIOText(@"180秒未保存归档，结果未知。未取消眼镜任务；迟到事件继续隔离，不重试"),@{});});
+static NSString *SHA256Hex(NSData *b) {
+    unsigned char h[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(b.bytes, (CC_LONG)b.length, h);
+    NSMutableString *s = [NSMutableString new];
+    for (unsigned i = 0; i < sizeof(h); i++) [s appendFormat:@"%02x", h[i]];
+    return s;
 }
-@interface TIOGlassesLogPanel:UITableViewController @end
-@implementation TIOGlassesLogPanel
-- (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.glassesLog");TIOAttachInfo(self,TIOText(@"hub.row.glassesLog"),TIOText(@"common.ui.glassesLog.info"));[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:@"TIOGlassesLogChanged" object:nil];Restore();}
-- (void)dealloc{[NSNotificationCenter.defaultCenter removeObserver:self];}
-- (void)refresh{[self.tableView reloadData];}
-- (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s{return 3;}
-- (UITableViewCell *)tableView:(UITableView *)v cellForRowAtIndexPath:(NSIndexPath *)p{UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.textLabel.text=@[TIOText(@"当前状态 · log-local-v3"),Archive?TIOText(@"开始新一轮日志（保留旧副本）"):TIOText(@"请求一次眼镜日志"),TIOText(@"分享已保存副本")][p.row];c.textLabel.numberOfLines=c.detailTextLabel.numberOfLines=0;c.accessibilityIdentifier=[NSString stringWithFormat:@"glasses-log-%ld",(long)p.row];if(p.row==0)c.detailTextLabel.text=[NSString stringWithFormat:TIOText(@"%@\n发送上下文：%@\n任务记录：%@"),TIOText(Note),Ready()?TIOText(@"可用"):TIOText(@"不可用"),Gate().snapshot.count?TIOText(@"已建立（跨重启保留）"):TIOText(@"未建立")];return c;}
-- (NSString *)tableView:(UITableView *)v titleForFooterInSection:(NSInteger)s{return TIOText(@"仅研究日志路径。测试前关闭手机互联网但保留蓝牙，结束其他眼镜任务；不要同时操作官方反馈。已保存且校验通过后，可手动请求新一轮，保留旧归档与隔离记录；不会自动重试。超时或结果未知仍禁止重发。最多保留32轮任务隔离，达到上限由Mac检查。隔离不是全App网络防火墙。");}
-- (void)tableView:(UITableView *)v didSelectRowAtIndexPath:(NSIndexPath *)p{[v deselectRowAtIndexPath:p animated:YES];if(!p.row){[self refresh];return;}if(p.row==2){if(!Archive){Restore();return;}UIActivityViewController *a=[[UIActivityViewController alloc]initWithActivityItems:@[Archive] applicationActivities:nil];a.popoverPresentationController.sourceView=self.view;a.popoverPresentationController.sourceRect=CGRectMake(20,100,1,1);[self presentViewController:a animated:YES completion:nil];return;}
- TIOConfirm(self,TIOText(@"common.ui.glassesLog.start.title"),TIOText(@"common.ui.glassesLog.start.message"),TIOText(@"common.ui.glassesLog.start.action"),NO,^{Start();});
+
+#pragma mark Gate
+
+static BOOL SaveGate(NSDictionary *snapshot) { return WriteJSON(@"gate.json", snapshot); }
+static TIOGlassesLogGate *Gate(void) {
+    static TIOGlassesLogGate *g;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        g = [[TIOGlassesLogGate alloc] initWithSnapshot:ReadJSON(@"gate.json")];
+        // A round open at launch died with the last run: its transfer cannot finish now.
+        if (g.roundOpen) [g closeWithPersist:^BOOL(NSDictionary *next) { return SaveGate(next); }];
+    });
+    return g;
+}
+
+#pragma mark Wire log
+
+static void Note(NSString *kind, NSDictionary *fields) {
+#if TIO_WIRE_LOG
+    // Counts, codes and states only: never the text, the device, the task or a path.
+    if (TIOWireLogActive()) TIOWireLogNativeNote([@"crashRecord." stringByAppendingString:kind], fields ?: @{});
+#else
+    (void)kind; (void)fields;
+#endif
+}
+
+#pragma mark Flow (main queue)
+
+static void Changed(void) { [NSNotificationCenter.defaultCenter postNotificationName:kChanged object:nil]; }
+
+static void LoadRecord(void) {
+    Record = ReadJSON(@"record.json");
+    Text = nil;
+    if ([Record[@"result"] isEqual:@"found"]) {
+        NSFileHandle *h = [NSFileHandle fileHandleForReadingFromURL:FileURL(@"glasses-crash-record.txt") error:nil];
+        NSData *head = [h readDataUpToLength:kShownTextBytes error:nil];
+        [h closeFile];
+        // The cut may split a UTF-8 character: drop up to three trailing bytes before giving up on UTF-8.
+        for (NSUInteger drop = 0; head && !Text && drop < 4 && drop <= head.length; drop++)
+            Text = [[NSString alloc] initWithData:[head subdataWithRange:NSMakeRange(0, head.length - drop)] encoding:NSUTF8StringEncoding];
+        if (head && !Text) Text = TIOCrashText(head);
+    }
+}
+
+static void Finish(NSString *problemKey, NSDictionary *fields) {
+    if (Gate().roundOpen) [Gate() closeWithPersist:^BOOL(NSDictionary *next) { return SaveGate(next); }];
+    Phase = TIOCrashIdle;
+    Problem = problemKey ? TIOText(problemKey) : nil;
+    if (problemKey) {
+        NSMutableDictionary *f = [@{@"reason": problemKey} mutableCopy];
+        if (fields) [f addEntriesFromDictionary:fields];
+        Note(@"problem", f);
+    }
+    Changed();
+}
+
+// Copy the archive (its MD5 checked against the receiver's cache name), read it, keep the record, delete the copy.
+static void Read(NSDictionary *candidate) {
+    Phase = TIOCrashReading;
+    Changed();
+    NSDictionary *previous = Record;
+    NSURL *dir = Directory(), *home = [NSURL fileURLWithPath:NSHomeDirectory()];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSURL *copy = TIOGlassesLogCopy(candidate, home, dir, kArchiveCopyMax);
+        NSData *archive = copy ? [NSData dataWithContentsOfURL:copy options:NSDataReadingMappedIfSafe error:nil] : nil;
+        NSString *why = nil;
+        NSDictionary *read = archive ? TIOCrashArchiveRead(archive, &why) : nil;
+        NSUInteger archiveBytes = archive.length;
+        archive = nil;
+        if (copy) [NSFileManager.defaultManager removeItemAtURL:copy error:nil];
+        NSMutableDictionary *saved = nil;
+        BOOL wrote = NO;
+        if (read) {
+            saved = [@{@"result": read[@"result"], @"fetchedAt": @(NSDate.date.timeIntervalSince1970), @"members": read[@"members"] ?: @0} mutableCopy];
+            for (NSString *k in @[@"name", @"time", @"why", @"textBytes", @"faultLines"]) if (read[k]) saved[k] = read[k];
+            NSFileManager *fm = NSFileManager.defaultManager;
+            [fm removeItemAtURL:FileURL(@"glasses-crash-record.txt") error:nil];
+            [fm removeItemAtURL:FileURL(@"glasses-crash-record.lz4") error:nil];
+            if ([read[@"result"] isEqual:@"found"]) {
+                NSData *text = [read[@"text"] dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
+                saved[@"textSHA256"] = SHA256Hex(text);
+                if ([previous[@"textSHA256"] isEqual:saved[@"textSHA256"]]) saved[@"same"] = @YES;
+                wrote = WriteFile(@"glasses-crash-record.txt", text);
+            } else if ([read[@"result"] isEqual:@"unreadable"]) {
+                wrote = WriteFile(@"glasses-crash-record.lz4", read[@"record"]);
+            } else {
+                wrote = YES;
+            }
+            wrote = wrote && WriteJSON(@"record.json", saved);
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            Note(@"file", @{@"copied": @(copy != nil), @"bytes": @(archiveBytes)});
+            if (!copy) { Finish(@"crashRecord.problem.copy", nil); return; }
+            if (!read) { Finish(@"crashRecord.problem.archive", @{@"why": why ?: @""}); return; }
+            if (!wrote) { Finish(@"crashRecord.problem.save", nil); return; }
+            Note(@"read", @{@"result": saved[@"result"], @"members": saved[@"members"], @"textBytes": saved[@"textBytes"] ?: @0,
+                            @"faultLines": @([saved[@"faultLines"] count]), @"same": saved[@"same"] ?: @NO});
+            LoadRecord();
+            Finish(nil, nil);
+        });
+    });
+}
+
+static void HandleDecision(NSDictionary *d) {
+    if ([d[@"retired"] boolValue] || [d[@"awaitingAck"] boolValue]) return;
+    if ([d[@"mismatch"] boolValue]) { Note(@"mismatch", nil); return; }
+    NSDictionary *ack = d[@"ack"];
+    if (ack) {
+        NSNumber *status = ack[@"status"];
+        BOOL task = [ack[@"taskID"] length] > 0;
+        Note(@"ack", @{@"status": status ?: @-1, @"hasTask": @(task)});
+        if ([status isEqual:@0] && task) { if (Phase == TIOCrashAsking) { Phase = TIOCrashPreparing; Changed(); } }
+        else if ([status isEqual:@1]) { Finish(@"crashRecord.problem.busy", nil); return; }
+        else if ([status isEqual:@4]) { Finish(@"crashRecord.problem.failed", nil); return; }
+        else { Finish(@"crashRecord.problem.status", @{@"status": status ?: @-1}); return; }
+    }
+    if ([d[@"failed"] boolValue]) { Finish(@"crashRecord.problem.transfer", nil); return; }
+    if (d[@"candidate"]) { Read(d[@"candidate"]); return; }
+    if (!ack && Phase == TIOCrashPreparing) { Phase = TIOCrashReceiving; Changed(); }
+}
+
+static BOOL Ready(void) {
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+    return Plugin && Route && Device.length && UIApplication.sharedApplication.applicationState == UIApplicationStateActive && now - RouteAt >= 0 && now - RouteAt < kRouteFresh;
+}
+static BOOL Busy(void) { return Phase != TIOCrashIdle || Gate().roundOpen; }
+
+static void Start(void) {
+    if (Busy()) return;
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+    if (!Ready()) { Finish(@"crashRecord.problem.notReady", nil); return; }
+    if (StockTaskAt > 0 && now - StockTaskAt < kStockQuiet) { Finish(@"crashRecord.problem.stock", nil); return; }
+    Class typed = NSClassFromString(@"FlutterStandardTypedData"), cls = NSClassFromString(@"FlutterMethodCall");
+    SEL make = NSSelectorFromString(@"methodCallWithMethodName:arguments:"), bytes = NSSelectorFromString(@"typedDataWithBytes:"), handle = NSSelectorFromString(@"handleMethodCall:result:");
+    if (![typed respondsToSelector:bytes] || ![cls respondsToSelector:make] || ![Plugin respondsToSelector:handle]) { Finish(@"crashRecord.problem.notSent", nil); return; }
+    NSString *device = Device;
+    if (![Gate() beginForDevice:device persist:^BOOL(NSDictionary *next) { return SaveGate(next); }]) { Finish(@"crashRecord.problem.save", nil); return; }
+    // The glasses read only the type; the JSON is the stock app's request, unchanged.
+    uint32_t sequence = arc4random_uniform(0x3fffffff) + 1;
+    NSData *packet = TIOA2UIPacket(16, sequence, @{@"cmd": @"start_log_task", @"payload": @{@"value": @0, @"mode": @0, @"data": @""}});
+    NSMutableDictionary *args = [Route mutableCopy];
+    args[@"businessId"] = @11;
+    args[@"deviceId"] = device;
+    args[@"payload"] = ((id (*)(id, SEL, id))objc_msgSend)(typed, bytes, packet);
+    id call = ((id (*)(id, SEL, id, id))objc_msgSend)(cls, make, @"rayneonet_sendMessage", args);
+    Started = now;
+    NSTimeInterval round = Started;
+    Phase = TIOCrashAsking;
+    Problem = nil;
+    Note(@"request", @{@"sequence": @(sequence)});
+    Changed();
+    Injecting = YES;
+    OwnCall = (__bridge void *)call;
+    @try {
+        ((void (*)(id, SEL, id, id))objc_msgSend)(Plugin, handle, call, [^(id r) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                // An unconfirmed send is not a failed one: the glasses may still answer. The 90 s wait decides.
+                BOOL sent = [r isKindOfClass:NSDictionary.class] && [r[@"success"] isEqual:@YES];
+                if (Started == round) Note(@"sent", @{@"confirmed": @(sent)});
+            });
+        } copy]);
+    } @catch (NSException *e) {
+        Finish(@"crashRecord.problem.notSent", nil);
+    } @finally {
+        Injecting = NO;
+        OwnCall = NULL;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kAckWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (Started == round && Phase == TIOCrashAsking) Finish(@"crashRecord.problem.noAnswer", nil);
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRoundWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (Started == round && (Phase == TIOCrashPreparing || Phase == TIOCrashReceiving)) Finish(@"crashRecord.problem.timeout", nil);
+    });
+}
+
+#pragma mark Hook entry points
+
+void TIOGlassesLogObserveCall(id plugin, NSString *method, NSDictionary *args) {
+    if (!NSThread.isMainThread || ![method isEqual:@"rayneonet_sendMessage"] || ![args[@"deviceId"] isKindOfClass:NSString.class] || ![args[@"businessId"] isKindOfClass:NSNumber.class]) return;
+    if (Injecting) return;
+    Plugin = plugin;
+    Device = args[@"deviceId"];
+    NSMutableDictionary *r = [args mutableCopy];
+    [r removeObjectForKey:@"payload"];
+    Route = r;
+    RouteAt = NSDate.date.timeIntervalSince1970;
+    if ([args[@"businessId"] isEqual:@11]) {
+        id p = args[@"payload"];
+        NSData *bytes = [p isKindOfClass:NSData.class] ? p : nil;
+        if (!bytes) { @try { id d = [p valueForKey:@"data"]; if ([d isKindOfClass:NSData.class]) bytes = d; } @catch (NSException *e) {} }
+        if ([TIOA2UIDecode(bytes)[@"type"] isEqual:@16]) StockTaskAt = RouteAt;   // the RayNeo app asked for glasses logs itself
+    }
+}
+
+BOOL TIOGlassesLogBlockCall(id call) {
+    if ((__bridge void *)call == OwnCall || (Injecting && NSThread.isMainThread)) return NO;   // our own request
+    id args = nil, method = nil;
+    @try { args = [call valueForKey:@"arguments"]; method = [call valueForKey:@"method"]; } @catch (NSException *e) { return NO; }
+    if (![method isEqual:@"rayneonet_sendMessage"] || ![args isKindOfClass:NSDictionary.class] || ![args[@"businessId"] isEqual:@11]) return NO;
+    id p = args[@"payload"];
+    NSData *bytes = [p isKindOfClass:NSData.class] ? p : nil;
+    if (!bytes) { @try { id d = [p valueForKey:@"data"]; if ([d isKindOfClass:NSData.class]) bytes = d; } @catch (NSException *e) {} }
+    // While a fetch is open, a second log task from the RayNeo app would be refused by the glasses (busy) and could
+    // take this round's ACK; it is held back.
+    return [TIOA2UIDecode(bytes)[@"type"] isEqual:@16] && [Gate() ownsRequestForDevice:args[@"deviceId"]];
+}
+
+BOOL TIOGlassesLogConsumeEvent(NSDictionary *event) {
+    // Decided here, before Flutter gets the event.
+    NSDictionary *decision;
+    TIOGlassesLogGate *g = Gate();
+    @synchronized(g) {
+        NSDictionary *before = g.snapshot;
+        decision = [g accept:event];
+        if (![decision[@"consume"] boolValue]) return NO;
+        if (![before isEqual:g.snapshot]) SaveGate(g.snapshot);
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{ HandleDecision(decision); });
+    return YES;
+}
+
+#pragma mark Page
+
+static NSString *StateWord(void) {
+    switch (Phase) {
+        case TIOCrashAsking: return TIOText(@"crashRecord.state.asking");
+        case TIOCrashPreparing: return TIOText(@"crashRecord.state.preparing");
+        case TIOCrashReceiving: return TIOText(@"crashRecord.state.receiving");
+        case TIOCrashReading: return TIOText(@"crashRecord.state.reading");
+        case TIOCrashIdle: break;
+    }
+    NSString *result = Record[@"result"];
+    if ([result isEqual:@"found"]) return TIOText(@"crashRecord.state.found");
+    if ([result isEqual:@"none"]) return TIOText(@"crashRecord.state.none");
+    if ([result isEqual:@"unreadable"]) return TIOText(@"crashRecord.state.unreadable");
+    return TIOText(@"crashRecord.state.notFetched");
+}
+
+static NSString *StateDetail(void) {
+    if (Phase != TIOCrashIdle) return nil;
+    NSMutableArray *lines = [NSMutableArray new];
+    if (Problem) [lines addObject:Problem];
+    NSString *result = Record[@"result"];
+    if ([Record[@"time"] isKindOfClass:NSString.class]) [lines addObject:[NSString stringWithFormat:TIOText(@"crashRecord.detail.time"), Record[@"time"]]];
+    if ([result isEqual:@"none"]) [lines addObject:TIOText(@"crashRecord.detail.none")];
+    if ([result isEqual:@"unreadable"] && [Record[@"why"] isKindOfClass:NSString.class]) [lines addObject:Record[@"why"]];
+    if ([Record[@"fetchedAt"] isKindOfClass:NSNumber.class]) {
+        NSDate *at = [NSDate dateWithTimeIntervalSince1970:[Record[@"fetchedAt"] doubleValue]];
+        [lines addObject:[NSString stringWithFormat:TIOText(@"crashRecord.detail.fetched"), [NSDateFormatter localizedStringFromDate:at dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle]]];
+    }
+    if ([Record[@"same"] boolValue]) [lines addObject:TIOText(@"crashRecord.detail.same")];
+    return lines.count ? [lines componentsJoinedByString:@"\n"] : nil;
+}
+
+static NSURL *ShareFile(void) {
+    NSString *result = Record[@"result"];
+    NSString *name = [result isEqual:@"found"] ? @"glasses-crash-record.txt" : [result isEqual:@"unreadable"] ? @"glasses-crash-record.lz4" : nil;
+    NSURL *u = name ? FileURL(name) : nil;
+    return u && [NSFileManager.defaultManager fileExistsAtPath:u.path] ? u : nil;
+}
+
+@interface TIOCrashRecordPage : UITableViewController
+@end
+
+@implementation TIOCrashRecordPage
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = TIOText(@"hub.row.glassesLog");
+    TIOAttachInfo(self, TIOText(@"hub.row.glassesLog"), TIOText(@"crashRecord.info"));
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:kChanged object:nil];
+    (void)Gate();
+    if (Phase == TIOCrashIdle) LoadRecord();
+}
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.tableView reloadData]; }
+- (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
+- (void)refresh { [self.tableView reloadData]; }
+
+- (NSArray<NSString *> *)sections {
+    NSMutableArray *s = [@[@"record"] mutableCopy];
+    if (Phase == TIOCrashIdle && [Record[@"result"] isEqual:@"found"]) [s addObjectsFromArray:@[@"faults", @"text"]];
+    if (Phase == TIOCrashIdle && ShareFile()) [s addObject:@"share"];
+    return s;
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)v { return (NSInteger)self.sections.count; }
+- (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s { return [self.sections[(NSUInteger)s] isEqual:@"record"] ? 2 : 1; }
+- (NSString *)tableView:(UITableView *)v titleForHeaderInSection:(NSInteger)s {
+    NSString *k = self.sections[(NSUInteger)s];
+    if ([k isEqual:@"faults"]) return TIOText(@"crashRecord.faultLines");
+    if ([k isEqual:@"text"]) return TIOText(@"crashRecord.fullText");
+    return nil;
+}
+- (NSString *)tableView:(UITableView *)v titleForFooterInSection:(NSInteger)s {
+    return [self.sections[(NSUInteger)s] isEqual:@"record"] ? TIOText(@"crashRecord.footer") : nil;
+}
+
+- (UITableViewCell *)textCell:(NSString *)text identifier:(NSString *)identifier {
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:identifier];
+    c.selectionStyle = UITableViewCellSelectionStyleNone;
+    c.accessibilityIdentifier = identifier;
+    // One selectable block: long lines wrap; select or long-press to copy.
+    UITextView *t = [UITextView new];
+    t.translatesAutoresizingMaskIntoConstraints = NO;
+    t.editable = NO; t.selectable = YES; t.scrollEnabled = NO;
+    t.backgroundColor = UIColor.clearColor;
+    t.font = TIODesignMonospacedDigitFont(TIODesignTextStyleFootnote);
+    t.adjustsFontForContentSizeCategory = YES;
+    t.textColor = TIODesignColor(TIODesignColorLabel);
+    t.textContainerInset = UIEdgeInsetsZero;
+    t.textContainer.lineFragmentPadding = 0;
+    t.text = text;
+    [c.contentView addSubview:t];
+    UILayoutGuide *m = c.contentView.layoutMarginsGuide;
+    [NSLayoutConstraint activateConstraints:@[[t.leadingAnchor constraintEqualToAnchor:m.leadingAnchor], [t.trailingAnchor constraintEqualToAnchor:m.trailingAnchor],
+                                              [t.topAnchor constraintEqualToAnchor:m.topAnchor], [t.bottomAnchor constraintEqualToAnchor:m.bottomAnchor]]];
+    return c;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)v cellForRowAtIndexPath:(NSIndexPath *)p {
+    NSString *k = self.sections[(NSUInteger)p.section];
+    if ([k isEqual:@"faults"]) {
+        NSArray *lines = Record[@"faultLines"];
+        return [self textCell:[lines isKindOfClass:NSArray.class] && lines.count ? [lines componentsJoinedByString:@"\n"] : TIOText(@"crashRecord.noFaultLines") identifier:@"crash-record-faults"];
+    }
+    if ([k isEqual:@"text"]) {
+        NSString *shown = Text ?: @"";
+        NSUInteger total = [Record[@"textBytes"] unsignedIntegerValue], shownBytes = [shown lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+        if (total > shownBytes) shown = [shown stringByAppendingFormat:@"\n…\n%@", [NSString stringWithFormat:TIOText(@"crashRecord.more"), (unsigned long)(total - shownBytes)]];
+        return [self textCell:shown identifier:@"crash-record-text"];
+    }
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:k];
+    if ([k isEqual:@"share"]) {
+        TIOKitActionRow(c, TIOText(@"crashRecord.share"));
+        c.accessibilityIdentifier = @"crash-record-share";
+        return c;
+    }
+    if (p.row == 0) {
+        TIOKitValueRow(c, TIOText(@"crashRecord.status"), StateWord());
+        TIOKitRowSetDetail(c, StateDetail());
+        c.selectionStyle = UITableViewCellSelectionStyleNone;
+        c.accessibilityIdentifier = @"crash-record-status";
+        return c;
+    }
+    if (Busy()) TIOKitUnavailableRow(c, TIOText(@"crashRecord.fetch"), StateWord());
+    else if (!Ready()) TIOKitUnavailableRow(c, TIOText(@"crashRecord.fetch"), TIOText(@"crashRecord.notReady"));
+    else TIOKitActionRow(c, TIOText(@"crashRecord.fetch"));
+    c.accessibilityIdentifier = @"crash-record-fetch";
+    return c;
+}
+
+- (void)tableView:(UITableView *)v didSelectRowAtIndexPath:(NSIndexPath *)p {
+    [v deselectRowAtIndexPath:p animated:YES];
+    NSString *k = self.sections[(NSUInteger)p.section];
+    if ([k isEqual:@"record"] && p.row == 1 && !Busy() && Ready()) {
+        TIOConfirm(self, TIOText(@"crashRecord.confirm.title"), TIOText(@"crashRecord.confirm.message"), TIOText(@"crashRecord.confirm.action"), NO, ^{ Start(); });
+        return;
+    }
+    if ([k isEqual:@"share"]) {
+        NSURL *file = ShareFile();
+        if (!file) { [self refresh]; return; }
+        UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[file] applicationActivities:nil];
+        UITableViewCell *cell = [v cellForRowAtIndexPath:p];
+        share.popoverPresentationController.sourceView = cell ?: self.view;
+        share.popoverPresentationController.sourceRect = cell ? cell.bounds : CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+        [self presentViewController:share animated:YES completion:nil];
+    }
 }
 @end
-UIViewController *TIOGlassesLogController(void){return [[TIOGlassesLogPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];}
+
+UIViewController *TIOGlassesLogController(void) { return [[TIOCrashRecordPage alloc] initWithStyle:UITableViewStyleInsetGrouped]; }

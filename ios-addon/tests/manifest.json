@@ -17,6 +17,10 @@
       "status": "run",
       "group": "clench-lab"
     },
+    "CrashRecordTests.m": {
+      "status": "run",
+      "group": "crash-record"
+    },
     "DashboardCardTests.m": {
       "status": "run",
       "group": "dashboard-card"

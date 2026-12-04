@@ -26,5 +26,5 @@ NSData *TIOLZ4DecodeFrame(NSData *frame,NSUInteger maxOutput);
 // Raw lz4 block appended to `out`; matches may reach into earlier output (linked frame blocks).
 BOOL TIOLZ4DecodeBlock(const uint8_t *src,NSUInteger n,NSMutableData *out,NSUInteger maxOutput);
 
-// Lines of decoded text that contain any probe needle (see the .m); capped.
+// Lines of decoded text that contain a sensor needle (at most 200) or a crash-record needle (at most 20), in order.
 NSArray<NSString *> *TIOSyslogProbeLines(NSData *text);
