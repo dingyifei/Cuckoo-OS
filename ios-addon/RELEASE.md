@@ -137,6 +137,9 @@ C33 carries TMG21 and stock 1.0.6.11 only, the same two ZIPs as C32. Its pins ar
 | TMG21 `nuttx_ap.bin` | 8,521,160 bytes (TMG20 + 358,656), 1,078,840 below the 9,600,000-byte limit |
 | TMG21 build identity (status `build`) | `513d497d0f9f17279d869197ca9047943193af7afa2a3681b4e6c253b2dc0038`, 32 bytes at AP offset 0x7b98c6 |
 | TMG20 build identity, for comparison | `43da81aa54696471c47c193c73371daf9fcb74b5ce5ead8d3107fd90dbf20771` (C31's table) |
+| C33 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,291,692 bytes, SHA-256 `db78ca7bffd4e2cf8a9b958717f993d46d39406e7dffa70f0d9126fa50d3106d` |
+| C33 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,237,305 bytes, SHA-256 `9ce6f3e78e32520ecd224e2191305a5960e11cbeb98793f9b0fd3b272efe50b0` |
+| Build commit | `362483f` (both IPAs) |
 
 ### TMG21 (font test 1)
 
@@ -149,6 +152,7 @@ TMG21 is the first font test (decomp `si/future-surveys/10-font-test-proposal.md
 
 ### What was checked (C33 + TMG21)
 
+- The release-level gate passed on `362483f`, the commit both IPAs are built from (2,368.5 s, every stage, no cache, previews included). The commit that records the IPAs changes only this file.
 - The release-level gate passed on `4ea92ee`, the new layout's head before the rename (2,367 s, previews included: 575 shots, 115 screens × 5), and so did the firmware wizard's own screenshot matrix, which no gate runs (38 screenshots and 38 reports).
 - **The flash path.** The flash gate and its checks (`ExperimentalOTA.m`, `ExperimentalOTAFlash.m`, `ExperimentalOTAGuard.m`, `ExperimentalOTAFeed.m`, `OTAWizardModel.m`), their tests and the firmware tree are byte for byte C32's, apart from the release name in comments; `FirmwarePins.h` and the pins file differ only in the release name. The new layout changes two files on the flash path, both read line by line:
   - `TIOConfirm.m`: every confirm, the flash authorization's included, is now a sheet. Its action runs at most once, only from the action button, and only after the sheet has gone, as it did after an alert. Cancel, swiping the sheet down and the VoiceOver escape gesture run nothing.
@@ -161,6 +165,12 @@ TMG21 is the first font test (decomp `si/future-surveys/10-font-test-proposal.md
   - The shim's stock calls (the reset, the node finder, `lv_malloc`, the built-in font) were read on the bytes, with their 1.0.5.12 counterparts (`font-test-1/SITES.md`). Both rebase tools accept the new symbols and the call site, and the independent rebase check re-derives all 247 addresses. The proposal's site, the init's call of the preloader start, could not be carried from 1.0.5.12 and is not used.
   - A host test runs the shim against stubbed stock: the reset first, the pair on both nodes with the built-in font's callbacks, and every miss leaving that size stock.
   - The battery hook image test now reads the build's mapping symbols, because TMG21's longer code made three non-instructions decode as branches into the charge hook path; planted branches and pointers in every region are still caught.
+- **Not verified:**
+  - anything on the phone, the glasses or in a car; host tests and previews do not show that the build works there;
+  - the wire log page's two confirms and its (i): compiled, never seen, because the preview build has no wire log (part A of the device check starts with them);
+  - the camera's link-lost words for `newState`, which rest on the stock app's strings and a repo test fixture; no capture was opened;
+  - that a real Close keeps the Battery page alive long enough for its leave rule to matter (preview fixture only);
+  - the thirteen notes reworded in ui3(11) (Focus, Music, Dashboard, My apps, the charge limit), which appear only in states no preview fixture reaches; their wording was checked in the diff only.
 
 ### Emulator step (TMG21)
 
@@ -174,7 +184,7 @@ The TMG21 AP against TMG20's in the emulator, in Chinese and in English, with th
 
 ### Device check (C33): for the owner
 
-Not run yet. Three parts, in this order. Install the C33 wire-log IPA over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout. Parts A and B need no flash: the glasses stay on TMG20.
+Not run yet. Three parts, in this order. Install the C33 wire-log IPA (table above, `db78ca7b…`) over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout. Parts A and B need no flash: the glasses stay on TMG20.
 
 **A. The new layout, with TMG20 on the glasses.**
 
