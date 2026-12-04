@@ -14,3 +14,7 @@ uint32_t TDGlassesDetent(void);
 BOOL TDGlassesCapsRefresh(void);
 /* The firmware label of the connected glasses from their last status sample ("TMG6" covers TMG6 and TMG7), nil when unknown. */
 NSString *TDGlassesFirmware(void);
+/* The connected glasses' build identity from a fresh status sample (64 hex digits), or nil. */
+NSString *TDGlassesBuild(void);
+/* The same, only from a sample that arrived at or after `uptime` (NSProcessInfo systemUptime). */
+NSString *TDGlassesBuildAfter(double uptime);

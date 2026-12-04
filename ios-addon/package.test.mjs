@@ -482,6 +482,14 @@ test('MethodHook order: hop, stock evidence, wire log, guard, prior method',()=>
  const guardStage=once(body,'TIOMethodHookGuardStage(wireChannel,call,result,');
  const prior=once(body,'PriorMethod(self,cmd,forwarded,reply);');
  assert.ok(claim<hop&&hop<evidence&&evidence<guardStage&&guardStage<prior);
+ // C34: the weather hold answers a held call and keeps it; ForwardKept, outside MethodHook, sends it later through
+ // the same guard stage, so the prior method still runs only after the guard let the call through.
+ const hold=once(body,'if(TIOWeatherHoldIntercept(forwarded,reply,^(id kept){ForwardKept(self,cmd,wireChannel,kept);}))return;');
+ assert.ok(guardStage<hold&&hold<prior);
+ const keptAt=hook.indexOf('static void ForwardKept(');assert.ok(keptAt>0&&keptAt<hook.indexOf('static void MethodHook('));
+ const kept=hook.slice(keptAt,hook.indexOf('static void MethodHook('));
+ assert.match(kept,/\n    TIOMethodHookGuardStage\(wireChannel,kept,\[\^\(__unused id value\)\{\} copy\],nil,\^\(id forwarded,id reply\)\{PriorMethod\(self,cmd,forwarded,reply\);\}\);\n\}\n/);
+ assert.equal([...hook.matchAll(/PriorMethod\(/g)].length,2);
  // Nothing in MethodHook replaces the call or the result block; the evidence reads the stock block.
  assert.doesNotMatch(body,/\bresult=|\bcall=/);
  // In the shared stage: wrap, guard, verdict, forward, forwarded note, blocked reply, allowed.

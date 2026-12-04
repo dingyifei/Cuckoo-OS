@@ -56,6 +56,10 @@
 /* The firmware label of the last validated status sample of the current peer ("TMG6" for a TMG6 or TMG7 build, which share
  * a build field; "TMG5"; "TMG4"), or nil until one arrives, once it is older than TDGlassesCapsFreshSeconds, and again as soon as the peer changes. */
 - (NSString *)glassesFirmware;
+/* The 64-hex-digit build identity of the same fresh status sample, or nil (C34 weather hold). */
+- (NSString *)glassesBuild;
+/* The same, only from a sample that arrived at or after `uptime` (the clock this session was given). */
+- (NSString *)glassesBuildAfter:(NSTimeInterval)uptime;
 @property(nonatomic) BOOL fileBusy;
 @property(nonatomic,readonly) BOOL pending,holdsLease;
 @property(nonatomic,readonly) NSDictionary *status;

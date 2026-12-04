@@ -250,6 +250,10 @@
       "status": "run",
       "group": "assistant-audio"
     },
+    "tests/WeatherHoldTests.m": {
+      "status": "run",
+      "group": "weather-hold"
+    },
     "tests/LanguageFlagTests.m": {
       "status": "run",
       "group": "language-flag"

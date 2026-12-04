@@ -663,6 +663,8 @@
 {"key":"hub.row.tools","en":"Model tools","zh":"模型工具"}
 {"key":"hub.row.tts","en":"Read answers aloud","zh":"朗读回答"}
 {"key":"hub.row.pauseMusic","en":"Pause music","zh":"暂停音乐"}
+{"key":"weatherHold.notice.unknown","en":"Weather and clock wait until the glasses' firmware has been read.","zh":"天气和时钟会等读取到眼镜固件后再发送。"}
+{"key":"weatherHold.notice.tmg21","en":"Weather and clock are not sent: this glasses firmware stops responding to them. Update the glasses firmware.","zh":"天气和时钟未发送：此眼镜固件收到后会停止响应。请更新眼镜固件。"}
 {"key":"hub.row.ttsSpeed","en":"Voice speed","zh":"朗读速度"}
 {"key":"hub.row.ttsTest","en":"Test voice","zh":"测试朗读"}
 {"key":"hub.status.api.unset","en":"Not set","zh":"未设置"}
