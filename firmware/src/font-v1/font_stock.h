@@ -24,4 +24,11 @@ extern void *tio_lv_malloc(size_t bytes);
    (lv_font_get_glyph_dsc_fmt_txt, lv_font_get_bitmap_fmt_txt). The module copies those two words from it: nothing
    calls them by address, so the rebase table cannot carry them as symbols of their own. */
 extern const TFTFont tio_lv_font_builtin;
+
+/* The app font getter (TMG22; decomp si/recovery-tmg21/fallback-census): (size, pixel, kind, style). pixel != 0 is the
+   pixel route; kind 1 is the teleprompter's Latin font; kind 2 (TFT_ABI_FONT_KIND_PUNCT) is the Chinese punctuation
+   wrapper of that size, made on its first request and found by size after that; any other kind is the font of that
+   size and style (regular is the default chain). A NULL from any of them becomes the built-in font. It takes no lock
+   (LVGL thread). The shim calls it, and it is the callee of 'Call site font_board_bold'. */
+extern const TFTFont *app_font_get(int size, int pixel, int kind, int style);
 #endif

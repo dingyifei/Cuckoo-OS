@@ -143,6 +143,7 @@ font_find_node = 0x1064b219;
 tio_lv_malloc = 0x104dd265;
 font_preload_reset = 0x1079ddcd;
 tio_lv_font_builtin = 0x181b7d58;
+app_font_get = 0x106fab39;
 tio_launcher_global = 0x199595d4;
 nav_business_idle = 0x105a2f35;
 nav_connection = 0x1050e94d;

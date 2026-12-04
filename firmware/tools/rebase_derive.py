@@ -838,7 +838,13 @@ REVIEWED_UNIVERSE_CHANGES = {
                       'font_find_node': {'old': '0x1063efb5', 'new': '0x1064b219'},
                       'tio_lv_malloc': {'old': '0x104bb365', 'new': '0x104dd265'},
                       'font_preload_reset': {'old': '0x1071ec4d', 'new': '0x1079ddcd'},
-                      'tio_lv_font_builtin': {'old': '0x181a683c', 'new': '0x181b7d58'}},
+                      'tio_lv_font_builtin': {'old': '0x181a683c', 'new': '0x181b7d58'},
+                      # TMG22 font fallbacks (decomp si/recovery-tmg21/fallback-census): the app font getter (size,
+                      # pixel, kind, style; kind 1 the teleprompter Latin font, kind 2 the Chinese punctuation wrapper,
+                      # else the font of that size and style; NULL becomes the built-in font): the old value is the one
+                      # even hit of the new body's masked 24 bytes, and two paired caller votes agree. Not the default
+                      # chain: its body changed and only its caller votes locate it
+                      'app_font_get': {'old': '0x106d96ed', 'new': '0x106fab39'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -899,6 +905,12 @@ REVIEWED_UNIVERSE_CHANGES = {
             # window (too few unmasked bytes).
             'Call site font_preload': {'old': '0x1071ed98', 'new': '0x1079df18', 'before': 'fff758ff', 'kind': 'bl',
                                        'target': 'tft_preload_shim', 'callee': 'font_preload_reset'},
+            # TMG22 font fallbacks: the dashboard board label's font request (size, 0, 0, regular or bold; only r0 is
+            # read after it). The module asks stock, then gives a bold clone that took the pixel pair as its fallback
+            # the value stock would have given it. Not the bold clone's own fallback call in the font manager: the
+            # call-site window there runs into pool words that changed.
+            'Call site font_board_bold': {'old': '0x106972be', 'new': '0x106b95aa', 'before': '42f015fa', 'kind': 'bl',
+                                          'target': 'tft_board_font', 'callee': 'app_font_get'},
         },
         'reason': 'referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher '
                   'global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter '
@@ -909,7 +921,8 @@ REVIEWED_UNIVERSE_CHANGES = {
                   'test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive\'s entry trampoline (charge hold); '
                   'TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit); '
                   'TMG21 adds the font node finder, lv_malloc, the glyph preloader\'s state reset and its call in the preloader '
-                  'start (addCallSites), and the built-in font (RAM) (font test)',
+                  'start (addCallSites), and the built-in font (RAM) (font test); TMG22 adds the app font getter and its '
+                  'call in the board label (addCallSites; font fallbacks)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

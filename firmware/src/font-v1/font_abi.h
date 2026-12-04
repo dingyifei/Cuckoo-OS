@@ -14,6 +14,7 @@
 /* Read by one stock function each, on 1.0.6.11 (ABI.md lists the instructions; stock addresses are not written here,
    because the rebase checks read every address under src/ as a site to carry between bases). */
 #define TFT_ABI_FONT_ROUTE_EN 2u             /* the English route: set only by the font manager init, at +0x2e of its route-2 template nodes (ABI.md section 9) */
+#define TFT_ABI_FONT_KIND_PUNCT 2u           /* app_font_get's kind for the punctuation wrapper: its one compare of the kind word (recovery-tmg21/fallback-census) */
 #define TFT_ABI_FMT_TXT_BYTES 0x14u          /* fmt_txt descriptor size: only in the data (Montserrat's dsc, then its kern table at +0x14; section 3) */
 #define TFT_ABI_FMT_TXT_BITMAP 0x0u          /* glyph_bitmap: the bitmap callback (section 3) */
 #define TFT_ABI_FMT_TXT_CMAPS 0x8u           /* cmaps: the cmap lookup (section 3) */

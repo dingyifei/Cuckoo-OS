@@ -18,7 +18,18 @@
    TMG20's.
 
    TMG22 fixes TMG21's boot loop: the bitmap callback is the module's own (tft_glyph_bitmap below), which draws nothing
-   when a caller passes no draw buffer. */
+   when a caller passes no draw buffer.
+
+   TMG22 also keeps the tables to the default font itself (decomp si/recovery-tmg21/fallback-census): no other stock font
+   may fall back into them. On TMG21 two stock fonts took the pair when stock first made them:
+   - The Chinese punctuation wrapper of each size takes the default font of that moment as its fallback and line
+     metrics. It is the teleprompter document body's main font (and the zh error-page text's), so the body drew every
+     character outside Iosevka (accented letters, the degree sign, CJK) from the 12 px tables. The shim now asks for the
+     20 px and 24 px wrappers before it installs the pair, so they keep stock Roboto, as on TMG20; later requests find
+     them by size. A size whose wrapper is not made (no CN font of that size) stays stock.
+   - The bold clone of each size takes the regular font's fallback, which is the CJK table once the pair is installed.
+     The dashboard board label's font request ('Call site font_board_bold', tft_board_font below) gives such a clone
+     the fallback stock gives it. */
 #include <stdint.h>
 #include <string.h>
 #include "font_abi.h"
@@ -38,6 +49,33 @@ static const void *tft_glyph_bitmap(const void *glyph, uint32_t letter, void *dr
   return ((TFTGlyphBitmap)tio_lv_font_builtin.get_glyph_bitmap)(glyph, letter, draw_buf);
 }
 
+/* One of the pair's two fonts: only they carry the module's bitmap callback. */
+static int tft_is_ours(const TFTFont *f)
+{
+  return f && f->get_glyph_bitmap == (void (*)(void))tft_glyph_bitmap;
+}
+
+/* What stock holds where a stock font took one of the pair's fonts from the node, which is one step further down the
+   chain: where it took the node font (pair[0]), the displaced font, Roboto (pair[1]'s fallback); where it took the node
+   font's fallback (pair[1]), Roboto's own fallback. */
+static const TFTFont *tft_stock_value(const TFTFont *ours)
+{
+  return ours->fallback ? ours->fallback->fallback : NULL;
+}
+
+/* 'Call site font_board_bold': the dashboard board label's font request (size, 0, 0, regular or bold). Stock makes the
+   bold clone of a size on its first request, with the regular font's fallback, so on the 20 px and 24 px nodes it falls
+   back into the CJK table and draws hanzi at 12 px inside full-size bold text. Here the request goes to stock as it
+   was, and a stock font that falls back into the pair gets the fallback stock gives it (for the bold clone: Roboto's
+   fallback, the CN font, as on TMG20). The clone is shared, so one board label repairs it for every user. Our own font
+   (the regular request) and every other font are returned as they are. */
+const TFTFont *tft_board_font(int size, int pixel, int kind, int style)
+{
+  TFTFont *f = (TFTFont *)app_font_get(size, pixel, kind, style);
+  if (f && !tft_is_ours(f) && tft_is_ours(f->fallback)) f->fallback = tft_stock_value(f->fallback);
+  return f;
+}
+
 static void install(int size, const TFTFont *latin, const TFTFont *cjk)
 {
   uint8_t *node = font_find_node(TFT_ABI_FONT_ROUTE_EN, size, TIO_STOCK_FONT_STYLE_REGULAR, NULL);
@@ -45,6 +83,11 @@ static void install(int size, const TFTFont *latin, const TFTFont *cjk)
   const TFTFont **slot = (const TFTFont **)(node + TIO_STOCK_FONT_NODE_FONT);
   const TFTFont *stock = *slot;
   if (!stock) return;
+  /* The punctuation wrapper of this size, made now, while the node still holds the stock font, so the wrapper takes it
+     as its fallback and line metrics. When stock cannot make one, the request returns the default font itself: a
+     wrapper made after the pair went in would then fall back into it, so this size stays stock. */
+  const TFTFont *wrapper = app_font_get(size, 0, TFT_ABI_FONT_KIND_PUNCT, 0);
+  if (!wrapper || wrapper == stock) return;
   TFTFont *pair = tio_lv_malloc(sizeof(TFTFont) * 2);
   if (!pair) return;
   memcpy(&pair[0], latin, sizeof(TFTFont));

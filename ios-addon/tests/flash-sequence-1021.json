@@ -5,7 +5,7 @@
  "businessId": 9,
  "sliceBytes": 51200,
  "totalSlices": 321,
- "totalSliceBytes": 16130578,
+ "totalSliceBytes": 16130642,
  "steps": [
   {
    "d": "tx",
@@ -121,7 +121,7 @@
    "d": "tx",
    "type": 3,
    "json": {
-    "OtaSize": 9707468
+    "OtaSize": 9707584
    }
   },
   {
@@ -169,7 +169,7 @@
    "type": 6,
    "json": "pinned OtaFileInfo.json",
    "jsonBytes": 2886,
-   "jsonSha256": "0ce5746ba1e7b058fecde38b3d925c376a46d7b58a5bb2e424671d7b47ecd6fd"
+   "jsonSha256": "cbb4fee046a39232b8a76c36c1cb442652428b5f6ea37436dc7bc70c79a15f02"
   },
   {
    "d": "tx",
@@ -193,10 +193,10 @@
    "d": "tx",
    "type": 7,
    "name": "nuttx_ap.bin",
-   "bytes": 8521224,
+   "bytes": 8521288,
    "slices": 167,
    "first": 51200,
-   "last": 22024
+   "last": 22088
   },
   {
    "d": "tx",

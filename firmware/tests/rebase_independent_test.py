@@ -217,7 +217,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'batt_shown_level': 0x1072_1169,   # TMG20: the battery-level getter of the Batt Report
                # TMG21 font test: the font node finder (route, size, style, out) and LVGL lv_malloc
                'font_find_node': 0x1063_efb5, 'tio_lv_malloc': 0x104b_b365,
-               'font_preload_reset': 0x1071_ec4d},   # TMG21: the glyph preloader's state reset
+               'font_preload_reset': 0x1071_ec4d,   # TMG21: the glyph preloader's state reset
+               'app_font_get': 0x106d_96ed},   # TMG22: the app font getter (size, pixel, kind, style)
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
               'tio_lv_font_builtin': 0x181a_683c},   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
@@ -236,7 +237,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                 # TMG19 charge hold: the MAX17335 keep-alive (Status := 0xffdf), one BL caller (the gauge worker)
                 'Entry trampoline keepalive': (0x1062_5ef0, 'f0b583b0')},
     addedCallSites={'Call site batt_report': (0x1072_2ec8, 'fef74ef9', 'batt_shown_level'),   # TMG20 report
-                    'Call site font_preload': (0x1071_ed98, 'fff758ff', 'font_preload_reset')},   # TMG21 font test
+                    'Call site font_preload': (0x1071_ed98, 'fff758ff', 'font_preload_reset'),   # TMG21 font test
+                    'Call site font_board_bold': (0x1069_72be, '42f015fa', 'app_font_get')},   # TMG22 font fallbacks
     # the opcode-1 Batt Report call (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R5.1; 1.0.5.12 site and getter by masked match)
     callSiteProbe=(0x1072_2ec8, 'fef74ef9', 0x1072_1169, 0x1071_b469),
     newTreeChanges=dict(pruneLink={'dots_getrandom', 'dots_stock_notify', 'ce_utc_time', 'ce_focus_manager',
