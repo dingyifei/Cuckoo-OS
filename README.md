@@ -110,7 +110,7 @@ You need your own decrypted copy of RayNeo AI 1.0.21 (1), your own signing setup
 
 1. Run the check for each commit: `bash scripts/turbo-gate.sh`. It skips the firmware or phone checks when a recorded pass had the same inputs.
 2. Before packaging, run every check with no cache: `bash scripts/turbo-gate.sh --candidate`. For a release, `--release` adds the release-only firmware checks and the preview screenshots.
-3. Build and sign the tree's phone build (today C34): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. Build and sign the tree's phone build (today C35): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
 The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Turbo IO code.

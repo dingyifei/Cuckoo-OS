@@ -110,7 +110,7 @@ C34 和 TMG22 的新内容：
 
 1. 每次提交运行检查：`bash scripts/turbo-gate.sh`。如果某一半（固件或手机）的输入与一次已记录的通过完全相同，就跳过那一半。
 2. 打包前运行全部检查，不用缓存：`bash scripts/turbo-gate.sh --candidate`。发布时用 `--release`，它还会运行只在发布时做的固件检查和预览截图。
-3. 构建并签名仓库当前的手机构建（目前为 C34）：`bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. 构建并签名仓库当前的手机构建（目前为 C35）：`bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. 自己把 IPA 覆盖安装到现有 App 上，然后按 [OTA.md](ios-addon/OTA.md) 刷写。
 
 本项目公开过的原厂 App 输入（1.0.7 及更早）列在 [official-apps](official-apps/README.md) 里。它们不含任何 Turbo IO 代码。

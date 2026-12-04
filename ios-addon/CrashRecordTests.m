@@ -296,6 +296,10 @@ int main(void) { @autoreleasepool {
     assert([TIOCrashText([NSData dataWithBytes:raw length:sizeof raw]) isEqual:@"ab\tc\nd"]);
     const uint8_t latin[] = {'C', 'F', 'S', 'R', 0xff};
     assert([TIOCrashText([NSData dataWithBytes:latin length:sizeof latin]) isEqual:@"CFSRÿ"]);
+    const uint8_t marks[] = {'x', 0x00, 0xcc, 0x81, 'y', 0x1b, 0xcc, 0x81, 'z', 0x7f, 0xc2, 0x9b, 0xc2, 0x85, '!'};   // controls before combining marks, C1
+    assert([TIOCrashText([NSData dataWithBytes:marks length:sizeof marks]) isEqual:@"x\u0301y\u0301z!"]);
+    const uint8_t c1[] = {'a', 0x85, 'b', 0x9b, 0xff};   // not UTF-8: Latin-1, where 0x85 and 0x9b are C1 controls
+    assert([TIOCrashText([NSData dataWithBytes:c1 length:sizeof c1]) isEqual:@"ab\u00ff"]);
     NSMutableString *many = [NSMutableString new];
     for (int k = 0; k < 100; k++) [many appendFormat:@"PANIC %d %@\n", k, [@"" stringByPaddingToLength:400 withString:@"x" startingAtIndex:0]];
     NSArray *capped = TIOCrashFaultLines(many, 60);

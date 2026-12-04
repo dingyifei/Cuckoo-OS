@@ -2,10 +2,14 @@
 #import "GlassesLogContract.h"
 
 static const NSUInteger kKnownMax = 32;
+// A round closed with no ACK at all may still get its late answer: the device's next ACK within this window. The
+// glasses send ACK 0 before they build the archive, so a real late answer comes well inside it.
+static const NSTimeInterval kOrphanWindow = 300;
 
 @implementation TIOGlassesLogGate {
     NSString *_device, *_task;
-    BOOL _open, _orphan;
+    BOOL _open, _answered;
+    NSTimeInterval _orphanUntil;               // 0: none
     NSMutableOrderedSet<NSString *> *_known;   // oldest first
     NSDictionary *_early;
 }
@@ -17,7 +21,8 @@ static const NSUInteger kKnownMax = 32;
             _device = [s[@"device"] copy];
             _task = TIOGlassesLogTaskID(s[@"task"]);
             _open = [s[@"open"] isEqual:@YES];
-            _orphan = [s[@"orphan"] isEqual:@YES];
+            _answered = [s[@"answered"] isEqual:@YES] || _task;
+            _orphanUntil = [s[@"orphanUntil"] isKindOfClass:NSNumber.class] ? [s[@"orphanUntil"] doubleValue] : 0;
             if ([s[@"known"] isKindOfClass:NSArray.class])
                 for (id t in s[@"known"]) { NSString *c = TIOGlassesLogTaskID(t); if (c) [self remember:c]; }
             if (_task) [self remember:_task];
@@ -37,26 +42,39 @@ static const NSUInteger kKnownMax = 32;
     }
 }
 
-- (NSDictionary *)state:(BOOL)open device:(NSString *)device task:(NSString *)task orphan:(BOOL)orphan {
-    return @{@"device": device, @"open": @(open), @"task": task ?: @"", @"orphan": @(orphan), @"known": _known.array};
+- (NSDictionary *)state:(BOOL)open device:(NSString *)device task:(NSString *)task answered:(BOOL)answered orphanUntil:(NSTimeInterval)until {
+    return @{@"device": device, @"open": @(open), @"task": task ?: @"", @"answered": @(answered), @"orphanUntil": @(until), @"known": _known.array};
 }
 
 - (BOOL)beginForDevice:(NSString *)device persist:(BOOL (^)(NSDictionary *))persist {
     @synchronized(self) {
         if (_open || ![device isKindOfClass:NSString.class] || !device.length || !persist) return NO;
-        if (!persist([self state:YES device:device task:nil orphan:NO])) return NO;
-        _device = [device copy]; _open = YES; _task = nil; _orphan = NO; _early = nil;
+        if (!persist([self state:YES device:device task:nil answered:NO orphanUntil:0])) return NO;
+        _device = [device copy]; _open = YES; _task = nil; _answered = NO; _orphanUntil = 0; _early = nil;
         return YES;
     }
 }
 
-- (BOOL)closeWithPersist:(BOOL (^)(NSDictionary *))persist {
+- (BOOL)closeWithPersist:(BOOL (^)(NSDictionary *))persist { return [self closeAt:NSDate.date.timeIntervalSince1970 persist:persist]; }
+
+- (BOOL)closeAt:(NSTimeInterval)now persist:(BOOL (^)(NSDictionary *))persist {
     @synchronized(self) {
         if (!_open || !persist) return NO;
         NSString *held = TIOGlassesLogTaskID(_early[@"taskId"]);
         if (held) [self remember:held];
-        if (!persist([self state:NO device:_device task:_task orphan:!_task])) { if (held) [_known removeObject:held]; return NO; }
-        _open = NO; _orphan = !_task; _early = nil;
+        // A busy or failed ACK is the round's whole answer; only a round with no ACK may still get one.
+        NSTimeInterval until = _answered ? 0 : now + kOrphanWindow;
+        if (!persist([self state:NO device:_device task:_task answered:_answered orphanUntil:until])) { if (held) [_known removeObject:held]; return NO; }
+        _open = NO; _orphanUntil = until; _early = nil;
+        return YES;
+    }
+}
+
+- (BOOL)stockRequestForDevice:(NSString *)device persist:(BOOL (^)(NSDictionary *))persist {
+    @synchronized(self) {
+        if (_open || !_orphanUntil || ![_device isEqual:device] || !persist) return NO;
+        if (!persist([self state:NO device:_device task:_task answered:_answered orphanUntil:0])) return NO;
+        _orphanUntil = 0;
         return YES;
     }
 }
@@ -65,10 +83,12 @@ static const NSUInteger kKnownMax = 32;
 - (BOOL)roundOpen { @synchronized(self) { return _open; } }
 
 - (NSDictionary *)snapshot {
-    @synchronized(self) { return _device ? [self state:_open device:_device task:_task orphan:_orphan] : @{}; }
+    @synchronized(self) { return _device ? [self state:_open device:_device task:_task answered:_answered orphanUntil:_orphanUntil] : @{}; }
 }
 
-- (NSDictionary *)accept:(NSDictionary *)event {
+- (NSDictionary *)accept:(NSDictionary *)event { return [self accept:event at:NSDate.date.timeIntervalSince1970]; }
+
+- (NSDictionary *)accept:(NSDictionary *)event at:(NSTimeInterval)now {
     @synchronized(self) {
         NSDictionary *no = @{@"consume": @NO};
         if (!_device || ![event isKindOfClass:NSDictionary.class]) return no;
@@ -79,6 +99,7 @@ static const NSUInteger kKnownMax = 32;
                 if (t.length && _task && ![_task isEqual:t]) return @{@"consume": @YES, ([_known containsObject:t] ? @"retired" : @"mismatch"): @YES};
                 if (t.length && !_task && [_known containsObject:t]) return @{@"consume": @YES, @"retired": @YES};
                 if (t.length && !_task) { _task = t; [self remember:t]; }
+                _answered = YES;
                 NSMutableDictionary *r = [@{@"consume": @YES, @"ack": ack} mutableCopy];
                 if (_task && _early) {
                     NSDictionary *c = TIOGlassesLogFile(_early, _device, _task);
@@ -88,7 +109,12 @@ static const NSUInteger kKnownMax = 32;
                 }
                 return r;
             }
-            if (_orphan) { [self remember:t]; _orphan = NO; return @{@"consume": @YES, @"retired": @YES}; }
+            if (_orphanUntil) {
+                // A clock set back must not stretch the window.
+                BOOL live = now < _orphanUntil && _orphanUntil - now <= kOrphanWindow;
+                _orphanUntil = 0;
+                if (live) { [self remember:t]; return @{@"consume": @YES, @"retired": @YES}; }
+            }
             if (t.length && [_known containsObject:t]) return @{@"consume": @YES, @"retired": @YES};
             return no;
         }

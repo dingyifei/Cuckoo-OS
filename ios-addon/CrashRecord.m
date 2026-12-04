@@ -254,14 +254,17 @@ NSString *TIOCrashRecordTime(NSString *memberName) {
 NSString *TIOCrashText(NSData *bytes) {
     if (![bytes isKindOfClass:NSData.class] || !bytes.length) return @"";
     NSString *s = [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding] ?: [[NSString alloc] initWithData:bytes encoding:NSISOLatin1StringEncoding] ?: @"";
-    NSMutableString *out = [NSMutableString stringWithCapacity:s.length];
-    [s enumerateSubstringsInRange:NSMakeRange(0, s.length) options:NSStringEnumerationByComposedCharacterSequences usingBlock:^(NSString *c, NSRange r, NSRange e, BOOL *stop) {
-        (void)r; (void)e; (void)stop;
-        unichar u = [c characterAtIndex:0];
-        if (c.length == 1 && (u < 0x20 || u == 0x7f) && u != '\n' && u != '\t') return;
-        [out appendString:c];
-    }];
-    return out;
+    // Unit by unit, so a control character followed by a combining mark goes too; C0 except tab and newline, DEL, C1.
+    NSUInteger n = s.length, k = 0;
+    unichar *units = malloc(MAX(n, (NSUInteger)1) * sizeof(unichar));
+    if (!units) return @"";
+    [s getCharacters:units range:NSMakeRange(0, n)];
+    for (NSUInteger i = 0; i < n; i++) {
+        unichar u = units[i];
+        if ((u < 0x20 && u != '\n' && u != '\t') || (u >= 0x7f && u <= 0x9f)) continue;
+        units[k++] = u;
+    }
+    return [[NSString alloc] initWithCharactersNoCopy:units length:k freeWhenDone:YES];
 }
 
 NSArray<NSString *> *TIOCrashFaultLines(NSString *text, NSUInteger maxLines) {

@@ -25,7 +25,6 @@
 static NSString *const kChanged = @"TIOCrashRecordChanged";
 static const NSUInteger kArchiveCopyMax = 64u << 20;
 static const NSTimeInterval kRouteFresh = 120, kAckWait = 90, kRoundWait = 600, kStockQuiet = 120;
-static const NSUInteger kShownTextBytes = 64u << 10;
 
 typedef NS_ENUM(NSInteger, TIOCrashPhase) { TIOCrashIdle, TIOCrashAsking, TIOCrashPreparing, TIOCrashReceiving, TIOCrashReading };
 
@@ -36,7 +35,6 @@ static NSTimeInterval RouteAt, StockTaskAt, Started;
 static TIOCrashPhase Phase;
 static NSString *Problem;                         // why the last fetch ended without a record
 static NSDictionary *Record;                      // record.json
-static NSString *Text;                            // the first kShownTextBytes of the record text
 static BOOL Injecting;
 static void *OwnCall;
 
@@ -82,6 +80,10 @@ static TIOGlassesLogGate *Gate(void) {
         g = [[TIOGlassesLogGate alloc] initWithSnapshot:ReadJSON(@"gate.json")];
         // A round open at launch died with the last run: its transfer cannot finish now.
         if (g.roundOpen) [g closeWithPersist:^BOOL(NSDictionary *next) { return SaveGate(next); }];
+        // An archive copy left by a run that ended while reading it holds the glasses' whole logs: it goes.
+        NSFileManager *fm = NSFileManager.defaultManager;
+        for (NSURL *u in [fm contentsOfDirectoryAtURL:Directory() includingPropertiesForKeys:nil options:0 error:nil])
+            if ([u.lastPathComponent hasPrefix:@"research-"]) [fm removeItemAtURL:u error:nil];
     });
     return g;
 }
@@ -101,18 +103,14 @@ static void Note(NSString *kind, NSDictionary *fields) {
 
 static void Changed(void) { [NSNotificationCenter.defaultCenter postNotificationName:kChanged object:nil]; }
 
-static void LoadRecord(void) {
-    Record = ReadJSON(@"record.json");
-    Text = nil;
-    if ([Record[@"result"] isEqual:@"found"]) {
-        NSFileHandle *h = [NSFileHandle fileHandleForReadingFromURL:FileURL(@"glasses-crash-record.txt") error:nil];
-        NSData *head = [h readDataUpToLength:kShownTextBytes error:nil];
-        [h closeFile];
-        // The cut may split a UTF-8 character: drop up to three trailing bytes before giving up on UTF-8.
-        for (NSUInteger drop = 0; head && !Text && drop < 4 && drop <= head.length; drop++)
-            Text = [[NSString alloc] initWithData:[head subdataWithRange:NSMakeRange(0, head.length - drop)] encoding:NSUTF8StringEncoding];
-        if (head && !Text) Text = TIOCrashText(head);
-    }
+static void LoadRecord(void) { Record = ReadJSON(@"record.json"); }
+
+// The whole record text (at most TIOCrashTextMaxBytes), for the full record page.
+static NSString *FullText(void) {
+    NSFileHandle *h = [NSFileHandle fileHandleForReadingFromURL:FileURL(@"glasses-crash-record.txt") error:nil];
+    NSData *b = [h readDataUpToLength:TIOCrashTextMaxBytes error:nil];
+    [h closeFile];
+    return b ? ([[NSString alloc] initWithData:b encoding:NSUTF8StringEncoding] ?: TIOCrashText(b)) : nil;
 }
 
 static void Finish(NSString *problemKey, NSDictionary *fields) {
@@ -146,9 +144,9 @@ static void Read(NSDictionary *candidate) {
         if (read) {
             saved = [@{@"result": read[@"result"], @"fetchedAt": @(NSDate.date.timeIntervalSince1970), @"members": read[@"members"] ?: @0} mutableCopy];
             for (NSString *k in @[@"name", @"time", @"why", @"textBytes", @"faultLines"]) if (read[k]) saved[k] = read[k];
+            // The new file first (an atomic replace), then record.json, then the other kind's file: a failed or cut
+            // save never leaves record.json naming a file that is gone.
             NSFileManager *fm = NSFileManager.defaultManager;
-            [fm removeItemAtURL:FileURL(@"glasses-crash-record.txt") error:nil];
-            [fm removeItemAtURL:FileURL(@"glasses-crash-record.lz4") error:nil];
             if ([read[@"result"] isEqual:@"found"]) {
                 NSData *text = [read[@"text"] dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
                 saved[@"textSHA256"] = SHA256Hex(text);
@@ -160,6 +158,8 @@ static void Read(NSDictionary *candidate) {
                 wrote = YES;
             }
             wrote = wrote && WriteJSON(@"record.json", saved);
+            if (wrote && ![read[@"result"] isEqual:@"found"]) [fm removeItemAtURL:FileURL(@"glasses-crash-record.txt") error:nil];
+            if (wrote && ![read[@"result"] isEqual:@"unreadable"]) [fm removeItemAtURL:FileURL(@"glasses-crash-record.lz4") error:nil];
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             Note(@"file", @{@"copied": @(copy != nil), @"bytes": @(archiveBytes)});
@@ -251,6 +251,7 @@ static void Start(void) {
 void TIOGlassesLogObserveCall(id plugin, NSString *method, NSDictionary *args) {
     if (!NSThread.isMainThread || ![method isEqual:@"rayneonet_sendMessage"] || ![args[@"deviceId"] isKindOfClass:NSString.class] || ![args[@"businessId"] isKindOfClass:NSNumber.class]) return;
     if (Injecting) return;
+    BOOL wasReady = Ready();
     Plugin = plugin;
     Device = args[@"deviceId"];
     NSMutableDictionary *r = [args mutableCopy];
@@ -261,8 +262,13 @@ void TIOGlassesLogObserveCall(id plugin, NSString *method, NSDictionary *args) {
         id p = args[@"payload"];
         NSData *bytes = [p isKindOfClass:NSData.class] ? p : nil;
         if (!bytes) { @try { id d = [p valueForKey:@"data"]; if ([d isKindOfClass:NSData.class]) bytes = d; } @catch (NSException *e) {} }
-        if ([TIOA2UIDecode(bytes)[@"type"] isEqual:@16]) StockTaskAt = RouteAt;   // the RayNeo app asked for glasses logs itself
+        if ([TIOA2UIDecode(bytes)[@"type"] isEqual:@16]) {
+            // The RayNeo app asked for glasses logs itself: the next ACK answers it, not a fetch that got no answer.
+            StockTaskAt = RouteAt;
+            [Gate() stockRequestForDevice:Device persist:^BOOL(NSDictionary *next) { return SaveGate(next); }];
+        }
     }
+    if (!wasReady && Ready()) Changed();   // the Fetch row comes back
 }
 
 BOOL TIOGlassesLogBlockCall(id call) {
@@ -302,6 +308,7 @@ static NSString *StateWord(void) {
         case TIOCrashReading: return TIOText(@"crashRecord.state.reading");
         case TIOCrashIdle: break;
     }
+    if (Problem) return TIOText(@"crashRecord.state.failed");
     NSString *result = Record[@"result"];
     if ([result isEqual:@"found"]) return TIOText(@"crashRecord.state.found");
     if ([result isEqual:@"none"]) return TIOText(@"crashRecord.state.none");
@@ -316,7 +323,7 @@ static NSString *StateDetail(void) {
     NSString *result = Record[@"result"];
     if ([Record[@"time"] isKindOfClass:NSString.class]) [lines addObject:[NSString stringWithFormat:TIOText(@"crashRecord.detail.time"), Record[@"time"]]];
     if ([result isEqual:@"none"]) [lines addObject:TIOText(@"crashRecord.detail.none")];
-    if ([result isEqual:@"unreadable"] && [Record[@"why"] isKindOfClass:NSString.class]) [lines addObject:Record[@"why"]];
+    if ([result isEqual:@"unreadable"] && [Record[@"why"] isKindOfClass:NSString.class]) [lines addObject:[NSString stringWithFormat:TIOText(@"crashRecord.detail.why"), Record[@"why"]]];
     if ([Record[@"fetchedAt"] isKindOfClass:NSNumber.class]) {
         NSDate *at = [NSDate dateWithTimeIntervalSince1970:[Record[@"fetchedAt"] doubleValue]];
         [lines addObject:[NSString stringWithFormat:TIOText(@"crashRecord.detail.fetched"), [NSDateFormatter localizedStringFromDate:at dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle]]];
@@ -331,6 +338,28 @@ static NSURL *ShareFile(void) {
     NSURL *u = name ? FileURL(name) : nil;
     return u && [NSFileManager.defaultManager fileExistsAtPath:u.path] ? u : nil;
 }
+
+// The whole record, in a scrolling text view that lays out only what is on screen.
+@interface TIOCrashRecordTextPage : UIViewController
+@end
+
+@implementation TIOCrashRecordTextPage
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = TIOText(@"crashRecord.fullText");
+    UITextView *t = [[UITextView alloc] initWithFrame:self.view.bounds];
+    t.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    t.editable = NO;
+    t.font = TIODesignMonospacedDigitFont(TIODesignTextStyleFootnote);
+    t.adjustsFontForContentSizeCategory = YES;
+    t.textColor = TIODesignColor(TIODesignColorLabel);
+    t.backgroundColor = TIODesignColor(TIODesignColorBg);
+    t.textContainerInset = UIEdgeInsetsMake(16, 16, 16, 16);
+    t.accessibilityIdentifier = @"crash-record-text";
+    t.text = FullText() ?: @"";
+    [self.view addSubview:t];
+}
+@end
 
 @interface TIOCrashRecordPage : UITableViewController
 @end
@@ -350,8 +379,8 @@ static NSURL *ShareFile(void) {
 
 - (NSArray<NSString *> *)sections {
     NSMutableArray *s = [@[@"record"] mutableCopy];
-    if (Phase == TIOCrashIdle && [Record[@"result"] isEqual:@"found"]) [s addObjectsFromArray:@[@"faults", @"text"]];
     if (Phase == TIOCrashIdle && ShareFile()) [s addObject:@"share"];
+    if (Phase == TIOCrashIdle && [Record[@"result"] isEqual:@"found"]) [s addObjectsFromArray:@[@"faults", @"text"]];
     return s;
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)v { return (NSInteger)self.sections.count; }
@@ -359,7 +388,6 @@ static NSURL *ShareFile(void) {
 - (NSString *)tableView:(UITableView *)v titleForHeaderInSection:(NSInteger)s {
     NSString *k = self.sections[(NSUInteger)s];
     if ([k isEqual:@"faults"]) return TIOText(@"crashRecord.faultLines");
-    if ([k isEqual:@"text"]) return TIOText(@"crashRecord.fullText");
     return nil;
 }
 - (NSString *)tableView:(UITableView *)v titleForFooterInSection:(NSInteger)s {
@@ -394,13 +422,12 @@ static NSURL *ShareFile(void) {
         NSArray *lines = Record[@"faultLines"];
         return [self textCell:[lines isKindOfClass:NSArray.class] && lines.count ? [lines componentsJoinedByString:@"\n"] : TIOText(@"crashRecord.noFaultLines") identifier:@"crash-record-faults"];
     }
-    if ([k isEqual:@"text"]) {
-        NSString *shown = Text ?: @"";
-        NSUInteger total = [Record[@"textBytes"] unsignedIntegerValue], shownBytes = [shown lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
-        if (total > shownBytes) shown = [shown stringByAppendingFormat:@"\n…\n%@", [NSString stringWithFormat:TIOText(@"crashRecord.more"), (unsigned long)(total - shownBytes)]];
-        return [self textCell:shown identifier:@"crash-record-text"];
-    }
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:k];
+    if ([k isEqual:@"text"]) {
+        TIOKitValueRow(c, TIOText(@"crashRecord.fullText"), nil);
+        c.accessibilityIdentifier = @"crash-record-full";
+        return c;
+    }
     if ([k isEqual:@"share"]) {
         TIOKitActionRow(c, TIOText(@"crashRecord.share"));
         c.accessibilityIdentifier = @"crash-record-share";
@@ -409,6 +436,7 @@ static NSURL *ShareFile(void) {
     if (p.row == 0) {
         TIOKitValueRow(c, TIOText(@"crashRecord.status"), StateWord());
         TIOKitRowSetDetail(c, StateDetail());
+        c.accessoryType = UITableViewCellAccessoryNone;   // read-only: it opens nothing
         c.selectionStyle = UITableViewCellSelectionStyleNone;
         c.accessibilityIdentifier = @"crash-record-status";
         return c;
@@ -423,8 +451,14 @@ static NSURL *ShareFile(void) {
 - (void)tableView:(UITableView *)v didSelectRowAtIndexPath:(NSIndexPath *)p {
     [v deselectRowAtIndexPath:p animated:YES];
     NSString *k = self.sections[(NSUInteger)p.section];
-    if ([k isEqual:@"record"] && p.row == 1 && !Busy() && Ready()) {
+    if ([k isEqual:@"record"] && p.row == 1 && !Busy()) {
+        // The row was drawn while the glasses were talking; if they have gone quiet since, say why nothing starts.
+        if (!Ready()) { Finish(@"crashRecord.problem.notReady", nil); return; }
         TIOConfirm(self, TIOText(@"crashRecord.confirm.title"), TIOText(@"crashRecord.confirm.message"), TIOText(@"crashRecord.confirm.action"), NO, ^{ Start(); });
+        return;
+    }
+    if ([k isEqual:@"text"]) {
+        [self.navigationController pushViewController:[TIOCrashRecordTextPage new] animated:YES];
         return;
     }
     if ([k isEqual:@"share"]) {

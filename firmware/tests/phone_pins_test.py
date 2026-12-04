@@ -379,7 +379,7 @@ def main():
                 assert pp.main(['--inputs',str(inputs),'--resolve','c35','--package',label])==1,label
                 assert pp.main(['--verify','c35','--package',label,'--zip',str(stock_target),'--dir',str(out_dir)])==1,label
             assert pp.main(['--inputs',str(inputs),'--package','STOCK-1.0.6.11','--write',str(tmp/'nowhere')])==1 and not (tmp/'nowhere').exists()
-            for name in ('c99','c20','c32','c33','default','C35',''):
+            for name in ('c99','c20','c32','c33','c34','default','C35',''):
                 assert pp.main(['--inputs',str(inputs),'--resolve',name])==1,name
                 assert pp.main(['--verify',name,'--zip',str(target),'--dir',str(out_dir)])==1,name
             # --verify of a changed JSON is refused: a top-level value, or the stock package's entry.

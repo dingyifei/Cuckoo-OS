@@ -61,12 +61,38 @@ int main(void) { @autoreleasepool {
     assert(Consumed(d) && [d[@"ack"][@"status"] isEqual:@1] && [d[@"ack"][@"taskID"] isEqual:@""] && g.roundOpen);
     assert(![g closeWithPersist:No] && g.roundOpen);   // a failed persist changes nothing
     assert([g closeWithPersist:Yes] && !g.roundOpen && ![g closeWithPersist:Yes]);
-    // Closed before an ACK with a task: the device's next ACK is this round's late answer, retired with its files.
+    // A busy or failed ACK is the round's whole answer: the device's next ACK is the RayNeo app's, and passes through.
     NSString *late = NSUUID.UUID.UUIDString.lowercaseString;
-    assert([g.snapshot[@"orphan"] isEqual:@YES]);
-    assert([[g accept:Ack(@"dev", @0, late)][@"retired"] boolValue]);
-    assert([[g accept:File(@"fileShareSuccess", @"dev", late)][@"retired"] boolValue]);
-    assert(!Consumed([g accept:Ack(@"dev", @0, NSUUID.UUID.UUIDString)]));   // only the one
+    assert([g.snapshot[@"orphanUntil"] isEqual:@0] && [g.snapshot[@"answered"] isEqual:@YES]);
+    assert(!Consumed([g accept:Ack(@"dev", @0, late)]));
+    assert(!Consumed([g accept:File(@"fileShareSuccess", @"dev", late)]));
+    // Closed with no ACK at all: the device's next ACK within 5 minutes is this round's late answer, retired with its
+    // files; only the one.
+    g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    assert([g beginForDevice:@"dev" persist:Yes] && [g closeAt:1000 persist:Yes]);
+    assert([g.snapshot[@"orphanUntil"] isEqual:@1300] && [g.snapshot[@"answered"] isEqual:@NO]);
+    assert(!Consumed([g accept:Ack(@"other", @0, late) at:1005]));
+    assert([[g accept:Ack(@"dev", @0, late) at:1010][@"retired"] boolValue]);
+    assert([[g accept:File(@"fileShareSuccess", @"dev", late) at:1011][@"retired"] boolValue]);
+    assert(!Consumed([g accept:Ack(@"dev", @0, NSUUID.UUID.UUIDString) at:1012]));
+    // The wait lapses after 5 minutes, also across a restart, and a clock set back does not stretch it.
+    for (NSNumber *at in @[@1300, @1301, @999]) {
+        g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+        assert([g beginForDevice:@"dev" persist:Yes] && [g closeAt:1000 persist:Yes]);
+        restored = [[TIOGlassesLogGate alloc] initWithSnapshot:g.snapshot];
+        assert(!Consumed([restored accept:Ack(@"dev", @0, late) at:at.doubleValue]) && [restored.snapshot[@"orphanUntil"] isEqual:@0]);
+    }
+    g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    assert([g beginForDevice:@"dev" persist:Yes] && [g closeAt:1000 persist:Yes]);
+    restored = [[TIOGlassesLogGate alloc] initWithSnapshot:g.snapshot];
+    assert([[restored accept:Ack(@"dev", @0, late) at:1299][@"retired"] boolValue]);
+    // The RayNeo app's own log request ends the wait: the next ACK answers that request.
+    g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
+    assert([g beginForDevice:@"dev" persist:Yes] && [g closeAt:1000 persist:Yes]);
+    assert(![g stockRequestForDevice:@"other" persist:Yes] && ![g stockRequestForDevice:@"dev" persist:No] && [g.snapshot[@"orphanUntil"] isEqual:@1300]);
+    assert([g stockRequestForDevice:@"dev" persist:Yes] && [g.snapshot[@"orphanUntil"] isEqual:@0] && ![g stockRequestForDevice:@"dev" persist:Yes]);
+    assert(!Consumed([g accept:Ack(@"dev", @0, late) at:1010]));
+    assert([g beginForDevice:@"dev" persist:Yes] && ![g stockRequestForDevice:@"dev" persist:Yes]);   // not while a round is open
 
     // Value 4 after value 0 within the round; a failed transfer.
     g = [[TIOGlassesLogGate alloc] initWithSnapshot:nil];
@@ -76,7 +102,7 @@ int main(void) { @autoreleasepool {
     assert(Consumed(d) && [d[@"ack"][@"status"] isEqual:@4]);
     assert([[g accept:File(@"fileShareFailed", @"dev", task)][@"failed"] boolValue]);
     assert([[g accept:Ack(@"dev", @0, NSUUID.UUID.UUIDString)][@"mismatch"] boolValue]);   // another task while ours is known
-    assert([g closeWithPersist:Yes] && [g.snapshot[@"orphan"] isEqual:@NO]);
+    assert([g closeWithPersist:Yes] && [g.snapshot[@"orphanUntil"] isEqual:@0]);
     assert([[g accept:File(@"fileShareSuccess", @"dev", task)][@"retired"] boolValue]);
 
     // An archive before its ACK is held; it is accepted only when the ACK names its task.
@@ -122,5 +148,5 @@ int main(void) { @autoreleasepool {
     restored = [[TIOGlassesLogGate alloc] initWithSnapshot:g.snapshot];
     assert([restored.snapshot[@"known"] isEqual:known]);
 
-    NSLog(@"PASS: rounds open, settle and close; refusals and failures; late ACK of a closed round; held archive before its ACK; restart; 32 newest tasks kept; persist failures change nothing; no I/O");
+    NSLog(@"PASS: rounds open, settle and close; refusals and failures pass the next ACK through; a late ACK within 5 minutes of a round with no ACK, lapsing, restart, clock set back, the RayNeo app's own request; held archive before its ACK; restart; 32 newest tasks kept; persist failures change nothing; no I/O");
 } return 0; }

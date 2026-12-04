@@ -33,14 +33,17 @@ FOUNDATION_EXPORT NSString *_Nullable TIOCrashRecordTime(NSString *memberName);
 // maxLines, each cut to 300 characters.
 FOUNDATION_EXPORT NSArray<NSString *> *TIOCrashFaultLines(NSString *text, NSUInteger maxLines);
 
-// Panic text bytes to a string: UTF-8, else Latin-1; NUL and other control characters except tab and newline removed.
+// Panic text bytes to a string: UTF-8, else Latin-1; control characters (C0 except tab and newline, DEL, C1) removed.
 FOUNDATION_EXPORT NSString *TIOCrashText(NSData *bytes);
 
 // The whole read, archive bytes in:
 //   @{@"result":@"found", @"name":…, @"time":… (optional), @"text":NSString, @"textBytes":@n, @"faultLines":NSArray,
 //     @"members":@n}
-//   @{@"result":@"none", @"members":@n}   no crash record in the archive (the glasses' slot is empty or unreadable)
-//   nil with *why                          the archive or the record cannot be read
+//   @{@"result":@"none", @"members":@n}   no crash record in the archive (the glasses' slot is empty or invalid, or
+//                                          they could not add it)
+//   @{@"result":@"unreadable", @"name":…, @"time":… (optional), @"why":@"record: …", @"record":NSData (the member's raw
+//     bytes), @"members":@n}               the record member is there but does not decode
+//   nil with *why                          the archive itself cannot be read ("archive: …")
 FOUNDATION_EXPORT NSDictionary *_Nullable TIOCrashArchiveRead(NSData *archive, NSString *_Nullable *_Nullable why);
 
 // Limits used by TIOCrashArchiveRead.
