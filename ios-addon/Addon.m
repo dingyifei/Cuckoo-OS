@@ -21,7 +21,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "TodoProtocol.h"
 #import "MusicPlayer.h"
 #import "AssistantAudio.h"
-#import "WeatherHold.h"
+#import "ListHold.h"
 #import "TDPhoneBridge.h"
 #import "PrivateBootstrap.h"
 #if TIO_MAPKIT_ENABLED
@@ -510,8 +510,8 @@ static NSInteger ModeBeforeTestReplies;
     NSInteger left=TIOKitNoBattery,right=TIOKitNoBattery;NSString *line=nil;
     TIOBatteryCachedState(&left,&right,&line);
     info.leftPercent=left>=0?left:TIOKitNoBattery;info.rightPercent=right>=0?right:TIOKitNoBattery;info.statusLine=line;
-    // C34: while weather and clock are held for these glasses, the card says so in place of the battery line.
-    NSString *held=TIOWeatherHoldNotice();if (held.length) info.statusLine=held;
+    // C34: while the teleprompter list is held for these glasses, the card says so in place of the battery line.
+    NSString *held=TIOListHoldNotice();if (held.length) info.statusLine=held;
     return info;
 }
 // A tile shows a state only when one is known and cheap: the focus timer's time, a running trip ("Running"), the song the
@@ -1224,8 +1224,8 @@ __attribute__((constructor)) static void Load(void) {
             // installed on the full host whatever the voice and AlwaysOn signature checks said.
             // TIOInstallGlassesChannelHook returns at once if the hook is already in place.
             if(TIOOTAFullHost())TIOInstallGlassesChannelHook();
-            // C34: weather and clock wait for a build identity that is not TMG21's (WeatherHold.h).
-            if(!downloadOnly&&TIOGlassesChannelHookInstalled())TIOWeatherHoldStart();
+            // C34: a teleprompter list with entries waits for a build identity that is not TMG21's (ListHold.h).
+            if(!downloadOnly&&TIOGlassesChannelHookInstalled())TIOListHoldStart();
 #if TIO_IMAGE_RX_LAB
             if(!downloadOnly)TIOClenchLabInstallRecovery();
 #endif
@@ -1239,7 +1239,7 @@ __attribute__((constructor)) static void Load(void) {
 #endif
 #endif
             [loadInfo appendFormat:@"assistantAudio=%@\n",TIOAssistantAudioInstallState()];
-            [loadInfo appendFormat:@"weatherHold=%@\n",TIOWeatherHoldStatus()[@"started"]];
+            [loadInfo appendFormat:@"listHold=%@\n",TIOListHoldStatus()[@"started"]];
             [loadInfo appendFormat:@"hostProfile=%@; transportHook=%d; downloadOnlyGuard=%d; stockTraffic=%d\n%@\n",TIOHostProfile()?:@"none",TIOGlassesChannelHookInstalled(),TIOHostDownloadOnlyGuardActive(),TIOGlassesChannelStockTrafficSeen(),TIOOTADownloadOnlyGuardMarker];
             // Full 1.0.21 host: every OTA frame goes through the flash gate; transfer frames need one authorization.
             if(TIOOTAFullHost())[loadInfo appendFormat:@"fullHost=1\n%@\n",TIOOTAFullHostGuardMarker];

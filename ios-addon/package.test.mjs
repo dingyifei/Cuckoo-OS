@@ -484,7 +484,7 @@ test('MethodHook order: hop, stock evidence, wire log, guard, prior method',()=>
  assert.ok(claim<hop&&hop<evidence&&evidence<guardStage&&guardStage<prior);
  // C34: the weather hold answers a held call and keeps it; ForwardKept, outside MethodHook, sends it later through
  // the same guard stage, so the prior method still runs only after the guard let the call through.
- const hold=once(body,'if(TIOWeatherHoldIntercept(forwarded,reply,^(id kept){ForwardKept(self,cmd,wireChannel,kept);}))return;');
+ const hold=once(body,'if(TIOListHoldIntercept(forwarded,reply,^(id kept){ForwardKept(self,cmd,wireChannel,kept);}))return;');
  assert.ok(guardStage<hold&&hold<prior);
  const keptAt=hook.indexOf('static void ForwardKept(');assert.ok(keptAt>0&&keptAt<hook.indexOf('static void MethodHook('));
  const kept=hook.slice(keptAt,hook.indexOf('static void MethodHook('));

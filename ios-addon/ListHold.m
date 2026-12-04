@@ -1,4 +1,4 @@
-#import "WeatherHold.h"
+#import "ListHold.h"
 #import <UIKit/UIKit.h>
 #import "ProtocolContext.h"
 #import "TDPhoneBridge.h"
@@ -13,10 +13,11 @@
 static const double FirstAsk=1.5,AskEvery=4.0,ReadFor=30.0;
 
 static NSString *Peer;                       // the glasses this verdict and these kept calls belong to
-static TIOWeatherHoldVerdict Verdict;
+static TIOListHoldVerdict Verdict;
 static double Since;                         // when this verdict's connection began: older status samples do not count
 static NSUInteger Epoch;                     // bumped on every reset; stale timers see it and stop
-static NSMutableArray<NSDictionary *> *Kept; // {cmd, call, forward}, at most one per command, in arrival order
+static NSMutableArray<NSDictionary *> *Kept; // {chunk, call, forward}: the newest list's chunks, in arrival order
+static const NSUInteger KeepAtMost=64;      // chunks; a longer list keeps its first 64
 static NSUInteger Held,Released,Passed;
 static BOOL Started,HeldHere;                // HeldHere: something was held on this connection
 
@@ -28,23 +29,23 @@ static NSString *Device(id call){
 
 static void Note(NSString *what,NSDictionary *fields){
 #if TIO_WIRE_LOG
-    NSMutableDictionary *f=[fields?:@{} mutableCopy];f[@"what"]=what;f[@"verdict"]=TIOWeatherHoldVerdictName(Verdict);
-    TIOWireLogNativeNote(@"weather.hold",f);
+    NSMutableDictionary *f=[fields?:@{} mutableCopy];f[@"what"]=what;f[@"verdict"]=TIOListHoldVerdictName(Verdict);
+    TIOWireLogNativeNote(@"list.hold",f);
 #else
     (void)what;(void)fields;
 #endif
 }
 
 static void Release(void){
-    if(Verdict!=TIOWeatherHoldSafe||!Kept.count)return;
+    if(Verdict!=TIOListHoldSafe||!Kept.count)return;
     NSArray *calls=[Kept copy];[Kept removeAllObjects];
     for(NSDictionary *k in calls){
-        Released++;Note(@"release",@{@"cmd":k[@"cmd"]});
+        Released++;Note(@"release",@{@"chunk":k[@"chunk"]});
         ((void(^)(id))k[@"forward"])(k[@"call"]);
     }
 }
 
-static void SetVerdict(TIOWeatherHoldVerdict v){
+static void SetVerdict(TIOListHoldVerdict v){
     if(v==Verdict)return;
     Verdict=v;Note(@"verdict",@{});
     Release();
@@ -53,10 +54,10 @@ static void SetVerdict(TIOWeatherHoldVerdict v){
 static BOOL LinkUp(void){return TIOProtocolLinkState()!=TIOProtocolLinkDown;}
 
 static void Read(NSUInteger epoch,double started,double lastAsk){
-    if(epoch!=Epoch||Verdict!=TIOWeatherHoldUnknown||!Peer.length||![Peer isEqual:TIOProtocolDevice()]||!LinkUp())return;
+    if(epoch!=Epoch||Verdict!=TIOListHoldUnknown||!Peer.length||![Peer isEqual:TIOProtocolDevice()]||!LinkUp())return;
     // Only a status sample that arrived on this connection counts: the glasses may have been flashed since the last one.
-    TIOWeatherHoldVerdict v=TIOWeatherHoldVerdictForBuild(TDGlassesBuildAfter(Since));
-    if(v!=TIOWeatherHoldUnknown){SetVerdict(v);return;}
+    TIOListHoldVerdict v=TIOListHoldVerdictForBuild(TDGlassesBuildAfter(Since));
+    if(v!=TIOListHoldUnknown){SetVerdict(v);return;}
     double now=NSProcessInfo.processInfo.systemUptime;
     if(now-started>ReadFor){Note(@"unread",@{});return;}
     // No asking during a flash (the diagnostics read refuses then too) or while the app is in the background.
@@ -78,7 +79,7 @@ static void StartReads(double delay){
 static void Reset(NSString *why){
     Epoch++;
     if(Kept.count)Note(@"drop",@{@"kept":@(Kept.count),@"why":why});
-    [Kept removeAllObjects];Verdict=TIOWeatherHoldUnknown;HeldHere=NO;Since=NSProcessInfo.processInfo.systemUptime;
+    [Kept removeAllObjects];Verdict=TIOListHoldUnknown;HeldHere=NO;Since=NSProcessInfo.processInfo.systemUptime;
     if(Peer.length&&LinkUp())StartReads(FirstAsk);
 }
 
@@ -88,7 +89,7 @@ static void PeerChanged(void){
     Peer=now;Reset(@"device");
 }
 
-void TIOWeatherHoldStart(void){
+void TIOListHoldStart(void){
     NSCAssert(NSThread.isMainThread,@"main only");
     static dispatch_once_t once;
     dispatch_once(&once,^{
@@ -100,52 +101,52 @@ void TIOWeatherHoldStart(void){
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil
             queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
             PeerChanged();
-            if(Peer.length&&LinkUp()&&Verdict==TIOWeatherHoldUnknown){Epoch++;StartReads(0);}
+            if(Peer.length&&LinkUp()&&Verdict==TIOListHoldUnknown){Epoch++;StartReads(0);}
         }];
         Peer=[TIOProtocolDevice() copy];Reset(@"start");
     });
 }
 
-BOOL TIOWeatherHoldIntercept(id call,id reply,void (^forward)(id call)){
+BOOL TIOListHoldIntercept(id call,id reply,void (^forward)(id call)){
     if(!Started)return NO;
     id method=nil,args=nil;
     @try{method=[call valueForKey:@"method"];args=[call valueForKey:@"arguments"];}@catch(__unused NSException *e){return NO;}
-    NSString *cmd=TIOWeatherHoldCommandOf(method,args);
-    if(!cmd)return NO;
+    NSNumber *chunk=TIOListHoldChunkOf(method,args);
+    if(!chunk)return NO;
     if(!NSThread.isMainThread){
         // The channel hook already runs on the main queue; anything else is held without being kept.
         Held++;if(reply)((void(^)(id))reply)(@{@"success":@YES});return YES;
     }
     PeerChanged();
-    if(Verdict==TIOWeatherHoldSafe&&[Device(call) isEqual:Peer]){Passed++;return NO;}
+    if(Verdict==TIOListHoldSafe&&[Device(call) isEqual:Peer]){Passed++;return NO;}
     Held++;HeldHere=YES;
     BOOL keep=Peer.length&&[Device(call) isEqual:Peer]&&forward;
     if(keep){
-        NSUInteger i=[Kept indexOfObjectPassingTest:^BOOL(NSDictionary *k,__unused NSUInteger n,__unused BOOL *stop){return [k[@"cmd"] isEqual:cmd];}];
-        if(i!=NSNotFound)[Kept removeObjectAtIndex:i];
-        [Kept addObject:@{@"cmd":cmd,@"call":call,@"forward":[forward copy]}];
+        // Chunk 1 starts a new list: the chunks of an older one are not sent.
+        if(chunk.integerValue<=1)[Kept removeAllObjects];
+        if(Kept.count<KeepAtMost)[Kept addObject:@{@"chunk":chunk,@"call":call,@"forward":[forward copy]}];else keep=NO;
     }
-    Note(@"hold",@{@"cmd":cmd,@"kept":@(keep)});
+    Note(@"hold",@{@"chunk":chunk,@"kept":@(keep)});
     if(reply)((void(^)(id))reply)(@{@"success":@YES});
     return YES;
 }
 
-TIOWeatherHoldVerdict TIOWeatherHoldCurrentVerdict(void){
-    return Peer.length&&[Peer isEqual:TIOProtocolDevice()]?Verdict:TIOWeatherHoldUnknown;
+TIOListHoldVerdict TIOListHoldCurrentVerdict(void){
+    return Peer.length&&[Peer isEqual:TIOProtocolDevice()]?Verdict:TIOListHoldUnknown;
 }
 
-NSString *TIOWeatherHoldNotice(void){
+NSString *TIOListHoldNotice(void){
     if(!TIOProtocolDevice().length)return nil;
-    switch(TIOWeatherHoldCurrentVerdict()){
-        case TIOWeatherHoldSafe:return nil;
-        case TIOWeatherHoldUnsafe:return TIOText(@"weatherHold.notice.tmg21");
-        case TIOWeatherHoldUnknown:return HeldHere?TIOText(@"weatherHold.notice.unknown"):nil;
+    switch(TIOListHoldCurrentVerdict()){
+        case TIOListHoldSafe:return nil;
+        case TIOListHoldUnsafe:return TIOText(@"listHold.notice.tmg21");
+        case TIOListHoldUnknown:return HeldHere?TIOText(@"listHold.notice.unknown"):nil;
     }
     return nil;
 }
 
-NSDictionary *TIOWeatherHoldStatus(void){
+NSDictionary *TIOListHoldStatus(void){
     if(!Started)return @{@"started":@NO};
-    return @{@"started":@YES,@"verdict":TIOWeatherHoldVerdictName(TIOWeatherHoldCurrentVerdict()),@"held":@(Held),@"released":@(Released),
+    return @{@"started":@YES,@"verdict":TIOListHoldVerdictName(TIOListHoldCurrentVerdict()),@"held":@(Held),@"released":@(Released),
              @"passed":@(Passed),@"kept":@(Kept.count)};
 }

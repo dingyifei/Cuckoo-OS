@@ -24,7 +24,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "GlassesChannelHook.h"
-#import "WeatherHold.h"
+#import "ListHold.h"
 #import "DownloadOnlySafety.h"
 #import "MethodHookStages.h"
 #include <dlfcn.h>
@@ -105,7 +105,7 @@ NSDictionary *TIOGlassesChannelTrafficStatus(void){
     if(method){d[@"firstStockMethod"]=method;d[@"firstStockUptime"]=@(uptime);}
     return d;
 }
-// C34: a weather or clock call the hold kept (WeatherHold.h) goes to the glasses later, so it passes the shared guard
+// C34: a teleprompter list reply the hold kept (ListHold.h) goes to the glasses later, so it passes the shared guard
 // stage again at that time: a flash may have started since. Its reply goes nowhere; the stock app was answered when
 // the call was held.
 static void ForwardKept(id self,SEL cmd,NSString *wireChannel,id kept){
@@ -133,8 +133,8 @@ static void MethodHook(id self,SEL cmd,id call,id result){
         if(TIOGlassesLogBlockCall(forwarded)){if(reply)((void(^)(id))reply)(@{@"success":@NO,@"message":@"Turbo IO glasses log study isolated: duplicate request suppressed"});return;}
         {NSString *method=Get(forwarded,@"method");id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]){void(^work)(void)=^{TIOProtocolObserveCall(self,method,args);TIOA2UIObserveCall(self,method,args);TIOGlassesLogObserveCall(self,method,args);TIOSyslogObserveCall(self,method,args);TIOSubtitleObserveCall(self,method,args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
         if([Get(forwarded,@"method") isEqual:@"rayneonet_sendMessage"]){id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]&&[args[@"businessId"] isEqual:@22]){void (^work)(void)=^{TIOTodoObserveSnapshotMessage(args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
-        // C34: weather and clock wait until the glasses are known not to run TMG21 (WeatherHold.h).
-        if(TIOWeatherHoldIntercept(forwarded,reply,^(id kept){ForwardKept(self,cmd,wireChannel,kept);}))return;
+        // C34: a teleprompter list with entries waits until the glasses are known not to run TMG21 (ListHold.h).
+        if(TIOListHoldIntercept(forwarded,reply,^(id kept){ForwardKept(self,cmd,wireChannel,kept);}))return;
         PriorMethod(self,cmd,forwarded,reply);
     });
 }
