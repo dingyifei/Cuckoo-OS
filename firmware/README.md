@@ -22,7 +22,7 @@ TMG20 is TMG19 (the PIN lock, its PIN screen, the Do Not Disturb fix, the read-o
 
 ### The tree now: TMG22 (font test 1 with its fixes, a private experiment)
 
-The tree builds TMG22, not TMG20. TMG22 is TMG21 with two fixes. TMG21 is TMG20 with 12 px pixel tables (Fusion Pixel Font, OFL 1.1) ahead of Roboto on the 20 px default-chain font, and the same tables doubled on the 24 px one. It is a private experiment for the owner's legibility check, not a release: it has no tag, and it changes no charge code, so TMG20's two known limits are still in it. The phone build that carries it is C34 (release `c34` in [releases.json](../ios-addon/releases.json)); its record and the device checklist are in [RELEASE.md](../ios-addon/RELEASE.md). TMG20 is rebuilt from its tag ([Reproduce an earlier release](#reproduce-an-earlier-release)).
+The tree builds TMG22, not TMG20. TMG22 is TMG21 with two fixes. TMG21 is TMG20 with 12 px pixel tables (Fusion Pixel Font, OFL 1.1) ahead of Roboto on the 20 px default-chain font, and the same tables doubled on the 24 px one. It is a private experiment for the owner's legibility check, not a release: it has no tag, and it changes no charge code, so TMG20's two known limits are still in it. The phone build that carries it is C34 (release `c34` in [releases.json](../ios-addon/releases.json)); its record, the emulator step and the device checklist are in [RELEASE.md](../ios-addon/RELEASE.md#test-build-c34--tmg22-c33-with-the-teleprompter-fix). A font firmware also needs the [emulator replay](#emulator-replay-required-for-font-firmware). TMG20 is rebuilt from its tag ([Reproduce an earlier release](#reproduce-an-earlier-release)).
 
 **Never flash TMG21** (`bdcdd08a…`; `phone_pins.py` refuses it). On the owner's glasses it restarted every 24 s while the phone was connected and had teleprompter documents. When the phone answers the glasses' teleprompter list request with a list that has entries, stock warms a glyph cache for the list's titles: it asks the 20 px and 24 px fonts for each glyph's bitmap with no draw buffer. FreeType's callback ignores the missing buffer. TMG21's tables used the stock fmt_txt callback, which writes the glyph into the buffer, so it read the word at address 16 and the MPU stopped it with a MemManage fault, then a panic and a restart. The emulator shows the fault on TMG21 with the same list and none on TMG20. TMG22 gives the tables their own bitmap callback, which returns no bitmap when it gets no buffer and otherwise calls the stock one.
 
@@ -249,6 +249,36 @@ Run `bash scripts/turbo-gate.sh --firmware-only` for the firmware checks alone. 
 A pass ends with `GATE PASS (firmware-only, plain build)`. Run it without `--tree-zip`.
 
 The full gate (`bash scripts/turbo-gate.sh`, see [AGENTS.md](../AGENTS.md)) runs `fw-layout`, then `toolchain` and `fw-tree-pin` before `test`. At `--release` it also runs every other firmware-only stage: `fw-rebase`, `fw-build`, `fw-audit` and `fw-reproduce`. At the commit level it skips the firmware stages when a recorded pass had the same firmware inputs (`scripts/gate_cache.py`). `fw-tree-pin` builds the tree once in the container, into `fw-build/`, and requires that build to be the tree's pinned release ZIP byte for byte. The gate also builds the phone addon, checks the pins and runs the phone `test.py`, which skips the steps `fw-layout` passed and reads the `fw-tree-pin` build. It looks the tree's ZIP up in `releases.json`, so a release that carries this ZIP must be listed there. A direct `test.py` run, without those two flags, runs every step and builds the tree itself.
+
+## Emulator replay (required for font firmware)
+
+A firmware that changes fonts, the font chain or how text is drawn must pass an emulator replay of a real phone session before it is offered to the glasses. The host tests and the screenshot matrix never send the glasses what the RayNeo app sends: TMG21 passed both, and then restarted the owner's glasses every time the phone sent its teleprompter list ([RELEASE.md](../ios-addon/RELEASE.md)).
+
+The harness is private and not in this repo, because it runs the stock images: decomp `emu/replay/` turns a scrubbed wire log into messages (`mkreplay.py`, with `COVERAGE.md`), and decomp `emu/font-test-1/` boots the AP under test and injects them (`wx/wxui.py`) at the glasses' business receive entry, above the per-business adapters, on the UI task. Only the emulator owner runs it.
+
+**What it sends.** Every phone-to-glasses message of the session, in order, with the session's spacing (at least 20 ms apart, one per message-processor tick): the connect burst, weather and clock, to-do and schedule, `sync_time`, `dashboard_config`, the teleprompter list, and one notification card (synthetic: the session had none). The text the wire log scrubbed is refilled in seven classes, one run each: ASCII, Latin-1 (é, ü, ß, curly quotes), °, CJK, emoji (4-byte, joiner sequences, flags), empty strings, and very long strings (4 KB each). A separate run opens the teleprompter on the glasses: the list, a document, scrolling, and back.
+
+**What passes.** The firmware under test and the current release run the same replay. The candidate passes when:
+- no run has a fault, panic, assert or board reset;
+- its LVGL heap stays flat over the last minutes and within a few tens of KB of the control's, with no growth the control lacks;
+- the screen settles as the control's does (no redraw loop);
+- every screen the control reaches, it reaches: the cards, the teleprompter list and the document.
+
+**What it cannot reach**, so the owner's device check still covers it:
+- file transfers (business 0x11): teleprompter document bodies and OTA. The emulator hands a document body to the glasses' receive callback directly;
+- the Bluetooth and MFi / iAP2 transports: the replay enters above them, so the business code runs but the framing, reassembly and receive thread do not;
+- iOS notifications (ANCS), which are not RNLink messages; the replay's card uses the RNLink notification path;
+- audio and the voice assistant;
+- business 16 (the app-state message of the connect burst), which the glasses take only as a whole frame, and the Bluetooth handshake before it: the emulator's virtual phone does the handshake live, but it does not replay sessions yet;
+- replies the phone sends only when the glasses ask (the teleprompter list, `sync_time`, capabilities): they go at their recorded times, asked or not;
+- connection, bond and disconnect events, and the reboot, watchdog and power-off paths;
+- the glasses' real clock, display and timing.
+
+**What a run looks like**, so a difference from the control is not mistaken for a fault:
+- the emulator's virtual phone sends the dashboard widget list [2, 1, 3, 6] at about 33 s;
+- the glasses drop the link at about 56 s (`ANCC discovery retries exhausted, disconnect BLE`: the emulator has no ANCS server), so the session's later teleprompter state messages (business 20 type 10) arrive stale on every image;
+- the to-do card stays on "Loading" on every image, the control included, although the glasses parse the replay's to-do lines (the cause was not traced);
+- the notification card must be type 1, 2 or 3 (the glasses reject type 0).
 
 ## Reproduce an earlier release
 

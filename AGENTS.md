@@ -79,4 +79,6 @@ The gate has three levels. At every level it runs the private-input check, the a
 - For the firmware build, the ZIP audit and pin updates, see the firmware tree's README. A release build must reproduce the ZIP recorded for its tag byte for byte.
 - The firmware toolchain runs only in its pinned container: `firmware/toolchain/run.sh` (Docker Compose under OrbStack, pinned in `firmware/build-inputs.json` `toolchainImage`). Without Docker the gate's firmware stages fail; building the image is the only step that needs the network.
 
+A firmware that changes fonts or text drawing also needs the emulator replay of a real phone session ([firmware/README.md](firmware/README.md#emulator-replay-required-for-font-firmware)); the emulator owner runs it.
+
 Report failures and skipped checks plainly. Host tests and previews don't show that a build works on the glasses; only the owner's device check does.
