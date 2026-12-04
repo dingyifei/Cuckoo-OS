@@ -11,7 +11,7 @@ You build, sign and install the app yourself. No signed IPA is published. Agents
 | Phone build | C34, with firmware TMG22 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
 | Packages | TMG22 (TMG20 plus 12 px pixel text, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c34` in `releases.json` and pins in `firmware-pins-c34.json`, at the tag `app/c34` |
+| Release entry | `c34` in `releases.json` and pins in `firmware-pins-c34.json`, at the tag `app/c34` (the tree now holds C35, a test build with the crash record page; see [RELEASE.md](RELEASE.md#test-build-c35--tmg22-crash-record)) |
 | TMG22 ZIP SHA-256 | `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` |
 
 C34 + TMG22 is the current release (tags `app/c34` and `fw/tmg22`); the previous release, C31 + TMG20, is the way back. Against C31, C34 brings the new layout (Home, Glasses and Settings, with Developer as the last row of Settings), CarPlay audio (Settings › Voice › Pause music) and the teleprompter list hold (`ListHold.h`): until the glasses report a build identity that is not TMG21's, the phone keeps every teleprompter list message that would give them documents, because TMG21 restarts when it gets one. C32 and C33 were never released. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
@@ -116,7 +116,7 @@ bash scripts/turbo-package.sh --host 1021-full --wire-log <label>
 
 The script:
 
-1. Builds the addon fresh with the gate's flags. It checks that the dylib names the release in `releases.json` (today `c34`) and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
+1. Builds the addon fresh with the gate's flags. It checks that the dylib names the release in `releases.json` (today `c35`) and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
 2. Checks both ZIPs against `releases.json`.
 3. Patches and signs the stock 1.0.21 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG22 and `TurboStockFirmware.zip` for stock).
 4. Writes `TurboIO-local-only.ipa` and `report.json` to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The report must read `SIGNED_NOT_DEVICE_ACCEPTED`.
@@ -162,7 +162,7 @@ python3 test.py --firmware <the release's TMG ZIP> --stock-package <stock 1.0.6.
 ```
 
 - `--firmware` must be the release's TMG ZIP. `--release` defaults to the only release.
-- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c34 --package STOCK-1.0.6.11` prints its path.
+- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c35 --package STOCK-1.0.6.11` prints its path.
 - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
 - Steps run 8 at a time (`TIO_JOBS`), and `--serial` runs them one at a time, in order. The first failure stops new steps from starting, and the run ends naming each failed step.

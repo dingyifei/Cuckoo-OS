@@ -72,7 +72,7 @@ The gate has three levels. At every level it runs the private-input check, the a
 - `--serial` runs one stage and one test step at a time, in order. `TIO_JOBS` sets how many test steps run at once (default 8), and `TIO_TIMEOUT_SCALE` multiplies every test step's time limit.
 - `--only-build` (build, symbols, pins and the firmware layout checks) and `--skip-tests` still work at the commit level. `--preview` adds the previews to the commit or candidate level.
 - `python3 ios-addon/test.py --firmware <TMG zip> --stock-package <stock zip> --tree-firmware <tree zip> --app1021 <stock 1.0.21 Runner.app>` runs the test groups directly, 8 steps at a time (`--serial` for one at a time).
-  - `--firmware` is the TMG package of the phone release under test, and `--stock-package` its stock package (`releases.json`). `--release` defaults to the only release (today `c34`, the current release with TMG22, at the tag `app/c34`).
+  - `--firmware` is the TMG package of the phone release under test, and `--stock-package` its stock package (`releases.json`). `--release` defaults to the only release (today `c35`, the C35 test build with the crash record page and C34's TMG22; the current release C34 is at the tag `app/c34`).
   - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
   - The gate fills in these paths from `package.env` and `releases.json` (release ZIPs under `$TURBO_INPUTS`).
 - `bash scripts/turbo-package.sh --host 1021-full <label>` builds and signs an IPA into a new directory (`--host 1021` builds the download-only app). Run it only when the task asks for it. It never installs anything.
