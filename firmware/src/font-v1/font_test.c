@@ -101,6 +101,20 @@ static void install(int size, const TFTFont *latin, const TFTFont *cjk)
   *slot = &pair[0];
 }
 
+/* The board's clock font (font_test.h): one heap lv_font_t, built like one font of the pair. tft_is_ours() is true for it
+   too (it carries the module's bitmap callback); nothing in stock falls back into it, so tft_board_font never meets it. */
+const TFTFont *tft_clock_font_new(void)
+{
+  if (!tio_lv_font_builtin.get_glyph_dsc || !tio_lv_font_builtin.get_glyph_bitmap) return NULL;
+  TFTFont *f = tio_lv_malloc(sizeof(TFTFont));
+  if (!f) return NULL;
+  memcpy(f, &tft_clk72_font, sizeof(TFTFont));
+  f->get_glyph_dsc = tio_lv_font_builtin.get_glyph_dsc;
+  f->get_glyph_bitmap = (void (*)(void))tft_glyph_bitmap;
+  f->fallback = NULL;
+  return f;
+}
+
 void tft_preload_shim(void)
 {
   font_preload_reset();

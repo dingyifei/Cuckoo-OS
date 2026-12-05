@@ -8,7 +8,10 @@
  * three arguments and returns its result. The board label's font request (TMG22, tft_board_font) passes its four
  * arguments to stock and returns stock's font; a stock font whose fallback is pair[1] gets the displaced font's own
  * fallback, one whose fallback is pair[0] gets the displaced font, and our font, a stock fallback and NULL are left
- * alone. Built with the tree's base flags. */
+ * alone. The board's clock font (board3, tft_clock_font_new) is one heap lv_font_t: the clk72 template (line height 72,
+ * base 12, digits and colon only) with the built-in font's descriptor callback, the module's bitmap callback and no
+ * fallback; NULL with a failed allocation or a built-in font without callbacks, and the font nodes are untouched.
+ * Built with the tree's base flags. */
 #include "font-v1/font_test.h"
 #include "font-v1/font_abi.h"
 #include <assert.h>
@@ -75,7 +78,7 @@ const TFTFont *app_font_get(int size, int pixel, int kind, int style)
 void *tio_lv_malloc(size_t bytes)
 {
   alloc_calls++;
-  assert(bytes == sizeof(TFTFont) * 2);
+  assert(bytes == sizeof(TFTFont) * 2 || bytes == sizeof(TFTFont));
   if (fail_alloc) return NULL;
   assert(heap_used + bytes <= sizeof heap);
   void *p = heap + heap_used;
@@ -219,11 +222,36 @@ int main(void)
   assert(tft_board_font(TIO_STOCK_FONT_SIZE_TEXT, 0, 0, 2) == NULL);
   assert(roboto20.fallback == &cn20 && roboto24.fallback == &cn24);
 
+  /* The board's clock font. */
+  reset();
+  const TFTFont *clk = tft_clock_font_new();
+  assert(clk && alloc_calls == 1 && find_calls == 0 && reset_calls == 0 && wrapper_calls == 0 && board_calls == 0);
+  assert((const unsigned char *)clk >= heap && (const unsigned char *)clk + sizeof *clk <= heap + sizeof heap);
+  assert(clk->get_glyph_dsc == glyph_dsc_cb && clk->fallback == NULL && clk->release_glyph == NULL && clk->user_data == NULL);
+  assert(clk->get_glyph_bitmap && clk->get_glyph_bitmap != tio_lv_font_builtin.get_glyph_bitmap);
+  assert(clk->line_height == 72 && clk->base_line == 12 && clk->underline_position == -12 && clk->underline_thickness == 6);
+  const TFTDsc *cd = clk->dsc;
+  assert(cd && cd->glyph_bitmap && cd->glyph_dsc && cd->kern_dsc == NULL && (cd->bits & ~TFT_ABI_FMT_TXT_BITFIELD_BPP1) == 1);
+  assert(cd->cmaps[0].range_start == 0x30 && cd->cmaps[0].range_length == 11 && cd->cmaps[0].type == TFT_ABI_CMAP_FORMAT0_TINY);
+  assert(memcmp(&node20, &before20, sizeof node20) == 0 && memcmp(&node24, &before24, sizeof node24) == 0);
+  {
+    unsigned char glyph[24];
+    bitmap_calls = 0;
+    assert(((TFTGlyphBitmap)clk->get_glyph_bitmap)(glyph, '1', NULL) == NULL && bitmap_calls == 0);
+  }
+  const TFTFont *clk2 = tft_clock_font_new();
+  assert(clk2 && clk2 != clk && alloc_calls == 2);   /* a new font each call */
+  reset();
+  fail_alloc = 1;
+  assert(tft_clock_font_new() == NULL && alloc_calls == 1);
+
   printf("PASS font install: the preloader's reset first, once; the punctuation wrapper requested per size while the "
          "node holds stock; 20 and 24 px nodes get Latin -> CJK -> stock from one heap block each, with the built-in "
          "font's descriptor callback and the module's bitmap callback, only the font word written; a missing node, an "
          "empty node, no wrapper or a failed allocation leaves that size stock; the bitmap callback returns NULL without "
          "calling stock when it gets no draw buffer and otherwise forwards to stock; the board label's request passes "
-         "its arguments through and gives a stock font that falls back into the pair the fallback stock gives it\n");
+         "its arguments through and gives a stock font that falls back into the pair the fallback stock gives it; the "
+         "clock font is a new heap copy of the clk72 table with the same callbacks and no fallback, NULL when the "
+         "allocation fails\n");
   return 0;
 }
