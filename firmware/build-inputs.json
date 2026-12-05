@@ -144,7 +144,7 @@
       "offset": "0x514116",
       "address": "0x106a4116",
       "before": "1e2380b5",
-      "after": "a4f2c5b9",
+      "after": "a4f2a5bf",
       "role": "Menu replacement frame_start",
       "kind": "bw",
       "target": "m8_hook_frame_start",
@@ -154,7 +154,7 @@
       "offset": "0x514126",
       "address": "0x106a4126",
       "before": "1e22a0f10f03",
-      "after": "a4f2c1b900bf",
+      "after": "a4f2a1bf00bf",
       "role": "Menu replacement frame_index",
       "kind": "bw",
       "target": "m8_hook_frame_index",
@@ -214,7 +214,7 @@
       "offset": "0x51139c",
       "address": "0x106a139c",
       "before": "4ff4867050f07cfc",
-      "after": "a7f202f800bf00bf",
+      "after": "a7f2e2fd00bf00bf",
       "role": "284-byte menu allocation",
       "kind": "bl",
       "target": "port_allocate_menu",
@@ -244,7 +244,7 @@
       "offset": "0x418482",
       "address": "0x105a8482",
       "before": "00242048214b84610360",
-      "after": "9ff3fdff00bf00bf00bf",
+      "after": "a0f3ddfd00bf00bf00bf",
       "role": "File callback registration",
       "kind": "bl",
       "target": "stream_register_shim",
@@ -258,7 +258,7 @@
       "kind": "bw",
       "target": "lock_hook_can_wakeup",
       "pad": 0,
-      "after": "c9f33eba"
+      "after": "caf31eb8"
     },
     {
       "offset": "0x3f2878",
@@ -268,7 +268,7 @@
       "kind": "bw",
       "target": "lock_hook_open_remote_audio",
       "pad": 0,
-      "after": "c5f327be"
+      "after": "c6f307bc"
     },
     {
       "offset": "0x3f19d8",
@@ -278,7 +278,7 @@
       "kind": "bw",
       "target": "lock_hook_open_recorder",
       "pad": 0,
-      "after": "c6f382bd"
+      "after": "c7f362bb"
     },
     {
       "offset": "0x4c5a5c",
@@ -288,7 +288,7 @@
       "kind": "bw",
       "target": "lock_hook_screen_state",
       "pad": 0,
-      "after": "f2f24bbd"
+      "after": "f3f22bbb"
     },
     {
       "offset": "0x41a8e8",
@@ -298,7 +298,7 @@
       "kind": "bw",
       "target": "lock_hook_factory_reset",
       "pad": 0,
-      "after": "9df30fbe"
+      "after": "9ef3efbb"
     },
     {
       "offset": "0x6ff67c",
@@ -308,7 +308,7 @@
       "kind": "bw",
       "target": "lock_hook_key_read",
       "pad": 0,
-      "after": "b5f032b9"
+      "after": "b5f036b9"
     },
     {
       "offset": "0x5fe644",
@@ -318,7 +318,7 @@
       "kind": "bw",
       "target": "lock_hook_wheel_read",
       "pad": 0,
-      "after": "b6f13ebc"
+      "after": "b6f142bc"
     },
     {
       "offset": "0x4d2b64",
@@ -328,7 +328,7 @@
       "kind": "bw",
       "target": "lock_hook_neck_rx",
       "pad": 0,
-      "after": "e5f2d8bc"
+      "after": "e6f2b8ba"
     },
     {
       "offset": "0x48ccf0",
@@ -338,7 +338,7 @@
       "kind": "bw",
       "target": "hold_hook_keepalive",
       "pad": 0,
-      "after": "2bf326bc"
+      "after": "2cf306ba"
     },
     {
       "offset": "0x4c27a0",
@@ -348,7 +348,7 @@
       "kind": "bl",
       "target": "battery_report_batt",
       "pad": 0,
-      "after": "f4f2b4ff"
+      "after": "f4f2b8ff"
     },
     {
       "offset": "0x60df18",
@@ -358,7 +358,7 @@
       "kind": "bl",
       "target": "tft_preload_shim",
       "pad": 0,
-      "after": "aaf1def9"
+      "after": "aaf1e2f9"
     },
     {
       "offset": "0x5295aa",
@@ -368,13 +368,63 @@
       "kind": "bl",
       "target": "tft_board_font",
       "pad": 0,
-      "after": "8ef27dfe"
+      "after": "8ef281fe"
+    },
+    {
+      "offset": "0x512e88",
+      "address": "0x106a2e88",
+      "before": "4ff430704ef006ff",
+      "role": "744-byte board allocation",
+      "kind": "bl",
+      "target": "port_allocate_board",
+      "pad": 2,
+      "after": "a5f20efc00bf00bf"
+    },
+    {
+      "offset": "0x512ef8",
+      "address": "0x106a2ef8",
+      "before": "09f0aafd",
+      "role": "Initialize board tail after stock constructor",
+      "kind": "bl",
+      "target": "m8_hook_board_ctor",
+      "pad": 0,
+      "after": "a5f2e8fb"
+    },
+    {
+      "offset": "0x518464",
+      "address": "0x106a8464",
+      "before": "90b583b0",
+      "role": "Entry trampoline board_show",
+      "kind": "bw",
+      "target": "m8_hook_board_show",
+      "pad": 0,
+      "after": "a0f28bb9"
+    },
+    {
+      "offset": "0x51983c",
+      "address": "0x106a983c",
+      "before": "f8b50446",
+      "role": "Entry trampoline board_event",
+      "kind": "bw",
+      "target": "m8_hook_board_event",
+      "pad": 0,
+      "after": "9ff2dbb9"
+    },
+    {
+      "offset": "0x512718",
+      "address": "0x106a2718",
+      "before": "2de9f04f",
+      "role": "Entry trampoline board_apply",
+      "kind": "bw",
+      "target": "m8_hook_board_apply",
+      "pad": 0,
+      "after": "a6f2b0ba"
     }
   ],
-  "editCount": 37,
-  "moduleBytes": 554044,
+  "editCount": 42,
+  "moduleBytes": 557244,
   "moduleVA": "0x10929204",
-  "moduleSHA256": "e38298ea5a7ca49731db59f987fd83e64ee2b7af1f50c9eccc8831710c288d78",
+  "moduleSHA256": "1616990c9805bd239db112027d5100bf7775f1093afa68ca37048fc4a8337f76",
   "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
   "stockBase": "1.0.6.11",
   "stockMembers": {
@@ -396,7 +446,86 @@
     "smf.json": "43998e7acf06c8f9bc39635655d79120b7061a46f7b23f791f8699536f81836d"
   },
   "stockManifestSHA256": "c5c09444e28bde6d13c9916aca17dd78b19e676854be4991b260e134d55f91a9",
-  "emuOnly": false,
+  "emuOnly": true,
+  "emuOverlay": {
+    "base": "1.0.6.11",
+    "note": "EMU-ONLY custom board (src/board-emu-v1): stock 1.0.6.11 sites and symbols that the rebase table does not carry (no 1.0.5.12 column). tools/rebase_apply.py counts them only in an emuOnly tree on this base and refuses --write; build.py checks each symbol's stock bytes and that each edit row equals its entry in edits. Byte evidence: the private board notes (SITES.md, BUILD.md), not in the repo.",
+    "edits": [
+      {
+        "role": "744-byte board allocation",
+        "offset": "0x512e88",
+        "address": "0x106a2e88",
+        "before": "4ff430704ef006ff",
+        "pad": 2
+      },
+      {
+        "role": "Initialize board tail after stock constructor",
+        "offset": "0x512ef8",
+        "address": "0x106a2ef8",
+        "before": "09f0aafd",
+        "pad": 0
+      },
+      {
+        "role": "Entry trampoline board_show",
+        "offset": "0x518464",
+        "address": "0x106a8464",
+        "before": "90b583b0",
+        "pad": 0
+      },
+      {
+        "role": "Entry trampoline board_event",
+        "offset": "0x51983c",
+        "address": "0x106a983c",
+        "before": "f8b50446",
+        "pad": 0
+      },
+      {
+        "role": "Entry trampoline board_apply",
+        "offset": "0x512718",
+        "address": "0x106a2718",
+        "before": "2de9f04f",
+        "pad": 0
+      }
+    ],
+    "linkld": [
+      {
+        "symbol": "resume_board_show",
+        "address": "0x106a8469",
+        "bytes": "0446806902afb8b1",
+        "what": "BoardView::show + 4, after the stolen push {r4,r7,lr}; sub sp,#0xc"
+      },
+      {
+        "symbol": "resume_board_event",
+        "address": "0x106a9841",
+        "bytes": "0d4600af09b90020",
+        "what": "BoardView key handler + 4, after the stolen push {r3-r7,lr}; mov r4,r0"
+      },
+      {
+        "symbol": "resume_board_apply",
+        "address": "0x106a271d",
+        "bytes": "9b460023adf2ec6d",
+        "what": "applyDashboardUpdate + 4, after the stolen push.w {r4-r11,lr}"
+      },
+      {
+        "symbol": "stock_board_ctor",
+        "address": "0x106aca51",
+        "bytes": "84b02de9f0470446",
+        "what": "BoardView constructor (this, 16-byte struct in r1-r3 and [sp]); ensureBoardView calls it"
+      },
+      {
+        "symbol": "dashboard_manager",
+        "address": "0x105afd49",
+        "bytes": "b0b5074d00af2b68",
+        "what": "DashboardManager singleton getter (lazy, operator new 0x458)"
+      },
+      {
+        "symbol": "dashboard_snapshot",
+        "address": "0x105ae46f",
+        "bytes": "b0b504460d460846",
+        "what": "DashboardManager getSnapshot(manager, buffer): clears and fills 0xf8 bytes, returns 1 (0 for a NULL buffer)"
+      }
+    ]
+  },
   "stockZIPProvenance": {
     "ownerRezip": {
       "name": "Strix_OS_1.0.6.11-rezipped-20261112-224028.zip",
@@ -404,11 +533,11 @@
       "bytes": 18315227
     }
   },
-  "APBytes": 8521288,
+  "APBytes": 8524488,
   "archive": {
-    "bytes": 9707584,
-    "sha256": "f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d",
-    "md5": "f047e693fb2298dbb844e520d75a1b92"
+    "bytes": 9711200,
+    "sha256": "db7877f35b29a18ac8381bddaa0bd25f95ba07f20e51e115d1d8f7675462c3ab",
+    "md5": "448e72b46445ca3e1cfa7690d0b43cb5"
   },
   "sources": [
     {
@@ -565,7 +694,7 @@
     },
     {
       "source": "navigation-runtime-v1/nav_service.c",
-      "sha256": "b18b29d6ef8951aaa7e52038b71db647edfa98d89d9af8d6b1caf4526c56e3d2"
+      "sha256": "4149b829669ce00927e376aa2215be0a2150514fc47406d9c9de7162bb06eadd"
     },
     {
       "source": "navigation-runtime-v1/nav_view.c",
@@ -658,10 +787,14 @@
     {
       "source": "font-v1/font_test.c",
       "sha256": "8bc8b88ed07927dd8c017ecccca953e850b819b71e972c65af63cef3c659127b"
+    },
+    {
+      "source": "board-emu-v1/board.c",
+      "sha256": "f00ad6166ff62317e86ee8e95bf774758acd4a9b0b99c909183eaeb03a8074a9"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
-  "APSHA256": "3bb6e68dab4a86a45dd9f585c6f89ab4c8a600bdeff38da897b9561ecdb8f1fd",
+  "APSHA256": "7056c182bf584ad9020cea02da541f639e996aca83138217f734debf484a94e7",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"
@@ -681,7 +814,7 @@
     },
     {
       "path": "trampolines.S",
-      "sha256": "d60e2ddd353afcda035f6e3d6226b18c240d9dc364c40b9bc4338e81823ffe33"
+      "sha256": "422d1e2f3f453e5b83842ca80cb4c11fd07d6e27da1e80ad47010b4a47e38994"
     },
     {
       "path": "src/app-runtime-v1/app_abi.S",
