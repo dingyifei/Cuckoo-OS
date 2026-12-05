@@ -92,11 +92,59 @@ def edit_count(spec):
     return count
 
 
+EMU_LABEL = re.compile(r'EMU-ONLY-[A-Z0-9]+')
+
+
 def release_label(root=None):
-    """The one place the release label comes from: RELEASE, beside this file. Never the folder name."""
+    """The one place the release label comes from: RELEASE, beside this file. Never the folder name. A release tree holds
+    one label such as TMG8; an emuOnly tree holds EMU-ONLY-<NAME>, with no TMG in it (check_label pairs label and emuOnly)."""
     label = ((root or HERE)/'RELEASE').read_text().strip()
-    assert re.fullmatch(r'TMG[0-9]+', label), 'RELEASE must hold one label such as TMG8'
+    assert re.fullmatch(r'TMG[0-9]+', label) or (EMU_LABEL.fullmatch(label) and 'TMG' not in label), \
+        'RELEASE must hold one label such as TMG8, or EMU-ONLY-<NAME> (no TMG in it) for an emuOnly tree'
     return label
+
+
+def check_label(label, emu):
+    """An emuOnly tree is built only under an EMU-ONLY-<NAME> label, so an emulator image never carries a release name
+    (TMGn), and a tree that is not emuOnly is never built under an EMU-ONLY label."""
+    if emu:
+        assert EMU_LABEL.fullmatch(label), 'emuOnly: an emuOnly tree must be labelled EMU-ONLY-<NAME> in RELEASE, not %s' % label
+    else:
+        assert not label.startswith('EMU-'), 'emuOnly: the EMU label %s on a tree that is not emuOnly' % label
+    return label
+
+
+def link_symbols(root=None):
+    """The stock addresses link.ld names: {symbol: address}, one 'name = 0x...;' line each."""
+    text = ((root or HERE)/'link.ld').read_text()
+    rows = re.findall(r'^([A-Za-z_][A-Za-z0-9_]*) = (0x[0-9a-fA-F]+);', text, re.M)
+    out = {name: int(value, 16) for name, value in rows}
+    assert len(out) == len(rows), 'link.ld names a symbol twice'
+    return out
+
+
+def check_emu_overlay(spec, stock_ap, emu):
+    """build-inputs.json emuOverlay: stock addresses an EMU-only build adds that the rebase table does not carry
+    (tools/rebase_apply.py accepts them only in an emuOnly tree on the overlay's base, and never rebases them). Each link
+    symbol must be in link.ld at its pinned address, with its pinned stock bytes there; each overlay edit must be one of
+    the edits, with the same site, before bytes and pad. A tree that is not emuOnly may not carry an overlay."""
+    overlay = spec.get('emuOverlay')
+    if overlay is None:
+        return 0
+    assert emu, 'emuOnly: emuOverlay (EMU-only stock addresses) in a tree that is not emuOnly'
+    assert overlay.get('base') == stock_base(spec), 'emuOverlay: base %r is not stockBase' % (overlay.get('base'),)
+    linked = link_symbols()
+    for row in overlay['linkld']:
+        address = int(row['address'], 16)
+        assert linked.get(row['symbol']) == address, 'pin mismatch: emuOverlay %s is not %s in link.ld' % (row['symbol'], row['address'])
+        want, at = bytes.fromhex(row['bytes']), (address & ~1) - FLASH
+        assert len(want) >= 4 and 0 <= at and stock_ap[at:at+len(want)] == want, 'pin mismatch: emuOverlay %s stock bytes' % row['symbol']
+    edits = {e['role']: e for e in spec['edits']}
+    for row in overlay['edits']:
+        e = edits.get(row['role'])
+        assert e is not None and all(e.get(k) == row[k] for k in ('offset', 'address', 'before', 'pad')), \
+            'pin mismatch: emuOverlay edit %s' % row['role']
+    return len(overlay['linkld']) + len(overlay['edits'])
 
 
 def stock_base(spec):
@@ -155,6 +203,7 @@ def archive_name(root=None, base=None, emu_only=None):
         spec = json.loads(((root or HERE)/'build-inputs.json').read_text())
         base, emu = stock_base(spec), _spec_emu_only(spec)
         assert emu_only is None or emu_only is emu, 'emuOnly: build-inputs.json says %s' % str(emu).lower()
+        check_label(release_label(root), emu)
     else:
         assert base in STOCK_BASES
         phone = STOCK_SHAPES[base]['phoneRelease']
@@ -367,6 +416,7 @@ def audit(stock_path, candidate_path, spec):
     emu = emu_only(spec)
     shape = package_shape(stock_base_name)
     # An emulator-only build carries its notice in the file name; a normal build never carries the EMU name.
+    label = check_label(release_label(), emu)
     if emu:
         assert candidate_path.name.endswith('-EMU-ONLY-NOT-FOR-DEVICE.zip'), 'emuOnly: the candidate must be named *-EMU-ONLY-NOT-FOR-DEVICE.zip'
     else:
@@ -377,6 +427,7 @@ def audit(stock_path, candidate_path, spec):
     ap = files['nuttx_ap.bin']
     base = stock['nuttx_ap.bin']
     assert sha(base) == spec['stockAP'], 'pin mismatch: stockAP'
+    check_emu_overlay(spec, base, emu)
     assert len(ap) == spec['APBytes'] and sha(ap) == spec['APSHA256']
     assert len(ap) < AP_CAP, 'patched AP reaches the %d byte cap' % AP_CAP
     assert [r['Name'] for r in before] == [r['Name'] for r in after]
@@ -420,7 +471,7 @@ def audit(stock_path, candidate_path, spec):
         'APBytes':len(ap),'APSHA256':sha(ap),'APMD5':sha(ap,'md5'),
         'archiveSHA256':sha(candidate_path.read_bytes()),'archiveMD5':sha(candidate_path.read_bytes(),'md5'),
         'whitelistedPatches':len(spec['edits']),'startupDescriptorsPreserved':7,'deviceIO':False,
-        'emuOnly':emu,'packagePayloads':shape['payloads'],**({'notForDevice':EMU_NOTICE} if emu else {})}
+        'emuOnly':emu,'packagePayloads':shape['payloads'],**({'notForDevice':EMU_NOTICE,'release':label} if emu else {})}
 
 
 def build_input_identity(spec, versions, flags, asset_sha):
@@ -460,6 +511,11 @@ def build_input_identity(spec, versions, flags, asset_sha):
         'toolchain':versions,'flags':[str(flag).replace(str(HERE),'$FW4') for flag in flags]+['-include','$BUILD/tmg4-identity.h'],
         'stockBase':spec['stockBase'],'stockZIP':spec['stockZIP'],'stockAP':spec['stockAP'],
         'assetSHA256':asset_sha,'moduleVA':spec['moduleVA'],'edits':descriptors}
+    if spec.get('emuOnly'):
+        # An emulator-only identity names itself as such. Its label (EMU-ONLY-<NAME>) enters through the flags, where
+        # build() adds -DTIO_RELEASE_LABEL, so the identity reads nothing but its arguments and the tree's files
+        # (tests/identity_test.py computes it in a copy without RELEASE). A release identity is unchanged.
+        manifest.update(emuOnly=True)
     canonical = (json.dumps(manifest,sort_keys=True,separators=(',',':'))+'\n').encode('utf-8')
     return manifest, sha(canonical)
 
@@ -483,6 +539,7 @@ def write_archive(path, files):
 def build(stock_path, llvm, out, repin=False, compile_only=False):
     spec = load_spec(repin)
     emu = emu_only(spec)
+    label = check_label(release_label(), emu)
     base_name = stock_base(spec)
     # The immutable stock baseline is required in every mode.
     stock, rows = safe_zip(stock_path, spec['stockZIP'], base_name)
@@ -491,6 +548,8 @@ def build(stock_path, llvm, out, repin=False, compile_only=False):
     core_identity(stock, base_name)
     # Every stock address in the tree (link.ld, edits, value sites) must be on this base; a mixed tree fails here.
     assert rebase_state() == base_name, 'tree addresses are not on stock ' + base_name
+    # EMU-only stock addresses outside the rebase table: pinned bytes at each link symbol (none in a release tree).
+    check_emu_overlay(spec, stock['nuttx_ap.bin'], emu)
     assert not out.exists(), 'Choose a fresh output directory'
     out.mkdir(parents=True)
     src = HERE / 'src'
@@ -502,6 +561,10 @@ def build(stock_path, llvm, out, repin=False, compile_only=False):
         '-DTIO_DISPLAY_RUNTIME=1','-DTDP_FREESTANDING','-DTIO_ANIMATION_EXPERIMENT=1',
         '-DTIO_MUSIC_RUNTIME=1','-DTD_DIAGNOSTICS_RUNTIME=1','-DTD_FREESTANDING=1',
         *stock_defines(base_name)]
+    if emu:
+        # Only an emuOnly tree compiles its EMU-only code (src/board-emu-v1 refuses to compile without TIO_EMU_ONLY), and the
+        # image carries its EMU-ONLY label. The flags are part of the build identity.
+        flags += ['-DTIO_EMU_ONLY=1', '-DTIO_RELEASE_LABEL="%s"' % label]
     versions = {'clang':run([llvm/'clang','--version']).splitlines()[0],
                 'lld':run([llvm/'ld.lld','--version']).splitlines()[0]}
     if not compile_only:
