@@ -304,7 +304,9 @@ uint32_t board_data_sig(const TBData *d){
 }
 /* DashboardManager::getSnapshot fills TB_STOCK_SNAPSHOT_BYTES of plain words: pointers into the live service and copied
  * bytes, no owned objects. Words 8 and 9 point at the todo and the schedule vector, which are live: they are walked only
- * here, on the thread that runs applyDashboardUpdate and the board's build (the LVGL thread), never from the tick. */
+ * here, from applyDashboardUpdate and from a build (show, a page step), all on the LVGL thread. The tick never walks them
+ * itself; it may start a build that does, on the same LVGL thread, only when Main's next event has no copied title (at most
+ * once per eight titled events ended). */
 static void data_clear(TBData *d){for(size_t i=0;i<sizeof *d;i++)((volatile uint8_t *)d)[i]=0;}
 static void load_into(TBData *d){
   uint32_t snap[TB_STOCK_SNAPSHOT_BYTES/4u];
@@ -500,11 +502,15 @@ static void tick(void *timer){
       if(untitled&&t->data){
         /* The next event's title was not copied (12+ events, the eight titled ones ended): build the page again, which
          * reads the snapshot and copies the titles for the events not ended now, so the pick has its title. It cannot
-         * repeat every tick: a fresh copy titles the pick for at least its next eight events, and a heap failure leaves no
-         * data (t->data NULL), which never asks again. The timer is kept, not deleted inside its own callback. */
-        t->timer=NULL;
-        build(bv,data_load(),timer);
-        return;
+         * repeat every tick: a fresh copy titles the pick for at least its next eight events. When no copy can be made
+         * (the heap is out; data_load reads no snapshot then), the old copy stays and the lines change in place below:
+         * row A kept, row B empty. The timer is kept, not deleted inside its own callback. */
+        TBData *fresh=data_load();
+        if(fresh){
+          t->timer=NULL;
+          build(bv,fresh,timer);
+          return;
+        }
       }
       if(s!=t->lines){
         if(t->dyn==TB_DYN_PARTIAL){rebuild_kept(bv,t,timer);return;}   /* never walk a partial page by index */

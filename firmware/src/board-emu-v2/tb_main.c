@@ -113,9 +113,12 @@ uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled){
   strip=tb_strip_default(&n);
   items=tb_strip_items(strip);
   if(items&TB_ITEM_EVENT)next=tb_next_event(times,count,x->now);
-  if(untitled)*untitled=false;
-  if(next>=0&&!tb_event_titled(d,(uint32_t)next)){   /* never a time without its title: row B stays empty */
-    if(untitled)*untitled=true;
+  bool no_title=next>=0&&!tb_event_titled(d,(uint32_t)next);
+  if(untitled)*untitled=no_title;
+  /* Never a time without its title: the event keeps its row (so the to-do stays in row A) but the row is drawn empty. */
+  tb_main_rows((items&TB_ITEM_TODO)&&d->todoN>0,next>=0,kind);
+  if(no_title){
+    for(unsigned r=0;r<2u;r++)if(kind[r]==TB_LINE_EVENT)kind[r]=TB_LINE_NONE;
     next=-1;
   }
   if(next>=0){
@@ -124,7 +127,6 @@ uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled){
     tb_event_time_text(hhmm,&times[next],&st);
     tomorrow=tb_tomorrow(&times[next],&st,&x->today);
   }
-  tb_main_rows((items&TB_ITEM_TODO)&&d->todoN>0,next>=0,kind);
   const char *e=next>=0?tb_event_title(d,(uint32_t)next):"";
   uint32_t h=5381u;
   for(unsigned r=0;r<2u;r++)h=row(c,tb_main_row_y(r),kind[r],d,e,tomorrow,hhmm,h);

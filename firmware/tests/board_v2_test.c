@@ -726,17 +726,21 @@ int main(int argc, char **argv) {
     now_value += 20; run_timer(t->timer);                                   /* same minute */
     now_value += 60; run_timer(t->timer);                                   /* the next minute */
     CHECK(snapshot_calls == snaps + 1 && t->root == before && heap_blocks == 1);
-    /* The rebuild cannot title it (the heap is out): no data, so no event, and no second attempt. */
+    /* The rebuild cannot be made (the heap is out): the old copy stays, no snapshot is read, the lines change in place with
+     * row A (the to-do) kept and row B empty, and the timer lives on. */
     now_value = local(2026, 12, 4, 0, 30);
     make_events(1100, 8000, many, 13);
     CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && !tb_event_titled(t->data, 11));
     fail_heap = 1;
     snaps = snapshot_calls;
     now_value = local(2026, 12, 4, 11, 31); run_timer(t->timer);
-    CHECK(t->data == NULL && heap_blocks == 0 && !find_text(view(), "12:00") && kid(t->dyn + 4)->text[0] == 0 && kid(t->dyn + 5)->text[0] == 0);
+    CHECK(t->data != NULL && heap_blocks == 1 && snapshot_calls == snaps && live_timers == 1);
+    CHECK(!find_text(view(), "12:00") && kid(t->dyn + 4)->text[0] == 0 && kid(t->dyn + 5)->text[0] == 0);
+    CHECK(t->data->todoN > 0 && kid(t->dyn + 2)->text[0] != 0 && label_at(kid(t->dyn + 2)->text, 60, 62, TIO_LENS_HIGH) &&
+          box_at(kid(t->dyn), 44, 74, 4, 4, TIO_LENS_MID));
     before = t->root;
     now_value += 60; run_timer(t->timer);
-    CHECK(t->root == before && snapshot_calls == snaps);
+    CHECK(t->root == before && snapshot_calls == snaps && live_timers == 1 && kid(t->dyn + 2)->text[0] != 0);
     fail_heap = 0;
     /* Drawn directly: a copy whose next event has no title leaves row B empty and reports it. */
     TBData *hand = calloc(1, sizeof *hand);
