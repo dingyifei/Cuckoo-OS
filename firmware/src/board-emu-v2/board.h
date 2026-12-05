@@ -76,7 +76,8 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 #ifndef TB_PIXEL_CLOCK
 #define TB_PIXEL_CLOCK 1
 #endif
-/* Wake lands on Main (section 7). 0 keeps v1's page across sleep. */
+/* Wake lands on Main (section 7). 0 keeps v1's page across sleep, and then nothing clears a selection at screen off (there
+ * is no highlight timer): 0 is not a supported stage 2 build. */
 #ifndef TB_WAKE_TO_MAIN
 #define TB_WAKE_TO_MAIN 1
 #endif
@@ -105,12 +106,6 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
  * launches, the probe and the back-to-board step; 0 logs only stage 1's event lines. */
 #ifndef TB_TRACE
 #define TB_TRACE 1
-#endif
-/* Owner decision 2026-12-05 (closes OQ1): no highlight drop. The page and the selection stay until the screen goes off
- * from idle, which puts the board on Main with nothing selected (TB_WAKE_TO_MAIN). 1 restores the spec's drop after the
- * record's select_ms without a key (5 s in the default record). */
-#ifndef TB_SEL_DROP
-#define TB_SEL_DROP 0
 #endif
 #define TB_STOCK_MANAGER_STATE_LIST 1u   /* view manager state while the app list (and every TurboIO page in it) is up */
 
@@ -146,7 +141,7 @@ typedef struct {
   uint8_t sel_item;             /* the item inside it */
   uint8_t from_board;           /* TB_FROM_BOARD_OPEN: a TurboIO page opened from the board has not closed yet;
                                    TB_FROM_BOARD_REFUSED: a refused open left board state, "Did not open" waits for the show */
-  uint32_t sel_ms;              /* stream_tick() of the last key in a selection (for the highlight drop) */
+  uint32_t spare0;              /* zero: there is no highlight timer (owner 2026-12-05, OQ1 closed) */
   uint32_t msg_ms;              /* start of the "Did not open" message; 0 = none */
   uint32_t launch_ms;           /* start of a stock launch being watched; 0 = none */
   void *probe;                  /* the 250 ms timer, alive only while a launch is watched or the message shows */
@@ -159,7 +154,7 @@ typedef struct {
 #if UINTPTR_MAX==0xffffffffu
 _Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==TB_TAIL_BYTES&&TB_TAIL_END==TB_ALLOC_BYTES,
                "32-bit target: 88-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x318");
-_Static_assert(offsetof(TBTail,sel_level)==64u&&offsetof(TBTail,sel_ms)==68u&&offsetof(TBTail,probe)==80u&&
+_Static_assert(offsetof(TBTail,sel_level)==64u&&offsetof(TBTail,spare0)==68u&&offsetof(TBTail,probe)==80u&&
                offsetof(TBTail,hold_ms)==84u,"32-bit target: stage 2 fields after stage 1's 64 bytes");
 #endif
 /* tail dyn of a partial view: a build that could not make every object (a failed label, the stock 24 px font missing) leaves

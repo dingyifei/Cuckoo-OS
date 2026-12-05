@@ -17,12 +17,11 @@
  *     With an output directory argument the six renders are written there as 540x220 PGM files.
  * Stage 2 (BUILD-STAGE2.md section 11, items 2 to 4, 8, 9, 11, 12 and 14; stage2() below): the keys that are never taken and
  * the 1 s hold; the click hook (state 1 in each state, state 0 always forwarded untouched, no view forwarded); selection walks
- * with levels, the caret and the group bars, no snapshot read and the same tick; the highlight drop; holds back at each
+ * with levels, the caret and the group bars, no snapshot read and the same tick; no highlight timer; holds back at each
  * level; a stock launch with its probe (opened, refused, gone, cancelled by a show, a page step and a root delete, kept across
  * a selection step and a data rebuild); TurboIO opens and refusals ("Did not open"); the back-to-board step; the Apps tile;
  * the name row; every side page in every selection state, both languages, with the message, under 0.45; a 200-step walk
- * with the heap and timers counted. It also builds with -DTB_CLICK_IN_VM_CHAIN=1, -DTB_BACK_TO_BOARD=0, -DTB_TRACE=0 and
- * -DTB_SEL_DROP=1.
+ * with the heap and timers counted. It also builds with -DTB_CLICK_IN_VM_CHAIN=1, -DTB_BACK_TO_BOARD=0 and -DTB_TRACE=0.
  * port_stock_new and stream_memalign malloc exactly what they are asked for, and the snapshot stub writes the last of the
  * 0xf8 bytes, so AddressSanitizer catches a short allocation or buffer; heap blocks are counted for leaks.
  *
@@ -631,15 +630,6 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   /* A hold back to Main from a selection: a page step clears it. The hold from GROUP goes to PAGE first, never to Main. */
   go_page(bv, -1);
   tick_timer = t->timer;   /* the page step made a new tick */
-#if TB_SEL_DROP
-  /* The highlight drop (TB_SEL_DROP 1): 5 s without a key -> PAGE on the same page (checked in the tick); 60 s more: still
-   * this page. */
-  CHECK(click() && t->sel_level == TB_LV_GROUP);
-  tick_ms += 4000; run_timer(t->timer); CHECK(t->sel_level == TB_LV_GROUP);
-  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 1);   /* a key restarts the 5 s */
-  tick_ms += 4000; run_timer(t->timer); CHECK(t->sel_level == TB_LV_GROUP);
-  tick_ms += 1500; run_timer(t->timer); CHECK(t->sel_level == TB_LV_PAGE && t->page == -1 && full_boxes() == 0 && t->timer == tick_timer);
-#else
   /* No highlight drop (owner decision 2026-12-05): with the screen on, the selection and the page stay through 70 s of
    * ticks without a key, with no rebuild (same tick, the selection still drawn); the screen off below clears it. */
   CHECK(click() && t->sel_level == TB_LV_GROUP);
@@ -647,7 +637,6 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   for (int i = 0; i < 70; i++) { tick_ms += 1000; run_timer(t->timer); }
   CHECK(t->sel_level == TB_LV_GROUP && t->sel_group == 1 && t->page == -1 && full_boxes() == 1 && t->timer == tick_timer);
   CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE && t->page == -1);
-#endif
   for (int i = 0; i < 60; i++) { tick_ms += 1000; run_timer(t->timer); }
   CHECK(t->page == -1 && live_timers == 1);
   /* A data update keeps the selection; the screen off clears it and lands on Main; a show clears it. */
@@ -706,6 +695,20 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   tick_ms += 1750; run_timer(t->probe); CHECK(t->msg_ms && t->probe);
   tick_ms += 250; run_timer(t->probe);
   CHECK(!t->msg_ms && !t->probe && live_timers == 1 && label_at("Tools", 40, 18, TIO_LENS_MID) && t->sel_level == TB_LV_ITEM);
+  /* Review 4, S2: the open was only slow (the app comes up after the probe's 1.5 s and the message). The next tick sees an
+   * app on top with no launch watched and clears the selection behind it, so the board comes back at page level; with
+   * the launcher back on top nothing changes. */
+  {
+    void *before = t->root;
+    top_app = "com.rayneo.liteos.recorder"; tick_ms += 1000; run_timer(t->timer);
+    CHECK(t->sel_level == TB_LV_PAGE && t->page == -1 && t->root != before && full_boxes() == 0 && live_timers == 1 && !t->probe);
+    top_app = "com.rayneo.liteos.launcher"; before = t->root; tick_ms += 1000; run_timer(t->timer);
+    CHECK(t->sel_level == TB_LV_PAGE && t->root == before);
+    /* With the launcher on top a selection is never cleared by the tick. */
+    CHECK(click() && click() && t->sel_level == TB_LV_ITEM && t->sel_item == 0);
+    for (int i = 0; i < 5; i++) { tick_ms += 1000; run_timer(t->timer); }
+    CHECK(t->sel_level == TB_LV_ITEM && t->sel_item == 0);
+  }
   /* A selection step while a launch is watched keeps the probe across the rebuild. */
   CHECK(click() && t->probe); pr = t->probe;
   CHECK(board_key_event(bv, TB_KEY_NEXT) && t->probe == pr && t->launch_ms && live_timers == 2);
@@ -930,7 +933,7 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
         for (int k = -1; k < (int)tb_group_size(&g, gi); k++) {
           TBSel s = {(uint8_t)(k < 0 ? TB_LV_GROUP : TB_LV_ITEM), (uint8_t)gi, (uint8_t)(k < 0 ? 0 : k)};
           if (k >= 0 && tb_group_size(&g, gi) == 1) continue;
-          sel_store(t, &s); t->sel_ms = tick_ms; rebuild_kept(bv, t);
+          sel_store(t, &s); rebuild_kept(bv, t);
           snprintf(name, sizeof name, "s2-p%+d-g%u%s%d-%s", p, gi, k < 0 ? "" : "i", k, L ? "zh" : "en");
           s2_render(gi == 0 && k <= 0 ? dir : NULL, name);
           t->msg_ms = tick_ms ? tick_ms : 1; rebuild_kept(bv, t);

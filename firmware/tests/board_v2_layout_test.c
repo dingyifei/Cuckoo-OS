@@ -121,7 +121,7 @@ static void strip(void)
   CHECK(tb_crc16((const uint8_t *)"123456789", 9) == 0x29b1);
   CHECK(tb_crc16(p, n - 2) == tb_rd16(p + n - 2));
   CHECK(p[TB_REC_NLEFT] == 2 && p[TB_REC_NRIGHT] == 3 && p[TB_REC_NLAYER2] == 0 && p[TB_REC_MAIN_MODE] == 0);
-  CHECK(p[TB_REC_FLAGS] == 0x0c && tb_rd16(p + TB_REC_SELECT_MS) == 5000);
+  CHECK(p[TB_REC_FLAGS] == 0x0c && tb_rd16(p + TB_REC_SELECT_MS) == 0);
   CHECK(p[TB_REC_BEYOND_L] == 0 && p[TB_REC_BEYOND_R] == 0);           /* no beyond action in stages 1 and 2 */
   CHECK(tb_strip_items(p) == (TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT | TB_ITEM_TODO));
   CHECK(p[TB_REC_MAIN_CLOCK] == TB_STYLE_PIXEL && p[TB_REC_MAIN_CLOCK + 1] == TB_SIZE_L && p[TB_REC_MAIN_CLOCK + 2] == TB_POS_BOTTOM &&

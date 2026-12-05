@@ -218,15 +218,6 @@ static void machine(void)
   s = (TBSel){TB_LV_ITEM, 0, 2}; CHECK(!tb_sel_valid(&s, &g));
   s = (TBSel){TB_LV_GROUP, 0, 9}; CHECK(tb_sel_valid(&s, &g));
   s = (TBSel){3, 0, 0}; CHECK(!tb_sel_valid(&s, &g));
-  /* The highlight drop: after select_ms (5 s) without a key, GROUP and ITEM become PAGE; 0 = never; PAGE stays. */
-  s = (TBSel){TB_LV_GROUP, 2, 0}; CHECK(!tb_sel_timeout(&s, 4999, 5000) && s.level == TB_LV_GROUP);
-  CHECK(tb_sel_timeout(&s, 5000, 5000) && s.level == TB_LV_PAGE && s.group == 0);
-  s = (TBSel){TB_LV_ITEM, 2, 1}; CHECK(tb_sel_timeout(&s, 6000, 5000) && s.level == TB_LV_PAGE);
-  s = (TBSel){TB_LV_ITEM, 2, 1}; CHECK(!tb_sel_timeout(&s, 600000, 0) && s.level == TB_LV_ITEM);
-  s = (TBSel){0}; CHECK(!tb_sel_timeout(&s, 600000, 5000));
-  /* Across the 32-bit wrap: a key at 0xfffffff0, now 10 -> 26 ms; now 5010 -> 5026 ms. */
-  s = (TBSel){TB_LV_GROUP, 1, 0}; CHECK(!tb_sel_timeout(&s, (uint32_t)(10u - 0xfffffff0u), 5000) && s.level == TB_LV_GROUP);
-  CHECK(tb_sel_timeout(&s, (uint32_t)(5010u - 0xfffffff0u), 5000) && s.level == TB_LV_PAGE);
 }
 
 static bool rect(TBRect r, int x, int y, int w, int h)

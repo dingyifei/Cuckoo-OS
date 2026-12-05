@@ -6,7 +6,7 @@
  *
  * Record, little-endian (DESIGN.md 18.5):
  *   header 24: magic "TBC1", version 2, flags, n_left, n_right, beyond_left (kind, arg), beyond_right (kind, arg),
- *              select_ms (u16), edge (settle, idle), n_layer2, beyond_l2 (kind, arg), spare, generation (u32)
+ *              select_ms (u16; reserved, 0: no highlight timer), edge (settle, idle), n_layer2, beyond_l2 (kind, arg), spare, generation (u32)
  *   Main 20:   mode, items (u16), soon_min, clock (style, size, position, format), two 6-byte slot records
  *   then the side pages left-most to right-most, then the second-layer pages: a 4-byte page record (grid, n_blocks, title,
  *   status) and 4 bytes per block (type, cell = row << 4 | col, span = rows << 4 | cols, arg)
@@ -77,7 +77,7 @@ static inline const uint8_t *tb_strip_default(size_t *len)
   static const uint8_t rec[] = {
     'T', 'B', 'C', '1', TB_REC_VERSION, 0x0c, 2, 3,         /* flags: column selection, the two exceptions on, route rule on */
     0, 0, 0, 0,                                             /* beyond left, right: none in stages 1 and 2 */
-    0x88, 0x13, 50, 30,                                     /* select_ms 5000; settle 500 ms, edge idle 3 s */
+    0, 0, 50, 30,                                           /* select_ms reserved (0); settle 500 ms, edge idle 3 s */
     0, 1, 0, 0,                                             /* no second layer; its beyond: the app list; spare */
     0, 0, 0, 0,                                             /* generation 0: the built-in default */
     0, TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT | TB_ITEM_TODO, 0, 15,   /* automatic Main, items, countdown 15 min */
@@ -97,7 +97,7 @@ static inline const uint8_t *tb_strip_default(size_t *len)
     TB_S(TB_APP_RECORDER, 0x00), TB_S(TB_APP_CAPTIONS, 0x01), TB_S(TB_APP_ASSIST, 0x02), TB_S(TB_APP_PROMPTER, 0x03),
     TB_S(TB_APP_FOCUS, 0x10), TB_S(TB_APP_NAVIGATE, 0x11), TB_S(TB_APP_MUSIC, 0x12), TB_S(TB_APP_CAMERA, 0x13),
     TB_S(TB_APP_TODO, 0x20), TB_S(TB_APP_MEMORY, 0x21), TB_S(TB_APP_MAPS, 0x22), TB_S(TB_APP_LIST, 0x23),
-    0x8f, 0xa7,                                             /* CRC-16/CCITT-FALSE of the 200 bytes above */
+    0x64, 0xdd,                                             /* CRC-16/CCITT-FALSE of the 200 bytes above */
   };
   *len = sizeof rec;
   return rec;

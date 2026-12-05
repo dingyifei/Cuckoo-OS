@@ -151,15 +151,6 @@ static inline TBDo tb_sel_key(TBSel *s, const TBGroups *g, bool main, unsigned k
   if (key != TB_KEY_CLICK) return tb_do(TB_DO_STOCK, 0);
   return tb_do(TB_DO_OPEN, g->block[g->start[s->group] + s->item]);
 }
-/* The highlight drop (no key for select_ms; 0 = never): GROUP and ITEM fall back to PAGE. True when it changed. elapsed is
- * a wrap-safe difference of stream_tick() values. */
-static inline bool tb_sel_timeout(TBSel *s, uint32_t elapsed, uint32_t select_ms)
-{
-  if (s->level == TB_LV_PAGE || !select_ms || elapsed < select_ms) return false;
-  s->level = TB_LV_PAGE; s->group = s->item = 0;
-  return true;
-}
-
 /* How a block is drawn under a selection. A selected group of one is drawn as its item (full, with the caret): a group of
  * one is an item (section 5). */
 enum { TB_ST_REST, TB_ST_DIM, TB_ST_GROUP, TB_ST_ITEM };

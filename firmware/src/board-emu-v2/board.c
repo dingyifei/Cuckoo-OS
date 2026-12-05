@@ -452,6 +452,7 @@ static void root_deleted(void *e){
   if(t->probe){stream_timer_delete(t->probe);t->probe=NULL;t->launch_ms=t->msg_ms=0;TLOG("[TurboBoard] probe stop=root");}
 }
 static void tick(void *timer);
+static bool launcher_on_top(void);
 static void probe_tick(void *timer);
 static void probe_cancel(TBTail *t,unsigned why);
 /* A kept probe that cannot be handed to a new root dies with its watch and message. */
@@ -494,7 +495,7 @@ static void rebuild_with(void *bv,TBTail *t,TBData *d){
   t->probe=NULL;
   build(bv,d,timer,probe);
 }
-/* Rebuild from the data the root already holds (the tick: language, wake, the highlight drop; a selection step; the probe's
+/* Rebuild from the data the root already holds (the tick: language, wake, an app on top; a selection step; the probe's
  * message). The snapshot is not read. */
 static void rebuild_kept(void *bv,TBTail *t){
   TBData *d=t->data;
@@ -554,22 +555,17 @@ static void tick(void *timer){
    * selection is cleared either way (section 5: screen off -> Main, PAGE). */
   uint8_t on=focus_screen_on()?1:0,was=t->screen;
   t->screen=on;
-  if((!on&&(t->page!=0||t->sel_level||t->probe))||(on&&!was)){t->page=0;sel_clear(t);probe_cancel(t,4);rebuild_kept(bv,t);return;}
+  if((!on&&(t->page!=0||t->sel_level||t->probe||t->msg_ms))||(on&&!was)){t->page=0;sel_clear(t);probe_cancel(t,4);rebuild_kept(bv,t);return;}
 #endif
   if(board_lang()!=t->lang){sel_clear(t);rebuild_kept(bv,t);return;}
-  /* No highlight drop by default (owner decision 2026-12-05, TB_SEL_DROP 0): the selection stays until the screen goes off
-   * (above). With TB_SEL_DROP 1 it drops after select_ms without a key (checked here, so 5 to 6 s); the page stays. A
-   * message whose probe could not run is cleared here (2 to 3 s). */
+  /* Nothing times out (owner 2026-12-05, OQ1 closed): the page and the selection stay until the screen goes off (above).
+   * A selection with an app on top and no launch watched (an open slower than the probe's 1.5 s, or a probe that could not
+   * start) is cleared here, behind the app, so the board comes back at page level; the probe's "opened" does the same.
+   * A message whose probe could not run is cleared here (2 to 3 s). */
   {
     uint32_t ms=stream_tick();
     bool redo=false;
-#if TB_SEL_DROP
-    const uint8_t *strip=strip_get();
-    TBSel s=tail_sel(t);
-    if(strip&&tb_sel_timeout(&s,ms-t->sel_ms,tb_rd16(strip+TB_REC_SELECT_MS))){
-      sel_store(t,&s);redo=true;TLOG("[TurboBoard] sel drop page=%d",t->page);
-    }
-#endif
+    if(t->sel_level&&!t->probe&&!launcher_on_top()){sel_clear(t);redo=true;TLOG("[TurboBoard] sel cleared=app_on_top");}
     if(t->msg_ms&&!t->probe&&(uint32_t)(ms-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redo=true;}
     /* A refusal waiting for the show keeps its time for the message's 2 s, then is dropped here (review 2, N1), so it can
      * neither eat tile clicks ("launch busy") nor have a much later show draw a stale "Did not open". */
@@ -758,7 +754,6 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
   }
   if(d.act==TB_DO_MAIN){page_step(bv,t,0,now);return true;}
   if(d.act==TB_DO_STOCK){if(redraw)rebuild_kept(bv,t);return false;}
-  t->sel_ms=stamp();
   if(d.act==TB_DO_REDRAW){
     sel_store(t,&s);
     rebuild_kept(bv,t);
