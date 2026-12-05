@@ -100,11 +100,13 @@ void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCt
     TBBlock b=tb_block(pg,i);
     TBRect r;
     if(!tb_span(pg->grid,b.row,b.col,b.rows,b.cols,&r))continue;
-    if(update&&(b.type==TB_BLK_SHORTCUT||b.type==TB_BLK_ACTION)){
-      /* skip the tile's two labels (icon, name) without touching them */
+    if(update&&b.type==TB_BLK_SHORTCUT){
+      /* skip the tile's two labels (icon, name) without touching them: exactly what tile() makes */
       if(b.arg>TB_APP_NONE&&b.arg<TB_APPS)c->k+=2u;
       continue;
     }
+    /* Every other kind goes through tb_block_draw in both modes, so the build and the update walk the same objects (an
+     * action block, a later stage's, makes none in either). */
     tb_block_draw(c,&b,&r,d,x);
   }
 }
