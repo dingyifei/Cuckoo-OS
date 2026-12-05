@@ -161,16 +161,18 @@ def tight(glyph):
     return dw, bw, bottom - top + 1, xoff + left, yoff + (h - 1 - bottom), box
 
 
-def doubled(t):
+def expanded(t, n):
+    """The glyph scaled n times: each pixel an n x n block; box, offsets and advance x n (n = 1 is the glyph itself)."""
     adv, bw, bh, ox, oy, rows = t
+    block = (1 << n) - 1
     out = []
     for r in rows:
         d = 0
         for i in range(bw):
             if r >> (bw - 1 - i) & 1:
-                d |= 3 << (2 * (bw - 1 - i))
-        out += [d, d]
-    return adv * 2, bw * 2, bh * 2, ox * 2, oy * 2, out
+                d |= block << (n * (bw - 1 - i))
+        out += [d] * n
+    return adv * n, bw * n, bh * n, ox * n, oy * n, out
 
 
 def pack(bw, rows):
@@ -215,13 +217,10 @@ def cmaps_for(codes):
 
 
 def build_table(glyphs, codes, scale):
-    """Bitmap bytes, glyph words and cmaps for `codes` (sorted, all present), at 1x or 2x."""
+    """Bitmap bytes, glyph words and cmaps for `codes` (sorted, all present), each glyph expanded `scale` times."""
     bitmap, words = bytearray(), [0, 0]   # entry 0 reserved
     for c in codes:
-        t = tight(glyphs[c])
-        if scale == 2:
-            t = doubled(t)
-        adv, bw, bh, ox, oy, rows = t
+        adv, bw, bh, ox, oy, rows = expanded(tight(glyphs[c]), scale)
         index = len(bitmap)
         bitmap += pack(bw, rows)
         assert index < 1 << 20 and 0 <= adv * 16 < 1 << 12 and 0 <= bw < 256 and 0 <= bh < 256
