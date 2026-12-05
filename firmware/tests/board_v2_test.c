@@ -413,19 +413,38 @@ static void readers(void) {
              {"Flight to Tokyo and the long title", local(2026, 12, 5, 7, 0), local(2026, 12, 5, 11, 0), 9 * 3600, 1}};
   make_events(1400, 7000, e, 2);
   CHECK(board_vec_count(arena + 1400, TB_STOCK_SCHEDULE_STRIDE) == 2);
-  TBEvent ev[TB_SCHED_ROWS];
-  memset(ev, 0x55, sizeof ev);
-  board_read_events(arena + 1400, 2, ev, TB_SCHED_ROWS);
-  CHECK(strcmp(ev[0].title, "standup") == 0 && ev[0].t.offset == -5 * 3600 && ev[0].t.tomorrow == 0);
-  CHECK(tb_local(ev[0].t.start, ev[0].t.offset) == local(2026, 12, 4, 9, 15) && tb_local(ev[0].t.end, ev[0].t.offset) == local(2026, 12, 4, 9, 30));
-  CHECK(strcmp(ev[1].title, "Flight to Tokyo and the long title") == 0 && ev[1].t.tomorrow == 1 && ev[1].t.offset == 9 * 3600);
-  for (unsigned i = 2; i < TB_SCHED_ROWS; i++) CHECK(ev[i].title[0] == 0 && ev[i].t.start == 0 && ev[i].t.end == 0 && ev[i].t.tomorrow == 0);
-  board_read_events(NULL, 2, ev, TB_SCHED_ROWS); CHECK(ev[0].title[0] == 0 && ev[0].t.start == 0);
+  TBEventTime tm[TB_SCHED_MAX];
+  char title[TB_TXT];
+  memset(tm, 0x55, sizeof tm);
+  board_read_times(arena + 1400, 2, tm, TB_SCHED_MAX);
+  board_read_title(arena + 1400, 0, title); CHECK(strcmp(title, "standup") == 0);
+  board_read_title(arena + 1400, 1, title); CHECK(strcmp(title, "Flight to Tokyo and the long title") == 0);
+  CHECK(tm[0].offset == -5 * 3600 && tm[0].tomorrow == 0 && tm[1].tomorrow == 1 && tm[1].offset == 9 * 3600);
+  CHECK(tb_local(tm[0].start, tm[0].offset) == local(2026, 12, 4, 9, 15) && tb_local(tm[0].end, tm[0].offset) == local(2026, 12, 4, 9, 30));
+  for (unsigned i = 2; i < TB_SCHED_MAX; i++) CHECK(tm[i].start == 0 && tm[i].end == 0 && tm[i].offset == 0 && tm[i].tomorrow == 0);
+  board_read_times(NULL, 2, tm, TB_SCHED_MAX); CHECK(tm[0].start == 0);
+  board_read_title(NULL, 0, title); CHECK(title[0] == 0);
+  /* Title slots: the list's first three, then up to eight candidates, earliest start first among those not ended. */
+  {
+    TBEventTime ts[12];
+    uint8_t of[TB_SCHED_MAX];
+    uint32_t slots;
+    for (int i = 0; i < 12; i++) {   /* event i runs 08:00 + i hours for 30 min, UTC offset 0; listed in reverse for 6..11 */
+      int hour = i < 6 ? 8 + i : 8 + 17 - i;
+      ts[i].start = (uint32_t)local(2026, 12, 4, hour, 0); ts[i].end = ts[i].start + 1800; ts[i].offset = 0; ts[i].tomorrow = 0;
+    }
+    board_pick_titles(ts, 12, local(2026, 12, 4, 10, 45), of, &slots);   /* 08:00, 09:00, 10:00 ended */
+    CHECK(slots == 11 && of[0] == 0 && of[1] == 1 && of[2] == 2);
+    /* candidates by start: 11:00 (3), 12:00 (4), 13:00 (5), 14:00 (11), 15:00 (10), 16:00 (9), 17:00 (8), 18:00 (7) */
+    CHECK(of[3] == 3 && of[4] == 4 && of[5] == 5 && of[11] == 6 && of[10] == 7 && of[9] == 8 && of[8] == 9 && of[7] == 10);
+    CHECK(of[6] == TB_NO_TITLE);   /* 19:00, the ninth candidate */
+    board_pick_titles(ts, 2, local(2026, 12, 4, 23, 0), of, &slots); CHECK(slots == 2 && of[2] == TB_NO_TITLE);
+  }
   TBData d1, d2; memset(&d1, 0, sizeof d1); memset(&d2, 0, sizeof d2);
   CHECK(board_data_sig(&d1) == board_data_sig(&d2));
   strcpy(d2.todo[0], "x"); CHECK(board_data_sig(&d1) != board_data_sig(&d2));
-  memset(&d2, 0, sizeof d2); d2.sched[5].t.start = 1; CHECK(board_data_sig(&d1) != board_data_sig(&d2));
-  memset(&d2, 0, sizeof d2); d2.sched[0].t.tomorrow = 1; CHECK(board_data_sig(&d1) != board_data_sig(&d2));
+  memset(&d2, 0, sizeof d2); d1.schedN = d2.schedN = 40; d2.times[37].start = 1; CHECK(board_data_sig(&d1) != board_data_sig(&d2));
+  memset(&d2, 0, sizeof d2); d2.schedN = 40; d2.times[0].tomorrow = 1; CHECK(board_data_sig(&d1) != board_data_sig(&d2));
 }
 
 static TBTail *t;
@@ -636,6 +655,36 @@ int main(int argc, char **argv) {
     one[0].local_start = local(2026, 12, 4, 0, 0); one[0].local_end = local(2026, 12, 5, 0, 0); one[0].tomorrow = 0;
     make_events(1100, 8000, one, 1);
     CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && kid(t->dyn + 4)->text[0] == 0 && label_at("Standup moved", 112, 100, TIO_LENS_HIGH));
+  }
+  /* More than eight events, the first nine of them ended (review 1, finding 3): Main's next event is found among all of
+   * them, with its title, and the tick moves on to the following one without the snapshot. */
+  {
+    static const char *const names[12] = {"e0", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "Late review", "Night call", "e11"};
+    Ev many[12];
+    for (int i = 0; i < 12; i++) {
+      many[i].title = names[i];
+      many[i].local_start = local(2026, 12, 4, 1 + i, 0);      /* 01:00 .. 12:00, 30 min each */
+      many[i].local_end = many[i].local_start + 1800;
+      many[i].offset = 8 * 3600;
+      many[i].tomorrow = 0;
+    }
+    many[9].local_start = local(2026, 12, 4, 14, 0); many[9].local_end = local(2026, 12, 4, 14, 30);
+    many[10].local_start = local(2026, 12, 4, 15, 0); many[10].local_end = local(2026, 12, 4, 15, 30);
+    many[11].local_start = local(2026, 12, 4, 16, 0); many[11].local_end = local(2026, 12, 4, 16, 30);
+    now_value = local(2026, 12, 4, 13, 47) + 5;   /* e0..e8 have ended */
+    make_events(1100, 8000, many, 12);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->data && t->data->schedN == 12);
+    CHECK(label_at("14:00", 40, 100, TIO_LENS_MID) && label_at("Late review", 112, 100, TIO_LENS_HIGH));
+    snaps = snapshot_calls;
+    now_value = local(2026, 12, 4, 14, 31); run_timer(t->timer);
+    CHECK(label_at("15:00", 40, 100, TIO_LENS_MID) && label_at("Night call", 112, 100, TIO_LENS_HIGH) && snapshot_calls == snaps);
+    /* A change to the twelfth event's time alone is a data change. */
+    many[11].local_start += 60;
+    make_events(1100, 8000, many, 12);
+    uint32_t sig = t->sig;
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->sig != sig);
+    now_value = local(2026, 12, 4, 13, 47) + 5;
+    run_timer(t->timer);
   }
   /* Right 1: same counts -> texts in place; a count change -> rebuilt. */
   sample_data(false, false);

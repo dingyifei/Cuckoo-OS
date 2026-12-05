@@ -73,15 +73,15 @@ static void sched_list(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x){
   list_title(c,r,TT_BOARD_SCHEDULE,d->schedN,x);
   if(!d->schedN){(void)tb_text_fit(c,r->x,r->y+TB_LIST_ROW0_DY,r->w,TIO_LENS_MID,tb_str(TT_BOARD_NO_EVENTS,x->lang));return;}
   for(uint32_t i=0;i<d->schedN&&i<TB_LIST_ROWS;i++){
-    const TBEvent *e=&d->sched[i];
+    const TBEventTime *e=&d->times[i];
     int y=r->y+TB_LIST_ROW0_DY+TB_LIST_PITCH*(int)i;
     TBTm st;
     char hhmm[6];
-    tb_gmtime(tb_local(e->t.start,e->t.offset),&st);
-    tb_event_time_text(hhmm,&e->t,&st);
+    tb_gmtime(tb_local(e->start,e->offset),&st);
+    tb_event_time_text(hhmm,e,&st);
     (void)tb_label(c,r->x,y,TB_LIST_TIME_W,TIO_LENS_MID,hhmm);
-    (void)tb_text_fit(c,r->x+TB_LIST_EVENT_DX,y,r->w-TB_LIST_EVENT_DX,tb_tomorrow(&e->t,&st,&x->today)?TIO_LENS_MID:TIO_LENS_HIGH,
-                      e->title);
+    (void)tb_text_fit(c,r->x+TB_LIST_EVENT_DX,y,r->w-TB_LIST_EVENT_DX,tb_tomorrow(e,&st,&x->today)?TIO_LENS_MID:TIO_LENS_HIGH,
+                      tb_event_title(d,i));
   }
 }
 void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,const TBCtx *x){

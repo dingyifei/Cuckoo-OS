@@ -54,9 +54,9 @@ void tb_main_batt(TBTail *t,const TBCtx *x){
 /* ---- the two lines ---- */
 static uint32_t mix(uint32_t h,const char *s){while(*s)h=h*33u+(uint8_t)*s++;return h*33u+1u;}
 /* One row at y as kind (none, to-do, event): the square, the time, the title, in that order. c NULL: only the signature. */
-static uint32_t row(TBCur *c,int y,unsigned kind,const TBData *d,const TBEvent *e,bool tomorrow,const char *hhmm,uint32_t h){
+static uint32_t row(TBCur *c,int y,unsigned kind,const TBData *d,const char *event_title,bool tomorrow,const char *hhmm,uint32_t h){
   TBRect m=tb_main_mark(y),tm=tb_main_time(y),ti=kind==TB_LINE_TODO?tb_main_todo(y):tb_main_event(y);
-  const char *title=kind==TB_LINE_TODO?d->todo[0]:kind==TB_LINE_EVENT?e->title:"";
+  const char *title=kind==TB_LINE_TODO?d->todo[0]:kind==TB_LINE_EVENT?event_title:"";
   uint32_t color=kind==TB_LINE_EVENT&&tomorrow?TIO_LENS_MID:TIO_LENS_HIGH;
   h=mix(h*7u+kind+(color==TIO_LENS_MID?3u:0u),title);
   h=mix(h,kind==TB_LINE_EVENT?hhmm:"");
@@ -71,15 +71,14 @@ uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x){
   const uint8_t *strip;
   size_t n;
   uint16_t items;
-  TBEventTime times[TB_SCHED_ROWS];
-  uint32_t count=d->schedN<TB_SCHED_ROWS?d->schedN:TB_SCHED_ROWS;
+  const TBEventTime *times=d->times;
+  uint32_t count=d->schedN<TB_SCHED_MAX?d->schedN:TB_SCHED_MAX;
   uint8_t kind[2];
   int next=-1;
   bool tomorrow=false;
   char hhmm[6]="";
   strip=tb_strip_default(&n);
   items=tb_strip_items(strip);
-  for(uint32_t i=0;i<count;i++)times[i]=d->sched[i].t;
   if(items&TB_ITEM_EVENT)next=tb_next_event(times,count,x->now);
   if(next>=0){
     TBTm st;
@@ -88,7 +87,7 @@ uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x){
     tomorrow=tb_tomorrow(&times[next],&st,&x->today);
   }
   tb_main_rows((items&TB_ITEM_TODO)&&d->todoN>0,next>=0,kind);
-  const TBEvent *e=next>=0?&d->sched[next]:NULL;
+  const char *e=next>=0?tb_event_title(d,(uint32_t)next):"";
   uint32_t h=5381u;
   for(unsigned r=0;r<2u;r++)h=row(c,tb_main_row_y(r),kind[r],d,e,tomorrow,hhmm,h);
   return h;

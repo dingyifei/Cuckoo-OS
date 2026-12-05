@@ -248,29 +248,54 @@ void board_read_rows(const uint8_t *v,uint32_t stride,uint32_t count,char rows[]
     if(i<count&&b)board_copy_string(BOARD_PTR(b+i*stride)+TB_STOCK_ROW_TITLE,rows[i],TB_TXT);
   }
 }
-/* The first `max` schedule elements: title, start, end, offset and the tomorrow byte (board.h TB_STOCK_SCHED_*). */
-void board_read_events(const uint8_t *v,uint32_t count,TBEvent *ev,uint32_t max){
+/* The times of the first `max` schedule elements: start, end, offset and the tomorrow byte (board.h TB_STOCK_SCHED_*). */
+void board_read_times(const uint8_t *v,uint32_t count,TBEventTime *t,uint32_t max){
   uint32_t b=v?*(const uint32_t *)v:0;
   for(uint32_t i=0;i<max;i++){
-    TBEvent *o=&ev[i];
-    o->title[0]=0;o->t.start=o->t.end=0;o->t.offset=0;o->t.tomorrow=0;
+    TBEventTime *o=&t[i];
+    o->start=o->end=0;o->offset=0;o->tomorrow=0;
     if(i>=count||!b)continue;
     const uint8_t *e=BOARD_PTR(b+i*TB_STOCK_SCHEDULE_STRIDE);
-    board_copy_string(e+TB_STOCK_ROW_TITLE,o->title,TB_TXT);
-    o->t.start=*(const uint32_t *)(e+TB_STOCK_SCHED_START);
-    o->t.end=*(const uint32_t *)(e+TB_STOCK_SCHED_END);
-    o->t.offset=*(const int32_t *)(e+TB_STOCK_SCHED_OFFSET);
-    o->t.tomorrow=*(e+TB_STOCK_SCHED_TOMORROW)?1:0;
+    o->start=*(const uint32_t *)(e+TB_STOCK_SCHED_START);
+    o->end=*(const uint32_t *)(e+TB_STOCK_SCHED_END);
+    o->offset=*(const int32_t *)(e+TB_STOCK_SCHED_OFFSET);
+    o->tomorrow=*(e+TB_STOCK_SCHED_TOMORROW)?1:0;
   }
+}
+/* The title of schedule element i (the caller keeps i below the vector's count). */
+void board_read_title(const uint8_t *v,uint32_t i,char *out){
+  uint32_t b=v?*(const uint32_t *)v:0;
+  out[0]=0;
+  if(b)board_copy_string(BOARD_PTR(b+i*TB_STOCK_SCHEDULE_STRIDE)+TB_STOCK_ROW_TITLE,out,TB_TXT);
+}
+/* Which titles to copy: the list's first three, then up to eight candidates for Main's next event, earliest local start
+ * first among the elements whose local end is after now. title_of[i] gets the slot, or TB_NO_TITLE; *slots the count. */
+void board_pick_titles(const TBEventTime *t,uint32_t n,int64_t now,uint8_t *title_of,uint32_t *slots){
+  uint32_t k=0;
+  for(uint32_t i=0;i<TB_SCHED_MAX;i++)title_of[i]=TB_NO_TITLE;
+  if(n>TB_SCHED_MAX)n=TB_SCHED_MAX;
+  for(uint32_t i=0;i<n&&i<TB_ROWS;i++)title_of[i]=(uint8_t)k++;
+  for(uint32_t c=0;c<TB_EV_CANDIDATES;c++){
+    int best=-1;
+    int64_t best_start=0;
+    for(uint32_t i=0;i<n;i++){
+      int64_t s=tb_local(t[i].start,t[i].offset);
+      if(title_of[i]!=TB_NO_TITLE||tb_local(t[i].end,t[i].offset)<=now)continue;
+      if(best<0||s<best_start){best=(int)i;best_start=s;}
+    }
+    if(best<0)break;
+    title_of[best]=(uint8_t)k++;
+  }
+  *slots=k;
 }
 static uint32_t sig_text(uint32_t h,const char *s){while(*s)h=h*33u+(uint8_t)*s++;return h*33u;}
 uint32_t board_data_sig(const TBData *d){
   uint32_t h=d->todoN*31u+d->schedN*17u+7u;
   for(uint32_t r=0;r<TB_ROWS;r++)h=sig_text(h,d->todo[r]);
-  for(uint32_t r=0;r<TB_SCHED_ROWS;r++){
-    const TBEvent *e=&d->sched[r];
-    h=sig_text(h,e->title);
-    h=h*37u+e->t.start;h=h*37u+e->t.end;h=h*37u+(uint32_t)e->t.offset;h=h*37u+e->t.tomorrow;
+  for(uint32_t r=0;r<d->schedN&&r<TB_SCHED_MAX;r++){
+    const TBEventTime *e=&d->times[r];
+    h=sig_text(h,tb_event_title(d,r));
+    h=h*37u+e->start;h=h*37u+e->end;h=h*37u+(uint32_t)e->offset;h=h*37u+e->tomorrow;
   }
   return h;
 }
@@ -288,7 +313,11 @@ static void load_into(TBData *d){
   d->todoN=board_vec_count(BOARD_PTR(snap[TB_STOCK_SNAPSHOT_TODO]),TB_STOCK_TODO_STRIDE);
   d->schedN=board_vec_count(BOARD_PTR(snap[TB_STOCK_SNAPSHOT_SCHEDULE]),TB_STOCK_SCHEDULE_STRIDE);
   board_read_rows(BOARD_PTR(snap[TB_STOCK_SNAPSHOT_TODO]),TB_STOCK_TODO_STRIDE,d->todoN,d->todo);
-  board_read_events(BOARD_PTR(snap[TB_STOCK_SNAPSHOT_SCHEDULE]),d->schedN,d->sched,TB_SCHED_ROWS);
+  board_read_times(BOARD_PTR(snap[TB_STOCK_SNAPSHOT_SCHEDULE]),d->schedN,d->times,TB_SCHED_MAX);
+  uint32_t slots=0;
+  board_pick_titles(d->times,d->schedN,local_now(),d->title_of,&slots);
+  for(uint32_t i=0;i<d->schedN&&i<TB_SCHED_MAX;i++)
+    if(d->title_of[i]<slots)board_read_title(BOARD_PTR(snap[TB_STOCK_SNAPSHOT_SCHEDULE]),i,d->titles[d->title_of[i]]);
 }
 /* A new heap copy of the shown data, or NULL when the heap is out (the board then draws empty lists). */
 static TBData *data_load(void){

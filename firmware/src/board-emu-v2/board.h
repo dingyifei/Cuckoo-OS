@@ -60,8 +60,10 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 
 /* Stage 1 constants (section 4). */
 #define TB_ROWS 3u                       /* list rows shown */
-#define TB_SCHED_ROWS 8u                 /* schedule elements copied: the list shows the first three, the next-event pick
-                                          * looks at the first eight */
+#define TB_SCHED_MAX 64u                 /* schedule elements whose times are copied: all of them (board_vec_count caps at 64) */
+#define TB_EV_TITLES 11u                 /* schedule titles copied: the list's first three and eight next-event candidates */
+#define TB_EV_CANDIDATES 8u
+#define TB_NO_TITLE 0xffu
 #define TB_TXT 64u                       /* one title: a full-width line is 38 letters or 19 hanzi (57 bytes) */
 #ifndef TB_TICK_MS
 #define TB_TICK_MS 1000u                 /* the tick; the clock label changes once a minute */
@@ -130,12 +132,21 @@ _Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==TB_TAIL_BYT
 _Static_assert(TB_STOCK_BOARD_BYTES%4u==0u,"the fill and its check walk 32-bit words from the end of the stock object");
 
 /* Read-only data the board shows, copied out of the stock DashboardManager snapshot (never written back). */
-typedef struct { char title[TB_TXT]; TBEventTime t; } TBEvent;
+/* The times of every schedule element (up to 64) are copied, so Main's next-event pick sees them all, also from the tick.
+ * Titles are copied for the list's first three and for the eight elements that start earliest among those not yet ended
+ * when the copy is made: the pick moves forward through those as time passes. An element without a copied title (more
+ * than eight events ended since the last data push or page build) draws its time and an empty title. 1,992 bytes. */
 struct TBData {
-  uint32_t todoN, schedN;       /* the counts in the snapshot (at most 64) */
+  uint32_t todoN, schedN;                  /* the counts in the snapshot (at most 64) */
   char todo[TB_ROWS][TB_TXT];
-  TBEvent sched[TB_SCHED_ROWS];
+  TBEventTime times[TB_SCHED_MAX];         /* schedN of them */
+  uint8_t title_of[TB_SCHED_MAX];          /* index into titles, or TB_NO_TITLE */
+  char titles[TB_EV_TITLES][TB_TXT];
 };
+static inline const char *tb_event_title(const TBData *d,uint32_t i)
+{
+  return i<d->schedN&&i<TB_SCHED_MAX&&d->title_of[i]<TB_EV_TITLES?d->titles[d->title_of[i]]:"";
+}
 
 /* Patch-site entry points (build-inputs.json edits; the stock_board_* trampolines are in trampolines.S). */
 void *port_allocate_board(void);
@@ -149,7 +160,9 @@ bool tb_vm_event(void *event);
 void board_copy_string(const uint8_t *s,char *out,size_t cap);
 uint32_t board_vec_count(const uint8_t *v,uint32_t stride);
 void board_read_rows(const uint8_t *v,uint32_t stride,uint32_t count,char rows[][TB_TXT]);
-void board_read_events(const uint8_t *v,uint32_t count,TBEvent *ev,uint32_t max);
+void board_read_times(const uint8_t *v,uint32_t count,TBEventTime *t,uint32_t max);
+void board_read_title(const uint8_t *v,uint32_t i,char *out);
+void board_pick_titles(const TBEventTime *t,uint32_t n,int64_t now,uint8_t *title_of,uint32_t *slots);
 uint32_t board_data_sig(const TBData *d);
 
 /* ---- drawing, shared by board.c, tb_blocks.c and tb_main.c (LVGL; host-modelled in tests/board_v2_test.c) ---- */
