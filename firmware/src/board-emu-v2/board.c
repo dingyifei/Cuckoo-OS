@@ -328,7 +328,7 @@ static void fill(TBTail *t,void *root,const TBData *d){
     t->dyn=(uint8_t)c.k;
     tb_side_page(t,&c,&pg,d,&x,false);
   }
-  if(!c.ok)trace(162,5);
+  if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(162,5);}
 }
 /* Hide every child of the stock root except ours (v1). add_flag(HIDDEN) invalidates the object's area every time, so objects
  * that are already hidden are skipped. */
@@ -418,7 +418,8 @@ static void update_data(void *bv,TBTail *t,TBData *d){
   TBPage pg;
   TBCtx x;
   uint32_t todo_was=t->data?t->data->todoN:0u,sched_was=t->data?t->data->schedN:0u;
-  if(t->page!=0&&strip&&tb_strip_side(strip,t->page,&pg)&&page_has_data(&pg)&&(todo_was!=d->todoN||sched_was!=d->schedN)){
+  bool counts=t->page!=0&&strip&&tb_strip_side(strip,t->page,&pg)&&page_has_data(&pg)&&(todo_was!=d->todoN||sched_was!=d->schedN);
+  if(counts||t->dyn==TB_DYN_PARTIAL){   /* a count changed, or a partial page that cannot be walked by index: rebuild */
     build(bv,d,NULL);
     return;
   }
@@ -428,11 +429,11 @@ static void update_data(void *bv,TBTail *t,TBData *d){
   context(t,&x);
   if(t->page==0){
     uint32_t s=tb_main_lines(NULL,d,&x);
-    if(s!=t->lines){TBCur c={t->root,t->dyn,true,true};t->lines=tb_main_lines(&c,d,&x);if(!c.ok)trace(164,1);}
+    if(s!=t->lines){TBCur c={t->root,t->dyn,true,true};t->lines=tb_main_lines(&c,d,&x);if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(164,1);}}
   }else if(strip&&tb_strip_side(strip,t->page,&pg)&&page_has_data(&pg)){
     TBCur c={t->root,t->dyn,true,true};
     tb_side_page(t,&c,&pg,d,&x,true);
-    if(!c.ok)trace(164,2);
+    if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(164,2);}
   }
   cover(bv);
 }
@@ -466,7 +467,12 @@ static void tick(void *timer){
       if(new_day)tb_main_date(t,&x);
       /* The next event and the tomorrow rule depend on now: recheck them from the copy (never the snapshot). */
       uint32_t s=tb_main_lines(NULL,d,&x);
-      if(s!=t->lines){TBCur c={t->root,t->dyn,true,true};t->lines=tb_main_lines(&c,d,&x);}
+      if(s!=t->lines){
+        if(t->dyn==TB_DYN_PARTIAL){rebuild_kept(bv,t,timer);return;}   /* never walk a partial page by index */
+        TBCur c={t->root,t->dyn,true,true};
+        t->lines=tb_main_lines(&c,d,&x);
+        if(!c.ok)t->dyn=TB_DYN_PARTIAL;
+      }
     }
   }
   if(t->page==0&&t->batt_text){

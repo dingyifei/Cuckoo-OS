@@ -118,9 +118,12 @@ void tio_lv_obj_add_flag(void *o, uint32_t f) { ((Obj *)o)->flags |= f; ((Obj *)
 bool native_has_flag(void *o, uint32_t f) { return (((Obj *)o)->flags & f) == f; }
 void tio_lv_obj_set_size(void *a, int b, int c) { Obj *o = a; if (o->w != b || o->h != c) o->sets++; o->w = b; o->h = c; }
 void native_align(void *a, int b, int c, int d) { Obj *o = a; CHECK(b == 1); if (o->x != c || o->y != d) o->sets++; o->x = c; o->y = d; }
-void native_label_text(void *o, const char *s) { snprintf(((Obj *)o)->text, sizeof ((Obj *)o)->text, "%s", s); ((Obj *)o)->sets++; }
+/* Label calls on an object that is not a label write label fields past a plain lv_obj on the target: a failure here. */
+static int wrong_kind;
+static void need_label(Obj *o, const char *what) { if (o->kind != K_LABEL) { printf("FAIL: %s on a non-label object\n", what); fails++; wrong_kind++; } }
+void native_label_text(void *o, const char *s) { need_label(o, "label text"); snprintf(((Obj *)o)->text, sizeof ((Obj *)o)->text, "%s", s); ((Obj *)o)->sets++; }
 void menu_text_font(void *a, void *b, uint32_t c) { (void)c; ((Obj *)a)->font = b; }
-void native_text_color(void *a, uint32_t b, uint32_t c) { (void)c; Obj *o = a; if (o->color != b) o->sets++; o->color = b; }
+void native_text_color(void *a, uint32_t b, uint32_t c) { (void)c; Obj *o = a; need_label(o, "text colour"); if (o->color != b) o->sets++; o->color = b; }
 void dc_text_mode(void *a, int b) { (void)a; CHECK(b == 4); }
 void dc_remove_style(void *a) { (void)a; }
 void tio_lv_obj_set_style_bg_color(void *a, uint32_t b, uint32_t c) { (void)c; ((Obj *)a)->bg = b; }
@@ -725,6 +728,45 @@ int main(int argc, char **argv) {
   CHECK(t->clock && ((Obj *)t->clock)->font == t->font && t->font_used);
   tick_ms += 1000;
   CHECK(m8_hook_board_event(bv, &e) && t->page == -1 && live_fonts == 0 && t->font == NULL);
+  /* A partial page (review 1, finding 1): with the stock 24 px font missing, a build makes the boxes and the clock but no
+   * text label, so root's children no longer follow the walk order. An apply or a minute tick on such a page must never
+   * walk it by index (that would put label text into a box); it is rebuilt instead. On Main and on Right 1. */
+  {
+    static const char *const td_a[2] = {"Alpha", "Beta"}, *const td_b[2] = {"Gamma", "Delta"};
+    sample_data(false, false);
+    make_todos(1000, 4000, td_a, 2);
+    fail_font24 = 1;
+    tick_ms += 1000;
+    e = key_event(vm, TB_KEY_NEXT); CHECK(m8_hook_board_event(bv, &e) && t->page == 0 && !find_text(view(), "Alpha"));
+    fail_font24 = 0;
+    make_todos(1000, 4000, td_b, 2);
+    int wrong = wrong_kind;
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && wrong_kind == wrong);
+    CHECK(label_at("Gamma", 60, 62, TIO_LENS_HIGH) && find_text(view(), "Fri 4 Dec"));     /* rebuilt whole */
+    /* The minute tick on a partial Main whose lines change (the next event ends). */
+    make_todos(1000, 4000, td_a, 2);
+    fail_font24 = 1;
+    m8_hook_board_show(bv);
+    CHECK(t->page == 0 && !find_text(view(), "Alpha"));
+    fail_font24 = 0;
+    now_value = local(2026, 12, 4, 15, 31);
+    run_timer(t->timer);
+    CHECK(wrong_kind == wrong && label_at("Dentist", 112, 100, TIO_LENS_HIGH) && label_at("Alpha", 60, 62, TIO_LENS_HIGH));
+    now_value = local(2026, 12, 4, 13, 47) + 5;
+    run_timer(t->timer);
+    /* Right 1: a partial page and an apply with the same counts. */
+    fail_font24 = 1;
+    tick_ms += 1000;
+    e = key_event(vm, TB_KEY_NEXT); CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && !find_text(view(), "To-do 2"));
+    fail_font24 = 0;
+    make_todos(1000, 4000, td_b, 2);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && wrong_kind == wrong);
+    CHECK(label_at("To-do 2", 40, 60, TIO_LENS_MID) && label_at("Gamma", 56, 100, TIO_LENS_HIGH));
+    tick_ms += 1000;
+    e = key_event(vm, TB_KEY_PREV); CHECK(m8_hook_board_event(bv, &e) && t->page == 0);
+    tick_ms += 1000;
+    CHECK(m8_hook_board_event(bv, &e) && t->page == -1 && live_fonts == 0);
+  }
   /* The heap out: empty lists, nothing kept. The 6x font missing: the stock 48 px clock at (219, 170), full. */
   fail_heap = 1;
   tick_ms += 1000;

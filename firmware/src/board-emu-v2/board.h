@@ -109,7 +109,7 @@ typedef struct {
   int8_t level;                 /* the battery level shown, -1 unknown */
   uint8_t charging;             /* the charging state shown */
   uint8_t lang;                 /* the language shown: TLG_EN or TLG_ZH */
-  uint8_t dyn;                  /* index of root's first child that a data update changes in place */
+  uint8_t dyn;                  /* index of root's first child that a data update changes in place; TB_DYN_PARTIAL: never */
   uint8_t screen;               /* the screen state the last tick saw: 1 on, 0 off */
   uint8_t fallback_clock;       /* 1 while Main shows the stock 48 px clock (the 6x font could not be made, or TB_PIXEL_CLOCK 0) */
   uint8_t font_used;            /* 1 while the clock label is set to font */
@@ -122,6 +122,9 @@ typedef struct {
 _Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==TB_TAIL_BYTES&&TB_TAIL_END==TB_ALLOC_BYTES,
                "32-bit target: 64-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x300");
 #endif
+/* tail dyn of a partial view: a build that could not make every object (a failed label, the stock 24 px font missing) leaves
+ * root's children out of the walk order, so the page is never updated in place by index; it is rebuilt instead. */
+#define TB_DYN_PARTIAL 0xffu
 #define TB_TAIL_MAGIC 0x54494f42u  /* "TIOB" */
 #define TB_TAIL_FILL  0x5a17b0a7u  /* pre-fill written by port_allocate_board; never a canary the check accepts */
 _Static_assert(TB_STOCK_BOARD_BYTES%4u==0u,"the fill and its check walk 32-bit words from the end of the stock object");
