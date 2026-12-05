@@ -341,6 +341,19 @@ static void launch_table(void)
   b.type = TB_BLK_SHORTCUT; b.arg = TB_APP_LIST; CHECK(tb_block_app(&b) == TB_APP_LIST);
 }
 
+/* Review fix 1: back to the board only for a hold that closed the page. */
+static void hold_closed(void)
+{
+  for (unsigned b = 0; b < 4; b++) {
+    bool before = b & 1, after = b & 2;
+    CHECK(tb_hold_closed(TB_HOLD_CAMERA, before, after) == (before && !after));   /* camera: wake or countdown cancel keep it */
+    CHECK(tb_hold_closed(TB_HOLD_APPS, before, after) == (before && !after));     /* My apps: a sub-page going back keeps it */
+    CHECK(tb_hold_closed(TB_HOLD_FOCUS, before, after) && tb_hold_closed(TB_HOLD_MUSIC, before, after) &&
+          tb_hold_closed(TB_HOLD_NAV, before, after));                            /* these always close on a hold */
+    CHECK(!tb_hold_closed(TB_HOLD_NONE, before, after) && !tb_hold_closed(99, before, after));
+  }
+}
+
 static void probe(void)
 {
   /* Opened (the launcher is no longer on top) at any time; still on top before 1.5 s: wait; at 1.5 s in board state: refused;
@@ -364,6 +377,7 @@ int main(void)
   levels();
   launch_table();
   probe();
+  hold_closed();
   printf(fails ? "FAILED %d of %d checks\n" : "board_v2_select_test: all %2$d checks passed\n", fails, checks);
   return fails != 0;
 }

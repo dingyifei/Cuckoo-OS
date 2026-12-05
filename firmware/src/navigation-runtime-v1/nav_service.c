@@ -213,12 +213,24 @@ void tn_message_dispatch(const TIONativeMessage *m){
 }
 void m8_hook_vm_event(void *event){
 #if TIO_MUSIC_RUNTIME
- if(tc_native_event(event)||tap_service_event(event)||tf_handle_event(event)||tm_handle_event(event)){
 #if TIO_EMU_ONLY
-  tb_page_hold(event);   /* EMU-ONLY board, stage 2: a hold that closed a page the board opened returns to the board */
-#endif
-  return;
+ {
+  /* EMU-ONLY board, stage 2: the same handler chain, noting which handler consumed the key and, for the camera and My apps,
+   * whether their page was up (and not closing) before and after it; tb_page_hold returns to the board only for a hold
+   * that closed a page the board opened (tb_hold_closed). */
+  void *menu=ptr(manager(),TIO_STOCK_MANAGER_MENU);
+  bool cam=tc_native_visible(menu),apps=tap_service_page_open(menu);
+  unsigned by=tc_native_event(event)?TB_HOLD_CAMERA:tap_service_event(event)?TB_HOLD_APPS:tf_handle_event(event)?TB_HOLD_FOCUS:
+              tm_handle_event(event)?TB_HOLD_MUSIC:TB_HOLD_NONE;
+  if(by!=TB_HOLD_NONE){
+   bool after=by==TB_HOLD_CAMERA?tc_native_visible(menu):by==TB_HOLD_APPS?tap_service_page_open(menu):false;
+   tb_page_hold(event,tb_hold_closed(by,by==TB_HOLD_CAMERA?cam:apps,after));
+   return;
+  }
  }
+#else
+ if(tc_native_event(event)||tap_service_event(event)||tf_handle_event(event)||tm_handle_event(event))return;
+#endif
 #endif
 #if TIO_EMU_ONLY
  /* EMU-ONLY board (board-emu-v2): after the module pages, which keep their keys; it takes the board's keys here only when
@@ -231,7 +243,7 @@ void m8_hook_vm_event(void *event){
   unsigned key=native_event_key(event);
   if(key==TIO_STOCK_KEY_BACK){close_page(c);nav_stop_event(event);
 #if TIO_EMU_ONLY
-   tb_page_hold(event);   /* EMU-ONLY board, stage 2: as for the module pages above */
+   tb_page_hold(event,tb_hold_closed(TB_HOLD_NAV,true,false));   /* EMU-ONLY board, stage 2: close_page always closes it */
 #endif
    return;}
   if(key==TIO_STOCK_KEY_CONFIRM){TNUI u=api(c);if(c->runtime.active)(void)tn_button_wake(&c->runtime,&u,stream_tick());
@@ -247,7 +259,7 @@ void m8_hook_vm_event(void *event){
 bool tn_board_open(void *vm,unsigned which){
  if(!vm)return false;
  void *app=ptr(vm,TIO_STOCK_MANAGER_MENU);
- if(!app)app=nav_ensure_menu(vm);
+ if(!app&&safe_home())app=nav_ensure_menu(vm);   /* as the phone path does: the menu is made only at home */
  TNNavSlot *s=slot_of(app);
  if(!s)return false;
  switch(which){

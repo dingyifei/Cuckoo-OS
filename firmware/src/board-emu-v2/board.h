@@ -5,8 +5,8 @@
  * Stage 2 adds the click and the 1 s hold, selection on side pages (tb_select.h), opening apps from a tile, the
  * back-to-board step for TurboIO pages and a six-page compiled-in strip. It keeps BOARD2's five
  * stock 1.0.6.11 patch sites, its tail behind the stock BoardView, its cover step and its readers of the stock dashboard
- * snapshot (src/board-emu-v1, the reference), and replaces BOARD2's three fixed pages with a strip of three pages (Left 1,
- * Main, Right 1) drawn from a version 2 record (tb_strip.h) on a grid engine (tb_layout.h). board.c refuses to compile
+ * snapshot (src/board-emu-v1, the reference), and replaces BOARD2's three fixed pages with a strip of pages (stage 1: Left 1,
+ * Main, Right 1; stage 2: Left 2 to Right 3) drawn from a version 2 record (tb_strip.h) on a grid engine (tb_layout.h). board.c refuses to compile
  * unless build.py says the tree is emuOnly (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME> label of RELEASE).
  *
  * Stock BoardView layout on 1.0.6.11. These stay board-local on purpose, as in v1: src/stock_layout.h admits only values
@@ -126,7 +126,7 @@ typedef struct {
   uint32_t lines;               /* Main's two lines as shown (a signature), so a minute that changes nothing redraws nothing */
   uint32_t minute;              /* the local minute shown (minutes since 1970); its day is minute / 1440 */
   uint32_t step_ms;             /* stream_tick() of the last page step: the next one waits TIO_WHEEL_LOCK_PAGE_MS */
-  int8_t page;                  /* the page shown: -1 Left 1, 0 Main, 1 Right 1 */
+  int8_t page;                  /* the page shown: -2 Left 2 .. 0 Main .. 3 Right 3 (the strip's own counts) */
   int8_t level;                 /* the battery level shown, -1 unknown */
   uint8_t charging;             /* the charging state shown */
   uint8_t lang;                 /* the language shown: TLG_EN or TLG_ZH */
@@ -138,7 +138,8 @@ typedef struct {
   uint8_t sel_level;            /* TB_LV_PAGE, TB_LV_GROUP, TB_LV_ITEM */
   uint8_t sel_group;            /* the selected group on this page */
   uint8_t sel_item;             /* the item inside it */
-  uint8_t from_board;           /* a TurboIO page was opened from the board and has not closed yet */
+  uint8_t from_board;           /* TB_FROM_BOARD_OPEN: a TurboIO page opened from the board has not closed yet;
+                                   TB_FROM_BOARD_REFUSED: a refused open left board state, "Did not open" waits for the show */
   uint32_t sel_ms;              /* stream_tick() of the last key in a selection (for the highlight drop) */
   uint32_t msg_ms;              /* start of the "Did not open" message; 0 = none */
   uint32_t launch_ms;           /* start of a stock launch being watched; 0 = none */
@@ -158,6 +159,7 @@ _Static_assert(offsetof(TBTail,sel_level)==64u&&offsetof(TBTail,sel_ms)==68u&&of
 /* tail dyn of a partial view: a build that could not make every object (a failed label, the stock 24 px font missing) leaves
  * root's children out of the walk order, so the page is never updated in place by index; it is rebuilt instead. */
 #define TB_DYN_PARTIAL 0xffu
+enum { TB_FROM_BOARD_NONE, TB_FROM_BOARD_OPEN, TB_FROM_BOARD_REFUSED };
 #define TB_TAIL_MAGIC 0x54494f42u  /* "TIOB" */
 #define TB_TAIL_FILL  0x5a17b0a7u  /* pre-fill written by port_allocate_board; never a canary the check accepts */
 _Static_assert(TB_STOCK_BOARD_BYTES%4u==0u,"the fill and its check walk 32-bit words from the end of the stock object");
@@ -199,9 +201,10 @@ bool tb_vm_event(void *event);
 /* Stage 2: replaces the stock view manager's setState call in its key handler (build-inputs.json edit 'vm setState call for
  * click'). Stock reaches it with state 1 for a click in board state and state 0 for a hold in the app list. */
 void m8_hook_vm_set_state(void *vm,unsigned state);
-/* Stage 2: nav_service.c calls this after a TurboIO page handler (or its navigation branch) consumed a key event. For a 1 s
- * hold on a page the board opened, it returns the launcher to the board (stock's own app-list hold step). */
-void tb_page_hold(void *event);
+/* Stage 2: nav_service.c calls this after a TurboIO page handler (or its navigation branch) consumed a key event; closed:
+ * that page went away (tb_hold_closed). For a 1 s hold that closed a page the board opened, it returns the launcher to the
+ * board (stock's own app-list hold step). */
+void tb_page_hold(void *event,bool closed);
 /* Stage 2, provided by navigation-runtime-v1/nav_service.c: open the TurboIO page of a board app id (TB_APP_FOCUS,
  * TB_APP_NAVIGATE, TB_APP_MUSIC, TB_APP_CAMERA, TB_APP_MYAPPS) through its own open function, making the menu object first
  * when the view manager has none. False when the page cannot open. */

@@ -6,10 +6,10 @@
  * our one 540x220 child shown, so the stock board keeps running underneath), the TIO_EMU_ONLY guard and the notice string,
  * and the readers of the stock DashboardManager snapshot. Replaced: v1's three fixed pages and its 100 ms tick.
  *
- * Stage 1 draws a strip of three pages from the compiled-in version 2 record (tb_strip.h): Left 1 (2x4 tools), Main (the
- * automatic page: date, battery chip, top to-do, next event, the 6x pixel clock) and Right 1 (1x2 to-do and schedule lists).
- * The wheel steps the pages, one step per page, no wrap, 200 ms lock after a step (section 7); every other key, the click
- * included, stays stock's. The tick runs once a second and redraws only what changed: the clock or time label once a minute,
+ * Stage 1 drew a strip of three pages from the compiled-in version 2 record (tb_strip.h): Left 1 (2x4 tools), Main (the
+ * automatic page: date, battery chip, top to-do, next event, the 6x pixel clock) and Right 1 (1x2 to-do and schedule lists);
+ * stage 2's strip has six (Left 2 to Right 3). The wheel steps the pages, one step per page, no wrap, 200 ms lock after a
+ * step (section 7). The tick runs once a second and redraws only what changed: the clock or time label once a minute,
  * the battery chip on a change of level or charging, the date on a change of day (section 4). Data (section 8) is read from
  * the stock snapshot only in applyDashboardUpdate and at a build, into a heap copy (TBData) that the root owns; the tick
  * never walks the snapshot. The date and the event times come from stock gmtime_r on full 64-bit values; the language from
@@ -453,6 +453,7 @@ static void root_deleted(void *e){
 }
 static void tick(void *timer);
 static void probe_tick(void *timer);
+static void probe_cancel(TBTail *t,unsigned why);
 /* A kept probe that cannot be handed to a new root dies with its watch and message. */
 static void drop_kept(TBTail *t,TBData *d,void *keep,void *keep_probe){
   if(d)stream_free(d);
@@ -553,7 +554,7 @@ static void tick(void *timer){
    * selection is cleared either way (section 5: screen off -> Main, PAGE). */
   uint8_t on=focus_screen_on()?1:0,was=t->screen;
   t->screen=on;
-  if((!on&&(t->page!=0||t->sel_level))||(on&&!was)){t->page=0;sel_clear(t);rebuild_kept(bv,t);return;}
+  if((!on&&(t->page!=0||t->sel_level||t->probe))||(on&&!was)){t->page=0;sel_clear(t);probe_cancel(t,4);rebuild_kept(bv,t);return;}
 #endif
   if(board_lang()!=t->lang){sel_clear(t);rebuild_kept(bv,t);return;}
   /* Stage 2: the highlight drops after select_ms without a key (checked here, so 5 to 6 s); the page stays. A message whose
@@ -567,7 +568,7 @@ static void tick(void *timer){
       sel_store(t,&s);redo=true;TLOG("[TurboBoard] sel drop page=%d",t->page);
     }
     if(t->msg_ms&&!t->probe&&(uint32_t)(ms-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redo=true;}
-    if(!t->probe)t->launch_ms=0;
+    if(!t->probe&&t->from_board!=TB_FROM_BOARD_REFUSED)t->launch_ms=0;   /* a refusal waiting for the show keeps its time */
     if(redo){rebuild_kept(bv,t);return;}
   }
   int64_t now=local_now();
@@ -633,13 +634,17 @@ static bool launcher_on_top(void){
   for(unsigned i=0;i<sizeof launcher;i++)if(top[i]!=launcher[i])return false;
   return true;
 }
-/* Stops a watched launch and the message (a show, a page step): the probe timer is deleted outside its own callback. */
+/* Stops a watched launch and the message (1 a show, 2 a page step, 3 a key ended the message, 4 screen off / wake): the
+ * probe timer is deleted outside its own callback. */
 static void probe_cancel(TBTail *t,unsigned why){
   if(t->probe){stream_timer_delete(t->probe);t->probe=NULL;TLOG("[TurboBoard] probe stop=%u",why);}
   t->launch_ms=t->msg_ms=0;
 }
 static void probe_start(void *bv,TBTail *t){
   if(t->probe)return;
+  /* Review fix 2: the probe lives with our root (root_deleted deletes it). If the open just tore the root down, no timer
+   * is made: nothing would own it. A message then waits for nothing and is cleared at the next show or tick. */
+  if(!t->root||!alive(bv)){t->launch_ms=0;TLOG("[TurboBoard] probe none=no_root");return;}
   t->probe=stream_timer_create(probe_tick,TB_PROBE_MS,bv);
   if(!t->probe){t->launch_ms=0;trace(166,1);}   /* no watch; a message is then cleared by the tick */
 }
@@ -683,9 +688,18 @@ __attribute__((noinline)) static void launch(void *bv,TBTail *t,void *vm,unsigne
     TLOG("[TurboBoard] launch kind=%u app=%u result=%d",kind,app,r);
   }else if(kind==TB_OPEN_TURBO){
     bool ok=vm&&tn_board_open(vm,app);
-    TLOG("[TurboBoard] launch kind=%u app=%u result=%u",kind,app,ok?1u:0u);
-    if(ok)t->from_board=1;
-    else show_refusal(bv,t);
+    bool left=vm&&word(vm,TIO_STOCK_MANAGER_STATE)!=TB_STOCK_STATE_BOARD;
+    TLOG("[TurboBoard] launch kind=%u app=%u result=%u left_board=%u",kind,app,ok?1u:0u,left?1u:0u);
+    if(ok){t->from_board=TB_FROM_BOARD_OPEN;return;}
+    if(!left){show_refusal(bv,t);return;}
+    /* Review fix 3: the open function switched to the app-list state and then refused. Stock's own return step first
+     * (1 in the return word, state 0); the show that follows draws "Did not open" (from_board = REFUSED, launch_ms = the
+     * refusal time: shown only if the show comes within the message's 2 s, else dropped and logged). Nothing is drawn
+     * here: the board may not be back until that show. */
+    t->from_board=TB_FROM_BOARD_REFUSED;
+    t->launch_ms=stamp();
+    *(volatile uint32_t *)((uint8_t *)vm+TIO_STOCK_MANAGER_RETURN_HOME)=1u;
+    nav_set_state(vm,TB_STOCK_STATE_BOARD);
   }else if(kind==TB_OPEN_LIST&&vm){
     TLOG("[TurboBoard] launch kind=%u app=%u result=1",kind,app);
     nav_set_state(vm,TB_STOCK_MANAGER_STATE_LIST);
@@ -739,6 +753,9 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
   if(redraw)rebuild_kept(bv,t);
   if(d.act==TB_DO_OPEN&&d.block<pg.n){
     TBBlock b=tb_block(&pg,d.block);
+    /* Review fix 4: while a stock launch is watched, a click on a tile is consumed and opens nothing (Recorder and Captions
+     * start work on open; a second open must not land on the first). */
+    if(t->launch_ms){TLOG("[TurboBoard] launch busy app=%u ms=%u",tb_block_app(&b),(unsigned)(now-t->launch_ms));return true;}
     *open=tb_block_app(&b);
   }
   return true;   /* TB_DO_NOTHING or TB_DO_OPEN */
@@ -790,13 +807,23 @@ void m8_hook_board_show(void *bv){
   stock_board_show(bv);
   TBTail *t=tb_tail(bv);
   void *parent=stock_root(bv);
-  if(!t||!alive(bv))return;
+  if(!t)return;
+  /* from_board is cleared in every case, a dead stock root too. A refusal waiting for this show (review fix 3) is drawn
+   * if the show comes within the message's 2 s of it. */
+  uint8_t from=t->from_board;
+  uint32_t refused=t->launch_ms;
+  if(from)TLOG("[TurboBoard] show from_board=%u cleared",from);
+  t->from_board=TB_FROM_BOARD_NONE;
+  if(!alive(bv))return;
   if(t->parent!=parent)t->page=0;
-  if(t->from_board)TLOG("[TurboBoard] show from_board cleared");
-  t->from_board=0;
   sel_clear(t);
   probe_cancel(t,1);
   build(bv,data_load(),NULL,NULL);
+  if(from==TB_FROM_BOARD_REFUSED){
+    uint32_t ms=stream_tick()-refused;
+    if(refused&&ms<TB_MSG_MS&&t->root)show_refusal(bv,t);
+    else TLOG("[TurboBoard] refusal dropped ms=%u",(unsigned)ms);
+  }
 }
 /* The BoardView key handler, after stock's Do Not Disturb overlay, wake and screen gates. Nonzero: the caller stops the event. */
 bool m8_hook_board_event(void *bv,void *event){
@@ -833,24 +860,33 @@ void m8_hook_vm_set_state(void *vm,unsigned state){
     if(used)return;
   }else TLOG("[TurboBoard] vm_set_state state=%u view=- used=0",state);
 #endif
+  /* Review nit: the app-list hold (state 0) passing here means no TurboIO page took the hold, so a flag left by a page that
+   * closed for another reason ends now; a page opened later from the app list then closes into the list as stock does. */
+  if(state==TB_STOCK_STATE_BOARD&&vm){
+    TBTail *t=tb_tail(ptr(vm,TB_STOCK_MANAGER_BOARD));
+    if(t&&t->from_board){TLOG("[TurboBoard] vm_set_state from_board=%u cleared",t->from_board);t->from_board=TB_FROM_BOARD_NONE;}
+  }
   nav_set_state(vm,state);
 }
 /* Stage 2, back to the board (section 7): after a TurboIO page handler, or the navigation page's own branch, consumed a 1 s
  * hold while the app list state holds and the board opened that page: clear the flag, store 1 in the view manager's return
  * word and set state 0, as stock does for a hold in the app list. The board's show hook then rebuilds the board on its page. */
-void tb_page_hold(void *event){
+void tb_page_hold(void *event,bool closed){
 #if TB_BACK_TO_BOARD
   if(!event||native_event_code(event)!=TIO_STOCK_EVENT_KEY||native_event_key(event)!=TB_KEY_HOLD)return;
   void *vm=stream_event_user(event);
   if(!vm||word(vm,TIO_STOCK_MANAGER_STATE)!=TB_STOCK_MANAGER_STATE_LIST)return;
   TBTail *t=tb_tail(ptr(vm,TB_STOCK_MANAGER_BOARD));
-  if(!t||!t->from_board)return;
+  if(!t||t->from_board!=TB_FROM_BOARD_OPEN)return;
+  /* Review fix 1: a hold the page used without closing (the camera waking the screen or cancelling its countdown, a My
+   * apps sub-page going back) keeps the page and the flag. */
+  if(!closed){TLOG("[TurboBoard] back_to_board kept=page_open");return;}
   t->from_board=0;
   *(volatile uint32_t *)((uint8_t *)vm+TIO_STOCK_MANAGER_RETURN_HOME)=1u;
   TLOG("[TurboBoard] back_to_board");
   nav_set_state(vm,TB_STOCK_STATE_BOARD);
 #else
-  (void)event;
+  (void)event;(void)closed;
 #endif
 }
 #if TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN

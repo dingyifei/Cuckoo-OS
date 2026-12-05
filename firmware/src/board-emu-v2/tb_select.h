@@ -230,6 +230,17 @@ static inline unsigned tb_open_kind(unsigned app)
     default: return TB_OPEN_NONE;
   }
 }
+/* Back to the board (section 7, review fix 1): which TurboIO page handler consumed a 1 s hold, and whether that page closed.
+ * Focus, Music and the navigation page close on every hold they consume. The camera does not when the screen was off (it
+ * only wakes it) or during a countdown (it cancels it); My apps does not on a sub-page (back one page). For those two the
+ * nav service reads the page's "up and not closing" state before and after the handler: closed = up before, not after. */
+enum { TB_HOLD_NONE, TB_HOLD_CAMERA, TB_HOLD_APPS, TB_HOLD_FOCUS, TB_HOLD_MUSIC, TB_HOLD_NAV };
+static inline bool tb_hold_closed(unsigned by, bool open_before, bool open_after)
+{
+  if (by == TB_HOLD_CAMERA || by == TB_HOLD_APPS) return open_before && !open_after;
+  return by == TB_HOLD_FOCUS || by == TB_HOLD_MUSIC || by == TB_HOLD_NAV;
+}
+
 /* The probe of a stock launch (section 7): every 250 ms while watched; after 1.5 s with the launcher still on top and the
  * view manager still in board state, "Did not open". The message stays 2 s. */
 #define TB_PROBE_MS 250u

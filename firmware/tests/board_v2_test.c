@@ -242,18 +242,25 @@ static int set_state_calls, report_calls, open_calls, board_open_calls;
 static unsigned last_state, last_board_open;
 static void *last_state_vm;
 static const char *last_open, *top_app = "com.rayneo.liteos.launcher";
-static bool board_open_result = true;
+static bool board_open_result = true, refuse_after_leaving, open_kills_root;
+static void *show_in_set_state;   /* a board whose show stock runs inside setState(0) */
 void nav_set_state(void *vm, unsigned st) {
   set_state_calls++; last_state = st; last_state_vm = vm;
   memcpy((uint8_t *)vm + TIO_STOCK_MANAGER_STATE, &(uint32_t){st}, 4);   /* stock's setState changes the state word */
+  if (st == 0 && show_in_set_state) m8_hook_board_show(show_in_set_state);
 }
 const char *nav_top_app(void) { return top_app; }
 void native_report_activity(void) { report_calls++; }
-int stock_app_open(const char *name) { open_calls++; last_open = name; return name && *name ? 1 : 0; }
+static Obj *root;
+int stock_app_open(const char *name) {
+  open_calls++; last_open = name;
+  if (open_kills_root && root) { for (uint16_t i = root->n; i > 0; i--) if (root->kids[i - 1]->on_delete) del_obj(root->kids[i - 1]); }   /* stock unloads our view */
+  return name && *name ? 1 : 0;
+}
 bool tn_board_open(void *vm, unsigned app) {
   board_open_calls++; last_board_open = app;
-  if (board_open_result) memcpy((uint8_t *)vm + TIO_STOCK_MANAGER_STATE, &(uint32_t){1}, 4);   /* the page's own setState */
-  return board_open_result;
+  if (board_open_result || refuse_after_leaving) memcpy((uint8_t *)vm + TIO_STOCK_MANAGER_STATE, &(uint32_t){1}, 4);   /* the page's own setState */
+  return board_open_result && !refuse_after_leaving;
 }
 static int live_fonts, fonts_made;
 const TFTFont *tft_clock_font_new(void) {
@@ -479,7 +486,6 @@ static void readers(void) {
 }
 
 static TBTail *t;
-static Obj *root;
 static Obj *view(void) { return t->root; }
 static Obj *kid(unsigned i) { return i < view()->n ? view()->kids[i] : NULL; }
 static bool label_at(const char *s, int x, int y, uint32_t color) {
@@ -718,17 +724,20 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
     FakeEvent ce = key_event(vm, TB_KEY_CLICK), he = key_event(vm, TB_KEY_HOLD);
     uint32_t zero = 0; memcpy(vm + TIO_STOCK_MANAGER_RETURN_HOME, &zero, 4);
     sc = set_state_calls;
-    tb_page_hold(&ce); CHECK(set_state_calls == sc && t->from_board);   /* a click: nothing */
-    he.code = TIO_STOCK_EVENT_KEY + 1; tb_page_hold(&he); CHECK(set_state_calls == sc && t->from_board);
+    tb_page_hold(&ce, true); CHECK(set_state_calls == sc && t->from_board);   /* a click: nothing */
+    he.code = TIO_STOCK_EVENT_KEY + 1; tb_page_hold(&he, true); CHECK(set_state_calls == sc && t->from_board);
     he.code = TIO_STOCK_EVENT_KEY;
-    vm_state(0); tb_page_hold(&he); CHECK(set_state_calls == sc && t->from_board);   /* not in the app list */
+    vm_state(0); tb_page_hold(&he, true); CHECK(set_state_calls == sc && t->from_board);   /* not in the app list */
     vm_state(1);
-    tb_page_hold(NULL); CHECK(set_state_calls == sc);
-    tb_page_hold(&he);
+    tb_page_hold(NULL, true); CHECK(set_state_calls == sc);
+    /* Review fix 1: a hold the page used without closing it (camera wake or countdown cancel, a My apps sub-page) keeps
+     * the page, the state, the return word and the flag. */
+    tb_page_hold(&he, false); CHECK(set_state_calls == sc && t->from_board == TB_FROM_BOARD_OPEN && vm_word(TIO_STOCK_MANAGER_RETURN_HOME) == 0);
+    tb_page_hold(&he, true);
 #if TB_BACK_TO_BOARD
     CHECK(set_state_calls == sc + 1 && last_state == 0 && !t->from_board && vm_word(TIO_STOCK_MANAGER_RETURN_HOME) == 1);
     sc = set_state_calls;
-    vm_state(1); tb_page_hold(&he); CHECK(set_state_calls == sc);   /* the flag is cleared: once only */
+    vm_state(1); tb_page_hold(&he, true); CHECK(set_state_calls == sc);   /* the flag is cleared: once only */
 #else
     CHECK(set_state_calls == sc && t->from_board);
     t->from_board = 0;
@@ -736,9 +745,73 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
     vm_state(0);
     /* The flag is cleared by a show. */
     t->from_board = 1; m8_hook_board_show(bv); CHECK(!t->from_board && t->page == -1);
-    vm_state(1); sc = set_state_calls; tb_page_hold(&he); CHECK(set_state_calls == sc);
+    vm_state(1); sc = set_state_calls; tb_page_hold(&he, true); CHECK(set_state_calls == sc);
     vm_state(0);
+    /* Review nit: the stock app-list hold (state 0 through our setState hook) clears a stale flag, so a page opened later
+     * from the app list closes into the list. */
+    t->from_board = TB_FROM_BOARD_OPEN; vm_state(1); sc = set_state_calls;
+    m8_hook_vm_set_state(vm, 0);
+    CHECK(set_state_calls == sc + 1 && last_state == 0 && !t->from_board);
+    vm_state(1); tb_page_hold(&he, true); CHECK(set_state_calls == sc + 1);
+    vm_state(0);
+    /* Review nit: a show with a dead stock root clears the flag too. */
+    t->from_board = TB_FROM_BOARD_OPEN;
+    set_board_byte(bv, TB_STOCK_BOARD_DEAD, 1); m8_hook_board_show(bv); set_board_byte(bv, TB_STOCK_BOARD_DEAD, 0);
+    CHECK(!t->from_board);
+    m8_hook_board_show(bv);
+    CHECK(t->root && live_timers == 1);
   }
+  /* Review fix 3: an open that left board state and then refused. Stock's return step first (1 in the return word, state 0);
+   * "Did not open" is drawn by the show that follows: at once when the show runs inside setState, at the later show when it
+   * comes within 2 s, dropped (logged) when it comes later. */
+  go_page(bv, -1);
+  CHECK(click() && click() && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 1);   /* Focus */
+  {
+    uint32_t zero = 0;
+    for (int mode = 0; mode < 3; mode++) {
+      memcpy(vm + TIO_STOCK_MANAGER_RETURN_HOME, &zero, 4);
+      refuse_after_leaving = true; show_in_set_state = mode == 0 ? bv : NULL;
+      sc = set_state_calls;
+      (void)click();   /* one setState call, the board's return step (0); the click was not forwarded */
+      CHECK(set_state_calls == sc + 1 && vm_word(TIO_STOCK_MANAGER_STATE) == 0 && vm_word(TIO_STOCK_MANAGER_RETURN_HOME) == 1 && last_state == 0);
+      refuse_after_leaving = false; show_in_set_state = NULL;
+      if (mode == 0) {
+        CHECK(!t->from_board && t->msg_ms && t->probe && label_at("Did not open", 40, 18, TIO_LENS_HIGH) && t->sel_level == 0);
+      } else {
+        CHECK(t->from_board == TB_FROM_BOARD_REFUSED && !t->msg_ms && !label_obj("Did not open"));
+        tick_ms += mode == 1 ? 500 : 2500;
+        run_timer(t->timer);   /* a tick before the show keeps the refusal's time */
+        CHECK(t->from_board == TB_FROM_BOARD_REFUSED && t->launch_ms);
+        m8_hook_board_show(bv);
+        CHECK(!t->from_board && (mode == 1) == (t->msg_ms != 0) && (mode == 1) == (label_obj("Did not open") != NULL));
+      }
+      tick_ms += 2000; if (t->probe) run_timer(t->probe);
+      CHECK(!t->probe && !t->msg_ms && live_timers == 1);
+      CHECK(click() && click() && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 1);
+    }
+    m8_hook_board_show(bv);
+  }
+  /* Review fix 4: while a stock launch is watched, a click on a tile is consumed and opens nothing. */
+  CHECK(click() && click() && t->sel_level == TB_LV_ITEM && t->sel_item == 0);   /* Recorder */
+  oc = open_calls; bo = board_open_calls;
+  CHECK(click() && open_calls == oc + 1 && t->launch_ms && t->probe);
+  CHECK(click() && open_calls == oc + 1 && t->sel_level == TB_LV_ITEM);           /* the same tile again: consumed */
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && click() && open_calls == oc + 1 && board_open_calls == bo);   /* Focus: also consumed */
+  top_app = "com.rayneo.liteos.recorder"; tick_ms += 250; run_timer(t->probe); top_app = "com.rayneo.liteos.launcher";
+  CHECK(!t->launch_ms && !t->probe && live_timers == 1);
+  /* Wake cancels a watched launch and the message. */
+  CHECK(board_key_event(bv, TB_KEY_PREV) && click() && t->probe && open_calls == oc + 2);
+  screen_on = false; run_timer(t->timer);
+  CHECK(!t->probe && !t->launch_ms && !t->msg_ms && live_timers == 1 && t->page == 0);
+  screen_on = true; run_timer(t->timer);
+  /* Review fix 2: stock's open tearing our root down: no probe is made (nothing would own it). */
+  go_page(bv, 1);
+  open_kills_root = true;
+  oc = open_calls;
+  CHECK(click() && open_calls == oc + 1 && !t->root && !t->probe && live_timers == 0 && !t->launch_ms);
+  open_kills_root = false;
+  m8_hook_board_show(bv);
+  CHECK(t->root && live_timers == 1 && !t->probe);
   /* A TurboIO page that refuses: "Did not open" at once, for 2 s (Navigate on Right 2, full frame: the tile's own name). */
   board_open_result = false;
   go_page(bv, 2);

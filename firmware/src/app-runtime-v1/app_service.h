@@ -7,6 +7,7 @@ void tap_menu_destroy(TAPMenu *);
 // UI executor only except file_receive (decode then native mode=0 copy queue).
 bool tap_service_open(void *app);
 bool tap_service_visible(void *app);
+bool tap_service_page_open(void *app);
 void tap_service_hidden(void *app);
 void tap_service_destroy(void *app);
 void tap_service_wheel(void *app,int delta);

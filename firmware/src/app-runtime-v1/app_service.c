@@ -67,6 +67,8 @@ static bool attach(TAPControl *c,void *app){
  if(!owns(c)){c->app=NULL;c->runner->parent=NULL;return false;}memset(&c->input,0,sizeof c->input);return true;
 }
 bool tap_service_visible(void *app){TAPControl *c=control(false);return c&&c->app==app&&(c->runner->view.root||c->runner->view.retiring||c->runner->closing);}
+/* Up and not closing (a close in progress, or done, reads false): what a key may still act on. Read only. */
+bool tap_service_page_open(void *app){TAPControl *c=control(false);return c&&c->app==app&&c->runner->view.root&&!c->runner->closing;}
 bool tap_service_open(void *app){TAPControl *c=control(true);if(!c||tap_store_scan(c->store)!=TAP_STORE_OK||!attach(c,app))return false;
  if(!tap_shelf_open(c->runner)){close_view(c);return false;}c->shelf=true;activity(c);return true;
 }
