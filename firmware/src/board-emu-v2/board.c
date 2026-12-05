@@ -297,11 +297,10 @@ static TBData *data_load(void){
   load_into(d);
   return d;
 }
-static const TBData *data_or_empty(const TBData *d,TBData *scratch){
-  if(d)return d;
-  data_clear(scratch);
-  return scratch;
-}
+/* What the board draws when the heap was out: one read-only empty copy (a const object, so .rodata, never .bss), so no
+ * TBData-sized buffer sits on the LVGL thread's stack. */
+static const TBData tb_empty;
+static const TBData *data_or_empty(const TBData *d){return d?d:&tb_empty;}
 
 /* ---- the view ---- */
 static const uint8_t *strip_get(void){
@@ -379,7 +378,6 @@ static void tick(void *timer);
 static void build(void *bv,TBData *d,void *keep){
   TBTail *t=tb_tail(bv);
   void *parent=stock_root(bv),*r;
-  TBData empty;
   if(!t||!alive(bv)){if(d)stream_free(d);if(keep)stream_timer_delete(keep);return;}
   if(t->root)tio_lv_obj_delete(t->root);   /* root_deleted forgets the objects, frees the old data and stops the old tick */
   forget(t);
@@ -393,7 +391,7 @@ static void build(void *bv,TBData *d,void *keep){
   t->data=d;
   t->lang=board_lang();
   t->screen=focus_screen_on()?1:0;
-  const TBData *shown_data=data_or_empty(d,&empty);
+  const TBData *shown_data=data_or_empty(d);
   t->sig=board_data_sig(shown_data);
   fill(t,r,shown_data);
   cover(bv);
@@ -461,8 +459,7 @@ static void tick(void *timer){
     tb_clock_set(t,now);
     if(t->page==0){
       TBCtx x;
-      TBData empty;
-      const TBData *d=data_or_empty(t->data,&empty);
+      const TBData *d=data_or_empty(t->data);
       context(t,&x);
       if(new_day)tb_main_date(t,&x);
       /* The next event and the tomorrow rule depend on now: recheck them from the copy (never the snapshot). */
