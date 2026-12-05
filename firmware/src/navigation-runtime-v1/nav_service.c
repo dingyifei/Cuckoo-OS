@@ -12,6 +12,9 @@
 #if TIO_MUSIC_RUNTIME
 #include "../music-runtime-v1/music_service.h"
 #endif
+#if TIO_EMU_ONLY
+#include "../board-emu-v1/board.h"   /* EMU-ONLY custom board: its entry in the view manager event chain */
+#endif
 #define TN_MESSAGE_ID 0x544e5631u
 typedef struct {
  TNRuntime runtime;TNView *view;TNNativePower power;
@@ -211,6 +214,11 @@ void tn_message_dispatch(const TIONativeMessage *m){
 void m8_hook_vm_event(void *event){
 #if TIO_MUSIC_RUNTIME
  if(tc_native_event(event)||tap_service_event(event)||tf_handle_event(event)||tm_handle_event(event))return;
+#endif
+#if TIO_EMU_ONLY
+ /* EMU-ONLY board (board-emu-v1): after the module pages, which keep their keys; it takes the board's wheel keys here only
+  * when built with TB_KEYS_IN_VM_CHAIN (owner decision D1), otherwise it returns false and they reach the board key hook. */
+ if(tb_vm_event(event))return;
 #endif
  void *vm=stream_event_user(event),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);TNNavSlot *s=slot_of(app);Control *c=s?s->control:NULL;
  if(c&&c->view&&owns(c)&&native_event_code(event)==TIO_STOCK_EVENT_KEY){

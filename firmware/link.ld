@@ -174,6 +174,12 @@ resume_key_read = 0x1088f681;
 resume_wheel_read = 0x1078e649;
 resume_neck_rx = 0x10662b69;
 resume_keepalive = 0x1061ccf5;
+resume_board_show = 0x106a8469;
+resume_board_event = 0x106a9841;
+resume_board_apply = 0x106a271d;
+stock_board_ctor = 0x106aca51;
+dashboard_manager = 0x105afd49;
+dashboard_snapshot = 0x105ae46f;
 
 SECTIONS {
  . = 0x10929204;
