@@ -134,8 +134,11 @@ _Static_assert(TB_STOCK_BOARD_BYTES%4u==0u,"the fill and its check walk 32-bit w
 /* Read-only data the board shows, copied out of the stock DashboardManager snapshot (never written back). */
 /* The times of every schedule element (up to 64) are copied, so Main's next-event pick sees them all, also from the tick.
  * Titles are copied for the list's first three and for the eight elements that start earliest among those not yet ended
- * when the copy is made: the pick moves forward through those as time passes. An element without a copied title (more
- * than eight events ended since the last data push or page build) draws its time and an empty title. 1,992 bytes. */
+ * when the copy is made: the pick moves forward through those as time passes. The pick reaches an element without a copied
+ * title only when the snapshot holds 12 or more events and all eight titled candidates have ended (or the local time
+ * jumped back). Main then never draws a time without its title: the tick builds the page again, which reads the snapshot
+ * (section 8 allows it at a build) and copies the titles afresh; until then, and if no title can be had, row B stays
+ * empty. 1,992 bytes. */
 struct TBData {
   uint32_t todoN, schedN;                  /* the counts in the snapshot (at most 64) */
   char todo[TB_ROWS][TB_TXT];
@@ -143,6 +146,11 @@ struct TBData {
   uint8_t title_of[TB_SCHED_MAX];          /* index into titles, or TB_NO_TITLE */
   char titles[TB_EV_TITLES][TB_TXT];
 };
+_Static_assert(TB_EV_TITLES==TB_ROWS+TB_EV_CANDIDATES,"one title slot for each list row and each next-event candidate");
+static inline bool tb_event_titled(const TBData *d,uint32_t i)
+{
+  return i<d->schedN&&i<TB_SCHED_MAX&&d->title_of[i]<TB_EV_TITLES;
+}
 static inline const char *tb_event_title(const TBData *d,uint32_t i)
 {
   return i<d->schedN&&i<TB_SCHED_MAX&&d->title_of[i]<TB_EV_TITLES?d->titles[d->title_of[i]]:"";
@@ -191,7 +199,9 @@ void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,con
 void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCtx *x,bool update);
 /* tb_main.c */
 void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x);
-uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x);  /* the two lines; returns their signature */
+/* The two lines; returns their signature. *untitled (may be NULL) is set when the next event has no copied title (row B
+ * is then left empty and the caller builds the page again from the snapshot). */
+uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled);
 void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's icon, text and level in place */
 void tb_main_date(TBTail *t,const TBCtx *x);                      /* the date text in place */
 void tb_clock_set(TBTail *t,int64_t now);                         /* the clock or time label's text */

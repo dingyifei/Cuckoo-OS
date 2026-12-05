@@ -100,7 +100,7 @@ static uint32_t row(TBCur *c,int y,unsigned kind,const TBData *d,const char *eve
   return h;
 }
 /* d is never NULL (board.c passes an empty copy when the heap was out). */
-uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x){
+uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled){
   const uint8_t *strip;
   size_t n;
   uint16_t items;
@@ -113,6 +113,11 @@ uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x){
   strip=tb_strip_default(&n);
   items=tb_strip_items(strip);
   if(items&TB_ITEM_EVENT)next=tb_next_event(times,count,x->now);
+  if(untitled)*untitled=false;
+  if(next>=0&&!tb_event_titled(d,(uint32_t)next)){   /* never a time without its title: row B stays empty */
+    if(untitled)*untitled=true;
+    next=-1;
+  }
   if(next>=0){
     TBTm st;
     tb_gmtime(tb_local(times[next].start,times[next].offset),&st);
@@ -193,6 +198,6 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
     }
   }
   t->dyn=(uint8_t)c->k;
-  t->lines=tb_main_lines(c,d,x);
+  t->lines=tb_main_lines(c,d,x,NULL);
   t->clock=clock_label(t,c,x->now);
 }

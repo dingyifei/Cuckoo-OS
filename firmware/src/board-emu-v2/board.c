@@ -458,8 +458,8 @@ static void update_data(void *bv,TBTail *t,TBData *d){
   t->sig=board_data_sig(d);
   context(t,&x);
   if(t->page==0){
-    uint32_t s=tb_main_lines(NULL,d,&x);
-    if(s!=t->lines){TBCur c={t->root,t->dyn,true,true};t->lines=tb_main_lines(&c,d,&x);if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(164,1);}}
+    uint32_t s=tb_main_lines(NULL,d,&x,NULL);
+    if(s!=t->lines){TBCur c={t->root,t->dyn,true,true};t->lines=tb_main_lines(&c,d,&x,NULL);if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(164,1);}}
   }else if(strip&&tb_strip_side(strip,t->page,&pg)&&page_has_data(&pg)){
     TBCur c={t->root,t->dyn,true,true};
     tb_side_page(t,&c,&pg,d,&x,true);
@@ -495,11 +495,21 @@ static void tick(void *timer){
       context(t,&x);
       if(new_day)tb_main_date(t,&x);
       /* The next event and the tomorrow rule depend on now: recheck them from the copy (never the snapshot). */
-      uint32_t s=tb_main_lines(NULL,d,&x);
+      bool untitled=false;
+      uint32_t s=tb_main_lines(NULL,d,&x,&untitled);
+      if(untitled&&t->data){
+        /* The next event's title was not copied (12+ events, the eight titled ones ended): build the page again, which
+         * reads the snapshot and copies the titles for the events not ended now, so the pick has its title. It cannot
+         * repeat every tick: a fresh copy titles the pick for at least its next eight events, and a heap failure leaves no
+         * data (t->data NULL), which never asks again. The timer is kept, not deleted inside its own callback. */
+        t->timer=NULL;
+        build(bv,data_load(),timer);
+        return;
+      }
       if(s!=t->lines){
         if(t->dyn==TB_DYN_PARTIAL){rebuild_kept(bv,t,timer);return;}   /* never walk a partial page by index */
         TBCur c={t->root,t->dyn,true,true};
-        t->lines=tb_main_lines(&c,d,&x);
+        t->lines=tb_main_lines(&c,d,&x,NULL);
         if(!c.ok)t->dyn=TB_DYN_PARTIAL;
       }
     }

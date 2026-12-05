@@ -697,6 +697,68 @@ int main(int argc, char **argv) {
     now_value = local(2026, 12, 4, 13, 47) + 5;
     run_timer(t->timer);
   }
+  /* Review 2, finding 1: 14 events, so the copy titles the list's three and the eight next (e3..e10) and not e11..e13.
+   * When e10 ends, the minute tick picks e11, whose title was not copied: row B is never a time without a title; the page
+   * is built again from the snapshot (one read), which titles e11. No rebuild loop: the next ticks read nothing. */
+  {
+    static const char *const names[14] = {"e0", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "Eleventh", "e12", "e13"};
+    Ev many[14];
+    for (int i = 0; i < 14; i++) {
+      many[i].title = names[i];
+      many[i].local_start = local(2026, 12, 4, 1 + i, 0);      /* 01:00 .. 14:00, 30 min each */
+      many[i].local_end = many[i].local_start + 1800;
+      many[i].offset = 8 * 3600;
+      many[i].tomorrow = 0;
+    }
+    now_value = local(2026, 12, 4, 0, 30);
+    make_events(1100, 8000, many, 14);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->data && t->data->schedN == 14);
+    CHECK(tb_event_titled(t->data, 10) && !tb_event_titled(t->data, 11) && !tb_event_titled(t->data, 13));
+    CHECK(label_at("01:00", 40, 100, TIO_LENS_MID) && label_at("e0", 112, 100, TIO_LENS_HIGH));
+    now_value = local(2026, 12, 4, 10, 45); run_timer(t->timer);           /* e10 (11:00) is next, titled */
+    CHECK(label_at("11:00", 40, 100, TIO_LENS_MID) && label_at("e10", 112, 100, TIO_LENS_HIGH));
+    void *before = t->root, *timer11 = t->timer;
+    snaps = snapshot_calls;
+    now_value = local(2026, 12, 4, 11, 31); run_timer(t->timer);           /* e11 next: untitled in the copy */
+    CHECK(snapshot_calls == snaps + 1 && t->root != before && t->timer == timer11 && live_timers == 1);
+    CHECK(label_at("12:00", 40, 100, TIO_LENS_MID) && label_at("Eleventh", 112, 100, TIO_LENS_HIGH) && tb_event_titled(t->data, 11));
+    before = t->root;
+    now_value += 20; run_timer(t->timer);                                   /* same minute */
+    now_value += 60; run_timer(t->timer);                                   /* the next minute */
+    CHECK(snapshot_calls == snaps + 1 && t->root == before && heap_blocks == 1);
+    /* The rebuild cannot title it (the heap is out): no data, so no event, and no second attempt. */
+    now_value = local(2026, 12, 4, 0, 30);
+    make_events(1100, 8000, many, 13);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && !tb_event_titled(t->data, 11));
+    fail_heap = 1;
+    snaps = snapshot_calls;
+    now_value = local(2026, 12, 4, 11, 31); run_timer(t->timer);
+    CHECK(t->data == NULL && heap_blocks == 0 && !find_text(view(), "12:00") && kid(t->dyn + 4)->text[0] == 0 && kid(t->dyn + 5)->text[0] == 0);
+    before = t->root;
+    now_value += 60; run_timer(t->timer);
+    CHECK(t->root == before && snapshot_calls == snaps);
+    fail_heap = 0;
+    /* Drawn directly: a copy whose next event has no title leaves row B empty and reports it. */
+    TBData *hand = calloc(1, sizeof *hand);
+    TBCtx cx = {TLG_EN, local(2026, 12, 4, 11, 31), {0}, 80, false};
+    hand->schedN = 1;
+    hand->times[0].start = (uint32_t)(local(2026, 12, 4, 12, 0) - 8 * 3600); hand->times[0].end = hand->times[0].start + 1800;
+    hand->times[0].offset = 8 * 3600;
+    hand->title_of[0] = TB_NO_TITLE;
+    bool untitled = false;
+    Obj *scratch = new_obj(NULL, K_BOX);
+    TBCur hc = {scratch, 0, false, true};
+    (void)tb_main_lines(&hc, hand, &cx, &untitled);
+    CHECK(untitled && hc.ok && scratch->n == 6 && scratch->kids[4]->text[0] == 0 && scratch->kids[5]->text[0] == 0);
+    hand->title_of[0] = 0; strcpy(hand->titles[0], "Lunch");
+    untitled = true;
+    (void)tb_main_lines(NULL, hand, &cx, &untitled);
+    CHECK(!untitled);
+    free(hand);
+    m8_hook_board_show(bv);
+    now_value = local(2026, 12, 4, 13, 47) + 5;
+    run_timer(t->timer);
+  }
   /* Right 1: same counts -> texts in place; a count change -> rebuilt. */
   sample_data(false, false);
   tick_ms += 1000;
