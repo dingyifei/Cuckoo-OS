@@ -8,11 +8,19 @@ does (decomp si/future-surveys/05b-font-firmware-fit.md finding 8, checked again
 holds the code point answers (FORMAT0_TINY: glyph_id_start + offset; SPARSE_TINY: binary search of the u16 offsets),
 glyph_dsc word 0 = bitmap_index | adv_w << 20 (1/16 px), word 1 = box_w, box_h, ofs_x, ofs_y, and a 1 bpp bitmap runs
 MSB first across rows. Each decoded glyph is placed at its offsets and compared with the BDF glyph placed at its BBX
-(and, for the 24 px tables, with every BDF pixel doubled). Every code point 0..0xFFFF is looked up: a glyph is found
-exactly for the code points the table should hold.
+(and, for the 24 px tables, with every BDF pixel doubled; for the clock table, every pixel six times). Every code point
+0..0xFFFF is looked up: a glyph is found exactly for the code points the table should hold.
+
+The board icons (assets/fonts/pixel-icons.txt, read here by a parser of its own) round-trip: each U+E000 + i glyph of
+lat12 decodes back to the i-th 12x12 grid of the file, and each of lat24 to that grid with every pixel a uniform 2x2
+block; tb_icons.h names each code point. The clock table's digits and colon equal the decoded lat12 glyphs with every
+pixel six times. The Latin and CJK records of lat12, lat24, cjk12 and cjk24 equal digests taken of the tables made
+before the general N x N expand replaced the fixed doubling (glyph_dsc words, bitmap bytes and cmaps up to the last
+font glyph).
 
 Run: TURBO_INPUTS=<inputs> python3 -I tests/font_tables_test.py
 """
+import hashlib
 import os
 import re
 import subprocess
@@ -23,6 +31,16 @@ sys.path.insert(0, os.path.join(FW, 'tools'))
 import font_tables as G  # noqa: E402  (inputs, BDF parsing and the code point sets; the decode below is independent)
 
 INC = os.path.join(FW, 'src', 'font-v1', 'font_tables.inc')
+ICONS_H = os.path.join(FW, 'src', 'board-emu-v2', 'tb_icons.h')
+ICONS_TXT = os.path.join(FW, 'assets', 'fonts', 'pixel-icons.txt')
+# (font glyphs, font cmaps) -> digest of those records, taken from the font_tables.inc of commit 7e67105 (before the
+# general expand and before the icons); see font_digest.
+PRE_EXPAND = {
+    'lat12': (198, 4, 'a13512e8514f81b5c830625e1bc3ac69efd2923e0b30f74ed90936d38f3d3b94'),
+    'lat24': (198, 4, '3c97fcb981c6bec55a66c547965d70c2b702af924311debf95e5e99335b8a8c3'),
+    'cjk12': (3750, 10, '3505a316d407a5d7cb35a6c53f01f9f26da4f1b8e98fffc982bc93eabc7e4b1e'),
+    'cjk24': (3750, 10, 'eac0b175de1e17243284b54af174c71f6780fc35e76cfc548e45c2d0af0aa2b6'),
+}
 RUN, SPARSE = 'RUN', 'SPARSE'
 failures = []
 
@@ -96,6 +114,41 @@ def decode(table, gid):
     return adv, pixels
 
 
+def font_digest(table, n, ncmaps):
+    """SHA-256 of glyph_dsc entries 0..n, the bitmap bytes up to the end of glyph n, and the first ncmaps cmaps."""
+    w0, w1 = table['glyph'][2 * n], table['glyph'][2 * n + 1]
+    end = (w0 & 0xFFFFF) + ((w1 & 0xFF) * (w1 >> 8 & 0xFF) + 7) // 8
+    rec = (table['glyph'][:2 * (n + 1)], table['bitmap'][:end].hex(), [tuple(c) for c in table['cmaps'][:ncmaps]])
+    return hashlib.sha256(repr(rec).encode()).hexdigest()
+
+
+def read_icons():
+    """[(name, 12 strings of 12 '.'/'#')] of the 12x12 icons in file order."""
+    lines, out = open(ICONS_TXT, encoding='ascii').read().splitlines(), []
+    for i, line in enumerate(lines):
+        m = re.match(r'icon (\S+) (\d+)x(\d+)$', line)
+        if m and (m.group(2), m.group(3)) == ('12', '12'):
+            out.append((m.group(1), lines[i + 1:i + 13]))
+    return out
+
+
+def grid_of(pixels, scale):
+    """The 12x12 grid of a decoded icon (cell x 0..11, row 0 at y 9 above the baseline), or None if a cell is not a
+    uniform scale x scale block or a pixel lies outside the cell."""
+    rows = []
+    for r in range(12):
+        row = ''
+        for c in range(12):
+            block = {(scale * c + i, scale * (9 - r) + j) in pixels for i in range(scale) for j in range(scale)}
+            if len(block) != 1:
+                return None
+            row += '#' if block.pop() else '.'
+        rows.append(row)
+    inside = {(scale * c + i, scale * (9 - r) + j) for r in range(12) for c in range(12)
+              for i in range(scale) for j in range(scale)}
+    return rows if pixels <= inside else None
+
+
 def bdf_pixels(glyph, scale):
     dw, (w, h, xoff, yoff), rows = glyph
     pixels = set()
@@ -120,14 +173,23 @@ def main():
     zh, _ = G.parse_bdf(members['fusion-pixel-12px-monospaced-zh_hans.bdf'])
     text = open(INC, encoding='ascii').read()
     tables = parse_inc(text)
-    check(sorted(tables) == ['cjk12', 'cjk24', 'lat12', 'lat24'], 'tables: %s' % sorted(tables))
+    check(sorted(tables) == ['cjk12', 'cjk24', 'clk72', 'lat12', 'lat24'], 'tables: %s' % sorted(tables))
+    icons = read_icons()
+    check(len(icons) == 46, '%d icons of 12x12 in pixel-icons.txt, 46 expected' % len(icons))
+    check(hashlib.sha256(open(ICONS_TXT, 'rb').read()).hexdigest() == G.ICONS_SHA256, 'pixel-icons.txt is not the pinned file')
+    icon_set = set(range(0xE000, 0xE000 + len(icons)))
+    lat_icons = dict(lat)
+    for i, (_, grid) in enumerate(icons):
+        lat_icons[0xE000 + i] = (12, (12, 12, 0, -2), [int(r.replace('#', '1').replace('.', '0'), 2) for r in grid])
     lat_set = set(range(0x20, 0x7F)) | (set(range(0xA0, 0x100)) - {0xAD}) | set(G.LAT_PUNCT)
     row1 = {ord(bytes([0xA1, b]).decode('gb2312')) for b in range(0xA1, 0xFF)}
     target = set(hanzi) | set(range(0x20, 0x7F)) | row1 | set(range(0xFF01, 0xFF5F))
     target |= {c for c in range(0x21, 0x7F) if not chr(c).isalnum()}
     cjk_set = {c for c in target if c in zh}
     check(len(lat_set) == 198 and len(target) == 3781 and len(cjk_set) == 3750, 'set sizes %d %d %d' % (len(lat_set), len(target), len(cjk_set)))
-    want = {'lat12': (lat, lat_set, 1), 'lat24': (lat, lat_set, 2), 'cjk12': (zh, cjk_set, 1), 'cjk24': (zh, cjk_set, 2)}
+    clk_set = set(range(0x30, 0x3B))
+    want = {'lat12': (lat_icons, lat_set | icon_set, 1), 'lat24': (lat_icons, lat_set | icon_set, 2),
+            'cjk12': (zh, cjk_set, 1), 'cjk24': (zh, cjk_set, 2), 'clk72': (lat, clk_set, 6)}
     glyphs = 0
     for name, (font, cps, scale) in want.items():
         t = tables.get(name)
@@ -155,6 +217,29 @@ def main():
         check(found == cps, '%s: %d code points found, %d expected (extra %s, missing %s)' % (
             name, len(found), len(cps), sorted(found - cps)[:5], sorted(cps - found)[:5]))
         check(len(t['glyph']) == 2 * (len(cps) + 1), '%s: glyph_dsc has %d entries for %d glyphs' % (name, len(t['glyph']) // 2, len(cps)))
+    for name, (n, ncmaps, digest) in PRE_EXPAND.items():
+        if name in tables:
+            check(font_digest(tables[name], n, ncmaps) == digest, '%s: the font records differ from the pre-expand tables' % name)
+    if 'lat12' in tables and 'lat24' in tables:
+        check([c[:3] for c in tables['lat12']['cmaps'][4:]] == [(RUN, 0xE000, len(icons))], 'lat12: the icon cmap')
+        for scale, name in ((1, 'lat12'), (2, 'lat24')):
+            for i, (iname, grid) in enumerate(icons):
+                gid = glyph_id(tables[name]['cmaps'], 0xE000 + i)
+                adv, pixels = decode(tables[name], gid) if gid else (0, set())
+                check(gid == 199 + i and adv == 12 * scale * 16 and grid_of(pixels, scale) == grid,
+                      '%s: icon %s (U+%04X) does not round-trip' % (name, iname, 0xE000 + i))
+    if 'lat12' in tables and 'clk72' in tables:
+        for cp in sorted(clk_set):
+            adv, pixels = decode(tables['clk72'], glyph_id(tables['clk72']['cmaps'], cp))
+            adv12, pixels12 = decode(tables['lat12'], glyph_id(tables['lat12']['cmaps'], cp))
+            check(adv == 6 * adv12 and pixels == {(6 * x + i, 6 * y + j) for x, y in pixels12 for i in range(6) for j in range(6)},
+                  'clk72 U+%04X is not the lat12 glyph six times' % cp)
+    head = open(ICONS_H, encoding='ascii').read() if os.path.exists(ICONS_H) else ''
+    defs = re.findall(r'#define (TB_ICON_\w+?) +0x([0-9A-F]{4})\n#define (TB_ICON_\w+)_U8 +"((?:\\x[0-9a-f]{2})+)"', head)
+    check(len(defs) == len(icons) and '#define TB_ICON_COUNT %d\n' % len(icons) in head, 'tb_icons.h: %d icon defines' % len(defs))
+    for i, ((iname, _), (macro, cp, macro_u8, u8)) in enumerate(zip(icons, defs)):
+        check(macro == macro_u8 == 'TB_ICON_' + re.sub(r'[^A-Z0-9]', '_', iname.upper()) and int(cp, 16) == 0xE000 + i
+              and bytes.fromhex(u8.replace('\\x', '')) == chr(0xE000 + i).encode('utf-8'), 'tb_icons.h: %s' % iname)
     check('TFT_NOTICE("Fusion Pixel Font 12px Mono 2026.11.10, Copyright (c) 2022, TakWolf' in text, 'in-image notice missing')
     check('SIL Open Font License, Version 1.1' in text, 'licence name missing')
     lic = os.path.join(FW, 'src', 'font-v1', 'LICENSES')
@@ -162,9 +247,11 @@ def main():
     if failures:
         print('FAIL font tables:\n  ' + '\n  '.join(failures[:40]) + ('\n  ...' if len(failures) > 40 else ''))
         return 1
-    print('PASS font tables: font_tables.inc equals the regeneration; %d glyphs in 4 tables decode by fmt_txt rules to '
-          'the font file pixels (24 px doubled), with BDF advances; every code point 0..0xFFFF finds a glyph exactly '
-          'when its table should hold it; notice and 4 licence texts present' % glyphs)
+    print('PASS font tables: font_tables.inc and tb_icons.h equal the regeneration; %d glyphs in 5 tables decode by '
+          'fmt_txt rules to the font file pixels (24 px doubled, clock x6) or the icon grids, with their advances; every '
+          'code point 0..0xFFFF finds a glyph exactly when its table should hold it; %d icons round-trip at 1x and 2x; '
+          'the clock digits are the 12 px glyphs x6; the font records of lat12, lat24, cjk12 and cjk24 equal the '
+          'pre-expand digests; notice and 4 licence texts present' % (glyphs, len(icons)))
     return 0
 
 

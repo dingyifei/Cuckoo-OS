@@ -2,9 +2,9 @@
 """Generate src/font-v1/font_tables.inc: the font test's 1 bpp LVGL fmt_txt tables, from Fusion Pixel 12px Mono.
 
 Font test 1 (TMG21, a private experiment) draws the 20 px and 24 px default-chain text from two chained tables per size,
-Latin first and then CJK, ahead of stock Roboto (src/font-v1/font_test.c). This tool writes the four tables, their
-lv_font_t templates and the in-image notice, and copies the font's licence texts next to them. Host only; standard
-library only; never connects to a device.
+Latin first and then CJK, ahead of stock Roboto (src/font-v1/font_test.c). This tool writes the four chained tables,
+the clock table, their lv_font_t templates and the in-image notice, copies the font's licence texts next to them, and
+writes src/board-emu-v2/tb_icons.h (the icon code points). Host only; standard library only; never connects to a device.
 
 Inputs, under $TURBO_INPUTS/fonts/fusion-pixel-12px-v2026.11.10/, each pinned below by SHA-256:
   fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip  the upstream release zip (github.com/TakWolf/fusion-pixel-font,
@@ -12,15 +12,30 @@ Inputs, under $TURBO_INPUTS/fonts/fusion-pixel-12px-v2026.11.10/, each pinned be
                                                           four licence texts are pinned too
   list3500_elephantnose.txt                              the 3,500 common hanzi of the 1988 list (github.com/elephantnose/
                                                           characters), used only to choose which glyphs go in
+and in the tree, pinned by SHA-256 below (ICONS_SHA256):
+  assets/fonts/pixel-icons.txt                           the TurboIO pixel icon set (original drawings, a verbatim copy
+                                                          of the board design's file); only its 46 icons of 12x12 go
+                                                          in, in file order, not the marks or the 16x16 samples
 
 Tables:
   lat12  from the latin file: ASCII 0x20..0x7E, Latin-1 0xA0..0xFF (the font has no U+00AD) and the eight General
          Punctuation forms the latin file draws 6 px wide: U+2018 2019 201C 201D 2024 2025 2026 2027 (U+00B7 is in
-         Latin-1). 198 glyphs.
+         Latin-1). 198 Latin glyphs.
+         Then the 46 icons as U+E000..U+E02D (the i-th 12x12 icon of the file is U+E000 + i), one FORMAT0_TINY
+         run after the last Latin record: advance 12, placed in the hanzi cell (grid row 0 at 9 px above the
+         baseline, row 11 at 2 px below), kept as their tight ink box. 244 glyphs, 5 cmaps.
   cjk12  from the zh_hans file: the target set of survey 05 = the 3,500 list, ASCII, ASCII punctuation, GB2312 row 1
          (the gb2312 codec at A1A1..A1FE) and U+FF01..FF5E: 3,781 code points, of which the font has 3,750. Code points
          it lacks are left out and fall through to the stock chain.
-  lat24, cjk24  the same glyphs doubled: each pixel a 2x2 block; box, offsets and advance x2; line height 24, base 4.
+  lat24, cjk24  the same glyphs doubled (expanded(t, 2)): each pixel a 2x2 block; box, offsets and advance x2; line
+         height 24, base 4. The icons in lat24 are 24x24 px cells, advance 24.
+  clk72  the lat12 glyphs '0'..'9' and ':' expanded six times (expanded(t, 6)): each pixel a 6x6 block; box, offsets
+         and advance x6; line height 72, base 12. Digit box 30x48, colon box 6x36 (ofs_x 12), advance 36. It is in
+         no font chain: a module builds a font object from tft_clk72_font at run time. Its lv_font_t template is
+         marked unused, so a translation unit that includes the tables without the clock still compiles.
+The general expand is expanded(t, n): each pixel an n x n block; box, offsets and advance x n; line height 12n and
+base 2n. n = 2 gives the earlier doubling byte for byte (tests/font_tables_test.py keeps digests of the lat24 and
+cjk24 records made before it).
 
 Format (stock 1.0.6.11 LVGL fmt_txt; src/font-v1/font_abi.h asserts the layout against src/stock_layout.h names and,
 for the fields one stock function reads, its own TFT_ABI_* constants): bpp 1, plain bitmaps (bitmap_format 0), no
@@ -34,8 +49,8 @@ Cmaps: code points in sorted runs; a run of RUN_MIN or more consecutive code poi
 points between runs form SPARSE_TINY cmaps (u16 offsets from range_start, ascending) whose ranges never reach into a
 neighbour's, because stock's lookup answers from the first cmap whose range holds the code point.
 
-usage: font_tables.py [--inputs DIR] [--out INC] [--licenses DIR] [--check] [--sizes]
-  --check   write nothing; exit 1 unless the .inc and the licence copies equal the regeneration byte for byte
+usage: font_tables.py [--inputs DIR] [--out INC] [--licenses DIR] [--icons-h H] [--check] [--sizes]
+  --check   write nothing; exit 1 unless the .inc, tb_icons.h and the licence copies equal the regeneration byte for byte
   --sizes   print each table's byte counts
 """
 import argparse
@@ -49,6 +64,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..'))
 DEFAULT_OUT = os.path.join(ROOT, 'src', 'font-v1', 'font_tables.inc')
 DEFAULT_LICENSES = os.path.join(ROOT, 'src', 'font-v1', 'LICENSES')
+DEFAULT_ICONS_H = os.path.join(ROOT, 'src', 'board-emu-v2', 'tb_icons.h')
+ICONS_PATH = os.path.join(ROOT, 'assets', 'fonts', 'pixel-icons.txt')   # in the tree, not under $TURBO_INPUTS
+ICONS_SHA256 = '0e04df51b66b42032360d5147d47375c2e52dc45916abedc2618554887ff604e'
+ICON_GRID = 12         # only the icons of this grid go in (not the marks, not the 16x16 samples)
+ICON_COUNT = 46
+ICON_BASE = 0xE000     # private use: the i-th icon in file order is U+E000 + i
+CLOCK_CODES = tuple(range(0x30, 0x3B))   # '0'..'9' and ':'
+CLOCK_SCALE = 6
 FONT_DIR = os.path.join('fonts', 'fusion-pixel-12px-v2026.11.10')
 ZIP_NAME = 'fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip'
 ZIP_SHA256 = 'bbf8efa39f165dee5e52ed1c2ccc21f7d7d32dd6e536190cba55065220b2c0a5'
@@ -73,7 +96,8 @@ WORDS_PER_LINE = 8
 NOTICE = ('Fusion Pixel Font 12px Mono 2026.11.10, Copyright (c) 2022, TakWolf (https://takwolf.com), '
           'licensed under the SIL Open Font License, Version 1.1; with glyphs from Ark Pixel Font '
           '(Copyright (c) 2021, TakWolf), Cubic 11 and Galmuri (Copyright (c) 2019-2025 Lee Minseo). '
-          'Modified Version: subset, 1 bpp tables, doubled for 24 px. Licence texts ship with the source '
+          'Modified Version: subset, 1 bpp tables, doubled for 24 px and six times for a 72 px clock, with 46 added '
+          'TurboIO pixel icons at U+E000..U+E02D. Licence texts ship with the source '
           '(firmware/src/font-v1/LICENSES). Font name in this firmware: turbo-px12.')
 
 
@@ -110,6 +134,33 @@ def load_inputs(directory):
     hanzi = [ord(c) for c in listed.decode('utf-8') if not c.isspace()]
     assert len(hanzi) == len(set(hanzi)) == 3500 and all(0x4E00 <= c <= 0x9FFF for c in hanzi), 'unexpected 3,500 list'
     return members, licences, hanzi
+
+
+def load_icons(path=ICONS_PATH):
+    """[(name, glyph)] of the 12x12 icons in file order, each glyph in parse_bdf's form: dwidth 12, BBX 12 12 0 -2
+    (the 12 px font's hanzi cell: rows 0..11 top to bottom stand from 9 above the baseline to 2 below)."""
+    data = open(path, 'rb').read()
+    if sha(data) != ICONS_SHA256:
+        raise SystemExit('font_tables: %s is not the pinned icon file' % os.path.relpath(path, ROOT))
+    lines = data.decode('ascii').splitlines()
+    icons, i = [], 0
+    while i < len(lines):
+        head = lines[i].split()
+        i += 1
+        if not head or head[0] != 'icon':
+            continue
+        name, (w, h) = head[1], (int(v) for v in head[2].split('x'))
+        rows = lines[i:i + h]
+        i += h
+        assert len(rows) == h and all(len(r) == w and set(r) <= set('.#') for r in rows), 'bad icon ' + name
+        if (w, h) != (ICON_GRID, ICON_GRID):
+            continue
+        bits = [int(r.replace('#', '1').replace('.', '0'), 2) for r in rows]
+        assert any(bits), 'inkless icon ' + name
+        icons.append((name, (ICON_GRID, (ICON_GRID, ICON_GRID, 0, -2), bits)))
+    names = [n for n, _ in icons]
+    assert len(icons) == ICON_COUNT and len(set(names)) == len(names), '%d icons of %dx%d' % (len(icons), ICON_GRID, ICON_GRID)
+    return icons
 
 
 def parse_bdf(data):
@@ -244,15 +295,21 @@ def tables():
     assert len(target) == 3781, len(target)
     cjk_codes = sorted(c for c in target if c in zh)
     assert len(cjk_codes) == 3750, len(cjk_codes)
+    icons = load_icons()
+    icon_codes = [ICON_BASE + i for i in range(len(icons))]
+    assert not set(icon_codes) & set(lat_codes)
+    lat_icons = dict(lat)   # the latin file draws some private-use code points too; none of them is in lat_codes
+    lat_icons.update(zip(icon_codes, (g for _, g in icons)))
     line = lat_props['FONT_ASCENT'] + lat_props['FONT_DESCENT']
     base = lat_props['FONT_DESCENT']
     under = (lat_props['UNDERLINE_POSITION'], lat_props['UNDERLINE_THICKNESS'])
     out = []
-    for name, glyphs, codes in (('lat', lat, lat_codes), ('cjk', zh, cjk_codes)):
-        for scale in (1, 2):
+    for name, glyphs, codes, scales in (('lat', lat_icons, lat_codes + icon_codes, (1, 2)), ('cjk', zh, cjk_codes, (1, 2)),
+                                        ('clk', lat, list(CLOCK_CODES), (CLOCK_SCALE,))):
+        for scale in scales:
             out.append(dict(name='%s%d' % (name, 12 * scale), codes=codes, line=line * scale, base=base * scale,
                             under=(under[0] * scale, under[1] * scale), table=build_table(glyphs, codes, scale)))
-    return out, licences
+    return out, licences, icons
 
 
 def words_le(data):
@@ -277,8 +334,9 @@ def render(ts):
          ' * Font Software: Fusion Pixel Font 12px Mono, release 2026.11.10 (latin and zh_hans BDF files),\n',
          ' * Copyright (c) 2022, TakWolf (https://takwolf.com), with glyphs from Ark Pixel Font, Cubic 11 and Galmuri.\n',
          ' * Licensed under the SIL Open Font License, Version 1.1; the licence texts are in LICENSES/ next to this file.\n',
-         ' * This file is a Modified Version of the Font Software (a subset converted to 1 bpp tables, and doubled for\n',
-         ' * 24 px). It is named turbo-px12 here and is not the original font. */\n',
+         ' * This file is a Modified Version of the Font Software (a subset converted to 1 bpp tables, doubled for 24 px,\n',
+         ' * digits and colon six times for a 72 px clock, and 46 TurboIO pixel icons added at U+E000..U+E02D in the\n',
+         ' * Latin tables). It is named turbo-px12 here and is not the original font. */\n',
          '#ifndef TFT_FONT_TABLES_INC\n#define TFT_FONT_TABLES_INC\n',
          'TFT_NOTICE("%s");\n' % NOTICE]
     for d in ts:
@@ -299,9 +357,29 @@ def render(ts):
         t.append('static const TFTCmap tft_%s_cmaps[%d] = {\n' % (n, len(cmaps)) + '\n'.join(rows) + '\n};\n')
         t.append('static const TFTDsc tft_%s_dsc = TFT_DSC(tft_%s_bitmap, tft_%s_glyph, tft_%s_cmaps, %d);\n' % (
             n, n, n, n, len(cmaps)))
-        t.append('static const TFTFont tft_%s_font = TFT_FONT(&tft_%s_dsc, %d, %d, %d, %d);\n' % (
-            n, n, d['line'], d['base'], d['under'][0], d['under'][1]))
+        # The clock table is in no font chain; a module that does not build the clock font leaves it unused.
+        unused = ' __attribute__((unused))' if n.startswith('clk') else ''
+        t.append('static const TFTFont tft_%s_font%s = TFT_FONT(&tft_%s_dsc, %d, %d, %d, %d);\n' % (
+            n, unused, n, d['line'], d['base'], d['under'][0], d['under'][1]))
     t.append('#endif\n')
+    return ''.join(t)
+
+
+def icon_macro(name):
+    return 'TB_ICON_' + ''.join(c if c.isalnum() else '_' for c in name.upper())
+
+
+def render_icons_h(icons):
+    t = ['/* SPDX-License-Identifier: OFL-1.1 */\n',
+         '/* Generated by tools/font_tables.py; do not edit. The TurboIO pixel icons (assets/fonts/pixel-icons.txt, the\n',
+         ' * 12x12 ones in file order) as characters of the Latin pixel tables lat12 and lat24 (src/font-v1/font_tables.inc):\n',
+         ' * TB_ICON_<NAME> is the code point, TB_ICON_<NAME>_U8 its UTF-8 bytes as a string literal. */\n',
+         '#ifndef TB_ICONS_H\n#define TB_ICONS_H\n\n']
+    for i, (name, _) in enumerate(icons):
+        cp = ICON_BASE + i
+        u8 = ''.join('\\x%02x' % b for b in chr(cp).encode('utf-8'))
+        t.append('#define %-26s 0x%04X\n#define %-26s "%s"\n' % (icon_macro(name), cp, icon_macro(name) + '_U8', u8))
+    t.append('\n#define TB_ICON_COUNT %d\n\n#endif\n' % len(icons))
     return ''.join(t)
 
 
@@ -323,14 +401,15 @@ def main():
     ap.add_argument('--inputs', help='the inputs folder (default: $TURBO_INPUTS)')
     ap.add_argument('--out', default=DEFAULT_OUT)
     ap.add_argument('--licenses', default=DEFAULT_LICENSES)
+    ap.add_argument('--icons-h', default=DEFAULT_ICONS_H)
     ap.add_argument('--check', action='store_true')
     ap.add_argument('--sizes', action='store_true')
     ARGS = ap.parse_args()
-    ts, licences = tables()
+    ts, licences, icons = tables()
     if ARGS.sizes:
         sizes(ts)
     text = render(ts).encode('ascii')
-    files = {ARGS.out: text}
+    files = {ARGS.out: text, ARGS.icons_h: render_icons_h(icons).encode('ascii')}
     for name, (copy, _) in LICENSES.items():
         files[os.path.join(ARGS.licenses, copy)] = licences[name]
     if ARGS.check:
@@ -339,13 +418,15 @@ def main():
         if bad:
             print('font tables differ from the regeneration (run: python3 -I tools/font_tables.py): ' + ', '.join(bad))
             return 1
-        print('FONT_TABLES_OK: font_tables.inc and %d licence texts match the regeneration' % len(LICENSES))
+        print('FONT_TABLES_OK: font_tables.inc, tb_icons.h and %d licence texts match the regeneration' % len(LICENSES))
         return 0
     os.makedirs(ARGS.licenses, exist_ok=True)
+    os.makedirs(os.path.dirname(ARGS.icons_h), exist_ok=True)
     for p, data in files.items():
         with open(p, 'wb') as f:
             f.write(data)
-    print('wrote %s (%d bytes) and %d licence texts' % (os.path.relpath(ARGS.out, ROOT), len(text), len(LICENSES)))
+    print('wrote %s (%d bytes), %s and %d licence texts' % (os.path.relpath(ARGS.out, ROOT), len(text),
+                                                         os.path.relpath(ARGS.icons_h, ROOT), len(LICENSES)))
     return 0
 
 
