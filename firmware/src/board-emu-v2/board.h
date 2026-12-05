@@ -96,7 +96,7 @@ typedef struct {
   uint32_t canary;              /* TB_TAIL_MAGIC ^ the board's address once armed; anything else means unarmed */
   void *root, *parent;          /* our 540x220 child of the stock root, and the stock root it was built under */
   void *timer;                  /* the tick; lives exactly as long as root (deleted from root's DELETE callback) */
-  const void *font;             /* the 6x clock font (LVGL heap), made once per board and kept for its life; NULL = not made */
+  const void *font;             /* the 6x clock font (LVGL heap, tft_clock_font_new), made for a Main root and freed with it */
   TBData *data;                 /* the copy of the shown data (heap, owned by root: freed when root is deleted) */
   void *clock;                  /* the label that changes once a minute: Main's clock, a side page's time */
   void *batt_icon, *batt_text;  /* Main's battery chip: the icon and the value */
@@ -111,8 +111,8 @@ typedef struct {
   uint8_t lang;                 /* the language shown: TLG_EN or TLG_ZH */
   uint8_t dyn;                  /* index of root's first child that a data update changes in place */
   uint8_t screen;               /* the screen state the last tick saw: 1 on, 0 off */
-  uint8_t fallback_clock;       /* 1 once the 6x clock font could not be made: the stock 48 px clock from then on */
-  uint8_t spare[1];
+  uint8_t fallback_clock;       /* 1 while Main shows the stock 48 px clock (the 6x font could not be made, or TB_PIXEL_CLOCK 0) */
+  uint8_t font_used;            /* 1 while the clock label is set to font */
 } TBTail;
 #define TB_TAIL_OFFSET ((TB_STOCK_BOARD_BYTES+_Alignof(TBTail)-1u)&~(_Alignof(TBTail)-1u))
 #define TB_TAIL_END (TB_TAIL_OFFSET+sizeof(TBTail))

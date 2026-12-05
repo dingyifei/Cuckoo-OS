@@ -553,6 +553,12 @@
         "address": "0x105a3bbd",
         "bytes": "80b5407b00af80bd",
         "what": "BatteryMonitor isCharging getter: ldrb r0,[r0,#0xd]"
+      },
+      {
+        "symbol": "tio_lv_free",
+        "address": "0x104dd2a9",
+        "bytes": "80b5044a00af9042",
+        "what": "lv_free: returns for NULL or for LVGL's zero-size block (the pool word tio_lv_malloc returns for size 0), else frees in the LVGL TLSF pool; the board frees tft_clock_font_new's font with it"
       }
     ]
   },
@@ -820,7 +826,7 @@
     },
     {
       "source": "board-emu-v2/board.c",
-      "sha256": "81f96c2d0c86b4daf5439bd4e06e94492b578bf9b310b888e0722f3901c8ea8b"
+      "sha256": "1b86b94af5b12853b1d6cb83183d88422bd7a47b0e343f4f57eefc2b8433a925"
     },
     {
       "source": "board-emu-v2/tb_blocks.c",
@@ -828,7 +834,7 @@
     },
     {
       "source": "board-emu-v2/tb_main.c",
-      "sha256": "9faae8c635b616e10b7edd8cc16c3dd17ff163f4dc7c8af8c0bc49da81b6d18c"
+      "sha256": "8d457dcc9724f150640f66cfa7f5ef8207e0c2d7d52bab0c07951838e7e76c67"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",

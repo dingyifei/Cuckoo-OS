@@ -6,7 +6,7 @@
  * since one label cannot give a 4 px gap (a space is 12 px); the spec allows this. Rows: the top to-do (row A, y 62) and the
  * next event (row B, y 100); with only one, it takes row B. The clock: "HH:MM" in the 6x pixel digit table, its ink at
  * (183, 156), level high; or the stock 48 px font at (219, 170), level full, when the 6x font cannot be made or
- * TB_PIXEL_CLOCK is 0.
+ * TB_PIXEL_CLOCK is 0. The 6x font is made for each Main root and freed when that root is deleted (board.c).
  *
  * The two rows are six objects made in a fixed order (per row: the to-do square, the time, the title), so a data update or a
  * minute that changes the next event rewrites them in place from root's child t->dyn on (board.c), and nothing reflows. */
@@ -107,8 +107,10 @@ static void *clock_label(TBTail *t,TBCur *c,int64_t now){
   int x,y,w,h;
   uint32_t color;
   tb_clock_text(s,now);
+  t->fallback_clock=0;
 #if TB_PIXEL_CLOCK
-  if(!t->font&&!t->fallback_clock){t->font=tft_clock_font_new();if(!t->font)t->fallback_clock=1;}
+  if(!t->font)t->font=tft_clock_font_new();   /* freed with this root (board.c font_release) */
+  if(!t->font)t->fallback_clock=1;
 #else
   t->fallback_clock=1;
 #endif
@@ -130,6 +132,7 @@ static void *clock_label(TBTail *t,TBCur *c,int64_t now){
   c->k++;
   dc_remove_style(o);
   menu_text_font(o,f,0);
+  if(f==t->font)t->font_used=1;
   native_text_color(o,color,0);
   dc_text_mode(o,4);
   native_label_text(o,s);

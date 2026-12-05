@@ -54,6 +54,7 @@ extern void *stream_timer_create(void (*)(void *),uint32_t,void *);
 extern void stream_timer_delete(void *);
 extern void *stream_add_event(void *,void (*)(void *),uint32_t,void *),*stream_event_user(void *);
 extern void *stream_memalign(size_t,size_t);
+extern void tio_lv_free(void *);                                            /* link.ld (board3): LVGL's free, for tft_clock_font_new's font */
 extern void stream_free(void *);
 extern uint32_t stream_tick(void);
 extern void *nav_monitors(void),*fm_system(void *),*fm_battery_monitor(void *);
@@ -346,12 +347,28 @@ static void cover(void *bv){
   }
 }
 static void forget(TBTail *t){t->root=t->clock=t->batt_icon=t->batt_text=t->date=NULL;}
+/* The clock font dies with the root that uses it, and no label may hold it when it is freed. Root's DELETE event comes before
+ * LVGL deletes root's children (stock obj_delete_core sets the deleting bit, sends the DELETE event, then walks the
+ * children), so the clock label still exists here: it is moved to the stock 24 px font first, then ours is freed with LVGL's
+ * free. If the stock font cannot be had, the font is kept and freed at the next root deletion (its label is gone by then;
+ * a Main root built in between reuses it). */
+static void font_release(TBTail *t){
+  if(!t->font)return;
+  if(t->font_used&&t->clock){
+    void *f=menu_font(TB_TEXT_SIZE,0);
+    if(!f){t->font_used=0;trace(165,1);return;}
+    menu_text_font(t->clock,f,0);
+  }
+  tio_lv_free((void *)t->font);
+  t->font=NULL;
+  t->font_used=0;
+}
 /* Our root's DELETE callback (user data = the board): stock deleted the stock root (board destructor, page unload), or build
- * deleted our old root. Forget the objects, free the data copy and stop the tick with them. The clock font stays: labels
- * may still hold it until LVGL has deleted root's children, and the board keeps it for its next root. */
+ * deleted our old root. Free the clock font (above), forget the objects, free the data copy and stop the tick with them. */
 static void root_deleted(void *e){
   TBTail *t=tb_tail(stream_event_user(e));
   if(!t)return;
+  font_release(t);
   forget(t);
   if(t->data){stream_free(t->data);t->data=NULL;}
   if(t->timer){stream_timer_delete(t->timer);t->timer=NULL;}

@@ -108,10 +108,10 @@ static Obj *find_text(Obj *o, const char *s) {
 static int sets_total(Obj *o) { int s = o->sets; for (uint16_t i = 0; i < o->n; i++) s += sets_total(o->kids[i]); return s; }
 /* Fonts: menu_font(24,0) is the TMG22 node font (lat24, then cjk24); menu_font(48,0) a stock vector font (not drawn here). */
 static TFTFont font24[2], font48;
-static int fail_create, fail_add_event, fail_heap, fail_font;
+static int fail_create, fail_add_event, fail_heap, fail_font, fail_font24;
 void *tio_lv_obj_create_ex(void *p, uint32_t f) { (void)f; return fail_create ? NULL : new_obj(p, K_BOX); }
 void *native_label_create(void *p) { return new_obj(p, K_LABEL); }
-void *menu_font(int a, int b) { (void)b; return a == 24 ? (void *)&font24[0] : a == 48 ? (void *)&font48 : NULL; }
+void *menu_font(int a, int b) { (void)b; return a == 24 && !fail_font24 ? (void *)&font24[0] : a == 48 ? (void *)&font48 : NULL; }
 void tio_lv_obj_delete(void *o) { del_obj(o); }
 void tio_lv_obj_remove_flag(void *o, uint32_t f) { ((Obj *)o)->flags &= ~f; ((Obj *)o)->sets++; }
 void tio_lv_obj_add_flag(void *o, uint32_t f) { ((Obj *)o)->flags |= f; ((Obj *)o)->adds++; ((Obj *)o)->sets++; }
@@ -225,11 +225,19 @@ void *stock_board_apply(void *out, void *vm, uint32_t dirty, uint32_t layout, ui
   if (apply_new_child_parent) { (void)new_obj(apply_new_child_parent, K_BOX); apply_new_child_parent = NULL; }
   return out;
 }
+static int live_fonts, fonts_made;
 const TFTFont *tft_clock_font_new(void) {
   if (fail_font) return NULL;
   TFTFont *f = malloc(sizeof *f);
   memcpy(f, &tft_clk72_font, sizeof *f);
+  live_fonts++; fonts_made++;
   return f;
+}
+void tio_lv_free(void *p) {
+  for (int i = 0; i < npool; i++)
+    if (pool[i].alive && pool[i].font == p) { printf("FAIL: font freed while a label holds it\n"); fails++; }
+  live_fonts--;
+  free(p);
 }
 
 /* ---- arena data (libc++ strings, stock vectors, schedule elements) ---- */
@@ -489,7 +497,7 @@ int main(int argc, char **argv) {
   CHECK(label_at("14:30", 40, 100, TIO_LENS_MID) && label_at("Design review", 112, 100, TIO_LENS_HIGH));
   Obj *clk = find_text(view(), "13:47");
   CHECK(clk && clk == t->clock && clk->x == 183 && clk->y == 144 && clk->w == 180 && clk->h == 72 && clk->color == TIO_LENS_HIGH);
-  CHECK(clk && clk->font && clk->font->line_height == 72 && t->font == clk->font);
+  CHECK(clk && clk->font && clk->font->line_height == 72 && t->font == clk->font && t->font_used && live_fonts == 1);
   CHECK(view()->n == 13);   /* 3 pager marks, date, chip icon and value, 2 x 3 line objects, clock */
   double peak[6];
   peak[0] = render(view(), dir, "main-en");
@@ -540,6 +548,7 @@ int main(int argc, char **argv) {
   void *old_root = t->root;
   CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && t->root != old_root && !((Obj *)old_root)->alive && event_calls == 0);
   CHECK(live_timers == 1 && heap_blocks == 1);
+  CHECK(live_fonts == 0 && t->font == NULL && !t->font_used);   /* the clock font died with Main's root, after leaving its label */
   /* Right 1, English. */
   CHECK(box_at(kid(2), 284, 30, 4, 4, TIO_LENS_HIGH) && box_at(kid(1), 264, 30, 12, 4, TIO_LENS_TRACK));
   CHECK(label_at("Today", 40, 18, TIO_LENS_MID) && label_at("13:47", 440, 18, TIO_LENS_MID) && t->clock == find_text(view(), "13:47"));
@@ -701,6 +710,21 @@ int main(int argc, char **argv) {
   run_timer(t->timer);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
+  /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its
+   * label); the next root deletion, when that label is long gone, frees it. */
+  tick_ms += 1000;
+  e = key_event(vm, TB_KEY_NEXT); CHECK(m8_hook_board_event(bv, &e) && t->page == 0 && live_fonts == 1);
+  const void *kept = t->font;
+  int made = fonts_made;
+  fail_font24 = 1;
+  tick_ms += 1000;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && live_fonts == 1 && t->font == kept && !t->font_used);
+  fail_font24 = 0;
+  tick_ms += 1000;
+  e = key_event(vm, TB_KEY_PREV); CHECK(m8_hook_board_event(bv, &e) && t->page == 0 && fonts_made == made + 1 && live_fonts == 1);
+  CHECK(t->clock && ((Obj *)t->clock)->font == t->font && t->font_used);
+  tick_ms += 1000;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -1 && live_fonts == 0 && t->font == NULL);
   /* The heap out: empty lists, nothing kept. The 6x font missing: the stock 48 px clock at (219, 170), full. */
   fail_heap = 1;
   tick_ms += 1000;
@@ -728,11 +752,11 @@ int main(int argc, char **argv) {
   CHECK(t->root == NULL && live_timers == 0 && heap_blocks == 0);
   fail_create = 1; m8_hook_board_show(bv); fail_create = 0;
   CHECK(t->root == NULL && live_timers == 0 && heap_blocks == 0);
-  m8_hook_board_show(bv); CHECK(t->root && live_timers == 1 && heap_blocks == 1);
+  m8_hook_board_show(bv); CHECK(t->root && live_timers == 1 && heap_blocks == 1 && live_fonts == 1);
 
   /* The stock root dies: our root, the tick and the data copy die with it; a dead board is plain stock from then on. */
   del_obj(root);
-  CHECK(t->root == NULL && t->clock == NULL && live_timers == 0 && heap_blocks == 0 && t->data == NULL);
+  CHECK(t->root == NULL && t->clock == NULL && live_timers == 0 && heap_blocks == 0 && t->data == NULL && live_fonts == 0);
   set_board_byte(bv, TB_STOCK_BOARD_DEAD, 1);
   objects = npool;
   m8_hook_board_show(bv); CHECK(npool == objects && live_timers == 0 && heap_blocks == 0);
@@ -741,9 +765,8 @@ int main(int argc, char **argv) {
   CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && npool == objects && heap_blocks == 0);
   e = key_event(vm, TB_KEY_NEXT);
   CHECK(!tb_vm_event(&e));
-  free((void *)t->font);   /* the board keeps its clock font for its life (no lv_free in link.ld); the model frees it here */
   free(bv);
-  CHECK(live_timers == 0 && heap_blocks == 0 && gmtime_calls > 0);
+  CHECK(live_timers == 0 && heap_blocks == 0 && gmtime_calls > 0 && live_fonts == 0 && fonts_made > 3);
   printf("brightness peaks: main-en %.3f, r1-en %.3f, l1-en %.3f, main-zh %.3f, r1-zh %.3f, l1-zh %.3f (limit %.2f)\n",
          peak[0], peak[1], peak[2], peak[3], peak[4], peak[5], LB_PEAK_MAX);
   printf(fails ? "FAILED %d of %d checks\n" : "board_v2_test: all %2$d checks passed\n", fails, checks);
