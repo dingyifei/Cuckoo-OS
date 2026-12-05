@@ -1,0 +1,751 @@
+/* EMU-ONLY board system, stage 1 (src/board-emu-v2), host model. Host only: no device, no stock bytes, not in any gate.
+ * Spec: BUILD-STAGE1.md section 11, items 9 and 10 (and the behaviour of sections 6 to 8).
+ *
+ * The three module files are compiled into this file against the stubs below: a small LVGL model (objects with a child
+ * list where LVGL 9 keeps it, a HIDDEN flag, DELETE callbacks, and for each object its place, size, colour, font and text),
+ * timers with the user word where stock keeps it, and the stock calls the board makes (snapshot, local time, battery,
+ * charging, gmtime_r, the I18nManager, the screen flag). It checks:
+ *   - v1's readers (std::string short/long forms, vectors) and the new schedule fields, in a guest-word arena;
+ *   - the tail: fill, constructor check with an overrunning constructor, arming, the 0x300 allocation;
+ *   - the three pages to the pixel positions of section 6, both languages; the wheel (no wrap, consumed at the ends and
+ *     during the 200 ms lock, other keys to stock); the tick (one change a minute, the chip on level or charging, the
+ *     date on a new day, nothing else touched); wake to Main; a language change; applyDashboardUpdate (stock's record
+ *     untouched; Main changes its lines in place; Right 1 rebuilds on a count change, changes texts in place otherwise;
+ *     Left 1 changes nothing); the heap copy freed with the root; a dead board is plain stock; the fallback clock;
+ *   - item 9: the six stage 1 screens (three pages x en/zh) rendered from the real pixel tables (font-v1/font_tables.inc:
+ *     lat24 + cjk24 for text and icons, clk72 for the clock), measured with tests/lens_brightness.h; none may exceed 0.45.
+ *     With an output directory argument the six renders are written there as 540x220 PGM files.
+ * port_stock_new and stream_memalign malloc exactly what they are asked for, and the snapshot stub writes the last of the
+ * 0xf8 bytes, so AddressSanitizer catches a short allocation or buffer; heap blocks are counted for leaks.
+ *
+ * Run from the repository root (host clang, AddressSanitizer; not -fsanitize=alignment: the board reads guest words):
+ *   cc -std=c11 -Wall -Wextra -Werror -fsanitize=address -g $(python3 -I firmware/tests/host_layout.py --flags) \
+ *      -DTIO_EMU_ONLY=1 -DTIO_RELEASE_LABEL='"EMU-ONLY-TEST"' -I firmware/src firmware/tests/board_v2_test.c \
+ *      firmware/src/common-v1/tio_text.c -o <scratch>/board_v2_test
+ *   <scratch>/board_v2_test [<scratch>/renders] */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
+#include <time.h>
+#include "lens_brightness.h"
+static uint8_t arena[65536];
+#define BOARD_PTR(x) (arena + (uint32_t)(x))
+/* Stock gmtime_r has the name of the host's; the board's calls go to the stub below, which uses the host's. */
+static struct tm *host_gmtime_r(const time_t *t, struct tm *o) { return gmtime_r(t, o); }
+#define gmtime_r tb_stock_gmtime_r
+#include "board-emu-v2/board.c"
+#include "board-emu-v2/tb_blocks.c"
+#include "board-emu-v2/tb_main.c"
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-const-variable"
+#include "font-v1/font_tables.inc"
+#pragma clang diagnostic pop
+
+static int fails, checks;
+#define CHECK(c) do { checks++; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+
+/* ---- LVGL model ---- */
+enum { K_BOX = 1, K_LABEL = 2 };
+typedef struct Obj {
+  uint8_t head[16];            /* +8: the special attributes pointer (TIO_STOCK_OBJ_SPEC_ATTR) */
+  uint8_t spec[48];            /* +0: children array (TIO_STOCK_SPEC_CHILDREN), +0x2c: u16 count (TIO_STOCK_SPEC_CHILD_CNT) */
+  struct Obj *kids[32];
+  struct Obj *parent;
+  uint16_t n;
+  uint32_t flags;
+  int alive, adds, kind, sets;
+  int x, y, w, h;
+  uint32_t color, bg;
+  const TFTFont *font;
+  char text[96];
+  void (*on_delete)(void *);
+  void *on_delete_user;
+} Obj;
+typedef struct { void *user; unsigned code, key; } FakeEvent;
+static Obj pool[4096];
+static int npool, deletes;
+static void obj_sync(Obj *o) {
+  void *sp = o->spec, *k = o->kids;
+  uint16_t n = o->n;
+  memcpy(o->head + TIO_STOCK_OBJ_SPEC_ATTR, &sp, sizeof sp);
+  memcpy(o->spec + TIO_STOCK_SPEC_CHILDREN, &k, sizeof k);
+  memcpy(o->spec + TIO_STOCK_SPEC_CHILD_CNT, &n, sizeof n);
+}
+static Obj *new_obj(Obj *parent, int kind) {
+  if (npool >= (int)(sizeof pool / sizeof pool[0])) { printf("pool exhausted\n"); exit(2); }
+  Obj *o = &pool[npool++];
+  memset(o, 0, sizeof *o);
+  o->alive = 1; o->kind = kind; o->parent = parent;
+  if (parent) {
+    if (parent->n >= 32) { printf("too many children\n"); exit(2); }
+    parent->kids[parent->n++] = o;
+    obj_sync(parent);
+  }
+  obj_sync(o);
+  return o;
+}
+static void del_obj(Obj *o) {
+  if (!o->alive) { printf("double delete\n"); fails++; return; }
+  if (o->on_delete) { FakeEvent e = {o->on_delete_user, TIO_STOCK_EVENT_DELETE, 0}; o->on_delete(&e); }
+  while (o->n) del_obj(o->kids[o->n - 1]);
+  o->alive = 0;
+  deletes++;
+  if (o->parent) {
+    Obj *p = o->parent;
+    for (uint16_t i = 0; i < p->n; i++)
+      if (p->kids[i] == o) { memmove(&p->kids[i], &p->kids[i + 1], (size_t)(p->n - i - 1) * sizeof p->kids[0]); p->n--; break; }
+    obj_sync(p);
+  }
+}
+static Obj *find_text(Obj *o, const char *s) {
+  if (o->alive && o->kind == K_LABEL && strcmp(o->text, s) == 0 && !(o->flags & TIO_STOCK_OBJ_FLAG_HIDDEN)) return o;
+  for (uint16_t i = 0; i < o->n; i++) { Obj *r = find_text(o->kids[i], s); if (r) return r; }
+  return NULL;
+}
+static int sets_total(Obj *o) { int s = o->sets; for (uint16_t i = 0; i < o->n; i++) s += sets_total(o->kids[i]); return s; }
+/* Fonts: menu_font(24,0) is the TMG22 node font (lat24, then cjk24); menu_font(48,0) a stock vector font (not drawn here). */
+static TFTFont font24[2], font48;
+static int fail_create, fail_add_event, fail_heap, fail_font;
+void *tio_lv_obj_create_ex(void *p, uint32_t f) { (void)f; return fail_create ? NULL : new_obj(p, K_BOX); }
+void *native_label_create(void *p) { return new_obj(p, K_LABEL); }
+void *menu_font(int a, int b) { (void)b; return a == 24 ? (void *)&font24[0] : a == 48 ? (void *)&font48 : NULL; }
+void tio_lv_obj_delete(void *o) { del_obj(o); }
+void tio_lv_obj_remove_flag(void *o, uint32_t f) { ((Obj *)o)->flags &= ~f; ((Obj *)o)->sets++; }
+void tio_lv_obj_add_flag(void *o, uint32_t f) { ((Obj *)o)->flags |= f; ((Obj *)o)->adds++; ((Obj *)o)->sets++; }
+bool native_has_flag(void *o, uint32_t f) { return (((Obj *)o)->flags & f) == f; }
+void tio_lv_obj_set_size(void *a, int b, int c) { Obj *o = a; if (o->w != b || o->h != c) o->sets++; o->w = b; o->h = c; }
+void native_align(void *a, int b, int c, int d) { Obj *o = a; CHECK(b == 1); if (o->x != c || o->y != d) o->sets++; o->x = c; o->y = d; }
+void native_label_text(void *o, const char *s) { snprintf(((Obj *)o)->text, sizeof ((Obj *)o)->text, "%s", s); ((Obj *)o)->sets++; }
+void menu_text_font(void *a, void *b, uint32_t c) { (void)c; ((Obj *)a)->font = b; }
+void native_text_color(void *a, uint32_t b, uint32_t c) { (void)c; Obj *o = a; if (o->color != b) o->sets++; o->color = b; }
+void dc_text_mode(void *a, int b) { (void)a; CHECK(b == 4); }
+void dc_remove_style(void *a) { (void)a; }
+void tio_lv_obj_set_style_bg_color(void *a, uint32_t b, uint32_t c) { (void)c; ((Obj *)a)->bg = b; }
+void tio_lv_obj_set_style_bg_opa(void *a, uint8_t b, uint32_t c) { (void)a; (void)b; (void)c; }
+void tio_lv_obj_set_style_radius(void *a, int b, uint32_t c) { (void)a; (void)b; (void)c; }
+unsigned native_event_code(void *e) { return ((FakeEvent *)e)->code; }
+unsigned native_event_key(void *e) { return ((FakeEvent *)e)->key; }
+void *stream_event_user(void *e) { return ((FakeEvent *)e)->user; }
+void *stream_add_event(void *o, void (*cb)(void *), uint32_t code, void *user) {
+  if (fail_add_event) return NULL;
+  CHECK(code == TIO_STOCK_EVENT_DELETE);
+  ((Obj *)o)->on_delete = cb;
+  ((Obj *)o)->on_delete_user = user;
+  return o;
+}
+typedef struct { _Alignas(8) uint8_t buf[48]; void (*cb)(void *); int alive; uint32_t period; } Timer;
+static Timer timers[256];
+static int ntimers, live_timers;
+void *stream_timer_create(void (*cb)(void *), uint32_t period, void *user) {
+  Timer *t = &timers[ntimers++];
+  memset(t, 0, sizeof *t);
+  t->cb = cb; t->alive = 1; t->period = period;
+  memcpy(t->buf + 4 + TIO_STOCK_TIMER_USER, &user, sizeof user);
+  live_timers++;
+  return t->buf + 4;
+}
+static Timer *timer_of(void *h) { for (int i = 0; i < ntimers; i++) if (timers[i].buf + 4 == (uint8_t *)h) return &timers[i]; return NULL; }
+void stream_timer_delete(void *h) { Timer *t = timer_of(h); if (!t || !t->alive) { printf("bad timer delete\n"); fails++; return; } t->alive = 0; live_timers--; }
+static void run_timer(void *h) { Timer *t = timer_of(h); CHECK(t && t->alive); if (t && t->alive) t->cb(h); }
+static int heap_blocks;
+void *stream_memalign(size_t a, size_t n) { (void)a; if (fail_heap) return NULL; heap_blocks++; return malloc(n); }
+void stream_free(void *p) { if (p) heap_blocks--; free(p); }
+static uint32_t tick_ms = 1000;
+uint32_t stream_tick(void) { return tick_ms; }
+
+/* ---- stock and system model ---- */
+static int64_t now_value;
+static int batt_value = 80;
+static bool charging_value, screen_on = true;
+static const char *lang_code = "en-US";
+static uint8_t dummy[16];
+void *nav_monitors(void) { return dummy; }
+void *fm_system(void *a) { (void)a; return dummy; }
+void *fm_battery_monitor(void *a) { (void)a; return dummy; }
+int64_t fm_local_time(void *a) { (void)a; return now_value; }
+int fm_battery_level(void *a) { (void)a; return batt_value; }
+bool fm_battery_charging(void *a) { (void)a; return charging_value; }
+bool focus_screen_on(void) { return screen_on; }
+static int gmtime_calls;
+void *tb_stock_gmtime_r(const int64_t *t, void *out) {
+  time_t tt = (time_t)*t;
+  struct tm s;
+  TBStockTm *o = out;
+  gmtime_calls++;
+  if (!host_gmtime_r(&tt, &s)) return NULL;
+  o->sec = s.tm_sec; o->min = s.tm_min; o->hour = s.tm_hour; o->mday = s.tm_mday; o->mon = s.tm_mon; o->year = s.tm_year;
+  o->wday = s.tm_wday; o->yday = s.tm_yday; o->isdst = 0;
+  return out;
+}
+void *i18n_manager(void) { return dummy; }
+const char *i18n_current_code(void *m) { CHECK(m == dummy); return lang_code; }
+bool i18n_is_chinese(const char *c) { return c && (!strcmp(c, "zh-CN") || !strcmp(c, "zh-HK") || !strcmp(c, "zh-TW")); }
+static uint32_t snap_todo, snap_sched;
+static int snapshot_calls;
+void *dashboard_manager(void) { return dummy; }
+int dashboard_snapshot(void *m, void *buf) {
+  uint32_t *w = buf;
+  CHECK(m == dummy);
+  snapshot_calls++;
+  for (unsigned i = 0; i < TB_STOCK_SNAPSHOT_BYTES / 4u; i++) w[i] = 0;   /* stock clears all 0xf8 bytes */
+  w[TB_STOCK_SNAPSHOT_TODO] = snap_todo;
+  w[TB_STOCK_SNAPSHOT_SCHEDULE] = snap_sched;
+  return 1;
+}
+static int logs;
+void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...) { (void)a; (void)b; (void)c; (void)d; (void)f; logs++; }
+static size_t last_new;
+void *port_stock_new(size_t n) { last_new = n; return malloc(n); }
+static uint32_t ctor_bytes = TB_STOCK_BOARD_BYTES, ctor_args[4];
+void stock_board_ctor(void *bv, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+  memset(bv, 0, ctor_bytes);
+  ctor_args[0] = a; ctor_args[1] = b; ctor_args[2] = c; ctor_args[3] = d;
+}
+static int show_calls, event_calls, apply_calls;
+void stock_board_show(void *bv) {
+  show_calls++;
+  Obj *root = ptr(bv, TB_STOCK_BOARD_ROOT);
+  if (root) root->flags &= ~(uint32_t)TIO_STOCK_OBJ_FLAG_HIDDEN;
+}
+static bool event_result;
+bool stock_board_event(void *bv, void *e) { (void)bv; (void)e; event_calls++; return event_result; }
+static uint8_t apply_ok = 1;
+static Obj *apply_new_child_parent;
+void *stock_board_apply(void *out, void *vm, uint32_t dirty, uint32_t layout, uint32_t data) {
+  uint8_t *o = out;
+  uint32_t l = apply_ok ? 0 : layout, d = apply_ok ? 0 : data;
+  (void)vm;
+  apply_calls++;
+  memset(o, 0xee, 12);
+  o[0] = apply_ok; o[1] = apply_ok ? 0 : (uint8_t)dirty;
+  memcpy(o + 4, &l, 4); memcpy(o + 8, &d, 4);
+  if (apply_new_child_parent) { (void)new_obj(apply_new_child_parent, K_BOX); apply_new_child_parent = NULL; }
+  return out;
+}
+const TFTFont *tft_clock_font_new(void) {
+  if (fail_font) return NULL;
+  TFTFont *f = malloc(sizeof *f);
+  memcpy(f, &tft_clk72_font, sizeof *f);
+  return f;
+}
+
+/* ---- arena data (libc++ strings, stock vectors, schedule elements) ---- */
+static uint32_t heap_at = 20000;
+static void put32(uint32_t at, uint32_t v) { memcpy(arena + at, &v, 4); }
+static void put_str(uint32_t at, const char *s) {
+  size_t n = strlen(s);
+  if (n <= 10) { arena[at] = (uint8_t)(n << 1); memcpy(arena + at + 1, s, n + 1); return; }
+  put32(at, (uint32_t)((n + 1) | 1u)); put32(at + 4, (uint32_t)n); put32(at + 8, heap_at);
+  memcpy(arena + heap_at, s, n + 1);
+  heap_at += (uint32_t)n + 8u;
+}
+/* A to-do vector at vec with elements from base. */
+static uint32_t make_todos(uint32_t vec, uint32_t base, const char *const *t, unsigned n) {
+  memset(arena + base, 0, (size_t)n * TB_STOCK_TODO_STRIDE);
+  for (unsigned i = 0; i < n; i++) put_str(base + i * TB_STOCK_TODO_STRIDE + TB_STOCK_ROW_TITLE, t[i]);
+  put32(vec, base); put32(vec + 4, base + n * TB_STOCK_TODO_STRIDE); put32(vec + 8, base + n * TB_STOCK_TODO_STRIDE);
+  return vec;
+}
+typedef struct { const char *title; int64_t local_start, local_end; int32_t offset; uint8_t tomorrow; } Ev;
+static uint32_t make_events(uint32_t vec, uint32_t base, const Ev *e, unsigned n) {
+  memset(arena + base, 0, (size_t)n * TB_STOCK_SCHEDULE_STRIDE);
+  for (unsigned i = 0; i < n; i++) {
+    uint32_t at = base + i * TB_STOCK_SCHEDULE_STRIDE;
+    put_str(at + TB_STOCK_ROW_TITLE, e[i].title);
+    put32(at + TB_STOCK_SCHED_START, (uint32_t)(e[i].local_start - e[i].offset));
+    put32(at + TB_STOCK_SCHED_END, (uint32_t)(e[i].local_end - e[i].offset));
+    put32(at + TB_STOCK_SCHED_OFFSET, (uint32_t)e[i].offset);
+    arena[at + TB_STOCK_SCHED_TOMORROW] = e[i].tomorrow;
+  }
+  put32(vec, base); put32(vec + 4, base + n * TB_STOCK_SCHEDULE_STRIDE); put32(vec + 8, base + n * TB_STOCK_SCHEDULE_STRIDE);
+  return vec;
+}
+static int64_t local(int y, int mo, int d, int h, int mi) {
+  struct tm s = {0};
+  s.tm_year = y - 1900; s.tm_mon = mo - 1; s.tm_mday = d; s.tm_hour = h; s.tm_min = mi;
+  return (int64_t)timegm(&s);
+}
+static void set_board_byte(uint8_t *bv, uint32_t off, uint8_t v) { bv[off] = v; }
+static void set_root(uint8_t *bv, Obj *root) { void *r = root; memcpy(bv + TB_STOCK_BOARD_ROOT, &r, sizeof r); }
+static FakeEvent key_event(void *user, unsigned key) { FakeEvent e = {user, TIO_STOCK_EVENT_KEY, key}; return e; }
+
+/* The design's sample data (make_board_system.py / make_main_and_clock.py), both languages. Main's to-do is the shorter
+ * one its picture uses. */
+static const char *const todo_en[4] = {"Prepare slides for Monday's design review", "Pick up parcel", "Pay rent", "Call the bank"};
+static const char *const todo_zh[4] = {"\xe6\x95\xb4\xe7\x90\x86\xe5\x91\xa8\xe4\xb8\x80\xe6\x96\xb9\xe6\xa1\x88\xe8\xaf\x84\xe5\xae\xa1\xe7\x9a\x84\xe5\xb9\xbb\xe7\x81\xaf\xe7\x89\x87",
+                                       "\xe5\x8f\x96\xe5\xbf\xab\xe9\x80\x92", "\xe4\xba\xa4\xe6\x88\xbf\xe7\xa7\x9f",
+                                       "\xe7\xbb\x99\xe9\x93\xb6\xe8\xa1\x8c\xe5\x9b\x9e\xe7\x94\xb5\xe8\xaf\x9d"};
+static const char *const main_todo_en[1] = {"Prepare slides for Monday's review"};
+static const char *const ev_en[3] = {"Design review", "Dentist", "Dinner with Lin"};
+static const char *const ev_zh[3] = {"\xe6\x96\xb9\xe6\xa1\x88\xe8\xaf\x84\xe5\xae\xa1", "\xe7\x89\x99\xe5\x8c\xbb\xe5\xa4\x8d\xe8\xaf\x8a",
+                                     "\xe5\x92\x8c\xe5\xb0\x8f\xe6\x9e\x97\xe5\x90\x83\xe9\xa5\xad"};
+static void sample_data(bool zh, bool main_page) {
+  Ev e[3];
+  static const int hour[3] = {14, 16, 19}, minute[3] = {30, 0, 0};
+  for (int i = 0; i < 3; i++) {
+    e[i].title = zh ? ev_zh[i] : ev_en[i];
+    e[i].local_start = local(2026, 12, 4, hour[i], minute[i]);
+    e[i].local_end = e[i].local_start + 3600;
+    e[i].offset = 8 * 3600;
+    e[i].tomorrow = 0;
+  }
+  heap_at = 20000;
+  snap_todo = main_page && !zh ? make_todos(1000, 4000, main_todo_en, 1) : make_todos(1000, 4000, zh ? todo_zh : todo_en, 4);
+  snap_sched = make_events(1100, 8000, e, 3);
+}
+
+/* ---- the host render (item 9) ---- */
+static uint8_t frame[TB_H][TB_W];
+static const uint32_t *glyph_of(const TFTFont *f, uint32_t cp, const TFTFont **from) {
+  for (; f; f = f->fallback) {
+    const TFTDsc *d = f->dsc;
+    if (!d) continue;
+    unsigned nc = d->bits & 0x1ffu;
+    for (unsigned i = 0; i < nc; i++) {
+      const TFTCmap *c = &d->cmaps[i];
+      if (cp < c->range_start || cp >= c->range_start + c->range_length) continue;
+      uint32_t ofs = cp - c->range_start, gid = 0;
+      if (c->type == TFT_ABI_CMAP_FORMAT0_TINY) gid = c->glyph_id_start + ofs;
+      else for (unsigned k = 0; k < c->list_length; k++) if (c->unicode_list[k] == ofs) { gid = c->glyph_id_start + k; break; }
+      if (gid) { *from = f; return d->glyph_dsc + 2 * gid; }
+    }
+  }
+  return NULL;
+}
+static void draw_label(const Obj *o, int ox, int oy) {
+  const TFTFont *f = o->font;
+  uint8_t g = (uint8_t)(o->color >> 8);
+  int pen = ox + o->x, top = oy + o->y;
+  for (size_t i = 0; o->text[i];) {
+    uint32_t cp = tb_utf8_next(o->text, &i);
+    const TFTFont *src = NULL;
+    const uint32_t *gd = f ? glyph_of(f, cp, &src) : NULL;
+    if (!gd) { printf("render: U+%04X not in the tables (label \"%s\")\n", cp, o->text); fails++; continue; }
+    uint32_t bi = gd[0] & 0xfffffu, adv = (gd[0] >> 20) / 16u;
+    int bw = (int)(gd[1] & 255u), bh = (int)(gd[1] >> 8 & 255u), gx = (int8_t)(gd[1] >> 16), gy = (int8_t)(gd[1] >> 24);
+    const uint8_t *bits = (const uint8_t *)((const TFTDsc *)src->dsc)->glyph_bitmap + bi;
+    int y0 = top + (int)(f->line_height - f->base_line) - bh - gy;
+    for (int r = 0; r < bh; r++)
+      for (int c = 0; c < bw; c++) {
+        unsigned k = (unsigned)(r * bw + c);
+        if (!(bits[k / 8] >> (7 - k % 8) & 1u)) continue;
+        int px = pen + gx + c, py = y0 + r;
+        if (px < ox + o->x || px >= ox + o->x + o->w || py < top || py >= top + o->h) continue;   /* the label clips */
+        if (px >= 0 && px < TB_W && py >= 0 && py < TB_H) frame[py][px] = g;
+      }
+    pen += (int)adv;
+  }
+}
+static void draw_obj(const Obj *o, int ox, int oy) {
+  if (!o->alive || (o->flags & TIO_STOCK_OBJ_FLAG_HIDDEN)) return;
+  if (o->kind == K_BOX) {
+    uint8_t g = (uint8_t)(o->bg >> 8);
+    for (int y = o->y; y < o->y + o->h; y++)
+      for (int x = o->x; x < o->x + o->w; x++)
+        if (x + ox >= 0 && x + ox < TB_W && y + oy >= 0 && y + oy < TB_H) frame[y + oy][x + ox] = g;
+  } else draw_label(o, ox, oy);
+  for (uint16_t i = 0; i < o->n; i++) draw_obj(o->kids[i], ox + o->x, oy + o->y);
+}
+static double render(Obj *root, const char *dir, const char *name) {
+  LBMetrics m;
+  memset(frame, 0, sizeof frame);
+  draw_obj(root, 0, 0);
+  int lit_outside = 0;   /* y 0..12 and y 212..220 stay empty */
+  for (int x = 0; x < TB_W; x++) for (int y = 0; y < TB_H; y++) if ((y < 12 || y >= TB_GRID_Y_END) && frame[y][x]) lit_outside++;
+  CHECK(lit_outside == 0);
+  lb_metrics(&frame[0][0], TB_W, TB_H, &m);
+  printf("render %-8s peak %.3f at (%d, %d)  lit %.2f %%\n", name, m.peak, m.peak_x, m.peak_y, m.lit_pct);
+  if (dir) {
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s.pgm", dir, name);
+    FILE *f = fopen(path, "wb");
+    if (f) { fprintf(f, "P5\n%d %d\n255\n", TB_W, TB_H); fwrite(frame, 1, sizeof frame, f); fclose(f); }
+  }
+  return m.peak;
+}
+/* The ink box of a label's glyphs (for the clock check). */
+static void ink_box(int *x0, int *y0, int *x1, int *y1) {
+  *x0 = *y0 = 9999; *x1 = *y1 = -1;
+  for (int y = 0; y < TB_H; y++) for (int x = 0; x < TB_W; x++) if (frame[y][x]) {
+    if (x < *x0) *x0 = x;
+    if (y < *y0) *y0 = y;
+    if (x > *x1) *x1 = x;
+    if (y > *y1) *y1 = y;
+  }
+}
+
+static void readers(void) {
+  char rows[TB_ROWS][TB_TXT], out[TB_TXT];
+  put_str(100, "buy milk");
+  board_copy_string(arena + 100, out, TB_TXT); CHECK(strcmp(out, "buy milk") == 0);
+  heap_at = 3000;
+  put_str(200, "a title that is longer than the short form holds, and longer than sixty-four bytes of text");
+  board_copy_string(arena + 200, out, TB_TXT); CHECK(strlen(out) == TB_TXT - 1 && strncmp(out, "a title that is longer", 22) == 0);
+  char tiny[8]; board_copy_string(arena + 200, tiny, sizeof tiny); CHECK(strlen(tiny) == 7);
+  put_str(300, "ab\xe4\xb8\xad\xe6\x96\x87\xe4\xb8\xad\xe6\x96\x87");
+  char u[6]; board_copy_string(arena + 300, u, sizeof u); CHECK(strcmp(u, "ab\xe4\xb8\xad") == 0);
+  char u2[5]; board_copy_string(arena + 300, u2, sizeof u2); CHECK(strcmp(u2, "ab") == 0);   /* never cut inside a sequence */
+  put_str(400, "a\tb"); board_copy_string(arena + 400, out, TB_TXT); CHECK(strcmp(out, "a b") == 0);
+  board_copy_string(NULL, out, TB_TXT); CHECK(out[0] == 0);
+  CHECK(make_todos(1000, 5000, todo_en, 2) == 1000 && board_vec_count(arena + 1000, TB_STOCK_TODO_STRIDE) == 2);
+  board_read_rows(arena + 1000, TB_STOCK_TODO_STRIDE, 2, rows);
+  CHECK(strncmp(rows[0], "Prepare slides", 14) == 0 && strcmp(rows[1], "Pick up parcel") == 0 && rows[2][0] == 0);
+  put32(1100, 0); put32(1104, 0); CHECK(board_vec_count(arena + 1100, TB_STOCK_TODO_STRIDE) == 0);
+  put32(1200, 5000); put32(1204, 4000); CHECK(board_vec_count(arena + 1200, TB_STOCK_TODO_STRIDE) == 0);
+  put32(1300, 5000); put32(1304, 5000 + 100000); CHECK(board_vec_count(arena + 1300, TB_STOCK_SCHEDULE_STRIDE) == 64);
+  CHECK(board_vec_count(NULL, TB_STOCK_TODO_STRIDE) == 0 && board_vec_count(arena + 1000, 0) == 0);
+  /* The schedule element: title, start, end, offset (negative too) and the tomorrow byte. */
+  Ev e[2] = {{"standup", local(2026, 12, 4, 9, 15), local(2026, 12, 4, 9, 30), -5 * 3600, 0},
+             {"Flight to Tokyo and the long title", local(2026, 12, 5, 7, 0), local(2026, 12, 5, 11, 0), 9 * 3600, 1}};
+  make_events(1400, 7000, e, 2);
+  CHECK(board_vec_count(arena + 1400, TB_STOCK_SCHEDULE_STRIDE) == 2);
+  TBEvent ev[TB_SCHED_ROWS];
+  memset(ev, 0x55, sizeof ev);
+  board_read_events(arena + 1400, 2, ev, TB_SCHED_ROWS);
+  CHECK(strcmp(ev[0].title, "standup") == 0 && ev[0].t.offset == -5 * 3600 && ev[0].t.tomorrow == 0);
+  CHECK(tb_local(ev[0].t.start, ev[0].t.offset) == local(2026, 12, 4, 9, 15) && tb_local(ev[0].t.end, ev[0].t.offset) == local(2026, 12, 4, 9, 30));
+  CHECK(strcmp(ev[1].title, "Flight to Tokyo and the long title") == 0 && ev[1].t.tomorrow == 1 && ev[1].t.offset == 9 * 3600);
+  for (unsigned i = 2; i < TB_SCHED_ROWS; i++) CHECK(ev[i].title[0] == 0 && ev[i].t.start == 0 && ev[i].t.end == 0 && ev[i].t.tomorrow == 0);
+  board_read_events(NULL, 2, ev, TB_SCHED_ROWS); CHECK(ev[0].title[0] == 0 && ev[0].t.start == 0);
+  TBData d1, d2; memset(&d1, 0, sizeof d1); memset(&d2, 0, sizeof d2);
+  CHECK(board_data_sig(&d1) == board_data_sig(&d2));
+  strcpy(d2.todo[0], "x"); CHECK(board_data_sig(&d1) != board_data_sig(&d2));
+  memset(&d2, 0, sizeof d2); d2.sched[5].t.start = 1; CHECK(board_data_sig(&d1) != board_data_sig(&d2));
+  memset(&d2, 0, sizeof d2); d2.sched[0].t.tomorrow = 1; CHECK(board_data_sig(&d1) != board_data_sig(&d2));
+}
+
+static TBTail *t;
+static Obj *root;
+static Obj *view(void) { return t->root; }
+static Obj *kid(unsigned i) { return i < view()->n ? view()->kids[i] : NULL; }
+static bool label_at(const char *s, int x, int y, uint32_t color) {
+  Obj *o = find_text(view(), s);
+  if (!o) { printf("  no label \"%s\"\n", s); return false; }
+  if (o->x != x || o->y != y || o->color != color) printf("  label \"%s\" at (%d, %d) color %06x\n", s, o->x, o->y, o->color);
+  return o->x == x && o->y == y && o->color == color;
+}
+static bool box_at(Obj *o, int x, int y, int w, int h, uint32_t color) {
+  return o && o->kind == K_BOX && o->x == x && o->y == y && o->w == w && o->h == h && o->bg == color && !(o->flags & TIO_STOCK_OBJ_FLAG_HIDDEN);
+}
+
+int main(int argc, char **argv) {
+  const char *dir = argc > 1 ? argv[1] : NULL;
+  memcpy(&font24[0], &tft_lat24_font, sizeof font24[0]);
+  memcpy(&font24[1], &tft_cjk24_font, sizeof font24[1]);
+  font24[0].fallback = &font24[1];
+  memset(&font48, 0, sizeof font48);
+  font48.line_height = 56;
+  readers();
+
+  /* Allocation and constructor check: 0x300 bytes; an overrunning constructor leaves the board unarmed (plain stock). */
+  CHECK(TB_ALLOC_BYTES == 0x300u && TB_TAIL_BYTES == 64u);
+  ctor_bytes = TB_STOCK_BOARD_BYTES + 4;
+  uint8_t *bad = port_allocate_board();
+  CHECK(bad && last_new == TB_TAIL_END);
+  CHECK(m8_hook_board_ctor(bad, 1, 2, 3, 4) == bad && !tb_tail(bad));
+  Obj *bad_root = new_obj(NULL, K_BOX); set_root(bad, bad_root);
+  int objects = npool;
+  m8_hook_board_show(bad); CHECK(show_calls == 1 && npool == objects && live_timers == 0);
+  free(bad);
+  ctor_bytes = TB_STOCK_BOARD_BYTES;
+
+  int logs0 = logs;
+  uint8_t *bv = port_allocate_board();
+  CHECK(m8_hook_board_ctor(bv, 11, 22, 33, 44) == bv);
+  CHECK(ctor_args[0] == 11 && ctor_args[1] == 22 && ctor_args[2] == 33 && ctor_args[3] == 44);
+  t = tb_tail(bv);
+  CHECK(t && t->root == NULL && t->timer == NULL && t->page == 0 && t->level == -1 && logs > logs0);
+  Obj *page = new_obj(NULL, K_BOX);
+  root = new_obj(page, K_BOX);
+  Obj *stack = new_obj(root, K_BOX), *indicator = new_obj(root, K_BOX);
+  root->flags = TIO_STOCK_OBJ_FLAG_HIDDEN;
+  indicator->flags = TIO_STOCK_OBJ_FLAG_HIDDEN;
+  set_root(bv, root); set_board_byte(bv, TB_STOCK_BOARD_DEAD, 0);
+  _Alignas(8) uint8_t vmbuf[64]; memset(vmbuf, 0, sizeof vmbuf);
+  uint8_t *vm = vmbuf + 4;
+  void *bvp = bv; memcpy(vm + TB_STOCK_MANAGER_BOARD, &bvp, sizeof bvp);
+
+  /* applyDashboardUpdate before the first show: stock runs, the record is stock's, no view, no heap kept. */
+  uint8_t rec[12], want[12];
+  now_value = local(2026, 12, 4, 13, 47) + 5;
+  sample_data(false, true);
+  objects = npool;
+  CHECK(m8_hook_board_apply(rec, vm, 1, 0x7d, 0xff) == rec && rec[0] == 1 && npool == objects && t->root == NULL);
+  CHECK(heap_blocks == 0);
+
+  /* ---- Main, English (section 6) ---- */
+  m8_hook_board_show(bv);
+  CHECK(t->root && t->parent == root && root->kids[root->n - 1] == t->root && live_timers == 1);
+  CHECK((stack->flags & TIO_STOCK_OBJ_FLAG_HIDDEN) && stack->adds == 1 && indicator->adds == 0);
+  CHECK(timer_of(t->timer)->period == 1000 && heap_blocks == 1 && t->data && t->lang == TLG_EN);
+  CHECK(box_at(kid(0), 252, 30, 4, 4, TIO_LENS_TRACK) && box_at(kid(1), 264, 30, 12, 4, TIO_LENS_HIGH) && box_at(kid(2), 284, 30, 4, 4, TIO_LENS_TRACK));
+  CHECK(label_at("Fri 4 Dec", 40, 18, TIO_LENS_MID));
+  CHECK(label_at(TB_ICON_BATT_3_U8, 436, 20, TIO_LENS_MID) && label_at("80%", 464, 18, TIO_LENS_MID));
+  CHECK(label_at("Prepare slides for Monday's review", 60, 62, TIO_LENS_HIGH));
+  CHECK(box_at(kid(t->dyn), 44, 74, 4, 4, TIO_LENS_MID));
+  CHECK(label_at("14:30", 40, 100, TIO_LENS_MID) && label_at("Design review", 112, 100, TIO_LENS_HIGH));
+  Obj *clk = find_text(view(), "13:47");
+  CHECK(clk && clk == t->clock && clk->x == 183 && clk->y == 144 && clk->w == 180 && clk->h == 72 && clk->color == TIO_LENS_HIGH);
+  CHECK(clk && clk->font && clk->font->line_height == 72 && t->font == clk->font);
+  CHECK(view()->n == 13);   /* 3 pager marks, date, chip icon and value, 2 x 3 line objects, clock */
+  double peak[6];
+  peak[0] = render(view(), dir, "main-en");
+  {
+    /* The clock's digit ink lands at (183, 156), 174 x 48: render the clock label alone. */
+    memset(frame, 0, sizeof frame);
+    draw_label(clk, 0, 0);
+    int x0, y0, x1, y1;
+    ink_box(&x0, &y0, &x1, &y1);
+    printf("clock ink (%d, %d) to (%d, %d)\n", x0, y0, x1, y1);
+    CHECK(x0 == 183 && y0 == 156 && x1 - x0 + 1 == 174 && y1 - y0 + 1 == 48);
+  }
+
+  /* The tick: nothing changes within the minute; at the minute only the clock text changes. */
+  int s0 = sets_total(view());
+  objects = npool;
+  int snaps = snapshot_calls;
+  now_value += 20; run_timer(t->timer);
+  CHECK(sets_total(view()) == s0 && npool == objects);
+  now_value = local(2026, 12, 4, 13, 48); run_timer(t->timer);
+  CHECK(find_text(view(), "13:48") == clk && sets_total(view()) == s0 + 1 && npool == objects && snapshot_calls == snaps);
+  /* The chip: a level change, the low level (high), charging, unknown. */
+  batt_value = 79; run_timer(t->timer);
+  CHECK(find_text(view(), "79%") && label_at(TB_ICON_BATT_3_U8, 436, 20, TIO_LENS_MID));
+  batt_value = 20; run_timer(t->timer);
+  CHECK(label_at("20%", 464, 18, TIO_LENS_HIGH) && label_at(TB_ICON_BATT_1_U8, 436, 20, TIO_LENS_HIGH));
+  charging_value = true; run_timer(t->timer);
+  CHECK(label_at(TB_ICON_BATT_CHARGE_U8, 436, 20, TIO_LENS_HIGH));
+  charging_value = false; batt_value = -1; run_timer(t->timer);
+  CHECK(label_at("--", 464, 18, TIO_LENS_MID) && label_at(TB_ICON_BATT_0_U8, 436, 20, TIO_LENS_MID));
+  batt_value = 80; run_timer(t->timer);
+  s0 = sets_total(view());
+  /* The next event ends: at the next minute the lines move on (from the copy, not the snapshot). */
+  now_value = local(2026, 12, 4, 15, 31); run_timer(t->timer);
+  CHECK(label_at("16:00", 40, 100, TIO_LENS_MID) && label_at("Dentist", 112, 100, TIO_LENS_HIGH) && snapshot_calls == snaps);
+  CHECK(npool == objects);
+  /* A new day: the date changes; every event has ended, so the to-do takes row B and row A is empty. */
+  now_value = local(2026, 12, 5, 0, 1); run_timer(t->timer);
+  CHECK(label_at("Sat 5 Dec", 40, 18, TIO_LENS_MID) && label_at("00:01", 183, 144, TIO_LENS_HIGH));
+  CHECK(label_at("Prepare slides for Monday's review", 60, 100, TIO_LENS_HIGH) && box_at(kid(t->dyn + 3), 44, 112, 4, 4, TIO_LENS_MID));
+  CHECK((kid(t->dyn)->flags & TIO_STOCK_OBJ_FLAG_HIDDEN) && kid(t->dyn + 2)->text[0] == 0 && !find_text(view(), "14:30"));
+  now_value = local(2026, 12, 4, 13, 47) + 5; run_timer(t->timer);
+
+  /* ---- the wheel (section 7): Main, right, right (stays), left, left, left (stays), right ---- */
+  FakeEvent e = key_event(vm, TB_KEY_NEXT);
+  sample_data(false, false);
+  tick_ms = 5000;
+  void *old_root = t->root;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && t->root != old_root && !((Obj *)old_root)->alive && event_calls == 0);
+  CHECK(live_timers == 1 && heap_blocks == 1);
+  /* Right 1, English. */
+  CHECK(box_at(kid(2), 284, 30, 4, 4, TIO_LENS_HIGH) && box_at(kid(1), 264, 30, 12, 4, TIO_LENS_TRACK));
+  CHECK(label_at("Today", 40, 18, TIO_LENS_MID) && label_at("13:47", 440, 18, TIO_LENS_MID) && t->clock == find_text(view(), "13:47"));
+  CHECK(label_at("To-do 4", 40, 60, TIO_LENS_MID) && label_at("Schedule 3", 276, 60, TIO_LENS_MID));
+  CHECK(label_at("Prepare slides f" TB_ELLIPSIS, 56, 100, TIO_LENS_HIGH) && label_at("Pick up parcel", 56, 136, TIO_LENS_HIGH) &&
+        label_at("Pay rent", 56, 172, TIO_LENS_HIGH) && !find_text(view(), "Call the bank"));
+  /* 152 px for a schedule title: "Design review" (156) and "Dinner with Lin" (180) are cut to 11 letters and "…". */
+  CHECK(label_at("14:30", 276, 100, TIO_LENS_MID) && label_at("Design revi" TB_ELLIPSIS, 348, 100, TIO_LENS_HIGH));
+  CHECK(label_at("16:00", 276, 136, TIO_LENS_MID) && label_at("Dentist", 348, 136, TIO_LENS_HIGH));
+  CHECK(label_at("19:00", 276, 172, TIO_LENS_MID) && label_at("Dinner with" TB_ELLIPSIS, 348, 172, TIO_LENS_HIGH));
+  CHECK(box_at(kid(t->dyn + 1), 42, 112, 4, 4, TIO_LENS_MID));
+  peak[1] = render(view(), dir, "r1-en");
+  old_root = t->root;
+  tick_ms += 50;   /* inside the 200 ms lock: consumed, no step */
+  e = key_event(vm, TB_KEY_PREV);
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && t->root == old_root);
+  tick_ms += 1000;
+  e = key_event(vm, TB_KEY_NEXT);
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && t->root == old_root && event_calls == 0);   /* the end: stays */
+  e = key_event(vm, TB_KEY_PREV);
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 0);
+  tick_ms += 1000;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -1);
+  /* Left 1, English. */
+  CHECK(box_at(kid(0), 252, 30, 4, 4, TIO_LENS_HIGH) && label_at("Tools", 40, 18, TIO_LENS_MID) && label_at("13:47", 440, 18, TIO_LENS_MID));
+  {
+    static const char *const names[8] = {"Recorder", "Captions", "Assist", "Prompter", "Focus", "Navigate", "Music", "Camera"};
+    static const char *const icons[8] = {TB_ICON_MIC_U8, TB_ICON_CAPTIONS_U8, TB_ICON_ASSIST_U8, TB_ICON_PROMPTER_U8,
+                                         TB_ICON_FOCUS_U8, TB_ICON_NAVIGATE_U8, TB_ICON_MUSIC_U8, TB_ICON_CAMERA_U8};
+    for (int i = 0; i < 8; i++) {
+      int x = 40 + 118 * (i % 4), y = 56 + 82 * (i / 4), w = tb_text_px(names[i]);
+      CHECK(label_at(icons[i], x + 41, y + 7, TIO_LENS_MID));
+      CHECK(label_at(names[i], x + (106 - w) / 2, y + 37, TIO_LENS_HIGH));
+    }
+  }
+  CHECK(view()->n == 21);
+  peak[2] = render(view(), dir, "l1-en");
+  tick_ms += 1000;
+  old_root = t->root;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -1 && t->root == old_root);   /* the end: stays */
+  e = key_event(vm, TB_KEY_NEXT);
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 0);
+  /* Other keys and other event codes go to stock, with stock's answer. */
+  e = key_event(vm, TIO_STOCK_KEY_CONFIRM); event_result = true;
+  CHECK(m8_hook_board_event(bv, &e) && event_calls == 1);
+  e.code = TIO_STOCK_EVENT_KEY + 1; e.key = TB_KEY_NEXT; event_result = false;
+  CHECK(!m8_hook_board_event(bv, &e) && event_calls == 2 && t->page == 0);
+  CHECK(!m8_hook_board_event(bv, NULL) && event_calls == 3);
+
+  /* ---- applyDashboardUpdate ---- */
+  /* Main, same data: cover only. A stock child made during the push is covered. */
+  sample_data(false, true);
+  tick_ms += 1000;
+  e = key_event(vm, TB_KEY_NEXT); CHECK(m8_hook_board_event(bv, &e) && t->page == 1);
+  tick_ms += 1000;
+  e = key_event(vm, TB_KEY_PREV); CHECK(m8_hook_board_event(bv, &e) && t->page == 0);
+  old_root = t->root;
+  objects = npool;
+  apply_new_child_parent = root;
+  CHECK(m8_hook_board_apply(rec, vm, 0, 2, 4) == rec && rec[0] == 1 && t->root == old_root && npool == objects + 1);
+  for (uint16_t i = 0; i < root->n; i++) if (root->kids[i] != t->root) CHECK((root->kids[i]->flags & TIO_STOCK_OBJ_FLAG_HIDDEN) != 0);
+  CHECK(heap_blocks == 1);
+  apply_ok = 0;
+  stock_board_apply(want, vm, 1, 2, 4);
+  CHECK(m8_hook_board_apply(rec, vm, 1, 2, 4) == rec && memcmp(rec, want, sizeof rec) == 0 && rec[0] == 0);
+  apply_ok = 1;
+  /* Main, new data: the two lines change in place, nothing is rebuilt. */
+  {
+    Ev one[1] = {{"Standup moved", local(2026, 12, 4, 15, 0), local(2026, 12, 4, 15, 15), 8 * 3600, 0}};
+    static const char *const td[1] = {"Water the plants"};
+    make_todos(1000, 4000, td, 1);
+    make_events(1100, 8000, one, 1);
+    objects = npool;
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root == old_root && npool == objects);
+    CHECK(label_at("Water the plants", 60, 62, TIO_LENS_HIGH) && label_at("15:00", 40, 100, TIO_LENS_MID) &&
+          label_at("Standup moved", 112, 100, TIO_LENS_HIGH) && heap_blocks == 1);
+    /* A "tomorrow" event is drawn with its title at mid. */
+    one[0].local_start = local(2026, 12, 5, 9, 0); one[0].local_end = one[0].local_start + 600; one[0].tomorrow = 1;
+    make_events(1100, 8000, one, 1);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root == old_root && label_at("Standup moved", 112, 100, TIO_LENS_MID));
+    /* An all-day event: empty time column. */
+    one[0].local_start = local(2026, 12, 4, 0, 0); one[0].local_end = local(2026, 12, 5, 0, 0); one[0].tomorrow = 0;
+    make_events(1100, 8000, one, 1);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && kid(t->dyn + 4)->text[0] == 0 && label_at("Standup moved", 112, 100, TIO_LENS_HIGH));
+  }
+  /* Right 1: same counts -> texts in place; a count change -> rebuilt. */
+  sample_data(false, false);
+  tick_ms += 1000;
+  e = key_event(vm, TB_KEY_NEXT); CHECK(m8_hook_board_event(bv, &e) && t->page == 1);
+  old_root = t->root;
+  {
+    static const char *const td[4] = {"New first", "Pick up parcel", "Pay rent", "Call the bank"};
+    make_todos(1000, 4000, td, 4);
+    objects = npool;
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root == old_root && npool == objects && label_at("New first", 56, 100, TIO_LENS_HIGH));
+    CHECK(label_at("To-do 4", 40, 60, TIO_LENS_MID) && label_at("Design revi" TB_ELLIPSIS, 348, 100, TIO_LENS_HIGH));
+    make_todos(1000, 4000, td, 2);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root != old_root && label_at("To-do 2", 40, 60, TIO_LENS_MID));
+    CHECK(!((Obj *)old_root)->alive && live_timers == 1 && heap_blocks == 1);
+    make_todos(1000, 4000, td, 0);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && label_at("To-do 0", 40, 60, TIO_LENS_MID) && label_at("No to-dos", 40, 100, TIO_LENS_MID));
+    snap_sched = make_events(1100, 8000, NULL, 0);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && label_at("Schedule 0", 276, 60, TIO_LENS_MID) && label_at("No events", 276, 100, TIO_LENS_MID));
+  }
+  /* Left 1: new data changes nothing on the lens. */
+  sample_data(false, false);
+  tick_ms += 1000;
+  e = key_event(vm, TB_KEY_PREV); CHECK(m8_hook_board_event(bv, &e) && t->page == 0);
+  tick_ms += 1000;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -1);
+  old_root = t->root;
+  s0 = sets_total(view());
+  make_todos(1000, 4000, todo_en, 3);
+  CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root == old_root && sets_total(view()) == s0 && t->data->todoN == 3);
+
+  /* Leaving and coming back (the app list and back): the page is kept. */
+  root->flags |= TIO_STOCK_OBJ_FLAG_HIDDEN;
+  m8_hook_board_show(bv);
+  CHECK(t->page == -1 && t->root != old_root && find_text(view(), "Tools") && live_timers == 1 && heap_blocks == 1);
+
+  /* Wake lands on Main: a tick that sees the screen off puts the board on Main (kept timer); on again rebuilds it. */
+  void *timer = t->timer;
+  screen_on = false; run_timer(timer);
+  CHECK(t->page == 0 && t->timer == timer && live_timers == 1 && find_text(view(), "Fri 4 Dec") && heap_blocks == 1);
+  old_root = t->root;
+  run_timer(timer); CHECK(t->root == old_root);                 /* off, on Main: nothing */
+  screen_on = true; run_timer(timer);
+  CHECK(t->page == 0 && t->root != old_root && t->timer == timer && live_timers == 1);
+  old_root = t->root;
+  run_timer(timer); CHECK(t->root == old_root);
+
+  /* ---- Chinese (the glasses' language through the I18nManager) ---- */
+  lang_code = "zh-CN";
+  sample_data(true, true);
+  run_timer(timer);   /* a language change rebuilds from the copy; then a show reads the new sample data */
+  CHECK(t->lang == TLG_ZH && t->root != old_root && t->timer == timer);
+  m8_hook_board_show(bv);
+  CHECK(label_at("12\xe6\x9c\x88" "4\xe6\x97\xa5 \xe5\x91\xa8\xe4\xba\x94", 40, 18, TIO_LENS_MID));
+  CHECK(label_at("\xe6\x95\xb4\xe7\x90\x86\xe5\x91\xa8\xe4\xb8\x80\xe6\x96\xb9\xe6\xa1\x88\xe8\xaf\x84\xe5\xae\xa1\xe7\x9a\x84\xe5\xb9\xbb\xe7\x81\xaf\xe7\x89\x87", 60, 62, TIO_LENS_HIGH));
+  CHECK(label_at("\xe6\x96\xb9\xe6\xa1\x88\xe8\xaf\x84\xe5\xae\xa1", 112, 100, TIO_LENS_HIGH));
+  peak[3] = render(view(), dir, "main-zh");
+  sample_data(true, false);
+  tick_ms += 1000;
+  e = key_event(vm, TB_KEY_NEXT); CHECK(m8_hook_board_event(bv, &e) && t->page == 1);
+  CHECK(label_at("\xe4\xbb\x8a\xe5\xa4\xa9", 40, 18, TIO_LENS_MID) && label_at("\xe5\xbe\x85\xe5\x8a\x9e 4", 40, 60, TIO_LENS_MID) &&
+        label_at("\xe6\x97\xa5\xe7\xa8\x8b 3", 276, 60, TIO_LENS_MID));
+  CHECK(label_at("\xe6\x95\xb4\xe7\x90\x86\xe5\x91\xa8\xe4\xb8\x80\xe6\x96\xb9\xe6\xa1\x88\xe8\xaf\x84\xe5\xae\xa1" TB_ELLIPSIS, 56, 100, TIO_LENS_HIGH));
+  peak[4] = render(view(), dir, "r1-zh");
+  tick_ms += 1000;
+  e = key_event(vm, TB_KEY_PREV); CHECK(m8_hook_board_event(bv, &e) && t->page == 0);
+  tick_ms += 1000;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -1);
+  CHECK(label_at("\xe5\xb7\xa5\xe5\x85\xb7", 40, 18, TIO_LENS_MID) && label_at("\xe5\xbd\x95\xe9\x9f\xb3", 40 + (106 - 48) / 2, 56 + 37, TIO_LENS_HIGH));
+  peak[5] = render(view(), dir, "l1-zh");
+  static const char *const names[6] = {"main-en", "r1-en", "l1-en", "main-zh", "r1-zh", "l1-zh"};
+  for (int i = 0; i < 6; i++) if (peak[i] > LB_PEAK_MAX) { printf("FAIL: %s peak %.3f > %.2f\n", names[i], peak[i], LB_PEAK_MAX); fails++; }
+  checks += 6;
+  lang_code = NULL;   /* no code: English */
+  run_timer(t->timer);
+  CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
+
+  /* The heap out: empty lists, nothing kept. The 6x font missing: the stock 48 px clock at (219, 170), full. */
+  fail_heap = 1;
+  tick_ms += 1000;
+  e = key_event(vm, TB_KEY_NEXT); CHECK(m8_hook_board_event(bv, &e) && t->page == 0);
+  CHECK(t->data == NULL && heap_blocks == 0 && kid(t->dyn + 2)->text[0] == 0 && kid(t->dyn + 5)->text[0] == 0);
+  fail_heap = 0;
+  {
+    uint8_t *b2 = port_allocate_board();
+    CHECK(m8_hook_board_ctor(b2, 0, 0, 0, 0) == b2);
+    TBTail *t2 = tb_tail(b2);
+    Obj *r2 = new_obj(NULL, K_BOX);
+    set_root(b2, r2); set_board_byte(b2, TB_STOCK_BOARD_DEAD, 0);
+    fail_font = 1;
+    m8_hook_board_show(b2);
+    Obj *c2 = t2->clock;
+    CHECK(c2 && c2->font == &font48 && c2->x == 219 && c2->y == 170 && c2->color == TIO_LENS_FULL && t2->fallback_clock && !t2->font);
+    fail_font = 0;
+    del_obj(r2);
+    CHECK(t2->root == NULL && t2->data == NULL);
+    free(b2);
+  }
+
+  /* A failed root or DELETE registration leaves no root, no tick and no heap behind. */
+  fail_add_event = 1; m8_hook_board_show(bv); fail_add_event = 0;
+  CHECK(t->root == NULL && live_timers == 0 && heap_blocks == 0);
+  fail_create = 1; m8_hook_board_show(bv); fail_create = 0;
+  CHECK(t->root == NULL && live_timers == 0 && heap_blocks == 0);
+  m8_hook_board_show(bv); CHECK(t->root && live_timers == 1 && heap_blocks == 1);
+
+  /* The stock root dies: our root, the tick and the data copy die with it; a dead board is plain stock from then on. */
+  del_obj(root);
+  CHECK(t->root == NULL && t->clock == NULL && live_timers == 0 && heap_blocks == 0 && t->data == NULL);
+  set_board_byte(bv, TB_STOCK_BOARD_DEAD, 1);
+  objects = npool;
+  m8_hook_board_show(bv); CHECK(npool == objects && live_timers == 0 && heap_blocks == 0);
+  e = key_event(vm, TB_KEY_NEXT); int calls = event_calls;
+  CHECK(!m8_hook_board_event(bv, &e) && event_calls == calls + 1);
+  CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && npool == objects && heap_blocks == 0);
+  e = key_event(vm, TB_KEY_NEXT);
+  CHECK(!tb_vm_event(&e));
+  free((void *)t->font);   /* the board keeps its clock font for its life (no lv_free in link.ld); the model frees it here */
+  free(bv);
+  CHECK(live_timers == 0 && heap_blocks == 0 && gmtime_calls > 0);
+  printf("brightness peaks: main-en %.3f, r1-en %.3f, l1-en %.3f, main-zh %.3f, r1-zh %.3f, l1-zh %.3f (limit %.2f)\n",
+         peak[0], peak[1], peak[2], peak[3], peak[4], peak[5], LB_PEAK_MAX);
+  printf(fails ? "FAILED %d of %d checks\n" : "board_v2_test: all %2$d checks passed\n", fails, checks);
+  return fails != 0;
+}
