@@ -658,10 +658,24 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(click() && report_calls == rc + 1 && open_calls == oc + 1 && last_open && !strcmp(last_open, "com.rayneo.liteos.recorder"));
   CHECK(t->launch_ms && t->probe && live_timers == 2 && timer_of(t->probe)->period == 250 && t->sel_level == TB_LV_ITEM);
   /* Opened before 1.5 s: the top app changed; the probe stops (and deletes itself). */
+  /* Board4(6), emulator finding: the board goes back to the page level while the app is in front (stock's return skips
+   * the board show), rebuilt from the copy with the same tick, no snapshot read, the probe gone. */
   top_app = "com.rayneo.liteos.recorder";
-  tick_ms += 250; run_timer(t->probe);
-  CHECK(!t->probe && !t->launch_ms && !t->msg_ms && live_timers == 1 && label_at("Tools", 40, 18, TIO_LENS_MID));
+  {
+    void *before = t->root, *tk = t->timer;
+    int sn = snapshot_calls;
+    tick_ms += 250; run_timer(t->probe);
+    CHECK(!t->probe && !t->launch_ms && !t->msg_ms && live_timers == 1 && label_at("Tools", 40, 18, TIO_LENS_MID));
+    CHECK(t->sel_level == TB_LV_PAGE && t->page == -1 && t->root != before && t->timer == tk && snapshot_calls == sn);
+    CHECK(full_boxes() == 0 && label_color("Recorder", TIO_LENS_HIGH) && label_color(TB_ICON_MIC_U8, TIO_LENS_MID));   /* rest */
+    /* The return (no show): the board is already at the page level; nothing changes at the next ticks. */
+    top_app = "com.rayneo.liteos.launcher";
+    before = t->root;
+    tick_ms += 1000; run_timer(t->timer);
+    CHECK(t->root == before && t->sel_level == TB_LV_PAGE);
+  }
   top_app = "com.rayneo.liteos.launcher";
+  CHECK(click() && click() && t->sel_level == TB_LV_ITEM && t->sel_item == 0);   /* back to Recorder for the next cases */
   /* Not opened at 1.5 s, in board state: "Did not open" replaces the title, high, for 2 s; the selection stays. */
   CHECK(click() && t->probe);
   void *pr = t->probe;
@@ -712,6 +726,13 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(!t->probe && !t->launch_ms && live_timers == 0 && heap_blocks == 0);
   m8_hook_board_show(bv);
   CHECK(t->root && live_timers == 1 && t->page == 1);
+  /* Opened with no selection to clear (Right 1's To-do opens at the page level): no rebuild. */
+  CHECK(click() && t->probe);
+  {
+    void *before = t->root;
+    top_app = "com.rayneo.liteos.todo"; tick_ms += 250; run_timer(t->probe); top_app = "com.rayneo.liteos.launcher";
+    CHECK(!t->probe && t->root == before && live_timers == 1);
+  }
 
   /* TurboIO pages: Focus from Left 1 (column 0, item 1). Opened: the flag is set and the view manager is in the app list. */
   go_page(bv, -1);
@@ -798,9 +819,9 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(click() && open_calls == oc + 1 && t->sel_level == TB_LV_ITEM);           /* the same tile again: consumed */
   CHECK(board_key_event(bv, TB_KEY_NEXT) && click() && open_calls == oc + 1 && board_open_calls == bo);   /* Focus: also consumed */
   top_app = "com.rayneo.liteos.recorder"; tick_ms += 250; run_timer(t->probe); top_app = "com.rayneo.liteos.launcher";
-  CHECK(!t->launch_ms && !t->probe && live_timers == 1);
+  CHECK(!t->launch_ms && !t->probe && live_timers == 1 && t->sel_level == TB_LV_PAGE);   /* opened: page level */
   /* Wake cancels a watched launch and the message. */
-  CHECK(board_key_event(bv, TB_KEY_PREV) && click() && t->probe && open_calls == oc + 2);
+  CHECK(click() && click() && t->sel_level == TB_LV_ITEM && t->sel_item == 0 && click() && t->probe && open_calls == oc + 2);
   screen_on = false; run_timer(t->timer);
   CHECK(!t->probe && !t->launch_ms && !t->msg_ms && live_timers == 1 && t->page == 0);
   screen_on = true; run_timer(t->timer);

@@ -662,7 +662,13 @@ static void probe_tick(void *timer){
     if(r!=TB_PROBE_WAIT){
       TLOG("[TurboBoard] probe result=%u ms=%u",r,(unsigned)(now-t->launch_ms));
       t->launch_ms=0;
-      if(r==TB_PROBE_REFUSED){t->msg_ms=stamp();redraw=true;}
+      if(r==TB_PROBE_REFUSED){t->msg_ms=stamp();redraw=true;}   /* the selection stays: a second click tries again */
+      /* Opened (emulator finding, acceptance item 7): stock returns from an app by restoring the board state, which it skips
+       * as a same-state re-enter, so no board show runs and the show's clear never happens. The board goes back to the page
+       * level here, while the app is in front: selection and message cleared, the page rebuilt from the root's copy (no
+       * snapshot read, as a data update may also do behind an app). The timer is never deleted inside the rebuild: it is
+       * detached (or deleted just below, before the rebuild) first. */
+      if(r==TB_PROBE_OPENED&&(t->sel_level||t->msg_ms)){sel_clear(t);t->msg_ms=0;redraw=true;TLOG("[TurboBoard] sel cleared=opened");}
     }
   }else if(t->msg_ms&&(uint32_t)(now-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redraw=true;}
   if(!t->launch_ms&&!t->msg_ms){t->probe=NULL;stream_timer_delete(timer);}
