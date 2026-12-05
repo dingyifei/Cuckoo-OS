@@ -12,8 +12,8 @@ const TFTFont *tft_board_font(int size, int pixel, int kind, int style);
    six times; digit box 30x48, advance 36). Returns a new lv_font_t in LVGL heap: a copy of the clk72 template with the
    built-in font's glyph descriptor callback and the module's bitmap callback, and no fallback (a code point outside the
    table draws nothing). NULL if the built-in font has no callbacks or the heap is out. Not installed in any font chain.
-   Ownership: the caller (the board) owns the font. It frees it with LVGL's free (tio_lv_free) when the root of the view
-   that uses it is deleted, after the labels set to it are gone, and never frees it twice. LVGL thread only (lv_malloc
-   takes no lock). */
+   Ownership: the caller (the board) owns the font and frees it with LVGL's free (tio_lv_free), never twice, and only
+   when no label still uses it: the board frees it in its root's DELETE event after moving the clock label to another
+   font. LVGL thread only (lv_malloc takes no lock). */
 const TFTFont *tft_clock_font_new(void);
 #endif
