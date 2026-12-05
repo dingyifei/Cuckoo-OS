@@ -1,5 +1,6 @@
 /* EMU-ONLY board, stage 1: the pure geometry of src/board-emu-v2/tb_layout.h and the compiled-in strip of tb_strip.h (spec
- * BUILD-STAGE1.md section 11, items 1 to 3, and the record reader). Host only: no device, no stock bytes.
+ * BUILD-STAGE1.md section 11, items 1 to 3, and the record reader). Stage 2 (BUILD-STAGE2.md section 11, item 10): the
+ * six-page strip, its CRC, the status byte's mode bits accepted and bits 4 to 7 refused. Host only: no device, no stock bytes.
  *
  * The grid figures below are the design's design/metrics.json "grids" (cell width, cell height, grid top), copied by hand
  * from the private notes (dirty/emu/dashboard-redesign-1/design/metrics.json, 2026-12-05).
@@ -109,47 +110,77 @@ static void pager(void)
   CHECK(tb_pager_x(2, 2, 1, &w) == 284 && tb_pager_x(2, 2, 2, &w) == 296);
 }
 
+/* The compiled-in strip: stage 2's six pages (BUILD-STAGE2.md section 5; item 10 of section 11). Byte offsets: header 24,
+ * Main 20, Left 2 at 44 (4 blocks), Left 1 at 64, Right 1 at 100, Right 2 at 112, Right 3 at 148, CRC at 200. */
 static void strip(void)
 {
   size_t n;
   const uint8_t *p = tb_strip_default(&n);
   TBPage pg;
-  CHECK(n == 94 && tb_strip_check(p, n));
+  CHECK(n == 202 && tb_strip_check(p, n));
   CHECK(tb_crc16((const uint8_t *)"123456789", 9) == 0x29b1);
-  CHECK(p[TB_REC_NLEFT] == 1 && p[TB_REC_NRIGHT] == 1 && p[TB_REC_NLAYER2] == 0 && p[TB_REC_MAIN_MODE] == 0);
-  CHECK(p[TB_REC_BEYOND_L] == 0 && p[TB_REC_BEYOND_R] == 0);           /* no beyond action in stage 1 */
+  CHECK(tb_crc16(p, n - 2) == tb_rd16(p + n - 2));
+  CHECK(p[TB_REC_NLEFT] == 2 && p[TB_REC_NRIGHT] == 3 && p[TB_REC_NLAYER2] == 0 && p[TB_REC_MAIN_MODE] == 0);
+  CHECK(p[TB_REC_FLAGS] == 0x0c && tb_rd16(p + TB_REC_SELECT_MS) == 5000);
+  CHECK(p[TB_REC_BEYOND_L] == 0 && p[TB_REC_BEYOND_R] == 0);           /* no beyond action in stages 1 and 2 */
   CHECK(tb_strip_items(p) == (TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT | TB_ITEM_TODO));
   CHECK(p[TB_REC_MAIN_CLOCK] == TB_STYLE_PIXEL && p[TB_REC_MAIN_CLOCK + 1] == TB_SIZE_L && p[TB_REC_MAIN_CLOCK + 2] == TB_POS_BOTTOM &&
         p[TB_REC_MAIN_CLOCK + 3] == 0);
-  /* Left 1: 2x4, eight tiles in reading order. */
-  static const uint8_t apps[8] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,
-                                  TB_APP_MUSIC, TB_APP_CAMERA};
+  static const uint8_t l1[8] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,
+                                TB_APP_MUSIC, TB_APP_CAMERA};
+  /* Left 2: 2x2, four wide tiles, "Quick", time. */
+  static const uint8_t l2[4] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_TODO, TB_APP_MUSIC};
+  CHECK(tb_strip_side(p, -2, &pg) && pg.grid == TB_GRID_2X2 && pg.n == 4 && pg.title == TB_TITLE_QUICK && pg.status == TB_STATUS_TIME);
+  for (unsigned i = 0; i < 4; i++) {
+    TBBlock b = tb_block(&pg, i);
+    CHECK(b.type == TB_BLK_SHORTCUT && b.row == i / 2 && b.col == i % 2 && b.rows == 1 && b.cols == 1 && b.arg == l2[i]);
+  }
+  /* Left 1: 2x4, eight tiles in reading order (as stage 1). */
   CHECK(tb_strip_side(p, -1, &pg) && pg.grid == TB_GRID_2X4 && pg.n == 8 && pg.title == TB_TITLE_TOOLS && pg.status == TB_STATUS_TIME);
   for (unsigned i = 0; i < 8; i++) {
     TBBlock b = tb_block(&pg, i);
-    CHECK(b.type == TB_BLK_SHORTCUT && b.row == i / 4 && b.col == i % 4 && b.rows == 1 && b.cols == 1 && b.arg == apps[i]);
+    CHECK(b.type == TB_BLK_SHORTCUT && b.row == i / 4 && b.col == i % 4 && b.rows == 1 && b.cols == 1 && b.arg == l1[i]);
   }
   /* Right 1: 1x2, to-do list then schedule list. */
   CHECK(tb_strip_side(p, 1, &pg) && pg.grid == TB_GRID_1X2 && pg.n == 2 && pg.title == TB_TITLE_TODAY && pg.status == TB_STATUS_TIME);
   TBBlock a = tb_block(&pg, 0), b = tb_block(&pg, 1);
   CHECK(a.type == TB_BLK_TODO_LIST && a.row == 0 && a.col == 0 && b.type == TB_BLK_SCHED_LIST && b.col == 1);
-  CHECK(!tb_strip_side(p, 0, &pg) && !tb_strip_side(p, 2, &pg) && !tb_strip_side(p, -2, &pg));
+  /* Right 2: 4x2, full frame (no title, no right label), the eight of Left 1 in reading order. */
+  CHECK(tb_strip_side(p, 2, &pg) && pg.grid == TB_GRID_4X2 && pg.n == 8 && pg.title == TB_TITLE_NONE && pg.status == TB_STATUS_NONE);
+  for (unsigned i = 0; i < 8; i++) {
+    TBBlock k = tb_block(&pg, i);
+    CHECK(k.type == TB_BLK_SHORTCUT && k.row == i / 2 && k.col == i % 2 && k.arg == l1[i]);
+  }
+  /* Right 3: 4x4, twelve icon tiles, row 3 empty, "Apps", time. */
+  static const uint8_t r3[12] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,
+                                 TB_APP_MUSIC, TB_APP_CAMERA, TB_APP_TODO, TB_APP_MEMORY, TB_APP_MAPS, TB_APP_LIST};
+  CHECK(tb_strip_side(p, 3, &pg) && pg.grid == TB_GRID_4X4 && pg.n == 12 && pg.title == TB_TITLE_APPS && pg.status == TB_STATUS_TIME);
+  for (unsigned i = 0; i < 12; i++) {
+    TBBlock k = tb_block(&pg, i);
+    CHECK(k.type == TB_BLK_SHORTCUT && k.row == i / 4 && k.col == i % 4 && k.arg == r3[i]);
+  }
+  CHECK(!tb_strip_side(p, 0, &pg) && !tb_strip_side(p, 4, &pg) && !tb_strip_side(p, -3, &pg));
   /* A bad record is refused whole: each damage below on a copy. */
   uint8_t c[TB_REC_MAX];
   memcpy(c, p, n); c[0] = 'X'; CHECK(!tb_strip_check(c, n));
   memcpy(c, p, n); c[TB_REC_VER] = 1; CHECK(!tb_strip_check(c, n));
   memcpy(c, p, n); c[50] ^= 1; CHECK(!tb_strip_check(c, n));                       /* CRC */
   CHECK(!tb_strip_check(p, n - 1) && !tb_strip_check(NULL, n) && !tb_strip_check(p, 10));
-  /* Damage with a fixed CRC: grid id, overlap, a block out of its grid, an unknown type, too many pages. */
+  /* Damage with a fixed CRC: grid id, overlap, a block out of its grid, an unknown type, too many pages, status bits 4 to 7,
+   * a right label beyond battery. */
   struct { size_t at; uint8_t v; } bad[] = {
-    {44, 7},                      /* Left 1 grid 7 */
-    {48 + 4 + 1, 0x00},           /* Left 1 tile 2 on tile 1's cell */
-    {48 + 4 * 7 + 1, 0x14},       /* Left 1 tile 8 at column 4 */
-    {48 + 4 * 7 + 2, 0x21},       /* Left 1 tile 8 two rows high from row 1 */
-    {48, TB_BLK_KINDS},           /* unknown block type */
-    {TB_REC_NRIGHT, 2},           /* a second right page that is not there */
-    {TB_REC_NLEFT, 4},            /* more than three a side */
+    {64, 7},                      /* Left 1 grid 7 */
+    {68 + 4 + 1, 0x00},           /* Left 1 tile 2 on tile 1's cell */
+    {68 + 4 * 7 + 1, 0x14},       /* Left 1 tile 8 at column 4 */
+    {68 + 4 * 7 + 2, 0x21},       /* Left 1 tile 8 two rows high from row 1 */
+    {68, TB_BLK_KINDS},           /* unknown block type */
+    {TB_REC_NRIGHT, 4},           /* more than three a side */
+    {TB_REC_NLEFT, 3},            /* a third left page that is not there */
     {TB_REC_MAIN_MODE, 2},
+    {64 + 3, TB_STATUS_TIME | 0x10},   /* status bit 4 */
+    {64 + 3, TB_STATUS_TIME | 0x80},   /* status bit 7 */
+    {148 + 3, 3},                 /* right label 3 */
+    {152 + 4 * 11 + 1, 0x44},     /* Right 3 tile 12 at row 4 */
   };
   for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
     memcpy(c, p, n);
@@ -159,10 +190,19 @@ static void strip(void)
     if (tb_strip_check(c, n)) { printf("FAIL: damage %u accepted\n", i); fails++; }
     checks++;
   }
+  /* The selection mode bits (2 to 3) are accepted, with every right label: an overridden page passes the check. */
+  for (unsigned m = 0; m < 4; m++) {
+    memcpy(c, p, n);
+    c[64 + 3] = (uint8_t)(TB_STATUS_TIME | m << 2);
+    c[100 + 3] = (uint8_t)(TB_STATUS_BATTERY | m << 2);
+    uint16_t crc = tb_crc16(c, n - 2);
+    c[n - 2] = (uint8_t)crc; c[n - 1] = (uint8_t)(crc >> 8);
+    CHECK(tb_strip_check(c, n) && tb_strip_side(c, -1, &pg) && TB_STATUS_MODE(pg.status) == m && TB_STATUS_LABEL(pg.status) == TB_STATUS_TIME);
+  }
   /* A stored record of the same shape with another layout is read the same way (what stage 4 will hand in). */
   memcpy(c, p, n);
-  c[44] = TB_GRID_4X2;             /* Left 1 becomes 4x2: eight cells, rows 0..3, columns 0..1 */
-  for (unsigned i = 0; i < 8; i++) c[48 + 4 * i + 1] = (uint8_t)((i / 2) << 4 | (i % 2));
+  c[64] = TB_GRID_4X2;             /* Left 1 becomes 4x2: eight cells, rows 0..3, columns 0..1 */
+  for (unsigned i = 0; i < 8; i++) c[68 + 4 * i + 1] = (uint8_t)((i / 2) << 4 | (i % 2));
   uint16_t crc = tb_crc16(c, n - 2);
   c[n - 2] = (uint8_t)crc; c[n - 1] = (uint8_t)(crc >> 8);
   CHECK(tb_strip_check(c, n) && tb_strip_side(c, -1, &pg) && pg.grid == TB_GRID_4X2);

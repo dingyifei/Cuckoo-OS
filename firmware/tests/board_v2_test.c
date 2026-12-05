@@ -6,7 +6,7 @@
  * timers with the user word where stock keeps it, and the stock calls the board makes (snapshot, local time, battery,
  * charging, gmtime_r, the I18nManager, the screen flag). It checks:
  *   - v1's readers (std::string short/long forms, vectors) and the new schedule fields, in a guest-word arena;
- *   - the tail: fill, constructor check with an overrunning constructor, arming, the 0x300 allocation;
+ *   - the tail: fill, constructor check with an overrunning constructor, arming, the 0x318 allocation (stage 2);
  *   - the three pages to the pixel positions of section 6, both languages; the wheel (no wrap, consumed at the ends and
  *     during the 200 ms lock, other keys to stock); the tick (one change a minute, the chip on level or charging, the
  *     date on a new day, nothing else touched); wake to Main; a language change; applyDashboardUpdate (stock's record
@@ -15,6 +15,13 @@
  *   - item 9: the six stage 1 screens (three pages x en/zh) rendered from the real pixel tables (font-v1/font_tables.inc:
  *     lat24 + cjk24 for text and icons, clk72 for the clock), measured with tests/lens_brightness.h; none may exceed 0.45.
  *     With an output directory argument the six renders are written there as 540x220 PGM files.
+ * Stage 2 (BUILD-STAGE2.md section 11, items 2 to 4, 8, 9, 11, 12 and 14; stage2() below): the keys that are never taken and
+ * the 1 s hold; the click hook (state 1 in each state, state 0 always forwarded untouched, no view forwarded); selection walks
+ * with levels, the caret and the group bars, no snapshot read and the same tick; the highlight drop; holds back at each
+ * level; a stock launch with its probe (opened, refused, gone, cancelled by a show, a page step and a root delete, kept across
+ * a selection step and a data rebuild); TurboIO opens and refusals ("Did not open"); the back-to-board step; the Apps tile;
+ * the name row; every side page in every selection state, both languages, with the message, under 0.45; a 200-step walk
+ * with the heap and timers counted. It also builds with -DTB_CLICK_IN_VM_CHAIN=1, -DTB_BACK_TO_BOARD=0 and -DTB_TRACE=0.
  * port_stock_new and stream_memalign malloc exactly what they are asked for, and the snapshot stub writes the last of the
  * 0xf8 bytes, so AddressSanitizer catches a short allocation or buffer; heap blocks are counted for leaks.
  *
@@ -65,7 +72,7 @@ typedef struct Obj {
   void *on_delete_user;
 } Obj;
 typedef struct { void *user; unsigned code, key; } FakeEvent;
-static Obj pool[4096];
+static Obj pool[40000];   /* stage 2: rebuilds per selection step (the model never reuses a deleted object) */
 static int npool, deletes;
 static void obj_sync(Obj *o) {
   void *sp = o->spec, *k = o->kids;
@@ -227,6 +234,26 @@ void *stock_board_apply(void *out, void *vm, uint32_t dirty, uint32_t layout, ui
   memcpy(o + 4, &l, 4); memcpy(o + 8, &d, 4);
   if (apply_new_child_parent) { (void)new_obj(apply_new_child_parent, K_BOX); apply_new_child_parent = NULL; }
   return out;
+}
+/* Stage 2: the stock calls of the click site, the launch and the back-to-board step. */
+static uint8_t launcher_obj[0x200];
+void *tio_launcher_global = launcher_obj;
+static int set_state_calls, report_calls, open_calls, board_open_calls;
+static unsigned last_state, last_board_open;
+static void *last_state_vm;
+static const char *last_open, *top_app = "com.rayneo.liteos.launcher";
+static bool board_open_result = true;
+void nav_set_state(void *vm, unsigned st) {
+  set_state_calls++; last_state = st; last_state_vm = vm;
+  memcpy((uint8_t *)vm + TIO_STOCK_MANAGER_STATE, &(uint32_t){st}, 4);   /* stock's setState changes the state word */
+}
+const char *nav_top_app(void) { return top_app; }
+void native_report_activity(void) { report_calls++; }
+int stock_app_open(const char *name) { open_calls++; last_open = name; return name && *name ? 1 : 0; }
+bool tn_board_open(void *vm, unsigned app) {
+  board_open_calls++; last_board_open = app;
+  if (board_open_result) memcpy((uint8_t *)vm + TIO_STOCK_MANAGER_STATE, &(uint32_t){1}, 4);   /* the page's own setState */
+  return board_open_result;
 }
 static int live_fonts, fonts_made;
 const TFTFont *tft_clock_font_new(void) {
@@ -465,6 +492,352 @@ static bool box_at(Obj *o, int x, int y, int w, int h, uint32_t color) {
   return o && o->kind == K_BOX && o->x == x && o->y == y && o->w == w && o->h == h && o->bg == color && !(o->flags & TIO_STOCK_OBJ_FLAG_HIDDEN);
 }
 
+/* ---- stage 2 (BUILD-STAGE2.md section 11, items 2 to 4, 6, 8, 9, 11 and 12 at module level) ---- */
+#if TB_CLICK_IN_VM_CHAIN || TB_KEYS_IN_VM_CHAIN
+bool native_wake_overlay(void) { return false; }
+void *volatile tio_focus_manager;
+static int stop_calls;
+void nav_stop_event(void *e) { (void)e; stop_calls++; }
+#endif
+static uint8_t *s2_vm;
+static void vm_state(uint32_t st) { memcpy(s2_vm + TIO_STOCK_MANAGER_STATE, &st, 4); }
+static uint32_t vm_word(uint32_t off) { uint32_t v; memcpy(&v, s2_vm + off, 4); return v; }
+/* A click in board state, through the path the build uses: the setState site (default) or the event chain (fallback). True
+ * when the board used it (stock's setState call was not made). */
+static bool click(void) {
+#if TB_CLICK_IN_VM_CHAIN
+  FakeEvent e = key_event(s2_vm, TB_KEY_CLICK);
+  if (tb_vm_event(&e)) return true;
+  m8_hook_vm_set_state(s2_vm, 1);   /* stock's path, as the vm handler would continue */
+  return false;
+#else
+  int before = set_state_calls;
+  m8_hook_vm_set_state(s2_vm, 1);
+  return set_state_calls == before;
+#endif
+}
+static bool board_key_event(uint8_t *bv, unsigned k) { FakeEvent e = key_event(s2_vm, k); return m8_hook_board_event(bv, &e); }
+static Obj *label_obj(const char *s) { return find_text(view(), s); }
+static bool label_color(const char *s, uint32_t c) { Obj *o = label_obj(s); if (o && o->color != c) printf("  \"%s\" colour %06x, want %06x\n", s, o->color, c); return o && o->color == c; }
+/* The full-level boxes (caret, bars) under our root, and whether one sits at (x, y, w, h). */
+static int full_boxes(void) { int n = 0; for (uint16_t i = 0; i < view()->n; i++) if (view()->kids[i]->kind == K_BOX && view()->kids[i]->bg == TIO_LENS_FULL) n++; return n; }
+static bool full_box_at(int x, int y, int w, int h) {
+  for (uint16_t i = 0; i < view()->n; i++) if (box_at(view()->kids[i], x, y, w, h, TIO_LENS_FULL)) return true;
+  printf("  no full box at (%d, %d, %d, %d)\n", x, y, w, h);
+  return false;
+}
+static void go_page(uint8_t *bv, int page) {
+  while (t->page != page) { tick_ms += 1000; CHECK(board_key_event(bv, page > t->page ? TB_KEY_NEXT : TB_KEY_PREV)); }
+}
+static double s2_peak;
+static char s2_peak_name[64];
+static void s2_render(const char *dir, const char *name) {
+  double p = render(view(), dir, name);
+  if (p > s2_peak) { s2_peak = p; snprintf(s2_peak_name, sizeof s2_peak_name, "%s", name); }
+}
+static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
+  s2_vm = vm;
+  void *vmp = vm; memcpy(launcher_obj + TIO_STOCK_LAUNCHER_MANAGER, &vmp, sizeof vmp);
+  vm_state(0);
+  sample_data(false, false);
+  m8_hook_board_show(bv);
+  go_page(bv, 0);
+  CHECK(t->page == 0 && live_timers == 1 && !t->probe);
+  int ev, sets, snaps, objects;
+  void *old;
+
+  /* Item 3, keys: 0x43, 0x44, 0x3c, 0x49, 0x45, 0x46 are never taken (stock's answer comes back); 0x3b always is while our view
+   * exists; on Main it does nothing. */
+  static const unsigned never[] = {TB_KEY_HOLD3, TB_KEY_HOLD5, TB_KEY_HOLD8, TB_KEY_RELEASE, TB_KEY_DOUBLE, 0x46};
+  for (int pg = 0; pg < 2; pg++) {
+    if (pg) go_page(bv, -1);
+    for (unsigned i = 0; i < sizeof never / sizeof never[0]; i++) {
+      ev = event_calls; event_result = false; old = t->root;
+      CHECK(!board_key_event(bv, never[i]) && event_calls == ev + 1 && t->root == old);
+      event_result = true;
+      CHECK(board_key_event(bv, never[i]) && event_calls == ev + 2 && t->root == old);
+      event_result = false;
+    }
+  }
+  go_page(bv, 0);
+  ev = event_calls; old = t->root; snaps = snapshot_calls;
+  CHECK(board_key_event(bv, TB_KEY_HOLD) && event_calls == ev && t->root == old && t->page == 0 && snapshot_calls == snaps && t->hold_ms);
+  /* The release is logged with the time since the last hold (OQ15) and left to stock. */
+  int lg = logs; tick_ms += 1200;
+  CHECK(!board_key_event(bv, TB_KEY_RELEASE) && logs == lg + (TB_TRACE ? 1 : 0) && event_calls == ev + 1);
+
+  /* Item 4, the click hook. State 0 (a hold in the app list) is always forwarded untouched. */
+  vm_state(1); { uint32_t one = 1; memcpy(vm + TIO_STOCK_MANAGER_RETURN_HOME, &one, 4); }
+  int sc = set_state_calls; old = t->root;
+  m8_hook_vm_set_state(vm, 0);
+  CHECK(set_state_calls == sc + 1 && last_state == 0 && last_state_vm == vm && vm_word(TIO_STOCK_MANAGER_RETURN_HOME) == 1 && t->root == old);
+  vm_state(0); sc = set_state_calls;
+  m8_hook_vm_set_state(vm, 0);
+  CHECK(set_state_calls == sc + 1 && last_state == 0 && t->sel_level == 0);
+  /* Main: the click is forwarded (stock opens the app list), exactly as before. */
+  vm_state(0); sc = set_state_calls;
+  CHECK(!click() && set_state_calls == sc + 1 && last_state == 1);
+  vm_state(0);
+  /* State 1 outside board state is forwarded. */
+  go_page(bv, -1);
+  vm_state(1); sc = set_state_calls;
+  m8_hook_vm_set_state(vm, 1);
+  CHECK(set_state_calls == sc + 1 && t->sel_level == 0);
+  vm_state(0);
+  /* No view: forwarded. */
+  {
+    uint8_t *b2 = port_allocate_board();
+    CHECK(m8_hook_board_ctor(b2, 0, 0, 0, 0) == b2);
+    _Alignas(8) uint8_t vm2buf[64]; memset(vm2buf, 0, sizeof vm2buf);
+    uint8_t *vm2 = vm2buf + 4; void *b2p = b2; memcpy(vm2 + TB_STOCK_MANAGER_BOARD, &b2p, sizeof b2p);
+    sc = set_state_calls;
+    m8_hook_vm_set_state(vm2, 1);
+    CHECK(set_state_calls == sc + 1 && last_state == 1 && last_state_vm == vm2);
+    free(b2);
+  }
+
+  /* Item 2 at module level: a selection walk on Left 1 (by column). Selection steps read no snapshot, are not locked, never
+   * change the page, and rebuild from the root's copy with the same tick. */
+  void *tick_timer = t->timer;
+  snaps = snapshot_calls;
+  CHECK(click() && t->page == -1 && t->sel_level == TB_LV_GROUP && t->sel_group == 0);
+  CHECK(snapshot_calls == snaps && t->timer == tick_timer && live_timers == 1 && heap_blocks == 1);
+  CHECK(label_color("Recorder", TIO_LENS_HIGH) && label_color(TB_ICON_MIC_U8, TIO_LENS_HIGH) && label_color("Focus", TIO_LENS_HIGH) &&
+        label_color(TB_ICON_FOCUS_U8, TIO_LENS_HIGH) && label_color("Captions", TIO_LENS_MID) && label_color(TB_ICON_CAPTIONS_U8, TIO_LENS_MID));
+  CHECK(full_boxes() == 1 && full_box_at(81, 50, 24, 3));   /* the column's bar over Recorder */
+  CHECK(label_at("Tools", 40, 18, TIO_LENS_MID));            /* the status row does not change */
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 1 && t->page == -1);   /* no lock: right after the click */
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 2);
+  CHECK(full_boxes() == 1 && full_box_at(40 + 236 + 41, 50, 24, 3) && label_color("Assist", TIO_LENS_HIGH) && label_color("Recorder", TIO_LENS_MID));
+  CHECK(click() && t->sel_level == TB_LV_ITEM && t->sel_group == 2 && t->sel_item == 0);
+  CHECK(label_color("Assist", TIO_LENS_FULL) && label_color(TB_ICON_ASSIST_U8, TIO_LENS_FULL) && label_color("Music", TIO_LENS_HIGH));
+  CHECK(full_boxes() == 1 && full_box_at(40 + 236 + 41, 56 + 63, 24, 3));   /* the caret under Assist */
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 1 && label_color("Music", TIO_LENS_FULL) && full_box_at(40 + 236 + 41, 138 + 63, 24, 3));
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->sel_level == TB_LV_GROUP && t->sel_group == 2);   /* past the end: back */
+  CHECK(snapshot_calls == snaps && t->timer == tick_timer && live_timers == 1 && heap_blocks == 1 && t->page == -1);
+  /* Back by hold at each level: ITEM -> GROUP -> PAGE -> Main. */
+  CHECK(click() && t->sel_level == TB_LV_ITEM);
+  CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_GROUP && t->page == -1);
+  CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE && t->page == -1 && full_boxes() == 0);
+  CHECK(label_color("Recorder", TIO_LENS_HIGH) && label_color(TB_ICON_MIC_U8, TIO_LENS_MID));   /* rest */
+  CHECK(board_key_event(bv, TB_KEY_HOLD) && t->page == 0 && t->sel_level == 0 && snapshot_calls == snaps + 1);
+  /* A hold back to Main from a selection: a page step clears it. The hold from GROUP goes to PAGE first, never to Main. */
+  go_page(bv, -1);
+  tick_timer = t->timer;   /* the page step made a new tick */
+  /* The highlight drop: 5 s without a key -> PAGE on the same page (checked in the tick); 60 s more: still this page. */
+  CHECK(click() && t->sel_level == TB_LV_GROUP);
+  tick_ms += 4000; run_timer(t->timer); CHECK(t->sel_level == TB_LV_GROUP);
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 1);   /* a key restarts the 5 s */
+  tick_ms += 4000; run_timer(t->timer); CHECK(t->sel_level == TB_LV_GROUP);
+  tick_ms += 1500; run_timer(t->timer); CHECK(t->sel_level == TB_LV_PAGE && t->page == -1 && full_boxes() == 0 && t->timer == tick_timer);
+  for (int i = 0; i < 60; i++) { tick_ms += 1000; run_timer(t->timer); }
+  CHECK(t->page == -1 && live_timers == 1);
+  /* A data update keeps the selection; the screen off clears it and lands on Main; a show clears it. */
+  CHECK(click() && t->sel_level == TB_LV_GROUP);
+  {
+    uint8_t rec[12];
+    make_todos(1000, 4000, todo_en, 2);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->sel_level == TB_LV_GROUP && full_boxes() == 1);
+  }
+  screen_on = false; run_timer(t->timer); CHECK(t->page == 0 && t->sel_level == 0);
+  screen_on = true; run_timer(t->timer);
+  go_page(bv, -1);
+  CHECK(click() && t->sel_level == TB_LV_GROUP);
+  m8_hook_board_show(bv); CHECK(t->page == -1 && t->sel_level == 0 && full_boxes() == 0);
+
+  /* Item 8 at module level: opening a stock entry; the probe. Recorder from Left 1: GROUP(0) -> ITEM(0, 0) -> open. */
+  sample_data(false, false);
+  int rc = report_calls, oc = open_calls;
+  CHECK(click() && click() && t->sel_level == TB_LV_ITEM);
+  CHECK(click() && report_calls == rc + 1 && open_calls == oc + 1 && last_open && !strcmp(last_open, "com.rayneo.liteos.recorder"));
+  CHECK(t->launch_ms && t->probe && live_timers == 2 && timer_of(t->probe)->period == 250 && t->sel_level == TB_LV_ITEM);
+  /* Opened before 1.5 s: the top app changed; the probe stops (and deletes itself). */
+  top_app = "com.rayneo.liteos.recorder";
+  tick_ms += 250; run_timer(t->probe);
+  CHECK(!t->probe && !t->launch_ms && !t->msg_ms && live_timers == 1 && label_at("Tools", 40, 18, TIO_LENS_MID));
+  top_app = "com.rayneo.liteos.launcher";
+  /* Not opened at 1.5 s, in board state: "Did not open" replaces the title, high, for 2 s; the selection stays. */
+  CHECK(click() && t->probe);
+  void *pr = t->probe;
+  for (int i = 0; i < 5; i++) { tick_ms += 250; run_timer(pr); CHECK(t->probe == pr && !t->msg_ms); }
+  tick_ms += 250; run_timer(pr);
+  CHECK(t->msg_ms && t->probe == pr && !t->launch_ms && label_at("Did not open", 40, 18, TIO_LENS_HIGH) && !label_obj("Tools"));
+  CHECK(t->sel_level == TB_LV_ITEM && label_color("Recorder", TIO_LENS_FULL) && live_timers == 2);
+  s2_render(dir, "s2-l1-msg-en");
+  /* A selection step during the message keeps nothing of it (any key clears it early) and is handled normally. */
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->msg_ms && !t->probe && live_timers == 1 && t->sel_item == 1 && label_at("Tools", 40, 18, TIO_LENS_MID));
+  CHECK(board_key_event(bv, TB_KEY_PREV) && t->sel_item == 0);
+  /* The message ends by itself after 2 s. */
+  CHECK(click() && t->probe);
+  for (int i = 0; i < 6; i++) { tick_ms += 250; run_timer(t->probe); }
+  CHECK(t->msg_ms && t->probe);
+  tick_ms += 1750; run_timer(t->probe); CHECK(t->msg_ms && t->probe);
+  tick_ms += 250; run_timer(t->probe);
+  CHECK(!t->msg_ms && !t->probe && live_timers == 1 && label_at("Tools", 40, 18, TIO_LENS_MID) && t->sel_level == TB_LV_ITEM);
+  /* A selection step while a launch is watched keeps the probe across the rebuild. */
+  CHECK(click() && t->probe); pr = t->probe;
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->probe == pr && t->launch_ms && live_timers == 2);
+  /* Out of board state at 1.5 s (something else took the view): no message. */
+  vm_state(1);
+  for (int i = 0; i < 6; i++) { tick_ms += 250; if (t->probe) run_timer(t->probe); }
+  CHECK(!t->probe && !t->msg_ms && live_timers == 1);
+  vm_state(0);
+  /* Cancelled by a show, a page step and a root delete; no timer left behind in any case. */
+  CHECK(board_key_event(bv, TB_KEY_PREV) && t->sel_item == 0);
+  CHECK(click() && t->probe && live_timers == 2);
+  m8_hook_board_show(bv);
+  CHECK(!t->probe && !t->launch_ms && live_timers == 1 && t->sel_level == 0);
+  go_page(bv, 1);                                                 /* Right 1: one selectable block, opens at once (N3) */
+  oc = open_calls;
+  CHECK(click() && open_calls == oc + 1 && !strcmp(last_open, "com.rayneo.liteos.todo") && t->sel_level == 0 && full_boxes() == 0 && t->probe);
+  {
+    /* A data update with a count change rebuilds Right 1 and keeps the probe. */
+    uint8_t rec[12];
+    pr = t->probe;
+    make_todos(1000, 4000, todo_en, 1);
+    old = t->root;
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root != old && t->probe == pr && live_timers == 2 && heap_blocks == 1);
+  }
+  tick_ms += 1000;
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->page == 2 && !t->probe && live_timers == 1);   /* page step */
+  go_page(bv, 1);
+  CHECK(click() && t->probe && live_timers == 2);
+  del_obj(view());                                                 /* root deleted (stock unload) */
+  CHECK(!t->probe && !t->launch_ms && live_timers == 0 && heap_blocks == 0);
+  m8_hook_board_show(bv);
+  CHECK(t->root && live_timers == 1 && t->page == 1);
+
+  /* TurboIO pages: Focus from Left 1 (column 0, item 1). Opened: the flag is set and the view manager is in the app list. */
+  go_page(bv, -1);
+  int bo = board_open_calls;
+  CHECK(click() && click() && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 1);
+  CHECK(click() && board_open_calls == bo + 1 && last_board_open == TB_APP_FOCUS && t->from_board && vm_word(TIO_STOCK_MANAGER_STATE) == 1);
+  CHECK(!t->probe && live_timers == 1);
+  /* Item 9, back to the board: only a consumed hold with the flag set and the app-list state. */
+  {
+    FakeEvent ce = key_event(vm, TB_KEY_CLICK), he = key_event(vm, TB_KEY_HOLD);
+    uint32_t zero = 0; memcpy(vm + TIO_STOCK_MANAGER_RETURN_HOME, &zero, 4);
+    sc = set_state_calls;
+    tb_page_hold(&ce); CHECK(set_state_calls == sc && t->from_board);   /* a click: nothing */
+    he.code = TIO_STOCK_EVENT_KEY + 1; tb_page_hold(&he); CHECK(set_state_calls == sc && t->from_board);
+    he.code = TIO_STOCK_EVENT_KEY;
+    vm_state(0); tb_page_hold(&he); CHECK(set_state_calls == sc && t->from_board);   /* not in the app list */
+    vm_state(1);
+    tb_page_hold(NULL); CHECK(set_state_calls == sc);
+    tb_page_hold(&he);
+#if TB_BACK_TO_BOARD
+    CHECK(set_state_calls == sc + 1 && last_state == 0 && !t->from_board && vm_word(TIO_STOCK_MANAGER_RETURN_HOME) == 1);
+    sc = set_state_calls;
+    vm_state(1); tb_page_hold(&he); CHECK(set_state_calls == sc);   /* the flag is cleared: once only */
+#else
+    CHECK(set_state_calls == sc && t->from_board);
+    t->from_board = 0;
+#endif
+    vm_state(0);
+    /* The flag is cleared by a show. */
+    t->from_board = 1; m8_hook_board_show(bv); CHECK(!t->from_board && t->page == -1);
+    vm_state(1); sc = set_state_calls; tb_page_hold(&he); CHECK(set_state_calls == sc);
+    vm_state(0);
+  }
+  /* A TurboIO page that refuses: "Did not open" at once, for 2 s (Navigate on Right 2, full frame: the tile's own name). */
+  board_open_result = false;
+  go_page(bv, 2);
+  CHECK(click() && t->sel_level == TB_LV_GROUP && t->sel_group == 0);           /* by row */
+  CHECK(full_boxes() == 1 && full_box_at(30, 28 + (40 - 24) / 2, 3, 24));        /* the row's bar */
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 2);
+  CHECK(click() && board_key_event(bv, TB_KEY_NEXT) && t->sel_level == TB_LV_ITEM && t->sel_item == 1);   /* Navigate */
+  CHECK(label_at("Navigate", 276 + 34, 124 + 6, TIO_LENS_FULL) && full_box_at(310, 124 + 6 + 26, 24, 3));
+  bo = board_open_calls;
+  CHECK(click() && board_open_calls == bo + 1 && last_board_open == TB_APP_NAVIGATE && !t->from_board);
+  CHECK(t->msg_ms && t->probe && label_at("Did not open", 310, 130, TIO_LENS_HIGH) && !label_obj("Navigate") && live_timers == 2);
+  s2_render(dir, "s2-r2-msg-en");
+  tick_ms += 2000; run_timer(t->probe);
+  CHECK(!t->msg_ms && !t->probe && live_timers == 1 && label_at("Navigate", 310, 130, TIO_LENS_FULL));
+  board_open_result = true;
+  /* The Apps tile opens the stock app list (Right 3, column 3, item 2); the name row shows the selected item's name. */
+  go_page(bv, 3);
+  CHECK(label_at("Apps", 40, 14, TIO_LENS_MID) && label_at("13:47", 440, 14, TIO_LENS_MID));
+  CHECK(box_at(kid(5), 302, 26, 4, 4, TIO_LENS_HIGH));                           /* the pager under the name row */
+  CHECK(click() && t->sel_level == TB_LV_GROUP && label_at("Apps", 40, 14, TIO_LENS_MID));   /* group level: the title stays */
+  CHECK(full_box_at(81, 38, 24, 3));
+  for (int i = 0; i < 3; i++) CHECK(board_key_event(bv, TB_KEY_NEXT));
+  CHECK(click() && t->sel_level == TB_LV_ITEM && t->sel_group == 3 && label_at("Prompter", 40, 14, TIO_LENS_FULL));
+  CHECK(full_box_at(40 + 354 + 41, 44 + 30, 24, 3));
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && label_at("Apps", 40, 14, TIO_LENS_FULL));
+  sc = set_state_calls;
+  (void)click();   /* the board's own setState 1 (one call: the click was not also forwarded) */
+  CHECK(set_state_calls == sc + 1 && last_state == 1 && t->sel_level == TB_LV_ITEM);
+  vm_state(0);
+  m8_hook_board_show(bv);   /* the hold in the app list returns to the board (stock), on Right 3, at the page level */
+  CHECK(t->page == 3 && t->sel_level == 0);
+
+  /* Item 11, brightness: every page in every selection state, both languages, and the message; none over 0.45. */
+  static const char *const langs[2] = {"en-US", "zh-CN"};
+  for (int L = 0; L < 2; L++) {
+    lang_code = langs[L];
+    sample_data(L == 1, false);
+    run_timer(t->timer);
+    for (int p = -2; p <= 3; p++) {
+      if (p == 0) continue;
+      go_page(bv, p);
+      m8_hook_board_show(bv);
+      char name[64];
+      snprintf(name, sizeof name, "s2-p%+d-rest-%s", p, L ? "zh" : "en");
+      s2_render(dir, name);
+      const uint8_t *sp = strip_get();
+      TBPage pg; TBGroups g; unsigned mode;
+      CHECK(side_groups(t, sp, &pg, &g, &mode));
+      for (unsigned gi = 0; gi < g.n && g.total > 1; gi++) {
+        for (int k = -1; k < (int)tb_group_size(&g, gi); k++) {
+          TBSel s = {(uint8_t)(k < 0 ? TB_LV_GROUP : TB_LV_ITEM), (uint8_t)gi, (uint8_t)(k < 0 ? 0 : k)};
+          if (k >= 0 && tb_group_size(&g, gi) == 1) continue;
+          sel_store(t, &s); t->sel_ms = tick_ms; rebuild_kept(bv, t);
+          snprintf(name, sizeof name, "s2-p%+d-g%u%s%d-%s", p, gi, k < 0 ? "" : "i", k, L ? "zh" : "en");
+          s2_render(gi == 0 && k <= 0 ? dir : NULL, name);
+          t->msg_ms = tick_ms ? tick_ms : 1; rebuild_kept(bv, t);
+          snprintf(name, sizeof name, "s2-p%+d-g%u%s%d-msg-%s", p, gi, k < 0 ? "" : "i", k, L ? "zh" : "en");
+          s2_render(gi == 0 && k == 0 ? dir : NULL, name);
+          t->msg_ms = 0;
+        }
+      }
+      sel_clear(t); rebuild_kept(bv, t);
+    }
+    /* The hanzi cap: the selected item's name stays at high in Chinese, its icon goes full. */
+    if (L == 1) {
+      go_page(bv, -1);
+      CHECK(click() && click());
+      CHECK(label_color("\xe5\xbd\x95\xe9\x9f\xb3", TIO_LENS_HIGH) && label_color(TB_ICON_MIC_U8, TIO_LENS_FULL));
+      go_page(bv, 3);
+    }
+  }
+  lang_code = NULL;
+  run_timer(t->timer);
+  CHECK(s2_peak <= LB_PEAK_MAX);
+  printf("stage 2 brightness: highest peak %.3f (%s), limit %.2f\n", s2_peak, s2_peak_name, LB_PEAK_MAX);
+
+  /* Item 12: the counted heap and timers after the whole walk: one data copy, the tick, no probe. 200 selection steps. */
+  go_page(bv, 3);
+  m8_hook_board_show(bv);
+  objects = npool; (void)objects;
+  sets = 0; (void)sets;
+  int blocks = heap_blocks;
+  void *walk_tick = t->timer;
+  int opened = open_calls + board_open_calls, snaps0 = snapshot_calls;
+  for (int i = 0; i < 200; i++) {   /* selection steps only: never a page step, never an open */
+    if (t->sel_level == TB_LV_PAGE) CHECK(click());
+    else if (t->sel_level == TB_LV_GROUP && i % 3 == 0) CHECK(click());
+    else if (t->sel_level == TB_LV_ITEM && i % 7 == 0) CHECK(board_key_event(bv, TB_KEY_HOLD));
+    else CHECK(board_key_event(bv, i % 5 == 4 ? TB_KEY_PREV : TB_KEY_NEXT));
+    CHECK(t->page == 3);
+  }
+  CHECK(heap_blocks == blocks && live_timers == 1 && t->timer == walk_tick && !t->probe && live_fonts == 0);
+  CHECK(open_calls + board_open_calls == opened && snapshot_calls == snaps0);
+  /* Back to where stage 1's tests continue: Left 1, English, nothing selected. */
+  vm_state(0);
+  t->page = -1; m8_hook_board_show(bv);
+  CHECK(t->page == -1 && t->sel_level == 0 && live_timers == 1 && heap_blocks == 1);
+}
+
 int main(int argc, char **argv) {
   const char *dir = argc > 1 ? argv[1] : NULL;
   memcpy(&font24[0], &tft_lat24_font, sizeof font24[0]);
@@ -474,9 +847,9 @@ int main(int argc, char **argv) {
   font48.line_height = 56;
   readers();
 
-  /* Allocation and constructor check: 0x300 bytes; an overrunning constructor leaves the board unarmed (plain stock). */
+  /* Allocation and constructor check: 0x318 bytes (stage 2); an overrunning constructor leaves the board unarmed (plain stock). */
   /* The host is 64-bit, so this only checks the names; the tail size proof is board.h's _Static_assert in the 32-bit build. */
-  CHECK(TB_ALLOC_BYTES == 0x300u && TB_TAIL_BYTES == 64u);
+  CHECK(TB_ALLOC_BYTES == 0x318u && TB_TAIL_BYTES == 88u);
   ctor_bytes = TB_STOCK_BOARD_BYTES + 4;
   uint8_t *bad = port_allocate_board();
   CHECK(bad && last_new == TB_TAIL_END);
@@ -516,7 +889,10 @@ int main(int argc, char **argv) {
   CHECK(t->root && t->parent == root && root->kids[root->n - 1] == t->root && live_timers == 1);
   CHECK((stack->flags & TIO_STOCK_OBJ_FLAG_HIDDEN) && stack->adds == 1 && indicator->adds == 0);
   CHECK(timer_of(t->timer)->period == 1000 && heap_blocks == 1 && t->data && t->lang == TLG_EN);
-  CHECK(box_at(kid(0), 252, 30, 4, 4, TIO_LENS_TRACK) && box_at(kid(1), 264, 30, 12, 4, TIO_LENS_HIGH) && box_at(kid(2), 284, 30, 4, 4, TIO_LENS_TRACK));
+  /* Stage 2: six marks (Left 2, Left 1, Main, Right 1 to 3), centred on x 270. */
+  CHECK(box_at(kid(0), 234, 30, 4, 4, TIO_LENS_TRACK) && box_at(kid(1), 246, 30, 4, 4, TIO_LENS_TRACK) &&
+        box_at(kid(2), 258, 30, 12, 4, TIO_LENS_HIGH) && box_at(kid(3), 278, 30, 4, 4, TIO_LENS_TRACK) &&
+        box_at(kid(4), 290, 30, 4, 4, TIO_LENS_TRACK) && box_at(kid(5), 302, 30, 4, 4, TIO_LENS_TRACK));
   CHECK(label_at("Fri 4 Dec", 40, 18, TIO_LENS_MID));
   CHECK(label_at(TB_ICON_BATT_3_U8, 436, 20, TIO_LENS_MID) && label_at("80%", 464, 18, TIO_LENS_MID));
   CHECK(label_at("Prepare slides for Monday's review", 60, 62, TIO_LENS_HIGH));
@@ -525,7 +901,7 @@ int main(int argc, char **argv) {
   Obj *clk = find_text(view(), "13:47");
   CHECK(clk && clk == t->clock && clk->x == 183 && clk->y == 144 && clk->w == 180 && clk->h == 72 && clk->color == TIO_LENS_HIGH);
   CHECK(clk && clk->font && clk->font->line_height == 72 && t->font == clk->font && t->font_used && live_fonts == 1);
-  CHECK(view()->n == 13);   /* 3 pager marks, date, chip icon and value, 2 x 3 line objects, clock */
+  CHECK(view()->n == 16);   /* 6 pager marks, date, chip icon and value, 2 x 3 line objects, clock */
   double peak[6];
   peak[0] = render(view(), dir, "main-en");
   {
@@ -583,7 +959,7 @@ int main(int argc, char **argv) {
   CHECK(live_timers == 1 && heap_blocks == 1);
   CHECK(live_fonts == 0 && t->font == NULL && !t->font_used);   /* the clock font died with Main's root, after leaving its label */
   /* Right 1, English. */
-  CHECK(box_at(kid(2), 284, 30, 4, 4, TIO_LENS_HIGH) && box_at(kid(1), 264, 30, 12, 4, TIO_LENS_TRACK));
+  CHECK(box_at(kid(3), 278, 30, 4, 4, TIO_LENS_HIGH) && box_at(kid(2), 258, 30, 12, 4, TIO_LENS_TRACK));
   CHECK(label_at("Today", 40, 18, TIO_LENS_MID) && label_at("13:47", 440, 18, TIO_LENS_MID) && t->clock == find_text(view(), "13:47"));
   CHECK(label_at("To-do 4", 40, 60, TIO_LENS_MID) && label_at("Schedule 3", 276, 60, TIO_LENS_MID));
   CHECK(label_at("Prepare slides f" TB_ELLIPSIS, 56, 100, TIO_LENS_HIGH) && label_at("Pick up parcel", 56, 136, TIO_LENS_HIGH) &&
@@ -598,15 +974,22 @@ int main(int argc, char **argv) {
   tick_ms += 50;   /* inside the 200 ms lock: consumed, no step */
   e = key_event(vm, TB_KEY_PREV);
   CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && t->root == old_root);
+  /* Stage 2: Right 1 is no longer the end; Right 3 is. */
   tick_ms += 1000;
   e = key_event(vm, TB_KEY_NEXT);
-  CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && t->root == old_root && event_calls == 0);   /* the end: stays */
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 2);
+  tick_ms += 1000;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 3);
+  tick_ms += 1000;
+  old_root = t->root;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 3 && t->root == old_root && event_calls == 0);   /* the end: stays */
   e = key_event(vm, TB_KEY_PREV);
-  CHECK(m8_hook_board_event(bv, &e) && t->page == 0);
+  for (int k = 0; k < 3; k++) { tick_ms += 1000; CHECK(m8_hook_board_event(bv, &e)); }
+  CHECK(t->page == 0);
   tick_ms += 1000;
   CHECK(m8_hook_board_event(bv, &e) && t->page == -1);
   /* Left 1, English. */
-  CHECK(box_at(kid(0), 252, 30, 4, 4, TIO_LENS_HIGH) && label_at("Tools", 40, 18, TIO_LENS_MID) && label_at("13:47", 440, 18, TIO_LENS_MID));
+  CHECK(box_at(kid(1), 246, 30, 4, 4, TIO_LENS_HIGH) && label_at("Tools", 40, 18, TIO_LENS_MID) && label_at("13:47", 440, 18, TIO_LENS_MID));
   {
     static const char *const names[8] = {"Recorder", "Captions", "Assist", "Prompter", "Focus", "Navigate", "Music", "Camera"};
     static const char *const icons[8] = {TB_ICON_MIC_U8, TB_ICON_CAPTIONS_U8, TB_ICON_ASSIST_U8, TB_ICON_PROMPTER_U8,
@@ -617,12 +1000,17 @@ int main(int argc, char **argv) {
       CHECK(label_at(names[i], x + (106 - w) / 2, y + 37, TIO_LENS_HIGH));
     }
   }
-  CHECK(view()->n == 21);
+  CHECK(view()->n == 24);   /* 6 pager marks, title, time, 8 x 2 tile labels */
   peak[2] = render(view(), dir, "l1-en");
   tick_ms += 1000;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -2);   /* stage 2: Left 2 */
+  tick_ms += 1000;
   old_root = t->root;
-  CHECK(m8_hook_board_event(bv, &e) && t->page == -1 && t->root == old_root);   /* the end: stays */
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -2 && t->root == old_root);   /* the end: stays */
   e = key_event(vm, TB_KEY_NEXT);
+  tick_ms += 1000;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -1);
+  tick_ms += 1000;
   CHECK(m8_hook_board_event(bv, &e) && t->page == 0);
   /* Other keys and other event codes go to stock, with stock's answer. */
   e = key_event(vm, TIO_STOCK_KEY_CONFIRM); event_result = true;
@@ -744,7 +1132,7 @@ int main(int argc, char **argv) {
     fail_heap = 0;
     /* Drawn directly: a copy whose next event has no title leaves row B empty and reports it. */
     TBData *hand = calloc(1, sizeof *hand);
-    TBCtx cx = {TLG_EN, local(2026, 12, 4, 11, 31), {0}, 80, false};
+    TBCtx cx = {TLG_EN, local(2026, 12, 4, 11, 31), {0}, 80, false, NULL, {0, 0, 0}, TB_SEL_COLUMN, false};
     hand->schedN = 1;
     hand->times[0].start = (uint32_t)(local(2026, 12, 4, 12, 0) - 8 * 3600); hand->times[0].end = hand->times[0].start + 1800;
     hand->times[0].offset = 8 * 3600;
@@ -837,6 +1225,8 @@ int main(int argc, char **argv) {
   checks += 6;
   lang_code = NULL;   /* no code: English */
   run_timer(t->timer);
+  CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
+  stage2(bv, vm, dir);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its
