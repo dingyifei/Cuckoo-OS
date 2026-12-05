@@ -8,11 +8,11 @@ Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/O
 
 ## Current release: TMG22
 
-TMG22 is released with C34 (tags `fw/tmg22` and `app/c34`). It is TMG20 with 12 px pixel text on the glasses (font test 1) and the two fixes made after TMG21 restarted the owner's glasses. The owner installed C34, flashed TMG22 from it on 2026-12-04 and reported that C34 works and that the teleprompter works after the flash; nothing more was reported ([RELEASE.md](../ios-addon/RELEASE.md#device-check-c34--tmg22)). The release record, with every hash and what was checked, is there too. The previous release, C31 + TMG20 (`fw/tmg20`), is the way back. TMG22 changes no charge code, so TMG20's two known limits are still in it.
+TMG22 is released with C34 (tags `fw/tmg22` and `app/c34`), and C35 (tag `app/c35`), the current phone release, carries it unchanged. It is TMG20 with 12 px pixel text on the glasses (font test 1) and the two fixes made after TMG21 restarted the owner's glasses. The owner installed C34, flashed TMG22 from it on 2026-12-04 and reported that C34 works and that the teleprompter works after the flash; nothing more was reported ([RELEASE.md](../ios-addon/RELEASE.md#device-check-c34--tmg22)). The release record, with every hash and what was checked, is there too. The previous release, C31 + TMG20 (`fw/tmg20`), is the way back. TMG22 changes no charge code, so TMG20's two known limits are still in it.
 
 | | |
 | --- | --- |
-| Phone build | C34 (release `c34` in `ios-addon/releases.json` at the tag `app/c34`) |
+| Phone build | C35 (release `c35` in `ios-addon/releases.json` at the tag `app/c35`); first released with C34 (tag `app/c34`) |
 | ZIP SHA-256 | `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` (9,707,584 bytes) |
 | `nuttx_ap.bin` | 8,521,288 bytes, 358,784 more than TMG20; 1,078,712 below the 9,600,000-byte limit |
 | Pinned copy | `$TURBO_INPUTS/tmg22/` |
@@ -224,7 +224,7 @@ Do this only for a new release. A repin changes the build identity, so the ZIP n
    python3 -I "$FW/tools/phone_pins.py" --write "$R/ios-addon" --inputs "$TURBO_INPUTS"
    python3 -I "$FW/tools/phone_pins.py" --check "$R/ios-addon" --inputs "$TURBO_INPUTS"
    ```
-   `--check` prints `PHONEPINS_OK` and the release names. `--tree-release` prints the release whose ZIP is the tree's build (today `c35`, the C35 test build, which carries TMG22).
+   `--check` prints `PHONEPINS_OK` and the release names. `--tree-release` prints the release whose ZIP is the tree's build (today `c35`, the current release, which carries TMG22).
 
 `phone_pins.py` refuses emulator-only builds in every mode. It also refuses, by SHA-256 (`SUPERSEDED_ZIPS`), the superseded TMG12 candidates 1 to 3, the first TMG17 ZIP, built before the fix in tmg17(2), the first TMG18 ZIP, built before the review fixes in tmg18(3), and TMG21, which restarts the glasses when the phone sends a teleprompter list with entries.
 

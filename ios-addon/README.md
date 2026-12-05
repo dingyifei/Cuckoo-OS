@@ -4,17 +4,17 @@ The Turbo IO addon runs inside the RayNeo AI app on the iPhone. This folder hold
 
 You build, sign and install the app yourself. No signed IPA is published. Agents never install the app or flash the glasses.
 
-## Current release: C34
+## Current release: C35
 
 | | |
 |---|---|
-| Phone build | C34, with firmware TMG22 |
+| Phone build | C35, with firmware TMG22 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
 | Packages | TMG22 (TMG20 plus 12 px pixel text, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c34` in `releases.json` and pins in `firmware-pins-c34.json`, at the tag `app/c34` (the tree now holds C35, a test build with the crash record page; see [RELEASE.md](RELEASE.md#test-build-c35--tmg22-crash-record)) |
+| Release entry | `c35` in `releases.json` and pins in `firmware-pins-c35.json`, at the tag `app/c35` |
 | TMG22 ZIP SHA-256 | `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` |
 
-C34 + TMG22 is the current release (tags `app/c34` and `fw/tmg22`); the previous release, C31 + TMG20, is the way back. Against C31, C34 brings the new layout (Home, Glasses and Settings, with Developer as the last row of Settings), CarPlay audio (Settings › Voice › Pause music) and the teleprompter list hold (`ListHold.h`): until the glasses report a build identity that is not TMG21's, the phone keeps every teleprompter list message that would give them documents, because TMG21 restarts when it gets one. C32 and C33 were never released. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
+C35 + TMG22 is the current release (tags `app/c35` and `fw/tmg22`); the previous release, C34 + TMG22, is the way back, with no flash. C35 is C34 with Developer › Crash record, which fetches the glasses' crash record on a tap and keeps only that record (`GlassesLogProbe.m`, `GlassesLogGate.m`, `CrashRecord.m`). Against C31, C34 brought the new layout (Home, Glasses and Settings, with Developer as the last row of Settings), CarPlay audio (Settings › Voice › Pause music) and the teleprompter list hold (`ListHold.h`): until the glasses report a build identity that is not TMG21's, the phone keeps every teleprompter list message that would give them documents, because TMG21 restarts when it gets one. C32 and C33 were never released. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
 
 On TMG20 and TMG22 glasses (caps bit 14) the Battery page (Turbo › Glasses › Battery details) reads 7 pages per side and adds "Charge limit":
 - "Stop charging at", 60 to 95 % or 100 % (off, the default), with where the level is (Saved on the glasses, or Not saved with Retry); the Glasses page's "Charge limit" row opens the same list, and while no level can be set it is greyed with the reason ("Not connected", "Not read yet" or "Needs newer firmware");

@@ -42,17 +42,20 @@ A path such as Turbo › Glasses › Glasses lock starts on Home.
 
 <a id="ios107-update"></a>
 
-## Current release: C34 + TMG22
+## Current release: C35 + TMG22
 
-Always use the phone build and the firmware as a pair. C34 carries two packages, and you pick one in its flash wizard: TMG22, or stock Strix OS 1.0.6.11 to go back. Never flash TMG21 or a ZIP the release record calls superseded.
+Always use the phone build and the firmware as a pair. C35 carries two packages, and you pick one in its flash wizard: TMG22, or stock Strix OS 1.0.6.11 to go back. Never flash TMG21 or a ZIP the release record calls superseded.
 
 | | |
 |---|---|
-| Phone build | C34: RayNeo AI 1.0.21 (1), full build |
+| Phone build | C35: RayNeo AI 1.0.21 (1), full build |
 | Firmware | TMG22: TMG20 (the PIN lock, the battery readout, the measurement hold and the charge limit) plus 12 px pixel text, on stock Strix OS 1.0.6.11 |
 | TMG22 ZIP SHA-256 | `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` |
 
-Tags `app/c34` and `fw/tmg22`. Every hash, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C31 + TMG20, is the way back.
+Tags `app/c35` and `fw/tmg22`. Every hash, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C34 + TMG22, is the way back: install C34 over the app, with no flash.
+
+New in C35:
+- **Crash record.** Turbo › Settings › Developer › Crash record fetches the glasses' crash record when you tap it: the panic text the glasses saved at their last crash. It shows the crash time and the fault lines first, and shares the whole text as a file. For it the glasses send their logs to the phone; Turbo keeps only the crash record and uploads nothing.
 
 New in C34 and TMG22:
 - **The phone app's new layout.** Home, Glasses and Settings replace the single Turbo list, and Developer is the last row of Settings.
@@ -60,7 +63,7 @@ New in C34 and TMG22:
 - **12 px pixel text on the glasses.** Labels, menus, list cards, the dashboard and toasts use a 12 px pixel font (Fusion Pixel Font, OFL 1.1), and titles the same font at double size. The teleprompter's document text and 18 px text stay in the stock fonts.
 - **A teleprompter hold.** If your glasses still run TMG21, C34 keeps your teleprompter documents from them until you flash TMG22: TMG21 restarts whenever it receives them.
 
-The owner installed C34, flashed TMG22 from it on 2026-12-04 and reported that C34 works and that the teleprompter works after the flash; nothing more was reported. C32 and C33, and the firmware TMG21, were never released.
+C35 was installed on the owner's phone on 2026-12-04 by the manager session, over the existing app (wire-log IPA `8f81a066…`); the owner has not checked it on the device yet, and no crash-record fetch has run on the glasses yet. The owner installed C34, flashed TMG22 from it on 2026-12-04 and reported that C34 works and that the teleprompter works after the flash; nothing more was reported. C32 and C33, and the firmware TMG21, were never released.
 
 The automatic charge limit came with TMG20 and C31. On the Battery page you choose a level (60 to 95 %, or 100 % for off, the default). Each side of the glasses stops charging there and charges again once it shows less than the level minus 5, on the charging clip or in the case. It writes nothing to the battery chips. The glasses keep the setting only until they restart, so the phone sends it again on each connect. An optional switch tells the charger the glasses are full while they are held, so a charging case on its own battery with the lid closed stops powering them; the clip never asks, so on the clip the switch changes nothing.
 
@@ -80,6 +83,7 @@ Each release is an annotated git tag. Run `git show <tag>` to see its ZIP SHA-25
 
 | Phone | Firmware | RayNeo AI host | Stock Strix OS | Tags |
 |---|---|---|---|---|
+| C34 | TMG22 | 1.0.21 (1) | 1.0.6.11 | `app/c34`, `fw/tmg22` |
 | C31 | TMG20 | 1.0.21 (1) | 1.0.6.11 | `app/c31`, `fw/tmg20` |
 | C28 | TMG19 | 1.0.21 (1) | 1.0.6.11 | `app/c28`, `fw/tmg19` |
 | C27 | TMG18 | 1.0.21 (1) | 1.0.6.11 | `app/c27`, `fw/tmg18` |

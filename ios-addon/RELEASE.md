@@ -4,9 +4,77 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
 
-## Current release: C34 + TMG22
+## Current release: C35 + TMG22
 
-The owner installed C34 and flashed TMG22 from it on 2026-12-04, reported that C34 works and that the teleprompter works after the flash, and released the pair the same day. The tags are `app/c34` and `fw/tmg22`, both on the build commit `3774e98`. The released phone build is the wire-log IPA in the table. C34 is the next phone release after C31: C32 and C33 were never released, and TMG21 and the first TMG22 ZIP are superseded (below); none of them is tagged. The previous release, C31 + TMG20, is the way back.
+Released on the owner's instruction of 2026-12-04. C35 was installed on the owner's phone on 2026-12-04 by the manager session, over the existing app (wire-log IPA `8f81a066…`); the owner has not checked it on the device yet, and no crash-record fetch has run on the glasses yet. The tags are `app/c35`, on the build commit `0ba475c`, and `fw/tmg22`, unchanged on `3774e98`. C35 is C34 with one new Developer page, Crash record, which fetches the glasses' crash record when you tap it. It carries C34's two packages unchanged, TMG22 and stock 1.0.6.11, and needs no flash: the glasses stay on TMG22. The previous release, C34 + TMG22, is the way back.
+
+C35 is C34 with:
+- **Developer › Crash record.** The row was Glasses log, a research page; it keeps its place. When the glasses crash, they save the end of their system log at that moment, the panic text, in a crash slot in their NOR flash. Fetch record, after a confirm, sends the request the RayNeo app uses for glasses logs, once (business 11, PbMsg type 16). The glasses answer with a task id, pack their logs into an archive (`venus_<n>_log.tar.lz4`) that includes the crash record when the slot holds one, and send it over the RayNeo file transfer. Turbo keeps that task's answer and file events from the RayNeo app, copies the archive with its MD5 checked, reads it, keeps only the crash record and deletes its copy.
+- **What the page shows.** Whether the glasses hold a record, the crash time by the glasses' clock, Share record, then the fault lines (the fault and its registers, the assert, the reset mode, the faulting task's backtrace) and a Full record row that opens the whole text on its own page. Share sends the whole text as `glasses-crash-record.txt`. A record that does not decode is kept as its raw LZ4 bytes and shared as `glasses-crash-record.lz4`. After a fetch that fails, the status reads Fetch failed with the reason, and the last record stays shown.
+- **What a fetch does on the glasses** (read from the 1.0.6.11 firmware, not yet seen on the glasses). They save their whole system log ring to NAND as `syslog.0.lz4`, which stays there until the next export, and delete the older system log files, as every stock log export does: up to about 1 MiB rewritten. A temporary copy of the crash record is written and deleted at the end. The archive itself is never stored; it is built while it is sent. The glasses hold the high CPU clock while they work, pause their usage events, stats and link trace until the transfer ends (at most 10 minutes), and shorten their Bluetooth connection interval while they send. The crash slot is only read. No export clears it, so every fetch brings back the same record until the glasses crash again, and the page then says so.
+- **Nothing goes to RayNeo's servers.** The request and the archive go over Bluetooth between the glasses and the RayNeo app's file receiver on the phone. Turbo uploads nothing. The answer and the file events of the fetch's task are taken out before the RayNeo app's Flutter code sees them, so its log and feedback code is never told about the archive (read from the 1.0.21 app; a wire log cannot show this, because it records each event before the gate takes it). The receiver's own copy of the whole archive stays in the app's temporary folder until RayNeo's SDK clears that folder on a later run (exactly when is not established); the page's (i) sheet says so.
+- **Guards.** Fetch record is offered only while the RayNeo app is in front and has talked to the glasses in the last two minutes. It is refused for two minutes after the RayNeo app sends its own log request, and while a fetch is open the RayNeo app's log requests are held back. One fetch at a time, never retried by itself. The page waits 90 s for the glasses' answer and 10 minutes for the archive. A fetch that got no answer at all takes the glasses' next answer within 5 minutes as its late one and keeps it from the RayNeo app, unless the RayNeo app sends its own log request first; a busy or failed answer ends the fetch, and the next answer goes to the RayNeo app.
+- **Developer › Sensor log** also lists the crash lines the glasses print at boot ("crash marker already reported", "invalid log magic", "Previous crash captured" and three more), at most 20, with their own cap so they never push out the sensor lines.
+- **Wire-log builds** record each fetch as `crashRecord.*` native notes: the request, the answer's status, the archive's size, the read's result and counts, and why a fetch ended. The notes never carry the text, the device, the task id or a path. The wire log's own records of the glasses' answer and the file events do carry the task id and the receiver's file path, as they do for every message.
+
+C35 carries C34's two packages, the same TMG22 and stock 1.0.6.11 ZIPs. Its pins differ from C34's only in the release name: they are the `c35` entry of [releases.json](releases.json) and [firmware-pins-c35.json](firmware-pins-c35.json).
+
+| | |
+|---|---|
+| Phone build | C35: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
+| Packages | C34's: TMG22 ZIP SHA-256 `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` (selected at every launch) and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
+| C35 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,306,057 bytes, SHA-256 `8f81a0667dd58977373051d7c2d60392a39b7038e97d3b1f840aa78cc6cce04d` |
+| C35 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,254,088 bytes, SHA-256 `5a107fbfb688bd368ef138c47bcbe4cf63c5aacfe1738fe47616a0a510d2e946` |
+| Build commit | `0ba475c` (both IPAs and the tag `app/c35`) |
+
+### What was checked (C35)
+
+- The release-level gate passed on `0ba475c`, the commit both IPAs are built from (2,387.0 s, every stage, no cache, previews included: 575 shots, 115 screens × 5, the firmware ZIP reproduced byte for byte). The Crash record page is not in the preview matrix, so only the owner's device check shows its layout. Both IPAs carry the TMG22 ZIP `f83c642b…` and stock `5821506f…`, and their addon names release c35 with TMG22 (read from each IPA after packaging). The candidate gate passed on each of the four C35 commits (160 to 165 s each).
+- **The reader**, host tests in the `crash-record` group, with no device and no file I/O:
+  - XXH32 against published values, and the header checksum bytes of the glasses' two frame headers (`C0` for the crash record, `FB` for the archive).
+  - Two frames made by the lz4 tool (v1.9.4) decode to their known text: one with 64 KB linked blocks whose matches reach into the previous block, the crash record's own frame format, and one with block and content checksums and the content size.
+  - Refused, not decoded into wrong text: a flipped header, block or content checksum, a cut frame, a missing end mark, bytes after the frame, output past the cap, a dictionary frame, a wrong version and wrong block sizes.
+  - The ustar reader checks the magic, the header checksum and each size against the data, refuses absolute names, `..` and links, and skips directories.
+  - Synthetic archives in the glasses' layout: a record is found with its time and its fault lines in order, and the lines around them are left out; no record gives No record; of two records the later one wins; a corrupt record is kept raw as unreadable; a broken archive is refused with its reason.
+- **The gate** (`glasses-log-gate`): a round opens only after its state is saved and takes only its own task's ACK and file events, for its own device and as the receiver. The RayNeo app's own tasks pass through, also right after a busy or failed answer. A busy or failed answer and a failed transfer reach the page, which ends the round. After a round that got no ACK at all, the device's next ACK within 5 minutes is retired with its files, and that wait lapses after 5 minutes (also across a restart and with the clock set back) or when the RayNeo app sends its own log request. An archive that comes before its ACK is held until the ACK names its task, and the 32 newest tasks stay known across restarts.
+- **The sensor log** (`syslog-pull`): the six crash lines are listed in order among the sensor lines, and 500 crash lines do not push out 200 sensor lines.
+- **An independent review** (five lenses: the flow and the gate, the reader, the page and its strings, the release record, safety and privacy; each finding checked by two more reviewers). It found that a busy or failed answer let the gate swallow the RayNeo app's next log task, that the (i) sheet said the whole archive was deleted, and that the 64 KB text cell and a Share row below it were unwieldy; these and the smaller findings were fixed before the release gate. Left as they are: the status row still reads as a button to VoiceOver (TIOKit has no read-only row kind yet), and an archive that fails its own check for this fetch's task waits for the 10-minute timeout instead of ending the fetch at once.
+- **A real archive, from the emulator** (decomp `emu/c35-logtask`). TMG22 ran the stock log task in the emulator twice: once with the TMG21 crash record copied into the NOR slot, once with the slot empty. The phone's side of the file transfer was played by hand, with the app's 40,960-byte chunk requests. Both times the glasses answered with a 32-hex task id and sent the archive, and its MD5 matched the one they announced. With the record (179,595 bytes), the reader finds `rn_crash_2026.12.04_03.51.26.679.lz4`: 127,242 bytes of text, equal byte for byte to the lz4 tool's decode, with the TMG21 MemManage fault (MMFAR 0x10) first among the fault lines. Its fault lines keep only the faulting task's backtrace; the stacks of the other tasks stay in the full record. With the slot empty (140,852 bytes) it reads No record, and the glasses' boot log has `invalid log magic`. `syslog.0.lz4` stays on the glasses after the export, and the crash record's temporary copy is deleted within about 15 s.
+- **Read, not seen on the glasses.** What the request makes the glasses do, and that no export clears the crash slot, was read from the 1.0.6.11 firmware and matches the emulator runs. What the phone does with the archive was read from the 1.0.21 app and its RayneoNet SDK. None of it has run on the glasses or the phone yet.
+
+### Device check (C35)
+
+C35 was installed on the owner's phone on 2026-12-04 by the manager session, over the existing app (wire-log IPA `8f81a066…`); the owner has not checked it on the device yet, and no crash-record fetch has run on the glasses yet. The checklist for the owner follows.
+
+Install the C35 wire-log IPA over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout. No flash: the glasses stay on TMG22.
+
+1. **Sensor log first.** Restart the glasses, and within a minute or two open Turbo › Settings › Developer › Sensor log, tap Request sensor log, then Request once. Crash lines from the boot are listed with the sensor lines: `log_data_read` or `crash marker already reported` suggests the slot holds a record, and `invalid log magic` means it holds none. No crash line at all says nothing either way (the log ring is small).
+2. **Open the page.** With the glasses connected, open the RayNeo app's home page, then Turbo › Settings › Developer › Crash record. Status reads Not fetched, and Fetch record is available. If it reads "No recent glasses traffic", go back to the RayNeo home page for a moment.
+3. **Fetch.** Tap Fetch record and confirm, then keep the RayNeo app in front. The status goes through Asking the glasses, Glasses preparing, Receiving and Reading to Found or No record, within a few minutes. Found is expected if the glasses still hold the record of TMG21's restarts: a MemManage fault with MMFAR 0x10 in the UI task (above). Whether the flash to TMG22 kept that record is not known.
+4. **Read and share.** Share record comes first: send it to yourself; it opens as text. The fault lines follow, and Full record opens the whole text.
+5. **Fetch again.** The same result, and the status adds "Same record as the last fetch".
+6. **Afterwards.** The glasses stay connected and do not restart, the RayNeo app shows no log or feedback prompt, and the teleprompter and the other features work as before.
+7. **Send** the wire log and the shared record.
+
+### Way back (C35)
+
+Install the C34 wire-log IPA (C34's table, `3850efa8…`) over the app. No flash: C35 carries C34's TMG22. The record C35 saved stays in the app's folder, and C34 does not read it.
+
+### Build
+
+1. Set `TURBO_APP1021` in `$TURBO_INPUTS/package.env`.
+2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release` (`--candidate` skips the previews and the release-only firmware stages).
+3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
+
+The tree builds C35 + TMG22, released with the tags `app/c35` and `fw/tmg22`. Build C34 + TMG22 from the tags `app/c34` and `fw/tmg22`, and C31 + TMG20 from the tags `app/c31` and `fw/tmg20`.
+
+### Flash
+
+Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
+
+## Previous release: C34 + TMG22
+
+C35 + TMG22 replaces it, and C34 is the way back from C35 (no flash: both carry TMG22). The owner installed C34 and flashed TMG22 from it on 2026-12-04, reported that C34 works and that the teleprompter works after the flash, and released the pair the same day. The tags are `app/c34` and `fw/tmg22`, both on the build commit `3774e98`. The released phone build is the wire-log IPA in the table. C34 is the next phone release after C31: C32 and C33 were never released, and TMG21 and the first TMG22 ZIP are superseded (below); none of them is tagged. The previous release, C31 + TMG20, is the way back.
 
 Against C31 + TMG20, the release brings:
 - **The phone's new layout:** Home, Glasses and Settings in place of the single Turbo list, with Developer as the last row of Settings; confirms are sheets whose button names the action. Also **CarPlay audio** (Settings › Voice › Pause music) and C32's two phone fixes. All three are described in [C33's section](#superseded-test-build-c33--tmg21-restarts-the-glasses-when-the-teleprompter-has-documents).
@@ -53,7 +121,7 @@ C34 is C33 with:
 | C34 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,243,889 bytes, SHA-256 `f718613bd427cc81fa63f1dca608e8f5827d9cf2524871d1f0ccc35318430df3` |
 | Build commit | `3774e98` (both IPAs, and the tags `app/c34` and `fw/tmg22`); the tree's firmware build at it equals the pinned ZIP byte for byte |
 
-Its pins are the `c34` entry of `releases.json` and `firmware-pins-c34.json`, at the tag `app/c34` (the tree's files now hold C35, the test build below). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE). `phone_pins.py` refuses the TMG21 ZIP (`bdcdd08a…`) and the first TMG22 ZIP (`60df61ff…`).
+Its pins are the `c34` entry of `releases.json` and `firmware-pins-c34.json`, at the tag `app/c34` (the tree's files now hold C35, the current release above). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE). `phone_pins.py` refuses the TMG21 ZIP (`bdcdd08a…`) and the first TMG22 ZIP (`60df61ff…`).
 
 ### What was checked (C34 + TMG22)
 
@@ -117,73 +185,9 @@ Install the C34 wire-log IPA (table above, `3850efa8…`) over the app (never de
 - **Stock Strix OS 1.0.6.11, from C34.** Pick it in the wizard. Stock gives no build identity, so C34 then keeps the teleprompter list from the glasses (the hold's limits, above); with stock glasses, install C31 as well. Cost: the Turbo glasses features and the lock are gone until you flash TMG22 again.
 - Never TMG21 or the first TMG22 ZIP: `phone_pins.py` refuses both.
 
-### Build
+## Earlier release: C31 + TMG20
 
-1. Set `TURBO_APP1021` in `$TURBO_INPUTS/package.env`.
-2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release` (`--candidate` skips the previews and the release-only firmware stages).
-3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
-
-The tree builds C35 + TMG22, the test build below. Build C34 + TMG22 from the tags `app/c34` and `fw/tmg22`, and C31 + TMG20 from the tags `app/c31` and `fw/tmg20`.
-
-### Flash
-
-Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
-
-## Test build: C35 + TMG22 (crash record)
-
-**Not a release.** C35 is C34 with one new Developer page, Crash record, which fetches the glasses' crash record when you tap it. It carries C34's two packages unchanged, TMG22 and stock 1.0.6.11, and needs no flash: the glasses stay on TMG22. There is no `app/c35` tag. The current release stays C34 + TMG22, and C34 is the way back. Nothing here has been tried on the glasses yet.
-
-C35 is C34 with:
-- **Developer › Crash record.** The row was Glasses log, a research page; it keeps its place. When the glasses crash, they save the end of their system log at that moment, the panic text, in a crash slot in their NOR flash. Fetch record, after a confirm, sends the request the RayNeo app uses for glasses logs, once (business 11, PbMsg type 16). The glasses answer with a task id, pack their logs into an archive (`venus_<n>_log.tar.lz4`) that includes the crash record when the slot holds one, and send it over the RayNeo file transfer. Turbo keeps that task's answer and file events from the RayNeo app, copies the archive with its MD5 checked, reads it, keeps only the crash record and deletes its copy.
-- **What the page shows.** Whether the glasses hold a record, the crash time by the glasses' clock, Share record, then the fault lines (the fault and its registers, the assert, the reset mode, the faulting task's backtrace) and a Full record row that opens the whole text on its own page. Share sends the whole text as `glasses-crash-record.txt`. A record that does not decode is kept as its raw LZ4 bytes and shared as `glasses-crash-record.lz4`. After a fetch that fails, the status reads Fetch failed with the reason, and the last record stays shown.
-- **What a fetch does on the glasses** (read from the 1.0.6.11 firmware, not yet seen on the glasses). They save their whole system log ring to NAND as `syslog.0.lz4`, which stays there until the next export, and delete the older system log files, as every stock log export does: up to about 1 MiB rewritten. A temporary copy of the crash record is written and deleted at the end. The archive itself is never stored; it is built while it is sent. The glasses hold the high CPU clock while they work, pause their usage events, stats and link trace until the transfer ends (at most 10 minutes), and shorten their Bluetooth connection interval while they send. The crash slot is only read. No export clears it, so every fetch brings back the same record until the glasses crash again, and the page then says so.
-- **Nothing goes to RayNeo's servers.** The request and the archive go over Bluetooth between the glasses and the RayNeo app's file receiver on the phone. Turbo uploads nothing. The answer and the file events of the fetch's task are taken out before the RayNeo app's Flutter code sees them, so its log and feedback code is never told about the archive (read from the 1.0.21 app; a wire log cannot show this, because it records each event before the gate takes it). The receiver's own copy of the whole archive stays in the app's temporary folder until RayNeo's SDK clears that folder on a later run (exactly when is not established); the page's (i) sheet says so.
-- **Guards.** Fetch record is offered only while the RayNeo app is in front and has talked to the glasses in the last two minutes. It is refused for two minutes after the RayNeo app sends its own log request, and while a fetch is open the RayNeo app's log requests are held back. One fetch at a time, never retried by itself. The page waits 90 s for the glasses' answer and 10 minutes for the archive. A fetch that got no answer at all takes the glasses' next answer within 5 minutes as its late one and keeps it from the RayNeo app, unless the RayNeo app sends its own log request first; a busy or failed answer ends the fetch, and the next answer goes to the RayNeo app.
-- **Developer › Sensor log** also lists the crash lines the glasses print at boot ("crash marker already reported", "invalid log magic", "Previous crash captured" and three more), at most 20, with their own cap so they never push out the sensor lines.
-- **Wire-log builds** record each fetch as `crashRecord.*` native notes: the request, the answer's status, the archive's size, the read's result and counts, and why a fetch ended. The notes never carry the text, the device, the task id or a path. The wire log's own records of the glasses' answer and the file events do carry the task id and the receiver's file path, as they do for every message.
-
-C35 carries C34's two packages, the same TMG22 and stock 1.0.6.11 ZIPs. Its pins differ from C34's only in the release name: they are the `c35` entry of [releases.json](releases.json) and [firmware-pins-c35.json](firmware-pins-c35.json).
-
-| | |
-|---|---|
-| Phone build | C35: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
-| Packages | C34's: TMG22 ZIP SHA-256 `f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d` (selected at every launch) and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
-| C35 IPAs | Not packaged yet: packaging waits for the owner's word. |
-
-### What was checked (C35)
-
-- The candidate gate passed on `733dd25`, the crash record commit (161.7 s).
-- **The reader**, host tests in the `crash-record` group, with no device and no file I/O:
-  - XXH32 against published values, and the header checksum bytes of the glasses' two frame headers (`C0` for the crash record, `FB` for the archive).
-  - Two frames made by the lz4 tool (v1.9.4) decode to their known text: one with 64 KB linked blocks whose matches reach into the previous block, the crash record's own frame format, and one with block and content checksums and the content size.
-  - Refused, not decoded into wrong text: a flipped header, block or content checksum, a cut frame, a missing end mark, bytes after the frame, output past the cap, a dictionary frame, a wrong version and wrong block sizes.
-  - The ustar reader checks the magic, the header checksum and each size against the data, refuses absolute names, `..` and links, and skips directories.
-  - Synthetic archives in the glasses' layout: a record is found with its time and its fault lines in order, and the lines around them are left out; no record gives No record; of two records the later one wins; a corrupt record is kept raw as unreadable; a broken archive is refused with its reason.
-- **The gate** (`glasses-log-gate`): a round opens only after its state is saved and takes only its own task's ACK and file events, for its own device and as the receiver. The RayNeo app's own tasks pass through, also right after a busy or failed answer. A busy or failed answer and a failed transfer reach the page, which ends the round. After a round that got no ACK at all, the device's next ACK within 5 minutes is retired with its files, and that wait lapses after 5 minutes (also across a restart and with the clock set back) or when the RayNeo app sends its own log request. An archive that comes before its ACK is held until the ACK names its task, and the 32 newest tasks stay known across restarts.
-- **The sensor log** (`syslog-pull`): the six crash lines are listed in order among the sensor lines, and 500 crash lines do not push out 200 sensor lines.
-- **An independent review** (five lenses: the flow and the gate, the reader, the page and its strings, the release record, safety and privacy; each finding checked by two more reviewers). It found that a busy or failed answer let the gate swallow the RayNeo app's next log task, that the (i) sheet said the whole archive was deleted, and that the 64 KB text cell and a Share row below it were unwieldy; these and the smaller findings were fixed before the release gate. Left as they are: the status row still reads as a button to VoiceOver (TIOKit has no read-only row kind yet), and an archive that fails its own check for this fetch's task waits for the 10-minute timeout instead of ending the fetch at once.
-- **A real archive, from the emulator** (decomp `emu/c35-logtask`). TMG22 ran the stock log task in the emulator twice: once with the TMG21 crash record copied into the NOR slot, once with the slot empty. The phone's side of the file transfer was played by hand, with the app's 40,960-byte chunk requests. Both times the glasses answered with a 32-hex task id and sent the archive, and its MD5 matched the one they announced. With the record (179,595 bytes), the reader finds `rn_crash_2026.12.04_03.51.26.679.lz4`: 127,242 bytes of text, equal byte for byte to the lz4 tool's decode, with the TMG21 MemManage fault (MMFAR 0x10) first among the fault lines. Its fault lines keep only the faulting task's backtrace; the stacks of the other tasks stay in the full record. With the slot empty (140,852 bytes) it reads No record, and the glasses' boot log has `invalid log magic`. `syslog.0.lz4` stays on the glasses after the export, and the crash record's temporary copy is deleted within about 15 s.
-- **Read, not seen on the glasses.** What the request makes the glasses do, and that no export clears the crash slot, was read from the 1.0.6.11 firmware and matches the emulator runs. What the phone does with the archive was read from the 1.0.21 app and its RayneoNet SDK. None of it has run on the glasses or the phone yet.
-
-### Device check (C35): for the owner
-
-Not run yet. Install the C35 wire-log IPA over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout. No flash: the glasses stay on TMG22.
-
-1. **Sensor log first.** Restart the glasses, and within a minute or two open Turbo › Settings › Developer › Sensor log, tap Request sensor log, then Request once. Crash lines from the boot are listed with the sensor lines: `log_data_read` or `crash marker already reported` suggests the slot holds a record, and `invalid log magic` means it holds none. No crash line at all says nothing either way (the log ring is small).
-2. **Open the page.** With the glasses connected, open the RayNeo app's home page, then Turbo › Settings › Developer › Crash record. Status reads Not fetched, and Fetch record is available. If it reads "No recent glasses traffic", go back to the RayNeo home page for a moment.
-3. **Fetch.** Tap Fetch record and confirm, then keep the RayNeo app in front. The status goes through Asking the glasses, Glasses preparing, Receiving and Reading to Found or No record, within a few minutes. Found is expected if the glasses still hold the record of TMG21's restarts: a MemManage fault with MMFAR 0x10 in the UI task (above). Whether the flash to TMG22 kept that record is not known.
-4. **Read and share.** Share record comes first: send it to yourself; it opens as text. The fault lines follow, and Full record opens the whole text.
-5. **Fetch again.** The same result, and the status adds "Same record as the last fetch".
-6. **Afterwards.** The glasses stay connected and do not restart, the RayNeo app shows no log or feedback prompt, and the teleprompter and the other features work as before.
-7. **Send** the wire log and the shared record.
-
-### Way back (C35)
-
-Install the C34 wire-log IPA (C34's table, `3850efa8…`) over the app. No flash: C35 carries C34's TMG22. The record C35 saved stays in the app's folder, and C34 does not read it.
-
-## Previous release: C31 + TMG20
-
-Released with the tags `app/c31` and `fw/tmg20`; C34 + TMG22 replaces it, and it is the way back from C34 + TMG22. The owner tested the pair on the glasses on the night of 2026-12-02 and accepted it on 2026-12-03 ("we can call it working at this state"). C31 was the next phone release after C28: C29 and C30 were never released (below). Its own way back was C28 + TMG19 (tags `app/c28` and `fw/tmg19`; [Earlier releases](#earlier-releases)).
+Released with the tags `app/c31` and `fw/tmg20`. C34 + TMG22 replaced it, and it was the way back from C34 + TMG22. Its record stays here because TMG22 carries TMG20's charge code unchanged. The owner tested the pair on the glasses on the night of 2026-12-02 and accepted it on 2026-12-03 ("we can call it working at this state"). C31 was the next phone release after C28: C29 and C30 were never released (below). Its own way back was C28 + TMG19 (tags `app/c28` and `fw/tmg19`; [Earlier releases](#earlier-releases)).
 
 TMG20 adds an automatic charge limit to the glasses, and C31 sets it from the Battery page. It is off until the owner chooses a level. The design is in [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c31).
 
