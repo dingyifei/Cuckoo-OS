@@ -82,6 +82,9 @@ static void truncation(void)
   (void)tb_fit(samples[0], 440, tiny, sizeof tiny); CHECK(strlen(tiny) < sizeof tiny && strcmp(tiny + strlen(tiny) - 3, TB_ELLIPSIS) == 0);
   /* Widths: Latin table 12, everything else 24; the icon run is 24. */
   CHECK(tb_cp_px('A') == 12 && tb_cp_px(0xe9) == 12 && tb_cp_px(0x2026) == 12 && tb_cp_px(0x4e2d) == 24 && tb_cp_px(0xe000) == 24);
+  /* Code points outside the Latin table: C1 controls, the soft hyphen, DEL and the 2018 run's gaps are two columns. */
+  CHECK(tb_cp_px(0x80) == 24 && tb_cp_px(0x9f) == 24 && tb_cp_px(0xad) == 24 && tb_cp_px(0x7f) == 24 && tb_cp_px(0x201a) == 24);
+  CHECK(tb_cp_px(0xa0) == 12 && tb_cp_px(0xac) == 12 && tb_cp_px(0xae) == 12 && tb_cp_px(0x201c) == 12 && tb_cp_px(0x2024) == 12);
   CHECK(tb_text_px("80%") == 36 && tb_text_px("13:47") == 60 && tb_text_px("\xee\x80\x98") == 24);
 }
 

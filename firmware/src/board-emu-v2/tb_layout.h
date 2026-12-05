@@ -40,7 +40,7 @@
 #define TB_CHIP_GAP 14
 #define TB_CHIP_LEFT_END 190
 #define TB_CHIP_ICON_GAP 4               /* icon (24) + 4 px + value */
-#define TB_BATT_CHIP_W (TB_ICON_PX+TB_CHIP_ICON_GAP+3*TB_COL_PX) /* "80%": 64; fixed, so nothing reflows on a change */
+#define TB_BATT_CHIP_W (TB_ICON_PX+TB_CHIP_ICON_GAP+3*TB_COL_PX) /* "80%": 64, for every value of up to three columns */
 #define TB_CHIP_ICON_DY 2                /* the icon's 24x24 box top sits 2 px below the text box top (y 20) */
 
 /* Main (section 6): two text rows above the clock. */

@@ -225,11 +225,14 @@ void board_copy_string(const uint8_t *s,char *out,size_t cap){
     if(s[0]&1u){n=*(const uint32_t *)(s+TB_STD_STRING_LONG_SIZE);d=(const char *)BOARD_PTR(*(const uint32_t *)(s+TB_STD_STRING_LONG_DATA));}
     else{n=s[0]>>1;d=(const char *)s+TB_STD_STRING_SHORT_DATA;}
   }
+  bool cut=false;
   if(!d||cap==0)n=0;
-  if(cap&&n>cap-1)n=cap-1;
+  if(cap&&n>cap-1){cut=cap>=sizeof TB_ELLIPSIS;n=cut?cap-sizeof TB_ELLIPSIS:cap-1;}
   while(n&&((uint8_t)d[n]&0xC0u)==0x80u)n--; /* never cut inside a UTF-8 sequence */
   for(i=0;i<n;i++)out[i]=(uint8_t)d[i]<0x20u?' ':d[i];
-  if(cap)out[n]=0;
+  /* A title cut here is marked: it ends with the ellipsis, so tb_fit never shows a cut title as whole. */
+  if(cut)for(i=0;i<sizeof TB_ELLIPSIS;i++)out[n+i]=TB_ELLIPSIS[i];
+  else if(cap)out[n]=0;
 }
 /* A stock vector is {begin, end, cap}; elements are `stride` bytes. */
 uint32_t board_vec_count(const uint8_t *v,uint32_t stride){

@@ -33,10 +33,13 @@ static inline uint32_t tb_utf8_next(const char *s, size_t *i)
   return c;
 }
 /* Width of one code point in the 24 px pixel tables: a letter of the Latin table is one column (12 px); a hanzi, an icon
- * (U+E000 run) and anything else is two (24 px). The Latin table holds U+0020..U+00FF and U+2018..U+2027. */
+ * (U+E000 run) and anything else is two (24 px). The Latin table (font_tables.inc lat24 cmaps) holds U+0020..U+007E,
+ * U+00A0..U+00AC, U+00AE..U+00FF and eight marks of U+2018..U+2027 (' ' " " and U+2024..U+2027, the ellipsis among them). */
 static inline int tb_cp_px(uint32_t c)
 {
-  return (c < 0x100u || (c >= 0x2018u && c <= 0x2027u)) ? 12 : 24;
+  if ((c >= 0x20u && c <= 0x7eu) || (c >= 0xa0u && c <= 0xacu) || (c >= 0xaeu && c <= 0xffu)) return 12;
+  if (c == 0x2018u || c == 0x2019u || c == 0x201cu || c == 0x201du || (c >= 0x2024u && c <= 0x2027u)) return 12;
+  return 24;
 }
 static inline int tb_text_px(const char *s)
 {

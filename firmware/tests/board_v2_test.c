@@ -395,10 +395,14 @@ static void readers(void) {
   heap_at = 3000;
   put_str(200, "a title that is longer than the short form holds, and longer than sixty-four bytes of text");
   board_copy_string(arena + 200, out, TB_TXT); CHECK(strlen(out) == TB_TXT - 1 && strncmp(out, "a title that is longer", 22) == 0);
+  CHECK(strcmp(out + TB_TXT - 4, TB_ELLIPSIS) == 0);   /* a title cut by the copy ends with "…" */
   char tiny[8]; board_copy_string(arena + 200, tiny, sizeof tiny); CHECK(strlen(tiny) == 7);
   put_str(300, "ab\xe4\xb8\xad\xe6\x96\x87\xe4\xb8\xad\xe6\x96\x87");
-  char u[6]; board_copy_string(arena + 300, u, sizeof u); CHECK(strcmp(u, "ab\xe4\xb8\xad") == 0);
-  char u2[5]; board_copy_string(arena + 300, u2, sizeof u2); CHECK(strcmp(u2, "ab") == 0);   /* never cut inside a sequence */
+  char u[7]; board_copy_string(arena + 300, u, sizeof u); CHECK(strcmp(u, "ab" TB_ELLIPSIS) == 0);
+  char u2[9]; board_copy_string(arena + 300, u2, sizeof u2); CHECK(strcmp(u2, "ab\xe4\xb8\xad" TB_ELLIPSIS) == 0);
+  char u3[8]; board_copy_string(arena + 300, u3, sizeof u3); CHECK(strcmp(u3, "ab" TB_ELLIPSIS) == 0);   /* never cut inside a sequence */
+  char u4[3]; board_copy_string(arena + 300, u4, sizeof u4); CHECK(strcmp(u4, "ab") == 0);   /* no room for the mark */
+  put_str(500, "\xe4\xb8\xad\xe6\x96\x87"); board_copy_string(arena + 500, out, TB_TXT); CHECK(strcmp(out, "\xe4\xb8\xad\xe6\x96\x87") == 0);
   put_str(400, "a\tb"); board_copy_string(arena + 400, out, TB_TXT); CHECK(strcmp(out, "a b") == 0);
   board_copy_string(NULL, out, TB_TXT); CHECK(out[0] == 0);
   CHECK(make_todos(1000, 5000, todo_en, 2) == 1000 && board_vec_count(arena + 1000, TB_STOCK_TODO_STRIDE) == 2);
@@ -471,6 +475,7 @@ int main(int argc, char **argv) {
   readers();
 
   /* Allocation and constructor check: 0x300 bytes; an overrunning constructor leaves the board unarmed (plain stock). */
+  /* The host is 64-bit, so this only checks the names; the tail size proof is board.h's _Static_assert in the 32-bit build. */
   CHECK(TB_ALLOC_BYTES == 0x300u && TB_TAIL_BYTES == 64u);
   ctor_bytes = TB_STOCK_BOARD_BYTES + 4;
   uint8_t *bad = port_allocate_board();
@@ -550,7 +555,13 @@ int main(int argc, char **argv) {
   CHECK(label_at(TB_ICON_BATT_CHARGE_U8, 436, 20, TIO_LENS_HIGH));
   charging_value = false; batt_value = -1; run_timer(t->timer);
   CHECK(label_at("--", 464, 18, TIO_LENS_MID) && label_at(TB_ICON_BATT_0_U8, 436, 20, TIO_LENS_MID));
+  /* "100%" (four columns): the chip moves 12 px left and ends at the core edge x 500; back to three columns, back to x 436. */
+  batt_value = 100; run_timer(t->timer);
+  CHECK(label_at("100%", 452, 18, TIO_LENS_MID) && label_at(TB_ICON_BATT_4_U8, 424, 20, TIO_LENS_MID));
+  batt_value = 5; run_timer(t->timer);
+  CHECK(label_at("5%", 464, 18, TIO_LENS_HIGH) && label_at(TB_ICON_BATT_0_U8, 436, 20, TIO_LENS_HIGH));
   batt_value = 80; run_timer(t->timer);
+  CHECK(label_at("80%", 464, 18, TIO_LENS_MID) && label_at(TB_ICON_BATT_3_U8, 436, 20, TIO_LENS_MID));
   s0 = sets_total(view());
   /* The next event ends: at the next minute the lines move on (from the copy, not the snapshot). */
   now_value = local(2026, 12, 4, 15, 31); run_timer(t->timer);

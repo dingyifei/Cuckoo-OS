@@ -31,12 +31,44 @@ static void date_text(char *out,size_t cap,const TBCtx *x){
   for(unsigned i=0;i<12u;i++)mon[i]=tb_str(TT_BOARD_MON_0+i,x->lang);
   (void)tb_date_text(out,cap,&x->today,tb_str(TT_BOARD_DATE,x->lang),wd,mon);
 }
-void tb_main_date(TBTail *t,const TBCtx *x){
-  char s[TB_TXT],fit[TB_TXT+4];
-  if(!t->date)return;
+/* The date as drawn (cut to 190 px) and its width. */
+static int date_fit(char *fit,size_t cap,const TBCtx *x){
+  char s[TB_TXT];
   date_text(s,sizeof s,x);
-  (void)tb_fit(s,TB_DATE_W,fit,sizeof fit);
+  return tb_fit(s,TB_DATE_W,fit,cap);
+}
+/* The battery chip's width for its value: the spec's 64 px (icon, 4 px, three columns: "80%" at x 464) for any value of up
+ * to three columns, so the icon stays at x 436; a four-column "100%" makes it 76 px, so it moves 12 px left and still ends
+ * at x 500 (the core edge) instead of x 512. */
+static int chip_w(const char *v){
+  int c=tb_text_px(v);
+  return c>3*TB_COL_PX?TB_ICON_PX+TB_CHIP_ICON_GAP+c:TB_BATT_CHIP_W;
+}
+/* Packs the chip for value v with the date's width (the chip goes after the date only if it no longer fits the right zone,
+ * which the stage 1 chip never does); its left x, or -1 when dropped. */
+static int chip_x(const char *v,int date_w){
+  int w=chip_w(v),cx=-1;
+  (void)tb_chips_pack(&w,1,date_w,&cx);
+  return cx;
+}
+static void chip_place(TBTail *t,const char *v,int date_w){
+  int cx=chip_x(v,date_w);
+  if(cx<0||!t->batt_icon||!t->batt_text)return;
+  tb_place_label(t->batt_icon,cx,TB_STATUS_Y+TB_CHIP_ICON_DY,TB_ICON_PX);
+  tb_place_label(t->batt_text,cx+TB_ICON_PX+TB_CHIP_ICON_GAP,TB_STATUS_Y,4*TB_COL_PX);
+}
+static int shown_date_w(TBTail *t,const TBCtx *x){
+  char fit[TB_TXT+4];
+  return t->date?date_fit(fit,sizeof fit,x):0;
+}
+/* A new day: the date text, and the chip packed again with its width. */
+void tb_main_date(TBTail *t,const TBCtx *x){
+  char fit[TB_TXT+4],v[6];
+  if(!t->date)return;
+  int w=date_fit(fit,sizeof fit,x);
   native_label_text(t->date,fit);
+  tb_batt_text(v,t->level);
+  chip_place(t,v,w);
 }
 static const char *batt_icon(unsigned i){
   static const char *const icon[TB_BATT_CHARGE+1]={TB_ICON_BATT_0_U8,TB_ICON_BATT_1_U8,TB_ICON_BATT_2_U8,TB_ICON_BATT_3_U8,
@@ -49,6 +81,7 @@ void tb_main_batt(TBTail *t,const TBCtx *x){
   tb_batt_text(v,x->level);
   if(t->batt_icon){native_label_text(t->batt_icon,batt_icon(tb_batt_icon(x->level,x->charging)));native_text_color(t->batt_icon,color,0);}
   if(t->batt_text){native_label_text(t->batt_text,v);native_text_color(t->batt_text,color,0);}
+  chip_place(t,v,shown_date_w(t,x));
 }
 
 /* ---- the two lines ---- */
@@ -145,17 +178,16 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
   uint16_t items=tb_strip_items(strip);
   int date_w=0;
   if(items&TB_ITEM_DATE){
-    char s[TB_TXT],fit[TB_TXT+4];
-    date_text(s,sizeof s,x);
-    date_w=tb_fit(s,TB_DATE_W,fit,sizeof fit);
+    char fit[TB_TXT+4];
+    date_w=date_fit(fit,sizeof fit,x);
     t->date=tb_label(c,TB_CORE_X0,TB_STATUS_Y,TB_DATE_W,TIO_LENS_MID,fit);
   }
   if(items&TB_ITEM_BATTERY){
-    int w=TB_BATT_CHIP_W,cx;
     char v[6];
     uint32_t color=tb_batt_low(x->level)?TIO_LENS_HIGH:TIO_LENS_MID;
-    if(tb_chips_pack(&w,1,date_w,&cx)&&cx>=0){
-      tb_batt_text(v,x->level);
+    tb_batt_text(v,x->level);
+    int cx=chip_x(v,date_w);
+    if(cx>=0){
       t->batt_icon=tb_label(c,cx,TB_STATUS_Y+TB_CHIP_ICON_DY,TB_ICON_PX,color,batt_icon(tb_batt_icon(x->level,x->charging)));
       t->batt_text=tb_label(c,cx+TB_ICON_PX+TB_CHIP_ICON_GAP,TB_STATUS_Y,4*TB_COL_PX,color,v);
     }
