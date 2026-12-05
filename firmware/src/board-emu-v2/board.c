@@ -16,8 +16,17 @@
  * stock's I18nManager (TLG_EN or TLG_ZH for tio_text); the charging state from stock's battery monitor getter. Wake lands on
  * Main (section 7): the tick watches focus_screen_on().
  *
- * Module files: this one (hooks, tail, tick, keys, page build and teardown, stock data), tb_blocks.c (the pager, a side
- * page's status row and blocks), tb_main.c (the automatic Main), tb_layout.h / tb_text.h / tb_strip.h (pure, host-tested). */
+ * Stage 2 (BUILD-STAGE2.md): six compiled-in pages; the 1 s hold (0x3b) is taken at the board key hook, the click (0x3a) at
+ * the retargeted stock setState call in the view manager's key handler (m8_hook_vm_set_state; state 0, a hold in the app
+ * list, always passes through untouched). On a side page a click selects by column, row or item (tb_select.h) and opens the
+ * selected tile: a stock list entry by name (then a 250 ms probe watches for the app; "Did not open" after 1.5 s), a TurboIO
+ * page through its own open function (nav_service.c tn_board_open; a page that opened is closed back to the board by a hold,
+ * tb_page_hold), or the stock app list. A selection change rebuilds the page from the root's data copy, never the snapshot.
+ * The release event (0x49) is only logged. Trace lines: TB_TRACE.
+ *
+ * Module files: this one (hooks, tail, tick, keys, page build and teardown, stock data, opening), tb_blocks.c (the pager, a
+ * side page's status row, blocks and selection marks), tb_main.c (the automatic Main), tb_layout.h / tb_text.h /
+ * tb_strip.h / tb_select.h (pure, host-tested). */
 #include "board.h"
 #include "tb_icons.h"
 #include "../common-v1/tio_ui.h"
@@ -34,7 +43,7 @@
 #define BOARD_PTR(x) ((const uint8_t *)(uintptr_t)(x))
 #endif
 /* The build identity in the image itself: the module carries this text, so the AP says what it is. */
-__attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stage 1: EMULATOR ONLY - NOT FOR DEVICE";
+__attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stage 2: EMULATOR ONLY - NOT FOR DEVICE";
 
 extern void *port_stock_new(size_t);
 extern void stock_board_ctor(void *,uint32_t,uint32_t,uint32_t,uint32_t);   /* link.ld: the stock BoardView constructor */
@@ -69,7 +78,13 @@ extern bool i18n_is_chinese(const char *);                                  /* l
 extern void *dashboard_manager(void);                                       /* link.ld: DashboardManager singleton getter */
 extern int dashboard_snapshot(void *,void *);                               /* link.ld: getSnapshot(manager, buffer) */
 extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
-#if TB_KEYS_IN_VM_CHAIN
+/* stage 2 */
+extern void *tio_launcher_global;                                           /* link.ld: the stock launcher object */
+extern void nav_set_state(void *,unsigned);                                 /* link.ld: the stock view manager setState */
+extern const char *nav_top_app(void);                                       /* link.ld: the package name of the top app */
+extern void native_report_activity(void);                                   /* link.ld: stock's activity report (the list click makes it) */
+extern int stock_app_open(const char *);                                    /* link.ld (board4): stock open-by-name of the app list */
+#if TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN
 extern void nav_stop_event(void *);
 extern bool native_wake_overlay(void);
 extern void *volatile tio_focus_manager;
@@ -79,10 +94,16 @@ _Static_assert(TIO_LENS_MID==0x007700u&&TIO_LENS_HIGH==0x00b000u&&TIO_LENS_FULL=
                "the lens levels of section 4");
 
 static void trace(unsigned e,unsigned r){native_log(1,0,0,0,"[TurboBoard] event=%u result=%u",e,r);}
-static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
-#if TB_KEYS_IN_VM_CHAIN
-static uint32_t word(void *p,unsigned off){return p?*(uint32_t *)((uint8_t *)p+off):0u;}
+/* Stage 2 trace lines: one native_log call each, only with TB_TRACE. */
+#if TB_TRACE
+#define TLOG(...) native_log(1,0,0,0,__VA_ARGS__)
+#else
+static inline void tb_no_log(const char *f,...){(void)f;}
+#define TLOG(...) tb_no_log(__VA_ARGS__)
 #endif
+static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
+static uint32_t word(void *p,unsigned off){return p?*(volatile uint32_t *)((uint8_t *)p+off):0u;}
+static uint32_t stamp(void){uint32_t n=stream_tick();return n?n:1u;}   /* a nonzero stream_tick(): 0 means "none" in the tail */
 static void *stock_root(void *bv){return ptr(bv,TB_STOCK_BOARD_ROOT);}
 /* The stock board has a live root: not being destroyed, root not deleted (both set TB_STOCK_BOARD_DEAD), root present. */
 static bool alive(void *bv){return bv&&!*(volatile uint8_t *)((uint8_t *)bv+TB_STOCK_BOARD_DEAD)&&stock_root(bv);}
@@ -208,6 +229,10 @@ static bool battery_charging(void){
   return b&&fm_battery_charging(b);
 }
 static void context(TBTail *t,TBCtx *x){
+  x->grp=NULL;
+  x->sel.level=x->sel.group=x->sel.item=0;
+  x->mode=TB_SEL_COLUMN;
+  x->msg=t->msg_ms!=0;
   x->lang=t->lang;
   x->now=local_now();
   tb_gmtime(x->now,&x->today);
@@ -344,19 +369,37 @@ static const uint8_t *strip_get(void){
 }
 static int page_lo(const uint8_t *s){int n=s?-(int)s[TB_REC_NLEFT]:0;return n<TB_PAGE_MIN?TB_PAGE_MIN:n;}
 static int page_hi(const uint8_t *s){int n=s?(int)s[TB_REC_NRIGHT]:0;return n>TB_PAGE_MAX?TB_PAGE_MAX:n;}
+static TBSel tail_sel(const TBTail *t){TBSel s={t->sel_level,t->sel_group,t->sel_item};return s;}
+static void sel_store(TBTail *t,const TBSel *s){t->sel_level=s->level;t->sel_group=s->group;t->sel_item=s->item;}
+static void sel_clear(TBTail *t){t->sel_level=t->sel_group=t->sel_item=0;}
+/* The side page shown, its selection mode and its groups. False on Main or without a strip. */
+static bool side_groups(const TBTail *t,const uint8_t *strip,TBPage *pg,TBGroups *g,unsigned *mode){
+  if(!strip||t->page==0||!tb_strip_side(strip,t->page,pg)){g->n=g->total=0;g->start[0]=0;*mode=TB_SEL_COLUMN;return false;}
+  *mode=tb_page_mode(strip[TB_REC_FLAGS],pg);
+  tb_groups(pg,*mode,g);
+  return true;
+}
 static void fill(TBTail *t,void *root,const TBData *d){
   TBCtx x;
   TBCur c={root,0,false,true};
   const uint8_t *strip=strip_get();
   TBPage pg;
+  TBGroups g;
+  unsigned mode;
   context(t,&x);
   t->minute=tb_minute_of(x.now);
   t->level=(int8_t)(x.level<0||x.level>100?-1:x.level);
   t->charging=x.charging?1:0;
   if(!strip){trace(162,4);return;}
-  tb_pager(&c,strip,t->page);
-  if(t->page==0)tb_main_page(t,&c,strip,d,&x);
-  else if(tb_strip_side(strip,t->page,&pg)){
+  if(t->page==0){
+    tb_pager(&c,strip,0,TB_PAGER_Y);
+    tb_main_page(t,&c,strip,d,&x);
+  }else if(side_groups(t,strip,&pg,&g,&mode)){
+    x.grp=&g;
+    x.sel=tail_sel(t);
+    if(!tb_sel_valid(&x.sel,&g)){sel_clear(t);x.sel=tail_sel(t);}
+    x.mode=(uint8_t)mode;
+    tb_pager(&c,strip,t->page,tb_frame_pager_y(tb_page_frame(&pg)));
     tb_status_side(t,&c,&pg,&x);
     t->dyn=(uint8_t)c.k;
     tb_side_page(t,&c,&pg,d,&x,false);
@@ -405,23 +448,34 @@ static void root_deleted(void *e){
   forget(t);
   if(t->data){stream_free(t->data);t->data=NULL;}
   if(t->timer){stream_timer_delete(t->timer);t->timer=NULL;}
+  /* The probe dies with the root too (a rebuild detaches it first, so it lives on across a selection step). */
+  if(t->probe){stream_timer_delete(t->probe);t->probe=NULL;t->launch_ms=t->msg_ms=0;TLOG("[TurboBoard] probe stop=root");}
 }
 static void tick(void *timer);
+static void probe_tick(void *timer);
+/* A kept probe that cannot be handed to a new root dies with its watch and message. */
+static void drop_kept(TBTail *t,TBData *d,void *keep,void *keep_probe){
+  if(d)stream_free(d);
+  if(keep)stream_timer_delete(keep);
+  if(keep_probe){stream_timer_delete(keep_probe);if(t){t->launch_ms=t->msg_ms=0;}}
+}
 /* Build our view under the current stock root on t->page. d (heap, may be NULL) becomes the root's data copy. keep: the tick's
- * own timer when the tick itself rebuilds (it is kept rather than deleted inside its own callback), else NULL. */
-static void build(void *bv,TBData *d,void *keep){
+ * own timer when it is kept (the tick itself rebuilding, or a selection step), else NULL; keep_probe: the probe timer, kept
+ * the same way (detached from the tail by the caller), else NULL. */
+static void build(void *bv,TBData *d,void *keep,void *keep_probe){
   TBTail *t=tb_tail(bv);
   void *parent=stock_root(bv),*r;
-  if(!t||!alive(bv)){if(d)stream_free(d);if(keep)stream_timer_delete(keep);return;}
-  if(t->root)tio_lv_obj_delete(t->root);   /* root_deleted forgets the objects, frees the old data and stops the old tick */
+  if(!t||!alive(bv)){drop_kept(t,d,keep,keep_probe);return;}
+  if(t->root)tio_lv_obj_delete(t->root);   /* root_deleted forgets the objects, frees the old data and stops the old timers */
   forget(t);
   t->parent=parent;
   r=box_new(parent,0,0,TB_W,TB_H,0);
-  if(!r){if(d)stream_free(d);if(keep)stream_timer_delete(keep);trace(162,1);return;}
+  if(!r){drop_kept(t,d,keep,keep_probe);trace(162,1);return;}
   if(!stream_add_event(r,root_deleted,TIO_STOCK_EVENT_DELETE,bv)){
-    tio_lv_obj_delete(r);if(d)stream_free(d);if(keep)stream_timer_delete(keep);trace(162,2);return;
+    tio_lv_obj_delete(r);drop_kept(t,d,keep,keep_probe);trace(162,2);return;
   }
   t->root=r;
+  if(keep_probe)t->probe=keep_probe;
   t->data=d;
   t->lang=board_lang();
   t->screen=focus_screen_on()?1:0;
@@ -432,17 +486,31 @@ static void build(void *bv,TBData *d,void *keep){
   if(keep)t->timer=keep;
   if(!t->timer){t->timer=stream_timer_create(tick,TB_TICK_MS,bv);if(!t->timer)trace(162,3);}
 }
-/* Rebuild from the data the root already holds (the tick: language, wake). The snapshot is not read. */
-static void rebuild_kept(void *bv,TBTail *t,void *timer){
+/* Rebuild with data d, keeping the tick and the probe (detached first: root_deleted must not delete a running or kept timer). */
+static void rebuild_with(void *bv,TBTail *t,TBData *d){
+  void *timer=t->timer,*probe=t->probe;
+  t->timer=NULL;
+  t->probe=NULL;
+  build(bv,d,timer,probe);
+}
+/* Rebuild from the data the root already holds (the tick: language, wake, the highlight drop; a selection step; the probe's
+ * message). The snapshot is not read. */
+static void rebuild_kept(void *bv,TBTail *t){
   TBData *d=t->data;
   t->data=NULL;
-  t->timer=NULL;   /* detached: root_deleted must not delete the running timer */
-  build(bv,d,timer);
+  rebuild_with(bv,t,d);
 }
 /* Data update in place (section 7): Main changes its two lines; a side page with data blocks changes its texts when every
- * count is the same and is rebuilt when a count changed; Left 1 (tiles only) changes nothing. d is a new heap copy. */
+ * count is the same and is rebuilt when a count changed; a page of tiles only changes nothing. d is a new heap copy. Stage 2:
+ * a page that holds both data blocks and tiles is rebuilt rather than walked (the selection levels and marks it draws are
+ * not walked), and every rebuild here keeps the tick and the probe; the selection is kept, and dropped to the page level
+ * only if its group or item no longer exists (fill checks it). */
 static bool page_has_data(const TBPage *pg){
   for(unsigned i=0;i<pg->n;i++){TBBlock b=tb_block(pg,i);if(b.type!=TB_BLK_SHORTCUT&&b.type!=TB_BLK_ACTION)return true;}
+  return false;
+}
+static bool page_has_tiles(const TBPage *pg){
+  for(unsigned i=0;i<pg->n;i++){TBBlock b=tb_block(pg,i);if(b.type==TB_BLK_SHORTCUT)return true;}
   return false;
 }
 static void update_data(void *bv,TBTail *t,TBData *d){
@@ -450,9 +518,11 @@ static void update_data(void *bv,TBTail *t,TBData *d){
   TBPage pg;
   TBCtx x;
   uint32_t todo_was=t->data?t->data->todoN:0u,sched_was=t->data?t->data->schedN:0u;
-  bool counts=t->page!=0&&strip&&tb_strip_side(strip,t->page,&pg)&&page_has_data(&pg)&&(todo_was!=d->todoN||sched_was!=d->schedN);
-  if(counts||t->dyn==TB_DYN_PARTIAL){   /* a count changed, or a partial page that cannot be walked by index: rebuild */
-    build(bv,d,NULL);
+  bool side=t->page!=0&&strip&&tb_strip_side(strip,t->page,&pg)&&page_has_data(&pg);
+  bool counts=side&&(todo_was!=d->todoN||sched_was!=d->schedN);
+  if(counts||t->dyn==TB_DYN_PARTIAL||(side&&page_has_tiles(&pg))){   /* rebuild: a count changed, a partial page, a mixed page */
+    if(t->data){stream_free(t->data);t->data=NULL;}
+    rebuild_with(bv,t,d);
     return;
   }
   if(t->data)stream_free(t->data);
@@ -462,7 +532,7 @@ static void update_data(void *bv,TBTail *t,TBData *d){
   if(t->page==0){
     uint32_t s=tb_main_lines(NULL,d,&x,NULL);
     if(s!=t->lines){TBCur c={t->root,t->dyn,true,true};t->lines=tb_main_lines(&c,d,&x,NULL);if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(164,1);}}
-  }else if(strip&&tb_strip_side(strip,t->page,&pg)&&page_has_data(&pg)){
+  }else if(side){
     TBCur c={t->root,t->dyn,true,true};
     tb_side_page(t,&c,&pg,d,&x,true);
     if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(164,2);}
@@ -479,12 +549,27 @@ static void tick(void *timer){
 #endif
   if(!t->root)return;
 #if TB_WAKE_TO_MAIN
-  /* Wake lands on Main: a tick that sees the screen off puts the board on Main; a change from off to on rebuilds it. */
+  /* Wake lands on Main: a tick that sees the screen off puts the board on Main; a change from off to on rebuilds it. The
+   * selection is cleared either way (section 5: screen off -> Main, PAGE). */
   uint8_t on=focus_screen_on()?1:0,was=t->screen;
   t->screen=on;
-  if((!on&&t->page!=0)||(on&&!was)){t->page=0;rebuild_kept(bv,t,timer);return;}
+  if((!on&&(t->page!=0||t->sel_level))||(on&&!was)){t->page=0;sel_clear(t);rebuild_kept(bv,t);return;}
 #endif
-  if(board_lang()!=t->lang){rebuild_kept(bv,t,timer);return;}
+  if(board_lang()!=t->lang){sel_clear(t);rebuild_kept(bv,t);return;}
+  /* Stage 2: the highlight drops after select_ms without a key (checked here, so 5 to 6 s); the page stays. A message whose
+   * probe could not run is cleared here instead (2 to 3 s). */
+  {
+    const uint8_t *strip=strip_get();
+    uint32_t ms=stream_tick();
+    TBSel s=tail_sel(t);
+    bool redo=false;
+    if(strip&&tb_sel_timeout(&s,ms-t->sel_ms,tb_rd16(strip+TB_REC_SELECT_MS))){
+      sel_store(t,&s);redo=true;TLOG("[TurboBoard] sel drop page=%d",t->page);
+    }
+    if(t->msg_ms&&!t->probe&&(uint32_t)(ms-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redo=true;}
+    if(!t->probe)t->launch_ms=0;
+    if(redo){rebuild_kept(bv,t);return;}
+  }
   int64_t now=local_now();
   uint32_t minute=tb_minute_of(now);
   if(minute!=t->minute){
@@ -504,16 +589,15 @@ static void tick(void *timer){
          * reads the snapshot and copies the titles for the events not ended now, so the pick has its title. It cannot
          * repeat every tick: a fresh copy titles the pick for at least its next eight events. When no copy can be made
          * (the heap is out; data_load reads no snapshot then), the old copy stays and the lines change in place below:
-         * row A kept, row B empty. The timer is kept, not deleted inside its own callback. */
+         * row A kept, row B empty. The timers are kept, not deleted inside their own callback. */
         TBData *fresh=data_load();
         if(fresh){
-          t->timer=NULL;
-          build(bv,fresh,timer);
+          rebuild_with(bv,t,fresh);
           return;
         }
       }
       if(s!=t->lines){
-        if(t->dyn==TB_DYN_PARTIAL){rebuild_kept(bv,t,timer);return;}   /* never walk a partial page by index */
+        if(t->dyn==TB_DYN_PARTIAL){rebuild_kept(bv,t);return;}   /* never walk a partial page by index */
         TBCur c={t->root,t->dyn,true,true};
         t->lines=tb_main_lines(&c,d,&x,NULL);
         if(!c.ok)t->dyn=TB_DYN_PARTIAL;
@@ -535,28 +619,155 @@ static void tick(void *timer){
     }
   }
 }
-/* The wheel rule (section 7): whenever our view exists, 0x13/0x14 are ours, also at either end (no wrap; stock never pages
- * behind the cover) and during the 200 ms lock after a step; a step changes the page and rebuilds the view. */
+
+/* ---- opening (stage 2, section 7) ---- */
+/* The view manager whose board this is, or NULL (the launcher's manager, checked against its BoardView word). */
+static void *board_vm(void *bv){
+  void *vm=ptr(tio_launcher_global,TIO_STOCK_LAUNCHER_MANAGER);
+  return vm&&ptr(vm,TB_STOCK_MANAGER_BOARD)==bv?vm:NULL;
+}
+static bool launcher_on_top(void){
+  static const char launcher[]="com.rayneo.liteos.launcher";
+  const char *top=nav_top_app();
+  if(!top)return true;
+  for(unsigned i=0;i<sizeof launcher;i++)if(top[i]!=launcher[i])return false;
+  return true;
+}
+/* Stops a watched launch and the message (a show, a page step): the probe timer is deleted outside its own callback. */
+static void probe_cancel(TBTail *t,unsigned why){
+  if(t->probe){stream_timer_delete(t->probe);t->probe=NULL;TLOG("[TurboBoard] probe stop=%u",why);}
+  t->launch_ms=t->msg_ms=0;
+}
+static void probe_start(void *bv,TBTail *t){
+  if(t->probe)return;
+  t->probe=stream_timer_create(probe_tick,TB_PROBE_MS,bv);
+  if(!t->probe){t->launch_ms=0;trace(166,1);}   /* no watch; a message is then cleared by the tick */
+}
+/* The probe (user data = the board), every 250 ms while a stock launch is watched or "Did not open" shows. It deletes
+ * itself when neither is left (as the other modules' timers do); a redraw from here keeps it attached. */
+static void probe_tick(void *timer){
+  void *bv=ptr(timer,TIO_STOCK_TIMER_USER);
+  TBTail *t=tb_tail(bv);
+  if(!t||t->probe!=timer){stream_timer_delete(timer);return;}
+  uint32_t now=stream_tick();
+  bool redraw=false;
+  if(t->launch_ms){
+    void *vm=board_vm(bv);
+    unsigned r=tb_probe_step(now-t->launch_ms,launcher_on_top(),vm&&word(vm,TIO_STOCK_MANAGER_STATE)==TB_STOCK_STATE_BOARD);
+    if(r!=TB_PROBE_WAIT){
+      TLOG("[TurboBoard] probe result=%u ms=%u",r,(unsigned)(now-t->launch_ms));
+      t->launch_ms=0;
+      if(r==TB_PROBE_REFUSED){t->msg_ms=stamp();redraw=true;}
+    }
+  }else if(t->msg_ms&&(uint32_t)(now-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redraw=true;}
+  if(!t->launch_ms&&!t->msg_ms){t->probe=NULL;stream_timer_delete(timer);}
+  if(redraw&&t->root&&alive(bv))rebuild_kept(bv,t);
+}
+/* "Did not open" now: shown at once, for 2 s, by the probe timer. */
+static void show_refusal(void *bv,TBTail *t){
+  t->msg_ms=stamp();
+  probe_start(bv,t);
+  rebuild_kept(bv,t);
+}
+/* Opens a board app id. Stock entries: activity report, then stock's open-by-name (it reports no refusal: the probe
+ * watches); TurboIO pages: their own open function (false = refused: the message at once); the app list: stock setState 1.
+ * Nothing on this path keeps a buffer on the stack (section 7: stock's own open is deep). */
+__attribute__((noinline)) static void launch(void *bv,TBTail *t,void *vm,unsigned app){
+  unsigned kind=tb_open_kind(app);
+  if(kind==TB_OPEN_STOCK){
+    const char *pkg=tb_open_package(app);
+    native_report_activity();
+    int r=stock_app_open(pkg);
+    t->launch_ms=stamp();
+    probe_start(bv,t);
+    TLOG("[TurboBoard] launch kind=%u app=%u result=%d",kind,app,r);
+  }else if(kind==TB_OPEN_TURBO){
+    bool ok=vm&&tn_board_open(vm,app);
+    TLOG("[TurboBoard] launch kind=%u app=%u result=%u",kind,app,ok?1u:0u);
+    if(ok)t->from_board=1;
+    else show_refusal(bv,t);
+  }else if(kind==TB_OPEN_LIST&&vm){
+    TLOG("[TurboBoard] launch kind=%u app=%u result=1",kind,app);
+    nav_set_state(vm,TB_STOCK_MANAGER_STATE_LIST);
+  }
+}
+
+/* ---- keys ---- */
+/* A page step (the wheel at the page level, or a hold back to Main): the selection and any watched launch end; the page
+ * is built afresh (the snapshot is read). */
+static void page_step(void *bv,TBTail *t,int next,uint32_t now){
+  t->page=(int8_t)next;
+  t->step_ms=now?now:1u;
+  sel_clear(t);
+  probe_cancel(t,2);
+  build(bv,data_load(),NULL,NULL);
+}
+/* One board key: the wheel (0x13/0x14), the 1 s hold (0x3b) or the click (0x3a). True when the board used it. The wheel and
+ * the hold are always used while our view exists; the click is not on Main (stock opens the app list). Any key clears "Did
+ * not open" first and is then handled normally. A click that opens a tile leaves its app id in *open (else TB_APP_NONE):
+ * the caller opens it after this frame (the groups, the page) is gone, so nothing of the selection logic sits on the stack
+ * under stock's deep open call (section 7). */
+__attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,unsigned *open){
+  const uint8_t *strip=strip_get();
+  uint32_t now=stream_tick();
+  TBPage pg;
+  TBGroups g;
+  unsigned mode;
+  bool side=side_groups(t,strip,&pg,&g,&mode),redraw=t->msg_ms!=0;
+  *open=TB_APP_NONE;
+  TBSel s=tail_sel(t);
+  if(key==TB_KEY_HOLD)t->hold_ms=stamp();
+  if(t->msg_ms){t->msg_ms=0;if(!t->launch_ms)probe_cancel(t,3);}
+  TBDo d=tb_sel_key(&s,&g,!side,key);
+  if(d.act==TB_DO_PAGE){
+    int next=t->page+(key==TB_KEY_NEXT?1:-1);
+    if(t->step_ms&&(uint32_t)(now-t->step_ms)<TIO_WHEEL_LOCK_PAGE_MS){if(redraw)rebuild_kept(bv,t);return true;}
+    if(next>=page_lo(strip)&&next<=page_hi(strip)){page_step(bv,t,next,now);return true;}
+    if(redraw)rebuild_kept(bv,t);
+    return true;   /* the end: consumed, no wrap */
+  }
+  if(d.act==TB_DO_MAIN){page_step(bv,t,0,now);return true;}
+  if(d.act==TB_DO_STOCK){if(redraw)rebuild_kept(bv,t);return false;}
+  t->sel_ms=stamp();
+  if(d.act==TB_DO_REDRAW){
+    sel_store(t,&s);
+    rebuild_kept(bv,t);
+    TLOG("[TurboBoard] sel page=%d level=%u group=%u item=%u key=%u t0=%u t1=%u",t->page,s.level,s.group,s.item,key,
+         (unsigned)now,(unsigned)stream_tick());
+    return true;
+  }
+  if(redraw)rebuild_kept(bv,t);
+  if(d.act==TB_DO_OPEN&&d.block<pg.n){
+    TBBlock b=tb_block(&pg,d.block);
+    *open=tb_block_app(&b);
+  }
+  return true;   /* TB_DO_NOTHING or TB_DO_OPEN */
+}
+/* board_key, then the open it asked for. */
+static bool board_key_open(void *bv,TBTail *t,void *vm,unsigned key){
+  unsigned app;
+  bool used=board_key(bv,t,key,&app);
+  if(app!=TB_APP_NONE)launch(bv,t,vm,app);
+  return used;
+}
+/* The board key hook's keys (section 4): the wheel and the 1 s hold while our view exists; the release is logged with the
+ * time since the last 1 s hold and left to stock; every other key is stock's. */
 static bool page_key(void *bv,void *event){
   TBTail *t=tb_tail(bv);
   if(!t||!t->root||!alive(bv)||!event||native_event_code(event)!=TIO_STOCK_EVENT_KEY)return false;
   unsigned key=native_event_key(event);
-  if(key!=TB_KEY_NEXT&&key!=TB_KEY_PREV)return false;
-  const uint8_t *strip=strip_get();
-  int next=t->page+(key==TB_KEY_NEXT?1:-1);
-  uint32_t now=stream_tick();
-  if(t->step_ms&&(uint32_t)(now-t->step_ms)<TIO_WHEEL_LOCK_PAGE_MS)return true;
-  if(next>=page_lo(strip)&&next<=page_hi(strip)){
-    t->page=(int8_t)next;
-    t->step_ms=now?now:1u;
-    build(bv,data_load(),NULL);
+  if(key==TB_KEY_RELEASE){
+    TLOG("[TurboBoard] release ms_since_hold=%u",t->hold_ms?(unsigned)(stream_tick()-t->hold_ms):0xffffffffu);
+    return false;
   }
-  return true;
+  if(key==TB_KEY_HOLD)TLOG("[TurboBoard] page_key key=%u page=%d level=%u",key,t->page,t->sel_level);
+  if(key!=TB_KEY_NEXT&&key!=TB_KEY_PREV&&key!=TB_KEY_HOLD)return false;
+  return board_key_open(bv,t,NULL,key);   /* the wheel and the hold never open anything */
 }
 
 /* ---- patch-site entry points (v1) ---- */
 /* Replaces exactly mov.w r0,#0x2c0 + BL operator new in ensureBoardView (8 bytes: bl + two nops). The caller resumes at
- * mov r6,r0 with its own NULL path. The block is the stock object plus the 64-byte tail (0x300), pre-filled for the check. */
+ * mov r6,r0 with its own NULL path. The block is the stock object plus the 88-byte tail (0x318), pre-filled for the check. */
 void *port_allocate_board(void){
   void *bv=port_stock_new(TB_TAIL_END);
   if(bv)tail_fill(bv);
@@ -573,14 +784,19 @@ void *m8_hook_board_ctor(void *bv,uint32_t a,uint32_t b,uint32_t c,uint32_t d){
   return bv;
 }
 /* BoardView::show: stock first, then our view over it, on the page it had unless the stock root is new (then Main). Returning
- * from the app list or an app comes here, so the board comes back on its page (v1's behaviour). */
+ * from the app list or an app comes here, so the board comes back on its page (v1's behaviour), at the page level: the
+ * selection, a watched launch and the back-to-board flag end here (stage 2). */
 void m8_hook_board_show(void *bv){
   stock_board_show(bv);
   TBTail *t=tb_tail(bv);
   void *parent=stock_root(bv);
   if(!t||!alive(bv))return;
   if(t->parent!=parent)t->page=0;
-  build(bv,data_load(),NULL);
+  if(t->from_board)TLOG("[TurboBoard] show from_board cleared");
+  t->from_board=0;
+  sel_clear(t);
+  probe_cancel(t,1);
+  build(bv,data_load(),NULL,NULL);
 }
 /* The BoardView key handler, after stock's Do Not Disturb overlay, wake and screen gates. Nonzero: the caller stops the event. */
 bool m8_hook_board_event(void *bv,void *event){
@@ -595,28 +811,81 @@ void *m8_hook_board_apply(void *out,void *vm,uint32_t dirty,uint32_t layout,uint
   TBTail *t=tb_tail(bv);
   if(t&&alive(bv)&&t->parent==stock_root(bv)){
     TBData *d=data_load();
-    if(!t->root)build(bv,d,NULL);
+    if(!t->root)build(bv,d,NULL,NULL);
     else if(!d)cover(bv);
     else if(board_data_sig(d)==t->sig){stream_free(d);cover(bv);}
     else update_data(bv,t,d);
   }
   return result;
 }
-#if TB_KEYS_IN_VM_CHAIN
-/* Stock focus mode's overlay root (manager -> overlay -> LVGL root, as lock-v1/lock_native.c reads it), shown or not. */
+/* Stage 2, the click site (section 4): replaces the stock view manager's call to its setState in the key handler. Stock
+ * reaches it after all of its gates, with state 1 for a click in board state and state 0 for a hold in the app list (its
+ * return word already set). A click in board state with our view goes to the board first; when the board used it, stock's
+ * call is not made (the caller stops the event either way and reads no result). Everything else, state 0 always, is
+ * forwarded untouched. With TB_CLICK_IN_VM_CHAIN the click is taken in tb_vm_event and this only forwards. */
+void m8_hook_vm_set_state(void *vm,unsigned state){
+#if !TB_CLICK_IN_VM_CHAIN
+  if(state==TB_STOCK_MANAGER_STATE_LIST&&vm&&word(vm,TIO_STOCK_MANAGER_STATE)==TB_STOCK_STATE_BOARD){
+    void *bv=ptr(vm,TB_STOCK_MANAGER_BOARD);
+    TBTail *t=tb_tail(bv);
+    bool view=t&&t->root&&alive(bv),used=view&&board_key_open(bv,t,vm,TB_KEY_CLICK);
+    TLOG("[TurboBoard] vm_set_state state=%u view=%u used=%u",state,view?1u:0u,used?1u:0u);
+    if(used)return;
+  }else TLOG("[TurboBoard] vm_set_state state=%u view=- used=0",state);
+#endif
+  nav_set_state(vm,state);
+}
+/* Stage 2, back to the board (section 7): after a TurboIO page handler, or the navigation page's own branch, consumed a 1 s
+ * hold while the app list state holds and the board opened that page: clear the flag, store 1 in the view manager's return
+ * word and set state 0, as stock does for a hold in the app list. The board's show hook then rebuilds the board on its page. */
+void tb_page_hold(void *event){
+#if TB_BACK_TO_BOARD
+  if(!event||native_event_code(event)!=TIO_STOCK_EVENT_KEY||native_event_key(event)!=TB_KEY_HOLD)return;
+  void *vm=stream_event_user(event);
+  if(!vm||word(vm,TIO_STOCK_MANAGER_STATE)!=TB_STOCK_MANAGER_STATE_LIST)return;
+  TBTail *t=tb_tail(ptr(vm,TB_STOCK_MANAGER_BOARD));
+  if(!t||!t->from_board)return;
+  t->from_board=0;
+  *(volatile uint32_t *)((uint8_t *)vm+TIO_STOCK_MANAGER_RETURN_HOME)=1u;
+  TLOG("[TurboBoard] back_to_board");
+  nav_set_state(vm,TB_STOCK_STATE_BOARD);
+#else
+  (void)event;
+#endif
+}
+#if TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN
+/* Stock focus mode's overlay root (manager -> overlay -> LVGL root, as lock-v1/lock_native.c reads it), shown or not. The
+ * Do Not Disturb check of the fallback click path: an approximation of stock's own gate (inferred). */
 static bool dnd_overlay_up(void){
   void *m=tio_focus_manager,*o=ptr(m,TIO_STOCK_FOCUS_MGR_OVERLAY),*r=ptr(o,TIO_STOCK_FOCUS_OVERLAY_ROOT);
   return r&&!native_has_flag(r,TIO_STOCK_OBJ_FLAG_HIDDEN);
 }
 #endif
-/* m8_hook_vm_event's chain entry (owner decision D1, v1). Off (default): false, the keys reach m8_hook_board_event behind
- * stock's gates. On: in board state, the wheel keys are taken here, before stock's gates. */
+/* m8_hook_vm_event's chain entry. Off (default): false; the wheel and the hold reach m8_hook_board_event behind stock's
+ * gates and the click reaches m8_hook_vm_set_state. TB_KEYS_IN_VM_CHAIN (owner decision D1, v1): the wheel and the hold
+ * are taken here in board state. TB_CLICK_IN_VM_CHAIN (stage 2's click fallback): the click is taken here in board state.
+ * Both only after three checks: the screen is on (focus_screen_on, stock's screen gate), no wake overlay, no Do Not
+ * Disturb overlay; when any fails, or the board did not use the key (a click on Main), stock handles it. */
 bool tb_vm_event(void *event){
-#if TB_KEYS_IN_VM_CHAIN
+#if TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN
   void *vm=stream_event_user(event);
-  if(!vm||word(vm,TIO_STOCK_MANAGER_STATE)!=TB_STOCK_STATE_BOARD)return false;
+  if(!vm||word(vm,TIO_STOCK_MANAGER_STATE)!=TB_STOCK_STATE_BOARD||native_event_code(event)!=TIO_STOCK_EVENT_KEY)return false;
+  unsigned key=native_event_key(event);
+  bool want=false;
+#if TB_CLICK_IN_VM_CHAIN
+  want=want||key==TB_KEY_CLICK;
+#endif
+#if TB_KEYS_IN_VM_CHAIN
+  want=want||key==TB_KEY_NEXT||key==TB_KEY_PREV||key==TB_KEY_HOLD;
+#endif
+  if(!want)return false;
   if(!focus_screen_on()||native_wake_overlay()||dnd_overlay_up())return false;
-  if(!page_key(ptr(vm,TB_STOCK_MANAGER_BOARD),event))return false;
+  void *bv=ptr(vm,TB_STOCK_MANAGER_BOARD);
+  TBTail *t=tb_tail(bv);
+  if(!t||!t->root||!alive(bv))return false;
+  bool used=board_key_open(bv,t,vm,key);
+  TLOG("[TurboBoard] vm_chain key=%u used=%u",key,used?1u:0u);
+  if(!used)return false;
   nav_stop_event(event);
   return true;
 #else

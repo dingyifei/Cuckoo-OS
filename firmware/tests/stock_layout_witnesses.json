@@ -842,6 +842,56 @@
    "why": "the view manager event handler reads its state from this field"
   },
   {
+   "constant": "TIO_STOCK_MANAGER_RETURN_HOME",
+   "n": 1,
+   "where": "edit:m8_hook_vm_event",
+   "at": 188,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 182,
+     "shape": "cmp-imm8",
+     "regs": {
+      "rn": 3
+     },
+     "field": 1
+    }
+   ],
+   "why": "the view manager event handler, for a hold in the app list state, stores the state register (1) in the return word before it sets the board state"
+  },
+  {
+   "constant": "TIO_STOCK_MANAGER_RETURN_HOME",
+   "n": 2,
+   "where": "edit:m8_hook_vm_set_state",
+   "at": 600,
+   "function": {
+    "where": "edit:m8_hook_vm_set_state",
+    "at": 392
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 602,
+     "shape": "cmp-imm8",
+     "regs": {
+      "rn": 3
+     },
+     "field": 1
+    }
+   ],
+   "why": "the view manager appear step reads the return word and compares it with 1"
+  },
+  {
    "constant": "TIO_STOCK_TIMER_CB",
    "n": 1,
    "where": "link:stream_timer_create",

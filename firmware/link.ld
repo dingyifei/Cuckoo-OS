@@ -186,6 +186,7 @@ i18n_current_code = 0x106f5a51;
 i18n_is_chinese = 0x105acb11;
 fm_battery_charging = 0x105a3bbd;
 tio_lv_free = 0x104dd2a9;
+stock_app_open = 0x107c25ed;
 
 SECTIONS {
  . = 0x10929204;

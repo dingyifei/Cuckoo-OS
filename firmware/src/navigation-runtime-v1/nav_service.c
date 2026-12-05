@@ -213,19 +213,54 @@ void tn_message_dispatch(const TIONativeMessage *m){
 }
 void m8_hook_vm_event(void *event){
 #if TIO_MUSIC_RUNTIME
- if(tc_native_event(event)||tap_service_event(event)||tf_handle_event(event)||tm_handle_event(event))return;
+ if(tc_native_event(event)||tap_service_event(event)||tf_handle_event(event)||tm_handle_event(event)){
+#if TIO_EMU_ONLY
+  tb_page_hold(event);   /* EMU-ONLY board, stage 2: a hold that closed a page the board opened returns to the board */
+#endif
+  return;
+ }
 #endif
 #if TIO_EMU_ONLY
- /* EMU-ONLY board (board-emu-v2): after the module pages, which keep their keys; it takes the board's wheel keys here only
-  * when built with TB_KEYS_IN_VM_CHAIN (owner decision D1), otherwise it returns false and they reach the board key hook. */
+ /* EMU-ONLY board (board-emu-v2): after the module pages, which keep their keys; it takes the board's keys here only when
+  * built with TB_KEYS_IN_VM_CHAIN (owner decision D1) or TB_CLICK_IN_VM_CHAIN (stage 2's click fallback), otherwise it
+  * returns false and they reach the board key hook and the board's setState hook. */
  if(tb_vm_event(event))return;
 #endif
  void *vm=stream_event_user(event),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);TNNavSlot *s=slot_of(app);Control *c=s?s->control:NULL;
  if(c&&c->view&&owns(c)&&native_event_code(event)==TIO_STOCK_EVENT_KEY){
   unsigned key=native_event_key(event);
-  if(key==TIO_STOCK_KEY_BACK){close_page(c);nav_stop_event(event);return;}
+  if(key==TIO_STOCK_KEY_BACK){close_page(c);nav_stop_event(event);
+#if TIO_EMU_ONLY
+   tb_page_hold(event);   /* EMU-ONLY board, stage 2: as for the module pages above */
+#endif
+   return;}
   if(key==TIO_STOCK_KEY_CONFIRM){TNUI u=api(c);if(c->runtime.active)(void)tn_button_wake(&c->runtime,&u,stream_tick());
    else if(c->waiting){c->waiting_since=stream_tick();(void)power(c,TN_POWER_WAKE_HOLD);}nav_stop_event(event);return;}
  }
  stock_vm_event(event);
 }
+#if TIO_EMU_ONLY
+/* EMU-ONLY board, stage 2 (board-emu-v2 board.h): open a TurboIO page from the board, the way phone messages reach these
+ * pages: the menu object is made first when the view manager has none, then the page's own open function with its slot from
+ * the menu tail. Each open function switches the view manager to the app-list state itself and returns false when it
+ * cannot open (not at home, folded, busy, Navigate with no phone). */
+bool tn_board_open(void *vm,unsigned which){
+ if(!vm)return false;
+ void *app=ptr(vm,TIO_STOCK_MANAGER_MENU);
+ if(!app)app=nav_ensure_menu(vm);
+ TNNavSlot *s=slot_of(app);
+ if(!s)return false;
+ switch(which){
+  case TB_APP_NAVIGATE: return tn_slot_open(s);
+  case TB_APP_CAMERA: return tc_slot_open(s->camera);
+  case TB_APP_MYAPPS: return tap_service_open(app);
+#if TIO_MUSIC_RUNTIME
+  case TB_APP_MUSIC: return tm_slot_open(s->music);
+#if TD_DIAGNOSTICS_RUNTIME
+  case TB_APP_FOCUS: return tf_slot_open(s->focus);
+#endif
+#endif
+  default: return false;
+ }
+}
+#endif

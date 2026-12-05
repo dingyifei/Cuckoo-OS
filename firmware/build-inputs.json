@@ -374,7 +374,7 @@
       "offset": "0x512e88",
       "address": "0x106a2e88",
       "before": "4ff430704ef006ff",
-      "role": "768-byte board allocation",
+      "role": "792-byte board allocation",
       "kind": "bl",
       "target": "port_allocate_board",
       "pad": 2,
@@ -419,9 +419,18 @@
       "target": "m8_hook_board_apply",
       "pad": 0,
       "after": "a6f266bd"
+    },
+    {
+      "offset": "0x5136dc",
+      "address": "0x106a36dc",
+      "before": "fff7d6fe",
+      "role": "vm setState call for click",
+      "kind": "bl",
+      "target": "m8_hook_vm_set_state",
+      "pad": 0
     }
   ],
-  "editCount": 42,
+  "editCount": 43,
   "moduleBytes": 574716,
   "moduleVA": "0x10929204",
   "moduleSHA256": "6f9dd04bf20faf9d3f2baa72a773cc957c8faf72411c4a53d1d0c958776a4a16",
@@ -449,10 +458,10 @@
   "emuOnly": true,
   "emuOverlay": {
     "base": "1.0.6.11",
-    "note": "EMU-ONLY board (src/board-emu-v2, stage 1; BOARD2 was src/board-emu-v1): stock 1.0.6.11 sites and symbols that the rebase table does not carry (no 1.0.5.12 column). tools/rebase_apply.py counts them only in an emuOnly tree on this base and refuses --write; build.py checks each symbol's stock bytes and that each edit row equals its entry in edits. Byte evidence: the private board notes (SITES.md, BUILD.md), not in the repo.",
+    "note": "EMU-ONLY board (src/board-emu-v2, stages 1 and 2; BOARD2 was src/board-emu-v1): stock 1.0.6.11 sites and symbols that the rebase table does not carry (no 1.0.5.12 column). tools/rebase_apply.py counts them only in an emuOnly tree on this base and refuses --write; build.py checks each symbol's stock bytes and that each edit row equals its entry in edits. Byte evidence: the private board notes (SITES.md, BUILD.md), not in the repo.",
     "edits": [
       {
-        "role": "768-byte board allocation",
+        "role": "792-byte board allocation",
         "offset": "0x512e88",
         "address": "0x106a2e88",
         "before": "4ff430704ef006ff",
@@ -484,6 +493,13 @@
         "offset": "0x512718",
         "address": "0x106a2718",
         "before": "2de9f04f",
+        "pad": 0
+      },
+      {
+        "role": "vm setState call for click",
+        "offset": "0x5136dc",
+        "address": "0x106a36dc",
+        "before": "fff7d6fe",
         "pad": 0
       }
     ],
@@ -559,6 +575,12 @@
         "address": "0x104dd2a9",
         "bytes": "80b5044a00af9042",
         "what": "lv_free: returns for NULL or for LVGL's zero-size block (the pool word tio_lv_malloc returns for size 0), else frees in the LVGL TLSF pool; the board frees tft_clock_font_new's font with it"
+      },
+      {
+        "symbol": "stock_app_open",
+        "address": "0x107c25ed",
+        "bytes": "b0b5adf50c7d0446",
+        "what": "AppListEntry open-by-name (C string): push {r4,r5,r7,lr}; sub.w sp,sp,#0x230; mov r4,r0; returns 0 for NULL or empty, 1 for every other name; the board opens stock list entries with it"
       }
     ]
   },

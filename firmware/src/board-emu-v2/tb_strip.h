@@ -1,6 +1,6 @@
 #ifndef TIO_TB_STRIP_H
 #define TIO_TB_STRIP_H
-/* EMU-ONLY board, stage 1 (BUILD-STAGE1.md sections 3 and 5): the compiled-in default strip, as a static const record in the
+/* EMU-ONLY board, stages 1 and 2 (BUILD-STAGE1.md sections 3 and 5, BUILD-STAGE2.md section 5): the compiled-in default strip, as a static const record in the
  * version 2 layout of DESIGN.md 18.5, and the reader the board draws from, so stage 4 can hand the same reader a stored
  * record instead. Host-tested in tests/board_v2_layout_test.c.
  *
@@ -16,7 +16,12 @@
  * in the catalogue order of section 6 (clock, date, battery, next event, top to-do, to-do list, schedule list, weather,
  * count, shortcut, quick action); clock styles from 1 in the order of section 14's style table (0 = as Main in a block);
  * clock sizes S, M, L, XL from 0; clock positions from 0 in the order of section 14's placement table; titles and app ids
- * index the board's own tables (TB_TITLE_*, TB_APP_*; 0 = none). Stage 1 sets no beyond action (no arrow heads). */
+ * index the board's own tables (TB_TITLE_*, TB_APP_*; 0 = none). Stages 1 and 2 set no beyond action (no arrow heads).
+ *
+ * Stage 2 (BUILD-STAGE2.md section 5): a page record's status byte holds the right label in bits 0 to 1 (0 none, 1 time,
+ * 2 battery) and the page's selection mode in bits 2 to 3 (0 the board's default, 1 column, 2 row, 3 item); bits 4 to 7
+ * must be zero. The header's flags give the default: bits 0 to 1 the board's mode (0 column, 1 row, 2 item; 3 is read
+ * as column, a choice made here), bit 2 the two exceptions (a 4x2 page goes by row, a 2x2 page by item). */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -51,35 +56,53 @@ enum { TB_FMT_12H = 1u << 0, TB_FMT_SECONDS = 1u << 1, TB_FMT_DATE_UNDER = 1u <<
 enum { TB_BLK_CLOCK, TB_BLK_DATE, TB_BLK_BATTERY, TB_BLK_EVENT, TB_BLK_TODO1, TB_BLK_TODO_LIST, TB_BLK_SCHED_LIST,
        TB_BLK_WEATHER, TB_BLK_COUNT, TB_BLK_SHORTCUT, TB_BLK_ACTION, TB_BLK_KINDS };
 enum { TB_STATUS_NONE, TB_STATUS_TIME, TB_STATUS_BATTERY };
-enum { TB_TITLE_NONE, TB_TITLE_TOOLS, TB_TITLE_TODAY, TB_TITLES };
+#define TB_STATUS_LABEL(s) ((unsigned)(s) & 3u)          /* the right label of a status byte */
+#define TB_STATUS_MODE(s) (((unsigned)(s) >> 2) & 3u)    /* the page's selection mode: 0 the default */
+#define TB_STATUS_MUST_BE_ZERO 0xf0u
+#define TB_FLAG_MODE_MASK 3u                             /* header flags: the board's selection mode */
+#define TB_FLAG_EXCEPTIONS 4u                            /* header flags: 4x2 by row, 2x2 by item */
+enum { TB_TITLE_NONE, TB_TITLE_TOOLS, TB_TITLE_TODAY, TB_TITLE_QUICK, TB_TITLE_APPS, TB_TITLES };
+/* App ids. TB_APP_LIST is the stock app list; TB_APP_MYAPPS is TurboIO's own app shelf (not on a page of this strip). */
 enum { TB_APP_NONE, TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,
-       TB_APP_MUSIC, TB_APP_CAMERA, TB_APPS };
+       TB_APP_MUSIC, TB_APP_CAMERA, TB_APP_TODO, TB_APP_MEMORY, TB_APP_MAPS, TB_APP_MYAPPS, TB_APP_LIST, TB_APPS };
 
-/* The compiled-in strip (section 5): Left 1 = 2x4 tools, Main = automatic (date, battery, next event, top to-do; pixel clock,
- * L, bottom band, 24-hour), Right 1 = 1x2 to-do list and schedule list. 94 bytes. */
+/* The compiled-in strip (stage 2, section 5), a test strip of six pages: Left 2 = 2x2 four wide tiles ("Quick"), Left 1 =
+ * 2x4 tools, Main = automatic (date, battery, next event, top to-do; pixel clock, L, bottom band, 24-hour), Right 1 = 1x2
+ * to-do list and schedule list, Right 2 = 4x2 eight row tiles (full frame), Right 3 = 4x4 twelve icon tiles ("Apps").
+ * Every page uses the default selection mode (status bits 2 to 3 zero); flags 0x0c give column, with the two exceptions,
+ * so Left 2 goes by item, Left 1 and Right 3 by column and Right 2 by row. 202 bytes. */
+#define TB_S(app, cell) TB_BLK_SHORTCUT, (cell), 0x11, (app)
 static inline const uint8_t *tb_strip_default(size_t *len)
 {
   static const uint8_t rec[] = {
-    'T', 'B', 'C', '1', TB_REC_VERSION, 0x0c, 1, 1,         /* flags: column selection, the two exceptions on, route rule on */
-    0, 0, 0, 0,                                             /* beyond left, right: none in stage 1 */
+    'T', 'B', 'C', '1', TB_REC_VERSION, 0x0c, 2, 3,         /* flags: column selection, the two exceptions on, route rule on */
+    0, 0, 0, 0,                                             /* beyond left, right: none in stages 1 and 2 */
     0x88, 0x13, 50, 30,                                     /* select_ms 5000; settle 500 ms, edge idle 3 s */
     0, 1, 0, 0,                                             /* no second layer; its beyond: the app list; spare */
     0, 0, 0, 0,                                             /* generation 0: the built-in default */
     0, TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT | TB_ITEM_TODO, 0, 15,   /* automatic Main, items, countdown 15 min */
     TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0,            /* clock: pixel, L, bottom band, 24-hour, date in the status row */
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                     /* no slot blocks */
+    TB_GRID_2X2, 4, TB_TITLE_QUICK, TB_STATUS_TIME,         /* Left 2 */
+    TB_S(TB_APP_RECORDER, 0x00), TB_S(TB_APP_CAPTIONS, 0x01), TB_S(TB_APP_TODO, 0x10), TB_S(TB_APP_MUSIC, 0x11),
     TB_GRID_2X4, 8, TB_TITLE_TOOLS, TB_STATUS_TIME,         /* Left 1 */
-    TB_BLK_SHORTCUT, 0x00, 0x11, TB_APP_RECORDER, TB_BLK_SHORTCUT, 0x01, 0x11, TB_APP_CAPTIONS,
-    TB_BLK_SHORTCUT, 0x02, 0x11, TB_APP_ASSIST, TB_BLK_SHORTCUT, 0x03, 0x11, TB_APP_PROMPTER,
-    TB_BLK_SHORTCUT, 0x10, 0x11, TB_APP_FOCUS, TB_BLK_SHORTCUT, 0x11, 0x11, TB_APP_NAVIGATE,
-    TB_BLK_SHORTCUT, 0x12, 0x11, TB_APP_MUSIC, TB_BLK_SHORTCUT, 0x13, 0x11, TB_APP_CAMERA,
+    TB_S(TB_APP_RECORDER, 0x00), TB_S(TB_APP_CAPTIONS, 0x01), TB_S(TB_APP_ASSIST, 0x02), TB_S(TB_APP_PROMPTER, 0x03),
+    TB_S(TB_APP_FOCUS, 0x10), TB_S(TB_APP_NAVIGATE, 0x11), TB_S(TB_APP_MUSIC, 0x12), TB_S(TB_APP_CAMERA, 0x13),
     TB_GRID_1X2, 2, TB_TITLE_TODAY, TB_STATUS_TIME,         /* Right 1 */
     TB_BLK_TODO_LIST, 0x00, 0x11, 0, TB_BLK_SCHED_LIST, 0x01, 0x11, 0,
-    0x85, 0x2e,                                             /* CRC-16/CCITT-FALSE of the 92 bytes above */
+    TB_GRID_4X2, 8, TB_TITLE_NONE, TB_STATUS_NONE,          /* Right 2: full frame, no status row */
+    TB_S(TB_APP_RECORDER, 0x00), TB_S(TB_APP_CAPTIONS, 0x01), TB_S(TB_APP_ASSIST, 0x10), TB_S(TB_APP_PROMPTER, 0x11),
+    TB_S(TB_APP_FOCUS, 0x20), TB_S(TB_APP_NAVIGATE, 0x21), TB_S(TB_APP_MUSIC, 0x30), TB_S(TB_APP_CAMERA, 0x31),
+    TB_GRID_4X4, 12, TB_TITLE_APPS, TB_STATUS_TIME,         /* Right 3: name row */
+    TB_S(TB_APP_RECORDER, 0x00), TB_S(TB_APP_CAPTIONS, 0x01), TB_S(TB_APP_ASSIST, 0x02), TB_S(TB_APP_PROMPTER, 0x03),
+    TB_S(TB_APP_FOCUS, 0x10), TB_S(TB_APP_NAVIGATE, 0x11), TB_S(TB_APP_MUSIC, 0x12), TB_S(TB_APP_CAMERA, 0x13),
+    TB_S(TB_APP_TODO, 0x20), TB_S(TB_APP_MEMORY, 0x21), TB_S(TB_APP_MAPS, 0x22), TB_S(TB_APP_LIST, 0x23),
+    0x8f, 0xa7,                                             /* CRC-16/CCITT-FALSE of the 200 bytes above */
   };
   *len = sizeof rec;
   return rec;
 }
+#undef TB_S
 
 static inline uint16_t tb_crc16(const uint8_t *p, size_t n)
 {
@@ -106,7 +129,8 @@ static inline size_t tb_page_check(const uint8_t *p, size_t n)
 {
   TBGridDef g;
   uint32_t used = 0;
-  if (n < TB_REC_PAGE || !tb_grid_def(p[0], &g) || p[1] > TB_REC_BLOCKS_MAX || p[2] >= TB_TITLES || p[3] > TB_STATUS_BATTERY)
+  if (n < TB_REC_PAGE || !tb_grid_def(p[0], &g) || p[1] > TB_REC_BLOCKS_MAX || p[2] >= TB_TITLES ||
+      TB_STATUS_LABEL(p[3]) > TB_STATUS_BATTERY || (p[3] & TB_STATUS_MUST_BE_ZERO))
     return 0;
   size_t size = TB_REC_PAGE + TB_REC_BLOCK * (size_t)p[1];
   if (size > n) return 0;

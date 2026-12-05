@@ -178,4 +178,69 @@ static inline unsigned tb_chips_pack(const int *w, unsigned n, int date_w, int *
 /* Tile (icon over label) in a 2x4 cell. */
 static inline TBRect tb_tile_icon(TBRect c) { TBRect r = {(int16_t)(c.x + (c.w - TB_ICON_PX) / 2), (int16_t)(c.y + TB_TILE_ICON_DY), TB_ICON_PX, TB_ICON_PX}; return r; }
 static inline TBRect tb_tile_label(TBRect c) { TBRect r = {c.x, (int16_t)(c.y + TB_TILE_LABEL_DY), c.w, TB_TEXT_H}; return r; }
+/* ---- stage 2 (BUILD-STAGE2.md section 6) ---- */
+/* The frames: where the left label (title or name), the right label and the pager go. A full-frame page has no status row
+ * (its title and right label are not drawn: -1). */
+#define TB_NAME_Y 14                     /* name row: title / item name and the right label */
+#define TB_PAGER_Y_FULL 16
+#define TB_PAGER_Y_NAME 26
+static inline int tb_frame_pager_y(unsigned frame)
+{
+  return frame == TB_FRAME_FULL ? TB_PAGER_Y_FULL : frame == TB_FRAME_NAME ? TB_PAGER_Y_NAME : TB_PAGER_Y;
+}
+static inline int tb_frame_label_y(unsigned frame)
+{
+  return frame == TB_FRAME_FULL ? -1 : frame == TB_FRAME_NAME ? TB_NAME_Y : TB_STATUS_Y;
+}
+/* Tile shapes, by cell size. 106 x 74 (2x4): the stage 1 tile, name centred under the icon. 224 wide (2x2, 4x2): icon at
+ * the left, name after it, both centred in the cell's height. 106 x 36 (4x4): the icon only (the name goes to the name
+ * row). The caret (24 x 3) sits under the name, or under the icon when there is no name. */
+#define TB_CARET_W 24
+#define TB_CARET_H 3
+#define TB_WIDE_MIN 200                  /* a cell this wide takes the wide shape */
+#define TB_WIDE_NAME_DX 34
+#define TB_WIDE_NAME_W 190
+#define TB_ICON_ONLY_MAX_H 40            /* a cell this low (and narrow) is drawn as an icon only */
+#define TB_ICON_ONLY_DY 3
+#define TB_ICON_ONLY_CARET_DY 30
+#define TB_TILE_CARET_DY 63
+#define TB_GROUP_BAR_DY 6                /* a column's bar: 6 px above its top cell */
+#define TB_ROW_BAR_X 30                  /* a row's bar: at x 30 */
+enum { TB_SHAPE_TILE, TB_SHAPE_WIDE, TB_SHAPE_ICON };
+typedef struct { uint8_t kind; bool centred, named; TBRect icon, name, caret; } TBTileShape;
+static inline TBTileShape tb_tile_shape(TBRect c)
+{
+  TBTileShape s;
+  if (c.w >= TB_WIDE_MIN) {
+    int iy = c.y + (c.h - TB_TEXT_H) / 2;
+    s.kind = TB_SHAPE_WIDE; s.centred = false; s.named = true;
+    s.icon = (TBRect){c.x, (int16_t)(iy + 2), TB_ICON_PX, TB_ICON_PX};
+    s.name = (TBRect){(int16_t)(c.x + TB_WIDE_NAME_DX), (int16_t)iy, TB_WIDE_NAME_W, TB_TEXT_H};
+    s.caret = (TBRect){(int16_t)(c.x + TB_WIDE_NAME_DX), (int16_t)(iy + 26), TB_CARET_W, TB_CARET_H};
+  } else if (c.h <= TB_ICON_ONLY_MAX_H) {
+    int ix = c.x + (c.w - TB_ICON_PX) / 2;
+    s.kind = TB_SHAPE_ICON; s.centred = false; s.named = false;
+    s.icon = (TBRect){(int16_t)ix, (int16_t)(c.y + TB_ICON_ONLY_DY), TB_ICON_PX, TB_ICON_PX};
+    s.name = (TBRect){0, 0, 0, 0};
+    s.caret = (TBRect){(int16_t)ix, (int16_t)(c.y + TB_ICON_ONLY_CARET_DY), TB_CARET_W, TB_CARET_H};
+  } else {
+    s.kind = TB_SHAPE_TILE; s.centred = true; s.named = true;
+    s.icon = tb_tile_icon(c);
+    s.name = tb_tile_label(c);
+    s.caret = (TBRect){(int16_t)(c.x + (c.w - TB_CARET_W) / 2), (int16_t)(c.y + TB_TILE_CARET_DY), TB_CARET_W, TB_CARET_H};
+  }
+  return s;
+}
+/* The group mark of a column (24 x 3, centred over the column's top cell, 6 px above it) or of a row (3 x 24 at x 30,
+ * centred on the row's cell). */
+static inline TBRect tb_column_bar(TBRect top_cell)
+{
+  TBRect r = {(int16_t)(top_cell.x + (top_cell.w - TB_CARET_W) / 2), (int16_t)(top_cell.y - TB_GROUP_BAR_DY), TB_CARET_W, TB_CARET_H};
+  return r;
+}
+static inline TBRect tb_row_bar(TBRect cell)
+{
+  TBRect r = {TB_ROW_BAR_X, (int16_t)(cell.y + (cell.h - TB_CARET_W) / 2), TB_CARET_H, TB_CARET_W};
+  return r;
+}
 #endif

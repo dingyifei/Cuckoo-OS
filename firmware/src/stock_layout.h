@@ -59,6 +59,9 @@
 #define TIO_STOCK_MANAGER_MENU 0x10u
 /* View manager: its state word. */
 #define TIO_STOCK_MANAGER_STATE 0x1cu
+/* View manager: the return word; stock stores 1 there before it leaves the app list for the board, and its appear step
+   reads it. */
+#define TIO_STOCK_MANAGER_RETURN_HOME 0x38u
 /* LVGL timer: the callback. */
 #define TIO_STOCK_TIMER_CB 0x8u
 /* LVGL timer: the user data. */

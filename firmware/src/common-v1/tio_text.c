@@ -107,6 +107,12 @@ static const char *const en[TT_COUNT]={
  [TT_BOARD_APP_NAVIGATE]="Navigate",
  [TT_BOARD_APP_MUSIC]="Music",
  [TT_BOARD_APP_CAMERA]="Camera",
+ [TT_BOARD_QUICK]="Quick",
+ [TT_BOARD_APPS]="Apps",
+ [TT_BOARD_APP_MEMORY]="Memory",
+ [TT_BOARD_APP_MAPS]="Maps",
+ [TT_BOARD_APP_MYAPPS]="My apps",
+ [TT_BOARD_NOT_OPEN]="Did not open",
 };
 static const char *const zh[TT_COUNT]={
  [TT_TILE_DISPLAY]="Turbo Display",
@@ -216,5 +222,11 @@ static const char *const zh[TT_COUNT]={
  [TT_BOARD_APP_NAVIGATE]="导航",
  [TT_BOARD_APP_MUSIC]="音乐",
  [TT_BOARD_APP_CAMERA]="相机",
+ [TT_BOARD_QUICK]="常用",
+ [TT_BOARD_APPS]="应用",
+ [TT_BOARD_APP_MEMORY]="记忆",
+ [TT_BOARD_APP_MAPS]="地图",
+ [TT_BOARD_APP_MYAPPS]="我的应用",
+ [TT_BOARD_NOT_OPEN]="未能打开",
 };
 const char *tio_text(unsigned key,unsigned lang){return key<TT_COUNT?(lang==1?zh[key]:en[key]):"";}

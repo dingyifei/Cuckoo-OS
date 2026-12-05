@@ -1,7 +1,9 @@
 #ifndef TIO_BOARD_EMU_H
 #define TIO_BOARD_EMU_H
-/* EMU-ONLY (emulator only, never a release, never a device): the board system, stage 1 (private notes,
- * dirty/emu/dashboard-redesign-1/BUILD-STAGE1.md revision 3; the design is DESIGN.md beside it). It keeps BOARD2's five
+/* EMU-ONLY (emulator only, never a release, never a device): the board system, stages 1 and 2 (private notes,
+ * dirty/emu/dashboard-redesign-1/BUILD-STAGE1.md revision 3 and BUILD-STAGE2.md; the design is DESIGN.md beside them).
+ * Stage 2 adds the click and the 1 s hold, selection on side pages (tb_select.h), opening apps from a tile, the
+ * back-to-board step for TurboIO pages and a six-page compiled-in strip. It keeps BOARD2's five
  * stock 1.0.6.11 patch sites, its tail behind the stock BoardView, its cover step and its readers of the stock dashboard
  * snapshot (src/board-emu-v1, the reference), and replaces BOARD2's three fixed pages with a strip of three pages (Left 1,
  * Main, Right 1) drawn from a version 2 record (tb_strip.h) on a grid engine (tb_layout.h). board.c refuses to compile
@@ -16,6 +18,7 @@
 #include "tb_layout.h"
 #include "tb_text.h"
 #include "tb_strip.h"
+#include "tb_select.h"
 #define TB_STOCK_BOARD_BYTES 0x2c0u      /* ensureBoardView allocates the stock BoardView with mov.w r0,#0x2c0 */
 #define TB_STOCK_BOARD_ROOT 0x18u        /* BoardView: its LVGL root (init stores it, show and the destructor read it) */
 #define TB_STOCK_BOARD_DEAD 0x219u       /* BoardView byte: 1 = destroying or root deleted (destructor, root DELETE callback), 0 after init */
@@ -33,8 +36,6 @@
 #define TB_STOCK_SCHED_END 0x1cu         /* endTime: u32 seconds since 1970, UTC */
 #define TB_STOCK_SCHED_OFFSET 0x2cu      /* localTimeOffset: int32 seconds east of UTC */
 #define TB_STOCK_SCHED_TOMORROW 0x30u    /* isTomorrowSchedule: byte */
-#define TB_KEY_NEXT 0x13u                /* encoder step +1, as the stock board key handler reads it (+1 page) */
-#define TB_KEY_PREV 0x14u                /* encoder step -1 (-1 page) */
 /* The 32-bit libc++ layouts the stock data uses (named here for tools/check_layout.py, which refuses literal offsets). */
 #define TB_STD_STRING_SHORT_DATA 1u      /* std::string short form: byte 0 = size << 1, the bytes follow */
 #define TB_STD_STRING_LONG_SIZE 4u       /* std::string long form (byte 0 bit 0 set): the size word */
@@ -68,8 +69,8 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 #ifndef TB_TICK_MS
 #define TB_TICK_MS 1000u                 /* the tick; the clock label changes once a minute */
 #endif
-#define TB_PAGE_MIN (-1)                 /* Left 1 .. Right 1; the strip's own counts are checked against these */
-#define TB_PAGE_MAX 1
+#define TB_PAGE_MIN (-3)                 /* the record's limits (TB_REC_SIDE_MAX); the strip's own counts are within them */
+#define TB_PAGE_MAX 3
 /* The clock: 1 (default) draws it with the 6x pixel digit table (font-v1 tft_clock_font_new); 0 uses the spec's fallback,
  * the stock 48 px font at (219, 170), level full. A run that sees the 6x table not draw falls back on its own. */
 #ifndef TB_PIXEL_CLOCK
@@ -89,10 +90,28 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 #ifndef TB_COVER_IN_TICK
 #define TB_COVER_IN_TICK 0
 #endif
+/* Stage 2, section 4 "Fallback for the click": 0 (default) takes the click at the retargeted stock setState call
+ * (m8_hook_vm_set_state). 1 takes it in m8_hook_vm_event's chain instead (tb_vm_event, behind the screen, wake overlay and
+ * Do Not Disturb checks), and m8_hook_vm_set_state then only forwards. For the emulator lane when the site is not reached. */
+#ifndef TB_CLICK_IN_VM_CHAIN
+#define TB_CLICK_IN_VM_CHAIN 0
+#endif
+/* Stage 2, section 7 "Back to the board": 1 (default) runs the back-to-board step after a TurboIO page consumed a hold
+ * that the board opened it for (tb_page_hold, from nav_service.c). 0 leaves the page to close into the app list as before. */
+#ifndef TB_BACK_TO_BOARD
+#define TB_BACK_TO_BOARD 1
+#endif
+/* Stage 2 trace lines ([TurboBoard] in the native log): 1 (default) logs the click hook, holds, releases, selection steps,
+ * launches, the probe and the back-to-board step; 0 logs only stage 1's event lines. */
+#ifndef TB_TRACE
+#define TB_TRACE 1
+#endif
+#define TB_STOCK_MANAGER_STATE_LIST 1u   /* view manager state while the app list (and every TurboIO page in it) is up */
 
 /* The module's tail behind the stock BoardView (the module has no RAM of its own: link.ld refuses .data and .bss). As in
  * v1: port_allocate_board pre-fills it, m8_hook_board_ctor checks the fill after the stock constructor and arms it; every
- * access goes through tb_tail, which is NULL unless armed. The canary comes first. 64 bytes; the allocation is 0x300. */
+ * access goes through tb_tail, which is NULL unless armed. The canary comes first. 88 bytes (stage 1's 64 and stage 2's
+ * 24); the allocation is 0x318. */
 typedef struct TBData TBData;
 typedef struct {
   uint32_t canary;              /* TB_TAIL_MAGIC ^ the board's address once armed; anything else means unarmed */
@@ -115,14 +134,26 @@ typedef struct {
   uint8_t screen;               /* the screen state the last tick saw: 1 on, 0 off */
   uint8_t fallback_clock;       /* 1 while Main shows the stock 48 px clock (the 6x font could not be made, or TB_PIXEL_CLOCK 0) */
   uint8_t font_used;            /* 1 while the clock label is set to font */
+  /* stage 2 (BUILD-STAGE2.md section 3) */
+  uint8_t sel_level;            /* TB_LV_PAGE, TB_LV_GROUP, TB_LV_ITEM */
+  uint8_t sel_group;            /* the selected group on this page */
+  uint8_t sel_item;             /* the item inside it */
+  uint8_t from_board;           /* a TurboIO page was opened from the board and has not closed yet */
+  uint32_t sel_ms;              /* stream_tick() of the last key in a selection (for the highlight drop) */
+  uint32_t msg_ms;              /* start of the "Did not open" message; 0 = none */
+  uint32_t launch_ms;           /* start of a stock launch being watched; 0 = none */
+  void *probe;                  /* the 250 ms timer, alive only while a launch is watched or the message shows */
+  uint32_t hold_ms;             /* stream_tick() of the last 1 s hold (the spec's spare word; for the release trace) */
 } TBTail;
 #define TB_TAIL_OFFSET ((TB_STOCK_BOARD_BYTES+_Alignof(TBTail)-1u)&~(_Alignof(TBTail)-1u))
 #define TB_TAIL_END (TB_TAIL_OFFSET+sizeof(TBTail))
-#define TB_TAIL_BYTES 64u
-#define TB_ALLOC_BYTES 0x300u            /* build-inputs.json edit '768-byte board allocation' (was 0x2e8 with BOARD2's 40-byte tail) */
+#define TB_TAIL_BYTES 88u
+#define TB_ALLOC_BYTES 0x318u            /* build-inputs.json edit '792-byte board allocation' (0x300 in stage 1, 0x2e8 with BOARD2) */
 #if UINTPTR_MAX==0xffffffffu
 _Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==TB_TAIL_BYTES&&TB_TAIL_END==TB_ALLOC_BYTES,
-               "32-bit target: 64-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x300");
+               "32-bit target: 88-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x318");
+_Static_assert(offsetof(TBTail,sel_level)==64u&&offsetof(TBTail,sel_ms)==68u&&offsetof(TBTail,probe)==80u&&
+               offsetof(TBTail,hold_ms)==84u,"32-bit target: stage 2 fields after stage 1's 64 bytes");
 #endif
 /* tail dyn of a partial view: a build that could not make every object (a failed label, the stock 24 px font missing) leaves
  * root's children out of the walk order, so the page is never updated in place by index; it is rebuilt instead. */
@@ -162,8 +193,19 @@ void *m8_hook_board_ctor(void *board,uint32_t a,uint32_t b,uint32_t c,uint32_t d
 void m8_hook_board_show(void *board);
 bool m8_hook_board_event(void *board,void *event);
 void *m8_hook_board_apply(void *out,void *manager,uint32_t dirty,uint32_t layout,uint32_t data);
-/* m8_hook_vm_event's chain entry (navigation-runtime-v1/nav_service.c); false unless TB_KEYS_IN_VM_CHAIN. */
+/* m8_hook_vm_event's chain entry (navigation-runtime-v1/nav_service.c); false unless TB_KEYS_IN_VM_CHAIN or
+ * TB_CLICK_IN_VM_CHAIN. */
 bool tb_vm_event(void *event);
+/* Stage 2: replaces the stock view manager's setState call in its key handler (build-inputs.json edit 'vm setState call for
+ * click'). Stock reaches it with state 1 for a click in board state and state 0 for a hold in the app list. */
+void m8_hook_vm_set_state(void *vm,unsigned state);
+/* Stage 2: nav_service.c calls this after a TurboIO page handler (or its navigation branch) consumed a key event. For a 1 s
+ * hold on a page the board opened, it returns the launcher to the board (stock's own app-list hold step). */
+void tb_page_hold(void *event);
+/* Stage 2, provided by navigation-runtime-v1/nav_service.c: open the TurboIO page of a board app id (TB_APP_FOCUS,
+ * TB_APP_NAVIGATE, TB_APP_MUSIC, TB_APP_CAMERA, TB_APP_MYAPPS) through its own open function, making the menu object first
+ * when the view manager has none. False when the page cannot open. */
+bool tn_board_open(void *vm,unsigned app);
 /* Pure readers of the stock data, host-tested in tests/board_v2_test.c (BOARD_PTR maps guest words there). */
 void board_copy_string(const uint8_t *s,char *out,size_t cap);
 uint32_t board_vec_count(const uint8_t *v,uint32_t stride);
@@ -189,11 +231,17 @@ typedef struct {
   TBTm today;                   /* gmtime_r of now */
   int level;                    /* battery, -1 unknown */
   bool charging;
+  /* stage 2: the selection a side page is drawn with (grp NULL: none), and the "Did not open" message */
+  const TBGroups *grp;
+  TBSel sel;
+  uint8_t mode;                 /* the page's selection mode (TB_SEL_COLUMN, TB_SEL_ROW, TB_SEL_ITEM) */
+  bool msg;
 } TBCtx;
 const char *tb_str(unsigned key,unsigned lang);    /* tio_text with the board's language */
 void tb_gmtime(int64_t t,TBTm *out);               /* stock gmtime_r on the full 64-bit value */
 /* tb_blocks.c */
-void tb_pager(TBCur *c,const uint8_t *strip,int page);
+void tb_pager(TBCur *c,const uint8_t *strip,int page,int y);
+unsigned tb_page_frame(const TBPage *pg);
 void tb_status_side(TBTail *t,TBCur *c,const TBPage *pg,const TBCtx *x);
 void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,const TBCtx *x);
 void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCtx *x,bool update);
