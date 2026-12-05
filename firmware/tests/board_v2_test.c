@@ -801,8 +801,9 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
       } else {
         CHECK(t->from_board == TB_FROM_BOARD_REFUSED && !t->msg_ms && !label_obj("Did not open"));
         tick_ms += mode == 1 ? 500 : 2500;
-        run_timer(t->timer);   /* a tick before the show keeps the refusal's time */
-        CHECK(t->from_board == TB_FROM_BOARD_REFUSED && t->launch_ms);
+        run_timer(t->timer);   /* a tick within 2 s keeps the refusal's time; after 2 s it drops it (review 2, N1) */
+        if (mode == 1) CHECK(t->from_board == TB_FROM_BOARD_REFUSED && t->launch_ms);
+        else CHECK(t->from_board == TB_FROM_BOARD_NONE && !t->launch_ms);
         m8_hook_board_show(bv);
         CHECK(!t->from_board && (mode == 1) == (t->msg_ms != 0) && (mode == 1) == (label_obj("Did not open") != NULL));
       }
@@ -810,8 +811,40 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
       CHECK(!t->probe && !t->msg_ms && live_timers == 1);
       CHECK(click() && click() && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 1);
     }
+    /* Review 2, N1: a pending refusal whose show never comes is dropped by the tick after 2 s, so tile clicks are not
+     * eaten as "launch busy" and a later show draws nothing stale. */
+    memcpy(vm + TIO_STOCK_MANAGER_RETURN_HOME, &zero, 4);
+    refuse_after_leaving = true;
+    (void)click();
+    refuse_after_leaving = false;
+    CHECK(t->from_board == TB_FROM_BOARD_REFUSED && t->launch_ms);
+    tick_ms += 1000; run_timer(t->timer); CHECK(t->from_board == TB_FROM_BOARD_REFUSED);
+    tick_ms += 1100; run_timer(t->timer); CHECK(t->from_board == TB_FROM_BOARD_NONE && !t->launch_ms && !t->msg_ms);
+    int bo2 = board_open_calls;
+    CHECK(click() && board_open_calls == bo2 + 1 && t->from_board == TB_FROM_BOARD_OPEN);   /* Focus opens: not eaten */
+    vm_state(0);
+    m8_hook_board_show(bv);
+    CHECK(!t->msg_ms && !label_obj("Did not open") && !t->from_board);
     m8_hook_board_show(bv);
   }
+  /* Review 2, N5: screen off with "Did not open" up (a TurboIO refusal in board state) clears it, and the off-to-on edge
+   * cancels a probe started while the screen was off. */
+  go_page(bv, -1);
+  board_open_result = false;
+  CHECK(click() && click() && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 1 && click());   /* Focus refuses */
+  CHECK(t->msg_ms && t->probe && label_at("Did not open", 40, 18, TIO_LENS_HIGH) && live_timers == 2);
+  board_open_result = true;
+  screen_on = false; run_timer(t->timer);
+  CHECK(!t->msg_ms && !t->probe && live_timers == 1 && t->page == 0 && t->screen == 0 && !label_obj("Did not open"));
+  go_page(bv, -1);
+  screen_on = true;
+  CHECK(click() && click() && t->sel_level == TB_LV_ITEM && t->sel_item == 0);   /* every build records the live flag */
+  t->screen = 0;   /* the window the edge exists for: the last tick saw the screen off, it is on again, nothing rebuilt yet */
+  CHECK(click() && t->probe && t->launch_ms);    /* a stock launch in that window (no rebuild) */
+  run_timer(t->timer);   /* the off-to-on edge */
+  CHECK(!t->probe && !t->launch_ms && live_timers == 1 && t->page == 0 && t->screen == 1 && t->sel_level == 0);
+  m8_hook_board_show(bv);
+  go_page(bv, -1);
   /* Review fix 4: while a stock launch is watched, a click on a tile is consumed and opens nothing. */
   CHECK(click() && click() && t->sel_level == TB_LV_ITEM && t->sel_item == 0);   /* Recorder */
   oc = open_calls; bo = board_open_calls;

@@ -568,7 +568,14 @@ static void tick(void *timer){
       sel_store(t,&s);redo=true;TLOG("[TurboBoard] sel drop page=%d",t->page);
     }
     if(t->msg_ms&&!t->probe&&(uint32_t)(ms-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redo=true;}
-    if(!t->probe&&t->from_board!=TB_FROM_BOARD_REFUSED)t->launch_ms=0;   /* a refusal waiting for the show keeps its time */
+    /* A refusal waiting for the show keeps its time for the message's 2 s, then is dropped here (review 2, N1), so it can
+     * neither eat tile clicks ("launch busy") nor have a much later show draw a stale "Did not open". */
+    if(t->from_board==TB_FROM_BOARD_REFUSED&&(!t->launch_ms||(uint32_t)(ms-t->launch_ms)>=TB_MSG_MS)){
+      TLOG("[TurboBoard] refusal dropped by=tick");
+      t->from_board=TB_FROM_BOARD_NONE;
+      t->launch_ms=0;
+    }
+    if(!t->probe&&t->from_board!=TB_FROM_BOARD_REFUSED)t->launch_ms=0;
     if(redo){rebuild_kept(bv,t);return;}
   }
   int64_t now=local_now();
@@ -828,7 +835,8 @@ void m8_hook_board_show(void *bv){
   if(from==TB_FROM_BOARD_REFUSED){
     uint32_t ms=stream_tick()-refused;
     if(refused&&ms<TB_MSG_MS&&t->root)show_refusal(bv,t);
-    else TLOG("[TurboBoard] refusal dropped ms=%u",(unsigned)ms);
+    else if(refused)TLOG("[TurboBoard] refusal dropped ms=%u",(unsigned)ms);
+    else TLOG("[TurboBoard] refusal dropped ms=-");   /* its time was already cleared (a page step, screen off, wake) */
   }
 }
 /* The BoardView key handler, after stock's Do Not Disturb overlay, wake and screen gates. Nonzero: the caller stops the event. */
