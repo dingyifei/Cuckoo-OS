@@ -557,16 +557,19 @@ static void tick(void *timer){
   if((!on&&(t->page!=0||t->sel_level||t->probe))||(on&&!was)){t->page=0;sel_clear(t);probe_cancel(t,4);rebuild_kept(bv,t);return;}
 #endif
   if(board_lang()!=t->lang){sel_clear(t);rebuild_kept(bv,t);return;}
-  /* Stage 2: the highlight drops after select_ms without a key (checked here, so 5 to 6 s); the page stays. A message whose
-   * probe could not run is cleared here instead (2 to 3 s). */
+  /* No highlight drop by default (owner decision 2026-12-05, TB_SEL_DROP 0): the selection stays until the screen goes off
+   * (above). With TB_SEL_DROP 1 it drops after select_ms without a key (checked here, so 5 to 6 s); the page stays. A
+   * message whose probe could not run is cleared here (2 to 3 s). */
   {
-    const uint8_t *strip=strip_get();
     uint32_t ms=stream_tick();
-    TBSel s=tail_sel(t);
     bool redo=false;
+#if TB_SEL_DROP
+    const uint8_t *strip=strip_get();
+    TBSel s=tail_sel(t);
     if(strip&&tb_sel_timeout(&s,ms-t->sel_ms,tb_rd16(strip+TB_REC_SELECT_MS))){
       sel_store(t,&s);redo=true;TLOG("[TurboBoard] sel drop page=%d",t->page);
     }
+#endif
     if(t->msg_ms&&!t->probe&&(uint32_t)(ms-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redo=true;}
     /* A refusal waiting for the show keeps its time for the message's 2 s, then is dropped here (review 2, N1), so it can
      * neither eat tile clicks ("launch busy") nor have a much later show draw a stale "Did not open". */

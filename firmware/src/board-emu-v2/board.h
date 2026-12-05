@@ -106,6 +106,12 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 #ifndef TB_TRACE
 #define TB_TRACE 1
 #endif
+/* Owner decision 2026-12-05 (closes OQ1): no highlight drop. The page and the selection stay until the screen goes off
+ * from idle, which puts the board on Main with nothing selected (TB_WAKE_TO_MAIN). 1 restores the spec's drop after the
+ * record's select_ms without a key (5 s in the default record). */
+#ifndef TB_SEL_DROP
+#define TB_SEL_DROP 0
+#endif
 #define TB_STOCK_MANAGER_STATE_LIST 1u   /* view manager state while the app list (and every TurboIO page in it) is up */
 
 /* The module's tail behind the stock BoardView (the module has no RAM of its own: link.ld refuses .data and .bss). As in

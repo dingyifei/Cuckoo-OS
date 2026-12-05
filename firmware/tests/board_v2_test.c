@@ -21,7 +21,8 @@
  * level; a stock launch with its probe (opened, refused, gone, cancelled by a show, a page step and a root delete, kept across
  * a selection step and a data rebuild); TurboIO opens and refusals ("Did not open"); the back-to-board step; the Apps tile;
  * the name row; every side page in every selection state, both languages, with the message, under 0.45; a 200-step walk
- * with the heap and timers counted. It also builds with -DTB_CLICK_IN_VM_CHAIN=1, -DTB_BACK_TO_BOARD=0 and -DTB_TRACE=0.
+ * with the heap and timers counted. It also builds with -DTB_CLICK_IN_VM_CHAIN=1, -DTB_BACK_TO_BOARD=0, -DTB_TRACE=0 and
+ * -DTB_SEL_DROP=1.
  * port_stock_new and stream_memalign malloc exactly what they are asked for, and the snapshot stub writes the last of the
  * 0xf8 bytes, so AddressSanitizer catches a short allocation or buffer; heap blocks are counted for leaks.
  *
@@ -630,12 +631,23 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   /* A hold back to Main from a selection: a page step clears it. The hold from GROUP goes to PAGE first, never to Main. */
   go_page(bv, -1);
   tick_timer = t->timer;   /* the page step made a new tick */
-  /* The highlight drop: 5 s without a key -> PAGE on the same page (checked in the tick); 60 s more: still this page. */
+#if TB_SEL_DROP
+  /* The highlight drop (TB_SEL_DROP 1): 5 s without a key -> PAGE on the same page (checked in the tick); 60 s more: still
+   * this page. */
   CHECK(click() && t->sel_level == TB_LV_GROUP);
   tick_ms += 4000; run_timer(t->timer); CHECK(t->sel_level == TB_LV_GROUP);
   CHECK(board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 1);   /* a key restarts the 5 s */
   tick_ms += 4000; run_timer(t->timer); CHECK(t->sel_level == TB_LV_GROUP);
   tick_ms += 1500; run_timer(t->timer); CHECK(t->sel_level == TB_LV_PAGE && t->page == -1 && full_boxes() == 0 && t->timer == tick_timer);
+#else
+  /* No highlight drop (owner decision 2026-12-05): with the screen on, the selection and the page stay through 70 s of
+   * ticks without a key, with no rebuild (same tick, the selection still drawn); the screen off below clears it. */
+  CHECK(click() && t->sel_level == TB_LV_GROUP);
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 1);
+  for (int i = 0; i < 70; i++) { tick_ms += 1000; run_timer(t->timer); }
+  CHECK(t->sel_level == TB_LV_GROUP && t->sel_group == 1 && t->page == -1 && full_boxes() == 1 && t->timer == tick_timer);
+  CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE && t->page == -1);
+#endif
   for (int i = 0; i < 60; i++) { tick_ms += 1000; run_timer(t->timer); }
   CHECK(t->page == -1 && live_timers == 1);
   /* A data update keeps the selection; the screen off clears it and lands on Main; a show clears it. */
