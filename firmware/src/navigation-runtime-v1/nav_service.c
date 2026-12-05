@@ -13,7 +13,7 @@
 #include "../music-runtime-v1/music_service.h"
 #endif
 #if TIO_EMU_ONLY
-#include "../board-emu-v1/board.h"   /* EMU-ONLY custom board: its entry in the view manager event chain */
+#include "../board-emu-v2/board.h"   /* EMU-ONLY custom board: its entry in the view manager event chain */
 #endif
 #define TN_MESSAGE_ID 0x544e5631u
 typedef struct {
@@ -216,7 +216,7 @@ void m8_hook_vm_event(void *event){
  if(tc_native_event(event)||tap_service_event(event)||tf_handle_event(event)||tm_handle_event(event))return;
 #endif
 #if TIO_EMU_ONLY
- /* EMU-ONLY board (board-emu-v1): after the module pages, which keep their keys; it takes the board's wheel keys here only
+ /* EMU-ONLY board (board-emu-v2): after the module pages, which keep their keys; it takes the board's wheel keys here only
   * when built with TB_KEYS_IN_VM_CHAIN (owner decision D1), otherwise it returns false and they reach the board key hook. */
  if(tb_vm_event(event))return;
 #endif

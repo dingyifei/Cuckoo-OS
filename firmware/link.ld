@@ -180,6 +180,11 @@ resume_board_apply = 0x106a271d;
 stock_board_ctor = 0x106aca51;
 dashboard_manager = 0x105afd49;
 dashboard_snapshot = 0x105ae46f;
+gmtime_r = 0x104ba9cd;
+i18n_manager = 0x106f599d;
+i18n_current_code = 0x106f5a51;
+i18n_is_chinese = 0x105acb11;
+fm_battery_charging = 0x105a3bbd;
 
 SECTIONS {
  . = 0x10929204;

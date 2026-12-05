@@ -326,7 +326,7 @@ hold_hook_keepalive:
  movs r0,#0
  bx lr
 
-@ EMU-ONLY custom board (src/board-emu-v1). Stolen prologues of BoardView::show, the BoardView key handler and
+@ EMU-ONLY board (src/board-emu-v2; BOARD2's src/board-emu-v1 used the same three). Stolen prologues of BoardView::show, the BoardView key handler and
 @ applyDashboardUpdate; none is PC-relative. build.py checks each against the stock bytes and the b.w against the site + 4.
 @ It stays at the end of the file, behind this comment: tests/battery_readonly_test.py reads the keep-alive blocks up to
 @ the next .balign or comment line, so nothing may follow them directly.

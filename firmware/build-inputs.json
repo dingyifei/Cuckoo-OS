@@ -374,7 +374,7 @@
       "offset": "0x512e88",
       "address": "0x106a2e88",
       "before": "4ff430704ef006ff",
-      "role": "744-byte board allocation",
+      "role": "768-byte board allocation",
       "kind": "bl",
       "target": "port_allocate_board",
       "pad": 2,
@@ -449,10 +449,10 @@
   "emuOnly": true,
   "emuOverlay": {
     "base": "1.0.6.11",
-    "note": "EMU-ONLY custom board (src/board-emu-v1): stock 1.0.6.11 sites and symbols that the rebase table does not carry (no 1.0.5.12 column). tools/rebase_apply.py counts them only in an emuOnly tree on this base and refuses --write; build.py checks each symbol's stock bytes and that each edit row equals its entry in edits. Byte evidence: the private board notes (SITES.md, BUILD.md), not in the repo.",
+    "note": "EMU-ONLY board (src/board-emu-v2, stage 1; BOARD2 was src/board-emu-v1): stock 1.0.6.11 sites and symbols that the rebase table does not carry (no 1.0.5.12 column). tools/rebase_apply.py counts them only in an emuOnly tree on this base and refuses --write; build.py checks each symbol's stock bytes and that each edit row equals its entry in edits. Byte evidence: the private board notes (SITES.md, BUILD.md), not in the repo.",
     "edits": [
       {
-        "role": "744-byte board allocation",
+        "role": "768-byte board allocation",
         "offset": "0x512e88",
         "address": "0x106a2e88",
         "before": "4ff430704ef006ff",
@@ -523,6 +523,36 @@
         "address": "0x105ae46f",
         "bytes": "b0b504460d460846",
         "what": "DashboardManager getSnapshot(manager, buffer): clears and fills 0xf8 bytes, returns 1 (0 for a NULL buffer)"
+      },
+      {
+        "symbol": "gmtime_r",
+        "address": "0x104ba9cd",
+        "bytes": "80b50a4600af0021",
+        "what": "stock gmtime_r(const time_t *, struct tm *), 64-bit time_t: push {r7,lr}; mov r2,r1; add r7,sp,#0; movs r1,#0, then gmtsub with offset 0"
+      },
+      {
+        "symbol": "i18n_manager",
+        "address": "0x106f599d",
+        "bytes": "98b5074c00af2368",
+        "what": "I18nManager singleton getter (lazy: operator new 0x3c and its constructor on the first call)"
+      },
+      {
+        "symbol": "i18n_current_code",
+        "address": "0x106f5a51",
+        "bytes": "80b590f828200346",
+        "what": "I18nManager current language code: the C string of the std::string at +0x28, or NULL when empty"
+      },
+      {
+        "symbol": "i18n_is_chinese",
+        "address": "0x105acb11",
+        "bytes": "98b50446034600af",
+        "what": "language code test: 1 for \"zh-CN\", \"zh-HK\" or \"zh-TW\" (three strcmp), 0 otherwise or for NULL"
+      },
+      {
+        "symbol": "fm_battery_charging",
+        "address": "0x105a3bbd",
+        "bytes": "80b5407b00af80bd",
+        "what": "BatteryMonitor isCharging getter: ldrb r0,[r0,#0xd]"
       }
     ]
   },
@@ -694,7 +724,7 @@
     },
     {
       "source": "navigation-runtime-v1/nav_service.c",
-      "sha256": "4149b829669ce00927e376aa2215be0a2150514fc47406d9c9de7162bb06eadd"
+      "sha256": "53eb9b8ef7a72fb84fe1c8eb9d2ee94b0b3f8b0abb437aa9d39d7938d769a7a1"
     },
     {
       "source": "navigation-runtime-v1/nav_view.c",
@@ -722,7 +752,7 @@
     },
     {
       "source": "common-v1/tio_text.c",
-      "sha256": "1f6ef1a750c5a9a8378cbb75cd73210366599d4f013136277ee8af799f6387cd"
+      "sha256": "7c8d3d5b99166e02cb5ed75c539b250ff6f5bb81b01f351a5d4c40aab34f7e9c"
     },
     {
       "source": "menu-grid-v2/tile_config.c",
@@ -789,8 +819,16 @@
       "sha256": "8bc8b88ed07927dd8c017ecccca953e850b819b71e972c65af63cef3c659127b"
     },
     {
-      "source": "board-emu-v1/board.c",
-      "sha256": "f00ad6166ff62317e86ee8e95bf774758acd4a9b0b99c909183eaeb03a8074a9"
+      "source": "board-emu-v2/board.c",
+      "sha256": "81f96c2d0c86b4daf5439bd4e06e94492b578bf9b310b888e0722f3901c8ea8b"
+    },
+    {
+      "source": "board-emu-v2/tb_blocks.c",
+      "sha256": "b7e643c2db04d3b5fd191758643f3e7255dee91833ed84616f30b91643eba531"
+    },
+    {
+      "source": "board-emu-v2/tb_main.c",
+      "sha256": "9faae8c635b616e10b7edd8cc16c3dd17ff163f4dc7c8af8c0bc49da81b6d18c"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",

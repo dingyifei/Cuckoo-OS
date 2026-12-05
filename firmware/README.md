@@ -1,6 +1,6 @@
 # TurboIO firmware
 
-> **EMU-ONLY BRANCH (EMU-ONLY-BOARD2). Emulator only, never a release, never a device.** This branch is `main` at the TMG22 release tree plus the custom board port (`src/board-emu-v1`). `build-inputs.json` has `emuOnly: true` and an `emuOverlay`, `RELEASE` is `EMU-ONLY-BOARD2`, and its ZIP is named `*-EMU-ONLY-NOT-FOR-DEVICE.zip`. `build.py` refuses a release label here, and `tools/phone_pins.py` refuses this tree and its ZIP. The rest of this README describes the release tree the branch started from.
+> **EMU-ONLY BRANCH (EMU-ONLY-BOARD3). Emulator only, never a release, never a device.** This branch is `main` at the TMG22 release tree plus the board system, stage 1 (`src/board-emu-v2`: a strip of three pages, Left 1, Main and Right 1, on BOARD2's five board sites; BOARD2's `src/board-emu-v1` stays in the tree as the reference and is not compiled). `build-inputs.json` has `emuOnly: true` and an `emuOverlay`, `RELEASE` is `EMU-ONLY-BOARD3`, and its ZIP is named `*-EMU-ONLY-NOT-FOR-DEVICE.zip`. `build.py` refuses a release label here, and `tools/phone_pins.py` refuses this tree and its ZIP. The rest of this README describes the release tree the branch started from.
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
