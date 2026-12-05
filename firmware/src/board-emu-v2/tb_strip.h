@@ -1,0 +1,157 @@
+#ifndef TIO_TB_STRIP_H
+#define TIO_TB_STRIP_H
+/* EMU-ONLY board, stage 1 (BUILD-STAGE1.md sections 3 and 5): the compiled-in default strip, as a static const record in the
+ * version 2 layout of DESIGN.md 18.5, and the reader the board draws from, so stage 4 can hand the same reader a stored
+ * record instead. Host-tested in tests/board_v2_layout_test.c.
+ *
+ * Record, little-endian (DESIGN.md 18.5):
+ *   header 24: magic "TBC1", version 2, flags, n_left, n_right, beyond_left (kind, arg), beyond_right (kind, arg),
+ *              select_ms (u16), edge (settle, idle), n_layer2, beyond_l2 (kind, arg), spare, generation (u32)
+ *   Main 20:   mode, items (u16), soon_min, clock (style, size, position, format), two 6-byte slot records
+ *   then the side pages left-most to right-most, then the second-layer pages: a 4-byte page record (grid, n_blocks, title,
+ *   status) and 4 bytes per block (type, cell = row << 4 | col, span = rows << 4 | cols, arg)
+ *   crc16 2:   over every byte before it
+ * Choices the design leaves open, made here and to be confirmed when stage 4 writes the phone side: the CRC is
+ * CRC-16/CCITT-FALSE (poly 0x1021, init 0xffff, no reflection; "123456789" gives 0x29b1); block types are numbered from 0
+ * in the catalogue order of section 6 (clock, date, battery, next event, top to-do, to-do list, schedule list, weather,
+ * count, shortcut, quick action); clock styles from 1 in the order of section 14's style table (0 = as Main in a block);
+ * clock sizes S, M, L, XL from 0; clock positions from 0 in the order of section 14's placement table; titles and app ids
+ * index the board's own tables (TB_TITLE_*, TB_APP_*; 0 = none). Stage 1 sets no beyond action (no arrow heads). */
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include "tb_layout.h"
+
+#define TB_REC_HEADER 24u
+#define TB_REC_MAIN 20u
+#define TB_REC_PAGE 4u
+#define TB_REC_BLOCK 4u
+#define TB_REC_CRC 2u
+#define TB_REC_MAX 1024u
+#define TB_REC_VERSION 2u
+#define TB_REC_SIDE_MAX 3u               /* pages on each side */
+#define TB_REC_LAYER2_MAX 4u
+#define TB_REC_BLOCKS_MAX 16u
+
+/* Header and Main record fields (byte offsets inside the record, from the layout above). */
+enum {
+  TB_REC_MAGIC = 0, TB_REC_VER = 4, TB_REC_FLAGS = 5, TB_REC_NLEFT = 6, TB_REC_NRIGHT = 7, TB_REC_BEYOND_L = 8,
+  TB_REC_BEYOND_R = 10, TB_REC_SELECT_MS = 12, TB_REC_EDGE = 14, TB_REC_NLAYER2 = 16, TB_REC_BEYOND_L2 = 17,
+  TB_REC_GENERATION = 20,
+  TB_REC_MAIN_MODE = 24, TB_REC_MAIN_ITEMS = 25, TB_REC_MAIN_SOON = 27, TB_REC_MAIN_CLOCK = 28, TB_REC_MAIN_SLOTS = 32,
+};
+/* Main's item switches (DESIGN.md section 13), one bit each. Stage 1 draws the first four. */
+enum { TB_ITEM_DATE = 1u << 0, TB_ITEM_BATTERY = 1u << 1, TB_ITEM_EVENT = 1u << 2, TB_ITEM_TODO = 1u << 3 };
+enum { TB_STYLE_MAIN, TB_STYLE_SOLID, TB_STYLE_THIN, TB_STYLE_HOLLOW, TB_STYLE_PIXEL, TB_STYLE_SEGMENT, TB_STYLE_DOTS,
+       TB_STYLE_ANALOGUE };
+enum { TB_SIZE_S, TB_SIZE_M, TB_SIZE_L, TB_SIZE_XL };
+enum { TB_POS_BOTTOM, TB_POS_CENTRE, TB_POS_LEFT, TB_POS_TOP_LEFT, TB_POS_TOP_RIGHT, TB_POS_BOTTOM_LEFT,
+       TB_POS_BOTTOM_RIGHT, TB_POS_TOP };
+enum { TB_FMT_12H = 1u << 0, TB_FMT_SECONDS = 1u << 1, TB_FMT_DATE_UNDER = 1u << 2, TB_FMT_NO_DATE = 1u << 3 };
+enum { TB_BLK_CLOCK, TB_BLK_DATE, TB_BLK_BATTERY, TB_BLK_EVENT, TB_BLK_TODO1, TB_BLK_TODO_LIST, TB_BLK_SCHED_LIST,
+       TB_BLK_WEATHER, TB_BLK_COUNT, TB_BLK_SHORTCUT, TB_BLK_ACTION, TB_BLK_KINDS };
+enum { TB_STATUS_NONE, TB_STATUS_TIME, TB_STATUS_BATTERY };
+enum { TB_TITLE_NONE, TB_TITLE_TOOLS, TB_TITLE_TODAY, TB_TITLES };
+enum { TB_APP_NONE, TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,
+       TB_APP_MUSIC, TB_APP_CAMERA, TB_APPS };
+
+/* The compiled-in strip (section 5): Left 1 = 2x4 tools, Main = automatic (date, battery, next event, top to-do; pixel clock,
+ * L, bottom band, 24-hour), Right 1 = 1x2 to-do list and schedule list. 94 bytes. */
+static inline const uint8_t *tb_strip_default(size_t *len)
+{
+  static const uint8_t rec[] = {
+    'T', 'B', 'C', '1', TB_REC_VERSION, 0x0c, 1, 1,         /* flags: column selection, the two exceptions on, route rule on */
+    0, 0, 0, 0,                                             /* beyond left, right: none in stage 1 */
+    0x88, 0x13, 50, 30,                                     /* select_ms 5000; settle 500 ms, edge idle 3 s */
+    0, 1, 0, 0,                                             /* no second layer; its beyond: the app list; spare */
+    0, 0, 0, 0,                                             /* generation 0: the built-in default */
+    0, TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT | TB_ITEM_TODO, 0, 15,   /* automatic Main, items, countdown 15 min */
+    TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0,            /* clock: pixel, L, bottom band, 24-hour, date in the status row */
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                     /* no slot blocks */
+    TB_GRID_2X4, 8, TB_TITLE_TOOLS, TB_STATUS_TIME,         /* Left 1 */
+    TB_BLK_SHORTCUT, 0x00, 0x11, TB_APP_RECORDER, TB_BLK_SHORTCUT, 0x01, 0x11, TB_APP_CAPTIONS,
+    TB_BLK_SHORTCUT, 0x02, 0x11, TB_APP_ASSIST, TB_BLK_SHORTCUT, 0x03, 0x11, TB_APP_PROMPTER,
+    TB_BLK_SHORTCUT, 0x10, 0x11, TB_APP_FOCUS, TB_BLK_SHORTCUT, 0x11, 0x11, TB_APP_NAVIGATE,
+    TB_BLK_SHORTCUT, 0x12, 0x11, TB_APP_MUSIC, TB_BLK_SHORTCUT, 0x13, 0x11, TB_APP_CAMERA,
+    TB_GRID_1X2, 2, TB_TITLE_TODAY, TB_STATUS_TIME,         /* Right 1 */
+    TB_BLK_TODO_LIST, 0x00, 0x11, 0, TB_BLK_SCHED_LIST, 0x01, 0x11, 0,
+    0x85, 0x2e,                                             /* CRC-16/CCITT-FALSE of the 92 bytes above */
+  };
+  *len = sizeof rec;
+  return rec;
+}
+
+static inline uint16_t tb_crc16(const uint8_t *p, size_t n)
+{
+  uint16_t c = 0xffffu;
+  for (size_t i = 0; i < n; i++) {
+    c ^= (uint16_t)(p[i] << 8);
+    for (unsigned b = 0; b < 8; b++) c = (uint16_t)(c & 0x8000u ? (c << 1) ^ 0x1021u : c << 1);
+  }
+  return c;
+}
+static inline uint16_t tb_rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+
+typedef struct { uint8_t grid, n, title, status; const uint8_t *blocks; } TBPage;
+typedef struct { uint8_t type, row, col, rows, cols, arg; } TBBlock;
+static inline TBBlock tb_block(const TBPage *pg, unsigned i)
+{
+  const uint8_t *b = pg->blocks + TB_REC_BLOCK * i;
+  TBBlock k = {b[0], (uint8_t)(b[1] >> 4), (uint8_t)(b[1] & 15u), (uint8_t)(b[2] >> 4), (uint8_t)(b[2] & 15u), b[3]};
+  return k;
+}
+/* One page record at p (n bytes left): its grid, blocks inside the grid and not overlapping, types known. Returns its size,
+ * 0 when it is bad. */
+static inline size_t tb_page_check(const uint8_t *p, size_t n)
+{
+  TBGridDef g;
+  uint32_t used = 0;
+  if (n < TB_REC_PAGE || !tb_grid_def(p[0], &g) || p[1] > TB_REC_BLOCKS_MAX || p[2] >= TB_TITLES || p[3] > TB_STATUS_BATTERY)
+    return 0;
+  size_t size = TB_REC_PAGE + TB_REC_BLOCK * (size_t)p[1];
+  if (size > n) return 0;
+  TBPage pg = {p[0], p[1], p[2], p[3], p + TB_REC_PAGE};
+  for (unsigned i = 0; i < pg.n; i++) {
+    TBBlock b = tb_block(&pg, i);
+    if (b.type >= TB_BLK_KINDS || !b.rows || !b.cols || b.row + b.rows > g.rows || b.col + b.cols > g.cols) return 0;
+    for (unsigned r = b.row; r < b.row + b.rows; r++)
+      for (unsigned c = b.col; c < b.col + b.cols; c++) {
+        uint32_t bit = 1u << (r * 4u + c);
+        if (used & bit) return 0;
+        used |= bit;
+      }
+  }
+  return size;
+}
+/* The whole record: magic, version, page counts, every page, the exact length and the CRC. A bad record is refused whole. */
+static inline bool tb_strip_check(const uint8_t *p, size_t n)
+{
+  if (!p || n < TB_REC_HEADER + TB_REC_MAIN + TB_REC_CRC || n > TB_REC_MAX) return false;
+  if (p[0] != 'T' || p[1] != 'B' || p[2] != 'C' || p[3] != '1' || p[TB_REC_VER] != TB_REC_VERSION) return false;
+  if (p[TB_REC_NLEFT] > TB_REC_SIDE_MAX || p[TB_REC_NRIGHT] > TB_REC_SIDE_MAX || p[TB_REC_NLAYER2] > TB_REC_LAYER2_MAX) return false;
+  if (tb_crc16(p, n - TB_REC_CRC) != tb_rd16(p + n - TB_REC_CRC)) return false;
+  size_t at = TB_REC_HEADER + TB_REC_MAIN, end = n - TB_REC_CRC;
+  unsigned pages = p[TB_REC_NLEFT] + p[TB_REC_NRIGHT] + p[TB_REC_NLAYER2] + (p[TB_REC_MAIN_MODE] ? 1u : 0u);
+  if (p[TB_REC_MAIN_MODE] > 1) return false;
+  for (unsigned i = 0; i < pages; i++) {
+    size_t s = tb_page_check(p + at, end - at);
+    if (!s) return false;
+    at += s;
+  }
+  return at == end;
+}
+/* Side page `pos` of a checked record: -n_left..-1 left of Main (-1 next to it), 1..n_right right of it. A hand-made Main's
+ * page record, when present, comes first and is skipped. False for Main (0) or a page the record does not have. */
+static inline bool tb_strip_side(const uint8_t *p, int pos, TBPage *out)
+{
+  int nl = p[TB_REC_NLEFT], nr = p[TB_REC_NRIGHT], index;
+  if (pos == 0 || pos < -nl || pos > nr) return false;
+  index = pos < 0 ? nl + pos : nl + pos - 1;       /* left-most first */
+  size_t at = TB_REC_HEADER + TB_REC_MAIN;
+  if (p[TB_REC_MAIN_MODE]) at += TB_REC_PAGE + TB_REC_BLOCK * (size_t)p[at + 1];
+  for (int i = 0; i < index; i++) at += TB_REC_PAGE + TB_REC_BLOCK * (size_t)p[at + 1];
+  out->grid = p[at]; out->n = p[at + 1]; out->title = p[at + 2]; out->status = p[at + 3]; out->blocks = p + at + TB_REC_PAGE;
+  return true;
+}
+static inline uint16_t tb_strip_items(const uint8_t *p) { return tb_rd16(p + TB_REC_MAIN_ITEMS); }
+#endif

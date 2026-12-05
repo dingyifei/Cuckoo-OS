@@ -1,0 +1,558 @@
+/* EMU-ONLY board system, stage 1 (emulator only, never a release, never a device). Private spec: dirty/emu/dashboard-redesign-1/
+ * BUILD-STAGE1.md revision 3 (its section numbers are quoted below); the reference is src/board-emu-v1 (BOARD2).
+ *
+ * Kept from v1, unchanged in kind: the five patch sites and their hooks, the pre-filled and armed tail behind the stock
+ * BoardView, the root-delete callback that owns the timer, the cover step (every stock child of the BoardView root hidden,
+ * our one 540x220 child shown, so the stock board keeps running underneath), the TIO_EMU_ONLY guard and the notice string,
+ * and the readers of the stock DashboardManager snapshot. Replaced: v1's three fixed pages and its 100 ms tick.
+ *
+ * Stage 1 draws a strip of three pages from the compiled-in version 2 record (tb_strip.h): Left 1 (2x4 tools), Main (the
+ * automatic page: date, battery chip, top to-do, next event, the 6x pixel clock) and Right 1 (1x2 to-do and schedule lists).
+ * The wheel steps the pages, one step per page, no wrap, 200 ms lock after a step (section 7); every other key, the click
+ * included, stays stock's. The tick runs once a second and redraws only what changed: the clock or time label once a minute,
+ * the battery chip on a change of level or charging, the date on a change of day (section 4). Data (section 8) is read from
+ * the stock snapshot only in applyDashboardUpdate and at a build, into a heap copy (TBData) that the root owns; the tick
+ * never walks the snapshot. The date and the event times come from stock gmtime_r on full 64-bit values; the language from
+ * stock's I18nManager (TLG_EN or TLG_ZH for tio_text); the charging state from stock's battery monitor getter. Wake lands on
+ * Main (section 7): the tick watches focus_screen_on().
+ *
+ * Module files: this one (hooks, tail, tick, keys, page build and teardown, stock data), tb_blocks.c (the pager, a side
+ * page's status row and blocks), tb_main.c (the automatic Main), tb_layout.h / tb_text.h / tb_strip.h (pure, host-tested). */
+#include "board.h"
+#include "tb_icons.h"
+#include "../common-v1/tio_ui.h"
+#include "../common-v1/tio_text.h"
+#include "../global-remote-v1/lang_flag.h"
+#include "../font-v1/font_test.h"
+#if !TIO_EMU_ONLY
+#error "board-emu-v2 is EMU-ONLY: build.py defines TIO_EMU_ONLY=1 only for an emuOnly tree; a release tree must not compile it"
+#endif
+#ifndef TIO_RELEASE_LABEL
+#error "build.py defines TIO_RELEASE_LABEL (the EMU-ONLY-<NAME> label of RELEASE) for an emuOnly tree"
+#endif
+#ifndef BOARD_PTR /* the host test maps 32-bit guest words into an arena */
+#define BOARD_PTR(x) ((const uint8_t *)(uintptr_t)(x))
+#endif
+/* The build identity in the image itself: the module carries this text, so the AP says what it is. */
+__attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stage 1: EMULATOR ONLY - NOT FOR DEVICE";
+
+extern void *port_stock_new(size_t);
+extern void stock_board_ctor(void *,uint32_t,uint32_t,uint32_t,uint32_t);   /* link.ld: the stock BoardView constructor */
+extern void stock_board_show(void *);                                       /* trampolines.S: stock prologue, then stock */
+extern bool stock_board_event(void *,void *);
+extern void *stock_board_apply(void *,void *,uint32_t,uint32_t,uint32_t);
+extern void *tio_lv_obj_create_ex(void *,uint32_t),*native_label_create(void *),*menu_font(int,int);
+extern void tio_lv_obj_delete(void *),tio_lv_obj_remove_flag(void *,uint32_t),tio_lv_obj_add_flag(void *,uint32_t);
+extern void tio_lv_obj_set_size(void *,int,int),native_align(void *,int,int,int),native_label_text(void *,const char *);
+extern void menu_text_font(void *,void *,uint32_t),native_text_color(void *,uint32_t,uint32_t);
+extern void dc_text_mode(void *,int),dc_remove_style(void *);
+extern void tio_lv_obj_set_style_bg_color(void *,uint32_t,uint32_t),tio_lv_obj_set_style_bg_opa(void *,uint8_t,uint32_t);
+extern void tio_lv_obj_set_style_radius(void *,int,uint32_t);
+extern bool native_has_flag(void *,uint32_t);
+extern unsigned native_event_code(void *),native_event_key(void *);
+extern void *stream_timer_create(void (*)(void *),uint32_t,void *);
+extern void stream_timer_delete(void *);
+extern void *stream_add_event(void *,void (*)(void *),uint32_t,void *),*stream_event_user(void *);
+extern void *stream_memalign(size_t,size_t);
+extern void stream_free(void *);
+extern uint32_t stream_tick(void);
+extern void *nav_monitors(void),*fm_system(void *),*fm_battery_monitor(void *);
+extern int64_t fm_local_time(void *);
+extern int fm_battery_level(void *);
+extern bool fm_battery_charging(void *);                                    /* link.ld (board3): BatteryMonitor isCharging, byte +0xd */
+extern bool focus_screen_on(void);                                          /* link.ld: 1 unless stock's screen-off flag is set */
+extern void *gmtime_r(const int64_t *,void *);                              /* link.ld (board3): stock gmtime_r, 64-bit time_t */
+extern void *i18n_manager(void);                                            /* link.ld (board3): I18nManager singleton (made on first call) */
+extern const char *i18n_current_code(void *);                               /* link.ld (board3): its current code ("zh-CN", ...), or NULL */
+extern bool i18n_is_chinese(const char *);                                  /* link.ld (board3): true for zh-CN, zh-HK, zh-TW */
+extern void *dashboard_manager(void);                                       /* link.ld: DashboardManager singleton getter */
+extern int dashboard_snapshot(void *,void *);                               /* link.ld: getSnapshot(manager, buffer) */
+extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
+#if TB_KEYS_IN_VM_CHAIN
+extern void nav_stop_event(void *);
+extern bool native_wake_overlay(void);
+extern void *volatile tio_focus_manager;
+#endif
+_Static_assert(TB_STOCK_SNAPSHOT_BYTES%4u==0u,"the snapshot buffer is whole words");
+_Static_assert(TIO_LENS_MID==0x007700u&&TIO_LENS_HIGH==0x00b000u&&TIO_LENS_FULL==0x00ff00u&&TIO_LENS_TRACK==0x003800u,
+               "the lens levels of section 4");
+
+static void trace(unsigned e,unsigned r){native_log(1,0,0,0,"[TurboBoard] event=%u result=%u",e,r);}
+static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
+#if TB_KEYS_IN_VM_CHAIN
+static uint32_t word(void *p,unsigned off){return p?*(uint32_t *)((uint8_t *)p+off):0u;}
+#endif
+static void *stock_root(void *bv){return ptr(bv,TB_STOCK_BOARD_ROOT);}
+/* The stock board has a live root: not being destroyed, root not deleted (both set TB_STOCK_BOARD_DEAD), root present. */
+static bool alive(void *bv){return bv&&!*(volatile uint8_t *)((uint8_t *)bv+TB_STOCK_BOARD_DEAD)&&stock_root(bv);}
+
+/* ---- the tail (v1) ---- */
+static TBTail *tail_at(void *bv){return (TBTail *)((uint8_t *)bv+TB_TAIL_OFFSET);}
+static uint32_t tail_key(void *bv){return TB_TAIL_MAGIC^(uint32_t)(uintptr_t)bv;}
+/* The armed tail, or NULL: for a NULL board, before the constructor's check armed it, and after a failed check. */
+static TBTail *tb_tail(void *bv){if(!bv)return NULL;TBTail *t=tail_at(bv);return t->canary==tail_key(bv)?t:NULL;}
+static void tail_fill(void *bv){
+  for(uint32_t off=TB_STOCK_BOARD_BYTES;off+4u<=TB_TAIL_END;off+=4u)*(volatile uint32_t *)((uint8_t *)bv+off)=TB_TAIL_FILL;
+}
+static bool tail_fill_intact(void *bv){
+  for(uint32_t off=TB_STOCK_BOARD_BYTES;off+4u<=TB_TAIL_END;off+=4u)if(*(volatile uint32_t *)((uint8_t *)bv+off)!=TB_TAIL_FILL)return false;
+  return true;
+}
+static void tail_arm(void *bv){
+  TBTail *t=tail_at(bv);
+  for(unsigned i=0;i<sizeof *t;i++)((volatile uint8_t *)t)[i]=0;
+  t->level=-1;
+  t->screen=1;
+  t->canary=tail_key(bv);
+}
+
+/* ---- drawing primitives (shared with tb_blocks.c and tb_main.c through board.h) ---- */
+static void place(void *o,int x,int y,int w,int h){tio_lv_obj_set_size(o,w,h);native_align(o,1,x,y);}
+void tb_place_label(void *o,int x,int y,int w){if(o)place(o,x,y,w,TB_TEXT_H);}
+/* Root's child i, or NULL (LVGL 9 child list: stock_layout.h TIO_STOCK_OBJ_SPEC_ATTR and the two TIO_STOCK_SPEC_* fields). */
+static void *child_at(void *root,uint32_t i){
+  uint8_t *sa=ptr(root,TIO_STOCK_OBJ_SPEC_ATTR);
+  if(!sa||i>=*(volatile uint16_t *)(sa+TIO_STOCK_SPEC_CHILD_CNT))return NULL;
+  void **kids=ptr(sa,TIO_STOCK_SPEC_CHILDREN);
+  return kids?kids[i]:NULL;
+}
+static void *box_new(void *parent,int x,int y,int w,int h,uint32_t color){
+  void *o=tio_lv_obj_create_ex(parent,0);
+  if(!o)return NULL;
+  dc_remove_style(o);
+  tio_lv_obj_remove_flag(o,2|16);
+  place(o,x,y,w,h);
+  tio_lv_obj_set_style_bg_color(o,color,0);
+  tio_lv_obj_set_style_bg_opa(o,255,0);
+  tio_lv_obj_set_style_radius(o,0,0);
+  return o;
+}
+static void shown(void *o,bool on){
+  if(!o)return;
+  bool hidden=native_has_flag(o,TIO_STOCK_OBJ_FLAG_HIDDEN);
+  if(on&&hidden)tio_lv_obj_remove_flag(o,TIO_STOCK_OBJ_FLAG_HIDDEN);
+  else if(!on&&!hidden)tio_lv_obj_add_flag(o,TIO_STOCK_OBJ_FLAG_HIDDEN);
+}
+/* A label in the 24 px pixel table (menu_font(24,0): the TMG22 lat24/cjk24 tables ahead of stock Roboto), left-aligned at
+ * (x, y), w wide, 28 high, clipped (never scrolled). Every position is computed here, so no LVGL alignment is involved. */
+void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s){
+  void *o;
+  if(c->update){
+    o=child_at(c->root,c->k++);
+    if(!o){c->ok=false;return NULL;}
+    native_label_text(o,s);
+    native_text_color(o,color,0);
+    place(o,x,y,w,TB_TEXT_H);
+    return o;
+  }
+  void *f=menu_font(TB_TEXT_SIZE,0);
+  o=f?native_label_create(c->root):NULL;
+  if(!o){c->ok=false;return NULL;}
+  c->k++;
+  dc_remove_style(o);
+  menu_text_font(o,f,0);
+  native_text_color(o,color,0);
+  dc_text_mode(o,4); /* clip, never scroll */
+  native_label_text(o,s);
+  place(o,x,y,w,TB_TEXT_H);
+  return o;
+}
+void *tb_text_fit(TBCur *c,int x,int y,int w,uint32_t color,const char *s){
+  char buf[TB_TXT+4];
+  (void)tb_fit(s,w,buf,sizeof buf);
+  return tb_label(c,x,y,w,color,buf);
+}
+void *tb_box(TBCur *c,int x,int y,int w,int h,uint32_t color,bool on){
+  void *o;
+  if(c->update){
+    o=child_at(c->root,c->k++);
+    if(!o){c->ok=false;return NULL;}
+    place(o,x,y,w,h);
+    tio_lv_obj_set_style_bg_color(o,color,0);
+  }else{
+    o=box_new(c->root,x,y,w,h,color);
+    if(!o){c->ok=false;return NULL;}
+    c->k++;
+  }
+  shown(o,on);
+  return o;
+}
+
+/* ---- stock data (section 8) ---- */
+const char *tb_str(unsigned key,unsigned lang){return tio_text(key,lang==TLG_ZH?TLG_ZH:TLG_EN);}
+/* Stock gmtime_r on the full 64-bit value (never reduced modulo a day first). A failed call reads as 1970-01-01. */
+void tb_gmtime(int64_t t,TBTm *out){
+  TBStockTm s;
+  for(unsigned i=0;i<sizeof s;i++)((volatile uint8_t *)&s)[i]=0;
+  if(!gmtime_r(&t,&s)){s.mday=1;s.year=70;s.wday=4;}
+  out->sec=s.sec;out->min=s.min;out->hour=s.hour;out->mday=s.mday;out->mon=s.mon;out->year=s.year;out->wday=s.wday;out->yday=s.yday;
+}
+/* The glasses' language (decision D11a): stock I18nManager's current code; Chinese for zh-CN, zh-HK, zh-TW, else (NULL too)
+ * English. Never tio_lang(), which is TurboIO's own setting. */
+static uint8_t board_lang(void){
+  void *m=i18n_manager();
+  const char *code=m?i18n_current_code(m):NULL;
+  return code&&i18n_is_chinese(code)?TLG_ZH:TLG_EN;
+}
+static int64_t local_now(void){
+  void *m=nav_monitors(),*s=m?fm_system(m):NULL;
+  return s?fm_local_time(s):0;
+}
+static int battery_level(void){
+  void *m=nav_monitors(),*b=m?fm_battery_monitor(m):NULL;
+  return b?fm_battery_level(b):-1;
+}
+static bool battery_charging(void){
+  void *m=nav_monitors(),*b=m?fm_battery_monitor(m):NULL;
+  return b&&fm_battery_charging(b);
+}
+static void context(TBTail *t,TBCtx *x){
+  x->lang=t->lang;
+  x->now=local_now();
+  tb_gmtime(x->now,&x->today);
+  x->level=battery_level();
+  x->charging=battery_charging();
+}
+
+/* ---- read-only views of stock data (pure functions, host-tested in tests/board_v2_test.c) ---- */
+/* libc++ std::string, 12 bytes: byte 0 bit 0 set = long form (size and data pointer words, board.h TB_STD_STRING_LONG_*),
+ * else size = byte0 >> 1 and the bytes follow at TB_STD_STRING_SHORT_DATA. */
+void board_copy_string(const uint8_t *s,char *out,size_t cap){
+  size_t n=0,i;
+  const char *d=NULL;
+  if(s){
+    if(s[0]&1u){n=*(const uint32_t *)(s+TB_STD_STRING_LONG_SIZE);d=(const char *)BOARD_PTR(*(const uint32_t *)(s+TB_STD_STRING_LONG_DATA));}
+    else{n=s[0]>>1;d=(const char *)s+TB_STD_STRING_SHORT_DATA;}
+  }
+  if(!d||cap==0)n=0;
+  if(cap&&n>cap-1)n=cap-1;
+  while(n&&((uint8_t)d[n]&0xC0u)==0x80u)n--; /* never cut inside a UTF-8 sequence */
+  for(i=0;i<n;i++)out[i]=(uint8_t)d[i]<0x20u?' ':d[i];
+  if(cap)out[n]=0;
+}
+/* A stock vector is {begin, end, cap}; elements are `stride` bytes. */
+uint32_t board_vec_count(const uint8_t *v,uint32_t stride){
+  uint32_t b,e,n;
+  if(!v||!stride)return 0;
+  b=*(const uint32_t *)v;
+  e=*(const uint32_t *)(v+TB_STD_VECTOR_END);
+  if(!b||e<b)return 0;
+  n=(e-b)/stride;
+  return n>64u?64u:n;
+}
+void board_read_rows(const uint8_t *v,uint32_t stride,uint32_t count,char rows[][TB_TXT]){
+  uint32_t b=v?*(const uint32_t *)v:0;
+  for(uint32_t i=0;i<TB_ROWS;i++){
+    rows[i][0]=0;
+    if(i<count&&b)board_copy_string(BOARD_PTR(b+i*stride)+TB_STOCK_ROW_TITLE,rows[i],TB_TXT);
+  }
+}
+/* The first `max` schedule elements: title, start, end, offset and the tomorrow byte (board.h TB_STOCK_SCHED_*). */
+void board_read_events(const uint8_t *v,uint32_t count,TBEvent *ev,uint32_t max){
+  uint32_t b=v?*(const uint32_t *)v:0;
+  for(uint32_t i=0;i<max;i++){
+    TBEvent *o=&ev[i];
+    o->title[0]=0;o->t.start=o->t.end=0;o->t.offset=0;o->t.tomorrow=0;
+    if(i>=count||!b)continue;
+    const uint8_t *e=BOARD_PTR(b+i*TB_STOCK_SCHEDULE_STRIDE);
+    board_copy_string(e+TB_STOCK_ROW_TITLE,o->title,TB_TXT);
+    o->t.start=*(const uint32_t *)(e+TB_STOCK_SCHED_START);
+    o->t.end=*(const uint32_t *)(e+TB_STOCK_SCHED_END);
+    o->t.offset=*(const int32_t *)(e+TB_STOCK_SCHED_OFFSET);
+    o->t.tomorrow=*(e+TB_STOCK_SCHED_TOMORROW)?1:0;
+  }
+}
+static uint32_t sig_text(uint32_t h,const char *s){while(*s)h=h*33u+(uint8_t)*s++;return h*33u;}
+uint32_t board_data_sig(const TBData *d){
+  uint32_t h=d->todoN*31u+d->schedN*17u+7u;
+  for(uint32_t r=0;r<TB_ROWS;r++)h=sig_text(h,d->todo[r]);
+  for(uint32_t r=0;r<TB_SCHED_ROWS;r++){
+    const TBEvent *e=&d->sched[r];
+    h=sig_text(h,e->title);
+    h=h*37u+e->t.start;h=h*37u+e->t.end;h=h*37u+(uint32_t)e->t.offset;h=h*37u+e->t.tomorrow;
+  }
+  return h;
+}
+/* DashboardManager::getSnapshot fills TB_STOCK_SNAPSHOT_BYTES of plain words: pointers into the live service and copied
+ * bytes, no owned objects. Words 8 and 9 point at the todo and the schedule vector, which are live: they are walked only
+ * here, on the thread that runs applyDashboardUpdate and the board's build (the LVGL thread), never from the tick. */
+static void data_clear(TBData *d){for(size_t i=0;i<sizeof *d;i++)((volatile uint8_t *)d)[i]=0;}
+static void load_into(TBData *d){
+  uint32_t snap[TB_STOCK_SNAPSHOT_BYTES/4u];
+  void *mgr=dashboard_manager();
+  data_clear(d);
+  if(!mgr)return;
+  for(uint32_t i=0;i<TB_STOCK_SNAPSHOT_BYTES/4u;i++)snap[i]=0;
+  if(!dashboard_snapshot(mgr,snap))return;
+  d->todoN=board_vec_count(BOARD_PTR(snap[TB_STOCK_SNAPSHOT_TODO]),TB_STOCK_TODO_STRIDE);
+  d->schedN=board_vec_count(BOARD_PTR(snap[TB_STOCK_SNAPSHOT_SCHEDULE]),TB_STOCK_SCHEDULE_STRIDE);
+  board_read_rows(BOARD_PTR(snap[TB_STOCK_SNAPSHOT_TODO]),TB_STOCK_TODO_STRIDE,d->todoN,d->todo);
+  board_read_events(BOARD_PTR(snap[TB_STOCK_SNAPSHOT_SCHEDULE]),d->schedN,d->sched,TB_SCHED_ROWS);
+}
+/* A new heap copy of the shown data, or NULL when the heap is out (the board then draws empty lists). */
+static TBData *data_load(void){
+  TBData *d=stream_memalign(8,sizeof *d);
+  if(!d){trace(163,1);return NULL;}
+  load_into(d);
+  return d;
+}
+static const TBData *data_or_empty(const TBData *d,TBData *scratch){
+  if(d)return d;
+  data_clear(scratch);
+  return scratch;
+}
+
+/* ---- the view ---- */
+static const uint8_t *strip_get(void){
+  size_t n;
+  const uint8_t *p=tb_strip_default(&n);
+  return tb_strip_check(p,n)?p:NULL;
+}
+static int page_lo(const uint8_t *s){int n=s?-(int)s[TB_REC_NLEFT]:0;return n<TB_PAGE_MIN?TB_PAGE_MIN:n;}
+static int page_hi(const uint8_t *s){int n=s?(int)s[TB_REC_NRIGHT]:0;return n>TB_PAGE_MAX?TB_PAGE_MAX:n;}
+static void fill(TBTail *t,void *root,const TBData *d){
+  TBCtx x;
+  TBCur c={root,0,false,true};
+  const uint8_t *strip=strip_get();
+  TBPage pg;
+  context(t,&x);
+  t->minute=tb_minute_of(x.now);
+  t->level=(int8_t)(x.level<0||x.level>100?-1:x.level);
+  t->charging=x.charging?1:0;
+  if(!strip){trace(162,4);return;}
+  tb_pager(&c,strip,t->page);
+  if(t->page==0)tb_main_page(t,&c,strip,d,&x);
+  else if(tb_strip_side(strip,t->page,&pg)){
+    tb_status_side(t,&c,&pg,&x);
+    t->dyn=(uint8_t)c.k;
+    tb_side_page(t,&c,&pg,d,&x,false);
+  }
+  if(!c.ok)trace(162,5);
+}
+/* Hide every child of the stock root except ours (v1). add_flag(HIDDEN) invalidates the object's area every time, so objects
+ * that are already hidden are skipped. */
+static void cover(void *bv){
+  TBTail *t=tb_tail(bv);
+  void *parent=stock_root(bv);
+  if(!t||!alive(bv)||!t->root||t->parent!=parent)return;
+  uint8_t *sa=ptr(parent,TIO_STOCK_OBJ_SPEC_ATTR);
+  if(!sa)return;
+  void **kids=ptr(sa,TIO_STOCK_SPEC_CHILDREN);
+  uint32_t n=*(volatile uint16_t *)(sa+TIO_STOCK_SPEC_CHILD_CNT);
+  if(!kids)return;
+  for(uint32_t i=0;i<n;i++){
+    void *k=kids[i];
+    if(k&&k!=t->root&&!native_has_flag(k,TIO_STOCK_OBJ_FLAG_HIDDEN))tio_lv_obj_add_flag(k,TIO_STOCK_OBJ_FLAG_HIDDEN);
+  }
+}
+static void forget(TBTail *t){t->root=t->clock=t->batt_icon=t->batt_text=t->date=NULL;}
+/* Our root's DELETE callback (user data = the board): stock deleted the stock root (board destructor, page unload), or build
+ * deleted our old root. Forget the objects, free the data copy and stop the tick with them. The clock font stays: labels
+ * may still hold it until LVGL has deleted root's children, and the board keeps it for its next root. */
+static void root_deleted(void *e){
+  TBTail *t=tb_tail(stream_event_user(e));
+  if(!t)return;
+  forget(t);
+  if(t->data){stream_free(t->data);t->data=NULL;}
+  if(t->timer){stream_timer_delete(t->timer);t->timer=NULL;}
+}
+static void tick(void *timer);
+/* Build our view under the current stock root on t->page. d (heap, may be NULL) becomes the root's data copy. keep: the tick's
+ * own timer when the tick itself rebuilds (it is kept rather than deleted inside its own callback), else NULL. */
+static void build(void *bv,TBData *d,void *keep){
+  TBTail *t=tb_tail(bv);
+  void *parent=stock_root(bv),*r;
+  TBData empty;
+  if(!t||!alive(bv)){if(d)stream_free(d);if(keep)stream_timer_delete(keep);return;}
+  if(t->root)tio_lv_obj_delete(t->root);   /* root_deleted forgets the objects, frees the old data and stops the old tick */
+  forget(t);
+  t->parent=parent;
+  r=box_new(parent,0,0,TB_W,TB_H,0);
+  if(!r){if(d)stream_free(d);if(keep)stream_timer_delete(keep);trace(162,1);return;}
+  if(!stream_add_event(r,root_deleted,TIO_STOCK_EVENT_DELETE,bv)){
+    tio_lv_obj_delete(r);if(d)stream_free(d);if(keep)stream_timer_delete(keep);trace(162,2);return;
+  }
+  t->root=r;
+  t->data=d;
+  t->lang=board_lang();
+  t->screen=focus_screen_on()?1:0;
+  const TBData *shown_data=data_or_empty(d,&empty);
+  t->sig=board_data_sig(shown_data);
+  fill(t,r,shown_data);
+  cover(bv);
+  if(keep)t->timer=keep;
+  if(!t->timer){t->timer=stream_timer_create(tick,TB_TICK_MS,bv);if(!t->timer)trace(162,3);}
+}
+/* Rebuild from the data the root already holds (the tick: language, wake). The snapshot is not read. */
+static void rebuild_kept(void *bv,TBTail *t,void *timer){
+  TBData *d=t->data;
+  t->data=NULL;
+  t->timer=NULL;   /* detached: root_deleted must not delete the running timer */
+  build(bv,d,timer);
+}
+/* Data update in place (section 7): Main changes its two lines; a side page with data blocks changes its texts when every
+ * count is the same and is rebuilt when a count changed; Left 1 (tiles only) changes nothing. d is a new heap copy. */
+static bool page_has_data(const TBPage *pg){
+  for(unsigned i=0;i<pg->n;i++){TBBlock b=tb_block(pg,i);if(b.type!=TB_BLK_SHORTCUT&&b.type!=TB_BLK_ACTION)return true;}
+  return false;
+}
+static void update_data(void *bv,TBTail *t,TBData *d){
+  const uint8_t *strip=strip_get();
+  TBPage pg;
+  TBCtx x;
+  uint32_t todo_was=t->data?t->data->todoN:0u,sched_was=t->data?t->data->schedN:0u;
+  if(t->page!=0&&strip&&tb_strip_side(strip,t->page,&pg)&&page_has_data(&pg)&&(todo_was!=d->todoN||sched_was!=d->schedN)){
+    build(bv,d,NULL);
+    return;
+  }
+  if(t->data)stream_free(t->data);
+  t->data=d;
+  t->sig=board_data_sig(d);
+  context(t,&x);
+  if(t->page==0){
+    uint32_t s=tb_main_lines(NULL,d,&x);
+    if(s!=t->lines){TBCur c={t->root,t->dyn,true,true};t->lines=tb_main_lines(&c,d,&x);if(!c.ok)trace(164,1);}
+  }else if(strip&&tb_strip_side(strip,t->page,&pg)&&page_has_data(&pg)){
+    TBCur c={t->root,t->dyn,true,true};
+    tb_side_page(t,&c,&pg,d,&x,true);
+    if(!c.ok)trace(164,2);
+  }
+  cover(bv);
+}
+/* The tick (user data = the board), once a second. It lives exactly as long as our root (root_deleted deletes it). */
+static void tick(void *timer){
+  void *bv=ptr(timer,TIO_STOCK_TIMER_USER);
+  TBTail *t=tb_tail(bv);
+  if(!t||t->timer!=timer){stream_timer_delete(timer);return;}   /* not ours any more (belt and braces, as v1) */
+#if TB_COVER_IN_TICK
+  cover(bv);
+#endif
+  if(!t->root)return;
+#if TB_WAKE_TO_MAIN
+  /* Wake lands on Main: a tick that sees the screen off puts the board on Main; a change from off to on rebuilds it. */
+  uint8_t on=focus_screen_on()?1:0,was=t->screen;
+  t->screen=on;
+  if((!on&&t->page!=0)||(on&&!was)){t->page=0;rebuild_kept(bv,t,timer);return;}
+#endif
+  if(board_lang()!=t->lang){rebuild_kept(bv,t,timer);return;}
+  int64_t now=local_now();
+  uint32_t minute=tb_minute_of(now);
+  if(minute!=t->minute){
+    bool new_day=minute/TB_MINUTES_PER_DAY!=t->minute/TB_MINUTES_PER_DAY;
+    t->minute=minute;
+    tb_clock_set(t,now);
+    if(t->page==0){
+      TBCtx x;
+      TBData empty;
+      const TBData *d=data_or_empty(t->data,&empty);
+      context(t,&x);
+      if(new_day)tb_main_date(t,&x);
+      /* The next event and the tomorrow rule depend on now: recheck them from the copy (never the snapshot). */
+      uint32_t s=tb_main_lines(NULL,d,&x);
+      if(s!=t->lines){TBCur c={t->root,t->dyn,true,true};t->lines=tb_main_lines(&c,d,&x);}
+    }
+  }
+  if(t->page==0&&t->batt_text){
+    int lv=battery_level();
+    uint8_t ch=battery_charging()?1:0;
+    if(lv<0||lv>100)lv=-1;
+    if(lv!=t->level||ch!=t->charging){
+      TBCtx x;
+      t->level=(int8_t)lv;
+      t->charging=ch;
+      context(t,&x);
+      x.level=lv;
+      x.charging=ch;
+      tb_main_batt(t,&x);
+    }
+  }
+}
+/* The wheel rule (section 7): whenever our view exists, 0x13/0x14 are ours, also at either end (no wrap; stock never pages
+ * behind the cover) and during the 200 ms lock after a step; a step changes the page and rebuilds the view. */
+static bool page_key(void *bv,void *event){
+  TBTail *t=tb_tail(bv);
+  if(!t||!t->root||!alive(bv)||!event||native_event_code(event)!=TIO_STOCK_EVENT_KEY)return false;
+  unsigned key=native_event_key(event);
+  if(key!=TB_KEY_NEXT&&key!=TB_KEY_PREV)return false;
+  const uint8_t *strip=strip_get();
+  int next=t->page+(key==TB_KEY_NEXT?1:-1);
+  uint32_t now=stream_tick();
+  if(t->step_ms&&(uint32_t)(now-t->step_ms)<TIO_WHEEL_LOCK_PAGE_MS)return true;
+  if(next>=page_lo(strip)&&next<=page_hi(strip)){
+    t->page=(int8_t)next;
+    t->step_ms=now?now:1u;
+    build(bv,data_load(),NULL);
+  }
+  return true;
+}
+
+/* ---- patch-site entry points (v1) ---- */
+/* Replaces exactly mov.w r0,#0x2c0 + BL operator new in ensureBoardView (8 bytes: bl + two nops). The caller resumes at
+ * mov r6,r0 with its own NULL path. The block is the stock object plus the 64-byte tail (0x300), pre-filled for the check. */
+void *port_allocate_board(void){
+  void *bv=port_stock_new(TB_TAIL_END);
+  if(bv)tail_fill(bv);
+  return bv;
+}
+/* Retargets the BL to the stock constructor; all five words are forwarded. The fill past the stock object is intact -> arm
+ * the tail; otherwise the board stays plain stock. */
+void *m8_hook_board_ctor(void *bv,uint32_t a,uint32_t b,uint32_t c,uint32_t d){
+  stock_board_ctor(bv,a,b,c,d);
+  if(!tail_fill_intact(bv)){trace(161,1);return bv;}
+  tail_arm(bv);
+  native_log(1,0,0,0,"[TurboBoard] %s",tb_notice);
+  trace(160,0);
+  return bv;
+}
+/* BoardView::show: stock first, then our view over it, on the page it had unless the stock root is new (then Main). Returning
+ * from the app list or an app comes here, so the board comes back on its page (v1's behaviour). */
+void m8_hook_board_show(void *bv){
+  stock_board_show(bv);
+  TBTail *t=tb_tail(bv);
+  void *parent=stock_root(bv);
+  if(!t||!alive(bv))return;
+  if(t->parent!=parent)t->page=0;
+  build(bv,data_load(),NULL);
+}
+/* The BoardView key handler, after stock's Do Not Disturb overlay, wake and screen gates. Nonzero: the caller stops the event. */
+bool m8_hook_board_event(void *bv,void *event){
+  return page_key(bv,event)||stock_board_event(bv,event);
+}
+/* applyDashboardUpdate(out, manager, configDirty, layoutMask, dataMask): wraps stock and never touches stock's 12-byte result
+ * record. Then, once our view has been built under the current stock root: reload the data; if it changed, update the page
+ * in place (or rebuild it, section 7); re-cover either way. */
+void *m8_hook_board_apply(void *out,void *vm,uint32_t dirty,uint32_t layout,uint32_t data){
+  void *result=stock_board_apply(out,vm,dirty,layout,data);
+  void *bv=ptr(vm,TB_STOCK_MANAGER_BOARD);
+  TBTail *t=tb_tail(bv);
+  if(t&&alive(bv)&&t->parent==stock_root(bv)){
+    TBData *d=data_load();
+    if(!t->root)build(bv,d,NULL);
+    else if(!d)cover(bv);
+    else if(board_data_sig(d)==t->sig){stream_free(d);cover(bv);}
+    else update_data(bv,t,d);
+  }
+  return result;
+}
+#if TB_KEYS_IN_VM_CHAIN
+/* Stock focus mode's overlay root (manager -> overlay -> LVGL root, as lock-v1/lock_native.c reads it), shown or not. */
+static bool dnd_overlay_up(void){
+  void *m=tio_focus_manager,*o=ptr(m,TIO_STOCK_FOCUS_MGR_OVERLAY),*r=ptr(o,TIO_STOCK_FOCUS_OVERLAY_ROOT);
+  return r&&!native_has_flag(r,TIO_STOCK_OBJ_FLAG_HIDDEN);
+}
+#endif
+/* m8_hook_vm_event's chain entry (owner decision D1, v1). Off (default): false, the keys reach m8_hook_board_event behind
+ * stock's gates. On: in board state, the wheel keys are taken here, before stock's gates. */
+bool tb_vm_event(void *event){
+#if TB_KEYS_IN_VM_CHAIN
+  void *vm=stream_event_user(event);
+  if(!vm||word(vm,TIO_STOCK_MANAGER_STATE)!=TB_STOCK_STATE_BOARD)return false;
+  if(!focus_screen_on()||native_wake_overlay()||dnd_overlay_up())return false;
+  if(!page_key(ptr(vm,TB_STOCK_MANAGER_BOARD),event))return false;
+  nav_stop_event(event);
+  return true;
+#else
+  (void)event;
+  return false;
+#endif
+}

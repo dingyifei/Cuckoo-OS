@@ -1,0 +1,182 @@
+#ifndef TIO_BOARD_EMU_H
+#define TIO_BOARD_EMU_H
+/* EMU-ONLY (emulator only, never a release, never a device): the board system, stage 1 (private notes,
+ * dirty/emu/dashboard-redesign-1/BUILD-STAGE1.md revision 3; the design is DESIGN.md beside it). It keeps BOARD2's five
+ * stock 1.0.6.11 patch sites, its tail behind the stock BoardView, its cover step and its readers of the stock dashboard
+ * snapshot (src/board-emu-v1, the reference), and replaces BOARD2's three fixed pages with a strip of three pages (Left 1,
+ * Main, Right 1) drawn from a version 2 record (tb_strip.h) on a grid engine (tb_layout.h). board.c refuses to compile
+ * unless build.py says the tree is emuOnly (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME> label of RELEASE).
+ *
+ * Stock BoardView layout on 1.0.6.11. These stay board-local on purpose, as in v1: src/stock_layout.h admits only values
+ * with two witnesses in tests/stock_layout_witnesses.json, and these have not been through that process (the private
+ * notes list the instructions each one was read from). Stock addresses are in link.ld and build-inputs.json (emuOverlay). */
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include "tb_layout.h"
+#include "tb_text.h"
+#include "tb_strip.h"
+#define TB_STOCK_BOARD_BYTES 0x2c0u      /* ensureBoardView allocates the stock BoardView with mov.w r0,#0x2c0 */
+#define TB_STOCK_BOARD_ROOT 0x18u        /* BoardView: its LVGL root (init stores it, show and the destructor read it) */
+#define TB_STOCK_BOARD_DEAD 0x219u       /* BoardView byte: 1 = destroying or root deleted (destructor, root DELETE callback), 0 after init */
+#define TB_STOCK_MANAGER_BOARD 0x4u      /* view manager: the BoardView, created lazily by ensureBoardView */
+#define TB_STOCK_STATE_BOARD 0u          /* view manager state while the board is the launcher's view */
+#define TB_STOCK_SNAPSHOT_BYTES 0xf8u    /* DashboardManager getSnapshot clears and fills this many bytes */
+#define TB_STOCK_SNAPSHOT_TODO 8u        /* snapshot word: address of the todo vector (data snapshot +0x14) */
+#define TB_STOCK_SNAPSHOT_SCHEDULE 9u    /* snapshot word: address of the schedule vector (data snapshot +0x18) */
+#define TB_STOCK_TODO_STRIDE 0x38u       /* todo element size */
+#define TB_STOCK_SCHEDULE_STRIDE 0x40u   /* schedule element size (SchedulePersistence_Save walks it with lsl #6) */
+#define TB_STOCK_ROW_TITLE 0x8u          /* the title string inside an element (libc++ std::string) */
+/* Schedule element fields (TodoProtocol schedule parser and SchedulePersistence_Save; feasibility/data.md (b)). That the
+ * snapshot's schedule vector holds this element type is inferred, not shown. */
+#define TB_STOCK_SCHED_START 0x18u       /* startTime: u32 seconds since 1970, UTC */
+#define TB_STOCK_SCHED_END 0x1cu         /* endTime: u32 seconds since 1970, UTC */
+#define TB_STOCK_SCHED_OFFSET 0x2cu      /* localTimeOffset: int32 seconds east of UTC */
+#define TB_STOCK_SCHED_TOMORROW 0x30u    /* isTomorrowSchedule: byte */
+#define TB_KEY_NEXT 0x13u                /* encoder step +1, as the stock board key handler reads it (+1 page) */
+#define TB_KEY_PREV 0x14u                /* encoder step -1 (-1 page) */
+/* The 32-bit libc++ layouts the stock data uses (named here for tools/check_layout.py, which refuses literal offsets). */
+#define TB_STD_STRING_SHORT_DATA 1u      /* std::string short form: byte 0 = size << 1, the bytes follow */
+#define TB_STD_STRING_LONG_SIZE 4u       /* std::string long form (byte 0 bit 0 set): the size word */
+#define TB_STD_STRING_LONG_DATA 8u       /* std::string long form: the data pointer word */
+#define TB_STD_VECTOR_END 4u             /* std::vector {begin, end, cap}: the end pointer word */
+/* Stock gmtime_r's struct tm (newlib/NuttX order, as stock's setRtc and schedule card read it: minute +4, hour +8, day +0xc,
+ * month +0x10, year since 1900 +0x14, weekday +0x18, day of year +0x1c). The board passes a larger zeroed buffer. */
+typedef struct {
+  int32_t sec, min, hour, mday, mon, year, wday, yday, isdst;
+  int32_t spare[7];
+} TBStockTm;
+#define TB_TM_MIN 0x4u
+#define TB_TM_HOUR 0x8u
+#define TB_TM_MDAY 0xcu
+#define TB_TM_MON 0x10u
+#define TB_TM_YEAR 0x14u
+#define TB_TM_WDAY 0x18u
+#define TB_TM_YDAY 0x1cu
+_Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour) == TB_TM_HOUR &&
+               offsetof(TBStockTm, mday) == TB_TM_MDAY && offsetof(TBStockTm, mon) == TB_TM_MON &&
+               offsetof(TBStockTm, year) == TB_TM_YEAR && offsetof(TBStockTm, wday) == TB_TM_WDAY &&
+               offsetof(TBStockTm, yday) == TB_TM_YDAY, "stock struct tm fields");
+
+/* Stage 1 constants (section 4). */
+#define TB_ROWS 3u                       /* list rows shown */
+#define TB_SCHED_ROWS 8u                 /* schedule elements copied: the list shows the first three, the next-event pick
+                                          * looks at the first eight */
+#define TB_TXT 64u                       /* one title: a full-width line is 38 letters or 19 hanzi (57 bytes) */
+#ifndef TB_TICK_MS
+#define TB_TICK_MS 1000u                 /* the tick; the clock label changes once a minute */
+#endif
+#define TB_PAGE_MIN (-1)                 /* Left 1 .. Right 1; the strip's own counts are checked against these */
+#define TB_PAGE_MAX 1
+/* The clock: 1 (default) draws it with the 6x pixel digit table (font-v1 tft_clock_font_new); 0 uses the spec's fallback,
+ * the stock 48 px font at (219, 170), level full. A run that sees the 6x table not draw falls back on its own. */
+#ifndef TB_PIXEL_CLOCK
+#define TB_PIXEL_CLOCK 1
+#endif
+/* Wake lands on Main (section 7). 0 keeps v1's page across sleep. */
+#ifndef TB_WAKE_TO_MAIN
+#define TB_WAKE_TO_MAIN 1
+#endif
+/* Owner decision D1 (BOARD2): where the board's wheel keys are taken. 0 (default): at the stock BoardView key handler
+ * (m8_hook_board_event), after stock's gates. 1: first, in m8_hook_vm_event's module chain (tb_vm_event). */
+#ifndef TB_KEYS_IN_VM_CHAIN
+#define TB_KEYS_IN_VM_CHAIN 0
+#endif
+/* Owner decision D5 (BOARD2): 1 puts P3e's cover step back into the tick. 0 (default): cover only at show, at
+ * applyDashboardUpdate and at a page change. Stage 1 keeps 0 (the tick does not re-hide stock content). */
+#ifndef TB_COVER_IN_TICK
+#define TB_COVER_IN_TICK 0
+#endif
+
+/* The module's tail behind the stock BoardView (the module has no RAM of its own: link.ld refuses .data and .bss). As in
+ * v1: port_allocate_board pre-fills it, m8_hook_board_ctor checks the fill after the stock constructor and arms it; every
+ * access goes through tb_tail, which is NULL unless armed. The canary comes first. 64 bytes; the allocation is 0x300. */
+typedef struct TBData TBData;
+typedef struct {
+  uint32_t canary;              /* TB_TAIL_MAGIC ^ the board's address once armed; anything else means unarmed */
+  void *root, *parent;          /* our 540x220 child of the stock root, and the stock root it was built under */
+  void *timer;                  /* the tick; lives exactly as long as root (deleted from root's DELETE callback) */
+  const void *font;             /* the 6x clock font (LVGL heap), made once per board and kept for its life; NULL = not made */
+  TBData *data;                 /* the copy of the shown data (heap, owned by root: freed when root is deleted) */
+  void *clock;                  /* the label that changes once a minute: Main's clock, a side page's time */
+  void *batt_icon, *batt_text;  /* Main's battery chip: the icon and the value */
+  void *date;                   /* Main's date */
+  uint32_t sig;                 /* the data signature shown */
+  uint32_t lines;               /* Main's two lines as shown (a signature), so a minute that changes nothing redraws nothing */
+  uint32_t minute;              /* the local minute shown (minutes since 1970); its day is minute / 1440 */
+  uint32_t step_ms;             /* stream_tick() of the last page step: the next one waits TIO_WHEEL_LOCK_PAGE_MS */
+  int8_t page;                  /* the page shown: -1 Left 1, 0 Main, 1 Right 1 */
+  int8_t level;                 /* the battery level shown, -1 unknown */
+  uint8_t charging;             /* the charging state shown */
+  uint8_t lang;                 /* the language shown: TLG_EN or TLG_ZH */
+  uint8_t dyn;                  /* index of root's first child that a data update changes in place */
+  uint8_t screen;               /* the screen state the last tick saw: 1 on, 0 off */
+  uint8_t fallback_clock;       /* 1 once the 6x clock font could not be made: the stock 48 px clock from then on */
+  uint8_t spare[1];
+} TBTail;
+#define TB_TAIL_OFFSET ((TB_STOCK_BOARD_BYTES+_Alignof(TBTail)-1u)&~(_Alignof(TBTail)-1u))
+#define TB_TAIL_END (TB_TAIL_OFFSET+sizeof(TBTail))
+#define TB_TAIL_BYTES 64u
+#define TB_ALLOC_BYTES 0x300u            /* build-inputs.json edit '768-byte board allocation' (was 0x2e8 with BOARD2's 40-byte tail) */
+#if UINTPTR_MAX==0xffffffffu
+_Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==TB_TAIL_BYTES&&TB_TAIL_END==TB_ALLOC_BYTES,
+               "32-bit target: 64-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x300");
+#endif
+#define TB_TAIL_MAGIC 0x54494f42u  /* "TIOB" */
+#define TB_TAIL_FILL  0x5a17b0a7u  /* pre-fill written by port_allocate_board; never a canary the check accepts */
+_Static_assert(TB_STOCK_BOARD_BYTES%4u==0u,"the fill and its check walk 32-bit words from the end of the stock object");
+
+/* Read-only data the board shows, copied out of the stock DashboardManager snapshot (never written back). */
+typedef struct { char title[TB_TXT]; TBEventTime t; } TBEvent;
+struct TBData {
+  uint32_t todoN, schedN;       /* the counts in the snapshot (at most 64) */
+  char todo[TB_ROWS][TB_TXT];
+  TBEvent sched[TB_SCHED_ROWS];
+};
+
+/* Patch-site entry points (build-inputs.json edits; the stock_board_* trampolines are in trampolines.S). */
+void *port_allocate_board(void);
+void *m8_hook_board_ctor(void *board,uint32_t a,uint32_t b,uint32_t c,uint32_t d);
+void m8_hook_board_show(void *board);
+bool m8_hook_board_event(void *board,void *event);
+void *m8_hook_board_apply(void *out,void *manager,uint32_t dirty,uint32_t layout,uint32_t data);
+/* m8_hook_vm_event's chain entry (navigation-runtime-v1/nav_service.c); false unless TB_KEYS_IN_VM_CHAIN. */
+bool tb_vm_event(void *event);
+/* Pure readers of the stock data, host-tested in tests/board_v2_test.c (BOARD_PTR maps guest words there). */
+void board_copy_string(const uint8_t *s,char *out,size_t cap);
+uint32_t board_vec_count(const uint8_t *v,uint32_t stride);
+void board_read_rows(const uint8_t *v,uint32_t stride,uint32_t count,char rows[][TB_TXT]);
+void board_read_events(const uint8_t *v,uint32_t count,TBEvent *ev,uint32_t max);
+uint32_t board_data_sig(const TBData *d);
+
+/* ---- drawing, shared by board.c, tb_blocks.c and tb_main.c (LVGL; host-modelled in tests/board_v2_test.c) ---- */
+/* A cursor over root's children: in build mode every call makes a new object; in update mode (a data change on the same
+ * page) it takes root's next child instead and changes its text, colour, place and visibility. Both walks run the same
+ * code, so the order matches. */
+typedef struct { void *root; uint32_t k; bool update; bool ok; } TBCur;
+void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s);
+void *tb_box(TBCur *c,int x,int y,int w,int h,uint32_t color,bool shown);
+void *tb_text_fit(TBCur *c,int x,int y,int w,uint32_t color,const char *s);   /* truncated to w by columns, then tb_label */
+void tb_place_label(void *o,int x,int y,int w);
+/* What a page draws from, prepared by board.c. */
+typedef struct {
+  unsigned lang;                /* TLG_EN or TLG_ZH */
+  int64_t now;                  /* local seconds (fm_local_time) */
+  TBTm today;                   /* gmtime_r of now */
+  int level;                    /* battery, -1 unknown */
+  bool charging;
+} TBCtx;
+const char *tb_str(unsigned key,unsigned lang);    /* tio_text with the board's language */
+void tb_gmtime(int64_t t,TBTm *out);               /* stock gmtime_r on the full 64-bit value */
+/* tb_blocks.c */
+void tb_pager(TBCur *c,const uint8_t *strip,int page);
+void tb_status_side(TBTail *t,TBCur *c,const TBPage *pg,const TBCtx *x);
+void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,const TBCtx *x);
+void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCtx *x,bool update);
+/* tb_main.c */
+void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x);
+uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x);  /* the two lines; returns their signature */
+void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's icon, text and level in place */
+void tb_main_date(TBTail *t,const TBCtx *x);                      /* the date text in place */
+void tb_clock_set(TBTail *t,int64_t now);                         /* the clock or time label's text */
+#endif

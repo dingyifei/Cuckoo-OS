@@ -1,0 +1,181 @@
+#ifndef TIO_TB_LAYOUT_H
+#define TIO_TB_LAYOUT_H
+/* EMU-ONLY board, stage 1 (BUILD-STAGE1.md sections 4 and 6): pure geometry of the lens pages, in lens pixels. No stock
+ * address or stock offset lives here; everything is the design's own grid (DESIGN.md section 3) and is host-tested in
+ * tests/board_v2_layout_test.c. Tables are function-local so a file that includes this header and uses none of them
+ * carries none of them. */
+#include <stdint.h>
+#include <stdbool.h>
+
+/* The lens and its bands. */
+#define TB_W 540
+#define TB_H 220
+#define TB_CORE_X0 40                    /* lens-core-x: blocks live in x 40..500 */
+#define TB_CORE_X1 500
+#define TB_CORE_W (TB_CORE_X1-TB_CORE_X0)
+#define TB_GRID_Y_END 212                /* y 212..220 stays empty */
+#define TB_VGUT 8                        /* gutter between grid rows */
+
+/* Text: every text is the 24 px pixel table (lat24/cjk24): 12 px per Latin letter, 24 px per hanzi or icon, 28 px box. */
+#define TB_TEXT_SIZE 24
+#define TB_TEXT_H 28
+#define TB_COL_PX 12                     /* one column: a Latin letter; a hanzi or an icon is two */
+#define TB_ICON_PX 24                    /* a 12x12 icon doubled in lat24 */
+
+/* Status row (pages with one or two grid rows) and the pager. */
+#define TB_STATUS_Y 18                   /* text box top */
+#define TB_TITLE_W 180                   /* a side page's title, at most */
+#define TB_DATE_W 190                    /* Main's date, at most */
+#define TB_TIME_W 60                     /* "13:47" */
+#define TB_PAGER_Y 30                    /* the pager marks: y 30..34 */
+#define TB_PAGER_DOT 4                   /* a side page: 4x4 */
+#define TB_PAGER_BAR 12                  /* Main: 12x4 */
+#define TB_PAGER_STEP 12                 /* one dot to the next */
+#define TB_PAGER_BAR_STEP 20             /* the bar to the next mark */
+#define TB_PAGER_MID 270                 /* the marks are centred on x 270 */
+
+/* Chips in the status row (DESIGN.md sections 13 and 18.6): packed from x 500 inward in a 150 px zone, 14 px apart; a chip
+ * that does not fit there goes after the date if it ends by x 190, else it is dropped. */
+#define TB_CHIP_ZONE 150
+#define TB_CHIP_GAP 14
+#define TB_CHIP_LEFT_END 190
+#define TB_CHIP_ICON_GAP 4               /* icon (24) + 4 px + value */
+#define TB_BATT_CHIP_W (TB_ICON_PX+TB_CHIP_ICON_GAP+3*TB_COL_PX) /* "80%": 64; fixed, so nothing reflows on a change */
+#define TB_CHIP_ICON_DY 2                /* the icon's 24x24 box top sits 2 px below the text box top (y 20) */
+
+/* Main (section 6): two text rows above the clock. */
+#define TB_MAIN_ROW_A 62
+#define TB_MAIN_ROW_B 100
+#define TB_TODO_MARK 4                   /* the to-do square: 4x4, at (44, row + 12) */
+#define TB_TODO_MARK_DX 4
+#define TB_TODO_MARK_DY 12
+#define TB_MAIN_TODO_X 60                /* the to-do title, at most 440 px */
+#define TB_MAIN_TIME_X 40                /* the event's start time, 60 px */
+#define TB_MAIN_EVENT_X 112              /* the event's title, at most 388 px */
+/* The clock: the ink of "13:47" in the 6x digit table is 174 x 48 with its top-left at (183, 156). */
+#define TB_CLOCK_INK_X 183
+#define TB_CLOCK_INK_Y 156
+#define TB_CLOCK_DIGIT_H 48
+#define TB_CLOCK_ADV 36
+#define TB_CLOCK_W (5*TB_CLOCK_ADV)      /* the label: five advances */
+/* The fallback clock: the stock 48 px font ("solid, M"), its label at (219, 170), level full. */
+#define TB_CLOCK_FB_X 219
+#define TB_CLOCK_FB_Y 170
+#define TB_CLOCK_FB_W 120
+#define TB_CLOCK_FB_H 56
+#define TB_CLOCK_FB_SIZE 48
+
+/* List block (1x2 cell and up): title at y+4, rows at y+44, y+80, y+116. */
+#define TB_LIST_TITLE_DY 4
+#define TB_LIST_ROW0_DY 44
+#define TB_LIST_PITCH 36
+#define TB_LIST_ROWS 3
+#define TB_LIST_MARK_DX 2                /* to-do rows: square at (x+2, row+12), title at x+16 */
+#define TB_LIST_TODO_DX 16
+#define TB_LIST_TIME_W 60                /* schedule rows: time at x (60 px), title at x+72 */
+#define TB_LIST_EVENT_DX 72
+
+/* Tile block (2x4 cell, 106 x 74): icon box at (x+41, y+7), label centred in (x, y+37, 106, 28). */
+#define TB_TILE_ICON_DY 7
+#define TB_TILE_LABEL_DY 37
+
+typedef struct { int16_t x, y, w, h; } TBRect;
+
+/* The seven grids, by the record's grid id (DESIGN.md 18.5 / section 6): 0 1x2, 1 2x1, 2 2x2, 3 2x4, 4 4x2, 5 3x3, 6 4x4. */
+enum { TB_GRID_1X2, TB_GRID_2X1, TB_GRID_2X2, TB_GRID_2X4, TB_GRID_4X2, TB_GRID_3X3, TB_GRID_4X4, TB_GRID_COUNT };
+/* Frame: 'T' keeps the status row (grid from y 56), 'F' has only the pager (grid from y 28), 'N' keeps a slim name row (y 44). */
+enum { TB_FRAME_STATUS, TB_FRAME_FULL, TB_FRAME_NAME };
+typedef struct { uint8_t rows, cols, frame, hgut; } TBGridDef;
+
+static inline bool tb_grid_def(unsigned grid, TBGridDef *g)
+{
+  static const TBGridDef defs[TB_GRID_COUNT] = {
+    {1, 2, TB_FRAME_STATUS, 12}, {2, 1, TB_FRAME_STATUS, 0}, {2, 2, TB_FRAME_STATUS, 12}, {2, 4, TB_FRAME_STATUS, 12},
+    {4, 2, TB_FRAME_FULL, 12},   {3, 3, TB_FRAME_FULL, 14},  {4, 4, TB_FRAME_NAME, 12},
+  };
+  if (grid >= TB_GRID_COUNT) return false;
+  *g = defs[grid];
+  return true;
+}
+static inline int tb_frame_y0(unsigned frame)
+{
+  return frame == TB_FRAME_STATUS ? 56 : frame == TB_FRAME_FULL ? 28 : 44;
+}
+/* One cell: width, height and the grid's top. False for an unknown grid. */
+static inline bool tb_cell_size(unsigned grid, int *cw, int *ch, int *y0)
+{
+  TBGridDef g;
+  if (!tb_grid_def(grid, &g)) return false;
+  *y0 = tb_frame_y0(g.frame);
+  *cw = (TB_CORE_W - g.hgut * (g.cols - 1)) / g.cols;
+  *ch = (TB_GRID_Y_END - *y0 - TB_VGUT * (g.rows - 1)) / g.rows;
+  return true;
+}
+/* The rectangle of a block at (row, col) spanning rs x cs cells. False if the grid is unknown or the span leaves it. */
+static inline bool tb_span(unsigned grid, unsigned row, unsigned col, unsigned rs, unsigned cs, TBRect *r)
+{
+  TBGridDef g;
+  int cw, ch, y0;
+  if (!tb_grid_def(grid, &g) || !tb_cell_size(grid, &cw, &ch, &y0)) return false;
+  if (!rs || !cs || row + rs > g.rows || col + cs > g.cols) return false;
+  r->x = (int16_t)(TB_CORE_X0 + (int)col * (cw + g.hgut));
+  r->y = (int16_t)(y0 + (int)row * (ch + TB_VGUT));
+  r->w = (int16_t)(cw * (int)cs + g.hgut * ((int)cs - 1));
+  r->h = (int16_t)(ch * (int)rs + TB_VGUT * ((int)rs - 1));
+  return true;
+}
+
+/* The pager of a strip with nl pages left and nr right of Main: the mark of page p (-nl..nr) as x and width (y 30, 4 high).
+ * Dots 12 apart; the Main bar is 12 wide and the next mark starts 20 after it; the row is centred on x 270. */
+static inline int tb_pager_x(int nl, int nr, int p, int *w)
+{
+  int n = nl + 1 + nr, x = TB_PAGER_MID - (TB_PAGER_STEP * (n - 1) + TB_PAGER_BAR) / 2;
+  for (int i = -nl; i < p; i++) x += i == 0 ? TB_PAGER_BAR_STEP : TB_PAGER_STEP;
+  *w = p == 0 ? TB_PAGER_BAR : TB_PAGER_DOT;
+  return x;
+}
+
+/* Main's two rows (section 6). Row A holds the top to-do, row B the next event; with only one of them present it takes row
+ * B; with none, neither row is used. kind: 0 none, 1 to-do, 2 event. */
+enum { TB_LINE_NONE, TB_LINE_TODO, TB_LINE_EVENT };
+static inline void tb_main_rows(bool todo, bool event, uint8_t kind[2])
+{
+  kind[0] = kind[1] = TB_LINE_NONE;
+  if (todo && event) { kind[0] = TB_LINE_TODO; kind[1] = TB_LINE_EVENT; }
+  else if (todo) kind[1] = TB_LINE_TODO;
+  else if (event) kind[1] = TB_LINE_EVENT;
+}
+static inline int tb_main_row_y(unsigned row) { return row ? TB_MAIN_ROW_B : TB_MAIN_ROW_A; }
+/* Within a row at y: the to-do square, the to-do title, the event time and the event title. */
+static inline TBRect tb_main_mark(int y) { TBRect r = {TB_CORE_X0 + TB_TODO_MARK_DX, (int16_t)(y + TB_TODO_MARK_DY), TB_TODO_MARK, TB_TODO_MARK}; return r; }
+static inline TBRect tb_main_todo(int y) { TBRect r = {TB_MAIN_TODO_X, (int16_t)y, TB_CORE_X1 - TB_MAIN_TODO_X, TB_TEXT_H}; return r; }
+static inline TBRect tb_main_time(int y) { TBRect r = {TB_MAIN_TIME_X, (int16_t)y, TB_TIME_W, TB_TEXT_H}; return r; }
+static inline TBRect tb_main_event(int y) { TBRect r = {TB_MAIN_EVENT_X, (int16_t)y, TB_CORE_X1 - TB_MAIN_EVENT_X, TB_TEXT_H}; return r; }
+
+/* Chips: widths in priority order (highest first). Each gets its left x, or -1 when dropped. date_w is the drawn width of
+ * the date at the left (0 when the date is off). Returns how many were placed. */
+static inline unsigned tb_chips_pack(const int *w, unsigned n, int date_w, int *x)
+{
+  int right = TB_CORE_X1, budget = TB_CHIP_ZONE, left = TB_CORE_X0 + (date_w > 0 ? date_w + TB_CHIP_GAP : 0);
+  unsigned placed = 0;
+  for (unsigned i = 0; i < n; i++) {
+    x[i] = -1;
+    if (w[i] <= budget) {
+      right -= w[i];
+      x[i] = right;
+      right -= TB_CHIP_GAP;
+      budget -= w[i] + TB_CHIP_GAP;
+      placed++;
+    } else if (left + w[i] <= TB_CHIP_LEFT_END) {
+      x[i] = left;
+      left += w[i] + TB_CHIP_GAP;
+      placed++;
+    }
+  }
+  return placed;
+}
+
+/* Tile (icon over label) in a 2x4 cell. */
+static inline TBRect tb_tile_icon(TBRect c) { TBRect r = {(int16_t)(c.x + (c.w - TB_ICON_PX) / 2), (int16_t)(c.y + TB_TILE_ICON_DY), TB_ICON_PX, TB_ICON_PX}; return r; }
+static inline TBRect tb_tile_label(TBRect c) { TBRect r = {c.x, (int16_t)(c.y + TB_TILE_LABEL_DY), c.w, TB_TEXT_H}; return r; }
+#endif
