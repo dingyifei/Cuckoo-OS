@@ -144,7 +144,7 @@
       "offset": "0x514116",
       "address": "0x106a4116",
       "before": "1e2380b5",
-      "after": "a8f20fbc",
+      "after": "a8f2e7bb",
       "role": "Menu replacement frame_start",
       "kind": "bw",
       "target": "m8_hook_frame_start",
@@ -154,7 +154,7 @@
       "offset": "0x514126",
       "address": "0x106a4126",
       "before": "1e22a0f10f03",
-      "after": "a8f20bbc00bf",
+      "after": "a8f2e3bb00bf",
       "role": "Menu replacement frame_index",
       "kind": "bw",
       "target": "m8_hook_frame_index",
@@ -214,7 +214,7 @@
       "offset": "0x51139c",
       "address": "0x106a139c",
       "before": "4ff4867050f07cfc",
-      "after": "abf24cfa00bf00bf",
+      "after": "abf224fa00bf00bf",
       "role": "284-byte menu allocation",
       "kind": "bl",
       "target": "port_allocate_menu",
@@ -244,7 +244,7 @@
       "offset": "0x418482",
       "address": "0x105a8482",
       "before": "00242048214b84610360",
-      "after": "a4f347fa00bf00bf00bf",
+      "after": "a4f31ffa00bf00bf00bf",
       "role": "File callback registration",
       "kind": "bl",
       "target": "stream_register_shim",
@@ -258,7 +258,7 @@
       "kind": "bw",
       "target": "lock_hook_can_wakeup",
       "pad": 0,
-      "after": "cdf388bc"
+      "after": "cdf360bc"
     },
     {
       "offset": "0x3f2878",
@@ -268,7 +268,7 @@
       "kind": "bw",
       "target": "lock_hook_open_remote_audio",
       "pad": 0,
-      "after": "caf371b8"
+      "after": "caf349b8"
     },
     {
       "offset": "0x3f19d8",
@@ -278,7 +278,7 @@
       "kind": "bw",
       "target": "lock_hook_open_recorder",
       "pad": 0,
-      "after": "caf3ccbf"
+      "after": "caf3a4bf"
     },
     {
       "offset": "0x4c5a5c",
@@ -288,7 +288,7 @@
       "kind": "bw",
       "target": "lock_hook_screen_state",
       "pad": 0,
-      "after": "f6f295bf"
+      "after": "f6f26dbf"
     },
     {
       "offset": "0x41a8e8",
@@ -298,7 +298,7 @@
       "kind": "bw",
       "target": "lock_hook_factory_reset",
       "pad": 0,
-      "after": "a2f359b8"
+      "after": "a2f331b8"
     },
     {
       "offset": "0x6ff67c",
@@ -328,7 +328,7 @@
       "kind": "bw",
       "target": "lock_hook_neck_rx",
       "pad": 0,
-      "after": "e9f222bf"
+      "after": "e9f2fabe"
     },
     {
       "offset": "0x48ccf0",
@@ -338,7 +338,7 @@
       "kind": "bw",
       "target": "hold_hook_keepalive",
       "pad": 0,
-      "after": "2ff370be"
+      "after": "2ff348be"
     },
     {
       "offset": "0x4c27a0",
@@ -432,9 +432,9 @@
     }
   ],
   "editCount": 43,
-  "moduleBytes": 581308,
+  "moduleBytes": 581244,
   "moduleVA": "0x10929204",
-  "moduleSHA256": "e6575dc284da6b6f8f33ef1ce844dcd2679dfc519c25efc2f678f8ad5b147070",
+  "moduleSHA256": "dc54a7ea661bf9d26df0075874fefed363f99ec6e79538558e679d5684e6453f",
   "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
   "stockBase": "1.0.6.11",
   "stockMembers": {
@@ -592,11 +592,11 @@
       "bytes": 18315227
     }
   },
-  "APBytes": 8548552,
+  "APBytes": 8548488,
   "archive": {
-    "bytes": 9723094,
-    "sha256": "7151f073fd34a943f4af62a878f79bce4875a535167f04dc1e9c8d6deb35f5df",
-    "md5": "cdc6a8d70b7d168eccdc6a53eec2d54c"
+    "bytes": 9723120,
+    "sha256": "f02e0513bb5a135f419e8e3537cc901e0afb242638159267c051d1ef686fa0c8",
+    "md5": "28825995e0fb93b94bbf2413793e5b9a"
   },
   "sources": [
     {
@@ -849,7 +849,7 @@
     },
     {
       "source": "board-emu-v2/board.c",
-      "sha256": "dac5122798dce12ebfa961c95d05baabbb2669c72112e058eee560477e6086b3"
+      "sha256": "f446be0163c615bc54cea648436011df7eecfb5ed9702d9b134b489465bbddd2"
     },
     {
       "source": "board-emu-v2/tb_blocks.c",
@@ -861,7 +861,7 @@
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
-  "APSHA256": "a21d8462000a4c054564c2ca88a81e4da9200448ecac8358357450e6af9dac3c",
+  "APSHA256": "cd2e3f01f2e29d83e40ed5ffe54ea0cd49ac52152205c77df8e7bde5240ce9ed",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"
