@@ -11,6 +11,16 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 FLASH = 0x10190000
+# AP_CAP is our own margin, not a limit of the glasses. It came with the upstream fork as a "conservative 9.6 MB
+# budget" and no stock code holds it. The real limit, read from the 1.0.6.11 installer (nuttx_ota.bin) and the NOR
+# partition table on 2026-12-05 (static reading, nothing run): the `ap` partition is 0x9f0000 = 10,420,224 bytes, and
+# the installer refuses an AP only when it is larger than that. PARTITION_END below is that limit minus the 8-byte
+# trailer, and the asserts on it must stay: the glasses' log area starts right after the partition.
+# Raising AP_CAP toward the partition would give up to 820,224 more bytes. Before a build goes past about 9.56 MB (the
+# largest AP reported to have run on this hardware, on an older base): the boot loader has not been read, no code has
+# run from the end of the partition, and a larger AP leaves less spare room on the NAND during an update. So raise it
+# only when a build needs the room, in steps, after a full update run of an AP that size in the emulator; a device
+# flash is the owner's decision as always.
 AP_CAP = 9_600_000          # the patched AP must stay below this (audit)
 PARTITION_END = 0x10b7fff8  # link.ld: __module_end < AP partition limit
 # The Bluetooth core (nuttx_bth.bin): its code view starts at 0x0c000000 (file offset 0), and the stock installer
