@@ -214,7 +214,9 @@ void tn_message_dispatch(const TIONativeMessage *m){
 void m8_hook_vm_event(void *event){
 #if TIO_MUSIC_RUNTIME
 #if TIO_BOARD
- {
+ /* TMG23 (risk R2): only while the board is on this boot (tb_guard_on: the guard's one decision, made at the first
+  * BoardView construction; false before it and on a tripped boot). Otherwise TMG22's chain below, unchanged. */
+ if(tb_guard_on()){
   /* Board, stage 2: the same handler chain, noting which handler consumed the key and, for the camera and My apps,
    * whether their page was up (and not closing) before and after it; tb_page_hold returns to the board only for a hold
    * that closed a page the board opened (tb_hold_closed). */
@@ -227,23 +229,22 @@ void m8_hook_vm_event(void *event){
    tb_page_hold(event,tb_hold_closed(by,by==TB_HOLD_CAMERA?cam:apps,after));
    return;
   }
- }
-#else
- if(tc_native_event(event)||tap_service_event(event)||tf_handle_event(event)||tm_handle_event(event))return;
+ }else
 #endif
+ if(tc_native_event(event)||tap_service_event(event)||tf_handle_event(event)||tm_handle_event(event))return;
 #endif
 #if TIO_BOARD
  /* Board (board-emu-v2): after the module pages, which keep their keys; it takes the board's keys here only when
   * built with TB_KEYS_IN_VM_CHAIN (owner decision D1) or TB_CLICK_IN_VM_CHAIN (stage 2's click fallback), otherwise it
   * returns false and they reach the board key hook and the board's setState hook. */
- if(tb_vm_event(event))return;
+ if(tb_guard_on()&&tb_vm_event(event))return;   /* TMG23 (R2): only while the board is on */
 #endif
  void *vm=stream_event_user(event),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);TNNavSlot *s=slot_of(app);Control *c=s?s->control:NULL;
  if(c&&c->view&&owns(c)&&native_event_code(event)==TIO_STOCK_EVENT_KEY){
   unsigned key=native_event_key(event);
   if(key==TIO_STOCK_KEY_BACK){close_page(c);nav_stop_event(event);
 #if TIO_BOARD
-   tb_page_hold(event,tb_hold_closed(TB_HOLD_NAV,true,false));   /* Board, stage 2: close_page always closes it */
+   if(tb_guard_on())tb_page_hold(event,tb_hold_closed(TB_HOLD_NAV,true,false));   /* Board, stage 2: close_page always closes it; TMG23 (R2): board on only */
 #endif
    return;}
   if(key==TIO_STOCK_KEY_CONFIRM){TNUI u=api(c);if(c->runtime.active)(void)tn_button_wake(&c->runtime,&u,stream_tick());

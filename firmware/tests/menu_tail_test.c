@@ -309,6 +309,7 @@ static void unarmed_hooks(bool destroyed,bool broken){
  * TIO_BOARD 1 through firmware_profile.h, as in the device build). */
 static unsigned board_last_app_calls;
 void tio_board_last_app_set(unsigned app){(void)app;board_last_app_calls++;}
+bool tb_guard_on(void){return true;}   /* TMG23 (R2): the board on, as after the guard's "on" decision */
 #endif
 int main(void){
   /* 7. port_allocate.c and menu10.c agree on the tail through menu9.h: the request is the tail's end, and the armed

@@ -204,4 +204,5 @@ static inline const char *tbg_name(unsigned d) {
 }
 /* tb_guard.c: the boot's decision, from m8_hook_board_ctor before tail_arm; true lets the board arm. */
 bool tb_guard_allow(void);
+bool tb_guard_on(void);   /* TMG23 (R2): this boot's decision exists and is on; no I/O (tb_guard.c) */
 #endif

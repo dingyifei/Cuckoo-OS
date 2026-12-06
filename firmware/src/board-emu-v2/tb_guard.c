@@ -165,6 +165,14 @@ static void tbg_tick(void *timer) {
   stream_timer_period(timer, TBG_IDLE_MS);   /* kept, slow: it is how a later call in this boot finds the decision */
 }
 
+/* TMG23 (risk R2): the one predicate every board entry point outside the BoardView hooks checks (nav_service.c's key chain,
+ * menu10.c's list launches). True only once this boot's decision exists and is "on"; before the first BoardView
+ * construction, and on a tripped or failed boot, false. It reads the decision tb_guard_allow made (the guard timer's
+ * state): no file, no allocation. */
+bool tb_guard_on(void) {
+  TBGState *s = tbg_find();
+  return s && tbg_on(s->decided);
+}
 /* ---- the decision ---- */
 bool tb_guard_allow(void) {
   TBGState *s = tbg_find();

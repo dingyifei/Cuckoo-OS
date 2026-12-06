@@ -375,6 +375,9 @@ void tio_board_last_app_set(unsigned app);
 /* The failure events 161 to 166 (board.c): one log line per (event, result) per boot. tio_board_log_first (remote_native.c)
  * is the latch: true the first time a bit is asked for in this boot (and whenever there is no controller), else false. */
 void tb_fail_event(unsigned e,unsigned r);
+/* TMG23 (risk R2): the board is on this boot (board-emu-v2/tb_guard.c); every board entry point outside the BoardView hooks
+ * checks it. */
+bool tb_guard_on(void);
 bool tio_board_log_first(unsigned bit);
 void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's icon, text and level in place */
 /* Stage 4c (C3, C4, C8): Main's tick and data update. Each lays Main out from what is relevant now; a change of the objects

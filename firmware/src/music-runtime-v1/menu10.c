@@ -19,6 +19,7 @@
 #include "../diagnostics-v1/diagnostics_service.h"
 #if TIO_BOARD
 #include "../board-emu-v2/tb_select.h"   /* Board stage 4b: tb_note_app (the name map and the setter's guard) */
+extern bool tb_guard_on(void);   /* TMG23 (R2): the board is on this boot (board-emu-v2/tb_guard.c) */
 #endif
 #if TIO_DISPLAY_RUNTIME
 #include "../display-runtime-v1/native_display_file.h"
@@ -368,7 +369,7 @@ bool m8_hook_event(void *app,void *event){
   /* Board stage 4b (BUILD-STAGE4.md B6): a launch from the app list is remembered for the board's hold: the row's
    * id (m8_hook_app_id: a stock row's package name, or a module tile's id) mapped to a board app id. Stock rows here, the
    * module's tiles after the snap below. */
-  if(*word(app,TIO_STOCK_MENU_SELECTED)<TIO_STOCK_MENU_TILES)(void)tb_note_app(m8_hook_app_id((int)*word(app,TIO_STOCK_MENU_SELECTED)));
+  if(tb_guard_on()&&*word(app,TIO_STOCK_MENU_SELECTED)<TIO_STOCK_MENU_TILES)(void)tb_note_app(m8_hook_app_id((int)*word(app,TIO_STOCK_MENU_SELECTED)));   /* TMG23 (R2): board on only */
 #endif
   if(*word(app,TIO_STOCK_MENU_SELECTED)<TIO_STOCK_MENU_TILES)return stock_event(app,event);
   if(!eligible(app))return false;
@@ -377,7 +378,7 @@ bool m8_hook_event(void *app,void *event){
   if(index<TIO_STOCK_ITEMS)return stock_event(app,event);
   if(index>=fm_tile_count()){trace(39,index);return true;}
 #if TIO_BOARD
-  (void)tb_note_app(m8_hook_app_id((int)index));   /* stage 4b (B6): a module tile from the list */
+  if(tb_guard_on())(void)tb_note_app(m8_hook_app_id((int)index));   /* stage 4b (B6): a module tile from the list; TMG23 (R2): board on only */
 #endif
   index=fm_tile_id(index);
   if(index==TIO_TILE_CAMERA){trace(120,tc_slot_open(camera_slot(app)));return true;}

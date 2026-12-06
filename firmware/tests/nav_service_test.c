@@ -131,7 +131,9 @@ bool tc_native_event(void *e){(void)e;if(emu_by!=TB_HOLD_CAMERA)return false;if(
 bool tap_service_event(void *e){(void)e;if(emu_by!=TB_HOLD_APPS)return false;if(emu_closes)emu_apps_open=false;return true;}
 bool tf_handle_event(void *e){(void)e;return emu_by==TB_HOLD_FOCUS;}
 bool tm_handle_event(void *e){(void)e;return emu_by==TB_HOLD_MUSIC;}
-bool tb_vm_event(void *e){(void)e;return false;}
+static bool emu_guard_on=true,emu_vm_called;   /* TMG23 (R2): the guard's predicate, and whether tb_vm_event was asked */
+bool tb_guard_on(void){return emu_guard_on;}
+bool tb_vm_event(void *e){(void)e;emu_vm_called=true;return false;}
 void tb_page_hold(void *e,bool closed){assert(e);emu_page_holds++;emu_last_closed=closed;}
 bool tf_slot_open(TFSlot *x){(void)x;return false;}
 bool tm_slot_open(TMMusicSlot *x){(void)x;return false;}
@@ -311,7 +313,17 @@ int main(void){
    assert(emu_page_holds==1&&emu_last_closed==k[i].want&&stock_events==st);finish();}
   reset();emu_by=TB_HOLD_NONE;emu_page_holds=0;unsigned st=stock_events;back_key();assert(emu_page_holds==0&&stock_events==st+1);finish();
   reset();start_visible(91);emu_page_holds=0;back_key();assert(emu_page_holds==1&&emu_last_closed);finish();
-  printf("PASS nav_service host, board (TIO_BOARD): the back-to-board 'page closed' decision (camera, My apps, Focus, Music, navigation, none)\n");}
+  /* TMG23 (R2): with the board off this boot (tb_guard_on false) the chain is TMG22's: a handler that takes the key ends
+   * it with no tb_page_hold, tb_vm_event is never asked, and the navigation branch's close makes no board call. */
+  emu_guard_on=false;
+  for(unsigned i=0;i<sizeof k/sizeof *k;i++){
+   reset();emu_by=k[i].by;emu_cam_open=k[i].cam;emu_apps_open=k[i].apps;emu_closes=k[i].closes;emu_page_holds=0;emu_vm_called=false;
+   unsigned st=stock_events;back_key();
+   assert(emu_page_holds==0&&!emu_vm_called&&stock_events==st);finish();}
+  reset();emu_by=TB_HOLD_NONE;emu_vm_called=false;st=stock_events;back_key();assert(!emu_vm_called&&stock_events==st+1);finish();
+  reset();start_visible(91);emu_page_holds=0;back_key();assert(emu_page_holds==0);finish();
+  emu_guard_on=true;
+  printf("PASS nav_service host, board (TIO_BOARD): the back-to-board 'page closed' decision (camera, My apps, Focus, Music, navigation, none); board off: TMG22's chain\n");}
 #endif
 
  printf("PASS nav_service host (O6: kept and visible routes end under stock Navigation, event 42 results 1 and 2; other apps, "
