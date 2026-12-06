@@ -715,6 +715,14 @@ static void fixes(void)
     memcpy(blk->slot[1] + TB_FILE_HEAD, b.b, b.n); (void)tb_file_seal(blk->slot[1], 6, b.n);
     serial = blk->serial; fk.unreadable[1] = true; blk->ready = 0;
     CHECK(!tb_cfg_load(blk, &io, NULL) && blk->active == TB_BANK_NONE && serving_default() && blk->serial == serial);
+    /* REVIEW-STORE-3: a never-written slot (all zeros: no TBF1 magic, length 0, generation 0) is not a reset file and is
+     * not kept. Bank 0 bad and bank 1 sound but unusable at the first load (slot 1 never copied); at the reload bank 0 now
+     * reads as a usable record at generation 0xfffffff0 and bank 1 is unreadable. The zero slot's generation 0 would be
+     * "newer" than 0xfffffff0 (wrap-aware), so keeping it would leave the default in use; the record must be served. */
+    fake_reset(); seed_bank(0, a.b, a.n, 0xfffffff0u); fk.data[0][60] ^= 1; seed_bank(1, v3.b, v3.n, 6); fresh();
+    CHECK(blk->active == TB_BANK_NONE && blk->newest == 1 && serving_default() && memcmp(blk->slot[1], "TBF1", 4));
+    seed_bank(0, a.b, a.n, 0xfffffff0u); fk.unreadable[1] = true; blk->ready = 0;
+    CHECK(tb_cfg_load(blk, &io, NULL) && blk->active == 0 && serving(&a) && !blk->ready);
   }
   /* N2: one hex character too many (an odd hex length) is refused, though the bytes before it decode. */
   {
