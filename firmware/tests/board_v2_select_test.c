@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "board-emu-v2/tb_select.h"
+#include "board-emu-v2/tb_check.h"
 
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -460,7 +461,18 @@ static void record(void)
       CHECK(tb_strip_check(q, n) == (k != TB_BEYOND_APP));
     }
     CHECK(!with_byte(p, n, at[i], TB_BEYOND_KINDS) && !with_byte(p, n, at[i], 0xff));   /* an unknown kind */
+    /* Stage 4a (BUILD-STAGE4.md A3, A10.10): the one more kind, TB_BEYOND_DIAL, with arg 0: the full checker accepts it on
+     * the strip's two ends and refuses it for the second layer (rule 12); it has no stop in 4a. */
+    {
+      uint8_t q[TB_REC_MAX];
+      memcpy(q, p, n); q[at[i]] = TB_BEYOND_DIAL; q[at[i] + 1] = 0;
+      uint16_t c = tb_crc16(q, n - 2); q[n - 2] = (uint8_t)c; q[n - 1] = (uint8_t)(c >> 8);
+      size_t off = 0;
+      unsigned code = tb_record_check(q, n, TB_CHECK_BUILTIN, &off);
+      CHECK(i < 2 ? code == TB_CHK_OK : code == TB_CHK_BEYOND_L2 && off == TB_REC_BEYOND_L2);
+    }
   }
+  CHECK(tb_stop_type(TB_BEYOND_DIAL, 0) == TB_STOP_NONE && tb_beyond_app(TB_BEYOND_DIAL, 0) == TB_APP_NONE);
   uint8_t r[TB_REC_MAX];
   for (unsigned i = 0; i < 2; i++) {
     for (unsigned a = 0; a < 256; a++) {

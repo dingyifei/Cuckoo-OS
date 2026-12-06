@@ -63,16 +63,21 @@ static uint8_t arena[65536];
 /* Stock gmtime_r has the name of the host's; the board's calls go to the stub below, which uses the host's. */
 static struct tm *host_gmtime_r(const time_t *t, struct tm *o) { return gmtime_r(t, o); }
 #define gmtime_r tb_stock_gmtime_r
-/* Stage 3b: a test can hand the board another record than the compiled-in one (Main with an analogue face); NULL: the
- * compiled-in record. Every tb_strip_default call of the board's sources below goes through host_strip. */
+/* Stage 4a: the board's record source is the getter tio_board_record (global-remote-v1/remote_native.c); this stub stands
+ * in for it with a settable record and serial (host_rec NULL: the compiled-in record), and tio_board_record_prepare is
+ * empty. Stage 3b's tests set host_rec as before; a stored record is not checked again by the board. */
 #include "board-emu-v2/tb_strip.h"
 static const uint8_t *host_rec;
 static size_t host_rec_len;
-static const uint8_t *host_strip(size_t *len) {
+static uint32_t host_serial;
+static int host_prepares;
+const uint8_t *tio_board_record(size_t *len, uint32_t *serial) {
+  *serial = host_serial;
   if (host_rec) { *len = host_rec_len; return host_rec; }
   return tb_strip_default(len);
 }
-#define tb_strip_default host_strip
+void tio_board_record_prepare(void) { host_prepares++; }
+int td_gettid(void) { return 7; }   /* stage 4a: the board traces its thread id (A11.3) */
 #include "board-emu-v2/board.c"
 #include "board-emu-v2/tb_blocks.c"
 #include "board-emu-v2/tb_main.c"
@@ -1999,17 +2004,17 @@ static int clocks_main(const char *dir) {
     TBCtx cx;
     CHECK(dd != NULL);
     context(t, &cx);
-    uint32_t s_one = tb_main_lines(NULL, dd, &cx, NULL), s_two, s_bad;
+    uint32_t s_one = tb_main_lines(NULL, strip_get(), dd, &cx, NULL), s_two, s_bad;
     rec[TB_REC_MAIN_CLOCK] = TB_STYLE_PIXEL;
     rec[TB_REC_MAIN_CLOCK_SIZE] = TB_SIZE_L;
     uint16_t crc = tb_crc16(rec, rn - TB_REC_CRC);
     rec[rn - 2] = (uint8_t)crc; rec[rn - 1] = (uint8_t)(crc >> 8);
     CHECK(tb_strip_check(rec, rn));
-    s_two = tb_main_lines(NULL, dd, &cx, NULL);
+    s_two = tb_main_lines(NULL, strip_get(), dd, &cx, NULL);
     rec[TB_REC_MAIN_CLOCK] = TB_STYLE_ANALOGUE;
     rec[TB_REC_MAIN_CLOCK_SIZE] = TB_SIZE_XL;
     CHECK(!tb_strip_check(rec, rn));   /* the CRC is the pixel L record's */
-    s_bad = tb_main_lines(NULL, dd, &cx, NULL);
+    s_bad = tb_main_lines(NULL, tb_strip_check(rec, rn) ? rec : NULL, dd, &cx, NULL);
     CHECK(s_one != s_two && s_bad == s_two);
     stream_free(dd);
     host_rec = NULL;
@@ -2040,7 +2045,7 @@ int main(int argc, char **argv) {
 
   /* Allocation and constructor check: 0x320 bytes (stage 3a); an overrunning constructor leaves the board unarmed (plain stock). */
   /* The host is 64-bit, so this only checks the names; the tail size proof is board.h's _Static_assert in the 32-bit build. */
-  CHECK(TB_ALLOC_BYTES == 0x320u && TB_TAIL_BYTES == 96u);
+  CHECK(TB_ALLOC_BYTES == 0x328u && TB_TAIL_BYTES == 104u);
   ctor_bytes = TB_STOCK_BOARD_BYTES + 4;
   uint8_t *bad = port_allocate_board();
   CHECK(bad && last_new == TB_TAIL_END);
@@ -2338,11 +2343,11 @@ int main(int argc, char **argv) {
     bool untitled = false;
     Obj *scratch = new_obj(NULL, K_BOX);
     TBCur hc = {scratch, 0, false, true};
-    (void)tb_main_lines(&hc, hand, &cx, &untitled);
+    (void)tb_main_lines(&hc, strip_get(), hand, &cx, &untitled);
     CHECK(untitled && hc.ok && scratch->n == 6 && scratch->kids[4]->text[0] == 0 && scratch->kids[5]->text[0] == 0);
     hand->title_of[0] = 0; strcpy(hand->titles[0], "Lunch");
     untitled = true;
-    (void)tb_main_lines(NULL, hand, &cx, &untitled);
+    (void)tb_main_lines(NULL, strip_get(), hand, &cx, &untitled);
     CHECK(!untitled);
     free(hand);
     m8_hook_board_show(bv);
