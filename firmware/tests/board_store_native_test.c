@@ -213,16 +213,22 @@ static bool send(unsigned op, uint32_t sid, uint32_t a, uint32_t b, uint32_t c, 
 }
 static const uint8_t *getrec(size_t *n, uint32_t *s) { return tio_board_record(n, s); }
 
-/* --replay FRAMES [SEED] [--ota-from N]: the harness's expected trace. Boots with SEED's bank files (none: a fresh
- * partition), makes the controller as the first board show does (TB_CFG_EARLY_CONTROL 1; with 0 the first message makes
- * it), then feeds every payload of FRAMES/payloads.bin through tb_cfg_message at its t_rel_s (frames.tsv), running the
- * controller's 1 s tick in between. Every native_log line of remote_native.c goes to stdout as the firmware prints it
- * (td_gettid() is 3 here; the firmware prints its own thread id). --ota-from N sets the OTA byte before packet N. */
+/* --replay FRAMES [SEED] [--ota-from N] [--then FRAMES2 ...]: the harness's expected trace. Boots with SEED's bank files
+ * (none: a fresh partition), makes the controller as the first board show does (TB_CFG_EARLY_CONTROL 1; with 0 the first
+ * message makes it), then feeds every payload of FRAMES/payloads.bin through tb_cfg_message at its t_rel_s (frames.tsv),
+ * running the controller's 1 s tick in between. Each --then frame set follows in the same boot, 1 s after the set before
+ * it, its times counted from there (two frame files replayed one after the other, as a harness does). Every native_log
+ * line of remote_native.c goes to stdout as the firmware prints it (td_gettid() is 3 here; the firmware prints its own
+ * thread id). --ota-from N sets the OTA byte before packet N of the first set. */
 static int replay(int argc, char **argv)
 {
-  const char *dir = argv[2], *seed = NULL;
-  int ota_from = -1;
-  for (int i = 3; i < argc; i++) { if (!strcmp(argv[i], "--ota-from") && i + 1 < argc) ota_from = atoi(argv[++i]); else seed = argv[i]; }
+  const char *dirs[8] = {argv[2]}, *seed = NULL;
+  int nd = 1, ota_from = -1;
+  for (int i = 3; i < argc; i++) {
+    if (!strcmp(argv[i], "--ota-from") && i + 1 < argc) ota_from = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--then") && i + 1 < argc && nd < 8) dirs[nd++] = argv[++i];
+    else seed = argv[i];
+  }
   reset();
   echo_log = true;
   char path[1024];
@@ -234,35 +240,39 @@ static int replay(int argc, char **argv)
     if (fgetc(f) != EOF) printf("# seed %s truncated to %zu bytes\n", path, sizeof files[3][b].bytes);
     fclose(f);
   }
-  uint8_t payloads[1 << 16];
-  size_t pn = 0;
-  snprintf(path, sizeof path, "%s/payloads.bin", dir);
-  FILE *pf = fopen(path, "rb");
-  if (pf) { pn = fread(payloads, 1, sizeof payloads, pf); fclose(pf); }
   printf("# boot seed=%s\n", seed ? "given" : "fresh");
   if (TB_CFG_EARLY_CONTROL) tio_board_record_prepare();
-  snprintf(path, sizeof path, "%s/frames.tsv", dir);
-  FILE *tf = fopen(path, "r");
-  char line[1024];
-  uint32_t t0 = now_ms, next_tick = now_ms + 1000;
+  static uint8_t payloads[1 << 16];
+  uint32_t t0 = now_ms, next_tick = now_ms + 1000, last = now_ms;
   int k = 0;
-  while (tf && fgets(line, sizeof line, tf)) {
-    if (!strncmp(line, "index", 5)) continue;
-    char *col[20]; int nc = 0;
-    for (char *t = strtok(line, "\t\n"); t && nc < 20; t = strtok(NULL, "\t\n")) col[nc++] = t;
-    if (nc < 13) continue;
-    uint32_t at = t0 + (uint32_t)(atof(col[1]) * 1000.0 + 0.5);
-    size_t len = (size_t)atol(col[11]), off = (size_t)atol(col[12]);
-    if (off + len > pn) { printf("# frame %d: payload outside payloads.bin\n", k); return 2; }
-    while (next_tick <= at) { now_ms = next_tick; if (timer.callback) timer.callback(&timer); next_tick += 1000; }
-    now_ms = at;
-    if (ota_from >= 0 && k == ota_from) { stock_pref_force_sync = 1; printf("# OTA byte set\n"); }
-    printf("# packet %d %s seq=%s t=%s\n", k, col[3], col[5], col[1]);
-    TIONativeMessage m = {.id = TIO_STOCK_MESSAGE_RNLINK, .bytes = (unsigned)len, .data = payloads + off};
-    tb_cfg_message(&m);
-    k++;
+  for (int d = 0; d < nd; d++) {
+    size_t pn = 0;
+    snprintf(path, sizeof path, "%s/payloads.bin", dirs[d]);
+    FILE *pf = fopen(path, "rb");
+    if (pf) { pn = fread(payloads, 1, sizeof payloads, pf); fclose(pf); }
+    snprintf(path, sizeof path, "%s/frames.tsv", dirs[d]);
+    FILE *tf = fopen(path, "r");
+    char line[1024];
+    if (d) { t0 = last + 1000; printf("# then set %d\n", d); }
+    int kd = 0;
+    while (tf && fgets(line, sizeof line, tf)) {
+      if (!strncmp(line, "index", 5)) continue;
+      char *col[20]; int nc = 0;
+      for (char *t = strtok(line, "\t\n"); t && nc < 20; t = strtok(NULL, "\t\n")) col[nc++] = t;
+      if (nc < 13) continue;
+      uint32_t at = t0 + (uint32_t)(atof(col[1]) * 1000.0 + 0.5);
+      size_t len = (size_t)atol(col[11]), off = (size_t)atol(col[12]);
+      if (off + len > pn) { printf("# frame %d: payload outside payloads.bin\n", k); return 2; }
+      while (next_tick <= at) { now_ms = next_tick; if (timer.callback) timer.callback(&timer); next_tick += 1000; }
+      now_ms = last = at;
+      if (d == 0 && ota_from >= 0 && kd == ota_from) { stock_pref_force_sync = 1; printf("# OTA byte set\n"); }
+      printf("# packet %d %s seq=%s t=%s\n", k, col[3], col[5], col[1]);
+      TIONativeMessage m = {.id = TIO_STOCK_MESSAGE_RNLINK, .bytes = (unsigned)len, .data = payloads + off};
+      tb_cfg_message(&m);
+      k++; kd++;
+    }
+    if (tf) fclose(tf);
   }
-  if (tf) fclose(tf);
   printf("# end packets=%d\n", k);
   return 0;
 }

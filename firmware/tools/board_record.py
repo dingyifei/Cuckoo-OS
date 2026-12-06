@@ -48,8 +48,8 @@ The token every step but QUERY carries is the test token of the last QUERY's cli
 carry follows A0: --gen (0 on a fresh partition; on a seeded one the seeded file's file_gen, and with two sound banks the
 newer one's, compared wrap-aware as the firmware does), then the next generation after each COMMIT or RESET that is not
 marked '!' and has no refusing modifier (crc=bad, total=, gen=, sid=). The next generation of 0xffffffff is 1 (0 is
-skipped). A COMMIT with the sid and seq of the last good COMMIT is a repeat: the firmware answers it with that COMMIT's
-generation again, so it does not advance the generation.
+skipped). A COMMIT with the sid and seq of the last good COMMIT since the last QUERY or RESET is a repeat: the firmware
+answers it with that COMMIT's generation again, so it does not advance the generation. seq must be unique within one token.
 
 frames writes DIR/frames.bin (the RNLink frames back to back), DIR/payloads.bin (the bare PbMsg payloads), DIR/frames.tsv
 (one row per frame) and DIR/expect.tsv (what the trace should show per packet); see TOOL.md in the run folder.
@@ -228,6 +228,7 @@ def cmd_frames(args, rec):
         if name == 'query':
             client = num(mods.get('client', client))
             token = test_token(client)
+            last_commit = None   # a COMMIT is a repeat only under the token it was sent with (fix round 3)
             emit(OPS['query'], 0, c=client, note='client=%u token=%08x a(gen)=%u' % (client, token, gen), want='!' if fail else 'OK', mods=mods)
         elif name == 'begin':
             total = num(mods.get('total', len(rec)))
@@ -275,6 +276,7 @@ def cmd_frames(args, rec):
             emit(OPS['reset'], sid_of(), c=g, note='gen=%u a(new gen)=%u' % (g, gen if refusing else gen_next(gen)), want='!' if refusing else 'OK', mods=mods)
             if not refusing:
                 gen = gen_next(gen)
+                last_commit = None   # the firmware forgets the last COMMIT at a RESET
             sent = 0
         else:
             sys.exit('unknown step: ' + name)
