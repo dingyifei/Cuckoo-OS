@@ -13,5 +13,13 @@ typedef struct {
  bool nav_active,nav_stale;uint32_t nav_remaining_m;   /* route session, stale flag, metres to go */
  bool camera;                                  /* phone camera session open */
  bool nav_turn;uint8_t nav_icon;uint32_t nav_turn_m;char nav_road[TS_ROAD_MAX+1];   /* next turn (menu navigation title): route live and not stale, manoeuvre icon (TNIcon), metres to it, road name (UTF-8, may be empty) */
+#if TIO_EMU_ONLY
+ bool pomodoro_paused;                         /* EMU-ONLY board stage 4c (BUILD-STAGE4.md C4, C7): the timer is paused (pomodoro is set for running or paused); the menu's tile code ignores it */
+#endif
 } TSLive;
+#if TIO_EMU_ONLY
+/* EMU-ONLY board stage 4c (C4, C7): the live status for the board (focus_menu_native.c). With the menu object it is the menu's
+ * own snapshot (tile_live) and returns true; without one it fills only phone and the timer fields and returns false. */
+bool fm_board_live(uint32_t now,TSLive *out);
+#endif
 #endif

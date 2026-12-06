@@ -69,6 +69,16 @@ static void tile_live(void *app,uint32_t now,TSLive *live){
  TNNavSlot *s=slot(app);if(!s)return;
  tm_slot_live(s->music,now,live);tn_slot_live(s,live);tc_slot_live(s->camera,live);
 }
+#if TIO_EMU_ONLY
+/* EMU-ONLY board stage 4c (BUILD-STAGE4.md C4, C7): the live status for the board's automatic Main, read only. With the menu
+ * object (the launcher view manager's menu) it is tile_live; without one only the phone link and the focus timer, which
+ * need no menu object. The board calls it from its tick and its build, on the launcher's loop. */
+bool fm_board_live(uint32_t now,TSLive *out){
+ void *app=ptr(ptr(tio_launcher_global,TIO_STOCK_LAUNCHER_MANAGER),TIO_STOCK_MANAGER_MENU);
+ if(app){tile_live(app,now,out);return true;}
+ memset(out,0,sizeof *out);out->phone=phone_linked();tf_live(now,out);return false;
+}
+#endif
 static bool live_sync(FMControl *c,void *app,int index,uint32_t now){
  if(index<0||(unsigned)index>=c->view.tiles.count)return false;
  TSLive live;TSState st;NTTitle title;tile_live(app,now,&live);const unsigned lang=tio_lang();unsigned mask=0;

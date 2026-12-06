@@ -30,10 +30,18 @@
  * before LVGL deletes the children), every label that uses one of our fonts is moved to the stock 24 px font first, then
  * the fonts, the buffers and the list are freed. If the 24 px font cannot be had, the list is kept and freed at the next
  * root deletion or the next clock or icon font, when its labels are gone. Stock's vector fonts belong to stock's font
- * manager and are never freed here. */
+ * manager and are never freed here.
+ *
+ * Stage 4c (BUILD-STAGE4.md C3): Main's clock goes where the layout (tb_mainlay.h) puts its box, at the size the layout's
+ * fallbacks chose (tb_clock_main_box measures the box the layout needs; the drawn pick and box are kept with the root for
+ * the tick's layout, which never measures). 12-hour (format bit 0): the hour 1 to 12 with no leading zero; a one-digit hour
+ * is drawn one digit's advance to the right, so the minutes do not move; Main's "AM" / "PM" mark is one 24 px label at the
+ * layout's place, changed by the minute tick. A clock block follows Main's format and has no mark. */
+#include "tb_live.h"
 #include "board.h"
 #include "tb_clock.h"
 #include "../common-v1/tio_ui.h"
+#include "../common-v1/tio_text.h"
 #include "../font-v1/font_test.h"
 #if !TIO_EMU_ONLY
 #error "board-emu-v2 is EMU-ONLY: build.py defines TIO_EMU_ONLY=1 only for an emuOnly tree; a release tree must not compile it"
@@ -93,6 +101,9 @@ typedef struct {
   uint16_t stride;
   uint8_t n, style, size, gray;
   uint8_t own;                   /* 1: the labels use one of this root's table fonts */
+  /* stage 4c: 12-hour text; where the labels go (copy 0's place without a hollow shift) and the one-digit shift */
+  uint8_t h12, one, adv1, ow;
+  int16_t lx, ly;
 } TBClockObj;
 struct TBClocks {
   const TFTFont *font[TFT_DIGITS_COUNT];   /* the table fonts this root made (LVGL heap) */
@@ -102,6 +113,11 @@ struct TBClocks {
   struct { const TFTFont *f; TBInk box, sample; } m[TB_MEASURED];
   uint8_t n, nm;
   uint8_t orphan;                /* 1: kept past its root (no 24 px font to move the labels to); free on the next use */
+  /* stage 4c: Main's clock as drawn on this root (the tick's layout reads it, never measuring), and its 12-hour mark */
+  uint8_t main_set, mark_pm;
+  TBClockPick main_pick;
+  int16_t main_w, main_h;
+  void *mark;                    /* the "AM" / "PM" label (stock 24 px font, not ours), or NULL */
 };
 
 static uint32_t clock_color(TBClockPick p){return tb_clock_level(p)==TB_CLOCK_LEVEL_FULL?TIO_LENS_FULL:TIO_LENS_HIGH;}
@@ -210,6 +226,12 @@ static bool measure_ink(const TFTFont *f,bool box,TBInk *k){
   k->line=(int)f->line_height;
   return k->x1>k->x0&&k->y1>k->y0;
 }
+/* The widest digit's advance in f (a one-digit 12-hour hour is drawn this much to the right). */
+static int digit_adv(const TFTFont *f){
+  int adv=0;
+  for(char ch='0';ch<='9';ch++){TBGlyphDsc g;if(glyph(f,(uint8_t)ch,&g)&&g.adv_w>adv)adv=g.adv_w;}
+  return adv;
+}
 /* Both measurements of f, kept per root. */
 static bool measure(TBClocks *k,const TFTFont *f,TBInk *box,TBInk *sample){
   for(unsigned i=0;i<k->nm;i++)if(k->m[i].f==f){*box=k->m[i].box;*sample=k->m[i].sample;return true;}
@@ -258,12 +280,14 @@ __attribute__((noinline)) static void face_draw(TBClockObj *o,int64_t now){
 /* Where a clock goes: Main (r NULL: ink centred on x 270, lowest ink at y 204) or a block's rectangle (centred). w x h is
  * the ink box, ink_x0 / ink_y0 its offset inside the object, grow the outline drawn around it (hollow). The analogue face's
  * ink is its d - 2 px middle (TB_AN_INSET), so on Main its ring's lowest row is y 203, like every other clock's. */
-static void spot(const TBRect *r,int w,int h,int ink_x0,int ink_y0,int grow,int *x,int *y){
+/* Stage 4c: at (r NULL) is Main's box from the layout, the outline included: the ink's top-left goes to its top-left. */
+static void spot(const TBRect *r,const TBRect *at,int w,int h,int ink_x0,int ink_y0,int grow,int *x,int *y){
   if(r){*x=r->x+(r->w-w)/2-ink_x0;*y=r->y+(r->h-h)/2-ink_y0;}
+  else if(at){*x=at->x+grow-ink_x0;*y=at->y+grow-ink_y0;}
   else{*x=TB_MAIN_CLOCK_CX-w/2-ink_x0;*y=TB_MAIN_CLOCK_BOTTOM-grow-h-ink_y0;}
 }
 /* An analogue face for p (L or XL). False when the canvas or its buffer cannot be made (nothing is left behind). */
-static bool analog(TBCur *c,TBClockObj *o,TBClockPick p,const TBRect *r,int64_t now){
+static bool analog(TBCur *c,TBClockObj *o,TBClockPick p,const TBRect *r,const TBRect *at,int64_t now){
   int d=tb_analog_px(p.size),x,y;
   uint32_t stride=d>0?stream_stride((uint32_t)d,TB_CANVAS_L8):0u;
   if(d<=0||stride<(uint32_t)d||stride>4u*(uint32_t)d)return false;
@@ -277,26 +301,30 @@ static bool analog(TBCur *c,TBClockObj *o,TBClockPick p,const TBRect *r,int64_t 
   o->obj[0]=cv;o->n=1;o->buf=buf;o->stride=(uint16_t)stride;o->size=p.size;o->gray=clock_gray(p);
   face_draw(o,now);
   stream_canvas_set_buffer(cv,buf,d,d,TB_CANVAS_L8);
-  spot(r,d-2*TB_AN_INSET,d-2*TB_AN_INSET,TB_AN_INSET,TB_AN_INSET,0,&x,&y);
+  spot(r,at,d-2*TB_AN_INSET,d-2*TB_AN_INSET,TB_AN_INSET,TB_AN_INSET,0,&x,&y);
   native_align(cv,1,x,y);
   stream_invalidate(cv);
   return true;
 }
 /* The digits of p in font f as labels (nine for hollow). */
-static bool digits(TBCur *c,TBClocks *k,TBClockObj *o,const TFTFont *f,TBClockPick p,const TBRect *r,int64_t now){
+static bool digits(TBCur *c,TBClocks *k,TBClockObj *o,const TFTFont *f,TBClockPick p,const TBRect *r,const TBRect *at,int64_t now,
+                   bool h12,uint32_t color){
   TBInk box,sample;
   char s[6];
+  bool one=false;
   int x,y,o_w=p.style==TB_STYLE_HOLLOW?tb_hollow_width(p.size):0;
   if(!measure(k,f,&box,&sample))return false;
-  spot(r,box.x1-box.x0,box.y1-box.y0,box.x0,box.y0,o_w,&x,&y);
+  spot(r,at,box.x1-box.x0,box.y1-box.y0,box.x0,box.y0,o_w,&x,&y);
   int w=box.adv>box.x1?box.adv:box.x1,h=box.line>box.y1?box.line:box.y1;
-  uint32_t color=clock_color(p);
   unsigned n=p.style==TB_STYLE_HOLLOW?TB_HOLLOW_COPIES:1u;
-  tb_clock_text(s,now);
+  tb_clock_text_fmt(s,now,h12,&one);
+  o->h12=h12?1u:0u;o->one=one?1u:0u;o->ow=(uint8_t)o_w;o->lx=(int16_t)x;o->ly=(int16_t)y;
+  o->adv1=(uint8_t)(h12?digit_adv(f):0);
+  int sx=one?o->adv1:0;
   for(unsigned i=0;i<n;i++){
     int dx=0,dy=0;
     if(n>1u)tb_hollow_shift(i,o_w,&dx,&dy);
-    void *l=label_new(c,f,n>1u&&i==n-1u?TB_BLACK:color,s,x+dx,y+dy,w,h);
+    void *l=label_new(c,f,n>1u&&i==n-1u?TB_BLACK:color,s,x+sx+dx,y+dy,w,h);
     if(!l)return o->n>0;   /* a partial hollow clock stays listed, so its labels get the minute and the release */
     o->obj[o->n++]=l;
   }
@@ -304,18 +332,19 @@ static bool digits(TBCur *c,TBClocks *k,TBClockObj *o,const TFTFont *f,TBClockPi
 }
 /* One clock: p (resolved) at Main (r NULL) or in a block. f: the measured vector font of a vector pair, or NULL. Returns
  * the clock's record, or NULL when nothing could be drawn. */
-static TBClockObj *clock_draw(TBTail *t,TBCur *c,TBClockPick p,const TFTFont *f,const TBRect *r,int64_t now){
+static TBClockObj *clock_draw(TBTail *t,TBCur *c,TBClockPick p,const TFTFont *f,const TBRect *r,const TBRect *at,int64_t now,
+                              bool h12,bool level_high){
   TBClocks *k=clocks_of(t);
   if(!k||k->n>=TB_CLOCKS_MAX){CLOG("[TurboBoard] clock none=list");return NULL;}
   TBClockObj *o=&k->clk[k->n];
   for(size_t i=0;i<sizeof *o;i++)((volatile uint8_t *)o)[i]=0;
   bool done=false,ok0=c->ok;
   if(p.style==TB_STYLE_ANALOGUE){
-    done=analog(c,o,p,r,now);
+    done=analog(c,o,p,r,at,now);
     if(!done){CLOG("[TurboBoard] clock analogue size=%u fallback=pixel",p.size);p=tb_clock_resolve(TB_STYLE_PIXEL,p.size);}
   }else if(tb_clock_vector(p.style)){
     if(!f)f=vector_font(&p);
-    done=f&&digits(c,k,o,f,p,r,now);
+    done=f&&digits(c,k,o,f,p,r,at,now,h12,level_high?TIO_LENS_HIGH:clock_color(p));
     if(!done){
       CLOG("[TurboBoard] clock vector style=%u size=%u fallback=pixel",p.style,p.size);
       p=tb_clock_resolve(TB_STYLE_PIXEL,p.size);
@@ -324,7 +353,7 @@ static TBClockObj *clock_draw(TBTail *t,TBCur *c,TBClockPick p,const TFTFont *f,
   }
   if(!done){
     const TFTFont *tf=table_font(k,table_id(p));
-    if(tf&&digits(c,k,o,tf,p,r,now))o->own=1;
+    if(tf&&digits(c,k,o,tf,p,r,at,now,h12,level_high?TIO_LENS_HIGH:clock_color(p)))o->own=1;
     else if(!o->n){CLOG("[TurboBoard] clock table=%u none",table_id(p));return NULL;}
   }
   o->style=p.style;o->size=p.size;
@@ -337,15 +366,33 @@ static TBClockObj *clock_draw(TBTail *t,TBCur *c,TBClockPick p,const TFTFont *f,
 /* ---- Main and the block ---- */
 /* Main's clock (stage 1 kept: the label t->clock, its font, the fallback). Returns the label the minute tick sets first
  * (the last label made; NULL for a face). */
+/* Stage 4c: with a layout (x->lay) the clock is the layout's pick at the layout's box, 12-hour by the record, lens-high in the
+ * top band (C3), and the mark label follows it; the clock hidden draws nothing and makes no font. Without one, stage 3b's
+ * Main (the record's pick at the bottom band). The drawn pick and box are kept for the tick's layout. */
+static const char *mark_text(unsigned lang,bool pm){return tb_str(pm?TT_BOARD_PM:TT_BOARD_AM,lang);}
 void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
-  TBClockPick p=tb_clock_main_pick(strip);
+  const TBMainLay *L=x->lay;
+  TBClockPick p=L?L->pick:tb_clock_main_pick(strip);
   TBClockObj *o=NULL;
   t->fallback_clock=0;
+  if(L&&L->hidden)return NULL;
 #if TB_PIXEL_CLOCK
-  o=clock_draw(t,c,p,NULL,NULL,x->now);
+  o=clock_draw(t,c,p,NULL,NULL,L?&L->clock:NULL,x->now,L&&L->h12,L&&L->pos==TB_POS_TOP);
 #else
   (void)p;
 #endif
+  if(o&&L&&t->clocks){
+    TBClocks *k=t->clocks;
+    k->main_set=1;k->main_pick.style=o->style;k->main_pick.size=o->size;k->main_w=L->clock.w;k->main_h=L->clock.h;
+    if(o->style!=p.style||o->size!=p.size)CLOG("[TurboBoard] main clock drawn style=%u size=%u asked style=%u size=%u",o->style,o->size,p.style,p.size);
+    if(L->mark.w){
+      bool pm=tb_clock_pm(x->now);
+      void *f=menu_font(TB_TEXT_SIZE,0);
+      k->mark=f?label_new(c,f,TIO_LENS_MID,mark_text(x->lang,pm),L->mark.x,L->mark.y,L->mark.w,TB_TEXT_H):NULL;
+      k->mark_pm=pm?1u:0u;
+      if(!k->mark)c->ok=false;
+    }
+  }
   if(o)return o->style==TB_STYLE_ANALOGUE?NULL:o->obj[o->n-1u];
   /* Stage 1's fallback: the stock 48 px font at (219, 170), level full. */
   char s[6];
@@ -379,14 +426,17 @@ void tb_clock_block(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x){
     f=NULL;
     p=p.size>TB_SIZE_M?tb_clock_fit_from(style,r->w,r->h,p.size-1u):tb_clock_resolve(TB_STYLE_PIXEL,TB_SIZE_S);
   }
-  if(!clock_draw(t,c,p,f,r,x->now))c->ok=false;
+  bool h12=x->rec&&(x->rec[TB_REC_MAIN_CLOCK+3]&TB_FMT_12H);   /* stage 4c: a block follows Main's format, no mark */
+  if(!clock_draw(t,c,p,f,r,NULL,x->now,h12,false))c->ok=false;
 }
 /* The minute tick: every clock of the root but `skip` (the label tb_clock_set already changed). */
 void tb_clocks_minute(TBTail *t,int64_t now,void *skip){
   TBClocks *k=t->clocks;
-  char s[6];
+  char s[6],s12[6];
+  bool one=false;
   if(!k||k->orphan)return;
   tb_clock_text(s,now);
+  tb_clock_text_fmt(s12,now,true,&one);
   for(unsigned i=0;i<k->n;i++){
     TBClockObj *o=&k->clk[i];
     if(o->buf){
@@ -394,6 +444,58 @@ void tb_clocks_minute(TBTail *t,int64_t now,void *skip){
       if(o->obj[0])stream_invalidate(o->obj[0]);
       continue;
     }
-    for(unsigned j=0;j<o->n;j++)if(o->obj[j]&&o->obj[j]!=skip)native_label_text(o->obj[j],s);
+    /* Stage 4c: a 12-hour clock whose hour changes between one and two digits moves by one digit's advance. */
+    bool move=o->h12&&(one?1u:0u)!=o->one;
+    if(o->h12)o->one=one?1u:0u;
+    for(unsigned j=0;j<o->n;j++){
+      if(!o->obj[j]||o->obj[j]==skip)continue;
+      native_label_text(o->obj[j],o->h12?s12:s);
+      if(move){
+        int dx=0,dy=0;
+        if(o->n>1u)tb_hollow_shift(j,o->ow,&dx,&dy);
+        native_align(o->obj[j],1,o->lx+(one?o->adv1:0)+dx,o->ly+dy);
+      }
+    }
   }
+  if(k->mark){
+    bool pm=tb_clock_pm(now);
+    if((pm?1u:0u)!=k->mark_pm){k->mark_pm=pm?1u:0u;native_label_text(k->mark,mark_text(t->lang,pm));}
+  }
+}
+/* Stage 4c: Main's clock box for the layout (tb_mainlay.h TBMLBox, ctx = the tail). Measured as the clock is drawn: a table
+ * font's box, a vector font's box (thin becomes solid without the light weight) with a hollow clock's outline, a face's ink.
+ * A pair that cannot be drawn becomes pixel of the size; false only when not even that can be measured. */
+bool tb_clock_main_box(void *tail,TBClockPick *p,int *w,int *h){
+  TBTail *t=tail;
+  TBClocks *k=clocks_of(t);
+  TBInk box,sample;
+  if(p->style==TB_STYLE_ANALOGUE){int d=tb_analog_px(p->size);if(d<=0)return false;*w=*h=d-2*TB_AN_INSET;return true;}
+  if(!k)return false;
+  if(tb_clock_vector(p->style)){
+    TBClockPick q=*p;
+    const TFTFont *f=vector_font(&q);
+    if(f&&measure(k,f,&box,&sample)){
+      int o=q.style==TB_STYLE_HOLLOW?tb_hollow_width(q.size):0;
+      *p=q;*w=box.x1-box.x0+2*o;*h=box.y1-box.y0+2*o;
+      return true;
+    }
+    *p=tb_clock_resolve(TB_STYLE_PIXEL,p->size);
+  }
+  const TFTFont *tf=table_font(k,table_id(*p));
+  if(!tf||!measure(k,tf,&box,&sample))return false;
+  *w=box.x1-box.x0;*h=box.y1-box.y0;
+  return true;
+}
+/* Main's clock as drawn on this root (the tick's layout); false when none was (a hidden clock, the fallback clock). */
+bool tb_clock_main_drawn(TBTail *t,TBClockPick *p,int *w,int *h){
+  TBClocks *k=t->clocks;
+  if(!k||k->orphan||!k->main_set)return false;
+  *p=k->main_pick;*w=k->main_w;*h=k->main_h;
+  return true;
+}
+bool tb_clock_owns(TBTail *t,const void *label){
+  TBClocks *k=t->clocks;
+  if(!k||k->orphan||!label)return false;
+  for(unsigned i=0;i<k->n;i++)for(unsigned j=0;j<k->clk[i].n;j++)if(k->clk[i].obj[j]==label&&!k->clk[i].buf)return true;
+  return false;
 }

@@ -131,6 +131,11 @@ enum TIOTextKey {
  TT_BOARD_HOME,
  TT_BOARD_MORE,
  TT_BOARD_NEXT,
+ TT_BOARD_AM,        /* EMU-ONLY board stage 4c: the 12-hour mark, the event countdown, the next turn's distance ({n}: a number) */
+ TT_BOARD_PM,
+ TT_BOARD_SOON,
+ TT_BOARD_METRES,
+ TT_BOARD_KM,
  TT_COUNT
 };
 const char *tio_text(unsigned key,unsigned lang);

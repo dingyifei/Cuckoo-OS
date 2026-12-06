@@ -374,7 +374,7 @@
       "offset": "0x512e88",
       "address": "0x106a2e88",
       "before": "4ff430704ef006ff",
-      "role": "808-byte board allocation",
+      "role": "816-byte board allocation",
       "kind": "bl",
       "target": "port_allocate_board",
       "pad": 2,
@@ -462,7 +462,7 @@
     "note": "EMU-ONLY board (src/board-emu-v2, stages 1, 2 and 3a; BOARD2 was src/board-emu-v1): stock 1.0.6.11 sites and symbols that the rebase table does not carry (no 1.0.5.12 column). tools/rebase_apply.py counts them only in an emuOnly tree on this base and refuses --write; build.py checks each symbol's stock bytes (a data symbol, kind data: each of its literal pool words holds its address) and that each edit row equals its entry in edits. Byte evidence: the private board notes (SITES.md, BUILD.md), not in the repo.",
     "edits": [
       {
-        "role": "808-byte board allocation",
+        "role": "816-byte board allocation",
         "offset": "0x512e88",
         "address": "0x106a2e88",
         "before": "4ff430704ef006ff",
@@ -610,6 +610,24 @@
           "0x1057cdc0"
         ],
         "what": "RAM byte, nonzero while an OTA forces synchronous preference saves; written only by the OTA status handler's helper (the function holding literal 0x1057cdc0), read by the preference save path (literal 0x1057c3c4); the board refuses a brightness step while it is set. No stock bytes to pin: each literal pool word must hold this address"
+      },
+      {
+        "symbol": "stock_recorder_state",
+        "address": "0x105f1829",
+        "bytes": "90b585b000afb0f7",
+        "what": "Recorder state, no arguments: looks up \"RecorderService\" by name (a short string is built, which allocates) and returns its state byte, 1 recording, 2 paused, 3 stopped, 0 with no service; the board's tick calls it at most once a second while Main's recording item is on (stage 4c)"
+      },
+      {
+        "symbol": "stock_units_get",
+        "address": "0x105acac1",
+        "bytes": "f8b50f4e00afd6e8",
+        "what": "SystemUnitsConfig singleton getter, no arguments (storage at RAM 0x196dfb34); its first call can load /mnt/nand_data/Launcher/system_units_config.json; the stock weather card calls it; the board calls it at a build of Main and with the weather copy only, never from the tick (stage 4c)"
+      },
+      {
+        "symbol": "stock_units_temp",
+        "address": "0x105ad305",
+        "bytes": "98b5044600affff7",
+        "what": "SystemUnitsConfig temperature unit getter (the object): returns field +0x14; stock's formatter 0x105acc81 treats 2 as Fahrenheit (F = (9t +- 2) / 5 + 32) and anything else as Celsius (stage 4c)"
       }
     ]
   },

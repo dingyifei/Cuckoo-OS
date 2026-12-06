@@ -54,8 +54,12 @@ enum {
   TB_REC_MAIN_MODE = 24, TB_REC_MAIN_ITEMS = 25, TB_REC_MAIN_SOON = 27, TB_REC_MAIN_CLOCK = 28, TB_REC_MAIN_CLOCK_SIZE = 29,
   TB_REC_MAIN_SLOTS = 32,
 };
-/* Main's item switches (DESIGN.md section 13), one bit each. Stage 1 draws the first four. */
+/* Main's item switches (DESIGN.md section 13), one bit each. Stage 1 draws the first four; stage 4c the rest (tb_mainlay.h
+ * names bits 4 to 13). Stage 4c (BUILD-STAGE4.md C1): the built-in default's items are the owner's M1 set, bits 0 to 8
+ * (date, battery, next event, top to-do, next turn, timer, event countdown, link lost, recording), in both built-in
+ * variants (plain and TB_TEST_STRIP); the TB_TEST_CLOCKS records keep their four. */
 enum { TB_ITEM_DATE = 1u << 0, TB_ITEM_BATTERY = 1u << 1, TB_ITEM_EVENT = 1u << 2, TB_ITEM_TODO = 1u << 3 };
+#define TB_ITEMS_M1 0x01ffu
 enum { TB_STYLE_MAIN, TB_STYLE_SOLID, TB_STYLE_THIN, TB_STYLE_HOLLOW, TB_STYLE_PIXEL, TB_STYLE_SEGMENT, TB_STYLE_DOTS,
        TB_STYLE_ANALOGUE };
 enum { TB_SIZE_S, TB_SIZE_M, TB_SIZE_L, TB_SIZE_XL };
@@ -96,7 +100,7 @@ enum { TB_BEYOND_NONE, TB_BEYOND_LIST, TB_BEYOND_APP, TB_BEYOND_DOWN, TB_BEYOND_
 enum { TB_ACTION_DOWN = 1, TB_ACTION_UP = 2 };
 
 /* The compiled-in strip (stage 2, section 5; stage 3a, A4), a test strip of six pages: Left 2 = 2x2 four wide tiles
- * ("Quick"), Left 1 = 2x4 tools, Main = automatic (date, battery, next event, top to-do; pixel clock, L, bottom band,
+ * ("Quick"), Left 1 = 2x4 tools, Main = automatic (stage 4c: the M1 items 0x01ff; pixel clock, L, bottom band,
  * 24-hour), Right 1 = 1x2 to-do list and schedule list, Right 2 = 4x2 eight row tiles (full frame), Right 3 = 4x4 "Apps":
  * twelve app tiles, My apps, an empty cell (Display, see the app ids) and the Dimmer and Brighter quick actions. Beyond:
  * brightness down at the left end, up at the right end (owner's decision B1). Every page uses the default selection mode
@@ -172,7 +176,7 @@ static inline const uint8_t *tb_strip_default(size_t *len)
     0, 0, 50, 30,                                           /* select_ms reserved (0); settle 500 ms, edge idle 3 s */
     0, TB_BEYOND_LIST, 0, 0,                                /* no second layer; its beyond: the app list; spare */
     0, 0, 0, 0,                                             /* generation 0: the built-in default */
-    0, TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT | TB_ITEM_TODO, 0, 15,   /* automatic Main, items, countdown 15 min */
+    0, TB_ITEMS_M1 & 0xffu, TB_ITEMS_M1 >> 8, 15,           /* automatic Main, items (stage 4c: M1), countdown 15 min */
     TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0,            /* clock: pixel, L, bottom band, 24-hour, date in the status row */
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                     /* no slot blocks */
     TB_GRID_2X2, 4, TB_TITLE_QUICK, TB_STATUS_TIME,         /* Left 2 */
@@ -195,9 +199,9 @@ static inline const uint8_t *tb_strip_default(size_t *len)
     TB_S(TB_APP_TODO, 0x20), TB_S(TB_APP_MEMORY, 0x21), TB_S(TB_APP_MAPS, 0x22), TB_S(TB_APP_LIST, 0x23),
     TB_S(TB_APP_MYAPPS, 0x30), TB_A(TB_ACTION_DOWN, 0x32), TB_A(TB_ACTION_UP, 0x33),
 #if TB_TEST_STRIP
-    0x31, 0xcc,                                             /* CRC-16/CCITT-FALSE of the 212 bytes above (test strip) */
+    0x66, 0xbb,                                             /* CRC-16/CCITT-FALSE of the 212 bytes above (test strip; stage 4c, M1 items) */
 #else
-    0x7d, 0xa2,                                             /* CRC-16/CCITT-FALSE of the 212 bytes above */
+    0x2a, 0xd5,                                             /* CRC-16/CCITT-FALSE of the 212 bytes above (stage 4c, M1 items) */
 #endif
   };
 #endif

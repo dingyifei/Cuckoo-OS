@@ -237,6 +237,12 @@ void *nav_monitors(void) { return dummy; }
 void *fm_system(void *a) { (void)a; return dummy; }
 void *fm_battery_monitor(void *a) { (void)a; return dummy; }
 int64_t fm_local_time(void *a) { (void)a; return now_value; }
+/* Stage 4c (BUILD-STAGE4.md C9.16): the live status (focus_menu_native.c fm_board_live), by default the link up and nothing
+ * live, so every stage 1 to 3 Main is unchanged; tests/board_v2_test_4c.inc sets host_live. */
+static TSLive host_live = {.phone = true};
+static bool host_menu = true;
+static int host_live_calls;
+bool fm_board_live(uint32_t now, TSLive *out) { (void)now; host_live_calls++; *out = host_live; return host_menu; }
 int fm_battery_level(void *a) { (void)a; return batt_value; }
 bool fm_battery_charging(void *a) { (void)a; return charging_value; }
 bool focus_screen_on(void) { return screen_on; }
@@ -255,6 +261,7 @@ void *i18n_manager(void) { return dummy; }
 const char *i18n_current_code(void *m) { CHECK(m == dummy); return lang_code; }
 bool i18n_is_chinese(const char *c) { return c && (!strcmp(c, "zh-CN") || !strcmp(c, "zh-HK") || !strcmp(c, "zh-TW")); }
 static uint32_t snap_todo, snap_sched;
+static uint32_t snap_wx, snap_wx_gen;   /* stage 4c: the current weather's address and its generation (0: no weather) */
 static int snapshot_calls;
 void *dashboard_manager(void) { return dummy; }
 int dashboard_snapshot(void *m, void *buf) {
@@ -264,6 +271,8 @@ int dashboard_snapshot(void *m, void *buf) {
   for (unsigned i = 0; i < TB_STOCK_SNAPSHOT_BYTES / 4u; i++) w[i] = 0;   /* stock clears all 0xf8 bytes */
   w[TB_STOCK_SNAPSHOT_TODO] = snap_todo;
   w[TB_STOCK_SNAPSHOT_SCHEDULE] = snap_sched;
+  w[TB_STOCK_SNAPSHOT_WEATHER] = snap_wx;      /* stage 4c */
+  w[TB_STOCK_SNAPSHOT_WX_GEN] = snap_wx_gen;
   return 1;
 }
 static char log_ring[64][200];
@@ -374,6 +383,12 @@ const TFTFont *tft_icon48_font_new(void) {
 static int bright_level = 6, bright_get_override = -1, bright_sets, bright_gets, bright_last_set = -1, bright_last_trigger = -1;
 volatile uint8_t stock_pref_force_sync;
 int stock_brightness_get(void) { bright_gets++; return bright_get_override >= 0 ? bright_get_override : bright_level; }
+/* Stage 4c (C9.16): stock's recorder state (0: no service) and unit setting (Celsius), with call counts. */
+static int host_recorder, host_recorder_calls, host_unit = 1, host_units_calls, host_unit_reads;
+static uint8_t host_units_obj[0x20];
+int stock_recorder_state(void) { host_recorder_calls++; return host_recorder; }
+void *stock_units_get(void) { host_units_calls++; return host_units_obj; }
+int stock_units_temp(void *u) { CHECK(u == host_units_obj); host_unit_reads++; return host_unit; }
 static int bright_get_after_set = -1;   /* fix round 1: what the getter returns after the next set (-1: the level) */
 void stock_brightness_set(int level, int trigger) {
   bright_sets++; bright_last_set = level; bright_last_trigger = trigger; bright_level = level;
@@ -1995,6 +2010,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
 }
 
 #include "board_v2_test_4b.inc"   /* stage 4b (BUILD-STAGE4.md B11) */
+#include "board_v2_test_4c.inc"   /* stage 4c (BUILD-STAGE4.md C9) */
 
 /* ---- stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9 at module level), in the TB_TEST_CLOCKS builds ---- */
 /* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
@@ -2351,7 +2367,7 @@ int main(int argc, char **argv) {
 
   /* Allocation and constructor check: 0x320 bytes (stage 3a); an overrunning constructor leaves the board unarmed (plain stock). */
   /* The host is 64-bit, so this only checks the names; the tail size proof is board.h's _Static_assert in the 32-bit build. */
-  CHECK(TB_ALLOC_BYTES == 0x328u && TB_TAIL_BYTES == 104u);
+  CHECK(TB_ALLOC_BYTES == 0x330u && TB_TAIL_BYTES == 112u);
   ctor_bytes = TB_STOCK_BOARD_BYTES + 4;
   uint8_t *bad = port_allocate_board();
   CHECK(bad && last_new == TB_TAIL_END);
@@ -2578,7 +2594,7 @@ int main(int argc, char **argv) {
     many[9].local_start = local(2026, 12, 4, 14, 0); many[9].local_end = local(2026, 12, 4, 14, 30);
     many[10].local_start = local(2026, 12, 4, 15, 0); many[10].local_end = local(2026, 12, 4, 15, 30);
     many[11].local_start = local(2026, 12, 4, 16, 0); many[11].local_end = local(2026, 12, 4, 16, 30);
-    now_value = local(2026, 12, 4, 13, 47) + 5;   /* e0..e8 have ended */
+    now_value = local(2026, 12, 4, 13, 40) + 5;   /* e0..e8 have ended (stage 4c: 20 min before Late review, no countdown) */
     make_events(1100, 8000, many, 12);
     CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->data && t->data->schedN == 12);
     CHECK(label_at("14:00", 40, 100, TIO_LENS_MID) && label_at("Late review", 112, 100, TIO_LENS_HIGH));
@@ -2641,7 +2657,7 @@ int main(int argc, char **argv) {
     /* Drawn directly: a copy whose next event has no title leaves row B empty and reports it. */
     TBData *hand = calloc(1, sizeof *hand);
     TBCtx cx = {TLG_EN, local(2026, 12, 4, 11, 31), {0}, 80, false, NULL, {0, 0, 0}, TB_SEL_COLUMN, false, 0, 0, false, false,
-                TB_STYLE_PIXEL, NULL, 0, TB_MSEL_NONE, false};   /* stage 4b: layer, msel, more */
+                TB_STYLE_PIXEL, NULL, 0, TB_MSEL_NONE, false, NULL, NULL};   /* stage 4b: layer, msel, more; stage 4c: rec, lay */
     hand->schedN = 1;
     hand->times[0].start = (uint32_t)(local(2026, 12, 4, 12, 0) - 8 * 3600); hand->times[0].end = hand->times[0].start + 1800;
     hand->times[0].offset = 8 * 3600;
@@ -2739,6 +2755,7 @@ int main(int argc, char **argv) {
   stage3a(bv, vm, dir);
   stage4a(bv, vm, dir);
   stage4b(bv, vm, dir);
+  stage4c(bv, vm, dir);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its

@@ -127,6 +127,11 @@ static const char *const en[TT_COUNT]={
  [TT_BOARD_HOME]="Home",
  [TT_BOARD_MORE]="More",
  [TT_BOARD_NEXT]="Next",
+ [TT_BOARD_AM]="AM",
+ [TT_BOARD_PM]="PM",
+ [TT_BOARD_SOON]="in {n} min",
+ [TT_BOARD_METRES]="{n} m",
+ [TT_BOARD_KM]="{n} km",
 };
 static const char *const zh[TT_COUNT]={
  [TT_TILE_DISPLAY]="Turbo Display",
@@ -256,5 +261,10 @@ static const char *const zh[TT_COUNT]={
  [TT_BOARD_HOME]="首页",
  [TT_BOARD_MORE]="更多",
  [TT_BOARD_NEXT]="下一个",
+ [TT_BOARD_AM]="上午",
+ [TT_BOARD_PM]="下午",
+ [TT_BOARD_SOON]="{n} 分钟后",
+ [TT_BOARD_METRES]="{n} 米",
+ [TT_BOARD_KM]="{n} 公里",
 };
 const char *tio_text(unsigned key,unsigned lang){return key<TT_COUNT?(lang==1?zh[key]:en[key]):"";}

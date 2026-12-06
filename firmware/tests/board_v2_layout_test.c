@@ -124,13 +124,13 @@ static void strip(void)
   CHECK(p[TB_REC_FLAGS] == 0x0c && tb_rd16(p + TB_REC_SELECT_MS) == 0);
 #if TB_TEST_STRIP   /* stage 3a: the test strip's click-only Recorder on the left and the app list on the right */
   CHECK(p[TB_REC_BEYOND_L] == TB_BEYOND_APP && p[TB_REC_BEYOND_L + 1] == TB_APP_RECORDER && p[TB_REC_BEYOND_R] == TB_BEYOND_LIST &&
-        p[TB_REC_BEYOND_R + 1] == 0 && n == 214 && tb_rd16(p + n - 2) == 0xcc31);
+        p[TB_REC_BEYOND_R + 1] == 0 && n == 214 && tb_rd16(p + n - 2) == 0xbb66);
 #else              /* stage 3a: brightness down at the left end, up at the right end (B1) */
   CHECK(p[TB_REC_BEYOND_L] == TB_BEYOND_DOWN && p[TB_REC_BEYOND_L + 1] == 0 && p[TB_REC_BEYOND_R] == TB_BEYOND_UP &&
-        p[TB_REC_BEYOND_R + 1] == 0 && tb_rd16(p + n - 2) == 0xa27d);
+        p[TB_REC_BEYOND_R + 1] == 0 && tb_rd16(p + n - 2) == 0xd52a);
 #endif
   CHECK(p[TB_REC_BEYOND_L2] == TB_BEYOND_LIST && p[TB_REC_BEYOND_L2 + 1] == 0 && p[TB_REC_EDGE] == 50 && p[TB_REC_EDGE + 1] == 30);
-  CHECK(tb_strip_items(p) == (TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT | TB_ITEM_TODO));
+  CHECK(tb_strip_items(p) == 0x01ffu);   /* stage 4c: the M1 set, bits 0 to 8 */
   CHECK(p[TB_REC_MAIN_CLOCK] == TB_STYLE_PIXEL && p[TB_REC_MAIN_CLOCK + 1] == TB_SIZE_L && p[TB_REC_MAIN_CLOCK + 2] == TB_POS_BOTTOM &&
         p[TB_REC_MAIN_CLOCK + 3] == 0);
   static const uint8_t l1[8] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,

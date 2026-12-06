@@ -10,6 +10,8 @@
  * snapshot (src/board-emu-v1, the reference), and replaces BOARD2's three fixed pages with a strip of pages (stage 1: Left 1,
  * Main, Right 1; stage 2: Left 2 to Right 3) drawn from a version 2 record (tb_strip.h) on a grid engine (tb_layout.h). board.c refuses to compile
  * unless build.py says the tree is emuOnly (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME> label of RELEASE).
+ * Stage 4a (BUILD-STAGE4.md Part A) stores the record; stage 4c (Part C) lays the automatic Main out from it (tb_mainlay.h,
+ * tb_live.h, tb_main.c): item switches, chips and lines, clock positions and format, two slots and the live items.
  *
  * Stock BoardView layout on 1.0.6.11. These stay board-local on purpose, as in v1: src/stock_layout.h admits only values
  * with two witnesses in tests/stock_layout_witnesses.json, and these have not been through that process (the private
@@ -23,6 +25,8 @@
 #include "tb_strip.h"
 #include "tb_select.h"
 #include "tb_check.h"
+#include "tb_mainlay.h"
+#include "../focus-v1/tile_live.h"
 #define TB_STOCK_BOARD_BYTES 0x2c0u      /* ensureBoardView allocates the stock BoardView with mov.w r0,#0x2c0 */
 #define TB_STOCK_BOARD_ROOT 0x18u        /* BoardView: its LVGL root (init stores it, show and the destructor read it) */
 #define TB_STOCK_BOARD_DEAD 0x219u       /* BoardView byte: 1 = destroying or root deleted (destructor, root DELETE callback), 0 after init */
@@ -34,6 +38,14 @@
 #define TB_STOCK_TODO_STRIDE 0x38u       /* todo element size */
 #define TB_STOCK_SCHEDULE_STRIDE 0x40u   /* schedule element size (SchedulePersistence_Save walks it with lsl #6) */
 #define TB_STOCK_ROW_TITLE 0x8u          /* the title string inside an element (libc++ std::string) */
+/* Stage 4c (C4; feasibility/data.md (c), confirmed-static): snapshot word 4 points at the current weather (ds+0x48): the
+ * place (libc++ std::string) at +0, the temperature (int32, as stock stores it) at +0xc, the icon code (int32) at +0x10; the
+ * weather status record's generation is the snapshot word at +0xe4. */
+#define TB_STOCK_SNAPSHOT_WEATHER 4u     /* snapshot word: address of the current weather */
+#define TB_STOCK_SNAPSHOT_WX_GEN 57u     /* snapshot word +0xe4: the weather generation (ds+0x38) */
+#define TB_STOCK_WX_PLACE 0x0u           /* the place string inside the current weather */
+#define TB_STOCK_WX_TEMP 0xcu            /* the temperature */
+#define TB_STOCK_WX_ICON 0x10u           /* the icon code */
 /* Schedule element fields (TodoProtocol schedule parser and SchedulePersistence_Save; feasibility/data.md (b)). That the
  * snapshot's schedule vector holds this element type is inferred, not shown. */
 #define TB_STOCK_SCHED_START 0x18u       /* startTime: u32 seconds since 1970, UTC */
@@ -115,8 +127,8 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 
 /* The module's tail behind the stock BoardView (the module has no RAM of its own: link.ld refuses .data and .bss). As in
  * v1: port_allocate_board pre-fills it, m8_hook_board_ctor checks the fill after the stock constructor and arms it; every
- * access goes through tb_tail, which is NULL unless armed. The canary comes first. 96 bytes (stage 1's 64, stage 2's 24 and
- * stage 3a's 8); the allocation is 0x320. Stage 3b adds no byte: the word at offset 16 that held stage 1's clock font (and
+ * access goes through tb_tail, which is NULL unless armed. The canary comes first. 112 bytes (stage 1's 64, stage 2's 24,
+ * stage 3a's 8, stage 4a's 8 and stage 4c's 8); the allocation is 0x330. Stage 3b adds no byte: the word at offset 16 that held stage 1's clock font (and
  * stage 3a's clock or icon font) is `clocks`, the root's list of every font, clock object and face buffer it made. */
 typedef struct TBData TBData;
 typedef struct TBClocks TBClocks;   /* tb_clock.c: every clock object of a root (stage 3b) */
@@ -172,16 +184,25 @@ typedef struct {
                                    refused open clears the memory; 0 otherwise */
   uint8_t list;                 /* stage 4b (B7): 0, or 1 + the first row shown while the schedule list is up */
   uint8_t stop;                 /* stage 4b (B5): 1 while Main's selection is on its last stop */
+  /* stage 4c (BUILD-STAGE4.md C8): 8 bytes after stage 4a's, at the same offsets with or without 4b */
+  uint32_t live_sig;            /* a hash of what Main's live items show (texts, levels and places; the timer's minutes and
+                                   seconds are not in it: they change through timer_child) */
+  uint16_t live_set;            /* Main's lines and chips placed now (tb_mainlay.h TB_ML_LINE_BIT / TB_ML_CHIP_BIT) */
+  uint8_t timer_child;          /* the timer's time label among the root's children, 0xff = none */
+  uint8_t spare4c;              /* zero */
 } TBTail;
 enum { TB_HOLD_IDLE, TB_HOLD_ARMED, TB_HOLD_OPENING };   /* the tail byte `hold` (B6) */
 #define TB_HOLD_WAIT_MS 10000u           /* stage 4b (B6): an armed hold with no release this long is cleared */
 #define TB_TAIL_OFFSET ((TB_STOCK_BOARD_BYTES+_Alignof(TBTail)-1u)&~(_Alignof(TBTail)-1u))
 #define TB_TAIL_END (TB_TAIL_OFFSET+sizeof(TBTail))
-#define TB_TAIL_BYTES 104u
-#define TB_ALLOC_BYTES 0x328u            /* build-inputs.json edit '808-byte board allocation' (0x320 in stage 3, 0x318 in stage 2, 0x300 in stage 1, 0x2e8 with BOARD2) */
+#define TB_TAIL_BYTES 112u
+#define TB_ALLOC_BYTES 0x330u            /* build-inputs.json edit '816-byte board allocation' (0x328 in stage 4a, 0x320 in stage 3, 0x318 in stage 2, 0x300 in stage 1, 0x2e8 with BOARD2) */
+#define TB_TIMER_CHILD_NONE 0xffu
 #if UINTPTR_MAX==0xffffffffu
 _Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==TB_TAIL_BYTES&&TB_TAIL_END==TB_ALLOC_BYTES,
-               "32-bit target: 104-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x328");
+               "32-bit target: 112-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x330");
+_Static_assert(offsetof(TBTail,live_sig)==104u&&offsetof(TBTail,live_set)==108u&&offsetof(TBTail,timer_child)==110u&&
+               offsetof(TBTail,spare4c)==111u,"32-bit target: stage 4c fields (section C8)");
 _Static_assert(offsetof(TBTail,serial)==96u&&offsetof(TBTail,layer)==100u&&offsetof(TBTail,hold)==101u&&
                offsetof(TBTail,list)==102u&&offsetof(TBTail,stop)==103u,"32-bit target: stage 4a fields (section A6)");
 _Static_assert(offsetof(TBTail,sel_level)==64u&&offsetof(TBTail,edge_ms)==68u&&offsetof(TBTail,probe)==80u&&
@@ -217,6 +238,16 @@ struct TBData {
   uint8_t title_of[TB_SCHED_MAX];          /* index into titles, or TB_NO_TITLE */
   char titles[TB_EV_TITLES][TB_TXT];
   TBList *list;                            /* stage 4b: the schedule list's titles, or NULL */
+  /* Stage 4c (C4, C6 (c)): the weather copy, made in the apply hook and at a build from stock's snapshot word 4 (never from
+   * the tick): temperature (as stock stores it, Celsius), icon code, at most 24 bytes of the place, the snapshot's weather
+   * generation (+0xe4) and whether the snapshot has weather (a place, or an icon code that is not 0). wx_unit: stock's
+   * temperature unit (stock_units_temp; 2 = Fahrenheit) as read with that copy or at the last build of Main. Stage 4b's
+   * weather block reads the same fields once 4c is merged. */
+  int32_t wx_temp, wx_icon;
+  char wx_place[25];
+  uint32_t wx_gen;
+  uint8_t wx_have;
+  uint8_t wx_unit;
 };
 _Static_assert(sizeof(TBList)==4096u,"B7: 64 events of 64 bytes");
 _Static_assert(TB_EV_TITLES==TB_ROWS+TB_EV_CANDIDATES,"one title slot for each list row and each next-event candidate");
@@ -294,6 +325,10 @@ typedef struct {
   uint8_t layer;
   uint8_t msel;
   bool more;
+  /* stage 4c: the record the caller's reader got (Main's clock format for a clock block's 12-hour text), and the layout an
+   * automatic Main is drawn with (NULL: tb_main_lines lays it out from the data alone, nothing live, the link up) */
+  const uint8_t *rec;
+  const TBMainLay *lay;
 } TBCtx;
 enum { TB_MSEL_NONE, TB_MSEL_ON, TB_MSEL_LAST };   /* Main not in selection; in selection; the last stop selected */
 const char *tb_str(unsigned key,unsigned lang);    /* tio_text with the board's language */
@@ -323,10 +358,27 @@ void tio_board_record_prepare(void);
 unsigned tio_board_last_app(void);
 void tio_board_last_app_set(unsigned app);
 void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's icon, text and level in place */
+/* Stage 4c (C3, C4, C8): Main's tick and data update. Each lays Main out from what is relevant now; a change of the objects
+ * Main holds asks the caller to rebuild (TB_MAIN_REBUILD); a change of what they show is a walk in place from t->dyn; the
+ * timer's text changes alone through t->timer_child. On the minute an untitled next event asks for a fresh copy
+ * (TB_MAIN_RELOAD, stage 1's rule). The tick reads the live status (fm_board_live) and the recorder; neither reads the
+ * snapshot or the unit setting. */
+enum { TB_MAIN_KEEP, TB_MAIN_REBUILD, TB_MAIN_RELOAD };
+unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x,bool minute,bool new_day);
+unsigned tb_main_data(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x);
+/* Stage 4c (C4): the weather copy from the snapshot's word 4 and its generation, and the unit; pure over guest words (host-
+ * tested). snap: the snapshot's words. */
+void board_read_weather(const uint32_t *snap,TBData *d);
 void tb_main_date(TBTail *t,const TBCtx *x);                      /* the date text in place */
 void tb_clock_set(TBTail *t,int64_t now);                         /* the clock or time label's text, then every clock */
 /* tb_clock.c (stage 3b) */
 void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x);   /* Main's clock; the label t->clock */
+/* Stage 4c: Main's clock box for the layout (tb_mainlay.h TBMLBox, ctx = the tail): the widest-time box of a drawn pair as
+ * the clock will be drawn (a vector font measured, a hollow clock's outline included, a face's ink), *p changed to pixel of
+ * the size when the pair cannot be drawn. */
+bool tb_clock_main_box(void *tail,TBClockPick *p,int *w,int *h);
+bool tb_clock_owns(TBTail *t,const void *label);                  /* a label of one of the root's clocks */
+bool tb_clock_main_drawn(TBTail *t,TBClockPick *p,int *w,int *h);  /* Main's clock as drawn on this root (the tick's layout) */
 void tb_clock_block(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x);
 void tb_clocks_minute(TBTail *t,int64_t now,void *skip);         /* every clock of the root but skip */
 void tb_clocks_release(TBTail *t);                                /* the root is being deleted */

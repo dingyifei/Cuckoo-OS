@@ -463,7 +463,7 @@ static void record(void)
   size_t n;
   const uint8_t *p = tb_strip_default(&n);
   CHECK(tb_strip_check(p, n) && n == 214 && tb_crc16(p, n - 2) == tb_rd16(p + n - 2));
-  CHECK(tb_rd16(p + n - 2) == (TB_TEST_STRIP ? 0xcc31 : 0xa27d));
+  CHECK(tb_rd16(p + n - 2) == (TB_TEST_STRIP ? 0xbb66 : 0xd52a));
   /* every kind with arg 0 but kind 2; kind 2 with every app id; the second layer's byte too */
   static const size_t at[3] = {TB_REC_BEYOND_L, TB_REC_BEYOND_R, TB_REC_BEYOND_L2};
   for (unsigned i = 0; i < 3; i++) {

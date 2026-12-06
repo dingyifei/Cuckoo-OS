@@ -41,11 +41,18 @@
  * remote_native.c tio_board_last_app); the schedule's own list (tail list, its title copy in TBData list); the dial (beyond
  * kind 5) as a brightness stop; and the side-page blocks date, battery, next event, top to-do, weather and count.
  *
+ * Stage 4c (BUILD-STAGE4.md Part C): the automatic Main from the record and the live items (tb_main.c, tb_mainlay.h,
+ * tb_live.h). Here: the weather copy and the unit with every data copy (load_into), the tick's Main work (tb_main_tick:
+ * the live status, the recorder, the layout, the walk, the timer), the data update on Main (tb_main_data), and the 8 tail
+ * bytes (board.h). A click on Main while a launch is watched is consumed (4a, kept for the automatic Main with slot
+ * blocks); in 4c alone Main's slot blocks cannot be selected and the click opens the app list (C6).
+ *
  * Module files: this one (hooks, tail, tick, keys, page build and teardown, stock data, opening), tb_blocks.c (the pager, a
  * side page's status row, blocks and selection marks), tb_main.c (the automatic Main), tb_clock.c (the clocks),
  * tb_layout.h / tb_text.h / tb_strip.h / tb_select.h / tb_clock.h (pure, host-tested). */
 #include "board.h"
 #include "tb_icons.h"
+#include "tb_live.h"
 #include "../common-v1/tio_ui.h"
 #include "../common-v1/tio_text.h"
 #include "../global-remote-v1/lang_flag.h"
@@ -60,7 +67,7 @@
 #define BOARD_PTR(x) ((const uint8_t *)(uintptr_t)(x))
 #endif
 /* The build identity in the image itself: the module carries this text, so the AP says what it is. */
-__attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stages 2, 3a, 3b, 4a and 4b: EMULATOR ONLY - NOT FOR DEVICE";
+__attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stages 2, 3a, 3b, 4a, 4b and 4c: EMULATOR ONLY - NOT FOR DEVICE";
 
 extern void *port_stock_new(size_t);
 extern void stock_board_ctor(void *,uint32_t,uint32_t,uint32_t,uint32_t);   /* link.ld: the stock BoardView constructor */
@@ -150,6 +157,7 @@ static void tail_arm(void *bv){
   for(unsigned i=0;i<sizeof *t;i++)((volatile uint8_t *)t)[i]=0;
   t->level=-1;
   t->screen=1;
+  t->timer_child=TB_TIMER_CHILD_NONE;   /* stage 4c */
   t->canary=tail_key(bv);
 }
 
@@ -291,6 +299,8 @@ static void context(TBTail *t,TBCtx *x){
   x->autob=false;
   x->tail=t;
   x->main_style=strip?strip[TB_REC_MAIN_CLOCK]:TB_STYLE_PIXEL;
+  x->rec=strip;   /* stage 4c */
+  x->lay=NULL;
   x->grp=NULL;
   x->sel.level=x->sel.group=x->sel.item=0;
   x->mode=TB_SEL_COLUMN;
@@ -381,6 +391,9 @@ void board_pick_titles(const TBEventTime *t,uint32_t n,int64_t now,uint8_t *titl
 static uint32_t sig_text(uint32_t h,const char *s){while(*s)h=h*33u+(uint8_t)*s++;return h*33u;}
 uint32_t board_data_sig(const TBData *d){
   uint32_t h=d->todoN*31u+d->schedN*17u+7u;
+  /* Stage 4c: the weather copy and the unit are data too (a weather push alone updates Main). */
+  h=h*37u+(uint32_t)d->wx_temp;h=h*37u+(uint32_t)d->wx_icon;h=h*37u+d->wx_gen;h=h*37u+d->wx_have;h=h*37u+d->wx_unit;
+  h=sig_text(h,d->wx_place);
   for(uint32_t r=0;r<TB_ROWS;r++)h=sig_text(h,d->todo[r]);
   for(uint32_t r=0;r<d->schedN&&r<TB_SCHED_MAX;r++){
     const TBEventTime *e=&d->times[r];
@@ -399,6 +412,25 @@ uint32_t board_data_sig(const TBData *d){
  * itself; it may start a build that does, on the same LVGL thread, only when Main's next event has no copied title (at most
  * once per eight titled events ended). */
 static void data_clear(TBData *d){for(size_t i=0;i<sizeof *d;i++)((volatile uint8_t *)d)[i]=0;}
+/* Stage 4c (C4): the weather copy from snapshot word 4 (a pointer into the live service, read here only: the apply hook and a
+ * build) and the generation word; at most 24 bytes of the place are read. */
+void board_read_weather(const uint32_t *snap,TBData *d){
+  d->wx_temp=d->wx_icon=0;d->wx_place[0]=0;d->wx_have=0;
+  d->wx_gen=snap[TB_STOCK_SNAPSHOT_WX_GEN];
+  if(!snap[TB_STOCK_SNAPSHOT_WEATHER])return;
+  const uint8_t *w=BOARD_PTR(snap[TB_STOCK_SNAPSHOT_WEATHER]),*s=w+TB_STOCK_WX_PLACE;
+  size_t n;
+  const char *src;
+  if(s[0]&1u){n=*(const uint32_t *)(s+TB_STD_STRING_LONG_SIZE);src=(const char *)BOARD_PTR(*(const uint32_t *)(s+TB_STD_STRING_LONG_DATA));}
+  else{n=s[0]>>1;src=(const char *)s+TB_STD_STRING_SHORT_DATA;}
+  if(!src)n=0;
+  tb_wx_place(d->wx_place,src,n);
+  d->wx_temp=*(const int32_t *)(w+TB_STOCK_WX_TEMP);
+  d->wx_icon=*(const int32_t *)(w+TB_STOCK_WX_ICON);
+  d->wx_have=tb_wx_have(d->wx_place,d->wx_icon)?1u:0u;
+}
+extern void *stock_units_get(void);
+extern int stock_units_temp(void *);
 static void load_into(TBData *d){
   uint32_t snap[TB_STOCK_SNAPSHOT_BYTES/4u];
   void *mgr=dashboard_manager();
@@ -414,6 +446,9 @@ static void load_into(TBData *d){
   board_pick_titles(d->times,d->schedN,local_now(),d->title_of,&slots);
   for(uint32_t i=0;i<d->schedN&&i<TB_SCHED_MAX;i++)
     if(d->title_of[i]<slots)board_read_title(BOARD_PTR(snap[TB_STOCK_SNAPSHOT_SCHEDULE]),i,d->titles[d->title_of[i]]);
+  /* Stage 4c (C4): the weather copy, and the unit with it (never from the tick: its first call can read a file). */
+  board_read_weather(snap,d);
+  if(d->wx_have){void *u=stock_units_get();d->wx_unit=(uint8_t)(u?stock_units_temp(u):0);}
 }
 /* Stage 4b (B3, B7): the schedule list's copy of every event's title, read from the snapshot (the times are the copy's own).
  * NULL when the heap is out (the list then shows the titles the copy holds). */
@@ -731,8 +766,9 @@ static void update_data(void *bv,TBTail *t,TBData *d){
   t->data=d;
   t->sig=board_data_sig(d);
   if(main_auto(t,strip)){
-    uint32_t s=tb_main_lines(NULL,strip,d,&x,NULL);
-    if(s!=t->lines){TBCur c={t->root,t->dyn,true,true};t->lines=tb_main_lines(&c,strip,d,&x,NULL);if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(164,1);}}
+    /* Stage 4c: Main laid out again from the new copy; new objects rebuild it (the timers kept), new texts walk it. */
+    if(tb_main_data(t,strip,d,&x)==TB_MAIN_REBUILD){rebuild_kept(bv,t);cover(bv);return;}
+    if(t->dyn==TB_DYN_PARTIAL)trace(164,1);
   }else if(side){
     TBCur c={t->root,t->dyn,true,true};
     page_ctx(t,&x,strip,&g,mode);   /* stage 4b: the same selection levels as the build (B7) */
@@ -846,10 +882,9 @@ static void tick(void *timer){
       TBCtx x;
       const TBData *d=data_or_empty(t->data);
       context(t,&x);
-      if(new_day)tb_main_date(t,&x);
       /* The next event and the tomorrow rule depend on now: recheck them from the copy (never the snapshot). */
       bool untitled=false;
-      uint32_t s=tb_main_lines(NULL,strip,d,&x,&untitled);
+      (void)tb_main_lines(NULL,strip,d,&x,&untitled);
       if(untitled&&t->data){
         /* The next event's title was not copied (12+ events, the eight titled ones ended): build the page again, which
          * reads the snapshot and copies the titles for the events not ended now, so the pick has its title. It cannot
@@ -862,13 +897,15 @@ static void tick(void *timer){
           return;
         }
       }
-      if(s!=t->lines){
-        if(t->dyn==TB_DYN_PARTIAL){rebuild_kept(bv,t);return;}   /* never walk a partial page by index */
-        TBCur c={t->root,t->dyn,true,true};
-        t->lines=tb_main_lines(&c,strip,d,&x,NULL);
-        if(!c.ok)t->dyn=TB_DYN_PARTIAL;
-      }
     }
+  }
+  /* Stage 4c (C4, C8): the automatic Main every second: the live status, the recorder (while its item is on), the layout;
+   * new objects rebuild Main (the timers kept), new texts walk it, the running timer sets its one label. Never the snapshot.
+   * Stage 4b: not on a hand-made Main, an edge stop or the schedule list. */
+  if(main_auto(t,tstrip)&&!t->edge&&!t->list){
+    TBCtx x;
+    context(t,&x);
+    if(tb_main_tick(t,tstrip,data_or_empty(t->data),&x,new_minute,day)==TB_MAIN_REBUILD){rebuild_kept(bv,t);return;}
   }
   if(main_auto(t,tstrip)&&!t->edge&&!t->list&&t->batt_text){
     int lv=battery_level();
