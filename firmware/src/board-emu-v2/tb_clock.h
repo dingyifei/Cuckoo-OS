@@ -166,7 +166,9 @@ static inline TBAnGeom tb_an_geom(int d)
   g.hub = 3 * TB_AN_Q;
   return g;
 }
-/* Every pixel of the d x d face whose centre lies within w/2 px of the segment a..b (a capsule), set to v. */
+/* Every pixel of the d x d face whose centre lies within w/2 px of the segment a..b (a capsule), set to v. Integer only and
+ * no division (the module links no 64-bit division helper): beyond an end the distance is to that end; between the ends,
+ * dist^2 * |b - a|^2 = cross^2. */
 static inline void tb_an_line(uint8_t *buf, int stride, int d, int32_t ax, int32_t ay, int32_t bx, int32_t by, int w, uint8_t v)
 {
   int32_t hw = w * TB_AN_Q / 2, dx = bx - ax, dy = by - ay;
@@ -180,20 +182,20 @@ static inline void tb_an_line(uint8_t *buf, int stride, int d, int32_t ax, int32
   if (y1 > d - 1) y1 = d - 1;
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
-      int32_t px = x * TB_AN_Q + TB_AN_Q / 2, py = y * TB_AN_Q + TB_AN_Q / 2;
-      int64_t t = (int64_t)(px - ax) * dx + (int64_t)(py - ay) * dy;
-      if (t < 0 || !l2) t = 0;
-      if (t > l2) t = l2;
-      int32_t qx = ax + (int32_t)(l2 ? (int64_t)dx * t / l2 : 0), qy = ay + (int32_t)(l2 ? (int64_t)dy * t / l2 : 0);
-      int64_t ex = px - qx, ey = py - qy;
-      if (ex * ex + ey * ey <= r2) buf[y * stride + x] = v;
+      int64_t px = x * TB_AN_Q + TB_AN_Q / 2, py = y * TB_AN_Q + TB_AN_Q / 2;
+      int64_t t = (px - ax) * dx + (py - ay) * dy, d2;
+      bool on;
+      if (t <= 0 || !l2) { d2 = (px - ax) * (px - ax) + (py - ay) * (py - ay); on = d2 <= r2; }
+      else if (t >= l2) { d2 = (px - bx) * (px - bx) + (py - by) * (py - by); on = d2 <= r2; }
+      else { int64_t cr = (px - ax) * dy - (py - ay) * dx; on = cr * cr <= r2 * l2; }
+      if (on) buf[y * stride + x] = v;
     }
 }
 /* The point at radius r (1/16 px) from the centre in minute direction k (0 = 12 o'clock, clockwise). */
 static inline void tb_an_point(const TBAnGeom *g, unsigned k, int32_t r, int32_t *x, int32_t *y)
 {
-  *x = g->c + (int32_t)((int64_t)r * tb_an_sin(k) / TB_AN_ONE);
-  *y = g->c - (int32_t)((int64_t)r * tb_an_sin(k + 15u) / TB_AN_ONE);
+  *x = g->c + r * tb_an_sin(k) / TB_AN_ONE;              /* |r * sin| < 2^31: r is at most 56 px in 1/16 px */
+  *y = g->c - r * tb_an_sin(k + 15u) / TB_AN_ONE;
 }
 /* The hour hand's direction: hour x 5 + minute / 12, in minutes of the dial. */
 static inline unsigned tb_an_hour_k(unsigned hour, unsigned minute) { return (hour % 12u) * 5u + (minute % 60u) / 12u; }

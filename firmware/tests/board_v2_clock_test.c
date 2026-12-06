@@ -263,10 +263,11 @@ static void analogue(const char *dir)
 {
   /* Digests (FNV-1a 64 of the d x d face, rows packed) of the reference grids made by the first run (2026-12-05) and checked
    * by eye from its PGMs: ring, twelve ticks, hands and hub as B3 says; at 112 px the minute hand and the four long ticks
-   * both end 12 px from the edge, so the hand meets the tick it points at. */
+   * both end 12 px from the edge, so the hand meets the tick it points at. Three digests were taken again after the
+   * capsule test lost its division (board5b(3)): one to three edge pixels moved, checked by eye. */
   static const struct { unsigned h, m; uint64_t ref84, ref112; } faces[] = {
     {12, 0, 0x66a602eedd3cccabull, 0xb9579e7890821be5ull}, {3, 0, 0x472b7feb1481a61full, 0xdd70b45e116a4a89ull},
-    {6, 30, 0xf31376032619aa24ull, 0xbf328755af353715ull}, {9, 45, 0xbaaf25c96bed51d3ull, 0x8c3f6e1868d46ed6ull},
+    {6, 30, 0xf31376032619aa24ull, 0x0a128e8bf53a6428ull}, {9, 45, 0xbe48018f76147c0aull, 0xc4284c4022c1fce5ull},
     {10, 10, 0x42691aec0bf4dc52ull, 0xf5dad714d639c20aull},
   };
   static const int sizes[2] = {84, 112};
