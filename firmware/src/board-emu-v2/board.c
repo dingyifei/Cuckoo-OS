@@ -387,6 +387,10 @@ uint32_t board_data_sig(const TBData *d){
     h=sig_text(h,tb_event_title(d,r));
     h=h*37u+e->start;h=h*37u+e->end;h=h*37u+(uint32_t)e->offset;h=h*37u+e->tomorrow;
   }
+  /* REVIEW-1 S2: while the schedule list shows, every title it holds counts (an event whose title the data copy does not
+   * keep, say an ended one past row 3, is renamed only in the list). The build hashes the shown data, which carries the
+   * list, so the apply hook compares like with like; a closed list's next build hashes without it. */
+  if(d->list)for(uint32_t r=0;r<d->schedN&&r<TB_SCHED_MAX;r++)h=sig_text(h*41u,d->list->title[r]);
   return h;
 }
 /* DashboardManager::getSnapshot fills TB_STOCK_SNAPSHOT_BYTES of plain words: pointers into the live service and copied

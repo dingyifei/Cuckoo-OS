@@ -584,6 +584,36 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
       CHECK(key(bv, TB_KEY_NEXT) && t->list == 3 && key(bv, TB_KEY_NEXT) && t->list == 3);   /* the end holds */
       CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->list && board_key_event(bv, TB_KEY_HOLD));
     }
+    /* REVIEW-1 S2 (the review's P2 probe): six events all ended by 13:47; the list open on E02..E05; E04 renamed: the apply
+     * renews the copy and the list shows the new title (E04 is neither a first-three row nor a next-event candidate). */
+    {
+      Ev e[6];
+      for (unsigned i = 0; i < 6; i++) {
+        e[i].title = names[i]; e[i].local_start = local(2026, 12, 4, 8, 0) + 1800 * (int64_t)i; e[i].local_end = e[i].local_start + 1200;
+        e[i].offset = 8 * 3600; e[i].tomorrow = 0;
+      }
+      heap_at = 20000; snap_sched = make_events(1100, 8000, e, 6);
+      r4_use(&d); go_page(bv, 1);
+      CHECK(click() && key(bv, TB_KEY_NEXT) && click() && t->list == 1 && key(bv, TB_KEY_NEXT) && key(bv, TB_KEY_NEXT) && t->list == 3);
+      CHECK(label_at("E04", 112, 62 + 38 * 2, TIO_LENS_HIGH));
+      int hb = heap_blocks;
+      Obj *r0 = t->root;
+      e[4].title = "Renamed";
+      uint8_t out[12];
+      heap_at = 20000; snap_sched = make_events(1100, 8000, e, 6);
+      (void)m8_hook_board_apply(out, vm, 0, 0, 2);
+      CHECK(t->root != r0 && t->list == 3 && heap_blocks == hb && label_at("Renamed", 112, 62 + 38 * 2, TIO_LENS_HIGH) && !text_obj("E04"));
+      /* The same data again: nothing rebuilt. */
+      r0 = t->root;
+      heap_at = 20000; snap_sched = make_events(1100, 8000, e, 6);
+      (void)m8_hook_board_apply(out, vm, 0, 0, 2);
+      CHECK(t->root == r0 && heap_blocks == hb);
+      CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->list && heap_blocks == hb - 1 && board_key_event(bv, TB_KEY_HOLD));
+      /* The list closed: the same data once more walks or keeps the page, no leak. */
+      heap_at = 20000; snap_sched = make_events(1100, 8000, e, 6);
+      (void)m8_hook_board_apply(out, vm, 0, 0, 2);
+      CHECK(heap_blocks == hb - 1 && !t->list);
+    }
     /* Tomorrow's rows: their time kept, the title one level dimmer. */
     {
       Ev e[2] = {{"Today one", local(2026, 12, 4, 20, 0), local(2026, 12, 4, 21, 0), 8 * 3600, 0},
