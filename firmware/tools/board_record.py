@@ -8,7 +8,11 @@ network. It writes
   frames  the replay frames of a transfer (QUERY, BEGIN, CHUNKs, COMMIT, and GET, RESET, ABORT) in the board message family
           (A7), as RNLink frames of business 15 in the layout of dirty/emu/replay (mkreplay.py frame(): AA 55, L, seq,
           flags 0, business, payload, CRC-16/XMODEM), with the bare payloads for the payload-level route;
-  token   the test token of a client id (TB_CFG_TEST_TOKEN 1; tb_cfg.h tb_cfg_test_token).
+  token   the test token of a client id (TB_CFG_TEST_TOKEN 1; tb_cfg.h tb_cfg_test_token);
+  data    (stage 4b, BUILD-STAGE4.md B9 and C10) the phone's data frames the board's blocks read through stock: a schedule
+          batch (business 22, type 5), a to-do batch (business 22, type 6) and the phone clock (business 15, type 5,
+          sync_time), as RNLink frames in the layouts of dirty/emu/replay (mkreplay.py: the same PbMsg fields 1 to 6 in the
+          same order, the compact JSON with the logged key order). See DATA below.
 
 The record file:
   {"header": {"flags": 12, "beyond_left": [3, 0], "beyond_right": [4, 0], "select_ms": 0, "edge": [50, 30],
@@ -34,6 +38,7 @@ Usage:
   board_record.py files --reset --gen G [--bank B] -o DIR
   board_record.py frames REC.json -o DIR [--client C] [--gen G] [--steps STEPS] [--gap-ms MS] [--seq N] [--frame-seq N]
   board_record.py token CLIENT
+  board_record.py data DATA.json -o DIR [--frame-seq N] [--gap-ms MS] [--write-len M]
 
 STEPS (frames), separated by ';' (default "query;begin;chunks;commit"):
   query[:client=N]          the QUERY (sid 0, c = client id)
@@ -53,8 +58,29 @@ answers it with that COMMIT's generation again, so it does not advance the gener
 
 frames writes DIR/frames.bin (the RNLink frames back to back), DIR/payloads.bin (the bare PbMsg payloads), DIR/frames.tsv
 (one row per frame) and DIR/expect.tsv (what the trace should show per packet); see TOOL.md in the run folder.
+
+DATA (the data command's file):
+  {"now": "2026-12-04 13:47:05", "offset": 28800, "timezone": "Asia/Shanghai",
+   "frames": [FRAME, ...]}
+  "now" is the phone's local time (the clock frame's default, and the day that "HH:MM" times fall on); "offset" is seconds
+  east of UTC (the event's localTimeOffset and the clock's offset). FRAME is one of
+  {"kind": "clock"[, "local": "YYYY-MM-DD HH:MM[:SS]" | "utc": N][, "offset": N][, "timezone": S]}
+  {"kind": "schedule", "events": [EVENT, ...][, "batch": N][, "total": N]}
+  {"kind": "todo", "items": [ITEM, ...][, "batch": N][, "total": N]}
+  {"kind": "raw", "biz": N, "type": N, "json": {...}}         (any other PbMsg frame of the same shape)
+  and any frame may carry "t": seconds (its time in frames.tsv; default the previous frame's + --gap-ms).
+  EVENT: {"title": S, "start": T, "end": T | "minutes": N (default 60), "all_day": bool, "tomorrow": bool, "location": S}
+    T: "YYYY-MM-DD HH:MM[:SS]", "HH:MM" (on now's day, or the next day with "tomorrow"), or "+12m" / "-1h" / "+90s"
+    (from now). An all-day event starts at local 00:00 of its day and lasts 86,400 s (the board's rule, tb_text.h
+    tb_all_day: a local start of 00:00 and at least 86,340 s). Any logged key ("eventID", "createTime", "status", ...) given
+    in EVENT is written as given, in its logged place.
+  ITEM: {"title": S, "important": bool} and, likewise, any logged key.
+  "batch": N splits the list into frames of N (default: all in one frame); each frame carries the list's total
+  ("scheduleTotal" / "total", or "total" given) and "isLastBatch" true on the last only. A frame of more than M - 3 bytes is
+  cut into BLE writes as the iOS sender does (pieces.bin; first piece M - 9 bytes, then M - 3).
+  data writes DIR/frames.bin, payloads.bin, payloads.jsonl, frames.tsv, pieces.bin and pieces.tsv.
 """
-import argparse, binascii, hashlib, json, os, struct, sys
+import argparse, binascii, calendar, hashlib, json, os, re, struct, sys, time
 
 GRIDS = {'1x2': 0, '2x1': 1, '2x2': 2, '2x4': 3, '4x2': 4, '3x3': 5, '4x4': 6}
 TYPES = {'clock': 0, 'date': 1, 'battery': 2, 'event': 3, 'todo1': 4, 'todo_list': 5, 'sched_list': 6, 'weather': 7,
@@ -296,6 +322,204 @@ def cmd_frames(args, rec):
                       'token': '%08x' % test_token(client), 'gen_after': gen}))
 
 
+# --- data: the phone's data frames (stage 4b, BUILD-STAGE4.md B9; 4c adds kinds to DATA_KINDS) ---------------------------
+# Key orders and field values are the logged ones (dirty/emu/replay out/ascii: frames 15, 19 and 32 of the wire log).
+BIZ_LAUNCHER, BIZ_TODO = 15, 22
+PB_LAUNCHER_CMD, PB_SCHEDULE, PB_TODO = 5, 5, 6
+SCHED_KEYS = ('eventType', 'eventID', 'createTime', 'title', 'startTime', 'endTime', 'location', 'isTomorrowSchedule', 'status',
+              'localTimeOffset', 'lastModifiedTime', 'eventSource')
+TODO_KEYS = ('eventType', 'eventID', 'createTime', 'title', 'isImportant', 'status', 'lastModifiedTime', 'eventSource')
+DAY = 86400
+
+
+def jdump(v):                              # compact, as the phone sends it (mkreplay.py dumps)
+    return json.dumps(v, ensure_ascii=False, separators=(',', ':'))
+
+
+def varint(n):
+    out = bytearray()
+    while True:
+        b, n = n & 0x7f, n >> 7
+        out.append(b | 0x80 if n else b)
+        if not n:
+            return bytes(out)
+
+
+def pbmsg(pb_type, obj):
+    """The phone's PbMsg as logged: 1 = 1, 2 = type, 3 = the compact JSON, 4 = empty bytes, 5 = 0, 6 = 0."""
+    j = jdump(obj).encode()
+    return (varint(1 << 3) + varint(1) + varint(2 << 3) + varint(pb_type) + varint(3 << 3 | 2) + varint(len(j)) + j +
+            varint(4 << 3 | 2) + varint(0) + varint(5 << 3) + varint(0) + varint(6 << 3) + varint(0))
+
+
+def local_secs(text):
+    """'YYYY-MM-DD HH:MM[:SS]' as seconds of a naive local clock (UTC arithmetic, no zone)."""
+    fmt = '%Y-%m-%d %H:%M:%S' if text.count(':') == 2 else '%Y-%m-%d %H:%M'
+    return calendar.timegm(time.strptime(text, fmt))
+
+
+class DataCtx:
+    def __init__(self, spec):
+        self.offset = int(spec.get('offset', 28800))
+        self.timezone = spec.get('timezone', 'Asia/Shanghai')
+        self.now_local = local_secs(spec.get('now', '2026-12-04 13:47:05'))
+        self.now_utc = self.now_local - self.offset
+        self.ids = 0
+
+    def when(self, text, tomorrow=False):
+        """A time of the DATA file as UTC seconds."""
+        text = str(text).strip()
+        m = re.fullmatch(r'([+-])(\d+)([smh])', text)
+        if m:
+            n = int(m.group(2)) * {'s': 1, 'm': 60, 'h': 3600}[m.group(3)]
+            return self.now_utc + (n if m.group(1) == '+' else -n)
+        if re.fullmatch(r'\d{1,2}:\d{2}(:\d{2})?', text):
+            day = self.now_local - self.now_local % DAY + (DAY if tomorrow else 0)
+            parts = [int(x) for x in text.split(':')] + [0]
+            return day + parts[0] * 3600 + parts[1] * 60 + parts[2] - self.offset
+        return local_secs(text) - self.offset
+
+    def next_id(self):
+        self.ids += 1
+        return self.ids
+
+
+def ordered(keys, values, given):
+    """The logged keys in their logged order; a key given in the DATA entry replaces the made value; extra keys are refused."""
+    extra = [k for k in given if k not in keys and k not in ('title', 'start', 'end', 'minutes', 'all_day', 'tomorrow',
+                                                               'location', 'important')]
+    if extra:
+        sys.exit('unknown key(s) in a data entry: %s' % ', '.join(extra))
+    return {k: given.get(k, values[k]) for k in keys}
+
+
+def sched_event(ctx, e):
+    tomorrow = bool(e.get('tomorrow', False))
+    if e.get('all_day'):
+        start = ctx.when(e.get('start', '00:00'), tomorrow)
+        local = start + ctx.offset
+        start = local - local % DAY - ctx.offset
+        end = start + DAY
+    else:
+        start = ctx.when(e['start'], tomorrow)
+        end = ctx.when(e['end'], tomorrow) if 'end' in e else start + 60 * int(e.get('minutes', 60))
+    n = ctx.next_id()
+    created = ctx.now_utc * 1000
+    values = {'eventType': 0, 'eventID': 100000000 + 7919 * n, 'createTime': created, 'title': e.get('title', 'Event %d' % n),
+              'startTime': start, 'endTime': end, 'location': e.get('location', ''), 'isTomorrowSchedule': tomorrow,
+              'status': 0, 'localTimeOffset': ctx.offset, 'lastModifiedTime': created, 'eventSource': 0}
+    return ordered(SCHED_KEYS, values, e)
+
+
+def todo_item(ctx, e):
+    n = ctx.next_id()
+    values = {'eventType': 1, 'eventID': hashlib.sha256(b'todo-%d' % n).hexdigest()[:16], 'createTime': ctx.now_utc * 1000,
+              'title': e.get('title', 'To-do %d' % n), 'isImportant': bool(e.get('important', False)), 'status': 0,
+              'lastModifiedTime': ctx.now_utc, 'eventSource': 0}
+    return ordered(TODO_KEYS, values, e)
+
+
+def batches(entries, size):
+    size = int(size) if size else max(1, len(entries))
+    out = [entries[i:i + size] for i in range(0, len(entries), size)]
+    return out or [[]]
+
+
+def kind_schedule(ctx, fr):
+    evs = [sched_event(ctx, e) for e in fr.get('events', [])]
+    total = int(fr.get('total', len(evs)))
+    parts = batches(evs, fr.get('batch'))
+    return [(BIZ_TODO, PB_SCHEDULE, {'scheduleTotal': total, 'isLastBatch': i == len(parts) - 1, 'eventList': p},
+             'schedule %d/%d events=%d total=%d' % (i + 1, len(parts), len(p), total)) for i, p in enumerate(parts)]
+
+
+def kind_todo(ctx, fr):
+    items = [todo_item(ctx, e) for e in fr.get('items', [])]
+    total = int(fr.get('total', len(items)))
+    parts = batches(items, fr.get('batch'))
+    return [(BIZ_TODO, PB_TODO, {'total': total, 'isLastBatch': i == len(parts) - 1, 'eventList': p},
+             'todo %d/%d items=%d total=%d' % (i + 1, len(parts), len(p), total)) for i, p in enumerate(parts)]
+
+
+def launcher_cmd(cmd, data):
+    """A launcher command as logged: {"cmd": .., "payload": {"value": 0, "mode": 0, "data": "<compact JSON as a string>"}}."""
+    return {'cmd': cmd, 'payload': {'value': 0, 'mode': 0, 'data': jdump(data)}}
+
+
+def kind_clock(ctx, fr):
+    offset = int(fr.get('offset', ctx.offset))
+    if 'utc' in fr:
+        utc = int(fr['utc'])
+    else:
+        utc = local_secs(fr['local']) - offset if 'local' in fr else ctx.now_utc
+    tz = fr.get('timezone', ctx.timezone)
+    data = {'utc': str(utc), 'offset': offset, 'timezone': tz}
+    return [(BIZ_LAUNCHER, PB_LAUNCHER_CMD, launcher_cmd('sync_time', data),
+             'clock utc=%d local=%s offset=%d' % (utc, time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(utc + offset)), offset))]
+
+
+def kind_raw(ctx, fr):
+    return [(int(fr['biz']), int(fr['type']), fr['json'], 'raw biz=%d type=%d' % (int(fr['biz']), int(fr['type'])))]
+
+
+DATA_KINDS = {'clock': kind_clock, 'schedule': kind_schedule, 'todo': kind_todo, 'raw': kind_raw}
+
+
+def ble_pieces(fr, write_len):             # dirty/emu/replay/mkreplay.py pieces()
+    B = write_len - 3
+    if len(fr) <= B:
+        return [fr]
+    out, i = [fr[:B - 6]], B - 6
+    while i < len(fr):
+        out.append(fr[i:i + B]); i += B
+    return out
+
+
+def cmd_data(args, spec):
+    ctx = DataCtx(spec)
+    os.makedirs(args.out, exist_ok=True)
+    frames, payloads, pieces_bin = bytearray(), bytearray(), bytearray()
+    rows, prows, jl = [], [], []
+    t, fseq, first = 0.0, args.frame_seq, True
+    for fr in spec.get('frames', []):
+        kind = fr.get('kind')
+        if kind not in DATA_KINDS:
+            sys.exit('unknown data frame kind: %r (known: %s)' % (kind, ', '.join(sorted(DATA_KINDS))))
+        for biz, pb_type, obj, note in DATA_KINDS[kind](ctx, fr):
+            if 't' in fr:
+                t = float(fr['t'])
+            elif not first:
+                t += args.gap_ms / 1000.0
+            first = False
+            pl = pbmsg(pb_type, obj)
+            f = frame(fseq, pl, biz)
+            ps = ble_pieces(f, args.write_len)
+            fo = 0
+            for k, p in enumerate(ps):
+                prows.append([len(rows), k, len(pieces_bin), len(p), fo])
+                pieces_bin.extend(p); fo += len(p)
+            rows.append([len(rows), '%.3f' % t, biz, pb_type, kind, len(pl), len(payloads), hashlib.sha256(pl).hexdigest(),
+                         len(frames), len(f), fseq, len(ps), hashlib.sha256(f).hexdigest(), note])
+            jl.append(json.dumps({'index': len(jl), 'biz': biz, 'payload_hex': pl.hex()}))
+            payloads.extend(pl); frames.extend(f)
+            fseq = fseq + 1 if fseq < 0xffff else 1
+    for name, b in (('frames.bin', frames), ('payloads.bin', payloads), ('pieces.bin', pieces_bin)):
+        open(os.path.join(args.out, name), 'wb').write(b)
+    open(os.path.join(args.out, 'payloads.jsonl'), 'w').write(''.join(x + '\n' for x in jl))
+    with open(os.path.join(args.out, 'frames.tsv'), 'w', encoding='utf-8') as f:
+        f.write('\t'.join(['index', 't_rel_s', 'biz', 'pb_type', 'kind', 'payload_len', 'payload_off', 'sha256_payload',
+                           'frame_off', 'frame_len', 'seq', 'pieces', 'sha256_frame', 'note']) + '\n')
+        for r in rows:
+            f.write('\t'.join(str(x) for x in r) + '\n')
+    with open(os.path.join(args.out, 'pieces.tsv'), 'w') as f:
+        f.write('index\tpiece\tpieces_off\tlen\tframe_off_in_frame\n')
+        for r in prows:
+            f.write('\t'.join(str(x) for x in r) + '\n')
+    print(json.dumps({'frames': len(rows), 'frames_bin': len(frames), 'frames_sha256': hashlib.sha256(frames).hexdigest(),
+                      'payloads_sha256': hashlib.sha256(payloads).hexdigest(), 'pieces': len(prows),
+                      'now_utc': ctx.now_utc, 'offset': ctx.offset}, ensure_ascii=False))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -309,9 +533,14 @@ def main():
     g.add_argument('--steps', default='query;begin;chunks;commit'); g.add_argument('--gap-ms', type=float, default=100.0)
     g.add_argument('--seq', type=lambda x: int(x, 0), default=1); g.add_argument('--frame-seq', type=lambda x: int(x, 0), default=1)
     k = sub.add_parser('token'); k.add_argument('client', type=lambda x: int(x, 0))
+    d = sub.add_parser('data'); d.add_argument('spec'); d.add_argument('-o', '--out', required=True)
+    d.add_argument('--frame-seq', type=lambda x: int(x, 0), default=1); d.add_argument('--gap-ms', type=float, default=100.0)
+    d.add_argument('--write-len', type=int, default=509)
     args = ap.parse_args()
     if args.cmd == 'token':
         print('%08x' % test_token(args.client)); return
+    if args.cmd == 'data':
+        cmd_data(args, json.load(open(args.spec, encoding='utf-8'))); return
     rec = b''
     if getattr(args, 'spec', None):
         rec = record_bytes(json.load(open(args.spec)))
