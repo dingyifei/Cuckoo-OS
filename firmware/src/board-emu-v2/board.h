@@ -1,10 +1,11 @@
 #ifndef TIO_BOARD_EMU_H
 #define TIO_BOARD_EMU_H
-/* EMU-ONLY (emulator only, never a release, never a device): the board system, stages 1, 2 and 3a (private notes,
- * dirty/emu/dashboard-redesign-1/BUILD-STAGE1.md revision 3, BUILD-STAGE2.md and BUILD-STAGE3.md Part A; the design is
- * DESIGN.md beside them). Stage 3a's switches are in tb_switches.h.
+/* EMU-ONLY (emulator only, never a release, never a device): the board system, stages 1, 2, 3a and 3b (private notes,
+ * dirty/emu/dashboard-redesign-1/BUILD-STAGE1.md revision 3, BUILD-STAGE2.md and BUILD-STAGE3.md Parts A and B; the design
+ * is DESIGN.md beside them). Stage 3a's switches are in tb_switches.h.
  * Stage 2 adds the click and the 1 s hold, selection on side pages (tb_select.h), opening apps from a tile, the
- * back-to-board step for TurboIO pages and a six-page compiled-in strip. It keeps BOARD2's five
+ * back-to-board step for TurboIO pages and a six-page compiled-in strip. Stage 3b (BUILD-STAGE3.md Part B, tb_clock.c) adds
+ * the clock in seven styles at four sizes, on Main and as a block, and the clock test strips. It keeps BOARD2's five
  * stock 1.0.6.11 patch sites, its tail behind the stock BoardView, its cover step and its readers of the stock dashboard
  * snapshot (src/board-emu-v1, the reference), and replaces BOARD2's three fixed pages with a strip of pages (stage 1: Left 1,
  * Main, Right 1; stage 2: Left 2 to Right 3) drawn from a version 2 record (tb_strip.h) on a grid engine (tb_layout.h). board.c refuses to compile
@@ -116,11 +117,14 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
  * access goes through tb_tail, which is NULL unless armed. The canary comes first. 96 bytes (stage 1's 64, stage 2's 24 and
  * stage 3a's 8); the allocation is 0x320. */
 typedef struct TBData TBData;
+typedef struct TBClocks TBClocks;   /* tb_clock.c: every clock object of a root (stage 3b) */
 typedef struct {
   uint32_t canary;              /* TB_TAIL_MAGIC ^ the board's address once armed; anything else means unarmed */
   void *root, *parent;          /* our 540x220 child of the stock root, and the stock root it was built under */
   void *timer;                  /* the tick; lives exactly as long as root (deleted from root's DELETE callback) */
-  const void *font;             /* the 6x clock font (LVGL heap, tft_clock_font_new), made for a Main root and freed with it */
+  TBClocks *clocks;             /* stage 3b: the root's clock list (LVGL heap) with its table fonts and face buffers, and
+                                   stage 3a's 48 px icon font on an edge stop, freed with the root (tb_clocks_release).
+                                   Stages 1 and 2 kept the one 6x clock font here, stage 3a the clock or the icon font */
   TBData *data;                 /* the copy of the shown data (heap, owned by root: freed when root is deleted) */
   void *clock;                  /* the label that changes once a minute: Main's clock, a side page's time */
   void *batt_icon, *batt_text;  /* Main's battery chip: the icon and the value */
@@ -136,9 +140,8 @@ typedef struct {
   uint8_t dyn;                  /* index of root's first child that a data update changes in place; TB_DYN_PARTIAL: never */
   uint8_t screen;               /* the screen state the last tick saw: 1 on, 0 off */
   uint8_t fallback_clock;       /* 1 while Main shows the stock 48 px clock (the 6x font could not be made, or TB_PIXEL_CLOCK 0) */
-  uint8_t font_used;            /* bit 0 (TB_FONT_IN_USE): a label of this root is set to font (the clock label t->clock,
-                                   or the edge stop's 48 px icon t->batt_icon); bit 1 (TB_FONT_ICONS): font is the 4x icon
-                                   font (tft_icon48_font_new), else the 6x clock font */
+  uint8_t font_used;            /* 1 while a label of this root uses one of the root's own fonts (listed in clocks): a clock
+                                   table font (stage 3b), or the edge stop's 48 px icon font (stage 3a, its label t->batt_icon) */
   /* stage 2 (BUILD-STAGE2.md section 3) */
   uint8_t sel_level;            /* TB_LV_PAGE, TB_LV_GROUP, TB_LV_ITEM */
   uint8_t sel_group;            /* the selected group on this page */
@@ -159,10 +162,6 @@ typedef struct {
   uint8_t fire;                 /* fix round 1: an edge stop's wheel fire waiting for the probe's next run (an app id), 0 none
                                    (the spec's spare byte, zero when nothing waits) */
 } TBTail;
-enum { TB_FONT_IN_USE = 1, TB_FONT_ICONS = 2 };
-/* The root's font of one kind (icons: the 4x icon table, else the 6x clock), made when the root has none; a font of the
- * other kind left over from a deleted root is freed first. NULL when it cannot be made. */
-const void *tb_font_of(TBTail *t,bool icons);
 #define TB_TAIL_OFFSET ((TB_STOCK_BOARD_BYTES+_Alignof(TBTail)-1u)&~(_Alignof(TBTail)-1u))
 #define TB_TAIL_END (TB_TAIL_OFFSET+sizeof(TBTail))
 #define TB_TAIL_BYTES 96u
@@ -265,6 +264,9 @@ typedef struct {
   uint8_t edge;
   uint8_t bright;
   bool ota, autob;
+  /* stage 3b: the clock block's owner and Main's clock style (a block's style 0) */
+  uint8_t main_style;
+  TBTail *tail;
 } TBCtx;
 const char *tb_str(unsigned key,unsigned lang);    /* tio_text with the board's language */
 void tb_gmtime(int64_t t,TBTm *out);               /* stock gmtime_r on the full 64-bit value */
@@ -283,5 +285,15 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
 uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled);
 void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's icon, text and level in place */
 void tb_main_date(TBTail *t,const TBCtx *x);                      /* the date text in place */
-void tb_clock_set(TBTail *t,int64_t now);                         /* the clock or time label's text */
+void tb_clock_set(TBTail *t,int64_t now);                         /* the clock or time label's text, then every clock */
+/* tb_clock.c (stage 3b) */
+void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x);   /* Main's clock; the label t->clock */
+void tb_clock_block(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x);
+void tb_clocks_minute(TBTail *t,int64_t now,void *skip);         /* every clock of the root but skip */
+void tb_clocks_release(TBTail *t);                                /* the root is being deleted */
+/* Stage 3a's edge stop: the root's 48 px icon font (tft_icon48_font_new), made on first use, listed with the clock fonts
+ * and freed with the root; NULL when it cannot be made. tb_icon48_used names the label that uses it (the stop's icon,
+ * t->batt_icon), which tb_clocks_release moves off the font before the font is freed. */
+const void *tb_icon48_font(TBTail *t);
+void tb_icon48_used(TBTail *t,void *label);
 #endif

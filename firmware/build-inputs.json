@@ -886,6 +886,10 @@
     {
       "source": "board-emu-v2/tb_main.c",
       "sha256": "61a16cf1ea9f9a093b2cb69b3284aad4d931e4bf8fcfae26e457a0c3f3a06e20"
+    },
+    {
+      "source": "board-emu-v2/tb_clock.c",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",

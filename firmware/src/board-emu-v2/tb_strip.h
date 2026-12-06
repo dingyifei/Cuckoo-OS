@@ -51,7 +51,8 @@ enum {
   TB_REC_MAGIC = 0, TB_REC_VER = 4, TB_REC_FLAGS = 5, TB_REC_NLEFT = 6, TB_REC_NRIGHT = 7, TB_REC_BEYOND_L = 8,
   TB_REC_BEYOND_R = 10, TB_REC_SELECT_MS = 12, TB_REC_EDGE = 14, TB_REC_NLAYER2 = 16, TB_REC_BEYOND_L2 = 17,
   TB_REC_GENERATION = 20,
-  TB_REC_MAIN_MODE = 24, TB_REC_MAIN_ITEMS = 25, TB_REC_MAIN_SOON = 27, TB_REC_MAIN_CLOCK = 28, TB_REC_MAIN_SLOTS = 32,
+  TB_REC_MAIN_MODE = 24, TB_REC_MAIN_ITEMS = 25, TB_REC_MAIN_SOON = 27, TB_REC_MAIN_CLOCK = 28, TB_REC_MAIN_CLOCK_SIZE = 29,
+  TB_REC_MAIN_SLOTS = 32,
 };
 /* Main's item switches (DESIGN.md section 13), one bit each. Stage 1 draws the first four. */
 enum { TB_ITEM_DATE = 1u << 0, TB_ITEM_BATTERY = 1u << 1, TB_ITEM_EVENT = 1u << 2, TB_ITEM_TODO = 1u << 3 };
@@ -96,11 +97,66 @@ enum { TB_ACTION_DOWN = 1, TB_ACTION_UP = 2 };
  * by column and Right 2 by row. 214 bytes.
  *
  * The test strip (TB_TEST_STRIP 1, A4) differs in three ways: beyond left = (2, Recorder), a click-only stop; beyond
- * right = (1, 0), an open stop for the app list; Left 2 holds Recorder, Captions, Missing and Late. 214 bytes. */
+ * right = (1, 0), an open stop for the app list; Left 2 holds Recorder, Captions, Missing and Late. 214 bytes.
+ *
+ * Stage 3b (BUILD-STAGE3.md B6): the clock test strips, compiled in instead of the strip above only when TB_TEST_CLOCKS
+ * is 1 or 2, each built as its own ZIP under its own label. 1: Main hollow XL and six pages of clock blocks
+ * (B6's table); 2: Main solid L; a 2x1 page (thin, segment: L); a 3x3 page with a dot-matrix clock over two cells (L) and
+ * an analogue one in a cell (falls back); a 3x3 page of eight clocks at M (every style, the two refusals and style 0); a 2x4
+ * page with two-row blocks (analogue L, segment, dot matrix) and a pixel cell (S); a 4x4 page with one clock in one cell
+ * (S). Record 2 departs from B6's second record where B5's rule would not give the size B6 names (a 2x1 cell gives dot
+ * matrix XL and no analogue face). No titles; the status row shows the time. Their beyond bytes are 0 (none) on both sides,
+ * so a clock test build has no edge stop and no pager arrow heads. */
+#ifndef TB_TEST_CLOCKS
+#define TB_TEST_CLOCKS 0
+#endif
 #define TB_S(app, cell) TB_BLK_SHORTCUT, (cell), 0x11, (app)
 #define TB_A(arg, cell) TB_BLK_ACTION, (cell), 0x11, (arg)
+#define TB_C(style, cell, span) TB_BLK_CLOCK, (cell), (span), (style)
+#define TB_TEST_HEADER(nl, nr) 'T', 'B', 'C', '1', TB_REC_VERSION, 0x0c, (nl), (nr), 0, 0, 0, 0, 0, 0, 50, 30, 0, 1, 0, 0, \
+  0, 0, 0, 0
+#define TB_TEST_MAIN(style, size) 0, TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT | TB_ITEM_TODO, 0, 15, (style), (size), \
+  TB_POS_BOTTOM, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 static inline const uint8_t *tb_strip_default(size_t *len)
 {
+#if TB_TEST_CLOCKS == 1
+  static const uint8_t rec[] = {                            /* 134 bytes */
+    TB_TEST_HEADER(3, 3), TB_TEST_MAIN(TB_STYLE_HOLLOW, TB_SIZE_XL),
+    TB_GRID_2X1, 2, TB_TITLE_NONE, TB_STATUS_TIME,          /* Left 3: 460 x 74 */
+    TB_C(TB_STYLE_PIXEL, 0x00, 0x11), TB_C(TB_STYLE_HOLLOW, 0x10, 0x11),
+    TB_GRID_2X2, 4, TB_TITLE_NONE, TB_STATUS_TIME,          /* Left 2: 224 x 74 */
+    TB_C(TB_STYLE_DOTS, 0x00, 0x11), TB_C(TB_STYLE_HOLLOW, 0x01, 0x11), TB_C(TB_STYLE_ANALOGUE, 0x10, 0x11),
+    TB_C(TB_STYLE_MAIN, 0x11, 0x11),
+    TB_GRID_2X2, 4, TB_TITLE_NONE, TB_STATUS_TIME,          /* Left 1: 224 x 74 */
+    TB_C(TB_STYLE_SOLID, 0x00, 0x11), TB_C(TB_STYLE_THIN, 0x01, 0x11), TB_C(TB_STYLE_PIXEL, 0x10, 0x11),
+    TB_C(TB_STYLE_SEGMENT, 0x11, 0x11),
+    TB_GRID_1X2, 2, TB_TITLE_NONE, TB_STATUS_TIME,          /* Right 1: 224 x 156 */
+    TB_C(TB_STYLE_SOLID, 0x00, 0x11), TB_C(TB_STYLE_THIN, 0x01, 0x11),
+    TB_GRID_1X2, 2, TB_TITLE_NONE, TB_STATUS_TIME,          /* Right 2 */
+    TB_C(TB_STYLE_SEGMENT, 0x00, 0x11), TB_C(TB_STYLE_DOTS, 0x01, 0x11),
+    TB_GRID_1X2, 2, TB_TITLE_NONE, TB_STATUS_TIME,          /* Right 3 */
+    TB_C(TB_STYLE_ANALOGUE, 0x00, 0x11), TB_C(TB_STYLE_PIXEL, 0x01, 0x11),
+    0x95, 0xcc,                                             /* CRC-16/CCITT-FALSE of the 132 bytes above */
+  };
+#elif TB_TEST_CLOCKS == 2
+  static const uint8_t rec[] = {                            /* 134 bytes */
+    TB_TEST_HEADER(2, 3), TB_TEST_MAIN(TB_STYLE_SOLID, TB_SIZE_L),
+    TB_GRID_2X1, 2, TB_TITLE_NONE, TB_STATUS_TIME,          /* Left 2: 460 x 74 */
+    TB_C(TB_STYLE_THIN, 0x00, 0x11), TB_C(TB_STYLE_SEGMENT, 0x10, 0x11),
+    TB_GRID_3X3, 2, TB_TITLE_NONE, TB_STATUS_TIME,          /* Left 1: dot matrix over two cells (302 x 56: L) */
+    TB_C(TB_STYLE_DOTS, 0x00, 0x12), TB_C(TB_STYLE_ANALOGUE, 0x02, 0x11),
+    TB_GRID_3X3, 8, TB_TITLE_NONE, TB_STATUS_TIME,          /* Right 1: 144 x 56, full frame */
+    TB_C(TB_STYLE_SOLID, 0x00, 0x11), TB_C(TB_STYLE_THIN, 0x01, 0x11), TB_C(TB_STYLE_HOLLOW, 0x02, 0x11),
+    TB_C(TB_STYLE_PIXEL, 0x10, 0x11), TB_C(TB_STYLE_SEGMENT, 0x11, 0x11), TB_C(TB_STYLE_DOTS, 0x12, 0x11),
+    TB_C(TB_STYLE_ANALOGUE, 0x20, 0x11), TB_C(TB_STYLE_MAIN, 0x21, 0x11),
+    TB_GRID_2X4, 4, TB_TITLE_NONE, TB_STATUS_TIME,          /* Right 2: 106 x 74 cells, 106 x 156 two-row blocks */
+    TB_C(TB_STYLE_ANALOGUE, 0x00, 0x21), TB_C(TB_STYLE_PIXEL, 0x01, 0x11), TB_C(TB_STYLE_SEGMENT, 0x02, 0x21),
+    TB_C(TB_STYLE_DOTS, 0x03, 0x21),
+    TB_GRID_4X4, 1, TB_TITLE_NONE, TB_STATUS_TIME,          /* Right 3: 106 x 36 */
+    TB_C(TB_STYLE_SOLID, 0x00, 0x11),
+    0xbc, 0x3c,                                             /* CRC-16/CCITT-FALSE of the 132 bytes above */
+  };
+#else
   static const uint8_t rec[] = {
     'T', 'B', 'C', '1', TB_REC_VERSION, 0x0c, 2, 3,         /* flags: column selection, the two exceptions on, route rule on */
 #if TB_TEST_STRIP
@@ -139,11 +195,15 @@ static inline const uint8_t *tb_strip_default(size_t *len)
     0x7d, 0xa2,                                             /* CRC-16/CCITT-FALSE of the 212 bytes above */
 #endif
   };
+#endif
   *len = sizeof rec;
   return rec;
 }
 #undef TB_A
 #undef TB_S
+#undef TB_C
+#undef TB_TEST_HEADER
+#undef TB_TEST_MAIN
 
 static inline uint16_t tb_crc16(const uint8_t *p, size_t n)
 {

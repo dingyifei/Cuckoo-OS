@@ -29,6 +29,16 @@
  * 0.45, and 50 stop rounds with heap, timers and fonts counted; with -DTB_TEST_STRIP=1 the click-only and open stops,
  * Missing and Late. Variants: -DTB_TEST_STRIP=1, -DTB_BRIGHT_AUTO_HINT=1, -DTB_MODE_ONE_ENCODING=0, -DTB_NAME_ROW_EMPTY=0,
  * -DTB_KEEP_SEL_FOREIGN=0, -DTB_SCREEN_OFF_FAST=1.
+ * Stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9; clocks_main below), built with -DTB_TEST_CLOCKS=1 and 2 (the
+ * default build runs stages 1 and 2 with tb_clock.c compiled in: Main's pixel L clock is unchanged): Main from the record
+ * (hollow XL with one text row; solid L with two); every clock of every test page by kind, objects, level, text and place
+ * (hollow: nine labels, the shifts, the black one last; analogue: a canvas with its buffer, stride and gray level); the minute
+ * on every page (texts and faces, no new object or heap); a data update on a clock page changes nothing; two rounds over
+ * every page with the fonts, LVGL blocks, heap blocks and timers flat; thin with the light weight missing (the same object
+ * as regular, or stock's built-in font) drawn solid; the measured step down; no vector font, no canvas, no heap for a face
+ * (pixel digits of the size); no 24 px font at a root's death (the list kept, then freed); no LVGL heap for the list (Main's
+ * fallback clock, a partial page); the stock root's death frees everything. Item 8: every test page rendered (the stock
+ * vector fonts stood in for by the segment and dot-matrix tables), none over 0.45.
  * port_stock_new and stream_memalign malloc exactly what they are asked for, and the snapshot stub writes the last of the
  * 0xf8 bytes, so AddressSanitizer catches a short allocation or buffer; heap blocks are counted for leaks.
  *
@@ -36,7 +46,8 @@
  *   cc -std=c11 -Wall -Wextra -Werror -fsanitize=address -g $(python3 -I firmware/tests/host_layout.py --flags) \
  *      -DTIO_EMU_ONLY=1 -DTIO_RELEASE_LABEL='"EMU-ONLY-TEST"' -I firmware/src firmware/tests/board_v2_test.c \
  *      firmware/src/common-v1/tio_text.c -o <scratch>/board_v2_test
- *   <scratch>/board_v2_test [<scratch>/renders] */
+ *   <scratch>/board_v2_test [<scratch>/renders]
+ * and the same with -DTB_TEST_CLOCKS=1 and -DTB_TEST_CLOCKS=2 added to the cc line. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,6 +64,7 @@ static struct tm *host_gmtime_r(const time_t *t, struct tm *o) { return gmtime_r
 #include "board-emu-v2/board.c"
 #include "board-emu-v2/tb_blocks.c"
 #include "board-emu-v2/tb_main.c"
+#include "board-emu-v2/tb_clock.c"
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-const-variable"
 #include "font-v1/font_tables.inc"
@@ -62,11 +74,11 @@ static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
 /* ---- LVGL model ---- */
-enum { K_BOX = 1, K_LABEL = 2 };
+enum { K_BOX = 1, K_LABEL = 2, K_CANVAS = 3 };
 typedef struct Obj {
   uint8_t head[16];            /* +8: the special attributes pointer (TIO_STOCK_OBJ_SPEC_ATTR) */
   uint8_t spec[48];            /* +0: children array (TIO_STOCK_SPEC_CHILDREN), +0x2c: u16 count (TIO_STOCK_SPEC_CHILD_CNT) */
-  struct Obj *kids[32];
+  struct Obj *kids[64];
   struct Obj *parent;
   uint16_t n;
   uint32_t flags;
@@ -74,6 +86,8 @@ typedef struct Obj {
   int x, y, w, h;
   uint32_t color, bg;
   const TFTFont *font;
+  const uint8_t *buf;          /* a canvas: its buffer, size and stride, and how often it was invalidated */
+  int cw, ch, stride, inval;
   char text[96];
   void (*on_delete)(void *);
   void *on_delete_user;
@@ -94,7 +108,7 @@ static Obj *new_obj(Obj *parent, int kind) {
   memset(o, 0, sizeof *o);
   o->alive = 1; o->kind = kind; o->parent = parent;
   if (parent) {
-    if (parent->n >= 32) { printf("too many children\n"); exit(2); }
+    if (parent->n >= 64) { printf("too many children\n"); exit(2); }
     parent->kids[parent->n++] = o;
     obj_sync(parent);
   }
@@ -168,7 +182,13 @@ static Timer *timer_of(void *h) { for (int i = 0; i < ntimers; i++) if (timers[i
 void stream_timer_delete(void *h) { Timer *t = timer_of(h); if (!t || !t->alive) { printf("bad timer delete\n"); fails++; return; } t->alive = 0; live_timers--; }
 static void run_timer(void *h) { Timer *t = timer_of(h); CHECK(t && t->alive); if (t && t->alive) t->cb(h); }
 static int heap_blocks;
-void *stream_memalign(size_t a, size_t n) { (void)a; if (fail_heap) return NULL; heap_blocks++; return malloc(n); }
+void *stream_memalign(size_t a, size_t n) {
+  if (fail_heap) return NULL;
+  heap_blocks++;
+  if (a < 64) return malloc(n);
+  void *p = NULL;
+  return posix_memalign(&p, a, n) ? NULL : p;
+}
 void stream_free(void *p) { if (p) heap_blocks--; free(p); }
 static uint32_t tick_ms = 1000;
 uint32_t stream_tick(void) { return tick_ms; }
@@ -269,20 +289,41 @@ bool tn_board_open(void *vm, unsigned app) {
   if (board_open_result || refuse_after_leaving) memcpy((uint8_t *)vm + TIO_STOCK_MANAGER_STATE, &(uint32_t){1}, 4);   /* the page's own setState */
   return board_open_result && !refuse_after_leaving;
 }
-static int live_fonts, fonts_made;
-const TFTFont *tft_clock_font_new(void) {
-  if (fail_font) return NULL;
+static int live_fonts, fonts_made, live_lv;
+/* Stage 3b: the fonts the module makes (tft_digit_font_new) are counted and registered, so tio_lv_free can tell a font from
+ * the clock list (tio_lv_malloc); a font freed while a label holds it fails. Their get_glyph_dsc is the host's fmt_txt
+ * descriptor reader below, as the firmware's copies carry the built-in font's. */
+static const void *font_reg[256];
+static int nfont_reg;
+static bool host_glyph_dsc(const TFTFont *f, TBGlyphDsc *g, uint32_t cp, uint32_t next);
+const TFTFont tio_lv_font_builtin;
+static TFTFont *font_copy(const TFTFont *tmpl) {
   TFTFont *f = malloc(sizeof *f);
-  memcpy(f, &tft_clk72_font, sizeof *f);
-  live_fonts++; fonts_made++;
+  memcpy(f, tmpl, sizeof *f);
+  f->get_glyph_dsc = (void (*)(void))host_glyph_dsc;
+  f->fallback = NULL;
   return f;
 }
-/* Stage 3a: the 48 px icon font (the edge stop), counted with the clock font. */
+const TFTFont *tft_clock_font_new(void) { return NULL; }   /* stage 3b: the board asks tft_digit_font_new */
+const TFTFont *tft_digit_font_new(unsigned table) {
+  static const TFTFont *const tmpl[TFT_DIGITS_COUNT] = {&tft_clk24_font, &tft_clk48_font, &tft_clk72_font, &tft_clk96_font,
+    &tft_seg34_font, &tft_seg51_font, &tft_seg68_font, &tft_dot28_font, &tft_dot49_font, &tft_dot63_font};
+  if (fail_font || table >= TFT_DIGITS_COUNT) return NULL;
+  TFTFont *f = font_copy(tmpl[table]);
+  live_fonts++; fonts_made++;
+  if (nfont_reg < 256) font_reg[nfont_reg++] = f;
+  return f;
+}
+static int fail_lv;
+void *tio_lv_malloc(size_t n) { if (fail_lv) return NULL; live_lv++; return malloc(n); }
+/* Stage 3a: the 48 px icon font (the edge stop), counted and registered with the clock fonts (it is listed in the root's
+ * clock list since the merge of stages 3a and 3b). */
 const TFTFont *tft_icon48_font_new(void) {
   if (fail_font) return NULL;
   TFTFont *f = malloc(sizeof *f);
   memcpy(f, &tft_ico48_font, sizeof *f);
   live_fonts++; fonts_made++;
+  if (nfont_reg < 256) font_reg[nfont_reg++] = f;
   return f;
 }
 /* Stage 3a: stock's brightness getter and setter, the OTA byte and the auto-brightness getter. */
@@ -298,10 +339,58 @@ static bool auto_value = true;
 static int auto_calls;
 bool stock_auto_brightness(void) { auto_calls++; return auto_value; }
 void tio_lv_free(void *p) {
-  for (int i = 0; i < npool; i++)
-    if (pool[i].alive && pool[i].font == p) { printf("FAIL: font freed while a label holds it\n"); fails++; }
-  live_fonts--;
+  bool font = false;
+  for (int i = 0; i < nfont_reg; i++) if (font_reg[i] == p) { font = true; font_reg[i] = font_reg[--nfont_reg]; break; }
+  if (font) {
+    for (int i = 0; i < npool; i++)
+      if (pool[i].alive && pool[i].font == p) { printf("FAIL: font freed while a label holds it\n"); fails++; }
+    live_fonts--;
+  } else live_lv--;
   free(p);
+}
+/* The stock vector fonts (host stand-ins, never drawn by the firmware tables): regular = the segment tables at 48, 72 and
+ * 96 px (their "13:47" is within 10 px of the design's solid sizes), light = the dot-matrix tables; wide_standin makes the
+ * regular ones the pixel tables (wider than the design's solid, for the measured step down). light_mode: 0 the light file
+ * is missing (stock returns the regular font), 1 present, 2 stock's built-in font; vector_missing: every size is stock's
+ * built-in font. */
+static TFTFont *vec_reg[3], *vec_light[3], *vec_wide[3];
+static int light_mode, vector_missing, wide_standin, app_font_calls;
+const TFTFont *app_font_get(int size, int pixel, int kind, int style) {
+  static const TFTFont *const reg[3] = {&tft_seg34_font, &tft_seg51_font, &tft_seg68_font};
+  static const TFTFont *const light[3] = {&tft_dot28_font, &tft_dot49_font, &tft_dot63_font};
+  static const TFTFont *const wide[3] = {&tft_clk48_font, &tft_clk72_font, &tft_clk96_font};
+  int i = size == 48 ? 0 : size == 72 ? 1 : size == 96 ? 2 : -1;
+  app_font_calls++;
+  CHECK(pixel == 0 && kind == 0 && (style == 0 || style == 1) && i >= 0);
+  if (i < 0 || vector_missing) return &tio_lv_font_builtin;
+  if (!vec_reg[i]) { vec_reg[i] = font_copy(reg[i]); vec_light[i] = font_copy(light[i]); vec_wide[i] = font_copy(wide[i]); }
+  if (style == 1) return light_mode == 1 ? vec_light[i] : light_mode == 2 ? &tio_lv_font_builtin : (wide_standin ? vec_wide[i] : vec_reg[i]);
+  return wide_standin ? vec_wide[i] : vec_reg[i];
+}
+static int canvases, invalidations, fail_canvas;
+static uint32_t stride_of(uint32_t w) { return (w + 15u) & ~15u; }   /* as LVGL may round a stride: not the face's width */
+uint32_t stream_stride(uint32_t w, uint8_t cf) { CHECK(cf == TB_CANVAS_L8); return stride_of(w); }
+void *stream_canvas_create(void *p) { if (fail_canvas) return NULL; canvases++; return new_obj(p, K_CANVAS); }
+void stream_canvas_set_buffer(void *a, void *b, int32_t w, int32_t h, uint8_t cf) {
+  Obj *o = a;
+  CHECK(o->kind == K_CANVAS && cf == TB_CANVAS_L8 && ((uintptr_t)b & 63u) == 0);
+  o->buf = b; o->cw = w; o->ch = h; o->stride = (int)stride_of((uint32_t)w); o->w = w; o->h = h;
+}
+void stream_invalidate(void *a) { ((Obj *)a)->inval++; invalidations++; }
+/* fmt_txt's glyph descriptor, as stock fills it (adv_w rounded to whole px). */
+static bool host_glyph_dsc(const TFTFont *f, TBGlyphDsc *g, uint32_t cp, uint32_t next) {
+  (void)next;
+  const TFTDsc *d = f->dsc;
+  for (unsigned i = 0; i < (d->bits & 0x1ffu); i++) {
+    const TFTCmap *c = &d->cmaps[i];
+    if (cp < c->range_start || cp >= c->range_start + c->range_length || c->type != TFT_ABI_CMAP_FORMAT0_TINY) continue;
+    const uint32_t *w = d->glyph_dsc + 2 * (c->glyph_id_start + cp - c->range_start);
+    g->adv_w = (uint16_t)(((w[0] >> 20) + 8u) >> 4);
+    g->box_w = (uint16_t)(w[1] & 255u); g->box_h = (uint16_t)(w[1] >> 8 & 255u);
+    g->ofs_x = (int8_t)(w[1] >> 16); g->ofs_y = (int8_t)(w[1] >> 24);
+    return true;
+  }
+  return false;
 }
 
 /* ---- arena data (libc++ strings, stock vectors, schedule elements) ---- */
@@ -418,6 +507,12 @@ static void draw_obj(const Obj *o, int ox, int oy) {
     for (int y = o->y; y < o->y + o->h; y++)
       for (int x = o->x; x < o->x + o->w; x++)
         if (x + ox >= 0 && x + ox < TB_W && y + oy >= 0 && y + oy < TB_H) frame[y + oy][x + ox] = g;
+  } else if (o->kind == K_CANVAS) {
+    for (int y = 0; o->buf && y < o->ch; y++)
+      for (int x = 0; x < o->cw; x++) {
+        int px = ox + o->x + x, py = oy + o->y + y;
+        if (px >= 0 && px < TB_W && py >= 0 && py < TB_H) frame[py][px] = o->buf[y * o->stride + x];   /* L8: gray = level */
+      }
   } else draw_label(o, ox, oy);
   for (uint16_t i = 0; i < o->n; i++) draw_obj(o->kids[i], ox + o->x, oy + o->y);
 }
@@ -1060,8 +1155,9 @@ __attribute__((unused)) static bool bright_stop_ok(unsigned side, int lv, bool z
   int vx = 212 + tb_text_px(label) + 12, fill = (int)(178.0 * lv / 17 + 0.5);
   bool ok = pager_ok(30, 9, side == TB_EDGE_LEFT ? TIO_LENS_HIGH : TIO_LENS_TRACK, side == TB_EDGE_RIGHT ? TIO_LENS_HIGH : TIO_LENS_TRACK);
   ok = ok && (hint ? centred_at(h, 60, TIO_LENS_HIGH) : !label_text(h));
-  ok = ok && label_box(TB_ICON_SUN_U8, 150, 108, 48, 48, TIO_LENS_HIGH) && label_text(TB_ICON_SUN_U8)->font == t->font &&
-       t->font_used == (TB_FONT_IN_USE | TB_FONT_ICONS);
+  ok = ok && label_box(TB_ICON_SUN_U8, 150, 108, 48, 48, TIO_LENS_HIGH) && t->clocks && t->clocks->icon48 &&
+       label_text(TB_ICON_SUN_U8)->font == t->clocks->icon48 && t->clocks->icon48_label == label_text(TB_ICON_SUN_U8) &&
+       t->clocks->n == 0 && t->font_used == 1;
   ok = ok && label_at(label, 212, 104, TIO_LENS_HIGH) && label_at(v, vx, 104, TIO_LENS_FULL);
   ok = ok && full_box_at(212, 144, fill, 4);
   bool track = false;
@@ -1514,6 +1610,260 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(t->page == -1 && t->sel_level == 0 && !t->edge && live_timers == 1 && heap_blocks == blocks && live_fonts == fonts);
 }
 
+/* ---- stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9 at module level), in the TB_TEST_CLOCKS builds ---- */
+static int clk_live_objs(void) {
+  int n = 0;
+  for (unsigned i = 0; t->clocks && i < t->clocks->n; i++) n += t->clocks->clk[i].n;
+  return n;
+}
+/* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
+static bool clock_ink(const TBClockObj *o, int *x0, int *y0, int *x1, int *y1) {
+  memset(frame, 0, sizeof frame);
+  for (unsigned j = 0; j < o->n; j++) draw_obj(o->obj[j], view()->x, view()->y);
+  ink_box(x0, y0, x1, y1);
+  return *x1 >= 0;
+}
+/* Every clock of the page: its kind, objects, level, place and text. r: the blocks' rectangles in clock order (Main: NULL). */
+static void clocks_check(const TBRect *rects, unsigned n, const TBClockPick *want, const char *hhmm, const char *name) {
+  CHECK(t->clocks && t->clocks->n == n);
+  if (!t->clocks) return;
+  for (unsigned i = 0; i < t->clocks->n && i < n; i++) {
+    const TBClockObj *o = &t->clocks->clk[i];
+    TBClockPick p = {o->style, o->size};
+    bool ok = o->style == want[i].style && o->size == want[i].size;
+    if (!ok) printf("  %s clock %u: style %u size %u, want %u %u\n", name, i, o->style, o->size, want[i].style, want[i].size);
+    CHECK(ok);
+    uint32_t color = tb_clock_level(p) == TB_CLOCK_LEVEL_FULL ? TIO_LENS_FULL : TIO_LENS_HIGH;
+    if (o->style == TB_STYLE_ANALOGUE) {
+      Obj *c = o->obj[0];
+      CHECK(o->n == 1 && c && c->kind == K_CANVAS && c->buf == o->buf && c->cw == tb_analog_px(o->size) && c->inval > 0);
+      CHECK(o->gray == (uint8_t)(color >> 8) && o->stride == stride_of((uint32_t)c->cw));
+    } else if (o->style == TB_STYLE_HOLLOW) {
+      /* Item 4: nine labels on one spot, eight at the level shifted by the outline width, the black one last. */
+      int ow = tb_hollow_width(o->size);
+      Obj *b = o->obj[TB_HOLLOW_COPIES - 1];
+      CHECK(o->n == TB_HOLLOW_COPIES && b && b->color == 0x000000u);
+      int last = -1, black = -1;
+      for (uint16_t k = 0; k < view()->n; k++) {
+        for (unsigned j = 0; j < o->n; j++) if (view()->kids[k] == o->obj[j]) last = k;
+        if (view()->kids[k] == b) black = k;
+      }
+      CHECK(black == last && black >= 0);
+      for (unsigned j = 0; j + 1 < o->n; j++) {
+        Obj *l = o->obj[j];
+        int dx, dy;
+        tb_hollow_shift(j, ow, &dx, &dy);
+        CHECK(l->color == color && l->x - b->x == dx && l->y - b->y == dy && l->font == b->font && !strcmp(l->text, hhmm));
+      }
+    } else {
+      Obj *l = o->obj[0];
+      CHECK(o->n == 1 && l && l->kind == K_LABEL && l->color == color && !strcmp(l->text, hhmm));
+      bool table = o->style == TB_STYLE_PIXEL || o->style == TB_STYLE_SEGMENT || o->style == TB_STYLE_DOTS;
+      CHECK(table == (o->own != 0));
+      if (table) CHECK(l->font == t->clocks->font[table_id(p)]);
+    }
+    /* The place: inside its rectangle (blocks), or centred on x 270 with the lowest ink at y 204 (Main). */
+    int x0, y0, x1, y1;
+    CHECK(clock_ink(o, &x0, &y0, &x1, &y1));
+    if (rects) {
+      const TBRect *r = &rects[i];
+      /* Sizing uses "13:47" (B5) and placement the box over every digit, so a clock whose widest time is wider than its
+       * cell may reach 1 px past each side, into the 12 px gutter: segment M ("00:00" 108 px) in a 106 px cell. */
+      bool in = x0 >= r->x - 1 && y0 >= r->y && x1 <= r->x + r->w && y1 < r->y + r->h;
+      if (!in) printf("  %s clock %u ink (%d, %d)-(%d, %d) outside (%d, %d, %d, %d)\n", name, i, x0, y0, x1, y1, r->x, r->y, r->w, r->h);
+      CHECK(in);
+    } else {
+      bool at = y1 == TB_MAIN_CLOCK_BOTTOM - 1 && abs((x0 + x1 + 1) / 2 - TB_MAIN_CLOCK_CX) <= 16;
+      if (!at) printf("  %s Main clock ink (%d, %d)-(%d, %d)\n", name, x0, y0, x1, y1);
+      CHECK(at);
+    }
+  }
+}
+/* The clock blocks of side page pos: rectangles and what each draws (tb_clock_fit; the stand-ins' measured "13:47" agrees). */
+static unsigned page_clocks(const uint8_t *strip, int pos, TBRect *r, TBClockPick *want) {
+  TBPage pg;
+  unsigned n = 0;
+  if (!tb_strip_side(strip, pos, &pg)) return 0;
+  for (unsigned i = 0; i < pg.n; i++) {
+    TBBlock b = tb_block(&pg, i);
+    if (b.type != TB_BLK_CLOCK || !tb_span(pg.grid, b.row, b.col, b.rows, b.cols, &r[n])) continue;
+    want[n] = tb_clock_fit(tb_clock_block_style(b.arg, strip[TB_REC_MAIN_CLOCK]), r[n].w, r[n].h);
+    if (want[n].style == TB_STYLE_THIN && light_mode != 1) want[n].style = TB_STYLE_SOLID;   /* item 5 */
+    n++;
+  }
+  return n;
+}
+static int clocks_main(const char *dir) {
+  memcpy(&font24[0], &tft_lat24_font, sizeof font24[0]);
+  size_t n;
+  const uint8_t *strip = tb_strip_default(&n);
+  CHECK(tb_strip_check(strip, n));
+  uint8_t *bv = port_allocate_board();
+  CHECK(m8_hook_board_ctor(bv, 0, 0, 0, 0) == bv);
+  t = tb_tail(bv);
+  Obj *page = new_obj(NULL, K_BOX);
+  root = new_obj(page, K_BOX);
+  set_root(bv, root); set_board_byte(bv, TB_STOCK_BOARD_DEAD, 0);
+  _Alignas(8) uint8_t vmbuf[64]; memset(vmbuf, 0, sizeof vmbuf);
+  uint8_t *vm = vmbuf + 4;
+  void *bvp = bv; memcpy(vm + TB_STOCK_MANAGER_BOARD, &bvp, sizeof bvp);
+  s2_vm = vm;
+  now_value = local(2026, 12, 4, 13, 47) + 5;
+  sample_data(false, true);
+  light_mode = 1;
+
+  /* Item 7: Main from the record. */
+  m8_hook_board_show(bv);
+  TBClockPick mp = tb_clock_main_pick(strip);
+  CHECK(t->root && t->page == 0 && t->clocks && t->clocks->n == 1);
+  clocks_check(NULL, 1, &mp, "13:47", "main");
+  if (mp.size == TB_SIZE_XL) {
+    /* XL: one row. Row A holds the next event (the higher-priority line), row B is drawn empty. */
+    CHECK(label_at("14:30", 40, 62, TIO_LENS_MID) && label_at("Design review", 112, 62, TIO_LENS_HIGH));
+    CHECK(!find_text(view(), "Prepare slides for Monday's review") && (kid(t->dyn + 3)->flags & TIO_STOCK_OBJ_FLAG_HIDDEN) &&
+          kid(t->dyn + 4)->text[0] == 0 && kid(t->dyn + 5)->text[0] == 0);
+  } else {
+    CHECK(label_at("Prepare slides for Monday's review", 60, 62, TIO_LENS_HIGH) && label_at("Design review", 112, 100, TIO_LENS_HIGH));
+  }
+  CHECK(t->clock == t->clocks->clk[0].obj[t->clocks->clk[0].n - 1]);
+  double worst = 0;
+  char worst_name[64] = "";
+  {
+    double pk = render(view(), dir, TB_TEST_CLOCKS == 1 ? "c1-main" : "c2-main");
+    if (pk > worst) { worst = pk; snprintf(worst_name, sizeof worst_name, "main"); }
+  }
+
+  /* Every page, two rounds: the clocks, item 8 (brightness), the minute (item 9), then the heap after each round. */
+  int lo = -(int)strip[TB_REC_NLEFT], hi = strip[TB_REC_NRIGHT];
+  int fonts_round[2] = {0, 0}, lv_round[2] = {0, 0}, heap_round[2] = {0, 0}, timers_round[2] = {0, 0};
+  for (int round = 0; round < 2; round++) {
+    for (int pos = lo; pos <= hi; pos++) {
+      if (pos == 0) continue;
+      go_page(bv, pos);
+      TBRect r[TB_REC_BLOCKS_MAX];
+      TBClockPick want[TB_REC_BLOCKS_MAX];
+      unsigned nc = page_clocks(strip, pos, r, want);
+      char name[64];
+      snprintf(name, sizeof name, "c%d-p%+d", TB_TEST_CLOCKS, pos);
+      clocks_check(r, nc, want, now_value / 60 % 60 == 47 ? "13:47" : "13:48", name);
+      if (round == 0) {
+        double pk = render(view(), dir, name);
+        if (pk > worst) { worst = pk; snprintf(worst_name, sizeof worst_name, "%s", name); }
+        /* The minute: every clock's text or face, no new object, no heap. */
+        int objs = npool, heap = heap_blocks, lv = live_lv, inv = invalidations, made = fonts_made;
+        now_value += 60;
+        run_timer(t->timer);
+        clocks_check(r, nc, want, "13:48", name);
+        CHECK(npool == objs && heap_blocks == heap && live_lv == lv && fonts_made == made);
+        unsigned faces = 0;
+        for (unsigned i = 0; i < t->clocks->n; i++) faces += t->clocks->clk[i].buf != NULL;
+        CHECK(invalidations == inv + (int)faces);
+        /* An applyDashboardUpdate on a page of clocks only changes nothing (no rebuild). */
+        uint8_t rec[12];
+        void *before = t->root;
+        CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root == before && npool == objs);
+        now_value -= 60;
+        run_timer(t->timer);
+      }
+    }
+    go_page(bv, 0);
+    go_page(bv, lo);
+    fonts_round[round] = live_fonts; lv_round[round] = live_lv; heap_round[round] = heap_blocks; timers_round[round] = live_timers;
+  }
+  /* B7: the second round adds nothing. */
+  CHECK(fonts_round[1] == fonts_round[0] && lv_round[1] == lv_round[0] && heap_round[1] == heap_round[0] && timers_round[1] == 1);
+  printf("stage 3b TB_TEST_CLOCKS=%d: after round 1 fonts %d, LVGL blocks %d, heap blocks %d; after round 2 the same: %s\n",
+         TB_TEST_CLOCKS, fonts_round[0], lv_round[0], heap_round[0], fonts_round[1] == fonts_round[0] && heap_round[1] == heap_round[0] ? "yes" : "NO");
+
+  /* Item 5: thin with the light weight missing (stock returns the regular font of the size, or its built-in font): solid. */
+  int thin_pos = TB_TEST_CLOCKS == 1 ? 1 : -2;   /* Right 1: solid, thin (XL); Left 2: thin, segment (L) */
+  for (int mode = 0; mode < 3; mode++) {
+    light_mode = mode;
+    go_page(bv, thin_pos);
+    m8_hook_board_show(bv);
+    TBRect r[TB_REC_BLOCKS_MAX];
+    TBClockPick want[TB_REC_BLOCKS_MAX];
+    unsigned nc = page_clocks(strip, thin_pos, r, want);
+    clocks_check(r, nc, want, "13:47", "thin");
+    unsigned ti = TB_TEST_CLOCKS == 1 ? 1u : 0u;
+    Obj *l = t->clocks->clk[ti].obj[0];
+    int i = t->clocks->clk[ti].size - TB_SIZE_M;
+    CHECK(l->font == (mode == 1 ? vec_light[i] : vec_reg[i]) && t->clocks->clk[ti].style == (mode == 1 ? TB_STYLE_THIN : TB_STYLE_SOLID));
+  }
+  light_mode = 1;
+  /* The measured step down: a solid stand-in wider than the design's (the pixel tables as the regular font) does not fit
+   * its block at the design's size and is drawn one size smaller. */
+  {
+    int pos = 1;   /* test 1 Right 1: solid in 224 x 156 (XL by design, 232 wide measured); test 2 Right 1: solid M */
+    wide_standin = 1;
+    go_page(bv, pos);
+    m8_hook_board_show(bv);
+    const TBClockObj *o = &t->clocks->clk[0];
+    Obj *l = o->obj[0];
+    if (TB_TEST_CLOCKS == 1) CHECK(o->style == TB_STYLE_SOLID && o->size == TB_SIZE_L && l->font == vec_wide[1]);
+    else CHECK(o->style == TB_STYLE_SOLID && o->size == TB_SIZE_M && l->font == vec_wide[0]);   /* 144 x 56: 116 x 32 fits */
+    wide_standin = 0;
+    m8_hook_board_show(bv);
+  }
+  /* Fallbacks: no vector font at all -> pixel digits of the size; no canvas or no heap for the face -> pixel digits. */
+  {
+    vector_missing = 1;
+    go_page(bv, 1);
+    m8_hook_board_show(bv);
+    for (unsigned i = 0; i < t->clocks->n; i++)
+      if (t->clocks->clk[i].style != TB_STYLE_ANALOGUE) CHECK(!tb_clock_vector(t->clocks->clk[i].style));
+    vector_missing = 0;
+    int pos = TB_TEST_CLOCKS == 1 ? 3 : 2;   /* the analogue face: test 1 Right 3 (XL), test 2 Right 2 (L) */
+    go_page(bv, pos);
+    for (int f = 0; f < 2; f++) {
+      if (f) fail_heap = 1; else fail_canvas = 1;
+      int heap = heap_blocks;
+      m8_hook_board_show(bv);
+      const TBClockObj *o = &t->clocks->clk[0];
+      CHECK(o->style == TB_STYLE_PIXEL && o->n == 1 && !o->buf && heap_blocks <= heap);
+      fail_heap = fail_canvas = 0;
+    }
+    m8_hook_board_show(bv);
+    CHECK(t->clocks->clk[0].style == TB_STYLE_ANALOGUE);
+  }
+  /* The stock 24 px font missing when a root with table fonts dies: the list and fonts are kept (no label left on a freed
+   * font), then freed by the next clock. */
+  {
+    go_page(bv, lo);
+    int made = live_fonts;
+    CHECK(made > 0);
+    fail_font24 = 1;
+    m8_hook_board_show(bv);   /* rebuilds: the old root dies with no 24 px font */
+    fail_font24 = 0;
+    m8_hook_board_show(bv);
+    CHECK(live_fonts == made && t->clocks && !t->clocks->orphan);
+  }
+  /* The LVGL heap out for the list: Main draws stage 1's fallback clock; a block draws nothing and the page is partial. */
+  {
+    go_page(bv, 0);
+    fail_lv = 1;
+    m8_hook_board_show(bv);
+    Obj *c = t->clock;
+    CHECK(c && c->font == &font48 && t->fallback_clock && !t->clocks);
+    go_page(bv, 1);
+    CHECK(t->dyn == TB_DYN_PARTIAL && !t->clocks);
+    fail_lv = 0;
+    m8_hook_board_show(bv);
+    CHECK(t->dyn != TB_DYN_PARTIAL && t->clocks);
+  }
+  /* The stock root dies: every clock object, font, canvas buffer and the list die with it. */
+  del_obj(root);
+  CHECK(t->root == NULL && t->clocks == NULL && live_fonts == 0 && live_lv == 0 && heap_blocks == 0 && live_timers == 0);
+  (void)clk_live_objs;
+  free(bv);
+  for (int i = 0; i < 3; i++) { free(vec_reg[i]); free(vec_light[i]); free(vec_wide[i]); }
+  printf("stage 3b brightness (stand-in vector fonts): highest peak %.3f (%s), limit %.2f\n", worst, worst_name, LB_PEAK_MAX);
+  if (worst > LB_PEAK_MAX) { printf("FAIL: brightness over the limit\n"); fails++; }
+  checks++;
+  printf(fails ? "FAILED %d of %d checks\n" : "board_v2_test: all %2$d checks passed\n", fails, checks);
+  return fails != 0;
+}
+
 int main(int argc, char **argv) {
   const char *dir = argc > 1 ? argv[1] : NULL;
   memcpy(&font24[0], &tft_lat24_font, sizeof font24[0]);
@@ -1522,6 +1872,7 @@ int main(int argc, char **argv) {
   memset(&font48, 0, sizeof font48);
   font48.line_height = 56;
   readers();
+  if (TB_TEST_CLOCKS) return clocks_main(dir);   /* stage 3b: the clock test strips (the default strip's tests need it) */
 
   /* Allocation and constructor check: 0x320 bytes (stage 3a); an overrunning constructor leaves the board unarmed (plain stock). */
   /* The host is 64-bit, so this only checks the names; the tail size proof is board.h's _Static_assert in the 32-bit build. */
@@ -1576,7 +1927,7 @@ int main(int argc, char **argv) {
   CHECK(label_at("14:30", 40, 100, TIO_LENS_MID) && label_at("Design review", 112, 100, TIO_LENS_HIGH));
   Obj *clk = find_text(view(), "13:47");
   CHECK(clk && clk == t->clock && clk->x == 183 && clk->y == 144 && clk->w == 180 && clk->h == 72 && clk->color == TIO_LENS_HIGH);
-  CHECK(clk && clk->font && clk->font->line_height == 72 && t->font == clk->font && t->font_used && live_fonts == 1);
+  CHECK(clk && clk->font && clk->font->line_height == 72 && t->clocks && t->clocks->font[TFT_DIGITS_PX6] == clk->font && t->font_used && live_fonts == 1);
   CHECK(view()->n == 18);   /* 6 pager marks, 2 arrow heads (stage 3a), date, chip icon and value, 2 x 3 line objects, clock */
   double peak[6];
   peak[0] = render(view(), dir, "main-en");
@@ -1633,7 +1984,7 @@ int main(int argc, char **argv) {
   void *old_root = t->root;
   CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && t->root != old_root && !((Obj *)old_root)->alive && event_calls == 0);
   CHECK(live_timers == 1 && heap_blocks == 1);
-  CHECK(live_fonts == 0 && t->font == NULL && !t->font_used);   /* the clock font died with Main's root, after leaving its label */
+  CHECK(live_fonts == 0 && t->clocks == NULL && live_lv == 0 && !t->font_used);   /* the clock font died with Main's root, after leaving its label */
   /* Right 1, English. */
   CHECK(box_at(kid(3), 278, 30, 4, 4, TIO_LENS_HIGH) && box_at(kid(2), 258, 30, 12, 4, TIO_LENS_TRACK));
   CHECK(label_at("Today", 40, 18, TIO_LENS_MID) && label_at("13:47", 440, 18, TIO_LENS_MID) && t->clock == find_text(view(), "13:47"));
@@ -1814,7 +2165,8 @@ int main(int argc, char **argv) {
     fail_heap = 0;
     /* Drawn directly: a copy whose next event has no title leaves row B empty and reports it. */
     TBData *hand = calloc(1, sizeof *hand);
-    TBCtx cx = {TLG_EN, local(2026, 12, 4, 11, 31), {0}, 80, false, NULL, {0, 0, 0}, TB_SEL_COLUMN, false, 0, 0, false, false};
+    TBCtx cx = {TLG_EN, local(2026, 12, 4, 11, 31), {0}, 80, false, NULL, {0, 0, 0}, TB_SEL_COLUMN, false, 0, 0, false, false,
+                TB_STYLE_PIXEL, NULL};
     hand->schedN = 1;
     hand->times[0].start = (uint32_t)(local(2026, 12, 4, 12, 0) - 8 * 3600); hand->times[0].end = hand->times[0].start + 1800;
     hand->times[0].offset = 8 * 3600;
@@ -1916,17 +2268,17 @@ int main(int argc, char **argv) {
    * label); the next root deletion, when that label is long gone, frees it. */
   tick_ms += 1000;
   e = key_event(vm, TB_KEY_NEXT); CHECK(m8_hook_board_event(bv, &e) && t->page == 0 && live_fonts == 1);
-  const void *kept = t->font;
+  const void *kept = t->clocks;
   int made = fonts_made;
   fail_font24 = 1;
   tick_ms += 1000;
-  CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && live_fonts == 1 && t->font == kept && !t->font_used);
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && live_fonts == 1 && t->clocks == kept && t->clocks->orphan && !t->font_used);
   fail_font24 = 0;
   tick_ms += 1000;
   e = key_event(vm, TB_KEY_PREV); CHECK(m8_hook_board_event(bv, &e) && t->page == 0 && fonts_made == made + 1 && live_fonts == 1);
-  CHECK(t->clock && ((Obj *)t->clock)->font == t->font && t->font_used);
+  CHECK(t->clock && ((Obj *)t->clock)->font == t->clocks->font[TFT_DIGITS_PX6] && t->font_used && live_lv == 1);
   tick_ms += 1000;
-  CHECK(m8_hook_board_event(bv, &e) && t->page == -1 && live_fonts == 0 && t->font == NULL);
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -1 && live_fonts == 0 && t->clocks == NULL && live_lv == 0);
   /* A partial page (review 1, finding 1): with the stock 24 px font missing, a build makes the boxes and the clock but no
    * text label, so root's children no longer follow the walk order. An apply or a minute tick on such a page must never
    * walk it by index (that would put label text into a box); it is rebuilt instead. On Main and on Right 1. */
@@ -1981,7 +2333,7 @@ int main(int argc, char **argv) {
     fail_font = 1;
     m8_hook_board_show(b2);
     Obj *c2 = t2->clock;
-    CHECK(c2 && c2->font == &font48 && c2->x == 219 && c2->y == 170 && c2->color == TIO_LENS_FULL && t2->fallback_clock && !t2->font);
+    CHECK(c2 && c2->font == &font48 && c2->x == 219 && c2->y == 170 && c2->color == TIO_LENS_FULL && t2->fallback_clock && (!t2->clocks || !t2->clocks->n));
     fail_font = 0;
     del_obj(r2);
     CHECK(t2->root == NULL && t2->data == NULL);
@@ -2007,7 +2359,7 @@ int main(int argc, char **argv) {
   e = key_event(vm, TB_KEY_NEXT);
   CHECK(!tb_vm_event(&e));
   free(bv);
-  CHECK(live_timers == 0 && heap_blocks == 0 && gmtime_calls > 0 && live_fonts == 0 && fonts_made > 3);
+  CHECK(live_timers == 0 && heap_blocks == 0 && gmtime_calls > 0 && live_fonts == 0 && fonts_made > 3 && live_lv == 0);
   printf("brightness peaks: main-en %.3f, r1-en %.3f, l1-en %.3f, main-zh %.3f, r1-zh %.3f, l1-zh %.3f (limit %.2f)\n",
          peak[0], peak[1], peak[2], peak[3], peak[4], peak[5], LB_PEAK_MAX);
   printf(fails ? "FAILED %d of %d checks\n" : "board_v2_test: all %2$d checks passed\n", fails, checks);

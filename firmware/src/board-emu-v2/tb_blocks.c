@@ -165,7 +165,8 @@ void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,con
     case TB_BLK_SHORTCUT: case TB_BLK_ACTION: tile(c,b,r,x,TB_ST_REST,false); break;
     case TB_BLK_TODO_LIST: todo_list(c,r,d,x); break;
     case TB_BLK_SCHED_LIST: sched_list(c,r,d,x); break;
-    default: break;   /* clock, date, battery, next event, top to-do, weather, count: later stages */
+    case TB_BLK_CLOCK: tb_clock_block(c,b,r,x); break;   /* stage 3b (tb_clock.c) */
+    default: break;   /* date, battery, next event, top to-do, weather, count: later stages */
   }
 }
 /* The selection marks, drawn after every block (so a data update's walk over the blocks never reaches them): the caret
@@ -213,13 +214,14 @@ void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCt
 }
 
 /* ---- stage 3a: the edge stops (BUILD-STAGE3.md A5) ---- */
-/* The 48 px icon (the 4x table, its own font object, freed with the root): its label is t->batt_icon, so font_release can
- * move it off the font before the font is freed. When the font cannot be made, the icon is left out. */
+/* The 48 px icon (the 4x table, its own font object, listed with the root's clock fonts and freed with the root): its label
+ * is t->batt_icon, and tb_clocks_release moves it off the font before the font is freed. When the font cannot be made, the
+ * icon is left out. */
 static void icon48(TBTail *t,TBCur *c,int x,int y,uint32_t color,const char *icon){
-  const void *f=tb_font_of(t,true);
+  const void *f=tb_icon48_font(t);
   if(!f){c->ok=false;return;}
   t->batt_icon=tb_label_in(c,x,y,TB_ICON48,TB_ICON48,color,icon,(void *)f);
-  if(t->batt_icon)t->font_used|=TB_FONT_IN_USE;
+  tb_icon48_used(t,t->batt_icon);
 }
 /* A text centred in the core at y (fit to the core's width). */
 static void centred(TBCur *c,int y,uint32_t color,const char *s){

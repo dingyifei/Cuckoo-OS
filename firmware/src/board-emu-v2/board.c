@@ -32,9 +32,12 @@
  * click. The rulings R1 to R4 are switches (tb_switches.h); R3: only the board's own launch (tail opened) returns the
  * board to the page level. The test strip (TB_TEST_STRIP) adds the Missing and Late tiles.
  *
+ * Stage 3b (BUILD-STAGE3.md Part B): the clock in seven styles at four sizes, on Main (the record's style and size) and as a
+ * block on side pages (tb_clock.c, tb_clock.h); the clock test strips behind TB_TEST_CLOCKS (tb_strip.h).
+ *
  * Module files: this one (hooks, tail, tick, keys, page build and teardown, stock data, opening), tb_blocks.c (the pager, a
- * side page's status row, blocks and selection marks), tb_main.c (the automatic Main), tb_layout.h / tb_text.h /
- * tb_strip.h / tb_select.h (pure, host-tested). */
+ * side page's status row, blocks and selection marks), tb_main.c (the automatic Main), tb_clock.c (the clocks),
+ * tb_layout.h / tb_text.h / tb_strip.h / tb_select.h / tb_clock.h (pure, host-tested). */
 #include "board.h"
 #include "tb_icons.h"
 #include "../common-v1/tio_ui.h"
@@ -51,7 +54,7 @@
 #define BOARD_PTR(x) ((const uint8_t *)(uintptr_t)(x))
 #endif
 /* The build identity in the image itself: the module carries this text, so the AP says what it is. */
-__attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stage 3a: EMULATOR ONLY - NOT FOR DEVICE";
+__attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stages 2, 3a and 3b: EMULATOR ONLY - NOT FOR DEVICE";
 
 extern void *port_stock_new(size_t);
 extern void stock_board_ctor(void *,uint32_t,uint32_t,uint32_t,uint32_t);   /* link.ld: the stock BoardView constructor */
@@ -268,11 +271,15 @@ static bool battery_charging(void){
 }
 /* Stage 3a: stock's OTA byte (A6, "OTA rule"): nonzero while an OTA forces synchronous preference saves. */
 static bool ota_running(void){return stock_pref_force_sync!=0;}
+static const uint8_t *strip_get(void);
 static void context(TBTail *t,TBCtx *x){
+  const uint8_t *strip=strip_get();
   x->edge=t->edge;
   x->bright=t->edge_level;
   x->ota=ota_running();
   x->autob=false;
+  x->tail=t;
+  x->main_style=strip?strip[TB_REC_MAIN_CLOCK]:TB_STYLE_PIXEL;
   x->grp=NULL;
   x->sel.level=x->sel.group=x->sel.item=0;
   x->mode=TB_SEL_COLUMN;
@@ -480,45 +487,14 @@ static void cover(void *bv){
   }
 }
 static void forget(TBTail *t){t->root=t->clock=t->batt_icon=t->batt_text=t->date=NULL;}
-/* The clock font dies with the root that uses it, and no label may hold it when it is freed. Root's DELETE event comes before
- * LVGL deletes root's children (stock obj_delete_core sets the deleting bit, sends the DELETE event, then walks the
- * children), so the clock label still exists here: it is moved to the stock 24 px font first, then ours is freed with LVGL's
- * free. If the stock font cannot be had, the font is kept and freed at the next root deletion (its label is gone by then;
- * a Main root built in between reuses it). */
-static void font_release(TBTail *t){
-  if(!t->font)return;
-  /* Stage 3a: the font is the clock's (its label t->clock) or the edge stop's 4x icon table (its label t->batt_icon). */
-  void *user=t->font_used&TB_FONT_ICONS?t->batt_icon:t->clock;
-  if((t->font_used&TB_FONT_IN_USE)&&user){
-    void *f=menu_font(TB_TEXT_SIZE,0);
-    if(!f){t->font_used&=(uint8_t)~TB_FONT_IN_USE;trace(165,1);return;}   /* kept, its kind remembered */
-    menu_text_font(user,f,0);
-  }
-  tio_lv_free((void *)t->font);
-  t->font=NULL;
-  t->font_used=0;
-}
-/* board.h. Called only while a root is being built: a font kept from a deleted root has no label any more. */
-const void *tb_font_of(TBTail *t,bool icons){
-  bool is_icons=(t->font_used&TB_FONT_ICONS)!=0;
-  if(t->font&&is_icons!=icons){
-    if(t->font_used&TB_FONT_IN_USE)return NULL;   /* one font per root; not reached (a root is Main, a page or a stop) */
-    tio_lv_free((void *)t->font);
-    t->font=NULL;
-    t->font_used=0;
-  }
-  if(!t->font){
-    t->font=icons?tft_icon48_font_new():tft_clock_font_new();
-    t->font_used=t->font&&icons?TB_FONT_ICONS:0;
-  }
-  return t->font;
-}
 /* Our root's DELETE callback (user data = the board): stock deleted the stock root (board destructor, page unload), or build
- * deleted our old root. Free the clock font (above), forget the objects, free the data copy and stop the tick with them. */
+ * deleted our old root. Free the root's clocks and own fonts (tb_clocks_release: the clock labels and an edge stop's 48 px
+ * icon leave our fonts first; root's DELETE event comes before LVGL deletes root's children), forget the objects, free the
+ * data copy and stop the tick with them. */
 static void root_deleted(void *e){
   TBTail *t=tb_tail(stream_event_user(e));
   if(!t)return;
-  font_release(t);
+  tb_clocks_release(t);
   forget(t);
   if(t->data){stream_free(t->data);t->data=NULL;}
   if(t->timer){stream_timer_delete(t->timer);t->timer=NULL;}
@@ -583,7 +559,16 @@ static void rebuild_kept(void *bv,TBTail *t){
  * not walked), and every rebuild here keeps the tick and the probe; the selection is kept, and dropped to the page level
  * only if its group or item no longer exists (fill checks it). */
 static bool page_has_data(const TBPage *pg){
-  for(unsigned i=0;i<pg->n;i++){TBBlock b=tb_block(pg,i);if(b.type!=TB_BLK_SHORTCUT&&b.type!=TB_BLK_ACTION)return true;}
+  for(unsigned i=0;i<pg->n;i++){
+    TBBlock b=tb_block(pg,i);
+    if(b.type!=TB_BLK_SHORTCUT&&b.type!=TB_BLK_ACTION&&b.type!=TB_BLK_CLOCK)return true;
+  }
+  return false;
+}
+/* Stage 3b: a clock is driven by the tick, not by the data, so a page of clocks only changes nothing on a data update; a
+ * page with clocks and data blocks is rebuilt (its clocks are never walked). */
+static bool page_has_clocks(const TBPage *pg){
+  for(unsigned i=0;i<pg->n;i++){TBBlock b=tb_block(pg,i);if(b.type==TB_BLK_CLOCK)return true;}
   return false;
 }
 static bool page_has_tiles(const TBPage *pg){
@@ -604,7 +589,8 @@ static void update_data(void *bv,TBTail *t,TBData *d){
   uint32_t todo_was=t->data?t->data->todoN:0u,sched_was=t->data?t->data->schedN:0u;
   bool side=t->page!=0&&strip&&tb_strip_side(strip,t->page,&pg)&&page_has_data(&pg);
   bool counts=side&&(todo_was!=d->todoN||sched_was!=d->schedN);
-  if(counts||t->dyn==TB_DYN_PARTIAL||(side&&page_has_tiles(&pg))){   /* rebuild: a count changed, a partial page, a mixed page */
+  if(counts||t->dyn==TB_DYN_PARTIAL||(side&&(page_has_tiles(&pg)||page_has_clocks(&pg)))){   /* rebuild: a count changed, a
+                                                                   partial page, a page with tiles or clocks besides data */
     if(t->data){stream_free(t->data);t->data=NULL;}
     rebuild_with(bv,t,d);
     return;

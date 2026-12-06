@@ -4,14 +4,17 @@
  * Status row: the date at x 40 (at most 190 px), mid; the battery chip packed into the 150 px right zone (64 px: x 436): the
  * battery icon (its 24x24 cell at y 20) and, 4 px after it, the value (x 464), mid, or high at 20 % and under. Two labels,
  * since one label cannot give a 4 px gap (a space is 12 px); the spec allows this. Rows: the top to-do (row A, y 62) and the
- * next event (row B, y 100); with only one, it takes row B. The clock: "HH:MM" in the 6x pixel digit table, its ink at
- * (183, 156), level high; or the stock 48 px font at (219, 170), level full, when the 6x font cannot be made or
- * TB_PIXEL_CLOCK is 0. The 6x font is made for each Main root and freed when that root is deleted (board.c).
+ * next event (row B, y 100); with only one, it takes row B. The clock (stage 3b, tb_clock.c): the record's style and size,
+ * its ink centred on x 270 with the lowest ink at y 204; the built-in record's pixel L is stage 1's clock, "HH:MM" in the
+ * 6x pixel digit table, its ink at (183, 156), level high. The stock 48 px font at (219, 170), level full, when no clock
+ * can be made or TB_PIXEL_CLOCK is 0. An XL clock leaves row A only. Fonts, canvases and buffers are made for each Main root
+ * and freed when that root is deleted.
  *
  * The two rows are six objects made in a fixed order (per row: the to-do square, the time, the title), so a data update or a
  * minute that changes the next event rewrites them in place from root's child t->dyn on (board.c), and nothing reflows. */
 #include "board.h"
 #include "tb_icons.h"
+#include "tb_clock.h"
 #include "../common-v1/tio_ui.h"
 #include "../common-v1/tio_text.h"
 #include "../font-v1/font_test.h"
@@ -117,6 +120,9 @@ uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled){
   if(untitled)*untitled=no_title;
   /* Never a time without its title: the event keeps its row (so the to-do stays in row A) but the row is drawn empty. */
   tb_main_rows((items&TB_ITEM_TODO)&&d->todoN>0,next>=0,kind);
+  /* Stage 3b (B5): an XL clock leaves one row. Row B is drawn empty and row A holds what row B would have held (the next
+   * event when there is one, else the top to-do). The six objects stay, so the update walk is the same. */
+  if(tb_clock_main_xl(strip)){kind[0]=kind[1];kind[1]=TB_LINE_NONE;}
   if(no_title){
     for(unsigned r=0;r<2u;r++)if(kind[r]==TB_LINE_EVENT)kind[r]=TB_LINE_NONE;
     next=-1;
@@ -134,49 +140,14 @@ uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled){
 }
 
 /* ---- the clock ---- */
+/* The minute: Main's clock label or a side page's time (t->clock), then every other clock of the root (tb_clock.c). */
 void tb_clock_set(TBTail *t,int64_t now){
   char s[6];
-  if(!t->clock)return;
-  tb_clock_text(s,now);
-  native_label_text(t->clock,s);
-}
-static void *clock_label(TBTail *t,TBCur *c,int64_t now){
-  char s[6];
-  void *f=NULL,*o;
-  int x,y,w,h;
-  uint32_t color;
-  tb_clock_text(s,now);
-  t->fallback_clock=0;
-#if TB_PIXEL_CLOCK
-  if(!tb_font_of(t,false))t->fallback_clock=1;   /* freed with this root (board.c font_release) */
-#else
-  t->fallback_clock=1;
-#endif
-  if(t->font&&!t->fallback_clock){
-    const TFTFont *ff=t->font;
-    f=(void *)t->font;
-    x=TB_CLOCK_INK_X;
-    y=TB_CLOCK_INK_Y-(int)(ff->line_height-ff->base_line-TB_CLOCK_DIGIT_H);   /* digits sit on the base line, ofs_y 0 */
-    w=TB_CLOCK_W;
-    h=(int)ff->line_height;
-    color=TIO_LENS_HIGH;
-  }else{
-    f=menu_font(TB_CLOCK_FB_SIZE,0);
-    x=TB_CLOCK_FB_X;y=TB_CLOCK_FB_Y;w=TB_CLOCK_FB_W;h=TB_CLOCK_FB_H;
-    color=TIO_LENS_FULL;
+  if(t->clock){
+    tb_clock_text(s,now);
+    native_label_text(t->clock,s);
   }
-  o=f?native_label_create(c->root):NULL;
-  if(!o){c->ok=false;return NULL;}
-  c->k++;
-  dc_remove_style(o);
-  menu_text_font(o,f,0);
-  if(f==t->font)t->font_used|=TB_FONT_IN_USE;
-  native_text_color(o,color,0);
-  dc_text_mode(o,4);
-  native_label_text(o,s);
-  tio_lv_obj_set_size(o,w,h);
-  native_align(o,1,x,y);
-  return o;
+  tb_clocks_minute(t,now,t->clock);
 }
 
 /* Main, built in this order: status row (date, battery chip), the two rows (from t->dyn), the clock. */
@@ -200,5 +171,5 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
   }
   t->dyn=(uint8_t)c->k;
   t->lines=tb_main_lines(c,d,x,NULL);
-  t->clock=clock_label(t,c,x->now);
+  t->clock=tb_clock_main(t,c,strip,x);   /* stage 3b: the record's style and size (tb_clock.c) */
 }
