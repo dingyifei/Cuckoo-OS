@@ -103,17 +103,20 @@ static void install(int size, const TFTFont *latin, const TFTFont *cjk)
 
 /* The board's clock font (font_test.h): one heap lv_font_t, built like one font of the pair. tft_is_ours() is true for it
    too (it carries the module's bitmap callback); nothing in stock falls back into it, so tft_board_font never meets it. */
-const TFTFont *tft_clock_font_new(void)
+static const TFTFont *tft_font_copy(const TFTFont *tpl)
 {
   if (!tio_lv_font_builtin.get_glyph_dsc || !tio_lv_font_builtin.get_glyph_bitmap) return NULL;
   TFTFont *f = tio_lv_malloc(sizeof(TFTFont));
   if (!f) return NULL;
-  memcpy(f, &tft_clk72_font, sizeof(TFTFont));
+  memcpy(f, tpl, sizeof(TFTFont));
   f->get_glyph_dsc = tio_lv_font_builtin.get_glyph_dsc;
   f->get_glyph_bitmap = (void (*)(void))tft_glyph_bitmap;
   f->fallback = NULL;
   return f;
 }
+const TFTFont *tft_clock_font_new(void) { return tft_font_copy(&tft_clk72_font); }
+/* The edge stop's 48 px icons (font_test.h): the same kind of heap copy, of the ico48 template. */
+const TFTFont *tft_icon48_font_new(void) { return tft_font_copy(&tft_ico48_font); }
 
 void tft_preload_shim(void)
 {

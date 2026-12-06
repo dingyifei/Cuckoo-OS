@@ -16,4 +16,8 @@ const TFTFont *tft_board_font(int size, int pixel, int kind, int style);
    when no label still uses it: the board frees it in its root's DELETE event after moving the clock label to another
    font. LVGL thread only (lv_malloc takes no lock). */
 const TFTFont *tft_clock_font_new(void);
+/* board5a (EMU-only board, stage 3a): the 48 px icon font, the 46 TurboIO icons at U+E000.. four times (tft_ico48 in
+   font_tables.inc; a 12x12 icon is a 48x48 cell, advance 48). Made, owned and freed exactly as tft_clock_font_new's font:
+   the board makes it for an edge stop's root and frees it with that root. */
+const TFTFont *tft_icon48_font_new(void);
 #endif

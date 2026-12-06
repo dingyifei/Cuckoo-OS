@@ -1,0 +1,15 @@
+# TurboIO clock digits: glyphs that differ from the 12 px pixel font (2026-12-05, owner's decision).
+# Same text-grid format as pixel-icons.txt. Original drawing.
+# Rule: the pixel font's zero keeps its inner mark for reading text. Every clock that is drawn from the pixel tables uses
+# this plain zero instead. The clock digit tables are this 5x8 glyph (and the font's 1..9 and colon) expanded 2, 4, 6 and
+# 8 times: 10x16 (size S), 20x32 (M), 30x48 (L), 40x64 (XL). Advance 6 at 1x, as the font's digits.
+
+icon zero-plain 5x8
+.###.
+#...#
+#...#
+#...#
+#...#
+#...#
+#...#
+.###.
