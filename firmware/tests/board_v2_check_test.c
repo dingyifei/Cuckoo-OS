@@ -204,6 +204,11 @@ static void rules(void)
   POKE(off_l1 + 2, 9, TB_CHK_TITLE, off_l1 + 2);
   POKE(off_l1 + 4 + 3, TB_APP_NONE, TB_CHK_ARG, off_l1 + 7);
   POKE(off_l1 + 4 + 3, TB_APPS, TB_CHK_ARG, off_l1 + 7);
+  /* Stage 4b (B3, B11.8): the schedule list's target is never a shortcut's arg, nor a beyond action's, nor beyond_l2's. */
+  POKE(off_l1 + 4 + 3, TB_ACT_SCHEDULE, TB_CHK_ARG, off_l1 + 7);
+  { Rec c = b; c.b[TB_REC_BEYOND_L] = TB_BEYOND_APP; c.b[TB_REC_BEYOND_L + 1] = TB_ACT_SCHEDULE; rec_fix(c.b, c.n); EXPECT(&c, TB_CHK_BEYOND, 8); }
+  { Rec c = b; c.b[TB_REC_BEYOND_L2] = TB_BEYOND_APP; c.b[TB_REC_BEYOND_L2 + 1] = TB_ACT_SCHEDULE; rec_fix(c.b, c.n); EXPECT(&c, TB_CHK_BEYOND_L2, 17); }
+  CHECK(!tb_app_rememberable(TB_ACT_SCHEDULE) && tb_open_kind(TB_ACT_SCHEDULE) == TB_OPEN_SCHEDULE && !tb_open_package(TB_ACT_SCHEDULE));
   POKE(off_r2 + 4 + 3, TB_STYLE_ANALOGUE + 1, TB_CHK_ARG, off_r2 + 7);    /* a clock style 8 */
   POKE(off_r2 + 8 + 3, 1, TB_CHK_ARG, off_r2 + 11);                       /* a date with an arg */
   POKE(off_r2 + 12 + 3, 3, TB_CHK_ARG, off_r2 + 15);                      /* a quick action 3 */

@@ -266,6 +266,8 @@ int dashboard_snapshot(void *m, void *buf) {
   w[TB_STOCK_SNAPSHOT_SCHEDULE] = snap_sched;
   return 1;
 }
+static char log_ring[64][200];
+static unsigned log_at;
 static int logs, trace165;   /* trace165: stage 3a's "font kept" trace line (event 165 result 1) */
 void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...) {
   (void)a; (void)b; (void)c; (void)d;
@@ -273,6 +275,7 @@ void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, .
   va_list ap;
   va_start(ap, f); vsnprintf(line, sizeof line, f, ap); va_end(ap);
   if (!strcmp(line, "[TurboBoard] event=165 result=1")) trace165++;
+  snprintf(log_ring[log_at++ % 64], sizeof log_ring[0], "%s", line);   /* stage 4b: the last 64 lines, for trace checks */
   logs++;
 }
 static size_t last_new;
@@ -1991,6 +1994,8 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
   CHECK(t->page == -1 && t->sel_level == 0 && heap_blocks == blocks && live_timers == timers0 && live_fonts == fonts);
 }
 
+#include "board_v2_test_4b.inc"   /* stage 4b (BUILD-STAGE4.md B11) */
+
 /* ---- stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9 at module level), in the TB_TEST_CLOCKS builds ---- */
 /* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
 static bool clock_ink(const TBClockObj *o, int *x0, int *y0, int *x1, int *y1) {
@@ -2733,6 +2738,7 @@ int main(int argc, char **argv) {
   stage2(bv, vm, dir);
   stage3a(bv, vm, dir);
   stage4a(bv, vm, dir);
+  stage4b(bv, vm, dir);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its
