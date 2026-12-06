@@ -33,7 +33,7 @@
  * board to the page level. The test strip (TB_TEST_STRIP) adds the Missing and Late tiles.
  *
  * Stage 3b (BUILD-STAGE3.md Part B): the clock in seven styles at four sizes, on Main (the record's style and size) and as a
- * block on side pages (tb_clock.c, tb_clock.h); the clock test strips behind TB_TEST_CLOCKS (tb_strip.h).
+ * block on side pages (tb_clock.c, tb_clock.h); the clock test strips behind TB_TEST_CLOCKS (tb_switches.h, tb_strip.h).
  *
  * Module files: this one (hooks, tail, tick, keys, page build and teardown, stock data, opening), tb_blocks.c (the pager, a
  * side page's status row, blocks and selection marks), tb_main.c (the automatic Main), tb_clock.c (the clocks),

@@ -1,9 +1,9 @@
 #ifndef TIO_TB_SWITCHES_H
 #define TIO_TB_SWITCHES_H
-/* EMU-ONLY board, stage 3a (BUILD-STAGE3.md Part A): the compile switches of stage 3a, in one place so that board.c, the
- * pure headers (tb_strip.h, tb_select.h) and the host tests all see the same defaults. Stage 1 and 2 switches stay in
- * board.h. Each switch below is one #ifndef default: flipping it means changing that one line (build.py has no extra-define
- * input), then a repin build.
+/* EMU-ONLY board, stages 3a and 3b (BUILD-STAGE3.md Parts A and B): the compile switches of stage 3a and the clock test
+ * strip switch of stage 3b, in one place so that board.c, the pure headers (tb_strip.h, tb_select.h, tb_clock.h) and the
+ * host tests all see the same defaults. Stage 1 and 2 switches stay in board.h. Each switch below is one #ifndef default:
+ * flipping it means changing that one line (build.py has no extra-define input), then a repin build.
  *
  * The rulings R1 to R4 of BUILD-STAGE3.md section A7 are built as the spec's defaults; the owner has not ruled on them yet
  * (OPEN-QUESTIONS.md OQ20 to OQ23). R5 (OQ24) is board.h's TB_TRACE, which stays 1. OQ25 (the plain zero for clock digits
@@ -13,6 +13,19 @@
  * 0 (default): the built-in strip, and neither test id exists. 1: only for the TEST build (label EMU-ONLY-...-TEST). */
 #ifndef TB_TEST_STRIP
 #define TB_TEST_STRIP 0
+#endif
+
+/* Stage 3b, B6: the clock test strips (tb_strip.h). 0 (default): the built-in strip. 1 or 2: only for the clock test builds
+ * (labels EMU-ONLY-...TESTC1 / ...TESTC2), Main and six pages of clock blocks, test record 1 or 2 of B6. */
+#ifndef TB_TEST_CLOCKS
+#define TB_TEST_CLOCKS 0
+#endif
+/* Both test strips replace the one compiled-in record, so at most one of them can be on. */
+#if TB_TEST_STRIP && TB_TEST_CLOCKS
+#error "TB_TEST_STRIP and TB_TEST_CLOCKS each replace the compiled-in strip: build at most one test strip"
+#endif
+#if TB_TEST_CLOCKS != 0 && TB_TEST_CLOCKS != 1 && TB_TEST_CLOCKS != 2
+#error "TB_TEST_CLOCKS is 0, 1 or 2"
 #endif
 
 /* A6: the auto-brightness hint on the brightness edge stop ("Auto" after the level and "Holds until the light changes").
