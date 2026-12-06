@@ -12,7 +12,8 @@
  *   not fit (tb_clock_fit_from).
  * - Levels (B4), the hollow overdraw (eight green copies shifted by the outline width, then one black on top) and the
  *   analogue face (B3): a ring, twelve ticks, two hands and a hub drawn into an 8-bit buffer in fixed point, from a table
- *   of 60 sine values; no floating point, no anti-aliasing. */
+ *   of 60 sine values; no floating point. Each pixel is sampled at 2 x 2 points (B3's supersampling follow-up, since the
+ *   first build's hands were ragged): its gray is the level times the share of points inside. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -199,9 +200,27 @@ static inline TBAnGeom tb_an_geom(int d)
   g.hub = 3 * TB_AN_Q;
   return g;
 }
-/* Every pixel of the d x d face whose centre lies within w/2 px of the segment a..b (a capsule), set to v. Integer only and
- * no division (the module links no 64-bit division helper): beyond an end the distance is to that end; between the ends,
- * dist^2 * |b - a|^2 = cross^2. */
+/* 2 x 2 supersampling: the four sample points of a pixel, at a quarter and three quarters of its side (1/16 px), and the
+ * gray of a pixel with n of them inside at level v (all four: v; never darker than what the pixel already holds). */
+#define TB_AN_SUB_LO (TB_AN_Q / 4)
+#define TB_AN_SUB_HI (3 * TB_AN_Q / 4)
+static inline void tb_an_put(uint8_t *px, unsigned n, uint8_t v)
+{
+  uint8_t g = (uint8_t)((unsigned)v * n / 4u);   /* n <= 4: a shift, no division helper */
+  if (g > *px) *px = g;
+}
+/* Whether the point (px, py) lies within hw of the segment a..b (a capsule). Integer only and no division (the module
+ * links no 64-bit division helper): beyond an end the distance is to that end; between the ends, dist^2 * |b - a|^2 =
+ * cross^2. */
+static inline bool tb_an_in_capsule(int64_t px, int64_t py, int32_t ax, int32_t ay, int32_t dx, int32_t dy, int64_t l2, int64_t r2)
+{
+  int64_t t = (px - ax) * dx + (py - ay) * dy;
+  if (t <= 0 || !l2) return (px - ax) * (px - ax) + (py - ay) * (py - ay) <= r2;
+  if (t >= l2) return (px - ax - dx) * (px - ax - dx) + (py - ay - dy) * (py - ay - dy) <= r2;
+  int64_t cr = (px - ax) * dy - (py - ay) * dx;
+  return cr * cr <= r2 * l2;
+}
+/* The capsule of width w px around the segment a..b drawn at v into the d x d face, each pixel by its share of points. */
 static inline void tb_an_line(uint8_t *buf, int stride, int d, int32_t ax, int32_t ay, int32_t bx, int32_t by, int w, uint8_t v)
 {
   int32_t hw = w * TB_AN_Q / 2, dx = bx - ax, dy = by - ay;
@@ -215,13 +234,12 @@ static inline void tb_an_line(uint8_t *buf, int stride, int d, int32_t ax, int32
   if (y1 > d - 1) y1 = d - 1;
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
-      int64_t px = x * TB_AN_Q + TB_AN_Q / 2, py = y * TB_AN_Q + TB_AN_Q / 2;
-      int64_t t = (px - ax) * dx + (py - ay) * dy, d2;
-      bool on;
-      if (t <= 0 || !l2) { d2 = (px - ax) * (px - ax) + (py - ay) * (py - ay); on = d2 <= r2; }
-      else if (t >= l2) { d2 = (px - bx) * (px - bx) + (py - by) * (py - by); on = d2 <= r2; }
-      else { int64_t cr = (px - ax) * dy - (py - ay) * dx; on = cr * cr <= r2 * l2; }
-      if (on) buf[y * stride + x] = v;
+      unsigned n = 0;
+      for (unsigned s = 0; s < 4u; s++) {
+        int64_t px = x * TB_AN_Q + (s & 1u ? TB_AN_SUB_HI : TB_AN_SUB_LO), py = y * TB_AN_Q + (s & 2u ? TB_AN_SUB_HI : TB_AN_SUB_LO);
+        n += tb_an_in_capsule(px, py, ax, ay, dx, dy, l2, r2);
+      }
+      if (n) tb_an_put(&buf[y * stride + x], n, v);
     }
 }
 /* The point at radius r (1/16 px) from the centre in minute direction k (0 = 12 o'clock, clockwise). */
@@ -241,8 +259,13 @@ static inline void tb_analog_draw(uint8_t *buf, int stride, int d, unsigned hour
     for (int x = 0; x < stride; x++) buf[y * stride + x] = 0;
   for (int y = 0; y < d; y++)
     for (int x = 0; x < d; x++) {
-      int64_t ex = x * TB_AN_Q + TB_AN_Q / 2 - g.c, ey = y * TB_AN_Q + TB_AN_Q / 2 - g.c, r2 = ex * ex + ey * ey;
-      if ((r2 >= in2 && r2 < out2) || r2 <= hub2) buf[y * stride + x] = v;
+      unsigned n = 0;
+      for (unsigned s = 0; s < 4u; s++) {
+        int64_t ex = x * TB_AN_Q + (s & 1u ? TB_AN_SUB_HI : TB_AN_SUB_LO) - g.c;
+        int64_t ey = y * TB_AN_Q + (s & 2u ? TB_AN_SUB_HI : TB_AN_SUB_LO) - g.c, r2 = ex * ex + ey * ey;
+        n += (r2 >= in2 && r2 < out2) || r2 <= hub2;
+      }
+      if (n) tb_an_put(&buf[y * stride + x], n, v);
     }
   for (unsigned k = 0; k < 60u; k += 5u) {
     int32_t ax, ay, bx, by, len = k % 15u ? g.tick_minor : g.tick_major;

@@ -305,7 +305,7 @@ static void write_face(const char *dir, const char *name, const uint8_t *buf, in
   f = fopen(path, "w");
   if (f) {
     for (int y = 0; y < d; y++) {
-      for (int x = 0; x < d; x++) fputc(buf[y * stride + x] ? '#' : '.', f);
+      for (int x = 0; x < d; x++) fputc(" .:+#"[buf[y * stride + x] == 255 ? 4 : (buf[y * stride + x] + 32) / 64], f);
       fputc('\n', f);
     }
     fclose(f);
@@ -313,14 +313,16 @@ static void write_face(const char *dir, const char *name, const uint8_t *buf, in
 }
 static void analogue(const char *dir)
 {
-  /* Digests (FNV-1a 64 of the d x d face, rows packed) of the reference grids made by the first run (2026-12-05) and checked
-   * by eye from its PGMs: ring, twelve ticks, hands and hub as B3 says; at 112 px the minute hand and the four long ticks
-   * both end 12 px from the edge, so the hand meets the tick it points at. Three digests were taken again after the
-   * capsule test lost its division (board5b(3)): one to three edge pixels moved, checked by eye. */
+  /* Digests (FNV-1a 64 of the d x d face, rows packed) of the reference grids, checked by eye from the PGMs a run with an
+   * output directory writes: ring, twelve ticks, hands and hub as B3 says; at 112 px the minute hand and the four long ticks
+   * both end 12 px from the edge, so the hand meets the tick it points at. Taken again for board5b(6), the 2 x 2
+   * supersampling (the edges of every stroke now take a quarter, a half or three quarters of the level), and checked by
+   * eye against the first build's faces at 4x: the same strokes, smoother edges. On a mismatch the .txt grid (" .:+#" for
+   * 0, 1/4, 1/2, 3/4, full) of a run with an output directory is the thing to diff. */
   static const struct { unsigned h, m; uint64_t ref84, ref112; } faces[] = {
-    {12, 0, 0x66a602eedd3cccabull, 0xb9579e7890821be5ull}, {3, 0, 0x472b7feb1481a61full, 0xdd70b45e116a4a89ull},
-    {6, 30, 0xf31376032619aa24ull, 0x0a128e8bf53a6428ull}, {9, 45, 0xbe48018f76147c0aull, 0xc4284c4022c1fce5ull},
-    {10, 10, 0x42691aec0bf4dc52ull, 0xf5dad714d639c20aull},
+    {12, 0, 0xa525acdf522cce41ull, 0x59b74ca1876ac747ull}, {3, 0, 0x3392e56ac71a7f41ull, 0x775cacb0e59bb5c7ull},
+    {6, 30, 0x7d8de059ef05fa7cull, 0x32b27099ece9857aull}, {9, 45, 0x8c180b86273afbc4ull, 0x083780960b4f30b3ull},
+    {10, 10, 0xf6051469ce743e26ull, 0xca56c03163c9aae8ull},
   };
   static const int sizes[2] = {84, 112};
   for (unsigned s = 0; s < 2; s++) {
@@ -331,22 +333,25 @@ static void analogue(const char *dir)
     for (unsigned i = 0; i < sizeof faces / sizeof faces[0]; i++) {
       memset(buf, 0x5a, (size_t)stride * (size_t)d);
       tb_analog_draw(buf, stride, d, faces[i].h, faces[i].m, 255);
-      int lit = 0, outside = 0, pad = 0, other = 0, ix0 = d, iy0 = d, ix1 = -1, iy1 = -1;
+      int lit = 0, outside = 0, pad = 0, partial = 0, ix0 = d, iy0 = d, ix1 = -1, iy1 = -1;
       for (int y = 0; y < d; y++)
         for (int x = 0; x < stride; x++) {
           uint8_t v = buf[y * stride + x];
           if (x >= d) { pad += v != 0; continue; }
-          other += v != 0 && v != 255;
+          partial += v != 0 && v != 255;
           if (!v) continue;
           lit++;
           if (x < ix0) ix0 = x;
           if (x > ix1) ix1 = x;
           if (y < iy0) iy0 = y;
           if (y > iy1) iy1 = y;
+          /* The pixel's sample point nearest the centre lies inside the ring's outer edge. */
           int64_t ex = x * TB_AN_Q + TB_AN_Q / 2 - g.c, ey = y * TB_AN_Q + TB_AN_Q / 2 - g.c;
-          outside += ex * ex + ey * ey >= (int64_t)g.ring_out * g.ring_out;
+          int64_t nx = ex < 0 ? -ex - TB_AN_Q / 4 : ex - TB_AN_Q / 4, ny = ey < 0 ? -ey - TB_AN_Q / 4 : ey - TB_AN_Q / 4;
+          outside += nx * nx + ny * ny >= (int64_t)g.ring_out * g.ring_out;
         }
-      CHECK(lit > 0 && outside == 0 && pad == 0 && other == 0);
+      /* Supersampled: edge pixels take a share of the level (1/4, 1/2 or 3/4 of 255). */
+      CHECK(lit > 0 && outside == 0 && pad == 0 && partial > 0);
       CHECK(ix0 == TB_AN_INSET && iy0 == TB_AN_INSET && ix1 == d - 1 - TB_AN_INSET && iy1 == d - 1 - TB_AN_INSET);
       for (int y = 0; y < d; y++) memcpy(packed + y * d, buf + y * stride, (size_t)d);
       uint64_t h = fnv(packed, (size_t)d * (size_t)d), want = s ? faces[i].ref112 : faces[i].ref84;
@@ -376,11 +381,14 @@ static void analogue(const char *dir)
           far += ex * ex + ey * ey > r * r;
         }
     CHECK(changed > 0 && far == 0);
-    /* The level is the gray value. */
+    /* The level is the gray value: full pixels at it, edge pixels at a quarter, a half or three quarters of it. */
     tb_analog_draw(a, stride, d, 10, 10, 176);
-    int bad = 0;
-    for (int i = 0; i < stride * d; i++) bad += a[i] != 0 && a[i] != 176;
-    CHECK(bad == 0);
+    int bad = 0, full = 0;
+    for (int i = 0; i < stride * d; i++) {
+      bad += a[i] != 0 && a[i] != 176 && a[i] != 132 && a[i] != 88 && a[i] != 44;
+      full += a[i] == 176;
+    }
+    CHECK(bad == 0 && full > 0);
     /* Geometry at 112: ring 54..56 px... in 1/16 px: outer 55, inner 53, ticks 9 and 6, minute hand to 44, hour 30.8. */
     if (d == 112) CHECK(g.c == 56 * 16 && g.ring_out == 55 * 16 && g.ring_in == 53 * 16 && g.tick_major == 9 * 16 &&
                         g.tick_minor == 6 * 16 && g.minute_r == 44 * 16 && g.hour_r == 492 && g.hub == 48);
