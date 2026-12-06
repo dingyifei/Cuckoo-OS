@@ -524,7 +524,7 @@ static void root_deleted(void *e){
   if(t->timer){stream_timer_delete(t->timer);t->timer=NULL;}
   /* The probe dies with the root too (a rebuild detaches it first, so it lives on across a selection step). */
   if(t->probe){stream_timer_delete(t->probe);t->probe=NULL;t->launch_ms=t->msg_ms=0;TLOG("[TurboBoard] probe stop=root");}
-  t->fire=0;
+  if(t->fire){TLOG("[TurboBoard] fire dropped=root app=%u",t->fire);t->fire=0;}   /* fix round 2 (REVIEW-2 N1): traced */
 }
 static void tick(void *timer);
 static bool launcher_on_top(void);
@@ -738,8 +738,12 @@ static bool launcher_on_top(void){
  * probe timer is deleted outside its own callback. */
 static void probe_cancel(TBTail *t,unsigned why){
   if(t->probe){stream_timer_delete(t->probe);t->probe=NULL;TLOG("[TurboBoard] probe stop=%u",why);}
+  /* Fix round 2 (REVIEW-2 S1): no launch watched (only "Did not open" was running, or nothing) and the launcher on top:
+   * the launch `opened` belonged to is over, as when its message runs out. Covers a key (3) and a screen-off (4) that cut
+   * the message short; a show (1) and a page step (2) clear it themselves. */
+  if(!t->launch_ms&&t->opened&&launcher_on_top()){t->opened=0;TLOG("[TurboBoard] opened cleared by=cancel why=%u",why);}
   t->launch_ms=t->msg_ms=0;
-  t->fire=0;   /* a deferred wheel fire not yet run dies with the probe */
+  if(t->fire){TLOG("[TurboBoard] fire dropped=cancel app=%u",t->fire);t->fire=0;}   /* a deferred wheel fire dies with the probe */
 }
 static void probe_start(void *bv,TBTail *t){
   if(t->probe)return;
@@ -764,8 +768,12 @@ static void probe_tick(void *timer){
   if(t->fire){
     unsigned app=t->fire;
     t->fire=0;
-    TLOG("[TurboBoard] fire deferred app=%u",app);
-    if(t->root&&alive(bv))launch(bv,t,board_vm(bv),app);
+    /* Fix round 2 (REVIEW-2 N2): open only if nothing else opened in the meantime: no launch watched, and the board's view
+     * manager still in board state. */
+    void *vm=board_vm(bv);
+    if(t->launch_ms||!vm||word(vm,TIO_STOCK_MANAGER_STATE)!=TB_STOCK_STATE_BOARD||!t->root||!alive(bv))
+      TLOG("[TurboBoard] fire dropped=state app=%u launch=%u",app,t->launch_ms?1u:0u);
+    else{TLOG("[TurboBoard] fire deferred app=%u",app);launch(bv,t,vm,app);}
     if(!t->launch_ms&&!t->msg_ms&&!t->edge&&t->probe==timer){t->probe=NULL;stream_timer_delete(timer);}
     return;
   }

@@ -1351,6 +1351,35 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_HOLD) && board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0);
   tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->page == 2 && !t->opened && !t->probe);
   go_page(bv, 3);
+  /* Fix round 2 (REVIEW-2 S1): "Did not open" cut short by a wheel key, or by a screen-off, ends `opened` too: 10 s later
+   * a foreign app keeps the new selection (R3). */
+  for (int how = 0; how < 2; how++) {
+    CHECK(click() && click() && t->sel_level == TB_LV_ITEM && t->sel_item == 0);   /* Recorder */
+    opens = open_calls;
+    CHECK(click() && open_calls == opens + 1 && t->opened);
+    for (int i = 0; i < 6; i++) { tick_ms += 250; run_timer(t->probe); }
+    CHECK(t->msg_ms && t->opened && t->sel_level == TB_LV_ITEM);
+    if (how == 0) {
+      CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->msg_ms && !t->probe && !t->opened && t->sel_item == 1);   /* a key during the message */
+    } else {
+      screen_on = false; tick_ms += 1000; run_timer(t->timer);
+      CHECK(t->page == 0 && !t->msg_ms && !t->probe && !t->opened);
+      screen_on = true; tick_ms += 1000; run_timer(t->timer);
+      go_page(bv, 3);
+      CHECK(click() && t->sel_level == TB_LV_GROUP);   /* the new selection after wake */
+    }
+    for (int i = 0; i < 10; i++) { tick_ms += 1000; run_timer(t->timer); }
+    uint8_t lv = t->sel_level;
+    top_app = "com.rayneo.liteos.navigation"; tick_ms += 1000; run_timer(t->timer);
+#if TB_KEEP_SEL_FOREIGN
+    CHECK(lv != 0 && t->sel_level == lv);
+#else
+    CHECK(lv != 0 && t->sel_level == 0);
+#endif
+    top_app = "com.rayneo.liteos.launcher"; tick_ms += 1000; run_timer(t->timer);
+    while (t->sel_level) CHECK(board_key_event(bv, TB_KEY_HOLD));
+    CHECK(t->page == 3);
+  }
   /* ---- item 12: lifetime and heap over 50 stop rounds and 100 brightness steps ---- */
   {
     int hb = heap_blocks, lt = live_timers, lf = live_fonts, sn = snapshot_calls;
@@ -1417,6 +1446,19 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge);
   tick_ms += 600; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->fire == TB_APP_LIST);
   m8_hook_board_show(bv); CHECK(!t->fire && !t->probe && set_state_calls == sc && live_timers == 1);
+  /* Fix round 2 (REVIEW-2 N2): the probe opens a pending fire only if no launch is watched and the view manager is still
+   * in board state; otherwise it drops it */
+  for (int how = 0; how < 2; how++) {
+    tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge);
+    tick_ms += 600; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->fire == TB_APP_LIST);
+    if (how == 0) vm_state(1); else t->launch_ms = tick_ms;   /* something else opened in the window */
+    sc = set_state_calls;
+    tick_ms += 250; run_timer(t->probe);
+    CHECK(!t->fire && set_state_calls == sc && !t->opened);
+    vm_state(0); t->launch_ms = 0;
+    if (t->probe) { tick_ms += 250; run_timer(t->probe); }
+    CHECK(!t->probe && live_timers == 1);
+  }
   lang_code = "zh-CN"; run_timer(t->timer);
   tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge && centred_at("\xe5\x86\x8d\xe8\xbd\xac\xe4\xb8\x80\xe4\xb8\x8b\xe6\x89\x93\xe5\xbc\x80", 60, TIO_LENS_HIGH));
   s3_render(dir, "s3t-edge-open-zh");
