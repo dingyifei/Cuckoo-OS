@@ -189,7 +189,6 @@ tio_lv_free = 0x104dd2a9;
 stock_app_open = 0x107c25ed;
 stock_brightness_set = 0x10620c27;
 stock_brightness_get = 0x10620e21;
-stock_auto_brightness = 0x1072537d;
 stock_pref_force_sync = 0x196da0d0;
 stock_recorder_state = 0x105f1829;
 stock_units_get = 0x105acac1;

@@ -40,6 +40,11 @@
 #ifndef TB_BRIGHT_AUTO_HINT
 #define TB_BRIGHT_AUTO_HINT 0
 #endif
+/* TMG23: link.ld no longer carries stock_auto_brightness (the default never calls it, and a release tree carries only the
+ * stock addresses it uses, each with its rebase row). Turning the hint on needs that row back first. */
+#if TB_BRIGHT_AUTO_HINT && !defined(TB_HOST_TEST)
+#error "TB_BRIGHT_AUTO_HINT 1 needs link.ld stock_auto_brightness, which TMG23 does not carry"
+#endif
 
 /* R1 (OQ20): one encoding of the selection mode. 1 (default): header and page both read 1 column, 2 row, 3 item; 0 is
  * "the default" (in the header: column). 0: stage 2's two encodings (header 0 column, 1 row, 2 item, 3 column). */

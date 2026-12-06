@@ -596,12 +596,6 @@
         "what": "read the backlight level, no arguments: opens the display device and reads the level (1..17 inferred: the voice code clamps it)"
       },
       {
-        "symbol": "stock_auto_brightness",
-        "address": "0x1072537d",
-        "bytes": "90b5012485b002af",
-        "what": "DisplayMonitor auto-brightness getter, no arguments: reads preference key 0x20 into a local that starts at 1, logs a warning and keeps 1 when the read fails, returns the value != 0; only the board's TB_BRIGHT_AUTO_HINT build calls it"
-      },
-      {
         "symbol": "stock_pref_force_sync",
         "address": "0x196da0d0",
         "kind": "data",
