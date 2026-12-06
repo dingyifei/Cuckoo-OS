@@ -100,6 +100,9 @@ CLOCK_SCALE = 6
 CLOCK_DIGITS_PATH = os.path.join(ROOT, 'assets', 'fonts', 'clock-digits.txt')
 CLOCK_DIGITS_SHA256 = '3c68081ee760e5129d42566a43db7ba886d57ecce99a5eb6a1a807cc78da87b4'
 CLOCK_PLAIN_ZERO = True   # OQ25 default: the plain zero for clock digits only (False: the font's marked zero, stage 2)
+# Since the merge of stages 3a and 3b this one switch covers every pixel clock table in PLAIN_ZERO_SCALES: False gives the
+# marked zero to clk24, clk48 and clk96 too, which had the plain zero unconditionally in stage 3b alone (3a's switch only
+# reached clk72). The segment and dot-matrix tables keep their drawn plain zero either way.
 ICON48_SCALE = 4
 CLOCK_SCALES = (2, 4, 8)                 # board stage 3b: the pixel clock's S, M and XL tables (clk72 is L)
 PLAIN_ZERO_SCALES = (2, 4, 6, 8)         # the pixel clock tables that take the plain zero when CLOCK_PLAIN_ZERO is on
