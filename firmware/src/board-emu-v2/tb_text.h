@@ -159,6 +159,17 @@ static inline size_t tb_count_text(char *out, size_t cap, const char *label, uin
   return tb_put_uint(out, k, cap, n);
 }
 
+/* Stage 3a: "Brightness 6/17" (a label, a space, the level, "/", the top), or "6/17" for an empty label. */
+static inline size_t tb_level_text(char *out, size_t cap, const char *label, unsigned level, unsigned top)
+{
+  size_t k = 0;
+  if (cap) out[0] = 0;
+  if (label && *label) { k = tb_put(out, k, cap, label); k = tb_put(out, k, cap, " "); }
+  k = tb_put_uint(out, k, cap, level);
+  k = tb_put(out, k, cap, "/");
+  return tb_put_uint(out, k, cap, top);
+}
+
 /* ---- events (section 6, "Event rules", following stock's schedule card) ---- */
 typedef struct { uint32_t start, end; int32_t offset; uint8_t tomorrow; } TBEventTime;
 /* Local time: the UTC u32 zero-extended plus the event's own signed offset, as 64 bits. */

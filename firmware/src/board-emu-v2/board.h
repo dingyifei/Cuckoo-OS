@@ -1,7 +1,8 @@
 #ifndef TIO_BOARD_EMU_H
 #define TIO_BOARD_EMU_H
-/* EMU-ONLY (emulator only, never a release, never a device): the board system, stages 1 and 2 (private notes,
- * dirty/emu/dashboard-redesign-1/BUILD-STAGE1.md revision 3 and BUILD-STAGE2.md; the design is DESIGN.md beside them).
+/* EMU-ONLY (emulator only, never a release, never a device): the board system, stages 1, 2 and 3a (private notes,
+ * dirty/emu/dashboard-redesign-1/BUILD-STAGE1.md revision 3, BUILD-STAGE2.md and BUILD-STAGE3.md Part A; the design is
+ * DESIGN.md beside them). Stage 3a's switches are in tb_switches.h.
  * Stage 2 adds the click and the 1 s hold, selection on side pages (tb_select.h), opening apps from a tile, the
  * back-to-board step for TurboIO pages and a six-page compiled-in strip. It keeps BOARD2's five
  * stock 1.0.6.11 patch sites, its tail behind the stock BoardView, its cover step and its readers of the stock dashboard
@@ -15,6 +16,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include "tb_switches.h"
 #include "tb_layout.h"
 #include "tb_text.h"
 #include "tb_strip.h"
@@ -111,8 +113,8 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 
 /* The module's tail behind the stock BoardView (the module has no RAM of its own: link.ld refuses .data and .bss). As in
  * v1: port_allocate_board pre-fills it, m8_hook_board_ctor checks the fill after the stock constructor and arms it; every
- * access goes through tb_tail, which is NULL unless armed. The canary comes first. 88 bytes (stage 1's 64 and stage 2's
- * 24); the allocation is 0x318. */
+ * access goes through tb_tail, which is NULL unless armed. The canary comes first. 96 bytes (stage 1's 64, stage 2's 24 and
+ * stage 3a's 8); the allocation is 0x320. */
 typedef struct TBData TBData;
 typedef struct {
   uint32_t canary;              /* TB_TAIL_MAGIC ^ the board's address once armed; anything else means unarmed */
@@ -134,28 +136,43 @@ typedef struct {
   uint8_t dyn;                  /* index of root's first child that a data update changes in place; TB_DYN_PARTIAL: never */
   uint8_t screen;               /* the screen state the last tick saw: 1 on, 0 off */
   uint8_t fallback_clock;       /* 1 while Main shows the stock 48 px clock (the 6x font could not be made, or TB_PIXEL_CLOCK 0) */
-  uint8_t font_used;            /* 1 while the clock label is set to font */
+  uint8_t font_used;            /* bit 0 (TB_FONT_IN_USE): a label of this root is set to font (the clock label t->clock,
+                                   or the edge stop's 48 px icon t->batt_icon); bit 1 (TB_FONT_ICONS): font is the 4x icon
+                                   font (tft_icon48_font_new), else the 6x clock font */
   /* stage 2 (BUILD-STAGE2.md section 3) */
   uint8_t sel_level;            /* TB_LV_PAGE, TB_LV_GROUP, TB_LV_ITEM */
   uint8_t sel_group;            /* the selected group on this page */
   uint8_t sel_item;             /* the item inside it */
   uint8_t from_board;           /* TB_FROM_BOARD_OPEN: a TurboIO page opened from the board has not closed yet;
                                    TB_FROM_BOARD_REFUSED: a refused open left board state, "Did not open" waits for the show */
-  uint32_t spare0;              /* zero: there is no highlight timer (owner 2026-12-05, OQ1 closed) */
+  uint32_t edge_ms;             /* stage 3a: stream_tick() when the edge stop appeared (was spare0) */
   uint32_t msg_ms;              /* start of the "Did not open" message; 0 = none */
   uint32_t launch_ms;           /* start of a stock launch being watched; 0 = none */
   void *probe;                  /* the 250 ms timer, alive only while a launch is watched or the message shows */
   uint32_t hold_ms;             /* stream_tick() of the last 1 s hold (the spec's spare word; for the release trace) */
+  /* stage 3a (BUILD-STAGE3.md section A3) */
+  uint32_t edge_key_ms;         /* stream_tick() of the last key at the edge stop (for the 3 s return) */
+  uint8_t edge;                 /* TB_EDGE_OFF, TB_EDGE_LEFT, TB_EDGE_RIGHT: the edge stop shown on page (that side's last) */
+  uint8_t edge_level;           /* the brightness level last drawn, 0 = not read. Off an edge stop: the level a quick-action
+                                   tile set, shown in the name row in place of the tile's name until the selection moves */
+  uint8_t opened;               /* 1 while a launch the board made is the reason an app is on top (section A7, R3) */
+  uint8_t spare;                /* zero */
 } TBTail;
+enum { TB_FONT_IN_USE = 1, TB_FONT_ICONS = 2 };
+/* The root's font of one kind (icons: the 4x icon table, else the 6x clock), made when the root has none; a font of the
+ * other kind left over from a deleted root is freed first. NULL when it cannot be made. */
+const void *tb_font_of(TBTail *t,bool icons);
 #define TB_TAIL_OFFSET ((TB_STOCK_BOARD_BYTES+_Alignof(TBTail)-1u)&~(_Alignof(TBTail)-1u))
 #define TB_TAIL_END (TB_TAIL_OFFSET+sizeof(TBTail))
-#define TB_TAIL_BYTES 88u
-#define TB_ALLOC_BYTES 0x318u            /* build-inputs.json edit '792-byte board allocation' (0x300 in stage 1, 0x2e8 with BOARD2) */
+#define TB_TAIL_BYTES 96u
+#define TB_ALLOC_BYTES 0x320u            /* build-inputs.json edit '800-byte board allocation' (0x318 in stage 2, 0x300 in stage 1, 0x2e8 with BOARD2) */
 #if UINTPTR_MAX==0xffffffffu
 _Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==TB_TAIL_BYTES&&TB_TAIL_END==TB_ALLOC_BYTES,
-               "32-bit target: 88-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x318");
-_Static_assert(offsetof(TBTail,sel_level)==64u&&offsetof(TBTail,spare0)==68u&&offsetof(TBTail,probe)==80u&&
+               "32-bit target: 96-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x320");
+_Static_assert(offsetof(TBTail,sel_level)==64u&&offsetof(TBTail,edge_ms)==68u&&offsetof(TBTail,probe)==80u&&
                offsetof(TBTail,hold_ms)==84u,"32-bit target: stage 2 fields after stage 1's 64 bytes");
+_Static_assert(offsetof(TBTail,edge_key_ms)==88u&&offsetof(TBTail,edge)==92u&&offsetof(TBTail,edge_level)==93u&&
+               offsetof(TBTail,opened)==94u&&offsetof(TBTail,spare)==95u,"32-bit target: stage 3a fields (section A3)");
 #endif
 /* tail dyn of a partial view: a build that could not make every object (a failed label, the stock 24 px font missing) leaves
  * root's children out of the walk order, so the page is never updated in place by index; it is rebuilt instead. */
@@ -228,6 +245,9 @@ void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s);
 void *tb_box(TBCur *c,int x,int y,int w,int h,uint32_t color,bool shown);
 void *tb_text_fit(TBCur *c,int x,int y,int w,uint32_t color,const char *s);   /* truncated to w by columns, then tb_label */
 void tb_place_label(void *o,int x,int y,int w);
+/* Stage 3a: a label h px high in font f (NULL: the 24 px pixel table), and a box with rounded corners. */
+void *tb_label_in(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *s,void *f);
+void *tb_bar(TBCur *c,int x,int y,int w,int h,int radius,uint32_t color);
 /* What a page draws from, prepared by board.c. */
 typedef struct {
   unsigned lang;                /* TLG_EN or TLG_ZH */
@@ -240,11 +260,17 @@ typedef struct {
   TBSel sel;
   uint8_t mode;                 /* the page's selection mode (TB_SEL_COLUMN, TB_SEL_ROW, TB_SEL_ITEM) */
   bool msg;
+  /* stage 3a: the edge stop shown (TB_EDGE_OFF: none), the brightness level to draw (0: none), an OTA running, auto on */
+  uint8_t edge;
+  uint8_t bright;
+  bool ota, autob;
 } TBCtx;
 const char *tb_str(unsigned key,unsigned lang);    /* tio_text with the board's language */
 void tb_gmtime(int64_t t,TBTm *out);               /* stock gmtime_r on the full 64-bit value */
 /* tb_blocks.c */
-void tb_pager(TBCur *c,const uint8_t *strip,int page,int y);
+void tb_pager(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge);
+void tb_edge_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x);   /* stage 3a: the edge stop */
+const char *tb_target_name(unsigned app,unsigned lang);                      /* a tile's or a beyond action's name */
 unsigned tb_page_frame(const TBPage *pg);
 void tb_status_side(TBTail *t,TBCur *c,const TBPage *pg,const TBCtx *x);
 void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,const TBCtx *x);

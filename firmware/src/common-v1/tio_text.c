@@ -113,6 +113,15 @@ static const char *const en[TT_COUNT]={
  [TT_BOARD_APP_MAPS]="Maps",
  [TT_BOARD_APP_MYAPPS]="My apps",
  [TT_BOARD_NOT_OPEN]="Did not open",
+ [TT_BOARD_EDGE_DIM]="Keep turning to dim",
+ [TT_BOARD_EDGE_BRIGHTEN]="Keep turning to brighten",
+ [TT_BOARD_EDGE_OPEN]="Turn again to open",
+ [TT_BOARD_EDGE_CLICK]="Click to start",
+ [TT_BOARD_BRIGHTNESS]="Brightness",
+ [TT_BOARD_DIMMER]="Dimmer",
+ [TT_BOARD_BRIGHTER]="Brighter",
+ [TT_BOARD_AUTO]="Auto",
+ [TT_BOARD_AUTO_HOLDS]="Holds until the light changes",
 };
 static const char *const zh[TT_COUNT]={
  [TT_TILE_DISPLAY]="Turbo Display",
@@ -228,5 +237,14 @@ static const char *const zh[TT_COUNT]={
  [TT_BOARD_APP_MAPS]="地图",
  [TT_BOARD_APP_MYAPPS]="我的应用",
  [TT_BOARD_NOT_OPEN]="未能打开",
+ [TT_BOARD_EDGE_DIM]="继续转动调暗",
+ [TT_BOARD_EDGE_BRIGHTEN]="继续转动调亮",
+ [TT_BOARD_EDGE_OPEN]="再转一下打开",
+ [TT_BOARD_EDGE_CLICK]="单击开始",
+ [TT_BOARD_BRIGHTNESS]="亮度",
+ [TT_BOARD_DIMMER]="调暗",
+ [TT_BOARD_BRIGHTER]="调亮",
+ [TT_BOARD_AUTO]="自动",
+ [TT_BOARD_AUTO_HOLDS]="光线变化后恢复自动",
 };
 const char *tio_text(unsigned key,unsigned lang){return key<TT_COUNT?(lang==1?zh[key]:en[key]):"";}

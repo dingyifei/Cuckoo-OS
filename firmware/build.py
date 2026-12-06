@@ -137,6 +137,14 @@ def check_emu_overlay(spec, stock_ap, emu):
     for row in overlay['linkld']:
         address = int(row['address'], 16)
         assert linked.get(row['symbol']) == address, 'pin mismatch: emuOverlay %s is not %s in link.ld' % (row['symbol'], row['address'])
+        if row.get('kind') == 'data':
+            # A RAM data symbol (board stage 3a): no stock bytes at the address; each listed literal pool word in the AP
+            # must hold it (the precedent is the rebase table's lit check of tio_focus_manager).
+            assert 0x18000000 <= address < 0x1b600000, 'emuOverlay %s: not a RAM address' % row['symbol']
+            lits = [int(v, 16) for v in row['literals']]
+            assert lits and all(0 <= v - FLASH and stock_ap[v-FLASH:v-FLASH+4] == address.to_bytes(4, 'little') for v in lits), \
+                'pin mismatch: emuOverlay %s literal pool words' % row['symbol']
+            continue
         want, at = bytes.fromhex(row['bytes']), (address & ~1) - FLASH
         assert len(want) >= 4 and 0 <= at and stock_ap[at:at+len(want)] == want, 'pin mismatch: emuOverlay %s stock bytes' % row['symbol']
     edits = {e['role']: e for e in spec['edits']}

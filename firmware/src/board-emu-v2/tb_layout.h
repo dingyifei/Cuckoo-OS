@@ -243,4 +243,44 @@ static inline TBRect tb_row_bar(TBRect cell)
   TBRect r = {TB_ROW_BAR_X, (int16_t)(cell.y + (cell.h - TB_CARET_W) / 2), TB_CARET_H, TB_CARET_W};
   return r;
 }
+/* ---- stage 3a (BUILD-STAGE3.md A5) ---- */
+/* Pager arrow heads: the chev-left / chev-right mark (3x5 doubled, 6x10). Left: its box at (x of the first mark - 14,
+ * pager y - 3); right: at (x of the last mark + 10, pager y - 3). */
+#define TB_CHEV_W 6
+#define TB_CHEV_H 10
+#define TB_CHEV_LEFT_DX 14
+#define TB_CHEV_RIGHT_DX 10
+#define TB_CHEV_DY 3
+static inline int tb_chev_left_x(int nl, int nr) { int w; return tb_pager_x(nl, nr, -nl, &w) - TB_CHEV_LEFT_DX; }
+/* The spec's "+ 10" is from a 4 px dot's x; when the last mark is Main's 12 px bar (no page on the right) the head goes the
+ * same 6 px past the bar's end instead of into it. */
+static inline int tb_chev_right_x(int nl, int nr) { int w, x = tb_pager_x(nl, nr, nr, &w); return x + w - TB_PAGER_DOT + TB_CHEV_RIGHT_DX; }
+/* The edge stops. Every stop: no status row, the pager at y 30, a hint centred in x 40..500 with its text box top at y 60,
+ * and the large arrow head (edge-left / edge-right doubled, 16x32) at (20, 108) on the left, (504, 108) on the right. */
+#define TB_EDGE_HINT_Y 60
+#define TB_EDGE_ARROW_W 16
+#define TB_EDGE_ARROW_H 32
+#define TB_EDGE_ARROW_Y 108
+#define TB_EDGE_ARROW_LX 20
+#define TB_EDGE_ARROW_RX 504
+#define TB_ICON48 48                     /* the 4x icon table: a 12x12 icon four times */
+/* Brightness: the sun at (150, 108); "Brightness" at (212, 104); the level 12 px after it; the 178x4 bar at (212, 144),
+ * radius 2; the auto hint (optional) 12 px after the level and one line centred at y 164. */
+#define TB_EDGE_SUN_X 150
+#define TB_EDGE_SUN_Y 108
+#define TB_EDGE_LABEL_X 212
+#define TB_EDGE_LABEL_Y 104
+#define TB_EDGE_GAP 12
+#define TB_EDGE_BAR_Y 144
+#define TB_EDGE_BAR_H 4
+#define TB_EDGE_BAR_R 2
+#define TB_EDGE_AUTO_Y 164
+/* Open: the icon at (246, 100), the name centred at y 160. Click only: the icon at (246, 96), the name at y 152. */
+#define TB_EDGE_ICON_X 246
+#define TB_EDGE_OPEN_ICON_Y 100
+#define TB_EDGE_OPEN_NAME_Y 160
+#define TB_EDGE_CLICK_ICON_Y 96
+#define TB_EDGE_CLICK_NAME_Y 152
+/* The x that centres a text w px wide in the core (x 40..500). */
+static inline int tb_core_centre_x(int w) { return TB_CORE_X0 + (TB_CORE_W - w) / 2; }
 #endif

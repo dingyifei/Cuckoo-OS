@@ -148,8 +148,7 @@ static void *clock_label(TBTail *t,TBCur *c,int64_t now){
   tb_clock_text(s,now);
   t->fallback_clock=0;
 #if TB_PIXEL_CLOCK
-  if(!t->font)t->font=tft_clock_font_new();   /* freed with this root (board.c font_release) */
-  if(!t->font)t->fallback_clock=1;
+  if(!tb_font_of(t,false))t->fallback_clock=1;   /* freed with this root (board.c font_release) */
 #else
   t->fallback_clock=1;
 #endif
@@ -171,7 +170,7 @@ static void *clock_label(TBTail *t,TBCur *c,int64_t now){
   c->k++;
   dc_remove_style(o);
   menu_text_font(o,f,0);
-  if(f==t->font)t->font_used=1;
+  if(f==t->font)t->font_used|=TB_FONT_IN_USE;
   native_text_color(o,color,0);
   dc_text_mode(o,4);
   native_label_text(o,s);

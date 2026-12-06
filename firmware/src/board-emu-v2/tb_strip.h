@@ -18,14 +18,22 @@
  * clock sizes S, M, L, XL from 0; clock positions from 0 in the order of section 14's placement table; titles and app ids
  * index the board's own tables (TB_TITLE_*, TB_APP_*; 0 = none). Stages 1 and 2 set no beyond action (no arrow heads).
  *
+ * Stage 3a (BUILD-STAGE3.md A4): the beyond kinds (header bytes 8 to 11, and 17 to 18 for the second layer) are 0 none,
+ * 1 the stock app list, 2 an app (arg: its app id), 3 brightness down, 4 brightness up; every arg but kind 2's is 0. An
+ * unknown kind, a nonzero arg on another kind, or a kind 2 app that cannot be opened makes tb_strip_check refuse the record.
+ * A quick-action block (TB_BLK_ACTION) has arg 1 (brightness down) or 2 (up); any other arg is refused.
+ *
  * Stage 2 (BUILD-STAGE2.md section 5): a page record's status byte holds the right label in bits 0 to 1 (0 none, 1 time,
  * 2 battery) and the page's selection mode in bits 2 to 3 (0 the board's default, 1 column, 2 row, 3 item); bits 4 to 7
- * must be zero. The header's flags give the default: bits 0 to 1 the board's mode (0 column, 1 row, 2 item; 3 is read
- * as column, a choice made here), bit 2 the two exceptions (a 4x2 page goes by row, a 2x2 page by item). */
+ * must be zero. The header's flags give the default: bits 0 to 1 the board's mode, bit 2 the two exceptions (a 4x2 page goes
+ * by row, a 2x2 page by item). Stage 3a, R1 (TB_MODE_ONE_ENCODING, default 1): the header's bits use the page's encoding,
+ * 1 column, 2 row, 3 item, and 0 is the default, column. With the switch at 0 the header keeps stage 2's reading (0 column,
+ * 1 row, 2 item, 3 column). The built-in records have header bits 0 and page bits 0, so they read the same either way. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include "tb_layout.h"
+#include "tb_switches.h"
 
 #define TB_REC_HEADER 24u
 #define TB_REC_MAIN 20u
@@ -62,29 +70,56 @@ enum { TB_STATUS_NONE, TB_STATUS_TIME, TB_STATUS_BATTERY };
 #define TB_FLAG_MODE_MASK 3u                             /* header flags: the board's selection mode */
 #define TB_FLAG_EXCEPTIONS 4u                            /* header flags: 4x2 by row, 2x2 by item */
 enum { TB_TITLE_NONE, TB_TITLE_TOOLS, TB_TITLE_TODAY, TB_TITLE_QUICK, TB_TITLE_APPS, TB_TITLES };
-/* App ids. TB_APP_LIST is the stock app list; TB_APP_MYAPPS is TurboIO's own app shelf (not on a page of this strip). */
+/* App ids. TB_APP_LIST is the stock app list; TB_APP_MYAPPS is TurboIO's own app shelf. The two test ids exist only in the
+ * test strip build (TB_TEST_STRIP): Missing opens a package name no stock table holds, Late opens Prompter 2 s after the
+ * click. There is no Display id: the display test cannot be opened and closed cleanly from the board (MODULE-REPORT,
+ * stage 3a deviations), so its cell on Right 3 is empty. TB_ACT_DIMMER and TB_ACT_BRIGHTER are not app ids: they are what
+ * tb_block_app returns for a quick-action block (arg 1 and 2), so the selection, the drawing and the name tables treat a
+ * quick action as one more target; a shortcut's arg must stay below TB_APPS. */
 enum { TB_APP_NONE, TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,
-       TB_APP_MUSIC, TB_APP_CAMERA, TB_APP_TODO, TB_APP_MEMORY, TB_APP_MAPS, TB_APP_MYAPPS, TB_APP_LIST, TB_APPS };
+       TB_APP_MUSIC, TB_APP_CAMERA, TB_APP_TODO, TB_APP_MEMORY, TB_APP_MAPS, TB_APP_MYAPPS, TB_APP_LIST,
+#if TB_TEST_STRIP
+       TB_APP_TEST_MISSING, TB_APP_TEST_LATE,
+#endif
+       TB_APPS };
+enum { TB_ACT_DIMMER = TB_APPS, TB_ACT_BRIGHTER, TB_TARGETS };
+/* Beyond kinds (stage 3a, A4). */
+enum { TB_BEYOND_NONE, TB_BEYOND_LIST, TB_BEYOND_APP, TB_BEYOND_DOWN, TB_BEYOND_UP, TB_BEYOND_KINDS };
+enum { TB_ACTION_DOWN = 1, TB_ACTION_UP = 2 };
 
-/* The compiled-in strip (stage 2, section 5), a test strip of six pages: Left 2 = 2x2 four wide tiles ("Quick"), Left 1 =
- * 2x4 tools, Main = automatic (date, battery, next event, top to-do; pixel clock, L, bottom band, 24-hour), Right 1 = 1x2
- * to-do list and schedule list, Right 2 = 4x2 eight row tiles (full frame), Right 3 = 4x4 twelve icon tiles ("Apps").
- * Every page uses the default selection mode (status bits 2 to 3 zero); flags 0x0c give column, with the two exceptions,
- * so Left 2 goes by item, Left 1 and Right 3 by column and Right 2 by row. 202 bytes. */
+/* The compiled-in strip (stage 2, section 5; stage 3a, A4), a test strip of six pages: Left 2 = 2x2 four wide tiles
+ * ("Quick"), Left 1 = 2x4 tools, Main = automatic (date, battery, next event, top to-do; pixel clock, L, bottom band,
+ * 24-hour), Right 1 = 1x2 to-do list and schedule list, Right 2 = 4x2 eight row tiles (full frame), Right 3 = 4x4 "Apps":
+ * twelve app tiles, My apps, an empty cell (Display, see the app ids) and the Dimmer and Brighter quick actions. Beyond:
+ * brightness down at the left end, up at the right end (owner's decision B1). Every page uses the default selection mode
+ * (status bits 2 to 3 zero); flags 0x0c give column, with the two exceptions, so Left 2 goes by item, Left 1 and Right 3
+ * by column and Right 2 by row. 214 bytes.
+ *
+ * The test strip (TB_TEST_STRIP 1, A4) differs in three ways: beyond left = (2, Recorder), a click-only stop; beyond
+ * right = (1, 0), an open stop for the app list; Left 2 holds Recorder, Captions, Missing and Late. 214 bytes. */
 #define TB_S(app, cell) TB_BLK_SHORTCUT, (cell), 0x11, (app)
+#define TB_A(arg, cell) TB_BLK_ACTION, (cell), 0x11, (arg)
 static inline const uint8_t *tb_strip_default(size_t *len)
 {
   static const uint8_t rec[] = {
     'T', 'B', 'C', '1', TB_REC_VERSION, 0x0c, 2, 3,         /* flags: column selection, the two exceptions on, route rule on */
-    0, 0, 0, 0,                                             /* beyond left, right: none in stages 1 and 2 */
+#if TB_TEST_STRIP
+    TB_BEYOND_APP, TB_APP_RECORDER, TB_BEYOND_LIST, 0,      /* beyond left: Recorder (click only); right: the app list */
+#else
+    TB_BEYOND_DOWN, 0, TB_BEYOND_UP, 0,                     /* beyond left: brightness down; right: brightness up */
+#endif
     0, 0, 50, 30,                                           /* select_ms reserved (0); settle 500 ms, edge idle 3 s */
-    0, 1, 0, 0,                                             /* no second layer; its beyond: the app list; spare */
+    0, TB_BEYOND_LIST, 0, 0,                                /* no second layer; its beyond: the app list; spare */
     0, 0, 0, 0,                                             /* generation 0: the built-in default */
     0, TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT | TB_ITEM_TODO, 0, 15,   /* automatic Main, items, countdown 15 min */
     TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0,            /* clock: pixel, L, bottom band, 24-hour, date in the status row */
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                     /* no slot blocks */
     TB_GRID_2X2, 4, TB_TITLE_QUICK, TB_STATUS_TIME,         /* Left 2 */
+#if TB_TEST_STRIP
+    TB_S(TB_APP_RECORDER, 0x00), TB_S(TB_APP_CAPTIONS, 0x01), TB_S(TB_APP_TEST_MISSING, 0x10), TB_S(TB_APP_TEST_LATE, 0x11),
+#else
     TB_S(TB_APP_RECORDER, 0x00), TB_S(TB_APP_CAPTIONS, 0x01), TB_S(TB_APP_TODO, 0x10), TB_S(TB_APP_MUSIC, 0x11),
+#endif
     TB_GRID_2X4, 8, TB_TITLE_TOOLS, TB_STATUS_TIME,         /* Left 1 */
     TB_S(TB_APP_RECORDER, 0x00), TB_S(TB_APP_CAPTIONS, 0x01), TB_S(TB_APP_ASSIST, 0x02), TB_S(TB_APP_PROMPTER, 0x03),
     TB_S(TB_APP_FOCUS, 0x10), TB_S(TB_APP_NAVIGATE, 0x11), TB_S(TB_APP_MUSIC, 0x12), TB_S(TB_APP_CAMERA, 0x13),
@@ -93,15 +128,21 @@ static inline const uint8_t *tb_strip_default(size_t *len)
     TB_GRID_4X2, 8, TB_TITLE_NONE, TB_STATUS_NONE,          /* Right 2: full frame, no status row */
     TB_S(TB_APP_RECORDER, 0x00), TB_S(TB_APP_CAPTIONS, 0x01), TB_S(TB_APP_ASSIST, 0x10), TB_S(TB_APP_PROMPTER, 0x11),
     TB_S(TB_APP_FOCUS, 0x20), TB_S(TB_APP_NAVIGATE, 0x21), TB_S(TB_APP_MUSIC, 0x30), TB_S(TB_APP_CAMERA, 0x31),
-    TB_GRID_4X4, 12, TB_TITLE_APPS, TB_STATUS_TIME,         /* Right 3: name row */
+    TB_GRID_4X4, 15, TB_TITLE_APPS, TB_STATUS_TIME,         /* Right 3: name row; row 3 col 1 (Display) left empty */
     TB_S(TB_APP_RECORDER, 0x00), TB_S(TB_APP_CAPTIONS, 0x01), TB_S(TB_APP_ASSIST, 0x02), TB_S(TB_APP_PROMPTER, 0x03),
     TB_S(TB_APP_FOCUS, 0x10), TB_S(TB_APP_NAVIGATE, 0x11), TB_S(TB_APP_MUSIC, 0x12), TB_S(TB_APP_CAMERA, 0x13),
     TB_S(TB_APP_TODO, 0x20), TB_S(TB_APP_MEMORY, 0x21), TB_S(TB_APP_MAPS, 0x22), TB_S(TB_APP_LIST, 0x23),
-    0x64, 0xdd,                                             /* CRC-16/CCITT-FALSE of the 200 bytes above */
+    TB_S(TB_APP_MYAPPS, 0x30), TB_A(TB_ACTION_DOWN, 0x32), TB_A(TB_ACTION_UP, 0x33),
+#if TB_TEST_STRIP
+    0x31, 0xcc,                                             /* CRC-16/CCITT-FALSE of the 212 bytes above (test strip) */
+#else
+    0x7d, 0xa2,                                             /* CRC-16/CCITT-FALSE of the 212 bytes above */
+#endif
   };
   *len = sizeof rec;
   return rec;
 }
+#undef TB_A
 #undef TB_S
 
 static inline uint16_t tb_crc16(const uint8_t *p, size_t n)
@@ -138,6 +179,7 @@ static inline size_t tb_page_check(const uint8_t *p, size_t n)
   for (unsigned i = 0; i < pg.n; i++) {
     TBBlock b = tb_block(&pg, i);
     if (b.type >= TB_BLK_KINDS || !b.rows || !b.cols || b.row + b.rows > g.rows || b.col + b.cols > g.cols) return 0;
+    if (b.type == TB_BLK_ACTION && b.arg != TB_ACTION_DOWN && b.arg != TB_ACTION_UP) return 0;   /* stage 3a */
     for (unsigned r = b.row; r < b.row + b.rows; r++)
       for (unsigned c = b.col; c < b.col + b.cols; c++) {
         uint32_t bit = 1u << (r * 4u + c);
@@ -147,13 +189,25 @@ static inline size_t tb_page_check(const uint8_t *p, size_t n)
   }
   return size;
 }
-/* The whole record: magic, version, page counts, every page, the exact length and the CRC. A bad record is refused whole. */
+/* A beyond action (kind, arg), stage 3a: a known kind; kind 2 names an app id the board can open (every id from 1 below
+ * TB_APPS has an open kind: tests/board_v2_select_test.c checks that against tb_open_kind); the other kinds carry arg 0. */
+static inline bool tb_beyond_ok(unsigned kind, unsigned arg)
+{
+  if (kind >= TB_BEYOND_KINDS) return false;
+  if (kind == TB_BEYOND_APP) return arg > TB_APP_NONE && arg < TB_APPS;
+  return arg == 0;
+}
+/* The whole record: magic, version, page counts, the beyond actions, every page, the exact length and the CRC. A bad record
+ * is refused whole. */
 static inline bool tb_strip_check(const uint8_t *p, size_t n)
 {
   if (!p || n < TB_REC_HEADER + TB_REC_MAIN + TB_REC_CRC || n > TB_REC_MAX) return false;
   if (p[0] != 'T' || p[1] != 'B' || p[2] != 'C' || p[3] != '1' || p[TB_REC_VER] != TB_REC_VERSION) return false;
   if (p[TB_REC_NLEFT] > TB_REC_SIDE_MAX || p[TB_REC_NRIGHT] > TB_REC_SIDE_MAX || p[TB_REC_NLAYER2] > TB_REC_LAYER2_MAX) return false;
   if (tb_crc16(p, n - TB_REC_CRC) != tb_rd16(p + n - TB_REC_CRC)) return false;
+  if (!tb_beyond_ok(p[TB_REC_BEYOND_L], p[TB_REC_BEYOND_L + 1]) || !tb_beyond_ok(p[TB_REC_BEYOND_R], p[TB_REC_BEYOND_R + 1]) ||
+      !tb_beyond_ok(p[TB_REC_BEYOND_L2], p[TB_REC_BEYOND_L2 + 1]))
+    return false;
   size_t at = TB_REC_HEADER + TB_REC_MAIN, end = n - TB_REC_CRC;
   unsigned pages = p[TB_REC_NLEFT] + p[TB_REC_NRIGHT] + p[TB_REC_NLAYER2] + (p[TB_REC_MAIN_MODE] ? 1u : 0u);
   if (p[TB_REC_MAIN_MODE] > 1) return false;

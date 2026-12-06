@@ -14,15 +14,23 @@
 #endif
 
 /* The pager (every page): one mark per page of the strip, the current one high, the others track, at y (30 under a status
- * row, 26 under a name row, 16 on a full-frame page). No arrow heads in stages 1 and 2. */
-void tb_pager(TBCur *c,const uint8_t *strip,int page,int y){
+ * row, 26 under a name row, 16 on a full-frame page). Stage 3a (A5): an arrow head (chev-left / chev-right, 6x10) at each
+ * side whose beyond action is not "none", at track; on an edge stop (edge: its side) that side's arrow head is high and no
+ * page mark is the current one. */
+void tb_pager(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge){
   int nl=strip[TB_REC_NLEFT],nr=strip[TB_REC_NRIGHT];
   if(nl>-TB_PAGE_MIN)nl=-TB_PAGE_MIN;
   if(nr>TB_PAGE_MAX)nr=TB_PAGE_MAX;
   for(int p=-nl;p<=nr;p++){
     int w,x=tb_pager_x(nl,nr,p,&w);
-    (void)tb_box(c,x,y,w,TB_PAGER_DOT,p==page?TIO_LENS_HIGH:TIO_LENS_TRACK,true);
+    (void)tb_box(c,x,y,w,TB_PAGER_DOT,p==page&&!edge?TIO_LENS_HIGH:TIO_LENS_TRACK,true);
   }
+  if(strip[TB_REC_BEYOND_L]!=TB_BEYOND_NONE)
+    (void)tb_label_in(c,tb_chev_left_x(nl,nr),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_LEFT?TIO_LENS_HIGH:TIO_LENS_TRACK,
+                      TB_MARK_CHEV_LEFT_U8,NULL);
+  if(strip[TB_REC_BEYOND_R]!=TB_BEYOND_NONE)
+    (void)tb_label_in(c,tb_chev_right_x(nl,nr),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_RIGHT?TIO_LENS_HIGH:TIO_LENS_TRACK,
+                      TB_MARK_CHEV_RIGHT_U8,NULL);
 }
 unsigned tb_page_frame(const TBPage *pg){
   TBGridDef g;
@@ -33,18 +41,34 @@ static unsigned title_key(unsigned title){
   return title==TB_TITLE_TOOLS?TT_BOARD_TOOLS:title==TB_TITLE_TODAY?TT_BOARD_TODAY:title==TB_TITLE_QUICK?TT_BOARD_QUICK:
          title==TB_TITLE_APPS?TT_BOARD_APPS:TT_COUNT;
 }
-/* A tile's name and icon, by app id. */
+/* A tile's name and icon, by target (an app id, or a quick action: stage 3a). My apps has the `recent` icon (stage 3a). The
+ * two test tiles (test strip only) have plain Latin names in both languages. */
 static unsigned app_name_key(unsigned app){
-  static const uint16_t key[TB_APPS]={TT_COUNT,TT_BOARD_APP_RECORDER,TT_BOARD_APP_CAPTIONS,TT_BOARD_APP_ASSIST,
+  static const uint16_t key[TB_TARGETS]={TT_COUNT,TT_BOARD_APP_RECORDER,TT_BOARD_APP_CAPTIONS,TT_BOARD_APP_ASSIST,
     TT_BOARD_APP_PROMPTER,TT_BOARD_APP_FOCUS,TT_BOARD_APP_NAVIGATE,TT_BOARD_APP_MUSIC,TT_BOARD_APP_CAMERA,TT_BOARD_TODO,
-    TT_BOARD_APP_MEMORY,TT_BOARD_APP_MAPS,TT_BOARD_APP_MYAPPS,TT_BOARD_APPS};
-  return app<TB_APPS?key[app]:TT_COUNT;
+    TT_BOARD_APP_MEMORY,TT_BOARD_APP_MAPS,TT_BOARD_APP_MYAPPS,TT_BOARD_APPS,
+#if TB_TEST_STRIP
+    TT_COUNT,TT_COUNT,
+#endif
+    TT_BOARD_DIMMER,TT_BOARD_BRIGHTER};
+  return app<TB_TARGETS?key[app]:TT_COUNT;
+}
+const char *tb_target_name(unsigned app,unsigned lang){
+#if TB_TEST_STRIP
+  if(app==TB_APP_TEST_MISSING)return "Missing";
+  if(app==TB_APP_TEST_LATE)return "Late";
+#endif
+  return tb_str(app_name_key(app),lang);
 }
 static const char *app_icon(unsigned app){
-  static const char *const icon[TB_APPS]={"",TB_ICON_MIC_U8,TB_ICON_CAPTIONS_U8,TB_ICON_ASSIST_U8,TB_ICON_PROMPTER_U8,
+  static const char *const icon[TB_TARGETS]={"",TB_ICON_MIC_U8,TB_ICON_CAPTIONS_U8,TB_ICON_ASSIST_U8,TB_ICON_PROMPTER_U8,
     TB_ICON_FOCUS_U8,TB_ICON_NAVIGATE_U8,TB_ICON_MUSIC_U8,TB_ICON_CAMERA_U8,TB_ICON_TODO_U8,TB_ICON_MEMORY_U8,TB_ICON_MAP_U8,
-    TB_ICON_APPS_U8,TB_ICON_APPS_U8};
-  return app<TB_APPS?icon[app]:"";
+    TB_ICON_RECENT_U8,TB_ICON_APPS_U8,
+#if TB_TEST_STRIP
+    TB_ICON_LINK_LOST_U8,TB_ICON_PROMPTER_U8,
+#endif
+    TB_ICON_SUN_U8,TB_ICON_SUN_U8};
+  return app<TB_TARGETS?icon[app]:"";
 }
 /* The block drawn as the selected item, or -1. */
 static int sel_block(const TBCtx *x){
@@ -61,9 +85,18 @@ void tb_status_side(TBTail *t,TBCur *c,const TBPage *pg,const TBCtx *x){
   if(x->msg)(void)tb_text_fit(c,TB_CORE_X0,y,TB_TITLE_W,TIO_LENS_HIGH,tb_str(TT_BOARD_NOT_OPEN,x->lang));
   else if(tb_page_frame(pg)==TB_FRAME_NAME&&item>=0&&(unsigned)item<pg->n){
     TBBlock b=tb_block(pg,(unsigned)item);
-    const char *name=tb_str(app_name_key(tb_block_app(&b)),x->lang);
+    unsigned app=tb_block_app(&b);
+    char lv[TB_TXT];
+    const char *name=tb_target_name(app,x->lang);
+    /* Stage 3a: after a quick-action click, "Brightness 6/17" in place of the tile's name until the selection moves. */
+    if(x->bright&&tb_open_kind(app)==TB_OPEN_ACTION){tb_level_text(lv,sizeof lv,tb_str(TT_BOARD_BRIGHTNESS,x->lang),x->bright,TB_BRIGHT_MAX);name=lv;}
     (void)tb_text_fit(c,TB_CORE_X0,y,TB_TITLE_W,level_color(tb_name_level(TB_ST_ITEM,name)),name);
-  }else if(pg->title!=TB_TITLE_NONE)(void)tb_text_fit(c,TB_CORE_X0,y,TB_TITLE_W,TIO_LENS_MID,tb_str(title_key(pg->title),x->lang));
+  }
+#if TB_NAME_ROW_EMPTY
+  /* Stage 3a, R2: on a name-row page, empty while a column (a group of two or more) is selected and no item. */
+  else if(tb_page_frame(pg)==TB_FRAME_NAME&&x->grp&&tb_sel_group_mark(&x->sel,x->grp)){}
+#endif
+  else if(pg->title!=TB_TITLE_NONE)(void)tb_text_fit(c,TB_CORE_X0,y,TB_TITLE_W,TIO_LENS_MID,tb_str(title_key(pg->title),x->lang));
   if(TB_STATUS_LABEL(pg->status)==TB_STATUS_TIME){
     tb_clock_text(hhmm,x->now);
     t->clock=tb_label(c,TB_CORE_X1-tb_text_px(hhmm),y,TB_TIME_W,TIO_LENS_MID,hhmm);
@@ -77,11 +110,11 @@ static unsigned tile_objects(const TBRect *r){return tb_tile_shape(*r).named?2u:
 static void tile(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x,unsigned st,bool msg){
   char label[TB_TXT];
   unsigned app=tb_block_app(b);
-  if(app==TB_APP_NONE||b->type!=TB_BLK_SHORTCUT)return;
+  if(app==TB_APP_NONE||!tb_is_tile(b->type))return;
   TBTileShape sh=tb_tile_shape(*r);
   (void)tb_label(c,sh.icon.x,sh.icon.y,TB_ICON_PX,level_color(tb_icon_level(st)),app_icon(app));
   if(!sh.named)return;
-  const char *name=msg?tb_str(TT_BOARD_NOT_OPEN,x->lang):tb_str(app_name_key(app),x->lang);
+  const char *name=msg?tb_str(TT_BOARD_NOT_OPEN,x->lang):tb_target_name(app,x->lang);
   uint32_t color=msg?TIO_LENS_HIGH:level_color(tb_name_level(st,name));
   int w=tb_fit(name,sh.name.w,label,sizeof label);
   (void)tb_label(c,sh.centred?sh.name.x+(sh.name.w-w)/2:sh.name.x,sh.name.y,sh.centred?w:sh.name.w,color,label);
@@ -123,10 +156,10 @@ static void sched_list(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x){
 }
 void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,const TBCtx *x){
   switch(b->type){
-    case TB_BLK_SHORTCUT: tile(c,b,r,x,TB_ST_REST,false); break;
+    case TB_BLK_SHORTCUT: case TB_BLK_ACTION: tile(c,b,r,x,TB_ST_REST,false); break;
     case TB_BLK_TODO_LIST: todo_list(c,r,d,x); break;
     case TB_BLK_SCHED_LIST: sched_list(c,r,d,x); break;
-    default: break;   /* clock, date, battery, next event, top to-do, weather, count, quick action: later stages */
+    default: break;   /* clock, date, battery, next event, top to-do, weather, count: later stages */
   }
 }
 /* The selection marks, drawn after every block (so a data update's walk over the blocks never reaches them): the caret
@@ -138,7 +171,7 @@ static void marks(TBCur *c,const TBPage *pg,const TBCtx *x){
   if(item>=0&&(unsigned)item<pg->n){
     TBBlock b=tb_block(pg,(unsigned)item);
     TBRect r;
-    if(b.type==TB_BLK_SHORTCUT&&tb_span(pg->grid,b.row,b.col,b.rows,b.cols,&r)){
+    if(tb_is_tile(b.type)&&tb_span(pg->grid,b.row,b.col,b.rows,b.cols,&r)){
       TBRect k=tb_tile_shape(r).caret;
       (void)tb_box(c,k.x,k.y,k.w,k.h,TIO_LENS_FULL,true);
     }
@@ -162,14 +195,67 @@ void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCt
     TBBlock b=tb_block(pg,i);
     TBRect r;
     if(!tb_span(pg->grid,b.row,b.col,b.rows,b.cols,&r))continue;
-    if(b.type==TB_BLK_SHORTCUT){
+    if(tb_is_tile(b.type)){
       if(update){if(tb_block_app(&b)!=TB_APP_NONE)c->k+=tile_objects(&r);continue;}
       tile(c,&b,&r,x,tb_block_state(&x->sel,x->grp,i),x->msg&&full&&(int)i==item);
       continue;
     }
-    /* Every other kind goes through tb_block_draw in both modes, so the build and the update walk the same objects (an
-     * action block, a later stage's, makes none in either). */
+    /* Every other kind goes through tb_block_draw in both modes, so the build and the update walk the same objects. */
     tb_block_draw(c,&b,&r,d,x);
   }
   if(!update)marks(c,pg,x);
+}
+
+/* ---- stage 3a: the edge stops (BUILD-STAGE3.md A5) ---- */
+/* The 48 px icon (the 4x table, its own font object, freed with the root): its label is t->batt_icon, so font_release can
+ * move it off the font before the font is freed. When the font cannot be made, the icon is left out. */
+static void icon48(TBTail *t,TBCur *c,int x,int y,uint32_t color,const char *icon){
+  const void *f=tb_font_of(t,true);
+  if(!f){c->ok=false;return;}
+  t->batt_icon=tb_label_in(c,x,y,TB_ICON48,TB_ICON48,color,icon,(void *)f);
+  if(t->batt_icon)t->font_used|=TB_FONT_IN_USE;
+}
+/* A text centred in the core at y (fit to the core's width). */
+static void centred(TBCur *c,int y,uint32_t color,const char *s){
+  char fit[TB_TXT+4];
+  int w=tb_fit(s,TB_CORE_W,fit,sizeof fit);
+  (void)tb_label(c,tb_core_centre_x(w),y,w,color,fit);
+}
+/* The edge stop of t->edge over the pager (drawn by the caller): no status row, no title, no time. */
+void tb_edge_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
+  unsigned side=x->edge,kind=strip[side==TB_EDGE_LEFT?TB_REC_BEYOND_L:TB_REC_BEYOND_R];
+  unsigned arg=strip[(side==TB_EDGE_LEFT?TB_REC_BEYOND_L:TB_REC_BEYOND_R)+1],stop=tb_stop_type(kind,arg);
+  int ax=side==TB_EDGE_LEFT?TB_EDGE_ARROW_LX:TB_EDGE_ARROW_RX;
+  const char *arrow=side==TB_EDGE_LEFT?TB_MARK_EDGE_LEFT_U8:TB_MARK_EDGE_RIGHT_U8;
+  if(stop==TB_STOP_BRIGHT){
+    char lv[8];
+    const char *label=tb_str(TT_BOARD_BRIGHTNESS,x->lang);
+    int level=x->bright?x->bright:TB_BRIGHT_MIN;
+    /* During an OTA the hint is not drawn (steps change nothing); the level and the bar still are. */
+    if(!x->ota)centred(c,TB_EDGE_HINT_Y,TIO_LENS_HIGH,tb_str(kind==TB_BEYOND_DOWN?TT_BOARD_EDGE_DIM:TT_BOARD_EDGE_BRIGHTEN,x->lang));
+    icon48(t,c,TB_EDGE_SUN_X,TB_EDGE_SUN_Y,TIO_LENS_HIGH,TB_ICON_SUN_U8);
+    int lw=tb_text_px(label),vx=TB_EDGE_LABEL_X+lw+TB_EDGE_GAP;
+    (void)tb_label(c,TB_EDGE_LABEL_X,TB_EDGE_LABEL_Y,lw,TIO_LENS_HIGH,label);
+    tb_level_text(lv,sizeof lv,"",(unsigned)level,TB_BRIGHT_MAX);
+    int vw=tb_text_px(lv);
+    (void)tb_label(c,vx,TB_EDGE_LABEL_Y,vw,TIO_LENS_FULL,lv);
+    (void)tb_bar(c,TB_EDGE_LABEL_X,TB_EDGE_BAR_Y,TB_BAR_W,TB_EDGE_BAR_H,TB_EDGE_BAR_R,TIO_LENS_TRACK);
+    (void)tb_bar(c,TB_EDGE_LABEL_X,TB_EDGE_BAR_Y,tb_bar_fill(level),TB_EDGE_BAR_H,TB_EDGE_BAR_R,TIO_LENS_FULL);
+    if(x->autob){   /* TB_BRIGHT_AUTO_HINT only (board.c sets autob) */
+      const char *a=tb_str(TT_BOARD_AUTO,x->lang);
+      (void)tb_label(c,vx+vw+TB_EDGE_GAP,TB_EDGE_LABEL_Y,tb_text_px(a),TIO_LENS_MID,a);
+      centred(c,TB_EDGE_AUTO_Y,TIO_LENS_MID,tb_str(TT_BOARD_AUTO_HOLDS,x->lang));
+    }
+    (void)tb_label_in(c,ax,TB_EDGE_ARROW_Y,TB_EDGE_ARROW_W,TB_EDGE_ARROW_H,TIO_LENS_HIGH,arrow,NULL);
+    return;
+  }
+  if(stop==TB_STOP_NONE)return;
+  unsigned app=tb_beyond_app(kind,arg);
+  bool click=stop==TB_STOP_CLICK;
+  const char *name=tb_target_name(app,x->lang);
+  centred(c,TB_EDGE_HINT_Y,TIO_LENS_HIGH,tb_str(click?TT_BOARD_EDGE_CLICK:TT_BOARD_EDGE_OPEN,x->lang));
+  icon48(t,c,TB_EDGE_ICON_X,click?TB_EDGE_CLICK_ICON_Y:TB_EDGE_OPEN_ICON_Y,TIO_LENS_HIGH,app_icon(app));
+  centred(c,click?TB_EDGE_CLICK_NAME_Y:TB_EDGE_OPEN_NAME_Y,level_color(tb_name_level(TB_ST_ITEM,name)),name);
+  /* Turning further does nothing at a click-only stop: its arrow head is mid. */
+  (void)tb_label_in(c,ax,TB_EDGE_ARROW_Y,TB_EDGE_ARROW_W,TB_EDGE_ARROW_H,click?TIO_LENS_MID:TIO_LENS_HIGH,arrow,NULL);
 }

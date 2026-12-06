@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include "tb_layout.h"
+#include "tb_switches.h"
 #include "tb_strip.h"
 #include "tb_text.h"
 
@@ -37,16 +38,24 @@ static inline unsigned tb_page_mode(uint8_t flags, const TBPage *pg)
     if (pg->grid == TB_GRID_2X2) return TB_SEL_ITEM;
   }
   m = flags & TB_FLAG_MODE_MASK;
-  return m == 1u ? TB_SEL_ROW : m == 2u ? TB_SEL_ITEM : TB_SEL_COLUMN;
+#if TB_MODE_ONE_ENCODING
+  return m ? m : TB_SEL_COLUMN;                    /* R1: 1 column, 2 row, 3 item, as a page's bits; 0 the default */
+#else
+  return m == 1u ? TB_SEL_ROW : m == 2u ? TB_SEL_ITEM : TB_SEL_COLUMN;   /* stage 2's header reading */
+#endif
 }
 
-/* The app a selectable block opens (TB_APP_NONE: not selectable). The to-do list block opens To-do. */
+/* The target a selectable block opens (TB_APP_NONE: not selectable). The to-do list block opens To-do; a quick-action block
+ * (stage 3a) is TB_ACT_DIMMER or TB_ACT_BRIGHTER. */
 static inline unsigned tb_block_app(const TBBlock *b)
 {
   if (b->type == TB_BLK_SHORTCUT) return b->arg > TB_APP_NONE && b->arg < TB_APPS ? b->arg : TB_APP_NONE;
   if (b->type == TB_BLK_TODO_LIST) return TB_APP_TODO;
+  if (b->type == TB_BLK_ACTION) return b->arg == TB_ACTION_DOWN ? TB_ACT_DIMMER : b->arg == TB_ACTION_UP ? TB_ACT_BRIGHTER : TB_APP_NONE;
   return TB_APP_NONE;
 }
+/* A tile: drawn with an icon (and a name where the cell has room) and marked with the caret. */
+static inline bool tb_is_tile(unsigned type) { return type == TB_BLK_SHORTCUT || type == TB_BLK_ACTION; }
 static inline bool tb_selectable(const TBBlock *b) { return tb_block_app(b) != TB_APP_NONE; }
 
 /* The groups of a page: block[] holds the selectable blocks' indices, group by group, item by item; group g is
@@ -195,7 +204,9 @@ static inline unsigned tb_name_level(unsigned st, const char *name)
 }
 
 /* ---- opening (section 7) ---- */
-enum { TB_OPEN_NONE, TB_OPEN_STOCK, TB_OPEN_TURBO, TB_OPEN_LIST };
+/* Stage 3a adds TB_OPEN_ACTION (a quick-action tile: one brightness step, nothing opens) and, in the test strip only,
+ * TB_OPEN_LATE (the probe starts at the click, the real open of Prompter 2 s later). */
+enum { TB_OPEN_NONE, TB_OPEN_STOCK, TB_OPEN_TURBO, TB_OPEN_LIST, TB_OPEN_ACTION, TB_OPEN_LATE };
 /* The stock list entries the board opens by name (the stock launcher table's package names; tests/
  * board_v2_launch_names_test.py checks each against the table in the pinned AP). The focus mode entry is not here: it
  * switches Do Not Disturb on and is not an app (OQ14). NULL for an app that is not a stock entry. */
@@ -209,6 +220,10 @@ static inline const char *tb_open_package(unsigned app)
     case TB_APP_MAPS: return "com.rayneo.liteos.navigation";
     case TB_APP_PROMPTER: return "com.rayneo.liteos.prompter";
     case TB_APP_MEMORY: return "com.rayneo.liteos.ai_memory";
+#if TB_TEST_STRIP
+    /* Test only (A4): a name in no stock table; stock's open-by-name is expected to refuse it silently (inferred). */
+    case TB_APP_TEST_MISSING: return "com.rayneo.liteos.tb_missing";
+#endif
     default: return NULL;
   }
 }
@@ -218,6 +233,10 @@ static inline unsigned tb_open_kind(unsigned app)
   switch (app) {
     case TB_APP_FOCUS: case TB_APP_NAVIGATE: case TB_APP_MUSIC: case TB_APP_CAMERA: case TB_APP_MYAPPS: return TB_OPEN_TURBO;
     case TB_APP_LIST: return TB_OPEN_LIST;
+    case TB_ACT_DIMMER: case TB_ACT_BRIGHTER: return TB_OPEN_ACTION;
+#if TB_TEST_STRIP
+    case TB_APP_TEST_LATE: return TB_OPEN_LATE;
+#endif
     default: return TB_OPEN_NONE;
   }
 }
@@ -246,4 +265,63 @@ static inline unsigned tb_probe_step(uint32_t elapsed, bool launcher_on_top, boo
   if (elapsed < TB_PROBE_GIVE_UP_MS) return TB_PROBE_WAIT;
   return board_state ? TB_PROBE_REFUSED : TB_PROBE_GONE;
 }
+#if TB_TEST_STRIP
+#define TB_LATE_MS 2000u                 /* the Late test tile: the real open of Prompter, this long after the click */
+#endif
+
+/* ---- stage 3a: edge stops and brightness (BUILD-STAGE3.md A5, A6) ---- */
+enum { TB_EDGE_OFF, TB_EDGE_LEFT, TB_EDGE_RIGHT };
+/* What an edge stop is, from its beyond action: a step (brightness), an open, or an open on a click only (Recorder and
+ * Live captions start work the moment they open, section 19.4). TB_STOP_NONE: kind "none", no edge stop. */
+enum { TB_STOP_NONE, TB_STOP_BRIGHT, TB_STOP_OPEN, TB_STOP_CLICK };
+static inline unsigned tb_beyond_app(unsigned kind, unsigned arg)
+{
+  return kind == TB_BEYOND_LIST ? TB_APP_LIST : kind == TB_BEYOND_APP && arg > TB_APP_NONE && arg < TB_APPS ? arg : TB_APP_NONE;
+}
+static inline bool tb_click_only(unsigned app) { return app == TB_APP_RECORDER || app == TB_APP_CAPTIONS; }
+static inline unsigned tb_stop_type(unsigned kind, unsigned arg)
+{
+  if (kind == TB_BEYOND_DOWN || kind == TB_BEYOND_UP) return TB_STOP_BRIGHT;
+  unsigned app = tb_beyond_app(kind, arg);
+  if (app == TB_APP_NONE) return TB_STOP_NONE;
+  return tb_click_only(app) ? TB_STOP_CLICK : TB_STOP_OPEN;
+}
+/* The record's edge bytes: settle in 10 ms units, idle in 100 ms units. */
+static inline uint32_t tb_edge_settle_ms(const uint8_t *strip) { return strip ? 10u * strip[TB_REC_EDGE] : 0u; }
+static inline uint32_t tb_edge_idle_ms(const uint8_t *strip) { return strip ? 100u * strip[TB_REC_EDGE + 1] : 0u; }
+/* One key at an edge stop (the table of A6). outward: the wheel key that led to the stop (0x13 at the right end, 0x14 at
+ * the left); since: ms since the stop appeared; settle: the record's settle lock. */
+enum { TB_EG_STOCK,   /* not ours: stock handles it (3, 5, 8 s holds, release, double press, the rest) */
+       TB_EG_DROP,    /* consumed, nothing happens (the 3 s count restarts) */
+       TB_EG_STEP,    /* one brightness level in the stop's direction */
+       TB_EG_FIRE,    /* leave the stop, then open its app */
+       TB_EG_LEAVE }; /* back to the page, nothing selected */
+static inline unsigned tb_edge_key(unsigned stop, unsigned key, unsigned outward, uint32_t since, uint32_t settle)
+{
+  bool step = key == TB_KEY_NEXT || key == TB_KEY_PREV;
+  if (step && key != outward) return TB_EG_LEAVE;
+  if (step) {
+    if (stop == TB_STOP_CLICK || since < settle) return TB_EG_DROP;
+    return stop == TB_STOP_BRIGHT ? TB_EG_STEP : TB_EG_FIRE;
+  }
+  if (key == TB_KEY_CLICK) return stop == TB_STOP_BRIGHT ? TB_EG_LEAVE : TB_EG_FIRE;   /* a click is deliberate: no lock */
+  if (key == TB_KEY_HOLD) return TB_EG_LEAVE;
+  return TB_EG_STOCK;
+}
+/* The brightness rules (A6): the stock level is 1..17; a value read outside it is clamped; a step never passes 0 (the
+ * stock setter accepts it) and makes no call when the level would not change; nothing during an OTA. Returns the level
+ * to set, or 0 for "no call". */
+#define TB_BRIGHT_MIN 1
+#define TB_BRIGHT_MAX 17
+#define TB_BRIGHT_TRIGGER 2              /* stock's "other" trigger; it only labels an analytics record */
+static inline int tb_bright_clamp(int v) { return v < TB_BRIGHT_MIN ? TB_BRIGHT_MIN : v > TB_BRIGHT_MAX ? TB_BRIGHT_MAX : v; }
+static inline int tb_bright_next(bool ota, int got, int dir)
+{
+  if (ota) return 0;
+  int level = tb_bright_clamp(got), next = tb_bright_clamp(level + dir);
+  return next == level ? 0 : next;
+}
+/* The fill of the 178 px bar for a level: round(178 x level / 17). */
+#define TB_BAR_W 178
+static inline int tb_bar_fill(int level) { return (TB_BAR_W * tb_bright_clamp(level) * 2 + TB_BRIGHT_MAX) / (2 * TB_BRIGHT_MAX); }
 #endif

@@ -175,7 +175,10 @@ def emu_overlay(spec, table, base):
     for row in overlay.get('linkld', []):
         if row['symbol'] in names or row['symbol'] in symbols:
             out.append('emuOverlay symbol %s is a table symbol or listed twice' % row['symbol'])
-        if not int(row['address'], 16) & 1:
+        if row.get('kind') == 'data':
+            if not 0x18000000 <= int(row['address'], 16) < 0x1b600000 or not row.get('literals'):
+                out.append('emuOverlay data symbol %s is not a RAM address with literal pool words' % row['symbol'])
+        elif not int(row['address'], 16) & 1:
             out.append('emuOverlay symbol %s is a code address without the Thumb bit' % row['symbol'])
         symbols[row['symbol']] = row['address'].lower()
     return edits, symbols, out
@@ -422,6 +425,11 @@ def check_stock(fw, table, stock_zip):
         if ap[at:at + len(bytes.fromhex(e['before']))].hex() != e['before']:
             out.append('edit %r before bytes' % e['role'])
     for row in spec.get('emuOverlay', {}).get('linkld', []):
+        if row.get('kind') == 'data':   # a RAM data symbol: each listed literal pool word holds its address
+            want = struct.pack('<I', int(row['address'], 16))
+            if not row.get('literals') or any(ap[int(v, 16) - FLASH:int(v, 16) - FLASH + 4] != want for v in row['literals']):
+                out.append('emuOverlay data symbol %s literal pool words' % row['symbol'])
+            continue
         at = (int(row['address'], 16) & ~1) - FLASH
         if ap[at:at + len(bytes.fromhex(row['bytes']))].hex() != row['bytes']:
             out.append('emuOverlay symbol %s stock bytes' % row['symbol'])

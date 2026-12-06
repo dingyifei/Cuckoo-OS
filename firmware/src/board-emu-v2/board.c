@@ -24,6 +24,14 @@
  * tb_page_hold), or the stock app list. A selection change rebuilds the page from the root's data copy, never the snapshot.
  * The release event (0x49) is only logged. Trace lines: TB_TRACE.
  *
+ * Stage 3a (BUILD-STAGE3.md Part A): one wheel step past the last page of a side whose beyond action is not "none" shows
+ * that side's edge stop (tail edge; the page stays on its last page): brightness down or up (one level per further step
+ * after the 500 ms settle lock, through tb_brightness_step: stock's getter and setter, never during an OTA), an open
+ * (a further step or a click fires) or a click-only open (Recorder, Live captions). The probe timer runs while the stop
+ * shows and returns to the page 3 s after its last key. Quick-action tiles (Dimmer, Brighter) step the level from a
+ * click. The rulings R1 to R4 are switches (tb_switches.h); R3: only the board's own launch (tail opened) returns the
+ * board to the page level. The test strip (TB_TEST_STRIP) adds the Missing and Late tiles.
+ *
  * Module files: this one (hooks, tail, tick, keys, page build and teardown, stock data, opening), tb_blocks.c (the pager, a
  * side page's status row, blocks and selection marks), tb_main.c (the automatic Main), tb_layout.h / tb_text.h /
  * tb_strip.h / tb_select.h (pure, host-tested). */
@@ -43,7 +51,7 @@
 #define BOARD_PTR(x) ((const uint8_t *)(uintptr_t)(x))
 #endif
 /* The build identity in the image itself: the module carries this text, so the AP says what it is. */
-__attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stage 2: EMULATOR ONLY - NOT FOR DEVICE";
+__attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stage 3a: EMULATOR ONLY - NOT FOR DEVICE";
 
 extern void *port_stock_new(size_t);
 extern void stock_board_ctor(void *,uint32_t,uint32_t,uint32_t,uint32_t);   /* link.ld: the stock BoardView constructor */
@@ -84,6 +92,13 @@ extern void nav_set_state(void *,unsigned);                                 /* l
 extern const char *nav_top_app(void);                                       /* link.ld: the package name of the top app */
 extern void native_report_activity(void);                                   /* link.ld: stock's activity report (the list click makes it) */
 extern int stock_app_open(const char *);                                    /* link.ld (board4): stock open-by-name of the app list */
+/* stage 3a (BUILD-STAGE3.md A9) */
+extern void stock_brightness_set(int,int);                                  /* link.ld (board5a): set the level (level, trigger), manual 1 */
+extern int stock_brightness_get(void);                                      /* link.ld (board5a): the backlight level (1..17 inferred) */
+extern volatile uint8_t stock_pref_force_sync;                              /* link.ld (board5a): RAM byte, nonzero while an OTA runs */
+#if TB_BRIGHT_AUTO_HINT
+extern bool stock_auto_brightness(void);                                    /* link.ld (board5a): DisplayMonitor auto-brightness getter */
+#endif
 #if TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN
 extern void nav_stop_event(void *);
 extern bool native_wake_overlay(void);
@@ -179,6 +194,29 @@ void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s){
   place(o,x,y,w,TB_TEXT_H);
   return o;
 }
+/* Stage 3a: a label h px high in font f (NULL: the 24 px pixel table), for the marks and the edge stop's 48 px icon (a
+ * 16x32 arrow head or a 48x48 icon does not fit the 28 px text box). Build mode only. */
+void *tb_label_in(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *s,void *f){
+  void *o;
+  if(c->update){o=child_at(c->root,c->k++);if(!o){c->ok=false;return NULL;}native_label_text(o,s);native_text_color(o,color,0);place(o,x,y,w,h);return o;}
+  if(!f)f=menu_font(TB_TEXT_SIZE,0);
+  o=f?native_label_create(c->root):NULL;
+  if(!o){c->ok=false;return NULL;}
+  c->k++;
+  dc_remove_style(o);
+  menu_text_font(o,f,0);
+  native_text_color(o,color,0);
+  dc_text_mode(o,4);
+  native_label_text(o,s);
+  place(o,x,y,w,h);
+  return o;
+}
+/* Stage 3a: a filled box with rounded corners (the edge stop's brightness bar). */
+void *tb_bar(TBCur *c,int x,int y,int w,int h,int radius,uint32_t color){
+  void *o=tb_box(c,x,y,w,h,color,true);
+  if(o&&!c->update)tio_lv_obj_set_style_radius(o,radius,0);
+  return o;
+}
 void *tb_text_fit(TBCur *c,int x,int y,int w,uint32_t color,const char *s){
   char buf[TB_TXT+4];
   (void)tb_fit(s,w,buf,sizeof buf);
@@ -228,7 +266,13 @@ static bool battery_charging(void){
   void *m=nav_monitors(),*b=m?fm_battery_monitor(m):NULL;
   return b&&fm_battery_charging(b);
 }
+/* Stage 3a: stock's OTA byte (A6, "OTA rule"): nonzero while an OTA forces synchronous preference saves. */
+static bool ota_running(void){return stock_pref_force_sync!=0;}
 static void context(TBTail *t,TBCtx *x){
+  x->edge=t->edge;
+  x->bright=t->edge_level;
+  x->ota=ota_running();
+  x->autob=false;
   x->grp=NULL;
   x->sel.level=x->sel.group=x->sel.item=0;
   x->mode=TB_SEL_COLUMN;
@@ -371,7 +415,8 @@ static int page_lo(const uint8_t *s){int n=s?-(int)s[TB_REC_NLEFT]:0;return n<TB
 static int page_hi(const uint8_t *s){int n=s?(int)s[TB_REC_NRIGHT]:0;return n>TB_PAGE_MAX?TB_PAGE_MAX:n;}
 static TBSel tail_sel(const TBTail *t){TBSel s={t->sel_level,t->sel_group,t->sel_item};return s;}
 static void sel_store(TBTail *t,const TBSel *s){t->sel_level=s->level;t->sel_group=s->group;t->sel_item=s->item;}
-static void sel_clear(TBTail *t){t->sel_level=t->sel_group=t->sel_item=0;}
+/* Everything that clears a selection also clears the edge stop (A3) and the level a quick action showed. */
+static void sel_clear(TBTail *t){t->sel_level=t->sel_group=t->sel_item=0;t->edge=0;t->edge_level=0;}
 /* The side page shown, its selection mode and its groups. False on Main or without a strip. */
 static bool side_groups(const TBTail *t,const uint8_t *strip,TBPage *pg,TBGroups *g,unsigned *mode){
   if(!strip||t->page==0||!tb_strip_side(strip,t->page,pg)){g->n=g->total=0;g->start[0]=0;*mode=TB_SEL_COLUMN;return false;}
@@ -391,15 +436,27 @@ static void fill(TBTail *t,void *root,const TBData *d){
   t->level=(int8_t)(x.level<0||x.level>100?-1:x.level);
   t->charging=x.charging?1:0;
   if(!strip){trace(162,4);return;}
+  if(t->edge){
+    /* Stage 3a: the edge stop, drawn over the last page of its side (page stays there). Never walked in place. */
+#if TB_BRIGHT_AUTO_HINT
+    unsigned kind=strip[t->edge==TB_EDGE_LEFT?TB_REC_BEYOND_L:TB_REC_BEYOND_R];
+    x.autob=(kind==TB_BEYOND_DOWN||kind==TB_BEYOND_UP)&&stock_auto_brightness();
+#endif
+    tb_pager(&c,strip,t->page,TB_PAGER_Y,t->edge);
+    tb_edge_page(t,&c,strip,&x);
+    t->dyn=TB_DYN_PARTIAL;
+    if(!c.ok)trace(162,5);
+    return;
+  }
   if(t->page==0){
-    tb_pager(&c,strip,0,TB_PAGER_Y);
+    tb_pager(&c,strip,0,TB_PAGER_Y,TB_EDGE_OFF);
     tb_main_page(t,&c,strip,d,&x);
   }else if(side_groups(t,strip,&pg,&g,&mode)){
     x.grp=&g;
     x.sel=tail_sel(t);
     if(!tb_sel_valid(&x.sel,&g)){sel_clear(t);x.sel=tail_sel(t);}
     x.mode=(uint8_t)mode;
-    tb_pager(&c,strip,t->page,tb_frame_pager_y(tb_page_frame(&pg)));
+    tb_pager(&c,strip,t->page,tb_frame_pager_y(tb_page_frame(&pg)),TB_EDGE_OFF);
     tb_status_side(t,&c,&pg,&x);
     t->dyn=(uint8_t)c.k;
     tb_side_page(t,&c,&pg,d,&x,false);
@@ -430,14 +487,31 @@ static void forget(TBTail *t){t->root=t->clock=t->batt_icon=t->batt_text=t->date
  * a Main root built in between reuses it). */
 static void font_release(TBTail *t){
   if(!t->font)return;
-  if(t->font_used&&t->clock){
+  /* Stage 3a: the font is the clock's (its label t->clock) or the edge stop's 4x icon table (its label t->batt_icon). */
+  void *user=t->font_used&TB_FONT_ICONS?t->batt_icon:t->clock;
+  if((t->font_used&TB_FONT_IN_USE)&&user){
     void *f=menu_font(TB_TEXT_SIZE,0);
-    if(!f){t->font_used=0;trace(165,1);return;}
-    menu_text_font(t->clock,f,0);
+    if(!f){t->font_used&=(uint8_t)~TB_FONT_IN_USE;trace(165,1);return;}   /* kept, its kind remembered */
+    menu_text_font(user,f,0);
   }
   tio_lv_free((void *)t->font);
   t->font=NULL;
   t->font_used=0;
+}
+/* board.h. Called only while a root is being built: a font kept from a deleted root has no label any more. */
+const void *tb_font_of(TBTail *t,bool icons){
+  bool is_icons=(t->font_used&TB_FONT_ICONS)!=0;
+  if(t->font&&is_icons!=icons){
+    if(t->font_used&TB_FONT_IN_USE)return NULL;   /* one font per root; not reached (a root is Main, a page or a stop) */
+    tio_lv_free((void *)t->font);
+    t->font=NULL;
+    t->font_used=0;
+  }
+  if(!t->font){
+    t->font=icons?tft_icon48_font_new():tft_clock_font_new();
+    t->font_used=t->font&&icons?TB_FONT_ICONS:0;
+  }
+  return t->font;
 }
 /* Our root's DELETE callback (user data = the board): stock deleted the stock root (board destructor, page unload), or build
  * deleted our old root. Free the clock font (above), forget the objects, free the data copy and stop the tick with them. */
@@ -512,11 +586,18 @@ static bool page_has_data(const TBPage *pg){
   return false;
 }
 static bool page_has_tiles(const TBPage *pg){
-  for(unsigned i=0;i<pg->n;i++){TBBlock b=tb_block(pg,i);if(b.type==TB_BLK_SHORTCUT)return true;}
+  for(unsigned i=0;i<pg->n;i++){TBBlock b=tb_block(pg,i);if(tb_is_tile(b.type))return true;}
   return false;
 }
 static void update_data(void *bv,TBTail *t,TBData *d){
   const uint8_t *strip=strip_get();
+  if(t->edge){   /* stage 3a: an edge stop shows no data; the page under it is rebuilt when the stop is left */
+    if(t->data)stream_free(t->data);
+    t->data=d;
+    t->sig=board_data_sig(d);
+    cover(bv);
+    return;
+  }
   TBPage pg;
   TBCtx x;
   uint32_t todo_was=t->data?t->data->todoN:0u,sched_was=t->data?t->data->schedN:0u;
@@ -555,17 +636,29 @@ static void tick(void *timer){
    * selection is cleared either way (section 5: screen off -> Main, PAGE). */
   uint8_t on=focus_screen_on()?1:0,was=t->screen;
   t->screen=on;
-  if((!on&&(t->page!=0||t->sel_level||t->probe||t->msg_ms))||(on&&!was)){t->page=0;sel_clear(t);probe_cancel(t,4);rebuild_kept(bv,t);return;}
+  if((!on&&(t->page!=0||t->sel_level||t->probe||t->msg_ms||t->edge))||(on&&!was)){t->page=0;sel_clear(t);probe_cancel(t,4);rebuild_kept(bv,t);return;}
 #endif
   if(board_lang()!=t->lang){sel_clear(t);rebuild_kept(bv,t);return;}
   /* Nothing times out (owner 2026-12-05, OQ1 closed): the page and the selection stay until the screen goes off (above).
-   * A selection with an app on top and no launch watched (an open slower than the probe's 1.5 s, or a probe that could not
-   * start) is cleared here, behind the app, so the board comes back at page level; the probe's "opened" does the same.
+   * Stage 3a, R3 (TB_KEEP_SEL_FOREIGN): only the board's own launch returns the board to the page level. A stock app the
+   * board opened is on top and no launch is watched (an open slower than the probe's 1.5 s, or a probe that could not
+   * start): the selection is cleared here, behind the app; the probe's "opened" does the same. An app the board did not
+   * open keeps the selection. With the switch at 0, stage 2: any app on top clears it.
    * A message whose probe could not run is cleared here (2 to 3 s). */
   {
     uint32_t ms=stream_tick();
     bool redo=false;
-    if(t->sel_level&&!t->probe&&!launcher_on_top()){sel_clear(t);redo=true;TLOG("[TurboBoard] sel cleared=app_on_top");}
+#if TB_KEEP_SEL_FOREIGN
+    if(t->opened&&!t->probe&&!launcher_on_top()){
+      t->opened=0;
+      if(t->sel_level||t->edge){sel_clear(t);redo=true;TLOG("[TurboBoard] sel cleared=opened_app");}
+    }
+#else
+    if(!t->probe&&!launcher_on_top()){
+      t->opened=0;
+      if(t->sel_level||t->edge){sel_clear(t);redo=true;TLOG("[TurboBoard] sel cleared=app_on_top");}
+    }
+#endif
     if(t->msg_ms&&!t->probe&&(uint32_t)(ms-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redo=true;}
     /* A refusal waiting for the show keeps its time for the message's 2 s, then is dropped here (review 2, N1), so it can
      * neither eat tile clicks ("launch busy") nor have a much later show draw a stale "Did not open". */
@@ -583,7 +676,7 @@ static void tick(void *timer){
     bool new_day=minute/TB_MINUTES_PER_DAY!=t->minute/TB_MINUTES_PER_DAY;
     t->minute=minute;
     tb_clock_set(t,now);
-    if(t->page==0){
+    if(t->page==0&&!t->edge){
       TBCtx x;
       const TBData *d=data_or_empty(t->data);
       context(t,&x);
@@ -611,7 +704,7 @@ static void tick(void *timer){
       }
     }
   }
-  if(t->page==0&&t->batt_text){
+  if(t->page==0&&!t->edge&&t->batt_text){
     int lv=battery_level();
     uint8_t ch=battery_charging()?1:0;
     if(lv<0||lv>100)lv=-1;
@@ -654,8 +747,9 @@ static void probe_start(void *bv,TBTail *t){
   t->probe=stream_timer_create(probe_tick,TB_PROBE_MS,bv);
   if(!t->probe){t->launch_ms=0;trace(166,1);}   /* no watch; a message is then cleared by the tick */
 }
-/* The probe (user data = the board), every 250 ms while a stock launch is watched or "Did not open" shows. It deletes
- * itself when neither is left (as the other modules' timers do); a redraw from here keeps it attached. */
+/* The probe (user data = the board), every 250 ms while a stock launch is watched, "Did not open" shows or (stage 3a) an
+ * edge stop shows. It deletes itself when none is left (as the other modules' timers do); a redraw from here keeps it
+ * attached. */
 static void probe_tick(void *timer){
   void *bv=ptr(timer,TIO_STOCK_TIMER_USER);
   TBTail *t=tb_tail(bv);
@@ -674,10 +768,17 @@ static void probe_tick(void *timer){
        * level here, while the app is in front: selection and message cleared, the page rebuilt from the root's copy (no
        * snapshot read, as a data update may also do behind an app). The timer is never deleted inside the rebuild: it is
        * detached (or deleted just below, before the rebuild) first. */
-      if(r==TB_PROBE_OPENED&&(t->sel_level||t->msg_ms)){sel_clear(t);t->msg_ms=0;redraw=true;TLOG("[TurboBoard] sel cleared=opened");}
+      if(r==TB_PROBE_OPENED&&(t->sel_level||t->msg_ms||t->edge)){sel_clear(t);t->msg_ms=0;redraw=true;TLOG("[TurboBoard] sel cleared=opened");}
+      if(r==TB_PROBE_OPENED)t->opened=0;   /* R3: done; a stock app's return runs no show that would clear it */
     }
   }else if(t->msg_ms&&(uint32_t)(now-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redraw=true;}
-  if(!t->launch_ms&&!t->msg_ms){t->probe=NULL;stream_timer_delete(timer);}
+  /* Stage 3a: the edge stop's 3 s return (A6): 3.0 to 3.25 s after its last key. An app on top (one the board did not
+   * open) also ends it: the stop is never a landing place. */
+  if(t->edge){
+    bool idle=(uint32_t)(now-t->edge_key_ms)>=tb_edge_idle_ms(strip_get()),app=!idle&&!launcher_on_top();
+    if(idle||app){t->edge=0;t->edge_level=0;redraw=true;TLOG("[TurboBoard] edge leave=%s ms=%u",idle?"idle":"app",(unsigned)(now-t->edge_key_ms));}
+  }
+  if(!t->launch_ms&&!t->msg_ms&&!t->edge){t->probe=NULL;stream_timer_delete(timer);}
   if(redraw&&t->root&&alive(bv))rebuild_kept(bv,t);
 }
 /* "Did not open" now: shown at once, for 2 s, by the probe timer. */
@@ -689,31 +790,79 @@ static void show_refusal(void *bv,TBTail *t){
 /* Opens a board app id. Stock entries: activity report, then stock's open-by-name (it reports no refusal: the probe
  * watches); TurboIO pages: their own open function (false = refused: the message at once); the app list: stock setState 1.
  * Nothing on this path keeps a buffer on the stack (section 7: stock's own open is deep). */
+/* Stage 3a (A6): one brightness step, from a key only (the edge stop's wheel step, a quick-action tile's click), never
+ * from the tick or the probe. 1: during an OTA nothing (stock's OTA byte). 2: read the level with stock's getter, clamped
+ * to 1..17. 3: the new level = level + dir, clamped to 1..17 (never 0: the stock setter accepts it). 4: no call when the
+ * level would not change. 5: stock's setter with (new level, trigger 2). 6: read the level again for the screen. Returns
+ * the level to draw (1..17), or 0 during an OTA (the caller keeps the level it drew). The setter applies the level at once,
+ * counts as user activity, saves the preference in RAM and reports to the phone (stock's behaviour, confirmed-static). */
+static int tb_brightness_step(int dir){
+  if(ota_running()){TLOG("[TurboBoard] bright dir=%d ota=1 call=0",dir);return 0;}
+  int got=stock_brightness_get(),next=tb_bright_next(false,got,dir);
+  if(!next){TLOG("[TurboBoard] bright dir=%d got=%d call=0",dir,got);return tb_bright_clamp(got);}
+  stock_brightness_set(next,TB_BRIGHT_TRIGGER);
+  int now=stock_brightness_get();
+  TLOG("[TurboBoard] bright dir=%d got=%d set=%d now=%d",dir,got,next,now);
+  return tb_bright_clamp(now);
+}
+/* The level an edge stop or a quick action shows when no step was made: stock's getter, clamped (read during an OTA too:
+ * the level and the bar are still shown). */
+static int brightness_now(void){return tb_bright_clamp(stock_brightness_get());}
+#if TB_TEST_STRIP
+/* The Late test tile (A4): the real open, 2 s after the click, from a one-shot timer that deletes itself. It carries no
+ * board pointer (user data NULL), so a board destroyed in between leaves nothing dangling. */
+static void late_open(void *timer){
+  stream_timer_delete(timer);
+  int r=stock_app_open(tb_open_package(TB_APP_PROMPTER));
+  TLOG("[TurboBoard] late open result=%d",r);
+}
+#endif
 __attribute__((noinline)) static void launch(void *bv,TBTail *t,void *vm,unsigned app){
   unsigned kind=tb_open_kind(app);
+  if(kind==TB_OPEN_ACTION){
+    /* Stage 3a: a quick-action tile steps the brightness; the selection stays and the name row shows the level. */
+    int lv=tb_brightness_step(app==TB_ACT_BRIGHTER?1:-1);
+    if(!lv)lv=t->edge_level?t->edge_level:brightness_now();
+    t->edge_level=(uint8_t)lv;
+    TLOG("[TurboBoard] launch kind=%u app=%u level=%d",kind,app,lv);
+    rebuild_kept(bv,t);
+    return;
+  }
   if(kind==TB_OPEN_STOCK){
     const char *pkg=tb_open_package(app);
     native_report_activity();
     int r=stock_app_open(pkg);
     t->launch_ms=stamp();
+    t->opened=1;
     probe_start(bv,t);
     TLOG("[TurboBoard] launch kind=%u app=%u result=%d",kind,app,r);
+#if TB_TEST_STRIP
+  }else if(kind==TB_OPEN_LATE){
+    native_report_activity();
+    void *late=stream_timer_create(late_open,TB_LATE_MS,NULL);
+    t->launch_ms=stamp();
+    t->opened=1;
+    probe_start(bv,t);
+    TLOG("[TurboBoard] launch kind=%u app=%u late=%u",kind,app,late?1u:0u);
+#endif
   }else if(kind==TB_OPEN_TURBO){
     bool ok=vm&&tn_board_open(vm,app);
     bool left=vm&&word(vm,TIO_STOCK_MANAGER_STATE)!=TB_STOCK_STATE_BOARD;
     TLOG("[TurboBoard] launch kind=%u app=%u result=%u left_board=%u",kind,app,ok?1u:0u,left?1u:0u);
-    if(ok){t->from_board=TB_FROM_BOARD_OPEN;return;}
+    if(ok){t->from_board=TB_FROM_BOARD_OPEN;t->opened=1;return;}
     if(!left){show_refusal(bv,t);return;}
     /* Review fix 3: the open function switched to the app-list state and then refused. Stock's own return step first
      * (1 in the return word, state 0); the show that follows draws "Did not open" (from_board = REFUSED, launch_ms = the
      * refusal time: shown only if the show comes within the message's 2 s, else dropped and logged). Nothing is drawn
      * here: the board may not be back until that show. */
     t->from_board=TB_FROM_BOARD_REFUSED;
+    t->opened=1;   /* R3: the board's own launch left board state; the show that follows returns at page level */
     t->launch_ms=stamp();
     *(volatile uint32_t *)((uint8_t *)vm+TIO_STOCK_MANAGER_RETURN_HOME)=1u;
     nav_set_state(vm,TB_STOCK_STATE_BOARD);
   }else if(kind==TB_OPEN_LIST&&vm){
     TLOG("[TurboBoard] launch kind=%u app=%u result=1",kind,app);
+    t->opened=1;
     nav_set_state(vm,TB_STOCK_MANAGER_STATE_LIST);
   }
 }
@@ -733,6 +882,47 @@ static void page_step(void *bv,TBTail *t,int next,uint32_t now){
  * not open" first and is then handled normally. A click that opens a tile leaves its app id in *open (else TB_APP_NONE):
  * the caller opens it after this frame (the groups, the page) is gone, so nothing of the selection logic sits on the stack
  * under stock's deep open call (section 7). */
+/* Stage 3a: the beyond action of an edge side (TB_EDGE_LEFT or TB_EDGE_RIGHT): kind and arg from the record's header. */
+static unsigned beyond_kind(const uint8_t *strip,unsigned side){return strip[side==TB_EDGE_LEFT?TB_REC_BEYOND_L:TB_REC_BEYOND_R];}
+static unsigned beyond_arg(const uint8_t *strip,unsigned side){return strip[(side==TB_EDGE_LEFT?TB_REC_BEYOND_L:TB_REC_BEYOND_R)+1];}
+/* Enter the edge stop of a side (A6): page stays on the last page, the selection level is 0 (it is), the settle lock and
+ * the 3 s count start, the view is rebuilt (no snapshot read) and the probe timer runs while the stop shows. */
+static void edge_enter(void *bv,TBTail *t,const uint8_t *strip,unsigned side,uint32_t now){
+  unsigned stop=tb_stop_type(beyond_kind(strip,side),beyond_arg(strip,side));
+  t->edge=(uint8_t)side;
+  t->edge_ms=t->edge_key_ms=stamp();
+  t->step_ms=now?now:1u;
+  t->edge_level=(uint8_t)(stop==TB_STOP_BRIGHT?brightness_now():0);
+  rebuild_kept(bv,t);
+  probe_start(bv,t);
+  TLOG("[TurboBoard] edge enter side=%u stop=%u level=%u page=%d",side,stop,t->edge_level,t->page);
+}
+/* One key at the edge stop (the table of A6, tb_edge_key). True when the board used it; *open gets the app to open after
+ * the stop is left (a fire). Every key that reaches the board here restarts the 3 s count, a dropped one too. */
+static bool edge_key(void *bv,TBTail *t,const uint8_t *strip,unsigned key,uint32_t now,unsigned *open){
+  unsigned side=t->edge,kind=beyond_kind(strip,side),arg=beyond_arg(strip,side),stop=tb_stop_type(kind,arg);
+  unsigned outward=side==TB_EDGE_LEFT?TB_KEY_PREV:TB_KEY_NEXT;
+  unsigned r=tb_edge_key(stop,key,outward,now-t->edge_ms,tb_edge_settle_ms(strip));
+  t->edge_key_ms=stamp();
+  TLOG("[TurboBoard] edge key=%u side=%u stop=%u do=%u ms=%u",key,side,stop,r,(unsigned)(now-t->edge_ms));
+  if(r==TB_EG_STOCK)return false;
+  if(r==TB_EG_DROP)return true;
+  if(r==TB_EG_STEP){
+    int lv=tb_brightness_step(kind==TB_BEYOND_DOWN?-1:1);
+    if(lv&&lv!=t->edge_level){t->edge_level=(uint8_t)lv;rebuild_kept(bv,t);}
+    return true;
+  }
+  /* Leave, or fire: leave first (the board is back on its last page, nothing selected), then open as a tile does. */
+  t->edge=0;
+  t->edge_level=0;
+  rebuild_kept(bv,t);
+  if(r==TB_EG_FIRE){
+    unsigned app=tb_beyond_app(kind,arg);
+    if(t->launch_ms){TLOG("[TurboBoard] launch busy app=%u ms=%u",app,(unsigned)(now-t->launch_ms));return true;}
+    *open=app;
+  }
+  return true;
+}
 __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,unsigned *open){
   const uint8_t *strip=strip_get();
   uint32_t now=stream_tick();
@@ -743,12 +933,20 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
   *open=TB_APP_NONE;
   TBSel s=tail_sel(t);
   if(key==TB_KEY_HOLD)t->hold_ms=stamp();
-  if(t->msg_ms){t->msg_ms=0;if(!t->launch_ms)probe_cancel(t,3);}
+  if(t->msg_ms){t->msg_ms=0;if(!t->launch_ms&&!t->edge)probe_cancel(t,3);}
+  if(t->edge&&strip){
+    bool used=edge_key(bv,t,strip,key,now,open);
+    if(!used&&redraw)rebuild_kept(bv,t);
+    return used;
+  }
   TBDo d=tb_sel_key(&s,&g,!side,key);
   if(d.act==TB_DO_PAGE){
     int next=t->page+(key==TB_KEY_NEXT?1:-1);
     if(t->step_ms&&(uint32_t)(now-t->step_ms)<TIO_WHEEL_LOCK_PAGE_MS){if(redraw)rebuild_kept(bv,t);return true;}
     if(next>=page_lo(strip)&&next<=page_hi(strip)){page_step(bv,t,next,now);return true;}
+    /* Stage 3a: past the last page, the edge stop of that side when its beyond action is not "none". */
+    unsigned edge=next<page_lo(strip)?TB_EDGE_LEFT:TB_EDGE_RIGHT;
+    if(strip&&tb_stop_type(beyond_kind(strip,edge),beyond_arg(strip,edge))!=TB_STOP_NONE){edge_enter(bv,t,strip,edge,now);return true;}
     if(redraw)rebuild_kept(bv,t);
     return true;   /* the end: consumed, no wrap */
   }
@@ -756,6 +954,7 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
   if(d.act==TB_DO_STOCK){if(redraw)rebuild_kept(bv,t);return false;}
   if(d.act==TB_DO_REDRAW){
     sel_store(t,&s);
+    t->edge_level=0;   /* stage 3a: a quick action's level leaves the name row when the selection moves */
     rebuild_kept(bv,t);
     TLOG("[TurboBoard] sel page=%d level=%u group=%u item=%u key=%u t0=%u t1=%u",t->page,s.level,s.group,s.item,key,
          (unsigned)now,(unsigned)stream_tick());
@@ -766,8 +965,9 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
     TBBlock b=tb_block(&pg,d.block);
     /* Review fix 4: while a stock launch is watched, a click on a tile is consumed and opens nothing (Recorder and Captions
      * start work on open; a second open must not land on the first). */
-    if(t->launch_ms){TLOG("[TurboBoard] launch busy app=%u ms=%u",tb_block_app(&b),(unsigned)(now-t->launch_ms));return true;}
-    *open=tb_block_app(&b);
+    unsigned app=tb_block_app(&b);
+    if(t->launch_ms&&tb_open_kind(app)!=TB_OPEN_ACTION){TLOG("[TurboBoard] launch busy app=%u ms=%u",app,(unsigned)(now-t->launch_ms));return true;}
+    *open=app;
   }
   return true;   /* TB_DO_NOTHING or TB_DO_OPEN */
 }
@@ -790,12 +990,12 @@ static bool page_key(void *bv,void *event){
   }
   if(key==TB_KEY_HOLD)TLOG("[TurboBoard] page_key key=%u page=%d level=%u",key,t->page,t->sel_level);
   if(key!=TB_KEY_NEXT&&key!=TB_KEY_PREV&&key!=TB_KEY_HOLD)return false;
-  return board_key_open(bv,t,NULL,key);   /* the wheel and the hold never open anything */
+  return board_key_open(bv,t,board_vm(bv),key);   /* stage 3a: a wheel step at an edge stop can fire its action */
 }
 
 /* ---- patch-site entry points (v1) ---- */
 /* Replaces exactly mov.w r0,#0x2c0 + BL operator new in ensureBoardView (8 bytes: bl + two nops). The caller resumes at
- * mov r6,r0 with its own NULL path. The block is the stock object plus the 88-byte tail (0x318), pre-filled for the check. */
+ * mov r6,r0 with its own NULL path. The block is the stock object plus the 96-byte tail (0x320), pre-filled for the check. */
 void *port_allocate_board(void){
   void *bv=port_stock_new(TB_TAIL_END);
   if(bv)tail_fill(bv);
@@ -826,8 +1026,20 @@ void m8_hook_board_show(void *bv){
   if(from)TLOG("[TurboBoard] show from_board=%u cleared",from);
   t->from_board=TB_FROM_BOARD_NONE;
   if(!alive(bv))return;
+  /* Stage 3a, R3 (TB_KEEP_SEL_FOREIGN): only a launch the board made (opened) returns the board to the page level here; a
+   * show for anything else (the return from an app the board did not open, the app list opened from Main) keeps the
+   * selection. The edge stop is never a landing place: it ends at every show. */
+  uint8_t opened=t->opened;
+  t->opened=0;
   if(t->parent!=parent)t->page=0;
+#if TB_KEEP_SEL_FOREIGN
+  if(opened||t->parent!=parent)sel_clear(t);
+  else{t->edge=0;t->edge_level=0;}
+  if(opened)TLOG("[TurboBoard] show opened cleared");
+#else
+  (void)opened;
   sel_clear(t);
+#endif
   probe_cancel(t,1);
   build(bv,data_load(),NULL,NULL);
   if(from==TB_FROM_BOARD_REFUSED){

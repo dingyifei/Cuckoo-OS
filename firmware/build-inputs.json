@@ -374,7 +374,7 @@
       "offset": "0x512e88",
       "address": "0x106a2e88",
       "before": "4ff430704ef006ff",
-      "role": "792-byte board allocation",
+      "role": "800-byte board allocation",
       "kind": "bl",
       "target": "port_allocate_board",
       "pad": 2,
@@ -459,10 +459,10 @@
   "emuOnly": true,
   "emuOverlay": {
     "base": "1.0.6.11",
-    "note": "EMU-ONLY board (src/board-emu-v2, stages 1 and 2; BOARD2 was src/board-emu-v1): stock 1.0.6.11 sites and symbols that the rebase table does not carry (no 1.0.5.12 column). tools/rebase_apply.py counts them only in an emuOnly tree on this base and refuses --write; build.py checks each symbol's stock bytes and that each edit row equals its entry in edits. Byte evidence: the private board notes (SITES.md, BUILD.md), not in the repo.",
+    "note": "EMU-ONLY board (src/board-emu-v2, stages 1, 2 and 3a; BOARD2 was src/board-emu-v1): stock 1.0.6.11 sites and symbols that the rebase table does not carry (no 1.0.5.12 column). tools/rebase_apply.py counts them only in an emuOnly tree on this base and refuses --write; build.py checks each symbol's stock bytes (a data symbol, kind data: each of its literal pool words holds its address) and that each edit row equals its entry in edits. Byte evidence: the private board notes (SITES.md, BUILD.md), not in the repo.",
     "edits": [
       {
-        "role": "792-byte board allocation",
+        "role": "800-byte board allocation",
         "offset": "0x512e88",
         "address": "0x106a2e88",
         "before": "4ff430704ef006ff",
@@ -582,6 +582,31 @@
         "address": "0x107c25ed",
         "bytes": "b0b5adf50c7d0446",
         "what": "AppListEntry open-by-name (C string): push {r4,r5,r7,lr}; sub.w sp,sp,#0x230; mov r4,r0; returns 0 for NULL or empty, 1 for every other name; the board opens stock list entries with it"
+      },
+      {
+        "symbol": "stock_brightness_set",
+        "address": "0x10620c27",
+        "bytes": "80b50a4600af0121",
+        "what": "set the backlight level (level, trigger): push {r7,lr}; mov r2,r1; add r7,sp,#0; movs r1,#1, then stock's display setter with manual 1 (the voice commands use it); the board's edge stop and quick actions step the level with it"
+      },
+      {
+        "symbol": "stock_brightness_get",
+        "address": "0x10620e21",
+        "bytes": "80b500af33f0a0fc",
+        "what": "read the backlight level, no arguments: opens the display device and reads the level (1..17 inferred: the voice code clamps it)"
+      },
+      {
+        "symbol": "stock_auto_brightness",
+        "address": "0x1072537d",
+        "bytes": "90b5012485b002af",
+        "what": "DisplayMonitor auto-brightness getter, no arguments: reads preference key 0x20 into a local that starts at 1, logs a warning and keeps 1 when the read fails, returns the value != 0; only the board's TB_BRIGHT_AUTO_HINT build calls it"
+      },
+      {
+        "symbol": "stock_pref_force_sync",
+        "address": "0x196da0d0",
+        "kind": "data",
+        "literals": ["0x1057c3c4", "0x1057cdc0"],
+        "what": "RAM byte, nonzero while an OTA forces synchronous preference saves; written only by the OTA status handler's helper (the function holding literal 0x1057cdc0), read by the preference save path (literal 0x1057c3c4); the board refuses a brightness step while it is set. No stock bytes to pin: each literal pool word must hold this address"
       }
     ]
   },
