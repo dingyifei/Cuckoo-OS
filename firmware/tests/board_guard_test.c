@@ -1,0 +1,295 @@
+/* Host test of the TMG23 boot guard's state machine (src/board-emu-v2/tb_guard.h): the record codec, bank choice, corrupt
+ * banks, failing I/O, a power cut between banks, the K count and its clear, probation, and the identity reset. The I/O is two
+ * in-memory banks with switches for a missing file, a failed read, a failed write and a write cut short. */
+#include <stdio.h>
+#include <stdlib.h>
+#include "board-emu-v2/tb_guard.h"
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+typedef struct {
+  uint8_t data[2][64];
+  int len[2];            /* -1 = no file */
+  bool read_fail[2], write_fail[2];
+  int cut[2];            /* >= 0: the next write to this bank stores only this many bytes and fails (a power cut) */
+  unsigned writes;
+} Fake;
+static int fake_read(void *ctx, unsigned b, uint8_t *p, size_t cap) {
+  Fake *f = ctx;
+  if (f->read_fail[b]) return -1;
+  if (f->len[b] < 0) return 0;
+  if (!f->len[b]) { p[0] = 0; return 1; }   /* an empty file reads as one byte, as tbg_file_read does */
+  size_t n = (size_t)f->len[b] < cap ? (size_t)f->len[b] : cap;
+  memcpy(p, f->data[b], n);
+  return (int)n;
+}
+static bool fake_write(void *ctx, unsigned b, const uint8_t *p, size_t n) {
+  Fake *f = ctx;
+  f->writes++;
+  if (f->write_fail[b]) return false;
+  if (f->cut[b] >= 0) { memcpy(f->data[b], p, (size_t)f->cut[b]); f->len[b] = f->cut[b]; f->cut[b] = -1; return false; }
+  memcpy(f->data[b], p, n);
+  f->len[b] = (int)n;
+  return true;
+}
+static void fake_init(Fake *f) { memset(f, 0, sizeof *f); f->len[0] = f->len[1] = -1; f->cut[0] = f->cut[1] = -1; }
+static TBGIO io_of(Fake *f) { TBGIO io = {f, fake_read, fake_write}; return io; }
+
+static const uint8_t ID_A[TBG_ID_BYTES] = {1, 2, 3, 4, 5, 6, 7, 8};
+static const uint8_t ID_B[TBG_ID_BYTES] = {9, 9, 9, 9, 9, 9, 9, 9};
+#define N 900000u
+#define L 180000u
+
+/* One boot: the decision; then, if clean, the clear after N with the link up (and link time L). */
+static unsigned boot(Fake *f, const uint8_t *id, bool clean, bool link, TBGRecord *out) {
+  TBGIO io = io_of(f);
+  TBGRecord r;
+  TBGStored s;
+  unsigned load;
+  unsigned d = tbg_boot(&io, true, id, &r, &s, &load);
+  if (clean) {
+    CHECK(tbg_clear(&io, d, &r, &s, N - 1, link ? L : 0, N, L) == (tbg_on(d) || ((d == TBG_OFF_TRIPPED || d == TBG_OFF_STAYS) && r.off && r.clean_off < TBG_CLEAN_OFF) ? 0 : 1));
+    (void)tbg_clear(&io, d, &r, &s, N, link ? L : 0, N, L);
+  }
+  if (out) *out = r;
+  return d;
+}
+static TBGRecord stored(Fake *f) {
+  TBGIO io = io_of(f);
+  TBGRecord r;
+  memset(&r, 0, sizeof r);
+  TBGStored s;
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD);
+  return r;
+}
+
+static void test_codec(void) {
+  TBGRecord r, back;
+  tbg_fresh(&r, ID_A);
+  r.count = 2; r.off = 1; r.clean_off = 3; r.retries = 2;
+  uint8_t p[TBG_BYTES];
+  uint32_t g = 0;
+  tbg_encode(p, &r, 7);
+  CHECK(tbg_decode(p, TBG_BYTES, &back, &g) && g == 7 && !memcmp(&back, &r, sizeof r));
+  CHECK(!tbg_decode(p, TBG_BYTES - 1, &back, &g));
+  CHECK(!tbg_decode(p, TBG_BYTES + 1, &back, &g));
+  for (unsigned i = 0; i < TBG_BYTES; i++) {   /* every single-bit flip is refused */
+    for (unsigned bit = 0; bit < 8; bit++) {
+      uint8_t q[TBG_BYTES];
+      memcpy(q, p, sizeof q);
+      q[i] ^= (uint8_t)(1u << bit);
+      CHECK(!tbg_decode(q, TBG_BYTES, &back, &g));
+    }
+  }
+  struct { unsigned off; uint8_t v; } bad[] = {{5, TBG_K + 1}, {6, 2}, {7, TBG_CLEAN_OFF + 1}, {8, TBG_RETRIES + 1}, {9, 1}, {4, 2}};
+  for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {   /* out-of-range fields with a right CRC */
+    uint8_t q[TBG_BYTES];
+    memcpy(q, p, sizeof q);
+    q[bad[i].off] = bad[i].v;
+    tbg_put32(q + 24, tbg_crc(q, 24));
+    CHECK(!tbg_decode(q, TBG_BYTES, &back, &g));
+  }
+  tbg_encode(p, &r, 0);   /* generation 0 is never written */
+  CHECK(!tbg_decode(p, TBG_BYTES, &back, &g));
+}
+
+static void put(Fake *f, unsigned b, const TBGRecord *r, uint32_t gen) { tbg_encode(f->data[b], r, gen); f->len[b] = TBG_BYTES; }
+
+static void test_banks(void) {
+  Fake f;
+  TBGIO io;
+  TBGRecord a, b, r;
+  TBGStored s;
+  tbg_fresh(&a, ID_A); a.count = 1;
+  tbg_fresh(&b, ID_A); b.count = 2;
+  fake_init(&f); io = io_of(&f);
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_NONE);
+  put(&f, 0, &a, 5); put(&f, 1, &b, 6);
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD && r.count == 2 && s.bank == 1 && s.generation == 6);
+  put(&f, 0, &a, 0xffffffffu); put(&f, 1, &b, 1);   /* generation wrap: 1 is newer than 0xffffffff */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD && r.count == 2 && s.bank == 1);
+  put(&f, 0, &a, 9); put(&f, 1, &b, 9);              /* equal generations, different records */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_DAMAGED);
+  put(&f, 0, &a, 1); put(&f, 1, &b, 0x80000001u);    /* half the range apart: no order */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_DAMAGED);
+  put(&f, 0, &a, 9); put(&f, 1, &a, 9);              /* equal and the same: fine */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD && r.count == 1);
+  put(&f, 0, &a, 3); put(&f, 1, &b, 4); f.data[1][20] ^= 1;   /* the newer bank corrupt: the older is used */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD && r.count == 1 && s.bank == 0);
+  f.len[0] = -1;                                      /* one bank missing, the other corrupt */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_DAMAGED);
+  f.len[1] = 0;                                       /* an empty file is damaged, not missing */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_DAMAGED);
+  put(&f, 0, &a, 3); f.read_fail[1] = true;           /* one read fails, the other bank good */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD && r.count == 1);
+  f.read_fail[0] = true;                              /* both reads fail */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_ERROR);
+  f.read_fail[0] = false; f.data[0][3] ^= 1;          /* one read fails, the other bank corrupt: an error, not damage */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_ERROR);
+}
+
+static void test_count_and_clear(void) {
+  Fake f;
+  TBGRecord r;
+  fake_init(&f);
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_ON && r.count == 1 && stored(&f).count == 1);
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_ON && stored(&f).count == 2);
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_ON && stored(&f).count == 3);
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_OFF_TRIPPED && stored(&f).off == 1);
+  unsigned w = f.writes;
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_OFF_STAYS && f.writes == w);   /* an off boot writes nothing at the start */
+  /* a clean boot ends the streak */
+  fake_init(&f);
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON);
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON);
+  CHECK(boot(&f, ID_A, true, false, NULL) == TBG_ON && stored(&f).count == 0);   /* the clear needs no phone link */
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON && stored(&f).count == 1);
+  /* two writes per clean boot, the mark and the clear */
+  fake_init(&f);
+  CHECK(boot(&f, ID_A, true, true, NULL) == TBG_ON && f.writes == 2);
+  /* the clear is due only at N, from the arm */
+  TBGIO io = io_of(&f);
+  TBGStored s;
+  unsigned d = tbg_boot(&io, true, ID_A, &r, &s, NULL);
+  CHECK(tbg_clear(&io, d, &r, &s, 0, 0, N, L) == 0 && tbg_clear(&io, d, &r, &s, N - 1, 0, N, L) == 0);
+  CHECK(tbg_clear(&io, d, &r, &s, N, 0, N, L) == 1 && stored(&f).count == 0);
+  /* a failed clear is tried again and does not lower the count meanwhile */
+  d = tbg_boot(&io, true, ID_A, &r, &s, NULL);
+  f.write_fail[0] = f.write_fail[1] = true;
+  CHECK(tbg_clear(&io, d, &r, &s, N, 0, N, L) == -1 && stored(&f).count == 1);
+  f.write_fail[0] = f.write_fail[1] = false;
+  CHECK(tbg_clear(&io, d, &r, &s, N + 60000u, 0, N, L) == 1 && stored(&f).count == 0);
+}
+
+static void test_probation(void) {
+  Fake f;
+  TBGRecord r;
+  fake_init(&f);
+  for (int i = 0; i < 3; i++) CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON);
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED);
+  /* off boots: clean without the link do not count; clean with it do; unclean ones neither count nor reset */
+  CHECK(boot(&f, ID_A, true, false, &r) == TBG_OFF_STAYS && stored(&f).clean_off == 0);
+  CHECK(boot(&f, ID_A, true, true, &r) == TBG_OFF_STAYS && stored(&f).clean_off == 1);
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_OFF_STAYS && stored(&f).clean_off == 1);
+  CHECK(boot(&f, ID_A, true, true, &r) == TBG_OFF_STAYS && stored(&f).clean_off == 2);
+  CHECK(boot(&f, ID_A, true, true, &r) == TBG_OFF_STAYS && stored(&f).clean_off == 3);
+  /* probation 1: count K written, one unclean boot trips again */
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_ON_PROBATION && r.count == TBG_K && r.retries == 1 && stored(&f).count == TBG_K);
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_OFF_TRIPPED && stored(&f).retries == 1 && stored(&f).clean_off == 0);
+  for (int i = 0; i < 3; i++) CHECK(boot(&f, ID_A, true, true, NULL) == TBG_OFF_STAYS);
+  /* probation 2 fails too: no third */
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_ON_PROBATION && r.retries == 2);
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_OFF_TRIPPED);
+  for (int i = 0; i < 3; i++) CHECK(boot(&f, ID_A, true, true, NULL) == TBG_OFF_STAYS);
+  unsigned w = f.writes;
+  CHECK(boot(&f, ID_A, true, true, &r) == TBG_OFF_STAYS && f.writes == w && stored(&f).clean_off == TBG_CLEAN_OFF);
+  /* a probation boot that clears brings the board back, the retries stay counted */
+  fake_init(&f);
+  for (int i = 0; i < 4; i++) (void)boot(&f, ID_A, false, true, NULL);
+  for (int i = 0; i < 3; i++) (void)boot(&f, ID_A, true, true, NULL);
+  CHECK(boot(&f, ID_A, true, true, &r) == TBG_ON_PROBATION && stored(&f).count == 0 && stored(&f).retries == 1);
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_ON && r.count == 1);
+  /* back to a full K after the clear */
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON && boot(&f, ID_A, false, true, NULL) == TBG_ON);
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED);
+}
+
+static void test_identity(void) {
+  Fake f;
+  TBGRecord r, old;
+  fake_init(&f);
+  /* another build's record, tripped with no retries left: a fresh record for this build */
+  tbg_fresh(&old, ID_B); old.count = 3; old.off = 1; old.clean_off = 3; old.retries = 2;
+  put(&f, 0, &old, 40);
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_ON && r.count == 1 && r.retries == 0 && !memcmp(stored(&f).id, ID_A, TBG_ID_BYTES));
+  /* a TMG23 record met by a later build */
+  fake_init(&f);
+  for (int i = 0; i < 4; i++) (void)boot(&f, ID_A, false, true, NULL);
+  CHECK(stored(&f).off == 1);
+  CHECK(boot(&f, ID_B, false, true, &r) == TBG_ON && stored(&f).count == 1 && stored(&f).off == 0);
+  /* the record goes on with generation order across the identity change */
+  CHECK(boot(&f, ID_B, true, true, &r) == TBG_ON && stored(&f).count == 0);
+  /* garbage in both banks: K - 1, so one more unclean boot trips */
+  fake_init(&f);
+  memset(f.data[0], 0xa5, TBG_BYTES); f.len[0] = TBG_BYTES;
+  memset(f.data[1], 0x5a, 17); f.len[1] = 17;
+  CHECK(boot(&f, ID_B, false, true, &r) == TBG_ON && r.count == TBG_K && stored(&f).count == TBG_K);
+  CHECK(boot(&f, ID_B, false, true, &r) == TBG_OFF_TRIPPED);
+  /* garbage, then a clean boot: back to 0 */
+  fake_init(&f);
+  memset(f.data[0], 0xff, TBG_BYTES); f.len[0] = TBG_BYTES;
+  CHECK(boot(&f, ID_A, true, true, &r) == TBG_ON && stored(&f).count == 0);
+}
+
+static void test_io_failures(void) {
+  Fake f;
+  TBGIO io;
+  TBGRecord r;
+  TBGStored s;
+  unsigned load;
+  /* both reads fail: off, nothing written */
+  fake_init(&f); io = io_of(&f);
+  f.read_fail[0] = f.read_fail[1] = true;
+  CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_READ && load == TBG_LOAD_ERROR && f.writes == 0);
+  CHECK(tbg_clear(&io, TBG_OFF_READ, &r, &s, N, L, N, L) == 1 && f.writes == 0);
+  /* not mounted, no record: off, nothing written; a good record is taken anyway */
+  fake_init(&f); io = io_of(&f);
+  CHECK(tbg_boot(&io, false, ID_A, &r, &s, &load) == TBG_OFF_UNMOUNTED && f.writes == 0);
+  (void)boot(&f, ID_A, false, true, NULL);
+  CHECK(tbg_boot(&io, false, ID_A, &r, &s, &load) == TBG_ON && stored(&f).count == 2);
+  /* the mark cannot be written (full or failing storage): off this boot, the stored count unchanged */
+  fake_init(&f); io = io_of(&f);
+  (void)boot(&f, ID_A, false, true, NULL);
+  f.write_fail[0] = f.write_fail[1] = true;
+  CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_WRITE && stored(&f).count == 1);
+  f.write_fail[0] = f.write_fail[1] = false;
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON && stored(&f).count == 2);
+  /* the trip cannot be written: off now, and again next boot (count still K) */
+  fake_init(&f); io = io_of(&f);
+  for (int i = 0; i < 3; i++) (void)boot(&f, ID_A, false, true, NULL);
+  f.write_fail[0] = f.write_fail[1] = true;
+  CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_TRIPPED && stored(&f).count == TBG_K && stored(&f).off == 0);
+  f.write_fail[0] = f.write_fail[1] = false;
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED && stored(&f).off == 1);
+}
+
+static void test_power_cut(void) {
+  Fake f;
+  TBGIO io;
+  TBGRecord r;
+  TBGStored s;
+  /* a cut during the mark: off this boot; the older bank (count 1) survives; the next boot counts on from it */
+  fake_init(&f); io = io_of(&f);
+  (void)boot(&f, ID_A, false, true, NULL);   /* bank 0, count 1 */
+  f.cut[1] = 10;
+  CHECK(tbg_boot(&io, true, ID_A, &r, &s, NULL) == TBG_OFF_WRITE && stored(&f).count == 1);
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON && stored(&f).count == 2);
+  /* a cut during the clear: the count is not lowered, and the next boot counts it */
+  fake_init(&f); io = io_of(&f);
+  (void)boot(&f, ID_A, false, true, NULL);
+  unsigned d = tbg_boot(&io, true, ID_A, &r, &s, NULL);   /* count 2 in bank 1 */
+  f.cut[0] = 27;
+  CHECK(tbg_clear(&io, d, &r, &s, N, 0, N, L) == -1 && stored(&f).count == 2);
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON && stored(&f).count == 3);
+  /* a cut that leaves zero bytes behind */
+  f.cut[1] = 0;   /* count 3 is in bank 0, so the trip goes to bank 1 */
+  d = tbg_boot(&io, true, ID_A, &r, &s, NULL);
+  CHECK(d == TBG_OFF_TRIPPED && f.len[1] == 0 && stored(&f).count == 3 && stored(&f).off == 0);
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED && stored(&f).off == 1);
+}
+
+int main(void) {
+  test_codec();
+  test_banks();
+  test_count_and_clear();
+  test_probation();
+  test_identity();
+  test_io_failures();
+  test_power_cut();
+  CHECK(tbg_on(TBG_ON) && tbg_on(TBG_ON_PROBATION) && !tbg_on(TBG_OFF_TRIPPED) && !tbg_on(TBG_OFF_NOTIMER));
+  CHECK(!strcmp(tbg_name(TBG_OFF_NOTIMER), "off-notimer") && !strcmp(tbg_name(99), "?"));
+  if (failures) { printf("%d failures\n", failures); return 1; }
+  printf("PASS board_guard_test\n");
+  return 0;
+}
