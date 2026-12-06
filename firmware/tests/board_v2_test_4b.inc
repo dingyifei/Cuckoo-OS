@@ -563,6 +563,27 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
       CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->list && t->sel_level == TB_LV_GROUP && t->sel_group == 1 && heap_blocks == hb && !t->data->list);
       CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0);
     }
+    /* REVIEW-1 S1: 64 events scrolled to the end, then the phone sends 6: the view clamps (E02..E05) and one step back moves
+     * it (E01 in row 0), not 57 steps later. */
+    {
+      Ev e[64];
+      for (unsigned i = 0; i < 64; i++) {
+        e[i].title = names[i]; e[i].local_start = local(2026, 12, 4, 14, 0) + 600 * (int64_t)i; e[i].local_end = e[i].local_start + 300;
+        e[i].offset = 8 * 3600; e[i].tomorrow = 0;
+      }
+      heap_at = 20000; snap_sched = make_events(1100, 8000, e, 64);
+      r4_use(&d); go_page(bv, 1);
+      CHECK(click() && key(bv, TB_KEY_NEXT) && click() && t->list == 1);
+      for (unsigned i = 0; i < 62; i++) CHECK(key(bv, TB_KEY_NEXT));
+      CHECK(t->list == 61 && label_at("E63", 112, 62 + 38 * 3, TIO_LENS_HIGH));
+      uint8_t out[12];
+      heap_at = 20000; snap_sched = make_events(1100, 8000, e, 6);
+      (void)m8_hook_board_apply(out, vm, 0, 0, 2);
+      CHECK(t->list == 3 && label_at("E02", 112, 62, TIO_LENS_HIGH) && label_at("E05", 112, 62 + 38 * 3, TIO_LENS_HIGH));
+      CHECK(key(bv, TB_KEY_PREV) && t->list == 2 && label_at("E01", 112, 62, TIO_LENS_HIGH));
+      CHECK(key(bv, TB_KEY_NEXT) && t->list == 3 && key(bv, TB_KEY_NEXT) && t->list == 3);   /* the end holds */
+      CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->list && board_key_event(bv, TB_KEY_HOLD));
+    }
     /* Tomorrow's rows: their time kept, the title one level dimmer. */
     {
       Ev e[2] = {{"Today one", local(2026, 12, 4, 20, 0), local(2026, 12, 4, 21, 0), 8 * 3600, 0},

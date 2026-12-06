@@ -1176,6 +1176,9 @@ static void hold_fire(void *bv,TBTail *t,unsigned app){
 static bool list_key(void *bv,TBTail *t,unsigned key,uint32_t now,bool redraw){
   if(key==TB_KEY_NEXT||key==TB_KEY_PREV){
     uint32_t n=t->data?(t->data->schedN<TB_SCHED_MAX?t->data->schedN:TB_SCHED_MAX):0u,first=t->list-1u;
+    /* REVIEW-1 S1: the drawing writes its clamp back; clamp here too, so a step never starts beyond the last full view. */
+    if(n<=TB_SLIST_ROWS)first=0;else if(first>n-TB_SLIST_ROWS)first=n-TB_SLIST_ROWS;
+    t->list=(uint8_t)(first+1u);
     bool locked=t->step_ms&&(uint32_t)(now-t->step_ms)<TIO_WHEEL_LOCK_PAGE_MS;
     bool moved=!locked&&(key==TB_KEY_NEXT?n>TB_SLIST_ROWS&&first+TB_SLIST_ROWS<n:first>0);
     if(moved){t->list=(uint8_t)(key==TB_KEY_NEXT?first+2u:first);t->step_ms=now?now:1u;}

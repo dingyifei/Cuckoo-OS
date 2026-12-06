@@ -407,6 +407,7 @@ void tb_list_page(TBTail *t,TBCur *c,const TBData *d,const TBCtx *x){
   uint32_t n=d->schedN<TB_SCHED_MAX?d->schedN:TB_SCHED_MAX,first=t->list?t->list-1u:0u;
   if(n<=TB_SLIST_ROWS)first=0;
   else if(first>n-TB_SLIST_ROWS)first=n-TB_SLIST_ROWS;
+  if(t->list)t->list=(uint8_t)(first+1u);   /* REVIEW-1 S1: the clamped position is the one the keys step from */
   (void)tb_count_text(s,sizeof s,tb_str(TT_BOARD_SCHEDULE,x->lang),n);
   (void)tb_text_fit(c,TB_CORE_X0,TB_STATUS_Y,TB_TITLE_W,TIO_LENS_MID,s);
   tb_clock_text(hhmm,x->now);
