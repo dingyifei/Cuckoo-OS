@@ -708,6 +708,13 @@ static void fixes(void)
     Rec v3 = c; v3.b[TB_REC_VER] = 3; uint16_t cc = tb_crc16(v3.b, v3.n - 2); v3.b[v3.n - 2] = (uint8_t)cc; v3.b[v3.n - 1] = (uint8_t)(cc >> 8);
     fake_reset(); seed_bank(0, a.b, a.n, 5); seed_bank(1, v3.b, v3.n, 6); fresh();
     CHECK(blk->active == 0 && blk->newest == 1 && serving(&a));
+    /* the default in use with no usable bank, the newest bank sound but unusable and its slot stale with a sealed record
+     * (a staged save): unreadable at a reload, it is not kept (only a reset file is) */
+    fake_reset(); seed_bank(0, a.b, a.n, 5); fk.data[0][60] ^= 1; seed_bank(1, v3.b, v3.n, 6); fresh();
+    CHECK(blk->active == TB_BANK_NONE && blk->newest == 1 && serving_default());
+    memcpy(blk->slot[1] + TB_FILE_HEAD, b.b, b.n); (void)tb_file_seal(blk->slot[1], 6, b.n);
+    serial = blk->serial; fk.unreadable[1] = true; blk->ready = 0;
+    CHECK(!tb_cfg_load(blk, &io, NULL) && blk->active == TB_BANK_NONE && serving_default() && blk->serial == serial);
   }
   /* N2: one hex character too many (an odd hex length) is refused, though the bytes before it decode. */
   {
