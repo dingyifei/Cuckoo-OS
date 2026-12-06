@@ -45,8 +45,11 @@ STEPS (frames), separated by ';' (default "query;begin;chunks;commit"):
   wait:S                    S seconds before the next frame (e.g. wait:121 for an expired token)
   any step: sid=bad (token + 1), sid=N, seq=N; a trailing '!' marks a step expected to be refused (no generation change)
 The token every step but QUERY carries is the test token of the last QUERY's client. The generation that BEGIN and RESET
-carry follows A0: --gen (0 on a fresh partition, the seeded file's file_gen on a seeded one), then one more after each
-COMMIT or RESET that is not marked '!' and has no refusing modifier (crc=bad, total=, gen=, sid=).
+carry follows A0: --gen (0 on a fresh partition; on a seeded one the seeded file's file_gen, and with two sound banks the
+newer one's, compared wrap-aware as the firmware does), then the next generation after each COMMIT or RESET that is not
+marked '!' and has no refusing modifier (crc=bad, total=, gen=, sid=). The next generation of 0xffffffff is 1 (0 is
+skipped). A COMMIT with the sid and seq of the last good COMMIT is a repeat: the firmware answers it with that COMMIT's
+generation again, so it does not advance the generation.
 
 frames writes DIR/frames.bin (the RNLink frames back to back), DIR/payloads.bin (the bare PbMsg payloads), DIR/frames.tsv
 (one row per frame) and DIR/expect.tsv (what the trace should show per packet); see TOOL.md in the run folder.
@@ -189,6 +192,10 @@ def cmd_frames(args, rec):
     t, rows, frames, payloads, expect = 0.0, [], bytearray(), bytearray(), []
     pending_wait = 0.0
     sent = 0
+    last_commit = None   # (sid, seq, generation) of the last good COMMIT
+
+    def gen_next(g):
+        return (g + 1) & 0xffffffff or 1
 
     def emit(op, sid, a=0, b=0, c=0, data=b'', note='', want='OK', mods=None):
         nonlocal seq, fseq, t, pending_wait
@@ -245,10 +252,17 @@ def cmd_frames(args, rec):
         elif name == 'commit':
             total = num(mods.get('total', len(rec)))
             crc = (crc32(rec) ^ 1) if mods.get('crc') == 'bad' else num(mods.get('crc', crc32(rec)))
-            emit(OPS['commit'], sid_of(), a=total, b=crc, note='total=%u a(new gen)=%u' % (total, gen + (0 if refusing else 1)),
+            sid, s = sid_of(), (num(mods['seq']) if 'seq' in mods else seq)
+            if last_commit and (sid, s) == last_commit[:2]:
+                # A repeat of the last good COMMIT: answered again with its generation; the transfer state is untouched.
+                emit(OPS['commit'], sid, a=total, b=crc, note='total=%u repeat a(gen)=%u' % (total, last_commit[2]),
+                     want='!' if fail else 'OK', mods=mods)
+                continue
+            emit(OPS['commit'], sid, a=total, b=crc, note='total=%u a(new gen)=%u' % (total, gen if refusing else gen_next(gen)),
                  want='!' if refusing else 'OK', mods=mods)
             if not refusing:
-                gen += 1
+                gen = gen_next(gen)
+                last_commit = (sid, s, gen)
             sent = 0
         elif name == 'abort':
             emit(OPS['abort'], sid_of(), want='!' if fail else 'OK', mods=mods)
@@ -258,9 +272,9 @@ def cmd_frames(args, rec):
             emit(OPS['get'], sid_of(), a=off, note='off=%u' % off, want='!' if fail else 'OK', mods=mods)
         elif name == 'reset':
             g = num(mods.get('gen', gen))
-            emit(OPS['reset'], sid_of(), c=g, note='gen=%u a(new gen)=%u' % (g, gen + (0 if refusing else 1)), want='!' if refusing else 'OK', mods=mods)
+            emit(OPS['reset'], sid_of(), c=g, note='gen=%u a(new gen)=%u' % (g, gen if refusing else gen_next(gen)), want='!' if refusing else 'OK', mods=mods)
             if not refusing:
-                gen += 1
+                gen = gen_next(gen)
             sent = 0
         else:
             sys.exit('unknown step: ' + name)
