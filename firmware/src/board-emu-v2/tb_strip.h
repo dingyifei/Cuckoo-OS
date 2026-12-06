@@ -1,6 +1,6 @@
 #ifndef TIO_TB_STRIP_H
 #define TIO_TB_STRIP_H
-/* EMU-ONLY board, stages 1 and 2 (BUILD-STAGE1.md sections 3 and 5, BUILD-STAGE2.md section 5): the compiled-in default strip, as a static const record in the
+/* Board, stages 1 and 2 (BUILD-STAGE1.md sections 3 and 5, BUILD-STAGE2.md section 5): the compiled-in default strip, as a static const record in the
  * version 2 layout of DESIGN.md 18.5, and the reader the board draws from, so stage 4 can hand the same reader a stored
  * record instead. Host-tested in tests/board_v2_layout_test.c.
  *

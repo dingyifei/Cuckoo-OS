@@ -17,8 +17,8 @@
 #include "../focus-v1/focus_service.h"
 #include "../focus-v1/focus_menu.h"
 #include "../diagnostics-v1/diagnostics_service.h"
-#if TIO_EMU_ONLY
-#include "../board-emu-v2/tb_select.h"   /* EMU-ONLY board stage 4b: tb_note_app (the name map and the setter's guard) */
+#if TIO_BOARD
+#include "../board-emu-v2/tb_select.h"   /* Board stage 4b: tb_note_app (the name map and the setter's guard) */
 #endif
 #if TIO_DISPLAY_RUNTIME
 #include "../display-runtime-v1/native_display_file.h"
@@ -364,8 +364,8 @@ bool m8_hook_event(void *app,void *event){
   if(t->page){m8_page_knob(t->page,0,true);return true;} /* swallowed as before; the open page also counts it */
   if(tm_slot_visible(music(app)))return true;
   /* Preserve native eight-item eligibility and keyboard behavior exactly. */
-#if TIO_EMU_ONLY
-  /* EMU-ONLY board stage 4b (BUILD-STAGE4.md B6): a launch from the app list is remembered for the board's hold: the row's
+#if TIO_BOARD
+  /* Board stage 4b (BUILD-STAGE4.md B6): a launch from the app list is remembered for the board's hold: the row's
    * id (m8_hook_app_id: a stock row's package name, or a module tile's id) mapped to a board app id. Stock rows here, the
    * module's tiles after the snap below. */
   if(*word(app,TIO_STOCK_MENU_SELECTED)<TIO_STOCK_MENU_TILES)(void)tb_note_app(m8_hook_app_id((int)*word(app,TIO_STOCK_MENU_SELECTED)));
@@ -376,7 +376,7 @@ bool m8_hook_event(void *app,void *event){
   unsigned index=*word(app,TIO_STOCK_MENU_SELECTED);
   if(index<TIO_STOCK_ITEMS)return stock_event(app,event);
   if(index>=fm_tile_count()){trace(39,index);return true;}
-#if TIO_EMU_ONLY
+#if TIO_BOARD
   (void)tb_note_app(m8_hook_app_id((int)index));   /* stage 4b (B6): a module tile from the list */
 #endif
   index=fm_tile_id(index);
@@ -408,12 +408,12 @@ void tio_hook_file(const TIONativeFile *file){
   if(r!=TIO_FOREIGN)trace(20,(unsigned)r);
 }
 extern void tgr_native_message(const TIONativeMessage *);
-#if TIO_EMU_ONLY
+#if TIO_BOARD_STORE
 extern void tb_cfg_message(const TIONativeMessage *);   /* EMU-ONLY board stage 4a: TBS: (global-remote-v1/remote_native.c) */
 #endif
 void m8_hook_message(void *handler,const TIONativeMessage *message){
   tc_native_message(message);
-#if TIO_EMU_ONLY
+#if TIO_BOARD_STORE
   tb_cfg_message(message);   /* stage 4a (BUILD-STAGE4.md A7): returns at once on anything that is not its tag */
 #endif
   tgr_native_message(message); /* borrowed bytes; the queue consumer frees them after this hook returns */

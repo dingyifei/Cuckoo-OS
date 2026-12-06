@@ -1,9 +1,9 @@
-/* EMU-ONLY board system, stage 1 (emulator only, never a release, never a device). Private spec: dirty/emu/dashboard-redesign-1/
+/* Board system, stage 1. Private spec: dirty/emu/dashboard-redesign-1/
  * BUILD-STAGE1.md revision 3 (its section numbers are quoted below); the reference is src/board-emu-v1 (BOARD2).
  *
  * Kept from v1, unchanged in kind: the five patch sites and their hooks, the pre-filled and armed tail behind the stock
  * BoardView, the root-delete callback that owns the timer, the cover step (every stock child of the BoardView root hidden,
- * our one 540x220 child shown, so the stock board keeps running underneath), the TIO_EMU_ONLY guard and the notice string,
+ * our one 540x220 child shown, so the stock board keeps running underneath), the build guard (TIO_BOARD) and, in an emuOnly tree, the notice string,
  * and the readers of the stock DashboardManager snapshot. Replaced: v1's three fixed pages and its 100 ms tick.
  *
  * Stage 1 drew a strip of three pages from the compiled-in version 2 record (tb_strip.h): Left 1 (2x4 tools), Main (the
@@ -62,17 +62,20 @@
 #include "../common-v1/tio_text.h"
 #include "../global-remote-v1/lang_flag.h"
 #include "../font-v1/font_test.h"
-#if !TIO_EMU_ONLY
-#error "board-emu-v2 is EMU-ONLY: build.py defines TIO_EMU_ONLY=1 only for an emuOnly tree; a release tree must not compile it"
+#if !TIO_BOARD
+#error "board-emu-v2 is the board system: firmware_profile.h TIO_BOARD 1 compiles it"
 #endif
-#ifndef TIO_RELEASE_LABEL
+#if TIO_EMU_ONLY && !defined(TIO_RELEASE_LABEL)
 #error "build.py defines TIO_RELEASE_LABEL (the EMU-ONLY-<NAME> label of RELEASE) for an emuOnly tree"
 #endif
 #ifndef BOARD_PTR /* the host test maps 32-bit guest words into an arena */
 #define BOARD_PTR(x) ((const uint8_t *)(uintptr_t)(x))
 #endif
-/* The build identity in the image itself: the module carries this text, so the AP says what it is. */
+#if TIO_EMU_ONLY
+/* The build identity in the image itself: an emuOnly module carries this text, so the AP says what it is. A device tree
+ * has no notice: its label is the release's, in the build identity. */
 __attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stages 2, 3a, 3b, 4a, 4b and 4c: EMULATOR ONLY - NOT FOR DEVICE";
+#endif
 
 extern void *port_stock_new(size_t);
 extern void stock_board_ctor(void *,uint32_t,uint32_t,uint32_t,uint32_t);   /* link.ld: the stock BoardView constructor */
@@ -135,8 +138,7 @@ static void trace(unsigned e,unsigned r){native_log(1,0,0,0,"[TurboBoard] event=
 #if TB_TRACE
 #define TLOG(...) native_log(1,0,0,0,__VA_ARGS__)
 #else
-static inline void tb_no_log(const char *f,...){(void)f;}
-#define TLOG(...) tb_no_log(__VA_ARGS__)
+#define TLOG(...) do{if(0)native_log(1,0,0,0,__VA_ARGS__);}while(0)   /* compiled out: no call, no string, no argument evaluated */
 #endif
 static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
 static uint32_t word(void *p,unsigned off){return p?*(volatile uint32_t *)((uint8_t *)p+off):0u;}
@@ -1416,8 +1418,12 @@ void *m8_hook_board_ctor(void *bv,uint32_t a,uint32_t b,uint32_t c,uint32_t d){
   stock_board_ctor(bv,a,b,c,d);
   if(!tail_fill_intact(bv)){trace(161,1);return bv;}
   tail_arm(bv);
+#if TIO_EMU_ONLY
   native_log(1,0,0,0,"[TurboBoard] %s",tb_notice);
-  trace(160,0);
+#endif
+#if TB_TRACE
+  trace(160,0);   /* the tail armed: a trace line (the failure events 161 to 166 are logged in every build) */
+#endif
   return bv;
 }
 /* BoardView::show: stock first, then our view over it, on the page it had unless the stock root is new (then Main). Returning

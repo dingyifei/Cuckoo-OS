@@ -1,4 +1,4 @@
-/* EMU-ONLY board system, stage 1 (emulator only, never a release, never a device): the automatic Main (BUILD-STAGE1.md
+/* Board system, stage 1: the automatic Main (BUILD-STAGE1.md
  * section 6; DESIGN.md section 13 with the default set M1 and the default clock CK1..CK5).
  *
  * Status row: the date at x 40 (at most 190 px), mid; the battery chip packed into the 150 px right zone (64 px: x 436): the
@@ -38,8 +38,8 @@
 #include "../common-v1/tio_ui.h"
 #include "../common-v1/tio_text.h"
 #include "../font-v1/font_test.h"
-#if !TIO_EMU_ONLY
-#error "board-emu-v2 is EMU-ONLY: build.py defines TIO_EMU_ONLY=1 only for an emuOnly tree; a release tree must not compile it"
+#if !TIO_BOARD
+#error "board-emu-v2 is the board system: firmware_profile.h TIO_BOARD 1 compiles it"
 #endif
 
 extern void *native_label_create(void *),*menu_font(int,int);
@@ -54,8 +54,7 @@ extern int stock_units_temp(void *);                                        /* l
 #if TB_TRACE
 #define MLOG(...) native_log(1,0,0,0,__VA_ARGS__)
 #else
-static inline void tb_main_no_log(const char *f,...){(void)f;}
-#define MLOG(...) tb_main_no_log(__VA_ARGS__)
+#define MLOG(...) do{if(0)native_log(1,0,0,0,__VA_ARGS__);}while(0)   /* compiled out: no call, no string, no argument evaluated */
 #endif
 
 /* ---- status row ---- */

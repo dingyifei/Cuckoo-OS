@@ -1,9 +1,15 @@
-"""EMU-ONLY board stage 4a (BUILD-STAGE4.md A10 items 6 and 9): run tests/board_store_native_test.c against
-global-remote-v1/remote_native.c compiled with TIO_EMU_ONLY=1, with only the 32-bit timer ABI adapted for the host (the
-replacements of tests/native_host_test.py, which must still match the production text), and check that the same file
-compiled without TIO_EMU_ONLY (a release tree) defines none of stage 4a's symbols, and that menu10.c calls tb_cfg_message
-only inside #if TIO_EMU_ONLY. Host only: no device, no emulator.
-Usage: python3 -I firmware/tests/board_store_native_host_test.py [--out DIR]
+"""The board's stored record (stage 4a, BUILD-STAGE4.md A10 items 6 and 9) and its compile-out in a device tree (TMG23).
+global-remote-v1/remote_native.c is compiled for the host with only the 32-bit timer ABI adapted (the replacements of
+tests/native_host_test.py, which must still match the production text), in the three configurations firmware_profile.h
+gives (checked here with the preprocessor):
+  emuOnly tree   TIO_EMU_ONLY 1: TIO_BOARD 1, TIO_BOARD_STORE 1. tests/board_store_native_test.c runs against it (the store,
+                 the message family, the files);
+  device tree    no TIO_EMU_ONLY: TIO_BOARD 1, TIO_BOARD_STORE 0. tests/board_device_native_test.c runs against it (the
+                 built-in record, prepare, the last-app memory, and a TBS: message of every op gets no answer);
+  no board       TIO_BOARD 0.
+The objects' defined symbols and strings are checked for each, and menu10.c and remote_native.c are read as a compiler
+without the store sees them (#if TIO_BOARD_STORE blocks dropped): no store name is left. Host only: no device, no emulator.
+Usage: python3 -I firmware/tests/board_store_native_host_test.py [--out DIR] [-D NAME[=VALUE]]...
 """
 from pathlib import Path
 import argparse, importlib.util, re, subprocess, tempfile
@@ -11,27 +17,42 @@ FW = Path(__file__).resolve().parents[1]
 def load(name):
     spec = importlib.util.spec_from_file_location('m_' + name, FW / 'tests' / (name + '.py'))
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
-STAGE4A_SYMBOLS = ('tio_board_record', 'tio_board_record_prepare', 'tb_cfg_message')
-def strip_emu_blocks(text):
-    """The text a compiler without TIO_EMU_ONLY sees: '#if TIO_EMU_ONLY' blocks dropped (their '#else' parts kept). Nested
+BOARD_SYMBOLS = ('tio_board_record', 'tio_board_record_prepare', 'tio_board_last_app', 'tio_board_last_app_set')
+STORE_SYMBOLS = ('tb_cfg_message',)
+STORE_STRINGS = (b'turbo_board_v1_', b'TBS1', b'TBR1', b'TBS:', b'TBR:', b'[TurboBoard]')
+STORE_NAMES = ('tb_cfg', 'TBCfg', 'board_block', 'board_load', 'board_emit', 'board_file_', 'control_by', 'stock_pref_force_sync',
+               'tb_board_paths', 'TB_CFG_', 'board_tick')
+# (name, extra defines, TIO_BOARD, TIO_BOARD_STORE): the values firmware_profile.h must give, passed on to remote_native.c
+CONFIGS = (('emuOnly', ['-DTIO_EMU_ONLY=1'], 1, 1), ('device', [], 1, 0), ('no board', ['-DTIO_BOARD=0'], 0, 0))
+def strip_blocks(text, macro):
+    """The text a compiler with `macro` 0 sees: '#if <macro>' blocks dropped (their '#elif'/'#else' parts kept). Nested
     conditionals inside such a block are counted so the matching '#endif' is found."""
     out, stack = [], []
     for line in text.split('\n'):
         s = line.strip()
         if re.match(r'#\s*if', s):
-            stack.append('emu' if re.match(r'#\s*if\s+TIO_EMU_ONLY\s*$', s) else 'other')
-            if stack[-1] == 'emu': continue
-        elif re.match(r'#\s*else', s) and stack and stack[-1] == 'emu':
-            stack[-1] = 'emu-else'; continue
+            stack.append('drop' if re.match(r'#\s*if\s+' + macro + r'\s*$', s) else 'other')
+            if stack[-1] == 'drop': continue
+        elif re.match(r'#\s*(else|elif)', s) and stack and stack[-1] == 'drop':
+            stack[-1] = 'kept'; continue
         elif re.match(r'#\s*endif', s) and stack:
             k = stack.pop()
-            if k in ('emu', 'emu-else'): continue
-        if 'emu' in stack: continue
+            if k in ('drop', 'kept'): continue
+        if 'drop' in stack: continue
         out.append(line)
     return '\n'.join(out)
+def strip_emu_blocks(text):
+    """Kept for the board6 runner's stage 4b check: the text without the '#if TIO_EMU_ONLY' blocks."""
+    return strip_blocks(text, 'TIO_EMU_ONLY')
+def profile_values(cc, extra):
+    """TIO_BOARD and TIO_BOARD_STORE as firmware_profile.h defines them under the given defines (preprocessor only)."""
+    r = subprocess.run(cc + extra + ['-E', '-dM', '-include', str(FW / 'src/firmware_profile.h'), '-x', 'c', '/dev/null'],
+                       capture_output=True, text=True, check=True).stdout
+    vals = dict(re.findall(r'^#define (TIO_BOARD(?:_STORE)?) (\S+)$', r, re.M))
+    return int(vals['TIO_BOARD']), int(vals['TIO_BOARD_STORE'])
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--out', type=Path)
-    ap.add_argument('-D', dest='defines', action='append', default=[], help='an extra define for the test build (a switch variant)')
+    ap.add_argument('-D', dest='defines', action='append', default=[], help='an extra define for the store test build (a switch variant)')
     args = ap.parse_args()
     native = load('native_host_test'); layout = load('host_layout')
     with tempfile.TemporaryDirectory(prefix='board-store-native-') as tmp:
@@ -43,33 +64,54 @@ def main():
         (out / 'remote_native_host.inc').write_text(source)
         cc = ['xcrun', 'clang', '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', *layout.flags(),
               '-I', str(out), '-I', str(FW / 'src/global-remote-v1'), '-I', str(FW / 'src')]
+        deps = [str(FW / 'src/global-remote-v1/remote.c'), str(FW / 'src/global-remote-v1/lang_flag.c'),
+                str(FW / 'src/global-remote-v1/lang_store.c'), str(FW / 'src/menu-grid-v2/tile_config.c'),
+                str(FW / 'src/diagnostics-v1/knob_calibration.c'), str(FW / 'src/diagnostics-v1/diagnostics.c')]
+        san = ['-fsanitize=address,undefined', '-fno-sanitize-recover=undefined']
+        for name, extra, board, store in CONFIGS:
+            got = profile_values(cc, extra)
+            assert got == (board, store), ('firmware_profile.h', name, got)
+            print('firmware_profile.h %s: TIO_BOARD %d, TIO_BOARD_STORE %d' % (name, board, store))
+        flags = {name: extra + ['-DTIO_BOARD=%d' % board, '-DTIO_BOARD_STORE=%d' % store] for name, extra, board, store in CONFIGS}
+        # The store (emuOnly tree), with the switch variant's defines.
         exe = out / 'board-store-native-test'
-        subprocess.run(cc + ['-D' + d for d in args.defines] + ['-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-DTIO_EMU_ONLY=1',
-                             '-DTIO_RELEASE_LABEL="EMU-ONLY-TEST"', str(FW / 'tests/board_store_native_test.c'),
-                             str(FW / 'src/global-remote-v1/remote.c'), str(FW / 'src/global-remote-v1/lang_flag.c'),
-                             str(FW / 'src/global-remote-v1/lang_store.c'), str(FW / 'src/menu-grid-v2/tile_config.c'),
-                             str(FW / 'src/diagnostics-v1/knob_calibration.c'), str(FW / 'src/diagnostics-v1/diagnostics.c'),
-                             '-o', str(exe)], check=True)
+        subprocess.run(cc + ['-D' + d for d in args.defines] + san + flags['emuOnly'] + ['-DTIO_RELEASE_LABEL="EMU-ONLY-TEST"',
+                       str(FW / 'tests/board_store_native_test.c'), *deps, '-o', str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
-        # A release tree: the same file without TIO_EMU_ONLY defines none of 4a's symbols; with it, all three.
-        for emu in (False, True):
-            obj = out / ('remote_native_%s.o' % ('emu' if emu else 'release'))
+        # The device tree: what is left of the record system, and a TBS: message gets no answer.
+        exe = out / 'board-device-native-test'
+        subprocess.run(cc + san + flags['device'] + [str(FW / 'tests/board_device_native_test.c'), *deps, '-o', str(exe)], check=True)
+        subprocess.run([str(exe)], check=True)
+        # Each configuration's object: its defined symbols and its strings.
+        for name, extra, board, store in CONFIGS:
+            obj = out / ('remote_native_%s.o' % name.replace(' ', '_'))
             (out / 'tu.c').write_text('static void (*host_timer_callback(void *))(void *);static void *host_timer_user(void *);\n'
                                       '#include "remote_native_host.inc"\n'
                                       'static void (*host_timer_callback(void *p))(void *){return (void (*)(void *))p;}\n'
                                       'static void *host_timer_user(void *p){return p;}\n')
-            subprocess.run(cc + (['-DTIO_EMU_ONLY=1'] if emu else []) + ['-c', str(out / 'tu.c'), '-o', str(obj)], check=True)
-            syms = subprocess.run(['nm', '-g', str(obj)], capture_output=True, text=True, check=True).stdout
-            defined = {l.split()[-1].lstrip('_') for l in syms.splitlines() if ' T ' in l}
-            has = [s for s in STAGE4A_SYMBOLS if s in defined]
-            assert has == (list(STAGE4A_SYMBOLS) if emu else []), ('emu' if emu else 'release', has)
-            print('remote_native.c %s: stage 4a symbols defined: %s' % ('TIO_EMU_ONLY=1' if emu else 'no TIO_EMU_ONLY', ', '.join(has) or 'none'))
-        # menu10.c and remote_native.c as a release compiler sees them: no 4a name left outside #if TIO_EMU_ONLY.
+            subprocess.run(cc + flags[name] + ['-c', str(out / 'tu.c'), '-o', str(obj)], check=True)
+            syms = subprocess.run(['nm', str(obj)], capture_output=True, text=True, check=True).stdout
+            defined = {l.split()[-1].lstrip('_') for l in syms.splitlines() if len(l.split()) == 3 and l.split()[1] in 'TtDdSsBb'}
+            want_board = list(BOARD_SYMBOLS) if board else []
+            want_store = list(STORE_SYMBOLS) if store else []
+            has_board = [s for s in BOARD_SYMBOLS if s in defined]
+            has_store = [s for s in STORE_SYMBOLS if s in defined]
+            assert has_board == want_board and has_store == want_store, (name, has_board, has_store)
+            store_local = sorted(s for s in defined if any(s.startswith(k) for k in ('board_', 'tb_cfg', 'tb_board')))
+            assert bool(store_local) == bool(store), (name, store_local)
+            blob = obj.read_bytes()
+            strings = [s.decode() for s in STORE_STRINGS if s in blob]
+            assert bool(strings) == bool(store), (name, strings)
+            print('remote_native.c %s: board symbols %s; store symbols %s; store statics %s; store strings %s' % (
+                name, ', '.join(has_board) or 'none', ', '.join(has_store) or 'none', ', '.join(store_local) or 'none',
+                ', '.join(strings) or 'none'))
+        # menu10.c and remote_native.c as a compiler without the store sees them: no store name left.
         for rel in ('src/music-runtime-v1/menu10.c', 'src/global-remote-v1/remote_native.c'):
-            text = strip_emu_blocks((FW / rel).read_text())
-            left = [w for w in ('tb_cfg', 'TBCfg', 'tio_board_record', 'board_block', 'control_by', 'stock_pref_force_sync', 'tb_board_paths') if w in text]
+            text = strip_blocks((FW / rel).read_text(), 'TIO_BOARD_STORE')
+            left = [w for w in STORE_NAMES if w in text]
             assert not left, (rel, left)
-            print('%s without TIO_EMU_ONLY: no stage 4a name' % rel)
+            assert 'TIO_EMU_ONLY' not in (FW / rel).read_text(), (rel, 'the store is guarded by TIO_BOARD_STORE, not TIO_EMU_ONLY')
+            print('%s without TIO_BOARD_STORE: no store name' % rel)
     print('board_store_native_host_test: PASS')
 if __name__ == '__main__':
     main()

@@ -45,10 +45,11 @@
  *
  * Run from the repository root (host clang, AddressSanitizer; not -fsanitize=alignment: the board reads guest words):
  *   cc -std=c11 -Wall -Wextra -Werror -fsanitize=address -g $(python3 -I firmware/tests/host_layout.py --flags) \
- *      -DTIO_EMU_ONLY=1 -DTIO_RELEASE_LABEL='"EMU-ONLY-TEST"' -I firmware/src firmware/tests/board_v2_test.c \
+ *      -DTIO_BOARD=1 -DTIO_EMU_ONLY=1 -DTIO_RELEASE_LABEL='"EMU-ONLY-TEST"' -I firmware/src firmware/tests/board_v2_test.c \
  *      firmware/src/common-v1/tio_text.c -o <scratch>/board_v2_test
  *   <scratch>/board_v2_test [<scratch>/renders]
- * and the same with -DTB_TEST_CLOCKS=1 and -DTB_TEST_CLOCKS=2 added to the cc line. */
+ * and the same with -DTB_TEST_CLOCKS=1 and -DTB_TEST_CLOCKS=2 added to the cc line. A device tree (TMG23) is the same cc
+ * line with only -DTIO_BOARD=1 (no TIO_EMU_ONLY, no label): TB_TRACE 0, no notice, no test strip. */
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -2384,7 +2385,12 @@ int main(int argc, char **argv) {
   CHECK(m8_hook_board_ctor(bv, 11, 22, 33, 44) == bv);
   CHECK(ctor_args[0] == 11 && ctor_args[1] == 22 && ctor_args[2] == 33 && ctor_args[3] == 44);
   t = tb_tail(bv);
+#if TIO_EMU_ONLY || TB_TRACE
   CHECK(t && t->root == NULL && t->timer == NULL && t->page == 0 && t->level == -1 && logs > logs0);
+#else
+  /* A device tree (TMG23): the armed constructor logs nothing (no notice, event 160 is a trace line). */
+  CHECK(t && t->root == NULL && t->timer == NULL && t->page == 0 && t->level == -1 && logs == logs0);
+#endif
   Obj *page = new_obj(NULL, K_BOX);
   root = new_obj(page, K_BOX);
   Obj *stack = new_obj(root, K_BOX), *indicator = new_obj(root, K_BOX);

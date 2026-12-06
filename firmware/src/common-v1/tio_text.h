@@ -126,12 +126,12 @@ enum TIOTextKey {
  TT_BOARD_BRIGHTER,
  TT_BOARD_AUTO,
  TT_BOARD_AUTO_HOLDS,
- TT_BOARD_MEDIA,     /* EMU-ONLY board stage 4b: page titles 5 to 8 (B8a), the last stop's "More", the next event's label */
+ TT_BOARD_MEDIA,     /* Board stage 4b: page titles 5 to 8 (B8a), the last stop's "More", the next event's label */
  TT_BOARD_WORK,
  TT_BOARD_HOME,
  TT_BOARD_MORE,
  TT_BOARD_NEXT,
- TT_BOARD_AM,        /* EMU-ONLY board stage 4c: the 12-hour mark, the event countdown, the next turn's distance ({n}: a number) */
+ TT_BOARD_AM,        /* Board stage 4c: the 12-hour mark, the event countdown, the next turn's distance ({n}: a number) */
  TT_BOARD_PM,
  TT_BOARD_SOON,
  TT_BOARD_METRES,

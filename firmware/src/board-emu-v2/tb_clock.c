@@ -1,4 +1,4 @@
-/* EMU-ONLY board system, stage 3b (emulator only, never a release, never a device): the clock in seven styles at four sizes,
+/* Board system, stage 3b: the clock in seven styles at four sizes,
  * on Main and as a block on side pages (BUILD-STAGE3.md Part B; DESIGN.md sections 14 and 18.7). The rules are tb_clock.h.
  *
  * How each style is drawn (B3):
@@ -43,8 +43,8 @@
 #include "../common-v1/tio_ui.h"
 #include "../common-v1/tio_text.h"
 #include "../font-v1/font_test.h"
-#if !TIO_EMU_ONLY
-#error "board-emu-v2 is EMU-ONLY: build.py defines TIO_EMU_ONLY=1 only for an emuOnly tree; a release tree must not compile it"
+#if !TIO_BOARD
+#error "board-emu-v2 is the board system: firmware_profile.h TIO_BOARD 1 compiles it"
 #endif
 
 extern void *native_label_create(void *),*menu_font(int,int),*stream_canvas_create(void *),*stream_memalign(size_t,size_t);
@@ -58,8 +58,7 @@ extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
 #if TB_TRACE
 #define CLOG(...) native_log(1,0,0,0,__VA_ARGS__)
 #else
-static inline void tb_clock_no_log(const char *f,...){(void)f;}
-#define CLOG(...) tb_clock_no_log(__VA_ARGS__)
+#define CLOG(...) do{if(0)native_log(1,0,0,0,__VA_ARGS__);}while(0)   /* compiled out: no call, no string, no argument evaluated */
 #endif
 
 #define TB_CANVAS_L8 6u                  /* lv_canvas_set_buffer colour format: one byte per pixel (nav_lvgl.c, app_lvgl.c) */

@@ -1,6 +1,6 @@
 #ifndef TIO_BOARD_EMU_H
 #define TIO_BOARD_EMU_H
-/* EMU-ONLY (emulator only, never a release, never a device): the board system, stages 1, 2, 3a and 3b (private notes,
+/* The board system, stages 1, 2, 3a and 3b (private notes,
  * dirty/emu/dashboard-redesign-1/BUILD-STAGE1.md revision 3, BUILD-STAGE2.md and BUILD-STAGE3.md Parts A and B; the design
  * is DESIGN.md beside them). Stage 3a's switches are in tb_switches.h.
  * Stage 2 adds the click and the 1 s hold, selection on side pages (tb_select.h), opening apps from a tile, the
@@ -9,7 +9,9 @@
  * stock 1.0.6.11 patch sites, its tail behind the stock BoardView, its cover step and its readers of the stock dashboard
  * snapshot (src/board-emu-v1, the reference), and replaces BOARD2's three fixed pages with a strip of pages (stage 1: Left 1,
  * Main, Right 1; stage 2: Left 2 to Right 3) drawn from a version 2 record (tb_strip.h) on a grid engine (tb_layout.h). board.c refuses to compile
- * unless build.py says the tree is emuOnly (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME> label of RELEASE).
+ * unless firmware_profile.h says TIO_BOARD 1. In an emuOnly tree (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME>
+ * label of RELEASE) it also has the stored record (TIO_BOARD_STORE), the test strips, the trace lines and the notice; a
+ * device tree (TMG23) has the built-in record only.
  * Stage 4a (BUILD-STAGE4.md Part A) stores the record; stage 4c (Part C) lays the automatic Main out from it (tb_mainlay.h,
  * tb_live.h, tb_main.c): item switches, chips and lines, clock positions and format, two slots and the live items.
  *
@@ -118,10 +120,18 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 #ifndef TB_BACK_TO_BOARD
 #define TB_BACK_TO_BOARD 1
 #endif
-/* Stage 2 trace lines ([TurboBoard] in the native log): 1 (default) logs the click hook, holds, releases, selection steps,
- * launches, the probe and the back-to-board step; 0 logs only stage 1's event lines. */
+/* Stage 2 trace lines ([TurboBoard] in the native log): 1 logs the click hook, holds, releases, selection steps, launches,
+ * the probe, the back-to-board step and event 160 (the tail armed); 0 logs only the failure events (161 to 166). The default
+ * is 1 in an emuOnly tree and 0 in a device tree (TMG23), which refuses 1. */
 #ifndef TB_TRACE
+#if TIO_EMU_ONLY
 #define TB_TRACE 1
+#else
+#define TB_TRACE 0
+#endif
+#endif
+#if TB_TRACE && !TIO_EMU_ONLY
+#error "TB_TRACE 1 is for an EMU-ONLY tree only: a device tree logs no board trace line"
 #endif
 #define TB_STOCK_MANAGER_STATE_LIST 1u   /* view manager state while the app list (and every TurboIO page in it) is up */
 
@@ -355,11 +365,11 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
  * is then left empty and the caller builds the page again from the snapshot). Stage 4a (A6): strip is the record the
  * caller's reader got (strip_get: checked); NULL reads as the built-in default's four items with Main's pixel L clock. */
 uint32_t tb_main_lines(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x,bool *untitled);
-/* Stage 4a (A5): the record getter and its prepare call, in global-remote-v1/remote_native.c (EMU-ONLY). */
+/* Stage 4a (A5): the record getter and its prepare call, in global-remote-v1/remote_native.c. */
 const uint8_t *tio_board_record(size_t *len,uint32_t *serial);
 void tio_board_record_prepare(void);
-/* Stage 4b (B6, B9): the last-app memory in the controller's block (remote_native.c, EMU-ONLY): never creates the block; with
- * none the getter returns 0 and the setter does nothing. The setter refuses what tb_app_rememberable refuses; 0 clears. */
+/* Stage 4b (B6, B9): the last-app memory, in the controller's block (store) or the controller itself (device tree;
+ * remote_native.c): never creates either; with none the getter returns 0 and the setter does nothing. The setter refuses what tb_app_rememberable refuses; 0 clears. */
 unsigned tio_board_last_app(void);
 void tio_board_last_app_set(unsigned app);
 void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's icon, text and level in place */

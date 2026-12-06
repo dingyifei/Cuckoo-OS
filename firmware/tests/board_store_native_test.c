@@ -17,8 +17,8 @@
 static void (*host_timer_callback(void *))(void *);
 static void *host_timer_user(void *);
 #include "remote_native_host.inc"
-#if !TIO_EMU_ONLY
-#error "this test builds remote_native.c with TIO_EMU_ONLY=1"
+#if !TIO_EMU_ONLY || !TIO_BOARD_STORE
+#error "this test builds remote_native.c as an emuOnly tree: TIO_EMU_ONLY=1, TIO_BOARD_STORE 1"
 #endif
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)

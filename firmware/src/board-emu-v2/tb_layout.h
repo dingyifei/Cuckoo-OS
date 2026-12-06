@@ -1,6 +1,6 @@
 #ifndef TIO_TB_LAYOUT_H
 #define TIO_TB_LAYOUT_H
-/* EMU-ONLY board, stage 1 (BUILD-STAGE1.md sections 4 and 6): pure geometry of the lens pages, in lens pixels. No stock
+/* Board, stage 1 (BUILD-STAGE1.md sections 4 and 6): pure geometry of the lens pages, in lens pixels. No stock
  * address or stock offset lives here; everything is the design's own grid (DESIGN.md section 3) and is host-tested in
  * tests/board_v2_layout_test.c. Tables are function-local so a file that includes this header and uses none of them
  * carries none of them. */

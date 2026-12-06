@@ -1,6 +1,6 @@
 #ifndef TIO_TB_LIVE_H
 #define TIO_TB_LIVE_H
-/* EMU-ONLY board, stage 4c (BUILD-STAGE4.md C3, C4): pure rules for the automatic Main's live items and its clock format.
+/* Board, stage 4c (BUILD-STAGE4.md C3, C4): pure rules for the automatic Main's live items and its clock format.
  * No stock call, no LVGL, nothing allocates; host-tested in tests/board_v2_mainlay_test.c. The language's words come in
  * as arguments (tio_text keys in board.c / tb_main.c), so this header holds no CJK text.
  *

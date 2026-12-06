@@ -1,6 +1,6 @@
 #ifndef TIO_TB_TEXT_H
 #define TIO_TB_TEXT_H
-/* EMU-ONLY board, stage 1 (BUILD-STAGE1.md sections 6 and 8): pure text rules, host-tested in tests/board_v2_text_test.c.
+/* Board, stage 1 (BUILD-STAGE1.md sections 6 and 8): pure text rules, host-tested in tests/board_v2_text_test.c.
  * Clock text, date text from a broken-down time, event time text, the next-event pick, the all-day and tomorrow rules,
  * truncation by columns, count labels and the battery icon choice. No stock call here: board.c turns times into TBTm with
  * stock gmtime_r and passes the language's strings in. Nothing here allocates; every writer takes its buffer size. */

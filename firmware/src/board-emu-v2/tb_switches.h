@@ -6,7 +6,7 @@
  * flipping it means changing that one line (build.py has no extra-define input), then a repin build.
  *
  * The rulings R1 to R4 of BUILD-STAGE3.md section A7 are built as the spec's defaults; the owner has not ruled on them yet
- * (OPEN-QUESTIONS.md OQ20 to OQ23). R5 (OQ24) is board.h's TB_TRACE, which stays 1. OQ25 (the plain zero for clock digits
+ * (OPEN-QUESTIONS.md OQ20 to OQ23). R5 (OQ24) is board.h's TB_TRACE: 1 in an emuOnly tree, 0 in a device tree. OQ25 (the plain zero for clock digits
  * only) is the generator's CLOCK_PLAIN_ZERO in tools/font_tables.py. */
 
 /* A4: the test strip, a second built-in record with the Missing and Late test tiles and the open / click-only edge stops.
@@ -19,6 +19,11 @@
  * (labels EMU-ONLY-...TESTC1 / ...TESTC2), Main and six pages of clock blocks, test record 1 or 2 of B6. */
 #ifndef TB_TEST_CLOCKS
 #define TB_TEST_CLOCKS 0
+#endif
+/* The test strips are part of the stored-record system (TIO_BOARD_STORE, firmware_profile.h): a device tree draws the
+ * built-in strip only. */
+#if (TB_TEST_STRIP || TB_TEST_CLOCKS) && !TIO_EMU_ONLY
+#error "TB_TEST_STRIP and TB_TEST_CLOCKS are for an EMU-ONLY tree only: a device tree draws the built-in strip"
 #endif
 /* Both test strips replace the one compiled-in record, so at most one of them can be on. */
 #if TB_TEST_STRIP && TB_TEST_CLOCKS
@@ -71,9 +76,10 @@
 #endif
 
 /* ---- stage 4a (BUILD-STAGE4.md A0, A5, A7): the stored record and its message family ----
- * The three switches below are read by global-remote-v1/remote_native.c (its board glue, inside #if TIO_EMU_ONLY) and by
- * tb_cfg.h. The two test switches are refused outside an EMU-ONLY tree, as the test labels are (build.py defines
- * TIO_EMU_ONLY=1 only for an emuOnly tree). */
+ * The three switches below are read by global-remote-v1/remote_native.c (its store glue, inside #if TIO_BOARD_STORE) and
+ * by tb_cfg.h. A device tree compiles no store (firmware_profile.h TIO_BOARD_STORE 0), so they do nothing there. The two
+ * test switches are refused outside an EMU-ONLY tree, as the test labels are (build.py defines TIO_EMU_ONLY=1 only for an
+ * emuOnly tree). */
 
 /* A0: the replayed transfer. 0 (default): QUERY's token comes from tap_random(). 1: QUERY issues a fixed nonzero token
  * computed from the client id (tb_cfg_test_token), so replay frames written before the run can carry it. */

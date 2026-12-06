@@ -1,6 +1,6 @@
 #ifndef TIO_TB_CHECK_H
 #define TIO_TB_CHECK_H
-/* EMU-ONLY board, stage 4a (BUILD-STAGE4.md A3): the full checker of the version 2 record. Pure: no stock call, no LVGL,
+/* Board, stage 4a (BUILD-STAGE4.md A3): the full checker of the version 2 record. Pure: no stock call, no LVGL,
  * nothing allocates; host-tested in tests/board_v2_check_test.c (every rule, the built-in records of every switch variant,
  * and a byte-flip fuzz under AddressSanitizer). Included after tb_select.h, whose tb_open_kind rule 31 uses.
  *

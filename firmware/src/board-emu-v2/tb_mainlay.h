@@ -1,6 +1,6 @@
 #ifndef TIO_TB_MAINLAY_H
 #define TIO_TB_MAINLAY_H
-/* EMU-ONLY board, stage 4c (BUILD-STAGE4.md Part C, sections C3, C5 and C6): the automatic Main's layout, pure. It turns
+/* Board, stage 4c (BUILD-STAGE4.md Part C, sections C3, C5 and C6): the automatic Main's layout, pure. It turns
  * (the record, what is relevant now, the clock's measured box) into rectangles: the clock, the 12-hour mark, the date, the
  * lines in the four text rows, the chips in the status row and the two slots. No stock call, no LVGL, nothing allocates;
  * host-tested in tests/board_v2_mainlay_test.c against tables generated from the design script

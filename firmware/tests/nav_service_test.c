@@ -10,7 +10,7 @@
  * gets, the trace lines, allocations and frees, and the power hold; each case ends with the slot destroyed and no
  * block, hold or timer left.
  *
- * EMU-ONLY board (case 9, review N2 of board4): built with -DTIO_EMU_ONLY=1 -DTIO_RELEASE_LABEL='"EMU-ONLY-TEST"' added to
+ * The board (case 9, review N2 of board4): built with -DTIO_BOARD=1 added to
  * the runner's compile line (against the nav_service_host.inc it writes with --out), the module handlers are driven and
  * the "page closed" input nav_service.c passes to the board's tb_page_hold is checked. The runner itself (and the gate)
  * builds without it, so the release behaviour is what it checks. */
@@ -120,10 +120,10 @@ unsigned tio_lang(void){return 0;}
 bool tap_service_visible(void *p){(void)p;return false;}
 bool tm_slot_visible(TMMusicSlot *s){(void)s;return false;}
 bool tf_slot_visible(TFSlot *s){(void)s;return false;}
-#if TIO_EMU_ONLY
-/* EMU-ONLY board, stage 2 (board4 review N2): the module handlers are driven by the case below, so the "page closed"
+#if TIO_BOARD
+/* Board, stage 2 (board4 review N2): the module handlers are driven by the case below, so the "page closed"
  * decision nav_service.c makes for the board's back-to-board step (which handler took the hold, the camera's and My
- * apps' page state before and after it) is checked here. Built only by hand, with -DTIO_EMU_ONLY=1 (see main). */
+ * apps' page state before and after it) is checked here. Built only by hand, with -DTIO_BOARD=1 (see main). */
 static unsigned emu_by,emu_page_holds;static bool emu_cam_open,emu_apps_open,emu_closes,emu_last_closed;
 bool tc_native_visible(void *a){return a==app&&emu_cam_open;}
 bool tap_service_page_open(void *a){return a==app&&emu_apps_open;}
@@ -297,8 +297,8 @@ int main(void){
   now_ms=at+999;run_tick();assert(c->runtime.active&&c->runtime.hidden&&c->last_check==at&&trace_count==0);
   now_ms=at+1000;run_tick();assert(!c->runtime.active&&c->last_check==at+1000&&trace_count==1&&events_42(1)==1);finish();}
 
-#if TIO_EMU_ONLY
- /* 9. EMU-ONLY board (review N2): the "page closed" input of tb_page_hold. Camera: a hold that leaves the page up (the
+#if TIO_BOARD
+ /* 9. Board (review N2): the "page closed" input of tb_page_hold. Camera: a hold that leaves the page up (the
   * countdown cancel, the screen-off wake) is not closed, one that closes it is. My apps: a sub-page back is not closed, the
   * exit is. Focus and Music: closed. The navigation branch's close: closed. No handler: no call, stock handles the key. */
  {struct {unsigned by;bool cam,apps,closes,want;} k[]={
@@ -311,7 +311,7 @@ int main(void){
    assert(emu_page_holds==1&&emu_last_closed==k[i].want&&stock_events==st);finish();}
   reset();emu_by=TB_HOLD_NONE;emu_page_holds=0;unsigned st=stock_events;back_key();assert(emu_page_holds==0&&stock_events==st+1);finish();
   reset();start_visible(91);emu_page_holds=0;back_key();assert(emu_page_holds==1&&emu_last_closed);finish();
-  printf("PASS nav_service host, EMU-ONLY: the back-to-board 'page closed' decision (camera, My apps, Focus, Music, navigation, none)\n");}
+  printf("PASS nav_service host, board (TIO_BOARD): the back-to-board 'page closed' decision (camera, My apps, Focus, Music, navigation, none)\n");}
 #endif
 
  printf("PASS nav_service host (O6: kept and visible routes end under stock Navigation, event 42 results 1 and 2; other apps, "

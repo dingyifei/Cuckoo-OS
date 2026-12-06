@@ -84,8 +84,8 @@ bool tf_slot_visible(TFSlot *s){TFControl *c=control(false);return c&&c->slot==s
 void tf_live(uint32_t now,TSLive *out){TFControl *c=control(false);if(!c||!out)return;
  const bool running=c->state.status==TF_RUNNING;if(!running&&c->state.status!=TF_PAUSED)return;
  uint32_t left=c->state.remaining_ms,dt=running?(uint32_t)(now-c->state.last_tick):0;out->pomodoro=true;out->pomodoro_ms=dt>=left?0:left-dt;
-#if TIO_EMU_ONLY
- out->pomodoro_paused=!running;   /* EMU-ONLY board stage 4c (C4): paused, the time standing still */
+#if TIO_BOARD
+ out->pomodoro_paused=!running;   /* Board stage 4c (C4): paused, the time standing still */
 #endif
 }
 bool tf_slot_open(TFSlot *s){return enter(control(true),s,stream_tick());}

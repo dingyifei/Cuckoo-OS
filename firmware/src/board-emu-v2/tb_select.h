@@ -1,6 +1,6 @@
 #ifndef TIO_TB_SELECT_H
 #define TIO_TB_SELECT_H
-/* EMU-ONLY board, stage 2 (BUILD-STAGE2.md sections 4, 5, 6 and 7): pure selection logic, host-tested in
+/* Board, stage 2 (BUILD-STAGE2.md sections 4, 5, 6 and 7): pure selection logic, host-tested in
  * tests/board_v2_select_test.c. No stock call and no LVGL here: the keys, the page's selection mode, its groups and items,
  * the state machine, the brightness level of each part of a tile, and the launch table. Nothing allocates.
  *
@@ -345,7 +345,7 @@ static inline unsigned tb_app_of_name(const char *name)
 /* Stage 4b (REVIEW-1 S4): an open by name is remembered only when the name maps to a board app. A name the map does not
  * know (Do Not Disturb, Turbo Display, an unexpected package) leaves the memory as it was, as the setter does for Recorder;
  * only the two refusal paths clear it, with an explicit TB_APP_NONE. Returns the mapped id (0: nothing written). The setter
- * lives in global-remote-v1/remote_native.c (EMU-ONLY); this is compiled only where it is called. */
+ * lives in global-remote-v1/remote_native.c; this is compiled only where it is called. */
 void tio_board_last_app_set(unsigned app);
 static inline unsigned tb_note_app(const char *name)
 {

@@ -304,6 +304,12 @@ static void unarmed_hooks(bool destroyed,bool broken){
   #undef ONCE
 }
 
+#if TIO_BOARD
+/* The board's last-app memory (global-remote-v1/remote_native.c): menu10.c's list launches note the app here (tb_note_app,
+ * TIO_BOARD 1 through firmware_profile.h, as in the device build). */
+static unsigned board_last_app_calls;
+void tio_board_last_app_set(unsigned app){(void)app;board_last_app_calls++;}
+#endif
 int main(void){
   /* 7. port_allocate.c and menu10.c agree on the tail through menu9.h: the request is the tail's end, and the armed
    *    tail ends inside it (the malloc is exact, so ASan sees any access past it). */

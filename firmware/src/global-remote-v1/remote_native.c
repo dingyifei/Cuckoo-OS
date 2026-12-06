@@ -16,11 +16,15 @@ extern void fm_language_changed(void),fm_sync(void *);
 #include "../navigation-runtime-v1/menu9.h"
 #include <stddef.h>
 #include <string.h>
-#if TIO_EMU_ONLY
+#if TIO_BOARD_STORE
 /* EMU-ONLY board stage 4a (BUILD-STAGE4.md A4, A5, A7): the stored record's block, its two exports, its file I/O and the
- * board message family. Everything of it in this file sits inside #if TIO_EMU_ONLY, as nav_service.c wraps its board calls:
- * a release tree built from this file gains no store and no message family. */
+ * board message family. Everything of it in this file sits inside #if TIO_BOARD_STORE (firmware_profile.h: an emuOnly
+ * tree only): a device tree built from this file gains no store, no bank file and no message family. */
 #include "../board-emu-v2/tb_cfg.h"
+#elif TIO_BOARD
+/* The board system in a device tree: the built-in record (tb_strip.h tb_strip_default) and the last-app memory only. */
+#include "../board-emu-v2/tb_strip.h"
+#include "../board-emu-v2/tb_select.h"
 #endif
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_next(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern uint32_t stream_tick(void),tap_random(void);
@@ -40,12 +44,14 @@ extern bool tgr_intercept(void *);
 extern unsigned tgr_group_send(void *,uint32_t);
 extern void tgr_raw_wheel(const void *),tgr_sim_wheel(int);
 typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying;TKState knob;unsigned synthetic_depth;
-#if TIO_EMU_ONLY
+#if TIO_BOARD_STORE
  TBCfgBlock *board;   /* stage 4a: the stored record's block (heap, made once, never freed); NULL until the board or its family needs it */
+#elif TIO_BOARD
+ uint8_t board_last_app;   /* stage 4b: the last app the board opened, 0 = none (RAM only, as in the store's block) */
 #endif
 } Control;
 static void tick(void *);
-#if TIO_EMU_ONLY
+#if TIO_BOARD_STORE
 extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
 static void board_tick(Control *c);
 #endif
@@ -71,19 +77,19 @@ static bool allowed(void){const char *top=gate_top();return top&&listed(top);}
  * only). The name is the one stock's launcher app table gives its Navigation entry; tests/remote_app_name_test.py reads
  * that entry from the stock image and compares it with the one string literal in this function. */
 static bool input_allowed(void){const char *top=gate_top();return top&&(listed(top)||!strcmp(top,"com.rayneo.liteos.navigation"));}
-#if TIO_EMU_ONLY
+#if TIO_BOARD_STORE
 static Control *control_by(bool board){
 #else
 static Control *control(void){
 #endif
  void *t=NULL;for(unsigned j=0;j<512;j++){t=stream_timer_next(t);if(!t)break;if(*(void(**)(void*))((uint8_t*)t+TIO_STOCK_TIMER_CB)==tick){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_USER);return c&&c->magic==0x54475231&&c->timer==t?c:NULL;}if(j==511)return NULL;}
  Control *c=stream_memalign(8,sizeof *c);if(!c)return NULL;memset(c,0,sizeof *c);c->magic=0x54475231;c->timer=stream_timer_create(tick,1000,c);if(!c->timer){stream_free(c);return NULL;}c->menu.stored=(TMLStored){.rows=3,.bank=1,.readable=true};tt_default(&c->tiles.stored.config);c->tiles.stored.bank=1;c->tiles.stored.readable=true;tt_compact(&c->tiles.stored.config,&c->active);
-#if TIO_EMU_ONLY
+#if TIO_BOARD_STORE
  native_log(1,0,0,0,"[TurboBoard] control made by=%s",board?"board":"other");   /* stage 4a, A5: who made the controller */
 #endif
  return c;
 }
-#if TIO_EMU_ONLY
+#if TIO_BOARD_STORE
 static Control *control(void){return control_by(false);}
 #endif
 /* Read-only scan used by label renderers: never create a controller here. */
@@ -150,7 +156,7 @@ void tgr_runtime_snapshot(TDSample *s){
  if(c->knob.window){s->extension_valid|=TD_EXT_CALIBRATION;s->calibration_state=c->knob.state;s->calibration_window=c->knob.window;s->calibration_elapsed=c->knob.elapsed;s->calibration_samples=c->knob.samples;s->calibration_net=c->knob.net;s->calibration_absolute=c->knob.absolute;s->calibration_sequence=c->knob.sequence;}
 }
 static void tick(void *t){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_USER);
-#if TIO_EMU_ONLY
+#if TIO_BOARD_STORE
  if(c)board_tick(c);   /* stage 4a: the token's expiry, and the 10 s load retry while the store is not ready */
 #endif
  if(c){bool ok=allowed();tk_poll(&c->knob,stream_tick(),ok&&c->menu_app&&fm_menu_plain(c->menu_app));if(!input_allowed()||(uint32_t)(stream_tick()-c->gate.seen)>15000)memset(&c->gate,0,sizeof c->gate);if(!ok||(uint32_t)(stream_tick()-c->menu.issued)>120000)c->menu.token=0;if(!ok||(uint32_t)(stream_tick()-c->tiles.issued)>120000)c->tiles.token=0;}}
@@ -227,7 +233,18 @@ void tgr_native_message(const TIONativeMessage *m){
  if(r==TGR_OK&&q.op>=TGR_PREVIOUS&&q.op<=TGR_BACK)r=inject(q.op);
  uint8_t out[74];tgr_reply(raw,&c->gate,&q,r,stream_tick());tgr_carrier(out,raw,true);(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);
 }
-#if TIO_EMU_ONLY
+#if TIO_BOARD && !TIO_BOARD_STORE
+/* ---- the board system in a device tree: the built-in record only ----
+ * No store: no block, no bank file, no load, no message family (a TBS: message is not this file's and gets no answer).
+ * The getter always gives the built-in record with serial 0, so the board's record sync never fires after the show. The
+ * show's prepare makes the controller, as the store build's does (minus the block), so the last-app memory has a home;
+ * the two accessors use find() and never control(), as there. */
+const uint8_t *tio_board_record(size_t *len,uint32_t *serial){*serial=0u;return tb_strip_default(len);}
+void tio_board_record_prepare(void){(void)control();}
+unsigned tio_board_last_app(void){Control *c=find();return c?c->board_last_app:0u;}
+void tio_board_last_app_set(unsigned app){Control *c=find();if(!c||!tb_app_rememberable(app))return;c->board_last_app=(uint8_t)app;}
+#endif
+#if TIO_BOARD_STORE
 /* ---- EMU-ONLY board stage 4a (BUILD-STAGE4.md A4, A5, A7): the stored record ----
  * The block (tb_cfg.h TBCfgBlock, about 2,870 bytes) hangs off the controller: allocated once, by the first caller that
  * needs it (the board's show through tio_board_record_prepare, or a board message), never freed. The two exports serve the

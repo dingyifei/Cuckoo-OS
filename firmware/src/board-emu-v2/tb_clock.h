@@ -1,6 +1,6 @@
 #ifndef TIO_TB_CLOCK_H
 #define TIO_TB_CLOCK_H
-/* EMU-ONLY board, stage 3b (BUILD-STAGE3.md Part B; DESIGN.md sections 14 and 18.7): the pure rules of the seven clock
+/* Board, stage 3b (BUILD-STAGE3.md Part B; DESIGN.md sections 14 and 18.7): the pure rules of the seven clock
  * styles at four sizes. No stock call and no LVGL here (tb_clock.c draws); host-tested in tests/board_v2_clock_test.c.
  *
  * - Which style and size is drawn (B3): S is always pixel digits; hollow and analogue are refused at M and fall back to

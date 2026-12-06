@@ -1,4 +1,4 @@
-/* EMU-ONLY board system, stages 1 and 2 (emulator only, never a release, never a device): the pager, a side page's status row
+/* Board system, stages 1 and 2: the pager, a side page's status row
  * and one draw function per block kind, by rectangle size (BUILD-STAGE1.md sections 5 and 6; BUILD-STAGE2.md section 6:
  * the full and name-row frames, the wide and icon-only tile shapes, the selection levels, caret and group bar, the name row
  * and "Did not open"). Positions come from tb_layout.h;
@@ -15,8 +15,8 @@
 #include "../common-v1/tio_ui.h"
 #include "../common-v1/tio_text.h"
 #include "../global-remote-v1/lang_flag.h"   /* stage 4b: TLG_ZH (the date block's short form) */
-#if !TIO_EMU_ONLY
-#error "board-emu-v2 is EMU-ONLY: build.py defines TIO_EMU_ONLY=1 only for an emuOnly tree; a release tree must not compile it"
+#if !TIO_BOARD
+#error "board-emu-v2 is the board system: firmware_profile.h TIO_BOARD 1 compiles it"
 #endif
 
 /* The pager (every page): one mark per page of the strip, the current one high, the others track, at y (30 under a status
