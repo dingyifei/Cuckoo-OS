@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """EMU-ONLY board stage 4b (BUILD-STAGE4.md B9, C10): checks of tools/board_record.py `data`, the phone's data frames for
 the replay (schedule batch: business 22 type 5; to-do batch: business 22 type 6; the phone clock: business 15 type 5
-sync_time). Host only: no device, no emulator, no network.
+sync_time; stage 4c: the weather, business 15 type 18 current_weather_update, and the units, business 15 type 5
+system_unints_config). Host only: no device, no emulator, no network.
 
 Every frame the tool writes is decoded here by code of this file, not the tool's: the RNLink header, the CRC-16 (checked with
 binascii.crc_hqx, init 0, an independent implementation of poly 0x1021), the sequence, the PbMsg fields 1 to 6 and their
@@ -238,11 +239,38 @@ def test_batches_and_options(tmp):
     check(kept['eventID'] == 77 and kept['status'] == 2 and list(kept) == SCHED_KEYS, 'logged-key overrides in place')
     ts = [float(l.split('\t')[1]) for l in (d / 'frames.tsv').read_text().splitlines()[1:]]
     check(ts[0] == 2.5 and ts[6] == 2.5 and abs(ts[7] - 2.55) < 1e-9, 't and gap: %r' % ts[:8])
-    for bad, what in (({'frames': [{'kind': 'weather'}]}, 'unknown data frame kind'),
+    for bad, what in (({'frames': [{'kind': 'route'}]}, 'unknown data frame kind'),   # stage 4c: weather is a kind now
                       ({'frames': [{'kind': 'todo', 'items': [{'title': 'a', 'colour': 1}]}]}, 'unknown key')):
         p = Path(tmp) / 'bad.json'; p.write_text(json.dumps(bad))
         r = subprocess.run([sys.executable, '-I', str(TOOL), 'data', str(p), '-o', str(Path(tmp) / 'bad')], capture_output=True, text=True)
         check(r.returncode != 0 and what in r.stderr, 'refused: %s (%r)' % (what, r.stderr.strip()))
+
+
+def test_weather_units(tmp):
+    print('$ stage 4c: weather (business 15, type 18) and units (business 15, type 5, system_unints_config)')
+    d = Path(tmp) / 'wx'; d.mkdir()
+    res = run_tool({'now': '2026-12-04 13:47:05', 'offset': 28800, 'frames': [
+        {'kind': 'weather', 'location': 'Shanghai', 'icon': 101, 'temp': 18},
+        {'kind': 'weather', 'location': '上海', 'icon': 302, 'temp': -3, 'ts': 1796356284},
+        {'kind': 'units', 'temp_unit': 2},
+        {'kind': 'units'}]}, d)
+    got = verify_dir(d)
+    if got is None:
+        return
+    check([(b, t) for _, b, t, _ in got] == [(15, 18), (15, 18), (15, 5), (15, 5)], 'weather/units frame list %r' % [(b, t) for _, b, t, _ in got])
+    w = got[0][3]
+    check(list(w) == ['cmd', 'payload'] and w['cmd'] == 'current_weather_update', 'weather keys')
+    check(list(w['payload']) == ['value', 'mode', 'data', 'ts'] and w['payload']['value'] == 0 and w['payload']['mode'] == 0, 'weather payload keys')
+    check(w['payload']['ts'] == str(res['now_utc']), 'weather ts defaults to now, as a string: %r' % w['payload']['ts'])
+    inner = json.loads(w['payload']['data'])
+    check(list(inner) == ['location', 'icon', 'temp'] and inner == {'location': 'Shanghai', 'icon': 101, 'temp': 18}, 'weather data %r' % inner)
+    inner = json.loads(got[1][3]['payload']['data'])
+    check(inner == {'location': '上海', 'icon': 302, 'temp': -3} and got[1][3]['payload']['ts'] == '1796356284', 'weather data 2 %r' % inner)
+    u = got[2][3]
+    check(list(u) == ['cmd', 'payload'] and u['cmd'] == 'system_unints_config' and list(u['payload']) == ['value', 'mode', 'data'], 'units keys')
+    inner = json.loads(u['payload']['data'])
+    check(list(inner) == ['date_format', 'time_format', 'temp_unit', 'measurement'] and inner['temp_unit'] == 2, 'units data %r' % inner)
+    check(json.loads(got[3][3]['payload']['data']) == {'date_format': 'yyyy/M/d', 'time_format': 1, 'temp_unit': 1, 'measurement': 2}, 'units defaults')
 
 
 def dashboard_obj(tmp, name, frame):
@@ -305,8 +333,9 @@ def test_replay(tmp, rd):
     for r in rows[1:]:
         biz, t, label = int(r[col['biz']]), r[col['pb_type']], r[col['cmd_action']]
         k = ('clock' if (biz, t, label) == (15, '5', 'cmd=sync_time') else 'schedule' if (biz, t) == (22, '5')
-             else 'todo' if (biz, t) == (22, '6') else 'dashboard' if (biz, t, label) == (15, '18', 'cmd=dashboard_config')
-             else None)
+             else 'todo' if (biz, t) == (22, '6') else 'weather' if (biz, t, label) == (15, '18', 'cmd=current_weather_update')
+             else 'units' if (biz, t, label) == (15, '5', 'cmd=system_unints_config')
+             else 'dashboard' if (biz, t, label) == (15, '18', 'cmd=dashboard_config') else None)
         if k:
             picked.setdefault(k, []).append(r)
     n = 0
@@ -334,6 +363,11 @@ def test_replay(tmp, rd):
                 spec = {'frames': [{'kind': 'clock', 'utc': int(inner['utc']), 'offset': inner['offset'], 'timezone': inner['timezone']}]}
             elif kind == 'schedule':
                 spec = {'frames': [{'kind': 'schedule', 'total': obj['scheduleTotal'], 'events': [dict(e) for e in obj['eventList']]}]}
+            elif kind == 'weather':   # stage 4c
+                inner = json.loads(obj['payload']['data'])
+                spec = {'frames': [dict(kind='weather', ts=int(obj['payload']['ts']), **inner)]}
+            elif kind == 'units':     # stage 4c
+                spec = {'frames': [dict(kind='units', **json.loads(obj['payload']['data']))]}
             else:
                 spec = {'frames': [{'kind': 'todo', 'total': obj['total'], 'items': [dict(e) for e in obj['eventList']]}]}
             for e in spec['frames'][0].get('events', []):   # times given as logged keys; start/end only to satisfy the parser
@@ -343,7 +377,7 @@ def test_replay(tmp, rd):
             mine = (d / 'frames.bin').read_bytes()
             check(mine == want, 'replay %s seq %d: rebuilt frame differs (%d vs %d bytes)' % (kind, seq, len(mine), len(want)))
             n += 1
-    for k in ('clock', 'schedule', 'todo', 'dashboard'):
+    for k in ('clock', 'schedule', 'todo', 'weather', 'units', 'dashboard'):
         check(k in picked, 'replay folder has a %s frame' % k)
     print('  %d logged frames rebuilt (%s)' % (n, ', '.join('%s %d' % (k, len(v)) for k, v in sorted(picked.items()))))
 
@@ -355,6 +389,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='board-record-data-') as tmp:
         test_main_set(tmp)
         test_batches_and_options(tmp)
+        test_weather_units(tmp)
         test_dashboard(tmp)
         test_mutation(tmp)
         if a.replay:

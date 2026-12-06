@@ -17,7 +17,7 @@ network. It writes
 The record file:
   {"header": {"flags": 12, "beyond_left": [3, 0], "beyond_right": [4, 0], "select_ms": 0, "edge": [50, 30],
               "beyond_l2": [1, 0], "spare": 0, "generation": 0},
-   "main": {"mode": 0, "items": 15, "soon": 15, "clock": [4, 2, 0, 0], "slots": [[0,0,0,0,0,0], [0,0,0,0,0,0]],
+   "main": {"mode": 0, "items": 511, "soon": 15, "clock": [4, 2, 0, 0], "slots": [[0,0,0,0,0,0], [0,0,0,0,0,0]],
             "page": PAGE (only with mode 1)},
    "left": [PAGE, ...] (left-most first), "right": [PAGE, ...] (next to Main first), "layer2": [PAGE, ...],
    "crc": "auto" (default) or a number (written as is, to make a record the checker refuses with code 5),
@@ -67,6 +67,10 @@ DATA (the data command's file):
   {"kind": "clock"[, "local": "YYYY-MM-DD HH:MM[:SS]" | "utc": N][, "offset": N][, "timezone": S]}
   {"kind": "schedule", "events": [EVENT, ...][, "batch": N][, "total": N]}
   {"kind": "todo", "items": [ITEM, ...][, "batch": N][, "total": N]}
+  {"kind": "weather"[, "location": S][, "icon": N][, "temp": N][, "ts": N]}   (stage 4c: business 15, type 18,
+      current_weather_update; "ts" (the phone's seconds, written as a string after "data", as logged) defaults to now)
+  {"kind": "units"[, "date_format": S][, "time_format": N][, "temp_unit": N][, "measurement": N]}   (stage 4c: business
+      15, type 5, system_unints_config, stock's spelling; the logged values are the defaults: "yyyy/M/d", 1, 1, 2)
   {"kind": "dashboard"[, "widgets": [2, 3]][, "simple_mode": 0..2]}
       the phone's dashboard_update (biz 15, PbMsg type 18) that sets the stock dashboard's active widget list (default
       [2, 3]: to-do and schedule). Stock copies schedule events into the snapshot the board reads only while kind 3 is in
@@ -156,7 +160,7 @@ def record_bytes(spec):
                   num(bl[0]), num(bl[1], APPS), num(br[0]), num(br[1], APPS), sel & 0xff, sel >> 8, edge[0], edge[1],
                   counts.get('n_layer2', len(l2)), num(b2[0]), num(b2[1], APPS), num(h.get('spare', 0))])
     out += struct.pack('<I', num(h.get('generation', 0)))
-    items = num(m.get('items', 15))
+    items = num(m.get('items', 511))   # stage 4c: the built-in default's items are the M1 set (0x01ff)
     clock = m.get('clock', [4, 2, 0, 0])
     out += bytes([num(m.get('mode', 0)), items & 0xff, items >> 8, num(m.get('soon', 15))] + [num(x) for x in clock])
     slots = m.get('slots', [[0] * 6, [0] * 6])
@@ -489,7 +493,23 @@ def kind_raw(ctx, fr):
     return [(int(fr['biz']), int(fr['type']), fr['json'], 'raw biz=%d type=%d' % (int(fr['biz']), int(fr['type'])))]
 
 
-DATA_KINDS = {'clock': kind_clock, 'schedule': kind_schedule, 'todo': kind_todo, 'dashboard': kind_dashboard, 'raw': kind_raw}
+def kind_weather(ctx, fr):
+    """Stage 4c (C10): the current weather as logged (out/ascii frame 35): data {location, icon, temp}, then "ts"."""
+    data = {'location': fr.get('location', ''), 'icon': int(fr.get('icon', 0)), 'temp': int(fr.get('temp', 0))}
+    obj = launcher_cmd('current_weather_update', data)
+    obj['payload']['ts'] = str(int(fr.get('ts', ctx.now_utc)))
+    return [(BIZ_LAUNCHER, 18, obj, 'weather location=%s icon=%d temp=%d' % (data['location'], data['icon'], data['temp']))]
+
+
+def kind_units(ctx, fr):
+    """Stage 4c (C10): the unit settings as logged (out/ascii frame 6); stock's own spelling of the command."""
+    data = {'date_format': fr.get('date_format', 'yyyy/M/d'), 'time_format': int(fr.get('time_format', 1)),
+            'temp_unit': int(fr.get('temp_unit', 1)), 'measurement': int(fr.get('measurement', 2))}
+    return [(BIZ_LAUNCHER, PB_LAUNCHER_CMD, launcher_cmd('system_unints_config', data), 'units temp_unit=%d' % data['temp_unit'])]
+
+
+DATA_KINDS = {'clock': kind_clock, 'schedule': kind_schedule, 'todo': kind_todo, 'dashboard': kind_dashboard, 'raw': kind_raw,
+              'weather': kind_weather, 'units': kind_units}   # stage 4c: weather and units
 
 
 def ble_pieces(fr, write_len):             # dirty/emu/replay/mkreplay.py pieces()
