@@ -95,8 +95,10 @@
 #endif
 
 /* A5, A-Q1: 1 (default): the board's first show creates the settings controller and loads the stored record
- * (tio_board_record_prepare). 0: the show does not; the board draws the default until a board message or the menu made and
- * loaded the block. */
+ * (tio_board_record_prepare). 0: the show does not; the board draws the default until the first board message (TBS:) makes
+ * and loads the block. Difference from the spec (fix round 1, REVIEW-1 S2): the menu never makes the block (its control()
+ * makes the controller only, and prepare keeps its two callers), so in the 0 variant a stored record waits for a board
+ * message, not for the menu. */
 #ifndef TB_CFG_EARLY_CONTROL
 #define TB_CFG_EARLY_CONTROL 1
 #endif

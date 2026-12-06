@@ -1827,6 +1827,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(click() && set_state_calls == sc && open_calls == oc + 1);   /* "launch busy" on Main */
     for (int i = 0; i < 8 && t->probe; i++) { tick_ms += 250; run_timer(pr); }
     CHECK(!t->launch_ms && !t->msg_ms && t->page == 0 && !t->probe);   /* refused: traced, no message */
+    CHECK(!t->opened);   /* fix round 1 (REVIEW-1 N2): the launch `opened` belonged to is over */
     tick_ms += 1000; run_timer(t->timer);
     CHECK(live_timers == timers0);
   }
@@ -1835,11 +1836,11 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
     go_page(bv, -1);
     CHECK(click() && click() && click() && t->probe);
     for (int i = 0; i < 6; i++) { tick_ms += 250; run_timer(t->probe); }
-    CHECK(t->msg_ms && label_at("Did not open", 40, 18, TIO_LENS_HIGH));
+    CHECK(t->msg_ms && label_at("Did not open", 40, 18, TIO_LENS_HIGH) && t->opened && !t->launch_ms);
     void *pr = t->probe;
     s4_new(1);
     tick_ms += 250; run_timer(pr);
-    CHECK(s4_landed() && !label_obj("Did not open"));
+    CHECK(s4_landed() && !label_obj("Did not open") && !t->opened);   /* REVIEW-1 N2 */
     tick_ms += 250; run_timer(pr);
     CHECK(!t->probe && live_timers == timers0);
   }
@@ -1946,6 +1947,18 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(!is_builtin(copy, dn) && strip_get() == copy);
     host_rec = NULL;
     CHECK(strip_get() == def);
+  }
+  /* Fix round 1 (REVIEW-1 N1): a sync that cannot rebuild (the view dying) keeps the old serial, so the next reader builds. */
+  {
+    go_page(bv, -1);
+    uint32_t old = t->serial;
+    Obj *r0 = t->root;
+    s4_new(0);
+    ((uint8_t *)bv)[TB_STOCK_BOARD_DEAD] = 1;
+    CHECK(record_sync(bv, t, "test", true) && t->serial == old && t->root == r0 && t->page == 0);
+    ((uint8_t *)bv)[TB_STOCK_BOARD_DEAD] = 0;
+    run_timer(t->timer);
+    CHECK(s4_landed() && t->root != r0 && s4_marks() == 3);
   }
   /* 20 record changes on every page with the heap, timers and fonts flat. */
   for (int i = 0; i < 20; i++) {

@@ -580,17 +580,23 @@ static bool record_sync(void *bv,TBTail *t,const char *by,bool rebuild){
   uint32_t serial=0;
   const uint8_t *p=tio_board_record(&n,&serial);
   if(serial==t->serial)return false;
-  t->serial=serial;
+  /* Fix round 1 (REVIEW-1 N1): the new serial is stored only when the page is built from it here or by the caller (the
+   * show); a reader that cannot rebuild (the view dying) leaves the old one, so the next reader syncs and builds again. */
+  bool build_now=rebuild&&alive(bv);
+  if(!rebuild||build_now)t->serial=serial;
   t->page=0;
   t->layer=t->hold=t->list=t->stop=0;
   sel_clear(t);
   t->edge_ms=t->edge_key_ms=0;
+  /* REVIEW-1 N2: "Did not open" dropped with no launch watched and the launcher on top: the launch `opened` belonged to is
+   * over, as probe_cancel says. */
+  if(t->msg_ms&&!t->launch_ms&&t->opened&&launcher_on_top()){t->opened=0;TLOG("[TurboBoard] opened cleared by=record");}
   t->msg_ms=0;
   if(t->fire){TLOG("[TurboBoard] fire dropped=record app=%u",t->fire);t->fire=0;}
   TLOG("[TurboBoard] record sync serial=%u len=%u rgen=%u by=%s launch=%u opened=%u from_board=%u tid=%d",(unsigned)serial,
        (unsigned)n,p&&n>=TB_REC_MIN?(unsigned)(p[TB_REC_GENERATION]|p[TB_REC_GENERATION+1]<<8|p[TB_REC_GENERATION+2]<<16|
        (uint32_t)p[TB_REC_GENERATION+3]<<24):0u,by,t->launch_ms?1u:0u,(unsigned)t->opened,(unsigned)t->from_board,td_gettid());
-  if(!rebuild||!alive(bv))return true;
+  if(!build_now)return true;
   if(t->root)rebuild_with(bv,t,data_load());   /* root_deleted frees the old copy; the timers are kept */
   else build(bv,data_load(),NULL,NULL);
   return true;
@@ -818,7 +824,10 @@ static void probe_tick(void *timer){
       /* The selection stays: a second click tries again. Stage 4a (A6): on Main (a new record landed the board there while
        * the launch was watched; every page step cancels a watch) the failure is traced and no message is shown. Main draws
        * no message in stage 3 either. */
-      if(r==TB_PROBE_REFUSED&&t->page==0&&!t->edge)TLOG("[TurboBoard] probe refused msg=none page=main");
+      if(r==TB_PROBE_REFUSED&&t->page==0&&!t->edge){
+        TLOG("[TurboBoard] probe refused msg=none page=main");
+        if(t->opened){t->opened=0;TLOG("[TurboBoard] opened cleared by=refused");}   /* REVIEW-1 N2: that launch is over */
+      }
       else if(r==TB_PROBE_REFUSED){t->msg_ms=stamp();redraw=true;}
       /* Opened (emulator finding, acceptance item 7): stock returns from an app by restoring the board state, which it skips
        * as a same-state re-enter, so no board show runs and the show's clear never happens. The board goes back to the page
