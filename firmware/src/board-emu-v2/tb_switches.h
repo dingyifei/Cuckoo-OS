@@ -103,4 +103,15 @@
 #define TB_CFG_EARLY_CONTROL 1
 #endif
 
+/* ---- stage 4b (BUILD-STAGE4.md B6) ---- */
+/* The hold setting (header flags bit 5): when the remembered app opens. 1 (default): a 1 s hold at the page level arms, and
+ * the app opens at the release (0x49). 0: it opens at the 1 s hold itself (OQ15's fallback, for a link where the release
+ * event does not arrive). Either way the open is deferred to the probe's next run. Not a test switch: no EMU-ONLY rule. */
+#ifndef TB_HOLD_ON_RELEASE
+#define TB_HOLD_ON_RELEASE 1
+#endif
+#if TB_HOLD_ON_RELEASE != 0 && TB_HOLD_ON_RELEASE != 1
+#error "TB_HOLD_ON_RELEASE is 0 or 1"
+#endif
+
 #endif

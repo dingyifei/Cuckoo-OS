@@ -4,7 +4,11 @@
  * and "Did not open"). Positions come from tb_layout.h;
  * every text is a 24 px pixel-table label placed at a computed x (no LVGL alignment). Stage 1 draws the kinds its strip uses
  * (shortcut tiles in a 2x4 cell, the to-do and schedule lists in a 1x2 cell); the other kinds come with later stages and draw
- * nothing yet. */
+ * nothing yet.
+ *
+ * Stage 4b (BUILD-STAGE4.md B4, B5, B7, B8): the second layer's pager, the dial's direction from its side, a hand-made
+ * Main's last stop (status row, name row, plate), the selected data blocks' levels and caret, the date, battery, next
+ * event, top to-do, weather and notification count blocks, and the schedule's own list. */
 #include "board.h"
 #include "tb_icons.h"
 #include "../common-v1/tio_ui.h"
@@ -25,13 +29,29 @@ void tb_pager(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge){
     int w,x=tb_pager_x(nl,nr,p,&w);
     (void)tb_box(c,x,y,w,TB_PAGER_DOT,p==page&&!edge?TIO_LENS_HIGH:TIO_LENS_TRACK,true);
   }
-  /* Stage 4a: a head only where the side has an edge stop (tb_stop_type): the same as "kind not none" for kinds 1 to 4; the
-   * dial (kind 5) has no stop in 4a and so no head. */
+  /* A head only where the side has an edge stop (tb_stop_type): every kind but "none" (stage 4b: the dial, kind 5, too). */
   if(tb_stop_type(strip[TB_REC_BEYOND_L],strip[TB_REC_BEYOND_L+1])!=TB_STOP_NONE)
     (void)tb_label_in(c,tb_chev_left_x(nl,nr),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_LEFT?TIO_LENS_HIGH:TIO_LENS_TRACK,
                       TB_MARK_CHEV_LEFT_U8,NULL);
   if(tb_stop_type(strip[TB_REC_BEYOND_R],strip[TB_REC_BEYOND_R+1])!=TB_STOP_NONE)
     (void)tb_label_in(c,tb_chev_right_x(nl,nr),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_RIGHT?TIO_LENS_HIGH:TIO_LENS_TRACK,
+                      TB_MARK_CHEV_RIGHT_U8,NULL);
+}
+/* Stage 4b (B4): the second layer's pager, centred on x 270 at y: the up arrow head (track), the first page as the double bar,
+ * each further page a 4x4 dot at a 12 px pitch, the current one high and the rest track (none current on the edge stop),
+ * and the right arrow head when the second layer has an edge stop (high on it). */
+void tb_pager_l2(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge){
+  int n=(int)tb_strip_l2_count(strip),w;
+  if(n<1)return;
+  (void)tb_label_in(c,tb_pager_x(0,n-1,0,&w)-TB_CHEV_UP_DX,y-TB_CHEV_UP_DY,TB_CHEV_UP_W,TB_CHEV_UP_H,TIO_LENS_TRACK,TB_MARK_CHEV_UP_U8,NULL);
+  for(int q=1;q<=n;q++){
+    int x=tb_pager_x(0,n-1,q-1,&w);
+    uint32_t col=q==page&&!edge?TIO_LENS_HIGH:TIO_LENS_TRACK;
+    if(q==1)(void)tb_label_in(c,x,y-TB_LAYER_BAR_DY,TB_LAYER_BAR_W,TB_LAYER_BAR_H,col,TB_MARK_LAYER_BAR_U8,NULL);
+    else (void)tb_box(c,x,y,w,TB_PAGER_DOT,col,true);
+  }
+  if(tb_stop_type(strip[TB_REC_BEYOND_L2],strip[TB_REC_BEYOND_L2+1])!=TB_STOP_NONE)
+    (void)tb_label_in(c,tb_chev_right_x(0,n-1),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_RIGHT?TIO_LENS_HIGH:TIO_LENS_TRACK,
                       TB_MARK_CHEV_RIGHT_U8,NULL);
 }
 unsigned tb_page_frame(const TBPage *pg){
@@ -53,7 +73,7 @@ static unsigned app_name_key(unsigned app){
 #if TB_TEST_STRIP
     TT_COUNT,TT_COUNT,
 #endif
-    TT_BOARD_DIMMER,TT_BOARD_BRIGHTER};
+    TT_BOARD_DIMMER,TT_BOARD_BRIGHTER,TT_BOARD_SCHEDULE};
   return app<TB_TARGETS?key[app]:TT_COUNT;
 }
 const char *tb_target_name(unsigned app,unsigned lang){
@@ -70,7 +90,7 @@ static const char *app_icon(unsigned app){
 #if TB_TEST_STRIP
     TB_ICON_LINK_LOST_U8,TB_ICON_PROMPTER_U8,
 #endif
-    TB_ICON_SUN_U8,TB_ICON_SUN_U8};
+    TB_ICON_SUN_U8,TB_ICON_SUN_U8,TB_ICON_CALENDAR_U8};
   return app<TB_TARGETS?icon[app]:"";
 }
 /* The block drawn as the selected item, or -1. */
@@ -81,11 +101,30 @@ static int sel_block(const TBCtx *x){
 /* A side page's status row (status and name-row frames; a full-frame page has none): the left label at x 40 (at most
  * 180 px) and the time right-aligned to x 500. The left label is the page title (mid); on a name-row page with an item
  * selected, that item's name (full; a hanzi name high); while "Did not open" shows, the message (high). */
+/* Stage 4b (B5): the last stop's icon and name: the layers icon and "More" when the click goes to the second layer, else the
+ * apps icon and "Apps". */
+static const char *last_icon(const TBCtx *x){return x->more?TB_ICON_LAYERS_U8:TB_ICON_APPS_U8;}
+static const char *last_name(const TBCtx *x){return tb_str(x->more?TT_BOARD_MORE:TT_BOARD_APPS,x->lang);}
+/* The icon at ix and the name 6 px after its cell, at y, at the level of the last stop (mid in selection, full or high when
+ * it is the selected stop), and, when selected and `caret`, the caret under the name (the status row and the plate; a name
+ * row shows the name as it shows a selected item's, with no caret). */
+static void last_stop(TBCur *c,int ix,int y,int name_w,const TBCtx *x,bool caret){
+  bool sel=x->msel==TB_MSEL_LAST;
+  const char *name=last_name(x);
+  int nx=ix+TB_ICON_PX+TB_LAST_GAP;
+  (void)tb_label(c,ix,y,TB_ICON_PX,sel?TIO_LENS_FULL:TIO_LENS_MID,last_icon(x));
+  (void)tb_text_fit(c,nx,y,name_w,sel?level_color(tb_name_level(TB_ST_ITEM,name)):TIO_LENS_MID,name);
+  if(sel&&caret)(void)tb_box(c,nx,y+TB_CARET_UNDER,TB_CARET_W,TB_CARET_H,TIO_LENS_FULL,true);
+}
 void tb_status_side(TBTail *t,TBCur *c,const TBPage *pg,const TBCtx *x){
   char hhmm[6];
   int y=tb_frame_label_y(tb_page_frame(pg)),item=sel_block(x);
+  unsigned frame=tb_page_frame(pg);
   if(y<0)return;
   if(x->msg)(void)tb_text_fit(c,TB_CORE_X0,y,TB_TITLE_W,TIO_LENS_HIGH,tb_str(TT_BOARD_NOT_OPEN,x->lang));
+  /* Stage 4b (B5): a hand-made Main in selection: the status row's left label gives way to the last stop (mid, or selected);
+   * a name row shows it only while it is the selected stop. */
+  else if(x->msel==TB_MSEL_LAST||(x->msel==TB_MSEL_ON&&frame==TB_FRAME_STATUS))last_stop(c,TB_LAST_ICON_X,y,TB_LAST_NAME_W,x,frame==TB_FRAME_STATUS);
   else if(tb_page_frame(pg)==TB_FRAME_NAME&&item>=0&&(unsigned)item<pg->n){
     TBBlock b=tb_block(pg,(unsigned)item);
     unsigned app=tb_block_app(&b);
@@ -128,61 +167,200 @@ static void tile(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x,unsign
   int w=tb_fit(name,sh.name.w,label,sizeof label);
   (void)tb_label(c,sh.centred?sh.name.x+(sh.name.w-w)/2:sh.name.x,sh.name.y,sh.centred?w:sh.name.w,color,label);
 }
-/* The list title ("To-do 4"), mid, at y+4. */
-static void list_title(TBCur *c,const TBRect *r,unsigned key,uint32_t n,const TBCtx *x){
+/* ---- data blocks (stage 1 lists; stage 4b B7, B8: the selection levels and the new kinds) ---- */
+/* The levels of a data block by its selection state (B7, DESIGN.md section 2): at rest the label mid, the values high and
+ * the minor parts (a time, a tomorrow title, the to-do square) mid; selected (an item) the label high, the values full and
+ * the minor parts high; in a selected group of two or more the label and values high, minor mid; another group selected,
+ * everything mid. A value with hanzi tops out at high (cap). */
+typedef struct { uint32_t label, value, minor; } TBLevels;
+static TBLevels ink_of(unsigned st){
+  TBLevels k={TIO_LENS_MID,TIO_LENS_HIGH,TIO_LENS_MID};
+  if(st==TB_ST_ITEM){k.label=TIO_LENS_HIGH;k.value=TIO_LENS_FULL;k.minor=TIO_LENS_HIGH;}
+  else if(st==TB_ST_GROUP){k.label=TIO_LENS_HIGH;k.value=TIO_LENS_HIGH;}
+  else if(st==TB_ST_DIM)k.value=TIO_LENS_MID;
+  return k;
+}
+static uint32_t cap(uint32_t color,const char *s){return color==TIO_LENS_FULL&&tb_has_hanzi(s)?TIO_LENS_HIGH:color;}
+static void *fit_cap(TBCur *c,int x,int y,int w,uint32_t color,const char *s){return tb_text_fit(c,x,y,w,cap(color,s),s);}
+/* The list title ("To-do 4") at y+4. */
+static void list_title(TBCur *c,const TBRect *r,unsigned key,uint32_t n,const TBCtx *x,uint32_t color){
   char s[TB_TXT];
   (void)tb_count_text(s,sizeof s,tb_str(key,x->lang),n);
-  (void)tb_text_fit(c,r->x,r->y+TB_LIST_TITLE_DY,r->w,TIO_LENS_MID,s);
+  (void)tb_text_fit(c,r->x,r->y+TB_LIST_TITLE_DY,r->w,color,s);
 }
-/* To-do list, 1x2 cell and up (224 x 156): title, then up to three rows: a 4x4 square at (x+2, row+12) mid and the title at
- * x+16 (at most w-16 px), high. Empty: "No to-dos", mid, at y+44. */
-static void todo_list(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x){
-  list_title(c,r,TT_BOARD_TODO,d->todoN,x);
+/* To-do list, 1x2 cell and up (224 x 156): title, then up to three rows: a 4x4 square at (x+2, row+12) and the title at
+ * x+16 (at most w-16 px). Empty: "No to-dos", mid, at y+44. */
+static void todo_list(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st){
+  TBLevels k=ink_of(st);
+  list_title(c,r,TT_BOARD_TODO,d->todoN,x,k.label);
   if(!d->todoN){(void)tb_text_fit(c,r->x,r->y+TB_LIST_ROW0_DY,r->w,TIO_LENS_MID,tb_str(TT_BOARD_NO_TODOS,x->lang));return;}
   for(uint32_t i=0;i<d->todoN&&i<TB_LIST_ROWS;i++){
     int y=r->y+TB_LIST_ROW0_DY+TB_LIST_PITCH*(int)i;
-    (void)tb_box(c,r->x+TB_LIST_MARK_DX,y+TB_TODO_MARK_DY,TB_TODO_MARK,TB_TODO_MARK,TIO_LENS_MID,true);
-    (void)tb_text_fit(c,r->x+TB_LIST_TODO_DX,y,r->w-TB_LIST_TODO_DX,TIO_LENS_HIGH,d->todo[i]);
+    (void)tb_box(c,r->x+TB_LIST_MARK_DX,y+TB_TODO_MARK_DY,TB_TODO_MARK,TB_TODO_MARK,k.minor,true);
+    (void)fit_cap(c,r->x+TB_LIST_TODO_DX,y,r->w-TB_LIST_TODO_DX,k.value,d->todo[i]);
   }
 }
-/* Schedule list, 1x2 cell and up: title, then the first three events in the snapshot's order: the start time at x (60 px),
- * mid (empty for a whole-day event), the title at x+72 (at most w-72 px), high, or mid for a "tomorrow" event. Empty:
+/* One event's time column text and whether it is a "tomorrow" event. */
+static bool event_time(const TBEventTime *e,const TBCtx *x,char hhmm[6]){
+  TBTm st;
+  tb_gmtime(tb_local(e->start,e->offset),&st);
+  tb_event_time_text(hhmm,e,&st);
+  return tb_tomorrow(e,&st,&x->today);
+}
+/* Schedule list, 1x2 cell and up: title, then the first three events in the snapshot's order: the start time at x (60 px,
+ * empty for a whole-day event), the title at x+72 (at most w-72 px), one level dimmer for a "tomorrow" event. Empty:
  * "No events". */
-static void sched_list(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x){
-  list_title(c,r,TT_BOARD_SCHEDULE,d->schedN,x);
+static void sched_list(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st){
+  TBLevels k=ink_of(st);
+  list_title(c,r,TT_BOARD_SCHEDULE,d->schedN,x,k.label);
   if(!d->schedN){(void)tb_text_fit(c,r->x,r->y+TB_LIST_ROW0_DY,r->w,TIO_LENS_MID,tb_str(TT_BOARD_NO_EVENTS,x->lang));return;}
   for(uint32_t i=0;i<d->schedN&&i<TB_LIST_ROWS;i++){
-    const TBEventTime *e=&d->times[i];
     int y=r->y+TB_LIST_ROW0_DY+TB_LIST_PITCH*(int)i;
-    TBTm st;
     char hhmm[6];
-    tb_gmtime(tb_local(e->start,e->offset),&st);
-    tb_event_time_text(hhmm,e,&st);
-    (void)tb_label(c,r->x,y,TB_LIST_TIME_W,TIO_LENS_MID,hhmm);
-    (void)tb_text_fit(c,r->x+TB_LIST_EVENT_DX,y,r->w-TB_LIST_EVENT_DX,tb_tomorrow(e,&st,&x->today)?TIO_LENS_MID:TIO_LENS_HIGH,
-                      tb_event_title(d,i));
+    bool tm=event_time(&d->times[i],x,hhmm);
+    (void)tb_label(c,r->x,y,TB_LIST_TIME_W,k.minor,hhmm);
+    (void)fit_cap(c,r->x+TB_LIST_EVENT_DX,y,r->w-TB_LIST_EVENT_DX,tm?k.minor:k.value,tb_event_title(d,i));
   }
 }
-void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,const TBCtx *x){
-  switch(b->type){
-    case TB_BLK_SHORTCUT: case TB_BLK_ACTION: tile(c,b,r,x,TB_ST_REST,false); break;
-    case TB_BLK_TODO_LIST: todo_list(c,r,d,x); break;
-    case TB_BLK_SCHED_LIST: sched_list(c,r,d,x); break;
-    case TB_BLK_CLOCK: tb_clock_block(c,b,r,x); break;   /* stage 3b (tb_clock.c) */
-    default: break;   /* date, battery, next event, top to-do, weather, count: later stages */
+/* The next-event block's event (B8): the same pick as Main's next-event line (the earliest local start among the events not
+ * ended, from the copy) with tb_main_lines' untitled rule: an event without a copied title is not drawn (*untitled set; the
+ * tick then reads the snapshot again). -1: none. */
+int tb_event_pick(const TBData *d,int64_t now,bool *untitled){
+  uint32_t n=d->schedN<TB_SCHED_MAX?d->schedN:TB_SCHED_MAX;
+  int e=tb_next_event(d->times,n,now);
+  bool un=e>=0&&!tb_event_titled(d,(uint32_t)e);
+  if(untitled)*untitled=un;
+  return un?-1:e;
+}
+static bool two_line(const TBRect *r){return r->w>=TB_TWO_LINE_W&&r->h>=TB_TWO_LINE_H;}
+static int mid_y(const TBRect *r){return r->y+(r->h-TB_TEXT_H)/2;}
+/* A text centred in the block (both ways), w px wide at most. */
+static void centred_in(TBCur *c,const TBRect *r,uint32_t color,const char *s){
+  char fit[TB_TXT+4];
+  int w=tb_fit(s,r->w,fit,sizeof fit);
+  (void)tb_label(c,r->x+(r->w-w)/2,mid_y(r),w,color,fit);
+}
+/* An icon and a value, centred together in the block: the icon (24 px) at the icon level, 4 px, the value. */
+static void icon_value(TBCur *c,const TBRect *r,const char *icon,uint32_t icolor,const char *v,uint32_t vcolor){
+  char fit[TB_TXT+4];
+  int w=tb_fit(v,r->w-TB_ICON_PX-TB_CHIP_ICON_GAP,fit,sizeof fit),all=TB_ICON_PX+TB_CHIP_ICON_GAP+w,x0=r->x+(r->w-all)/2,y=mid_y(r);
+  (void)tb_label(c,x0,y+TB_CHIP_ICON_DY,TB_ICON_PX,icolor,icon);
+  (void)tb_label(c,x0+TB_ICON_PX+TB_CHIP_ICON_GAP,y,w,vcolor,fit);
+}
+/* Next event (B8): M and wider, the label "Next" at y+4 and the line (time, title) at y+40; a row cell, the line alone; below
+ * that, the one-line form "13:47 Title" cut by columns to the rectangle. No event: "No events". The objects are the same
+ * for every event of one rectangle (3, 2 or 1 labels), so the walk never depends on the data. */
+static void event_block(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st){
+  TBLevels k=ink_of(st);
+  int e=tb_event_pick(d,x->now,NULL);
+  char hhmm[6]="",line[TB_TXT+8];
+  bool tm=e>=0&&event_time(&d->times[e],x,hhmm);
+  const char *title=e>=0?tb_event_title(d,(uint32_t)e):tb_str(TT_BOARD_NO_EVENTS,x->lang);
+  uint32_t tcolor=e<0?TIO_LENS_MID:tm?k.minor:k.value;
+  if(r->w>=TB_TWO_LINE_W){
+    int y=two_line(r)?r->y+TB_BLOCK_LINE_DY:mid_y(r);
+    if(two_line(r))(void)tb_text_fit(c,r->x,r->y+TB_LIST_TITLE_DY,r->w,k.label,tb_str(TT_BOARD_NEXT,x->lang));
+    (void)tb_label(c,r->x,y,TB_LIST_TIME_W,k.minor,hhmm);
+    (void)fit_cap(c,r->x+TB_LIST_EVENT_DX,y,r->w-TB_LIST_EVENT_DX,tcolor,title);
+    return;
   }
+  size_t n=0;
+  if(hhmm[0]){n=tb_put(line,0,sizeof line,hhmm);n=tb_put(line,n,sizeof line," ");}
+  (void)tb_put(line,n,sizeof line,title);
+  (void)fit_cap(c,r->x,mid_y(r),r->w,tcolor,line);
+}
+/* Top to-do (B8): M and wider, the label "To-do n" at y+4 and the first title at y+40 after the to-do square; below that,
+ * the first title cut to the rectangle. None: "No to-dos". Fixed objects per rectangle (label, square, title; or one). */
+static void todo1_block(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st){
+  TBLevels k=ink_of(st);
+  bool any=d->todoN>0;
+  const char *title=any?d->todo[0]:tb_str(TT_BOARD_NO_TODOS,x->lang);
+  uint32_t color=any?k.value:TIO_LENS_MID;
+  if(two_line(r)){
+    int y=r->y+TB_BLOCK_LINE_DY;
+    list_title(c,r,TT_BOARD_TODO,d->todoN,x,k.label);
+    (void)tb_box(c,r->x+TB_LIST_MARK_DX,y+TB_TODO_MARK_DY,TB_TODO_MARK,TB_TODO_MARK,k.minor,any);
+    (void)fit_cap(c,any?r->x+TB_LIST_TODO_DX:r->x,y,any?r->w-TB_LIST_TODO_DX:r->w,color,title);
+    return;
+  }
+  (void)fit_cap(c,r->x,mid_y(r),r->w,color,title);
+}
+/* Date (B8): "Fri 4 Dec" / "12月4日 周五" centred, high; where that does not fit (a 106 px cell) the short form "4 Dec" /
+ * "12/4"; cut by columns below that. */
+static void date_block(TBCur *c,const TBRect *r,const TBCtx *x,unsigned st){
+  char s[TB_TXT];
+  const char *wd[7],*mon[12];
+  for(unsigned i=0;i<7u;i++)wd[i]=tb_str(TT_BOARD_WD_0+i,x->lang);
+  for(unsigned i=0;i<12u;i++)mon[i]=tb_str(TT_BOARD_MON_0+i,x->lang);
+  (void)tb_date_text(s,sizeof s,&x->today,tb_str(TT_BOARD_DATE,x->lang),wd,mon);
+  if(tb_text_px(s)>r->w){
+    if(x->lang==TLG_ZH){size_t k=tb_put_uint(s,0,sizeof s,(uint32_t)(x->today.mon+1));k=tb_put(s,k,sizeof s,"/");(void)tb_put_uint(s,k,sizeof s,(uint32_t)x->today.mday);}
+    else (void)tb_date_text(s,sizeof s,&x->today,"{d} {m}",wd,mon);
+  }
+  centred_in(c,r,st==TB_ST_DIM?TIO_LENS_MID:TIO_LENS_HIGH,s);
+}
+static const char *batt_icon_of(unsigned i){
+  static const char *const icon[TB_BATT_CHARGE+1]={TB_ICON_BATT_0_U8,TB_ICON_BATT_1_U8,TB_ICON_BATT_2_U8,TB_ICON_BATT_3_U8,
+                                                  TB_ICON_BATT_4_U8,TB_ICON_BATT_CHARGE_U8};
+  return icon[i<=TB_BATT_CHARGE?i:TB_BATT_0];
+}
+/* Battery (B8): the icon for the level (the charging icon while charging, as Main's chip), never above mid, and "80%". */
+static void battery_block(TBCur *c,const TBRect *r,const TBCtx *x,unsigned st){
+  char v[6];
+  tb_batt_text(v,x->level);
+  icon_value(c,r,batt_icon_of(tb_batt_icon(x->level,x->charging)),TIO_LENS_MID,v,st==TB_ST_DIM?TIO_LENS_MID:TIO_LENS_HIGH);
+}
+void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st){
+  switch(b->type){
+    case TB_BLK_SHORTCUT: case TB_BLK_ACTION: tile(c,b,r,x,st,false); break;
+    case TB_BLK_TODO_LIST: todo_list(c,r,d,x,st); break;
+    case TB_BLK_SCHED_LIST: sched_list(c,r,d,x,st); break;
+    case TB_BLK_CLOCK: tb_clock_block(c,b,r,x); break;   /* stage 3b (tb_clock.c) */
+    /* stage 4b (B8) */
+    case TB_BLK_EVENT: event_block(c,r,d,x,st); break;
+    case TB_BLK_TODO1: todo1_block(c,r,d,x,st); break;
+    case TB_BLK_DATE: date_block(c,r,x,st); break;
+    case TB_BLK_BATTERY: battery_block(c,r,x,st); break;
+    /* Weather: 4c reads it (C4); in 4b "--". The count has no source: the bell and "--". */
+    case TB_BLK_WEATHER: centred_in(c,r,TIO_LENS_MID,"--"); break;
+    case TB_BLK_COUNT: icon_value(c,r,TB_ICON_BELL_U8,TIO_LENS_MID,"--",TIO_LENS_MID); break;
+    default: break;
+  }
+}
+/* Stage 4b (B7): the data blocks a selection can rest on (they are drawn with a caret under their label, or under their one
+ * line), and where that caret goes in a rectangle. */
+static bool data_selectable(unsigned type){
+  return type==TB_BLK_TODO_LIST||type==TB_BLK_SCHED_LIST||type==TB_BLK_EVENT||type==TB_BLK_TODO1;
+}
+static TBRect data_caret(const TBBlock *b,const TBRect *r){
+  int ty=r->y+TB_LIST_TITLE_DY;   /* the label's text box (lists, and the two-line forms) */
+  bool label=b->type==TB_BLK_TODO_LIST||b->type==TB_BLK_SCHED_LIST||two_line(r);
+  int y=(label?ty:mid_y(r))+TB_DATA_CARET_DY;
+  if(y+TB_CARET_H>r->y+r->h)y=r->y+r->h-TB_CARET_H;
+  TBRect k={r->x,(int16_t)y,TB_CARET_W,TB_CARET_H};
+  return k;
 }
 /* The selection marks, drawn after every block (so a data update's walk over the blocks never reaches them): the caret
- * (24 x 3, full) under the selected tile, or the group's bar (full) while a group of two or more is selected and no item.
- * The to-do list block, the only selectable block on its page in this strip, is never drawn selected (N3); a list block
- * selected on another page would get no mark (none is specified). */
+ * (24 x 3, full) under the selected tile or data block (stage 4b), or the group's bar (full) while a group of two or more is
+ * selected and no item. Stage 4b (B5): on a full-frame hand-made Main whose last stop is selected, the black plate with the
+ * last stop's icon, name and caret, over the blocks (all drawn dim). */
 static void marks(TBCur *c,const TBPage *pg,const TBCtx *x){
+  if(x->msel==TB_MSEL_LAST){
+    if(tb_page_frame(pg)==TB_FRAME_FULL){
+      const char *name=last_name(x);
+      int w=TB_ICON_PX+TB_LAST_GAP+tb_text_px(name);
+      if(w>TB_PLATE_W)w=TB_PLATE_W;
+      (void)tb_box(c,TB_PLATE_X,TB_PLATE_Y,TB_PLATE_W,TB_PLATE_H,0,true);
+      last_stop(c,TB_PLATE_X+(TB_PLATE_W-w)/2,TB_PLATE_Y+(TB_PLATE_H-TB_TEXT_H)/2,TB_PLATE_W-TB_ICON_PX-TB_LAST_GAP,x,true);
+    }
+    return;
+  }
   int item=sel_block(x);
   if(item>=0&&(unsigned)item<pg->n){
     TBBlock b=tb_block(pg,(unsigned)item);
     TBRect r;
-    if(tb_is_tile(b.type)&&tb_span(pg->grid,b.row,b.col,b.rows,b.cols,&r)){
-      TBRect k=tb_tile_shape(r).caret;
+    if(tb_span(pg->grid,b.row,b.col,b.rows,b.cols,&r)&&(tb_is_tile(b.type)||data_selectable(b.type))){
+      TBRect k=tb_is_tile(b.type)?tb_tile_shape(r).caret:data_caret(&b,&r);
       (void)tb_box(c,k.x,k.y,k.w,k.h,TIO_LENS_FULL,true);
     }
     return;
@@ -196,7 +374,8 @@ static void marks(TBCur *c,const TBPage *pg,const TBCtx *x){
 }
 /* A side page's blocks on its grid (the grid engine: tb_span), in record order, then the selection marks. update: change
  * the existing labels' texts (same counts, so the same objects in the same order); tiles carry no data and are skipped
- * when updating, by exactly the objects tile() made. */
+ * when updating, by exactly the objects tile() made. Stage 4b: every block gets its selection state (data blocks too, B7),
+ * and every block is dim while a hand-made Main's last stop is selected (B5). */
 void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCtx *x,bool update){
   (void)t;
   int item=sel_block(x);
@@ -205,15 +384,47 @@ void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCt
     TBBlock b=tb_block(pg,i);
     TBRect r;
     if(!tb_span(pg->grid,b.row,b.col,b.rows,b.cols,&r))continue;
+    unsigned st=x->msel==TB_MSEL_LAST?TB_ST_DIM:tb_block_state(&x->sel,x->grp,i);
     if(tb_is_tile(b.type)){
       if(update){if(tb_block_app(&b)!=TB_APP_NONE)c->k+=tile_objects(&r);continue;}
-      tile(c,&b,&r,x,tb_block_state(&x->sel,x->grp,i),x->msg&&full&&(int)i==item);
+      tile(c,&b,&r,x,st,x->msg&&full&&(int)i==item);
       continue;
     }
     /* Every other kind goes through tb_block_draw in both modes, so the build and the update walk the same objects. */
-    tb_block_draw(c,&b,&r,d,x);
+    tb_block_draw(c,&b,&r,d,x,st);
   }
   if(!update)marks(c,pg,x);
+}
+
+/* ---- stage 4b: the schedule's own list (BUILD-STAGE4.md B7) ---- */
+/* The status row ("Schedule n" at x 40, the time at the right, no pager), four rows from the first one shown (tail list - 1):
+ * the start time in a 60 px column at x 40, mid (empty for a whole-day event), the title from x 112 to x 500, high, or mid
+ * for a "tomorrow" event; with more than four events the track bar at x 506 and its thumb. No events: "No events" in the
+ * first row. The titles come from the list's own copy (TBData list), else from the titles the data copy holds. */
+void tb_list_page(TBTail *t,TBCur *c,const TBData *d,const TBCtx *x){
+  char s[TB_TXT],hhmm[6];
+  uint32_t n=d->schedN<TB_SCHED_MAX?d->schedN:TB_SCHED_MAX,first=t->list?t->list-1u:0u;
+  if(n<=TB_SLIST_ROWS)first=0;
+  else if(first>n-TB_SLIST_ROWS)first=n-TB_SLIST_ROWS;
+  (void)tb_count_text(s,sizeof s,tb_str(TT_BOARD_SCHEDULE,x->lang),n);
+  (void)tb_text_fit(c,TB_CORE_X0,TB_STATUS_Y,TB_TITLE_W,TIO_LENS_MID,s);
+  tb_clock_text(hhmm,x->now);
+  t->clock=tb_label(c,TB_CORE_X1-tb_text_px(hhmm),TB_STATUS_Y,TB_TIME_W,TIO_LENS_MID,hhmm);
+  if(!n){(void)tb_text_fit(c,TB_CORE_X0,TB_SLIST_Y0,TB_CORE_W,TIO_LENS_MID,tb_str(TT_BOARD_NO_EVENTS,x->lang));return;}
+  for(uint32_t i=0;i<TB_SLIST_ROWS&&first+i<n;i++){
+    uint32_t e=first+i;
+    int y=TB_SLIST_Y0+TB_SLIST_PITCH*(int)i;
+    bool tm=event_time(&d->times[e],x,hhmm);
+    (void)tb_label(c,TB_CORE_X0,y,TB_LIST_TIME_W,TIO_LENS_MID,hhmm);
+    (void)tb_text_fit(c,TB_SLIST_TITLE_X,y,TB_CORE_X1-TB_SLIST_TITLE_X,tm?TIO_LENS_MID:TIO_LENS_HIGH,d->list?d->list->title[e]:tb_event_title(d,e));
+  }
+  if(n>TB_SLIST_ROWS){
+    int h=(TB_SLIST_BAR_Y1-TB_SLIST_BAR_Y0)*TB_SLIST_ROWS/(int)n;
+    if(h<TB_SLIST_THUMB_MIN)h=TB_SLIST_THUMB_MIN;
+    int y=TB_SLIST_BAR_Y0+(TB_SLIST_BAR_Y1-TB_SLIST_BAR_Y0-h)*(int)first/(int)(n-TB_SLIST_ROWS);
+    (void)tb_box(c,TB_SLIST_BAR_X,TB_SLIST_BAR_Y0,TB_SLIST_BAR_W,TB_SLIST_BAR_Y1-TB_SLIST_BAR_Y0,TIO_LENS_TRACK,true);
+    (void)tb_box(c,TB_SLIST_BAR_X,y,TB_SLIST_BAR_W,h,TIO_LENS_MID,true);
+  }
 }
 
 /* ---- stage 3a: the edge stops (BUILD-STAGE3.md A5) ---- */
@@ -234,8 +445,9 @@ static void centred(TBCur *c,int y,uint32_t color,const char *s){
 }
 /* The edge stop of t->edge over the pager (drawn by the caller): no status row, no title, no time. */
 void tb_edge_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
-  unsigned side=x->edge,kind=strip[side==TB_EDGE_LEFT?TB_REC_BEYOND_L:TB_REC_BEYOND_R];
-  unsigned arg=strip[(side==TB_EDGE_LEFT?TB_REC_BEYOND_L:TB_REC_BEYOND_R)+1],stop=tb_stop_type(kind,arg);
+  /* Stage 4b (B4): the second layer's stop takes beyond_l2. */
+  unsigned side=x->edge,at=x->layer?TB_REC_BEYOND_L2:side==TB_EDGE_LEFT?TB_REC_BEYOND_L:TB_REC_BEYOND_R;
+  unsigned kind=strip[at],arg=strip[at+1],stop=tb_stop_type(kind,arg);
   int ax=side==TB_EDGE_LEFT?TB_EDGE_ARROW_LX:TB_EDGE_ARROW_RX;
   const char *arrow=side==TB_EDGE_LEFT?TB_MARK_EDGE_LEFT_U8:TB_MARK_EDGE_RIGHT_U8;
   if(stop==TB_STOP_BRIGHT){
@@ -243,7 +455,8 @@ void tb_edge_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
     const char *label=tb_str(TT_BOARD_BRIGHTNESS,x->lang);
     int level=x->bright;   /* 0: unknown (stock's getter read outside 1..17): "--/17" and no fill (fix round 1) */
     /* During an OTA the hint is not drawn (steps change nothing); the level and the bar still are. */
-    if(!x->ota)centred(c,TB_EDGE_HINT_Y,TIO_LENS_HIGH,tb_str(kind==TB_BEYOND_DOWN?TT_BOARD_EDGE_DIM:TT_BOARD_EDGE_BRIGHTEN,x->lang));
+    /* Stage 4b (B4): the direction from tb_bright_dir (the dial's from its side). */
+    if(!x->ota)centred(c,TB_EDGE_HINT_Y,TIO_LENS_HIGH,tb_str(tb_bright_dir(kind,side)<0?TT_BOARD_EDGE_DIM:TT_BOARD_EDGE_BRIGHTEN,x->lang));
     icon48(t,c,TB_EDGE_SUN_X,TB_EDGE_SUN_Y,TIO_LENS_HIGH,TB_ICON_SUN_U8);
     int lw=tb_text_px(label),vx=TB_EDGE_LABEL_X+lw+TB_EDGE_GAP;
     (void)tb_label(c,TB_EDGE_LABEL_X,TB_EDGE_LABEL_Y,lw,TIO_LENS_HIGH,label);

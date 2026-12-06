@@ -281,6 +281,11 @@ const uint8_t *tio_board_record(size_t *len,uint32_t *serial){
 }
 /* The board's show and tb_cfg_message only: may create the controller, allocate the block, run the first load. */
 void tio_board_record_prepare(void){(void)board_block(control_by(true),"prepare");}
+/* EMU-ONLY board stage 4b (BUILD-STAGE4.md B6, B9): the last-app memory, one byte in the block. Both use find() and never
+ * control(): with no controller or no block the getter returns 0 and the setter does nothing. The setter refuses Recorder,
+ * Live captions, the app list, quick actions, the schedule list and the test ids (tb_app_rememberable); 0 clears. */
+unsigned tio_board_last_app(void){Control *c=find();return c&&c->board?c->board->last_app:0u;}
+void tio_board_last_app_set(unsigned app){Control *c=find();if(!c||!c->board||!tb_app_rememberable(app))return;c->board->last_app=(uint8_t)app;}
 static void board_tick(Control *c){
  TBCfgBlock *b=c->board;if(!b)return;
  tb_cfg_expire(b,stream_tick());

@@ -85,11 +85,13 @@ enum { TB_APP_NONE, TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROM
        TB_APP_TEST_MISSING, TB_APP_TEST_LATE,
 #endif
        TB_APPS };
-enum { TB_ACT_DIMMER = TB_APPS, TB_ACT_BRIGHTER, TB_TARGETS };
+/* Stage 4b (B3): TB_ACT_SCHEDULE opens the schedule's own list (B7). Like the two quick actions it is a target, never an app
+ * id: it is not below TB_APPS, so a shortcut's or a beyond action's arg can never name it. */
+enum { TB_ACT_DIMMER = TB_APPS, TB_ACT_BRIGHTER, TB_ACT_SCHEDULE, TB_TARGETS };
 /* Beyond kinds (stage 3a, A4). */
 /* Stage 4a (BUILD-STAGE4.md A3): kind 5, the brightness dial (arg 0), is accepted on the strip's two ends and refused for
- * the second layer (tb_check.h rule 12). The dial itself is 4b's: in 4a it is no action, so tb_stop_type gives it no stop
- * and the pager no arrow head. */
+ * the second layer (tb_check.h rule 12). Stage 4b (B4): the dial is a brightness stop whose direction comes from its side:
+ * down at the left end, up at the right end (tb_select.h tb_stop_type, tb_bright_dir). */
 enum { TB_BEYOND_NONE, TB_BEYOND_LIST, TB_BEYOND_APP, TB_BEYOND_DOWN, TB_BEYOND_UP, TB_BEYOND_DIAL, TB_BEYOND_KINDS };
 enum { TB_ACTION_DOWN = 1, TB_ACTION_UP = 2 };
 
@@ -304,4 +306,40 @@ static inline bool tb_strip_side(const uint8_t *p, int pos, TBPage *out)
   return true;
 }
 static inline uint16_t tb_strip_items(const uint8_t *p) { return tb_rd16(p + TB_REC_MAIN_ITEMS); }
+/* ---- stage 4b (BUILD-STAGE4.md B4 to B6) ---- */
+/* Header flags bit 4: the click on Main opens the second layer (when it has a page); bit 5: the 1 s hold at the page level
+ * opens the previously opened app (B6). Bit 3 is 4c's route rule; bits 6 and 7 must be zero (tb_check.h rule 10). */
+#define TB_FLAG_LAYER2 0x10u
+#define TB_FLAG_HOLD_APP 0x20u
+/* The page record at `at` and the offset after it. */
+static inline size_t tb_page_at(const uint8_t *p, size_t at, TBPage *out)
+{
+  out->grid = p[at]; out->n = p[at + 1]; out->title = p[at + 2]; out->status = p[at + 3]; out->blocks = p + at + TB_REC_PAGE;
+  return at + TB_REC_PAGE + TB_REC_BLOCK * (size_t)p[at + 1];
+}
+/* A hand-made Main's page record (Main mode 1) of a checked record; false for the automatic Main (mode 0). */
+static inline bool tb_strip_main(const uint8_t *p, TBPage *out)
+{
+  if (!p || !p[TB_REC_MAIN_MODE]) return false;
+  (void)tb_page_at(p, TB_REC_HEADER + TB_REC_MAIN, out);
+  return true;
+}
+/* The second layer's page count, at most TB_REC_LAYER2_MAX (the checker refuses more). */
+static inline unsigned tb_strip_l2_count(const uint8_t *p)
+{
+  unsigned n = p ? p[TB_REC_NLAYER2] : 0u;
+  return n > TB_REC_LAYER2_MAX ? TB_REC_LAYER2_MAX : n;
+}
+/* Second-layer page q (1..n_layer2) of a checked record: after a hand-made Main's page record and every side page. */
+static inline bool tb_strip_l2(const uint8_t *p, int q, TBPage *out)
+{
+  if (!p || q < 1 || q > (int)tb_strip_l2_count(p)) return false;
+  size_t at = TB_REC_HEADER + TB_REC_MAIN;
+  unsigned skip = (unsigned)p[TB_REC_NLEFT] + p[TB_REC_NRIGHT] + (unsigned)(q - 1) + (p[TB_REC_MAIN_MODE] ? 1u : 0u);
+  for (unsigned i = 0; i < skip; i++) at += TB_REC_PAGE + TB_REC_BLOCK * (size_t)p[at + 1];
+  (void)tb_page_at(p, at, out);
+  return true;
+}
+/* The click on Main may enter the second layer (B5 rule 2): flags bit 4 and at least one second-layer page. */
+static inline bool tb_strip_has_l2(const uint8_t *p) { return p && (p[TB_REC_FLAGS] & TB_FLAG_LAYER2) && tb_strip_l2_count(p) > 0; }
 #endif

@@ -281,6 +281,45 @@ static inline int tb_chev_right_x(int nl, int nr) { int w, x = tb_pager_x(nl, nr
 #define TB_EDGE_OPEN_NAME_Y 160
 #define TB_EDGE_CLICK_ICON_Y 96
 #define TB_EDGE_CLICK_NAME_Y 152
+/* ---- stage 4b (BUILD-STAGE4.md B4, B5, B7, B8) ---- */
+/* The second layer's pager: the first page a double bar (layer-bar, 6x3 doubled: 12x6) at y - 1, the up arrow head
+ * (chev-up, 5x3 doubled: 10x6) with its box at (x of the first mark - 20, y - 1), at track. */
+#define TB_LAYER_BAR_W 12
+#define TB_LAYER_BAR_H 6
+#define TB_LAYER_BAR_DY 1
+#define TB_CHEV_UP_W 10
+#define TB_CHEV_UP_H 6
+#define TB_CHEV_UP_DX 20
+#define TB_CHEV_UP_DY 1
+/* Main's last stop (B5): its 24 px icon at x 40 and its name at x 70 (at most 150 px, to the 180 px left label's end); the
+ * caret 24x3 under the name; on a full-frame page a black plate 200x40 centred on the lens. */
+#define TB_LAST_ICON_X 40
+#define TB_LAST_NAME_X 70
+#define TB_LAST_NAME_W 150
+#define TB_LAST_GAP (TB_LAST_NAME_X-TB_LAST_ICON_X-TB_ICON_PX)   /* 6 px from the icon's cell to the name */
+#define TB_CARET_UNDER 26                /* a caret's top under a text box's top (as the wide tile's) */
+#define TB_PLATE_W 200
+#define TB_PLATE_H 40
+#define TB_PLATE_X ((TB_W-TB_PLATE_W)/2)
+#define TB_PLATE_Y ((TB_H-TB_PLATE_H)/2)
+/* The schedule list (B7): "Schedule n" in the status row, four rows from y 62 at a 38 px pitch, the time in a 60 px column at
+ * x 40, the title from x 112 to x 500, and with more than four events a 3 px track bar at x 506 from y 62 to 204. */
+#define TB_SLIST_ROWS 4
+#define TB_SLIST_Y0 62
+#define TB_SLIST_PITCH 38
+#define TB_SLIST_TITLE_X 112
+#define TB_SLIST_BAR_X 506
+#define TB_SLIST_BAR_W 3
+#define TB_SLIST_BAR_Y0 62
+#define TB_SLIST_BAR_Y1 204
+#define TB_SLIST_THUMB_MIN 8
+/* A selected data block's caret: 4 px under its label's 24 px line, so at the label's text box top + 28 (B7). */
+#define TB_DATA_CARET_DY 28
+/* The new blocks (B8): a two-line block (label, then the line) needs 224 x 74 ("M and wider"); a row form needs 200 px; the
+ * line of a two-line block sits at y + 40. */
+#define TB_TWO_LINE_W 200
+#define TB_TWO_LINE_H 70
+#define TB_BLOCK_LINE_DY 40
 /* The x that centres a text w px wide in the core (x 40..500). */
 static inline int tb_core_centre_x(int w) { return TB_CORE_X0 + (TB_CORE_W - w) / 2; }
 #endif

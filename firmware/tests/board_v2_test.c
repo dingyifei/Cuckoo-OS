@@ -78,6 +78,14 @@ const uint8_t *tio_board_record(size_t *len, uint32_t *serial) {
 }
 void tio_board_record_prepare(void) { host_prepares++; }
 int td_gettid(void) { return 7; }   /* stage 4a: the board traces its thread id (A11.3) */
+/* Stage 4b (B6): the last-app memory, as remote_native.c keeps it in the block: host_block false stands for "no controller
+ * block" (the getter 0, the setter nothing); the setter refuses what tb_app_rememberable refuses. */
+#include "board-emu-v2/tb_select.h"
+static bool host_block = true;
+static unsigned host_last_app;
+static int host_last_sets;
+unsigned tio_board_last_app(void) { return host_block ? host_last_app : 0u; }
+void tio_board_last_app_set(unsigned app) { host_last_sets++; if (host_block && tb_app_rememberable(app)) host_last_app = app; }
 #include "board-emu-v2/board.c"
 #include "board-emu-v2/tb_blocks.c"
 #include "board-emu-v2/tb_main.c"
@@ -892,9 +900,10 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(click() && t->probe && live_timers == 2);
   m8_hook_board_show(bv);
   CHECK(!t->probe && !t->launch_ms && live_timers == 1 && t->sel_level == 0);
-  go_page(bv, 1);                                                 /* Right 1: one selectable block, opens at once (N3) */
+  go_page(bv, 1);   /* Right 1: stage 4b (B7, B11.14): two selectable blocks; the first click selects the to-do list, the second opens */
   oc = open_calls;
-  CHECK(click() && open_calls == oc + 1 && !strcmp(last_open, "com.rayneo.liteos.todo") && t->sel_level == 0 && full_boxes() == 0 && t->probe);
+  CHECK(click() && open_calls == oc && t->sel_level != 0 && full_boxes() == 1);
+  CHECK(click() && open_calls == oc + 1 && !strcmp(last_open, "com.rayneo.liteos.todo") && t->sel_level != 0 && full_boxes() == 1 && t->probe);
   {
     /* A data update with a count change rebuilds Right 1 and keeps the probe. */
     uint8_t rec[12];
@@ -904,19 +913,22 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
     CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root != old && t->probe == pr && live_timers == 2 && heap_blocks == 1);
   }
   tick_ms += 1000;
+  CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0 && t->probe);   /* stage 4b: back to the page level first */
   CHECK(board_key_event(bv, TB_KEY_NEXT) && t->page == 2 && !t->probe && live_timers == 1);   /* page step */
   go_page(bv, 1);
-  CHECK(click() && t->probe && live_timers == 2);
+  CHECK(click() && click() && t->probe && live_timers == 2);   /* stage 4b: two clicks on Right 1 */
   del_obj(view());                                                 /* root deleted (stock unload) */
   CHECK(!t->probe && !t->launch_ms && live_timers == 0 && heap_blocks == 0);
   m8_hook_board_show(bv);
   CHECK(t->root && live_timers == 1 && t->page == 1);
-  /* Opened with no selection to clear (Right 1's To-do opens at the page level): no rebuild. */
-  CHECK(click() && t->probe);
+  /* Stage 4b (B11.14): after the two clicks the to-do list stays selected (its caret), and the probe's "opened" clears it
+   * with a rebuild. */
+  CHECK(click() && click());
+  CHECK(t->probe && t->sel_level != 0 && full_boxes() == 1);
   {
     void *before = t->root;
     top_app = "com.rayneo.liteos.todo"; tick_ms += 250; run_timer(t->probe); top_app = "com.rayneo.liteos.launcher";
-    CHECK(!t->probe && t->root == before && live_timers == 1);
+    CHECK(!t->probe && t->root != before && t->sel_level == 0 && full_boxes() == 0 && live_timers == 1);
   }
 
   /* TurboIO pages: Focus from Left 1 (column 0, item 1). Opened: the flag is set and the view manager is in the app list. */
@@ -1047,7 +1059,7 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   go_page(bv, 1);
   open_kills_root = true;
   oc = open_calls;
-  CHECK(click() && open_calls == oc + 1 && !t->root && !t->probe && live_timers == 0 && !t->launch_ms);
+  CHECK(click() && click() && open_calls == oc + 1 && !t->root && !t->probe && live_timers == 0 && !t->launch_ms);   /* 4b: Right 1, two clicks */
   open_kills_root = false;
   m8_hook_board_show(bv);
   CHECK(t->root && live_timers == 1 && !t->probe);
@@ -1909,16 +1921,20 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
     for (int i = 0; i < 10 && t->probe; i++) { tick_ms += 250; run_timer(t->probe); }
     CHECK(!t->probe && !t->msg_ms && live_timers == timers0);
   }
-  /* A10.1: beyond kind 5 (the dial): no arrow head on any page, and no edge stop at either end. */
+  /* A10.1, as edited by stage 4b (B11.14): beyond kind 5 (the dial) draws both arrow heads, and a step past either end enters
+   * a brightness stop. */
   {
     s4_new(2);
     run_timer(t->timer);
-    CHECK(s4_landed() && s4_heads() == 0);
+    CHECK(s4_landed() && s4_heads() == 2);
     go_page(bv, 3);
-    CHECK(s4_heads() == 0);
-    tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->page == 3 && !t->edge && !t->probe);
+    CHECK(s4_heads() == 2);
+    tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->page == 3 && t->edge == TB_EDGE_RIGHT && t->probe);
+    CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->edge);
     go_page(bv, -2);
-    tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->page == -2 && !t->edge && !t->probe);
+    tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->page == -2 && t->edge == TB_EDGE_LEFT && t->probe);
+    CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->edge);
+    for (int i = 0; i < 16 && t->probe; i++) { tick_ms += 250; run_timer(t->probe); }
     s4_new(1); run_timer(t->timer);
     CHECK(s4_heads() == 2);
   }
@@ -2620,7 +2636,7 @@ int main(int argc, char **argv) {
     /* Drawn directly: a copy whose next event has no title leaves row B empty and reports it. */
     TBData *hand = calloc(1, sizeof *hand);
     TBCtx cx = {TLG_EN, local(2026, 12, 4, 11, 31), {0}, 80, false, NULL, {0, 0, 0}, TB_SEL_COLUMN, false, 0, 0, false, false,
-                TB_STYLE_PIXEL, NULL};
+                TB_STYLE_PIXEL, NULL, 0, TB_MSEL_NONE, false};   /* stage 4b: layer, msel, more */
     hand->schedN = 1;
     hand->times[0].start = (uint32_t)(local(2026, 12, 4, 12, 0) - 8 * 3600); hand->times[0].end = hand->times[0].start + 1800;
     hand->times[0].offset = 8 * 3600;

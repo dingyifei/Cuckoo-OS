@@ -166,11 +166,15 @@ typedef struct {
   /* stage 4a (BUILD-STAGE4.md A6): 8 bytes after stage 3's last field */
   uint32_t serial;              /* the record serial (tio_board_record) the view follows; record_sync resets the state and
                                    rebuilds when the getter's serial differs */
-  uint8_t layer;                /* 4b: the layer shown; zero in 4a */
-  uint8_t hold;                 /* 4b: an armed hold; zero in 4a */
-  uint8_t list;                 /* 4b; zero in 4a */
-  uint8_t stop;                 /* 4b; zero in 4a */
+  uint8_t layer;                /* stage 4b (B3): 0 the strip, 1 the second layer (page is then 1..n_layer2) */
+  uint8_t hold;                 /* stage 4b (B6): TB_HOLD_ARMED while a 1 s hold waits for its release; TB_HOLD_OPENING
+                                   while the remembered app's open is under way (fire set or its launch watched), so a
+                                   refused open clears the memory; 0 otherwise */
+  uint8_t list;                 /* stage 4b (B7): 0, or 1 + the first row shown while the schedule list is up */
+  uint8_t stop;                 /* stage 4b (B5): 1 while Main's selection is on its last stop */
 } TBTail;
+enum { TB_HOLD_IDLE, TB_HOLD_ARMED, TB_HOLD_OPENING };   /* the tail byte `hold` (B6) */
+#define TB_HOLD_WAIT_MS 10000u           /* stage 4b (B6): an armed hold with no release this long is cleared */
 #define TB_TAIL_OFFSET ((TB_STOCK_BOARD_BYTES+_Alignof(TBTail)-1u)&~(_Alignof(TBTail)-1u))
 #define TB_TAIL_END (TB_TAIL_OFFSET+sizeof(TBTail))
 #define TB_TAIL_BYTES 104u
@@ -203,13 +207,18 @@ _Static_assert(TB_STOCK_BOARD_BYTES%4u==0u,"the fill and its check walk 32-bit w
  * jumped back). Main then never draws a time without its title: the tick builds the page again, which reads the snapshot
  * (section 8 allows it at a build) and copies the titles afresh; until then, and if no title can be had, row B stays
  * empty. 1,992 bytes. */
+/* Stage 4b (B3, B7): `list`, the schedule list's copy of every event's title (4,096 bytes on the heap, owned with the
+ * TBData: board.c data_free frees it first), NULL while no list shows. */
+typedef struct { char title[TB_SCHED_MAX][TB_TXT]; } TBList;
 struct TBData {
   uint32_t todoN, schedN;                  /* the counts in the snapshot (at most 64) */
   char todo[TB_ROWS][TB_TXT];
   TBEventTime times[TB_SCHED_MAX];         /* schedN of them */
   uint8_t title_of[TB_SCHED_MAX];          /* index into titles, or TB_NO_TITLE */
   char titles[TB_EV_TITLES][TB_TXT];
+  TBList *list;                            /* stage 4b: the schedule list's titles, or NULL */
 };
+_Static_assert(sizeof(TBList)==4096u,"B7: 64 events of 64 bytes");
 _Static_assert(TB_EV_TITLES==TB_ROWS+TB_EV_CANDIDATES,"one title slot for each list row and each next-event candidate");
 static inline bool tb_event_titled(const TBData *d,uint32_t i)
 {
@@ -280,7 +289,13 @@ typedef struct {
   /* stage 3b: the clock block's owner and Main's clock style (a block's style 0) */
   uint8_t main_style;
   TBTail *tail;
+  /* stage 4b: the layer (the edge stop's beyond action), Main's selection on a hand-made Main (TB_MSEL_*), and whether the
+   * last stop says More (flags bit 4 and a second-layer page) or Apps */
+  uint8_t layer;
+  uint8_t msel;
+  bool more;
 } TBCtx;
+enum { TB_MSEL_NONE, TB_MSEL_ON, TB_MSEL_LAST };   /* Main not in selection; in selection; the last stop selected */
 const char *tb_str(unsigned key,unsigned lang);    /* tio_text with the board's language */
 void tb_gmtime(int64_t t,TBTm *out);               /* stock gmtime_r on the full 64-bit value */
 /* tb_blocks.c */
@@ -289,7 +304,10 @@ void tb_edge_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x);   /* 
 const char *tb_target_name(unsigned app,unsigned lang);                      /* a tile's or a beyond action's name */
 unsigned tb_page_frame(const TBPage *pg);
 void tb_status_side(TBTail *t,TBCur *c,const TBPage *pg,const TBCtx *x);
-void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,const TBCtx *x);
+void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st);   /* st: TB_ST_* */
+void tb_pager_l2(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge);   /* stage 4b (B4): the second layer's pager */
+void tb_list_page(TBTail *t,TBCur *c,const TBData *d,const TBCtx *x);         /* stage 4b (B7): the schedule list */
+int tb_event_pick(const TBData *d,int64_t now,bool *untitled);              /* stage 4b (B8): the next-event block's event */
 void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCtx *x,bool update);
 /* tb_main.c */
 void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x);
@@ -300,6 +318,10 @@ uint32_t tb_main_lines(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx
 /* Stage 4a (A5): the record getter and its prepare call, in global-remote-v1/remote_native.c (EMU-ONLY). */
 const uint8_t *tio_board_record(size_t *len,uint32_t *serial);
 void tio_board_record_prepare(void);
+/* Stage 4b (B6, B9): the last-app memory in the controller's block (remote_native.c, EMU-ONLY): never creates the block; with
+ * none the getter returns 0 and the setter does nothing. The setter refuses what tb_app_rememberable refuses; 0 clears. */
+unsigned tio_board_last_app(void);
+void tio_board_last_app_set(unsigned app);
 void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's icon, text and level in place */
 void tb_main_date(TBTail *t,const TBCtx *x);                      /* the date text in place */
 void tb_clock_set(TBTail *t,int64_t now);                         /* the clock or time label's text, then every clock */

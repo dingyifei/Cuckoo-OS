@@ -126,7 +126,7 @@ static void rules(void)
   { Rec c = b; c.b[TB_REC_BEYOND_L] = TB_BEYOND_DIAL; rec_fix(c.b, c.n); EXPECT(&c, TB_CHK_OK, 0);              /* kind 5 passes */
     c.b[TB_REC_BEYOND_L + 1] = 1; rec_fix(c.b, c.n); EXPECT(&c, TB_CHK_BEYOND, 8); }
   { Rec c = b; c.b[TB_REC_BEYOND_R] = TB_BEYOND_DIAL; rec_fix(c.b, c.n); EXPECT(&c, TB_CHK_OK, 0); }
-  CHECK(tb_stop_type(TB_BEYOND_DIAL, 0) == TB_STOP_NONE && tb_beyond_ok(TB_BEYOND_DIAL, 0) && !tb_beyond_ok(TB_BEYOND_DIAL, 1));
+  CHECK(tb_stop_type(TB_BEYOND_DIAL, 0) == TB_STOP_BRIGHT && tb_beyond_ok(TB_BEYOND_DIAL, 0) && !tb_beyond_ok(TB_BEYOND_DIAL, 1));
   /* 7 edge */
   POKE(TB_REC_EDGE + 1, 0, TB_CHK_EDGE, 14);
   { Rec c = b; c.b[TB_REC_EDGE] = 30; c.b[TB_REC_EDGE + 1] = 3; rec_fix(c.b, c.n); EXPECT(&c, TB_CHK_EDGE, 14);     /* 300 = 300 ms */

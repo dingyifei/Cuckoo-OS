@@ -77,9 +77,9 @@ static void groups(void)
   CHECK(is(groups_text(&pg, TB_SEL_COLUMN, &g), "0,4|1,5|2,6|3,7") && g.n == 4 && g.total == 8);
   CHECK(is(groups_text(&pg, TB_SEL_ROW, &g), "0,1,2,3|4,5,6,7"));
   CHECK(is(groups_text(&pg, TB_SEL_ITEM, &g), "0|1|2|3|4|5|6|7"));
-  pg = page(1);    /* Right 1: only the to-do list is selectable */
-  CHECK(is(groups_text(&pg, TB_SEL_COLUMN, &g), "0") && g.total == 1);
-  CHECK(is(groups_text(&pg, TB_SEL_ROW, &g), "0") && is(groups_text(&pg, TB_SEL_ITEM, &g), "0"));
+  pg = page(1);    /* Right 1: stage 4b (B7): the to-do list and the schedule list are both selectable */
+  CHECK(is(groups_text(&pg, TB_SEL_COLUMN, &g), "0|1") && g.total == 2);
+  CHECK(is(groups_text(&pg, TB_SEL_ROW, &g), "0,1") && is(groups_text(&pg, TB_SEL_ITEM, &g), "0|1"));
   pg = page(2);    /* Right 2: 4x2 */
   CHECK(is(groups_text(&pg, TB_SEL_ROW, &g), "0,1|2,3|4,5|6,7"));
   CHECK(is(groups_text(&pg, TB_SEL_COLUMN, &g), "0,2,4,6|1,3,5,7"));
@@ -93,7 +93,7 @@ static void groups(void)
   static const uint8_t span[] = {
     TB_BLK_SHORTCUT, 0x12, 0x11, TB_APP_MUSIC,       /* block 0: row 1, col 2 */
     TB_BLK_SHORTCUT, 0x00, 0x21, TB_APP_RECORDER,    /* block 1: rows 0-1, col 0 */
-    TB_BLK_SCHED_LIST, 0x03, 0x21, 0,                /* block 2: col 3, not selectable */
+    TB_BLK_DATE, 0x03, 0x21, 0,                      /* block 2: col 3, not selectable (stage 4b: a date; a schedule list is) */
     TB_BLK_SHORTCUT, 0x01, 0x11, TB_APP_FOCUS,       /* block 3: row 0, col 1 */
     TB_BLK_SHORTCUT, 0x11, 0x11, TB_APP_NONE,        /* block 4: a tile with no app: not selectable */
   };
@@ -105,13 +105,14 @@ static void groups(void)
   static const uint8_t one_group[] = {TB_BLK_SHORTCUT, 0x01, 0x11, TB_APP_FOCUS, TB_BLK_SHORTCUT, 0x11, 0x11, TB_APP_MUSIC};
   TBPage og = {TB_GRID_2X4, 2, 0, 0, one_group};
   CHECK(is(groups_text(&og, TB_SEL_COLUMN, &g), "0,1") && g.n == 1 && g.total == 2);
-  static const uint8_t none[] = {TB_BLK_SCHED_LIST, 0x00, 0x12, 0};
+  static const uint8_t none[] = {TB_BLK_DATE, 0x00, 0x12, 0};   /* stage 4b: a date block (a lone schedule list is selectable) */
   TBPage nn = {TB_GRID_1X2, 1, 0, 0, none};
   CHECK(is(groups_text(&nn, TB_SEL_COLUMN, &g), "") && g.n == 0 && g.total == 0);
-  /* Selectable: shortcut tiles with an app and the to-do list; nothing else. */
+  /* Selectable (stage 4b, with the loop's arg TB_APP_MUSIC): shortcut, to-do list, top to-do, schedule list and next event; a
+   * quick action only with arg 1 or 2, as built. */
   for (unsigned k = 0; k < TB_BLK_KINDS; k++) {
     TBBlock b = {(uint8_t)k, 0, 0, 1, 1, TB_APP_MUSIC};
-    CHECK(tb_selectable(&b) == (k == TB_BLK_SHORTCUT || k == TB_BLK_TODO_LIST));
+    CHECK(tb_selectable(&b) == (k == TB_BLK_SHORTCUT || k == TB_BLK_TODO_LIST || k == TB_BLK_TODO1 || k == TB_BLK_SCHED_LIST || k == TB_BLK_EVENT));
   }
   TBBlock bad = {TB_BLK_SHORTCUT, 0, 0, 1, 1, TB_APPS};
   CHECK(!tb_selectable(&bad));
@@ -178,10 +179,14 @@ static void machine(void)
   CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_OPEN, TB_LV_GROUP, 2, 0, 2));        /* To-do */
   CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_GROUP, 3, 0, -1));
   CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_PAGE, 0, 0, -1));
-  /* Right 1: one selectable block opens on the first click (N3), never selected. */
+  /* Right 1, stage 4b (B7): two groups of one; the first click selects the to-do list, the second opens it. */
   pg = page(1); tb_groups(&pg, TB_SEL_COLUMN, &g);
   s = (TBSel){0};
-  CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_OPEN, TB_LV_PAGE, 0, 0, 0));
+  CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_REDRAW, TB_LV_GROUP, 0, 0, -1));
+  CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_OPEN, TB_LV_GROUP, 0, 0, 0));
+  CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_GROUP, 1, 0, -1));
+  CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_OPEN, TB_LV_GROUP, 1, 0, 1));          /* the schedule list */
+  CHECK(step(&s, &g, false, TB_KEY_HOLD, TB_DO_REDRAW, TB_LV_PAGE, 0, 0, -1));
   CHECK(step(&s, &g, false, TB_KEY_HOLD, TB_DO_MAIN, TB_LV_PAGE, 0, 0, -1));
   /* Right 2, by row; Right 3, by column with three items. */
   pg = page(2); tb_groups(&pg, TB_SEL_ROW, &g);
@@ -216,12 +221,18 @@ static void machine(void)
   CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_REDRAW, TB_LV_ITEM, 0, 0, -1));
   CHECK(step(&s, &g, false, TB_KEY_PREV, TB_DO_REDRAW, TB_LV_PAGE, 0, 0, -1));
   /* A page with none: a click is consumed and does nothing. */
-  static const uint8_t none[] = {TB_BLK_SCHED_LIST, 0x00, 0x12, 0};
+  static const uint8_t none[] = {TB_BLK_DATE, 0x00, 0x12, 0};   /* stage 4b: a date block */
   TBPage nn = {TB_GRID_1X2, 1, 0, 0, none};
   tb_groups(&nn, TB_SEL_COLUMN, &g);
   s = (TBSel){0};
   CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_NOTHING, TB_LV_PAGE, 0, 0, -1));
   CHECK(step(&s, &g, false, TB_KEY_HOLD, TB_DO_MAIN, TB_LV_PAGE, 0, 0, -1));
+  /* Stage 4b (B7): a lone schedule list opens on the first click (N3). */
+  static const uint8_t lone[] = {TB_BLK_SCHED_LIST, 0x00, 0x12, 0};
+  TBPage ln = {TB_GRID_1X2, 1, 0, 0, lone};
+  tb_groups(&ln, TB_SEL_COLUMN, &g);
+  s = (TBSel){0};
+  CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_OPEN, TB_LV_PAGE, 0, 0, 0));
   /* A data update that removes the selected group or item: the state is no longer valid and reads as PAGE. */
   pg = page(-1); tb_groups(&pg, TB_SEL_COLUMN, &g);
   s = (TBSel){TB_LV_ITEM, 1, 1};
@@ -347,7 +358,9 @@ static void launch_table(void)
   CHECK(tb_open_kind(TB_ACT_DIMMER) == TB_OPEN_ACTION && tb_open_kind(TB_ACT_BRIGHTER) == TB_OPEN_ACTION && !tb_open_package(TB_ACT_DIMMER));
   /* Block -> app: a tile's own app, the to-do list opens To-do, everything else nothing. */
   TBBlock b = {TB_BLK_TODO_LIST, 0, 0, 1, 1, 0}; CHECK(tb_block_app(&b) == TB_APP_TODO);
-  b.type = TB_BLK_SCHED_LIST; CHECK(tb_block_app(&b) == TB_APP_NONE);
+  b.type = TB_BLK_SCHED_LIST; CHECK(tb_block_app(&b) == TB_ACT_SCHEDULE);   /* stage 4b (B3) */
+  b.type = TB_BLK_EVENT; CHECK(tb_block_app(&b) == TB_ACT_SCHEDULE);
+  b.type = TB_BLK_TODO1; CHECK(tb_block_app(&b) == TB_APP_TODO);
   b.type = TB_BLK_SHORTCUT; b.arg = TB_APP_LIST; CHECK(tb_block_app(&b) == TB_APP_LIST);
 }
 
@@ -472,7 +485,7 @@ static void record(void)
       CHECK(i < 2 ? code == TB_CHK_OK : code == TB_CHK_BEYOND_L2 && off == TB_REC_BEYOND_L2);
     }
   }
-  CHECK(tb_stop_type(TB_BEYOND_DIAL, 0) == TB_STOP_NONE && tb_beyond_app(TB_BEYOND_DIAL, 0) == TB_APP_NONE);
+  CHECK(tb_stop_type(TB_BEYOND_DIAL, 0) == TB_STOP_BRIGHT && tb_beyond_app(TB_BEYOND_DIAL, 0) == TB_APP_NONE);   /* 4b: kind 5 is a brightness stop */
   uint8_t r[TB_REC_MAX];
   for (unsigned i = 0; i < 2; i++) {
     for (unsigned a = 0; a < 256; a++) {
@@ -495,7 +508,7 @@ static void record(void)
   CHECK(tb_edge_ok(50, 30) && tb_edge_ok(0, 1) && !tb_edge_ok(10, 1) && tb_edge_ok(9, 1) && !tb_edge_ok(0, 0) && tb_edge_ok(255, 26) && !tb_edge_ok(255, 25));
   /* every app id below TB_APPS can be opened; the quick actions are not app ids */
   for (unsigned a = 1; a < TB_APPS; a++) CHECK(tb_open_kind(a) != TB_OPEN_NONE);
-  CHECK(TB_ACT_DIMMER == TB_APPS && TB_ACT_BRIGHTER == TB_APPS + 1 && TB_TARGETS == TB_APPS + 2);
+  CHECK(TB_ACT_DIMMER == TB_APPS && TB_ACT_BRIGHTER == TB_APPS + 1 && TB_ACT_SCHEDULE == TB_APPS + 2 && TB_TARGETS == TB_APPS + 3);   /* 4b */
   /* action blocks: arg 1 and 2 only; a quick action is selectable and a tile */
   TBPage pg;
   CHECK(tb_strip_side(p, 3, &pg) && pg.n == 15);
