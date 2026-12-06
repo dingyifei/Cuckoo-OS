@@ -439,6 +439,15 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     board_open_result = true;
     probe_run(20);
     vm_state(0);
+    /* On a hand-made Main's last stop the hold goes back one level (the stop is inside a selection) and arms nothing. */
+    {
+      P4 hm = p4_tiles(TB_GRID_2X4, TB_TITLE_NONE, TB_STATUS_TIME, 8, apps8);
+      R4 dh = d; dh.main = &hm; r4_use(&dh);
+      host_last_app = TB_APP_PROMPTER;
+      t->sel_level = 0; t->stop = 1; rebuild_kept(bv, t);
+      CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->stop && !t->hold && !t->fire);
+      r4_use(&d);
+    }
     /* No controller block: the getter is 0 and the hold goes back as built. */
     host_block = false; host_last_app = TB_APP_PROMPTER;
     go_page(bv, -1);
