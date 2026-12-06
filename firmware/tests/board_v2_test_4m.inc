@@ -160,13 +160,40 @@ static void stage4m(uint8_t *bv, uint8_t *vm, const char *dir)
     host_live.pomodoro = true; host_live.pomodoro_ms = 600000u; c4_tick();
     Obj *tm = text_obj("10:00");
     CHECK(tm && tm->x < 190 && (t->live_set & TB_ML_CHIP_BIT(TB_CH_TIMER)));
+    /* board6(7): its exact place, packed left from x 40 (no date): the icon at (40, 20), the time 4 px after it at (68, 18). */
+    CHECK(label_at(TB_ICON_FOCUS_U8, 40, 20, TIO_LENS_HIGH) && label_at("10:00", 40 + TB_ICON_PX + TB_CHIP_ICON_GAP, 18, TIO_LENS_HIGH));
     c4_render(dir, "m4-timer-left-en");
     CHECK(click() && t->sel_level == TB_LV_GROUP && !text_obj("10:00") && text_obj("Apps"));
+    c4_render(dir, "m4-timer-left-sel-en");   /* board6(7): the selected state, the chip hidden */
     host_live.pomodoro_ms -= 1000u; c4_tick();
     CHECK(t->sel_level == TB_LV_GROUP && !text_obj("09:59") && !text_obj("10:00"));
     CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE && text_obj("09:59"));
     host_live.pomodoro_ms -= 1000u; c4_tick();
     CHECK(text_obj("09:58"));
+    host_live = (TSLive){.phone = true};
+    c4_tick();
+  }
+
+  /* board6(7), C6.2: a timer chip at the right while Main is in selection (the clock hidden, both halves filled, no date:
+   * stage 4c's timer-over-full-slots case, whose two lists are stops with 4b merged): the chip is not hidden, stays at the
+   * icon (412, 20) and the time (440, 18), counts each second with one label set, and nothing is rebuilt. */
+  {
+    c4_use((uint16_t)(c4_m1 | TB_ITEM_CLOCK_HIDDEN), 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_TOP, TB_FMT_NO_DATE, 0x0c,
+           slot2(TB_SLOT_LEFT_HALF, TB_BLK_TODO_LIST, 0, 0, 0, 0, TB_SLOT_RIGHT_HALF, TB_BLK_SCHED_LIST, 0, 0, 0, 0));
+    host_live.pomodoro = true; host_live.pomodoro_ms = 600000u; c4_tick();
+    CHECK((t->live_set & TB_ML_CHIP_BIT(TB_CH_TIMER)) && label_at(TB_ICON_FOCUS_U8, 412, 20, TIO_LENS_HIGH) &&
+          label_at("10:00", 440, 18, TIO_LENS_HIGH));
+    CHECK(click() && t->sel_level == TB_LV_GROUP && t->sel_group == 0 && text_obj("Apps"));
+    CHECK(label_at(TB_ICON_FOCUS_U8, 412, 20, TIO_LENS_HIGH) && label_at("10:00", 440, 18, TIO_LENS_HIGH));
+    c4_render(dir, "m4-timer-right-sel-en");
+    void *root = t->root;
+    int s0 = sets_total(view());
+    host_live.pomodoro_ms -= 1000u; c4_tick();
+    CHECK(t->sel_level == TB_LV_GROUP && t->root == root && label_at("09:59", 440, 18, TIO_LENS_HIGH) && sets_total(view()) == s0 + 1);
+    CHECK(key(bv, TB_KEY_NEXT) && t->sel_group == 1 && label_at(TB_ICON_FOCUS_U8, 412, 20, TIO_LENS_HIGH) && text_obj("09:59"));
+    host_live.pomodoro_ms -= 1000u; c4_tick();
+    CHECK(t->sel_group == 1 && label_at("09:58", 440, 18, TIO_LENS_HIGH));
+    CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE && label_at("09:58", 440, 18, TIO_LENS_HIGH));
     host_live = (TSLive){.phone = true};
     c4_tick();
   }
