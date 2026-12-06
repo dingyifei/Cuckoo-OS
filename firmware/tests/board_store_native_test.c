@@ -36,12 +36,14 @@ static int host_boots;
 volatile uint8_t stock_pref_force_sync;
 static char log_text[64][200];
 static int log_n;
+static bool echo_log;   /* --replay: every line to stdout as well */
 void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...)
 {
   (void)a; (void)b; (void)c; (void)d;
   va_list ap; va_start(ap, f);
   vsnprintf(log_text[log_n % 64], sizeof log_text[0], f, ap);
   va_end(ap);
+  if (echo_log) printf("%s\n", log_text[log_n % 64]);
   log_n++;
 }
 static bool logged(const char *s) { for (int i = 0; i < 64 && i < log_n; i++) if (strstr(log_text[i], s)) return true; return false; }
@@ -211,8 +213,62 @@ static bool send(unsigned op, uint32_t sid, uint32_t a, uint32_t b, uint32_t c, 
 }
 static const uint8_t *getrec(size_t *n, uint32_t *s) { return tio_board_record(n, s); }
 
-int main(void)
+/* --replay FRAMES [SEED] [--ota-from N]: the harness's expected trace. Boots with SEED's bank files (none: a fresh
+ * partition), makes the controller as the first board show does (TB_CFG_EARLY_CONTROL 1; with 0 the first message makes
+ * it), then feeds every payload of FRAMES/payloads.bin through tb_cfg_message at its t_rel_s (frames.tsv), running the
+ * controller's 1 s tick in between. Every native_log line of remote_native.c goes to stdout as the firmware prints it
+ * (td_gettid() is 3 here; the firmware prints its own thread id). --ota-from N sets the OTA byte before packet N. */
+static int replay(int argc, char **argv)
 {
+  const char *dir = argv[2], *seed = NULL;
+  int ota_from = -1;
+  for (int i = 3; i < argc; i++) { if (!strcmp(argv[i], "--ota-from") && i + 1 < argc) ota_from = atoi(argv[++i]); else seed = argv[i]; }
+  reset();
+  echo_log = true;
+  char path[1024];
+  for (unsigned b = 0; seed && b < 2; b++) {
+    snprintf(path, sizeof path, "%s/turbo_board_v1_%u.cfg", seed, b);
+    FILE *f = fopen(path, "rb");
+    if (!f) continue;
+    files[3][b].len = (int)fread(files[3][b].bytes, 1, sizeof files[3][b].bytes, f);
+    fclose(f);
+  }
+  uint8_t payloads[1 << 16];
+  size_t pn = 0;
+  snprintf(path, sizeof path, "%s/payloads.bin", dir);
+  FILE *pf = fopen(path, "rb");
+  if (pf) { pn = fread(payloads, 1, sizeof payloads, pf); fclose(pf); }
+  printf("# boot seed=%s\n", seed ? "given" : "fresh");
+  if (TB_CFG_EARLY_CONTROL) tio_board_record_prepare();
+  snprintf(path, sizeof path, "%s/frames.tsv", dir);
+  FILE *tf = fopen(path, "r");
+  char line[1024];
+  uint32_t t0 = now_ms, next_tick = now_ms + 1000;
+  int k = 0;
+  while (tf && fgets(line, sizeof line, tf)) {
+    if (!strncmp(line, "index", 5)) continue;
+    char *col[20]; int nc = 0;
+    for (char *t = strtok(line, "\t\n"); t && nc < 20; t = strtok(NULL, "\t\n")) col[nc++] = t;
+    if (nc < 13) continue;
+    uint32_t at = t0 + (uint32_t)(atof(col[1]) * 1000.0 + 0.5);
+    size_t len = (size_t)atol(col[11]), off = (size_t)atol(col[12]);
+    if (off + len > pn) { printf("# frame %d: payload outside payloads.bin\n", k); return 2; }
+    while (next_tick <= at) { now_ms = next_tick; if (timer.callback) timer.callback(&timer); next_tick += 1000; }
+    now_ms = at;
+    if (ota_from >= 0 && k == ota_from) { stock_pref_force_sync = 1; printf("# OTA byte set\n"); }
+    printf("# packet %d %s seq=%s t=%s\n", k, col[3], col[5], col[1]);
+    TIONativeMessage m = {.id = TIO_STOCK_MESSAGE_RNLINK, .bytes = (unsigned)len, .data = payloads + off};
+    tb_cfg_message(&m);
+    k++;
+  }
+  if (tf) fclose(tf);
+  printf("# end packets=%d\n", k);
+  return 0;
+}
+
+int main(int argc, char **argv)
+{
+  if (argc >= 3 && !strcmp(argv[1], "--replay")) return replay(argc, argv);
   uint8_t r1[TB_REC_MAX], r2[TB_REC_MAX];
   size_t n1 = make(r1, 17, TB_STYLE_SEGMENT), n2 = make(r2, 5, TB_STYLE_DOTS), dn, n;
   const uint8_t *def = tb_strip_default(&dn);
