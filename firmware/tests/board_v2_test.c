@@ -1489,10 +1489,19 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   }
   /* ---- item 12: lifetime and heap over 50 stop rounds and 100 brightness steps ---- */
   {
-    int hb = heap_blocks, lt = live_timers, lf = live_fonts, sn = snapshot_calls;
+    int hb = heap_blocks, lt = live_timers, lf = live_fonts, sn = snapshot_calls, ll = live_lv;
     bright_level = 1;
     for (int r = 0; r < 50; r++) {
       tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT && live_fonts == lf + 1 && live_timers == lt + 1);
+      /* Merge of 3a and 3b: the stop's 48 px icon font is listed in the root's clock list (one more LVGL block while the
+       * stop shows, no clock in it), and a minute on a stop changes no object and draws no clock. */
+      CHECK(live_lv == ll + 1 && t->clocks && t->clocks->n == 0 && t->clocks->icon48 && t->clocks->icon48_label == t->batt_icon);
+      if (r == 0) {
+        int objs = npool;
+        const void *icon_font = t->clocks->icon48;
+        now_value += 60; run_timer(t->timer);
+        CHECK(npool == objs && t->edge == TB_EDGE_RIGHT && t->clocks && t->clocks->icon48 == icon_font && !t->clock);
+      }
       tick_ms += 600;
       for (int k = 0; k < 2; k++) { tick_ms += 50; CHECK(board_key_event(bv, TB_KEY_NEXT)); }
       if (bright_level >= 17) bright_level = 1;
@@ -1504,7 +1513,7 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
       }
       CHECK(!t->edge && t->page == 3);
       if (t->probe) { tick_ms += 250; run_timer(t->probe); }
-      CHECK(!t->probe && live_timers == lt && live_fonts == lf && heap_blocks == hb);
+      CHECK(!t->probe && live_timers == lt && live_fonts == lf && heap_blocks == hb && live_lv == ll);
     }
     CHECK(snapshot_calls == sn);   /* entering, stepping and leaving never read the snapshot */
   }
