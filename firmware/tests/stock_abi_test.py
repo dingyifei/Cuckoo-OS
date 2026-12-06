@@ -37,6 +37,7 @@ REVIEWED_BEFORE_CHANGES={
  ('1.0.6.11','284-byte menu allocation'):'4ff4867050f07cfc',   # mov.w r0,#0x10c + bl, 8 bytes (pad 2)
  ('1.0.6.11','Carousel item count 7 to 13'):'0821',   # stock count 8
  ('1.0.6.11','File callback registration'):'00242048214b84610360',   # the two ldr literal offsets moved by 4 bytes
+ ('1.0.6.11','816-byte board allocation'):'4ff430704ef006ff',   # TMG23 addRawEdits: movs r0,#0xf8 became mov.w r0,#0x2c0 + bl
 }
 # A format-2 raw edit keeps newAfter == oldAfter (the patched bytes stay the TMG3 ones) unless listed here with exactly
 # this new after: {(to, role): (newAfter, reason)}. Ships empty; filling it is an owner decision in a reviewed commit.
@@ -91,13 +92,15 @@ def expected(spec):
     assert listed and listed[0]==r['newSHA256'],'unreviewed changed ABI range %s on %s'%(r['new'],t['to'])
   ranges=[(int(r['new'],16),r['bytes'],r['newSHA256']) for r in t['stockAbiRanges']]
   rows={r['role']:r for r in t['edits']}
-  # Edits added on this base: exactly the table's reviewed addEdits and then its addCallSites (format 2). An entry
-  # trampoline's before is the same on both bases; a call site's before is a BL on both (its new target is the callee's
-  # new address, which rebase_derive.py and rebase_independent_test.py check from the images). Every earlier edit must
-  # still be a row.
+  # Edits added on this base: exactly the table's reviewed addEdits, then its addCallSites, then its addRawEdits (format
+  # 2). An entry trampoline's before is the same on both bases; a call site's before is a BL on both (its new target is
+  # the callee's new address, which rebase_derive.py and rebase_independent_test.py check from the images); a raw edit's
+  # new before is the one listed in REVIEWED_BEFORE_CHANGES here, and each of its befores ends in its only BL/B.W, a BL,
+  # with its pad (len - 4) / 2. Every earlier edit must still be a row.
   universe=t.get('provenance',{}).get('reviewed',{}).get('universe',{}) if two else {}
   call_sites=dict(universe.get('addCallSites',{}))
-  reviewed_add={**universe.get('addEdits',{}),**call_sites}
+  raw_edits=dict(universe.get('addRawEdits',{}))
+  reviewed_add={**universe.get('addEdits',{}),**call_sites,**raw_edits}
   added=[r for r in t['edits'] if r['role'] not in {e['role'] for e in edits}]
   assert len(t['edits'])==len(rows) and all(e['role'] in rows for e in edits),'%s to %s edits'%(t['from'],t['to'])
   assert [r['role'] for r in added]==list(reviewed_add),'%s to %s: added edits %s are not the reviewed addEdits %s'%(t['from'],t['to'],[r['role'] for r in added],list(reviewed_add))
@@ -128,7 +131,12 @@ def expected(spec):
    mapped.append(n)
   for r in added:
    a=reviewed_add[r['role']]
-   if r['role'] in call_sites:
+   if r['role'] in raw_edits:
+    ends=[branch_free(bytes.fromhex(r[k])) for k in ('oldBefore','newBefore')]
+    assert all(len(u)>=2 and u[-1]==('branch',0xd000) and not any(x[0]=='branch' for x in u[:-1]) for u in ends),'raw edit %s: a before does not end in its only BL/B.W, a BL'%r['role']
+    assert r['newBefore']==REVIEWED_BEFORE_CHANGES.get((t['to'],r['role'])),'raw edit %s: newBefore %s is not the reviewed before change'%(r['role'],r['newBefore'])
+    assert (r['oldAddress'],r['newAddress'],r['oldBefore'],r['kind'],r['oldPad'],r['newPad'])==(a['old'],a['new'],a['before'],'bl',(len(a['before'])//2-4)//2,(len(r['newBefore'])//2-4)//2),'added raw edit %s is not its reviewed entry'%r['role']
+   elif r['role'] in call_sites:
     nb=bytes.fromhex(r['newBefore']);h1,h2=int.from_bytes(nb[:2],'little'),int.from_bytes(nb[2:4],'little')
     assert r['role'].startswith('Call site ') and len(nb)==4 and h1>>11==0b11110 and h2>>14==0b11 and h2>>12&1,'call site %s: newBefore %s is not a BL'%(r['role'],r['newBefore'])
     assert (r['oldAddress'],r['newAddress'],r['oldBefore'],r['kind'],r['newPad'])==(a['old'],a['new'],a['before'],'bl',0),'added call site %s is not its reviewed entry'%r['role']
@@ -143,10 +151,17 @@ def main():
  with zipfile.ZipFile(args.stock) as z:raw=z.read('nuttx_ap.bin')
  spec=json.loads((FW/'build-inputs.json').read_text());assert hashlib.sha256(raw).hexdigest()==spec['stockAP']
  ranges,original=expected(spec)
+ # newOnly edits (1.0.6.11-only call sites, build.py check_new_only) follow the table's edits, in their newOnly order,
+ # each with exactly its newOnly site, before and pad
+ by_role={e['role']:e for e in spec['edits']}
+ for row in spec.get('newOnly',{}).get('edits',[]):
+  e=by_role.get(row['role']);assert e is not None and all(e[k]==row[k] for k in ('offset','address','before','pad')),'newOnly edit '+row['role']
+  original=original+[e]
  for address,n,sha in ranges:assert hashlib.sha256(raw[address-0x10190000:address-0x10190000+n]).hexdigest()==sha,hex(address)
  assert len(spec['edits'])==spec['editCount'] and [{k:e.get(k) for k in KEYS} for e in spec['edits']]==[{k:e.get(k) for k in KEYS} for e in original]
  assert [e for e in spec['edits'] if e['kind']=='raw']==[e for e in original if e['kind']=='raw']
  for e in original:at=int(e['offset'],16);assert raw[at:at+len(e['before'])//2].hex()==e['before'],'stock bytes at '+e['role']
  print('PASS stock ABI (%s): 11 exact ranges (%d reviewed changes on this base), synchronous raw listener route, 25 unchanged patch sites/raw bytes and %d reviewed added sites'%(
-  spec['stockBase'],sum(1 for k in REVIEWED_ABI_CHANGES if k[0]==spec['stockBase']),len(original)-25))
+  spec['stockBase'],sum(1 for k in REVIEWED_ABI_CHANGES if k[0]==spec['stockBase']),len(original)-25)+
+  (' (%d of them newOnly)'%len(spec['newOnly']['edits']) if 'newOnly' in spec else ''))
 if __name__=='__main__':main()

@@ -269,6 +269,20 @@ def main():
             assert any(unknown in p for p in rebase.problems(tree,table,base)),unknown
             extra.unlink()
         assert rebase.tree_state(tree,table)==base
+        only=json.loads((tree/'build-inputs.json').read_text()).get('newOnly')
+        if only:
+            # A newOnly tree (1.0.6.11-only stock rows, build.py check_new_only) is on its base only, and --write refuses
+            # it. The round trip below then runs on the same tree with the newOnly rows taken out (the section, its
+            # edits and its link.ld lines), which is the part the table carries.
+            assert base==only['base']==table['to'] and any('newOnly' in p for p in rebase.problems(tree,table,table['from']))
+            refused(lambda:rebase.write(tree,table,table['from']),'--write of a newOnly tree')
+            assert rebase.tree_state(tree,table)==base,'a refused --write changed the tree'
+            bi=json.loads((tree/'build-inputs.json').read_text());roles={r['role'] for r in only['edits']}
+            del bi['newOnly'];bi['edits']=[e for e in bi['edits'] if e['role'] not in roles];bi['editCount']=len(bi['edits'])
+            (tree/'build-inputs.json').write_text(json.dumps(bi,indent=2)+'\n')
+            names={r['symbol'] for r in only['linkld']};ld=tree/'link.ld'
+            ld.write_text(''.join(l for l in ld.read_text().splitlines(True) if l.split(' = ')[0].strip() not in names))
+            assert rebase.tree_state(tree,table)==base,'the tree without its newOnly rows is not on '+base
         # Format-2 round trip. Before the 1.0.6.11 table is committed, a synthetic one made from the old table;
         # after, the committed one. The second table is active, the tree moves there and back byte for byte, and a
         # wrong pad or raw after in the table is reported.
@@ -303,6 +317,7 @@ def main():
         target.write_text(good)
     print('PASS stock base: three bases (labels, defines, stock ZIP paths), package shapes by name (rename, drop+add, other base, folder prefix), '
           'mixed cores refused (AP/APC1/BTH, REV_INFO, every base pair), members and 1.0.6.11 manifest pinned, data copy deltas, '
-          'stock_zip.py refusals (case-variant --out: %s) and byte-identical build, %s format-2 round trip, stale and unknown stock-window addresses refused, tree wholly on %s'%(
-          ', '.join(case_ran) or 'skipped, case-sensitive disk',kind,base))
+          'stock_zip.py refusals (case-variant --out: %s) and byte-identical build, %s format-2 round trip, stale and unknown stock-window addresses refused, tree wholly on %s%s'%(
+          ', '.join(case_ran) or 'skipped, case-sensitive disk',kind,base,
+          '; newOnly: on %s only, --write refused, round trip on the tree without its %d newOnly rows'%(base,len(only['linkld'])+len(only['edits'])) if only else ''))
 if __name__=='__main__':main()

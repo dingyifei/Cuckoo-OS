@@ -21,7 +21,7 @@ resolves, 3 when some rows are unresolved (each listed with its reason), and 1 w
 other error.
 
 Universe. Every stock address in the OLD tree (the pair's old tag): the link.ld symbols and module start, the edits
-of build-inputs.json (plus the pair's reviewed addedCode, addedRam, addedEdits and addedCallSites), the stock ABI ranges, and every hex token under src/, include/, tests/, trampolines.S and
+of build-inputs.json (plus the pair's reviewed addedCode, addedRam, addedEdits, addedCallSites and addedRawEdits), the stock ABI ranges, and every hex token under src/, include/, tests/, trampolines.S and
 ImageWireFormat.h that falls inside the old AP image or the RAM window 0x18000000-0x1a000000. A token in that window
 that is not a stock address must be listed in NOT_STOCK with a reason, else the run fails. The old tree's
 tests/stock_abi_test.py lists the ranges on the first base only; for a later pair their old addresses come from the
@@ -171,11 +171,20 @@ NOT_STOCK = {
 # for old | 1 name the derived value | 1, and every voting load is an LDR into r1 directly followed in both images by a
 # BL to one slot setter, the new BL target being the setter's signature answer), and its resume row must be the derived
 # edit + 5. addedCallSites (TMG20): call-site BL retargets added after the old tree -> (old site, old before, callee),
-# callee an addedCode symbol; each joins the old universe as an edit (kind bl, no resume row), is derived like any edit,
+# callee an addedCode symbol or (TMG23) an old-tree link.ld code symbol; each joins the old universe as an edit (kind bl,
+# no resume row), is derived like any edit,
 # and must hold call_site_check: the old before is a BL to the callee's old value, the new bytes at the derived site are
 # a BL to the callee's derived value, and the masked CALL_SITE_WINDOW occurs exactly once in each image, at the old site
 # and at the derived one. callSiteProbe: (old site, old before, callee old value, wrong callee old value) for
-# rebase_call_site_test.py's mutation cases. knownBad: values known to be wrong
+# rebase_call_site_test.py's mutation cases. addedRawEdits (TMG23): bl site edits whose own bytes changed between the
+# images -> (old site, old before, callee), callee an old-tree link.ld code symbol; the old before must be whole
+# instructions ending in their only BL/B.W, a BL to the callee. Each joins the old universe as an edit (kind bl, pad
+# (len - 4) / 2, no resume row) and must hold raw_edit_site: the masked RAW_EDIT_CONTEXT bytes ending at the old site
+# and those after the old before each occur once in each image; the first names the new site, the second the end of the
+# new before, which is derived from the new image (never typed) and must end in its only BL/B.W, a BL to the callee's
+# derived value. The context windows resolve the row when the derivation leaves it unresolved, or corroborate a weak
+# signature from the code before the site at the same address; any other answer is a problem. The table's newBefore
+# must equal the derived one (rebase_raw_edit_test.py has the mutation cases). knownBad: values known to be wrong
 # upstream; `good` only cross-checks the derivation and is never used to derive anything. windowsDiffer=None asserts
 # nothing about the masked windows at the bad value (native_label_create has an identical-code twin). A known-bad entry
 # passes when the bad value has no caller vote and the row resolves to `good`. split=True allows one more case, for a
@@ -218,10 +227,19 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                # TMG21 font test: the font node finder (route, size, style, out) and LVGL lv_malloc
                'font_find_node': 0x1063_efb5, 'tio_lv_malloc': 0x104b_b365,
                'font_preload_reset': 0x1071_ec4d,   # TMG21: the glyph preloader's state reset
-               'app_font_get': 0x106d_96ed},   # TMG22: the app font getter (size, pixel, kind, style)
+               'app_font_get': 0x106d_96ed,   # TMG22: the app font getter (size, pixel, kind, style)
+               # TMG23 board: stock calls of the dashboard board (1.0.5.12 values from the board's static notes, by
+               # string, call and body matches; each is derived again here like any other code symbol)
+               'gmtime_r': 0x1049_91dd, 'i18n_manager': 0x106d_49b9, 'i18n_current_code': 0x106d_4a6d,
+               'i18n_is_chinese': 0x1058_8251, 'stock_units_get': 0x1058_8201, 'stock_units_temp': 0x1058_8a45,
+               'dashboard_manager': 0x1058_a8ed, 'fm_battery_charging': 0x1057_ea45, 'tio_lv_free': 0x104b_b3a9,
+               'stock_brightness_get': 0x1063_90f9,
+               # R6: the service registry getter and its find by name (a template body with twins)
+               'stock_service_registry': 0x1057_bdb5, 'stock_service_find': 0x1055_ffe1},
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
-              'tio_lv_font_builtin': 0x181a_683c},   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
+              'tio_lv_font_builtin': 0x181a_683c,   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
+              'stock_pref_force_sync': 0x196c_0ed0},   # TMG23 board: the preference force-sync byte
     # TMG13 entry trampolines: role -> (old address, old before[, 'pointer']); each adds resume_<name> = old + 5 to the
     # old universe. ('pointer', arg): reached only through a stored function pointer (no BL caller), loaded into r<arg>
     # right before the BL that consumes it (the indev slot setter, or the LVGL timer constructor)
@@ -235,10 +253,17 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                 # TMG14: the neck rx endpoint callback, passed to rpmsg_create_ept (through an ITCM veneer) on the stack
                 'Entry trampoline neck_rx': (0x104e_923c, 'b0b590b0', 'pointer', 'stack'),
                 # TMG19 charge hold: the MAX17335 keep-alive (Status := 0xffdf), one BL caller (the gauge worker)
-                'Entry trampoline keepalive': (0x1062_5ef0, 'f0b583b0')},
+                'Entry trampoline keepalive': (0x1062_5ef0, 'f0b583b0'),
+                # TMG23 board: the BoardView key handler and applyDashboardUpdate (one BL caller each in both images)
+                'Entry trampoline board_event': (0x1068_a67c, 'f8b50446'),
+                'Entry trampoline board_apply': (0x1068_4550, '2de9f04f')},
     addedCallSites={'Call site batt_report': (0x1072_2ec8, 'fef74ef9', 'batt_shown_level'),   # TMG20 report
                     'Call site font_preload': (0x1071_ed98, 'fff758ff', 'font_preload_reset'),   # TMG21 font test
-                    'Call site font_board_bold': (0x1069_72be, '42f015fa', 'app_font_get')},   # TMG22 font fallbacks
+                    'Call site font_board_bold': (0x1069_72be, '42f015fa', 'app_font_get'),   # TMG22 font fallbacks
+                    # TMG23 board: the view manager key handler's setState call (callee an old-tree link symbol)
+                    'Call site vm_set_state': (0x1068_53b4, 'fff7d6fe', 'nav_set_state')},
+    # TMG23 board: ensureBoardView's BoardView allocation (movs r0,#0xf8 + BL operator new in 1.0.5.12)
+    addedRawEdits={'816-byte board allocation': (0x1068_4b6c, 'f8204df0c9f9', 'port_stock_new')},
     # the opcode-1 Batt Report call (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R5.1; 1.0.5.12 site and getter by masked match)
     callSiteProbe=(0x1072_2ec8, 'fef74ef9', 0x1072_1169, 0x1071_b469),
     newTreeChanges=dict(pruneLink={'dots_getrandom', 'dots_stock_notify', 'ce_utc_time', 'ce_focus_manager',
@@ -619,6 +644,156 @@ def call_site_check(old, new, at, nat, before, callee_old, callee_new):
     return out
 
 
+RAW_EDIT_CONTEXT = 16   # addedRawEdits: masked context bytes on each side of the site that must pair once per image
+
+
+def raw_edit_before(img, pc, limit, callee):
+    """addedRawEdits: the length of the before at pc, decoded from pc: whole instructions up to and including the first
+    BL/B.W, which must be a BL to callee (Thumb bit ignored) and come after at least one other instruction, within limit
+    bytes. None when that does not hold."""
+    q, count = pc, 0
+    while q < pc + limit and img.has(q, 2):
+        b = branch(img, q) if is32(img.h(q)) else None
+        if b:
+            return q + 4 - pc if b[0] == 'bl' and b[1] == callee & ~1 and count and q + 4 <= pc + limit else None
+        q, count = q + (4 if is32(img.h(q)) else 2), count + 1
+    return None
+
+
+def raw_edit_site(old, new, at, before, callee_old, callee_new):
+    """addedRawEdits: (new site, new before hex, problems) of a raw site edit, from the two images alone. before: the old
+    bytes (hex), which the old image must hold at the old site. The masked
+    RAW_EDIT_CONTEXT bytes that end at the old site, decoded from at - RAW_EDIT_CONTEXT and landing exactly on it, must
+    occur once in each image (ending at the old site and at the new one); the masked bytes from at + before_len (at
+    least 12) once in each image (the new before ends where they start); the new before, [new site, that start), must be
+    whole instructions ending in their only BL/B.W, a BL to the callee's derived new value, as the old one is to the
+    callee's old value."""
+    out, nat, nb = [], None, None
+    before_len = len(before) // 2
+    if not old.has(at, before_len) or old.raw[at - FLASH:at - FLASH + before_len].hex() != before:
+        out.append('the old image does not hold %s at %s' % (before, hex(at)))
+    if raw_edit_before(old, at, before_len, callee_old) != before_len:
+        out.append('the old before at %s is not whole instructions ending in a BL to %s' % (hex(at), hex(callee_old & ~1)))
+    s = at - RAW_EDIT_CONTEXT
+    data, keep, _, _, stop = walk_window(old, s, at)
+    if stop != at:
+        out.append('the context before %s does not decode to whole instructions ending there' % hex(at))
+    else:
+        oh, nh = search(old, data, keep) or [], search(new, data, keep) or []
+        if oh != [s] or len(nh) != 1:
+            out.append('the masked context before %s occurs %d times in the old image and %d in the new, not once each' % (hex(at), len(oh), len(nh)))
+        else:
+            nat = nh[0] + RAW_EDIT_CONTEXT
+    a = at + before_len
+    data, keep, _, _, stop = walk_window(old, a, a + RAW_EDIT_CONTEXT)
+    k = stop - a if stop <= a + RAW_EDIT_CONTEXT else RAW_EDIT_CONTEXT - (stop - a - RAW_EDIT_CONTEXT)
+    data, keep = data[:k], keep[:k]
+    if k < 12:
+        out.append('the context after %s keeps %d bytes of whole instructions, not at least 12' % (hex(a), k))
+    elif nat is not None:
+        oh, nh = search(old, data, keep) or [], search(new, data, keep) or []
+        if oh != [a] or len(nh) != 1:
+            out.append('the masked context after %s occurs %d times in the old image and %d in the new, not once each' % (hex(a), len(oh), len(nh)))
+        elif not 0 < nh[0] - nat <= 16 or raw_edit_before(new, nat, nh[0] - nat, callee_new or 0) != nh[0] - nat or callee_new is None:
+            out.append('the new bytes %s..%s are not whole instructions ending in their only BL/B.W, a BL to the callee %s' % (
+                hex(nat), hex(nh[0]), hex(callee_new & ~1) if callee_new is not None else 'None'))
+        else:
+            nb = new.raw[nat - FLASH:nh[0] - FLASH].hex()
+    return (nat if not out else None), nb, out
+
+
+NEW_ONLY_PIN = 16   # newOnly: pinned bytes per code row and per call-site context window, at least (as build.py)
+
+
+def new_only_pins(old, new, rows, link, edits, new_ap):
+    """newOnly (build.py check_new_only), checked here with this file's own decoder and masks: problems (empty when the
+    block holds). rows: the block; link: the new tree's link.ld {symbol: address}; edits: its edits by role; new_ap: the
+    pair's pinned new AP hash. Each code row is in link.ld at its address, its pinned bytes (at least NEW_ONLY_PIN) are
+    the new image's and occur exactly once in it under the masked window (BL/B.W displacements, pc-relative load
+    offsets and the pool words they read); each edit is its entry in edits, a BL there to its callee's link.ld
+    address, with both context windows pinned and unique the same way, at the site; each row has a counterpart, and
+    an `old` one has its oldBytes in the old image."""
+    out = []
+    if rows.get('stockAP') != new_ap or hashlib.sha256(new.raw).hexdigest() != new_ap:
+        out.append('newOnly stockAP %s is not the pinned new AP' % rows.get('stockAP'))
+
+    def unique(start, data, what):
+        if not new.has(start, len(data)) or new.raw[start - FLASH:start - FLASH + len(data)] != data or len(data) < NEW_ONLY_PIN:
+            out.append('newOnly %s: the pinned %d bytes are not the new image\'s at %s (at least %d)' % (what, len(data), hex(start), NEW_ONLY_PIN))
+            return
+        mdata, keep, _, _ = masked_window(new, start, start + len(data))
+        hits = search(new, mdata, keep)
+        if hits != [start]:
+            out.append('newOnly %s: the masked pin occurs %s in the new image, not once at %s' % (
+                what, 'too weakly to search' if hits is None else '%d times' % len(hits), hex(start)))
+
+    def counterpart(name, c):
+        if isinstance(c, dict) and set(c) == {'none'} and isinstance(c['none'], str) and c['none'].strip():
+            return
+        if not (isinstance(c, dict) and set(c) == {'old', 'oldBytes', 'refusedBy'} and str(c['refusedBy']).strip()):
+            out.append('newOnly %s: no valid counterpart field' % name)
+            return
+        at, (n, digest) = int(c['old'], 16) & ~1, c['oldBytes']
+        if n < NEW_ONLY_PIN or not old.has(at, n) or hashlib.sha256(old.raw[at - FLASH:at - FLASH + n]).hexdigest() != digest:
+            out.append('newOnly %s: oldBytes do not hold at %s in the old image' % (name, c['old']))
+
+    for r in rows.get('linkld', []):
+        a = int(r['address'], 16)
+        if link.get(r['symbol']) != a or not a & 1:
+            out.append('newOnly %s: link.ld has %s, the block %s' % (r['symbol'], hex(link.get(r['symbol']) or 0), r['address']))
+        unique(a & ~1, bytes.fromhex(r['bytes']), r['symbol'])
+        counterpart(r['symbol'], r.get('counterpart'))
+    for r in rows.get('edits', []):
+        a, e = int(r['address'], 16), edits.get(r['role'])
+        if e is None or any(e.get(k) != r[k] for k in ('offset', 'address', 'before', 'pad')) or e.get('kind') != 'bl':
+            out.append('newOnly edit %r is not its edit (kind bl)' % r['role'])
+        b, callee = branch(new, a), link.get(r['callee'])
+        if new.raw[a - FLASH:a - FLASH + 4].hex() != r['before'] or not b or b[0] != 'bl' or callee is None or b[1] != callee & ~1:
+            out.append('newOnly edit %r: not a BL to %s at %s' % (r['role'], r['callee'], r['address']))
+        ahead, after = (bytes.fromhex(x) for x in r['context'])
+        unique(a - len(ahead), ahead, 'edit %r context before' % r['role'])
+        unique(a + 4, after, 'edit %r context after' % r['role'])
+        counterpart(r['role'], r.get('counterpart'))
+    return out
+
+
+def new_only_check(old_fw, new_fw, old, new, cfg, abi, disabled):
+    """newOnly of the new tree: (problems, report lines). new_only_pins, then each recorded 1.0.5.12 counterpart is put
+    through a derivation of its own (a second run of derive with those rows added as addedCode and addedCallSites, so no
+    row of the main derivation changes): a row it resolves must resolve to the newOnly address; an unresolved one is
+    reported as such (the reason the row is newOnly)."""
+    spec = json.loads((new_fw/'build-inputs.json').read_text())
+    rows = spec.get('newOnly')
+    if rows is None:
+        return [], []
+    link = {m.group(1): int(m.group(2), 16) for m in LINK_SYMBOL.finditer((new_fw/'link.ld').read_text())}
+    out = new_only_pins(old, new, rows, link, {e['role']: e for e in spec['edits']}, cfg['newAP'])
+    code = {r['symbol']: int(r['counterpart']['old'], 16) for r in rows['linkld'] if 'old' in r.get('counterpart', {})}
+    # a probe role per call site (derive takes call sites by their 'Call site ' role)
+    sites = {'Call site newOnly ' + r['role']: (int(r['counterpart']['old'], 16), old.raw[int(r['counterpart']['old'], 16) - FLASH:][:4].hex(),
+                                                r['callee']) for r in rows['edits'] if 'old' in r.get('counterpart', {})}
+    _, probe, _, _ = derive(old_fw, old, new, abi, cfg['stringChanges'], disabled, {**cfg.get('addedCode', {}), **code},
+                            cfg.get('addedRam'), cfg.get('addedEdits'), {**cfg.get('addedCallSites', {}), **sites},
+                            cfg.get('addedRawEdits'))
+    lines, want = [], {**{n: int(r['address'], 16) for r in rows['linkld'] for n in (r['symbol'],)},
+                       **{'Call site newOnly ' + r['role']: int(r['address'], 16) for r in rows['edits']}}
+    for r in probe:
+        if r['name'] in code or r['name'] in sites:
+            label = r['name'].removeprefix('Call site newOnly ')
+            if r['new'] is not None and not r['problems']:
+                ok = r['new'] == want[r['name']]
+                lines.append('newOnly %s: its 1.0.5.12 counterpart %s derives to %s%s' % (label, hex(r['old']), hex(r['new']),
+                                                                                         '' if ok else ', NOT the newOnly address'))
+                if not ok:
+                    out.append('newOnly %s: the counterpart %s derives to %s, not %s' % (label, hex(r['old']), hex(r['new']), hex(want[r['name']])))
+            else:
+                lines.append('newOnly %s: its 1.0.5.12 counterpart %s stays unresolved here (%s)' % (
+                    label, hex(r['old']), '; '.join(r['problems']) or 'unresolved'))
+    lines.append('newOnly: %d link.ld rows and %d edits pinned on the new image (%d with a 1.0.5.12 counterpart, %d without)' % (
+        len(rows['linkld']), len(rows['edits']), len(code) + len(sites), len(rows['linkld']) + len(rows['edits']) - len(code) - len(sites)))
+    return out, lines
+
+
 def pair(old, new, at, windows):
     """Resolve the even old address `at` in the new image by masked windows. Returns (new or None, report)."""
     tried, unique, multi = [], {}, []
@@ -986,7 +1161,7 @@ def not_stock_seen(fw, img):
 # ---------------------------------------------------------------- derivation
 
 def derive(old_fw, old, new, abi=None, string_changes=None, disabled=frozenset(), added_code=None, added_ram=None,
-           added_edits=None, added_call_sites=None):
+           added_edits=None, added_call_sites=None, added_raw_edits=None):
     """Rows: one per universe address, each with the derived new value and the evidence. `disabled`: names from
     TEST_METHODS that are not applied (acceptance only)."""
     d = Deriver(old, new)
@@ -1005,10 +1180,17 @@ def derive(old_fw, old, new, abi=None, string_changes=None, disabled=frozenset()
                             'kind': 'bw', 'pad': 0, 'added': True}
         u['link']['resume_' + name] = value + 5
     for role, (value, before, callee) in (added_call_sites or {}).items():
-        assert role.startswith('Call site ') and role not in u['edits'] and callee in (added_code or {}) and \
-            not value & 1 and old.has(value, 4) and old.raw[value - FLASH:value - FLASH + 4].hex() == before, 'addedCallSites %s' % role
+        assert role.startswith('Call site ') and role not in u['edits'] and \
+            (callee in (added_code or {}) or (callee in u['link'] and u['link'][callee] & 1)) and not value & 1 and old.has(value, 4) and old.raw[value - FLASH:value - FLASH + 4].hex() == before, 'addedCallSites %s' % role
         u['edits'][role] = {'role': role, 'offset': hex(value - FLASH), 'address': hex(value), 'before': before,
                             'kind': 'bl', 'pad': 0, 'added': True, 'callee': callee}
+    for role, (value, before, callee) in (added_raw_edits or {}).items():
+        assert not role.startswith(('Entry trampoline ', 'Call site ')) and role not in u['edits'] and \
+            callee in u['link'] and u['link'][callee] & 1 and not value & 1 and \
+            old.has(value, len(before) // 2) and old.raw[value - FLASH:value - FLASH + len(before) // 2].hex() == before and \
+            raw_edit_before(old, value, len(before) // 2, u['link'][callee]) == len(before) // 2, 'addedRawEdits %s' % role
+        u['edits'][role] = {'role': role, 'offset': hex(value - FLASH), 'address': hex(value), 'before': before,
+                            'kind': 'bl', 'pad': (len(before) // 2 - 4) // 2, 'added': True, 'callee': callee}
     string_changes = string_changes or {}
     rows = []
 
@@ -1479,6 +1661,8 @@ def compare_table(rows, table, new_img=None, added=frozenset()):
                 got = new_img.raw[r['new'] - FLASH:r['new'] - FLASH + n].hex()
                 if got != t['newBefore']:
                     out.append('table edit %r newBefore %s, new image %s' % (r['name'], t['newBefore'], got))
+            if 'newBefore' in r and r['newBefore'] != t['newBefore']:
+                out.append('table edit %r newBefore %s, derived %s' % (r['name'], t['newBefore'], r['newBefore']))
         elif r['kind'] == 'abi':
             t = ta.get((r['old'], r['abi'][0]))
             if not t:
@@ -1623,7 +1807,7 @@ def itcm_veneer(img, at):
     return word if word & 1 and word < FLASH else None
 
 
-def added_entry(added_code, rows, d, old, added_ram=None, added_edits=None, added_call_sites=None):
+def added_entry(added_code, rows, d, old, added_ram=None, added_edits=None, added_call_sites=None, added_raw_edits=None):
     """addedCode symbols and addedEdits sites have no old-tree row behind them, so each one's old value must be shown to be
     a function start: an old BL/B.W target with at least one paired caller (T1 or T2) naming the derived value. An
     addedRam symbol must be derived by at least two literal votes. Runs after every pass that can resolve a row, so
@@ -1707,6 +1891,27 @@ def added_entry(added_code, rows, d, old, added_ram=None, added_edits=None, adde
             r['problems'].append('added call site: ' + '; '.join(why))
         else:
             r['methods']['entry'] = 'call site: a BL to %s in both images; the masked window occurs once in each' % callee
+    for role, (value, before, callee) in (added_raw_edits or {}).items():
+        found = [r for r in rows if r['kind'] == 'edit' and r['name'] == role]
+        target = [r for r in rows if r['kind'] == 'link' and r['name'] == callee]
+        assert len(found) == 1 and len(target) == 1, 'added raw edit %s: %d rows, callee %d rows' % (role, len(found), len(target))
+        r = found[0]
+        nat, nb, why = raw_edit_site(old, d.new, value, before, target[0]['old'], target[0]['new'])
+        weak = 'weak signature without a corroborating edge or caller vote'
+        if not why and r['new'] is None and all(x.startswith('unresolved') for x in r['problems']):
+            # the site's own bytes changed (no signature holds them): the two context windows decide
+            r['new'], r['problems'] = nat, []
+        elif not why and r['new'] == nat and r['problems'] == [weak]:
+            # only the code before the site pairs by signature (its own bytes changed); the context after the changed
+            # bytes, a forward window of its own, pairs once in each image at the same site and corroborates it
+            r['problems'] = []
+        if why:
+            r['problems'].append('added raw edit: ' + '; '.join(why))
+        elif r['new'] != nat:
+            r['problems'].append('added raw edit: the context windows name %s, the derivation %s' % (hex(nat), hex(r['new'])))
+        else:
+            r['newBefore'] = nb
+            r['methods']['entry'] = 'raw edit: the masked context on each side occurs once in each image; new before %s ends in a BL to %s' % (nb, callee)
     for kind, name, value in [('link', n, v) for n, v in added_code.items()] + \
             [('edit', role, v) for role, (v, _, *proof) in (added_edits or {}).items() if not proof]:
         found = [r for r in rows if r['kind'] == kind and r['name'] == name]
@@ -1724,7 +1929,7 @@ def added_entry(added_code, rows, d, old, added_ram=None, added_edits=None, adde
 
 def run(old_fw, new_fw, table_path, old, new, cfg, abi=None, derive_only=False, disabled=frozenset()):
     u, rows, d, derived = derive(old_fw, old, new, abi, cfg['stringChanges'], disabled, cfg.get('addedCode'),
-                                 cfg.get('addedRam'), cfg.get('addedEdits'), cfg.get('addedCallSites'))
+                                 cfg.get('addedRam'), cfg.get('addedEdits'), cfg.get('addedCallSites'), cfg.get('addedRawEdits'))
     # the known-bad check runs before the reviewed splits, so that its split case stays load-bearing, and again after
     # them, when it must find the good value on every row a reviewed split resolved
     kb_lines, kb_fails = known_bad(cfg, rows, d, old, new)
@@ -1735,7 +1940,8 @@ def run(old_fw, new_fw, table_path, old, new, cfg, abi=None, derive_only=False, 
         lines, fails = known_bad(cfg, rows, d, old, new, applied)
         kb_lines += lines
         kb_fails += fails
-    added_entry(cfg.get('addedCode') or {}, rows, d, old, cfg.get('addedRam'), cfg.get('addedEdits'), cfg.get('addedCallSites'))
+    added_entry(cfg.get('addedCode') or {}, rows, d, old, cfg.get('addedRam'), cfg.get('addedEdits'), cfg.get('addedCallSites'),
+                cfg.get('addedRawEdits'))
     row_problems, problems = [], []
     for r in rows:
         row_problems += ['%s %s %s: %s' % (r['kind'], r['name'], hex(r['old']), p) for p in r['problems']]
@@ -2065,6 +2271,11 @@ def check(args, tmp):
     print('resume symbols: %d, each the derived trampoline edit + 5' % n_resume)
     if derive_only:
         return derive_only_result(key, rows, fails, soft, args.json)
+    # newOnly rows of the new tree (1.0.6.11-only; no table row): pins and the recorded counterparts
+    only_problems, only_lines = new_only_check(old_fw, new_fw, old, new, cfg, abi, disabled)
+    for line in only_lines:
+        print(line)
+    fails += only_problems
     # mutation check
     if not args.no_mutation:
         fails += mutation(old_fw, new_fw, table, old, new, rows, cfg['addedAfterOldTree'])

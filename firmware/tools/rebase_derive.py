@@ -107,7 +107,10 @@ around the proposal: align, entry, edge and edge2.
 Two positional methods can be wrong together next to a near-identical neighbour, so they never decide a row alone;
 the final re-check applies the same rule. A row listed in REVIEWED_SITES needs its old value and proposal, its pinned bytes hash, its named method agreeing
 with exactly its pinned report string and no method disagreeing, or it is rejected; anything else is rejected with
-every failed rule. Rows accepted in one pass vouch for others in the next (fixpoint); every accepted row is checked
+every failed rule. A reviewed addRawEdits site (TMG23), whose own bytes changed, is accepted instead through
+raw_edit_check: both befores end in a BL to its accepted callee, and the T1-masked context before the site and after
+its before each occurs once in each image, at the site (two windows that locate it apart from its bytes), with no
+method disagreeing. Rows accepted in one pass vouch for others in the next (fixpoint); every accepted row is checked
 again once all are known. An edit's new `before` must be the old one with each BL/B.W re-encoded to its
 target's accepted row, or the pinned REVIEWED_BEFORE_CHANGES value. Exit 0 with no rejections, 3 otherwise (both
 files are written; the table's `rejected` is filled in, so rebase_apply refuses to load it).
@@ -749,6 +752,7 @@ REVIEWED_BEFORE_CHANGES = {  # {(to, role): new before}; typed from the 1.0.6.11
     ('1.0.6.11', '284-byte menu allocation'): '4ff4867050f07cfc',  # mov.w r0,#0x10c + bl, 8 bytes (pad 2)
     ('1.0.6.11', 'Carousel item count 7 to 13'): '0821',  # stock count 8; phase F4 sets the after value (REVIEWED_AFTER_CHANGES)
     ('1.0.6.11', 'File callback registration'): '00242048214b84610360',  # the two ldr literal offsets moved by 4 bytes
+    ('1.0.6.11', '816-byte board allocation'): '4ff430704ef006ff',  # TMG23 addRawEdits: movs r0,#0xf8 became mov.w r0,#0x2c0 + bl
 }
 # {(to, role): new after} of a raw edit, decided in phase F4: the carousel count follows the 8 stock + 6 module tile model.
 REVIEWED_AFTER_CHANGES = {('1.0.6.11', 'Carousel item count 7 to 13'): '0e21'}  # movs r1,#14
@@ -778,6 +782,12 @@ REVIEWED_SITES = {
     ('1.0.6.11', 'edit', 'Entry trampoline wheel_read'): {'old': 0x1071caf0, 'new': 0x1078e644, 'bytes': (120, '2b41e7338293c71b8bbb507a168074f9786376fa8d5c224448cbf4981609bcd5'), 'votes': ('lit', '1 of 1 paired votes for 0x1078e645'), 'reason': 'the RayNeo wheel read callback, rewritten in stock 1.0.6.11 (it gained the step accumulator), so neither sig nor body finds it; it has no BL caller, and its one stored pointer, loaded into r1 and passed to the indev slot setter at the paired wheel-create site, names it (the addEdits pointer rule checks that site)'},
     ('1.0.6.11', 'linkld', 'resume_wheel_read'): {'old': 0x1071caf5, 'new': 0x1078e649, 'bytes': (116, '933d8461b21d8ae3704e9d094c306a3eb079ac8f97480be304e849fc6befe5ea'), 'votes': ('start', 's edit Entry trampoline wheel_read (reviewed entry) 0x1071caf0->0x1078e644, 4-byte T2 prefix equal'), 'reason': 'the instruction after the push (sub sp) changed with the rewrite, so sig finds nothing; start places it from its own edit, and the fixpoint requires it to be that edit + 4 + 1'},
     ('1.0.6.11', 'linkld', 'resume_screen_state'): {'old': 0x10645d4d, 'new': 0x10655a61, 'bytes': (96, '34130bcfa8699bc7428682dfe555ece90c24e6b0efa4fa140b75716502020642'), 'votes': ('start', 's edit Entry trampoline screen_state 0x10645d48->0x10655a5c, 4-byte T2 prefix equal'), 'reason': 'the instruction after the push is a pc-relative load whose offset moved (0xf8 became 0x108), so sig finds nothing; start places it from its own edit, and the fixpoint requires it to be that edit + 4 + 1'},
+    # TMG23 board additions (REVIEWED_UNIVERSE_CHANGES addEdits) that no agreeing pair with a locating method decides.
+    # BoardView grew in stock 1.0.6.11 (0xf8 to 0x2c0 bytes), so its methods changed and sig finds nothing at either.
+    ('1.0.6.11', 'edit', 'Entry trampoline board_event'): {'old': 0x1068a67c, 'new': 0x106a983c, 'bytes': (14, 'ea3beff054276d36147f8cffe0d8d8d1c5f23284c51551ca8a441d6fa52f3833'), 'votes': ('call', '1 of 1 paired votes for 0x106a983c'), 'reason': 'the BoardView key handler (it reads the event code and key through native_event_code and native_event_key in both images); its one BL caller, the view manager key handler (old 0x10685410, new 0x106a3738, 0x5c after the setState call site in both), pairs and names it, and align and edge2 agree; sig fails on a changed local branch offset'},
+    ('1.0.6.11', 'linkld', 'resume_board_event'): {'old': 0x1068a681, 'new': 0x106a9841, 'bytes': (10, 'f6aef9e8577a161c1ab9bc7c621a40de107523e37e54d24fd6f463d00654f54e'), 'votes': ('start', 's edit Entry trampoline board_event (reviewed entry) 0x1068a67c->0x106a983c, 4-byte T2 prefix equal'), 'reason': 'start places it from its own edit, align and edge2 agree, and the fixpoint requires it to be that edit + 4 + 1'},
+    ('1.0.6.11', 'edit', 'Entry trampoline board_apply'): {'old': 0x10684550, 'new': 0x106a2718, 'bytes': (128, '360c5d67e5b4efd8bb24b6cc6476cdb0f7da418817f4cef0c4635a9addbc4089'), 'votes': ('call', '2 of 2 paired votes for 0x106a2718'), 'reason': 'applyDashboardUpdate (its first call is the DashboardManager getter, dashboard_manager, in both images); two of its three BL callers (ensureBoardView and the view manager state setter) pair and name it; stock 1.0.6.11 rewrote the code after the push (a larger frame and a new flag test), so no second method holds'},
+    ('1.0.6.11', 'linkld', 'resume_board_apply'): {'old': 0x10684555, 'new': 0x106a271d, 'bytes': (124, '3f1790034297fdca654a9c7758eb09b13e72b7a8d002b6027348c9b9217d444f'), 'votes': ('start', 's edit Entry trampoline board_apply (reviewed entry) 0x10684550->0x106a2718, 4-byte T2 prefix equal'), 'reason': 'the instruction after the push.w changed with the rewrite, so sig finds nothing; start places it from its own edit, and the fixpoint requires it to be that edit + 4 + 1'},
     # TMG14 addition: the resume row of the neck rx trampoline (stock 1.0.6.11 added envelope checks after the sub sp).
     ('1.0.6.11', 'linkld', 'resume_neck_rx'): {'old': 0x104e9241, 'new': 0x10662b69, 'bytes': (96, '2fd28377c4e07ba03d36dac324874e99e2f00ad4610260f6788e3649ba784ce7'), 'votes': ('start', 's edit Entry trampoline neck_rx 0x104e923c->0x10662b64, 4-byte T2 prefix equal'), 'reason': 'stock 1.0.6.11 added the envelope checks (data, received length, payload length) right after push and sub sp, so sig finds nothing; start places it from its own edit, and the fixpoint requires it to be that edit + 4 + 1'},
     ('1.0.6.11', 'abi-range', '0x10686caa'): {'old': 0x10686caa, 'new': 0x106a4fd6, 'bytes': (18, '77ae3ae8ee8475e1f9525e348b6f8304daa4e0e81d6ca9b5366c1cea1ff908e5'), 'votes': ('align', 'equal block of 79 tokens (36 before x, 35 after), once in each span; anchors 0x10686c4a->0x106a4f76 (linkld resume_wheel), 0x10686db8->0x106a50e0 (linkld native_snap)'), 'reason': 'an 18-byte function with six old twins and no paired caller or pool word (its two pointer loads do not pair); body leaves one twin not ruled out, so only the positional align, edge and edge2 place it'},
@@ -844,7 +854,37 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # else the font of that size and style; NULL becomes the built-in font): the old value is the one
                       # even hit of the new body's masked 24 bytes, and two paired caller votes agree. Not the default
                       # chain: its body changed and only its caller votes locate it
-                      'app_font_get': {'old': '0x106d96ed', 'new': '0x106fab39'}},
+                      'app_font_get': {'old': '0x106d96ed', 'new': '0x106fab39'},
+                      # TMG23 board (board notes SITES.md; old values from the 1.0.5.12 index by string, caller and
+                      # body matches, then derived here): gmtime_r (one even hit of the new 24 bytes in the old image);
+                      # the I18nManager singleton getter and its current-code getter; the zh-CN/zh-HK/zh-TW test (four
+                      # identical-code twins in 1.0.5.12: the one whose two callers sit at the new callers' offsets,
+                      # +0x44 and +0xa0, and whose pool loads the same strings); the units getter and the temperature
+                      # formatter; the DashboardManager singleton getter (applyDashboardUpdate's first call in both);
+                      # BatteryMonitor isCharging (the old tree's ce_ext_106d4c48, same old and new address); lv_free
+                      # (0x44 after lv_malloc in both); the backlight level read
+                      'gmtime_r': {'old': '0x104991dd', 'new': '0x104ba9cd'},
+                      'i18n_manager': {'old': '0x106d49b9', 'new': '0x106f599d'},
+                      'i18n_current_code': {'old': '0x106d4a6d', 'new': '0x106f5a51'},
+                      'i18n_is_chinese': {'old': '0x10588251', 'new': '0x105acb11'},
+                      'stock_units_get': {'old': '0x10588201', 'new': '0x105acac1'},
+                      'stock_units_temp': {'old': '0x10588a45', 'new': '0x105ad305'},
+                      'dashboard_manager': {'old': '0x1058a8ed', 'new': '0x105afd49'},
+                      'fm_battery_charging': {'old': '0x1057ea45', 'new': '0x105a3bbd'},
+                      'tio_lv_free': {'old': '0x104bb3a9', 'new': '0x104dd2a9'},
+                      'stock_brightness_get': {'old': '0x106390f9', 'new': '0x10620e21'},
+                      # TMG23 board R6 (an allocation-free recorder lookup): the service registry getter (one even hit
+                      # of the new 12..48 masked bytes in the old image; 12 paired caller votes) and the registry find by
+                      # name, a template body with 9 masked twins in 1.0.5.12 and 10 in 1.0.6.11: of the old twins only
+                      # this one is accepted for the new one (call, 12 paired votes, and align), and each other old
+                      # twin's callers name another new twin
+                      'stock_service_registry': {'old': '0x1057bdb5', 'new': '0x105a23f1'},
+                      'stock_service_find': {'old': '0x1055ffe1', 'new': '0x10584c31'},
+                      # TMG23 board: the preference force-sync byte (RAM; nonzero while an OTA forces synchronous
+                      # saves). In both images it is the second RAM pool word of the 'Preference force sync write mode'
+                      # setter (after the byte it sits next to) and the word the preference save path loads twice
+                      # ('Preference data saved (sync=%d)'); three paired literal votes
+                      'stock_pref_force_sync': {'old': '0x196c0ed0', 'new': '0x196da0d0'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -883,9 +923,18 @@ REVIEWED_UNIVERSE_CHANGES = {
             # present). One BL caller in each image, the gauge work-queue worker (old 0x1071a882, new 0x1078fa06).
             'Entry trampoline keepalive': {'old': '0x10625ef0', 'new': '0x1061ccf0', 'before': 'f0b583b0', 'kind': 'bw',
                                            'target': 'hold_hook_keepalive'},
+            # TMG23 board: the BoardView key handler and applyDashboardUpdate (one and three BL callers in each image).
+            # Both are accepted through REVIEWED_SITES. Not BoardView::show: an instruction-misaligned BL decode in
+            # 1.0.5.12 (0x10496e74, inside an sdiv/mls pair) targets show + 4, and its paired window votes against
+            # resume_board_show.
+            'Entry trampoline board_event': {'old': '0x1068a67c', 'new': '0x106a983c', 'before': 'f8b50446', 'kind': 'bw',
+                                             'target': 'm8_hook_board_event'},
+            'Entry trampoline board_apply': {'old': '0x10684550', 'new': '0x106a2718', 'before': '2de9f04f', 'kind': 'bw',
+                                             'target': 'm8_hook_board_apply'},
         },
         # addCallSites (TMG20): call-site BL retargets the old tree does not have. Role 'Call site <name>', kind bl,
-        # before = the 4-byte BL there, callee = a reviewed addLinkld code symbol. Each is derived from its old address
+        # before = the 4-byte BL there, callee = a reviewed addLinkld code symbol or (TMG23) an old-tree link.ld code
+        # symbol; either way a link.ld row of the run that must be accepted first. Each is derived from its old address
         # like any edit row, and must also hold, from the two images alone (call_site_check): the old before decodes as
         # a BL to the callee's old address; the new bytes at the accepted address decode as a BL to the callee's
         # accepted new address; and the masked SITE_BYTES window at the old site occurs exactly once in each image (at
@@ -911,6 +960,27 @@ REVIEWED_UNIVERSE_CHANGES = {
             # call-site window there runs into pool words that changed.
             'Call site font_board_bold': {'old': '0x106972be', 'new': '0x106b95aa', 'before': '42f015fa', 'kind': 'bl',
                                           'target': 'tft_board_font', 'callee': 'app_font_get'},
+            # TMG23 board: the view manager key handler's setState call (state 1 for a click in board state). Its
+            # callee is the old tree's own link.ld row nav_set_state (TMG23 lets a call site name one). Not the
+            # BoardView constructor call in ensureBoardView, nor the state setter's BoardView::show call: their callees
+            # (single caller each, changed bodies) are accepted only through REVIEWED_SITES, which never vouches.
+            'Call site vm_set_state': {'old': '0x106853b4', 'new': '0x106a36dc', 'before': 'fff7d6fe', 'kind': 'bl',
+                                       'target': 'm8_hook_vm_set_state', 'callee': 'nav_set_state'},
+        },
+        # addRawEdits (TMG23): a bl site edit inside a function that is neither an entry trampoline nor a single-BL call
+        # site, whose own bytes changed between the images (so sig, body and the positional methods cannot place it).
+        # before = the old bytes: whole instructions ending in their only BL/B.W, a BL to callee (a link.ld code row),
+        # after at least one other instruction; pad = (len(before) - 4) / 2. The new before must be listed in
+        # REVIEWED_BEFORE_CHANGES (rule 2: same BL count, each re-encoded to its accepted target). The row is accepted
+        # only through raw_edit_check, from the two images alone: both befores hold at their addresses and end in a BL
+        # to the callee (old, accepted new); the T1-masked RAW_EDIT_CONTEXT bytes ending at the site and those after
+        # the before each occur exactly once in each image, at the site; and no counting method disagrees. The callee
+        # row must be accepted first; no resume row.
+        'addRawEdits': {
+            # TMG23 board: ensureBoardView's BoardView allocation (movs r0,#0xf8 + bl operator new in 1.0.5.12, mov.w
+            # r0,#0x2c0 + bl in 1.0.6.11); the module allocates the stock object plus its tail instead
+            '816-byte board allocation': {'old': '0x10684b6c', 'new': '0x106a2e88', 'before': 'f8204df0c9f9', 'kind': 'bl',
+                                          'target': 'port_allocate_board', 'callee': 'port_stock_new'},
         },
         'reason': 'referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher '
                   'global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter '
@@ -922,7 +992,9 @@ REVIEWED_UNIVERSE_CHANGES = {
                   'TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit); '
                   'TMG21 adds the font node finder, lv_malloc, the glyph preloader\'s state reset and its call in the preloader '
                   'start (addCallSites), and the built-in font (RAM) (font test); TMG22 adds the app font getter and its '
-                  'call in the board label (addCallSites; font fallbacks)',
+                  'call in the board label (addCallSites; font fallbacks); TMG23 adds the dashboard board\'s stock calls, '
+                  'the BoardView key handler\'s and applyDashboardUpdate\'s entry trampolines, the view manager\'s setState '
+                  'call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes
@@ -1015,6 +1087,66 @@ def call_site_check(old, new, oa, p, before, callee_old, callee_new):
     if new_hits != [p]:
         reasons.append('the masked %d-byte window at %s occurs %d times in the new image (%s), not once at %s' % (
             SITE_BYTES, hex(oa), len(new_hits), ', '.join(hex(h) for h in new_hits[:4]) or 'none', hex(p)))
+    return reasons
+
+
+def raw_edit_shape(image, at, before, callee):
+    """addRawEdits: why `before` is not the shape a raw site edit takes (None when it is): whole instructions decoded
+    from its start, exactly one T4 branch, which is the last instruction and a BL, plus at least one instruction before
+    it. With `at` and `callee`, the BL (at at + offset) must go to callee (Thumb bit ignored)."""
+    insns, i = [], 0
+    while i < len(before):
+        h1 = struct.unpack_from('<H', before, i)[0]
+        size = 4 if is32(h1) else 2
+        if i + size > len(before):
+            return 'the last instruction runs past the before'
+        h2 = struct.unpack_from('<H', before, i + 2)[0] if size == 4 else None
+        insns.append((i, size, size == 4 and t4(h1, h2), h1, h2))
+        i += size
+    branches = [x for x in insns if x[2]]
+    if len(insns) < 2 or len(branches) != 1 or branches[0] is not insns[-1] or not insns[-1][4] & 0x4000:
+        return 'not whole instructions ending in their only BL/B.W, a BL, after at least one other instruction'
+    if at is not None and callee is not None and t4_target(at + insns[-1][0], insns[-1][3], insns[-1][4]) != callee & ~1:
+        return 'the BL goes to %s, not to the callee %s' % (hex(t4_target(at + insns[-1][0], insns[-1][3], insns[-1][4])), hex(callee & ~1))
+    return None
+
+
+RAW_EDIT_CONTEXT = 16   # addRawEdits: bytes of T1-masked context on each side of the site that must pair once per image
+
+
+def raw_edit_check(methods, oa, p, before, new_before, callee_old, callee_new):
+    """addRawEdits: the reasons a raw site edit does not hold (empty when it does), from the two images alone. oa / p: the
+    old site and the new address (even); before / new_before: the old bytes and the reviewed before change (bytes);
+    callee_old / callee_new: the callee's old and accepted new address. Holds when the old image holds `before` at oa
+    and the new image `new_before` at p; each is whole instructions ending in its only BL/B.W, a BL to the callee in
+    its own image (raw_edit_shape); and both context windows pair: the T1-masked RAW_EDIT_CONTEXT bytes that end at oa
+    (they must decode to whole instructions ending exactly there) occur exactly once in each image, ending at oa and at
+    p, and the T1-masked bytes from oa + len(before) (at least 12, whole instructions) occur exactly once in each image,
+    at oa + len(before) and at p + len(new_before). The two windows locate the site independently of its own bytes,
+    which changed; both must name the same new address."""
+    old, new, reasons = methods.old, methods.new, []
+    if old[oa - FLASH: oa - FLASH + len(before)] != before:
+        reasons.append('the old image holds %s at %s, not the before %s' % (old[oa - FLASH: oa - FLASH + len(before)].hex(), hex(oa), before.hex()))
+    if new[p - FLASH: p - FLASH + len(new_before)] != new_before:
+        reasons.append('the new image holds %s at %s, not the reviewed before change %s' % (
+            new[p - FLASH: p - FLASH + len(new_before)].hex(), hex(p), new_before.hex()))
+    for image, at, code, callee, side in ((old, oa, before, callee_old, 'old before'), (new, p, new_before, callee_new, 'new before')):
+        why = raw_edit_shape(image, at, code, callee)
+        if why:
+            reasons.append('the %s at %s: %s' % (side, hex(at), why))
+    n = RAW_EDIT_CONTEXT
+    for side, toks, want_old, want_new, full in (
+            ('context before', methods.tokens(old, oa - n, oa, 'T1'), oa - n, p - n, n),
+            ('context after', methods.tokens(old, oa + len(before), oa + len(before) + n, 'T1'), oa + len(before), p + len(new_before), 12)):
+        covered = sum(t[1] for t in toks)
+        if covered < full or (side == 'context before' and covered != n):
+            reasons.append('the %s of %s decodes to %d bytes of whole instructions, not %s%d' % (side, hex(oa), covered, '' if full == n else 'at least ', full))
+            continue
+        old_hits, new_hits = methods.search(old, toks, limit=4), methods.search(new, toks, limit=4)
+        if old_hits != [want_old] or new_hits != [want_new]:
+            reasons.append('the T1-masked %d-byte %s of %s occurs %d times in the old image (%s) and %d times in the new (%s), '
+                           'not once at %s and once at %s' % (covered, side, hex(oa), len(old_hits), ', '.join(hex(h) for h in old_hits) or 'none',
+                                                             len(new_hits), ', '.join(hex(h) for h in new_hits) or 'none', hex(want_old), hex(want_new)))
     return reasons
 
 
@@ -1878,17 +2010,35 @@ def propose(args):
         for role, e in REVIEWED_UNIVERSE_CHANGES.get(to, {}).get('addCallSites', {}).items():
             assert role not in old_roles and ('edit', role) not in keyed, role + ': addCallSites names an edit the old tree already has'
             assert role.startswith('Call site ') and e['kind'] == 'bl', role + ': addCallSites takes call-site BL retargets (bl) only'
-            callee = added.get(e['callee'])
-            assert callee is not None and H(callee['old']) & 1 and H(callee['new']) & 1, \
-                role + ': addCallSites callee must be a reviewed addLinkld code symbol'
+            # the callee: a reviewed addLinkld code symbol or (TMG23) an old-tree link.ld code symbol; either way a
+            # link.ld row of this run, whose old value is fixed here and whose new value must be accepted first
+            callee = keyed.get(('linkld', e['callee']))
+            assert callee is not None and callee['type'] == 'code' and callee['old'] & 1 and \
+                (e['callee'] not in added or H(added[e['callee']]['new']) & 1), \
+                role + ': addCallSites callee must be a link.ld code symbol (old tree or reviewed addLinkld)'
             oa, na, before = H(e['old']), H(e['new']), bytes.fromhex(e['before'])
             assert not oa & 1 and not na & 1 and len(before) == 4, role + ': addCallSites needs even addresses and a 4-byte before'
             h1, h2 = struct.unpack('<HH', before)
-            assert old[oa - FLASH: oa - FLASH + 4] == before and t4(h1, h2) and h2 & 0x4000 and t4_target(oa, h1, h2) == H(callee['old']) & ~1, \
+            assert old[oa - FLASH: oa - FLASH + 4] == before and t4(h1, h2) and h2 & 0x4000 and t4_target(oa, h1, h2) == callee['old'] & ~1, \
                 role + ': addCallSites before must be the old image\'s BL to the callee\'s old address'
             edit = {'role': role, 'offset': hex(oa - FLASH), 'address': e['old'], 'before': e['before'], 'kind': 'bl',
                     'target': e['target'], 'pad': 0}
             item(('edit', role), family='edit', type='edit', old=oa, text=e['old'], edit=edit, added=dict(e, source='addCallSites'))
+        for role, e in REVIEWED_UNIVERSE_CHANGES.get(to, {}).get('addRawEdits', {}).items():
+            assert role not in old_roles and ('edit', role) not in keyed, role + ': addRawEdits names an edit the old tree already has'
+            assert e['kind'] == 'bl' and not role.startswith(('Entry trampoline ', 'Call site ')), \
+                role + ': addRawEdits takes a bl site edit that is neither an entry trampoline nor a call site'
+            callee = keyed.get(('linkld', e['callee']))
+            assert callee is not None and callee['type'] == 'code' and callee['old'] & 1, role + ': addRawEdits callee must be a link.ld code symbol'
+            oa, na, before = H(e['old']), H(e['new']), bytes.fromhex(e['before'])
+            nb = bytes.fromhex(REVIEWED_BEFORE_CHANGES.get((to, role), ''))
+            assert not oa & 1 and not na & 1 and old[oa - FLASH: oa - FLASH + len(before)] == before, role + ': addRawEdits before is not the old image\'s bytes'
+            assert raw_edit_shape(old, oa, before, callee['old']) is None and nb and raw_edit_shape(new, None, nb, None) is None, \
+                role + ': addRawEdits befores (old, and the reviewed before change) must be whole instructions ending in their only BL/B.W, a BL to the callee: ' \
+                + str(raw_edit_shape(old, oa, before, callee['old']) or raw_edit_shape(new, None, nb, None))
+            edit = {'role': role, 'offset': hex(oa - FLASH), 'address': e['old'], 'before': e['before'], 'kind': 'bl',
+                    'target': e['target'], 'pad': (len(before) - 4) // 2}
+            item(('edit', role), family='edit', type='edit', old=oa, text=e['old'], edit=edit, added=dict(e, source='addRawEdits'))
         # ---- the TSV: exactly one row per item ----
         with open(args.propose, newline='') as f:
             reader = csv.DictReader(f, delimiter='\t')
@@ -2369,12 +2519,24 @@ def propose(args):
             proof['reviewedSite'] = {'entry': '%s %s' % (row['kind'], row['name']), 'old': hex(listed['old']), 'new': hex(listed['new']),
                                      'bytes': list(listed['bytes']), 'votes': list(listed['votes']), 'reason': listed['reason'],
                                      'applies': not failed}
+        raw = None
+        if it.get('added') and it['added'].get('source') == 'addRawEdits':
+            # addRawEdits: the site's own bytes changed, so sig, body and the positional methods cannot place it; its two
+            # context windows (raw_edit_check) locate it independently, with the callee's accepted new address
+            callee = ('linkld', it['added']['callee'])
+            raw = ['its callee %s is not an accepted row' % callee[1]] if callee not in acc else raw_edit_check(
+                methods, oa, p, bytes.fromhex(it['edit']['before']), bytes.fromhex(REVIEWED_BEFORE_CHANGES[(to, name)]),
+                keyed[callee]['old'], acc[callee])
         if shift or changed:
             verdict = None if disagree else 'shift' if shift else 'changed'
             if listed is not None and not failed:
                 agree = agree + ['reviewed-site']
         elif listed is not None and not failed:
             verdict, agree = 'changed', agree + ['reviewed-site']
+        elif raw == [] and not disagree:
+            verdict, agree = 'changed', agree + ['raw-edit']
+            proof['rawEdit'] = 'both befores end in a BL to %s; the T1-masked %d bytes before the site and the bytes after the before ' \
+                'each occur once in each image, at the site' % (it['added']['callee'], RAW_EDIT_CONTEXT)
         else:
             reasons.append('primary method %s does not hold: %s' % (primary_text, json.dumps(
                 {k: {x: y for x, y in m[k].items() if x not in ('good', 'bad')} for k in (('str', 'lit') if typ == 'data' else (primary,)) if k in m})))
@@ -2410,6 +2572,9 @@ def propose(args):
             else:
                 reasons += ['call site %s: %s' % (name, x) for x in call_site_check(
                     old, new, oa, p, bytes.fromhex(it['edit']['before']), keyed[callee]['old'], acc[callee])]
+        elif raw is not None:
+            # addRawEdits: a site inside a function, no call target; raw_edit_check decides (computed above)
+            reasons += ['raw edit %s: %s' % (name, x) for x in raw]
         elif it.get('added') and not ('call' in m and m['call']['state'] == 'agree' and m['call']['paired'] >= 1):
             # A reviewed addition (addLinkld, addEdits) has no old-tree row to vouch that its old address is a function
             # start, so its old address must be an old BL/B.W target and at least one paired old caller must name the proposal.
@@ -2494,6 +2659,7 @@ def propose(args):
             + sorted(set(universe.get('addLinkld', {})) - {k[1] for k in acc if k[0] == 'linkld'}) \
             + sorted(set(universe.get('addEdits', {})) - {k[1] for k in acc if k[0] == 'edit'}) \
             + sorted(set(universe.get('addCallSites', {})) - {k[1] for k in acc if k[0] == 'edit'}) \
+            + sorted(set(universe.get('addRawEdits', {})) - {k[1] for k in acc if k[0] == 'edit'}) \
             + sorted({'resume_' + r.removeprefix('Entry trampoline ') for r in universe.get('addEdits', {})} - {k[1] for k in acc if k[0] == 'linkld'})
         if missing:
             raise SystemExit('rebase table NOT written: REVIEWED_UNIVERSE_CHANGES names rows that are not accepted rows: ' + ', '.join(missing))
@@ -2556,6 +2722,8 @@ def propose(args):
                                                         if 'addEdits' in universe else {}),
                                                      **({'addCallSites': {k: dict(v) for k, v in universe['addCallSites'].items()}}
                                                         if universe.get('addCallSites') else {}),
+                                                     **({'addRawEdits': {k: dict(v) for k, v in universe['addRawEdits'].items()}}
+                                                        if universe.get('addRawEdits') else {}),
                                                      **({'correctComment': {k: dict(v, bytes=list(v['bytes'])) for k, v in universe['correctComment'].items()}}
                                                         if 'correctComment' in universe else {}),
                                                      'reason': universe['reason']}} if to in REVIEWED_UNIVERSE_CHANGES else {})}},

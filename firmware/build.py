@@ -165,6 +165,121 @@ def check_emu_overlay(spec, stock_ap, emu):
     return len(overlay['linkld']) + len(overlay['edits'])
 
 
+NEW_ONLY_PIN = 16   # newOnly: at least this many pinned stock bytes per code row, and per context window of a call site
+
+
+def is_bl_or_bw(h1, h2):
+    """A Thumb-2 T4 BL or B.W (h1, h2 the two halfwords)."""
+    return (h1 & 0xf800) == 0xf000 and (h2 & 0xd000) in (0x9000, 0xd000)
+
+
+def bl_target(at, raw):
+    """The target of the 4-byte BL `raw` at VA `at`, or None when it is not a BL."""
+    h1, h2 = struct.unpack('<HH', raw)
+    if not (is_bl_or_bw(h1, h2) and h2 & 0x4000):
+        return None
+    s = (h1 >> 10) & 1
+    j1, j2 = (h2 >> 13) & 1, (h2 >> 11) & 1
+    off = (s << 24) | ((1 ^ j1 ^ s) << 23) | ((1 ^ j2 ^ s) << 22) | ((h1 & 0x3ff) << 12) | ((h2 & 0x7ff) << 1)
+    return at + 4 + off - ((1 << 25) if s else 0)
+
+
+def masked_hits(ap, data):
+    """Every even file offset of the AP where `data` matches with each BL/B.W displacement masked (decoded from the
+    start of `data`, the opcode and link bits kept). The pin uniqueness rule of newOnly."""
+    keep, i = bytearray(b'\xff' * len(data)), 0
+    while i + 2 <= len(data):
+        h1 = struct.unpack_from('<H', data, i)[0]
+        if (h1 >> 11) in (0x1d, 0x1e, 0x1f) and i + 4 <= len(data):
+            if is_bl_or_bw(h1, struct.unpack_from('<H', data, i + 2)[0]):
+                keep[i:i + 4] = b'\x00\xf8\x00\xd0'
+            i += 4
+        else:
+            i += 2
+    runs = [m.span() for m in re.finditer(rb'\xff+', bytes(keep))]
+    lo, hi = max(runs, key=lambda r: r[1] - r[0])
+    hits, at = [], ap.find(data[lo:hi])
+    while at >= 0:
+        p = at - lo
+        if p >= 0 and p % 2 == 0 and p + len(data) <= len(ap) and all((ap[p + k] ^ data[k]) & keep[k] == 0 for k in range(len(data))):
+            hits.append(p)
+        at = ap.find(data[lo:hi], at + 1)
+    return hits
+
+
+def check_counterpart(name, c):
+    """newOnly: the required counterpart field, exactly one of {"none": reason} (1.0.5.12 has no counterpart) or
+    {"old", "oldBytes", "refusedBy"} (a counterpart found, which the rebase rules cannot vouch for; evidence only, never
+    rebased, checked by tests/rebase_independent_test.py)."""
+    if isinstance(c, dict) and set(c) == {'none'}:
+        assert isinstance(c['none'], str) and c['none'].strip(), 'newOnly %s: counterpart none needs a reason' % name
+        return
+    assert isinstance(c, dict) and set(c) == {'old', 'oldBytes', 'refusedBy'}, \
+        'newOnly %s: counterpart must be {"none": reason} or {"old", "oldBytes", "refusedBy"}' % name
+    assert re.fullmatch(r'0x[0-9a-f]{8}', c['old']) and isinstance(c['refusedBy'], str) and c['refusedBy'].strip(), \
+        'newOnly %s: counterpart old address and refusedBy' % name
+    n, digest = c['oldBytes']
+    assert n >= NEW_ONLY_PIN and re.fullmatch(r'[0-9a-f]{64}', digest), 'newOnly %s: counterpart oldBytes [n >= %d, sha256]' % (name, NEW_ONLY_PIN)
+
+
+def check_new_only(spec, stock_ap, linked=None):
+    """build-inputs.json newOnly (owner decision 2026-12-06): stock rows on 1.0.6.11 that have no row in the rebase table
+    (no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for). Allowed in a release tree, only with: the
+    stock AP hash pinned (tools/stock_zip.py PINS, so any other image fails); each link.ld code row at its address in
+    link.ld with at least NEW_ONLY_PIN pinned stock bytes there, which occur exactly once in the AP with BL/B.W
+    displacements masked; each edit a call site (a 4-byte BL whose target is its callee's link.ld address) that equals
+    its entry in edits, with NEW_ONLY_PIN pinned bytes on each side, each occurring exactly once in the AP, at the site;
+    and the counterpart field on every row (check_counterpart). A tree without newOnly takes no new path. The rebase
+    table side (no table role or symbol reused, --write refused) is tools/rebase_apply.py new_only. Returns the row count."""
+    rows = spec.get('newOnly')
+    if rows is None:
+        return 0
+    assert 'emuOverlay' not in spec, 'newOnly and emuOverlay in one tree'
+    linked = link_symbols() if linked is None else linked
+    pin = load_tool('stock_zip').pinned(rows.get('base'))['members']['nuttx_ap.bin']
+    assert rows['base'] == stock_base(spec) and rows['stockAP'] == pin == spec['stockAP'] == sha(stock_ap), \
+        'newOnly: base and stockAP must be the tree\'s, and the stock AP the pinned %s one' % rows.get('base')
+    assert set(rows) == {'base', 'stockAP', 'note', 'linkld', 'edits'}, 'newOnly keys'
+    names = set()
+    for row in rows['linkld']:
+        name, address, want = row['symbol'], int(row['address'], 16), bytes.fromhex(row['bytes'])
+        assert set(row) == {'symbol', 'address', 'bytes', 'what', 'counterpart'} and name not in names, 'newOnly %s: keys, or listed twice' % name
+        names.add(name)
+        assert address & 1 and linked.get(name) == address, 'pin mismatch: newOnly %s is not %s in link.ld' % (name, row['address'])
+        at = (address & ~1) - FLASH
+        assert len(want) >= NEW_ONLY_PIN and stock_ap[at:at + len(want)] == want, 'pin mismatch: newOnly %s stock bytes' % name
+        assert masked_hits(stock_ap, want) == [at], 'newOnly %s: the pinned bytes are not unique in the stock AP' % name
+        check_counterpart(name, row['counterpart'])
+    edits = {e['role']: e for e in spec['edits']}
+    for row in rows['edits']:
+        role, address = row['role'], int(row['address'], 16)
+        assert set(row) == {'role', 'offset', 'address', 'before', 'pad', 'callee', 'context', 'counterpart'} and role not in names, \
+            'newOnly edit %s: keys, or listed twice' % role
+        names.add(role)
+        e = edits.get(role)
+        assert e is not None and e.get('kind') == 'bl' and all(e.get(k) == row[k] for k in ('offset', 'address', 'before', 'pad')), \
+            'pin mismatch: newOnly edit %s is not its edit (kind bl)' % role
+        at, before = address - FLASH, bytes.fromhex(row['before'])
+        assert not address & 1 and int(row['offset'], 16) == at and row['pad'] == 0 and len(before) == 4 and stock_ap[at:at + 4] == before, \
+            'pin mismatch: newOnly edit %s before' % role
+        callee = linked.get(row['callee'])
+        assert callee is not None and bl_target(address, before) == callee & ~1, 'newOnly edit %s: the BL does not reach %s' % (role, row['callee'])
+        ahead, after = (bytes.fromhex(x) for x in row['context'])
+        for data, start, side in ((ahead, at - len(ahead), 'before'), (after, at + 4, 'after')):
+            assert len(data) >= NEW_ONLY_PIN and stock_ap[start:start + len(data)] == data, 'pin mismatch: newOnly edit %s context %s' % (role, side)
+            assert masked_hits(stock_ap, data) == [start], 'newOnly edit %s: the context %s is not unique in the stock AP' % (role, side)
+        check_counterpart(role, row['counterpart'])
+    return len(rows['linkld']) + len(rows['edits'])
+
+
+def load_tool(name):
+    """A module of tools/ (by path; build.py runs with -I)."""
+    spec = importlib.util.spec_from_file_location('build_tool_' + name, HERE/'tools'/(name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def stock_base(spec):
     base = spec.get('stockBase')
     assert base in STOCK_BASES, 'build-inputs.json stockBase must be one of ' + ', '.join(STOCK_BASES)
@@ -446,6 +561,7 @@ def audit(stock_path, candidate_path, spec):
     base = stock['nuttx_ap.bin']
     assert sha(base) == spec['stockAP'], 'pin mismatch: stockAP'
     check_emu_overlay(spec, base, emu)
+    check_new_only(spec, base)
     assert len(ap) == spec['APBytes'] and sha(ap) == spec['APSHA256']
     assert len(ap) < AP_CAP, 'patched AP reaches the %d byte cap' % AP_CAP
     assert [r['Name'] for r in before] == [r['Name'] for r in after]
@@ -568,6 +684,8 @@ def build(stock_path, llvm, out, repin=False, compile_only=False):
     assert rebase_state() == base_name, 'tree addresses are not on stock ' + base_name
     # EMU-only stock addresses outside the rebase table: pinned bytes at each link symbol (none in a release tree).
     check_emu_overlay(spec, stock['nuttx_ap.bin'], emu)
+    # 1.0.6.11-only stock rows (no rebase table row): pinned bytes, unique in the pinned AP, a reason each.
+    check_new_only(spec, stock['nuttx_ap.bin'])
     assert not out.exists(), 'Choose a fresh output directory'
     out.mkdir(parents=True)
     src = HERE / 'src'
