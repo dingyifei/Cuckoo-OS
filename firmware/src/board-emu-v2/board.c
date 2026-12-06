@@ -961,7 +961,9 @@ static void probe_tick(void *timer){
       if(r==TB_PROBE_REFUSED&&t->hold==TB_HOLD_OPENING){tio_board_last_app_set(TB_APP_NONE);TLOG("[TurboBoard] memory cleared=refused");}
       if(r==TB_PROBE_OPENED){unsigned app=tb_note_app(nav_top_app());TLOG("[TurboBoard] memory app=%u now=%u",app,tio_board_last_app());}
       if(r!=TB_PROBE_WAIT)t->hold=TB_HOLD_IDLE;
-      if(r==TB_PROBE_REFUSED&&on_main(t)&&!t->edge){
+      /* REVIEW-1 S3: only the automatic Main (page 0, mode 0) draws no message; a hand-made Main shows "Did not open" as a
+       * side page does, for its own tile and after a record change that landed on it mid-launch. */
+      if(r==TB_PROBE_REFUSED&&main_auto(t,strip_get())&&!t->edge){
         TLOG("[TurboBoard] probe refused msg=none page=main");
         if(t->opened){t->opened=0;TLOG("[TurboBoard] opened cleared by=refused");}   /* REVIEW-1 N2: that launch is over */
       }

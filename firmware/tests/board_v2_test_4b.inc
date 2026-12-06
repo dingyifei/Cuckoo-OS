@@ -302,6 +302,38 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
       CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0);
       r4_use(&d);
     }
+    /* REVIEW-1 S3: a refused open from the hand-made Main's own tile shows "Did not open" (the selection stays). */
+    {
+      r4_use(&d);
+      CHECK(click() && click() && click() && t->launch_ms && !strcmp(last_open, "com.rayneo.liteos.prompter"));
+      probe_run(7);
+      CHECK(!t->launch_ms && t->msg_ms && t->sel_level && label_at("Did not open", 40, 18, TIO_LENS_HIGH));
+      probe_run(20);
+      CHECK(!t->msg_ms && !text_obj("Did not open"));
+      CHECK(board_key_event(bv, TB_KEY_HOLD) && board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0);
+      /* ... and after a record change that lands on a hand-made Main with the watch kept. */
+      P4 lp = p4_tiles(TB_GRID_2X4, TB_TITLE_TOOLS, TB_STATUS_TIME, 8, apps8);
+      R4 dl = d; dl.left = &lp; dl.nl = 1; dl.main = NULL;
+      r4_use(&dl);
+      go_page(bv, -1);
+      CHECK(click() && click() && click() && t->launch_ms);
+      dl.main = &hm; r4_use(&dl);
+      CHECK(t->page == 0 && t->launch_ms);
+      probe_run(7);
+      CHECK(!t->launch_ms && t->msg_ms && label_at("Did not open", 40, 18, TIO_LENS_HIGH));
+      probe_run(20);
+      /* The automatic Main in the same case still draws nothing (4a). */
+      dl.main = NULL; r4_use(&dl);
+      go_page(bv, -1);
+      CHECK(click() && click() && click() && t->launch_ms);
+      dl.flags ^= 0x08; r4_use(&dl);   /* any change of record: back on the automatic Main, the watch kept */
+      CHECK(t->page == 0 && t->launch_ms);
+      log_clear();
+      probe_run(7);
+      CHECK(!t->launch_ms && !t->msg_ms && !text_obj("Did not open") && log_has("probe refused msg=none page=main"));
+      probe_run(20);
+      r4_use(&d);
+    }
     /* Wake lands on the hand-made Main. */
     go_page(bv, 1);
     screen_on = false; run_timer(t->timer); screen_on = true; run_timer(t->timer);
