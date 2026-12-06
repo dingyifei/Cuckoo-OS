@@ -70,7 +70,9 @@ enum { TB_STATUS_NONE, TB_STATUS_TIME, TB_STATUS_BATTERY };
 #define TB_STATUS_MUST_BE_ZERO 0xf0u
 #define TB_FLAG_MODE_MASK 3u                             /* header flags: the board's selection mode */
 #define TB_FLAG_EXCEPTIONS 4u                            /* header flags: 4x2 by row, 2x2 by item */
-enum { TB_TITLE_NONE, TB_TITLE_TOOLS, TB_TITLE_TODAY, TB_TITLE_QUICK, TB_TITLE_APPS, TB_TITLES };
+/* Stage 4b (BUILD-STAGE4.md B8a; 4a ruling 3): the table grows to the eight names of the pictures, so rule 30 accepts 0 to 8. */
+enum { TB_TITLE_NONE, TB_TITLE_TOOLS, TB_TITLE_TODAY, TB_TITLE_QUICK, TB_TITLE_APPS, TB_TITLE_MEDIA, TB_TITLE_WORK, TB_TITLE_HOME,
+       TB_TITLE_MORE, TB_TITLES };
 /* App ids. TB_APP_LIST is the stock app list; TB_APP_MYAPPS is TurboIO's own app shelf. The two test ids exist only in the
  * test strip build (TB_TEST_STRIP): Missing opens a package name no stock table holds, Late opens Prompter 2 s after the
  * click. There is no Display id: the display test cannot be opened and closed cleanly from the board (MODULE-REPORT,

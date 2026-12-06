@@ -122,6 +122,11 @@ static const char *const en[TT_COUNT]={
  [TT_BOARD_BRIGHTER]="Brighter",
  [TT_BOARD_AUTO]="Auto",
  [TT_BOARD_AUTO_HOLDS]="Holds until the light changes",
+ [TT_BOARD_MEDIA]="Media",
+ [TT_BOARD_WORK]="Work",
+ [TT_BOARD_HOME]="Home",
+ [TT_BOARD_MORE]="More",
+ [TT_BOARD_NEXT]="Next",
 };
 static const char *const zh[TT_COUNT]={
  [TT_TILE_DISPLAY]="Turbo Display",
@@ -246,5 +251,10 @@ static const char *const zh[TT_COUNT]={
  [TT_BOARD_BRIGHTER]="调亮",
  [TT_BOARD_AUTO]="自动",
  [TT_BOARD_AUTO_HOLDS]="光线变化后恢复自动",
+ [TT_BOARD_MEDIA]="媒体",
+ [TT_BOARD_WORK]="工作",
+ [TT_BOARD_HOME]="首页",
+ [TT_BOARD_MORE]="更多",
+ [TT_BOARD_NEXT]="下一个",
 };
 const char *tio_text(unsigned key,unsigned lang){return key<TT_COUNT?(lang==1?zh[key]:en[key]):"";}

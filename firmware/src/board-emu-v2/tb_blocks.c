@@ -40,8 +40,9 @@ unsigned tb_page_frame(const TBPage *pg){
 }
 static uint32_t level_color(unsigned l){return l==TB_LVL_FULL?TIO_LENS_FULL:l==TB_LVL_HIGH?TIO_LENS_HIGH:TIO_LENS_MID;}
 static unsigned title_key(unsigned title){
-  return title==TB_TITLE_TOOLS?TT_BOARD_TOOLS:title==TB_TITLE_TODAY?TT_BOARD_TODAY:title==TB_TITLE_QUICK?TT_BOARD_QUICK:
-         title==TB_TITLE_APPS?TT_BOARD_APPS:TT_COUNT;
+  static const uint16_t key[TB_TITLES]={TT_COUNT,TT_BOARD_TOOLS,TT_BOARD_TODAY,TT_BOARD_QUICK,TT_BOARD_APPS,TT_BOARD_MEDIA,
+                                        TT_BOARD_WORK,TT_BOARD_HOME,TT_BOARD_MORE};   /* stage 4b (B8a): titles 5 to 8 */
+  return title<TB_TITLES?key[title]:TT_COUNT;
 }
 /* A tile's name and icon, by target (an app id, or a quick action: stage 3a). My apps has the `recent` icon (stage 3a). The
  * two test tiles (test strip only) have plain Latin names in both languages. */

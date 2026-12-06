@@ -198,6 +198,10 @@ static void rules(void)
   }
   /* 30 title; 31 arg; 32 size */
   POKE(off_l1 + 2, TB_TITLES, TB_CHK_TITLE, off_l1 + 2);
+  /* Stage 4b (B8a, B11.15): titles 5 to 8 pass; 9 (TB_TITLES, above) is refused at the title byte. */
+  CHECK(TB_TITLES == 9 && TB_TITLE_MEDIA == 5 && TB_TITLE_WORK == 6 && TB_TITLE_HOME == 7 && TB_TITLE_MORE == 8);
+  for (unsigned ti = TB_TITLE_MEDIA; ti <= TB_TITLE_MORE; ti++) POKE(off_l1 + 2, ti, TB_CHK_OK, 0);
+  POKE(off_l1 + 2, 9, TB_CHK_TITLE, off_l1 + 2);
   POKE(off_l1 + 4 + 3, TB_APP_NONE, TB_CHK_ARG, off_l1 + 7);
   POKE(off_l1 + 4 + 3, TB_APPS, TB_CHK_ARG, off_l1 + 7);
   POKE(off_r2 + 4 + 3, TB_STYLE_ANALOGUE + 1, TB_CHK_ARG, off_r2 + 7);    /* a clock style 8 */

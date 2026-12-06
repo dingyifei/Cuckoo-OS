@@ -40,7 +40,7 @@ ICONS_H = os.path.join(FW, 'src', 'board-emu-v2', 'tb_icons.h')
 ICONS_TXT = os.path.join(FW, 'assets', 'fonts', 'pixel-icons.txt')
 CLOCK_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-digits.txt')
 CLOCK_TABLES_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-tables.txt')
-MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right')
+MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right', 'chev-up', 'layer-bar')   # board stage 4b: the last two
 PIXEL_CLOCKS = {'clk24': 2, 'clk48': 4, 'clk72': 6, 'clk96': 8}   # every pixel clock table (stage 3b adds all but clk72)
 DRAWN = {'seg34': ('segment', 'M'), 'seg51': ('segment', 'L'), 'seg68': ('segment', 'XL'),
          'dot28': ('dots', 'M'), 'dot49': ('dots', 'L'), 'dot63': ('dots', 'XL')}
@@ -363,7 +363,7 @@ def main():
     check(len(defs) == len(icons) and '#define TB_ICON_COUNT %d\n' % len(icons) in head, 'tb_icons.h: %d icon defines' % len(defs))
     mdefs = re.findall(r'#define (TB_MARK_\w+?) +0x([0-9A-F]{4})\n', head)
     check([(m, int(c, 16)) for m, c in mdefs] == [('TB_MARK_' + re.sub(r'[^A-Z0-9]', '_', n.upper()), 0xE000 + len(icons) + i)
-                                                 for i, n in enumerate(MARKS)] and '#define TB_MARK_COUNT 4\n' in head,
+                                                 for i, n in enumerate(MARKS)] and '#define TB_MARK_COUNT 6\n' in head,
           'tb_icons.h: mark defines %s' % mdefs)
     for i, ((iname, _), (macro, cp, macro_u8, u8)) in enumerate(zip(icons, defs)):
         check(macro == macro_u8 == 'TB_ICON_' + re.sub(r'[^A-Z0-9]', '_', iname.upper()) and int(cp, 16) == 0xE000 + i
@@ -378,10 +378,10 @@ def main():
     print('PASS font tables: font_tables.inc and tb_icons.h equal the regeneration; %d glyphs in 6 tables decode by '
           'fmt_txt rules to the font file pixels (24 px doubled, clock x6) or the icon grids, with their advances; every '
           'code point 0..0xFFFF finds a glyph exactly when its table should hold it; %d icons round-trip at 1x, 2x and 4x; '
-          'the 4 marks round-trip in lat24; the clock digits are the 12 px glyphs x6%s; the font records of lat12, lat24, cjk12 and cjk24 equal the '
+          'the %d marks round-trip in lat24; the clock digits are the 12 px glyphs x6%s; the font records of lat12, lat24, cjk12 and cjk24 equal the '
           'pre-expand digests; notice and 4 licence texts present; stage 3b: %d clock glyphs in 10 tables equal the 12 px '
           'glyphs x2, x4, x6, x8%s, and the segment and dot-matrix drawings of clock-tables.txt, with their advances' % (
-              glyphs, len(icons), ' with the plain zero' if plain else ' (CLOCK_PLAIN_ZERO off: the font zero)', clock_glyphs,
+              glyphs, len(icons), len(MARKS), ' with the plain zero' if plain else ' (CLOCK_PLAIN_ZERO off: the font zero)', clock_glyphs,
               ' with the plain zero of clock-digits.txt' if plain else ' with the font zero (CLOCK_PLAIN_ZERO off)'))
     return 0
 
