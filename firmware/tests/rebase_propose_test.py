@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """The committed 1.0.5.12 -> 1.0.6.11 rebase table reproduces from its inputs, and the call-site extension (TMG20,
-rebase_derive.py addCallSites) adds nothing but its own rows.
+rebase_derive.py addCallSites) and the raw-edit extension (TMG23, addRawEdits) add nothing but their own rows.
 
-Two runs of tools/rebase_derive.py --propose, each in its own process (the two run at the same time), with the inputs the table records (the
+Three runs of tools/rebase_derive.py --propose, each in its own process (the three run at the same time), with the inputs the table records (the
 readiness TSV, the old-tree export and both stock ZIPs, under $TURBO_INPUTS):
   1. as the tool is: the output equals baseline/rebase-1.0.5.12-to-1.0.6.11.json byte for byte;
   2. with REVIEWED_UNIVERSE_CHANGES['1.0.6.11']['addCallSites'] removed: the output equals the committed table with the
-     call-site edit rows and provenance.reviewed.universe.addCallSites taken out, written the way the tool writes
-     (json, indent 1, UTF-8, a final newline), byte for byte. So with no call site listed, the tool writes exactly what
-     it wrote before the extension.
-Offline; writes only to a temporary folder."""
+     call-site edit rows and provenance.reviewed.universe.addCallSites taken out;
+  3. with REVIEWED_UNIVERSE_CHANGES['1.0.6.11']['addRawEdits'] and their REVIEWED_BEFORE_CHANGES entries removed: the
+     output equals the committed table with the raw-edit rows, provenance.reviewed.universe.addRawEdits and their
+     provenance.reviewed.beforeChanges entries taken out.
+In 2 and 3 every other row keeps its addresses, befores, verdict and checks; a proof field of another row may differ
+only where the committed one names a removed row as an anchor ("(edit <role>)"), since an accepted row is an anchor for
+its neighbours' align, entry and edge2 evidence. Everything else (the other proof fields, notStock, the other
+provenance) is equal. So with no call site or raw edit listed, the tool writes what it wrote before the extension, up
+to the anchors those rows give. Offline; writes only to a temporary folder."""
 import json
 import os
 import subprocess
@@ -26,6 +31,9 @@ spec = importlib.util.spec_from_file_location('rebase_derive', sys.argv[1])
 der = importlib.util.module_from_spec(spec); spec.loader.exec_module(der)
 if sys.argv[2] == 'without-call-sites':
     der.REVIEWED_UNIVERSE_CHANGES['1.0.6.11'].pop('addCallSites')
+if sys.argv[2] == 'without-raw-edits':
+    for role in der.REVIEWED_UNIVERSE_CHANGES['1.0.6.11'].pop('addRawEdits'):
+        der.REVIEWED_BEFORE_CHANGES.pop(('1.0.6.11', role))
 sys.exit(der.main(sys.argv[3:]))
 '''
 
@@ -53,6 +61,37 @@ def finish(run):
     return (out/(mode + '.json')).read_bytes()
 
 
+def without(table, got, removed, universe_key, before_changes=()):
+    """Problems of `got` (a table written without the extension) against the committed `table` less the `removed` edit
+    roles (see the module doc); empty when it holds."""
+    out = []
+    got = json.loads(got)
+    expected = json.loads(json.dumps(table))
+    expected['edits'] = [e for e in expected['edits'] if e['role'] not in removed]
+    reviewed = expected['provenance']['reviewed']
+    del reviewed['universe'][universe_key]
+    for role in before_changes:
+        del reviewed['beforeChanges'][role]
+    anchors = ['(edit %s)' % role for role in removed]
+    for key, name in (('linkld', 'symbol'), ('edits', 'role'), ('values', 'name'), ('stockAbiRanges', 'old')):
+        want, have = {r[name]: r for r in expected[key]}, {r[name]: r for r in got[key]}
+        if set(want) != set(have):
+            out.append('%s rows differ: %s' % (key, sorted(set(want) ^ set(have))))
+        for n in set(want) & set(have):
+            w, h = want[n], have[n]
+            for field in set(w) | set(h):
+                if field != 'proof' and w.get(field) != h.get(field):
+                    out.append('%s %s: %s differs' % (key, n, field))
+            for m in set(w.get('proof', {})) | set(h.get('proof', {})):
+                a, b = w.get('proof', {}).get(m), h.get('proof', {}).get(m)
+                if a != b and not any(x in json.dumps(a) for x in anchors):
+                    out.append('%s %s: proof %s differs and names no removed row as an anchor' % (key, n, m))
+    for field in set(expected) | set(got):
+        if field not in ('linkld', 'edits', 'values', 'stockAbiRanges') and expected.get(field) != got.get(field):
+            out.append('%s differs' % field)
+    return out
+
+
 def main():
     inputs = Path(os.environ.get('TURBO_INPUTS', ''))
     assert inputs.is_dir(), 'set TURBO_INPUTS to the inputs folder'
@@ -63,22 +102,25 @@ def main():
     assert sites and 'addCallSites' in table['provenance']['reviewed']['universe'], 'the committed table has no call site'
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
-        runs = [propose('as-is', inputs, out), propose('without-call-sites', inputs, out)]
+        runs = [propose('as-is', inputs, out), propose('without-call-sites', inputs, out), propose('without-raw-edits', inputs, out)]
         try:
-            full, bare = finish(runs[0]), finish(runs[1])
+            full, bare, no_raw = finish(runs[0]), finish(runs[1]), finish(runs[2])
         finally:
             for _mode, _out, process in runs:
                 if process.poll() is None:
                     process.kill()
                     process.wait()
         assert full == committed, 'rebase_derive --propose does not reproduce the committed table byte for byte'
-    expected = json.loads(committed)
-    expected['edits'] = [e for e in expected['edits'] if not e['role'].startswith('Call site ')]
-    del expected['provenance']['reviewed']['universe']['addCallSites']
-    assert bare == written(expected), 'without addCallSites the table differs from the committed one in more than the call-site rows'
+    raw = table['provenance']['reviewed']['universe'].get('addRawEdits', {})
+    assert raw and all(role in {e['role'] for e in table['edits']} for role in raw), 'the committed table has no raw edit'
+    problems = without(table, bare, {e['role'] for e in sites}, 'addCallSites')
+    assert not problems, 'without addCallSites the table differs from the committed one in more than the call-site rows:\n  ' + '\n  '.join(problems)
+    problems = without(table, no_raw, set(raw), 'addRawEdits', set(raw))
+    assert not problems, 'without addRawEdits the table differs from the committed one in more than the raw-edit rows:\n  ' + '\n  '.join(problems)
     print('rebase propose PASS: the committed table reproduces byte for byte (%d edits, %d link.ld rows); without '
-          'addCallSites the output is the same table less its %d call-site row(s) and their provenance entry, byte for byte'
-          % (len(table['edits']), len(table['linkld']), len(sites)))
+          'addCallSites the output is the same table less its %d call-site row(s) and their provenance entry, and without '
+          'addRawEdits less its %d raw-edit row(s) and their provenance entries, every other row the same up to the anchors '
+          'those rows give' % (len(table['edits']), len(table['linkld']), len(sites), len(raw)))
     return 0
 
 
