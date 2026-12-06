@@ -144,7 +144,7 @@
       "offset": "0x514116",
       "address": "0x106a4116",
       "before": "1e2380b5",
-      "after": "a9f2e9bc",
+      "after": "a9f29dbd",
       "role": "Menu replacement frame_start",
       "kind": "bw",
       "target": "m8_hook_frame_start",
@@ -154,7 +154,7 @@
       "offset": "0x514126",
       "address": "0x106a4126",
       "before": "1e22a0f10f03",
-      "after": "a9f2e5bc00bf",
+      "after": "a9f299bd00bf",
       "role": "Menu replacement frame_index",
       "kind": "bw",
       "target": "m8_hook_frame_index",
@@ -214,7 +214,7 @@
       "offset": "0x51139c",
       "address": "0x106a139c",
       "before": "4ff4867050f07cfc",
-      "after": "acf226fb00bf00bf",
+      "after": "acf2dafb00bf00bf",
       "role": "284-byte menu allocation",
       "kind": "bl",
       "target": "port_allocate_menu",
@@ -244,7 +244,7 @@
       "offset": "0x418482",
       "address": "0x105a8482",
       "before": "00242048214b84610360",
-      "after": "a5f321fb00bf00bf00bf",
+      "after": "a5f3d5fb00bf00bf00bf",
       "role": "File callback registration",
       "kind": "bl",
       "target": "stream_register_shim",
@@ -258,7 +258,7 @@
       "kind": "bw",
       "target": "lock_hook_can_wakeup",
       "pad": 0,
-      "after": "cef362bd"
+      "after": "cef316be"
     },
     {
       "offset": "0x3f2878",
@@ -268,7 +268,7 @@
       "kind": "bw",
       "target": "lock_hook_open_remote_audio",
       "pad": 0,
-      "after": "cbf34bb9"
+      "after": "cbf3ffb9"
     },
     {
       "offset": "0x3f19d8",
@@ -278,7 +278,7 @@
       "kind": "bw",
       "target": "lock_hook_open_recorder",
       "pad": 0,
-      "after": "ccf3a6b8"
+      "after": "ccf35ab9"
     },
     {
       "offset": "0x4c5a5c",
@@ -288,7 +288,7 @@
       "kind": "bw",
       "target": "lock_hook_screen_state",
       "pad": 0,
-      "after": "f8f26fb8"
+      "after": "f8f223b9"
     },
     {
       "offset": "0x41a8e8",
@@ -298,7 +298,7 @@
       "kind": "bw",
       "target": "lock_hook_factory_reset",
       "pad": 0,
-      "after": "a3f333b9"
+      "after": "a3f3e7b9"
     },
     {
       "offset": "0x6ff67c",
@@ -328,7 +328,7 @@
       "kind": "bw",
       "target": "lock_hook_neck_rx",
       "pad": 0,
-      "after": "eaf2fcbf"
+      "after": "ebf2b0b8"
     },
     {
       "offset": "0x48ccf0",
@@ -338,7 +338,7 @@
       "kind": "bw",
       "target": "hold_hook_keepalive",
       "pad": 0,
-      "after": "30f34abf"
+      "after": "30f3febf"
     },
     {
       "offset": "0x4c27a0",
@@ -408,7 +408,7 @@
       "kind": "bw",
       "target": "m8_hook_board_event",
       "pad": 0,
-      "after": "9ff284be"
+      "after": "9ff286be"
     },
     {
       "offset": "0x512718",
@@ -418,7 +418,7 @@
       "kind": "bw",
       "target": "m8_hook_board_apply",
       "pad": 0,
-      "after": "a6f28dbf"
+      "after": "a6f28fbf"
     },
     {
       "offset": "0x5136dc",
@@ -428,13 +428,13 @@
       "kind": "bl",
       "target": "m8_hook_vm_set_state",
       "pad": 0,
-      "after": "a6f217f9"
+      "after": "a6f219f9"
     }
   ],
   "editCount": 43,
-  "moduleBytes": 595772,
+  "moduleBytes": 596348,
   "moduleVA": "0x10929204",
-  "moduleSHA256": "bff42e007cfad6c91ae836fb063eb549529628af53a8985ba10808feec4e6f9f",
+  "moduleSHA256": "6d3a7ddcbfef15907b3f26670d0a999481c5875beb9825d628349db08efe84a3",
   "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
   "stockBase": "1.0.6.11",
   "stockMembers": {
@@ -620,11 +620,11 @@
       "bytes": 18315227
     }
   },
-  "APBytes": 8563016,
+  "APBytes": 8563592,
   "archive": {
-    "bytes": 9729024,
-    "sha256": "1afdef2cc862287203dec0ccfd10ab47ae3801e74171b1dbe266262e88249d63",
-    "md5": "64a4a2e750bc184badb2ab9b8e6513d1"
+    "bytes": 9729452,
+    "sha256": "8ecc626ca040cb5d65c3f627ccbc1c45b37642f64e6b061e1370b5b0e5fa927b",
+    "md5": "1261666a5ee47504a4e8d402b2afef16"
   },
   "sources": [
     {
@@ -877,11 +877,11 @@
     },
     {
       "source": "board-emu-v2/board.c",
-      "sha256": "4a3e958efc69a366656ff079d2704282b417cac996709fdf3d160350f2b69d74"
+      "sha256": "e6abde5e5cf52f64c67d511de4d705b3d124da81d540fb90a1c25532b348b0fe"
     },
     {
       "source": "board-emu-v2/tb_blocks.c",
-      "sha256": "c05b21983031a54ea8d674a8eefc50b843e57d0a3f4024ed67df66b40676f42b"
+      "sha256": "11dabe92f34f85a11a7239e15ac4c3cc0af8b38ad62fca01c9d05dc249684f98"
     },
     {
       "source": "board-emu-v2/tb_main.c",
@@ -889,7 +889,7 @@
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
-  "APSHA256": "3fee6646ca4d090b27bf7dba3eb36376fc897acb40026d2783998ec562f22906",
+  "APSHA256": "2bfae15a0b22c99f7ca3a061cc1555fe53ef400a24503ae20e4f9d03cf9456e3",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"
