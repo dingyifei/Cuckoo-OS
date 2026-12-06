@@ -464,10 +464,12 @@ static void main_sel(TBTail *t,TBCtx *x,const uint8_t *strip,const TBGroups *g){
   x->mode=(uint8_t)(strip&&(strip[TB_REC_FLAGS]&TB_FLAG_MODE_MASK)?strip[TB_REC_FLAGS]&TB_FLAG_MODE_MASK:TB_SEL_COLUMN);
   x->msel=t->stop?TB_MSEL_LAST:sel.level!=TB_LV_PAGE?TB_MSEL_ON:TB_MSEL_NONE;
 }
-/* Each drawn slot block (and each tile of a tile row) in tb_auto_stops' order: fn gets the block, its rectangle and its stop
- * index (0xff: not a stop). */
-typedef void (*TBSlotFn)(TBCur *c,const TBBlock *b,const TBRect *r,unsigned stop,const TBData *d,const TBCtx *x);
-static void slot_walk(TBCur *c,const TBMainLay *L,const TBData *d,const TBCtx *x,TBSlotFn fn){
+static inline __attribute__((always_inline)) void slot_draw(TBCur *c,const TBBlock *b,const TBRect *r,unsigned stop,const TBData *d,const TBCtx *x);
+static void slot_mark(TBCur *c,const TBBlock *b,const TBRect *r,unsigned stop,const TBCtx *x);
+/* Each drawn slot block (and each tile of a tile row) in tb_auto_stops' order, with its stop index (0xff: not a stop): drawn
+ * with its selection state, or (marks) given its selection mark. Direct calls, inlined (slot_mark is not: it runs after the
+ * blocks), so the walk and the draw add no frame of their own on the build's deepest chain. */
+static inline __attribute__((always_inline)) void slot_walk(TBCur *c,const TBMainLay *L,const TBData *d,const TBCtx *x,bool marks){
   unsigned n=0;
   for(unsigned i=0;i<TB_ML_SLOTS;i++){
     const TBMLSlot *s=&L->slot[i];
@@ -476,27 +478,26 @@ static void slot_walk(TBCur *c,const TBMainLay *L,const TBData *d,const TBCtx *x
       for(unsigned k=0;k<s->n;k++){
         TBBlock b={TB_BLK_SHORTCUT,0,0,1,1,s->arg[k]};
         bool stop=tb_block_app(&b)!=TB_APP_NONE&&n<TB_ML_STOPS_MAX;
-        fn(c,&b,&s->tile[k],stop?n:0xffu,d,x);
+        if(marks)slot_mark(c,&b,&s->tile[k],stop?n:0xffu,x);else slot_draw(c,&b,&s->tile[k],stop?n:0xffu,d,x);
         if(stop)n++;
       }
       continue;
     }
     TBBlock b={s->kind,0,0,1,1,s->arg[0]};
     bool stop=tb_block_app(&b)!=TB_APP_NONE&&n<TB_ML_STOPS_MAX;
-    fn(c,&b,&s->r,stop?n:0xffu,d,x);
+    if(marks)slot_mark(c,&b,&s->r,stop?n:0xffu,x);else slot_draw(c,&b,&s->r,stop?n:0xffu,d,x);
     if(stop)n++;
   }
 }
 /* One slot block with its selection state: every block dim while the last stop is selected; a block that is no stop dim
  * while Main is in selection (tb_block_state, as a side page's unselectable blocks). */
-static void slot_draw(TBCur *c,const TBBlock *b,const TBRect *r,unsigned stop,const TBData *d,const TBCtx *x){
+static inline __attribute__((always_inline)) void slot_draw(TBCur *c,const TBBlock *b,const TBRect *r,unsigned stop,const TBData *d,const TBCtx *x){
   unsigned st=x->msel==TB_MSEL_LAST?TB_ST_DIM:tb_block_state(&x->sel,x->grp,stop);
   tb_block_draw(c,b,r,d,x,st);
 }
 /* The marks after the slot blocks (tb_blocks.c marks' rules on rectangles): the caret under the selected stop, else the
  * bar of a selected group of two or more (column mode: over its top stop; row mode: at x 30 beside its first stop). */
-static void slot_mark(TBCur *c,const TBBlock *b,const TBRect *r,unsigned stop,const TBData *d,const TBCtx *x){
-  (void)d;
+static void slot_mark(TBCur *c,const TBBlock *b,const TBRect *r,unsigned stop,const TBCtx *x){
   if(stop==0xffu||!x->grp)return;
   int item=tb_sel_item_pos(&x->sel,x->grp);
   if(item>=0){if(x->grp->block[item]==stop)tb_sel_caret(c,b,r);return;}
@@ -571,8 +572,8 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
   t->live_sig=main_extra(t,c,strip,d,&x,&lv);
   t->live_set=L.live_set;
   t->clock=tb_clock_main(t,c,strip,&x);   /* stage 3b: the record's style and size (tb_clock.c); 4c: the layout's place */
-  slot_walk(c,&L,d,&x,slot_draw);
-  if(insel)slot_walk(c,&L,d,&x,slot_mark);
+  slot_walk(c,&L,d,&x,false);
+  if(insel)slot_walk(c,&L,d,&x,true);
   trace_layout(&L,"build");
 }
 /* A running timer that is placed (a line or its chip). */

@@ -152,6 +152,25 @@ static void stage4m(uint8_t *bv, uint8_t *vm, const char *dir)
     (void)m8_hook_board_apply(r, vm, 0, 0, 2);
   }
 
+  /* C6.2: a timer chip at the left (top band S clock: the right budget is 78 px, the chip 88 px; no date; both halves filled,
+   * so no line row) is hidden in selection: the running second never writes into it, and it shows again on leaving. */
+  {
+    c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_S, TB_POS_TOP, TB_FMT_NO_DATE, 0x0c,
+           slot2(TB_SLOT_LEFT_HALF, TB_SLOT_TILE_ROW, TB_APP_RECORDER, 0, 0, 0, TB_SLOT_RIGHT_HALF, TB_BLK_TODO_LIST, 0, 0, 0, 0));
+    host_live.pomodoro = true; host_live.pomodoro_ms = 600000u; c4_tick();
+    Obj *tm = text_obj("10:00");
+    CHECK(tm && tm->x < 190 && (t->live_set & TB_ML_CHIP_BIT(TB_CH_TIMER)));
+    c4_render(dir, "m4-timer-left-en");
+    CHECK(click() && t->sel_level == TB_LV_GROUP && !text_obj("10:00") && text_obj("Apps"));
+    host_live.pomodoro_ms -= 1000u; c4_tick();
+    CHECK(t->sel_level == TB_LV_GROUP && !text_obj("09:59") && !text_obj("10:00"));
+    CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE && text_obj("09:59"));
+    host_live.pomodoro_ms -= 1000u; c4_tick();
+    CHECK(text_obj("09:58"));
+    host_live = (TSLive){.phone = true};
+    c4_tick();
+  }
+
   /* C6.2: the route rule hides the slot blocks: the selection is dropped at the build and the click is rule 3 again. */
   {
     c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0, 0x0c | TB_FLAG_ROUTE,

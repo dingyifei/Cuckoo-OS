@@ -1242,6 +1242,13 @@ static bool list_key(void *bv,TBTail *t,unsigned key,uint32_t now,bool redraw){
   if(redraw)rebuild_kept(bv,t);
   return false;
 }
+/* Stage 4 combined (C6.1, C6.2): the automatic Main's stops for board_key, in their own frame (the context and the layout
+ * are not carried on the key path). */
+__attribute__((noinline)) static void auto_stops(TBTail *t,const uint8_t *strip,TBGroups *g,uint8_t *target){
+  TBCtx x;
+  context(t,&x);
+  (void)tb_main_stops(t,strip,data_or_empty(t->data),&x,g,target);
+}
 __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,unsigned *open){
   const uint8_t *strip=strip_get();
   uint32_t now=stream_tick();
@@ -1289,11 +1296,7 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
   /* Stage 4 combined (C6.1, C6.2): the automatic Main's stops are its drawn slot blocks (tb_auto_stops), grouped from their
    * rectangles (tb_rect_groups) in the header's mode; B5's click rule 1 asks whether there is one (in stage 4c alone the
    * click always opened the app list). Asked here only for a key that is not consumed above (the watched launch's click). */
-  if(autom&&!t->edge&&!t->list){
-    TBCtx x;
-    context(t,&x);
-    (void)tb_main_stops(t,strip,data_or_empty(t->data),&x,&g,target);
-  }
+  if(autom&&!t->edge&&!t->list)auto_stops(t,strip,&g,target);
   TBDo d=main?tb_main_key(&s,&stop,&g,key):tb_sel_key(&s,&g,!rec,key);
   if(d.act==TB_DO_PAGE){
     int next=t->page+(key==TB_KEY_NEXT?1:-1);
