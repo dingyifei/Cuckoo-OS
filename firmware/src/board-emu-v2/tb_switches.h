@@ -41,6 +41,10 @@
 #ifndef TB_MODE_ONE_ENCODING
 #define TB_MODE_ONE_ENCODING 1
 #endif
+/* Stage 4a (BUILD-STAGE4.md A3): once records are stored, their meaning must not depend on a build switch. */
+#if !TB_MODE_ONE_ENCODING
+#error "TB_MODE_ONE_ENCODING 0 is gone since stage 4a: a stored record has one encoding of the selection mode"
+#endif
 
 /* R2 (OQ21): on a name-row page, the name row is empty while a column (a group of two or more) is selected and no item.
  * 1 (default): empty. 0: stage 2, the page title stays (the column bar then sits under it: "Apps_"). */
@@ -64,6 +68,37 @@
 #endif
 #if TB_SCREEN_OFF_FAST && !defined(TB_TICK_MS)
 #define TB_TICK_MS 250u
+#endif
+
+/* ---- stage 4a (BUILD-STAGE4.md A0, A5, A7): the stored record and its message family ----
+ * The three switches below are read by global-remote-v1/remote_native.c (its board glue, inside #if TIO_EMU_ONLY) and by
+ * tb_cfg.h. The two test switches are refused outside an EMU-ONLY tree, as the test labels are (build.py defines
+ * TIO_EMU_ONLY=1 only for an emuOnly tree). */
+
+/* A0: the replayed transfer. 0 (default): QUERY's token comes from tap_random(). 1: QUERY issues a fixed nonzero token
+ * computed from the client id (tb_cfg_test_token), so replay frames written before the run can carry it. */
+#ifndef TB_CFG_TEST_TOKEN
+#define TB_CFG_TEST_TOKEN 0
+#endif
+#if TB_CFG_TEST_TOKEN && !TIO_EMU_ONLY
+#error "TB_CFG_TEST_TOKEN 1 is for an EMU-ONLY tree only"
+#endif
+
+/* A0 item 3: the gate. 1 (default): every op of the board family is gated by tgr_runtime_allowed(), as the settings
+ * families are; a refused op answers BLOCKED. 0: no gate (for an emulator run whose replay cannot open it). The OTA rule
+ * (BEGIN, COMMIT and RESET answer BLOCKED while stock_pref_force_sync is set) holds either way. */
+#ifndef TB_CFG_GATE
+#define TB_CFG_GATE 1
+#endif
+#if !TB_CFG_GATE && !TIO_EMU_ONLY
+#error "TB_CFG_GATE 0 is for an EMU-ONLY tree only"
+#endif
+
+/* A5, A-Q1: 1 (default): the board's first show creates the settings controller and loads the stored record
+ * (tio_board_record_prepare). 0: the show does not; the board draws the default until a board message or the menu made and
+ * loaded the block. */
+#ifndef TB_CFG_EARLY_CONTROL
+#define TB_CFG_EARLY_CONTROL 1
 #endif
 
 #endif

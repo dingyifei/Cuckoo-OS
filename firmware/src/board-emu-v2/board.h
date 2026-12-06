@@ -22,6 +22,7 @@
 #include "tb_text.h"
 #include "tb_strip.h"
 #include "tb_select.h"
+#include "tb_check.h"
 #define TB_STOCK_BOARD_BYTES 0x2c0u      /* ensureBoardView allocates the stock BoardView with mov.w r0,#0x2c0 */
 #define TB_STOCK_BOARD_ROOT 0x18u        /* BoardView: its LVGL root (init stores it, show and the destructor read it) */
 #define TB_STOCK_BOARD_DEAD 0x219u       /* BoardView byte: 1 = destroying or root deleted (destructor, root DELETE callback), 0 after init */
@@ -162,14 +163,23 @@ typedef struct {
   uint8_t opened;               /* 1 while a launch the board made is the reason an app is on top (section A7, R3) */
   uint8_t fire;                 /* fix round 1: an edge stop's wheel fire waiting for the probe's next run (an app id), 0 none
                                    (the spec's spare byte, zero when nothing waits) */
+  /* stage 4a (BUILD-STAGE4.md A6): 8 bytes after stage 3's last field */
+  uint32_t serial;              /* the record serial (tio_board_record) the view follows; record_sync resets the state and
+                                   rebuilds when the getter's serial differs */
+  uint8_t layer;                /* 4b: the layer shown; zero in 4a */
+  uint8_t hold;                 /* 4b: an armed hold; zero in 4a */
+  uint8_t list;                 /* 4b; zero in 4a */
+  uint8_t stop;                 /* 4b; zero in 4a */
 } TBTail;
 #define TB_TAIL_OFFSET ((TB_STOCK_BOARD_BYTES+_Alignof(TBTail)-1u)&~(_Alignof(TBTail)-1u))
 #define TB_TAIL_END (TB_TAIL_OFFSET+sizeof(TBTail))
-#define TB_TAIL_BYTES 96u
-#define TB_ALLOC_BYTES 0x320u            /* build-inputs.json edit '800-byte board allocation' (0x318 in stage 2, 0x300 in stage 1, 0x2e8 with BOARD2) */
+#define TB_TAIL_BYTES 104u
+#define TB_ALLOC_BYTES 0x328u            /* build-inputs.json edit '808-byte board allocation' (0x320 in stage 3, 0x318 in stage 2, 0x300 in stage 1, 0x2e8 with BOARD2) */
 #if UINTPTR_MAX==0xffffffffu
 _Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==TB_TAIL_BYTES&&TB_TAIL_END==TB_ALLOC_BYTES,
-               "32-bit target: 96-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x320");
+               "32-bit target: 104-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x328");
+_Static_assert(offsetof(TBTail,serial)==96u&&offsetof(TBTail,layer)==100u&&offsetof(TBTail,hold)==101u&&
+               offsetof(TBTail,list)==102u&&offsetof(TBTail,stop)==103u,"32-bit target: stage 4a fields (section A6)");
 _Static_assert(offsetof(TBTail,sel_level)==64u&&offsetof(TBTail,edge_ms)==68u&&offsetof(TBTail,probe)==80u&&
                offsetof(TBTail,hold_ms)==84u,"32-bit target: stage 2 fields after stage 1's 64 bytes");
 _Static_assert(offsetof(TBTail,edge_key_ms)==88u&&offsetof(TBTail,edge)==92u&&offsetof(TBTail,edge_level)==93u&&
@@ -284,8 +294,12 @@ void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCt
 /* tb_main.c */
 void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x);
 /* The two lines; returns their signature. *untitled (may be NULL) is set when the next event has no copied title (row B
- * is then left empty and the caller builds the page again from the snapshot). */
-uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled);
+ * is then left empty and the caller builds the page again from the snapshot). Stage 4a (A6): strip is the record the
+ * caller's reader got (strip_get: checked); NULL reads as the built-in default's four items with Main's pixel L clock. */
+uint32_t tb_main_lines(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x,bool *untitled);
+/* Stage 4a (A5): the record getter and its prepare call, in global-remote-v1/remote_native.c (EMU-ONLY). */
+const uint8_t *tio_board_record(size_t *len,uint32_t *serial);
+void tio_board_record_prepare(void);
 void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's icon, text and level in place */
 void tb_main_date(TBTail *t,const TBCtx *x);                      /* the date text in place */
 void tb_clock_set(TBTail *t,int64_t now);                         /* the clock or time label's text, then every clock */

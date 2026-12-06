@@ -396,8 +396,14 @@ void tio_hook_file(const TIONativeFile *file){
   if(r!=TIO_FOREIGN)trace(20,(unsigned)r);
 }
 extern void tgr_native_message(const TIONativeMessage *);
+#if TIO_EMU_ONLY
+extern void tb_cfg_message(const TIONativeMessage *);   /* EMU-ONLY board stage 4a: TBS: (global-remote-v1/remote_native.c) */
+#endif
 void m8_hook_message(void *handler,const TIONativeMessage *message){
   tc_native_message(message);
+#if TIO_EMU_ONLY
+  tb_cfg_message(message);   /* stage 4a (BUILD-STAGE4.md A7): returns at once on anything that is not its tag */
+#endif
   tgr_native_message(message); /* borrowed bytes; the queue consumer frees them after this hook returns */
   if(tap_service_ours(message)){tap_service_message(message);return;}
   if(tf_message_is_ours(message)){tf_message_dispatch(message);return;}

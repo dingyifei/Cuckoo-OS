@@ -103,9 +103,7 @@ static uint32_t row(TBCur *c,int y,unsigned kind,const TBData *d,const char *eve
   return h;
 }
 /* d is never NULL (board.c passes an empty copy when the heap was out). */
-uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled){
-  const uint8_t *strip;
-  size_t n;
+uint32_t tb_main_lines(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x,bool *untitled){
   uint16_t items;
   const TBEventTime *times=d->times;
   uint32_t count=d->schedN<TB_SCHED_MAX?d->schedN:TB_SCHED_MAX;
@@ -113,8 +111,7 @@ uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled){
   int next=-1;
   bool tomorrow=false;
   char hhmm[6]="";
-  strip=tb_strip_default(&n);
-  items=tb_strip_items(strip);
+  items=strip?tb_strip_items(strip):(uint16_t)(TB_ITEM_DATE|TB_ITEM_BATTERY|TB_ITEM_EVENT|TB_ITEM_TODO);
   if(items&TB_ITEM_EVENT)next=tb_next_event(times,count,x->now);
   bool no_title=next>=0&&!tb_event_titled(d,(uint32_t)next);
   if(untitled)*untitled=no_title;
@@ -122,8 +119,9 @@ uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled){
   tb_main_rows((items&TB_ITEM_TODO)&&d->todoN>0,next>=0,kind);
   /* Stage 3b (B5): an XL clock or an analogue face leaves one row. Row B is drawn empty and row A holds what row B would
    * have held (the next event when there is one, else the top to-do). The six objects stay, so the update walk is the same.
-   * The record is the checked one, as tb_clock_main draws from (a record that fails its check: pixel L, two rows). */
-  if(tb_clock_main_one_row(tb_strip_check(strip,n)?strip:NULL)){kind[0]=kind[1];kind[1]=TB_LINE_NONE;}
+   * The record is the checked one, as tb_clock_main draws from (stage 4a: the caller's record, checked by strip_get or the
+   * store; NULL: pixel L, two rows). */
+  if(tb_clock_main_one_row(strip)){kind[0]=kind[1];kind[1]=TB_LINE_NONE;}
   if(no_title){
     for(unsigned r=0;r<2u;r++)if(kind[r]==TB_LINE_EVENT)kind[r]=TB_LINE_NONE;
     next=-1;
@@ -171,6 +169,6 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
     }
   }
   t->dyn=(uint8_t)c->k;
-  t->lines=tb_main_lines(c,d,x,NULL);
+  t->lines=tb_main_lines(c,strip,d,x,NULL);
   t->clock=tb_clock_main(t,c,strip,x);   /* stage 3b: the record's style and size (tb_clock.c) */
 }

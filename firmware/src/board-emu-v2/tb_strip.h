@@ -85,7 +85,10 @@ enum { TB_APP_NONE, TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROM
        TB_APPS };
 enum { TB_ACT_DIMMER = TB_APPS, TB_ACT_BRIGHTER, TB_TARGETS };
 /* Beyond kinds (stage 3a, A4). */
-enum { TB_BEYOND_NONE, TB_BEYOND_LIST, TB_BEYOND_APP, TB_BEYOND_DOWN, TB_BEYOND_UP, TB_BEYOND_KINDS };
+/* Stage 4a (BUILD-STAGE4.md A3): kind 5, the brightness dial (arg 0), is accepted on the strip's two ends and refused for
+ * the second layer (tb_check.h rule 12). The dial itself is 4b's: in 4a it is no action, so tb_stop_type gives it no stop
+ * and the pager no arrow head. */
+enum { TB_BEYOND_NONE, TB_BEYOND_LIST, TB_BEYOND_APP, TB_BEYOND_DOWN, TB_BEYOND_UP, TB_BEYOND_DIAL, TB_BEYOND_KINDS };
 enum { TB_ACTION_DOWN = 1, TB_ACTION_UP = 2 };
 
 /* The compiled-in strip (stage 2, section 5; stage 3a, A4), a test strip of six pages: Left 2 = 2x2 four wide tiles

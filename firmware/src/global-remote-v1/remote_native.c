@@ -16,6 +16,12 @@ extern void fm_language_changed(void),fm_sync(void *);
 #include "../navigation-runtime-v1/menu9.h"
 #include <stddef.h>
 #include <string.h>
+#if TIO_EMU_ONLY
+/* EMU-ONLY board stage 4a (BUILD-STAGE4.md A4, A5, A7): the stored record's block, its two exports, its file I/O and the
+ * board message family. Everything of it in this file sits inside #if TIO_EMU_ONLY, as nav_service.c wraps its board calls:
+ * a release tree built from this file gains no store and no message family. */
+#include "../board-emu-v2/tb_cfg.h"
+#endif
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_next(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern uint32_t stream_tick(void),tap_random(void);
 extern void *nav_monitors(void),*nav_input(void *),*nav_link(void *);
@@ -33,8 +39,16 @@ extern unsigned tgr_indev_type(void *);
 extern bool tgr_intercept(void *);
 extern unsigned tgr_group_send(void *,uint32_t);
 extern void tgr_raw_wheel(const void *),tgr_sim_wheel(int);
-typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying;TKState knob;unsigned synthetic_depth;} Control;
+typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying;TKState knob;unsigned synthetic_depth;
+#if TIO_EMU_ONLY
+ TBCfgBlock *board;   /* stage 4a: the stored record's block (heap, made once, never freed); NULL until the board or its family needs it */
+#endif
+} Control;
 static void tick(void *);
+#if TIO_EMU_ONLY
+extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
+static void board_tick(Control *c);
+#endif
 /* The top page's package name when the remote may act at all (no OTA running, bonded, phone connected, not folded),
  * else NULL. Both gates below start here, so neither admits anything while one of these conditions fails. */
 static const char *gate_top(void){
@@ -57,10 +71,21 @@ static bool allowed(void){const char *top=gate_top();return top&&listed(top);}
  * only). The name is the one stock's launcher app table gives its Navigation entry; tests/remote_app_name_test.py reads
  * that entry from the stock image and compares it with the one string literal in this function. */
 static bool input_allowed(void){const char *top=gate_top();return top&&(listed(top)||!strcmp(top,"com.rayneo.liteos.navigation"));}
+#if TIO_EMU_ONLY
+static Control *control_by(bool board){
+#else
 static Control *control(void){
+#endif
  void *t=NULL;for(unsigned j=0;j<512;j++){t=stream_timer_next(t);if(!t)break;if(*(void(**)(void*))((uint8_t*)t+TIO_STOCK_TIMER_CB)==tick){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_USER);return c&&c->magic==0x54475231&&c->timer==t?c:NULL;}if(j==511)return NULL;}
- Control *c=stream_memalign(8,sizeof *c);if(!c)return NULL;memset(c,0,sizeof *c);c->magic=0x54475231;c->timer=stream_timer_create(tick,1000,c);if(!c->timer){stream_free(c);return NULL;}c->menu.stored=(TMLStored){.rows=3,.bank=1,.readable=true};tt_default(&c->tiles.stored.config);c->tiles.stored.bank=1;c->tiles.stored.readable=true;tt_compact(&c->tiles.stored.config,&c->active);return c;
+ Control *c=stream_memalign(8,sizeof *c);if(!c)return NULL;memset(c,0,sizeof *c);c->magic=0x54475231;c->timer=stream_timer_create(tick,1000,c);if(!c->timer){stream_free(c);return NULL;}c->menu.stored=(TMLStored){.rows=3,.bank=1,.readable=true};tt_default(&c->tiles.stored.config);c->tiles.stored.bank=1;c->tiles.stored.readable=true;tt_compact(&c->tiles.stored.config,&c->active);
+#if TIO_EMU_ONLY
+ native_log(1,0,0,0,"[TurboBoard] control made by=%s",board?"board":"other");   /* stage 4a, A5: who made the controller */
+#endif
+ return c;
 }
+#if TIO_EMU_ONLY
+static Control *control(void){return control_by(false);}
+#endif
 /* Read-only scan used by label renderers: never create a controller here. */
 static Control *find(void){
  void *t=NULL;for(unsigned j=0;j<512;j++){t=stream_timer_next(t);if(!t)return NULL;
@@ -124,7 +149,11 @@ void tgr_runtime_snapshot(TDSample *s){
  tk_poll(&c->knob,stream_tick(),allowed()&&c->menu_app&&fm_menu_plain(c->menu_app));
  if(c->knob.window){s->extension_valid|=TD_EXT_CALIBRATION;s->calibration_state=c->knob.state;s->calibration_window=c->knob.window;s->calibration_elapsed=c->knob.elapsed;s->calibration_samples=c->knob.samples;s->calibration_net=c->knob.net;s->calibration_absolute=c->knob.absolute;s->calibration_sequence=c->knob.sequence;}
 }
-static void tick(void *t){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_USER);if(c){bool ok=allowed();tk_poll(&c->knob,stream_tick(),ok&&c->menu_app&&fm_menu_plain(c->menu_app));if(!input_allowed()||(uint32_t)(stream_tick()-c->gate.seen)>15000)memset(&c->gate,0,sizeof c->gate);if(!ok||(uint32_t)(stream_tick()-c->menu.issued)>120000)c->menu.token=0;if(!ok||(uint32_t)(stream_tick()-c->tiles.issued)>120000)c->tiles.token=0;}}
+static void tick(void *t){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_USER);
+#if TIO_EMU_ONLY
+ if(c)board_tick(c);   /* stage 4a: the token's expiry, and the 10 s load retry while the store is not ready */
+#endif
+ if(c){bool ok=allowed();tk_poll(&c->knob,stream_tick(),ok&&c->menu_app&&fm_menu_plain(c->menu_app));if(!input_allowed()||(uint32_t)(stream_tick()-c->gate.seen)>15000)memset(&c->gate,0,sizeof c->gate);if(!ok||(uint32_t)(stream_tick()-c->menu.issued)>120000)c->menu.token=0;if(!ok||(uint32_t)(stream_tick()-c->tiles.issued)>120000)c->tiles.token=0;}}
 static void *device(unsigned type){void *p=NULL;for(unsigned j=0;j<16;j++){p=tgr_indev_next(p);if(!p)return NULL;if(tgr_indev_type(p)==type)return p;}return NULL;}
 /* Raw counts for one remote step. In the launcher the menu hook (m8_hook_wheel) steps one item per D raw counts itself, and so do the TIO pages
  * (wheel_input.h, music_input.h), D being the live detent (tio_knob_detent), so the launcher gets D: exactly one item or one page step, whatever D
@@ -198,3 +227,108 @@ void tgr_native_message(const TIONativeMessage *m){
  if(r==TGR_OK&&q.op>=TGR_PREVIOUS&&q.op<=TGR_BACK)r=inject(q.op);
  uint8_t out[74];tgr_reply(raw,&c->gate,&q,r,stream_tick());tgr_carrier(out,raw,true);(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);
 }
+#if TIO_EMU_ONLY
+/* ---- EMU-ONLY board stage 4a (BUILD-STAGE4.md A4, A5, A7): the stored record ----
+ * The block (tb_cfg.h TBCfgBlock, about 2,870 bytes) hangs off the controller: allocated once, by the first caller that
+ * needs it (the board's show through tio_board_record_prepare, or a board message), never freed. The two exports serve the
+ * board; tb_cfg_message is called from menu10.c's m8_hook_message after tc_native_message and before tgr_native_message. */
+extern int td_gettid(void);
+extern volatile uint8_t stock_pref_force_sync;   /* link.ld (board5a, emuOverlay): RAM byte, nonzero while an OTA runs */
+static const char *const tb_board_paths[]={"/mnt/nand_data/turbo_board_v1_0.cfg","/mnt/nand_data/turbo_board_v1_1.cfg"};
+static void *board_alloc(void *ctx,size_t n){(void)ctx;return stream_memalign(8,n);}
+static void board_release(void *ctx,void *p){(void)ctx;stream_free(p);}
+/* As tml_file_read, for up to TB_FILE_READ bytes: the bytes read, TB_IO_ABSENT for "no such file", TB_IO_ERROR otherwise. */
+static int board_file_read(void *ctx,unsigned bank,uint8_t *p,size_t cap){
+ (void)ctx;if(bank>1||cap!=TB_FILE_READ)return TB_IO_ERROR;void *f=tap_fs_fopen(tb_board_paths[bank],"rb");if(!f)return *tap_fs_errno()==2?TB_IO_ABSENT:TB_IO_ERROR;
+ size_t used=0;bool ok=true;while(used<cap){size_t n=tap_fs_fread(p+used,1,cap-used,f);if(n>cap-used||tap_fs_ferror(f)){ok=false;break;}used+=n;if(tap_fs_feof(f))break;if(!n){ok=false;break;}}
+ if(tap_fs_fclose(f))ok=false;return ok?(int)used:TB_IO_ERROR;
+}
+/* As tml_file_write: the exact length, flush, fsync, close. */
+static bool board_file_write(void *ctx,unsigned bank,const uint8_t *p,size_t n){
+ (void)ctx;if(bank>1||!n||n>TB_FILE_MAX)return false;void *f=tap_fs_fopen(tb_board_paths[bank],"wb");if(!f)return false;
+ size_t used=0;bool ok=true;while(used<n){size_t k=tap_fs_fwrite(p+used,1,n-used,f);if(!k||k>n-used||tap_fs_ferror(f)){ok=false;break;}used+=k;}
+ if(ok&&tap_fs_fflush(f))ok=false;if(ok){int fd=tap_fs_fileno(f);if(fd<0||tap_fs_fsync(fd))ok=false;}if(tap_fs_fclose(f))ok=false;return ok;
+}
+/* A save whose read-back failed: the bank's magic overwritten with zeros, flushed and fsynced, so a load finds it bad. No
+ * file at all is as good (nothing on disk to mistake). */
+static bool board_file_kill(void *ctx,unsigned bank){
+ (void)ctx;if(bank>1)return false;void *f=tap_fs_fopen(tb_board_paths[bank],"r+b");if(!f)return *tap_fs_errno()==2;
+ static const uint8_t zero[4]={0,0,0,0};bool ok=tap_fs_fwrite(zero,1,4,f)==4&&!tap_fs_ferror(f);
+ if(ok&&tap_fs_fflush(f))ok=false;if(ok){int fd=tap_fs_fileno(f);if(fd<0||tap_fs_fsync(fd))ok=false;}if(tap_fs_fclose(f))ok=false;return ok;
+}
+static const TBCfgIO board_io={NULL,board_file_read,board_file_write,board_file_kill,board_alloc,board_release};
+/* The trace of every change of the active record (A6's record line, written here, where the block's file_gen is known). */
+static void board_changed(const TBCfgBlock *b,const char *by){
+ size_t n=tb_cfg_active_len(b);uint32_t rgen=n?tb_cfg_rd32(b->slot[b->active]+TB_FILE_HEAD+TB_REC_GENERATION):0u;
+ native_log(1,0,0,0,"[TurboBoard] record serial=%u len=%u fgen=%u rgen=%u active=%u newest=%u ready=%u by=%s",(unsigned)b->serial,(unsigned)n,(unsigned)b->file_gen,(unsigned)rgen,(unsigned)b->active,(unsigned)b->newest,(unsigned)b->ready,by);
+}
+static void board_load(TBCfgBlock *b,const char *by){
+ uint8_t st[2];bool changed=tb_cfg_load(b,&board_io,st);
+ native_log(1,0,0,0,"[TurboBoard] store load by=%s bank0=%u bank1=%u ready=%u",by,(unsigned)st[0],(unsigned)st[1],(unsigned)b->ready);
+ if(changed)board_changed(b,by);
+}
+/* The block of a controller, made (and loaded once) when there is none. */
+static TBCfgBlock *board_block(Control *c,const char *by){
+ if(!c)return NULL;
+ if(!c->board){TBCfgBlock *b=stream_memalign(8,sizeof *b);if(!b){native_log(1,0,0,0,"[TurboBoard] store block none=heap");return NULL;}tb_cfg_init(b);c->board=b;}
+ if(!c->board->loaded)board_load(c->board,by);
+ return c->board;
+}
+/* Getter: never allocates, never loads (find(), not control()). */
+const uint8_t *tio_board_record(size_t *len,uint32_t *serial){
+ Control *c=find();size_t dn;const uint8_t *def=tb_strip_default(&dn);
+ return tb_cfg_record(c?c->board:NULL,len,serial,def,dn);
+}
+/* The board's show and tb_cfg_message only: may create the controller, allocate the block, run the first load. */
+void tio_board_record_prepare(void){(void)board_block(control_by(true),"prepare");}
+static void board_tick(Control *c){
+ TBCfgBlock *b=c->board;if(!b)return;
+ tb_cfg_expire(b,stream_tick());
+ if(b->loaded&&!b->ready&&++b->retry>=TB_CFG_RETRY_TICKS)board_load(b,"retry");
+}
+/* Sends a reply built in raw (cap rawcap) and wire (cap wirecap). */
+static void board_emit(const TBCfgPacket *a,uint8_t *raw,size_t rawcap,uint8_t *wire,size_t wirecap){
+ size_t n=tb_cfg_packet(raw,rawcap,a,true);if(n)n=tb_cfg_wrap(wire,wirecap,raw,n,true);
+ if(n)(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,wire,(unsigned)n,NULL);
+}
+static void board_trace(const TBCfgPacket *q,const TBCfgPacket *a){
+ native_log(1,0,0,0,"[TurboBoard] cfg op=%u sid=%08x seq=%u r=%u a=%u b=%u len=%u tid=%d",(unsigned)q->op,(unsigned)a->sid,(unsigned)q->seq,(unsigned)a->result,(unsigned)a->a,(unsigned)a->b,(unsigned)q->length,td_gettid());
+ /* A GET reply's bytes, 32 to a line (A11.9: "GET returns the stored bytes in the trace"); 65 bytes on the stack. */
+ static const char hex[]="0123456789abcdef";
+ for(size_t at=0;at<a->length;at+=32){char line[65];size_t k=a->length-at<32?a->length-at:32;
+  for(size_t i=0;i<k;i++){line[2*i]=hex[a->data[at+i]>>4];line[2*i+1]=hex[a->data[at+i]&15];}line[2*k]=0;
+  native_log(1,0,0,0,"[TurboBoard] cfg get off=%u data=%s",(unsigned)(q->a+at),line);}
+}
+/* A reply that carries no data (BLOCKED or STORAGE before there is a block): 32 + 74 bytes on the stack. */
+static void board_emit_small(const TBCfgPacket *q,unsigned result){
+ TBCfgPacket a={.op=q->op,.result=(uint8_t)result,.sid=q->sid,.seq=q->seq};uint8_t raw[TB_CFG_HEAD],wire[TB_CFG_WIRE_MIN];
+ board_trace(q,&a);board_emit(&a,raw,sizeof raw,wire,sizeof wire);
+}
+void tb_cfg_message(const TIONativeMessage *m){
+ if(!m||m->id!=TIO_STOCK_MESSAGE_RNLINK||!m->data||m->bytes<TB_CFG_WIRE_MIN||m->bytes>TB_CFG_WIRE_MAX)return;
+ uint8_t raw[TB_CFG_RAW_MAX];size_t n=tb_cfg_unwrap(m->data,m->bytes,raw,sizeof raw,false);if(!n)return;   /* not our tag */
+ lock_boot_early();   /* as tgr_native_message: the PIN lock is running before the gate is asked */
+ TBCfgPacket q;if(!tb_cfg_decode(raw,n,&q,false)){native_log(1,0,0,0,"[TurboBoard] cfg refused=codec bytes=%u",(unsigned)n);return;}
+#if TB_CFG_GATE
+ if(!tgr_runtime_allowed()){
+  Control *c=find();TBCfgBlock *b=c?c->board:NULL;
+  if(!b){board_emit_small(&q,TB_R_BLOCKED);return;}
+  TBCfgPacket a={.op=q.op,.result=TB_R_BLOCKED,.sid=q.sid,.seq=q.seq};board_trace(&q,&a);
+  board_emit(&a,b->reply,TB_CFG_RAW_MAX,b->reply+TB_CFG_RAW_MAX,TB_CFG_WIRE_MAX);return;
+ }
+#endif
+ TBCfgBlock *b=board_block(control(),"message");
+ if(!b){board_emit_small(&q,TB_R_STORAGE);return;}
+ uint32_t serial=b->serial;
+ TBCfgEnv env={stream_tick(),0,true,stock_pref_force_sync!=0};
+#if TB_CFG_TEST_TOKEN
+ if(q.op==TB_OP_QUERY)env.token=tb_cfg_test_token(q.c);
+#else
+ if(q.op==TB_OP_QUERY){env.token=tap_random();if(!env.token)env.token=1;}
+#endif
+ TBCfgPacket a;tb_cfg_handle(b,&q,&env,&board_io,&a);
+ board_trace(&q,&a);
+ if(b->serial!=serial)board_changed(b,"message");
+ board_emit(&a,b->reply,TB_CFG_RAW_MAX,b->reply+TB_CFG_RAW_MAX,TB_CFG_WIRE_MAX);
+}
+#endif

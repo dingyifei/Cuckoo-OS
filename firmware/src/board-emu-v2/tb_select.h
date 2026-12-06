@@ -38,11 +38,8 @@ static inline unsigned tb_page_mode(uint8_t flags, const TBPage *pg)
     if (pg->grid == TB_GRID_2X2) return TB_SEL_ITEM;
   }
   m = flags & TB_FLAG_MODE_MASK;
-#if TB_MODE_ONE_ENCODING
-  return m ? m : TB_SEL_COLUMN;                    /* R1: 1 column, 2 row, 3 item, as a page's bits; 0 the default */
-#else
-  return m == 1u ? TB_SEL_ROW : m == 2u ? TB_SEL_ITEM : TB_SEL_COLUMN;   /* stage 2's header reading */
-#endif
+  return m ? m : TB_SEL_COLUMN;                    /* R1: 1 column, 2 row, 3 item, as a page's bits; 0 the default. Stage 4a:
+                                                      the only encoding (TB_MODE_ONE_ENCODING 0 is an #error) */
 }
 
 /* The target a selectable block opens (TB_APP_NONE: not selectable). The to-do list block opens To-do; a quick-action block

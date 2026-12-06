@@ -54,7 +54,7 @@
 #define BOARD_PTR(x) ((const uint8_t *)(uintptr_t)(x))
 #endif
 /* The build identity in the image itself: the module carries this text, so the AP says what it is. */
-__attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stages 2, 3a and 3b: EMULATOR ONLY - NOT FOR DEVICE";
+__attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL " board system stages 2, 3a, 3b and 4a: EMULATOR ONLY - NOT FOR DEVICE";
 
 extern void *port_stock_new(size_t);
 extern void stock_board_ctor(void *,uint32_t,uint32_t,uint32_t,uint32_t);   /* link.ld: the stock BoardView constructor */
@@ -89,6 +89,7 @@ extern bool i18n_is_chinese(const char *);                                  /* l
 extern void *dashboard_manager(void);                                       /* link.ld: DashboardManager singleton getter */
 extern int dashboard_snapshot(void *,void *);                               /* link.ld: getSnapshot(manager, buffer) */
 extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
+extern int td_gettid(void);                                                 /* link.ld: the calling thread's id (stage 4a, A11.3) */
 /* stage 2 */
 extern void *tio_launcher_global;                                           /* link.ld: the stock launcher object */
 extern void nav_set_state(void *,unsigned);                                 /* link.ld: the stock view manager setState */
@@ -413,10 +414,25 @@ static const TBData tb_empty;
 static const TBData *data_or_empty(const TBData *d){return d?d:&tb_empty;}
 
 /* ---- the view ---- */
+/* Stage 4a (A3, A5, A6): the record comes from the getter (remote_native.c tio_board_record). A stored record was checked by
+ * the store before it became active and is not checked again. The built-in record is checked here with TB_CHECK_BUILTIN;
+ * if that ever fails the board draws nothing (fill traces it), as stage 3 did. The getter's default is its own translation
+ * unit's copy of tb_strip_default's array, so the built-in case is told apart by the pointer or, failing that, the bytes. */
+static bool is_builtin(const uint8_t *p,size_t n){
+  size_t dn;
+  const uint8_t *d=tb_strip_default(&dn);
+  if(p==d)return true;
+  if(n!=dn)return false;
+  for(size_t i=0;i<n;i++)if(p[i]!=d[i])return false;
+  return true;
+}
 static const uint8_t *strip_get(void){
-  size_t n;
-  const uint8_t *p=tb_strip_default(&n);
-  return tb_strip_check(p,n)?p:NULL;
+  size_t n=0;
+  uint32_t serial;
+  const uint8_t *p=tio_board_record(&n,&serial);
+  if(!p)return NULL;
+  if(is_builtin(p,n))return tb_record_check(p,n,TB_CHECK_BUILTIN,NULL)==TB_CHK_OK?p:NULL;
+  return p;
 }
 static int page_lo(const uint8_t *s){int n=s?-(int)s[TB_REC_NLEFT]:0;return n<TB_PAGE_MIN?TB_PAGE_MIN:n;}
 static int page_hi(const uint8_t *s){int n=s?(int)s[TB_REC_NRIGHT]:0;return n>TB_PAGE_MAX?TB_PAGE_MAX:n;}
@@ -553,6 +569,32 @@ static void rebuild_kept(void *bv,TBTail *t){
   t->data=NULL;
   rebuild_with(bv,t,d);
 }
+/* Stage 4a (A6): the sync, first in every reader that holds the record (the apply hook, the tick, the probe, the key path,
+ * the show). It compares the getter's serial with the tail's; on a change the board lands on Main, layer 0, nothing
+ * selected: the selection, the edge stop, a deferred edge fire and "Did not open" are dropped; a launch being watched (its
+ * time and the probe), `opened` and `from_board` are kept. Then it rebuilds at once (data read again), also behind a stock
+ * app or a TurboIO page; the show passes build false because it builds itself right after. The tick and the probe keep
+ * their timers across the rebuild. True when the record changed. */
+static bool record_sync(void *bv,TBTail *t,const char *by,bool rebuild){
+  size_t n=0;
+  uint32_t serial=0;
+  const uint8_t *p=tio_board_record(&n,&serial);
+  if(serial==t->serial)return false;
+  t->serial=serial;
+  t->page=0;
+  t->layer=t->hold=t->list=t->stop=0;
+  sel_clear(t);
+  t->edge_ms=t->edge_key_ms=0;
+  t->msg_ms=0;
+  if(t->fire){TLOG("[TurboBoard] fire dropped=record app=%u",t->fire);t->fire=0;}
+  TLOG("[TurboBoard] record sync serial=%u len=%u rgen=%u by=%s launch=%u opened=%u from_board=%u tid=%d",(unsigned)serial,
+       (unsigned)n,p&&n>=TB_REC_MIN?(unsigned)(p[TB_REC_GENERATION]|p[TB_REC_GENERATION+1]<<8|p[TB_REC_GENERATION+2]<<16|
+       (uint32_t)p[TB_REC_GENERATION+3]<<24):0u,by,t->launch_ms?1u:0u,(unsigned)t->opened,(unsigned)t->from_board,td_gettid());
+  if(!rebuild||!alive(bv))return true;
+  if(t->root)rebuild_with(bv,t,data_load());   /* root_deleted frees the old copy; the timers are kept */
+  else build(bv,data_load(),NULL,NULL);
+  return true;
+}
 /* Data update in place (section 7): Main changes its two lines; a side page with data blocks changes its texts when every
  * count is the same and is rebuilt when a count changed; a page of tiles only changes nothing. d is a new heap copy. Stage 2:
  * a page that holds both data blocks and tiles is rebuilt rather than walked (the selection levels and marks it draws are
@@ -600,8 +642,8 @@ static void update_data(void *bv,TBTail *t,TBData *d){
   t->sig=board_data_sig(d);
   context(t,&x);
   if(t->page==0){
-    uint32_t s=tb_main_lines(NULL,d,&x,NULL);
-    if(s!=t->lines){TBCur c={t->root,t->dyn,true,true};t->lines=tb_main_lines(&c,d,&x,NULL);if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(164,1);}}
+    uint32_t s=tb_main_lines(NULL,strip,d,&x,NULL);
+    if(s!=t->lines){TBCur c={t->root,t->dyn,true,true};t->lines=tb_main_lines(&c,strip,d,&x,NULL);if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(164,1);}}
   }else if(side){
     TBCur c={t->root,t->dyn,true,true};
     tb_side_page(t,&c,&pg,d,&x,true);
@@ -618,6 +660,7 @@ static void tick(void *timer){
   cover(bv);
 #endif
   if(!t->root)return;
+  if(record_sync(bv,t,"tick",true))return;   /* stage 4a: the next run does the minute and battery work on the new root */
 #if TB_WAKE_TO_MAIN
   /* Wake lands on Main: a tick that sees the screen off puts the board on Main; a change from off to on rebuilds it. The
    * selection is cleared either way (section 5: screen off -> Main, PAGE). */
@@ -662,15 +705,17 @@ static void tick(void *timer){
   if(minute!=t->minute){
     bool new_day=minute/TB_MINUTES_PER_DAY!=t->minute/TB_MINUTES_PER_DAY;
     t->minute=minute;
+    TLOG("[TurboBoard] tid where=tick tid=%d minute=%u",td_gettid(),(unsigned)minute);   /* stage 4a, A11.3: once a minute */
     tb_clock_set(t,now);
     if(t->page==0&&!t->edge){
+      const uint8_t *strip=strip_get();
       TBCtx x;
       const TBData *d=data_or_empty(t->data);
       context(t,&x);
       if(new_day)tb_main_date(t,&x);
       /* The next event and the tomorrow rule depend on now: recheck them from the copy (never the snapshot). */
       bool untitled=false;
-      uint32_t s=tb_main_lines(NULL,d,&x,&untitled);
+      uint32_t s=tb_main_lines(NULL,strip,d,&x,&untitled);
       if(untitled&&t->data){
         /* The next event's title was not copied (12+ events, the eight titled ones ended): build the page again, which
          * reads the snapshot and copies the titles for the events not ended now, so the pick has its title. It cannot
@@ -686,7 +731,7 @@ static void tick(void *timer){
       if(s!=t->lines){
         if(t->dyn==TB_DYN_PARTIAL){rebuild_kept(bv,t);return;}   /* never walk a partial page by index */
         TBCur c={t->root,t->dyn,true,true};
-        t->lines=tb_main_lines(&c,d,&x,NULL);
+        t->lines=tb_main_lines(&c,strip,d,&x,NULL);
         if(!c.ok)t->dyn=TB_DYN_PARTIAL;
       }
     }
@@ -747,6 +792,7 @@ static void probe_tick(void *timer){
   void *bv=ptr(timer,TIO_STOCK_TIMER_USER);
   TBTail *t=tb_tail(bv);
   if(!t||t->probe!=timer){stream_timer_delete(timer);return;}
+  if(record_sync(bv,t,"probe",true))return;   /* stage 4a: this run ends; the timer stays while a launch is watched */
   uint32_t now=stream_tick();
   bool redraw=false;
   /* Fix round 1 (REVIEW-1 S3): a wheel step that fires an edge stop is opened here, on the probe's next run, never inside
@@ -769,7 +815,11 @@ static void probe_tick(void *timer){
     if(r!=TB_PROBE_WAIT){
       TLOG("[TurboBoard] probe result=%u ms=%u",r,(unsigned)(now-t->launch_ms));
       t->launch_ms=0;
-      if(r==TB_PROBE_REFUSED){t->msg_ms=stamp();redraw=true;}   /* the selection stays: a second click tries again */
+      /* The selection stays: a second click tries again. Stage 4a (A6): on Main (a new record landed the board there while
+       * the launch was watched; every page step cancels a watch) the failure is traced and no message is shown. Main draws
+       * no message in stage 3 either. */
+      if(r==TB_PROBE_REFUSED&&t->page==0&&!t->edge)TLOG("[TurboBoard] probe refused msg=none page=main");
+      else if(r==TB_PROBE_REFUSED){t->msg_ms=stamp();redraw=true;}
       /* Opened (emulator finding, acceptance item 7): stock returns from an app by restoring the board state, which it skips
        * as a same-state re-enter, so no board show runs and the show's clear never happens. The board goes back to the page
        * level here, while the app is in front: selection and message cleared, the page rebuilt from the root's copy (no
@@ -1000,6 +1050,9 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
 /* board_key, then the open it asked for. */
 static bool board_key_open(void *bv,TBTail *t,void *vm,unsigned key){
   unsigned app;
+  TLOG("[TurboBoard] tid where=key key=%u tid=%d",key,td_gettid());
+  /* Stage 4a (A6): a key that finds a new record is consumed and does nothing else (a click on Main included). */
+  if(record_sync(bv,t,"key",true)){TLOG("[TurboBoard] key consumed=record key=%u",key);return true;}
   bool used=board_key(bv,t,key,&app);
   if(app!=TB_APP_NONE)launch(bv,t,vm,app);
   return used;
@@ -1045,6 +1098,13 @@ void m8_hook_board_show(void *bv){
   TBTail *t=tb_tail(bv);
   void *parent=stock_root(bv);
   if(!t)return;
+  /* Stage 4a (A5, A6): prepare (the only board path that may create the controller and load the files), then the sync; the
+   * show goes on and builds below, which is the sync's rebuild. */
+#if TB_CFG_EARLY_CONTROL
+  tio_board_record_prepare();
+#endif
+  (void)record_sync(bv,t,"show",false);
+  TLOG("[TurboBoard] tid where=show tid=%d serial=%u",td_gettid(),(unsigned)t->serial);
   /* from_board is cleared in every case, a dead stock root too. A refusal waiting for this show (review fix 3) is drawn
    * if the show comes within the message's 2 s of it. */
   uint8_t from=t->from_board;
@@ -1087,6 +1147,8 @@ void *m8_hook_board_apply(void *out,void *vm,uint32_t dirty,uint32_t layout,uint
   void *bv=ptr(vm,TB_STOCK_MANAGER_BOARD);
   TBTail *t=tb_tail(bv);
   if(t&&alive(bv)&&t->parent==stock_root(bv)){
+    TLOG("[TurboBoard] tid where=apply tid=%d",td_gettid());
+    (void)record_sync(bv,t,"apply",true);   /* stage 4a: first, before data_load; the hook goes on against the new root */
     TBData *d=data_load();
     if(!t->root)build(bv,d,NULL,NULL);
     else if(!d)cover(bv);

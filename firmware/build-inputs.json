@@ -374,7 +374,7 @@
       "offset": "0x512e88",
       "address": "0x106a2e88",
       "before": "4ff430704ef006ff",
-      "role": "800-byte board allocation",
+      "role": "808-byte board allocation",
       "kind": "bl",
       "target": "port_allocate_board",
       "pad": 2,
@@ -462,7 +462,7 @@
     "note": "EMU-ONLY board (src/board-emu-v2, stages 1, 2 and 3a; BOARD2 was src/board-emu-v1): stock 1.0.6.11 sites and symbols that the rebase table does not carry (no 1.0.5.12 column). tools/rebase_apply.py counts them only in an emuOnly tree on this base and refuses --write; build.py checks each symbol's stock bytes (a data symbol, kind data: each of its literal pool words holds its address) and that each edit row equals its entry in edits. Byte evidence: the private board notes (SITES.md, BUILD.md), not in the repo.",
     "edits": [
       {
-        "role": "800-byte board allocation",
+        "role": "808-byte board allocation",
         "offset": "0x512e88",
         "address": "0x106a2e88",
         "before": "4ff430704ef006ff",

@@ -25,10 +25,12 @@ void tb_pager(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge){
     int w,x=tb_pager_x(nl,nr,p,&w);
     (void)tb_box(c,x,y,w,TB_PAGER_DOT,p==page&&!edge?TIO_LENS_HIGH:TIO_LENS_TRACK,true);
   }
-  if(strip[TB_REC_BEYOND_L]!=TB_BEYOND_NONE)
+  /* Stage 4a: a head only where the side has an edge stop (tb_stop_type): the same as "kind not none" for kinds 1 to 4; the
+   * dial (kind 5) has no stop in 4a and so no head. */
+  if(tb_stop_type(strip[TB_REC_BEYOND_L],strip[TB_REC_BEYOND_L+1])!=TB_STOP_NONE)
     (void)tb_label_in(c,tb_chev_left_x(nl,nr),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_LEFT?TIO_LENS_HIGH:TIO_LENS_TRACK,
                       TB_MARK_CHEV_LEFT_U8,NULL);
-  if(strip[TB_REC_BEYOND_R]!=TB_BEYOND_NONE)
+  if(tb_stop_type(strip[TB_REC_BEYOND_R],strip[TB_REC_BEYOND_R+1])!=TB_STOP_NONE)
     (void)tb_label_in(c,tb_chev_right_x(nl,nr),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_RIGHT?TIO_LENS_HIGH:TIO_LENS_TRACK,
                       TB_MARK_CHEV_RIGHT_U8,NULL);
 }
