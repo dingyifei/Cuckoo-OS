@@ -179,8 +179,12 @@ static inline void tb_wx_text(char *out, size_t cap, int32_t t)
   else k = tb_put_uint(out, 0, cap, (uint32_t)t);
   if (k < 3) (void)tb_put(out, k, cap, "\xc2\xb0");
 }
-/* The snapshot has weather: a place, or an icon code that is not 0 (stock's error push clears both). */
-static inline bool tb_wx_have(const char *place, int32_t icon) { return (place && place[0]) || icon != 0; }
+/* The snapshot has weather. Stage 4 combined (4c L-Q2): first stock's own has_data for current_weather, the icon code not
+ * negative (DashboardRefreshCoordinator's has_data, type 100, reads the data's word +0x58, which is the weather's icon at
+ * +0x10; stock's weather reset sets place "", temperature 0 and icon -1, and no weather frame ever sent leaves it so: stage
+ * 4c's rule alone drew a cloud at 0 degrees then); and, as stage 4c built it, a place or an icon code that is not 0 (a clear
+ * push of place "" and icon 0 shows nothing). */
+static inline bool tb_wx_have(const char *place, int32_t icon) { return icon >= 0 && ((place && place[0]) || icon != 0); }
 /* At most 24 bytes of a place name, never cut inside a UTF-8 sequence; reads no byte past n (<= 24) of src. */
 #define TB_WX_PLACE 24u
 static inline void tb_wx_place(char *out, const char *src, size_t n)

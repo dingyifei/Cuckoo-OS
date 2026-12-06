@@ -241,6 +241,28 @@ static void stage4m(uint8_t *bv, uint8_t *vm, const char *dir)
     free(wd);
   }
 
+  /* 4c L-Q2 (board6(2)): with the weather item on and no weather frame ever sent, stock's weather is its reset (place "",
+   * temperature 0, icon -1) and stock's has_data is 0: no weather chip and no "0°" on Main, "--" in a weather block. A real
+   * frame then shows it; stock's reset again (an error push) hides it. */
+  {
+    c4_weather("", 0, -1, 0);
+    CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && !t->data->wx_have);
+    c4_use((uint16_t)(c4_m1 | TB_ITEM_WEATHER), 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0, 0x0c, NULL);
+    CHECK(!(t->live_set & TB_ML_CHIP_BIT(TB_CH_WEATHER)) && !text_obj("0\xc2\xb0") && !text_obj(tb_wx_icon(-1)));
+    c4_render(dir, "m4-weather-none-en");
+    c4_weather("Shanghai", 18, 101, 1);
+    CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && t->data->wx_have && (t->live_set & TB_ML_CHIP_BIT(TB_CH_WEATHER)) &&
+          text_obj("18\xc2\xb0"));
+    c4_weather("", 0, -1, 2);
+    CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && !t->data->wx_have && !(t->live_set & TB_ML_CHIP_BIT(TB_CH_WEATHER)) &&
+          !text_obj("18\xc2\xb0") && !text_obj("0\xc2\xb0"));
+    c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_M, TB_POS_CENTRE, TB_FMT_NO_DATE, 0x0c,
+           slot2(TB_SLOT_LEFT_OF, TB_BLK_WEATHER, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+    CHECK(text_obj("--") && !text_obj("0\xc2\xb0"));
+    snap_wx = 0; snap_wx_gen = 0;
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+  }
+
   /* Back to the built-in record, Left 1, as stage 4c left it. */
   host_live = (TSLive){.phone = true};
   now_value = local(2026, 12, 4, 13, 47) + 5;

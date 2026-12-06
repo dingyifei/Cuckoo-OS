@@ -436,6 +436,9 @@ static void c96(void)
     for (unsigned u = 1; u <= 2; u++) { tb_wx_text(s, sizeof s, tb_wx_temp(c, u)); CHECK(tb_text_px(s) <= 3 * TB_COL_PX); }
   /* No weather: no place and icon 0 (stock's error push clears both). */
   CHECK(!tb_wx_have("", 0) && !tb_wx_have(NULL, 0) && tb_wx_have("Shanghai", 0) && tb_wx_have("", 101));
+  /* Stage 4 combined (4c L-Q2): stock's has_data, the icon not negative; stock's reset (place "", icon -1) has no weather. */
+  CHECK(!tb_wx_have("", -1) && !tb_wx_have(NULL, -1) && !tb_wx_have("Shanghai", -1) && !tb_wx_have("Shanghai", INT32_MIN) &&
+        tb_wx_have("", 1) && tb_wx_have("Shanghai", 999));
   /* The place copy never reads past 24 bytes (ASan: the source is exactly 24 bytes) and never cuts inside a sequence. */
   char out[TB_WX_PLACE + 1];
   char *src = malloc(TB_WX_PLACE);

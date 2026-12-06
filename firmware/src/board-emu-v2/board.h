@@ -241,7 +241,8 @@ struct TBData {
   TBList *list;                            /* stage 4b: the schedule list's titles, or NULL */
   /* Stage 4c (C4, C6 (c)): the weather copy, made in the apply hook and at a build from stock's snapshot word 4 (never from
    * the tick): temperature (as stock stores it, Celsius), icon code, at most 24 bytes of the place, the snapshot's weather
-   * generation (+0xe4) and whether the snapshot has weather (a place, or an icon code that is not 0). wx_unit: stock's
+   * generation (+0xe4) and whether the snapshot has weather (tb_wx_have: stock's has_data, an icon code not negative, and a place or an
+   * icon code that is not 0). wx_unit: stock's
    * temperature unit (stock_units_temp; 2 = Fahrenheit) as read with that copy or at the last build of Main. Stage 4b's
    * weather block reads the same fields once 4c is merged. */
   int32_t wx_temp, wx_icon;
