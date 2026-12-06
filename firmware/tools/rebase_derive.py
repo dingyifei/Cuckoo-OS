@@ -873,7 +873,12 @@ REVIEWED_UNIVERSE_CHANGES = {
                       'fm_battery_charging': {'old': '0x1057ea45', 'new': '0x105a3bbd'},
                       'tio_lv_free': {'old': '0x104bb3a9', 'new': '0x104dd2a9'},
                       'stock_brightness_get': {'old': '0x106390f9', 'new': '0x10620e21'},
-                      'stock_recorder_state': {'old': '0x105d97a5', 'new': '0x105f1829'}},
+                      'stock_recorder_state': {'old': '0x105d97a5', 'new': '0x105f1829'},
+                      # TMG23 board: the preference force-sync byte (RAM; nonzero while an OTA forces synchronous
+                      # saves). In both images it is the second RAM pool word of the 'Preference force sync write mode'
+                      # setter (after the byte it sits next to) and the word the preference save path loads twice
+                      # ('Preference data saved (sync=%d)'); three paired literal votes
+                      'stock_pref_force_sync': {'old': '0x196c0ed0', 'new': '0x196da0d0'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal

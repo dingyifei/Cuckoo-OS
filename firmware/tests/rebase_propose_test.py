@@ -10,11 +10,13 @@ readiness TSV, the old-tree export and both stock ZIPs, under $TURBO_INPUTS):
   3. with REVIEWED_UNIVERSE_CHANGES['1.0.6.11']['addRawEdits'] and their REVIEWED_BEFORE_CHANGES entries removed: the
      output equals the committed table with the raw-edit rows, provenance.reviewed.universe.addRawEdits and their
      provenance.reviewed.beforeChanges entries taken out.
-In 2 and 3 every other row keeps its addresses, befores, verdict and checks; a proof field of another row may differ
-only where the committed one names a removed row as an anchor ("(edit <role>)"), since an accepted row is an anchor for
-its neighbours' align, entry and edge2 evidence. Everything else (the other proof fields, notStock, the other
-provenance) is equal. So with no call site or raw edit listed, the tool writes what it wrote before the extension, up
-to the anchors those rows give. Offline; writes only to a temporary folder."""
+In 2 and 3 every other row is equal, with one listed exception (ANCHOR_DIFFS): align and entry take the nearest
+accepted row on each side of x as their span anchors, so a removed row that was the nearest anchor of a neighbour
+changes that neighbour's evidence string (another anchor, another span). ANCHOR_DIFFS names each such (family, row,
+proof field) per run. The set of differing proof fields must be exactly that list, each listed field must name the
+removed row as an anchor in the committed table ("(edit <role>)"), and the row's addresses, befores, verdict and checks
+must stay equal. Everything else (notStock, the other provenance) is equal. Offline; writes only to a temporary
+folder."""
 import json
 import os
 import subprocess
@@ -61,6 +63,18 @@ def finish(run):
     return (out/(mode + '.json')).read_bytes()
 
 
+# (family, row, proof field) that may differ in each run, and why (see the module doc). TMG23: the vm_set_state call
+# site is the upper span anchor of resume_vm_event's align; the BoardView allocation, the nearest accepted row above
+# applyDashboardUpdate, is the upper span anchor of board_apply's and resume_board_apply's align and entry. In each case
+# the state stays as it was (agree, or none); only the anchor named and the span change. (No addresses here: tests/ is
+# scanned for stock addresses.)
+ANCHOR_DIFFS = {
+    'addCallSites': {('linkld', 'resume_vm_event', 'align')},
+    'addRawEdits': {('linkld', 'resume_board_apply', 'align'), ('edits', 'Entry trampoline board_apply', 'align'),
+                    ('edits', 'Entry trampoline board_apply', 'entry')},
+}
+
+
 def without(table, got, removed, universe_key, before_changes=()):
     """Problems of `got` (a table written without the extension) against the committed `table` less the `removed` edit
     roles (see the module doc); empty when it holds."""
@@ -73,6 +87,7 @@ def without(table, got, removed, universe_key, before_changes=()):
     for role in before_changes:
         del reviewed['beforeChanges'][role]
     anchors = ['(edit %s)' % role for role in removed]
+    seen = set()
     for key, name in (('linkld', 'symbol'), ('edits', 'role'), ('values', 'name'), ('stockAbiRanges', 'old')):
         want, have = {r[name]: r for r in expected[key]}, {r[name]: r for r in got[key]}
         if set(want) != set(have):
@@ -84,8 +99,14 @@ def without(table, got, removed, universe_key, before_changes=()):
                     out.append('%s %s: %s differs' % (key, n, field))
             for m in set(w.get('proof', {})) | set(h.get('proof', {})):
                 a, b = w.get('proof', {}).get(m), h.get('proof', {}).get(m)
-                if a != b and not any(x in json.dumps(a) for x in anchors):
-                    out.append('%s %s: proof %s differs and names no removed row as an anchor' % (key, n, m))
+                if a != b:
+                    seen.add((key, n, m))
+                    if not any(x in json.dumps(a) for x in anchors):
+                        out.append('%s %s: proof %s differs and names no removed row as an anchor' % (key, n, m))
+                    elif (a or {}).get('state') != (b or {}).get('state'):
+                        out.append('%s %s: proof %s changes state' % (key, n, m))
+    if seen != ANCHOR_DIFFS[universe_key]:
+        out.append('the differing proof fields %s are not the listed %s' % (sorted(seen), sorted(ANCHOR_DIFFS[universe_key])))
     for field in set(expected) | set(got):
         if field not in ('linkld', 'edits', 'values', 'stockAbiRanges') and expected.get(field) != got.get(field):
             out.append('%s differs' % field)
@@ -119,8 +140,8 @@ def main():
     assert not problems, 'without addRawEdits the table differs from the committed one in more than the raw-edit rows:\n  ' + '\n  '.join(problems)
     print('rebase propose PASS: the committed table reproduces byte for byte (%d edits, %d link.ld rows); without '
           'addCallSites the output is the same table less its %d call-site row(s) and their provenance entry, and without '
-          'addRawEdits less its %d raw-edit row(s) and their provenance entries, every other row the same up to the anchors '
-          'those rows give' % (len(table['edits']), len(table['linkld']), len(sites), len(raw)))
+          'addRawEdits less its %d raw-edit row(s) and their provenance entries, every other row the same but for the %d listed '
+          'anchor fields' % (len(table['edits']), len(table['linkld']), len(sites), len(raw), sum(len(v) for v in ANCHOR_DIFFS.values())))
     return 0
 
 

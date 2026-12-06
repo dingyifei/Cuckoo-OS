@@ -475,6 +475,10 @@
      "stock_recorder_state": {
       "old": "0x105d97a5",
       "new": "0x105f1829"
+     },
+     "stock_pref_force_sync": {
+      "old": "0x196c0ed0",
+      "new": "0x196da0d0"
      }
     },
     "addEdits": {
@@ -18058,6 +18062,31 @@
      "sites": 0,
      "tried": 0,
      "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "stock_pref_force_sync",
+   "old": "0x196c0ed0",
+   "new": "0x196da0d0",
+   "delta": 102912,
+   "verdict": "shift",
+   "checks": [
+    "lit"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "lit": {
+     "votes": "3 of 3 paired votes for 0x196da0d0",
+     "paired": 3,
+     "sites": 3,
+     "tried": 3,
+     "state": "agree",
+     "answer": "0x196da0d0"
     }
    }
   },

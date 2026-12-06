@@ -236,7 +236,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'stock_brightness_get': 0x1063_90f9, 'stock_recorder_state': 0x105d_97a5},
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
-              'tio_lv_font_builtin': 0x181a_683c},   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
+              'tio_lv_font_builtin': 0x181a_683c,   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
+              'stock_pref_force_sync': 0x196c_0ed0},   # TMG23 board: the preference force-sync byte
     # TMG13 entry trampolines: role -> (old address, old before[, 'pointer']); each adds resume_<name> = old + 5 to the
     # old universe. ('pointer', arg): reached only through a stored function pointer (no BL caller), loaded into r<arg>
     # right before the BL that consumes it (the indev slot setter, or the LVGL timer constructor)
