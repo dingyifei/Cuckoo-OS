@@ -279,6 +279,53 @@ static void test_power_cut(void) {
   CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED && stored(&f).off == 1);
 }
 
+
+/* Probation's link condition with the link time fed in: an off boot past N counts only with at least L of link time, and
+ * the link time adds up across disconnects, one tick at a time. */
+static void tripped(Fake *f, TBGRecord *r, TBGStored *s, unsigned *d) {
+  fake_init(f);
+  for (int i = 0; i < 4; i++) (void)boot(f, ID_A, false, true, NULL);
+  TBGIO io = io_of(f);
+  *d = tbg_boot(&io, true, ID_A, r, s, NULL);
+}
+static void test_link_condition(void) {
+  Fake f;
+  TBGIO io;
+  TBGRecord r;
+  TBGStored s;
+  unsigned d;
+  tripped(&f, &r, &s, &d); io = io_of(&f);
+  CHECK(d == TBG_OFF_STAYS && r.off == 1 && r.clean_off == 0);
+  CHECK(tbg_clear(&io, d, &r, &s, N, 0, N, L) == 0);                    /* no link */
+  CHECK(tbg_clear(&io, d, &r, &s, N, L - 1, N, L) == 0);                /* just below 3 min */
+  CHECK(tbg_clear(&io, d, &r, &s, N + 3600000u, L - 1, N, L) == 0);     /* long up, still below: never counts */
+  CHECK(stored(&f).clean_off == 0);
+  CHECK(tbg_clear(&io, d, &r, &s, N - 1, L, N, L) == 0);                /* enough link, not yet N */
+  CHECK(tbg_clear(&io, d, &r, &s, N, L, N, L) == 1 && stored(&f).clean_off == 1);   /* exactly 3 min */
+  tripped(&f, &r, &s, &d); io = io_of(&f);
+  CHECK(tbg_clear(&io, d, &r, &s, N, L + 1, N, L) == 1 && stored(&f).clean_off == 1);   /* above */
+  tripped(&f, &r, &s, &d); io = io_of(&f);
+  CHECK(tbg_clear(&io, d, &r, &s, N, 0xffffffffu, N, L) == 1 && stored(&f).clean_off == 1);
+  /* accumulation: 1 s ticks, link up for 100 s, down for 600 s, up for 79 s: 179 s, not enough; one more tick: 180 s */
+  uint32_t link = 0, up = 0;
+  for (int i = 0; i < 100; i++) { link = tbg_link_add(link, 1000, true); up += 1000; }
+  for (int i = 0; i < 600; i++) { link = tbg_link_add(link, 1000, false); up += 1000; }
+  for (int i = 0; i < 79; i++) { link = tbg_link_add(link, 1000, true); up += 1000; }
+  CHECK(link == 179000u && up == 779000u);
+  tripped(&f, &r, &s, &d); io = io_of(&f);
+  CHECK(tbg_clear(&io, d, &r, &s, N, link, N, L) == 0);
+  link = tbg_link_add(link, 1000, true);
+  CHECK(link == L && tbg_clear(&io, d, &r, &s, N, link, N, L) == 1 && stored(&f).clean_off == 1);
+  /* a long gap between ticks (sleep) adds at most 2 s even with the link up; a disconnect adds nothing */
+  CHECK(tbg_link_add(0, 900000u, true) == TBG_LINK_STEP_MAX_MS);
+  CHECK(tbg_link_add(5000, 900000u, false) == 5000);
+  CHECK(tbg_link_add(0xffffffffu - 10, 1000, true) == 0xffffffffu);
+  /* the board-on clear needs no link at all */
+  fake_init(&f); io = io_of(&f);
+  d = tbg_boot(&io, true, ID_A, &r, &s, NULL);
+  CHECK(d == TBG_ON && tbg_clear(&io, d, &r, &s, N, 0, N, L) == 1 && stored(&f).count == 0);
+}
+
 int main(void) {
   test_codec();
   test_banks();
@@ -287,6 +334,7 @@ int main(void) {
   test_identity();
   test_io_failures();
   test_power_cut();
+  test_link_condition();
   CHECK(tbg_on(TBG_ON) && tbg_on(TBG_ON_PROBATION) && !tbg_on(TBG_OFF_TRIPPED) && !tbg_on(TBG_OFF_NOTIMER));
   CHECK(!strcmp(tbg_name(TBG_OFF_NOTIMER), "off-notimer") && !strcmp(tbg_name(99), "?"));
   if (failures) { printf("%d failures\n", failures); return 1; }

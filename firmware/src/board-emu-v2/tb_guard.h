@@ -189,6 +189,15 @@ static inline int tbg_clear(const TBGIO *io, unsigned decided, TBGRecord *rec, T
   }
   return 1;   /* an ERROR boot writes nothing */
 }
+/* The off boots' link time, one tick at a time: a tick with the link up adds the time since the last tick, at most
+ * TBG_LINK_STEP_MAX_MS (a longer gap is sleep or a stalled thread, not seen link time); a tick with it down adds nothing, so
+ * the time adds up across disconnects. Saturates instead of wrapping. */
+#define TBG_LINK_STEP_MAX_MS 2000u
+static inline uint32_t tbg_link_add(uint32_t link_ms, uint32_t step_ms, bool up) {
+  if (!up) return link_ms;
+  uint32_t add = step_ms < TBG_LINK_STEP_MAX_MS ? step_ms : TBG_LINK_STEP_MAX_MS;
+  return link_ms > 0xffffffffu - add ? 0xffffffffu : link_ms + add;
+}
 static inline const char *tbg_name(unsigned d) {
   static const char *const n[] = {"on", "probation", "tripped", "off", "off-write", "off-read", "off-unmounted", "off-notimer"};
   return d < sizeof n / sizeof n[0] ? n[d] : "?";

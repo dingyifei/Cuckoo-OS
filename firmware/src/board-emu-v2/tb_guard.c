@@ -41,7 +41,6 @@
 #define TBG_TICK_MS 1000u
 #define TBG_RETRY_MS 60000u
 #define TBG_IDLE_MS 600000u
-#define TBG_LINK_STEP_MAX_MS 2000u   /* a tick gap longer than this (sleep) adds at most this much link time */
 
 extern void *tap_fs_fopen(const char *, const char *);
 extern size_t tap_fs_fread(void *, size_t, size_t, void *), tap_fs_fwrite(const void *, size_t, size_t, void *);
@@ -142,7 +141,7 @@ static void tbg_tick(void *timer) {
   if (!s || s->magic != TBG_MAGIC || s->done) return;
   uint32_t now = stream_tick(), up = now - s->arm_ms, step = now - s->last_ms;
   s->last_ms = now;
-  if (tbg_link_up()) s->link_ms += step < TBG_LINK_STEP_MAX_MS ? step : TBG_LINK_STEP_MAX_MS;
+  s->link_ms = tbg_link_add(s->link_ms, step, tbg_link_up());
 #if TB_GUARD_TEST == 1 || TB_GUARD_TEST == 2 || TB_GUARD_TEST == 3
   if (tbg_on(s->decided) && (TB_GUARD_TEST != 2 || up >= 20000u)) {
     native_log(1, 0, 0, 0, "[TurboGuard] test=%u up_ms=%u", (unsigned)TB_GUARD_TEST, (unsigned)up);
