@@ -1235,13 +1235,19 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(click() && bright_sets == 5 && label_at("Brightness 1/17", 40, 14, TIO_LENS_FULL));
   stock_pref_force_sync = 0;
   CHECK(click() && bright_sets == 6 && bright_last_set == 2 && label_at("Brightness 2/17", 40, 14, TIO_LENS_FULL));
+  /* two-digit levels: "Brightness 12" (192 px would pass the 180 px label); Chinese keeps "/17" */
+  bright_level = 11;
+  CHECK(click() && bright_last_set == 12 && label_at("Brightness 12", 40, 14, TIO_LENS_FULL) && !find_text(view(), "Brightness 1" TB_ELLIPSIS));
+  bright_level = 1;
   /* Chinese */
   lang_code = "zh-CN"; run_timer(t->timer);
   CHECK(t->sel_level == 0);   /* a language rebuild clears the selection */
   CHECK(click() && board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && click());
   for (int i = 0; i < 3; i++) CHECK(board_key_event(bv, TB_KEY_NEXT));
   CHECK(label_at("\xe8\xb0\x83\xe4\xba\xae", 40, 14, TIO_LENS_HIGH));   /* "Brighter", hanzi: high */
-  CHECK(click() && label_at("\xe4\xba\xae\xe5\xba\xa6 3/17", 40, 14, TIO_LENS_HIGH));
+  CHECK(click() && label_at("\xe4\xba\xae\xe5\xba\xa6 2/17", 40, 14, TIO_LENS_HIGH));
+  bright_level = 13;
+  CHECK(click() && label_at("\xe4\xba\xae\xe5\xba\xa6 14/17", 40, 14, TIO_LENS_HIGH));
   s3_render(dir, "s3-apps-bright-zh");
   CHECK(board_key_event(bv, TB_KEY_HOLD) && board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0);
   lang_code = "en-US"; run_timer(t->timer);

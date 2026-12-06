@@ -89,7 +89,13 @@ void tb_status_side(TBTail *t,TBCur *c,const TBPage *pg,const TBCtx *x){
     char lv[TB_TXT];
     const char *name=tb_target_name(app,x->lang);
     /* Stage 3a: after a quick-action click, "Brightness 6/17" in place of the tile's name until the selection moves. */
-    if(x->bright&&tb_open_kind(app)==TB_OPEN_ACTION){tb_level_text(lv,sizeof lv,tb_str(TT_BOARD_BRIGHTNESS,x->lang),x->bright,TB_BRIGHT_MAX);name=lv;}
+    if(x->bright&&tb_open_kind(app)==TB_OPEN_ACTION){
+      tb_level_text(lv,sizeof lv,tb_str(TT_BOARD_BRIGHTNESS,x->lang),x->bright,TB_BRIGHT_MAX);
+      /* "Brightness 10/17" and up is 192 px, past the 180 px left label (the pager's arrow head starts at x 220): the
+       * level then goes without "/17" ("Brightness 12"), rather than being cut to "Brightness 1…". */
+      if(tb_text_px(lv)>TB_TITLE_W){size_t k=tb_put(lv,0,sizeof lv,tb_str(TT_BOARD_BRIGHTNESS,x->lang));k=tb_put(lv,k,sizeof lv," ");(void)tb_put_uint(lv,k,sizeof lv,x->bright);}
+      name=lv;
+    }
     (void)tb_text_fit(c,TB_CORE_X0,y,TB_TITLE_W,level_color(tb_name_level(TB_ST_ITEM,name)),name);
   }
 #if TB_NAME_ROW_EMPTY
