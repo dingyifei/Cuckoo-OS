@@ -1,0 +1,207 @@
+#ifndef TIO_TB_GUARD_H
+#define TIO_TB_GUARD_H
+/* TMG23 boot guard (private design: dirty/emu/tmg23-board/GUARD.md and its addendum). Pure: no stock call, no LVGL, nothing
+ * allocates; host-tested in tests/board_guard_test.c. tb_guard.c is the glue (files, timer, link state, the decision line).
+ *
+ * The record: two banks, /mnt/nand_data/turbo_board_guard_v1_{0,1}.cfg, generation-numbered and CRC'd as the lock record is.
+ * Before the board arms, a boot writes count+1 (the mark). A boot that stays up TBG_N_MS since the arm writes count 0 (the
+ * clear). A boot that finds count >= TBG_K (K boots in a row that set the mark and never cleared it) writes off = 1 and the
+ * board stays plain stock. While off, a boot that stays up TBG_N_MS with the phone link up for TBG_LINK_MS in all adds one to
+ * clean_off; at TBG_CLEAN_OFF, while retries < TBG_RETRIES, the next boot is a probation boot: the board runs with count
+ * TBG_K - 1, so one unclean boot trips it again. Another build's identity starts a fresh record. */
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
+
+#define TBG_K 3u              /* marks found set in a row before the board stays off */
+#define TBG_RETRIES 2u        /* probation boots per build identity */
+#define TBG_CLEAN_OFF 3u      /* clean off boots before a probation boot */
+#define TBG_ID_BYTES 8u       /* the first bytes of the build identity (TMG4_INPUT_SHA_BYTES) */
+#define TBG_BYTES 28u
+#define TBG_N_MS_RELEASE (15u * 60u * 1000u)
+#define TBG_LINK_MS_RELEASE (3u * 60u * 1000u)
+
+/* What the boot decided. ERROR kinds never write. */
+enum {
+  TBG_ON = 0,          /* the board runs; the mark is written */
+  TBG_ON_PROBATION,    /* the board runs on probation; the mark is written with count K */
+  TBG_OFF_TRIPPED,     /* count reached K: off = 1 written now */
+  TBG_OFF_STAYS,       /* off from an earlier boot, no probation due: nothing written */
+  TBG_OFF_WRITE,       /* the mark could not be written: off this boot */
+  TBG_OFF_READ,        /* a bank could not be read and no bank is good: off this boot */
+  TBG_OFF_UNMOUNTED,   /* storage not shown mounted and no good bank: off this boot */
+  TBG_OFF_NOTIMER,     /* tb_guard.c only: no guard timer, so the boot cannot be found again or cleared */
+};
+static inline bool tbg_on(unsigned d) { return d == TBG_ON || d == TBG_ON_PROBATION; }
+
+enum { TBG_LOAD_NONE = 0, TBG_LOAD_GOOD, TBG_LOAD_DAMAGED, TBG_LOAD_ERROR };
+
+typedef struct {
+  uint8_t id[TBG_ID_BYTES];
+  uint8_t count, off, clean_off, retries;
+} TBGRecord;
+typedef struct { uint32_t generation; unsigned bank; } TBGStored;
+/* read: bytes read (> 0), 0 for "no file" (ENOENT only), -1 for any other failure. write: true only after fsync and close. */
+typedef struct {
+  void *ctx;
+  int (*read)(void *, unsigned bank, uint8_t *, size_t cap);
+  bool (*write)(void *, unsigned bank, const uint8_t *, size_t);
+} TBGIO;
+
+static inline uint32_t tbg_get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static inline void tbg_put32(uint8_t *p, uint32_t n) { for (unsigned i = 0; i < 4; i++) p[i] = (uint8_t)(n >> (8 * i)); }
+static inline uint32_t tbg_crc(const uint8_t *p, size_t n) {
+  uint32_t c = ~0u;
+  for (size_t i = 0; i < n; i++) { c ^= p[i]; for (unsigned j = 0; j < 8; j++) c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1))); }
+  return ~c;
+}
+/* Layout (little-endian): 0 "TBG1" | 4 version 1 | 5 count | 6 off | 7 clean_off | 8 retries | 9..11 zero | 12 generation
+ * (nonzero) | 16 id[8] | 24 CRC-32 of 0..23 */
+static inline void tbg_encode(uint8_t *p, const TBGRecord *r, uint32_t generation) {
+  memset(p, 0, TBG_BYTES);
+  memcpy(p, "TBG1", 4);
+  p[4] = 1; p[5] = r->count; p[6] = r->off; p[7] = r->clean_off; p[8] = r->retries;
+  tbg_put32(p + 12, generation);
+  memcpy(p + 16, r->id, TBG_ID_BYTES);
+  tbg_put32(p + 24, tbg_crc(p, 24));
+}
+static inline bool tbg_decode(const uint8_t *p, int n, TBGRecord *out, uint32_t *generation) {
+  if (!p || !out || !generation || n != (int)TBG_BYTES || memcmp(p, "TBG1", 4) || p[4] != 1) return false;
+  if (p[5] > TBG_K || p[6] > 1 || p[7] > TBG_CLEAN_OFF || p[8] > TBG_RETRIES || p[9] || p[10] || p[11] || !tbg_get32(p + 12)) return false;
+  if (tbg_get32(p + 24) != tbg_crc(p, 24)) return false;
+  TBGRecord r;
+  memcpy(r.id, p + 16, TBG_ID_BYTES);
+  r.count = p[5]; r.off = p[6]; r.clean_off = p[7]; r.retries = p[8];
+  *out = r; *generation = tbg_get32(p + 12);
+  return true;
+}
+/* Both banks missing: NONE. A good bank: GOOD (the newer generation; equal generations must hold the same record). No good
+ * bank: ERROR if a read failed, else DAMAGED (a file that exists but does not decode). */
+static inline unsigned tbg_load(const TBGIO *io, TBGRecord *out, TBGStored *st) {
+  TBGStored s = {0, 1};
+  if (st) *st = s;
+  if (!io || !io->read || !out) return TBG_LOAD_ERROR;
+  TBGRecord rec[2];
+  uint32_t gen[2] = {0, 0};
+  bool valid[2] = {false, false}, missing[2] = {false, false}, failed = false;
+  uint8_t raw[TBG_BYTES + 1];
+  for (unsigned b = 0; b < 2; b++) {
+    int n = io->read(io->ctx, b, raw, sizeof raw);
+    missing[b] = n == 0;
+    failed = failed || n < 0;
+    valid[b] = n > 0 && tbg_decode(raw, n, &rec[b], &gen[b]);
+  }
+  if (missing[0] && missing[1]) return TBG_LOAD_NONE;
+  unsigned chosen;
+  if (valid[0] && valid[1]) {
+    uint32_t d = gen[0] - gen[1];
+    if (d == 0) {
+      uint8_t a[TBG_BYTES], b[TBG_BYTES];
+      tbg_encode(a, &rec[0], gen[0]); tbg_encode(b, &rec[1], gen[1]);
+      if (memcmp(a, b, TBG_BYTES)) return failed ? TBG_LOAD_ERROR : TBG_LOAD_DAMAGED;
+      chosen = 0;
+    } else if (d == 0x80000000u) return failed ? TBG_LOAD_ERROR : TBG_LOAD_DAMAGED;
+    else chosen = d < 0x80000000u ? 0 : 1;
+  } else if (valid[0]) chosen = 0;
+  else if (valid[1]) chosen = 1;
+  else return failed ? TBG_LOAD_ERROR : TBG_LOAD_DAMAGED;
+  *out = rec[chosen];
+  if (st) { st->generation = gen[chosen]; st->bank = chosen; }
+  return TBG_LOAD_GOOD;
+}
+/* Writes the other bank with generation + 1, then reads both back: true only when the newest good bank is the one written
+ * and holds the record. A failed write leaves the older bank, so a power cut never loses the previous state. */
+static inline bool tbg_store(const TBGIO *io, TBGStored *s, const TBGRecord *r) {
+  if (!io || !io->write || !io->read || !s || !r || s->bank > 1) return false;
+  uint32_t generation = s->generation + 1;
+  if (!generation) generation = 1;
+  unsigned bank = s->bank ^ 1u;
+  uint8_t raw[TBG_BYTES];
+  tbg_encode(raw, r, generation);
+  bool wrote = io->write(io->ctx, bank, raw, sizeof raw);
+  TBGRecord back;
+  TBGStored bs;
+  if (tbg_load(io, &back, &bs) != TBG_LOAD_GOOD) return false;
+  uint8_t a[TBG_BYTES];
+  tbg_encode(a, &back, bs.generation);
+  if (!wrote || bs.generation != generation || bs.bank != bank || memcmp(a, raw, TBG_BYTES)) return false;
+  *s = bs;
+  return true;
+}
+static inline void tbg_fresh(TBGRecord *r, const uint8_t *id) {
+  memset(r, 0, sizeof *r);
+  memcpy(r->id, id, TBG_ID_BYTES);
+}
+/* The boot's decision, once per boot, before the board arms. mounted: the store_mounted test (statfs reports littlefs); a
+ * good bank is taken even when it fails (a CRC-good record cannot come from an unmounted path), as the lock does. *load gets
+ * the load result; *rec and *st the record now stored (or, for an ERROR decision, what was read). */
+static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id, TBGRecord *rec, TBGStored *st, unsigned *load) {
+  TBGRecord r;
+  TBGStored s;
+  unsigned l = tbg_load(io, &r, &s);
+  if (load) *load = l;
+  if (l == TBG_LOAD_ERROR) { *st = s; return TBG_OFF_READ; }
+  if (!mounted && l != TBG_LOAD_GOOD) { *st = s; return TBG_OFF_UNMOUNTED; }
+  if (l == TBG_LOAD_NONE) tbg_fresh(&r, id);
+  else if (l == TBG_LOAD_DAMAGED) { tbg_fresh(&r, id); r.count = TBG_K - 1; }
+  else if (memcmp(r.id, id, TBG_ID_BYTES)) tbg_fresh(&r, id);   /* another build: a fresh record */
+  unsigned d;
+  if (r.off) {
+    if (r.clean_off < TBG_CLEAN_OFF || r.retries >= TBG_RETRIES) { *rec = r; *st = s; return TBG_OFF_STAYS; }
+    r.off = 0; r.clean_off = 0; r.retries++; r.count = TBG_K - 1;
+    d = TBG_ON_PROBATION;
+  } else d = TBG_ON;
+  if (r.count >= TBG_K) {
+    r.off = 1; r.clean_off = 0;
+    *rec = r;
+    (void)tbg_store(io, &s, &r);   /* off either way; a failed write is met again next boot (count still K) */
+    *st = s;
+    return TBG_OFF_TRIPPED;
+  }
+  r.count++;
+  *rec = r;
+  if (!tbg_store(io, &s, &r)) { *st = s; return TBG_OFF_WRITE; }
+  *st = s;
+  return d;
+}
+/* The clear, from the guard tick: decided is the boot's decision, up_ms the time since the arm, link_ms the time the phone
+ * link was up since then. Returns 1 when the record now holds the clear (or nothing was due for this kind of boot), 0 when
+ * not due yet, -1 when the write failed (the tick tries again later). */
+static inline int tbg_clear(const TBGIO *io, unsigned decided, TBGRecord *rec, TBGStored *st, uint32_t up_ms, uint32_t link_ms,
+                            uint32_t n_ms, uint32_t need_link_ms) {
+  if (tbg_on(decided)) {
+    if (up_ms < n_ms) return 0;
+    TBGRecord r = *rec;
+    r.count = 0;
+    if (!tbg_store(io, st, &r)) return -1;
+    *rec = r;
+    return 1;
+  }
+  if (decided == TBG_OFF_TRIPPED || decided == TBG_OFF_STAYS) {
+    if (!rec->off || rec->clean_off >= TBG_CLEAN_OFF) return 1;   /* nothing to count (or a trip write that failed) */
+    if (up_ms < n_ms || link_ms < need_link_ms) return 0;
+    TBGRecord r = *rec;
+    r.clean_off++;
+    if (!tbg_store(io, st, &r)) return -1;
+    *rec = r;
+    return 1;
+  }
+  return 1;   /* an ERROR boot writes nothing */
+}
+/* The off boots' link time, one tick at a time: a tick with the link up adds the time since the last tick, at most
+ * TBG_LINK_STEP_MAX_MS (a longer gap is sleep or a stalled thread, not seen link time); a tick with it down adds nothing, so
+ * the time adds up across disconnects. Saturates instead of wrapping. */
+#define TBG_LINK_STEP_MAX_MS 2000u
+static inline uint32_t tbg_link_add(uint32_t link_ms, uint32_t step_ms, bool up) {
+  if (!up) return link_ms;
+  uint32_t add = step_ms < TBG_LINK_STEP_MAX_MS ? step_ms : TBG_LINK_STEP_MAX_MS;
+  return link_ms > 0xffffffffu - add ? 0xffffffffu : link_ms + add;
+}
+static inline const char *tbg_name(unsigned d) {
+  static const char *const n[] = {"on", "probation", "tripped", "off", "off-write", "off-read", "off-unmounted", "off-notimer"};
+  return d < sizeof n / sizeof n[0] ? n[d] : "?";
+}
+/* tb_guard.c: the boot's decision, from m8_hook_board_ctor before tail_arm; true lets the board arm. */
+bool tb_guard_allow(void);
+#endif

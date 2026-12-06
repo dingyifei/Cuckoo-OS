@@ -291,6 +291,8 @@ if selected('tmg4-host'):
         ctest('tmg4-menu-lang',[FW/'tests/menu_lang_test.c',FW/'src/global-remote-v1/lang_flag.c',FW/'src/global-remote-v1/lang_store.c'],FW/'src')
         ctest('tmg4-lang-store',[FW/'tests/lang_store_test.c',FW/'src/global-remote-v1/lang_store.c'],FW/'src')
         ctest('tmg13-lock-core',[FW/'tests/lock_core_test.c',FW/'src/lock-v1/lock_core.c'],FW/'src')   # PIN lock state and start-up tables, delays, clock faults
+        ctest('tmg23-guard',[FW/'tests/board_guard_test.c'],FW/'src')   # boot guard state machine: codec, banks, corrupt banks, failing I/O, power cut, K and clear, probation, identity reset (pure code)
+        run('tmg23-guard-switch',['python3','-I',FW/'tests/board_guard_switch_test.py'])   # the guard's test switches compile only in an emuOnly tree
         ctest('tmg13-lock-store',[FW/'tests/lock_store_test.c',FW/'src/lock-v1/lock_store.c',FW/'src/lock-v1/lock_core.c'],FW/'src')
         ctest('tmg13-lock-view',[FW/'tests/lock_view_test.c',FW/'src/lock-v1/lock_view.c',FW/'src/lock-v1/lock_core.c',FW/'src/common-v1/tio_text.c'],FW/'src')
         ctest('tmg13-lock-codec',[FW/'tests/lock_codec_test.c',FW/'src/lock-v1/lock_codec.c',FW/'src/lock-v1/lock_service.c',FW/'src/lock-v1/lock_store.c',FW/'src/lock-v1/lock_core.c'],FW/'src')

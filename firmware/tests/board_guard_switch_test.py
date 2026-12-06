@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""The boot guard's test switches compile only in an emuOnly tree.
+
+src/board-emu-v2/tb_guard.c is compiled (syntax only, with the module's own target and include flags from build.py) with
+each test switch set, once as an emuOnly tree (-DTIO_EMU_ONLY=1, as build.py passes it) and once as a tree that is not
+emuOnly (no TIO_EMU_ONLY, as build.py passes nothing). The release form must compile clean with -Werror; every test
+switch in a tree that is not emuOnly must fail with the guard's own #error; an unknown TB_GUARD_TEST value fails in
+both. A proof-run image sets a switch by editing its #define default in a scratch copy of the tree, which reaches the
+same preprocessor test as -D does here."""
+import pathlib
+import subprocess
+import sys
+
+FW = pathlib.Path(__file__).resolve().parents[1]
+SRC = FW / 'src'
+FLAGS = ['--target=arm-none-eabi', '-mcpu=cortex-m33', '-mthumb', '-mfloat-abi=hard', '-mfpu=fpv5-sp-d16',
+         '-ffreestanding', '-fno-builtin', '-Os', '-Wall', '-Wextra', '-Werror',
+         '-I', str(SRC), '-I', str(SRC / 'app-runtime-v1/arm-include'), '-I', str(FW / 'include'),
+         '-include', str(SRC / 'firmware_profile.h'),
+         '-DTD_STOCK_10412=0', '-DTD_STOCK_1055=0', '-DTD_STOCK_10512=0', '-DTD_STOCK_10611=1',
+         '-DTMG4_INPUT_SHA_BYTES={0}']
+REFUSED = 'emulator test switches: refused unless the tree is emuOnly'
+
+
+def compile_guard(defines):
+    cmd = ['xcrun', 'clang', '-fsyntax-only', *FLAGS, *defines, str(SRC / 'board-emu-v2/tb_guard.c')]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def main():
+    failures = []
+    def expect(defines, ok, text=None):
+        code, out = compile_guard(defines)
+        good = (code == 0) if ok else (code != 0 and (text is None or text in out))
+        print(('ok   ' if good else 'FAIL ') + ' '.join(defines or ['(release form)']) + ('' if ok else ' -> refused'))
+        if not good:
+            failures.append((defines, out))
+    expect([], True)
+    expect(['-DTB_TRACE=0'], True)
+    expect(['-DTIO_EMU_ONLY=1'], True)
+    for test in ('1', '2', '3'):
+        expect(['-DTIO_EMU_ONLY=1', '-DTB_GUARD_TEST=' + test], True)
+        expect(['-DTB_GUARD_TEST=' + test], False, REFUSED)
+        expect(['-DTIO_EMU_ONLY=0', '-DTB_GUARD_TEST=' + test], False, REFUSED)
+    expect(['-DTIO_EMU_ONLY=1', '-DTB_GUARD_TEST_N_MS=60000'], True)
+    expect(['-DTB_GUARD_TEST_N_MS=60000'], False, REFUSED)
+    expect(['-DTIO_EMU_ONLY=1', '-DTB_GUARD_TEST=4'], False, 'TB_GUARD_TEST is 0, 1, 2 or 3')
+    for defines, out in failures:
+        print('---', ' '.join(defines), '\n' + out)
+    if failures:
+        print('%d failures' % len(failures))
+        return 1
+    print('PASS board_guard_switch_test')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

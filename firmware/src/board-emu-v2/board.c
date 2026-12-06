@@ -58,6 +58,7 @@
 #include "board.h"
 #include "tb_icons.h"
 #include "tb_live.h"
+#include "tb_guard.h"
 #include "../common-v1/tio_ui.h"
 #include "../common-v1/tio_text.h"
 #include "../global-remote-v1/lang_flag.h"
@@ -1430,6 +1431,7 @@ void *port_allocate_board(void){
 void *m8_hook_board_ctor(void *bv,uint32_t a,uint32_t b,uint32_t c,uint32_t d){
   stock_board_ctor(bv,a,b,c,d);
   if(TB_INJ(1)||!tail_fill_intact(bv)){trace(161,1);return bv;}
+  if(!tb_guard_allow())return bv;   /* TMG23 boot guard (tb_guard.c): the board stays plain stock this boot */
   tail_arm(bv);
 #if TIO_EMU_ONLY
   native_log(1,0,0,0,"[TurboBoard] %s",tb_notice);
