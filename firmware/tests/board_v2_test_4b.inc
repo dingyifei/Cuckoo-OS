@@ -534,6 +534,12 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
       heap_at = 20000; snap_sched = make_events(1100, 8000, e3, 3);
       (void)m8_hook_board_apply(out, vm, 0, 0, 2);
       CHECK(t->root != r0 && heap_blocks == hb && t->list && t->data->list && label_at("Added", 112, 138, TIO_LENS_HIGH));
+      /* The same count, a title changed: still rebuilt (a side page with only data would be walked in place otherwise). */
+      e3[2].title = "Renamed";
+      r0 = t->root;
+      heap_at = 20000; snap_sched = make_events(1100, 8000, e3, 3);
+      (void)m8_hook_board_apply(out, vm, 0, 0, 2);
+      CHECK(t->root != r0 && heap_blocks == hb && t->list && label_at("Renamed", 112, 138, TIO_LENS_HIGH) && !text_obj("Added"));
       /* B11.7 and B11.5: a record change while it shows: Main, no list, no leak. */
       r4_use(&d);
       CHECK(!t->list && heap_blocks == hb - 1 && !t->data->list);
