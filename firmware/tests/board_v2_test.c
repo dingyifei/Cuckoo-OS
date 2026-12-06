@@ -439,7 +439,21 @@ int stock_brightness_get(void) { bright_gets++; return bright_get_override >= 0 
 /* Stage 4c (C9.16): stock's recorder state (0: no service) and unit setting (Celsius), with call counts. */
 static int host_recorder, host_recorder_calls, host_unit = 1, host_units_calls, host_unit_reads;
 static uint8_t host_units_obj[0x20];
-int stock_recorder_state(void) { host_recorder_calls++; return host_recorder; }
+/* TMG23 R6: the registry and its find, modelled: host_registry_absent (no registry), host_service_absent (a miss),
+ * host_store_null (the service with a NULL state store). The find checks the name it gets is the long-mode string. */
+static bool host_registry_absent, host_service_absent, host_store_null;
+static uint8_t host_reg_obj[40], host_service[0x20], host_store[12];
+void *stock_service_registry(void) { return host_registry_absent ? NULL : host_reg_obj; }
+void *stock_service_find(void *reg, const void *name) {
+  const struct { uint32_t cap, size; const char *data; } *s = name;
+  CHECK(reg == host_reg_obj && (s->cap & 1u) && s->size == 15u && !memcmp(s->data, "RecorderService", 15));
+  host_recorder_calls++;
+  if (host_service_absent) return NULL;
+  uint8_t *store = host_store_null ? NULL : host_store;
+  host_store[8] = (uint8_t)host_recorder;
+  memcpy(host_service + 0x14, &store, sizeof store);
+  return host_service;
+}
 void *stock_units_get(void) { host_units_calls++; return host_units_obj; }
 int stock_units_temp(void *u) { CHECK(u == host_units_obj); host_unit_reads++; return host_unit; }
 static int bright_get_after_set = -1;   /* fix round 1: what the getter returns after the next set (-1: the level) */

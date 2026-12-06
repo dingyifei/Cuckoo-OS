@@ -135,6 +135,18 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     screen_on = true;
     now_value += 1; c4_tick(); now_value += 1; c4_tick();
     CHECK(host_recorder_calls >= calls + 1 && t->page == 0);
+    /* TMG23 R6 (full fix): no registry, no RecorderService node, and a node whose state store is NULL each read as "not
+     * recording" (the chip off), with no fault; the registry back gives the real state again. */
+    host_recorder = 1;
+    for (int k = 0; k < 3; k++) {
+      host_registry_absent = k == 0; host_service_absent = k == 1; host_store_null = k == 2;
+      now_value += 1; c4_tick();
+      CHECK(!find_text(view(), TB_ICON_MIC_U8));
+    }
+    host_registry_absent = host_service_absent = host_store_null = false;
+    now_value += 1; c4_tick();
+    CHECK(find_text(view(), TB_ICON_MIC_U8));
+    host_recorder = 0; now_value += 1; c4_tick();
   }
 
   /* C9.11: the overrides; C9.7: link lost. */

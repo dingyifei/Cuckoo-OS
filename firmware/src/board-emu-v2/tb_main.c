@@ -19,7 +19,7 @@
  * gives those two lines), the labels of the other placed lines in priority order (next turn, timer, event countdown, now
  * playing), the chips but the battery chip in priority order (timer, countdown, turn, recording, link lost, weather), then
  * the clock and its 12-hour mark, then the slot blocks. Live items come from fm_board_live (focus_menu_native.c), the
- * recorder from stock_recorder_state (the tick only, while its item is on; a build uses the tick's last reading, the tail's
+ * recorder from recorder_state (TMG23 R6: the registry find, no allocation; the tick only, while its item is on; a build uses the tick's last reading, the tail's
  * live_set), the temperature unit from stock_units_get / stock_units_temp (a build of Main and the weather copy only).
  * The tail's live_set is the set of placed lines and chips: a change of the objects it implies rebuilds Main; a change of
  * what they show (live_sig, the rows' signature) is a walk in place; the timer's text changes alone (timer_child).
@@ -48,7 +48,28 @@ extern void menu_text_font(void *,void *,uint32_t),native_text_color(void *,uint
 extern void dc_text_mode(void *,int),dc_remove_style(void *);
 extern uint32_t stream_tick(void);
 extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
-extern int stock_recorder_state(void);                                      /* link.ld (board6c): RecorderService state byte */
+/* TMG23 (risk R6): the recorder's state read the way stock's own getter reads it, without its allocation. That getter
+ * builds "RecorderService" as a heap std::string (15 characters is past libc++'s short-string limit, so operator new,
+ * unchecked); here the same libc++ long-mode string {cap|1, size, data} lives on the stack and points at our rodata.
+ * stock_service_find only reads it (its hash makes no call) and returns the service object, or 0 on a miss; the state
+ * store is NULL-tested (stock's getter does not test it) before its state byte is read. */
+extern void *stock_service_registry(void);                                  /* link.ld (TMG23 R6): lazily made registry */
+extern void *stock_service_find(void *registry,const void *name);           /* link.ld (TMG23 R6): 0 on a miss */
+typedef struct { uint32_t cap; uint32_t size; const char *data; } TBStdString;
+#if UINTPTR_MAX == 0xffffffffu
+_Static_assert(sizeof(TBStdString) == 12u && offsetof(TBStdString, data) == 8u, "libc++ long-mode std::string (32-bit)");
+#endif
+static int recorder_state(void){
+  static const char name[] = "RecorderService";
+  const TBStdString s = {16u | 1u, (uint32_t)(sizeof name - 1u), name};   /* as stock's string constructor writes a long one */
+  void *reg = stock_service_registry();
+  if(!reg) return 0;
+  const uint8_t *v = stock_service_find(reg, &s);
+  if(!v) return 0;
+  const uint8_t *store;
+  __builtin_memcpy(&store, v + TIO_STOCK_SERVICE_STORE, sizeof store);   /* one ldr on the target; any host alignment */
+  return store ? store[TIO_STOCK_RECORDER_STATE] : 0;
+}
 extern void *stock_units_get(void);                                         /* link.ld (board6c): SystemUnitsConfig singleton */
 extern int stock_units_temp(void *);                                        /* link.ld (board6c): its temperature unit (2 = F) */
 #if TB_TRACE
@@ -631,10 +652,9 @@ unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx
   (void)minute;
   if(main_items(strip)&TB_ITEM_REC){
     uint8_t s=(uint8_t)x->now;
-    /* TMG23 (risk R6): stock's getter builds a 15-byte std::string per call, an unchecked 16-byte malloc; so it is not
-     * called while the screen is off (the chip is not seen then; the last reading stands, and the first tick after the
-     * wake reads it again). */
-    if(s!=t->rec_s&&t->screen){t->rec_s=s;rec=tb_rec_shows(stock_recorder_state());}
+    /* TMG23 (risk R6): no allocation (recorder_state above), and still not while the screen is off (the chip is not seen
+     * then; the last reading stands, and the first tick after the wake reads it again). */
+    if(s!=t->rec_s&&t->screen){t->rec_s=s;rec=tb_rec_shows(recorder_state());}
     else rec=(t->live_set&TB_ML_CHIP_BIT(TB_CH_REC))!=0;
   }
   return main_check(t,strip,d,x,rec,new_day,"tick");

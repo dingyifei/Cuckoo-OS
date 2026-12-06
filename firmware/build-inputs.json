@@ -606,10 +606,16 @@
         "what": "RAM byte, nonzero while an OTA forces synchronous preference saves; written only by the OTA status handler's helper (the function holding literal 0x1057cdc0), read by the preference save path (literal 0x1057c3c4); the board refuses a brightness step while it is set. No stock bytes to pin: each literal pool word must hold this address"
       },
       {
-        "symbol": "stock_recorder_state",
-        "address": "0x105f1829",
-        "bytes": "90b585b000afb0f7",
-        "what": "Recorder state, no arguments: looks up \"RecorderService\" by name (a short string is built, which allocates) and returns its state byte, 1 recording, 2 paused, 3 stopped, 0 with no service; the board's tick calls it at most once a second while Main's recording item is on (stage 4c)"
+        "symbol": "stock_service_registry",
+        "address": "0x105a23f1",
+        "bytes": "f8b50e4e00af3568",
+        "what": "Service registry getter, no arguments: returns the registry object (an unordered_map of service name to service), made on its first call with a NULL-checked allocation and NULL if that fails; Service_Init fills it at boot. The board's recorder read calls it once a second at most while Main's recording item is on and the screen is on (TMG23 R6)"
+      },
+      {
+        "symbol": "stock_service_find",
+        "address": "0x10584c31",
+        "bytes": "2de9f04f83b08568",
+        "what": "Registry find (registry, const std::string *name): hashes and compares the name in place (no call but memcmp, no allocation) and returns the service object, or 0 on a miss. The board passes a libc++ long-mode string on its stack and NULL-tests the result and its state store at +0x14 before reading the state byte +8 (TMG23 R6, in place of stock_recorder_state, whose own name string allocates unchecked)"
       },
       {
         "symbol": "stock_units_get",

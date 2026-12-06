@@ -45,7 +45,8 @@
    "sha256=7454ad320bcff16fc002fd37830cc8e2eba98432d69dce40c20e23db6db16bf8,len=32": 1,
    "sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39": 2,
    "sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35": 5,
-   "sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79": 1
+   "sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79": 1,
+   "sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15": 24
   }
  },
  "moduleMessageIds": [
@@ -950,6 +951,74 @@
    },
    "transform": "id",
    "why": "the user data setter stores its argument in this field"
+  },
+  {
+   "constant": "TIO_STOCK_SERVICE_STORE",
+   "n": 1,
+   "where": "str:sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15#8",
+   "at": 28,
+   "function": {
+    "where": "str:sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15#8",
+    "at": -14
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the service state getter loads the found service's state store from this field, then reads the state byte from it"
+  },
+  {
+   "constant": "TIO_STOCK_SERVICE_STORE",
+   "n": 2,
+   "where": "str:sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15#2",
+   "at": 30,
+   "function": {
+    "where": "str:sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15#2",
+    "at": -66
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "a service accessor tests this field for NULL after the registry find and logs that the service store is missing"
+  },
+  {
+   "constant": "TIO_STOCK_RECORDER_STATE",
+   "n": 1,
+   "where": "str:sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15#8",
+   "at": 30,
+   "function": {
+    "where": "str:sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15#8",
+    "at": -14
+   },
+   "shape": "ldrb-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the service state getter returns this byte of the state store"
+  },
+  {
+   "constant": "TIO_STOCK_RECORDER_STATE",
+   "n": 2,
+   "where": "str:sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15#2",
+   "at": 390,
+   "function": {
+    "where": "str:sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15#2",
+    "at": -66
+   },
+   "shape": "ldrb-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the same accessor reads this byte of a non-NULL state store as the state (3, stopped, when the store is NULL)"
   },
   {
    "constant": "TIO_STOCK_EVENT_CODE",

@@ -66,6 +66,11 @@
 #define TIO_STOCK_TIMER_CB 0x8u
 /* LVGL timer: the user data. */
 #define TIO_STOCK_TIMER_USER 0xcu
+/* Service registry value (a service object, the result of the registry find): its state store, NULL until the service's
+ * start creates it (TMG23 R6). */
+#define TIO_STOCK_SERVICE_STORE 0x14u
+/* Recorder service state store: the state byte (1 recording, 2 paused, 3 stopped) (TMG23 R6). */
+#define TIO_STOCK_RECORDER_STATE 0x8u
 /* LVGL event: the event code (16 bits). */
 #define TIO_STOCK_EVENT_CODE 0x8u
 /* LVGL event: the parameter pointer. */

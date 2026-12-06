@@ -190,7 +190,8 @@ stock_app_open = 0x107c25ed;
 stock_brightness_set = 0x10620c27;
 stock_brightness_get = 0x10620e21;
 stock_pref_force_sync = 0x196da0d0;
-stock_recorder_state = 0x105f1829;
+stock_service_registry = 0x105a23f1;
+stock_service_find = 0x10584c31;
 stock_units_get = 0x105acac1;
 stock_units_temp = 0x105ad305;
 
