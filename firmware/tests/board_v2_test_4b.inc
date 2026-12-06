@@ -275,6 +275,33 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(set_state_calls == sc + 1 && last_state == 1 && t->opened && log_has("launch kind=3 app=13"));
     back_to_board(bv);
     CHECK(!t->stop && t->sel_level == 0 && t->page == 0);
+    /* 4a difference 9 on a hand-made Main: a launch watched from a side page, then a new record lands the board on Main with
+     * the watch kept; every click on Main is consumed (no selection, no open, no layer, no last stop) until the watch ends. */
+    {
+      R4 dw = d; dw.flags |= TB_FLAG_LAYER2;
+      r4_use(&dw);
+      P4 lp = p4_tiles(TB_GRID_2X4, TB_TITLE_TOOLS, TB_STATUS_TIME, 8, apps8);
+      R4 dl = dw; dl.left = &lp; dl.nl = 1;
+      r4_use(&dl);
+      go_page(bv, -1);
+      CHECK(click() && click() && click() && t->launch_ms);
+      dl.main = &hm; dl.b2 = TB_BEYOND_NONE; r4_use(&dl);   /* a record change: Main, the watch kept */
+      CHECK(t->page == 0 && t->launch_ms && !t->layer);
+      int oc2 = open_calls, sc2 = set_state_calls;
+      log_clear();
+      CHECK(click() && t->sel_level == 0 && !t->stop && !t->layer && open_calls == oc2 && set_state_calls == sc2 && log_has("launch busy app=main"));
+      /* inside a selection made before (steps still move), and on the last stop: consumed too */
+      t->sel_level = TB_LV_GROUP; t->sel_group = 0; rebuild_kept(bv, t);
+      CHECK(click() && t->sel_level == TB_LV_GROUP && open_calls == oc2);
+      t->sel_level = 0; t->stop = 1; rebuild_kept(bv, t);
+      CHECK(click() && t->stop && !t->layer && set_state_calls == sc2 && open_calls == oc2);
+      CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->stop);
+      top_app = "com.rayneo.liteos.prompter"; probe_run(20);
+      back_to_board(bv);
+      CHECK(!t->launch_ms && click() && t->sel_level == TB_LV_GROUP);   /* the watch over: the click selects again */
+      CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0);
+      r4_use(&d);
+    }
     /* Wake lands on the hand-made Main. */
     go_page(bv, 1);
     screen_on = false; run_timer(t->timer); screen_on = true; run_timer(t->timer);

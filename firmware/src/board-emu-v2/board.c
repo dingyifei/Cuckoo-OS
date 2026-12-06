@@ -1229,9 +1229,10 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
     }
   }
   /* Stage 4a (A6): a click on Main while a launch is watched opens nothing (stock's app list included), as on a side page
-   * (review fix 4): a new record lands the board on Main with the watch kept. Stage 4b: the click that would select on a
-   * hand-made Main goes on (it opens nothing). */
-  if(main&&!g.total&&key==TB_KEY_CLICK&&t->launch_ms){
+   * (review fix 4): a new record lands the board on Main with the watch kept. Stage 4b (manager, 4a difference 9 kept): this
+   * holds for every Main, the hand-made grid included, at any level: the click selects nothing, opens nothing, enters no
+   * second layer and fires no last stop. Steps and the hold go on. */
+  if(main&&key==TB_KEY_CLICK&&t->launch_ms){
     if(redraw)rebuild_kept(bv,t);
     TLOG("[TurboBoard] launch busy app=main ms=%u",(unsigned)(now-t->launch_ms));
     return true;
