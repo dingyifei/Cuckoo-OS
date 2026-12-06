@@ -737,7 +737,9 @@ static void update_data(void *bv,TBTail *t,TBData *d){
   }
   cover(bv);
 }
-/* Stage 4b: back to Main of the strip, nothing selected: layer 0, no list (its copy freed), no armed hold, no last stop. */
+#if TB_WAKE_TO_MAIN
+/* Stage 4b: back to Main of the strip, nothing selected: layer 0, no list (its copy freed), no armed hold, no last stop. Only
+ * the screen-off rule uses it (TB_WAKE_TO_MAIN 0 keeps the board where it was, the list and layer included). */
 static void to_main(TBTail *t){
   t->page=0;
   t->layer=0;
@@ -746,6 +748,7 @@ static void to_main(TBTail *t){
   list_free(t->data);
   sel_clear(t);
 }
+#endif
 /* Stage 4b (B8): on a page drawn as a side page, the tick rebuilds it from the copy when a date block's day, a battery block's
  * level or charging, or a next-event block's pick changes; it never walks such a page in place. A pick with no copied title
  * reads the snapshot again, as Main's line does. True when it rebuilt. */
