@@ -13,6 +13,7 @@
 #include "tb_icons.h"
 #include "../common-v1/tio_ui.h"
 #include "../common-v1/tio_text.h"
+#include "../global-remote-v1/lang_flag.h"   /* stage 4b: TLG_ZH (the date block's short form) */
 #if !TIO_EMU_ONLY
 #error "board-emu-v2 is EMU-ONLY: build.py defines TIO_EMU_ONLY=1 only for an emuOnly tree; a release tree must not compile it"
 #endif
