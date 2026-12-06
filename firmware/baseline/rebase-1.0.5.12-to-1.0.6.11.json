@@ -472,9 +472,13 @@
       "old": "0x106390f9",
       "new": "0x10620e21"
      },
-     "stock_recorder_state": {
-      "old": "0x105d97a5",
-      "new": "0x105f1829"
+     "stock_service_registry": {
+      "old": "0x1057bdb5",
+      "new": "0x105a23f1"
+     },
+     "stock_service_find": {
+      "old": "0x1055ffe1",
+      "new": "0x10584c31"
      },
      "stock_pref_force_sync": {
       "old": "0x196c0ed0",
@@ -17946,16 +17950,16 @@
    }
   },
   {
-   "symbol": "stock_recorder_state",
-   "old": "0x105d97a5",
-   "new": "0x105f1829",
-   "delta": 98436,
-   "verdict": "changed",
+   "symbol": "stock_service_registry",
+   "old": "0x1057bdb5",
+   "new": "0x105a23f1",
+   "delta": 157244,
+   "verdict": "shift",
    "checks": [
+    "sig",
     "call",
     "edge",
     "body",
-    "align",
     "edge2"
    ],
    "proof": {
@@ -17964,69 +17968,47 @@
      "source": "reviewed:addLinkld",
      "row": 0
     },
-    "window": "32 of 32 masked bytes equal at the proposal",
+    "window": "30 of 32 masked bytes equal at the proposal",
     "prologue": true,
-    "new-sig": "2 hits of the 24-byte pattern built from the new image",
-    "pairRule": {
-     "agreeing": [
-      "call",
-      "edge",
-      "body",
-      "align",
-      "edge2"
-     ],
-     "locating": [
-      "call",
-      "body"
-     ],
-     "holds": true
-    },
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
     "sig": {
-     "hits": 2,
+     "hits": 1,
      "at": [
-      "0x105f17f0",
-      "0x105f1828"
+      "0x105a23f0"
      ],
-     "note": "old pattern not unique (2 hits in the old image: 0x105d976c, 0x105d97a4)",
-     "state": "none"
+     "state": "agree",
+     "answer": "0x105a23f0"
     },
     "edge": {
      "state": "agree",
      "good": [
-      "0x1057bdb4->0x105a23f0",
-      "0x10558732->0x1057d30e",
-      "0x105586b8->0x1057d294"
+      "0x106d1f04->0x106f1c9c"
      ],
      "bad": [],
-     "branches": 4,
+     "branches": 2,
      "window": "64 bytes"
     },
     "body": {
      "tier": "T1",
-     "length": 52,
-     "oldHits": "1: 0x105d97a4",
-     "newHits": "1: 0x105f1828",
-     "evidence": "T1 52 bytes, old 1 new 1",
+     "length": 58,
+     "oldHits": "1: 0x1057bdb4",
+     "newHits": "1: 0x105a23f0",
+     "evidence": "T1 58 bytes, old 1 new 1",
      "state": "agree",
-     "answer": "0x105f1828"
+     "answer": "0x105a23f0"
     },
     "align": {
-     "anchors": "0x105d9738->0x105f17bc (fixed), 0x105d97dc->0x105f1860 (fixed)",
-     "block": 70,
-     "before": 47,
-     "after": 22,
-     "occurrences": "1 old, 1 new",
-     "evidence": "equal block of 70 tokens (47 before x, 22 after), once in each span; anchors 0x105d9738->0x105f17bc (fixed), 0x105d97dc->0x105f1860 (fixed)",
-     "state": "agree",
-     "answer": "0x105f1828"
+     "anchors": "0x1057bc40->0x105a22f0 (fixed), 0x1057bdf8->0x105a2434 (fixed)",
+     "how": "x is in a changed run",
+     "state": "none"
     },
     "start": {
      "how": "no accepted row in [x-0x40, x-2]",
      "state": "none"
     },
     "entry": {
-     "anchors": "0x105d9738->0x105f17bc (fixed), 0x105d97dc->0x105f1860 (fixed)",
-     "how": "x is inside an equal block",
+     "anchors": "0x1057bc40->0x105a22f0 (fixed), 0x1057bdf8->0x105a2434 (fixed)",
+     "how": "no equal block ends at x",
      "state": "none"
     },
     "veneer": {
@@ -18037,24 +18019,147 @@
      "state": "agree",
      "walked": "64 of 64 bytes",
      "good": [
-      "0x1057bdb4->0x105a23f0 (linkld ce_ext_106d245c)",
-      "0x10558732->0x1057d30e (linkld ce_ext_106b61f0)",
-      "0x105586b8->0x1057d294 (linkld ce_ext_106b6028)"
+      "0x106d1f04->0x106f1c9c (linkld port_stock_new)"
      ],
      "bad": [],
-     "evidence": "walked 64 bytes; good 0x1057bdb4->0x105a23f0 (linkld ce_ext_106d245c), 0x10558732->0x1057d30e (linkld ce_ext_106b61f0), 0x105586b8->0x1057d294 (linkld ce_ext_106b6028)"
+     "evidence": "walked 64 bytes; good 0x106d1f04->0x106f1c9c (linkld port_stock_new)"
     },
     "call": {
-     "votes": "4 of 4 paired votes for 0x105f1828",
-     "paired": 4,
-     "sites": 6,
-     "tried": 6,
+     "votes": "12 of 12 paired votes for 0x105a23f0 (1 by G)",
+     "paired": 12,
+     "sites": 286,
+     "tried": 19,
      "grown": [
-      "site 0x105ec5fa: fwd 12: old 1 new 0, refused; back 20: old 1 new 0, refused",
-      "site 0x105edc12: fwd 16: old 1 new 0, refused; back 20: old 1 new 0, refused"
+      "site 0x10559ade: fwd 52: old 1 new 0, refused; grown: back 44, old 1 new 1 at 0x1057e6e6, confirmed by 48",
+      "site 0x10559b8a: fwd 60: old 1 new 0, refused; back 48: old 1 new 0, refused",
+      "site 0x10559bfe: fwd 60: old 1 new 0, refused; back 48: old 1 new 0, refused",
+      "site 0x10559c72: fwd 56: old 1 new 0, refused; back 48: old 1 new 0, refused",
+      "site 0x10559cc6: fwd 56: old 1 new 0, refused; back 48: old 1 new 0, refused",
+      "site 0x10559d2a: fwd 36: old 1 new 0, refused; back 36: old 1 new 0, refused",
+      "site 0x10559e42: fwd 60: old 1 new 0, refused; back 24: old 1 new 0, refused",
+      "site 0x1055a926: fwd 52: old 1 new 0, refused; back 44: old 1 new 1 at 0x1057f4d2, not confirmed by 48 (old 1 new 0), refused"
      ],
      "state": "agree",
-     "answer": "0x105f1828"
+     "answer": "0x105a23f0"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "stock_service_find",
+   "old": "0x1055ffe1",
+   "new": "0x10584c31",
+   "delta": 150608,
+   "verdict": "changed",
+   "checks": [
+    "call",
+    "align"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "10 hits of the 24-byte pattern built from the new image",
+    "pairRule": {
+     "agreeing": [
+      "call",
+      "align"
+     ],
+     "locating": [
+      "call"
+     ],
+     "holds": true
+    },
+    "sig": {
+     "hits": 10,
+     "at": [
+      "0x10584a6c",
+      "0x10584b4e",
+      "0x10584c30",
+      "0x10584d12",
+      "0x10584df4",
+      "0x10584ed6"
+     ],
+     "note": "old pattern not unique (9 hits in the old image: 0x1055fe1c, 0x1055fefe, 0x1055ffe0, 0x105600c2, 0x105601a4, 0x10560286)",
+     "state": "none"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 1,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 94,
+     "oldHits": "9: 0x1055fe1c, 0x1055fefe, 0x1055ffe0, 0x105600c2, 0x105601a4, 0x10560286, 0x10565848, 0x1057cd56",
+     "newHits": "10: 0x10584a6c, 0x10584b4e, 0x10584c30, 0x10584d12, 0x10584df4, 0x10584ed6, 0x105a52f4, 0x105cbd48",
+     "edges": [],
+     "how": "edge filter: no BL/B.W of x goes to an anchor",
+     "state": "none"
+    },
+    "align": {
+     "anchors": "0x1055fdd8->0x10584a28 (fixed), 0x10560368->0x10584fb8 (fixed)",
+     "block": 539,
+     "before": 195,
+     "after": 343,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 539 tokens (195 before x, 343 after), once in each span; anchors 0x1055fdd8->0x10584a28 (fixed), 0x10560368->0x10584fb8 (fixed)",
+     "state": "agree",
+     "answer": "0x10584c30"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x1055fdd8->0x10584a28 (fixed), 0x10560368->0x10584fb8 (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "none",
+     "walked": "64 of 64 bytes",
+     "good": [],
+     "bad": []
+    },
+    "call": {
+     "votes": "12 of 12 paired votes for 0x10584c30 (9 by G)",
+     "paired": 12,
+     "sites": 23,
+     "tried": 16,
+     "grown": [
+      "site 0x105606ea: grown: fwd 24, old 1 new 1 at 0x105853a4, confirmed by 28; grown: back 44, old 1 new 1 at 0x105853a4, confirmed by 48",
+      "site 0x10561022: grown: fwd 20, old 1 new 1 at 0x10585ce8, confirmed by 24; back 44: old 1 new 0, refused",
+      "site 0x1058dc0e: grown: fwd 20, old 1 new 1 at 0x105b3106, confirmed by 24; grown: back 32, old 1 new 1 at 0x105b3106, confirmed by 36",
+      "site 0x1058e10a: grown: fwd 20, old 1 new 1 at 0x105b3602, confirmed by 24; grown: back 32, old 1 new 1 at 0x105b3602, confirmed by 36",
+      "site 0x1058e6fa: grown: fwd 24, old 1 new 1 at 0x105b3bf2, confirmed by 28; grown: back 32, old 1 new 1 at 0x105b3bf2, confirmed by 36",
+      "site 0x105cbf72: fwd 24: old 1 new 0, refused; grown: back 44, old 1 new 1 at 0x105e17f6, confirmed by 48",
+      "site 0x105d9786: fwd 16: old 1 new 0, refused; back 20: old 1 new 0, refused",
+      "site 0x105d98f0: fwd 20: old 1 new 0, refused; grown: back 32, old 1 new 1 at 0x105f1974, confirmed by 36",
+      "site 0x105d9ab2: fwd 24: old 1 new 0, refused; back 24: old 1 new 0, refused",
+      "site 0x105d9bae: fwd 24: old 1 new 0, refused; back 24: old 1 new 0, refused",
+      "site 0x105d9cb0: fwd 16: old 1 new 0, refused; back 20: old 1 new 0, refused",
+      "site 0x105d9d1a: grown: fwd 20, old 1 new 1 at 0x105f1dbe, confirmed by 24; back 48: old 1 new 0, refused",
+      "site 0x105d9d5e: grown: fwd 20, old 1 new 1 at 0x105f1e02, confirmed by 24; back 48: old 1 new 0, refused"
+     ],
+     "state": "agree",
+     "answer": "0x10584c30"
     },
     "lit": {
      "votes": "0 of 0 paired votes for no single address",

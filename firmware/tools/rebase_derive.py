@@ -862,7 +862,7 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # +0x44 and +0xa0, and whose pool loads the same strings); the units getter and the temperature
                       # formatter; the DashboardManager singleton getter (applyDashboardUpdate's first call in both);
                       # BatteryMonitor isCharging (the old tree's ce_ext_106d4c48, same old and new address); lv_free
-                      # (0x44 after lv_malloc in both); the backlight level read; the Recorder state lookup
+                      # (0x44 after lv_malloc in both); the backlight level read
                       'gmtime_r': {'old': '0x104991dd', 'new': '0x104ba9cd'},
                       'i18n_manager': {'old': '0x106d49b9', 'new': '0x106f599d'},
                       'i18n_current_code': {'old': '0x106d4a6d', 'new': '0x106f5a51'},
@@ -873,7 +873,13 @@ REVIEWED_UNIVERSE_CHANGES = {
                       'fm_battery_charging': {'old': '0x1057ea45', 'new': '0x105a3bbd'},
                       'tio_lv_free': {'old': '0x104bb3a9', 'new': '0x104dd2a9'},
                       'stock_brightness_get': {'old': '0x106390f9', 'new': '0x10620e21'},
-                      'stock_recorder_state': {'old': '0x105d97a5', 'new': '0x105f1829'},
+                      # TMG23 board R6 (an allocation-free recorder lookup): the service registry getter (one even hit
+                      # of the new 12..48 masked bytes in the old image; 12 paired caller votes) and the registry find by
+                      # name, a template body with 9 masked twins in 1.0.5.12 and 10 in 1.0.6.11: of the old twins only
+                      # this one is accepted for the new one (call, 12 paired votes, and align), and each other old
+                      # twin's callers name another new twin
+                      'stock_service_registry': {'old': '0x1057bdb5', 'new': '0x105a23f1'},
+                      'stock_service_find': {'old': '0x1055ffe1', 'new': '0x10584c31'},
                       # TMG23 board: the preference force-sync byte (RAM; nonzero while an OTA forces synchronous
                       # saves). In both images it is the second RAM pool word of the 'Preference force sync write mode'
                       # setter (after the byte it sits next to) and the word the preference save path loads twice

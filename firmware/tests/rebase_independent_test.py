@@ -233,7 +233,9 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'gmtime_r': 0x1049_91dd, 'i18n_manager': 0x106d_49b9, 'i18n_current_code': 0x106d_4a6d,
                'i18n_is_chinese': 0x1058_8251, 'stock_units_get': 0x1058_8201, 'stock_units_temp': 0x1058_8a45,
                'dashboard_manager': 0x1058_a8ed, 'fm_battery_charging': 0x1057_ea45, 'tio_lv_free': 0x104b_b3a9,
-               'stock_brightness_get': 0x1063_90f9, 'stock_recorder_state': 0x105d_97a5},
+               'stock_brightness_get': 0x1063_90f9,
+               # R6: the service registry getter and its find by name (a template body with twins)
+               'stock_service_registry': 0x1057_bdb5, 'stock_service_find': 0x1055_ffe1},
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
               'tio_lv_font_builtin': 0x181a_683c,   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
