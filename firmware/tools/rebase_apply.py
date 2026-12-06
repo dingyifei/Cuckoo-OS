@@ -427,7 +427,8 @@ def check_stock(fw, table, stock_zip):
     for row in spec.get('emuOverlay', {}).get('linkld', []):
         if row.get('kind') == 'data':   # a RAM data symbol: each listed literal pool word holds its address
             want = struct.pack('<I', int(row['address'], 16))
-            if not row.get('literals') or any(ap[int(v, 16) - FLASH:int(v, 16) - FLASH + 4] != want for v in row['literals']):
+            lits = [int(v, 16) for v in row.get('literals', [])]
+            if not lits or any(v < FLASH or v % 4 or ap[v - FLASH:v - FLASH + 4] != want for v in lits):
                 out.append('emuOverlay data symbol %s literal pool words' % row['symbol'])
             continue
         at = (int(row['address'], 16) & ~1) - FLASH

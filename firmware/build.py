@@ -142,7 +142,7 @@ def check_emu_overlay(spec, stock_ap, emu):
             # must hold it (the precedent is the rebase table's lit check of tio_focus_manager).
             assert 0x18000000 <= address < 0x1b600000, 'emuOverlay %s: not a RAM address' % row['symbol']
             lits = [int(v, 16) for v in row['literals']]
-            assert lits and all(0 <= v - FLASH and stock_ap[v-FLASH:v-FLASH+4] == address.to_bytes(4, 'little') for v in lits), \
+            assert lits and all(0 <= v - FLASH and v % 4 == 0 and stock_ap[v-FLASH:v-FLASH+4] == address.to_bytes(4, 'little') for v in lits), \
                 'pin mismatch: emuOverlay %s literal pool words' % row['symbol']
             continue
         want, at = bytes.fromhex(row['bytes']), (address & ~1) - FLASH
