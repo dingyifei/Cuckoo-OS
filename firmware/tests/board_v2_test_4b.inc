@@ -428,6 +428,36 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(!t->hold && host_last_app == TB_APP_PROMPTER);
     back_to_board(bv);
 #if TB_HOLD_ON_RELEASE
+    /* TMG23 R4a: a rebuild (the tick's language change) between the release and the probe drops the fire; the hold goes
+     * back to idle, nothing opens, the memory stays. */
+    {
+      const char *lc = lang_code;
+      oc = open_calls;
+      CHECK(board_key_event(bv, TB_KEY_HOLD) && t->hold == TB_HOLD_ARMED);
+      tick_ms += 300;
+      CHECK(board_key_event(bv, TB_KEY_RELEASE) && t->hold == TB_HOLD_OPENING && t->fire == TB_APP_PROMPTER);
+      void *root0 = t->root;
+      lang_code = "zh-CN"; run_timer(t->timer);
+      CHECK(t->root != root0 && !t->fire && t->hold == TB_HOLD_IDLE);
+      lang_code = lc; run_timer(t->timer);
+      probe_run(20);
+      CHECK(open_calls == oc && t->hold == TB_HOLD_IDLE && host_last_app == TB_APP_PROMPTER);
+      back_to_board(bv);
+    }
+    /* TMG23 R4b: a stock page pushed over the launcher, or the screen off, between the release and the probe: dropped. */
+    for (int k = 0; k < 2; k++) {
+      oc = open_calls;
+      CHECK(board_key_event(bv, TB_KEY_HOLD) && t->hold == TB_HOLD_ARMED);
+      tick_ms += 300;
+      CHECK(board_key_event(bv, TB_KEY_RELEASE) && t->hold == TB_HOLD_OPENING && t->fire == TB_APP_PROMPTER);
+      if (k == 0) top_app = "com.rayneo.liteos.ota"; else screen_on = false;
+      probe_run(1);
+      CHECK(open_calls == oc && !t->fire && t->hold == TB_HOLD_IDLE && host_last_app == TB_APP_PROMPTER);
+      screen_on = true;
+      back_to_board(bv);
+    }
+#endif
+#if TB_HOLD_ON_RELEASE
     /* A longer hold cancels the arm: stock keeps the 3 s key; the release then does nothing. */
     CHECK(board_key_event(bv, TB_KEY_HOLD) && t->hold == TB_HOLD_ARMED);
     ev = event_calls; oc = open_calls;

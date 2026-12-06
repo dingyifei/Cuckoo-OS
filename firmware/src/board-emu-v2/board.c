@@ -647,8 +647,12 @@ static void root_deleted(void *e){
   if(t->data){data_free(t->data);t->data=NULL;}   /* stage 4b: its list copy first (B3) */
   if(t->timer){stream_timer_delete(t->timer);t->timer=NULL;}
   /* The probe dies with the root too (a rebuild detaches it first, so it lives on across a selection step). */
-  if(t->probe){stream_timer_delete(t->probe);t->probe=NULL;t->launch_ms=t->msg_ms=0;TLOG("[TurboBoard] probe stop=root");}
+  bool open_lost=t->fire!=0;
+  if(t->probe){stream_timer_delete(t->probe);t->probe=NULL;t->launch_ms=t->msg_ms=0;open_lost=true;TLOG("[TurboBoard] probe stop=root");}
   if(t->fire){TLOG("[TurboBoard] fire dropped=root app=%u",t->fire);t->fire=0;}   /* fix round 2 (REVIEW-2 N1): traced */
+  /* TMG23 (risk R4a): a hold's open that dies here (its fire dropped, or its watch gone with the probe) is decided as not
+   * started: hold back to idle, the memory as it is. A rebuild that keeps the probe keeps a watched open's hold. */
+  if(open_lost&&t->hold==TB_HOLD_OPENING)t->hold=TB_HOLD_IDLE;
 }
 static void tick(void *timer);
 static bool launcher_on_top(void);
@@ -993,7 +997,10 @@ static void probe_tick(void *timer){
     /* Fix round 2 (REVIEW-2 N2): open only if nothing else opened in the meantime: no launch watched, and the board's view
      * manager still in board state. */
     void *vm=board_vm(bv);
-    if(t->launch_ms||!vm||word(vm,TIO_STOCK_MANAGER_STATE)!=TB_STOCK_STATE_BOARD||!t->root||!alive(bv)){
+    /* TMG23 (risk R4b): and the launcher still on top with the screen on, so a page stock pushed in the 250 ms since the
+     * key (a call, the OTA page, a notification) or a screen-off never gets an app opened over it. */
+    if(t->launch_ms||!vm||word(vm,TIO_STOCK_MANAGER_STATE)!=TB_STOCK_STATE_BOARD||!t->root||!alive(bv)||!launcher_on_top()||
+       !focus_screen_on()){
       TLOG("[TurboBoard] fire dropped=state app=%u launch=%u",app,t->launch_ms?1u:0u);
       t->hold=TB_HOLD_IDLE;   /* stage 4b: a hold's open that did not start leaves the memory as it is */
     }
