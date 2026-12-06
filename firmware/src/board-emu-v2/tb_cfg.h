@@ -194,6 +194,11 @@ static inline void tb_cfg_init(TBCfgBlock *b)
   b->active = b->newest = TB_BANK_NONE;
 }
 static inline void tb_cfg_bump(TBCfgBlock *b) { if (!++b->serial) b->serial = 1; }
+/* File generations compare wrap-aware (serial-number arithmetic): a is newer than b when it is 1 to 2^31 - 1 ahead. Two
+ * banks are always one save apart in normal use, so a bank at 0xffffffff loses to the next save's generation 1 (a save
+ * skips 0, which stays "nothing stored"). Only seeded files can be 2^31 apart; then the order is the arithmetic's. */
+static inline bool tb_cfg_gen_newer(uint32_t a, uint32_t b) { return (int32_t)(a - b) > 0; }
+static inline uint32_t tb_cfg_gen_next(uint32_t g) { return g + 1u ? g + 1u : 1u; }
 static inline size_t tb_cfg_slot_len(const TBCfgBlock *b, unsigned bank) { return tb_rd16(b->slot[bank] + TB_FILE_LEN); }
 static inline size_t tb_cfg_active_len(const TBCfgBlock *b) { return b->active < 2 ? tb_cfg_slot_len(b, b->active) : 0; }
 static inline void tb_cfg_end_transfer(TBCfgBlock *b) { if (b->session.state == TB_SS_TRANSFER) b->session.state = TB_SS_IDLE; }
@@ -218,8 +223,9 @@ static inline bool tb_cfg_load(TBCfgBlock *b, const TBCfgIO *io, uint8_t status[
   tb_cfg_end_transfer(b);
   uint8_t *scratch = io->alloc(io->ctx, TB_FILE_READ);
   if (!scratch) {
-    /* Nothing could be read: not ready (the controller's timer tries again). A first load serves the default. */
+    /* Nothing could be read: not ready (the controller's timer tries again in 10 s). A first load serves the default. */
     b->ready = 0;
+    b->retry = 0;
     if (status) status[0] = status[1] = TB_BANK_UNREADABLE;
     if (first) { b->loaded = 1; b->active = b->newest = TB_BANK_NONE; tb_cfg_bump(b); return true; }
     return false;
@@ -227,7 +233,12 @@ static inline bool tb_cfg_load(TBCfgBlock *b, const TBCfgIO *io, uint8_t status[
   for (unsigned i = 0; i < 2; i++) {
     int r = io->read(io->ctx, i, scratch, TB_FILE_READ);
     if (r == TB_IO_ABSENT) { st[i] = TB_BANK_ABSENT; continue; }
-    if (r < 0 || r > (int)TB_FILE_READ) continue;
+    if (r < 0 || r > (int)TB_FILE_READ) {
+      /* Unreadable. A reload keeps serving the active bank from its slot (A4: "the getter serves what it has"): it stays a
+       * candidate with its slot's generation, so only a newer usable bank read now replaces it. ready stays 0. */
+      if (!first && i == old) { usable[i] = true; gen[i] = tb_cfg_rd32(b->slot[i] + TB_FILE_GEN); len[i] = tb_cfg_slot_len(b, i); }
+      continue;
+    }
     if (!tb_file_sound(scratch, (size_t)r, &gen[i], &len[i])) { st[i] = TB_BANK_BAD; continue; }
     st[i] = TB_BANK_SOUND;
     usable[i] = !len[i] || tb_record_check(scratch + TB_FILE_HEAD, len[i], 0, NULL) == TB_CHK_OK;
@@ -238,11 +249,12 @@ static inline bool tb_cfg_load(TBCfgBlock *b, const TBCfgIO *io, uint8_t status[
   io->release(io->ctx, scratch);
   unsigned newest = TB_BANK_NONE, active = TB_BANK_NONE;
   for (unsigned i = 0; i < 2; i++) {
-    if (st[i] != TB_BANK_SOUND) continue;
-    if (newest == TB_BANK_NONE || gen[i] > gen[newest]) newest = i;
-    if (usable[i] && (active == TB_BANK_NONE || gen[i] > gen[active])) active = i;
-    if (gen[i] > b->file_gen) b->file_gen = gen[i];
+    if (st[i] != TB_BANK_SOUND && !usable[i]) continue;   /* usable and not sound: the kept active bank above */
+    if (newest == TB_BANK_NONE || tb_cfg_gen_newer(gen[i], gen[newest])) newest = i;
+    if (usable[i] && (active == TB_BANK_NONE || tb_cfg_gen_newer(gen[i], gen[active]))) active = i;
   }
+  /* file_gen: the newest sound bank's generation (wrap-aware); a first load takes it as it is, a reload never moves back. */
+  if (newest != TB_BANK_NONE && (first || tb_cfg_gen_newer(gen[newest], b->file_gen))) b->file_gen = gen[newest];
   if (active != TB_BANK_NONE && !len[active]) active = TB_BANK_NONE;   /* the reset file: the default */
   b->newest = (uint8_t)newest;
   b->active = (uint8_t)active;
@@ -261,7 +273,7 @@ static inline unsigned tb_cfg_save(TBCfgBlock *b, const TBCfgIO *io, unsigned ba
 {
   *unknown = false;
   if (bank > 1 || bank == b->active || len > TB_REC_MAX) return TB_R_STORAGE;
-  uint32_t gen = b->file_gen + 1u;
+  uint32_t gen = tb_cfg_gen_next(b->file_gen);
   uint8_t *f = b->slot[bank];
   size_t n = tb_file_seal(f, gen, len);
   uint8_t *scratch = io->alloc(io->ctx, TB_FILE_READ);
@@ -345,7 +357,9 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
       a->a = s->received;
       return;
     case TB_OP_COMMIT: {
-      if (s->state == TB_SS_COMMITTED && q->sid == s->commit_sid && q->seq == s->commit_seq) { a->a = s->commit_gen; return; }
+      /* A repeat of the last good COMMIT (same sid and seq) gets its answer again, in any state: a late copy arriving after
+       * the next BEGIN must not end that transfer. Tokens are never 0, so commit_sid 0 means none yet. */
+      if (s->commit_sid && q->sid == s->commit_sid && q->seq == s->commit_seq) { a->a = s->commit_gen; return; }
       if (!b->ready) { tb_cfg_end_transfer(b); a->result = TB_R_STORAGE; return; }
       if (s->state != TB_SS_TRANSFER || s->bank > 1 || s->bank == b->active || s->bank != tb_cfg_save_bank(b)) {
         tb_cfg_end_transfer(b);

@@ -18,7 +18,7 @@ static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
 /* ---- the fake file layer ---- */
-enum { W_OK, W_TORN, W_CORRUPT, W_FAIL_OPEN, W_READBACK_ERR };
+enum { W_OK, W_TORN, W_CORRUPT, W_FAIL_OPEN, W_READBACK_ERR, W_NO_TRUNCATE };
 typedef struct {
   uint8_t data[2][2048];
   int len[2];                   /* -1: absent */
@@ -51,6 +51,7 @@ static bool f_write(void *ctx, unsigned bank, const uint8_t *p, size_t n)
   if (m == W_FAIL_OPEN) return false;
   if (m == W_TORN) { memcpy(f->data[bank], p, n / 2); f->len[bank] = (int)(n / 2); return false; }
   memcpy(f->data[bank], p, n);
+  if (m == W_NO_TRUNCATE && f->len[bank] > (int)n) return true;   /* an old longer file's tail stays: the read-back is longer */
   f->len[bank] = (int)n;
   if (m == W_CORRUPT) f->data[bank][n - 5] ^= 0x20;   /* the write "succeeds", the read-back differs */
   if (m == W_READBACK_ERR) f->readback_err_once[bank] = true;
@@ -557,6 +558,131 @@ static void store_no_heap(void)
   free(b);
 }
 
+/* ---- fix round 1 (REVIEW-1.md, REVIEW-STORE.md) ---- */
+static void fixes(void)
+{
+  Rec a, b, c;
+  rec_of_len(&a, 302, 1, 1); rec_of_len(&b, 794, 2, 2); rec_of_len(&c, 210, 3, 3);
+  /* M1 / S1: a reload keeps the active bank when it is unreadable, unless a newer usable bank was read. */
+  for (unsigned both = 0; both < 2; both++) {
+    fake_reset(); seed_bank(0, a.b, a.n, 10); fresh();
+    CHECK(transfer(&b, TB_CFG_DATA_MAX) == TB_R_OK && blk->active == 1 && blk->file_gen == 11);
+    fk.write_mode[0] = W_CORRUPT; fk.kill_fails = true;   /* the save's result is unknown: STORAGE b = 1, not ready */
+    CHECK(transfer(&c, TB_CFG_DATA_MAX) == TB_R_STORAGE && reply.b == 1 && !blk->ready);
+    fk.kill_fails = false;
+    uint32_t serial = blk->serial;
+    fk.unreadable[1] = true; fk.unreadable[0] = both;
+    CHECK(!tb_cfg_load(blk, &io, NULL) && !blk->ready && blk->active == 1 && serving(&b) && blk->serial == serial);   /* the 10 s retry */
+    CHECK(query() == TB_R_STORAGE && blk->active == 1 && serving(&b) && blk->serial == serial);                        /* QUERY's reload */
+    fk.unreadable[0] = fk.unreadable[1] = false;
+    CHECK(!tb_cfg_load(blk, &io, NULL) && blk->ready && blk->active == 1 && serving(&b) && blk->serial == serial);    /* bank 0 is bad */
+  }
+  /* Only the active bank unreadable, the older usable record readable in the other bank: still the active one. */
+  fake_reset(); seed_bank(0, a.b, a.n, 10); fresh();
+  CHECK(transfer(&b, TB_CFG_DATA_MAX) == TB_R_OK && blk->active == 1);
+  fk.write_mode[0] = W_FAIL_OPEN; fk.kill_fails = true;   /* nothing reached bank 0, but the kill failed: unknown */
+  CHECK(transfer(&c, TB_CFG_DATA_MAX) == TB_R_STORAGE && reply.b == 1 && !blk->ready);
+  fk.kill_fails = false;
+  { uint32_t serial = blk->serial; fk.unreadable[1] = true;
+    CHECK(!tb_cfg_load(blk, &io, NULL) && blk->active == 1 && serving(&b) && blk->serial == serial && !blk->ready);
+    fk.unreadable[1] = false;
+    CHECK(!tb_cfg_load(blk, &io, NULL) && blk->ready && blk->active == 1 && serving(&b) && blk->serial == serial); }
+  /* A newer usable bank read during the reload replaces the unreadable active one (the unknown save had landed). */
+  fake_reset(); seed_bank(0, a.b, a.n, 10); fresh();
+  CHECK(transfer(&b, TB_CFG_DATA_MAX) == TB_R_OK && blk->active == 1);
+  fk.write_mode[0] = W_READBACK_ERR; fk.kill_fails = true;
+  CHECK(transfer(&c, TB_CFG_DATA_MAX) == TB_R_STORAGE && reply.b == 1 && !blk->ready);
+  fk.kill_fails = false;
+  { uint32_t serial = blk->serial; fk.unreadable[1] = true;
+    CHECK(tb_cfg_load(blk, &io, NULL) && blk->active == 0 && serving(&c) && blk->file_gen == 12 && blk->serial == serial + 1 && !blk->ready); }
+  /* A first load with the only stored bank unreadable still serves the default (nothing to have). */
+  fake_reset(); seed_bank(1, b.b, b.n, 3); fk.unreadable[1] = true;
+  fresh(); CHECK(!blk->ready && blk->active == TB_BANK_NONE && serving_default());
+
+  /* S1: generations wrap. A bank at 0xffffffff loses to the next save (generation 1, 0 skipped). */
+  fake_reset(); seed_bank(0, a.b, a.n, 0xffffffffu); fresh();
+  CHECK(blk->active == 0 && blk->file_gen == 0xffffffffu && query() == TB_R_OK && reply.a == 0xffffffffu);
+  CHECK(transfer(&b, TB_CFG_DATA_MAX) == TB_R_OK && blk->active == 1 && blk->file_gen == 1 && reply.a == 1);
+  CHECK(tb_cfg_rd32(fk.data[1] + TB_FILE_GEN) == 1);
+  fresh(); CHECK(blk->active == 1 && serving(&b) && blk->file_gen == 1 && blk->newest == 1);
+  CHECK(transfer(&c, TB_CFG_DATA_MAX) == TB_R_OK && blk->active == 0 && blk->file_gen == 2);
+  fresh(); CHECK(blk->active == 0 && serving(&c) && blk->file_gen == 2);
+  /* seeded pairs across the wrap, both orders */
+  static const uint32_t pair[][2] = {{0xffffffffu, 1}, {0xfffffffeu, 0xffffffffu}, {0xffffffffu, 0}, {5, 4}, {7, 7}};
+  static const unsigned win[] = {1, 1, 1, 0, 0};
+  for (unsigned k = 0; k < 5; k++) for (unsigned swap = 0; swap < 2; swap++) {
+    fake_reset(); seed_bank(swap, a.b, a.n, pair[k][0]); seed_bank(swap ^ 1, b.b, b.n, pair[k][1]);
+    fresh();
+    unsigned w = k == 4 ? 0 : (win[k] ^ swap);   /* a tie goes to bank 0 */
+    CHECK(blk->active == w && blk->newest == w && blk->file_gen == pair[k][w ^ swap]);
+  }
+  /* a reload never moves file_gen back: a newer save, then a reload that sees only the older bank */
+  fake_reset(); seed_bank(0, a.b, a.n, 0xfffffffeu); fresh();
+  CHECK(transfer(&b, TB_CFG_DATA_MAX) == TB_R_OK && blk->file_gen == 0xffffffffu);
+  fk.len[1] = 40; blk->ready = 0;   /* bank 1 cut: the reload sees bank 0 (0xfffffffe) only */
+  (void)tb_cfg_load(blk, &io, NULL);
+  CHECK(blk->active == 0 && blk->file_gen == 0xffffffffu);
+
+  /* S2: BEGIN and COMMIT agree on a CRC-32 that is not the received bytes' (a valid record of the same length): CRC. */
+  {
+    Rec x, y; rec_of_len(&x, 302, 30, 4); rec_of_len(&y, 302, 31, 5);
+    CHECK(x.n == y.n && memcmp(x.b, y.b, x.n));
+    fake_reset(); seed_bank(0, a.b, a.n, 10); fresh();
+    CHECK(query() == TB_R_OK);
+    uint32_t sid = reply.sid, crc = tb_cfg_crc32(y.b, y.n);
+    CHECK(op(TB_OP_BEGIN, sid, (uint32_t)x.n, crc, blk->file_gen, NULL, 0) == TB_R_OK);
+    for (size_t off = 0; off < x.n; off += TB_CFG_DATA_MAX) {
+      size_t k = x.n - off < TB_CFG_DATA_MAX ? x.n - off : TB_CFG_DATA_MAX;
+      CHECK(op(TB_OP_CHUNK, sid, (uint32_t)off, 0, 0, x.b + off, k) == TB_R_OK);
+    }
+    CHECK(op(TB_OP_COMMIT, sid, (uint32_t)x.n, crc, 0, NULL, 0) == TB_R_CRC && serving(&a) && fk.writes[1] == 0);
+  }
+  /* N3: the read-back must be exactly the bytes written (an old longer file whose tail a write did not cut). */
+  {
+    fake_reset(); seed_bank(0, a.b, a.n, 10); seed_bank(1, b.b, b.n, 3); fk.data[1][100] ^= 1;   /* bank 1: 810 bad bytes */
+    fresh(); CHECK(blk->active == 0);
+    Rec s302; rec_of_len(&s302, 302, 40, 6);
+    fk.write_mode[1] = W_NO_TRUNCATE;
+    CHECK(transfer(&s302, TB_CFG_DATA_MAX) == TB_R_STORAGE && reply.b == 0 && serving(&a) && fk.kills[1] == 1 && blk->active == 0);
+  }
+  /* N1 (store): a scratch failure on a reload restarts the 10 s count. */
+  {
+    TBCfgIO none = io; none.alloc = no_alloc;
+    fake_reset(); seed_bank(0, a.b, a.n, 4); fresh();
+    blk->retry = 10;
+    CHECK(!tb_cfg_load(blk, &none, NULL) && blk->retry == 0 && !blk->ready && serving(&a));
+  }
+  /* N5: a late copy of the last good COMMIT after the next BEGIN gets the old answer and leaves the new transfer alone. */
+  {
+    fake_reset(); fresh();
+    CHECK(transfer(&a, TB_CFG_DATA_MAX) == TB_R_OK && reply.a == 1);
+    uint32_t sid = token(), cseq = seq_no - 1, crc = tb_cfg_crc32(b.b, b.n);
+    CHECK(op(TB_OP_BEGIN, sid, (uint32_t)b.n, crc, blk->file_gen, NULL, 0) == TB_R_OK);
+    CHECK(op(TB_OP_CHUNK, sid, 0, 0, 0, b.b, TB_CFG_DATA_MAX) == TB_R_OK);
+    uint32_t keep = seq_no; seq_no = cseq;
+    CHECK(op(TB_OP_COMMIT, sid, (uint32_t)a.n, tb_cfg_crc32(a.b, a.n), 0, NULL, 0) == TB_R_OK && reply.a == 1 && blk->session.state == TB_SS_TRANSFER);
+    seq_no = keep;
+    for (size_t off = TB_CFG_DATA_MAX; off < b.n; off += TB_CFG_DATA_MAX) {
+      size_t k = b.n - off < TB_CFG_DATA_MAX ? b.n - off : TB_CFG_DATA_MAX;
+      CHECK(op(TB_OP_CHUNK, sid, (uint32_t)off, 0, 0, b.b + off, k) == TB_R_OK);
+    }
+    CHECK(op(TB_OP_COMMIT, sid, (uint32_t)b.n, crc, 0, NULL, 0) == TB_R_OK && reply.a == 2 && serving(&b));
+    /* no COMMIT yet: a COMMIT with sid and seq 0 is not taken as a repeat */
+    fake_reset(); fresh();
+    CHECK(query() == TB_R_OK && blk->session.commit_sid == 0);
+  }
+  /* N2: one hex character too many (an odd hex length) is refused, though the bytes before it decode. */
+  {
+    uint8_t raw[TB_CFG_RAW_MAX], wire[TB_CFG_WIRE_MAX + 2], back[TB_CFG_RAW_MAX];
+    TBCfgPacket q = {TB_OP_QUERY, 0, 0, 1, 0, 0, 42, NULL, 0};
+    size_t k = tb_cfg_packet(raw, sizeof raw, &q, false), w = tb_cfg_wrap(wire, sizeof wire, raw, k, false);
+    CHECK(w == 74 && wire[5] == 68 && tb_cfg_unwrap(wire, w, back, sizeof back, false) == k);
+    wire[w] = '0'; wire[5] = 69;
+    CHECK(!tb_cfg_unwrap(wire, w + 1, back, sizeof back, false));
+  }
+  free(blk); blk = NULL;
+}
+
 /* ---- 6: the getter ---- */
 static void getter_rules(void)
 {
@@ -657,6 +783,7 @@ int main(int argc, char **argv)
   store();
   store_no_heap();
   getter_rules();
+  fixes();
   if (fails) { printf("board_v2_cfg_test: %d of %d checks FAILED\n", fails, checks); return 1; }
   printf("board_v2_cfg_test: all %d checks passed\n", checks);
   return 0;
