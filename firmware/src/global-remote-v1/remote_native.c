@@ -291,6 +291,28 @@ static void board_emit(const TBCfgPacket *a,uint8_t *raw,size_t rawcap,uint8_t *
  size_t n=tb_cfg_packet(raw,rawcap,a,true);if(n)n=tb_cfg_wrap(wire,wirecap,raw,n,true);
  if(n)(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,wire,(unsigned)n,NULL);
 }
+#if TB_CFG_GATE && (!defined(TB_TRACE) || TB_TRACE)
+/* Trace only (harness request): when the gate refuses a board op, the first of gate_top()'s conditions that fails, read
+ * again in gate_top()'s order right after the refusal (a condition can change between the two reads; the line then says
+ * refused=none). The names: monitors (no monitor, input, link or system object), ota (tgr_ota_status nonzero), bonded,
+ * connection (nav_connection(TIO_STOCK_LINK_CONNECTED) false), folded, pin (the PIN lock), top (no top app, or one not
+ * on the positive list). TB_TRACE 0 (-DTB_TRACE=0) compiles it out. */
+static void board_gate_trace(const TBCfgPacket *q){
+ void *m=nav_monitors(),*i=m?nav_input(m):NULL,*l=m?nav_link(m):NULL,*sys=m?fm_system(m):NULL;
+ const char *top=NULL,*why;unsigned ota=0;
+ if(!i||!l||!sys)why="monitors";
+ else if((ota=tgr_ota_status(sys))!=0)why="ota";
+ else if(!nav_bonded(l))why="bonded";
+ else if(!nav_connection(TIO_STOCK_LINK_CONNECTED))why="connection";
+ else if(nav_folded(i))why="folded";
+ else if(lock_native_locked())why="pin";
+ else if(!(top=nav_top_app())||!listed(top))why="top";
+ else why="none";
+ native_log(1,0,0,0,"[TurboBoard] cfg gate refused=%s ota=%u top=%s op=%u seq=%u tid=%d",why,ota,top?top:"-",(unsigned)q->op,(unsigned)q->seq,td_gettid());
+}
+#else
+#define board_gate_trace(q) ((void)(q))
+#endif
 static void board_trace(const TBCfgPacket *q,const TBCfgPacket *a){
  native_log(1,0,0,0,"[TurboBoard] cfg op=%u sid=%08x seq=%u r=%u a=%u b=%u len=%u tid=%d",(unsigned)q->op,(unsigned)a->sid,(unsigned)q->seq,(unsigned)a->result,(unsigned)a->a,(unsigned)a->b,(unsigned)q->length,td_gettid());
  /* A GET reply's bytes, 32 to a line (A11.9: "GET returns the stored bytes in the trace"); 65 bytes on the stack. */
@@ -311,6 +333,7 @@ void tb_cfg_message(const TIONativeMessage *m){
  TBCfgPacket q;if(!tb_cfg_decode(raw,n,&q,false)){native_log(1,0,0,0,"[TurboBoard] cfg refused=codec bytes=%u",(unsigned)n);return;}
 #if TB_CFG_GATE
  if(!tgr_runtime_allowed()){
+  board_gate_trace(&q);
   Control *c=find();TBCfgBlock *b=c?c->board:NULL;
   if(!b){board_emit_small(&q,TB_R_BLOCKED);return;}
   TBCfgPacket a={.op=q.op,.result=TB_R_BLOCKED,.sid=q.sid,.seq=q.seq};board_trace(&q,&a);

@@ -30,7 +30,8 @@ static bool fail_alloc_at_size;
 static size_t fail_size;
 static uint32_t now_ms = 100;
 _Alignas(16) static uint8_t app[TIO_TAIL_END];
-static bool blocked, host_locked;
+static bool blocked, host_locked, host_unbonded, host_unconnected, host_folded;
+static const char *host_top = "com.rayneo.liteos.launcher";
 static int host_boots;
 volatile uint8_t stock_pref_force_sync;
 static char log_text[64][200];
@@ -58,16 +59,16 @@ void *nav_input(void *p) { return p; }
 void *nav_link(void *p) { return p; }
 void *fm_system(void *p) { return p; }
 unsigned tgr_ota_status(void *p) { (void)p; return blocked ? 1 : 0; }
-bool nav_bonded(void *p) { return p != NULL; }
+bool nav_bonded(void *p) { return p != NULL && !host_unbonded; }
 bool lock_native_locked(void) { return host_locked; }
 bool lock_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 bool battery_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 void lock_boot_early(void) { host_boots++; }
-bool nav_folded(void *p) { (void)p; return false; }
+bool nav_folded(void *p) { (void)p; return host_folded; }
 bool focus_screen_on(void) { return true; }
 bool fm_menu_plain(void *p) { return p == app; }
-int nav_connection(unsigned n) { (void)n; return 1; }
-const char *nav_top_app(void) { return "com.rayneo.liteos.launcher"; }
+int nav_connection(unsigned n) { (void)n; return !host_unconnected; }
+const char *nav_top_app(void) { return host_top; }
 void nav_screen_on(bool b) { (void)b; }
 void native_report_activity(void) {}
 void *tgr_indev_next(void *p) { (void)p; return NULL; }
@@ -162,7 +163,7 @@ static void reset(void)
   m8_tail_arm(app);
   for (unsigned a = 0; a < 4; a++) for (unsigned b = 0; b < 2; b++) files[a][b] = (File){.len = -1};
   allocations = frees = live_blocks = 0; board_reads = board_writes = board_kills = 0; sends = 0;
-  blocked = host_locked = false; stock_pref_force_sync = 0; open_fail_board = write_fail_board = kill_fail = 0; chunk = 0; now_ms = 100;
+  blocked = host_locked = host_unbonded = host_unconnected = host_folded = false; host_top = "com.rayneo.liteos.launcher"; stock_pref_force_sync = 0; open_fail_board = write_fail_board = kill_fail = 0; chunk = 0; now_ms = 100;
   fail_alloc_at_size = false; log_n = 0; host_boots = 0;
 }
 static void seed(unsigned bank, const uint8_t *rec, size_t n, uint32_t gen)
@@ -268,6 +269,22 @@ int main(void)
   blocked = false; host_locked = true;
   CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == GATED(TB_R_OK));
   host_locked = false;
+  /* The gate's trace line names the first failing condition, in gate_top()'s order (harness request; TB_TRACE). */
+#if TB_CFG_GATE && (!defined(TB_TRACE) || TB_TRACE)
+  {
+    static const char *const want[] = {"refused=ota ota=1 top=- op=5", "refused=bonded", "refused=connection", "refused=folded", "refused=pin",
+                                       "refused=top ota=0 top=com.rayneo.liteos.ota op=5", "refused=top ota=0 top=- op=5"};
+    for (unsigned k = 0; k < 7; k++) {
+      blocked = k == 0; host_unbonded = k <= 1; host_unconnected = k <= 2; host_folded = k <= 3; host_locked = k <= 4;
+      host_top = k == 5 ? "com.rayneo.liteos.ota" : k == 6 ? NULL : "com.rayneo.liteos.launcher";
+      log_n = 0;
+      CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && logged(want[k]) && logged("tid=3"));
+    }
+    blocked = host_unbonded = host_unconnected = host_folded = host_locked = false; host_top = "com.rayneo.liteos.launcher";
+    log_n = 0;
+    CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && !logged("cfg gate"));
+  }
+#endif
   /* RESET: the default with the block's serial */
   CHECK(send(TB_OP_RESET, TOK, 0, 0, 5, NULL, 0, &a) && a.result == TB_R_OK && a.a == 6);
   CHECK(getrec(&n, &s) == def && s == 3 && files[3][1].len == 16);
