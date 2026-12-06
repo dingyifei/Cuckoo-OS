@@ -87,6 +87,16 @@ static unsigned host_last_app;
 static int host_last_sets;
 unsigned tio_board_last_app(void) { return host_block ? host_last_app : 0u; }
 void tio_board_last_app_set(unsigned app) { host_last_sets++; if (host_block && tb_app_rememberable(app)) host_last_app = app; }
+/* TMG23: the failure events' per-boot latch (remote_native.c tio_board_log_first): a mask, reset by the tests that count
+ * a failure event more than once; host_log_controller false stands for "no controller yet" (every line logged). */
+static uint16_t host_logged;
+static bool host_log_controller = true;
+bool tio_board_log_first(unsigned bit) {
+  if (!host_log_controller) return true;
+  uint16_t m = (uint16_t)(1u << (bit & 15u));
+  if (host_logged & m) return false;
+  host_logged |= m; return true;
+}
 #include "board-emu-v2/board.c"
 #include "board-emu-v2/tb_blocks.c"
 #include "board-emu-v2/tb_main.c"
@@ -173,7 +183,8 @@ __attribute__((unused)) static uint64_t tree_sig(const Obj *o, uint64_t h) {
 static TFTFont font24[2], font48;
 static int fail_create, fail_add_event, fail_heap, fail_font, fail_font24;
 void *tio_lv_obj_create_ex(void *p, uint32_t f) { (void)f; return fail_create ? NULL : new_obj(p, K_BOX); }
-void *native_label_create(void *p) { return new_obj(p, K_LABEL); }
+static int fail_label;   /* TMG23: label creation fails (a partial page) */
+void *native_label_create(void *p) { return fail_label ? NULL : new_obj(p, K_LABEL); }
 void *menu_font(int a, int b) { (void)b; return a == 24 && !fail_font24 ? (void *)&font24[0] : a == 48 ? (void *)&font48 : NULL; }
 void tio_lv_obj_delete(void *o) { del_obj(o); }
 void tio_lv_obj_remove_flag(void *o, uint32_t f) { ((Obj *)o)->flags &= ~f; ((Obj *)o)->sets++; }
@@ -278,13 +289,17 @@ int dashboard_snapshot(void *m, void *buf) {
 }
 static char log_ring[64][200];
 static unsigned log_at;
-static int logs, trace165;   /* trace165: stage 3a's "font kept" trace line (event 165 result 1) */
+static int logs, trace165;
+static int ev_count[8][8];   /* TMG23: [event - 160][result] lines logged */   /* trace165: stage 3a's "font kept" trace line (event 165 result 1) */
 void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...) {
   (void)a; (void)b; (void)c; (void)d;
   char line[256];
   va_list ap;
   va_start(ap, f); vsnprintf(line, sizeof line, f, ap); va_end(ap);
   if (!strcmp(line, "[TurboBoard] event=165 result=1")) trace165++;
+  unsigned ee, rr;   /* TMG23: every failure event line, counted by (event, result) */
+  if (sscanf(line, "[TurboBoard] event=%u result=%u", &ee, &rr) == 2 && ee >= 160 && ee <= 167 && rr < 8) ev_count[ee - 160][rr]++;
+  if (TB_INJECT && sscanf(line, "[TurboBoard] event=%u result=%u", &ee, &rr) == 2) printf("injected run: %s\n", line);   /* seen even if the run stops later */
   snprintf(log_ring[log_at++ % 64], sizeof log_ring[0], "%s", line);   /* stage 4b: the last 64 lines, for trace checks */
   logs++;
 }
@@ -1594,7 +1609,7 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
         CHECK(!t->edge && t->page == 3 && t->dyn != TB_DYN_PARTIAL);
       } else {
         CHECK(bright_stop_ok(TB_EDGE_RIGHT, 8, false, true) && live_fonts == lf + 1 && live_lv == ll + 1);
-        int k165 = trace165;
+        host_logged = 0; int k165 = trace165;
         const void *kept = t->clocks;
         fail_font24 = 1;
         tick_ms += 3000; run_timer(t->probe);   /* the stop's root dies with no 24 px font: kept, the page is partial */
@@ -2013,6 +2028,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
 #include "board_v2_test_4b.inc"   /* stage 4b (BUILD-STAGE4.md B11) */
 #include "board_v2_test_4c.inc"   /* stage 4c (BUILD-STAGE4.md C9) */
 #include "board_v2_test_4m.inc"   /* stage 4 combined (board6, C6) */
+#include "board_v2_test_tmg23.inc"   /* TMG23: the failure events 161 to 166, once per boot */
 
 /* ---- stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9 at module level), in the TB_TEST_CLOCKS builds ---- */
 /* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
@@ -2268,7 +2284,7 @@ static int clocks_main(const char *dir) {
     int made = live_fonts;
     CHECK(made > 0);
     fail_font24 = 1;
-    int k165 = trace165;
+    host_logged = 0; int k165 = trace165;
     m8_hook_board_show(bv);   /* rebuilds: the old root dies with no 24 px font */
     CHECK(trace165 == k165 + 1);
     fail_font24 = 0;
@@ -2764,6 +2780,7 @@ int main(int argc, char **argv) {
   stage4b(bv, vm, dir);
   stage4c(bv, vm, dir);
   stage4m(bv, vm, dir);
+  stage_tmg23_events(bv, vm);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its
@@ -2774,7 +2791,7 @@ int main(int argc, char **argv) {
   int made = fonts_made;
   fail_font24 = 1;
   tick_ms += 1000;
-  int k165 = trace165;
+  host_logged = 0; int k165 = trace165;
   CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && live_fonts == 1 && t->clocks == kept && t->clocks->orphan && !t->font_used);
   CHECK(trace165 == k165 + 1);   /* stage 3a's trace 165 on this path (board5 fix round) */
   fail_font24 = 0;
@@ -2866,6 +2883,11 @@ int main(int argc, char **argv) {
   CHECK(live_timers == 0 && heap_blocks == 0 && gmtime_calls > 0 && live_fonts == 0 && fonts_made > 3 && live_lv == 0);
   printf("brightness peaks: main-en %.3f, r1-en %.3f, l1-en %.3f, main-zh %.3f, r1-zh %.3f, l1-zh %.3f (limit %.2f)\n",
          peak[0], peak[1], peak[2], peak[3], peak[4], peak[5], LB_PEAK_MAX);
+  /* TMG23: the failure event lines of the whole run, by (event, result); with TB_INJECT=N the runner checks that pair N's
+   * line is there (the injected failure reached, the log call made). */
+  printf("failure events:");
+  for (unsigned e = 1; e < 7; e++) for (unsigned r = 1; r < 8; r++) if (ev_count[e][r]) printf(" %u/%u=%d", 160 + e, r, ev_count[e][r]);
+  printf(" (TB_INJECT %d)\n", TB_INJECT);
   printf(fails ? "FAILED %d of %d checks\n" : "board_v2_test: all %2$d checks passed\n", fails, checks);
   return fails != 0;
 }

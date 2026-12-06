@@ -133,7 +133,20 @@ _Static_assert(TB_STOCK_SNAPSHOT_BYTES%4u==0u,"the snapshot buffer is whole word
 _Static_assert(TIO_LENS_MID==0x007700u&&TIO_LENS_HIGH==0x00b000u&&TIO_LENS_FULL==0x00ff00u&&TIO_LENS_TRACK==0x003800u,
                "the lens levels of section 4");
 
-static void trace(unsigned e,unsigned r){native_log(1,0,0,0,"[TurboBoard] event=%u result=%u",e,r);}
+/* The failure events 161 to 166, logged in every build: each (event, result) pair at most once per boot (the latch is a
+ * mask in the remote controller, tio_board_log_first; the module has no RAM of its own). So a failure that recurs on
+ * every tick (a partial page rebuilt each second while the heap is out) or on every data push logs one line, never a
+ * storm. Without a controller (the constructor's event 161, which comes before the first show makes it) the line is
+ * logged: that path runs once per stock BoardView construction. */
+static unsigned tb_fail_bit(unsigned e,unsigned r){
+  static const uint8_t first[6]={0,1,6,8,11,12},results[6]={1,5,2,3,1,1};   /* bit of (e, 1) and the results of each event */
+  if(e<161u||e>166u||r<1u||r>results[e-161u])return 15u;
+  return first[e-161u]+r-1u;
+}
+void tb_fail_event(unsigned e,unsigned r){
+  if(tio_board_log_first(tb_fail_bit(e,r)))native_log(1,0,0,0,"[TurboBoard] event=%u result=%u",e,r);
+}
+#define trace(e,r) tb_fail_event(e,r)
 /* Stage 2 trace lines: one native_log call each, only with TB_TRACE. */
 #if TB_TRACE
 #define TLOG(...) native_log(1,0,0,0,__VA_ARGS__)
@@ -460,7 +473,7 @@ static void load_into(TBData *d){
 /* Stage 4b (B3, B7): the schedule list's copy of every event's title, read from the snapshot (the times are the copy's own).
  * NULL when the heap is out (the list then shows the titles the copy holds). */
 static TBList *list_load(const TBData *d){
-  TBList *l=stream_memalign(8,sizeof *l);
+  TBList *l=TB_INJ(8)?NULL:stream_memalign(8,sizeof *l);
   uint32_t snap[TB_STOCK_SNAPSHOT_BYTES/4u];
   void *mgr=dashboard_manager();
   if(!l){trace(163,2);return NULL;}
@@ -473,7 +486,7 @@ static TBList *list_load(const TBData *d){
 /* A new heap copy of the shown data, or NULL when the heap is out (the board then draws empty lists). Stage 4b: with list
  * (the schedule list shows), the copy carries the list's titles too (B3). */
 static TBData *data_get(bool list){
-  TBData *d=stream_memalign(8,sizeof *d);
+  TBData *d=TB_INJ(7)?NULL:stream_memalign(8,sizeof *d);
   if(!d){trace(163,1);return NULL;}
   load_into(d);
   d->list=list?list_load(d):NULL;
@@ -560,7 +573,7 @@ static bool page_has(const TBPage *pg,unsigned type){
 static void fill(TBTail *t,void *root,const TBData *d){
   TBCtx x;
   TBCur c={root,0,false,true};
-  const uint8_t *strip=strip_get();
+  const uint8_t *strip=TB_INJ(5)?NULL:strip_get();
   TBPage pg;
   TBGroups g;
   unsigned mode;
@@ -602,7 +615,7 @@ static void fill(TBTail *t,void *root,const TBData *d){
     tb_side_page(t,&c,&pg,d,&x,false);
     if(page_has(&pg,TB_BLK_EVENT))t->lines=(uint32_t)(tb_event_pick(d,x.now,NULL)+1);   /* B8: the pick the tick compares */
   }
-  if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(162,5);}
+  if(!c.ok||TB_INJ(6)){t->dyn=TB_DYN_PARTIAL;trace(162,5);}
 }
 /* Hide every child of the stock root except ours (v1). add_flag(HIDDEN) invalidates the object's area every time, so objects
  * that are already hidden are skipped. */
@@ -656,9 +669,9 @@ static void build(void *bv,TBData *d,void *keep,void *keep_probe){
   if(t->root)tio_lv_obj_delete(t->root);   /* root_deleted forgets the objects, frees the old data and stops the old timers */
   forget(t);
   t->parent=parent;
-  r=box_new(parent,0,0,TB_W,TB_H,0);
+  r=TB_INJ(2)?NULL:box_new(parent,0,0,TB_W,TB_H,0);
   if(!r){drop_kept(t,d,keep,keep_probe);trace(162,1);return;}
-  if(!stream_add_event(r,root_deleted,TIO_STOCK_EVENT_DELETE,bv)){
+  if(TB_INJ(3)||!stream_add_event(r,root_deleted,TIO_STOCK_EVENT_DELETE,bv)){
     tio_lv_obj_delete(r);drop_kept(t,d,keep,keep_probe);trace(162,2);return;
   }
   t->root=r;
@@ -671,7 +684,7 @@ static void build(void *bv,TBData *d,void *keep,void *keep_probe){
   fill(t,r,shown_data);
   cover(bv);
   if(keep)t->timer=keep;
-  if(!t->timer){t->timer=stream_timer_create(tick,TB_TICK_MS,bv);if(!t->timer)trace(162,3);}
+  if(!t->timer){t->timer=TB_INJ(4)?NULL:stream_timer_create(tick,TB_TICK_MS,bv);if(!t->timer)trace(162,3);}
 }
 /* Rebuild with data d, keeping the tick and the probe (detached first: root_deleted must not delete a running or kept timer). */
 static void rebuild_with(void *bv,TBTail *t,TBData *d){
@@ -775,12 +788,12 @@ static void update_data(void *bv,TBTail *t,TBData *d){
   if(main_auto(t,strip)){
     /* Stage 4c: Main laid out again from the new copy; new objects rebuild it (the timers kept), new texts walk it. */
     if(tb_main_data(t,strip,d,&x)==TB_MAIN_REBUILD){rebuild_kept(bv,t);cover(bv);return;}
-    if(t->dyn==TB_DYN_PARTIAL)trace(164,1);
+    if(t->dyn==TB_DYN_PARTIAL||TB_INJ(9))trace(164,1);
   }else if(side){
     TBCur c={t->root,t->dyn,true,true};
     page_ctx(t,&x,strip,&g,mode);   /* stage 4b: the same selection levels as the build (B7) */
     tb_side_page(t,&c,&pg,d,&x,true);
-    if(!c.ok){t->dyn=TB_DYN_PARTIAL;trace(164,2);}
+    if(!c.ok||TB_INJ(10)){t->dyn=TB_DYN_PARTIAL;trace(164,2);}
   }
   cover(bv);
 }
@@ -957,7 +970,7 @@ static void probe_start(void *bv,TBTail *t){
   /* Review fix 2: the probe lives with our root (root_deleted deletes it). If the open just tore the root down, no timer
    * is made: nothing would own it. A message then waits for nothing and is cleared at the next show or tick. */
   if(!t->root||!alive(bv)){t->launch_ms=0;TLOG("[TurboBoard] probe none=no_root");return;}
-  t->probe=stream_timer_create(probe_tick,TB_PROBE_MS,bv);
+  t->probe=TB_INJ(13)?NULL:stream_timer_create(probe_tick,TB_PROBE_MS,bv);
   if(!t->probe){t->launch_ms=0;trace(166,1);}   /* no watch; a message is then cleared by the tick */
 }
 /* The probe (user data = the board), every 250 ms while a stock launch is watched, "Did not open" shows or (stage 3a) an
@@ -1416,14 +1429,12 @@ void *port_allocate_board(void){
  * the tail; otherwise the board stays plain stock. */
 void *m8_hook_board_ctor(void *bv,uint32_t a,uint32_t b,uint32_t c,uint32_t d){
   stock_board_ctor(bv,a,b,c,d);
-  if(!tail_fill_intact(bv)){trace(161,1);return bv;}
+  if(TB_INJ(1)||!tail_fill_intact(bv)){trace(161,1);return bv;}
   tail_arm(bv);
 #if TIO_EMU_ONLY
   native_log(1,0,0,0,"[TurboBoard] %s",tb_notice);
 #endif
-#if TB_TRACE
-  trace(160,0);   /* the tail armed: a trace line (the failure events 161 to 166 are logged in every build) */
-#endif
+  TLOG("[TurboBoard] event=%u result=%u",160u,0u);   /* the tail armed: a trace line (TB_TRACE only) */
   return bv;
 }
 /* BoardView::show: stock first, then our view over it, on the page it had unless the stock root is new (then Main). Returning

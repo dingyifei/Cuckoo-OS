@@ -197,6 +197,20 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     t->dyn = TB_DYN_PARTIAL;
     host_live.pomodoro_ms -= 1000u; now_value += 1; c4_tick();
     CHECK(t->root != root && t->dyn != TB_DYN_PARTIAL && label_at("18:19", 72, 100, TIO_LENS_FULL));
+    /* TMG23: the same rebuild with every label failing (the heap out): each tick (40, at the 250 ms rate of
+     * TB_SCREEN_OFF_FAST or the 1 s default alike) rebuilds a partial page, and event 162 result 5 is logged once, not once a
+     * tick. The time and the timer are put back, and one tick with labels rebuilds the whole page. */
+    {
+      int64_t now0 = now_value; uint32_t pm0 = host_live.pomodoro_ms;
+      host_logged = 0; int e5 = ev_count[2][5], rebuilt = 0;
+      fail_label = 1;
+      t->dyn = TB_DYN_PARTIAL;   /* as above: the first tick rebuilds, and every rebuild without labels is partial again */
+      for (int i = 0; i < 40; i++) { void *r0 = t->root; c4_tick(); if (t->root != r0) rebuilt++; }
+      CHECK(t->dyn == TB_DYN_PARTIAL && rebuilt >= 39 && ev_count[2][5] == e5 + 1);
+      printf("  tmg23 storm: dyn partial %d rebuilt %d lines %d\n", t->dyn == TB_DYN_PARTIAL, rebuilt, ev_count[2][5] - e5);
+      fail_label = 0; now_value = now0; host_live.pomodoro_ms = pm0; c4_tick();
+      CHECK(t->dyn != TB_DYN_PARTIAL && label_at("18:19", 72, 100, TIO_LENS_FULL));
+    }
     host_live.pomodoro = false; c4_tick();
     CHECK(!find_text(view(), "18:19") && label_at("14:30", 40, 100, TIO_LENS_MID) && view()->n == 18 && t->timer_child == TB_TIMER_CHILD_NONE);
     /* Chinese: the word at high. */

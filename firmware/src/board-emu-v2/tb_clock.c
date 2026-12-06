@@ -141,9 +141,9 @@ void tb_clocks_release(TBTail *t){
     bool own=k->icon48&&k->icon48_label;
     for(unsigned i=0;i<k->n;i++)own|=k->clk[i].own!=0;
     if(own){
-      void *f=menu_font(TB_TEXT_SIZE,0);
+      void *f=TB_INJ(12)?NULL:menu_font(TB_TEXT_SIZE,0);
       if(!f){   /* kept: stage 3a's trace 165 (always on) and stage 3b's clock line */
-        k->orphan=1;t->font_used=0;native_log(1,0,0,0,"[TurboBoard] event=%u result=%u",165u,1u);
+        k->orphan=1;t->font_used=0;tb_fail_event(165u,1u);
         CLOG("[TurboBoard] clock fonts kept=no_font24");return;
       }
       for(unsigned i=0;i<k->n;i++)

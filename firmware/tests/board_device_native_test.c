@@ -152,6 +152,7 @@ int main(int argc, char **argv)
   CHECK(tio_board_last_app() == 0);
   tio_board_last_app_set(TB_APP_CAMERA);
   CHECK(!timer.user && allocations == 0 && tio_board_last_app() == 0);
+  CHECK(tio_board_log_first(3) && tio_board_log_first(3) && !timer.user);   /* no controller: every call logs */
   /* prepare: the controller and nothing else (one allocation, no board bank opened), once. */
   tio_board_record_prepare();
   CHECK(timer.user && allocations == 1 && live_blocks == 1 && board_opens == 0 && sends == 0);
@@ -169,6 +170,10 @@ int main(int argc, char **argv)
   if (refused) { tio_board_last_app_set(refused); CHECK(tio_board_last_app() == TB_APP_CAMERA); }
   tio_board_last_app_set(TB_APP_NONE);
   CHECK(tio_board_last_app() == 0);
+  /* The failure events' latch (tb_fail_event): one true per bit per controller (per boot); none without a controller. */
+  CHECK(tio_board_log_first(3) && !tio_board_log_first(3) && !tio_board_log_first(3) && tio_board_log_first(4) && !tio_board_log_first(4));
+  CHECK(tio_board_log_first(15) && !tio_board_log_first(31));   /* bits wrap at 16: 31 is bit 15 */
+  { Control *c = find(); CHECK(c && c->board_logged == ((1u << 3) | (1u << 4) | (1u << 15))); }
   /* The controller's tick runs with no board work. */
   timer.callback(&timer); now_ms += 10000; timer.callback(&timer);
   CHECK(board_opens == 0 && sends == 0 && logs == 0);

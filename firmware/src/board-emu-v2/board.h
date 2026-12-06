@@ -372,6 +372,10 @@ void tio_board_record_prepare(void);
  * remote_native.c): never creates either; with none the getter returns 0 and the setter does nothing. The setter refuses what tb_app_rememberable refuses; 0 clears. */
 unsigned tio_board_last_app(void);
 void tio_board_last_app_set(unsigned app);
+/* The failure events 161 to 166 (board.c): one log line per (event, result) per boot. tio_board_log_first (remote_native.c)
+ * is the latch: true the first time a bit is asked for in this boot (and whenever there is no controller), else false. */
+void tb_fail_event(unsigned e,unsigned r);
+bool tio_board_log_first(unsigned bit);
 void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's icon, text and level in place */
 /* Stage 4c (C3, C4, C8): Main's tick and data update. Each lays Main out from what is relevant now; a change of the objects
  * Main holds asks the caller to rebuild (TB_MAIN_REBUILD); a change of what they show is a walk in place from t->dyn; the

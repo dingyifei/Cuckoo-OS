@@ -46,6 +46,24 @@
 #error "TB_BRIGHT_AUTO_HINT 1 needs link.ld stock_auto_brightness, which TMG23 does not carry"
 #endif
 
+/* TMG23 fault injection, for the acceptance lane only (manager's condition on the failure events 161 to 166: each reached
+ * once in fault injection on a twin of the release image that differs only by this switch). 0 (default, the release):
+ * nothing injected. N in 1..13: the failure behind pair N of board.c tb_fail_bit's order happens at its site, every time:
+ *   1 161/1 the tail fill reads damaged (board stays stock)   2 162/1 the root box is not made   3 162/2 its delete callback
+ *   4 162/3 the tick timer is not made   5 162/4 no strip   6 162/5 the page reads partial   7 163/1 no data copy
+ *   8 163/2 no list copy (schedule list open)   9 164/1 an update on Main reads partial   10 164/2 a side update reads partial
+ *   11 164/3 Main's walk reads partial   12 165/1 the stock 24 px font is missing at a root's death   13 166/1 the probe timer
+ *   is not made (an open from the board).
+ * Not refused in a device tree, so the twin differs from the release only here; such a build cannot carry the release's
+ * pins (moduleSHA256) and is made only with --repin into a scratch folder, so it never matches a pinned ZIP. */
+#ifndef TB_INJECT
+#define TB_INJECT 0
+#endif
+#if TB_INJECT < 0 || TB_INJECT > 13
+#error "TB_INJECT is 0 (release) or 1..13"
+#endif
+#define TB_INJ(k) (TB_INJECT == (k))
+
 /* R1 (OQ20): one encoding of the selection mode. 1 (default): header and page both read 1 column, 2 row, 3 item; 0 is
  * "the default" (in the header: column). 0: stage 2's two encodings (header 0 column, 1 row, 2 item, 3 column). */
 #ifndef TB_MODE_ONE_ENCODING

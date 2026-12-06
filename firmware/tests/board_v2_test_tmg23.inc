@@ -1,0 +1,75 @@
+/* ---- TMG23: the failure events 161 to 166, at most one line per (event, result) per boot. Included by board_v2_test.c
+ * after board_v2_test_4m.inc; stage_tmg23_events() runs after stage4m() and leaves the board on Main as it found it.
+ * Every emitter goes through tb_fail_event (board.c), whose latch is remote_native.c's tio_board_log_first (here the
+ * host_logged stub with the same rule; the remote side is tested in board_device_native_test.c). The tick-rate case (a
+ * partial Main rebuilt every tick while labels fail) is in board_v2_test_4c.inc. ---- */
+
+static int ev_lines(unsigned e, unsigned r) { return ev_count[e - 160][r]; }
+
+static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
+{
+  static const unsigned pairs[][2] = {{161, 1}, {162, 1}, {162, 2}, {162, 3}, {162, 4}, {162, 5}, {163, 1}, {163, 2},
+                                      {164, 1}, {164, 2}, {164, 3}, {165, 1}, {166, 1}};
+  /* 1. Each pair, asked for 50 times in one boot: one line. The pairs use distinct bits, so each logs its own line. */
+  host_logged = 0;
+  for (unsigned k = 0; k < sizeof pairs / sizeof pairs[0]; k++) {
+    unsigned e = pairs[k][0], r = pairs[k][1];
+    int before = ev_lines(e, r);
+    for (int i = 0; i < 50; i++) tb_fail_event(e, r);
+    CHECK(ev_lines(e, r) == before + 1);
+    if (ev_lines(e, r) != before + 1) printf("  event %u result %u: %d lines\n", e, r, ev_lines(e, r) - before);
+  }
+  CHECK(host_logged == 0x1fffu);   /* thirteen bits, one per pair */
+  /* An unknown pair shares the spare bit 15: one line for all of them. */
+  int l0 = logs;
+  for (int i = 0; i < 20; i++) tb_fail_event(167, 9);
+  CHECK(logs == l0 + 1 && (host_logged & 0x8000u));
+  /* With no controller yet (only the constructor's event 161 can come then), every call logs. */
+  host_log_controller = false;
+  l0 = logs;
+  for (int i = 0; i < 3; i++) tb_fail_event(161, 1);
+  CHECK(logs == l0 + 3);
+  host_log_controller = true;
+
+  /* 2. The real paths, repeated, in one boot (latch cleared first). */
+  host_logged = 0;
+  uint8_t r[12];
+  /* 162 result 1: the root cannot be made, at five shows. */
+  int e = ev_lines(162, 1);
+  fail_create = 1;
+  for (int i = 0; i < 5; i++) m8_hook_board_show(bv);
+  fail_create = 0;
+  CHECK(ev_lines(162, 1) == e + 1);
+  m8_hook_board_show(bv);
+  CHECK(t->root);
+  /* 162 result 2: the root's delete callback cannot be added, at five shows. */
+  e = ev_lines(162, 2);
+  fail_add_event = 1;
+  for (int i = 0; i < 5; i++) m8_hook_board_show(bv);
+  fail_add_event = 0;
+  CHECK(ev_lines(162, 2) == e + 1);
+  m8_hook_board_show(bv);
+  CHECK(t->root);
+  /* 163 result 1: no heap for the data copy, at five dashboard pushes. */
+  e = ev_lines(163, 1);
+  fail_heap = 1;
+  for (int i = 0; i < 5; i++) (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+  fail_heap = 0;
+  CHECK(ev_lines(163, 1) == e + 1);
+  (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+  m8_hook_board_show(bv);
+  CHECK(t->root && t->data);
+  /* 161: a damaged fill at three constructions. Before the first show there is no controller, so each construction logs
+   * (once per stock BoardView, never per tick); with a controller, one line. */
+  ctor_bytes = TB_STOCK_BOARD_BYTES + 4;
+  host_log_controller = false;
+  e = ev_lines(161, 1);
+  for (int i = 0; i < 3; i++) { uint8_t *bad = port_allocate_board(); CHECK(m8_hook_board_ctor(bad, 1, 2, 3, 4) == bad && !tb_tail(bad)); free(bad); }
+  CHECK(ev_lines(161, 1) == e + 3);
+  host_log_controller = true;
+  e = ev_lines(161, 1);
+  for (int i = 0; i < 3; i++) { uint8_t *bad = port_allocate_board(); CHECK(m8_hook_board_ctor(bad, 1, 2, 3, 4) == bad && !tb_tail(bad)); free(bad); }
+  CHECK(ev_lines(161, 1) == e + 1);
+  ctor_bytes = TB_STOCK_BOARD_BYTES;
+  host_logged = 0;
+}

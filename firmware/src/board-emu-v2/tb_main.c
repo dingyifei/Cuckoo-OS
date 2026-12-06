@@ -609,7 +609,7 @@ static unsigned main_check(TBTail *t,const uint8_t *strip,const TBData *d,const 
     t->lines=main_lines_sig(&c,strip,d,&x,NULL);
     t->live_sig=main_extra(t,&c,strip,d,&x,&lv);
     t->live_set=L.live_set;
-    if(!c.ok){t->dyn=TB_DYN_PARTIAL;native_log(1,0,0,0,"[TurboBoard] event=%u result=%u",164u,3u);}
+    if(!c.ok||TB_INJ(11)){t->dyn=TB_DYN_PARTIAL;tb_fail_event(164u,3u);}
   }
   /* A partial page is never walked, so its running timer would stand still (fix round, N2): rebuild it. */
   if(t->dyn==TB_DYN_PARTIAL&&timer_runs(&L,&lv))return TB_MAIN_REBUILD;
