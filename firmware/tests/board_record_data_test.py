@@ -203,7 +203,8 @@ def test_main_set(tmp):
     items = td['eventList']
     check(all(list(e) == TODO_KEYS for e in items), 'to-do key order')
     check([e['title'] for e in items] == ['Buy milk', 'Call back', '写报告'] and [e['isImportant'] for e in items] == [False, True, False], 'to-do titles/important')
-    check(all(isinstance(e['eventID'], str) and len(e['eventID']) == 16 and int(e['eventID'], 16) >= 0 for e in items), 'to-do ids 16 hex')
+    check(all(type(e['eventID']) is int and 0 < e['eventID'] < 2 ** 31 for e in items), 'to-do ids are integers (stock refuses a string id)')
+    check(not any(isinstance(e['eventID'], int) and e['eventID'] in {s['eventID'] for s in evs} for e in items), 'to-do ids apart from event ids')
     check(len({e['eventID'] for e in items}) == 3, 'to-do ids unique')
     check(all(e['eventType'] == 1 and e['createTime'] == now * 1000 and e['lastModifiedTime'] == now for e in items), 'to-do times (ms / s as logged)')
     check(got[1][3] and len((d / 'frames.bin').read_bytes()) > 506 and int((d / 'frames.tsv').read_text().splitlines()[2].split('\t')[11]) >= 2,

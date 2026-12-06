@@ -413,7 +413,9 @@ def sched_event(ctx, e):
 
 def todo_item(ctx, e):
     n = ctx.next_id()
-    values = {'eventType': 1, 'eventID': hashlib.sha256(b'todo-%d' % n).hexdigest()[:16], 'createTime': ctx.now_utc * 1000,
+    # An integer eventID, as the schedule's: stock refuses a hex-string one ("TodoProtocol.cpp:1370 todo eventID is invalid or
+    # missing", the batch discarded; acceptance rehearsal 2026-12-06). A logged-key override may still give any value.
+    values = {'eventType': 1, 'eventID': 200000000 + 7919 * n, 'createTime': ctx.now_utc * 1000,
               'title': e.get('title', 'To-do %d' % n), 'isImportant': bool(e.get('important', False)), 'status': 0,
               'lastModifiedTime': ctx.now_utc, 'eventSource': 0}
     return ordered(TODO_KEYS, values, e)
