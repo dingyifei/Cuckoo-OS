@@ -109,13 +109,17 @@ CMAP_FORMAT0_TINY = 2  # stock cmap type values (TFT_ABI_CMAP_* in font_abi.h; t
 CMAP_SPARSE_TINY = 3
 SPARSE_SPAN = 0x10000  # a SPARSE_TINY range and its u16 offsets stay below this
 WORDS_PER_LINE = 8
-NOTICE = ('Fusion Pixel Font 12px Mono 2026.11.10, Copyright (c) 2022, TakWolf (https://takwolf.com), '
+NOTICE_FMT = ('Fusion Pixel Font 12px Mono 2026.11.10, Copyright (c) 2022, TakWolf (https://takwolf.com), '
           'licensed under the SIL Open Font License, Version 1.1; with glyphs from Ark Pixel Font '
           '(Copyright (c) 2021, TakWolf), Cubic 11 and Galmuri (Copyright (c) 2019-2025 Lee Minseo). '
-          'Modified Version: subset, 1 bpp tables, doubled for 24 px and six times for a 72 px clock (with a redrawn '
-          'plain zero), with 46 added TurboIO pixel icons at U+E000..U+E02D (also four times for 48 px) and 4 marks at '
-          'U+E02E..U+E031. Licence texts ship with the source '
-          '(firmware/src/font-v1/LICENSES). Font name in this firmware: turbo-px12.')
+          'Modified Version: subset, 1 bpp tables, doubled for 24 px and six times for a 72 px clock%s, with 46 added TurboIO pixel '
+              'icons at U+E000..U+E02D (also four times for 48 px) and 4 marks at U+E02E..U+E031. Licence texts ship with '
+              'the source (firmware/src/font-v1/LICENSES). Font name in this firmware: turbo-px12.')
+
+
+def notice():
+    """The in-image notice; it names the redrawn clock zero only when CLOCK_PLAIN_ZERO puts it in (review S4)."""
+    return NOTICE_FMT % (' (with a redrawn plain zero)' if CLOCK_PLAIN_ZERO else '')
 
 
 def sha(data):
@@ -404,11 +408,12 @@ def render(ts):
          ' * Copyright (c) 2022, TakWolf (https://takwolf.com), with glyphs from Ark Pixel Font, Cubic 11 and Galmuri.\n',
          ' * Licensed under the SIL Open Font License, Version 1.1; the licence texts are in LICENSES/ next to this file.\n',
          ' * This file is a Modified Version of the Font Software (a subset converted to 1 bpp tables, doubled for 24 px,\n',
-         ' * digits and colon six times for a 72 px clock with a redrawn plain zero, 46 TurboIO pixel icons added at\n',
+         ' * digits and colon six times for a 72 px clock%s, 46 TurboIO pixel icons added at\n' % (
+             ' with a redrawn plain zero' if CLOCK_PLAIN_ZERO else ''),
          ' * U+E000..U+E02D in the Latin tables and four times in a 48 px icon table, and 4 marks at U+E02E..U+E031 in\n',
          ' * lat24). It is named turbo-px12 here and is not the original font. */\n',
          '#ifndef TFT_FONT_TABLES_INC\n#define TFT_FONT_TABLES_INC\n',
-         'TFT_NOTICE("%s");\n' % NOTICE]
+         'TFT_NOTICE("%s");\n' % notice()]
     for d in ts:
         n = d['name']
         bitmap, words, cmaps = d['table']

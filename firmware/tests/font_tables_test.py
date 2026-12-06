@@ -211,7 +211,9 @@ def main():
     zw, zh_, zrows = read_grid(CLOCK_TXT, 'zero-plain')
     zadv, zbw, zbh, zox, zoy, _ = G.tight(lat[0x30])
     check((zw, zh_) == (zbw, zbh) == (5, 8), 'zero-plain is not 5x8, or the font zero is not')
-    clock[0x30] = (zadv, (zw, zh_, zox, zoy), [int(r.replace('#', '1').replace('.', '0'), 2) for r in zrows])
+    plain = G.CLOCK_PLAIN_ZERO   # the generator's switch (OQ25): this test follows it (review S4)
+    if plain:
+        clock[0x30] = (zadv, (zw, zh_, zox, zoy), [int(r.replace('#', '1').replace('.', '0'), 2) for r in zrows])
     want = {'lat12': (lat_icons, lat_set | icon_set, 1), 'lat24': (lat_icons, lat_set | icon_set | mark_set, 2),
             'cjk12': (zh, cjk_set, 1), 'cjk24': (zh, cjk_set, 2), 'clk72': (clock, clk_set, 6), 'ico48': (lat_icons, icon_set, 4)}
     glyphs = 0
@@ -266,7 +268,7 @@ def main():
                 check(gid == 199 + i and adv == 12 * scale * 16 and grid_of(pixels, scale) == grid,
                       '%s: icon %s (U+%04X) does not round-trip' % (name, iname, 0xE000 + i))
     if 'lat12' in tables and 'clk72' in tables:
-        for cp in sorted(clk_set - {0x30}):
+        for cp in sorted(clk_set - ({0x30} if plain else set())):
             adv, pixels = decode(tables['clk72'], glyph_id(tables['clk72']['cmaps'], cp))
             adv12, pixels12 = decode(tables['lat12'], glyph_id(tables['lat12']['cmaps'], cp))
             check(adv == 6 * adv12 and pixels == {(6 * x + i, 6 * y + j) for x, y in pixels12 for i in range(6) for j in range(6)},
@@ -276,8 +278,11 @@ def main():
         want0 = {(6 * (zox + c) + i, 6 * (zoy + 7 - r) + j) for r in range(8) for c in range(5) if zrows[r][c] == '#'
                  for i in range(6) for j in range(6)}
         adv12, pixels12 = decode(tables['lat12'], glyph_id(tables['lat12']['cmaps'], 0x30))
-        check(adv == 6 * adv12 and pixels == want0, 'clk72: the zero is not clock-digits.txt zero-plain six times')
-        check(pixels12 != {(x // 6, y // 6) for x, y in pixels}, 'lat12: the text zero must keep the font zero (its mark)')
+        if plain:
+            check(adv == 6 * adv12 and pixels == want0, 'clk72: the zero is not clock-digits.txt zero-plain six times')
+            check(pixels12 != {(x // 6, y // 6) for x, y in pixels}, 'lat12: the text zero must keep the font zero (its mark)')
+        check(('with a redrawn plain zero' in text) == plain and ('(with a redrawn plain zero)' in text) == plain,
+              'the notice and the .inc header must name the redrawn zero exactly when CLOCK_PLAIN_ZERO is on')
     head = open(ICONS_H, encoding='ascii').read() if os.path.exists(ICONS_H) else ''
     defs = re.findall(r'#define (TB_ICON_\w+?) +0x([0-9A-F]{4})\n#define (TB_ICON_\w+)_U8 +"((?:\\x[0-9a-f]{2})+)"', head)
     check(len(defs) == len(icons) and '#define TB_ICON_COUNT %d\n' % len(icons) in head, 'tb_icons.h: %d icon defines' % len(defs))
@@ -298,8 +303,8 @@ def main():
     print('PASS font tables: font_tables.inc and tb_icons.h equal the regeneration; %d glyphs in 6 tables decode by '
           'fmt_txt rules to the font file pixels (24 px doubled, clock x6) or the icon grids, with their advances; every '
           'code point 0..0xFFFF finds a glyph exactly when its table should hold it; %d icons round-trip at 1x, 2x and 4x; '
-          'the 4 marks round-trip in lat24; the clock digits are the 12 px glyphs x6 with the plain zero; the font records of lat12, lat24, cjk12 and cjk24 equal the '
-          'pre-expand digests; notice and 4 licence texts present' % (glyphs, len(icons)))
+          'the 4 marks round-trip in lat24; the clock digits are the 12 px glyphs x6%s; the font records of lat12, lat24, cjk12 and cjk24 equal the '
+          'pre-expand digests; notice and 4 licence texts present' % (glyphs, len(icons), ' with the plain zero' if plain else ' (CLOCK_PLAIN_ZERO off: the font zero)'))
     return 0
 
 
