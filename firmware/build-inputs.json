@@ -391,14 +391,14 @@
       "after": "a7f25afe"
     },
     {
-      "offset": "0x518464",
-      "address": "0x106a8464",
-      "before": "90b583b0",
-      "role": "Entry trampoline board_show",
-      "kind": "bw",
+      "offset": "0x5132e4",
+      "address": "0x106a32e4",
+      "before": "05f0bef8",
+      "role": "Call site board_show",
+      "kind": "bl",
       "target": "m8_hook_board_show",
       "pad": 0,
-      "after": "a2f205bc"
+      "after": "05f0bef8"
     },
     {
       "offset": "0x51983c",
@@ -476,10 +476,10 @@
         "pad": 0
       },
       {
-        "role": "Entry trampoline board_show",
-        "offset": "0x518464",
-        "address": "0x106a8464",
-        "before": "90b583b0",
+        "role": "Call site board_show",
+        "offset": "0x5132e4",
+        "address": "0x106a32e4",
+        "before": "05f0bef8",
         "pad": 0
       },
       {
@@ -506,10 +506,10 @@
     ],
     "linkld": [
       {
-        "symbol": "resume_board_show",
-        "address": "0x106a8469",
-        "bytes": "0446806902afb8b1",
-        "what": "BoardView::show + 4, after the stolen push {r4,r7,lr}; sub sp,#0xc"
+        "symbol": "stock_board_show",
+        "address": "0x106a8465",
+        "bytes": "90b583b004468069",
+        "what": "BoardView::show entry (push {r4,r7,lr}; sub sp,#0xc; mov r4,r0; ldr r0,[r0,#0x18]); its one BL caller, FUN_106a3280 at 0x106a32e4, is the call site retargeted to m8_hook_board_show"
       },
       {
         "symbol": "resume_board_event",

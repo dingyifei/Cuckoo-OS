@@ -326,18 +326,12 @@ hold_hook_keepalive:
  movs r0,#0
  bx lr
 
-@ Board (src/board-emu-v2; BOARD2's src/board-emu-v1 used the same three). Stolen prologues of BoardView::show, the BoardView key handler and
-@ applyDashboardUpdate; none is PC-relative. build.py checks each against the stock bytes and the b.w against the site + 4.
+@ Board (src/board-emu-v2). Stolen prologues of the BoardView key handler and applyDashboardUpdate; neither is PC-relative.
+@ TMG23: BoardView::show is no longer entered through a trampoline: its one BL caller is retargeted ('Call site board_show')
+@ and the hook calls the stock entry (link.ld stock_board_show), because the 1.0.5.12 rebase cannot carry show + 4. build.py checks each against the stock bytes and the b.w against the site + 4.
 @ It stays at the end of the file, behind this comment: tests/battery_readonly_test.py reads the keep-alive blocks up to
 @ the next .balign or comment line, so nothing may follow them directly.
 #if TIO_BOARD
-.balign 2
-.global stock_board_show
-.type stock_board_show,%function
-.thumb_func
-stock_board_show:
-.byte 0x90,0xb5,0x83,0xb0
-b.w resume_board_show
 .balign 2
 .global stock_board_event
 .type stock_board_event,%function

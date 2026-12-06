@@ -79,7 +79,7 @@ __attribute__((used)) static const char tb_notice[]="TurboIO " TIO_RELEASE_LABEL
 
 extern void *port_stock_new(size_t);
 extern void stock_board_ctor(void *,uint32_t,uint32_t,uint32_t,uint32_t);   /* link.ld: the stock BoardView constructor */
-extern void stock_board_show(void *);                                       /* trampolines.S: stock prologue, then stock */
+extern void stock_board_show(void *);                                       /* link.ld: the stock BoardView::show entry (TMG23: its caller's BL is retargeted) */
 extern bool stock_board_event(void *,void *);
 extern void *stock_board_apply(void *,void *,uint32_t,uint32_t,uint32_t);
 extern void *tio_lv_obj_create_ex(void *,uint32_t),*native_label_create(void *),*menu_font(int,int);
