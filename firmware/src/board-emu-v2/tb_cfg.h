@@ -170,6 +170,7 @@ typedef struct {
   TBCfgSession session;
 } TBCfgBlock;
 _Static_assert(sizeof(TBCfgSession) == 40, "the session is 40 bytes (A7)");
+_Static_assert(sizeof(TBCfgBlock) == 2868, "the block: 2 x 1,040 slots, 732 reply bytes, 8 state bytes, serial, file_gen, session (A5)");
 _Static_assert(TB_FILE_MAX == 1040 && TB_FILE_READ == 1041, "file 16 + 1,024 bytes; a load reads 1,041");
 
 /* The file layer (the glue's tap_fs_* calls, or the host test's fake). read: bytes read (0..cap), TB_IO_ABSENT when the
