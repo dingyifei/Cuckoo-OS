@@ -100,7 +100,7 @@ def message(payload):
 
 
 def transfer(payload):
-    """A business 0x11 payload: stock's filetransfer.TransferMessage (protobuf-c descriptor 0x181e6ea8 of the 1.0.6.11 AP), one
+    """A business 0x11 payload: stock's filetransfer.TransferMessage (its protobuf-c descriptor in the 1.0.6.11 AP), one
     member: 1 file_info_sync {1 uuid, 2 file_name, 3 file_size, 4 md5, 5 bus_id} or 4 file_chunk {1 uuid, 2 chunk_id,
     3 chunk_start, 4 chunk_size, 5 chunk_data}. Returns {'member': 'sync'|'chunk', field name: value}; zero fields absent."""
     f = decode_pb(payload)

@@ -520,7 +520,7 @@ def kind_units(ctx, fr):
 # (nav_service.c, nav_runtime.c) and the music slot's state (music_service.c, music.c). The phone sends both as files through
 # stock's file share (ios-addon TNVTransport.m: rayneonet_sendFile of "turbo-navigation.tnv"; MusicBridge.m: "turbo-music.tmu").
 # Stock 1.0.6.11 receives business 0x11 in ft_on_file_transfer_recv 0x105136d8: the payload is a protobuf-c
-# filetransfer.TransferMessage (descriptor 0x181e6ea8; no PbMsg, no cmd string), oneof 1 file_info_sync {1 uuid, 2 file_name,
+# filetransfer.TransferMessage (its protobuf-c descriptor; no PbMsg, no cmd string), oneof 1 file_info_sync {1 uuid, 2 file_name,
 # 3 file_size (uint64), 4 md5, 5 bus_id}, 4 file_chunk {1 uuid, 2 chunk_id, 3 chunk_start (uint64), 4 chunk_size, 5 chunk_data}.
 # The receiver 0x10513370: a sync while a file is being received is refused ("file is recving, reject"); uuid, name and md5
 # are copied with snprintf into 64, 256 and 64 bytes; a size of 0x1400001 or more is refused ("file too large"); the buffer is
