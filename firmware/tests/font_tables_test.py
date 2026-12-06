@@ -12,16 +12,21 @@ MSB first across rows. Each decoded glyph is placed at its offsets and compared 
 0..0xFFFF is looked up: a glyph is found exactly for the code points the table should hold.
 
 The board icons (assets/fonts/pixel-icons.txt, read here by a parser of its own) round-trip: each U+E000 + i glyph of
-lat12 decodes back to the i-th 12x12 grid of the file, and each of lat24 to that grid with every pixel a uniform 2x2
-block; tb_icons.h names each code point. The clock table's digits and colon equal the decoded lat12 glyphs with every
+tbi24 decodes back to the i-th 12x12 grid of the file with every pixel a uniform 2x2 block; tb_icons.h names each code
+point. The clock table's digits and colon equal the decoded lat12 glyphs with every
 pixel six times, except the zero: clock-digits.txt's zero-plain (board stage 3a, read here by the same parser) in the
-font zero's box, six times. Stage 3a also: lat24 alone holds the four marks after the icons (U+E02E..U+E031, each its grid
-doubled, top row at the top of the line), and the ico48 table holds the 46 icons four times; both are decoded here.
+font zero's box, six times. Stage 3a also: the marks follow the icons (U+E02E..U+E033, each its grid doubled, top row
+at the top of the line; in tbi24 since TMG23), and the ico48 table holds the 46 icons four times; both are decoded here.
 Stage 3b: the pixel clock tables at 2x, 4x and 8x (clk24, clk48, clk96) are the lat12 digits and colon n times, with the
 plain zero exactly when CLOCK_PLAIN_ZERO is on, as clk72 (every pixel clock table is checked against it, clk72 too); the
 segment and dot-matrix tables equal clock-tables.txt glyph by glyph, with advances. The Latin and CJK records of lat12,
 lat24, cjk12 and cjk24 equal digests taken of the tables made before the general N x N expand replaced the fixed
 doubling (glyph_dsc words, bitmap bytes and cmaps up to the last font glyph).
+
+TMG23 (R1, board off = TMG22): lat12, lat24, cjk12 and cjk24, the tables the shim installs in the default chains at every
+boot, are byte for byte those of the tag fw/tmg22: their emitted C text equals the text of the tag's font_tables.inc
+(read with git show, never retyped), and their full digest (every glyph record, the whole bitmap, every cmap, the metrics)
+equals the digest of the tag's tables. No table but tbi24 and ico48 holds a code point of U+E000..U+F8FF.
 
 Run: TURBO_INPUTS=<inputs> python3 -I tests/font_tables_test.py
 """
@@ -40,6 +45,9 @@ ICONS_H = os.path.join(FW, 'src', 'board-emu-v2', 'tb_icons.h')
 ICONS_TXT = os.path.join(FW, 'assets', 'fonts', 'pixel-icons.txt')
 CLOCK_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-digits.txt')
 CLOCK_TABLES_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-tables.txt')
+TMG22_TAG = 'fw/tmg22'
+TMG22_INC = 'firmware/src/font-v1/font_tables.inc'
+CHAIN = ('lat12', 'lat24', 'cjk12', 'cjk24')   # the tables the shim installs in the 20 px and 24 px default chains
 MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right', 'chev-up', 'layer-bar')   # board stage 4b: the last two
 PIXEL_CLOCKS = {'clk24': 2, 'clk48': 4, 'clk72': 6, 'clk96': 8}   # every pixel clock table (stage 3b adds all but clk72)
 DRAWN = {'seg34': ('segment', 'M'), 'seg51': ('segment', 'L'), 'seg68': ('segment', 'XL'),
@@ -207,6 +215,36 @@ def read_drawn():
     return out
 
 
+def full_digest(table):
+    """SHA-256 of a whole table: every glyph_dsc word, the whole bitmap, every cmap and the TFT_FONT metrics."""
+    rec = (table['glyph'], table['bitmap'].hex(), [tuple(c) for c in table['cmaps']], table['metrics'])
+    return hashlib.sha256(repr(rec).encode()).hexdigest()
+
+
+def c_block(text, name):
+    """The emitted C text of one table: from its size comment to its TFT_FONT line."""
+    m = re.search(r'\n/\* %s: .*?static const TFTFont tft_%s_font[^\n]*\n' % (name, name), text, re.S)
+    return m.group(0) if m else None
+
+
+def tmg22_check(text, tables):
+    """R1: the default-chain tables equal fw/tmg22's. Returns {name: digest} for the report."""
+    git = subprocess.run(['git', '-C', FW, 'show', '%s:%s' % (TMG22_TAG, TMG22_INC)], capture_output=True, text=True)
+    if not check(git.returncode == 0 and 'tft_lat24_font' in git.stdout,
+                 'git show %s:%s failed (the tag is needed to check R1): %s' % (TMG22_TAG, TMG22_INC, git.stderr.strip())):
+        return {}
+    old = parse_inc(git.stdout)
+    out = {}
+    for name in CHAIN:
+        a, b = c_block(text, name), c_block(git.stdout, name)
+        check(a is not None and a == b, '%s: the C text differs from %s (board off must equal TMG22)' % (name, TMG22_TAG))
+        if name in tables and name in old:
+            d = full_digest(tables[name])
+            check(d == full_digest(old[name]), '%s: digest %s differs from %s\'s' % (name, d, TMG22_TAG))
+            out[name] = d
+    return out
+
+
 def main():
     if not os.environ.get('TURBO_INPUTS'):
         print('FAIL font tables: TURBO_INPUTS is not set')
@@ -220,7 +258,7 @@ def main():
     zh, _ = G.parse_bdf(members['fusion-pixel-12px-monospaced-zh_hans.bdf'])
     text = open(INC, encoding='ascii').read()
     tables = parse_inc(text)
-    check(sorted(tables) == sorted({'cjk12', 'cjk24', 'clk72', 'ico48', 'lat12', 'lat24'} | set(PIXEL_CLOCKS) | set(DRAWN)),
+    check(sorted(tables) == sorted({'cjk12', 'cjk24', 'clk72', 'ico48', 'lat12', 'lat24', 'tbi24'} | set(PIXEL_CLOCKS) | set(DRAWN)),
           'tables: %s' % sorted(tables))
     check(hashlib.sha256(open(CLOCK_TXT, 'rb').read()).hexdigest() == G.CLOCK_DIGITS_SHA256, 'clock-digits.txt is not the pinned file')
     check(hashlib.sha256(open(CLOCK_TABLES_TXT, 'rb').read()).hexdigest() == G.CLOCK_TABLES_SHA256, 'clock-tables.txt is not the pinned file')
@@ -251,8 +289,8 @@ def main():
     plain = G.CLOCK_PLAIN_ZERO   # the generator's switch (OQ25): this test follows it (review S4)
     if plain:
         clock[0x30] = (zadv, (zw, zh_, zox, zoy), [int(r.replace('#', '1').replace('.', '0'), 2) for r in zrows])
-    want = {'lat12': (lat_icons, lat_set | icon_set, 1), 'lat24': (lat_icons, lat_set | icon_set | mark_set, 2),
-            'cjk12': (zh, cjk_set, 1), 'cjk24': (zh, cjk_set, 2), 'clk72': (clock, clk_set, 6), 'ico48': (lat_icons, icon_set, 4)}
+    want = {'lat12': (lat, lat_set, 1), 'lat24': (lat, lat_set, 2), 'cjk12': (zh, cjk_set, 1), 'cjk24': (zh, cjk_set, 2),
+            'clk72': (clock, clk_set, 6), 'ico48': (lat_icons, icon_set, 4), 'tbi24': (lat_icons, icon_set | mark_set, 2)}
     glyphs = 0
     for name, (font, cps, scale) in want.items():
         t = tables.get(name)
@@ -283,26 +321,29 @@ def main():
     for name, (n, ncmaps, digest) in PRE_EXPAND.items():
         if name in tables:
             check(font_digest(tables[name], n, ncmaps) == digest, '%s: the font records differ from the pre-expand tables' % name)
-    if 'lat12' in tables and 'lat24' in tables:
-        check([c[:3] for c in tables['lat12']['cmaps'][4:]] == [(RUN, 0xE000, len(icons))], 'lat12: the icon cmap')
-        check([c[:3] for c in tables['lat24']['cmaps'][4:]] == [(RUN, 0xE000, len(icons) + len(MARKS))], 'lat24: the icon and mark cmap')
+    chain = tmg22_check(text, tables)
+    for name, t in tables.items():   # private use only in the board's own tables
+        pua = [cp for cp in range(0xE000, 0xF900) if glyph_id(t['cmaps'], cp)]
+        check(not pua or name in ('tbi24', 'ico48'), '%s holds private-use code points (U+%04X..)' % (name, pua[0] if pua else 0))
+    if 'tbi24' in tables:
+        check([c[:3] for c in tables['tbi24']['cmaps']] == [(RUN, 0xE000, len(icons) + len(MARKS))], 'tbi24: the icon and mark cmap')
         for i, name in enumerate(MARKS):
             w, h, rows = read_grid(ICONS_TXT, name)
-            gid = glyph_id(tables['lat24']['cmaps'], 0xE000 + len(icons) + i)
-            adv, pixels = decode(tables['lat24'], gid) if gid else (0, set())
+            gid = glyph_id(tables['tbi24']['cmaps'], 0xE000 + len(icons) + i)
+            adv, pixels = decode(tables['tbi24'], gid) if gid else (0, set())
             want_px = {(2 * c + a, 2 * (9 - r) + b) for r in range(h) for c in range(w) if rows[r][c] == '#' for a in range(2) for b in range(2)}
             # the top row of a mark is the top row of the line (row 0 at 9 above the baseline at 1x, BBX w h 0 10-h)
-            check(adv == 2 * w * 16 and pixels == want_px, 'lat24: mark %s does not round-trip' % name)
+            check(adv == 2 * w * 16 and pixels == want_px, 'tbi24: mark %s does not round-trip' % name)
         if 'ico48' in tables:
             for i, (iname, grid) in enumerate(icons):
                 gid = glyph_id(tables['ico48']['cmaps'], 0xE000 + i)
                 adv, pixels = decode(tables['ico48'], gid) if gid else (0, set())
                 check(gid == 1 + i and adv == 48 * 16 and grid_of(pixels, 4) == grid, 'ico48: icon %s (U+%04X) does not round-trip' % (iname, 0xE000 + i))
-        for scale, name in ((1, 'lat12'), (2, 'lat24')):
+        for scale, name in ((2, 'tbi24'),):
             for i, (iname, grid) in enumerate(icons):
                 gid = glyph_id(tables[name]['cmaps'], 0xE000 + i)
                 adv, pixels = decode(tables[name], gid) if gid else (0, set())
-                check(gid == 199 + i and adv == 12 * scale * 16 and grid_of(pixels, scale) == grid,
+                check(gid == 1 + i and adv == 12 * scale * 16 and grid_of(pixels, scale) == grid,
                       '%s: icon %s (U+%04X) does not round-trip' % (name, iname, 0xE000 + i))
     if 'lat12' in tables and 'clk72' in tables:
         for cp in sorted(clk_set - ({0x30} if plain else set())):
@@ -375,10 +416,13 @@ def main():
     if failures:
         print('FAIL font tables:\n  ' + '\n  '.join(failures[:40]) + ('\n  ...' if len(failures) > 40 else ''))
         return 1
-    print('PASS font tables: font_tables.inc and tb_icons.h equal the regeneration; %d glyphs in 6 tables decode by '
+    print('R1 default-chain tables equal %s (C text and full digest): %s' % (
+        TMG22_TAG, ', '.join('%s %s' % (n, chain[n]) for n in CHAIN if n in chain)))
+    print('PASS font tables: font_tables.inc and tb_icons.h equal the regeneration; %d glyphs in 7 tables decode by '
           'fmt_txt rules to the font file pixels (24 px doubled, clock x6) or the icon grids, with their advances; every '
-          'code point 0..0xFFFF finds a glyph exactly when its table should hold it; %d icons round-trip at 1x, 2x and 4x; '
-          'the %d marks round-trip in lat24; the clock digits are the 12 px glyphs x6%s; the font records of lat12, lat24, cjk12 and cjk24 equal the '
+          'code point 0..0xFFFF finds a glyph exactly when its table should hold it; lat12, lat24, cjk12 and cjk24 are '
+          'byte for byte fw/tmg22\'s and no table but tbi24 and ico48 holds a private-use code point; %d icons '
+          'round-trip at 2x (tbi24) and 4x (ico48); the %d marks round-trip in tbi24; the clock digits are the 12 px glyphs x6%s; the font records of lat12, lat24, cjk12 and cjk24 equal the '
           'pre-expand digests; notice and 4 licence texts present; stage 3b: %d clock glyphs in 10 tables equal the 12 px '
           'glyphs x2, x4, x6, x8%s, and the segment and dot-matrix drawings of clock-tables.txt, with their advances' % (
               glyphs, len(icons), len(MARKS), ' with the plain zero' if plain else ' (CLOCK_PLAIN_ZERO off: the font zero)', clock_glyphs,
