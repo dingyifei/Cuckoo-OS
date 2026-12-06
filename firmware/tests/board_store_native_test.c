@@ -231,6 +231,7 @@ static int replay(int argc, char **argv)
     FILE *f = fopen(path, "rb");
     if (!f) continue;
     files[3][b].len = (int)fread(files[3][b].bytes, 1, sizeof files[3][b].bytes, f);
+    if (fgetc(f) != EOF) printf("# seed %s truncated to %zu bytes\n", path, sizeof files[3][b].bytes);
     fclose(f);
   }
   uint8_t payloads[1 << 16];
@@ -328,14 +329,18 @@ int main(int argc, char **argv)
   /* The gate's trace line names the first failing condition, in gate_top()'s order (harness request; TB_TRACE). */
 #if TB_CFG_GATE && (!defined(TB_TRACE) || TB_TRACE)
   {
-    static const char *const want[] = {"refused=ota ota=1 top=- op=5", "refused=bonded", "refused=connection", "refused=folded", "refused=pin",
-                                       "refused=top ota=0 top=com.rayneo.liteos.ota op=5", "refused=top ota=0 top=- op=5"};
+    static const char *const want[] = {"refused=ota gate_ota=1 ota_byte=0 top=- op=5", "refused=bonded", "refused=connection", "refused=folded", "refused=pin",
+                                       "refused=top gate_ota=0 ota_byte=0 top=com.rayneo.liteos.ota op=5",
+                                       "refused=top gate_ota=0 ota_byte=0 top=- op=5"};
     for (unsigned k = 0; k < 7; k++) {
       blocked = k == 0; host_unbonded = k <= 1; host_unconnected = k <= 2; host_folded = k <= 3; host_locked = k <= 4;
       host_top = k == 5 ? "com.rayneo.liteos.ota" : k == 6 ? NULL : "com.rayneo.liteos.launcher";
       log_n = 0;
       CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && logged(want[k]) && logged("tid=3"));
     }
+    blocked = true; stock_pref_force_sync = 1; log_n = 0;   /* both OTA readings, told apart */
+    CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && logged("refused=ota gate_ota=1 ota_byte=1"));
+    stock_pref_force_sync = 0;
     blocked = host_unbonded = host_unconnected = host_folded = host_locked = false; host_top = "com.rayneo.liteos.launcher";
     log_n = 0;
     CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && !logged("cfg gate"));

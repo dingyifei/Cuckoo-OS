@@ -292,7 +292,10 @@ static void board_emit(const TBCfgPacket *a,uint8_t *raw,size_t rawcap,uint8_t *
  if(n)(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,wire,(unsigned)n,NULL);
 }
 #if TB_CFG_GATE && (!defined(TB_TRACE) || TB_TRACE)
-/* Trace only (harness request): when the gate refuses a board op, the first of gate_top()'s conditions that fails, read
+/* TB_TRACE lives in board.h, which this file does not include: only -DTB_TRACE=0 turns this line off (the other cfg lines
+ * of this file print whatever TB_TRACE is). gate_ota= is the gate's OTA status (tgr_ota_status); ota_byte= is the
+ * force-sync byte that blocks BEGIN, COMMIT and RESET inside an open gate (A7).
+ * Trace only (harness request): when the gate refuses a board op, the first of gate_top()'s conditions that fails, read
  * again in gate_top()'s order right after the refusal (a condition can change between the two reads; the line then says
  * refused=none). The names: monitors (no monitor, input, link or system object), ota (tgr_ota_status nonzero), bonded,
  * connection (nav_connection(TIO_STOCK_LINK_CONNECTED) false), folded, pin (the PIN lock), top (no top app, or one not
@@ -308,7 +311,7 @@ static void board_gate_trace(const TBCfgPacket *q){
  else if(lock_native_locked())why="pin";
  else if(!(top=nav_top_app())||!listed(top))why="top";
  else why="none";
- native_log(1,0,0,0,"[TurboBoard] cfg gate refused=%s ota=%u top=%s op=%u seq=%u tid=%d",why,ota,top?top:"-",(unsigned)q->op,(unsigned)q->seq,td_gettid());
+ native_log(1,0,0,0,"[TurboBoard] cfg gate refused=%s gate_ota=%u ota_byte=%u top=%s op=%u seq=%u tid=%d",why,ota,(unsigned)stock_pref_force_sync,top?top:"-",(unsigned)q->op,(unsigned)q->seq,td_gettid());
 }
 #else
 #define board_gate_trace(q) ((void)(q))
