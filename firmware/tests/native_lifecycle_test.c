@@ -51,6 +51,13 @@ static void *m8_page_open(void *p,uint32_t sid,M8Page **out){(void)p;(void)sid;(
 static void native_report_activity(void){}
 static unsigned knob_presses,knob_wheels;static void *knob_page;
 static void m8_page_knob(void *page,int32_t delta,bool press){knob_page=page;if(press)knob_presses++;else if(delta)knob_wheels++;}
+/* TMG23: the board's list-launch note in m8_hook_event (TIO_BOARD, on by default since tmg23(1)), gated by the guard's
+ * predicate (R2). Stubbed: this test checks the menu lifecycle, not the board memory (board_v2_test and
+ * board_guard_gate_test.py do). */
+static bool tb_guard_on(void){return true;}
+static unsigned board_notes;
+static unsigned tb_note_app(const char *name){(void)name;board_notes++;return 0;}
+const char *m8_hook_app_id(int index){(void)index;return "";}
 #include "menu_lifecycle.inc"
 int main(void){
  storage.canary=1u;   /* any value: this model's tail() decides armed or not; an armed destroy must clear it */
