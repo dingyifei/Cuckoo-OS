@@ -883,9 +883,7 @@ static void tick(void *timer){
       const TBData *d=data_or_empty(t->data);
       context(t,&x);
       /* The next event and the tomorrow rule depend on now: recheck them from the copy (never the snapshot). */
-      bool untitled=false;
-      (void)tb_main_lines(NULL,strip,d,&x,&untitled);
-      if(untitled&&t->data){
+      if(tb_main_untitled(strip,d,&x)&&t->data){
         /* The next event's title was not copied (12+ events, the eight titled ones ended): build the page again, which
          * reads the snapshot and copies the titles for the events not ended now, so the pick has its title. It cannot
          * repeat every tick: a fresh copy titles the pick for at least its next eight events. When no copy can be made

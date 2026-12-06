@@ -366,6 +366,7 @@ void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's 
 enum { TB_MAIN_KEEP, TB_MAIN_REBUILD, TB_MAIN_RELOAD };
 unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x,bool minute,bool new_day);
 unsigned tb_main_data(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x);
+bool tb_main_untitled(const uint8_t *strip,const TBData *d,const TBCtx *x);   /* stage 4c: the next event has no title */
 /* Stage 4c (C4): the weather copy from the snapshot's word 4 and its generation, and the unit; pure over guest words (host-
  * tested). snap: the snapshot's words. */
 void board_read_weather(const uint32_t *snap,TBData *d);

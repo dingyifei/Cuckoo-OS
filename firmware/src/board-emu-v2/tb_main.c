@@ -225,17 +225,7 @@ static uint32_t row(TBCur *c,TBRect r,unsigned kind,const TBData *d,const char *
  * (x->lay; NULL: laid out here from the data alone, nothing live) gives the top to-do and the next event. Which row object
  * holds which line follows stage 3: with both placed, the one higher on the lens (then further left) in row A; one alone in
  * row A when it sits at y 62 (the bottom band's one row), else in row B; an unused row stays at its own place, empty. */
-uint32_t tb_main_lines(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x,bool *untitled){
-  TBMainLay own;
-  const TBMainLay *L=x->lay;
-  if(!L){
-    TBMLIn in;
-    TSLive lv;
-    idle_live(&lv);
-    relevant(strip,d,x,&lv,false,&in);
-    main_layout(NULL,strip,&in,false,&own);
-    L=&own;
-  }
+static uint32_t lines_at(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x,const TBMainLay *L,bool *untitled){
   const TBEventTime *times=d->times;
   int next=next_event(strip,d,x);
   bool tomorrow=false;
@@ -268,6 +258,25 @@ uint32_t tb_main_lines(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx
   uint32_t h=5381u;
   for(unsigned r=0;r<2u;r++)h=row(c,rect[r],kind[r],d,e,tomorrow,hhmm,h);
   return h;
+}
+/* No layout given: laid out here from the data alone, nothing live (its own frame, so the callers that pass a layout do
+ * not carry one more on the stack). */
+static __attribute__((noinline)) uint32_t lines_idle(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x,bool *untitled){
+  TBMainLay own;
+  TBMLIn in;
+  TSLive lv;
+  idle_live(&lv);
+  relevant(strip,d,x,&lv,false,&in);
+  main_layout(NULL,strip,&in,false,&own);
+  return lines_at(c,strip,d,x,&own,untitled);
+}
+uint32_t tb_main_lines(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x,bool *untitled){
+  return x->lay?lines_at(c,strip,d,x,x->lay,untitled):lines_idle(c,strip,d,x,untitled);
+}
+/* The next event Main would show has no title (the tick reloads the copy then); no layout needed. */
+bool tb_main_untitled(const uint8_t *strip,const TBData *d,const TBCtx *x){
+  int next=next_event(strip,d,x);
+  return next>=0&&!tb_event_titled(d,(uint32_t)next);
 }
 
 /* ---- the other lines and the chips (C3, C4) ---- */
@@ -501,7 +510,8 @@ unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx
 }
 /* A data update on Main (board.c update_data, the apply hook): t->data is the new copy. A slot block that shows data (a
  * list) is never walked: Main is rebuilt. The unit is read with the weather copy (board.c load_into). */
-unsigned tb_main_data(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x){
+/* A drawn slot block that shows data (a list): its own frame, released before main_check runs. */
+static __attribute__((noinline)) bool data_slot_drawn(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x){
   for(unsigned i=0;strip&&i<TB_ML_SLOTS;i++){
     const uint8_t *s=strip+TB_REC_MAIN_SLOTS+TB_REC_SLOT_BYTES*i;
     if(s[0]&&(s[1]==TB_BLK_TODO_LIST||s[1]==TB_BLK_SCHED_LIST)){
@@ -511,8 +521,12 @@ unsigned tb_main_data(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx
       idle_live(&lv);
       relevant(strip,d,x,&lv,false,&in);
       main_layout(t,strip,&in,false,&L);
-      if(L.slot[i].state==TB_SLOT_DRAWN){MLOG("[TurboBoard] main rebuild by=data slot=%u",i);return TB_MAIN_REBUILD;}
+      if(L.slot[i].state==TB_SLOT_DRAWN){MLOG("[TurboBoard] main rebuild by=data slot=%u",i);return true;}
     }
   }
+  return false;
+}
+unsigned tb_main_data(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x){
+  if(data_slot_drawn(t,strip,d,x))return TB_MAIN_REBUILD;
   return main_check(t,strip,d,x,(t->live_set&TB_ML_CHIP_BIT(TB_CH_REC))!=0,false,"data");
 }
