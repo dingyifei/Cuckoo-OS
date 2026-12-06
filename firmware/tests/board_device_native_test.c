@@ -107,8 +107,41 @@ static void tbs(unsigned op, uint32_t sid, uint32_t a, uint32_t b, uint32_t c, c
   tgr_native_message(&m);
 }
 
-int main(void)
+/* --payloads DIR: every payload of DIR/payloads.bin at the offsets and lengths of DIR/frames.tsv (tools/board_record.py
+ * frames), through the remote family's handler, with a controller made as the board's show makes it. Prints one line per
+ * payload and exits 1 if any was answered, opened a board file or allocated. */
+static int payloads(const char *dir)
 {
+  char path[1024]; static uint8_t buf[1 << 16]; size_t pn = 0; int bad = 0, n = 0;
+  snprintf(path, sizeof path, "%s/payloads.bin", dir);
+  FILE *f = fopen(path, "rb"); if (!f) { printf("no %s\n", path); return 2; }
+  pn = fread(buf, 1, sizeof buf, f); fclose(f);
+  snprintf(path, sizeof path, "%s/frames.tsv", dir);
+  f = fopen(path, "r"); if (!f) { printf("no %s\n", path); return 2; }
+  reset(); tio_board_record_prepare();
+  char line[2048];
+  while (fgets(line, sizeof line, f)) {
+    if (!strncmp(line, "index", 5)) continue;
+    char *col[20]; int nc = 0; char *s = line;
+    while (nc < 20 && (col[nc] = strsep(&s, "\t"))) nc++;
+    if (nc < 13) continue;
+    size_t len = (size_t)strtoul(col[11], NULL, 10), off = (size_t)strtoul(col[12], NULL, 10);
+    if (off + len > pn) { printf("payload %s outside payloads.bin\n", col[0]); bad = 1; continue; }
+    unsigned s0 = sends, o0 = board_opens, a0 = allocations;
+    TIONativeMessage m = {.id = TIO_STOCK_MESSAGE_RNLINK, .bytes = (unsigned)len, .data = buf + off};
+    tgr_native_message(&m);
+    bool quiet = sends == s0 && board_opens == o0 && allocations == a0;
+    printf("payload %s %s (%zu bytes): %s\n", col[0], col[3], len, quiet ? "no answer, no board file, no allocation" : "ANSWERED OR TOUCHED");
+    bad |= !quiet; n++;
+  }
+  fclose(f); reset();
+  printf("board_device_native_test --payloads: %d payloads, %s\n", n, bad ? "FAILED" : "none answered");
+  return bad || !n;
+}
+
+int main(int argc, char **argv)
+{
+  if (argc == 3 && !strcmp(argv[1], "--payloads")) return payloads(argv[2]);
   size_t dn; const uint8_t *def = tb_strip_default(&dn);
   /* The getter: built-in record, serial 0, no controller made, nothing read. */
   reset();
