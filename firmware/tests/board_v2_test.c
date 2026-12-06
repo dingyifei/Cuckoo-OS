@@ -1690,6 +1690,278 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(t->page == -1 && t->sel_level == 0 && !t->edge && live_timers == 1 && heap_blocks == blocks && live_fonts == fonts);
 }
 
+/* ---- stage 4a (BUILD-STAGE4.md A10 items 1, 6, 7 and 8 at module level) ---- */
+/* A record copied from the built-in one with bytes changed, its CRC repaired. */
+static uint8_t s4_rec[4][TB_REC_MAX];
+static size_t s4_len[4];
+static void s4_fix(uint8_t *r, size_t n) { uint16_t c = tb_crc16(r, n - 2); r[n - 2] = (uint8_t)c; r[n - 1] = (uint8_t)(c >> 8); }
+/* A new record arrives: the getter's serial moves on. */
+static void s4_new(int which)
+{
+  if (which < 0) host_rec = NULL; else { host_rec = s4_rec[which]; host_rec_len = s4_len[which]; }
+  host_serial++;
+}
+static int s4_marks(void)
+{
+  int n = 0;
+  for (uint16_t i = 0; i < view()->n; i++) { Obj *o = view()->kids[i]; if (o->kind == K_BOX && o->h == TB_PAGER_DOT && (o->w == TB_PAGER_DOT || o->w == TB_PAGER_BAR) && o->y <= TB_PAGER_Y) n++; }
+  return n;
+}
+static int s4_heads(void) { return (find_text(view(), TB_MARK_CHEV_LEFT_U8) ? 1 : 0) + (find_text(view(), TB_MARK_CHEV_RIGHT_U8) ? 1 : 0); }
+/* The state a new record must leave (the "held" table of A6). */
+static bool s4_landed(void)
+{
+  bool ok = t->page == 0 && t->layer == 0 && t->sel_level == 0 && t->sel_group == 0 && t->sel_item == 0 && !t->edge && !t->edge_level &&
+            !t->edge_ms && !t->edge_key_ms && !t->fire && !t->msg_ms && !t->hold && !t->list && !t->stop && t->serial == host_serial && t->root;
+  if (!ok) printf("  landed: page %d sel %u/%u/%u edge %u lv %u ms %u/%u fire %u msg %u serial %u/%u root %p\n", t->page, t->sel_level, t->sel_group,
+                  t->sel_item, t->edge, t->edge_level, t->edge_ms, t->edge_key_ms, t->fire, t->msg_ms, t->serial, host_serial, t->root);
+  return ok;
+}
+static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
+{
+  (void)dir;
+  s2_vm = vm;
+  vm_state(0);
+  top_app = "com.rayneo.liteos.launcher";
+  sample_data(false, false);
+  size_t dn;
+  const uint8_t *def = tb_strip_default(&dn);
+  /* 0: one page a side (Left 1, Right 1 of the default), generation 41 */
+  {
+    uint8_t *r = s4_rec[0];
+    size_t at = TB_REC_HEADER + TB_REC_MAIN, l2 = TB_REC_PAGE + TB_REC_BLOCK * def[at + 1], l1 = TB_REC_PAGE + TB_REC_BLOCK * def[at + l2 + 1];
+    size_t r1 = TB_REC_PAGE + TB_REC_BLOCK * def[at + l2 + l1 + 1];
+    memcpy(r, def, at); memcpy(r + at, def + at + l2, l1 + r1);
+    r[TB_REC_NLEFT] = 1; r[TB_REC_NRIGHT] = 1; r[TB_REC_GENERATION] = 41;
+    s4_len[0] = at + l1 + r1 + 2; s4_fix(r, s4_len[0]);
+    CHECK(tb_record_check(r, s4_len[0], 0, NULL) == TB_CHK_OK);
+  }
+  /* 1: the default with generation 42 (the same pages: the record changed, the layout not) */
+  memcpy(s4_rec[1], def, dn); s4_len[1] = dn; s4_rec[1][TB_REC_GENERATION] = 42; s4_fix(s4_rec[1], dn);
+  /* 2: beyond kind 5 (the dial) on both ends */
+  memcpy(s4_rec[2], s4_rec[1], dn); s4_len[2] = dn;
+  s4_rec[2][TB_REC_BEYOND_L] = s4_rec[2][TB_REC_BEYOND_R] = TB_BEYOND_DIAL; s4_rec[2][TB_REC_BEYOND_L + 1] = s4_rec[2][TB_REC_BEYOND_R + 1] = 0;
+  s4_fix(s4_rec[2], dn);
+  CHECK(tb_record_check(s4_rec[2], dn, TB_CHECK_BUILTIN, NULL) == TB_CHK_OK);
+  /* 3: Main with the to-do item off and an XL clock (A10.8) */
+  memcpy(s4_rec[3], s4_rec[1], dn); s4_len[3] = dn;
+  s4_rec[3][TB_REC_MAIN_ITEMS] = TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT; s4_rec[3][TB_REC_MAIN_CLOCK_SIZE] = TB_SIZE_XL; s4_fix(s4_rec[3], dn);
+  int blocks = heap_blocks, fonts = live_fonts, timers0 = live_timers;
+  CHECK(live_timers == 1 && !t->probe);
+
+  /* A6: the same serial twice rebuilds nothing; the getter's serial 0 before any load matches a fresh tail. */
+  CHECK(t->serial == host_serial);
+  { Obj *r0 = t->root; run_timer(t->timer); run_timer(t->timer); CHECK(t->root == r0); }
+
+  /* The show: prepare (TB_CFG_EARLY_CONTROL), then the sync, then the show goes on (from_board and opened cleared). */
+  go_page(bv, -1);
+  CHECK(click() && t->sel_level != 0);
+  int prep = host_prepares;
+  t->opened = 1; t->from_board = TB_FROM_BOARD_OPEN;
+  s4_new(0);
+  m8_hook_board_show(bv);
+  CHECK(host_prepares == prep + (TB_CFG_EARLY_CONTROL ? 1 : 0));
+  CHECK(s4_landed() && !t->opened && !t->from_board && s4_marks() == 3 && live_timers == timers0 && heap_blocks == blocks);
+  int fonts_main = live_fonts;   /* Main's clock font */
+  /* the record's pages: one a side; the wheel stops at Right 1, then its edge stop (brightness up) */
+  go_page(bv, 1);
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->page == 1 && t->edge == TB_EDGE_RIGHT);
+  /* The probe serving the stop finds a new record: the stop ends, Main, the probe stays attached until its next run. */
+  {
+    void *pr = t->probe, *tk = t->timer;
+    Obj *r0 = t->root;
+    int sn = snapshot_calls;
+    s4_new(1);
+    tick_ms += 250; run_timer(pr);
+    CHECK(s4_landed() && t->root != r0 && t->timer == tk && t->probe == pr && snapshot_calls == sn + 1 && s4_marks() == 6);
+    tick_ms += 250; run_timer(pr);
+    CHECK(!t->probe && live_timers == timers0);
+  }
+
+  /* The tick: a selection on a side page, then a new record: Main at once, the tick kept, the data read again. */
+  go_page(bv, -1);
+  CHECK(click() && t->sel_level != 0);
+  {
+    void *tk = t->timer; Obj *r0 = t->root; int sn = snapshot_calls;
+    s4_new(0);
+    run_timer(tk);
+    CHECK(s4_landed() && t->timer == tk && t->root != r0 && snapshot_calls == sn + 1 && heap_blocks == blocks && s4_marks() == 3);
+    r0 = t->root; run_timer(tk); CHECK(t->root == r0);   /* the same serial: nothing */
+  }
+
+  /* The keys: a wheel step, a click and a hold that find a new record are consumed and do nothing else. */
+  {
+    static const unsigned keys[3] = {TB_KEY_NEXT, TB_KEY_CLICK, TB_KEY_HOLD};
+    for (unsigned k = 0; k < 3; k++) {
+      s4_new(-1);
+      run_timer(t->timer);
+      go_page(bv, -1);
+      CHECK(click() && t->sel_level != 0);
+      int oc = open_calls, sc = set_state_calls, ec = event_calls;
+      Obj *r0 = t->root;
+      s4_new(1);
+      tick_ms += 1000;
+      if (keys[k] == TB_KEY_CLICK) CHECK(click());
+      else CHECK(board_key_event(bv, keys[k]));
+      CHECK(s4_landed() && t->root != r0 && open_calls == oc && set_state_calls == sc && event_calls == ec);
+    }
+    /* a click on Main with a new record: consumed, no app list */
+    int sc = set_state_calls;
+    s4_new(-1);
+    CHECK(click() && set_state_calls == sc && s4_landed());
+    CHECK(!click() && set_state_calls == sc + 1);   /* the same record: stock's app list, as before */
+    vm_state(0);
+  }
+
+  /* A launch being watched is kept: Recorder from Left 1, then a new record. The watch goes on (no message on Main when it
+   * fails), a click on Main during it opens nothing; opened is kept. */
+  {
+    go_page(bv, -1);
+    int oc = open_calls;
+    CHECK(click() && click() && click() && open_calls == oc + 1 && t->launch_ms && t->probe && t->opened);
+    void *pr = t->probe; uint32_t lm = t->launch_ms;
+    s4_new(0);
+    tick_ms += 250; run_timer(pr);
+    CHECK(s4_landed() && t->launch_ms == lm && t->probe == pr && t->opened);
+    int sc = set_state_calls;
+    CHECK(click() && set_state_calls == sc && open_calls == oc + 1);   /* "launch busy" on Main */
+    for (int i = 0; i < 8 && t->probe; i++) { tick_ms += 250; run_timer(pr); }
+    CHECK(!t->launch_ms && !t->msg_ms && t->page == 0 && !t->probe);   /* refused: traced, no message */
+    tick_ms += 1000; run_timer(t->timer);
+    CHECK(live_timers == timers0);
+  }
+  /* "Did not open" showing on a side page, then a new record: dropped. */
+  {
+    go_page(bv, -1);
+    CHECK(click() && click() && click() && t->probe);
+    for (int i = 0; i < 6; i++) { tick_ms += 250; run_timer(t->probe); }
+    CHECK(t->msg_ms && label_at("Did not open", 40, 18, TIO_LENS_HIGH));
+    void *pr = t->probe;
+    s4_new(1);
+    tick_ms += 250; run_timer(pr);
+    CHECK(s4_landed() && !label_obj("Did not open"));
+    tick_ms += 250; run_timer(pr);
+    CHECK(!t->probe && live_timers == timers0);
+  }
+  /* A deferred edge fire waiting for the probe, then a new record: dropped, nothing opens. */
+  {
+    go_page(bv, -1);
+    probe_start(bv, t);
+    t->fire = TB_APP_TODO;
+    int oc = open_calls, sc = set_state_calls;
+    void *pr = t->probe;
+    s4_new(0);
+    tick_ms += 250; run_timer(pr);
+    CHECK(s4_landed() && open_calls == oc && set_state_calls == sc);
+    tick_ms += 250; run_timer(pr);
+    CHECK(!t->probe && live_timers == timers0);
+  }
+  /* Behind a stock app: the rebuild happens at once, from the tick, with no show. */
+  {
+    go_page(bv, -1);
+    CHECK(click() && t->sel_level != 0);
+    top_app = "com.rayneo.liteos.recorder";
+    int shows = show_calls; Obj *r0 = t->root;
+    s4_new(1);
+    run_timer(t->timer);
+    CHECK(s4_landed() && t->root != r0 && show_calls == shows);
+    top_app = "com.rayneo.liteos.launcher";
+    run_timer(t->timer);
+  }
+  /* Behind a TurboIO page the board opened (Focus from Left 1): the rebuild at once; from_board and opened are kept, and the
+   * show that follows clears them as before. */
+  {
+    go_page(bv, -1);
+    CHECK(click() && t->sel_level != 0);
+    launch(bv, t, vm, TB_APP_FOCUS);   /* as a click on the Focus tile does after its selection frame */
+    CHECK(t->from_board == TB_FROM_BOARD_OPEN && t->opened && vm_word(TIO_STOCK_MANAGER_STATE) == 1);
+    Obj *r0 = t->root; int shows = show_calls;
+    s4_new(0);
+    run_timer(t->timer);
+    CHECK(s4_landed() && t->root != r0 && show_calls == shows && t->from_board == TB_FROM_BOARD_OPEN && t->opened);
+    vm_state(0);
+    m8_hook_board_show(bv);
+    CHECK(!t->from_board && !t->opened && t->page == 0);
+  }
+  /* The apply hook with new data, with a root and without one: the page built whole on Main, the new copy shown, no leak. */
+  {
+    static const char *const td_x[2] = {"Record one", "Record two"};
+    go_page(bv, 1);
+    uint8_t rec[12];
+    make_todos(1000, 4000, td_x, 2);
+    Obj *r0 = t->root;
+    s4_new(1);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && s4_landed() && t->root != r0 && heap_blocks == blocks && t->data && t->data->todoN == 2);
+    CHECK(label_at("Record one", 60, 62, TIO_LENS_HIGH));
+    del_obj(t->root);   /* our root gone, the stock root the same */
+    CHECK(!t->root && live_timers == 0 && heap_blocks == blocks - 1);
+    s4_new(0);
+    sample_data(false, false);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && s4_landed() && heap_blocks == blocks && live_timers == timers0 && s4_marks() == 3);
+  }
+  /* The show after the sync with a refusal waiting: handled as before (the message on Main shows nothing). */
+  {
+    t->from_board = TB_FROM_BOARD_REFUSED; t->launch_ms = stamp(); t->opened = 1;
+    s4_new(1);
+    m8_hook_board_show(bv);
+    CHECK(!t->from_board && !t->opened && t->page == 0 && t->serial == host_serial);
+    for (int i = 0; i < 10 && t->probe; i++) { tick_ms += 250; run_timer(t->probe); }
+    CHECK(!t->probe && !t->msg_ms && live_timers == timers0);
+  }
+  /* A10.1: beyond kind 5 (the dial): no arrow head on any page, and no edge stop at either end. */
+  {
+    s4_new(2);
+    run_timer(t->timer);
+    CHECK(s4_landed() && s4_heads() == 0);
+    go_page(bv, 3);
+    CHECK(s4_heads() == 0);
+    tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->page == 3 && !t->edge && !t->probe);
+    go_page(bv, -2);
+    tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->page == -2 && !t->edge && !t->probe);
+    s4_new(1); run_timer(t->timer);
+    CHECK(s4_heads() == 2);
+  }
+  /* A10.8: tb_main_lines draws from the record it is given: the to-do item off and an XL clock give one row and no to-do. */
+  {
+    TBData *dd = data_load();
+    TBCtx cx;
+    context(t, &cx);
+    bool unt = false;
+    uint32_t two = tb_main_lines(NULL, s4_rec[1], dd, &cx, &unt), one = tb_main_lines(NULL, s4_rec[3], dd, &cx, &unt);
+    CHECK(two != one);
+    stream_free(dd);
+    s4_new(3);
+    run_timer(t->timer);
+    CHECK(s4_landed() && label_at("14:30", 40, 62, TIO_LENS_MID) && label_at("Design review", 112, 62, TIO_LENS_HIGH));
+    CHECK(!find_text(view(), "Prepare slides for Monday's review") && kid(t->dyn + 4)->text[0] == 0 && kid(t->dyn + 5)->text[0] == 0);
+    CHECK(!kid(t->dyn)->alive || native_has_flag(kid(t->dyn), TIO_STOCK_OBJ_FLAG_HIDDEN));   /* the to-do square not shown */
+  }
+  /* A10.6: strip_get checks the built-in record (pointer or bytes) with TB_CHECK_BUILTIN, and a stored record not again. */
+  {
+    static uint8_t copy[TB_REC_MAX];
+    memcpy(copy, def, dn);
+    host_rec = copy; host_rec_len = dn;
+    CHECK(strip_get() == copy);              /* the built-in bytes at another address: checked with the flag, passes */
+    copy[TB_REC_MAIN_SOON] = 200;           /* a stored record that would fail: returned as it is (the store checked it) */
+    CHECK(!is_builtin(copy, dn) && strip_get() == copy);
+    host_rec = NULL;
+    CHECK(strip_get() == def);
+  }
+  /* 20 record changes on every page with the heap, timers and fonts flat. */
+  for (int i = 0; i < 20; i++) {
+    go_page(bv, i % 2 ? 1 : -1);
+    s4_new(i % 3 == 0 ? -1 : i % 3 == 1 ? 1 : 0);
+    if (i % 4 == 0) run_timer(t->timer); else if (i % 4 == 1) CHECK(board_key_event(bv, TB_KEY_NEXT));
+    else if (i % 4 == 2) m8_hook_board_show(bv); else { uint8_t rec[12]; (void)m8_hook_board_apply(rec, vm, 0, 0, 2); }
+    CHECK(s4_landed() && heap_blocks == blocks && live_timers == timers0 && live_fonts == fonts_main);
+  }
+  /* Back to the built-in record, Left 1, as stage 1's tests continue. */
+  s4_new(-1);
+  m8_hook_board_show(bv);
+  go_page(bv, -1);
+  CHECK(t->page == -1 && t->sel_level == 0 && heap_blocks == blocks && live_timers == timers0 && live_fonts == fonts);
+}
+
 /* ---- stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9 at module level), in the TB_TEST_CLOCKS builds ---- */
 /* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
 static bool clock_ink(const TBClockObj *o, int *x0, int *y0, int *x1, int *y1) {
@@ -2431,6 +2703,7 @@ int main(int argc, char **argv) {
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
   stage2(bv, vm, dir);
   stage3a(bv, vm, dir);
+  stage4a(bv, vm, dir);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its

@@ -1015,6 +1015,13 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
     if(!used&&redraw)rebuild_kept(bv,t);
     return used;
   }
+  /* Stage 4a (A6): a click on Main while a launch is watched opens nothing (stock's app list included), as on a side page
+   * (review fix 4): a new record lands the board on Main with the watch kept. */
+  if(!side&&key==TB_KEY_CLICK&&t->launch_ms){
+    if(redraw)rebuild_kept(bv,t);
+    TLOG("[TurboBoard] launch busy app=main ms=%u",(unsigned)(now-t->launch_ms));
+    return true;
+  }
   TBDo d=tb_sel_key(&s,&g,!side,key);
   if(d.act==TB_DO_PAGE){
     int next=t->page+(key==TB_KEY_NEXT?1:-1);

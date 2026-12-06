@@ -1,0 +1,351 @@
+/* EMU-ONLY board stage 4a (BUILD-STAGE4.md A10 item 6, and the glue of A4 and A7): global-remote-v1/remote_native.c compiled
+ * with TIO_EMU_ONLY=1 on the host, its 32-bit timer field reads adapted by tests/board_store_native_host_test.py (the same
+ * shim as native_host_test.py), against a fake tap_fs_* file layer. It checks the two exports (the getter never allocates
+ * and never loads; the default with serial 0 without a controller, a block or a load; prepare makes the controller, the
+ * block and the first load, and traces who made the controller), tb_cfg_message end to end with wire messages (the reply
+ * sent through tdp_rnlink_send, built in the block's area; the gate; the OTA byte; the test token off), the real file
+ * calls (the 1,041-byte read, a short or oversize file, a failed write and the magic zeroed with "r+b", a failed kill),
+ * the controller timer's 10 s retry and the token's expiry, and that other families' messages pass untouched.
+ * Host only; no device, no stock bytes. */
+#include <assert.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdint.h>
+#include <stdbool.h>
+static void (*host_timer_callback(void *))(void *);
+static void *host_timer_user(void *);
+#include "remote_native_host.inc"
+#if !TIO_EMU_ONLY
+#error "this test builds remote_native.c with TIO_EMU_ONLY=1"
+#endif
+static int fails, checks;
+#define CHECK(c) do { checks++; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+
+typedef struct {void (*callback)(void *);void *user;} HostTimer;
+static HostTimer timer;
+static unsigned allocations, frees, live_blocks;
+static bool fail_alloc_at_size;
+static size_t fail_size;
+static uint32_t now_ms = 100;
+_Alignas(16) static uint8_t app[TIO_TAIL_END];
+static bool blocked, host_locked;
+static int host_boots;
+volatile uint8_t stock_pref_force_sync;
+static char log_text[64][200];
+static int log_n;
+void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...)
+{
+  (void)a; (void)b; (void)c; (void)d;
+  va_list ap; va_start(ap, f);
+  vsnprintf(log_text[log_n % 64], sizeof log_text[0], f, ap);
+  va_end(ap);
+  log_n++;
+}
+static bool logged(const char *s) { for (int i = 0; i < 64 && i < log_n; i++) if (strstr(log_text[i], s)) return true; return false; }
+int td_gettid(void) { return 3; }
+static void (*host_timer_callback(void *p))(void *) { return ((HostTimer *)p)->callback; }
+static void *host_timer_user(void *p) { return ((HostTimer *)p)->user; }
+void *stream_memalign(size_t al, size_t n) { (void)al; if (fail_alloc_at_size && n == fail_size) return NULL; allocations++; live_blocks++; return malloc(n); }
+void stream_free(void *p) { frees++; live_blocks--; free(p); }
+void *stream_timer_next(void *previous) { return !previous && timer.user ? &timer : NULL; }
+void *stream_timer_create(void (*cb)(void *), uint32_t period, void *user) { assert(period == 1000 && !timer.user); timer = (HostTimer){cb, user}; return &timer; }
+uint32_t stream_tick(void) { return now_ms; }
+uint32_t tap_random(void) { return 77; }
+void *nav_monitors(void) { return app; }
+void *nav_input(void *p) { return p; }
+void *nav_link(void *p) { return p; }
+void *fm_system(void *p) { return p; }
+unsigned tgr_ota_status(void *p) { (void)p; return blocked ? 1 : 0; }
+bool nav_bonded(void *p) { return p != NULL; }
+bool lock_native_locked(void) { return host_locked; }
+bool lock_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
+bool battery_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
+void lock_boot_early(void) { host_boots++; }
+bool nav_folded(void *p) { (void)p; return false; }
+bool focus_screen_on(void) { return true; }
+bool fm_menu_plain(void *p) { return p == app; }
+int nav_connection(unsigned n) { (void)n; return 1; }
+const char *nav_top_app(void) { return "com.rayneo.liteos.launcher"; }
+void nav_screen_on(bool b) { (void)b; }
+void native_report_activity(void) {}
+void *tgr_indev_next(void *p) { (void)p; return NULL; }
+void *tgr_indev_group(void *p) { return p; }
+void *tgr_indev_driver(void *p) { return p; }
+unsigned tgr_indev_type(void *p) { (void)p; return 0; }
+bool tgr_intercept(void *p) { (void)p; return true; }
+unsigned tgr_group_send(void *p, uint32_t key) { (void)p; (void)key; return 0; }
+void tgr_raw_wheel(const void *p) { (void)p; }
+void tgr_sim_wheel(int d) { (void)d; }
+void fm_language_changed(void) {}
+void fm_relayout(unsigned rows) { (void)rows; }
+void fm_sync(void *p) { (void)p; }
+void native_snap(void *p) { (void)p; }
+/* The reply: kept whole (up to 491 bytes), with the address it was sent from. */
+static uint8_t reply_wire[TB_CFG_WIRE_MAX];
+static unsigned reply_n, sends;
+static const uint8_t *reply_from;
+int tdp_rnlink_send(unsigned business, const uint8_t *p, unsigned n, void *ctx)
+{
+  assert(business == 15 && n <= TB_CFG_WIRE_MAX && !ctx);
+  memcpy(reply_wire, p, n); reply_n = n; reply_from = p; sends++;
+  return 0;
+}
+
+/* ---- the fake file layer: the menu, tile and language families' files and the two board banks ---- */
+typedef struct { uint8_t bytes[1200]; int len; size_t pos; bool writing; } File;
+static File files[4][2];
+static int file_error, open_fail_board, write_fail_board, kill_fail;
+static size_t chunk;
+static unsigned board_reads, board_writes, board_kills;
+void *tap_fs_fopen(const char *path, const char *mode)
+{
+  unsigned family = strstr(path, "turbo_board_v1_") ? 3 : strstr(path, "turbo_tiles_") ? 1 : strstr(path, "turbo_lang_") ? 2 : 0;
+  size_t n = strlen(path);
+  unsigned bank = (unsigned)(path[n - 5] - '0');
+  assert(bank < 2);
+  if (family == 3) {
+    assert(!strncmp(path, "/mnt/nand_data/turbo_board_v1_", 30));
+    if (open_fail_board & (1 << bank)) { file_error = 5; return NULL; }
+  }
+  File *f = &files[family][bank];
+  f->pos = 0;
+  if (mode[0] == 'w') { f->writing = true; f->len = 0; if (family == 3) board_writes++; }
+  else if (!strcmp(mode, "r+b")) {
+    if (family == 3) board_kills++;
+    if (f->len < 0) { file_error = 2; return NULL; }
+    if (kill_fail) { file_error = 5; return NULL; }
+    f->writing = true;
+  } else {
+    assert(!strcmp(mode, "rb"));
+    f->writing = false;
+    if (family == 3) board_reads++;
+    if (f->len < 0) { file_error = 2; return NULL; }
+  }
+  return f;
+}
+size_t tap_fs_fread(void *out, size_t size, size_t n, void *h)
+{
+  File *f = h; assert(size == 1 && !f->writing);
+  size_t left = (size_t)f->len - f->pos;
+  if (n > left) n = left;
+  if (chunk && n > chunk) n = chunk;
+  memcpy(out, f->bytes + f->pos, n); f->pos += n;
+  return n;
+}
+size_t tap_fs_fwrite(const void *in, size_t size, size_t n, void *h)
+{
+  File *f = h; assert(size == 1 && f->writing);
+  if (write_fail_board && f >= &files[3][0] && f <= &files[3][1]) {   /* a board bank: half written, then the error */
+    size_t k = n / 2; memcpy(f->bytes + f->pos, in, k); f->pos += k; if ((int)f->pos > f->len) f->len = (int)f->pos; write_fail_board = 0; return 0;
+  }
+  if (chunk && n > chunk) n = chunk;
+  assert(f->pos + n <= sizeof f->bytes);
+  memcpy(f->bytes + f->pos, in, n); f->pos += n;
+  if ((int)f->pos > f->len) f->len = (int)f->pos;
+  return n;
+}
+int tap_fs_ferror(void *p) { (void)p; return 0; }
+int tap_fs_feof(void *p) { File *f = p; return f->pos == (size_t)f->len; }
+int tap_fs_fflush(void *p) { (void)p; return 0; }
+int tap_fs_fileno(void *p) { (void)p; return 5; }
+int tap_fs_fsync(int fd) { (void)fd; return 0; }
+int tap_fs_fclose(void *p) { (void)p; return 0; }
+int *tap_fs_errno(void) { return &file_error; }
+
+static void reset(void)
+{
+  if (timer.user) { Control *c = timer.user; if (c->board) stream_free(c->board); stream_free(c); }
+  timer = (HostTimer){0};
+  memset(app, 0, sizeof app);
+  m8_tail_arm(app);
+  for (unsigned a = 0; a < 4; a++) for (unsigned b = 0; b < 2; b++) files[a][b] = (File){.len = -1};
+  allocations = frees = live_blocks = 0; board_reads = board_writes = board_kills = 0; sends = 0;
+  blocked = host_locked = false; stock_pref_force_sync = 0; open_fail_board = write_fail_board = kill_fail = 0; chunk = 0; now_ms = 100;
+  fail_alloc_at_size = false; log_n = 0; host_boots = 0;
+}
+static void seed(unsigned bank, const uint8_t *rec, size_t n, uint32_t gen)
+{
+  File *f = &files[3][bank];
+  if (n) memcpy(f->bytes + TB_FILE_HEAD, rec, n);
+  f->len = (int)tb_file_seal(f->bytes, gen, n);
+}
+/* A valid record of 46 + 4k bytes (k <= 17: one right page of k - 1 tiles). */
+static size_t make(uint8_t *r, unsigned k, unsigned style)
+{
+  size_t dn; const uint8_t *d = tb_strip_default(&dn);
+  memcpy(r, d, 44);
+  r[TB_REC_NLEFT] = 0; r[TB_REC_NRIGHT] = k ? 1 : 0; r[TB_REC_MAIN_CLOCK] = (uint8_t)style;
+  size_t n = 44;
+  if (k) { r[n++] = TB_GRID_4X4; r[n++] = (uint8_t)(k - 1); r[n++] = TB_TITLE_APPS; r[n++] = TB_STATUS_TIME;
+    for (unsigned i = 0; i + 1 < k; i++) { r[n++] = TB_BLK_SHORTCUT; r[n++] = (uint8_t)((i / 4) << 4 | (i % 4)); r[n++] = 0x11; r[n++] = (uint8_t)(1 + i % 13); } }
+  uint16_t c = tb_crc16(r, n); r[n++] = (uint8_t)c; r[n++] = (uint8_t)(c >> 8);
+  assert(!tb_record_check(r, n, 0, NULL));
+  return n;
+}
+static uint32_t seqn = 1;
+/* The token QUERY issues for client 9: tap_random's 77, or the test token (TB_CFG_TEST_TOKEN 1). */
+#if TB_CFG_TEST_TOKEN
+#define TOK tb_cfg_test_token(9)
+#else
+#define TOK 77u
+#endif
+/* The gate's answer for a refused op: BLOCKED, or (TB_CFG_GATE 0, no gate) what the op itself answers. */
+#define GATED(r) (TB_CFG_GATE ? TB_R_BLOCKED : (r))
+/* One request through tb_cfg_message; the decoded reply in *a (false when no reply was sent). */
+static bool send(unsigned op, uint32_t sid, uint32_t a, uint32_t b, uint32_t c, const uint8_t *data, size_t n, TBCfgPacket *out)
+{
+  TBCfgPacket q = {(uint8_t)op, 0, sid, seqn++, a, b, c, data, n};
+  uint8_t raw[TB_CFG_RAW_MAX], wire[TB_CFG_WIRE_MAX];
+  size_t k = tb_cfg_packet(raw, sizeof raw, &q, false), w = tb_cfg_wrap(wire, sizeof wire, raw, k, false);
+  assert(k && w);
+  TIONativeMessage m = {.id = TIO_STOCK_MESSAGE_RNLINK, .bytes = (unsigned)w, .data = wire};
+  unsigned before = sends;
+  tb_cfg_message(&m);
+  if (sends == before) return false;
+  static uint8_t rr[TB_CFG_RAW_MAX];
+  size_t rk = tb_cfg_unwrap(reply_wire, reply_n, rr, sizeof rr, true);
+  return rk && tb_cfg_decode(rr, rk, out, true) && out->seq == q.seq && out->op == op;
+}
+static const uint8_t *getrec(size_t *n, uint32_t *s) { return tio_board_record(n, s); }
+
+int main(void)
+{
+  uint8_t r1[TB_REC_MAX], r2[TB_REC_MAX];
+  size_t n1 = make(r1, 17, TB_STYLE_SEGMENT), n2 = make(r2, 5, TB_STYLE_DOTS), dn, n;
+  const uint8_t *def = tb_strip_default(&dn);
+  uint32_t s;
+  TBCfgPacket a;
+
+  /* The getter with no controller: the default, serial 0, nothing allocated, nothing read. */
+  reset();
+  CHECK(getrec(&n, &s) == def && n == dn && s == 0 && allocations == 0 && board_reads == 0);
+  /* A controller made by another path (a settings family): no block, the default with serial 0, the trace says "other". */
+  CHECK(control() && allocations == 1 && logged("control made by=other"));
+  CHECK(getrec(&n, &s) == def && s == 0 && board_reads == 0 && allocations == 1 && !find()->board);
+  timer.callback(&timer);   /* the controller's tick with no block: nothing */
+  CHECK(board_reads == 0 && allocations == 1);
+  /* prepare: the block and the first load (two reads), serial 1, the default (nothing stored) */
+  tio_board_record_prepare();
+  CHECK(find()->board && allocations == 3 && frees == 1 && board_reads == 2 && live_blocks == 2);   /* the controller, the block, a scratch made and freed */
+  CHECK(getrec(&n, &s) == def && s == 1 && logged("store load by=prepare bank0=0 bank1=0 ready=1"));
+  tio_board_record_prepare();   /* once only */
+  CHECK(board_reads == 2 && live_blocks == 2);
+
+  /* prepare from the board with nothing made yet: "control made by=board"; a stored record is served at once */
+  reset(); seed(1, r1, n1, 4);
+  tio_board_record_prepare();
+  CHECK(logged("control made by=board") && !logged("control made by=other"));
+  const uint8_t *p = getrec(&n, &s);
+  CHECK(n == n1 && !memcmp(p, r1, n1) && s == 1 && p == find()->board->slot[1] + TB_FILE_HEAD);
+  CHECK(logged("record serial=1 len=") && logged("fgen=4"));
+
+  /* A transfer through tb_cfg_message (test token off: tap_random 77), the reply built in the block's area. */
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.sid == TOK && a.a == 4 && a.b == n1);
+  CHECK(reply_from == find()->board->reply + TB_CFG_RAW_MAX && host_boots == 1);
+  uint32_t crc = tb_cfg_crc32(r2, n2);
+  CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 4, NULL, 0, &a) && a.result == TB_R_OK);
+  CHECK(send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a) && a.result == TB_R_OK && a.a == n2);
+  CHECK(getrec(&n, &s) && n == n1 && s == 1);                 /* still r1 while staged */
+  CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_OK && a.a == 5);
+  p = getrec(&n, &s);
+  CHECK(n == n2 && !memcmp(p, r2, n2) && s == 2 && find()->board->active == 0);
+  CHECK(files[3][0].len == (int)(n2 + 16) && !memcmp(files[3][0].bytes + 12, r2, n2) && files[3][1].len == (int)(n1 + 16));
+  CHECK(logged("record serial=2") && logged("by=message"));
+  /* GET: the bytes in the reply and in the trace */
+  CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.b == n2 && a.length == n2 && !memcmp(a.data, r2, n2));
+  CHECK(logged("cfg get off=0 data="));
+  /* the OTA byte: BEGIN, COMMIT and RESET BLOCKED */
+  stock_pref_force_sync = 1;
+  CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n1, 0, 5, NULL, 0, &a) && a.result == TB_R_BLOCKED);
+  CHECK(send(TB_OP_RESET, TOK, 0, 0, 5, NULL, 0, &a) && a.result == TB_R_BLOCKED);
+  stock_pref_force_sync = 0;
+  /* the gate shut (an OTA status, the PIN lock): BLOCKED, nothing allocated */
+  blocked = true;
+  unsigned al = allocations;
+  CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == GATED(TB_R_OK) && allocations == al && reply_from == find()->board->reply + TB_CFG_RAW_MAX);
+  blocked = false; host_locked = true;
+  CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == GATED(TB_R_OK));
+  host_locked = false;
+  /* RESET: the default with the block's serial */
+  CHECK(send(TB_OP_RESET, TOK, 0, 0, 5, NULL, 0, &a) && a.result == TB_R_OK && a.a == 6);
+  CHECK(getrec(&n, &s) == def && s == 3 && files[3][1].len == 16);
+  /* the token expires on the controller's tick */
+  now_ms += TB_CFG_TOKEN_MS; timer.callback(&timer);
+  CHECK(find()->board->session.token == 0);
+  CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_SESSION);
+
+  /* A failed write: the bank's magic zeroed through "r+b"; the record stays. */
+  reset(); seed(0, r1, n1, 3); tio_board_record_prepare();
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.a == 3);
+  write_fail_board = 1;
+  crc = tb_cfg_crc32(r2, n2);
+  CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a));
+  CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_STORAGE && a.b == 0);
+  CHECK(board_kills == 1 && !memcmp(files[3][1].bytes, "\0\0\0\0", 4));
+  p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1));
+  /* the kill fails too: b = 1, not ready, the next QUERY reloads */
+  write_fail_board = 1; kill_fail = 1;
+  CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a));
+  CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_STORAGE && a.b == 1 && !find()->board->ready);
+  kill_fail = 0;
+  unsigned rd = board_reads;
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && board_reads == rd + 2 && find()->board->ready);
+  p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1));
+
+  /* The real read: an oversize file (1,041 bytes) is bad; reads in small pieces; an unreadable bank and the 10 s retry. */
+  reset(); seed(0, r1, n1, 3); seed(1, r2, n2, 9);
+  files[3][1].len = 1041; memset(files[3][1].bytes + n2 + 16, 0, 1041 - (n2 + 16));
+  chunk = 7;
+  tio_board_record_prepare();
+  p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1) && find()->board->file_gen == 3 && logged("bank0=3 bank1=2"));
+  reset(); seed(0, r1, n1, 3); seed(1, r2, n2, 9); open_fail_board = 2;
+  tio_board_record_prepare();
+  CHECK(!find()->board->ready && logged("bank1=1"));
+  p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1) && s == 1);   /* what it has */
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE);
+  open_fail_board = 0;
+  rd = board_reads;
+  for (int i = 0; i < 9; i++) timer.callback(&timer);
+  CHECK(board_reads == rd && !find()->board->ready);
+  timer.callback(&timer);
+  CHECK(board_reads == rd + 2 && find()->board->ready && logged("store load by=retry"));
+  p = getrec(&n, &s); CHECK(n == n2 && !memcmp(p, r2, n2) && s == 2);   /* the retry swapped to the newer bank */
+
+  /* No heap for the block: no block, STORAGE on the stack; the getter still serves the default. */
+  reset(); fail_alloc_at_size = true; fail_size = sizeof(TBCfgBlock);
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE && find() && !find()->board && logged("store block none=heap"));
+  CHECK(getrec(&n, &s) == def && s == 0);
+  /* The gate shut before any block exists: BLOCKED from the stack, nothing made (no gate: the controller, the block, OK). */
+  reset(); blocked = true;
+#if TB_CFG_GATE
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_BLOCKED && allocations == 0 && !find());
+#else
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && find() && find()->board);
+#endif
+  blocked = false;
+
+  /* Other families' messages pass untouched: no lock call, nothing made, no reply. A bad board packet: traced, no reply. */
+  reset();
+  {
+    uint8_t wire[TB_CFG_WIRE_MAX], raw[TB_CFG_RAW_MAX];
+    TBCfgPacket q = {TB_OP_QUERY, 0, 0, 1, 0, 0, 1, NULL, 0};
+    size_t k = tb_cfg_packet(raw, sizeof raw, &q, false), w = tb_cfg_wrap(wire, sizeof wire, raw, k, false);
+    memcpy(wire + 6, "TCM:", 4);
+    TIONativeMessage m = {.id = TIO_STOCK_MESSAGE_RNLINK, .bytes = (unsigned)w, .data = wire};
+    tb_cfg_message(&m);
+    CHECK(host_boots == 0 && allocations == 0 && sends == 0);
+    memcpy(wire + 6, "TBS:", 4); m.id = 2; tb_cfg_message(&m);
+    CHECK(host_boots == 0 && sends == 0);
+    m.id = TIO_STOCK_MESSAGE_RNLINK; wire[20] ^= 1;   /* a hex digit changed: the CRC fails after the tag matched */
+    if (wire[20] < '0' || (wire[20] > '9' && wire[20] < 'a') || wire[20] > 'f') wire[20] = '0';
+    tb_cfg_message(&m);
+    CHECK(host_boots == 1 && sends == 0 && allocations == 0 && logged("cfg refused=codec"));
+  }
+  reset();
+  CHECK(live_blocks == 0);
+  if (fails) { printf("board_store_native_test: %d of %d checks FAILED\n", fails, checks); return 1; }
+  printf("board_store_native_test: all %d checks passed\n", checks);
+  return 0;
+}
