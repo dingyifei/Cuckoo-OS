@@ -27,6 +27,10 @@ TMG23 (R1, board off = TMG22): lat12, lat24, cjk12 and cjk24, the tables the shi
 boot, are byte for byte those of the tag fw/tmg22: their emitted C text equals the text of the tag's font_tables.inc
 (read with git show, never retyped), and their full digest (every glyph record, the whole bitmap, every cmap, the metrics)
 equals the digest of the tag's tables. No table but tbi24 and ico48 holds a code point of U+E000..U+F8FF.
+Nothing the board adds to the font system runs at boot (source check, boot_path_check): the font module's boot path, the
+shim with install and the board label's font request with the bitmap callback, has fw/tmg22's text; the board's font
+constructors and their templates are named only in font_test.c and the board tree; and the 24 px icon font is made only by
+tb_icon_label, after its update-mode return, under a cursor that only fill() makes in build mode (board.c).
 
 Run: TURBO_INPUTS=<inputs> python3 -I tests/font_tables_test.py
 """
@@ -227,8 +231,62 @@ def c_block(text, name):
     return m.group(0) if m else None
 
 
+BOOT_PATH = ('tft_glyph_bitmap', 'tft_is_ours', 'tft_stock_value', 'tft_board_font', 'install', 'tft_preload_shim')
+BOARD_FONTS = ('tft_icon24_font_new', 'tft_icon48_font_new', 'tft_digit_font_new', 'tft_clock_font_new', 'tft_tbi24_font',
+               'tft_ico48_font', 'tft_clk24_font', 'tft_clk48_font', 'tft_clk72_font', 'tft_clk96_font', 'tft_seg34_font',
+               'tft_seg51_font', 'tft_seg68_font', 'tft_dot28_font', 'tft_dot49_font', 'tft_dot63_font')
+
+
+def c_function(text, name):
+    """The text of a top-level C function: its signature line (brace on it or on the next line) through the first '}' at
+    column 0."""
+    m = re.search(r'^[^\n;]*\b%s\([^\n;]*\)\s*\{\n.*?^\}\n' % re.escape(name), text, re.S | re.M)
+    return m.group(0) if m else None
+
+
+def boot_path_check():
+    """R1, nothing of the board's at boot: see the module docstring. Returns the number of source files scanned, or None."""
+    src = os.path.join(FW, 'src')
+    rel = 'firmware/src/font-v1/font_test.c'
+    git = subprocess.run(['git', '-C', FW, 'show', '%s:%s' % (TMG22_TAG, rel)], capture_output=True, text=True)
+    if git.returncode == 0:
+        cur = open(os.path.join(src, 'font-v1', 'font_test.c'), encoding='utf-8').read()
+        for fn in BOOT_PATH:
+            a, b = c_function(cur, fn), c_function(git.stdout, fn)
+            check(a is not None and a == b, 'font_test.c %s differs from %s (the boot path must stay TMG22\'s)' % (fn, TMG22_TAG))
+    files = 0
+    for dirpath, _, names in os.walk(src):
+        for n in names:
+            if not n.endswith(('.c', '.h', '.inc', '.S')):
+                continue
+            path = os.path.join(dirpath, n)
+            r = os.path.relpath(path, src).replace(os.sep, '/')
+            text = open(path, encoding='utf-8', errors='replace').read()
+            files += 1
+            for name in BOARD_FONTS:
+                if re.search(r'\b%s\b' % name, text):
+                    check(r.startswith('board-emu-v2/') or r in ('font-v1/font_test.c', 'font-v1/font_test.h', 'font-v1/font_tables.inc'),
+                          '%s names %s (a board font outside the board tree)' % (r, name))
+            if r.startswith('board-emu-v2/') and r != 'board-emu-v2/tb_clock.c':
+                check(not re.search(r'\btft_icon24_font_new\s*\(', text), '%s calls tft_icon24_font_new (only tb_icon_label may)' % r)
+    clock = open(os.path.join(src, 'board-emu-v2', 'tb_clock.c'), encoding='utf-8').read()
+    body = c_function(clock, 'tb_icon_label') or ''
+    check(clock.count('tft_icon24_font_new(') == 1 and 'tft_icon24_font_new(' in body
+          and 0 <= body.find('if(c->update)return') < body.find('tft_icon24_font_new('),
+          'tb_clock.c: tft_icon24_font_new must be called once, in tb_icon_label, after its update-mode return')
+    board = open(os.path.join(src, 'board-emu-v2', 'board.c'), encoding='utf-8').read()
+    builds = re.findall(r'TBCur \w+=\{[^}]*,false,true,t\};', board)
+    fill = c_function(board, 'fill') or ''
+    check(len(builds) == 1 and builds[0] in fill, 'board.c: the one build-mode cursor (false,true,t) must be fill()\'s')
+    return files
+
+
 def tmg22_check(text, tables):
     """R1: the default-chain tables equal fw/tmg22's. Returns {name: digest} for the report."""
+    inside = subprocess.run(['git', '-C', FW, 'rev-parse', '--is-inside-work-tree'], capture_output=True, text=True)
+    if inside.returncode != 0:   # a plain copy of the tree (the host runner's CLOCK_PLAIN_ZERO flip): said, not failed
+        print('R1 default-chain check NOT RUN: %s is not in a git checkout, so %s cannot be read' % (FW, TMG22_TAG))
+        return None
     git = subprocess.run(['git', '-C', FW, 'show', '%s:%s' % (TMG22_TAG, TMG22_INC)], capture_output=True, text=True)
     if not check(git.returncode == 0 and 'tft_lat24_font' in git.stdout,
                  'git show %s:%s failed (the tag is needed to check R1): %s' % (TMG22_TAG, TMG22_INC, git.stderr.strip())):
@@ -322,6 +380,7 @@ def main():
         if name in tables:
             check(font_digest(tables[name], n, ncmaps) == digest, '%s: the font records differ from the pre-expand tables' % name)
     chain = tmg22_check(text, tables)
+    scanned = boot_path_check() if chain is not None else None
     for name, t in tables.items():   # private use only in the board's own tables
         pua = [cp for cp in range(0xE000, 0xF900) if glyph_id(t['cmaps'], cp)]
         check(not pua or name in ('tbi24', 'ico48'), '%s holds private-use code points (U+%04X..)' % (name, pua[0] if pua else 0))
@@ -416,12 +475,16 @@ def main():
     if failures:
         print('FAIL font tables:\n  ' + '\n  '.join(failures[:40]) + ('\n  ...' if len(failures) > 40 else ''))
         return 1
-    print('R1 default-chain tables equal %s (C text and full digest): %s' % (
-        TMG22_TAG, ', '.join('%s %s' % (n, chain[n]) for n in CHAIN if n in chain)))
+    if chain is not None:
+        print('R1 default-chain tables equal %s (C text and full digest): %s' % (
+            TMG22_TAG, ', '.join('%s %s' % (n, chain[n]) for n in CHAIN if n in chain)))
+        print('R1 boot path: font_test.c %s equal %s\'s text; %d source files scanned: board fonts named only in font-v1 and '
+              'the board tree; tft_icon24_font_new only in tb_icon_label, after its update-mode return; the one build-mode '
+              'cursor is fill()\'s' % (', '.join(BOOT_PATH), TMG22_TAG, scanned))
     print('PASS font tables: font_tables.inc and tb_icons.h equal the regeneration; %d glyphs in 7 tables decode by '
           'fmt_txt rules to the font file pixels (24 px doubled, clock x6) or the icon grids, with their advances; every '
           'code point 0..0xFFFF finds a glyph exactly when its table should hold it; lat12, lat24, cjk12 and cjk24 are '
-          'byte for byte fw/tmg22\'s and no table but tbi24 and ico48 holds a private-use code point; %d icons '
+          'byte for byte fw/tmg22\'s (when in a git checkout) and no table but tbi24 and ico48 holds a private-use code point; %d icons '
           'round-trip at 2x (tbi24) and 4x (ico48); the %d marks round-trip in tbi24; the clock digits are the 12 px glyphs x6%s; the font records of lat12, lat24, cjk12 and cjk24 equal the '
           'pre-expand digests; notice and 4 licence texts present; stage 3b: %d clock glyphs in 10 tables equal the 12 px '
           'glyphs x2, x4, x6, x8%s, and the segment and dot-matrix drawings of clock-tables.txt, with their advances' % (
