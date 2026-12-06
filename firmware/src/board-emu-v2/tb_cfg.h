@@ -236,7 +236,12 @@ static inline bool tb_cfg_load(TBCfgBlock *b, const TBCfgIO *io, uint8_t status[
     if (r < 0 || r > (int)TB_FILE_READ) {
       /* Unreadable. A reload keeps serving the active bank from its slot (A4: "the getter serves what it has"): it stays a
        * candidate with its slot's generation, so only a newer usable bank read now replaces it. ready stays 0. */
-      if (!first && i == old) { usable[i] = true; gen[i] = tb_cfg_rd32(b->slot[i] + TB_FILE_GEN); len[i] = tb_cfg_slot_len(b, i); }
+      /* Fix round 3 (REVIEW-STORE-2 S3): the same when the default is in use because of a reset file in the newest bank
+       * (its slot holds the length-0 file, copied at the last load or written by the save), so an older record in the
+       * other bank does not become active. A newest bank that was sound but unusable has a stale slot; it is not kept
+       * unless that slot happens to hold a reset file, which keeps the default in use, as before. */
+      bool keep_reset = old == TB_BANK_NONE && i == b->newest && !memcmp(b->slot[i], "TBF1", 4) && !tb_cfg_slot_len(b, i);
+      if (!first && (i == old || keep_reset)) { usable[i] = true; gen[i] = tb_cfg_rd32(b->slot[i] + TB_FILE_GEN); len[i] = tb_cfg_slot_len(b, i); }
       continue;
     }
     if (!tb_file_sound(scratch, (size_t)r, &gen[i], &len[i])) { st[i] = TB_BANK_BAD; continue; }
@@ -319,6 +324,7 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
     if (s->state == TB_SS_TRANSFER && s->token && q->c != s->client) { a->result = TB_R_BUSY; return; }
     tb_cfg_end_transfer(b);
     s->token = e->token ? e->token : 1u;
+    s->commit_sid = 0;   /* fix round 3 (REVIEW-2 M1): a COMMIT is a repeat only under the token it was sent with */
     s->client = q->c;
     s->issued = e->now;
     a->sid = s->token;
@@ -358,7 +364,8 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
       return;
     case TB_OP_COMMIT: {
       /* A repeat of the last good COMMIT (same sid and seq) gets its answer again, in any state: a late copy arriving after
-       * the next BEGIN must not end that transfer. Tokens are never 0, so commit_sid 0 means none yet. */
+       * the next BEGIN must not end that transfer. Tokens are never 0, so commit_sid 0 means none (none yet, or cleared by a
+       * QUERY or a RESET: seq is unique within one token only). */
       if (s->commit_sid && q->sid == s->commit_sid && q->seq == s->commit_seq) { a->a = s->commit_gen; return; }
       if (!b->ready) { tb_cfg_end_transfer(b); a->result = TB_R_STORAGE; return; }
       if (s->state != TB_SS_TRANSFER || s->bank > 1 || s->bank == b->active || s->bank != tb_cfg_save_bank(b)) {
@@ -401,6 +408,7 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
       if (s->state == TB_SS_COMMITTED) s->state = TB_SS_IDLE;
       bool unknown = false;
       if (tb_cfg_save(b, io, tb_cfg_save_bank(b), 0, &unknown) != TB_R_OK) { a->result = TB_R_STORAGE; a->b = unknown ? 1u : 0u; return; }
+      s->commit_sid = 0;   /* REVIEW-STORE-2 N8: a late copy of a COMMIT from before the RESET is no longer a repeat */
       a->a = b->file_gen;
       return;
     }

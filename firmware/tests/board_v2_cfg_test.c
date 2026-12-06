@@ -671,6 +671,44 @@ static void fixes(void)
     fake_reset(); fresh();
     CHECK(query() == TB_R_OK && blk->session.commit_sid == 0);
   }
+  /* Fix round 3 (REVIEW-2 M1): a second transfer under a new QUERY whose COMMIT reuses the first one's seq is saved (the
+   * test token makes the two tokens equal, as random_token does here). */
+  {
+    Rec x; rec_of_len(&x, 302, 50, 7);
+    CHECK(x.n == a.n && memcmp(x.b, a.b, a.n));
+    fake_reset(); fresh();
+    seq_no = 1; CHECK(transfer(&a, TB_CFG_DATA_MAX) == TB_R_OK && reply.a == 1 && reply.seq == 5);
+    uint32_t t1 = token();
+    seq_no = 1; CHECK(transfer(&x, TB_CFG_DATA_MAX) == TB_R_OK && reply.a == 2 && reply.seq == 5 && token() == t1);
+    CHECK(serving(&x) && blk->file_gen == 2 && blk->session.state == TB_SS_COMMITTED);
+    /* REVIEW-STORE-2 N8: after a RESET, a late copy of the COMMIT before it is not a repeat (no transfer: ORDER) */
+    CHECK(op(TB_OP_RESET, t1, 0, 0, blk->file_gen, NULL, 0) == TB_R_OK && serving_default() && blk->session.commit_sid == 0);
+    uint32_t keep = seq_no; seq_no = 5;
+    CHECK(op(TB_OP_COMMIT, t1, (uint32_t)x.n, tb_cfg_crc32(x.b, x.n), 0, NULL, 0) == TB_R_ORDER && serving_default());
+    seq_no = keep;
+  }
+  /* Fix round 3 (REVIEW-STORE-2 S3, probe R): the default in use because of a reset file in the newest bank; that bank
+   * unreadable at a not-ready reload keeps the default (the older record in the other bank does not become active). */
+  {
+    fake_reset(); seed_bank(0, a.b, a.n, 5); seed_bank(1, NULL, 0, 6); fresh();
+    CHECK(blk->active == TB_BANK_NONE && blk->newest == 1 && serving_default());
+    uint32_t serial = blk->serial;
+    fk.unreadable[1] = true; blk->ready = 0;
+    CHECK(!tb_cfg_load(blk, &io, NULL) && blk->active == TB_BANK_NONE && serving_default() && blk->serial == serial && !blk->ready);
+    fk.unreadable[1] = false;
+    CHECK(!tb_cfg_load(blk, &io, NULL) && blk->ready && blk->active == TB_BANK_NONE && blk->serial == serial);
+    /* reached through the store: RESET, then a COMMIT to bank 0 whose open and kill fail (unknown), then the retry */
+    fake_reset(); seed_bank(0, a.b, a.n, 5); fresh();
+    CHECK(query() == TB_R_OK && op(TB_OP_RESET, reply.sid, 0, 0, reply.a, NULL, 0) == TB_R_OK && serving_default() && blk->newest == 1);
+    fk.write_mode[0] = W_FAIL_OPEN; fk.kill_fails = true;
+    CHECK(transfer(&b, TB_CFG_DATA_MAX) == TB_R_STORAGE && reply.b == 1 && !blk->ready);
+    fk.kill_fails = false; fk.unreadable[1] = true; serial = blk->serial;
+    CHECK(!tb_cfg_load(blk, &io, NULL) && serving_default() && blk->serial == serial);
+    /* a newest bank that is sound but unusable is never kept: here the older record is active anyway */
+    Rec v3 = c; v3.b[TB_REC_VER] = 3; uint16_t cc = tb_crc16(v3.b, v3.n - 2); v3.b[v3.n - 2] = (uint8_t)cc; v3.b[v3.n - 1] = (uint8_t)(cc >> 8);
+    fake_reset(); seed_bank(0, a.b, a.n, 5); seed_bank(1, v3.b, v3.n, 6); fresh();
+    CHECK(blk->active == 0 && blk->newest == 1 && serving(&a));
+  }
   /* N2: one hex character too many (an odd hex length) is refused, though the bytes before it decode. */
   {
     uint8_t raw[TB_CFG_RAW_MAX], wire[TB_CFG_WIRE_MAX + 2], back[TB_CFG_RAW_MAX];
