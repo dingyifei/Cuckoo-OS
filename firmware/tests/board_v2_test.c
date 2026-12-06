@@ -6,7 +6,8 @@
  * timers with the user word where stock keeps it, and the stock calls the board makes (snapshot, local time, battery,
  * charging, gmtime_r, the I18nManager, the screen flag). It checks:
  *   - v1's readers (std::string short/long forms, vectors) and the new schedule fields, in a guest-word arena;
- *   - the tail: fill, constructor check with an overrunning constructor, arming, the 0x318 allocation (stage 2);
+ *   - the tail: fill, constructor check with an overrunning constructor, arming, the 0x320 allocation (stage 3a; stage 2's
+ *     was 0x318; stage 3b adds no byte);
  *   - the three pages to the pixel positions of section 6, both languages; the wheel (no wrap, consumed at the ends and
  *     during the 200 ms lock, other keys to stock); the tick (one change a minute, the chip on level or charging, the
  *     date on a new day, nothing else touched); wake to Main; a language change; applyDashboardUpdate (stock's record

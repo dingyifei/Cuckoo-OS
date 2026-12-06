@@ -115,7 +115,8 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 /* The module's tail behind the stock BoardView (the module has no RAM of its own: link.ld refuses .data and .bss). As in
  * v1: port_allocate_board pre-fills it, m8_hook_board_ctor checks the fill after the stock constructor and arms it; every
  * access goes through tb_tail, which is NULL unless armed. The canary comes first. 96 bytes (stage 1's 64, stage 2's 24 and
- * stage 3a's 8); the allocation is 0x320. */
+ * stage 3a's 8); the allocation is 0x320. Stage 3b adds no byte: the word at offset 16 that held stage 1's clock font (and
+ * stage 3a's clock or icon font) is `clocks`, the root's list of every font, clock object and face buffer it made. */
 typedef struct TBData TBData;
 typedef struct TBClocks TBClocks;   /* tb_clock.c: every clock object of a root (stage 3b) */
 typedef struct {
@@ -173,6 +174,8 @@ _Static_assert(offsetof(TBTail,sel_level)==64u&&offsetof(TBTail,edge_ms)==68u&&o
                offsetof(TBTail,hold_ms)==84u,"32-bit target: stage 2 fields after stage 1's 64 bytes");
 _Static_assert(offsetof(TBTail,edge_key_ms)==88u&&offsetof(TBTail,edge)==92u&&offsetof(TBTail,edge_level)==93u&&
                offsetof(TBTail,opened)==94u&&offsetof(TBTail,fire)==95u,"32-bit target: stage 3a fields (section A3)");
+_Static_assert(offsetof(TBTail,clocks)==16u&&sizeof(((TBTail *)0)->clocks)==4u,
+               "32-bit target: stage 3b's clocks word is stage 1's font word (offset 16, 4 bytes)");
 #endif
 /* tail dyn of a partial view: a build that could not make every object (a failed label, the stock 24 px font missing) leaves
  * root's children out of the walk order, so the page is never updated in place by index; it is rebuilt instead. */
