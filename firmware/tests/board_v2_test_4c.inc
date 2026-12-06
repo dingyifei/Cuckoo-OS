@@ -127,6 +127,14 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     calls = host_recorder_calls;
     m8_hook_board_show(bv);
     CHECK(host_recorder_calls == calls && t->page == 0 && view()->n == 18);
+    /* TMG23 R6: no recorder lookup while the screen is off; the first tick after the wake reads it again. */
+    screen_on = false;
+    calls = host_recorder_calls;
+    for (int i = 0; i < 30; i++) { now_value += 1; c4_tick(); }
+    CHECK(host_recorder_calls == calls);
+    screen_on = true;
+    now_value += 1; c4_tick(); now_value += 1; c4_tick();
+    CHECK(host_recorder_calls >= calls + 1 && t->page == 0);
   }
 
   /* C9.11: the overrides; C9.7: link lost. */

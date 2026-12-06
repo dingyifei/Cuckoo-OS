@@ -624,7 +624,10 @@ unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx
   (void)minute;
   if(main_items(strip)&TB_ITEM_REC){
     uint8_t s=(uint8_t)x->now;
-    if(s!=t->rec_s){t->rec_s=s;rec=tb_rec_shows(stock_recorder_state());}
+    /* TMG23 (risk R6): stock's getter builds a 15-byte std::string per call, an unchecked 16-byte malloc; so it is not
+     * called while the screen is off (the chip is not seen then; the last reading stands, and the first tick after the
+     * wake reads it again). */
+    if(s!=t->rec_s&&t->screen){t->rec_s=s;rec=tb_rec_shows(stock_recorder_state());}
     else rec=(t->live_set&TB_ML_CHIP_BIT(TB_CH_REC))!=0;
   }
   return main_check(t,strip,d,x,rec,new_day,"tick");
