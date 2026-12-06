@@ -154,7 +154,7 @@ void *stream_add_event(void *o, void (*cb)(void *), uint32_t code, void *user) {
   return o;
 }
 typedef struct { _Alignas(8) uint8_t buf[48]; void (*cb)(void *); int alive; uint32_t period; } Timer;
-static Timer timers[256];
+static Timer timers[1024];
 static int ntimers, live_timers;
 void *stream_timer_create(void (*cb)(void *), uint32_t period, void *user) {
   Timer *t = &timers[ntimers++];
@@ -289,7 +289,11 @@ const TFTFont *tft_icon48_font_new(void) {
 static int bright_level = 6, bright_get_override = -1, bright_sets, bright_gets, bright_last_set = -1, bright_last_trigger = -1;
 volatile uint8_t stock_pref_force_sync;
 int stock_brightness_get(void) { bright_gets++; return bright_get_override >= 0 ? bright_get_override : bright_level; }
-void stock_brightness_set(int level, int trigger) { bright_sets++; bright_last_set = level; bright_last_trigger = trigger; bright_level = level; }
+static int bright_get_after_set = -1;   /* fix round 1: what the getter returns after the next set (-1: the level) */
+void stock_brightness_set(int level, int trigger) {
+  bright_sets++; bright_last_set = level; bright_last_trigger = trigger; bright_level = level;
+  if (bright_get_after_set >= 0) { bright_get_override = bright_get_after_set; bright_get_after_set = -1; }
+}
 static bool auto_value = true;
 static int auto_calls;
 bool stock_auto_brightness(void) { auto_calls++; return auto_value; }
@@ -729,9 +733,19 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   {
     void *before = t->root;
     top_app = "com.rayneo.liteos.recorder"; tick_ms += 1000; run_timer(t->timer);
+#if TB_KEEP_SEL_FOREIGN
+    /* Stage 3a fix round 1 (REVIEW-1 S2): the message ended with the launcher on top, which ended `opened`: an app that
+     * comes up later than the message (3.5 s) counts as one the board did not open, and R3 keeps the selection. An app
+     * that comes up while the message shows is the board's (stage 3a module test, the slow open). */
+    CHECK(t->sel_level == TB_LV_ITEM && t->root == before && !t->opened && live_timers == 1 && !t->probe);
+    top_app = "com.rayneo.liteos.launcher"; tick_ms += 1000; run_timer(t->timer);
+    CHECK(board_key_event(bv, TB_KEY_HOLD) && board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE);
+    (void)before;
+#else
     CHECK(t->sel_level == TB_LV_PAGE && t->page == -1 && t->root != before && full_boxes() == 0 && live_timers == 1 && !t->probe);
     top_app = "com.rayneo.liteos.launcher"; before = t->root; tick_ms += 1000; run_timer(t->timer);
     CHECK(t->sel_level == TB_LV_PAGE && t->root == before);
+#endif
     /* With the launcher on top a selection is never cleared by the tick. */
     CHECK(click() && click() && t->sel_level == TB_LV_ITEM && t->sel_item == 0);
     for (int i = 0; i < 5; i++) { tick_ms += 1000; run_timer(t->timer); }
@@ -1180,12 +1194,36 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(!t->edge && t->page == -2);
   tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->edge == TB_EDGE_LEFT && bright_stop_ok(TB_EDGE_LEFT, 1, false, true));
   s3_render(dir, "s3-edge-l-en");
-  /* a getter that reads 0 on the way up: clamped to 1, the step sets 2 */
+  /* Fix round 1 (REVIEW-BRIGHT S1): a getter outside 1..17 is an unknown level: 255 (a failed open or ioctl), 0 and 18
+   * make no set call in either direction, at a stop or from a quick action; a stop entered with it draws "--/17" and no
+   * fill. */
   tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->edge);
-  go_page(bv, 3); bright_get_override = 0; bright_sets = 0;
-  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge_level == 1);
-  tick_ms += 600; CHECK(board_key_event(bv, TB_KEY_NEXT) && bright_sets == 1 && bright_last_set == 2);
-  bright_get_override = -1;
+  go_page(bv, 3); bright_sets = 0;
+  {
+    static const int bad[3] = {255, 0, 18};
+    for (int i = 0; i < 3; i++) {
+      bright_get_override = bad[i];
+      tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT && t->edge_level == 0);
+      CHECK(label_at("--/17", 344, 104, TIO_LENS_FULL) && !full_box_at(212, 144, 10, 4) && bright_sets == 0);
+      if (i == 0) s3_render(dir, "s3-edge-r-unknown-en");
+      tick_ms += 600; CHECK(board_key_event(bv, TB_KEY_NEXT) && bright_sets == 0 && t->edge_level == 0);
+      tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_PREV) && !t->edge);
+      go_page(bv, -2);
+      tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->edge == TB_EDGE_LEFT);
+      tick_ms += 600; CHECK(board_key_event(bv, TB_KEY_PREV) && bright_sets == 0 && t->edge_level == 0);
+      tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->edge);
+      go_page(bv, 3);
+    }
+  }
+  /* the re-read after a set: outside 1..17 the stop shows the level just set (kills an unclamped re-read) */
+  bright_get_override = -1; bright_level = 6;
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge_level == 6);
+  bright_get_after_set = 255;
+  tick_ms += 600; CHECK(board_key_event(bv, TB_KEY_NEXT) && bright_sets == 1 && bright_last_set == 7 && t->edge_level == 7);
+  CHECK(label_at("7/17", 344, 104, TIO_LENS_FULL));
+  bright_get_override = -1; bright_level = 7; bright_get_after_set = 0;
+  tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_NEXT) && bright_sets == 2 && bright_last_set == 8 && t->edge_level == 8);
+  bright_get_override = -1; bright_level = 8;
   tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_PREV) && !t->edge);
 #if TB_BRIGHT_AUTO_HINT
   /* the auto hint: "Auto" 12 px after the level, mid, and the line at y 164; not drawn when auto is off */
@@ -1281,12 +1319,38 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(click() && open_calls == opens + 1 && !strcmp(last_open, "com.rayneo.liteos.ai_memory") && t->opened);
   for (int i = 0; i < 6; i++) { tick_ms += 250; run_timer(t->probe); }
   CHECK(tick_ms - l0 == 1500 && t->msg_ms && t->sel_level == TB_LV_ITEM && label_at("Did not open", 40, 14, TIO_LENS_HIGH));
-  top_app = "com.rayneo.liteos.ai_memory";
-  tick_ms += 1000; run_timer(t->timer); CHECK(t->sel_level == TB_LV_ITEM);   /* the probe still runs (the message) */
-  for (int i = 0; i < 4; i++) { tick_ms += 250; if (t->probe) run_timer(t->probe); }
-  CHECK(!t->probe && !t->msg_ms);
-  tick_ms += 1000; run_timer(t->timer); CHECK(t->sel_level == 0 && !t->opened);
+  /* Fix round 1 (REVIEW-1 S1): the app comes up at +2.0 s while the message still shows; the probe's next run counts it
+   * as opened (page level, no message, opened cleared); the user holds out at +2.5 s, before the message would end. */
+  tick_ms += 500; top_app = "com.rayneo.liteos.ai_memory";
+  run_timer(t->probe);
+  CHECK(t->sel_level == 0 && !t->msg_ms && !t->opened);
+  tick_ms += 500; top_app = "com.rayneo.liteos.launcher";   /* the hold out of the app: stock runs no show */
+  if (t->probe) { tick_ms += 250; run_timer(t->probe); }
+  run_timer(t->timer);
+  CHECK(t->sel_level == 0 && !t->msg_ms && !t->probe && !label_obj("Did not open") && label_at("Apps", 40, 14, TIO_LENS_MID));
+  /* Fix round 1 (REVIEW-1 S2): a refusal whose message ends with the launcher on top ends `opened`; a later foreign app
+   * keeps a new selection (R3) */
+  CHECK(click() && click() && board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 2);   /* Assist? Recorder's column: Maps row */
+  opens = open_calls; l0 = tick_ms;
+  CHECK(click() && open_calls == opens + 1 && t->opened);
+  for (int i = 0; i < 14; i++) { tick_ms += 250; if (t->probe) run_timer(t->probe); }
+  CHECK(!t->probe && !t->msg_ms && !t->opened && t->sel_level == TB_LV_ITEM);
+  CHECK(board_key_event(bv, TB_KEY_HOLD) && board_key_event(bv, TB_KEY_NEXT) && t->sel_level == TB_LV_GROUP);   /* a new selection */
+  top_app = "com.rayneo.liteos.navigation"; tick_ms += 1000; run_timer(t->timer);
+#if TB_KEEP_SEL_FOREIGN
+  CHECK(t->sel_level == TB_LV_GROUP);
+#else
+  CHECK(t->sel_level == 0);
+#endif
   top_app = "com.rayneo.liteos.launcher";
+  CHECK((t->sel_level == 0 || board_key_event(bv, TB_KEY_HOLD)) && t->sel_level == 0);
+  /* and a page step ends `opened` too */
+  CHECK(click() && click() && t->sel_level == TB_LV_ITEM);
+  opens = open_calls;
+  CHECK(click() && open_calls == opens + 1 && t->opened);
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_HOLD) && board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0);
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->page == 2 && !t->opened && !t->probe);
+  go_page(bv, 3);
   /* ---- item 12: lifetime and heap over 50 stop rounds and 100 brightness steps ---- */
   {
     int hb = heap_blocks, lt = live_timers, lf = live_fonts, sn = snapshot_calls;
@@ -1337,13 +1401,22 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
         centred_at("Apps", 160, TIO_LENS_FULL) && label_box(TB_MARK_EDGE_RIGHT_U8, 504, 108, 16, 32, TIO_LENS_HIGH));
   s3_render(dir, "s3t-edge-open-en");
   tick_ms = t0 + 499; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge && set_state_calls == sc);   /* settle: dropped */
-  tick_ms = t0 + 500; CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->edge && set_state_calls == sc + 1 && last_state == 1 && t->opened);
+  /* Fix round 1 (REVIEW-1 S3): a wheel fire is not opened inside the key handler but on the probe's next run */
+  tick_ms = t0 + 500; CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->edge && set_state_calls == sc && t->fire == TB_APP_LIST && t->probe);
+  tick_ms += 250; run_timer(t->probe);
+  CHECK(!t->fire && set_state_calls == sc + 1 && last_state == 1 && t->opened);
   vm_state(0); m8_hook_board_show(bv); CHECK(!t->opened && t->page == 3 && t->sel_level == 0);
   sc = set_state_calls;
   tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge);
   (void)click();   /* the board's own setState(1); stock's call is not made */
   CHECK(!t->edge && set_state_calls == sc + 1 && last_state == 1);   /* a click inside the settle lock fires */
   vm_state(0); m8_hook_board_show(bv);
+  /* a deferred fire dies with a show (or any probe cancel) that comes before the probe's run */
+  if (t->probe) { tick_ms += 250; run_timer(t->probe); }
+  sc = set_state_calls;
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge);
+  tick_ms += 600; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->fire == TB_APP_LIST);
+  m8_hook_board_show(bv); CHECK(!t->fire && !t->probe && set_state_calls == sc && live_timers == 1);
   lang_code = "zh-CN"; run_timer(t->timer);
   tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge && centred_at("\xe5\x86\x8d\xe8\xbd\xac\xe4\xb8\x80\xe4\xb8\x8b\xe6\x89\x93\xe5\xbc\x80", 60, TIO_LENS_HIGH));
   s3_render(dir, "s3t-edge-open-zh");
@@ -1375,13 +1448,22 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   tick_ms += 500; run_timer(late);
   CHECK(open_calls == opens + 1 && !strcmp(last_open, "com.rayneo.liteos.prompter") && live_timers == 2);
   top_app = "com.rayneo.liteos.prompter";
+  tick_ms += 250; run_timer(t->probe);   /* fix round 1, S1: the slow open counts as opened at once */
+  CHECK(t->sel_level == 0 && !t->opened && !t->msg_ms && !label_obj("Did not open"));
+  top_app = "com.rayneo.liteos.launcher";   /* a hold out of Prompter at +2.5 s: page level, no message */
   for (int i = 0; i < 6; i++) { tick_ms += 250; if (t->probe) run_timer(t->probe); }
-  CHECK(!t->probe && !t->msg_ms);
-  tick_ms += 1000; run_timer(t->timer); CHECK(t->sel_level == 0 && !t->opened);   /* the board's own slow open: page level */
-  top_app = "com.rayneo.liteos.launcher";
+  run_timer(t->timer);
+  CHECK(!t->probe && !t->msg_ms && t->sel_level == 0 && !label_obj("Did not open"));
 #else
   CHECK(TB_APPS == TB_APP_LIST + 1);   /* item 11: neither test id exists without the switch */
 #endif
+  /* Fix round 1 (REVIEW-1 N1): R4. The screen goes off right after a tick and on again 300 ms later: only the 250 ms tick
+   * (TB_SCREEN_OFF_FAST) runs inside that window and lands on Main; the 1 s tick does not see it (R4's default). */
+  go_page(bv, -1); if (t->probe) { tick_ms += 250; run_timer(t->probe); } run_timer(t->timer);
+  screen_on = false;
+  for (uint32_t ms = TB_TICK_MS; ms < 300; ms += TB_TICK_MS) { tick_ms += TB_TICK_MS; run_timer(t->timer); }
+  screen_on = true; tick_ms += 300; run_timer(t->timer);
+  CHECK(TB_SCREEN_OFF_FAST ? t->page == 0 : t->page == -1);
   CHECK(s3_peak <= 0.45);
   printf("stage 3a brightness: highest peak %.3f (%s), limit 0.45\n", s3_peak, s3_peak_name);
   /* Back to where stage 1's tests continue: Left 1, English, nothing selected, the stage's heap and fonts. */
@@ -1440,7 +1522,7 @@ int main(int argc, char **argv) {
   m8_hook_board_show(bv);
   CHECK(t->root && t->parent == root && root->kids[root->n - 1] == t->root && live_timers == 1);
   CHECK((stack->flags & TIO_STOCK_OBJ_FLAG_HIDDEN) && stack->adds == 1 && indicator->adds == 0);
-  CHECK(timer_of(t->timer)->period == TB_TICK_MS && heap_blocks == 1 && t->data && t->lang == TLG_EN);
+  CHECK(timer_of(t->timer)->period == (TB_SCREEN_OFF_FAST ? 250u : 1000u) && heap_blocks == 1 && t->data && t->lang == TLG_EN);
   /* Stage 2: six marks (Left 2, Left 1, Main, Right 1 to 3), centred on x 270. */
   CHECK(box_at(kid(0), 234, 30, 4, 4, TIO_LENS_TRACK) && box_at(kid(1), 246, 30, 4, 4, TIO_LENS_TRACK) &&
         box_at(kid(2), 258, 30, 12, 4, TIO_LENS_HIGH) && box_at(kid(3), 278, 30, 4, 4, TIO_LENS_TRACK) &&

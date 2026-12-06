@@ -236,17 +236,18 @@ void tb_edge_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
   if(stop==TB_STOP_BRIGHT){
     char lv[8];
     const char *label=tb_str(TT_BOARD_BRIGHTNESS,x->lang);
-    int level=x->bright?x->bright:TB_BRIGHT_MIN;
+    int level=x->bright;   /* 0: unknown (stock's getter read outside 1..17): "--/17" and no fill (fix round 1) */
     /* During an OTA the hint is not drawn (steps change nothing); the level and the bar still are. */
     if(!x->ota)centred(c,TB_EDGE_HINT_Y,TIO_LENS_HIGH,tb_str(kind==TB_BEYOND_DOWN?TT_BOARD_EDGE_DIM:TT_BOARD_EDGE_BRIGHTEN,x->lang));
     icon48(t,c,TB_EDGE_SUN_X,TB_EDGE_SUN_Y,TIO_LENS_HIGH,TB_ICON_SUN_U8);
     int lw=tb_text_px(label),vx=TB_EDGE_LABEL_X+lw+TB_EDGE_GAP;
     (void)tb_label(c,TB_EDGE_LABEL_X,TB_EDGE_LABEL_Y,lw,TIO_LENS_HIGH,label);
-    tb_level_text(lv,sizeof lv,"",(unsigned)level,TB_BRIGHT_MAX);
+    if(level)tb_level_text(lv,sizeof lv,"",(unsigned)level,TB_BRIGHT_MAX);
+    else{size_t k=tb_put(lv,0,sizeof lv,"--/");(void)tb_put_uint(lv,k,sizeof lv,TB_BRIGHT_MAX);}
     int vw=tb_text_px(lv);
     (void)tb_label(c,vx,TB_EDGE_LABEL_Y,vw,TIO_LENS_FULL,lv);
     (void)tb_bar(c,TB_EDGE_LABEL_X,TB_EDGE_BAR_Y,TB_BAR_W,TB_EDGE_BAR_H,TB_EDGE_BAR_R,TIO_LENS_TRACK);
-    (void)tb_bar(c,TB_EDGE_LABEL_X,TB_EDGE_BAR_Y,tb_bar_fill(level),TB_EDGE_BAR_H,TB_EDGE_BAR_R,TIO_LENS_FULL);
+    if(level)(void)tb_bar(c,TB_EDGE_LABEL_X,TB_EDGE_BAR_Y,tb_bar_fill(level),TB_EDGE_BAR_H,TB_EDGE_BAR_R,TIO_LENS_FULL);
     if(x->autob){   /* TB_BRIGHT_AUTO_HINT only (board.c sets autob) */
       const char *a=tb_str(TT_BOARD_AUTO,x->lang);
       (void)tb_label(c,vx+vw+TB_EDGE_GAP,TB_EDGE_LABEL_Y,tb_text_px(a),TIO_LENS_MID,a);

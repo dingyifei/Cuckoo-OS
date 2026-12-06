@@ -189,14 +189,23 @@ static inline size_t tb_page_check(const uint8_t *p, size_t n)
   }
   return size;
 }
-/* A beyond action (kind, arg), stage 3a: a known kind; kind 2 names an app id the board can open (every id from 1 below
- * TB_APPS has an open kind: tests/board_v2_select_test.c checks that against tb_open_kind); the other kinds carry arg 0. */
+/* A beyond action (kind, arg), stage 3a: a known kind; the other kinds carry arg 0. Kind 2 (fix round 1, REVIEW-1 S3):
+ * only the stock list entries the board opens by name (the open the spec's stops name: an app like Recorder or Live
+ * captions; tests/board_v2_select_test.c checks this set against tb_open_kind's TB_OPEN_STOCK). A TurboIO page, the app
+ * list (that is kind 1), a quick action and the test ids are refused: their open from an edge stop has never run. */
 static inline bool tb_beyond_ok(unsigned kind, unsigned arg)
 {
   if (kind >= TB_BEYOND_KINDS) return false;
-  if (kind == TB_BEYOND_APP) return arg > TB_APP_NONE && arg < TB_APPS;
-  return arg == 0;
+  if (kind != TB_BEYOND_APP) return arg == 0;
+  switch (arg) {
+    case TB_APP_RECORDER: case TB_APP_CAPTIONS: case TB_APP_ASSIST: case TB_APP_PROMPTER: case TB_APP_TODO:
+    case TB_APP_MEMORY: case TB_APP_MAPS: return true;
+    default: return false;
+  }
 }
+/* The record's edge bytes (fix round 1, REVIEW-1 N4): idle (100 ms units) at least 1, and the settle lock (10 ms units)
+ * shorter than idle, so a stop can always be stepped before it returns. */
+static inline bool tb_edge_ok(unsigned settle, unsigned idle) { return idle > 0 && 10u * settle < 100u * idle; }
 /* The whole record: magic, version, page counts, the beyond actions, every page, the exact length and the CRC. A bad record
  * is refused whole. */
 static inline bool tb_strip_check(const uint8_t *p, size_t n)
@@ -206,7 +215,7 @@ static inline bool tb_strip_check(const uint8_t *p, size_t n)
   if (p[TB_REC_NLEFT] > TB_REC_SIDE_MAX || p[TB_REC_NRIGHT] > TB_REC_SIDE_MAX || p[TB_REC_NLAYER2] > TB_REC_LAYER2_MAX) return false;
   if (tb_crc16(p, n - TB_REC_CRC) != tb_rd16(p + n - TB_REC_CRC)) return false;
   if (!tb_beyond_ok(p[TB_REC_BEYOND_L], p[TB_REC_BEYOND_L + 1]) || !tb_beyond_ok(p[TB_REC_BEYOND_R], p[TB_REC_BEYOND_R + 1]) ||
-      !tb_beyond_ok(p[TB_REC_BEYOND_L2], p[TB_REC_BEYOND_L2 + 1]))
+      !tb_beyond_ok(p[TB_REC_BEYOND_L2], p[TB_REC_BEYOND_L2 + 1]) || !tb_edge_ok(p[TB_REC_EDGE], p[TB_REC_EDGE + 1]))
     return false;
   size_t at = TB_REC_HEADER + TB_REC_MAIN, end = n - TB_REC_CRC;
   unsigned pages = p[TB_REC_NLEFT] + p[TB_REC_NRIGHT] + p[TB_REC_NLAYER2] + (p[TB_REC_MAIN_MODE] ? 1u : 0u);

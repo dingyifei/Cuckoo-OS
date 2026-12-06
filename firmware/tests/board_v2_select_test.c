@@ -467,14 +467,21 @@ static void record(void)
       memcpy(r, p, n);
       r[at[i]] = TB_BEYOND_APP; r[at[i] + 1] = (uint8_t)a;
       uint16_t c = tb_crc16(r, n - 2); r[n - 2] = (uint8_t)c; r[n - 1] = (uint8_t)(c >> 8);
-      CHECK(tb_strip_check(r, n) == (a > TB_APP_NONE && a < TB_APPS));   /* an app id that cannot be opened: refused */
+      /* fix round 1 (REVIEW-1 S3): kind 2 takes only the stock entries opened by name (not TurboIO pages, the list, the
+       * quick actions or the test ids) */
+      bool stock_entry = a < TB_APPS && tb_open_kind(a) == TB_OPEN_STOCK && tb_open_package(a) && !strstr(tb_open_package(a), "tb_missing");
+      CHECK(tb_strip_check(r, n) == stock_entry && tb_beyond_ok(TB_BEYOND_APP, a) == stock_entry);
     }
     memcpy(r, p, n);
     r[at[i]] = TB_BEYOND_DOWN; r[at[i] + 1] = 1;   /* a nonzero arg on another kind */
     uint16_t c = tb_crc16(r, n - 2); r[n - 2] = (uint8_t)c; r[n - 1] = (uint8_t)(c >> 8);
     CHECK(!tb_strip_check(r, n));
   }
-  /* every app id below TB_APPS can be opened (what tb_beyond_ok relies on); the quick actions are not app ids */
+  /* fix round 1 (REVIEW-1 N4): the edge bytes; idle 0 refused, the settle lock shorter than idle */
+  CHECK(!with_byte(p, n, TB_REC_EDGE + 1, 0) && with_byte(p, n, TB_REC_EDGE + 1, 1) == false && with_byte(p, n, TB_REC_EDGE + 1, 6));
+  CHECK(with_byte(p, n, TB_REC_EDGE, 0) && with_byte(p, n, TB_REC_EDGE, 255));
+  CHECK(tb_edge_ok(50, 30) && tb_edge_ok(0, 1) && !tb_edge_ok(10, 1) && tb_edge_ok(9, 1) && !tb_edge_ok(0, 0) && tb_edge_ok(255, 26) && !tb_edge_ok(255, 25));
+  /* every app id below TB_APPS can be opened; the quick actions are not app ids */
   for (unsigned a = 1; a < TB_APPS; a++) CHECK(tb_open_kind(a) != TB_OPEN_NONE);
   CHECK(TB_ACT_DIMMER == TB_APPS && TB_ACT_BRIGHTER == TB_APPS + 1 && TB_TARGETS == TB_APPS + 2);
   /* action blocks: arg 1 and 2 only; a quick action is selectable and a tile */

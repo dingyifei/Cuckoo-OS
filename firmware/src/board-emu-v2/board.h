@@ -156,7 +156,8 @@ typedef struct {
   uint8_t edge_level;           /* the brightness level last drawn, 0 = not read. Off an edge stop: the level a quick-action
                                    tile set, shown in the name row in place of the tile's name until the selection moves */
   uint8_t opened;               /* 1 while a launch the board made is the reason an app is on top (section A7, R3) */
-  uint8_t spare;                /* zero */
+  uint8_t fire;                 /* fix round 1: an edge stop's wheel fire waiting for the probe's next run (an app id), 0 none
+                                   (the spec's spare byte, zero when nothing waits) */
 } TBTail;
 enum { TB_FONT_IN_USE = 1, TB_FONT_ICONS = 2 };
 /* The root's font of one kind (icons: the 4x icon table, else the 6x clock), made when the root has none; a font of the
@@ -172,7 +173,7 @@ _Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==TB_TAIL_BYT
 _Static_assert(offsetof(TBTail,sel_level)==64u&&offsetof(TBTail,edge_ms)==68u&&offsetof(TBTail,probe)==80u&&
                offsetof(TBTail,hold_ms)==84u,"32-bit target: stage 2 fields after stage 1's 64 bytes");
 _Static_assert(offsetof(TBTail,edge_key_ms)==88u&&offsetof(TBTail,edge)==92u&&offsetof(TBTail,edge_level)==93u&&
-               offsetof(TBTail,opened)==94u&&offsetof(TBTail,spare)==95u,"32-bit target: stage 3a fields (section A3)");
+               offsetof(TBTail,opened)==94u&&offsetof(TBTail,fire)==95u,"32-bit target: stage 3a fields (section A3)");
 #endif
 /* tail dyn of a partial view: a build that could not make every object (a failed label, the stock 24 px font missing) leaves
  * root's children out of the walk order, so the page is never updated in place by index; it is rebuilt instead. */

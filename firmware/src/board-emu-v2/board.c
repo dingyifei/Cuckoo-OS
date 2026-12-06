@@ -93,7 +93,7 @@ extern const char *nav_top_app(void);                                       /* l
 extern void native_report_activity(void);                                   /* link.ld: stock's activity report (the list click makes it) */
 extern int stock_app_open(const char *);                                    /* link.ld (board4): stock open-by-name of the app list */
 /* stage 3a (BUILD-STAGE3.md A9) */
-extern void stock_brightness_set(int,int);                                  /* link.ld (board5a): set the level (level, trigger), manual 1 */
+extern void stock_brightness_set(int,int);                                  /* link.ld (board5a): (level, trigger); the wrapper sets manual = 1 */
 extern int stock_brightness_get(void);                                      /* link.ld (board5a): the backlight level (1..17 inferred) */
 extern volatile uint8_t stock_pref_force_sync;                              /* link.ld (board5a): RAM byte, nonzero while an OTA runs */
 #if TB_BRIGHT_AUTO_HINT
@@ -524,6 +524,7 @@ static void root_deleted(void *e){
   if(t->timer){stream_timer_delete(t->timer);t->timer=NULL;}
   /* The probe dies with the root too (a rebuild detaches it first, so it lives on across a selection step). */
   if(t->probe){stream_timer_delete(t->probe);t->probe=NULL;t->launch_ms=t->msg_ms=0;TLOG("[TurboBoard] probe stop=root");}
+  t->fire=0;
 }
 static void tick(void *timer);
 static bool launcher_on_top(void);
@@ -659,7 +660,7 @@ static void tick(void *timer){
       if(t->sel_level||t->edge){sel_clear(t);redo=true;TLOG("[TurboBoard] sel cleared=app_on_top");}
     }
 #endif
-    if(t->msg_ms&&!t->probe&&(uint32_t)(ms-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redo=true;}
+    if(t->msg_ms&&!t->probe&&(uint32_t)(ms-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redo=true;if(launcher_on_top())t->opened=0;}
     /* A refusal waiting for the show keeps its time for the message's 2 s, then is dropped here (review 2, N1), so it can
      * neither eat tile clicks ("launch busy") nor have a much later show draw a stale "Did not open". */
     if(t->from_board==TB_FROM_BOARD_REFUSED&&(!t->launch_ms||(uint32_t)(ms-t->launch_ms)>=TB_MSG_MS)){
@@ -738,6 +739,7 @@ static bool launcher_on_top(void){
 static void probe_cancel(TBTail *t,unsigned why){
   if(t->probe){stream_timer_delete(t->probe);t->probe=NULL;TLOG("[TurboBoard] probe stop=%u",why);}
   t->launch_ms=t->msg_ms=0;
+  t->fire=0;   /* a deferred wheel fire not yet run dies with the probe */
 }
 static void probe_start(void *bv,TBTail *t){
   if(t->probe)return;
@@ -750,12 +752,23 @@ static void probe_start(void *bv,TBTail *t){
 /* The probe (user data = the board), every 250 ms while a stock launch is watched, "Did not open" shows or (stage 3a) an
  * edge stop shows. It deletes itself when none is left (as the other modules' timers do); a redraw from here keeps it
  * attached. */
+static void launch(void *bv,TBTail *t,void *vm,unsigned app);
 static void probe_tick(void *timer){
   void *bv=ptr(timer,TIO_STOCK_TIMER_USER);
   TBTail *t=tb_tail(bv);
   if(!t||t->probe!=timer){stream_timer_delete(timer);return;}
   uint32_t now=stream_tick();
   bool redraw=false;
+  /* Fix round 1 (REVIEW-1 S3): a wheel step that fires an edge stop is opened here, on the probe's next run, never inside
+   * the BoardView key handler's event dispatch (a click fires at once, from the setState site, as a tile does). */
+  if(t->fire){
+    unsigned app=t->fire;
+    t->fire=0;
+    TLOG("[TurboBoard] fire deferred app=%u",app);
+    if(t->root&&alive(bv))launch(bv,t,board_vm(bv),app);
+    if(!t->launch_ms&&!t->msg_ms&&!t->edge&&t->probe==timer){t->probe=NULL;stream_timer_delete(timer);}
+    return;
+  }
   if(t->launch_ms){
     void *vm=board_vm(bv);
     unsigned r=tb_probe_step(now-t->launch_ms,launcher_on_top(),vm&&word(vm,TIO_STOCK_MANAGER_STATE)==TB_STOCK_STATE_BOARD);
@@ -771,14 +784,22 @@ static void probe_tick(void *timer){
       if(r==TB_PROBE_OPENED&&(t->sel_level||t->msg_ms||t->edge)){sel_clear(t);t->msg_ms=0;redraw=true;TLOG("[TurboBoard] sel cleared=opened");}
       if(r==TB_PROBE_OPENED)t->opened=0;   /* R3: done; a stock app's return runs no show that would clear it */
     }
-  }else if(t->msg_ms&&(uint32_t)(now-t->msg_ms)>=TB_MSG_MS){t->msg_ms=0;redraw=true;}
+  }else if(t->opened&&!launcher_on_top()){
+    /* Fix round 1 (REVIEW-1 S1): the slow open. The probe already said "Did not open" and runs on for the message; the
+     * board's app came up after all. As the "opened" branch above: selection, message and opened cleared, page level. */
+    t->opened=0;
+    if(t->sel_level||t->msg_ms||t->edge){sel_clear(t);t->msg_ms=0;redraw=true;TLOG("[TurboBoard] sel cleared=opened_late");}
+  }else if(t->msg_ms&&(uint32_t)(now-t->msg_ms)>=TB_MSG_MS){
+    t->msg_ms=0;redraw=true;
+    t->opened=0;   /* fix round 1 (REVIEW-1 S2): the message ended with the launcher on top: that launch is over */
+  }
   /* Stage 3a: the edge stop's 3 s return (A6): 3.0 to 3.25 s after its last key. An app on top (one the board did not
    * open) also ends it: the stop is never a landing place. */
   if(t->edge){
     bool idle=(uint32_t)(now-t->edge_key_ms)>=tb_edge_idle_ms(strip_get()),app=!idle&&!launcher_on_top();
     if(idle||app){t->edge=0;t->edge_level=0;redraw=true;TLOG("[TurboBoard] edge leave=%s ms=%u",idle?"idle":"app",(unsigned)(now-t->edge_key_ms));}
   }
-  if(!t->launch_ms&&!t->msg_ms&&!t->edge){t->probe=NULL;stream_timer_delete(timer);}
+  if(!t->launch_ms&&!t->msg_ms&&!t->edge&&!t->fire){t->probe=NULL;stream_timer_delete(timer);}
   if(redraw&&t->root&&alive(bv))rebuild_kept(bv,t);
 }
 /* "Did not open" now: shown at once, for 2 s, by the probe timer. */
@@ -791,23 +812,29 @@ static void show_refusal(void *bv,TBTail *t){
  * watches); TurboIO pages: their own open function (false = refused: the message at once); the app list: stock setState 1.
  * Nothing on this path keeps a buffer on the stack (section 7: stock's own open is deep). */
 /* Stage 3a (A6): one brightness step, from a key only (the edge stop's wheel step, a quick-action tile's click), never
- * from the tick or the probe. 1: during an OTA nothing (stock's OTA byte). 2: read the level with stock's getter, clamped
- * to 1..17. 3: the new level = level + dir, clamped to 1..17 (never 0: the stock setter accepts it). 4: no call when the
- * level would not change. 5: stock's setter with (new level, trigger 2). 6: read the level again for the screen. Returns
- * the level to draw (1..17), or 0 during an OTA (the caller keeps the level it drew). The setter applies the level at once,
- * counts as user activity, saves the preference in RAM and reports to the phone (stock's behaviour, confirmed-static). */
+ * from the tick or the probe. 1: during an OTA nothing (stock's OTA byte). 2: read the level with stock's getter. Fix
+ * round 1 (REVIEW-BRIGHT S1): a value outside 1..17 is an unknown level (the getter returns 255 when the display device
+ * cannot be opened or its ioctl fails; 0 is no level either): no call, as during an OTA, the raw value logged. 3: the new
+ * level = level + dir, clamped to 1..17 (never 0: the stock setter accepts it). 4: no call when the level would not change.
+ * 5: stock's setter with (new level, trigger 2). 6: read the level again for the screen; a re-read outside 1..17 shows the
+ * level just set. Returns the level to draw (1..17), or 0 when no level is known (an OTA or a failed read: the caller keeps
+ * the level it drew). The setter applies the level at once, counts as user activity, saves the preference in RAM and
+ * reports to the phone (stock's behaviour, confirmed-static). */
+static bool level_known(int v){return v>=TB_BRIGHT_MIN&&v<=TB_BRIGHT_MAX;}
 static int tb_brightness_step(int dir){
   if(ota_running()){TLOG("[TurboBoard] bright dir=%d ota=1 call=0",dir);return 0;}
-  int got=stock_brightness_get(),next=tb_bright_next(false,got,dir);
-  if(!next){TLOG("[TurboBoard] bright dir=%d got=%d call=0",dir,got);return tb_bright_clamp(got);}
+  int got=stock_brightness_get();
+  if(!level_known(got)){TLOG("[TurboBoard] bright dir=%d got=%d unknown=1 call=0",dir,got);return 0;}
+  int next=tb_bright_next(false,got,dir);
+  if(!next){TLOG("[TurboBoard] bright dir=%d got=%d call=0",dir,got);return got;}
   stock_brightness_set(next,TB_BRIGHT_TRIGGER);
   int now=stock_brightness_get();
   TLOG("[TurboBoard] bright dir=%d got=%d set=%d now=%d",dir,got,next,now);
-  return tb_bright_clamp(now);
+  return level_known(now)?now:next;
 }
-/* The level an edge stop or a quick action shows when no step was made: stock's getter, clamped (read during an OTA too:
- * the level and the bar are still shown). */
-static int brightness_now(void){return tb_bright_clamp(stock_brightness_get());}
+/* The level an edge stop or a quick action shows when no step was made: stock's getter (read during an OTA too: the level
+ * and the bar are still shown); 0 when the value is outside 1..17 (unknown: the stop draws "--/17" and no fill). */
+static int brightness_now(void){int v=stock_brightness_get();if(!level_known(v)){TLOG("[TurboBoard] bright read=%d unknown=1",v);return 0;}return v;}
 #if TB_TEST_STRIP
 /* The Late test tile (A4): the real open, 2 s after the click, from a one-shot timer that deletes itself. It carries no
  * board pointer (user data NULL), so a board destroyed in between leaves nothing dangling. */
@@ -874,6 +901,7 @@ static void page_step(void *bv,TBTail *t,int next,uint32_t now){
   t->page=(int8_t)next;
   t->step_ms=now?now:1u;
   sel_clear(t);
+  t->opened=0;   /* fix round 1 (REVIEW-1 S2): a page step ends whatever launch `opened` belonged to */
   probe_cancel(t,2);
   build(bv,data_load(),NULL,NULL);
 }
@@ -919,7 +947,11 @@ static bool edge_key(void *bv,TBTail *t,const uint8_t *strip,unsigned key,uint32
   if(r==TB_EG_FIRE){
     unsigned app=tb_beyond_app(kind,arg);
     if(t->launch_ms){TLOG("[TurboBoard] launch busy app=%u ms=%u",app,(unsigned)(now-t->launch_ms));return true;}
-    *open=app;
+    if(key==TB_KEY_CLICK){*open=app;return true;}
+    /* A wheel fire (fix round 1, REVIEW-1 S3): deferred to the probe's next run (the probe still runs: it served the stop). */
+    t->fire=(uint8_t)app;
+    probe_start(bv,t);
+    if(!t->probe){t->fire=0;TLOG("[TurboBoard] fire dropped app=%u",app);}
   }
   return true;
 }
