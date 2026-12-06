@@ -126,7 +126,10 @@ void tb_clocks_release(TBTail *t){
     for(unsigned i=0;i<k->n;i++)own|=k->clk[i].own!=0;
     if(own){
       void *f=menu_font(TB_TEXT_SIZE,0);
-      if(!f){k->orphan=1;t->font_used=0;CLOG("[TurboBoard] clock fonts kept=no_font24");return;}
+      if(!f){   /* kept: stage 3a's trace 165 (always on) and stage 3b's clock line */
+        k->orphan=1;t->font_used=0;native_log(1,0,0,0,"[TurboBoard] event=%u result=%u",165u,1u);
+        CLOG("[TurboBoard] clock fonts kept=no_font24");return;
+      }
       for(unsigned i=0;i<k->n;i++)
         if(k->clk[i].own)for(unsigned j=0;j<k->clk[i].n;j++)if(k->clk[i].obj[j])menu_text_font(k->clk[i].obj[j],f,0);
       if(k->icon48&&k->icon48_label)menu_text_font(k->icon48_label,f,0);

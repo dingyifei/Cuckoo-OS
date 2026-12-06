@@ -50,6 +50,7 @@
  *   <scratch>/board_v2_test [<scratch>/renders]
  * and the same with -DTB_TEST_CLOCKS=1 and -DTB_TEST_CLOCKS=2 added to the cc line. */
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
@@ -145,6 +146,15 @@ static Obj *find_text(Obj *o, const char *s) {
   return NULL;
 }
 static int sets_total(Obj *o) { int s = o->sets; for (uint16_t i = 0; i < o->n; i++) s += sets_total(o->kids[i]); return s; }
+/* A digest of what a tree shows: every object's kind, flags, box, colour, font and text, in child order (FNV-1a). */
+__attribute__((unused)) static uint64_t fnv(uint64_t h, const void *p, size_t n) { const uint8_t *b = p; while (n--) { h ^= *b++; h *= 0x100000001b3ull; } return h; }
+__attribute__((unused)) static uint64_t tree_sig(const Obj *o, uint64_t h) {
+  int v[8] = {o->alive, o->kind, o->x, o->y, o->w, o->h, (int)o->n, (int)o->flags};
+  h = fnv(h, v, sizeof v); h = fnv(h, &o->color, sizeof o->color); h = fnv(h, &o->bg, sizeof o->bg); h = fnv(h, &o->font, sizeof o->font);
+  h = fnv(h, o->text, strlen(o->text) + 1);
+  for (uint16_t i = 0; i < o->n; i++) h = tree_sig(o->kids[i], h);
+  return h;
+}
 /* Fonts: menu_font(24,0) is the TMG22 node font (lat24, then cjk24); menu_font(48,0) a stock vector font (not drawn here). */
 static TFTFont font24[2], font48;
 static int fail_create, fail_add_event, fail_heap, fail_font, fail_font24;
@@ -243,8 +253,15 @@ int dashboard_snapshot(void *m, void *buf) {
   w[TB_STOCK_SNAPSHOT_SCHEDULE] = snap_sched;
   return 1;
 }
-static int logs;
-void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...) { (void)a; (void)b; (void)c; (void)d; (void)f; logs++; }
+static int logs, trace165;   /* trace165: stage 3a's "font kept" trace line (event 165 result 1) */
+void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...) {
+  (void)a; (void)b; (void)c; (void)d;
+  char line[256];
+  va_list ap;
+  va_start(ap, f); vsnprintf(line, sizeof line, f, ap); va_end(ap);
+  if (!strcmp(line, "[TurboBoard] event=165 result=1")) trace165++;
+  logs++;
+}
 static size_t last_new;
 void *port_stock_new(size_t n) { last_new = n; return malloc(n); }
 static uint32_t ctor_bytes = TB_STOCK_BOARD_BYTES, ctor_args[4];
@@ -1496,11 +1513,13 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
       /* Merge of 3a and 3b: the stop's 48 px icon font is listed in the root's clock list (one more LVGL block while the
        * stop shows, no clock in it), and a minute on a stop changes no object and draws no clock. */
       CHECK(live_lv == ll + 1 && t->clocks && t->clocks->n == 0 && t->clocks->icon48 && t->clocks->icon48_label == t->batt_icon);
-      if (r == 0) {
-        int objs = npool;
+      if (r == 0) {   /* no new object, no changed text, box, colour or font, no set call (board5 fix round: the digest) */
+        int objs = npool, sets = sets_total(view());
+        uint64_t sig = tree_sig(view(), 0xcbf29ce484222325ull);
         const void *icon_font = t->clocks->icon48;
         now_value += 60; run_timer(t->timer);
         CHECK(npool == objs && t->edge == TB_EDGE_RIGHT && t->clocks && t->clocks->icon48 == icon_font && !t->clock);
+        CHECK(tree_sig(view(), 0xcbf29ce484222325ull) == sig && sets_total(view()) == sets);
       }
       tick_ms += 600;
       for (int k = 0; k < 2; k++) { tick_ms += 50; CHECK(board_key_event(bv, TB_KEY_NEXT)); }
@@ -1516,6 +1535,42 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
       CHECK(!t->probe && live_timers == lt && live_fonts == lf && heap_blocks == hb && live_lv == ll);
     }
     CHECK(snapshot_calls == sn);   /* entering, stepping and leaving never read the snapshot */
+  }
+  /* ---- board5 fix round: a stop whose own allocations fail. m 0: the LVGL heap is out for the root's clock list; m 1: the
+   * 48 px icon font cannot be made (stage 3a's case); m 2: the stock 24 px font is missing when the stop's root dies. In 0 and
+   * 1 the stop shows without its icon (the page is partial), a step still sets and redraws, and the 3 s return leaves nothing.
+   * In 2 the list and the icon font are kept (no label left on a freed font, trace 165) and freed by the next root. ---- */
+  {
+    int lt = live_timers, lf = live_fonts, ll = live_lv, hb = heap_blocks;
+    for (int m = 0; m < 3; m++) {
+      bright_level = 8;
+      if (m == 0) fail_lv = 1; else if (m == 1) fail_font = 1;
+      tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT && t->edge_level == 8);
+      if (m < 2) {
+        CHECK(t->dyn == TB_DYN_PARTIAL && !label_text(TB_ICON_SUN_U8) && live_fonts == lf && !t->font_used);
+        CHECK(m == 0 ? !t->clocks && live_lv == ll : t->clocks && !t->clocks->icon48 && live_lv == ll + 1);
+        CHECK(label_at("Brightness", 212, 104, TIO_LENS_HIGH) && label_text("8/17"));
+        int sets = bright_sets;
+        tick_ms += 700; CHECK(board_key_event(bv, TB_KEY_NEXT) && bright_sets == sets + 1 && t->edge_level == 9 && label_text("9/17"));
+        CHECK(t->dyn == TB_DYN_PARTIAL && !label_text(TB_ICON_SUN_U8));
+        fail_lv = fail_font = 0;
+        tick_ms += 3000; run_timer(t->probe);
+        CHECK(!t->edge && t->page == 3 && t->dyn != TB_DYN_PARTIAL);
+      } else {
+        CHECK(bright_stop_ok(TB_EDGE_RIGHT, 8, false, true) && live_fonts == lf + 1 && live_lv == ll + 1);
+        int k165 = trace165;
+        const void *kept = t->clocks;
+        fail_font24 = 1;
+        tick_ms += 3000; run_timer(t->probe);   /* the stop's root dies with no 24 px font: kept, the page is partial */
+        CHECK(!t->edge && t->page == 3 && trace165 == k165 + 1 && t->clocks == kept && t->clocks->orphan && !t->font_used);
+        CHECK(live_fonts == lf + 1 && live_lv == ll + 1);
+        fail_font24 = 0;
+        m8_hook_board_show(bv);   /* the next root frees the kept list and its font */
+        CHECK(t->page == 3 && t->dyn != TB_DYN_PARTIAL && !t->clocks && trace165 == k165 + 1);
+      }
+      if (t->probe) { tick_ms += 250; run_timer(t->probe); }
+      CHECK(!t->probe && live_timers == lt && live_fonts == lf && live_lv == ll && heap_blocks == hb);
+    }
   }
 #endif
 #if TB_TEST_STRIP
@@ -1884,7 +1939,9 @@ static int clocks_main(const char *dir) {
     int made = live_fonts;
     CHECK(made > 0);
     fail_font24 = 1;
+    int k165 = trace165;
     m8_hook_board_show(bv);   /* rebuilds: the old root dies with no 24 px font */
+    CHECK(trace165 == k165 + 1);
     fail_font24 = 0;
     m8_hook_board_show(bv);
     CHECK(live_fonts == made && t->clocks && !t->clocks->orphan);
@@ -2379,7 +2436,9 @@ int main(int argc, char **argv) {
   int made = fonts_made;
   fail_font24 = 1;
   tick_ms += 1000;
+  int k165 = trace165;
   CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && live_fonts == 1 && t->clocks == kept && t->clocks->orphan && !t->font_used);
+  CHECK(trace165 == k165 + 1);   /* stage 3a's trace 165 on this path (board5 fix round) */
   fail_font24 = 0;
   tick_ms += 1000;
   e = key_event(vm, TB_KEY_PREV); CHECK(m8_hook_board_event(bv, &e) && t->page == 0 && fonts_made == made + 1 && live_fonts == 1);
