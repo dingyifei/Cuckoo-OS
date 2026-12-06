@@ -77,17 +77,13 @@ static int top_clock_w(TBTail *t){
   if(!tb_clock_main_drawn(t,&p,&w,&h)){p=tb_clock_resolve(TB_STYLE_PIXEL,TB_SIZE_S);(void)tb_ml_design_box(NULL,&p,&w,&h);}
   return w;
 }
-/* Whether the date is in the status row (as tb_main_layout decides it: under the clock only where there is room under it). */
+/* Whether the date is in the status row: where this root's build put it (tb_clock_main_date; fix round N1/S2: it also
+ * depends on the slots, so it is kept rather than worked out again); with no build known (the clock hidden, no clock list)
+ * the status row, where tb_main_layout puts it then. */
 static bool date_status(TBTail *t,const uint8_t *strip){
+  unsigned at;
   if(!date_shows(strip))return false;
-  if(!strip||!(strip[TB_REC_MAIN_CLOCK+3]&TB_FMT_DATE_UNDER)||(tb_strip_items(strip)&TB_ITEM_CLOCK_HIDDEN))return true;
-  unsigned pos=strip[TB_REC_MAIN_CLOCK+2];
-  if(pos!=TB_POS_CENTRE&&pos!=TB_POS_LEFT&&pos!=TB_POS_TOP_LEFT&&pos!=TB_POS_TOP_RIGHT)return true;
-  TBClockPick p;
-  int w=0,h=0;
-  if(!tb_clock_main_drawn(t,&p,&w,&h))return true;
-  TBRect r=tb_ml_clock_at(pos,w,h,pos==TB_POS_LEFT);
-  return r.y+r.h+TB_ML_DATE_UNDER_DY+TB_TEXT_H>TB_GRID_Y_END;
+  return tb_clock_main_date(t,&at)?at==TB_ML_DATE_STATUS:true;
 }
 /* The battery chip's x: the placed chips (the tail's live_set) packed again with the date's width, as tb_main_layout does
  * (a dropped chip changes no other chip's place, so the placed ones alone give the same places). -1: not placed. */
@@ -379,10 +375,9 @@ static uint32_t main_extra(TBTail *t,TBCur *c,const uint8_t *strip,const TBData 
       case TB_CH_WEATHER:{
         char v[24],fit[24];
         tb_wx_text(v,sizeof v,tb_wx_temp(d->wx_temp,d->wx_unit));
-        (void)tb_fit(v,4*TB_COL_PX,fit,sizeof fit);
-        int ex=tb_ml_chip_ext(cx,tb_ml_chip_w(TB_CH_WEATHER),chip_ext(fit));
-        h=text(c,h,ex,iy,TB_ICON_PX,TIO_LENS_MID,tb_wx_icon(d->wx_icon),false,true);
-        h=text(c,h,ex+TB_ICON_PX+TB_CHIP_ICON_GAP,TB_STATUS_Y,4*TB_COL_PX,TIO_LENS_MID,fit,false,true);
+        (void)tb_fit(v,4*TB_COL_PX,fit,sizeof fit);   /* at most three columns (tb_wx_text, S3): it never grows */
+        h=text(c,h,cx,iy,TB_ICON_PX,TIO_LENS_MID,tb_wx_icon(d->wx_icon),false,true);
+        h=text(c,h,vx,TB_STATUS_Y,4*TB_COL_PX,TIO_LENS_MID,fit,false,true);
         break;
       }
       default: break;   /* notification count, phone battery, do-not-disturb: no source (stage 6), never placed */
@@ -471,6 +466,10 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
   }
   trace_layout(&L,"build");
 }
+/* A running timer that is placed (a line or its chip). */
+static bool timer_runs(const TBMainLay *L,const TSLive *lv){
+  return lv->pomodoro&&!lv->pomodoro_paused&&(L->line[TB_LN_TIMER].w||L->chip_x[TB_CH_TIMER]>=0);
+}
 /* The live status, the layout and what changed; shared by the tick and the data update. */
 static unsigned main_check(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x0,bool rec,bool new_day,const char *by){
   TBCtx x=*x0;
@@ -481,8 +480,10 @@ static unsigned main_check(TBTail *t,const uint8_t *strip,const TBData *d,const 
   relevant(strip,d,&x,&lv,rec,&in);
   main_layout(t,strip,&in,false,&L);
   x.lay=&L;
-  if(new_day)tb_main_date(t,&x);
-  if(objects_of(L.live_set)!=objects_of(t->live_set)){
+  unsigned at;
+  bool date_moved=tb_clock_main_date(t,&at)&&at!=L.date_at;   /* the date's place is a build's (never seen with one record) */
+  if(new_day&&!date_moved)tb_main_date(t,&x);
+  if(objects_of(L.live_set)!=objects_of(t->live_set)||date_moved){
     MLOG("[TurboBoard] main relayout by=%s set=%04x was=%04x",by,L.live_set,t->live_set);
     t->live_set=L.live_set;   /* the build reads the recorder's last reading from it (tb_main_page) */
     return TB_MAIN_REBUILD;
@@ -498,19 +499,28 @@ static unsigned main_check(TBTail *t,const uint8_t *strip,const TBData *d,const 
     t->live_set=L.live_set;
     if(!c.ok){t->dyn=TB_DYN_PARTIAL;native_log(1,0,0,0,"[TurboBoard] event=%u result=%u",164u,3u);}
   }
+  /* A partial page is never walked, so its running timer would stand still (fix round, N2): rebuild it. */
+  if(t->dyn==TB_DYN_PARTIAL&&timer_runs(&L,&lv))return TB_MAIN_REBUILD;
   timer_set(t,&L,&lv);
   return TB_MAIN_KEEP;
 }
-/* The tick (board.c), every second on Main: the recorder (only while its item is on), the live status, the layout. */
+/* The tick (board.c), every TB_TICK_MS on Main: the recorder (only while its item is on, and at most once a second: C4; with
+ * the 250 ms tick of TB_SCREEN_OFF_FAST the other ticks of the second use the last reading, the tail's live_set, as a build
+ * does), the live status, the layout. */
 unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x,bool minute,bool new_day){
   bool rec=false;
   (void)minute;
-  if(main_items(strip)&TB_ITEM_REC)rec=tb_rec_shows(stock_recorder_state());
+  if(main_items(strip)&TB_ITEM_REC){
+    uint8_t s=(uint8_t)x->now;
+    if(s!=t->rec_s){t->rec_s=s;rec=tb_rec_shows(stock_recorder_state());}
+    else rec=(t->live_set&TB_ML_CHIP_BIT(TB_CH_REC))!=0;
+  }
   return main_check(t,strip,d,x,rec,new_day,"tick");
 }
 /* A data update on Main (board.c update_data, the apply hook): t->data is the new copy. A slot block that shows data (a
  * list) is never walked: Main is rebuilt. The unit is read with the weather copy (board.c load_into). */
-/* A drawn slot block that shows data (a list): its own frame, released before main_check runs. */
+/* A drawn slot block that shows data (a list): its own frame, released before main_check runs. Laid out with the live status
+ * as it is now (fix round, N3: a list the route rule hides is not drawn, so a data push does not rebuild for it). */
 static __attribute__((noinline)) bool data_slot_drawn(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x){
   for(unsigned i=0;strip&&i<TB_ML_SLOTS;i++){
     const uint8_t *s=strip+TB_REC_MAIN_SLOTS+TB_REC_SLOT_BYTES*i;
@@ -518,8 +528,8 @@ static __attribute__((noinline)) bool data_slot_drawn(TBTail *t,const uint8_t *s
       TBMLIn in;
       TSLive lv;
       TBMainLay L;
-      idle_live(&lv);
-      relevant(strip,d,x,&lv,false,&in);
+      (void)fm_board_live(stream_tick(),&lv);
+      relevant(strip,d,x,&lv,(t->live_set&TB_ML_CHIP_BIT(TB_CH_REC))!=0,&in);
       main_layout(t,strip,&in,false,&L);
       if(L.slot[i].state==TB_SLOT_DRAWN){MLOG("[TurboBoard] main rebuild by=data slot=%u",i);return true;}
     }

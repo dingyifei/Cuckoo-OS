@@ -189,7 +189,8 @@ typedef struct {
                                    seconds are not in it: they change through timer_child) */
   uint16_t live_set;            /* Main's lines and chips placed now (tb_mainlay.h TB_ML_LINE_BIT / TB_ML_CHIP_BIT) */
   uint8_t timer_child;          /* the timer's time label among the root's children, 0xff = none */
-  uint8_t spare4c;              /* zero */
+  uint8_t rec_s;                /* fix round (S4): the second (low byte) of the tick's last recorder read: at most one a
+                                   second, also with a 250 ms tick (TB_SCREEN_OFF_FAST) */
 } TBTail;
 enum { TB_HOLD_IDLE, TB_HOLD_ARMED, TB_HOLD_OPENING };   /* the tail byte `hold` (B6) */
 #define TB_HOLD_WAIT_MS 10000u           /* stage 4b (B6): an armed hold with no release this long is cleared */
@@ -202,7 +203,7 @@ enum { TB_HOLD_IDLE, TB_HOLD_ARMED, TB_HOLD_OPENING };   /* the tail byte `hold`
 _Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==TB_TAIL_BYTES&&TB_TAIL_END==TB_ALLOC_BYTES,
                "32-bit target: 112-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x330");
 _Static_assert(offsetof(TBTail,live_sig)==104u&&offsetof(TBTail,live_set)==108u&&offsetof(TBTail,timer_child)==110u&&
-               offsetof(TBTail,spare4c)==111u,"32-bit target: stage 4c fields (section C8)");
+               offsetof(TBTail,rec_s)==111u,"32-bit target: stage 4c fields (section C8)");
 _Static_assert(offsetof(TBTail,serial)==96u&&offsetof(TBTail,layer)==100u&&offsetof(TBTail,hold)==101u&&
                offsetof(TBTail,list)==102u&&offsetof(TBTail,stop)==103u,"32-bit target: stage 4a fields (section A6)");
 _Static_assert(offsetof(TBTail,sel_level)==64u&&offsetof(TBTail,edge_ms)==68u&&offsetof(TBTail,probe)==80u&&
@@ -360,10 +361,10 @@ void tio_board_last_app_set(unsigned app);
 void tb_main_batt(TBTail *t,const TBCtx *x);                      /* the chip's icon, text and level in place */
 /* Stage 4c (C3, C4, C8): Main's tick and data update. Each lays Main out from what is relevant now; a change of the objects
  * Main holds asks the caller to rebuild (TB_MAIN_REBUILD); a change of what they show is a walk in place from t->dyn; the
- * timer's text changes alone through t->timer_child. On the minute an untitled next event asks for a fresh copy
- * (TB_MAIN_RELOAD, stage 1's rule). The tick reads the live status (fm_board_live) and the recorder; neither reads the
- * snapshot or the unit setting. */
-enum { TB_MAIN_KEEP, TB_MAIN_REBUILD, TB_MAIN_RELOAD };
+ * timer's text changes alone through t->timer_child. On the minute an untitled next event asks for a fresh copy (board.c,
+ * tb_main_untitled: stage 1's rule). The tick reads the live status (fm_board_live) and the recorder (at most once a
+ * second); neither reads the snapshot or the unit setting. */
+enum { TB_MAIN_KEEP, TB_MAIN_REBUILD };
 unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x,bool minute,bool new_day);
 unsigned tb_main_data(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x);
 bool tb_main_untitled(const uint8_t *strip,const TBData *d,const TBCtx *x);   /* stage 4c: the next event has no title */
@@ -379,7 +380,8 @@ void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x);   /
  * the size when the pair cannot be drawn. */
 bool tb_clock_main_box(void *tail,TBClockPick *p,int *w,int *h);
 bool tb_clock_owns(TBTail *t,const void *label);                  /* a label of one of the root's clocks */
-bool tb_clock_main_drawn(TBTail *t,TBClockPick *p,int *w,int *h);  /* Main's clock as drawn on this root (the tick's layout) */
+bool tb_clock_main_drawn(TBTail *t,TBClockPick *p,int *w,int *h);  /* Main's clock as laid out on this root (the tick's layout) */
+bool tb_clock_main_date(TBTail *t,unsigned *at);                  /* where this root's build put the date (TB_ML_DATE_*) */
 void tb_clock_block(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x);
 void tb_clocks_minute(TBTail *t,int64_t now,void *skip);         /* every clock of the root but skip */
 void tb_clocks_release(TBTail *t);                                /* the root is being deleted */

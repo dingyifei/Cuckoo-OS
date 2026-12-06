@@ -115,6 +115,7 @@ struct TBClocks {
   uint8_t orphan;                /* 1: kept past its root (no 24 px font to move the labels to); free on the next use */
   /* stage 4c: Main's clock as drawn on this root (the tick's layout reads it, never measuring), and its 12-hour mark */
   uint8_t main_set, mark_pm;
+  uint8_t main_date;             /* fix round: where the build put the date (tb_mainlay.h TB_ML_DATE_*), for the tick's chips */
   TBClockPick main_pick;
   int16_t main_w, main_h;
   void *mark;                    /* the "AM" / "PM" label (stock 24 px font, not ours), or NULL */
@@ -381,9 +382,14 @@ void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
 #else
   (void)p;
 #endif
+  /* The layout's pick and box are kept whatever was drawn (fix round, N1: after a fallback the tick still lays Main out as
+   * this build did), with where the date went. */
+  if(L&&t->clocks){
+    TBClocks *k=t->clocks;
+    k->main_set=1;k->main_pick=L->pick;k->main_w=L->clock.w;k->main_h=L->clock.h;k->main_date=L->date_at;
+  }
   if(o&&L&&t->clocks){
     TBClocks *k=t->clocks;
-    k->main_set=1;k->main_pick.style=o->style;k->main_pick.size=o->size;k->main_w=L->clock.w;k->main_h=L->clock.h;
     if(o->style!=p.style||o->size!=p.size)CLOG("[TurboBoard] main clock drawn style=%u size=%u asked style=%u size=%u",o->style,o->size,p.style,p.size);
     if(L->mark.w){
       bool pm=tb_clock_pm(x->now);
@@ -486,11 +492,19 @@ bool tb_clock_main_box(void *tail,TBClockPick *p,int *w,int *h){
   *w=box.x1-box.x0;*h=box.y1-box.y0;
   return true;
 }
-/* Main's clock as drawn on this root (the tick's layout); false when none was (a hidden clock, the fallback clock). */
+/* Main's clock as this root's build laid it out (the tick's layout; the layout's pick and box, also when a fallback was
+ * drawn); false when none was (a hidden clock, no clock list). */
 bool tb_clock_main_drawn(TBTail *t,TBClockPick *p,int *w,int *h){
   TBClocks *k=t->clocks;
   if(!k||k->orphan||!k->main_set)return false;
   *p=k->main_pick;*w=k->main_w;*h=k->main_h;
+  return true;
+}
+/* Where this root's build put the date (TB_ML_DATE_*); false when unknown (as tb_clock_main_drawn). */
+bool tb_clock_main_date(TBTail *t,unsigned *at){
+  TBClocks *k=t->clocks;
+  if(!k||k->orphan||!k->main_set)return false;
+  *at=k->main_date;
   return true;
 }
 bool tb_clock_owns(TBTail *t,const void *label){

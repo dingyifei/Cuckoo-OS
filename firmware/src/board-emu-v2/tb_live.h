@@ -169,13 +169,15 @@ static inline int32_t tb_wx_temp(int32_t t, int unit)
   q += 32;
   return q > INT32_MAX ? INT32_MAX : q < INT32_MIN ? INT32_MIN : (int32_t)q;
 }
-/* The chip's value: the number and the degree sign, no letter ("18°", "-3°"). out holds 16 bytes. */
+/* The chip's value: the number and the degree sign, no letter ("18°", "-3°"). A number of three columns or more ("-12",
+ * "100") drops the sign, so the value always fits the chip's three columns (fix round, S3: a four-column value grew the
+ * chip into the pager's zone or onto the battery chip's "100%"). out holds 16 bytes. */
 static inline void tb_wx_text(char *out, size_t cap, int32_t t)
 {
   size_t k = 0;
   if (t < 0) { k = tb_put(out, 0, cap, "-"); k = tb_put_uint(out, k, cap, (uint32_t)(-(int64_t)t)); }
   else k = tb_put_uint(out, 0, cap, (uint32_t)t);
-  (void)tb_put(out, k, cap, "\xc2\xb0");
+  if (k < 3) (void)tb_put(out, k, cap, "\xc2\xb0");
 }
 /* The snapshot has weather: a place, or an icon code that is not 0 (stock's error push clears both). */
 static inline bool tb_wx_have(const char *place, int32_t icon) { return (place && place[0]) || icon != 0; }

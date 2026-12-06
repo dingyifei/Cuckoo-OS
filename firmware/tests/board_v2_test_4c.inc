@@ -48,6 +48,7 @@ static void c4_render(const char *dir, const char *name)
   if (p > c4_peak) { c4_peak = p; snprintf(c4_peak_name, sizeof c4_peak_name, "%s", name); }
   if (t->clocks && t->clocks->main_set) {
     Obj *c = (Obj *)t->clock;
+    for (unsigned i = 0; !c && i < t->clocks->n; i++) if (t->clocks->clk[i].buf) c = (Obj *)t->clocks->clk[i].obj[0];   /* a face */
     bool in = c && m.peak_x >= c->x && m.peak_x < c->x + c->w && m.peak_y >= c->y && m.peak_y < c->y + c->h;
     if (!in) { c4_not_clock++; printf("  %s: peak at (%d, %d), not in the clock label\n", name, m.peak_x, m.peak_y); }
   }
@@ -115,7 +116,17 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(!memcmp(c4_frame, frame, sizeof frame));
     int s0 = sets_total(view()), calls = host_recorder_calls;
     for (int i = 0; i < 5; i++) { now_value += 1; c4_tick(); }
-    CHECK(sets_total(view()) == s0 && host_recorder_calls == calls + 5 && host_units_calls == 0);   /* recording on: once a tick */
+    CHECK(sets_total(view()) == s0 && host_recorder_calls == calls + 5 && host_units_calls == 0);   /* recording on: once a second */
+    /* Fix round S4: at most once a second, also when the tick comes more often (TB_SCREEN_OFF_FAST: 250 ms). */
+    calls = host_recorder_calls;
+    for (int i = 0; i < 4; i++) c4_tick();
+    CHECK(host_recorder_calls == calls);
+    now_value += 1; c4_tick(); c4_tick();
+    CHECK(host_recorder_calls == calls + 1);
+    /* C4: a build never calls the recorder (it uses the tick's last reading). */
+    calls = host_recorder_calls;
+    m8_hook_board_show(bv);
+    CHECK(host_recorder_calls == calls && t->page == 0 && view()->n == 18);
   }
 
   /* C9.11: the overrides; C9.7: link lost. */
@@ -141,12 +152,14 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
   {
     static const int v[5] = {0, 1, 2, 3, 255};
     for (int i = 0; i < 5; i++) {
-      host_recorder = v[i]; c4_tick();
+      host_recorder = v[i]; now_value += 1; c4_tick();
       bool on = v[i] == 1 || v[i] == 2;
       CHECK(on == (find_text(view(), TB_ICON_MIC_U8) != NULL));
       if (on) CHECK(label_at(TB_ICON_MIC_U8, 398, 20, TIO_LENS_HIGH));
     }
-    host_recorder = 1; c4_tick(); CHECK(find_text(view(), TB_ICON_MIC_U8));
+    host_recorder = 1; now_value += 1; c4_tick(); CHECK(find_text(view(), TB_ICON_MIC_U8));
+    /* The chip stays through a build, which reads the tick's last reading (the tail's live_set), not the recorder. */
+    m8_hook_board_show(bv); CHECK(label_at(TB_ICON_MIC_U8, 398, 20, TIO_LENS_HIGH));
     c4_use((uint16_t)(c4_m1 & ~TB_ITEM_REC), 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0, 0x0c, NULL);
     int calls = host_recorder_calls;
     for (int i = 0; i < 3; i++) c4_tick();
@@ -179,8 +192,13 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_render(dir, "c4-timer-paused-en");
     host_live.pomodoro_paused = false; host_live.pomodoro_ms -= 1000u; c4_tick();
     CHECK(label_at("18:20", 72, 100, TIO_LENS_FULL) && label_at("Focus", 144, 100, TIO_LENS_FULL) && npool == objs);
+    /* Fix round N2: a partial page is never walked, so with the timer running it is rebuilt (the time does not stand still). */
+    void *root = t->root;
+    t->dyn = TB_DYN_PARTIAL;
+    host_live.pomodoro_ms -= 1000u; now_value += 1; c4_tick();
+    CHECK(t->root != root && t->dyn != TB_DYN_PARTIAL && label_at("18:19", 72, 100, TIO_LENS_FULL));
     host_live.pomodoro = false; c4_tick();
-    CHECK(!find_text(view(), "18:20") && label_at("14:30", 40, 100, TIO_LENS_MID) && view()->n == 18 && t->timer_child == TB_TIMER_CHILD_NONE);
+    CHECK(!find_text(view(), "18:19") && label_at("14:30", 40, 100, TIO_LENS_MID) && view()->n == 18 && t->timer_child == TB_TIMER_CHILD_NONE);
     /* Chinese: the word at high. */
     lang_code = "zh-CN"; sample_data(true, true);
     { uint8_t r[12]; (void)m8_hook_board_apply(r, vm, 0, 0, 2); }
@@ -267,6 +285,7 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
   {
     c4_use((uint16_t)(c4_m1 | TB_ITEM_WEATHER), 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0, 0x0c, NULL);
     CHECK(!find_text(view(), "18\xc2\xb0") && !t->data->wx_have);
+    CHECK(!(t->live_set & TB_ML_CHIP_BIT(TB_CH_WEATHER)) && view()->n == 18);   /* the item on, no weather: no chip */
     c4_weather("Shanghai", 18, 101, 7);
     int uc = host_units_calls;
     uint8_t r[12];
@@ -279,14 +298,29 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(host_units_calls == uc);                                           /* never from the tick */
     host_unit = 2;
     c4_tick(); CHECK(find_text(view(), "18\xc2\xb0"));                      /* a changed unit waits for a build or a push */
+    /* A build alone (the tick's rebuild for a new line keeps the data copy: nothing reads the unit but the build) reads it. */
+    void *root = t->root;
+    host_live.pomodoro = true; host_live.pomodoro_ms = 60000u; c4_tick();
+    CHECK(t->root != root && label_at("64\xc2\xb0", 386, 18, TIO_LENS_MID) && host_units_calls > uc && t->data->wx_unit == 2);
+    host_live.pomodoro = false; c4_tick();
+    host_unit = 1; m8_hook_board_show(bv); CHECK(label_at("18\xc2\xb0", 386, 18, TIO_LENS_MID));
+    host_unit = 2; uc = host_units_calls;
     m8_hook_board_show(bv);
     CHECK(label_at("64\xc2\xb0", 386, 18, TIO_LENS_MID) && host_units_calls > uc);
     c4_weather("Shanghai", -3, 302, 8);
     CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && label_at("27\xc2\xb0", 386, 18, TIO_LENS_MID) && label_at(TB_ICON_THUNDER_U8, 358, 20, TIO_LENS_MID));
     host_unit = 1;
     CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && label_at("-3\xc2\xb0", 386, 18, TIO_LENS_MID));
+    /* Fix round S3: a three-column number drops the degree sign, so the chip after the battery stays at x 358..422. */
+    c4_weather("Shanghai", -12, 101, 10);
+    CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && label_at(TB_ICON_PARTLY_CLOUDY_U8, 358, 20, TIO_LENS_MID) && label_at("-12", 386, 18, TIO_LENS_MID));
+    c4_render(dir, "c4-weather-minus12-en");
+    host_unit = 2; c4_weather("Shanghai", 38, 100, 11);
+    CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && label_at(TB_ICON_SUN_U8, 358, 20, TIO_LENS_MID) && label_at("100", 386, 18, TIO_LENS_MID));
+    host_unit = 1;
     c4_weather("", 0, 0, 9);                                                 /* stock's error push: no weather */
-    CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && !t->data->wx_have && !find_text(view(), TB_ICON_THUNDER_U8));
+    CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && !t->data->wx_have && !find_text(view(), TB_ICON_THUNDER_U8) &&
+          !(t->live_set & TB_ML_CHIP_BIT(TB_CH_WEATHER)));
     snap_wx = 0; snap_wx_gen = 0;
     (void)m8_hook_board_apply(r, vm, 0, 0, 2);
     c4_default();
@@ -308,8 +342,26 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(find_text(view(), "11:59") && find_text(view(), "AM"));
     now_value = local(2026, 12, 4, 12, 0); c4_tick();
     CHECK(find_text(view(), "12:00") && find_text(view(), "PM") && !find_text(view(), "AM"));
+    Obj *two = find_text(view(), "12:00");
+    int x2 = two ? two->x : -1000;
     now_value = local(2026, 12, 4, 13, 0); c4_tick();
     CHECK(find_text(view(), "1:00") && find_text(view(), "PM"));
+    /* The one-digit hour moves right by one digit's advance, so the minutes stay where they were (and back at 10:00). */
+    {
+      Obj *one = find_text(view(), "1:00");
+      const TBClockObj *co = NULL;
+      for (unsigned i = 0; t->clocks && i < t->clocks->n; i++)
+        if (t->clocks->clk[i].n && t->clocks->clk[i].obj[t->clocks->clk[i].n - 1u] == t->clock) co = &t->clocks->clk[i];
+      CHECK(one && one == t->clock && co && co->h12 && co->one && co->adv1 > 0 && one->x == x2 + co->adv1);
+      int x1 = one ? one->x : 0;
+      now_value = local(2026, 12, 4, 22, 0); c4_tick();
+      Obj *ten = find_text(view(), "10:00");
+      CHECK(ten && ten->x == x2 && co && !co->one);
+      now_value = local(2026, 12, 4, 13, 47);
+      c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, TB_FMT_12H, 0x0c, NULL);   /* a build at 1:47: the same place */
+      Obj *b = find_text(view(), "1:47");
+      CHECK(b && b->x == x1);
+    }
     /* No mark in the top band; the top band's S clock is 12-hour too. */
     now_value = local(2026, 12, 4, 13, 47) + 5;
     c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_TOP, TB_FMT_12H, 0x0c, NULL);
@@ -385,6 +437,47 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(label_at("09:59", 440, 18, TIO_LENS_HIGH) && sets_total(view()) == s0 + 1);
     c4_render(dir, "c4-timer-chip-en");
     host_live = (TSLive){.phone = true};
+    c4_default();
+  }
+
+  /* Fix round S1 at module level: an analogue face at the top left with two tiles beside it: the face takes row 2's left
+   * half, Beside clock is row 3's left half, the next event row 3's right half and the to-do row 2's right half; no label
+   * meets the face. N3: while the route rule hides a list slot, a data push does not rebuild Main. */
+  {
+    c4_use(c4_m1, 15, TB_STYLE_ANALOGUE, TB_SIZE_L, TB_POS_TOP_LEFT, 0, 0x04,
+           slot2(TB_SLOT_BESIDE, TB_SLOT_TILE_ROW, TB_APP_FOCUS, TB_APP_NAVIGATE, 0, 0, 0, 0, 0, 0, 0, 0));
+    Obj *face = NULL;
+    for (unsigned i = 0; t->clocks && i < t->clocks->n; i++) if (t->clocks->clk[i].buf) face = (Obj *)t->clocks->clk[i].obj[0];
+    CHECK(face && face->x + TB_AN_INSET == 40 && face->y + TB_AN_INSET == 66);   /* the canvas; its ink 1 px inside */
+    int icons = 0;   /* a 28 px tile shows its icon alone: two icons in row 3's left half (x 40..264) */
+    for (uint16_t i = 0; i < view()->n; i++) { Obj *o = view()->kids[i]; icons += o->alive && o->kind == K_LABEL && o->y >= 176 && o->y < 204 && o->x >= 40 && o->x + o->w <= 264; }
+    CHECK(icons == 2);
+    CHECK(label_at("14:30", 276, 176, TIO_LENS_MID) && box_at(kid(t->dyn), 280, 150, 4, 4, TIO_LENS_MID));
+    int met = 0;
+    for (uint16_t i = 0; face && i < view()->n; i++) {
+      Obj *o = view()->kids[i];
+      if (o == face || !o->alive || o->kind != K_LABEL || !o->text[0]) continue;
+      if (o->x < face->x + face->w && face->x < o->x + o->w && o->y < face->y + face->h && face->y < o->y + o->h) { met++; printf("  over the face: %s at %d,%d\n", o->text, o->x, o->y); }
+    }
+    CHECK(met == 0);
+    c4_render(dir, "c4-corner-face-en");
+    c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_TOP_LEFT, 0, 0x0c,
+           slot2(TB_SLOT_SIDE, TB_BLK_TODO_LIST, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+    host_live.nav_turn = host_live.nav_active = true; host_live.nav_stale = false;
+    host_live.nav_turn_m = 300; host_live.nav_icon = TN_LEFT; strcpy(host_live.nav_road, "Nanjing Rd");
+    c4_tick();
+    CHECK(!find_text(view(), "To-do 1") && find_text(view(), "300 m  Nanjing Rd"));
+    void *root = t->root;
+    uint32_t sig = t->sig;
+    static const char *const td3[2] = {"Water the plants", "Call the bank"};
+    make_todos(1000, 4000, td3, 2);                                          /* new data for the hidden list */
+    uint8_t r[12];
+    CHECK(m8_hook_board_apply(r, vm, 0, 0, 2) == r && t->sig != sig && t->root == root);
+    host_live = (TSLive){.phone = true};
+    c4_tick();
+    CHECK(find_text(view(), "To-do 2") && t->root != root);
+    sample_data(false, true);
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2);
     c4_default();
   }
 

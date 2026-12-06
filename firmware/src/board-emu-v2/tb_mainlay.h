@@ -17,9 +17,14 @@
  *   glasses battery, recording, link lost, notification count, weather, phone battery, do-not-disturb. From x 500 inward,
  *   14 px apart, in a 150 px budget (a top-band clock and 14 px come off it first); a chip that does not fit at the right
  *   goes after the date and 14 px when it ends by x 190, else it is dropped and the next is tried.
+ * - The corners (fix round, S1): a row half the clock's box itself meets is taken out of the corner's list (only an analogue
+ *   face's box meets one; every digit clock keeps the design's list), and Beside clock (7) is the clock's half of the rows
+ *   it leaves of its two.
  * - Slots (C5): the clock, then the filled slots, then the lines flow into the rows and half rows no slot covers. A slot id
  *   the position does not have, a block that does not fit its region, a block type that only stage 4b draws: ignored (and
  *   traced by the caller), costing nothing.
+ * - The date under the clock (format bit 2) is laid out after the slots: where it would meet a drawn slot it stays in the
+ *   status row (fix round, S2; traced), as where there is no room under the clock.
  * - The route rule (header flags bit 3): while the turn line is relevant only the turn line and the clock's own parts are
  *   drawn; the other lines and the slot blocks hide, chips stay.
  * - The clock hidden (items bit 14): no clock, four full rows, the whole chip budget, slots 8 and 9.
@@ -76,8 +81,9 @@ enum { TB_CH_TIMER, TB_CH_SOON, TB_CH_TURN, TB_CH_BATT, TB_CH_REC, TB_CH_LINK, T
 #define TB_ML_CHIP_BIT(i) ((uint16_t)(1u << (TB_LINES + (i))))
 _Static_assert(TB_LINES + TB_CHIPS == 16, "live_set holds one bit per line and chip");
 /* Chip widths (C3): a 24 px icon and, for some, a value 4 px after it. The countdown and turn chips (C5, no width in C3):
- * the calendar icon and up to three columns of minutes; the nav icon and up to six columns of distance. A value wider than
- * its chip's columns ("100%", "-12°") extends 12 px into the 14 px gap and is never laid out again (tb_ml_chip_ext). */
+ * the calendar icon and up to three columns of minutes; the nav icon and up to six columns of distance. The battery's "100%"
+ * extends 12 px into the 14 px gap and is never laid out again (tb_ml_chip_ext, stage 1); the weather value always fits its
+ * three columns (tb_live.h tb_wx_text: "-12" and "100" drop the degree sign, fix round S3). */
 static inline int tb_ml_chip_w(unsigned c)
 {
   static const uint8_t w[TB_CHIPS] = {88, 64, 100, 64, 24, 24, 40, 64, 64, 24};
@@ -86,6 +92,7 @@ static inline int tb_ml_chip_w(unsigned c)
 #define TB_ML_CHIP_ZONE 150
 #define TB_ML_CHIP_GAP 14
 #define TB_ML_CHIP_LEFT_END 190
+#define TB_ML_CHIP_RIGHT_X0 350                          /* the right zone's left end: x 190..350 is the pager's (C3, C9.3) */
 
 /* Slot ids (DESIGN.md section 16, the record's slot byte 0) and what became of a slot. */
 enum { TB_SLOT_NONE, TB_SLOT_UPPER, TB_SLOT_LEFT_OF, TB_SLOT_RIGHT_OF, TB_SLOT_TOP_ROW, TB_SLOT_BOTTOM_ROW, TB_SLOT_SIDE,
@@ -110,7 +117,9 @@ enum { TB_MLT_TOP_S = 1u << 0,        /* a top-band clock asked for another styl
        TB_MLT_LINE_DROP = 1u << 9,    /* a relevant line was dropped */
        TB_MLT_CHIP_DROP = 1u << 10,   /* a relevant chip was dropped */
        TB_MLT_LIVE_CHIP = 1u << 11,   /* a live line became its chip (C5: no line row at all) */
-       TB_MLT_BOX = 1u << 12 };       /* the clock's box could not be had: pixel of the size */
+       TB_MLT_BOX = 1u << 12,         /* the clock's box could not be had: pixel of the size */
+       TB_MLT_CORNER_ROW = 1u << 13,  /* a corner clock's box took a row half (fix round S1: an analogue face) */
+       TB_MLT_DATE_SLOT = 1u << 14 }; /* "date under the clock" would meet a drawn slot: kept in the status row (S2) */
 
 /* ---- the clock: which style and size is drawn, and where (C3) ---- */
 /* The clock's widest-time box for a drawn pair, w x h px, as the caller measures it; it may change p (a style that cannot be
@@ -228,6 +237,12 @@ static inline unsigned tb_ml_covers(TBRect s, unsigned r)
   if (s.x < TB_CORE_X1 && s.x + s.w > TB_ML_RIGHT_X) h |= TB_ML_RIGHT;
   return h;
 }
+/* Whether row r keeps half h in the list. */
+static inline bool tb_ml_has(const TBMLRow *rows, unsigned n, unsigned r, unsigned h)
+{
+  for (unsigned i = 0; i < n; i++) if (rows[i].r == r) return (rows[i].halves & h) != 0;
+  return false;
+}
 /* Takes the halves a rectangle covers out of the row list; a row left with no half goes. Returns the new count. */
 static inline unsigned tb_ml_rows_minus(TBMLRow *rows, unsigned n, TBRect s)
 {
@@ -271,12 +286,14 @@ static inline unsigned tb_ml_pack(const int *w, unsigned n, int right, int budge
   return placed;
 }
 /* Where a chip whose value is drawn wider than its layout width (by ext px, at most 12) goes: a chip at the right keeps its
- * right edge (it grows left into the 14 px gap, as stage 1's "100%" battery chip); a chip after the date grows right while it
- * still ends by x 190, else left. The layout never changes for it. */
+ * right edge (it grows left into the 14 px gap, as stage 1's "100%" battery chip) unless that would start it left of x 350,
+ * the pager's zone (fix round, S3: the battery's "100%" after a countdown chip, at x 358): then it keeps its left edge and grows right into the
+ * gap after it (12 of its 14 px, so it meets no chip and no top-band clock); a chip after the date grows right while it still
+ * ends by x 190, else left. The layout never changes for it. */
 static inline int tb_ml_chip_ext(int x, int w, int ext)
 {
   if (ext <= 0) return x;
-  if (x >= TB_W / 2) return x - ext;
+  if (x >= TB_W / 2) return x - ext >= TB_ML_CHIP_RIGHT_X0 ? x - ext : x;
   return x + w + ext <= TB_ML_CHIP_LEFT_END ? x : x - ext;
 }
 
@@ -323,7 +340,7 @@ typedef struct {
 } TBMainLay;
 
 /* A slot's region for a position (C5 table); false when the position has no such slot (*gone: the centre's top or bottom
- * row was removed by the clock's box). */
+ * row, or a corner's Beside rows, were removed by the clock's box). rows: the rows the clock leaves. */
 static inline bool tb_ml_slot_region(const TBMainLay *L, const TBMLRow *rows, unsigned nrows, unsigned id, TBRect *r, bool *gone)
 {
   unsigned pos = L->hidden ? TB_POS_TOP : L->pos;
@@ -361,8 +378,14 @@ static inline bool tb_ml_slot_region(const TBMainLay *L, const TBMLRow *rows, un
         return true;
       }
       if (id == TB_SLOT_BESIDE) {
-        *r = (TBRect){(int16_t)(left_clock ? TB_CORE_X0 : TB_ML_RIGHT_X), (int16_t)tb_ml_row_y(top ? 2u : 0u), TB_ML_HALF,
-                      (int16_t)(TB_ML_PITCH + TB_TEXT_H)};
+        /* The clock's half of its two rows (2 and 3 at the top, 0 and 1 at the bottom) that the clock's box left (S1): from
+         * the row away from the clock (3 or 0) toward it; none left: as a row the position lacks. */
+        unsigned half = left_clock ? TB_ML_LEFT : TB_ML_RIGHT, far = top ? 3u : 0u, near = top ? 2u : 1u;
+        if (!tb_ml_has(rows, nrows, far, half)) { *gone = true; return false; }
+        unsigned lo = far, hi = far;
+        if (tb_ml_has(rows, nrows, near, half)) { if (top) lo = near; else hi = near; }
+        *r = (TBRect){(int16_t)(left_clock ? TB_CORE_X0 : TB_ML_RIGHT_X), (int16_t)tb_ml_row_y(lo), TB_ML_HALF,
+                      (int16_t)(tb_ml_row_y(hi) - tb_ml_row_y(lo) + TB_TEXT_H)};
         return true;
       }
       return false;
@@ -430,27 +453,13 @@ static inline void tb_main_layout(const uint8_t *rec, const TBMLIn *in, TBMainLa
     }
     if (nrows != before) L->trace |= TB_MLT_CENTRE_ROW;
   }
-  /* The date: in the status row at x 40; under the clock (format bit 2) where there is room under it (not at the bottom
-   * positions, whose lowest ink is y 204, nor in the top band); the rows it then touches go. */
-  if (in->date) {
-    L->date_at = TB_ML_DATE_STATUS;
-    L->date = (TBRect){TB_CORE_X0, TB_STATUS_Y, in->date_w, TB_TEXT_H};
-    if (under) {
-      int dx = L->clock.x + L->clock.w / 2 - TB_ML_DATE_UNDER_W / 2, dy = L->clock.y + L->clock.h + TB_ML_DATE_UNDER_DY;
-      if (dx < TB_CORE_X0) dx = TB_CORE_X0;
-      if (dx > TB_CORE_X1 - TB_ML_DATE_UNDER_W) dx = TB_CORE_X1 - TB_ML_DATE_UNDER_W;
-      bool room = L->pos == TB_POS_CENTRE || L->pos == TB_POS_LEFT || L->pos == TB_POS_TOP_LEFT || L->pos == TB_POS_TOP_RIGHT;
-      if (room && dy + TB_TEXT_H <= TB_GRID_Y_END) {
-        L->date_at = TB_ML_DATE_UNDER;
-        L->date = (TBRect){(int16_t)dx, (int16_t)dy, TB_ML_DATE_UNDER_W, TB_TEXT_H};
-        unsigned before = nrows;
-        for (unsigned i = 0; i < nrows;) {
-          if (tb_ml_covers(L->date, rows[i].r) & rows[i].halves) { for (unsigned j = i; j + 1 < nrows; j++) rows[j] = rows[j + 1]; nrows--; }
-          else i++;
-        }
-        if (nrows != before) L->trace |= TB_MLT_DATE_ROW;
-      } else L->trace |= TB_MLT_DATE_STATUS;
-    }
+  /* A corner (S1): a row half the clock's box meets goes (only an analogue face's box meets one). */
+  if (!L->hidden && L->pos >= TB_POS_TOP_LEFT && L->pos <= TB_POS_BOTTOM_RIGHT) {
+    unsigned before = 0, after = 0;
+    for (unsigned i = 0; i < nrows; i++) before += rows[i].halves == TB_ML_FULL ? 2u : 1u;
+    nrows = tb_ml_rows_minus(rows, nrows, L->clock);
+    for (unsigned i = 0; i < nrows; i++) after += rows[i].halves == TB_ML_FULL ? 2u : 1u;
+    if (after != before) L->trace |= TB_MLT_CORNER_ROW;
   }
   /* The route rule. */
   L->route = (flags & TB_FLAG_ROUTE) && (lines & (1u << TB_LN_TURN));
@@ -477,6 +486,31 @@ static inline void tb_main_layout(const uint8_t *rec, const TBMLIn *in, TBMainLa
     else if (!tb_ml_block_fits(o->kind, o->r)) { o->state = TB_SLOT_NO_FIT; continue; }
     o->state = TB_SLOT_DRAWN;
     nrows = tb_ml_rows_minus(rows, nrows, o->r);
+  }
+  /* The date: in the status row at x 40; under the clock (format bit 2) where there is room under it (not at the bottom
+   * positions, whose lowest ink is y 204, nor in the top band) and it meets no drawn slot (S2); the rows it then touches go. */
+  if (in->date) {
+    L->date_at = TB_ML_DATE_STATUS;
+    L->date = (TBRect){TB_CORE_X0, TB_STATUS_Y, in->date_w, TB_TEXT_H};
+    if (under) {
+      int dx = L->clock.x + L->clock.w / 2 - TB_ML_DATE_UNDER_W / 2, dy = L->clock.y + L->clock.h + TB_ML_DATE_UNDER_DY;
+      if (dx < TB_CORE_X0) dx = TB_CORE_X0;
+      if (dx > TB_CORE_X1 - TB_ML_DATE_UNDER_W) dx = TB_CORE_X1 - TB_ML_DATE_UNDER_W;
+      bool room = L->pos == TB_POS_CENTRE || L->pos == TB_POS_LEFT || L->pos == TB_POS_TOP_LEFT || L->pos == TB_POS_TOP_RIGHT;
+      TBRect d = {(int16_t)dx, (int16_t)dy, TB_ML_DATE_UNDER_W, TB_TEXT_H};
+      bool clear = true;
+      for (unsigned i = 0; i < TB_ML_SLOTS; i++) if (L->slot[i].state == TB_SLOT_DRAWN && tb_ml_overlap(d, L->slot[i].r)) clear = false;
+      if (room && dy + TB_TEXT_H <= TB_GRID_Y_END && clear) {
+        L->date_at = TB_ML_DATE_UNDER;
+        L->date = d;
+        unsigned before = nrows;
+        for (unsigned i = 0; i < nrows;) {
+          if (tb_ml_covers(L->date, rows[i].r) & rows[i].halves) { for (unsigned j = i; j + 1 < nrows; j++) rows[j] = rows[j + 1]; nrows--; }
+          else i++;
+        }
+        if (nrows != before) L->trace |= TB_MLT_DATE_ROW;
+      } else L->trace |= (uint16_t)(TB_MLT_DATE_STATUS | (room && dy + TB_TEXT_H <= TB_GRID_Y_END ? TB_MLT_DATE_SLOT : 0u));
+    }
   }
   /* Lines. With no line row at all, the timer and the countdown become chips, and the turn too (C5; under the route rule the
    * blocks are already hidden, so the turn has rows unless the clock took them all). */

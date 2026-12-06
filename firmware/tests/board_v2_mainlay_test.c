@@ -180,8 +180,36 @@ static void c93(void)
           }
           n++;
         }
-  /* A value wider than its chip's columns ("100%"): the chip keeps its right edge, or grows right only while it ends by 190. */
+  /* A value wider than its chip's columns ("100%"): the chip keeps its right edge, or grows right only while it ends by 190.
+   * Fix round S3: a right-side chip that would start left of x 350 keeps its left edge instead ("-12°" in the weather chip
+   * after the battery chip at 358; "100%" after a countdown chip). */
   CHECK(tb_ml_chip_ext(436, 64, 12) == 424 && tb_ml_chip_ext(54, 64, 12) == 54 && tb_ml_chip_ext(120, 64, 12) == 108);
+  CHECK(tb_ml_chip_ext(358, 64, 12) == 358 && tb_ml_chip_ext(360, 64, 12) == 360 && tb_ml_chip_ext(362, 64, 12) == 350);
+
+  /* Every set with the battery's value at its widest ("100%": 12 px more; no other chip's value grows: the weather value fits
+   * three columns, C9.6): no chip drawn in x 190..350, none over another, the date, x 500 or (top band) the clock's 14 px gap
+   * but 2 px. */
+  for (unsigned top = 0; top < 2; top++)
+    for (unsigned set = 0; set < 1024u; set++) {
+      int w[TB_CHIPS], x0[TB_CHIPS], x1[TB_CHIPS], tw = 0, th = 0, dw = 100;
+      int16_t got[TB_CHIPS];
+      TBClockPick s = tb_clock_resolve(TB_STYLE_PIXEL, TB_SIZE_S);
+      (void)tb_ml_design_box(NULL, &s, &tw, &th);
+      for (unsigned c = 0; c < TB_CHIPS; c++) w[c] = set & (1u << c) ? tb_ml_chip_w(c) : 0;
+      int right = TB_CORE_X1 - (top ? tw + 14 : 0);
+      (void)tb_ml_pack(w, TB_CHIPS, right, 150 - (top ? tw + 14 : 0), TB_CORE_X0 + dw + 14, got);
+      for (unsigned c = 0; c < TB_CHIPS; c++) {
+        x0[c] = x1[c] = -1;
+        if (got[c] < 0) continue;
+        int ext = c == TB_CH_BATT ? 12 : 0;
+        x0[c] = tb_ml_chip_ext(got[c], w[c], ext); x1[c] = x0[c] + w[c] + ext;
+        CHECK(x1[c] <= TB_ML_CHIP_LEFT_END || x0[c] >= TB_ML_CHIP_RIGHT_X0);
+        CHECK(x0[c] >= TB_CORE_X0 + dw + 2 && x1[c] <= right + 12);
+      }
+      for (unsigned c = 0; c < TB_CHIPS; c++)
+        for (unsigned d = c + 1; d < TB_CHIPS; d++)
+          if (x0[c] >= 0 && x0[d] >= 0) CHECK(x1[c] <= x0[d] || x1[d] <= x0[c]);
+    }
   printf("C9.3: %u chip sets\n", n);
 }
 
@@ -399,6 +427,13 @@ static void c96(void)
   char s[32];
   tb_wx_text(s, sizeof s, 18); CHECK(!strcmp(s, "18\xc2\xb0"));
   tb_wx_text(s, sizeof s, -3); CHECK(!strcmp(s, "-3\xc2\xb0"));
+  /* Fix round S3: three columns at most ("-12" and "100" drop the sign): the chip never grows. */
+  tb_wx_text(s, sizeof s, -12); CHECK(!strcmp(s, "-12"));
+  tb_wx_text(s, sizeof s, 100); CHECK(!strcmp(s, "100"));
+  tb_wx_text(s, sizeof s, 99); CHECK(!strcmp(s, "99\xc2\xb0"));
+  tb_wx_text(s, sizeof s, -9); CHECK(!strcmp(s, "-9\xc2\xb0"));
+  for (int c = -40; c <= 50; c++)
+    for (unsigned u = 1; u <= 2; u++) { tb_wx_text(s, sizeof s, tb_wx_temp(c, u)); CHECK(tb_text_px(s) <= 3 * TB_COL_PX); }
   /* No weather: no place and icon 0 (stock's error push clears both). */
   CHECK(!tb_wx_have("", 0) && !tb_wx_have(NULL, 0) && tb_wx_have("Shanghai", 0) && tb_wx_have("", 101));
   /* The place copy never reads past 24 bytes (ASan: the source is exactly 24 bytes) and never cuts inside a sequence. */
@@ -472,9 +507,17 @@ static void c912(void)
   rec_new(TB_POS_LEFT, TB_STYLE_PIXEL, TB_SIZE_L, TB_FMT_DATE_UNDER, ITEMS_ALL, 0);
   lay(0, 0, true, 100, &L);
   CHECK(L.date_at == TB_ML_DATE_UNDER && L.date.x >= TB_CORE_X0 && L.date.x + L.date.w <= TB_ML_LEFT_END + 2);
-  rec_new(TB_POS_BOTTOM, TB_STYLE_PIXEL, TB_SIZE_L, TB_FMT_DATE_UNDER, ITEMS_ALL, 0);
-  lay(0, 0, true, 100, &L);
-  CHECK(L.date_at == TB_ML_DATE_STATUS && (L.trace & TB_MLT_DATE_STATUS));
+  /* 4c-Q4: no room under the clock at the three bottom positions and in the top band: the status row, traced. */
+  {
+    static const unsigned no_room[4] = {TB_POS_BOTTOM, TB_POS_BOTTOM_LEFT, TB_POS_BOTTOM_RIGHT, TB_POS_TOP};
+    for (unsigned i = 0; i < 4; i++)
+      for (unsigned style = TB_STYLE_SOLID; style <= TB_STYLE_ANALOGUE; style++) {
+        rec_new(no_room[i], style, TB_SIZE_L, TB_FMT_DATE_UNDER, ITEMS_ALL, 0);
+        lay(LN(TB_LN_EVENT) | LN(TB_LN_TODO), 0, true, 100, &L);
+        CHECK(L.date_at == TB_ML_DATE_STATUS && rect_eq(L.date, 40, TB_STATUS_Y, 100, 28) && (L.trace & TB_MLT_DATE_STATUS) &&
+              !(L.trace & (TB_MLT_DATE_ROW | TB_MLT_DATE_SLOT)));
+      }
+  }
   /* The date off (the caller's in.date: format bit 3 or the item switch): no date, and chips after x 40. */
   rec_new(TB_POS_BOTTOM, TB_STYLE_PIXEL, TB_SIZE_L, TB_FMT_NO_DATE, ITEMS_ALL, 0);
   lay(0, CH(TB_CH_BATT), false, 0, &L);
@@ -502,6 +545,73 @@ static void c913(void)
   lay(LN(TB_LN_EVENT), CH(TB_CH_BATT) | CH(TB_CH_REC) | CH(TB_CH_LINK) | CH(TB_CH_WEATHER), false, 0, &L);
   CHECK(L.chip_x[TB_CH_WEATHER] == 40 && L.date_at == TB_ML_DATE_NONE);
   printf("C9.13: clock hidden\n");
+}
+
+/* ---- fix round: S1 (a corner face), S2 (the date under the clock against the slots), and a census of overlaps ---- */
+static void fix_round(void)
+{
+  TBMainLay L;
+  /* S1: an analogue face in a corner takes the row halves its box meets; Beside clock is the clock's half of the rows it
+   * leaves (pixel L keeps the design's two rows). The firmware's box for a face is its ink, d - 2 (84 - 2 for L, 112 - 2 for
+   * XL): the L face at the top meets row 2, the XL face rows 2 and not 3 (66 + 110 = 176). */
+  struct { unsigned pos, size; int bx, by, bh; int line_todo_x, line_todo_y; } face[4] = {
+    {TB_POS_TOP_LEFT, TB_SIZE_L, 40, 176, 28, 276, 138}, {TB_POS_TOP_RIGHT, TB_SIZE_L, 276, 176, 28, 40, 138},
+    {TB_POS_BOTTOM_LEFT, TB_SIZE_L, 40, 62, 28, 276, 138}, {TB_POS_BOTTOM_RIGHT, TB_SIZE_L, 276, 62, 28, 40, 138}};
+  for (unsigned i = 0; i < 4; i++) {
+    rec_new(face[i].pos, TB_STYLE_ANALOGUE, face[i].size, 0, ITEMS_ALL, 0);
+    rec_slot(0, TB_SLOT_BESIDE, TB_SLOT_TILE_ROW, TB_APP_FOCUS, TB_APP_NAVIGATE, 0, 0);
+    lay(LN(TB_LN_EVENT) | LN(TB_LN_TODO), 0, true, 100, &L);
+    CHECK((L.trace & TB_MLT_CORNER_ROW) && L.slot[0].state == TB_SLOT_DRAWN);
+    CHECK(rect_eq(L.slot[0].r, face[i].bx, face[i].by, 224, face[i].bh) && !tb_ml_overlap(L.slot[0].r, L.clock));
+    CHECK(rect_eq(L.line[TB_LN_TODO], face[i].line_todo_x, face[i].line_todo_y, 224, 28));
+    for (unsigned l = 0; l < TB_LINES; l++) CHECK(!tb_ml_overlap(L.line[l], L.clock));
+    rec_slot(0, TB_SLOT_BESIDE, TB_BLK_TODO_LIST, 0, 0, 0, 0);                  /* a list needs 104 px: no fit */
+    lay(LN(TB_LN_EVENT) | LN(TB_LN_TODO), 0, true, 100, &L);
+    CHECK(L.slot[0].state == TB_SLOT_NO_FIT);
+    rec_new(face[i].pos, TB_STYLE_PIXEL, TB_SIZE_L, 0, ITEMS_ALL, 0);           /* a digit clock: the design's rows */
+    rec_slot(0, TB_SLOT_BESIDE, TB_SLOT_TILE_ROW, TB_APP_FOCUS, TB_APP_NAVIGATE, 0, 0);
+    lay(LN(TB_LN_EVENT) | LN(TB_LN_TODO), 0, true, 100, &L);
+    CHECK(!(L.trace & TB_MLT_CORNER_ROW) && L.slot[0].r.h == 66);
+  }
+  /* S2: the date under the clock stays in the status row when it would meet a drawn slot: a tile Left of an M clock at the
+   * centre; a tile row Beside a top-left pixel L; the centre's Bottom row with a tile row. Without the slot it goes under. */
+  struct { unsigned pos, size, id; } dated[3] = {{TB_POS_CENTRE, TB_SIZE_M, TB_SLOT_LEFT_OF}, {TB_POS_TOP_LEFT, TB_SIZE_L, TB_SLOT_BESIDE},
+                                                 {TB_POS_CENTRE, TB_SIZE_M, TB_SLOT_BOTTOM_ROW}};
+  for (unsigned i = 0; i < 3; i++) {
+    rec_new(dated[i].pos, TB_STYLE_PIXEL, dated[i].size, TB_FMT_DATE_UNDER, ITEMS_ALL, 0);
+    lay(LN(TB_LN_EVENT), 0, true, 100, &L);
+    CHECK(L.date_at == TB_ML_DATE_UNDER);
+    rec_slot(0, dated[i].id, TB_SLOT_TILE_ROW, TB_APP_FOCUS, 0, 0, 0);
+    lay(LN(TB_LN_EVENT), 0, true, 100, &L);
+    CHECK(L.slot[0].state == TB_SLOT_DRAWN && L.date_at == TB_ML_DATE_STATUS && rect_eq(L.date, 40, TB_STATUS_Y, 100, 28) &&
+          (L.trace & TB_MLT_DATE_SLOT) && (L.trace & TB_MLT_DATE_STATUS));
+  }
+  /* The census: every position, style and size, the date under or not, each slot id with a one-tile row (and a list), all six
+   * lines and the 12-hour mark: no line meets the clock, a drawn slot, the date or another line; no drawn slot meets the
+   * clock or the date; the mark meets nothing. */
+  unsigned n = 0;
+  for (unsigned pos = TB_POS_BOTTOM; pos <= TB_POS_TOP; pos++)
+    for (unsigned style = TB_STYLE_SOLID; style <= TB_STYLE_ANALOGUE; style++)
+      for (unsigned size = TB_SIZE_S; size <= TB_SIZE_XL; size++)
+        for (unsigned fmt = 0; fmt < 2; fmt++)
+          for (unsigned id = TB_SLOT_NONE; id <= TB_SLOT_RIGHT_HALF; id++)
+            for (unsigned kind = 0; kind < 2; kind++) {
+              rec_new(pos, style, size, TB_FMT_12H | (fmt ? TB_FMT_DATE_UNDER : 0), ITEMS_ALL, 0);
+              if (id) { if (kind) rec_slot(0, id, TB_BLK_TODO_LIST, 0, 0, 0, 0); else rec_slot(0, id, TB_SLOT_TILE_ROW, TB_APP_FOCUS, 0, 0, 0); }
+              lay(0x3fu & ~LN(TB_LN_TURN), CH(TB_CH_BATT), true, 100, &L);
+              TBRect date = L.date_at == TB_ML_DATE_UNDER ? L.date : (TBRect){0, 0, 0, 0};
+              bool drawn = L.slot[0].state == TB_SLOT_DRAWN;
+              for (unsigned l = 0; l < TB_LINES; l++) {
+                if (!L.line[l].w) continue;
+                CHECK(!tb_ml_overlap(L.line[l], L.clock) && !tb_ml_overlap(L.line[l], date) && !tb_ml_overlap(L.line[l], L.mark));
+                if (drawn) CHECK(!tb_ml_overlap(L.line[l], L.slot[0].r));
+                for (unsigned m = l + 1; m < TB_LINES; m++) CHECK(!tb_ml_overlap(L.line[l], L.line[m]));
+              }
+              if (drawn) CHECK(!tb_ml_overlap(L.slot[0].r, L.clock) && !tb_ml_overlap(L.slot[0].r, date) && !tb_ml_overlap(L.slot[0].r, L.mark));
+              CHECK(!tb_ml_overlap(L.mark, L.clock) && !tb_ml_overlap(L.mark, date));
+              n++;
+            }
+  printf("fix round: corner faces, the date against the slots, %u layouts without an overlap\n", n);
 }
 
 /* ---- C9.14: the group table (tb_rect_groups) and tb_auto_stops in 4c alone ---- */
@@ -564,7 +674,7 @@ static void c914(void)
 
 int main(void)
 {
-  c91(); c92(); c93(); c94(); c95(); c915(); c96(); c97(); c912(); c913(); c914();
+  c91(); c92(); c93(); c94(); c95(); c915(); c96(); c97(); c912(); c913(); c914(); fix_round();
   if (fails) { printf("board_v2_mainlay_test: %d of %d checks FAILED\n", fails, checks); return 1; }
   printf("board_v2_mainlay_test: all %d checks passed\n", checks);
   return 0;
