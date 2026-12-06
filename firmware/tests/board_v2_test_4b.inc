@@ -422,6 +422,21 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(host_last_app == TB_APP_PROMPTER);
     back_to_board(bv);
     r4_use(&d);
+    /* REVIEW-1 S4: an app the name map does not know (Do Not Disturb, the stock list's focusmode row) leaves the memory as it
+     * was: a launch whose probe sees it on top ("opened"), and a slow open after "Did not open" (the late branch). */
+    go_page(bv, -1);
+    CHECK(click() && click() && click() && t->launch_ms);
+    top_app = "com.rayneo.liteos.focusmode"; probe_run(1);
+    CHECK(!t->launch_ms && host_last_app == TB_APP_PROMPTER);
+    back_to_board(bv);
+    go_page(bv, -1);
+    CHECK(click() && click() && click() && t->launch_ms);
+    probe_run(7);
+    CHECK(!t->launch_ms && t->msg_ms && t->opened && host_last_app == TB_APP_PROMPTER);
+    top_app = "com.rayneo.liteos.focusmode"; probe_run(1);
+    CHECK(!t->opened && host_last_app == TB_APP_PROMPTER);
+    back_to_board(bv);
+    r4_use(&d);
     /* "Did not open" on a side page clears the memory: the remembered app's open refused. */
     go_page(bv, -1);
     CHECK(board_key_event(bv, TB_KEY_HOLD));
@@ -496,6 +511,11 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     for (unsigned i = 0; i < sizeof never / sizeof never[0]; i++) { tio_board_last_app_set(never[i]); CHECK(host_last_app == TB_APP_MUSIC); }
     CHECK(tb_app_of_name("com.rayneo.liteos.prompter") == TB_APP_PROMPTER && tb_app_of_name("TurboCamera") == TB_APP_CAMERA &&
           tb_app_of_name("TurboDisplay") == TB_APP_NONE && tb_app_of_name("com.rayneo.liteos.focusmode") == TB_APP_NONE && tb_app_of_name(NULL) == TB_APP_NONE);
+    /* REVIEW-1 S4: the shared guard menu10.c's two list calls and the probe use: an unmapped name writes nothing. */
+    CHECK(tb_note_app("com.rayneo.liteos.focusmode") == TB_APP_NONE && host_last_app == TB_APP_MUSIC);
+    CHECK(tb_note_app("TurboDisplay") == TB_APP_NONE && tb_note_app("") == TB_APP_NONE && tb_note_app(NULL) == TB_APP_NONE && host_last_app == TB_APP_MUSIC);
+    CHECK(tb_note_app("com.rayneo.liteos.prompter") == TB_APP_PROMPTER && host_last_app == TB_APP_PROMPTER);
+    CHECK(tb_note_app("com.rayneo.liteos.recorder") == TB_APP_RECORDER && host_last_app == TB_APP_PROMPTER);   /* the setter refuses it */
     tio_board_last_app_set(0); CHECK(host_last_app == 0);
   }
 

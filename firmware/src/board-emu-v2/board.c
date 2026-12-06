@@ -955,7 +955,7 @@ static void probe_tick(void *timer){
       /* Stage 4b (B6): the remembered app's open refused clears the memory; an open that worked remembers the app on top
        * (a stock entry is remembered when the probe reports that it opened; the setter refuses what is never remembered). */
       if(r==TB_PROBE_REFUSED&&t->hold==TB_HOLD_OPENING){tio_board_last_app_set(TB_APP_NONE);TLOG("[TurboBoard] memory cleared=refused");}
-      if(r==TB_PROBE_OPENED){unsigned app=tb_app_of_name(nav_top_app());tio_board_last_app_set(app);TLOG("[TurboBoard] memory app=%u now=%u",app,tio_board_last_app());}
+      if(r==TB_PROBE_OPENED){unsigned app=tb_note_app(nav_top_app());TLOG("[TurboBoard] memory app=%u now=%u",app,tio_board_last_app());}
       if(r!=TB_PROBE_WAIT)t->hold=TB_HOLD_IDLE;
       if(r==TB_PROBE_REFUSED&&on_main(t)&&!t->edge){
         TLOG("[TurboBoard] probe refused msg=none page=main");
@@ -974,7 +974,7 @@ static void probe_tick(void *timer){
     /* Fix round 1 (REVIEW-1 S1): the slow open. The probe already said "Did not open" and runs on for the message; the
      * board's app came up after all. As the "opened" branch above: selection, message and opened cleared, page level. */
     t->opened=0;
-    tio_board_last_app_set(tb_app_of_name(nav_top_app()));   /* stage 4b (B6): it opened after all */
+    (void)tb_note_app(nav_top_app());   /* stage 4b (B6): it opened after all (an unmapped app leaves the memory) */
     if(t->sel_level||t->msg_ms||t->edge||t->stop){sel_clear(t);t->msg_ms=0;redraw=true;TLOG("[TurboBoard] sel cleared=opened_late");}
   }else if(t->msg_ms&&(uint32_t)(now-t->msg_ms)>=TB_MSG_MS){
     t->msg_ms=0;redraw=true;

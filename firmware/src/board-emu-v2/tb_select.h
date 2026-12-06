@@ -342,6 +342,17 @@ static inline unsigned tb_app_of_name(const char *name)
   if (tb_same(name, "TurboCamera")) return TB_APP_CAMERA;
   return TB_APP_NONE;
 }
+/* Stage 4b (REVIEW-1 S4): an open by name is remembered only when the name maps to a board app. A name the map does not
+ * know (Do Not Disturb, Turbo Display, an unexpected package) leaves the memory as it was, as the setter does for Recorder;
+ * only the two refusal paths clear it, with an explicit TB_APP_NONE. Returns the mapped id (0: nothing written). The setter
+ * lives in global-remote-v1/remote_native.c (EMU-ONLY); this is compiled only where it is called. */
+void tio_board_last_app_set(unsigned app);
+static inline unsigned tb_note_app(const char *name)
+{
+  unsigned app = tb_app_of_name(name);
+  if (app != TB_APP_NONE) tio_board_last_app_set(app);
+  return app;
+}
 /* Back to the board (section 7, review fix 1): which TurboIO page handler consumed a 1 s hold, and whether that page closed.
  * Focus, Music and the navigation page close on every hold they consume. The camera does not when the screen was off (it
  * only wakes it) or during a countdown (it cancels it); My apps does not on a sub-page (back one page). For those two the
