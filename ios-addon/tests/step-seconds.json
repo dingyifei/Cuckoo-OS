@@ -332,6 +332,7 @@
   "tmg20-battery-limit": 0.2,
   "tmg20-rebase-call-site": 0.3,
   "tmg20-rebase-propose": 23.6,
+  "tmg23-new-only": 1.0,
   "tmg23-rebase-raw-edit": 0.3,
   "tmg4-cjk": 0.1,
   "tmg4-command": 0.2,

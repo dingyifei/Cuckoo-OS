@@ -30,6 +30,12 @@ An emuOnly tree may also carry build-inputs.json `emuOverlay`: edits and link.ld
 the table does not have (an EMU-only experiment, no other-base column). They count as the tree's own only in an emuOnly
 tree on that base, never in a release tree, and `--write` refuses such a tree.
 
+A tree on the table's `to` base may carry build-inputs.json `newOnly` (owner decision 2026-12-06): stock rows of that
+base with no row in the table (no counterpart on the other base, or one the rebase rules cannot vouch for). Unlike the
+overlay it is allowed in a release tree. Its link.ld symbols and edits count as the tree's own on that base only (so a
+newOnly tree is never on the other base), they may not reuse a table role or symbol, and `--write` refuses such a tree.
+build.py check_new_only pins their stock bytes; --check --stock compares those pins with the stock ZIP.
+
 `--check` fails on a mixed tree (some values on one base, some on the other), on any old-base literal left
 anywhere under src/, include/ and tests/, and on any hex token in a stock window (either base's AP flash, RAM
 0x18000000-0x1b600000, the copy region) that is not an address of the tree's base in the table and not listed in the
@@ -184,6 +190,38 @@ def emu_overlay(spec, table, base):
     return edits, symbols, out
 
 
+def new_only(spec, table, base):
+    """build-inputs.json newOnly: stock rows of the table's `to` base that the table does not carry (build.py
+    check_new_only pins them). They count as the tree's own only on that base, and a row may not reuse a table role or
+    symbol. Returns ({role: edit columns}, {symbol: address}, problems). No newOnly: ({}, {}, [])."""
+    rows = spec.get('newOnly')
+    if rows is None:
+        return {}, {}, []
+    out = []
+    if 'emuOverlay' in spec:
+        out.append('build-inputs.json has both newOnly and emuOverlay')
+    if rows.get('base') != base or base != table['to'] or rows.get('stockAP') != table['bases'][base]['stockAP']:
+        out.append('build-inputs.json newOnly is on %r, not %s (newOnly rows exist only on the table\'s to base %s and its stock AP)' % (
+            rows.get('base'), base, table['to']))
+    roles = {r['role'] for r in table['edits']}
+    names = {r['symbol'] for r in table['linkld']}
+    edits, symbols = {}, {}
+    for row in rows.get('edits', []):
+        if row['role'] in roles or row['role'] in edits:
+            out.append('newOnly edit %r is a table role or listed twice' % row['role'])
+        edits[row['role']] = {k: row[k] for k in ('offset', 'address', 'before', 'pad')}
+    for row in rows.get('linkld', []):
+        if row['symbol'] in names or row['symbol'] in symbols:
+            out.append('newOnly symbol %s is a table symbol or listed twice' % row['symbol'])
+        if not int(row['address'], 16) & 1:
+            out.append('newOnly symbol %s is a code address without the Thumb bit' % row['symbol'])
+        symbols[row['symbol']] = row['address'].lower()
+    for row in rows.get('linkld', []) + rows.get('edits', []):
+        if not row.get('counterpart'):
+            out.append('newOnly row %s has no counterpart field' % row.get('symbol', row.get('role')))
+    return edits, symbols, out
+
+
 def leftovers(table, base, texts, extra=()):
     """Every hex token in a stock window that is not an address of `base` and not listed as not-stock.
 
@@ -274,6 +312,10 @@ def problems(fw, table, base):
         out.append('build-inputs.json moduleVA %s' % spec.get('moduleVA'))
     emu_edits, emu_symbols, emu_problems = emu_overlay(spec, table, base)
     out += emu_problems
+    # newOnly rows are checked exactly like overlay rows from here on (the two never share a tree)
+    new_edits, new_symbols, new_problems = new_only(spec, table, base)
+    out += new_problems
+    emu_edits, emu_symbols = {**emu_edits, **new_edits}, {**emu_symbols, **new_symbols}
     by_role = {e['role']: e for e in spec['edits']}
     for row in table['edits']:
         e = by_role.get(row['role'])
@@ -283,10 +325,10 @@ def problems(fw, table, base):
     for role, want in emu_edits.items():
         e = by_role.get(role)
         if e is None or {k: e.get(k) for k in want} != want:
-            out.append('emuOverlay edit %r does not match its edit' % role)
+            out.append('emuOverlay or newOnly edit %r does not match its edit' % role)
     if (len(by_role) != len(table['edits']) + len(emu_edits) or len(spec['edits']) != len(table['edits']) + len(emu_edits)
             or set(by_role) != {r['role'] for r in table['edits']} | set(emu_edits)):
-        out.append('build-inputs.json edits do not match the table roles (and the emuOverlay roles)')
+        out.append('build-inputs.json edits do not match the table roles (and the emuOverlay or newOnly roles)')
     if 'editCount' in spec and spec['editCount'] != len(spec['edits']):   # build.py requires the key; an old tree export has none
         out.append('build-inputs.json editCount %r is not the number of edits (%d)' % (spec.get('editCount'), len(spec['edits'])))
     symbols, module = {}, []
@@ -348,6 +390,8 @@ def write(fw, table, base):
     spec = json.loads(path.read_text())
     if 'emuOverlay' in spec:
         raise SystemExit('build-inputs.json has an emuOverlay: its EMU-only addresses have no other-base column, so this tree is not rebased')
+    if 'newOnly' in spec:
+        raise SystemExit('build-inputs.json has newOnly rows: they exist only on %s, so this tree is not rebased' % spec['newOnly'].get('base'))
     manifest = info.get('stockManifestSHA256')
     ordered = {}
     for key, value in spec.items():
@@ -434,6 +478,14 @@ def check_stock(fw, table, stock_zip):
         at = (int(row['address'], 16) & ~1) - FLASH
         if ap[at:at + len(bytes.fromhex(row['bytes']))].hex() != row['bytes']:
             out.append('emuOverlay symbol %s stock bytes' % row['symbol'])
+    for row in spec.get('newOnly', {}).get('linkld', []):
+        at = (int(row['address'], 16) & ~1) - FLASH
+        if ap[at:at + len(bytes.fromhex(row['bytes']))].hex() != row['bytes']:
+            out.append('newOnly symbol %s stock bytes' % row['symbol'])
+    for row in spec.get('newOnly', {}).get('edits', []):
+        at, ahead, after = int(row['offset'], 16), *(bytes.fromhex(x) for x in row['context'])
+        if ap[at - len(ahead):at + 4 + len(after)] != ahead + bytes.fromhex(row['before']) + after:
+            out.append('newOnly edit %r context and before bytes' % row['role'])
     tramp = (fw/'trampolines.S').read_text()
     for e in spec['edits']:
         if e['role'].startswith('Entry trampoline '):
@@ -492,10 +544,12 @@ def main():
         left = check_stock(fw, table, args.stock)
     if left:
         raise SystemExit('REBASE CHECK FAIL (%s):\n  %s' % (base, '\n  '.join(left)))
-    overlay = json.loads((fw/'build-inputs.json').read_text()).get('emuOverlay')
-    print('PASS rebase: tree wholly on stock %s (table %s: %d link.ld callees, %d edits, %d value sites%s%s)' % (
+    spec = json.loads((fw/'build-inputs.json').read_text())
+    overlay, only = spec.get('emuOverlay'), spec.get('newOnly')
+    print('PASS rebase: tree wholly on stock %s (table %s: %d link.ld callees, %d edits, %d value sites%s%s%s)' % (
         base, Path(table_path).name, len(table['linkld']), len(table['edits']), sum(sum(sites(v).values()) for v in table['values']),
         '; EMU-ONLY emuOverlay: %d edits, %d link.ld symbols' % (len(overlay['edits']), len(overlay['linkld'])) if overlay else '',
+        '; newOnly (%s only): %d edits, %d link.ld symbols' % (only['base'], len(only['edits']), len(only['linkld'])) if only else '',
         '; patch sites, trampoline prologues, registration literals and strings match the stock ZIP' if args.stock else ''))
 
 

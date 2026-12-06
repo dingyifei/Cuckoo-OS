@@ -700,6 +700,98 @@ def raw_edit_site(old, new, at, before, callee_old, callee_new):
     return (nat if not out else None), nb, out
 
 
+NEW_ONLY_PIN = 16   # newOnly: pinned bytes per code row and per call-site context window, at least (as build.py)
+
+
+def new_only_pins(old, new, rows, link, edits, new_ap):
+    """newOnly (build.py check_new_only), checked here with this file's own decoder and masks: problems (empty when the
+    block holds). rows: the block; link: the new tree's link.ld {symbol: address}; edits: its edits by role; new_ap: the
+    pair's pinned new AP hash. Each code row is in link.ld at its address, its pinned bytes (at least NEW_ONLY_PIN) are
+    the new image's and occur exactly once in it under the masked window (BL/B.W displacements, pc-relative load
+    offsets and the pool words they read); each edit is its entry in edits, a BL there to its callee's link.ld
+    address, with both context windows pinned and unique the same way, at the site; each row has a counterpart, and
+    an `old` one has its oldBytes in the old image."""
+    out = []
+    if rows.get('stockAP') != new_ap or hashlib.sha256(new.raw).hexdigest() != new_ap:
+        out.append('newOnly stockAP %s is not the pinned new AP' % rows.get('stockAP'))
+
+    def unique(start, data, what):
+        if not new.has(start, len(data)) or new.raw[start - FLASH:start - FLASH + len(data)] != data or len(data) < NEW_ONLY_PIN:
+            out.append('newOnly %s: the pinned %d bytes are not the new image\'s at %s (at least %d)' % (what, len(data), hex(start), NEW_ONLY_PIN))
+            return
+        mdata, keep, _, _ = masked_window(new, start, start + len(data))
+        hits = search(new, mdata, keep)
+        if hits != [start]:
+            out.append('newOnly %s: the masked pin occurs %s in the new image, not once at %s' % (
+                what, 'too weakly to search' if hits is None else '%d times' % len(hits), hex(start)))
+
+    def counterpart(name, c):
+        if isinstance(c, dict) and set(c) == {'none'} and isinstance(c['none'], str) and c['none'].strip():
+            return
+        if not (isinstance(c, dict) and set(c) == {'old', 'oldBytes', 'refusedBy'} and str(c['refusedBy']).strip()):
+            out.append('newOnly %s: no valid counterpart field' % name)
+            return
+        at, (n, digest) = int(c['old'], 16) & ~1, c['oldBytes']
+        if n < NEW_ONLY_PIN or not old.has(at, n) or hashlib.sha256(old.raw[at - FLASH:at - FLASH + n]).hexdigest() != digest:
+            out.append('newOnly %s: oldBytes do not hold at %s in the old image' % (name, c['old']))
+
+    for r in rows.get('linkld', []):
+        a = int(r['address'], 16)
+        if link.get(r['symbol']) != a or not a & 1:
+            out.append('newOnly %s: link.ld has %s, the block %s' % (r['symbol'], hex(link.get(r['symbol']) or 0), r['address']))
+        unique(a & ~1, bytes.fromhex(r['bytes']), r['symbol'])
+        counterpart(r['symbol'], r.get('counterpart'))
+    for r in rows.get('edits', []):
+        a, e = int(r['address'], 16), edits.get(r['role'])
+        if e is None or any(e.get(k) != r[k] for k in ('offset', 'address', 'before', 'pad')) or e.get('kind') != 'bl':
+            out.append('newOnly edit %r is not its edit (kind bl)' % r['role'])
+        b, callee = branch(new, a), link.get(r['callee'])
+        if new.raw[a - FLASH:a - FLASH + 4].hex() != r['before'] or not b or b[0] != 'bl' or callee is None or b[1] != callee & ~1:
+            out.append('newOnly edit %r: not a BL to %s at %s' % (r['role'], r['callee'], r['address']))
+        ahead, after = (bytes.fromhex(x) for x in r['context'])
+        unique(a - len(ahead), ahead, 'edit %r context before' % r['role'])
+        unique(a + 4, after, 'edit %r context after' % r['role'])
+        counterpart(r['role'], r.get('counterpart'))
+    return out
+
+
+def new_only_check(old_fw, new_fw, old, new, cfg, abi, disabled):
+    """newOnly of the new tree: (problems, report lines). new_only_pins, then each recorded 1.0.5.12 counterpart is put
+    through a derivation of its own (a second run of derive with those rows added as addedCode and addedCallSites, so no
+    row of the main derivation changes): a row it resolves must resolve to the newOnly address; an unresolved one is
+    reported as such (the reason the row is newOnly)."""
+    spec = json.loads((new_fw/'build-inputs.json').read_text())
+    rows = spec.get('newOnly')
+    if rows is None:
+        return [], []
+    link = {m.group(1): int(m.group(2), 16) for m in LINK_SYMBOL.finditer((new_fw/'link.ld').read_text())}
+    out = new_only_pins(old, new, rows, link, {e['role']: e for e in spec['edits']}, cfg['newAP'])
+    code = {r['symbol']: int(r['counterpart']['old'], 16) for r in rows['linkld'] if 'old' in r.get('counterpart', {})}
+    # a probe role per call site (derive takes call sites by their 'Call site ' role)
+    sites = {'Call site newOnly ' + r['role']: (int(r['counterpart']['old'], 16), old.raw[int(r['counterpart']['old'], 16) - FLASH:][:4].hex(),
+                                                r['callee']) for r in rows['edits'] if 'old' in r.get('counterpart', {})}
+    _, probe, _, _ = derive(old_fw, old, new, abi, cfg['stringChanges'], disabled, {**cfg.get('addedCode', {}), **code},
+                            cfg.get('addedRam'), cfg.get('addedEdits'), {**cfg.get('addedCallSites', {}), **sites},
+                            cfg.get('addedRawEdits'))
+    lines, want = [], {**{n: int(r['address'], 16) for r in rows['linkld'] for n in (r['symbol'],)},
+                       **{'Call site newOnly ' + r['role']: int(r['address'], 16) for r in rows['edits']}}
+    for r in probe:
+        if r['name'] in code or r['name'] in sites:
+            label = r['name'].removeprefix('Call site newOnly ')
+            if r['new'] is not None and not r['problems']:
+                ok = r['new'] == want[r['name']]
+                lines.append('newOnly %s: its 1.0.5.12 counterpart %s derives to %s%s' % (label, hex(r['old']), hex(r['new']),
+                                                                                         '' if ok else ', NOT the newOnly address'))
+                if not ok:
+                    out.append('newOnly %s: the counterpart %s derives to %s, not %s' % (label, hex(r['old']), hex(r['new']), hex(want[r['name']])))
+            else:
+                lines.append('newOnly %s: its 1.0.5.12 counterpart %s stays unresolved here (%s)' % (
+                    label, hex(r['old']), '; '.join(r['problems']) or 'unresolved'))
+    lines.append('newOnly: %d link.ld rows and %d edits pinned on the new image (%d with a 1.0.5.12 counterpart, %d without)' % (
+        len(rows['linkld']), len(rows['edits']), len(code) + len(sites), len(rows['linkld']) + len(rows['edits']) - len(code) - len(sites)))
+    return out, lines
+
+
 def pair(old, new, at, windows):
     """Resolve the even old address `at` in the new image by masked windows. Returns (new or None, report)."""
     tried, unique, multi = [], {}, []
@@ -2177,6 +2269,11 @@ def check(args, tmp):
     print('resume symbols: %d, each the derived trampoline edit + 5' % n_resume)
     if derive_only:
         return derive_only_result(key, rows, fails, soft, args.json)
+    # newOnly rows of the new tree (1.0.6.11-only; no table row): pins and the recorded counterparts
+    only_problems, only_lines = new_only_check(old_fw, new_fw, old, new, cfg, abi, disabled)
+    for line in only_lines:
+        print(line)
+    fails += only_problems
     # mutation check
     if not args.no_mutation:
         fails += mutation(old_fw, new_fw, table, old, new, rows, cfg['addedAfterOldTree'])

@@ -151,10 +151,17 @@ def main():
  with zipfile.ZipFile(args.stock) as z:raw=z.read('nuttx_ap.bin')
  spec=json.loads((FW/'build-inputs.json').read_text());assert hashlib.sha256(raw).hexdigest()==spec['stockAP']
  ranges,original=expected(spec)
+ # newOnly edits (1.0.6.11-only call sites, build.py check_new_only) follow the table's edits, in their newOnly order,
+ # each with exactly its newOnly site, before and pad
+ by_role={e['role']:e for e in spec['edits']}
+ for row in spec.get('newOnly',{}).get('edits',[]):
+  e=by_role.get(row['role']);assert e is not None and all(e[k]==row[k] for k in ('offset','address','before','pad')),'newOnly edit '+row['role']
+  original=original+[e]
  for address,n,sha in ranges:assert hashlib.sha256(raw[address-0x10190000:address-0x10190000+n]).hexdigest()==sha,hex(address)
  assert len(spec['edits'])==spec['editCount'] and [{k:e.get(k) for k in KEYS} for e in spec['edits']]==[{k:e.get(k) for k in KEYS} for e in original]
  assert [e for e in spec['edits'] if e['kind']=='raw']==[e for e in original if e['kind']=='raw']
  for e in original:at=int(e['offset'],16);assert raw[at:at+len(e['before'])//2].hex()==e['before'],'stock bytes at '+e['role']
  print('PASS stock ABI (%s): 11 exact ranges (%d reviewed changes on this base), synchronous raw listener route, 25 unchanged patch sites/raw bytes and %d reviewed added sites'%(
-  spec['stockBase'],sum(1 for k in REVIEWED_ABI_CHANGES if k[0]==spec['stockBase']),len(original)-25))
+  spec['stockBase'],sum(1 for k in REVIEWED_ABI_CHANGES if k[0]==spec['stockBase']),len(original)-25)+
+  (' (%d of them newOnly)'%len(spec['newOnly']['edits']) if 'newOnly' in spec else ''))
 if __name__=='__main__':main()
