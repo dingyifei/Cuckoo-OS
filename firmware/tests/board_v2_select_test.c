@@ -43,9 +43,19 @@ static void modes(void)
   pg = page(1);  CHECK(tb_page_mode(0x0c, &pg) == TB_SEL_COLUMN);   /* 1x2 */
   pg = page(2);  CHECK(tb_page_mode(0x0c, &pg) == TB_SEL_ROW);      /* 4x2 */
   pg = page(3);  CHECK(tb_page_mode(0x0c, &pg) == TB_SEL_COLUMN);   /* 4x4 */
-  /* Without the exceptions bit the board's mode applies to every grid; mode 3 reads as column. */
+  /* Without the exceptions bit the board's mode applies to every grid. Stage 3a, R1 (TB_MODE_ONE_ENCODING): the header
+   * reads as a page does, 1 column, 2 row, 3 item, 0 the default (column); stage 2 read 1 row, 2 item, 3 column. */
+#if TB_MODE_ONE_ENCODING
+  pg = page(-2); CHECK(tb_page_mode(0x08, &pg) == TB_SEL_COLUMN && tb_page_mode(0x01, &pg) == TB_SEL_COLUMN && tb_page_mode(0x02, &pg) == TB_SEL_ROW && tb_page_mode(0x03, &pg) == TB_SEL_ITEM);
+  pg = page(2);  CHECK(tb_page_mode(0x00, &pg) == TB_SEL_COLUMN && tb_page_mode(0x06, &pg) == TB_SEL_ROW && tb_page_mode(0x07, &pg) == TB_SEL_ROW);
+  pg = page(3);  CHECK(tb_page_mode(0x04, &pg) == TB_SEL_COLUMN && tb_page_mode(0x05, &pg) == TB_SEL_COLUMN && tb_page_mode(0x06, &pg) == TB_SEL_ROW && tb_page_mode(0x07, &pg) == TB_SEL_ITEM);
+  /* the same values in a page's bits read the same (0 the default): one encoding */
+  for (unsigned m = 1; m <= 3; m++) { pg = page(3); pg.status = (uint8_t)(TB_STATUS_TIME | m << 2); CHECK(tb_page_mode(0x00, &pg) == m && tb_page_mode((uint8_t)m, &pg) == m); }
+  pg = page(-2); pg.status = TB_STATUS_TIME; CHECK(tb_page_mode(0x07, &pg) == TB_SEL_ITEM && tb_page_mode(0x06, &pg) == TB_SEL_ITEM);   /* 2x2 exception */
+#else
   pg = page(-2); CHECK(tb_page_mode(0x08, &pg) == TB_SEL_COLUMN && tb_page_mode(0x01, &pg) == TB_SEL_ROW && tb_page_mode(0x02, &pg) == TB_SEL_ITEM && tb_page_mode(0x03, &pg) == TB_SEL_COLUMN);
   pg = page(2);  CHECK(tb_page_mode(0x00, &pg) == TB_SEL_COLUMN && tb_page_mode(0x06, &pg) == TB_SEL_ROW);
+#endif
   /* A page's own bits win over the default and the exceptions. */
   pg = page(2); pg.status = TB_STATUS_NONE | (TB_SEL_COLUMN << 2); CHECK(tb_page_mode(0x0c, &pg) == TB_SEL_COLUMN);
   pg = page(-2); pg.status = TB_STATUS_TIME | (TB_SEL_ROW << 2); CHECK(tb_page_mode(0x0c, &pg) == TB_SEL_ROW && TB_STATUS_LABEL(pg.status) == TB_STATUS_TIME);
@@ -73,10 +83,10 @@ static void groups(void)
   CHECK(is(groups_text(&pg, TB_SEL_ROW, &g), "0,1|2,3|4,5|6,7"));
   CHECK(is(groups_text(&pg, TB_SEL_COLUMN, &g), "0,2,4,6|1,3,5,7"));
   CHECK(is(groups_text(&pg, TB_SEL_ITEM, &g), "0|1|2|3|4|5|6|7"));
-  pg = page(3);    /* Right 3: 4x4, row 3 empty */
-  CHECK(is(groups_text(&pg, TB_SEL_COLUMN, &g), "0,4,8|1,5,9|2,6,10|3,7,11") && g.total == 12);
-  CHECK(is(groups_text(&pg, TB_SEL_ROW, &g), "0,1,2,3|4,5,6,7|8,9,10,11"));
-  CHECK(is(groups_text(&pg, TB_SEL_ITEM, &g), "0|1|2|3|4|5|6|7|8|9|10|11"));
+  pg = page(3);    /* Right 3: 4x4; row 3 (stage 3a): My apps (12), an empty cell, Dimmer (13), Brighter (14) */
+  CHECK(is(groups_text(&pg, TB_SEL_COLUMN, &g), "0,4,8,12|1,5,9|2,6,10,13|3,7,11,14") && g.total == 15);
+  CHECK(is(groups_text(&pg, TB_SEL_ROW, &g), "0,1,2,3|4,5,6,7|8,9,10,11|12,13,14"));
+  CHECK(is(groups_text(&pg, TB_SEL_ITEM, &g), "0|1|2|3|4|5|6|7|8|9|10|11|12|13|14"));
   /* Hand-made pages: a block spanning two rows belongs to its top-left cell's column and row; an empty column and a column
    * holding only a schedule list make no group; record order does not matter (blocks listed out of reading order). */
   static const uint8_t span[] = {
@@ -188,6 +198,9 @@ static void machine(void)
   CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_ITEM, 3, 1, -1));
   CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_ITEM, 3, 2, -1));
   CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_OPEN, TB_LV_ITEM, 3, 2, 11));        /* Apps (the stock app list) */
+  /* stage 3a: the column's fourth item is Brighter (block 14), a quick action */
+  CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_ITEM, 3, 3, -1));
+  CHECK(step(&s, &g, false, TB_KEY_CLICK, TB_DO_OPEN, TB_LV_ITEM, 3, 3, 14));        /* Brighter: the selection stays */
   CHECK(step(&s, &g, false, TB_KEY_NEXT, TB_DO_REDRAW, TB_LV_GROUP, 3, 0, -1));
   /* A page with one group: the first click selects its first item; back from ITEM is PAGE. */
   static const uint8_t one_group[] = {TB_BLK_SHORTCUT, 0x01, 0x11, TB_APP_FOCUS, TB_BLK_SHORTCUT, 0x11, 0x11, TB_APP_MUSIC};
@@ -316,6 +329,10 @@ static void launch_table(void)
     {TB_APP_MAPS, TB_OPEN_STOCK, "com.rayneo.liteos.navigation"},
     {TB_APP_MYAPPS, TB_OPEN_TURBO, NULL},
     {TB_APP_LIST, TB_OPEN_LIST, NULL},
+#if TB_TEST_STRIP
+    {TB_APP_TEST_MISSING, TB_OPEN_STOCK, "com.rayneo.liteos.tb_missing"},
+    {TB_APP_TEST_LATE, TB_OPEN_LATE, NULL},
+#endif
   };
   CHECK(sizeof want / sizeof want[0] == TB_APPS);
   unsigned stock = 0;
@@ -325,7 +342,8 @@ static void launch_table(void)
     CHECK(want[i].pkg ? p && !strcmp(p, want[i].pkg) : p == NULL);
     if (p) { stock++; CHECK(!strstr(p, "focusmode")); }
   }
-  CHECK(stock == 7 && tb_open_kind(TB_APPS) == TB_OPEN_NONE && tb_open_kind(200) == TB_OPEN_NONE);
+  CHECK(stock == 7u + (TB_TEST_STRIP ? 1u : 0u) && tb_open_kind(TB_TARGETS) == TB_OPEN_NONE && tb_open_kind(200) == TB_OPEN_NONE);
+  CHECK(tb_open_kind(TB_ACT_DIMMER) == TB_OPEN_ACTION && tb_open_kind(TB_ACT_BRIGHTER) == TB_OPEN_ACTION && !tb_open_package(TB_ACT_DIMMER));
   /* Block -> app: a tile's own app, the to-do list opens To-do, everything else nothing. */
   TBBlock b = {TB_BLK_TODO_LIST, 0, 0, 1, 1, 0}; CHECK(tb_block_app(&b) == TB_APP_TODO);
   b.type = TB_BLK_SCHED_LIST; CHECK(tb_block_app(&b) == TB_APP_NONE);
@@ -357,6 +375,136 @@ static void probe(void)
   CHECK(TB_PROBE_MS == 250 && TB_PROBE_GIVE_UP_MS == 1500 && TB_MSG_MS == 2000);
 }
 
+/* ---- stage 3a (BUILD-STAGE3.md A11 items 1, 2, 4, 5 and 11, pure) ---- */
+/* Item 1: every cell of the A6 table, for each stop type and each side. */
+static void edge_table(void)
+{
+  static const unsigned stops[3] = {TB_STOP_BRIGHT, TB_STOP_OPEN, TB_STOP_CLICK};
+  static const unsigned others[6] = {TB_KEY_HOLD3, TB_KEY_HOLD5, TB_KEY_HOLD8, TB_KEY_DOUBLE, TB_KEY_RELEASE, 0x99u};
+  for (unsigned side = 0; side < 2; side++) {
+    unsigned out = side ? TB_KEY_NEXT : TB_KEY_PREV, in = side ? TB_KEY_PREV : TB_KEY_NEXT;
+    for (unsigned k = 0; k < 3; k++) {
+      unsigned st = stops[k];
+      /* outward: inside the settle lock dropped (0 and 499 ms); after it (500 ms and later) one level, fire, or dropped */
+      CHECK(tb_edge_key(st, out, out, 0, 500) == TB_EG_DROP && tb_edge_key(st, out, out, 499, 500) == TB_EG_DROP);
+      unsigned after = st == TB_STOP_BRIGHT ? TB_EG_STEP : st == TB_STOP_OPEN ? TB_EG_FIRE : TB_EG_DROP;
+      CHECK(tb_edge_key(st, out, out, 500, 500) == after && tb_edge_key(st, out, out, 100000, 500) == after);
+      /* inward: back to the page, inside the lock too */
+      CHECK(tb_edge_key(st, in, out, 0, 500) == TB_EG_LEAVE && tb_edge_key(st, in, out, 5000, 500) == TB_EG_LEAVE);
+      /* click: back at a brightness stop; fire at an open or click-only stop, inside the settle lock too */
+      unsigned clk = st == TB_STOP_BRIGHT ? TB_EG_LEAVE : TB_EG_FIRE;
+      CHECK(tb_edge_key(st, TB_KEY_CLICK, out, 0, 500) == clk && tb_edge_key(st, TB_KEY_CLICK, out, 900, 500) == clk);
+      /* the 1 s hold: back; every other key: stock's */
+      CHECK(tb_edge_key(st, TB_KEY_HOLD, out, 0, 500) == TB_EG_LEAVE && tb_edge_key(st, TB_KEY_HOLD, out, 900, 500) == TB_EG_LEAVE);
+      for (unsigned o = 0; o < 6; o++) CHECK(tb_edge_key(st, others[o], out, 900, 500) == TB_EG_STOCK);
+      /* settle 0: no lock */
+      CHECK(tb_edge_key(st, out, out, 0, 0) == after);
+    }
+  }
+  /* the stop type of each beyond kind; click only follows from the app */
+  CHECK(tb_stop_type(TB_BEYOND_NONE, 0) == TB_STOP_NONE && tb_stop_type(TB_BEYOND_DOWN, 0) == TB_STOP_BRIGHT &&
+        tb_stop_type(TB_BEYOND_UP, 0) == TB_STOP_BRIGHT && tb_stop_type(TB_BEYOND_LIST, 0) == TB_STOP_OPEN);
+  CHECK(tb_stop_type(TB_BEYOND_APP, TB_APP_RECORDER) == TB_STOP_CLICK && tb_stop_type(TB_BEYOND_APP, TB_APP_CAPTIONS) == TB_STOP_CLICK);
+  for (unsigned a = TB_APP_ASSIST; a < TB_APPS; a++) CHECK(tb_stop_type(TB_BEYOND_APP, a) == TB_STOP_OPEN);
+  CHECK(tb_stop_type(TB_BEYOND_APP, 0) == TB_STOP_NONE && tb_stop_type(TB_BEYOND_APP, TB_APPS) == TB_STOP_NONE && tb_stop_type(9, 0) == TB_STOP_NONE);
+  CHECK(tb_beyond_app(TB_BEYOND_LIST, 0) == TB_APP_LIST && tb_beyond_app(TB_BEYOND_APP, TB_APP_MAPS) == TB_APP_MAPS &&
+        tb_beyond_app(TB_BEYOND_DOWN, 0) == TB_APP_NONE);
+  /* the record's edge bytes: 500 ms and 3,000 ms */
+  size_t n;
+  const uint8_t *p = tb_strip_default(&n);
+  CHECK(tb_edge_settle_ms(p) == 500 && tb_edge_idle_ms(p) == 3000);
+}
+/* Item 2: the brightness rules against every getter value from -3 to 21 and both directions. */
+static void bright_rules(void)
+{
+  CHECK(tb_bright_next(false, 6, 1) == 7 && tb_bright_next(false, 6, -1) == 5);
+  CHECK(tb_bright_next(false, 17, 1) == 0 && tb_bright_next(false, 16, 1) == 17);   /* the clamp at 17: no call */
+  CHECK(tb_bright_next(false, 1, -1) == 0 && tb_bright_next(false, 2, -1) == 1);    /* the clamp at 1: never 0 */
+  CHECK(tb_bright_next(false, 0, -1) == 0 && tb_bright_next(false, 0, 1) == 2);     /* the getter reads 0: as 1 */
+  CHECK(tb_bright_next(false, 18, 1) == 0 && tb_bright_next(false, 18, -1) == 16);  /* the getter reads 18: as 17 */
+  for (int got = -3; got <= 21; got++)
+    for (int dir = -1; dir <= 1; dir += 2) {
+      int r = tb_bright_next(false, got, dir), lv = tb_bright_clamp(got);
+      CHECK(r == 0 || (r >= 1 && r <= 17 && r != lv && r == lv + dir));   /* never 0 passed, never the same level */
+      CHECK(tb_bright_next(true, got, dir) == 0);                          /* never during an OTA */
+    }
+  CHECK(tb_bar_fill(1) == 10 && tb_bar_fill(6) == 63 && tb_bar_fill(9) == 94 && tb_bar_fill(17) == 178 && tb_bar_fill(0) == 10);
+  char s[24];
+  tb_level_text(s, sizeof s, "Brightness", 6, 17); CHECK(!strcmp(s, "Brightness 6/17"));
+  tb_level_text(s, sizeof s, "", 17, 17); CHECK(!strcmp(s, "17/17"));
+  tb_level_text(s, 5, "Brightness", 6, 17); CHECK(strlen(s) == 4);
+}
+/* Item 4: the record's beyond kinds and action blocks; a bad kind or app id refused; the built-in CRC. */
+static bool with_byte(const uint8_t *src, size_t n, size_t at, uint8_t v)
+{
+  uint8_t r[TB_REC_MAX];
+  memcpy(r, src, n);
+  r[at] = v;
+  uint16_t c = tb_crc16(r, n - 2);
+  r[n - 2] = (uint8_t)c; r[n - 1] = (uint8_t)(c >> 8);
+  return tb_strip_check(r, n);
+}
+static void record(void)
+{
+  size_t n;
+  const uint8_t *p = tb_strip_default(&n);
+  CHECK(tb_strip_check(p, n) && n == 214 && tb_crc16(p, n - 2) == tb_rd16(p + n - 2));
+  CHECK(tb_rd16(p + n - 2) == (TB_TEST_STRIP ? 0xcc31 : 0xa27d));
+  /* every kind with arg 0 but kind 2; kind 2 with every app id; the second layer's byte too */
+  static const size_t at[3] = {TB_REC_BEYOND_L, TB_REC_BEYOND_R, TB_REC_BEYOND_L2};
+  for (unsigned i = 0; i < 3; i++) {
+    for (unsigned k = 0; k < TB_BEYOND_KINDS; k++) {
+      uint8_t q[TB_REC_MAX];
+      memcpy(q, p, n); q[at[i]] = (uint8_t)k; q[at[i] + 1] = 0;
+      uint16_t c = tb_crc16(q, n - 2); q[n - 2] = (uint8_t)c; q[n - 1] = (uint8_t)(c >> 8);
+      CHECK(tb_strip_check(q, n) == (k != TB_BEYOND_APP));
+    }
+    CHECK(!with_byte(p, n, at[i], TB_BEYOND_KINDS) && !with_byte(p, n, at[i], 0xff));   /* an unknown kind */
+  }
+  uint8_t r[TB_REC_MAX];
+  for (unsigned i = 0; i < 2; i++) {
+    for (unsigned a = 0; a < 256; a++) {
+      memcpy(r, p, n);
+      r[at[i]] = TB_BEYOND_APP; r[at[i] + 1] = (uint8_t)a;
+      uint16_t c = tb_crc16(r, n - 2); r[n - 2] = (uint8_t)c; r[n - 1] = (uint8_t)(c >> 8);
+      CHECK(tb_strip_check(r, n) == (a > TB_APP_NONE && a < TB_APPS));   /* an app id that cannot be opened: refused */
+    }
+    memcpy(r, p, n);
+    r[at[i]] = TB_BEYOND_DOWN; r[at[i] + 1] = 1;   /* a nonzero arg on another kind */
+    uint16_t c = tb_crc16(r, n - 2); r[n - 2] = (uint8_t)c; r[n - 1] = (uint8_t)(c >> 8);
+    CHECK(!tb_strip_check(r, n));
+  }
+  /* every app id below TB_APPS can be opened (what tb_beyond_ok relies on); the quick actions are not app ids */
+  for (unsigned a = 1; a < TB_APPS; a++) CHECK(tb_open_kind(a) != TB_OPEN_NONE);
+  CHECK(TB_ACT_DIMMER == TB_APPS && TB_ACT_BRIGHTER == TB_APPS + 1 && TB_TARGETS == TB_APPS + 2);
+  /* action blocks: arg 1 and 2 only; a quick action is selectable and a tile */
+  TBPage pg;
+  CHECK(tb_strip_side(p, 3, &pg) && pg.n == 15);
+  size_t dimmer = (size_t)(pg.blocks - p) + 13 * TB_REC_BLOCK + 3;
+  CHECK(p[dimmer] == TB_ACTION_DOWN && with_byte(p, n, dimmer, TB_ACTION_UP));
+  CHECK(!with_byte(p, n, dimmer, 0) && !with_byte(p, n, dimmer, 3) && !with_byte(p, n, dimmer, 0xff));
+  TBBlock d = tb_block(&pg, 13), u = tb_block(&pg, 14), m = tb_block(&pg, 12);
+  CHECK(tb_block_app(&d) == TB_ACT_DIMMER && tb_block_app(&u) == TB_ACT_BRIGHTER && tb_block_app(&m) == TB_APP_MYAPPS);
+  CHECK(tb_selectable(&d) && tb_is_tile(TB_BLK_ACTION) && tb_is_tile(TB_BLK_SHORTCUT) && !tb_is_tile(TB_BLK_TODO_LIST));
+  TBBlock bad = {TB_BLK_ACTION, 0, 0, 1, 1, 0}; CHECK(tb_block_app(&bad) == TB_APP_NONE);
+  /* a shortcut may not name a quick action */
+  size_t myapps = (size_t)(pg.blocks - p) + 12 * TB_REC_BLOCK + 3;
+  memcpy(r, p, n); r[myapps] = TB_ACT_DIMMER;
+  { TBPage q; uint16_t c = tb_crc16(r, n - 2); r[n - 2] = (uint8_t)c; r[n - 1] = (uint8_t)(c >> 8);
+    CHECK(tb_strip_check(r, n) && tb_strip_side(r, 3, &q)); TBBlock k = tb_block(&q, 12); CHECK(tb_block_app(&k) == TB_APP_NONE); }
+  /* item 11: the test ids exist only with the switch */
+#if TB_TEST_STRIP
+  CHECK(TB_APP_TEST_MISSING == TB_APP_LIST + 1 && TB_APP_TEST_LATE == TB_APP_LIST + 2 && TB_APPS == TB_APP_LIST + 3);
+  CHECK(tb_open_kind(TB_APP_TEST_MISSING) == TB_OPEN_STOCK && tb_open_kind(TB_APP_TEST_LATE) == TB_OPEN_LATE && TB_LATE_MS == 2000);
+  CHECK(tb_strip_side(p, -2, &pg) && tb_block(&pg, 2).arg == TB_APP_TEST_MISSING && tb_block(&pg, 3).arg == TB_APP_TEST_LATE);
+  CHECK(p[TB_REC_BEYOND_L] == TB_BEYOND_APP && p[TB_REC_BEYOND_L + 1] == TB_APP_RECORDER && p[TB_REC_BEYOND_R] == TB_BEYOND_LIST);
+  CHECK(tb_stop_type(p[TB_REC_BEYOND_L], p[TB_REC_BEYOND_L + 1]) == TB_STOP_CLICK && tb_stop_type(p[TB_REC_BEYOND_R], 0) == TB_STOP_OPEN);
+#else
+  CHECK(TB_APPS == TB_APP_LIST + 1);
+  CHECK(p[TB_REC_BEYOND_L] == TB_BEYOND_DOWN && p[TB_REC_BEYOND_R] == TB_BEYOND_UP);
+#endif
+}
+
 int main(void)
 {
   strip = tb_strip_default(&strip_n);
@@ -368,6 +516,9 @@ int main(void)
   levels();
   launch_table();
   probe();
+  edge_table();
+  bright_rules();
+  record();
   hold_closed();
   printf(fails ? "FAILED %d of %d checks\n" : "board_v2_select_test: all %2$d checks passed\n", fails, checks);
   return fails != 0;

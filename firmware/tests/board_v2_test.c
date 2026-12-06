@@ -22,6 +22,13 @@
  * a selection step and a data rebuild); TurboIO opens and refusals ("Did not open"); the back-to-board step; the Apps tile;
  * the name row; every side page in every selection state, both languages, with the message, under 0.45; a 200-step walk
  * with the heap and timers counted. It also builds with -DTB_CLICK_IN_VM_CHAIN=1, -DTB_BACK_TO_BOARD=0 and -DTB_TRACE=0.
+ * Stage 3a (BUILD-STAGE3.md A11, items 1 to 3, 7, 8, 10 to 12; stage3a() below): the edge stops (enter, the settle lock,
+ * steps, the limits, OTA, leave by a step, a click, a hold, 3 s idle, screen off, a show, a foreign app; the page lock;
+ * stock keys), the brightness calls against stubs, the quick-action tiles and the name row, R2, R3 with the slow open,
+ * the arrow heads on every page, the edge screens in both languages (with the auto hint under TB_BRIGHT_AUTO_HINT) under
+ * 0.45, and 50 stop rounds with heap, timers and fonts counted; with -DTB_TEST_STRIP=1 the click-only and open stops,
+ * Missing and Late. Variants: -DTB_TEST_STRIP=1, -DTB_BRIGHT_AUTO_HINT=1, -DTB_MODE_ONE_ENCODING=0, -DTB_NAME_ROW_EMPTY=0,
+ * -DTB_KEEP_SEL_FOREIGN=0, -DTB_SCREEN_OFF_FAST=1.
  * port_stock_new and stream_memalign malloc exactly what they are asked for, and the snapshot stub writes the last of the
  * 0xf8 bytes, so AddressSanitizer catches a short allocation or buffer; heap blocks are counted for leaks.
  *
@@ -270,6 +277,22 @@ const TFTFont *tft_clock_font_new(void) {
   live_fonts++; fonts_made++;
   return f;
 }
+/* Stage 3a: the 48 px icon font (the edge stop), counted with the clock font. */
+const TFTFont *tft_icon48_font_new(void) {
+  if (fail_font) return NULL;
+  TFTFont *f = malloc(sizeof *f);
+  memcpy(f, &tft_ico48_font, sizeof *f);
+  live_fonts++; fonts_made++;
+  return f;
+}
+/* Stage 3a: stock's brightness getter and setter, the OTA byte and the auto-brightness getter. */
+static int bright_level = 6, bright_get_override = -1, bright_sets, bright_gets, bright_last_set = -1, bright_last_trigger = -1;
+volatile uint8_t stock_pref_force_sync;
+int stock_brightness_get(void) { bright_gets++; return bright_get_override >= 0 ? bright_get_override : bright_level; }
+void stock_brightness_set(int level, int trigger) { bright_sets++; bright_last_set = level; bright_last_trigger = trigger; bright_level = level; }
+static bool auto_value = true;
+static int auto_calls;
+bool stock_auto_brightness(void) { auto_calls++; return auto_value; }
 void tio_lv_free(void *p) {
   for (int i = 0; i < npool; i++)
     if (pool[i].alive && pool[i].font == p) { printf("FAIL: font freed while a label holds it\n"); fails++; }
@@ -650,7 +673,12 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   screen_on = true; run_timer(t->timer);
   go_page(bv, -1);
   CHECK(click() && t->sel_level == TB_LV_GROUP);
-  m8_hook_board_show(bv); CHECK(t->page == -1 && t->sel_level == 0 && full_boxes() == 0);
+#if TB_KEEP_SEL_FOREIGN
+  /* Stage 3a, R3: a show for anything but the board's own launch keeps the selection; after the board's launch it clears. */
+  m8_hook_board_show(bv); CHECK(t->page == -1 && t->sel_level == TB_LV_GROUP && full_boxes() == 1);
+  t->opened = 1;
+#endif
+  m8_hook_board_show(bv); CHECK(t->page == -1 && t->sel_level == 0 && full_boxes() == 0 && !t->opened);
 
   /* Item 8 at module level: opening a stock entry; the probe. Recorder from Left 1: GROUP(0) -> ITEM(0, 0) -> open. */
   sample_data(false, false);
@@ -900,7 +928,11 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   go_page(bv, 3);
   CHECK(label_at("Apps", 40, 14, TIO_LENS_MID) && label_at("13:47", 440, 14, TIO_LENS_MID));
   CHECK(box_at(kid(5), 302, 26, 4, 4, TIO_LENS_HIGH));                           /* the pager under the name row */
+#if TB_NAME_ROW_EMPTY
+  CHECK(click() && t->sel_level == TB_LV_GROUP && !label_obj("Apps"));   /* stage 3a, R2: the name row is empty at the group level */
+#else
   CHECK(click() && t->sel_level == TB_LV_GROUP && label_at("Apps", 40, 14, TIO_LENS_MID));   /* group level: the title stays */
+#endif
   CHECK(full_box_at(81, 38, 24, 3));
   for (int i = 0; i < 3; i++) CHECK(board_key_event(bv, TB_KEY_NEXT));
   CHECK(click() && t->sel_level == TB_LV_ITEM && t->sel_group == 3 && label_at("Prompter", 40, 14, TIO_LENS_FULL));
@@ -976,8 +1008,380 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
   CHECK(open_calls + board_open_calls == opened && snapshot_calls == snaps0);
   /* Back to where stage 1's tests continue: Left 1, English, nothing selected. */
   vm_state(0);
-  t->page = -1; m8_hook_board_show(bv);
+  t->page = -1; t->opened = 1;   /* stage 3a, R3: a show after the board's own launch returns at page level */
+  m8_hook_board_show(bv);
   CHECK(t->page == -1 && t->sel_level == 0 && live_timers == 1 && heap_blocks == 1);
+}
+
+/* ---- stage 3a (BUILD-STAGE3.md A11, module level: items 1 to 3, 6 to 8, 10 to 12) ---- */
+static Obj *label_text(const char *s) { return find_text(view(), s); }
+static bool label_box(const char *s, int x, int y, int w, int h, uint32_t color) {
+  Obj *o = label_text(s);
+  if (!o) { printf("  no label \"%s\"\n", s); return false; }
+  if (o->x != x || o->y != y || o->w != w || o->h != h || o->color != color)
+    printf("  label \"%s\" at (%d, %d) %dx%d color %06x\n", s, o->x, o->y, o->w, o->h, o->color);
+  return o->x == x && o->y == y && o->w == w && o->h == h && o->color == color;
+}
+/* A label whose text is exactly s, centred in the core at y. */
+static bool centred_at(const char *s, int y, uint32_t color) { return label_at(s, 40 + (460 - tb_text_px(s)) / 2, y, color); }
+/* The pager of the six-page strip at y: marks 234, 246, 258 (Main's bar), 278, 290, 302; cur: the page drawn high (or 9:
+ * none); the arrow heads at x 220 and 312, y - 3, at their levels. */
+static bool pager_ok(int y, int cur, uint32_t left, uint32_t right) {
+  static const int xs[6] = {234, 246, 258, 278, 290, 302};
+  bool ok = true;
+  for (int i = 0; i < 6; i++) ok = ok && box_at(kid((unsigned)i), xs[i], y, i == 2 ? 12 : 4, 4, i - 2 == cur ? TIO_LENS_HIGH : TIO_LENS_TRACK);
+  Obj *l = kid(6), *r = kid(7);
+  ok = ok && l && l->kind == K_LABEL && !strcmp(l->text, TB_MARK_CHEV_LEFT_U8) && l->x == 220 && l->y == y - 3 && l->w == 6 && l->h == 10 && l->color == left;
+  ok = ok && r && r->kind == K_LABEL && !strcmp(r->text, TB_MARK_CHEV_RIGHT_U8) && r->x == 312 && r->y == y - 3 && r->w == 6 && r->h == 10 && r->color == right;
+  if (!ok) printf("  pager at y %d is not as expected (cur %d)\n", y, cur);
+  return ok;
+}
+/* The brightness stop drawn for level lv on side (1 left, 2 right), English or Chinese, with or without the hint. */
+__attribute__((unused)) static bool bright_stop_ok(unsigned side, int lv, bool zh, bool hint) {
+  const char *label = zh ? "\xe4\xba\xae\xe5\xba\xa6" : "Brightness";
+  const char *h = side == TB_EDGE_LEFT ? (zh ? "\xe7\xbb\xa7\xe7\xbb\xad\xe8\xbd\xac\xe5\x8a\xa8\xe8\xb0\x83\xe6\x9a\x97" : "Keep turning to dim")
+                                       : (zh ? "\xe7\xbb\xa7\xe7\xbb\xad\xe8\xbd\xac\xe5\x8a\xa8\xe8\xb0\x83\xe4\xba\xae" : "Keep turning to brighten");
+  char v[8];
+  snprintf(v, sizeof v, "%d/17", lv);
+  int vx = 212 + tb_text_px(label) + 12, fill = (int)(178.0 * lv / 17 + 0.5);
+  bool ok = pager_ok(30, 9, side == TB_EDGE_LEFT ? TIO_LENS_HIGH : TIO_LENS_TRACK, side == TB_EDGE_RIGHT ? TIO_LENS_HIGH : TIO_LENS_TRACK);
+  ok = ok && (hint ? centred_at(h, 60, TIO_LENS_HIGH) : !label_text(h));
+  ok = ok && label_box(TB_ICON_SUN_U8, 150, 108, 48, 48, TIO_LENS_HIGH) && label_text(TB_ICON_SUN_U8)->font == t->font &&
+       t->font_used == (TB_FONT_IN_USE | TB_FONT_ICONS);
+  ok = ok && label_at(label, 212, 104, TIO_LENS_HIGH) && label_at(v, vx, 104, TIO_LENS_FULL);
+  ok = ok && full_box_at(212, 144, fill, 4);
+  bool track = false;
+  for (uint16_t i = 0; i < view()->n; i++) track = track || box_at(view()->kids[i], 212, 144, 178, 4, TIO_LENS_TRACK);
+  ok = ok && track;
+  ok = ok && (side == TB_EDGE_LEFT ? label_box(TB_MARK_EDGE_LEFT_U8, 20, 108, 16, 32, TIO_LENS_HIGH)
+                                   : label_box(TB_MARK_EDGE_RIGHT_U8, 504, 108, 16, 32, TIO_LENS_HIGH));
+  ok = ok && !label_text("13:47") && !label_text("Apps");   /* no status row, no title, no time */
+  return ok;
+}
+static double s3_peak;
+static char s3_peak_name[64];
+static void s3_render(const char *dir, const char *name) {
+  double p = render(view(), dir, name);
+  if (p > s3_peak) { s3_peak = p; snprintf(s3_peak_name, sizeof s3_peak_name, "%s", name); }
+}
+static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
+  s2_vm = vm;
+  vm_state(0);
+  top_app = "com.rayneo.liteos.launcher";
+  lang_code = "en-US"; run_timer(t->timer);
+  sample_data(false, false);
+  go_page(bv, 3);
+  int blocks = heap_blocks, fonts = live_fonts;
+  CHECK(t->edge == 0 && !t->probe && live_timers == 1);
+  /* Item 8: the pager's arrow heads on every page (track at rest, the current mark high), at each frame's pager y. */
+  CHECK(pager_ok(26, 3, TIO_LENS_TRACK, TIO_LENS_TRACK));   /* Right 3: name row */
+  {
+    static const int ys[6] = {30, 30, 30, 30, 16, 26};
+    for (int p = 2; p >= -2; p--) { go_page(bv, p); CHECK(pager_ok(ys[p + 2], p, TIO_LENS_TRACK, TIO_LENS_TRACK)); }
+    go_page(bv, 3);
+  }
+#if !TB_TEST_STRIP
+  /* ---- item 1: the right edge stop (brightness up), every cell of the A6 table ---- */
+  bright_level = 6; bright_sets = bright_gets = 0;
+  Obj *page_root = t->root;
+  tick_ms += 1000;
+  uint32_t t0 = tick_ms;
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT && t->page == 3 && t->sel_level == 0);
+  CHECK(t->root != page_root && t->probe && live_timers == 2 && t->edge_ms == t0 && t->edge_key_ms == t0 && t->edge_level == 6);
+  CHECK(bright_sets == 0 && bright_stop_ok(TB_EDGE_RIGHT, 6, false, true) && view()->n == 15 + (TB_BRIGHT_AUTO_HINT ? 2 : 0));
+  s3_render(dir, "s3-edge-r-en");
+  /* settle lock: a step at +499 ms is dropped (no call), and it restarts the 3 s count */
+  tick_ms = t0 + 499;
+  Obj *r0 = t->root;
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT && bright_sets == 0 && t->root == r0 && t->edge_key_ms == t0 + 499);
+  /* after it: one level per step, the trigger 2, the level read again and drawn */
+  tick_ms = t0 + 500;
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && bright_sets == 1 && bright_last_set == 7 && bright_last_trigger == 2 && t->edge_level == 7);
+  CHECK(bright_stop_ok(TB_EDGE_RIGHT, 7, false, true) && t->edge == TB_EDGE_RIGHT);
+  /* limits: up to 17, then no further call */
+  for (int i = 0; i < 13; i++) { tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_NEXT)); }
+  CHECK(bright_level == 17 && bright_sets == 11 && t->edge_level == 17 && bright_stop_ok(TB_EDGE_RIGHT, 17, false, true));
+  /* a getter that reads 18 is clamped to 17: no call */
+  bright_get_override = 18; tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_NEXT) && bright_sets == 11);
+  bright_get_override = -1;
+  /* the tick and the probe never step */
+  int gets = bright_gets;
+  for (int i = 0; i < 4; i++) { tick_ms += 250; run_timer(t->probe); }
+  run_timer(t->timer);
+  CHECK(bright_sets == 11 && bright_gets == gets && t->edge == TB_EDGE_RIGHT);
+  /* OTA: no getter call, no setter call, and a rebuild drops the hint (the level and the bar stay) */
+  stock_pref_force_sync = 1;
+  tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_PREV) && !t->edge);   /* inward: back to the page */
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT);
+  gets = bright_gets;
+  bright_level = 9; tick_ms += 600; CHECK(board_key_event(bv, TB_KEY_NEXT) && bright_sets == 11 && bright_gets == gets);
+  CHECK(bright_stop_ok(TB_EDGE_RIGHT, 17, false, false));   /* the level read at entering (17) stays drawn */
+  s3_render(dir, "s3-edge-r-ota-en");
+  stock_pref_force_sync = 0;
+  /* the 3 s return: 3.0 to 3.25 s after the last key, on the probe; the probe then deletes itself */
+  uint32_t last = t->edge_key_ms;
+  tick_ms = last + 2999; run_timer(t->probe); CHECK(t->edge == TB_EDGE_RIGHT);
+  tick_ms = last + 3000; run_timer(t->probe); CHECK(!t->edge && !t->probe && t->page == 3 && t->sel_level == 0 && live_timers == 1);
+  CHECK(pager_ok(26, 3, TIO_LENS_TRACK, TIO_LENS_TRACK) && label_at("Apps", 40, 14, TIO_LENS_MID));
+  CHECK(live_fonts == fonts);   /* the 48 px icon font died with the stop's root */
+  /* a click, a hold leave; the 3 s count restarts on every key, dropped ones too */
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT);
+  tick_ms += 100; CHECK(click() && !t->edge && t->sel_level == 0 && t->page == 3);   /* a click at a brightness stop: back */
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT);
+  tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_HOLD) && !t->edge && t->page == 3 && t->sel_level == 0);
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT);
+  tick_ms += 2000; CHECK(board_key_event(bv, TB_KEY_NEXT));   /* within the count: a step (no change at 17) */
+  tick_ms += 2000; run_timer(t->probe); CHECK(t->edge == TB_EDGE_RIGHT);   /* 2 s after that key: still there */
+  tick_ms += 1000; run_timer(t->probe); CHECK(!t->edge && !t->probe);
+  /* the 3, 5, 8 s holds, the release, the double press go to stock at the stop and keep it */
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT);
+  {
+    static const unsigned others[5] = {TB_KEY_HOLD3, TB_KEY_HOLD5, TB_KEY_HOLD8, TB_KEY_DOUBLE, TB_KEY_RELEASE};
+    for (int i = 0; i < 5; i++) { int ev = event_calls; event_result = false; CHECK(!board_key_event(bv, others[i]) && event_calls == ev + 1 && t->edge == TB_EDGE_RIGHT); }
+  }
+  /* a data update shows nothing new on the stop (same root), and the page under it gets the data when the stop is left */
+  {
+    uint8_t rec[12];
+    Obj *er = t->root;
+    make_todos(1000, 4000, todo_en, 3);
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root == er && t->edge && t->data && t->data->todoN == 3);
+  }
+  /* screen off: Main, the stop gone; wake lands on Main */
+  screen_on = false; run_timer(t->timer); CHECK(t->page == 0 && !t->edge && !t->probe && live_timers == 1);
+  screen_on = true; run_timer(t->timer); CHECK(t->page == 0 && !t->edge);
+  /* a show never lands on the stop */
+  go_page(bv, 3); tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge);
+  m8_hook_board_show(bv); CHECK(!t->edge && t->page == 3 && !t->probe && live_timers == 1);
+  /* the 200 ms page lock applies to the step that enters the stop */
+  go_page(bv, 2); tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->page == 3);
+  tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->edge);
+  tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT);
+  /* an app the board did not open comes up: the stop ends on the probe's next run */
+  top_app = "com.rayneo.liteos.navigation"; tick_ms += 250; run_timer(t->probe); CHECK(!t->edge && !t->probe);
+  top_app = "com.rayneo.liteos.launcher";
+  /* Chinese */
+  lang_code = "zh-CN"; run_timer(t->timer);
+  bright_level = 6; tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT && bright_stop_ok(TB_EDGE_RIGHT, 6, true, true));
+  s3_render(dir, "s3-edge-r-zh");
+  tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_PREV) && !t->edge);
+  /* ---- the left edge stop (brightness down) from Left 2: down to 1, never 0, and a getter that reads 0 ---- */
+  go_page(bv, -2);
+  bright_level = 2; bright_sets = 0;
+  tick_ms += 1000; t0 = tick_ms;
+  CHECK(board_key_event(bv, TB_KEY_PREV) && t->edge == TB_EDGE_LEFT && t->page == -2 && bright_stop_ok(TB_EDGE_LEFT, 2, true, true));
+  s3_render(dir, "s3-edge-l-zh");
+  tick_ms = t0 + 499; CHECK(board_key_event(bv, TB_KEY_PREV) && bright_sets == 0);
+  tick_ms = t0 + 500; CHECK(board_key_event(bv, TB_KEY_PREV) && bright_sets == 1 && bright_last_set == 1 && t->edge_level == 1);
+  for (int i = 0; i < 3; i++) { tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_PREV)); }
+  CHECK(bright_sets == 1 && bright_level == 1 && bright_stop_ok(TB_EDGE_LEFT, 1, true, true));
+  bright_get_override = 0; tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_PREV) && bright_sets == 1);   /* 0 reads as 1: no call */
+  bright_get_override = -1;
+  lang_code = "en-US"; run_timer(t->timer);   /* a language rebuild clears the stop */
+  CHECK(!t->edge && t->page == -2);
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->edge == TB_EDGE_LEFT && bright_stop_ok(TB_EDGE_LEFT, 1, false, true));
+  s3_render(dir, "s3-edge-l-en");
+  /* a getter that reads 0 on the way up: clamped to 1, the step sets 2 */
+  tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->edge);
+  go_page(bv, 3); bright_get_override = 0; bright_sets = 0;
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge_level == 1);
+  tick_ms += 600; CHECK(board_key_event(bv, TB_KEY_NEXT) && bright_sets == 1 && bright_last_set == 2);
+  bright_get_override = -1;
+  tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_PREV) && !t->edge);
+#if TB_BRIGHT_AUTO_HINT
+  /* the auto hint: "Auto" 12 px after the level, mid, and the line at y 164; not drawn when auto is off */
+  auto_value = true; bright_level = 6; tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && auto_calls > 0);
+  CHECK(label_at("Auto", 344 + 48 + 12, 104, TIO_LENS_MID) && centred_at("Holds until the light changes", 164, TIO_LENS_MID));
+  s3_render(dir, "s3-edge-r-auto-en");
+  lang_code = "zh-CN"; run_timer(t->timer); tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge);
+  CHECK(label_at("\xe8\x87\xaa\xe5\x8a\xa8", 272 + 48 + 12, 104, TIO_LENS_MID));
+  s3_render(dir, "s3-edge-r-auto-zh");
+  lang_code = "en-US"; run_timer(t->timer);
+  auto_value = false; tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge && !label_text("Auto"));
+  tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_PREV) && !t->edge);
+#else
+  CHECK(auto_calls == 0);   /* the auto-brightness getter is never called without the switch */
+#endif
+  /* ---- item 3: the action tiles on Right 3 (column 2: Assist, Music, Maps, Dimmer; column 3 ends with Brighter) ---- */
+  if (t->probe) { tick_ms += 250; run_timer(t->probe); }   /* the last stop's probe deletes itself on its next run */
+  CHECK(!t->probe && live_timers == 1);
+  bright_level = 6; bright_sets = 0;
+  CHECK(click() && t->sel_level == TB_LV_GROUP);
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 2);
+#if TB_NAME_ROW_EMPTY
+  CHECK(!label_text("Apps") && full_box_at(40 + 236 + 41, 38, 24, 3));   /* R2: the name row empty, the bar over column 2 */
+#endif
+  CHECK(click() && t->sel_level == TB_LV_ITEM && t->sel_item == 0 && label_at("Assist", 40, 14, TIO_LENS_FULL));
+  for (int i = 0; i < 3; i++) CHECK(board_key_event(bv, TB_KEY_NEXT));
+  CHECK(t->sel_item == 3 && label_at("Dimmer", 40, 14, TIO_LENS_FULL) && label_at(TB_ICON_SUN_U8, 40 + 236 + 41, 44 + 3 * 44 + 3, TIO_LENS_FULL));
+  s3_render(dir, "s3-apps-dimmer-en");
+  int opens = open_calls + board_open_calls, sets = set_state_calls;
+  CHECK(click() && bright_sets == 1 && bright_last_set == 5 && t->sel_level == TB_LV_ITEM && t->sel_item == 3);
+  CHECK(label_at("Brightness 5/17", 40, 14, TIO_LENS_FULL) && !label_text("Dimmer") && open_calls + board_open_calls == opens && set_state_calls == sets);
+  CHECK(click() && bright_sets == 2 && label_at("Brightness 4/17", 40, 14, TIO_LENS_FULL));
+  CHECK(!t->probe && live_timers == 1);   /* a quick action makes no timer */
+  s3_render(dir, "s3-apps-bright-en");
+  /* the selection moves: the tile's name again */
+  CHECK(board_key_event(bv, TB_KEY_PREV) && t->sel_item == 2 && label_at("Maps", 40, 14, TIO_LENS_FULL) && !t->edge_level);
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && label_at("Dimmer", 40, 14, TIO_LENS_FULL));
+  /* down to 1 and no further call; the level is still shown */
+  for (int i = 0; i < 5; i++) CHECK(click());
+  CHECK(bright_level == 1 && bright_sets == 5 && label_at("Brightness 1/17", 40, 14, TIO_LENS_FULL));
+  /* OTA: no call, the level shown */
+  stock_pref_force_sync = 1; gets = bright_gets;
+  CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_GROUP);   /* back to the group: the level leaves the row */
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 3 && click() && t->sel_level == TB_LV_ITEM);
+  for (int i = 0; i < 3; i++) CHECK(board_key_event(bv, TB_KEY_NEXT));
+  CHECK(label_at("Brighter", 40, 14, TIO_LENS_FULL));
+  CHECK(click() && bright_sets == 5 && label_at("Brightness 1/17", 40, 14, TIO_LENS_FULL));
+  stock_pref_force_sync = 0;
+  CHECK(click() && bright_sets == 6 && bright_last_set == 2 && label_at("Brightness 2/17", 40, 14, TIO_LENS_FULL));
+  /* Chinese */
+  lang_code = "zh-CN"; run_timer(t->timer);
+  CHECK(t->sel_level == 0);   /* a language rebuild clears the selection */
+  CHECK(click() && board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && click());
+  for (int i = 0; i < 3; i++) CHECK(board_key_event(bv, TB_KEY_NEXT));
+  CHECK(label_at("\xe8\xb0\x83\xe4\xba\xae", 40, 14, TIO_LENS_HIGH));   /* "Brighter", hanzi: high */
+  CHECK(click() && label_at("\xe4\xba\xae\xe5\xba\xa6 3/17", 40, 14, TIO_LENS_HIGH));
+  s3_render(dir, "s3-apps-bright-zh");
+  CHECK(board_key_event(bv, TB_KEY_HOLD) && board_key_event(bv, TB_KEY_HOLD) && t->sel_level == 0);
+  lang_code = "en-US"; run_timer(t->timer);
+  /* ---- item 7: R3, the selection kept for an app the board did not open ---- */
+  CHECK(click() && click() && t->sel_level == TB_LV_ITEM && t->sel_group == 0 && t->sel_item == 0);   /* Recorder */
+  top_app = "com.rayneo.liteos.navigation";   /* the phone starts stock Navigation */
+  tick_ms += 1000; run_timer(t->timer);
+#if TB_KEEP_SEL_FOREIGN
+  CHECK(t->sel_level == TB_LV_ITEM && !t->opened);
+  top_app = "com.rayneo.liteos.launcher"; m8_hook_board_show(bv);   /* its return (if stock ran a show) keeps it too */
+  CHECK(t->sel_level == TB_LV_ITEM && label_at("Recorder", 40, 14, TIO_LENS_FULL));
+#else
+  CHECK(t->sel_level == 0);
+  top_app = "com.rayneo.liteos.launcher";
+  CHECK(click() && click() && t->sel_level == TB_LV_ITEM);
+#endif
+  /* the board's own launch: the probe's "opened" clears it and `opened` */
+  opens = open_calls;
+  CHECK(click() && open_calls == opens + 1 && t->opened == 1 && t->launch_ms && t->probe);
+  top_app = "com.rayneo.liteos.recorder"; tick_ms += 250; run_timer(t->probe);
+  CHECK(t->sel_level == 0 && !t->opened && !t->probe);
+  run_timer(t->timer); CHECK(t->sel_level == 0);
+  top_app = "com.rayneo.liteos.launcher";
+  /* the slow open: "Did not open" at 1.5 s keeps the selection; the app then comes up; once the probe is gone the tick
+   * sees the board's app on top and returns to the page level */
+  CHECK(click() && click() && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 1);   /* Focus? no: Recorder's column, item 1 */
+  CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_GROUP && board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 1);
+  CHECK(click() && board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 2);   /* Memory */
+  opens = open_calls;
+  uint32_t l0 = tick_ms;
+  CHECK(click() && open_calls == opens + 1 && !strcmp(last_open, "com.rayneo.liteos.ai_memory") && t->opened);
+  for (int i = 0; i < 6; i++) { tick_ms += 250; run_timer(t->probe); }
+  CHECK(tick_ms - l0 == 1500 && t->msg_ms && t->sel_level == TB_LV_ITEM && label_at("Did not open", 40, 14, TIO_LENS_HIGH));
+  top_app = "com.rayneo.liteos.ai_memory";
+  tick_ms += 1000; run_timer(t->timer); CHECK(t->sel_level == TB_LV_ITEM);   /* the probe still runs (the message) */
+  for (int i = 0; i < 4; i++) { tick_ms += 250; if (t->probe) run_timer(t->probe); }
+  CHECK(!t->probe && !t->msg_ms);
+  tick_ms += 1000; run_timer(t->timer); CHECK(t->sel_level == 0 && !t->opened);
+  top_app = "com.rayneo.liteos.launcher";
+  /* ---- item 12: lifetime and heap over 50 stop rounds and 100 brightness steps ---- */
+  {
+    int hb = heap_blocks, lt = live_timers, lf = live_fonts, sn = snapshot_calls;
+    bright_level = 1;
+    for (int r = 0; r < 50; r++) {
+      tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT && live_fonts == lf + 1 && live_timers == lt + 1);
+      tick_ms += 600;
+      for (int k = 0; k < 2; k++) { tick_ms += 50; CHECK(board_key_event(bv, TB_KEY_NEXT)); }
+      if (bright_level >= 17) bright_level = 1;
+      switch (r % 4) {
+        case 0: tick_ms += 50; CHECK(board_key_event(bv, TB_KEY_PREV)); break;
+        case 1: tick_ms += 50; CHECK(click()); break;
+        case 2: tick_ms += 50; CHECK(board_key_event(bv, TB_KEY_HOLD)); break;
+        default: tick_ms += 3000; run_timer(t->probe); break;
+      }
+      CHECK(!t->edge && t->page == 3);
+      if (t->probe) { tick_ms += 250; run_timer(t->probe); }
+      CHECK(!t->probe && live_timers == lt && live_fonts == lf && heap_blocks == hb);
+    }
+    CHECK(snapshot_calls == sn);   /* entering, stepping and leaving never read the snapshot */
+  }
+#endif
+#if TB_TEST_STRIP
+  /* ---- item 11 and the test strip's stops: the click-only stop (Recorder) at the left, the open stop (app list) at the right ---- */
+  go_page(bv, -2);
+  int opens = open_calls;
+  tick_ms += 1000; uint32_t t0 = tick_ms;
+  CHECK(board_key_event(bv, TB_KEY_PREV) && t->edge == TB_EDGE_LEFT && t->edge_level == 0);
+  CHECK(centred_at("Click to start", 60, TIO_LENS_HIGH) && label_box(TB_ICON_MIC_U8, 246, 96, 48, 48, TIO_LENS_HIGH) &&
+        centred_at("Recorder", 152, TIO_LENS_FULL) && label_box(TB_MARK_EDGE_LEFT_U8, 20, 108, 16, 32, TIO_LENS_MID));
+  CHECK(pager_ok(30, 9, TIO_LENS_HIGH, TIO_LENS_TRACK));
+  s3_render(dir, "s3t-edge-click-en");
+  tick_ms = t0 + 2000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->edge && open_calls == opens);   /* steps: nothing, always */
+  CHECK(click() && !t->edge && open_calls == opens + 1 && !strcmp(last_open, "com.rayneo.liteos.recorder") && t->probe && t->launch_ms);
+  top_app = "com.rayneo.liteos.recorder"; tick_ms += 250; run_timer(t->probe); CHECK(!t->probe);
+  top_app = "com.rayneo.liteos.launcher";
+  lang_code = "zh-CN"; run_timer(t->timer);
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_PREV) && t->edge == TB_EDGE_LEFT);
+  CHECK(centred_at("\xe5\x8d\x95\xe5\x87\xbb\xe5\xbc\x80\xe5\xa7\x8b", 60, TIO_LENS_HIGH));
+  s3_render(dir, "s3t-edge-click-zh");
+  tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->edge);
+  lang_code = "en-US"; run_timer(t->timer);
+  go_page(bv, 3);
+  int sc = set_state_calls;
+  tick_ms += 1000; t0 = tick_ms;
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT);
+  CHECK(centred_at("Turn again to open", 60, TIO_LENS_HIGH) && label_box(TB_ICON_APPS_U8, 246, 100, 48, 48, TIO_LENS_HIGH) &&
+        centred_at("Apps", 160, TIO_LENS_FULL) && label_box(TB_MARK_EDGE_RIGHT_U8, 504, 108, 16, 32, TIO_LENS_HIGH));
+  s3_render(dir, "s3t-edge-open-en");
+  tick_ms = t0 + 499; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge && set_state_calls == sc);   /* settle: dropped */
+  tick_ms = t0 + 500; CHECK(board_key_event(bv, TB_KEY_NEXT) && !t->edge && set_state_calls == sc + 1 && last_state == 1 && t->opened);
+  vm_state(0); m8_hook_board_show(bv); CHECK(!t->opened && t->page == 3 && t->sel_level == 0);
+  sc = set_state_calls;
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge);
+  (void)click();   /* the board's own setState(1); stock's call is not made */
+  CHECK(!t->edge && set_state_calls == sc + 1 && last_state == 1);   /* a click inside the settle lock fires */
+  vm_state(0); m8_hook_board_show(bv);
+  lang_code = "zh-CN"; run_timer(t->timer);
+  tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge && centred_at("\xe5\x86\x8d\xe8\xbd\xac\xe4\xb8\x80\xe4\xb8\x8b\xe6\x89\x93\xe5\xbc\x80", 60, TIO_LENS_HIGH));
+  s3_render(dir, "s3t-edge-open-zh");
+  tick_ms += 100; CHECK(board_key_event(bv, TB_KEY_PREV) && !t->edge);
+  lang_code = "en-US"; run_timer(t->timer);
+  /* Missing: stock refuses the unknown name silently; "Did not open" after 1.5 s for 2 s, the selection kept */
+  go_page(bv, -2);
+  CHECK(click() && t->sel_level == TB_LV_GROUP);
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 2 && label_at("Missing", 40 + 34, 56 + 74 + 8 + 23, TIO_LENS_FULL));
+  opens = open_calls;
+  uint32_t l0 = tick_ms;
+  CHECK(click() && open_calls == opens + 1 && !strcmp(last_open, "com.rayneo.liteos.tb_missing") && t->probe);
+  for (int i = 0; i < 5; i++) { tick_ms += 250; run_timer(t->probe); CHECK(!t->msg_ms); }
+  tick_ms += 250; run_timer(t->probe);
+  CHECK(tick_ms - l0 == 1500 && t->msg_ms && t->sel_level == TB_LV_GROUP && t->sel_group == 2 && label_at("Did not open", 40, 18, TIO_LENS_HIGH));
+  s3_render(dir, "s3t-missing-en");
+  for (int i = 0; i < 8; i++) { tick_ms += 250; if (t->probe) run_timer(t->probe); }
+  CHECK(!t->msg_ms && !t->probe && t->sel_level == TB_LV_GROUP && live_timers == 1);
+  /* Late: the probe starts at the click, the real open 2 s later from a one-shot timer */
+  CHECK(board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 3 && label_at("Late", 40 + 236 + 34, 56 + 74 + 8 + 23, TIO_LENS_FULL));
+  opens = open_calls; l0 = tick_ms;
+  int nt = ntimers;
+  CHECK(click() && open_calls == opens && t->probe && t->opened && live_timers == 3);
+  void *late = NULL;
+  for (int i = nt; i < ntimers; i++) if (timers[i].alive && timers[i].period == TB_LATE_MS) late = timers[i].buf + 4;
+  CHECK(late != NULL);
+  for (int i = 0; i < 6; i++) { tick_ms += 250; run_timer(t->probe); }
+  CHECK(tick_ms - l0 == 1500 && t->msg_ms && label_at("Did not open", 40, 18, TIO_LENS_HIGH));
+  tick_ms += 500; run_timer(late);
+  CHECK(open_calls == opens + 1 && !strcmp(last_open, "com.rayneo.liteos.prompter") && live_timers == 2);
+  top_app = "com.rayneo.liteos.prompter";
+  for (int i = 0; i < 6; i++) { tick_ms += 250; if (t->probe) run_timer(t->probe); }
+  CHECK(!t->probe && !t->msg_ms);
+  tick_ms += 1000; run_timer(t->timer); CHECK(t->sel_level == 0 && !t->opened);   /* the board's own slow open: page level */
+  top_app = "com.rayneo.liteos.launcher";
+#else
+  CHECK(TB_APPS == TB_APP_LIST + 1);   /* item 11: neither test id exists without the switch */
+#endif
+  CHECK(s3_peak <= 0.45);
+  printf("stage 3a brightness: highest peak %.3f (%s), limit 0.45\n", s3_peak, s3_peak_name);
+  /* Back to where stage 1's tests continue: Left 1, English, nothing selected, the stage's heap and fonts. */
+  vm_state(0);
+  t->page = -1; t->opened = 1; m8_hook_board_show(bv);
+  CHECK(t->page == -1 && t->sel_level == 0 && !t->edge && live_timers == 1 && heap_blocks == blocks && live_fonts == fonts);
 }
 
 int main(int argc, char **argv) {
@@ -989,9 +1393,9 @@ int main(int argc, char **argv) {
   font48.line_height = 56;
   readers();
 
-  /* Allocation and constructor check: 0x318 bytes (stage 2); an overrunning constructor leaves the board unarmed (plain stock). */
+  /* Allocation and constructor check: 0x320 bytes (stage 3a); an overrunning constructor leaves the board unarmed (plain stock). */
   /* The host is 64-bit, so this only checks the names; the tail size proof is board.h's _Static_assert in the 32-bit build. */
-  CHECK(TB_ALLOC_BYTES == 0x318u && TB_TAIL_BYTES == 88u);
+  CHECK(TB_ALLOC_BYTES == 0x320u && TB_TAIL_BYTES == 96u);
   ctor_bytes = TB_STOCK_BOARD_BYTES + 4;
   uint8_t *bad = port_allocate_board();
   CHECK(bad && last_new == TB_TAIL_END);
@@ -1030,7 +1434,7 @@ int main(int argc, char **argv) {
   m8_hook_board_show(bv);
   CHECK(t->root && t->parent == root && root->kids[root->n - 1] == t->root && live_timers == 1);
   CHECK((stack->flags & TIO_STOCK_OBJ_FLAG_HIDDEN) && stack->adds == 1 && indicator->adds == 0);
-  CHECK(timer_of(t->timer)->period == 1000 && heap_blocks == 1 && t->data && t->lang == TLG_EN);
+  CHECK(timer_of(t->timer)->period == TB_TICK_MS && heap_blocks == 1 && t->data && t->lang == TLG_EN);
   /* Stage 2: six marks (Left 2, Left 1, Main, Right 1 to 3), centred on x 270. */
   CHECK(box_at(kid(0), 234, 30, 4, 4, TIO_LENS_TRACK) && box_at(kid(1), 246, 30, 4, 4, TIO_LENS_TRACK) &&
         box_at(kid(2), 258, 30, 12, 4, TIO_LENS_HIGH) && box_at(kid(3), 278, 30, 4, 4, TIO_LENS_TRACK) &&
@@ -1043,7 +1447,7 @@ int main(int argc, char **argv) {
   Obj *clk = find_text(view(), "13:47");
   CHECK(clk && clk == t->clock && clk->x == 183 && clk->y == 144 && clk->w == 180 && clk->h == 72 && clk->color == TIO_LENS_HIGH);
   CHECK(clk && clk->font && clk->font->line_height == 72 && t->font == clk->font && t->font_used && live_fonts == 1);
-  CHECK(view()->n == 16);   /* 6 pager marks, date, chip icon and value, 2 x 3 line objects, clock */
+  CHECK(view()->n == 18);   /* 6 pager marks, 2 arrow heads (stage 3a), date, chip icon and value, 2 x 3 line objects, clock */
   double peak[6];
   peak[0] = render(view(), dir, "main-en");
   {
@@ -1124,8 +1528,10 @@ int main(int argc, char **argv) {
   CHECK(m8_hook_board_event(bv, &e) && t->page == 3);
   tick_ms += 1000;
   old_root = t->root;
-  CHECK(m8_hook_board_event(bv, &e) && t->page == 3 && t->root == old_root && event_calls == 0);   /* the end: stays */
+  /* Stage 3a: past the end, the right edge stop (brightness up); a step inward leaves it. */
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 3 && t->edge == TB_EDGE_RIGHT && t->root != old_root && event_calls == 0);
   e = key_event(vm, TB_KEY_PREV);
+  tick_ms += 1000; CHECK(m8_hook_board_event(bv, &e) && t->page == 3 && !t->edge);
   for (int k = 0; k < 3; k++) { tick_ms += 1000; CHECK(m8_hook_board_event(bv, &e)); }
   CHECK(t->page == 0);
   tick_ms += 1000;
@@ -1142,14 +1548,18 @@ int main(int argc, char **argv) {
       CHECK(label_at(names[i], x + (106 - w) / 2, y + 37, TIO_LENS_HIGH));
     }
   }
-  CHECK(view()->n == 24);   /* 6 pager marks, title, time, 8 x 2 tile labels */
+  CHECK(view()->n == 26);   /* 6 pager marks, 2 arrow heads (stage 3a), title, time, 8 x 2 tile labels */
   peak[2] = render(view(), dir, "l1-en");
   tick_ms += 1000;
   CHECK(m8_hook_board_event(bv, &e) && t->page == -2);   /* stage 2: Left 2 */
   tick_ms += 1000;
   old_root = t->root;
-  CHECK(m8_hook_board_event(bv, &e) && t->page == -2 && t->root == old_root);   /* the end: stays */
+  /* Stage 3a: past the end, the left edge stop (brightness down): the page stays, the view is rebuilt, the probe runs. */
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -2 && t->edge == TB_EDGE_LEFT && t->root != old_root && t->probe);
   e = key_event(vm, TB_KEY_NEXT);
+  tick_ms += 1000;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -2 && !t->edge);   /* inward: back to the page */
+  tick_ms += 250; run_timer(t->probe); CHECK(!t->probe && live_timers == 1);
   tick_ms += 1000;
   CHECK(m8_hook_board_event(bv, &e) && t->page == -1);
   tick_ms += 1000;
@@ -1274,7 +1684,7 @@ int main(int argc, char **argv) {
     fail_heap = 0;
     /* Drawn directly: a copy whose next event has no title leaves row B empty and reports it. */
     TBData *hand = calloc(1, sizeof *hand);
-    TBCtx cx = {TLG_EN, local(2026, 12, 4, 11, 31), {0}, 80, false, NULL, {0, 0, 0}, TB_SEL_COLUMN, false};
+    TBCtx cx = {TLG_EN, local(2026, 12, 4, 11, 31), {0}, 80, false, NULL, {0, 0, 0}, TB_SEL_COLUMN, false, 0, 0, false, false};
     hand->schedN = 1;
     hand->times[0].start = (uint32_t)(local(2026, 12, 4, 12, 0) - 8 * 3600); hand->times[0].end = hand->times[0].start + 1800;
     hand->times[0].offset = 8 * 3600;
@@ -1369,6 +1779,7 @@ int main(int argc, char **argv) {
   run_timer(t->timer);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
   stage2(bv, vm, dir);
+  stage3a(bv, vm, dir);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its

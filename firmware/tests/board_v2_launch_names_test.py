@@ -68,6 +68,12 @@ def main():
         ap = z.read('nuttx_ap.bin')
     stock = stock_names(ap)
     board = board_names(args.select)
+    # Board stage 3a: the test strip's Missing tile (compiled only with TB_TEST_STRIP) opens a name that must be in no
+    # stock table; it is checked apart from the seven real entries.
+    tests = [(app, n) for app, n in board if app.startswith('TB_APP_TEST_')]
+    board = [(app, n) for app, n in board if not app.startswith('TB_APP_TEST_')]
+    assert [app for app, _ in tests] == ['TB_APP_TEST_MISSING'], 'test entries in tb_open_package: %s' % [a for a, _ in tests]
+    assert all(n not in stock for _, n in tests), 'the Missing test name is a stock launcher table name'
     assert len(stock) == ENTRIES and len(set(stock)) == ENTRIES, 'stock table names are not 8 distinct strings'
     assert len(board) == 7, 'tb_open_package names %d apps, want 7' % len(board)
     assert len({n for _, n in board}) == 7 and len({app for app, _ in board}) == 7, 'tb_open_package repeats an app or a name'
@@ -78,7 +84,7 @@ def main():
     missing = [i for i, n in enumerate(stock) if n not in {m for _, m in board}]
     assert missing == [FOCUS_ENTRY], 'the board leaves out stock rows %s, want only row %d' % (missing, FOCUS_ENTRY)
     print('PASS board launch names: the 7 names of tb_open_package are stock launcher table rows %s; row %d (sha256=%s,len=%d) '
-          'is not opened' % (sorted(stock.index(n) for _, n in board), FOCUS_ENTRY,
+          'is not opened; the test strip\'s Missing name is in no stock row' % (sorted(stock.index(n) for _, n in board), FOCUS_ENTRY,
                              hashlib.sha256(stock[FOCUS_ENTRY]).hexdigest(), len(stock[FOCUS_ENTRY])))
 
 

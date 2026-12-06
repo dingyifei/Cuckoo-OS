@@ -117,19 +117,30 @@ static void strip(void)
   size_t n;
   const uint8_t *p = tb_strip_default(&n);
   TBPage pg;
-  CHECK(n == 202 && tb_strip_check(p, n));
+  CHECK(n == 214 && tb_strip_check(p, n));
   CHECK(tb_crc16((const uint8_t *)"123456789", 9) == 0x29b1);
   CHECK(tb_crc16(p, n - 2) == tb_rd16(p + n - 2));
   CHECK(p[TB_REC_NLEFT] == 2 && p[TB_REC_NRIGHT] == 3 && p[TB_REC_NLAYER2] == 0 && p[TB_REC_MAIN_MODE] == 0);
   CHECK(p[TB_REC_FLAGS] == 0x0c && tb_rd16(p + TB_REC_SELECT_MS) == 0);
-  CHECK(p[TB_REC_BEYOND_L] == 0 && p[TB_REC_BEYOND_R] == 0);           /* no beyond action in stages 1 and 2 */
+#if TB_TEST_STRIP   /* stage 3a: the test strip's click-only Recorder on the left and the app list on the right */
+  CHECK(p[TB_REC_BEYOND_L] == TB_BEYOND_APP && p[TB_REC_BEYOND_L + 1] == TB_APP_RECORDER && p[TB_REC_BEYOND_R] == TB_BEYOND_LIST &&
+        p[TB_REC_BEYOND_R + 1] == 0 && n == 214 && tb_rd16(p + n - 2) == 0xcc31);
+#else              /* stage 3a: brightness down at the left end, up at the right end (B1) */
+  CHECK(p[TB_REC_BEYOND_L] == TB_BEYOND_DOWN && p[TB_REC_BEYOND_L + 1] == 0 && p[TB_REC_BEYOND_R] == TB_BEYOND_UP &&
+        p[TB_REC_BEYOND_R + 1] == 0 && tb_rd16(p + n - 2) == 0xa27d);
+#endif
+  CHECK(p[TB_REC_BEYOND_L2] == TB_BEYOND_LIST && p[TB_REC_BEYOND_L2 + 1] == 0 && p[TB_REC_EDGE] == 50 && p[TB_REC_EDGE + 1] == 30);
   CHECK(tb_strip_items(p) == (TB_ITEM_DATE | TB_ITEM_BATTERY | TB_ITEM_EVENT | TB_ITEM_TODO));
   CHECK(p[TB_REC_MAIN_CLOCK] == TB_STYLE_PIXEL && p[TB_REC_MAIN_CLOCK + 1] == TB_SIZE_L && p[TB_REC_MAIN_CLOCK + 2] == TB_POS_BOTTOM &&
         p[TB_REC_MAIN_CLOCK + 3] == 0);
   static const uint8_t l1[8] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,
                                 TB_APP_MUSIC, TB_APP_CAMERA};
   /* Left 2: 2x2, four wide tiles, "Quick", time. */
+#if TB_TEST_STRIP
+  static const uint8_t l2[4] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_TEST_MISSING, TB_APP_TEST_LATE};
+#else
   static const uint8_t l2[4] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_TODO, TB_APP_MUSIC};
+#endif
   CHECK(tb_strip_side(p, -2, &pg) && pg.grid == TB_GRID_2X2 && pg.n == 4 && pg.title == TB_TITLE_QUICK && pg.status == TB_STATUS_TIME);
   for (unsigned i = 0; i < 4; i++) {
     TBBlock b = tb_block(&pg, i);
@@ -151,10 +162,16 @@ static void strip(void)
     TBBlock k = tb_block(&pg, i);
     CHECK(k.type == TB_BLK_SHORTCUT && k.row == i / 2 && k.col == i % 2 && k.arg == l1[i]);
   }
-  /* Right 3: 4x4, twelve icon tiles, row 3 empty, "Apps", time. */
+  /* Right 3: 4x4, twelve icon tiles, then (stage 3a) row 3: My apps, an empty cell (Display, not built), Dimmer, Brighter. */
   static const uint8_t r3[12] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_PROMPTER, TB_APP_FOCUS, TB_APP_NAVIGATE,
                                  TB_APP_MUSIC, TB_APP_CAMERA, TB_APP_TODO, TB_APP_MEMORY, TB_APP_MAPS, TB_APP_LIST};
-  CHECK(tb_strip_side(p, 3, &pg) && pg.grid == TB_GRID_4X4 && pg.n == 12 && pg.title == TB_TITLE_APPS && pg.status == TB_STATUS_TIME);
+  CHECK(tb_strip_side(p, 3, &pg) && pg.grid == TB_GRID_4X4 && pg.n == 15 && pg.title == TB_TITLE_APPS && pg.status == TB_STATUS_TIME);
+  {
+    TBBlock m = tb_block(&pg, 12), d = tb_block(&pg, 13), u = tb_block(&pg, 14);
+    CHECK(m.type == TB_BLK_SHORTCUT && m.row == 3 && m.col == 0 && m.arg == TB_APP_MYAPPS);
+    CHECK(d.type == TB_BLK_ACTION && d.row == 3 && d.col == 2 && d.arg == TB_ACTION_DOWN);
+    CHECK(u.type == TB_BLK_ACTION && u.row == 3 && u.col == 3 && u.arg == TB_ACTION_UP);
+  }
   for (unsigned i = 0; i < 12; i++) {
     TBBlock k = tb_block(&pg, i);
     CHECK(k.type == TB_BLK_SHORTCUT && k.row == i / 4 && k.col == i % 4 && k.arg == r3[i]);
@@ -208,6 +225,25 @@ static void strip(void)
   CHECK(tb_strip_check(c, n) && tb_strip_side(c, -1, &pg) && pg.grid == TB_GRID_4X2);
 }
 
+/* Stage 3a, item 8 (pure part): the arrow heads for every page count, and the edge stop's fixed places (A5). */
+static void arrows(void)
+{
+  for (int nl = 0; nl <= 3; nl++)
+    for (int nr = 0; nr <= 3; nr++) {
+      int w0, w1, x0 = tb_pager_x(nl, nr, -nl, &w0), x1 = tb_pager_x(nl, nr, nr, &w1);
+      CHECK(tb_chev_left_x(nl, nr) == x0 - 14 && tb_chev_right_x(nl, nr) == x1 + w1 - 4 + 10);   /* +10 from a dot */
+      CHECK(tb_chev_left_x(nl, nr) + TB_CHEV_W < x0 && tb_chev_right_x(nl, nr) > x1 + w1);   /* clear of the marks */
+      CHECK(tb_chev_left_x(nl, nr) >= TB_CORE_X0 && tb_chev_right_x(nl, nr) + TB_CHEV_W <= TB_CORE_X1);
+    }
+  CHECK(tb_chev_left_x(2, 3) == 220 && tb_chev_right_x(2, 3) == 312);   /* the six-page strip: marks 234 .. 302 */
+  for (unsigned f = 0; f < 3; f++) CHECK(tb_frame_pager_y(f) - TB_CHEV_DY >= 12);   /* never into y 0..12 */
+  CHECK(TB_CHEV_W == 6 && TB_CHEV_H == 10 && TB_EDGE_ARROW_W == 16 && TB_EDGE_ARROW_H == 32 && TB_ICON48 == 48);
+  CHECK(TB_EDGE_ARROW_RX + TB_EDGE_ARROW_W == 520 && TB_EDGE_ARROW_LX == 20 && TB_EDGE_ARROW_Y + TB_EDGE_ARROW_H <= TB_GRID_Y_END);
+  CHECK(TB_EDGE_SUN_X + TB_ICON48 < TB_EDGE_LABEL_X && TB_EDGE_SUN_Y + TB_ICON48 <= TB_GRID_Y_END);
+  CHECK(tb_core_centre_x(288) == 126 && tb_core_centre_x(460) == 40);
+  CHECK(TB_EDGE_ICON_X + TB_ICON48 / 2 == 270 && TB_EDGE_OPEN_NAME_Y + TB_TEXT_H <= TB_GRID_Y_END);
+}
+
 int main(void)
 {
   grids();
@@ -215,6 +251,7 @@ int main(void)
   chips();
   pager();
   strip();
+  arrows();
   printf(fails ? "FAILED %d of %d checks\n" : "board_v2_layout_test: all %2$d checks passed\n", fails, checks);
   return fails != 0;
 }
