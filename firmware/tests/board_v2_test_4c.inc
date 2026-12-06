@@ -399,8 +399,9 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_default();
   }
 
-  /* C9.5 at module level: slots. A tile row in Upper; a block type only 4b draws is ignored and the lines keep the rows; a
-   * list slot is rebuilt on a data change. In 4c alone the slot blocks are not selectable: the click opens the app list. */
+  /* C9.5 at module level: slots. A tile row in Upper; a list slot is rebuilt on a data change. Stage 4 combined (board6):
+   * the slot tiles are stops, so the click selects the first one (in 4c alone it opened the app list), and a block type
+   * stage 4b draws (the weather) is drawn in its slot (C6.3; in 4c alone it was ignored). board_v2_test_4m.inc has the rest. */
   {
     c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0, 0x0c,
            slot2(TB_SLOT_UPPER, TB_SLOT_TILE_ROW, TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_FOCUS, TB_APP_NAVIGATE, 0, 0, 0, 0, 0, 0));
@@ -408,11 +409,11 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
           !find_text(view(), "Prepare slides for Monday's review"));
     c4_render(dir, "c4-slot-tiles-en");
     int sc = set_state_calls, oc = open_calls;
-    CHECK(!click() && set_state_calls == sc + 1 && open_calls == oc);   /* stock's app list */
-    vm_state(0); m8_hook_board_show(bv);
+    CHECK(click() && set_state_calls == sc && open_calls == oc && t->sel_level == TB_LV_GROUP && t->sel_group == 0);   /* board6 */
+    CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE);
     c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0, 0x0c,
            slot2(TB_SLOT_UPPER, TB_BLK_WEATHER, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
-    CHECK(label_at("14:30", 40, 100, TIO_LENS_MID) && label_at("Prepare slides for Monday's review", 60, 62, TIO_LENS_HIGH) && view()->n == 18);
+    CHECK(find_text(view(), "--") && !find_text(view(), "14:30") && !find_text(view(), "Prepare slides for Monday's review"));   /* board6 */
     c4_use(c4_m1, 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_TOP_LEFT, 0, 0x0c,
            slot2(TB_SLOT_SIDE, TB_BLK_TODO_LIST, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
     CHECK(find_text(view(), "To-do 1") && label_at("14:30", 40, 176, TIO_LENS_MID));
@@ -505,8 +506,8 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     for (int i = 0; i < 8 && t->probe; i++) { tick_ms += 250; run_timer(pr); }
     CHECK(!t->launch_ms && !t->probe && t->page == 0);
     tick_ms += 1000; run_timer(t->timer);
-    CHECK(!click() && set_state_calls == sc + 1 && open_calls == oc + 1);   /* the app list (4c alone: no selection) */
-    vm_state(0); m8_hook_board_show(bv);
+    CHECK(click() && set_state_calls == sc && open_calls == oc + 1 && t->sel_level == TB_LV_GROUP);   /* board6: a selection */
+    CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_PAGE);
     c4_default();
   }
 

@@ -345,6 +345,9 @@ void tb_pager_l2(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge);   
 void tb_list_page(TBTail *t,TBCur *c,const TBData *d,const TBCtx *x);         /* stage 4b (B7): the schedule list */
 int tb_event_pick(const TBData *d,int64_t now,bool *untitled);              /* stage 4b (B8): the next-event block's event */
 void tb_side_page(TBTail *t,TBCur *c,const TBPage *pg,const TBData *d,const TBCtx *x,bool update);
+/* Stage 4 combined (C6.2): the automatic Main's last stop in the status row, and the caret under a selected slot stop. */
+void tb_last_stop_status(TBCur *c,const TBCtx *x);
+void tb_sel_caret(TBCur *c,const TBBlock *b,const TBRect *r);
 /* tb_main.c */
 void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx *x);
 /* The two lines; returns their signature. *untitled (may be NULL) is set when the next event has no copied title (row B
@@ -368,6 +371,9 @@ enum { TB_MAIN_KEEP, TB_MAIN_REBUILD };
 unsigned tb_main_tick(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x,bool minute,bool new_day);
 unsigned tb_main_data(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x);
 bool tb_main_untitled(const uint8_t *strip,const TBData *d,const TBCtx *x);   /* stage 4c: the next event has no title */
+/* Stage 4 combined (C6.1, C6.2): the automatic Main's selection stops for the key code, grouped in the header's mode, with
+ * each stop's target; returns their number (0: the click goes to the second layer or the app list, B5 rules 2 and 3). */
+unsigned tb_main_stops(TBTail *t,const uint8_t *strip,const TBData *d,const TBCtx *x,TBGroups *g,uint8_t *target);
 /* Stage 4c (C4): the weather copy from the snapshot's word 4 and its generation, and the unit; pure over guest words (host-
  * tested). snap: the snapshot's words. */
 void board_read_weather(const uint32_t *snap,TBData *d);

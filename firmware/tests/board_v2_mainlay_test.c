@@ -614,7 +614,7 @@ static void fix_round(void)
   printf("fix round: corner faces, the date against the slots, %u layouts without an overlap\n", n);
 }
 
-/* ---- C9.14: the group table (tb_rect_groups) and tb_auto_stops in 4c alone ---- */
+/* ---- C9.14: the group table (tb_rect_groups) and tb_auto_stops (stage 4 combined: with stage 4b's tb_block_app) ---- */
 static void groups(const TBRect *r, unsigned n, unsigned mode, const char *want)
 {
   TBGroups g;
@@ -649,26 +649,37 @@ static void c914(void)
   CHECK(n == 5 && target[0] == TB_APP_TODO && rect_eq(r[0], 40, 62, 224, 142) && rect_eq(r[1], 276, 62, 106, 65) && rect_eq(r[4], 394, 139, 106, 65));
   groups(r, n, TB_SEL_COLUMN, "0|13|24"); groups(r, n, TB_SEL_ROW, "012|34"); groups(r, n, TB_SEL_ITEM, "0|1|2|3|4");
   /* Corner clock, a schedule list in the side column, two tiles side by side beside the clock. The schedule list is a stop
-   * only with stage 4b's tb_block_app, so here its rectangle is added by hand (C9.14: the table tests tb_rect_groups). */
+   * with stage 4b's tb_block_app (in 4c alone it was not, and its rectangle was added by hand): stop 0, then the tiles. */
   for (unsigned corner = 0; corner < 2; corner++) {
     rec_new(corner ? TB_POS_BOTTOM_LEFT : TB_POS_TOP_LEFT, TB_STYLE_PIXEL, TB_SIZE_L, 0, ITEMS_ALL, 0);
     rec_slot(0, TB_SLOT_SIDE, TB_BLK_SCHED_LIST, 0, 0, 0, 0);
     rec_slot(1, TB_SLOT_BESIDE, TB_SLOT_TILE_ROW, TB_APP_FOCUS, TB_APP_NAVIGATE, 0, 0);
     lay(0, 0, true, 100, &L);
     n = tb_auto_stops(rec, &L, r, target);
-    CHECK(n == 2 && L.slot[0].state == TB_SLOT_DRAWN && L.slot[1].state == TB_SLOT_DRAWN);   /* 4c alone: the list is no stop */
-    TBRect all[3] = {L.slot[0].r, r[0], r[1]};
+    CHECK(n == 3 && L.slot[0].state == TB_SLOT_DRAWN && L.slot[1].state == TB_SLOT_DRAWN && target[0] == TB_ACT_SCHEDULE &&
+          target[1] == TB_APP_FOCUS && target[2] == TB_APP_NAVIGATE && rect_eq(r[0], L.slot[0].r.x, L.slot[0].r.y, L.slot[0].r.w, L.slot[0].r.h));
+    TBRect all[3] = {r[0], r[1], r[2]};
     CHECK(all[1].y == (corner ? 62 : 138) && all[0].y == 62 && all[1].x == 40 && all[2].x == 40 + 106 + 12);
     groups(all, 3, TB_SEL_COLUMN, "1|2|0");
     groups(all, 3, TB_SEL_ROW, corner ? "120" : "0|12");
     groups(all, 3, TB_SEL_ITEM, corner ? "1|2|0" : "0|1|2");
   }
-  /* What is a stop in 4c alone: tiles, quick actions, the to-do list; not a clock, a schedule list or an empty tile. */
+  /* What is a stop with stage 4b merged (C6 (a)): tiles, quick actions, the to-do list, and 4b's schedule list, top to-do and
+   * next event; not a clock, a date, a battery, a weather or a count block, nor an empty tile. */
   rec_new(TB_POS_TOP, TB_STYLE_PIXEL, TB_SIZE_S, 0, ITEMS_ALL, 0);
   rec_slot(0, TB_SLOT_LEFT_HALF, TB_BLK_CLOCK, 0, 0, 0, 0);
   rec_slot(1, TB_SLOT_RIGHT_HALF, TB_BLK_SCHED_LIST, 0, 0, 0, 0);
   lay(0, 0, true, 100, &L);
-  CHECK(tb_auto_stops(rec, &L, r, target) == 0);
+  CHECK(tb_auto_stops(rec, &L, r, target) == 1 && target[0] == TB_ACT_SCHEDULE);
+  static const uint8_t kinds[] = {TB_BLK_DATE, TB_BLK_BATTERY, TB_BLK_EVENT, TB_BLK_TODO1, TB_BLK_WEATHER, TB_BLK_COUNT};
+  static const uint8_t want[] = {TB_APP_NONE, TB_APP_NONE, TB_ACT_SCHEDULE, TB_APP_TODO, TB_APP_NONE, TB_APP_NONE};
+  for (unsigned k = 0; k < sizeof kinds; k++) {
+    rec_new(TB_POS_TOP, TB_STYLE_PIXEL, TB_SIZE_S, 0, ITEMS_ALL, 0);
+    rec_slot(0, TB_SLOT_LEFT_HALF, kinds[k], 0, 0, 0, 0);
+    lay(0, 0, true, 100, &L);
+    unsigned m = tb_auto_stops(rec, &L, r, target);
+    CHECK(L.slot[0].state == TB_SLOT_DRAWN && m == (want[k] != TB_APP_NONE) && (!m || target[0] == want[k]));   /* C6.3: drawn */
+  }
   printf("C9.14: groups\n");
 }
 

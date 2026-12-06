@@ -118,7 +118,7 @@ typedef struct Obj {
   void *on_delete_user;
 } Obj;
 typedef struct { void *user; unsigned code, key; } FakeEvent;
-static Obj pool[40000];   /* stage 2: rebuilds per selection step (the model never reuses a deleted object) */
+static Obj pool[80000];   /* stage 2: rebuilds per selection step (the model never reuses a deleted object); board6: 4b and 4c together need more */
 static int npool, deletes;
 static void obj_sync(Obj *o) {
   void *sp = o->spec, *k = o->kids;
@@ -2011,6 +2011,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
 
 #include "board_v2_test_4b.inc"   /* stage 4b (BUILD-STAGE4.md B11) */
 #include "board_v2_test_4c.inc"   /* stage 4c (BUILD-STAGE4.md C9) */
+#include "board_v2_test_4m.inc"   /* stage 4 combined (board6, C6) */
 
 /* ---- stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9 at module level), in the TB_TEST_CLOCKS builds ---- */
 /* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
@@ -2756,6 +2757,7 @@ int main(int argc, char **argv) {
   stage4a(bv, vm, dir);
   stage4b(bv, vm, dir);
   stage4c(bv, vm, dir);
+  stage4m(bv, vm, dir);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its

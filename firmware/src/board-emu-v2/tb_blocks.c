@@ -11,6 +11,7 @@
  * event, top to-do, weather and notification count blocks, and the schedule's own list. */
 #include "board.h"
 #include "tb_icons.h"
+#include "tb_live.h"                         /* board6: the weather block's icon, Fahrenheit and value text (stage 4c's) */
 #include "../common-v1/tio_ui.h"
 #include "../common-v1/tio_text.h"
 #include "../global-remote-v1/lang_flag.h"   /* stage 4b: TLG_ZH (the date block's short form) */
@@ -117,6 +118,9 @@ static void last_stop(TBCur *c,int ix,int y,int name_w,const TBCtx *x,bool caret
   (void)tb_text_fit(c,nx,y,name_w,sel?level_color(tb_name_level(TB_ST_ITEM,name)):TIO_LENS_MID,name);
   if(sel&&caret)(void)tb_box(c,nx,y+TB_CARET_UNDER,TB_CARET_W,TB_CARET_H,TIO_LENS_FULL,true);
 }
+/* Stage 4 combined (C6.2, B5's first row): the automatic Main's last stop in its status row, at x 40, while Main is in
+ * selection (the date and the left chips are hidden then, C3). */
+void tb_last_stop_status(TBCur *c,const TBCtx *x){last_stop(c,TB_LAST_ICON_X,TB_STATUS_Y,TB_LAST_NAME_W,x,true);}
 void tb_status_side(TBTail *t,TBCur *c,const TBPage *pg,const TBCtx *x){
   char hhmm[6];
   int y=tb_frame_label_y(tb_page_frame(pg)),item=sel_block(x);
@@ -311,6 +315,22 @@ static void battery_block(TBCur *c,const TBRect *r,const TBCtx *x,unsigned st){
   tb_batt_text(v,x->level);
   icon_value(c,r,batt_icon_of(tb_batt_icon(x->level,x->charging)),TIO_LENS_MID,v,st==TB_ST_DIM?TIO_LENS_MID:TIO_LENS_HIGH);
 }
+/* Weather (B8 with C6 (c), stage 4 combined): the icon of the copy's code and the temperature in the copy's unit ("18°",
+ * "64°"; three columns at most, as Main's chip: tb_wx_text), centred together, the icon mid, the value high (mid while dim).
+ * No weather (wx_have 0): "--" centred, and the icon label empty. Always two labels, so a data walk never depends on the
+ * weather. */
+static void weather_block(TBCur *c,const TBRect *r,const TBData *d,unsigned st){
+  char v[24],fit[24];
+  uint32_t vcolor=st==TB_ST_DIM?TIO_LENS_MID:TIO_LENS_HIGH;
+  if(!d->wx_have){
+    int w=tb_fit("--",r->w,fit,sizeof fit);
+    (void)tb_label(c,r->x+(r->w-w)/2,mid_y(r)+TB_CHIP_ICON_DY,TB_ICON_PX,TIO_LENS_MID,"");
+    (void)tb_label(c,r->x+(r->w-w)/2,mid_y(r),w,TIO_LENS_MID,fit);
+    return;
+  }
+  tb_wx_text(v,sizeof v,tb_wx_temp(d->wx_temp,d->wx_unit));
+  icon_value(c,r,tb_wx_icon(d->wx_icon),TIO_LENS_MID,v,vcolor);
+}
 void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st){
   switch(b->type){
     case TB_BLK_SHORTCUT: case TB_BLK_ACTION: tile(c,b,r,x,st,false); break;
@@ -322,8 +342,8 @@ void tb_block_draw(TBCur *c,const TBBlock *b,const TBRect *r,const TBData *d,con
     case TB_BLK_TODO1: todo1_block(c,r,d,x,st); break;
     case TB_BLK_DATE: date_block(c,r,x,st); break;
     case TB_BLK_BATTERY: battery_block(c,r,x,st); break;
-    /* Weather: 4c reads it (C4); in 4b "--". The count has no source: the bell and "--". */
-    case TB_BLK_WEATHER: centred_in(c,r,TIO_LENS_MID,"--"); break;
+    /* Weather (C6.4, merged): stage 4c's weather copy; "--" with no weather. The count has no source: the bell and "--". */
+    case TB_BLK_WEATHER: weather_block(c,r,d,st); break;
     case TB_BLK_COUNT: icon_value(c,r,TB_ICON_BELL_U8,TIO_LENS_MID,"--",TIO_LENS_MID); break;
     default: break;
   }
@@ -340,6 +360,13 @@ static TBRect data_caret(const TBBlock *b,const TBRect *r){
   if(y+TB_CARET_H>r->y+r->h)y=r->y+r->h-TB_CARET_H;
   TBRect k={r->x,(int16_t)y,TB_CARET_W,TB_CARET_H};
   return k;
+}
+/* Stage 4 combined (C6.2): the caret under a selected stop of the automatic Main, drawn in its slot rectangle as on a side
+ * page: under a tile's name (or icon), or under a data block's label or line. */
+void tb_sel_caret(TBCur *c,const TBBlock *b,const TBRect *r){
+  if(!tb_is_tile(b->type)&&!data_selectable(b->type))return;
+  TBRect k=tb_is_tile(b->type)?tb_tile_shape(*r).caret:data_caret(b,r);
+  (void)tb_box(c,k.x,k.y,k.w,k.h,TIO_LENS_FULL,true);
 }
 /* The selection marks, drawn after every block (so a data update's walk over the blocks never reaches them): the caret
  * (24 x 3, full) under the selected tile or data block (stage 4b), or the group's bar (full) while a group of two or more is

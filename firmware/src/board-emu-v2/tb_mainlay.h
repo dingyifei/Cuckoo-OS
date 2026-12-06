@@ -103,7 +103,8 @@ enum { TB_SLOT_EMPTY,      /* slot byte 0 */
        TB_SLOT_NO_ID,      /* an id the clock position does not have */
        TB_SLOT_ROW_GONE,   /* the centre's top or bottom row, removed by the clock's box (C5: as an id the position lacks) */
        TB_SLOT_NO_FIT,     /* the block does not fit its region */
-       TB_SLOT_LATER };    /* a block type that only stage 4b draws (C6.3: date, battery, next event, top to-do, weather, count) */
+       TB_SLOT_LATER };    /* stage 4c alone: a block type that only stage 4b draws (C6.3); with 4b merged, only a kind the board
+                              does not know (never in a checked record) */
 /* What fell back (C3: each is traced). */
 enum { TB_MLT_TOP_S = 1u << 0,        /* a top-band clock asked for another style or size: pixel S */
        TB_MLT_S_TO_M = 1u << 1,       /* S asked for outside the top band: M */
@@ -298,12 +299,12 @@ static inline int tb_ml_chip_ext(int x, int w, int ext)
 }
 
 /* ---- slots ---- */
-/* Slot types the board draws in a slot in this build: a clock, the two lists, a shortcut or quick-action tile (stage 3), and a
- * row of tiles. The others (date, battery, next event, top to-do, weather, count) are stage 4b's (C6.3). */
+/* Slot types the board draws in a slot in this build: a clock, the two lists, a shortcut or quick-action tile (stage 3), a
+ * row of tiles, and (stage 4 combined, C6.3: stage 4b is merged) stage 4b's date, battery, next event, top to-do, weather
+ * and count. In stage 4c alone the last six were ignored as TB_SLOT_LATER; with 4b merged no known kind is. */
 static inline bool tb_ml_slot_type_drawn(unsigned kind)
 {
-  return kind == TB_SLOT_TILE_ROW || kind == TB_BLK_CLOCK || kind == TB_BLK_TODO_LIST || kind == TB_BLK_SCHED_LIST ||
-         kind == TB_BLK_SHORTCUT || kind == TB_BLK_ACTION;
+  return kind == TB_SLOT_TILE_ROW || kind < TB_BLK_KINDS;
 }
 typedef struct {
   uint8_t id, kind, state, n;        /* the record's id and kind, TB_SLOT_* state, tiles in a tile row (else 1) */

@@ -45,7 +45,12 @@
  * tb_live.h). Here: the weather copy and the unit with every data copy (load_into), the tick's Main work (tb_main_tick:
  * the live status, the recorder, the layout, the walk, the timer), the data update on Main (tb_main_data), and the 8 tail
  * bytes (board.h). A click on Main while a launch is watched is consumed (4a, kept for the automatic Main with slot
- * blocks); in 4c alone Main's slot blocks cannot be selected and the click opens the app list (C6).
+ * blocks).
+ *
+ * Stage 4 combined (board6: 4b with 4c replayed on it, C6): the automatic Main's drawn slot blocks are stage 4b's stops
+ * (tb_main_stops: tb_auto_stops grouped by tb_rect_groups in the header's mode), so B5's click rule 1 holds for it (in 4c
+ * alone the click opened the app list), with the last stop in its status row (tb_main.c); 4b's slot block kinds draw in
+ * Main's slots and 4b's weather block reads 4c's weather copy (tb_blocks.c).
  *
  * Module files: this one (hooks, tail, tick, keys, page build and teardown, stock data, opening), tb_blocks.c (the pager, a
  * side page's status row, blocks and selection marks), tb_main.c (the automatic Main), tb_clock.c (the clocks),
@@ -876,7 +881,6 @@ static void tick(void *timer){
   }
   if(side_tick(bv,t,tstrip,new_minute,day))return;   /* stage 4b (B8) */
   if(new_minute){
-    bool new_day=day;
     if(main_auto(t,tstrip)&&!t->edge&&!t->list){   /* stage 4b: the automatic Main only (B5) */
       const uint8_t *strip=tstrip;
       TBCtx x;
@@ -1244,7 +1248,8 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
   TBPage pg;
   TBGroups g;
   unsigned mode;
-  bool rec=side_groups(t,strip,&pg,&g,&mode),redraw=t->msg_ms!=0,main=on_main(t);
+  bool rec=side_groups(t,strip,&pg,&g,&mode),redraw=t->msg_ms!=0,main=on_main(t),autom=main_auto(t,strip);
+  uint8_t target[TB_ML_STOPS_MAX];
   *open=TB_APP_NONE;
   TBSel s=tail_sel(t);
   uint8_t stop=t->stop;
@@ -1280,6 +1285,14 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
     if(redraw)rebuild_kept(bv,t);
     TLOG("[TurboBoard] launch busy app=main ms=%u",(unsigned)(now-t->launch_ms));
     return true;
+  }
+  /* Stage 4 combined (C6.1, C6.2): the automatic Main's stops are its drawn slot blocks (tb_auto_stops), grouped from their
+   * rectangles (tb_rect_groups) in the header's mode; B5's click rule 1 asks whether there is one (in stage 4c alone the
+   * click always opened the app list). Asked here only for a key that is not consumed above (the watched launch's click). */
+  if(autom&&!t->edge&&!t->list){
+    TBCtx x;
+    context(t,&x);
+    (void)tb_main_stops(t,strip,data_or_empty(t->data),&x,&g,target);
   }
   TBDo d=main?tb_main_key(&s,&stop,&g,key):tb_sel_key(&s,&g,!rec,key);
   if(d.act==TB_DO_PAGE){
@@ -1329,6 +1342,14 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
     return true;
   }
   if(redraw)rebuild_kept(bv,t);
+  if(d.act==TB_DO_OPEN&&autom){
+    /* Stage 4 combined: an automatic Main's stop opens its target, with the side page's watched-launch rule. */
+    unsigned app=d.block<g.total?target[d.block]:TB_APP_NONE,kind=tb_open_kind(app);
+    if(app==TB_APP_NONE)return true;
+    if(t->launch_ms&&kind!=TB_OPEN_ACTION&&kind!=TB_OPEN_SCHEDULE){TLOG("[TurboBoard] launch busy app=%u ms=%u",app,(unsigned)(now-t->launch_ms));return true;}
+    *open=app;
+    return true;
+  }
   if(d.act==TB_DO_OPEN&&d.block<pg.n){
     TBBlock b=tb_block(&pg,d.block);
     /* Review fix 4: while a stock launch is watched, a click on a tile is consumed and opens nothing (Recorder and Captions
