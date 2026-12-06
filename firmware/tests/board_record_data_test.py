@@ -245,6 +245,38 @@ def test_batches_and_options(tmp):
         check(r.returncode != 0 and what in r.stderr, 'refused: %s (%r)' % (what, r.stderr.strip()))
 
 
+def dashboard_obj(tmp, name, frame):
+    d = Path(tmp) / name; d.mkdir()
+    run_tool({'frames': [frame]}, d)
+    got = verify_dir(d)
+    return got[0] if got else None
+
+
+def test_dashboard(tmp):
+    print('$ dashboard: dashboard_update with a widget list (biz 15, type 18), its stock checks and refusals')
+    g = dashboard_obj(tmp, 'dash-default', {'kind': 'dashboard'})
+    if g:
+        _, biz, t, obj = g
+        check((biz, t) == (15, 18), 'dashboard frame is biz 15 type 18: %r' % ((biz, t),))
+        check(list(obj) == ['cmd', 'payload'] and obj['cmd'] == 'dashboard_update', 'dashboard cmd %r' % obj)
+        pl = obj['payload']
+        check(list(pl) == ['value', 'mode', 'data', 'ts'] and pl['value'] == 0 and pl['mode'] == 0 and pl['ts'] == '0',
+              'dashboard payload keys and fixed values (the logged dashboard command\'s): %r' % pl)
+        check(isinstance(pl['data'], str) and json.loads(pl['data']) == {'widgets': [2, 3]} and pl['data'] == '{"widgets":[2,3]}',
+              'dashboard data is the compact JSON string {"widgets":[2,3]}: %r' % pl['data'])
+    g = dashboard_obj(tmp, 'dash-simple', {'kind': 'dashboard', 'widgets': [3, 2, 1], 'simple_mode': 1})
+    if g:
+        check(json.loads(g[3]['payload']['data']) == {'simple_mode': 1, 'widgets': [3, 2, 1]}, 'dashboard simple_mode and order kept')
+    for i, (bad, what) in enumerate((([2, 2], 'widgets'), ([0], 'widgets'), ([7], 'widgets'), ([], 'widgets'),
+                                     ([1, 2, 3, 4, 5, 6, 1], 'widgets'), ([2.0], 'widgets'), (['2'], 'widgets'))):
+        p = Path(tmp) / ('dbad%d.json' % i); p.write_text(json.dumps({'frames': [{'kind': 'dashboard', 'widgets': bad}]}))
+        r = subprocess.run([sys.executable, '-I', str(TOOL), 'data', str(p), '-o', str(Path(tmp) / ('dbad%d' % i))], capture_output=True, text=True)
+        check(r.returncode != 0 and what in r.stderr, 'dashboard refuses widgets %r (%r)' % (bad, r.stderr.strip()))
+    p = Path(tmp) / 'dbadsm.json'; p.write_text(json.dumps({'frames': [{'kind': 'dashboard', 'simple_mode': 3}]}))
+    r = subprocess.run([sys.executable, '-I', str(TOOL), 'data', str(p), '-o', str(Path(tmp) / 'dbadsm')], capture_output=True, text=True)
+    check(r.returncode != 0 and 'simple_mode' in r.stderr, 'dashboard refuses simple_mode 3')
+
+
 def test_mutation(tmp):
     print('$ mutation: the decoder catches a flipped byte in frames.bin, payloads.bin and pieces.bin')
     d = Path(tmp) / 'main'
@@ -273,7 +305,8 @@ def test_replay(tmp, rd):
     for r in rows[1:]:
         biz, t, label = int(r[col['biz']]), r[col['pb_type']], r[col['cmd_action']]
         k = ('clock' if (biz, t, label) == (15, '5', 'cmd=sync_time') else 'schedule' if (biz, t) == (22, '5')
-             else 'todo' if (biz, t) == (22, '6') else None)
+             else 'todo' if (biz, t) == (22, '6') else 'dashboard' if (biz, t, label) == (15, '18', 'cmd=dashboard_config')
+             else None)
         if k:
             picked.setdefault(k, []).append(r)
     n = 0
@@ -283,6 +316,19 @@ def test_replay(tmp, rd):
             want = blob[fo:fo + fl]
             (s, b, pl, raw), = decode_frames(want)
             _, obj = message(pl)
+            if kind == 'dashboard':
+                # The logged dashboard command is a dashboard_config query (data ""); the tool's dashboard_update must have
+                # the same frame shape, key order and fixed values, with only cmd and data different.
+                d = Path(tmp) / ('replay-dashboard-%d' % seq); d.mkdir()
+                run_tool({'frames': [{'kind': 'dashboard'}]}, d, '--frame-seq', str(seq))
+                (ms, mb, mpl, _), = decode_frames((d / 'frames.bin').read_bytes())
+                mt, mobj = message(mpl)
+                lt = int(r[col['pb_type']])
+                same = dict(mobj, cmd=obj['cmd'], payload=dict(mobj['payload'], data=obj['payload']['data']))
+                check((ms, mb, mt) == (s, b, lt) and same == obj and list(same['payload']) == list(obj['payload']),
+                      'replay dashboard seq %d: shape differs from the logged command (%r vs %r)' % (seq, mobj, obj))
+                n += 1
+                continue
             if kind == 'clock':
                 inner = json.loads(obj['payload']['data'])
                 spec = {'frames': [{'kind': 'clock', 'utc': int(inner['utc']), 'offset': inner['offset'], 'timezone': inner['timezone']}]}
@@ -297,7 +343,7 @@ def test_replay(tmp, rd):
             mine = (d / 'frames.bin').read_bytes()
             check(mine == want, 'replay %s seq %d: rebuilt frame differs (%d vs %d bytes)' % (kind, seq, len(mine), len(want)))
             n += 1
-    for k in ('clock', 'schedule', 'todo'):
+    for k in ('clock', 'schedule', 'todo', 'dashboard'):
         check(k in picked, 'replay folder has a %s frame' % k)
     print('  %d logged frames rebuilt (%s)' % (n, ', '.join('%s %d' % (k, len(v)) for k, v in sorted(picked.items()))))
 
@@ -309,6 +355,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='board-record-data-') as tmp:
         test_main_set(tmp)
         test_batches_and_options(tmp)
+        test_dashboard(tmp)
         test_mutation(tmp)
         if a.replay:
             test_replay(tmp, a.replay)

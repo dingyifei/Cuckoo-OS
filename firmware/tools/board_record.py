@@ -67,6 +67,11 @@ DATA (the data command's file):
   {"kind": "clock"[, "local": "YYYY-MM-DD HH:MM[:SS]" | "utc": N][, "offset": N][, "timezone": S]}
   {"kind": "schedule", "events": [EVENT, ...][, "batch": N][, "total": N]}
   {"kind": "todo", "items": [ITEM, ...][, "batch": N][, "total": N]}
+  {"kind": "dashboard"[, "widgets": [2, 3]][, "simple_mode": 0..2]}
+      the phone's dashboard_update (biz 15, PbMsg type 18) that sets the stock dashboard's active widget list (default
+      [2, 3]: to-do and schedule). Stock copies schedule events into the snapshot the board reads only while kind 3 is in
+      that list, and its default list is [2] (SCHEDULE-TRACE.md in the run folder). Stock's checks are mirrored: 1 to 6
+      kinds, each an integer 1..6, no repeats; simple_mode 0..2.
   {"kind": "raw", "biz": N, "type": N, "json": {...}}         (any other PbMsg frame of the same shape)
   and any frame may carry "t": seconds (its time in frames.tsv; default the previous frame's + --gap-ms).
   EVENT: {"title": S, "start": T, "end": T | "minutes": N (default 60), "all_day": bool, "tomorrow": bool, "location": S}
@@ -326,6 +331,7 @@ def cmd_frames(args, rec):
 # Key orders and field values are the logged ones (dirty/emu/replay out/ascii: frames 15, 19 and 32 of the wire log).
 BIZ_LAUNCHER, BIZ_TODO = 15, 22
 PB_LAUNCHER_CMD, PB_SCHEDULE, PB_TODO = 5, 5, 6
+PB_DASHBOARD = 18                          # biz 15 type 18: the dashboard commands (logged frame 7: cmd=dashboard_config)
 SCHED_KEYS = ('eventType', 'eventID', 'createTime', 'title', 'startTime', 'endTime', 'location', 'isTomorrowSchedule', 'status',
               'localTimeOffset', 'lastModifiedTime', 'eventSource')
 TODO_KEYS = ('eventType', 'eventID', 'createTime', 'title', 'isImportant', 'status', 'lastModifiedTime', 'eventSource')
@@ -460,11 +466,30 @@ def kind_clock(ctx, fr):
              'clock utc=%d local=%s offset=%d' % (utc, time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(utc + offset)), offset))]
 
 
+def kind_dashboard(ctx, fr):
+    """dashboard_update with value 0 and a widget list, in the logged dashboard command's shape (frame 7 of the wire log:
+    {"cmd": .., "payload": {"value": 0, "mode": 0, "data": "..", "ts": "0"}}). Stock 1.0.6.11: the command table at
+    0x18216e74 maps "dashboard_update" to 2; processDashboardUpdate (0x105aee0c) needs value 0 (1..3 change nothing, more is
+    refused); the data parser (0x1072e400) needs version 1, a JSON object with "widgets" an array of at most 6 integers
+    1..6 without repeats, no "widgets_v2", and an optional integer "simple_mode" 0..2."""
+    widgets = fr.get('widgets', [2, 3])
+    if (not isinstance(widgets, list) or not 1 <= len(widgets) <= 6 or len(set(widgets)) != len(widgets) or
+            not all(type(w) is int and 1 <= w <= 6 for w in widgets)):
+        sys.exit('dashboard: widgets must be 1 to 6 different integers 1..6 (stock refuses anything else): %r' % (widgets,))
+    data = {'widgets': widgets}
+    if 'simple_mode' in fr:
+        if type(fr['simple_mode']) is not int or not 0 <= fr['simple_mode'] <= 2:
+            sys.exit('dashboard: simple_mode must be 0, 1 or 2: %r' % (fr['simple_mode'],))
+        data = {'simple_mode': fr['simple_mode'], 'widgets': widgets}
+    obj = {'cmd': 'dashboard_update', 'payload': {'value': 0, 'mode': 0, 'data': jdump(data), 'ts': '0'}}
+    return [(BIZ_LAUNCHER, PB_DASHBOARD, obj, 'dashboard_update widgets=%s' % ','.join(str(w) for w in widgets))]
+
+
 def kind_raw(ctx, fr):
     return [(int(fr['biz']), int(fr['type']), fr['json'], 'raw biz=%d type=%d' % (int(fr['biz']), int(fr['type'])))]
 
 
-DATA_KINDS = {'clock': kind_clock, 'schedule': kind_schedule, 'todo': kind_todo, 'raw': kind_raw}
+DATA_KINDS = {'clock': kind_clock, 'schedule': kind_schedule, 'todo': kind_todo, 'dashboard': kind_dashboard, 'raw': kind_raw}
 
 
 def ble_pieces(fr, write_len):             # dirty/emu/replay/mkreplay.py pieces()
