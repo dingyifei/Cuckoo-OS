@@ -72,4 +72,23 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
   CHECK(ev_lines(161, 1) == e + 1);
   ctor_bytes = TB_STOCK_BOARD_BYTES;
   host_logged = 0;
+  /* 3. The guard's place in the constructor: asked only for an intact fill (a damaged fill never asks it), and a refusal
+   * leaves the tail unarmed with no line logged; the stock hooks then pass through. */
+  {
+    int g0 = host_guard_calls;
+    ctor_bytes = TB_STOCK_BOARD_BYTES + 4;
+    uint8_t *bad = port_allocate_board(); (void)m8_hook_board_ctor(bad, 1, 2, 3, 4); free(bad);
+    ctor_bytes = TB_STOCK_BOARD_BYTES;
+    CHECK(host_guard_calls == g0);
+    host_guard_allow = false;
+    int l1 = logs, timers1 = live_timers, blocks1 = heap_blocks;
+    uint8_t *off = port_allocate_board();
+    CHECK(m8_hook_board_ctor(off, 1, 2, 3, 4) == off && !tb_tail(off) && host_guard_calls == g0 + 1 && logs == l1);
+    Obj *off_root = new_obj(NULL, K_BOX); set_root(off, off_root); set_board_byte(off, TB_STOCK_BOARD_DEAD, 0);
+    int objs = npool, shows = show_calls;
+    m8_hook_board_show(off);
+    CHECK(show_calls == shows + 1 && npool == objs && live_timers == timers1 && heap_blocks == blocks1 && logs == l1);
+    free(off);
+    host_guard_allow = true;
+  }
 }

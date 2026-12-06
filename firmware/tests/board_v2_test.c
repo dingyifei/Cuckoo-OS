@@ -89,6 +89,11 @@ unsigned tio_board_last_app(void) { return host_block ? host_last_app : 0u; }
 void tio_board_last_app_set(unsigned app) { host_last_sets++; if (host_block && tb_app_rememberable(app)) host_last_app = app; }
 /* TMG23: the failure events' per-boot latch (remote_native.c tio_board_log_first): a mask, reset by the tests that count
  * a failure event more than once; host_log_controller false stands for "no controller yet" (every line logged). */
+/* TMG23: the boot guard (tb_guard.c), stubbed: its own tests are board_guard_test.c. host_guard_allow false is a tripped
+ * boot: the constructor leaves the tail unarmed. */
+static bool host_guard_allow = true;
+static int host_guard_calls;
+bool tb_guard_allow(void) { host_guard_calls++; return host_guard_allow; }
 static uint16_t host_logged;
 static bool host_log_controller = true;
 bool tio_board_log_first(unsigned bit) {
