@@ -77,6 +77,13 @@ DATA (the data command's file):
       that list, and its default list is [2] (SCHEDULE-TRACE.md in the run folder). Stock's checks are mirrored: 1 to 6
       kinds, each an integer 1..6, no repeats; simple_mode 0..2.
   {"kind": "raw", "biz": N, "type": N, "json": {...}}         (any other PbMsg frame of the same shape)
+  {"kind": "music", "op": "open"|"clock"|"close"|"query"[, "playing": bool][, "title": S][, "artist": S][, "mode": 0..2]
+      [, "position_ms": N][, "duration_ms": N][, "sid": N][, "gen": N][, "seq": N]}
+  {"kind": "route", "op": "start"|"update"|"heartbeat"|"stop"|"mode"|"query"[, "icon": NAME|N][, "distance_m": N]
+      [, "road": S][, "turn": S][, "remaining_m": N][, "remaining_s": N][, "sid": N][, "seq": N] ...}
+      (stage 4c, C10.12) TurboIO's music (TMU1) and navigation (TNV1) packets as the files turbo-music.tmu and
+      turbo-navigation.tnv on stock's file share: two business 0x11 frames each (a TransferMessage FileInfoSync, then one
+      FileChunk), no PbMsg; pb_type is "-" in frames.tsv. See kind_music, kind_route and the notes above them.
   and any frame may carry "t": seconds (its time in frames.tsv; default the previous frame's + --gap-ms).
   EVENT: {"title": S, "start": T, "end": T | "minutes": N (default 60), "all_day": bool, "tomorrow": bool, "location": S}
     T: "YYYY-MM-DD HH:MM[:SS]", "HH:MM" (on now's day, or the next day with "tomorrow"), or "+12m" / "-1h" / "+90s"
@@ -508,8 +515,201 @@ def kind_units(ctx, fr):
     return [(BIZ_LAUNCHER, PB_LAUNCHER_CMD, launcher_cmd('system_unints_config', data), 'units temp_unit=%d' % data['temp_unit'])]
 
 
+# --- route and music (stage 4c, C10.12): TurboIO's own packets as files on stock's file share (business 0x11) ---------------
+# The board's turn and now-playing lines read TSLive (focus_menu_native.c tile_live): the navigation slot's route session
+# (nav_service.c, nav_runtime.c) and the music slot's state (music_service.c, music.c). The phone sends both as files through
+# stock's file share (ios-addon TNVTransport.m: rayneonet_sendFile of "turbo-navigation.tnv"; MusicBridge.m: "turbo-music.tmu").
+# Stock 1.0.6.11 receives business 0x11 in ft_on_file_transfer_recv 0x105136d8: the payload is a protobuf-c
+# filetransfer.TransferMessage (descriptor 0x181e6ea8; no PbMsg, no cmd string), oneof 1 file_info_sync {1 uuid, 2 file_name,
+# 3 file_size (uint64), 4 md5, 5 bus_id}, 4 file_chunk {1 uuid, 2 chunk_id, 3 chunk_start (uint64), 4 chunk_size, 5 chunk_data}.
+# The receiver 0x10513370: a sync while a file is being received is refused ("file is recving, reject"); uuid, name and md5
+# are copied with snprintf into 64, 256 and 64 bytes; a size of 0x1400001 or more is refused ("file too large"); the buffer is
+# malloc(size). A chunk whose uuid differs (strcmp) resets the receiver ("uuid error"); chunk_data is copied to buffer +
+# chunk_start before any bound check (so the tool refuses a chunk past the size); chunk_size must equal the data's length
+# ("size mismatch" resets); received = max(received, start + size); at received >= size the MD5 of the buffer, upper-case hex,
+# is compared with md5 by strcasecmp ("md5 check fail" resets); on a match the callbacks (0x10512fc4 -> 0x10523ec0, slot +0x18)
+# get {data, declared = size, file_name, uuid, route = bus_id, complete = 1, received}. TurboIO's hook (menu10.c tio_hook_file)
+# passes a file named exactly "turbo-music.tmu" to tm_file_receive and "turbo-navigation.tnv" to tn_file_receive, which need
+# complete 1, received == declared and a valid packet, then queue it to the launcher (tm_/tn_message_dispatch). Each packet is
+# two frames here: the sync and one chunk (the receiver's first request is start 0, at most 0x5000 bytes: a packet is at most
+# 4,096). Zero fields are left out, as the phone's SwiftProtobuf does (ios-file-share-and-protobuf.md C11). The tool cannot
+# model time: a route that went silent (60 s without an update, 30 s without a packet) or a music session the view closed ends
+# in the firmware, and a later packet of it is answered NO_SESSION there although the tool wrote it.
+BIZ_FILE = 0x11
+FILE_BUS_ID = 17                           # the phone's metadata bus_id (ios-file-share-and-protobuf.md C14)
+FILE_SIZE_MAX = 0x1400000                  # stock refuses 0x1400001 and more
+FILE_CHUNK_MAX = 0x5000                    # stock's first chunk request
+UUID_MAX, NAME_MAX = 63, 255               # stock's snprintf buffers less the NUL
+MUSIC_FILE, ROUTE_FILE = 'turbo-music.tmu', 'turbo-navigation.tnv'
+TM_OPS = {'open': 1, 'clock': 2, 'cover': 3, 'lyrics': 4, 'close': 5, 'query': 6}
+TN_OPS = {'start': 1, 'update': 2, 'heartbeat': 3, 'stop': 4, 'mode': 5, 'query': 6}
+TN_ICONS = {'unknown': 0, 'straight': 1, 'left': 2, 'right': 3, 'slight_left': 4, 'slight_right': 5, 'sharp_left': 6,
+            'sharp_right': 7, 'uturn': 8, 'roundabout': 9, 'arrive': 10}
+PACKET_MAX = 4096                          # TM_PACKET_MAX, TN_PACKET_MAX
+
+
+def pb_key(field, wire):
+    return varint(field << 3 | wire)
+
+
+def pb_bytes(field, b):
+    return pb_key(field, 2) + varint(len(b)) + b
+
+
+def pb_uint(field, n):                     # proto3: a zero value is left out
+    return pb_key(field, 0) + varint(n) if n else b''
+
+
+def file_frames(name, data, uuid, what):
+    """The two TransferMessage payloads of one file: FileInfoSync and one FileChunk with the whole file."""
+    u = str(uuid).encode()
+    if not 1 <= len(u) <= UUID_MAX:
+        sys.exit('%s: uuid must be 1 to %d bytes (stock keeps %d and compares the chunk\'s with strcmp): %r' % (what, UUID_MAX, UUID_MAX, uuid))
+    n = name.encode()
+    if not 1 <= len(n) <= NAME_MAX:
+        sys.exit('%s: file name must be 1 to %d bytes' % (what, NAME_MAX))
+    if not 0 < len(data) <= min(FILE_CHUNK_MAX, FILE_SIZE_MAX):
+        sys.exit('%s: a file of %d bytes does not fit one chunk (1 to %d)' % (what, len(data), FILE_CHUNK_MAX))
+    md5 = hashlib.md5(data).hexdigest().encode()
+    sync = pb_bytes(1, pb_bytes(1, u) + pb_bytes(2, n) + pb_uint(3, len(data)) + pb_bytes(4, md5) + pb_uint(5, FILE_BUS_ID))
+    chunk = pb_bytes(4, pb_bytes(1, u) + pb_uint(2, 0) + pb_uint(3, 0) + pb_uint(4, len(data)) + pb_bytes(5, data))
+    return [(BIZ_FILE, None, sync, '%s: FileInfoSync %s %d B md5 %s' % (what, name, len(data), md5.decode())),
+            (BIZ_FILE, None, chunk, '%s: FileChunk 0+%d' % (what, len(data)))]
+
+
+def u32le(v):
+    return struct.pack('<I', v & 0xffffffff)
+
+
+def int_in(fr, key, lo, hi, default, what):
+    v = fr.get(key, default)
+    if type(v) is bool or not isinstance(v, int) or not lo <= v <= hi:
+        sys.exit('%s: %s must be an integer %d..%d (the firmware refuses anything else): %r' % (what, key, lo, hi, v))
+    return v
+
+
+def text_field(s, cap, what, key):
+    """A UTF-8 text the firmware accepts (music.c utf8, nav_runtime.c text_ok: valid UTF-8, no control characters)."""
+    b = str(s).encode('utf-8')
+    if len(b) > cap:
+        sys.exit('%s: %s is %d bytes, at most %d' % (what, key, len(b), cap))
+    if any(c < 32 or c == 127 for c in b):
+        sys.exit('%s: %s has a control character (the firmware refuses it)' % (what, key))
+    return b
+
+
+def session(ctx, name):
+    if not hasattr(ctx, 'live'):
+        ctx.live = {}
+    return ctx.live.setdefault(name, {'sid': 0, 'seq': 0, 'gen': 0, 'active': False, 'last_sid': 0})
+
+
+def kind_music(ctx, fr):
+    """A TMU1 packet (music.c tm_decode, tm_receive) as turbo-music.tmu: op open | clock | close | query; open and clock carry
+    the 208-byte state: position_ms, duration_ms (each at most 86,400,000), playing (bool), mode 0..2 (0: the view sleeps 30 s
+    after the last packet; 1 and 2: 30 and 60 s after the wake), event_ack, title (at most 95 bytes) and artist (at most 79).
+    sid, gen and seq (each 1..2^32-1) default to 1, 1 and the last seq + 1. Refused as the firmware refuses (unless the frame
+    says "expect_refused": true): an op other than open after a close or with another sid or generation (NO_SESSION), a seq
+    not above the last of the sid, a lower sid or generation (STALE). The board shows the title while playing is set and the
+    last accepted packet is under 30 s old (C4). An open opens the music view (music_service.c enter)."""
+    what = 'music'
+    op = fr.get('op', 'open')
+    if op not in TM_OPS or op in ('cover', 'lyrics'):
+        sys.exit('%s: op must be open, clock, close or query: %r' % (what, op))
+    s = session(ctx, 'music')
+    sid = int_in(fr, 'sid', 1, 0xffffffff, s['sid'] or 1, what)
+    gen = int_in(fr, 'gen', 1, 0xffffffff, s['gen'] if s['gen'] and sid == s['sid'] else 1, what)
+    seq = int_in(fr, 'seq', 1, 0xffffffff, s['seq'] + 1 if sid == s['sid'] else 1, what)
+    if not fr.get('expect_refused'):
+        if sid < s['sid'] or (sid == s['sid'] and (seq <= s['seq'] or gen < s['gen'])):
+            sys.exit('%s: sid %d gen %d seq %d is not newer than sid %d gen %d seq %d (the firmware answers STALE)' % (what, sid, gen, seq, s['sid'], s['gen'], s['seq']))
+        if op != 'open' and (sid != s['sid'] or gen != s['gen'] or not s['active']):
+            sys.exit('%s: %s without an open session of sid %d gen %d (the firmware answers NO_SESSION)' % (what, op, sid, gen))
+    body = b''
+    if op in ('open', 'clock'):
+        title = text_field(fr.get('title', ''), 95, what, 'title')
+        artist = text_field(fr.get('artist', ''), 79, what, 'artist')
+        pos = int_in(fr, 'position_ms', 0, 86400000, 0, what)
+        dur = int_in(fr, 'duration_ms', 0, 86400000, 240000, what)
+        mode = int_in(fr, 'mode', 0, 2, 0, what)
+        ack = int_in(fr, 'event_ack', 0, 0xffffffff, 0, what)
+        playing = fr.get('playing', True)
+        if type(playing) is not bool:
+            sys.exit('%s: playing must be true or false: %r' % (what, playing))
+        body = (u32le(pos) + u32le(dur) + bytes([1 if playing else 0, mode, 0, 0]) + u32le(ack) + title.ljust(96, b'\0') +
+                artist.ljust(80, b'\0') + bytes(16))
+    pkt = bytearray(b'TMU1' + bytes([1, TM_OPS[op], 0, 0]) + u32le(sid) + u32le(gen) + u32le(seq) + u32le(len(body)) + bytes(8) + body)
+    pkt[24:28] = u32le(crc32(bytes(pkt)))    # CRC-32 over the packet with its CRC field (24..27) zero (tm_encode)
+    if not fr.get('expect_refused'):
+        s.update(sid=sid, gen=gen, seq=seq, active=op != 'close' and (op == 'open' or s['active']))
+    uuid = fr.get('uuid', 'tio-music-%08x-%08x-%08x' % (sid, gen, seq))
+    note = '%s sid=%d gen=%d seq=%d' % (op, sid, gen, seq)
+    if body:
+        note += ' playing=%d title=%s' % (body[8], fr.get('title', ''))
+    return file_frames(MUSIC_FILE, bytes(pkt), uuid, 'music ' + note)
+
+
+def kind_route(ctx, fr):
+    """A TNV1 packet (nav_runtime.c tn_packet_valid, handle) as turbo-navigation.tnv: op start | update | heartbeat | stop |
+    mode | query. start and update carry the scene: icon (a name of TN_ICONS or 0..10), distance_m (0..1,000,000, the next
+    turn), remaining_m (0..10,000,000), remaining_s (0..604,800), heading 0..359, x and y 0..1023, mode 0..1, road (at most 96
+    bytes), turn (at most 48), points (at most 32 [x, y] pairs, 0..1023). sid and seq (1..2^32-1) default to the next route
+    and the last seq + 1. Refused as the firmware refuses (unless "expect_refused": true): a start whose sid is not above the
+    last route's or the running one's (STALE), any other op without a running route of that sid (NO_SESSION), a seq not above
+    the last of the sid (STALE). A start opens the navigation page (nav_service.c enter); the turn line shows while the route
+    is connected and not stale: an update under 60 s old and a packet under 30 s old (nav_live.h, tn_tick)."""
+    what = 'route'
+    op = fr.get('op', 'start')
+    if op not in TN_OPS:
+        sys.exit('%s: op must be one of %s: %r' % (what, ', '.join(TN_OPS), op))
+    s = session(ctx, 'route')
+    sid = int_in(fr, 'sid', 1, 0xffffffff, max(s['last_sid'], s['sid']) + 1 if op == 'start' else (s['sid'] or 1), what)
+    seq = int_in(fr, 'seq', 1, 0xffffffff, s['seq'] + 1 if sid == s['sid'] else 1, what)
+    if not fr.get('expect_refused'):
+        if sid == s['sid'] and seq <= s['seq']:
+            sys.exit('%s: seq %d is not above %d of sid %d (the firmware answers STALE)' % (what, seq, s['seq'], sid))
+        if op == 'start' and (sid <= s['last_sid'] or (s['active'] and sid <= s['sid'])):
+            sys.exit('%s: start sid %d is not above the last route\'s sid (the firmware answers STALE)' % (what, sid))
+        if op != 'start' and (not s['active'] or sid != s['sid']):
+            sys.exit('%s: %s without a running route of sid %d (the firmware answers NO_SESSION)' % (what, op, sid))
+    body = b''
+    if op in ('start', 'update'):
+        icon = fr.get('icon', 'right')
+        icon = TN_ICONS.get(icon, icon) if isinstance(icon, str) else icon
+        if type(icon) is not int or not 0 <= icon < len(TN_ICONS):
+            sys.exit('%s: icon must be one of %s or 0..10: %r' % (what, ', '.join(TN_ICONS), fr.get('icon')))
+        pts = fr.get('points', [])
+        if not isinstance(pts, list) or len(pts) > 32 or not all(isinstance(p, list) and len(p) == 2 and all(type(v) is int and 0 <= v <= 1023 for v in p) for p in pts):
+            sys.exit('%s: points must be at most 32 [x, y] pairs of integers 0..1023' % what)
+        road = text_field(fr.get('road', ''), 96, what, 'road')
+        turn = text_field(fr.get('turn', ''), 48, what, 'turn')
+        body = (bytes([icon, len(pts), int_in(fr, 'mode', 0, 1, 0, what), 0]) +
+                u32le(int_in(fr, 'distance_m', 0, 1000000, 300, what)) + u32le(int_in(fr, 'remaining_m', 0, 10000000, 2400, what)) +
+                u32le(int_in(fr, 'remaining_s', 0, 604800, 600, what)) +
+                struct.pack('<HHH', int_in(fr, 'heading', 0, 359, 0, what), int_in(fr, 'x', 0, 1023, 512, what), int_in(fr, 'y', 0, 1023, 512, what)) +
+                bytes([len(road), len(turn)]) + road + turn + b''.join(struct.pack('<HH', x, y) for x, y in pts))
+    elif op == 'mode':
+        body = bytes([int_in(fr, 'mode', 0, 1, 0, what)])
+    pkt = bytearray(b'TNV1' + bytes([1, TN_OPS[op], 0, 0]) + u32le(sid) + u32le(seq) + u32le(len(body)) + bytes(12) + body)
+    pkt[20:24] = u32le(crc32(bytes(pkt)))    # CRC-32 over the packet with its CRC field (20..23) zero (wire_crc)
+    if not fr.get('expect_refused'):
+        if op == 'start':
+            if s['active']:
+                s['last_sid'] = s['sid']     # a background route is replaced by a newer one
+            s['active'] = True
+        elif op == 'stop':
+            s['active'] = False; s['last_sid'] = sid
+        s.update(sid=sid, seq=seq)
+    uuid = fr.get('uuid', 'tio-route-%08x-%08x' % (sid, seq))
+    note = '%s sid=%d seq=%d' % (op, sid, seq)
+    if op in ('start', 'update'):
+        note += ' %dm %s' % (struct.unpack('<I', body[4:8])[0], fr.get('road', ''))
+    return file_frames(ROUTE_FILE, bytes(pkt), uuid, 'route ' + note)
+
+
 DATA_KINDS = {'clock': kind_clock, 'schedule': kind_schedule, 'todo': kind_todo, 'dashboard': kind_dashboard, 'raw': kind_raw,
-              'weather': kind_weather, 'units': kind_units}   # stage 4c: weather and units
+              'weather': kind_weather, 'units': kind_units,   # stage 4c: weather and units
+              'music': kind_music, 'route': kind_route}       # stage 4c C10.12: TurboIO packets on stock's file share (business 0x11)
 
 
 def ble_pieces(fr, write_len):             # dirty/emu/replay/mkreplay.py pieces()
@@ -538,7 +738,8 @@ def cmd_data(args, spec):
             elif not first:
                 t += args.gap_ms / 1000.0
             first = False
-            pl = pbmsg(pb_type, obj)
+            pl = obj if pb_type is None else pbmsg(pb_type, obj)   # None: a raw payload (business 0x11 TransferMessage)
+            pb_type = '-' if pb_type is None else pb_type
             f = frame(fseq, pl, biz)
             ps = ble_pieces(f, args.write_len)
             fo = 0

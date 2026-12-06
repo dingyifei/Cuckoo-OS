@@ -99,6 +99,26 @@ def message(payload):
     return f[1][2], obj
 
 
+def transfer(payload):
+    """A business 0x11 payload: stock's filetransfer.TransferMessage (protobuf-c descriptor 0x181e6ea8 of the 1.0.6.11 AP), one
+    member: 1 file_info_sync {1 uuid, 2 file_name, 3 file_size, 4 md5, 5 bus_id} or 4 file_chunk {1 uuid, 2 chunk_id,
+    3 chunk_start, 4 chunk_size, 5 chunk_data}. Returns {'member': 'sync'|'chunk', field name: value}; zero fields absent."""
+    f = decode_pb(payload)
+    if len(f) != 1 or f[0][1] != 2 or f[0][0] not in (1, 4):
+        raise ValueError('not one file_info_sync or file_chunk member: %r' % [(n, w) for n, w, _ in f])
+    names = {1: ('uuid', 'file_name', 'file_size', 'md5', 'bus_id'), 4: ('uuid', 'chunk_id', 'chunk_start', 'chunk_size', 'chunk_data')}[f[0][0]]
+    wires = {1: (2, 2, 0, 2, 0), 4: (2, 0, 0, 0, 2)}[f[0][0]]
+    out, last = {'member': 'sync' if f[0][0] == 1 else 'chunk'}, 0
+    for n, w, v in decode_pb(f[0][2]):
+        if not 1 <= n <= 5 or w != wires[n - 1] or n <= last:
+            raise ValueError('field %d wire %d out of place' % (n, w))
+        last = n
+        if w == 0 and v == 0:
+            raise ValueError('zero field %d written (the phone leaves zero fields out)' % n)
+        out[names[n - 1]] = v.decode('utf-8') if w == 2 and names[n - 1] != 'chunk_data' else v
+    return out
+
+
 def verify_dir(d, write_len=509):
     """Decode everything in a data output folder; returns [(seq, biz, type, obj)]. Every consistency fault is a FAIL."""
     d = Path(d)
@@ -121,10 +141,10 @@ def verify_dir(d, write_len=509):
         check(int(r[col['biz']]) == biz and int(r[col['seq']]) == seq, '%s: frame %d biz/seq column' % (d.name, k))
         check(jl[k]['payload_hex'] == payload.hex() and jl[k]['biz'] == biz, '%s: payloads.jsonl %d' % (d.name, k))
         try:
-            t, obj = message(payload)
+            t, obj = ('-', transfer(payload)) if biz == 0x11 else message(payload)   # stage 4c: the file share has no PbMsg
         except (ValueError, UnicodeDecodeError) as e:
             check(False, '%s: frame %d message: %s' % (d.name, k, e)); continue
-        check(int(r[col['pb_type']]) == t, '%s: frame %d type column' % (d.name, k))
+        check(r[col['pb_type']] == str(t), '%s: frame %d type column' % (d.name, k))
         out.append((seq, biz, t, obj))
         off += len(raw); poff += len(payload)
     check(off == len(blob) and poff == len(pay), '%s: trailing bytes' % d.name)
@@ -239,7 +259,7 @@ def test_batches_and_options(tmp):
     check(kept['eventID'] == 77 and kept['status'] == 2 and list(kept) == SCHED_KEYS, 'logged-key overrides in place')
     ts = [float(l.split('\t')[1]) for l in (d / 'frames.tsv').read_text().splitlines()[1:]]
     check(ts[0] == 2.5 and ts[6] == 2.5 and abs(ts[7] - 2.55) < 1e-9, 't and gap: %r' % ts[:8])
-    for bad, what in (({'frames': [{'kind': 'route'}]}, 'unknown data frame kind'),   # stage 4c: weather is a kind now
+    for bad, what in (({'frames': [{'kind': 'nav_turn'}]}, 'unknown data frame kind'),   # stage 4c: weather, route and music are kinds now
                       ({'frames': [{'kind': 'todo', 'items': [{'title': 'a', 'colour': 1}]}]}, 'unknown key')):
         p = Path(tmp) / 'bad.json'; p.write_text(json.dumps(bad))
         r = subprocess.run([sys.executable, '-I', str(TOOL), 'data', str(p), '-o', str(Path(tmp) / 'bad')], capture_output=True, text=True)
@@ -303,6 +323,130 @@ def test_dashboard(tmp):
     p = Path(tmp) / 'dbadsm.json'; p.write_text(json.dumps({'frames': [{'kind': 'dashboard', 'simple_mode': 3}]}))
     r = subprocess.run([sys.executable, '-I', str(TOOL), 'data', str(p), '-o', str(Path(tmp) / 'dbadsm')], capture_output=True, text=True)
     check(r.returncode != 0 and 'simple_mode' in r.stderr, 'dashboard refuses simple_mode 3')
+
+
+def live_packets(got):
+    """Pairs (sync, chunk) of business 0x11 into [(name, packet bytes)], checking stock's receiver rules on each pair."""
+    out, frs = [], [g for g in got if g[1] == 0x11]
+    check(len(frs) % 2 == 0, 'file frames come in pairs (%d)' % len(frs))
+    for k in range(0, len(frs) - 1, 2):
+        sy, ch = frs[k][3], frs[k + 1][3]
+        if not (check(sy['member'] == 'sync' and ch['member'] == 'chunk', 'pair %d is sync then chunk' % (k // 2))):
+            continue
+        data = ch['chunk_data']
+        check(sy['uuid'] == ch['uuid'] and 1 <= len(sy['uuid'].encode()) <= 63, 'pair %d: one uuid of 1..63 bytes (stock: snprintf 64, strcmp)' % (k // 2))
+        check(sy['file_size'] == len(data) == ch['chunk_size'] and 0 < len(data) <= 0x5000, 'pair %d: size = chunk_size = data, one first request (<= 0x5000)' % (k // 2))
+        check('chunk_start' not in ch and 'chunk_id' not in ch, 'pair %d: the chunk starts at 0 (id 0), zero fields absent' % (k // 2))
+        check(sy['md5'] == hashlib.md5(data).hexdigest(), 'pair %d: md5 of the data, lower-case hex (stock: strcasecmp)' % (k // 2))
+        check(sy['bus_id'] == 17 and sy['file_name'] in ('turbo-music.tmu', 'turbo-navigation.tnv'), 'pair %d: bus_id 17 and the hook\'s file name' % (k // 2))
+        out.append((sy['file_name'], data))
+    return out
+
+
+def packet_fields(name, b):
+    """Independent decode of a TMU1 / TNV1 header (music.c tm_decode, nav_runtime.c tn_packet_valid layouts)."""
+    u = lambda o: int.from_bytes(b[o:o + 4], 'little')
+    if name == 'turbo-music.tmu':
+        z = b[:24] + bytes(4) + b[28:]
+        return {'magic': b[:4], 'ver': b[4], 'op': b[5], 'flags': b[6], 'sid': u(8), 'gen': u(12), 'seq': u(16), 'len': u(20),
+                'crc_ok': u(24) == binascii.crc32(z) & 0xffffffff, 'body': b[32:]}
+    z = b[:20] + bytes(4) + b[24:]
+    return {'magic': b[:4], 'ver': b[4], 'op': b[5], 'sid': u(8), 'seq': u(12), 'len': u(16), 'crc_ok': u(20) == binascii.crc32(z) & 0xffffffff,
+            'zero': b[24:32], 'body': b[32:]}
+
+
+def firmware_check(tmp, kind, packets):
+    """tests/board_record_live_check.c built with the host cc against the firmware's decoders; None when no cc."""
+    exe = Path(tmp) / 'live_check'
+    if not exe.exists():
+        src = FW / 'src'
+        r = subprocess.run(['cc', '-std=c11', '-O1', '-I', str(src), '-o', str(exe), str(FW / 'tests/board_record_live_check.c'),
+                            str(src / 'music-runtime-v1/music.c'), str(src / 'navigation-runtime-v1/nav_runtime.c')], capture_output=True, text=True)
+        if r.returncode:
+            print('  firmware decoder check: SKIPPED (cc failed: %s)' % r.stderr.strip()[:200]); return None
+    files = []
+    for i, b in enumerate(packets):
+        f = Path(tmp) / ('pkt-%s-%03d.bin' % (kind, i)); f.write_bytes(b); files.append(str(f))
+    r = subprocess.run([str(exe), kind] + files, capture_output=True, text=True)
+    return [(l.split()[0], int(l.split()[1])) for l in r.stdout.splitlines()]
+
+
+def test_route_music(tmp):
+    print('$ stage 4c C10.12: route (TNV1) and music (TMU1) packets as files on stock\'s file share (business 0x11), stock checks, refusals')
+    d = Path(tmp) / 'live'; d.mkdir()
+    spec = {'frames': [
+        {'kind': 'route', 'op': 'start', 'distance_m': 300, 'road': 'Nanjing Rd', 'icon': 'right', 't': 45},
+        {'kind': 'route', 'op': 'update', 'distance_m': 120, 'road': '南京东路', 'remaining_m': 1800},
+        {'kind': 'route', 'op': 'heartbeat'},
+        {'kind': 'route', 'op': 'mode', 'mode': 1},
+        {'kind': 'route', 'op': 'stop'},
+        {'kind': 'route', 'op': 'start', 'distance_m': 950, 'road': 'Huaihai Rd', 'points': [[0, 0], [1023, 1023]]},
+        {'kind': 'music', 'op': 'open', 'title': 'Blue in Green', 'artist': 'Miles Davis'},
+        {'kind': 'music', 'op': 'clock', 'title': 'Blue in Green', 'artist': 'Miles Davis', 'playing': False, 'position_ms': 61000},
+        {'kind': 'music', 'op': 'query'},
+        {'kind': 'music', 'op': 'close'},
+        {'kind': 'music', 'op': 'clock', 'title': 'late', 'expect_refused': True},
+        {'kind': 'music', 'op': 'open', 'sid': 2, 'title': '青花瓷', 'mode': 2}]}
+    run_tool(spec, d)
+    got = verify_dir(d)
+    if got is None:
+        return
+    check([b for _, b, _, _ in got] == [0x11] * 24, 'every frame is business 0x11: %r' % [b for _, b, _, _ in got])
+    pk = live_packets(got)
+    routes = [b for n, b in pk if n == 'turbo-navigation.tnv']
+    music = [b for n, b in pk if n == 'turbo-music.tmu']
+    check(len(routes) == 6 and len(music) == 6, 'six route and six music files')
+    rf = [packet_fields('turbo-navigation.tnv', b) for b in routes]
+    check([f['op'] for f in rf] == [1, 2, 3, 5, 4, 1], 'route ops %r' % [f['op'] for f in rf])
+    check([(f['sid'], f['seq']) for f in rf] == [(1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (2, 1)], 'route sid/seq %r' % [(f['sid'], f['seq']) for f in rf])
+    check(all(f['magic'] == b'TNV1' and f['ver'] == 1 and f['crc_ok'] and f['zero'] == bytes(8) and f['len'] == len(f['body']) for f in rf), 'route headers and CRC-32')
+    sc = rf[1]['body']
+    check(sc[0] == 3 and int.from_bytes(sc[4:8], 'little') == 120 and int.from_bytes(sc[8:12], 'little') == 1800 and
+          sc[24:24 + sc[22]].decode() == '南京东路' and sc[23] == 0, 'route scene: icon, distance, remaining, road')
+    check(rf[2]['len'] == 0 and rf[3]['body'] == b'\x01' and rf[5]['body'][1] == 2, 'heartbeat empty, mode byte, two points')
+    mf = [packet_fields('turbo-music.tmu', b) for b in music]
+    check([f['op'] for f in mf] == [1, 2, 6, 5, 2, 1], 'music ops %r' % [f['op'] for f in mf])
+    check([(f['sid'], f['gen'], f['seq']) for f in mf] == [(1, 1, 1), (1, 1, 2), (1, 1, 3), (1, 1, 4), (1, 1, 5), (2, 1, 1)], 'music sid/gen/seq')
+    check(all(f['magic'] == b'TMU1' and f['ver'] == 1 and f['flags'] == 0 and f['crc_ok'] and f['len'] == len(f['body']) for f in mf), 'music headers and CRC-32')
+    st = mf[0]['body']
+    check(len(st) == 208 and st[8] == 1 and st[9] == 0 and st[16:112].rstrip(b'\0') == b'Blue in Green' and st[112:192].rstrip(b'\0') == b'Miles Davis'
+          and st[192:] == bytes(16), 'music state: playing, title, artist, zero tail')
+    check(mf[1]['body'][8] == 0 and int.from_bytes(mf[1]['body'][:4], 'little') == 61000, 'music clock: paused at 61 s')
+    check(mf[5]['body'][16:112].rstrip(b'\0').decode() == '青花瓷' and mf[5]['body'][9] == 2, 'music open 2: hanzi title, mode 2')
+    fw = firmware_check(tmp, 'n', routes)
+    if fw is not None:
+        check(fw == [('ok', 0)] * 6, 'firmware tn_packet_valid + tn_receive: every route packet decodes and is TN_OK: %r' % fw)
+        fm = firmware_check(tmp, 'm', music)
+        check(fm == [('ok', 0)] * 4 + [('ok', 4), ('ok', 0)], 'firmware tm_decode + tm_receive: TM_OK, the clock after the close NO_SESSION (4): %r' % fm)
+        print('  firmware decoders (cc build of tests/board_record_live_check.c): route results %s; music results %s' % (
+            ' '.join(str(x) for _, x in fw), ' '.join(str(x) for _, x in fm)))
+    for bad, what in (([{'kind': 'music', 'op': 'clock'}], 'NO_SESSION'),
+                      ([{'kind': 'music'}, {'kind': 'music', 'op': 'clock', 'seq': 1}], 'STALE'),
+                      ([{'kind': 'music', 'title': 'x' * 96}], 'title is 96 bytes'),
+                      ([{'kind': 'music', 'title': 'a\tb'}], 'control character'),
+                      ([{'kind': 'music', 'artist': 'y' * 80}], 'artist is 80 bytes'),
+                      ([{'kind': 'music', 'mode': 3}], 'mode must be'),
+                      ([{'kind': 'music', 'playing': 1}], 'playing must be'),
+                      ([{'kind': 'music', 'position_ms': 86400001}], 'position_ms must be'),
+                      ([{'kind': 'music', 'op': 'lyrics'}], 'op must be'),
+                      ([{'kind': 'music', 'sid': 0}], 'sid must be'),
+                      ([{'kind': 'music', 'uuid': 'u' * 64}], 'uuid must be'),
+                      ([{'kind': 'route', 'op': 'update'}], 'NO_SESSION'),
+                      ([{'kind': 'route'}, {'kind': 'route', 'op': 'stop'}, {'kind': 'route', 'sid': 1}], 'STALE'),
+                      ([{'kind': 'route'}, {'kind': 'route', 'op': 'update', 'seq': 1}], 'STALE'),
+                      ([{'kind': 'route', 'icon': 11}], 'icon must be'),
+                      ([{'kind': 'route', 'icon': 'north'}], 'icon must be'),
+                      ([{'kind': 'route', 'distance_m': 1000001}], 'distance_m must be'),
+                      ([{'kind': 'route', 'remaining_s': 604801}], 'remaining_s must be'),
+                      ([{'kind': 'route', 'heading': 360}], 'heading must be'),
+                      ([{'kind': 'route', 'x': 1024}], 'x must be'),
+                      ([{'kind': 'route', 'road': 'r' * 97}], 'road is 97 bytes'),
+                      ([{'kind': 'route', 'turn': 't' * 49}], 'turn is 49 bytes'),
+                      ([{'kind': 'route', 'points': [[0, 0]] * 33}], 'points must be'),
+                      ([{'kind': 'route', 'op': 'jump'}], 'op must be')):
+        p = Path(tmp) / 'bad-live.json'; p.write_text(json.dumps({'frames': bad}))
+        r = subprocess.run([sys.executable, '-I', str(TOOL), 'data', str(p), '-o', str(Path(tmp) / 'bad-live')], capture_output=True, text=True)
+        check(r.returncode != 0 and what in r.stderr, 'refused: %s %r (%r)' % (what, bad[-1], r.stderr.strip()[:160]))
 
 
 def test_mutation(tmp):
@@ -391,6 +535,7 @@ def main():
         test_batches_and_options(tmp)
         test_weather_units(tmp)
         test_dashboard(tmp)
+        test_route_music(tmp)
         test_mutation(tmp)
         if a.replay:
             test_replay(tmp, a.replay)
