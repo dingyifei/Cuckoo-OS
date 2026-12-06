@@ -279,10 +279,10 @@ static void stage4m(uint8_t *bv, uint8_t *vm, const char *dir)
     for (int have = 0; have < 2; have++) {
       wd->wx_have = (uint8_t)have; wd->wx_temp = -3; wd->wx_icon = 302; wd->wx_unit = 1;
       Obj *scratch = new_obj(NULL, K_BOX);
-      TBCur c = {scratch, 0, false, true};
+      TBCur c = scratch_cur(scratch);
       tb_block_draw(&c, &b, &rr, wd, &x, TB_ST_REST);
       CHECK(c.ok && scratch->n == 2 && (have ? !strcmp(scratch->kids[1]->text, "-3\xc2\xb0") : !strcmp(scratch->kids[1]->text, "--")));
-      del_obj(scratch);
+      scratch_done(scratch);
     }
     free(wd);
   }

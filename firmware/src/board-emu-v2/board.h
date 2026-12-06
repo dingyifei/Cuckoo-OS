@@ -305,7 +305,7 @@ uint32_t board_data_sig(const TBData *d);
 /* A cursor over root's children: in build mode every call makes a new object; in update mode (a data change on the same
  * page) it takes root's next child instead and changes its text, colour, place and visibility. Both walks run the same
  * code, so the order matches. */
-typedef struct { void *root; uint32_t k; bool update; bool ok; } TBCur;
+typedef struct { void *root; uint32_t k; bool update; bool ok; TBTail *t; } TBCur;   /* t: the tail (build mode; TMG23 icons) */
 void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s);
 void *tb_box(TBCur *c,int x,int y,int w,int h,uint32_t color,bool shown);
 void *tb_text_fit(TBCur *c,int x,int y,int w,uint32_t color,const char *s);   /* truncated to w by columns, then tb_label */
@@ -313,6 +313,12 @@ void tb_place_label(void *o,int x,int y,int w);
 /* Stage 3a: a label h px high in font f (NULL: the 24 px pixel table), and a box with rounded corners. */
 void *tb_label_in(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *s,void *f);
 void *tb_bar(TBCur *c,int x,int y,int w,int h,int radius,uint32_t color);
+/* TMG23 (R1): a label of the board's icons and marks (tb_icons.h; "" for an empty icon slot), h px high, in the root's own
+ * 24 px icon font (font-v1 tft_icon24_font_new, made on the first icon label of a build and listed with the root's clock
+ * fonts in tb_clock.c), never in a default-chain font: lat24 holds no icon since TMG23. Build mode needs c->t; update mode
+ * changes the text of the label built there, which keeps its font. Fails (c->ok false, no label) without the font. */
+void *tb_icon_label(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *s);
+void *tb_child_at(void *root,uint32_t i);   /* root's child i, or NULL */
 /* What a page draws from, prepared by board.c. */
 typedef struct {
   unsigned lang;                /* TLG_EN or TLG_ZH */

@@ -127,6 +127,8 @@ const TFTFont *tft_digit_font_new(unsigned table)
 const TFTFont *tft_clock_font_new(void) { return tft_digit_font_new(TFT_DIGITS_PX6); }
 /* The edge stop's 48 px icons (font_test.h): the same kind of heap copy, of the ico48 template. */
 const TFTFont *tft_icon48_font_new(void) { return tft_font_copy(&tft_ico48_font); }
+/* TMG23 (R1): the board's 24 px icons and marks (font_test.h), the same kind of heap copy, of the tbi24 template. */
+const TFTFont *tft_icon24_font_new(void) { return tft_font_copy(&tft_tbi24_font); }
 
 void tft_preload_shim(void)
 {
