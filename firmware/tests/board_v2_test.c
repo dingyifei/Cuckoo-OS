@@ -61,6 +61,16 @@ static uint8_t arena[65536];
 /* Stock gmtime_r has the name of the host's; the board's calls go to the stub below, which uses the host's. */
 static struct tm *host_gmtime_r(const time_t *t, struct tm *o) { return gmtime_r(t, o); }
 #define gmtime_r tb_stock_gmtime_r
+/* Stage 3b: a test can hand the board another record than the compiled-in one (Main with an analogue face); NULL: the
+ * compiled-in record. Every tb_strip_default call of the board's sources below goes through host_strip. */
+#include "board-emu-v2/tb_strip.h"
+static const uint8_t *host_rec;
+static size_t host_rec_len;
+static const uint8_t *host_strip(size_t *len) {
+  if (host_rec) { *len = host_rec_len; return host_rec; }
+  return tb_strip_default(len);
+}
+#define tb_strip_default host_strip
 #include "board-emu-v2/board.c"
 #include "board-emu-v2/tb_blocks.c"
 #include "board-emu-v2/tb_main.c"
@@ -1611,11 +1621,6 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
 }
 
 /* ---- stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9 at module level), in the TB_TEST_CLOCKS builds ---- */
-static int clk_live_objs(void) {
-  int n = 0;
-  for (unsigned i = 0; t->clocks && i < t->clocks->n; i++) n += t->clocks->clk[i].n;
-  return n;
-}
 /* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
 static bool clock_ink(const TBClockObj *o, int *x0, int *y0, int *x1, int *y1) {
   memset(frame, 0, sizeof frame);
@@ -1662,22 +1667,57 @@ static void clocks_check(const TBRect *rects, unsigned n, const TBClockPick *wan
       CHECK(table == (o->own != 0));
       if (table) CHECK(l->font == t->clocks->font[table_id(p)]);
     }
-    /* The place: inside its rectangle (blocks), or centred on x 270 with the lowest ink at y 204 (Main). */
-    int x0, y0, x1, y1;
+    /* The place: inside its rectangle (blocks), or centred on x 270 with the lowest ink at y 204 (Main). The ink is the
+     * time drawn; bx0..bx1 (exclusive) is the box over every digit at each place, the clock's widest time, which placement
+     * centres: for a label the font's measured box around the unshifted label, plus the outline (hollow); for a face its
+     * ink. */
+    int x0, y0, x1, y1, bx0, bx1;
     CHECK(clock_ink(o, &x0, &y0, &x1, &y1));
+    if (o->style == TB_STYLE_ANALOGUE) { bx0 = x0; bx1 = x1 + 1; }
+    else {
+      const Obj *l = o->obj[o->n - 1u];
+      TBInk box, sample;
+      int grow = o->style == TB_STYLE_HOLLOW ? tb_hollow_width(o->size) : 0;
+      CHECK(measure(t->clocks, l->font, &box, &sample));
+      bx0 = view()->x + l->x + box.x0 - grow;
+      bx1 = view()->x + l->x + box.x1 + grow;
+      CHECK(bx0 <= x0 && x1 < bx1);
+    }
     if (rects) {
+      /* Nothing outside the rectangle, for this time or the widest one (no ink in the 12 px gutter). */
       const TBRect *r = &rects[i];
-      /* Sizing uses "13:47" (B5) and placement the box over every digit, so a clock whose widest time is wider than its
-       * cell may reach 1 px past each side, into the 12 px gutter: segment M ("00:00" 108 px) in a 106 px cell. */
-      bool in = x0 >= r->x - 1 && y0 >= r->y && x1 <= r->x + r->w && y1 < r->y + r->h;
-      if (!in) printf("  %s clock %u ink (%d, %d)-(%d, %d) outside (%d, %d, %d, %d)\n", name, i, x0, y0, x1, y1, r->x, r->y, r->w, r->h);
+      bool in = x0 >= r->x && y0 >= r->y && x1 < r->x + r->w && y1 < r->y + r->h && bx0 >= r->x && bx1 <= r->x + r->w;
+      if (!in) printf("  %s clock %u ink (%d, %d)-(%d, %d), box x %d..%d, outside (%d, %d, %d, %d)\n", name, i, x0, y0, x1, y1,
+                      bx0, bx1, r->x, r->y, r->w, r->h);
       CHECK(in);
     } else {
-      bool at = y1 == TB_MAIN_CLOCK_BOTTOM - 1 && abs((x0 + x1 + 1) / 2 - TB_MAIN_CLOCK_CX) <= 16;
-      if (!at) printf("  %s Main clock ink (%d, %d)-(%d, %d)\n", name, x0, y0, x1, y1);
+      /* The box centred on x 270 to the pixel (rounding), the lowest ink on row 203. */
+      bool at = y1 == TB_MAIN_CLOCK_BOTTOM - 1 && abs(bx0 + bx1 - 2 * TB_MAIN_CLOCK_CX) <= 1;
+      if (!at) printf("  %s Main clock ink (%d, %d)-(%d, %d), box x %d..%d\n", name, x0, y0, x1, y1, bx0, bx1);
       CHECK(at);
     }
   }
+}
+/* Main: no label of the page but the clock's own has ink that meets the clock's ink box (row B's descenders over an analogue
+ * ring, for one). */
+static bool clock_clear_of_text(const TBClockObj *o) {
+  int cx0, cy0, cx1, cy1;
+  if (!clock_ink(o, &cx0, &cy0, &cx1, &cy1)) return false;
+  bool clear = true;
+  for (uint16_t k = 0; k < view()->n; k++) {
+    Obj *l = view()->kids[k];
+    bool mine = false;
+    for (unsigned j = 0; j < o->n; j++) mine |= l == o->obj[j];
+    if (mine || l->kind != K_LABEL || !l->text[0]) continue;
+    int x0, y0, x1, y1;
+    memset(frame, 0, sizeof frame);
+    draw_obj(l, view()->x, view()->y);
+    ink_box(&x0, &y0, &x1, &y1);
+    if (x1 < 0 || x0 > cx1 || cx0 > x1 || y0 > cy1 || cy0 > y1) continue;
+    printf("  label \"%s\" ink (%d, %d)-(%d, %d) meets the clock's (%d, %d)-(%d, %d)\n", l->text, x0, y0, x1, y1, cx0, cy0, cx1, cy1);
+    clear = false;
+  }
+  return clear;
 }
 /* The clock blocks of side page pos: rectangles and what each draws (tb_clock_fit; the stand-ins' measured "13:47" agrees). */
 static unsigned page_clocks(const uint8_t *strip, int pos, TBRect *r, TBClockPick *want) {
@@ -1726,6 +1766,7 @@ static int clocks_main(const char *dir) {
     CHECK(label_at("Prepare slides for Monday's review", 60, 62, TIO_LENS_HIGH) && label_at("Design review", 112, 100, TIO_LENS_HIGH));
   }
   CHECK(t->clock == t->clocks->clk[0].obj[t->clocks->clk[0].n - 1]);
+  CHECK(clock_clear_of_text(&t->clocks->clk[0]));
   double worst = 0;
   char worst_name[64] = "";
   {
@@ -1851,10 +1892,66 @@ static int clocks_main(const char *dir) {
     m8_hook_board_show(bv);
     CHECK(t->dyn != TB_DYN_PARTIAL && t->clocks);
   }
+  /* Main with an analogue face (record copies with Main's clock bytes changed): one text row at L and at XL (the 84 px face
+   * would reach into row B's text), row A holding the next event, the face's lowest ink on row 203 and clear of every
+   * label; Main's t->clock is NULL (a face has no label) and the minute redraws the face. */
+  {
+    static uint8_t rec[TB_REC_MAX];
+    size_t rn;
+    const uint8_t *def = tb_strip_default(&rn);
+    memcpy(rec, def, rn);
+    go_page(bv, 0);
+    for (unsigned size = TB_SIZE_L; size <= TB_SIZE_XL; size++) {
+      rec[TB_REC_MAIN_CLOCK] = TB_STYLE_ANALOGUE;
+      rec[TB_REC_MAIN_CLOCK_SIZE] = (uint8_t)size;
+      uint16_t crc = tb_crc16(rec, rn - TB_REC_CRC);
+      rec[rn - 2] = (uint8_t)crc; rec[rn - 1] = (uint8_t)(crc >> 8);
+      CHECK(tb_strip_check(rec, rn) && tb_clock_main_one_row(rec));
+      host_rec = rec; host_rec_len = rn;
+      m8_hook_board_show(bv);
+      TBClockPick ap = {TB_STYLE_ANALOGUE, (uint8_t)size};
+      CHECK(t->page == 0 && t->clocks && t->clocks->n == 1 && !t->clock && !t->fallback_clock);
+      clocks_check(NULL, 1, &ap, "13:47", size == TB_SIZE_L ? "main analogue L" : "main analogue XL");
+      CHECK(label_at("14:30", 40, 62, TIO_LENS_MID) && label_at("Design review", 112, 62, TIO_LENS_HIGH));
+      CHECK(!find_text(view(), "Prepare slides for Monday's review") && kid(t->dyn + 4)->text[0] == 0 && kid(t->dyn + 5)->text[0] == 0);
+      CHECK(clock_clear_of_text(&t->clocks->clk[0]));
+      char name[64];
+      snprintf(name, sizeof name, "c%d-main-analogue-%s", TB_TEST_CLOCKS, size == TB_SIZE_L ? "L" : "XL");
+      double pk = render(view(), dir, name);
+      if (pk > worst) { worst = pk; snprintf(worst_name, sizeof worst_name, "%s", name); }
+      int objs = npool, inv = invalidations;
+      now_value += 60;
+      run_timer(t->timer);
+      CHECK(npool == objs && invalidations == inv + 1);
+      now_value -= 60;
+      run_timer(t->timer);
+    }
+    /* The rows read the checked record, as the clock does: the analogue XL record drops row B (a different row signature
+     * from a pixel L record's two rows); the analogue record with a broken CRC is read as no record (pixel L, two rows). */
+    TBData *dd = data_load();
+    TBCtx cx;
+    CHECK(dd != NULL);
+    context(t, &cx);
+    uint32_t s_one = tb_main_lines(NULL, dd, &cx, NULL), s_two, s_bad;
+    rec[TB_REC_MAIN_CLOCK] = TB_STYLE_PIXEL;
+    rec[TB_REC_MAIN_CLOCK_SIZE] = TB_SIZE_L;
+    uint16_t crc = tb_crc16(rec, rn - TB_REC_CRC);
+    rec[rn - 2] = (uint8_t)crc; rec[rn - 1] = (uint8_t)(crc >> 8);
+    CHECK(tb_strip_check(rec, rn));
+    s_two = tb_main_lines(NULL, dd, &cx, NULL);
+    rec[TB_REC_MAIN_CLOCK] = TB_STYLE_ANALOGUE;
+    rec[TB_REC_MAIN_CLOCK_SIZE] = TB_SIZE_XL;
+    CHECK(!tb_strip_check(rec, rn));   /* the CRC is the pixel L record's */
+    s_bad = tb_main_lines(NULL, dd, &cx, NULL);
+    CHECK(s_one != s_two && s_bad == s_two);
+    stream_free(dd);
+    host_rec = NULL;
+    m8_hook_board_show(bv);
+    CHECK(t->clocks && t->clocks->n == 1 && t->clocks->clk[0].style == tb_clock_main_pick(def).style);
+  }
   /* The stock root dies: every clock object, font, canvas buffer and the list die with it. */
   del_obj(root);
   CHECK(t->root == NULL && t->clocks == NULL && live_fonts == 0 && live_lv == 0 && heap_blocks == 0 && live_timers == 0);
-  (void)clk_live_objs;
   free(bv);
   for (int i = 0; i < 3; i++) { free(vec_reg[i]); free(vec_light[i]); free(vec_wide[i]); }
   printf("stage 3b brightness (stand-in vector fonts): highest peak %.3f (%s), limit %.2f\n", worst, worst_name, LB_PEAK_MAX);

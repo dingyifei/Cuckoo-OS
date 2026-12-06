@@ -2,15 +2,16 @@
  * src/font-v1/font_tables.inc (BUILD-STAGE3.md B8, items 1 to 4 and 6). Host only: no device, no stock bytes, not in any gate.
  *
  *   1. Sizing: every style (and style 0 with every Main style) in a single cell of each of the seven grids, against a table
- *      worked out by hand from B5's rule and sizes; the refusals and fallbacks; B5's worked examples (printed: four of them
+ *      worked out by hand from B5's rule and sizes with the widest time kept inside the cell; the refusals and fallbacks; B5's worked examples (printed: four of them
  *      do not follow from B5's own rule and sizes, see the report); the compiled-in strip (TB_TEST_CLOCKS 0, 1 or 2) passes
  *      the record check and each clock block's size is printed.
  *   2. Tables: the "13:47" ink of every pixel, segment and dot-matrix table, decoded from font_tables.inc by fmt_txt rules,
- *      equals tb_clock_dims (the design's sizes); the pixel tables at 2x, 4x and 8x have the plain zero and clk72 keeps the
+ *      equals tb_clock_dims (the design's sizes), and the box over every digit at each place equals tb_clock_box_dims; the
+ *      pixel tables at 2x, 4x and 8x have the plain zero and clk72 keeps the
  *      font's zero. (The glyph-by-glyph check against clock-digits.txt and clock-tables.txt is tests/font_tables_test.py.)
  *   3. Analogue: the faces for 12:00, 3:00, 6:30, 9:45 and 10:10 at 84 and 112 px against stored digests of reference grids
  *      (the grids were made by this test's first run, written with an output directory argument as text and PGM, and
- *      checked by eye); every lit pixel inside the ring; the hour hand moves with the minutes; a minute change changes only
+ *      checked by eye); every lit pixel inside the ring, the ink exactly rows and columns 1 .. d - 2 (TB_AN_INSET); the hour hand moves with the minutes; a minute change changes only
  *      pixels near the hands; the stride is honoured (bytes past the face's width stay 0).
  *   4. Hollow: nine copies, the eight directions at the outline width (2 px at L, 3 px at XL), the black one last at (0, 0).
  *   6. Levels: B4's table.
@@ -39,12 +40,13 @@ static const char *const size_name[4] = {"S", "M", "L", "XL"};
 static void sizing(void)
 {
   /* The single cell of each grid (tb_layout.h), and what B5's rule (the largest size whose "13:47" fits with 8 px to spare
-   * each way, design sizes) gives for styles 1..7, as "style size" pairs worked out by hand. */
+   * each way, design sizes) gives for styles 1..7, as "style size" pairs worked out by hand, with the widest time (the box
+   * over every digit) inside the cell: segment M ("00:00" 108 px) does not fit a 106 px cell and gets S. */
   static const struct { const char *grid; unsigned id; int w, h; uint8_t want[7][2]; } cells[] = {
     {"1x2", TB_GRID_1X2, 224, 156, {{1, 3}, {2, 3}, {3, 2}, {4, 2}, {5, 3}, {6, 3}, {7, 3}}},
     {"2x1", TB_GRID_2X1, 460, 74, {{1, 2}, {2, 2}, {3, 2}, {4, 3}, {5, 2}, {6, 3}, {4, 1}}},
     {"2x2", TB_GRID_2X2, 224, 74, {{1, 2}, {2, 2}, {3, 2}, {4, 2}, {5, 2}, {6, 3}, {4, 1}}},
-    {"2x4", TB_GRID_2X4, 106, 74, {{4, 0}, {2, 1}, {4, 0}, {4, 0}, {5, 1}, {6, 1}, {4, 0}}},
+    {"2x4", TB_GRID_2X4, 106, 74, {{4, 0}, {2, 1}, {4, 0}, {4, 0}, {4, 0}, {6, 1}, {4, 0}}},
     {"4x2", TB_GRID_4X2, 224, 40, {{4, 0}, {4, 0}, {4, 1}, {4, 1}, {4, 0}, {6, 1}, {4, 1}}},
     {"3x3", TB_GRID_3X3, 144, 56, {{1, 1}, {2, 1}, {4, 1}, {4, 1}, {5, 1}, {6, 1}, {4, 1}}},
     {"4x4", TB_GRID_4X4, 106, 36, {{4, 0}, {4, 0}, {4, 0}, {4, 0}, {4, 0}, {6, 1}, {4, 0}}},
@@ -63,14 +65,15 @@ static void sizing(void)
         CHECK(a.style == b.style && a.size == b.size);
       }
       CHECK(tb_clock_block_style(s, TB_STYLE_HOLLOW) == s);
-      /* What is drawn always fits, except S, which is the floor. */
-      int w, h;
-      CHECK(tb_clock_dims(p, &w, &h));
-      CHECK(p.size == TB_SIZE_S || tb_clock_fits(w, h, cw, ch));
+      /* What is drawn always fits ("13:47" with the spare, the widest time inside), except S, which is the floor. */
+      int w, h, bw, bh;
+      CHECK(tb_clock_dims(p, &w, &h) && tb_clock_box_dims(p, &bw, &bh) && bw >= w && bh == h);
+      CHECK(p.size == TB_SIZE_S || (tb_clock_fits(w, h, cw, ch) && tb_clock_box_fits(bw, bh, cw, ch)));
+      CHECK(p.size == TB_SIZE_S || tb_clock_pair_fits(p, cw, ch));
       /* Never a larger size that also fits. */
       for (unsigned z = p.size + 1u; z <= TB_SIZE_XL; z++) {
         TBClockPick q = tb_clock_resolve(s, z);
-        CHECK(!tb_clock_dims(q, &w, &h) || !tb_clock_fits(w, h, cw, ch));
+        CHECK(!tb_clock_pair_fits(q, cw, ch));
       }
     }
     printf("\n");
@@ -100,6 +103,27 @@ static void sizing(void)
   p = tb_clock_fit(TB_STYLE_ANALOGUE, 224, 91); CHECK(p.style == TB_STYLE_PIXEL && p.size == TB_SIZE_M);
   p = tb_clock_fit(TB_STYLE_ANALOGUE, 224, 92); CHECK(p.style == TB_STYLE_ANALOGUE && p.size == TB_SIZE_L);
   p = tb_clock_fit(TB_STYLE_ANALOGUE, 120, 120); CHECK(p.style == TB_STYLE_ANALOGUE && p.size == TB_SIZE_XL);
+  /* The widest time: segment M fits 108 px but not 107 (its "13:47", 93 + 8, would fit both); dot matrix XL 222. */
+  p = tb_clock_fit(TB_STYLE_SEGMENT, 108, 74); CHECK(p.style == TB_STYLE_SEGMENT && p.size == TB_SIZE_M);
+  p = tb_clock_fit(TB_STYLE_SEGMENT, 107, 74); CHECK(p.style == TB_STYLE_PIXEL && p.size == TB_SIZE_S);
+  p = tb_clock_fit(TB_STYLE_DOTS, 222, 74); CHECK(p.style == TB_STYLE_DOTS && p.size == TB_SIZE_XL);
+  p = tb_clock_fit(TB_STYLE_DOTS, 221, 74); CHECK(p.style == TB_STYLE_DOTS && p.size == TB_SIZE_L);
+  /* Main's text rows: an XL clock or an analogue face (L or XL) leaves one; analogue M is pixel M (two rows); no record:
+   * pixel L, two rows. */
+  {
+    static const struct { uint8_t style, size; bool one; } mr[] = {
+      {TB_STYLE_ANALOGUE, TB_SIZE_L, true}, {TB_STYLE_ANALOGUE, TB_SIZE_XL, true}, {TB_STYLE_ANALOGUE, TB_SIZE_M, false},
+      {TB_STYLE_HOLLOW, TB_SIZE_L, false}, {TB_STYLE_HOLLOW, TB_SIZE_XL, true}, {TB_STYLE_SOLID, TB_SIZE_XL, true},
+      {TB_STYLE_PIXEL, TB_SIZE_L, false}, {TB_STYLE_DOTS, TB_SIZE_L, false},
+    };
+    uint8_t rec[TB_REC_MAIN_CLOCK_SIZE + 1] = {0};
+    for (unsigned i = 0; i < sizeof mr / sizeof mr[0]; i++) {
+      rec[TB_REC_MAIN_CLOCK] = mr[i].style;
+      rec[TB_REC_MAIN_CLOCK_SIZE] = mr[i].size;
+      CHECK(tb_clock_main_one_row(rec) == mr[i].one);
+    }
+    CHECK(!tb_clock_main_one_row(NULL));
+  }
   /* fit_from: the measured step down starts below the size that did not fit. */
   p = tb_clock_fit_from(TB_STYLE_SOLID, 224, 156, TB_SIZE_L); CHECK(p.style == TB_STYLE_SOLID && p.size == TB_SIZE_L);
   p = tb_clock_fit_from(TB_STYLE_HOLLOW, 224, 156, TB_SIZE_M); CHECK(p.style == TB_STYLE_PIXEL && p.size == TB_SIZE_M);
@@ -135,13 +159,13 @@ static void strip(void)
   CHECK(tb_strip_check(p, n));
   TBClockPick m = tb_clock_main_pick(p);
   printf("strip TB_TEST_CLOCKS=%d: %zu bytes, Main %s %s%s\n", TB_TEST_CLOCKS, n, style_name[m.style], size_name[m.size],
-         tb_clock_main_xl(p) ? " (one row)" : "");
+         tb_clock_main_one_row(p) ? " (one row)" : "");
 #if TB_TEST_CLOCKS == 1
-  CHECK(n == 134 && m.style == TB_STYLE_HOLLOW && m.size == TB_SIZE_XL && tb_clock_main_xl(p));
+  CHECK(n == 134 && m.style == TB_STYLE_HOLLOW && m.size == TB_SIZE_XL && tb_clock_main_one_row(p));
 #elif TB_TEST_CLOCKS == 2
-  CHECK(n == 134 && m.style == TB_STYLE_SOLID && m.size == TB_SIZE_L && !tb_clock_main_xl(p));
+  CHECK(n == 134 && m.style == TB_STYLE_SOLID && m.size == TB_SIZE_L && !tb_clock_main_one_row(p));
 #else
-  CHECK(n == 202 && m.style == TB_STYLE_PIXEL && m.size == TB_SIZE_L && !tb_clock_main_xl(p));
+  CHECK(n == 202 && m.style == TB_STYLE_PIXEL && m.size == TB_SIZE_L && !tb_clock_main_one_row(p));
 #endif
   int clocks = 0;
   for (int pos = -(int)p[TB_REC_NLEFT]; pos <= (int)p[TB_REC_NRIGHT]; pos++) {
@@ -192,6 +216,30 @@ static void ink(const TFTFont *f, const char *s, int *w, int *h)
   *w = x1 - x0;
   *h = y1 - y0;
 }
+/* The box over every digit at each place of "HH:MM" in f (fmt_txt rules; the board's measure_ink with box true). */
+static void box_all(const TFTFont *f, int *w, int *h)
+{
+  int pen = 0, x0 = 1 << 20, x1 = -(1 << 20), y0 = 1 << 20, y1 = -(1 << 20), asc = (int)(f->line_height - f->base_line);
+  for (unsigned i = 0; i < 5u; i++) {
+    const char *set = i == 2u ? ":" : "0123456789";
+    int adv = 0;
+    for (const char *c = set; *c; c++) {
+      const uint32_t *g = glyph_dsc(f, (uint8_t)*c);
+      int a = (int)((g[0] >> 20) + 8) / 16, bw = (int)(g[1] & 255u), bh = (int)(g[1] >> 8 & 255u);
+      int ox = (int8_t)(g[1] >> 16), oy = (int8_t)(g[1] >> 24), top = asc - bh - oy;
+      if (bw && bh) {
+        if (pen + ox < x0) x0 = pen + ox;
+        if (pen + ox + bw > x1) x1 = pen + ox + bw;
+        if (top < y0) y0 = top;
+        if (top + bh > y1) y1 = top + bh;
+      }
+      if (a > adv) adv = a;
+    }
+    pen += adv;
+  }
+  *w = x1 - x0;
+  *h = y1 - y0;
+}
 /* Pixel (x, y) of glyph cp, x and y inside its ink box. */
 static int pix(const TFTFont *f, uint32_t cp, int x, int y)
 {
@@ -216,7 +264,11 @@ static void tables(void)
     TBClockPick p = {(uint8_t)t[i].style, (uint8_t)t[i].size};
     ink(t[i].f, "13:47", &w, &h);
     CHECK(tb_clock_dims(p, &dw, &dh) && w == dw && h == dh);
-    printf("table %s %s: \"13:47\" ink %d x %d (design %d x %d)\n", style_name[p.style], size_name[p.size], w, h, dw, dh);
+    int bw, bh, dbw = 0, dbh = 0;
+    box_all(t[i].f, &bw, &bh);
+    CHECK(tb_clock_box_dims(p, &dbw, &dbh) && bw == dbw && bh == dbh);
+    printf("table %s %s: \"13:47\" ink %d x %d (design %d x %d), every time %d x %d\n", style_name[p.style], size_name[p.size],
+           w, h, dw, dh, bw, bh);
   }
   /* The plain zero: the font's zero has a mark inside (its middle rows hold more than the two sides); clk72 keeps it, the
    * 2x, 4x and 8x tables have the ring only (rows 1..6 of the 5x8 grid: the two side columns only). */
@@ -279,7 +331,7 @@ static void analogue(const char *dir)
     for (unsigned i = 0; i < sizeof faces / sizeof faces[0]; i++) {
       memset(buf, 0x5a, (size_t)stride * (size_t)d);
       tb_analog_draw(buf, stride, d, faces[i].h, faces[i].m, 255);
-      int lit = 0, outside = 0, pad = 0, other = 0;
+      int lit = 0, outside = 0, pad = 0, other = 0, ix0 = d, iy0 = d, ix1 = -1, iy1 = -1;
       for (int y = 0; y < d; y++)
         for (int x = 0; x < stride; x++) {
           uint8_t v = buf[y * stride + x];
@@ -287,10 +339,15 @@ static void analogue(const char *dir)
           other += v != 0 && v != 255;
           if (!v) continue;
           lit++;
+          if (x < ix0) ix0 = x;
+          if (x > ix1) ix1 = x;
+          if (y < iy0) iy0 = y;
+          if (y > iy1) iy1 = y;
           int64_t ex = x * TB_AN_Q + TB_AN_Q / 2 - g.c, ey = y * TB_AN_Q + TB_AN_Q / 2 - g.c;
           outside += ex * ex + ey * ey >= (int64_t)g.ring_out * g.ring_out;
         }
       CHECK(lit > 0 && outside == 0 && pad == 0 && other == 0);
+      CHECK(ix0 == TB_AN_INSET && iy0 == TB_AN_INSET && ix1 == d - 1 - TB_AN_INSET && iy1 == d - 1 - TB_AN_INSET);
       for (int y = 0; y < d; y++) memcpy(packed + y * d, buf + y * stride, (size_t)d);
       uint64_t h = fnv(packed, (size_t)d * (size_t)d), want = s ? faces[i].ref112 : faces[i].ref84;
       char name[64];

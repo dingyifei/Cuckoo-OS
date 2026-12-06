@@ -7,7 +7,7 @@
  * next event (row B, y 100); with only one, it takes row B. The clock (stage 3b, tb_clock.c): the record's style and size,
  * its ink centred on x 270 with the lowest ink at y 204; the built-in record's pixel L is stage 1's clock, "HH:MM" in the
  * 6x pixel digit table, its ink at (183, 156), level high. The stock 48 px font at (219, 170), level full, when no clock
- * can be made or TB_PIXEL_CLOCK is 0. An XL clock leaves row A only. Fonts, canvases and buffers are made for each Main root
+ * can be made or TB_PIXEL_CLOCK is 0. An XL clock or an analogue face leaves row A only. Fonts, canvases and buffers are made for each Main root
  * and freed when that root is deleted.
  *
  * The two rows are six objects made in a fixed order (per row: the to-do square, the time, the title), so a data update or a
@@ -120,9 +120,10 @@ uint32_t tb_main_lines(TBCur *c,const TBData *d,const TBCtx *x,bool *untitled){
   if(untitled)*untitled=no_title;
   /* Never a time without its title: the event keeps its row (so the to-do stays in row A) but the row is drawn empty. */
   tb_main_rows((items&TB_ITEM_TODO)&&d->todoN>0,next>=0,kind);
-  /* Stage 3b (B5): an XL clock leaves one row. Row B is drawn empty and row A holds what row B would have held (the next
-   * event when there is one, else the top to-do). The six objects stay, so the update walk is the same. */
-  if(tb_clock_main_xl(strip)){kind[0]=kind[1];kind[1]=TB_LINE_NONE;}
+  /* Stage 3b (B5): an XL clock or an analogue face leaves one row. Row B is drawn empty and row A holds what row B would
+   * have held (the next event when there is one, else the top to-do). The six objects stay, so the update walk is the same.
+   * The record is the checked one, as tb_clock_main draws from (a record that fails its check: pixel L, two rows). */
+  if(tb_clock_main_one_row(tb_strip_check(strip,n)?strip:NULL)){kind[0]=kind[1];kind[1]=TB_LINE_NONE;}
   if(no_title){
     for(unsigned r=0;r<2u;r++)if(kind[r]==TB_LINE_EVENT)kind[r]=TB_LINE_NONE;
     next=-1;

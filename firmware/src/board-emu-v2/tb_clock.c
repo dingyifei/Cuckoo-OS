@@ -19,9 +19,10 @@
  * get_glyph_dsc callback, the call LVGL's label code makes): the box over every digit at each of the five places of "HH:MM",
  * so a clock does not move when the minute changes. On Main that box is centred on x 270 with its lowest ink at y 204
  * (BUILD-STAGE1.md: the pixel L clock's ink at (183, 156), 174 x 48); in a block it is centred in the rectangle. A block's
- * size comes from its rectangle (B5): tb_clock_fit with the design's sizes of "13:47"; for the vector styles the real
- * "13:47" is measured too, logged, and a size whose measured clock does not fit steps down (never up: a step up would make a
- * stock font of a size the block may not use).
+ * size comes from its rectangle (B5): tb_clock_fit with the design's sizes of "13:47" (8 px to spare each way) and the
+ * widest time inside the rectangle; for the vector styles the real "13:47" and box are measured too, logged, and a size
+ * whose measured clock does not fit steps down (never up: a step up would make a stock font of a size the block may not
+ * use).
  *
  * Lifetime: every clock object of a root is listed in its TBClocks (LVGL heap, the tail's `clocks`): the font objects this root
  * made, each clock's labels or canvas, the canvas buffers, and (stage 3a) an edge stop's 48 px icon font with its label.
@@ -252,7 +253,8 @@ __attribute__((noinline)) static void face_draw(TBClockObj *o,int64_t now){
   tb_analog_draw(o->buf,o->stride,tb_analog_px(o->size),m/60u%24u,m%60u,o->gray);
 }
 /* Where a clock goes: Main (r NULL: ink centred on x 270, lowest ink at y 204) or a block's rectangle (centred). w x h is
- * the ink box, ink_x0 / ink_y0 its offset inside the object, grow the outline drawn around it (hollow). */
+ * the ink box, ink_x0 / ink_y0 its offset inside the object, grow the outline drawn around it (hollow). The analogue face's
+ * ink is its d - 2 px middle (TB_AN_INSET), so on Main its ring's lowest row is y 203, like every other clock's. */
 static void spot(const TBRect *r,int w,int h,int ink_x0,int ink_y0,int grow,int *x,int *y){
   if(r){*x=r->x+(r->w-w)/2-ink_x0;*y=r->y+(r->h-h)/2-ink_y0;}
   else{*x=TB_MAIN_CLOCK_CX-w/2-ink_x0;*y=TB_MAIN_CLOCK_BOTTOM-grow-h-ink_y0;}
@@ -272,7 +274,7 @@ static bool analog(TBCur *c,TBClockObj *o,TBClockPick p,const TBRect *r,int64_t 
   o->obj[0]=cv;o->n=1;o->buf=buf;o->stride=(uint16_t)stride;o->size=p.size;o->gray=clock_gray(p);
   face_draw(o,now);
   stream_canvas_set_buffer(cv,buf,d,d,TB_CANVAS_L8);
-  spot(r,d,d,0,0,0,&x,&y);
+  spot(r,d-2*TB_AN_INSET,d-2*TB_AN_INSET,TB_AN_INSET,TB_AN_INSET,0,&x,&y);
   native_align(cv,1,x,y);
   stream_invalidate(cv);
   return true;
@@ -304,14 +306,18 @@ static TBClockObj *clock_draw(TBTail *t,TBCur *c,TBClockPick p,const TFTFont *f,
   if(!k||k->n>=TB_CLOCKS_MAX){CLOG("[TurboBoard] clock none=list");return NULL;}
   TBClockObj *o=&k->clk[k->n];
   for(size_t i=0;i<sizeof *o;i++)((volatile uint8_t *)o)[i]=0;
-  bool done=false;
+  bool done=false,ok0=c->ok;
   if(p.style==TB_STYLE_ANALOGUE){
     done=analog(c,o,p,r,now);
     if(!done){CLOG("[TurboBoard] clock analogue size=%u fallback=pixel",p.size);p=tb_clock_resolve(TB_STYLE_PIXEL,p.size);}
   }else if(tb_clock_vector(p.style)){
     if(!f)f=vector_font(&p);
     done=f&&digits(c,k,o,f,p,r,now);
-    if(!done){CLOG("[TurboBoard] clock vector style=%u size=%u fallback=pixel",p.style,p.size);p=tb_clock_resolve(TB_STYLE_PIXEL,p.size);}
+    if(!done){
+      CLOG("[TurboBoard] clock vector style=%u size=%u fallback=pixel",p.style,p.size);
+      p=tb_clock_resolve(TB_STYLE_PIXEL,p.size);
+      c->ok=ok0;   /* a vector label that could not be made is not a partial page when the pixel digits draw */
+    }
   }
   if(!done){
     const TFTFont *tf=table_font(k,table_id(p));
@@ -361,12 +367,12 @@ void tb_clock_block(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x){
     unsigned asked=p.style;
     f=k?vector_font(&p):NULL;
     if(!f||!measure(k,f,&box,&sample)){f=NULL;p=tb_clock_resolve(TB_STYLE_PIXEL,p.size);break;}
-    int w=sample.x1-sample.x0+2*o,h=sample.y1-sample.y0+2*o;
+    int w=sample.x1-sample.x0+2*o,h=sample.y1-sample.y0+2*o,bw=box.x1-box.x0+2*o,bh=box.y1-box.y0+2*o;
     TBClockPick dp={(uint8_t)asked,p.size};
     (void)tb_clock_dims(dp,&dw,&dh);
-    CLOG("[TurboBoard] clock measure style=%u size=%u px=%d w=%d h=%d design=%dx%d rect=%dx%d",asked,p.size,
-         tb_clock_font_px(p.size),w,h,dw,dh,r->w,r->h);
-    if(tb_clock_fits(w,h,r->w,r->h))break;
+    CLOG("[TurboBoard] clock measure style=%u size=%u px=%d w=%d h=%d box=%dx%d design=%dx%d rect=%dx%d",asked,p.size,
+         tb_clock_font_px(p.size),w,h,bw,bh,dw,dh,r->w,r->h);
+    if(tb_clock_fits(w,h,r->w,r->h)&&tb_clock_box_fits(bw,bh,r->w,r->h))break;
     f=NULL;
     p=p.size>TB_SIZE_M?tb_clock_fit_from(style,r->w,r->h,p.size-1u):tb_clock_resolve(TB_STYLE_PIXEL,TB_SIZE_S);
   }

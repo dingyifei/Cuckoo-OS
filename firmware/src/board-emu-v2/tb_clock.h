@@ -6,8 +6,10 @@
  * - Which style and size is drawn (B3): S is always pixel digits; hollow and analogue are refused at M and fall back to
  *   pixel digits of that size; a style 0 or an unknown style reads as pixel.
  * - The size from a block's rectangle (B5): the largest size whose "13:47" fits with 8 px to spare in width and in height,
- *   with the design's sizes below (tb_clock_dims); S when not even M fits. tb_clock.c measures the stock vector fonts at
- *   run time and steps down a size when the measured clock does not fit (tb_clock_fit_from).
+ *   with the design's sizes below (tb_clock_dims), and whose widest time (the box over every digit at each place, which
+ *   placement centres: tb_clock_box_dims) fits inside the rectangle itself, so no time draws into the gutter; S when not
+ *   even M fits. tb_clock.c measures the stock vector fonts at run time and steps down a size when the measured clock does
+ *   not fit (tb_clock_fit_from).
  * - Levels (B4), the hollow overdraw (eight green copies shifted by the outline width, then one black on top) and the
  *   analogue face (B3): a ring, twelve ticks, two hands and a hub drawn into an 8-bit buffer in fixed point, from a table
  *   of 60 sine values; no floating point, no anti-aliasing. */
@@ -45,8 +47,14 @@ static inline TBClockPick tb_clock_main_pick(const uint8_t *strip)
 {
   return tb_clock_resolve(strip ? strip[TB_REC_MAIN_CLOCK] : TB_STYLE_PIXEL, strip ? strip[TB_REC_MAIN_CLOCK_SIZE] : TB_SIZE_L);
 }
-/* B5: an XL clock on Main leaves one text row (row B is not drawn; row A holds the higher-priority line). */
-static inline bool tb_clock_main_xl(const uint8_t *strip) { return tb_clock_main_pick(strip).size == TB_SIZE_XL; }
+/* B5: an XL clock on Main leaves one text row (row B is not drawn; row A holds the higher-priority line). So does an
+ * analogue face at L: 84 px high with its lowest ink at y 204, its ring reaches y 122, inside row B's 24 px text (y 100 to
+ * 124, descenders included). strip: a checked record, or NULL (pixel L: two rows). */
+static inline bool tb_clock_main_one_row(const uint8_t *strip)
+{
+  TBClockPick p = tb_clock_main_pick(strip);
+  return p.size == TB_SIZE_XL || p.style == TB_STYLE_ANALOGUE;
+}
 static inline bool tb_clock_vector(unsigned style)
 {
   return style == TB_STYLE_SOLID || style == TB_STYLE_THIN || style == TB_STYLE_HOLLOW;
@@ -79,17 +87,40 @@ static inline bool tb_clock_dims(TBClockPick p, int *w, int *h)
   *h = d[1];
   return true;
 }
+/* The box over every digit at each place of "HH:MM" (the clock's widest time; placement centres this box) for a drawn
+ * pair. The segment and dot-matrix "1" sits right in its box, so their "00:00" is wider than "13:47"; the pixel digits
+ * all fill their box, so it equals tb_clock_dims (tests/board_v2_clock_test.c checks both against font_tables.inc). For
+ * the vector styles the design gives only "13:47"; tb_clock.c measures their box at run time. */
+static inline bool tb_clock_box_dims(TBClockPick p, int *w, int *h)
+{
+  static const uint8_t wide[2][3] = {{108, 166, 220}, {99, 173, 222}};   /* segment, dot matrix: [M, L, XL] */
+  if (!tb_clock_dims(p, w, h)) return false;
+  if ((p.style == TB_STYLE_SEGMENT || p.style == TB_STYLE_DOTS) && p.size >= TB_SIZE_M)
+    *w = wide[p.style - TB_STYLE_SEGMENT][p.size - TB_SIZE_M];
+  return true;
+}
 static inline bool tb_clock_fits(int w, int h, int rw, int rh)
 {
   return w + TB_CLOCK_SPARE <= rw && h + TB_CLOCK_SPARE <= rh;
+}
+/* The widest time stays inside the rectangle (no spare asked: B5's 8 px is for "13:47"). */
+static inline bool tb_clock_box_fits(int bw, int bh, int rw, int rh)
+{
+  return bw <= rw && bh <= rh;
+}
+/* A drawn pair fits rw x rh by the design's sizes: "13:47" with 8 px to spare, the widest time inside. */
+static inline bool tb_clock_pair_fits(TBClockPick p, int rw, int rh)
+{
+  int w, h, bw, bh;
+  return tb_clock_dims(p, &w, &h) && tb_clock_fits(w, h, rw, rh) && tb_clock_box_dims(p, &bw, &bh) &&
+         tb_clock_box_fits(bw, bh, rw, rh);
 }
 /* B5: the largest size from `from` down whose drawn pair fits rw x rh by the design's sizes; S when none does. */
 static inline TBClockPick tb_clock_fit_from(unsigned style, int rw, int rh, unsigned from)
 {
   for (int size = (int)(from > TB_SIZE_XL ? TB_SIZE_XL : from); size >= TB_SIZE_M; size--) {
     TBClockPick p = tb_clock_resolve(style, (unsigned)size);
-    int w, h;
-    if (tb_clock_dims(p, &w, &h) && tb_clock_fits(w, h, rw, rh)) return p;
+    if (tb_clock_pair_fits(p, rw, rh)) return p;
   }
   return tb_clock_resolve(TB_STYLE_PIXEL, TB_SIZE_S);
 }
@@ -135,6 +166,8 @@ static inline int tb_analog_px(unsigned size)
 {
   return size == TB_SIZE_L ? 84 : size == TB_SIZE_XL ? 112 : 0;
 }
+#define TB_AN_INSET 1                    /* the ring's outer edge is 1 px inside the face: the face's ink is rows and
+                                            columns 1 .. d - 2 (tests/board_v2_clock_test.c) */
 #define TB_AN_Q 16                       /* coordinates in 1/16 px */
 #define TB_AN_ONE 16384                  /* the sine table's 1.0 */
 /* sin(6 k degrees) for k = 0..59, times TB_AN_ONE, rounded. */
