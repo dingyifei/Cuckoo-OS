@@ -101,7 +101,7 @@ static void install(int size, const TFTFont *latin, const TFTFont *cjk)
   *slot = &pair[0];
 }
 
-/* The board's clock font (font_test.h): one heap lv_font_t, built like one font of the pair. tft_is_ours() is true for it
+/* The board's clock fonts (font_test.h): one heap lv_font_t each, built like one font of the pair. tft_is_ours() is true for it
    too (it carries the module's bitmap callback); nothing in stock falls back into it, so tft_board_font never meets it. */
 static const TFTFont *tft_font_copy(const TFTFont *tpl)
 {
@@ -114,7 +114,17 @@ static const TFTFont *tft_font_copy(const TFTFont *tpl)
   f->fallback = NULL;
   return f;
 }
-const TFTFont *tft_clock_font_new(void) { return tft_font_copy(&tft_clk72_font); }
+/* Board stage 3b: a clock digit table by id (font_test.h). */
+const TFTFont *tft_digit_font_new(unsigned table)
+{
+  static const TFTFont *const templates[TFT_DIGITS_COUNT] = {
+    &tft_clk24_font, &tft_clk48_font, &tft_clk72_font, &tft_clk96_font, &tft_seg34_font, &tft_seg51_font,
+    &tft_seg68_font, &tft_dot28_font, &tft_dot49_font, &tft_dot63_font,
+  };
+  if (table >= TFT_DIGITS_COUNT) return NULL;
+  return tft_font_copy(templates[table]);
+}
+const TFTFont *tft_clock_font_new(void) { return tft_digit_font_new(TFT_DIGITS_PX6); }
 /* The edge stop's 48 px icons (font_test.h): the same kind of heap copy, of the ico48 template. */
 const TFTFont *tft_icon48_font_new(void) { return tft_font_copy(&tft_ico48_font); }
 

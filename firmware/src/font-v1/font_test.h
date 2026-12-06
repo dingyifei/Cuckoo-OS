@@ -20,4 +20,13 @@ const TFTFont *tft_clock_font_new(void);
    font_tables.inc; a 12x12 icon is a 48x48 cell, advance 48). Made, owned and freed exactly as tft_clock_font_new's font:
    the board makes it for an edge stop's root and frees it with that root. */
 const TFTFont *tft_icon48_font_new(void);
+/* Board stage 3b (EMU-only board): the clock digit tables of font_tables.inc ('0'..'9' and ':' only), by id. The pixel
+   tables are the lat12 glyphs 2, 4, 6 and 8 times (clk24, clk48, clk72, clk96; all four with the plain zero of
+   assets/fonts/clock-digits.txt while font_tables.py's CLOCK_PLAIN_ZERO is on); the segment and dot-matrix tables are
+   TurboIO drawings at the sizes M, L and XL (seg34, seg51, seg68, dot28, dot49, dot63). */
+enum { TFT_DIGITS_PX2, TFT_DIGITS_PX4, TFT_DIGITS_PX6, TFT_DIGITS_PX8, TFT_DIGITS_SEG_M, TFT_DIGITS_SEG_L,
+       TFT_DIGITS_SEG_XL, TFT_DIGITS_DOT_M, TFT_DIGITS_DOT_L, TFT_DIGITS_DOT_XL, TFT_DIGITS_COUNT };
+/* A new lv_font_t in LVGL heap for table id (TFT_DIGITS_*), made and owned exactly as tft_clock_font_new's (which is
+   tft_digit_font_new(TFT_DIGITS_PX6)). NULL for an unknown id, without the built-in callbacks or when the heap is out. */
+const TFTFont *tft_digit_font_new(unsigned table);
 #endif

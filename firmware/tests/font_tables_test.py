@@ -16,9 +16,12 @@ lat12 decodes back to the i-th 12x12 grid of the file, and each of lat24 to that
 block; tb_icons.h names each code point. The clock table's digits and colon equal the decoded lat12 glyphs with every
 pixel six times, except the zero: clock-digits.txt's zero-plain (board stage 3a, read here by the same parser) in the
 font zero's box, six times. Stage 3a also: lat24 alone holds the four marks after the icons (U+E02E..U+E031, each its grid
-doubled, top row at the top of the line), and the ico48 table holds the 46 icons four times; both are decoded here. The Latin and CJK records of lat12, lat24, cjk12 and cjk24 equal digests taken of the tables made
-before the general N x N expand replaced the fixed doubling (glyph_dsc words, bitmap bytes and cmaps up to the last
-font glyph).
+doubled, top row at the top of the line), and the ico48 table holds the 46 icons four times; both are decoded here.
+Stage 3b: the pixel clock tables at 2x, 4x and 8x (clk24, clk48, clk96) are the lat12 digits and colon n times, with the
+plain zero exactly when CLOCK_PLAIN_ZERO is on, as clk72 (every pixel clock table is checked against it, clk72 too); the
+segment and dot-matrix tables equal clock-tables.txt glyph by glyph, with advances. The Latin and CJK records of lat12,
+lat24, cjk12 and cjk24 equal digests taken of the tables made before the general N x N expand replaced the fixed
+doubling (glyph_dsc words, bitmap bytes and cmaps up to the last font glyph).
 
 Run: TURBO_INPUTS=<inputs> python3 -I tests/font_tables_test.py
 """
@@ -36,7 +39,11 @@ INC = os.path.join(FW, 'src', 'font-v1', 'font_tables.inc')
 ICONS_H = os.path.join(FW, 'src', 'board-emu-v2', 'tb_icons.h')
 ICONS_TXT = os.path.join(FW, 'assets', 'fonts', 'pixel-icons.txt')
 CLOCK_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-digits.txt')
+CLOCK_TABLES_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-tables.txt')
 MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right')
+PIXEL_CLOCKS = {'clk24': 2, 'clk48': 4, 'clk72': 6, 'clk96': 8}   # every pixel clock table (stage 3b adds all but clk72)
+DRAWN = {'seg34': ('segment', 'M'), 'seg51': ('segment', 'L'), 'seg68': ('segment', 'XL'),
+         'dot28': ('dots', 'M'), 'dot49': ('dots', 'L'), 'dot63': ('dots', 'XL')}
 # (font glyphs, font cmaps) -> digest of those records, taken from the font_tables.inc of commit 7e67105 (before the
 # general expand and before the icons); see font_digest.
 PRE_EXPAND = {
@@ -175,6 +182,31 @@ def bdf_pixels(glyph, scale):
     return dw * scale * 16, pixels
 
 
+def read_plain_zero():
+    """The zero-plain grid of clock-digits.txt as a pixel set at 1x, its rows from 7 above the baseline down to 0 (the font
+    zero's box: 5x8 at offsets (0, 0), checked against the decoded lat12 zero below)."""
+    lines = open(CLOCK_TXT, encoding='ascii').read().splitlines()
+    i = lines.index('icon zero-plain 5x8')
+    rows = lines[i + 1:i + 9]
+    return {(c, 7 - r) for r in range(8) for c in range(5) if rows[r][c] == '#'}
+
+
+def read_drawn():
+    """{(style, size): {code point: (advance px, pixel set)}} from clock-tables.txt, each box standing on the baseline."""
+    out, lines, i = {}, open(CLOCK_TABLES_TXT, encoding='ascii').read().splitlines(), 0
+    while i < len(lines):
+        m = re.match(r'glyph (\w+)-(\w+)-(\w+) (\d+)x(\d+) adv (\d+)$', lines[i])
+        i += 1
+        if not m:
+            continue
+        style, size, ch, w, h, adv = m.group(1), m.group(2), m.group(3), int(m.group(4)), int(m.group(5)), int(m.group(6))
+        rows = lines[i:i + h]
+        i += h
+        cp = ord(':') if ch == 'colon' else ord(ch)
+        out.setdefault((style, size), {})[cp] = (adv, {(c, h - 1 - r) for r in range(h) for c in range(w) if rows[r][c] == '#'})
+    return out
+
+
 def main():
     if not os.environ.get('TURBO_INPUTS'):
         print('FAIL font tables: TURBO_INPUTS is not set')
@@ -188,7 +220,12 @@ def main():
     zh, _ = G.parse_bdf(members['fusion-pixel-12px-monospaced-zh_hans.bdf'])
     text = open(INC, encoding='ascii').read()
     tables = parse_inc(text)
-    check(sorted(tables) == ['cjk12', 'cjk24', 'clk72', 'ico48', 'lat12', 'lat24'], 'tables: %s' % sorted(tables))
+    check(sorted(tables) == sorted({'cjk12', 'cjk24', 'clk72', 'ico48', 'lat12', 'lat24'} | set(PIXEL_CLOCKS) | set(DRAWN)),
+          'tables: %s' % sorted(tables))
+    check(hashlib.sha256(open(CLOCK_TXT, 'rb').read()).hexdigest() == G.CLOCK_DIGITS_SHA256, 'clock-digits.txt is not the pinned file')
+    check(hashlib.sha256(open(CLOCK_TABLES_TXT, 'rb').read()).hexdigest() == G.CLOCK_TABLES_SHA256, 'clock-tables.txt is not the pinned file')
+    check(sorted(G.PLAIN_ZERO_SCALES) == sorted(PIXEL_CLOCKS.values()) and G.CLOCK_SCALE == 6 and sorted(G.CLOCK_SCALES) == [2, 4, 8],
+          'every pixel clock table (2x, 4x, 6x, 8x) must take the plain zero with CLOCK_PLAIN_ZERO: %s' % (G.PLAIN_ZERO_SCALES,))
     icons = read_icons()
     check(len(icons) == 46, '%d icons of 12x12 in pixel-icons.txt, 46 expected' % len(icons))
     check(hashlib.sha256(open(ICONS_TXT, 'rb').read()).hexdigest() == G.ICONS_SHA256, 'pixel-icons.txt is not the pinned file')
@@ -283,6 +320,44 @@ def main():
             check(pixels12 != {(x // 6, y // 6) for x, y in pixels}, 'lat12: the text zero must keep the font zero (its mark)')
         check(('with a redrawn plain zero' in text) == plain and ('(with a redrawn plain zero)' in text) == plain,
               'the notice and the .inc header must name the redrawn zero exactly when CLOCK_PLAIN_ZERO is on')
+    # Board stage 3b. The pixel clock tables at 2x, 4x, 6x and 8x: digits 1..9 and the colon are the decoded lat12 glyphs
+    # with every pixel n times; the zero is clock-digits.txt's zero-plain n times, in the font zero's box, with its
+    # advance, while CLOCK_PLAIN_ZERO is on, and the font zero n times while it is off (clk72 is checked above as well).
+    clock_glyphs = 0
+    zero12 = decode(tables['lat12'], glyph_id(tables['lat12']['cmaps'], 0x30)) if 'lat12' in tables else (0, set())
+    plain_px = read_plain_zero()
+    check(min(x for x, _ in zero12[1]) == 0 and max(x for x, _ in zero12[1]) == 4 and min(y for _, y in zero12[1]) == 0 and
+          max(y for _, y in zero12[1]) == 7 and plain_px != zero12[1], 'the plain zero is not in the font zero\'s 5x8 box')
+    for name, n in PIXEL_CLOCKS.items():
+        t = tables.get(name)
+        if not check(t is not None and 'lat12' in tables, 'missing table ' + name):
+            continue
+        check(t['metrics'] == (12 * n, 2 * n, -2 * n, n), '%s metrics %s' % (name, t['metrics']))
+        found = {cp for cp in range(0x10000) if glyph_id(t['cmaps'], cp)}
+        check(found == clk_set, '%s: code points %s' % (name, sorted(found)[:12]))
+        for cp in sorted(clk_set):
+            adv, pixels = decode(t, glyph_id(t['cmaps'], cp))
+            adv12, pixels12 = decode(tables['lat12'], glyph_id(tables['lat12']['cmaps'], cp))
+            src = plain_px if (cp == 0x30 and plain) else pixels12
+            check(adv == n * adv12 and pixels == {(n * x + i, n * y + j) for x, y in src for i in range(n) for j in range(n)},
+                  '%s U+%04X is not %s %d times' % (name, cp, 'the plain zero' if src is plain_px else 'the lat12 glyph', n))
+            clock_glyphs += 1
+    # The segment and dot-matrix tables: glyph by glyph the drawings of clock-tables.txt, at their box on the baseline,
+    # with their advances; line height = the box height, base line 0.
+    drawn = read_drawn()
+    for name, key in DRAWN.items():
+        t = tables.get(name)
+        if not check(t is not None and key in drawn, 'missing table ' + name):
+            continue
+        h = int(re.sub(r'\D', '', name))
+        check(t['metrics'] == (h, 0, 0, 0), '%s metrics %s' % (name, t['metrics']))
+        found = {cp for cp in range(0x10000) if glyph_id(t['cmaps'], cp)}
+        check(found == clk_set == set(drawn[key]), '%s: code points %s' % (name, sorted(found)[:12]))
+        for cp in sorted(clk_set):
+            adv, pixels = decode(t, glyph_id(t['cmaps'], cp))
+            want_adv, want_pixels = drawn[key][cp]
+            check(adv == 16 * want_adv and pixels == want_pixels, '%s differs from clock-tables.txt at U+%04X' % (name, cp))
+            clock_glyphs += 1
     head = open(ICONS_H, encoding='ascii').read() if os.path.exists(ICONS_H) else ''
     defs = re.findall(r'#define (TB_ICON_\w+?) +0x([0-9A-F]{4})\n#define (TB_ICON_\w+)_U8 +"((?:\\x[0-9a-f]{2})+)"', head)
     check(len(defs) == len(icons) and '#define TB_ICON_COUNT %d\n' % len(icons) in head, 'tb_icons.h: %d icon defines' % len(defs))
@@ -304,7 +379,10 @@ def main():
           'fmt_txt rules to the font file pixels (24 px doubled, clock x6) or the icon grids, with their advances; every '
           'code point 0..0xFFFF finds a glyph exactly when its table should hold it; %d icons round-trip at 1x, 2x and 4x; '
           'the 4 marks round-trip in lat24; the clock digits are the 12 px glyphs x6%s; the font records of lat12, lat24, cjk12 and cjk24 equal the '
-          'pre-expand digests; notice and 4 licence texts present' % (glyphs, len(icons), ' with the plain zero' if plain else ' (CLOCK_PLAIN_ZERO off: the font zero)'))
+          'pre-expand digests; notice and 4 licence texts present; stage 3b: %d clock glyphs in 10 tables equal the 12 px '
+          'glyphs x2, x4, x6, x8%s, and the segment and dot-matrix drawings of clock-tables.txt, with their advances' % (
+              glyphs, len(icons), ' with the plain zero' if plain else ' (CLOCK_PLAIN_ZERO off: the font zero)', clock_glyphs,
+              ' with the plain zero of clock-digits.txt' if plain else ' with the font zero (CLOCK_PLAIN_ZERO off)'))
     return 0
 
 

@@ -3,8 +3,9 @@
 
 Font test 1 (TMG21, a private experiment) draws the 20 px and 24 px default-chain text from two chained tables per size,
 Latin first and then CJK, ahead of stock Roboto (src/font-v1/font_test.c). This tool writes the four chained tables,
-the clock table, the 48 px icon table, their lv_font_t templates and the in-image notice, copies the font's licence texts
-next to them, and writes src/board-emu-v2/tb_icons.h (the icon and mark code points). Host only; standard library only; never connects to a device.
+the clock tables, the 48 px icon table, their lv_font_t templates and the in-image notice, copies the font's licence
+texts next to them, and writes src/board-emu-v2/tb_icons.h (the icon and mark code points). Host only; standard library
+only; never connects to a device.
 
 Inputs, under $TURBO_INPUTS/fonts/fusion-pixel-12px-v2026.11.10/, each pinned below by SHA-256:
   fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip  the upstream release zip (github.com/TakWolf/fusion-pixel-font,
@@ -17,8 +18,11 @@ and in the tree, pinned by SHA-256 below (ICONS_SHA256):
                                                           verbatim copy of the board design's file); its 46 icons of
                                                           12x12 go in, in file order, and four of its marks (MARKS);
                                                           not the other marks or the 16x16 samples
-  assets/fonts/clock-digits.txt                          the clock's plain zero (original drawing, a verbatim copy of
-                                                          the board design's file): glyph zero-plain, 5x8
+  assets/fonts/clock-digits.txt                          the clock's plain zero (CLOCK_DIGITS_SHA256; original drawing,
+                                                          a verbatim copy of the board design's file): glyph
+                                                          zero-plain, 5x8
+  assets/fonts/clock-tables.txt                          the segment and dot-matrix clock digits (CLOCK_TABLES_SHA256;
+                                                          original drawings, a verbatim copy of the board design's file)
 
 Tables:
   lat12  from the latin file: ASCII 0x20..0x7E, Latin-1 0xA0..0xFF (the font has no U+00AD) and the eight General
@@ -44,6 +48,15 @@ Tables:
   ico48  the 46 icons expanded four times (expanded(t, 4)): 48x48 px cells, advance 48, line height 48, base 8, kept as
          their tight ink box; the same code points as in lat12. No font chain; the board's edge stop builds a font
          object from tft_ico48_font at run time (tft_icon48_font_new). Template marked unused, as clk72's.
+  clk24, clk48, clk96  (board stage 3b, EMU-only clocks) the same eleven glyphs as clk72 expanded 2, 4 and 8 times.
+         With CLOCK_PLAIN_ZERO their '0' is the plain zero too: every pixel clock table (PLAIN_ZERO_SCALES: 2, 4, 6, 8)
+         follows the one switch, so the pixel clock has the same zero at every size. Digit boxes 10x16, 20x32, 40x64.
+         Appended after ico48, so the tables before them stay byte for byte.
+  seg34, seg51, seg68, dot28, dot49, dot63  (board stage 3b) the segment and dot-matrix clock digits of
+         assets/fonts/clock-tables.txt at sizes M, L and XL (the number is the digit height): '0'..'9' and ':', each
+         drawn in a fixed box whose bottom row sits on the baseline, kept as its tight ink box; advance as the file
+         gives it; line height = the box height, base line 0. TurboIO's own drawings, not font glyphs (their zero is
+         drawn plain and does not follow CLOCK_PLAIN_ZERO).
 The general expand is expanded(t, n): each pixel an n x n block; box, offsets and advance x n; line height 12n and
 base 2n. n = 2 gives the earlier doubling byte for byte (tests/font_tables_test.py keeps digests of the lat24 and
 cjk24 records made before it).
@@ -88,6 +101,12 @@ CLOCK_DIGITS_PATH = os.path.join(ROOT, 'assets', 'fonts', 'clock-digits.txt')
 CLOCK_DIGITS_SHA256 = '3c68081ee760e5129d42566a43db7ba886d57ecce99a5eb6a1a807cc78da87b4'
 CLOCK_PLAIN_ZERO = True   # OQ25 default: the plain zero for clock digits only (False: the font's marked zero, stage 2)
 ICON48_SCALE = 4
+CLOCK_SCALES = (2, 4, 8)                 # board stage 3b: the pixel clock's S, M and XL tables (clk72 is L)
+PLAIN_ZERO_SCALES = (2, 4, 6, 8)         # the pixel clock tables that take the plain zero when CLOCK_PLAIN_ZERO is on
+CLOCK_TABLES_PATH = os.path.join(ROOT, 'assets', 'fonts', 'clock-tables.txt')
+CLOCK_TABLES_SHA256 = '62b087e9a6cb4012c26736389f1b90ad8a37450b94a75bfe418cae76293a7611'
+CLOCK_STYLES = (('segment', 'seg'), ('dots', 'dot'))   # clock-tables.txt style -> table name prefix
+CLOCK_SIZES = ('M', 'L', 'XL')
 FONT_DIR = os.path.join('fonts', 'fusion-pixel-12px-v2026.11.10')
 ZIP_NAME = 'fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip'
 ZIP_SHA256 = 'bbf8efa39f165dee5e52ed1c2ccc21f7d7d32dd6e536190cba55065220b2c0a5'
@@ -112,9 +131,10 @@ WORDS_PER_LINE = 8
 NOTICE_FMT = ('Fusion Pixel Font 12px Mono 2026.11.10, Copyright (c) 2022, TakWolf (https://takwolf.com), '
           'licensed under the SIL Open Font License, Version 1.1; with glyphs from Ark Pixel Font '
           '(Copyright (c) 2021, TakWolf), Cubic 11 and Galmuri (Copyright (c) 2019-2025 Lee Minseo). '
-          'Modified Version: subset, 1 bpp tables, doubled for 24 px and six times for a 72 px clock%s, with 46 added TurboIO pixel '
-              'icons at U+E000..U+E02D (also four times for 48 px) and 4 marks at U+E02E..U+E031. Licence texts ship with '
-              'the source (firmware/src/font-v1/LICENSES). Font name in this firmware: turbo-px12.')
+          'Modified Version: subset, 1 bpp tables, doubled for 24 px, and digits and colon two, four, six and eight '
+              'times for clocks%s, with 46 added TurboIO pixel icons at U+E000..U+E02D (also four times for 48 px) and 4 '
+              'marks at U+E02E..U+E031. Licence texts ship with the source (firmware/src/font-v1/LICENSES). Font name in '
+              'this firmware: turbo-px12.')
 
 
 def notice():
@@ -198,6 +218,36 @@ def plain_zero(lat_zero, path=CLOCK_DIGITS_PATH):
     glyph = (adv, (w, h, ox, oy), bits)
     assert tight(glyph)[:5] == (adv, bw, bh, ox, oy), 'zero-plain does not fill its box'
     return glyph
+
+
+def load_clock_tables(path=CLOCK_TABLES_PATH):
+    """{(style, size): {code point: glyph in parse_bdf's form}} from clock-tables.txt: 'glyph <style>-<size>-<char>
+    <w>x<h> adv <a>' and h rows; each glyph's box stands on the baseline (BBX w h 0 0), dwidth = adv."""
+    data = open(path, 'rb').read()
+    if sha(data) != CLOCK_TABLES_SHA256:
+        raise SystemExit('font_tables: %s is not the pinned clock tables file' % os.path.relpath(path, ROOT))
+    lines = data.decode('ascii').splitlines()
+    out, i = {}, 0
+    while i < len(lines):
+        head = lines[i].split()
+        i += 1
+        if not head or head[0] != 'glyph':
+            continue
+        style, size, ch = head[1].split('-')
+        w, h = (int(v) for v in head[2].split('x'))
+        assert head[3] == 'adv', 'bad glyph head ' + lines[i - 1]
+        rows = lines[i:i + h]
+        i += h
+        assert len(rows) == h and all(len(r) == w and set(r) <= set('.#') for r in rows), 'bad glyph ' + head[1]
+        cp = ord(':') if ch == 'colon' else ord(ch)
+        glyphs = out.setdefault((style, size), {})
+        assert cp not in glyphs, 'glyph %s twice' % head[1]
+        glyphs[cp] = (int(head[4]), (w, h, 0, 0), [int(r.replace('#', '1').replace('.', '0'), 2) for r in rows])
+    assert sorted(out) == sorted((st, sz) for st, _ in CLOCK_STYLES for sz in CLOCK_SIZES), sorted(out)
+    for key, glyphs in out.items():
+        assert sorted(glyphs) == list(CLOCK_CODES), key
+        assert len({g[1][1] for g in glyphs.values()}) == 1, '%s: glyph heights differ' % (key,)
+    return out
 
 
 def load_icons(path=ICONS_PATH):
@@ -375,13 +425,27 @@ def tables():
     under = (lat_props['UNDERLINE_POSITION'], lat_props['UNDERLINE_THICKNESS'])
     out = []
     for name, glyphs, codes, scales in (('lat', lat_icons, lat_codes + icon_codes, (1, 2)), ('cjk', zh, cjk_codes, (1, 2)),
-                                        ('clk', clock, list(CLOCK_CODES), (CLOCK_SCALE,)),
+                                        ('clk', clock if CLOCK_SCALE in PLAIN_ZERO_SCALES else lat, list(CLOCK_CODES),
+                                         (CLOCK_SCALE,)),
                                         ('ico', lat_icons, icon_codes, (ICON48_SCALE,))):
         for scale in scales:
             # stage 3a: the four marks are in lat24 only (the edge stop and the pager draw them doubled)
             cs = codes + mark_codes if (name, scale) == ('lat', 2) else codes
             out.append(dict(name='%s%d' % (name, 12 * scale), codes=cs, line=line * scale, base=base * scale,
                             under=(under[0] * scale, under[1] * scale), table=build_table(glyphs, cs, scale)))
+    # Board stage 3b: the clock tables, appended after ico48, so the tables before them stay byte for byte. The pixel
+    # tables take the plain zero exactly as clk72 does (the `clock` glyphs follow CLOCK_PLAIN_ZERO).
+    for scale in CLOCK_SCALES:
+        glyphs = clock if scale in PLAIN_ZERO_SCALES else lat
+        out.append(dict(name='clk%d' % (12 * scale), codes=list(CLOCK_CODES), line=line * scale, base=base * scale,
+                        under=(under[0] * scale, under[1] * scale), table=build_table(glyphs, list(CLOCK_CODES), scale)))
+    drawn = load_clock_tables()
+    for style, prefix in CLOCK_STYLES:
+        for size in CLOCK_SIZES:
+            glyphs = drawn[(style, size)]
+            h = glyphs[ord('0')][1][1]
+            out.append(dict(name='%s%d' % (prefix, h), codes=list(CLOCK_CODES), line=h, base=0, under=(0, 0),
+                            table=build_table(glyphs, list(CLOCK_CODES), 1)))
     return out, licences, icons, marks
 
 
@@ -408,10 +472,12 @@ def render(ts):
          ' * Copyright (c) 2022, TakWolf (https://takwolf.com), with glyphs from Ark Pixel Font, Cubic 11 and Galmuri.\n',
          ' * Licensed under the SIL Open Font License, Version 1.1; the licence texts are in LICENSES/ next to this file.\n',
          ' * This file is a Modified Version of the Font Software (a subset converted to 1 bpp tables, doubled for 24 px,\n',
-         ' * digits and colon six times for a 72 px clock%s, 46 TurboIO pixel icons added at\n' % (
+         ' * digits and colon two, four, six and eight times for clocks%s, 46 TurboIO pixel icons added\n' % (
              ' with a redrawn plain zero' if CLOCK_PLAIN_ZERO else ''),
-         ' * U+E000..U+E02D in the Latin tables and four times in a 48 px icon table, and 4 marks at U+E02E..U+E031 in\n',
-         ' * lat24). It is named turbo-px12 here and is not the original font. */\n',
+         ' * at U+E000..U+E02D in the Latin tables and four times in a 48 px icon table, and 4 marks at U+E02E..U+E031 in\n',
+         ' * lat24). It is named turbo-px12 here and is not the original font. The segment and dot-matrix clock tables\n',
+         ' * (seg*, dot*) are not font glyphs: they are TurboIO drawings (assets/fonts/clock-tables.txt), and the plain\n',
+         ' * zero is one too (clock-digits.txt). */\n',
          '#ifndef TFT_FONT_TABLES_INC\n#define TFT_FONT_TABLES_INC\n',
          'TFT_NOTICE("%s");\n' % notice()]
     for d in ts:
@@ -432,8 +498,8 @@ def render(ts):
         t.append('static const TFTCmap tft_%s_cmaps[%d] = {\n' % (n, len(cmaps)) + '\n'.join(rows) + '\n};\n')
         t.append('static const TFTDsc tft_%s_dsc = TFT_DSC(tft_%s_bitmap, tft_%s_glyph, tft_%s_cmaps, %d);\n' % (
             n, n, n, n, len(cmaps)))
-        # The clock table is in no font chain; a module that does not build the clock font leaves it unused.
-        unused = ' __attribute__((unused))' if n.startswith(('clk', 'ico')) else ''
+        # The clock and icon tables are in no font chain; a module that does not build such a font leaves them unused.
+        unused = ' __attribute__((unused))' if n.startswith(('clk', 'ico', 'seg', 'dot')) else ''
         t.append('static const TFTFont tft_%s_font%s = TFT_FONT(&tft_%s_dsc, %d, %d, %d, %d);\n' % (
             n, unused, n, d['line'], d['base'], d['under'][0], d['under'][1]))
     t.append('#endif\n')
