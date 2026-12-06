@@ -20,6 +20,12 @@ const TFTFont *tft_clock_font_new(void);
    font_tables.inc; a 12x12 icon is a 48x48 cell, advance 48). Made, owned and freed exactly as tft_clock_font_new's font:
    the board makes it for an edge stop's root and frees it with that root. */
 const TFTFont *tft_icon48_font_new(void);
+/* TMG23 (R1, board off = TMG22): the board's 24 px icons and marks, the 46 TurboIO icons at U+E000.. twice and the 6 marks
+   at U+E02E..U+E033 (tft_tbi24 in font_tables.inc; line height 24 and base line 4, as the lat24 table). Until TMG23 they sat
+   in lat24 and lat12, which tft_preload_shim installs in the default chains at every boot; no default-chain font holds
+   them now. Made, owned and freed exactly as tft_clock_font_new's font: the board makes one per root, only on building a
+   view (after its guard armed it), and frees it with that root. No fallback: a label in it draws only icons and marks. */
+const TFTFont *tft_icon24_font_new(void);
 /* Board stage 3b (EMU-only board): the clock digit tables of font_tables.inc ('0'..'9' and ':' only), by id. The pixel
    tables are the lat12 glyphs 2, 4, 6 and 8 times (clk24, clk48, clk72, clk96; all four with the plain zero of
    assets/fonts/clock-digits.txt while font_tables.py's CLOCK_PLAIN_ZERO is on); the segment and dot-matrix tables are

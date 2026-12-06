@@ -33,11 +33,11 @@ void tb_pager(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge){
   }
   /* A head only where the side has an edge stop (tb_stop_type): every kind but "none" (stage 4b: the dial, kind 5, too). */
   if(tb_stop_type(strip[TB_REC_BEYOND_L],strip[TB_REC_BEYOND_L+1])!=TB_STOP_NONE)
-    (void)tb_label_in(c,tb_chev_left_x(nl,nr),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_LEFT?TIO_LENS_HIGH:TIO_LENS_TRACK,
-                      TB_MARK_CHEV_LEFT_U8,NULL);
+    (void)tb_icon_label(c,tb_chev_left_x(nl,nr),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_LEFT?TIO_LENS_HIGH:TIO_LENS_TRACK,
+                      TB_MARK_CHEV_LEFT_U8);
   if(tb_stop_type(strip[TB_REC_BEYOND_R],strip[TB_REC_BEYOND_R+1])!=TB_STOP_NONE)
-    (void)tb_label_in(c,tb_chev_right_x(nl,nr),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_RIGHT?TIO_LENS_HIGH:TIO_LENS_TRACK,
-                      TB_MARK_CHEV_RIGHT_U8,NULL);
+    (void)tb_icon_label(c,tb_chev_right_x(nl,nr),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_RIGHT?TIO_LENS_HIGH:TIO_LENS_TRACK,
+                      TB_MARK_CHEV_RIGHT_U8);
 }
 /* Stage 4b (B4): the second layer's pager, centred on x 270 at y: the up arrow head (track), the first page as the double bar,
  * each further page a 4x4 dot at a 12 px pitch, the current one high and the rest track (none current on the edge stop),
@@ -45,16 +45,16 @@ void tb_pager(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge){
 void tb_pager_l2(TBCur *c,const uint8_t *strip,int page,int y,unsigned edge){
   int n=(int)tb_strip_l2_count(strip),w;
   if(n<1)return;
-  (void)tb_label_in(c,tb_pager_x(0,n-1,0,&w)-TB_CHEV_UP_DX,y-TB_CHEV_UP_DY,TB_CHEV_UP_W,TB_CHEV_UP_H,TIO_LENS_TRACK,TB_MARK_CHEV_UP_U8,NULL);
+  (void)tb_icon_label(c,tb_pager_x(0,n-1,0,&w)-TB_CHEV_UP_DX,y-TB_CHEV_UP_DY,TB_CHEV_UP_W,TB_CHEV_UP_H,TIO_LENS_TRACK,TB_MARK_CHEV_UP_U8);
   for(int q=1;q<=n;q++){
     int x=tb_pager_x(0,n-1,q-1,&w);
     uint32_t col=q==page&&!edge?TIO_LENS_HIGH:TIO_LENS_TRACK;
-    if(q==1)(void)tb_label_in(c,x,y-TB_LAYER_BAR_DY,TB_LAYER_BAR_W,TB_LAYER_BAR_H,col,TB_MARK_LAYER_BAR_U8,NULL);
+    if(q==1)(void)tb_icon_label(c,x,y-TB_LAYER_BAR_DY,TB_LAYER_BAR_W,TB_LAYER_BAR_H,col,TB_MARK_LAYER_BAR_U8);
     else (void)tb_box(c,x,y,w,TB_PAGER_DOT,col,true);
   }
   if(tb_stop_type(strip[TB_REC_BEYOND_L2],strip[TB_REC_BEYOND_L2+1])!=TB_STOP_NONE)
-    (void)tb_label_in(c,tb_chev_right_x(0,n-1),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_RIGHT?TIO_LENS_HIGH:TIO_LENS_TRACK,
-                      TB_MARK_CHEV_RIGHT_U8,NULL);
+    (void)tb_icon_label(c,tb_chev_right_x(0,n-1),y-TB_CHEV_DY,TB_CHEV_W,TB_CHEV_H,edge==TB_EDGE_RIGHT?TIO_LENS_HIGH:TIO_LENS_TRACK,
+                      TB_MARK_CHEV_RIGHT_U8);
 }
 unsigned tb_page_frame(const TBPage *pg){
   TBGridDef g;
@@ -114,7 +114,7 @@ static void last_stop(TBCur *c,int ix,int y,int name_w,const TBCtx *x,bool caret
   bool sel=x->msel==TB_MSEL_LAST;
   const char *name=last_name(x);
   int nx=ix+TB_ICON_PX+TB_LAST_GAP;
-  (void)tb_label(c,ix,y,TB_ICON_PX,sel?TIO_LENS_FULL:TIO_LENS_MID,last_icon(x));
+  (void)tb_icon_label(c,ix,y,TB_ICON_PX,TB_TEXT_H,sel?TIO_LENS_FULL:TIO_LENS_MID,last_icon(x));
   (void)tb_text_fit(c,nx,y,name_w,sel?level_color(tb_name_level(TB_ST_ITEM,name)):TIO_LENS_MID,name);
   if(sel&&caret)(void)tb_box(c,nx,y+TB_CARET_UNDER,TB_CARET_W,TB_CARET_H,TIO_LENS_FULL,true);
 }
@@ -165,7 +165,7 @@ static void tile(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x,unsign
   unsigned app=tb_block_app(b);
   if(app==TB_APP_NONE||!tb_is_tile(b->type))return;
   TBTileShape sh=tb_tile_shape(*r);
-  (void)tb_label(c,sh.icon.x,sh.icon.y,TB_ICON_PX,level_color(tb_icon_level(st)),app_icon(app));
+  (void)tb_icon_label(c,sh.icon.x,sh.icon.y,TB_ICON_PX,TB_TEXT_H,level_color(tb_icon_level(st)),app_icon(app));
   if(!sh.named)return;
   const char *name=msg?tb_str(TT_BOARD_NOT_OPEN,x->lang):tb_target_name(app,x->lang);
   uint32_t color=msg?TIO_LENS_HIGH:level_color(tb_name_level(st,name));
@@ -249,7 +249,7 @@ static void centred_in(TBCur *c,const TBRect *r,uint32_t color,const char *s){
 static void icon_value(TBCur *c,const TBRect *r,const char *icon,uint32_t icolor,const char *v,uint32_t vcolor){
   char fit[TB_TXT+4];
   int w=tb_fit(v,r->w-TB_ICON_PX-TB_CHIP_ICON_GAP,fit,sizeof fit),all=TB_ICON_PX+TB_CHIP_ICON_GAP+w,x0=r->x+(r->w-all)/2,y=mid_y(r);
-  (void)tb_label(c,x0,y+TB_CHIP_ICON_DY,TB_ICON_PX,icolor,icon);
+  (void)tb_icon_label(c,x0,y+TB_CHIP_ICON_DY,TB_ICON_PX,TB_TEXT_H,icolor,icon);
   (void)tb_label(c,x0+TB_ICON_PX+TB_CHIP_ICON_GAP,y,w,vcolor,fit);
 }
 /* Next event (B8): M and wider, the label "Next" at y+4 and the line (time, title) at y+40; a row cell, the line alone; below
@@ -324,7 +324,7 @@ static void weather_block(TBCur *c,const TBRect *r,const TBData *d,unsigned st){
   uint32_t vcolor=st==TB_ST_DIM?TIO_LENS_MID:TIO_LENS_HIGH;
   if(!d->wx_have){
     int w=tb_fit("--",r->w,fit,sizeof fit);
-    (void)tb_label(c,r->x+(r->w-w)/2,mid_y(r)+TB_CHIP_ICON_DY,TB_ICON_PX,TIO_LENS_MID,"");
+    (void)tb_icon_label(c,r->x+(r->w-w)/2,mid_y(r)+TB_CHIP_ICON_DY,TB_ICON_PX,TB_TEXT_H,TIO_LENS_MID,"");
     (void)tb_label(c,r->x+(r->w-w)/2,mid_y(r),w,TIO_LENS_MID,fit);
     return;
   }
@@ -500,7 +500,7 @@ void tb_edge_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
       (void)tb_label(c,vx+vw+TB_EDGE_GAP,TB_EDGE_LABEL_Y,tb_text_px(a),TIO_LENS_MID,a);
       centred(c,TB_EDGE_AUTO_Y,TIO_LENS_MID,tb_str(TT_BOARD_AUTO_HOLDS,x->lang));
     }
-    (void)tb_label_in(c,ax,TB_EDGE_ARROW_Y,TB_EDGE_ARROW_W,TB_EDGE_ARROW_H,TIO_LENS_HIGH,arrow,NULL);
+    (void)tb_icon_label(c,ax,TB_EDGE_ARROW_Y,TB_EDGE_ARROW_W,TB_EDGE_ARROW_H,TIO_LENS_HIGH,arrow);
     return;
   }
   if(stop==TB_STOP_NONE)return;
@@ -511,5 +511,5 @@ void tb_edge_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
   icon48(t,c,TB_EDGE_ICON_X,click?TB_EDGE_CLICK_ICON_Y:TB_EDGE_OPEN_ICON_Y,TIO_LENS_HIGH,app_icon(app));
   centred(c,click?TB_EDGE_CLICK_NAME_Y:TB_EDGE_OPEN_NAME_Y,level_color(tb_name_level(TB_ST_ITEM,name)),name);
   /* Turning further does nothing at a click-only stop: its arrow head is mid. */
-  (void)tb_label_in(c,ax,TB_EDGE_ARROW_Y,TB_EDGE_ARROW_W,TB_EDGE_ARROW_H,click?TIO_LENS_MID:TIO_LENS_HIGH,arrow,NULL);
+  (void)tb_icon_label(c,ax,TB_EDGE_ARROW_Y,TB_EDGE_ARROW_W,TB_EDGE_ARROW_H,click?TIO_LENS_MID:TIO_LENS_HIGH,arrow);
 }

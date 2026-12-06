@@ -200,7 +200,8 @@ void native_align(void *a, int b, int c, int d) { Obj *o = a; CHECK(b == 1); if 
 /* Label calls on an object that is not a label write label fields past a plain lv_obj on the target: a failure here. */
 static int wrong_kind;
 static void need_label(Obj *o, const char *what) { if (o->kind != K_LABEL) { printf("FAIL: %s on a non-label object\n", what); fails++; wrong_kind++; } }
-void native_label_text(void *o, const char *s) { need_label(o, "label text"); snprintf(((Obj *)o)->text, sizeof ((Obj *)o)->text, "%s", s); ((Obj *)o)->sets++; }
+static void icon_font_check(const Obj *o, const char *s);   /* TMG23 (R1), below the font registries */
+void native_label_text(void *o, const char *s) { need_label(o, "label text"); icon_font_check(o, s); snprintf(((Obj *)o)->text, sizeof ((Obj *)o)->text, "%s", s); ((Obj *)o)->sets++; }
 void menu_text_font(void *a, void *b, uint32_t c) { (void)c; ((Obj *)a)->font = b; }
 void native_text_color(void *a, uint32_t b, uint32_t c) { (void)c; Obj *o = a; need_label(o, "text colour"); if (o->color != b) o->sets++; o->color = b; }
 void dc_text_mode(void *a, int b) { (void)a; CHECK(b == 4); }
@@ -400,6 +401,37 @@ const TFTFont *tft_icon48_font_new(void) {
   if (nfont_reg < 256) font_reg[nfont_reg++] = f;
   return f;
 }
+/* TMG23 (R1): the board's 24 px icon font (one per root, made on its first icon label), counted and registered the same way. */
+/* Kept out of live_fonts and fonts_made (the clock and 48 px icon fonts' counts): its own counts and registry; a free while a
+ * label still holds it fails as for the others. */
+static int icon24_made, live_icon24, fail_icon24;
+static const void *icon24_reg[256];
+static int nicon24_reg;
+const TFTFont *tft_icon24_font_new(void) {
+  if (fail_font || fail_icon24) return NULL;
+  TFTFont *f = malloc(sizeof *f);
+  memcpy(f, &tft_tbi24_font, sizeof *f);
+  live_icon24++; icon24_made++;
+  if (nicon24_reg < 256) icon24_reg[nicon24_reg++] = f;
+  return f;
+}
+/* TMG23 (R1): every text a label gets is checked against its font. A text with a private-use code point (the board's icons
+ * and marks) must be in one of the board's own icon fonts (the 24 px icon font or the 48 px one), never in the stock 24 px
+ * chain (whose lat24 holds no icon since TMG23); a label in the 24 px icon font holds icons and marks only (or nothing). */
+static int icon_texts;
+static bool is_icon24(const void *f) { for (int i = 0; i < nicon24_reg; i++) if (icon24_reg[i] == f) return true; return false; }
+static bool is_icon48(const void *f) {
+  for (int i = 0; i < nfont_reg; i++) if (font_reg[i] == f) return ((const TFTFont *)f)->line_height == tft_ico48_font.line_height;
+  return false;
+}
+static void icon_font_check(const Obj *o, const char *s) {
+  bool pua = false, other = false;
+  uint32_t first = 0;
+  for (size_t i = 0; s && s[i];) { uint32_t c = tb_utf8_next(s, &i); if (c >= 0xE000u && c <= 0xF8FFu) { if (!pua) first = c; pua = true; } else other = true; }
+  if (pua) icon_texts++;
+  if (pua && !is_icon24(o->font) && !is_icon48(o->font)) { printf("FAIL: icon text U+%04X in a label outside the board's icon fonts\n", (unsigned)first); fails++; }
+  if (other && is_icon24(o->font)) { printf("FAIL: text \"%s\" in the 24 px icon font\n", s); fails++; }
+}
 /* Stage 3a: stock's brightness getter and setter, the OTA byte and the auto-brightness getter. */
 static int bright_level = 6, bright_get_override = -1, bright_sets, bright_gets, bright_last_set = -1, bright_last_trigger = -1;
 volatile uint8_t stock_pref_force_sync;
@@ -419,9 +451,14 @@ static bool auto_value = true;
 static int auto_calls;
 bool stock_auto_brightness(void) { auto_calls++; return auto_value; }
 void tio_lv_free(void *p) {
-  bool font = false;
+  bool font = false, icon24 = false;
   for (int i = 0; i < nfont_reg; i++) if (font_reg[i] == p) { font = true; font_reg[i] = font_reg[--nfont_reg]; break; }
-  if (font) {
+  for (int i = 0; i < nicon24_reg; i++) if (icon24_reg[i] == p) { icon24 = true; icon24_reg[i] = icon24_reg[--nicon24_reg]; break; }
+  if (icon24) {
+    for (int i = 0; i < npool; i++)
+      if (pool[i].alive && pool[i].font == p) { printf("FAIL: icon24 font freed while a label holds it\n"); fails++; }
+    live_icon24--;
+  } else if (font) {
     for (int i = 0; i < npool; i++)
       if (pool[i].alive && pool[i].font == p) { printf("FAIL: font freed while a label holds it\n"); fails++; }
     live_fonts--;
@@ -688,6 +725,11 @@ static void readers(void) {
 }
 
 static TBTail *t;
+/* TMG23 (R1): a scratch root's own tail, so a block or line drawn alone has the font list its icon labels need
+ * (tb_icon_label); scratch_done releases it as root_deleted would (labels moved off the icon font, the font freed). */
+static TBTail scratch_tail;
+static TBCur scratch_cur(Obj *s) { memset(&scratch_tail, 0, sizeof scratch_tail); scratch_tail.root = s; return (TBCur){s, 0, false, true, &scratch_tail}; }
+static void scratch_done(Obj *s) { tb_clocks_release(&scratch_tail); del_obj(s); }
 static Obj *view(void) { return t->root; }
 static Obj *kid(unsigned i) { return i < view()->n ? view()->kids[i] : NULL; }
 static bool label_at(const char *s, int x, int y, uint32_t color) {
@@ -1563,12 +1605,14 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
   /* ---- item 12: lifetime and heap over 50 stop rounds and 100 brightness steps ---- */
   {
     int hb = heap_blocks, lt = live_timers, lf = live_fonts, sn = snapshot_calls, ll = live_lv;
+    int l3 = t->clocks ? 1 : 0;   /* TMG23: page 3's own list (its icon font), replaced by the stop's */
     bright_level = 1;
     for (int r = 0; r < 50; r++) {
       tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT && live_fonts == lf + 1 && live_timers == lt + 1);
       /* Merge of 3a and 3b: the stop's 48 px icon font is listed in the root's clock list (one more LVGL block while the
        * stop shows, no clock in it), and a minute on a stop changes no object and draws no clock. */
-      CHECK(live_lv == ll + 1 && t->clocks && t->clocks->n == 0 && t->clocks->icon48 && t->clocks->icon48_label == t->batt_icon);
+      CHECK(live_lv == ll - l3 + 1 && t->clocks && t->clocks->n == 0 && t->clocks->icon48 && t->clocks->icon48_label == t->batt_icon);
+      CHECK(t->clocks->icon24 && live_icon24 == 1 && label_text(TB_MARK_EDGE_RIGHT_U8) && label_text(TB_MARK_EDGE_RIGHT_U8)->font == t->clocks->icon24);
       if (r == 0) {   /* no new object, no changed text, box, colour or font, no set call (board5 fix round: the digest) */
         int objs = npool, sets = sets_total(view());
         uint64_t sig = tree_sig(view(), 0xcbf29ce484222325ull);
@@ -1598,13 +1642,14 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
    * In 2 the list and the icon font are kept (no label left on a freed font, trace 165) and freed by the next root. ---- */
   {
     int lt = live_timers, lf = live_fonts, ll = live_lv, hb = heap_blocks;
+    int l3 = t->clocks ? 1 : 0;   /* TMG23: page 3's own list (its icon font) */
     for (int m = 0; m < 3; m++) {
       bright_level = 8;
       if (m == 0) fail_lv = 1; else if (m == 1) fail_font = 1;
       tick_ms += 1000; CHECK(board_key_event(bv, TB_KEY_NEXT) && t->edge == TB_EDGE_RIGHT && t->edge_level == 8);
       if (m < 2) {
         CHECK(t->dyn == TB_DYN_PARTIAL && !label_text(TB_ICON_SUN_U8) && live_fonts == lf && !t->font_used);
-        CHECK(m == 0 ? !t->clocks && live_lv == ll : t->clocks && !t->clocks->icon48 && live_lv == ll + 1);
+        CHECK(m == 0 ? !t->clocks && live_lv == ll - l3 : t->clocks && !t->clocks->icon48 && !t->clocks->icon24 && live_lv == ll - l3 + 1);
         CHECK(label_at("Brightness", 212, 104, TIO_LENS_HIGH) && label_text("8/17"));
         int sets = bright_sets;
         tick_ms += 700; CHECK(board_key_event(bv, TB_KEY_NEXT) && bright_sets == sets + 1 && t->edge_level == 9 && label_text("9/17"));
@@ -1613,16 +1658,19 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
         tick_ms += 3000; run_timer(t->probe);
         CHECK(!t->edge && t->page == 3 && t->dyn != TB_DYN_PARTIAL);
       } else {
-        CHECK(bright_stop_ok(TB_EDGE_RIGHT, 8, false, true) && live_fonts == lf + 1 && live_lv == ll + 1);
+        CHECK(bright_stop_ok(TB_EDGE_RIGHT, 8, false, true) && live_fonts == lf + 1 && live_lv == ll - l3 + 1);
         host_logged = 0; int k165 = trace165;
         const void *kept = t->clocks;
         fail_font24 = 1;
         tick_ms += 3000; run_timer(t->probe);   /* the stop's root dies with no 24 px font: kept, the page is partial */
-        CHECK(!t->edge && t->page == 3 && trace165 == k165 + 1 && t->clocks == kept && t->clocks->orphan && !t->font_used);
-        CHECK(live_fonts == lf + 1 && live_lv == ll + 1);
+        /* TMG23: page 3's first icon label is the kept list's next use, so the new root frees it (with the 48 px font) at
+         * once and makes its own list for the icon font; without page icons it is freed by the next root, as before. */
+        (void)kept;
+        CHECK(!t->edge && t->page == 3 && trace165 == k165 + 1 && t->clocks && !t->clocks->orphan && !t->clocks->icon48);
+        CHECK(live_fonts == lf && live_lv == ll && live_icon24 == l3);
         fail_font24 = 0;
         m8_hook_board_show(bv);   /* the next root frees the kept list and its font */
-        CHECK(t->page == 3 && t->dyn != TB_DYN_PARTIAL && !t->clocks && trace165 == k165 + 1);
+        CHECK(t->page == 3 && t->dyn != TB_DYN_PARTIAL && (!t->clocks || (!t->clocks->orphan && !t->clocks->icon48)) && trace165 == k165 + 1);
       }
       if (t->probe) { tick_ms += 250; run_timer(t->probe); }
       CHECK(!t->probe && live_timers == lt && live_fonts == lf && live_lv == ll && heap_blocks == hb);
@@ -2369,6 +2417,7 @@ static int clocks_main(const char *dir) {
   /* The stock root dies: every clock object, font, canvas buffer and the list die with it. */
   del_obj(root);
   CHECK(t->root == NULL && t->clocks == NULL && live_fonts == 0 && live_lv == 0 && heap_blocks == 0 && live_timers == 0);
+  CHECK(live_icon24 == 0);
   free(bv);
   for (int i = 0; i < 3; i++) { free(vec_reg[i]); free(vec_light[i]); free(vec_wide[i]); }
   printf("stage 3b brightness (stand-in vector fonts): highest peak %.3f (%s), limit %.2f\n", worst, worst_name, LB_PEAK_MAX);
@@ -2503,7 +2552,7 @@ int main(int argc, char **argv) {
   void *old_root = t->root;
   CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && t->root != old_root && !((Obj *)old_root)->alive && event_calls == 0);
   CHECK(live_timers == 1 && heap_blocks == 1);
-  CHECK(live_fonts == 0 && t->clocks == NULL && live_lv == 0 && !t->font_used);   /* the clock font died with Main's root, after leaving its label */
+  CHECK(live_fonts == 0 && t->clocks && !t->clocks->n && t->clocks->icon24 && live_lv == 1 && live_icon24 == 1);   /* the clock font died with Main's root, after leaving its label; TMG23: Right 1's list holds only its icon font */
   /* Right 1, English. */
   CHECK(box_at(kid(3), 278, 30, 4, 4, TIO_LENS_HIGH) && box_at(kid(2), 258, 30, 12, 4, TIO_LENS_TRACK));
   CHECK(label_at("Today", 40, 18, TIO_LENS_MID) && label_at("13:47", 440, 18, TIO_LENS_MID) && t->clock == find_text(view(), "13:47"));
@@ -2692,7 +2741,7 @@ int main(int argc, char **argv) {
     hand->title_of[0] = TB_NO_TITLE;
     bool untitled = false;
     Obj *scratch = new_obj(NULL, K_BOX);
-    TBCur hc = {scratch, 0, false, true};
+    TBCur hc = scratch_cur(scratch);
     (void)tb_main_lines(&hc, strip_get(), hand, &cx, &untitled);
     CHECK(untitled && hc.ok && scratch->n == 6 && scratch->kids[4]->text[0] == 0 && scratch->kids[5]->text[0] == 0);
     hand->title_of[0] = 0; strcpy(hand->titles[0], "Lunch");
@@ -2797,14 +2846,16 @@ int main(int argc, char **argv) {
   fail_font24 = 1;
   tick_ms += 1000;
   host_logged = 0; int k165 = trace165;
-  CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && live_fonts == 1 && t->clocks == kept && t->clocks->orphan && !t->font_used);
+  /* TMG23: Right 1's first icon label is the kept list's next use: its build frees the list and the clock font at once. */
+  (void)kept;
+  CHECK(m8_hook_board_event(bv, &e) && t->page == 1 && live_fonts == 0 && t->clocks && !t->clocks->orphan && !t->clocks->n && live_icon24 == 1);
   CHECK(trace165 == k165 + 1);   /* stage 3a's trace 165 on this path (board5 fix round) */
   fail_font24 = 0;
   tick_ms += 1000;
   e = key_event(vm, TB_KEY_PREV); CHECK(m8_hook_board_event(bv, &e) && t->page == 0 && fonts_made == made + 1 && live_fonts == 1);
   CHECK(t->clock && ((Obj *)t->clock)->font == t->clocks->font[TFT_DIGITS_PX6] && t->font_used && live_lv == 1);
   tick_ms += 1000;
-  CHECK(m8_hook_board_event(bv, &e) && t->page == -1 && live_fonts == 0 && t->clocks == NULL && live_lv == 0);
+  CHECK(m8_hook_board_event(bv, &e) && t->page == -1 && live_fonts == 0 && (!t->clocks || !t->clocks->n) && live_lv == (t->clocks ? 1 : 0));
   /* A partial page (review 1, finding 1): with the stock 24 px font missing, a build makes the boxes and the clock but no
    * text label, so root's children no longer follow the walk order. An apply or a minute tick on such a page must never
    * walk it by index (that would put label text into a box); it is rebuilt instead. On Main and on Right 1. */
@@ -2886,6 +2937,8 @@ int main(int argc, char **argv) {
   CHECK(!tb_vm_event(&e));
   free(bv);
   CHECK(live_timers == 0 && heap_blocks == 0 && gmtime_calls > 0 && live_fonts == 0 && fonts_made > 3 && live_lv == 0);
+  CHECK(live_icon24 == 0 && icon24_made > 0 && icon_texts > 0);   /* TMG23: every icon font freed; icon texts were checked */
+  printf("TMG23 icon fonts: %d made (one per root with icons), %d icon texts set, each in a board icon font\n", icon24_made, icon_texts);
   printf("brightness peaks: main-en %.3f, r1-en %.3f, l1-en %.3f, main-zh %.3f, r1-zh %.3f, l1-zh %.3f (limit %.2f)\n",
          peak[0], peak[1], peak[2], peak[3], peak[4], peak[5], LB_PEAK_MAX);
   /* TMG23: the failure event lines of the whole run, by (event, result); with TB_INJECT=N the runner checks that pair N's

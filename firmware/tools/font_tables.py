@@ -3,7 +3,7 @@
 
 Font test 1 (TMG21, a private experiment) draws the 20 px and 24 px default-chain text from two chained tables per size,
 Latin first and then CJK, ahead of stock Roboto (src/font-v1/font_test.c). This tool writes the four chained tables,
-the clock tables, the 48 px icon table, their lv_font_t templates and the in-image notice, copies the font's licence
+the clock tables, the board's 24 px and 48 px icon tables, their lv_font_t templates and the in-image notice, copies the font's licence
 texts next to them, and writes src/board-emu-v2/tb_icons.h (the icon and mark code points). Host only; standard library
 only; never connects to a device.
 
@@ -27,17 +27,13 @@ and in the tree, pinned by SHA-256 below (ICONS_SHA256):
 Tables:
   lat12  from the latin file: ASCII 0x20..0x7E, Latin-1 0xA0..0xFF (the font has no U+00AD) and the eight General
          Punctuation forms the latin file draws 6 px wide: U+2018 2019 201C 201D 2024 2025 2026 2027 (U+00B7 is in
-         Latin-1). 198 Latin glyphs.
-         Then the 46 icons as U+E000..U+E02D (the i-th 12x12 icon of the file is U+E000 + i), one FORMAT0_TINY
-         run after the last Latin record: advance 12, placed in the hanzi cell (grid row 0 at 9 px above the
-         baseline, row 11 at 2 px below), kept as their tight ink box. 244 glyphs, 5 cmaps.
+         Latin-1). 198 Latin glyphs, 4 cmaps. TMG23 (R1): lat12, lat24, cjk12 and cjk24 are byte for byte fw/tmg22's
+         (tests/font_tables_test.py compares them with the tag's file); the board's icons and marks are in tbi24 only.
   cjk12  from the zh_hans file: the target set of survey 05 = the 3,500 list, ASCII, ASCII punctuation, GB2312 row 1
          (the gb2312 codec at A1A1..A1FE) and U+FF01..FF5E: 3,781 code points, of which the font has 3,750. Code points
          it lacks are left out and fall through to the stock chain.
   lat24, cjk24  the same glyphs doubled (expanded(t, 2)): each pixel a 2x2 block; box, offsets and advance x2; line
-         height 24, base 4. The icons in lat24 are 24x24 px cells, advance 24. lat24 alone also holds the marks
-         (board stage 3a: four; stage 4b adds chev-up and layer-bar) after the icons, as U+E02E..U+E033 in MARKS order,
-         each doubled with its own box (chev 6x10, edge 16x32, chev-up 10x6, layer-bar 12x6) and its width as advance, its top row at the top of the line (1x: BBX w h 0 10-h).
+         height 24, base 4.
   clk72  the lat12 glyphs '0'..'9' and ':' expanded six times (expanded(t, 6)): each pixel a 6x6 block; box, offsets
          and advance x6; line height 72, base 12. Digit box 30x48, colon box 6x36 (ofs_x 12), advance 36. With
          CLOCK_PLAIN_ZERO (default, the owner's decision for clock digits only), its '0' is clock-digits.txt's
@@ -46,7 +42,7 @@ Tables:
          lv_font_t template is marked unused, so a translation unit that includes the tables without the clock still
          compiles.
   ico48  the 46 icons expanded four times (expanded(t, 4)): 48x48 px cells, advance 48, line height 48, base 8, kept as
-         their tight ink box; the same code points as in lat12. No font chain; the board's edge stop builds a font
+         their tight ink box; the same code points as in tbi24. No font chain; the board's edge stop builds a font
          object from tft_ico48_font at run time (tft_icon48_font_new). Template marked unused, as clk72's.
   clk24, clk48, clk96  (board stage 3b, EMU-only clocks) the same eleven glyphs as clk72 expanded 2, 4 and 8 times.
          With CLOCK_PLAIN_ZERO their '0' is the plain zero too: every pixel clock table (PLAIN_ZERO_SCALES: 2, 4, 6, 8)
@@ -57,6 +53,14 @@ Tables:
          drawn in a fixed box whose bottom row sits on the baseline, kept as its tight ink box; advance as the file
          gives it; line height = the box height, base line 0. TurboIO's own drawings, not font glyphs (their zero is
          drawn plain and does not follow CLOCK_PLAIN_ZERO).
+  tbi24  (TMG23, R1) the board's 24 px icons and marks, in no font chain: the 46 icons as U+E000..U+E02D (the i-th 12x12
+         icon of the file is U+E000 + i), each doubled into a 24x24 px cell, advance 24 (at 1x: placed in the hanzi cell,
+         grid row 0 at 9 px above the baseline, row 11 at 2 px below, kept as their tight ink box), then the marks
+         (MARKS order) as U+E02E..U+E033, each doubled with its own box (chev 6x10, edge 16x32, chev-up 10x6, layer-bar
+         12x6) and its width as advance, its top row at the top of the line (1x: BBX w h 0 10-h). Line height 24, base 4,
+         as lat24, so a board label keeps lat24's line box. The board builds a font object from tft_tbi24_font only after
+         its guard armed it (tft_icon24_font_new); until TMG23 these glyphs sat in lat12 and lat24, which every boot
+         installs in the 20 px and 24 px default chains. Appended last, so the tables before it stay byte for byte.
 The general expand is expanded(t, n): each pixel an n x n block; box, offsets and advance x n; line height 12n and
 base 2n. n = 2 gives the earlier doubling byte for byte (tests/font_tables_test.py keeps digests of the lat24 and
 cjk24 records made before it).
@@ -94,7 +98,7 @@ ICONS_SHA256 = '2b37c40ad5839c8be296fe675ce5ebb3214975c28bf914eb7deeb325e7b8b3e9
 ICON_GRID = 12         # only the icons of this grid go in (not the other marks, not the 16x16 samples)
 ICON_COUNT = 46
 ICON_BASE = 0xE000     # private use: the i-th icon in file order is U+E000 + i
-MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right', 'chev-up', 'layer-bar')   # lat24 only, after the icons
+MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right', 'chev-up', 'layer-bar')   # tbi24 only, after the icons
 # (U+E02E..U+E033; board stage 4b appends chev-up and layer-bar, the second layer's pager marks, so the first four keep their code points)
 CLOCK_CODES = tuple(range(0x30, 0x3B))   # '0'..'9' and ':'
 CLOCK_SCALE = 6
@@ -105,6 +109,7 @@ CLOCK_PLAIN_ZERO = True   # OQ25 default: the plain zero for clock digits only (
 # marked zero to clk24, clk48 and clk96 too, which had the plain zero unconditionally in stage 3b alone (3a's switch only
 # reached clk72). The segment and dot-matrix tables keep their drawn plain zero either way.
 ICON48_SCALE = 4
+ICON24_SCALE = 2         # TMG23: tbi24, the board's 24 px icons and marks (were in lat24)
 CLOCK_SCALES = (2, 4, 8)                 # board stage 3b: the pixel clock's S, M and XL tables (clk72 is L)
 PLAIN_ZERO_SCALES = (2, 4, 6, 8)         # the pixel clock tables that take the plain zero when CLOCK_PLAIN_ZERO is on
 CLOCK_TABLES_PATH = os.path.join(ROOT, 'assets', 'fonts', 'clock-tables.txt')
@@ -136,8 +141,8 @@ NOTICE_FMT = ('Fusion Pixel Font 12px Mono 2026.11.10, Copyright (c) 2022, TakWo
           'licensed under the SIL Open Font License, Version 1.1; with glyphs from Ark Pixel Font '
           '(Copyright (c) 2021, TakWolf), Cubic 11 and Galmuri (Copyright (c) 2019-2025 Lee Minseo). '
           'Modified Version: subset, 1 bpp tables, doubled for 24 px, and digits and colon two, four, six and eight '
-              'times for clocks%s, with 46 added TurboIO pixel icons at U+E000..U+E02D (also four times for 48 px) and 4 '
-              'marks at U+E02E..U+E031. Licence texts ship with the source (firmware/src/font-v1/LICENSES). Font name in '
+              'times for clocks%s, with 46 added TurboIO pixel icons at U+E000..U+E02D and 6 marks at U+E02E..U+E033 in '
+              'board-only 24 px and 48 px tables. Licence texts ship with the source (firmware/src/font-v1/LICENSES). Font name in '
               'this firmware: turbo-px12.')
 
 
@@ -428,15 +433,13 @@ def tables():
     base = lat_props['FONT_DESCENT']
     under = (lat_props['UNDERLINE_POSITION'], lat_props['UNDERLINE_THICKNESS'])
     out = []
-    for name, glyphs, codes, scales in (('lat', lat_icons, lat_codes + icon_codes, (1, 2)), ('cjk', zh, cjk_codes, (1, 2)),
+    for name, glyphs, codes, scales in (('lat', lat, lat_codes, (1, 2)), ('cjk', zh, cjk_codes, (1, 2)),
                                         ('clk', clock if CLOCK_SCALE in PLAIN_ZERO_SCALES else lat, list(CLOCK_CODES),
                                          (CLOCK_SCALE,)),
                                         ('ico', lat_icons, icon_codes, (ICON48_SCALE,))):
         for scale in scales:
-            # stage 3a: the marks (four; stage 4b six) are in lat24 only (the edge stop and the pager draw them doubled)
-            cs = codes + mark_codes if (name, scale) == ('lat', 2) else codes
-            out.append(dict(name='%s%d' % (name, 12 * scale), codes=cs, line=line * scale, base=base * scale,
-                            under=(under[0] * scale, under[1] * scale), table=build_table(glyphs, cs, scale)))
+            out.append(dict(name='%s%d' % (name, 12 * scale), codes=codes, line=line * scale, base=base * scale,
+                            under=(under[0] * scale, under[1] * scale), table=build_table(glyphs, codes, scale)))
     # Board stage 3b: the clock tables, appended after ico48, so the tables before them stay byte for byte. The pixel
     # tables take the plain zero exactly as clk72 does (the `clock` glyphs follow CLOCK_PLAIN_ZERO).
     for scale in CLOCK_SCALES:
@@ -450,6 +453,10 @@ def tables():
             h = glyphs[ord('0')][1][1]
             out.append(dict(name='%s%d' % (prefix, h), codes=list(CLOCK_CODES), line=h, base=0, under=(0, 0),
                             table=build_table(glyphs, list(CLOCK_CODES), 1)))
+    # TMG23 (R1): the board's 24 px icons and marks, last, so every table before it stays byte for byte.
+    cs, scale = icon_codes + mark_codes, ICON24_SCALE
+    out.append(dict(name='tbi%d' % (12 * scale), codes=cs, line=line * scale, base=base * scale,
+                    under=(under[0] * scale, under[1] * scale), table=build_table(lat_icons, cs, scale)))
     return out, licences, icons, marks
 
 
@@ -478,8 +485,8 @@ def render(ts):
          ' * This file is a Modified Version of the Font Software (a subset converted to 1 bpp tables, doubled for 24 px,\n',
          ' * digits and colon two, four, six and eight times for clocks%s, 46 TurboIO pixel icons added\n' % (
              ' with a redrawn plain zero' if CLOCK_PLAIN_ZERO else ''),
-         ' * at U+E000..U+E02D in the Latin tables and four times in a 48 px icon table, and 4 marks at U+E02E..U+E031 in\n',
-         ' * lat24). It is named turbo-px12 here and is not the original font. The segment and dot-matrix clock tables\n',
+         ' * at U+E000..U+E02D twice and four times in board-only icon tables, and 6 marks at U+E02E..U+E033 in the 24 px\n',
+         ' * one). It is named turbo-px12 here and is not the original font. The segment and dot-matrix clock tables\n',
          ' * (seg*, dot*) are not font glyphs: they are TurboIO drawings (assets/fonts/clock-tables.txt), and the plain\n',
          ' * zero is one too (clock-digits.txt). */\n',
          '#ifndef TFT_FONT_TABLES_INC\n#define TFT_FONT_TABLES_INC\n',
@@ -503,7 +510,7 @@ def render(ts):
         t.append('static const TFTDsc tft_%s_dsc = TFT_DSC(tft_%s_bitmap, tft_%s_glyph, tft_%s_cmaps, %d);\n' % (
             n, n, n, n, len(cmaps)))
         # The clock and icon tables are in no font chain; a module that does not build such a font leaves them unused.
-        unused = ' __attribute__((unused))' if n.startswith(('clk', 'ico', 'seg', 'dot')) else ''
+        unused = ' __attribute__((unused))' if n.startswith(('clk', 'ico', 'seg', 'dot', 'tbi')) else ''
         t.append('static const TFTFont tft_%s_font%s = TFT_FONT(&tft_%s_dsc, %d, %d, %d, %d);\n' % (
             n, unused, n, d['line'], d['base'], d['under'][0], d['under'][1]))
     t.append('#endif\n')
@@ -517,9 +524,10 @@ def icon_macro(name):
 def render_icons_h(icons, marks):
     t = ['/* SPDX-License-Identifier: OFL-1.1 */\n',
          '/* Generated by tools/font_tables.py; do not edit. The TurboIO pixel icons (assets/fonts/pixel-icons.txt, the\n',
-         ' * 12x12 ones in file order) as characters of the Latin pixel tables lat12 and lat24 and of the 48 px icon table\n',
-         ' * ico48 (src/font-v1/font_tables.inc): TB_ICON_<NAME> is the code point, TB_ICON_<NAME>_U8 its UTF-8 bytes as a\n',
-         ' * string literal. TB_MARK_<NAME>: the marks after them, in lat24 only. */\n',
+         ' * 12x12 ones in file order) as characters of the board-only icon tables tbi24 (24 px) and ico48 (48 px)\n',
+         ' * (src/font-v1/font_tables.inc): TB_ICON_<NAME> is the code point, TB_ICON_<NAME>_U8 its UTF-8 bytes as a\n',
+         ' * string literal. TB_MARK_<NAME>: the marks after them, in tbi24 only. No default-chain font holds them: a label\n',
+         ' * draws them only in the board\'s own font (tb_icon_label, board-emu-v2). */\n',
          '#ifndef TB_ICONS_H\n#define TB_ICONS_H\n\n']
     for prefix, rows, base in (('TB_ICON_', icons, ICON_BASE), ('TB_MARK_', marks, ICON_BASE + len(icons))):
         for i, (name, _) in enumerate(rows):

@@ -192,6 +192,7 @@ static void *child_at(void *root,uint32_t i){
   void **kids=ptr(sa,TIO_STOCK_SPEC_CHILDREN);
   return kids?kids[i]:NULL;
 }
+void *tb_child_at(void *root,uint32_t i){return child_at(root,i);}   /* TMG23: tb_clock.c moves the icon labels off their font */
 static void *box_new(void *parent,int x,int y,int w,int h,uint32_t color){
   void *o=tio_lv_obj_create_ex(parent,0);
   if(!o)return NULL;
@@ -573,7 +574,7 @@ static bool page_has(const TBPage *pg,unsigned type){
 }
 static void fill(TBTail *t,void *root,const TBData *d){
   TBCtx x;
-  TBCur c={root,0,false,true};
+  TBCur c={root,0,false,true,t};
   const uint8_t *strip=TB_INJ(5)?NULL:strip_get();
   TBPage pg;
   TBGroups g;
@@ -795,7 +796,7 @@ static void update_data(void *bv,TBTail *t,TBData *d){
     if(tb_main_data(t,strip,d,&x)==TB_MAIN_REBUILD){rebuild_kept(bv,t);cover(bv);return;}
     if(t->dyn==TB_DYN_PARTIAL||TB_INJ(9))trace(164,1);
   }else if(side){
-    TBCur c={t->root,t->dyn,true,true};
+    TBCur c={t->root,t->dyn,true,true,t};
     page_ctx(t,&x,strip,&g,mode);   /* stage 4b: the same selection levels as the build (B7) */
     tb_side_page(t,&c,&pg,d,&x,true);
     if(!c.ok||TB_INJ(10)){t->dyn=TB_DYN_PARTIAL;trace(164,2);}

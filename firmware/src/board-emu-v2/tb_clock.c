@@ -28,7 +28,8 @@
  * made, each clock's labels or canvas, the canvas buffers, and (stage 3a) an edge stop's 48 px icon font with its label.
  * The minute tick changes every clock's text or redraws every face. When the root is deleted (its DELETE event comes
  * before LVGL deletes the children), every label that uses one of our fonts is moved to the stock 24 px font first, then
- * the fonts, the buffers and the list are freed. If the 24 px font cannot be had, the list is kept and freed at the next
+ * the fonts, the buffers and the list are freed. TMG23 (R1): the root's 24 px icon font (tb_icon_label) is listed here too,
+ * with its labels by child index. If the 24 px font cannot be had, the list is kept and freed at the next
  * root deletion or the next clock or icon font, when its labels are gone. Stock's vector fonts belong to stock's font
  * manager and are never freed here.
  *
@@ -108,6 +109,8 @@ struct TBClocks {
   const TFTFont *font[TFT_DIGITS_COUNT];   /* the table fonts this root made (LVGL heap) */
   const TFTFont *icon48;                   /* stage 3a: an edge stop's 48 px icon font (LVGL heap, tft_icon48_font_new) */
   void *icon48_label;                      /* the label that uses it (the stop's icon, t->batt_icon), or NULL */
+  const TFTFont *icon24;                   /* TMG23 (R1): the root's 24 px icon and mark font (tft_icon24_font_new), or NULL */
+  uint32_t icon24_kids[8];                 /* bit i: root's child i is a label in icon24 (a child index fits uint8_t: dyn) */
   TBClockObj clk[TB_CLOCKS_MAX];
   struct { const TFTFont *f; TBInk box, sample; } m[TB_MEASURED];
   uint8_t n, nm;
@@ -129,6 +132,7 @@ static void clocks_free(TBTail *t){
   if(!k)return;
   for(unsigned i=0;i<TFT_DIGITS_COUNT;i++)if(k->font[i])tio_lv_free((void *)k->font[i]);
   if(k->icon48)tio_lv_free((void *)k->icon48);
+  if(k->icon24)tio_lv_free((void *)k->icon24);
   for(unsigned i=0;i<k->n;i++)if(k->clk[i].buf)stream_free(k->clk[i].buf);
   tio_lv_free(k);
   t->clocks=NULL;
@@ -138,8 +142,10 @@ void tb_clocks_release(TBTail *t){
   TBClocks *k=t->clocks;
   if(!k)return;
   if(!k->orphan){
-    bool own=k->icon48&&k->icon48_label;
+    bool own=k->icon48&&k->icon48_label,icons=false;
     for(unsigned i=0;i<k->n;i++)own|=k->clk[i].own!=0;
+    if(k->icon24)for(unsigned i=0;i<8;i++)icons|=k->icon24_kids[i]!=0;
+    own|=icons;
     if(own){
       void *f=TB_INJ(12)?NULL:menu_font(TB_TEXT_SIZE,0);
       if(!f){   /* kept: stage 3a's trace 165 (always on) and stage 3b's clock line */
@@ -149,6 +155,11 @@ void tb_clocks_release(TBTail *t){
       for(unsigned i=0;i<k->n;i++)
         if(k->clk[i].own)for(unsigned j=0;j<k->clk[i].n;j++)if(k->clk[i].obj[j])menu_text_font(k->clk[i].obj[j],f,0);
       if(k->icon48&&k->icon48_label)menu_text_font(k->icon48_label,f,0);
+      /* TMG23: the icon labels (root's children, still attached: root's DELETE event comes first) */
+      if(icons&&t->root)for(uint32_t i=0;i<256u;i++)if(k->icon24_kids[i>>5]>>(i&31u)&1u){
+        void *o=tb_child_at(t->root,i);
+        if(o)menu_text_font(o,f,0);
+      }
     }
   }
   clocks_free(t);
@@ -175,6 +186,23 @@ void tb_icon48_used(TBTail *t,void *label){
   if(!t->clocks||!t->clocks->icon48||!label)return;
   t->clocks->icon48_label=label;
   t->font_used=1;
+}
+/* TMG23 (R1, board.h): an icon or mark label in the root's own 24 px icon font. The font is made here, on a build's first
+ * icon label, so nothing of it exists before the board builds a view (after its guard armed it) and no default-chain font
+ * ever holds the icons. Each such label is recorded by its child index, so tb_clocks_release moves it off the font. */
+void *tb_icon_label(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *s){
+  if(c->update)return tb_label_in(c,x,y,w,h,color,s,NULL);   /* the label built here keeps its font; only its text changes */
+  TBClocks *k=c->t&&c->root==c->t->root&&c->k<256u?clocks_of(c->t):NULL;   /* indices of the root release walks */
+  if(k&&!k->icon24)k->icon24=tft_icon24_font_new();
+  if(!k||!k->icon24){c->ok=false;return NULL;}
+  uint32_t i=c->k;
+  void *o=tb_label_in(c,x,y,w,h,color,s,(void *)k->icon24);
+  if(!o)return NULL;
+  /* c->k is the child index (the walks depend on it); should root hold the label elsewhere, it is found there. */
+  if(tb_child_at(c->root,i)!=o)for(i=0;i<256u&&tb_child_at(c->root,i)!=o;i++){}
+  if(i<256u){k->icon24_kids[i>>5]|=1u<<(i&31u);c->t->font_used=1;}
+  else{void *f=menu_font(TB_TEXT_SIZE,0);if(f)menu_text_font(o,f,0);c->ok=false;}   /* cannot be tracked: not in our font */
+  return o;
 }
 static const TFTFont *table_font(TBClocks *k,unsigned id){
   if(id>=TFT_DIGITS_COUNT)return NULL;

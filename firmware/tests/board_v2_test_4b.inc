@@ -81,7 +81,7 @@ static void blk_check(unsigned type, const TBRect *r, unsigned st, unsigned lang
   x.lang = lang;
   TBBlock b = {(uint8_t)type, 0, 0, 1, 1, 0};
   Obj *scratch = new_obj(NULL, K_BOX);
-  TBCur c = {scratch, 0, false, true};
+  TBCur c = scratch_cur(scratch);
   tb_block_draw(&c, &b, r, data_or_empty(t->data), &x, st);
   memset(frame, 0, sizeof frame);
   draw_obj(scratch, 0, 0);
@@ -95,7 +95,7 @@ static void blk_check(unsigned type, const TBRect *r, unsigned st, unsigned lang
            r->x, r->y, r->w, r->h, m.peak);
   CHECK(c.ok && inside && x1 >= 0 && m.peak < 0.45);
   blk_cases++;
-  del_obj(scratch);
+  scratch_done(scratch);
 }
 
 static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)

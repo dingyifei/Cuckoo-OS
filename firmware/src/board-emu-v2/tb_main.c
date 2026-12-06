@@ -297,6 +297,13 @@ static uint32_t text(TBCur *c,uint32_t h,int x,int y,int w,uint32_t color,const 
   if(c){if(fit)(void)tb_text_fit(c,x,y,w,color,s);else (void)tb_label(c,x,y,w,color,s);}
   return h;
 }
+/* TMG23 (R1): an icon label (or an empty icon slot), hashed as text() hashes it, in the board's icon font. */
+static uint32_t icon(TBCur *c,uint32_t h,int x,int y,int w,uint32_t color,const char *s){
+  h=mix_rect(h*7u+color,x,y,w);
+  h=mix(h,s);
+  if(c)(void)tb_icon_label(c,x,y,w,TB_TEXT_H,color,s);
+  return h;
+}
 static const char *turn_icon(unsigned icon){
   static const char *const by[]={TB_ICON_NAVIGATE_U8,TB_ICON_STRAIGHT_U8,TB_ICON_TURN_LEFT_U8,TB_ICON_TURN_RIGHT_U8,
     TB_ICON_SLIGHT_LEFT_U8,TB_ICON_SLIGHT_RIGHT_U8,TB_ICON_SHARP_LEFT_U8,TB_ICON_SHARP_RIGHT_U8,TB_ICON_UTURN_U8,
@@ -326,14 +333,14 @@ static uint32_t main_extra(TBTail *t,TBCur *c,const uint8_t *strip,const TBData 
     while(n<TS_ROAD_MAX&&lv->nav_road[n]){road[n]=lv->nav_road[n];n++;}
     road[n]=0;
     (void)tb_turn_text(s,sizeof s,lv->nav_turn_m,road,fm,fkm);
-    h=text(c,h,r.x,r.y+TB_CHIP_ICON_DY,TB_ICON_PX,TIO_LENS_FULL,turn_icon(lv->nav_icon),false,true);
+    h=icon(c,h,r.x,r.y+TB_CHIP_ICON_DY,TB_ICON_PX,TIO_LENS_FULL,turn_icon(lv->nav_icon));
     h=text(c,h,r.x+TB_LINE_TEXT_DX,r.y,r.w-TB_LINE_TEXT_DX,level_of(s),s,true,true);
   }
   if(L->line[TB_LN_TIMER].w){
     TBRect r=L->line[TB_LN_TIMER];
     uint32_t col=paused?TIO_LENS_HIGH:TIO_LENS_FULL;
     const char *word=tb_str(TT_BOARD_APP_FOCUS,x->lang);
-    h=text(c,h,r.x,r.y+TB_CHIP_ICON_DY,TB_ICON_PX,col,TB_ICON_FOCUS_U8,false,true);
+    h=icon(c,h,r.x,r.y+TB_CHIP_ICON_DY,TB_ICON_PX,col,TB_ICON_FOCUS_U8);
     if(c&&!c->update)t->timer_child=(uint8_t)c->k;
     tb_timer_text(s,lv->pomodoro_ms);
     h=text(c,h,r.x+TB_LINE_TEXT_DX,r.y,TB_TIME_W,col,s,false,false);
@@ -354,7 +361,7 @@ static uint32_t main_extra(TBTail *t,TBCur *c,const uint8_t *strip,const TBData 
   if(L->line[TB_LN_PLAY].w){
     TBRect r=L->line[TB_LN_PLAY];
     play_title(s,sizeof s,lv);
-    h=text(c,h,r.x,r.y+TB_CHIP_ICON_DY,TB_ICON_PX,TIO_LENS_MID,TB_ICON_MUSIC_U8,false,true);
+    h=icon(c,h,r.x,r.y+TB_CHIP_ICON_DY,TB_ICON_PX,TIO_LENS_MID,TB_ICON_MUSIC_U8);
     h=text(c,h,r.x+TB_LINE_TEXT_DX,r.y,r.w-TB_LINE_TEXT_DX,TIO_LENS_HIGH,s,true,true);
   }
   bool insel=main_insel(t);
@@ -366,7 +373,7 @@ static uint32_t main_extra(TBTail *t,TBCur *c,const uint8_t *strip,const TBData 
       /* Stage 4 combined (C3, C6.2): a left chip while Main is in selection: the same labels, empty (the walk is unchanged;
        * the timer's own label is recorded so timer_set knows it and leaves it empty). */
       unsigned labels=k==TB_CH_REC||k==TB_CH_LINK?1u:2u;
-      h=text(c,h,cx,iy,TB_ICON_PX,TIO_LENS_MID,"",false,true);
+      h=icon(c,h,cx,iy,TB_ICON_PX,TIO_LENS_MID,"");
       if(k==TB_CH_TIMER&&c&&!c->update)t->timer_child=(uint8_t)c->k;
       if(labels==2u)h=text(c,h,vx,TB_STATUS_Y,TB_TIME_W,TIO_LENS_MID,"",false,true);
       h=h*5u+k;
@@ -374,7 +381,7 @@ static uint32_t main_extra(TBTail *t,TBCur *c,const uint8_t *strip,const TBData 
     }
     switch(k){
       case TB_CH_TIMER:
-        h=text(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,TB_ICON_FOCUS_U8,false,true);
+        h=icon(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,TB_ICON_FOCUS_U8);
         if(c&&!c->update)t->timer_child=(uint8_t)c->k;
         tb_timer_text(s,lv->pomodoro_ms);
         h=text(c,h,vx,TB_STATUS_Y,TB_TIME_W,TIO_LENS_HIGH,s,false,false);
@@ -384,22 +391,22 @@ static uint32_t main_extra(TBTail *t,TBCur *c,const uint8_t *strip,const TBData 
         int next=next_event(strip,d,x);
         uint32_t m=next>=0?tb_soon_minutes(tb_local(d->times[next].start,d->times[next].offset),x->now):0u;
         (void)tb_put_uint(s,0,sizeof s,m);
-        h=text(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,TB_ICON_CALENDAR_U8,false,true);
+        h=icon(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,TB_ICON_CALENDAR_U8);
         h=text(c,h,vx,TB_STATUS_Y,3*TB_COL_PX,TIO_LENS_HIGH,s,true,true);
         break;
       }
       case TB_CH_TURN:
         (void)tb_turn_value(s,sizeof s,lv->nav_turn_m,fm,fkm);
-        h=text(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,turn_icon(lv->nav_icon),false,true);
+        h=icon(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,turn_icon(lv->nav_icon));
         h=text(c,h,vx,TB_STATUS_Y,tb_ml_chip_w(TB_CH_TURN)-TB_ICON_PX-TB_CHIP_ICON_GAP,TIO_LENS_HIGH,s,true,true);
         break;
-      case TB_CH_REC: h=text(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,TB_ICON_MIC_U8,false,true); break;
-      case TB_CH_LINK: h=text(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,TB_ICON_LINK_LOST_U8,false,true); break;
+      case TB_CH_REC: h=icon(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,TB_ICON_MIC_U8); break;
+      case TB_CH_LINK: h=icon(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,TB_ICON_LINK_LOST_U8); break;
       case TB_CH_WEATHER:{
         char v[24],fit[24];
         tb_wx_text(v,sizeof v,tb_wx_temp(d->wx_temp,d->wx_unit));
         (void)tb_fit(v,4*TB_COL_PX,fit,sizeof fit);   /* at most three columns (tb_wx_text, S3): it never grows */
-        h=text(c,h,cx,iy,TB_ICON_PX,TIO_LENS_MID,tb_wx_icon(d->wx_icon),false,true);
+        h=icon(c,h,cx,iy,TB_ICON_PX,TIO_LENS_MID,tb_wx_icon(d->wx_icon));
         h=text(c,h,vx,TB_STATUS_Y,4*TB_COL_PX,TIO_LENS_MID,fit,false,true);
         break;
       }
@@ -413,7 +420,7 @@ static void timer_set(TBTail *t,const TBMainLay *L,const TSLive *lv){
   if(t->timer_child==TB_TIMER_CHILD_NONE||t->dyn==TB_DYN_PARTIAL||!lv->pomodoro||lv->pomodoro_paused)return;
   char s[6];
   tb_timer_text(s,lv->pomodoro_ms);
-  TBCur c={t->root,t->timer_child,true,true};
+  TBCur c={t->root,t->timer_child,true,true,t};
   if(L->line[TB_LN_TIMER].w){TBRect r=L->line[TB_LN_TIMER];(void)tb_label(&c,r.x+TB_LINE_TEXT_DX,r.y,TB_TIME_W,TIO_LENS_FULL,s);}
   else if(L->chip_x[TB_CH_TIMER]>=0&&!(main_insel(t)&&chip_left(L->chip_x[TB_CH_TIMER])))   /* board6: hidden in selection */
     (void)tb_label(&c,L->chip_x[TB_CH_TIMER]+TB_ICON_PX+TB_CHIP_ICON_GAP,TB_STATUS_Y,TB_TIME_W,TIO_LENS_HIGH,s);
@@ -562,7 +569,7 @@ void tb_main_page(TBTail *t,TBCur *c,const uint8_t *strip,const TBData *d,const 
     uint32_t color=tb_batt_low(x.level)?TIO_LENS_HIGH:TIO_LENS_MID;
     tb_batt_text(v,x.level);
     int cx=tb_ml_chip_ext(L.chip_x[TB_CH_BATT],TB_BATT_CHIP_W,chip_ext(v));
-    t->batt_icon=tb_label(c,cx,TB_STATUS_Y+TB_CHIP_ICON_DY,TB_ICON_PX,color,batt_icon(tb_batt_icon(x.level,x.charging)));
+    t->batt_icon=tb_icon_label(c,cx,TB_STATUS_Y+TB_CHIP_ICON_DY,TB_ICON_PX,TB_TEXT_H,color,batt_icon(tb_batt_icon(x.level,x.charging)));
     t->batt_text=tb_label(c,cx+TB_ICON_PX+TB_CHIP_ICON_GAP,TB_STATUS_Y,4*TB_COL_PX,color,v);
   }
   t->dyn=(uint8_t)c->k;
@@ -605,7 +612,7 @@ static unsigned main_check(TBTail *t,const uint8_t *strip,const TBData *d,const 
   for(unsigned k=0;k<TB_CHIPS;k++)if(k!=TB_CH_BATT&&L.chip_x[k]>=0&&L.chip_x[k]<TB_W/2)left_chips=true;
   if(L.live_set!=t->live_set||ls!=t->lines||ss!=t->live_sig||(new_day&&left_chips)){
     if(t->dyn==TB_DYN_PARTIAL)return TB_MAIN_REBUILD;   /* never walk a partial page by index */
-    TBCur c={t->root,t->dyn,true,true};
+    TBCur c={t->root,t->dyn,true,true,t};
     t->lines=main_lines_sig(&c,strip,d,&x,NULL);
     t->live_sig=main_extra(t,&c,strip,d,&x,&lv);
     t->live_set=L.live_set;
