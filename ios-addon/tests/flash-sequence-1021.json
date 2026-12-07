@@ -121,7 +121,7 @@
    "d": "tx",
    "type": 3,
    "json": {
-    "OtaSize": 9760480
+    "OtaSize": 9760488
    }
   },
   {
@@ -169,7 +169,7 @@
    "type": 6,
    "json": "pinned OtaFileInfo.json",
    "jsonBytes": 2886,
-   "jsonSha256": "9dc85898e651f42da05aa38164c24eba5e4a697f3a56276b0f53de41d43f86ab"
+   "jsonSha256": "e6edcdb073f2fd45292a1066d7607d1f641b4594e9d9bb27b983774ad4a9e4b2"
   },
   {
    "d": "tx",
