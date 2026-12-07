@@ -382,6 +382,12 @@ def archive_name(root=None, base=None, emu_only=None):
     return 'StrixOS-' + base + '-TurboIO-' + release_label(root) + tail
 
 
+def twin_archive_name(base, label):
+    """A twin's ZIP name: its INJECT label, and NOT-FOR-DEVICE, never the candidate name."""
+    assert re.fullmatch(r'TMG[0-9]+-INJECT-[0-9]+', label), 'inject twin: bad label %s' % label
+    return 'StrixOS-' + base + '-TurboIO-' + label + '-NOT-FOR-DEVICE.zip'
+
+
 def core_identity(files, base):
     """Never mix cores: AP, APC1 and BTH must each carry one version block with the base's SW_VER and BUILD_VER
     and the same REV_INFO commit (REV_INFO=<commit>:nx_bestbsp_<core>)."""
@@ -579,7 +585,7 @@ def changed_payloads(spec):
     return ['nuttx_ap.bin'] + (['nuttx_bth.bin'] if 'bth' in spec else [])
 
 
-def audit(stock_path, candidate_path, spec):
+def audit(stock_path, candidate_path, spec, twin=0):
     stock_base_name = stock_base(spec)
     emu = emu_only(spec)
     shape = package_shape(stock_base_name)
@@ -589,6 +595,7 @@ def audit(stock_path, candidate_path, spec):
         assert candidate_path.name.endswith('-EMU-ONLY-NOT-FOR-DEVICE.zip'), 'emuOnly: the candidate must be named *-EMU-ONLY-NOT-FOR-DEVICE.zip'
     else:
         assert '-EMU-ONLY-' not in candidate_path.name, 'emuOnly: an EMU-named ZIP for a tree that is not emuOnly'
+    assert ('-INJECT-' in candidate_path.name) == bool(twin), 'inject twin: an INJECT name only for a twin, and a twin only under one'
     stock, before = safe_zip(stock_path, spec['stockZIP'], stock_base_name)
     check_stock_members(stock, spec, stock_base_name)
     files, after = safe_zip(candidate_path, spec['archive']['sha256'], stock_base_name)
@@ -705,9 +712,39 @@ def write_archive(path, files):
             info.external_attr=0o100600<<16;z.writestr(info,data,compresslevel=9)
 
 
-def compile_flags(spec):
-    """build()'s compile flags for this tree, before the identity stamp (-include tmg4-identity.h) is added. Read only: build()
-    and tests/board_release_switches_test.py take the flags from here, so the test preprocesses with what the build uses."""
+INJECT_TWIN_MAX = 13   # board-emu-v2/tb_switches.h: TB_INJECT is 0 (release) or 1..13
+
+
+def twin_label(label, twin):
+    """The label of a fault-injection twin of a release tree (build --inject-twin N): never a release label."""
+    assert re.fullmatch(r'TMG[0-9]+', label), 'inject twin: only a release tree (label TMGn) has twins, not %s' % label
+    assert isinstance(twin, int) and 1 <= twin <= INJECT_TWIN_MAX, 'inject twin: N is 1..%d, not %r' % (INJECT_TWIN_MAX, twin)
+    return '%s-INJECT-%d' % (label, twin)
+
+
+def check_inject(flags, label):
+    """TB_INJECT and its allow-define TB_INJECT_TWIN reach a compile only as the pair --inject-twin N adds, under that
+    twin's label; under a release label, or in any other spelling, they are refused (the sites refuse a nonzero TB_INJECT
+    again at compile time). Returns the twin's N, or 0."""
+    inject = [str(f) for f in flags if 'TB_INJ' in str(f)]
+    m = re.fullmatch(r'TMG[0-9]+-INJECT-([0-9]+)', label)
+    if not m:
+        assert not inject, 'inject twin: %s under the label %s (only build --inject-twin N sets TB_INJECT)' % (inject, label)
+        return 0
+    n = int(m.group(1))
+    assert inject == ['-DTB_INJECT=%d' % n, '-DTB_INJECT_TWIN=%d' % n], 'inject twin %d: flags %s' % (n, inject)
+    return n
+
+
+def stamp_text(identity_sha):
+    """tmg4-identity.h, the identity stamp build() force-includes after the identity is taken."""
+    return '#define TMG4_INPUT_SHA_BYTES {'+','.join('0x'+identity_sha[i:i+2] for i in range(0,64,2))+'}\n'
+
+
+def compile_flags(spec, twin=0):
+    """build()'s compile flags for this tree, before the identity stamp (-include tmg4-identity.h, stamp_text) is added;
+    twin N (build --inject-twin N) adds -DTB_INJECT=N -DTB_INJECT_TWIN=N. Read only: build() and
+    tests/board_release_switches_test.py take the flags from here; the test adds a stamp the way build() does."""
     src = HERE / 'src'
     emu = emu_only(spec)
     flags = ['--target=arm-none-eabi','-mcpu=cortex-m33','-mthumb','-mfloat-abi=hard',
@@ -723,13 +760,23 @@ def compile_flags(spec):
         # trace lines: TIO_BOARD_STORE and TB_TRACE follow TIO_EMU_ONLY), and the image carries its EMU-ONLY label. The flags
         # are part of the build identity.
         flags += ['-DTIO_EMU_ONLY=1', '-DTIO_RELEASE_LABEL="%s"' % check_label(release_label(), emu)]
+    if twin:
+        assert not emu, 'inject twin: an emuOnly tree compiles its injections without a twin'
+        twin_label(release_label(), twin)
+        flags += ['-DTB_INJECT=%d' % twin, '-DTB_INJECT_TWIN=%d' % twin]
     return flags
 
 
-def build(stock_path, llvm, out, repin=False, compile_only=False):
+def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     spec = load_spec(repin)
     emu = emu_only(spec)
     label = check_label(release_label(), emu)
+    if twin:
+        # A fault-injection twin (round 4): never a repin, never a release name. Its module, AP and archive differ from the
+        # tree's pins, so those are recorded in memory only, and no build-inputs.pinned.json is written.
+        assert not repin, 'inject twin: never on a repin'
+        label = twin_label(label, twin)
+    out_pins = repin or bool(twin)
     base_name = stock_base(spec)
     # The immutable stock baseline is required in every mode.
     stock, rows = safe_zip(stock_path, spec['stockZIP'], base_name)
@@ -745,7 +792,8 @@ def build(stock_path, llvm, out, repin=False, compile_only=False):
     assert not out.exists(), 'Choose a fresh output directory'
     out.mkdir(parents=True)
     src = HERE / 'src'
-    flags = compile_flags(spec)
+    flags = compile_flags(spec, twin)
+    assert check_inject(flags, label) == twin
     versions = {'clang':run([llvm/'clang','--version']).splitlines()[0],
                 'lld':run([llvm/'ld.lld','--version']).splitlines()[0]}
     if not compile_only:
@@ -755,7 +803,7 @@ def build(stock_path, llvm, out, repin=False, compile_only=False):
     (out/'identity-inputs.json').write_text(json.dumps(identity,indent=2)+'\n')
     (out/'identity.sha256').write_text(identity_sha+'\n')
     stamp = out/'tmg4-identity.h'
-    stamp.write_text('#define TMG4_INPUT_SHA_BYTES {'+','.join('0x'+identity_sha[i:i+2] for i in range(0,64,2))+'}\n')
+    stamp.write_text(stamp_text(identity_sha))
     flags += ['-include',str(stamp)]
     objects = []
     for i, row in enumerate(spec['sources']):
@@ -791,8 +839,8 @@ def build(stock_path, llvm, out, repin=False, compile_only=False):
     module_va = int(spec['moduleVA'],16)
     assert symbols['__module_start'] == module_va, 'pin mismatch: moduleVA'
     assert symbols['__module_end'] - module_va == len(module)
-    pin(spec,'moduleBytes',len(module),repin)
-    pin(spec,'moduleSHA256',sha(module),repin)
+    pin(spec,'moduleBytes',len(module),out_pins)
+    pin(spec,'moduleSHA256',sha(module),out_pins)
     base = stock['nuttx_ap.bin']; at = module_va-FLASH
     assert at == len(base)-8, 'moduleVA must be the stock AP end minus its 8-byte trailer'
     room = module_room(len(base), len(base)+len(module)+(-(len(base)+len(module))%4), module_va, len(module))
@@ -821,12 +869,12 @@ def build(stock_path, llvm, out, repin=False, compile_only=False):
                 assert module[off:off+len(old)] == old
                 assert decode(trampoline+len(old),module[off+len(old):off+len(old)+4]) == ('bw',address+len(old))
         assert len(new) == len(old)
-        pin(e,'after',new.hex(),repin)
+        pin(e,'after',new.hex(),out_pins)
         ap[offset:offset+len(new)] = new
     assert len(ap) < AP_CAP
     assert AP_CAP - len(ap) == room['moduleHeadroom']
-    pin(spec,'APBytes',len(ap),repin)
-    pin(spec,'APSHA256',sha(ap),repin)
+    pin(spec,'APBytes',len(ap),out_pins)
+    pin(spec,'APSHA256',sha(ap),out_pins)
     stock['nuttx_ap.bin'] = bytes(ap)
     if 'bth' in spec:
         stock['nuttx_bth.bin'] = build_bth(stock['nuttx_bth.bin'], spec['bth'], llvm, out, repin)
@@ -834,12 +882,12 @@ def build(stock_path, llvm, out, repin=False, compile_only=False):
         if row['Name'] in changed_payloads(spec):
             data = stock[row['Name']]; row.update(Size=len(data),Md5=sha(data,'md5'))
     stock['OtaFileInfo.json'] = (json.dumps(rows,indent=2)+'\n').encode()
-    archive = out/archive_name(base=base_name, emu_only=emu)
+    archive = out/(archive_name(base=base_name, emu_only=emu) if not twin else twin_archive_name(base_name, label))
     write_archive(archive, stock)
     content = archive.read_bytes()
     for key,value in [('bytes',len(content)),('sha256',sha(content)),('md5',sha(content,'md5'))]:
-        pin(spec['archive'],key,value,repin)
-    result = audit(stock_path,archive,spec)
+        pin(spec['archive'],key,value,out_pins)
+    result = audit(stock_path,archive,spec,twin)
     (out/'audit.json').write_text(json.dumps(result,indent=2)+'\n')
     if repin:
         (out/'build-inputs.pinned.json').write_text(json.dumps(spec,indent=2)+'\n')
@@ -863,9 +911,10 @@ def main():
     parser.add_argument('--base',choices=STOCK_BASES);parser.add_argument('--inputs',type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--repin',action='store_true');mode.add_argument('--compile-only',action='store_true')
+    mode.add_argument('--inject-twin',type=int,metavar='N',default=0,help='a fault-injection twin (TB_INJECT N): INJECT name, never pinned')
     args = parser.parse_args()
     if args.show:
-        if any((args.stock,args.audit,args.llvm_bin,args.out,args.repin,args.compile_only)):
+        if any((args.stock,args.audit,args.llvm_bin,args.out,args.repin,args.compile_only,args.inject_twin)):
             parser.error('--show takes only --base and --inputs')
         if args.base and args.show not in ('stock-zip','archive-name'):
             parser.error('--base applies only to --show stock-zip and --show archive-name')
@@ -876,7 +925,7 @@ def main():
     if args.audit: result = audit(args.stock,args.audit,spec)
     else:
         assert args.llvm_bin and args.out
-        result = build(args.stock.resolve(),args.llvm_bin.resolve(),args.out.resolve(),args.repin,args.compile_only)
+        result = build(args.stock.resolve(),args.llvm_bin.resolve(),args.out.resolve(),args.repin,args.compile_only,args.inject_twin)
     print(json.dumps(result,indent=2))
 
 
