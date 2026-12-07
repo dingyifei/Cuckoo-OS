@@ -22,4 +22,24 @@ extern void tio_lv_obj_update_layout(void *obj);
 /* lv_obj_set_style_text_font (obj, font, selector), the setter stock's label style function itself calls for the card's
    20 px font. */
 extern void menu_text_font(void *obj, void *font, uint32_t selector);
+
+/* The card geometry (notif_geom.c). lv_obj_set_x and lv_obj_set_y are the two calls of lv_obj_set_pos (set_x with r1 = x,
+   then set_y with the saved y), and tio_lv_obj_align_card is lv_obj_align (obj, align, x, y), the callee of
+   the align step's TOP_MID call ('Call site notif_lift'). All three entered the tree through the rebase table (addLinkld);
+   lv_obj_align is also the old tree's tio_lv_obj_align / native_align, and has a name of its own here because a call
+   site's callee must be an addLinkld row. The others are the old tree's link.ld rows: lv_obj_has_flag (native_has_flag),
+   lv_obj_get_width / lv_obj_get_height (coordinates as of the last layout pass), lv_obj_set_size and the radius and
+   padding setters (value, selector). */
+extern void tio_lv_obj_set_x(void *obj, int32_t x);
+extern void tio_lv_obj_set_y(void *obj, int32_t y);
+extern void tio_lv_obj_align_card(void *obj, uint32_t align, int32_t x, int32_t y);
+extern _Bool native_has_flag(void *obj, uint32_t flag);
+extern int32_t tio_lv_obj_get_width(void *obj);
+extern int32_t tio_lv_obj_get_height(void *obj);
+extern void tio_lv_obj_set_size(void *obj, int32_t w, int32_t h);
+extern void tio_lv_obj_set_style_radius(void *obj, int32_t value, uint32_t selector);
+extern void tio_lv_obj_set_style_pad_top(void *obj, int32_t value, uint32_t selector);
+extern void tio_lv_obj_set_style_pad_bottom(void *obj, int32_t value, uint32_t selector);
+extern void tio_lv_obj_set_style_pad_left(void *obj, int32_t value, uint32_t selector);
+extern void tio_lv_obj_set_style_pad_right(void *obj, int32_t value, uint32_t selector);
 #endif

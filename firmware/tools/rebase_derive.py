@@ -893,7 +893,15 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # TMG23: the layout pass of an object tree (inferred lv_obj_update_layout), the callee of the card
                       # layout's call on its page root; the two bodies are the same instructions with the BL
                       # displacements moved
-                      'tio_lv_obj_update_layout': {'old': '0x105468dd', 'new': '0x1056a2dd'}},
+                      'tio_lv_obj_update_layout': {'old': '0x105468dd', 'new': '0x1056a2dd'},
+                      # TMG23 card geometry (decomp dirty/emu/tmg23-notif geometry/GEOMETRY.md best-combined, H3.md):
+                      # lv_obj_set_x and lv_obj_set_y, the two calls of lv_obj_set_pos (old 0x105458d0, new 0x105692b0),
+                      # and lv_obj_align (obj, align, x, y), the callee of the card align step's TOP_MID call. The old
+                      # tree names lv_obj_align tio_lv_obj_align and native_align; a call site's callee must be an
+                      # addLinkld row, so it gets a name of its own here
+                      'tio_lv_obj_set_x': {'old': '0x10545869', 'new': '0x10569249'},
+                      'tio_lv_obj_set_y': {'old': '0x1054589d', 'new': '0x1056927d'},
+                      'tio_lv_obj_align_card': {'old': '0x105459f1', 'new': '0x105693f1'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -982,6 +990,17 @@ REVIEWED_UNIVERSE_CHANGES = {
             # space): their call-site windows do not pair under one of the two tools' rules.
             'Call site notif_label_font': {'old': '0x1082958c', 'new': '0x108c2258', 'before': '9bf442f8', 'kind': 'bl',
                                            'target': 'notif_card_long_mode', 'callee': 'tio_lv_label_set_long_mode'},
+            # TMG23 card geometry: the card align step's layout pass on the card (r0 = the card, r4 = the page; the
+            # step reloads r0 from [r4,#0x48] and sets r1 to r3 after it). The align step runs at the end of every
+            # card layout pass and on every show. The module's thunk passes the page; the module makes the stock call,
+            # then sets the card's square corners, padding 4, width 532 and label boxes from what the layout wrote
+            # (src/notif-v1/notif_geom.c; tests/notif_geom_image_test.py pins the step's stock bytes).
+            'Call site notif_geometry': {'old': '0x1082a834', 'new': '0x108c3494', 'before': '1cf552f8', 'kind': 'bl',
+                                         'target': 'notif_card_geometry_thunk', 'callee': 'tio_lv_obj_update_layout'},
+            # TMG23 card geometry: the align step's lv_obj_align (card, TOP_MID, 0, 8), reached only for the top card.
+            # The module's thunk passes y 2 instead of 8 when it applied the geometry, and makes the stock call.
+            'Call site notif_lift': {'old': '0x1082a848', 'new': '0x108c34a8', 'before': '1bf5d2f8', 'kind': 'bl',
+                                     'target': 'notif_card_lift_thunk', 'callee': 'tio_lv_obj_align_card'},
         },
         # addRawEdits (TMG23): a bl site edit inside a function that is neither an entry trampoline nor a single-BL call
         # site, whose own bytes changed between the images (so sig, body and the positional methods cannot place it).
@@ -1012,7 +1031,9 @@ REVIEWED_UNIVERSE_CHANGES = {
                   'the BoardView key handler\'s and applyDashboardUpdate\'s entry trampolines, the view manager\'s setState '
                   'call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits); TMG23 also adds the '
                   'label long-mode setter and the layout pass, and the long-mode call in the notification card\'s label '
-                  'style (addCallSites; the card at 24 px; the layout\'s call is a build-inputs.json newOnly edit)',
+                  'style (addCallSites; the card at 24 px; the layout\'s call is a build-inputs.json newOnly edit), then '
+                  'lv_obj_set_x, lv_obj_set_y and lv_obj_align, and the card align step\'s layout pass and TOP_MID '
+                  'align calls (addCallSites; the card geometry)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

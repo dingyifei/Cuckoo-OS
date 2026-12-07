@@ -1,0 +1,308 @@
+/* Host test for the notification card's geometry (TMG23, src/notif-v1/notif_geom.c) against a model of the stock card:
+ * LVGL objects with their style values and the coordinates of the last layout pass (lv_obj_update_layout copies one to
+ * the other; lv_obj_get_width/height read the coordinates, as LVGL's do), and stock's card layout as read on its bytes
+ * (decomp dirty/emu/tmg23-notif static/STATIC.md 1.3 and 1.4, geometry/GEOMETRY.md 1.2 and 1.3): the labels hidden,
+ * then shown with stock's positions and widths, the body box of n lines, the panel, container and card sizes, the reply
+ * bar, and the align step after it. The blocks:
+ * - G1 the stock call: notif_card_geometry makes the align step's layout pass on the same card before anything else,
+ *   in every case (geometry, skip, NULL page);
+ * - G2 the full card: square corners, padding 4, a 532 x 168 card and panel, the 522 px content box, title and body at
+ *   x 0 and 522 wide, the app name at x 32 and 490 wide (geometry.json best-combined; LVGL numbers);
+ * - G3 idempotence: for every state of the model, running the geometry again (with no layout pass, or after a fresh
+ *   stock layout) gives the same objects byte for byte;
+ * - G4 NULL: a NULL page, a page with no card, panel or container, a card that is not the page's: only the stock call;
+ * - G5 the skip cases keep stock (smartflight's 472 px panel, a suggestion item, a centred card, no item, the hidden
+ *   container of the smartflight widget, the empty card), with the radius back to 12 after a card that took the
+ *   geometry;
+ * - G6 the lift: y 2 exactly when the geometry applies, stock's y otherwise; the geometry's own writes do not change
+ *   that answer;
+ * - G7 the reply bar: centred under the shorter card at panel height + 8, the card 34 taller; a reply bar wider than 532
+ *   widens the card and centres the panel, as stock does;
+ * - G8 the label rules (header row, title only, body only, the split header) and no write to a hidden label, a label's
+ *   y or height.
+ * Built with the tree's base flags. */
+#include "notif-v1/notif_geom.h"
+#include "notif-v1/notif_stock.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct {
+  int32_t x, y, w, h;          /* style values */
+  int32_t cw, ch;              /* coordinates of the last layout pass */
+  int hidden, writes;
+  int32_t radius, pl, pr, pt, pb;
+} Obj;
+static Obj card, panel, box, icon, title, sub, divider, app, body, reply;
+static Obj *const all[] = {&card, &panel, &box, &icon, &title, &sub, &divider, &app, &body, &reply};
+static _Alignas(8) uint8_t page[0x300];
+static int layout_calls, events;
+static void *layout_arg;
+static int first_event_was_layout;
+
+/* The page holds 32-bit pointers 4 bytes apart, as on the glasses: here each object has a 32-bit handle, and the stubs
+   map a handle back to its object. */
+#define N_OBJ (sizeof all / sizeof all[0])
+enum { HANDLE_BASE = 0x1000, HANDLE_STEP = 0x10 };
+static void *H(unsigned i)
+{
+  uintptr_t v = HANDLE_BASE + HANDLE_STEP * (uintptr_t)i;
+  return (void *)v;
+}
+static Obj *find(const void *o)
+{
+  for (unsigned i = 0; i < N_OBJ; i++)
+    if (o == H(i)) return all[i];
+  return NULL;
+}
+static void *handle(const Obj *p)
+{
+  for (unsigned i = 0; i < N_OBJ; i++)
+    if (p == all[i]) return H(i);
+  return NULL;
+}
+static Obj *obj(void *o) { Obj *p = find(o); assert(p); return p; }
+static void wrote(Obj *o) { assert(!o->hidden || o == &panel); o->writes++; events++; }
+
+void tio_lv_obj_update_layout(void *o)
+{
+  if (events == 0) first_event_was_layout = 1;
+  events++;
+  layout_calls++;
+  layout_arg = o;
+  for (unsigned i = 0; i < N_OBJ; i++) all[i]->cw = all[i]->w, all[i]->ch = all[i]->h;
+}
+_Bool native_has_flag(void *o, uint32_t flag) { assert(flag == TIO_STOCK_OBJ_FLAG_HIDDEN); return obj(o)->hidden; }
+int32_t tio_lv_obj_get_width(void *o) { return obj(o)->cw; }
+int32_t tio_lv_obj_get_height(void *o) { return obj(o)->ch; }
+void tio_lv_obj_set_size(void *o, int32_t w, int32_t h) { Obj *p = obj(o); wrote(p); p->w = w; p->h = h; }
+void tio_lv_obj_set_x(void *o, int32_t x) { Obj *p = obj(o); wrote(p); p->x = x; }
+void tio_lv_obj_set_y(void *o, int32_t y) { Obj *p = obj(o); wrote(p); p->y = y; }
+void tio_lv_obj_set_style_radius(void *o, int32_t v, uint32_t s) { assert(obj(o) == &panel && s == 0); wrote(&panel); panel.radius = v; }
+void tio_lv_obj_set_style_pad_left(void *o, int32_t v, uint32_t s) { assert(obj(o) == &panel && s == 0); wrote(&panel); panel.pl = v; }
+void tio_lv_obj_set_style_pad_right(void *o, int32_t v, uint32_t s) { assert(obj(o) == &panel && s == 0); wrote(&panel); panel.pr = v; }
+void tio_lv_obj_set_style_pad_top(void *o, int32_t v, uint32_t s) { assert(obj(o) == &panel && s == 0); wrote(&panel); panel.pt = v; }
+void tio_lv_obj_set_style_pad_bottom(void *o, int32_t v, uint32_t s) { assert(obj(o) == &panel && s == 0); wrote(&panel); panel.pb = v; }
+
+static void put(uint32_t off, const Obj *p)
+{
+  uint32_t v = (uint32_t)(uintptr_t)handle(p);
+  memcpy(page + off, &v, sizeof v);
+}
+
+/* the stock card as the card's create function leaves it, and the page's item copy of a top card */
+static void world(void)
+{
+  memset(page, 0, sizeof page);
+  for (unsigned i = 0; i < N_OBJ; i++) memset(all[i], 0, sizeof *all[i]);
+  put(0x48, &card); put(0x1e0, &panel); put(0x1e4, &box); put(0x1e8, &icon); put(0x1ec, &title); put(0x1f0, &sub);
+  put(0x1f4, &divider); put(0x1f8, &app); put(0x1fc, &body); put(0x200, &reply);
+  page[0x60] = 1; page[0x61] = 1;
+  panel.radius = 12; panel.pl = panel.pr = panel.pt = panel.pb = 10;
+  card.w = panel.w = 524; card.h = panel.h = 164;
+  divider.hidden = 1;
+  layout_calls = events = 0; first_event_was_layout = 0; layout_arg = NULL;
+}
+
+typedef struct { int header, title, lines, reply, reply_w, smart; } State;   /* header 0 none, 1 app, 2 subtitle, 3 both */
+
+static void label(Obj *o, int32_t x, int32_t y, int32_t w, int32_t h) { o->hidden = 0; o->x = x; o->y = y; o->w = w; o->h = h; }
+
+/* stock's card layout (notif_card_layout), its object writes in order, without the align step at its end */
+static void stock_layout(State s)
+{
+  int32_t W = s.smart ? 472 : 524, padv = s.smart ? 0 : 10, T = W - 52, y = 0;
+  divider.hidden = app.hidden = sub.hidden = 1;
+  int header = s.header != 0, fixed = header + (s.title != 0);
+  if (s.header == 3) {
+    int32_t a = 200, c = 180;                       /* any split with a + c <= W - 65 */
+    label(&app, 32, 0, a, 26); divider.hidden = 0; divider.x = a + 38; divider.y = 4; divider.w = 1; divider.h = 18;
+    label(&sub, a + 45, 0, c, 26);
+  } else if (s.header == 1) label(&app, 32, 0, T, 26);
+  else if (s.header == 2) label(&sub, 32, 0, T, 26);
+  if (s.title) { y = header ? 34 : 0; label(&title, 32, y, T, 26); y += 26; }
+  else { title.hidden = 1; y = header ? 26 : 0; }
+  if (s.lines > 0) {
+    if (fixed > 0) y += 8;
+    int32_t h = s.lines * 26 + (s.lines - 1) * 6;
+    label(&body, 32, y, T, h);
+    y += h;
+  } else body.hidden = 1;
+  icon.x = 0; icon.y = -1; icon.w = icon.h = 24;
+  int32_t bottom = y < 24 ? 24 : y;
+  if (s.smart) bottom = 99 - 2 * padv;
+  int32_t panel_h = bottom + 2 * padv, rw = s.reply ? s.reply_w : 0, cw = W > rw ? W : rw;
+  card.w = cw; card.h = panel_h + (s.reply ? 34 : 0);
+  panel.x = (cw - W) / 2; panel.y = 0; panel.w = W; panel.h = panel_h;
+  panel.pl = panel.pr = 10; panel.pt = panel.pb = padv;
+  box.x = box.y = 0; box.w = W - 20; box.h = bottom;
+  if (s.reply) { reply.hidden = 0; reply.x = (cw - rw) / 2; reply.y = panel_h + 8; reply.w = rw; reply.h = 26; }
+  else reply.hidden = 1;
+}
+
+typedef struct { Obj o[N_OBJ]; } Snap;
+static Snap snap(void)
+{
+  Snap s;
+  for (unsigned i = 0; i < N_OBJ; i++) {
+    s.o[i] = *all[i];
+    s.o[i].writes = 0;
+    s.o[i].cw = s.o[i].ch = 0;   /* coordinates follow the styles at the next layout pass */
+  }
+  return s;
+}
+static int same(Snap a, Snap b) { return memcmp(&a, &b, sizeof a) == 0; }
+
+/* the align step: its layout pass (now the geometry), then the TOP_MID align for a top card */
+static int32_t align_y;
+static void align_step(void)
+{
+  events = 0; first_event_was_layout = 0;
+  for (unsigned i = 0; i < N_OBJ; i++) all[i]->writes = 0;
+  notif_card_geometry(H(0), page);
+  align_y = page[0x61] == 1 ? notif_card_lift_y(page, 8) : -1;
+}
+
+int main(void)
+{
+  /* G1 + G2: the full card (app name, title, 3 body lines: GEOMETRY.md 1.3's capture case) */
+  world();
+  stock_layout((State){1, 1, 3, 0, 0, 0});
+  align_step();
+  assert(first_event_was_layout && layout_calls == 1 && layout_arg == H(0));
+  assert(panel.radius == 0 && panel.pl == 4 && panel.pr == 4 && panel.pt == 4 && panel.pb == 4);
+  assert(panel.w == 532 && panel.h == 168 && panel.x == 0 && panel.y == 0);
+  assert(card.w == 532 && card.h == 168);
+  assert(box.w == 522 && box.h == 158 && box.x == 0 && box.y == 0);
+  assert(app.x == 32 && app.y == 0 && app.w == 490 && app.h == 26);
+  assert(title.x == 0 && title.y == 34 && title.w == 522 && title.h == 26);
+  assert(body.x == 0 && body.y == 68 && body.w == 522 && body.h == 90);
+  assert(icon.x == 0 && icon.y == -1 && icon.w == 24 && icon.h == 24 && icon.writes == 0);
+  assert(reply.hidden && reply.writes == 0 && sub.writes == 0 && divider.writes == 0);
+  assert(align_y == 2);
+
+  /* G3: idempotence over every state: geometry twice, and geometry, a fresh stock layout, geometry */
+  int states = 0;
+  for (int h = 0; h < 4; h++)
+    for (int t = 0; t < 2; t++)
+      for (int n = 0; n <= 5; n++)
+        for (int r = 0; r < 2; r++)
+          for (int rw = 0; rw < 3; rw++) {
+            if (!r && rw) continue;
+            State s = {h, t, n, r, rw == 0 ? 300 : rw == 1 ? 528 : 600, 0};
+            world();
+            stock_layout(s);
+            align_step();
+            Snap once = snap();
+            int32_t y1 = align_y;
+            align_step();                              /* again, with no layout pass: show_item, the show paths */
+            assert(same(once, snap()) && align_y == y1);
+            stock_layout(s);                           /* a layout pass (a second card, the language callback) */
+            align_step();
+            assert(same(once, snap()) && align_y == y1);
+            int empty = !h && !t && !n;
+            assert(empty ? (panel.w == 524 && panel.radius == 12 && y1 == 8) : (panel.w == 532 && panel.radius == 0 && y1 == 2));
+            states++;
+          }
+  assert(states == 4 * 2 * 6 * 4);
+
+  /* G4: NULL and foreign objects: only the stock call */
+  world();
+  stock_layout((State){1, 1, 3, 0, 0, 0});
+  Snap before = snap();
+  events = 0;
+  notif_card_geometry(H(0), NULL);
+  assert(layout_calls == 1 && layout_arg == H(0) && events == 1 && same(before, snap()));
+  assert(notif_geom_applies(NULL) == 0 && notif_card_lift_y(NULL, 8) == 8);
+  layout_calls = events = 0;
+  notif_card_geometry(NULL, page);                  /* the align step never passes a NULL card; still only the call */
+  assert(layout_calls == 1 && layout_arg == NULL && events == 1 && same(before, snap()));
+  static const uint32_t holes[] = {0x48, 0x1e0, 0x1e4};
+  for (unsigned i = 0; i < 3; i++) {
+    uint32_t keep, zero = 0;
+    memcpy(&keep, page + holes[i], sizeof keep);
+    memcpy(page + holes[i], &zero, sizeof zero);
+    layout_calls = events = 0;
+    notif_card_geometry(H(0), page);
+    assert(layout_calls == 1 && same(before, snap()) && notif_card_lift_y(page, 8) == 8);
+    assert(holes[i] == 0x1e0 ? events == 1 : events <= 2);   /* at most the radius back to 12 when the panel is there */
+    memcpy(page + holes[i], &keep, sizeof keep);
+  }
+  layout_calls = events = 0;
+  notif_card_geometry(H(1), page);                  /* a card that is not the page's: never reached by stock */
+  assert(layout_calls == 1 && layout_arg == H(1) && events == 1 && same(before, snap()));
+
+  /* G5: the skip cases keep stock; after a geometry card the radius goes back to 12 */
+  for (int k = 0; k < 6; k++) {
+    world();
+    stock_layout((State){1, 1, 3, 0, 0, 0});
+    align_step();
+    assert(panel.radius == 0 && card.w == 532);
+    State s = {1, 1, 3, 0, 0, k == 0};
+    stock_layout(s);
+    if (k == 1) page[0x61] = 2;                       /* a suggestion item (+4 != 0, +5 == 2) */
+    if (k == 2) page[0x61] = 0;                       /* any other centred card */
+    if (k == 3) page[0x60] = 0;                       /* no item */
+    if (k == 4) box.hidden = 1, icon.hidden = 1;      /* the smartflight widget took the item */
+    if (k == 5) { stock_layout((State){0, 0, 0, 0, 0, 0}); }   /* the empty card */
+    Snap stock = snap();
+    align_step();
+    Snap got = snap();
+    stock.o[1].radius = 12;                           /* panel: the create function's radius */
+    assert(same(stock, got));
+    assert(panel.radius == 12 && panel.writes == 1 && card.writes == 0 && body.writes == 0 && title.writes == 0);
+    assert(notif_card_lift_y(page, 8) == 8 && notif_geom_applies(page) == 0);
+  }
+
+  /* G6: the lift follows the geometry's decision, and the geometry's writes leave the decision as it was */
+  world();
+  stock_layout((State){0, 1, 2, 0, 0, 0});
+  assert(notif_geom_applies(page) == 0);             /* coordinates of no layout pass yet: the panel reads 0 wide */
+  tio_lv_obj_update_layout(H(0));
+  assert(notif_geom_applies(page) == 1 && notif_card_lift_y(page, 8) == 2 && notif_card_lift_y(page, 5) == 2);
+  notif_card_geometry(H(0), page);
+  assert(notif_geom_applies(page) == 1 && notif_card_lift_y(page, 8) == 2);   /* coordinates still 524 wide */
+  tio_lv_obj_update_layout(H(0));
+  assert(notif_geom_applies(page) == 1 && notif_card_lift_y(page, 8) == 2);   /* now 532 wide */
+  panel.cw = 472;
+  assert(notif_geom_applies(page) == 0 && notif_card_lift_y(page, 8) == 8);
+
+  /* G7: the reply bar */
+  world();
+  stock_layout((State){1, 1, 3, 1, 300, 0});
+  align_step();
+  assert(card.w == 532 && card.h == 168 + 34 && panel.h == 168 && panel.x == 0);
+  assert(reply.x == (532 - 300) / 2 && reply.y == 168 + 8 && reply.w == 300 && reply.h == 26);
+  assert(reply.y + reply.h <= card.h);               /* inside the card, below the panel */
+  world();
+  stock_layout((State){1, 0, 1, 1, 600, 0});
+  align_step();
+  assert(card.w == 600 && panel.w == 532 && panel.x == 34 && reply.x == 0 && reply.y == panel.h + 8);
+  assert(card.h == panel.h + 34 && panel.h == 26 + 8 + 26 + 10);
+
+  /* G8: the label rules */
+  world();
+  stock_layout((State){0, 1, 2, 0, 0, 0});           /* no header: the title shares the icon's row, the body is below */
+  align_step();
+  assert(title.x == 32 && title.y == 0 && title.w == 490 && body.x == 0 && body.y == 34 && body.w == 522);
+  world();
+  stock_layout((State){0, 0, 2, 0, 0, 0});           /* the body alone shares the icon's row */
+  align_step();
+  assert(body.x == 32 && body.y == 0 && body.w == 490 && body.h == 58 && title.writes == 0);
+  world();
+  stock_layout((State){2, 0, 0, 0, 0, 0});           /* the subtitle alone */
+  align_step();
+  assert(sub.x == 32 && sub.w == 490 && app.writes == 0 && card.h == 26 + 10 && panel.radius == 0);
+  world();
+  stock_layout((State){3, 1, 1, 0, 0, 0});           /* app name | subtitle split: stock's widths, inside 522 */
+  Snap split = snap();
+  align_step();
+  assert(app.writes == 0 && sub.writes == 0 && divider.writes == 0 && app.w == split.o[7].w && sub.w == split.o[5].w);
+  assert(sub.x + sub.w <= 522 && title.x == 0 && title.w == 522 && body.x == 0);
+  printf("PASS notif geometry: the stock call first; full card 532 x 168, radius 0, padding 4, content 522, title/body "
+         "x 0 w 522, app name x 32 w 490, lift y 2; idempotent over %d states (twice, and after a fresh layout); NULL page, "
+         "card, panel or container and a foreign card: only the stock call; smartflight, suggestion, centred, no item, "
+         "hidden container and empty card keep stock with radius 12; reply bar centred at panel height + 8; label rules\n",
+         states);
+  return 0;
+}

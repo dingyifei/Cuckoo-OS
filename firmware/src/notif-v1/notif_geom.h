@@ -1,0 +1,36 @@
+#ifndef NOTIF_GEOM_H
+#define NOTIF_GEOM_H
+#include <stdint.h>
+/* TMG23: the notification card's geometry (notif_geom.c): square corners, a 1 px border, padding 4, a 532 px card,
+   title and body without the 32 px indent, and the card 6 px higher on the lens. LVGL thread only. */
+
+/* Whether the card on this page takes the geometry: the top card (the page's item copy has +0x60 != 0 and +0x61 == 1),
+   with its panel, container and card made, laid out by stock at 524 px (or already at 532 by notif_card_geometry), the
+   container shown (not the smartflight widget's card) and at least one text label shown. 0 for a NULL page. */
+int notif_geom_applies(const uint8_t *page);
+
+/* The target of 'Call site notif_geometry' (notif_geom_thunk.S), in place of the align step's layout pass on the card:
+   the stock call with the same card first, then, when notif_geom_applies(page), the card, panel, container, labels and
+   reply bar set to the geometry from what the layout wrote; otherwise only the panel's radius set back to stock's 12
+   (the one style the layout does not write again). Running it again, with or without a layout pass in between, gives
+   the same objects. */
+void notif_card_geometry(void *card, uint8_t *page);
+
+/* The y offset for 'Call site notif_lift' (notif_geom_thunk.S), the align step's lv_obj_align(card, TOP_MID, 0, 8):
+   NOTIF_GEOM_LIFT_Y when notif_geom_applies(page), else stock_y. */
+int32_t notif_card_lift_y(const uint8_t *page, int32_t stock_y);
+
+/* The two thunks (Arm code, not callable from C): the geometry thunk passes the align step's page (its r4) to
+   notif_card_geometry; the lift thunk replaces r3 (y) by notif_card_lift_y(page, r3) and makes the stock call. */
+void notif_card_geometry_thunk(void *card);
+void notif_card_lift_thunk(void *card, uint32_t align, int32_t x, int32_t y);
+
+#define NOTIF_GEOM_W 532          /* card and panel width (stock 524) */
+#define NOTIF_GEOM_BORDER 1       /* stock's panel border width, kept */
+#define NOTIF_GEOM_PAD 4          /* panel padding on all four sides (stock 10) */
+#define NOTIF_GEOM_CONTENT_W (NOTIF_GEOM_W - 2 * NOTIF_GEOM_BORDER - 2 * NOTIF_GEOM_PAD)   /* 522 */
+#define NOTIF_GEOM_LABEL_X 32     /* stock's text x beside the 24 px icon */
+#define NOTIF_GEOM_TEXT_W (NOTIF_GEOM_CONTENT_W - NOTIF_GEOM_LABEL_X)                     /* 490 */
+#define NOTIF_GEOM_LIFT_Y 2       /* the card's top offset in the page root (stock 8) */
+#define NOTIF_GEOM_STOCK_W 524    /* the layout's W for every card but smartflight's (472) */
+#endif
