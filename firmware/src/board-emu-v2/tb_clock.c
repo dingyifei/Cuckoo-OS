@@ -115,6 +115,7 @@ struct TBClocks {
   struct { const TFTFont *f; TBInk box, sample; } m[TB_MEASURED];
   uint8_t n, nm;
   uint8_t orphan;                /* 1: kept past its root (no 24 px font to move the labels to); free on the next use */
+  uint8_t keep;                  /* round 3 C3-N2: a label that could not be tracked still holds icon24: keep past the root */
   /* stage 4c: Main's clock as drawn on this root (the tick's layout reads it, never measuring), and its 12-hour mark */
   uint8_t main_set, mark_pm;
   uint8_t main_date;             /* fix round: where the build put the date (tb_mainlay.h TB_ML_DATE_*), for the tick's chips */
@@ -141,6 +142,10 @@ static void clocks_free(TBTail *t){
 void tb_clocks_release(TBTail *t){
   TBClocks *k=t->clocks;
   if(!k)return;
+  if(!k->orphan&&k->keep){   /* round 3 C3-N2: an untracked label still holds icon24, so the fonts are kept as below */
+    k->orphan=1;t->font_used=0;tb_fail_event(165u,1u);
+    CLOG("[TurboBoard] clock fonts kept=untracked_icon");return;
+  }
   if(!k->orphan){
     bool own=k->icon48&&k->icon48_label,icons=false;
     for(unsigned i=0;i<k->n;i++)own|=k->clk[i].own!=0;
@@ -207,6 +212,7 @@ void *tb_icon_label(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *
   else{   /* cannot be tracked: not in our font. Round 2 R2-C2: its private-use text cleared first, as in tb_clocks_release */
     void *f=menu_font(TB_TEXT_SIZE,0);
     if(f){native_label_text(o,"");menu_text_font(o,f,0);}
+    else{k->keep=1;c->t->font_used=1;}   /* round 3 C3-N2: it keeps icon24, so the fonts outlive the root (kept, never freed under it) */
     c->ok=false;
   }
   return o;

@@ -223,7 +223,30 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
     untrack_icon_once = 1;
     m8_hook_board_show(bv);
     CHECK(untrack_hits == hits + 1 && !untracked && pua_font_moves == moves);
+    CHECK(t->dyn == TB_DYN_PARTIAL);   /* round 3 C3-N1: the branch sets c->ok false, so the page is partial */
     untrack_icon_once = 0;
     m8_hook_board_show(bv);
+  }
+  /* 5. Round 3 C3-N2: the same untracked label with the stock 24 px font missing too. The label keeps the icon font, so the
+   * root's fonts are kept at its deletion (the tracked path's rule, event 165 result 1), never freed under the label (the
+   * font stub fails on that); the next build frees them, the label long gone. */
+  {
+    int hits = untrack_hits, e165 = ev_lines(165, 1);
+    host_logged = 0;
+    untrack_icon_once = 1;
+    fail_font24 = 1;
+    m8_hook_board_show(bv);
+    fail_font24 = 0;
+    CHECK(untrack_hits == hits + 1 && t->dyn == TB_DYN_PARTIAL && t->clocks && t->clocks->icon24);
+    int icons = live_icon24;
+    /* The harness hid the label from root's child list (as a label release cannot find); put it back so the root's deletion
+     * deletes it, as LVGL deletes every child. */
+    CHECK(untracked && ((Obj *)untracked)->font == (void *)t->clocks->icon24);
+    { Obj *o = untracked, *p = o->parent; p->kids[p->n++] = o; obj_sync(p); untracked = NULL; }
+    del_obj(t->root);
+    CHECK(!t->root && ev_lines(165, 1) == e165 + 1 && t->clocks && t->clocks->orphan && live_icon24 == icons);
+    m8_hook_board_show(bv);
+    CHECK(t->root && live_icon24 <= icons);
+    host_logged = 0;
   }
 }
