@@ -138,7 +138,7 @@ def main():
     release21=releases['c36'];c36=pp.package_spec(release21);stock21=pp.package_spec(release21,'STOCK-1.0.6.11');c21_zip=zip_of(c36)
     assert [p['label'] for p in release21['packages']]==['TMG23','STOCK-1.0.6.11'] and [p['kind'] for p in pp.packages(release21)]==['TMG','STOCK']
     assert (c36['firmware'],c36['stockBase'],release21['hosts'],c36['acceptCurrent'])==('TMG23','1.0.6.11',['1021-full'],['1.0.5.12','1.0.6.11'])
-    assert (c36['zip']['bytes'],c36['zip']['sha256'])==(9760361,'fc7f0cc055b2a3cda4b49e47b39c2aab766c4983ae5233ead4cdfa5e8ed6b34d')
+    assert (c36['zip']['bytes'],c36['zip']['sha256'])==(9760429,'e44840f288cefc5382983b16cab13d81f176748fca288aee86bdef9a6155c9ee')
     assert (stock21['stockBase'],stock21['acceptCurrent'])==('1.0.6.11',['1.0.5.12','1.0.6.11'])
     assert (stock21['zip']['bytes'],stock21['zip']['sha256'])==(9447267,'5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e')
     stock21_zip=zip_of(stock21);assert stock21_zip.read_bytes()==stock1611.read_bytes()
@@ -256,8 +256,8 @@ def main():
     # Every mode refuses each emulator-only condition on its own, --resolve included; the unplanted copy resolves c36.
     emu_planted(FW/'tools/phone_pins.py',None,ED/'releases.json',zips,'c36')
     for why,(plant,_text) in EMU_PLANTS.items():emu_planted(FW/'tools/phone_pins.py',why,ED/'releases.json',zips,'c36',plant)
-    # The superseded TMG12 emulator-only candidates 1 to 3, the first TMG17 and TMG18 ZIPs, TMG21 and the first TMG22
-    # ZIP (written out by hand): valid 1.0.6.11 builds, so neither the base nor their bytes refuse them under another
+    # The superseded TMG12 emulator-only candidates 1 to 3, the first TMG17 and TMG18 ZIPs, TMG21, the first TMG22 ZIP and
+    # the two earlier TMG23 candidates (written out by hand): valid 1.0.6.11 builds, so neither the base nor their bytes refuse them under another
     # label. Each is refused by its pin before its ZIP is read (the path given does not exist), in release_pins and in
     # --resolve; C36 itself resolves.
     superseded=('eacb5dcabc513570978edc31a47d3304b2bc361036d5b171e15bd4c3c281e9b5',
@@ -266,7 +266,9 @@ def main():
                 'dbe8cfbb7e8733ffea62f144211bd3a0ac0716f61d6f94c7c31414760d1b7b87',
                 'ba0c69eb5267338f32cd28cd863bbb3cf748e9f537e88acff8a9fe4ffa446894',
                 'bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30',
-                '60df61ffceab2e8d5a3cd95290515623b50de38f45b0120d3deca9d554eb638c')
+                '60df61ffceab2e8d5a3cd95290515623b50de38f45b0120d3deca9d554eb638c',
+                '9a9b84231ca7dff7aa96b50754ff60de2f9f5b02efe04056e9bb56726377c838',
+                'fc7f0cc055b2a3cda4b49e47b39c2aab766c4983ae5233ead4cdfa5e8ed6b34d')
     assert set(superseded)==set(pp.SUPERSEDED_ZIPS)
     for sha in superseded:
         old=copy.deepcopy(c36);old['firmware']='TMG22';old['zip']={'input':'tmg22/StrixOS-1.0.6.11-TurboIO-TMG22-CANDIDATE-NOT-APPROVED.zip','bytes':9549068,'sha256':sha}

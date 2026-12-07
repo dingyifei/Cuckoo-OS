@@ -21,8 +21,9 @@ ZIP that is a valid build on a base that has since become a phone release base (
 1.0.6.11) is refused by its pinned SHA-256 (SUPERSEDED_ZIPS), in every mode, before the ZIP is read. So are the first
 TMG17 ZIP, a valid 1.0.6.11 phone build made before the fix in tmg17(2), the first TMG18 ZIP, made before
 the review fixes in tmg18(3), TMG21, which restarts the glasses whenever the phone sends a teleprompter list with
-entries (fixed in TMG22), and the first TMG22 ZIP, superseded before install (its teleprompter body fell back into the
-pixel tables; fixed in tmg22(3)).
+entries (fixed in TMG22), the first TMG22 ZIP, superseded before install (its teleprompter body fell back into the
+pixel tables; fixed in tmg22(3)), and the two TMG23 candidate ZIPs pinned by c36 before Phase C rounds 1 and 2's fixes
+(the board candidate from tmg23(14) and the round 1 rebuild from tmg23(27); neither was installed).
 
 Output (--write DIR / --check DIR):
   FirmwarePins.h          one block per release, chosen at compile time by TIO_RELEASE_<NAME>. With no define, the
@@ -77,6 +78,8 @@ SUPERSEDED_ZIPS = {
     'ba0c69eb5267338f32cd28cd863bbb3cf748e9f537e88acff8a9fe4ffa446894': 'the first TMG18 ZIP, built before the review fixes in tmg18(3)',
     'bdcdd08a74a514eeb85546e9ea60a2b1ed5e6fe2a5806ddbb4eca2b665d3fb30': 'TMG21, which restarts the glasses whenever the phone sends a teleprompter list with entries (fixed in TMG22)',
     '60df61ffceab2e8d5a3cd95290515623b50de38f45b0120d3deca9d554eb638c': 'the first TMG22 ZIP, superseded before install: its teleprompter document body fell back into the 12 px tables (fixed in tmg22(3))',
+    '9a9b84231ca7dff7aa96b50754ff60de2f9f5b02efe04056e9bb56726377c838': 'the TMG23 board candidate (tmg23(14)), superseded before install by Phase C round 1 and 2 fixes',
+    'fc7f0cc055b2a3cda4b49e47b39c2aab766c4983ae5233ead4cdfa5e8ed6b34d': 'the TMG23 round 1 rebuild (tmg23(27)), superseded before install by Phase C round 2 fixes',
 }
 
 
