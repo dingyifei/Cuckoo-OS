@@ -155,7 +155,7 @@ void tb_status_side(TBTail *t,TBCur *c,const TBPage *pg,const TBCtx *x){
     t->clock=tb_label(c,TB_CORE_X1-tb_text_px(hhmm),y,TB_TIME_W,TIO_LENS_MID,hhmm);
   }
 }
-/* Shortcut tile, by cell size (tb_tile_shape): the icon (one character of the lat24 run at U+E000, tb_icons.h, its 24x24 cell
+/* Shortcut tile, by cell size (tb_tile_shape): the icon (one character of the run at U+E000 in the board's 24 px icon font, tbi24; tb_icons.h, its 24x24 cell
  * being the label's line box, so the label goes at the icon's top-left) and the name, at the levels of its selection state.
  * The 2x4 name is centred in (x, y+37, 106, 28); the wide name starts at x+34 (at most 190 px); an icon-only tile has no
  * name. On a full-frame page "Did not open" replaces the selected tile's own name, at high. Returns the objects made. */

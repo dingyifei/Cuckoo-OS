@@ -433,7 +433,7 @@ const TFTFont *tft_icon24_font_new(void) {
 }
 /* TMG23 (R1): every text a label gets is checked against its font. A text with a private-use code point (the board's icons
  * and marks) must be in one of the board's own icon fonts (the 24 px icon font or the 48 px one), never in the stock 24 px
- * chain (whose lat24 holds no icon since TMG23); a label in the 24 px icon font holds icons and marks only (or nothing). */
+ * chain (which holds no icon; lat24 held them only on the board branch before TMG23); a label in the 24 px icon font holds icons and marks only (or nothing). */
 static int icon_texts;
 static bool is_icon24(const void *f) { for (int i = 0; i < nicon24_reg; i++) if (icon24_reg[i] == f) return true; return false; }
 static bool is_icon48(const void *f) {

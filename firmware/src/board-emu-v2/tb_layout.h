@@ -20,7 +20,7 @@
 #define TB_TEXT_SIZE 24
 #define TB_TEXT_H 28
 #define TB_COL_PX 12                     /* one column: a Latin letter; a hanzi or an icon is two */
-#define TB_ICON_PX 24                    /* a 12x12 icon doubled in lat24 */
+#define TB_ICON_PX 24                    /* a 12x12 icon doubled (tbi24, the board's 24 px icon font) */
 
 /* Status row (pages with one or two grid rows) and the pager. */
 #define TB_STATUS_Y 18                   /* text box top */

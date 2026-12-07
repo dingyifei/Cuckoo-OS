@@ -169,8 +169,9 @@ int main(int argc, char **argv)
   if (refused) { tio_board_last_app_set(refused); CHECK(tio_board_last_app() == TB_APP_CAMERA); }
   tio_board_last_app_set(TB_APP_NONE);
   CHECK(tio_board_last_app() == 0);
-  /* The failure events' latch moved to the guard's per-boot block (tb_guard.c, board_guard_latch_test.c): the remote
-   * controller has none since acceptance finding 1. */
+  /* The failure events' latch moved to the guard's per-boot block (tb_guard.c; the rule tbg_latch is tested in
+   * board_guard_test.c test_latch, the glue in board_guard_glue_test.c): the remote controller has none since acceptance
+   * finding 1. */
   /* The controller's tick runs with no board work. */
   timer.callback(&timer); now_ms += 10000; timer.callback(&timer);
   CHECK(board_opens == 0 && sends == 0 && logs == 0);

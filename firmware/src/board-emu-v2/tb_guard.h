@@ -29,7 +29,8 @@ enum {
   TBG_OFF_TRIPPED,     /* count reached K: off = 1 written now */
   TBG_OFF_STAYS,       /* off from an earlier boot, no probation due: nothing written */
   TBG_OFF_WRITE,       /* the mark could not be written: off this boot */
-  TBG_OFF_READ,        /* a bank could not be read (both, or one and the trip could not be written to it): off this boot */
+  TBG_OFF_READ,        /* a bank could not be read and no trip was stored: both unreadable, one unreadable and the other
+                          not good, or the trip's write to the unreadable bank did not read back: off this boot */
   TBG_OFF_UNMOUNTED,   /* storage not shown mounted and no good bank: off this boot */
   TBG_OFF_NOTIMER,     /* tb_guard.c only: no guard timer, so the boot cannot be found again or cleared */
 };
