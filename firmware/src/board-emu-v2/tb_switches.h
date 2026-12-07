@@ -54,8 +54,9 @@
  *   8 163/2 no list copy (schedule list open)   9 164/1 an update on Main reads partial   10 164/2 a side update reads partial
  *   11 164/3 Main's walk reads partial   12 165/1 the stock 24 px font is missing at a root's death   13 166/1 the probe timer
  *   is not made (an open from the board).
- * Not refused in a device tree, so the twin differs from the release only here; such a build cannot carry the release's
- * pins (moduleSHA256) and is made only with --repin into a scratch folder, so it never matches a pinned ZIP. */
+ * Not refused in a device tree, so the twin differs from the release only here. A twin is built with -DTB_INJECT=N from a
+ * scratch copy; the committed tree must say 0, which tests/board_release_switches_test.py checks in the gate (a repin in
+ * the tree would otherwise accept any value). */
 #ifndef TB_INJECT
 #define TB_INJECT 0
 #endif
