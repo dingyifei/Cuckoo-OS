@@ -202,6 +202,16 @@ static inline const char *tbg_name(unsigned d) {
   static const char *const n[] = {"on", "probation", "tripped", "off", "off-write", "off-read", "off-unmounted", "off-notimer"};
   return d < sizeof n / sizeof n[0] ? n[d] : "?";
 }
+/* TMG23 (acceptance finding 1): the failure events' per-boot latch rule (tio_board_log_first in tb_guard.c). mask is this
+ * boot's guard block's mask, or NULL before the guard's decision (no block yet), when only bit 0 (event 161 result 1, the
+ * constructor's fill check) is let through. With a mask: true the first time a bit (taken mod 16) is asked for. */
+static inline bool tbg_latch(uint16_t *mask, unsigned bit) {
+  uint16_t m = (uint16_t)(1u << (bit & 15u));
+  if (!mask) return m == 1u;
+  if (*mask & m) return false;
+  *mask |= m;
+  return true;
+}
 /* tb_guard.c: the boot's decision, from m8_hook_board_ctor before tail_arm; true lets the board arm. */
 bool tb_guard_allow(void);
 bool tb_guard_on(void);   /* TMG23 (R2): this boot's decision exists and is on; no I/O (tb_guard.c) */

@@ -1,7 +1,7 @@
 /* ---- TMG23: the failure events 161 to 166, at most one line per (event, result) per boot. Included by board_v2_test.c
  * after board_v2_test_4m.inc; stage_tmg23_events() runs after stage4m() and leaves the board on Main as it found it.
- * Every emitter goes through tb_fail_event (board.c), whose latch is remote_native.c's tio_board_log_first (here the
- * host_logged stub with the same rule; the remote side is tested in board_device_native_test.c). The tick-rate case (a
+ * Every emitter goes through tb_fail_event (board.c), whose latch is tb_guard.c's tio_board_log_first (here the
+ * host_logged stub over the same rule, tbg_latch, which board_guard_test.c tests on its own). The tick-rate case (a
  * partial Main rebuilt every tick while labels fail) is in board_v2_test_4c.inc. ---- */
 
 static int ev_lines(unsigned e, unsigned r) { return ev_count[e - 160][r]; }
@@ -24,11 +24,15 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
   int l0 = logs;
   for (int i = 0; i < 20; i++) tb_fail_event(167, 9);
   CHECK(logs == l0 + 1 && (host_logged & 0x8000u));
-  /* With no controller yet (only the constructor's event 161 can come then), every call logs. */
+  /* With no guard block yet (before the guard's decision only the constructor's event 161 can come), 161/1 logs at each
+   * construction and every other pair logs nothing: 40 calls of each at the 250 ms rate give no storm. */
   host_log_controller = false;
   l0 = logs;
   for (int i = 0; i < 3; i++) tb_fail_event(161, 1);
   CHECK(logs == l0 + 3);
+  l0 = logs; uint16_t mask0 = host_logged;
+  for (int i = 0; i < 40; i++) for (unsigned e2 = 162; e2 <= 166; e2++) for (unsigned r2 = 1; r2 <= 5; r2++) tb_fail_event(e2, r2);
+  CHECK(logs == l0 && host_logged == mask0);   /* nothing logged, and the mask (the block's) untouched */
   host_log_controller = true;
 
   /* 2. The real paths, repeated, in one boot (latch cleared first). */
@@ -59,8 +63,8 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
   (void)m8_hook_board_apply(r, vm, 0, 0, 2);
   m8_hook_board_show(bv);
   CHECK(t->root && t->data);
-  /* 161: a damaged fill at three constructions. Before the first show there is no controller, so each construction logs
-   * (once per stock BoardView, never per tick); with a controller, one line. */
+  /* 161: a damaged fill at three constructions. Before the guard's decision there is no guard block, so each construction
+   * logs (once per stock BoardView, never per tick); with the block, one line. */
   ctor_bytes = TB_STOCK_BOARD_BYTES + 4;
   host_log_controller = false;
   e = ev_lines(161, 1);

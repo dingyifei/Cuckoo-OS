@@ -21,7 +21,7 @@ FW = Path(__file__).resolve().parents[1]
 SRC = FW / 'src'
 # Functions only board code calls: their bodies run only once the tail is armed (the census of their callers is below).
 BOARD_ONLY = {'fm_board_live', 'tn_board_open', 'tio_board_record', 'tio_board_record_prepare', 'tio_board_last_app',
-              'tio_board_last_app_set', 'tio_board_log_first'}
+              'tio_board_last_app_set'}
 # #if TIO_BOARD regions inside a stock-reachable function that are data, not entry points: (file, function, reason).
 DATA = {('focus-v1/focus_service.c', 'tf_live'): 'one bool store into the caller\'s struct (pomodoro_paused); no call, reads nothing new'}
 fails = []

@@ -68,6 +68,7 @@ typedef struct {
   void *timer;
   uint8_t decided, load, done, pad;
   uint32_t arm_ms, last_ms, link_ms;
+  uint16_t logged, pad2;   /* TMG23 (acceptance finding 1): the board's failure events logged this boot, one bit per pair */
   TBGRecord rec;
   TBGStored st;
 } TBGState;
@@ -172,6 +173,15 @@ static void tbg_tick(void *timer) {
 bool tb_guard_on(void) {
   TBGState *s = tbg_find();
   return s && tbg_on(s->decided);
+}
+/* TMG23 (acceptance finding 1): the failure events' per-boot latch (board.c tb_fail_event). The mask lives in this boot's
+ * guard block, which exists from the guard's decision on, so the latch holds whether or not the remote controller exists.
+ * Before the decision there is no block, and the only failure event that can happen there is 161 result 1 (the
+ * constructor's fill check, which runs before tb_guard_allow, once per stock BoardView construction): it is logged, and
+ * every other bit is not. True the first time a bit (taken mod 16) is asked for with the block, else false. */
+bool tio_board_log_first(unsigned bit) {
+  TBGState *s = tbg_find();
+  return tbg_latch(s ? &s->logged : NULL, bit);
 }
 /* ---- the decision ---- */
 bool tb_guard_allow(void) {

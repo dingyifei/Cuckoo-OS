@@ -87,8 +87,9 @@ static unsigned host_last_app;
 static int host_last_sets;
 unsigned tio_board_last_app(void) { return host_block ? host_last_app : 0u; }
 void tio_board_last_app_set(unsigned app) { host_last_sets++; if (host_block && tb_app_rememberable(app)) host_last_app = app; }
-/* TMG23: the failure events' per-boot latch (remote_native.c tio_board_log_first): a mask, reset by the tests that count
- * a failure event more than once; host_log_controller false stands for "no controller yet" (every line logged). */
+/* TMG23: the failure events' per-boot latch (tb_guard.c tio_board_log_first, the rule tbg_latch of tb_guard.h): a mask,
+ * reset by the tests that count a failure event more than once; host_log_controller false stands for "no guard block yet"
+ * (before the guard's decision: only 161/1 is logged). The name is kept from the remote-controller latch it replaced. */
 /* TMG23: the boot guard (tb_guard.c), stubbed: its own tests are board_guard_test.c. host_guard_allow false is a tripped
  * boot: the constructor leaves the tail unarmed. */
 static bool host_guard_allow = true;
@@ -96,12 +97,8 @@ static int host_guard_calls;
 bool tb_guard_allow(void) { host_guard_calls++; return host_guard_allow; }
 static uint16_t host_logged;
 static bool host_log_controller = true;
-bool tio_board_log_first(unsigned bit) {
-  if (!host_log_controller) return true;
-  uint16_t m = (uint16_t)(1u << (bit & 15u));
-  if (host_logged & m) return false;
-  host_logged |= m; return true;
-}
+#include "board-emu-v2/tb_guard.h"   /* tbg_latch, the latch rule tb_guard.c uses */
+bool tio_board_log_first(unsigned bit) { return tbg_latch(host_log_controller ? &host_logged : NULL, bit); }
 #include "board-emu-v2/board.c"
 #include "board-emu-v2/tb_blocks.c"
 #include "board-emu-v2/tb_main.c"

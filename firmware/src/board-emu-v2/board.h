@@ -378,8 +378,9 @@ void tio_board_record_prepare(void);
  * remote_native.c): never creates either; with none the getter returns 0 and the setter does nothing. The setter refuses what tb_app_rememberable refuses; 0 clears. */
 unsigned tio_board_last_app(void);
 void tio_board_last_app_set(unsigned app);
-/* The failure events 161 to 166 (board.c): one log line per (event, result) per boot. tio_board_log_first (remote_native.c)
- * is the latch: true the first time a bit is asked for in this boot (and whenever there is no controller), else false. */
+/* The failure events 161 to 166 (board.c): one log line per (event, result) per boot. tio_board_log_first (tb_guard.c) is
+ * the latch, in the guard's per-boot block: true the first time a bit is asked for in this boot, else false; before the
+ * guard's decision only bit 0 (161/1) is true. */
 void tb_fail_event(unsigned e,unsigned r);
 /* TMG23 (risk R2): the board is on this boot (board-emu-v2/tb_guard.c); every board entry point outside the BoardView hooks
  * checks it. */

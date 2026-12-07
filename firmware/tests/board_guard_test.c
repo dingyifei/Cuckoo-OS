@@ -326,6 +326,22 @@ static void test_link_condition(void) {
   CHECK(d == TBG_ON && tbg_clear(&io, d, &r, &s, N, 0, N, L) == 1 && stored(&f).count == 0);
 }
 
+/* TMG23 (acceptance finding 1): the failure events' latch rule. With this boot's block: one true per bit, bits wrap at 16,
+ * and 40 calls of every pair (a 4 Hz storm of 10 s) give one true each. With no block (before the decision): only bit 0
+ * (161/1), every time; nothing else, ever. */
+static void test_latch(void) {
+  uint16_t mask = 0;
+  CHECK(tbg_latch(&mask, 3) && !tbg_latch(&mask, 3) && tbg_latch(&mask, 4) && !tbg_latch(&mask, 4));
+  CHECK(tbg_latch(&mask, 15) && !tbg_latch(&mask, 31) && mask == ((1u << 3) | (1u << 4) | (1u << 15)));
+  mask = 0;
+  unsigned trues = 0;
+  for (int i = 0; i < 40; i++) for (unsigned b = 0; b < 16; b++) trues += tbg_latch(&mask, b);
+  CHECK(trues == 16 && mask == 0xffffu);
+  trues = 0;
+  for (int i = 0; i < 40; i++) for (unsigned b = 1; b < 16; b++) trues += tbg_latch(NULL, b);
+  CHECK(trues == 0 && tbg_latch(NULL, 0) && tbg_latch(NULL, 0) && tbg_latch(NULL, 16));
+}
+
 int main(void) {
   test_codec();
   test_banks();
@@ -335,6 +351,7 @@ int main(void) {
   test_io_failures();
   test_power_cut();
   test_link_condition();
+  test_latch();
   CHECK(tbg_on(TBG_ON) && tbg_on(TBG_ON_PROBATION) && !tbg_on(TBG_OFF_TRIPPED) && !tbg_on(TBG_OFF_NOTIMER));
   CHECK(!strcmp(tbg_name(TBG_OFF_NOTIMER), "off-notimer") && !strcmp(tbg_name(99), "?"));
   if (failures) { printf("%d failures\n", failures); return 1; }

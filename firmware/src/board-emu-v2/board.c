@@ -135,10 +135,11 @@ _Static_assert(TIO_LENS_MID==0x007700u&&TIO_LENS_HIGH==0x00b000u&&TIO_LENS_FULL=
                "the lens levels of section 4");
 
 /* The failure events 161 to 166, logged in every build: each (event, result) pair at most once per boot (the latch is a
- * mask in the remote controller, tio_board_log_first; the module has no RAM of its own). So a failure that recurs on
- * every tick (a partial page rebuilt each second while the heap is out) or on every data push logs one line, never a
- * storm. Without a controller (the constructor's event 161, which comes before the first show makes it) the line is
- * logged: that path runs once per stock BoardView construction. */
+ * mask in the guard's per-boot block, tio_board_log_first in tb_guard.c; the module has no RAM of its own). So a failure
+ * that recurs on every tick (a partial page rebuilt each second while the heap is out) or on every data push logs one
+ * line, never a storm, with or without the remote controller. Before the guard's decision (no block) only event 161
+ * result 1, the constructor's fill check, can happen, and it is logged: that path runs once per stock BoardView
+ * construction. */
 static unsigned tb_fail_bit(unsigned e,unsigned r){
   static const uint8_t first[6]={0,1,6,8,11,12},results[6]={1,5,2,3,1,1};   /* bit of (e, 1) and the results of each event */
   if(e<161u||e>166u||r<1u||r>results[e-161u])return 15u;

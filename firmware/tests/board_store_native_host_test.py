@@ -17,7 +17,7 @@ FW = Path(__file__).resolve().parents[1]
 def load(name):
     spec = importlib.util.spec_from_file_location('m_' + name, FW / 'tests' / (name + '.py'))
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
-BOARD_SYMBOLS = ('tio_board_record', 'tio_board_record_prepare', 'tio_board_last_app', 'tio_board_last_app_set', 'tio_board_log_first')
+BOARD_SYMBOLS = ('tio_board_record', 'tio_board_record_prepare', 'tio_board_last_app', 'tio_board_last_app_set')
 STORE_SYMBOLS = ('tb_cfg_message',)
 STORE_STRINGS = (b'turbo_board_v1_', b'TBS1', b'TBR1', b'TBS:', b'TBR:', b'[TurboBoard]')
 STORE_NAMES = ('tb_cfg', 'TBCfg', 'board_block', 'board_load', 'board_emit', 'board_file_', 'control_by', 'stock_pref_force_sync',
