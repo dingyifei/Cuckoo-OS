@@ -121,8 +121,8 @@ static void test_banks(void) {
   CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_DAMAGED);
   f.len[1] = 0;                                       /* an empty file is damaged, not missing */
   CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_DAMAGED);
-  put(&f, 0, &a, 3); f.read_fail[1] = true;           /* one read fails, the other bank good */
-  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD && r.count == 1);
+  put(&f, 0, &a, 3); f.read_fail[1] = true;           /* one read fails, the other bank good: an error (F2) */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_ERROR);
   f.read_fail[0] = true;                              /* both reads fail */
   CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_ERROR);
   f.read_fail[0] = false; f.data[0][3] ^= 1;          /* one read fails, the other bank corrupt: an error, not damage */
@@ -233,6 +233,19 @@ static void test_io_failures(void) {
   f.read_fail[0] = f.read_fail[1] = true;
   CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_READ && load == TBG_LOAD_ERROR && f.writes == 0);
   CHECK(tbg_clear(&io, TBG_OFF_READ, &r, &s, N, L, N, L) == 1 && f.writes == 0);
+  /* Phase C round 1, F2: the newest bank (1, count 2) cannot be read once, the older (0, count 1) is good: off this boot
+   * with no write (not a count of 2 written over the older state), and the next boot counts 3, so the trip is not late. */
+  fake_init(&f); io = io_of(&f);
+  (void)boot(&f, ID_A, false, true, NULL); (void)boot(&f, ID_A, false, true, NULL);
+  {
+    TBGStored s0; TBGRecord r0; CHECK(tbg_load(&io, &r0, &s0) == TBG_LOAD_GOOD && r0.count == 2 && s0.bank == 1);
+    unsigned w = f.writes;
+    f.read_fail[1] = true;
+    CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_READ && load == TBG_LOAD_ERROR && f.writes == w);
+    f.read_fail[1] = false;
+    CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON && stored(&f).count == 3);
+    CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED);
+  }
   /* not mounted, no record: off, nothing written; a good record is taken anyway */
   fake_init(&f); io = io_of(&f);
   CHECK(tbg_boot(&io, false, ID_A, &r, &s, &load) == TBG_OFF_UNMOUNTED && f.writes == 0);

@@ -76,8 +76,10 @@ static inline bool tbg_decode(const uint8_t *p, int n, TBGRecord *out, uint32_t 
   *out = r; *generation = tbg_get32(p + 12);
   return true;
 }
-/* Both banks missing: NONE. A good bank: GOOD (the newer generation; equal generations must hold the same record). No good
- * bank: ERROR if a read failed, else DAMAGED (a file that exists but does not decode). */
+/* A read I/O error on either bank (other than a missing file): ERROR, whatever the other bank holds, because the bank that
+ * could not be read may be the newest, and taking the older one would lower the count (GUARD.md section 4; Phase C round
+ * 1, F2). Both banks missing: NONE. A good bank: GOOD (the newer generation; equal generations must hold the same record).
+ * No good bank: DAMAGED (a file that exists but does not decode); a CRC failure keeps the bank-choice rule. */
 static inline unsigned tbg_load(const TBGIO *io, TBGRecord *out, TBGStored *st) {
   TBGStored s = {0, 1};
   if (st) *st = s;
@@ -92,6 +94,7 @@ static inline unsigned tbg_load(const TBGIO *io, TBGRecord *out, TBGStored *st) 
     failed = failed || n < 0;
     valid[b] = n > 0 && tbg_decode(raw, n, &rec[b], &gen[b]);
   }
+  if (failed) return TBG_LOAD_ERROR;
   if (missing[0] && missing[1]) return TBG_LOAD_NONE;
   unsigned chosen;
   if (valid[0] && valid[1]) {
@@ -99,13 +102,13 @@ static inline unsigned tbg_load(const TBGIO *io, TBGRecord *out, TBGStored *st) 
     if (d == 0) {
       uint8_t a[TBG_BYTES], b[TBG_BYTES];
       tbg_encode(a, &rec[0], gen[0]); tbg_encode(b, &rec[1], gen[1]);
-      if (memcmp(a, b, TBG_BYTES)) return failed ? TBG_LOAD_ERROR : TBG_LOAD_DAMAGED;
+      if (memcmp(a, b, TBG_BYTES)) return TBG_LOAD_DAMAGED;
       chosen = 0;
-    } else if (d == 0x80000000u) return failed ? TBG_LOAD_ERROR : TBG_LOAD_DAMAGED;
+    } else if (d == 0x80000000u) return TBG_LOAD_DAMAGED;
     else chosen = d < 0x80000000u ? 0 : 1;
   } else if (valid[0]) chosen = 0;
   else if (valid[1]) chosen = 1;
-  else return failed ? TBG_LOAD_ERROR : TBG_LOAD_DAMAGED;
+  else return TBG_LOAD_DAMAGED;
   *out = rec[chosen];
   if (st) { st->generation = gen[chosen]; st->bank = chosen; }
   return TBG_LOAD_GOOD;
