@@ -541,7 +541,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
             for mode in ('replay','no-auth','mode','version','manifest','early-slice','flip','unpinned','past-end','device','expired','second-start'):
                 def sequence_check(log,mode=mode):
                     want='PASS flash sequence replay: ' if mode=='replay' else 'PASS flash sequence mutation '+mode+': refused'
-                    if want not in log or (mode=='replay' and 'stage 2 reached, 323 slices, 16222994 bytes' not in log):raise RuntimeError('flash-sequence-1021-'+mode+' did not report PASS')
+                    if want not in log or (mode=='replay' and 'stage 2 reached, 326 slices, 16391698 bytes' not in log):raise RuntimeError('flash-sequence-1021-'+mode+' did not report PASS')
                 then(built_sequence,'flash-sequence-1021-'+mode,[out/'flash-sequence-1021',root/'candidate',root,P/'tests/flash-sequence-1021.json',mode],sequence_check)
             # The hook protection on its own refuses authorization: before the transport hook is ready, and in a
             # build without TIO_OTA_FLASH_ENABLED (same sources, that one define left out).
