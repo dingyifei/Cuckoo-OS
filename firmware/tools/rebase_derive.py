@@ -884,7 +884,12 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # saves). In both images it is the second RAM pool word of the 'Preference force sync write mode'
                       # setter (after the byte it sits next to) and the word the preference save path loads twice
                       # ('Preference data saved (sync=%d)'); three paired literal votes
-                      'stock_pref_force_sync': {'old': '0x196c0ed0', 'new': '0x196da0d0'}},
+                      'stock_pref_force_sync': {'old': '0x196c0ed0', 'new': '0x196da0d0'},
+                      # TMG23 notification card at 24 px (decomp dirty/emu/tmg23-notif STATIC.md, DESIGN.md layout A):
+                      # lv_label_set_long_mode (label, mode), the callee of the card label style's long-mode call. The
+                      # old tree names the same address dc_text_mode; a call site's callee must be an addLinkld row,
+                      # so it gets a name of its own here
+                      'tio_lv_label_set_long_mode': {'old': '0x104c4615', 'new': '0x104e64f9'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -966,6 +971,13 @@ REVIEWED_UNIVERSE_CHANGES = {
             # (single caller each, changed bodies) are accepted only through REVIEWED_SITES, which never vouches.
             'Call site vm_set_state': {'old': '0x106853b4', 'new': '0x106a36dc', 'before': 'fff7d6fe', 'kind': 'bl',
                                        'target': 'm8_hook_vm_set_state', 'callee': 'nav_set_state'},
+            # TMG23 notification card at 24 px: the card label style function's long-mode call (label, 1 = DOT), once
+            # for each of the four labels when the card is built (its four callers are all in the card build; r0 and r1
+            # are set again right after it). The module makes the stock call, then sets the label's font to the 24 px
+            # default-chain font. Not the style function's earlier calls (its 20 px font request, text_font, line
+            # space): their call-site windows do not pair under one of the two tools' rules.
+            'Call site notif_label_font': {'old': '0x1082958c', 'new': '0x108c2258', 'before': '9bf442f8', 'kind': 'bl',
+                                           'target': 'notif_card_long_mode', 'callee': 'tio_lv_label_set_long_mode'},
         },
         # addRawEdits (TMG23): a bl site edit inside a function that is neither an entry trampoline nor a single-BL call
         # site, whose own bytes changed between the images (so sig, body and the positional methods cannot place it).
@@ -994,7 +1006,8 @@ REVIEWED_UNIVERSE_CHANGES = {
                   'start (addCallSites), and the built-in font (RAM) (font test); TMG22 adds the app font getter and its '
                   'call in the board label (addCallSites; font fallbacks); TMG23 adds the dashboard board\'s stock calls, '
                   'the BoardView key handler\'s and applyDashboardUpdate\'s entry trampolines, the view manager\'s setState '
-                  'call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits)',
+                  'call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits); TMG23 also adds the '
+                  'label long-mode setter and its call in the notification card\'s label style (addCallSites; the card at 24 px)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

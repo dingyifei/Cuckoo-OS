@@ -483,6 +483,10 @@
      "stock_pref_force_sync": {
       "old": "0x196c0ed0",
       "new": "0x196da0d0"
+     },
+     "tio_lv_label_set_long_mode": {
+      "old": "0x104c4615",
+      "new": "0x104e64f9"
      }
     },
     "addEdits": {
@@ -602,6 +606,14 @@
       "kind": "bl",
       "target": "m8_hook_vm_set_state",
       "callee": "nav_set_state"
+     },
+     "Call site notif_label_font": {
+      "old": "0x1082958c",
+      "new": "0x108c2258",
+      "before": "9bf442f8",
+      "kind": "bl",
+      "target": "notif_card_long_mode",
+      "callee": "tio_lv_label_set_long_mode"
      }
     },
     "addRawEdits": {
@@ -635,7 +647,7 @@
       "reason": "the derived address lies inside an unrelated sort routine; the comment names the helper that clears a 64-byte statfs buffer, calls statfs and returns the word at +8 times the 64-bit word at +32"
      }
     },
-    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive's entry trampoline (charge hold); TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit); TMG21 adds the font node finder, lv_malloc, the glyph preloader's state reset and its call in the preloader start (addCallSites), and the built-in font (RAM) (font test); TMG22 adds the app font getter and its call in the board label (addCallSites; font fallbacks); TMG23 adds the dashboard board's stock calls, the BoardView key handler's and applyDashboardUpdate's entry trampolines, the view manager's setState call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits)"
+    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive's entry trampoline (charge hold); TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit); TMG21 adds the font node finder, lv_malloc, the glyph preloader's state reset and its call in the preloader start (addCallSites), and the built-in font (RAM) (font test); TMG22 adds the app font getter and its call in the board label (addCallSites; font fallbacks); TMG23 adds the dashboard board's stock calls, the BoardView key handler's and applyDashboardUpdate's entry trampolines, the view manager's setState call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits); TMG23 also adds the label long-mode setter and its call in the notification card's label style (addCallSites; the card at 24 px)"
    }
   }
  },
@@ -18196,6 +18208,111 @@
    }
   },
   {
+   "symbol": "tio_lv_label_set_long_mode",
+   "old": "0x104c4615",
+   "new": "0x104e64f9",
+   "delta": 138980,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "call",
+    "body",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x104e64f8"
+     ],
+     "state": "agree",
+     "answer": "0x104e64f8"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 2,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 90,
+     "oldHits": "1: 0x104c4614",
+     "newHits": "1: 0x104e64f8",
+     "evidence": "T1 90 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x104e64f8"
+    },
+    "align": {
+     "anchors": "0x104c45e0->0x104e64c4 (linkld nav_label_static), 0x104c46c8->0x104e65ac (fixed)",
+     "block": 82,
+     "before": 19,
+     "after": 62,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 82 tokens (19 before x, 62 after), once in each span; anchors 0x104c45e0->0x104e64c4 (linkld nav_label_static), 0x104c46c8->0x104e65ac (fixed)",
+     "state": "agree",
+     "answer": "0x104e64f8"
+    },
+    "start": {
+     "s": "0x104c45e0",
+     "s'": "0x104e64c4",
+     "row": "linkld nav_label_static",
+     "prefix": 52,
+     "how": "x is past the bounded body of s",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x104c45e0->0x104e64c4 (linkld nav_label_static), 0x104c46c8->0x104e65ac (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "64 of 64 bytes",
+     "good": [
+      "0x104b5248->0x104d70f4 (fixed)",
+      "0x104b5248->0x104d70f4 (fixed)"
+     ],
+     "bad": [],
+     "evidence": "walked 64 bytes; good 0x104b5248->0x104d70f4 (fixed), 0x104b5248->0x104d70f4 (fixed)"
+    },
+    "call": {
+     "votes": "12 of 12 paired votes for 0x104e64f8 (3 by G)",
+     "paired": 12,
+     "sites": 101,
+     "tried": 12,
+     "grown": [
+      "site 0x104c46b4: grown: fwd 16, old 1 new 1 at 0x104e6598, confirmed by 20; grown: back 20, old 1 new 1 at 0x104e6598, confirmed by 24",
+      "site 0x105956fc: grown: fwd 20, old 1 new 1 at 0x105bb160, confirmed by 24; grown: back 20, old 1 new 1 at 0x105bb160, confirmed by 24",
+      "site 0x1067e6e0: grown: fwd 24, old 1 new 1 at 0x1069c694, confirmed by 28; grown: back 24, old 1 new 1 at 0x1069c694, confirmed by 28"
+     ],
+     "state": "agree",
+     "answer": "0x104e64f8"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
    "symbol": "resume_can_wakeup",
    "old": "0x1055a48d",
    "new": "0x1057f039",
@@ -23872,6 +23989,121 @@
      ],
      "bad": [],
      "evidence": "walked 60 bytes; good 0x10685164->0x106a348c (linkld nav_set_state), 0x106d1ab4->0x106f16c8 (linkld ce_ext_107d5cd8)"
+    },
+    "call": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    },
+    "before": "rule 1: the old before with 1 BL/B.W re-encoded",
+    "splitsInstruction": false
+   }
+  },
+  {
+   "role": "Call site notif_label_font",
+   "kind": "bl",
+   "oldAddress": "0x1082958c",
+   "newAddress": "0x108c2258",
+   "oldOffset": "0x69958c",
+   "newOffset": "0x732258",
+   "delta": 625868,
+   "oldBefore": "9bf442f8",
+   "newBefore": "24f44ef9",
+   "oldPad": 0,
+   "newPad": 0,
+   "verdict": "changed",
+   "checks": [
+    "edge",
+    "body",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addCallSites",
+     "row": 0
+    },
+    "window": "20 of 32 masked bytes equal at the proposal",
+    "prologue": false,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "pairRule": {
+     "agreeing": [
+      "edge",
+      "body",
+      "align",
+      "edge2"
+     ],
+     "locating": [
+      "body"
+     ],
+     "holds": true
+    },
+    "sig": {
+     "hits": 0,
+     "at": [],
+     "state": "none"
+    },
+    "edge": {
+     "state": "agree",
+     "good": [
+      "0x104c4614->0x104e64f8",
+      "0x104c4484->0x104e6368"
+     ],
+     "bad": [],
+     "branches": 2,
+     "window": "64 bytes"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 18,
+     "oldHits": "1: 0x1082958c",
+     "newHits": "1: 0x108c2258",
+     "evidence": "T1 18 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x108c2258"
+    },
+    "align": {
+     "anchors": "0x108294e0->0x108c21ac (fixed), 0x108295a4->0x108c2270 (fixed)",
+     "block": 80,
+     "before": 71,
+     "after": 8,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 80 tokens (71 before x, 8 after), once in each span; anchors 0x108294e0->0x108c21ac (fixed), 0x108295a4->0x108c2270 (fixed)",
+     "state": "agree",
+     "answer": "0x108c2258"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "how": "x is neither an old BL/B.W target nor an aligned code pointer",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "64 of 64 bytes",
+     "good": [
+      "0x104c4614->0x104e64f8 (linkld dc_text_mode)",
+      "0x104c4484->0x104e6368 (linkld native_label_text)",
+      "0x105446fc->0x1056809e (fixed)"
+     ],
+     "bad": [],
+     "evidence": "walked 64 bytes; good 0x104c4614->0x104e64f8 (linkld dc_text_mode), 0x104c4484->0x104e6368 (linkld native_label_text), 0x105446fc->0x1056809e (fixed)"
     },
     "call": {
      "votes": "0 of 0 paired votes for no single address",

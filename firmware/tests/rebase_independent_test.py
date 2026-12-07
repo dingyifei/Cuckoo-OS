@@ -235,7 +235,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'dashboard_manager': 0x1058_a8ed, 'fm_battery_charging': 0x1057_ea45, 'tio_lv_free': 0x104b_b3a9,
                'stock_brightness_get': 0x1063_90f9,
                # R6: the service registry getter and its find by name (a template body with twins)
-               'stock_service_registry': 0x1057_bdb5, 'stock_service_find': 0x1055_ffe1},
+               'stock_service_registry': 0x1057_bdb5, 'stock_service_find': 0x1055_ffe1,
+               'tio_lv_label_set_long_mode': 0x104c_4615},   # TMG23: lv_label_set_long_mode (the old tree's dc_text_mode)
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
               'tio_lv_font_builtin': 0x181a_683c,   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
@@ -261,7 +262,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                     'Call site font_preload': (0x1071_ed98, 'fff758ff', 'font_preload_reset'),   # TMG21 font test
                     'Call site font_board_bold': (0x1069_72be, '42f015fa', 'app_font_get'),   # TMG22 font fallbacks
                     # TMG23 board: the view manager key handler's setState call (callee an old-tree link symbol)
-                    'Call site vm_set_state': (0x1068_53b4, 'fff7d6fe', 'nav_set_state')},
+                    'Call site vm_set_state': (0x1068_53b4, 'fff7d6fe', 'nav_set_state'),
+                    'Call site notif_label_font': (0x1082_958c, '9bf442f8', 'tio_lv_label_set_long_mode')},   # TMG23 card at 24 px
     # TMG23 board: ensureBoardView's BoardView allocation (movs r0,#0xf8 + BL operator new in 1.0.5.12)
     addedRawEdits={'816-byte board allocation': (0x1068_4b6c, 'f8204df0c9f9', 'port_stock_new')},
     # the opcode-1 Batt Report call (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R5.1; 1.0.5.12 site and getter by masked match)

@@ -144,7 +144,7 @@
       "offset": "0x514116",
       "address": "0x106a4116",
       "before": "1e2380b5",
-      "after": "b2f273b8",
+      "after": "b2f29bb8",
       "role": "Menu replacement frame_start",
       "kind": "bw",
       "target": "m8_hook_frame_start",
@@ -154,7 +154,7 @@
       "offset": "0x514126",
       "address": "0x106a4126",
       "before": "1e22a0f10f03",
-      "after": "b2f26fb800bf",
+      "after": "b2f297b800bf",
       "role": "Menu replacement frame_index",
       "kind": "bw",
       "target": "m8_hook_frame_index",
@@ -214,7 +214,7 @@
       "offset": "0x51139c",
       "address": "0x106a139c",
       "before": "4ff4867050f07cfc",
-      "after": "b4f2b0fe00bf00bf",
+      "after": "b4f2d8fe00bf00bf",
       "role": "284-byte menu allocation",
       "kind": "bl",
       "target": "port_allocate_menu",
@@ -244,7 +244,7 @@
       "offset": "0x418482",
       "address": "0x105a8482",
       "before": "00242048214b84610360",
-      "after": "adf3abfe00bf00bf00bf",
+      "after": "adf3d3fe00bf00bf00bf",
       "role": "File callback registration",
       "kind": "bl",
       "target": "stream_register_shim",
@@ -258,7 +258,7 @@
       "kind": "bw",
       "target": "lock_hook_can_wakeup",
       "pad": 0,
-      "after": "d7f3ecb8"
+      "after": "d7f314b9"
     },
     {
       "offset": "0x3f2878",
@@ -268,7 +268,7 @@
       "kind": "bw",
       "target": "lock_hook_open_remote_audio",
       "pad": 0,
-      "after": "d3f3d5bc"
+      "after": "d3f3fdbc"
     },
     {
       "offset": "0x3f19d8",
@@ -278,7 +278,7 @@
       "kind": "bw",
       "target": "lock_hook_open_recorder",
       "pad": 0,
-      "after": "d4f330bc"
+      "after": "d4f358bc"
     },
     {
       "offset": "0x4c5a5c",
@@ -288,7 +288,7 @@
       "kind": "bw",
       "target": "lock_hook_screen_state",
       "pad": 0,
-      "after": "00f3f9bb"
+      "after": "00f321bc"
     },
     {
       "offset": "0x41a8e8",
@@ -298,7 +298,7 @@
       "kind": "bw",
       "target": "lock_hook_factory_reset",
       "pad": 0,
-      "after": "abf3bdbc"
+      "after": "abf3e5bc"
     },
     {
       "offset": "0x6ff67c",
@@ -328,7 +328,7 @@
       "kind": "bw",
       "target": "lock_hook_neck_rx",
       "pad": 0,
-      "after": "f3f286bb"
+      "after": "f3f2aebb"
     },
     {
       "offset": "0x48ccf0",
@@ -338,7 +338,7 @@
       "kind": "bw",
       "target": "hold_hook_keepalive",
       "pad": 0,
-      "after": "39f3d4ba"
+      "after": "39f3fcba"
     },
     {
       "offset": "0x51983c",
@@ -401,6 +401,16 @@
       "after": "a6f2ddfb"
     },
     {
+      "offset": "0x732258",
+      "address": "0x108c2258",
+      "before": "24f44ef9",
+      "role": "Call site notif_label_font",
+      "kind": "bl",
+      "target": "notif_card_long_mode",
+      "pad": 0,
+      "after": "93f061ff"
+    },
+    {
       "offset": "0x512e88",
       "address": "0x106a2e88",
       "before": "4ff430704ef006ff",
@@ -431,10 +441,10 @@
       "after": "a6f2d4f9"
     }
   ],
-  "editCount": 43,
-  "moduleBytes": 646396,
+  "editCount": 44,
+  "moduleBytes": 646524,
   "moduleVA": "0x10929204",
-  "moduleSHA256": "a38b0429f7dd8c8e8b585ef427d503823098654331a248a0da1ba58781f00b96",
+  "moduleSHA256": "656e8597013a6c692c9c82d3111c037a3b2b47679b907fb3f5eda43df58a7f86",
   "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
   "stockBase": "1.0.6.11",
   "stockMembers": {
@@ -578,11 +588,11 @@
       "bytes": 18315227
     }
   },
-  "APBytes": 8613640,
+  "APBytes": 8613768,
   "archive": {
-    "bytes": 9760488,
-    "sha256": "ce9e71298a3e06d106b8a084eb1708417304b0c0fcda7a961cc00e654954f86f",
-    "md5": "0af9fd673d8857fe2ac0062955a84d09"
+    "bytes": 9760546,
+    "sha256": "5c35ff923831af32b0418160c7590b0f9aa51f7ffa1166abe85fecdbf7a2364e",
+    "md5": "93d80235f3cb5d560fecc9d04322966f"
   },
   "sources": [
     {
@@ -852,10 +862,14 @@
     {
       "source": "board-emu-v2/tb_guard.c",
       "sha256": "8b6e6fb45553a67bfd090fc098af5a2cd565cc09138206860c5794f82fec75c2"
+    },
+    {
+      "source": "notif-v1/notif_card.c",
+      "sha256": "dc164c64c957b62362c09a0c960f5fe5c77dfad2ad476310e95acc6f51e1290b"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
-  "APSHA256": "f50fe8e26deb46c80d845b0104856016bad1b210783737f89efb3fffeb4405ab",
+  "APSHA256": "03ce320276d819baf3f5b7b9cd76479fb4ac6fd27b4d261549dca73f4a6e6db0",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"
