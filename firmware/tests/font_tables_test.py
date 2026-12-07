@@ -274,10 +274,33 @@ def boot_path_check():
     check(clock.count('tft_icon24_font_new(') == 1 and 'tft_icon24_font_new(' in body
           and 0 <= body.find('if(c->update)return') < body.find('tft_icon24_font_new('),
           'tb_clock.c: tft_icon24_font_new must be called once, in tb_icon_label, after its update-mode return')
+    # Round 1 FN2: every TBCur initialiser in every board source, spacing and spelling tolerant. A cursor whose third
+    # field (update) is false or 0 is a build-mode cursor, and the only one must be fill()'s in board.c. A statement that
+    # sets update to false or 0 outside an initialiser would make a build cursor too, so none may exist.
     board = open(os.path.join(src, 'board-emu-v2', 'board.c'), encoding='utf-8').read()
-    builds = re.findall(r'TBCur \w+=\{[^}]*,false,true,t\};', board)
     fill = c_function(board, 'fill') or ''
-    check(len(builds) == 1 and builds[0] in fill, 'board.c: the one build-mode cursor (false,true,t) must be fill()\'s')
+    builds, setters = [], []
+    bdir = os.path.join(src, 'board-emu-v2')
+    for n in sorted(os.listdir(bdir)):
+        if not n.endswith(('.c', '.h', '.inc')):
+            continue
+        text = re.sub(r'/\*.*?\*/', '', open(os.path.join(bdir, n), encoding='utf-8', errors='replace').read(), flags=re.S)
+        for m in re.finditer(r'(?:TBCur\s+\w+\s*=\s*|\(\s*TBCur\s*\)\s*)\{([^{}]*)\}', text):
+            fields = [f.strip() for f in m.group(1).split(',')]
+            if len(fields) < 3:
+                check(False, 'board-emu-v2/%s: a TBCur initialiser with fewer than three fields: %s' % (n, m.group(0)))
+                continue
+            if any(f.startswith('.') for f in fields):
+                upd = next((f.split('=', 1)[1].strip() for f in fields if re.match(r'\.update\s*=', f)), '0')
+            else:
+                upd = fields[2]
+            if upd in ('false', '0'):
+                builds.append((n, m.group(0)))
+        for m in re.finditer(r'(?:\.|->)update\s*=\s*(false|0)\b', text):
+            setters.append((n, m.group(0)))
+    check(len(builds) == 1 and builds[0][0] == 'board.c' and builds[0][1] in re.sub(r'/\*.*?\*/', '', fill, flags=re.S),
+          'board-emu-v2: the one build-mode cursor must be fill()\'s in board.c; found %s' % builds)
+    check(not setters, 'board-emu-v2: a statement sets a cursor to build mode: %s' % setters)
     return files
 
 

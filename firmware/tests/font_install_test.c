@@ -75,10 +75,13 @@ const TFTFont *app_font_get(int size, int pixel, int kind, int style)
   board_args[3] = style;
   return board_result;
 }
+/* The size each caller must ask for (round 1 FN1): the boot pair (install) is one block of two fonts; the board's clock
+ * font is one font. The clock-font section sets this before it calls tft_clock_font_new, and reset() puts the pair back. */
+static size_t alloc_want = sizeof(TFTFont) * 2;
 void *tio_lv_malloc(size_t bytes)
 {
   alloc_calls++;
-  assert(bytes == sizeof(TFTFont) * 2 || bytes == sizeof(TFTFont));
+  assert(bytes == alloc_want);
   if (fail_alloc) return NULL;
   assert(heap_used + bytes <= sizeof heap);
   void *p = heap + heap_used;
@@ -96,6 +99,7 @@ static void set_font(Node *n, const TFTFont *f) { memcpy(n->bytes + TIO_STOCK_FO
 
 static void reset(void)
 {
+  alloc_want = sizeof(TFTFont) * 2;
   memset(&node20, 0xa5, sizeof node20);
   memset(&node24, 0x3c, sizeof node24);
   set_font(&node20, &roboto20);
@@ -224,6 +228,7 @@ int main(void)
 
   /* The board's clock font. */
   reset();
+  alloc_want = sizeof(TFTFont);
   const TFTFont *clk = tft_clock_font_new();
   assert(clk && alloc_calls == 1 && find_calls == 0 && reset_calls == 0 && wrapper_calls == 0 && board_calls == 0);
   assert((const unsigned char *)clk >= heap && (const unsigned char *)clk + sizeof *clk <= heap + sizeof heap);
@@ -242,6 +247,7 @@ int main(void)
   const TFTFont *clk2 = tft_clock_font_new();
   assert(clk2 && clk2 != clk && alloc_calls == 2);   /* a new font each call */
   reset();
+  alloc_want = sizeof(TFTFont);
   fail_alloc = 1;
   assert(tft_clock_font_new() == NULL && alloc_calls == 1);
 
