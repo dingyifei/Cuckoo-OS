@@ -198,12 +198,27 @@ void native_align(void *a, int b, int c, int d) { Obj *o = a; CHECK(b == 1); if 
 static int wrong_kind;
 static void need_label(Obj *o, const char *what) { if (o->kind != K_LABEL) { printf("FAIL: %s on a non-label object\n", what); fails++; wrong_kind++; } }
 static void icon_font_check(const Obj *o, const char *s);   /* TMG23 (R1), below the font registries */
-void native_label_text(void *o, const char *s) { need_label(o, "label text"); icon_font_check(o, s); snprintf(((Obj *)o)->text, sizeof ((Obj *)o)->text, "%s", s); ((Obj *)o)->sets++; }
+/* Round 2 R2-C2: untrack_icon_once makes the next label given private-use text drop out of its parent's child list, so
+ * tb_icon_label cannot find it (its untracked branch); the label goes back at its next font move. */
+static int untrack_icon_once, untrack_hits;
+static Obj *untracked;
+static bool has_pua(const char *s);
+static void untrack(Obj *o) {
+  Obj *p = o->parent;
+  for (int i = 0; p && i < p->n; i++) if (p->kids[i] == o) { memmove(&p->kids[i], &p->kids[i + 1], (size_t)(p->n - i - 1) * sizeof p->kids[0]); p->n--; obj_sync(p); untracked = o; untrack_hits++; return; }
+}
+void native_label_text(void *o, const char *s) {
+  need_label(o, "label text"); icon_font_check(o, s); snprintf(((Obj *)o)->text, sizeof ((Obj *)o)->text, "%s", s); ((Obj *)o)->sets++;
+  if (untrack_icon_once && has_pua(s)) { untrack_icon_once = 0; untrack(o); }
+}
 /* TMG23 (round 1 N4c): a label is never moved to a font outside the board's icon fonts while it holds private-use text
  * (LVGL re-measures at once, and the stock 24 px chain holds no icons since TMG23): counted, and the run asserts 0. */
 static int pua_font_moves;
 static void pua_move_check(const Obj *o, const void *font);   /* below the font registries */
-void menu_text_font(void *a, void *b, uint32_t c) { (void)c; pua_move_check(a, b); ((Obj *)a)->font = b; }
+void menu_text_font(void *a, void *b, uint32_t c) {
+  (void)c; pua_move_check(a, b); ((Obj *)a)->font = b;
+  if (a == untracked) { Obj *o = a, *p = o->parent; p->kids[p->n++] = o; obj_sync(p); untracked = NULL; }
+}
 void native_text_color(void *a, uint32_t b, uint32_t c) { (void)c; Obj *o = a; need_label(o, "text colour"); if (o->color != b) o->sets++; o->color = b; }
 void dc_text_mode(void *a, int b) { (void)a; CHECK(b == 4); }
 void dc_remove_style(void *a) { (void)a; }
@@ -423,6 +438,10 @@ static int icon_texts;
 static bool is_icon24(const void *f) { for (int i = 0; i < nicon24_reg; i++) if (icon24_reg[i] == f) return true; return false; }
 static bool is_icon48(const void *f) {
   for (int i = 0; i < nfont_reg; i++) if (font_reg[i] == f) return ((const TFTFont *)f)->line_height == tft_ico48_font.line_height;
+  return false;
+}
+static bool has_pua(const char *s) {
+  for (size_t i = 0; s && s[i];) { uint32_t c = tb_utf8_next(s, &i); if (c >= 0xE000u && c <= 0xF8FFu) return true; }
   return false;
 }
 static void pua_move_check(const Obj *o, const void *font) {

@@ -95,4 +95,14 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
     free(off);
     host_guard_allow = true;
   }
+  /* 4. Round 2 R2-C2: an icon label tb_icon_label cannot find among root's children (its untracked branch) moves to the
+   * stock 24 px font with its private-use text cleared first, and the page is partial. */
+  {
+    int moves = pua_font_moves, hits = untrack_hits;
+    untrack_icon_once = 1;
+    m8_hook_board_show(bv);
+    CHECK(untrack_hits == hits + 1 && !untracked && pua_font_moves == moves);
+    untrack_icon_once = 0;
+    m8_hook_board_show(bv);
+  }
 }

@@ -204,7 +204,11 @@ void *tb_icon_label(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *
   /* c->k is the child index (the walks depend on it); should root hold the label elsewhere, it is found there. */
   if(tb_child_at(c->root,i)!=o)for(i=0;i<256u&&tb_child_at(c->root,i)!=o;i++){}
   if(i<256u){k->icon24_kids[i>>5]|=1u<<(i&31u);c->t->font_used=1;}
-  else{void *f=menu_font(TB_TEXT_SIZE,0);if(f)menu_text_font(o,f,0);c->ok=false;}   /* cannot be tracked: not in our font */
+  else{   /* cannot be tracked: not in our font. Round 2 R2-C2: its private-use text cleared first, as in tb_clocks_release */
+    void *f=menu_font(TB_TEXT_SIZE,0);
+    if(f){native_label_text(o,"");menu_text_font(o,f,0);}
+    c->ok=false;
+  }
   return o;
 }
 static const TFTFont *table_font(TBClocks *k,unsigned id){
