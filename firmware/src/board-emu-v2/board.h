@@ -272,7 +272,8 @@ static inline const char *tb_event_title(const TBData *d,uint32_t i)
   return i<d->schedN&&i<TB_SCHED_MAX&&d->title_of[i]<TB_EV_TITLES?d->titles[d->title_of[i]]:"";
 }
 
-/* Patch-site entry points (build-inputs.json edits; the stock_board_* trampolines are in trampolines.S). */
+/* Patch-site entry points (build-inputs.json edits). stock_board_event and stock_board_apply are trampolines in
+ * trampolines.S; stock_board_ctor and stock_board_show are link.ld symbols, the stock entries themselves. */
 void *port_allocate_board(void);
 void *m8_hook_board_ctor(void *board,uint32_t a,uint32_t b,uint32_t c,uint32_t d);
 void m8_hook_board_show(void *board);

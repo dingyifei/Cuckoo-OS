@@ -698,8 +698,9 @@ def build(stock_path, llvm, out, repin=False, compile_only=False):
         '-DTIO_MUSIC_RUNTIME=1','-DTD_DIAGNOSTICS_RUNTIME=1','-DTD_FREESTANDING=1',
         *stock_defines(base_name)]
     if emu:
-        # Only an emuOnly tree compiles its EMU-only code (src/board-emu-v2 refuses to compile without TIO_EMU_ONLY), and the
-        # image carries its EMU-ONLY label. The flags are part of the build identity.
+        # Only an emuOnly tree compiles its EMU-only code (the board's stored record, its message family, the test strips and
+        # trace lines: TIO_BOARD_STORE and TB_TRACE follow TIO_EMU_ONLY), and the image carries its EMU-ONLY label. The flags
+        # are part of the build identity.
         flags += ['-DTIO_EMU_ONLY=1', '-DTIO_RELEASE_LABEL="%s"' % label]
     versions = {'clang':run([llvm/'clang','--version']).splitlines()[0],
                 'lld':run([llvm/'ld.lld','--version']).splitlines()[0]}

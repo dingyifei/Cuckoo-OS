@@ -4,7 +4,9 @@
 #include "stock_layout.h"
 /* The board system (src/board-emu-v2: the dashboard board with its built-in layout, its live items, selection, the edge
  * stops, the clock and the last-app hold, and its glue in nav_service.c, focus-v1, menu10.c, remote_native.c and
- * trampolines.S). 1: compiled, in a device tree and in an emuOnly tree alike. This line is the switch. */
+ * trampolines.S). 1: compiled, in a device tree and in an emuOnly tree alike. Setting it to 0 does not make a board-free
+ * image: build-inputs.json still lists the board sources (which refuse to compile without it) and the board's patch sites;
+ * a board-free build would need those removed too (round 1 N3). */
 #ifndef TIO_BOARD
 #define TIO_BOARD 1
 #endif

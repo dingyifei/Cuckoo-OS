@@ -59,8 +59,8 @@ Tables:
          (MARKS order) as U+E02E..U+E033, each doubled with its own box (chev 6x10, edge 16x32, chev-up 10x6, layer-bar
          12x6) and its width as advance, its top row at the top of the line (1x: BBX w h 0 10-h). Line height 24, base 4,
          as lat24, so a board label keeps lat24's line box. The board builds a font object from tft_tbi24_font only after
-         its guard armed it (tft_icon24_font_new); until TMG23 these glyphs sat in lat12 and lat24, which every boot
-         installs in the 20 px and 24 px default chains. Appended last, so the tables before it stay byte for byte.
+         its guard armed it (tft_icon24_font_new); on the board branch before TMG23 these glyphs sat in lat12
+         and lat24, which every boot installs in the 20 px and 24 px default chains (released TMG22's never held them). Appended last, so the tables before it stay byte for byte.
 The general expand is expanded(t, n): each pixel an n x n block; box, offsets and advance x n; line height 12n and
 base 2n. n = 2 gives the earlier doubling byte for byte (tests/font_tables_test.py keeps digests of the lat24 and
 cjk24 records made before it).
@@ -109,7 +109,7 @@ CLOCK_PLAIN_ZERO = True   # OQ25 default: the plain zero for clock digits only (
 # marked zero to clk24, clk48 and clk96 too, which had the plain zero unconditionally in stage 3b alone (3a's switch only
 # reached clk72). The segment and dot-matrix tables keep their drawn plain zero either way.
 ICON48_SCALE = 4
-ICON24_SCALE = 2         # TMG23: tbi24, the board's 24 px icons and marks (were in lat24)
+ICON24_SCALE = 2         # TMG23: tbi24, the board's 24 px icons and marks (in lat24 on the board branch before TMG23)
 CLOCK_SCALES = (2, 4, 8)                 # board stage 3b: the pixel clock's S, M and XL tables (clk72 is L)
 PLAIN_ZERO_SCALES = (2, 4, 6, 8)         # the pixel clock tables that take the plain zero when CLOCK_PLAIN_ZERO is on
 CLOCK_TABLES_PATH = os.path.join(ROOT, 'assets', 'fonts', 'clock-tables.txt')

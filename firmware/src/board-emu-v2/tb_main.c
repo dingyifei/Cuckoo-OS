@@ -52,7 +52,10 @@ extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
  * builds "RecorderService" as a heap std::string (15 characters is past libc++'s short-string limit, so operator new,
  * unchecked); here the same libc++ long-mode string {cap|1, size, data} lives on the stack and points at our rodata.
  * stock_service_find only reads it (its hash makes no call) and returns the service object, or 0 on a miss; the state
- * store is NULL-tested (stock's getter does not test it) before its state byte is read. */
+ * store is NULL-tested (stock's getter does not test it) before its state byte is read. One exception, as in stock's own
+ * getter: stock_service_registry makes the registry on its first call in a boot (a 40-byte operator new, NULL-checked; a
+ * failure leaves it NULL, read here as "not recording"). Services register at boot long before the board's first tick, so
+ * in practice the registry exists and nothing is allocated here (round 1 N2). */
 extern void *stock_service_registry(void);                                  /* link.ld (TMG23 R6): lazily made registry */
 extern void *stock_service_find(void *registry,const void *name);           /* link.ld (TMG23 R6): 0 on a miss */
 typedef struct { uint32_t cap; uint32_t size; const char *data; } TBStdString;

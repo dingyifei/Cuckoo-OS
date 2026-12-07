@@ -1429,7 +1429,8 @@ static bool page_key(void *bv,void *event){
 
 /* ---- patch-site entry points (v1) ---- */
 /* Replaces exactly mov.w r0,#0x2c0 + BL operator new in ensureBoardView (8 bytes: bl + two nops). The caller resumes at
- * mov r6,r0 with its own NULL path. The block is the stock object plus the 96-byte tail (0x320), pre-filled for the check. */
+ * mov r6,r0 with its own NULL path. The block is the stock object plus the tail (TB_ALLOC_BYTES 0x330: 0x2c0 + the 112-byte
+ * TBTail), pre-filled for the check. */
 void *port_allocate_board(void){
   void *bv=port_stock_new(TB_TAIL_END);
   if(bv)tail_fill(bv);
