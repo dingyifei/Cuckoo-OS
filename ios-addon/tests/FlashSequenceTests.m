@@ -114,7 +114,7 @@ int main(int argc,char **argv){@autoreleasepool{
         planned+=n;plannedBytes+=file.length;
     }
     assert(planned==[fixture[@"totalSlices"] unsignedIntegerValue]&&plannedBytes==[fixture[@"totalSliceBytes"] unsignedIntegerValue]);
-    assert(planned==323&&plannedBytes==16222866);
+    assert(planned==323&&plannedBytes==16222994);
     NSData *manifest=files[@"OtaFileInfo.json"];
     BOOL authorized=NO,started=NO,sentVersion=NO,sentManifest=NO;NSUInteger sent=0,slices=0;
     for(NSDictionary *s in steps){
@@ -182,7 +182,7 @@ int main(int argc,char **argv){@autoreleasepool{
     NSDictionary *status=TIOOTAFlashStatus();
     if([mode isEqual:@"replay"]){
         assert(started&&sentVersion&&sentManifest&&Stage()==2&&[status[@"started"] boolValue]);
-        assert(slices==323&&[status[@"validatedSlices"] unsignedIntegerValue]==323&&[status[@"validatedSliceBytes"] unsignedIntegerValue]==16222866);
+        assert(slices==323&&[status[@"validatedSlices"] unsignedIntegerValue]==323&&[status[@"validatedSliceBytes"] unsignedIntegerValue]==16222994);
         // After the flash the glasses report the target version: still stage 2, and it cannot be cancelled.
         assert(!TIOOTAFlashCancel()&&Stage()==2);
         printf("PASS flash sequence replay: %lu tx frames allowed, stage 2 reached, %lu slices, %lu bytes\n",(unsigned long)sent,(unsigned long)slices,(unsigned long)[status[@"validatedSliceBytes"] unsignedIntegerValue]);

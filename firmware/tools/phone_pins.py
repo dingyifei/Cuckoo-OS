@@ -80,6 +80,7 @@ SUPERSEDED_ZIPS = {
     '60df61ffceab2e8d5a3cd95290515623b50de38f45b0120d3deca9d554eb638c': 'the first TMG22 ZIP, superseded before install: its teleprompter document body fell back into the 12 px tables (fixed in tmg22(3))',
     '9a9b84231ca7dff7aa96b50754ff60de2f9f5b02efe04056e9bb56726377c838': 'the TMG23 board candidate (tmg23(14)), superseded before install by Phase C round 1 and 2 fixes',
     'fc7f0cc055b2a3cda4b49e47b39c2aab766c4983ae5233ead4cdfa5e8ed6b34d': 'the TMG23 round 1 rebuild (tmg23(27)), superseded before install by Phase C round 2 fixes',
+    'e44840f288cefc5382983b16cab13d81f176748fca288aee86bdef9a6155c9ee': 'the TMG23 round 2 rebuild (tmg23(36)), superseded before install by Phase C round 3 fixes',
 }
 
 

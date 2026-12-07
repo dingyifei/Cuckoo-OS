@@ -13,8 +13,8 @@
           "label": "TMG23",
           "zip": {
             "input": "tmg23/StrixOS-1.0.6.11-TurboIO-TMG23-CANDIDATE-NOT-APPROVED.zip",
-            "bytes": 9760429,
-            "sha256": "e44840f288cefc5382983b16cab13d81f176748fca288aee86bdef9a6155c9ee"
+            "bytes": 9760480,
+            "sha256": "b0071bf0248d6462f68362b2e80ca93ec22076060bbb3585b6af7c4f3b6f1a32"
           },
           "acceptCurrent": [
             "1.0.5.12",
