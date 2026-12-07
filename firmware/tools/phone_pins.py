@@ -82,6 +82,7 @@ SUPERSEDED_ZIPS = {
     'fc7f0cc055b2a3cda4b49e47b39c2aab766c4983ae5233ead4cdfa5e8ed6b34d': 'the TMG23 round 1 rebuild (tmg23(27)), superseded before install by Phase C round 2 fixes',
     'e44840f288cefc5382983b16cab13d81f176748fca288aee86bdef9a6155c9ee': 'the TMG23 round 2 rebuild (tmg23(36)), superseded before install by Phase C round 3 fixes',
     'b0071bf0248d6462f68362b2e80ca93ec22076060bbb3585b6af7c4f3b6f1a32': 'the TMG23 round 3 rebuild (tmg23(43)), superseded before install by Phase C round 4 fixes',
+    'ce9e71298a3e06d106b8a084eb1708417304b0c0fcda7a961cc00e654954f86f': 'the TMG23 round 4 board-only rebuild (tmg23(49)), superseded before install by the notification card merge',
 }
 
 
