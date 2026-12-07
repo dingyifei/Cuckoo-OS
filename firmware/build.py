@@ -705,6 +705,27 @@ def write_archive(path, files):
             info.external_attr=0o100600<<16;z.writestr(info,data,compresslevel=9)
 
 
+def compile_flags(spec):
+    """build()'s compile flags for this tree, before the identity stamp (-include tmg4-identity.h) is added. Read only: build()
+    and tests/board_release_switches_test.py take the flags from here, so the test preprocesses with what the build uses."""
+    src = HERE / 'src'
+    emu = emu_only(spec)
+    flags = ['--target=arm-none-eabi','-mcpu=cortex-m33','-mthumb','-mfloat-abi=hard',
+        '-mfpu=fpv5-sp-d16','-ffreestanding','-fno-builtin',
+        '-Os','-Wall','-Wextra','-Werror',
+        '-I',str(src),'-I',str(src/'app-runtime-v1/arm-include'),'-I',str(HERE/'include'),
+        '-include',str(src/'firmware_profile.h'),'-DTIO_IMAGE_RX_WIDE=1',
+        '-DTIO_DISPLAY_RUNTIME=1','-DTDP_FREESTANDING','-DTIO_ANIMATION_EXPERIMENT=1',
+        '-DTIO_MUSIC_RUNTIME=1','-DTD_DIAGNOSTICS_RUNTIME=1','-DTD_FREESTANDING=1',
+        *stock_defines(stock_base(spec))]
+    if emu:
+        # Only an emuOnly tree compiles its EMU-only code (the board's stored record, its message family, the test strips and
+        # trace lines: TIO_BOARD_STORE and TB_TRACE follow TIO_EMU_ONLY), and the image carries its EMU-ONLY label. The flags
+        # are part of the build identity.
+        flags += ['-DTIO_EMU_ONLY=1', '-DTIO_RELEASE_LABEL="%s"' % check_label(release_label(), emu)]
+    return flags
+
+
 def build(stock_path, llvm, out, repin=False, compile_only=False):
     spec = load_spec(repin)
     emu = emu_only(spec)
@@ -724,19 +745,7 @@ def build(stock_path, llvm, out, repin=False, compile_only=False):
     assert not out.exists(), 'Choose a fresh output directory'
     out.mkdir(parents=True)
     src = HERE / 'src'
-    flags = ['--target=arm-none-eabi','-mcpu=cortex-m33','-mthumb','-mfloat-abi=hard',
-        '-mfpu=fpv5-sp-d16','-ffreestanding','-fno-builtin',
-        '-Os','-Wall','-Wextra','-Werror',
-        '-I',str(src),'-I',str(src/'app-runtime-v1/arm-include'),'-I',str(HERE/'include'),
-        '-include',str(src/'firmware_profile.h'),'-DTIO_IMAGE_RX_WIDE=1',
-        '-DTIO_DISPLAY_RUNTIME=1','-DTDP_FREESTANDING','-DTIO_ANIMATION_EXPERIMENT=1',
-        '-DTIO_MUSIC_RUNTIME=1','-DTD_DIAGNOSTICS_RUNTIME=1','-DTD_FREESTANDING=1',
-        *stock_defines(base_name)]
-    if emu:
-        # Only an emuOnly tree compiles its EMU-only code (the board's stored record, its message family, the test strips and
-        # trace lines: TIO_BOARD_STORE and TB_TRACE follow TIO_EMU_ONLY), and the image carries its EMU-ONLY label. The flags
-        # are part of the build identity.
-        flags += ['-DTIO_EMU_ONLY=1', '-DTIO_RELEASE_LABEL="%s"' % label]
+    flags = compile_flags(spec)
     versions = {'clang':run([llvm/'clang','--version']).splitlines()[0],
                 'lld':run([llvm/'ld.lld','--version']).splitlines()[0]}
     if not compile_only:
