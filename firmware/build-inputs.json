@@ -465,7 +465,7 @@
       {
         "symbol": "stock_board_show",
         "address": "0x106a8465",
-        "bytes": "90b583b00446806902afb8b10121bff6",
+        "bytes": "90b583b00446806902afb8b10121bff621fb",
         "what": "BoardView::show (this): its one BL caller is the view manager state setter (the call site below)",
         "counterpart": {
           "old": "0x10689479",
@@ -537,7 +537,7 @@
         "pad": 0,
         "callee": "stock_board_show",
         "context": [
-          "21fa3b79bbb3c4e9206684f87f602846",
+          "fff721fa3b79bbb3c4e9206684f87f602846",
           "2046fef771f92046fef77df92046fef785f90323a16b2046a363fef72dfd0023"
         ],
         "counterpart": {

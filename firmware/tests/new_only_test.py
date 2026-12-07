@@ -9,10 +9,10 @@ ensureBoardView (a call site). Every pinned byte comes from the images; the addr
 this file holds no stock-window token. The fixture must pass every check, and each mutation must be refused by the
 check named for it:
   - build.py: one byte of the stock AP changed (the pinned hash); a pin of a function with an identical twin (not
-    unique); a pin under 16 bytes; a counterpart with an empty reason, and one without its fields; a link.ld address that
+    unique); a pin under 16 bytes; a context window that starts inside an instruction, and a pin that ends inside one; a counterpart with an empty reason, and one without its fields; a link.ld address that
     is not the row's; a call site whose callee is another symbol; a context byte that is not the image's; an edit that is
     not its entry in edits; newOnly next to an emuOverlay; and a tree without newOnly reads nothing (link.ld included);
-  - the independent test's own pin check: the twin pin, the empty reason, the link.ld address, the callee, the context
+  - the independent test's own pin check: the twin pin, the two misaligned windows, the empty reason, the link.ld address, the callee, the context
     byte, and an oldBytes hash that is not the old image's;
   - rebase_apply: a newOnly symbol or edit role that the table has, and a newOnly block on the other base, are problems;
     --write refuses a tree with newOnly and leaves it as it was."""
@@ -98,6 +98,24 @@ def main():
                                        'counterpart': {'none': 'fixture'}})
         l['fx_twin'] = TWIN
 
+    def misaligned(kind):
+        """A window at the fixture sites that build.whole_window refuses for `kind` ('starts' or 'ends' inside an
+        instruction): the context before the call site from its first misaligned start, or the constructor pin to its
+        first length that splits an instruction."""
+        site, ctor = SITE - build.FLASH, (CTOR & ~1) - build.FLASH
+        for n in range(16, 66, 2):
+            lo = site - n if kind == 'starts' else ctor
+            why = build.whole_window(ap, lo, n)
+            if why and kind in why:
+                return ap[lo:lo + n].hex()
+        raise SystemExit('no %s-inside window near the fixture' % kind)
+
+    def mis_context(s, l):
+        s['newOnly']['edits'][0]['context'][0] = misaligned('starts')
+
+    def mis_pin(s, l):
+        s['newOnly']['linkld'][0]['bytes'] = misaligned('ends')
+
     def setter_row(s):
         return next(r for r in s['newOnly']['linkld'] if r['symbol'] == 'fx_setter')
 
@@ -117,6 +135,8 @@ def main():
                lambda s, l: s['newOnly']['edits'][0]['context'].__setitem__(0, '%02x' % (int(e['context'][0][:2], 16) ^ 1) + e['context'][0][2:]),
                r'context before')
     build_case('an edit that is not its entry in edits', lambda s, l: s['edits'][0].update(pad=1), r'is not its edit')
+    build_case('a context window that starts inside an instruction', mis_context, r'context before is not whole instructions: it starts inside')
+    build_case('a pin that ends inside an instruction', mis_pin, r'pin is not whole instructions: it ends inside')
     build_case('newOnly next to an emuOverlay', lambda s, l: s.update(emuOverlay={}), r'newOnly and emuOverlay')
     saved = build.link_symbols
     build.link_symbols = lambda *a: (_ for _ in ()).throw(AssertionError('link.ld read'))
@@ -139,6 +159,8 @@ def main():
     ind_case('a context byte that is not the image\'s',
              lambda s, l: s['newOnly']['edits'][0]['context'].__setitem__(1, '%02x' % (int(e['context'][1][:2], 16) ^ 1) + e['context'][1][2:]),
              r'context after: the pinned')
+    ind_case('a context window that starts inside an instruction', mis_context, r'context before: the pin at \S+ starts inside')
+    ind_case('a pin that ends inside an instruction', mis_pin, r'^newOnly fx_ctor: the pinned \d+ bytes at \S+ end inside')
     ind_case('an oldBytes hash that is not the old image\'s',
              lambda s, l: s['newOnly']['linkld'][0]['counterpart'].__setitem__('oldBytes', [16, '0' * 64]), r'oldBytes do not hold')
 

@@ -5,8 +5,8 @@ the stock AP images. Offline and read-only on its inputs; never connects to a de
 
 ROWS.json: {"note": str, "linkld": [{"symbol", "address", "what", "counterpart"}], "edits": [{"role", "address",
 "callee", "counterpart"}]}, where a counterpart is {"none": reason} or {"old": address, "refusedBy": rule}. For each
-code row the tool pins the shortest even length from build.NEW_ONLY_PIN up to 64 bytes that is unique in the new AP
-(BL/B.W displacements masked); for each edit, the 4-byte BL there and the same kind of window on each side; for each
+code row the tool pins the shortest even length from build.NEW_ONLY_PIN up to 64 bytes that is whole instructions from
+an instruction start (build.whole_window) and unique in the new AP (BL/B.W displacements masked); for each edit, the 4-byte BL there and the same kind of window on each side; for each
 counterpart with an old address, oldBytes = [build.NEW_ONLY_PIN, sha256 of that many old AP bytes at it]. It refuses a
 row whose bytes no window up to 64 bytes makes unique, a stock ZIP whose AP is not the pinned one, and a callee that the
 BL does not reach (callee addresses: the row list, or the tree's link.ld). build.py checks the result again."""
@@ -31,11 +31,12 @@ def load(path, name):
 
 def unique_window(build, ap, start, forward):
     """The shortest even window from build.NEW_ONLY_PIN to MAX_PIN bytes that starts at `start` (forward) or ends there
-    (backward) and is unique in `ap` at its place; raises when none is."""
+    (backward), is whole instructions from an instruction start (build.whole_window) and is unique in `ap` at its
+    place; raises when none is."""
     for n in range(build.NEW_ONLY_PIN, MAX_PIN + 1, 2):
         lo = start if forward else start - n
         data = ap[lo:lo + n]
-        if build.masked_hits(ap, data) == [lo]:
+        if build.whole_window(ap, lo, n) is None and build.masked_hits(ap, data) == [lo]:
             return data
     raise SystemExit('no window of %d..%d bytes %s file offset %#x is unique in the stock AP' % (
         build.NEW_ONLY_PIN, MAX_PIN, 'from' if forward else 'before', start))
