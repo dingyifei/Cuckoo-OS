@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory(prefix='notif-card-guard-') as tmp:
         (tmp / d).mkdir()
     (tmp / 'stock_layout.h').write_text(host_layout((SRC / 'stock_layout.h').read_text()))
     shutil.copyfile(SRC / 'firmware_profile.h', tmp / 'firmware_profile.h')
-    for name in ('notif_card.c', 'notif_card.h', 'notif_geom.c', 'notif_geom.h', 'notif_stock.h'):
+    for name in ('notif_card.c', 'notif_card.h', 'notif_geom.c', 'notif_geom.h', 'notif_stock.h', 'notif_card_up.h'):
         shutil.copyfile(SRC / 'notif-v1' / name, tmp / 'notif-v1' / name)
     for name in ('font_test.h', 'font_abi.h', 'font_stock.h'):
         shutil.copyfile(SRC / 'font-v1' / name, tmp / 'font-v1' / name)

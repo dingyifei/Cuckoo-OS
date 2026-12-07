@@ -44,6 +44,14 @@ extern void tio_lv_obj_set_style_bg_color(void *,uint32_t,uint32_t),tio_lv_obj_s
 extern unsigned tio_lang_stored(void);
 #include "../lock_stock.h"   /* pmu_rtc_epoch, kws_enable/disable, key_queue_flush, ots_topic_read, neck_send, the gate prototypes */
 #include "lock_motion_wire.h"
+/* TMG23 wheel hold (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, section 4): the shared card predicate
+ * tio_card_up (stage 1 loads, then the off switch G = the board guard's decision, then the stock calls) and the card
+ * features' one test switch TIO_HOLD_FAULT_TEST, both from this header. */
+#include "notif-v1/notif_card_up.h"
+extern void native_report_activity(void);
+/* global-remote-v1/remote_native.c, LVGL thread: one find(); cancels an ACTIVE phone-started knob calibration session (the
+ * hold withholds its raw counts) and returns the live detent D (300..600), as tio_knob_detent() does. */
+extern unsigned tgr_knob_held(uint32_t now);
 /* Entry trampolines of the two patched stock read callbacks. */
 extern void stock_key_read(void *,void *),stock_wheel_read(void *,void *);
 
@@ -87,6 +95,11 @@ typedef struct {
                           heap state that any thread can find; zeroed at boot with the rest, never touched by the lock */
  const void *card_font;   /* TMG23 notification card's 16 px font (notif-v1/notif_card.c), UI thread only: kept here for the
                              same reason; NULL from boot until the first card makes it, never freed, never touched by the lock */
+ /* TMG23 wheel hold (wheel_read_held below), UI thread only: the kept remainder of a held knob gesture (owner answer 5), in
+  * raw counts, |card_acc| <= HOLD_KEEP * 600; card_d is the detent it was counted against, card_ms the time of the last
+  * sample that moved it. Zeroed at boot with the rest. Never a gate: read only inside the held read, after the whole card
+  * predicate (G included) is true at that call; cleared on the first stock poll after a hold. */
+ int32_t card_acc;uint32_t card_ms;uint16_t card_d;
  /* TMG23 knob paging (notif-v1/notif_scroll.c), UI thread only, kept here for the same reason; zeroed at boot with the rest,
   * never touched by the lock. Neither can turn paging on: the paging callback reaches them only after its whole gate. */
  uint8_t card_step;   /* the step record: set by the wheel hold's held read when it makes this poll's step, cleared at the
@@ -402,16 +415,75 @@ static int32_t wheel_drain(void *indev){
  }
  *(int16_t *)(ctx+TIO_STOCK_ENCODER_STEP)=0;return sum;
 }
+/* ---------------------------------------------------------------- TMG23 wheel hold (DESIGN-R2.md rev 2.3.2, section 4)
+ * While a plain notification card owns the knob (tio_card_up: a shown kind-1 card with no reply bar, the board guard's
+ * decision on, the card focused in editing mode, the screen on, no wake overlay, no OTA), a knob turn pages the card and
+ * the screen behind it stays still: the topic is read here and only the LVGL step goes on, so stock's raw broadcast (the
+ * launcher's menu, the TIO pages, the board, the screen-off wake) gets nothing. Every other poll is stock's, exactly. */
+#define HOLD_READS 4u        /* at most 4 held topic reads (512 B, 32 samples) per call */
+#define HOLD_KEEP 4          /* the kept remainder is capped at 4 detents: at most 4 steps from one burst, 1 on the call that
+                                carries the last motion and at most 3 after it (Q10) */
+#define HOLD_IDLE_MS 250u    /* a remainder older than this, counted from the last sample, is dropped */
+#define HOLD_NOISE 8         /* the TIO noise floor, as wr_input_wheel: a sum within +-8 moves nothing */
+/* The held read: the card owns the knob (tio_card_up was true at this call). No raw broadcast. At most one step and one
+ * activity call per call; whole detents beyond it are kept in c->card_acc (owner answer 5) and come out one per call.
+ * Returns false when stock must run this poll instead (a malformed read); the caller then clears the remainder and calls
+ * stock in tail position. Out of line, so that buf is never on the stack under stock's raw-wheel chain. */
+static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,uint8_t *d){
+#if TIO_HOLD_FAULT_TEST == 1
+ native_log(1,0,0,0,"[TurboHold] test fault");(void)*(volatile uint32_t *)(uintptr_t)0x10u;   /* emulator proof run only (notif_card_up.h) */
+#endif
+ const int fd=*(int *)(ctx+TIO_STOCK_WHEEL_FD);
+ WheelSample buf[8];int64_t sum=0;unsigned got=0;          /* 64-bit: 32 samples of any int32 x cannot overflow it */
+ for(unsigned r=0;r<HOLD_READS;r++){
+  int n=ots_topic_read(fd,buf,sizeof buf);
+  if(n<=0)break;                                           /* 0 or < 0: no data now (stock's signed test) */
+  if(n>(int)sizeof buf||n%(int)sizeof(WheelSample))return false;    /* malformed: stock this poll */
+  for(int i=0;i<n/(int)sizeof(WheelSample);i++)sum+=buf[i].x;
+  got+=(unsigned)n/sizeof(WheelSample);
+  if(n<(int)sizeof buf)break;                              /* queue empty */
+ }
+ const uint32_t now=stream_tick();
+ if(c->card_acc&&(uint32_t)(now-c->card_ms)>HOLD_IDLE_MS)c->card_acc=0;          /* stale: the gesture has ended */
+ if(got){                                                  /* knob samples withheld from the raw path */
+  const int64_t det=(int64_t)tgr_knob_held(now);           /* also cancels a phone-started calibration session */
+  if(sum>HOLD_NOISE||sum<-HOLD_NOISE){
+   if(c->card_acc&&((c->card_acc>0)!=(sum>0)))c->card_acc=0;          /* reversal: drop the old direction */
+   const int64_t cap=HOLD_KEEP*det,t=(int64_t)c->card_acc+sum;
+   c->card_acc=(int32_t)(t>cap?cap:t<-cap?-cap:t);c->card_d=(uint16_t)det;c->card_ms=now;   /* |card_acc| <= 4*600 */
+  }
+ }
+ int32_t diff=0;const int32_t dt=c->card_d;
+ if(dt&&(c->card_acc>=dt||c->card_acc<=-dt)){              /* one step per call, the rest kept: no loop */
+  const int s=c->card_acc>0?1:-1;c->card_acc-=s*dt;
+  diff=ctx[TIO_STOCK_ENCODER_REVERSE]?s:-s;native_report_activity();   /* stock's direction rule; one activity call */
+ }else if(!got){diff=*(int16_t *)(ctx+TIO_STOCK_ENCODER_STEP);*(int16_t *)(ctx+TIO_STOCK_ENCODER_STEP)=0;}   /* stock's no-sample path */
+ if(diff)c->card_step=1;      /* this poll's step is the held read's (a remainder step or the remote's pending step) */
+ *(int16_t *)(d+TIO_STOCK_INDEV_DATA_ENC_DIFF)=(int16_t)diff;
+ return true;
+}
+/* The not-locked wheel read (TLK_OFF and TLK_UNLOCKED): the held read while a plain card owns the knob, else stock exactly.
+ * Out of line too, so its stock exit is a tail call that leaves no frame of ours under stock's raw-wheel chain. */
+static __attribute__((noinline)) void wheel_read_open(LockCtl *c,void *indev,void *data){
+ uint8_t *ctx;
+ if(c->card_step)c->card_step=0;   /* a step record lives for one poll only: one load, a store only when set */
+ if(tio_card_up(indev)&&(ctx=tgr_indev_driver(indev))!=NULL&&*(int *)(ctx+TIO_STOCK_WHEEL_FD)>=0
+    &&wheel_read_held(c,ctx,data))return;
+ if(c->card_acc)c->card_acc=0;      /* no remainder outlives a hold, a NULL ctx, fd < 0 (defensive) or a malformed read */
+ stock_wheel_read(indev,data);      /* tail position */
+}
 /* The wheel read callback (patched entry). While a lock screen or the dark lock is up, stock is never called: the topic
  * is drained here, so neither the LVGL step nor the raw broadcast (launcher carousel, screen-off knob wake) runs and
- * nothing is left to replay at unlock. */
+ * nothing is left to replay at unlock. With no PIN set (TLK_OFF) and unlocked, the read is wheel_read_open's: the card
+ * hold, else stock exactly. */
 void lock_hook_wheel_read(void *indev,void *data){
  LockCtl *c=ui_or_boot();
- if(!c||c->svc.lock.state==TLK_OFF){stock_wheel_read(indev,data);return;}   /* first branch */
+ if(!c){stock_wheel_read(indev,data);return;}   /* first branch: no lock state, nothing touched */
+ if(c->svc.lock.state==TLK_OFF){wheel_read_open(c,indev,data);return;}   /* no PIN set: the card hold runs here too */
  TLK *t=&c->svc.lock;uint8_t *d=data;
  if(t->state==TLK_UNLOCKED)fold_edge_now(c);   /* before stock sees the step */
  if(t->state==TLK_UNLOCKED){
-  stock_wheel_read(indev,data);
+  wheel_read_open(c,indev,data);
   if(*(int16_t *)(d+TIO_STOCK_INDEV_DATA_ENC_DIFF)){
    uint32_t ms=stream_tick();t->screen_on=focus_screen_on();
    if(tlk_input(t,TLK_IN_OTHER,0,now_s(),ms)){*(int16_t *)(d+TIO_STOCK_INDEV_DATA_ENC_DIFF)=0;sync(c,ms);}   /* idle passed: locked now */

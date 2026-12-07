@@ -27,11 +27,17 @@ Out of scope by the manager's round 4 ruling: deliberate concealment (push_macro
 the tree, symlinks). Also not checked, and still for human review: the code around a site, e.g. (TB_INJ(4)||1).
 
 TMG23 knob paging adds the card features' test switch TIO_HOLD_FAULT_TEST (src/notif-v1/notif_card_up.h) with the same
-checks and its own mutations, run in the same container with the same full flags (rule 4 below).
+checks and its own mutations, run in the same container with the same full flags (rule 4 below). Since the wheel hold
+(tmg23n(8)) a second file tests it (lock_native.c, fault point 1, beside notif_scroll.c's point 2), and since the tweaks
+integration a third (notif_card.c, point 3, the card's Gfault-card point), so every file that names the switch must
+include notif_card_up.h before it names it: a file that tested the switch without the header would take a -D value past
+the header's emuOnly #error.
 4. TIO_HOLD_FAULT_TEST: notif_card_up.h preprocessed with build()'s full flags gives 0; build.py, build-inputs.json,
    firmware_profile.h and stock_layout.h do not name it; the header holds its one #ifndef default of 0; no other source
-   or header under src or include defines or undefines it; and three plants (a second define in lock_native.c, a default
-   of 1, the name in build-inputs.json) are each caught by the rule meant for it.
+   or header under src or include defines or undefines it; every .c file that names it includes notif_card_up.h first;
+   lock_native.c, notif_scroll.c and notif_card.c still test it (fault points 1, 2, 3); and seven plants (a second define
+   in lock_native.c, a default of 1, the name in build-inputs.json, lock_native.c or notif_card.c without the header, the
+   hold's or the card's fault point gone) are each caught by the rule meant for it.
 
 Usage: python3 -I firmware/tests/board_release_switches_test.py            (runs itself in the toolchain container)
        python3 -I firmware/tests/board_release_switches_test.py --llvm-bin /opt/llvm/bin   (inside the container)
@@ -261,6 +267,7 @@ def fault_switch_problems(root, llvm):
         out.append('notif_card_up.h: the default is not "#ifndef TIO_HOLD_FAULT_TEST / #define TIO_HOLD_FAULT_TEST 0 / #endif"')
     if len(re.findall(r'#\s*define\s+TIO_HOLD_FAULT_TEST\b', hdr)) != 1:
         out.append('notif_card_up.h defines TIO_HOLD_FAULT_TEST more than once')
+    users = []
     for base in ('src', 'include'):
         d = root / base
         for path in sorted(d.rglob('*')) if d.is_dir() else ():
@@ -269,14 +276,27 @@ def fault_switch_problems(root, llvm):
             rel = path.relative_to(root).as_posix()
             if rel == FAULT_HDR:
                 continue
-            text = blank(path.read_text(errors='replace'))
+            raw = path.read_text(errors='replace')
+            text = blank(raw)
             out += ['%s:%d defines or undefines TIO_HOLD_FAULT_TEST' % (rel, text[:m.start()].count('\n') + 1) for m in FAULT_DEF.finditer(text)]
+            # The include path is a string literal, which blank() empties: block comments only blanked here (tmg23n(8)).
+            ctext = re.sub(r'/\*.*?\*/', lambda m: re.sub(r'[^\n]', ' ', m.group(0)), raw, flags=re.S)
+            use = re.search(r'\bTIO_HOLD_FAULT_TEST\b', ctext)
+            inc = re.search(r'^[ \t]*#[ \t]*include[ \t]+"(\.\./)?notif-v1/notif_card_up\.h"', ctext, re.M)
+            if path.suffix == '.c' and use and (not inc or inc.start() > use.start()):
+                out.append('%s names TIO_HOLD_FAULT_TEST without including notif-v1/notif_card_up.h first (its emuOnly fence)' % rel)
+            if path.suffix == '.c' and re.search(r'#[ \t]*if[ \t]+TIO_HOLD_FAULT_TEST[ \t]*==[ \t]*[123]\b', ctext):
+                users.append(rel)
+    for rel in ('src/lock-v1/lock_native.c', 'src/notif-v1/notif_scroll.c', 'src/notif-v1/notif_card.c'):
+        if rel not in users:
+            out.append('%s no longer tests TIO_HOLD_FAULT_TEST (fault points 1, 2 and 3 live there)' % rel)
     return out
 
 
 # The checks must catch the three mutations of section 7.2: a second define in lock_native.c, the default set to 1, the
-# name added to build-inputs.json (each in a scratch copy of the firmware tree, as rule 3's plants), each by the rule meant
-# for it (the message it must produce), never only by a copy that does not preprocess.
+# name added to build-inputs.json; and since tmg23n(8) a file testing the switch without the header and a fault point
+# gone (each in a scratch copy of the firmware tree, as rule 3's plants), each by the rule meant for it (the message it
+# must produce), never only by a copy that does not preprocess.
 FAULT_PLANTS = (
     ('F1 a second define in lock_native.c', 'src/lock-v1/lock_native.c',
      lambda s: s.replace('#include "lock_service.h"', '#define TIO_HOLD_FAULT_TEST 1\n#include "lock_service.h"', 1),
@@ -287,6 +307,18 @@ FAULT_PLANTS = (
     ('F3 the name in build-inputs.json', 'build-inputs.json',
      lambda s: s.replace('"emuOnly"', '"TIO_HOLD_FAULT_TEST": 1,\n  "emuOnly"', 1),
      'build-inputs.json names TIO_HOLD_FAULT_TEST'),
+    ('F4 lock_native.c without the header', 'src/lock-v1/lock_native.c',
+     lambda s: s.replace('#include "notif-v1/notif_card_up.h"\n', '', 1),
+     'lock_native.c names TIO_HOLD_FAULT_TEST without including'),
+    ('F5 the hold\'s fault point gone', 'src/lock-v1/lock_native.c',
+     lambda s: s.replace('#if TIO_HOLD_FAULT_TEST == 1', '#if 0', 1),
+     'lock_native.c no longer tests TIO_HOLD_FAULT_TEST'),
+    ('F6 notif_card.c without the header', 'src/notif-v1/notif_card.c',
+     lambda s: s.replace('#include "notif-v1/notif_card_up.h"', '', 1),
+     'notif_card.c names TIO_HOLD_FAULT_TEST without including'),
+    ('F7 the card\'s fault point gone', 'src/notif-v1/notif_card.c',
+     lambda s: s.replace('#if TIO_HOLD_FAULT_TEST == 3', '#if 0'),
+     'notif_card.c no longer tests TIO_HOLD_FAULT_TEST'),
 )
 
 
@@ -314,7 +346,8 @@ def fault_switch(llvm):
                 print('FAIL fault switch plant %s: not caught by its rule (%s)' % (name, f[:2] or 'no finding')); sys.exit(1)
             caught.append(name.split()[0])
     print('  the TIO_HOLD_FAULT_TEST checks catch %s (a second define in lock_native.c, a default of 1, the name in '
-          'build-inputs.json)' % ' '.join(caught))
+          'build-inputs.json, lock_native.c or notif_card.c testing the switch without the header, the hold\'s or the card\'s '
+          'fault point gone)' % ' '.join(caught))
     return caught
 
 
@@ -395,7 +428,8 @@ def inside(llvm):
     fcaught = fault_switch(llvm)
     print('board_release_switches_test: PASS (pinned clang, build()\'s full flags: TB_INJECT 0 and the guarded TB_INJ in every '
           'unit, %d guarded sites equal to the text scan; the refusals hold; %d plants caught: %s; TIO_HOLD_FAULT_TEST 0, '
-          'named by nothing the build reads, defined only in notif_card_up.h, %d plants caught: %s)'
+          'named by nothing the build reads, defined only in notif_card_up.h, included first by its three '
+          'fault-point files, %d plants caught: %s)'
           % (len(ks), len(caught), ' '.join(caught), len(fcaught), ' '.join(fcaught)))
 
 

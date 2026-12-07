@@ -1,7 +1,7 @@
 #ifndef NOTIF_CARD_UP_H
 #define NOTIF_CARD_UP_H
 /* TMG23 (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, section 3): is a plain notification card up, and does
-   it own the knob? One test for the knob paging callback (notif_scroll.c), and later for the wheel hold (lock-v1) and the
+   it own the knob? One test for the knob paging callback (notif_scroll.c), the wheel hold (lock-v1 wheel_read_open) and the
    remote's inject (global-remote-v1). LVGL thread only: every caller runs on it (section 7.1), and a caller off that
    thread needs the board lane first (tb_guard_allow makes its block findable before it stores the decision).
 
@@ -13,15 +13,17 @@
 #include "stock_layout.h"
 
 /* The card features' test switch (emulator proof runs only): 1 = a fault in the wheel hold's held branch, 2 = a fault in
-   the paging callback right after its gate (a log line, then a read of address 0x10, TMG21's MemManage). */
+   the paging callback right after its gate, 3 = a fault in the notification card's layout font site right after G reads
+   true (notif_card.c notif_card_measure_font; tmg23n(9)'s Gfault-card run, decomp dirty/emu/tmg23-notif/paging
+   CARD-GUARD.md sections 4 and 5). Each is a log line, then a read of address 0x10, TMG21's MemManage. */
 #ifndef TIO_HOLD_FAULT_TEST
 #define TIO_HOLD_FAULT_TEST 0
 #endif
 #if TIO_HOLD_FAULT_TEST && !TIO_EMU_ONLY
 #error "TIO_HOLD_FAULT_TEST is an emulator test switch: refused unless the tree is emuOnly"
 #endif
-#if TIO_HOLD_FAULT_TEST != 0 && TIO_HOLD_FAULT_TEST != 1 && TIO_HOLD_FAULT_TEST != 2
-#error "TIO_HOLD_FAULT_TEST is 0, 1 or 2"
+#if TIO_HOLD_FAULT_TEST != 0 && TIO_HOLD_FAULT_TEST != 1 && TIO_HOLD_FAULT_TEST != 2 && TIO_HOLD_FAULT_TEST != 3
+#error "TIO_HOLD_FAULT_TEST is 0, 1, 2 or 3"
 #endif
 
 /* The Notification singleton (a 0x3a0-byte heap object, the card's page): RAM word written only by getInstance, after the

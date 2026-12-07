@@ -58,11 +58,15 @@
    after the decision but before the card's next layout (an onShow re-show of an item laid out before the decision) keeps
    stock, and the next layout pass moves the font and the look together. */
 #include "notif-v1/notif_card.h"
+#include "notif-v1/notif_card_up.h"   /* TIO_HOLD_FAULT_TEST (its default and emuOnly fence): fault point 3 below */
 #include "notif-v1/notif_stock.h"
 #include "font-v1/font_test.h"
 
 /* lock-v1/lock_native.c: the card font's slot in the lock's heap state, UI thread; NULL before the lock exists. */
 extern const void **lock_card_font_slot(void);
+#if TIO_HOLD_FAULT_TEST == 3
+extern void native_log(unsigned, unsigned, unsigned, unsigned, const char *, ...);
+#endif
 
 enum {
   PAGE_TITLE = 0x1ec,      /* the card's four text labels in the stock page (the label style function's four callers in */
@@ -104,6 +108,10 @@ const TFTFont *notif_card_measure_font(const uint8_t *page, const TFTFont *stock
   if (!any) return stock;                    /* the loads first: no label, no G read and nothing written */
   const TFTFont *f = NULL;
   if (notif_card_on()) {                     /* G, read once: it decides r6 and the labels together */
+#if TIO_HOLD_FAULT_TEST == 3
+    native_log(1, 0, 0, 0, "[TurboCard] test fault");
+    (void)*(volatile uint32_t *)(uintptr_t)0x10u;   /* emulator proof run only (notif_card_up.h): Gfault-card */
+#endif
     f = notif_card_font();                   /* made at the first G-true pass; kept for the boot */
     if (!f) f = stock;                       /* not made: the labels and the measure keep stock's font */
   } else {

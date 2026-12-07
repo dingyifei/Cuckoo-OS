@@ -27,13 +27,16 @@ static void kids_set(uint16_t n){memcpy(sys_spec+TIO_STOCK_SPEC_CHILD_CNT,&n,2);
 static void kid_add(void *o){uint16_t n=kids_n();assert(n<8);sys_kids[n]=o;kids_set((uint16_t)(n+1));}
 static void kid_remove(void *o){uint16_t n=kids_n(),j=0;for(uint16_t i=0;i<n;i++)if(sys_kids[i]!=o)sys_kids[j++]=sys_kids[i];kids_set(j);}
 static void sys_reset(void){memset(sys_obj,0,sizeof sys_obj);memset(sys_spec,0,sizeof sys_spec);void *p=sys_spec;memcpy(sys_obj+TIO_STOCK_OBJ_SPEC_ATTR,&p,sizeof p);p=sys_kids;memcpy(sys_spec+TIO_STOCK_SPEC_CHILDREN,&p,sizeof p);}
-uint32_t stream_tick(void){return ms;}
+static int tick_calls;uint32_t stream_tick(void){tick_calls++;return ms;}
 uint32_t tap_random(void){return rnd+=0x9e3779b9u;}
-void *stream_memalign(size_t a,size_t n){void *p=NULL;if(posix_memalign(&p,a<sizeof(void*)?sizeof(void*):a,n))return NULL;return p;}
-void stream_free(void *p){free(p);}
+/* memalign_hook / free_hook, when set, answer instead (tests/wheel_hold_test.c puts the lock state on its own page). */
+static void *(*memalign_hook)(size_t,size_t);static bool (*free_hook)(void *);
+void *stream_memalign(size_t a,size_t n){if(memalign_hook)return memalign_hook(a,n);void *p=NULL;if(posix_memalign(&p,a<sizeof(void*)?sizeof(void*):a,n))return NULL;return p;}
+void stream_free(void *p){if(free_hook&&free_hook(p))return;free(p);}
 static uint8_t timer_obj[64];
 void *stream_timer_create(void (*cb)(void *),uint32_t period,void *user){(void)cb;(void)period;memcpy(timer_obj+TIO_STOCK_TIMER_USER,&user,sizeof user);return timer_obj;}
-void *stream_timer_next(void *t){(void)t;return NULL;}
+static void *(*timer_list)(void *);   /* an LVGL timer list, when a test serves one */
+void *stream_timer_next(void *t){return timer_list?timer_list(t):NULL;}
 static char monitors,input,link_;void *nav_monitors(void){return &monitors;}void *nav_input(void *m){(void)m;return &input;}void *nav_link(void *m){(void)m;return &link_;}
 void *fm_system(void *m){(void)m;return &monitors;}
 static int invalidates,time_reads;static char battery_mon;static int64_t local_time;static int battery_level=-1;static int aligned_right;static void *centred[16];static int n_centred;
@@ -48,7 +51,7 @@ int nav_connection(unsigned f){(void)f;return connected;}
 int tdp_rnlink_send(unsigned b,const uint8_t *p,unsigned n,void *cb){(void)cb;assert(b==TIO_STOCK_RNLINK_BUSINESS&&n==74);memcpy(last_reply,p,74);replies++;return 0;}
 int nav_force_off(void){force_off_calls++;screen=false;return 0;}
 void nav_screen_on(bool on){screen_on_calls++;screen=on;}
-void *tgr_indev_driver(void *indev){(void)indev;return wheel_ctx;}
+static bool ctx_null;void *tgr_indev_driver(void *indev){(void)indev;return ctx_null?NULL:wheel_ctx;}
 void *stream_display_next(void *d){return d?NULL:display;}
 void *tio_lv_obj_create_ex(void *parent,uint32_t f){(void)f;assert(parent==sys_obj);covers++;kid_add(cover_obj);return cover_obj;}
 void tio_lv_obj_delete(void *o){assert(o==cover_obj);cover_deletes++;kid_remove(o);}
@@ -70,14 +73,33 @@ unsigned tio_knob_detent(void){return 400;}
 int64_t pmu_rtc_epoch(void){return pmu;}
 void kws_enable(void){kws_on++;}void kws_disable(void){kws_off++;}
 void key_queue_flush(void){flushes++;}
+/* The wheel topic: queued x values served as 16-byte records; topic_script, when set, answers instead (a scripted result per
+ * read: -1, 0, a short or malformed length). */
+static int topic_reads;static int (*topic_script)(int,void *,size_t);
 int ots_topic_read(int fd,void *buf,size_t len){
+ topic_reads++;if(topic_script)return topic_script(fd,buf,len);
  assert(fd==7&&len>=16);unsigned max=(unsigned)(len/16),n=topic_n<max?topic_n:max;uint8_t *p=buf;
  for(unsigned i=0;i<n;i++){memset(p+16*i,0,16);memcpy(p+16*i+8,&topic[i],4);}
  memmove(topic,topic+n,(topic_n-n)*sizeof topic[0]);topic_n-=n;return (int)(n*16);
 }
 /* Like stock: an empty hub leaves data.key as LVGL pre-filled it (the last key); an event writes key and pressed. */
 void stock_key_read(void *indev,void *data){(void)indev;stock_key_calls++;if(next_key){memcpy((uint8_t *)data+TIO_STOCK_INDEV_DATA_KEY,&next_key,4);((uint8_t *)data)[TIO_STOCK_INDEV_DATA_STATE]=1;next_key=0;}}
-void stock_wheel_read(void *indev,void *data){(void)indev;stock_wheel_calls++;memcpy((uint8_t *)data+TIO_STOCK_INDEV_DATA_ENC_DIFF,&next_diff,2);next_diff=0;topic_n=0;}
+/* Like stock: the samples' step (next_diff) and the topic drained; with no sample and no step, stock's no-sample path
+ * delivers a pending ctx+6 step (the remote's tgr_sim_wheel) and clears it. */
+void stock_wheel_read(void *indev,void *data){(void)indev;stock_wheel_calls++;
+ if(!topic_n&&!next_diff){int16_t s;memcpy(&s,wheel_ctx+TIO_STOCK_ENCODER_STEP,2);if(s){next_diff=s;memset(wheel_ctx+TIO_STOCK_ENCODER_STEP,0,2);}}
+ memcpy((uint8_t *)data+TIO_STOCK_INDEV_DATA_ENC_DIFF,&next_diff,2);next_diff=0;topic_n=0;}
+/* TMG23 wheel hold (lock_native.c wheel_read_open / wheel_read_held): the card predicate tio_card_up, the remote's
+ * calibration cancel tgr_knob_held and stock's activity report, scripted; the hold's own cases are in
+ * tests/wheel_hold_test.c, which includes this file (built with the real predicate there when HOLD_REAL_PREDICATE is set). */
+#ifndef HOLD_REAL_PREDICATE
+static bool card_up;static int card_up_calls;static void (*card_up_spy)(void);
+bool tio_card_up(void *encoder){(void)encoder;card_up_calls++;if(card_up_spy)card_up_spy();return card_up;}
+#endif
+static unsigned held_detent=400;static int knob_held_calls;
+unsigned tgr_knob_held(uint32_t now){(void)now;knob_held_calls++;return held_detent;}
+static int activity_calls;
+void native_report_activity(void){activity_calls++;}
 void *volatile tio_key_interceptors;
 /* The neck tx queue: a queued message belongs to the tx thread, which sends and frees it. */
 static int neck_sends;static bool neck_fail;static uint8_t neck_last[16];

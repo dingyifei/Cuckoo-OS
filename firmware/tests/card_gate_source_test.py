@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """TMG23 card features (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, section 9 R-card): every entry point of
-the knob paging (and of the wheel hold and the remote's raw-skip, once they are in the tree) reaches gated work only
-through the shared predicate tio_card_up / tio_card_up_any, whose off switch G (tb_guard_on) can only force stock. Host
+the knob paging, of the wheel hold and of the remote's raw-skip reaches gated work only through the shared predicate tio_card_up / tio_card_up_any, whose off switch G (tb_guard_on) can only force stock. Host
 only, source reading: the C sources are split into their top-level function bodies (comments, strings and preprocessor
 lines blanked) and each rule names the functions it allows, so it holds for old and new code alike.
 
@@ -24,9 +23,9 @@ lines blanked) and each rule names the functions it allows, so it holds for old 
      exactly tio_card_up and tio_card_up_any; their callers are only wheel_read_open, notif_scroll_key and inject (the
      LVGL-thread list of section 7.1): a new caller of any of them fails. (The tweaks integration of tmg23n(9) below
      this commit: before it, rule 7 read only .c files, and notif_card.h's inline G was a way around it.)
-  8  The test must be able to fail: it runs itself on scratch-copy mutants and requires each to fail. The wheel hold is
-     not in this tree yet, so the hold's mutants run on a fixture: the hold's shape from DESIGN-R2 section 4.1 and the
-     remote's inject edit of section 5, planted in a scratch copy (it must pass), then mutated.
+  8  The test must be able to fail: it runs itself on scratch-copy mutants of the tree and requires each to fail: the
+     paging's mutants and, since tmg23n(8) put the wheel hold and the remote's raw-skip in the tree, the hold's mutants
+     (DESIGN-R2 section 9 R-card item 8). The hold must be present: a tree without wheel_read_held fails.
 
 Usage: python3 -I firmware/tests/card_gate_source_test.py
 """
@@ -266,49 +265,6 @@ def problems(src):
     return out
 
 
-# The wheel hold's shape (DESIGN-R2 section 4.1) and the remote's edits (sections 4.4 and 5), for the fixture of rule 8.
-HOLD = '''
-static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,uint8_t *d){
- const int fd=*(int *)(ctx+TIO_STOCK_WHEEL_FD);
- WheelSample buf[8];int64_t sum=0;unsigned got=0;
- for(unsigned r=0;r<4u;r++){int n=ots_topic_read(fd,buf,sizeof buf);if(n<=0)break;
-  if(n>(int)sizeof buf||n%(int)sizeof(WheelSample))return false;
-  for(int i=0;i<n/(int)sizeof(WheelSample);i++)sum+=buf[i].x;got+=(unsigned)n/sizeof(WheelSample);if(n<(int)sizeof buf)break;}
- const uint32_t now=stream_tick();
- if(got){const int64_t det=(int64_t)tgr_knob_held(now);(void)det;}
- int32_t diff=0;if(sum>8){diff=1;native_report_activity();}
- if(diff)c->card_step=1;
- *(int16_t *)(d+TIO_STOCK_INDEV_DATA_ENC_DIFF)=(int16_t)diff;
- return true;
-}
-static void wheel_read_open(LockCtl *c,void *indev,void *data){
- uint8_t *ctx;
- if(c->card_step)c->card_step=0;
- if(tio_card_up(indev)&&(ctx=tgr_indev_driver(indev))!=NULL&&*(int *)(ctx+TIO_STOCK_WHEEL_FD)>=0
-    &&wheel_read_held(c,ctx,data))return;
- stock_wheel_read(indev,data);
-}
-'''
-KNOB = '\nunsigned tgr_knob_held(uint32_t now){Control *c=find();if(c&&c->knob.state==TK_ACTIVE)tk_cancel(&c->knob,now);return tio_knob_detent();}\n'
-
-
-def plant_hold(src):
-    lock = src / 'lock-v1/lock_native.c'
-    t = lock.read_text()
-    anchor = 'void lock_hook_wheel_read(void *indev,void *data){'
-    t2 = t.replace(anchor, HOLD + anchor, 1)
-    t2 = t2.replace("if(!c||c->svc.lock.state==TLK_OFF){stock_wheel_read(indev,data);return;}   /* first branch */",
-                    "if(!c){stock_wheel_read(indev,data);return;}\n if(c->svc.lock.state==TLK_OFF){wheel_read_open(c,indev,data);return;}", 1)
-    remote = src / 'global-remote-v1/remote_native.c'
-    r = remote.read_text()
-    r2 = r.replace('tgr_raw_wheel(&raw);', 'if(!tio_card_up(d))tgr_raw_wheel(&raw);', 1)
-    r2 = r2.replace('unsigned tio_lang(void){', KNOB.strip() + '\nunsigned tio_lang(void){', 1)
-    if t2.count('wheel_read_open(c,indev,data)') != 1 or r2 == r or KNOB.strip() not in r2:
-        raise SystemExit('FAIL the hold fixture did not plant (lock_native.c or remote_native.c changed shape)')
-    lock.write_text(t2)
-    remote.write_text(r2)
-
-
 def sub(path, old, new):
     t = path.read_text()
     if old not in t:
@@ -348,13 +304,14 @@ TREE_MUTANTS = (
     ('a gated helper taken by address', 'notif-v1/notif_scroll.c',
      '  void *dsc = stream_add_event(obj, cb, filter, user);', '  void *dsc = stream_add_event(obj, cb, filter, user);\n  (void)(void *)ns_drop;'),
 )
+OPEN = ' if(tio_card_up(indev)&&(ctx=tgr_indev_driver(indev))'   # the first line of wheel_read_open's && chain
 HOLD_MUTANTS = (
     ('tgr_knob_held called from wheel_read_open before the predicate', 'lock-v1/lock_native.c',
-     ' if(c->card_step)c->card_step=0;\n if(tio_card_up', ' if(c->card_step)c->card_step=0;\n (void)tgr_knob_held(0);\n if(tio_card_up'),
+     OPEN, ' (void)tgr_knob_held(0);\n' + OPEN),
     ('a second caller of wheel_read_held', 'lock-v1/lock_native.c',
      'if(!c){stock_wheel_read(indev,data);return;}', 'if(!c){stock_wheel_read(indev,data);return;}\n if(0)(void)wheel_read_held(c,0,data);'),
     ('an ots_topic_read call added to wheel_read_open', 'lock-v1/lock_native.c',
-     ' if(c->card_step)c->card_step=0;\n if(tio_card_up', ' if(c->card_step)c->card_step=0;\n (void)ots_topic_read(0,0,0);\n if(tio_card_up'),
+     OPEN, ' (void)ots_topic_read(0,0,0);\n' + OPEN),
     ('!tio_card_up(d) dropped from inject()', 'global-remote-v1/remote_native.c',
      'if(!tio_card_up(d))tgr_raw_wheel(&raw);', 'tgr_raw_wheel(&raw);'),
     ('wheel_read_held not static', 'lock-v1/lock_native.c',
@@ -363,53 +320,48 @@ HOLD_MUTANTS = (
      'if(tio_card_up(indev)&&(ctx=tgr_indev_driver(indev))!=NULL&&*(int *)(ctx+TIO_STOCK_WHEEL_FD)>=0\n    &&wheel_read_held(c,ctx,data))return;',
      'if((ctx=tgr_indev_driver(indev))!=NULL&&wheel_read_held(c,ctx,data)&&tio_card_up(indev))return;'),
     ('native_report_activity called in wheel_read_open', 'lock-v1/lock_native.c',
-     ' stock_wheel_read(indev,data);\n}\n', ' native_report_activity();stock_wheel_read(indev,data);\n}\n'),
+     ' stock_wheel_read(indev,data);      /* tail position */', ' native_report_activity();stock_wheel_read(indev,data);'),
     ('the step record set outside wheel_read_held', 'lock-v1/lock_native.c',
-     ' if(c->card_step)c->card_step=0;\n if(tio_card_up', ' c->card_step=1;\n if(tio_card_up'),
+     OPEN, ' c->card_step=1;\n' + OPEN),
+    ('the predicate dropped from wheel_read_open', 'lock-v1/lock_native.c',
+     'if(tio_card_up(indev)&&(ctx=', 'if((ctx='),
+    ('tgr_knob_held called a second time, from the locked drain', 'lock-v1/lock_native.c',
+     ' WheelSample buf[8];int32_t sum=0;', ' WheelSample buf[8];int32_t sum=0;(void)tgr_knob_held(0);'),
+    ('tgr_knob_held called from remote_native.c too', 'global-remote-v1/remote_native.c',
+     '  void *d=tio_indev_of_type(4);if(!d)return TGR_UNAVAILABLE;', '  void *d=tio_indev_of_type(4);if(!d)return TGR_UNAVAILABLE;(void)tgr_knob_held(0);'),
+    ('a predicate call added to the paging registration', 'notif-v1/notif_scroll.c',
+     '  void *dsc = stream_add_event(obj, cb, filter, user);', '  void *dsc = stream_add_event(obj, cb, filter, user);\n  (void)tio_card_up(obj);'),
 )
 
 
 def main():
     src = FW / 'src'
     bad = problems(src)
+    hold = any(f.name == 'wheel_read_held' for f in functions((src / 'lock-v1/lock_native.c').read_text()))
+    if not hold:
+        bad.append('the wheel hold (wheel_read_held in lock-v1/lock_native.c) is not in this tree; it is since tmg23n(8)')
     for b in bad:
         print('FAIL ' + b)
-    hold = any(f.name == 'wheel_read_held' for f in functions((src / 'lock-v1/lock_native.c').read_text()))
     print('  the tree: %s (wheel hold %s)' % ('every rule holds' if not bad else '%d failures' % len(bad),
-                                             'present' if hold else 'not in this tree: rules 1, 2 and 6 check that none of it is'))
+                                             'present' if hold else 'MISSING'))
     missed = []
     with tempfile.TemporaryDirectory(prefix='card-gate-') as tmp:
-        for what, rel, old, new in TREE_MUTANTS:
-            t = Path(tmp) / ('m%d' % len(missed)) / 'src'
-            shutil.rmtree(t.parent, ignore_errors=True)
-            shutil.copytree(src, t)
-            sub(t / rel, old, new)
-            got = problems(t)
-            print('  mutant %s: %s' % (what, 'refused (%s)' % got[0][:90] if got else 'NOT REFUSED'))
-            if not got:
-                missed.append(what)
-        f = Path(tmp) / 'fixture' / 'src'
-        shutil.copytree(src, f)
-        plant_hold(f)
-        got = problems(f)
-        print('  the hold fixture (DESIGN-R2 4.1 and the inject edit) planted: %s' % ('every rule holds' if not got else got))
-        if got:
-            missed.append('the hold fixture itself fails: %s' % got)
-        for what, rel, old, new in HOLD_MUTANTS:
-            t = Path(tmp) / 'h' / 'src'
-            shutil.rmtree(t.parent, ignore_errors=True)
-            shutil.copytree(f, t)
-            sub(t / rel, old, new)
-            got = problems(t)
-            print('  hold mutant %s: %s' % (what, 'refused (%s)' % got[0][:90] if got else 'NOT REFUSED'))
-            if not got:
-                missed.append(what)
+        for kind, mutants in (('mutant', TREE_MUTANTS), ('hold mutant', HOLD_MUTANTS)):
+            for what, rel, old, new in mutants:
+                t = Path(tmp) / 'm' / 'src'
+                shutil.rmtree(t.parent, ignore_errors=True)
+                shutil.copytree(src, t)
+                sub(t / rel, old, new)
+                got = problems(t)
+                print('  %s %s: %s' % (kind, what, 'refused (%s)' % got[0][:90] if got else 'NOT REFUSED'))
+                if not got:
+                    missed.append(what)
     for m in missed:
         print('FAIL not refused: ' + m)
     if bad or missed:
         return 1
-    print('card_gate_source_test: PASS (rules 1-7 hold on the tree; %d tree mutants, the hold fixture and %d hold mutants: '
-          'each mutant refused)' % (len(TREE_MUTANTS), len(HOLD_MUTANTS)))
+    print('card_gate_source_test: PASS (rules 1-7 hold on the tree, the wheel hold included; %d paging mutants and %d hold '
+          'mutants: each refused)' % (len(TREE_MUTANTS), len(HOLD_MUTANTS)))
     return 0
 
 

@@ -4,7 +4,8 @@
  * the host stock_layout.h (doubled pointer offsets) and the glue test's small board.h (TB_TRACE 0).
  *
  * Every file, allocation, timer-create, log and link stub of the guard aborts when called; stream_timer_next serves a test
- * list. Case 6 (the hold's callers in lock_native_test) belongs to the wheel hold, which is not in this tree yet. */
+ * list. Case 6 (the hold's caller with the guard off, TLK_OFF and TLK_UNLOCKED) is tests/wheel_hold_test.c's real-predicate
+ * form, built by tests/wheel_hold_host_test.py over the same real tb_guard.c. */
 #define WORLD_REAL_GUARD 1
 #include "notif_paging_world.h"
 #include "notif-v1/notif_card_up.h"

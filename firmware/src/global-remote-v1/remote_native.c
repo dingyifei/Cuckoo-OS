@@ -14,6 +14,9 @@ extern void fm_language_changed(void),fm_sync(void *);
 #include "lang_files.inc"
 #include "../image-upload-test/native_file_bridge.h"
 #include "../navigation-runtime-v1/menu9.h"
+/* TMG23 (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, sections 4.4 and 5): the shared card predicate
+ * tio_card_up and the indev walk tio_indev_of_type (notif-v1/notif_card_up.c). */
+#include "notif-v1/notif_card_up.h"
 #include <stddef.h>
 #include <string.h>
 #if TIO_BOARD_STORE
@@ -102,11 +105,17 @@ static Control *find(void){
  * before that (no control state yet, or one the first menu show has not filled) it is read from the same two-bank file through the same loader the menu
  * uses (tml_load), so the status, the wheel inputs and the remote step answer the same before the menu is first shown as after. It is 400 only when nothing
  * readable is stored. No control state is created and nothing is written. */
-unsigned tio_knob_detent(void){
- Control *c=find();TMLStored stored;
+static unsigned detent_of(Control *c){
+ TMLStored stored;
  if(c&&c->settings_loaded)stored=c->menu.stored;else stored=tml_load(&tml_io);
  unsigned d=tml_detent(&stored);return tml_detent_valid(d)?d:TML_DETENT_DEFAULT;
 }
+unsigned tio_knob_detent(void){return detent_of(find());}
+/* TMG23 card hold (lock-v1 wheel_read_held, its only caller), LVGL thread, called on each held wheel read that read at least
+ * one knob sample. The hold withholds the knob's raw counts from m8_hook_wheel, so a phone-started calibration session would
+ * end FINISHED with a short count: an ACTIVE session is cancelled here instead (the phone reports "canceled", as for an
+ * open detail view). One find(); the live detent is returned exactly as tio_knob_detent() returns it. */
+unsigned tgr_knob_held(uint32_t now){Control *c=find();if(c&&c->knob.state==TK_ACTIVE)tk_cancel(&c->knob,now);return detent_of(c);}
 unsigned tio_lang(void){Control *c=find();return c?c->language.lang:TLG_EN;}
 /* The language for a page drawn before the launcher menu loaded the settings (the PIN lock at boot): the loaded value when
  * there is one, else a read of the stored record with no side effects. */
@@ -160,7 +169,8 @@ static void tick(void *t){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_US
  if(c)board_tick(c);   /* stage 4a: the token's expiry, and the 10 s load retry while the store is not ready */
 #endif
  if(c){bool ok=allowed();tk_poll(&c->knob,stream_tick(),ok&&c->menu_app&&fm_menu_plain(c->menu_app));if(!input_allowed()||(uint32_t)(stream_tick()-c->gate.seen)>15000)memset(&c->gate,0,sizeof c->gate);if(!ok||(uint32_t)(stream_tick()-c->menu.issued)>120000)c->menu.token=0;if(!ok||(uint32_t)(stream_tick()-c->tiles.issued)>120000)c->tiles.token=0;}}
-static void *device(unsigned type){void *p=NULL;for(unsigned j=0;j<16;j++){p=tgr_indev_next(p);if(!p)return NULL;if(tgr_indev_type(p)==type)return p;}return NULL;}
+/* The input device of an LVGL type (2 = the keypad, 4 = the encoder) is tio_indev_of_type (notif-v1/notif_card_up.c), the
+ * same 16-step walk this file had, shared with the knob paging callback. */
 /* Raw counts for one remote step. In the launcher the menu hook (m8_hook_wheel) steps one item per D raw counts itself, and so do the TIO pages
  * (wheel_input.h, music_input.h), D being the live detent (tio_knob_detent), so the launcher gets D: exactly one item or one page step, whatever D
  * is. In stock apps the simulated encoder step moves one item; the raw counts feed the input service's accumulator (threshold 900, path not
@@ -171,7 +181,7 @@ static unsigned inject(unsigned op){
  Control *c=find();if(c)tk_cancel(&c->knob,stream_tick());
  if(!focus_screen_on()){native_report_activity();nav_screen_on(true);return TGR_WAKE_ONLY;}
  if(op==TGR_PREVIOUS||op==TGR_NEXT){
-  void *d=device(4);if(!d)return TGR_UNAVAILABLE;uint8_t *driver=tgr_indev_driver(d);if(!driver)return TGR_UNAVAILABLE;
+  void *d=tio_indev_of_type(4);if(!d)return TGR_UNAVAILABLE;uint8_t *driver=tgr_indev_driver(d);if(!driver)return TGR_UNAVAILABLE;
   if(*(int16_t*)(driver+TIO_STOCK_ENCODER_STEP))return TGR_BUSY; /* Never overwrite a pending step. */
   int step=op==TGR_NEXT?1:-1;
   /* Mirror hardware: raw listener first, then LVGL detent. Native raw input
@@ -180,9 +190,11 @@ static unsigned inject(unsigned op){
   const int counts=(int)inject_counts();
   struct raw_sample {int32_t x,y;uint64_t time;} raw={driver[TIO_STOCK_ENCODER_REVERSE]?step*counts:-step*counts,0,(uint64_t)stream_tick()*1000};
   _Static_assert(offsetof(struct raw_sample,time)==8&&sizeof raw==16,"raw wheel sample {int32 x,y; uint64 time_us}");
-  native_report_activity();if(c)c->synthetic_depth++;tgr_raw_wheel(&raw);tgr_sim_wheel(step);if(c)c->synthetic_depth--;return TGR_OK;
+  /* TMG23 (DESIGN-R2.md section 5): over a plain notification card that owns the knob (the wheel hold's predicate) only the
+   * LVGL step goes on, as the hold does for the real knob; the card pages and the screen behind it stays still. */
+  native_report_activity();if(c)c->synthetic_depth++;if(!tio_card_up(d))tgr_raw_wheel(&raw);tgr_sim_wheel(step);if(c)c->synthetic_depth--;return TGR_OK;
  }
- void *d=device(2),*group=d?tgr_indev_group(d):NULL;if(!group)return TGR_UNAVAILABLE;
+ void *d=tio_indev_of_type(2),*group=d?tgr_indev_group(d):NULL;if(!group)return TGR_UNAVAILABLE;
  uint32_t key=op==TGR_PRESS?TIO_STOCK_KEY_CONFIRM:TIO_STOCK_KEY_BACK;
  /* ABI copied from native rayneo_indev_keypad_proc, not a guessed LVGL type. */
  struct key_event {void *current,*original;uint32_t code;void *user,*parameter,*previous;uint32_t flags;} event={0};
@@ -190,7 +202,7 @@ static unsigned inject(unsigned op){
  event.code=TIO_STOCK_EVENT_KEY;event.parameter=&key;
  native_report_activity();if(!tgr_intercept(&event)){
   /* Interception can change pages/groups. Re-resolve instead of using stale. */
-  d=device(2);group=d?tgr_indev_group(d):NULL;if(!group)return TGR_UNAVAILABLE;
+  d=tio_indev_of_type(2);group=d?tgr_indev_group(d):NULL;if(!group)return TGR_UNAVAILABLE;
   (void)tgr_group_send(group,key);
  }return TGR_OK;
 }

@@ -69,6 +69,11 @@ static unsigned expected_knob=TK_CANCELED;
 static int32_t last_raw;
 void tgr_raw_wheel(const void *p){int32_t delta;memcpy(&delta,p,sizeof delta);last_raw=delta;raw_callbacks++;assert(find()->knob.state==expected_knob&&find()->synthetic_depth);tgr_knob_observe(app,delta,now_ms);}
 void tgr_sim_wheel(int delta){assert(delta==1||delta==-1);simulated_steps++;last_sim=delta;}
+/* TMG23 (DESIGN-R2.md sections 4.4 and 5): the shared card predicate, scripted (its own tests are notif_paging_host_test.py
+ * and wheel_hold_host_test.py), and the indev walk of notif-v1/notif_card_up.c (the same 16-step walk the remote had). */
+static bool card_held;static unsigned card_up_calls;
+bool tio_card_up(void *encoder_dev){assert(encoder_dev==encoder);card_up_calls++;return card_held;}
+void *tio_indev_of_type(unsigned type){void *p=NULL;for(unsigned j=0;j<16;j++){p=tgr_indev_next(p);if(!p)return NULL;if(tgr_indev_type(p)==type)return p;}return NULL;}
 void fm_language_changed(void){}
 void fm_relayout(unsigned rows){assert(rows>=1&&rows<=3);}
 void fm_sync(void *p){if(!fm_tiles_busy()&&render_idle&&awake&&!detail_open)(void)fm_tiles_apply(p);}
@@ -209,8 +214,38 @@ int main(void){
   intercept_key=false;assert(inject(TGR_PRESS)==TGR_OK&&intercepts==3&&group_sends==1&&sent_key==TIO_STOCK_KEY_CONFIRM);
   assert(inject(TGR_BACK)==TGR_OK&&intercepts==4&&group_sends==2&&sent_key==TIO_STOCK_KEY_BACK);
   top_app="com.rayneo.liteos.navigation";assert(inject(TGR_BACK)==TGR_OK&&intercepts==5&&group_sends==3&&sent_key==TIO_STOCK_KEY_BACK);top_app="com.rayneo.liteos.launcher";}
+ /* TMG23 card hold, the remote's raw-skip (DESIGN-R2.md section 5): over a card that owns the knob (tio_card_up true) a remote
+  * step skips the raw broadcast and keeps the LVGL step (the card pages); with the predicate false (the guard off, no card,
+  * a reply bar) both run once, as before. The predicate is asked only for a knob step with the screen on and no step
+  * pending. */
+ {reset();assert(control());unsigned seen=raw_callbacks,steps=simulated_steps,ups=card_up_calls;card_held=true;
+  assert(inject(TGR_NEXT)==TGR_OK&&raw_callbacks==seen&&simulated_steps==steps+1&&last_sim==1&&card_up_calls==ups+1&&find()->synthetic_depth==0);
+  assert(inject(TGR_PREVIOUS)==TGR_OK&&raw_callbacks==seen&&simulated_steps==steps+2&&last_sim==-1&&card_up_calls==ups+2);
+  card_held=false;assert(inject(TGR_NEXT)==TGR_OK&&raw_callbacks==seen+1&&simulated_steps==steps+3&&card_up_calls==ups+3);
+  card_held=true;awake=false;ups=card_up_calls;steps=simulated_steps;assert(inject(TGR_NEXT)==TGR_WAKE_ONLY&&card_up_calls==ups&&simulated_steps==steps);awake=true;
+  {int16_t pending=1;memcpy(encoder+TIO_STOCK_ENCODER_STEP,&pending,sizeof pending);assert(inject(TGR_NEXT)==TGR_BUSY&&card_up_calls==ups);pending=0;memcpy(encoder+TIO_STOCK_ENCODER_STEP,&pending,sizeof pending);}
+  keypad_present=true;ups=card_up_calls;assert(inject(TGR_PRESS)==TGR_OK&&card_up_calls==ups);   /* the crown: not a knob step */
+  card_held=false;}
+ /* TMG23 card hold, the calibration cancel (DESIGN-R2.md section 4.4): tgr_knob_held cancels an ACTIVE phone-started session
+  * (samples and net kept, as a cancel keeps them) and returns the live detent exactly as tio_knob_detent() does; the phone's
+  * STOP then answers OK with the session still CANCELED and no estimate. With no session it changes nothing, and with no
+  * control state it creates none. */
+ {reset();assert(fm_menu_rows()==3);*(uint32_t *)(app+TIO_STOCK_MENU_SELECTED)=TT_CAMERA;assert(fm_tiles_apply(app));
+  TDCommand kq={TDQ_KNOB_START,300,1,30000};assert(tgr_knob_command(app,&kq,now_ms)==TK_OK&&find()->knob.state==TK_ACTIVE);
+  now_ms+=100;tgr_knob_observe(app,800,now_ms);assert(find()->knob.samples==1&&find()->knob.net==800);
+  unsigned allocated=allocations,before_reads=reads;now_ms+=50;
+  const unsigned d=tgr_knob_held(now_ms);
+  assert(find()->knob.state==TK_CANCELED&&find()->knob.samples==1&&find()->knob.net==800&&d==tio_knob_detent()&&d==400&&allocations==allocated&&reads==before_reads);
+  kq=(TDCommand){TDQ_KNOB_STOP,300,2,0};assert(tgr_knob_command(app,&kq,now_ms)==TK_OK&&find()->knob.state==TK_CANCELED);
+  uint64_t per=0;assert(!tk_estimate(&find()->knob,&per));
+  TKState held=find()->knob;assert(tgr_knob_held(now_ms+10)==400&&!memcmp(&held,&find()->knob,sizeof held));   /* no ACTIVE session: unchanged */
+  reset();TKState none;memset(&none,0,sizeof none);
+  {TMLStored stored=tml_load(&tml_io);assert(tml_store(&tml_io,&stored,3,500));}
+  assert(control()&&find()->knob.state==TK_ABSENT);held=find()->knob;assert(tgr_knob_held(now_ms)==500&&tio_knob_detent()==500&&!memcmp(&held,&find()->knob,sizeof held));
+  reset();assert(tgr_knob_held(now_ms)==400&&!timer.user&&!find()&&allocations==0&&writes==0);   /* no control state: none made */
+ }
  expected_knob=TK_CANCELED;
  reset();fail_alloc=true;assert(fm_menu_rows()==3&&!timer.user&&reads==0&&fm_tile_count()==TT_ITEMS);reset();fail_timer=true;assert(fm_menu_rows()==3&&!timer.user&&allocations==1&&frees==1&&reads==0);reset();cycle=true;assert(!control()&&nexts==512&&allocations==0);cycle=false;
  {bool was=tgr_runtime_allowed();host_locked=true;assert(!tgr_runtime_allowed());host_locked=false;assert(tgr_runtime_allowed()==was);}   /* locked: no remote, lease or settings family */
- reset();puts("PASS native remote: production lazy load, bounded lookup, grant/write/readback, safe active-map switch and native IO fault/progress handling; 14 items (8 stock + 6 module), stock Navigation input allowed and Do Not Disturb refused, both encoder directions, busy encoder, keypad confirm/back, no write to an unarmed menu");return 0;
+ reset();puts("PASS native remote: production lazy load, bounded lookup, grant/write/readback, safe active-map switch and native IO fault/progress handling; 14 items (8 stock + 6 module), stock Navigation input allowed and Do Not Disturb refused, both encoder directions, busy encoder, keypad confirm/back, no write to an unarmed menu; TMG23: no raw step over a held card (the LVGL step kept), both as before when the predicate is false, the calibration cancel of tgr_knob_held");return 0;
 }
