@@ -292,6 +292,7 @@ if selected('tmg4-host'):
         ctest('tmg4-lang-store',[FW/'tests/lang_store_test.c',FW/'src/global-remote-v1/lang_store.c'],FW/'src')
         ctest('tmg13-lock-core',[FW/'tests/lock_core_test.c',FW/'src/lock-v1/lock_core.c'],FW/'src')   # PIN lock state and start-up tables, delays, clock faults
         ctest('tmg23-guard',[FW/'tests/board_guard_test.c'],FW/'src')   # boot guard state machine: codec, banks, corrupt banks, failing I/O, power cut, K and clear, probation, identity reset (pure code)
+        ctest('tmg23-guard-fault',[FW/'tests/board_guard_fault_test.c'],FW/'src')   # the guard under injected storage faults (refused, garbled, power loss atomic and torn; one read failure): the chosen bank is the newest verified store or one older, and no mark falls below the true count except one low per torn or garbled UNREADABLE repair write (round 3)
         run('tmg23-guard-switch',['python3','-I',FW/'tests/board_guard_switch_test.py'])   # the guard's test switches compile only in an emuOnly tree
         run('tmg23-board-v2',['python3','-I',FW/'tests/board_v2_host_test.py','--out',out/'tmg23-board-v2'])   # the board module's host test, device form (about 6 s): failure events and latch, the guard's place, icon-text font moves (round 2 R2-C3)
         run('tmg23-guard-glue',['python3','-I',FW/'tests/board_guard_glue_test.py'])   # tb_guard.c's glue against stubbed stock: decision, second ctor, K trip, probation, failed clear, tick wrap, read error, the failure-event latch (round 1 F3, A0)
