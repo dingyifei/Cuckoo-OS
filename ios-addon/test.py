@@ -293,6 +293,7 @@ if selected('tmg4-host'):
         ctest('tmg13-lock-core',[FW/'tests/lock_core_test.c',FW/'src/lock-v1/lock_core.c'],FW/'src')   # PIN lock state and start-up tables, delays, clock faults
         ctest('tmg23-guard',[FW/'tests/board_guard_test.c'],FW/'src')   # boot guard state machine: codec, banks, corrupt banks, failing I/O, power cut, K and clear, probation, identity reset (pure code)
         run('tmg23-guard-switch',['python3','-I',FW/'tests/board_guard_switch_test.py'])   # the guard's test switches compile only in an emuOnly tree
+        run('tmg23-board-v2',['python3','-I',FW/'tests/board_v2_host_test.py','--out',out/'tmg23-board-v2'])   # the board module's host test, device form (about 6 s): failure events and latch, the guard's place, icon-text font moves (round 2 R2-C3)
         run('tmg23-guard-glue',['python3','-I',FW/'tests/board_guard_glue_test.py'])   # tb_guard.c's glue against stubbed stock: decision, second ctor, K trip, probation, failed clear, tick wrap, read error, the failure-event latch (round 1 F3, A0)
         run('tmg23-release-switches',['python3','-I',FW/'tests/board_release_switches_test.py'])   # the tree builds the board with TB_INJECT 0, and nothing the build reads sets it (round 1 S1)
         run('tmg23-guard-gate',['python3','-I',FW/'tests/board_guard_gate_test.py'])   # every board entry point outside the BoardView hooks checks tb_guard_on(), is board-only, data, or absent in a device tree

@@ -1,4 +1,6 @@
-/* EMU-ONLY board system, stage 1 (src/board-emu-v2), host model. Host only: no device, no stock bytes, not in any gate.
+/* Board system (src/board-emu-v2), host model, first written for stage 1. Host only: no device, no stock bytes. The gate runs
+ * its device form through board_v2_host_test.py (test.py tmg23-board-v2, round 2 R2-C3); the emuOnly forms and switch
+ * variants run in the private host runner.
  * Spec: BUILD-STAGE1.md section 11, items 9 and 10 (and the behaviour of sections 6 to 8).
  *
  * The three module files are compiled into this file against the stubs below: a small LVGL model (objects with a child
