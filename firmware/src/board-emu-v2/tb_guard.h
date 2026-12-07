@@ -9,8 +9,9 @@
  * board stays plain stock. While off, a boot that stays up TBG_N_MS with the phone link up for TBG_LINK_MS in all adds one to
  * clean_off; at TBG_CLEAN_OFF, while retries < TBG_RETRIES, the next boot is a probation boot: the board runs with count
  * TBG_K - 1, so one unclean boot trips it again. A boot that finds one bank unreadable and the other good trips from the
- * good record with off = TBG_OFF_ERROR, written to the unreadable bank; its probation uses no retry (round 2 G1). Another
- * build's identity starts a fresh record. */
+ * good record at the worst case of the one step the unreadable bank may hold, written to the unreadable bank (round 2 G1,
+ * round 3; see tbg_boot): an error trip, whose probation uses no retry, only from a record with no strike at all. Another build's identity starts a fresh record, on that
+ * path too, before the trip. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -33,7 +34,8 @@
 enum {
   TBG_ON = 0,          /* the board runs; the mark is written */
   TBG_ON_PROBATION,    /* the board runs on probation; the mark is written with count K */
-  TBG_OFF_TRIPPED,     /* count reached K (off = TBG_OFF_CRASH), or one bank unreadable (off = TBG_OFF_ERROR): written now */
+  TBG_OFF_TRIPPED,     /* count reached K (off = TBG_OFF_CRASH), or one bank unreadable (a trip from the good record, see
+                          tbg_boot): written now */
   TBG_OFF_STAYS,       /* off from an earlier boot, no probation due: nothing written */
   TBG_OFF_WRITE,       /* the mark could not be written: off this boot */
   TBG_OFF_READ,        /* a bank could not be read and no trip was stored: both unreadable, one unreadable and the other
@@ -131,7 +133,10 @@ static inline unsigned tbg_load(const TBGIO *io, TBGRecord *out, TBGStored *st) 
   return TBG_LOAD_GOOD;
 }
 /* Writes the other bank with generation + 1, then reads both back: true only when the newest good bank is the one written
- * and holds the record. A failed write leaves the older bank, so a power cut never loses the previous state. */
+ * and holds the record. On the normal path the bank written is the older one, so a failed write or a power cut leaves the
+ * newest state in the other bank. The UNREADABLE trip (tbg_boot) can write the newer bank instead; a failed write there
+ * leaves the older good bank in sole charge, and that path relies on littlefs keeping the old file when a write or sync
+ * fails (an errored file is not committed, GUARD.md section 4), not on the bank order (round 3 N1). */
 static inline bool tbg_store(const TBGIO *io, TBGStored *s, const TBGRecord *r) {
   if (!io || !io->write || !io->read || !s || !r || s->bank > 1) return false;
   uint32_t generation = s->generation + 1;
@@ -162,14 +167,30 @@ static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id
   unsigned l = tbg_load(io, &r, &s);
   if (load) *load = l;
   if (l == TBG_LOAD_ERROR) { *st = s; return TBG_OFF_READ; }
-  /* Round 2 G1: one bank unreadable, the other good. Off now, decided as a trip from the good record (never later than the
-   * true count): off = TBG_OFF_ERROR (a record already off keeps its kind), clean_off = 0, written with generation + 1,
-   * which tbg_store puts in the other bank, the unreadable one. A rewrite is the likeliest repair of that file; if the
-   * read-back then passes, the trip stands and the usual way back applies (TBG_CLEAN_OFF clean off boots, then probation,
-   * which for an error trip uses no retry; another build's identity starts fresh). If it fails, the write is lost, this
-   * boot is OFF_READ with nothing more written, and the next boot tries again. */
+  /* Round 2 G1, round 3 B1/S1/S2: one bank unreadable, the other good. Banks alternate, so the good bank is the newest or
+   * one generation older than the unreadable one, which then holds at most one more step: a mark (count + 1), a trip, a
+   * clear, a clean-off write or a probation mark. Off now, decided as a trip from the good record taken at the worst case
+   * of that one step:
+   * - identity first: another build's good record becomes this build's fresh record, so the trip carries this build's
+   *   identity and the next boot goes by it (B1);
+   * - due: the good record is off with clean_off >= TBG_CLEAN_OFF, so the unreadable bank may hold the probation mark;
+   * - a crash trip stays a crash trip and, when due, spends a retry (never past TBG_RETRIES; S2);
+   * - an error trip that was due becomes a crash trip (its free probation's mark may be lost);
+   * - a record not off becomes a crash trip on any strike (count > 0: the unreadable bank may hold the K-th mark; S1).
+   * So an error trip (whose probation uses no retry) is written ONLY when, after the identity rule, the good record shows
+   * count 0, is not a crash trip, and no probation was due. clean_off = 0; count and retries are otherwise kept.
+   * It is written with generation + 1, which tbg_store puts in the other bank, the unreadable one. A rewrite is the
+   * likeliest repair of that file; if the read-back then passes, the trip stands (it is this build's, so the next boot goes
+   * by it) and the usual way back applies: TBG_CLEAN_OFF clean off boots, then probation, which for an error trip uses no
+   * retry and for a crash trip uses one. If it fails, the write is lost, this boot is OFF_READ with nothing more written,
+   * and the next boot tries again. */
   if (l == TBG_LOAD_UNREADABLE) {
-    if (!r.off) r.off = TBG_OFF_ERROR;
+    if (memcmp(r.id, id, TBG_ID_BYTES)) tbg_fresh(&r, id);
+    bool due = r.off && r.clean_off >= TBG_CLEAN_OFF;   /* the unreadable bank may hold the probation mark */
+    if (r.off == TBG_OFF_CRASH) { if (due && r.retries < TBG_RETRIES) r.retries++; }
+    else if (r.off == TBG_OFF_ERROR && due) r.off = TBG_OFF_CRASH;   /* the free probation's mark may be lost */
+    else if (r.count == 0) r.off = TBG_OFF_ERROR;                    /* no crash evidence at all: the only error trip */
+    else r.off = TBG_OFF_CRASH;                                      /* any strike on record */
     r.clean_off = 0;
     *rec = r;
     bool stored = tbg_store(io, &s, &r);
