@@ -1,10 +1,16 @@
 /* ---- TMG23: the failure events 161 to 166, at most one line per (event, result) per boot. Included by board_v2_test.c
- * after board_v2_test_4m.inc; stage_tmg23_events() runs after stage4m() and leaves the board on Main as it found it.
+ * after board_v2_test_4m.inc; stage_tmg23_events() runs after stage4m() and leaves the board on the page it found it on.
  * Every emitter goes through tb_fail_event (board.c), whose latch is tb_guard.c's tio_board_log_first (here the
  * host_logged stub over the same rule, tbg_latch, which board_guard_test.c tests on its own). The tick-rate case (a
  * partial Main rebuilt every tick while labels fail) is in board_v2_test_4c.inc. ---- */
 
 static int ev_lines(unsigned e, unsigned r) { return ev_count[e - 160][r]; }
+/* Round 3 C3-S2: an in-place walk that runs out of root's children (the list cut short for one apply, then restored), so the
+ * walk's cursor fails as it does when a child it expects is gone. */
+static Obj *cut_parent;
+static uint16_t cut_n;
+static void cut_children(Obj *p) { cut_parent = p; cut_n = p->n; p->n = 0; obj_sync(p); }
+static void uncut_children(void) { if (cut_parent) { cut_parent->n = cut_n; obj_sync(cut_parent); cut_parent = NULL; } }
 
 static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
 {
@@ -75,6 +81,121 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
   for (int i = 0; i < 3; i++) { uint8_t *bad = port_allocate_board(); CHECK(m8_hook_board_ctor(bad, 1, 2, 3, 4) == bad && !tb_tail(bad)); free(bad); }
   CHECK(ev_lines(161, 1) == e + 1);
   ctor_bytes = TB_STOCK_BOARD_BYTES;
+  host_logged = 0;
+  /* 2b. Round 3 C3-S2: the other real paths, each repeated in one boot, one line each. The data snapshot is put back
+   * after; the cases' own to-dos live at arena 1600/16000, apart from every other stage's data, with short titles (no
+   * string heap). */
+  uint32_t todo0 = snap_todo, sched0 = snap_sched, heap0 = heap_at;
+  int page0 = t->page;
+  /* 162 result 3: the tick's timer cannot be made (our root gone, then five shows). */
+  del_obj(t->root);
+  CHECK(!t->root && !t->timer);
+  e = ev_lines(162, 3);
+  fail_timer_cb = tick;
+  for (int i = 0; i < 5; i++) m8_hook_board_show(bv);
+  CHECK(t->root && !t->timer && ev_lines(162, 3) == e + 1);
+  fail_timer_cb = NULL;
+  m8_hook_board_show(bv);
+  CHECK(t->root && t->timer);
+  /* 162 result 4: no layout record (the getter gives none), at five shows: nothing drawn under the root. */
+  e = ev_lines(162, 4);
+  host_rec_none = 1;
+  for (int i = 0; i < 5; i++) m8_hook_board_show(bv);
+  host_rec_none = 0;
+  CHECK(ev_lines(162, 4) == e + 1);
+  m8_hook_board_show(bv);
+  CHECK(t->root && find_text(view(), "Tools"));
+  /* 163 result 2: the schedule list shows and its copy cannot be allocated (the data copy can), at five shows. */
+  e = ev_lines(163, 2);
+  t->list = 1;
+  for (int i = 0; i < 5; i++) { heap_fail_after = 1; m8_hook_board_show(bv); }
+  heap_fail_after = -1;
+  CHECK(ev_lines(163, 2) == e + 1 && t->data && !t->data->list);
+  t->list = 0;
+  m8_hook_board_show(bv);
+  /* 164 result 2: Right 1 walked in place (the same counts, new titles) with root's children cut short, at five applies,
+   * each on a freshly built page. */
+  {
+    static const char *const td_a[4] = {"One a", "Two a", "Three a", "Four a"}, *const td_b[4] = {"One b", "Two b", "Three b", "Four b"};
+    go_page(bv, 1);
+    snap_todo = make_todos(1600, 16000, td_a, 4);
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+    e = ev_lines(164, 2);
+    for (int i = 0; i < 5; i++) {
+      m8_hook_board_show(bv);
+      Obj *r0 = t->root;
+      CHECK(t->page == 1 && t->dyn != TB_DYN_PARTIAL);
+      snap_todo = make_todos(1600, 16000, i % 2 ? td_a : td_b, 4);
+      cut_children(r0);
+      (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+      uncut_children();
+      CHECK(t->root == r0 && t->dyn == TB_DYN_PARTIAL);   /* walked, not rebuilt; then partial */
+    }
+    CHECK(ev_lines(164, 2) == e + 1);
+    m8_hook_board_show(bv);
+    go_page(bv, 0);
+  }
+  /* 164 result 3: Main's lines walked in place with root's children cut short, at five applies, each on a fresh page. The
+   * walk leaves Main partial, so the apply also logs 164 result 1 (Main partial after an update), once. */
+  {
+    static const char *const m_a[1] = {"Water"}, *const m_b[1] = {"Feed cat"};
+    m8_hook_board_show(bv);
+    snap_todo = make_todos(1600, 16000, m_a, 1);
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+    e = ev_lines(164, 3);
+    int e1 = ev_lines(164, 1);
+    for (int i = 0; i < 5; i++) {
+      m8_hook_board_show(bv);
+      Obj *r0 = t->root;
+      CHECK(t->page == 0 && t->dyn != TB_DYN_PARTIAL);
+      snap_todo = make_todos(1600, 16000, i % 2 ? m_a : m_b, 1);
+      cut_children(r0);
+      (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+      uncut_children();
+      CHECK(t->root == r0 && t->dyn == TB_DYN_PARTIAL);
+    }
+    CHECK(ev_lines(164, 3) == e + 1 && ev_lines(164, 1) == e1 + 1);
+  }
+  /* 162 result 5 on the schedule list page and on an edge stop's page (labels cannot be made), one line each with the latch
+   * cleared between; the plain page's case is the storm in board_v2_test_4c.inc. */
+  host_logged = 0;
+  e = ev_lines(162, 5);
+  t->list = 1;
+  fail_label = 1;
+  for (int i = 0; i < 3; i++) m8_hook_board_show(bv);
+  fail_label = 0;
+  t->list = 0;
+  CHECK(ev_lines(162, 5) == e + 1);
+  m8_hook_board_show(bv);
+  host_logged = 0;
+  e = ev_lines(162, 5);
+  {
+    int at = t->page, guard = 0;
+    while (guard++ < 12) {   /* to the last right page, then one step more enters the edge stop with labels failing */
+      int before = t->page;
+      tick_ms += 1000;
+      fail_label = 1;
+      CHECK(board_key_event(bv, TB_KEY_NEXT));
+      fail_label = 0;
+      if (t->edge || t->page == before) break;
+      host_logged = 0; e = ev_lines(162, 5);   /* only the stop's build counts */
+    }
+    CHECK(t->edge == TB_EDGE_RIGHT && ev_lines(162, 5) == e + 1);
+    tick_ms += 1000;
+    CHECK(board_key_event(bv, TB_KEY_PREV) && !t->edge);
+    go_page(bv, at);
+  }
+  m8_hook_board_show(bv);
+  /* 166 result 1: the probe's timer cannot be made at a launch watch, five times. */
+  e = ev_lines(166, 1);
+  fail_timer_cb = probe_tick;
+  for (int i = 0; i < 5; i++) { t->launch_ms = stamp(); probe_start(bv, t); CHECK(!t->probe && !t->launch_ms); }
+  fail_timer_cb = NULL;
+  CHECK(ev_lines(166, 1) == e + 1);
+  snap_todo = todo0; snap_sched = sched0; heap_at = heap0;
+  (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+  go_page(bv, page0);
+  m8_hook_board_show(bv);
   host_logged = 0;
   /* 3. The guard's place in the constructor: asked only for an intact fill (a damaged fill never asks it), and a refusal
    * leaves the tail unarmed with no line logged; the stock hooks then pass through. */

@@ -74,8 +74,10 @@ static const uint8_t *host_rec;
 static size_t host_rec_len;
 static uint32_t host_serial;
 static int host_prepares;
+static int host_rec_none;   /* TMG23 round 3 C3-S2: the getter gives no record (the board's strip check then fails) */
 const uint8_t *tio_board_record(size_t *len, uint32_t *serial) {
   *serial = host_serial;
+  if (host_rec_none) { *len = 0; return NULL; }
   if (host_rec) { *len = host_rec_len; return host_rec; }
   return tb_strip_default(len);
 }
@@ -240,7 +242,9 @@ void *stream_add_event(void *o, void (*cb)(void *), uint32_t code, void *user) {
 typedef struct { _Alignas(8) uint8_t buf[48]; void (*cb)(void *); int alive; uint32_t period; } Timer;
 static Timer timers[1024];
 static int ntimers, live_timers;
+static void (*fail_timer_cb)(void *);   /* TMG23 round 3 C3-S2: timer creation fails for this callback (tick or probe_tick) */
 void *stream_timer_create(void (*cb)(void *), uint32_t period, void *user) {
+  if (fail_timer_cb && cb == fail_timer_cb) return NULL;
   Timer *t = &timers[ntimers++];
   memset(t, 0, sizeof *t);
   t->cb = cb; t->alive = 1; t->period = period;
@@ -252,8 +256,11 @@ static Timer *timer_of(void *h) { for (int i = 0; i < ntimers; i++) if (timers[i
 void stream_timer_delete(void *h) { Timer *t = timer_of(h); if (!t || !t->alive) { printf("bad timer delete\n"); fails++; return; } t->alive = 0; live_timers--; }
 static void run_timer(void *h) { Timer *t = timer_of(h); CHECK(t && t->alive); if (t && t->alive) t->cb(h); }
 static int heap_blocks;
+static int heap_fail_after = -1;   /* TMG23 round 3 C3-S2: >= 0: that many allocations succeed, then every one fails */
 void *stream_memalign(size_t a, size_t n) {
   if (fail_heap) return NULL;
+  if (heap_fail_after == 0) return NULL;
+  if (heap_fail_after > 0) heap_fail_after--;
   heap_blocks++;
   if (a < 64) return malloc(n);
   void *p = NULL;

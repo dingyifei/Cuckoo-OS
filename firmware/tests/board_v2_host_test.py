@@ -3,8 +3,9 @@
 Builds tests/board_v2_test.c (which includes src/board-emu-v2/board.c and its parts) with the tree's own stock flags
 (host_layout.py, which force-includes firmware_profile.h as build.py does), so it compiles exactly the device tree's
 switches: TIO_BOARD 1, TIO_BOARD_STORE 0, TB_TRACE 0, TB_INJECT 0. It runs it once. That covers every board check,
-including the failure events' latch and TMG23 event lines (board_v2_test_tmg23.inc) and the icon-text font moves (N4c,
-R2-C2). About 6 s on the build Mac. The emuOnly forms, the switch variants and the TB_INJECT twins stay in the private host
+including the failure events (board_v2_test_tmg23.inc: the latch, and each of the 13 event sites 161/1 to 166/1 reached
+by its real failure path in the host model, each removal of a site failing a check; round 3 C3-S2), the guard's place in
+the constructor, and the icon-text font moves (N4c, R2-C2). About 6 s on the build Mac. The emuOnly forms, the switch variants and the TB_INJECT twins stay in the private host
 runner.
 
 AddressSanitizer is on. UndefinedBehaviorSanitizer runs without its alignment check, because the host model reads stock
@@ -37,5 +38,5 @@ with tempfile.TemporaryDirectory(prefix='board-v2-') as tmp:
     if r.returncode or not m or 'FAIL' in r.stdout:
         sys.stdout.write('\n'.join(l for l in r.stdout.splitlines() if 'FAIL' in l)[:4000] + '\n' + r.stderr[-2000:])
         sys.exit('FAIL board_v2_host_test: rc %d' % r.returncode)
-    print('PASS board_v2_host_test: board_v2_test (device form, the tree flags) %s checks; failure events, latch, guard place, '
-          'icon-text font moves' % m.group(1))
+    print('PASS board_v2_host_test: board_v2_test (device form, the tree flags) %s checks; the 13 failure-event sites by their real '
+          'paths, the latch, the guard place, icon-text font moves' % m.group(1))
