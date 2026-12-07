@@ -12,11 +12,14 @@ typedef struct {
   uint8_t data[2][64];
   int len[2];            /* -1 = no file */
   bool read_fail[2], write_fail[2];
+  bool fail_once[2];     /* round 2 G1: the next read of this bank fails, later ones do not */
+  bool heal[2];          /* round 2 G1: a write to this bank ends its read failures (a rewrite on fresh blocks) */
   int cut[2];            /* >= 0: the next write to this bank stores only this many bytes and fails (a power cut) */
   unsigned writes;
 } Fake;
 static int fake_read(void *ctx, unsigned b, uint8_t *p, size_t cap) {
   Fake *f = ctx;
+  if (f->fail_once[b]) { f->fail_once[b] = false; return -1; }
   if (f->read_fail[b]) return -1;
   if (f->len[b] < 0) return 0;
   if (!f->len[b]) { p[0] = 0; return 1; }   /* an empty file reads as one byte, as tbg_file_read does */
@@ -28,6 +31,7 @@ static bool fake_write(void *ctx, unsigned b, const uint8_t *p, size_t n) {
   Fake *f = ctx;
   f->writes++;
   if (f->write_fail[b]) return false;
+  if (f->heal[b]) f->read_fail[b] = false;
   if (f->cut[b] >= 0) { memcpy(f->data[b], p, (size_t)f->cut[b]); f->len[b] = f->cut[b]; f->cut[b] = -1; return false; }
   memcpy(f->data[b], p, n);
   f->len[b] = (int)n;
@@ -121,8 +125,8 @@ static void test_banks(void) {
   CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_DAMAGED);
   f.len[1] = 0;                                       /* an empty file is damaged, not missing */
   CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_DAMAGED);
-  put(&f, 0, &a, 3); f.read_fail[1] = true;           /* one read fails, the other bank good: an error (F2) */
-  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_ERROR);
+  put(&f, 0, &a, 3); f.read_fail[1] = true;           /* one read fails, the other bank good: UNREADABLE with that bank */
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_UNREADABLE && r.count == 1 && s.bank == 0 && s.generation == 3);
   f.read_fail[0] = true;                              /* both reads fail */
   CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_ERROR);
   f.read_fail[0] = false; f.data[0][3] ^= 1;          /* one read fails, the other bank corrupt: an error, not damage */
@@ -233,18 +237,42 @@ static void test_io_failures(void) {
   f.read_fail[0] = f.read_fail[1] = true;
   CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_READ && load == TBG_LOAD_ERROR && f.writes == 0);
   CHECK(tbg_clear(&io, TBG_OFF_READ, &r, &s, N, L, N, L) == 1 && f.writes == 0);
-  /* Phase C round 1, F2: the newest bank (1, count 2) cannot be read once, the older (0, count 1) is good: off this boot
-   * with no write (not a count of 2 written over the older state), and the next boot counts 3, so the trip is not late. */
+  /* Round 1 F2 with round 2 G1: the newest bank (1, count 2) cannot be read, the older (0, count 1) is good. The count is
+   * never taken as lower: the boot trips from the good record and writes the trip to the unreadable bank. Three kinds:
+   * k 0, a one-off read error; k 1, a lasting error a rewrite repairs; k 2, a lasting error a rewrite does not repair. */
+  for (int k = 0; k < 3; k++) {
+    fake_init(&f); io = io_of(&f);
+    (void)boot(&f, ID_A, false, true, NULL); (void)boot(&f, ID_A, false, true, NULL);
+    TBGStored s0; TBGRecord r0; CHECK(tbg_load(&io, &r0, &s0) == TBG_LOAD_GOOD && r0.count == 2 && s0.bank == 1);
+    unsigned w = f.writes;
+    if (k == 0) f.fail_once[1] = true; else { f.read_fail[1] = true; f.heal[1] = k == 1; }
+    unsigned d = tbg_boot(&io, true, ID_A, &r, &s, &load);
+    CHECK(load == TBG_LOAD_UNREADABLE && f.writes == w + 1);   /* one write, to bank 1 */
+    if (k < 2) {
+      /* The rewrite took: the trip stands, then the usual way back: TBG_CLEAN_OFF clean off boots, then probation. */
+      CHECK(d == TBG_OFF_TRIPPED && r.off == 1 && r.clean_off == 0 && s.bank == 1 && stored(&f).off == 1);
+      for (unsigned c = 1; c <= TBG_CLEAN_OFF; c++) {
+        CHECK(boot(&f, ID_A, true, true, NULL) == TBG_OFF_STAYS && stored(&f).clean_off == c);
+      }
+      CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON_PROBATION && stored(&f).count == TBG_K);
+    } else {
+      /* The rewrite did not take: off this boot (OFF_READ), and the clear writes nothing; the next boot tries again. */
+      CHECK(d == TBG_OFF_READ && tbg_clear(&io, d, &r, &s, N, L, N, L) == 1 && f.writes == w + 1);
+      CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_READ && load == TBG_LOAD_UNREADABLE && f.writes == w + 2);
+      /* A new build does not change that while the bank stays unreadable; once it reads again, the new build starts
+       * fresh. */
+      CHECK(tbg_boot(&io, true, ID_B, &r, &s, &load) == TBG_OFF_READ && f.writes == w + 3);
+      f.read_fail[1] = false;
+      CHECK(boot(&f, ID_B, false, true, NULL) == TBG_ON && stored(&f).count == 1);
+    }
+  }
+  /* Both banks unreadable: off, nothing written (unchanged). */
   fake_init(&f); io = io_of(&f);
   (void)boot(&f, ID_A, false, true, NULL); (void)boot(&f, ID_A, false, true, NULL);
   {
-    TBGStored s0; TBGRecord r0; CHECK(tbg_load(&io, &r0, &s0) == TBG_LOAD_GOOD && r0.count == 2 && s0.bank == 1);
     unsigned w = f.writes;
-    f.read_fail[1] = true;
+    f.read_fail[0] = f.read_fail[1] = true;
     CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_READ && load == TBG_LOAD_ERROR && f.writes == w);
-    f.read_fail[1] = false;
-    CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON && stored(&f).count == 3);
-    CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED);
   }
   /* not mounted, no record: off, nothing written; a good record is taken anyway */
   fake_init(&f); io = io_of(&f);

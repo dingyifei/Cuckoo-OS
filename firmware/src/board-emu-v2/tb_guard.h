@@ -29,13 +29,14 @@ enum {
   TBG_OFF_TRIPPED,     /* count reached K: off = 1 written now */
   TBG_OFF_STAYS,       /* off from an earlier boot, no probation due: nothing written */
   TBG_OFF_WRITE,       /* the mark could not be written: off this boot */
-  TBG_OFF_READ,        /* a bank could not be read and no bank is good: off this boot */
+  TBG_OFF_READ,        /* a bank could not be read (both, or one and the trip could not be written to it): off this boot */
   TBG_OFF_UNMOUNTED,   /* storage not shown mounted and no good bank: off this boot */
   TBG_OFF_NOTIMER,     /* tb_guard.c only: no guard timer, so the boot cannot be found again or cleared */
 };
 static inline bool tbg_on(unsigned d) { return d == TBG_ON || d == TBG_ON_PROBATION; }
 
-enum { TBG_LOAD_NONE = 0, TBG_LOAD_GOOD, TBG_LOAD_DAMAGED, TBG_LOAD_ERROR };
+/* UNREADABLE (round 2 G1): one bank could not be read and the other is good; *out holds the good bank's record. */
+enum { TBG_LOAD_NONE = 0, TBG_LOAD_GOOD, TBG_LOAD_DAMAGED, TBG_LOAD_ERROR, TBG_LOAD_UNREADABLE };
 
 typedef struct {
   uint8_t id[TBG_ID_BYTES];
@@ -76,10 +77,12 @@ static inline bool tbg_decode(const uint8_t *p, int n, TBGRecord *out, uint32_t 
   *out = r; *generation = tbg_get32(p + 12);
   return true;
 }
-/* A read I/O error on either bank (other than a missing file): ERROR, whatever the other bank holds, because the bank that
- * could not be read may be the newest, and taking the older one would lower the count (GUARD.md section 4; Phase C round
- * 1, F2). Both banks missing: NONE. A good bank: GOOD (the newer generation; equal generations must hold the same record).
- * No good bank: DAMAGED (a file that exists but does not decode); a CRC failure keeps the bank-choice rule. */
+/* A read I/O error (other than a missing file): the bank that could not be read may be the newest, so its record is never
+ * taken as lower than it is (round 1 F2). Both banks unreadable, or one unreadable and the other not good: ERROR. One
+ * unreadable and the other good: UNREADABLE, with the good bank's record (round 2 G1: tbg_boot trips from it and writes the
+ * trip to the unreadable bank). Both banks missing: NONE. A good bank: GOOD (the newer generation; equal generations must
+ * hold the same record). No good bank: DAMAGED (a file that exists but does not decode); a CRC failure keeps the
+ * bank-choice rule. */
 static inline unsigned tbg_load(const TBGIO *io, TBGRecord *out, TBGStored *st) {
   TBGStored s = {0, 1};
   if (st) *st = s;
@@ -94,7 +97,13 @@ static inline unsigned tbg_load(const TBGIO *io, TBGRecord *out, TBGStored *st) 
     failed = failed || n < 0;
     valid[b] = n > 0 && tbg_decode(raw, n, &rec[b], &gen[b]);
   }
-  if (failed) return TBG_LOAD_ERROR;
+  if (failed) {
+    unsigned good = valid[0] ? 0u : 1u;
+    if (!valid[good]) return TBG_LOAD_ERROR;   /* both unreadable, or the readable one not good */
+    *out = rec[good];
+    if (st) { st->generation = gen[good]; st->bank = good; }
+    return TBG_LOAD_UNREADABLE;
+  }
   if (missing[0] && missing[1]) return TBG_LOAD_NONE;
   unsigned chosen;
   if (valid[0] && valid[1]) {
@@ -145,6 +154,18 @@ static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id
   unsigned l = tbg_load(io, &r, &s);
   if (load) *load = l;
   if (l == TBG_LOAD_ERROR) { *st = s; return TBG_OFF_READ; }
+  /* Round 2 G1: one bank unreadable, the other good. Off now, decided as a trip from the good record (never later than the
+   * true count): off = 1, clean_off = 0, written with generation + 1, which tbg_store puts in the other bank, the unreadable
+   * one. A rewrite is the likeliest repair of that file; if the read-back then passes, the trip stands and the usual way
+   * back applies (TBG_CLEAN_OFF clean off boots, then probation; another build's identity starts fresh). If it fails, the
+   * write is lost, this boot is OFF_READ with nothing more written, and the next boot tries again. */
+  if (l == TBG_LOAD_UNREADABLE) {
+    r.off = 1; r.clean_off = 0;
+    *rec = r;
+    bool stored = tbg_store(io, &s, &r);
+    *st = s;
+    return stored ? TBG_OFF_TRIPPED : TBG_OFF_READ;
+  }
   if (!mounted && l != TBG_LOAD_GOOD) { *st = s; return TBG_OFF_UNMOUNTED; }
   if (l == TBG_LOAD_NONE) tbg_fresh(&r, id);
   else if (l == TBG_LOAD_DAMAGED) { tbg_fresh(&r, id); r.count = TBG_K - 1; }
