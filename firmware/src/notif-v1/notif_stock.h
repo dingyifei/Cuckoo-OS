@@ -53,4 +53,14 @@ extern void tio_lv_obj_set_style_text_line_space(void *obj, int32_t value, uint3
    0x00RRGGBB, the byte order of stock's own call. */
 extern void native_text_color(void *obj, uint32_t rgb, uint32_t selector);
 extern void menu_opa(void *obj, uint8_t opa, uint32_t selector);
+/* The card guard (notif_card.c notif_card_font_on): lv_obj_get_style_prop (obj, part, prop), stock 1.0.6.11 0x1056_bcf8
+   (its assert names it: 'lv_obj_get_style_prop', lv_obj_style.c, 'obj != NULL'). It entered the tree through the rebase
+   table (addLinkld; 1.0.5.12 0x1054_82b0, the same instructions). Read on its bytes: r0 = the object, asserted non-NULL
+   (__assert at 0x1056_bd26, so a NULL object is never passed); r1 = the part, ORed with the object's state (+0x30) into
+   the selector; r2 = the style property (0x5a = text_font, the value the text_font setter passes). It looks the property
+   up in the object's styles for that selector, then, for an inheritable property such as text_font (flag byte 0x05 at
+   0x181f_ff9c), in each parent's main part, and otherwise returns the property's default (for text_font the built-in
+   font pointer 0x181b_7d58): never garbage. It returns lv_style_value_t, a 4-byte union, in r0 (here read as the
+   pointer). It allocates nothing and stores only into its own stack frame. */
+extern const void *tio_lv_obj_get_style_prop(void *obj, uint32_t part, uint32_t prop);
 #endif

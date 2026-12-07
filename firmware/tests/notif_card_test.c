@@ -12,12 +12,15 @@
  *   ends in NULL, under an alarm);
  * - R3, reuse: every later call (a second label, a second card, the layout) gets the same font with no new allocation;
  *   nothing in the module frees it (no free function is linked here);
- * - R4, failures: a heap failure, a built-in font without callbacks or no lock state give NULL with nothing set on the
- *   label (it keeps stock's 20 px font), the long-mode call still made; nothing is allocated unless it is kept;
- * - and lane A's call order: the stock long-mode call first, with its arguments unchanged, then text_font with
- *   selector 0 on the same label.
- * The layout thunk (notif_card_thunk.S) is Arm code and is checked on the built image (tests/notif_card_image_test.py).
- * Built with the tree's base flags. */
+ * - R4, failures: a heap failure, a built-in font without callbacks or no lock state give NULL; the layout pass then
+ *   measures with stock's 20 px font and gives the labels that same pointer (the one they already hold); nothing is
+ *   allocated unless it is kept;
+ * - the guard (tmg23n(9), decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md): the label site is the stock long-mode call
+ *   alone, with its arguments unchanged (no font request, no allocation, no text_font); the font is made and set by the
+ *   layout pass (notif_card_measure_font, the thunk's C call) only when G reads true, and one pass gives the four labels
+ *   the font it returns (r6); with G false no font is made and nothing is set.
+ * The layout thunk (notif_card_thunk.S) is Arm code and is checked on the built image (tests/notif_card_image_test.py);
+ * the guard's other cases are tests/notif_card_guard_test.c. Built with the tree's base flags. */
 /* The headers declare the built-in font const; here it is defined writable (the R4 block takes its callbacks away), so
    their declaration is renamed away for this file only. font_test.c reads it as declared. */
 #define tio_lv_font_builtin tio_lv_font_builtin_as_declared
@@ -26,6 +29,7 @@
 #include "font-v1/font_test.h"
 #undef tio_lv_font_builtin
 #include <assert.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -61,6 +65,42 @@ static int card_font_requests;
 static int mode_calls, text_font_calls, calls, order[4];
 static void *mode_obj, *font_obj, *font_set;
 static uint32_t mode_value, font_selector;
+static int guard = 1, guard_reads;   /* G (tb_guard_on): the board guard's decision for this boot */
+bool tb_guard_on(void) { guard_reads++; return guard; }
+
+/* The card's page: the four text labels at their stock offsets, as 32-bit handles (the glasses' pointers), and each
+   label's text font as set by menu_text_font (what lv_obj_get_style_prop then reads). */
+enum { L_APP, L_TITLE, L_SUB, L_BODY, N_LABELS };
+static const uint32_t label_off[N_LABELS] = {0x1f8, 0x1ec, 0x1f0, 0x1fc};
+static _Alignas(8) uint8_t page[0x300];
+static const void *label_font[N_LABELS];
+enum { HANDLE_BASE = 0x1000, HANDLE_STEP = 0x10 };
+static void *L(unsigned i)
+{
+  uintptr_t v = HANDLE_BASE + HANDLE_STEP * (uintptr_t)i;
+  return (void *)v;
+}
+static int label_of(const void *o)
+{
+  for (unsigned i = 0; i < N_LABELS; i++)
+    if (o == L(i)) return (int)i;
+  return -1;
+}
+static void page_reset(void)
+{
+  memset(page, 0, sizeof page);
+  for (unsigned i = 0; i < N_LABELS; i++) {
+    uint32_t h = (uint32_t)(uintptr_t)L(i);
+    memcpy(page + label_off[i], &h, sizeof h);
+    label_font[i] = NULL;
+  }
+}
+const void *tio_lv_obj_get_style_prop(void *obj, uint32_t part, uint32_t prop)
+{
+  int i = label_of(obj);
+  assert(i >= 0 && part == 0 && prop == 0x5a);
+  return label_font[i];
+}
 
 static const TFTFont *font_of(const Node *n)
 {
@@ -110,6 +150,8 @@ void tio_lv_label_set_long_mode(void *label, uint32_t mode)
 }
 void menu_text_font(void *obj, void *font, uint32_t selector)
 {
+  int i = label_of(obj);
+  if (i >= 0) label_font[i] = font;
   text_font_calls++;
   font_obj = obj;
   font_set = font;
@@ -129,6 +171,9 @@ static void world(int boot)
   set_default20 = 0;
   default20 = NULL;
   bitmap_calls = 0;
+  guard = 1;
+  guard_reads = 0;
+  page_reset();
   roboto20 = (TFTFont){glyph_dsc_cb, stock_bitmap_cb, NULL, 24, 5, 0, -2, 1, NULL, &cn20, NULL};
   roboto24 = (TFTFont){glyph_dsc_cb, stock_bitmap_cb, NULL, 28, 6, 0, -2, 1, NULL, &cn24, NULL};
   cn20 = (TFTFont){glyph_dsc_cb, stock_bitmap_cb, NULL, 26, 5, 0, -2, 1, NULL, NULL, NULL};
@@ -147,6 +192,15 @@ static void label_reset(void)
   memset(order, 0, sizeof order);
   mode_obj = font_obj = font_set = NULL;
   mode_value = font_selector = 0xffffffffu;
+}
+/* The card layout's pass through its thunk (Arm code; this is its C call): r6 = notif_card_measure_font(page, r6), r6
+   being stock's 20 px default-chain font. Every pass: the four labels hold what it returns once it wrote them. */
+static const TFTFont *layout(void)
+{
+  const TFTFont *stock = font_of(&node20), *r6 = notif_card_measure_font(page, stock);
+  if (text_font_calls)
+    for (unsigned i = 0; i < N_LABELS; i++) assert(label_font[i] == r6);
+  return r6;
 }
 
 /* Everything outside the card font that a font chain can reach, as bytes. */
@@ -184,15 +238,18 @@ int main(void)
   Snapshot before, after;
   snap(&before, boot_heap);
 
-  /* the first card: the first label's style call makes the font */
+  /* the first card: the label style function's long-mode call is the stock call alone (no font request, no allocation,
+     no text_font, no G read); then the layout pass with G true makes the font and gives it to r6 and the four labels */
   label_reset();
   notif_card_long_mode(&label_a, 1);
-  const TFTFont *f = lock_slot;
-  assert(f && card_allocs == 1 && alloc_calls == 3 && card_font_requests == 1);
+  assert(mode_calls == 1 && mode_obj == &label_a && mode_value == 1 && calls == 1 && order[0] == 1);
+  assert(text_font_calls == 0 && card_font_requests == 0 && alloc_calls == 2 && guard_reads == 0 && lock_slot == NULL);
+  label_reset();
+  const TFTFont *f = layout();
+  assert(f == lock_slot && f && card_allocs == 1 && alloc_calls == 3 && card_font_requests == 1 && guard_reads == 1);
   assert((const unsigned char *)f >= heap + boot_heap && (const unsigned char *)f < heap + heap_used);   /* LVGL heap */
-  assert(mode_calls == 1 && mode_obj == &label_a && mode_value == 1);
-  assert(text_font_calls == 1 && font_obj == &label_a && font_set == f && font_selector == 0);
-  assert(calls == 2 && order[0] == 1 && order[1] == 3);
+  assert(mode_calls == 0 && text_font_calls == 4 && font_set == f && font_selector == 0);
+  assert(notif_card_font_on(page) && guard_reads == 1);   /* the labels carry it; the check reads no G */
   /* R1: nothing outside the card font changed, no node holds it, no stock font or pair font falls back into it */
   snap(&after, boot_heap);
   assert(memcmp(&before, &after, sizeof before) == 0);
@@ -216,13 +273,15 @@ int main(void)
   assert(f->fallback == &roboto20);
   const TFTFont proto = *f;   /* a font with the module's bitmap callback, for the chains below (world() wipes the heap) */
 
-  /* R3: the other labels, a second card, the layout (notif_card_font from the thunk): the same font, nothing allocated */
+  /* R3: a second card, the language callback's layout: the same font, nothing allocated */
   label_reset();
   notif_card_long_mode(&label_b, 1);
-  assert(font_obj == &label_b && font_set == f && card_allocs == 1);
+  assert(mode_obj == &label_b && text_font_calls == 0 && card_allocs == 1);
   label_reset();
   notif_card_long_mode(&label_c, 3);   /* another mode passes through as it is */
-  assert(mode_obj == &label_c && mode_value == 3 && font_set == f && order[0] == 1);
+  assert(mode_obj == &label_c && mode_value == 3 && text_font_calls == 0 && order[0] == 1);
+  label_reset();
+  assert(layout() == f && layout() == f && text_font_calls == 8 && card_allocs == 1);
   for (int i = 0; i < 1000; i++) assert(notif_card_font() == f);
   assert(card_allocs == 1 && alloc_calls == 3 && card_font_requests == 1);
   snap(&after, boot_heap);
@@ -233,19 +292,24 @@ int main(void)
   world(1);
   fail_alloc = 1;
   label_reset();
-  notif_card_long_mode(&label_a, 1);
-  assert(mode_calls == 1 && mode_obj == &label_a && text_font_calls == 0 && calls == 1);
-  assert(lock_slot == NULL && notif_card_font() == NULL && card_allocs == 0);
+  const TFTFont *stock20 = font_of(&node20);
+  assert(layout() == stock20 && text_font_calls == 4 && font_set == stock20);   /* measured and drawn with stock's font */
+  assert(lock_slot == NULL && notif_card_font() == NULL && card_allocs == 0 && !notif_card_font_on(page));
   fail_alloc = 0;
   label_reset();
-  notif_card_long_mode(&label_a, 1);
-  assert(lock_slot && font_set == lock_slot && card_allocs == 1);
-  /* R4: no lock state: NULL, nothing allocated, the label keeps stock's font */
+  const TFTFont *again = layout();
+  assert(again == lock_slot && again && font_set == again && card_allocs == 1 && notif_card_font_on(page));
+  /* R4: no lock state: NULL, nothing allocated; the layout and the labels keep stock's font */
   world(1);
   lock_present = 0;
   label_reset();
-  notif_card_long_mode(&label_a, 1);
-  assert(mode_calls == 1 && text_font_calls == 0 && card_allocs == 0 && notif_card_font() == NULL);
+  assert(layout() == font_of(&node20) && card_allocs == 0 && notif_card_font() == NULL && !notif_card_font_on(page));
+  /* The guard off (G false: tripped, off, or before the decision): no font is made, nothing is set, r6 stays stock */
+  world(1);
+  guard = 0;
+  label_reset();
+  assert(layout() == font_of(&node20) && text_font_calls == 0 && card_font_requests == 0 && card_allocs == 0);
+  assert(lock_slot == NULL && guard_reads == 1 && !notif_card_font_on(page));
   /* R4: the built-in font has no callbacks: NULL and no allocation (nothing to free) */
   world(0);
   TFTFont *builtin = &tio_lv_font_builtin, saved = *builtin;
@@ -294,6 +358,7 @@ int main(void)
          "built-in byte changes and nothing falls back into it; bitmap callback NULL for no buffer without reaching stock, "
          "stock's with the same arguments otherwise; descriptor callback the built-in font's; fallback Roboto 20 past the "
          "pair (node font without the pair, bounded walk to NULL on module-only chains); heap out, no lock state or no "
-         "built-in callbacks give NULL with nothing set and nothing allocated; long-mode call first, then selector 0\n");
+         "built-in callbacks give NULL and the layout keeps stock's font; the label site is the stock call alone; the layout "
+         "pass with G true gives r6 and the four labels the same font (selector 0), with G false nothing\n");
   return 0;
 }

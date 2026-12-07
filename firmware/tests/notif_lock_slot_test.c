@@ -1,6 +1,8 @@
 /* Host test for the notification card font's slot in the lock's heap state (TMG23): the real lock_card_font_slot of
- * src/lock-v1/lock_native.c, compiled with the lock it lives in, called by the real notif_card_font and
- * notif_card_long_mode (src/notif-v1/notif_card.c) and the real tft_card16_font_new (src/font-v1/font_test.c).
+ * src/lock-v1/lock_native.c, compiled with the lock it lives in, called by the real notif_card_font through the real
+ * card layout pass notif_card_measure_font (src/notif-v1/notif_card.c; since tmg23n(9) the font is made and set there,
+ * with the board guard's G on here, and the label site is the stock long-mode call alone) and the real
+ * tft_card16_font_new (src/font-v1/font_test.c).
  *
  * The lock and its stock model come from tests/lock_native_test.c, included whole (its main is renamed and never run), so
  * lock_card_font_slot, the static ui() it calls and the anchor ui() walks (lock_anchor.c) are the shipped code; only the
@@ -13,7 +15,8 @@
  *      boot, the same address on every call, and finding it allocates nothing; with the anchor displaced (a foreign node
  *      at the head of stock's interceptor list) it is still found, as the lock finds itself;
  * (b)  lock state absent (no boot, ui() NULL): NULL; notif_card_font gives NULL, a long-mode call is only the stock call,
- *      and nothing is allocated (no font, and no lock: the anchor list stays empty);
+ *      the layout measures with stock's font and gives the labels that pointer, and nothing is allocated (no font, and no
+ *      lock: the anchor list stays empty);
  * (c)  slot already filled: the same pointer comes back, and notif_card_font returns what the slot holds and makes no
  *      second font;
  * (d)  the card rebuilt after onDestroy -> onInit (the stock rebuild path, decomp dirty/emu/tmg23-notif/paging/
@@ -68,6 +71,15 @@ void *font_find_node(int route, int size, int style, void **first)
 static int ls_modes, ls_fonts;
 static void *ls_font_obj[16];
 static const void *ls_font_set[16];
+bool tb_guard_on(void) { return true; }   /* G on: this test is about the slot (the guard's cases: notif_card_guard_test.c) */
+const void *tio_lv_obj_get_style_prop(void *obj, uint32_t part, uint32_t prop)
+{
+  (void)obj;
+  (void)part;
+  (void)prop;
+  assert(!"the geometry's font check is not called here");
+  return NULL;
+}
 void tio_lv_label_set_long_mode(void *label, uint32_t mode)
 {
   (void)label;
@@ -84,14 +96,27 @@ void menu_text_font(void *obj, void *font, uint32_t selector)
 
 /* ------------------------------------------------------------------ the card */
 /* notif_create's card build: four new labels, the label style function's long-mode call on each (retargeted to
-   notif_card_long_mode), then the layout, whose thunk asks notif_card_font for r6 (the thunk is Arm code; this is its C
-   call). Labels are new objects at every build, as after onDestroy -> onInit. Returns the layout's font. */
-static char ls_labels[16];
+   notif_card_long_mode, the stock call alone), stored in the page's four label fields (32-bit handles, the glasses'
+   pointers), then the layout, whose thunk sets r6 = notif_card_measure_font(page, r6) (the thunk is Arm code; this is
+   its C call). Labels are new objects at every build, as after onDestroy -> onInit. Returns the layout's font. */
+static _Alignas(8) uint8_t ls_page[0x300];
+static const uint32_t ls_label_off[4] = {0x1f8, 0x1ec, 0x1f0, 0x1fc};
+enum { LS_HANDLE_BASE = 0x2000, LS_HANDLE_STEP = 0x10 };
+static void *ls_label(int i)
+{
+  uintptr_t v = LS_HANDLE_BASE + LS_HANDLE_STEP * (uintptr_t)i;
+  return (void *)v;
+}
 static int ls_next_label;
 static const TFTFont *ls_card_build(void)
 {
-  for (int i = 0; i < 4; i++) notif_card_long_mode(&ls_labels[ls_next_label++ % 16], 1u);
-  return notif_card_font();
+  for (int i = 0; i < 4; i++) {
+    void *l = ls_label(ls_next_label++ % 16);
+    notif_card_long_mode(l, 1u);
+    uint32_t h = (uint32_t)(uintptr_t)l;
+    memcpy(ls_page + ls_label_off[i], &h, sizeof h);
+  }
+  return notif_card_measure_font(ls_page, &ls_roboto20);
 }
 static void ls_counts_reset(void) { ls_allocs = ls_font_requests = ls_modes = ls_fonts = 0; ls_next_label = 0; }
 
@@ -137,9 +162,10 @@ static void case_b(void)
   assert(!lock_anchor_any() && !tio_key_interceptors);
   assert(lock_card_font_slot() == NULL);
   assert(notif_card_font() == NULL);
-  notif_card_long_mode(&ls_labels[0], 1u);
-  assert(ls_modes == 1 && ls_fonts == 0);   /* the stock call only: the label keeps stock's font */
-  assert(ls_card_build() == NULL && ls_modes == 5 && ls_fonts == 0);
+  notif_card_long_mode(ls_label(0), 1u);
+  assert(ls_modes == 1 && ls_fonts == 0);   /* the stock call only */
+  assert(ls_card_build() == &ls_roboto20 && ls_modes == 5 && ls_fonts == 4);   /* measured and drawn with stock's font */
+  for (int i = 0; i < 4; i++) assert(ls_font_set[i] == &ls_roboto20);
   assert(ls_allocs == 0 && ls_font_requests == 0);   /* no font made */
   assert(!lock_anchor_any() && !tio_key_interceptors);   /* and no lock made for the card */
 }
@@ -166,7 +192,7 @@ static void case_d(void)
   const void **slot = lock_card_font_slot();
   const TFTFont *f1 = ls_card_build();
   assert(f1 && slot == &c->card_font && c->card_font == f1 && ls_allocs == 1 && ls_fonts == 4);
-  for (int i = 0; i < 4; i++) assert(ls_font_obj[i] == &ls_labels[i] && ls_font_set[i] == f1);
+  for (int i = 0; i < 4; i++) assert(ls_font_obj[i] == ls_label(i) && ls_font_set[i] == f1);
   TFTFont snap;
   memcpy(&snap, f1, sizeof snap);
   /* onDestroy: stock zeroes the four label slots and the card object; no code of ours runs. The lock keeps running in
@@ -189,7 +215,7 @@ static void case_d(void)
   /* onInit: notif_create builds the card again: four NEW labels, each given the same font; no second font, no free. */
   const TFTFont *f2 = ls_card_build();
   assert(f2 == f1 && c->card_font == f1 && ls_allocs == 1 && ls_font_requests == 1 && ls_fonts == 8 && ls_modes == 8);
-  for (int i = 4; i < 8; i++) assert(ls_font_obj[i] == &ls_labels[i] && ls_font_set[i] == f1);
+  for (int i = 4; i < 8; i++) assert(ls_font_obj[i] == ls_label(i) && ls_font_set[i] == f1);
   for (int i = 0; i < 4; i++) assert(ls_font_obj[i] != ls_font_obj[i + 4]);   /* the labels were re-created */
   assert(memcmp(&snap, f1, sizeof snap) == 0);   /* read after the rebuild: still allocated (ASan) and unchanged */
   /* A second card after that, and the language callback's layout: the same font again. */

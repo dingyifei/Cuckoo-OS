@@ -150,6 +150,7 @@ tio_lv_obj_set_x = 0x10569249;
 tio_lv_obj_set_y = 0x1056927d;
 tio_lv_obj_align_card = 0x105693f1;
 tio_lv_obj_set_style_text_line_space = 0x1056d129;
+tio_lv_obj_get_style_prop = 0x1056bcf9;
 tio_launcher_global = 0x199595d4;
 nav_business_idle = 0x105a2f35;
 nav_connection = 0x1050e94d;

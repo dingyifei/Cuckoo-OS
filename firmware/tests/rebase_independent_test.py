@@ -240,7 +240,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'tio_lv_obj_update_layout': 0x1054_68dd,   # TMG23: the layout pass (inferred lv_obj_update_layout)
                # TMG23 card geometry: lv_obj_set_x, lv_obj_set_y (the two calls of lv_obj_set_pos) and lv_obj_align
                'tio_lv_obj_set_x': 0x1054_5869, 'tio_lv_obj_set_y': 0x1054_589d, 'tio_lv_obj_align_card': 0x1054_59f1,
-               'tio_lv_obj_set_style_text_line_space': 0x1054_967f},   # TMG23 card pitch 18: the body's line space
+               'tio_lv_obj_set_style_text_line_space': 0x1054_967f,   # TMG23 card pitch 18: the body's line space
+               'tio_lv_obj_get_style_prop': 0x1054_82b1},   # TMG23 card guard: lv_obj_get_style_prop (the labels' font)
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
               'tio_lv_font_builtin': 0x181a_683c,   # TMG21: LVGL's built-in font (its fmt_txt callbacks)

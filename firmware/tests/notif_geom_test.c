@@ -29,12 +29,34 @@
  *   title, subtitle and body get no colour write and nothing but the icon gets an opa write, in every state; a card
  *   that keeps stock after a geometry card gets lens-full and 255 back (G4, G5), and the same page reused through a
  *   sequence of geometry and stock cards always carries the colours of the card just laid out (G10).
+ * - G11 the guard (tmg23n(9), decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md): with G (tb_guard_on) false, or with G
+ *   true and the card's labels not on the card font (notif_card_font_on, notif_card.c; stubbed here, tested for real in
+ *   tests/notif_card_guard_test.c), each entry makes only the stock call: no setter at all (not even the restore), the
+ *   lift y stock's 8; G is read once per entry, after the loads (a NULL page, a foreign card or no top item: no read), and
+ *   the font check only after G read true; off then on between two shows of the same card object moves every value.
+ *   The stepped intensity (G10) is behind the same gate (the tweaks integration, the manager's ruling "guard off =
+ *   stock colours"): with G false, or the labels not on the card font, the app name's colour and the icon's opa are
+ *   not written (lens-full and 255 stay); off then on gives lens-mid and opa 0x77 on show 2 with everything else.
  * Built with the tree's base flags. */
 #include "notif-v1/notif_geom.h"
 #include "notif-v1/notif_stock.h"
 #include <assert.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+
+/* G11: the guard and the font check, stubbed (default: on, and the labels on the card font, as on an on boot after the
+   card's first layout pass) */
+static int guard = 1, guard_reads, font_on = 1, font_on_calls;
+static const uint8_t *font_on_page;
+bool tb_guard_on(void) { guard_reads++; return guard; }
+int notif_card_font_on(const uint8_t *p)
+{
+  assert(guard);   /* only after G read true */
+  font_on_calls++;
+  font_on_page = p;
+  return font_on;
+}
 
 typedef struct {
   int32_t x, y, w, h;          /* style values */
@@ -144,6 +166,7 @@ static void world(void)
   card.w = panel.w = 524; card.h = panel.h = 164;
   divider.hidden = 1;
   layout_calls = events = 0; first_event_was_layout = 0; layout_arg = NULL;
+  guard = 1; font_on = 1; guard_reads = font_on_calls = 0; font_on_page = NULL;
 }
 
 typedef struct { int header, title, lines, reply, reply_w, smart; } State;   /* header 0 none, 1 app, 2 subtitle, 3 both */
@@ -436,6 +459,62 @@ int main(void)
     }
   }
 
+
+  /* G11: the guard. G false, then G true with the labels not on the card font: only the stock call, every object as the
+     stock layout left it (radius 12, padding 10, 524 wide, text width 472, body line space 6), y 8; one G read per entry */
+  for (int k = 0; k < 2; k++) {
+    world();
+    stock_layout((State){1, 1, 3, 0, 0, 0});
+    if (k == 0) guard = 0;
+    else font_on = 0;
+    Snap stock = snap();
+    align_step();
+    assert(first_event_was_layout && layout_calls == 1 && layout_arg == H(0) && events == 1 && same(stock, snap()));
+    for (unsigned i = 0; i < N_OBJ; i++) assert(all[i]->writes == 0);
+    assert(panel.radius == 12 && panel.pl == 10 && panel.pt == 10 && panel.w == 524 && card.w == 524);
+    assert(title.w == 472 && body.w == 472 && body.x == 32 && body.ls == 6 && align_y == 8);
+    assert(guard_reads == 2 && font_on_calls == (k == 0 ? 0 : 2) && (k == 0 || font_on_page == page));
+    /* the stepped intensity follows the same gate: no colour and no opa write, stock's lens-full and 255 stay */
+    assert(app.cw_n == 0 && icon.ow_n == 0 && stray == 0);
+    intensity_is(0);
+  }
+  /* the same after a geometry card on the same object, for each skip case of G5 (the restore path is not run: on a
+     tripped or pre-decision boot no geometry card came first, and on G true without the font nothing is written) */
+  world();
+  stock_layout((State){1, 1, 3, 0, 0, 0});
+  align_step();
+  assert(panel.radius == 0 && body.ls == 0);
+  font_on = 0;
+  stock_layout((State){1, 1, 3, 0, 0, 1});
+  Snap kept = snap();
+  align_step();
+  assert(events == 1 && same(kept, snap()) && align_y == 8);
+  /* the loads come first: a NULL page, a foreign card, no top item: no G read */
+  world();
+  stock_layout((State){1, 1, 3, 0, 0, 0});
+  notif_card_geometry(H(0), NULL);
+  notif_card_geometry(NULL, page);
+  notif_card_geometry(H(1), page);
+  assert(notif_card_lift_y(NULL, 8) == 8);
+  page[0x61] = 2;
+  assert(notif_card_lift_y(page, 8) == 8);
+  page[0x61] = 1; page[0x60] = 0;
+  assert(notif_card_lift_y(page, 8) == 8);
+  assert(guard_reads == 0 && font_on_calls == 0 && layout_calls == 3);
+  /* off then on between two shows of the same card object: show 1 stock, show 2 every value at once */
+  world();
+  guard = 0;
+  stock_layout((State){1, 1, 3, 0, 0, 0});
+  align_step();
+  assert(panel.radius == 12 && panel.w == 524 && body.ls == 6 && align_y == 8 && events == 1);
+  intensity_is(0);                                   /* show 1: stock's colours, nothing written */
+  assert(app.cw_n == 0 && icon.ow_n == 0);
+  guard = 1;
+  stock_layout((State){1, 1, 3, 0, 0, 0});
+  align_step();
+  assert(panel.radius == 0 && panel.pl == 4 && panel.w == 532 && card.w == 532 && body.x == 0 && body.w == 522);
+  assert(body.ls == 0 && align_y == 2);
+  intensity_is(1);                                   /* show 2: lens-mid app name and opa 0x77 icon with the rest */
   printf("PASS notif geometry: the stock call first; full card 532 x 168, radius 0, padding 4, content 522, title/body "
          "x 0 w 522, app name x 32 w 490, lift y 2; idempotent over %d states (twice, and after a fresh layout); NULL page, "
          "card, panel or container and a foreign card: only the stock call; smartflight, suggestion, centred, no item, "
@@ -443,7 +522,9 @@ int main(void)
          "height + 8; label rules; pitch 18: body line space 0 on a geometry card, again after a stock card; stepped "
          "intensity: app name lens-mid 0x007700 and icon opa 0x77 on a geometry card (shown or hidden), title, subtitle "
          "and body never written (lens-full), lens-full and opa 255 back on every stock card, a reused page carries the "
-         "card just laid out\n",
+         "card just laid out; the guard: G false or the labels not on the card font give only the stock call and y 8 "
+         "(no colour or opa write: lens-full and 255 stay), one G read per entry after the loads, the font check after G, "
+         "off then on moves every value at once (lens-mid and opa 0x77 included)\n",
          states);
   return 0;
 }

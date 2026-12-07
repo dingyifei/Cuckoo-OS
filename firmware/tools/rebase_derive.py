@@ -905,7 +905,12 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # TMG23 card pitch 18 (decomp dirty/emu/tmg23-notif morelines/MORELINES.md): the body label's text
                       # line space setter (value, selector), which the card build calls with 6 on the body and the
                       # label style function with 0 on all four labels
-                      'tio_lv_obj_set_style_text_line_space': {'old': '0x1054967f', 'new': '0x1056d129'}},
+                      'tio_lv_obj_set_style_text_line_space': {'old': '0x1054967f', 'new': '0x1056d129'},
+                      # TMG23 card guard (decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md, tmg23n(9)): LVGL
+                      # lv_obj_get_style_prop (obj, part, prop), a read-only getter; its own assert names it
+                      # ('lv_obj_get_style_prop', lv_obj_style.c) in both images, and the two bodies are the same
+                      # instructions with the BL displacements moved. The card reads its labels' text font with it
+                      'tio_lv_obj_get_style_prop': {'old': '0x105482b1', 'new': '0x1056bcf9'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -1038,7 +1043,7 @@ REVIEWED_UNIVERSE_CHANGES = {
                   'style (addCallSites; the card at 24 px; the layout\'s call is a build-inputs.json newOnly edit), then '
                   'lv_obj_set_x, lv_obj_set_y and lv_obj_align, and the card align step\'s layout pass and TOP_MID '
                   'align calls (addCallSites; the card geometry), then the text line space setter (the card\'s body at '
-                  'pitch 18)',
+                  'pitch 18), then the style property getter (the card guard\'s font check)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

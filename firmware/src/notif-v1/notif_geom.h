@@ -10,16 +10,18 @@
 int notif_geom_applies(const uint8_t *page);
 
 /* The target of 'Call site notif_geometry' (notif_geom_thunk.S), in place of the align step's layout pass on the card:
-   the stock call with the same card first, then, when notif_geom_applies(page), the card, panel, container, labels and
+   the stock call with the same card first; then nothing more unless G (notif_card_on) is true and the card's labels
+   carry the card font (notif_card_font_on); then, when notif_geom_applies(page), the card, panel, container, labels and
    reply bar set to the geometry from what the layout wrote, a shown body's text line space set to 0 (pitch 18), and the
    app name at lens-mid and the icon at opa 0x77 (stepped intensity); otherwise only the panel's radius set back to
    stock's 12, the body's line space back to stock's 6, the app name back to lens-full and the icon back to opa 255 (the
-   four styles the layout does not write again). Running it again, with or without a layout pass in between, gives the
-   same objects. */
+   four styles the layout does not write again). So with G false, or before the labels carry the card font, not even the
+   app name's colour or the icon's opa is written: they keep stock's lens-full and 255. Running it again, with or
+   without a layout pass in between, gives the same objects. */
 void notif_card_geometry(void *card, uint8_t *page);
 
 /* The y offset for 'Call site notif_lift' (notif_geom_thunk.S), the align step's lv_obj_align(card, TOP_MID, 0, 8):
-   NOTIF_GEOM_LIFT_Y when notif_geom_applies(page), else stock_y. */
+   NOTIF_GEOM_LIFT_Y when G is true, the card's labels carry the card font and notif_geom_applies(page), else stock_y. */
 int32_t notif_card_lift_y(const uint8_t *page, int32_t stock_y);
 
 /* The two thunks (Arm code, not callable from C): the geometry thunk passes the align step's page (its r4) to

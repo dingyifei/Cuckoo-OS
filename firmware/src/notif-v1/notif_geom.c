@@ -63,9 +63,25 @@
    any other centred card keep stock. Then the panel must be 524 (stock layout) or 532 (this code) wide, which leaves
    out smartflight (472) and anything unknown; the container must be shown (the smartflight widget hides it); and at
    least one text label must be shown (the empty card keeps stock). Each pointer is checked before use. The thunks run
-   on the LVGL thread inside stock's own calls; nothing is allocated and nothing is kept. */
+   on the LVGL thread inside stock's own calls; nothing is allocated and nothing is kept.
+
+   The guard (decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md; tmg23n(9)): both entries read G (notif_card_on, the board
+   guard's per-boot decision) after their stock call and their loads, and before any other call. G false writes nothing:
+   notif_card_geometry returns after the stock layout pass (not even the restore below runs: it would rewrite values
+   stock already holds), and notif_card_lift_y gives stock's y, so the align step is TMG22's. With G true the geometry and
+   the lift apply only when this card's labels already carry the card font (notif_card_font_on), which only the card
+   layout's pass sets (notif_card.c); otherwise again nothing is written and the y is stock's. So the first layout pass
+   after the guard's decision moves the font, the geometry, pitch 18 and the lift together, and an align step after the
+   decision on an item laid out before it (onShow's re-show) keeps the whole card stock. The restore path below then
+   runs only on a G-true pass whose labels carry the card font, as before for a reused card object.
+   The stepped intensity above (tmg23n(6b)) sits behind the same two returns: with G false, or before this card's labels
+   carry the card font, neither the app name's colour nor the icon's opa is written, so a tripped, off or pre-decision
+   boot keeps stock's lens-full and opa 255 (the manager's ruling: guard off = stock colours). Writing the icon's opa
+   there would also add a local style property, and so an allocation, that TMG22 never makes (stock gives the icon
+   none). */
 #include "notif-v1/notif_geom.h"
 #include "notif-v1/notif_stock.h"
+#include "notif-v1/notif_card.h"
 #include "common-v1/tio_ui.h"
 
 _Static_assert(NOTIF_GEOM_APP_COLOR == TIO_LENS_MID && NOTIF_GEOM_STOCK_COLOR == TIO_LENS_FULL,
@@ -122,6 +138,9 @@ void notif_card_geometry(void *card, uint8_t *page)
 {
   tio_lv_obj_update_layout(card);   /* the stock call, as the align step made it */
   if (!card || !page || field(page, PAGE_CARD) != card) return;
+  if (!notif_card_on()) return;              /* G false: nothing written (no restore either): stock's values stand */
+  if (!notif_card_font_on(page)) return;     /* the labels are not on the card font yet: stock's look until the layout
+                                                pass that sets the font, which moves the font and the look together */
   void *panel = field(page, PAGE_PANEL), *box = field(page, PAGE_CONTAINER), *reply = field(page, PAGE_REPLY);
   int on = notif_geom_applies(page);
   intensity(page, on);   /* a colour and an opa: no coordinate or flag read below changes */
@@ -179,5 +198,8 @@ void notif_card_geometry(void *card, uint8_t *page)
 
 int32_t notif_card_lift_y(const uint8_t *page, int32_t stock_y)
 {
+  if (!page || !page[PAGE_ITEM_ON] || page[PAGE_ITEM_MODE] != 1) return stock_y;   /* the loads (notif_geom_applies' own) */
+  if (!notif_card_on()) return stock_y;                                             /* G false: stock's (2, 0, 8) */
+  if (!notif_card_font_on(page)) return stock_y;                                    /* not on the card font yet */
   return notif_geom_applies(page) ? NOTIF_GEOM_LIFT_Y : stock_y;
 }
