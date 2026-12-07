@@ -1,0 +1,148 @@
+/* Host test of the boot guard's glue (src/board-emu-v2/tb_guard.c), Phase C round 1 F3: the timer walk that finds this
+ * boot's state, tb_guard_on before and after the decision, a second constructor in the same boot, the K trip, the off boots
+ * and probation, a failed clear and its retry, the clear across a 32-bit tick wrap, the files, and the failure events'
+ * latch (acceptance finding 1). Built by board_guard_glue_test.py, which copies tb_guard.c and tb_guard.h beside a host
+ * stock_layout.h (this file's timer layout) and a small board.h, so the glue compiles unchanged. The stock calls are stubs:
+ * the two banks are files in a temporary directory, the LVGL timers a list run by run_until. No device I/O. */
+#include <errno.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "stock_layout.h"   /* the host copy board_guard_glue_test.py writes */
+#include "board-emu-v2/tb_guard.h"
+bool tio_board_log_first(unsigned bit);
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+/* ---- stock stubs ---- */
+static char dir[512];
+static int fail_write, fail_read;
+static unsigned writes, logs;
+static const char *mp(const char *p) { static char b[1024]; const char *n = strrchr(p, '/'); snprintf(b, sizeof b, "%s%s", dir, n); return b; }
+void *tap_fs_fopen(const char *p, const char *m) {
+  if (m[0] == 'w') { writes++; if (fail_write) return NULL; }
+  else if (fail_read) { errno = EIO; return NULL; }
+  return fopen(mp(p), m);
+}
+size_t tap_fs_fread(void *p, size_t a, size_t b, void *f) { return fread(p, a, b, f); }
+size_t tap_fs_fwrite(const void *p, size_t a, size_t b, void *f) { return fwrite(p, a, b, f); }
+int tap_fs_ferror(void *f) { return ferror(f); }
+int tap_fs_feof(void *f) { return feof(f); }
+int tap_fs_fflush(void *f) { return fflush(f); }
+int tap_fs_fileno(void *f) { return fileno(f); }
+int tap_fs_fclose(void *f) { return fclose(f); }
+int tap_fs_fsync(int fd) { return fsync(fd); }
+int *tap_fs_errno(void) { return &errno; }
+int tap_fs_statfs(const char *p, void *w) { (void)p; uint32_t *x = w; x[0] = 0x0a732923u; x[2] = 4096; x[4] = 100; return 0; }
+void *stream_memalign(size_t a, size_t n) { (void)a; return malloc(n); }
+void stream_free(void *p) { free(p); }
+typedef struct T { uint8_t pad[16]; void (*cb)(void *); void *user; uint32_t period, last; struct T *next; } T;
+_Static_assert(offsetof(T, cb) == TIO_STOCK_TIMER_CB && offsetof(T, user) == TIO_STOCK_TIMER_USER, "the host timer layout");
+static T *head;
+static uint32_t now_ms;
+void *stream_timer_create(void (*cb)(void *), uint32_t per, void *u) {
+  T *t = calloc(1, sizeof *t); t->cb = cb; t->user = u; t->period = per; t->last = now_ms; t->next = head; head = t; return t;
+}
+void *stream_timer_next(void *t) { return t ? ((T *)t)->next : head; }
+void stream_timer_period(void *t, uint32_t p) { ((T *)t)->period = p; }
+uint32_t stream_tick(void) { return now_ms; }
+void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...) { (void)a; (void)b; (void)c; (void)d; (void)f; logs++; }
+static int link_up;
+void *nav_monitors(void) { return (void *)1; }
+void *nav_link(void *m) { return m; }
+bool nav_bonded(void *l) { (void)l; return true; }
+int nav_connection(unsigned k) { (void)k; return link_up; }
+
+/* ---- the harness ---- */
+static void run_for(uint32_t ms) {
+  for (uint32_t i = 0; i < ms / 100u; i++) {
+    now_ms += 100u;
+    for (T *x = head; x; x = x->next) if (now_ms - x->last >= x->period) { x->last = now_ms; x->cb(x); }
+  }
+}
+static void new_boot(uint32_t start) {   /* RAM is gone: the timers and the state block with them */
+  for (T *x = head; x;) { T *n = x->next; free(x->user); free(x); x = n; }
+  head = NULL; now_ms = start; link_up = 0;
+}
+static int file_read(void *ctx, unsigned b, uint8_t *p, size_t cap) {
+  (void)ctx; char path[600]; snprintf(path, sizeof path, "%s/turbo_board_guard_v1_%u.cfg", dir, b);
+  FILE *f = fopen(path, "rb"); if (!f) return 0;
+  size_t n = fread(p, 1, cap, f); fclose(f); return n ? (int)n : 1;
+}
+static TBGRecord stored(void) {   /* the newest good bank, as the guard reads it */
+  TBGIO io = {NULL, file_read, NULL}; TBGRecord r; TBGStored s; memset(&r, 0, sizeof r);
+  CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD);
+  return r;
+}
+#define N_MS TBG_N_MS_RELEASE
+
+int main(int argc, char **argv) {
+  if (argc != 2) return 2;
+  snprintf(dir, sizeof dir, "%s", argv[1]);
+  unsigned w;
+  /* Boot 1: nothing decided before the first constructor; the latch then lets only 161/1 through. */
+  new_boot(28000);
+  CHECK(!tb_guard_on());
+  CHECK(tio_board_log_first(0) && tio_board_log_first(0) && !tio_board_log_first(3) && !tio_board_log_first(3));
+  w = writes;
+  CHECK(tb_guard_allow() && writes == w + 1 && tb_guard_on() && stored().count == 1);
+  /* A second constructor in the same boot finds the state through the timer walk: the same decision, no write. */
+  w = writes;
+  CHECK(tb_guard_allow() && writes == w && tb_guard_on());
+  /* The latch now lives in this boot's block: one true per bit, a 4 Hz storm included. */
+  unsigned trues = 0;
+  for (int i = 0; i < 40; i++) for (unsigned b = 0; b < 16; b++) trues += tio_board_log_first(b);
+  CHECK(trues == 16);
+  /* The clear after N (link up for the link condition): the count goes to 0. */
+  link_up = 1; run_for(N_MS + 2000u);
+  CHECK(stored().count == 0);
+  /* Boots 2 to 4 end before N (a crash): counts 1, 2, 3; boot 5 trips and stays off. A new boot resets the latch. */
+  for (unsigned k = 1; k <= TBG_K; k++) {
+    new_boot(28000);
+    CHECK(tb_guard_allow() && stored().count == k);
+    CHECK(tio_board_log_first(5) && !tio_board_log_first(5));
+    run_for(10000);
+  }
+  new_boot(28000);
+  CHECK(!tb_guard_allow() && !tb_guard_on() && stored().off == 1);
+  CHECK(tio_board_log_first(7) && !tio_board_log_first(7));   /* a tripped boot still has its block */
+  /* Off boots with the link up count clean_off; after TBG_CLEAN_OFF of them the next boot is a probation boot. */
+  for (unsigned k = 1; k <= TBG_CLEAN_OFF; k++) {
+    new_boot(28000); link_up = 1;
+    CHECK(!tb_guard_allow());
+    run_for(N_MS + 2000u);
+    CHECK(stored().off == 1 && stored().clean_off == k);
+  }
+  new_boot(28000);
+  CHECK(tb_guard_allow() && stored().off == 0 && stored().retries == 1 && stored().count == TBG_K);
+  /* The clear fails once (storage refusing writes): retried later, and then cleared. */
+  link_up = 1; fail_write = 1; run_for(N_MS + 2000u);
+  CHECK(stored().count == TBG_K);
+  fail_write = 0; run_for(2u * 60000u);
+  CHECK(stored().count == 0);
+  /* An arm 5 min before the 32-bit tick wraps clears after N measured across the wrap, not before. */
+  new_boot(0xffffffffu - 5u * 60000u + 1u);
+  CHECK(tb_guard_allow() && stored().count == 1);
+  link_up = 1; run_for(N_MS - 2000u);
+  CHECK(stored().count == 1);
+  run_for(4000u);
+  CHECK(stored().count == 0);
+  /* A read error on a bank: off this boot with no write (F2), and the latch still holds in its block. */
+  new_boot(28000); fail_read = 1; w = writes;
+  CHECK(!tb_guard_allow() && writes == w && !tb_guard_on());
+  fail_read = 0;
+  new_boot(28000);
+  (void)logs;
+  if (failures) { printf("%d failures\n", failures); return 1; }
+  printf("PASS board_guard_glue_test: no decision before the first constructor; one write, and none at a second "
+         "constructor; counts 1..%u then a trip; %u clean off boots then probation; a failed clear retried; the clear across "
+         "a tick wrap; a read error off with no write; the failure-event latch only 161/1 before the decision, then one "
+         "line per pair per boot\n", TBG_K, TBG_CLEAN_OFF);
+  return 0;
+}
