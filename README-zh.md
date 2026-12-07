@@ -166,6 +166,6 @@ C35 已于 2026-12-04 由 manager 会话覆盖安装到所有者的手机上（w
 
 你的密钥保存在你自己 iPhone 的钥匙串里。云端对话会把音频或识别出的文字上传到你配置的服务。发布内容不含个人录音、聊天、凭据、日志或签名密钥。见 [docs/SOURCE_RELEASE.md](docs/SOURCE_RELEASE.md)。
 
-原创代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)。商业使用或付费分发需要许可。此前的 MIT 授权不会撤回；见 [docs/LICENSING.md](docs/LICENSING.md)。第三方组件保留各自的许可；见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。RayNeo 自己的 App 和固件仍归 RayNeo 所有。
+原创代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)。商业使用或付费分发需要许可。此前的 MIT 授权不会撤回；见 [docs/LICENSING.md](docs/LICENSING.md)。第三方组件保留各自的许可；见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。眼镜固件里的像素字体表基于 Fusion Pixel Font 制作，仍采用 SIL Open Font License 1.1。RayNeo 自己的 App 和固件仍归 RayNeo 所有。
 
 本项目与 RayNeo 无关联。

@@ -1,5 +1,14 @@
 # Third-party components
 
+## Pixel font in the patched firmware (from TMG21; first released in TMG22)
+
+The patched glasses firmware contains glyph tables made from **Fusion Pixel Font 12px Mono**, release 2026.11.10 (https://github.com/TakWolf/fusion-pixel-font), Copyright (c) 2022, TakWolf (https://takwolf.com). Fusion Pixel Font includes glyphs from Ark Pixel Font (Copyright (c) 2021, TakWolf), Galmuri (Copyright (c) 2019–2025 Lee Minseo) and Cubic 11. Cubic 11's license file carries the notices of the fonts it builds on: JF Dot M+H 12 (Copyright (c) 2005 M+ FONTS PROJECT) and M+ BITMAP FONTS (Copyright (C) 2002-2004 COZ).
+
+- **License.** The font is under the SIL Open Font License, Version 1.1. The license texts and copyright notices of all four fonts are in [`firmware/src/font-v1/LICENSES/`](firmware/src/font-v1/LICENSES/).
+- **What we changed.** The tables in `firmware/src/font-v1/font_tables.inc` are a Modified Version: a subset of the font, converted to 1-bit tables, and doubled for 24 px. They are named `turbo-px12` in the source and are not the original font.
+- **What license the tables are under.** The tables, in source form and inside a built firmware image, stay under the SIL Open Font License 1.1. The root PolyForm Noncommercial license does not apply to them. The generator script `firmware/tools/font_tables.py` is original project code.
+- **In built firmware.** The AP image carries a short notice string: the font's name and release, the copyright lines of Fusion Pixel Font, Ark Pixel Font and Galmuri, the license's name and where the license texts are. It does not hold the license texts or Cubic 11's notices. Anyone who passes on a built firmware file, or a phone build that carries one, must pass on the license texts from `firmware/src/font-v1/LICENSES/` with it.
+
 ## TVP2 / TAR2 AirPlay receiver (2026-10-23)
 
 `official-addon/tar2-airplay/` (a GPL-3.0-or-later subtree pinning UxPlay, libplist and OpenSSL) and `official-addon/tar2-display/` were removed from the tree in cleanup(3). Their notices and licenses stay with them in git history and are unchanged there.
