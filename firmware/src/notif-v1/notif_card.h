@@ -2,10 +2,12 @@
 #define NOTIF_CARD_H
 #include <stdint.h>
 #include "font-v1/font_abi.h"
-/* TMG23: the notification card draws and measures its text with the 24 px default-chain font (notif_card.c). */
+/* TMG23: the notification card draws and measures its text with a card-only 16 px font (notif_card.c). */
 
-/* The card's 24 px font: app_font_get(24, 0, 0, regular), or NULL when that request gives NULL or LVGL's built-in font,
-   in which case the card keeps stock's 20 px font. */
+/* The card's 16 px font: made at the first call (font-v1 tft_card16_font_new) and kept in the lock's heap state for the
+   rest of the boot, so every later call returns the same font. NULL when there is no lock state, the font could not be
+   made (no built-in callbacks, heap out) or was not made yet for those reasons; the card then keeps stock's 20 px font.
+   LVGL thread only. */
 const TFTFont *notif_card_font(void);
 
 /* The target of 'Call site notif_label_font', in place of the label style function's long-mode call: the stock call

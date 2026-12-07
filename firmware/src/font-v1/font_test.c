@@ -35,6 +35,7 @@
 #include "font_abi.h"
 #include "font_test.h"
 #include "font_tables.inc"
+#include "font16_tables.inc"
 
 /* The pair's bitmap callback. Stock warms FreeType's glyph cache by asking for glyph bitmaps with no draw buffer: the
    teleprompter's file-list precache does it with the 20 px and 24 px default fonts, which are these, each time the phone
@@ -129,6 +130,33 @@ const TFTFont *tft_clock_font_new(void) { return tft_digit_font_new(TFT_DIGITS_P
 const TFTFont *tft_icon48_font_new(void) { return tft_font_copy(&tft_ico48_font); }
 /* TMG23 (R1): the board's 24 px icons and marks (font_test.h), the same kind of heap copy, of the tbi24 template. */
 const TFTFont *tft_icon24_font_new(void) { return tft_font_copy(&tft_tbi24_font); }
+/* TMG23: the notification card's 16 px font (font_test.h). A walk down a font chain past the module's own fonts stops
+   after this many steps: the 20 px default chain holds two of them (the pair) ahead of stock. */
+#define TFT_CARD16_SKIP 4u
+
+/* The fallback of the card font: the first stock font of the 20 px default chain, the font stock gives the card labels.
+   On TMG22 the chain is lat12 -> cjk12 -> Roboto 20, so this is Roboto 20 and a code point the card table lacks (emoji,
+   a hanzi outside the list) draws as stock draws it on TMG20, at 20 px. Without the pair it is the node's own font. The
+   walk is bounded; if it meets only the module's fonts it gives NULL, the end of the chain, and LVGL draws its own
+   stand-in for a missing glyph. */
+static const TFTFont *tft_card16_fallback(void)
+{
+  const TFTFont *f = app_font_get(TIO_STOCK_FONT_SIZE_TEXT, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR);
+  for (unsigned i = 0; i < TFT_CARD16_SKIP && tft_is_ours(f); i++) f = f->fallback;
+  return tft_is_ours(f) ? NULL : f;
+}
+
+const TFTFont *tft_card16_font_new(void)
+{
+  if (!tio_lv_font_builtin.get_glyph_dsc || !tio_lv_font_builtin.get_glyph_bitmap) return NULL;   /* before the allocation: nothing to free */
+  TFTFont *f = tio_lv_malloc(sizeof(TFTFont));
+  if (!f) return NULL;
+  memcpy(f, &tft_uni16_font, sizeof(TFTFont));
+  f->get_glyph_dsc = tio_lv_font_builtin.get_glyph_dsc;
+  f->get_glyph_bitmap = (void (*)(void))tft_glyph_bitmap;
+  f->fallback = tft_card16_fallback();
+  return f;
+}
 
 void tft_preload_shim(void)
 {

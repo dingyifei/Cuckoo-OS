@@ -494,7 +494,9 @@ def main():
     check('TFT_NOTICE("Fusion Pixel Font 12px Mono 2026.11.10, Copyright (c) 2022, TakWolf' in text, 'in-image notice missing')
     check('SIL Open Font License, Version 1.1' in text, 'licence name missing')
     lic = os.path.join(FW, 'src', 'font-v1', 'LICENSES')
-    check(sorted(os.listdir(lic)) == sorted(c for c, _ in G.LICENSES.values()), 'LICENSES/ is not exactly the four licence texts')
+    # the four Fusion texts, and TMG23's Unifont text (tools/font16_tables.py; tests/font16_tables_test.py checks it)
+    check(sorted(os.listdir(lic)) == sorted([c for c, _ in G.LICENSES.values()] + ['unifont-OFL.txt']),
+          'LICENSES/ is not exactly the four licence texts and unifont-OFL.txt')
     if failures:
         print('FAIL font tables:\n  ' + '\n  '.join(failures[:40]) + ('\n  ...' if len(failures) > 40 else ''))
         return 1

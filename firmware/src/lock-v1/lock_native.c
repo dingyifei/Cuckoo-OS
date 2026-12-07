@@ -85,6 +85,8 @@ typedef struct {
  uint32_t hold;     /* the stock type-3 wake lock "turbo_lock_v1" while a time-limited lock screen is lit; 0 = none */
  TBHold charge_hold;   /* TMG19 charge hold (battery-v1/battery_hold.h): kept here only because this is the module's one
                           heap state that any thread can find; zeroed at boot with the rest, never touched by the lock */
+ const void *card_font;   /* TMG23 notification card's 16 px font (notif-v1/notif_card.c), UI thread only: kept here for the
+                             same reason; NULL from boot until the first card makes it, never freed, never touched by the lock */
 } LockCtl;
 #define PENDING_UNTIL_MS 60000u   /* also the window in which the assistant and microphone gates refuse without a lock */
 #define PENDING_EVERY_MS 1000u
@@ -246,6 +248,9 @@ static LockCtl *ui(void){
  c=lock_anchor_find();if(c&&c->magic==LOCK_MAGIC)return c;
  c=lock_anchor_ui(tick);return c&&c->magic==LOCK_MAGIC?c:NULL;
 }
+/* The notification card's font slot (TMG23, notif-v1/notif_card.c), UI thread: found as the lock finds itself, with no
+ * allocation; NULL before the lock exists (then the card keeps stock's font). */
+const void **lock_card_font_slot(void){LockCtl *c=ui();return c?&c->card_font:NULL;}
 /* Before the first write of a boot that read no generation (no file, or Off after the Pending cap), take the stored
  * generation if a record has appeared since, so the new record is written above it and wins at the next boot. */
 static void stored_refresh(LockCtl *c){
