@@ -61,12 +61,19 @@ def main():
             want=value.strip()
             assert b.release_label()==p.release_label()==want,(folder,b.release_label(),p.release_label())
             assert b.archive_name()==want_name(base,want,b.emu_only(json.loads((tree/'build-inputs.json').read_text())))
-        # The name follows emuOnly of the copied build-inputs.json: the same copy with emuOnly true gets the EMU name.
+        # The name follows emuOnly of the copied build-inputs.json: the same copy with emuOnly true gets the EMU name. An
+        # emuOnly tree is built only under an EMU-ONLY-<NAME> label (check_label, since board2(1)), so a release label
+        # there is refused, and the EMU label gets the EMU name.
         tree=stage(tmp/'emu','TMG12\n','release-tmg12');(tree/'build-inputs.json').write_text(json.dumps(dict(inputs,emuOnly=True)))
         b=load(tree/'build.py','b_emu')
         assert b.emu_only(json.loads((tree/'build-inputs.json').read_text())) is True
-        assert b.archive_name()==want_name(base,'TMG12',True) and b.archive_name().endswith('-EMU-ONLY-NOT-FOR-DEVICE.zip')
+        refused(lambda:b.archive_name(),'a release label (TMG12) in an emuOnly tree')
+        (tree/'RELEASE').write_text('EMU-ONLY-FIXTURE\n');b=load(tree/'build.py','b_emu2')
+        assert b.archive_name()==want_name(base,'EMU-ONLY-FIXTURE',True) and b.archive_name().endswith('-EMU-ONLY-NOT-FOR-DEVICE.zip')
         refused(lambda:b.archive_name(emu_only=False),'candidate name for an emuOnly tree')
+        # And the other way: the EMU label on a tree that is not emuOnly is refused.
+        tree=stage(tmp/'emulabel','EMU-ONLY-FIXTURE\n','release-emulabel')
+        refused(lambda:load(tree/'build.py','b_emulabel').archive_name(),'an EMU label on a tree that is not emuOnly')
         # Changing only the file changes the label, with the folder name constant.
         tree=stage(tmp/'same','TMG8\n','release-tmg8')
         first=load(tree/'tools/phone_pins.py','p_same_1').release_label();(tree/'RELEASE').write_text('TMG9\n')
