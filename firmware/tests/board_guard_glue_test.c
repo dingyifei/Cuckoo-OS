@@ -157,7 +157,7 @@ int main(int argc, char **argv) {
     CHECK(writes == w + 1);   /* an OFF_READ boot writes nothing more, no clear and no retry */
     /* Repaired by the rewrite: the trip is written this boot, and then the trip stands. */
     new_boot(28000); heal_read = 1 << newest; w = writes;
-    CHECK(!tb_guard_allow() && writes >= w + 1 && fail_read == 0 && stored().off == 1 && stored().clean_off == 0);
+    CHECK(!tb_guard_allow() && writes >= w + 1 && fail_read == 0 && stored().off == TBG_OFF_ERROR && stored().clean_off == 0);
     heal_read = 0;
   }
   /* Storage not shown mounted and no bank file: off with no write. */

@@ -86,7 +86,7 @@ static void test_codec(void) {
       CHECK(!tbg_decode(q, TBG_BYTES, &back, &g));
     }
   }
-  struct { unsigned off; uint8_t v; } bad[] = {{5, TBG_K + 1}, {6, 2}, {7, TBG_CLEAN_OFF + 1}, {8, TBG_RETRIES + 1}, {9, 1}, {4, 2}};
+  struct { unsigned off; uint8_t v; } bad[] = {{5, TBG_K + 1}, {6, TBG_OFF_ERROR + 1}, {7, TBG_CLEAN_OFF + 1}, {8, TBG_RETRIES + 1}, {9, 1}, {4, 2}};
   for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {   /* out-of-range fields with a right CRC */
     uint8_t q[TBG_BYTES];
     memcpy(q, p, sizeof q);
@@ -237,43 +237,6 @@ static void test_io_failures(void) {
   f.read_fail[0] = f.read_fail[1] = true;
   CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_READ && load == TBG_LOAD_ERROR && f.writes == 0);
   CHECK(tbg_clear(&io, TBG_OFF_READ, &r, &s, N, L, N, L) == 1 && f.writes == 0);
-  /* Round 1 F2 with round 2 G1: the newest bank (1, count 2) cannot be read, the older (0, count 1) is good. The count is
-   * never taken as lower: the boot trips from the good record and writes the trip to the unreadable bank. Three kinds:
-   * k 0, a one-off read error; k 1, a lasting error a rewrite repairs; k 2, a lasting error a rewrite does not repair. */
-  for (int k = 0; k < 3; k++) {
-    fake_init(&f); io = io_of(&f);
-    (void)boot(&f, ID_A, false, true, NULL); (void)boot(&f, ID_A, false, true, NULL);
-    TBGStored s0; TBGRecord r0; CHECK(tbg_load(&io, &r0, &s0) == TBG_LOAD_GOOD && r0.count == 2 && s0.bank == 1);
-    unsigned w = f.writes;
-    if (k == 0) f.fail_once[1] = true; else { f.read_fail[1] = true; f.heal[1] = k == 1; }
-    unsigned d = tbg_boot(&io, true, ID_A, &r, &s, &load);
-    CHECK(load == TBG_LOAD_UNREADABLE && f.writes == w + 1);   /* one write, to bank 1 */
-    if (k < 2) {
-      /* The rewrite took: the trip stands, then the usual way back: TBG_CLEAN_OFF clean off boots, then probation. */
-      CHECK(d == TBG_OFF_TRIPPED && r.off == 1 && r.clean_off == 0 && s.bank == 1 && stored(&f).off == 1);
-      for (unsigned c = 1; c <= TBG_CLEAN_OFF; c++) {
-        CHECK(boot(&f, ID_A, true, true, NULL) == TBG_OFF_STAYS && stored(&f).clean_off == c);
-      }
-      CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON_PROBATION && stored(&f).count == TBG_K);
-    } else {
-      /* The rewrite did not take: off this boot (OFF_READ), and the clear writes nothing; the next boot tries again. */
-      CHECK(d == TBG_OFF_READ && tbg_clear(&io, d, &r, &s, N, L, N, L) == 1 && f.writes == w + 1);
-      CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_READ && load == TBG_LOAD_UNREADABLE && f.writes == w + 2);
-      /* A new build does not change that while the bank stays unreadable; once it reads again, the new build starts
-       * fresh. */
-      CHECK(tbg_boot(&io, true, ID_B, &r, &s, &load) == TBG_OFF_READ && f.writes == w + 3);
-      f.read_fail[1] = false;
-      CHECK(boot(&f, ID_B, false, true, NULL) == TBG_ON && stored(&f).count == 1);
-    }
-  }
-  /* Both banks unreadable: off, nothing written (unchanged). */
-  fake_init(&f); io = io_of(&f);
-  (void)boot(&f, ID_A, false, true, NULL); (void)boot(&f, ID_A, false, true, NULL);
-  {
-    unsigned w = f.writes;
-    f.read_fail[0] = f.read_fail[1] = true;
-    CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_READ && load == TBG_LOAD_ERROR && f.writes == w);
-  }
   /* not mounted, no record: off, nothing written; a good record is taken anyway */
   fake_init(&f); io = io_of(&f);
   CHECK(tbg_boot(&io, false, ID_A, &r, &s, &load) == TBG_OFF_UNMOUNTED && f.writes == 0);
@@ -383,6 +346,87 @@ static void test_latch(void) {
   CHECK(trues == 0 && tbg_latch(NULL, 0) && tbg_latch(NULL, 0) && tbg_latch(NULL, 16));
 }
 
+/* Round 2 G1 (with the manager's conditions): one bank unreadable while the other is good. The rule: the boot trips from
+ * the good record with off = TBG_OFF_ERROR (a record already off keeps its kind) and clean_off 0, written with generation
+ * + 1 to the unreadable bank. Read back good: TRIPPED, then the usual way back, whose probation uses no retry for an error
+ * trip. Read back not good (or the write fails): OFF_READ, nothing more written this boot. Both unreadable: OFF_READ, no
+ * write. Another build's identity starts fresh once the banks read. */
+static bool bank_good(Fake *f, unsigned b, TBGRecord *r) {
+  uint32_t g;
+  return f->len[b] > 0 && !f->read_fail[b] && tbg_decode(f->data[b], f->len[b], r, &g);
+}
+static void two_boots(Fake *f, TBGIO *io) {   /* bank 0 count 1 (older), bank 1 count 2 (newest) */
+  fake_init(f); *io = io_of(f);
+  (void)boot(f, ID_A, false, true, NULL); (void)boot(f, ID_A, false, true, NULL);
+}
+static void test_unreadable(void) {
+  Fake f;
+  TBGIO io;
+  TBGRecord r, g;
+  TBGStored s;
+  unsigned load;
+  /* Bank A (0) unreadable with B (1) good, and B unreadable with A good: a trip from the good record (count 2, resp. 1),
+   * one write, to the unreadable bank, repairing it. */
+  for (unsigned bad = 0; bad < 2; bad++) {
+    two_boots(&f, &io);
+    unsigned w = f.writes, want_count = bad == 0 ? 2u : 1u;
+    f.read_fail[bad] = true; f.heal[bad] = true;
+    CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_TRIPPED && load == TBG_LOAD_UNREADABLE);
+    CHECK(f.writes == w + 1 && s.bank == bad && r.off == TBG_OFF_ERROR && r.clean_off == 0 && r.count == want_count);
+    /* The next boot reads two good banks and goes by the newest record: the error trip, off, nothing due yet. */
+    CHECK(bank_good(&f, 0, &g) && bank_good(&f, 1, &g));
+    CHECK(tbg_load(&io, &g, &s) == TBG_LOAD_GOOD && s.bank == bad && g.off == TBG_OFF_ERROR);
+    w = f.writes;
+    CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_STAYS && load == TBG_LOAD_GOOD && f.writes == w);
+  }
+  /* The repair write itself fails (the write refused, or written but still unreadable): off this boot with one write
+   * attempt, and nothing more this boot, even after N with the link up (no retry loop of writes). */
+  for (int how = 0; how < 2; how++) {
+    two_boots(&f, &io);
+    unsigned w = f.writes;
+    f.read_fail[1] = true;
+    if (how == 0) f.write_fail[1] = true;   /* how 1: the write lands but the bank still cannot be read */
+    unsigned d = tbg_boot(&io, true, ID_A, &r, &s, &load);
+    CHECK(d == TBG_OFF_READ && load == TBG_LOAD_UNREADABLE && f.writes == w + 1);
+    CHECK(tbg_clear(&io, d, &r, &s, N - 1, L, N, L) == 1 && tbg_clear(&io, d, &r, &s, 10 * N, 10 * L, N, L) == 1 && f.writes == w + 1);
+  }
+  /* Both banks unreadable: off, no write. */
+  two_boots(&f, &io);
+  {
+    unsigned w = f.writes;
+    f.read_fail[0] = f.read_fail[1] = true;
+    unsigned d = tbg_boot(&io, true, ID_A, &r, &s, &load);
+    CHECK(d == TBG_OFF_READ && load == TBG_LOAD_ERROR && f.writes == w && tbg_clear(&io, d, &r, &s, N, L, N, L) == 1 && f.writes == w);
+  }
+  /* An error trip, then TBG_CLEAN_OFF clean off boots, then probation: retries unchanged. Error trips again and again keep
+   * getting their probation (more than TBG_RETRIES of them). */
+  two_boots(&f, &io);
+  for (unsigned cycle = 0; cycle < TBG_RETRIES + 2u; cycle++) {
+    f.fail_once[1] = true;
+    CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_TRIPPED && stored(&f).off == TBG_OFF_ERROR);
+    for (unsigned c = 1; c <= TBG_CLEAN_OFF; c++)
+      CHECK(boot(&f, ID_A, true, true, NULL) == TBG_OFF_STAYS && stored(&f).clean_off == c);
+    CHECK(boot(&f, ID_A, true, true, NULL) == TBG_ON_PROBATION && stored(&f).retries == 0 && stored(&f).count == 0);
+  }
+  /* A crash trip stays a crash trip when a storage error follows it: its probation uses a retry, and with the retries
+   * used up it stays off. */
+  two_boots(&f, &io);
+  (void)boot(&f, ID_A, false, true, NULL);                       /* count 3 */
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED && stored(&f).off == TBG_OFF_CRASH);
+  {
+    TBGStored s0; CHECK(tbg_load(&io, &g, &s0) == TBG_LOAD_GOOD);
+    f.fail_once[s0.bank ^ 1u] = true;   /* the older bank unreadable once */
+  }
+  CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_TRIPPED && load == TBG_LOAD_UNREADABLE && stored(&f).off == TBG_OFF_CRASH);
+  for (unsigned c = 1; c <= TBG_CLEAN_OFF; c++) (void)boot(&f, ID_A, true, true, NULL);
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON_PROBATION && stored(&f).retries == 1);
+  /* A new identity after an error trip starts fresh: on, count 1, nothing off. */
+  two_boots(&f, &io);
+  f.fail_once[0] = true;
+  CHECK(tbg_boot(&io, true, ID_A, &r, &s, &load) == TBG_OFF_TRIPPED && stored(&f).off == TBG_OFF_ERROR);
+  CHECK(boot(&f, ID_B, false, true, &r) == TBG_ON && r.count == 1 && r.off == 0 && r.clean_off == 0 && r.retries == 0);
+}
+
 int main(void) {
   test_codec();
   test_banks();
@@ -393,6 +437,7 @@ int main(void) {
   test_power_cut();
   test_link_condition();
   test_latch();
+  test_unreadable();
   CHECK(tbg_on(TBG_ON) && tbg_on(TBG_ON_PROBATION) && !tbg_on(TBG_OFF_TRIPPED) && !tbg_on(TBG_OFF_NOTIMER));
   CHECK(!strcmp(tbg_name(TBG_OFF_NOTIMER), "off-notimer") && !strcmp(tbg_name(99), "?"));
   if (failures) { printf("%d failures\n", failures); return 1; }

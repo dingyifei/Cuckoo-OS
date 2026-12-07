@@ -8,7 +8,9 @@
  * clear). A boot that finds count >= TBG_K (K boots in a row that set the mark and never cleared it) writes off = 1 and the
  * board stays plain stock. While off, a boot that stays up TBG_N_MS with the phone link up for TBG_LINK_MS in all adds one to
  * clean_off; at TBG_CLEAN_OFF, while retries < TBG_RETRIES, the next boot is a probation boot: the board runs with count
- * TBG_K - 1, so one unclean boot trips it again. Another build's identity starts a fresh record. */
+ * TBG_K - 1, so one unclean boot trips it again. A boot that finds one bank unreadable and the other good trips from the
+ * good record with off = TBG_OFF_ERROR, written to the unreadable bank; its probation uses no retry (round 2 G1). Another
+ * build's identity starts a fresh record. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -17,6 +19,11 @@
 #define TBG_K 3u              /* marks found set in a row before the board stays off */
 #define TBG_RETRIES 2u        /* probation boots per build identity */
 #define TBG_CLEAN_OFF 3u      /* clean off boots before a probation boot */
+/* The record's off byte (round 2 G1): 0 on, 1 off after K unclean boots (a crash trip), 2 off after a storage error (one bank
+ * unreadable, TBG_LOAD_UNREADABLE). An error trip's probation does not use one of the TBG_RETRIES, because no unclean boot
+ * was seen; a crash trip stays a crash trip when a storage error follows it. */
+#define TBG_OFF_CRASH 1u
+#define TBG_OFF_ERROR 2u
 #define TBG_ID_BYTES 8u       /* the first bytes of the build identity (TMG4_INPUT_SHA_BYTES) */
 #define TBG_BYTES 28u
 #define TBG_N_MS_RELEASE (15u * 60u * 1000u)
@@ -26,7 +33,7 @@
 enum {
   TBG_ON = 0,          /* the board runs; the mark is written */
   TBG_ON_PROBATION,    /* the board runs on probation; the mark is written with count K */
-  TBG_OFF_TRIPPED,     /* count reached K: off = 1 written now */
+  TBG_OFF_TRIPPED,     /* count reached K (off = TBG_OFF_CRASH), or one bank unreadable (off = TBG_OFF_ERROR): written now */
   TBG_OFF_STAYS,       /* off from an earlier boot, no probation due: nothing written */
   TBG_OFF_WRITE,       /* the mark could not be written: off this boot */
   TBG_OFF_READ,        /* a bank could not be read and no trip was stored: both unreadable, one unreadable and the other
@@ -70,7 +77,7 @@ static inline void tbg_encode(uint8_t *p, const TBGRecord *r, uint32_t generatio
 }
 static inline bool tbg_decode(const uint8_t *p, int n, TBGRecord *out, uint32_t *generation) {
   if (!p || !out || !generation || n != (int)TBG_BYTES || memcmp(p, "TBG1", 4) || p[4] != 1) return false;
-  if (p[5] > TBG_K || p[6] > 1 || p[7] > TBG_CLEAN_OFF || p[8] > TBG_RETRIES || p[9] || p[10] || p[11] || !tbg_get32(p + 12)) return false;
+  if (p[5] > TBG_K || p[6] > TBG_OFF_ERROR || p[7] > TBG_CLEAN_OFF || p[8] > TBG_RETRIES || p[9] || p[10] || p[11] || !tbg_get32(p + 12)) return false;
   if (tbg_get32(p + 24) != tbg_crc(p, 24)) return false;
   TBGRecord r;
   memcpy(r.id, p + 16, TBG_ID_BYTES);
@@ -156,12 +163,14 @@ static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id
   if (load) *load = l;
   if (l == TBG_LOAD_ERROR) { *st = s; return TBG_OFF_READ; }
   /* Round 2 G1: one bank unreadable, the other good. Off now, decided as a trip from the good record (never later than the
-   * true count): off = 1, clean_off = 0, written with generation + 1, which tbg_store puts in the other bank, the unreadable
-   * one. A rewrite is the likeliest repair of that file; if the read-back then passes, the trip stands and the usual way
-   * back applies (TBG_CLEAN_OFF clean off boots, then probation; another build's identity starts fresh). If it fails, the
-   * write is lost, this boot is OFF_READ with nothing more written, and the next boot tries again. */
+   * true count): off = TBG_OFF_ERROR (a record already off keeps its kind), clean_off = 0, written with generation + 1,
+   * which tbg_store puts in the other bank, the unreadable one. A rewrite is the likeliest repair of that file; if the
+   * read-back then passes, the trip stands and the usual way back applies (TBG_CLEAN_OFF clean off boots, then probation,
+   * which for an error trip uses no retry; another build's identity starts fresh). If it fails, the write is lost, this
+   * boot is OFF_READ with nothing more written, and the next boot tries again. */
   if (l == TBG_LOAD_UNREADABLE) {
-    r.off = 1; r.clean_off = 0;
+    if (!r.off) r.off = TBG_OFF_ERROR;
+    r.clean_off = 0;
     *rec = r;
     bool stored = tbg_store(io, &s, &r);
     *st = s;
@@ -173,12 +182,14 @@ static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id
   else if (memcmp(r.id, id, TBG_ID_BYTES)) tbg_fresh(&r, id);   /* another build: a fresh record */
   unsigned d;
   if (r.off) {
-    if (r.clean_off < TBG_CLEAN_OFF || r.retries >= TBG_RETRIES) { *rec = r; *st = s; return TBG_OFF_STAYS; }
-    r.off = 0; r.clean_off = 0; r.retries++; r.count = TBG_K - 1;
+    bool crash = r.off != TBG_OFF_ERROR;   /* an error trip's probation uses no retry (round 2 G1) */
+    if (r.clean_off < TBG_CLEAN_OFF || (crash && r.retries >= TBG_RETRIES)) { *rec = r; *st = s; return TBG_OFF_STAYS; }
+    if (crash) r.retries++;
+    r.off = 0; r.clean_off = 0; r.count = TBG_K - 1;
     d = TBG_ON_PROBATION;
   } else d = TBG_ON;
   if (r.count >= TBG_K) {
-    r.off = 1; r.clean_off = 0;
+    r.off = TBG_OFF_CRASH; r.clean_off = 0;
     *rec = r;
     (void)tbg_store(io, &s, &r);   /* off either way; a failed write is met again next boot (count still K) */
     *st = s;
