@@ -889,7 +889,11 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # lv_label_set_long_mode (label, mode), the callee of the card label style's long-mode call. The
                       # old tree names the same address dc_text_mode; a call site's callee must be an addLinkld row,
                       # so it gets a name of its own here
-                      'tio_lv_label_set_long_mode': {'old': '0x104c4615', 'new': '0x104e64f9'}},
+                      'tio_lv_label_set_long_mode': {'old': '0x104c4615', 'new': '0x104e64f9'},
+                      # TMG23: the layout pass of an object tree (inferred lv_obj_update_layout), the callee of the card
+                      # layout's call on its page root; the two bodies are the same instructions with the BL
+                      # displacements moved
+                      'tio_lv_obj_update_layout': {'old': '0x105468dd', 'new': '0x1056a2dd'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -1007,7 +1011,8 @@ REVIEWED_UNIVERSE_CHANGES = {
                   'call in the board label (addCallSites; font fallbacks); TMG23 adds the dashboard board\'s stock calls, '
                   'the BoardView key handler\'s and applyDashboardUpdate\'s entry trampolines, the view manager\'s setState '
                   'call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits); TMG23 also adds the '
-                  'label long-mode setter and its call in the notification card\'s label style (addCallSites; the card at 24 px)',
+                  'label long-mode setter and the layout pass, and the long-mode call in the notification card\'s label '
+                  'style (addCallSites; the card at 24 px; the layout\'s call is a build-inputs.json newOnly edit)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

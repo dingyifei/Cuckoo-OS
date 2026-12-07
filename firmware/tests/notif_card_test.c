@@ -5,7 +5,7 @@
  *   text_font to the 24 px font with the same label and selector 0, as stock's own font call; with NULL or the built-in
  *   font it sets nothing, so the label keeps stock's 20 px font;
  * - it calls each stock function at most once and touches no other label.
- * The call site itself is checked on the built image (tests/notif_card_image_test.py).
+ * The layout thunk (notif_card_thunk.S) is Arm code and is checked on the built image (tests/notif_card_image_test.py).
  * Built with the tree's base flags. */
 #include "notif-v1/notif_card.h"
 #include "notif-v1/notif_stock.h"
@@ -51,6 +51,7 @@ void menu_text_font(void *obj, void *font, uint32_t selector)
   assert(calls < 4);
   order[calls++] = 3;
 }
+void tio_lv_obj_update_layout(void *obj) { (void)obj; assert(!"only the thunk calls the layout pass"); }
 /* Unused stock names font_stock.h declares. */
 void font_preload_reset(void) {}
 void *font_find_node(int route, int size, int style, void **first) { (void)route; (void)size; (void)style; (void)first; return NULL; }

@@ -439,12 +439,22 @@
       "target": "m8_hook_board_ctor",
       "pad": 0,
       "after": "a6f2d4f9"
+    },
+    {
+      "offset": "0x7337c4",
+      "address": "0x108c37c4",
+      "before": "a6f48afd",
+      "role": "Call site notif_layout_font",
+      "kind": "bl",
+      "target": "notif_card_layout_thunk",
+      "pad": 0,
+      "after": "92f00afe"
     }
   ],
-  "editCount": 44,
+  "editCount": 45,
   "moduleBytes": 646524,
   "moduleVA": "0x10929204",
-  "moduleSHA256": "656e8597013a6c692c9c82d3111c037a3b2b47679b907fb3f5eda43df58a7f86",
+  "moduleSHA256": "360c285c0d40d6cd39ea9aa6879c71e443478bfd739ed44062f60e7803495797",
   "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
   "stockBase": "1.0.6.11",
   "stockMembers": {
@@ -470,7 +480,7 @@
   "newOnly": {
     "base": "1.0.6.11",
     "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
-    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs.",
+    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md).",
     "linkld": [
       {
         "symbol": "stock_board_show",
@@ -578,6 +588,26 @@
           ],
           "refusedBy": "rebase_derive call_site_check: its callee stock_board_ctor is accepted only through REVIEWED_SITES, which never vouches"
         }
+      },
+      {
+        "role": "Call site notif_layout_font",
+        "offset": "0x7337c4",
+        "address": "0x108c37c4",
+        "before": "a6f48afd",
+        "pad": 0,
+        "callee": "tio_lv_obj_update_layout",
+        "context": [
+          "bb6ba068343bbb61bb6a1344dbb27b62",
+          "a068a5f485fe002807dca068a5f469fe"
+        ],
+        "counterpart": {
+          "old": "0x1082aae8",
+          "oldBytes": [
+            16,
+            "073417b2c199eb223411f5a434019217de0a34c8fc2898b2d516a5a5cdc113f7"
+          ],
+          "refusedBy": "tests/rebase_independent_test.py call-site rule: the T1-masked window site-8..site+12 of the 1.0.5.12 site occurs 0 times in the 1.0.6.11 image (the 8 bytes before the site load stack slots whose offsets moved); rebase_derive --propose accepts it"
+        }
       }
     ]
   },
@@ -590,9 +620,9 @@
   },
   "APBytes": 8613768,
   "archive": {
-    "bytes": 9760546,
-    "sha256": "5c35ff923831af32b0418160c7590b0f9aa51f7ffa1166abe85fecdbf7a2364e",
-    "md5": "93d80235f3cb5d560fecc9d04322966f"
+    "bytes": 9760552,
+    "sha256": "c829f4e0414c9be1325eac3db1065dc4dab40a524963a68c64c4ddcc3f80184c",
+    "md5": "c868cc6553a32151ec6c15bf0ea38a7c"
   },
   "sources": [
     {
@@ -865,11 +895,11 @@
     },
     {
       "source": "notif-v1/notif_card.c",
-      "sha256": "dc164c64c957b62362c09a0c960f5fe5c77dfad2ad476310e95acc6f51e1290b"
+      "sha256": "27c6483870d3263100a974ddd65e53967ebb97b92bf990c1cc84ffaacae8487a"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
-  "APSHA256": "03ce320276d819baf3f5b7b9cd76479fb4ac6fd27b4d261549dca73f4a6e6db0",
+  "APSHA256": "858901f20fb5460e6fc9d4dc3de293fbb0eac0eb61dd6e02d336132e82a2e414",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"
@@ -898,6 +928,10 @@
     {
       "path": "src/common-v1/coexist.S",
       "sha256": "4c2eee8e6e50f39dda1f74f0ababab981b47aab9c9d2435bf30a27990db98ab1"
+    },
+    {
+      "path": "src/notif-v1/notif_card_thunk.S",
+      "sha256": "fdca2bf27a1e4d80a749c99f533e5f7b5b24298572014d5954cbf92a57f39094"
     }
   ],
   "bth": {

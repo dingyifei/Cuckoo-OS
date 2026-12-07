@@ -236,7 +236,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'stock_brightness_get': 0x1063_90f9,
                # R6: the service registry getter and its find by name (a template body with twins)
                'stock_service_registry': 0x1057_bdb5, 'stock_service_find': 0x1055_ffe1,
-               'tio_lv_label_set_long_mode': 0x104c_4615},   # TMG23: lv_label_set_long_mode (the old tree's dc_text_mode)
+               'tio_lv_label_set_long_mode': 0x104c_4615,   # TMG23: lv_label_set_long_mode (the old tree's dc_text_mode)
+               'tio_lv_obj_update_layout': 0x1054_68dd},   # TMG23: the layout pass (inferred lv_obj_update_layout)
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
               'tio_lv_font_builtin': 0x181a_683c,   # TMG21: LVGL's built-in font (its fmt_txt callbacks)

@@ -145,6 +145,7 @@ font_preload_reset = 0x1079ddcd;
 tio_lv_font_builtin = 0x181b7d58;
 app_font_get = 0x106fab39;
 tio_lv_label_set_long_mode = 0x104e64f9;
+tio_lv_obj_update_layout = 0x1056a2dd;
 tio_launcher_global = 0x199595d4;
 nav_business_idle = 0x105a2f35;
 nav_connection = 0x1050e94d;

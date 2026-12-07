@@ -487,6 +487,10 @@
      "tio_lv_label_set_long_mode": {
       "old": "0x104c4615",
       "new": "0x104e64f9"
+     },
+     "tio_lv_obj_update_layout": {
+      "old": "0x105468dd",
+      "new": "0x1056a2dd"
      }
     },
     "addEdits": {
@@ -647,7 +651,7 @@
       "reason": "the derived address lies inside an unrelated sort routine; the comment names the helper that clears a 64-byte statfs buffer, calls statfs and returns the word at +8 times the 64-bit word at +32"
      }
     },
-    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive's entry trampoline (charge hold); TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit); TMG21 adds the font node finder, lv_malloc, the glyph preloader's state reset and its call in the preloader start (addCallSites), and the built-in font (RAM) (font test); TMG22 adds the app font getter and its call in the board label (addCallSites; font fallbacks); TMG23 adds the dashboard board's stock calls, the BoardView key handler's and applyDashboardUpdate's entry trampolines, the view manager's setState call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits); TMG23 also adds the label long-mode setter and its call in the notification card's label style (addCallSites; the card at 24 px)"
+    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive's entry trampoline (charge hold); TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit); TMG21 adds the font node finder, lv_malloc, the glyph preloader's state reset and its call in the preloader start (addCallSites), and the built-in font (RAM) (font test); TMG22 adds the app font getter and its call in the board label (addCallSites; font fallbacks); TMG23 adds the dashboard board's stock calls, the BoardView key handler's and applyDashboardUpdate's entry trampolines, the view manager's setState call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits); TMG23 also adds the label long-mode setter and the layout pass, and the long-mode call in the notification card's label style (addCallSites; the card at 24 px; the layout's call is a build-inputs.json newOnly edit)"
    }
   }
  },
@@ -18302,6 +18306,105 @@
      ],
      "state": "agree",
      "answer": "0x104e64f8"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "tio_lv_obj_update_layout",
+   "old": "0x105468dd",
+   "new": "0x1056a2dd",
+   "delta": 145920,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "call",
+    "body",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x1056a2dc"
+     ],
+     "state": "agree",
+     "answer": "0x1056a2dc"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 2,
+     "window": "64 bytes"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 40,
+     "oldHits": "1: 0x105468dc",
+     "newHits": "1: 0x1056a2dc",
+     "evidence": "T1 40 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x1056a2dc"
+    },
+    "align": {
+     "anchors": "0x1054687c->0x1056a27c (fixed), 0x10546dbc->0x1056a7bc (fixed)",
+     "block": 104,
+     "before": 35,
+     "after": 68,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 104 tokens (35 before x, 68 after), once in each span; anchors 0x1054687c->0x1056a27c (fixed), 0x10546dbc->0x1056a7bc (fixed)",
+     "state": "agree",
+     "answer": "0x1056a2dc"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x1054687c->0x1056a27c (fixed), 0x10546dbc->0x1056a7bc (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "64 of 64 bytes",
+     "good": [
+      "literal 0x184ec384->0x1850ce1c (value display_unit)",
+      "0x1054687c->0x1056a27c (fixed)"
+     ],
+     "bad": [],
+     "evidence": "walked 64 bytes; good literal 0x184ec384->0x1850ce1c (value display_unit), 0x1054687c->0x1056a27c (fixed)"
+    },
+    "call": {
+     "votes": "12 of 12 paired votes for 0x1056a2dc (1 by G)",
+     "paired": 12,
+     "sites": 181,
+     "tried": 12,
+     "grown": [
+      "site 0x1054692c: grown: fwd 12, old 1 new 1 at 0x1056a32c, confirmed by 16; grown: back 20, old 1 new 1 at 0x1056a32c, confirmed by 24"
+     ],
+     "state": "agree",
+     "answer": "0x1056a2dc"
     },
     "lit": {
      "votes": "0 of 0 paired votes for no single address",
