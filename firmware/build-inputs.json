@@ -434,7 +434,7 @@
   "editCount": 43,
   "moduleBytes": 646396,
   "moduleVA": "0x10929204",
-  "moduleSHA256": "fdb0c22b2b6c6bad72d4cc35c48e71f274e71f371f2f103a87304b6ad60d866d",
+  "moduleSHA256": "a38b0429f7dd8c8e8b585ef427d503823098654331a248a0da1ba58781f00b96",
   "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
   "stockBase": "1.0.6.11",
   "stockMembers": {
@@ -580,9 +580,9 @@
   },
   "APBytes": 8613640,
   "archive": {
-    "bytes": 9760480,
-    "sha256": "b0071bf0248d6462f68362b2e80ca93ec22076060bbb3585b6af7c4f3b6f1a32",
-    "md5": "d966ca651f43aa056b15a2c6b5685cfc"
+    "bytes": 9760488,
+    "sha256": "ce9e71298a3e06d106b8a084eb1708417304b0c0fcda7a961cc00e654954f86f",
+    "md5": "0af9fd673d8857fe2ac0062955a84d09"
   },
   "sources": [
     {
@@ -847,7 +847,7 @@
     },
     {
       "source": "board-emu-v2/tb_clock.c",
-      "sha256": "5c34c1ef9b9ad7a6cc6a2a68d3d7a93da43b0575d72193198f31fdc4bb58dbef"
+      "sha256": "9b7431619dcc5a6278fdd34f5fb4bca0f2c683fa9771655099ce667c1d880141"
     },
     {
       "source": "board-emu-v2/tb_guard.c",
@@ -855,7 +855,7 @@
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
-  "APSHA256": "8035967b9bff097fd2c0011575c7cf102015e3328a2beb44d98cd518ab2b547c",
+  "APSHA256": "f50fe8e26deb46c80d845b0104856016bad1b210783737f89efb3fffeb4405ab",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"
