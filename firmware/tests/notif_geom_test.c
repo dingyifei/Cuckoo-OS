@@ -19,7 +19,10 @@
  * - G7 the reply bar: centred under the shorter card at panel height + 8, the card 34 taller; a reply bar wider than 532
  *   widens the card and centres the panel, as stock does;
  * - G8 the label rules (header row, title only, body only, the split header) and no write to a hidden label, a label's
- *   y or height.
+ *   y or height;
+ * - G9 pitch 18 (morelines/MORELINES.md): a shown body of a geometry card gets text line space 0 on every pass (G2, G3);
+ *   a hidden body is not written; a card that keeps stock gets the card build's 6 back (G4, G5), so a stock card after
+ *   a pitch-18 card is drawn as stock, and a pitch-18 card after a stock card gets 0 again.
  * Built with the tree's base flags. */
 #include "notif-v1/notif_geom.h"
 #include "notif-v1/notif_stock.h"
@@ -32,6 +35,7 @@ typedef struct {
   int32_t cw, ch;              /* coordinates of the last layout pass */
   int hidden, writes;
   int32_t radius, pl, pr, pt, pb;
+  int32_t ls;                  /* text line space (the body's) */
 } Obj;
 static Obj card, panel, box, icon, title, sub, divider, app, body, reply;
 static Obj *const all[] = {&card, &panel, &box, &icon, &title, &sub, &divider, &app, &body, &reply};
@@ -83,6 +87,12 @@ void tio_lv_obj_set_style_pad_left(void *o, int32_t v, uint32_t s) { assert(obj(
 void tio_lv_obj_set_style_pad_right(void *o, int32_t v, uint32_t s) { assert(obj(o) == &panel && s == 0); wrote(&panel); panel.pr = v; }
 void tio_lv_obj_set_style_pad_top(void *o, int32_t v, uint32_t s) { assert(obj(o) == &panel && s == 0); wrote(&panel); panel.pt = v; }
 void tio_lv_obj_set_style_pad_bottom(void *o, int32_t v, uint32_t s) { assert(obj(o) == &panel && s == 0); wrote(&panel); panel.pb = v; }
+/* the body only; 0 only on a shown body; the stock 6 back also on a hidden one (a stock card's style, not a draw) */
+void tio_lv_obj_set_style_text_line_space(void *o, int32_t v, uint32_t s)
+{
+  assert(obj(o) == &body && s == 0 && (v == 6 || !body.hidden));
+  body.writes++; events++; body.ls = v;
+}
 
 static void put(uint32_t off, const Obj *p)
 {
@@ -99,6 +109,7 @@ static void world(void)
   put(0x1f4, &divider); put(0x1f8, &app); put(0x1fc, &body); put(0x200, &reply);
   page[0x60] = 1; page[0x61] = 1;
   panel.radius = 12; panel.pl = panel.pr = panel.pt = panel.pb = 10;
+  body.ls = 6;                                       /* the card build's body line space */
   card.w = panel.w = 524; card.h = panel.h = 164;
   divider.hidden = 1;
   layout_calls = events = 0; first_event_was_layout = 0; layout_arg = NULL;
@@ -177,6 +188,7 @@ int main(void)
   assert(app.x == 32 && app.y == 0 && app.w == 490 && app.h == 26);
   assert(title.x == 0 && title.y == 34 && title.w == 522 && title.h == 26);
   assert(body.x == 0 && body.y == 68 && body.w == 522 && body.h == 90);
+  assert(body.ls == 0);                              /* G9: pitch 18 = the 18 px line + 0 in stock's 90 px box: 5 lines */
   assert(icon.x == 0 && icon.y == -1 && icon.w == 24 && icon.h == 24 && icon.writes == 0);
   assert(reply.hidden && reply.writes == 0 && sub.writes == 0 && divider.writes == 0);
   assert(align_y == 2);
@@ -202,6 +214,7 @@ int main(void)
             assert(same(once, snap()) && align_y == y1);
             int empty = !h && !t && !n;
             assert(empty ? (panel.w == 524 && panel.radius == 12 && y1 == 8) : (panel.w == 532 && panel.radius == 0 && y1 == 2));
+            assert(body.ls == (n > 0 ? 0 : 6));         /* G9: 0 on a shown body; a hidden body keeps 6, unwritten */
             states++;
           }
   assert(states == 4 * 2 * 6 * 4);
@@ -225,8 +238,21 @@ int main(void)
     layout_calls = events = 0;
     notif_card_geometry(H(0), page);
     assert(layout_calls == 1 && same(before, snap()) && notif_card_lift_y(page, 8) == 8);
-    assert(holes[i] == 0x1e0 ? events == 1 : events <= 2);   /* at most the radius back to 12 when the panel is there */
+    /* no card: only the stock call; no panel: the line space back to 6; no container: the radius and the line space */
+    assert(holes[i] == 0x48 ? events == 1 : holes[i] == 0x1e0 ? events == 2 : events == 3);
+    assert(body.ls == 6);
     memcpy(page + holes[i], &keep, sizeof keep);
+  }
+  {                                                 /* G9: a card that keeps stock with no body object: no call on NULL */
+    uint32_t keep, zero = 0;
+    memcpy(&keep, page + 0x1fc, sizeof keep);
+    memcpy(page + 0x1fc, &zero, sizeof zero);
+    page[0x61] = 2;
+    layout_calls = events = 0;
+    notif_card_geometry(H(0), page);
+    assert(layout_calls == 1 && events == 2 && panel.radius == 12);   /* the stock call and the radius only */
+    page[0x61] = 1;
+    memcpy(page + 0x1fc, &keep, sizeof keep);
   }
   layout_calls = events = 0;
   notif_card_geometry(H(1), page);                  /* a card that is not the page's: never reached by stock */
@@ -249,9 +275,16 @@ int main(void)
     align_step();
     Snap got = snap();
     stock.o[1].radius = 12;                           /* panel: the create function's radius */
+    stock.o[8].ls = 6;                                /* body: the card build's line space (G9) */
     assert(same(stock, got));
-    assert(panel.radius == 12 && panel.writes == 1 && card.writes == 0 && body.writes == 0 && title.writes == 0);
+    assert(panel.radius == 12 && panel.writes == 1 && card.writes == 0 && body.writes == 1 && title.writes == 0);
+    assert(body.ls == 6);
     assert(notif_card_lift_y(page, 8) == 8 && notif_geom_applies(page) == 0);
+    /* G9: the next top card (a layout pass, then the align step) takes pitch 18 again */
+    page[0x60] = 1; page[0x61] = 1; box.hidden = 0; icon.hidden = 0;
+    stock_layout((State){1, 1, 3, 0, 0, 0});
+    align_step();
+    assert(panel.radius == 0 && body.ls == 0 && body.h == 90);
   }
 
   /* G6: the lift follows the geometry's decision, and the geometry's writes leave the decision as it was */
@@ -302,7 +335,8 @@ int main(void)
   printf("PASS notif geometry: the stock call first; full card 532 x 168, radius 0, padding 4, content 522, title/body "
          "x 0 w 522, app name x 32 w 490, lift y 2; idempotent over %d states (twice, and after a fresh layout); NULL page, "
          "card, panel or container and a foreign card: only the stock call; smartflight, suggestion, centred, no item, "
-         "hidden container and empty card keep stock with radius 12; reply bar centred at panel height + 8; label rules\n",
+         "hidden container and empty card keep stock with radius 12 and body line space 6; reply bar centred at panel "
+         "height + 8; label rules; pitch 18: body line space 0 on a geometry card, again after a stock card\n",
          states);
   return 0;
 }

@@ -11,9 +11,10 @@ int notif_geom_applies(const uint8_t *page);
 
 /* The target of 'Call site notif_geometry' (notif_geom_thunk.S), in place of the align step's layout pass on the card:
    the stock call with the same card first, then, when notif_geom_applies(page), the card, panel, container, labels and
-   reply bar set to the geometry from what the layout wrote; otherwise only the panel's radius set back to stock's 12
-   (the one style the layout does not write again). Running it again, with or without a layout pass in between, gives
-   the same objects. */
+   reply bar set to the geometry from what the layout wrote, and a shown body's text line space set to 0 (pitch 18);
+   otherwise only the panel's radius set back to stock's 12 and the body's line space back to stock's 6 (the two styles
+   the layout does not write again). Running it again, with or without a layout pass in between, gives the same
+   objects. */
 void notif_card_geometry(void *card, uint8_t *page);
 
 /* The y offset for 'Call site notif_lift' (notif_geom_thunk.S), the align step's lv_obj_align(card, TOP_MID, 0, 8):
@@ -33,4 +34,6 @@ void notif_card_lift_thunk(void *card, uint32_t align, int32_t x, int32_t y);
 #define NOTIF_GEOM_TEXT_W (NOTIF_GEOM_CONTENT_W - NOTIF_GEOM_LABEL_X)                     /* 490 */
 #define NOTIF_GEOM_LIFT_Y 2       /* the card's top offset in the page root (stock 8) */
 #define NOTIF_GEOM_STOCK_W 524    /* the layout's W for every card but smartflight's (472) */
+#define NOTIF_GEOM_BODY_LINE_SPACE 0    /* the body's text line space: pitch 18 = the 18 px line + 0 (owner, 2026-12-06) */
+#define NOTIF_GEOM_STOCK_LINE_SPACE 6   /* the body's text line space the card build sets, once */
 #endif

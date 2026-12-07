@@ -42,4 +42,8 @@ extern void tio_lv_obj_set_style_pad_top(void *obj, int32_t value, uint32_t sele
 extern void tio_lv_obj_set_style_pad_bottom(void *obj, int32_t value, uint32_t selector);
 extern void tio_lv_obj_set_style_pad_left(void *obj, int32_t value, uint32_t selector);
 extern void tio_lv_obj_set_style_pad_right(void *obj, int32_t value, uint32_t selector);
+/* The card at pitch 18 (notif_geom.c): lv_obj_set_style_text_line_space (obj, value, selector), the setter the card
+   build calls with 6 on the body label (and the label style function with 0 on all four labels before it). It entered
+   the tree through the rebase table (addLinkld). */
+extern void tio_lv_obj_set_style_text_line_space(void *obj, int32_t value, uint32_t selector);
 #endif

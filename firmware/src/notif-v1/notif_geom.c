@@ -30,12 +30,20 @@
      title   with a header row above it: x 0, width 522; else (it shares the icon's row): x 32, width 490
      body    with anything above it: x 0, width 522; else x 32, width 490
      reply bar  x = (card width - its width) / 2, y = panel height + 8
-   No label's y or height and no body line count changes: the line count is stock's (measured at 472 px, so a body can
-   end with an empty line; it never shows fewer characters). Nothing written here is read here, so running the
+   No label's y or height changes, and the body box is stock's (n lines measured at 472 px, n * 26 + (n - 1) * 6 tall).
+
+   Pitch 18 (decomp dirty/emu/tmg23-notif morelines/MORELINES.md; the owner chose it on 2026-12-06): a shown body also
+   gets text line space 0 instead of the 6 the card build gave it. The body is a DOT label with a fixed height, so LVGL
+   draws as many lines as fit in stock's box at the label's own pitch, the font's 18 px line + the line space: a full
+   card's 90 px box holds 5 lines at pitch 18 instead of 4 at 24, with the card's size unchanged. The style change makes
+   the label redo its text and dots on its own. Stock's own measure passes a constant 6 to the text size function and
+   never reads the style back, so the layout's box and line count are the same with either line space. Nothing written here is read here, so running the
    geometry twice with no layout pass in between, or with one in between, gives the same objects (idempotent). Every
    value written is written again by the next layout pass (for shown labels and a shown reply bar, the only ones
-   touched here) except the radius, which only the card's create function sets (12): a card that does not take the
-   geometry gets radius 12 back here, so it is drawn exactly as stock draws it.
+   touched here) except two styles: the radius, which only the card's create function sets (12), and the body's text
+   line space, which only the card build sets (6; the label style function before it sets 0 on all four labels, and no
+   other stock code sets it on the body). A card that does not take the geometry gets both back here, so it is drawn
+   exactly as stock draws it.
 
    When it applies (notif_geom_applies): the top card only (the page's item copy, written by the show handler on every
    path to show_item, has +0x60 != 0 and +0x61 == 1: the same test the align step makes for TOP_MID and the language
@@ -90,9 +98,12 @@ void notif_card_geometry(void *card, uint8_t *page)
   if (!card || !page || field(page, PAGE_CARD) != card) return;
   void *panel = field(page, PAGE_PANEL), *box = field(page, PAGE_CONTAINER), *reply = field(page, PAGE_REPLY);
   if (!notif_geom_applies(page)) {
-    /* stock: the radius is the one style the layout does not write again, so a card that keeps stock after one that
-       took the geometry gets back the radius the card's create function gave the panel */
+    /* stock: the radius and the body's line space are the two styles the layout does not write again, so a card that
+       keeps stock after one that took the geometry gets back the radius the card's create function gave the panel and
+       the line space the card build gave the body */
     if (panel) tio_lv_obj_set_style_radius(panel, STOCK_RADIUS, SEL_MAIN);
+    void *stock_body = field(page, PAGE_BODY);
+    if (stock_body) tio_lv_obj_set_style_text_line_space(stock_body, NOTIF_GEOM_STOCK_LINE_SPACE, SEL_MAIN);
     return;
   }
   void *app = field(page, PAGE_APPNAME), *sub = field(page, PAGE_SUBTITLE), *title = field(page, PAGE_TITLE);
@@ -129,6 +140,7 @@ void notif_card_geometry(void *card, uint8_t *page)
     int below = header || title_on;
     tio_lv_obj_set_x(body, below ? 0 : NOTIF_GEOM_LABEL_X);
     tio_lv_obj_set_size(body, below ? NOTIF_GEOM_CONTENT_W : NOTIF_GEOM_TEXT_W, body_h);
+    tio_lv_obj_set_style_text_line_space(body, NOTIF_GEOM_BODY_LINE_SPACE, SEL_MAIN);   /* pitch 18 */
   }
   if (reply_on) {
     tio_lv_obj_set_x(reply, (card_w - reply_w) / 2);

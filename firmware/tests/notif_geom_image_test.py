@@ -30,7 +30,14 @@ Checks:
      mov r1,r3; bl notif_card_lift_y; mov r3,r0; pop.w {r0,r1,r2,lr}; b.w lv_obj_align (the stock callee);
   4. built: in the stock part of the image no other BL, BLX, B.W or B<c>.W reaches the two thunks, and no aligned word
      holds a pointer to them; in the module, every 32-bit branch to notif_card_geometry or notif_card_lift_y lies in its
-     thunk, and no aligned module word points at either.
+     thunk, and no aligned module word points at either;
+  5. pitch 18 (the body's text line space 0, and 6 back on a card that keeps stock): stock: the card build and the label
+     style function have their pinned SHA-256, the card build gives the body line space 6 (movs r2,#0; movs r1,#6;
+     ldr.w r0,[r4,#0x1fc]; BL lv_obj_set_style_text_line_space) and the label style function 0, and the stock image's
+     32-bit branches to that setter (every halfword decoded) are exactly the 17 listed, so in the notification page no
+     other code sets the body's line space (indirect calls and style objects are not covered); built: the card build is
+     the stock bytes, and notif_card_geometry holds exactly two calls of the setter, BL or a B.W tail call (0 on a
+     geometry card, 6 back on a stock one).
 No pins of the tree are checked and nothing touches a device.
 
   python3 -I firmware/tests/notif_geom_image_test.py --zip <firmware ZIP> --stock <stock 1.0.6.11 ZIP> [--llvm-bin DIR | --built DIR]
@@ -57,6 +64,15 @@ UPDATE_LAYOUT=0x1056_a2dc
 OBJ_ALIGN=0x1056_93f0
 MOV_R4_R0,MOV_R1_R4,MOV_R0_R4,MOV_R1_R3,MOV_R3_R0=0x4604,0x4621,0x4620,0x4619,0x4603
 PUSH_R0_R2_LR,POP_W=0xb507,(0xe8bd,0x4007)
+LINE_SPACE=0x1056_d128     # lv_obj_set_style_text_line_space (obj, value, selector)
+PITCH_PINNED={   # pitch 18: the two stock functions that set the card labels' line space
+    'card build':((0x108c_27a4,0x108c_28d4),'be19344a9cbe3c1705fa824ad0edfdcaa7c8f8496a542fef636aa88d4449e5e6'),
+    'label style':((0x108c_2204,0x108c_2270),'616a61d08021d384003be8120aa174e76485605fd6c1c90b83d8ab95687c73b3'),
+}
+BODY_LS_CALL=0x108c_28ba   # movs r2,#0; movs r1,#6; ldr.w r0,[r4,#0x1fc]; bl lv_obj_set_style_text_line_space
+LABEL_LS_CALL=0x108c_224a  # movs r2,r5 (0); mov r1,r5 (0); mov r0,r4; bl lv_obj_set_style_text_line_space
+LS_CALLERS={0x106b_66fa,0x106d_087e,0x106d_1462,0x106d_3158,0x1076_fbda,0x108c_1bcc,0x108c_2250,0x108c_28c2,0x108e_3a70,
+            0x108e_5898,0x108e_591c,0x108e_aadc,0x108f_05c4,0x108f_06b4,0x108f_08be,0x108f_9b42,0x108f_fa14}
 
 def sha(b):return hashlib.sha256(b).hexdigest()
 def span(image,lo,hi):return image[lo-FLASH:hi-FLASH]
@@ -98,14 +114,26 @@ def check(tree_zip,stock_zip,symbols,mapping=None):
     assert H.expect_branch(image,lthunk+16,'b.w','lift thunk stock call')==OBJ_ALIGN,'lift thunk: the stock call is not b.w lv_obj_align'
     # 4. no other way in: the stock part reaches the thunks only at the two sites; only the thunks reach the C entries
     watched={gthunk:'notif_card_geometry_thunk',lthunk:'notif_card_lift_thunk'}
-    found=set()
+    found,ls_callers=set(),set()
     for off in range(0,len(stock)-8-3,2):
         addr=FLASH+off
         got=H.branch32(image,addr)
         if got and got[1] in watched:found.add((addr,got[1]))
+        got=H.branch32(stock,addr)
+        if got and got[1]==LINE_SPACE:ls_callers.add(addr)
         if off%4==0 and struct.unpack_from('<I',image,off)[0]&~1 in watched:found.add((addr,'pointer'))
     want={(GEOM_SITE,gthunk),(LIFT_SITE,lthunk)}
     assert found==want,'other ways into the geometry thunks: %s'%sorted('%#x'%f[0] for f in found-want)
+    # 5. pitch 18
+    for what,((lo,hi),digest) in PITCH_PINNED.items():
+        assert sha(span(stock,lo,hi))==digest,'stock: the %s is not the bytes pitch 18 was read on'%what
+        assert span(image,lo,hi)==span(stock,lo,hi) or what=='label style','the built %s differs from stock'%what
+    assert span(stock,BODY_LS_CALL,BODY_LS_CALL+8)==bytes.fromhex('00220621d4f8fc01') and H.branch32(stock,BODY_LS_CALL+8)==('bl',LINE_SPACE),'stock: the card build does not give the body line space 6'
+    assert span(stock,LABEL_LS_CALL,LABEL_LS_CALL+6)==bytes.fromhex('2a4629462046') and H.branch32(stock,LABEL_LS_CALL+6)==('bl',LINE_SPACE),'stock: the label style function does not give the labels line space 0'
+    assert ls_callers==LS_CALLERS,'stock: the branches to lv_obj_set_style_text_line_space are not the 17 listed: %s'%sorted('%#x'%a for a in ls_callers^LS_CALLERS)
+    lo,hi=extent(symbols,geom)
+    ls_bl=[a for a in range(lo&~1,hi-3,2) if H.branch32(image,a) in (('bl',LINE_SPACE),('b.w',LINE_SPACE))]
+    assert len(ls_bl)==2,'notif_card_geometry: %d calls of lv_obj_set_style_text_line_space, not 2'%len(ls_bl)
     if mapping is not None:
         (text_lo,text_hi),(ro_lo,ro_hi),runs=mapping
         inside={geom:[extent(symbols,gthunk)],lift:[extent(symbols,lthunk)]}
@@ -138,6 +166,7 @@ def main():
     print('PASS notif geometry image: align step BL %#x -> notif_card_geometry_thunk %#x (mov r1,r4; b.w notif_card_geometry '
           '%#x); BL %#x -> notif_card_lift_thunk %#x (y from notif_card_lift_y %#x, then b.w lv_obj_align); the align step is '
           'stock outside its two sites and the seven stock functions match their pinned bytes; nothing else reaches the '
-          'thunks or their C entries'%(GEOM_SITE,gthunk,geom,LIFT_SITE,lthunk,lift))
+          'thunks or their C entries; pitch 18: the card build (body line space 6) and the label style function are '
+          'pinned, the 17 stock callers of the line space setter are the listed ones, notif_card_geometry calls it twice'%(GEOM_SITE,gthunk,geom,LIFT_SITE,lthunk,lift))
     return 0
 if __name__=='__main__':sys.exit(main())
