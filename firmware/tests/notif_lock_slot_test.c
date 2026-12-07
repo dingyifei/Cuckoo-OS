@@ -1,0 +1,232 @@
+/* Host test for the notification card font's slot in the lock's heap state (TMG23): the real lock_card_font_slot of
+ * src/lock-v1/lock_native.c, compiled with the lock it lives in, called by the real notif_card_font and
+ * notif_card_long_mode (src/notif-v1/notif_card.c) and the real tft_card16_font_new (src/font-v1/font_test.c).
+ *
+ * The lock and its stock model come from tests/lock_native_test.c, included whole (its main is renamed and never run), so
+ * lock_card_font_slot, the static ui() it calls and the anchor ui() walks (lock_anchor.c) are the shipped code; only the
+ * stock calls below them are stubbed, as there. This file adds the font side's stock: the LVGL heap (malloc, so a free
+ * of the font would show as a use after free under ASan), the built-in font, the 20 px default chain's font, and the
+ * label setters.
+ *
+ * Cases (decomp dirty/emu/tmg23-notif/u16/build/BUILD16.md, "tmg23n(4t)"):
+ * (a)  lock state present (a PIN set, rebooted: locked and dark): the slot is &c->card_font of that LockCtl, NULL from
+ *      boot, the same address on every call, and finding it allocates nothing; with the anchor displaced (a foreign node
+ *      at the head of stock's interceptor list) it is still found, as the lock finds itself;
+ * (b)  lock state absent (no boot, ui() NULL): NULL; notif_card_font gives NULL, a long-mode call is only the stock call,
+ *      and nothing is allocated (no font, and no lock: the anchor list stays empty);
+ * (c)  slot already filled: the same pointer comes back, and notif_card_font returns what the slot holds and makes no
+ *      second font;
+ * (d)  the card rebuilt after onDestroy -> onInit (the stock rebuild path, decomp dirty/emu/tmg23-notif/paging/
+ *      DESIGN-R2.md section 5.1, M4): onDestroy runs no code of ours and drops the card's four labels; the lock keeps
+ *      running (ticks, keys, a phone query); onInit builds four new labels, each gets the SAME card_font pointer, no
+ *      second font is made and the first is not freed (its bytes are read after the rebuild);
+ * (e)  the lock feature off (no lock file: TLK_OFF): the slot exists and the font IS made. The lock switch is not a font
+ *      switch.
+ * Built with the tree's base flags, like tmg13-lock-native. */
+#define main lock_native_test_main
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wreturn-type"   /* its main relies on main's implicit return 0; renamed, it is never called */
+#include "lock_native_test.c"
+#pragma clang diagnostic pop
+#undef main
+#include "notif-v1/notif_card.h"
+
+/* ------------------------------------------------------------------ the font side's stock */
+static void ls_glyph_dsc(void) {}
+static const void *ls_fmt_txt_bitmap(const void *glyph, uint32_t letter, void *draw_buf)
+{
+  (void)glyph;
+  (void)letter;
+  return draw_buf;
+}
+const TFTFont tio_lv_font_builtin = {ls_glyph_dsc, (void (*)(void))ls_fmt_txt_bitmap, NULL, 16, 3, 0, -1, 1, NULL, NULL, NULL};
+static void ls_freetype_bitmap(void) {}
+static const TFTFont ls_roboto20 = {ls_glyph_dsc, ls_freetype_bitmap, NULL, 26, 6, 0, -1, 1, NULL, NULL, NULL};
+static int ls_allocs, ls_font_requests;
+void *tio_lv_malloc(size_t bytes)
+{
+  assert(bytes == sizeof(TFTFont));   /* only the card font is made here; never the boot pair */
+  ls_allocs++;
+  return malloc(bytes);
+}
+const TFTFont *app_font_get(int size, int pixel, int kind, int style)
+{
+  assert(size == TIO_STOCK_FONT_SIZE_TEXT && pixel == 0 && kind == 0 && style == TIO_STOCK_FONT_STYLE_REGULAR);
+  ls_font_requests++;
+  return &ls_roboto20;
+}
+void font_preload_reset(void) { assert(!"the boot shim never runs in this test"); }
+void *font_find_node(int route, int size, int style, void **first)
+{
+  (void)route;
+  (void)size;
+  (void)style;
+  (void)first;
+  assert(!"the boot shim never runs in this test");
+  return NULL;
+}
+static int ls_modes, ls_fonts;
+static void *ls_font_obj[16];
+static const void *ls_font_set[16];
+void tio_lv_label_set_long_mode(void *label, uint32_t mode)
+{
+  (void)label;
+  (void)mode;
+  ls_modes++;
+}
+void menu_text_font(void *obj, void *font, uint32_t selector)
+{
+  assert(selector == 0 && ls_fonts < 16);
+  ls_font_obj[ls_fonts] = obj;
+  ls_font_set[ls_fonts] = font;
+  ls_fonts++;
+}
+
+/* ------------------------------------------------------------------ the card */
+/* notif_create's card build: four new labels, the label style function's long-mode call on each (retargeted to
+   notif_card_long_mode), then the layout, whose thunk asks notif_card_font for r6 (the thunk is Arm code; this is its C
+   call). Labels are new objects at every build, as after onDestroy -> onInit. Returns the layout's font. */
+static char ls_labels[16];
+static int ls_next_label;
+static const TFTFont *ls_card_build(void)
+{
+  for (int i = 0; i < 4; i++) notif_card_long_mode(&ls_labels[ls_next_label++ % 16], 1u);
+  return notif_card_font();
+}
+static void ls_counts_reset(void) { ls_allocs = ls_font_requests = ls_modes = ls_fonts = 0; ls_next_label = 0; }
+
+/* A lock with a PIN, rebooted: locked and dark (the phone sets the PIN, then RAM is gone). */
+static LockCtl *ls_boot_locked(void)
+{
+  reset_world(false);
+  (void)boot();
+  folded = true;
+  TLKCommand pin = {.pin = {2, 0, 0, 5}};
+  TLKReply r = op(TLK_OP_SET_PIN, &pin);
+  folded = false;
+  assert(r.result == TLK_R_OK && (r.flags & TLK_F_ENABLED));
+  reset_world(true);
+  LockCtl *c = boot();
+  assert(c->svc.lock.state == TLK_DARK && c->locked && c->dark);
+  ls_counts_reset();
+  return c;
+}
+
+/* (a) Lock state present: the slot is this LockCtl's card_font, zeroed at boot, found with no allocation, and found with
+   the anchor displaced. */
+static void case_a(void)
+{
+  LockCtl *c = ls_boot_locked();
+  const void **slot = lock_card_font_slot();
+  assert(slot == &c->card_font && *slot == NULL);   /* zeroed at boot with the rest: no earlier boot's font is carried */
+  assert(lock_card_font_slot() == slot && lock_card_font_slot() == slot);
+  assert(ls_allocs == 0 && lock_anchor_any() == c);   /* finding the slot allocates nothing and makes no second lock */
+  /* The anchor displaced: a foreign interceptor node in front of ours (stock's list); ui() walks to ours. */
+  AnchorNode foreign = {.name = "foreign", .handler = NULL, .next = tio_key_interceptors};
+  tio_key_interceptors = &foreign;
+  assert(!lock_anchor_any() && lock_card_font_slot() == slot);
+  tio_key_interceptors = foreign.next;
+  assert(lock_anchor_any() == c && ls_allocs == 0);
+}
+
+/* (b) Lock state absent: a fresh boot before the lock's first call; ui() finds nothing (no anchor node, no timer). */
+static void case_b(void)
+{
+  reset_world(false);
+  ls_counts_reset();
+  assert(!lock_anchor_any() && !tio_key_interceptors);
+  assert(lock_card_font_slot() == NULL);
+  assert(notif_card_font() == NULL);
+  notif_card_long_mode(&ls_labels[0], 1u);
+  assert(ls_modes == 1 && ls_fonts == 0);   /* the stock call only: the label keeps stock's font */
+  assert(ls_card_build() == NULL && ls_modes == 5 && ls_fonts == 0);
+  assert(ls_allocs == 0 && ls_font_requests == 0);   /* no font made */
+  assert(!lock_anchor_any() && !tio_key_interceptors);   /* and no lock made for the card */
+}
+
+/* (c) The slot already filled: the same pointer back, and notif_card_font returns what it holds, no second font. */
+static void case_c(void)
+{
+  LockCtl *c = ls_boot_locked();
+  static const TFTFont kept = {ls_glyph_dsc, ls_freetype_bitmap, NULL, 18, 3, 0, -2, 1, NULL, NULL, NULL};
+  const void **slot = lock_card_font_slot();
+  assert(slot == &c->card_font);
+  *slot = &kept;
+  assert(lock_card_font_slot() == slot && *lock_card_font_slot() == &kept);
+  assert(notif_card_font() == &kept && notif_card_font() == &kept);
+  assert(ls_card_build() == &kept && ls_fonts == 4);
+  for (int i = 0; i < 4; i++) assert(ls_font_set[i] == &kept);
+  assert(ls_allocs == 0 && ls_font_requests == 0 && c->card_font == &kept);
+}
+
+/* (d) The first card makes the font; the card is rebuilt after onDestroy -> onInit and reuses it. */
+static void case_d(void)
+{
+  LockCtl *c = ls_boot_locked();
+  const void **slot = lock_card_font_slot();
+  const TFTFont *f1 = ls_card_build();
+  assert(f1 && slot == &c->card_font && c->card_font == f1 && ls_allocs == 1 && ls_fonts == 4);
+  for (int i = 0; i < 4; i++) assert(ls_font_obj[i] == &ls_labels[i] && ls_font_set[i] == f1);
+  TFTFont snap;
+  memcpy(&snap, f1, sizeof snap);
+  /* onDestroy: stock zeroes the four label slots and the card object; no code of ours runs. The lock keeps running in
+     between: its tick, the keypad, a phone query, an unlock (the cover is dropped). */
+  for (int i = 0; i < 8; i++) {
+    ms += 250;
+    do_tick();
+  }
+  ms += 100;
+  key(TIO_STOCK_KEY_CONFIRM);
+  TLKReply r = phone(TLK_OP_QUERY, 0, NULL);
+  assert(r.result == TLK_R_OK);
+  r = unlock();
+  assert(r.result == TLK_R_OK && c->svc.lock.state == TLK_UNLOCKED);
+  for (int i = 0; i < 8; i++) {
+    ms += 250;
+    do_tick();
+  }
+  assert(lock_card_font_slot() == slot && c->card_font == f1);   /* the lock never touches the slot */
+  /* onInit: notif_create builds the card again: four NEW labels, each given the same font; no second font, no free. */
+  const TFTFont *f2 = ls_card_build();
+  assert(f2 == f1 && c->card_font == f1 && ls_allocs == 1 && ls_font_requests == 1 && ls_fonts == 8 && ls_modes == 8);
+  for (int i = 4; i < 8; i++) assert(ls_font_obj[i] == &ls_labels[i] && ls_font_set[i] == f1);
+  for (int i = 0; i < 4; i++) assert(ls_font_obj[i] != ls_font_obj[i + 4]);   /* the labels were re-created */
+  assert(memcmp(&snap, f1, sizeof snap) == 0);   /* read after the rebuild: still allocated (ASan) and unchanged */
+  /* A second card after that, and the language callback's layout: the same font again. */
+  assert(ls_card_build() == f1 && notif_card_font() == f1 && ls_allocs == 1);
+}
+
+/* (e) The lock feature off (no lock file): TLK_OFF, and the font is still made. The lock switch is not a font switch. */
+static void case_e(void)
+{
+  reset_world(false);
+  ls_counts_reset();
+  LockCtl *c = boot();
+  assert(c->svc.lock.state == TLK_OFF && !c->locked);
+  assert(lock_card_font_slot() == &c->card_font && c->card_font == NULL);
+  const TFTFont *f = notif_card_font();
+  assert(f && c->card_font == f && ls_allocs == 1);
+  assert(f->line_height == 18 && f->base_line == 3 && f->fallback == &ls_roboto20);
+  assert(f->get_glyph_bitmap != tio_lv_font_builtin.get_glyph_bitmap);   /* the module's NULL-buffer-safe callback */
+  assert(((TFTGlyphBitmap)f->get_glyph_bitmap)(NULL, 'A', NULL) == NULL);
+  assert(ls_card_build() == f && ls_fonts == 4 && ls_allocs == 1);
+  for (int i = 0; i < 4; i++) assert(ls_font_set[i] == f);
+}
+
+/* All cases in order, or the one named by the argument ("a" to "e"; the kill-check runs them one by one). */
+int main(int argc, char **argv)
+{
+  static void (*const cases[])(void) = {case_a, case_b, case_c, case_d, case_e};
+  if (argc > 1) {
+    assert(argv[1][0] >= 'a' && argv[1][0] <= 'e' && !argv[1][1]);
+    cases[argv[1][0] - 'a']();
+    printf("PASS notif_lock_slot case %s\n", argv[1]);
+    return 0;
+  }
+  for (unsigned i = 0; i < 5; i++) cases[i]();
+  puts("PASS notif_lock_slot: the real lock_card_font_slot: lock state present (locked, and with the anchor displaced) "
+       "gives &card_font with no allocation; no lock state gives NULL, no font and no lock; a filled slot is returned "
+       "and no second font is made; the card rebuilt after onDestroy -> onInit gets the same font on its new labels, "
+       "no second font, no free; with TLK_OFF the font is still made");
+  return 0;
+}
