@@ -79,7 +79,7 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
 
 **3. Black is the container.** The waveguide adds light, so `lens-black` is see-through.
 - Never draw filled boxes, cards, backgrounds or button shapes. Group items by position and intensity.
-- Intensity steps down with priority: band B uses `lens-full`, band M uses `lens-high`, band T uses `lens-mid` (18px or larger only).
+- Intensity steps down with priority: band B uses `lens-full`, band M uses `lens-high`, band T uses `lens-mid` (18px or larger only). One exception, the owner's of 2026-12-06: on the notification card the app name and the bell draw at `lens-mid` at 16px, to be checked on the lens (owner checklist).
 - `lens-track` is for tracks and dividers, never text.
 
 **4. No buttons. One-dimensional focus.**

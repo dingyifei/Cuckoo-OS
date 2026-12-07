@@ -1,6 +1,8 @@
 # Third-party components
 
-## Pixel font in the patched firmware (from TMG21; first released in TMG22)
+## Pixel fonts in the patched firmware
+
+### Fusion Pixel Font, as turbo-px12 (from TMG21; first released in TMG22)
 
 The patched glasses firmware contains glyph tables made from **Fusion Pixel Font 12px Mono**, release 2026.11.10 (https://github.com/TakWolf/fusion-pixel-font), Copyright (c) 2022, TakWolf (https://takwolf.com). Fusion Pixel Font includes glyphs from Ark Pixel Font (Copyright (c) 2021, TakWolf), Galmuri (Copyright (c) 2019–2025 Lee Minseo) and Cubic 11. Cubic 11's license file carries the notices of the fonts it builds on: JF Dot M+H 12 (Copyright (c) 2005 M+ FONTS PROJECT) and M+ BITMAP FONTS (Copyright (C) 2002-2004 COZ).
 
@@ -8,6 +10,17 @@ The patched glasses firmware contains glyph tables made from **Fusion Pixel Font
 - **What we changed.** The tables in `firmware/src/font-v1/font_tables.inc` are a Modified Version: a subset of the font, converted to 1-bit tables, and doubled for 24 px. They are named `turbo-px12` in the source and are not the original font.
 - **What license the tables are under.** The tables, in source form and inside a built firmware image, stay under the SIL Open Font License 1.1. The root PolyForm Noncommercial license does not apply to them. The generator script `firmware/tools/font_tables.py` is original project code.
 - **In built firmware.** The AP image carries a short notice string: the font's name and release, the copyright lines of Fusion Pixel Font, Ark Pixel Font and Galmuri, the license's name and where the license texts are. It does not hold the license texts or Cubic 11's notices. Anyone who passes on a built firmware file, or a phone build that carries one, must pass on the license texts from `firmware/src/font-v1/LICENSES/` with it.
+
+### GNU Unifont, as turbo-px16 (TMG23 work, not yet released)
+
+The notification card of the patched glasses firmware uses glyph tables named **turbo-px16**, derived from **GNU Unifont** 18.0.02 (https://unifoundry.com/unifont/, https://ftp.gnu.org/gnu/unifont/unifont-18.0.02/), Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, David Corbett, Ælla Chiana Moskopp, Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.
+
+- **License.** GNU Unifont is offered under two licenses; we use it under the SIL Open Font License, Version 1.1. The license text, with the copyright notice above in front of it (the release's own `OFL-1.1.txt` has none), is [`firmware/src/font-v1/LICENSES/unifont-OFL.txt`](firmware/src/font-v1/LICENSES/unifont-OFL.txt). No Reserved Font Name is declared.
+- **What we changed.** The table in `firmware/src/font-v1/font16_tables.inc` is a Modified Version: a subset of the font (3,872 code points: Latin, common punctuation and symbols, and the 3,500 common simplified hanzi), converted to 1-bit tables. It is named `turbo-px16` in the source and is not the original font.
+- **What license the table is under.** The table, in source form and inside a built firmware image, stays under the SIL Open Font License 1.1 only. The root PolyForm Noncommercial license does not apply to it. The generator script `firmware/tools/font16_tables.py` is original project code.
+- **In built firmware.** The AP image carries a notice string with the font's name, the copyright notice above, the license's name and the whole license text (the bytes of `unifont-OFL.txt`). Anyone who passes on a built firmware file, or a phone build that carries one, must pass on the license texts from `firmware/src/font-v1/LICENSES/` with it.
+
+> **Draft, for the manager and the owner (not yet decided):** how the license texts travel with published binaries. Proposed: attach the five texts in `firmware/src/font-v1/LICENSES/` (or one file holding them) to each GitHub release that carries a firmware ZIP or an IPA, name them in the release notes, and add them to the IPA as a resource. The OTA ZIP itself stays unchanged, because it must reproduce byte for byte; inside it the AP image is compressed, so the notice strings are not visible without unpacking it.
 
 ## TVP2 / TAR2 AirPlay receiver (2026-10-23)
 
