@@ -37,7 +37,17 @@ Checks:
      32-bit branches to that setter (every halfword decoded) are exactly the 17 listed, so in the notification page no
      other code sets the body's line space (indirect calls and style objects are not covered); built: the card build is
      the stock bytes, and notif_card_geometry holds exactly two calls of the setter, BL or a B.W tail call (0 on a
-     geometry card, 6 back on a stock one).
+     geometry card, 6 back on a stock one);
+  6. stepped intensity (the app name at lens-mid 0x007700 and the icon at opa 0x77 on a geometry card, stock's lens-full
+     and opa 255 back on a stock one): stock: the label style function (pinned in 5) gives its label text colour lens-full
+     (movs r5,#0; mov.w r3,#0xff00; strb r5,[r7,#6]; strh r3,[r7,#4]; mov r2,r5; mov r0,r4; ldr r1,[r7,#4]; BL
+     lv_obj_set_style_text_color: the colour bytes 00 ff 00, blue green red); the card build (pinned in 5) calls it right
+     after storing each of the four labels (str.w r0,[r4,#0x1f8 / 0x1ec / 0x1f0 / 0x1fc]) and makes the icon with
+     lv_image_create, stored at +0x1e8; in the card code [0x108c_1b7c, 0x108c_7400) (static/STATIC.md's range) the 32-bit
+     branches to lv_obj_set_style_text_color are exactly the 10 listed and to lv_obj_set_style_opa exactly the 5 listed,
+     each read on its bytes (CENSUS below): only the label style function writes a card label's colour, and nothing
+     writes the icon's opa (indirect calls and style objects are not covered); built: the same branches in the card code
+     (no new one), and notif_card_geometry holds exactly one call of each setter, BL or a B.W tail call.
 No pins of the tree are checked and nothing touches a device.
 
   python3 -I firmware/tests/notif_geom_image_test.py --zip <firmware ZIP> --stock <stock 1.0.6.11 ZIP> [--llvm-bin DIR | --built DIR]
@@ -73,6 +83,27 @@ BODY_LS_CALL=0x108c_28ba   # movs r2,#0; movs r1,#6; ldr.w r0,[r4,#0x1fc]; bl lv
 LABEL_LS_CALL=0x108c_224a  # movs r2,r5 (0); mov r1,r5 (0); mov r0,r4; bl lv_obj_set_style_text_line_space
 LS_CALLERS={0x106b_66fa,0x106d_087e,0x106d_1462,0x106d_3158,0x1076_fbda,0x108c_1bcc,0x108c_2250,0x108c_28c2,0x108e_3a70,
             0x108e_5898,0x108e_591c,0x108e_aadc,0x108f_05c4,0x108f_06b4,0x108f_08be,0x108f_9b42,0x108f_fa14}
+
+TEXT_COLOR=0x1056_d0c6     # lv_obj_set_style_text_color (obj, colour, selector): link.ld native_text_color
+OBJ_OPA=0x1056_d180        # lv_obj_set_style_opa (obj, opa, selector), style property 0x5f: link.ld menu_opa
+LABEL_STYLE=0x108c_2204    # the card's label style function (PITCH_PINNED 'label style')
+LABEL_COLOR_CALL=0x108c_2222   # movs r5,#0; mov.w r3,#0xff00; strb r5,[r7,#6]; strh r3,[r7,#4]; mov r2,r5; mov r0,r4; ldr r1,[r7,#4]
+LABEL_COLOR_BYTES='00254ff47f43bd71bb802a4620467968'
+LABEL_STYLE_CALLS={0x108c_2834:0x1f8,0x108c_2844:0x1ec,0x108c_2854:0x1f0,0x108c_28b6:0x1fc}   # app name, title, subtitle, body
+ICON_CREATE,IMAGE_CREATE,ICON_FIELD=0x108c_27ec,0x1057_a180,0x1e8   # bl lv_image_create (panel); str.w r0,[r4,#0x1e8] at +8
+CARD_CODE=(0x108c_1b7c,0x108c_7400)
+CENSUS={   # every 32-bit branch in the card code to the two setters, and the object it passes (read on the bytes)
+    TEXT_COLOR:{0x108c_1bb8:'FUN_108c1b7c: the label it has just made',
+                0x108c_2232:'the label style function: its label (the card build passes the four labels, once per page)',
+                0x108c_2a24:'FUN_108c296c (reply bar): [r5,#0x14]',0x108c_2d20:'FUN_108c2bcc: r9, its own object',
+                0x108c_6938:'FUN_108c68e2: r9, its own object',0x108c_6a8e:'FUN_108c69a8: [r4,#0xc] of its widget',
+                0x108c_6b4c:'FUN_108c69a8: [r4,#0x10]',0x108c_6c2e:'FUN_108c69a8: [r4,#0x18]',
+                0x108c_6d5a:'FUN_108c69a8: [r4,#0x30]',0x108c_6e5a:'FUN_108c69a8: [r4,#0x4c]'},
+    OBJ_OPA:{0x108c_2312:'gap_108c2304, the fade callback: its animation var, the card (+0x48; FUN_108c5034 at 0x108c_511e)',
+             0x108c_2574:'FUN_108c2568 (opa 255): called on [r4,#0x14], [r4,#0x28] and r5 of its callers',
+             0x108c_259a:'FUN_108c258e (opa 255): called on the card (+0x48) and r5 of FUN_108c46b0',
+             0x108c_6924:'FUN_108c68e2: r6, its own object',0x108c_6aaa:'FUN_108c69a8: [r4,#0xc] of its widget'},
+}
 
 def sha(b):return hashlib.sha256(b).hexdigest()
 def span(image,lo,hi):return image[lo-FLASH:hi-FLASH]
@@ -115,12 +146,15 @@ def check(tree_zip,stock_zip,symbols,mapping=None):
     # 4. no other way in: the stock part reaches the thunks only at the two sites; only the thunks reach the C entries
     watched={gthunk:'notif_card_geometry_thunk',lthunk:'notif_card_lift_thunk'}
     found,ls_callers=set(),set()
+    style={t:set() for t in CENSUS};built_style={t:set() for t in CENSUS}
     for off in range(0,len(stock)-8-3,2):
         addr=FLASH+off
         got=H.branch32(image,addr)
         if got and got[1] in watched:found.add((addr,got[1]))
+        if got and got[1] in CENSUS and CARD_CODE[0]<=addr<CARD_CODE[1]:built_style[got[1]].add(addr)
         got=H.branch32(stock,addr)
         if got and got[1]==LINE_SPACE:ls_callers.add(addr)
+        if got and got[1] in CENSUS and CARD_CODE[0]<=addr<CARD_CODE[1]:style[got[1]].add(addr)
         if off%4==0 and struct.unpack_from('<I',image,off)[0]&~1 in watched:found.add((addr,'pointer'))
     want={(GEOM_SITE,gthunk),(LIFT_SITE,lthunk)}
     assert found==want,'other ways into the geometry thunks: %s'%sorted('%#x'%f[0] for f in found-want)
@@ -134,6 +168,17 @@ def check(tree_zip,stock_zip,symbols,mapping=None):
     lo,hi=extent(symbols,geom)
     ls_bl=[a for a in range(lo&~1,hi-3,2) if H.branch32(image,a) in (('bl',LINE_SPACE),('b.w',LINE_SPACE))]
     assert len(ls_bl)==2,'notif_card_geometry: %d calls of lv_obj_set_style_text_line_space, not 2'%len(ls_bl)
+    # 6. stepped intensity
+    assert span(stock,LABEL_COLOR_CALL,LABEL_COLOR_CALL+16)==bytes.fromhex(LABEL_COLOR_BYTES) and H.branch32(stock,LABEL_COLOR_CALL+16)==('bl',TEXT_COLOR),'stock: the label style function does not give its label lens-full'
+    for call,off in LABEL_STYLE_CALLS.items():
+        assert span(stock,call-4,call)==bytes.fromhex('c4f8')+struct.pack('<H',off) and H.branch32(stock,call)==('bl',LABEL_STYLE),'stock: the card build does not style the label at +%#x at %#x'%(off,call)
+    assert H.branch32(stock,ICON_CREATE)==('bl',IMAGE_CREATE) and span(stock,ICON_CREATE+8,ICON_CREATE+12)==bytes.fromhex('c4f8')+struct.pack('<H',ICON_FIELD),'stock: the card build does not keep its lv_image_create result at +0x1e8'
+    for target,listed in CENSUS.items():
+        assert style[target]==set(listed),'stock: the card code\'s branches to %#x are not the %d listed: %s'%(target,len(listed),sorted('%#x'%a for a in style[target]^set(listed)))
+        assert built_style[target]==set(listed),'built: the card code\'s branches to %#x changed: %s'%(target,sorted('%#x'%a for a in built_style[target]^set(listed)))
+    for target,what in ((TEXT_COLOR,'lv_obj_set_style_text_color'),(OBJ_OPA,'lv_obj_set_style_opa')):
+        n=[a for a in range(lo&~1,hi-3,2) if H.branch32(image,a) in (('bl',target),('b.w',target))]
+        assert len(n)==1,'notif_card_geometry: %d calls of %s, not 1'%(len(n),what)
     if mapping is not None:
         (text_lo,text_hi),(ro_lo,ro_hi),runs=mapping
         inside={geom:[extent(symbols,gthunk)],lift:[extent(symbols,lthunk)]}
@@ -167,6 +212,9 @@ def main():
           '%#x); BL %#x -> notif_card_lift_thunk %#x (y from notif_card_lift_y %#x, then b.w lv_obj_align); the align step is '
           'stock outside its two sites and the seven stock functions match their pinned bytes; nothing else reaches the '
           'thunks or their C entries; pitch 18: the card build (body line space 6) and the label style function are '
-          'pinned, the 17 stock callers of the line space setter are the listed ones, notif_card_geometry calls it twice'%(GEOM_SITE,gthunk,geom,LIFT_SITE,lthunk,lift))
+          'pinned, the 17 stock callers of the line space setter are the listed ones, notif_card_geometry calls it twice; '
+          'stepped intensity: the label style function gives lens-full, the card build styles the four labels and keeps the '
+          'icon at +0x1e8, the card code\'s 10 text colour and 5 opa branches are the listed ones (stock and built), '
+          'notif_card_geometry calls each setter once'%(GEOM_SITE,gthunk,geom,LIFT_SITE,lthunk,lift))
     return 0
 if __name__=='__main__':sys.exit(main())

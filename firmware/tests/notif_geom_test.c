@@ -18,11 +18,17 @@
  *   that answer;
  * - G7 the reply bar: centred under the shorter card at panel height + 8, the card 34 taller; a reply bar wider than 532
  *   widens the card and centres the panel, as stock does;
- * - G8 the label rules (header row, title only, body only, the split header) and no write to a hidden label, a label's
- *   y or height;
+ * - G8 the label rules (header row, title only, body only, the split header) and no geometry write to a hidden label,
+ *   a label's y or height;
  * - G9 pitch 18 (morelines/MORELINES.md): a shown body of a geometry card gets text line space 0 on every pass (G2, G3);
  *   a hidden body is not written; a card that keeps stock gets the card build's 6 back (G4, G5), so a stock card after
- *   a pitch-18 card is drawn as stock, and a pitch-18 card after a stock card gets 0 again.
+ *   a pitch-18 card is drawn as stock, and a pitch-18 card after a stock card gets 0 again;
+ * - G10 stepped intensity (design-tweaks/COST.md T1; owner 2026-12-06, "dim app name and bell only"): the label style
+ *   function's lens-full 0x00ff00 on all four labels and the icon's default opa 255 are the model's stock; a geometry
+ *   card gives the app name lens-mid 0x007700 and the icon opa 0x77, shown or hidden, on every pass (G2, G3); the
+ *   title, subtitle and body get no colour write and nothing but the icon gets an opa write, in every state; a card
+ *   that keeps stock after a geometry card gets lens-full and 255 back (G4, G5), and the same page reused through a
+ *   sequence of geometry and stock cards always carries the colours of the card just laid out (G10).
  * Built with the tree's base flags. */
 #include "notif-v1/notif_geom.h"
 #include "notif-v1/notif_stock.h"
@@ -36,6 +42,9 @@ typedef struct {
   int hidden, writes;
   int32_t radius, pl, pr, pt, pb;
   int32_t ls;                  /* text line space (the body's) */
+  uint32_t color;              /* text colour, 0x00RRGGBB (the labels') */
+  int32_t opa;                 /* opa (the icon's) */
+  int cw_n, ow_n;              /* colour and opa writes since the last align step */
 } Obj;
 static Obj card, panel, box, icon, title, sub, divider, app, body, reply;
 static Obj *const all[] = {&card, &panel, &box, &icon, &title, &sub, &divider, &app, &body, &reply};
@@ -43,6 +52,8 @@ static _Alignas(8) uint8_t page[0x300];
 static int layout_calls, events;
 static void *layout_arg;
 static int first_event_was_layout;
+static int stray;              /* colour writes to anything but the app name, opa writes to anything but the icon */
+enum { FULL = 0x00ff00, MID = 0x007700, OPA_MID = 0x77, OPA_STOCK = 0xff };
 
 /* The page holds 32-bit pointers 4 bytes apart, as on the glasses: here each object has a 32-bit handle, and the stubs
    map a handle back to its object. */
@@ -94,6 +105,23 @@ void tio_lv_obj_set_style_text_line_space(void *o, int32_t v, uint32_t s)
   body.writes++; events++; body.ls = v;
 }
 
+/* the stepped intensity's two setters: any object is accepted and recorded, so a write to the wrong one shows in the
+   asserts (the colour the object ends with, stray) instead of stopping here */
+void native_text_color(void *o, uint32_t rgb, uint32_t s)
+{
+  Obj *p = obj(o);
+  assert(s == 0);
+  if (p != &app) stray++;
+  p->color = rgb; p->cw_n++; events++;
+}
+void menu_opa(void *o, uint8_t v, uint32_t s)
+{
+  Obj *p = obj(o);
+  assert(s == 0);
+  if (p != &icon) stray++;
+  p->opa = v; p->ow_n++; events++;
+}
+
 static void put(uint32_t off, const Obj *p)
 {
   uint32_t v = (uint32_t)(uintptr_t)handle(p);
@@ -110,6 +138,9 @@ static void world(void)
   page[0x60] = 1; page[0x61] = 1;
   panel.radius = 12; panel.pl = panel.pr = panel.pt = panel.pb = 10;
   body.ls = 6;                                       /* the card build's body line space */
+  title.color = sub.color = app.color = body.color = FULL;   /* the label style function's text colour, all four */
+  for (unsigned i = 0; i < N_OBJ; i++) all[i]->opa = OPA_STOCK;   /* no stock code sets an opa on these: the default */
+  stray = 0;
   card.w = panel.w = 524; card.h = panel.h = 164;
   divider.hidden = 1;
   layout_calls = events = 0; first_event_was_layout = 0; layout_arg = NULL;
@@ -157,7 +188,7 @@ static Snap snap(void)
   Snap s;
   for (unsigned i = 0; i < N_OBJ; i++) {
     s.o[i] = *all[i];
-    s.o[i].writes = 0;
+    s.o[i].writes = s.o[i].cw_n = s.o[i].ow_n = 0;
     s.o[i].cw = s.o[i].ch = 0;   /* coordinates follow the styles at the next layout pass */
   }
   return s;
@@ -169,9 +200,20 @@ static int32_t align_y;
 static void align_step(void)
 {
   events = 0; first_event_was_layout = 0;
-  for (unsigned i = 0; i < N_OBJ; i++) all[i]->writes = 0;
+  for (unsigned i = 0; i < N_OBJ; i++) all[i]->writes = all[i]->cw_n = all[i]->ow_n = 0;
   notif_card_geometry(H(0), page);
   align_y = page[0x61] == 1 ? notif_card_lift_y(page, 8) : -1;
+}
+
+/* G10: the colours a pass leaves: lens-mid app name and opa 0x77 icon when the geometry applies, else stock's; the
+   title, subtitle and body never written and always lens-full; no stray colour or opa write */
+static void intensity_is(int dim)
+{
+  assert(app.color == (dim ? MID : FULL) && icon.opa == (dim ? OPA_MID : OPA_STOCK));
+  assert(title.color == FULL && sub.color == FULL && body.color == FULL);
+  assert(title.cw_n == 0 && sub.cw_n == 0 && body.cw_n == 0 && divider.cw_n == 0 && icon.cw_n == 0);
+  for (unsigned i = 0; i < N_OBJ; i++) assert(all[i] == &icon || all[i]->opa == OPA_STOCK);
+  assert(stray == 0);
 }
 
 int main(void)
@@ -192,6 +234,8 @@ int main(void)
   assert(icon.x == 0 && icon.y == -1 && icon.w == 24 && icon.h == 24 && icon.writes == 0);
   assert(reply.hidden && reply.writes == 0 && sub.writes == 0 && divider.writes == 0);
   assert(align_y == 2);
+  intensity_is(1);                                   /* G10: app name lens-mid, icon opa 0x77, the rest lens-full */
+  assert(app.cw_n == 1 && icon.ow_n == 1);           /* one write each per pass */
 
   /* G3: idempotence over every state: geometry twice, and geometry, a fresh stock layout, geometry */
   int states = 0;
@@ -215,6 +259,8 @@ int main(void)
             int empty = !h && !t && !n;
             assert(empty ? (panel.w == 524 && panel.radius == 12 && y1 == 8) : (panel.w == 532 && panel.radius == 0 && y1 == 2));
             assert(body.ls == (n > 0 ? 0 : 6));         /* G9: 0 on a shown body; a hidden body keeps 6, unwritten */
+            intensity_is(!empty);                      /* G10: also with the app name hidden (header 0 or 2) */
+            assert(app.cw_n == 1 && icon.ow_n == 1);
             states++;
           }
   assert(states == 4 * 2 * 6 * 4);
@@ -238,9 +284,11 @@ int main(void)
     layout_calls = events = 0;
     notif_card_geometry(H(0), page);
     assert(layout_calls == 1 && same(before, snap()) && notif_card_lift_y(page, 8) == 8);
-    /* no card: only the stock call; no panel: the line space back to 6; no container: the radius and the line space */
-    assert(holes[i] == 0x48 ? events == 1 : holes[i] == 0x1e0 ? events == 2 : events == 3);
+    /* no card: only the stock call; no panel: the colour, the opa and the line space back to stock; no container: the
+       colour, the opa, the radius and the line space */
+    assert(holes[i] == 0x48 ? events == 1 : holes[i] == 0x1e0 ? events == 4 : events == 5);
     assert(body.ls == 6);
+    intensity_is(0);
     memcpy(page + holes[i], &keep, sizeof keep);
   }
   {                                                 /* G9: a card that keeps stock with no body object: no call on NULL */
@@ -250,13 +298,27 @@ int main(void)
     page[0x61] = 2;
     layout_calls = events = 0;
     notif_card_geometry(H(0), page);
-    assert(layout_calls == 1 && events == 2 && panel.radius == 12);   /* the stock call and the radius only */
+    assert(layout_calls == 1 && events == 4 && panel.radius == 12);   /* the stock call, colour, opa and radius only */
     page[0x61] = 1;
     memcpy(page + 0x1fc, &keep, sizeof keep);
   }
   layout_calls = events = 0;
   notif_card_geometry(H(1), page);                  /* a card that is not the page's: never reached by stock */
   assert(layout_calls == 1 && layout_arg == H(1) && events == 1 && same(before, snap()));
+  {                                                 /* G10: no app name and no icon object: no call on NULL */
+    uint32_t keep_a, keep_i, zero = 0;
+    memcpy(&keep_a, page + 0x1f8, sizeof keep_a); memcpy(&keep_i, page + 0x1e8, sizeof keep_i);
+    memcpy(page + 0x1f8, &zero, sizeof zero); memcpy(page + 0x1e8, &zero, sizeof zero);
+    page[0x61] = 2;
+    layout_calls = events = 0;
+    notif_card_geometry(H(0), page);
+    assert(layout_calls == 1 && events == 3);       /* the stock call, the radius and the line space */
+    page[0x61] = 1;
+    stock_layout((State){0, 1, 3, 0, 0, 0});         /* a geometry card with neither: geometry, no colour or opa call */
+    align_step();
+    assert(panel.radius == 0 && app.cw_n == 0 && icon.ow_n == 0 && stray == 0);
+    memcpy(page + 0x1f8, &keep_a, sizeof keep_a); memcpy(page + 0x1e8, &keep_i, sizeof keep_i);
+  }
 
   /* G5: the skip cases keep stock; after a geometry card the radius goes back to 12 */
   for (int k = 0; k < 6; k++) {
@@ -276,15 +338,20 @@ int main(void)
     Snap got = snap();
     stock.o[1].radius = 12;                           /* panel: the create function's radius */
     stock.o[8].ls = 6;                                /* body: the card build's line space (G9) */
+    stock.o[7].color = FULL;                          /* app name: the label style function's colour (G10) */
+    stock.o[3].opa = OPA_STOCK;                       /* icon: the default opa (G10) */
     assert(same(stock, got));
     assert(panel.radius == 12 && panel.writes == 1 && card.writes == 0 && body.writes == 1 && title.writes == 0);
     assert(body.ls == 6);
+    intensity_is(0);
+    assert(app.cw_n == 1 && icon.ow_n == 1);
     assert(notif_card_lift_y(page, 8) == 8 && notif_geom_applies(page) == 0);
     /* G9: the next top card (a layout pass, then the align step) takes pitch 18 again */
     page[0x60] = 1; page[0x61] = 1; box.hidden = 0; icon.hidden = 0;
     stock_layout((State){1, 1, 3, 0, 0, 0});
     align_step();
     assert(panel.radius == 0 && body.ls == 0 && body.h == 90);
+    intensity_is(1);
   }
 
   /* G6: the lift follows the geometry's decision, and the geometry's writes leave the decision as it was */
@@ -332,11 +399,51 @@ int main(void)
   align_step();
   assert(app.writes == 0 && sub.writes == 0 && divider.writes == 0 && app.w == split.o[7].w && sub.w == split.o[5].w);
   assert(sub.x + sub.w <= 522 && title.x == 0 && title.w == 522 && body.x == 0);
+  /* G10: one page reused through a sequence of cards (stock builds the labels once per page and reuses them): after
+     each layout pass and align step the app name and icon carry the card just laid out, never the one before; a
+     second align step with no layout pass in between changes nothing; a stock card is written stock's values even
+     when the one before was stock too (the restore does not depend on remembering the last card) */
+  {
+    world();
+    intensity_is(0);                                 /* the model's stock: what the label style function left */
+    static const struct { State s; int item_on, mode, box_hidden, dim; } seq[] = {
+      {{1, 1, 3, 0, 0, 0}, 1, 1, 0, 1},              /* a top card */
+      {{1, 1, 3, 0, 0, 0}, 1, 2, 0, 0},              /* a suggestion item on the same page */
+      {{2, 1, 2, 0, 0, 0}, 1, 1, 0, 1},              /* a top card with the subtitle alone: the app name hidden, dimmed */
+      {{1, 1, 1, 0, 0, 1}, 1, 1, 0, 0},              /* smartflight's 472 px card */
+      {{1, 0, 2, 1, 300, 0}, 1, 1, 0, 1},            /* a top card with a reply bar */
+      {{1, 1, 3, 0, 0, 0}, 1, 0, 0, 0},              /* a centred card */
+      {{1, 1, 3, 0, 0, 0}, 1, 0, 0, 0},              /* and another: stock again, written again */
+      {{3, 1, 1, 0, 0, 0}, 1, 1, 0, 1},              /* the split header: the app name dimmed, the subtitle not */
+      {{1, 1, 3, 0, 0, 0}, 1, 1, 1, 0},              /* the smartflight widget took the item (container hidden) */
+      {{0, 0, 0, 0, 0, 0}, 1, 1, 0, 0},              /* the empty card */
+      {{1, 0, 0, 0, 0, 0}, 1, 1, 0, 1},              /* the app name alone */
+      {{1, 1, 3, 0, 0, 0}, 0, 1, 0, 0},              /* no item */
+    };
+    for (unsigned i = 0; i < sizeof seq / sizeof seq[0]; i++) {
+      box.hidden = 0;
+      stock_layout(seq[i].s);
+      page[0x60] = (uint8_t)seq[i].item_on; page[0x61] = (uint8_t)seq[i].mode;
+      if (seq[i].box_hidden) box.hidden = 1;
+      align_step();
+      assert(notif_geom_applies(page) == seq[i].dim);
+      intensity_is(seq[i].dim);
+      assert(app.cw_n == 1 && icon.ow_n == 1);
+      Snap once = snap();
+      align_step();                                  /* no layout pass in between */
+      assert(same(once, snap()));
+      intensity_is(seq[i].dim);
+    }
+  }
+
   printf("PASS notif geometry: the stock call first; full card 532 x 168, radius 0, padding 4, content 522, title/body "
          "x 0 w 522, app name x 32 w 490, lift y 2; idempotent over %d states (twice, and after a fresh layout); NULL page, "
          "card, panel or container and a foreign card: only the stock call; smartflight, suggestion, centred, no item, "
          "hidden container and empty card keep stock with radius 12 and body line space 6; reply bar centred at panel "
-         "height + 8; label rules; pitch 18: body line space 0 on a geometry card, again after a stock card\n",
+         "height + 8; label rules; pitch 18: body line space 0 on a geometry card, again after a stock card; stepped "
+         "intensity: app name lens-mid 0x007700 and icon opa 0x77 on a geometry card (shown or hidden), title, subtitle "
+         "and body never written (lens-full), lens-full and opa 255 back on every stock card, a reused page carries the "
+         "card just laid out\n",
          states);
   return 0;
 }

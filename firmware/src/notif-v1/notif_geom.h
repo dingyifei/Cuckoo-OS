@@ -11,10 +11,11 @@ int notif_geom_applies(const uint8_t *page);
 
 /* The target of 'Call site notif_geometry' (notif_geom_thunk.S), in place of the align step's layout pass on the card:
    the stock call with the same card first, then, when notif_geom_applies(page), the card, panel, container, labels and
-   reply bar set to the geometry from what the layout wrote, and a shown body's text line space set to 0 (pitch 18);
-   otherwise only the panel's radius set back to stock's 12 and the body's line space back to stock's 6 (the two styles
-   the layout does not write again). Running it again, with or without a layout pass in between, gives the same
-   objects. */
+   reply bar set to the geometry from what the layout wrote, a shown body's text line space set to 0 (pitch 18), and the
+   app name at lens-mid and the icon at opa 0x77 (stepped intensity); otherwise only the panel's radius set back to
+   stock's 12, the body's line space back to stock's 6, the app name back to lens-full and the icon back to opa 255 (the
+   four styles the layout does not write again). Running it again, with or without a layout pass in between, gives the
+   same objects. */
 void notif_card_geometry(void *card, uint8_t *page);
 
 /* The y offset for 'Call site notif_lift' (notif_geom_thunk.S), the align step's lv_obj_align(card, TOP_MID, 0, 8):
@@ -36,4 +37,13 @@ void notif_card_lift_thunk(void *card, uint32_t align, int32_t x, int32_t y);
 #define NOTIF_GEOM_STOCK_W 524    /* the layout's W for every card but smartflight's (472) */
 #define NOTIF_GEOM_BODY_LINE_SPACE 0    /* the body's text line space: pitch 18 = the 18 px line + 0 (owner, 2026-12-06) */
 #define NOTIF_GEOM_STOCK_LINE_SPACE 6   /* the body's text line space the card build sets, once */
+/* Stepped intensity (owner, 2026-12-06: "dim app name and bell only"): on a geometry card the app name label draws at
+   lens-mid and the 24 px icon (the bell, or the item's category icon) at opa 0x77, which is lens-mid on full-intensity
+   art; the title, subtitle and body keep stock's lens-full. Lens-mid is common-v1/tio_ui.h's TIO_LENS_MID, whose rule
+   says 18 px or larger; the 16 px card's app name is the owner's exception. A card that keeps stock gets stock's values
+   back: lens-full (the label style function's colour) and opa 255 (the default; no stock code sets the icon's opa). */
+#define NOTIF_GEOM_APP_COLOR 0x007700u    /* lens-mid (TIO_LENS_MID) */
+#define NOTIF_GEOM_ICON_OPA 0x77u         /* lens-mid on full-intensity art */
+#define NOTIF_GEOM_STOCK_COLOR 0x00ff00u  /* lens-full (TIO_LENS_FULL): all four labels, from the label style function */
+#define NOTIF_GEOM_STOCK_OPA 0xffu        /* LV_OPA_COVER */
 #endif

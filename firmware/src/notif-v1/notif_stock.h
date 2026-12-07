@@ -46,4 +46,11 @@ extern void tio_lv_obj_set_style_pad_right(void *obj, int32_t value, uint32_t se
    build calls with 6 on the body label (and the label style function with 0 on all four labels before it). It entered
    the tree through the rebase table (addLinkld). */
 extern void tio_lv_obj_set_style_text_line_space(void *obj, int32_t value, uint32_t selector);
+/* The card's stepped intensity (notif_geom.c): lv_obj_set_style_text_color (obj, colour, selector), the setter the
+   card's label style function calls with lens-full (0x00ff00) on all four labels, and lv_obj_set_style_opa (obj, opa,
+   selector), style property 0x5f (opa, not opa_layered, so no layer). Both are the old tree's link.ld rows
+   (native_text_color, menu_opa), declared as the menu and navigation code declare them; the colour goes in r1 as
+   0x00RRGGBB, the byte order of stock's own call. */
+extern void native_text_color(void *obj, uint32_t rgb, uint32_t selector);
+extern void menu_opa(void *obj, uint8_t opa, uint32_t selector);
 #endif

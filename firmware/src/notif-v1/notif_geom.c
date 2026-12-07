@@ -37,13 +37,25 @@
    draws as many lines as fit in stock's box at the label's own pitch, the font's 18 px line + the line space: a full
    card's 90 px box holds 5 lines at pitch 18 instead of 4 at 24, with the card's size unchanged. The style change makes
    the label redo its text and dots on its own. Stock's own measure passes a constant 6 to the text size function and
-   never reads the style back, so the layout's box and line count are the same with either line space. Nothing written here is read here, so running the
-   geometry twice with no layout pass in between, or with one in between, gives the same objects (idempotent). Every
-   value written is written again by the next layout pass (for shown labels and a shown reply bar, the only ones
-   touched here) except two styles: the radius, which only the card's create function sets (12), and the body's text
-   line space, which only the card build sets (6; the label style function before it sets 0 on all four labels, and no
-   other stock code sets it on the body). A card that does not take the geometry gets both back here, so it is drawn
-   exactly as stock draws it.
+   never reads the style back, so the layout's box and line count are the same with either line space.
+
+   Stepped intensity (decomp dirty/emu/tmg23-notif design-tweaks/COST.md T1; the owner chose "dim app name and bell
+   only" on 2026-12-06): the app name label (+0x1f8) gets text colour lens-mid 0x007700 and the 24 px icon (+0x1e8, an
+   image: the bell, or the item's category icon; text colour does not reach it) gets opa 0x77, on every geometry pass,
+   shown or hidden, so the two follow this pass's decision alone. The title, subtitle and body are not written: they keep
+   stock's lens-full 0x00ff00. The display keeps the upper nibble of green, so the steps are 7 and 15 of 16 (the emulator
+   shows grey 119 and 255). Stock gives all four labels lens-full once, in the label style function the card build calls
+   (0x108c_2204), and nothing in the card code writes their colour or the icon's opa after that (the census is in
+   tests/notif_geom_image_test.py, which pins it).
+
+   Nothing written here is read here, so running the geometry twice with no layout pass in between, or with one in
+   between, gives the same objects (idempotent). Every geometry value written is written again by the next layout pass
+   (for shown labels and a shown reply bar, the only ones touched for geometry) except four styles: the radius, which
+   only the card's create function sets (12); the body's text line space, which only the card build sets (6; the label
+   style function before it sets 0 on all four labels, and no other stock code sets it on the body); the app name's text
+   colour, which only the label style function sets (lens-full); and the icon's opa, which no stock code sets (255, the
+   default). A card that does not take the geometry gets all four back here, so it is drawn exactly as stock draws it,
+   and the page's labels, which stock builds once and reuses for every item, never keep lens-mid into a stock card.
 
    When it applies (notif_geom_applies): the top card only (the page's item copy, written by the show handler on every
    path to show_item, has +0x60 != 0 and +0x61 == 1: the same test the align step makes for TOP_MID and the language
@@ -54,6 +66,10 @@
    on the LVGL thread inside stock's own calls; nothing is allocated and nothing is kept. */
 #include "notif-v1/notif_geom.h"
 #include "notif-v1/notif_stock.h"
+#include "common-v1/tio_ui.h"
+
+_Static_assert(NOTIF_GEOM_APP_COLOR == TIO_LENS_MID && NOTIF_GEOM_STOCK_COLOR == TIO_LENS_FULL,
+               "the card's two steps are the design system's lens-mid and lens-full");
 
 enum {
   PAGE_CARD = 0x48,        /* the card object (the align step's r0) */
@@ -61,6 +77,7 @@ enum {
   PAGE_ITEM_MODE = 0x61,   /* its +5: 1 = the top card (TOP_MID), 2 = a suggestion item */
   PAGE_PANEL = 0x1e0,
   PAGE_CONTAINER = 0x1e4,
+  PAGE_ICON = 0x1e8,       /* the 24 px icon, an image (the card build's lv_image_create on the panel) */
   PAGE_TITLE = 0x1ec,
   PAGE_SUBTITLE = 0x1f0,
   PAGE_DIVIDER = 0x1f4,
@@ -80,6 +97,15 @@ static void *field(const uint8_t *page, uint32_t off)
 }
 static int shown(void *obj) { return obj && !native_has_flag(obj, TIO_STOCK_OBJ_FLAG_HIDDEN); }
 
+/* the stepped intensity: on a geometry card (on != 0) the app name at lens-mid and the icon at opa 0x77; otherwise
+   stock's lens-full and opa 255 back. Written shown or hidden, so they follow this pass's decision alone. */
+static void intensity(const uint8_t *page, int on)
+{
+  void *app = field(page, PAGE_APPNAME), *icon = field(page, PAGE_ICON);
+  if (app) native_text_color(app, on ? NOTIF_GEOM_APP_COLOR : NOTIF_GEOM_STOCK_COLOR, SEL_MAIN);
+  if (icon) menu_opa(icon, (uint8_t)(on ? NOTIF_GEOM_ICON_OPA : NOTIF_GEOM_STOCK_OPA), SEL_MAIN);
+}
+
 int notif_geom_applies(const uint8_t *page)
 {
   if (!page || !page[PAGE_ITEM_ON] || page[PAGE_ITEM_MODE] != 1) return 0;
@@ -97,10 +123,13 @@ void notif_card_geometry(void *card, uint8_t *page)
   tio_lv_obj_update_layout(card);   /* the stock call, as the align step made it */
   if (!card || !page || field(page, PAGE_CARD) != card) return;
   void *panel = field(page, PAGE_PANEL), *box = field(page, PAGE_CONTAINER), *reply = field(page, PAGE_REPLY);
-  if (!notif_geom_applies(page)) {
-    /* stock: the radius and the body's line space are the two styles the layout does not write again, so a card that
-       keeps stock after one that took the geometry gets back the radius the card's create function gave the panel and
-       the line space the card build gave the body */
+  int on = notif_geom_applies(page);
+  intensity(page, on);   /* a colour and an opa: no coordinate or flag read below changes */
+  if (!on) {
+    /* stock: the radius, the body's line space, the app name's colour and the icon's opa are the four styles the
+       layout does not write again, so a card that keeps stock after one that took the geometry gets back the radius
+       the card's create function gave the panel and the line space the card build gave the body here, and stock's
+       colour and opa from intensity() above */
     if (panel) tio_lv_obj_set_style_radius(panel, STOCK_RADIUS, SEL_MAIN);
     void *stock_body = field(page, PAGE_BODY);
     if (stock_body) tio_lv_obj_set_style_text_line_space(stock_body, NOTIF_GEOM_STOCK_LINE_SPACE, SEL_MAIN);
