@@ -511,6 +511,26 @@
      "tio_lv_obj_get_style_prop": {
       "old": "0x105482b1",
       "new": "0x1056bcf9"
+     },
+     "tio_lv_group_get_focused": {
+      "old": "0x105438b9",
+      "new": "0x10567249"
+     },
+     "tio_lv_group_get_editing": {
+      "old": "0x10543a47",
+      "new": "0x105673d7"
+     },
+     "notif_start_display_timer": {
+      "old": "0x1059f225",
+      "new": "0x107732fd"
+     },
+     "tio_lv_label_get_text": {
+      "old": "0x104c39cd",
+      "new": "0x104e58b1"
+     },
+     "tio_notif_page": {
+      "old": "0x19b33bf8",
+      "new": "0x19dd6120"
      }
     },
     "addEdits": {
@@ -654,6 +674,14 @@
       "kind": "bl",
       "target": "notif_card_lift_thunk",
       "callee": "tio_lv_obj_align_card"
+     },
+     "Call site notif_scroll_event": {
+      "old": "0x1082a8de",
+      "new": "0x108c3540",
+      "before": "1af5f7fc",
+      "kind": "bl",
+      "target": "notif_scroll_add_event",
+      "callee": "stream_add_event"
      }
     },
     "addRawEdits": {
@@ -687,7 +715,7 @@
       "reason": "the derived address lies inside an unrelated sort routine; the comment names the helper that clears a 64-byte statfs buffer, calls statfs and returns the word at +8 times the 64-bit word at +32"
      }
     },
-    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive's entry trampoline (charge hold); TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit); TMG21 adds the font node finder, lv_malloc, the glyph preloader's state reset and its call in the preloader start (addCallSites), and the built-in font (RAM) (font test); TMG22 adds the app font getter and its call in the board label (addCallSites; font fallbacks); TMG23 adds the dashboard board's stock calls, the BoardView key handler's and applyDashboardUpdate's entry trampolines, the view manager's setState call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits); TMG23 also adds the label long-mode setter and the layout pass, and the long-mode call in the notification card's label style (addCallSites; the card at 24 px; the layout's call is a build-inputs.json newOnly edit), then lv_obj_set_x, lv_obj_set_y and lv_obj_align, and the card align step's layout pass and TOP_MID align calls (addCallSites; the card geometry), then the text line space setter (the card's body at pitch 18), then the style property getter (the card guard's font check)"
+    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive's entry trampoline (charge hold); TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit); TMG21 adds the font node finder, lv_malloc, the glyph preloader's state reset and its call in the preloader start (addCallSites), and the built-in font (RAM) (font test); TMG22 adds the app font getter and its call in the board label (addCallSites; font fallbacks); TMG23 adds the dashboard board's stock calls, the BoardView key handler's and applyDashboardUpdate's entry trampolines, the view manager's setState call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits); TMG23 also adds the label long-mode setter and the layout pass, and the long-mode call in the notification card's label style (addCallSites; the card at 24 px; the layout's call is a build-inputs.json newOnly edit), then lv_obj_set_x, lv_obj_set_y and lv_obj_align, and the card align step's layout pass and TOP_MID align calls (addCallSites; the card geometry), then the text line space setter (the card's body at pitch 18), then the style property getter (the card guard's font check), then the group focus and editing getters, the display timer start, the label text getter, the notification singleton (RAM) and the KEY registration in the notification page's build (addCallSites, an old-tree callee; the knob paging)"
    }
   }
  },
@@ -1338,7 +1366,8 @@
     "edge": {
      "state": "agree",
      "good": [
-      "0x10545ea6->0x105698a6"
+      "0x10545ea6->0x105698a6",
+      "0x105438b8->0x10567248"
      ],
      "bad": [],
      "branches": 5,
@@ -1382,10 +1411,11 @@
      "good": [
       "0x10545964->0x10569364 (fixed)",
       "0x10545ea6->0x105698a6 (linkld stream_invalidate)",
-      "0x1054362c->0x10566fbc (fixed)"
+      "0x1054362c->0x10566fbc (fixed)",
+      "0x105438b8->0x10567248 (linkld tio_lv_group_get_focused)"
      ],
      "bad": [],
-     "evidence": "walked 64 bytes; good 0x10545964->0x10569364 (fixed), 0x10545ea6->0x105698a6 (linkld stream_invalidate), 0x1054362c->0x10566fbc (fixed)"
+     "evidence": "walked 64 bytes; good 0x10545964->0x10569364 (fixed), 0x10545ea6->0x105698a6 (linkld stream_invalidate), 0x1054362c->0x10566fbc (fixed), 0x105438b8->0x10567248 (linkld tio_lv_group_get_focused)"
     },
     "call": {
      "votes": "12 of 12 paired votes for 0x10567f7e",
@@ -4551,6 +4581,7 @@
    "checks": [
     "sig",
     "call",
+    "edge",
     "body",
     "align",
     "edge2"
@@ -4573,8 +4604,10 @@
      "answer": "0x10567258"
     },
     "edge": {
-     "state": "none",
-     "good": [],
+     "state": "agree",
+     "good": [
+      "0x105438b8->0x10567248"
+     ],
      "bad": [],
      "branches": 3,
      "window": "64 bytes, equal"
@@ -4589,21 +4622,25 @@
      "answer": "0x10567258"
     },
     "align": {
-     "anchors": "0x10543864->0x105671f4 (fixed), 0x10543934->0x105672c4 (fixed)",
-     "block": 82,
-     "before": 40,
+     "anchors": "0x105438b8->0x10567248 (linkld tio_lv_group_get_focused), 0x10543934->0x105672c4 (fixed)",
+     "block": 50,
+     "before": 8,
      "after": 41,
      "occurrences": "1 old, 1 new",
-     "evidence": "equal block of 82 tokens (40 before x, 41 after), once in each span; anchors 0x10543864->0x105671f4 (fixed), 0x10543934->0x105672c4 (fixed)",
+     "evidence": "equal block of 50 tokens (8 before x, 41 after), once in each span; anchors 0x105438b8->0x10567248 (linkld tio_lv_group_get_focused), 0x10543934->0x105672c4 (fixed)",
      "state": "agree",
      "answer": "0x10567258"
     },
     "start": {
-     "how": "no accepted row in [x-0x40, x-2]",
+     "s": "0x105438b8",
+     "s'": "0x10567248",
+     "row": "linkld tio_lv_group_get_focused",
+     "prefix": 16,
+     "how": "x is past the bounded body of s",
      "state": "none"
     },
     "entry": {
-     "anchors": "0x10543864->0x105671f4 (fixed), 0x10543934->0x105672c4 (fixed)",
+     "anchors": "0x105438b8->0x10567248 (linkld tio_lv_group_get_focused), 0x10543934->0x105672c4 (fixed)",
      "how": "x is inside an equal block",
      "state": "none"
     },
@@ -4616,10 +4653,11 @@
      "walked": "64 of 64 bytes",
      "good": [
       "0x104b7554->0x104d9400 (fixed)",
-      "0x10491d2c->0x104b351c (fixed)"
+      "0x10491d2c->0x104b351c (fixed)",
+      "0x105438b8->0x10567248 (linkld tio_lv_group_get_focused)"
      ],
      "bad": [],
-     "evidence": "walked 64 bytes; good 0x104b7554->0x104d9400 (fixed), 0x10491d2c->0x104b351c (fixed)"
+     "evidence": "walked 64 bytes; good 0x104b7554->0x104d9400 (fixed), 0x10491d2c->0x104b351c (fixed), 0x105438b8->0x10567248 (linkld tio_lv_group_get_focused)"
     },
     "call": {
      "votes": "9 of 9 paired votes for 0x10567258",
@@ -8035,12 +8073,12 @@
      "state": "none"
     },
     "align": {
-     "anchors": "0x104c393c->0x104e5820 (fixed), 0x104c3ea0->0x104e5d84 (fixed)",
-     "block": 532,
+     "anchors": "0x104c393c->0x104e5820 (fixed), 0x104c39cc->0x104e58b0 (linkld tio_lv_label_get_text)",
+     "block": 56,
      "before": 35,
-     "after": 496,
+     "after": 20,
      "occurrences": "1 old, 1 new",
-     "evidence": "equal block of 532 tokens (35 before x, 496 after), once in each span; anchors 0x104c393c->0x104e5820 (fixed), 0x104c3ea0->0x104e5d84 (fixed)",
+     "evidence": "equal block of 56 tokens (35 before x, 20 after), once in each span; anchors 0x104c393c->0x104e5820 (fixed), 0x104c39cc->0x104e58b0 (linkld tio_lv_label_get_text)",
      "state": "agree",
      "answer": "0x104e587c"
     },
@@ -8049,7 +8087,7 @@
      "state": "none"
     },
     "entry": {
-     "anchors": "0x104c393c->0x104e5820 (fixed), 0x104c3ea0->0x104e5d84 (fixed)",
+     "anchors": "0x104c393c->0x104e5820 (fixed), 0x104c39cc->0x104e58b0 (linkld tio_lv_label_get_text)",
      "how": "x is inside an equal block",
      "state": "none"
     },
@@ -18976,6 +19014,444 @@
    }
   },
   {
+   "symbol": "tio_lv_group_get_focused",
+   "old": "0x105438b9",
+   "new": "0x10567249",
+   "delta": 145808,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "call",
+    "body",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "30 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x10567248"
+     ],
+     "state": "agree",
+     "answer": "0x10567248"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 1,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 14,
+     "oldHits": "1: 0x105438b8",
+     "newHits": "1: 0x10567248",
+     "evidence": "T1 14 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x10567248"
+    },
+    "align": {
+     "anchors": "0x10543864->0x105671f4 (fixed), 0x105438c8->0x10567258 (linkld tgr_group_send)",
+     "block": 40,
+     "before": 32,
+     "after": 7,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 40 tokens (32 before x, 7 after), once in each span; anchors 0x10543864->0x105671f4 (fixed), 0x105438c8->0x10567258 (linkld tgr_group_send)",
+     "state": "agree",
+     "answer": "0x10567248"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x10543864->0x105671f4 (fixed), 0x105438c8->0x10567258 (linkld tgr_group_send)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "62 of 64 bytes",
+     "good": [
+      "0x104b7554->0x104d9400 (fixed)"
+     ],
+     "bad": [],
+     "evidence": "walked 62 bytes; good 0x104b7554->0x104d9400 (fixed)"
+    },
+    "call": {
+     "votes": "12 of 12 paired votes for 0x10567248 (1 by G)",
+     "paired": 12,
+     "sites": 26,
+     "tried": 13,
+     "grown": [
+      "site 0x1054462a: grown: fwd 20, old 1 new 1 at 0x10567fba, confirmed by 24; grown: back 20, old 1 new 1 at 0x10567fba, confirmed by 24",
+      "site 0x1067bf3c: fwd 12: old 1 new 0, refused; back 20: old 1 new 0, refused"
+     ],
+     "state": "agree",
+     "answer": "0x10567248"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "tio_lv_group_get_editing",
+   "old": "0x10543a47",
+   "new": "0x105673d7",
+   "delta": 145808,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "call",
+    "body",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x105673d6"
+     ],
+     "state": "agree",
+     "answer": "0x105673d6"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 2,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 14,
+     "oldHits": "1: 0x10543a46",
+     "newHits": "1: 0x105673d6",
+     "evidence": "T1 14 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x105673d6"
+    },
+    "align": {
+     "anchors": "0x105439b4->0x10567344 (fixed), 0x10543a54->0x105673e4 (fixed)",
+     "block": 65,
+     "before": 59,
+     "after": 5,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 65 tokens (59 before x, 5 after), once in each span; anchors 0x105439b4->0x10567344 (fixed), 0x10543a54->0x105673e4 (fixed)",
+     "state": "agree",
+     "answer": "0x105673d6"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x105439b4->0x10567344 (fixed), 0x10543a54->0x105673e4 (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "62 of 64 bytes",
+     "good": [
+      "0x104b7554->0x104d9400 (fixed)",
+      "0x10491d2c->0x104b351c (fixed)"
+     ],
+     "bad": [],
+     "evidence": "walked 62 bytes; good 0x104b7554->0x104d9400 (fixed), 0x10491d2c->0x104b351c (fixed)"
+    },
+    "call": {
+     "votes": "12 of 12 paired votes for 0x105673d6 (2 by G)",
+     "paired": 12,
+     "sites": 27,
+     "tried": 12,
+     "grown": [
+      "site 0x104be70a: grown: fwd 20, old 1 new 1 at 0x104e060a, confirmed by 24; back 20: old 1 new 0, refused",
+      "site 0x104c33ca: grown: fwd 20, old 1 new 1 at 0x104e52ae, confirmed by 24; grown: back 20, old 1 new 1 at 0x104e52ae, confirmed by 24"
+     ],
+     "state": "agree",
+     "answer": "0x105673d6"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "notif_start_display_timer",
+   "old": "0x1059f225",
+   "new": "0x107732fd",
+   "delta": 1917144,
+   "verdict": "changed",
+   "checks": [
+    "call",
+    "edge",
+    "body",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "30 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "2 hits of the 24-byte pattern built from the new image",
+    "pairRule": {
+     "agreeing": [
+      "call",
+      "edge",
+      "body",
+      "align",
+      "edge2"
+     ],
+     "locating": [
+      "call",
+      "body"
+     ],
+     "holds": true
+    },
+    "sig": {
+     "hits": 2,
+     "at": [
+      "0x107732fc",
+      "0x10773518"
+     ],
+     "note": "old pattern not unique (2 hits in the old image: 0x1059f224, 0x1059f494)",
+     "state": "none"
+    },
+    "edge": {
+     "state": "agree",
+     "good": [
+      "0x104b9710->0x104db610"
+     ],
+     "bad": [],
+     "branches": 4,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 46,
+     "oldHits": "1: 0x1059f224",
+     "newHits": "1: 0x107732fc",
+     "evidence": "T1 46 bytes, old 1 new 1",
+     "state": "agree",
+     "answer": "0x107732fc"
+    },
+    "align": {
+     "anchors": "0x1059f1ec->0x107732c4 (fixed), 0x1059f274->0x1077334c (fixed)",
+     "block": 53,
+     "before": 21,
+     "after": 31,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 53 tokens (21 before x, 31 after), once in each span; anchors 0x1059f1ec->0x107732c4 (fixed), 0x1059f274->0x1077334c (fixed)",
+     "state": "agree",
+     "answer": "0x107732fc"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x1059f1ec->0x107732c4 (fixed), 0x1059f274->0x1077334c (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "64 of 64 bytes",
+     "good": [
+      "0x104b9710->0x104db610 (linkld stream_timer_create)",
+      "0x104b9aec->0x104db9ec (fixed)"
+     ],
+     "bad": [],
+     "evidence": "walked 64 bytes; good 0x104b9710->0x104db610 (linkld stream_timer_create), 0x104b9aec->0x104db9ec (fixed)"
+    },
+    "call": {
+     "votes": "4 of 4 paired votes for 0x107732fc",
+     "paired": 4,
+     "sites": 6,
+     "tried": 6,
+     "grown": [
+      "site 0x105a78dc: fwd 12: old 1 new 0, refused; back 20: old 1 new 0, refused",
+      "site 0x105a8058: fwd 12: old 1 new 0, refused; back 20: old 1 new 0, refused"
+     ],
+     "state": "agree",
+     "answer": "0x107732fc"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "tio_lv_label_get_text",
+   "old": "0x104c39cd",
+   "new": "0x104e58b1",
+   "delta": 138980,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "call",
+    "align"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x104e58b0"
+     ],
+     "state": "agree",
+     "answer": "0x104e58b0"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 0,
+     "window": "64 bytes"
+    },
+    "body": {
+     "note": "bounded body 8 bytes, under 12",
+     "state": "none"
+    },
+    "align": {
+     "anchors": "0x104c3998->0x104e587c (linkld native_label_create), 0x104c3ea0->0x104e5d84 (fixed)",
+     "block": 497,
+     "before": 21,
+     "after": 475,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 497 tokens (21 before x, 475 after), once in each span; anchors 0x104c3998->0x104e587c (linkld native_label_create), 0x104c3ea0->0x104e5d84 (fixed)",
+     "state": "agree",
+     "answer": "0x104e58b0"
+    },
+    "start": {
+     "s": "0x104c3998",
+     "s'": "0x104e587c",
+     "row": "linkld native_label_create",
+     "prefix": 52,
+     "how": "x is past the bounded body of s",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x104c3998->0x104e587c (linkld native_label_create), 0x104c3ea0->0x104e5d84 (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "none",
+     "walked": "62 of 64 bytes",
+     "good": [],
+     "bad": []
+    },
+    "call": {
+     "votes": "12 of 12 paired votes for 0x104e58b0 (2 by G)",
+     "paired": 12,
+     "sites": 50,
+     "tried": 12,
+     "grown": [
+      "site 0x104c5f5c: grown: fwd 24, old 1 new 1 at 0x104e7e74, confirmed by 28; grown: back 28, old 1 new 1 at 0x104e7e74, confirmed by 32",
+      "site 0x104c5f9e: grown: fwd 24, old 1 new 1 at 0x104e7eb6, confirmed by 28; grown: back 28, old 1 new 1 at 0x104e7eb6, confirmed by 32"
+     ],
+     "state": "agree",
+     "answer": "0x104e58b0"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "tio_notif_page",
+   "old": "0x19b33bf8",
+   "new": "0x19dd6120",
+   "delta": 2762024,
+   "verdict": "shift",
+   "checks": [
+    "lit"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "lit": {
+     "votes": "2 of 2 paired votes for 0x19dd6120",
+     "paired": 2,
+     "sites": 4,
+     "tried": 4,
+     "grown": [
+      "site 0x1082c196: fwd 12: old 1 new 0, refused; back 20: old 1 new 0, refused",
+      "site 0x1082ce06: fwd 12: old 1 new 0, refused; back 20: old 1 new 0, refused"
+     ],
+     "state": "agree",
+     "answer": "0x19dd6120"
+    }
+   }
+  },
+  {
    "symbol": "resume_can_wakeup",
    "old": "0x1055a48d",
    "new": "0x1057f039",
@@ -24962,12 +25438,12 @@
      "answer": "0x108c34a8"
     },
     "align": {
-     "anchors": "0x1082a834->0x108c3494 (edit Call site notif_geometry), 0x1082b134->0x108c3e68 (fixed)",
+     "anchors": "0x1082a834->0x108c3494 (edit Call site notif_geometry), 0x1082a8de->0x108c3540 (edit Call site notif_scroll_event)",
      "block": 20,
      "before": 8,
      "after": 11,
      "occurrences": "1 old, 1 new",
-     "evidence": "equal block of 20 tokens (8 before x, 11 after), once in each span; anchors 0x1082a834->0x108c3494 (edit Call site notif_geometry), 0x1082b134->0x108c3e68 (fixed)",
+     "evidence": "equal block of 20 tokens (8 before x, 11 after), once in each span; anchors 0x1082a834->0x108c3494 (edit Call site notif_geometry), 0x1082a8de->0x108c3540 (edit Call site notif_scroll_event)",
      "state": "agree",
      "answer": "0x108c34a8"
     },
@@ -24998,6 +25474,113 @@
      ],
      "bad": [],
      "evidence": "walked 32 bytes; good 0x105459f0->0x105693f0 (linkld tio_lv_obj_align), 0x105482b0->0x1056bcf8 (linkld tio_lv_obj_get_style_prop)"
+    },
+    "call": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    },
+    "before": "rule 1: the old before with 1 BL/B.W re-encoded",
+    "splitsInstruction": false
+   }
+  },
+  {
+   "role": "Call site notif_scroll_event",
+   "kind": "bl",
+   "oldAddress": "0x1082a8de",
+   "newAddress": "0x108c3540",
+   "oldOffset": "0x69a8de",
+   "newOffset": "0x733540",
+   "delta": 625762,
+   "oldBefore": "1af5f7fc",
+   "newBefore": "a5f496fb",
+   "oldPad": 0,
+   "newPad": 0,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "edge",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addCallSites",
+     "row": 0
+    },
+    "window": "26 of 32 masked bytes equal at the proposal",
+    "prologue": false,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x108c3540"
+     ],
+     "state": "agree",
+     "answer": "0x108c3540"
+    },
+    "edge": {
+     "state": "agree",
+     "good": [
+      "0x105452d0->0x10568c70",
+      "0x1054943c->0x1056ce84"
+     ],
+     "bad": [],
+     "branches": 4,
+     "window": "64 bytes"
+    },
+    "body": {
+     "tier": "T2",
+     "length": 234,
+     "oldHits": "1: 0x1082a8de",
+     "newHits": "0: ",
+     "how": "no single answer",
+     "state": "none"
+    },
+    "align": {
+     "anchors": "0x1082a848->0x108c34a8 (edit Call site notif_lift), 0x1082b134->0x108c3e68 (fixed)",
+     "block": 64,
+     "before": 44,
+     "after": 19,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 64 tokens (44 before x, 19 after), once in each span; anchors 0x1082a848->0x108c34a8 (edit Call site notif_lift), 0x1082b134->0x108c3e68 (fixed)",
+     "state": "agree",
+     "answer": "0x108c3540"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "how": "x is neither an old BL/B.W target nor an aligned code pointer",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "62 of 64 bytes",
+     "good": [
+      "0x105452d0->0x10568c70 (linkld stream_add_event)",
+      "0x1054943c->0x1056ce84 (linkld tio_lv_obj_set_style_bg_opa)",
+      "0x10548af8->0x1056c540 (linkld dc_remove_style)",
+      "0x10544128->0x10567ab8 (linkld tio_lv_obj_remove_flag)",
+      "0x1054594e->0x1056932e (linkld tio_lv_obj_set_size)"
+     ],
+     "bad": [],
+     "evidence": "walked 62 bytes; good 0x105452d0->0x10568c70 (linkld stream_add_event), 0x1054943c->0x1056ce84 (linkld tio_lv_obj_set_style_bg_opa), 0x10548af8->0x1056c540 (linkld dc_remove_style), 0x10544128->0x10567ab8 (linkld tio_lv_obj_remove_flag), 0x1054594e->0x1056932e (linkld tio_lv_obj_set_size)"
     },
     "call": {
      "votes": "0 of 0 paired votes for no single address",

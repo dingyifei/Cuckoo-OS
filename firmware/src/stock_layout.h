@@ -81,6 +81,10 @@
 #define TIO_STOCK_KEY_CONFIRM 0x3au
 /* Key id: the back key that key events carry. */
 #define TIO_STOCK_KEY_BACK 0x3bu
+/* Key id: the knob's step forward, as a focused object in editing mode gets it (LVGL's right key). */
+#define TIO_STOCK_KEY_RIGHT 0x13u
+/* Key id: the knob's step back (LVGL's left key). */
+#define TIO_STOCK_KEY_LEFT 0x14u
 /* Encoder input driver: the step count (16 bits, signed). */
 #define TIO_STOCK_ENCODER_STEP 0x6u
 /* Encoder input driver: nonzero when the wheel direction is reversed (a byte). */
@@ -105,6 +109,32 @@
 #define TIO_STOCK_FOCUS_MGR_OVERLAY 0x4u
 /* Focus mode overlay view: its LVGL root object (on the sys layer). */
 #define TIO_STOCK_FOCUS_OVERLAY_ROOT 0x4u
+/* Notification page (the singleton the knob paging reads; TMG23): its root object, the card object's parent. */
+#define TIO_STOCK_NOTIF_CARD_ROOT 0x8u
+/* Notification page: nonzero while the page is shown (a byte; zero from the constructor, cleared by the final hide). */
+#define TIO_STOCK_NOTIF_CARD_SHOWN 0xcu
+/* Notification page: the NotificationService it reports to (zeroed when the page is destroyed). */
+#define TIO_STOCK_NOTIF_CARD_SERVICE 0x10u
+/* Notification page: the focusable card object (made when the page is built). */
+#define TIO_STOCK_NOTIF_CARD_OBJ 0x48u
+/* Notification page: nonzero while its item copy holds an item (a byte). */
+#define TIO_STOCK_NOTIF_CARD_VALID 0x60u
+/* Notification page: the item's kind (a byte): 1 a notification, 2 a suggestion. */
+#define TIO_STOCK_NOTIF_CARD_KIND 0x61u
+/* Notification page: nonzero while the item has the reply bar (a byte). */
+#define TIO_STOCK_NOTIF_CARD_REPLY 0x10cu
+/* Notification page: the content container (hidden for a suggestion and for the flight widget's card). */
+#define TIO_STOCK_NOTIF_CARD_CONTENT 0x1e4u
+/* Notification page: the body text label. */
+#define TIO_STOCK_NOTIF_CARD_BODY 0x1fcu
+/* NotificationService: its display timer (an LVGL timer; NULL while none runs, cleared when a hide starts). */
+#define TIO_STOCK_NOTIF_SVC_DISPLAY_TIMER 0x94u
+/* NotificationService: the focusTime setting in seconds (a byte), the display time after a knob step on the card. */
+#define TIO_STOCK_NOTIF_SVC_FOCUS_SECONDS 0x2du
+/* LVGL label long mode: wrap (lines break, nothing is cut). */
+#define TIO_STOCK_LABEL_LONG_WRAP 0u
+/* LVGL label long mode: dots (the text is cut at the label's height with "..."). */
+#define TIO_STOCK_LABEL_LONG_DOT 1u
 
 /* LVGL global, draw units, display and layers. */
 /* LVGL global: the head of the draw-unit list. */

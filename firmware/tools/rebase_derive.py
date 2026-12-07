@@ -910,7 +910,17 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # lv_obj_get_style_prop (obj, part, prop), a read-only getter; its own assert names it
                       # ('lv_obj_get_style_prop', lv_obj_style.c) in both images, and the two bodies are the same
                       # instructions with the BL displacements moved. The card reads its labels' text font with it
-                      'tio_lv_obj_get_style_prop': {'old': '0x105482b1', 'new': '0x1056bcf9'}},
+                      'tio_lv_obj_get_style_prop': {'old': '0x105482b1', 'new': '0x1056bcf9'},
+                      # TMG23 knob paging (decomp dirty/emu/tmg23-notif/paging DESIGN-R2.md rev 2.3.2, sections 3 and 9):
+                      # LVGL lv_group_get_focused and lv_group_get_editing (group), the shared predicate's focus and
+                      # editing inputs; NotificationService::startDisplayTimer (service, ms), the stock restart's own
+                      # call; lv_label_get_text (label); and the Notification singleton pointer (RAM; written only by
+                      # getInstance, four literal sites in matching functions in both images)
+                      'tio_lv_group_get_focused': {'old': '0x105438b9', 'new': '0x10567249'},
+                      'tio_lv_group_get_editing': {'old': '0x10543a47', 'new': '0x105673d7'},
+                      'notif_start_display_timer': {'old': '0x1059f225', 'new': '0x107732fd'},
+                      'tio_lv_label_get_text': {'old': '0x104c39cd', 'new': '0x104e58b1'},
+                      'tio_notif_page': {'old': '0x19b33bf8', 'new': '0x19dd6120'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -1010,6 +1020,11 @@ REVIEWED_UNIVERSE_CHANGES = {
             # The module's thunk passes y 2 instead of 8 when it applied the geometry, and makes the stock call.
             'Call site notif_lift': {'old': '0x1082a848', 'new': '0x108c34a8', 'before': '1bf5d2f8', 'kind': 'bl',
                                      'target': 'notif_card_lift_thunk', 'callee': 'tio_lv_obj_align_card'},
+            # TMG23 knob paging: notif_create's registration of the page's KEY callback on the card object (once per
+            # card build). The module makes stock's call unchanged, then one more KEY registration of its paging callback
+            # on the same object with stock's user. The callee is the old tree's own link.ld row stream_add_event.
+            'Call site notif_scroll_event': {'old': '0x1082a8de', 'new': '0x108c3540', 'before': '1af5f7fc', 'kind': 'bl',
+                                             'target': 'notif_scroll_add_event', 'callee': 'stream_add_event'},
         },
         # addRawEdits (TMG23): a bl site edit inside a function that is neither an entry trampoline nor a single-BL call
         # site, whose own bytes changed between the images (so sig, body and the positional methods cannot place it).
@@ -1043,7 +1058,10 @@ REVIEWED_UNIVERSE_CHANGES = {
                   'style (addCallSites; the card at 24 px; the layout\'s call is a build-inputs.json newOnly edit), then '
                   'lv_obj_set_x, lv_obj_set_y and lv_obj_align, and the card align step\'s layout pass and TOP_MID '
                   'align calls (addCallSites; the card geometry), then the text line space setter (the card\'s body at '
-                  'pitch 18), then the style property getter (the card guard\'s font check)',
+                  'pitch 18), then the style property getter (the card guard\'s font check), '
+                  'then the group focus and editing getters, the display timer start, the label text getter, the '
+                  'notification singleton (RAM) and the KEY registration in the notification page\'s build (addCallSites, '
+                  'an old-tree callee; the knob paging)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

@@ -8,7 +8,8 @@
    "tio_launcher_global": 3,
    "render_dispatch_gpu": 1,
    "render_dispatch_sw": 1,
-   "tio_focus_manager": 9
+   "tio_focus_manager": 9,
+   "tio_notif_page": 4
   },
   "str": {
    "\"lv_timer_handler\"": 1,
@@ -46,7 +47,14 @@
    "sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39": 2,
    "sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35": 5,
    "sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79": 1,
-   "sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15": 24
+   "sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15": 24,
+   "sha256=74879a3d489d502f4eac389da24d41e69b6c9c5316e1e4b0fba3bd5b29f80183,len=93": 1,
+   "sha256=ce0f586bfdb413737be0ef1226a27ea3a2b62cdcedb9915a1bff6bd3342a26e6,len=8": 1,
+   "sha256=85c361149fc45fcb4f213c86e31473e47bf778a34d39b9286c7ed3bb32469911,len=83": 1,
+   "sha256=51d92c770bd0a1f27fba892b48e95c6dab248e0d4c5974f4e6b8d90e5890f9f3,len=100": 1,
+   "sha256=256e42b252710d6ad5befb137ceb9074e22ec9c3a5f237b19b7b5c91fab4a1fa,len=94": 1,
+   "sha256=7c1e8217608bb6cfefdc1c00395c152c64f7bda53783e0d7c4010a5a06f53fa3,len=27": 2,
+   "sha256=74c19a83317116708e4bb6a780f846137ea6ca8d2408a500c84ad1c240f6da95,len=23": 2
   }
  },
  "moduleMessageIds": [
@@ -4222,6 +4230,574 @@
    },
    "transform": "id",
    "why": "The route-0 font getter keeps a cached font for this size and stores a newly made one there."
+  },
+  {
+   "constant": "TIO_STOCK_KEY_RIGHT",
+   "n": 1,
+   "where": "str:sha256=74879a3d489d502f4eac389da24d41e69b6c9c5316e1e4b0fba3bd5b29f80183,len=93#0",
+   "at": 190,
+   "function": {
+    "where": "str:sha256=74879a3d489d502f4eac389da24d41e69b6c9c5316e1e4b0fba3bd5b29f80183,len=93#0",
+    "at": -210
+   },
+   "shape": "cmp-imm8",
+   "regs": {
+    "rn": 5
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": -4,
+     "shape": "bl",
+     "target": "link:native_event_key"
+    },
+    {
+     "at": 8,
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 5,
+      "rm": 0
+     }
+    }
+   ],
+   "why": "A text view key handler compares the key from the key getter with the right key."
+  },
+  {
+   "constant": "TIO_STOCK_KEY_RIGHT",
+   "n": 2,
+   "where": "str:sha256=ce0f586bfdb413737be0ef1226a27ea3a2b62cdcedb9915a1bff6bd3342a26e6,len=8#0",
+   "at": 120,
+   "function": {
+    "where": "str:sha256=ce0f586bfdb413737be0ef1226a27ea3a2b62cdcedb9915a1bff6bd3342a26e6,len=8#0",
+    "at": -50
+   },
+   "shape": "cmp-imm8",
+   "regs": {
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": -18,
+     "shape": "bl",
+     "target": "link:native_event_key"
+    },
+    {
+     "at": -14,
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 4,
+      "rm": 0
+     }
+    }
+   ],
+   "why": "A key handler that tracks held keys compares the key from the key getter with the right key."
+  },
+  {
+   "constant": "TIO_STOCK_KEY_LEFT",
+   "n": 1,
+   "where": "str:sha256=74879a3d489d502f4eac389da24d41e69b6c9c5316e1e4b0fba3bd5b29f80183,len=93#0",
+   "at": 54,
+   "function": {
+    "where": "str:sha256=74879a3d489d502f4eac389da24d41e69b6c9c5316e1e4b0fba3bd5b29f80183,len=93#0",
+    "at": -210
+   },
+   "shape": "cmp-imm8",
+   "regs": {
+    "rn": 5
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": -4,
+     "shape": "bl",
+     "target": "link:native_event_key"
+    },
+    {
+     "at": 8,
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 5,
+      "rm": 0
+     }
+    }
+   ],
+   "why": "The same text view key handler compares the key with the left key."
+  },
+  {
+   "constant": "TIO_STOCK_KEY_LEFT",
+   "n": 2,
+   "where": "str:sha256=ce0f586bfdb413737be0ef1226a27ea3a2b62cdcedb9915a1bff6bd3342a26e6,len=8#0",
+   "at": 100,
+   "function": {
+    "where": "str:sha256=ce0f586bfdb413737be0ef1226a27ea3a2b62cdcedb9915a1bff6bd3342a26e6,len=8#0",
+    "at": -50
+   },
+   "shape": "cmp-imm8",
+   "regs": {
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": -18,
+     "shape": "bl",
+     "target": "link:native_event_key"
+    },
+    {
+     "at": -14,
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 4,
+      "rm": 0
+     }
+    }
+   ],
+   "why": "The same held-key handler compares the key with the left key."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_SERVICE",
+   "n": 1,
+   "where": "ptr:edit:notif_scroll_add_event@-0x4",
+   "at": 34,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 24,
+     "shape": "bl",
+     "target": "link:stream_event_user"
+    },
+    {
+     "at": 28,
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 4,
+      "rm": 0
+     }
+    }
+   ],
+   "why": "The card key handler reads the service from the page that is its event user."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_SERVICE",
+   "n": 2,
+   "where": "ptr:str:sha256=85c361149fc45fcb4f213c86e31473e47bf778a34d39b9286c7ed3bb32469911,len=83#0@-0x6",
+   "at": 14,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The page head-gesture callback reads the service from the page."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_BODY",
+   "n": 1,
+   "where": "call:edit:notif_scroll_add_event@0xb4",
+   "at": 270,
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card build stores the body label it made in this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_BODY",
+   "n": 2,
+   "where": "call:lit:tio_notif_page#0@0x1e",
+   "at": 1458,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card layout reads the body label from this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_SVC_DISPLAY_TIMER",
+   "n": 1,
+   "where": "link:notif_start_display_timer",
+   "at": 30,
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "The display timer start stores the timer it created in this service field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_SVC_DISPLAY_TIMER",
+   "n": 2,
+   "where": "call:link:notif_start_display_timer@0xa",
+   "at": 4,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The timer delete the start calls first reads the timer from this service field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_SVC_FOCUS_SECONDS",
+   "n": 1,
+   "where": "call:ptr:edit:notif_scroll_add_event@-0x4@0x15e",
+   "at": 44,
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 5,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The display timer restart reads the focus time in seconds from this service byte."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_SVC_FOCUS_SECONDS",
+   "n": 2,
+   "where": "str:sha256=51d92c770bd0a1f27fba892b48e95c6dab248e0d4c5974f4e6b8d90e5890f9f3,len=100#0",
+   "at": 84,
+   "function": {
+    "where": "str:sha256=51d92c770bd0a1f27fba892b48e95c6dab248e0d4c5974f4e6b8d90e5890f9f3,len=100#0",
+    "at": -46
+   },
+   "shape": "strb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The settings handler stores the focus time from the phone in this service byte."
+  },
+  {
+   "constant": "TIO_STOCK_LABEL_LONG_WRAP",
+   "n": 1,
+   "where": "str:sha256=7c1e8217608bb6cfefdc1c00395c152c64f7bda53783e0d7c4010a5a06f53fa3,len=27#1",
+   "at": -162,
+   "function": {
+    "where": "str:sha256=7c1e8217608bb6cfefdc1c00395c152c64f7bda53783e0d7c4010a5a06f53fa3,len=27#1",
+    "at": -238
+   },
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 1
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": -160,
+     "shape": "bl",
+     "target": "link:tio_lv_label_set_long_mode"
+    }
+   ],
+   "why": "A panel refill sets a label long mode to wrap right before the long mode setter."
+  },
+  {
+   "constant": "TIO_STOCK_LABEL_LONG_WRAP",
+   "n": 2,
+   "where": "str:sha256=74c19a83317116708e4bb6a780f846137ea6ca8d2408a500c84ad1c240f6da95,len=23#0",
+   "at": 330,
+   "function": {
+    "where": "str:sha256=74c19a83317116708e4bb6a780f846137ea6ca8d2408a500c84ad1c240f6da95,len=23#0",
+    "at": -36
+   },
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 1
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 332,
+     "shape": "bl",
+     "target": "link:tio_lv_label_set_long_mode"
+    }
+   ],
+   "why": "An assistant row sets a label long mode to wrap right before the long mode setter."
+  },
+  {
+   "constant": "TIO_STOCK_LABEL_LONG_DOT",
+   "n": 1,
+   "where": "edit:notif_card_long_mode",
+   "at": -4,
+   "function": {
+    "where": "edit:notif_card_long_mode",
+    "at": -84
+   },
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 1
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 0,
+     "shape": "bl",
+     "target": "link:tio_lv_label_set_long_mode"
+    }
+   ],
+   "why": "The card label style sets the dots long mode right before the long mode setter."
+  },
+  {
+   "constant": "TIO_STOCK_LABEL_LONG_DOT",
+   "n": 2,
+   "where": "link:tio_lv_label_set_long_mode",
+   "at": 54,
+   "shape": "cmp-imm8",
+   "regs": {
+    "rn": 3
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 38,
+     "shape": "ldrb.w-imm12",
+     "regs": {
+      "rt": 3,
+      "rn": 4
+     },
+     "field": 100
+    }
+   ],
+   "why": "The long mode setter tests the old mode for dots before it puts the hidden characters back."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_KIND",
+   "n": 1,
+   "where": "ptr:edit:notif_scroll_add_event@-0x4",
+   "at": 116,
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card key handler reads the item kind before it tests for the reply bar."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_KIND",
+   "n": 2,
+   "where": "lit:tio_notif_page#0",
+   "at": 18,
+   "function": {
+    "where": "lit:tio_notif_page#0",
+    "at": -2
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The language callback re-runs the layout only for an item of the notification kind."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_REPLY",
+   "n": 1,
+   "where": "ptr:edit:notif_scroll_add_event@-0x4",
+   "at": 126,
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card key handler reads the reply bar flag; zero sends knob keys past the reply bar."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_REPLY",
+   "n": 2,
+   "where": "str:sha256=256e42b252710d6ad5befb137ceb9074e22ec9c3a5f237b19b7b5c91fab4a1fa,len=94#0",
+   "at": -80,
+   "function": {
+    "where": "str:sha256=256e42b252710d6ad5befb137ceb9074e22ec9c3a5f237b19b7b5c91fab4a1fa,len=94#0",
+    "at": -298
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The show animation end reads the reply bar flag of a notification item."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_ROOT",
+   "n": 1,
+   "where": "edit:notif_scroll_add_event",
+   "at": -102,
+   "function": {
+    "where": "edit:notif_scroll_add_event",
+    "at": -120
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The page build reads its root object from this field before it styles it."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_ROOT",
+   "n": 2,
+   "where": "call:lit:tio_notif_page#2@0x22",
+   "at": 128,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "at": 136,
+     "shape": "movs-imm8",
+     "regs": {
+      "rd": 1
+     },
+     "field": 1
+    },
+    {
+     "at": 138,
+     "shape": "bl",
+     "target": "link:tio_lv_obj_add_flag"
+    }
+   ],
+   "why": "The final hide passes the root object from this field to the add flag call with the hidden flag."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_SHOWN",
+   "n": 1,
+   "where": "lit:tio_notif_page#1",
+   "at": 10,
+   "function": {
+    "where": "lit:tio_notif_page#1",
+    "at": -2
+   },
+   "shape": "ldrb-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "The focus callback acts only while this page byte is set."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_SHOWN",
+   "n": 2,
+   "where": "call:lit:tio_notif_page#2@0x22",
+   "at": 148,
+   "shape": "strb-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The final hide clears this page byte after it hides the root object."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_OBJ",
+   "n": 1,
+   "where": "edit:notif_scroll_add_event",
+   "at": -58,
+   "function": {
+    "where": "edit:notif_scroll_add_event",
+    "at": -120
+   },
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The page build stores the card object it made in this field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_OBJ",
+   "n": 2,
+   "where": "lit:tio_notif_page#0",
+   "at": 8,
+   "function": {
+    "where": "lit:tio_notif_page#0",
+    "at": -2
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The language callback returns early while this page field holds no card object."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_VALID",
+   "n": 1,
+   "where": "lit:tio_notif_page#0",
+   "at": 12,
+   "function": {
+    "where": "lit:tio_notif_page#0",
+    "at": -2
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The language callback reads this page byte before the item kind."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_VALID",
+   "n": 2,
+   "where": "lit:tio_notif_page#1",
+   "at": 14,
+   "function": {
+    "where": "lit:tio_notif_page#1",
+    "at": -2
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "The focus callback acts only while this page byte is set."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_CONTENT",
+   "n": 1,
+   "where": "call:edit:notif_scroll_add_event@0xb4",
+   "at": 16,
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card build stores the content container it made in this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_CONTENT",
+   "n": 2,
+   "where": "call:lit:tio_notif_page#0@0x1e",
+   "at": 30,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The card layout reads the content container from this page field."
   }
  ]
 }

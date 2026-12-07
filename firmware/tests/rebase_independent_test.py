@@ -241,11 +241,15 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                # TMG23 card geometry: lv_obj_set_x, lv_obj_set_y (the two calls of lv_obj_set_pos) and lv_obj_align
                'tio_lv_obj_set_x': 0x1054_5869, 'tio_lv_obj_set_y': 0x1054_589d, 'tio_lv_obj_align_card': 0x1054_59f1,
                'tio_lv_obj_set_style_text_line_space': 0x1054_967f,   # TMG23 card pitch 18: the body's line space
-               'tio_lv_obj_get_style_prop': 0x1054_82b1},   # TMG23 card guard: lv_obj_get_style_prop (the labels' font)
+               'tio_lv_obj_get_style_prop': 0x1054_82b1,   # TMG23 card guard: lv_obj_get_style_prop (the labels' font)
+               # TMG23 knob paging: lv_group_get_focused, lv_group_get_editing, the display timer start, lv_label_get_text
+               'tio_lv_group_get_focused': 0x1054_38b9, 'tio_lv_group_get_editing': 0x1054_3a47,
+               'notif_start_display_timer': 0x1059_f225, 'tio_lv_label_get_text': 0x104c_39cd},
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
               'tio_lv_font_builtin': 0x181a_683c,   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
-              'stock_pref_force_sync': 0x196c_0ed0},   # TMG23 board: the preference force-sync byte
+              'stock_pref_force_sync': 0x196c_0ed0,   # TMG23 board: the preference force-sync byte
+              'tio_notif_page': 0x19b3_3bf8},   # TMG23 knob paging: the Notification singleton pointer
     # TMG13 entry trampolines: role -> (old address, old before[, 'pointer']); each adds resume_<name> = old + 5 to the
     # old universe. ('pointer', arg): reached only through a stored function pointer (no BL caller), loaded into r<arg>
     # right before the BL that consumes it (the indev slot setter, or the LVGL timer constructor)
@@ -270,7 +274,8 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                     'Call site vm_set_state': (0x1068_53b4, 'fff7d6fe', 'nav_set_state'),
                     'Call site notif_label_font': (0x1082_958c, '9bf442f8', 'tio_lv_label_set_long_mode'),   # TMG23 card at 24 px
                     'Call site notif_geometry': (0x1082_a834, '1cf552f8', 'tio_lv_obj_update_layout'),   # TMG23 card geometry
-                    'Call site notif_lift': (0x1082_a848, '1bf5d2f8', 'tio_lv_obj_align_card')},   # TMG23 card 6 px lift
+                    'Call site notif_lift': (0x1082_a848, '1bf5d2f8', 'tio_lv_obj_align_card'),   # TMG23 card 6 px lift
+                    'Call site notif_scroll_event': (0x1082_a8de, '1af5f7fc', 'stream_add_event')},   # TMG23 knob paging
     # TMG23 board: ensureBoardView's BoardView allocation (movs r0,#0xf8 + BL operator new in 1.0.5.12)
     addedRawEdits={'816-byte board allocation': (0x1068_4b6c, 'f8204df0c9f9', 'port_stock_new')},
     # the opcode-1 Batt Report call (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R5.1; 1.0.5.12 site and getter by masked match)

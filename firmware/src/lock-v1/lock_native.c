@@ -87,6 +87,12 @@ typedef struct {
                           heap state that any thread can find; zeroed at boot with the rest, never touched by the lock */
  const void *card_font;   /* TMG23 notification card's 16 px font (notif-v1/notif_card.c), UI thread only: kept here for the
                              same reason; NULL from boot until the first card makes it, never freed, never touched by the lock */
+ /* TMG23 knob paging (notif-v1/notif_scroll.c), UI thread only, kept here for the same reason; zeroed at boot with the rest,
+  * never touched by the lock. Neither can turn paging on: the paging callback reaches them only after its whole gate. */
+ uint8_t card_step;   /* the step record: set by the wheel hold's held read when it makes this poll's step, cleared at the
+                         next open wheel read and by lock_notif_held_slot (one-shot); it can only refuse a page */
+ void *notif_ctl;     /* the paging control block: allocated by the paging callback at the first gated, held KEY of this
+                         LockCtl, reused for every later card (a rebuilt card included), never freed */
 } LockCtl;
 #define PENDING_UNTIL_MS 60000u   /* also the window in which the assistant and microphone gates refuse without a lock */
 #define PENDING_EVERY_MS 1000u
@@ -251,6 +257,12 @@ static LockCtl *ui(void){
 /* The notification card's font slot (TMG23, notif-v1/notif_card.c), UI thread: found as the lock finds itself, with no
  * allocation; NULL before the lock exists (then the card keeps stock's font). */
 const void **lock_card_font_slot(void){LockCtl *c=ui();return c?&c->card_font:NULL;}
+/* TMG23 knob paging (notif-v1/notif_scroll.c), UI thread, called only by the paging callback after its gate (the shared
+ * predicate and V). Did this poll's held wheel read make the step behind this KEY? One-shot: the record is cleared here, so
+ * one held step pages at most once. Then the control block's slot, found as the lock finds itself, with no allocation.
+ * NULL means: refuse this KEY (no lock state, or the step was not the held read's: stock's waking read, a second KEY). It
+ * can only refuse. */
+void **lock_notif_held_slot(void){LockCtl *c=ui();if(!c||!c->card_step)return NULL;c->card_step=0;return &c->notif_ctl;}
 /* Before the first write of a boot that read no generation (no file, or Off after the Pending cap), take the stored
  * generation if a record has appeared since, so the new record is written above it and wins at the next boot. */
 static void stored_refresh(LockCtl *c){
