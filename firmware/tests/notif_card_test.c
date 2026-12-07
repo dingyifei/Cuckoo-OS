@@ -201,9 +201,9 @@ int main(void)
                                pair->fallback, font_of(&node24), font_of(&node24)->fallback};
   for (size_t i = 0; i < sizeof universe / sizeof universe[0]; i++) assert(!falls_into(universe[i], f));
 
-  /* the font itself: the uni16 template (line 18, base 3, underline -2 / 1), 1 bpp fmt_txt with 12 cmaps */
+  /* the font itself: the uni16 template (line 18, base 3, underline -2 / 1), 1 bpp fmt_txt with 14 cmaps (tmg23n(4b)) */
   assert(f->line_height == 18 && f->base_line == 3 && f->underline_position == -2 && f->underline_thickness == 1);
-  assert(f->dsc && ((const TFTDsc *)f->dsc)->bits == TFT_DSC_BITS(12) && f->release_glyph == NULL && f->user_data == NULL);
+  assert(f->dsc && ((const TFTDsc *)f->dsc)->bits == TFT_DSC_BITS(14) && f->release_glyph == NULL && f->user_data == NULL);
   /* R2: descriptor callback from the built-in font; bitmap callback the pair's (TMG22's tft_glyph_bitmap), not stock's */
   assert(f->get_glyph_dsc == tio_lv_font_builtin.get_glyph_dsc);
   assert(f->get_glyph_bitmap != tio_lv_font_builtin.get_glyph_bitmap && f->get_glyph_bitmap == pair->get_glyph_bitmap);

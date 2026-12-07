@@ -28,15 +28,28 @@ to 1 bpp tables), licensed under the SIL Open Font License, Version 1.1, and dis
 table is named turbo-px16 and is presented as derived from GNU Unifont, never as GNU Unifont itself. Unifont declares no
 Reserved Font Name. This script is original project code.
 
-Glyph selection: by an explicit list only, tools/font16_codepoints.txt (one code point per line, pinned by SHA-256);
-nothing is selected by range or block. The list holds the code points of today's tables (TMG22's font_tables.py sets:
-the lat set, ASCII 0x20..0x7E, Latin-1 0xA0..0xFF without U+00AD and U+2018 2019 201C 201D 2024 2025 2026 2027, and the
-cjk target, the 3,500 list, ASCII, ASCII punctuation, GB2312 row 1 and U+FF01..FF5E); the tool checks the list against
-those sets. Their union is 3,872 code points; Unifont has one glyph per code point, so one table holds them all. Every
-selected glyph must be in plane 0, outside the private use area, absent from the three placeholder sources, not shaped
-like Unifont's hex-digit placeholder box, and an 8x16 or 16x16 cell (DWIDTH 8 / BBX 8 16 0 -2 or DWIDTH 16 / BBX 16 16
-0 -2); otherwise the tool stops. 32 code points that today's tables draw full width are 8 px wide here (27 GB2312 row 1
-symbols and 5 Latin-1 signs); the card accepts the half-width look, and the layout measures with these same widths.
+Glyph selection: by explicit lists only, both pinned by SHA-256; nothing is selected by range or block.
+  tools/font16_codepoints.txt   the base list (one code point per line): the code points of today's tables (TMG22's
+                                font_tables.py sets: the lat set, ASCII 0x20..0x7E, Latin-1 0xA0..0xFF without U+00AD and
+                                U+2018 2019 201C 201D 2024 2025 2026 2027, and the cjk target, the 3,500 list, ASCII,
+                                ASCII punctuation, GB2312 row 1 and U+FF01..FF5E); the tool checks it against those sets.
+                                3,872 code points.
+  tools/font16_additions.txt    tmg23n(4b): three named blocks on top of the base list, each checked against its rule
+                                (a cross-check, never a selection): [gb2312-level1] the 380 GB2312 level 1 hanzi (rows
+                                16-55, B0A1..D7F9) the base list lacks, so the table holds all 3,755; [symbols] the owner's
+                                18 symbols (en dash, bullet, euro, trade mark, circled 1 to 10, black heart, warning sign,
+                                check mark, fullwidth yen); [named-exceptions] 24 chat interjections outside level 1, each
+                                an owner-approved exception named by code point. 422 code points.
+The union is 4,294 code points; Unifont has one glyph per code point, so one table holds them all. Every selected glyph
+must be in plane 0, outside the private use area, absent from the three placeholder sources, not shaped like Unifont's
+hex-digit placeholder box, not a combining or format mark (general category Mn, Me or Cf: LVGL draws each code point in
+its own cell and never combines), and an 8x16 or 16x16 cell (DWIDTH 8 / BBX 8 16 0 -2 or DWIDTH 16 / BBX 16 16 0 -2);
+otherwise the tool stops. The table must also fit stock's fmt_txt fields: at most 511 cmaps (cmap_num is 9 bits; 512
+would spill into the bpp bits of TFT_DSC_BITS) and every cmap's glyph_id_start below 65,536 (a u16 field; a larger id
+would be truncated); otherwise the tool stops. Advances are Unifont's own: 32 code points that today's tables draw full
+width are 8 px wide here (27 GB2312 row 1 symbols and 5 Latin-1 signs), and of the added symbols the en dash, bullet,
+euro, trade mark, black heart and check mark are 8 px wide too; the card accepts the half-width look, and the layout
+measures with these same widths.
 Metrics: line height 18 and base line 3 (the 16 px cell, ascent 14 and descent 2, with one free row above and one below;
 at a 16 px pitch lines of hanzi would touch), underline -2 / 1 from the BDF.
 
@@ -51,6 +64,7 @@ import io
 import os
 import sys
 import tarfile
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -75,10 +89,19 @@ COPYRIGHT = ('Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang,
              'David Corbett, Ælla Chiana Moskopp, Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.')
 CODEPOINTS = os.path.join(HERE, 'font16_codepoints.txt')
 CODEPOINTS_SHA256 = 'd948f09102c6d80f8b586e689de597bec6255e4082f7e62741d40c1bfca701ef'
+ADDITIONS = os.path.join(HERE, 'font16_additions.txt')
+ADDITIONS_SHA256 = 'abc469c6ff679215f257d5fa0a397744d947f8757c2022e4a2666ca2fafb8e9b'
+ADDITION_BLOCKS = (('gb2312-level1', 380), ('symbols', 18), ('named-exceptions', 24))   # in file order, with sizes
+NAMED_REASON = 'chat interjection, owner-approved exception'
+SYMBOLS = (0x2013, 0x2022, 0x20AC, 0x2122) + tuple(range(0x2460, 0x246A)) + (0x2665, 0x26A0, 0x2713, 0xFFE5)
+MARK_CATEGORIES = ('Mn', 'Me', 'Cf')   # combining marks, enclosing marks, format characters: never selected
+CMAP_MAX = 511            # stock fmt_txt cmap_num is 9 bits (ubfx #0,#9 at 0x10574548)
+GLYPH_ID_START_MAX = 0xFFFF   # a cmap's glyph_id_start is a u16
 LICENSE_COPY = 'unifont-OFL.txt'   # under LICENSES/
 NAME = 'uni16'
 LINE, BASE = 18, 3
-CODE_POINT_COUNT = 3872
+BASE_COUNT = 3872
+CODE_POINT_COUNT = 4294
 LICENSE_HEADER = (
     'turbo-px16 is derived from GNU Unifont 18.0.02 (https://unifoundry.com/unifont/, '
     'https://ftp.gnu.org/gnu/unifont/unifont-18.0.02/). It is a Modified Version of the Font Software: a subset '
@@ -210,6 +233,78 @@ def rule_codepoints(hanzi):
     return sorted(lat | cjk)
 
 
+def read_additions(path=ADDITIONS):
+    """[(block name, [code points])] of the additions list, in file order; pinned by SHA-256. A line is a comment ('#'),
+    a block header ('[name]'), 'U+XXXX', or, in the named-exceptions block only, 'U+XXXX ' followed by the reason."""
+    data = open(path, 'rb').read()
+    if sha(data) != ADDITIONS_SHA256:
+        stop('%s is not the pinned additions list (sha256 %s)' % (os.path.basename(path), sha(data)))
+    blocks = []
+    for line in data.decode('ascii').splitlines():
+        if line.startswith('#') or not line.strip():
+            continue
+        if line.startswith('[') and line.endswith(']'):
+            blocks.append((line[1:-1], []))
+            continue
+        if not blocks:
+            stop('additions line %r before any block' % line)
+        named = blocks[-1][0] == 'named-exceptions'
+        want = 6 + (len(NAMED_REASON) + 1 if named else 0)
+        if not (line.startswith('U+') and len(line) == want and (not named or line[6:] == ' ' + NAMED_REASON)):
+            stop('bad additions line %r in block %s' % (line, blocks[-1][0]))
+        blocks[-1][1].append(int(line[2:6], 16))
+    if [(n, len(c)) for n, c in blocks] != list(ADDITION_BLOCKS):
+        stop('the additions blocks are %s, not %s' % ([(n, len(c)) for n, c in blocks], list(ADDITION_BLOCKS)))
+    for name, codes in blocks:
+        if codes != sorted(set(codes)):
+            stop('the additions block %s is not sorted and unique' % name)
+    return blocks
+
+
+def gb2312_level1():
+    """The GB2312 level 1 hanzi (rows 16-55, bytes B0A1..D7F9), by Python's gb2312 codec: 3,755 code points."""
+    out = []
+    for hi in range(0xB0, 0xD8):
+        for lo in range(0xA1, 0xFF):
+            try:
+                out.append(ord(bytes([hi, lo]).decode('gb2312')))
+            except UnicodeDecodeError:
+                pass
+    assert len(out) == len(set(out)) == 3755 and all(0x4E00 <= c <= 0x9FFF for c in out), len(out)
+    return sorted(out)
+
+
+def check_additions(base, blocks):
+    """Each additions block against its rule (a cross-check of the explicit list, never a selection); the union of the
+    blocks. Stops on any difference."""
+    b = dict(blocks)
+    level1 = gb2312_level1()
+    if b.get('gb2312-level1') != sorted(set(level1) - set(base)):
+        stop('the gb2312-level1 block is not the GB2312 level 1 hanzi the base list lacks')
+    if b.get('symbols') != sorted(SYMBOLS):
+        stop('the symbols block is not the 18 symbols')
+    named = b.get('named-exceptions') or []
+    clash = sorted(set(named) & (set(base) | set(level1) | set(SYMBOLS)))
+    if clash or not all(0x4E00 <= c <= 0x9FFF for c in named):
+        stop('a named exception is in the base list, GB2312 level 1 or the symbols, or not a CJK ideograph: %s' % (
+            ['U+%04X' % c for c in clash] or ['U+%04X' % c for c in named if not 0x4E00 <= c <= 0x9FFF]))
+    union = set()
+    for _, codes in blocks:
+        if union & set(codes):
+            stop('the additions blocks overlap')
+        union |= set(codes)
+    return sorted(union)
+
+
+def check_limits(cmaps):
+    """Stop unless stock's fmt_txt can hold the cmaps: at most CMAP_MAX of them, and every glyph_id_start in 1..65,535."""
+    if len(cmaps) > CMAP_MAX:
+        stop('%d cmaps: stock fmt_txt holds at most %d (cmap_num is 9 bits)' % (len(cmaps), CMAP_MAX))
+    big = ['U+%04X' % c[0] for c in cmaps if not 0 < c[2] <= GLYPH_ID_START_MAX]
+    if big:
+        stop('cmap glyph_id_start out of the u16 range at %s' % ', '.join(big[:4]))
+
+
 def is_placeholder(glyph):
     """Unifont's hex-digit placeholder box (plane00-unassigned.hex): a 16x16 cell with rows 0 and 15 empty, rows 1, 7, 8
     and 14 = 0x7FFE, and columns 1 and 14 inked in rows 1..14."""
@@ -221,7 +316,8 @@ def is_placeholder(glyph):
 
 
 def check_selection(codes, glyphs, excluded):
-    """Stop unless every selected code point has a real plane 0 glyph in an 8x16 or 16x16 cell."""
+    """Stop unless every selected code point has a real plane 0 glyph in an 8x16 or 16x16 cell and is no combining or
+    format mark."""
     bad = []
     for c in codes:
         if c >= 0x10000:
@@ -230,6 +326,8 @@ def check_selection(codes, glyphs, excluded):
             bad.append('U+%04X is a private use code point' % c)
         elif c in excluded:
             bad.append('U+%04X comes from %s' % (c, excluded[c]))
+        elif unicodedata.category(chr(c)) in MARK_CATEGORIES:
+            bad.append('U+%04X is a combining or format mark (%s)' % (c, unicodedata.category(chr(c))))
         elif c not in glyphs:
             bad.append('U+%04X is not in the BDF' % c)
         elif is_placeholder(glyphs[c]):
@@ -246,15 +344,23 @@ def tables():
     notice = check_copyright(copyright_)
     assert (props['PIXEL_SIZE'], props['FONT_ASCENT'], props['FONT_DESCENT']) == (16, 14, 2), props
     assert (props['UNDERLINE_POSITION'], props['UNDERLINE_THICKNESS']) == (-2, 1), props
-    codes = read_codepoints()
-    if len(codes) != CODE_POINT_COUNT or codes != rule_codepoints(hanzi):
-        stop('the code point list (%d) is not the code points of today\'s tables' % len(codes))
+    base = read_codepoints()
+    if len(base) != BASE_COUNT or base != rule_codepoints(hanzi):
+        stop('the code point list (%d) is not the code points of today\'s tables' % len(base))
+    added = check_additions(base, read_additions())
+    if set(added) & set(base):
+        stop('the additions overlap the base list')
+    codes = sorted(set(base) | set(added))
+    if len(codes) != CODE_POINT_COUNT:
+        stop('%d code points selected, %d expected' % (len(codes), CODE_POINT_COUNT))
     check_selection(codes, glyphs, excluded)
     for c in codes:   # every glyph's ink stays inside the 16 px cell (rows -2..13 around the baseline)
         adv, bw, bh, ox, oy, _ = G.tight(glyphs[c])
         if not (adv in (8, 16) and (bw == 0 or (ox >= 0 and ox + bw <= adv and oy >= -2 and oy + bh <= 14))):
             stop('U+%04X ink leaves its cell' % c)
-    return dict(codes=codes, table=G.build_table(glyphs, codes, 1),
+    table = G.build_table(glyphs, codes, 1)
+    check_limits(table[2])
+    return dict(codes=codes, table=table,
                 under=(props['UNDERLINE_POSITION'], props['UNDERLINE_THICKNESS'])), notice, ofl
 
 

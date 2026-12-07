@@ -472,9 +472,9 @@
     }
   ],
   "editCount": 47,
-  "moduleBytes": 795964,
+  "moduleBytes": 812348,
   "moduleVA": "0x10929204",
-  "moduleSHA256": "044065671bf780de825a0d47361d5fa96a7927195abf53b48430a25dcd9a3cda",
+  "moduleSHA256": "4b2a17d23e8ac29754fea7ed40b4ddcfc7af2cc8a4036a9ebd747288e6917569",
   "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
   "stockBase": "1.0.6.11",
   "stockMembers": {
@@ -638,11 +638,11 @@
       "bytes": 18315227
     }
   },
-  "APBytes": 8763208,
+  "APBytes": 8779592,
   "archive": {
-    "bytes": 9853169,
-    "sha256": "25d1639b5fc0554bdf80b52a292254dcbb578545a46cd37a2609d1de9c82e050",
-    "md5": "7bc7130c51d5d4a927aa0b66f1e118f3"
+    "bytes": 9860943,
+    "sha256": "fbc72a3d90ff36492ce59c001ac82f9edea50b68629bf717bb8c3968d36e2eb8",
+    "md5": "2078634f856f0dbb0377ad443db78eb4"
   },
   "sources": [
     {
@@ -923,7 +923,7 @@
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
-  "APSHA256": "eeb34d6f676bb2ff7b6a08198b322fe7fefbcb6288c1af87256cf027af2b72de",
+  "APSHA256": "00178a61738a36f2a4660f3bce5e1a67f2b78cba07e82d78c95d9df368ed0868",
   "toolchain": {
     "clang": "Homebrew clang version 23.1.6",
     "lld": "Homebrew LLD 23.1.6 (compatible with GNU linkers)"

@@ -7,8 +7,21 @@ R5, the table:
     tool makes from the pinned input under $TURBO_INPUTS/fonts/unifont-18.0.02/ (byte for byte);
   - every glyph of the uni16 table decodes, by stock LVGL's fmt_txt rules (tests/font_tables_test.py's decoder, which
     reads the emitted C text), to exactly the pixels and advance of the BDF glyph; every code point 0..0xFFFF finds a
-    glyph exactly when it is on the explicit list tools/font16_codepoints.txt (3,872 code points, the code points of
-    today's tables); metrics line 18 (a pitch of at least 17, so lines of hanzi do not touch), base 3, underline -2 / 1.
+    glyph exactly when it is on the explicit lists, tools/font16_codepoints.txt (the base list: 3,872 code points, the
+    code points of today's tables) and tools/font16_additions.txt (tmg23n(4b): 422 more), 4,294 in all; metrics line 18
+    (a pitch of at least 17, so lines of hanzi do not touch), base 3, underline -2 / 1.
+tmg23n(4b), the additions (read with this test's own reader; each block against this test's own copy of its rule):
+  A1  [gb2312-level1] is exactly the GB2312 level 1 hanzi the base list lacks (380), with level 1 derived here from the
+      gb18030 codec over B0A1..D7F9 (the generator uses the gb2312 codec), and the table holds all 3,755;
+  A2  [symbols] is exactly this test's 18 symbols, and O6b: Unifont's 8 px ones (en dash, bullet, euro, trade mark, black
+      heart, check mark) are at advance 8, the other 12 at advance 16;
+  A3  [named-exceptions] is exactly this test's copy of the owner's 24 chat interjections (EXCEPTIONS-CONFIRMED.md), each
+      line with its reason, none in GB2312 level 1 or the base list, the block pinned by SHA-256, and every one drawn
+      from the table (U+55EF among them);
+  G1  the table fits stock's fmt_txt fields: fewer than 512 cmaps and every glyph_id_start below 65,536, and the
+      generator's guard refuses a table past either limit;
+  G2  no selected code point is a combining or format mark (Mn, Me, Cf), and the generator refuses one that passes every
+      other selection rule (U+0301, U+20DD, U+0600).
 The license obligations (OBLIGATIONS.md items 1 to 6):
   O1  OFL only: the .inc, the license file, the generator, the list, the firmware README's card section and the docs'
       turbo-px16 text never name another license for the table (no GPL, no public domain, no MIT; PolyForm only in a
@@ -55,6 +68,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import unicodedata
 
 FW = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 REPO = os.path.normpath(os.path.join(FW, '..'))
@@ -71,6 +85,7 @@ INC16 = os.path.join(SRC, 'font-v1', 'font16_tables.inc')
 INC = os.path.join(SRC, 'font-v1', 'font_tables.inc')
 LIC = os.path.join(SRC, 'font-v1', 'LICENSES', 'unifont-OFL.txt')
 LIST = os.path.join(FW, 'tools', 'font16_codepoints.txt')
+ADDITIONS = os.path.join(FW, 'tools', 'font16_additions.txt')
 TMG22_TAG = 'fw/tmg22'
 TMG22_INC = 'firmware/src/font-v1/font_tables.inc'
 TMG22_FONT_TEST = 'firmware/src/font-v1/font_test.c'
@@ -104,6 +119,15 @@ NARROW = '―‖‘’“”…‰※℃№←↑→↓⌒■□' \
          '▲△◆◇○◎●♀♂©®¼½¾'
 OTHER_LICENSE = re.compile(r'\bGPL|General Public|public domain|\bMIT\b|Unlicense|\bCC0\b|\bBSD\b|Apache', re.I)
 NOT_OUR_NAME = re.compile(r'Unifont 16\b')
+# tmg23n(4b): this test's own copies of the owner's additions (2026-12-06; decomp u16/glyphs4b CHECK-4B.md, RULE-CONFIRMED.md
+# and EXCEPTIONS-CONFIRMED.md)
+SYMBOLS_4B = '–•€™①②③④⑤⑥⑦⑧⑨⑩♥⚠✓￥'
+NARROW_4B = '–•€™♥✓'   # 8 px cells in Unifont
+NAMED_4B = '嗯呃噢喔咦嘞呗嗨嘍喽嗷噗啧哒呦嗒咚嗖欸诶唔咔啾喵'   # EXCEPTIONS-CONFIRMED.md's table order
+NAMED_4B_SHA256 = '7c4cab1cb63eaf405e4c951467be3c9769a2ba425773eb76a765bbb5c6cca92b'   # its 'U+XXXX' lines, sorted
+NAMED_REASON = 'chat interjection, owner-approved exception'
+BLOCKS_4B = (('gb2312-level1', 380), ('symbols', 18), ('named-exceptions', 24))
+MARKS = ((0x0301, 'Mn'), (0x20DD, 'Me'), (0x0600, 'Cf'))   # combining acute, enclosing circle, Arabic number sign
 TARBALL_SOURCES = ('font/plane00/plane00-unassigned.hex', 'font/plane00/pua.hex', 'font/plane00/plane00-nonprinting.hex')
 failures = []
 
@@ -157,13 +181,47 @@ def bdf_copyright(bdf):
     return None
 
 
-def explicit_list():
+def base_list():
     out = []
     for line in open(LIST, encoding='ascii').read().splitlines():
         if line and not line.startswith('#'):
             check(re.fullmatch(r'U\+[0-9A-F]{4}', line) is not None, 'font16_codepoints.txt: bad line %r' % line)
             out.append(int(line[2:], 16))
     return out
+
+
+def addition_blocks():
+    """This test's own reader of tools/font16_additions.txt: [(block name, [code points], [line text])]."""
+    blocks = []
+    if not check(os.path.exists(ADDITIONS), 'A: tools/font16_additions.txt is missing'):
+        return blocks
+    for line in open(ADDITIONS, encoding='ascii').read().splitlines():
+        if not line or line.startswith('#'):
+            continue
+        m = re.fullmatch(r'\[([a-z0-9-]+)\]', line)
+        if m:
+            blocks.append((m.group(1), [], []))
+        elif check(blocks and re.fullmatch(r'U\+[0-9A-F]{4}( .*)?', line) is not None, 'font16_additions.txt: bad line %r' % line):
+            blocks[-1][1].append(int(line[2:6], 16))
+            blocks[-1][2].append(line)
+    return blocks
+
+
+def explicit_list():
+    """The selected code points: the base list and every additions block, sorted."""
+    out = base_list()
+    for _, codes, _ in addition_blocks():
+        out += codes
+    check(len(out) == len(set(out)), 'the explicit lists overlap')
+    return sorted(set(out))
+
+
+def level1_gb18030():
+    """GB2312 level 1 (rows 16-55, B0A1..D7F9) by the gb18030 codec (the generator uses gb2312)."""
+    out = [ord(bytes([hi, lo]).decode('gb18030')) for hi in range(0xB0, 0xD8) for lo in range(0xA1, 0xFF)
+           if (hi, lo) <= (0xD7, 0xF9)]
+    check(len(out) == len(set(out)) == 3755 and all(0x4E00 <= c <= 0x9FFF for c in out), 'GB2312 level 1: %d' % len(out))
+    return set(out)
 
 
 def notice_bytes(text):
@@ -182,10 +240,10 @@ def table_check(bdf, glyphs):
     text = open(INC16, encoding='utf-8').read()
     tables = T.parse_inc(text)
     if not check(sorted(tables) == ['uni16'], 'font16_tables.inc tables: %s' % sorted(tables)):
-        return 0, None
+        return 0, None, None
     t = tables['uni16']
     want = set(explicit_list())
-    check(len(want) == 3872, 'code point list: %d' % len(want))
+    check(len(want) == 4294, 'code point list: %d' % len(want))
     check(t['metrics'] == (18, 3, -2, 1) and t['metrics'][0] >= 17, 'uni16 metrics %s (line pitch must be 17 or more)' % (t['metrics'],))
     check(t['glyph'][:2] == [0, 0], 'uni16: glyph id 0 is not reserved')
     prev_end = -1
@@ -210,13 +268,18 @@ def table_check(bdf, glyphs):
     check(found == want, 'uni16: %d code points found, %d listed (extra %s, missing %s)' % (
         len(found), len(want), sorted(found - want)[:5], sorted(want - found)[:5]))
     check(len(t['glyph']) == 2 * (len(want) + 1), 'uni16: glyph_dsc has %d entries' % (len(t['glyph']) // 2))
+    t['found'] = found
     # O6: the 32 narrow symbols are in the table at 8 px (advance in 1/16 px)
     check(len(NARROW) == 32 and all(adv_of.get(ord(c)) == 8 * 16 for c in NARROW),
           'O6: the 32 symbols are not all in turbo-px16 at advance 8: %s' % [
               '%s %s' % (c, adv_of.get(ord(c))) for c in NARROW if adv_of.get(ord(c)) != 128])
+    # O6b (tmg23n(4b)): the added symbols keep Unifont's widths: the 8 px ones at advance 8, the others at 16
+    wrong = ['%s %s' % (c, adv_of.get(ord(c))) for c in SYMBOLS_4B
+             if adv_of.get(ord(c)) != (8 if c in NARROW_4B else 16) * 16]
+    check(len(SYMBOLS_4B) == 18 and len(NARROW_4B) == 6 and not wrong, 'O6b: added symbols at the wrong advance: %s' % wrong)
     check('__attribute__((used))' in text, 'the notice is not kept in the image')
     check(not re.search(r'0x[0-9a-fA-F]{5,}', text), 'font16_tables.inc has a hex token of 5+ digits (rebase tools read them as addresses)')
-    return n, text
+    return n, text, t
 
 
 def license_check(bdf, text):
@@ -243,8 +306,9 @@ def wording_check():
     """O1: OFL only, and the table is never presented as GNU Unifont itself or under another name of Unifont's."""
     texts = {}
     for rel in ('firmware/src/font-v1/font16_tables.inc', 'firmware/src/font-v1/LICENSES/unifont-OFL.txt',
-                'firmware/tools/font16_tables.py', 'firmware/tools/font16_codepoints.txt'):
-        texts[rel] = open(os.path.join(REPO, rel), encoding='utf-8').read()
+                'firmware/tools/font16_tables.py', 'firmware/tools/font16_codepoints.txt', 'firmware/tools/font16_additions.txt'):
+        if check(os.path.exists(os.path.join(REPO, rel)), 'O1: %s is missing' % rel):
+            texts[rel] = open(os.path.join(REPO, rel), encoding='utf-8').read()
     readme = open(os.path.join(FW, 'README.md'), encoding='utf-8').read()
     m = re.search(r'\n### The notification card at 16 px.*?(?=\n### |\Z)', readme, re.S)
     if check(m is not None, 'O1: firmware/README.md has no "The notification card at 16 px" section'):
@@ -338,6 +402,37 @@ def failclosed_check(base):
         open(lst, 'w', encoding='ascii').write(''.join(lines[:-1]))   # still sorted and well formed: only the pin stops it
         check(refuses(U.read_codepoints, lst), 'O4: read_codepoints accepts a list that is not the pinned one')
         check(not refuses(U.read_codepoints, LIST), 'O4: read_codepoints refuses the committed list')
+        # tmg23n(4b): the additions list is pinned, and each block is checked against its rule
+        if not check(os.path.exists(ADDITIONS) and hasattr(U, 'read_additions') and hasattr(U, 'check_additions'),
+                     'O4: no additions list, or the generator has no additions reader and check'):
+            return
+        add = os.path.join(tmp, 'additions.txt')
+        lines = open(ADDITIONS, encoding='ascii').read().splitlines(True)
+        open(add, 'w', encoding='ascii').write(''.join(lines[:-1]))
+        check(refuses(U.read_additions, add), 'O4: read_additions accepts a list that is not the pinned one')
+        check(not refuses(U.read_additions, ADDITIONS), 'O4: read_additions refuses the committed list')
+        noreason = ''.join(l.split(' ', 1)[0] + '\n' if l.startswith('U+') and ' ' in l else l for l in lines)
+        open(add, 'w', encoding='ascii').write(noreason)
+        saved = U.ADDITIONS_SHA256
+        U.ADDITIONS_SHA256 = sha(noreason.encode('ascii'))
+        try:
+            check(refuses(U.read_additions, add), 'O4: read_additions accepts a named exception without its reason')
+        finally:
+            U.ADDITIONS_SHA256 = saved
+        try:
+            blocks, base = U.read_additions(), U.read_codepoints()
+        except (SystemExit, OSError) as e:
+            check(False, 'O4: the generator refuses the committed lists: %s' % e)
+            return
+        check(not refuses(U.check_additions, base, blocks), 'O4: check_additions refuses the committed blocks')
+        d = dict(blocks)
+        for what, name, codes in (('a level 1 block without one hanzi', 'gb2312-level1', d['gb2312-level1'][1:]),
+                                  ('a level 1 block with a level 2 hanzi', 'gb2312-level1', sorted(d['gb2312-level1'] + [0x55EF])),
+                                  ('a symbols block with another symbol', 'symbols', sorted(d['symbols'] + [0x2605])),
+                                  ('a named exception from level 1', 'named-exceptions', sorted(d['named-exceptions'] + [0x54C7])),
+                                  ('a named exception from the base list', 'named-exceptions', sorted(d['named-exceptions'] + [0x4E2D]))):
+            check(refuses(U.check_additions, base, [(n, codes if n == name else c) for n, c in blocks]),
+                  'O4: check_additions accepts %s' % what)
     finally:
         shutil.rmtree(tmp)
 
@@ -375,6 +470,74 @@ def selection_check(base, glyphs):
     check(not refuses(U.check_selection, codes, glyphs, {c: os.path.basename(s) for c, s in sources.items()}),
           'O5: the generator refuses the committed list')
     return len(codes)
+
+
+def additions_check(t):
+    """A1 to A3: each additions block against this test's own copy of its rule."""
+    blocks = addition_blocks()
+    check([(n, len(c)) for n, c, _ in blocks] == list(BLOCKS_4B), 'A: additions blocks %s' % [(n, len(c)) for n, c, _ in blocks])
+    b = {n: (c, lines) for n, c, lines in blocks}
+    base, level1 = set(base_list()), level1_gb18030()
+    found = t['found'] if t else set()
+    # A1
+    lvl, _ = b.get('gb2312-level1', ([], []))
+    check(lvl == sorted(level1 - base), 'A1: the gb2312-level1 block is not the %d level 1 hanzi the base list lacks' % len(level1 - base))
+    check(level1 <= found, 'A1: %d GB2312 level 1 hanzi are not in the table' % len(level1 - found))
+    # A2
+    sym, _ = b.get('symbols', ([], []))
+    check(sym == sorted(ord(c) for c in SYMBOLS_4B) and all(ord(c) in found for c in SYMBOLS_4B),
+          'A2: the symbols block is not the 18 symbols, or one is not in the table')
+    # A3: the named exceptions, pinned
+    named, lines = b.get('named-exceptions', ([], []))
+    check(len(NAMED_4B) == 24 and named == sorted(ord(c) for c in NAMED_4B),
+          'A3: the named-exceptions block %s is not the owner\'s 24' % ['U+%04X' % c for c in named])
+    check(sha(''.join('U+%04X\n' % c for c in named).encode('ascii')) == NAMED_4B_SHA256, 'A3: the named block is not the pinned one')
+    check(len(lines) == 24 and all(l == 'U+%04X %s' % (c, NAMED_REASON) for c, l in zip(named, lines)),
+          'A3: a named exception line does not carry its reason')
+    check(not set(named) & (level1 | base), 'A3: a named exception is in GB2312 level 1 or the base list')
+    check(all(ord(c) in found for c in NAMED_4B) and 0x55EF in found, 'A3: a named exception is not in the table')
+    for n, c, _ in blocks:
+        check(c == sorted(set(c)) and not set(c) & base, 'A: block %s is not sorted and unique, or overlaps the base list' % n)
+    return {n: len(c) for n, c, _ in blocks}
+
+
+def limits_check(t):
+    """G1: the committed table fits stock's fmt_txt fields, and the generator's guard refuses a table that does not."""
+    if not check(t is not None, 'G1: no uni16 table'):
+        return None
+    ncm, top = len(t['cmaps']), max(gid for _, _, _, gid, _ in t['cmaps'])
+    check(ncm < 512 and ncm == 14, 'G1: uni16 has %d cmaps (stock holds at most 511; 14 expected)' % ncm)
+    check(top < 65536 and top == 4292, 'G1: largest glyph_id_start %d (a u16; 4,292 expected)' % top)
+    guard = getattr(U, 'check_limits', None)
+    if not check(guard is not None, 'G1: the generator has no check_limits guard'):
+        return ncm, top
+    run = lambda n, gid: [(i * 2, 1, gid if i == n - 1 else i + 1, None, 0) for i in range(n)]
+    check(refuses(guard, run(512, 512)), 'G1: the generator accepts 512 cmaps')
+    check(refuses(guard, run(3, 65536)), 'G1: the generator accepts a glyph_id_start of 65,536')
+    check(not refuses(guard, run(511, 511)) and not refuses(guard, run(3, 65535)), 'G1: the generator refuses a table at the limits')
+    return ncm, top
+
+
+def marks_check(base, glyphs):
+    """G2: no combining or format mark is selected, and the generator refuses one that passes every other rule."""
+    codes = explicit_list()
+    bad = ['U+%04X %s' % (c, unicodedata.category(chr(c))) for c in codes if unicodedata.category(chr(c)) in ('Mn', 'Me', 'Cf')]
+    check(not bad, 'G2: selected combining or format marks: %s' % bad[:8])
+    tar = open(os.path.join(base, U.FONT_DIR, U.TAR_NAME), 'rb').read()
+    excluded = {}
+    with tarfile.open(fileobj=io.BytesIO(tar), mode='r:gz') as tf:
+        for rel in TARBALL_SOURCES:
+            for line in tf.extractfile('unifont-18.0.02/' + rel).read().decode('ascii').split('\n'):
+                if ':' in line:
+                    excluded.setdefault(int(line.split(':')[0], 16), os.path.basename(rel))
+    for cp, cat in MARKS:
+        # it passes every other rule: in the BDF, an 8x16 or 16x16 cell, not a placeholder source, plane 0, not private use
+        other_ok = (cp in glyphs and (glyphs[cp][0], tuple(glyphs[cp][1])) in ((8, (8, 16, 0, -2)), (16, (16, 16, 0, -2)))
+                    and cp not in excluded and not U.is_placeholder(glyphs[cp]))
+        check(other_ok and unicodedata.category(chr(cp)) == cat, 'G2: U+%04X is not a %s that passes the other rules' % (cp, cat))
+        check(refuses(U.check_selection, codes + [cp], glyphs, excluded), 'G2: the generator accepts %s U+%04X' % (cat, cp))
+    check(not refuses(U.check_selection, codes, glyphs, excluded), 'G2: the generator refuses the committed lists')
+    return len(MARKS)
 
 
 def tmg22_check():
@@ -445,7 +608,10 @@ def main():
     base = U.inputs_dir()
     bdf = gzip.decompress(open(os.path.join(base, U.FONT_DIR, U.GZ_NAME), 'rb').read())
     glyphs, _, _ = U.parse_bdf(bdf)
-    n, text = table_check(bdf, glyphs)
+    n, text, table = table_check(bdf, glyphs)
+    blocks = additions_check(table)
+    limits = limits_check(table) or (0, 0)
+    marks = marks_check(base, glyphs)
     if text is not None:
         license_check(bdf, text)
     scanned = wording_check()
@@ -462,9 +628,11 @@ def main():
           'for the %d listed code points; O1 OFL-only wording in %d texts; O2 the exact header; O3 license file = header '
           'with the verbatim copyright notice + the pinned OFL text, and the in-image notice is the same bytes; O4 the '
           'generator stops on each altered input; O5 no listed glyph is a placeholder and the generator refuses six kinds; '
-          'O6 the 32 narrow symbols at 8 px (12 px in fw/tmg22); R1: %s equal %s (C text and digest: %s); the boot path has '
-          '%s\'s text; the card font names checked in %d source files' % (
-              n, listed, scanned, ', '.join(CHAIN), TMG22_TAG,
+          'O6 the 32 narrow symbols at 8 px (12 px in fw/tmg22); A1-A3 the additions blocks %s (all 3,755 GB2312 level 1 '
+          'hanzi, the 18 symbols with O6b advances, the 24 pinned named exceptions); G1 %d cmaps, largest glyph_id_start %d, '
+          'the guard refuses 512 cmaps and 65,536; G2 no Mn/Me/Cf selected, %d refused; R1: %s equal %s (C text and '
+          'digest: %s); the boot path has %s\'s text; the card font names checked in %d source files' % (
+              n, listed, scanned, blocks, limits[0], limits[1], marks, ', '.join(CHAIN), TMG22_TAG,
               ', '.join('%s %s' % (k, v[:12]) for k, v in digests.items()), TMG22_TAG, files))
     return 0
 
