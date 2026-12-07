@@ -703,6 +703,14 @@ def raw_edit_site(old, new, at, before, callee_old, callee_new):
 
 
 NEW_ONLY_PIN = 16   # newOnly: pinned bytes per code row and per call-site context window, at least (as build.py)
+NEW_ONLY_SYNC = range(16, 258, 2)   # newOnly: decode distances before a window that must all land on its start
+
+
+def lands(img, pc, end):
+    """Where a linear Thumb decode from pc first reaches or passes end (this file's is32)."""
+    while pc < end:
+        pc += 4 if is32(img.h(pc)) else 2
+    return pc
 
 
 def new_only_pins(old, new, rows, link, edits, new_ap):
@@ -710,8 +718,10 @@ def new_only_pins(old, new, rows, link, edits, new_ap):
     block holds). rows: the block; link: the new tree's link.ld {symbol: address}; edits: its edits by role; new_ap: the
     pair's pinned new AP hash. Each code row is in link.ld at its address, its pinned bytes (at least NEW_ONLY_PIN) are
     the new image's and occur exactly once in it under the masked window (BL/B.W displacements, pc-relative load
-    offsets and the pool words they read); each edit is its entry in edits, a BL there to its callee's link.ld
-    address, with both context windows pinned and unique the same way, at the site; each row has a counterpart, and
+    offsets and the pool words they read), and are whole instructions from an instruction start (the walk ends exactly
+    at the window's end, and a linear decode from every distance in NEW_ONLY_SYNC before it lands on its start); each
+    edit is its entry in edits, a BL there to its callee's link.ld address, with both context windows pinned, whole and
+    unique the same way, at the site; each row has a counterpart, and
     an `old` one has its oldBytes in the old image."""
     out = []
     if rows.get('stockAP') != new_ap or hashlib.sha256(new.raw).hexdigest() != new_ap:
@@ -721,7 +731,15 @@ def new_only_pins(old, new, rows, link, edits, new_ap):
         if not new.has(start, len(data)) or new.raw[start - FLASH:start - FLASH + len(data)] != data or len(data) < NEW_ONLY_PIN:
             out.append('newOnly %s: the pinned %d bytes are not the new image\'s at %s (at least %d)' % (what, len(data), hex(start), NEW_ONLY_PIN))
             return
-        mdata, keep, _, _ = masked_window(new, start, start + len(data))
+        mdata, keep, _, _, stop = walk_window(new, start, start + len(data))
+        if stop != start + len(data) or lands(new, start, start + len(data)) != start + len(data):
+            out.append('newOnly %s: the pinned %d bytes at %s end inside an instruction' % (what, len(data), hex(start)))
+            return
+        missed = [k for k in NEW_ONLY_SYNC if lands(new, start - k, start) != start]
+        if missed:
+            out.append('newOnly %s: the pin at %s starts inside an instruction (%d of %d decodes step over it)' % (
+                what, hex(start), len(missed), len(NEW_ONLY_SYNC)))
+            return
         hits = search(new, mdata, keep)
         if hits != [start]:
             out.append('newOnly %s: the masked pin occurs %s in the new image, not once at %s' % (

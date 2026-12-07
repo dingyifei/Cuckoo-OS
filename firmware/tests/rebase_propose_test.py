@@ -10,7 +10,8 @@ readiness TSV, the old-tree export and both stock ZIPs, under $TURBO_INPUTS):
   3. with REVIEWED_UNIVERSE_CHANGES['1.0.6.11']['addRawEdits'] and their REVIEWED_BEFORE_CHANGES entries removed: the
      output equals the committed table with the raw-edit rows, provenance.reviewed.universe.addRawEdits and their
      provenance.reviewed.beforeChanges entries taken out.
-In 2 and 3 every other row is equal, with one listed exception (ANCHOR_DIFFS): align and entry take the nearest
+In 2 and 3 the rows of each list must come in the same order, with no name twice, and every other row is equal, with
+one listed exception (ANCHOR_DIFFS): align and entry take the nearest
 accepted row on each side of x as their span anchors, so a removed row that was the nearest anchor of a neighbour
 changes that neighbour's evidence string (another anchor, another span). ANCHOR_DIFFS names each such (family, row,
 proof field) per run. The set of differing proof fields must be exactly that list, each listed field must name the
@@ -89,9 +90,14 @@ def without(table, got, removed, universe_key, before_changes=()):
     anchors = ['(edit %s)' % role for role in removed]
     seen = set()
     for key, name in (('linkld', 'symbol'), ('edits', 'role'), ('values', 'name'), ('stockAbiRanges', 'old')):
+        order_want, order_have = [r[name] for r in expected[key]], [r[name] for r in got[key]]
+        for side, order in (('expected', order_want), ('written', order_have)):
+            if len(set(order)) != len(order):
+                out.append('%s: the %s table names a row twice: %s' % (key, side, sorted({n for n in order if order.count(n) > 1})))
+        if order_want != order_have:
+            out.append('%s rows differ in names or order (first difference at %d)' % (
+                key, next((i for i, (a, b) in enumerate(zip(order_want, order_have)) if a != b), min(len(order_want), len(order_have)))))
         want, have = {r[name]: r for r in expected[key]}, {r[name]: r for r in got[key]}
-        if set(want) != set(have):
-            out.append('%s rows differ: %s' % (key, sorted(set(want) ^ set(have))))
         for n in set(want) & set(have):
             w, h = want[n], have[n]
             for field in set(w) | set(h):

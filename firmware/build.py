@@ -197,6 +197,35 @@ def masked_hits(ap, data):
     return hits
 
 
+NEW_ONLY_SYNC = range(16, 258, 2)   # newOnly: a window's start is an instruction start when a linear decode from each of
+                                    # these distances before it lands on it
+
+
+def thumb_end(ap, start, end):
+    """The file offset where a linear Thumb decode from `start` first reaches or passes `end` (end itself when the
+    bytes are whole instructions). 32-bit when the first halfword's top five bits are 0b11101, 0b11110 or 0b11111."""
+    at = start
+    while at < end:
+        at += 4 if (struct.unpack_from('<H', ap, at)[0] >> 11) in (0x1d, 0x1e, 0x1f) else 2
+    return at
+
+
+def whole_window(ap, start, length):
+    """newOnly: why the pinned window [start, start + length) is not whole instructions from an instruction start (None
+    when it is): at least NEW_ONLY_PIN bytes, a linear decode from `start` ends exactly at its end, and `start` is an
+    instruction start (a decode from every distance in NEW_ONLY_SYNC before it lands on it). A window starting at a
+    function entry or a call site passes the last test as well; a window that starts or ends inside an instruction
+    does not."""
+    if length < NEW_ONLY_PIN:
+        return '%d bytes, not at least %d' % (length, NEW_ONLY_PIN)
+    if thumb_end(ap, start, start + length) != start + length:
+        return 'it ends inside an instruction'
+    off = [k for k in NEW_ONLY_SYNC if k <= start and thumb_end(ap, start - k, start) != start]
+    if off:
+        return 'it starts inside an instruction (a decode from %d of %d points before it steps over its start)' % (len(off), len(NEW_ONLY_SYNC))
+    return None
+
+
 def check_counterpart(name, c):
     """newOnly: the required counterpart field, exactly one of {"none": reason} (1.0.5.12 has no counterpart) or
     {"old", "oldBytes", "refusedBy"} (a counterpart found, which the rebase rules cannot vouch for; evidence only, never
@@ -216,9 +245,11 @@ def check_new_only(spec, stock_ap, linked=None):
     """build-inputs.json newOnly (owner decision 2026-12-06): stock rows on 1.0.6.11 that have no row in the rebase table
     (no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for). Allowed in a release tree, only with: the
     stock AP hash pinned (tools/stock_zip.py PINS, so any other image fails); each link.ld code row at its address in
-    link.ld with at least NEW_ONLY_PIN pinned stock bytes there, which occur exactly once in the AP with BL/B.W
-    displacements masked; each edit a call site (a 4-byte BL whose target is its callee's link.ld address) that equals
-    its entry in edits, with NEW_ONLY_PIN pinned bytes on each side, each occurring exactly once in the AP, at the site;
+    link.ld with at least NEW_ONLY_PIN pinned stock bytes there, whole instructions from an instruction start
+    (whole_window), which occur exactly once in the AP with BL/B.W displacements masked; each edit a call site (a
+    4-byte BL whose target is its callee's link.ld address) that equals its entry in edits, with at least NEW_ONLY_PIN
+    pinned bytes of whole instructions on each side (the one before ends at the site), each occurring exactly once in
+    the AP, at the site;
     and the counterpart field on every row (check_counterpart). A tree without newOnly takes no new path. The rebase
     table side (no table role or symbol reused, --write refused) is tools/rebase_apply.py new_only. Returns the row count."""
     rows = spec.get('newOnly')
@@ -238,6 +269,8 @@ def check_new_only(spec, stock_ap, linked=None):
         assert address & 1 and linked.get(name) == address, 'pin mismatch: newOnly %s is not %s in link.ld' % (name, row['address'])
         at = (address & ~1) - FLASH
         assert len(want) >= NEW_ONLY_PIN and stock_ap[at:at + len(want)] == want, 'pin mismatch: newOnly %s stock bytes' % name
+        why = whole_window(stock_ap, at, len(want))
+        assert why is None, 'newOnly %s: the pin is not whole instructions: %s' % (name, why)
         assert masked_hits(stock_ap, want) == [at], 'newOnly %s: the pinned bytes are not unique in the stock AP' % name
         check_counterpart(name, row['counterpart'])
     edits = {e['role']: e for e in spec['edits']}
@@ -257,6 +290,8 @@ def check_new_only(spec, stock_ap, linked=None):
         ahead, after = (bytes.fromhex(x) for x in row['context'])
         for data, start, side in ((ahead, at - len(ahead), 'before'), (after, at + 4, 'after')):
             assert len(data) >= NEW_ONLY_PIN and stock_ap[start:start + len(data)] == data, 'pin mismatch: newOnly edit %s context %s' % (role, side)
+            why = whole_window(stock_ap, start, len(data))
+            assert why is None, 'newOnly edit %s: the context %s is not whole instructions: %s' % (role, side, why)
             assert masked_hits(stock_ap, data) == [start], 'newOnly edit %s: the context %s is not unique in the stock AP' % (role, side)
         check_counterpart(role, row['counterpart'])
     return len(rows['linkld']) + len(rows['edits'])
