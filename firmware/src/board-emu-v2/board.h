@@ -318,9 +318,10 @@ void *tb_bar(TBCur *c,int x,int y,int w,int h,int radius,uint32_t color);
  * 24 px icon font (font-v1 tft_icon24_font_new, made on the first icon label of a build and listed with the root's clock
  * fonts in tb_clock.c), never in a default-chain font (no default-chain table holds the icons; on the board branch before TMG23 lat24 did). Build mode needs c->t; update mode
  * changes the text of the label built there, which keeps its font. Fails (c->ok false, no label) without the font. A label
- * that cannot be found among root's first 256 children (so release could not move it) is returned with c->ok false, its
- * text cleared and moved to the stock 24 px font; if that font is missing too, it stays in the icon font, and the root's
- * fonts are then kept past the root as when release finds no 24 px font (round 2 R2-C2, round 3 C3-N2, C3-N3). */
+ * that cannot be found among root's first 256 children (so release could not move it) sets c->ok false: its text is
+ * cleared and it moves to the stock 24 px font, and NULL is returned (no handle to it; round 4 R4-F1); if that font is
+ * missing too, it stays in the icon font and is returned, and the root's fonts are then kept past the root as when
+ * release finds no 24 px font (round 2 R2-C2, round 3 C3-N2, C3-N3). */
 void *tb_icon_label(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *s);
 void *tb_child_at(void *root,uint32_t i);   /* root's child i, or NULL */
 /* What a page draws from, prepared by board.c. */

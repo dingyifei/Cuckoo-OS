@@ -205,6 +205,10 @@ static void icon_font_check(const Obj *o, const char *s);   /* TMG23 (R1), below
 /* Round 2 R2-C2: untrack_icon_once makes the next label given private-use text drop out of its parent's child list, so
  * tb_icon_label cannot find it (its untracked branch); the label goes back at its next font move. */
 static int untrack_icon_once, untrack_hits;
+static int untrack_batt_only;   /* round 4 R4-F1: only a battery icon (U+E018..E01D) is untracked */
+static bool is_batt_icon(const char *s) {
+  return s && (unsigned char)s[0] == 0xee && (unsigned char)s[1] == 0x80 && (unsigned char)s[2] >= 0x98 && (unsigned char)s[2] <= 0x9d && !s[3];
+}
 static Obj *untracked;
 static bool has_pua(const char *s);
 static void untrack(Obj *o) {
@@ -213,7 +217,7 @@ static void untrack(Obj *o) {
 }
 void native_label_text(void *o, const char *s) {
   need_label(o, "label text"); icon_font_check(o, s); snprintf(((Obj *)o)->text, sizeof ((Obj *)o)->text, "%s", s); ((Obj *)o)->sets++;
-  if (untrack_icon_once && has_pua(s)) { untrack_icon_once = 0; untrack(o); }
+  if (untrack_icon_once && has_pua(s) && (!untrack_batt_only || is_batt_icon(s))) { untrack_icon_once = 0; untrack(o); }
 }
 /* TMG23 (round 1 N4c): a label is never moved to a font outside the board's icon fonts while it holds private-use text
  * (LVGL re-measures at once, and the stock 24 px chain holds no icons since TMG23): counted, and the run asserts 0. */

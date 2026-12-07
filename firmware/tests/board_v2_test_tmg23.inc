@@ -227,6 +227,26 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
     untrack_icon_once = 0;
     m8_hook_board_show(bv);
   }
+  /* 4b. Round 4 R4-F1 (the round 4 reviewer's q4): Main's battery icon is the untracked label, the stock 24 px font
+   * present. No handle is kept (t->batt_icon NULL), so the battery tick writes no icon text into the stock-font label (the
+   * icon-text check in native_label_text would fail on U+E018..E01D outside the board's icon fonts). */
+  {
+    int at = t->page, hits = untrack_hits, f0 = fails, lv0 = batt_value;
+    go_page(bv, 0);
+    m8_hook_board_show(bv);
+    CHECK(t->batt_icon != NULL);   /* the battery chip is on Main */
+    untrack_batt_only = 1; untrack_icon_once = 1;
+    m8_hook_board_show(bv);
+    untrack_batt_only = 0; untrack_icon_once = 0;
+    CHECK(untrack_hits == hits + 1 && !untracked && t->batt_icon == NULL && t->dyn == TB_DYN_PARTIAL);
+    batt_value = 15; run_timer(t->timer);
+    batt_value = 80; run_timer(t->timer);
+    CHECK(fails == f0 && t->batt_icon == NULL);
+    batt_value = lv0;
+    m8_hook_board_show(bv);
+    CHECK(t->batt_icon != NULL);
+    go_page(bv, at);
+  }
   /* 5. Round 3 C3-N2: the same untracked label with the stock 24 px font missing too. The label keeps the icon font, so the
    * root's fonts are kept at its deletion (the tracked path's rule, event 165 result 1), never freed under the label (the
    * font stub fails on that); the next build frees them, the label long gone. */
@@ -243,10 +263,16 @@ static void stage_tmg23_events(uint8_t *bv, uint8_t *vm)
      * deletes it, as LVGL deletes every child. */
     CHECK(untracked && ((Obj *)untracked)->font == (void *)t->clocks->icon24);
     { Obj *o = untracked, *p = o->parent; p->kids[p->n++] = o; obj_sync(p); untracked = NULL; }
+    /* Round 4 R4-F2: the latch and the count taken here, after the show (whose old root logged its own 165/1), so the line
+     * counted is the keep branch's own. */
+    host_logged = 0;
+    e165 = ev_lines(165, 1);
     del_obj(t->root);
     CHECK(!t->root && ev_lines(165, 1) == e165 + 1 && t->clocks && t->clocks->orphan && live_icon24 == icons);
+    int made = icon24_made;
     m8_hook_board_show(bv);
-    CHECK(t->root && live_icon24 <= icons);
+    /* the kept font freed, one new one made for the new root: the same count, exactly */
+    CHECK(t->root && icon24_made == made + 1 && live_icon24 == icons && t->clocks && !t->clocks->orphan);
     host_logged = 0;
   }
 }

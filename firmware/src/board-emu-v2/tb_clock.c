@@ -29,8 +29,9 @@
  * The minute tick changes every clock's text or redraws every face. When the root is deleted (its DELETE event comes
  * before LVGL deletes the children), every label that uses one of our fonts is moved to the stock 24 px font first, then
  * the fonts, the buffers and the list are freed. TMG23 (R1): the root's 24 px icon font (tb_icon_label) is listed here too,
- * with its labels by child index. If the 24 px font cannot be had, the list is kept and freed at the next
- * root deletion or the next clock or icon font, when its labels are gone. Stock's vector fonts belong to stock's font
+ * with its labels by child index. If the 24 px font cannot be had at release, or an icon label could not be tracked and
+ * still holds the icon font (round 3 C3-N2), the list is kept (orphan) and freed at the next clocks_of() call (the next
+ * clock or icon font) or the next root deletion, when its labels are gone. Stock's vector fonts belong to stock's font
  * manager and are never freed here.
  *
  * Stage 4c (BUILD-STAGE4.md C3): Main's clock goes where the layout (tb_mainlay.h) puts its box, at the size the layout's
@@ -114,7 +115,8 @@ struct TBClocks {
   TBClockObj clk[TB_CLOCKS_MAX];
   struct { const TFTFont *f; TBInk box, sample; } m[TB_MEASURED];
   uint8_t n, nm;
-  uint8_t orphan;                /* 1: kept past its root (no 24 px font to move the labels to); free on the next use */
+  uint8_t orphan;                /* 1: kept past its root (no 24 px font to move the labels to, or keep below); freed at the
+                                    next clocks_of() or root deletion */
   uint8_t keep;                  /* round 3 C3-N2: a label that could not be tracked still holds icon24: keep past the root */
   /* stage 4c: Main's clock as drawn on this root (the tick's layout reads it, never measuring), and its 12-hour mark */
   uint8_t main_set, mark_pm;
@@ -209,11 +211,16 @@ void *tb_icon_label(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *
   /* c->k is the child index (the walks depend on it); should root hold the label elsewhere, it is found there. */
   if(tb_child_at(c->root,i)!=o)for(i=0;i<256u&&tb_child_at(c->root,i)!=o;i++){}
   if(i<256u){k->icon24_kids[i>>5]|=1u<<(i&31u);c->t->font_used=1;}
-  else{   /* cannot be tracked: not in our font. Round 2 R2-C2: its private-use text cleared first, as in tb_clocks_release */
+  else{   /* cannot be tracked, so release could not move it off icon24. The page is partial either way (c->ok false). */
     void *f=menu_font(TB_TEXT_SIZE,0);
-    if(f){native_label_text(o,"");menu_text_font(o,f,0);}
-    else{k->keep=1;c->t->font_used=1;}   /* round 3 C3-N2: it keeps icon24, so the fonts outlive the root (kept, never freed under it) */
     c->ok=false;
+    if(f){
+      /* Round 2 R2-C2: off our font, its private-use text cleared first (as in tb_clocks_release). Round 4 R4-F1: no label
+       * is returned, so no caller keeps a handle (t->batt_icon) to write icon text into a stock-font label later. */
+      native_label_text(o,"");menu_text_font(o,f,0);
+      return NULL;
+    }
+    k->keep=1;c->t->font_used=1;   /* round 3 C3-N2: it stays in icon24 with its text, so the fonts outlive the root (kept) */
   }
   return o;
 }
