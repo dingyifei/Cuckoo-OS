@@ -154,11 +154,14 @@ void tb_clocks_release(TBTail *t){
       }
       for(unsigned i=0;i<k->n;i++)
         if(k->clk[i].own)for(unsigned j=0;j<k->clk[i].n;j++)if(k->clk[i].obj[j])menu_text_font(k->clk[i].obj[j],f,0);
-      if(k->icon48&&k->icon48_label)menu_text_font(k->icon48_label,f,0);
+      /* TMG23 (round 1 N4c): an icon label's private-use text is cleared before it moves to the stock 24 px font, so LVGL's
+       * re-measure walks no private-use code point down the stock chain (which holds no icons since TMG23). The label dies
+       * with its root right after. */
+      if(k->icon48&&k->icon48_label){native_label_text(k->icon48_label,"");menu_text_font(k->icon48_label,f,0);}
       /* TMG23: the icon labels (root's children, still attached: root's DELETE event comes first) */
       if(icons&&t->root)for(uint32_t i=0;i<256u;i++)if(k->icon24_kids[i>>5]>>(i&31u)&1u){
         void *o=tb_child_at(t->root,i);
-        if(o)menu_text_font(o,f,0);
+        if(o){native_label_text(o,"");menu_text_font(o,f,0);}
       }
     }
   }

@@ -199,7 +199,11 @@ static int wrong_kind;
 static void need_label(Obj *o, const char *what) { if (o->kind != K_LABEL) { printf("FAIL: %s on a non-label object\n", what); fails++; wrong_kind++; } }
 static void icon_font_check(const Obj *o, const char *s);   /* TMG23 (R1), below the font registries */
 void native_label_text(void *o, const char *s) { need_label(o, "label text"); icon_font_check(o, s); snprintf(((Obj *)o)->text, sizeof ((Obj *)o)->text, "%s", s); ((Obj *)o)->sets++; }
-void menu_text_font(void *a, void *b, uint32_t c) { (void)c; ((Obj *)a)->font = b; }
+/* TMG23 (round 1 N4c): a label is never moved to a font outside the board's icon fonts while it holds private-use text
+ * (LVGL re-measures at once, and the stock 24 px chain holds no icons since TMG23): counted, and the run asserts 0. */
+static int pua_font_moves;
+static void pua_move_check(const Obj *o, const void *font);   /* below the font registries */
+void menu_text_font(void *a, void *b, uint32_t c) { (void)c; pua_move_check(a, b); ((Obj *)a)->font = b; }
 void native_text_color(void *a, uint32_t b, uint32_t c) { (void)c; Obj *o = a; need_label(o, "text colour"); if (o->color != b) o->sets++; o->color = b; }
 void dc_text_mode(void *a, int b) { (void)a; CHECK(b == 4); }
 void dc_remove_style(void *a) { (void)a; }
@@ -420,6 +424,10 @@ static bool is_icon24(const void *f) { for (int i = 0; i < nicon24_reg; i++) if 
 static bool is_icon48(const void *f) {
   for (int i = 0; i < nfont_reg; i++) if (font_reg[i] == f) return ((const TFTFont *)f)->line_height == tft_ico48_font.line_height;
   return false;
+}
+static void pua_move_check(const Obj *o, const void *font) {
+  if (is_icon24(font) || is_icon48(font)) return;
+  for (size_t i = 0; o->text[i];) { uint32_t c = tb_utf8_next(o->text, &i); if (c >= 0xE000u && c <= 0xF8FFu) { pua_font_moves++; return; } }
 }
 static void icon_font_check(const Obj *o, const char *s) {
   bool pua = false, other = false;
@@ -2949,6 +2957,7 @@ int main(int argc, char **argv) {
   free(bv);
   CHECK(live_timers == 0 && heap_blocks == 0 && gmtime_calls > 0 && live_fonts == 0 && fonts_made > 3 && live_lv == 0);
   CHECK(live_icon24 == 0 && icon24_made > 0 && icon_texts > 0);   /* TMG23: every icon font freed; icon texts were checked */
+  CHECK(pua_font_moves == 0);   /* TMG23 round 1 N4c: no label left an icon font still holding private-use text */
   printf("TMG23 icon fonts: %d made (one per root with icons), %d icon texts set, each in a board icon font\n", icon24_made, icon_texts);
   printf("brightness peaks: main-en %.3f, r1-en %.3f, l1-en %.3f, main-zh %.3f, r1-zh %.3f, l1-zh %.3f (limit %.2f)\n",
          peak[0], peak[1], peak[2], peak[3], peak[4], peak[5], LB_PEAK_MAX);
