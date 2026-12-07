@@ -22,12 +22,16 @@ static int failures;
 
 /* ---- stock stubs ---- */
 static char dir[512];
-static int fail_write, fail_read;
+static int fail_write, fail_read;   /* fail_read: a bank mask (bit b fails reads of bank b) */
+static int heal_read;               /* round 2 G3: a bank mask; a write to a bank in it ends that bank's read failures */
+static int unmounted, fail_alloc, fail_timer;
+static unsigned bank_of(const char *p) { const char *u = strrchr(p, '_'); return u && u[1] == '1' ? 1u : 0u; }
 static unsigned writes, logs;
 static const char *mp(const char *p) { static char b[1024]; const char *n = strrchr(p, '/'); snprintf(b, sizeof b, "%s%s", dir, n); return b; }
 void *tap_fs_fopen(const char *p, const char *m) {
-  if (m[0] == 'w') { writes++; if (fail_write) return NULL; }
-  else if (fail_read) { errno = EIO; return NULL; }
+  unsigned b = bank_of(p);
+  if (m[0] == 'w') { writes++; if (fail_write) return NULL; if (heal_read >> b & 1) fail_read &= ~(1 << b); }
+  else if (fail_read >> b & 1) { errno = EIO; return NULL; }
   return fopen(mp(p), m);
 }
 size_t tap_fs_fread(void *p, size_t a, size_t b, void *f) { return fread(p, a, b, f); }
@@ -39,14 +43,15 @@ int tap_fs_fileno(void *f) { return fileno(f); }
 int tap_fs_fclose(void *f) { return fclose(f); }
 int tap_fs_fsync(int fd) { return fsync(fd); }
 int *tap_fs_errno(void) { return &errno; }
-int tap_fs_statfs(const char *p, void *w) { (void)p; uint32_t *x = w; x[0] = 0x0a732923u; x[2] = 4096; x[4] = 100; return 0; }
-void *stream_memalign(size_t a, size_t n) { (void)a; return malloc(n); }
+int tap_fs_statfs(const char *p, void *w) { (void)p; uint32_t *x = w; if (unmounted) return -1; x[0] = 0x0a732923u; x[2] = 4096; x[4] = 100; return 0; }
+void *stream_memalign(size_t a, size_t n) { (void)a; return fail_alloc ? NULL : malloc(n); }
 void stream_free(void *p) { free(p); }
 typedef struct T { uint8_t pad[16]; void (*cb)(void *); void *user; uint32_t period, last; struct T *next; } T;
 _Static_assert(offsetof(T, cb) == TIO_STOCK_TIMER_CB && offsetof(T, user) == TIO_STOCK_TIMER_USER, "the host timer layout");
 static T *head;
 static uint32_t now_ms;
 void *stream_timer_create(void (*cb)(void *), uint32_t per, void *u) {
+  if (fail_timer) return NULL;
   T *t = calloc(1, sizeof *t); t->cb = cb; t->user = u; t->period = per; t->last = now_ms; t->next = head; head = t; return t;
 }
 void *stream_timer_next(void *t) { return t ? ((T *)t)->next : head; }
@@ -133,16 +138,52 @@ int main(int argc, char **argv) {
   CHECK(stored().count == 1);
   run_for(4000u);
   CHECK(stored().count == 0);
-  /* A read error on a bank: off this boot with no write (F2), and the latch still holds in its block. */
-  new_boot(28000); fail_read = 1; w = writes;
+  /* Both banks unreadable: off this boot with no write; the latch still holds in this boot's block. */
+  new_boot(28000); fail_read = 3; w = writes;
   CHECK(!tb_guard_allow() && writes == w && !tb_guard_on());
+  CHECK(tio_board_log_first(3) && !tio_board_log_first(3) && tio_board_log_first(0) && !tio_board_log_first(0));
   fail_read = 0;
+  /* Round 2 G1/G3: one bank unreadable, the other good. The newest bank is the one written last; make it unreadable.
+   * Not repaired by the rewrite: off (OFF_READ) with one write attempt and nothing more this boot. */
   new_boot(28000);
+  CHECK(tb_guard_allow());   /* a normal boot: count 1, the newest bank now known */
+  {
+    TBGIO io = {NULL, file_read, NULL}; TBGRecord r; TBGStored s;
+    CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD);
+    unsigned newest = s.bank;
+    new_boot(28000); fail_read = 1 << newest; w = writes;
+    CHECK(!tb_guard_allow() && writes == w + 1 && !tb_guard_on());
+    link_up = 1; run_for(N_MS + 120000u);
+    CHECK(writes == w + 1);   /* an OFF_READ boot writes nothing more, no clear and no retry */
+    /* Repaired by the rewrite: the trip is written this boot, and then the trip stands. */
+    new_boot(28000); heal_read = 1 << newest; w = writes;
+    CHECK(!tb_guard_allow() && writes >= w + 1 && fail_read == 0 && stored().off == 1 && stored().clean_off == 0);
+    heal_read = 0;
+  }
+  /* Storage not shown mounted and no bank file: off with no write. */
+  {
+    char p[600];
+    for (int b = 0; b < 2; b++) { snprintf(p, sizeof p, "%s/turbo_board_guard_v1_%d.cfg", dir, b); unlink(p); }
+  }
+  new_boot(28000); unmounted = 1; w = writes;
+  CHECK(!tb_guard_allow() && writes == w && !tb_guard_on());
+  unmounted = 0;
+  /* No guard timer (or no state block): off-notimer, no write and no block; a later constructor in the same boot decides
+   * afresh, and writes once. */
+  new_boot(28000); fail_timer = 1; w = writes;
+  CHECK(!tb_guard_allow() && writes == w && !tb_guard_on());
+  CHECK(tio_board_log_first(0) && !tio_board_log_first(3));   /* no block: only 161/1 */
+  fail_timer = 0; fail_alloc = 1;
+  CHECK(!tb_guard_allow() && writes == w && !tb_guard_on());
+  fail_alloc = 0;
+  CHECK(tb_guard_allow() && writes == w + 1 && tb_guard_on() && stored().count == 1);
   (void)logs;
   if (failures) { printf("%d failures\n", failures); return 1; }
   printf("PASS board_guard_glue_test: no decision before the first constructor; one write, and none at a second "
          "constructor; counts 1..%u then a trip; %u clean off boots then probation; a failed clear retried; the clear across "
-         "a tick wrap; a read error off with no write; the failure-event latch only 161/1 before the decision, then one "
-         "line per pair per boot\n", TBG_K, TBG_CLEAN_OFF);
+         "a tick wrap; both banks unreadable: off with no write and the latch in its block; one bank unreadable: a trip "
+         "written to it (repaired: the trip stands; not: off with one attempt and no more writes); unmounted with no bank: "
+         "off with no write; no timer or no block: off-notimer, then a later constructor decides afresh; the failure-event "
+         "latch only 161/1 before the decision, then one line per pair per boot\n", TBG_K, TBG_CLEAN_OFF);
   return 0;
 }
