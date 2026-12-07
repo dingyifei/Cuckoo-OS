@@ -1,20 +1,25 @@
 {
   "schema": 1,
-  "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN, is built on stock 1.0.6.11 and is built only for the 1.0.21 full host (1021-full). With exactly one release, a build that names none (no TIO_RELEASE, no --release) is that release. A release lists its packages: the first is a TMG build and is selected at every launch; a second one, labelled STOCK-<base>, is the base's stock package, which the owner can pick in the flash wizard instead. C35 is the only release configuration (the published release, tags app/c35 and fw/tmg22: C34 with the Developer › Crash record page, carrying C34's TMG22 and stock 1.0.6.11 unchanged): it carries TMG22 and stock 1.0.6.11, flashes either from the 1.0.21 full host, and accepts glasses on 1.0.5.12 (TMG11) or 1.0.6.11 for both.",
+  "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN, is built on stock 1.0.6.11 and is built only for the 1.0.21 full host (1021-full). With exactly one release, a build that names none (no TIO_RELEASE, no --release) is that release. A release lists its packages: the first is a TMG build and is selected at every launch; a second one, labelled STOCK-<base>, is the base's stock package, which the owner can pick in the flash wizard instead. C36 is the only release configuration (a candidate, not approved for any device: C35's phone code with TMG23; the published release C35 + TMG22 is at the tags app/c35 and fw/tmg22): it carries TMG23 and stock 1.0.6.11, flashes either from the 1.0.21 full host, and accepts glasses on 1.0.5.12 (TMG11) or 1.0.6.11 for both.",
   "releases": {
-    "c35": {
-      "builds": "C35: flashes TMG22 (TMG21's font test 1 with the fix for its restart loop: the pixel fonts draw nothing when stock asks for a glyph with no buffer, as the teleprompter's list prewarm does; and no other stock font falls back into them, so the teleprompter document body draws as on TMG20) or stock 1.0.6.11, picked in the wizard, from the 1.0.21 full host",
-      "hosts": ["1021-full"],
+    "c36": {
+      "builds": "C36 (candidate, not approved for any device): C35's phone code, flashing TMG23 (TMG22 plus the dashboard board with its built-in layout only, its boot guard and 1.0.6.11-only stock rows) or stock 1.0.6.11, picked in the wizard, from the 1.0.21 full host",
+      "hosts": [
+        "1021-full"
+      ],
       "stockBase": "1.0.6.11",
       "packages": [
         {
-          "label": "TMG22",
+          "label": "TMG23",
           "zip": {
-            "input": "tmg22/StrixOS-1.0.6.11-TurboIO-TMG22-CANDIDATE-NOT-APPROVED.zip",
-            "bytes": 9707584,
-            "sha256": "f83c642b12bbd2a24e5fb26c24a253e65b72cd47e2c0d6a8a08225a5b8f6fe4d"
+            "input": "tmg23/StrixOS-1.0.6.11-TurboIO-TMG23-CANDIDATE-NOT-APPROVED.zip",
+            "bytes": 9760367,
+            "sha256": "9a9b84231ca7dff7aa96b50754ff60de2f9f5b02efe04056e9bb56726377c838"
           },
-          "acceptCurrent": ["1.0.5.12", "1.0.6.11"]
+          "acceptCurrent": [
+            "1.0.5.12",
+            "1.0.6.11"
+          ]
         },
         {
           "label": "STOCK-1.0.6.11",
@@ -23,7 +28,10 @@
             "bytes": 9447267,
             "sha256": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e"
           },
-          "acceptCurrent": ["1.0.5.12", "1.0.6.11"]
+          "acceptCurrent": [
+            "1.0.5.12",
+            "1.0.6.11"
+          ]
         }
       ]
     }
