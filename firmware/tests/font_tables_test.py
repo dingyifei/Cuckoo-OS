@@ -307,8 +307,13 @@ def boot_path_check():
 def tmg22_check(text, tables):
     """R1: the default-chain tables equal fw/tmg22's. Returns {name: digest} for the report."""
     inside = subprocess.run(['git', '-C', FW, 'rev-parse', '--is-inside-work-tree'], capture_output=True, text=True)
-    if inside.returncode != 0:   # a plain copy of the tree (the host runner's CLOCK_PLAIN_ZERO flip): said, not failed
-        print('R1 default-chain check NOT RUN: %s is not in a git checkout, so %s cannot be read' % (FW, TMG22_TAG))
+    if inside.returncode != 0:   # a plain copy of the tree (the host runner's CLOCK_PLAIN_ZERO flip): skipped loudly, not failed
+        # TMG24: said as a SKIP on stderr as well as stdout (as stock_base_test.py and board_record_data_test.py say theirs),
+        # and the PASS line then names R1 as skipped instead of claiming it
+        msg = ('SKIP R1 default-chain and boot-path checks: %s is not in a git checkout, so %s cannot be read'
+               % (FW, TMG22_TAG))
+        print(msg)
+        print(msg, file=sys.stderr)
         return None
     git = subprocess.run(['git', '-C', FW, 'show', '%s:%s' % (TMG22_TAG, TMG22_INC)], capture_output=True, text=True)
     if not check(git.returncode == 0 and 'tft_lat24_font' in git.stdout,
@@ -508,12 +513,14 @@ def main():
               'cursor is fill()\'s' % (', '.join(BOOT_PATH), TMG22_TAG, scanned))
     print('PASS font tables: font_tables.inc and tb_icons.h equal the regeneration; %d glyphs in 7 tables decode by '
           'fmt_txt rules to the font file pixels (24 px doubled, clock x6) or the icon grids, with their advances; every '
-          'code point 0..0xFFFF finds a glyph exactly when its table should hold it; lat12, lat24, cjk12 and cjk24 are '
-          'byte for byte fw/tmg22\'s (when in a git checkout) and no table but tbi24 and ico48 holds a private-use code point; %d icons '
+          'code point 0..0xFFFF finds a glyph exactly when its table should hold it; %s and no table but tbi24 and ico48 '
+          'holds a private-use code point; %d icons '
           'round-trip at 2x (tbi24) and 4x (ico48); the %d marks round-trip in tbi24; the clock digits are the 12 px glyphs x6%s; the font records of lat12, lat24, cjk12 and cjk24 equal the '
           'pre-expand digests; notice and 4 licence texts present; stage 3b: %d clock glyphs in 10 tables equal the 12 px '
           'glyphs x2, x4, x6, x8%s, and the segment and dot-matrix drawings of clock-tables.txt, with their advances' % (
-              glyphs, len(icons), len(MARKS), ' with the plain zero' if plain else ' (CLOCK_PLAIN_ZERO off: the font zero)', clock_glyphs,
+              glyphs, 'lat12, lat24, cjk12 and cjk24 are byte for byte fw/tmg22\'s' if chain is not None else
+              'R1 SKIPPED (not a git checkout: lat12, lat24, cjk12 and cjk24 NOT compared with fw/tmg22, boot path NOT '
+              'checked)', len(icons), len(MARKS), ' with the plain zero' if plain else ' (CLOCK_PLAIN_ZERO off: the font zero)', clock_glyphs,
               ' with the plain zero of clock-digits.txt' if plain else ' with the font zero (CLOCK_PLAIN_ZERO off)'))
     return 0
 
