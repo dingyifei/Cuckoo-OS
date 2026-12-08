@@ -68,7 +68,11 @@
    The guard (decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md; tmg23n(9)): both entries read G (notif_card_on, the board
    guard's per-boot decision) after their stock call and their loads, and before any other call. G false writes nothing:
    notif_card_geometry returns after the stock layout pass (not even the restore below runs: it would rewrite values
-   stock already holds), and notif_card_lift_y gives stock's y, so the align step is TMG22's. With G true the geometry and
+   stock already holds), and notif_card_lift_y gives stock's y, so the align step is TMG22's. One exception (TMG24 F2):
+   when G turns false later in a boot (the guard walk's 512-timer cap) on a card object that took the geometry earlier
+   in that boot (took_geometry: a card font exists and the icon holds opa 0x77), the restore below runs, so the four
+   styles the layout never rewrites go back to stock's with the font S2t puts back; a boot whose G is false throughout
+   has no card font, so there it writes nothing. With G true the geometry and
    the lift apply only when this card's labels already carry the card font (notif_card_font_on), which only the card
    layout's pass sets (notif_card.c); otherwise again nothing is written and the y is stock's. So the first layout pass
    after the guard's decision moves the font, the geometry, pitch 18 and the lift together, and an align step after the
@@ -105,6 +109,9 @@ enum {
 #define REPLY_EXTRA 34            /* the card grows by 34 with a reply bar, as in the layout */
 #define SEL_MAIN 0u               /* main part, default state */
 #define STOCK_RADIUS 12           /* the panel radius the card's create function sets, once */
+#define PART_MAIN 0u              /* the part stock's style getter is asked for (notif_card.c) */
+#define STYLE_OPA 0x5fu           /* the opa style property: the value lv_obj_set_style_opa (menu_opa) passes */
+extern const void **lock_card_font_slot(void);   /* lock-v1/lock_native.c, UI thread; NULL before the lock exists */
 
 /* a pointer field of the stock page: a 32-bit word (the glasses' pointers; the fields are 4 bytes apart) */
 static void *field(const uint8_t *page, uint32_t off)
@@ -120,6 +127,21 @@ static void intensity(const uint8_t *page, int on)
   void *app = field(page, PAGE_APPNAME), *icon = field(page, PAGE_ICON);
   if (app) native_text_color(app, on ? NOTIF_GEOM_APP_COLOR : NOTIF_GEOM_STOCK_COLOR, SEL_MAIN);
   if (icon) menu_opa(icon, (uint8_t)(on ? NOTIF_GEOM_ICON_OPA : NOTIF_GEOM_STOCK_OPA), SEL_MAIN);
+}
+
+/* TMG24 F2 (decomp dirty/emu/tmg23-board review/card slice3.md F2): G went from true to false within this boot (the guard's
+   walk of at most 512 timers), and this card object took the geometry on an earlier G-true pass. Its icon then holds opa
+   0x77, which only intensity() writes on a geometry card (nothing in stock's card code writes the icon's opa; the census
+   is in tests/notif_geom_image_test.py) and which no G-true pass leaves on a card that keeps stock. Read only. A card font
+   exists only after a G-true pass this boot (notif_card.c), so on a boot whose G is false throughout (tripped, off,
+   before the decision) this is one slot lookup, as S2t's G-false branch makes, and no getter call: nothing is written. */
+static int took_geometry(const uint8_t *page)
+{
+  const void **slot = lock_card_font_slot();
+  if (!slot || !*slot) return 0;             /* no G-true pass this boot */
+  void *icon = field(page, PAGE_ICON);
+  if (!icon) return 0;                       /* the getter asserts on NULL */
+  return (uint32_t)(uintptr_t)tio_lv_obj_get_style_prop(icon, PART_MAIN, STYLE_OPA) == NOTIF_GEOM_ICON_OPA;
 }
 
 int notif_geom_applies(const uint8_t *page)
@@ -138,11 +160,15 @@ void notif_card_geometry(void *card, uint8_t *page)
 {
   tio_lv_obj_update_layout(card);   /* the stock call, as the align step made it */
   if (!card || !page || field(page, PAGE_CARD) != card) return;
-  if (!notif_card_on()) return;              /* G false: nothing written (no restore either): stock's values stand */
-  if (!notif_card_font_on(page)) return;     /* the labels are not on the card font yet: stock's look until the layout
+  int on = 0;
+  if (!notif_card_on()) {                    /* G false: nothing written, stock's values stand, unless this card object */
+    if (!took_geometry(page)) return;        /* took the geometry earlier this boot (TMG24 F2): then the restore below */
+  } else {
+    if (!notif_card_font_on(page)) return;   /* the labels are not on the card font yet: stock's look until the layout
                                                 pass that sets the font, which moves the font and the look together */
+    on = notif_geom_applies(page);
+  }
   void *panel = field(page, PAGE_PANEL), *box = field(page, PAGE_CONTAINER), *reply = field(page, PAGE_REPLY);
-  int on = notif_geom_applies(page);
   intensity(page, on);   /* a colour and an opa: no coordinate or flag read below changes */
   if (!on) {
     /* stock: the radius, the body's line space, the app name's colour and the icon's opa are the four styles the

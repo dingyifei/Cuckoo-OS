@@ -69,7 +69,7 @@ enum { O_CARD, O_PANEL, O_BOX, O_ICON, O_TITLE, O_SUB, O_DIVIDER, O_APP, O_BODY,
 static const uint32_t page_off[N_OBJ] = {0x48, 0x1e0, 0x1e4, 0x1e8, 0x1ec, 0x1f0, 0x1f4, 0x1f8, 0x1fc, 0x200, 0x8};
 static Obj o[N_OBJ];
 static _Alignas(8) uint8_t page[0x300];
-static int ours, setters, layout_calls, getter_calls, mode_calls, colour_calls, opa_calls;
+static int ours, setters, layout_calls, getter_calls, mode_calls, colour_calls, opa_calls, opa_reads;
 enum { LENS_FULL = 0x00ff00, LENS_MID = 0x007700, OPA_STOCK = 0xff, OPA_MID = 0x77 };
 static const void *getter_last;   /* the object the getter was last given */
 enum { HANDLE_BASE = 0x1000, HANDLE_STEP = 0x10 };
@@ -131,9 +131,15 @@ void tio_lv_label_set_long_mode(void *h, uint32_t mode)
    the inherited or default font (the card's ancestors set none here, so LVGL's default) */
 const void *tio_lv_obj_get_style_prop(void *h, uint32_t part, uint32_t prop)
 {
-  assert(h && is_label(h) && part == 0 && prop == 0x5a);
+  assert(h && part == 0);
   getter_calls++;
   getter_last = h;
+  if (h == H(O_ICON)) {                     /* TMG24 F2: the icon's opa (0x5f), local or LVGL's default 255 */
+    assert(prop == 0x5f);
+    opa_reads++;
+    return (const void *)(uintptr_t)obj(h)->opa;
+  }
+  assert(is_label(h) && prop == 0x5a);
   return obj(h)->font ? obj(h)->font : (const void *)&builtin_default;
 }
 
@@ -200,7 +206,7 @@ static void world(int g)
 {
   guard = g;
   guard_reads = slot_calls = new_calls = fail_new = ours = setters = layout_calls = getter_calls = mode_calls = 0;
-  colour_calls = opa_calls = 0;
+  colour_calls = opa_calls = opa_reads = 0;
   slot_val = NULL;
   lock_present = 1;
   r6 = NULL;
@@ -209,7 +215,7 @@ static void world(int g)
 static void counts_reset(void)
 {
   guard_reads = slot_calls = new_calls = ours = setters = layout_calls = getter_calls = mode_calls = 0;
-  colour_calls = opa_calls = 0;
+  colour_calls = opa_calls = opa_reads = 0;
 }
 /* TMG22's card, exactly: the values above and no write of ours since the last counts_reset */
 static void tmg22(void)
@@ -255,7 +261,8 @@ int main(void)
   counts_reset();
   show();
   tmg22();
-  assert(guard_reads == 3 && getter_calls == 0 && slot_calls == 1);   /* S2t 1 (+ the slot test), H1 1, H3 1 */
+  assert(guard_reads == 3 && getter_calls == 0 && slot_calls == 2);   /* G: S2t 1, H1 1, H3 1; the slot: S2t's and H1's
+                                                                        (TMG24 F2: no card font, so no getter call) */
   /* the S2t helper alone, with a card font already made this boot (the cap: G went off after it was made) */
   slot_val = F16;
   for (unsigned i = O_TITLE; i <= O_BODY; i++) if (i != O_DIVIDER) o[i].font = F16;
@@ -458,11 +465,38 @@ int main(void)
   counts_reset();
   layout();
   assert(colour_calls == 1 && opa_calls == 1 && o[O_APP].color == LENS_FULL && o[O_ICON].opa == OPA_STOCK);
+
+  /* ---- 9. TMG24 F2: G turns false later in the boot (the guard walk's 512-timer cap) on a card object that took the
+     geometry: the next layout pass gives the whole TMG22 card back, the four styles the layout never rewrites included
+     (radius 12, body line space 6, app name lens-full, icon opa 255), with S2t's stock font; a card object that kept
+     stock gets no write from H1; a boot whose G is false throughout makes no getter call (cases 1 and 2) ---- */
+  world(1);
+  notif_create(1);
+  counts_reset();
+  show();
+  tmg23();
+  guard = 0;                                /* the cap: G reads false from here on */
+  counts_reset();
+  show();
+  assert(r6 == STOCK20 && slot_val == F16 && new_calls == 0 && align_y == 8);
+  for (unsigned i = O_TITLE; i <= O_BODY; i++) if (i != O_DIVIDER) assert(o[i].font == STOCK20 && o[i].color == LENS_FULL);
+  assert(o[O_PANEL].radius == 12 && o[O_BODY].ls == 6 && o[O_ICON].opa == OPA_STOCK);
+  assert(o[O_PANEL].w == 524 && o[O_PANEL].pl == 10 && o[O_TITLE].x == 32 && o[O_TITLE].w == 472 && o[O_BOX].w == 504);
+  assert(guard_reads == 3 && opa_reads == 1 && colour_calls == 1 && opa_calls == 1);
+  counts_reset();
+  show();                                   /* restored: the icon reads 255, so H1 writes nothing more */
+  assert(opa_reads == 1 && colour_calls == 0 && opa_calls == 0 && setters == 0 && ours == 4 && o[O_PANEL].radius == 12);
+  /* the font exists this boot, but this card object never took the geometry (a fresh object after G turned false) */
+  notif_create(1);
+  counts_reset();
+  show();
+  assert(opa_reads == 1 && setters == 0 && colour_calls == 0 && opa_calls == 0 && o[O_PANEL].radius == 12 && r6 == STOCK20);
   printf("PASS notif card guard: G off at every site gives TMG22's card with no write of ours, no font made and no G read "
          "before the loads; off then on moves the fonts, geometry, pitch 18, lift and the stepped intensity in one layout pass; an align-only "
          "re-show after the decision stays stock; measure equals draw in all four combinations; a font that cannot be made "
          "leaves the card stock; one G read per site call (3 per show); the font check reads only the four NULL-checked label "
-         "words, and a rebuilt card object reads as stock until its next layout pass\n");
+         "words, and a rebuilt card object reads as stock until its next layout pass; G turning false on a card that took the "
+         "geometry gives back TMG22's whole card (TMG24 F2)\n");
 #else
   /* ---- 6. TIO_BOARD 0: no guard in the tree; every show is stock and G is never read ---- */
   (void)tmg23;

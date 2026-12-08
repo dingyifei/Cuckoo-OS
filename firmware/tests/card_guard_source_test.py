@@ -9,6 +9,8 @@ G is read once per call. Read on the source text (comments removed, whitespace c
               branch; one write loop that gives every label the one font f it returns;
   H1          notif_card_geometry (notif_geom.c): the stock layout pass, the card/page test, then G, then the font check,
               before anything else (tmg23n(6b)'s stepped intensity included: guard off = stock colours); G read once;
+              TMG24 F2: on G false only took_geometry (the slot test, then the icon's opa read, no write), whose true
+              result runs the restore on a card object that took the geometry earlier this boot;
   H3          notif_card_lift_y (notif_geom.c): the loads, then G, then the font check, then the geometry's own test;
   G           notif_card_on (notif_card.h): tb_guard_on() under #if TIO_BOARD, false otherwise; nothing else in notif-v1
               calls tb_guard_on;
@@ -90,11 +92,21 @@ def check(src):
     # H1
     b = body(geom, 'notif_card_geometry') or ''
     want = ('tio_lv_obj_update_layout(card); if (!card || !page || field(page, PAGE_CARD) != card) return; '
-            'if (!notif_card_on()) return; if (!notif_card_font_on(page)) return; ')
+            'int on = 0; if (!notif_card_on()) { if (!took_geometry(page)) return; } '
+            'else { if (!notif_card_font_on(page)) return; on = notif_geom_applies(page); } ')
     if not b.startswith(want):
-        bad.append('H1: not the stock call, the card/page test, G, the font check, before anything else')
-    if b.count('notif_card_on()') != 1 or b.count('notif_card_font_on(') != 1:
-        bad.append('H1: G or the font check not exactly once')
+        bad.append('H1: not the stock call, the card/page test, G, then on G false only the took-geometry test (TMG24 F2) '
+                   'and on G true the font check, before anything else')
+    if b.count('notif_card_on()') != 1 or b.count('notif_card_font_on(') != 1 or b.count('took_geometry(') != 1:
+        bad.append('H1: G, the font check or the took-geometry test not exactly once')
+    # TMG24 F2: the took-geometry test reads only: the slot first (no card font this boot: no getter call), then the
+    # icon's NULL test, then the opa getter; it writes nothing and reads no G
+    b = body(geom, 'took_geometry') or ''
+    want = ('const void **slot = lock_card_font_slot(); if (!slot || !*slot) return 0; void *icon = field(page, PAGE_ICON); '
+            'if (!icon) return 0; return (uint32_t)(uintptr_t)tio_lv_obj_get_style_prop(icon, PART_MAIN, STYLE_OPA) == '
+            'NOTIF_GEOM_ICON_OPA;')
+    if b != want:
+        bad.append('took_geometry: not the slot test, the icon\'s NULL test, then the opa read alone: %r' % b)
     # H3
     b = body(geom, 'notif_card_lift_y') or ''
     want = ('if (!page || !page[PAGE_ITEM_ON] || page[PAGE_ITEM_MODE] != 1) return stock_y; '
@@ -140,17 +152,25 @@ def mut(key, old, new):
     return t
 
 
-G1 = '  if (!notif_card_on()) return;              /* G false: nothing written (no restore either): stock\'s values stand */\n'
-FC1 = ('  if (!notif_card_font_on(page)) return;     /* the labels are not on the card font yet: stock\'s look until the layout\n'
+G1 = '  if (!notif_card_on()) {                    /* G false: nothing written, stock\'s values stand, unless this card object */\n'
+FC1 = ('    if (!notif_card_font_on(page)) return;   /* the labels are not on the card font yet: stock\'s look until the layout\n'
        '                                                pass that sets the font, which moves the font and the look together */\n')
+TG1 = '    if (!took_geometry(page)) return;        /* took the geometry earlier this boot (TMG24 F2): then the restore below */\n'
 CHK1 = '  if (!card || !page || field(page, PAGE_CARD) != card) return;\n'
+ON1 = '  int on = 0;\n'
 MUTANTS = (
-    ('G before the NULL checks (H1)', 'geom', CHK1 + G1, G1 + CHK1),
-    ('G inverted (H1)', 'geom', 'if (!notif_card_on()) return;', 'if (notif_card_on()) return;'),
+    ('G before the NULL checks (H1)', 'geom', CHK1 + ON1 + G1, ON1 + '  (void)notif_card_on();\n' + CHK1 + G1),
+    ('G inverted (H1)', 'geom', 'if (!notif_card_on()) {', 'if (notif_card_on()) {'),
     ('the restore run on G false (H1)', 'geom', G1, '  tio_lv_obj_set_style_radius(field(page, PAGE_PANEL), STOCK_RADIUS, SEL_MAIN);\n' + G1),
+    ('the restore run on G false before the took-geometry test (H1; TMG24 F2)', 'geom', TG1, '    tio_lv_obj_set_style_radius(field(page, PAGE_PANEL), STOCK_RADIUS, SEL_MAIN);\n' + TG1),
     ('the stepped intensity run before G (H1; tmg23n(6b) under the guard)', 'geom', G1, '  intensity(page, notif_geom_applies(page));\n' + G1),
     ('the stepped intensity run before the font check (H1)', 'geom', FC1, '  intensity(page, notif_geom_applies(page));\n' + FC1),
     ('the font check dropped (H1)', 'geom', FC1, ''),
+    ('the took-geometry test dropped: the restore on every G false (H1; TMG24 F2)', 'geom', TG1, ''),
+    ('the took-geometry test without the slot test: a getter call on a boot whose G is false throughout (TMG24 F2)', 'geom',
+     '  if (!slot || !*slot) return 0;             /* no G-true pass this boot */\n', ''),
+    ('the took-geometry test writing (TMG24 F2)', 'geom', '  if (!icon) return 0;                       /* the getter asserts on NULL */\n',
+     '  if (!icon) return 0;\n  menu_opa(icon, NOTIF_GEOM_STOCK_OPA, SEL_MAIN);\n'),
     ('the font check dropped (H3)', 'geom', '  if (!notif_card_font_on(page)) return stock_y;', '  if (0) return stock_y;'),
     ('the font check before G (H3)', 'geom', 'if (!notif_card_on()) return stock_y;', 'if (!notif_card_font_on(page) || !notif_card_on()) return stock_y;'),
     ('G inverted (H3)', 'geom', 'if (!notif_card_on()) return stock_y;', 'if (notif_card_on()) return stock_y;'),
@@ -175,4 +195,4 @@ for f in fails:
 if fails:
     sys.exit(1)
 print('card_guard_source_test: PASS (the four card sites: G after the loads and before every call of ours, G false writes '
-      'nothing, one G read per call; %d mutants refused)' % len(MUTANTS))
+      'nothing (but the TMG24 F2 restore on a card that took the geometry), one G read per call; %d mutants refused)' % len(MUTANTS))
