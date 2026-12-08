@@ -259,7 +259,7 @@ void *tb_bar(TBCur *c,int x,int y,int w,int h,int radius,uint32_t color){
   return o;
 }
 void *tb_text_fit(TBCur *c,int x,int y,int w,uint32_t color,const char *s){
-  char buf[TB_TXT+4];
+  char buf[TB_TXT+TB_DAY_MARK_MAX+4];      /* TMG24: room for a day marker before a stored title (tb_day_title) */
   (void)tb_fit(s,w,buf,sizeof buf);
   return tb_label(c,x,y,w,color,buf);
 }

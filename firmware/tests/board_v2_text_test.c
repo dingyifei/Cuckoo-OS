@@ -177,6 +177,77 @@ static void events(void)
   TBTm a = today, b = today; b.year++; CHECK(tb_tomorrow(&tm1, &b, &a) == false); tm1.tomorrow = 1; CHECK(tb_tomorrow(&tm1, &b, &a));
 }
 
+/* TMG24: the day marker before a "tomorrow" event's title (tb_day_title), with the board's marker strings
+ * (TT_NAV_TOMORROW), in both languages: a today event and an all-day one, and a long title cut by columns. */
+#define TXT 64u   /* board.h TB_TXT: a stored title, NUL included */
+static void day_marker(void)
+{
+  static const char *const mark_want[2] = {"tmrw ", "\xe6\x98\x8e\xe6\x97\xa5 "};
+  const int64_t off = 8 * 3600;
+  TBTm today = tm_of(utc(2026, 12, 4, 13, 47));
+  TBEventTime tomorrow = {(uint32_t)(utc(2026, 12, 5, 11, 0) - off), (uint32_t)(utc(2026, 12, 5, 12, 0) - off), off, 1};
+  TBEventTime now_day = {(uint32_t)(utc(2026, 12, 4, 11, 0) - off), (uint32_t)(utc(2026, 12, 4, 12, 0) - off), off, 1};
+  TBEventTime all_day = {(uint32_t)(utc(2026, 12, 5, 0, 0) - off), (uint32_t)(utc(2026, 12, 6, 0, 0) - off), off, 1};
+  for (unsigned l = 0; l < 2; l++) {
+    const char *mark = tio_text(TT_NAV_TOMORROW, l);
+    char out[TXT + TB_DAY_MARK_MAX], hhmm[6];
+    CHECK_STR(mark, mark_want[l]);
+    CHECK(strlen(mark) <= TB_DAY_MARK_MAX && tb_text_px(mark) == 60);   /* 4 letters or 2 hanzi, and the space */
+    /* Tomorrow: the time column "11:00" unchanged, the title marked. */
+    TBTm st = tm_of(tb_local(tomorrow.start, tomorrow.offset));
+    bool tm = tb_tomorrow(&tomorrow, &st, &today);
+    tb_event_time_text(hhmm, &tomorrow, &st);
+    CHECK(tm); CHECK_STR(hhmm, "11:00");
+    const char *t = tb_day_title(out, sizeof out, "Dentist", tm, mark);
+    char want[96]; snprintf(want, sizeof want, "%sDentist", mark_want[l]);
+    CHECK(t == out); CHECK_STR(t, want);
+    /* Today (the byte set, the same day): the title as it is, the same pointer, out untouched. */
+    st = tm_of(tb_local(now_day.start, now_day.offset));
+    tm = tb_tomorrow(&now_day, &st, &today);
+    const char *title = "Dentist";
+    out[0] = 'x'; out[1] = 0;
+    CHECK(!tm && tb_day_title(out, sizeof out, title, tm, mark) == title && !strcmp(out, "x"));
+    /* Tomorrow's all-day event: no time, the title marked. */
+    st = tm_of(tb_local(all_day.start, all_day.offset));
+    tm = tb_tomorrow(&all_day, &st, &today);
+    tb_event_time_text(hhmm, &all_day, &st);
+    CHECK(tm && tb_all_day(&all_day, &st)); CHECK_STR(hhmm, "");
+    snprintf(want, sizeof want, "%sHoliday", mark_want[l]);
+    CHECK_STR(tb_day_title(out, sizeof out, "Holiday", tm, mark), want);
+    /* A NULL or empty title: the marker alone. */
+    CHECK_STR(tb_day_title(out, sizeof out, NULL, true, mark), mark_want[l]);
+    CHECK_STR(tb_day_title(out, sizeof out, "", true, mark), mark_want[l]);
+    CHECK(!strcmp(tb_day_title(out, sizeof out, NULL, false, mark), ""));
+    /* A stored title of the full 63 bytes: the marker never cuts it (the buffer holds both). */
+    char longt[TXT];
+    memset(longt, 'A', TXT - 1); longt[TXT - 1] = 0;
+    t = tb_day_title(out, sizeof out, longt, true, mark);
+    CHECK(strlen(t) == strlen(mark) + TXT - 1 && !strncmp(t, mark, strlen(mark)) && !strcmp(t + strlen(mark), longt));
+    /* 21 hanzi (63 bytes) too. */
+    char longz[TXT];
+    for (unsigned i = 0; i < 21; i++) memcpy(longz + 3 * i, "\xe6\x97\xa5", 3);
+    longz[63] = 0;
+    t = tb_day_title(out, sizeof out, longz, true, mark);
+    CHECK(strlen(t) == strlen(mark) + 63 && !strcmp(t + strlen(mark), longz));
+    /* Drawn at Main's 388 px (and the list page's): the marker kept, the title's end cut with the ellipsis. Latin: 376 px
+     * before the ellipsis = 31 columns: the marker's 5 and 26 letters. Hanzi: the marker (60 px) and 13 hanzi (312 px). */
+    char fit[TXT + TB_DAY_MARK_MAX + 4];
+    int w = tb_fit(tb_day_title(out, sizeof out, longt, true, mark), 388, fit, sizeof fit);
+    snprintf(want, sizeof want, "%s%.26s" TB_ELLIPSIS, mark_want[l], longt);
+    CHECK_STR(fit, want); CHECK(w == 60 + 26 * 12 + 12);
+    w = tb_fit(tb_day_title(out, sizeof out, longz, true, mark), 388, fit, sizeof fit);
+    snprintf(want, sizeof want, "%s%.39s" TB_ELLIPSIS, mark_want[l], longz);
+    CHECK_STR(fit, want); CHECK(w == 60 + 13 * 24 + 12);
+    /* The list rows' 152 px: "tmrw Dentist" fits (144 px) as it is in English; in Chinese 60 + 84 = 144 px fits too. */
+    w = tb_fit(tb_day_title(out, sizeof out, "Dentist", true, mark), 152, fit, sizeof fit);
+    snprintf(want, sizeof want, "%sDentist", mark_want[l]);
+    CHECK_STR(fit, want); CHECK(w == 144);
+    /* A short buffer cuts the copy, never overruns: cap 4 keeps 3 bytes. */
+    char tiny[4];
+    CHECK(tb_day_title(tiny, sizeof tiny, "Dentist", true, "tmrw ") == tiny && !strcmp(tiny, "tmr"));
+  }
+}
+
 static void battery(void)
 {
   char s[6];
@@ -216,6 +287,7 @@ int main(void)
   truncation();
   clock_and_date();
   events();
+  day_marker();
   battery();
   strings();
   printf(fails ? "FAILED %d of %d checks\n" : "board_v2_text_test: all %2$d checks passed\n", fails, checks);

@@ -286,7 +286,9 @@ static uint32_t lines_at(TBCur *c,const uint8_t *strip,const TBData *d,const TBC
     tb_event_time_text(hhmm,&times[next],&st);
     tomorrow=tb_tomorrow(&times[next],&st,&x->today);
   }
-  const char *e=next>=0&&!no_title?tb_event_title(d,(uint32_t)next):"";
+  char t[TB_TXT+TB_DAY_MARK_MAX];
+  /* TMG24: a "tomorrow" event's title carries the language's day marker (tb_day_title); the time column is unchanged. */
+  const char *e=next>=0&&!no_title?tb_day_title(t,sizeof t,tb_event_title(d,(uint32_t)next),tomorrow,tb_str(TT_NAV_TOMORROW,x->lang)):"";
   uint32_t h=5381u;
   for(unsigned r=0;r<2u;r++)h=row(c,rect[r],kind[r],d,e,tomorrow,hhmm,h);
   return h;

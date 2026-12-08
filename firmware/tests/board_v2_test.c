@@ -2133,6 +2133,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
 #include "board_v2_test_4c.inc"   /* stage 4c (BUILD-STAGE4.md C9) */
 #include "board_v2_test_4m.inc"   /* stage 4 combined (board6, C6) */
 #include "board_v2_test_tmg23.inc"   /* TMG23: the failure events 161 to 166, once per boot */
+#include "board_v2_test_tmg24.inc"   /* TMG24: the day marker before a tomorrow event's title */
 
 /* ---- stage 3b (BUILD-STAGE3.md B8, items 4, 5, 7, 8 and 9 at module level), in the TB_TEST_CLOCKS builds ---- */
 /* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
@@ -2698,10 +2699,11 @@ int main(int argc, char **argv) {
     CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root == old_root && npool == objects);
     CHECK(label_at("Water the plants", 60, 62, TIO_LENS_HIGH) && label_at("15:00", 40, 100, TIO_LENS_MID) &&
           label_at("Standup moved", 112, 100, TIO_LENS_HIGH) && heap_blocks == 1);
-    /* A "tomorrow" event is drawn with its title at mid. */
+    /* A "tomorrow" event is drawn with its title at mid, after the day marker (TMG24); its time column is unchanged. */
     one[0].local_start = local(2026, 12, 5, 9, 0); one[0].local_end = one[0].local_start + 600; one[0].tomorrow = 1;
     make_events(1100, 8000, one, 1);
-    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root == old_root && label_at("Standup moved", 112, 100, TIO_LENS_MID));
+    CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root == old_root && label_at("tmrw Standup moved", 112, 100, TIO_LENS_MID) &&
+          label_at("09:00", 40, 100, TIO_LENS_MID) && !find_text(view(), "Standup moved"));
     /* An all-day event: empty time column. */
     one[0].local_start = local(2026, 12, 4, 0, 0); one[0].local_end = local(2026, 12, 5, 0, 0); one[0].tomorrow = 0;
     make_events(1100, 8000, one, 1);
@@ -2886,6 +2888,7 @@ int main(int argc, char **argv) {
   stage4c(bv, vm, dir);
   stage4m(bv, vm, dir);
   stage_tmg23_events(bv, vm);
+  stage_tmg24_tomorrow(bv, vm, dir);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its
