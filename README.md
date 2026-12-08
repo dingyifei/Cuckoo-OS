@@ -75,6 +75,7 @@ The dashboard on the glasses becomes a board of six pages. The stock dashboard k
 - **At the ends**, one more step turns the brightness down (left end) or up (right end).
 - **Click** a tile on a side page to open it: a stock app, a Turbo page or the app list. **Hold** the knob 1 s to close a Turbo page you opened from the board and come back to it. Waking the glasses always lands on Main.
 - The layout is built in. In this release nothing on the phone changes it.
+- **Known issue:** a schedule entry for tomorrow shows only its time (for example "11:00"), with no day marker, so it reads as today. To be fixed in the next release.
 
 **[PHOTO P3: the board's side pages, for example the apps page (Right 3) and the to-do and schedule page (Right 1), through the lens; files `docs/images/readme/glasses-board-apps.jpg` and `docs/images/readme/glasses-board-lists.jpg`]**
 

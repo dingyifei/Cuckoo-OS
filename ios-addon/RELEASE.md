@@ -29,6 +29,7 @@ TMG23 changes no charge, lock, teleprompter or Bluetooth code: `nuttx_bth.bin` i
 - **Fallback characters.** About 17,000 distinct new characters drawn from the fallback fonts in one boot use up the heap and restart the glasses (TMG22: about 20,000). A repeated character costs nothing.
 - **Card memory.** Over the first 23 cards after boot the heap in use rises by about 5.3 MB, as on TMG22 (within 85 bytes per card), then stays flat.
 - **Board memory** with the glasses' real fonts on the heaviest page was not measured; the emulator uses stand-in fonts. A shortfall would be an out-of-memory restart, which the guard turns off only if it comes within 15 minutes of start three times.
+- **A schedule entry for tomorrow shows only its time** (for example "11:00"), with no day marker, so it reads as today; only its title is one step dimmer (seen by the owner on the board; to be fixed in the next release).
 - **體 們 裡 and other characters in neither table** draw as boxes on the card, as on TMG22.
 - **One card hook is not switched off by the guard:** one stock key registration for the card. No fault path was found in it.
 - **Not reached in the emulator:** sending from a reply-bar card, deleting a card, an allocation failure inside the card's drawing calls, the glasses' real timer count and NAND timing, a 24-hour run, and the lens's own drawing of 16 px text.
