@@ -48,6 +48,8 @@ bool nav_bonded(void *p){return p!=NULL;}
 /* PIN lock: locked closes every remote gate; TLK: frames are not this test's concern. */
 static bool host_locked;bool lock_native_locked(void){return host_locked;}
 /* TMG24: the lock's kept-detent slot (lock_native.c lock_knob_detent_slot); NULL when no lock state exists. */
+/* TMG24 F6: lock_on_ui_thread, the inject's thread check before the card predicate; true unless a test says otherwise. */
+static bool host_ui_thread=true;bool lock_on_ui_thread(void){return host_ui_thread;}
 static uint16_t host_knob_d;static bool host_no_lock;uint16_t *lock_knob_detent_slot(void){return host_no_lock?NULL:&host_knob_d;}
 bool lock_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}
 bool battery_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}
@@ -94,7 +96,7 @@ int tap_fs_fileno(void *p){(void)p;return io_fail==FAIL_FILENO?-1:5;}
 int tap_fs_fsync(int fd){assert(fd==5);return io_fail==FAIL_SYNC?-1:0;}
 int tap_fs_fclose(void *p){(void)p;return io_fail==FAIL_CLOSE?-1:0;}
 int *tap_fs_errno(void){return &file_error;}
-static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<3;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;host_knob_d=0;host_no_lock=false;} /* a reboot: the lock's heap state, and so the kept detent, starts zeroed */
+static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<3;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;host_knob_d=0;host_no_lock=false;host_ui_thread=true;} /* a reboot: the lock's heap state, and so the kept detent, starts zeroed */
 static TTReply request(TTCommand q){uint8_t raw[32],wire[74];tt_encode(raw,&q);tt_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);TTReply r;assert(tt_uncarrier(reply_wire,74,raw,true)&&tt_reply_decode(raw,32,&r));return r;}
 static bool layout_request(TMLCommand q,uint8_t reply[32]){uint8_t raw[32],wire[74];tml_encode(raw,&q);tml_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);return tml_uncarrier(reply_wire,74,reply,true);}
 static unsigned remote_request(TGRCommand q){uint8_t raw[32],wire[74];tgr_encode(raw,&q);tgr_carrier(wire,raw,false);TIONativeMessage m={.id=TIO_STOCK_MESSAGE_RNLINK,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);assert(tgr_uncarrier(reply_wire,74,raw,true)&&!memcmp(raw,"TGA1",4));return raw[5];}
@@ -251,6 +253,11 @@ int main(void){
   card_held=true;awake=false;ups=card_up_calls;steps=simulated_steps;assert(inject(TGR_NEXT)==TGR_WAKE_ONLY&&card_up_calls==ups&&simulated_steps==steps);awake=true;
   {int16_t pending=1;memcpy(encoder+TIO_STOCK_ENCODER_STEP,&pending,sizeof pending);assert(inject(TGR_NEXT)==TGR_BUSY&&card_up_calls==ups);pending=0;memcpy(encoder+TIO_STOCK_ENCODER_STEP,&pending,sizeof pending);}
   keypad_present=true;ups=card_up_calls;assert(inject(TGR_PRESS)==TGR_OK&&card_up_calls==ups);   /* the crown: not a knob step */
+  /* TMG24 F6: off the LVGL thread (or before a held wheel read recorded it) the card counts as not up: the raw sample goes
+   * out as on TMG22, and the predicate, and so G, is not read at all */
+  host_ui_thread=false;ups=card_up_calls;seen=raw_callbacks;steps=simulated_steps;
+  assert(inject(TGR_NEXT)==TGR_OK&&raw_callbacks==seen+1&&simulated_steps==steps+1&&card_up_calls==ups);
+  host_ui_thread=true;
   card_held=false;}
  /* TMG23 card hold, the calibration cancel (DESIGN-R2.md section 4.4): tgr_knob_held cancels an ACTIVE phone-started session
   * (samples and net kept, as a cancel keeps them) and returns the live detent exactly as tio_knob_detent() does; the phone's

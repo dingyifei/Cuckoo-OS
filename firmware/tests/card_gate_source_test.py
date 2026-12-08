@@ -13,7 +13,8 @@ lines blanked) and each rule names the functions it allows, so it holds for old 
      comes after the gate line, or in static helpers reached only from after it (transitively), never taken by address.
   4  lock_notif_held_slot: exactly one caller, notif_scroll_key after the gate line.
   5  notif_scroll_add_event, the one ungated piece: exactly two calls, both stream_add_event.
-  6  inject(), with the hold in the tree: its only tgr_raw_wheel call is "if(!tio_card_up(d))tgr_raw_wheel(&raw);".
+  6  inject(), with the hold in the tree: its only tgr_raw_wheel call is
+     "if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);" (TMG24 F6: the LVGL-thread check before G).
      Without it, inject does not call the predicate and keeps its one call.
   7  G has one function in the card code: tb_guard_on is called in notif-v1, lock-v1 and remote_native.c (sources and
      headers) only by notif_card_on() in notif_card.h (tmg23n(9)'s G, static inline); notif_card_on's callers are exactly
@@ -231,8 +232,9 @@ def problems(src):
         compact = re.sub(r'\s+', '', inj.body)
         raw = compact.count('tgr_raw_wheel(')
         if hold:
-            if raw != 1 or compact.count('if(!tio_card_up(d))tgr_raw_wheel(&raw);') != 1:
-                out.append('6: inject must call tgr_raw_wheel once, as "if(!tio_card_up(d))tgr_raw_wheel(&raw);"')
+            # TMG24 F6: the LVGL-thread check comes first, so G is never read off the LVGL thread from inject
+            if raw != 1 or compact.count('if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);') != 1:
+                out.append('6: inject must call tgr_raw_wheel once, as "if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);"')
         elif raw != 1 or 'tio_card_up' in compact:
             out.append('6: without the hold inject keeps its one tgr_raw_wheel call and does not call the predicate')
     # 7
@@ -313,7 +315,11 @@ HOLD_MUTANTS = (
     ('an ots_topic_read call added to wheel_read_open', 'lock-v1/lock_native.c',
      OPEN, ' (void)ots_topic_read(0,0,0);\n' + OPEN),
     ('!tio_card_up(d) dropped from inject()', 'global-remote-v1/remote_native.c',
-     'if(!tio_card_up(d))tgr_raw_wheel(&raw);', 'tgr_raw_wheel(&raw);'),
+     'if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);', 'tgr_raw_wheel(&raw);'),
+    ('the LVGL-thread check dropped from inject() (TMG24 F6)', 'global-remote-v1/remote_native.c',
+     'if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);', 'if(!tio_card_up(d))tgr_raw_wheel(&raw);'),
+    ('the LVGL-thread check after the predicate in inject() (TMG24 F6)', 'global-remote-v1/remote_native.c',
+     'if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);', 'if(!(tio_card_up(d)&&lock_on_ui_thread()))tgr_raw_wheel(&raw);'),
     ('wheel_read_held not static', 'lock-v1/lock_native.c',
      'static __attribute__((noinline)) bool wheel_read_held', '__attribute__((noinline)) bool wheel_read_held'),
     ('wheel_read_held before the predicate in the && chain', 'lock-v1/lock_native.c',

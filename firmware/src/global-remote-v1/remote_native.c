@@ -33,6 +33,7 @@ extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_ne
 extern uint32_t stream_tick(void),tap_random(void);
 extern void *nav_monitors(void),*nav_input(void *),*nav_link(void *);
 extern void *fm_system(void *);
+extern bool lock_on_ui_thread(void);   /* lock-v1/lock_native.c (TMG24 F6): the caller is on the LVGL thread */
 extern unsigned tgr_ota_status(void *);
 extern bool nav_bonded(void *),nav_folded(void *),focus_screen_on(void);
 extern int nav_connection(unsigned),tdp_rnlink_send(unsigned,const uint8_t *,unsigned,void *);
@@ -197,8 +198,11 @@ static unsigned inject(unsigned op){
   struct raw_sample {int32_t x,y;uint64_t time;} raw={driver[TIO_STOCK_ENCODER_REVERSE]?step*counts:-step*counts,0,(uint64_t)stream_tick()*1000};
   _Static_assert(offsetof(struct raw_sample,time)==8&&sizeof raw==16,"raw wheel sample {int32 x,y; uint64 time_us}");
   /* TMG23 (DESIGN-R2.md section 5): over a plain notification card that owns the knob (the wheel hold's predicate) only the
-   * LVGL step goes on, as the hold does for the real knob; the card pages and the screen behind it stays still. */
-  native_report_activity();if(c)c->synthetic_depth++;if(!tio_card_up(d))tgr_raw_wheel(&raw);tgr_sim_wheel(step);if(c)c->synthetic_depth--;return TGR_OK;
+   * LVGL step goes on, as the hold does for the real knob; the card pages and the screen behind it stays still. TMG24 F6:
+   * the predicate reads G (tb_guard_on), which is safe only on the LVGL thread (tb_guard.c's store order); this file's
+   * "UI thread" rule is checked first (lock_on_ui_thread: the held wheel read's task id), and off that thread, or before a
+   * held read recorded it, the card counts as not up: the raw sample goes out, as on TMG22, and G is not read. */
+  native_report_activity();if(c)c->synthetic_depth++;if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);tgr_sim_wheel(step);if(c)c->synthetic_depth--;return TGR_OK;
  }
  void *d=tio_indev_of_type(2),*group=d?tgr_indev_group(d):NULL;if(!group)return TGR_UNAVAILABLE;
  uint32_t key=op==TGR_PRESS?TIO_STOCK_KEY_CONFIRM:TIO_STOCK_KEY_BACK;

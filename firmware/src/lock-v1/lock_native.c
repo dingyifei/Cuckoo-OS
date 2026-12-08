@@ -104,6 +104,9 @@ typedef struct {
   * never touched by the lock. Neither can turn paging on: the paging callback reaches them only after its whole gate. */
  uint8_t card_step;   /* the step record (1; 2 for a remainder-only step, TMG24 F4): set by the wheel hold's held read when it makes this poll's step, cleared at the
                          next open wheel read and by lock_notif_held_slot (one-shot); it can only refuse a page */
+ int ui_tid;          /* TMG24 F6: the task id of the held wheel read, which LVGL's indev timer runs (the LVGL thread); 0 until
+                         the first held read. lock_on_ui_thread compares the remote's inject with it before the card predicate,
+                         so G (tb_guard_on) is never read off the LVGL thread there (tb_guard.c's store order needs that) */
  uint16_t knob_d;     /* TMG24: the knob detent D kept by global-remote-v1/remote_native.c detent_of before the menu loaded the
                          settings (the first readable load), 0 = none; dropped by every menu file write (menu_files.inc). UI thread
                          only, zeroed at boot with the rest, never touched by the lock */
@@ -273,6 +276,10 @@ static LockCtl *ui(void){
 /* The notification card's font slot (TMG23, notif-v1/notif_card.c), UI thread: found as the lock finds itself, with no
  * allocation; NULL before the lock exists (then the card keeps stock's font). */
 const void **lock_card_font_slot(void){LockCtl *c=ui();return c?&c->card_font:NULL;}
+/* TMG24 F6: is the caller on the LVGL thread? True only when the lock state exists, a held wheel read has recorded the LVGL
+ * thread's id and the caller's id is that one. Any thread (the anchor only). False means: treat the card as not up, which
+ * is stock (TMG22) behaviour, and read no G. Used by remote_native.c inject before its card predicate. */
+bool lock_on_ui_thread(void){const LockCtl *c=any();return c&&c->ui_tid&&td_gettid()==c->ui_tid;}
 /* TMG24: the kept knob detent's slot (LockCtl knob_d) for remote_native.c detent_of and menu_files.inc, UI thread: found
  * through the any-thread anchor only (two loads, no list walk or timer scan, as cheap as the read it saves); NULL before the
  * lock exists or while its anchor is displaced, and then the detent is read from the files as before. */
@@ -440,6 +447,7 @@ static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,ui
 #if TIO_HOLD_FAULT_TEST == 1
  native_log(1,0,0,0,"[TurboHold] test fault");(void)*(volatile uint32_t *)(uintptr_t)0x10u;   /* emulator proof run only (notif_card_up.h) */
 #endif
+ {const int tid=td_gettid();if(c->ui_tid!=tid)c->ui_tid=tid;}   /* TMG24 F6: the LVGL thread's id, a store only on a change */
  const int fd=*(int *)(ctx+TIO_STOCK_WHEEL_FD);
  WheelSample buf[8];int64_t sum=0;unsigned got=0;          /* 64-bit: 32 samples of any int32 x cannot overflow it */
  for(unsigned r=0;r<HOLD_READS;r++){

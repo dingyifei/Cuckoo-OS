@@ -495,6 +495,32 @@ static void t_calibration_once(void)
   (void)c;
 }
 
+/* TMG24 F6: the held read records the LVGL thread's id (td_gettid, 7 in this model) once, and lock_on_ui_thread is true
+ * only for that id: no lock state, no held read yet, or another id give false; a stock poll records nothing; the record is
+ * stored only on a change (a second held read with the same id stores nothing into a read-only page). */
+bool lock_on_ui_thread(void);
+static void t_ui_thread(void)
+{
+  LockCtl *c = fresh();
+  CHECK(c->ui_tid == 0 && !lock_on_ui_thread());
+  card_up = false;
+  next_diff = 1;
+  (void)poll_once();
+  CHECK(c->ui_tid == 0 && !lock_on_ui_thread());   /* a stock poll: nothing recorded */
+  card_up = true;
+  queue(400, 1);
+  (void)poll_once();
+  CHECK(c->ui_tid == 7 && lock_on_ui_thread());
+  c->card_acc = 0;
+  c->card_step = 0;
+  ro(true);
+  (void)poll_once();                                /* the same id: no store */
+  ro(false);
+  c->ui_tid = 8;                                    /* a caller on another task */
+  CHECK(!lock_on_ui_thread());
+  card_up = false;
+}
+
 int main(void)
 {
   t_predicate_false();
@@ -506,10 +532,11 @@ int main(void)
   t_locked_and_unlocked();
   t_first_branch();
   t_calibration_once();
+  t_ui_thread();
   if (failures) { printf("wheel_hold_test: %d failures\n", failures); return 1; }
   printf("wheel_hold_test: PASS (plain: reads, malformed reads, the detent cap, the kept remainder, reversal, 250 ms, the step "
          "record, a remote step during a drain, the calibration call, locked and unlocked, no lock state; no store on a "
-         "read-only lock state)\n");
+         "read-only lock state; the LVGL thread's id recorded by the held read)\n");
   return 0;
 }
 #else
