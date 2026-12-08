@@ -205,6 +205,10 @@ static void todo_list(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,un
     (void)fit_cap(c,r->x+TB_LIST_TODO_DX,y,r->w-TB_LIST_TODO_DX,k.value,d->todo[i]);
   }
 }
+/* TMG24: an event's title with the language's day marker before it for a "tomorrow" event (tb_day_title). */
+static const char *day_title(char *out,size_t cap,const char *title,bool tm,const TBCtx *x){
+  return tb_day_title(out,cap,title,tm,tb_str(TT_NAV_TOMORROW,x->lang));
+}
 /* One event's time column text and whether it is a "tomorrow" event. */
 static bool event_time(const TBEventTime *e,const TBCtx *x,char hhmm[6]){
   TBTm st;
@@ -221,10 +225,10 @@ static void sched_list(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,u
   if(!d->schedN){(void)tb_text_fit(c,r->x,r->y+TB_LIST_ROW0_DY,r->w,TIO_LENS_MID,tb_str(TT_BOARD_NO_EVENTS,x->lang));return;}
   for(uint32_t i=0;i<d->schedN&&i<TB_LIST_ROWS;i++){
     int y=r->y+TB_LIST_ROW0_DY+TB_LIST_PITCH*(int)i;
-    char hhmm[6];
+    char hhmm[6],t[TB_TXT+TB_DAY_MARK_MAX];
     bool tm=event_time(&d->times[i],x,hhmm);
     (void)tb_label(c,r->x,y,TB_LIST_TIME_W,k.minor,hhmm);
-    (void)fit_cap(c,r->x+TB_LIST_EVENT_DX,y,r->w-TB_LIST_EVENT_DX,tm?k.minor:k.value,tb_event_title(d,i));
+    (void)fit_cap(c,r->x+TB_LIST_EVENT_DX,y,r->w-TB_LIST_EVENT_DX,tm?k.minor:k.value,day_title(t,sizeof t,tb_event_title(d,i),tm,x));
   }
 }
 /* The next-event block's event (B8): the same pick as Main's next-event line (the earliest local start among the events not
@@ -258,9 +262,9 @@ static void icon_value(TBCur *c,const TBRect *r,const char *icon,uint32_t icolor
 static void event_block(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st){
   TBLevels k=ink_of(st);
   int e=tb_event_pick(d,x->now,NULL);
-  char hhmm[6]="",line[TB_TXT+8];
+  char hhmm[6]="",line[TB_TXT+TB_DAY_MARK_MAX+8],t[TB_TXT+TB_DAY_MARK_MAX];
   bool tm=e>=0&&event_time(&d->times[e],x,hhmm);
-  const char *title=e>=0?tb_event_title(d,(uint32_t)e):tb_str(TT_BOARD_NO_EVENTS,x->lang);
+  const char *title=e>=0?day_title(t,sizeof t,tb_event_title(d,(uint32_t)e),tm,x):tb_str(TT_BOARD_NO_EVENTS,x->lang);
   uint32_t tcolor=e<0?TIO_LENS_MID:tm?k.minor:k.value;
   if(r->w>=TB_TWO_LINE_W){
     int y=two_line(r)?r->y+TB_BLOCK_LINE_DY:mid_y(r);
@@ -443,9 +447,11 @@ void tb_list_page(TBTail *t,TBCur *c,const TBData *d,const TBCtx *x){
   for(uint32_t i=0;i<TB_SLIST_ROWS&&first+i<n;i++){
     uint32_t e=first+i;
     int y=TB_SLIST_Y0+TB_SLIST_PITCH*(int)i;
+    char t[TB_TXT+TB_DAY_MARK_MAX];
     bool tm=event_time(&d->times[e],x,hhmm);
     (void)tb_label(c,TB_CORE_X0,y,TB_LIST_TIME_W,TIO_LENS_MID,hhmm);
-    (void)tb_text_fit(c,TB_SLIST_TITLE_X,y,TB_CORE_X1-TB_SLIST_TITLE_X,tm?TIO_LENS_MID:TIO_LENS_HIGH,d->list?d->list->title[e]:tb_event_title(d,e));
+    (void)tb_text_fit(c,TB_SLIST_TITLE_X,y,TB_CORE_X1-TB_SLIST_TITLE_X,tm?TIO_LENS_MID:TIO_LENS_HIGH,
+                      day_title(t,sizeof t,d->list?d->list->title[e]:tb_event_title(d,e),tm,x));
   }
   if(n>TB_SLIST_ROWS){
     int h=(TB_SLIST_BAR_Y1-TB_SLIST_BAR_Y0)*TB_SLIST_ROWS/(int)n;

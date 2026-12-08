@@ -198,6 +198,20 @@ static inline bool tb_tomorrow(const TBEventTime *e, const TBTm *local_start, co
 {
   return e->tomorrow && (local_start->year != today->year || local_start->yday != today->yday);
 }
+/* TMG24: the day marker before a "tomorrow" event's title (tio_text TT_NAV_TOMORROW: "tmrw ", or the two hanzi for
+ * "tomorrow" and a space, 7 bytes) is at most this many bytes. A title buffer holds the stored title (TB_TXT) plus this,
+ * so the marker never cuts the stored title short; the drawn width is cut later by columns (tb_fit), at the title's end. */
+#define TB_DAY_MARK_MAX 8u
+/* The title an event shows: for a "tomorrow" event (tb_tomorrow) the marker and then the title, written to out (cap
+ * bytes); any other event its title as it is (out unused). Returns the text to draw. */
+static inline const char *tb_day_title(char *out, size_t cap, const char *title, bool tomorrow, const char *mark)
+{
+  if (!title) title = "";
+  if (!tomorrow || !cap) return title;
+  size_t k = tb_put(out, 0, cap, mark);
+  (void)tb_put(out, k, cap, title);
+  return out;
+}
 /* The time column: "HH:MM" of the local start, or empty for a whole-day event. out holds 6 bytes. */
 static inline void tb_event_time_text(char *out, const TBEventTime *e, const TBTm *local_start)
 {

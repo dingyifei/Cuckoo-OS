@@ -683,7 +683,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
       heap_at = 20000; snap_sched = make_events(1100, 8000, e, 2);
       r4_use(&d); go_page(bv, 1);
       CHECK(click() && key(bv, TB_KEY_NEXT) && click() && t->list);
-      CHECK(label_at("Today one", 112, 62, TIO_LENS_HIGH) && label_at("Tomorrow one", 112, 100, TIO_LENS_MID) && label_at("09:00", 40, 100, TIO_LENS_MID));
+      CHECK(label_at("Today one", 112, 62, TIO_LENS_HIGH) && label_at("tmrw Tomorrow one", 112, 100, TIO_LENS_MID) && label_at("09:00", 40, 100, TIO_LENS_MID));
       /* A data update while it shows, the same signature then a new one: rebuilt (never walked), no leak. */
       int hb = heap_blocks;
       Obj *r0 = t->root;
