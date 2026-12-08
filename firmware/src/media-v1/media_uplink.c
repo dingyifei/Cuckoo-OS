@@ -49,8 +49,9 @@ bool tmu_next(TMUState *u, const TMPSnapshot *s, uint32_t now, bool stopped, TMN
     u->have_sent_state = false;           /* follow every set with a state record */
   }
   if (s->track_generation != u->sent_gen) return false;   /* a set is still settling: its state follows it */
-  /* No player and nothing sent yet: nothing to say. A player that went away after a state was sent goes out as play 0. */
-  if (!s->have_state && !stopped && !u->have_sent_state) { if (u->query && !u->sending) u->query = false; return false; }
+  /* No player, and the phone was last told nothing or not playing: nothing to say. A player that went away after a
+   * playing state goes out as play 0, also when a set (which clears have_sent_state) went out in between. */
+  if (!s->have_state && !stopped && !u->have_sent_state && !u->sent_play) { if (u->query && !u->sending) u->query = false; return false; }
   uint8_t flags = stopped ? TMN_F_STOPPED : 0, play = s->have_state ? s->play : 0;
   int16_t rate = s->have_state ? s->rate100 : 0;
   uint32_t elapsed = tmp_elapsed_at(s, now);

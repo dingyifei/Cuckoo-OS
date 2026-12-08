@@ -7,7 +7,8 @@
  *
  * Threads. Every tma_on_* and tma_after runs on the bt client callback thread (stock's client dispatcher). tma_tick and
  * tma_install run on the LVGL thread; they write only `installed`, `disabled`, `install_done` and `deadline`, never a
- * table word and never the snapshot. The snapshot has one writer (tma_on_notify) and is read with tma_read. */
+ * table word and never the snapshot. The snapshot is written only on the client thread (tma_on_notify, and tma_on_disconnect, which drops the player state)
+ * and is read with tma_read. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

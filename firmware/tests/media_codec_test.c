@@ -187,6 +187,19 @@ static void uplink(void) {
     apply(&g, 0, 1, 0, "", t0 + 2000); assert(!g.have_state);
     assert(tmu_next(&ug, &g, t0 + 2000, false, &r) && r.kind == TMN_STATE && r.play == 0 && r.rate100 == 0 && !r.flags);
     assert(!tmu_next(&ug, &g, t0 + 9000, false, &r)); }                       /* once */
+  // The same with the track strings cleared in the same burst: the empty set goes out, then the play 0 state (fix check N1).
+  for (int order = 0; order < 2; order++) {
+    TMPSnapshot g; memset(&g, 0, sizeof g); TMUState ug; memset(&ug, 0, sizeof ug); unsigned sets = 0; bool gone = false;
+    apply(&g, 2, 2, 0, "Song", 0); apply(&g, 2, 0, 0, "Art", 0); apply(&g, 0, 1, 0, "1,1.0,5", 0);
+    for (uint32_t t = 300; t < 5000; t += 100) while (tmu_next(&ug, &g, t, false, &r)) {}
+    assert(ug.have_sent_state && ug.sent_play == 1);
+    if (order == 0) { apply(&g, 0, 1, 0, "", 5000); apply(&g, 2, 2, 0, "", 5010); apply(&g, 2, 0, 0, "", 5020); }
+    else { apply(&g, 2, 2, 0, "", 5000); apply(&g, 2, 0, 0, "", 5010); apply(&g, 0, 1, 0, "", 5020); }
+    for (uint32_t t = 5000; t < 20000; t += 100) while (tmu_next(&ug, &g, t, false, &r)) {
+      if (r.kind == TMN_TRACK) sets++;
+      if (r.kind == TMN_STATE) { assert(sets == 1 && r.generation == g.track_generation && r.play == 0 && !gone); gone = true; } }
+    assert(sets == 1 && gone);
+  }
   // The stopped flag goes out once, without a player state.
   TMPSnapshot e; memset(&e, 0, sizeof e); TMUState ue = {0};
   assert(tmu_next(&ue, &e, 5000, true, &r) && r.kind == TMN_STATE && (r.flags & TMN_F_STOPPED) && !tmu_next(&ue, &e, 9000, true, &r));

@@ -58,7 +58,10 @@ void media_tick(TMedia *m, bool anchor_present) {
     native_log(1, 0, 0, 0, "[TurboMedia] switch on=%u readable=%u gen=%u", m->sw.on, m->sw.readable, m->sw.generation);
     try_install(m, anchor_present);
   }
-  if (!m->ams.installed) return;
+  if (!m->ams.installed) {                            /* a tick skipped for a displaced anchor tries again; latched once done */
+    try_install(m, anchor_present);
+    if (!m->ams.installed) return;
+  }
   if (!anchor_present) tma_disable(&m->ams);          /* displaced anchor: the wrappers may not find the state */
   tma_tick(&m->ams, now);
   bool up = linked();

@@ -191,6 +191,11 @@ int main(void) {
   busy = 1; push_next(note(A, SC, "sc", 2, false)); step(); assert(st.phase == TMA_STOPPED && st.pending == TMA_W_WRITE);
   tma_disable(&st); push_next(note(A, ANCS_NS, "u", 1, false)); step(); assert(table & TMA_W_WRITE);
   run(); busy = 0; oracle(false); assert(!st.pending && !(table & TMA_W_WRITE) && !(table & TMA_W_SUBSCRIBE));
+  // A disconnect while our write is due ends it: nothing pending, and the late completion never arrives (N5 drop).
+  reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "s", 1, false)); run();
+  push(wr_done(A, ANCS_CP, 0, false)); step(); step(); step(); step(); assert(st.phase == TMA_WRITE_TRACK && st.pending == TMA_W_WRITE);
+  push_next(ev(EV_DISCONNECT, A)); step(); assert(!st.pending && st.phase == TMA_IDLE && !st.conn);
+  deleted = A; run(); deleted = NULL; oracle(false);
   // A disconnect ends the old link's player state; the next link stays stopped until AMS is ready again (finding 4).
   reset(); tma_install(&st, publish, NULL); ancs_connect(A); push(note(A, EU, "\x00\x01\x00" "1,1.0,5", 10, true)); run();
   assert(tma_read(&st, &snap, &stopped) && snap.have_state && !stopped);
