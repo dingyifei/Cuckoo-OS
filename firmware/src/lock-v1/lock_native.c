@@ -104,6 +104,9 @@ typedef struct {
   * never touched by the lock. Neither can turn paging on: the paging callback reaches them only after its whole gate. */
  uint8_t card_step;   /* the step record: set by the wheel hold's held read when it makes this poll's step, cleared at the
                          next open wheel read and by lock_notif_held_slot (one-shot); it can only refuse a page */
+ uint16_t knob_d;     /* TMG24: the knob detent D kept by global-remote-v1/remote_native.c detent_of before the menu loaded the
+                         settings (the first readable load), 0 = none; dropped by every menu file write (menu_files.inc). UI thread
+                         only, zeroed at boot with the rest, never touched by the lock */
  void *notif_ctl;     /* the paging control block: allocated by the paging callback at the first gated, held KEY of this
                          LockCtl, reused for every later card (a rebuilt card included), never freed */
 } LockCtl;
@@ -270,6 +273,10 @@ static LockCtl *ui(void){
 /* The notification card's font slot (TMG23, notif-v1/notif_card.c), UI thread: found as the lock finds itself, with no
  * allocation; NULL before the lock exists (then the card keeps stock's font). */
 const void **lock_card_font_slot(void){LockCtl *c=ui();return c?&c->card_font:NULL;}
+/* TMG24: the kept knob detent's slot (LockCtl knob_d) for remote_native.c detent_of and menu_files.inc, UI thread: found
+ * through the any-thread anchor only (two loads, no list walk or timer scan, as cheap as the read it saves); NULL before the
+ * lock exists or while its anchor is displaced, and then the detent is read from the files as before. */
+uint16_t *lock_knob_detent_slot(void){LockCtl *c=any();return c?&c->knob_d:NULL;}
 /* TMG23 knob paging (notif-v1/notif_scroll.c), UI thread, called only by the paging callback after its gate (the shared
  * predicate and V). Did this poll's held wheel read make the step behind this KEY? One-shot: the record is cleared here, so
  * one held step pages at most once. Then the control block's slot, found as the lock finds itself, with no allocation.

@@ -9,8 +9,12 @@ static int tml_file_read(void *ctx,unsigned bank,uint8_t *p,size_t cap){
  size_t used=0;bool ok=true;while(used<cap){size_t n=tap_fs_fread(p+used,1,cap-used,f);if(n>cap-used||tap_fs_ferror(f)){ok=false;break;}used+=n;if(tap_fs_feof(f))break;if(!n){ok=false;break;}}
  if(tap_fs_fclose(f))ok=false;return ok?(int)used:-1;
 }
+/* TMG24: the knob detent kept by global-remote-v1/remote_native.c detent_of (lock-v1/lock_native.c lock_knob_detent_slot; the
+ * module has no .data or .bss). The two bank files change only through tml_io, and every write attempt drops the kept D first,
+ * so the next read loads the files again. */
+extern uint16_t *lock_knob_detent_slot(void);
 static bool tml_file_write(void *ctx,unsigned bank,const uint8_t *p,size_t n){
- (void)ctx;if(bank>1||n!=20)return false;void *f=tap_fs_fopen(tml_paths[bank],"wb");if(!f)return false;
+ {uint16_t *kept=lock_knob_detent_slot();if(kept)*kept=0;}(void)ctx;if(bank>1||n!=20)return false;void *f=tap_fs_fopen(tml_paths[bank],"wb");if(!f)return false;
  size_t used=0;bool ok=true;while(used<n){size_t k=tap_fs_fwrite(p+used,1,n-used,f);if(!k||k>n-used||tap_fs_ferror(f)){ok=false;break;}used+=k;}
  if(ok&&tap_fs_fflush(f))ok=false;if(ok){int fd=tap_fs_fileno(f);if(fd<0||tap_fs_fsync(fd))ok=false;}if(tap_fs_fclose(f))ok=false;return ok;
 }

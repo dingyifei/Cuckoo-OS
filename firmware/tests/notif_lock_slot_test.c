@@ -239,20 +239,41 @@ static void case_e(void)
   for (int i = 0; i < 4; i++) assert(ls_font_set[i] == f);
 }
 
-/* All cases in order, or the one named by the argument ("a" to "e"; the kill-check runs them one by one). */
+/* (f) TMG24: the kept knob detent's slot (lock_knob_detent_slot, remote_native.c detent_of): this LockCtl's knob_d, zeroed at
+   boot, found through the any-thread anchor with no allocation; NULL with no lock state or with the anchor displaced (the detent
+   is then read from the files, as before TMG24). The lock never touches it. */
+extern uint16_t *lock_knob_detent_slot(void);
+static void case_f(void)
+{
+  reset_world(false);
+  ls_counts_reset();
+  assert(lock_knob_detent_slot() == NULL);   /* no lock state */
+  LockCtl *c = ls_boot_locked();
+  uint16_t *slot = lock_knob_detent_slot();
+  assert(slot == &c->knob_d && *slot == 0 && ls_allocs == 0);
+  *slot = 450;
+  AnchorNode foreign = {.name = "foreign", .handler = NULL, .next = tio_key_interceptors};
+  tio_key_interceptors = &foreign;
+  assert(lock_knob_detent_slot() == NULL);   /* displaced: any() only, no walk */
+  tio_key_interceptors = foreign.next;
+  assert(lock_knob_detent_slot() == slot && c->knob_d == 450 && ls_allocs == 0);
+}
+
+/* All cases in order, or the one named by the argument ("a" to "f"; the kill-check runs them one by one). */
 int main(int argc, char **argv)
 {
-  static void (*const cases[])(void) = {case_a, case_b, case_c, case_d, case_e};
+  static void (*const cases[])(void) = {case_a, case_b, case_c, case_d, case_e, case_f};
   if (argc > 1) {
-    assert(argv[1][0] >= 'a' && argv[1][0] <= 'e' && !argv[1][1]);
+    assert(argv[1][0] >= 'a' && argv[1][0] <= 'f' && !argv[1][1]);
     cases[argv[1][0] - 'a']();
     printf("PASS notif_lock_slot case %s\n", argv[1]);
     return 0;
   }
-  for (unsigned i = 0; i < 5; i++) cases[i]();
+  for (unsigned i = 0; i < 6; i++) cases[i]();
   puts("PASS notif_lock_slot: the real lock_card_font_slot: lock state present (locked, and with the anchor displaced) "
        "gives &card_font with no allocation; no lock state gives NULL, no font and no lock; a filled slot is returned "
        "and no second font is made; the card rebuilt after onDestroy -> onInit gets the same font on its new labels, "
-       "no second font, no free; with TLK_OFF the font is still made");
+       "no second font, no free; with TLK_OFF the font is still made; the kept knob detent's slot is the LockCtl's, "
+       "zeroed at boot, NULL with no lock state or a displaced anchor");
   return 0;
 }

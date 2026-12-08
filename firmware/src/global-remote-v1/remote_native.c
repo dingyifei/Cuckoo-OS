@@ -104,11 +104,17 @@ static Control *find(void){
 /* The live knob detent D (knob_detent.h): the D of the stored menu record. Once the menu has loaded the settings that record is in the control state;
  * before that (no control state yet, or one the first menu show has not filled) it is read from the same two-bank file through the same loader the menu
  * uses (tml_load), so the status, the wheel inputs and the remote step answer the same before the menu is first shown as after. It is 400 only when nothing
- * readable is stored. No control state is created and nothing is written. */
+ * readable is stored. No control state is created and nothing is written. TMG24: the D of the first load in which both banks read
+ * without an I/O error is kept in the lock's heap state (lock_knob_detent_slot) until the next write through tml_io (menu_files.inc), so
+ * the held knob path (tgr_knob_held) no longer reads the files on every read. A load with a read error is not kept and is read again
+ * next time, as before; with no lock state (slot NULL) every read loads, as before. */
 static unsigned detent_of(Control *c){
- TMLStored stored;
- if(c&&c->settings_loaded)stored=c->menu.stored;else stored=tml_load(&tml_io);
- unsigned d=tml_detent(&stored);return tml_detent_valid(d)?d:TML_DETENT_DEFAULT;
+ TMLStored stored;uint16_t *kept=NULL;
+ if(c&&c->settings_loaded)stored=c->menu.stored;
+ else{kept=lock_knob_detent_slot();if(kept&&*kept)return *kept;stored=tml_load(&tml_io);}
+ unsigned d=tml_detent(&stored);d=tml_detent_valid(d)?d:TML_DETENT_DEFAULT;
+ if(kept&&stored.readable)*kept=(uint16_t)d;   /* 300..600: never 0 */
+ return d;
 }
 unsigned tio_knob_detent(void){return detent_of(find());}
 /* TMG23 card hold (lock-v1 wheel_read_held, its only caller), LVGL thread, called on each held wheel read that read at least
