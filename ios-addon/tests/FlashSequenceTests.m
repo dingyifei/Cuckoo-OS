@@ -2,7 +2,7 @@
 // through the real guard and gate (ExperimentalOTAFlash.m, adapted by test.py like tmg4-wizard) on the full
 // 1.0.21 host (tests/FullHostFixture.h). The slices are cut from the release's unzipped --firmware ZIP, so the
 // fixture holds no payload bytes. One run per mode, because stages 2 and 3 last until the process ends:
-//   replay        every tx frame allowed, stage 2 reached, 323 slices and 16,222,738 bytes;
+//   replay        every tx frame allowed, stage 2 reached, 326 slices and 16,391,698 bytes;
 //   no-auth       a transfer frame with no authorization;
 //   mode          type 4 with a Mode other than 2;
 //   version       type 5 with a wrong OtaVersion;
