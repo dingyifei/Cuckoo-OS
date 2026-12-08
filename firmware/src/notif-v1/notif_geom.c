@@ -111,7 +111,6 @@ enum {
 #define STOCK_RADIUS 12           /* the panel radius the card's create function sets, once */
 #define PART_MAIN 0u              /* the part stock's style getter is asked for (notif_card.c) */
 #define STYLE_OPA 0x5fu           /* the opa style property: the value lv_obj_set_style_opa (menu_opa) passes */
-extern const void **lock_card_font_slot(void);   /* lock-v1/lock_native.c, UI thread; NULL before the lock exists */
 
 /* a pointer field of the stock page: a 32-bit word (the glasses' pointers; the fields are 4 bytes apart) */
 static void *field(const uint8_t *page, uint32_t off)
@@ -133,12 +132,11 @@ static void intensity(const uint8_t *page, int on)
    walk of at most 512 timers), and this card object took the geometry on an earlier G-true pass. Its icon then holds opa
    0x77, which only intensity() writes on a geometry card (nothing in stock's card code writes the icon's opa; the census
    is in tests/notif_geom_image_test.py) and which no G-true pass leaves on a card that keeps stock. Read only. A card font
-   exists only after a G-true pass this boot (notif_card.c), so on a boot whose G is false throughout (tripped, off,
-   before the decision) this is one slot lookup, as S2t's G-false branch makes, and no getter call: nothing is written. */
+   exists only after a G-true pass this boot (notif_card.c notif_card_font_made), so on a boot whose G is false throughout
+   (tripped, off, before the decision) this is one slot lookup, as S2t's G-false branch makes, and no getter call: nothing is written. */
 static int took_geometry(const uint8_t *page)
 {
-  const void **slot = lock_card_font_slot();
-  if (!slot || !*slot) return 0;             /* no G-true pass this boot */
+  if (!notif_card_font_made()) return 0;     /* no G-true pass this boot */
   void *icon = field(page, PAGE_ICON);
   if (!icon) return 0;                       /* the getter asserts on NULL */
   return (uint32_t)(uintptr_t)tio_lv_obj_get_style_prop(icon, PART_MAIN, STYLE_OPA) == NOTIF_GEOM_ICON_OPA;

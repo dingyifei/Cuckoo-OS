@@ -124,6 +124,12 @@ const TFTFont *notif_card_measure_font(const uint8_t *page, const TFTFont *stock
   return f;
 }
 
+int notif_card_font_made(void)
+{
+  const void **slot = lock_card_font_slot();
+  return slot && *slot;
+}
+
 int notif_card_font_on(const uint8_t *page)
 {
   if (!page) return 0;

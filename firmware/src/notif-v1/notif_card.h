@@ -67,6 +67,10 @@ const TFTFont *notif_card_measure_font(const uint8_t *page, const TFTFont *stock
    finds one on the label itself and does not walk the parents. With G false the function is not called. */
 int notif_card_font_on(const uint8_t *page);
 
+/* TMG24 F2 (notif_geom.c took_geometry): whether this boot has made the card font, i.e. a G-true layout pass ran. One slot
+   lookup (the lock's heap state, UI thread), read only: no font is made and nothing is written. 0 with no lock state. */
+int notif_card_font_made(void);
+
 /* The target of 'Call site notif_layout_font' (notif_card_thunk.S), in place of the card layout's layout pass on its
    page root: the stock call with the same argument, then r6 = notif_card_measure_font(page = r4, stock = r6). Not
    callable from C. */

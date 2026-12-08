@@ -102,7 +102,7 @@ def check(src):
     # TMG24 F2: the took-geometry test reads only: the slot first (no card font this boot: no getter call), then the
     # icon's NULL test, then the opa getter; it writes nothing and reads no G
     b = body(geom, 'took_geometry') or ''
-    want = ('const void **slot = lock_card_font_slot(); if (!slot || !*slot) return 0; void *icon = field(page, PAGE_ICON); '
+    want = ('if (!notif_card_font_made()) return 0; void *icon = field(page, PAGE_ICON); '
             'if (!icon) return 0; return (uint32_t)(uintptr_t)tio_lv_obj_get_style_prop(icon, PART_MAIN, STYLE_OPA) == '
             'NOTIF_GEOM_ICON_OPA;')
     if b != want:
@@ -130,6 +130,10 @@ def check(src):
         bad.append('font check: the style getter is not after the label\'s NULL test')
     if 'notif_card_on' in b:
         bad.append('font check: reads G itself (its callers read G first)')
+    # TMG24 F2: the font-made test is the one slot lookup alone (read only, no G, no font made)
+    b = body(card, 'notif_card_font_made') or ''
+    if b != 'const void **slot = lock_card_font_slot(); return slot && *slot;':
+        bad.append('notif_card_font_made: not the slot lookup alone: %r' % b)
     return bad
 
 
@@ -168,7 +172,7 @@ MUTANTS = (
     ('the font check dropped (H1)', 'geom', FC1, ''),
     ('the took-geometry test dropped: the restore on every G false (H1; TMG24 F2)', 'geom', TG1, ''),
     ('the took-geometry test without the slot test: a getter call on a boot whose G is false throughout (TMG24 F2)', 'geom',
-     '  if (!slot || !*slot) return 0;             /* no G-true pass this boot */\n', ''),
+     '  if (!notif_card_font_made()) return 0;     /* no G-true pass this boot */\n', ''),
     ('the took-geometry test writing (TMG24 F2)', 'geom', '  if (!icon) return 0;                       /* the getter asserts on NULL */\n',
      '  if (!icon) return 0;\n  menu_opa(icon, NOTIF_GEOM_STOCK_OPA, SEL_MAIN);\n'),
     ('the font check dropped (H3)', 'geom', '  if (!notif_card_font_on(page)) return stock_y;', '  if (0) return stock_y;'),
