@@ -735,7 +735,7 @@ static void Menu(NSString *dir,NSString *board,bool zh){
   // Status row: time and battery in lens-mid, band T, no wordmark; focused name once in B in lens-full; nothing else carries it.
   assert(!strcmp(status->text,"10:00")&&!strcmp(battery->text,"82%")&&status->color==TIO_LENS_MID&&battery->color==TIO_LENS_MID&&status->font==TIO_FONT_LABEL);
   assert(nm->font==TIO_FONT_TITLE&&nm->color==0&&nm->x==TIO_CORE_X0&&nm->w==TIO_CORE_W&&strlen(nm->text)>0);
-  for(unsigned k=1;k<host->count;k++)if(host->w[k].text&&!strcmp(host->w[k].text,"Turbo IO"))assert(0);
+  for(unsigned k=1;k<host->count;k++)if(host->w[k].text&&(!strcmp(host->w[k].text,"Turbo IO")||!strcmp(host->w[k].text,"Cuckoo OS")))assert(0);
   unsigned namesShown=0;for(unsigned k=0;k<FM_CELLS;k++){Widget *l=W(v->labels[k]);if(l->shown){namesShown++;assert(l->font==TIO_FONT_MIN&&l->color==TIO_LENS_MID&&strcmp(l->text,nm->text)&&k!=cell);}}
   unsigned onPage=tiles.count-sh->selected/cells*cells;if(onPage>cells)onPage=cells;assert(namesShown==(sh->rows==2?onPage-1:0));
   // Focused icon in lens-full, the others no brighter than lens-mid; caret 24x3 lens-full, dots lens-high / lens-mid.

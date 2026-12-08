@@ -92,7 +92,7 @@ void m8_hook_names(void *app){
   hidden(row,true);
   void *label=native_label_create(row);
   if(!label){tio_lv_obj_delete(row);t->errors|=1;return;}
-  clean_style(label);native_label_text(label,"Turbo Display");
+  clean_style(label);native_label_text(label,"Cuckoo Display");
   void *font=menu_font(20,0);if(font)menu_text_font(label,font,0);
   native_text_color(label,0x00ff00,0);menu_text_align(label,2,0);
   tio_lv_obj_set_size(label,260,26);native_align(label,9,0,0);
@@ -107,7 +107,7 @@ void m8_hook_names(void *app){
 }
 void m8_hook_refresh_label(void *app,int index){
   if(index==8){if(slot(app)&&slot(app)->label)native_label_text(slot(app)->label,"导航");return;}
-  if(index==7){if(tail(app)->label)native_label_text(tail(app)->label,"Turbo Display");return;}
+  if(index==7){if(tail(app)->label)native_label_text(tail(app)->label,"Cuckoo Display");return;}
   if(index>=0 && index<7)stock_refresh_label(app,index);
 }
 void m8_hook_delete_dots(void *app){
