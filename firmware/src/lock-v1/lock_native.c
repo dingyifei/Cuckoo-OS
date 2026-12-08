@@ -434,7 +434,7 @@ static int32_t wheel_drain(void *indev){
 #define HOLD_NOISE 8         /* the TIO noise floor, as wr_input_wheel: a sum within +-8 moves nothing */
 /* The held read: the card owns the knob (tio_card_up was true at this call). No raw broadcast. At most one step and one
  * activity call per call; whole detents beyond it are kept in c->card_acc (owner answer 5) and come out one per call.
- * Returns false when stock must run this poll instead (a malformed read); the caller then clears the remainder and calls
+ * Returns false when stock must run this poll instead (a malformed read before any sample); the caller then clears the remainder and calls
  * stock in tail position. Out of line, so that buf is never on the stack under stock's raw-wheel chain. */
 static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,uint8_t *d){
 #if TIO_HOLD_FAULT_TEST == 1
@@ -445,7 +445,10 @@ static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,ui
  for(unsigned r=0;r<HOLD_READS;r++){
   int n=ots_topic_read(fd,buf,sizeof buf);
   if(n<=0)break;                                           /* 0 or < 0: no data now (stock's signed test) */
-  if(n>(int)sizeof buf||n%(int)sizeof(WheelSample))return false;    /* malformed: stock this poll */
+  if(n>(int)sizeof buf||n%(int)sizeof(WheelSample)){       /* malformed */
+   if(!got)return false;    /* on the first read with samples to come: stock this poll */
+   break;                   /* TMG24 F5: after samples were read, they are held (stock could not see them any more) */
+  }
   for(int i=0;i<n/(int)sizeof(WheelSample);i++)sum+=buf[i].x;
   got+=(unsigned)n/sizeof(WheelSample);
   if(n<(int)sizeof buf)break;                              /* queue empty */

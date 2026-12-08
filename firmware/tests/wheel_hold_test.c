@@ -181,7 +181,9 @@ static void t_reads(void)
   mark();
   int16_t d = poll_once();
   CHECK(sc_reads == 3 && d == -1 && c->card_acc == 1200 && stock_wheel_calls == stock0 && knob_held_calls == knob0 + 1);
-  /* malformed in round 1 and in round 3 (17 bytes; 129 bytes): stock once, the remainder cleared, no held step */
+  /* malformed in round 1 (17 bytes; 129 bytes): stock once, the remainder cleared, no held step. Malformed in round 3
+   * (TMG24 F5): the 32 samples of rounds 1 and 2 are held (800 kept + 3200, capped at 4 detents: one step, 1200 kept), the
+   * malformed read ends the reads, and stock does not run */
   const int bad1[] = {17}, bad1b[] = {129}, bad3[] = {128, 128, 17}, bad3b[] = {128, 128, 129};
   const int *bads[] = {bad1, bad1b, bad3, bad3b};
   const int counts[] = {1, 1, 3, 3};
@@ -193,8 +195,13 @@ static void t_reads(void)
     next_diff = 1;
     mark();
     d = poll_once();
-    CHECK(sc_reads == counts[k] && stock_wheel_calls == stock0 + 1 && d == 1 && c->card_acc == 0 && c->card_step == 0);
-    CHECK(activity_calls == act0);
+    if (k < 2) {
+      CHECK(sc_reads == counts[k] && stock_wheel_calls == stock0 + 1 && d == 1 && c->card_acc == 0 && c->card_step == 0);
+      CHECK(activity_calls == act0);
+    } else {
+      CHECK(sc_reads == 3 && stock_wheel_calls == stock0 && d == -1 && c->card_acc == 1200 && c->card_step == 1);
+      CHECK(activity_calls == act0 + 1 && knob_held_calls == knob0 + 1);
+    }
   }
   /* ctx NULL, and fd < 0: stock, the remainder cleared */
   fresh();
