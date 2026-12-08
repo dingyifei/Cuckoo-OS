@@ -4,7 +4,7 @@
   "v": 1,
   "at": "2026-10-29T09:06:44Z"
  },
- "title": "Turbo IO Screens",
+ "title": "Cuckoo OS Screens",
  "launch": {
   "view": "canvas",
   "page": "phone"
@@ -379,7 +379,7 @@
   "n-lensmenu": {
    "x": 1200,
    "y": 1320,
-   "text": "Shipped in TMG7. Menu (540×220). Status goes to T in lens-mid, and the 'Turbo IO' wordmark is removed. The focus ring becomes brightness plus a caret, and the focused name shows once, in band B.",
+   "text": "Shipped in TMG7. Menu (540×220). Status goes to T in lens-mid, and the 'Cuckoo OS' wordmark is removed. The focus ring becomes brightness plus a caret, and the focused name shows once, in band B.",
    "w": 320,
    "fill": "teal",
    "page": "glasses"
@@ -507,7 +507,7 @@
  },
  "designSystems": [
   {
-   "title": "Turbo IO",
+   "title": "Cuckoo OS",
    "namespace": "turboio",
    "artifact": "https://claude.ai/artifact/99kxGzdKLKrS28m5CpQicc",
    "version": "1793264602-7e32",

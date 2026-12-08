@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「城市天气」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「城市天气」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：city_weather；参考 MCP 项目：https://github.com/baidu-maps/mcp。
 目标：查询城市实时天气与预报。配置需求：自己的百度地图服务端 AK，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

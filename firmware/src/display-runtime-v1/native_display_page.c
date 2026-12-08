@@ -95,7 +95,7 @@ static bool submit(void *ctx,const uint8_t *pixels,unsigned w,unsigned h){
 static TDPUI ui(TDPNativePage *p){return (TDPUI){p,idle,submit};}
 static char *number(char *s,uint32_t n){char b[10];unsigned k=0;do{b[k++]=(char)('0'+n%10);n/=10;}while(n);while(k)*s++=b[--k];return s;}
 static void status(TDPNativePage *p){
- if(!p->label)return;char text[64]="Turbo Display SID ";char *s=text+sizeof("Turbo Display SID ")-1;
+ if(!p->label)return;char text[64]="Cuckoo Display SID ";char *s=text+sizeof("Cuckoo Display SID ")-1;
  s=number(s,p->runtime.sid);*s++=' ';*s++='#';s=number(s,p->runtime.revision);*s=0;native_label_text(p->label,text);
 }
 #ifdef TIO_ANIMATION_EXPERIMENT
@@ -107,8 +107,8 @@ static bool animation_submit(void *ctx,const uint8_t *pixels,unsigned w,unsigned
 static void animation_status(TDPNativePage *p){
  if(!p->label)return;
  char text[120];
- memcpy(text,"Turbo Display 192x176\n1 still image\nsent ",sizeof("Turbo Display 192x176\n1 still image\nsent ")-1);
- char *s=text+sizeof("Turbo Display 192x176\n1 still image\nsent ")-1;
+ memcpy(text,"Cuckoo Display 192x176\n1 still image\nsent ",sizeof("Cuckoo Display 192x176\n1 still image\nsent ")-1);
+ char *s=text+sizeof("Cuckoo Display 192x176\n1 still image\nsent ")-1;
  s=number(s,p->animation.submitted);*s++=' ';*s++='/';*s++=' ';
  s=number(s,p->animation.skipped);*s++='\n';*s++='g';*s++='a';*s++='p';*s++=' ';
  s=number(s,p->animation.max_gap);*s++='m';*s++='s';*s++='\n';

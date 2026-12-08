@@ -1,4 +1,4 @@
-# Set up Turbo IO with Claude Code or Codex
+# Set up Cuckoo OS with Claude Code or Codex
 
 **Current iOS route:** RayNeo AI 1.0.21 (1) uses the [ios-addon folder](../ios-addon/README.md). Prepare your own lawful, unencrypted 1.0.21 input, then follow the [flashing guide](../ios-addon/OTA.md) to check the current pinned pair, the single-use authorization and the post-flash cleanup. The old 1.0.6 NAVS3 docs can be viewed with `git show 27ad86e:official-addon/navs3-edition/README.md`; their old gates do not carry over. **AMap (高德) navigation has been removed from the current build.** The [old navigation doc](archive/history/NAVIGATION.md) does not describe a current feature or install path. Never edit a version allowlist to fake compatibility.
 
@@ -6,7 +6,7 @@ The goal is to hand the repetitive work (environment checks, builds, merging and
 
 ## Give the assistant three things first
 
-1. This repository: <https://github.com/dingyifei/Turbo-IO>. It is forked from the upstream project [Turbo1123/Turbo-IO](https://github.com/Turbo1123/Turbo-IO); for builds and flashing, this repository is the reference.
+1. This repository: <https://github.com/dingyifei/Cuckoo-OS>. It is forked from the upstream project [Turbo1123/Turbo-IO](https://github.com/Turbo1123/Turbo-IO); for builds and flashing, this repository is the reference.
 2. **The iOS official addon can use the [explicitly listed stock decrypted inputs](../official-apps/ios/README.md), or a compatible copy you prepare yourself and have the right to use. The current route uses a matching 1.0.21 (1) input. The stock inputs this repo published for 1.0.7 and earlier match only those old versions, and the current build does not accept them. Stock inputs contain no addon; you still merge and sign them yourself.** No decryption or signing is done on your behalf. Installing from the App Store still does not give you an unencrypted Runner.app you can merge, and it cannot skip the version and hash checks.
 3. The [full prompt on the front page](../README.md#use-a-coding-assistant), ready to copy, plus your chosen platform. Do not ask the assistant to set up every component at once.
 

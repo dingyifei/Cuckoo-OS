@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「构建看板」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「构建看板」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：build_status；参考 MCP 项目：https://github.com/aliyun/alibabacloud-devops-mcp-server。
 目标：只读查询云效流水线状态，不启动构建。配置需求：阿里云效凭据；只读流水线权限，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「阅读摘记」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「阅读摘记」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：reading_notes；参考 MCP 项目：https://github.com/freestylefly/mcp-server-weread。
 目标：读取用户自己的笔记和划线，不获取全文。配置需求：用户自己的微信读书 Cookie 留在后端，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

@@ -22,14 +22,14 @@ NSDictionary *TIOA2UIInstall(NSString *identifier,BOOL layout){
     if(!ID(identifier))return nil;
     NSArray *components=layout?@[
         @{@"id":@"root",@"component":@"Column",@"children":@[@"title",@"line",@"content"],@"align":@"stretch"},
-        @{@"id":@"title",@"component":@"Text",@"text":TIOText(@"Turbo IO 自定义布局 8642"),@"variant":@"h3"},
+        @{@"id":@"title",@"component":@"Text",@"text":TIOText(@"咕咕OS 自定义布局 8642"),@"variant":@"h3"},
         @{@"id":@"line",@"component":@"Divider",@"axis":@"horizontal"},
         @{@"id":@"content",@"component":@"Row",@"children":@[@"icon",@"body"],@"align":@"center"},
         @{@"id":@"icon",@"component":@"Icon",@"name":@"sunny"},
-        @{@"id":@"body",@"component":@"Text",@"text":TIOText(@"图标 + 横排文字\n第二行校验 8642"),@"variant":@"body"}]:@[@{@"id":@"root",@"component":@"Text",@"text":TIOText(@"Turbo IO 自定义 UI 7392"),@"variant":@"body"}];
-    NSDictionary *extra=@{@"widgetId":identifier,@"name":TIOText(@"Turbo IO UI 测试"),@"uiContent":@{@"createSurface":@{@"surfaceId":identifier,@"catalogId":@"https://rayneo.com/a2ui/catalogs/glasses-base/v1/catalog.json"},@"updateComponents":@{@"surfaceId":identifier,@"components":components}}};
+        @{@"id":@"body",@"component":@"Text",@"text":TIOText(@"图标 + 横排文字\n第二行校验 8642"),@"variant":@"body"}]:@[@{@"id":@"root",@"component":@"Text",@"text":TIOText(@"咕咕OS 自定义 UI 7392"),@"variant":@"body"}];
+    NSDictionary *extra=@{@"widgetId":identifier,@"name":TIOText(@"咕咕OS UI 测试"),@"uiContent":@{@"createSurface":@{@"surfaceId":identifier,@"catalogId":@"https://rayneo.com/a2ui/catalogs/glasses-base/v1/catalog.json"},@"updateComponents":@{@"surfaceId":identifier,@"components":components}}};
     NSString *text=[[NSString alloc]initWithData:[NSJSONSerialization dataWithJSONObject:extra options:NSJSONWritingSortedKeys error:nil] encoding:NSUTF8StringEncoding];
-    return @{@"cmd":@"widget_install",@"payload":@{@"data":@{@"type":@"a2ui",@"id":identifier,@"name":TIOText(@"Turbo IO UI 测试"),@"extras":text}}};
+    return @{@"cmd":@"widget_install",@"payload":@{@"data":@{@"type":@"a2ui",@"id":identifier,@"name":TIOText(@"咕咕OS UI 测试"),@"extras":text}}};
 }
 NSDictionary *TIOA2UIUninstall(NSString *identifier){return ID(identifier)?@{@"cmd":@"widget_uninstall",@"payload":@{@"data":@{@"id":identifier}}}:nil;}
 
@@ -57,11 +57,11 @@ NSDictionary *TIOA2UIFixtureInstall(NSString *identifier,NSString *profile){
                      @{@"id":@"second",@"component":@"Text",@"text":TIOText(@"第二行 · 仅显示测试"),@"variant":@"body"},
                      @{@"id":@"last",@"component":@"Text",@"text":TIOText(@"第三行 · 结束 6444"),@"variant":@"body"}];
     }
-    NSDictionary *extra=@{@"widgetId":identifier,@"name":TIOText(@"Turbo IO UI 测试"),@"uiContent":@{
+    NSDictionary *extra=@{@"widgetId":identifier,@"name":TIOText(@"咕咕OS UI 测试"),@"uiContent":@{
         @"createSurface":@{@"surfaceId":identifier,@"catalogId":@"https://rayneo.com/a2ui/catalogs/glasses-base/v1/catalog.json"},
         @"updateComponents":@{@"surfaceId":identifier,@"components":components}}};
     NSData *json=[NSJSONSerialization dataWithJSONObject:extra options:NSJSONWritingSortedKeys error:nil];
-    return @{@"cmd":@"widget_install",@"payload":@{@"data":@{@"type":@"a2ui",@"id":identifier,@"name":TIOText(@"Turbo IO UI 测试"),@"extras":[[NSString alloc]initWithData:json encoding:NSUTF8StringEncoding]}}};
+    return @{@"cmd":@"widget_install",@"payload":@{@"data":@{@"type":@"a2ui",@"id":identifier,@"name":TIOText(@"咕咕OS UI 测试"),@"extras":[[NSString alloc]initWithData:json encoding:NSUTF8StringEncoding]}}};
 }
 static NSDictionary *OtherWidgets(NSDictionary *snapshot,NSString *owned){
     if(![snapshot isKindOfClass:NSDictionary.class]||![snapshot[@"widgets_v2"] isKindOfClass:NSArray.class])return nil;

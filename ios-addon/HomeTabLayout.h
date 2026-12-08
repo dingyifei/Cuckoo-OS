@@ -57,7 +57,7 @@ FOUNDATION_EXPORT BOOL TIOHomeTabTripFromNotice(NSDictionary *userInfo,NSInteger
 // "11 min" under an hour, "2 h" (to the nearest hour) from an hour on, "Arrived" once arrived; nil when the time is not
 // known (or less than a minute).
 FOUNDATION_EXPORT NSString *TIOHomeTabTripBadge(NSInteger minutes,BOOL arrived);
-// The button's VoiceOver label: "TurboIO", or during a trip "TurboIO, navigating, 11 minutes left", then "TurboIO, you have arrived".
+// The button's VoiceOver label: "Cuckoo" ("咕咕" in Chinese), or during a trip "Cuckoo, navigating, 11 minutes left", then "Cuckoo, you have arrived".
 FOUNDATION_EXPORT NSString *TIOHomeTabTurboLabel(BOOL navigating,BOOL arrived,NSInteger minutes);
 // The badge changes at most once a minute: YES when wanted should replace shown now. A badge that appears or goes away
 // (a trip starts or ends) does so at once, and so does the arrived badge (arrived: wanted is it).

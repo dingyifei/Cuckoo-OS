@@ -36,7 +36,7 @@ The small-area map extracts under `ios-addon/tests/maps` are © OpenStreetMap co
 
 V2 (`official-addon/`) adds original extension sources and local preparation/signing tools only. No new official application executable, decrypted image, IPA, vendor framework or signing material is shipped in that directory. The official app is a user-supplied interoperability target, not a component licensed by this repository. The V1 client and its vendored dependencies (vendor frameworks, Opus, WebRTC VAD, ZIPFoundation) were removed from the tree in cleanup(2); their notices are in git history with them.
 
-The root PolyForm Noncommercial 1.0.0 license covers original Turbo IO material the project has authority to license, not third-party components, vendor binaries, extracted interfaces or their trademarks. Previously granted MIT permissions remain unaffected; see docs/LICENSING.md. Do not replace any upstream license with the root license.
+The root PolyForm Noncommercial 1.0.0 license covers original Cuckoo OS material the project has authority to license, not third-party components, vendor binaries, extracted interfaces or their trademarks. Previously granted MIT permissions remain unaffected; see docs/LICENSING.md. Do not replace any upstream license with the root license.
 
 - RayNeo and other product names identify interoperability targets; this project is not an official manufacturer release.
 

@@ -7,7 +7,7 @@ The centred message shown when a screen has nothing to show yet, or can't work u
 - At most one action, styled as an `accent` text button.
 - Built by `TIODesignEmptyState`; the older `TIOEmptyState(symbol, title, detail)` forwards to it.
 
-**Unavailable pages.** A Turbo page that cannot work without the glasses or on their firmware shows `TIOKitUnavailableView` in place of its controls, with one of two causes and the same words on every page:
+**Unavailable pages.** A Cuckoo OS page that cannot work without the glasses or on their firmware shows `TIOKitUnavailableView` in place of its controls, with one of two causes and the same words on every page:
 - Glasses not connected: "Turn them on and keep them near this phone.", with Try again, which reads the glasses again.
 - Needs newer firmware: "Update the glasses firmware, then open this page again.", with Update firmware, which opens Glasses firmware where the host has that page.
 

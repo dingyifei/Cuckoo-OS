@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「火车余票」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「火车余票」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：train_board；参考 MCP 项目：https://github.com/Joooook/12306-mcp。
 目标：查询车次、出发到达时间和余票，不下单。配置需求：按上游文档配置；指定日期/车站，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

@@ -1,6 +1,6 @@
 # Licensing and noncommercial use
 
-Turbo IO is for personal learning, interoperability research, experiments and noncommercial hobby projects. It offers no license for commercial use. The current original content is licensed under the [PolyForm Noncommercial License 1.0.0](../LICENSE), kept as the official license text. That text and the applicable law decide which uses are permitted, and govern the exceptions, notices, handling of violations and the disclaimer. This page is not an additional term that changes the license.
+Cuckoo OS is for personal learning, interoperability research, experiments and noncommercial hobby projects. It offers no license for commercial use. The current original content is licensed under the [PolyForm Noncommercial License 1.0.0](../LICENSE), kept as the official license text. That text and the applicable law decide which uses are permitted, and govern the exceptions, notices, handling of violations and the disclaimer. This page is not an additional term that changes the license.
 
 ## Limits on commercial use
 

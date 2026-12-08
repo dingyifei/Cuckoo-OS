@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「知识便签」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「知识便签」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：knowledge；参考 MCP 项目：https://github.com/yuque/yuque-mcp-server。
 目标：只读检索知识库并提取短摘要。配置需求：语雀 Token；仅授权自己的知识库，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

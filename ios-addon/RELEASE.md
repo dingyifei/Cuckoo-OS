@@ -1,4 +1,4 @@
-# Turbo IO releases
+# Cuckoo OS releases
 
 These are unofficial, high-risk builds. Flash only if you are a developer and accept that recovery is not guaranteed. No merged or personally signed IPA is published.
 

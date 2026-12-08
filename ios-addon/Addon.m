@@ -759,7 +759,7 @@ static NSInteger ModeBeforeTestReplies;
     [Prefs setObject:TIOText(@"已触发固定短句测试") forKey:@"ttsTestDiagnostic"];
     if(!TTSOn()){Alert(TIOText(@"hub.ttsTest.off.title"),TIOText(@"hub.ttsTest.off.message"));return;}
     [Prefs setObject:@"manual.test" forKey:@"ttsLastReset"];
-    [VoiceTTS beginTurn];[VoiceTTS appendFullText:@"Turbo IO voice test. 这是中文语音测试。" /*i18n:keep*/ finished:YES];
+    [VoiceTTS beginTurn];[VoiceTTS appendFullText:@"Cuckoo OS voice test. 这是咕咕OS中文语音测试。" /*i18n:keep*/ finished:YES];
     [Prefs setObject:VoiceTTS.status?:@"" forKey:@"ttsTestImmediate"];
     [self.tableView reloadData];
     __weak typeof(self) weak=self;

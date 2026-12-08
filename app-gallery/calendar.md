@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「今日日程」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「今日日程」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：calendar；参考 MCP 项目：https://github.com/larksuite/lark-openapi-mcp。
 目标：读取用户授权范围的今日日历。配置需求：飞书应用凭据和日历只读授权，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

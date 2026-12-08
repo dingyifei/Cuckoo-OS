@@ -1,4 +1,4 @@
-title = "Turbo IO source release checks"
+title = "Cuckoo OS source release checks"
 
 [extend]
 useDefault = true

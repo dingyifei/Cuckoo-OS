@@ -1,4 +1,4 @@
-Turbo IO has two surfaces that work as a pair. The **phone** is where people set things up, read and decide, and it follows Apple's Human Interface Guidelines. The **glasses** are where people glance while doing something else, and they follow the rules of a waveguide, not a screen. A rule that is right on one surface is often wrong on the other. Use this book to tell which is which.
+Cuckoo OS has two surfaces that work as a pair. The **phone** is where people set things up, read and decide, and it follows Apple's Human Interface Guidelines. The **glasses** are where people glance while doing something else, and they follow the rules of a waveguide, not a screen. A rule that is right on one surface is often wrong on the other. Use this book to tell which is which.
 
 ## The two surfaces
 
@@ -25,7 +25,7 @@ Turbo IO has two surfaces that work as a pair. The **phone** is where people set
 
 ## Phone foundations (iOS)
 
-**Appearance.** Follow the system light and dark setting. Do not set `overrideUserInterfaceStyle`. The only exception is a lens preview, which always renders `lens-black` because it depicts the glasses. Dark keeps Turbo's plum surfaces, and light uses the iOS grouped greys.
+**Appearance.** Follow the system light and dark setting. Do not set `overrideUserInterfaceStyle`. The only exception is a lens preview, which always renders `lens-black` because it depicts the glasses. Dark keeps Cuckoo OS's plum surfaces, and light uses the iOS grouped greys.
 
 **Color.**
 - Screens sit on `bg`. Grouped cells, sheets and cards sit on `bg-raised`.
@@ -52,7 +52,7 @@ Turbo IO has two surfaces that work as a pair. The **phone** is where people set
 - Every tappable thing is at least `hit-min` (44pt). Full-width buttons are `button-height` (50pt) capsules (`radius-pill`).
 
 **Navigation.**
-- Turbo is a navigation stack. Home has a large title; Glasses, Settings, Developer and every feature page push with standard titles. Where each thing lives is in [SPEC.md](SPEC.md#phone-structure).
+- Cuckoo OS is a navigation stack. Home has a large title; Glasses, Settings, Developer and every feature page push with standard titles. Where each thing lives is in [SPEC.md](SPEC.md#phone-structure).
 - A choice opens a pushed list page (`TIOKitChoiceController`); a page that must stay on screen under it, such as a running camera, shows the list in a sheet. Use sheets for confirms, and full-screen covers only for the OTA wizard.
 - Close is the system xmark in the top-trailing bar slot. On Home the gear beside it opens Settings; on other pages Info is the info.circle button beside it.
 
@@ -112,7 +112,7 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
   - Tile colors by section: Glasses `accent-fill`/`on-accent`, Assistant `tile-assistant`, Media `tile-media`, Developer `tile-developer`, each with a white glyph.
   - No custom image icons.
 - **Glasses:**
-  - Menu icons are 14 outline glyphs (8 stock tiles and 6 Turbo tiles on Strix OS 1.0.6.11) on a 48×48 grid with a 2.6-unit round stroke and no fills. The SVG sources are the single source of truth, encoded to 4 bpp in `focus_menu_icons.h`. They are drawn at 80px (carousel centre), 48 and 36px (carousel neighbours), 64, 40 and 32px in the carousel while a route runs, 32px (2-row grid) or 28px (3-row grid). The focused peak is at most 0.44 at 80px, under `lens-peak-max`; larger sizes thicken the strokes past it.
+  - Menu icons are 14 outline glyphs (8 stock tiles and 6 Cuckoo OS tiles on Strix OS 1.0.6.11) on a 48×48 grid with a 2.6-unit round stroke and no fills. The SVG sources are the single source of truth, encoded to 4 bpp in `focus_menu_icons.h`. They are drawn at 80px (carousel centre), 48 and 36px (carousel neighbours), 64, 40 and 32px in the carousel while a route runs, 32px (2-row grid) or 28px (3-row grid). The focused peak is at most 0.44 at 80px, under `lens-peak-max`; larger sizes thicken the strokes past it.
   - App and card icons are 1-bit (`mono1-msb`).
   - Turn arrows are drawn as 64×64 strokes 8px wide.
   - All of them are single-ink `lens-full`, or `lens-mid` when unfocused.

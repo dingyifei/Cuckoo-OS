@@ -1,6 +1,6 @@
 # Porting flow
 
-How Turbo-IO moves to a new RayNeo release (a new Strix OS firmware, a new RayNeo AI app, or both). This is the regular flow. It was set by the owner on 2026-11-15, after the TMG12 port to Strix OS 1.0.6.11 took far longer than it needed to. The safety rules in [AGENTS.md](../AGENTS.md) still apply to every step.
+How Cuckoo OS moves to a new RayNeo release (a new Strix OS firmware, a new RayNeo AI app, or both). This is the regular flow. It was set by the owner on 2026-11-15, after the TMG12 port to Strix OS 1.0.6.11 took far longer than it needed to. The safety rules in [AGENTS.md](../AGENTS.md) still apply to every step.
 
 ## Before any work: the whole plan, once
 

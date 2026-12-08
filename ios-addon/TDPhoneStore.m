@@ -36,7 +36,7 @@ static NSArray<NSString *> *Names(void){return @[@"lv_configured_bytes",@"lv_use
  return [NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingPrettyPrinted|NSJSONWritingSortedKeys error:nil];
 }
 - (NSString *)reportMarkdown{
- NSMutableString *s=[NSMutableString stringWithFormat:TIOText(@"# Turbo IO 眼镜诊断\n\n保留采样：%lu；序号缺口：%lu；窗口淘汰：%lu。\n\n"),(unsigned long)_samples.count,(unsigned long)_gaps,(unsigned long)_evicted];
+ NSMutableString *s=[NSMutableString stringWithFormat:TIOText(@"# 咕咕OS 眼镜诊断\n\n保留采样：%lu；序号缺口：%lu；窗口淘汰：%lu。\n\n"),(unsigned long)_samples.count,(unsigned long)_gaps,(unsigned long)_evicted];
  NSDictionary *last=self.latest;if(!last){[s appendString:TIOText(@"尚未收到眼镜采样，不能判断资源余量。\n")];return s;}
  [s appendFormat:TIOText(@"固件标识：%@；会话：%@；最新序号：%@。\n\n| 指标 | 数值 |\n| --- | ---: |\n"),last[@"build"],last[@"session"],last[@"sequence"]];
  for(NSString *name in Names()){id v=last[@"metrics"][name];[s appendFormat:@"| %@ | %@ |\n",name,v==NSNull.null?TIOText(@"未测"):v];}

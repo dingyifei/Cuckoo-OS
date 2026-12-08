@@ -15,11 +15,11 @@ Status column:
 |---|---|---|
 | [AI setup](AI_SETUP.md) | Current | Pick a platform and have an assistant walk you through setup |
 | [Developer ecosystem](DEVELOPER_ECOSYSTEM.md) | Current | Dashboard and mini-app SDKs: your server, your glasses apps |
-| [Porting flow](porting-flow.md) | Current | How Turbo-IO moves to a new RayNeo firmware or app release |
+| [Porting flow](porting-flow.md) | Current | How Cuckoo OS moves to a new RayNeo firmware or app release |
 | [Glasses PIN lock](lock-design.md) | Current | The lock's design: what it protects against, the PIN screen, the firmware hooks and the phone side |
 | [Battery readout](battery-design.md) | Current | The Battery page and Battery lab: the rules, the chip reads, the wire format, the scaling, the hold, the log and the charge limit |
 | [iOS addon](../ios-addon/README.md) | Current | The phone addon: source, build, packaging and tests |
-| [Flashing firmware](../ios-addon/OTA.md) | Current | How the phone flashes Turbo firmware, and how to go back |
+| [Flashing firmware](../ios-addon/OTA.md) | Current | How the phone flashes Cuckoo OS firmware, and how to go back |
 | [When an update goes wrong](recovery.md) | Current | What the glasses do when a firmware update fails, what survives, and the way back, with how sure we are of each |
 | [Firmware tree](../firmware/README.md) | Current | The patched firmware source, the current release, and how to build and audit it |
 | [Releases](../ios-addon/RELEASE.md) | Current | The phone-and-firmware release record: the pair, the pins and the hashes a flasher compares |

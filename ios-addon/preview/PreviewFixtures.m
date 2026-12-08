@@ -257,7 +257,7 @@ static UIView *KitHeader(NSString *text) {
 }
 
 static UIViewController *KitHomePage(void) {
-    UIViewController *page=[UIViewController new];page.title=@"Turbo";page.view.backgroundColor=TIODesignColor(TIODesignColorBg);
+    UIViewController *page=[UIViewController new];page.title=@"Cuckoo";page.view.backgroundColor=TIODesignColor(TIODesignColorBg);
     UIBarButtonItem *gear=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:nil action:NULL];
     gear.accessibilityLabel=KitWord(@"Settings",@"设置");page.navigationItem.rightBarButtonItems=@[gear];
     UIScrollView *scroll=[UIScrollView new];scroll.translatesAutoresizingMaskIntoConstraints=NO;[page.view addSubview:scroll];

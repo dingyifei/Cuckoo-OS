@@ -135,7 +135,7 @@ static NSString *SpokenTime(NSInteger m){
     return m%60?[NSString stringWithFormat:@"%@ %@",hours,unit((long)(m%60),@"tray.spoken.minute",@"tray.spoken.minutes")]:hours;
 }
 NSString *TIOHomeTabTurboLabel(BOOL navigating,BOOL arrived,NSInteger m){
-    NSString *name=@"TurboIO";
+    NSString *name=TIOText(@"hub.title");
     if(!navigating)return name;
     if(arrived)return [NSString stringWithFormat:FormatText(@"tray.label.arrived"),name];
     return m<1?[NSString stringWithFormat:FormatText(@"tray.label.navigating"),name]:[NSString stringWithFormat:FormatText(@"tray.label.trip"),name,SpokenTime(m)];

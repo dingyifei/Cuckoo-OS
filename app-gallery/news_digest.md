@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「资讯简报」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「资讯简报」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：news_digest；参考 MCP 项目：https://github.com/BochaAI/bocha-search-mcp。
 目标：只读搜索指定主题并输出带来源短摘要。配置需求：自己的博查 API Key，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

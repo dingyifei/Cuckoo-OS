@@ -320,7 +320,7 @@ class CommittedStringsTests(unittest.TestCase):
             # Developer › Labs › Developer dashboard (DashboardPhone.m); the prompt is also Test bench's (GlassesTestBenchUI.m).
             'TDC1 测试卡 · 演示数据，未读取真实账户或 Mac','common.editor.dashboardPrompt','tmg8.card.detail',
             # Developer › Labs › Display phone (DisplayPhoneUI.m, DisplayPhoneSession.m).
-            '保留TDP1传图测试。先在眼镜进入Turbo Display SID页面，再查询。原生导航请从导航页开启。本包的TNV1升级需另行明确授权，默认锁定。',
+            '保留TDP1传图测试。先在眼镜进入Cuckoo Display SID页面，再查询。原生导航请从导航页开启。本包的TNV1升级需另行明确授权，默认锁定。',
             '等待查询 TDP1；以真实回执判断固件能力',
             # Developer › Labs › Battery lab: the hold's rows are only there (BatteryInfoUI.m).
             'battery.hold.unsupported'),
@@ -335,7 +335,7 @@ class CommittedStringsTests(unittest.TestCase):
             'tmg8.layout.carouselNeedsTMG8','tmg9.layout.detentNeedsTMG9',
             # My apps › Copy the development task: copied for the reader's coding agent, never shown. TCE1 and TAP1 are the API
             # names in docs/DEVELOPER_ECOSYSTEM.md that the agent looks up (AppGallery.inc).
-            '请使用 Turbo IO 的 turboio-developer Skill，阅读 https://github.com/dingyifei/Turbo-IO/blob/main/docs/DEVELOPER_ECOSYSTEM.md 。在我的 Server 连接我授权的 MCP，只读获取我选择的数据，密钥留在 Server。仪表盘使用 TCE1 API 的草稿/发布/手机批准；小应用使用 TAP1 540×180 原生组件、20KiB 解压预算、最多4页，生成 ZIP 并校验/预览。先离线演示，再接真实数据；不要假装联网、自动安装、刷机或执行付款等写操作。交付源码、ZIP、SHA256、测试、部署配置和手机导入步骤。App v1 是数据快照包，自动刷新和按钮后端回流尚未接入。',
+            '请使用 咕咕OS 的 turboio-developer Skill，阅读 https://github.com/dingyifei/Cuckoo-OS/blob/main/docs/DEVELOPER_ECOSYSTEM.md 。在我的 Server 连接我授权的 MCP，只读获取我选择的数据，密钥留在 Server。仪表盘使用 TCE1 API 的草稿/发布/手机批准；小应用使用 TAP1 540×180 原生组件、20KiB 解压预算、最多4页，生成 ZIP 并校验/预览。先离线演示，再接真实数据；不要假装联网、自动安装、刷机或执行付款等写操作。交付源码、ZIP、SHA256、测试、部署配置和手机导入步骤。App v1 是数据快照包，自动刷新和按钮后端回流尚未接入。',
             # No source asks for these any more.
             'TLC1 全天智记共存候选','已刷 TCE1，发送此版','已刷入 TDC1 固件？','开发者仪表盘 · TDC1','眼镜未回执；需 TMG2 固件。结果未知，请重新读取，不自动重试',
             '眼镜运行状态 · TDG1','确认已刷入 TCE1？','请先确认眼镜已经安装 TCE1 配套固件。此页面不会刷机，也不能自动识别旧固件。',

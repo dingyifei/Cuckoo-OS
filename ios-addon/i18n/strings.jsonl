@@ -6,7 +6,7 @@
 {"key":" · 已保存","en":" · Saved"}
 {"key":" · 正在运行","en":" · Running"}
 {"key":" · 点此管理清空","en":" · Tap here to manage and clear"}
-{"key":"# Turbo IO 眼镜诊断\n\n保留采样：%lu；序号缺口：%lu；窗口淘汰：%lu。\n\n","en":"# Turbo IO glasses diagnostics\n\nSamples retained: %lu; sequence gaps: %lu; window evictions: %lu.\n\n"}
+{"key":"# 咕咕OS 眼镜诊断\n\n保留采样：%lu；序号缺口：%lu；窗口淘汰：%lu。\n\n","en":"# Cuckoo OS glasses diagnostics\n\nSamples retained: %lu; sequence gaps: %lu; window evictions: %lu.\n\n"}
 {"key":"# 全天智记导出\n\n来源：启用私用扩展后旁路保存的官方最终文字。不代表完整历史或逐字准确稿。\n\n","en":"# All-day Lifelog export\n\nSource: Final text from the RayNeo app, saved in parallel after enabling the private extension. This does not guarantee a complete history or a verbatim transcript.\n\n"}
 {"key":"# 全天智记已保存文字\n\n仅含启用扩展保存后收到的最终文字，不是完整历史或原音频。时间为手机接收时间。\n\n","en":"# All-day Lifelog saved text\n\nIncludes only final text received after saving was enabled in the extension; not the complete history or original audio. Times are when the phone received it.\n\n"}
 {"key":"# 自有模型整理\n\n模型：%@\n\n来源：用户确认的转写文字；保留官方 ASR。共 %lu 段，全部处理完成。以下是逐段整理，不冒充全文综合结论；行动项仅为建议，未自动创建待办。\n\n","en":"# Custom model summary\n\nModel: %@\n\nSource: user-confirmed transcript; original RayNeo app ASR retained. %lu segments processed. The following is a segment-by-segment summary, not an overall conclusion. Action items are suggestions only; no to-dos were created automatically.\n\n"}
@@ -162,7 +162,7 @@
 {"key":"battery.value.volts","en":"%@ V","zh":"%@ V"}
 {"key":"battery.value.yes","en":"Yes","zh":"是"}
 {"key":"crashRecord.confirm.action","en":"Fetch","zh":"获取"}
-{"key":"crashRecord.confirm.message","en":"The glasses pack their logs and send them to this phone. Turbo keeps only the crash record, which may hold private information, and uploads nothing. Keep the RayNeo app open and the glasses connected; this can take a few minutes.","zh":"眼镜会打包日志并发送到这台手机。Turbo 只保留崩溃记录（其中可能有私人信息），不上传任何内容。请保持 RayNeo 应用打开、眼镜保持连接；可能需要几分钟。"}
+{"key":"crashRecord.confirm.message","en":"The glasses pack their logs and send them to this phone. Cuckoo OS keeps only the crash record, which may hold private information, and uploads nothing. Keep the RayNeo app open and the glasses connected; this can take a few minutes.","zh":"眼镜会打包日志并发送到这台手机。咕咕OS 只保留崩溃记录（其中可能有私人信息），不上传任何内容。请保持 RayNeo 应用打开、眼镜保持连接；可能需要几分钟。"}
 {"key":"crashRecord.confirm.title","en":"Fetch the crash record?","zh":"获取崩溃记录？"}
 {"key":"crashRecord.detail.fetched","en":"Fetched %@","zh":"获取于 %@"}
 {"key":"crashRecord.detail.none","en":"The archive holds no crash record.","zh":"归档中没有崩溃记录。"}
@@ -173,7 +173,7 @@
 {"key":"crashRecord.fetch","en":"Fetch record","zh":"获取记录"}
 {"key":"crashRecord.footer","en":"Each fetch makes the glasses save their logs and send them to this phone.","zh":"每次获取，眼镜都会保存日志并发送到这台手机。"}
 {"key":"crashRecord.fullText","en":"Full record","zh":"完整记录"}
-{"key":"crashRecord.info","en":"What it is\nWhen the glasses crash, they save the end of their system log at that moment, the panic text, in a crash slot in their flash memory. The slot keeps only the last crash, until the next one or a factory reset.\n\nHow it is fetched\nFetch record sends the request the RayNeo app uses for its glasses logs, once. The glasses pack their current logs into an archive, with the crash record if they hold one, and send it to this phone. Turbo checks a copy of the archive, keeps the crash record and deletes the copy. The RayNeo app is not told about the archive.\n\nWhat it does on the glasses\nThe glasses save their system log to their storage, replacing the older log files, run faster while they work, and pause their own usage logging until the transfer ends. The crash slot is only read, never cleared, so the same record comes back on every fetch until the glasses crash again.\n\nWhat stays on this phone\nThe crash record, in Turbo's own folder and left out of backups. The RayNeo app's file receiver also keeps its copy of the whole archive in the app's temporary folder, until RayNeo's software clears it on a later run. Nothing is uploaded. Share sends the record only where you choose.","zh":"这是什么\n眼镜崩溃时，会把那一刻系统日志的末尾（崩溃信息）保存到闪存中的崩溃槽。崩溃槽只保留最近一次崩溃，直到下一次崩溃或恢复出厂设置。\n\n如何获取\n“获取记录”会发送一次 RayNeo 应用获取眼镜日志时使用的请求。眼镜会把当前日志打包成归档（如有崩溃记录也一并放入），发送到这台手机。Turbo 校验归档的副本，保留崩溃记录，然后删除这个副本。RayNeo 应用不会得知这个归档。\n\n对眼镜的影响\n眼镜会把系统日志保存到存储中，替换较旧的日志文件；处理期间以更高频率运行，并暂停自身的使用记录，直到传输结束。崩溃槽只会被读取，不会被清除，所以在眼镜再次崩溃之前，每次获取都会得到同一条记录。\n\n留在这台手机上的内容\n崩溃记录，保存在 Turbo 自己的文件夹中，不包含在备份里。RayNeo 应用的文件接收器也会把整个归档的副本保留在应用的临时文件夹中，直到 RayNeo 的软件在之后某次运行时清除它。不会上传任何内容。“分享”只会把记录发送到你选择的地方。"}
+{"key":"crashRecord.info","en":"What it is\nWhen the glasses crash, they save the end of their system log at that moment, the panic text, in a crash slot in their flash memory. The slot keeps only the last crash, until the next one or a factory reset.\n\nHow it is fetched\nFetch record sends the request the RayNeo app uses for its glasses logs, once. The glasses pack their current logs into an archive, with the crash record if they hold one, and send it to this phone. Cuckoo OS checks a copy of the archive, keeps the crash record and deletes the copy. The RayNeo app is not told about the archive.\n\nWhat it does on the glasses\nThe glasses save their system log to their storage, replacing the older log files, run faster while they work, and pause their own usage logging until the transfer ends. The crash slot is only read, never cleared, so the same record comes back on every fetch until the glasses crash again.\n\nWhat stays on this phone\nThe crash record, in Cuckoo OS's own folder and left out of backups. The RayNeo app's file receiver also keeps its copy of the whole archive in the app's temporary folder, until RayNeo's software clears it on a later run. Nothing is uploaded. Share sends the record only where you choose.","zh":"这是什么\n眼镜崩溃时，会把那一刻系统日志的末尾（崩溃信息）保存到闪存中的崩溃槽。崩溃槽只保留最近一次崩溃，直到下一次崩溃或恢复出厂设置。\n\n如何获取\n“获取记录”会发送一次 RayNeo 应用获取眼镜日志时使用的请求。眼镜会把当前日志打包成归档（如有崩溃记录也一并放入），发送到这台手机。咕咕OS 校验归档的副本，保留崩溃记录，然后删除这个副本。RayNeo 应用不会得知这个归档。\n\n对眼镜的影响\n眼镜会把系统日志保存到存储中，替换较旧的日志文件；处理期间以更高频率运行，并暂停自身的使用记录，直到传输结束。崩溃槽只会被读取，不会被清除，所以在眼镜再次崩溃之前，每次获取都会得到同一条记录。\n\n留在这台手机上的内容\n崩溃记录，保存在 咕咕OS 自己的文件夹中，不包含在备份里。RayNeo 应用的文件接收器也会把整个归档的副本保留在应用的临时文件夹中，直到 RayNeo 的软件在之后某次运行时清除它。不会上传任何内容。“分享”只会把记录发送到你选择的地方。"}
 {"key":"crashRecord.noFaultLines","en":"No fault lines found.","zh":"没有找到故障行。"}
 {"key":"crashRecord.notReady","en":"No recent glasses traffic","zh":"近期没有眼镜通信"}
 {"key":"crashRecord.problem.archive","en":"The received archive could not be read.","zh":"无法读取收到的归档。"}
@@ -353,13 +353,13 @@
 {"key":"TURBO IO · 本机布局示例 7392","en":"TURBO IO · Phone layout sample 7392"}
 {"key":"TURBO IO · 选择回答方式，管理自己的模型与搜索服务。","en":"TURBO IO · Choose an answer mode and manage your own models and search services."}
 {"key":"Token 保存到钥匙串，不写入草稿","en":"Token is saved in Keychain, not in drafts"}
-{"key":"Turbo IO UI 测试","en":"Turbo IO UI test"}
-{"key":"Turbo IO 私用研究扩展","en":"Turbo IO private research extension"}
-{"key":"Turbo IO 自定义 UI 7392","en":"Turbo IO custom UI 7392"}
-{"key":"Turbo IO 自定义布局 8642","en":"Turbo IO custom layout 8642"}
-{"key":"Turbo 开发者仪表盘","en":"Turbo Developer Dashboard"}
-{"key":"Turbo桥接入口测试 ","en":"Turbo bridge entry test "}
-{"key":"Turbo这个IO","en":"Turbo IO"}
+{"key":"咕咕OS UI 测试","en":"Cuckoo OS UI test"}
+{"key":"咕咕OS 私用研究扩展","en":"Cuckoo OS private research extension"}
+{"key":"咕咕OS 自定义 UI 7392","en":"Cuckoo OS custom UI 7392"}
+{"key":"咕咕OS 自定义布局 8642","en":"Cuckoo OS custom layout 8642"}
+{"key":"咕咕OS 开发者仪表盘","en":"Cuckoo OS Developer Dashboard"}
+{"key":"咕咕OS桥接入口测试 ","en":"Cuckoo OS bridge entry test "}
+{"key":"咕咕OS","en":"Cuckoo OS"}
 {"key":"VoiceOver：保留官方导航","en":"VoiceOver: Keep RayNeo app navigation"}
 {"key":"ZIP 校验失败：请使用 SDK 编译器生成的双文件包（≤20 KiB），不支持任意网页/JS。","en":"ZIP validation failed: use the two-file package generated by the SDK compiler (≤20 KiB); arbitrary web pages / JS are unsupported."}
 {"key":"apple.action.copy","en":"Copy report","zh":"复制报告"}
@@ -419,7 +419,7 @@
 {"key":"apple.title","en":"Apple Intelligence","zh":"Apple 智能"}
 {"key":"common.cancel","en":"Cancel","zh":"取消"}
 {"key":"common.clear","en":"Clear","zh":"清除"}
-{"key":"common.close","en":"Close Turbo","zh":"关闭 Turbo"}
+{"key":"common.close","en":"Close Cuckoo OS","zh":"关闭 咕咕OS"}
 {"key":"common.done","en":"Done","zh":"完成"}
 {"key":"common.editor.a2uiAction","en":"Run test","zh":"执行测试"}
 {"key":"common.editor.a2uiAddAction","en":"Add card","zh":"新增卡片"}
@@ -465,7 +465,7 @@
 {"key":"common.editor.dashboardInstallTitle","en":"Send the test card?","zh":"发送测试卡？"}
 {"key":"common.editor.dashboardPrompt","en":"Needs TDC1 firmware on the glasses. Adds or updates this test card and moves it to the top; other cards move down in their original order.","zh":"眼镜需要已刷入 TDC1 固件。将新增/更新本测试卡并置顶，其余卡片按原序后移。"}
 {"key":"common.editor.dashboardRemoveDetail","en":"Does not delete to-dos or other cards.","zh":"不会删除待办事项或其他卡片。"}
-{"key":"common.editor.dashboardRemoveTitle","en":"Remove only the Turbo test card?","zh":"只移除 Turbo 测试卡？"}
+{"key":"common.editor.dashboardRemoveTitle","en":"Remove only the Cuckoo OS test card?","zh":"只移除 咕咕OS 测试卡？"}
 {"key":"common.editor.deleteDraft","en":"Delete draft","zh":"删除草稿"}
 {"key":"common.editor.deleteDraftDetail","en":"This will not delete cards on glasses. To remove a glasses card, do that in the editor first.","zh":"不会删除眼镜上的卡片。需要移除眼镜卡片时请先在编辑页操作。"}
 {"key":"common.editor.deleteDraftTitle","en":"Delete phone draft?","zh":"删除本机草稿？"}
@@ -622,8 +622,8 @@
 {"key":"hub.confirm.capture.title","en":"Save Lifelog text?","zh":"保存智记文字？"}
 {"key":"hub.confirm.history.action","en":"Clear","zh":"清空"}
 {"key":"hub.confirm.history.title","en":"Clear conversation memory?","zh":"清空对话上下文？"}
-{"key":"hub.entry","en":"Turbo","zh":"Turbo"}
-{"key":"hub.info.body","en":"What Turbo is\nTurbo adds features to the RayNeo app on this phone.\n\nVoice\nVoice recognition stays with RayNeo and may use its cloud.\n\nHelp\nA page with more to explain has its own (i).","zh":"Turbo 是什么\nTurbo 为这台手机上的 RayNeo App 增加功能。\n\n语音\n语音识别仍由 RayNeo 完成，可能经过其云端。\n\n帮助\n需要更多说明的页面都有自己的 (i)。"}
+{"key":"hub.entry","en":"Cuckoo","zh":"咕咕"}
+{"key":"hub.info.body","en":"What Cuckoo OS is\nCuckoo OS adds features to the RayNeo app on this phone.\n\nVoice\nVoice recognition stays with RayNeo and may use its cloud.\n\nHelp\nA page with more to explain has its own (i).","zh":"咕咕OS 是什么\n咕咕OS 为这台手机上的 RayNeo App 增加功能。\n\n语音\n语音识别仍由 RayNeo 完成，可能经过其云端。\n\n帮助\n需要更多说明的页面都有自己的 (i)。"}
 {"key":"hub.info.tools.active","en":"enabled","zh":"已开启"}
 {"key":"hub.info.tools.inactive","en":"not enabled; configure the knowledge connection","zh":"未开启，请在知识库配置连接"}
 {"key":"hub.info.topic.aboutMe","en":"About me\nOptional background the model may use, such as how to address you, your job or your city. Stored only on this iPhone and sent with each request to your own model. Up to 500 characters.","zh":"关于我\n可选。供模型参考的背景信息，如称呼、职业或城市。只存在本机，并随每次自有模型请求发送。最多 500 字。"}
@@ -633,7 +633,7 @@
 {"key":"hub.info.topic.editor.a2ui","en":"Test cards\nThe tests change only the cards this page added, by the IDs it recorded; other cards are not deleted. The glasses' firmware may refuse a test, and a test that fails is not sent again. To go back, restore the text card (item 2) or clean up (item 4).","zh":"测试卡片\n测试只改动本页添加并记录了 ID 的卡片，不删除其他卡片。眼镜固件可能拒绝测试，失败的测试不会重发。要恢复，可恢复文字卡（第 2 项）或清理（第 4 项）。"}
 {"key":"hub.info.topic.editor.appFlow","en":"How apps reach the glasses\nYour server, through MCP, gives allowlisted display fields to the Dashboard API or an app ZIP; after you approve on this phone, the glasses show them. An app is a data snapshot you install by hand: it does not update itself, and its buttons do not report back to your server yet. Do not keep private data or keys on GitHub.","zh":"应用如何到达眼镜\n你的服务器经 MCP 提供白名单内的展示字段，交给仪表盘 API 或应用 ZIP；你在这台手机上批准后，眼镜才会显示。应用是手动安装的数据快照：不会自动更新，按钮事件也暂不回传到你的服务器。不要把私有数据或密钥放在 GitHub 上。"}
 {"key":"hub.info.topic.editor.appInstall","en":"Installing\nOnly the app is installed; no firmware is flashed. The glasses hold up to four apps, and an app already there can only be replaced by a newer version. Bring the glasses back to Home and end other tasks first.","zh":"安装\n只安装应用，不刷固件。眼镜最多保存四个应用，已有的应用只能用更高版本替换。安装前请让眼镜回到首页并结束其他任务。"}
-{"key":"hub.info.topic.editor.backend","en":"Your backend\nUse your own HTTPS service and a token with the phone role. Turbo reads the service's identity, then links its device ID to the glasses connected now. Linking sends no cards.","zh":"你的后端\n使用你自己的 HTTPS 服务和 phone 角色的 Token。Turbo 读取服务的身份后，把它的设备 ID 绑定到当前连接的眼镜。绑定时不发送卡片。"}
+{"key":"hub.info.topic.editor.backend","en":"Your backend\nUse your own HTTPS service and a token with the phone role. Cuckoo OS reads the service's identity, then links its device ID to the glasses connected now. Linking sends no cards.","zh":"你的后端\n使用你自己的 HTTPS 服务和 phone 角色的 Token。咕咕OS 读取服务的身份后，把它的设备 ID 绑定到当前连接的眼镜。绑定时不发送卡片。"}
 {"key":"hub.info.topic.editor.dashboard","en":"The test card\nSending adds or updates this test card and moves it to the top; the other cards move down in their order. It shows demo values only and reads no accounts or computers. Older firmware cannot show this layout.","zh":"测试卡片\n发送会新增或更新这张测试卡并置顶，其他卡片按原顺序后移。卡片只显示演示数值，不读取账户或电脑。旧固件无法显示这种排版。"}
 {"key":"hub.info.topic.history","en":"Conversation memory\nKeeps the last 50 messages between you and your own model until the app quits, so it can follow the conversation. Clearing it removes only this memory, not the RayNeo app's records; an answer in progress is cancelled and Answer with goes back to RayNeo assistant.","zh":"对话上下文\n保存你与自有模型之间最近 50 条消息，直到 App 退出，供模型理解上下文。清空只删除这份上下文，不删除 RayNeo App 的记录；正在生成的回答会取消，回答方式回到“RayNeo 助手”。"}
 {"key":"hub.info.topic.mode","en":"Answer with\nRayNeo assistant answers as the RayNeo app does. Custom model sends each recognized question to the model set under Custom model, and can be chosen once its address is set. Only ordinary questions are answered this way: commands, such as adding a to-do, stay with the RayNeo app. Each time the RayNeo app starts, Answer with goes back to RayNeo assistant.","zh":"回答方式\n选择“RayNeo 助手”时，由 RayNeo App 照常回答。选择“自有模型”时，识别出的问题会发给你在“自有模型”中设置的模型；设置好接口地址后才能选择。只有普通问题会这样回答，添加待办等指令仍由 RayNeo App 处理。每次启动 RayNeo App 时，回答方式都会回到“RayNeo 助手”。"}
@@ -642,16 +642,16 @@
 {"key":"hub.info.topic.tools","en":"Model tools\nknowledge_query / knowledge_query_status: %@. Codex searches WeChat archives, projects, and learning materials in read-only mode and cites sources; it does not modify the knowledge base.\n\ncreate_todo: Adds a title through the RayNeo app entry point. Confirmed only after a new ID appears in the list; no retry on timeout.\nweb_search: Public TinyFish search; internet access must be enabled.\n\nTo-do tools cannot edit, delete, complete, or set reminder times and currently do not write to knowledge base web pages. Only real voice sessions have the to-do execution context.","zh":"模型工具\nknowledge_query / knowledge_query_status：%@。Codex只读检索微信归档、项目与学习资料，引用来源；不修改知识库。\n\ncreate_todo：标题新增，交给官方入口；等待列表新ID才确认，超时不重试。\nweb_search：TinyFish公开搜索，需开启联网。\n\n待办工具不支持修改、删除、完成、提醒时间，暂不写入知识库网页。只有真实语音会话拥有待办执行上下文。"}
 {"key":"hub.info.topic.voice","en":"Read answers aloud\nAnswers are read aloud on this phone and play through the glasses.","zh":"朗读回答\n回答在这台手机上朗读，并通过眼镜播放。"}
 {"key":"hub.language.auto.detail","en":"Follows the iPhone’s language.","zh":"跟随 iPhone 的语言。"}
-{"key":"hub.language.en.detail","en":"Turbo always uses English.","zh":"Turbo 始终使用英文。"}
+{"key":"hub.language.en.detail","en":"Cuckoo OS always uses English.","zh":"咕咕OS 始终使用英文。"}
 {"key":"hub.language.footer","en":"The glasses use the same language.","zh":"眼镜也使用同一语言。"}
-{"key":"hub.language.zh.detail","en":"Turbo always uses Chinese.","zh":"Turbo 始终使用中文。"}
+{"key":"hub.language.zh.detail","en":"Cuckoo OS always uses Chinese.","zh":"咕咕OS 始终使用中文。"}
 {"key":"hub.mode.apple.detail","en":"Answers on this iPhone, also offline.","zh":"在这台 iPhone 上回答，离线也可用。"}
 {"key":"hub.mode.custom.detail","en":"Questions go to your endpoint.","zh":"问题会发到你的接口地址。"}
 {"key":"hub.mode.custom.unset","en":"Set an endpoint in Custom model first.","zh":"请先在“自有模型”中设置接口地址。"}
 {"key":"hub.mode.custom.noKey","en":"Save an API key in Custom model first.","zh":"请先在“自有模型”中保存 API 密钥。"}
 {"key":"hub.mode.none.footer","en":"Nothing can answer now, so questions get an error reply.","zh":"现在没有可用的回答方式，提问只会收到错误提示。"}
 {"key":"hub.mode.official.detail","en":"The app answers as it does today.","zh":"由 App 照常回答。"}
-{"key":"hub.notice.takeover.message","en":"Turbo answers from your next ordinary question. Commands, such as adding a to-do, stay with the RayNeo app.","zh":"从你的下一个普通问题开始由 Turbo 回答。添加待办等指令仍由 RayNeo App 处理。"}
+{"key":"hub.notice.takeover.message","en":"Cuckoo OS answers from your next ordinary question. Commands, such as adding a to-do, stay with the RayNeo app.","zh":"从你的下一个普通问题开始由 咕咕OS 回答。添加待办等指令仍由 RayNeo App 处理。"}
 {"key":"hub.notice.takeover.title","en":"Starts with the next question","zh":"从下一个问题开始"}
 {"key":"hub.row.a2ui","en":"Custom UI test","zh":"自定义 UI 测试"}
 {"key":"hub.row.aboutMe","en":"About me","zh":"关于我"}
@@ -715,7 +715,7 @@
 {"key":"hub.status.search.nokey","en":"Needs a key","zh":"需要密钥"}
 {"key":"hub.status.status.off","en":"Not active","zh":"未生效"}
 {"key":"hub.status.status.ok","en":"Active","zh":"已生效"}
-{"key":"hub.title","en":"Turbo","zh":"Turbo"}
+{"key":"hub.title","en":"Cuckoo","zh":"咕咕"}
 {"key":"hub.title.singleImageTest","en":"Single image test","zh":"单张传图测试"}
 {"key":"hub.ttsSpeed.default","en":"A little faster. The default.","zh":"稍快，默认值。"}
 {"key":"hub.ttsSpeed.faster","en":"Faster.","zh":"较快。"}
@@ -747,8 +747,8 @@
 {"key":"music.glasses","en":"Glasses","zh":"眼镜"}
 {"key":"music.glasses.idleArtist","en":"Open Spotify on your phone","zh":"请在手机上打开 Spotify"}
 {"key":"music.glasses.idleTitle","en":"Spotify","zh":"Spotify"}
-{"key":"music.loopbackComplete","en":"Spotify sign-in received. You can close this window and return to Turbo IO.","zh":"已收到 Spotify 登录回调。你可以关闭此窗口并返回 Turbo IO。"}
-{"key":"music.loopbackRejected","en":"This sign-in request could not be accepted. Return to Turbo IO and try again.","zh":"无法接受此登录请求。请返回 Turbo IO 后重试。"}
+{"key":"music.loopbackComplete","en":"Spotify sign-in received. You can close this window and return to Cuckoo OS.","zh":"已收到 Spotify 登录回调。你可以关闭此窗口并返回 咕咕OS。"}
+{"key":"music.loopbackRejected","en":"This sign-in request could not be accepted. Return to Cuckoo OS and try again.","zh":"无法接受此登录请求。请返回 咕咕OS 后重试。"}
 {"key":"music.lyrics","en":"Lyrics","zh":"歌词"}
 {"key":"music.lyrics.error","en":"Lyrics unavailable","zh":"歌词暂不可用"}
 {"key":"music.lyrics.footer","en":"Looks up lyrics on lrclib.net using only the song title, artist, and duration.","zh":"仅使用歌曲标题、歌手和时长从 lrclib.net 查询歌词。"}
@@ -794,12 +794,12 @@
 {"key":"nav.alert.glasses.title","en":"Glasses didn't start","zh":"眼镜未能启动"}
 {"key":"nav.alert.location.message","en":"Allow location access in Settings for live navigation, or use Simulate.","zh":"请在“设置”中允许定位以使用实时导航，或改用模拟。"}
 {"key":"nav.alert.location.title","en":"Location needed","zh":"需要定位"}
-{"key":"nav.alert.maps.message","en":"Turbo IO navigation continues on the glasses.","zh":"Turbo IO 的眼镜导航会继续。"}
+{"key":"nav.alert.maps.message","en":"Cuckoo OS navigation continues on the glasses.","zh":"咕咕OS 的眼镜导航会继续。"}
 {"key":"nav.alert.maps.title","en":"Couldn't open Apple Maps","zh":"无法打开 Apple 地图"}
 {"key":"nav.alert.noResults.message","en":"Try a different search, or long-press the map to drop a pin.","zh":"换个关键词试试，或长按地图放置图钉。"}
 {"key":"nav.alert.noResults.title","en":"No results","zh":"没有结果"}
 {"key":"nav.appleMaps","en":"Apple Maps","zh":"Apple 地图"}
-{"key":"nav.back.a11y","en":"Back to Turbo","zh":"返回 Turbo"}
+{"key":"nav.back.a11y","en":"Back to Cuckoo","zh":"返回 咕咕"}
 {"key":"nav.blockedByMusic","en":"The glasses music page is open. Close it on the glasses, then start navigation again.","zh":"眼镜的音乐页正开着。请先在眼镜上关闭，再重新开始导航。"}
 {"key":"nav.busy.captions","en":"Live captions is still running.","zh":"实时字幕仍在运行。"}
 {"key":"nav.busy.subtitleHUD","en":"Subtitle navigation is still running.","zh":"字幕导航仍在运行。"}
@@ -932,7 +932,7 @@
 {"key":"ota.fix.autoMissing.message","en":"RayNeo hasn't saved this setting yet. In RayNeo › Glasses › Software version, switch Auto Update on, then off, then come back.","zh":"RayNeo 尚未保存该设置。请在 RayNeo › 眼镜 › 软件版本中，先打开再关闭“自动更新”，然后返回。"}
 {"key":"ota.fix.autoMissing.title","en":"Set Auto Update once","zh":"设置一次自动更新"}
 {"key":"ota.fix.autoOn.action","en":"Turn Off","zh":"关闭"}
-{"key":"ota.fix.autoOn.message","en":"Turbo will set RayNeo's Auto Update to off on this phone. If RayNeo still shows it on, switch it off there too.","zh":"Turbo 将在本机把 RayNeo 的自动更新设为关闭。若 RayNeo 中仍显示开启，请在那里也关闭。"}
+{"key":"ota.fix.autoOn.message","en":"Cuckoo OS will set RayNeo's Auto Update to off on this phone. If RayNeo still shows it on, switch it off there too.","zh":"咕咕OS 将在本机把 RayNeo 的自动更新设为关闭。若 RayNeo 中仍显示开启，请在那里也关闭。"}
 {"key":"ota.fix.autoOn.title","en":"Turn off Auto Update?","zh":"关闭自动更新？"}
 {"key":"ota.fix.version.message","en":"Open Software version on the Glasses page of the RayNeo app so it reads the glasses, then come back here.","zh":"在 RayNeo 的眼镜页打开软件版本以读取眼镜版本，然后返回这里。"}
 {"key":"ota.fix.version.title","en":"Read glasses version","zh":"读取眼镜版本"}
@@ -946,7 +946,7 @@
 {"key":"ota.identity.notAuthorized","en":"%@ test flash is not authorized; start command not sent. First confirm %@ risk on the firmware page.","zh":"%@ 试刷尚未授权；开始指令未发送。请先在固件页完成 %@ 风险确认。"}
 {"key":"ota.identity.payloadMismatch","en":"%@ is missing from the folder or does not match %@; not sent.","zh":"%@ 在文件夹中缺失或与 %@ 不一致；未发送。"}
 {"key":"ota.identity.sizeMismatch","en":"File size mismatch. Only the fixed %@ experimental ZIP is accepted; not saved or sent.","zh":"文件大小不符。只接受固定 %@ 实验 ZIP，未保存、未发送。"}
-{"key":"ota.info.body","en":"Turbo serves a verified %1$@ package to RayNeo's own updater on this phone. Only the AP and Bluetooth images differ from stock Strix OS %2$@; a full update still writes the other stock partitions. Nothing is sent to the glasses until you authorize. Back up first. Recovery is not guaranteed.","zh":"Turbo 在本机向 RayNeo 自带的升级流程提供已校验的 %1$@ 固件包。只有 AP 镜像和蓝牙镜像与原厂 Strix OS %2$@ 不同，完整升级仍会写入其他原厂分区。授权前不会向眼镜发送任何内容。请先备份，不保证可恢复。"}
+{"key":"ota.info.body","en":"Cuckoo OS serves a verified %1$@ package to RayNeo's own updater on this phone. Only the AP and Bluetooth images differ from stock Strix OS %2$@; a full update still writes the other stock partitions. Nothing is sent to the glasses until you authorize. Back up first. Recovery is not guaranteed.","zh":"咕咕OS 在本机向 RayNeo 自带的升级流程提供已校验的 %1$@ 固件包。只有 AP 镜像和蓝牙镜像与原厂 Strix OS %2$@ 不同，完整升级仍会写入其他原厂分区。授权前不会向眼镜发送任何内容。请先备份，不保证可恢复。"}
 {"key":"ota.info.title","en":"About firmware install","zh":"关于固件安装"}
 {"key":"ota.install.after","en":"When the glasses restart, close and reopen RayNeo.","zh":"眼镜重启后，请关闭并重新打开 RayNeo。"}
 {"key":"ota.install.authorize","en":"Authorize install","zh":"授权安装"}
@@ -964,7 +964,7 @@
 {"key":"ota.package.import","en":"Import…","zh":"导入…"}
 {"key":"ota.package.missing","en":"Not in this app build","zh":"此安装包未包含"}
 {"key":"ota.package.ok","en":"Verified on this phone","zh":"已在本机校验"}
-{"key":"ota.info.bodyStock","en":"Turbo serves the verified stock Strix OS %@ package to RayNeo's own updater on this phone. Every file is the stock file; a full update writes every stock partition. Nothing is sent to the glasses until you authorize. Back up first. Recovery is not guaranteed.","zh":"Turbo 在本机向 RayNeo 自带的升级流程提供经校验的原厂 Strix OS %@ 固件包。所有文件均为原厂文件，完整更新会写入全部原厂分区。授权前不会向眼镜发送任何内容。请先备份。不保证可恢复。"}
+{"key":"ota.info.bodyStock","en":"Cuckoo OS serves the verified stock Strix OS %@ package to RayNeo's own updater on this phone. Every file is the stock file; a full update writes every stock partition. Nothing is sent to the glasses until you authorize. Back up first. Recovery is not guaranteed.","zh":"咕咕OS 在本机向 RayNeo 自带的升级流程提供经校验的原厂 Strix OS %@ 固件包。所有文件均为原厂文件，完整更新会写入全部原厂分区。授权前不会向眼镜发送任何内容。请先备份。不保证可恢复。"}
 {"key":"ota.package.changed","en":"The firmware choice changed; check again.","zh":"固件选择已更改，请重新检查。"}
 {"key":"ota.package.locked","en":"A transfer has started; the firmware choice can't change until RayNeo restarts.","zh":"传输已开始；重启 RayNeo 前不能更改固件选择。"}
 {"key":"ota.package.notChanged","en":"Firmware choice not changed","zh":"未更改固件选择"}
@@ -1148,7 +1148,7 @@
 {"key":"保存失败","en":"Save failed"}
 {"key":"保存照片失败，请检查照片权限和存储空间。","en":"Could not save photo. Check photo permissions and available storage."}
 {"key":"保留 FIX 01，使用人工 SID；无需新固件","en":"Keep FIX 01; use manual SID; no new firmware required"}
-{"key":"保留TDP1传图测试。先在眼镜进入Turbo Display SID页面，再查询。原生导航请从导航页开启。本包的TNV1升级需另行明确授权，默认锁定。","en":"Keeps the TDP1 image transfer test. First open the Turbo Display SID page on the glasses, then query. Start native navigation from the Navigation page. The TNV1 update in this package requires separate explicit authorization and is locked by default."}
+{"key":"保留TDP1传图测试。先在眼镜进入Cuckoo Display SID页面，再查询。原生导航请从导航页开启。本包的TNV1升级需另行明确授权，默认锁定。","en":"Keeps the TDP1 image transfer test. First open the Cuckoo Display SID page on the glasses, then query. Start native navigation from the Navigation page. The TNV1 update in this package requires separate explicit authorization and is locked by default."}
 {"key":"保留官方 ASR。导入或粘贴完整转写，确认后仅上传文字；不覆盖官方内容。","en":"Original RayNeo app ASR is retained. Import or paste the complete transcript; only the text is uploaded after you confirm. RayNeo app content is not overwritten."}
 {"key":"保留错误码","en":"Reserved error code"}
 {"key":"修改名称","en":"Edit name"}
@@ -1166,8 +1166,8 @@
 {"key":"先刷新眼镜状态","en":"Refresh glasses status first"}
 {"key":"先刷新眼镜计时状态，再操作以免覆盖已有专注","en":"Refresh the glasses timer status before acting to avoid replacing an existing focus session"}
 {"key":"先在手机选图，再在眼镜打开 Turbo Image RX；这样不会浪费眼镜 120 秒的窗口。","en":"Choose an image on the phone first, then open Turbo Image RX on the glasses; this avoids wasting the glasses’ 120-second window."}
-{"key":"先在眼镜打开Turbo Display，再启动高德模拟","en":"Open Turbo Display on the glasses first, then start AMap simulation"}
-{"key":"先在眼镜进入 Turbo Display SID 页面。只查询一次，5秒无匹配回执停止；不根据旧提示猜测固件版本。","en":"First open the Turbo Display SID page on the glasses. Sends only one query and stops if no matching acknowledgement arrives within 5 seconds. Does not guess the firmware version from an old notice."}
+{"key":"先在眼镜打开咕咕 显示，再启动高德模拟","en":"Open Cuckoo Display on the glasses first, then start AMap simulation"}
+{"key":"先在眼镜进入 Cuckoo Display SID 页面。只查询一次，5秒无匹配回执停止；不根据旧提示猜测固件版本。","en":"First open the Cuckoo Display SID page on the glasses. Sends only one query and stops if no matching acknowledgement arrives within 5 seconds. Does not guess the firmware version from an old notice."}
 {"key":"先完成文字卡安装和镜片确认","en":"Finish installing the text card and confirm it on the glasses display first."}
 {"key":"先导入或粘贴完整转写，最多 30 万字符。不自动读取剪贴板或把屏幕几段当作全文。","en":"Import or paste the complete transcript first (up to 300,000 characters). Clipboard is not read automatically, and a few visible lines are not treated as the full transcript."}
 {"key":"先成功发送一次完整导航示例图，再点本项。只发送差异，最多32块；不是实时导航，不自动连续发送。","en":"First send a full navigation sample image successfully, then tap this item. Sends differences only, up to 32 blocks; not live navigation and does not send continuously."}
@@ -1184,8 +1184,8 @@
 {"key":"全天智记最终文字已保存到扩展本机归档","en":"All-day Lifelog final text saved to the extension’s local archive"}
 {"key":"全部分段已整理，已另存本机 Markdown（含输入原文）。点击分享可 AirDrop / 存储到文件。","en":"All segments summarized and saved as a local Markdown file (including the input transcript). Tap Share to use AirDrop or Save to Files."}
 {"key":"公开区域离线路网 · © OpenStreetMap","en":"Public-area offline road network · © OpenStreetMap"}
-{"key":"关闭 TurboIO","en":"Close Turbo IO"}
-{"key":"关闭 TurboIO，返回官方 App","en":"Close Turbo IO and return to the RayNeo app"}
+{"key":"关闭 咕咕OS","en":"Close Cuckoo OS"}
+{"key":"关闭 咕咕OS，返回官方 App","en":"Close Cuckoo OS and return to the RayNeo app"}
 {"key":"关闭未通过回读验证，请核对开关状态；没有删除音频。停止官方全天智记可停止新音频输入。","en":"Could not verify the setting was turned off. Check its state; no audio was deleted. Stop All-day Lifelog in the RayNeo app to stop new audio input."}
 {"key":"关闭深度思考","en":"Turn off extended thinking"}
 {"key":"关闭眼镜测试页","en":"Close glasses test page"}
@@ -1286,7 +1286,7 @@
 {"key":"只有未开始时能撤销。开始后不要强停 App、断电或切换版本。","en":"Can be revoked only before it starts. Once started, do not force-quit the app, cut power, or switch versions."}
 {"key":"只查询 Mac 已归档数据，不刷新微信、不读实时数据库。命中片段经 Codex 处理，答案会交给当前自有模型。","en":"Searches only archived data on the Mac; does not refresh WeChat or read the live database. Matching excerpts are processed by Codex, and the answer is sent to the current custom model."}
 {"key":"只测试官方持久化创建入口；不发送网页业务待办、不覆盖眼镜列表。一次创建后不自动重试。列表基线仅保留进程内存，文件只记录命名测试项和计数。","en":"Tests only the RayNeo app persistent-creation entry point. Does not send to-do commands through the web channel or overwrite the glasses list. Creates once and never retries automatically. The list baseline stays in process memory; the file records only the named test item and counts."}
-{"key":"只移除 Turbo 测试卡？","en":"Remove only the Turbo test card?"}
+{"key":"只移除 咕咕OS 测试卡？","en":"Remove only the Cuckoo OS test card?"}
 {"key":"只移除本机连接信息，不删除卡片","en":"Remove only local connection details; cards stay intact"}
 {"key":"只移除这张眼镜卡片？","en":"Remove this glasses card only?"}
 {"key":"只读查询，不启动应用、不自动刷固件","en":"Read-only query; does not start an app and does not flash firmware automatically"}
@@ -1369,7 +1369,7 @@
 {"key":"官方列表出现唯一新项，已关联真实ID；仍需镜片验收","en":"A unique new item appeared in the RayNeo app list and was linked to a real ID; the glasses display still needs verification."}
 {"key":"官方包装类型不匹配。","en":"RayNeo app wrapper type mismatch."}
 {"key":"官方升级流程","en":"RayNeo app update procedure"}
-{"key":"官方四项 + TurboIO","en":"Four RayNeo app tabs + TurboIO"}
+{"key":"官方四项 + 咕咕","en":"Four RayNeo app tabs + Cuckoo"}
 {"key":"官方回调调用异常；结果未知，禁止重试","en":"RayNeo app callback raised an exception; result unknown; do not retry."}
 {"key":"官方字幕会话或设备变化，停止本次实验","en":"RayNeo app caption session or device changed; stopping this test"}
 {"key":"官方待办接管本轮；自有回复已取消，完成回调交回官方","en":"RayNeo app to-do took over this turn; custom reply canceled, completion callback returned to the RayNeo app"}
@@ -1712,7 +1712,7 @@
 {"key":"未发送：请保持眼镜连接、App 前台，结束升级会话后重开 App。","en":"Not sent: keep the glasses connected, keep the app in the foreground, finish the update session, then reopen the app."}
 {"key":"未发送：请保持连接、App 前台，并先结束升级会话（刷完后重开 App）。","en":"Not sent: keep connected, keep the app in the foreground, and end the update session first (reopen the app after flashing)."}
 {"key":"未发送：请保持连接并停留前台，等待上一条回执","en":"Not sent: keep the connection active and the app in the foreground; wait for the previous acknowledgement."}
-{"key":"未发送：请先连接并进入眼镜 Turbo Display 页面，再查询 SID。","en":"Not sent: connect, open Turbo Display on the glasses, then query the SID."}
+{"key":"未发送：请先连接并进入眼镜 咕咕 显示 页面，再查询 SID。","en":"Not sent: connect, open Cuckoo Display on the glasses, then query the SID."}
 {"key":"未启用：版本或回调不匹配","en":"Not enabled: version or callback mismatch"}
 {"key":"未安装","en":"Not installed"}
 {"key":"未完成","en":"Incomplete"}
@@ -1924,7 +1924,7 @@
 {"key":"眼镜拒绝：错误码 %u；停止并要求重新查询","en":"Glasses rejected the request: error code %u; stopped. Query again."}
 {"key":"眼镜操作已经结束，但后端回执未保存。请刷新状态；不要重复发送。","en":"Glasses operation ended, but the backend acknowledgement was not saved. Refresh status. Do not send again."}
 {"key":"眼镜日志 · 仅本机","en":"Glasses logs · This device only"}
-{"key":"眼镜显示会话未打开；请先进入 Turbo Display SID 页面，再重新查询","en":"Glasses display session is not open; open the Turbo Display SID page first, then query again"}
+{"key":"眼镜显示会话未打开；请先进入 Cuckoo Display SID 页面，再重新查询","en":"Glasses display session is not open; open the Cuckoo Display SID page first, then query again"}
 {"key":"眼镜显示的十进制 SID","en":"Decimal SID shown on the glasses"}
 {"key":"眼镜未回执：确认 TMU1 固件和蓝牙。传输已停止。","en":"No acknowledgement from glasses: check the glasses firmware and Bluetooth. Transmission stopped.","zh":"眼镜未回执：请确认眼镜固件和蓝牙。传输已停止。"}
 {"key":"眼镜未回执；需 TMG2 固件。结果未知，请重新读取，不自动重试","en":"No acknowledgement from glasses; TMG2 firmware required. Result unknown. Read again; will not retry automatically."}
@@ -1954,7 +1954,7 @@
 {"key":"知识库连接","en":"Knowledge base connection"}
 {"key":"知识库连接失败（HTTP %ld）。请检查 Mac 服务、网络与令牌。","en":"Knowledge base connection failed (HTTP %ld). Check the Mac service, network, and token."}
 {"key":"知道了","en":"Got it"}
-{"key":"研究","en":"Turbo"}
+{"key":"研究","en":"Cuckoo"}
 {"key":"研究与诊断","en":"Research and diagnostics"}
 {"key":"研究操作有风险，请先阅读说明。","en":"Research actions carry risks. Read the instructions first."}
 {"key":"确认发送到当前眼镜","en":"Confirm send to the connected glasses"}
@@ -2086,7 +2086,7 @@
 {"key":"语音退出指令","en":"Voice exit command"}
 {"key":"说说你想看什么\n例如：一张专注卡，显示今天读书30分钟，目标60分钟，带书本图标和进度条。","en":"What would you like to see?\nFor example: A focus card showing 30 minutes of reading today, a 60-minute goal, a book icon, and a progress bar."}
 {"key":"请以实际眼镜状态确认","en":"Confirm based on the actual glasses state"}
-{"key":"请使用 Turbo IO 的 turboio-developer Skill，阅读 https://github.com/dingyifei/Turbo-IO/blob/main/docs/DEVELOPER_ECOSYSTEM.md 。在我的 Server 连接我授权的 MCP，只读获取我选择的数据，密钥留在 Server。仪表盘使用 TCE1 API 的草稿/发布/手机批准；小应用使用 TAP1 540×180 原生组件、20KiB 解压预算、最多4页，生成 ZIP 并校验/预览。先离线演示，再接真实数据；不要假装联网、自动安装、刷机或执行付款等写操作。交付源码、ZIP、SHA256、测试、部署配置和手机导入步骤。App v1 是数据快照包，自动刷新和按钮后端回流尚未接入。","en":"Use the Turbo IO turboio-developer Skill and read https://github.com/dingyifei/Turbo-IO/blob/main/docs/DEVELOPER_ECOSYSTEM.md . On my Server, connect to the MCP services I authorize and retrieve only the data I select, read-only; keep keys on the Server. For the Dashboard, use the TCE1 API draft/publish/phone approval flow. For small apps, use TAP1 native components at 540×180, with a 20KiB uncompressed budget and at most 4 pages; generate a ZIP, then validate and preview it. Demonstrate offline first, then connect real data; do not pretend to be online, install automatically, flash firmware, or perform write actions such as payments. Deliver source code, ZIP, SHA256, tests, deployment configuration, and phone import steps. App v1 is a data snapshot package; automatic refresh and button events sent back to the backend are not implemented yet."}
+{"key":"请使用 咕咕OS 的 turboio-developer Skill，阅读 https://github.com/dingyifei/Cuckoo-OS/blob/main/docs/DEVELOPER_ECOSYSTEM.md 。在我的 Server 连接我授权的 MCP，只读获取我选择的数据，密钥留在 Server。仪表盘使用 TCE1 API 的草稿/发布/手机批准；小应用使用 TAP1 540×180 原生组件、20KiB 解压预算、最多4页，生成 ZIP 并校验/预览。先离线演示，再接真实数据；不要假装联网、自动安装、刷机或执行付款等写操作。交付源码、ZIP、SHA256、测试、部署配置和手机导入步骤。App v1 是数据快照包，自动刷新和按钮后端回流尚未接入。","en":"Use the Cuckoo OS turboio-developer Skill and read https://github.com/dingyifei/Cuckoo-OS/blob/main/docs/DEVELOPER_ECOSYSTEM.md . On my Server, connect to the MCP services I authorize and retrieve only the data I select, read-only; keep keys on the Server. For the Dashboard, use the TCE1 API draft/publish/phone approval flow. For small apps, use TAP1 native components at 540×180, with a 20KiB uncompressed budget and at most 4 pages; generate a ZIP, then validate and preview it. Demonstrate offline first, then connect real data; do not pretend to be online, install automatically, flash firmware, or perform write actions such as payments. Deliver source code, ZIP, SHA256, tests, deployment configuration, and phone import steps. App v1 is a data snapshot package; automatic refresh and button events sent back to the backend are not implemented yet."}
 {"key":"请先停止官方全天智记，等音频落盘后刷新再分享。","en":"Stop All-day Lifelog in the RayNeo app first. Wait for audio files to finish writing, then refresh before sharing."}
 {"key":"请先关闭上方音频保存开关，让官方写完文件尾，再刷新分享。不会删除原件。","en":"Turn off the audio-saving switch above and let the RayNeo app finish writing the file, then refresh to share. The original will not be deleted."}
 {"key":"请先在官方眼镜软件版本页关闭自动更新；未读到明确关闭状态，不授予试刷权限。","en":"Turn off automatic updates on the RayNeo app glasses software version page first. Without a clear disabled status, test flashing is not authorized."}
@@ -2464,20 +2464,20 @@
 {"key":"fwexport.auto.missing","en":"Auto Update not recorded","zh":"自动更新状态未记录"}
 {"key":"fwexport.auto.missing.detail","en":"Not recorded (the app treats missing as off). Open the firmware page and confirm the toggle is off.","zh":"未记录（官方应用把未记录视为关闭）。请打开固件页面，确认开关为关闭。"}
 {"key":"fwexport.auto.off","en":"Auto Update is off","zh":"自动更新已关闭"}
-{"key":"fwexport.auto.off.detail","en":"RayNeo's firmware page records Auto Update as off. Turbo IO only reads this setting and never changes it.","zh":"官方固件页记录的自动更新为关闭。Turbo IO 只读取此设置，不会修改。"}
+{"key":"fwexport.auto.off.detail","en":"RayNeo's firmware page records Auto Update as off. Cuckoo OS only reads this setting and never changes it.","zh":"官方固件页记录的自动更新为关闭。咕咕OS 只读取此设置，不会修改。"}
 {"key":"fwexport.auto.on","en":"Auto Update is ON: turn it off in the firmware page before anything else","zh":"自动更新已开启：先在固件页面关闭它，再做其他操作"}
-{"key":"fwexport.auto.on.detail","en":"With Auto Update on, the app may start an install by itself. Turn it off in RayNeo's firmware page first. Turbo IO does not change this setting.","zh":"自动更新开启时，官方应用可能自行开始安装。请先在官方固件页面关闭它。Turbo IO 不会修改此设置。"}
+{"key":"fwexport.auto.on.detail","en":"With Auto Update on, the app may start an install by itself. Turn it off in RayNeo's firmware page first. Cuckoo OS does not change this setting.","zh":"自动更新开启时，官方应用可能自行开始安装。请先在官方固件页面关闭它。咕咕OS 不会修改此设置。"}
 {"key":"fwexport.banner.autoMissing","en":"Auto Update not recorded: open the firmware page and confirm the toggle is off before downloading.","zh":"自动更新状态未记录：下载前请打开固件页面，确认开关为关闭。"}
 {"key":"fwexport.banner.autoOn","en":"Auto Update is ON: turn it off in the firmware page before anything else.","zh":"自动更新已开启：先在固件页面关闭它，再做其他操作。"}
 {"key":"fwexport.banner.noTraffic","en":"No stock traffic seen yet: connect the glasses and wait until the guard row turns green before opening the firmware page.","zh":"尚未看到官方调用：请连接眼镜，等防护这一行变绿后再打开固件页面。"}
 {"key":"fwexport.banner.unguarded","en":"Guard NOT active — do not open the firmware page and do not start any install. Exporting the files below is still safe.","zh":"防护未生效——不要打开固件页面，也不要开始任何安装。导出下方文件仍然安全。"}
-{"key":"fwexport.candidate.file","en":"Turbo candidate (%@), not stock firmware","zh":"Turbo 候选固件（%@），不是官方固件"}
-{"key":"fwexport.candidate.folder","en":"Unpacked from a Turbo candidate (%@), not stock firmware","zh":"由 Turbo 候选固件（%@）解压，不是官方固件"}
+{"key":"fwexport.candidate.file","en":"Cuckoo OS candidate (%@), not stock firmware","zh":"咕咕OS 候选固件（%@），不是官方固件"}
+{"key":"fwexport.candidate.folder","en":"Unpacked from a Cuckoo OS candidate (%@), not stock firmware","zh":"由 咕咕OS 候选固件（%@）解压，不是官方固件"}
 {"key":"fwexport.copied","en":"Copied","zh":"已复制"}
 {"key":"fwexport.copies.empty","en":"None","zh":"无"}
-{"key":"fwexport.copies.footer","en":"Made by Turbo IO from an extracted folder and kept in its own folder. The hash will not match the server's package.","zh":"由 Turbo IO 从解压后的文件夹打包，保存在 Turbo IO 自己的目录。哈希不会与服务器固件包一致。"}
+{"key":"fwexport.copies.footer","en":"Made by Cuckoo OS from an extracted folder and kept in its own folder. The hash will not match the server's package.","zh":"由 咕咕OS 从解压后的文件夹打包，保存在 咕咕OS 自己的目录。哈希不会与服务器固件包一致。"}
 {"key":"fwexport.delete.failed","en":"Could not delete the copy.","zh":"无法删除副本。"}
-{"key":"fwexport.delete.message","en":"Only Turbo IO's own copy is deleted.","zh":"只删除 Turbo IO 自己的副本。"}
+{"key":"fwexport.delete.message","en":"Only Cuckoo OS's own copy is deleted.","zh":"只删除 咕咕OS 自己的副本。"}
 {"key":"fwexport.delete.title","en":"Delete this re-zipped copy?","zh":"删除这个重新打包的副本？"}
 {"key":"fwexport.empty","en":"No firmware files found yet","zh":"尚未找到固件文件"}
 {"key":"fwexport.error.changed","en":"A file changed while it was being read","zh":"读取期间文件发生变化"}
@@ -2500,7 +2500,7 @@
 {"key":"fwexport.host.download","en":"RayNeo AI 1.0.21 (1) · download only","zh":"RayNeo AI 1.0.21 (1) · 仅下载"}
 {"key":"fwexport.host.unknown","en":"Not a supported download-only host","zh":"不是受支持的仅下载宿主"}
 {"key":"fwexport.rezip.failed","en":"Re-zip failed: %@","zh":"重新打包失败：%@"}
-{"key":"fwexport.rezip.message","en":"Turbo IO writes a new ZIP into its own folder and only reads RayNeo's files. The result is re-zipped, not the server's bytes, so its hash will differ from the server package.","zh":"Turbo IO 会在自己的目录中写入新的 ZIP，只读取官方文件。结果是重新打包的副本，不是服务器原始字节，哈希会与服务器固件包不同。"}
+{"key":"fwexport.rezip.message","en":"Cuckoo OS writes a new ZIP into its own folder and only reads RayNeo's files. The result is re-zipped, not the server's bytes, so its hash will differ from the server package.","zh":"咕咕OS 会在自己的目录中写入新的 ZIP，只读取官方文件。结果是重新打包的副本，不是服务器原始字节，哈希会与服务器固件包不同。"}
 {"key":"fwexport.rezip.title","en":"Re-zip this folder?","zh":"重新打包此文件夹？"}
 {"key":"fwexport.roots.deep","en":"Some folders are deeper than the limit and are not fully listed.","zh":"部分文件夹超过层级上限，未完整列出。"}
 {"key":"fwexport.roots.footer","en":"Up to %lu levels deep and %lu entries. Symbolic links are never followed (%lu skipped).","zh":"最多 %lu 层、%lu 项。不跟随符号链接（已跳过 %lu 个）。"}
@@ -2579,7 +2579,7 @@
 {"key":"bench.lyrics.footer","en":"Each tap opens the glasses music page with a paused demo song. The current lyric wraps and shrinks as it gets longer, and a line past 240 bytes is cut before it is sent. Check the wrap, the type size and the ellipsis on the glasses.","zh":"每点一行，眼镜音乐页就会显示一首暂停的演示歌曲。当前歌词越长，换行越多、字号越小；超过 240 字节的歌词会先截断再发送。请在眼镜上查看换行、字号和省略号。"}
 {"key":"bench.lyrics.header","en":"Lyrics","zh":"歌词"}
 {"key":"bench.music.active","en":"Demo song is on the glasses","zh":"演示歌曲已发到眼镜"}
-{"key":"bench.music.artist","en":"Turbo IO test bench","zh":"Turbo IO 测试台"}
+{"key":"bench.music.artist","en":"Cuckoo OS test bench","zh":"咕咕OS 测试台"}
 {"key":"bench.music.footer","en":"Playing and Position apply the next time you tap Show. While the demo song is up, the play and pause keys on the glasses move its clock and next and previous do nothing. Your Spotify is not touched.","zh":"「播放中」和「进度」在下次点「显示」时生效。演示歌曲显示期间，眼镜上的播放和暂停键只会改变演示进度，上一首和下一首不起作用。不会动用你的 Spotify。"}
 {"key":"bench.music.header","en":"Now playing","zh":"正在播放"}
 {"key":"bench.music.inactive","en":"No demo song sent","zh":"尚未发送演示歌曲"}
@@ -2665,7 +2665,7 @@
 {"key":"hub.page.glasses","en":"Glasses","zh":"眼镜"}
 {"key":"hub.page.settings","en":"Settings","zh":"设置"}
 {"key":"hub.row.glassesLanguage","en":"Language on glasses","zh":"眼镜语言"}
-{"key":"hub.row.about","en":"About Turbo","zh":"关于 Turbo"}
+{"key":"hub.row.about","en":"About Cuckoo OS","zh":"关于 咕咕OS"}
 {"key":"hub.row.developer","en":"Developer","zh":"开发者"}
 {"key":"hub.row.featureCodes","en":"Feature codes","zh":"功能代号"}
 {"key":"hub.status.on","en":"On","zh":"开启"}
@@ -2683,7 +2683,7 @@
 {"key":"hub.search.test.off","en":"Save a key and turn on web search first","zh":"请先保存密钥并开启联网搜索"}
 {"key":"hub.search.test.ok","en":"Searched the web and replied in %.1f s","zh":"已联网搜索，%.1f 秒后回复"}
 {"key":"hub.card.lockOff","en":"Lock off","zh":"未开启锁定"}
-{"key":"hub.row.tray","en":"Turbo in the tab bar","zh":"标签栏中的 Turbo"}
+{"key":"hub.row.tray","en":"Cuckoo in the tab bar","zh":"标签栏中的 咕咕"}
 {"key":"tray.state.off","en":"Turned off in Settings","zh":"已在设置中关闭"}
 {"key":"tray.badge.minutes","en":"%ld min","zh":"%ld 分钟"}
 {"key":"tray.badge.hours","en":"%ld h","zh":"%ld 小时"}

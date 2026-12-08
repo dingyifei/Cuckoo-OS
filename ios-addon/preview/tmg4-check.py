@@ -81,13 +81,13 @@ HUB_TILES=['navigation','camera','focus','music','localTranslation','recordings'
 HUB_SWITCHES={'tts','pauseMusic','capture','tray','testReplies'}
 # Home's strips and tray badge for the preview's trip: Coit Tower, 11 minutes left; the focus timer has no End.
 HUB_RUNNING={'en':{'trip':'Navigating to Coit Tower','end':'End','running':'Running','focus':'Focus timer','captions':'Live captions',
-                   'badge':'11 min','turbo':'TurboIO, navigating, 11 minutes left'},
+                   'badge':'11 min','turbo':'Cuckoo, navigating, 11 minutes left'},
              'zh-Hans':{'trip':'正在导航前往Coit Tower','end':'结束','running':'运行中','focus':'专注计时','captions':'实时字幕',
-                        'badge':'11 分钟','turbo':'TurboIO，正在导航，剩余 11 分钟'}}
+                        'badge':'11 分钟','turbo':'咕咕，正在导航，剩余 11 分钟'}}
 # Home's Recordings and Music tiles as VoiceOver reads them in the preview: no prepared audio files, no song followed.
 HUB_TILE_STATES={'en':{'recordings':'Recordings, No audio yet','music':'Music'},'zh-Hans':{'recordings':'录音, 还没有音频','music':'音乐'}}
 # The tray once the trip has arrived (tray-arrived): the service's notice for the 3 s before the trip ends.
-TRAY_ARRIVED={'en':{'badge':'Arrived','turbo':'TurboIO, you have arrived'},'zh-Hans':{'badge':'已到达','turbo':'TurboIO，已到达目的地'}}
+TRAY_ARRIVED={'en':{'badge':'Arrived','turbo':'Cuckoo, you have arrived'},'zh-Hans':{'badge':'已到达','turbo':'咕咕，已到达目的地'}}
 HUB_ACTIONS={'ttsTest','archive'}
 # Values the preview's state fixes: no glasses, the language setting on automatic, an empty conversation memory, the
 # RayNeo assistant answering. With no glasses the charge limit cannot be chosen (the Battery page's guard), so its row is
