@@ -4,9 +4,90 @@ These are unofficial, high-risk builds. Flash only if you are a developer and ac
 
 This file is the single release record. The full hashes of the released firmware ZIPs and phone IPAs are kept here. The other READMEs and the flash guide name the pair, give at most the firmware ZIP's SHA-256 and link here.
 
-## Current release: C35 + TMG22
+## Current release: C36 + TMG23
 
-Released on the owner's instruction of 2026-12-04. C35 was installed on the owner's phone on 2026-12-04 by the manager session, over the existing app (wire-log IPA `8f81a066…`); the owner has not checked it on the device yet, and no crash-record fetch has run on the glasses yet. The tags are `app/c35`, on the build commit `0ba475c`, and `fw/tmg22`, unchanged on `3774e98`. C35 is C34 with one new Developer page, Crash record, which fetches the glasses' crash record when you tap it. It carries C34's two packages unchanged, TMG22 and stock 1.0.6.11, and needs no flash: the glasses stay on TMG22. The previous release, C34 + TMG22, is the way back.
+> **Blanks for the manager.** Every **[BLANK Bn: …]** below is to be filled from the owner's own words, or the sentence removed. Until B1 is filled, C36 + TMG23 is a candidate, not a release, and nothing in this file says that the glasses run TMG23 or that a device check passed.
+
+**[BLANK B1: the release decision: the owner's words and date releasing C36 + TMG23.]**
+
+C36 was installed on the owner's phone on 2026-12-07 at 21:52 by the manager session, on the owner's word, over the existing app (wire-log IPA `c08279b1…`). The owner reported that it installed and works, with no oddities so far. **[BLANK B2: whether and when the owner flashed TMG23 from C36, in the owner's words.]** **[BLANK B3: what the owner reported from the device check below.]** **[BLANK B4: the tags `app/c36` and `fw/tmg23`, on the build commit `f1b3438`; no tag exists yet.]** C36 is C35's phone code with TMG23 in place of TMG22. It carries two packages, TMG23 and stock 1.0.6.11. **C36 cannot flash TMG22:** going back to TMG22 means installing C35 first, then flashing TMG22 from it. The previous release, C35 + TMG22, is the way back.
+
+TMG23 is TMG22 with:
+- **The dashboard board.** A strip of six pages drawn over stock's dashboard, which keeps running underneath. Main, the middle page, shows a large pixel clock and, as each applies, the date, the glasses battery, the next event, the top to-do, the next turn, a running timer, an event countdown, and chips for a lost phone link and for recording. Its data is stock's dashboard data from the phone, read when stock applies an update. The knob steps one page per detent, without wrapping: Left 2 has four quick tiles, Left 1 eight tools, Right 1 the to-do and schedule lists, Right 2 eight row tiles, and Right 3 twelve app tiles, My apps, Dimmer and Brighter. One step past the last page turns the brightness down at the left end and up at the right end, never during a flash. On a side page a click selects a tile and opens it: a stock app by its list entry, a Turbo page, or the app list. A 1 s hold closes a Turbo page opened from the board and goes back to the board. Waking the glasses lands on Main. The layout is built in: a device build has no stored layout, no phone message that changes it and no test pages, and its trace lines are off.
+- **The notification card at 16 px.** The card draws and measures its text with a card-only 16 px pixel font, turbo-px16, made from GNU Unifont 18.0.02 and licensed under the SIL Open Font License 1.1 only. Its 4,294 characters are TMG22's 3,872, the rest of the GB2312 level 1 hanzi, 18 symbols (– • € ™ ①–⑩ ♥ ⚠ ✓ ￥) and 24 chat interjections such as 嗯 呃 噢. The card is 532 px wide with square corners, and the title and body start under the bell instead of 32 px in, so they are 522 px wide instead of 472. It sits 6 px higher, its body shows 5 lines instead of 4, and the "press the crown" pill sits below it instead of over the last body line. The app name and the bell are dimmer (lens-mid), so the title and body stand out. A long card pages with the knob, one page per detent, while the menu stays still, and each later page starts with its number, as in "2» ". The phone remote's NEXT and PREVIOUS page it too. A short card leaves the knob doing nothing, and on a reply-bar card the knob moves the reply selection as before. Characters the 16 px table lacks (kana, Hangul, traditional-only and rarer hanzi, emoji) draw from stock's 20 px fonts, as on TMG22.
+- **A boot guard.** It counts starts that end in a restart within 15 minutes, and after three it turns the board, the board's knob hold and the card's paging off, so the glasses behave like TMG22. It decides at about 30 s after each start. Until then, and while it is off, the card is TMG22's. The off state is not permanent: after three starts with the board off, each up 15 minutes with at least 3 minutes of phone link, the board comes back for one try (probation), at most twice per build. A probation start that stays up 15 minutes brings the board fully back. How to use the guard on purpose is under [Way back](#way-back-c36--tmg23).
+
+TMG23 changes no charge, lock, teleprompter or Bluetooth code: `nuttx_bth.bin` is TMG22's, and the 20 px and 24 px default-chain pixel tables are TMG22's.
+
+**Known limits (TMG23).** Everything below was seen in the emulator or read from the code, not on the glasses.
+- **The early boot window is covered by neither protection.** The glasses' own rollback covers only a fault before the update confirms on the first boot after a flash. The guard counts only from its decision, about 30 s after start. Board code starts about 1.5 s after the confirm. So in between, and on every later boot from power-on to the decision, TMG23 code runs that neither protection covers. A fault there on every boot would restart the glasses in a loop that the guard never counts. The emulator saw no fault in that window on any boot.
+- **A crash later than 15 minutes after start is not counted** by the guard. It comes back with every trigger. The fixes are notification forwarding off on the phone, or going back to C35 + TMG22.
+- **Probation can bring a late crash back**, at most twice per build. Probation end to end ran in the emulator only on the card lane's emulator-only image; otherwise it rests on a host test.
+- **The guard's storage.** If a guard file fails to read and the repair write is then corrupted in a way the file system does not notice, one crash is not counted. A guard file that stays unreadable keeps the board off for every build, while stock runs normally. A storage error can use up a probation.
+- **The knob during a phone sync.** Stock can drop a knob step while a large phone sync arrives, on TMG22 as on TMG23 (emulator). If every step of a short turn is dropped, the screen can time out under your hand.
+- **Knob cost right after boot.** Until the launcher menu has been opened once, each held knob read costs 3 to 5 ms.
+- **Fallback characters.** About 17,000 distinct new characters drawn from the fallback fonts in one boot use up the heap and restart the glasses (TMG22: about 20,000). A repeated character costs nothing.
+- **Card memory.** Over the first 23 cards after boot the heap in use rises by about 5.3 MB, as on TMG22 (within 85 bytes per card), then stays flat.
+- **Board memory** with the glasses' real fonts on the heaviest page was not measured; the emulator uses stand-in fonts. A shortfall would be an out-of-memory restart, which the guard turns off only if it comes within 15 minutes of start three times.
+- **體 們 裡 and other characters in neither table** draw as boxes on the card, as on TMG22.
+- **One card hook is not switched off by the guard:** one stock key registration for the card. No fault path was found in it.
+- **Not reached in the emulator:** sending from a reply-bar card, deleting a card, an allocation failure inside the card's drawing calls, the glasses' real timer count and NAND timing, a 24-hour run, and the lens's own drawing of 16 px text.
+- **Publication:** how the font license texts travel with a published firmware or IPA is still open ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)). The OFL text is inside the AP image.
+
+Smaller findings left for TMG24 are listed in the decomp report (`emu/tmg23-board/REPORT.md` §6).
+
+| | |
+|---|---|
+| Phone build | C36: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
+| Packages | TMG23 ZIP `StrixOS-1.0.6.11-TurboIO-TMG23-CANDIDATE-NOT-APPROVED.zip`, 9,863,802 bytes, SHA-256 `d9f53170a2122780e94c66e5674bc28eb043a4c207c44f2c977ce89207040c12` (selected at every launch), and stock 1.0.6.11 SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e` |
+| TMG23 `nuttx_ap.bin` | 8,782,344 bytes, SHA-256 `5ecad138c48a8b25aa1f710e617f8da029b18ffe75b8b874c78eca226433048a` (TMG22 + 261,056), 817,656 below the 9,600,000-byte limit |
+| TMG23 `nuttx_bth.bin` | SHA-256 `8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd`, the same file as in TMG17 to TMG22 |
+| Each package | 17 files: 16 payloads and `OtaFileInfo.json`. Against TMG22 only `nuttx_ap.bin` and `OtaFileInfo.json` differ. |
+| TMG23 build identity (status `build`) | `fe7eaaea2f6977bbde1439ab4dc5411ef1dafc89879723ee042e03cc34a7321d` (32 bytes, at AP offsets 0x7c8a66 and 0x857db4) |
+| Toolchain | LLVM/LLD 23.1.6 |
+| C36 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,462,115 bytes, SHA-256 `c08279b14a58c7c8ea2f082992d4622843f51c1241e53074fc549e1a2bfe4773` |
+| C36 IPA, plain (`--host 1021-full`) | **[BLANK B5: not packaged as of 2026-12-07; fill in if one is made, or remove this row.]** |
+| Build commit | `f1b3438` (the wire-log IPA); the tree's firmware build at it equals the pinned ZIP byte for byte |
+
+Its pins are the `c36` entry of [releases.json](releases.json) and [firmware-pins-c36.json](firmware-pins-c36.json). `phone_pins.py` refuses the five earlier TMG23 builds as superseded (`9a9b8423…`, `fc7f0cc0…`, `e44840f2…`, `b0071bf0…`, `ce9e7129…`); none was ever installed, and none may be flashed.
+
+### What was checked (C36 + TMG23)
+
+- The release-level gate passed on `f1b3438`, the commit the wire-log IPA is built from (2,424.1 s, every stage, no cache, previews included, the firmware ZIP reproduced byte for byte on the pinned toolchain image). Two earlier runs on the way to that commit failed on the flash-sequence test's slice totals, which the final commit updates to 326 slices and 16,391,698 bytes; neither was a firmware finding. The IPA's package report names release c36 with TMG23 and carries the TMG23 ZIP `d9f53170…` and stock `5821506f…`.
+- **Merge checks on the tree:** the device-build switches (no test injection in any unit, 13 guarded sites), the card's image tests on the built ZIP, the 1.0.6.11-only stock rows and the rebase table reproduced byte for byte. The phone pins check and the package tests passed.
+- **The emulator, on the final image:** the board and card runs ended with 0 faults, 0 hangs and no restart beyond the ones injected. Two card runs first missed a knob step; a diagnostic showed TMG22 misses the same step as often during a phone sync, so it is a timing-sensitive test, not an image difference, and the replacement runs pass. Guard trips from injected faults ran only on emulator-only fault-injection builds; the device build has no injection.
+- **Reviews:** four board review rounds, and three review slices of the card merge. No blocker and no crash-class finding was left open; the remaining findings are the limits above and the TMG24 list.
+- **Not seen on the glasses.** Everything above is emulator and host evidence.
+
+### Device check (C36 + TMG23)
+
+**[BLANK B3, again: the owner's results, item by item, or "not reported".]**
+
+The owner's checklist is in [firmware/README.md](../firmware/README.md#tmg23-device-check): six questions to answer on the glasses, device checks after the flash, and the known limits to accept. Install the C36 wire-log IPA over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout.
+
+### Way back (C36 + TMG23)
+
+- **Only C36's phone side misbehaves:** install the C35 wire-log IPA (C35's table, `8f81a066…`) over the app. C35's phone code is C36's, so this changes only which packages the wizard offers. No flash is needed for that.
+- **The board or the card misbehaves:** turn the board off with the guard. Hold the knob about 10 seconds until the glasses restart, unfolded, with no presses first. Do it four times, each within 15 minutes of a start that reached the home screen (a dark PIN-locked start: wait about a minute, no unlock needed). After the fourth restart the board, the knob hold and paging are off: TMG22 behaviour. Never press several times before holding (five presses and a hold is a factory reset), and never do it folded. Probation brings the board back for one try later (above).
+- **Restarts keep coming with each notification:** turn notification forwarding off on the phone.
+- **Back to TMG22:** install C35 over the app, then flash TMG22 from it ([OTA.md](OTA.md#going-back)). C36 cannot flash TMG22.
+- **Back to stock:** pick Stock 1.0.6.11 in C36's wizard and flash.
+
+### Build
+
+1. Set `TURBO_APP1021` in `$TURBO_INPUTS/package.env`.
+2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release` (`--candidate` skips the previews and the release-only firmware stages).
+3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
+
+The tree builds C36 + TMG23 (**[BLANK B4, again: released with the tags `app/c36` and `fw/tmg23`]**). Build C35 + TMG22 from the tags `app/c35` and `fw/tmg22`, C34 + TMG22 from `app/c34` and `fw/tmg22`, and C31 + TMG20 from `app/c31` and `fw/tmg20`.
+
+### Flash
+
+Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
+
+## Previous release: C35 + TMG22
+
+C36 + TMG23 replaces it, and C35 + TMG22 is the way back from it: install C35 over the app, then flash TMG22 from it (C36 cannot flash TMG22). Released on the owner's instruction of 2026-12-04. C35 was installed on the owner's phone on 2026-12-04 by the manager session, over the existing app (wire-log IPA `8f81a066…`); the owner has not checked it on the device yet, and no crash-record fetch has run on the glasses yet. The tags are `app/c35`, on the build commit `0ba475c`, and `fw/tmg22`, unchanged on `3774e98`. C35 is C34 with one new Developer page, Crash record, which fetches the glasses' crash record when you tap it. It carries C34's two packages unchanged, TMG22 and stock 1.0.6.11, and needs no flash: the glasses stay on TMG22. The previous release, C34 + TMG22, is the way back.
 
 C35 is C34 with:
 - **Developer › Crash record.** The row was Glasses log, a research page; it keeps its place. When the glasses crash, they save the end of their system log at that moment, the panic text, in a crash slot in their NOR flash. Fetch record, after a confirm, sends the request the RayNeo app uses for glasses logs, once (business 11, PbMsg type 16). The glasses answer with a task id, pack their logs into an archive (`venus_<n>_log.tar.lz4`) that includes the crash record when the slot holds one, and send it over the RayNeo file transfer. Turbo keeps that task's answer and file events from the RayNeo app, copies the archive with its MD5 checked, reads it, keeps only the crash record and deletes its copy.
@@ -17,7 +98,7 @@ C35 is C34 with:
 - **Developer › Sensor log** also lists the crash lines the glasses print at boot ("crash marker already reported", "invalid log magic", "Previous crash captured" and three more), at most 20, with their own cap so they never push out the sensor lines.
 - **Wire-log builds** record each fetch as `crashRecord.*` native notes: the request, the answer's status, the archive's size, the read's result and counts, and why a fetch ended. The notes never carry the text, the device, the task id or a path. The wire log's own records of the glasses' answer and the file events do carry the task id and the receiver's file path, as they do for every message.
 
-C35 carries C34's two packages, the same TMG22 and stock 1.0.6.11 ZIPs. Its pins differ from C34's only in the release name: they are the `c35` entry of [releases.json](releases.json) and [firmware-pins-c35.json](firmware-pins-c35.json).
+C35 carries C34's two packages, the same TMG22 and stock 1.0.6.11 ZIPs. Its pins differ from C34's only in the release name: they are the `c35` entry of `releases.json` and `firmware-pins-c35.json`, at the tag `app/c35` (the tree's files now hold C36, the current release above).
 
 | | |
 |---|---|
@@ -60,21 +141,9 @@ Install the C35 wire-log IPA over the app (never delete the app) and keep Record
 
 Install the C34 wire-log IPA (C34's table, `3850efa8…`) over the app. No flash: C35 carries C34's TMG22. The record C35 saved stays in the app's folder, and C34 does not read it.
 
-### Build
+## Earlier release: C34 + TMG22
 
-1. Set `TURBO_APP1021` in `$TURBO_INPUTS/package.env`.
-2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release` (`--candidate` skips the previews and the release-only firmware stages).
-3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
-
-The tree builds C35 + TMG22, released with the tags `app/c35` and `fw/tmg22`. Build C34 + TMG22 from the tags `app/c34` and `fw/tmg22`, and C31 + TMG20 from the tags `app/c31` and `fw/tmg20`.
-
-### Flash
-
-Follow [OTA.md](OTA.md): "Flash", then "After the flash". If the phone refuses, read "If the gate refuses".
-
-## Previous release: C34 + TMG22
-
-C35 + TMG22 replaces it, and C34 is the way back from C35 (no flash: both carry TMG22). The owner installed C34 and flashed TMG22 from it on 2026-12-04, reported that C34 works and that the teleprompter works after the flash, and released the pair the same day. The tags are `app/c34` and `fw/tmg22`, both on the build commit `3774e98`. The released phone build is the wire-log IPA in the table. C34 is the next phone release after C31: C32 and C33 were never released, and TMG21 and the first TMG22 ZIP are superseded (below); none of them is tagged. The previous release, C31 + TMG20, is the way back.
+C35 + TMG22, and then C36 + TMG23, replace it. C34 is the way back from C35 (no flash: both carry TMG22). The owner installed C34 and flashed TMG22 from it on 2026-12-04, reported that C34 works and that the teleprompter works after the flash, and released the pair the same day. The tags are `app/c34` and `fw/tmg22`, both on the build commit `3774e98`. The released phone build is the wire-log IPA in the table. C34 is the next phone release after C31: C32 and C33 were never released, and TMG21 and the first TMG22 ZIP are superseded (below); none of them is tagged. The previous release, C31 + TMG20, is the way back.
 
 Against C31 + TMG20, the release brings:
 - **The phone's new layout:** Home, Glasses and Settings in place of the single Turbo list, with Developer as the last row of Settings; confirms are sheets whose button names the action. Also **CarPlay audio** (Settings › Voice › Pause music) and C32's two phone fixes. All three are described in [C33's section](#superseded-test-build-c33--tmg21-restarts-the-glasses-when-the-teleprompter-has-documents).
@@ -121,7 +190,7 @@ C34 is C33 with:
 | C34 IPA, plain (`--host 1021-full`) | `TurboIO-local-only.ipa`, 448,243,889 bytes, SHA-256 `f718613bd427cc81fa63f1dca608e8f5827d9cf2524871d1f0ccc35318430df3` |
 | Build commit | `3774e98` (both IPAs, and the tags `app/c34` and `fw/tmg22`); the tree's firmware build at it equals the pinned ZIP byte for byte |
 
-Its pins are the `c34` entry of `releases.json` and `firmware-pins-c34.json`, at the tag `app/c34` (the tree's files now hold C35, the current release above). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE). `phone_pins.py` refuses the TMG21 ZIP (`bdcdd08a…`) and the first TMG22 ZIP (`60df61ff…`).
+Its pins are the `c34` entry of `releases.json` and `firmware-pins-c34.json`, at the tag `app/c34` (the tree's files now hold C36, the current release). The firmware release label is in [firmware/RELEASE](../firmware/RELEASE). `phone_pins.py` refuses the TMG21 ZIP (`bdcdd08a…`) and the first TMG22 ZIP (`60df61ff…`).
 
 ### What was checked (C34 + TMG22)
 
@@ -504,7 +573,7 @@ Each release has annotated tags: `app/cN` for the phone build, `fw/tmgN` for the
 | C13 | 1.0.7 (230) | TMG9 | 1.0.5.5 | `def1afe2d5fdc7473147d34bd158fef3965685d1e1f57343c3753a556a7045cd` | `app/c13`, `fw/tmg9` |
 | C12 | 1.0.7 (230) | TMG8 | 1.0.5.5 | `effb10b86ef7064c02512b3f3671284ea40de6349c556383eacf70f09791fbd6` | `app/c12`, `fw/tmg8` |
 
-C14 to C33 have left `releases.json`; their entries are in git history. C22 and C23, with firmware TMG13 and TMG14, were device candidates for the lock and are not tagged. C25, with firmware TMG16, was built and packaged on 2026-11-23 but never installed or tagged. C11 is tagged `app/c11` (paired with `fw/tmg7`). Firmware TMG2 to TMG7 are tagged `fw/tmg2` to `fw/tmg7`:
+C14 to C35 have left `releases.json`; their entries are in git history. C22 and C23, with firmware TMG13 and TMG14, were device candidates for the lock and are not tagged. C25, with firmware TMG16, was built and packaged on 2026-11-23 but never installed or tagged. C11 is tagged `app/c11` (paired with `fw/tmg7`). Firmware TMG2 to TMG7 are tagged `fw/tmg2` to `fw/tmg7`:
 
 | Firmware tag | Phone | Stock base | ZIP SHA-256 |
 |---|---|---|---|
