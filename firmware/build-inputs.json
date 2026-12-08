@@ -881,7 +881,7 @@
     },
     {
       "source": "global-remote-v1/remote_native.c",
-      "sha256": "4d5ce34e088b821d4c4bb679c421393566f39c462b92b132217bd0343b7f7a3d"
+      "sha256": "b7fb4b84f86bd10b3f4482ee5b84c1aeb673e7ad5dc890034ad220ef9819e5d1"
     },
     {
       "source": "image-upload-test/render_idle.c",
@@ -973,7 +973,7 @@
     },
     {
       "source": "lock-v1/lock_native.c",
-      "sha256": "0cf55cb28f7d4c1d23082933391c3a3586ce4c550fcdcad45af949aa9d297062"
+      "sha256": "d074d0a6d942870d6d323f1073b4e5d30eded68c52091fe5ddf9c31ea5194d1c"
     },
     {
       "source": "lock-v1/lock_service.c",
@@ -1061,11 +1061,11 @@
     },
     {
       "source": "media-v1/media_uplink.c",
-      "sha256": "5ea0814730c36061434ce97487158c9a3218545c2e5311ea02e9db26fe9e4b72"
+      "sha256": "8347dac7d3e3a0ce8e87ef2aa2e90e08682f41f9292fb7160c231efae54d7085"
     },
     {
       "source": "media-v1/media_ams.c",
-      "sha256": "5834c831618bc7974766c88ae9c24164121cf81f3876055817ba2013de08e5e3"
+      "sha256": "896b015834fe26b7ffbbd7114319a01d338b914290e88f66dbefe9e2e6326041"
     },
     {
       "source": "media-v1/media_hooks.c",
@@ -1077,7 +1077,7 @@
     },
     {
       "source": "media-v1/media_native.c",
-      "sha256": "280ea3f2cf28af5d1eb720124dc41f06e188a31cb74d5b2fce0186c1ca5ccdd2"
+      "sha256": "ada5f7b3544b33f63db6b457c8dd0db87600bc1ab4a032136f4a60f34be520bd"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",

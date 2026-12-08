@@ -60,10 +60,14 @@ void tmh_orig_subscribe(void *c, uint8_t s, uint16_t h, bool e) { assert(c == cu
 void tmh_orig_notify(void *c, uint16_t h, const uint8_t *d, uint16_t n) { assert(c == cur.conn && h == cur.handle && n == cur.len && !memcmp(d, cur.data, n)); logit(); }
 
 /* The dispatcher: one table load per event; ours words go to the wrappers, others straight to the original. */
-static void run(void) {
-  while (qh < qt) {
+static void step(void);
+static void run(void) { while (qh < qt) step(); }
+/* Put e next in line, in front of events already queued (an event that overtakes ours). */
+static void push_next(Ev e) { assert(qt < 256); memmove(&queue[qh + 1], &queue[qh], (qt - qh) * sizeof(Ev)); queue[qh] = e; qt++; }
+static void step(void) {
+  {
     cur = queue[qh++];
-    if (cur.conn && cur.conn == deleted) continue;
+    if (cur.conn && cur.conn == deleted) return;
     const uint8_t *u = cur.has_uuid ? cur.uuid : NULL;
     switch (cur.kind) {
     case EV_DISCONNECT: if (table & TMA_W_DISCONNECT) tmh_disconnect(cur.conn, NULL); else tmh_orig_disconnect(cur.conn, NULL); break;
@@ -179,6 +183,21 @@ int main(void) {
   busy = 0; track(A, 2, "Later"); push(sub_done(A, ANCS_NS, 0, false)); push(wr_done(A, ANCS_CP, 0, false)); run();
   oracle(false); assert(gatt_calls == calls && tma_read(&st, &snap, &stopped) && stopped);
 
+  // S14: Service Changed while our write is due, then a disable: the write word stays ours until that completion, which
+  // is absorbed (with phase alone the word went back and the completion reached ANCS: REVIEW-BUILD finding 3).
+  reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "v", 1, false)); run();
+  push(wr_done(A, ANCS_CP, 0, false)); step(); step(); step();                     /* start, AMS result, its completion */
+  assert(st.phase == TMA_SUBSCRIBE); step(); assert(st.phase == TMA_WRITE_TRACK && st.pending == TMA_W_WRITE && qh + 1 == qt);
+  busy = 1; push_next(note(A, SC, "sc", 2, false)); step(); assert(st.phase == TMA_STOPPED && st.pending == TMA_W_WRITE);
+  tma_disable(&st); push_next(note(A, ANCS_NS, "u", 1, false)); step(); assert(table & TMA_W_WRITE);
+  run(); busy = 0; oracle(false); assert(!st.pending && !(table & TMA_W_WRITE) && !(table & TMA_W_SUBSCRIBE));
+  // A disconnect ends the old link's player state; the next link stays stopped until AMS is ready again (finding 4).
+  reset(); tma_install(&st, publish, NULL); ancs_connect(A); push(note(A, EU, "\x00\x01\x00" "1,1.0,5", 10, true)); run();
+  assert(tma_read(&st, &snap, &stopped) && snap.have_state && !stopped);
+  push(ev(EV_DISCONNECT, A)); run(); assert(tma_read(&st, &snap, &stopped) && !snap.have_state && stopped);
+  push(note(A, ANCS_NS, "t", 1, false)); run(); assert(st.conn == A && tma_read(&st, &snap, &stopped) && stopped);
+  oracle(false);
+
   // A second ANCS link (another device) is never adopted while one is ours, and gets nothing claimed.
   reset(); tma_install(&st, publish, NULL); ancs_connect(A); ancs_connect(B); push(note(B, EU, "\x02\x02\x00x", 4, false)); run(); oracle(false);
 
@@ -186,6 +205,7 @@ int main(void) {
   reset(); table = TMA_W_ALL; ancs_connect(A); track(A, 2, "x"); queue[qt - 1].ours = false; run(); oracle(false); assert(!gatt_calls);
 
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
-       "disable with a pending op, missing anchor, malloc residual, P4, second link, not installed)");
+       "disable with a pending op, missing anchor, malloc residual, P4, second link, not installed; S14 stop then disable with a write due, "
+       "stopped across a reconnect)");
   return 0;
 }

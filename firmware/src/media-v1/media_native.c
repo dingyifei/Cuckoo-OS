@@ -76,7 +76,7 @@ void media_tick(TMedia *m, bool anchor_present) {
 
 static uint8_t live(const TMedia *m) {
   if (m->refused) return TMR_LIVE_REFUSED;
-  if (m->ams.disabled && m->ams.install_done) return TMR_LIVE_RESTART;
+  if (m->ams.disabled && m->sw.on) return TMR_LIVE_RESTART;      /* on, but disabled this boot (installed or not): next boot */
   if (!m->sw.on) return TMR_LIVE_OFF;
   if (!m->guard_seen || !m->ams.installed) return TMR_LIVE_WAITING;
   return m->ams.phase == TMA_READY ? TMR_LIVE_RUNNING : TMR_LIVE_INSTALLED;

@@ -49,10 +49,12 @@ bool tmu_next(TMUState *u, const TMPSnapshot *s, uint32_t now, bool stopped, TMN
     u->have_sent_state = false;           /* follow every set with a state record */
   }
   if (s->track_generation != u->sent_gen) return false;   /* a set is still settling: its state follows it */
-  if (!s->have_state && !stopped) { if (u->query && !u->sending) u->query = false; return false; }
-  uint8_t flags = stopped ? TMN_F_STOPPED : 0;
+  /* No player and nothing sent yet: nothing to say. A player that went away after a state was sent goes out as play 0. */
+  if (!s->have_state && !stopped && !u->have_sent_state) { if (u->query && !u->sending) u->query = false; return false; }
+  uint8_t flags = stopped ? TMN_F_STOPPED : 0, play = s->have_state ? s->play : 0;
+  int16_t rate = s->have_state ? s->rate100 : 0;
   uint32_t elapsed = tmp_elapsed_at(s, now);
-  bool changed = !u->have_sent_state || u->query || s->play != u->sent_play || s->rate100 != u->sent_rate || flags != u->sent_flags;
+  bool changed = !u->have_sent_state || u->query || play != u->sent_play || rate != u->sent_rate || flags != u->sent_flags;
   if (!changed) {
     uint32_t dt = now - u->sent_tick;
     int64_t expect = (int64_t)u->sent_elapsed + (int64_t)(dt / 100u) * u->sent_rate + (int32_t)(dt % 100u) * u->sent_rate / 100;
@@ -64,8 +66,8 @@ bool tmu_next(TMUState *u, const TMPSnapshot *s, uint32_t now, bool stopped, TMN
   if (u->have_sent_state && !u->query && (uint32_t)(now - u->last_state_tick) < TMU_STATE_MS) return false;
   memset(out, 0, sizeof *out);
   out->kind = TMN_STATE; out->pages = 1; out->generation = s->track_generation;
-  out->elapsed_ms = elapsed; out->rate100 = s->rate100; out->play = s->have_state ? s->play : 0; out->flags = flags;
-  u->have_sent_state = true; u->query = false; u->sent_play = s->play; u->sent_rate = s->rate100; u->sent_flags = flags;
+  out->elapsed_ms = elapsed; out->rate100 = rate; out->play = play; out->flags = flags;
+  u->have_sent_state = true; u->query = false; u->sent_play = play; u->sent_rate = rate; u->sent_flags = flags;
   u->sent_elapsed = elapsed; u->sent_tick = now; u->last_state_tick = now;
   return true;
 }

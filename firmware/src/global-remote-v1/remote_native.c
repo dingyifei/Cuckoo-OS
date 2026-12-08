@@ -224,8 +224,8 @@ void tgr_native_message(const TIONativeMessage *m){
  lock_boot_early();   /* PIN lock: a launcher message also starts the lock if the early call was skipped */
  if(!m||m->id!=TIO_STOCK_MESSAGE_RNLINK||m->bytes!=74||!m->data)return;
  if(lock_native_message(m->data,m->bytes))return;   /* TLK: (PIN lock) has its own gate and answers while locked */
- if(battery_native_message(m->data,m->bytes))return;
- if(media_native_message(lock_media_ui(),m->data,m->bytes,allowed()))return;   /* TMS: (TMG24 music switch); "off" needs no gate */   /* TBQ: (battery readout, read-only) has its own gate and answers while locked */
+ if(battery_native_message(m->data,m->bytes))return;   /* TBQ: (battery readout, read-only) has its own gate and answers while locked */
+ if(media_native_message(lock_media_ui(),m->data,m->bytes,allowed()))return;   /* TMS: (TMG24 music switch); "off" needs no gate */
  uint8_t raw[32];TMLCommand layout;
  if(tml_uncarrier(m->data,m->bytes,raw,false)){
   if(!tml_decode(raw,sizeof raw,&layout))return;

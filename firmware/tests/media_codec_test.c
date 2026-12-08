@@ -171,14 +171,22 @@ static void uplink(void) {
   assert(complete && sent == 6);
   // Two generations interleaved and a lost page: the phone never completes a mixed track.
   TMPSnapshot a = s, b = s; apply(&b, 2, 2, 0, "Other", 0);
-  TMUState ua = {0}, ub = {0}; TMNRecord ra[10], rb[10]; unsigned na = 0, nb = 0;
+  TMUState ua = {0}, ub = {0}; TMNRecord ra[10], rb[10]; unsigned na = 0, nb = 0; tmu_query(&ua); tmu_query(&ub);   /* send at once */
   while (na < 10 && tmu_next(&ua, &a, 1000, false, &ra[na])) if (ra[na].kind != TMN_STATE) na++; else break;
   while (nb < 10 && tmu_next(&ub, &b, 1000, false, &rb[nb])) if (rb[nb].kind != TMN_STATE) nb++; else break;
+  assert(na == 5 && nb == 3);                                                  /* TRACK, 3 + 1 pages; TRACK, 1 + 1 pages */
   memset(&j, 0, sizeof j); complete = false;
   for (unsigned i = 0; i < na || i < nb; i++) { if (i < na && i != 1) complete |= join(&j, &ra[i]); if (i < nb) complete |= join(&j, &rb[i]) && j.gen == b.track_generation; }
   assert(!complete || j.gen == b.track_generation);
   memset(&j, 0, sizeof j); complete = false; for (unsigned i = 0; i < na; i++) if (i != 2) complete |= join(&j, &ra[i]);
   assert(!complete);                                                           /* one page lost: incomplete */
+  // The player goes away (an empty PlaybackInfo) after a playing state went out: one state record with play 0.
+  { TMPSnapshot g = s; TMUState ug; memset(&ug, 0, sizeof ug); uint32_t t0 = 200000; tmu_query(&ug);
+    apply(&g, 0, 1, 0, "1,1.0,7", t0); while (tmu_next(&ug, &g, t0, false, &r)) {}
+    assert(ug.have_sent_state && ug.sent_play == 1);
+    apply(&g, 0, 1, 0, "", t0 + 2000); assert(!g.have_state);
+    assert(tmu_next(&ug, &g, t0 + 2000, false, &r) && r.kind == TMN_STATE && r.play == 0 && r.rate100 == 0 && !r.flags);
+    assert(!tmu_next(&ug, &g, t0 + 9000, false, &r)); }                       /* once */
   // The stopped flag goes out once, without a player state.
   TMPSnapshot e; memset(&e, 0, sizeof e); TMUState ue = {0};
   assert(tmu_next(&ue, &e, 5000, true, &r) && r.kind == TMN_STATE && (r.flags & TMN_F_STOPPED) && !tmu_next(&ue, &e, 9000, true, &r));

@@ -43,6 +43,7 @@ typedef struct {
   /* Client-thread state. */
   uint8_t phase, ours;                 /* ours: words still swapped to wrappers (TMA_W_*) */
   uint8_t evidence, result_seen, search_issued, ancs_was_busy, stopped_flag;
+  uint8_t pending;                     /* TMA_W_SUBSCRIBE or TMA_W_WRITE while our operation's completion is due; a stop keeps it */
   void *conn; uint32_t generation;
   uint16_t start, end, eu;
   uint32_t parse_errors, claimed;

@@ -35,7 +35,7 @@ bool tma_read(const TMAState *t, TMPSnapshot *out, bool *stopped) {
 bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
   if (!t || !publish_words || t->install_done) return false;
   t->install_done = 1;                                             /* C3: once per boot, set before the first store */
-  t->phase = TMA_IDLE; t->ours = TMA_W_ALL; t->conn = NULL; t->eu = 0; t->evidence = t->result_seen = t->search_issued = 0;
+  t->phase = TMA_IDLE; t->ours = TMA_W_ALL; t->conn = NULL; t->eu = 0; t->evidence = t->result_seen = t->search_issued = t->pending = 0;
   t->deadline = 0;
   __atomic_store_n(&t->installed, 1, __ATOMIC_RELEASE);           /* C3: publish before the word stores */
   publish_words(ctx);
@@ -53,8 +53,8 @@ void tma_tick(TMAState *t, uint32_t now) {
 static void settle(TMAState *t, const TMAStock *s) {
   if (!__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) || !t->ours) return;
   unsigned mask = 0;
-  if (t->phase != TMA_WRITE_TRACK && t->phase != TMA_WRITE_PLAYER) mask |= TMA_W_WRITE;
-  if (t->phase != TMA_SUBSCRIBE) mask |= TMA_W_SUBSCRIBE;
+  if (t->pending != TMA_W_WRITE) mask |= TMA_W_WRITE;             /* not by phase: a stop can come while ours is due */
+  if (t->pending != TMA_W_SUBSCRIBE) mask |= TMA_W_SUBSCRIBE;
   if (!t->search_issued) mask |= TMA_W_DISCOVER;                  /* issued and unanswered or answered: kept until disconnect */
   if (!t->eu) mask |= TMA_W_NOTIFY;                                /* subscribed: a drop filter until disconnect */
   if (!t->conn) mask |= TMA_W_DISCOVER | TMA_W_NOTIFY;            /* no link of ours: nothing can arrive */
@@ -79,6 +79,7 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
   else if (phase == TMA_WRITE_PLAYER) r = s->write(t->stock_ctx, t->conn, t->eu, player_attrs, sizeof player_attrs);
   else if (phase == TMA_READY) { t->phase = TMA_READY; t->deadline = 0; set_stopped(t, false); return; }
   if (r) { fail(t); stop_link(t); return; }
+  t->pending = phase == TMA_SUBSCRIBE ? TMA_W_SUBSCRIBE : TMA_W_WRITE;
   t->phase = (uint8_t)phase; arm(t, s);
 }
 
@@ -86,7 +87,8 @@ void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
   if (!t->installed || !conn) return;
   if (conn == t->conn || !t->conn) {
     t->conn = NULL; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = 0; t->search_issued = 0;
-    t->deadline = 0; set_stopped(t, true);
+    t->pending = 0; t->deadline = 0; set_stopped(t, true);
+    snap_begin(t); t->snap.have_state = false; snap_end(t);         /* the player state was the old link's; the track stays */
     settle(t, s);                                                 /* disabled: every word goes back here (N5) */
   }
 }
@@ -112,7 +114,7 @@ int tma_on_discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
 }
 
 static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsigned then, uint8_t status) {
-  t->claimed++;
+  t->claimed++; t->pending = 0;
   if (t->phase == TMA_STOPPED) { settle(t, s); return TMA_CLAIM; } /* absorbed after a stop (P4, disabled) */
   if (t->phase != expect) { fail(t); stop_link(t); settle(t, s); return TMA_CLAIM; }   /* unexpected for our handle */
   t->deadline = 0;
@@ -155,7 +157,7 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
   int busy = s->ancs_busy(t->stock_ctx, conn);
   if (!t->conn) {                                                 /* adopt ANCS's connection at its first event */
     if (busy < 0 || __atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) { settle(t, s); return; }
-    t->conn = conn; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; set_stopped(t, false);
+    t->conn = conn; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->pending = 0;   /* stopped until READY */
   }
   if (conn != t->conn) { settle(t, s); return; }
   /* C1 evidence: events the AP service delivers only for a discovered link. */

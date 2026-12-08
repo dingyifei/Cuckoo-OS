@@ -351,7 +351,8 @@ static void tick(void *timer){
  LockCtl *c;memcpy(&c,(uint8_t *)timer+TIO_STOCK_TIMER_USER,sizeof c);if(!c||c->magic!=LOCK_MAGIC)return;
  /* The cross-thread anchor must stay at the head of the interceptor list; if it was displaced, go dark while locked
   * (the gates on other threads cannot see the lock meanwhile) and put it back. */
- if(!lock_anchor_present(c)){TR("[TurboLock] anchor displaced locked=%u",c->locked);if(c->locked)go_dark(c);(void)lock_anchor_install(c);}
+ bool anchored=lock_anchor_present(c);   /* sampled before the reinstall: media must see a displacement (media_native.c) */
+ if(!anchored){TR("[TurboLock] anchor displaced locked=%u",c->locked);if(c->locked)go_dark(c);(void)lock_anchor_install(c);}
  TLK *t=&c->svc.lock;uint32_t ms=stream_tick(),s=now_s();
  bool folded=fold_edge(c,s);
  t->screen_on=focus_screen_on();
@@ -365,7 +366,7 @@ static void tick(void *timer){
  if(seen!=c->motion_seen){c->motion_seen=seen;TR("[TurboLock] motion seen=%u on=%u state=%u",seen,c->svc.motion_on,t->state);if(c->svc.motion_on)tlk_motion(t,s);}
  tlk_tick(t,s,ms);
  sync(c,ms);persist(c);
- media_tick(c->media,lock_anchor_present(c));   /* TMG24 music: guard-gated install, timeout, uplink (media_native.c) */
+ media_tick(c->media,anchored);   /* TMG24 music: guard-gated install, timeout, uplink (media_native.c) */
 }
 
 /* ---------------------------------------------------------------- boot */
