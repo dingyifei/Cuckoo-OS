@@ -20,7 +20,7 @@
 #pragma clang diagnostic pop
 #undef main
 
-void **lock_notif_held_slot(void);
+void **lock_notif_held_slot(bool *remainder);
 
 static LockCtl *hs_boot_locked(void)
 {
@@ -41,7 +41,7 @@ static void case_a(void)
 {
   reset_world(false);
   assert(!lock_anchor_any() && !tio_key_interceptors);
-  assert(lock_notif_held_slot() == NULL);
+  assert(lock_notif_held_slot(NULL) == NULL);
   assert(!lock_anchor_any() && !tio_key_interceptors);   /* no lock was made for the paging callback */
 }
 
@@ -49,13 +49,21 @@ static void case_b_c(void)
 {
   LockCtl *c = hs_boot_locked();
   assert(c->card_step == 0 && c->notif_ctl == NULL);
-  assert(lock_notif_held_slot() == NULL && c->card_step == 0 && c->notif_ctl == NULL);
+  assert(lock_notif_held_slot(NULL) == NULL && c->card_step == 0 && c->notif_ctl == NULL);
   c->card_step = 1;
-  void **slot = lock_notif_held_slot();
+  void **slot = lock_notif_held_slot(NULL);
   assert(slot == &c->notif_ctl && c->card_step == 0);
-  assert(lock_notif_held_slot() == NULL);   /* consumed */
+  assert(lock_notif_held_slot(NULL) == NULL);   /* consumed */
   c->card_step = 1;
-  assert(lock_notif_held_slot() == slot && c->card_step == 0);
+  assert(lock_notif_held_slot(NULL) == slot && c->card_step == 0);
+  /* TMG24 F4: the kind of step: 1 a fresh step, 2 the kept remainder alone; a refusal leaves *remainder untouched */
+  bool rem = true;
+  c->card_step = 1;
+  assert(lock_notif_held_slot(&rem) == slot && !rem && c->card_step == 0);
+  c->card_step = 2;
+  assert(lock_notif_held_slot(&rem) == slot && rem && c->card_step == 0);
+  rem = false;
+  assert(lock_notif_held_slot(&rem) == NULL && !rem);
 }
 
 static void case_d(void)
@@ -63,7 +71,7 @@ static void case_d(void)
   LockCtl *c = hs_boot_locked();
   static char block[150];
   c->card_step = 1;
-  void **slot = lock_notif_held_slot();
+  void **slot = lock_notif_held_slot(NULL);
   assert(slot == &c->notif_ctl && *slot == NULL);
   *slot = block;
   for (int i = 0; i < 8; i++) {
@@ -85,7 +93,7 @@ static void case_d(void)
   tio_key_interceptors = &foreign;
   assert(!lock_anchor_any());
   c->card_step = 1;
-  assert(lock_notif_held_slot() == slot && *slot == block && c->card_step == 0);
+  assert(lock_notif_held_slot(NULL) == slot && *slot == block && c->card_step == 0);
   tio_key_interceptors = foreign.next;
 }
 
@@ -94,13 +102,13 @@ static void case_e_f(void)
   reset_world(false);
   LockCtl *c = boot();
   assert(c->svc.lock.state == TLK_OFF && !c->locked);
-  assert(lock_notif_held_slot() == NULL);
+  assert(lock_notif_held_slot(NULL) == NULL);
   c->card_step = 1;
-  assert(lock_notif_held_slot() == &c->notif_ctl && c->card_step == 0);
+  assert(lock_notif_held_slot(NULL) == &c->notif_ctl && c->card_step == 0);
   c->notif_ctl = c;   /* any pointer */
   reset_world(false);
   LockCtl *d = boot();
-  assert(d->notif_ctl == NULL && d->card_step == 0 && lock_notif_held_slot() == NULL);
+  assert(d->notif_ctl == NULL && d->card_step == 0 && lock_notif_held_slot(NULL) == NULL);
 }
 
 int main(void)

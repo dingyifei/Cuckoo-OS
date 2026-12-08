@@ -360,7 +360,7 @@ static void t_step_record(void)
   LockCtl *c = fresh();
   queue(400, 2);
   CHECK(poll_once() == -1 && c->card_step == 1);
-  CHECK(poll_once() == -1 && c->card_step == 1);   /* set again by this poll's own step */
+  CHECK(poll_once() == -1 && c->card_step == 2);   /* set again by this poll's own step: the remainder alone (TMG24 F4: 2) */
   CHECK(poll_once() == 0 && c->card_step == 0);    /* cleared at the top, no step */
   queue(400, 1);
   CHECK(poll_once() == -1 && c->card_step == 1);
@@ -374,11 +374,22 @@ static void t_step_record(void)
   queue(400, 2);
   CHECK(poll_once() == -1 && c->card_step == 1);
   step_at_predicate = -1;
-  CHECK(poll_once() == -1 && step_at_predicate == 0 && c->card_step == 1);
+  CHECK(poll_once() == -1 && step_at_predicate == 0 && c->card_step == 2);
   card_up = false;
   step_at_predicate = -1;
   mark();
   CHECK(poll_once() == 0 && step_at_predicate == 0 && c->card_step == 0 && stock_wheel_calls == stock0 + 1);
+  /* TMG24 F4: the slot tells the paging callback which kind of step it is: a poll that read samples (1, fresh), a step of
+   * the kept remainder alone (2), the remote's pending step on a poll with no sample (1); the slot consumes the record */
+  card_up = true;
+  queue(400, 2);
+  bool rem = true;
+  CHECK(poll_once() == -1 && lock_notif_held_slot(&rem) == &c->notif_ctl && !rem && c->card_step == 0);
+  CHECK(poll_once() == -1 && c->card_step == 2 && lock_notif_held_slot(&rem) == &c->notif_ctl && rem && c->card_step == 0);
+  CHECK(poll_once() == 0 && lock_notif_held_slot(&rem) == NULL);
+  CHECK(fake_inject(1) == FAKE_OK);
+  rem = true;
+  CHECK(poll_once() != 0 && c->card_step == 1 && lock_notif_held_slot(&rem) == &c->notif_ctl && !rem);
 }
 
 static void t_remote_during_drain(void)
@@ -446,7 +457,7 @@ static void t_locked_and_unlocked(void)
   queue(400, 2);
   mark();
   CHECK(poll_once() == 0 && tlk_locked(&c->svc.lock) && stock_wheel_calls == stock0 && c->card_step == 0);
-  CHECK(lock_notif_held_slot() == NULL);
+  CHECK(lock_notif_held_slot(NULL) == NULL);
   screen = true;
 }
 

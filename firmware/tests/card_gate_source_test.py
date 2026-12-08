@@ -159,7 +159,7 @@ def problems(src):
         for name, ok in allowed.items():
             if any(c == name for c, _ in f.calls()) and f.name not in ok:
                 out.append('1: %s calls %s (allowed only in %s)' % (f.name, name, ', '.join(sorted(ok))))
-        if re.search(r'card_step\s*=\s*1\b', f.body) and f.name != 'wheel_read_held':
+        if re.search(r'card_step\s*=(?!=)\s*(?!0\b)', f.body) and f.name != 'wheel_read_held':   # any nonzero record (TMG24 F4: 1 or 2)
             out.append('1: %s sets the step record (only wheel_read_held may)' % f.name)
     if hold:
         calls = [(r, f.name) for r, f, _ in callers('wheel_read_held')]
@@ -323,6 +323,8 @@ HOLD_MUTANTS = (
      ' stock_wheel_read(indev,data);      /* tail position */', ' native_report_activity();stock_wheel_read(indev,data);'),
     ('the step record set outside wheel_read_held', 'lock-v1/lock_native.c',
      OPEN, ' c->card_step=1;\n' + OPEN),
+    ('a remainder step record set outside wheel_read_held (TMG24 F4)', 'lock-v1/lock_native.c',
+     OPEN, ' c->card_step=2;\n' + OPEN),
     ('the predicate dropped from wheel_read_open', 'lock-v1/lock_native.c',
      'if(tio_card_up(indev)&&(ctx=', 'if((ctx='),
     ('tgr_knob_held called a second time, from the locked drain', 'lock-v1/lock_native.c',

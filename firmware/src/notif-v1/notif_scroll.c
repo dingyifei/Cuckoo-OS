@@ -61,7 +61,7 @@ extern void *tio_lv_malloc(size_t bytes);
 extern void tio_lv_free(void *block);
 /* lock-v1/lock_native.c: did this poll's held wheel read make the step behind this KEY? One-shot. Then the control block's
    slot in the lock's heap state; NULL refuses the KEY (no lock state, or not a held step). */
-extern void **lock_notif_held_slot(void);
+extern void **lock_notif_held_slot(bool *remainder);
 #if (defined(TIO_EMU_ONLY) && TIO_EMU_ONLY) || TIO_HOLD_FAULT_TEST
 extern void native_log(unsigned, unsigned, unsigned, unsigned, const char *, ...);
 #endif
@@ -297,8 +297,9 @@ static int next_page(NotifScroll *s, size_t visible)
   return 1;
 }
 
-/* One gated, held RIGHT or LEFT on the card. */
-static void page_key(NotifScroll *s, const uint8_t *card, unsigned key)
+/* One gated, held RIGHT or LEFT on the card. remainder: the step came from the hold's kept remainder alone (TMG24 F4); it
+   may only continue pages that are still the label's, never start pages on a card (a card that replaced the one turned). */
+static void page_key(NotifScroll *s, const uint8_t *card, unsigned key, bool remainder)
 {
   void *label = slot(card, TIO_STOCK_NOTIF_CARD_BODY);
   if (!label) return;
@@ -311,7 +312,7 @@ static void page_key(NotifScroll *s, const uint8_t *card, unsigned key)
   if (!kept) {
     if (s->body) NS_TR("[NOTIF_SCROLL] state dropped");
     ns_drop(s);
-    if (key != TIO_STOCK_KEY_RIGHT || !take_body(s, label)) return;
+    if (remainder || key != TIO_STOCK_KEY_RIGHT || !take_body(s, label)) return;
     t = tio_lv_label_get_text(label);
     if (!t || !page_shown(s, t, &visible)) {
       ns_drop(s);
@@ -347,7 +348,8 @@ void notif_scroll_key(void *e)
   native_log(1, 0, 0, 0, "[TurboHold] test fault");
   (void)*(volatile uint32_t *)(uintptr_t)0x10u;   /* emulator proof run only (notif_card_up.h) */
 #endif
-  void **ctl = lock_notif_held_slot();    /* NULL unless this poll's held read made this step; else the control block's slot */
+  bool remainder = false;
+  void **ctl = lock_notif_held_slot(&remainder);   /* NULL unless this poll's held read made this step; else the control block's slot */
   if (!ctl) return;
   NotifScroll *s = *ctl;
   if (!s) {                               /* once per lock state, after the whole gate */
@@ -356,7 +358,7 @@ void notif_scroll_key(void *e)
     memset(s, 0, sizeof *s);
     *ctl = s;
   }
-  page_key(s, card, key);
+  page_key(s, card, key, remainder);
 }
 
 void *notif_scroll_add_event(void *obj, void (*cb)(void *), uint32_t filter, void *user)

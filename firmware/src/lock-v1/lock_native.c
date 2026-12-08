@@ -102,7 +102,7 @@ typedef struct {
  int32_t card_acc;uint32_t card_ms;uint16_t card_d;
  /* TMG23 knob paging (notif-v1/notif_scroll.c), UI thread only, kept here for the same reason; zeroed at boot with the rest,
   * never touched by the lock. Neither can turn paging on: the paging callback reaches them only after its whole gate. */
- uint8_t card_step;   /* the step record: set by the wheel hold's held read when it makes this poll's step, cleared at the
+ uint8_t card_step;   /* the step record (1; 2 for a remainder-only step, TMG24 F4): set by the wheel hold's held read when it makes this poll's step, cleared at the
                          next open wheel read and by lock_notif_held_slot (one-shot); it can only refuse a page */
  uint16_t knob_d;     /* TMG24: the knob detent D kept by global-remote-v1/remote_native.c detent_of before the menu loaded the
                          settings (the first readable load), 0 = none; dropped by every menu file write (menu_files.inc). UI thread
@@ -281,8 +281,8 @@ uint16_t *lock_knob_detent_slot(void){LockCtl *c=any();return c?&c->knob_d:NULL;
  * predicate and V). Did this poll's held wheel read make the step behind this KEY? One-shot: the record is cleared here, so
  * one held step pages at most once. Then the control block's slot, found as the lock finds itself, with no allocation.
  * NULL means: refuse this KEY (no lock state, or the step was not the held read's: stock's waking read, a second KEY). It
- * can only refuse. */
-void **lock_notif_held_slot(void){LockCtl *c=ui();if(!c||!c->card_step)return NULL;c->card_step=0;return &c->notif_ctl;}
+ * can only refuse. TMG24 F4: *remainder (when not NULL) tells whether the step came from the kept remainder alone. */
+void **lock_notif_held_slot(bool *remainder){LockCtl *c=ui();if(!c||!c->card_step)return NULL;if(remainder)*remainder=c->card_step==2;c->card_step=0;return &c->notif_ctl;}
 /* Before the first write of a boot that read no generation (no file, or Off after the Pending cap), take the stored
  * generation if a record has appeared since, so the new record is written above it and wins at the next boot. */
 static void stored_refresh(LockCtl *c){
@@ -460,12 +460,14 @@ static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,ui
    c->card_acc=(int32_t)(t>cap?cap:t<-cap?-cap:t);c->card_d=(uint16_t)det;c->card_ms=now;   /* |card_acc| <= 4*600 */
   }
  }
- int32_t diff=0;const int32_t dt=c->card_d;
+ int32_t diff=0;const int32_t dt=c->card_d;uint8_t record=1;
  if(dt&&(c->card_acc>=dt||c->card_acc<=-dt)){              /* one step per call, the rest kept: no loop */
   const int s=c->card_acc>0?1:-1;c->card_acc-=s*dt;
   diff=ctx[TIO_STOCK_ENCODER_REVERSE]?s:-s;native_report_activity();   /* stock's direction rule; one activity call */
+  if(!got)record=2;          /* TMG24 F4: a step of the kept remainder alone (no sample read this poll) */
  }else if(!got){diff=*(int16_t *)(ctx+TIO_STOCK_ENCODER_STEP);*(int16_t *)(ctx+TIO_STOCK_ENCODER_STEP)=0;}   /* stock's no-sample path */
- if(diff)c->card_step=1;      /* this poll's step is the held read's (a remainder step or the remote's pending step) */
+ if(diff)c->card_step=record; /* this poll's step is the held read's (a remainder step or the remote's pending step); 2 marks a
+                                 remainder-only step, which may page only the card whose pages it continues (notif_scroll.c) */
  *(int16_t *)(d+TIO_STOCK_INDEV_DATA_ENC_DIFF)=(int16_t)diff;
  return true;
 }
