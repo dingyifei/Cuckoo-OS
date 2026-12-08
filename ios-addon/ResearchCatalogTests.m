@@ -341,15 +341,15 @@ int main(void) {
 #if TIO_APPLE_AI
         assert([RowForKey(catalog,@"appleAI")[@"icon"] isEqual:@"sparkles"]);
 #endif
-        assert([TIOHubPageTitle(@"", nil) isEqualToString:@"Turbo"] && [TIOHubPageTitle(@"glasses", nil) isEqualToString:@"Glasses"]);
+        assert([TIOHubPageTitle(@"", nil) isEqualToString:@"Cuckoo"] && [TIOHubPageTitle(@"glasses", nil) isEqualToString:@"Glasses"]);
         assert([TIOHubPageTitle(@"settings", nil) isEqualToString:@"Settings"] && [TIOHubPageTitle(@"developer", nil) isEqualToString:@"Developer"]);
         // Home is the tiles alone, and a key that is no page has the root's title.
         assert(TIOHubSections(@"").count == 1 && [TIOHubSections(@"").firstObject[@"group"] integerValue] == TIOHubGroupTiles);
-        assert([TIOHubPageTitle(@"lifelog", nil) isEqualToString:@"Turbo"]);
+        assert([TIOHubPageTitle(@"lifelog", nil) isEqualToString:@"Cuckoo"]);
         NSArray *englishGroups = [TIOHubSections(@"settings") valueForKey:@"title"];
         assert([englishGroups isEqual:(@[@"Assistant",@"Voice",@"Privacy and data",@"App",@""])]);
         NSString *englishLanguageTitle = RowForKey(catalog, @"language")[@"title"];
-        assert([RowForKey(catalog, @"tray")[@"title"] isEqualToString:@"Turbo in the tab bar"]);
+        assert([RowForKey(catalog, @"tray")[@"title"] isEqualToString:@"Cuckoo in the tab bar"]);
         assert([RowForKey(catalog, @"pauseMusic")[@"title"] isEqualToString:@"Pause music"]);
         CheckValues(NO);CheckTileTitles(NO);
         TIOSetUILanguageOverride(@"zh");
@@ -361,7 +361,7 @@ int main(void) {
         assert([TIOHubPageTitle(@"glasses", nil) isEqualToString:@"眼镜"] && [TIOHubPageTitle(@"settings", nil) isEqualToString:@"设置"]);
         assert([TIOHubGroupFooter(TIOHubGroupLabs) rangeOfString:@"眼镜"].location != NSNotFound);
         CheckValues(YES);CheckTileTitles(YES);
-        assert([RowForKey(chineseCatalog, @"tray")[@"title"] isEqualToString:@"标签栏中的 Turbo"]);
+        assert([RowForKey(chineseCatalog, @"tray")[@"title"] isEqualToString:@"标签栏中的 咕咕"]);
         assert([RowForKey(chineseCatalog, @"pauseMusic")[@"title"] isEqualToString:@"暂停音乐"]);
         TIOSetUILanguageOverride(@"auto");
         NSLog(@"PASS: hub pages, groups, order, removed and added rows, hosts, icons, titles, values and language switching");

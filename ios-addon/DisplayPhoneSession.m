@@ -190,7 +190,7 @@ static uint32_t Read32(const uint8_t *p){return p[0]|((uint32_t)p[1]<<8)|((uint3
  if(op!=TDP_QUERY&&r.sid!=sid&&!((r.result==TDP_NO_SESSION||r.result==TDP_CLOSED)&&r.sid==0))return YES;
  TDPResult expected=op==TDP_QUERY?TDP_CAPS:op==TDP_KEEPALIVE?TDP_ALIVE:op==TDP_CLOSE?TDP_CLOSED:(op==TDP_RECT||op==TDP_FRAME_COMMIT)?TDP_UI_SUBMITTED:TDP_STAGED;
  uint32_t expectedRev=rev+((op==TDP_RECT||op==TDP_FRAME_COMMIT)?1:0);
- if(r.result!=expected||(op!=TDP_QUERY&&r.revision!=expectedRev)){[self fail:r.result==TDP_NO_SESSION?TIOText(@"眼镜显示会话未打开；请先进入 Turbo Display SID 页面，再重新查询"):[NSString stringWithFormat:TIOText(@"眼镜拒绝：错误码 %u；停止并要求重新查询"),r.result]];return YES;}
+ if(r.result!=expected||(op!=TDP_QUERY&&r.revision!=expectedRev)){[self fail:r.result==TDP_NO_SESSION?TIOText(@"眼镜显示会话未打开；请先进入 Cuckoo Display SID 页面，再重新查询"):[NSString stringWithFormat:TIOText(@"眼镜拒绝：错误码 %u；停止并要求重新查询"),r.result]];return YES;}
  [_observer consumeEvent:event];
  if(op!=TDP_CLOSE&&!_observer.ready){[self fail:TIOText(@"能力回执不兼容；没有启用新显示功能")];return YES;}
  _ack=r;_apAck=YES;[self finishIfComplete];return YES;

@@ -143,7 +143,7 @@ NSDictionary *TDPPhoneNavigationStatus(void){return TNVStatus();}
 - (void)viewDidLoad{
  [super viewDidLoad];self.title=TIOText(@"hub.row.displayPhone");self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=76;
  TDPDiagConfigure([NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/display-phone-diagnostics.json"]]);
- self.note=TIOText(@"保留TDP1传图测试。先在眼镜进入Turbo Display SID页面，再查询。原生导航请从导航页开启。本包的TNV1升级需另行明确授权，默认锁定。");
+ self.note=TIOText(@"保留TDP1传图测试。先在眼镜进入Cuckoo Display SID页面，再查询。原生导航请从导航页开启。本包的TNV1升级需另行明确授权，默认锁定。");
  self.meters=80;self.preview=NavigationImage(NO,self.meters);self.pixels=Gray(self.preview);
  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(suspend) name:UIApplicationWillResignActiveNotification object:nil];
  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(resume) name:UIApplicationDidBecomeActiveNotification object:nil];
@@ -185,7 +185,7 @@ NSDictionary *TDPPhoneNavigationStatus(void){return TNVStatus();}
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s{return @[TIOText(@"连接与能力 · 必须真实回执"),TIOText(@"手机绘图 · 不改变眼镜固件"),TIOText(@"测试与退出"),TIOText(@"低延迟实验 · 只传变化区域")][s];}
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip{
  UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.textLabel.numberOfLines=c.detailTextLabel.numberOfLines=0;c.detailTextLabel.textColor=UIColor.secondaryLabelColor;
- if(ip.section==0){c.textLabel.text=ip.row?TIOText(@"1 · 查询眼镜 SID"):TIOText(@"DISPLAY PHONE 06 · 诊断");c.detailTextLabel.text=ip.row?TIOText(@"先在眼镜进入 Turbo Display SID 页面。只查询一次，5秒无匹配回执停止；不根据旧提示猜测固件版本。"):self.note;c.imageView.image=[UIImage systemImageNamed:ip.row?@"antenna.radiowaves.left.and.right":@"checkmark.shield"];}
+ if(ip.section==0){c.textLabel.text=ip.row?TIOText(@"1 · 查询眼镜 SID"):TIOText(@"DISPLAY PHONE 06 · 诊断");c.detailTextLabel.text=ip.row?TIOText(@"先在眼镜进入 Cuckoo Display SID 页面。只查询一次，5秒无匹配回执停止；不根据旧提示猜测固件版本。"):self.note;c.imageView.image=[UIImage systemImageNamed:ip.row?@"antenna.radiowaves.left.and.right":@"checkmark.shield"];}
  if(ip.section==1){NSArray *titles=@[TIOText(@"导航布局 · 本机预览"),TIOText(@"切换左转 / 右转示例"),TIOText(@"从文件选择 PNG / JPEG / HEIC"),TIOText(@"2 · 发送完整画布（64 KiB）")];c.textLabel.text=titles[ip.row];
   if(ip.row==0){
    c.textLabel.text=nil;c.detailTextLabel.text=nil;UIImageView *v=[[UIImageView alloc]initWithImage:self.preview];v.contentMode=UIViewContentModeScaleAspectFit;v.backgroundColor=TIODesignColor(TIODesignColorLensBlack);v.layer.cornerRadius=10;v.clipsToBounds=YES;
@@ -215,7 +215,7 @@ NSDictionary *TDPPhoneNavigationStatus(void){return TNVStatus();}
  }
  BOOL action=!(ip.section==0&&ip.row==0)&&!(ip.section==1&&ip.row==0)&&!(ip.section==3&&ip.row==3);if(action){c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;}return c;
 }
-- (void)result:(BOOL)ok {if(!ok){self.note=Session.state?:TIOText(@"未发送：请先连接并进入眼镜 Turbo Display 页面，再查询 SID。");[self.tableView reloadData];} [self saveStatus];}
+- (void)result:(BOOL)ok {if(!ok){self.note=Session.state?:TIOText(@"未发送：请先连接并进入眼镜 咕咕 显示 页面，再查询 SID。");[self.tableView reloadData];} [self saveStatus];}
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{
  [t deselectRowAtIndexPath:p animated:YES];if(self.loading)return;
  if(p.section==0&&p.row==1){if(!Setup()){self.note=TIOText(@"没有当前官方连接，或旧任务结果未知。请在官方设备页确认连接，不会创建第二个蓝牙连接。");[t reloadData];return;}[self bind];[self resume];[self result:[Session query]];}

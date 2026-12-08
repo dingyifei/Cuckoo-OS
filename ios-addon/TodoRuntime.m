@@ -92,7 +92,7 @@ NSString *TIOTodoCreateTestTask(void){
     if(Busy||TestTitle.length)return TIOText(@"本进程已提交过一次测试；不会自动重试或重复创建。");
     NSTimeInterval now=[NSDate.date timeIntervalSince1970];
     if(!Snapshot||now-SnapshotAt>120||!Template||!Listener||now-TemplateAt>120)return TIOText(@"请先用眼镜语音新增一条专用测试待办，再在两分钟内回此页测试。");
-    NSString *title=[TIOText(@"Turbo桥接入口测试 ") stringByAppendingString:[NSUUID.UUID.UUIDString substringToIndex:6]];
+    NSString *title=[TIOText(@"咕咕OS桥接入口测试 ") stringByAppendingString:[NSUUID.UUID.UUIDString substringToIndex:6]];
     id sourceCommand=Get(Template,@"command");NSDictionary *sourceParams=Get(sourceCommand,@"params"),*task=Task(sourceParams);
     if(!task||!TIOTodoCreateIntent(@"task",@"create_task",sourceParams))return TIOText(@"参数形状不匹配，未调用。");
     Class responseClass=NSClassFromString(@"RayNeoNlpResultWrapper"),commandClass=NSClassFromString(@"NlpCommandWrapper");if(![Template isKindOfClass:responseClass]||![sourceCommand isKindOfClass:commandClass])return TIOText(@"官方包装类型不匹配。");

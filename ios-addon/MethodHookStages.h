@@ -10,7 +10,7 @@
 #import "WireLog.h"
 #endif
 
-static NSString *const TIOMethodHookBlockedMessage=@"Turbo IO transfer gate: not authorized or packet mismatch";
+static NSString *const TIOMethodHookBlockedMessage=@"Cuckoo OS transfer gate: not authorized or packet mismatch";
 
 static inline id TIOMethodHookRead(id o,NSString *k){@try{return [o valueForKey:k];}@catch(__unused NSException *e){return nil;}}
 

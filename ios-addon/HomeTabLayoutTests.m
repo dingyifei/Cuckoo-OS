@@ -141,18 +141,18 @@ int main(void){@autoreleasepool{
     // Never "0 min": no time is no badge, and an arrived trip says so whatever the minutes.
     assert(!TIOHomeTabTripBadge(-1,NO)&&!TIOHomeTabTripBadge(0,NO));
     assert([TIOHomeTabTripBadge(-1,YES) isEqual:@"Arrived"]&&[TIOHomeTabTripBadge(0,YES) isEqual:@"Arrived"]&&[TIOHomeTabTripBadge(11,YES) isEqual:@"Arrived"]);
-    assert([TIOHomeTabTurboLabel(NO,NO,11) isEqual:@"TurboIO"]&&[TIOHomeTabTurboLabel(YES,NO,11) isEqual:@"TurboIO, navigating, 11 minutes left"]);
-    assert([TIOHomeTabTurboLabel(YES,NO,1) isEqual:@"TurboIO, navigating, 1 minute left"]&&[TIOHomeTabTurboLabel(YES,NO,0) isEqual:@"TurboIO, navigating"]);
-    assert([TIOHomeTabTurboLabel(YES,NO,60) isEqual:@"TurboIO, navigating, 1 hour left"]&&[TIOHomeTabTurboLabel(YES,NO,61) isEqual:@"TurboIO, navigating, 1 hour 1 minute left"]);
-    assert([TIOHomeTabTurboLabel(YES,NO,600) isEqual:@"TurboIO, navigating, 10 hours left"]&&[TIOHomeTabTurboLabel(YES,NO,125) isEqual:@"TurboIO, navigating, 2 hours 5 minutes left"]);
-    assert([TIOHomeTabTurboLabel(YES,NO,-1) isEqual:@"TurboIO, navigating"]);
-    assert([TIOHomeTabTurboLabel(YES,YES,-1) isEqual:@"TurboIO, you have arrived"]&&[TIOHomeTabTurboLabel(YES,YES,0) isEqual:@"TurboIO, you have arrived"]&&[TIOHomeTabTurboLabel(NO,YES,-1) isEqual:@"TurboIO"]);
+    assert([TIOHomeTabTurboLabel(NO,NO,11) isEqual:@"Cuckoo"]&&[TIOHomeTabTurboLabel(YES,NO,11) isEqual:@"Cuckoo, navigating, 11 minutes left"]);
+    assert([TIOHomeTabTurboLabel(YES,NO,1) isEqual:@"Cuckoo, navigating, 1 minute left"]&&[TIOHomeTabTurboLabel(YES,NO,0) isEqual:@"Cuckoo, navigating"]);
+    assert([TIOHomeTabTurboLabel(YES,NO,60) isEqual:@"Cuckoo, navigating, 1 hour left"]&&[TIOHomeTabTurboLabel(YES,NO,61) isEqual:@"Cuckoo, navigating, 1 hour 1 minute left"]);
+    assert([TIOHomeTabTurboLabel(YES,NO,600) isEqual:@"Cuckoo, navigating, 10 hours left"]&&[TIOHomeTabTurboLabel(YES,NO,125) isEqual:@"Cuckoo, navigating, 2 hours 5 minutes left"]);
+    assert([TIOHomeTabTurboLabel(YES,NO,-1) isEqual:@"Cuckoo, navigating"]);
+    assert([TIOHomeTabTurboLabel(YES,YES,-1) isEqual:@"Cuckoo, you have arrived"]&&[TIOHomeTabTurboLabel(YES,YES,0) isEqual:@"Cuckoo, you have arrived"]&&[TIOHomeTabTurboLabel(NO,YES,-1) isEqual:@"Cuckoo"]);
     TIOSetUILanguageOverride(@"zh");
     assert([TIOHomeTabTripBadge(1,NO) isEqual:@"1 分钟"]&&[TIOHomeTabTripBadge(59,NO) isEqual:@"59 分钟"]&&[TIOHomeTabTripBadge(60,NO) isEqual:@"1 小时"]&&[TIOHomeTabTripBadge(600,NO) isEqual:@"10 小时"]);
     assert(!TIOHomeTabTripBadge(0,NO)&&[TIOHomeTabTripBadge(-1,YES) isEqual:@"已到达"]);
-    assert([TIOHomeTabTurboLabel(NO,NO,11) isEqual:@"TurboIO"]&&[TIOHomeTabTurboLabel(YES,NO,11) isEqual:@"TurboIO，正在导航，剩余 11 分钟"]&&[TIOHomeTabTurboLabel(YES,NO,1) isEqual:@"TurboIO，正在导航，剩余 1 分钟"]);
-    assert([TIOHomeTabTurboLabel(YES,NO,125) isEqual:@"TurboIO，正在导航，剩余 2 小时 5 分钟"]&&[TIOHomeTabTurboLabel(YES,NO,-1) isEqual:@"TurboIO，正在导航"]&&[TIOHomeTabTurboLabel(YES,NO,0) isEqual:@"TurboIO，正在导航"]);
-    assert([TIOHomeTabTurboLabel(YES,YES,-1) isEqual:@"TurboIO，已到达目的地"]);
+    assert([TIOHomeTabTurboLabel(NO,NO,11) isEqual:@"咕咕"]&&[TIOHomeTabTurboLabel(YES,NO,11) isEqual:@"咕咕，正在导航，剩余 11 分钟"]&&[TIOHomeTabTurboLabel(YES,NO,1) isEqual:@"咕咕，正在导航，剩余 1 分钟"]);
+    assert([TIOHomeTabTurboLabel(YES,NO,125) isEqual:@"咕咕，正在导航，剩余 2 小时 5 分钟"]&&[TIOHomeTabTurboLabel(YES,NO,-1) isEqual:@"咕咕，正在导航"]&&[TIOHomeTabTurboLabel(YES,NO,0) isEqual:@"咕咕，正在导航"]);
+    assert([TIOHomeTabTurboLabel(YES,YES,-1) isEqual:@"咕咕，已到达目的地"]);
     TIOSetUILanguageOverride(language);
     // What the tray takes from the notice: a running trip and its minutes (1 or more), or that it has arrived, nothing else.
     NSInteger minutes=99;BOOL arrived=YES;
@@ -205,7 +205,7 @@ int main(void){@autoreleasepool{
     assert(!TIOHomeTabStoredTitles(with(@"width",@"420"),420,912,34)&&!TIOHomeTabStoredTitles(with(@"width",@(NAN)),420,912,34)&&!TIOHomeTabStoredTitles(with(@"height",nil),420,912,34)&&!TIOHomeTabStoredTitles(with(@"inset",@{}),420,912,34));
     assert(!TIOHomeTabStoredTitles(with(@"titles",nil),420,912,34)&&!TIOHomeTabStoredTitles(with(@"titles",@"RayNeo"),420,912,34)&&!TIOHomeTabStoredTitles(with(@"titles",[newNames subarrayWithRange:NSMakeRange(0,3)]),420,912,34));
     assert(!TIOHomeTabStoredTitles(with(@"titles",@[@"RayNeo",@"眼镜",@"回忆",@1]),420,912,34)&&!TIOHomeTabStoredTitles(with(@"titles",@[@"RayNeo",@"眼镜",@"探索",@"回忆"]),420,912,34));
-    assert(!TIOHomeTabStoredTitles(with(@"titles",@[@"RayNeo",@"Glasses",@"记忆",@"Discover"]),420,912,34)&&!TIOHomeTabStoredTitles(with(@"titles",[newNames arrayByAddingObject:@"TurboIO"]),420,912,34));
+    assert(!TIOHomeTabStoredTitles(with(@"titles",@[@"RayNeo",@"Glasses",@"记忆",@"Discover"]),420,912,34)&&!TIOHomeTabStoredTitles(with(@"titles",[newNames arrayByAddingObject:@"Cuckoo"]),420,912,34));
     assert(!TIOHomeTabStoredLayout(nil,420,912,34)&&!TIOHomeTabStoredLayout(newLayout,912,420,34)&&!TIOHomeTabStoredLayout(@{@"items":mixed},420,912,34)&&!TIOHomeTabStoredLayout(@{@"items":@"x"},420,912,34));
     NSLog(@"PASS: stored layout read back only for its own window size, with official titles");
 }return 0;}
