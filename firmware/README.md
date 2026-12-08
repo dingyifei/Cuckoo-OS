@@ -120,6 +120,46 @@ These TMG12 limits still apply:
 - The first "UI heap" interval after the Sensors page opens can be shorter than a second.
 - The Turbo Display page has no top-app check. Behind an app that opens without hiding the menu, the page stays until its deadline (60, 120 or 300 s).
 
+### TMG23 device check
+
+> **[BLANK B3: the owner's results, item by item, or "not reported". Nothing here has run on the glasses yet.]**
+
+For the owner, with C36 installed and TMG23 flashed from it, and the C36 wire-log build recording throughout (Turbo › Settings › Developer › Wire log). Both TMG23 features, the board and the card, are in one list. The board and the 16 px card start about 30 s after each start, when the boot guard decides; before that the card is TMG22's.
+
+**Questions** (answer on the glasses)
+
+1. **Simple mode.** With the phone's simple mode on, the board stays on top of stock's minimal clock, and knob steps keep switching its pages. Acceptable?
+2. **Chinese at a 2 px row gap.** Get a long Chinese notification on the card and read all five body lines. Look for rows that run together or strokes you cannot tell apart. If it is unreadable, the pitch change can be dropped (4 lines at pitch 24), or pitch 20 asked for.
+3. **Lines with fallback characters.** Get a card whose body mixes kana, Hangul or traditional characters with plain Chinese. Look at whether you can still tell where one line ends and the next starts (fallback glyphs are taller and fill the gap).
+4. **App name and bell at lens-mid.** Get any card. Look at whether the app name (the top line) and the bell are readable, not too dim, at 16 px.
+5. **Added characters.** Get a card whose text contains 嗯 哦 嘛 哇 ① ✓ €. Look at whether they draw at the same small size as the text around them, not larger (larger means they came from the fallback font).
+6. **Page prefix.** Get a long card and turn the knob to page 2. The page should begin with "2» ". Does that read naturally?
+
+**Device checks**
+
+7. **Real iOS notifications.** A long one pages one page per detent while the menu stays still; a short one leaves the knob doing nothing. Note the longest body seen.
+8. **A card after a restart.** After a long-press restart and the reconnect, does the phone send the card again? Do this once, or wait 15 minutes before repeating it: each long-press restart counts toward the guard.
+9. **A reply-bar card** (a real SMS or iMessage). The knob moves the reply selection, nothing pages, and the click sends.
+10. **Knob calibration** with a card up shows "canceled", and calibration works again afterwards.
+11. **Dark screen, phone remote, a day of use.** On a dark screen one detent only wakes the glasses. The phone remote's NEXT and PREVIOUS page a long card. A day of normal notifications brings no restart.
+12. **Knob lag right after boot.** With a card up, before opening the launcher menu, turn the knob and note any lag.
+13. **The knob during a phone sync.** Right after the phone connects, while it syncs, turn the knob one step at a time. Look for a step that does nothing, and compare with TMG22 if you can.
+14. **A card on a dark lens** (stock behaviour, the same on TMG22). Let the lens go off, then get a notification. The card lights the lens; when it closes the lens goes off again, and the next knob turn only wakes the lens and does not move the dashboard. Note it only if it behaves differently.
+
+**Known limits to accept**
+
+15. 體 們 裡 draw as boxes on the card, as on TMG22.
+16. Before anything that carries the card font is published, the open question in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) (how the license texts travel with published binaries) needs the owner's answer. The OFL text is inside the image. This blocks publication, not the flash.
+17. The known limits in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c36--tmg23).
+
+**If the glasses restart when a notification appears, or the board freezes**
+
+- Hold the knob about 10 seconds until the glasses restart, unfolded, with no presses first. Do it four times, each within 15 minutes of a start that reached the home screen (a dark PIN-locked start: wait about one minute, no unlock needed). After the fourth restart the board, the knob hold and paging are off: TMG22 behaviour. Never press several times before holding (five presses and a hold is a factory reset), and never do it folded.
+- This is not permanent. After three starts with the board off, each up 15 minutes with at least 3 minutes of phone link, the board, the knob hold and paging come back for one try (probation), at most twice per build. A fault early in that start trips it off again after one restart; a probation start that stays up 15 minutes brings the board fully back, so a late crash can return. Probation end to end ran only in the emulator.
+- If restarts keep coming with each notification, turn off notification forwarding on the phone.
+- Or go back to C35 + TMG22. C36 can flash only TMG23 or stock, so going back to TMG22 means installing C35 first ([Going back](../ios-addon/OTA.md#going-back)).
+- The lasting fixes are notification forwarding off, or that rollback.
+
 ### Device check
 
 The owner ran items 1 to 10 on 2026-11-22 and 2026-11-23, on TMG14 with C23 and then on TMG15 with C24. All passed. Items 11 to 13 are new in TMG16 and TMG17; the owner confirmed them when accepting TMG17 on 2026-11-26. Items 14 to 16 are new in TMG18. The owner flashed TMG18 on 2026-11-28 with the C27 wire-log build installed and reported that the Battery page looks about right.
