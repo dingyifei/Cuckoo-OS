@@ -493,7 +493,11 @@ void lock_hook_wheel_read(void *indev,void *data){
   wheel_read_open(c,indev,data);
   if(*(int16_t *)(d+TIO_STOCK_INDEV_DATA_ENC_DIFF)){
    uint32_t ms=stream_tick();t->screen_on=focus_screen_on();
-   if(tlk_input(t,TLK_IN_OTHER,0,now_s(),ms)){*(int16_t *)(d+TIO_STOCK_INDEV_DATA_ENC_DIFF)=0;sync(c,ms);}   /* idle passed: locked now */
+   if(tlk_input(t,TLK_IN_OTHER,0,now_s(),ms)){   /* idle passed: locked now */
+    *(int16_t *)(d+TIO_STOCK_INDEV_DATA_ENC_DIFF)=0;
+    if(c->card_step)c->card_step=0;   /* TMG24 F3: the zeroed step takes its step record along (the locked polls never clear it) */
+    sync(c,ms);
+   }
   }
   return;
  }

@@ -438,6 +438,16 @@ static void t_locked_and_unlocked(void)
   next_diff = 1;
   mark();
   CHECK(poll_once() == 1 && stock_wheel_calls == stock0 + 1 && c->card_acc == 0 && c->card_step == 0);
+  /* TMG24 F3: a held poll in TLK_UNLOCKED whose step finds the idle time passed with the screen off: tlk_input locks and
+   * the step is zeroed, and the step record goes with it, so no KEY can page the card on it while locked */
+  card_up = true;
+  screen = false;
+  pmu += 300;
+  queue(400, 2);
+  mark();
+  CHECK(poll_once() == 0 && tlk_locked(&c->svc.lock) && stock_wheel_calls == stock0 && c->card_step == 0);
+  CHECK(lock_notif_held_slot() == NULL);
+  screen = true;
 }
 
 static void *no_alloc(size_t a, size_t n) { (void)a; (void)n; return NULL; }
