@@ -11,8 +11,12 @@ def stage(root,label,folder):
     shutil.copyfile(FW/'build-inputs.json',tree/'build-inputs.json')
     if label is not None:(tree/'RELEASE').write_text(label)
     return tree
+def product(label):
+    """The rename (tmg24): CuckooOS from TMG24 on; TMG23 and earlier, and every non-TMG label, keep TurboIO."""
+    m=re.match(r'TMG([0-9]+)(?![0-9])',label)
+    return 'CuckooOS' if m and int(m.group(1))>=24 else 'TurboIO'
 def want_name(base,label,emu):
-    return 'StrixOS-%s-TurboIO-%s-%s.zip'%(base,label,'EMU-ONLY-NOT-FOR-DEVICE' if emu else 'CANDIDATE-NOT-APPROVED')
+    return 'StrixOS-%s-%s-%s-%s.zip'%(base,product(label),label,'EMU-ONLY-NOT-FOR-DEVICE' if emu else 'CANDIDATE-NOT-APPROVED')
 def refused(f,why):
     """Refusals of the emuOnly rules are AssertionErrors whose message starts with emuOnly:."""
     try:f()
@@ -78,6 +82,16 @@ def main():
         tree=stage(tmp/'same','TMG8\n','release-tmg8')
         first=load(tree/'tools/phone_pins.py','p_same_1').release_label();(tree/'RELEASE').write_text('TMG9\n')
         assert first=='TMG8' and load(tree/'tools/phone_pins.py','p_same_2').release_label()=='TMG9'
+        # The product in the name (tmg24 rename): TMG24 and later say CuckooOS, keeping the base, the label and the safety
+        # tail; TMG23 and earlier keep TurboIO, so every recorded name is unchanged. Spelled out, not via want_name.
+        for value,want in (('TMG24\n','StrixOS-%s-CuckooOS-TMG24-CANDIDATE-NOT-APPROVED.zip'%base),('TMG25\n','StrixOS-%s-CuckooOS-TMG25-CANDIDATE-NOT-APPROVED.zip'%base),
+                           ('TMG100\n','StrixOS-%s-CuckooOS-TMG100-CANDIDATE-NOT-APPROVED.zip'%base),('TMG23\n','StrixOS-%s-TurboIO-TMG23-CANDIDATE-NOT-APPROVED.zip'%base),
+                           ('TMG2\n','StrixOS-%s-TurboIO-TMG2-CANDIDATE-NOT-APPROVED.zip'%base),('TMG9\n','StrixOS-%s-TurboIO-TMG9-CANDIDATE-NOT-APPROVED.zip'%base)):
+            tree=stage(tmp/('name-'+value.strip().lower()),value,'release-name');b=load(tree/'build.py','b_name_'+value.strip().lower())
+            assert not b.emu_only(inputs) and b.archive_name()==want,(value,b.archive_name())
+        assert build.archive_name(base='1.0.6.11',emu_only=True).endswith('-'+label+'-EMU-ONLY-NOT-FOR-DEVICE.zip')
+        assert build.twin_archive_name('1.0.6.11','TMG24-INJECT-3')=='StrixOS-1.0.6.11-CuckooOS-TMG24-INJECT-3-NOT-FOR-DEVICE.zip'
+        assert build.twin_archive_name('1.0.6.11','TMG23-INJECT-3')=='StrixOS-1.0.6.11-TurboIO-TMG23-INJECT-3-NOT-FOR-DEVICE.zip'
         # A missing or malformed RELEASE fails closed; nothing falls back to the folder name.
         for bad in (None,'','tmg8\n','TMG8 TMG9\n','TMG\n','release-tmg8\n'):
             tree=stage(tmp/('bad%d'%abs(hash(bad))),bad,'release-tmg5')
@@ -85,5 +99,5 @@ def main():
                 try:getattr(reader,name)()
                 except (AssertionError,ValueError,OSError):continue
                 raise SystemExit('malformed RELEASE accepted: %r'%(bad,))
-    print('PASS release label: one source (RELEASE), folder-name independent, fails closed; build.py archive name and phone_pins.py agree; EMU name for emuOnly trees and bases with no phone release')
+    print('PASS release label: one source (RELEASE), folder-name independent, fails closed; build.py archive name and phone_pins.py agree; EMU name for emuOnly trees and bases with no phone release; CuckooOS in the name from TMG24 on, TurboIO up to TMG23')
 if __name__=='__main__':main()

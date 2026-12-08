@@ -364,6 +364,13 @@ def emu_only(spec):
 _spec_emu_only = emu_only
 
 
+def product_name(label):
+    """The product in a ZIP name: CuckooOS from TMG24 on (the rename), TurboIO for every earlier TMG label and for any
+    other label (EMU-ONLY-<NAME>), so a recorded name never changes. A twin label (TMG24-INJECT-3) follows its TMG number."""
+    m = re.match(r'TMG([0-9]+)(?![0-9])', label)
+    return 'CuckooOS' if m and int(m.group(1)) >= 24 else 'TurboIO'
+
+
 def archive_name(root=None, base=None, emu_only=None):
     """The candidate name, or the EMU name for an emulator-only build. With no base, base and emuOnly come from
     build-inputs.json; with a base and no emu_only, emu-only follows the base (a base with no phone release)."""
@@ -379,13 +386,14 @@ def archive_name(root=None, base=None, emu_only=None):
         assert isinstance(emu, bool), 'emuOnly: must be true or false, not %r' % (emu,)
         assert emu or phone, 'emuOnly: stock %s has no phone release; only the EMU name is allowed' % base
     tail = '-EMU-ONLY-NOT-FOR-DEVICE.zip' if emu else '-CANDIDATE-NOT-APPROVED.zip'
-    return 'StrixOS-' + base + '-TurboIO-' + release_label(root) + tail
+    label = release_label(root)
+    return 'StrixOS-' + base + '-' + product_name(label) + '-' + label + tail
 
 
 def twin_archive_name(base, label):
     """A twin's ZIP name: its INJECT label, and NOT-FOR-DEVICE, never the candidate name."""
     assert re.fullmatch(r'TMG[0-9]+-INJECT-[0-9]+', label), 'inject twin: bad label %s' % label
-    return 'StrixOS-' + base + '-TurboIO-' + label + '-NOT-FOR-DEVICE.zip'
+    return 'StrixOS-' + base + '-' + product_name(label) + '-' + label + '-NOT-FOR-DEVICE.zip'
 
 
 def core_identity(files, base):

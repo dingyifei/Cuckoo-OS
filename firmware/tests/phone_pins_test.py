@@ -80,11 +80,11 @@ def emu_planted(tool,why,releases_file,zips,name,plant=None):
         source=zips[spec['zip']['sha256']]
         if plant=='label':spec['label']='TMG99'
         if plant=='record':tree['archive']={**tree['archive'],'sha256':spec['zip']['sha256'],'bytes':spec['zip']['bytes']}
-        if plant=='name':spec['zip']['input']='tmg99/StrixOS-1.0.6.11-TurboIO-TMG99-EMU-ONLY-NOT-FOR-DEVICE.zip'
+        if plant=='name':spec['zip']['input']='tmg99/StrixOS-1.0.6.11-CuckooOS-TMG99-EMU-ONLY-NOT-FOR-DEVICE.zip'
         inputs=tmp/'inputs'
         if plant in ('shape','cores'):
             raw=emu_stand_in(plant,source,load(FW/'build.py','phone_pins_plant_build_'+plant))   # the real tree's stock ZIP paths
-            spec['label']='TMG98';spec['zip']={'input':'tmg98/StrixOS-1.0.6.11-TurboIO-TMG98-CANDIDATE-NOT-APPROVED.zip',
+            spec['label']='TMG98';spec['zip']={'input':'tmg98/StrixOS-1.0.6.11-CuckooOS-TMG98-CANDIDATE-NOT-APPROVED.zip',
                 'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
             (inputs/'tmg98').mkdir(parents=True);(inputs/spec['zip']['input']).write_bytes(raw)
         data['releases']={name:rel}
