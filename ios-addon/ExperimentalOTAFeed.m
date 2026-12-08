@@ -173,7 +173,7 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
             if(_archive&&[kind isEqual:@"firmware"]){
                 // The name and text RayNeo shows for the update: the stock package is named as plain stock firmware.
                 BOOL stock=[package[@"kind"] isEqual:@"STOCK"];
-                NSString *task=stock?[@"Stock " stringByAppendingString:TIO_FW_BASE]:[NSString stringWithFormat:@"Turbo Menu %@ PRIVATE EXPERIMENT",package[@"name"]];
+                NSString *task=stock?[@"Stock " stringByAppendingString:TIO_FW_BASE]:[NSString stringWithFormat:@"Cuckoo OS %@ PRIVATE EXPERIMENT",package[@"name"]];
                 NSString *desc=stock?[NSString stringWithFormat:@"Stock %@.",TIO_FW_BASE]:ModifiedDescription(package);
                 data=@{@"taskName":task,@"appName":@"Strix OS",@"packageName":@"Strix OS",@"versionName":TIO_FW_FEED_VERSION_NAME,@"versionCode":@(TIO_FW_FEED_VERSION_CODE),@"upgradeType":@1,@"userScope":@0,@"updateDesc":desc,@"appIcon":@"",@"apkSize":@(_archive.length),@"apkMd5":_md5,@"downloadUrl":[NSString stringWithFormat:@"http://127.0.0.1:%u/p/%@/%@.zip",_port,_token,TIO_FW_OTA_FOLDER]};
             }

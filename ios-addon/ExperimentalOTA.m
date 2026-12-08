@@ -61,7 +61,7 @@ NSDictionary *TIOCheckExperimentalOTA(NSData *data,NSDictionary *package,NSError
     // The exact archive has independently passed full ZIP/manifest/AP auditing
     // on Mac (phone_pins.py). This is exact-byte identity, not a generic ZIP manifest parser.
     BOOL stock=[package[@"kind"] isEqual:@"STOCK"];NSUInteger members=[package[@"memberPins"] count];NSArray *changed=TIOOTAChangedPayloads(package);
-    return @{@"schema":@1,@"candidate":stock?TIOOTAPackageDisplayName(package):[@"Turbo Menu " stringByAppendingString:package[@"name"]],@"package":package[@"name"],@"baseFirmware":TIO_FW_BASE,
+    return @{@"schema":@1,@"candidate":stock?TIOOTAPackageDisplayName(package):[@"Cuckoo OS " stringByAppendingString:package[@"name"]],@"package":package[@"name"],@"baseFirmware":TIO_FW_BASE,
              @"archiveSHA256":hex,@"archiveBytes":@(data.length),@"changedPayloads":changed,
              @"unchangedPayloadCount":@(members-1-changed.count),@"integrityPassed":@YES,@"sent":@NO,
              @"runtimeValidated":@NO,@"officialDispatchConnected":@NO};
@@ -132,5 +132,5 @@ NSDictionary<NSString *,NSData *> *TIOCopyExperimentalOTAPayloads(NSURL *directo
 NSDictionary *TIOCheckOfficialOTADirectory(NSURL *directory,NSDictionary *package,NSError **error){
     NSDictionary *files=TIOCopyExperimentalOTAPayloads(directory,package,error);if(!files)return nil;
     BOOL stock=[package[@"kind"] isEqual:@"STOCK"];
-    return @{@"candidate":stock?TIOOTAPackageDisplayName(package):[@"Turbo Menu " stringByAppendingString:package[@"name"]],@"package":package[@"name"],@"checkedMembers":@(files.count),@"integrityPassed":@YES,@"transferSessionBound":@NO,@"sent":@NO,@"flashAuthorized":@NO};
+    return @{@"candidate":stock?TIOOTAPackageDisplayName(package):[@"Cuckoo OS " stringByAppendingString:package[@"name"]],@"package":package[@"name"],@"checkedMembers":@(files.count),@"integrityPassed":@YES,@"transferSessionBound":@NO,@"sent":@NO,@"flashAuthorized":@NO};
 }

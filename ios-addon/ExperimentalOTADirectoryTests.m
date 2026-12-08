@@ -8,7 +8,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     NSURL *candidate=[NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[1]] isDirectory:YES];
     NSURL *original=[NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[2]] isDirectory:YES];NSError *error=nil;
     NSDictionary *tmg=TIOOTAPackageAt(0),*stock=TIOOTAPackageAt(1);assert(tmg&&stock);NSDictionary *pins=tmg[@"memberPins"];
-    NSDictionary *good=TIOCheckOfficialOTADirectory(candidate,tmg,&error);assert(good&&!error);assert([good[@"checkedMembers"] unsignedIntegerValue]==pins.count);assert(![good[@"transferSessionBound"] boolValue]);assert(![good[@"flashAuthorized"] boolValue]);assert([good[@"candidate"] isEqual:[@"Turbo Menu " stringByAppendingString:tmg[@"name"]]]);
+    NSDictionary *good=TIOCheckOfficialOTADirectory(candidate,tmg,&error);assert(good&&!error);assert([good[@"checkedMembers"] unsignedIntegerValue]==pins.count);assert(![good[@"transferSessionBound"] boolValue]);assert(![good[@"flashAuthorized"] boolValue]);assert([good[@"candidate"] isEqual:[@"Cuckoo OS " stringByAppendingString:tmg[@"name"]]]);
     // argv[2] is the base's stock members: they fail as the TMG package and pass as the stock package; the TMG folder
     // fails as the stock package. The message names the package that was checked.
     assert([fm fileExistsAtPath:original.path]);assert(!TIOCheckOfficialOTADirectory(original,tmg,&error));assert([error.localizedDescription containsString:tmg[@"name"]]);
