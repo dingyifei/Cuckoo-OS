@@ -15,11 +15,15 @@
  *   than TBL_STALE_PERIODS: not held. After a failed read no read is made for TBL_RETRY_PERIODS worth of ticks (30 s),
  *   and that back-off survives a new insertion, so the pause the failed read itself causes cannot cut it short. Reads go
  *   through the stock read primitive on the gauge work queue, before that call's keep-alive (decomp batt
- *   CHARGE-LIMIT-RE-ANSWERS.md R1: no lock or bus semaphore held there), and the chip's last-call tick is moved to when
- *   they ended, so a slow read does not count as a gap in feeding.
+ *   CHARGE-LIMIT-RE-ANSWERS.md R1: no lock or bus semaphore held there), and the last-call tick of each chip fed within
+ *   the gap is moved to when they ended (TMG24 N2: the other chip's too, which waits behind the read on the same work
+ *   queue), so a slow read does not count as a gap in feeding on either chip.
  * - VCell under the floor at the last read: a held side is released and a side at the stop threshold does not start a
- *   hold, until a read shows VCell at or above the floor again (a gauge reporting a high level for a low cell). It never
- *   turns the limit off for the rest of an insertion: plugged in low, a side charges to the target and is held there.
+ *   hold, until a read shows VCell at or above the floor again (a gauge reporting a high level for a low cell). After a
+ *   release by the floor (TMG24 N1), that side starts no new hold in this insertion until a read shows VCell at the floor
+ *   + 100 mV or more, so a cell that rests under the floor once held does not alternate held / low_vcell at each read.
+ *   It never turns the limit off for the rest of an insertion: plugged in low, a side charges to the target and is held
+ *   there.
  * - Otherwise held while the level is at or above the stop threshold, and, once held, until it falls below the resume
  *   threshold (5 displayed points lower). A new insertion clears the held state and judges against the stop threshold
  *   again.
@@ -42,6 +46,7 @@
                                       failed read, decomp batt CHARGE-LIMIT-RE-ANSWERS.md R1 2e) stalls the gauge work
                                       queue at most once per 30 s per chip (battery_limit_test.c: 1.0 s and 1.2 s reads) */
 #define TBL_VCELL_FLOOR_RAW 49280u /* 3850 mV in VCell's 78.125 uV */
+#define TBL_VCELL_HYST_RAW 1280u   /* TMG24 N1: 100 mV in VCell's 78.125 uV, the floor's hysteresis after a floor release */
 #define TBL_REG_REPSOC 0x006u
 #define TBL_REG_VCELL 0x01au
 /* Raw RepSOC thresholds of a valid nonzero target. stop: the glasses show the target from here up; resume: they show
