@@ -1,6 +1,8 @@
 English | [中文](README-zh.md)
 
-# Turbo IO
+# Cuckoo OS
+
+*Laid in Strix's nest, hatched in QEMU.*
 
 An unofficial SDK and set of patched builds for RayNeo iO glasses. It has two parts:
 
@@ -11,7 +13,9 @@ It is for developers. It is not a finished product. If you just want to use the 
 
 There are no prebuilt or signed apps here. You merge, sign and install the addon yourself.
 
-This repository is <https://github.com/dingyifei/Turbo-IO>. It is a fork of the upstream project [Turbo1123/Turbo-IO](https://github.com/Turbo1123/Turbo-IO).
+Cuckoo OS is the project's new name. The app, the code and the file names still say Turbo IO or TurboIO; they change in a later release.
+
+This repository is <https://github.com/dingyifei/Cuckoo-OS>. It is a fork of the upstream project [Turbo1123/Turbo-IO](https://github.com/Turbo1123/Turbo-IO).
 
 ## What it looks like
 

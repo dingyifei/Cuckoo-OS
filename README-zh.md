@@ -1,6 +1,8 @@
 [English](README.md) | 中文
 
-# Turbo IO
+# 咕咕OS
+
+*借巢林鸮，试翼太虚。*
 
 RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两部分：
 
@@ -11,7 +13,9 @@ RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两
 
 这里没有预先构建或已签名的 App。插件需要你自己合并、签名和安装。
 
-本仓库是 <https://github.com/dingyifei/Turbo-IO>，派生自上游项目 [Turbo1123/Turbo-IO](https://github.com/Turbo1123/Turbo-IO)。
+咕咕OS 是本项目的新名字。App、代码和文件名里仍写作 Turbo IO 或 TurboIO，会在之后的版本中更改。
+
+本仓库是 <https://github.com/dingyifei/Cuckoo-OS>，派生自上游项目 [Turbo1123/Turbo-IO](https://github.com/Turbo1123/Turbo-IO)。
 
 ## 效果
 
