@@ -5,6 +5,7 @@
  * reads the PMU clock and the stock fold state and writes two of those bytes.
  * Fail-closed rule: a dark panel is the failure state; nothing here can stop the phone link or an OTA. */
 #include "lock_service.h"
+#include "../media-v1/media_native.h"
 #include "lock_view.h"
 #include "lock_anchor.h"
 #include "../battery-v1/battery_hold.h"
@@ -110,6 +111,8 @@ typedef struct {
  uint16_t knob_d;     /* TMG24: the knob detent D kept by global-remote-v1/remote_native.c detent_of before the menu loaded the
                          settings (the first readable load), 0 = none; dropped by every menu file write (menu_files.inc). UI thread
                          only, zeroed at boot with the rest, never touched by the lock */
+ void *media;         /* TMG24 music from any app (media-v1/media_native.h): its heap block, allocated at lock_boot next to
+                         this state and never freed, so the AMS wrappers on the bt client thread find it through the anchor */
  void *notif_ctl;     /* the paging control block: allocated by the paging callback at the first gated, held KEY of this
                          LockCtl, reused for every later card (a rebuilt card included), never freed */
 } LockCtl;
@@ -267,6 +270,8 @@ static LockCtl *any(void){LockCtl *c=lock_anchor_any();return c&&c->magic==LOCK_
 /* The charge hold's state for battery-v1 (UI thread and the gauge work queue): NULL before the lock exists or while its
  * anchor is displaced, and then no hold runs (battery_hold_skip lets stock feed). */
 TBHold *lock_hold_any(void){LockCtl *c=any();return c?&c->charge_hold:NULL;}
+/* TMG24 music (media-v1): any thread through the anchor head, NULL while displaced; lock_media_ui on the UI thread. */
+void *lock_media_any(void){LockCtl *c=any();return c?c->media:NULL;}
 /* UI thread: the head node (two loads) first, then our node anywhere in the list, then the timer scan. */
 static LockCtl *ui(void){
  LockCtl *c=any();if(c)return c;
@@ -360,6 +365,7 @@ static void tick(void *timer){
  if(seen!=c->motion_seen){c->motion_seen=seen;TR("[TurboLock] motion seen=%u on=%u state=%u",seen,c->svc.motion_on,t->state);if(c->svc.motion_on)tlk_motion(t,s);}
  tlk_tick(t,s,ms);
  sync(c,ms);persist(c);
+ media_tick(c->media,lock_anchor_present(c));   /* TMG24 music: guard-gated install, timeout, uplink (media_native.c) */
 }
 
 /* ---------------------------------------------------------------- boot */
@@ -376,6 +382,7 @@ static LockCtl *lock_boot(void){
  }
  c->svc.motion_supported=true;c->svc.motion_start=motion_start;c->motion_seen=c->motion_rx;
  c->load_ms=stream_tick();
+ c->media=media_boot();   /* TMG24 music: NULL leaves the feature off for this boot */
  native_log(1,0,0,0,"[TurboLock] boot mounted=%u load=%u state=%u ms=%u",mounted,load_kind(&c->svc),c->svc.lock.state,c->load_ms);
  c->timer=stream_timer_create(tick,LOCK_TICK_MS,c);
  /* Without a tick the lock cannot run its screens; a locked boot still goes dark and the phone can unlock. */
@@ -386,6 +393,7 @@ static LockCtl *lock_boot(void){
  return c;
 }
 static LockCtl *ui_or_boot(void){LockCtl *c=ui();return c?c:lock_boot();}
+void *lock_media_ui(void){LockCtl *c=ui();return c?c->media:NULL;}
 /* The early start: the launcher's link-callback registration (stream_register_shim, about 1.3 s before the first content
  * frame) and every launcher message. Both are on the launcher's UI thread, the one that polls the keypad (trace builds
  * log the thread id at each entry to show it). Idempotent: after the first call it only finds the state again. */

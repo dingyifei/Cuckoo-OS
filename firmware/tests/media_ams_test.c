@@ -1,0 +1,191 @@
+// Ownership oracle for the AMS wrappers (DESIGN-v2.1.md §8 test 3, with the v2.1 cases). Host only, no device.
+// A scripted dispatcher delivers events to ANCS's five table words. Each event is tagged at creation as ours (from an
+// AMS operation) or stock's. The real wrapper layer (media_hooks.c, TMA_HOST) and core (media_ams.c) run in between.
+// The oracle: the fake ANCS receives exactly the stock events, in order, with identical arguments, and never one of ours.
+#include "../src/media-v1/media_ams.h"
+#include "../src/media-v1/media_hooks.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+enum { EV_DISCONNECT, EV_DISCOVER, EV_WRITE, EV_SUBSCRIBE, EV_NOTIFY };
+typedef struct { int kind; void *conn; uint8_t status; uint8_t uuid[TMA_UUID_BYTES]; bool has_uuid; uint16_t start, end, handle; bool enable;
+  uint8_t data[64]; uint16_t len; bool ours; } Ev;
+
+static Ev queue[256]; static unsigned qh, qt;
+static Ev ancs_log[256]; static unsigned nlog;
+static unsigned table;                 /* words currently ours (TMA_W_*) */
+static TMAState st; static bool anchor = true;
+static int busy = 0;                   /* ANCS's byte +5 */
+static bool ams_present = true; static uint8_t our_status[8]; static unsigned our_ops;
+static uint32_t clock_ms;
+static void *deleted;                  /* the dispatcher drops events for a deleted conn (N5) */
+static unsigned gatt_calls, queued_search;
+enum { AMS_START = 0x40, AMS_END = 0x4f, EU = 0x45, ANCS_NS = 0x21, ANCS_CP = 0x24, ANCS_DS = 0x27, SC = 0x0c };
+static int conn_a, conn_b;
+
+static void push(Ev e) { assert(qt < 256); queue[qt++] = e; }
+static Ev ev(int kind, void *conn) { Ev e; memset(&e, 0, sizeof e); e.kind = kind; e.conn = conn; return e; }
+static Ev disc_result(void *c, const uint8_t *u, uint16_t s, uint16_t e2, bool ours) { Ev e = ev(EV_DISCOVER, c); memcpy(e.uuid, u, 20); e.has_uuid = true; e.start = s; e.end = e2; e.ours = ours; return e; }
+static Ev disc_done(void *c, bool ours) { Ev e = ev(EV_DISCOVER, c); e.has_uuid = true; e.ours = ours; return e; }   /* type-0 uuid */
+static Ev sub_done(void *c, uint16_t h, uint8_t s, bool ours) { Ev e = ev(EV_SUBSCRIBE, c); e.handle = h; e.status = s; e.enable = true; e.ours = ours; return e; }
+static Ev wr_done(void *c, uint16_t h, uint8_t s, bool ours) { Ev e = ev(EV_WRITE, c); e.handle = h; e.status = s; e.ours = ours; return e; }
+static Ev note(void *c, uint16_t h, const char *d, uint16_t n, bool ours) { Ev e = ev(EV_NOTIFY, c); e.handle = h; memcpy(e.data, d, n); e.len = n; e.ours = ours; return e; }
+
+/* ---- fake stock behind the core ---- */
+static uint8_t next_status(void) { return our_ops < 8 ? our_status[our_ops++] : 0; }
+static int f_discover(void *ctx, void *conn, const uint8_t *u) { (void)ctx; gatt_calls++; assert(!memcmp(u, tma_ams_uuid, 20));
+  if (busy) queued_search++;                               /* would queue behind ANCS: C1 must make this impossible */
+  if (ams_present) { push(disc_result(conn, tma_ams_uuid, AMS_START, AMS_END, true)); push(disc_done(conn, true)); }
+  return 0; }
+static int f_find(void *ctx, void *conn, uint16_t s, uint16_t e, const uint8_t *u, uint16_t *h) { (void)ctx; (void)conn; gatt_calls++;
+  assert(s == AMS_START && e == AMS_END && !memcmp(u, tma_eu_uuid, 20)); *h = EU; return 0; }
+static int f_sub(void *ctx, void *conn, uint16_t h, uint8_t ccc) { (void)ctx; gatt_calls++; assert(h == EU && ccc == 1); push(sub_done(conn, h, next_status(), true)); return 0; }
+static int f_write(void *ctx, void *conn, uint16_t h, const uint8_t *d, uint16_t n) { (void)ctx; (void)d; (void)n; gatt_calls++; assert(h == EU); push(wr_done(conn, h, next_status(), true)); return 0; }
+static int f_busy(void *ctx, void *conn) { (void)ctx; return conn == deleted ? -1 : busy; }
+static void f_restore(void *ctx, unsigned mask) { (void)ctx; assert((table & mask) == mask); table &= ~mask; }
+static uint32_t f_now(void *ctx) { (void)ctx; return clock_ms; }
+static const TMAStock stock = {NULL, f_discover, f_find, f_sub, f_write, f_busy, f_restore, f_now};
+TMAState *tmh_state(void) { return anchor ? &st : NULL; }
+const TMAStock *tmh_stock(void) { return &stock; }
+
+/* ---- fake ANCS originals: log what they get ---- */
+static Ev cur;                         /* the event being dispatched */
+static void logit(void) { assert(nlog < 256); ancs_log[nlog++] = cur; }
+void tmh_orig_disconnect(void *c, const void *a) { (void)a; assert(c == cur.conn); logit(); }
+void tmh_orig_discover(void *c, uint8_t s, const uint8_t *u, uint16_t a, uint16_t b) {
+  assert(c == cur.conn && s == cur.status && a == cur.start && b == cur.end && (u ? !memcmp(u, cur.uuid, 20) : !cur.has_uuid)); logit(); }
+void tmh_orig_write(void *c, uint8_t s, uint16_t h) { assert(c == cur.conn && s == cur.status && h == cur.handle); logit(); }
+void tmh_orig_subscribe(void *c, uint8_t s, uint16_t h, bool e) { assert(c == cur.conn && s == cur.status && h == cur.handle && e == cur.enable); logit(); }
+void tmh_orig_notify(void *c, uint16_t h, const uint8_t *d, uint16_t n) { assert(c == cur.conn && h == cur.handle && n == cur.len && !memcmp(d, cur.data, n)); logit(); }
+
+/* The dispatcher: one table load per event; ours words go to the wrappers, others straight to the original. */
+static void run(void) {
+  while (qh < qt) {
+    cur = queue[qh++];
+    if (cur.conn && cur.conn == deleted) continue;
+    const uint8_t *u = cur.has_uuid ? cur.uuid : NULL;
+    switch (cur.kind) {
+    case EV_DISCONNECT: if (table & TMA_W_DISCONNECT) tmh_disconnect(cur.conn, NULL); else tmh_orig_disconnect(cur.conn, NULL); break;
+    case EV_DISCOVER: if (table & TMA_W_DISCOVER) tmh_discover(cur.conn, cur.status, u, cur.start, cur.end); else tmh_orig_discover(cur.conn, cur.status, u, cur.start, cur.end); break;
+    case EV_WRITE: if (table & TMA_W_WRITE) tmh_write(cur.conn, cur.status, cur.handle); else tmh_orig_write(cur.conn, cur.status, cur.handle); break;
+    case EV_SUBSCRIBE: if (table & TMA_W_SUBSCRIBE) tmh_subscribe(cur.conn, cur.status, cur.handle, cur.enable); else tmh_orig_subscribe(cur.conn, cur.status, cur.handle, cur.enable); break;
+    case EV_NOTIFY: if (table & TMA_W_NOTIFY) tmh_notify(cur.conn, cur.handle, cur.data, cur.len); else tmh_orig_notify(cur.conn, cur.handle, cur.data, cur.len); break;
+    }
+  }
+}
+
+/* Oracle: ancs_log equals the stock events of queue[0..qt) in order (minus deleted-conn drops). */
+static unsigned leaks;
+static void oracle(bool allow_leak) {
+  unsigned j = 0; leaks = 0;
+  for (unsigned i = 0; i < qt; i++) {
+    if (queue[i].conn && queue[i].conn == deleted && i >= 0) { /* may or may not have been dropped; skip both sides */ }
+    if (queue[i].ours) { if (j < nlog && !memcmp(&ancs_log[j], &queue[i], sizeof(Ev))) { leaks++; j++; } continue; }
+    if (j < nlog && !memcmp(&ancs_log[j], &queue[i], sizeof(Ev))) { j++; continue; }
+    assert(queue[i].conn == deleted);   /* a stock event may only be missing when the dispatcher dropped it */
+  }
+  assert(j == nlog);
+  if (!allow_leak) assert(leaks == 0);
+}
+
+static void publish(void *ctx) { (void)ctx; table = TMA_W_ALL; }
+static void reset(void) {
+  memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
+  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0;
+}
+/* ANCS's own connect sequence on c: discovery phase 1 (0x1801) and 2 (ANCS), then its three subscribes. */
+static const uint8_t u1801[TMA_UUID_BYTES] = {2, 0, 0, 0, 0x01, 0x18}, uancs[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xd0, 0x00, 0x2d, 0x12};
+static void ancs_connect(void *c) {
+  busy = 1; push(disc_result(c, u1801, 1, 9, false)); push(disc_done(c, false)); push(disc_result(c, uancs, 0x20, 0x2f, false));
+  run(); busy = 0; push(disc_done(c, false)); run();      /* ANCS clears +5 at its phase-2 end */
+  push(sub_done(c, SC, 0, false)); push(sub_done(c, ANCS_NS, 0, false)); push(sub_done(c, ANCS_DS, 0, false)); run();
+}
+static void track(void *c, int attr, const char *v) { char b[64]; b[0] = 2; b[1] = (char)attr; b[2] = 0; size_t n = strlen(v); memcpy(b + 3, v, n); push(note(c, EU, b, (uint16_t)(n + 3), true)); }
+
+int main(void) {
+  void *A = &conn_a, *B = &conn_b; TMPSnapshot snap; bool stopped;
+
+  // S1: install, ANCS connects, AMS starts after cache-checked evidence, a title arrives.
+  reset(); assert(tma_install(&st, publish, NULL) && table == TMA_W_ALL);
+  ancs_connect(A); assert(st.phase == TMA_READY && st.eu == EU && !queued_search);
+  track(A, 2, "Hello"); push(note(A, ANCS_NS, "n", 1, false)); run(); oracle(false);
+  assert(tma_read(&st, &snap, &stopped) && snap.title_len == 5 && !memcmp(snap.title, "Hello", 5) && !stopped);
+  assert(!tma_install(&st, publish, NULL));                                            /* C3 latch */
+
+  // S2: Service Changed arrives between our search and its answer; ANCS's rediscovery runs; P4 afterwards.
+  reset(); tma_install(&st, publish, NULL); busy = 0;
+  push(note(A, ANCS_NS, "x", 1, false)); push(wr_done(A, ANCS_CP, 0, false)); /* evidence (notify), then the start trigger */
+  ams_present = false; qh = 0; run(); assert(st.phase == TMA_SEARCH && gatt_calls == 1);
+  ams_present = true; push(note(A, SC, "sc", 2, false));                               /* ANCS sets +5 in its notify callback */
+  busy = 1; run();
+  push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true)); push(disc_done(A, true));   /* our late answer, first in line */
+  push(disc_result(A, u1801, 1, 9, false)); push(disc_done(A, false)); run(); busy = 0; push(disc_done(A, false)); run();
+  oracle(false); assert(st.phase == TMA_STOPPED);
+
+  // S3: ANCS re-subscribe crossing our subscribe; S4: ANCS Control Point write with status 3 while ours is pending.
+  reset(); tma_install(&st, publish, NULL); ancs_connect(A);
+  push(sub_done(A, ANCS_NS, 0, false)); push(wr_done(A, ANCS_CP, 3, false)); run(); oracle(false); assert(st.phase == TMA_READY);
+
+  // S5: our write completes with status 3: absorbed, never reaches ANCS, the feature is disabled.
+  reset(); tma_install(&st, publish, NULL); our_status[1] = 3; ancs_connect(A); oracle(false);
+  assert(st.disabled && st.phase == TMA_STOPPED && (table & TMA_W_NOTIFY) && (table & TMA_W_DISCOVER) && !(table & TMA_W_WRITE));
+  push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);                 /* everything goes back at disconnect */
+
+  // S6: disconnect with an operation pending, then a new link on the same object address.
+  reset(); tma_install(&st, publish, NULL); ams_present = false; busy = 0;
+  push(sub_done(A, ANCS_DS, 0, false)); run(); assert(st.phase == TMA_SEARCH);
+  push(ev(EV_DISCONNECT, A)); run(); deleted = A; push(disc_result(A, tma_ams_uuid, 1, 2, true)); run(); deleted = NULL;
+  assert(st.phase == TMA_IDLE && !st.conn);
+  push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_IDLE);             // S7: fresh link, no C1 evidence: no search
+  oracle(false);
+
+  // S8: AMS absent. The 5 s tick disables; the discover word stays until disconnect and passes ANCS's own events.
+  reset(); tma_install(&st, publish, NULL); ams_present = false; busy = 0;
+  push(sub_done(A, ANCS_DS, 0, false)); run(); assert(st.phase == TMA_SEARCH);
+  clock_ms += 4999; tma_tick(&st, clock_ms); assert(!st.disabled); clock_ms += 2; tma_tick(&st, clock_ms); assert(st.disabled);
+  push(note(A, ANCS_NS, "y", 1, false)); run(); assert(table & TMA_W_DISCOVER);
+  busy = 1; push(disc_result(A, u1801, 1, 9, false)); push(disc_done(A, false)); run(); busy = 0;
+  assert(table & TMA_W_DISCOVER); push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);
+
+  // S9: disabled (switch off) while our subscribe is pending: its completion is absorbed, then the word goes back.
+  reset(); tma_install(&st, publish, NULL);
+  push(note(A, ANCS_NS, "z", 1, false)); push(wr_done(A, ANCS_CP, 0, false)); qh = 0;
+  run();                                                                               /* search answered at once: phase SUBSCRIBE */
+  assert(st.phase == TMA_SUBSCRIBE || st.phase == TMA_WRITE_TRACK || st.phase == TMA_READY);
+  reset(); tma_install(&st, publish, NULL);
+  push(note(A, ANCS_NS, "z", 1, false)); run();
+  push(wr_done(A, ANCS_CP, 0, false));
+  cur = queue[qh++]; tmh_write(cur.conn, cur.status, cur.handle);                      /* start: search queued */
+  cur = queue[qh++]; tmh_discover(cur.conn, cur.status, cur.uuid, cur.start, cur.end);
+  cur = queue[qh++]; tmh_discover(cur.conn, cur.status, cur.uuid, cur.start, cur.end); /* subscribe now pending */
+  assert(st.phase == TMA_SUBSCRIBE); tma_disable(&st);
+  push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
+  assert(st.phase == TMA_STOPPED && !(table & TMA_W_SUBSCRIBE) && !(table & TMA_W_WRITE) && (table & TMA_W_NOTIFY));
+
+  // S10: the anchor is missing: pure pass-through; an operation of ours then leaks (the stated residual).
+  reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "w", 1, false)); push(wr_done(A, ANCS_CP, 0, false)); qh = 0;
+  cur = queue[qh++]; tmh_notify(cur.conn, cur.handle, cur.data, cur.len);
+  cur = queue[qh++]; tmh_write(cur.conn, cur.status, cur.handle);
+  anchor = false; run(); oracle(true); assert(leaks == 2);
+
+  // S12: the HAL-malloc residual: our completion with no AMS result in front is passed to ANCS (stated in the report).
+  reset(); tma_install(&st, publish, NULL); ams_present = false; push(sub_done(A, ANCS_DS, 0, false)); run();
+  push(disc_done(A, true)); run(); oracle(true); assert(leaks == 1 && st.phase == TMA_SEARCH);
+
+  // S13: P4 after READY: Service Changed stops AMS for the link; EU updates are dropped, not handed to ANCS; no restart.
+  reset(); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY);
+  unsigned calls = gatt_calls; push(note(A, SC, "sc", 2, false)); busy = 1; run(); assert(st.phase == TMA_STOPPED);
+  busy = 0; track(A, 2, "Later"); push(sub_done(A, ANCS_NS, 0, false)); push(wr_done(A, ANCS_CP, 0, false)); run();
+  oracle(false); assert(gatt_calls == calls && tma_read(&st, &snap, &stopped) && stopped);
+
+  // A second ANCS link (another device) is never adopted while one is ours, and gets nothing claimed.
+  reset(); tma_install(&st, publish, NULL); ancs_connect(A); ancs_connect(B); push(note(B, EU, "\x02\x02\x00x", 4, false)); run(); oracle(false);
+
+  // Nothing is ever claimed before install.
+  reset(); table = TMA_W_ALL; ancs_connect(A); track(A, 2, "x"); queue[qt - 1].ours = false; run(); oracle(false); assert(!gatt_calls);
+
+  puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
+       "disable with a pending op, missing anchor, malloc residual, P4, second link, not installed)");
+  return 0;
+}

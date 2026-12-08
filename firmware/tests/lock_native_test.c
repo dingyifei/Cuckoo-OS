@@ -156,6 +156,11 @@ static int logs;void native_log(unsigned a,unsigned b,unsigned c,unsigned d,cons
 
 #include "../src/lock-v1/lock_anchor.c"
 #include "../src/lock-v1/lock_native.c"
+/* TMG24 music (media-v1, tested by media_ams_test.c and media_codec_test.c): the lock only allocates the block and ticks it.
+   A NULL block leaves the feature off, as an allocation failure does on the glasses. */
+static int media_boots,media_ticks;
+TMedia *media_boot(void){media_boots++;return NULL;}
+void media_tick(TMedia *m,bool anchor_present){(void)anchor_present;assert(!m);media_ticks++;}
 
 /* ------------------------------------------------------------------ helpers */
 enum {T0=1800000000};

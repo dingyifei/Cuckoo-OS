@@ -1,0 +1,50 @@
+#include "media_store.h"
+#include "media_codec.h"
+#include <string.h>
+static uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static void put32(uint8_t *p, uint32_t n) { for (unsigned i = 0; i < 4; i++) p[i] = (uint8_t)(n >> (8 * i)); }
+void tms_file_encode(uint8_t *p, unsigned on, uint32_t generation) {
+  if (!p) return;
+  memset(p, 0, 20); memcpy(p, "TMS1", 4); p[4] = 1; p[5] = (uint8_t)on; put32(p + 8, generation); put32(p + 16, tmn_crc(p, 16));
+}
+bool tms_file_decode(const uint8_t *p, int n, TMSStored *out) {
+  if (!p || !out || n != 20 || memcmp(p, "TMS1", 4) || p[4] != 1 || p[5] > 1 || p[6] || p[7] || !get32(p + 8) || get32(p + 12) ||
+      get32(p + 16) != tmn_crc(p, 16)) return false;
+  *out = (TMSStored){.generation = get32(p + 8), .readable = true, .on = p[5]};
+  return true;
+}
+/* As tls_load: the newer valid bank by serial order; equal generations with different values, or a half-circle
+ * apart, are ambiguous and read as off and unreadable (no store until a later boot reads cleanly). */
+TMSStored tms_load(const TMSIO *io) {
+  TMSStored s = {.bank = 1, .readable = true, .on = 0};
+  if (!io || !io->read) { s.readable = false; return s; }
+  TMSStored banks[2]; bool valid[2] = {false, false}; uint8_t raw[21];
+  for (unsigned b = 0; b < 2; b++) {
+    int n = io->read(io->ctx, b, raw, sizeof raw);
+    if (n < 0) s.readable = false;
+    valid[b] = n >= 0 && tms_file_decode(raw, n, &banks[b]);
+    if (valid[b]) banks[b].bank = b;
+  }
+  unsigned chosen = valid[0] ? 0 : 1;
+  if (!valid[chosen]) return s;
+  if (valid[0] && valid[1]) {
+    uint32_t d = banks[0].generation - banks[1].generation;
+    if (d == 0) { if (banks[0].on != banks[1].on) return (TMSStored){.bank = 1, .readable = false}; chosen = 0; }
+    else if (d == 0x80000000u) return (TMSStored){.bank = 1, .readable = false};
+    else chosen = d < 0x80000000u ? 0 : 1;
+  }
+  bool readable = s.readable; s = banks[chosen]; s.readable = readable;
+  return s;
+}
+bool tms_store(const TMSIO *io, TMSStored *s, unsigned on) {
+  if (!io || !io->write || !s || !s->readable || on > 1) return false;
+  if (s->generation && s->on == on) return true;
+  uint32_t generation = s->generation + 1; if (!generation) generation = 1;
+  unsigned bank = s->bank ^ 1u; if (bank > 1) return false;
+  uint8_t raw[20]; tms_file_encode(raw, on, generation);
+  bool wrote = io->write(io->ctx, bank, raw, sizeof raw);
+  TMSStored latest = tms_load(io);
+  if (!latest.readable) { s->readable = false; return false; }
+  *s = latest;
+  return wrote && s->generation == generation && s->bank == bank && s->on == on;
+}

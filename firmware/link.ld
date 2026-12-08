@@ -206,6 +206,18 @@ stock_service_registry = 0x105a23f1;
 stock_service_find = 0x10584c31;
 stock_units_get = 0x105acac1;
 stock_units_temp = 0x105ad305;
+stock_ancs_on_disconnect = 0x1051dc7d;
+stock_ancs_on_discover = 0x1051ef49;
+stock_ancs_on_write = 0x1051df09;
+stock_ancs_on_subscribe = 0x1051d9e5;
+stock_ancs_on_notify = 0x1051ec99;
+stock_gattc_discover = 0x1080b211;
+stock_gattc_find_by_uuid = 0x1080b2bf;
+stock_gattc_write = 0x1080b36b;
+stock_gattc_subscribe = 0x1080b40b;
+stock_ancs_cbtab_ldr = 0x1051e81f;
+stock_ancs_slots_ldr = 0x1051d7bd;
+stock_ancs_dev_ldr = 0x1051dbed;
 
 SECTIONS {
  . = 0x10929204;
