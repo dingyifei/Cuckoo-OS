@@ -41,6 +41,10 @@ static id Plugin;
 id TIOProtocolPlugin(void){return Plugin;}
 NSString *TIOProtocolDevice(void){return @"peer";}
 void TDPDiagConfigure(NSURL *url){(void)url;}
+// Music from any app (MediaRuntime.m) is not linked here: the glasses report no TD_CAP_PHONE_MEDIA, so Spotify alone feeds the player.
+NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
+BOOL TIOMediaSourceAvailable(void){return NO;}
+NSDictionary *TIOMediaNowPlaying(void){return nil;}
 
 static uint32_t U32(const uint8_t *p){uint32_t v;memcpy(&v,p,4);return v;}
 static void Put(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(8*i));}

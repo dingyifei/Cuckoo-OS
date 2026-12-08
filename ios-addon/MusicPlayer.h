@@ -21,6 +21,9 @@ FOUNDATION_EXPORT NSDictionary *TMMusicHubFacts(void);
 @property(nonatomic,readonly) NSString *status,*bridgeStatus;
 @property(nonatomic) NSInteger mode;
 @property(nonatomic) BOOL glasses,panelVisible;
+/* TMG24 music from any app: the song comes from the glasses (AMS) because Spotify is not signed in and the switch is on. Then
+ * the phone shows no player controls (stock's own controls play, pause and skip) and no cover. */
+@property(nonatomic,readonly) BOOL glassesSource;
 - (void)play:(BOOL)value;
 - (void)step:(NSInteger)delta;
 - (void)seek:(double)seconds;

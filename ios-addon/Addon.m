@@ -13,6 +13,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import <mach-o/loader.h>
 #import "Core.h"
 #import "LanguageFlag.h"
+#import "MediaSwitch.h"
 #import "LocalTranslationEntry.h"
 #import "RecordingsUI.h"
 #import "WebSearch.h"
@@ -1182,6 +1183,7 @@ __attribute__((constructor)) static void Load(void) {
             // no language-flag push, no clench-lab restore.
             BOOL downloadOnly=[TIOHostProfile() isEqual:@"ios1021-download"];
             if(!downloadOnly)TIOLanguageFlagStart();
+            if(!downloadOnly)TIOMediaStart();
             if(!downloadOnly)TIOGlassesLockStart();
             if(!downloadOnly)TIOChargeLimitStart();
             if(![Prefs boolForKey:@"ttsCloudRemoved"]){BOOL removed=StoreKey(@"",@"");[Prefs removeObjectForKey:@"ttsEngine"];if(removed)[Prefs setBool:YES forKey:@"ttsCloudRemoved"];} // ttsCloudRemoved: cleanup of the deleted Alibaba TTS Keychain item (account "") and engine pref; retry failed deletion next launch

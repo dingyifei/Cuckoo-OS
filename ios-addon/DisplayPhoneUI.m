@@ -9,6 +9,7 @@
 #import "GlassesLockUI.h"
 #import "BatteryInfoUI.h"
 #import "LanguageFlag.h"
+#import "MediaSwitch.h"
 #import "MusicPlayer.h"
 #import "FocusBridge.h"
 #import "MusicBridge.h"
@@ -64,6 +65,7 @@ BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  if(TIOBatteryConsume(e))return YES;
  if(TDDiagnosticsConsume(e))return YES;
  if(TFFocusConsume(e))return YES;
+ if(TIOMediaConsume(e))return YES;
  if(TMMusicConsume(e))return YES;
  if(TNVConsume(e))return YES;
  return [Session consumeEvent:e];
@@ -71,7 +73,7 @@ BOOL TDPPhoneConsumeEvent(NSDictionary *e){
 BOOL TDPPhoneRouteReply(NSDictionary *event,void(^completion)(BOOL)){
  if(![event isKindOfClass:NSDictionary.class]||![event[@"eventType"] isEqual:@"messageReceived"])return NO;
  NSDictionary *m=event[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"] isEqual:@15]||![m[@"payload"] isKindOfClass:NSData.class])return NO;
- NSData *data=m[@"payload"];TDPReply r;if(!TIOLanguageFlagIsReply(event)&&!TIOMenuLayoutIsReply(event)&&!TIOGlassesLockIsReply(event)&&!TIOBatteryIsReply(event)&&!TFDecodeReply(event)&&!TDPhoneReply(event)&&!TMMusicReply(event,NULL)&&!TNVDecodeReply(event,NULL)&&!tdp_carrier_decode(15,data.bytes,data.length,&r))return NO;
+ NSData *data=m[@"payload"];TDPReply r;if(!TIOLanguageFlagIsReply(event)&&!TIOMenuLayoutIsReply(event)&&!TIOGlassesLockIsReply(event)&&!TIOBatteryIsReply(event)&&!TFDecodeReply(event)&&!TDPhoneReply(event)&&!TMMusicReply(event,NULL)&&!TIOMediaIsMessage(event)&&!TNVDecodeReply(event,NULL)&&!tdp_carrier_decode(15,data.bytes,data.length,&r))return NO;
  NSDictionary *snapshot=[event copy];void(^work)(void)=^{completion(TDPPhoneConsumeEvent(snapshot));};
  if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);return YES;
 }

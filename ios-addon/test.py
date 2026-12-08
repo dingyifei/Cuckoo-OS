@@ -405,7 +405,7 @@ if selected('shared-sources'):
     common=sorted(set(fw_sources)&set(phone_sources))
     # These must exist on both sides; a missing copy must not pass as 'not shared'.
     required_shared=['tile_config.c','tile_config.h','lang_store.c','lang_store.h','diagnostics.c','diagnostics.h','command.h',
-                     'knob_calibration.c','knob_calibration.h','lock_codec.c','lock_codec.h','battery_codec.c','battery_codec.h']
+                     'knob_calibration.c','knob_calibration.h','lock_codec.c','lock_codec.h','battery_codec.c','battery_codec.h','media_codec.c','media_codec.h']
     missing=[n+' ('+side+')' for n in required_shared for side,found in (('firmware',fw_sources),('phone',phone_sources)) if n not in found]
     if missing:raise RuntimeError('required shared source missing: '+', '.join(missing))
     stale=sorted(set(shared_exceptions)-set(common))
@@ -486,6 +486,26 @@ test('spotify-auth',['SpotifyHTTP.m','SpotifyAuth.m','tests/SpotifyAuthTests.m']
 test('spotify-api',['SpotifyHTTP.m','SpotifyAuth.m','SpotifyAPI.m','tests/SpotifyAPITests.m'],[P/'tests/fixtures/spotify'],['-framework','Security'])
 test('spotify-cover',['SpotifyCover.m','tests/SpotifyCoverTests.m'],[],['-framework','CoreGraphics','-framework','ImageIO'])
 test('language-flag',['tests/LanguageFlagTests.m','LanguageFlag.m','lang_flag.c','AppPresence.m'])
+# TMG24 music from any app: the TMN1 feed (join of one generation, interleaved generations, a lost page and its 2 s query, a
+# character split across pages, state records with a negative rate and elapsed as of arrival, the envelope) on sets made by the
+# glasses' own uplink scheduler, and the TMS:/TMR: switch link (request and reply matching, 3 s timeout, latest wins).
+test('media',['tests/MediaTests.m','MediaFeed.m','MediaSwitch.m','media_codec.c','../firmware/src/media-v1/media_uplink.c','../firmware/src/media-v1/media_parse.c'],extra=['-I',FW/'src/media-v1'])
+seen.add('media-caps')
+if selected('media-caps'):
+    # TMG24's status (build TMG6, caps TD_CAPS_TMG24) is taken by this tree's decoder and refused by the newest earlier phone
+    # release's (git show app/cN:ios-addon/diagnostics.{c,h}, N < 37): C37 goes on the phone before TMG24 is flashed (M8).
+    def _release(tag):
+        m=re.fullmatch(r'app/c(\d+)',tag);return int(m[1]) if m else None
+    _tags=subprocess.run(['git','-C',ROOT,'tag','-l','app/c*'],capture_output=True,text=True,check=True).stdout.split()
+    _earlier=[t for t in sorted(_tags,key=lambda t:_release(t) or 0) if _release(t) is not None and _release(t)<37]
+    if not _earlier:raise SystemExit('media-caps: no app/cN tag below c37 to compare with')
+    earlier=_earlier[-1];earlier_dir=out/'media-caps-earlier';earlier_dir.mkdir(parents=True,exist_ok=True)
+    for _name in ('diagnostics.c','diagnostics.h','knob_calibration.h'):
+        (earlier_dir/_name).write_bytes(subprocess.run(['git','-C',ROOT,'show',earlier+':ios-addon/'+_name],capture_output=True,check=True).stdout)
+    with collect('media-caps',lambda:'media-caps: PASS (this tree accepts a TMG24 status, '+earlier+' refuses it)'):
+        ctest('media-caps-c37',[P/'tests/media_caps_test.c',P/'diagnostics.c'],P,['-DEXPECT_TMG24=1'])
+        ctest('media-caps-'+earlier.replace('/','-'),[P/'tests/media_caps_test.c',earlier_dir/'diagnostics.c'],earlier_dir,['-DEXPECT_TMG24=0'])
+else:skip('media-caps',unselected('media-caps'))
 test('runtime-status',['tests/TDRuntimeTests.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','knob_calibration.c'])
 # The old tmg5-native-status run re-ran the frozen TMG5 copy of native_status_host_test.py; with one firmware tree it would repeat tmg4-native-status exactly, so it is dropped.
 test('voice-tts',['VoiceTTSTests.m','VoiceTTSText.m'])

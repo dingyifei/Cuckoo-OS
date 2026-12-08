@@ -128,6 +128,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   -Wno-unused-parameter \
   -Wno-incompatible-pointer-types \
   lang_flag.c \
+  media_codec.c \
   lang_store.c \
   knob_calibration.c \
   AppPresence.m \
@@ -265,6 +266,9 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   SpotifySignIn.m \
   MusicBridge.m \
   MusicPlayer.m \
+  MediaSwitch.m \
+  MediaFeed.m \
+  MediaRuntime.m \
   MusicUI.m \
   music.c \
   -framework AVFoundation \
