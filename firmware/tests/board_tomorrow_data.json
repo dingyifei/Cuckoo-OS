@@ -1,0 +1,93 @@
+{
+ "_comment": "TMG24 day-marker fixture (tools/board_record.py data): today and tomorrow events, a tomorrow all-day event and long tomorrow titles in English and Chinese, in three schedule batches; the emulator replay of the tomorrow marker uses it. Checked by board_record_data_test.py test_tomorrow_fixture.",
+ "now": "2026-12-06 10:00:00",
+ "offset": -28800,
+ "timezone": "America/Los_Angeles",
+ "frames": [
+  {
+   "kind": "clock",
+   "t": 0
+  },
+  {
+   "kind": "dashboard",
+   "widgets": [
+    2,
+    3
+   ],
+   "t": 1
+  },
+  {
+   "kind": "schedule",
+   "t": 3,
+   "events": [
+    {
+     "title": "Design review",
+     "start": "14:30",
+     "minutes": 60
+    },
+    {
+     "title": "Dentist",
+     "start": "11:00",
+     "minutes": 60,
+     "tomorrow": true
+    },
+    {
+     "title": "Holiday",
+     "all_day": true,
+     "tomorrow": true
+    },
+    {
+     "title": "Quarterly planning review with the whole design team",
+     "start": "15:00",
+     "minutes": 60,
+     "tomorrow": true
+    },
+    {
+     "title": "季度规划评审会议和设计团队一起",
+     "start": "16:00",
+     "minutes": 60,
+     "tomorrow": true
+    }
+   ]
+  },
+  {
+   "kind": "todo",
+   "t": 5,
+   "items": [
+    {
+     "title": "Buy milk"
+    }
+   ]
+  },
+  {
+   "kind": "schedule",
+   "t": 50,
+   "events": [
+    {
+     "title": "Dentist",
+     "start": "11:00",
+     "minutes": 60,
+     "tomorrow": true
+    },
+    {
+     "title": "看牙医",
+     "start": "13:00",
+     "minutes": 60,
+     "tomorrow": true
+    }
+   ]
+  },
+  {
+   "kind": "schedule",
+   "t": 66,
+   "events": [
+    {
+     "title": "Quarterly planning review with the whole design team",
+     "start": "09:00",
+     "minutes": 60,
+     "tomorrow": true
+    }
+   ]
+  }
+ ]
+}

@@ -232,6 +232,42 @@ def test_main_set(tmp):
           'the six-event frame is longer than one write and is split into pieces')
 
 
+def test_tomorrow_fixture(tmp):
+    """TMG24: tests/board_tomorrow_data.json, the day-marker fixture the emulator replay uses: its tomorrow events carry
+    isTomorrowSchedule true and start on the day after "now" (local), the today one false on now's day, the all-day one
+    meets tb_all_day on that next day, and the titles go through as given."""
+    print('$ the TMG24 day-marker fixture (board_tomorrow_data.json)')
+    spec = json.loads((FW / 'tests/board_tomorrow_data.json').read_text(encoding='utf-8'))
+    d = Path(tmp) / 'tomorrow'; d.mkdir()
+    res = run_tool(spec, d)
+    got = verify_dir(d)
+    if got is None:
+        return
+    off = spec['offset']
+    now = utc_of(spec['now'], off)
+    check(res['now_utc'] == now, 'tomorrow fixture now_utc %r' % res['now_utc'])
+    check([(b, t) for _, b, t, _ in got] == [(15, 5), (15, 18), (22, 5), (22, 6), (22, 5), (22, 5)], 'tomorrow fixture frame list')
+    today = (now + off) // 86400
+    batches = [g[3]['eventList'] for g in got if (g[1], g[2]) == (22, 5)]
+    want = [s['events'] for s in spec['frames'] if s['kind'] == 'schedule']
+    check(len(batches) == len(want) == 3, 'tomorrow fixture: three schedule batches')
+    n_tomorrow = 0
+    for evs, ws in zip(batches, want):
+        check([e['title'] for e in evs] == [w['title'] for w in ws], 'tomorrow fixture titles %r' % [e['title'] for e in evs])
+        for e, w in zip(evs, ws):
+            tm = bool(w.get('tomorrow', False))
+            n_tomorrow += tm
+            day = (e['startTime'] + off) // 86400
+            check(e['isTomorrowSchedule'] is tm and day == today + (1 if tm else 0),
+                  'tomorrow fixture %r: flag %r day %+d' % (w['title'], e['isTomorrowSchedule'], day - today))
+            whole = (e['startTime'] + off) % 86400 == 0 and e['endTime'] - e['startTime'] >= 86340
+            check(whole == bool(w.get('all_day', False)), 'tomorrow fixture %r: whole-day %r' % (w['title'], whole))
+            if 'start' in w and ':' in w['start']:
+                hh, mm = (int(x) for x in w['start'].split(':'))
+                check((e['startTime'] + off) % 86400 == hh * 3600 + mm * 60, 'tomorrow fixture %r: local start' % w['title'])
+    check(n_tomorrow == 7, 'tomorrow fixture: seven tomorrow events, %d' % n_tomorrow)
+
+
 def test_batches_and_options(tmp):
     print('$ batches (64 events in tens, 0 events), --frame-seq wrap, t, raw, overrides, refusals')
     d = Path(tmp) / 'batch'; d.mkdir()
@@ -532,6 +568,7 @@ def main():
     a = ap.parse_args()
     with tempfile.TemporaryDirectory(prefix='board-record-data-') as tmp:
         test_main_set(tmp)
+        test_tomorrow_fixture(tmp)
         test_batches_and_options(tmp)
         test_weather_units(tmp)
         test_dashboard(tmp)
