@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「餐品营养」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「餐品营养」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：nutrition；参考 MCP 项目：https://github.com/M-China/mcd-mcp-server。
 目标：只读查询餐品营养，不下单不支付。配置需求：自己的平台授权 Token；选择只读工具，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

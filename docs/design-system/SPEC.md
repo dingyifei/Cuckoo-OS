@@ -1,4 +1,4 @@
-# Turbo IO design system: implementation spec
+# Cuckoo OS design system: implementation spec
 
 This folder is the approved spec for phone and glasses UI work. If the code and this spec disagree, the spec wins.
 
@@ -8,13 +8,13 @@ This folder is the approved spec for phone and glasses UI work. If the code and 
 
 ## Phone structure
 
-Turbo opens from TurboIO in the RayNeo app's tab bar, or from the floating Turbo button while that tab is switched off. It has three places, each with one job, and a Developer page.
+Cuckoo OS opens from Cuckoo in the RayNeo app's tab bar, or from the floating Cuckoo button while that tab is switched off. It has three places, each with one job, and a Developer page.
 
 | Place | Opened from | What it holds |
 |---|---|---|
-| Home (titled Turbo) | TurboIO | What the glasses are doing and what you can start: the status card, a running strip for each thing that runs (a trip, the focus timer), and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions, Recordings |
+| Home (titled Cuckoo) | Cuckoo | What the glasses are doing and what you can start: the status card, a running strip for each thing that runs (a trip, the focus timer), and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions, Recordings |
 | Glasses | The status card | The device and everything stored on it: Glasses firmware; Menu and wheel, Dashboard, My apps, Language on glasses; Glasses lock, Charge limit; Battery details |
-| Settings | The gear on Home | The phone app and the assistant: the groups Assistant, Voice, Privacy and data and App, then About Turbo and Developer |
+| Settings | The gear on Home | The phone app and the assistant: the groups Assistant, Voice, Privacy and data and App, then About Cuckoo OS and Developer |
 | Developer | The last row of Settings | The groups Logs, Status, Tests, Labs and Tools |
 
 Every row, its page and its group are one table, `Rows[]` in `ios-addon/ResearchCatalog.m` (groups: `TIOHubGroup` in `ResearchCatalog.h`), and `TIOPanel` in `ios-addon/Addon.m` draws every place from it. The card, the strips and the tiles are `TIOKitGlassesCard`, `TIOKitRunningStack` and `TIOKitTileGrid` in `ios-addon/TIOKit.h`. The download-only host keeps one plain list (Stock firmware export, Language, and Wire log in a wire-log build) and no other page.

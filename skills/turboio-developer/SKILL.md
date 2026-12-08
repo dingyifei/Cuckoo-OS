@@ -1,15 +1,15 @@
 ---
 name: turboio-developer
-description: Build Turbo IO dashboard cards and constrained native glasses apps from a user's own backend or MCP data. Generate validated TAP1 ZIPs, map data to TCE1 cards, and explain phone import or approval; not firmware flashing or account credential discovery.
+description: Build Cuckoo OS dashboard cards and constrained native glasses apps from a user's own backend or MCP data. Generate validated TAP1 ZIPs, map data to TCE1 cards, and explain phone import or approval; not firmware flashing or account credential discovery.
 ---
 
-# Turbo IO developer
+# Cuckoo OS developer
 
 Build against the user's own Server. Upstream MCP runs there; phone bridges to
 glasses; the glasses render bounded native components, not JS/HTML or MCP.
 
-Locate the user's Turbo-IO checkout. If absent, ask to clone
-https://github.com/dingyifei/Turbo-IO into a new directory. Never search unrelated
+Locate the user's Cuckoo OS checkout. If absent, ask to clone
+https://github.com/dingyifei/Cuckoo-OS into a new directory. Never search unrelated
 apps for secrets. Read `docs/DEVELOPER_ECOSYSTEM.md` first, then the relevant
 `dashboard-service/README.md` API section and schema. If those files are missing in
 an older checkout, report that version mismatch instead of inventing APIs.

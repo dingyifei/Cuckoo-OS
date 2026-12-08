@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「节假日日历」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「节假日日历」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：holiday；参考 MCP 项目：https://github.com/zackchewa/china-mcp-servers。
 目标：查询中国法定节假日和调休日期。配置需求：按项目说明运行节假日服务；无需用户账号，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

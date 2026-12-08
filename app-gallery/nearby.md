@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「附近好去处」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「附近好去处」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：nearby；参考 MCP 项目：https://github.com/baidu-maps/mcp。
 目标：按用户位置只读查询附近 POI。配置需求：自己的地图 AK；用户授权位置，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

@@ -4,7 +4,7 @@ Pinned versions checked on 2026-09-24. This page only records which license each
 
 | Content | Pinned source | License / distribution limits |
 | --- | --- | --- |
-| Turbo IO's own UI, pipeline, bridge, scheduling and tests | This folder | [PolyForm Noncommercial](../../LICENSE); noncommercial research |
+| Cuckoo OS's own UI, pipeline, bridge, scheduling and tests | This folder | [PolyForm Noncommercial](../../LICENSE); noncommercial research |
 | Apple Translation / AVFoundation / CoreML | The user's Apple SDK and system | Apple SDK and platform terms; this repo does not ship the SDK or system language packs |
 | Hy-MT2 GGUF | [Tencent model card](https://huggingface.co/tencent/Hy-MT2-1.8B-1.25Bit-GGUF/tree/9df5c824a00a744fb0512a29c640466f4d97dfb0) | The model card states Apache-2.0; you download the weights from upstream yourself, and they are not uploaded to this repo |
 | llama.cpp STQ branch | [Pinned commit](https://github.com/sjl623/llama.cpp/tree/1e411d8f5a1e23525fa3265dfb4bd76265465397) | MIT, see `licenses/llama-MIT.txt`; we do not claim that mainline llama.cpp supports this quantization |

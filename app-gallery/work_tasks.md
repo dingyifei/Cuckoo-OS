@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「工作待办」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「工作待办」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：work_tasks；参考 MCP 项目：https://github.com/larksuite/lark-openapi-mcp。
 目标：查询授权任务列表，不修改任务。配置需求：飞书应用凭据及任务只读权限，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

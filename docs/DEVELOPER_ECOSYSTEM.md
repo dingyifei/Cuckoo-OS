@@ -1,11 +1,11 @@
-# Turbo IO developer ecosystem: your server, your glasses apps
+# Cuckoo OS developer ecosystem: your server, your glasses apps
 
 2026-09-26 · For developers; non-commercial research. Needs no server, account or key from the author.
 
 ## Architecture and delivery boundaries first
 
 **Your own server runs the MCP client and connects to the data sources you
-authorize. The Turbo IO SDK turns the fields you select into cards or apps.
+authorize. The Cuckoo OS SDK turns the fields you select into cards or apps.
 The phone handles confirmation and Bluetooth transfer. The glasses show only
 native, bounded components. MCP does not run on the glasses.**
 
@@ -47,7 +47,7 @@ a clearly labelled offline sample. It needs no third-party credentials, and it
 does not call MCP, flash or install anything automatically. If an output file
 already exists, the command refuses to overwrite it.
 
-Phone: Turbo › Glasses › My apps, then "Import app ZIP" on its My apps tab.
+Phone: Cuckoo › Glasses › My apps, then "Import app ZIP" on its My apps tab.
 Review each page, the permissions and the hash, query the current glasses
 slots, send the glasses back to their home screen, then confirm the install. An
 update with the same ID must raise version; there are four slots at most. After
@@ -222,7 +222,7 @@ updates data only, without changing geometry. A layout change needs a new save.
 On a 409 conflict, read the latest draft first; do not force-overwrite it.
 
 After the user confirms, `client.publish(id, revision, hash, idempotency_key)` returns a job.
-On the phone, in Turbo › Glasses › Dashboard › "Data source" (the server rack icon, top right), bind the phone
+On the phone, in Cuckoo › Glasses › Dashboard › "Data source" (the server rack icon, top right), bind the phone
 token for the same device, refresh the jobs, view the snapshot and confirm the
 send. Check `client.job(job_id)`: `awaiting_phone_approval → sending →
 device_accepted/failed/outcome_unknown`. A receipt does not mean the pixels

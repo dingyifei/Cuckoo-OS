@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「服务健康」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「服务健康」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：service_health；参考 MCP 项目：https://github.com/aliyun/alibabacloud-observability-mcp-server。
 目标：只读查询监控指标，不执行运维动作。配置需求：阿里云只读监控角色；限定资源，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

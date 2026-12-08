@@ -13,9 +13,7 @@ It is for developers. It is not a finished product. If you just want to use the 
 
 There are no prebuilt or signed apps here. You merge, sign and install the addon yourself.
 
-Cuckoo OS is the project's new name. The app, the code and the file names still say Turbo IO or TurboIO; they change in a later release.
-
-This repository is <https://github.com/dingyifei/Cuckoo-OS>. It is a fork of the upstream project [Turbo1123/Turbo-IO](https://github.com/Turbo1123/Turbo-IO).
+This repository is <https://github.com/dingyifei/Cuckoo-OS>. Cuckoo OS was formerly named Turbo IO. It is a fork of the upstream project [Turbo1123/Turbo-IO](https://github.com/Turbo1123/Turbo-IO).
 
 ## What it looks like
 
@@ -23,7 +21,7 @@ The glasses show green on a see-through lens; black here is transparent there. E
 
 | Feature | On the glasses | On the phone |
 |---|---|---|
-| **Menu.** A carousel of the stock tiles and the Turbo ones. You choose the order and what is hidden. | <img src="docs/images/readme/glasses-menu.png" width="400" alt="Glasses menu: a row of icons with Music in the centre, the time and battery above"> | <img src="docs/images/readme/phone-menu.png" width="170" alt="Phone page: tile order and visibility"> |
+| **Menu.** A carousel of the stock tiles and the Cuckoo OS ones. You choose the order and what is hidden. | <img src="docs/images/readme/glasses-menu.png" width="400" alt="Glasses menu: a row of icons with Music in the centre, the time and battery above"> | <img src="docs/images/readme/phone-menu.png" width="170" alt="Phone page: tile order and visibility"> |
 | **Navigation.** Apple Maps turn-by-turn, with the next turn, the distance and a small route sketch. | <img src="docs/images/readme/glasses-navigation.png" width="400" alt="Glasses navigation: turn right in 100 m onto Market St, with a route sketch"> | <img src="docs/images/readme/phone-navigation.png" width="170" alt="Phone page: a route on the map with a preview of the glasses page"> |
 | **Music and lyrics.** The track from Spotify with synced lyrics; the current line is lowest and brightest. | <img src="docs/images/readme/glasses-music.png" width="400" alt="Glasses lyrics: track name at the top, the current line at the bottom"> | <img src="docs/images/readme/phone-music.png" width="170" alt="Phone page: music settings"> |
 | **Focus timer.** A Pomodoro timer that runs on the glasses. | <img src="docs/images/readme/glasses-focus.png" width="400" alt="Glasses focus timer: 18:42 left, session 2 of 4"> | <img src="docs/images/readme/phone-focus.png" width="170" alt="Phone page: focus timer with 15, 25 and 45 minute choices"> |
@@ -34,15 +32,15 @@ The glasses show green on a see-through lens; black here is transparent there. E
 
 The glasses pictures are drawn on a Mac by the firmware's own layout code, with a substitute font, so spacing and positions are the real ones and the letter shapes are close. The phone pictures are simulator screenshots of the addon's pages with sample data, taken before the pages got their current layout. Neither is a photo through the lens.
 
-**With Lifelog on.** The Turbo glasses pages (Navigation, Music, the focus timer, the camera viewfinder and mini-apps) use a copy of stock's "nothing else is running" check without its Lifelog test, so they also open while RayNeo's All-day Lifelog records in the background. The rest of the check stays: they still wait while another app is in front or the assistant is active. Whether recording, audio and wake-up then work side by side still needs a check on the glasses.
+**With Lifelog on.** The Cuckoo OS glasses pages (Navigation, Music, the focus timer, the camera viewfinder and mini-apps) use a copy of stock's "nothing else is running" check without its Lifelog test, so they also open while RayNeo's All-day Lifelog records in the background. The rest of the check stays: they still wait while another app is in front or the assistant is active. Whether recording, audio and wake-up then work side by side still needs a check on the glasses.
 
-In the RayNeo app, TurboIO in the tab bar opens Turbo. When that tab is not shown, for example after you switch it off in Settings, the floating Turbo button does. Turbo has three places:
+In the RayNeo app, Cuckoo in the tab bar opens Cuckoo OS. When that tab is not shown, for example after you switch it off in Settings, the floating Cuckoo button does. Cuckoo OS has three places:
 
 - **Home** shows the glasses' status, a strip for anything running (a trip, the focus timer) and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions and Recordings.
 - **Glasses**, opened by tapping the status card, holds the battery and charge limit, the firmware, the menu and wheel, the dashboard, your mini-apps, the language on the glasses and the lock.
 - **Settings**, behind the gear, holds the assistant, voice, privacy and data, and the app's own language and tab. Its last row opens **Developer**: logs, status pages, tests and labs.
 
-A path such as Turbo › Glasses › Glasses lock starts on Home.
+A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
 <a id="ios107-update"></a>
 
@@ -92,10 +90,10 @@ C36 was installed on the owner's phone on 2026-12-07 by the manager session, on 
 ### What earlier releases added
 
 New in C35:
-- **Crash record.** Turbo › Settings › Developer › Crash record fetches the glasses' crash record when you tap it: the panic text the glasses saved at their last crash. It shows the crash time and the fault lines first, and shares the whole text as a file. For it the glasses send their logs to the phone; Turbo keeps only the crash record and uploads nothing.
+- **Crash record.** Cuckoo › Settings › Developer › Crash record fetches the glasses' crash record when you tap it: the panic text the glasses saved at their last crash. It shows the crash time and the fault lines first, and shares the whole text as a file. For it the glasses send their logs to the phone; Cuckoo OS keeps only the crash record and uploads nothing.
 
 New in C34 and TMG22:
-- **The phone app's new layout.** Home, Glasses and Settings replace the single Turbo list, and Developer is the last row of Settings.
+- **The phone app's new layout.** Home, Glasses and Settings replace the single Cuckoo OS list, and Developer is the last row of Settings.
 - **CarPlay audio.** With Settings › Voice › Pause music on (the default), a glasses wake pauses your music and resumes it after the answer, instead of the car switching to its call-quality voice path.
 - **12 px pixel text on the glasses.** Labels, menus, list cards, the dashboard and toasts use a 12 px pixel font (Fusion Pixel Font, OFL 1.1), and titles the same font at double size. The teleprompter's document text and 18 px text stay in the stock fonts.
 - **A teleprompter hold.** If your glasses still run TMG21, C34 keeps your teleprompter documents from them until you flash TMG22: TMG21 restarts whenever it receives them.
@@ -106,11 +104,11 @@ The automatic charge limit came with TMG20 and C31. On the Battery page you choo
 
 The owner tested the limit on the clip on the night of 2026-12-02 and accepted it on 2026-12-03. Each side stopped at 80 % and stayed there, a restart and a replug came back to the limit within seconds, and "Charge to full this time" charged to 100 %. The hour-long hold and the case were not tested.
 
-Battery lab came with TMG19 and C28, a measurement build: Turbo › Settings › Developer › Battery lab shows the charge-control registers, and its "Measurement: hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging.
+Battery lab came with TMG19 and C28, a measurement build: Cuckoo › Settings › Developer › Battery lab shows the charge-control registers, and its "Measurement: hold charging" section makes the glasses skip their own charge keep-alive for 10 s to 10 min, so the battery chips stop charging.
 
-The Battery page (Turbo › Glasses › Battery details) came with TMG18 and C27. It reads the glasses' two battery gauges when you open it, and shows each temple's level, a Health table of capacity, cycles, temperature and voltage, and under All readings every value, current included. It also works while the glasses are locked.
+The Battery page (Cuckoo › Glasses › Battery details) came with TMG18 and C27. It reads the glasses' two battery gauges when you open it, and shows each temple's level, a Health table of capacity, cycles, temperature and voltage, and under All readings every value, current included. It also works while the glasses are locked.
 
-The lock came with TMG15. The glasses lock after they have been folded or left idle for a set time. You unlock them with a 4-digit PIN on the knob, or from the phone. While locked, the display is dark and nothing can be started: no key, no wake word, no microphone. With "Stay unlocked while worn" on, glasses on your head do not lock. The lock keeps a casual hand off your glasses; it is not built to resist a determined one. Set it up in Turbo › Glasses › Glasses lock.
+The lock came with TMG15. The glasses lock after they have been folded or left idle for a set time. You unlock them with a 4-digit PIN on the knob, or from the phone. While locked, the display is dark and nothing can be started: no key, no wake word, no microphone. With "Stay unlocked while worn" on, glasses on your head do not lock. The lock keeps a casual hand off your glasses; it is not built to resist a determined one. Set it up in Cuckoo › Glasses › Glasses lock.
 
 To flash, follow [OTA.md](ios-addon/OTA.md). Flash only the ZIPs it lists, and only if the SHA-256 matches.
 
@@ -155,7 +153,7 @@ You need your own decrypted copy of RayNeo AI 1.0.21 (1), your own signing setup
 3. Build and sign the tree's phone build (today C36): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
-The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Turbo IO code.
+The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Cuckoo OS code.
 
 <a id="让-claude-code--codex-帮你接入"></a>
 
@@ -166,7 +164,7 @@ You can hand this repo to Claude Code or Codex and let it run the checks and the
 Copy this prompt:
 
 ```text
-Help me build Turbo IO from this repository, for personal non-commercial use.
+Help me build Cuckoo OS from this repository, for personal non-commercial use.
 Read README.md, AGENTS.md and docs/AI_SETUP.md first.
 Check my tools and any uncommitted changes. Do not overwrite or reset anything.
 Use the repo's own scripts: run scripts/turbo-gate.sh, then build the phone release with scripts/turbo-package.sh --host 1021-full --wire-log.

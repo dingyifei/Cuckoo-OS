@@ -1,6 +1,6 @@
 English | [中文](README-zh.md)
 
-# Turbo IO Developer SDK · Self-hosted backend
+# Cuckoo OS Developer SDK · Self-hosted backend
 
 2026-09-26. Standalone and self-hosted. It does not depend on the author's services, model keys or project management system.
 
@@ -64,7 +64,7 @@ The layout follows the existing TCE1: a 256×194 content area, at most 12 compon
 
 ### iOS backend connection (beta)
 
-Source: `../ios-addon/EditorBackend*`. Entry point: **Turbo › Glasses › Dashboard**, then the **Data source** button at the top right, a server rack icon.
+Source: `../ios-addon/EditorBackend*`. Entry point: **Cuckoo › Glasses › Dashboard**, then the **Data source** button at the top right, a server rack icon.
 
 1. The user puts controlled access in front of their own HTTPS endpoint. Do not expose the default local service directly to the internet. The computer can still debug over loopback HTTP; the phone accepts only HTTPS and does not ignore certificate errors.
 2. Issue a separate `phone` Token for the same device; the model keeps using `writer` / `reader`. During setup the phone must be connected to the target glasses; after checking the role, it binds the service device to these glasses. The Token is stored only in the phone's local Keychain.

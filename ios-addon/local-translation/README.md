@@ -72,7 +72,7 @@ Replace the placeholder paths and signing arguments with your own. **Do not ente
 
 ## 4. Use it on the phone
 
-1. Open Turbo and tap the Live captions tile. In a build with this module it opens "字幕 · 本地翻译" (Captions · local translation). Test a short sentence first. For Apple, prepare the language packs first; Hy-MT verifies the bundled on-device model automatically.
+1. Open Cuckoo OS and tap the Live captions tile. In a build with this module it opens "字幕 · 本地翻译" (Captions · local translation). Test a short sentence first. For Apple, prepare the language packs first; Hy-MT verifies the bundled on-device model automatically.
 2. Tap the microphone at the top right to enter "英语离线字幕" (Offline English captions). Choose English only or a translation engine, the input device, and whether to sync to the glasses.
 3. First stop other tasks such as music, TTS, conversation, recording and navigation. Then tap start yourself and allow the microphone. The first model check and load can take a few seconds.
 4. With lens sync on, wait for this session's SID success receipt. If it fails, turn lens sync off and test capture on the phone first. It does not seize the official session.

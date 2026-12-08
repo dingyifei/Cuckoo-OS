@@ -1,4 +1,4 @@
-# Flashing Turbo firmware
+# Flashing Cuckoo OS firmware
 
 ## What this covers
 

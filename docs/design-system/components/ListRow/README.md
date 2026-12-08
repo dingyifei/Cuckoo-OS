@@ -1,4 +1,4 @@
-The inset-grouped list row used by every Turbo screen: a title, the current value trailing it, an optional line under the title, and one accessory.
+The inset-grouped list row used by every Cuckoo OS screen: a title, the current value trailing it, an optional line under the title, and one accessory.
 
 **Consumer provides:** title (`body`), the current value, and an accessory: disclosure chevron, switch, stepper or none. For a setting, use the row helpers in `ios-addon/TIOKit.h` (`TIOKitValueRow`, `TIOKitSwitchRow`, `TIOKitStepperRow`, `TIOKitUnavailableRow`, `TIOKitActionRow`, `TIOKitDestructiveRow`); [SPEC.md](../../SPEC.md#one-way-to-show-and-change-a-setting) says which kind fits.
 

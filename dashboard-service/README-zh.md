@@ -1,6 +1,6 @@
 [English](README.md) | 中文
 
-# Turbo IO Developer SDK · 用户自托管后端
+# 咕咕OS Developer SDK · 用户自托管后端
 
 2026-09-26。独立、自托管，不依赖作者的服务、模型 Key 或项目管理系统。
 
@@ -64,7 +64,7 @@ TURBOIO_TOKEN_FILE="$PWD/.state/writer.token" uv run python examples/backend_met
 
 ### iOS 后端连接测试版
 
-源码：`../ios-addon/EditorBackend*`。入口：**Turbo › 眼镜 › 仪表盘**，再点右上角的**数据源**按钮（服务器机架图标）。
+源码：`../ios-addon/EditorBackend*`。入口：**咕咕 › 眼镜 › 仪表盘**，再点右上角的**数据源**按钮（服务器机架图标）。
 
 1. 用户在自己的 HTTPS 入口前配置受控访问；不把默认本机服务直接暴露公网。电脑端仍可通过回环 HTTP 调试，手机只接受 HTTPS，不忽略证书错误。
 2. 为同一 device 单独签发 `phone` Token，模型仍用 `writer` / `reader`。手机配置时需连接目标眼镜，验证角色后把服务 device 绑定到这副眼镜。Token 仅存本机钥匙串。

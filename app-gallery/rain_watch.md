@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「降雨提醒」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「降雨提醒」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：rain_watch；参考 MCP 项目：https://github.com/caiyunapp/mcp-caiyun-weather。
 目标：查询所在地分钟降雨预报。配置需求：自己的彩云天气令牌和经纬度，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。

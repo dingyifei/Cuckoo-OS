@@ -1,4 +1,4 @@
-使用 Turbo IO 的 turboio-developer Skill，为我开发「热点一览」眼镜小应用。
+使用 咕咕OS 的 turboio-developer Skill，为我开发「热点一览」眼镜小应用。
 先阅读仓库 docs/DEVELOPER_ECOSYSTEM.md 和 dashboard-service/README.md。
 模板 ID：trending；参考 MCP 项目：https://github.com/qinyuanpei/mcp-server-weibo。
 目标：只读查询热搜，附来源与时间。配置需求：依上游要求配置自己的访问凭据，密钥仅在我自己的后端保存，不写进 ZIP/GitHub。
