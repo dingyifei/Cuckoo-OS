@@ -8,6 +8,7 @@
 #import "MusicBridge.h"
 #import "NativeNavigation.h"
 #import "MenuLayout.h"
+#import "MediaSwitch.h"
 #import <objc/message.h>
 @interface TDDriver:NSObject
 @property(nonatomic,strong) TDPhoneStore *store;
@@ -95,7 +96,7 @@ BOOL TDGlassesCapsRefresh(void){
 @interface TDDriver (TIOCaps) @end
 @implementation TDDriver (TIOCaps)
 /* The menu layout link reads the glasses' capability bits from the diagnostics status; it never asks for them itself. */
-+ (void)load{TIOMenuLayoutSetCapsSource(^uint32_t{return TDGlassesCaps();});}
++ (void)load{TIOMenuLayoutSetCapsSource(^uint32_t{return TDGlassesCaps();});TIOMediaSetCapsSource(^uint32_t{return TDGlassesCaps();},^BOOL{return TDGlassesCapsRefresh();});}
 @end
 UIViewController *TDDiagnosticsController(void){
  if(Driver.task)return TDPhoneController(Driver.run,Driver.runtime);

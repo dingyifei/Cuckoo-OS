@@ -1,0 +1,79 @@
+#ifndef TIO_MEDIA_AMS_H
+#define TIO_MEDIA_AMS_H
+/* AMS over ANCS's connection: the event-ownership core behind the five callback-table wrappers (DESIGN-v2.1.md §1-§4).
+ * Pure: the stock GATT calls, ANCS's discovery byte and the word restores come in through TMAStock, so the host test
+ * drives exactly this code. media_hooks.c is the thin device layer: it finds the state through the lock anchor and
+ * passes everything this core does not claim to the pinned stock originals.
+ *
+ * Threads. Every tma_on_* and tma_after runs on the bt client callback thread (stock's client dispatcher). tma_tick and
+ * tma_install run on the LVGL thread; they write only `installed`, `disabled`, `install_done` and `deadline`, never a
+ * table word and never the snapshot. The snapshot is written only on the client thread (tma_on_notify, and tma_on_disconnect, which drops the player state)
+ * and is read with tma_read. */
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "media_parse.h"
+
+/* The stock bt_uuid_t as ANCS builds it: type byte at +0 (2 for 16-bit, 0x10 for 128-bit),
+ * the value little-endian at +4; 20 bytes. */
+enum { TMA_UUID_BYTES = 20 };
+
+/* The five words, in table order. */
+enum { TMA_W_DISCONNECT = 1u, TMA_W_DISCOVER = 2u, TMA_W_WRITE = 4u, TMA_W_SUBSCRIBE = 8u, TMA_W_NOTIFY = 16u, TMA_W_ALL = 31u };
+
+enum TMAPhase { TMA_IDLE = 0, TMA_SEARCH, TMA_SUBSCRIBE, TMA_WRITE_TRACK, TMA_WRITE_PLAYER, TMA_READY, TMA_STOPPED };
+
+typedef struct {
+  void *ctx;                           /* unused by the core (it passes TMAState.stock_ctx); kept for the tests */
+  /* Stock GATT client calls on the connection (media_stock.h). 0 = sent. */
+  int (*discover)(void *ctx, void *conn, const uint8_t uuid[TMA_UUID_BYTES]);
+  int (*find_char)(void *ctx, void *conn, uint16_t start, uint16_t end, const uint8_t uuid[TMA_UUID_BYTES], uint16_t *handle);
+  int (*subscribe)(void *ctx, void *conn, uint16_t handle, uint8_t ccc);
+  int (*write)(void *ctx, void *conn, uint16_t handle, const uint8_t *data, uint16_t len);
+  /* ANCS's discovery byte (+5 of its device entry) for this conn: 0 or 1, or -1 when the conn is not in ANCS's slots. */
+  int (*ancs_busy)(void *ctx, void *conn);
+  /* Put the stock originals back into the table for the words in mask (client thread only). */
+  void (*restore)(void *ctx, unsigned mask);
+  uint32_t (*now_ms)(void *ctx);
+} TMAStock;
+
+typedef struct {
+  /* LVGL-thread words (any thread may read). */
+  volatile uint8_t install_done, installed, disabled;
+  volatile uint32_t deadline;          /* 0, or the ms time by which the pending operation must complete */
+  /* Client-thread state. */
+  uint8_t phase, ours;                 /* ours: words still swapped to wrappers (TMA_W_*) */
+  uint8_t evidence, result_seen, search_issued, ancs_was_busy, stopped_flag;
+  uint8_t pending;                     /* TMA_W_SUBSCRIBE or TMA_W_WRITE while our operation's completion is due; a stop keeps it */
+  void *conn; uint32_t generation;
+  uint16_t start, end, eu;
+  uint32_t parse_errors, claimed;
+  void *stock_ctx;                     /* passed to every TMAStock call (device: the resolved stock addresses) */
+  /* The snapshot, single writer, seqlock: odd while being written. */
+  volatile uint32_t seq;
+  TMPSnapshot snap;
+} TMAState;
+
+enum { TMA_PASS = 0, TMA_CLAIM = 1 };
+
+/* LVGL thread. Install: once per boot (C3 latch). The caller has checked the five words, the guard, the switch and the
+ * anchor; publish_words stores them. Returns false when the latch was already set. */
+bool tma_install(TMAState *, void (*publish_words)(void *), void *);
+void tma_disable(TMAState *);                                    /* any thread: failure, switch off, displaced anchor */
+void tma_tick(TMAState *, uint32_t now_ms);                      /* LVGL: the 5 s deadline sets disabled */
+/* LVGL: copy the snapshot without spinning; false when a write was in progress (try next tick). */
+bool tma_read(const TMAState *, TMPSnapshot *out, bool *stopped);
+
+/* Client thread, called by the wrappers before (on_*) or after (after) the stock original. */
+void tma_on_disconnect(TMAState *, const TMAStock *, void *conn);                         /* never claims */
+int tma_on_discover(TMAState *, const TMAStock *, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end);
+int tma_on_write(TMAState *, const TMAStock *, void *conn, uint8_t status, uint16_t handle);
+int tma_on_subscribe(TMAState *, const TMAStock *, void *conn, uint8_t status, uint16_t handle, bool enable);
+int tma_on_notify(TMAState *, const TMAStock *, void *conn, uint16_t handle, const uint8_t *data, uint16_t len);
+/* After an event was passed to the original: evidence bookkeeping, Service Changed detection, the start check and
+ * restores of words nothing of ours can still arrive on. kind is the TMA_W_* of the wrapper; status 0xff = none. */
+void tma_after(TMAState *, const TMAStock *, void *conn, unsigned kind, uint8_t status, bool was_completion);
+
+extern const uint8_t tma_ams_uuid[TMA_UUID_BYTES];   /* 89D3502B-0F36-433A-8EF4-C502AD55F8DC, rodata */
+extern const uint8_t tma_eu_uuid[TMA_UUID_BYTES];    /* 2F7CABCE-808D-411F-9A0C-BB92BA96C102, rodata */
+#endif

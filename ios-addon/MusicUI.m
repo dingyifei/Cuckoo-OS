@@ -1,4 +1,6 @@
 #import "MusicPlayer.h"
+#import "MediaSwitch.h"
+#include "media_codec.h"
 #import "TIOConfirm.h"
 #import "ResearchUI.h"
 #import "SpotifyAuth.h"
@@ -10,9 +12,12 @@
 @interface TMMusicPanel : UITableViewController
 @property(nonatomic,strong) NSTimer *refreshTimer;
 @property(nonatomic,strong) id authObserver;
+@property(nonatomic,strong) id mediaObserver;
 @property(nonatomic,copy) NSString *footerError;
 @property(nonatomic) BOOL previousSignedIn;
 @property(nonatomic) BOOL previousConfigured;
+@property(nonatomic) BOOL previousGlassesSource;
+@property(nonatomic) BOOL previousMediaSupported;
 #if TIO_UI_PREVIEW
 @property(nonatomic) BOOL previewSignedIn;   /* the Client ID form as a signed-in user sees it; the page itself stays signed out */
 @property(nonatomic,copy) void (^previewAction)(TMMusicPanel *panel);   /* the fixture's step, once the page is on screen */
@@ -35,11 +40,17 @@
             panel.footerError = nil;
             [panel syncStructureAndReload];
         }];
+    /* Music from any app: the switch's reply, the glasses' song and its loss all reload the page. */
+    self.mediaObserver = [NSNotificationCenter.defaultCenter addObserverForName:TIOMediaDidChangeNotification
+        object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) {
+            [weakSelf syncStructureAndReload];
+        }];
 }
 
 - (void)dealloc {
     [self.refreshTimer invalidate];
     if (self.authObserver) [NSNotificationCenter.defaultCenter removeObserver:self.authObserver];
+    if (self.mediaObserver) [NSNotificationCenter.defaultCenter removeObserver:self.mediaObserver];
 }
 
 - (BOOL)isConfigured {
@@ -49,6 +60,8 @@
 - (void)syncStructureAndReload {
     self.previousSignedIn = TMSpotifyAuth.shared.signedIn;
     self.previousConfigured = self.isConfigured;
+    self.previousGlassesSource = TMPlayer.shared.glassesSource;
+    self.previousMediaSupported = TIOMediaSupported();
     [self.tableView reloadData];
 }
 
@@ -57,6 +70,7 @@
     TMPlayer.shared.panelVisible = YES;
     [self syncStructureAndReload];
     [TMPlayer.shared refreshNow];
+    TIOMediaRefresh();
     [self.refreshTimer invalidate];
     self.refreshTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:self
         selector:@selector(refreshNowPlayingRows) userInfo:nil repeats:YES];
@@ -81,25 +95,32 @@
 - (void)refreshNowPlayingRows {
     BOOL signedIn = TMSpotifyAuth.shared.signedIn;
     BOOL configured = self.isConfigured;
-    if (signedIn != self.previousSignedIn || configured != self.previousConfigured) {
+    if (signedIn != self.previousSignedIn || configured != self.previousConfigured ||
+        TMPlayer.shared.glassesSource != self.previousGlassesSource || TIOMediaSupported() != self.previousMediaSupported) {
         [self syncStructureAndReload];
         return;
     }
     NSInteger now = [self indexOfKind:TMMusicSectionNowPlaying];
-    if (!signedIn || now == NSNotFound || self.tableView.numberOfSections <= now || [self.tableView numberOfRowsInSection:now] != 3) return;
-    [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:0 inSection:now],
-        [NSIndexPath indexPathForRow:1 inSection:now], [NSIndexPath indexPathForRow:2 inSection:now]]
-        withRowAnimation:UITableViewRowAnimationNone];
+    NSInteger rows = now == NSNotFound ? 0 : [self tableView:self.tableView numberOfRowsInSection:now];
+    if (now == NSNotFound || self.tableView.numberOfSections <= now || [self.tableView numberOfRowsInSection:now] != rows) return;
+    NSMutableArray<NSIndexPath *> *paths = [NSMutableArray array];
+    for (NSInteger row = 0; row < rows; row++) [paths addObject:[NSIndexPath indexPathForRow:row inSection:now]];
+    [self.tableView reloadRowsAtIndexPaths:paths withRowAnimation:UITableViewRowAnimationNone];
 }
 
-/* Board order: now playing (signed in), Glasses (incl. lyrics), Spotify (one
- * Client ID row). The redirect URI and the callback log are Developer › Spotify sign-in (TMMusicSignInController). */
-typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionSpotify };
+/* Board order: now playing (signed in, or the song from the glasses), Glasses (incl. lyrics), Music from any app (glasses
+ * that report TD_CAP_PHONE_MEDIA), Spotify (one Client ID row). The redirect URI and the callback log are Developer ›
+ * Spotify sign-in (TMMusicSignInController). */
+typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionAnyApp, TMMusicSectionSpotify };
+
+/* The song comes from the glasses: no phone controls row (stock's own controls play, pause and skip). */
+- (BOOL)glassesSong { return !TMSpotifyAuth.shared.signedIn && TMPlayer.shared.glassesSource; }
 
 - (NSArray<NSNumber *> *)sections {
     NSMutableArray *list = [NSMutableArray array];
-    if (TMSpotifyAuth.shared.signedIn) [list addObject:@(TMMusicSectionNowPlaying)];
+    if (TMSpotifyAuth.shared.signedIn || self.glassesSong) [list addObject:@(TMMusicSectionNowPlaying)];
     [list addObject:@(TMMusicSectionGlasses)];
+    if (TIOMediaSupported()) [list addObject:@(TMMusicSectionAnyApp)];
     [list addObject:@(TMMusicSectionSpotify)];
     return list;
 }
@@ -112,8 +133,9 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch ([self kindOfSection:section]) {
-        case TMMusicSectionNowPlaying: return 3;
+        case TMMusicSectionNowPlaying: return self.glassesSong ? 2 : 3;
         case TMMusicSectionGlasses: return 3;
+        case TMMusicSectionAnyApp: return 1;
         case TMMusicSectionSpotify:
             if (!self.isConfigured) return 1;
             return TMSpotifyAuth.shared.signedIn ? 3 : 2;
@@ -125,6 +147,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     switch ([self kindOfSection:section]) {
         case TMMusicSectionNowPlaying: return TIOText(@"music.nowPlaying");
         case TMMusicSectionGlasses: return TIOText(@"music.glasses");
+        case TMMusicSectionAnyApp: return nil;
         case TMMusicSectionSpotify: return TIOText(@"music.spotify");
     }
     return nil;
@@ -139,6 +162,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         return [NSString stringWithFormat:help, redirect];
     }
     if (kind == TMMusicSectionGlasses) return TIOText(@"music.lyrics.footer");
+    if (kind == TMMusicSectionAnyApp) return [self anyAppFooter];
     return nil;
 }
 
@@ -196,6 +220,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     }
     if (kind == TMMusicSectionNowPlaying) {
         TMPlayer *player = TMPlayer.shared;
+        if (self.glassesSong && r == 1) r = 2;   /* no controls row: the second row is the status */
         if (r == 0) {
             UITableViewCell *cell = [self basicCell:@"now-playing"];
             NSDictionary *song = player.song;
@@ -280,6 +305,19 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         cell.accessibilityIdentifier = @"music-timeout";
         return cell;
     }
+    if (kind == TMMusicSectionAnyApp) {
+        UITableViewCell *cell = [self basicCell:@"any-app-toggle"];
+        cell.textLabel.text = TIOText(@"music.anyApp");
+        NSDictionary *status = TIOMediaSwitchStatus();
+        UISwitch *toggle = [UISwitch new];
+        toggle.on = [status[@"wanted"] boolValue];
+        toggle.enabled = ![status[@"live"] isEqual:@(TMR_LIVE_REFUSED)];
+        toggle.accessibilityLabel = TIOText(@"music.anyApp");
+        [toggle addTarget:self action:@selector(anyAppChanged:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = toggle;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        return cell;
+    }
     if (kind == TMMusicSectionGlasses && r == 2) {
         UITableViewCell *cell = [self basicCell:@"lyrics-toggle"];
         cell.textLabel.text = TIOText(@"music.lyrics.toggle");
@@ -306,6 +344,19 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 }
 
 - (void)glassesChanged:(UISwitch *)sender { TMPlayer.shared.glasses = sender.isOn; }
+
+- (void)anyAppChanged:(UISwitch *)sender { TIOMediaSwitchSet(sender.isOn); }
+
+/* The note under Music from any app, then what the glasses' last reply says when it needs saying. */
+- (NSString *)anyAppFooter {
+    NSDictionary *status = TIOMediaSwitchStatus();
+    NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithObject:TIOText(@"music.anyApp.footer")];
+    NSString *state = status[@"state"];
+    if ([status[@"known"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_REFUSED)]) [lines addObject:TIOText(@"music.anyApp.refused")];
+    else if ([status[@"known"] boolValue] && [status[@"on"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_RESTART)]) [lines addObject:TIOText(@"music.anyApp.restart")];
+    if ([@[@"blocked", @"storage", @"invalid", @"unavailable", @"failed", @"timeout"] containsObject:state]) [lines addObject:TIOText(@"music.anyApp.failed")];
+    return [lines componentsJoinedByString:@"\n\n"];
+}
 
 - (NSArray<NSString *> *)timeoutNames {
     return @[TIOText(@"music.timeout.always"), TIOText(@"music.timeout.30"), TIOText(@"music.timeout.60")];

@@ -510,7 +510,7 @@
   "newOnly": {
     "base": "1.0.6.11",
     "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
-    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md).",
+    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner decision pending 2026-12-08; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree.",
     "linkld": [
       {
         "symbol": "stock_board_show",
@@ -575,6 +575,114 @@
         "what": "set the backlight level (level, trigger): movs r1,#1 then set_brightness_internal(level, manual, trigger)",
         "counterpart": {
           "none": "1.0.5.12 has no (level, manual, trigger) wrappers: its callers call lv_rayneo_display_set_brightness(level) directly, and their paired windows vote for both 1.0.6.11 wrappers (manual 0 and 1)"
+        }
+      },
+      {
+        "symbol": "stock_ancs_on_disconnect",
+        "address": "0x1051dc7d",
+        "bytes": "2de9f043044685b03d4804af0e4696f75cfa",
+        "what": "ANCS client disconnect callback: word +0x08 of ANCS's client callback table; the AMS wrapper's pass-through target",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+        }
+      },
+      {
+        "symbol": "stock_ancs_on_discover",
+        "address": "0x1051ef49",
+        "bytes": "2de9f04fa5b004af9846b7f8a8303860",
+        "what": "ANCS client discover callback (conn, status, uuid*, start, end on the stack): table word +0x0c; pass-through target",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+        }
+      },
+      {
+        "symbol": "stock_ancs_on_write",
+        "address": "0x1051df09",
+        "bytes": "f0b585b004af0d461646fff753fc0446",
+        "what": "ANCS client write-complete callback (conn, status, handle): table word +0x14; pass-through target",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+        }
+      },
+      {
+        "symbol": "stock_ancs_on_subscribe",
+        "address": "0x1051d9e5",
+        "bytes": "2de9f043044685b02b4804af0e461546",
+        "what": "ANCS client subscribe-complete callback (conn, status, handle, enable): table word +0x18; pass-through target",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+        }
+      },
+      {
+        "symbol": "stock_ancs_on_notify",
+        "address": "0x1051ec99",
+        "bytes": "2de9f04f0546a7b09b4802af88461446",
+        "what": "ANCS client notify callback (conn, handle, data, len): table word +0x1c; pass-through target",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+        }
+      },
+      {
+        "symbol": "stock_gattc_discover",
+        "address": "0x1080b211",
+        "bytes": "f0b5adf2c47d0b46044600af10b38268",
+        "what": "AP GATT client discover-by-UUID (conn, bt_uuid_t*), socket code 0x87; AMS service search",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+        }
+      },
+      {
+        "symbol": "stock_gattc_find_by_uuid",
+        "address": "0x1080b2bf",
+        "bytes": "f0b5adf2c47d044600af98b38068a7f84a20",
+        "what": "AP GATT client local attribute lookup by UUID (conn, start, end, uuid*, out[24]), code 0x89; AMS Entity Update handle",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+        }
+      },
+      {
+        "symbol": "stock_gattc_write",
+        "address": "0x1080b36b",
+        "bytes": "b0b5adf5f86d0d460446114600af1a46e0b140f202239a4218d8836807f14c003b640023a7f84a207b64a7f848501af062fb8b22",
+        "what": "AP GATT client write with response (conn, handle, data, len <= 0x202), code 0x8b; AMS Entity Update registration",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+        }
+      },
+      {
+        "symbol": "stock_gattc_subscribe",
+        "address": "0x1080b40b",
+        "bytes": "80b5adf5f86d00afa0b18368a7f84810",
+        "what": "AP GATT client subscribe (conn, handle, ccc), code 0x8d; AMS Entity Update notifications",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+        }
+      },
+      {
+        "symbol": "stock_ancs_cbtab_ldr",
+        "address": "0x1051e81f",
+        "bytes": "4e4a3144ecf235fc8046002837d0caf81890",
+        "what": "LDR (literal) in ANCS's client connect loading its client callback table (create_connect's argument); read for the literal only, never called",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+        }
+      },
+      {
+        "symbol": "stock_ancs_slots_ldr",
+        "address": "0x1051d7bd",
+        "bytes": "0a4ab0b500211346082400af95698542",
+        "what": "LDR (literal) at the entry of ANCS's slot lookup loading its slot table; read for the literal only",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
+        }
+      },
+      {
+        "symbol": "stock_ancs_dev_ldr",
+        "address": "0x1051dbed",
+        "bytes": "134883195d719d711b79a3b12b463a46",
+        "what": "LDR (literal) in ANCS's entry reset loading its device table (discovery byte at +5); read for the literal only",
+        "counterpart": {
+          "none": "1.0.6.11-only: the AMS hook (TMG24 music from any app, owner-approved prototype 2026-12-08) is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed"
         }
       }
     ],
@@ -721,11 +829,11 @@
     },
     {
       "source": "diagnostics-v1/diagnostics.c",
-      "sha256": "8a5a2aa274384e3f84b28bb21685e6d88c214850370c2524f3bb90d05f97b244"
+      "sha256": "e8e6263ce8f29cf3d626c39d355853f08fcc80baada084b78472a8a3f5207a73"
     },
     {
       "source": "diagnostics-v1/diagnostics_service.c",
-      "sha256": "9f93e18111bce392f029f3306a3015ccfecb752042eb904fc2cb13405c74d946"
+      "sha256": "4cd51271899c0d6ec0d1685c3d3a3c60d1ed5dea2aa696486481115e8ea366f3"
     },
     {
       "source": "diagnostics-v1/native_light.c",
@@ -745,7 +853,7 @@
     },
     {
       "source": "display-runtime-v1/native_display_page.c",
-      "sha256": "8b37489f0edf7f75253a1eb70215624b891c70c7fd33d3ce1a5895ffafe10f0a"
+      "sha256": "6a603199e28dca29abce24fa00fe1a22322759d21f8f697564953bf72ed1b923"
     },
     {
       "source": "focus-v1/focus.c",
@@ -773,7 +881,7 @@
     },
     {
       "source": "global-remote-v1/remote_native.c",
-      "sha256": "9c72412439431b25c9f3f38075112a33adb85aa666e798ec20dd214d0ff87390"
+      "sha256": "b7fb4b84f86bd10b3f4482ee5b84c1aeb673e7ad5dc890034ad220ef9819e5d1"
     },
     {
       "source": "image-upload-test/render_idle.c",
@@ -837,7 +945,7 @@
     },
     {
       "source": "common-v1/tio_text.c",
-      "sha256": "8756bf01ae4dc7ee1441a59584c1894963462443124cac49a86242b7896cf44d"
+      "sha256": "aa34b41328382c0c36b8171271347c3baf412357d8776febf88a4256ff7bd1c5"
     },
     {
       "source": "menu-grid-v2/tile_config.c",
@@ -865,7 +973,7 @@
     },
     {
       "source": "lock-v1/lock_native.c",
-      "sha256": "628ece02b14736c37afd748b7cea10748b857e9c13131a439104c18bc8299173"
+      "sha256": "d074d0a6d942870d6d323f1073b4e5d30eded68c52091fe5ddf9c31ea5194d1c"
     },
     {
       "source": "lock-v1/lock_service.c",
@@ -938,6 +1046,38 @@
     {
       "source": "notif-v1/notif_scroll.c",
       "sha256": "243b3c7434cfbe37b10e11ea49f1be79828e9bb05ad68f002e750a691fef2760"
+    },
+    {
+      "source": "media-v1/media_codec.c",
+      "sha256": "034b0aa12fdf56de62b2d0f47d4a4a6843cb9acfa44dd8b23cef92747673e61c"
+    },
+    {
+      "source": "media-v1/media_parse.c",
+      "sha256": "8794a00811496b193c7f817cb374ac2eda43bc1ed24e09ca2586860779fa78ae"
+    },
+    {
+      "source": "media-v1/media_store.c",
+      "sha256": "87814e9249df3a862a9b8fdd74b192efc8d548810bb3646fd0377c7b37088aea"
+    },
+    {
+      "source": "media-v1/media_uplink.c",
+      "sha256": "43f9f090160d1ea5b7da4c6727e369c49d3ef2dd4262b231a53f7823d66d01ab"
+    },
+    {
+      "source": "media-v1/media_ams.c",
+      "sha256": "896b015834fe26b7ffbbd7114319a01d338b914290e88f66dbefe9e2e6326041"
+    },
+    {
+      "source": "media-v1/media_hooks.c",
+      "sha256": "2eba1a96e4e8633614b81f9e1e9a70b35ec21370bbf043b0674aec0a8a2554a8"
+    },
+    {
+      "source": "media-v1/media_stock.c",
+      "sha256": "8c95461a48788bc545c2f2778de0f461decfca72e6fbe366c3dc76cf5dc8bc0d"
+    },
+    {
+      "source": "media-v1/media_native.c",
+      "sha256": "e7a587eb32ed778add010d188db720950cd50d43fa071d124e14e2f9e0b07b26"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",

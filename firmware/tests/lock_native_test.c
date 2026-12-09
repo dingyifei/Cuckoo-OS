@@ -156,6 +156,11 @@ static int logs;void native_log(unsigned a,unsigned b,unsigned c,unsigned d,cons
 
 #include "../src/lock-v1/lock_anchor.c"
 #include "../src/lock-v1/lock_native.c"
+/* TMG24 music (media-v1, tested by media_ams_test.c and media_codec_test.c): the lock only allocates the block and ticks it.
+   A NULL block leaves the feature off, as an allocation failure does on the glasses. */
+static int media_boots,media_ticks;static bool media_anchor;
+TMedia *media_boot(void){media_boots++;return NULL;}
+void media_tick(TMedia *m,bool anchor_present){assert(!m);media_anchor=anchor_present;media_ticks++;}
 
 /* ------------------------------------------------------------------ helpers */
 enum {T0=1800000000};
@@ -286,8 +291,9 @@ int main(void){
  assert(lock_native_locked());r=unlock();assert(!lock_native_locked());r=op(TLK_OP_LOCK_NOW,NULL);assert(r.result==TLK_R_OK&&c->dark&&!screen);
  /* 10. The anchor displaced (something inserted ahead of it): the tick goes dark while locked and puts it back. */
  static AnchorNode other;memset(&other,0,sizeof other);other.next=tio_key_interceptors;tio_key_interceptors=&other;
- assert(!lock_anchor_any()&&(lock_refuse_can_wakeup()==(ms<PENDING_UNTIL_MS)));{uint32_t m0=ms;ms=PENDING_UNTIL_MS;assert(!lock_refuse_can_wakeup());ms=m0;}int offs=force_off_calls;do_tick();assert(force_off_calls>offs||c->dark);
+ assert(!lock_anchor_any()&&(lock_refuse_can_wakeup()==(ms<PENDING_UNTIL_MS)));{uint32_t m0=ms;ms=PENDING_UNTIL_MS;assert(!lock_refuse_can_wakeup());ms=m0;}int offs=force_off_calls,mt=media_ticks;do_tick();assert(force_off_calls>offs||c->dark);
  assert(lock_anchor_any()==c&&((AnchorNode *)tio_key_interceptors)->next==&other&&other.next==NULL);
+ assert(media_ticks==mt+1&&!media_anchor);mt=media_ticks;do_tick();assert(media_ticks==mt+1&&media_anchor);   /* media sees the displacement of this tick, then the repaired anchor */
  /* 11. Wrong tries persist across a reboot and the delay continues. */
  r=unlock();r=op(TLK_OP_LOCK_NOW,NULL);
  for(int i=0;i<3;i++){key(TIO_STOCK_KEY_CONFIRM);enter_pin(BAD);ms+=2000;do_tick();if(c->svc.lock.state==TLK_ENTRY)key(TIO_STOCK_KEY_BACK);}

@@ -1,0 +1,35 @@
+#ifndef TIO_MEDIA_STOCK_H
+#define TIO_MEDIA_STOCK_H
+/* The stock entries the AMS hook uses (DESIGN-v2.1.md §1, §3). All are link.ld symbols with newOnly rows in
+ * build-inputs.json (1.0.6.11 only; owner decision pending as of 2026-12-08). No stock RAM address is written in this
+ * tree: the three RAM addresses are read at run time from the literal pool of a pinned stock function (media_stock.c),
+ * whose bytes are fixed by the pinned stock AP. Shape checks of these entries were run privately on the pinned AP and
+ * are not part of the gate (decomp dirty/tmg24-music). */
+#include <stdbool.h>
+#include <stdint.h>
+/* ANCS's client callbacks, the originals of the five table words (exact signatures in media_hooks.h). */
+extern void stock_ancs_on_disconnect(void *, const void *);
+extern void stock_ancs_on_discover(void *, uint8_t, const uint8_t *, uint16_t, uint16_t);
+extern void stock_ancs_on_write(void *, uint8_t, uint16_t);
+extern void stock_ancs_on_subscribe(void *, uint8_t, uint16_t, bool);
+extern void stock_ancs_on_notify(void *, uint16_t, const uint8_t *, uint16_t);
+/* The AP GATT client; each returns the server's status (0 = done). find_by_uuid writes a 24-byte record whose u16 at
+ * +2 is the characteristic handle stock ANCS uses. write takes at most 0x202 bytes. */
+extern uint8_t stock_gattc_discover(void *, const uint8_t *);
+extern uint8_t stock_gattc_find_by_uuid(void *, uint16_t, uint16_t, const uint8_t *, uint8_t *);
+extern uint8_t stock_gattc_write(void *, uint16_t, const void *, uint16_t);
+extern uint8_t stock_gattc_subscribe(void *, uint16_t, uint16_t);
+/* Three stock LDR (literal) instructions, each loading one of ANCS's RAM addresses: in the client connect, the callback
+ * table (its create_connect argument); in the slot lookup, the slot table (8 entries of 0x20, the conn at +0x18); in the
+ * entry reset, the device table (entries of 0x18, the discovery byte at +5). Data, never called; each row's byte pin
+ * covers the instruction itself. */
+extern const uint8_t stock_ancs_cbtab_ldr[], stock_ancs_slots_ldr[], stock_ancs_dev_ldr[];
+enum { TMA_OFF_DISCONNECT = 0x08, TMA_OFF_DISCOVER = 0x0c, TMA_OFF_WRITE = 0x14, TMA_OFF_SUBSCRIBE = 0x18, TMA_OFF_NOTIFY = 0x1c };
+enum { TMA_SLOT_STRIDE = 0x20, TMA_SLOT_CONN = 0x18, TMA_SLOT_COUNT = 8, TMA_DEV_STRIDE = 0x18, TMA_DEV_BUSY = 5 };
+/* The three RAM addresses, decoded once on the LVGL thread before install (false: feature off for this boot). They live
+ * in the media block, which is never freed, and reach the client thread as TMAState.stock_ctx. */
+typedef struct { uint32_t table, slots, dev; } TMAAddr;
+bool tma_stock_literals(TMAAddr *);
+bool tma_words_stock(const TMAAddr *);
+void tma_words_publish(void *addr);   /* tma_install's publish: ctx is the TMAAddr */
+#endif
