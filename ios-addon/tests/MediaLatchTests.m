@@ -39,6 +39,16 @@ BOOL TIOAppPresenceAllows(NSInteger state){return YES;}
 static uint32_t StatusCaps,RefreshCaps;static double StatusAt=-1;static NSString *StatusPeer;static BOOL Stale;static NSUInteger Refreshes;
 static void Status(uint32_t caps){StatusCaps=caps;StatusAt=NSProcessInfo.processInfo.systemUptime;StatusPeer=Device;Stale=NO;}
 static void Spin(double seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
+// No fixed waits: the runtime's timers (5 s after a device change, 4 s after a caps refresh) are real dispatch_after timers,
+// so a positive check waits for its condition (UNTIL, at most 30 s) and a negative check first waits for the end of the
+// chain it is about: the caps refresh requested, then the change notification the runtime posts 4 s after it (ChainEnd).
+static NSUInteger Changes,ChangesAtRefresh;
+static void Until(BOOL(^cond)(void),const char *what,int line){
+ NSDate *end=[NSDate dateWithTimeIntervalSinceNow:30];
+ while(!cond()){if(end.timeIntervalSinceNow<0){fprintf(stderr,"FAIL %s:%d: timed out: %s\n",__FILE__,line,what);abort();}Spin(0.05);}
+}
+#define UNTIL(x) do { Checks++; Until(^BOOL{return (x);},#x,__LINE__); } while(0)
+static void ChainEnd(void){NSUInteger at=ChangesAtRefresh;UNTIL(Changes>at);}
 static void Post(NSString *name){[NSNotificationCenter.defaultCenter postNotificationName:name object:nil];}
 static void SetLink(TIOProtocolLink l){Link=l;Post(TIOProtocolLinkDidChangeNotification);}
 static void SetDevice(NSString *peer){Device=peer;Post(TIOProtocolDeviceDidChangeNotification);}
@@ -55,10 +65,14 @@ static void Play(uint32_t generation){
 int main(void){
  @autoreleasepool{
   Sent=[NSMutableArray new];
-  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setBool:YES forKey:@"TurboMediaAnyAppV1"];   // the switch stored on
+  // The switch stored on, in this process's argument domain: it is read before the app's own domain and is not shared on
+  // disk, so another run of this binary (test.py in parallel) cannot change it under this one.
+  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setVolatileDomain:@{@"TurboMediaAnyAppV1":@YES} forName:NSArgumentDomain];
+  CHECK([d boolForKey:@"TurboMediaAnyAppV1"]);
   const uint32_t tmg23=TD_CAPS_TMG20,tmg24=TD_CAPS_TMG24;
   TIOMediaSetCapsSource(^uint32_t(double after){return !Stale&&StatusAt>=0&&StatusAt>=after&&[StatusPeer isEqual:Device]?StatusCaps:0;},
-                        ^BOOL{Refreshes++;if(RefreshCaps)Status(RefreshCaps);return YES;});
+                        ^BOOL{Refreshes++;ChangesAtRefresh=Changes;if(RefreshCaps)Status(RefreshCaps);return YES;});
+  [NSNotificationCenter.defaultCenter addObserverForName:TIOMediaDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *n){Changes++;}];
   Device=@"peer-a";TIOMediaStart();
   CHECK(!TIOMediaSupported());   // no status yet
 
@@ -67,7 +81,7 @@ int main(void){
   Play(5);CHECK(TIOMediaNowPlaying()!=nil);
   Stale=YES;CHECK(TIOMediaSupported()&&TIOMediaSourceAvailable());
   Play(6);CHECK(TIOMediaNowPlaying()!=nil&&[TIOMediaNowPlaying()[@"generation"]isEqual:@6]);
-  Spin(0.2);CHECK(TIOMediaSupported()&&TIOMediaSourceAvailable()&&TIOMediaNowPlaying()!=nil);
+  Spin(0.2);CHECK(TIOMediaSupported()&&TIOMediaSourceAvailable()&&TIOMediaNowPlaying()!=nil);   // after the posted change
 
   // 2. A fresh status without the bit (same peer, same link) clears it at once.
   Status(tmg23);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable());
@@ -79,20 +93,21 @@ int main(void){
   NSUInteger refreshes=Refreshes;
   SetLink(TIOProtocolLinkDown);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable()&&TIOMediaNowPlaying()==nil);
   SetLink(TIOProtocolLinkUp);CHECK(!TIOMediaSupported());
-  TIOMediaRefresh();CHECK(Refreshes==refreshes+1);Spin(4.5);   // the query would go 4 s after the refresh
+  TIOMediaRefresh();CHECK(Refreshes==refreshes+1);ChainEnd();   // the query would go 4 s after the refresh
   CHECK(Sent.count==0&&!TIOMediaSupported());
   Status(tmg24);CHECK(TIOMediaSupported());
 
   // 4. A device change clears it: another peer, and back to the first one with its old sample still fresh.
+  refreshes=Refreshes;
   SetDevice(@"peer-b");CHECK(!TIOMediaSupported());
-  Spin(5.5);Spin(4.5);   // the device-change refresh (stored on), unanswered
+  UNTIL(Refreshes==refreshes+1);ChainEnd();   // the device-change refresh (stored on), unanswered
   SetDevice(@"peer-a");CHECK(!TIOMediaSupported());
-  Spin(5.5);Spin(4.5);
+  UNTIL(Refreshes==refreshes+2);ChainEnd();
   CHECK(Sent.count==0&&!TIOMediaSupported());
   Status(tmg24);CHECK(TIOMediaSupported());
   // Away and back with no read in between: the device-change notifications alone clear it.
-  SetDevice(@"peer-b");SetDevice(@"peer-a");CHECK(!TIOMediaSupported());
-  Spin(5.5);Spin(4.5);CHECK(Sent.count==0);
+  refreshes=Refreshes;SetDevice(@"peer-b");SetDevice(@"peer-a");CHECK(!TIOMediaSupported());
+  UNTIL(Refreshes==refreshes+1);ChainEnd();CHECK(Sent.count==0);   // one refresh: the later peer's
   Status(tmg24);CHECK(TIOMediaSupported());
 
   // 5. Another peer without a notification (TIOProtocolDevice() moved on): cleared on the next read, and the first peer's
@@ -104,16 +119,14 @@ int main(void){
   // 6. Rollback: the glasses were TMG24 (latched, switch stored on), drop, come back as TMG23 within the fresh window of the
   // old sample. Reconnect, the device-change refresh and the Music page's refresh send no TMS: request.
   SetLink(TIOProtocolLinkDown);SetDevice(nil);RefreshCaps=tmg23;
-  SetLink(TIOProtocolLinkUp);SetDevice(@"peer-a");CHECK(!TIOMediaSupported());
-  Spin(5.5);Spin(4.5);
-  TIOMediaRefresh();Spin(0.2);
+  refreshes=Refreshes;SetLink(TIOProtocolLinkUp);SetDevice(@"peer-a");CHECK(!TIOMediaSupported());
+  UNTIL(Refreshes==refreshes+1);ChainEnd();
+  TIOMediaRefresh();CHECK(Refreshes==refreshes+1);   // answered: not asked again
   CHECK(Sent.count==0&&Requests()==0);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable());
 
   // 7. The same reconnect to glasses that are still TMG24: the switch query goes out once the new status says so.
   RefreshCaps=tmg24;SetLink(TIOProtocolLinkDown);SetDevice(nil);SetLink(TIOProtocolLinkUp);SetDevice(@"peer-a");
-  Spin(5.5);Spin(4.5);
-  CHECK(TIOMediaSupported());CHECK(Sent.count==1&&Requests()==1);
-  [d removeObjectForKey:@"TurboMediaAnyAppV1"];
+  UNTIL(TIOMediaSupported()&&Sent.count==1);CHECK(Requests()==1);
   printf("media-latch: PASS (%u checks)\n",Checks);
  }
  return 0;
