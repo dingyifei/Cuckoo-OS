@@ -34,8 +34,9 @@ static void GlassesCaps(void){@autoreleasepool{
   assert([r receive:Packet(sent,TD_STATUS,0,0,0) device:peer]);
   assert(r.glassesCaps==SampleCaps&&r.glassesReportTMG8Caps==tmg8&&r.glassesReportTMG9DetentCaps==tmg9&&r.glassesDetent==detent&&(r.glassesCaps&TD_CAP_NAV_PASSING)&&[r.glassesFirmware isEqual:@"TMG6"]); // TMG6 to TMG9 share the build field
   assert([r.status[@"sample"][@"detent"] unsignedIntValue]==detent); // the live D is what the status reports
+  assert([r glassesCapsAfter:101]==SampleCaps&&[r glassesCapsAfter:100]==SampleCaps&&[r glassesCapsAfter:101.5]==0); // only a sample that arrived at or after the time (MediaRuntime's latch)
   now=101+TDGlassesCapsFreshSeconds;assert(r.glassesCaps==SampleCaps&&r.glassesReportTMG8Caps==tmg8&&r.glassesReportTMG9DetentCaps==tmg9&&r.glassesDetent==detent); // still fresh at the edge
-  now=101+TDGlassesCapsFreshSeconds+1;assert(r.glassesCaps==0&&!r.glassesReportTMG8Caps&&!r.glassesReportTMG9DetentCaps&&!r.glassesDetent&&!r.glassesFirmware); // a stale sample (a reflash in between) says nothing, not even the TMG9 bit
+  now=101+TDGlassesCapsFreshSeconds+1;assert([r glassesCapsAfter:0]==0);assert(r.glassesCaps==0&&!r.glassesReportTMG8Caps&&!r.glassesReportTMG9DetentCaps&&!r.glassesDetent&&!r.glassesFirmware); // a stale sample (a reflash in between) says nothing, not even the TMG9 bit
   now=100;assert(r.glassesCaps==0&&!r.glassesReportTMG8Caps&&!r.glassesReportTMG9DetentCaps&&!r.glassesDetent); // a clock that went backwards is not fresh either
   now=102;peer=@"another-glasses";assert(r.glassesCaps==0&&!r.glassesReportTMG8Caps&&!r.glassesReportTMG9DetentCaps&&!r.glassesDetent&&!r.glassesFirmware); // another peer inherits nothing
  }

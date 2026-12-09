@@ -490,6 +490,8 @@ test('language-flag',['tests/LanguageFlagTests.m','LanguageFlag.m','lang_flag.c'
 # character split across pages, state records with a negative rate and elapsed as of arrival, the envelope) on sets made by the
 # glasses' own uplink scheduler, and the TMS:/TMR: switch link (request and reply matching, 3 s timeout, latest wins).
 test('media',['tests/MediaTests.m','MediaFeed.m','MediaSwitch.m','media_codec.c','../firmware/src/media-v1/media_uplink.c','../firmware/src/media-v1/media_parse.c'],extra=['-I',FW/'src/media-v1'])
+test('media-caps-gate',['tests/MediaCapsGateTests.m','MediaRuntime.m','MediaSwitch.m','MediaFeed.m','media_codec.c'],argv=[P/'MusicUI.m'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics'])   # TMG23 caps: no switch section, no TMS: request
+test('media-latch',['tests/MediaLatchTests.m','MediaRuntime.m','MediaSwitch.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics'])   # bit 15 latched per peer and link: a stale sample keeps the song; drop, device change, another peer, a status without it clear it
 seen.add('media-caps')
 if selected('media-caps'):
     # TMG24's status (build TMG6, caps TD_CAPS_TMG24) is taken by this tree's decoder and refused by the newest earlier phone

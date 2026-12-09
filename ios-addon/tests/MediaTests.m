@@ -207,6 +207,7 @@ static void Link(void){
  [f.link setOn:YES];s=Sent(f);CHECK(s.on==1);[f.link consume:ReplyEvent(f.peer,s,1,TMR_OK,TMR_LIVE_RESTART)];CHECK(f.link.on&&f.link.live==TMR_LIVE_RESTART&&[f.link.status[@"live"]isEqual:@4]);
  // Timeout: 3 s.
  f.now=200;[f.link setOn:NO];s=Sent(f);f.now=202.999;CHECK(f.link.busy&&Is(f,@"sending"));f.now=203;CHECK(!f.link.busy&&Is(f,@"timeout"));
+ CHECK([f.link.status[@"op"]isEqual:@(TMQ_SET)]);   // a SET that timed out: the page says the change was not confirmed
  CHECK([f.link consume:ReplyEvent(f.peer,s,0,TMR_OK,TMR_LIVE_OFF)]);CHECK(Is(f,@"timeout")&&f.link.on);   // too late: not matched
  // Refusals and a wrong value.
  [f.link setOn:YES];s=Sent(f);[f.link consume:ReplyEvent(f.peer,s,0,TMR_BLOCKED,TMR_LIVE_OFF)];CHECK(Is(f,@"blocked")&&!f.link.on);
@@ -226,6 +227,9 @@ static void Link(void){
  f=[LinkFixture new];[f.link query];q=Sent(f);[f.link consume:ReplyEvent(f.peer,q,1,TMR_OK,TMR_LIVE_RUNNING)];CHECK(f.link.known&&f.link.on);
  f.peer=@"peer-b";CHECK(!f.link.known&&!f.link.on&&f.link.live==TMR_LIVE_OFF&&Is(f,@"idle"));
  [f.link query];q=Sent(f);CHECK([f.link consume:ReplyEvent(@"peer-a",q,1,TMR_OK,TMR_LIVE_RUNNING)]);CHECK(!f.link.known);   // the old peer cannot answer
+ // A query that times out says so as a query (the page's neutral line, not "did not confirm the change").
+ f=[LinkFixture new];CHECK([f.link.status[@"op"]isEqual:@0]);[f.link query];f.now+=3;CHECK(Is(f,@"timeout")&&[f.link.status[@"op"]isEqual:@(TMQ_QUERY)]);
+ [f.link setOn:YES];CHECK([f.link.status[@"op"]isEqual:@(TMQ_SET)]);
  // A request id is never 0.
  f=[LinkFixture new];for(int i=0;i<4;i++){f.now+=4;[f.link query];CHECK(Sent(f).request);}
 }

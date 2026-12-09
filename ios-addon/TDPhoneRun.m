@@ -146,6 +146,7 @@ static NSDictionary *RuntimeCalibration(const TDSample *s){
 - (BOOL)glassesReportTMG9DetentCaps{return (self.glassesCaps&TD_CAP_KNOB_DETENT)!=0;}
 - (uint32_t)glassesDetent{NSNumber *d=[_peer isEqual:_peerNow()]&&[self sampleFresh]?_sample[@"detent"]:nil;return [d isKindOfClass:NSNumber.class]?d.unsignedIntValue:0;}
 - (NSString *)glassesBuild{NSString *b=[_peer isEqual:_peerNow()]&&[self sampleFresh]?_sample[@"build"]:nil;return [b isKindOfClass:NSString.class]&&b.length==64?b:nil;}
+- (uint32_t)glassesCapsAfter:(NSTimeInterval)uptime{return _sampleAt>=uptime?[self glassesCaps]:0;}
 - (NSString *)glassesBuildAfter:(NSTimeInterval)uptime{return _sampleAt>=uptime?[self glassesBuild]:nil;}
 - (NSString *)glassesFirmware{NSString *name=[_peer isEqual:_peerNow()]&&[self sampleFresh]?_sample[@"firmware"]:nil;return [name isKindOfClass:NSString.class]&&name.length?name:nil;}
 - (BOOL)idleForOTA{NSTimeInterval now=_clock();if(!isfinite(now))return NO;BOOL lease=_holdsLease&&now<_leaseDeadline,request=_pending&&(now<_sentAt||now<_deadline);return !_fileBusy&&!lease&&!request;}

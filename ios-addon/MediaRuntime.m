@@ -10,10 +10,19 @@
  * player can decide before the first reply of a session. */
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSString *const StoredKey=@"TurboMediaAnyAppV1";
-static uint32_t(^CapsSource)(void);
+static uint32_t(^CapsSource)(double after);
 static BOOL(^CapsRefresh)(void);
 static BOOL Wanted,HasWanted;   // the value the page shows while a SET is in flight
-void TIOMediaSetCapsSource(uint32_t(^caps)(void),BOOL(^refresh)(void)){CapsSource=[caps copy];CapsRefresh=[refresh copy];}
+void TIOMediaSetCapsSource(uint32_t(^caps)(double after),BOOL(^refresh)(void)){CapsSource=[caps copy];CapsRefresh=[refresh copy];}
+/* TD_CAP_PHONE_MEDIA, latched for the current peer and link. The caps of a status sample read 0 once the sample is older
+ * than TDGlassesCapsFreshSeconds and nothing asks again during playback, so the bit itself is kept: set only by a status
+ * with the bit that arrived after the last clear, cleared by a link drop, a device change, another peer, and any fresh
+ * status without it. A sample from before a clear never counts again, so glasses that came back as TMG23 (a rollback)
+ * are not asked anything until a status of theirs says otherwise. Main queue only. */
+static BOOL Latched;static NSString *LatchedPeer;static double ClearedAt;
+static double CapsAsked;   // the last caps refresh; a clear lets the next refresh ask at once
+static void Unlatch(void){Latched=NO;LatchedPeer=nil;ClearedAt=NSProcessInfo.processInfo.systemUptime;CapsAsked=0;}
+static uint32_t StatusCaps(void){return CapsSource?CapsSource(ClearedAt):0;}   // a fresh status of this peer since the last clear, or 0
 static void Post(void){dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];});}
 static TIOMediaFeed *Feed(void);
 static BOOL LastOn;
@@ -48,7 +57,13 @@ static TIOMediaFeed *Feed(void){
  });
  return feed;
 }
-BOOL TIOMediaSupported(void){return CapsSource&&(CapsSource()&TD_CAP_PHONE_MEDIA)!=0;}
+BOOL TIOMediaSupported(void){
+ NSString *peer=TIOProtocolDevice();
+ if(LatchedPeer&&![LatchedPeer isEqual:peer])Unlatch();
+ uint32_t caps=StatusCaps();
+ if(caps){Latched=(caps&TD_CAP_PHONE_MEDIA)!=0&&peer.length>0;LatchedPeer=Latched?[peer copy]:nil;}
+ return Latched;
+}
 BOOL TIOMediaSwitchOn(void){TIOMediaSwitchLink *l=Link();return l.known?l.on:[NSUserDefaults.standardUserDefaults boolForKey:StoredKey];}
 NSDictionary *TIOMediaSwitchStatus(void){
  NSMutableDictionary *s=[Link().status mutableCopy];
@@ -67,9 +82,9 @@ void TIOMediaRefresh(void){
  NSCAssert(NSThread.isMainThread,@"main only");
  if(!TIOProtocolDevice().length)return;
  if(TIOMediaSupported()){(void)[Link() query];return;}
- static double asked;double now=NSProcessInfo.processInfo.systemUptime;
- if(!CapsSource||CapsSource()||!CapsRefresh||(asked>0&&now-asked<TDGlassesCapsRefreshSeconds))return;
- asked=now;if(!CapsRefresh())return;
+ double now=NSProcessInfo.processInfo.systemUptime;
+ if(!CapsSource||StatusCaps()||!CapsRefresh||(CapsAsked>0&&now-CapsAsked<TDGlassesCapsRefreshSeconds))return;
+ CapsAsked=now;if(!CapsRefresh())return;
  // The status answer takes a moment; ask for the switch once the caps may be known.
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(TIOMediaSupported())(void)[Link() query];Post();});
 }
@@ -93,11 +108,11 @@ void TIOMediaStart(void){
   __block NSString *last=[TIOProtocolDevice() copy];__block NSUInteger epoch=0;
   // A link drop or another device ends what the feed knows; a reconnect asks again once the caps can be known.
   [center addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
-   if(TIOProtocolLinkState()==TIOProtocolLinkDown){[Feed() clear];[Link() cancel];}
+   if(TIOProtocolLinkState()==TIOProtocolLinkDown){Unlatch();[Feed() clear];[Link() cancel];}
   }];
   [center addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    NSString *peer=[TIOProtocolDevice() copy];if([peer isEqual:last]||(!peer.length&&!last.length))return;
-   last=peer;[Feed() clear];NSUInteger mine=++epoch;Post();
+   last=peer;Unlatch();[Feed() clear];NSUInteger mine=++epoch;Post();
    if(!peer.length||![NSUserDefaults.standardUserDefaults boolForKey:StoredKey])return;
    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(mine==epoch&&[TIOProtocolDevice() isEqual:peer])TIOMediaRefresh();});
   }];
