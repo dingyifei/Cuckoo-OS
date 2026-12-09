@@ -1,5 +1,7 @@
 # Cuckoo OS firmware
 
+> **TMG24 CANDIDATE, not approved for any device.** This tree is TMG23 plus the carried fixes and music from any app (`src/media-v1`: the glasses read now playing from any iPhone app through AMS, behind a phone switch that is off by default, and report caps bit 15, `TD_CAPS_TMG24`). `RELEASE` is `TMG24`, so the ZIP is `StrixOS-1.0.6.11-CuckooOS-TMG24-CANDIDATE-NOT-APPROVED.zip`. Phones before C37 refuse a status with bit 15, so C37 goes on the phone before TMG24 is flashed. It is a candidate until the owner releases it; nothing here is approval to flash. The release sections below still describe TMG23, the current release.
+
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
 There is one tree. The release label is the single line in [`RELEASE`](RELEASE). `build.py` names the ZIP from it and `tools/phone_pins.py` names the phone pins from it. Each released firmware is an annotated git tag `fw/tmgN`. Run `git show fw/tmgN` to see its ZIP hash and paired phone build. Release history lives in those tags, in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md).
