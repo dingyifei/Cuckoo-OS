@@ -6,6 +6,7 @@ typedef NS_ENUM(NSInteger,UIApplicationState){UIApplicationStateActive,UIApplica
 typedef NSUInteger UIBackgroundTaskIdentifier;
 static const UIBackgroundTaskIdentifier UIBackgroundTaskInvalid=0;
 extern NSString *const UIApplicationWillEnterForegroundNotification;
+extern NSString *const UIApplicationDidBecomeActiveNotification;
 @interface UIImage:NSObject
 @property(nonatomic,readonly) CGImageRef CGImage;
 + (instancetype)imageWithCGImage:(CGImageRef)image;

@@ -1,64 +1,19 @@
 // TMG24 music from any app: TD_CAP_PHONE_MEDIA latched for the current peer and link (MediaRuntime.m). A status sample's caps
-// read 0 once it is older than TDGlassesCapsFreshSeconds; the song must not drop then. The latch is set only by a status with
-// the bit that arrived after the last clear, and cleared by a link drop, a device change, another peer and a fresh status
-// without the bit, so glasses that come back as TMG23 (a rollback) are never sent a TMS: request.
-#import <Foundation/Foundation.h>
-#import <UIKit/UIKit.h>
-#import "MediaSwitch.h"
-#import "ProtocolContext.h"
-#import "ExperimentalOTAFlash.h"
-#import "AppPresence.h"
-#include "diagnostics.h"
-#include "media_codec.h"
-#include <stdlib.h>
-static unsigned Checks;
-#define CHECK(x) do { Checks++; if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();} } while(0)
+// read 0 once it is older than TDGlassesCapsFreshSeconds; the song must not drop then. The latch is set by a status with the
+// bit that arrived after the last clear, or by a TMN1 record from the current peer on a live link (after a drop: once the
+// link is reported up again), and cleared by a link drop, a device change, another peer and a fresh status without the bit,
+// so glasses that come back as TMG23 (a rollback) are never sent a TMS: request. After a reconnect the runtime asks for a
+// status until one arrives (gaps 5, 10, 20, 40, 80, then 120 s). Virtual time (MediaRuntimeHarness.h): no waits.
+#import "MediaRuntimeHarness.h"
 
-// ---- The app around the runtime (as MediaCapsGateTests.m) -------------------------------------------------------------------
-NSString *const UIApplicationWillEnterForegroundNotification=@"UIApplicationWillEnterForegroundNotification";
-@implementation UIApplication
-+ (UIApplication *)sharedApplication{static UIApplication *a;static dispatch_once_t once;dispatch_once(&once,^{a=[self new];});return a;}
-- (UIApplicationState)applicationState{return UIApplicationStateActive;}
-- (UIBackgroundTaskIdentifier)beginBackgroundTaskWithName:(NSString *)name expirationHandler:(void(^)(void))handler{return UIBackgroundTaskInvalid;}
-- (void)endBackgroundTask:(UIBackgroundTaskIdentifier)task{}
-@end
-NSString *const TIOProtocolDeviceDidChangeNotification=@"TIOProtocolDeviceDidChange";
-NSString *const TIOProtocolLinkDidChangeNotification=@"TIOProtocolLinkDidChange";
-static NSString *Device;static TIOProtocolLink Link=TIOProtocolLinkUp;static NSMutableArray<NSData *> *Sent;
-NSString *TIOProtocolDevice(void){return Device;}
-TIOProtocolLink TIOProtocolLinkState(void){return Link;}
-BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){[Sent addObject:payload];return YES;}
-NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
-BOOL TIOAppPresenceAllows(NSInteger state){return YES;}
-@implementation TIOAppPresence
-- (instancetype)initWithCenter:(NSNotificationCenter *)center left:(void(^)(void))left back:(void(^)(void))back{return [super init];}
-@end
-
-// The diagnostics status as TDGlassesCapsAfter() reads it: the last status of the current peer, while fresh, when it arrived
-// at or after `after`. Stale models TDGlassesCapsFreshSeconds passing. A refresh is answered with RefreshCaps (0: no answer).
-static uint32_t StatusCaps,RefreshCaps;static double StatusAt=-1;static NSString *StatusPeer;static BOOL Stale;static NSUInteger Refreshes;
-static void Status(uint32_t caps){StatusCaps=caps;StatusAt=NSProcessInfo.processInfo.systemUptime;StatusPeer=Device;Stale=NO;}
-static void Spin(double seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
-static void Post(NSString *name){[NSNotificationCenter.defaultCenter postNotificationName:name object:nil];}
-static void SetLink(TIOProtocolLink l){Link=l;Post(TIOProtocolLinkDidChangeNotification);}
-static void SetDevice(NSString *peer){Device=peer;Post(TIOProtocolDeviceDidChangeNotification);}
-static NSUInteger Requests(void){NSUInteger n=0;NSData *tag=[NSData dataWithBytes:"TMS:" length:4];for(NSData *d in Sent)if([d rangeOfData:tag options:0 range:NSMakeRange(0,d.length)].location!=NSNotFound)n++;return n;}
-static NSDictionary *MediaEvent(const TMNRecord *r){
- uint8_t raw[32],pb[200];CHECK(tmn_encode(raw,r));size_t n=tmn_uplink(pb,sizeof pb,raw);CHECK(n);
- return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":Device,@"payload":[NSData dataWithBytes:pb length:n]}};
-}
-static void Play(uint32_t generation){
- TMNRecord t={0};t.kind=TMN_TRACK;t.pages=1;t.generation=generation;t.duration_ms=200000;CHECK(TIOMediaConsume(MediaEvent(&t)));
- TMNRecord s={0};s.kind=TMN_STATE;s.pages=1;s.generation=generation;s.play=TMN_PLAY_PLAYING;s.rate100=100;CHECK(TIOMediaConsume(MediaEvent(&s)));
+static NSArray<NSNumber *> *Gaps(NSUInteger from){
+ NSMutableArray *g=[NSMutableArray new];for(NSUInteger i=from+1;i<Asks.count;i++)[g addObject:@([Asks[i]doubleValue]-[Asks[i-1]doubleValue])];return g;
 }
 
 int main(void){
  @autoreleasepool{
-  Sent=[NSMutableArray new];
-  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setBool:YES forKey:@"TurboMediaAnyAppV1"];   // the switch stored on
+  HarnessStart();
   const uint32_t tmg23=TD_CAPS_TMG20,tmg24=TD_CAPS_TMG24;
-  TIOMediaSetCapsSource(^uint32_t(double after){return !Stale&&StatusAt>=0&&StatusAt>=after&&[StatusPeer isEqual:Device]?StatusCaps:0;},
-                        ^BOOL{Refreshes++;if(RefreshCaps)Status(RefreshCaps);return YES;});
   Device=@"peer-a";TIOMediaStart();
   CHECK(!TIOMediaSupported());   // no status yet
 
@@ -67,7 +22,8 @@ int main(void){
   Play(5);CHECK(TIOMediaNowPlaying()!=nil);
   Stale=YES;CHECK(TIOMediaSupported()&&TIOMediaSourceAvailable());
   Play(6);CHECK(TIOMediaNowPlaying()!=nil&&[TIOMediaNowPlaying()[@"generation"]isEqual:@6]);
-  Spin(0.2);CHECK(TIOMediaSupported()&&TIOMediaSourceAvailable()&&TIOMediaNowPlaying()!=nil);
+  Advance(600);CHECK(TIOMediaSupported()&&TIOMediaSourceAvailable()&&TIOMediaNowPlaying()!=nil);
+  CHECK(Sent.count==0&&Asks.count==0);   // nothing asked or sent while latched
 
   // 2. A fresh status without the bit (same peer, same link) clears it at once.
   Status(tmg23);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable());
@@ -75,25 +31,24 @@ int main(void){
   Status(tmg24);CHECK(TIOMediaSupported());
 
   // 3. A link drop clears it; the TMG24 sample from before the drop is still fresh but no longer counts after the link is
-  // back. The Music page's refresh asks for a status (no answer here) and sends no request; a new status sets it again.
-  NSUInteger refreshes=Refreshes;
+  // back. Link-up starts the asking (first ask 5 s later); the Music page opening while asking adds no ask. The status
+  // that arrives then latches, posts the change and sends the switch query once.
   SetLink(TIOProtocolLinkDown);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable()&&TIOMediaNowPlaying()==nil);
   SetLink(TIOProtocolLinkUp);CHECK(!TIOMediaSupported());
-  TIOMediaRefresh();CHECK(Refreshes==refreshes+1);Spin(4.5);   // the query would go 4 s after the refresh
-  CHECK(Sent.count==0&&!TIOMediaSupported());
-  Status(tmg24);CHECK(TIOMediaSupported());
+  TIOMediaRefresh();CHECK(Asks.count==0);
+  Advance(5);CHECK(Asks.count==1);Advance(30);CHECK(Sent.count==0&&!TIOMediaSupported());   // unanswered
+  NSUInteger changes=Changes;Status(tmg24);Advance(1);
+  CHECK(TIOMediaSupported()&&Changes>changes);CHECK(Sent.count==1&&Requests()==1);AnswerLast();
+  NSUInteger asks=Asks.count;Advance(600);CHECK(Asks.count==asks&&Sent.count==1);   // the asking ended
 
-  // 4. A device change clears it: another peer, and back to the first one with its old sample still fresh.
-  SetDevice(@"peer-b");CHECK(!TIOMediaSupported());
-  Spin(5.5);Spin(4.5);   // the device-change refresh (stored on), unanswered
-  SetDevice(@"peer-a");CHECK(!TIOMediaSupported());
-  Spin(5.5);Spin(4.5);
-  CHECK(Sent.count==0&&!TIOMediaSupported());
-  Status(tmg24);CHECK(TIOMediaSupported());
+  // 4. A device change clears it: another peer, and back to the first one with its old sample still fresh. Each change
+  // restarts the asking (unanswered here); nothing is sent.
+  SetDevice(@"peer-b");CHECK(!TIOMediaSupported());Advance(5);CHECK(Asks.count==asks+1);
+  SetDevice(@"peer-a");CHECK(!TIOMediaSupported());Advance(5);CHECK(Asks.count==asks+2);
   // Away and back with no read in between: the device-change notifications alone clear it.
+  Status(tmg24);CHECK(TIOMediaSupported());Advance(1);CHECK(Sent.count==2);AnswerLast();
   SetDevice(@"peer-b");SetDevice(@"peer-a");CHECK(!TIOMediaSupported());
-  Spin(5.5);Spin(4.5);CHECK(Sent.count==0);
-  Status(tmg24);CHECK(TIOMediaSupported());
+  Status(tmg24);CHECK(TIOMediaSupported());Advance(600);AnswerLast();
 
   // 5. Another peer without a notification (TIOProtocolDevice() moved on): cleared on the next read, and the first peer's
   // old sample does not count when it comes back.
@@ -102,18 +57,60 @@ int main(void){
   Status(tmg24);CHECK(TIOMediaSupported());
 
   // 6. Rollback: the glasses were TMG24 (latched, switch stored on), drop, come back as TMG23 within the fresh window of the
-  // old sample. Reconnect, the device-change refresh and the Music page's refresh send no TMS: request.
-  SetLink(TIOProtocolLinkDown);SetDevice(nil);RefreshCaps=tmg23;
-  SetLink(TIOProtocolLinkUp);SetDevice(@"peer-a");CHECK(!TIOMediaSupported());
-  Spin(5.5);Spin(4.5);
-  TIOMediaRefresh();Spin(0.2);
-  CHECK(Sent.count==0&&Requests()==0);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable());
+  // old sample. One ask, answered TMG23: no TMS: request, no records, unlatched.
+  NSUInteger sent=Sent.count;asks=Asks.count;
+  RefreshCaps=tmg23;Reconnect(@"peer-a");CHECK(!TIOMediaSupported());
+  Advance(600);TIOMediaRefresh();Advance(600);
+  CHECK(Asks.count==asks+1);CHECK(Sent.count==sent);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable());
 
   // 7. The same reconnect to glasses that are still TMG24: the switch query goes out once the new status says so.
-  RefreshCaps=tmg24;SetLink(TIOProtocolLinkDown);SetDevice(nil);SetLink(TIOProtocolLinkUp);SetDevice(@"peer-a");
-  Spin(5.5);Spin(4.5);
-  CHECK(TIOMediaSupported());CHECK(Sent.count==1&&Requests()==1);
-  [d removeObjectForKey:@"TurboMediaAnyAppV1"];
+  RefreshCaps=tmg24;Reconnect(@"peer-a");Advance(5);CHECK(!TIOMediaSupported()||Sent.count==sent);Advance(1);   // asked at 5 s, the answer seen on the next tick
+  CHECK(TIOMediaSupported());CHECK(Sent.count==sent+1&&Carries(Sent.lastObject,"TMS:"));AnswerLast();
+  Advance(600);CHECK(Sent.count==sent+1);
+
+  // 8. Phone locked while listening: a drop and reconnect to the same glasses (the device id stays), the app not active so
+  // every ask is refused, no status at all. The glasses send their set again when the link is up: the first record latches,
+  // the song flows, and the record alone sends no TMS:.
+  RefreshCaps=0;Refusing=YES;sent=Sent.count;asks=Asks.count;
+  SetLink(TIOProtocolLinkDown);SetLink(TIOProtocolLinkUp);Advance(300);
+  CHECK(!TIOMediaSupported()&&Asks.count==asks);   // asks were tried and refused
+  changes=Changes;Play(9);
+  CHECK(TIOMediaSupported()&&TIOMediaSourceAvailable()&&[TIOMediaNowPlaying()[@"generation"]isEqual:@9]&&Changes>changes);
+  Advance(600);CHECK(Sent.count==sent&&TIOMediaSupported());
+  // A state that names a set the phone missed asks for it again: allowed now that it is latched.
+  TMNRecord st={0};st.kind=TMN_STATE;st.pages=1;st.generation=11;st.play=TMN_PLAY_PLAYING;st.rate100=100;
+  CHECK(TIOMediaConsume(MediaEvent(Device,&st)));Drain();CHECK(Sent.count==sent+1&&Carries(Sent.lastObject,"TMS:"));AnswerLast();
+  Refusing=NO;
+
+  // 9. Records that must not latch: delivered while the link is down or before it is reported up again after a drop
+  // (and their missing-set resend sends nothing), from another peer, or damaged.
+  sent=Sent.count;SetLink(TIOProtocolLinkDown);CHECK(!TIOMediaSupported());
+  st.generation=21;CHECK(TIOMediaConsume(MediaEvent(Device,&st)));Drain();
+  CHECK(!TIOMediaSupported()&&Sent.count==sent);
+  Link=TIOProtocolLinkUp;   // the link is up again but not yet reported: still waiting for link-up
+  st.generation=22;CHECK(TIOMediaConsume(MediaEvent(Device,&st)));Drain();CHECK(!TIOMediaSupported()&&Sent.count==sent);
+  SetLink(TIOProtocolLinkUp);
+  TMNRecord t={0};t.kind=TMN_TRACK;t.pages=1;t.generation=23;t.duration_ms=1000;
+  CHECK(TIOMediaConsume(MediaEvent(@"peer-z",&t)));Drain();CHECK(!TIOMediaSupported());   // another peer
+  NSMutableDictionary *bad=[MediaEvent(Device,&t) mutableCopy];NSMutableData *pb=[bad[@"message"][@"payload"] mutableCopy];
+  ((uint8_t *)pb.mutableBytes)[pb.length-3]^=0x01;   // inside the record: the CRC no longer matches
+  bad[@"message"]=@{@"businessId":@15,@"deviceId":Device,@"payload":pb};(void)TIOMediaConsume(bad);Drain();CHECK(!TIOMediaSupported());
+  CHECK(Sent.count==sent);
+  Play(24);CHECK(TIOMediaSupported());   // a good record after link-up does
+
+  // 10. The backoff: glasses that never answer (stock firmware) are asked after 5, 10, 20, 40, 80 and then every 120 s,
+  // at most one per 120 s from then on, and never sent a TMS:.
+  RefreshCaps=0;sent=Sent.count;Reconnect(@"peer-s");asks=Asks.count;Advance(1200);
+  NSArray *gaps=Gaps(asks);CHECK(gaps.count>=8);
+  NSArray *want=@[@5,@10,@20,@40,@80,@120,@120,@120];for(NSUInteger i=0;i<want.count;i++)CHECK([gaps[i]isEqual:want[i]]);
+  for(NSUInteger i=5;i<gaps.count;i++)CHECK([gaps[i]doubleValue]>=120);
+  CHECK(Sent.count==sent&&!TIOMediaSupported());
+  // Becoming active starts again from the first gap (asks made in the background were refused).
+  NSUInteger before=Asks.count;Post(UIApplicationDidBecomeActiveNotification);CHECK(Asks.count==before+1);
+  Advance(5);CHECK(Asks.count==before+2);Advance(10);CHECK(Asks.count==before+3);
+  // Answered TMG23 on the next ask: exactly one more, then none.
+  RefreshCaps=tmg23;Advance(20);CHECK(Asks.count==before+4);Advance(1200);CHECK(Asks.count==before+4);
+  CHECK(Sent.count==sent&&!TIOMediaSupported());
   printf("media-latch: PASS (%u checks)\n",Checks);
  }
  return 0;

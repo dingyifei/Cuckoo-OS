@@ -33,6 +33,8 @@ void TIOMediaStart(void);
 /* The glasses' capability bits from a fresh status that arrived at or after `after` (TDGlassesCapsAfter, 0 otherwise) and a caps
  * refresh (TDGlassesCapsRefresh), set by TDPhoneBridge.m at load. */
 void TIOMediaSetCapsSource(uint32_t(^caps)(double after),BOOL(^refresh)(void));
+/* The runtime's clock and timers; host tests only (default: systemUptime and dispatch_after on the main queue). */
+void TIOMediaSetTimeSource(double(^clock)(void),void(^after)(double seconds,dispatch_block_t block));
 /* YES for a TMR: reply or a turbo_media_v1 message; TIOMediaConsume takes both and returns YES for them only. */
 BOOL TIOMediaIsMessage(NSDictionary *);
 BOOL TIOMediaConsume(NSDictionary *);
@@ -43,7 +45,8 @@ BOOL TIOMediaSwitchOn(void);
 /* The link's status (TIOMediaSwitchLink.status) plus @"wanted": the value the page shows while a SET is in flight. */
 NSDictionary *TIOMediaSwitchStatus(void);
 void TIOMediaSwitchSet(BOOL on);
-/* Asks for the caps when unknown (at most every TDGlassesCapsRefreshSeconds) and, when supported, queries the switch. */
+/* The Music page opening: when supported, queries the switch; while no status of this link is known, starts asking for one
+ * (MediaRuntime.m, the asking). */
 void TIOMediaRefresh(void);
 /* Supported and the switch on: the music player may take the glasses' now playing while Spotify is not signed in. */
 BOOL TIOMediaSourceAvailable(void);
