@@ -5,6 +5,7 @@
 // so glasses that come back as TMG23 (a rollback) are never sent a TMS: request. After a reconnect the runtime asks for a
 // status until one arrives (gaps 5, 10, 20, 40, 80, then 120 s). Virtual time (MediaRuntimeHarness.h): no waits.
 #import "MediaRuntimeHarness.h"
+#import "MediaFeed.h"
 
 static NSArray<NSNumber *> *Gaps(NSUInteger from){
  NSMutableArray *g=[NSMutableArray new];for(NSUInteger i=from+1;i<Asks.count;i++)[g addObject:@([Asks[i]doubleValue]-[Asks[i-1]doubleValue])];return g;
@@ -92,9 +93,12 @@ int main(void){
   SetLink(TIOProtocolLinkUp);
   TMNRecord t={0};t.kind=TMN_TRACK;t.pages=1;t.generation=23;t.duration_ms=1000;
   CHECK(TIOMediaConsume(MediaEvent(@"peer-z",&t)));Drain();CHECK(!TIOMediaSupported());   // another peer
-  NSMutableDictionary *bad=[MediaEvent(Device,&t) mutableCopy];NSMutableData *pb=[bad[@"message"][@"payload"] mutableCopy];
-  ((uint8_t *)pb.mutableBytes)[pb.length-3]^=0x01;   // inside the record: the CRC no longer matches
-  bad[@"message"]=@{@"businessId":@15,@"deviceId":Device,@"payload":pb};(void)TIOMediaConsume(bad);Drain();CHECK(!TIOMediaSupported());
+  // A damaged record: the envelope and JSON are intact (the feed takes the message as ours) but the 32 record bytes no
+  // longer match their CRC, so it does not decode.
+  uint8_t raw[32],wire[200];CHECK(tmn_encode(raw,&t));raw[6]^=0x01;size_t n=tmn_uplink(wire,sizeof wire,raw);CHECK(n);
+  NSDictionary *bad=@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":Device,@"payload":[NSData dataWithBytes:wire length:n]}};
+  TMNRecord out;BOOL decoded=YES;CHECK(TIOMediaFeedMessage(bad,&out,&decoded)&&!decoded);   // ours, not decoded
+  CHECK(TIOMediaConsume(bad));Drain();CHECK(!TIOMediaSupported());
   CHECK(Sent.count==sent);
   Play(24);CHECK(TIOMediaSupported());   // a good record after link-up does
 
@@ -110,6 +114,17 @@ int main(void){
   Advance(5);CHECK(Asks.count==before+2);Advance(10);CHECK(Asks.count==before+3);
   // Answered TMG23 on the next ask: exactly one more, then none.
   RefreshCaps=tmg23;Advance(20);CHECK(Asks.count==before+4);Advance(1200);CHECK(Asks.count==before+4);
+  CHECK(Sent.count==sent&&!TIOMediaSupported());
+
+  // 11. The switch stored off on this phone: link-up, a device change and becoming active start no asking; the Music page
+  // opening still does.
+  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setVolatileDomain:@{@"TurboMediaAnyAppV1":@NO} forName:NSArgumentDomain];
+  CHECK(![d boolForKey:@"TurboMediaAnyAppV1"]);
+  RefreshCaps=0;before=Asks.count;
+  SetLink(TIOProtocolLinkDown);SetLink(TIOProtocolLinkUp);Advance(600);CHECK(Asks.count==before);
+  SetDevice(@"peer-off");Advance(600);CHECK(Asks.count==before);
+  Post(UIApplicationDidBecomeActiveNotification);Advance(600);CHECK(Asks.count==before);
+  TIOMediaRefresh();CHECK(Asks.count==before+1);Advance(5);CHECK(Asks.count==before+2);
   CHECK(Sent.count==sent&&!TIOMediaSupported());
   printf("media-latch: PASS (%u checks)\n",Checks);
  }
