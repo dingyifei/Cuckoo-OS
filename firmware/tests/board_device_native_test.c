@@ -65,6 +65,10 @@ void *tgr_indev_group(void *p) { return p; }
 void *tgr_indev_driver(void *p) { return p; }
 unsigned tgr_indev_type(void *p) { (void)p; return 0; }
 bool tgr_intercept(void *p) { (void)p; return true; }
+/* The card predicate and the shared indev walk (notif-v1/notif_card_up.c; tmg23n(8) made inject() call them): the walk as
+   native_remote_test.c's, over this test's tgr_indev_next (NULL, so inject returns before the predicate). */
+bool tio_card_up(void *e) { (void)e; return false; }
+void *tio_indev_of_type(unsigned type) { void *p = NULL; for (unsigned j = 0; j < 16; j++) { p = tgr_indev_next(p); if (!p) return NULL; if (tgr_indev_type(p) == type) return p; } return NULL; }
 unsigned tgr_group_send(void *p, uint32_t key) { (void)p; (void)key; return 0; }
 void tgr_raw_wheel(const void *p) { (void)p; }
 void tgr_sim_wheel(int d) { (void)d; }

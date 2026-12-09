@@ -38,6 +38,9 @@ STEPS = [
     ('native_ui', 'tmg4-native-ui', py(T / 'native_ui_host_test.py', '--out', OUT)),
     ('native_status', 'tmg4-native-status', py(T / 'native_status_host_test.py', '--out', OUT)),
     ('native', 'tmg4-native', py(T / 'native_host_test.py', '--out', OUT)),
+    # TMG24: the board store's and the device tree's remote tests over the real remote_native.c (emuOnly store, device
+    # compile-out). Outside every gate until TMG24, it went stale at tmg23n(8) (missing link stubs) without anyone seeing.
+    ('board_store_native', None, py(T / 'board_store_native_host_test.py', '--out', OUT)),
     # The twin is test.py's separate group tmg9-wheel-hook (in FIRMWARE_GROUPS), not a tmg4-host step.
     ('tmg9_wheel', 'tmg9-wheel-hook', py(T / 'tmg9_wheel_host_test.py', '--out', OUT)),
     ('menu_tail', 'tmg12-menu-tail', py(T / 'menu_tail_host_test.py', '--out', OUT)),
