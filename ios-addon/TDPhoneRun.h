@@ -59,6 +59,8 @@
 /* The 64-hex-digit build identity of the same fresh status sample, or nil (C34 weather hold). */
 - (NSString *)glassesBuild;
 /* The same, only from a sample that arrived at or after `uptime` (the clock this session was given). */
+/* glassesCaps, only from a sample that arrived at or after `uptime` (the clock's seconds), else 0. */
+- (uint32_t)glassesCapsAfter:(NSTimeInterval)uptime;
 - (NSString *)glassesBuildAfter:(NSTimeInterval)uptime;
 @property(nonatomic) BOOL fileBusy;
 @property(nonatomic,readonly) BOOL pending,holdsLease;

@@ -435,6 +435,10 @@
       "status": "run",
       "group": "media-caps-gate"
     },
+    "tests/MediaLatchTests.m": {
+      "status": "run",
+      "group": "media-latch"
+    },
     "tests/MediaTests.m": {
       "status": "run",
       "group": "media"

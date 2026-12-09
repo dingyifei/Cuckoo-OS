@@ -29,12 +29,13 @@ BOOL TIOMediaSwitchIsReply(NSDictionary *);
 /* The app's one switch link and feed (MediaRuntime.m). */
 FOUNDATION_EXPORT NSNotificationName const TIOMediaDidChangeNotification;   // switch status, track or play state changed (main queue, after the fact)
 void TIOMediaStart(void);
-/* The glasses' capability bits (TDGlassesCaps) and a caps refresh (TDGlassesCapsRefresh), set by TDPhoneBridge.m at load. */
-void TIOMediaSetCapsSource(uint32_t(^caps)(void),BOOL(^refresh)(void));
+/* The glasses' capability bits from a fresh status that arrived at or after `after` (TDGlassesCapsAfter, 0 otherwise) and a caps
+ * refresh (TDGlassesCapsRefresh), set by TDPhoneBridge.m at load. */
+void TIOMediaSetCapsSource(uint32_t(^caps)(double after),BOOL(^refresh)(void));
 /* YES for a TMR: reply or a turbo_media_v1 message; TIOMediaConsume takes both and returns YES for them only. */
 BOOL TIOMediaIsMessage(NSDictionary *);
 BOOL TIOMediaConsume(NSDictionary *);
-/* The connected glasses report TD_CAP_PHONE_MEDIA. */
+/* The connected glasses reported TD_CAP_PHONE_MEDIA on this link (latched: see MediaRuntime.m). Main queue only. */
 BOOL TIOMediaSupported(void);
 /* The glasses' stored switch: their last reply, else the last one seen on this phone (off by default). */
 BOOL TIOMediaSwitchOn(void);

@@ -1,6 +1,6 @@
 // TMG24 music from any app on a TMG23 (caps without TD_CAP_PHONE_MEDIA): the app's runtime (MediaRuntime.m, unchanged) says
-// unsupported, the source stays unavailable and no TMS: request goes to the glasses, also with the switch stored on, on a
-// reconnect and when the caps are learned only after the reconnect. With bit 15 the same runtime asks. The Music screen's
+// unsupported, the source stays unavailable and no TMS: request goes to the glasses, also with the switch stored on and on
+// reconnects, where the caps are learned again from a new status. With bit 15 the same runtime asks. The Music screen's
 // "Music from any app" section is built from TIOMediaSupported() alone; MusicUI.m does not build on the host, so that
 // rule is checked in its source text (argv[1]).
 #import <Foundation/Foundation.h>
@@ -36,8 +36,10 @@ BOOL TIOAppPresenceAllows(NSInteger state){return YES;}
 - (instancetype)initWithCenter:(NSNotificationCenter *)center left:(void(^)(void))left back:(void(^)(void))back{return [super init];}
 @end
 
-// The glasses' caps as TDGlassesCaps() gives them: 0 until a status arrives. A refresh is answered by the next status.
-static uint32_t Caps,CapsAfterRefresh;static NSUInteger Refreshes;
+// The glasses' caps as TDGlassesCapsAfter() gives them: those of the current peer's last status when it arrived at or after
+// `after`, else 0. A refresh is answered by a status with CapsAfterRefresh (none while it is 0).
+static uint32_t StatusCaps,CapsAfterRefresh;static double StatusAt=-1;static NSString *StatusPeer;static NSUInteger Refreshes;
+static void Status(uint32_t caps){StatusCaps=caps;StatusAt=NSProcessInfo.processInfo.systemUptime;StatusPeer=Device;}
 static void Spin(double seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
 static void Post(NSString *name){[NSNotificationCenter.defaultCenter postNotificationName:name object:nil];}
 static void Reconnect(NSString *peer){
@@ -66,27 +68,31 @@ int main(int argc,char **argv){
   NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setBool:YES forKey:@"TurboMediaAnyAppV1"];   // the switch stored on
   const uint32_t tmg23=TD_CAPS_TMG20;   // TMG21 to TMG23 added no caps bit
   CHECK(!(tmg23&TD_CAP_PHONE_MEDIA)&&(TD_CAPS_TMG24&TD_CAP_PHONE_MEDIA));
-  TIOMediaSetCapsSource(^uint32_t{return Caps;},^BOOL{Refreshes++;Caps=CapsAfterRefresh;return YES;});
-  Device=@"peer-a";Caps=tmg23;
+  TIOMediaSetCapsSource(^uint32_t(double after){return StatusAt>=0&&StatusAt>=after&&[StatusPeer isEqual:Device]?StatusCaps:0;},
+                        ^BOOL{Refreshes++;if(CapsAfterRefresh)Status(CapsAfterRefresh);return YES;});
+  Device=@"peer-a";Status(tmg23);CapsAfterRefresh=tmg23;
   TIOMediaStart();
 
-  // TMG23, caps known: unsupported, no source, nothing asked: on start, on the Music screen opening, on a reconnect.
+  // TMG23, caps known: unsupported, no source, nothing asked: on start, on the Music screen opening.
   CHECK(!TIOMediaSupported());CHECK(TIOMediaSwitchOn());CHECK(!TIOMediaSourceAvailable());
-  TIOMediaRefresh();Spin(0.2);
-  Reconnect(@"peer-a");Spin(5.5);   // the device-change path refreshes 5 s after a new peer
-  Reconnect(@"peer-b");Spin(5.5);
-  TIOMediaRefresh();Spin(0.2);
-  CHECK(Sent.count==0&&Business15==0&&Requests()==0);CHECK(Refreshes==0);
+  TIOMediaRefresh();Spin(0.2);CHECK(Refreshes==0);
+  CHECK(TIOMediaNowPlaying()==nil);(void)TIOMediaSwitchStatus();   // reading the page's values sends nothing either
+  // Reconnects to the same and another peer: 5 s after the new peer the runtime asks for a status (the old one no longer
+  // counts) and would send the switch query 4 s after that; the TMG23 status keeps it unsupported.
+  Reconnect(@"peer-a");Spin(5.5);CHECK(Refreshes==1);Spin(4.5);
+  Reconnect(@"peer-b");Spin(5.5);CHECK(Refreshes==2);Spin(4.5);
+  TIOMediaRefresh();Spin(0.2);CHECK(Refreshes==2);   // a status of this link is known: not asked again
+  CHECK(Sent.count==0&&Business15==0&&Requests()==0);
   CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable());
 
-  // TMG23, caps learned only after the reconnect: the runtime asks for a status once and still sends no request.
-  Caps=0;CapsAfterRefresh=tmg23;
-  Reconnect(@"peer-c");Spin(5.5);CHECK(Refreshes==1);Spin(4.5);   // the request would go 4 s after the refresh
-  TIOMediaRefresh();Spin(0.2);   // within TDGlassesCapsRefreshSeconds: not asked again
-  CHECK(Refreshes==1);CHECK(Sent.count==0&&Business15==0&&Requests()==0);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable());
+  // TMG23 with no status yet after a reconnect: asked once, nothing sent while unknown, nor once it arrives.
+  CapsAfterRefresh=0;Reconnect(@"peer-c");Spin(5.5);CHECK(Refreshes==3);Spin(4.5);
+  TIOMediaRefresh();Spin(0.2);CHECK(Refreshes==3);   // within TDGlassesCapsRefreshSeconds: not asked again
+  Status(tmg23);TIOMediaRefresh();Spin(0.2);
+  CHECK(Sent.count==0&&Business15==0&&Requests()==0);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable());
 
   // TMG24 (bit 15): supported, and the same entry points send a TMS: query on business 15.
-  Caps=TD_CAPS_TMG24;CHECK(TIOMediaSupported());
+  Status(TD_CAPS_TMG24);CHECK(TIOMediaSupported());
   TIOMediaRefresh();Spin(0.2);
   CHECK(Sent.count==1&&Business15==1&&Carries(Sent[0],"TMS:"));
   uint8_t raw[32];CHECK(tms_uncarrier(Sent[0].bytes,Sent[0].length,raw,false));

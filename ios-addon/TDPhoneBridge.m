@@ -84,6 +84,7 @@
 static TDDriver *Driver;
 uint32_t TDGlassesCaps(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesCaps]:0;}
 NSString *TDGlassesBuild(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesBuild]:nil;}
+uint32_t TDGlassesCapsAfter(double uptime){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesCapsAfter:uptime]:0;}
 NSString *TDGlassesBuildAfter(double uptime){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesBuildAfter:uptime]:nil;}
 NSString *TDGlassesFirmware(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesFirmware]:nil;}
 BOOL TDGlassesReportTMG8Caps(void){return (TDGlassesCaps()&TD_CAP_MENU_CAROUSEL)!=0;}
@@ -96,7 +97,7 @@ BOOL TDGlassesCapsRefresh(void){
 @interface TDDriver (TIOCaps) @end
 @implementation TDDriver (TIOCaps)
 /* The menu layout link reads the glasses' capability bits from the diagnostics status; it never asks for them itself. */
-+ (void)load{TIOMenuLayoutSetCapsSource(^uint32_t{return TDGlassesCaps();});TIOMediaSetCapsSource(^uint32_t{return TDGlassesCaps();},^BOOL{return TDGlassesCapsRefresh();});}
++ (void)load{TIOMenuLayoutSetCapsSource(^uint32_t{return TDGlassesCaps();});TIOMediaSetCapsSource(^uint32_t(double after){return TDGlassesCapsAfter(after);},^BOOL{return TDGlassesCapsRefresh();});}
 @end
 UIViewController *TDDiagnosticsController(void){
  if(Driver.task)return TDPhoneController(Driver.run,Driver.runtime);

@@ -4,6 +4,8 @@ BOOL TDDiagnosticsConsume(NSDictionary *event);
 BOOL TDDiagnosticsPauseForOTA(void);
 /* The capability bits the connected glasses reported in their last status sample (0 when unknown or another peer). */
 uint32_t TDGlassesCaps(void);
+/* The same, only from a sample that arrived at or after `uptime` (NSProcessInfo systemUptime), else 0. */
+uint32_t TDGlassesCapsAfter(double uptime);
 /* YES when the connected glasses report the TMG8 caps bit (carousel menu layout). TMG7 and older glasses never do. */
 BOOL TDGlassesReportTMG8Caps(void);
 /* YES when the connected glasses report TD_CAP_KNOB_DETENT (the TMG9 bit): the knob detent is adjustable. TMG8 and older glasses never do. */
