@@ -50,6 +50,9 @@ ICONS_TXT = os.path.join(FW, 'assets', 'fonts', 'pixel-icons.txt')
 CLOCK_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-digits.txt')
 CLOCK_TABLES_TXT = os.path.join(FW, 'assets', 'fonts', 'clock-tables.txt')
 TMG22_TAG = 'fw/tmg22'
+# the build commit RELEASE.md names for fw/tmg22 (git rev-parse fw/tmg22^{commit}, 2026-12-08). R1 reads this commit, not
+# the tag, so a moved or re-created local tag cannot change the baseline; tag_pin_check() fails if the tag points elsewhere
+TMG22_COMMIT = '3774e9893c9783be3ec4e74579c29cf7e583958e'
 TMG22_INC = 'firmware/src/font-v1/font_tables.inc'
 CHAIN = ('lat12', 'lat24', 'cjk12', 'cjk24')   # the tables the shim installs in the 20 px and 24 px default chains
 MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right', 'chev-up', 'layer-bar')   # board stage 4b: the last two
@@ -248,7 +251,7 @@ def boot_path_check():
     """R1, nothing of the board's at boot: see the module docstring. Returns the number of source files scanned, or None."""
     src = os.path.join(FW, 'src')
     rel = 'firmware/src/font-v1/font_test.c'
-    git = subprocess.run(['git', '-C', FW, 'show', '%s:%s' % (TMG22_TAG, rel)], capture_output=True, text=True)
+    git = subprocess.run(['git', '-C', FW, 'show', '%s:%s' % (TMG22_COMMIT, rel)], capture_output=True, text=True)
     if git.returncode == 0:
         cur = open(os.path.join(src, 'font-v1', 'font_test.c'), encoding='utf-8').read()
         for fn in BOOT_PATH:
@@ -304,6 +307,13 @@ def boot_path_check():
     return files
 
 
+def tag_pin_check():
+    """R1 baseline pin: a local fw/tmg22 tag, when present, must resolve to TMG22_COMMIT."""
+    r = subprocess.run(['git', '-C', FW, 'rev-parse', '--verify', '-q', TMG22_TAG + '^{commit}'], capture_output=True, text=True)
+    if r.returncode == 0:
+        check(r.stdout.strip() == TMG22_COMMIT, '%s resolves to %s, not the pinned %s' % (TMG22_TAG, r.stdout.strip(), TMG22_COMMIT))
+
+
 def tmg22_check(text, tables):
     """R1: the default-chain tables equal fw/tmg22's. Returns {name: digest} for the report."""
     inside = subprocess.run(['git', '-C', FW, 'rev-parse', '--is-inside-work-tree'], capture_output=True, text=True)
@@ -315,7 +325,8 @@ def tmg22_check(text, tables):
         print(msg)
         print(msg, file=sys.stderr)
         return None
-    git = subprocess.run(['git', '-C', FW, 'show', '%s:%s' % (TMG22_TAG, TMG22_INC)], capture_output=True, text=True)
+    tag_pin_check()
+    git = subprocess.run(['git', '-C', FW, 'show', '%s:%s' % (TMG22_COMMIT, TMG22_INC)], capture_output=True, text=True)
     if not check(git.returncode == 0 and 'tft_lat24_font' in git.stdout,
                  'git show %s:%s failed (the tag is needed to check R1): %s' % (TMG22_TAG, TMG22_INC, git.stderr.strip())):
         return {}

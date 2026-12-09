@@ -87,6 +87,9 @@ LIC = os.path.join(SRC, 'font-v1', 'LICENSES', 'unifont-OFL.txt')
 LIST = os.path.join(FW, 'tools', 'font16_codepoints.txt')
 ADDITIONS = os.path.join(FW, 'tools', 'font16_additions.txt')
 TMG22_TAG = 'fw/tmg22'
+# the build commit RELEASE.md names for fw/tmg22 (git rev-parse fw/tmg22^{commit}, 2026-12-08). R1 reads this commit, not
+# the tag, so a moved or re-created local tag cannot change the baseline; tag_pin_check() fails if the tag points elsewhere
+TMG22_COMMIT = '3774e9893c9783be3ec4e74579c29cf7e583958e'
 TMG22_INC = 'firmware/src/font-v1/font_tables.inc'
 TMG22_FONT_TEST = 'firmware/src/font-v1/font_test.c'
 CHAIN = ('lat12', 'lat24', 'cjk12', 'cjk24')
@@ -151,8 +154,15 @@ def refuses(fn, *args):
 
 
 def git_show(path):
-    r = subprocess.run(['git', '-C', FW, 'show', '%s:%s' % (TMG22_TAG, path)], capture_output=True, text=True)
+    r = subprocess.run(['git', '-C', FW, 'show', '%s:%s' % (TMG22_COMMIT, path)], capture_output=True, text=True)
     return r.stdout if r.returncode == 0 else None
+
+
+def tag_pin_check():
+    """R1 baseline pin: a local fw/tmg22 tag, when present, must resolve to TMG22_COMMIT."""
+    r = subprocess.run(['git', '-C', FW, 'rev-parse', '--verify', '-q', TMG22_TAG + '^{commit}'], capture_output=True, text=True)
+    if r.returncode == 0:
+        check(r.stdout.strip() == TMG22_COMMIT, '%s resolves to %s, not the pinned %s' % (TMG22_TAG, r.stdout.strip(), TMG22_COMMIT))
 
 
 def full_digest(table):
@@ -542,6 +552,7 @@ def marks_check(base, glyphs):
 
 def tmg22_check():
     """R1: the default-chain tables equal fw/tmg22's. Returns {name: digest}. Also O6: the 32 were 12 px wide there."""
+    tag_pin_check()
     old_text = git_show(TMG22_INC)
     if not check(old_text is not None and 'tft_lat24_font' in old_text,
                  'git show %s:%s failed (the tag is needed to check R1)' % (TMG22_TAG, TMG22_INC)):
