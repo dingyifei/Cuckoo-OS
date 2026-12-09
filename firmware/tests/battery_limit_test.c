@@ -40,9 +40,11 @@ static uint64_t simclock(void){return simnow;}
 static int slow_read(void *ctx,unsigned c,uint16_t reg,uint16_t *out){
  int rc=chip_read(ctx,c,reg,out);if(rc){simnow+=fail_ticks;fails[c]++;}else simnow+=20;return rc;
 }
+static unsigned new_runs[2];   /* calls the hook takes as a new run (tbh_step's own test, read before the call) */
 static void sim(TBHold *h,uint64_t span,unsigned skips[2],unsigned calls[2]){
- uint64_t due[2]={simnow,simnow+P/2},end=simnow+span;skips[0]=skips[1]=calls[0]=calls[1]=0;
+ uint64_t due[2]={simnow,simnow+P/2},end=simnow+span;skips[0]=skips[1]=calls[0]=calls[1]=0;new_runs[0]=new_runs[1]=0;
  for(;;){int c=due[0]<=due[1]?0:1;if(due[c]>end)break;if(simnow<due[c])simnow=due[c];
+  {uint32_t prev=h->last[c];if(!prev||(uint32_t)simnow-prev>GAP_TICKS_TEST)new_runs[c]++;}
   bool skip=tbl_keepalive(h,c,simnow,source,slow_read,chips,simclock);calls[c]++;skips[c]+=skip;
   if(!skip)simnow+=chips[c].fail_cfg2?fail_ticks:100u;
   due[c]=simnow+P;}
@@ -230,7 +232,12 @@ int main(void){
   chips[0].fail_cfg2=chips[0].fail_soc=chips[0].fail_vcell=-110;fails[0]=0;
   sim(&h,121u*10000u,sk,ca);
   assert(fails[0]>=4&&fails[0]<=5&&!h.limit.held[0]&&h.limit.why[0]==TBL_WHY_NO_LEVEL);
-  assert(h.limit.held[1]&&sk[1]==ca[1]);   /* the healthy side held in every call (TMG24 N2; TMG20: at least 95 %) */
+  assert(h.limit.held[1]&&sk[1]==ca[1]);   /* the healthy side held in every call (at 20000 it holds again even after a new run) */
+  /* TMG24 N2, what it fixes: with 1.0 s failed reads the healthy chip sees no new run in the 121 s (TMG20: 2 to 4). With
+     1.2 s, stock's own keep-alive on the dead chip stalls 1.2 s too, after the hook, and the healthy chip still gets new
+     runs (the review counted 63): the TMG20 limit that N2 does not fix (docs/battery-design.md). Printed, not asserted. */
+  if(!k)assert(new_runs[1]==0);
+  else printf("battery limit: 1.2 s stalls: %u new runs on the healthy chip in 121 s (known limit)\n",new_runs[1]);
   chips[0].fail_cfg2=chips[0].fail_soc=chips[0].fail_vcell=0;
   /* A transient failure during a manual hold: the hold goes on (the failed read's pause is not a gap in feeding). */
   sim(&h,40u*10000u,sk,ca);assert(h.limit.held[0]);
