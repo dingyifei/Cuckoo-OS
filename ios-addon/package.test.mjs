@@ -83,12 +83,12 @@ test('exact firmware resource, not a flash authorization',async t=>{
 // TMG ZIP or a changed stock ZIP is refused before bundling.
 test('stock package ZIP verified before bundling; a wrong second ZIP refused',async t=>{
  const p=process.env.TIO_TEST_STOCK_ZIP;if(!p)return t.skip('set TIO_TEST_STOCK_ZIP');
- const m=await import('./package.mjs');const c36=m.releasePins();const b=fs.readFileSync(p);
- assert.ok(m.validateStockPackage(b,c36));
- const bad=Buffer.from(b);bad[bad.length-1]^=1;assert.throws(()=>m.validateStockPackage(bad,c36),/stock_firmware_identity_mismatch/);
- assert.throws(()=>m.validateStockPackage(b.subarray(1),c36),/stock_firmware_identity_mismatch/);
- assert.throws(()=>validateResearchPair('_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap',c36.name,b),/navs3_firmware_identity_mismatch/);
- const tmg=process.env.TIO_TEST_RELEASE_ZIP;if(tmg)assert.throws(()=>m.validateStockPackage(fs.readFileSync(tmg),c36),/stock_firmware_identity_mismatch/);
+ const m=await import('./package.mjs');const c37=m.releasePins();const b=fs.readFileSync(p);
+ assert.ok(m.validateStockPackage(b,c37));
+ const bad=Buffer.from(b);bad[bad.length-1]^=1;assert.throws(()=>m.validateStockPackage(bad,c37),/stock_firmware_identity_mismatch/);
+ assert.throws(()=>m.validateStockPackage(b.subarray(1),c37),/stock_firmware_identity_mismatch/);
+ assert.throws(()=>validateResearchPair('_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap',c37.name,b),/navs3_firmware_identity_mismatch/);
+ const tmg=process.env.TIO_TEST_RELEASE_ZIP;if(tmg)assert.throws(()=>m.validateStockPackage(fs.readFileSync(tmg),c37),/stock_firmware_identity_mismatch/);
 });
 import {usageDescriptions,applyUsageDescriptions} from './package.mjs';
 import path from 'node:path';
@@ -199,7 +199,7 @@ test('packaging is self-contained',()=>{
  // which is the name the packager writes it under.
  const ui=fs.readFileSync(new URL('./ExperimentalOTAUI.m',import.meta.url),'utf8');
  assert.match(ui,/NSString \*resource=package\[@"resource"\];/);assert.doesNotMatch(ui,/@"Turbo[A-Za-z]*Candidate"/);
- const pins=JSON.parse(fs.readFileSync(new URL('./firmware-pins-c36.json',import.meta.url),'utf8'));
+ const pins=JSON.parse(fs.readFileSync(new URL('./firmware-pins-c37.json',import.meta.url),'utf8'));
  assert.deepEqual(pins.packages.map(e=>e.resource),[leakGuard.CANDIDATE_RESOURCE,leakGuard.STOCK_RESOURCE]);
  assert.equal(leakGuard.STOCK_RESOURCE,'TurboStockFirmware.zip');
  assert.equal([...source.matchAll(/fs\.writeFileSync\(path\.join\(app,CANDIDATE_RESOURCE\),firmware/g)].length,1);
@@ -264,7 +264,7 @@ test('host profile table: the two 1.0.21 rows only; ios1021-download has no rout
 });
 test('download-only options take no firmware, candidate flag, release or product',()=>{
  validateOptions(optionsDL);
- for(const extra of [{firmware:'/example/TMG22.zip'},{product:'iPhone17,1'},{'experimental-ota':'TMG22'},{bundle:'example.other'},{release:'c36'}])assert.throws(()=>validateOptions({...optionsDL,...extra}));
+ for(const extra of [{firmware:'/example/TMG22.zip'},{product:'iPhone17,1'},{'experimental-ota':'TMG22'},{bundle:'example.other'},{release:'c37'}])assert.throws(()=>validateOptions({...optionsDL,...extra}));
  assert.throws(()=>validateOptions({...optionsDL,host:'ios1021'}),/exact_host_and_firmware_resource_required/);
  assert.throws(()=>validateOptions({...options,host:'ios1021-download'}),/download_only_host_takes_no_firmware_or_product/);
 });
@@ -367,7 +367,7 @@ test('wrappers: --host is required and is 1021 or 1021-full; --host 1021 package
  assert.doesNotMatch(wrapper,/TURBO_APP107|TURBO_PATCHED_APP|TURBO_APP1011|TURBO_PRODUCT|TURBO_FIRMWARE/);
  const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8');
  assert.doesNotMatch(gate,/host1011|TURBO_APP107|TURBO_PATCHED_APP|TURBO_APP1011|TURBO_PRODUCT|TURBO_FIRMWARE|IOS107_TEST|IOS1011_TEST|--app107|--patched-app|--app1011/);
- // One test stage: the full test.py run for the first release (C36), the release groups alone for any other; the
+ // One test stage: the full test.py run for the first release (C37), the release groups alone for any other; the
  // real 1.0.21 app is required there, in the node tests and in the 1.0.21 package stage. The stages run in lanes:
  // host1021 after package-test in one lane (it rebuilds build/mapkit, which package-test reads), and test once.
  assert.match(gate,/\n    lane package package-test:package_test_stage host1021:host1021_stage\n/);
@@ -482,7 +482,7 @@ test('MethodHook order: hop, stock evidence, wire log, guard, prior method',()=>
  const guardStage=once(body,'TIOMethodHookGuardStage(wireChannel,call,result,');
  const prior=once(body,'PriorMethod(self,cmd,forwarded,reply);');
  assert.ok(claim<hop&&hop<evidence&&evidence<guardStage&&guardStage<prior);
- // C36: the weather hold answers a held call and keeps it; ForwardKept, outside MethodHook, sends it later through
+ // C37: the weather hold answers a held call and keeps it; ForwardKept, outside MethodHook, sends it later through
  // the same guard stage, so the prior method still runs only after the guard let the call through.
  const hold=once(body,'if(TIOListHoldIntercept(forwarded,reply,^(id kept){ForwardKept(self,cmd,wireChannel,kept);}))return;');
  assert.ok(guardStage<hold&&hold<prior);
@@ -726,40 +726,40 @@ test('wrappers: --host 1021-full packages the full build with the release ZIP an
  assert.match(branch,/'UISupportedDevices' not in info/);
 });
 
-// Release configurations (releases.json, firmware/tools/phone_pins.py): C36 (TMG23 on stock 1.0.6.11, for the full
-// 1.0.21 host) is the only release, and a build that names no release is C36.
-test('releases: the only release C36, its pins, the addon release marker and the full-host-only --release',async()=>{
+// Release configurations (releases.json, firmware/tools/phone_pins.py): C37 (TMG24 on stock 1.0.6.11, for the full
+// 1.0.21 host) is the only release, and a build that names no release is C37.
+test('releases: the only release C37, its pins, the addon release marker and the full-host-only --release',async()=>{
  const m=await import('./package.mjs');
- assert.deepEqual(m.releaseNames(),Object.keys(JSON.parse(fs.readFileSync(new URL('./releases.json',import.meta.url),'utf8')).releases));assert.deepEqual(m.releaseNames(),['c36']);
- assert.equal(m.soleRelease(),'c36');
- const c36=m.releasePins('c36');assert.deepEqual(m.releasePins(),c36);
- assert.equal(c36.release,'c36');assert.equal(c36.name,'TMG23');assert.equal(c36.zipSHA256,'d9f53170a2122780e94c66e5674bc28eb043a4c207c44f2c977ce89207040c12');assert.equal(c36.zipBytes,9863802);
- assert.equal(c36.otaVersion,'Strix OS 1.0.6.11');assert.equal(c36.folder,'Strix_OS_1.0.6.11');assert.equal(c36.stockBase,'1.0.6.11');
- assert.deepEqual(c36.acceptOsVersions,['Strix OS 1.0.5.12','Strix OS 1.0.6.11']);assert.deepEqual(c36.acceptQueryCodes,['01.00.05.0012','01.00.06.0011']);
- assert.equal(c36.feedVersionName,'0100060011');assert.equal(c36.feedVersionCode,100060011);
+ assert.deepEqual(m.releaseNames(),Object.keys(JSON.parse(fs.readFileSync(new URL('./releases.json',import.meta.url),'utf8')).releases));assert.deepEqual(m.releaseNames(),['c37']);
+ assert.equal(m.soleRelease(),'c37');
+ const c37=m.releasePins('c37');assert.deepEqual(m.releasePins(),c37);
+ assert.equal(c37.release,'c37');assert.equal(c37.name,'TMG24');assert.equal(c37.zipSHA256,'a732bd350901b47f0fb2234a682f26a3c47ac907daf9d81bacdd9a6c5506cead');assert.equal(c37.zipBytes,9871894);
+ assert.equal(c37.otaVersion,'Strix OS 1.0.6.11');assert.equal(c37.folder,'Strix_OS_1.0.6.11');assert.equal(c37.stockBase,'1.0.6.11');
+ assert.deepEqual(c37.acceptOsVersions,['Strix OS 1.0.5.12','Strix OS 1.0.6.11']);assert.deepEqual(c37.acceptQueryCodes,['01.00.05.0012','01.00.06.0011']);
+ assert.equal(c37.feedVersionName,'0100060011');assert.equal(c37.feedVersionCode,100060011);
  // No firmware-pins.json any more, and no pins file for a removed release.
  for(const f of ['firmware-pins.json','firmware-pins-c16.json','firmware-pins-c17.json','firmware-pins-c18.json','firmware-pins-c20.json','firmware-pins-c21.json'])assert.equal(fs.existsSync(new URL('./'+f,import.meta.url)),false,f);
- for(const bad of ['c99','c20','c21','c32','c33','c34','c35','C36','default','default ','../c36','',null,1])assert.throws(()=>m.releasePins(bad),/unknown_release/);
- // Two packages: TMG23 (the default) and stock 1.0.6.11, each with its resource name; the marker lists both.
- assert.deepEqual(m.releasePackages(c36).map(e=>[e.name,e.kind,e.resource,e.zipBytes,e.zipSHA256]),[
-  ['TMG23','TMG','TurboWeReadCandidate.zip',9863802,'d9f53170a2122780e94c66e5674bc28eb043a4c207c44f2c977ce89207040c12'],
+ for(const bad of ['c99','c20','c21','c32','c33','c34','c35','c36','C37','default','default ','../c37','',null,1])assert.throws(()=>m.releasePins(bad),/unknown_release/);
+ // Two packages: TMG24 (the default) and stock 1.0.6.11, each with its resource name; the marker lists both.
+ assert.deepEqual(m.releasePackages(c37).map(e=>[e.name,e.kind,e.resource,e.zipBytes,e.zipSHA256]),[
+  ['TMG24','TMG','TurboWeReadCandidate.zip',9871894,'a732bd350901b47f0fb2234a682f26a3c47ac907daf9d81bacdd9a6c5506cead'],
   ['STOCK-1.0.6.11','STOCK','TurboStockFirmware.zip',9447267,'5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e']]);
- for(const broken of [{...c36,packages:[]},{...c36,packages:[c36.packages[1],c36.packages[0]]},{...c36,packages:[{...c36.packages[0],zipSHA256:'0'.repeat(64)},c36.packages[1]]},{...c36,packages:[c36.packages[0],{...c36.packages[1],resource:'TurboWeReadCandidate.zip'}]},{...c36,packages:[c36.packages[0],{...c36.packages[1],name:'STOCK-1.0.5.12'}]}])assert.throws(()=>m.releasePackages(broken),/release_packages_invalid/);
+ for(const broken of [{...c37,packages:[]},{...c37,packages:[c37.packages[1],c37.packages[0]]},{...c37,packages:[{...c37.packages[0],zipSHA256:'0'.repeat(64)},c37.packages[1]]},{...c37,packages:[c37.packages[0],{...c37.packages[1],resource:'TurboWeReadCandidate.zip'}]},{...c37,packages:[c37.packages[0],{...c37.packages[1],name:'STOCK-1.0.5.12'}]}])assert.throws(()=>m.releasePackages(broken),/release_packages_invalid/);
  const tail='Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11';
- const addon=r=>Buffer.from('x\0'+m.releaseMarker(r)+tail+m.packageMarker(c36.packages[1])+tail+'\0y');
- assert.ok(m.validateReleaseAddon(addon(c36),c36));
- assert.throws(()=>m.validateReleaseAddon(Buffer.from('x\0'+m.releaseMarker(c36)+tail+'\0y'),c36),/addon_release_mismatch/);
- assert.throws(()=>m.validateReleaseAddon(Buffer.from('x\0'+m.releaseMarker(c36)+tail+m.packageMarker({...c36.packages[1],zipSHA256:'0'.repeat(64)})+tail+'\0y'),c36),/addon_release_mismatch/);
- const other={...c36,release:'c37'};
- assert.throws(()=>m.validateReleaseAddon(addon(other),c36),/addon_release_mismatch/);
- assert.throws(()=>m.validateReleaseAddon(addon({...c36,zipSHA256:'0'.repeat(64)}),c36),/addon_release_mismatch/);
- assert.throws(()=>m.validateReleaseAddon(Buffer.from('ota release=c21; firmware=TMG12; zip='+c36.zipSHA256),c36),/addon_release_mismatch/);
- assert.throws(()=>m.validateResearchPair(['_TIOMenuLayoutController','OBJC_CLASS_$_TIORoadMap'].join(' '),'TMG23',Buffer.alloc(c36.zipBytes),c36),/navs3_firmware_identity_mismatch/);
+ const addon=r=>Buffer.from('x\0'+m.releaseMarker(r)+tail+m.packageMarker(c37.packages[1])+tail+'\0y');
+ assert.ok(m.validateReleaseAddon(addon(c37),c37));
+ assert.throws(()=>m.validateReleaseAddon(Buffer.from('x\0'+m.releaseMarker(c37)+tail+'\0y'),c37),/addon_release_mismatch/);
+ assert.throws(()=>m.validateReleaseAddon(Buffer.from('x\0'+m.releaseMarker(c37)+tail+m.packageMarker({...c37.packages[1],zipSHA256:'0'.repeat(64)})+tail+'\0y'),c37),/addon_release_mismatch/);
+ const other={...c37,release:'c38'};
+ assert.throws(()=>m.validateReleaseAddon(addon(other),c37),/addon_release_mismatch/);
+ assert.throws(()=>m.validateReleaseAddon(addon({...c37,zipSHA256:'0'.repeat(64)}),c37),/addon_release_mismatch/);
+ assert.throws(()=>m.validateReleaseAddon(Buffer.from('ota release=c21; firmware=TMG12; zip='+c37.zipSHA256),c37),/addon_release_mismatch/);
+ assert.throws(()=>m.validateResearchPair(['_TIOMenuLayoutController','OBJC_CLASS_$_TIORoadMap'].join(' '),'TMG24',Buffer.alloc(c37.zipBytes),c37),/navs3_firmware_identity_mismatch/);
  const base={app:'/a/Runner.app',addon:'/a/x.dylib',profile:'/a/p',out:'/a/new-out-'+Date.now(),identity:'a'.repeat(40),device:'device-1234',bundle:'com.rayneo.venus.pub',firmware:'/a/f.zip','stock-firmware':'/a/s.zip'};
- assert.throws(()=>m.validateOptions({...base,release:'c36'}),/host_required/);
- assert.throws(()=>m.validateOptions({...base,host:'ios1021-download',firmware:undefined,release:'c36'}),/release_requires_full_host/);
+ assert.throws(()=>m.validateOptions({...base,release:'c37'}),/host_required/);
+ assert.throws(()=>m.validateOptions({...base,host:'ios1021-download',firmware:undefined,release:'c37'}),/release_requires_full_host/);
  assert.throws(()=>m.validateOptions({...base,host:'ios1021-download',firmware:undefined,'stock-firmware':'/a/s.zip'}),/download_only_host_takes_no_firmware_or_product/);
- m.validateOptions({...base,host:'ios1021',release:'c36'});m.validateOptions({...base,host:'ios1021'});
+ m.validateOptions({...base,host:'ios1021',release:'c37'});m.validateOptions({...base,host:'ios1021'});
  assert.throws(()=>m.validateOptions({...base,host:'ios1021',release:'c99'}),/unknown_release/);
 });
 
@@ -785,11 +785,11 @@ test('full 1.0.21 profile: the C19 pins, its own route profile and markers, and 
  // named) and refused on the download-only host.
  const m=await import('./package.mjs');
  assert.deepEqual(m.RELEASE_HOST_NAMES,{ios1021:'1021-full'});
- assert.deepEqual(m.releaseHosts(),['1021-full']);assert.deepEqual(m.releaseHosts('c36'),['1021-full']);
+ assert.deepEqual(m.releaseHosts(),['1021-full']);assert.deepEqual(m.releaseHosts('c37'),['1021-full']);
  for(const bad of ['c99','c20','c21','__proto__','',' default','default'])assert.throws(()=>m.releaseHosts(bad),/unknown_release/);
  const base={app:'/a/Runner.app',addon:'/a/x.dylib',profile:'/a/p',out:'/a/new-out-1021-'+Date.now(),identity:'a'.repeat(40),device:'device-1234',bundle:'com.rayneo.venus.pub',firmware:'/a/f.zip','stock-firmware':'/a/s.zip',host:'ios1021'};
- m.validateOptions(base);m.validateOptions({...base,'experimental-ota':'TMG23'});
- assert.throws(()=>m.validateOptions({...base,'experimental-ota':'TMG12'}),/only_exact_tmg23_supported/);
+ m.validateOptions(base);m.validateOptions({...base,'experimental-ota':'TMG24'});
+ assert.throws(()=>m.validateOptions({...base,'experimental-ota':'TMG12'}),/only_exact_tmg24_supported/);
  for(const n of ['c16','c17','c18','c20','c21','c99'])assert.throws(()=>m.validateOptions({...base,release:n}),/unknown_release/,n);
  assert.throws(()=>m.validateOptions({...base,product:'iPhone17,1'}),/full_host_takes_no_product/);
  assert.throws(()=>m.validateOptions({...base,firmware:undefined}),/exact_host_and_firmware_resource_required/);
