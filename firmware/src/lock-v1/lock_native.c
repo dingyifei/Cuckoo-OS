@@ -280,10 +280,11 @@ const void **lock_card_font_slot(void){LockCtl *c=ui();return c?&c->card_font:NU
  * thread's id and the caller's id is that one. Any thread (the anchor only). False means: treat the card as not up, which
  * is stock (TMG22) behaviour, and read no G. Used by remote_native.c inject before its card predicate. */
 bool lock_on_ui_thread(void){const LockCtl *c=any();return c&&c->ui_tid&&td_gettid()==c->ui_tid;}
-/* TMG24: the kept knob detent's slot (LockCtl knob_d) for remote_native.c detent_of and menu_files.inc, UI thread: found
- * through the any-thread anchor only (two loads, no list walk or timer scan, as cheap as the read it saves); NULL before the
- * lock exists or while its anchor is displaced, and then the detent is read from the files as before. */
-uint16_t *lock_knob_detent_slot(void){LockCtl *c=any();return c?&c->knob_d:NULL;}
+/* TMG24: the kept knob detent's slot (LockCtl knob_d) for remote_native.c detent_of and menu_files.inc, UI thread (every
+ * caller is: the launcher message path, LVGL timers and the indev read): found as the lock finds itself (ui(): the anchor's
+ * two loads first, then the list walk and the timer scan while the anchor is displaced), so a menu-file write in a displaced
+ * tick still drops the kept D (P7 review finding 2). NULL only before the lock exists; the detent is then read from the files. */
+uint16_t *lock_knob_detent_slot(void){LockCtl *c=ui();return c?&c->knob_d:NULL;}
 /* TMG23 knob paging (notif-v1/notif_scroll.c), UI thread, called only by the paging callback after its gate (the shared
  * predicate and V). Did this poll's held wheel read make the step behind this KEY? One-shot: the record is cleared here, so
  * one held step pages at most once. Then the control block's slot, found as the lock finds itself, with no allocation.

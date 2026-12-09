@@ -240,8 +240,9 @@ static void case_e(void)
 }
 
 /* (f) TMG24: the kept knob detent's slot (lock_knob_detent_slot, remote_native.c detent_of): this LockCtl's knob_d, zeroed at
-   boot, found through the any-thread anchor with no allocation; NULL with no lock state or with the anchor displaced (the detent
-   is then read from the files, as before TMG24). The lock never touches it. */
+   boot, found as the lock finds itself (ui()) with no allocation, also with the anchor displaced, so a menu-file write in a
+   displaced tick drops the kept D (P7 review); NULL only with no lock state (the detent is then read from the files). The lock
+   never touches it. */
 extern uint16_t *lock_knob_detent_slot(void);
 static void case_f(void)
 {
@@ -254,9 +255,11 @@ static void case_f(void)
   *slot = 450;
   AnchorNode foreign = {.name = "foreign", .handler = NULL, .next = tio_key_interceptors};
   tio_key_interceptors = &foreign;
-  assert(lock_knob_detent_slot() == NULL);   /* displaced: any() only, no walk */
+  uint16_t *kept = lock_knob_detent_slot();   /* displaced: ui() walks to ours */
+  assert(kept == slot && *kept == 450);
+  *kept = 0;                                   /* menu_files.inc's drop in that tick */
   tio_key_interceptors = foreign.next;
-  assert(lock_knob_detent_slot() == slot && c->knob_d == 450 && ls_allocs == 0);
+  assert(lock_knob_detent_slot() == slot && c->knob_d == 0 && ls_allocs == 0);   /* the anchor back: nothing stale kept */
 }
 
 /* All cases in order, or the one named by the argument ("a" to "f"; the kill-check runs them one by one). */
@@ -274,6 +277,6 @@ int main(int argc, char **argv)
        "gives &card_font with no allocation; no lock state gives NULL, no font and no lock; a filled slot is returned "
        "and no second font is made; the card rebuilt after onDestroy -> onInit gets the same font on its new labels, "
        "no second font, no free; with TLK_OFF the font is still made; the kept knob detent's slot is the LockCtl's, "
-       "zeroed at boot, NULL with no lock state or a displaced anchor");
+       "zeroed at boot, found with the anchor displaced, NULL with no lock state");
   return 0;
 }
