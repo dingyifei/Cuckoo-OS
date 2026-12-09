@@ -11,7 +11,7 @@ The patched glasses firmware contains glyph tables made from **Fusion Pixel Font
 - **What license the tables are under.** The tables, in source form and inside a built firmware image, stay under the SIL Open Font License 1.1. The root PolyForm Noncommercial license does not apply to them. The generator script `firmware/tools/font_tables.py` is original project code.
 - **In built firmware.** The AP image carries a short notice string: the font's name and release, the copyright lines of Fusion Pixel Font, Ark Pixel Font and Galmuri, the license's name and where the license texts are. It does not hold the license texts or Cubic 11's notices. Anyone who passes on a built firmware file, or a phone build that carries one, must pass on the license texts from `firmware/src/font-v1/LICENSES/` with it.
 
-### GNU Unifont, as turbo-px16 (TMG23 work, not yet released)
+### GNU Unifont, as turbo-px16 (TMG23)
 
 The notification card of the patched glasses firmware uses glyph tables named **turbo-px16**, derived from **GNU Unifont** 18.0.02 (https://unifoundry.com/unifont/, https://ftp.gnu.org/gnu/unifont/unifont-18.0.02/), Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, David Corbett, Ælla Chiana Moskopp, Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.
 
@@ -20,7 +20,7 @@ The notification card of the patched glasses firmware uses glyph tables named **
 - **What license the table is under.** The table, in source form and inside a built firmware image, stays under the SIL Open Font License 1.1 only. The root PolyForm Noncommercial license does not apply to it. The generator script `firmware/tools/font16_tables.py` is original project code.
 - **In built firmware.** The AP image carries a notice string with the font's name, the copyright notice above, the license's name and the whole license text (the bytes of `unifont-OFL.txt`). Anyone who passes on a built firmware file, or a phone build that carries one, must pass on the license texts from `firmware/src/font-v1/LICENSES/` with it.
 
-> **Draft, for the manager and the owner (not yet decided):** how the license texts travel with published binaries. Proposed: attach the five texts in `firmware/src/font-v1/LICENSES/` (or one file holding them) to each GitHub release that carries a firmware ZIP or an IPA, name them in the release notes, and add them to the IPA as a resource. The OTA ZIP itself stays unchanged, because it must reproduce byte for byte; inside it the AP image is compressed, so the notice strings are not visible without unpacking it.
+> **Decided by the owner on 2026-12-08: source only.** A release names the font and its license, here and in the release record. The font data is built from source inputs: the table, its generator and the license texts in `firmware/src/font-v1/LICENSES/` are in the tree at the release tag. No separate font file is published. The OTA ZIP stays unchanged, because it must reproduce byte for byte; the AP image inside it carries the notice string and the whole license text.
 
 ## TVP2 / TAR2 AirPlay receiver (2026-10-23)
 

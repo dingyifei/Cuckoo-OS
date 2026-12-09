@@ -28,13 +28,11 @@ The glasses show green on a see-through lens; black here is transparent there. E
 | **Music and lyrics.** The track from Spotify with synced lyrics; the current line is lowest and brightest. | <img src="docs/images/readme/glasses-music.png" width="400" alt="Glasses lyrics: track name at the top, the current line at the bottom"> | <img src="docs/images/readme/phone-music.png" width="170" alt="Phone page: music settings"> |
 | **Focus timer.** A Pomodoro timer that runs on the glasses. | <img src="docs/images/readme/glasses-focus.png" width="400" alt="Glasses focus timer: 18:42 left, session 2 of 4"> | <img src="docs/images/readme/phone-focus.png" width="170" alt="Phone page: focus timer with 15, 25 and 45 minute choices"> |
 | **Dashboard.** A card you lay out yourself, filled from your own data source. | <img src="docs/images/readme/glasses-dashboard.png" width="400" alt="Glasses dashboard card: three lines of text and three meters"> | <img src="docs/images/readme/phone-dashboard.png" width="170" alt="Phone page: the dashboard editor"> |
-| **Dashboard board** (TMG23). Six pages over the stock dashboard; the knob steps through them. Main shows the time, the date, the battery and what is next. | **[PHOTO P1: the board's Main page through the lens, 400 px wide; file `docs/images/readme/glasses-board-main.jpg`]** | |
-| **Notification card at 16 px** (TMG23). Five body lines in a 16 px pixel font; the knob pages a long card. | **[PHOTO P2: a long notification card through the lens, ideally Chinese with page prefix "2» " shown, 400 px wide; file `docs/images/readme/glasses-card-16px.jpg`]** | |
 | **Mini-apps.** Small pages built with the app SDK; the knob moves the focus and a press selects. | <img src="docs/images/readme/glasses-mini-app.png" width="400" alt="Glasses mini-app: a commute page with two choices"> | |
 | **Glasses lock.** A 4-digit PIN entered with the knob. The glasses lock when folded or left idle. | <img src="docs/images/readme/glasses-lock.png" width="400" alt="Glasses PIN screen: two digits entered as dots, the third digit 7 over a bar"> | <img src="docs/images/readme/phone-lock.png" width="170" alt="Phone page: glasses lock with Lock now and the two lock times"> |
 | **Assistant and captions.** Your own AI model behind the glasses assistant, and live captions with translation. | | <img src="docs/images/readme/phone-captions.png" width="170" alt="Phone page: live captions in English and Chinese"> |
 
-The glasses pictures are drawn on a Mac by the firmware's own layout code, with a substitute font, so spacing and positions are the real ones and the letter shapes are close. The phone pictures are simulator screenshots of the addon's pages with sample data, taken before the pages got their current layout. Neither is a photo through the lens, except the two TMG23 rows, which are the owner's photos through the lens.
+The glasses pictures are drawn on a Mac by the firmware's own layout code, with a substitute font, so spacing and positions are the real ones and the letter shapes are close. The phone pictures are simulator screenshots of the addon's pages with sample data, taken before the pages got their current layout. Neither is a photo through the lens.
 
 **With Lifelog on.** The Turbo glasses pages (Navigation, Music, the focus timer, the camera viewfinder and mini-apps) use a copy of stock's "nothing else is running" check without its Lifelog test, so they also open while RayNeo's All-day Lifelog records in the background. The rest of the check stays: they still wait while another app is in front or the assistant is active. Whether recording, audio and wake-up then work side by side still needs a check on the glasses.
 
@@ -50,7 +48,7 @@ A path such as Turbo › Glasses › Glasses lock starts on Home.
 
 ## Current release: C36 + TMG23
 
-**[BLANK B1: the release decision, from the owner's own words: "C36 + TMG23 released on <date>". Until it is filled, this pair is a candidate.]**
+C36 + TMG23 was released on 2026-12-08, on the owner's instruction.
 
 Always use the phone build and the firmware as a pair. C36 carries two packages, and you pick one in its flash wizard: TMG23, or stock Strix OS 1.0.6.11 to go back. C36 cannot flash TMG22: to go back to TMG22, install C35 first and flash TMG22 from it. Never flash TMG21 or a ZIP the release record calls superseded.
 
@@ -60,7 +58,7 @@ Always use the phone build and the firmware as a pair. C36 carries two packages,
 | Firmware | TMG23: TMG22 (the PIN lock, the battery readout, the charge limit and 12 px pixel text) plus the dashboard board and the 16 px notification card, on stock Strix OS 1.0.6.11 |
 | TMG23 ZIP SHA-256 | `d9f53170a2122780e94c66e5674bc28eb043a4c207c44f2c977ce89207040c12` |
 
-**[BLANK B4: tags `app/c36` and `fw/tmg23`.]** Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C35 + TMG22, is the way back.
+The tags are `app/c36` and `fw/tmg23`. Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C35 + TMG22, is the way back.
 
 New in TMG23 (C36 is C35's phone code, carrying TMG23):
 
@@ -77,8 +75,6 @@ The dashboard on the glasses becomes a board of six pages. The stock dashboard k
 - The layout is built in. In this release nothing on the phone changes it.
 - **Known issue:** a schedule entry for tomorrow shows only its time (for example "11:00"), with no day marker, so it reads as today. To be fixed in the next release.
 
-**[PHOTO P3: the board's side pages, for example the apps page (Right 3) and the to-do and schedule page (Right 1), through the lens; files `docs/images/readme/glasses-board-apps.jpg` and `docs/images/readme/glasses-board-lists.jpg`]**
-
 <a id="notification-card-16px"></a>
 
 ### The notification card at 16 px
@@ -89,11 +85,9 @@ Notifications from the phone get a new card.
 - **More text on the card:** the card is wider, with square corners, the title and body start under the bell, and the body shows five lines instead of four. The app name and the bell are dimmer, so the message stands out.
 - **Long cards page with the knob,** one page per detent, while the menu behind stays still. Each later page starts with its number, as in "2» ". The phone remote's NEXT and PREVIOUS page the card too. On a short card the knob does nothing, and on a reply card it moves the reply choice as before.
 
-**[PHOTO P4: a short English notification card and a long Chinese one side by side, through the lens; files `docs/images/readme/glasses-card-en.jpg` and `docs/images/readme/glasses-card-zh.jpg`]**
-
 **If something goes wrong.** A boot guard watches both features. If the glasses restart within 15 minutes of starting, three times running, it turns the board and the card's paging off, and the glasses behave like TMG22; the board gets a try back later. You can trigger this yourself by holding the knob about 10 seconds until the glasses restart, four times (unfolded, with no presses first). The full steps, and the limits of the guard, are in the [release record](ios-addon/RELEASE.md#way-back-c36--tmg23).
 
-C36 was installed on the owner's phone on 2026-12-07 by the manager session, on the owner's word, and the owner reported that it installed and works. **[BLANK B2: whether and when the owner flashed TMG23, in the owner's words.]** **[BLANK B3: the device check result, or "not reported".]**
+C36 was installed on the owner's phone on 2026-12-07 by the manager session, on the owner's word, and the owner reported that it installed and works. The owner flashed TMG23 from C36 on 2026-12-07 and checked it. On 2026-12-08 the owner reported the device check as good: "tmg23 looks good already". That is an overall result; no item-by-item results were reported.
 
 ### What earlier releases added
 

@@ -6,8 +6,6 @@ This guide flashes firmware onto the RayNeo iO glasses from the Turbo phone buil
 
 ## Current release: C36 + TMG23
 
-> **Blanks for the manager.** Fill each **[BLANK Bn: …]** from the owner's own words, or remove the sentence. They match the blanks in [RELEASE.md](RELEASE.md#current-release-c36--tmg23).
-
 C36 carries two firmware packages. You pick one in the wizard: TMG23, or stock Strix OS 1.0.6.11.
 
 | Package | ZIP | SHA-256 |
@@ -15,9 +13,9 @@ C36 carries two firmware packages. You pick one in the wizard: TMG23, or stock S
 | TMG23 (selected at every launch) | `StrixOS-1.0.6.11-TurboIO-TMG23-CANDIDATE-NOT-APPROVED.zip` | `d9f53170a2122780e94c66e5674bc28eb043a4c207c44f2c977ce89207040c12` |
 | Stock 1.0.6.11 | `Strix-OS-1.0.6.11-members-canonical.zip` | in [RELEASE.md](RELEASE.md#current-release-c36--tmg23) |
 
-The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#current-release-c36--tmg23) and the `c36` entry in `releases.json` **[BLANK B4: at the tag `app/c36`]**. C36 carries both, so there is nothing to fetch from anywhere else. **C36 cannot flash TMG22, TMG20 or older:** to go back to TMG22, install C35 first and flash TMG22 from it ([Going back](#going-back)).
+The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#current-release-c36--tmg23) and the `c36` entry in `releases.json` at the tag `app/c36`. C36 carries both, so there is nothing to fetch from anywhere else. **C36 cannot flash TMG22, TMG20 or older:** to go back to TMG22, install C35 first and flash TMG22 from it ([Going back](#going-back)).
 
-**[BLANK B1: C36 + TMG23 released on <date>, with the tags `app/c36` and `fw/tmg23`.]** TMG23 is TMG22 with the dashboard board, the notification card at 16 px and a boot guard that turns both off after repeated failed starts; it changes no charge, lock or Bluetooth code. Never flash TMG21, the first TMG22 ZIP or an earlier TMG23 build: `phone_pins.py` refuses them, and no released phone build carries them. The full record, with every hash, the known limits and the device status, is in [RELEASE.md](RELEASE.md). Locked glasses can be flashed; the update runs while they are locked.
+C36 + TMG23 was released on 2026-12-08, with the tags `app/c36` and `fw/tmg23`. TMG23 is TMG22 with the dashboard board, the notification card at 16 px and a boot guard that turns both off after repeated failed starts; it changes no charge, lock or Bluetooth code. Never flash TMG21, the first TMG22 ZIP or an earlier TMG23 build: `phone_pins.py` refuses them, and no released phone build carries them. The full record, with every hash, the known limits and the device status, is in [RELEASE.md](RELEASE.md). Locked glasses can be flashed; the update runs while they are locked.
 
 Earlier releases are recorded in the git tags `fw/tmgN` (firmware) and `app/cN` (phone builds), and in [RELEASE.md](RELEASE.md). The flash steps that came with each older release are in this file's git history.
 
@@ -107,7 +105,7 @@ If TMG23 itself has to go, pick one. If only the charge limit misbehaves, first 
 - **Stock Strix OS 1.0.6.11, from C36.** Pick Stock 1.0.6.11 in the wizard and flash with the same steps. It restores the stock launcher and the stock Bluetooth image. Cost: the Turbo glasses features and the lock are gone until you flash TMG23 again, which C36 also does. Stock glasses give no build identity, so C36 keeps the teleprompter documents from them, as C34 and C35 do; install C31 if you need them.
 - **A corrected TMG23.** Wait for the fix. It comes as a new phone build and flashes with the same steps. Cost: the wait.
 
-All three are same-version flashes. The 1.0.6.11 installer compares no version, so it does not refuse one. Same-version flashes of TMG packages worked on 2026-11-22 and 2026-11-23, again for TMG17 from C26, TMG18 from C27, TMG19 from C28 and TMG20 over TMG19 on 2026-12-02, TMG21 from C33 on 2026-12-03 and TMG22 from C34 on 2026-12-04; **[BLANK B2, again: TMG23 from C36 on <date>, if the owner flashed it]**; a stock flash has not been tried.
+All three are same-version flashes. The 1.0.6.11 installer compares no version, so it does not refuse one. Same-version flashes of TMG packages worked on 2026-11-22 and 2026-11-23, again for TMG17 from C26, TMG18 from C27, TMG19 from C28 and TMG20 over TMG19 on 2026-12-02, TMG21 from C33 on 2026-12-03 and TMG22 from C34 on 2026-12-04; TMG23 from C36 on 2026-12-07; a stock flash has not been tried.
 
 All three need the phone link. If the glasses stop answering the phone, hold the knob down until they restart, then try again. After a restart the head-motion hook in the Bluetooth image is off until the phone reconnects.
 
@@ -127,7 +125,7 @@ The lock record stays on the glasses through a flash, stock included. If you wan
 - **2026-12-03, C33.** The owner flashed TMG21 from C33. The flash completed, but TMG21 then restarted the glasses about every 24 s while the phone was connected and the teleprompter had documents ([RELEASE.md](RELEASE.md#superseded-test-build-c33--tmg21-restarts-the-glasses-when-the-teleprompter-has-documents)). TMG21 is superseded.
 - **2026-12-04, C34.** The owner installed C34, flashed TMG22 from it and reported that C34 works and that the teleprompter works after the flash ([RELEASE.md](RELEASE.md#device-check-c34--tmg22)). The owner released the pair the same day.
 - **2026-12-04, C35.** C35 was installed on the owner's phone on 2026-12-04 by the manager session, over the existing app (wire-log IPA `8f81a066…`); the owner has not checked it on the device yet, and no crash-record fetch has run on the glasses yet. No flash: C35 carries TMG22.
-- **2026-12-07, C36.** C36 was installed on the owner's phone on 2026-12-07 at 21:52 by the manager session, on the owner's word, over the existing app (wire-log IPA `c08279b1…`). The owner reported that it installed and works. **[BLANK B2: whether and when the owner flashed TMG23 from C36, in the owner's words.]** **[BLANK B3: the device check result, or "not reported".]**
+- **2026-12-07, C36.** C36 was installed on the owner's phone on 2026-12-07 at 21:52 by the manager session, on the owner's word, over the existing app (wire-log IPA `c08279b1…`). The owner reported that it installed and works. The owner flashed TMG23 from C36 on 2026-12-07 and checked it. On 2026-12-08 the owner reported the device check as good: "tmg23 looks good already". That is an overall result; no item-by-item results were reported.
 - The package picker, the single Authorize confirmation and the version read without a time limit were used for each of the flashes from C23, C24, C26, C27 and C28.
 
 ## Not yet confirmed on a device

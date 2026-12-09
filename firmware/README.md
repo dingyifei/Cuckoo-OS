@@ -1,7 +1,5 @@
 # TurboIO firmware
 
-> **TMG23 CANDIDATE, not approved for any device.** This tree is TMG22 plus the dashboard board (`src/board-emu-v2`) with its built-in layout only: the stored record, its message family and the test strips are compiled out of a device tree (`TIO_BOARD_STORE` 0), its trace lines are off (`TB_TRACE` 0), and a boot guard (`tb_guard.c`) turns the board off after repeated failed boots. `build-inputs.json` has `emuOnly: false` and a `newOnly` block of eight 1.0.6.11-only stock rows, five link.ld rows and three edits (owner decisions 2026-12-06: the board rows, and the notification card layout call under the same rule). It is a candidate until the owner releases it; nothing here is approval to flash.
-
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
 There is one tree. The release label is the single line in [`RELEASE`](RELEASE). `build.py` names the ZIP from it and `tools/phone_pins.py` names the phone pins from it. Each released firmware is an annotated git tag `fw/tmgN`. Run `git show fw/tmgN` to see its ZIP hash and paired phone build. Release history lives in those tags, in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md).
@@ -10,7 +8,7 @@ Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/O
 
 ## Current release: TMG23
 
-**[BLANK B1: released with C36 on <date>, tags `fw/tmg23` and `app/c36`. Until then TMG23 is the candidate in the note above, and that note stays.]** **[BLANK B2: whether the owner flashed TMG23 from C36, and when.]** TMG23 is TMG22 plus the dashboard board, the notification card at 16 px and a boot guard that turns both off after repeated failed starts. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c36--tmg23), and the owner's checklist is the [TMG23 device check](#tmg23-device-check). The previous release, C35 + TMG22, is the way back. C36 cannot flash TMG22, so going back starts with installing C35.
+TMG23 was released with C36 on 2026-12-08 (tags `fw/tmg23` and `app/c36`). The owner flashed TMG23 from C36 on 2026-12-07 and checked it. TMG23 is TMG22 plus the dashboard board, the notification card at 16 px and a boot guard that turns both off after repeated failed starts. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c36--tmg23), and the owner's checklist is the [TMG23 device check](#tmg23-device-check). The previous release, C35 + TMG22, is the way back. C36 cannot flash TMG22, so going back starts with installing C35.
 
 | | |
 | --- | --- |
@@ -143,7 +141,7 @@ These TMG12 limits still apply:
 
 ### TMG23 device check
 
-> **[BLANK B3: the owner's results, item by item, or "not reported". Nothing here has run on the glasses yet.]**
+> On 2026-12-08 the owner reported the device check as good: "tmg23 looks good already". That is an overall result; no item-by-item results were reported.
 
 For the owner, with C36 installed and TMG23 flashed from it, and the C36 wire-log build recording throughout (Turbo › Settings › Developer › Wire log). Both TMG23 features, the board and the card, are in one list. The board and the 16 px card start about 30 s after each start, when the boot guard decides; before that the card is TMG22's.
 
@@ -170,7 +168,7 @@ For the owner, with C36 installed and TMG23 flashed from it, and the C36 wire-lo
 **Known limits to accept**
 
 15. 體 們 裡 draw as boxes on the card, as on TMG22.
-16. Before anything that carries the card font is published, the open question in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) (how the license texts travel with published binaries) needs the owner's answer. The OFL text is inside the image. This blocks publication, not the flash.
+16. The card font is published source only, as the owner decided on 2026-12-08: a release names the font, turbo-px16 made from GNU Unifont 18.0.02, and its license, the SIL Open Font License 1.1; the font data is built from source inputs in the tree, and no separate font file is published. The license texts are in `firmware/src/font-v1/LICENSES/` ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)), and the OFL text is inside the AP image.
 17. The known limits in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c36--tmg23).
 
 **If the glasses restart when a notification appears, or the board freezes**

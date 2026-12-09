@@ -6,11 +6,9 @@ This file is the single release record. The full hashes of the released firmware
 
 ## Current release: C36 + TMG23
 
-> **Blanks for the manager.** Every **[BLANK Bn: …]** below is to be filled from the owner's own words, or the sentence removed. Until B1 is filled, C36 + TMG23 is a candidate, not a release, and nothing in this file says that the glasses run TMG23 or that a device check passed.
+Released on the owner's instruction of 2026-12-08 ("Yes, release after gate").
 
-**[BLANK B1: the release decision: the owner's words and date releasing C36 + TMG23.]**
-
-C36 was installed on the owner's phone on 2026-12-07 at 21:52 by the manager session, on the owner's word, over the existing app (wire-log IPA `c08279b1…`). The owner reported that it installed and works, with no oddities so far. **[BLANK B2: whether and when the owner flashed TMG23 from C36, in the owner's words.]** **[BLANK B3: what the owner reported from the device check below.]** **[BLANK B4: the tags `app/c36` and `fw/tmg23`, on the build commit `f1b3438`; no tag exists yet.]** C36 is C35's phone code with TMG23 in place of TMG22. It carries two packages, TMG23 and stock 1.0.6.11. **C36 cannot flash TMG22:** going back to TMG22 means installing C35 first, then flashing TMG22 from it. The previous release, C35 + TMG22, is the way back.
+C36 was installed on the owner's phone on 2026-12-07 at 21:52 by the manager session, on the owner's word, over the existing app (wire-log IPA `c08279b1…`). The owner reported that it installed and works, with no oddities so far. The owner flashed TMG23 from C36 on 2026-12-07 and checked it. On 2026-12-08 the owner reported the device check as good: "tmg23 looks good already". That is an overall result; no item-by-item results were reported. The tags are `app/c36` and `fw/tmg23`, on the build commit `f1b3438`. C36 is C35's phone code with TMG23 in place of TMG22. It carries two packages, TMG23 and stock 1.0.6.11. **C36 cannot flash TMG22:** going back to TMG22 means installing C35 first, then flashing TMG22 from it. The previous release, C35 + TMG22, is the way back.
 
 TMG23 is TMG22 with:
 - **The dashboard board.** A strip of six pages drawn over stock's dashboard, which keeps running underneath. Main, the middle page, shows a large pixel clock and, as each applies, the date, the glasses battery, the next event, the top to-do, the next turn, a running timer, an event countdown, and chips for a lost phone link and for recording. Its data is stock's dashboard data from the phone, read when stock applies an update. The knob steps one page per detent, without wrapping: Left 2 has four quick tiles, Left 1 eight tools, Right 1 the to-do and schedule lists, Right 2 eight row tiles, and Right 3 twelve app tiles, My apps, Dimmer and Brighter. One step past the last page turns the brightness down at the left end and up at the right end, never during a flash. On a side page a click selects a tile and opens it: a stock app by its list entry, a Turbo page, or the app list. A 1 s hold closes a Turbo page opened from the board and goes back to the board. Waking the glasses lands on Main. The layout is built in: a device build has no stored layout, no phone message that changes it and no test pages, and its trace lines are off.
@@ -33,7 +31,7 @@ TMG23 changes no charge, lock, teleprompter or Bluetooth code: `nuttx_bth.bin` i
 - **體 們 裡 and other characters in neither table** draw as boxes on the card, as on TMG22.
 - **One card hook is not switched off by the guard:** one stock key registration for the card. No fault path was found in it.
 - **Not reached in the emulator:** sending from a reply-bar card, deleting a card, an allocation failure inside the card's drawing calls, the glasses' real timer count and NAND timing, a 24-hour run, and the lens's own drawing of 16 px text.
-- **Publication:** how the font license texts travel with a published firmware or IPA is still open ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)). The OFL text is inside the AP image.
+- **Publication of the card font:** source only, as the owner decided on 2026-12-08: a release names the font, turbo-px16 made from GNU Unifont 18.0.02, and its license, the SIL Open Font License 1.1; the font data is built from source inputs in the tree, and no separate font file is published. The license texts are in `firmware/src/font-v1/LICENSES/` ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)), and the OFL text is inside the AP image.
 
 Smaller findings left for TMG24 are listed in the decomp report (`emu/tmg23-board/REPORT.md` §6).
 
@@ -47,7 +45,6 @@ Smaller findings left for TMG24 are listed in the decomp report (`emu/tmg23-boar
 | TMG23 build identity (status `build`) | `fe7eaaea2f6977bbde1439ab4dc5411ef1dafc89879723ee042e03cc34a7321d` (32 bytes, at AP offsets 0x7c8a66 and 0x857db4) |
 | Toolchain | LLVM/LLD 23.1.6 |
 | C36 IPA, wire log (`--host 1021-full --wire-log`) | `TurboIO-local-only.ipa`, 448,462,115 bytes, SHA-256 `c08279b14a58c7c8ea2f082992d4622843f51c1241e53074fc549e1a2bfe4773` |
-| C36 IPA, plain (`--host 1021-full`) | **[BLANK B5: not packaged as of 2026-12-07; fill in if one is made, or remove this row.]** |
 | Build commit | `f1b3438` (the wire-log IPA); the tree's firmware build at it equals the pinned ZIP byte for byte |
 
 Its pins are the `c36` entry of [releases.json](releases.json) and [firmware-pins-c36.json](firmware-pins-c36.json). `phone_pins.py` refuses the five earlier TMG23 builds as superseded (`9a9b8423…`, `fc7f0cc0…`, `e44840f2…`, `b0071bf0…`, `ce9e7129…`); none was ever installed, and none may be flashed.
@@ -58,11 +55,11 @@ Its pins are the `c36` entry of [releases.json](releases.json) and [firmware-pin
 - **Merge checks on the tree:** the device-build switches (no test injection in any unit, 13 guarded sites), the card's image tests on the built ZIP, the 1.0.6.11-only stock rows and the rebase table reproduced byte for byte. The phone pins check and the package tests passed.
 - **The emulator, on the final image:** the board and card runs ended with 0 faults, 0 hangs and no restart beyond the ones injected. Two card runs first missed a knob step; a diagnostic showed TMG22 misses the same step as often during a phone sync, so it is a timing-sensitive test, not an image difference, and the replacement runs pass. Guard trips from injected faults ran only on emulator-only fault-injection builds; the device build has no injection.
 - **Reviews:** four board review rounds, and three review slices of the card merge. No blocker and no crash-class finding was left open; the remaining findings are the limits above and the TMG24 list.
-- **Not seen on the glasses.** Everything above is emulator and host evidence.
+- **Emulator and host evidence.** Everything above is emulator and host evidence; the owner's report from the glasses is under the device check below.
 
 ### Device check (C36 + TMG23)
 
-**[BLANK B3, again: the owner's results, item by item, or "not reported".]**
+On 2026-12-08 the owner reported the device check as good: "tmg23 looks good already". That is an overall result; no item-by-item results were reported.
 
 The owner's checklist is in [firmware/README.md](../firmware/README.md#tmg23-device-check): six questions to answer on the glasses, device checks after the flash, and the known limits to accept. Install the C36 wire-log IPA over the app (never delete the app) and keep Record on (Turbo › Settings › Developer › Wire log) throughout.
 
@@ -80,7 +77,7 @@ The owner's checklist is in [firmware/README.md](../firmware/README.md#tmg23-dev
 2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release` (`--candidate` skips the previews and the release-only firmware stages).
 3. Package: `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`. It writes `TurboIO-local-only.ipa` to a new directory and installs nothing. It refuses either ZIP unless its size and SHA-256 match `releases.json`.
 
-The tree builds C36 + TMG23 (**[BLANK B4, again: released with the tags `app/c36` and `fw/tmg23`]**). Build C35 + TMG22 from the tags `app/c35` and `fw/tmg22`, C34 + TMG22 from `app/c34` and `fw/tmg22`, and C31 + TMG20 from `app/c31` and `fw/tmg20`.
+The tree builds C36 + TMG23 (tags `app/c36` and `fw/tmg23`). Build C35 + TMG22 from the tags `app/c35` and `fw/tmg22`, C34 + TMG22 from `app/c34` and `fw/tmg22`, and C31 + TMG20 from `app/c31` and `fw/tmg20`.
 
 ### Flash
 
