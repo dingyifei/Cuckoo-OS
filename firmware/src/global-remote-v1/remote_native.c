@@ -33,6 +33,7 @@ extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_ne
 extern uint32_t stream_tick(void),tap_random(void);
 extern void *nav_monitors(void),*nav_input(void *),*nav_link(void *);
 extern void *fm_system(void *);
+extern bool lock_on_ui_thread(void);   /* lock-v1/lock_native.c (TMG24 F6): the caller is on the LVGL thread */
 extern unsigned tgr_ota_status(void *);
 extern bool nav_bonded(void *),nav_folded(void *),focus_screen_on(void);
 extern int nav_connection(unsigned),tdp_rnlink_send(unsigned,const uint8_t *,unsigned,void *);
@@ -104,11 +105,17 @@ static Control *find(void){
 /* The live knob detent D (knob_detent.h): the D of the stored menu record. Once the menu has loaded the settings that record is in the control state;
  * before that (no control state yet, or one the first menu show has not filled) it is read from the same two-bank file through the same loader the menu
  * uses (tml_load), so the status, the wheel inputs and the remote step answer the same before the menu is first shown as after. It is 400 only when nothing
- * readable is stored. No control state is created and nothing is written. */
+ * readable is stored. No control state is created and nothing is written. TMG24: the D of the first load in which both banks read
+ * without an I/O error is kept in the lock's heap state (lock_knob_detent_slot) until the next write through tml_io (menu_files.inc), so
+ * the held knob path (tgr_knob_held) no longer reads the files on every read. A load with a read error is not kept and is read again
+ * next time, as before; with no lock state (slot NULL) every read loads, as before. */
 static unsigned detent_of(Control *c){
- TMLStored stored;
- if(c&&c->settings_loaded)stored=c->menu.stored;else stored=tml_load(&tml_io);
- unsigned d=tml_detent(&stored);return tml_detent_valid(d)?d:TML_DETENT_DEFAULT;
+ TMLStored stored;uint16_t *kept=NULL;
+ if(c&&c->settings_loaded)stored=c->menu.stored;
+ else{kept=lock_knob_detent_slot();if(kept&&*kept)return *kept;stored=tml_load(&tml_io);}
+ unsigned d=tml_detent(&stored);d=tml_detent_valid(d)?d:TML_DETENT_DEFAULT;
+ if(kept&&stored.readable)*kept=(uint16_t)d;   /* 300..600: never 0 */
+ return d;
 }
 unsigned tio_knob_detent(void){return detent_of(find());}
 /* TMG23 card hold (lock-v1 wheel_read_held, its only caller), LVGL thread, called on each held wheel read that read at least
@@ -191,8 +198,11 @@ static unsigned inject(unsigned op){
   struct raw_sample {int32_t x,y;uint64_t time;} raw={driver[TIO_STOCK_ENCODER_REVERSE]?step*counts:-step*counts,0,(uint64_t)stream_tick()*1000};
   _Static_assert(offsetof(struct raw_sample,time)==8&&sizeof raw==16,"raw wheel sample {int32 x,y; uint64 time_us}");
   /* TMG23 (DESIGN-R2.md section 5): over a plain notification card that owns the knob (the wheel hold's predicate) only the
-   * LVGL step goes on, as the hold does for the real knob; the card pages and the screen behind it stays still. */
-  native_report_activity();if(c)c->synthetic_depth++;if(!tio_card_up(d))tgr_raw_wheel(&raw);tgr_sim_wheel(step);if(c)c->synthetic_depth--;return TGR_OK;
+   * LVGL step goes on, as the hold does for the real knob; the card pages and the screen behind it stays still. TMG24 F6:
+   * the predicate reads G (tb_guard_on), which is safe only on the LVGL thread (tb_guard.c's store order); this file's
+   * "UI thread" rule is checked first (lock_on_ui_thread: the held wheel read's task id), and off that thread, or before a
+   * held read recorded it, the card counts as not up: the raw sample goes out, as on TMG22, and G is not read. */
+  native_report_activity();if(c)c->synthetic_depth++;if(!(lock_on_ui_thread()&&tio_card_up(d)))tgr_raw_wheel(&raw);tgr_sim_wheel(step);if(c)c->synthetic_depth--;return TGR_OK;
  }
  void *d=tio_indev_of_type(2),*group=d?tgr_indev_group(d):NULL;if(!group)return TGR_UNAVAILABLE;
  uint32_t key=op==TGR_PRESS?TIO_STOCK_KEY_CONFIRM:TIO_STOCK_KEY_BACK;

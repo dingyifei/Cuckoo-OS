@@ -181,7 +181,9 @@ static void t_reads(void)
   mark();
   int16_t d = poll_once();
   CHECK(sc_reads == 3 && d == -1 && c->card_acc == 1200 && stock_wheel_calls == stock0 && knob_held_calls == knob0 + 1);
-  /* malformed in round 1 and in round 3 (17 bytes; 129 bytes): stock once, the remainder cleared, no held step */
+  /* malformed in round 1 (17 bytes; 129 bytes): stock once, the remainder cleared, no held step. Malformed in round 3
+   * (TMG24 F5): the 32 samples of rounds 1 and 2 are held (800 kept + 3200, capped at 4 detents: one step, 1200 kept), the
+   * malformed read ends the reads, and stock does not run */
   const int bad1[] = {17}, bad1b[] = {129}, bad3[] = {128, 128, 17}, bad3b[] = {128, 128, 129};
   const int *bads[] = {bad1, bad1b, bad3, bad3b};
   const int counts[] = {1, 1, 3, 3};
@@ -193,8 +195,13 @@ static void t_reads(void)
     next_diff = 1;
     mark();
     d = poll_once();
-    CHECK(sc_reads == counts[k] && stock_wheel_calls == stock0 + 1 && d == 1 && c->card_acc == 0 && c->card_step == 0);
-    CHECK(activity_calls == act0);
+    if (k < 2) {
+      CHECK(sc_reads == counts[k] && stock_wheel_calls == stock0 + 1 && d == 1 && c->card_acc == 0 && c->card_step == 0);
+      CHECK(activity_calls == act0);
+    } else {
+      CHECK(sc_reads == 3 && stock_wheel_calls == stock0 && d == -1 && c->card_acc == 1200 && c->card_step == 1);
+      CHECK(activity_calls == act0 + 1 && knob_held_calls == knob0 + 1);
+    }
   }
   /* ctx NULL, and fd < 0: stock, the remainder cleared */
   fresh();
@@ -360,7 +367,7 @@ static void t_step_record(void)
   LockCtl *c = fresh();
   queue(400, 2);
   CHECK(poll_once() == -1 && c->card_step == 1);
-  CHECK(poll_once() == -1 && c->card_step == 1);   /* set again by this poll's own step */
+  CHECK(poll_once() == -1 && c->card_step == 2);   /* set again by this poll's own step: the remainder alone (TMG24 F4: 2) */
   CHECK(poll_once() == 0 && c->card_step == 0);    /* cleared at the top, no step */
   queue(400, 1);
   CHECK(poll_once() == -1 && c->card_step == 1);
@@ -374,11 +381,22 @@ static void t_step_record(void)
   queue(400, 2);
   CHECK(poll_once() == -1 && c->card_step == 1);
   step_at_predicate = -1;
-  CHECK(poll_once() == -1 && step_at_predicate == 0 && c->card_step == 1);
+  CHECK(poll_once() == -1 && step_at_predicate == 0 && c->card_step == 2);
   card_up = false;
   step_at_predicate = -1;
   mark();
   CHECK(poll_once() == 0 && step_at_predicate == 0 && c->card_step == 0 && stock_wheel_calls == stock0 + 1);
+  /* TMG24 F4: the slot tells the paging callback which kind of step it is: a poll that read samples (1, fresh), a step of
+   * the kept remainder alone (2), the remote's pending step on a poll with no sample (1); the slot consumes the record */
+  card_up = true;
+  queue(400, 2);
+  bool rem = true;
+  CHECK(poll_once() == -1 && lock_notif_held_slot(&rem) == &c->notif_ctl && !rem && c->card_step == 0);
+  CHECK(poll_once() == -1 && c->card_step == 2 && lock_notif_held_slot(&rem) == &c->notif_ctl && rem && c->card_step == 0);
+  CHECK(poll_once() == 0 && lock_notif_held_slot(&rem) == NULL);
+  CHECK(fake_inject(1) == FAKE_OK);
+  rem = true;
+  CHECK(poll_once() != 0 && c->card_step == 1 && lock_notif_held_slot(&rem) == &c->notif_ctl && !rem);
 }
 
 static void t_remote_during_drain(void)
@@ -438,6 +456,16 @@ static void t_locked_and_unlocked(void)
   next_diff = 1;
   mark();
   CHECK(poll_once() == 1 && stock_wheel_calls == stock0 + 1 && c->card_acc == 0 && c->card_step == 0);
+  /* TMG24 F3: a held poll in TLK_UNLOCKED whose step finds the idle time passed with the screen off: tlk_input locks and
+   * the step is zeroed, and the step record goes with it, so no KEY can page the card on it while locked */
+  card_up = true;
+  screen = false;
+  pmu += 300;
+  queue(400, 2);
+  mark();
+  CHECK(poll_once() == 0 && tlk_locked(&c->svc.lock) && stock_wheel_calls == stock0 && c->card_step == 0);
+  CHECK(lock_notif_held_slot(NULL) == NULL);
+  screen = true;
 }
 
 static void *no_alloc(size_t a, size_t n) { (void)a; (void)n; return NULL; }
@@ -467,6 +495,32 @@ static void t_calibration_once(void)
   (void)c;
 }
 
+/* TMG24 F6: the held read records the LVGL thread's id (td_gettid, 7 in this model) once, and lock_on_ui_thread is true
+ * only for that id: no lock state, no held read yet, or another id give false; a stock poll records nothing; the record is
+ * stored only on a change (a second held read with the same id stores nothing into a read-only page). */
+bool lock_on_ui_thread(void);
+static void t_ui_thread(void)
+{
+  LockCtl *c = fresh();
+  CHECK(c->ui_tid == 0 && !lock_on_ui_thread());
+  card_up = false;
+  next_diff = 1;
+  (void)poll_once();
+  CHECK(c->ui_tid == 0 && !lock_on_ui_thread());   /* a stock poll: nothing recorded */
+  card_up = true;
+  queue(400, 1);
+  (void)poll_once();
+  CHECK(c->ui_tid == 7 && lock_on_ui_thread());
+  c->card_acc = 0;
+  c->card_step = 0;
+  ro(true);
+  (void)poll_once();                                /* the same id: no store */
+  ro(false);
+  c->ui_tid = 8;                                    /* a caller on another task */
+  CHECK(!lock_on_ui_thread());
+  card_up = false;
+}
+
 int main(void)
 {
   t_predicate_false();
@@ -478,10 +532,11 @@ int main(void)
   t_locked_and_unlocked();
   t_first_branch();
   t_calibration_once();
+  t_ui_thread();
   if (failures) { printf("wheel_hold_test: %d failures\n", failures); return 1; }
   printf("wheel_hold_test: PASS (plain: reads, malformed reads, the detent cap, the kept remainder, reversal, 250 ms, the step "
          "record, a remote step during a drain, the calibration call, locked and unlocked, no lock state; no store on a "
-         "read-only lock state)\n");
+         "read-only lock state; the LVGL thread's id recorded by the held read)\n");
   return 0;
 }
 #else

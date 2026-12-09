@@ -34,6 +34,7 @@ static void run(TBHold *h,uint64_t *t,unsigned n,unsigned s[2]){
    time; a good read takes 2 ms, a failed one fail_ticks, stock's keep-alive write 10 ms, or fail_ticks too on a chip
    that does not answer at all (fail_cfg2 set): then every call of that chip is a new insertion, as in stock, and only
    the kept back-off bounds the limit's reads. simnow is the clock. */
+#define GAP_TICKS_TEST (TBH_GAP_PERIODS*TBH_PERIOD_TICKS)
 static uint64_t simnow;static unsigned fail_ticks,fails[2];
 static uint64_t simclock(void){return simnow;}
 static int slow_read(void *ctx,unsigned c,uint16_t reg,uint16_t *out){
@@ -173,11 +174,28 @@ int main(void){
  h.limit.level_at[0]=(uint32_t)t-(TBL_STALE_PERIODS+1)*P;h.limit.next_read[0]=(uint32_t)t+5*P;assert(!tbl_step(&h,0,t,false,source,chip_read,chips)&&h.limit.why[0]==TBL_WHY_NO_LEVEL);
  assert(!tbl_step(&h,0,t,false,source,NULL,chips)&&h.limit.why[0]==TBL_WHY_NO_LEVEL);   /* no read function: never held */
  /* The VCell floor releases a held side and keeps a side from starting a hold, judged at each read, and never more: a
-    read with VCell back at the floor and the level at the stop threshold holds again, within the same insertion. */
+    read with VCell back above the floor and the level at the stop threshold holds again, within the same insertion.
+    TMG24 N1: after a release by the floor, the floor itself is not enough again: it takes the floor + 100 mV (or a new
+    insertion). */
  memset(&h,0,sizeof h);chips_reset(20000);run(&h,&t,2,NULL);arm(&h,80,0,t);assert(held_after(&h,&t,12,0));
  chips[0].vcell=TBL_VCELL_FLOOR_RAW-1;run(&h,&t,10,s);assert(!h.limit.held[0]&&h.limit.why[0]==TBL_WHY_LOW_VCELL&&h.limit.held[1]);
  run(&h,&t,20,s);assert(!s[0]&&s[1]==20);
- chips[0].vcell=TBL_VCELL_FLOOR_RAW;assert(held_after(&h,&t,10,0)&&h.limit.why[0]==TBL_WHY_HELD);
+ chips[0].vcell=TBL_VCELL_FLOOR_RAW;run(&h,&t,20,s);assert(!s[0]&&h.limit.why[0]==TBL_WHY_LOW_VCELL);
+ chips[0].vcell=TBL_VCELL_FLOOR_RAW+TBL_VCELL_HYST_RAW-1;run(&h,&t,20,s);assert(!s[0]&&h.limit.why[0]==TBL_WHY_LOW_VCELL);
+ chips[0].vcell=TBL_VCELL_FLOOR_RAW+TBL_VCELL_HYST_RAW;assert(held_after(&h,&t,10,0)&&h.limit.why[0]==TBL_WHY_HELD&&!h.limit.floor_wait[0]);
+ /* once held again, the plain floor applies: VCell at the floor keeps it held */
+ chips[0].vcell=TBL_VCELL_FLOOR_RAW;run(&h,&t,20,s);assert(s[0]==20&&h.limit.held[0]);
+ /* a new insertion clears the wait: released by the floor, then replugged, the floor itself holds again */
+ chips[0].vcell=TBL_VCELL_FLOOR_RAW-1;run(&h,&t,10,NULL);assert(h.limit.floor_wait[0]&&!h.limit.held[0]);
+ t+=4*P;chips[0].vcell=TBL_VCELL_FLOOR_RAW;assert(held_after(&h,&t,12,0)&&!h.limit.floor_wait[0]);
+ /* TMG24 N1, the re-check's case: a side at the stop threshold whose cell reads at or above the floor while it charges
+    and under it once held. TMG20 alternated held / low_vcell at each 5 s read (119 changes in 600 s); now it is
+    released once and charges on, as stock, until VCell reaches the floor + 100 mV. Never more holding than before. */
+ memset(&h,0,sizeof h);chips_reset(20000);run(&h,&t,2,NULL);arm(&h,80,0,t);
+ {unsigned changes=0;uint8_t was=0;
+  for(unsigned i=0;i<1200;i++){chips[0].vcell=h.limit.held[0]?TBL_VCELL_FLOOR_RAW-200:TBL_VCELL_FLOOR_RAW+300;run(&h,&t,1,NULL);
+   if(h.limit.held[0]!=was){changes++;was=h.limit.held[0];}}
+  assert(changes==2&&!h.limit.held[0]&&h.limit.why[0]==TBL_WHY_LOW_VCELL&&h.limit.held[1]);}
  /* Released by the floor, it needs the stop threshold again (not resume) to hold. */
  chips[0].vcell=TBL_VCELL_FLOOR_RAW-1;run(&h,&t,10,NULL);assert(!h.limit.held[0]);chips[0].vcell=53000;chips[0].soc=19000;run(&h,&t,20,s);assert(!s[0]&&h.limit.why[0]==TBL_WHY_CHARGING);
  chips[0].soc=19407;assert(held_after(&h,&t,10,0));
@@ -212,7 +230,7 @@ int main(void){
   chips[0].fail_cfg2=chips[0].fail_soc=chips[0].fail_vcell=-110;fails[0]=0;
   sim(&h,121u*10000u,sk,ca);
   assert(fails[0]>=4&&fails[0]<=5&&!h.limit.held[0]&&h.limit.why[0]==TBL_WHY_NO_LEVEL);
-  assert(h.limit.held[1]&&sk[1]*20>=ca[1]*19);   /* the healthy side held in at least 95 % of its calls */
+  assert(h.limit.held[1]&&sk[1]==ca[1]);   /* the healthy side held in every call (TMG24 N2; TMG20: at least 95 %) */
   chips[0].fail_cfg2=chips[0].fail_soc=chips[0].fail_vcell=0;
   /* A transient failure during a manual hold: the hold goes on (the failed read's pause is not a gap in feeding). */
   sim(&h,40u*10000u,sk,ca);assert(h.limit.held[0]);
@@ -221,6 +239,24 @@ int main(void){
   /* A real unplug still ends it: no keep-alive for more than 1.5 s. */
   simnow+=4*P;sim(&h,P,sk,ca);assert(!h.end&&h.reason==TBH_END_UNPLUG);
  }
+ /* TMG24 N2, directly: the healthy chip fed at T; the failing chip's work, queued just ahead of it, spends 1.2 s on a
+    failed read; the healthy chip's call then comes 1.6 s after its last one. It is not a new insertion (its held state
+    and a manual hold on it go on), while a chip that was not fed within the gap keeps its own pause. */
+ memset(&h,0,sizeof h);chips_reset(20000);simnow=9000000;fail_ticks=12000u;
+ {unsigned sk[2],ca[2];arm(&h,80,0,simnow);sim(&h,5*P,sk,ca);assert(h.limit.held[0]&&h.limit.held[1]);
+  uint64_t t1=simnow+P;assert(tbl_keepalive(&h,1,t1,source,slow_read,chips,simclock));   /* chip 1 fed at T */
+  assert(!tbh_start(&h,40,t1));
+  chips[0].fail_soc=-110;h.limit.next_read[0]=0;simnow=t1+2500;
+  (void)tbl_keepalive(&h,0,simnow,source,slow_read,chips,simclock);chips[0].fail_soc=0;   /* the failed read: 1.2 s */
+  assert(simnow-t1>=14000u);
+  simnow+=2000;assert(simnow-t1>GAP_TICKS_TEST);
+  assert(tbl_keepalive(&h,1,simnow,source,slow_read,chips,simclock)&&h.limit.held[1]&&h.end&&h.reason==TBH_END_NONE);
+  /* a chip unplugged before the read keeps its pause: chip 1 not fed for 2 s, then chip 0 reads, then chip 1 is back */
+  tbh_end(&h,TBH_END_PHONE);uint64_t t2=simnow;simnow+=2*10000u+1;h.limit.next_read[0]=0;
+  (void)tbl_keepalive(&h,0,simnow,source,slow_read,chips,simclock);
+  assert(h.last[1]==(uint32_t)t2);
+  bool fresh=false;(void)tbh_step(&h,1,simnow+10,&fresh);assert(fresh);}
+
  /* The status reply's level byte: 100 only while both sides are held and fed, the report is on, and no full charge is
     asked for; otherwise the real level. */
  memset(&h,0,sizeof h);chips_reset(20000);t=6000000;run(&h,&t,2,NULL);

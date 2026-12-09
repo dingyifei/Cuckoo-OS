@@ -58,6 +58,8 @@ typedef struct {
  volatile uint8_t fo_active[2];  /* a full charge is in force for this chip */
  volatile uint8_t fo_ran[2];     /* ... and this insertion has started with it in force */
  volatile uint8_t source;        /* TBL_SOURCE_* as the work queue last saw it */
+ volatile uint8_t floor_wait[2]; /* TMG24 N1: the VCell floor released this chip's hold in this insertion; no new hold until a
+                                    read shows VCell at the floor + TBL_VCELL_HYST_RAW, or the next insertion */
  volatile uint32_t report_at;    /* RX thread: tick of the last status request answered; 0 = none since boot */
  volatile uint32_t report_byte;  /* RX thread: the level byte answered then */
 } TBLimit;

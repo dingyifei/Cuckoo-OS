@@ -63,6 +63,8 @@ void *fm_system(void *p) { return p; }
 unsigned tgr_ota_status(void *p) { (void)p; return blocked ? 1 : 0; }
 bool nav_bonded(void *p) { return p != NULL && !host_unbonded; }
 bool lock_native_locked(void) { return host_locked; }
+uint16_t *lock_knob_detent_slot(void) { return NULL; }   /* TMG24: no lock state, the detent is read from the files */
+bool lock_on_ui_thread(void) { return true; }   /* TMG24 F6: the inject's thread check */
 bool lock_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 bool battery_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 void lock_boot_early(void) { host_boots++; }

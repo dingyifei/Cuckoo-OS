@@ -208,11 +208,12 @@ void native_label_text(void *label, const char *src)
 static int n_timer;
 static uint32_t timer_ms;
 void notif_start_display_timer(void *service, uint32_t ms) { CHECK(service == W_svc); n_timer++; timer_ms = ms; }
-static int lock_present = 1, card_step, n_slot;
-void **lock_notif_held_slot(void)
+static int lock_present = 1, card_step, n_slot;   /* card_step: 1 a step of a poll that read samples, 2 the remainder alone */
+void **lock_notif_held_slot(bool *remainder)
 {
   n_slot++;
   if (!lock_present || !card_step) return NULL;
+  if (remainder) *remainder = card_step == 2;
   card_step = 0;
   return (void **)&ctl;
 }
@@ -734,6 +735,34 @@ static void timer_and_second_card(void)
   free(b2);
 }
 
+/* TMG24 F4: a step of the hold's kept remainder alone (card_step 2) continues the pages of the card it was turned on, and
+   never starts pages: on a card that replaced that one it drops the old state and does nothing, and with no state it takes
+   no body; a fresh step (1) after it pages the new card as before. */
+static void remainder_step(void)
+{
+  char *b = latin(2000), *b2 = latin(1500);
+  memcpy(b2, "Other card ", 11);
+  reset_world();
+  stock_fill(&L1, b);
+  key(TIO_STOCK_KEY_RIGHT, 1);
+  CHECK(ctl && ctl->idx == 1);
+  card_step = 2;                              /* the remainder continues the same card: page 3 */
+  notif_scroll_key(&(Ev){W_page, TIO_STOCK_KEY_RIGHT});
+  CHECK(ctl->idx == 2 && card_step == 0);
+  stock_fill(&L1, b2);                        /* card B replaces A inside the 250 ms window */
+  int f0 = n_free, s0 = n_set, m0 = n_malloc;
+  card_step = 2;
+  notif_scroll_key(&(Ev){W_page, TIO_STOCK_KEY_RIGHT});
+  CHECK(n_free == f0 + 1 && !ctl->body && n_set == s0 && n_malloc == m0 && card_step == 0);   /* A dropped, B not paged */
+  card_step = 2;                              /* no state: a remainder step takes no body */
+  notif_scroll_key(&(Ev){W_page, TIO_STOCK_KEY_RIGHT});
+  CHECK(!ctl->body && n_set == s0 && n_malloc == m0 && card_step == 0);
+  key(TIO_STOCK_KEY_RIGHT, 1);                /* the user's own step on B pages it */
+  CHECK(ctl->body && !memcmp(ctl->body + NS_LEAD, "Other card ", 11) && ctl->idx == 1);
+  free(b);
+  free(b2);
+}
+
 /* A card layout pass between KEYs (the tweaks integration; decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md section 4, "at
    the (7) integration"). Since tmg23n(9) every G-true layout pass of the card (the fill's, or the language callback's
    re-layout of the shown item) runs S2t, which sets each label's font (notif_card_measure_font). The font write refreshes
@@ -1133,6 +1162,7 @@ static const struct { const char *name; void (*fn)(void); } CASES[] = {
   {"fitting_dots", fitting_dots}, {"timer_and_second_card", timer_and_second_card}, {"layout_pass", layout_pass},
   {"prefix_pages", prefix_pages}, {"first_word", first_word}, {"cjk_first", cjk_first}, {"fallback_emoji", fallback_emoji},
   {"off_one", off_one}, {"refusal", refusal}, {"cap_boundary", cap_boundary}, {"guard_off", guard_off},
+  {"remainder_step", remainder_step},
 };
 
 /* With an argument, only the case of that name runs (the kill-check runs each prefix case alone against the old code). */

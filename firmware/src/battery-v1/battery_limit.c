@@ -20,7 +20,7 @@ bool tbl_step(TBHold *h,int c,uint64_t now64,bool fresh,unsigned source,TBARead 
  if(req!=l->fo_seen[c]){l->fo_seen[c]=req;l->fo_active[c]=(uint8_t)(req&1u);l->fo_ran[c]=0;}
  if(fresh){
   /* A new insertion: judged afresh against the stop threshold, read at once. retry_at is kept. */
-  l->held[c]=0;l->next_read[c]=0;l->level_ok[c]=0;l->sticky[c]=0;
+  l->held[c]=0;l->next_read[c]=0;l->level_ok[c]=0;l->sticky[c]=0;l->floor_wait[c]=0;
   if(l->fo_active[c]&&l->fo_ran[c]){l->fo_active[c]=0;l->fo_ran[c]=0;}   /* the insertion it was asked for has ended */
  }
  if(l->fo_active[c])l->fo_ran[c]=1;
@@ -53,8 +53,13 @@ bool tbl_step(TBHold *h,int c,uint64_t now64,bool fresh,unsigned source,TBARead 
  uint16_t level=l->level[c];
  bool held=l->held[c]?level>=tbl_resume_raw(target):level>=tbl_stop_raw(target);
  /* The VCell floor, judged at the last read: it releases a held side and keeps a side from starting a hold, never
-    more. Once a read shows the level at the stop threshold with VCell at or above the floor, the hold starts. */
- if(held&&l->vcell[c]<TBL_VCELL_FLOOR_RAW)return not_held(l,c,TBL_WHY_LOW_VCELL);
+    more. Once a read shows the level at the stop threshold with VCell at or above the floor, the hold starts.
+    TMG24 N1: after a release by the floor, a new hold on this side in this insertion also needs VCell at the floor
+    + 100 mV (charging raises it there; a held cell that rests under the floor no longer alternates at each read).
+    The hysteresis can only keep a side charging, as stock does: it never holds more. */
+ uint32_t floor=TBL_VCELL_FLOOR_RAW;
+ if(l->floor_wait[c]&&!l->held[c]){if(l->vcell[c]>=TBL_VCELL_FLOOR_RAW+TBL_VCELL_HYST_RAW)l->floor_wait[c]=0;else floor+=TBL_VCELL_HYST_RAW;}
+ if(held&&l->vcell[c]<floor){if(l->held[c])l->floor_wait[c]=1;return not_held(l,c,TBL_WHY_LOW_VCELL);}
  l->held[c]=held;l->why[c]=held?TBL_WHY_HELD:TBL_WHY_CHARGING;
  return held;
 }
@@ -64,9 +69,12 @@ bool tbl_keepalive(TBHold *h,int chip,uint64_t now,unsigned source,TBARead read,
  if(chip!=0&&chip!=1)return manual;
  uint32_t before=h->limit.reads;
  bool limit=tbl_step(h,chip,now,fresh,source,read,ctx);
- /* Reads made: this chip's last call is when they ended, so the time a read took (about 1 s when it fails) does not
-    make the next call look like a new insertion. Only a later tick within TBL_STALE_PERIODS is taken. */
- if(h->limit.reads!=before&&clock){uint32_t t=(uint32_t)clock(),d=t-(uint32_t)now;if(t&&d<=TBL_STALE_PERIODS*PERIOD)h->last[chip]=t;}
+ /* Reads made: the last call of this chip, and of the other chip if it was fed within the gap, is when they ended, so
+    the time a read took (about 1 s when it fails) does not make the next call of either chip look like a new
+    insertion (TMG24 N2: the other chip's work waits behind this one on the same work queue). Only a later tick within
+    TBL_STALE_PERIODS is taken. A chip not fed within the gap keeps its tick, so its own pause still ends its run. */
+ if(h->limit.reads!=before&&clock){uint32_t t=(uint32_t)clock(),d=t-(uint32_t)now;
+  if(t&&d<=TBL_STALE_PERIODS*PERIOD)for(int c=0;c<2;c++){uint32_t last=h->last[c];if(c==chip||(last&&(uint32_t)now-last<=GAP_TICKS))h->last[c]=t;}}
  return manual||limit;
 }
 /* Held by the limit now: armed, no full charge, fed within the gap, and its last decision was "held". */

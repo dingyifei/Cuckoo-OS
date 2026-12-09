@@ -47,6 +47,10 @@ unsigned tgr_ota_status(void *p){(void)p;return blocked?1:0;}
 bool nav_bonded(void *p){return p!=NULL;}
 /* PIN lock: locked closes every remote gate; TLK: frames are not this test's concern. */
 static bool host_locked;bool lock_native_locked(void){return host_locked;}
+/* TMG24: the lock's kept-detent slot (lock_native.c lock_knob_detent_slot); NULL when no lock state exists. */
+/* TMG24 F6: lock_on_ui_thread, the inject's thread check before the card predicate; true unless a test says otherwise. */
+static bool host_ui_thread=true;bool lock_on_ui_thread(void){return host_ui_thread;}
+static uint16_t host_knob_d;static bool host_no_lock;uint16_t *lock_knob_detent_slot(void){return host_no_lock?NULL:&host_knob_d;}
 bool lock_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}
 bool battery_native_message(const uint8_t *d,unsigned n){(void)d;(void)n;return false;}
 static int host_boots;void lock_boot_early(void){host_boots++;}
@@ -92,7 +96,7 @@ int tap_fs_fileno(void *p){(void)p;return io_fail==FAIL_FILENO?-1:5;}
 int tap_fs_fsync(int fd){assert(fd==5);return io_fail==FAIL_SYNC?-1:0;}
 int tap_fs_fclose(void *p){(void)p;return io_fail==FAIL_CLOSE?-1:0;}
 int *tap_fs_errno(void){return &file_error;}
-static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<3;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;}
+static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<3;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;host_knob_d=0;host_no_lock=false;host_ui_thread=true;} /* a reboot: the lock's heap state, and so the kept detent, starts zeroed */
 static TTReply request(TTCommand q){uint8_t raw[32],wire[74];tt_encode(raw,&q);tt_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);TTReply r;assert(tt_uncarrier(reply_wire,74,raw,true)&&tt_reply_decode(raw,32,&r));return r;}
 static bool layout_request(TMLCommand q,uint8_t reply[32]){uint8_t raw[32],wire[74];tml_encode(raw,&q);tml_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);return tml_uncarrier(reply_wire,74,reply,true);}
 static unsigned remote_request(TGRCommand q){uint8_t raw[32],wire[74];tgr_encode(raw,&q);tgr_carrier(wire,raw,false);TIONativeMessage m={.id=TIO_STOCK_MESSAGE_RNLINK,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);assert(tgr_uncarrier(reply_wire,74,raw,true)&&!memcmp(raw,"TGA1",4));return raw[5];}
@@ -179,8 +183,32 @@ int main(void){
   stored=tml_load(&tml_io);assert(tml_store(&tml_io,&stored,2,0)&&tml_store(&tml_io,&stored,2,500)&&tml_store(&tml_io,&stored,2,400));tgr_runtime_snapshot(&st);assert(st.detent==400&&tio_knob_detent()==400&&!find());
   stored=tml_load(&tml_io);assert(tml_store(&tml_io,&stored,2,300));tgr_runtime_snapshot(&st);assert(st.detent==300&&tio_knob_detent()==300&&!find());  /* the lowest D */
   stored=tml_load(&tml_io);assert(tml_store(&tml_io,&stored,2,600));tgr_runtime_snapshot(&st);assert(st.detent==600&&tio_knob_detent()==600&&!find());  /* the highest D */
-  /* A record that cannot be read (I/O error) falls back to 400, never to garbage, and reads again once the error is gone. */
+  /* A record that cannot be read (I/O error) falls back to 400, never to garbage, and reads again once the error is gone. TMG24: after a
+   * readable load the D is kept and no file is read, so the error case starts from a fresh boot (reset) with D = 600 stored. */
+  reset();stored=tml_load(&tml_io);assert(tml_store(&tml_io,&stored,2,600));
   io_fail=FAIL_READ;tgr_runtime_snapshot(&st);assert(st.detent==400&&tio_knob_detent()==400&&!find());io_fail=0;tgr_runtime_snapshot(&st);assert(st.detent==600);
+ }
+ /* TMG24 held-read cost: before the first menu show, the first readable load is kept, so a repeated read (the held knob path,
+  * tgr_knob_held, on every held wheel read) reads no file. A write through tml_io (a layout SET) drops it and the next read
+  * loads the new D; a load with a read error is not kept. */
+ {reset();TMLStored stored=tml_load(&tml_io);assert(tml_store(&tml_io,&stored,3,450));
+  unsigned before=reads;assert(tio_knob_detent()==450&&reads>before);before=reads;
+  for(unsigned k=0;k<5;k++)assert(tio_knob_detent()==450&&tgr_knob_held(now_ms)==450);
+  assert(reads==before&&!find()&&allocations==0);
+  stored=tml_load(&tml_io);assert(tml_store(&tml_io,&stored,3,550));before=reads;assert(tio_knob_detent()==550&&reads>before);
+  before=reads;assert(tio_knob_detent()==550&&reads==before);
+  /* the phone's SET through the message path also drops it (a control state that has not loaded the settings) */
+  reset();assert(tio_knob_detent()==400);before=reads;assert(tio_knob_detent()==400&&reads==before);   /* nothing stored, kept */
+  uint8_t rep[32];assert(layout_request((TMLCommand){.op=TML_QUERY,.request=50,.client=9},rep)&&find()&&!find()->settings_loaded);
+  assert(layout_request((TMLCommand){.op=TML_SET,.request=51,.client=9,.token=77,.generation=u32(rep+16),.rows=3,.caps=TML_PEER_TMG9,.detent=350},rep)&&rep[7]==TML_OK);
+  assert(!find()->settings_loaded&&tio_knob_detent()==350);
+  /* a read error is not kept: the next read loads again */
+  reset();stored=tml_load(&tml_io);assert(tml_store(&tml_io,&stored,3,500));
+  io_fail=FAIL_READ;assert(tio_knob_detent()==400);io_fail=0;before=reads;assert(tio_knob_detent()==500&&reads>before);before=reads;assert(tio_knob_detent()==500&&reads==before);
+  /* no lock state: nothing is kept and every read loads, as before TMG24 */
+  host_no_lock=true;before=reads;assert(tio_knob_detent()==500&&reads>before);before=reads;assert(tio_knob_detent()==500&&reads>before);host_no_lock=false;
+  /* the settings loaded: the control state's record answers and the slot is not consulted */
+  assert(fm_menu_rows()==3&&find()->settings_loaded);host_knob_d=350;assert(tio_knob_detent()==500);
  }
  /* Stock Navigation: the input gate admits the remote's knob and crown, while the settings, diagnostics and knob-lease gate stays shut there
   * (owner decision O2 (a)). An OTA in progress shuts both, inside stock Navigation too. */
@@ -225,6 +253,11 @@ int main(void){
   card_held=true;awake=false;ups=card_up_calls;steps=simulated_steps;assert(inject(TGR_NEXT)==TGR_WAKE_ONLY&&card_up_calls==ups&&simulated_steps==steps);awake=true;
   {int16_t pending=1;memcpy(encoder+TIO_STOCK_ENCODER_STEP,&pending,sizeof pending);assert(inject(TGR_NEXT)==TGR_BUSY&&card_up_calls==ups);pending=0;memcpy(encoder+TIO_STOCK_ENCODER_STEP,&pending,sizeof pending);}
   keypad_present=true;ups=card_up_calls;assert(inject(TGR_PRESS)==TGR_OK&&card_up_calls==ups);   /* the crown: not a knob step */
+  /* TMG24 F6: off the LVGL thread (or before a held wheel read recorded it) the card counts as not up: the raw sample goes
+   * out as on TMG22, and the predicate, and so G, is not read at all */
+  host_ui_thread=false;ups=card_up_calls;seen=raw_callbacks;steps=simulated_steps;
+  assert(inject(TGR_NEXT)==TGR_OK&&raw_callbacks==seen+1&&simulated_steps==steps+1&&card_up_calls==ups);
+  host_ui_thread=true;
   card_held=false;}
  /* TMG23 card hold, the calibration cancel (DESIGN-R2.md section 4.4): tgr_knob_held cancels an ACTIVE phone-started session
   * (samples and net kept, as a cancel keeps them) and returns the live detent exactly as tio_knob_detent() does; the phone's
