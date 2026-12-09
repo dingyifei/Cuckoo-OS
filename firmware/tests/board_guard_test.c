@@ -587,6 +587,155 @@ static void test_round3(void) {
   CHECK(boot(&f, ID_A, true, true, NULL) == TBG_ON_PROBATION && stored(&f).retries == TBG_RETRIES);
 }
 
+/* TMG24: the first TMG24 boot over every state another build may have left in the guard record ("another build's record
+ * becomes a fresh TMG24 record"). The two identities are the real ones: TMG23's build (identity fe7eaaea2f6977bb..., the
+ * TMG23 candidate ZIP's identity.sha256) and TMG24's (833417f5328574ab..., the TMG24 candidate's); the guard compares
+ * their first TBG_ID_BYTES. For each state: the decision, the bytes of every bank afterwards (byte for byte against
+ * tbg_encode of the expected record and generation), the record returned, and no crash (the runner builds with ASan and
+ * UBSan). tb_guard.c's glue reads a bank of 29 bytes at most (TBG_BYTES + 1); the fake does the same. */
+static const uint8_t ID_TMG23[TBG_ID_BYTES] = {0xfe, 0x7e, 0xaa, 0xea, 0x2f, 0x69, 0x77, 0xbb};
+static const uint8_t ID_TMG24[TBG_ID_BYTES] = {0x83, 0x34, 0x17, 0xf5, 0x32, 0x85, 0x74, 0xab};
+static void put_rec(Fake *f, unsigned b, const TBGRecord *r, uint32_t gen) { tbg_encode(f->data[b], r, gen); f->len[b] = TBG_BYTES; }
+static TBGRecord rec_of(const uint8_t *id, unsigned count, unsigned off, unsigned clean_off, unsigned retries) {
+  TBGRecord r; memcpy(r.id, id, TBG_ID_BYTES); r.count = (uint8_t)count; r.off = (uint8_t)off; r.clean_off = (uint8_t)clean_off; r.retries = (uint8_t)retries; return r;
+}
+static bool bank_is(const Fake *f, unsigned b, const TBGRecord *r, uint32_t gen) {
+  uint8_t want[TBG_BYTES]; tbg_encode(want, r, gen);
+  return f->len[b] == (int)TBG_BYTES && !memcmp(f->data[b], want, TBG_BYTES);
+}
+static bool rec_eq(const TBGRecord *a, const TBGRecord *b) {
+  return !memcmp(a->id, b->id, TBG_ID_BYTES) && a->count == b->count && a->off == b->off && a->clean_off == b->clean_off && a->retries == b->retries;
+}
+static unsigned first_tmg24_boot(Fake *f, bool mounted, TBGRecord *r, TBGStored *s, unsigned *load) {
+  TBGIO io = io_of(f);
+  return tbg_boot(&io, mounted, ID_TMG24, r, s, load);
+}
+static void test_tmg23_to_tmg24(void) {
+  const TBGRecord fresh_on = rec_of(ID_TMG24, 1, 0, 0, 0);          /* a fresh record with this boot's mark */
+  const TBGRecord fresh_damaged = rec_of(ID_TMG24, TBG_K, 0, 0, 0);  /* a damaged store: fresh with K - 1 strikes, plus the mark */
+  unsigned cases = 0;
+  /* 1. no record at all (TMG22 and older have no guard): fresh, on, generation 1 in bank 0 */
+  { Fake f; fake_init(&f); TBGRecord r; TBGStored s; unsigned load;
+    CHECK(first_tmg24_boot(&f, true, &r, &s, &load) == TBG_ON && load == TBG_LOAD_NONE);
+    CHECK(rec_eq(&r, &fresh_on) && s.bank == 0 && s.generation == 1 && bank_is(&f, 0, &fresh_on, 1) && f.len[1] == -1); cases++; }
+  /* 2. every good record TMG23's build can write: count 0..K, off 0 (on), 1 (crash trip) and 2 (error trip), every clean_off
+   *    and every retries value, in either bank or in both (the newer one chosen). Identity first: each becomes TMG24's fresh
+   *    record, on, with count 1, written to the other bank with generation + 1; the bank read is left as it was. A TMG23
+   *    trip or count never carries into TMG24 (the new build gets its own K strikes and retries). Also with storage not
+   *    shown mounted: a good bank is taken either way. */
+  for (unsigned count = 0; count <= TBG_K; count++)
+    for (unsigned off = 0; off <= TBG_OFF_ERROR; off++)
+      for (unsigned clean = 0; clean <= TBG_CLEAN_OFF; clean++)
+        for (unsigned retries = 0; retries <= TBG_RETRIES; retries++)
+          for (unsigned layout = 0; layout < 3; layout++)     /* 0: bank 0 only, 1: bank 1 only, 2: both (bank 1 newer) */
+            for (int mounted = 0; mounted < 2; mounted++) {
+              Fake f; fake_init(&f);
+              const TBGRecord old = rec_of(ID_TMG23, count, off, clean, retries), older = rec_of(ID_TMG23, 0, 0, 0, 0);
+              unsigned newest = layout == 0 ? 0u : 1u;
+              uint32_t gen = 41;
+              if (layout == 2) { put_rec(&f, 0, &older, gen - 1); put_rec(&f, 1, &old, gen); }
+              else put_rec(&f, newest, &old, gen);
+              uint8_t kept[TBG_BYTES]; memcpy(kept, f.data[newest], TBG_BYTES);
+              TBGRecord r; TBGStored s; unsigned load;
+              unsigned d = first_tmg24_boot(&f, mounted != 0, &r, &s, &load);
+              CHECK(d == TBG_ON && load == TBG_LOAD_GOOD && rec_eq(&r, &fresh_on));
+              CHECK(s.bank == (newest ^ 1u) && s.generation == gen + 1 && bank_is(&f, newest ^ 1u, &fresh_on, gen + 1));
+              CHECK(!memcmp(f.data[newest], kept, TBG_BYTES) && f.writes == 1);
+              cases++;
+            }
+  /* 3. a TMG23 record that does not decode, alone in bank 0 (bank 1 missing): a bad CRC, a short file (27 bytes, and
+   *    empty), a long one (29 bytes read: the 28-byte record plus one), a wrong magic, version 2, a count, off, clean_off
+   *    or retries past their range, a nonzero padding byte and generation 0. Each is DAMAGED: no good bank, so TMG24 takes
+   *    the damaged rule, a fresh record with K - 1 strikes plus this boot's mark (count K: one unclean boot trips it), on,
+   *    written over bank 0 with generation 1. Unmounted with nothing good: off this boot, nothing written. */
+  for (unsigned kind = 0; kind < 13; kind++)
+    for (int mounted = 0; mounted < 2; mounted++) {
+      Fake f; fake_init(&f);
+      const TBGRecord old = rec_of(ID_TMG23, 1, 0, 0, 0);
+      put_rec(&f, 0, &old, 9);
+      uint8_t *p = f.data[0];
+      switch (kind) {
+        case 0: p[24] ^= 0x01; break;                                   /* bad CRC */
+        case 1: f.len[0] = TBG_BYTES - 1; break;                        /* short */
+        case 2: f.len[0] = 0; break;                                    /* empty file */
+        case 3: p[TBG_BYTES] = 0x5a; f.len[0] = TBG_BYTES + 1; break;  /* long (the reader's cap) */
+        case 4: p[0] = 'X'; tbg_put32(p + 24, tbg_crc(p, 24)); break;   /* wrong magic, CRC fixed */
+        case 5: p[4] = 2; tbg_put32(p + 24, tbg_crc(p, 24)); break;     /* version 2, CRC fixed */
+        case 6: p[5] = TBG_K + 1; tbg_put32(p + 24, tbg_crc(p, 24)); break;
+        case 7: p[6] = TBG_OFF_ERROR + 1; tbg_put32(p + 24, tbg_crc(p, 24)); break;
+        case 8: p[7] = TBG_CLEAN_OFF + 1; tbg_put32(p + 24, tbg_crc(p, 24)); break;
+        case 9: p[8] = TBG_RETRIES + 1; tbg_put32(p + 24, tbg_crc(p, 24)); break;
+        case 10: p[10] = 1; tbg_put32(p + 24, tbg_crc(p, 24)); break;  /* padding */
+        case 11: tbg_put32(p + 12, 0); tbg_put32(p + 24, tbg_crc(p, 24)); break;   /* generation 0 */
+        case 12: memset(p, 0xff, TBG_BYTES); break;                     /* erased flash */
+      }
+      uint8_t before[TBG_BYTES + 1]; memcpy(before, p, sizeof before); int len_before = f.len[0];
+      TBGRecord r; TBGStored s; unsigned load;
+      unsigned d = first_tmg24_boot(&f, mounted != 0, &r, &s, &load);
+      CHECK(load == TBG_LOAD_DAMAGED);
+      if (mounted) {
+        CHECK(d == TBG_ON && rec_eq(&r, &fresh_damaged) && s.bank == 0 && s.generation == 1 && bank_is(&f, 0, &fresh_damaged, 1) && f.len[1] == -1);
+      } else {
+        CHECK(d == TBG_OFF_UNMOUNTED && f.writes == 0 && f.len[0] == len_before && !memcmp(f.data[0], before, sizeof before));
+      }
+      cases++;
+    }
+  /* 4. a good TMG23 record in bank 1 next to a damaged bank 0: the good one is taken, so the identity rule gives the
+   *    fresh record (count 1, not the damaged rule's K), written over the damaged bank 0 with generation + 1 */
+  { Fake f; fake_init(&f); const TBGRecord old = rec_of(ID_TMG23, 2, TBG_OFF_CRASH, 1, 1);
+    put_rec(&f, 1, &old, 77); memset(f.data[0], 0, TBG_BYTES); f.len[0] = 13;
+    TBGRecord r; TBGStored s; unsigned load;
+    CHECK(first_tmg24_boot(&f, true, &r, &s, &load) == TBG_ON && load == TBG_LOAD_GOOD && rec_eq(&r, &fresh_on));
+    CHECK(s.bank == 0 && s.generation == 78 && bank_is(&f, 0, &fresh_on, 78) && bank_is(&f, 1, &old, 77)); cases++; }
+  /* 5. both banks TMG23's at the same generation with different contents (CRC-good but conflicting; TMG23 never writes
+   *    that, so only corruption gives it): DAMAGED, the fresh record with K is written to bank 0 with generation 1, but the
+   *    read-back then finds bank 1's generation 5 newer, so the store does not hold: OFF_WRITE this boot (off, toward
+   *    stock). The next boot reads bank 1's TMG23 record as the newest good one and takes the identity rule: on, count 1,
+   *    generation 6 in bank 0. Asserted as the code behaves (two boots, then normal). */
+  { Fake f; fake_init(&f); const TBGRecord a = rec_of(ID_TMG23, 1, 0, 0, 0), b = rec_of(ID_TMG23, 2, 0, 0, 0);
+    put_rec(&f, 0, &a, 5); put_rec(&f, 1, &b, 5);
+    TBGRecord r; TBGStored s; unsigned load;
+    CHECK(first_tmg24_boot(&f, true, &r, &s, &load) == TBG_OFF_WRITE && load == TBG_LOAD_DAMAGED && rec_eq(&r, &fresh_damaged));
+    CHECK(bank_is(&f, 0, &fresh_damaged, 1) && bank_is(&f, 1, &b, 5) && f.writes == 1);
+    CHECK(first_tmg24_boot(&f, true, &r, &s, &load) == TBG_ON && load == TBG_LOAD_GOOD && rec_eq(&r, &fresh_on));
+    CHECK(s.bank == 0 && s.generation == 6 && bank_is(&f, 0, &fresh_on, 6) && bank_is(&f, 1, &b, 5)); cases++; }
+  /* 6. one bank unreadable (an I/O error) and the other a good TMG23 record, for each TMG23 state: the identity rule first
+   *    (a fresh TMG24 record, count 0, not off), then the trip from it: an error trip (off 2, clean_off 0, count 0, retries
+   *    0), written to the unreadable bank with generation + 1. If that rewrite reads back (heal), TRIPPED; if the bank
+   *    still cannot be read, OFF_READ, and the good TMG23 bank is untouched. Never on, whatever TMG23 left. */
+  for (unsigned count = 0; count <= TBG_K; count++)
+    for (unsigned off = 0; off <= TBG_OFF_ERROR; off++)
+      for (unsigned bad = 0; bad < 2; bad++)
+        for (int heal = 0; heal < 2; heal++) {
+          Fake f; fake_init(&f);
+          const TBGRecord old = rec_of(ID_TMG23, count, off, off ? TBG_CLEAN_OFF : 0, 1);
+          put_rec(&f, bad ^ 1u, &old, 30);
+          f.read_fail[bad] = true; f.heal[bad] = heal != 0;
+          TBGRecord r; TBGStored s; unsigned load;
+          unsigned d = first_tmg24_boot(&f, true, &r, &s, &load);
+          const TBGRecord trip = rec_of(ID_TMG24, 0, TBG_OFF_ERROR, 0, 0);
+          CHECK(load == TBG_LOAD_UNREADABLE && rec_eq(&r, &trip) && f.writes == 1 && bank_is(&f, bad ^ 1u, &old, 30));
+          if (heal) CHECK(d == TBG_OFF_TRIPPED && s.bank == bad && s.generation == 31 && bank_is(&f, bad, &trip, 31));
+          else CHECK(d == TBG_OFF_READ);
+          cases++;
+        }
+  /* 7. both banks unreadable: OFF_READ, nothing written */
+  { Fake f; fake_init(&f); f.read_fail[0] = f.read_fail[1] = true; TBGRecord r; TBGStored s; unsigned load;
+    CHECK(first_tmg24_boot(&f, true, &r, &s, &load) == TBG_OFF_READ && load == TBG_LOAD_ERROR && f.writes == 0); cases++; }
+  /* 8. the mark cannot be written over a TMG23 record: OFF_WRITE this boot, the TMG23 bank untouched */
+  { Fake f; fake_init(&f); const TBGRecord old = rec_of(ID_TMG23, 0, 0, 0, 0); put_rec(&f, 0, &old, 3); f.write_fail[1] = true;
+    TBGRecord r; TBGStored s; unsigned load;
+    CHECK(first_tmg24_boot(&f, true, &r, &s, &load) == TBG_OFF_WRITE && bank_is(&f, 0, &old, 3)); cases++; }
+  /* 9. after the first TMG24 boot the record is TMG24's: a second, clean boot clears it, and a later TMG23 record cannot
+   *    reappear through the guard (it only ever writes this build's identity) */
+  { Fake f; fake_init(&f); const TBGRecord old = rec_of(ID_TMG23, TBG_K, TBG_OFF_CRASH, 0, TBG_RETRIES); put_rec(&f, 0, &old, 12);
+    TBGRecord r;
+    CHECK(boot(&f, ID_TMG24, true, true, &r) == TBG_ON && r.count == 0 && !memcmp(r.id, ID_TMG24, TBG_ID_BYTES));
+    CHECK(boot(&f, ID_TMG24, false, false, &r) == TBG_ON && r.count == 1 && !memcmp(r.id, ID_TMG24, TBG_ID_BYTES)); cases++; }
+  CHECK(cases == 1 + 4 * 3 * 4 * 3 * 3 * 2 + 13 * 2 + 1 + 1 + 4 * 3 * 2 * 2 + 1 + 1 + 1);
+  printf("tmg23->tmg24: %u record states, each with its decision and bank bytes\n", cases);
+}
+
 int main(void) {
   test_codec();
   test_banks();
@@ -599,6 +748,7 @@ int main(void) {
   test_latch();
   test_unreadable();
   test_round3();
+  test_tmg23_to_tmg24();
   CHECK(tbg_on(TBG_ON) && tbg_on(TBG_ON_PROBATION) && !tbg_on(TBG_OFF_TRIPPED) && !tbg_on(TBG_OFF_NOTIMER));
   CHECK(!strcmp(tbg_name(TBG_OFF_NOTIMER), "off-notimer") && !strcmp(tbg_name(99), "?"));
   if (failures) { printf("%d failures\n", failures); return 1; }
