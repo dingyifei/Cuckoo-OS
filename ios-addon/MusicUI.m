@@ -354,7 +354,9 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     NSString *state = status[@"state"];
     if ([status[@"known"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_REFUSED)]) [lines addObject:TIOText(@"music.anyApp.refused")];
     else if ([status[@"known"] boolValue] && [status[@"on"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_RESTART)]) [lines addObject:TIOText(@"music.anyApp.restart")];
-    if ([@[@"blocked", @"storage", @"invalid", @"unavailable", @"failed", @"timeout"] containsObject:state]) [lines addObject:TIOText(@"music.anyApp.failed")];
+    /* A query (the page opening) changes nothing: its failure gets the neutral line, a SET's the "did not confirm" one. */
+    if ([@[@"blocked", @"storage", @"invalid", @"unavailable", @"failed", @"timeout"] containsObject:state])
+        [lines addObject:TIOText([status[@"op"] isEqual:@(TMQ_QUERY)] ? @"music.anyApp.queryFailed" : @"music.anyApp.failed")];
     return [lines componentsJoinedByString:@"\n\n"];
 }
 

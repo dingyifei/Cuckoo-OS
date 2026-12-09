@@ -8,7 +8,8 @@
 @property(nonatomic,readonly) BOOL busy;
 /* state: idle, sending, acked, blocked, storage, invalid, unavailable, failed (not submitted or a SET answered with another
  * value), timeout (no reply in 3 s). known: a reply from this peer arrived. on: the glasses' stored switch. live: TMR_LIVE_*.
- * result: the last reply's TMR_* code (-1 before any). */
+ * result: the last reply's TMR_* code (-1 before any). op: the last request's TMQ_QUERY or TMQ_SET (0 before any), so a
+ * read that went unanswered is not shown as a change that failed. */
 @property(nonatomic,readonly) NSDictionary *status;
 @property(nonatomic,readonly) BOOL known,on;
 @property(nonatomic,readonly) uint8_t live;

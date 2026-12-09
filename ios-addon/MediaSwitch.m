@@ -31,7 +31,7 @@ BOOL TIOMediaSwitchIsReply(NSDictionary *e){return Reply(e,NULL);}
 - (uint8_t)live{[self refresh];return _live;}
 - (NSDictionary *)status{
  [self refresh];
- return @{@"state":_state,@"known":@(_known),@"on":@(_on),@"live":@(_live),@"result":@(_result)};
+ return @{@"state":_state,@"known":@(_known),@"on":@(_on),@"live":@(_live),@"result":@(_result),@"op":@(_op)};
 }
 - (void)cancel{[self refresh];_pending=NO;if(_request)[self finish:@"idle"];}
 - (BOOL)transmit:(uint8_t)op on:(BOOL)on{

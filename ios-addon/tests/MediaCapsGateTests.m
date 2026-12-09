@@ -57,6 +57,8 @@ static void SectionRule(const char *path){
  NSString *add=@"[list addObject:@(TMMusicSectionAnyApp)]";
  CHECK([src componentsSeparatedByString:add].count==2);
  CHECK([src containsString:[@"if (TIOMediaSupported()) " stringByAppendingString:add]]);
+ // The footer: a failed query (the page opening) gets the neutral line, a failed SET the "did not confirm" one.
+ CHECK([src containsString:@"[status[@\"op\"] isEqual:@(TMQ_QUERY)] ? @\"music.anyApp.queryFailed\" : @\"music.anyApp.failed\""]);
  // A change of support rebuilds the sections while the screen is open.
  CHECK([src containsString:@"TIOMediaSupported() != self.previousMediaSupported"]);
 }
