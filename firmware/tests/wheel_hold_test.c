@@ -397,6 +397,16 @@ static void t_step_record(void)
   CHECK(fake_inject(1) == FAKE_OK);
   rem = true;
   CHECK(poll_once() != 0 && c->card_step == 1 && lock_notif_held_slot(&rem) == &c->notif_ctl && !rem);
+  /* TMG24 (P7 review, F4 noise gap): a poll that reads only noise (one sample of x = 3, within +-8) feeds nothing into
+   * card_acc, so its step comes from the kept remainder alone and is recorded as 2, as on a poll with no sample (the
+   * review's case: a fast 4 x 400 turn, one step and 1200 kept, then a noise poll: one step, 800 kept, record 2) */
+  (void)lock_notif_held_slot(NULL);
+  c->card_acc = 0;
+  queue(400, 4);
+  CHECK(poll_once() == -1 && c->card_step == 1 && c->card_acc == 1200);
+  queue(3, 1);
+  rem = false;
+  CHECK(poll_once() == -1 && c->card_acc == 800 && c->card_step == 2 && lock_notif_held_slot(&rem) == &c->notif_ctl && rem);
 }
 
 static void t_remote_during_drain(void)

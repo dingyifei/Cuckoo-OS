@@ -449,7 +449,7 @@ static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,ui
 #endif
  {const int tid=td_gettid();if(c->ui_tid!=tid)c->ui_tid=tid;}   /* TMG24 F6: the LVGL thread's id, a store only on a change */
  const int fd=*(int *)(ctx+TIO_STOCK_WHEEL_FD);
- WheelSample buf[8];int64_t sum=0;unsigned got=0;          /* 64-bit: 32 samples of any int32 x cannot overflow it */
+ WheelSample buf[8];int64_t sum=0;unsigned got=0;bool fed=false;   /* 64-bit: 32 samples of any int32 x cannot overflow it; fed: this poll's samples moved card_acc */
  for(unsigned r=0;r<HOLD_READS;r++){
   int n=ots_topic_read(fd,buf,sizeof buf);
   if(n<=0)break;                                           /* 0 or < 0: no data now (stock's signed test) */
@@ -468,14 +468,14 @@ static __attribute__((noinline)) bool wheel_read_held(LockCtl *c,uint8_t *ctx,ui
   if(sum>HOLD_NOISE||sum<-HOLD_NOISE){
    if(c->card_acc&&((c->card_acc>0)!=(sum>0)))c->card_acc=0;          /* reversal: drop the old direction */
    const int64_t cap=HOLD_KEEP*det,t=(int64_t)c->card_acc+sum;
-   c->card_acc=(int32_t)(t>cap?cap:t<-cap?-cap:t);c->card_d=(uint16_t)det;c->card_ms=now;   /* |card_acc| <= 4*600 */
+   c->card_acc=(int32_t)(t>cap?cap:t<-cap?-cap:t);c->card_d=(uint16_t)det;c->card_ms=now;fed=true;   /* |card_acc| <= 4*600 */
   }
  }
  int32_t diff=0;const int32_t dt=c->card_d;uint8_t record=1;
  if(dt&&(c->card_acc>=dt||c->card_acc<=-dt)){              /* one step per call, the rest kept: no loop */
   const int s=c->card_acc>0?1:-1;c->card_acc-=s*dt;
   diff=ctx[TIO_STOCK_ENCODER_REVERSE]?s:-s;native_report_activity();   /* stock's direction rule; one activity call */
-  if(!got)record=2;          /* TMG24 F4: a step of the kept remainder alone (no sample read this poll) */
+  if(!fed)record=2;          /* TMG24 F4: a step of the kept remainder alone (no sample, or only noise within +-8, fed card_acc this poll) */
  }else if(!got){diff=*(int16_t *)(ctx+TIO_STOCK_ENCODER_STEP);*(int16_t *)(ctx+TIO_STOCK_ENCODER_STEP)=0;}   /* stock's no-sample path */
  if(diff)c->card_step=record; /* this poll's step is the held read's (a remainder step or the remote's pending step); 2 marks a
                                  remainder-only step, which may page only the card whose pages it continues (notif_scroll.c) */
