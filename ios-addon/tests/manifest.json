@@ -431,6 +431,10 @@
       "group": "flash-sequence-1021",
       "note": "Replays the 1.0.21 flash sequence recorded on 2026-11-15 (tests/flash-sequence-1021.json: frame order, JSON shapes, file order and slice size) through the real guard and gate on the full 1.0.21 host, with the slices cut from the --firmware ZIP: every frame allowed, stage 2 reached, 326 slices and 16,391,698 bytes. Eleven mutations are each refused: no authorization, Mode other than 2, a wrong OtaVersion, a changed manifest, a slice before the manifest, a flipped slice byte, an unpinned name, a slice past the end of its file, another device, an authorization older than 15 minutes, and a second type 4 after the start (then stage 3)."
     },
+    "tests/MediaCapsGateTests.m": {
+      "status": "run",
+      "group": "media-caps-gate"
+    },
     "tests/MediaTests.m": {
       "status": "run",
       "group": "media"
