@@ -31,9 +31,14 @@
  *   sequence of geometry and stock cards always carries the colours of the card just laid out (G10).
  * - G11 the guard (tmg23n(9), decomp dirty/emu/tmg23-notif/paging CARD-GUARD.md): with G (tb_guard_on) false, or with G
  *   true and the card's labels not on the card font (notif_card_font_on, notif_card.c; stubbed here, tested for real in
- *   tests/notif_card_guard_test.c), each entry makes only the stock call: no setter at all (not even the restore), the
- *   lift y stock's 8; G is read once per entry, after the loads (a NULL page, a foreign card or no top item: no read), and
- *   the font check only after G read true; off then on between two shows of the same card object moves every value.
+ *   tests/notif_card_guard_test.c), each entry makes only the stock call: no setter at all, the lift y stock's 8; G is
+ *   read once per entry, after the loads (a NULL page, a foreign card or no top item: no read), and the font check only
+ *   after G read true; off then on between two shows of the same card object moves every value. One exception (TMG24
+ *   F2, tmg24(31)/(37)): G false on a card object that took the geometry earlier this boot (took_geometry: the card font
+ *   was made, notif_card_font_made, stubbed here, and the icon reads opa 0x77 through lv_obj_get_style_prop, property
+ *   0x5f) runs the restore (radius 12, body line space 6, lens-full, opa 255) once; with no card font made the getter is
+ *   not called and nothing is written; with the font made and the icon at 255 the getter is called once and nothing is
+ *   written.
  *   The stepped intensity (G10) is behind the same gate (the tweaks integration, the manager's ruling "guard off =
  *   stock colours"): with G false, or the labels not on the card font, the app name's colour and the icon's opa are
  *   not written (lens-full and 255 stay); off then on gives lens-mid and opa 0x77 on show 2 with everything else.
@@ -49,6 +54,8 @@
    card's first layout pass) */
 static int guard = 1, guard_reads, font_on = 1, font_on_calls;
 static const uint8_t *font_on_page;
+/* TMG24 F2: took_geometry's two reads, stubbed (default: no card font made this boot, as on a tripped or off boot) */
+static int font_made, font_made_calls, opa_gets;
 bool tb_guard_on(void) { guard_reads++; return guard; }
 int notif_card_font_on(const uint8_t *p)
 {
@@ -109,6 +116,14 @@ void tio_lv_obj_update_layout(void *o)
   layout_arg = o;
   for (unsigned i = 0; i < N_OBJ; i++) all[i]->cw = all[i]->w, all[i]->ch = all[i]->h;
 }
+int notif_card_font_made(void) { font_made_calls++; return font_made; }
+/* lv_obj_get_style_prop, as took_geometry asks it: the icon's opa only (part 0, property 0x5f), its value in the model */
+const void *tio_lv_obj_get_style_prop(void *o, uint32_t part, uint32_t prop)
+{
+  assert(obj(o) == &icon && part == 0 && prop == 0x5f);
+  opa_gets++;
+  return (const void *)(uintptr_t)(uint32_t)icon.opa;
+}
 _Bool native_has_flag(void *o, uint32_t flag) { assert(flag == TIO_STOCK_OBJ_FLAG_HIDDEN); return obj(o)->hidden; }
 int32_t tio_lv_obj_get_width(void *o) { return obj(o)->cw; }
 int32_t tio_lv_obj_get_height(void *o) { return obj(o)->ch; }
@@ -167,6 +182,7 @@ static void world(void)
   divider.hidden = 1;
   layout_calls = events = 0; first_event_was_layout = 0; layout_arg = NULL;
   guard = 1; font_on = 1; guard_reads = font_on_calls = 0; font_on_page = NULL;
+  font_made = 0; font_made_calls = opa_gets = 0;
 }
 
 typedef struct { int header, title, lines, reply, reply_w, smart; } State;   /* header 0 none, 1 app, 2 subtitle, 3 both */
@@ -237,6 +253,72 @@ static void intensity_is(int dim)
   assert(title.cw_n == 0 && sub.cw_n == 0 && body.cw_n == 0 && divider.cw_n == 0 && icon.cw_n == 0);
   for (unsigned i = 0; i < N_OBJ; i++) assert(all[i] == &icon || all[i]->opa == OPA_STOCK);
   assert(stray == 0);
+}
+
+/* G11 named cases (manager's fix-check requirement for the TMG24 F2 rewrite). */
+static const State g11_states[] = {
+  {1, 1, 3, 0, 0, 0}, {2, 1, 2, 0, 0, 0}, {0, 1, 2, 0, 0, 0}, {1, 0, 2, 1, 300, 0}, {3, 1, 1, 0, 0, 0},
+  {1, 1, 1, 0, 0, 1}, {0, 0, 0, 0, 0, 0},
+};
+#define G11_N (sizeof g11_states / sizeof g11_states[0])
+/* g11_off_from_boot: the original invariant. On a boot whose guard is false from the start no card font is ever made
+   (it is made only on a G-true pass) and no card object ever takes the geometry, so on every card object, in every
+   state, over repeated passes (with and without a layout pass between), nothing is set: no setter, not even the
+   restore, no colour or opa write, and the icon's opa is never read. */
+static void g11_off_from_boot(void)
+{
+  for (unsigned i = 0; i < G11_N; i++) {
+    for (int mode = 1; mode <= 2; mode++) {          /* a top card, and a suggestion item on the same object */
+      world();                                         /* a new card object */
+      guard = 0; font_made = 0;
+      for (int pass = 0; pass < 3; pass++) {
+        stock_layout(g11_states[i]);
+        page[0x61] = (uint8_t)mode;
+        Snap before = snap();
+        align_step();
+        assert(events == 1 && first_event_was_layout && same(before, snap()));
+        for (unsigned k = 0; k < N_OBJ; k++) assert(all[k]->writes == 0 && all[k]->cw_n == 0 && all[k]->ow_n == 0);
+        align_step();                                  /* an align step with no layout pass in between */
+        assert(events == 1 && same(before, snap()));
+      }
+      assert(opa_gets == 0 && stray == 0 && panel.radius == 12 && body.ls == 6);
+      intensity_is(0);
+    }
+  }
+}
+/* g11_flip_restores_once: only the guard's true-to-false flip after this card object took the geometry restores, and
+   exactly once: the first G-false pass writes the four stock styles (one radius, one line space, one colour and one opa
+   write); every later G-false pass, with or without a layout pass, writes nothing. Counted over 6 passes. */
+static void g11_flip_restores_once(void)
+{
+  for (unsigned i = 0; i < 5; i++) {                   /* the states in which the card takes the geometry */
+    world();
+    stock_layout(g11_states[i]);
+    align_step();
+    assert(notif_geom_applies(page) && icon.opa == OPA_MID && panel.radius == 0);
+    font_made = 1;                                     /* the G-true pass made the card font */
+    guard = 0;                                         /* the flip: the guard walk's 512-timer cap */
+    int restoring = 0, colours = 0, opas = 0, radius = 0, linespace = 0;
+    for (int pass = 0; pass < 6; pass++) {
+      if (pass != 3) stock_layout(g11_states[i]);      /* pass 3: an align step with no layout pass */
+      int r0 = panel.radius, l0 = body.ls;
+      align_step();
+      if (events > 1) restoring++;
+      colours += app.cw_n; opas += icon.ow_n;
+      radius += panel.radius != r0; linespace += body.ls != l0;
+      assert(align_y == 8);
+    }
+    assert(restoring == 1 && colours == 1 && opas == 1 && radius == 1 && linespace == 1);
+    assert(panel.radius == 12 && body.ls == 6 && stray == 0);
+    intensity_is(0);
+  }
+  /* and no restore without the flip: G false from the start with the font made (another card object took the
+     geometry), this object never did: nothing over 6 passes */
+  world();
+  guard = 0; font_made = 1;
+  int restoring = 0;
+  for (int pass = 0; pass < 6; pass++) { stock_layout(g11_states[0]); align_step(); if (events > 1) restoring++; }
+  assert(restoring == 0);
 }
 
 int main(void)
@@ -474,6 +556,7 @@ int main(void)
     assert(panel.radius == 12 && panel.pl == 10 && panel.pt == 10 && panel.w == 524 && card.w == 524);
     assert(title.w == 472 && body.w == 472 && body.x == 32 && body.ls == 6 && align_y == 8);
     assert(guard_reads == 2 && font_on_calls == (k == 0 ? 0 : 2) && (k == 0 || font_on_page == page));
+    assert(font_made_calls == (k == 0 ? 1 : 0) && opa_gets == 0);   /* G false: took_geometry asks only for the font */
     /* the stepped intensity follows the same gate: no colour and no opa write, stock's lens-full and 255 stay */
     assert(app.cw_n == 0 && icon.ow_n == 0 && stray == 0);
     intensity_is(0);
@@ -489,6 +572,44 @@ int main(void)
   Snap kept = snap();
   align_step();
   assert(events == 1 && same(kept, snap()) && align_y == 8);
+  /* TMG24 F2: G false later in the boot (the guard walk's cap) on a card object that took the geometry. With the card
+     font made and the icon at opa 0x77 the restore runs once: radius 12, body line space 6, the app name lens-full, the
+     icon opa 255, nothing else written (the stock layout's sizes and positions stand), y 8, one G read per entry. The
+     next pass reads opa 255 and writes nothing. */
+  world();
+  stock_layout((State){1, 1, 3, 0, 0, 0});
+  align_step();
+  intensity_is(1);
+  assert(panel.radius == 0 && body.ls == 0 && icon.opa == OPA_MID);
+  guard = 0; font_made = 1; guard_reads = font_made_calls = opa_gets = 0;
+  stock_layout((State){1, 1, 3, 0, 0, 0});
+  align_step();
+  assert(first_event_was_layout && layout_calls >= 1 && guard_reads == 2 && font_made_calls == 1 && opa_gets == 1);
+  assert(panel.radius == 12 && body.ls == 6 && align_y == 8 && panel.w == 524 && panel.pl == 10 && body.x == 32 && body.w == 472);
+  assert(app.cw_n == 1 && icon.ow_n == 1 && stray == 0);
+  intensity_is(0);
+  for (unsigned i = 0; i < N_OBJ; i++) assert(all[i] == &panel || all[i] == &body || all[i]->writes == 0);
+  guard_reads = font_made_calls = opa_gets = 0;
+  stock_layout((State){1, 1, 3, 0, 0, 0});
+  Snap restored = snap();
+  align_step();
+  assert(events == 1 && same(restored, snap()) && opa_gets == 1 && guard_reads == 2 && align_y == 8);
+  /* G false, the font made, but this card object never took the geometry (icon at 255): the getter, no write */
+  world();
+  guard = 0; font_made = 1;
+  stock_layout((State){1, 1, 3, 0, 0, 0});
+  Snap fresh = snap();
+  align_step();
+  assert(events == 1 && same(fresh, snap()) && opa_gets == 1 && font_made_calls == 1 && guard_reads == 2);
+  /* G false and no card font made this boot, even with the icon at 0x77: no getter call, no write */
+  world();
+  guard = 0; icon.opa = OPA_MID;
+  stock_layout((State){1, 1, 3, 0, 0, 0});
+  Snap none = snap();
+  align_step();
+  assert(events == 1 && same(none, snap()) && opa_gets == 0 && font_made_calls == 1 && guard_reads == 2);
+  g11_off_from_boot();
+  g11_flip_restores_once();
   /* the loads come first: a NULL page, a foreign card, no top item: no G read */
   world();
   stock_layout((State){1, 1, 3, 0, 0, 0});
@@ -500,7 +621,7 @@ int main(void)
   assert(notif_card_lift_y(page, 8) == 8);
   page[0x61] = 1; page[0x60] = 0;
   assert(notif_card_lift_y(page, 8) == 8);
-  assert(guard_reads == 0 && font_on_calls == 0 && layout_calls == 3);
+  assert(guard_reads == 0 && font_on_calls == 0 && font_made_calls == 0 && opa_gets == 0 && layout_calls == 3);
   /* off then on between two shows of the same card object: show 1 stock, show 2 every value at once */
   world();
   guard = 0;
@@ -524,7 +645,10 @@ int main(void)
          "and body never written (lens-full), lens-full and opa 255 back on every stock card, a reused page carries the "
          "card just laid out; the guard: G false or the labels not on the card font give only the stock call and y 8 "
          "(no colour or opa write: lens-full and 255 stay), one G read per entry after the loads, the font check after G, "
-         "off then on moves every value at once (lens-mid and opa 0x77 included)\n",
+         "off then on moves every value at once (lens-mid and opa 0x77 included); TMG24 F2: G false on a card that took the "
+         "geometry restores radius 12, line space 6, lens-full and opa 255 once, and with no card font or an icon at 255 "
+         "writes nothing; named cases g11_off_from_boot (guard false from boot: nothing set on any card object) and "
+         "g11_flip_restores_once (only the flip after a geometry card restores, exactly once)\n",
          states);
   return 0;
 }
