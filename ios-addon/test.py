@@ -492,6 +492,7 @@ test('language-flag',['tests/LanguageFlagTests.m','LanguageFlag.m','lang_flag.c'
 test('media',['tests/MediaTests.m','MediaFeed.m','MediaSwitch.m','media_codec.c','../firmware/src/media-v1/media_uplink.c','../firmware/src/media-v1/media_parse.c'],extra=['-I',FW/'src/media-v1'])
 test('media-caps-gate',['tests/MediaCapsGateTests.m','MediaRuntime.m','MediaSwitch.m','MediaFeed.m','media_codec.c'],argv=[P/'MusicUI.m'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics'])   # TMG23 caps: no switch section, no TMS: request
 test('media-latch',['tests/MediaLatchTests.m','MediaRuntime.m','MediaSwitch.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics'])   # bit 15 latched per peer and link: a stale sample keeps the song; drop, device change, another peer, a status without it clear it
+test('music-bridge-busy',['tests/MusicBridgeBusyTests.m','MusicBridge.m','TIOGlassesFileTransport.m','music.c','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome'])   # an OPEN refused BUSY right after our own CLOSE is retried (0.5 s, 3 times, 2 s window); a reopen survives an in-flight CLOSE
 seen.add('media-caps')
 if selected('media-caps'):
     # TMG24's status (build TMG6, caps TD_CAPS_TMG24) is taken by this tree's decoder and refused by the newest earlier phone

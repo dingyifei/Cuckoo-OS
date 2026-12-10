@@ -10,6 +10,8 @@ BOOL TMMusicReply(NSDictionary *event,NSDictionary **reply);
 @property(nonatomic,copy) BOOL(^peerFileInFlight)(void);
 @property(nonatomic,readonly) BOOL active;
 @property(nonatomic,readonly) NSString *note;
+// The bridge's clock (seconds, monotonic). Unset: the system uptime. Host tests set a virtual one.
+@property(nonatomic,copy) NSTimeInterval(^clock)(void);
 - (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics;
 - (void)assetsCover:(NSData *)cover lyrics:(NSArray *)lyrics;
 - (void)pump;
