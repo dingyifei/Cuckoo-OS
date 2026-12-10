@@ -1,4 +1,5 @@
 #include "media_ams.h"
+#include "media_codec.h"
 #include <string.h>
 
 /* AMS UUIDs as stock bt_uuid_t: type 0x10 at +0, the 128-bit value little-endian at +4. */
@@ -42,9 +43,20 @@ bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
   return true;
 }
 void tma_disable(TMAState *t) { if (t) __atomic_store_n(&t->disabled, 1, __ATOMIC_RELEASE); }
+void tma_count_init(TMAState *t) {
+  t->cnt.find_status = t->cnt.subscribe_call = t->cnt.subscribe_status = 0xff;
+  t->cnt.track_call = t->cnt.track_status = t->cnt.player_call = t->cnt.player_status = t->cnt.fail_status = 0xff;
+}
+void tma_disable_why(TMAState *t, unsigned reason, uint32_t now) {
+  if (!t) return;
+  if (!t->cnt.off_reason && !__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) {   /* the first cause, before the flag */
+    t->cnt.off_phase = t->phase; t->cnt.off_ms = now; t->cnt.off_reason = (uint8_t)reason;
+  }
+  tma_disable(t);
+}
 void tma_tick(TMAState *t, uint32_t now) {
   uint32_t d = t ? __atomic_load_n(&t->deadline, __ATOMIC_ACQUIRE) : 0;
-  if (d && (uint32_t)(now - d) < 0x80000000u) tma_disable(t);   /* sets the flag only; restores stay on the client thread */
+  if (d && (uint32_t)(now - d) < 0x80000000u) tma_disable_why(t, TMC_OFF_DEADLINE, now);   /* sets the flag only; restores stay on the client thread */
 }
 
 /* ---- client thread ---- */
@@ -63,7 +75,14 @@ static void settle(TMAState *t, const TMAStock *s) {
   if (mask) { s->restore(t->stock_ctx, mask); t->ours &= (uint8_t)~mask; }
 }
 
-static void fail(TMAState *t) { tma_disable(t); t->deadline = 0; }
+/* site: TMC_FAIL_*, status: the GATT status or call return (0xff none). The first failure's reason is stored before the
+ * flag; plain stores only (no call on this thread: the LVGL tick stamps the time when it first sees it). */
+static void fail(TMAState *t, unsigned site, unsigned status) {
+  if (!t->cnt.fail_site && !__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) {
+    t->cnt.fail_phase = t->phase; t->cnt.fail_status = (uint8_t)status; t->cnt.fail_site = (uint8_t)site;
+  }
+  tma_disable(t); t->deadline = 0;
+}
 
 static void stop_link(TMAState *t) {
   t->phase = TMA_STOPPED; t->deadline = 0; set_stopped(t, true);
@@ -71,14 +90,15 @@ static void stop_link(TMAState *t) {
 
 static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
   if (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) { stop_link(t); return; }
-  int r = -1;
+  int r = -1; unsigned site = TMC_FAIL_SUBSCRIBE_CALL;
   if (phase == TMA_SUBSCRIBE) {
-    uint16_t h = 0;
-    if (!s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_eu_uuid, &h) && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); }
-  } else if (phase == TMA_WRITE_TRACK) r = s->write(t->stock_ctx, t->conn, t->eu, track_attrs, sizeof track_attrs);
-  else if (phase == TMA_WRITE_PLAYER) r = s->write(t->stock_ctx, t->conn, t->eu, player_attrs, sizeof player_attrs);
-  else if (phase == TMA_READY) { t->phase = TMA_READY; t->deadline = 0; set_stopped(t, false); return; }
-  if (r) { fail(t); stop_link(t); return; }
+    uint16_t h = 0; int f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_eu_uuid, &h);
+    t->cnt.find_status = (uint8_t)f; t->cnt.eu_found = f == 0 && h;
+    if (!f && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); t->cnt.subscribe_call = (uint8_t)r; }
+  } else if (phase == TMA_WRITE_TRACK) { r = s->write(t->stock_ctx, t->conn, t->eu, track_attrs, sizeof track_attrs); t->cnt.track_call = (uint8_t)r; site = TMC_FAIL_TRACK_CALL; }
+  else if (phase == TMA_WRITE_PLAYER) { r = s->write(t->stock_ctx, t->conn, t->eu, player_attrs, sizeof player_attrs); t->cnt.player_call = (uint8_t)r; site = TMC_FAIL_PLAYER_CALL; }
+  else if (phase == TMA_READY) { t->phase = TMA_READY; t->deadline = 0; set_stopped(t, false); t->cnt.ready++; return; }
+  if (r) { fail(t, site, (unsigned)r & 0xffu); stop_link(t); return; }
   t->pending = phase == TMA_SUBSCRIBE ? TMA_W_SUBSCRIBE : TMA_W_WRITE;
   t->phase = (uint8_t)phase; arm(t, s);
 }
@@ -100,14 +120,14 @@ int tma_on_discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
   if (!is_completion(uuid)) {
     if (!is_ams(uuid)) return TMA_PASS;                           /* ANCS never searches the AMS service */
     if (t->phase == TMA_SEARCH && !t->result_seen && !status) { t->start = start; t->end = end; }
-    t->result_seen = 1; t->claimed++;
+    t->result_seen = 1; t->claimed++; t->cnt.ams_results++;
     return TMA_CLAIM;
   }
   if (!t->result_seen) return TMA_PASS;                           /* claim-by-position: only right after our AMS result */
-  t->result_seen = 0; t->claimed++;
+  t->result_seen = 0; t->claimed++; t->cnt.completions++;
   if (t->phase != TMA_SEARCH) return TMA_CLAIM;                   /* late, after a stop: absorbed */
   t->deadline = 0;
-  if (status || !t->start || t->end < t->start) { fail(t); stop_link(t); }
+  if (status || !t->start || t->end < t->start) { t->cnt.ams_absent++; fail(t, TMC_FAIL_SEARCH, status); stop_link(t); }
   else next_op(t, s, TMA_SUBSCRIBE);
   settle(t, s);
   return TMA_CLAIM;
@@ -116,9 +136,11 @@ int tma_on_discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
 static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsigned then, uint8_t status) {
   t->claimed++; t->pending = 0;
   if (t->phase == TMA_STOPPED) { settle(t, s); return TMA_CLAIM; } /* absorbed after a stop (P4, disabled) */
-  if (t->phase != expect) { fail(t); stop_link(t); settle(t, s); return TMA_CLAIM; }   /* unexpected for our handle */
+  if (t->phase != expect) { fail(t, TMC_FAIL_UNEXPECTED, status); stop_link(t); settle(t, s); return TMA_CLAIM; }   /* unexpected for our handle */
   t->deadline = 0;
-  if (status) { fail(t); stop_link(t); }                          /* never passed on: status 3/4 would start pairing */
+  unsigned site = expect == TMA_SUBSCRIBE ? TMC_FAIL_SUBSCRIBE_DONE : expect == TMA_WRITE_TRACK ? TMC_FAIL_TRACK_DONE : TMC_FAIL_PLAYER_DONE;
+  if (expect == TMA_SUBSCRIBE) t->cnt.subscribe_status = status; else if (expect == TMA_WRITE_TRACK) t->cnt.track_status = status; else t->cnt.player_status = status;
+  if (status) { fail(t, site, status); stop_link(t); }        /* never passed on: status 3/4 would start pairing */
   else next_op(t, s, then);
   settle(t, s);
   return TMA_CLAIM;
@@ -142,13 +164,13 @@ int tma_on_write(TMAState *t, const TMAStock *s, void *conn, uint8_t status, uin
 int tma_on_notify(TMAState *t, const TMAStock *s, void *conn, uint16_t handle, const uint8_t *data, uint16_t len) {
   (void)s;
   if (!ours_conn(t, conn) || !t->eu || handle != t->eu) return TMA_PASS;
-  t->claimed++;
-  if (t->phase == TMA_STOPPED || __atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) || !data) return TMA_CLAIM;   /* drop filter */
+  t->claimed++; t->cnt.notifies++;
+  if (t->phase == TMA_STOPPED || __atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) || !data) { t->cnt.notify_dropped++; return TMA_CLAIM; }   /* drop filter */
   TMPSnapshot next = t->snap;
   unsigned r = tmp_apply(&next, data, len, s->now_ms(t->stock_ctx));
   if (r == TMP_BAD) { t->parse_errors++; return TMA_CLAIM; }
-  if (r == TMP_IGNORED) return TMA_CLAIM;
-  snap_begin(t); t->snap = next; snap_end(t);
+  if (r == TMP_IGNORED) { t->cnt.ignored++; return TMA_CLAIM; }
+  snap_begin(t); t->snap = next; snap_end(t); t->cnt.applied++;
   return TMA_CLAIM;
 }
 
@@ -158,21 +180,30 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
   if (!t->conn) {                                                 /* adopt ANCS's connection at its first event */
     if (busy < 0 || __atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) { settle(t, s); return; }
     t->conn = conn; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->pending = 0;   /* stopped until READY */
+    t->cnt.adoptions++;
   }
   if (conn != t->conn) { settle(t, s); return; }
   /* C1 evidence: events the AP service delivers only for a discovered link. */
-  if ((kind == TMA_W_SUBSCRIBE && status == 0) || kind == TMA_W_NOTIFY ||
-      (kind == TMA_W_DISCOVER && was_completion && t->ancs_was_busy && busy == 0)) t->evidence = 1;
+  if (((kind == TMA_W_SUBSCRIBE && status == 0) || kind == TMA_W_NOTIFY ||
+       (kind == TMA_W_DISCOVER && was_completion && t->ancs_was_busy && busy == 0)) && !t->evidence) {
+    t->evidence = 1; t->cnt.evidence++; t->cnt.evidence_kind = (uint8_t)kind;
+  }
   /* ANCS restarted discovery (Service Changed): AMS stops on this link; the EU stays a drop filter (P4). */
   if (busy == 1 && t->phase != TMA_IDLE && t->phase != TMA_STOPPED) {
     if (t->phase == TMA_SEARCH) { /* our answer may still come: the claim rules absorb it; no next op */ }
-    stop_link(t);
+    stop_link(t); t->cnt.stops++;
   }
   /* The start check (M5, C1): only after an ANCS write or subscribe completion with status 0. */
-  if ((kind == TMA_W_WRITE || kind == TMA_W_SUBSCRIBE) && status == 0 && t->phase == TMA_IDLE && t->evidence && busy == 0 &&
-      !__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) {
-    t->search_issued = 1; t->result_seen = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
-    if (s->discover(t->stock_ctx, conn, tma_ams_uuid)) { fail(t); stop_link(t); }
+  if (kind == TMA_W_WRITE || kind == TMA_W_SUBSCRIBE) {
+    unsigned blocked = (status ? TMC_BLOCK_STATUS : 0u) | (t->phase != TMA_IDLE ? TMC_BLOCK_PHASE : 0u) | (!t->evidence ? TMC_BLOCK_EVIDENCE : 0u) |
+                       (busy != 0 ? TMC_BLOCK_BUSY : 0u) | (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) ? TMC_BLOCK_DISABLED : 0u);
+    if (blocked) { t->cnt.start_blocked++; t->cnt.blocked_bits = (uint8_t)blocked; }
+    else {
+      t->cnt.start_fires++; t->cnt.searches++;
+      t->search_issued = 1; t->result_seen = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
+      int r = s->discover(t->stock_ctx, conn, tma_ams_uuid);
+      if (r) { t->cnt.discover_fails++; fail(t, TMC_FAIL_DISCOVER_CALL, (unsigned)r & 0xffu); stop_link(t); }
+    }
   }
   if (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) && t->phase != TMA_STOPPED &&
       t->phase != TMA_SEARCH && t->phase != TMA_SUBSCRIBE && t->phase != TMA_WRITE_TRACK && t->phase != TMA_WRITE_PLAYER) stop_link(t);

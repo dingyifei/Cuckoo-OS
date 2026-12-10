@@ -46,6 +46,23 @@ static void codec(void) {
   TMRReply rp = {.request = 8, .op = TMQ_SET, .on = 0, .result = TMR_OK, .live = TMR_LIVE_RESTART}, rp2;
   tmr_encode(raw, &rp); assert(tmr_decode(raw, 32, &rp2) && rp2.live == TMR_LIVE_RESTART);
   rp.live = TMR_LIVE_LAST + 1; tmr_encode(raw, &rp); assert(!tmr_decode(raw, 32, &rp2));
+  // TMQ1 op 2 (counters): byte 6 is the page, below TMC_PAGES; ops above 2 stay refused. TMR1 never carries op 2.
+  assert(TMC_PAGES * TMC_WORDS_PER_PAGE >= TMC_WORDS && TMC_PAGES < 256 && TMC_WORDS == 38);
+  q = (TMQCommand){.request = 9, .op = TMQ_COUNTERS, .on = 0};
+  for (unsigned pg = 0; pg < TMC_PAGES; pg++) { q.on = (uint8_t)pg; tmq_encode(raw, &q); assert(tmq_decode(raw, 32, &q2) && q2.op == TMQ_COUNTERS && q2.on == pg && q2.request == 9); }
+  q.on = TMC_PAGES; tmq_encode(raw, &q); assert(!tmq_decode(raw, 32, &q2));
+  q.on = 0; q.request = 0; tmq_encode(raw, &q); assert(!tmq_decode(raw, 32, &q2));
+  q = (TMQCommand){.request = 9, .op = 3, .on = 0}; tmq_encode(raw, &q); assert(!tmq_decode(raw, 32, &q2));
+  q = (TMQCommand){.request = 9, .op = TMQ_COUNTERS, .on = 1}; tmq_encode(raw, &q); raw[7] = 1; { uint32_t c = tmn_crc(raw, 28); for (unsigned i = 0; i < 4; i++) raw[28 + i] = (uint8_t)(c >> (8 * i)); } assert(!tmq_decode(raw, 32, &q2));
+  rp = (TMRReply){.request = 8, .op = TMQ_COUNTERS}; tmr_encode(raw, &rp); assert(!tmr_decode(raw, 32, &rp2));
+  // TMC1: round trip in the TMR: carrier; a C37 phone's checks (tmr_decode) refuse it; page bounds and CRC.
+  TMCPage cp = {.request = 77, .page = 3, .pages = TMC_PAGES, .words = {1, 0xffffffffu, 0x01020304u, 0}}, cp2;
+  tmc_encode(raw, &cp); tms_carrier(car, raw, true); assert(tms_uncarrier(car, 74, back, true) && tmc_decode(back, 32, &cp2));
+  assert(cp2.request == 77 && cp2.page == 3 && cp2.pages == TMC_PAGES && !memcmp(cp2.words, cp.words, sizeof cp.words));
+  assert(!tmr_decode(back, 32, &rp2) && !tmq_decode(back, 32, &q2));
+  cp.page = TMC_PAGES; tmc_encode(raw, &cp); assert(!tmc_decode(raw, 32, &cp2));
+  cp.page = 0; cp.request = 0; tmc_encode(raw, &cp); assert(!tmc_decode(raw, 32, &cp2));
+  cp.request = 1; tmc_encode(raw, &cp); raw[12] ^= 1; assert(!tmc_decode(raw, 32, &cp2));
   for (unsigned i = 0; i < 20000; i++) { uint8_t x[32]; for (unsigned j = 0; j < 32; j++) x[j] = rnd(); TMNRecord o; memset(&o, 0x5a, sizeof o); TMNRecord before = o;
     if (!tmn_decode(x, 32, &o)) assert(!memcmp(&o, &before, sizeof o)); }
 }
@@ -207,6 +224,6 @@ static void uplink(void) {
 
 int main(void) {
   codec(); utf8(); parser(); store(); uplink();
-  puts("PASS media_codec: TMN1/TMQ1/TMR1 codec and carriers, whole-value UTF-8, Entity Update parser, TMS1 banks, uplink rate and join");
+  puts("PASS media_codec: TMN1/TMQ1/TMR1/TMC1 codec and carriers, whole-value UTF-8, Entity Update parser, TMS1 banks, uplink rate and join");
   return 0;
 }

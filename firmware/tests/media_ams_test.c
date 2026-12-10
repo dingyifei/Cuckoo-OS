@@ -116,6 +116,21 @@ int main(void) {
   track(A, 2, "Hello"); push(note(A, ANCS_NS, "n", 1, false)); run(); oracle(false);
   assert(tma_read(&st, &snap, &stopped) && snap.title_len == 5 && !memcmp(snap.title, "Hello", 5) && !stopped);
   assert(!tma_install(&st, publish, NULL));                                            /* C3 latch */
+  // Its counters (TMC_W_*): one adoption, evidence, one start, one search answered, EU found, every status 0, READY once.
+  assert(st.cnt.adoptions == 1 && st.cnt.evidence == 1 && st.cnt.start_fires == 1 && st.cnt.searches == 1 && !st.cnt.discover_fails);
+  assert(st.cnt.ams_results == 1 && st.cnt.completions == 1 && !st.cnt.ams_absent && st.cnt.eu_found == 1 && st.cnt.find_status == 0);
+  assert(st.cnt.subscribe_call == 0 && st.cnt.subscribe_status == 0 && st.cnt.track_call == 0 && st.cnt.track_status == 0);
+  assert(st.cnt.player_call == 0 && st.cnt.player_status == 0 && st.cnt.ready == 1 && !st.cnt.fail_site && !st.cnt.off_reason);
+  assert(st.cnt.notifies == 1 && st.cnt.applied == 1 && !st.cnt.notify_dropped);
+  assert(st.cnt.start_blocked == 2 && st.cnt.blocked_bits == TMC_BLOCK_PHASE);   /* ANCS's first subscribe started ours; its next two found our search running */
+
+  // The late install (COUNTERS-NOTE.md §1): ANCS connected and subscribed before install, so nothing of ours ran: the
+  // counters show no adoption and no start. ANCS's next Control Point write (after a notification) starts it.
+  reset(); tma_count_init(&st); ancs_connect(A); assert(tma_install(&st, publish, NULL)); run();
+  assert(!st.cnt.adoptions && !st.cnt.start_fires && !st.cnt.start_blocked && st.phase == TMA_IDLE && !st.conn);
+  assert(st.cnt.find_status == 0xff && st.cnt.subscribe_status == 0xff && st.cnt.player_status == 0xff && st.cnt.fail_status == 0xff);
+  push(note(A, ANCS_NS, "n", 1, false)); push(wr_done(A, ANCS_CP, 0, false)); run();
+  assert(st.cnt.adoptions == 1 && st.cnt.evidence_kind == TMA_W_NOTIFY && st.cnt.start_fires == 1 && st.phase == TMA_READY); oracle(false);
 
   // S2: Service Changed arrives between our search and its answer; ANCS's rediscovery runs; P4 afterwards.
   reset(); tma_install(&st, publish, NULL); busy = 0;
@@ -134,6 +149,7 @@ int main(void) {
   // S5: our write completes with status 3: absorbed, never reaches ANCS, the feature is disabled.
   reset(); tma_install(&st, publish, NULL); our_status[1] = 3; ancs_connect(A); oracle(false);
   assert(st.disabled && st.phase == TMA_STOPPED && (table & TMA_W_NOTIFY) && (table & TMA_W_DISCOVER) && !(table & TMA_W_WRITE));
+  assert(st.cnt.fail_site == TMC_FAIL_TRACK_DONE && st.cnt.fail_phase == TMA_WRITE_TRACK && st.cnt.fail_status == 3 && st.cnt.track_status == 3 && !st.cnt.ready);
   push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);                 /* everything goes back at disconnect */
 
   // S6: disconnect with an operation pending, then a new link on the same object address.
@@ -141,13 +157,17 @@ int main(void) {
   push(sub_done(A, ANCS_DS, 0, false)); run(); assert(st.phase == TMA_SEARCH);
   push(ev(EV_DISCONNECT, A)); run(); deleted = A; push(disc_result(A, tma_ams_uuid, 1, 2, true)); run(); deleted = NULL;
   assert(st.phase == TMA_IDLE && !st.conn);
+  unsigned blocked = st.cnt.start_blocked;
   push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_IDLE);             // S7: fresh link, no C1 evidence: no search
+  assert(st.cnt.start_blocked == blocked + 1 && (st.cnt.blocked_bits & TMC_BLOCK_EVIDENCE) && st.cnt.adoptions == 2);
   oracle(false);
 
   // S8: AMS absent. The 5 s tick disables; the discover word stays until disconnect and passes ANCS's own events.
   reset(); tma_install(&st, publish, NULL); ams_present = false; busy = 0;
   push(sub_done(A, ANCS_DS, 0, false)); run(); assert(st.phase == TMA_SEARCH);
   clock_ms += 4999; tma_tick(&st, clock_ms); assert(!st.disabled); clock_ms += 2; tma_tick(&st, clock_ms); assert(st.disabled);
+  assert(st.cnt.off_reason == TMC_OFF_DEADLINE && st.cnt.off_phase == TMA_SEARCH && st.cnt.off_ms == clock_ms && !st.cnt.fail_site);
+  tma_disable_why(&st, TMC_OFF_SWITCH, clock_ms + 9); assert(st.cnt.off_reason == TMC_OFF_DEADLINE && st.cnt.off_ms == clock_ms);   /* the first cause stays */
   push(note(A, ANCS_NS, "y", 1, false)); run(); assert(table & TMA_W_DISCOVER);
   busy = 1; push(disc_result(A, u1801, 1, 9, false)); push(disc_done(A, false)); run(); busy = 0;
   assert(table & TMA_W_DISCOVER); push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);
@@ -182,6 +202,7 @@ int main(void) {
   unsigned calls = gatt_calls; push(note(A, SC, "sc", 2, false)); busy = 1; run(); assert(st.phase == TMA_STOPPED);
   busy = 0; track(A, 2, "Later"); push(sub_done(A, ANCS_NS, 0, false)); push(wr_done(A, ANCS_CP, 0, false)); run();
   oracle(false); assert(gatt_calls == calls && tma_read(&st, &snap, &stopped) && stopped);
+  assert(st.cnt.stops == 1 && st.cnt.notify_dropped >= 1 && st.cnt.ready == 1);
 
   // S14: Service Changed while our write is due, then a disable: the write word stays ours until that completion, which
   // is absorbed (with phase alone the word went back and the completion reached ANCS: REVIEW-BUILD finding 3).

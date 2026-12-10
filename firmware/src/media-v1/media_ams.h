@@ -48,6 +48,16 @@ typedef struct {
   void *conn; uint32_t generation;
   uint16_t start, end, eu;
   uint32_t parse_errors, claimed;
+  /* Per-boot counters for the phone's counter read (media_codec.h TMC_W_*). Plain stores. The client thread writes
+   * everything here except the off_* fields, which only the LVGL thread writes (tma_disable_why, tma_tick); a reason is
+   * stored before `disabled`, so a reader that sees disabled finds its reason. Statuses are 0xff until they happen. */
+  struct {
+    uint32_t adoptions, evidence, start_fires, start_blocked, searches, discover_fails, ams_results, completions, ams_absent;
+    uint32_t ready, stops, notifies, notify_dropped, ignored, applied;
+    uint8_t evidence_kind, blocked_bits, find_status, subscribe_call, subscribe_status, eu_found;
+    uint8_t track_call, track_status, player_call, player_status, fail_site, fail_phase, fail_status;
+    volatile uint8_t off_reason, off_phase; volatile uint32_t off_ms;
+  } cnt;
   void *stock_ctx;                     /* passed to every TMAStock call (device: the resolved stock addresses) */
   /* The snapshot, single writer, seqlock: odd while being written. */
   volatile uint32_t seq;
@@ -60,6 +70,8 @@ enum { TMA_PASS = 0, TMA_CLAIM = 1 };
  * anchor; publish_words stores them. Returns false when the latch was already set. */
 bool tma_install(TMAState *, void (*publish_words)(void *), void *);
 void tma_disable(TMAState *);                                    /* any thread: failure, switch off, displaced anchor */
+void tma_disable_why(TMAState *, unsigned reason, uint32_t now_ms); /* LVGL: the same, with its reason first (TMC_OFF_*) */
+void tma_count_init(TMAState *);                                  /* once, at boot: every status 0xff (not happened) */
 void tma_tick(TMAState *, uint32_t now_ms);                      /* LVGL: the 5 s deadline sets disabled */
 /* LVGL: copy the snapshot without spinning; false when a write was in progress (try next tick). */
 bool tma_read(const TMAState *, TMPSnapshot *out, bool *stopped);

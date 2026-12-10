@@ -1,0 +1,142 @@
+// media_native.c (the LVGL side of TMG24 music) on the host: the counter read (TMQ1 op 2, TMC1 pages) and the counters
+// the native block keeps. The read is read-only: answering every page leaves the switch file, the uplink state, the AMS
+// state and the rest of the block byte-identical; one reply per request, nothing unasked. The stock world is stubbed:
+// files in memory, the link always bonded and connected, the stock checks and word publish as flags.
+/* stock_layout.h comes force-included with tests/host_layout.py --flags, as in the firmware build. */
+#include "media-v1/media_stock.h"
+#include <assert.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// ---- stubs for media_native.c's externs -----------------------------------------------------------------------------------
+static uint32_t now_ms = 1000;
+uint32_t stream_tick(void) { return now_ms; }
+void *stream_memalign(size_t a, size_t n) { (void)a; return malloc(n); }
+static bool guard;
+bool tb_guard_on(void) { return guard; }
+static void *block;
+void *lock_media_any(void) { return block; }
+static int monitor;
+void *nav_monitors(void) { return &monitor; }
+void *nav_link(void *m) { return m; }
+bool nav_bonded(void *l) { (void)l; return true; }
+static int connected = 1;
+int nav_connection(unsigned flag) { (void)flag; return connected; }
+static uint8_t sent[64][128]; static unsigned sent_len[64], sends; static int send_result;
+int tdp_rnlink_send(unsigned bus, const uint8_t *p, unsigned n, void *cb) {
+  assert(bus == TIO_STOCK_RNLINK_BUSINESS && !cb && n <= 128);
+  if (sends < 64) { memcpy(sent[sends], p, n); sent_len[sends] = n; }
+  sends++; return send_result;
+}
+void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...) { (void)a; (void)b; (void)c; (void)d; (void)f; }
+// The switch file's two banks in memory (media_files.inc's tap_fs_* calls).
+static uint8_t bank[2][32]; static int bank_len[2] = {-1, -1}; static int err;
+typedef struct { int b; bool w; size_t pos; } F;
+void *tap_fs_fopen(const char *path, const char *mode) {
+  int b = strstr(path, "_0.cfg") ? 0 : strstr(path, "_1.cfg") ? 1 : -1; assert(b >= 0);
+  if (mode[0] == 'r' && bank_len[b] < 0) { err = 2; return NULL; }
+  F *f = calloc(1, sizeof *f); f->b = b; f->w = mode[0] == 'w'; if (f->w) bank_len[b] = 0; return f;
+}
+size_t tap_fs_fread(void *p, size_t s, size_t n, void *h) { F *f = h; size_t k = s * n, left = (size_t)bank_len[f->b] - f->pos; if (k > left) k = left; memcpy(p, bank[f->b] + f->pos, k); f->pos += k; return k; }
+size_t tap_fs_fwrite(const void *p, size_t s, size_t n, void *h) { F *f = h; size_t k = s * n; memcpy(bank[f->b] + f->pos, p, k); f->pos += k; bank_len[f->b] = (int)f->pos; return k; }
+int tap_fs_ferror(void *h) { (void)h; return 0; }
+int tap_fs_feof(void *h) { F *f = h; return f->pos >= (size_t)bank_len[f->b]; }
+int tap_fs_fflush(void *h) { (void)h; return 0; }
+int tap_fs_fileno(void *h) { (void)h; return 3; }
+int tap_fs_fclose(void *h) { free(h); return 0; }
+int tap_fs_fsync(int fd) { (void)fd; return 0; }
+int *tap_fs_errno(void) { return &err; }
+// The stock checks and the word publish.
+static bool literals_ok = true, words_ok = true; static int published;
+bool tma_stock_literals(TMAAddr *a) { (void)a; return literals_ok; }
+bool tma_words_stock(const TMAAddr *a) { (void)a; return words_ok; }
+void tma_words_publish(void *a) { (void)a; published++; }
+
+#include "media-v1/media_native.c"
+
+// ---- helpers -------------------------------------------------------------------------------------------------------------
+static uint32_t request = 100;
+static void command(TMedia *m, uint8_t op, uint8_t on, bool allowed) {
+  TMQCommand q = {.request = ++request, .op = op, .on = on}; uint8_t raw[32], car[74];
+  tmq_encode(raw, &q); tms_carrier(car, raw, false); assert(media_native_message(m, car, sizeof car, allowed));
+}
+// One page: exactly one reply, a TMC1 record for this request and page.
+static void page(TMedia *m, unsigned pg, uint32_t words[TMC_WORDS_PER_PAGE], bool allowed) {
+  unsigned before = sends; command(m, TMQ_COUNTERS, (uint8_t)pg, allowed); assert(sends == before + 1 && sent_len[before] == 74);
+  uint8_t raw[32]; TMCPage c; TMRReply r;
+  assert(tms_uncarrier(sent[before], 74, raw, true) && tmc_decode(raw, 32, &c) && !tmr_decode(raw, 32, &r));
+  assert(c.request == request && c.page == pg && c.pages == TMC_PAGES);
+  memcpy(words, c.words, sizeof c.words);
+}
+static uint32_t word(TMedia *m, unsigned w) { uint32_t v[TMC_WORDS_PER_PAGE]; page(m, w / TMC_WORDS_PER_PAGE, v, true); return v[w % TMC_WORDS_PER_PAGE]; }
+static unsigned byte(uint32_t v, unsigned i) { return (v >> (8 * i)) & 255u; }
+static TMedia *boot(void) { TMedia *m = media_boot(); assert(m); block = m; guard = false; return m; }
+
+int main(void) {
+  // 1. Before the guard: nothing installed; statuses read 0xff (not happened); the switch file absent reads off.
+  TMedia *m = boot();
+  uint32_t w = word(m, TMC_W_INSTALL); assert(byte(w, 0) == TMC_INSTALL_NONE && !byte(w, 1) && !byte(w, 3));
+  w = word(m, TMC_W_STATE); assert(byte(w, 0) == TMR_LIVE_OFF && !byte(w, 1) && !byte(w, 2));
+  assert(word(m, TMC_W_SUBSCRIBE) == 0x00ffffffu && word(m, TMC_W_WRITES) == 0xffffffffu);
+  assert(byte(word(m, TMC_W_FAIL), 2) == 0xff && !byte(word(m, TMC_W_FAIL), 0));
+  // Answered whatever the remote's gate (as the query: the gate decides only "on"); one page per request.
+  { uint32_t v[TMC_WORDS_PER_PAGE]; page(m, 0, v, false); }
+  // 2. The switch stored on, the guard decides: installed, with its ticks.
+  command(m, TMQ_SET, 1, true); now_ms = 29500; guard = true; media_tick(m, true);
+  assert(published == 1 && m->ams.installed);
+  w = word(m, TMC_W_INSTALL); assert(byte(w, 0) == TMC_INSTALL_DONE && byte(w, 1) == 1 && byte(w, 2) == 1 && byte(w, 3) == 1);
+  assert(word(m, TMC_W_GUARD_MS) == 29500 && word(m, TMC_W_INSTALL_MS) == 29500);
+  w = word(m, TMC_W_STATE); assert(byte(w, 0) == TMR_LIVE_INSTALLED && byte(w, 1) == 1 && !byte(w, 2) && byte(w, 3) == TMA_IDLE);
+  assert(word(m, TMC_W_SWITCH_GEN) == m->sw.generation && word(m, TMC_W_NOW_MS) == now_ms);
+  // Client-thread counters come through as they are (the AMS core's own test drives them).
+  m->ams.cnt.start_fires = 7; m->ams.cnt.fail_site = TMC_FAIL_SEARCH; m->ams.cnt.fail_status = 0x0a; m->ams.cnt.fail_phase = TMA_SEARCH; m->ams.eu = 0x1234;
+  m->ams.cnt.ready = 1; now_ms = 30000; media_tick(m, true);   /* the tick stamps the client's READY and failure */
+  assert(word(m, TMC_W_START_FIRES) == 7 && word(m, TMC_W_READY_MS) == 30000 && word(m, TMC_W_FAIL_MS) == 30000);
+  w = word(m, TMC_W_FAIL); assert(byte(w, 0) == TMC_FAIL_SEARCH && byte(w, 1) == TMA_SEARCH && byte(w, 2) == 0x0a);
+  assert((word(m, TMC_W_EVIDENCE_KIND) >> 16) == 0x1234);
+  now_ms = 31000; media_tick(m, true); assert(word(m, TMC_W_FAIL_MS) == 30000);   /* stamped once */
+
+  // 3. Read-only: every page, then the block (but its read count), the AMS state, the uplink state and the switch file
+  // are byte-identical, and nothing else was sent.
+  TMedia before = *m; uint8_t banks[2][32]; int lens[2]; memcpy(banks, bank, sizeof bank); memcpy(lens, bank_len, sizeof lens);
+  unsigned s0 = sends, reads = m->cnt.reads;
+  for (unsigned pg = 0; pg < TMC_PAGES; pg++) { uint32_t v[TMC_WORDS_PER_PAGE]; page(m, pg, v, true); }
+  assert(sends == s0 + TMC_PAGES && m->cnt.reads == reads + TMC_PAGES);
+  assert(!memcmp(&before.ams, &m->ams, sizeof m->ams) && !memcmp(&before.up, &m->up, sizeof m->up) && !memcmp(&before.sw, &m->sw, sizeof m->sw));
+  before.cnt.reads = m->cnt.reads; assert(!memcmp(&before, m, sizeof *m));
+  assert(!memcmp(banks, bank, sizeof bank) && !memcmp(lens, bank_len, sizeof lens));
+  // A page past the end is not a counter request: dropped as ours, no reply, nothing changed.
+  { TMQCommand q = {.request = 5, .op = TMQ_COUNTERS, .on = TMC_PAGES}; uint8_t raw[32], car[74]; tmq_encode(raw, &q); tms_carrier(car, raw, false);
+    unsigned s1 = sends; assert(media_native_message(m, car, sizeof car, true) && sends == s1); }
+
+  // 4. Switch off: its reason, phase and tick are stored before the flag; the first cause stays.
+  now_ms = 40000; command(m, TMQ_SET, 0, true); assert(m->ams.disabled);
+  w = word(m, TMC_W_FAIL); assert(byte(w, 3) == TMC_OFF_SWITCH && word(m, TMC_W_OFF_MS) == 40000 && (word(m, TMC_W_OFF_PHASE) & 255u) == TMA_IDLE);
+  media_tick(m, false); assert(byte(word(m, TMC_W_FAIL), 3) == TMC_OFF_SWITCH);
+  // A displaced anchor on another boot.
+  m = boot(); command(m, TMQ_SET, 1, true); guard = true; now_ms = 50000; media_tick(m, true); assert(m->ams.installed);
+  now_ms = 50250; media_tick(m, false); assert(m->ams.disabled && byte(word(m, TMC_W_FAIL), 3) == TMC_OFF_ANCHOR && word(m, TMC_W_OFF_MS) == 50250);
+  assert(!byte(word(m, TMC_W_INSTALL), 2));   /* anchor absent this tick */
+
+  // 5. Refused installs say which check failed.
+  literals_ok = false; m = boot(); guard = true; media_tick(m, true); assert(byte(word(m, TMC_W_INSTALL), 0) == TMC_INSTALL_REFUSED_LITERALS && byte(word(m, TMC_W_STATE), 0) == TMR_LIVE_REFUSED);
+  literals_ok = true; words_ok = false; m = boot(); guard = true; media_tick(m, true); assert(byte(word(m, TMC_W_INSTALL), 0) == TMC_INSTALL_REFUSED_WORDS);
+  words_ok = true;
+
+  // 6. The uplink: records sent by kind, sends the link refused, and a snapshot write in progress.
+  m = boot(); guard = true; media_tick(m, true); assert(m->ams.installed && m->sw.on);
+  m->ams.snap.have_state = true; m->ams.snap.play = TMN_PLAY_PLAYING; m->ams.phase = TMA_READY;
+  tmu_query(&m->up); now_ms = 60000; unsigned s2 = sends; media_tick(m, true); unsigned records = sends - s2; assert(records >= 1);
+  unsigned total = 0; for (unsigned k = TMC_W_SENT_STATE; k <= TMC_W_SENT_TRACK; k++) total += word(m, k);
+  assert(total == records && word(m, TMC_W_SENT_STATE) >= 1 && !word(m, TMC_W_SEND_FAILS));
+  send_result = -1; tmu_query(&m->up); now_ms = 61000; s2 = sends; media_tick(m, true); unsigned refused = sends - s2; send_result = 0;
+  assert(refused >= 1 && word(m, TMC_W_SEND_FAILS) == refused);
+  total = 0; for (unsigned k = TMC_W_SENT_STATE; k <= TMC_W_SENT_TRACK; k++) total += word(m, k); assert(total == records);   /* refused sends are not counted as sent */
+  m->ams.seq = 1; now_ms = 62000; media_tick(m, true); m->ams.seq = 2;
+  assert(word(m, TMC_W_SNAPSHOT_BUSY) == 1);
+
+  puts("PASS media_native: TMQ1 op 2 counter pages (one reply each, read-only: block, AMS, uplink and switch file unchanged), install, switch-off and anchor reasons, uplink counts");
+  return 0;
+}
