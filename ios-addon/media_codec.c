@@ -105,7 +105,10 @@ void tmq_encode(uint8_t out[32], const TMQCommand *q) {
   put32(out + 28, tmn_crc(out, 28));
 }
 bool tmq_decode(const uint8_t *p, size_t n, TMQCommand *q) {
-  if (!q || !base(p, n, "TMQ1") || p[7] || !zero(p, 12, 28) || (p[5] == TMQ_QUERY && p[6])) return false;
+  /* op 2 (counters) carries its page index in byte 6; base() keeps ops 0 and 1, so it is checked on its own. */
+  bool counters = p && n == 32 && !memcmp(p, "TMQ1", 4) && p[4] == 1 && p[5] == TMQ_COUNTERS && p[6] < TMC_PAGES && get32(p + 8) &&
+                  get32(p + 28) == tmn_crc(p, 28);
+  if (!q || !(counters || base(p, n, "TMQ1")) || p[7] || !zero(p, 12, 28) || (p[5] == TMQ_QUERY && p[6])) return false;
   *q = (TMQCommand){get32(p + 8), p[5], p[6]};
   return true;
 }
@@ -116,6 +119,19 @@ void tmr_encode(uint8_t out[32], const TMRReply *r) {
 bool tmr_decode(const uint8_t *p, size_t n, TMRReply *r) {
   if (!r || !base(p, n, "TMR1") || p[7] > TMR_UNAVAILABLE || p[12] > TMR_LIVE_LAST || !zero(p, 13, 28)) return false;
   *r = (TMRReply){get32(p + 8), p[5], p[6], p[7], p[12]};
+  return true;
+}
+
+void tmc_encode(uint8_t out[32], const TMCPage *c) {
+  memset(out, 0, 32); memcpy(out, "TMC1", 4); out[4] = 1; out[5] = c->page; out[6] = c->pages; put32(out + 8, c->request);
+  for (unsigned i = 0; i < TMC_WORDS_PER_PAGE; i++) put32(out + 12 + 4 * i, c->words[i]);
+  put32(out + 28, tmn_crc(out, 28));
+}
+bool tmc_decode(const uint8_t *p, size_t n, TMCPage *c) {
+  if (!c || !p || n != 32 || memcmp(p, "TMC1", 4) || p[4] != 1 || !p[6] || p[5] >= p[6] || p[7] || !get32(p + 8) ||
+      get32(p + 28) != tmn_crc(p, 28)) return false;
+  c->request = get32(p + 8); c->page = p[5]; c->pages = p[6];
+  for (unsigned i = 0; i < TMC_WORDS_PER_PAGE; i++) c->words[i] = get32(p + 12 + 4 * i);
   return true;
 }
 

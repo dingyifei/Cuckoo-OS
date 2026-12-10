@@ -27,6 +27,12 @@ struct TMedia {
   TMSStored sw;
   TMAAddr addr;
   uint8_t guard_seen, refused, was_linked;
+  /* Per-boot counters for the phone's read (TMQ1 op 2, media_codec.h TMC_W_*), LVGL thread only. The client thread's
+   * are in ams.cnt; their times are stamped here when this tick first sees them. */
+  struct {
+    uint8_t install, anchor;
+    uint32_t guard_ms, install_ms, ready_ms, fail_ms, seen_ready, sent[5], send_fails, snapshot_busy, reads;
+  } cnt;
 };
 
 TMAState *tmh_state(void) { TMedia *m = lock_media_any(); return m && m->magic == MEDIA_MAGIC ? &m->ams : NULL; }
@@ -34,7 +40,7 @@ TMAState *tmh_state(void) { TMedia *m = lock_media_any(); return m && m->magic =
 TMedia *media_boot(void) {
   TMedia *m = stream_memalign(8, sizeof *m);
   if (!m) return NULL;
-  memset(m, 0, sizeof *m); m->magic = MEDIA_MAGIC;
+  memset(m, 0, sizeof *m); m->magic = MEDIA_MAGIC; tma_count_init(&m->ams);
   return m;
 }
 
@@ -43,18 +49,24 @@ static bool linked(void) { void *m = nav_monitors(), *l = m ? nav_link(m) : NULL
 /* The one install path, boot and live "on" alike (FIXCHECK §4). Only after the guard's decision is on and marked. */
 static void try_install(TMedia *m, bool anchor_present) {
   if (!m->sw.on || !m->guard_seen || !anchor_present || m->ams.install_done || m->ams.disabled) return;
-  if (!tma_stock_literals(&m->addr) || !tma_words_stock(&m->addr)) { m->refused = 1; m->ams.install_done = 1; native_log(1, 0, 0, 0, "[TurboMedia] refused: stock literals or table words differ"); return; }
+  bool literals = tma_stock_literals(&m->addr);
+  if (!literals || !tma_words_stock(&m->addr)) {
+    m->cnt.install = literals ? TMC_INSTALL_REFUSED_WORDS : TMC_INSTALL_REFUSED_LITERALS;
+    m->refused = 1; m->ams.install_done = 1; native_log(1, 0, 0, 0, "[TurboMedia] refused: stock literals or table words differ"); return;
+  }
   m->ams.stock_ctx = &m->addr;
   bool ok = tma_install(&m->ams, tma_words_publish, &m->addr);
+  if (ok) { m->cnt.install = TMC_INSTALL_DONE; m->cnt.install_ms = stream_tick(); }
   native_log(1, 0, 0, 0, "[TurboMedia] install=%u ms=%u", ok, stream_tick());
 }
 
 void media_tick(TMedia *m, bool anchor_present) {
   if (!m || m->magic != MEDIA_MAGIC) return;
   uint32_t now = stream_tick();
+  m->cnt.anchor = anchor_present;                     /* before any return: a displaced anchor that holds back install shows */
   if (!m->guard_seen) {
     if (!tb_guard_on()) return;                       /* LVGL thread only (C3); true only after the mark is written */
-    m->guard_seen = 1; m->sw = tms_load(&tms_io);
+    m->guard_seen = 1; m->cnt.guard_ms = now; m->sw = tms_load(&tms_io);
     native_log(1, 0, 0, 0, "[TurboMedia] switch on=%u readable=%u gen=%u", m->sw.on, m->sw.readable, m->sw.generation);
     try_install(m, anchor_present);
   }
@@ -62,18 +74,23 @@ void media_tick(TMedia *m, bool anchor_present) {
     try_install(m, anchor_present);
     if (!m->ams.installed) return;
   }
-  if (!anchor_present) tma_disable(&m->ams);          /* displaced anchor: the wrappers may not find the state */
+  if (!anchor_present) tma_disable_why(&m->ams, TMC_OFF_ANCHOR, now);   /* displaced anchor: the wrappers may not find the state */
   tma_tick(&m->ams, now);
+  if (m->ams.cnt.ready != m->cnt.seen_ready) { m->cnt.seen_ready = m->ams.cnt.ready; m->cnt.ready_ms = now; }   /* client-thread events, stamped here */
+  if (m->ams.cnt.fail_site && !m->cnt.fail_ms) m->cnt.fail_ms = now;
   bool up = linked();
   if (up && !m->was_linked) tmu_query(&m->up);        /* a new link: the phone cleared its feed, so send the whole set again */
   m->was_linked = up;
   if (!m->sw.on || !up) return;
   for (unsigned k = 0; k < TMU_PER_TICK; k++) {
     TMPSnapshot snap; bool stopped; TMNRecord r; uint8_t raw[32], pb[128];
-    if (!tma_read(&m->ams, &snap, &stopped)) return;  /* a write in progress: next tick */
+    if (!tma_read(&m->ams, &snap, &stopped)) { m->cnt.snapshot_busy++; return; }   /* a write in progress: next tick */
     if (!tmu_next(&m->up, &snap, now, stopped, &r) || !tmn_encode(raw, &r)) return;
     size_t n = tmn_uplink(pb, sizeof pb, raw);
-    if (n) (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, pb, (unsigned)n, NULL);
+    if (n) {
+      if (tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, pb, (unsigned)n, NULL)) m->cnt.send_fails++;
+      else if (r.kind >= TMN_STATE && r.kind <= TMN_TRACK) m->cnt.sent[r.kind - TMN_STATE]++;
+    }
   }
 }
 
@@ -85,16 +102,67 @@ static uint8_t live(const TMedia *m) {
   return m->ams.phase == TMA_READY ? TMR_LIVE_RUNNING : TMR_LIVE_INSTALLED;
 }
 
+/* One counter word (media_codec.h TMC_W_*). Reads only. */
+static uint32_t b4(unsigned a, unsigned b, unsigned c, unsigned d) { return (a & 255u) | (b & 255u) << 8 | (c & 255u) << 16 | (d & 255u) << 24; }
+static uint32_t counter(const TMedia *m, unsigned w) {
+  const TMAState *a = &m->ams;
+  switch (w) {
+  case TMC_W_INSTALL: return b4(m->cnt.install, m->guard_seen, m->cnt.anchor, m->sw.on);
+  case TMC_W_STATE: return b4(live(m), a->installed, a->disabled, a->phase);
+  case TMC_W_GUARD_MS: return m->cnt.guard_ms;
+  case TMC_W_INSTALL_MS: return m->cnt.install_ms;
+  case TMC_W_ADOPTIONS: return a->cnt.adoptions;
+  case TMC_W_EVIDENCE: return a->cnt.evidence;
+  case TMC_W_EVIDENCE_KIND: return b4(a->cnt.evidence_kind, a->cnt.blocked_bits, a->eu & 255u, a->eu >> 8);
+  case TMC_W_START_FIRES: return a->cnt.start_fires;
+  case TMC_W_START_BLOCKED: return a->cnt.start_blocked;
+  case TMC_W_SEARCHES: return a->cnt.searches;
+  case TMC_W_DISCOVER_FAILS: return a->cnt.discover_fails;
+  case TMC_W_AMS_RESULTS: return a->cnt.ams_results;
+  case TMC_W_COMPLETIONS: return a->cnt.completions;
+  case TMC_W_AMS_ABSENT: return a->cnt.ams_absent;
+  case TMC_W_SUBSCRIBE: return b4(a->cnt.find_status, a->cnt.subscribe_call, a->cnt.subscribe_status, a->cnt.eu_found);
+  case TMC_W_WRITES: return b4(a->cnt.track_call, a->cnt.track_status, a->cnt.player_call, a->cnt.player_status);
+  case TMC_W_READY: return a->cnt.ready;
+  case TMC_W_READY_MS: return m->cnt.ready_ms;
+  case TMC_W_FAIL: return b4(a->cnt.fail_site, a->cnt.fail_phase, a->cnt.fail_status, a->cnt.off_reason);
+  case TMC_W_FAIL_MS: return m->cnt.fail_ms;
+  case TMC_W_OFF_MS: return a->cnt.off_ms;
+  case TMC_W_OFF_PHASE: return a->cnt.off_phase | (a->cnt.stops << 8);
+  case TMC_W_NOTIFIES: return a->cnt.notifies;
+  case TMC_W_NOTIFY_DROPPED: return a->cnt.notify_dropped;
+  case TMC_W_PARSE_ERRORS: return a->parse_errors;
+  case TMC_W_IGNORED: return a->cnt.ignored;
+  case TMC_W_APPLIED: return a->cnt.applied;
+  case TMC_W_SENT_STATE: case TMC_W_SENT_TITLE: case TMC_W_SENT_ARTIST: case TMC_W_SENT_ALBUM: case TMC_W_SENT_TRACK: return m->cnt.sent[w - TMC_W_SENT_STATE];
+  case TMC_W_SEND_FAILS: return m->cnt.send_fails;
+  case TMC_W_SNAPSHOT_BUSY: return m->cnt.snapshot_busy;
+  case TMC_W_READS: return m->cnt.reads;
+  case TMC_W_NOW_MS: return stream_tick();
+  case TMC_W_CLAIMED: return a->claimed;
+  case TMC_W_SWITCH_GEN: return m->sw.generation;
+  default: return 0;
+  }
+}
+
 bool media_native_message(TMedia *m, const uint8_t *data, unsigned bytes, bool allowed) {
   uint8_t raw[32]; TMQCommand q;
   if (!tms_uncarrier(data, bytes, raw, false)) return false;
   if (!tmq_decode(raw, sizeof raw, &q) || !m || m->magic != MEDIA_MAGIC) return true;   /* ours, dropped */
+  if (q.op == TMQ_COUNTERS) {                          /* read-only: one page per request; nothing else changes */
+    m->cnt.reads++;
+    TMCPage c = {.request = q.request, .page = q.on, .pages = TMC_PAGES};
+    for (unsigned i = 0; i < TMC_WORDS_PER_PAGE; i++) c.words[i] = counter(m, q.on * TMC_WORDS_PER_PAGE + i);
+    uint8_t out[74]; tmc_encode(raw, &c); tms_carrier(out, raw, true);
+    (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, out, sizeof out, NULL);
+    return true;
+  }
   TMRReply r = {.request = q.request, .op = q.op, .result = TMR_OK};
   if (q.op == TMQ_QUERY) {
     if (!m->guard_seen) m->sw = tms_load(&tms_io);
     tmu_query(&m->up);
   } else if (!q.on) {                                  /* off: always accepted; stops new operations and the uplink now */
-    tma_disable(&m->ams);
+    tma_disable_why(&m->ams, TMC_OFF_SWITCH, stream_tick());
     if (!m->sw.readable) m->sw = tms_load(&tms_io);
     r.result = tms_store(&tms_io, &m->sw, 0) ? TMR_OK : TMR_STORAGE;
   } else if (!allowed) {

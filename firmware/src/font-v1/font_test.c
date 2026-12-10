@@ -158,6 +158,22 @@ const TFTFont *tft_card16_font_new(void)
   return f;
 }
 
+/* TMG24: whether turbo-px16's table holds code point c (font_test.h). The const cmaps only: a RUN cmap holds its whole range, a SPARSE
+   cmap the offsets in its ascending unicode list (binary search). */
+int tft_card16_covers(uint32_t c)
+{
+  for (unsigned i = 0; i < sizeof tft_uni16_cmaps / sizeof tft_uni16_cmaps[0]; i++) {
+    const TFTCmap *m = &tft_uni16_cmaps[i];
+    if (c < m->range_start || c - m->range_start >= m->range_length) continue;
+    if (!m->unicode_list) return 1;
+    uint32_t off = c - m->range_start;
+    unsigned lo = 0, hi = m->list_length;
+    while (lo < hi) { unsigned mid = (lo + hi) / 2; if (m->unicode_list[mid] < off) lo = mid + 1; else hi = mid; }
+    return lo < m->list_length && m->unicode_list[lo] == off;
+  }
+  return 0;
+}
+
 void tft_preload_shim(void)
 {
   font_preload_reset();
