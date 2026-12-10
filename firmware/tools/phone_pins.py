@@ -23,7 +23,8 @@ TMG17 ZIP, a valid 1.0.6.11 phone build made before the fix in tmg17(2), the fir
 the review fixes in tmg18(3), TMG21, which restarts the glasses whenever the phone sends a teleprompter list with
 entries (fixed in TMG22), the first TMG22 ZIP, superseded before install (its teleprompter body fell back into the
 pixel tables; fixed in tmg22(3)), and the two TMG23 candidate ZIPs pinned by c36 before Phase C rounds 1 and 2's fixes
-(the board candidate from tmg23(14) and the round 1 rebuild from tmg23(27); neither was installed).
+(the board candidate from tmg23(14) and the round 1 rebuild from tmg23(27); neither was installed), and the first TMG24
+candidate from tmg24(7), whose media lookup overflows a stack buffer (fixed in tmg24(79)/(80)).
 
 Output (--write DIR / --check DIR):
   FirmwarePins.h          one block per release, chosen at compile time by TIO_RELEASE_<NAME>. With no define, the
@@ -83,6 +84,7 @@ SUPERSEDED_ZIPS = {
     'e44840f288cefc5382983b16cab13d81f176748fca288aee86bdef9a6155c9ee': 'the TMG23 round 2 rebuild (tmg23(36)), superseded before install by Phase C round 3 fixes',
     'b0071bf0248d6462f68362b2e80ca93ec22076060bbb3585b6af7c4f3b6f1a32': 'the TMG23 round 3 rebuild (tmg23(43)), superseded before install by Phase C round 4 fixes',
     'ce9e71298a3e06d106b8a084eb1708417304b0c0fcda7a961cc00e654954f86f': 'the TMG23 round 4 board-only rebuild (tmg23(49)), superseded before install by the notification card merge',
+    'a732bd350901b47f0fb2234a682f26a3c47ac907daf9d81bacdd9a6c5506cead': 'the first TMG24 candidate (tmg24(7)), flashed for the owner\'s test and superseded by the media lookup overflow fix in tmg24(79)/(80)',
 }
 
 

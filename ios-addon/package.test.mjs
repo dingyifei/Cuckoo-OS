@@ -733,7 +733,7 @@ test('releases: the only release C37, its pins, the addon release marker and the
  assert.deepEqual(m.releaseNames(),Object.keys(JSON.parse(fs.readFileSync(new URL('./releases.json',import.meta.url),'utf8')).releases));assert.deepEqual(m.releaseNames(),['c37']);
  assert.equal(m.soleRelease(),'c37');
  const c37=m.releasePins('c37');assert.deepEqual(m.releasePins(),c37);
- assert.equal(c37.release,'c37');assert.equal(c37.name,'TMG24');assert.equal(c37.zipSHA256,'a732bd350901b47f0fb2234a682f26a3c47ac907daf9d81bacdd9a6c5506cead');assert.equal(c37.zipBytes,9871894);
+ assert.equal(c37.release,'c37');assert.equal(c37.name,'TMG24');assert.equal(c37.zipSHA256,'3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0');assert.equal(c37.zipBytes,9874131);
  assert.equal(c37.otaVersion,'Strix OS 1.0.6.11');assert.equal(c37.folder,'Strix_OS_1.0.6.11');assert.equal(c37.stockBase,'1.0.6.11');
  assert.deepEqual(c37.acceptOsVersions,['Strix OS 1.0.5.12','Strix OS 1.0.6.11']);assert.deepEqual(c37.acceptQueryCodes,['01.00.05.0012','01.00.06.0011']);
  assert.equal(c37.feedVersionName,'0100060011');assert.equal(c37.feedVersionCode,100060011);
@@ -742,7 +742,7 @@ test('releases: the only release C37, its pins, the addon release marker and the
  for(const bad of ['c99','c20','c21','c32','c33','c34','c35','c36','C37','default','default ','../c37','',null,1])assert.throws(()=>m.releasePins(bad),/unknown_release/);
  // Two packages: TMG24 (the default) and stock 1.0.6.11, each with its resource name; the marker lists both.
  assert.deepEqual(m.releasePackages(c37).map(e=>[e.name,e.kind,e.resource,e.zipBytes,e.zipSHA256]),[
-  ['TMG24','TMG','TurboWeReadCandidate.zip',9871894,'a732bd350901b47f0fb2234a682f26a3c47ac907daf9d81bacdd9a6c5506cead'],
+  ['TMG24','TMG','TurboWeReadCandidate.zip',9874131,'3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0'],
   ['STOCK-1.0.6.11','STOCK','TurboStockFirmware.zip',9447267,'5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e']]);
  for(const broken of [{...c37,packages:[]},{...c37,packages:[c37.packages[1],c37.packages[0]]},{...c37,packages:[{...c37.packages[0],zipSHA256:'0'.repeat(64)},c37.packages[1]]},{...c37,packages:[c37.packages[0],{...c37.packages[1],resource:'TurboWeReadCandidate.zip'}]},{...c37,packages:[c37.packages[0],{...c37.packages[1],name:'STOCK-1.0.5.12'}]}])assert.throws(()=>m.releasePackages(broken),/release_packages_invalid/);
  const tail='Strix OS 1.0.5.12, Strix OS 1.0.6.11; target Strix OS 1.0.6.11';
