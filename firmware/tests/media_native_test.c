@@ -34,7 +34,9 @@ void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, .
 // The switch file's two banks in memory (media_files.inc's tap_fs_* calls).
 static uint8_t bank[2][32]; static int bank_len[2] = {-1, -1}; static int err;
 typedef struct { int b; bool w; size_t pos; } F;
+static unsigned opens;
 void *tap_fs_fopen(const char *path, const char *mode) {
+  opens++;
   int b = strstr(path, "_0.cfg") ? 0 : strstr(path, "_1.cfg") ? 1 : -1; assert(b >= 0);
   if (mode[0] == 'r' && bank_len[b] < 0) { err = 2; return NULL; }
   F *f = calloc(1, sizeof *f); f->b = b; f->w = mode[0] == 'w'; if (f->w) bank_len[b] = 0; return f;
@@ -78,6 +80,8 @@ int main(void) {
   // 1. Before the guard: nothing installed; statuses read 0xff (not happened); the switch file absent reads off.
   TMedia *m = boot();
   uint32_t w = word(m, TMC_W_INSTALL); assert(byte(w, 0) == TMC_INSTALL_NONE && !byte(w, 1) && !byte(w, 3));
+  media_tick(m, true); assert(byte(word(m, TMC_W_INSTALL), 2) == 1);    /* the anchor shows before any install */
+  media_tick(m, false); assert(byte(word(m, TMC_W_INSTALL), 2) == 0); media_tick(m, true);
   w = word(m, TMC_W_STATE); assert(byte(w, 0) == TMR_LIVE_OFF && !byte(w, 1) && !byte(w, 2));
   assert(word(m, TMC_W_SUBSCRIBE) == 0x00ffffffu && word(m, TMC_W_WRITES) == 0xffffffffu);
   assert(byte(word(m, TMC_W_FAIL), 2) == 0xff && !byte(word(m, TMC_W_FAIL), 0));
@@ -100,13 +104,16 @@ int main(void) {
 
   // 3. Read-only: every page, then the block (but its read count), the AMS state, the uplink state and the switch file
   // are byte-identical, and nothing else was sent.
-  TMedia before = *m; uint8_t banks[2][32]; int lens[2]; memcpy(banks, bank, sizeof bank); memcpy(lens, bank_len, sizeof lens);
+  // Settle first: whatever an earlier read could have changed idempotently is back to the tick's own state, so a read
+  // that touched it would show below (the review's mutants: tmu_query, was_linked).
+  now_ms = 32000; media_tick(m, true); assert(!m->up.query && m->was_linked);
+  TMedia before = *m; uint8_t banks[2][32]; unsigned opens0 = opens; int lens[2]; memcpy(banks, bank, sizeof bank); memcpy(lens, bank_len, sizeof lens);
   unsigned s0 = sends, reads = m->cnt.reads;
   for (unsigned pg = 0; pg < TMC_PAGES; pg++) { uint32_t v[TMC_WORDS_PER_PAGE]; page(m, pg, v, true); }
   assert(sends == s0 + TMC_PAGES && m->cnt.reads == reads + TMC_PAGES);
   assert(!memcmp(&before.ams, &m->ams, sizeof m->ams) && !memcmp(&before.up, &m->up, sizeof m->up) && !memcmp(&before.sw, &m->sw, sizeof m->sw));
   before.cnt.reads = m->cnt.reads; assert(!memcmp(&before, m, sizeof *m));
-  assert(!memcmp(banks, bank, sizeof bank) && !memcmp(lens, bank_len, sizeof lens));
+  assert(!memcmp(banks, bank, sizeof bank) && !memcmp(lens, bank_len, sizeof lens) && opens == opens0);   /* no switch file read or write */
   // A page past the end is not a counter request: dropped as ours, no reply, nothing changed.
   { TMQCommand q = {.request = 5, .op = TMQ_COUNTERS, .on = TMC_PAGES}; uint8_t raw[32], car[74]; tmq_encode(raw, &q); tms_carrier(car, raw, false);
     unsigned s1 = sends; assert(media_native_message(m, car, sizeof car, true) && sends == s1); }

@@ -63,6 +63,7 @@ static void try_install(TMedia *m, bool anchor_present) {
 void media_tick(TMedia *m, bool anchor_present) {
   if (!m || m->magic != MEDIA_MAGIC) return;
   uint32_t now = stream_tick();
+  m->cnt.anchor = anchor_present;                     /* before any return: a displaced anchor that holds back install shows */
   if (!m->guard_seen) {
     if (!tb_guard_on()) return;                       /* LVGL thread only (C3); true only after the mark is written */
     m->guard_seen = 1; m->cnt.guard_ms = now; m->sw = tms_load(&tms_io);
@@ -73,7 +74,6 @@ void media_tick(TMedia *m, bool anchor_present) {
     try_install(m, anchor_present);
     if (!m->ams.installed) return;
   }
-  m->cnt.anchor = anchor_present;
   if (!anchor_present) tma_disable_why(&m->ams, TMC_OFF_ANCHOR, now);   /* displaced anchor: the wrappers may not find the state */
   tma_tick(&m->ams, now);
   if (m->ams.cnt.ready != m->cnt.seen_ready) { m->cnt.seen_ready = m->ams.cnt.ready; m->cnt.ready_ms = now; }   /* client-thread events, stamped here */
