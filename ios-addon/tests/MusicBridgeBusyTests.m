@@ -116,6 +116,10 @@ int main(void){
   Fresh();ClosingFor=60;LinkDelay=.05;at=Closed();closed=Log[at-1].at;[TB reopen];Step(.75);
   CHECK(Count(at,TM_OPEN,TM_BUSY)==2&&TB.active&&!TB.busy);[TB reopen];Step(10);
   CHECK(Count(at,TM_OPEN,-1)==5&&Nth(at,TM_OPEN,3)->at-closed<2&&Nth(at,TM_OPEN,4)->at-closed>=2&&!TB.active);
+  // The same with a new generation (-openWithCover:) in the middle.
+  Fresh();ClosingFor=60;LinkDelay=.05;at=Closed();closed=Log[at-1].at;[TB reopen];Step(.75);
+  CHECK(Count(at,TM_OPEN,TM_BUSY)==2&&TB.active&&!TB.busy);[TB openWithCover:nil lyrics:nil];Step(10);
+  CHECK(Count(at,TM_OPEN,-1)==5&&Nth(at,TM_OPEN,3)->at-closed<2&&Nth(at,TM_OPEN,4)->at-closed>=2&&!TB.active);
   // ... and the 2 s window: on a slow link the third BUSY comes back more than 2 s after the CLOSE, so it is the last.
   Fresh();ClosingFor=60;LinkDelay=.6;at=Closed();double closedAt=Log[at-1].at;[TB reopen];Step(10);
   CHECK(Count(at,TM_OPEN,-1)==3&&Nth(at,TM_OPEN,1)->at-closedAt<2&&Nth(at,TM_OPEN,2)->at-closedAt>=2);
@@ -141,6 +145,15 @@ int main(void){
   CHECK(Count(at,TM_CLOSE,TM_OK)==1&&Count(at,TM_OPEN,TM_BUSY)==1&&Count(at,TM_OPEN,TM_OK)==1&&TB.active&&GM.active);
   // Off, on and off again while the CLOSE is in flight: the last word is close, so nothing follows the CLOSE.
   Fresh();at=Logged;[TB close];[TB reopen];[TB close];Step(5);CHECK(Count(at,TM_CLOSE,-1)==1&&Count(at,TM_OPEN,-1)==0&&!TB.active);
+  // The glasses closed the page on their own and said nothing (music_service.c tick: close_view without notify): the CLOSE
+  // is answered NO_SESSION. A -reopen during it still goes out, and that refusal starts no retry window.
+  Fresh();GM.active=false;at=Logged;[TB close];[TB reopen];Step(2);
+  CHECK(Count(at,TM_CLOSE,TM_NO_SESSION)==1&&Count(at,TM_OPEN,TM_OK)==1&&TB.active&&GM.active);
+  Fresh();GM.active=false;at=Logged;[TB close];Step(.3);CHECK(Count(at,TM_CLOSE,TM_NO_SESSION)==1&&!TB.active);
+  OtherPage=YES;[TB reopen];Step(5);CHECK(Count(at,TM_OPEN,-1)==1&&!TB.active);   // no CLOSE of ours completed: no retry
+  // ... also when the refused CLOSE belongs to an older generation (-openWithCover: while it was in flight).
+  Fresh();GM.active=false;OtherPage=YES;at=Logged;[TB close];[TB openWithCover:nil lyrics:nil];Step(5);
+  CHECK(Count(at,TM_CLOSE,TM_NO_SESSION)==1&&Count(at,TM_OPEN,-1)==1&&!TB.active&&[TB.note isEqual:busy]);
   // Without a reopen the CLOSE still ends the session: nothing follows it.
   Fresh();at=Closed();Step(5);CHECK(Logged==at&&!TB.active);
 

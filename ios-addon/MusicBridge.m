@@ -58,13 +58,19 @@ static const NSTimeInterval TMBusyRetryWindow=2,TMBusyRetryGap=.5;static const u
    _busyTries++;_active=_needOpen=YES;_needClose=NO;_next=now+TMBusyRetryGap;
    TDPDiagRecord(@"packet_busy_retry",@{@"op":@(_op),@"sid":@(_sid),@"revision":@(_sendingGen),@"packet":@(_seq),@"chunks":@(_busyTries)});return;
   }
+  // NO_SESSION on a packet that was in flight when -reopen asked for the page again: the OPEN is what it needs, so send it.
+  if(_op!=TM_OPEN&&_needOpen){
+   _active=YES;_needClose=NO;_next=now+.12;
+   TDPDiagRecord(@"packet_refused",@{@"op":@(_op),@"sid":@(_sid),@"revision":@(_sendingGen),@"packet":@(_seq)});return;
+  }
   // The glasses said no for a reason that is not an error (navigation or another page holds them, or the music page is
   // closed). Go quiet instead of failing: the glasses' own Resume request (TM_RESUME) reopens through -reopen.
   _active=_needOpen=_needClose=NO;_next=now+.12;
   TDPDiagRecord(@"packet_refused",@{@"op":@(_op),@"sid":@(_sid),@"revision":@(_sendingGen),@"packet":@(_seq)});
   _note=_op==TM_OPEN?TIOText(@"music.bridge.busy"):TIOText(@"music.bridge.noSession");return;
  }
- _refused=NO;_busyTries=0;if(_op==TM_CLOSE)_closedAt=now;
+ // A packet of an older generation lands here also when refused: only an accepted one resets the count or dates a CLOSE.
+ if(!_refused){_busyTries=0;if(_op==TM_CLOSE)_closedAt=now;}_refused=NO;
  // A completed CLOSE ends the session unless an OPEN was asked for while it was in flight (-reopen keeps the generation).
  if(_sendingGen==_gen){if(_op==TM_OPEN)_needOpen=NO;if(_op==TM_COVER)_coverAt+=_chunk;if(_op==TM_LYRICS)_lyricsAt+=_chunk;if(_op==TM_CLOSE){_needClose=NO;if(!_needOpen)_active=NO;}}
  TDPDiagRecord(@"packet_complete",@{@"op":@(_op),@"sid":@(_sid),@"revision":@(_sendingGen),@"packet":@(_seq)});_packet=nil;_task=_nativeTask=nil;_early=nil;_count++;_next=now+.12;_note=[NSString stringWithFormat:TIOText(@"眼镜已确认 %lu 包 · %@"),(unsigned long)_count,_active?TIOText(@"正在同步"):TIOText(@"已关闭画面")];
