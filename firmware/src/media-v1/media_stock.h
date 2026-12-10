@@ -13,8 +13,12 @@ extern void stock_ancs_on_discover(void *, uint8_t, const uint8_t *, uint16_t, u
 extern void stock_ancs_on_write(void *, uint8_t, uint16_t);
 extern void stock_ancs_on_subscribe(void *, uint8_t, uint16_t, bool);
 extern void stock_ancs_on_notify(void *, uint16_t, const uint8_t *, uint16_t);
-/* The AP GATT client; each returns the server's status (0 = done). find_by_uuid writes a 24-byte record whose u16 at
- * +2 is the characteristic handle stock ANCS uses. write takes at most 0x202 bytes. */
+/* The AP GATT client; each returns the server's status (0 = done). discover and find_by_uuid read TMA_UUID_BYTES (20)
+ * of the uuid. Whenever its call to the server returns, hit or miss, find_by_uuid copies a TMA_FIND_RECORD_BYTES (28)
+ * record into its out buffer (three 8-byte steps and one word): the type byte at +0, the characteristic handle
+ * (u16) at +2, the 20-byte UUID at +4, a u32 at +0x18. The buffer must hold the whole record. write copies its len bytes
+ * and refuses more than 0x202; subscribe takes no pointer. */
+enum { TMA_FIND_RECORD_BYTES = 28, TMA_FIND_OUT_BYTES = 32 };
 extern uint8_t stock_gattc_discover(void *, const uint8_t *);
 extern uint8_t stock_gattc_find_by_uuid(void *, uint16_t, uint16_t, const uint8_t *, uint8_t *);
 extern uint8_t stock_gattc_write(void *, uint16_t, const void *, uint16_t);
