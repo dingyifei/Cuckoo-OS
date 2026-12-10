@@ -8,6 +8,7 @@ static BOOL Reply(NSDictionary *e,TMRReply *out){
  if(out)*out=reply;return YES;
 }
 BOOL TIOMediaSwitchIsReply(NSDictionary *e){return Reply(e,NULL);}
+BOOL TIOMediaSwitchDecodeReply(NSDictionary *e,TMRReply *reply){return Reply(e,reply);}
 @implementation TIOMediaSwitchLink {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);double(^_clock)(void);BOOL(^_send)(NSData *);
  NSString *_peer,*_state;uint32_t _sequence,_request;NSUInteger _epoch;

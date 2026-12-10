@@ -6,6 +6,9 @@
 #import "TDPhoneRun.h"
 #include "diagnostics.h"
 #import <UIKit/UIKit.h>
+#if TIO_WIRE_LOG
+#import "WireLog.h"
+#endif
 /* The app's switch link and feed. The phone keeps the glasses' last stored switch value (off by default) so the music
  * player can decide before the first reply of a session. */
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
@@ -31,8 +34,16 @@ static void After(double seconds,dispatch_block_t block){
  * after a link drop a record counts only once the link is reported up again, so glasses that came back as TMG23 (a
  * rollback) are not asked anything until a status of theirs says otherwise. Main queue only. */
 static BOOL Latched,AwaitLinkUp;static NSString *LatchedPeer;static double ClearedAt;
+/* What the wire-log build's feed rows show (TIOMediaWireLogSnapshot): counts of turbo_media_v1 messages and TMR: replies, the
+ * last of each, TMS: requests sent, and what set the latch. Numbers only, in every build (a few increments); only wire-log
+ * builds read them. Main queue only. */
+enum {LatchByNone,LatchByStatus,LatchByRecord};
+static struct {
+ unsigned long records,good,bad,otherPeer,notLive,replies,requests,requestsFailed;
+ double lastRecordAt,lastReplyAt;uint8_t replyOp,replyOn,replyResult,replyLive;int latchBy;
+} Counts={.lastRecordAt=-1,.lastReplyAt=-1};
 static void StopAsking(void);
-static void Unlatch(void){Latched=NO;LatchedPeer=nil;ClearedAt=Now();StopAsking();}
+static void Unlatch(void){Latched=NO;LatchedPeer=nil;ClearedAt=Now();Counts.latchBy=LatchByNone;StopAsking();}
 static uint32_t StatusCaps(void){return CapsSource?CapsSource(ClearedAt):0;}   // a fresh status of this peer since the last clear, or 0
 static void Post(void){dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];});}
 static TIOMediaFeed *Feed(void);
@@ -44,7 +55,15 @@ static TIOMediaSwitchLink *Link(void){
   link=[[TIOMediaSwitchLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
    id stage=TIOOTAFlashStatus()[@"stage"];
    return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
-  } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(15,data);}];
+  } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){
+   BOOL sent=TIOProtocolSendBusiness(15,data);Counts.requests++;if(!sent)Counts.requestsFailed++;
+#if TIO_WIRE_LOG
+   // The addon sends TMS: itself, past the channel the wire log records: note the request's numbers so it pairs with its reply.
+   uint8_t raw[32];TMQCommand q;
+   if(tms_uncarrier(data.bytes,data.length,raw,false)&&tmq_decode(raw,32,&q))TIOWireLogNativeNote(@"media.tms",@{@"request":@(q.request),@"op":@(q.op),@"on":@(q.on),@"sent":@(sent)});
+#endif
+   return sent;
+  }];
   __weak TIOMediaSwitchLink *weak=link;
   link.changed=^{
    TIOMediaSwitchLink *l=weak;
@@ -73,7 +92,7 @@ BOOL TIOMediaSupported(void){
  NSString *peer=TIOProtocolDevice();
  if(LatchedPeer&&![LatchedPeer isEqual:peer])Unlatch();
  uint32_t caps=StatusCaps();
- if(caps){Latched=(caps&TD_CAP_PHONE_MEDIA)!=0&&peer.length>0;LatchedPeer=Latched?[peer copy]:nil;}
+ if(caps){Latched=(caps&TD_CAP_PHONE_MEDIA)!=0&&peer.length>0;LatchedPeer=Latched?[peer copy]:nil;Counts.latchBy=Latched?LatchByStatus:LatchByNone;}
  return Latched;
 }
 /* Asking for a status until one of this link arrives: after the link comes up, a device change or the app becoming active
@@ -130,14 +149,21 @@ NSDictionary *TIOMediaNowPlaying(void){
 BOOL TIOMediaIsMessage(NSDictionary *e){return TIOMediaSwitchIsReply(e)||TIOMediaFeedMessage(e,NULL,NULL);}
 BOOL TIOMediaConsume(NSDictionary *e){
  NSCAssert(NSThread.isMainThread,@"main only");
+ TMRReply reply;
+ if(TIOMediaSwitchDecodeReply(e,&reply)){Counts.replies++;Counts.lastReplyAt=Now();Counts.replyOp=reply.op;Counts.replyOn=reply.on;Counts.replyResult=reply.result;Counts.replyLive=reply.live;}
  if([Link() consume:e])return YES;
  TMNRecord record;BOOL decoded=NO;NSString *peer=TIOProtocolDevice();
  if(!TIOMediaFeedMessage(e,&record,&decoded))return NO;
+ Counts.records++;Counts.lastRecordAt=Now();
+ if(!decoded)Counts.bad++;
+ else if(!peer.length||![e[@"message"][@"deviceId"]isEqual:peer])Counts.otherPeer++;
+ else if(AwaitLinkUp||TIOProtocolLinkState()==TIOProtocolLinkDown)Counts.notLive++;
+ else Counts.good++;
  // A well-formed record from the current peer on a live link (after a drop: once it is reported up again) latches first,
  // so the feed and the player take it at once.
  if(decoded&&peer.length&&[e[@"message"][@"deviceId"]isEqual:peer]&&!AwaitLinkUp&&TIOProtocolLinkState()!=TIOProtocolLinkDown){
   if(LatchedPeer&&![LatchedPeer isEqual:peer])Unlatch();
-  if(!Latched){Latched=YES;LatchedPeer=[peer copy];Post();}
+  if(!Latched){Latched=YES;LatchedPeer=[peer copy];Counts.latchBy=LatchByRecord;Post();}
  }
  return [Feed() consume:e peer:peer];
 }
@@ -167,3 +193,37 @@ void TIOMediaStart(void){
   static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:center left:^{[Link() cancel];} back:nil];
  });
 }
+#if TIO_WIRE_LOG
+NSDictionary *TIOMediaWireLogSnapshot(void){
+ NSCAssert(NSThread.isMainThread,@"main only");
+ BOOL latched=TIOMediaSupported();double now=Now();TIOMediaFeed *f=Feed();uint32_t caps=StatusCaps();
+ // Why the latch is off, in the order that decides it.
+ NSString *why=latched?(Counts.latchBy==LatchByRecord?@"record":@"status"):!TIOProtocolDevice().length?@"noGlasses":
+  TIOProtocolLinkState()==TIOProtocolLinkDown?@"linkDown":AwaitLinkUp?@"awaitingLinkUp":caps?@"statusWithoutBit":@"noStatus";
+ return @{@"latched":@(latched),@"why":why,@"asking":@(Asking),@"nextAsk":@(Asking?MAX(0,NextAsk-now):-1),
+          @"records":@(Counts.records),@"good":@(Counts.good),@"bad":@(Counts.bad),@"otherPeer":@(Counts.otherPeer),@"notLive":@(Counts.notLive),
+          @"lastRecordAge":@(Counts.lastRecordAt<0?-1:now-Counts.lastRecordAt),
+          @"setsComplete":@(f.setsComplete),@"setsDropped":@(f.setsDropped),@"pendingSets":@(f.pendingSets),@"resendQueries":@(f.resendQueries),
+          @"requests":@(Counts.requests),@"requestsFailed":@(Counts.requestsFailed),@"replies":@(Counts.replies),
+          @"lastReplyAge":@(Counts.lastReplyAt<0?-1:now-Counts.lastReplyAt),@"replyOp":@(Counts.replyOp),@"replyOn":@(Counts.replyOn),
+          @"replyResult":@(Counts.replyResult),@"replyLive":@(Counts.replyLive),@"switchOn":@(TIOMediaSwitchOn())};
+}
+static NSString *Age(NSNumber *seconds){double s=seconds.doubleValue;return s<0?@"never":[NSString stringWithFormat:@"%.0f s ago",s];}
+NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void){
+ NSDictionary *d=TIOMediaWireLogSnapshot();
+ NSDictionary *whys=@{@"record":@"on, from a record",@"status":@"on, from status bit 15",@"noGlasses":@"off, no glasses",@"linkDown":@"off, link down",
+                      @"awaitingLinkUp":@"off, waiting for link-up",@"statusWithoutBit":@"off, status without bit 15",@"noStatus":@"off, no status yet"};
+ NSArray *results=@[@"ok",@"blocked",@"invalid",@"storage",@"unavailable"],*lives=@[@"off",@"waiting",@"installed",@"running",@"restart",@"refused"];
+ unsigned result=[d[@"replyResult"]unsignedIntValue],live=[d[@"replyLive"]unsignedIntValue];
+ NSString *reply=[d[@"lastReplyAge"]doubleValue]<0?@"none":[NSString stringWithFormat:@"%@, on %@, %@, live %@, %@",[d[@"replyOp"]unsignedIntValue]?@"set":@"query",
+  [d[@"replyOn"]boolValue]?@"yes":@"no",result<results.count?results[result]:[NSString stringWithFormat:@"%u",result],
+  live<lives.count?lives[live]:[NSString stringWithFormat:@"%u",live],Age(d[@"lastReplyAge"])];
+ return @[@[@"Feed latch",whys[d[@"why"]]],
+          @[@"Feed status asks",[d[@"asking"]boolValue]?[NSString stringWithFormat:@"asking, next in %.0f s",[d[@"nextAsk"]doubleValue]]:@"not asking"],
+          @[@"Feed records",[NSString stringWithFormat:@"%@: good %@, bad %@, other glasses %@, link not up %@",d[@"records"],d[@"good"],d[@"bad"],d[@"otherPeer"],d[@"notLive"]]],
+          @[@"Feed last record",Age(d[@"lastRecordAge"])],
+          @[@"Feed songs",[NSString stringWithFormat:@"complete %@, dropped %@, pending %@, resend asks %@",d[@"setsComplete"],d[@"setsDropped"],d[@"pendingSets"],d[@"resendQueries"]]],
+          @[@"Feed switch requests",[NSString stringWithFormat:@"%@ sent (%@ failed), %@ replies",d[@"requests"],d[@"requestsFailed"],d[@"replies"]]],
+          @[@"Feed last reply",reply]];
+}
+#endif
