@@ -18,6 +18,9 @@
 @property(nonatomic) BOOL previousConfigured;
 @property(nonatomic) BOOL previousGlassesSource;
 @property(nonatomic) BOOL previousMediaSupported;
+#if TIO_WIRE_LOG
+@property(nonatomic,copy) NSArray<NSArray<NSString *> *> *feedRows;   /* built once per reload */
+#endif
 #if TIO_UI_PREVIEW
 @property(nonatomic) BOOL previewSignedIn;   /* the Client ID form as a signed-in user sees it; the page itself stays signed out */
 @property(nonatomic,copy) void (^previewAction)(TMMusicPanel *panel);   /* the fixture's step, once the page is on screen */
@@ -62,6 +65,9 @@
     self.previousConfigured = self.isConfigured;
     self.previousGlassesSource = TMPlayer.shared.glassesSource;
     self.previousMediaSupported = TIOMediaSupported();
+#if TIO_WIRE_LOG
+    self.feedRows = TIOMediaWireLogRows();
+#endif
     [self.tableView reloadData];
 }
 
@@ -106,6 +112,7 @@
 #if TIO_WIRE_LOG
     TIOMediaWireLogReadCounters(NO);
     NSInteger feed = [self indexOfKind:TMMusicSectionFeedLog];
+    self.feedRows = TIOMediaWireLogRows();
     if (feed != NSNotFound && self.tableView.numberOfSections > feed) [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:feed] withRowAnimation:UITableViewRowAnimationNone];
 #endif
     NSInteger now = [self indexOfKind:TMMusicSectionNowPlaying];
@@ -152,7 +159,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         case TMMusicSectionGlasses: return 3;
         case TMMusicSectionAnyApp: return 1;
 #if TIO_WIRE_LOG
-        case TMMusicSectionFeedLog: return (NSInteger)TIOMediaWireLogRows().count;
+        case TMMusicSectionFeedLog: return (NSInteger)self.feedRows.count;
 #endif
         case TMMusicSectionSpotify:
             if (!self.isConfigured) return 1;
@@ -329,7 +336,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 #if TIO_WIRE_LOG
     if (kind == TMMusicSectionFeedLog) {
         UITableViewCell *cell = [self basicCell:@"turbo-wirelog-media-feed"];
-        NSArray<NSArray<NSString *> *> *rows = TIOMediaWireLogRows();
+        NSArray<NSArray<NSString *> *> *rows = self.feedRows;
         NSArray<NSString *> *pair = r < (NSInteger)rows.count ? rows[r] : @[@"", @""];
         cell.textLabel.text = pair[0];
         cell.detailTextLabel.text = pair[1];

@@ -43,7 +43,15 @@ static struct {
  double lastRecordAt,lastReplyAt;uint8_t replyOp,replyOn,replyResult,replyLive;int latchBy;
 } Counts={.lastRecordAt=-1,.lastReplyAt=-1};
 static void StopAsking(void);
-static void Unlatch(void){Latched=NO;LatchedPeer=nil;ClearedAt=Now();Counts.latchBy=LatchByNone;StopAsking();}
+#if TIO_WIRE_LOG
+static void StopCounterRead(void);
+#endif
+static void Unlatch(void){
+ Latched=NO;LatchedPeer=nil;ClearedAt=Now();Counts.latchBy=LatchByNone;StopAsking();
+#if TIO_WIRE_LOG
+ StopCounterRead();   // a counter read in progress ends with the latch
+#endif
+}
 static uint32_t StatusCaps(void){return CapsSource?CapsSource(ClearedAt):0;}   // a fresh status of this peer since the last clear, or 0
 static void Post(void){dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];});}
 static TIOMediaFeed *Feed(void);
@@ -162,7 +170,7 @@ BOOL TIOMediaConsume(NSDictionary *e){
  if(ConsumeCounters(e))return YES;
 #endif
  TMRReply reply;
- if(TIOMediaSwitchDecodeReply(e,&reply)){Counts.replies++;Counts.lastReplyAt=Now();Counts.replyOp=reply.op;Counts.replyOn=reply.on;Counts.replyResult=reply.result;Counts.replyLive=reply.live;}
+ if(TIOMediaSwitchDecodeReply(e,&reply)&&[e[@"message"][@"deviceId"]isEqual:TIOProtocolDevice()]){Counts.replies++;Counts.lastReplyAt=Now();Counts.replyOp=reply.op;Counts.replyOn=reply.on;Counts.replyResult=reply.result;Counts.replyLive=reply.live;}
  if([Link() consume:e])return YES;
  TMNRecord record;BOOL decoded=NO;NSString *peer=TIOProtocolDevice();
  if(!TIOMediaFeedMessage(e,&record,&decoded))return NO;
@@ -210,7 +218,7 @@ void TIOMediaStart(void){
  * rows while the Music page is open. Only glasses latched with bit 15 are asked (a TMG23 never gets a TMS:), only in the
  * foreground and outside a firmware stage, as the switch link. Each request and page is noted in the wire log (media.tms,
  * media.counters). Firmware without counters does not answer: the read stops after 3 s and is tried again 30 s later. */
-static struct {uint32_t words[TMC_WORDS];uint32_t request;unsigned next,pages,epoch;BOOL have,reading,unanswered;double readAt,sentAt,tryAt;NSString *peer;} Glasses;
+static struct {uint32_t words[TMC_WORDS],scratch[TMC_WORDS];uint32_t request;unsigned next,pages,epoch;BOOL have,reading,unanswered;double readAt,sentAt,tryAt;NSString *peer;} Glasses;
 static uint32_t CounterRequest;
 static BOOL CountersAllowed(void){
  id stage=TIOOTAFlashStatus()[@"stage"];
@@ -230,7 +238,7 @@ void TIOMediaWireLogReadCounters(BOOL now){
  if(Glasses.reading||!CountersAllowed())return;
  double t=Now();if(!now&&(t<Glasses.tryAt||(Glasses.have&&t-Glasses.readAt<5)))return;
  if(Glasses.peer&&![Glasses.peer isEqual:TIOProtocolDevice()]){memset(Glasses.words,0,sizeof Glasses.words);Glasses.have=NO;}
- Glasses.reading=YES;Glasses.next=0;Glasses.unanswered=NO;Glasses.peer=[TIOProtocolDevice() copy];SendCounterPage(0);
+ Glasses.reading=YES;Glasses.next=0;Glasses.unanswered=NO;Glasses.peer=[TIOProtocolDevice() copy];memset(Glasses.scratch,0,sizeof Glasses.scratch);SendCounterPage(0);
 }
 static BOOL CountersPage(NSDictionary *e,TMCPage *out){
  if(![e isKindOfClass:NSDictionary.class]||![e[@"eventType"]isEqual:@"messageReceived"])return NO;
@@ -239,14 +247,22 @@ static BOOL CountersPage(NSDictionary *e,TMCPage *out){
  if(!tms_uncarrier(wire.bytes,wire.length,raw,true)||!tmc_decode(raw,32,&c))return NO;
  if(out)*out=c;return YES;
 }
+static void StopReading(void){Glasses.reading=NO;Glasses.epoch++;Glasses.tryAt=Now()+30;Post();}
+static void StopCounterRead(void){if(Glasses.reading)StopReading();}
 static BOOL ConsumeCounters(NSDictionary *e){
  TMCPage c;if(!CountersPage(e,&c))return NO;
  TIOWireLogNativeNote(@"media.counters",@{@"request":@(c.request),@"page":@(c.page),@"pages":@(c.pages),@"w0":@(c.words[0]),@"w1":@(c.words[1]),@"w2":@(c.words[2]),@"w3":@(c.words[3])});
  if(!Glasses.reading||c.request!=Glasses.request||c.page!=Glasses.next||![e[@"message"][@"deviceId"]isEqual:Glasses.peer])return YES;   // ours, not the one awaited
- for(unsigned i=0;i<TMC_WORDS_PER_PAGE;i++){unsigned w=c.page*TMC_WORDS_PER_PAGE+i;if(w<TMC_WORDS)Glasses.words[w]=c.words[i];}
- Glasses.pages=c.pages;Glasses.next++;
- if(Glasses.next>=c.pages||Glasses.next>=TMC_PAGES){Glasses.reading=NO;Glasses.have=YES;Glasses.readAt=Now();Glasses.tryAt=0;Glasses.epoch++;Post();}
- else SendCounterPage(Glasses.next);
+ for(unsigned i=0;i<TMC_WORDS_PER_PAGE;i++){unsigned w=c.page*TMC_WORDS_PER_PAGE+i;if(w<TMC_WORDS)Glasses.scratch[w]=c.words[i];}
+ Glasses.next++;
+ if(Glasses.next>=c.pages||Glasses.next>=TMC_PAGES){   // complete: the rows take the whole set at once
+  memcpy(Glasses.words,Glasses.scratch,sizeof Glasses.words);Glasses.pages=c.pages;
+  Glasses.reading=NO;Glasses.have=YES;Glasses.readAt=Now();Glasses.tryAt=0;Glasses.epoch++;Post();
+ }
+ // The next page goes out only under the same rules as the first: still latched, foreground, no firmware stage, the
+ // same glasses. Otherwise the read ends here (tried again 30 s later).
+ else if(CountersAllowed()&&[Glasses.peer isEqual:TIOProtocolDevice()])SendCounterPage(Glasses.next);
+ else StopReading();
  return YES;
 }
 NSDictionary *TIOMediaWireLogSnapshot(void){
@@ -288,6 +304,7 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
  double t=Now();
  NSString *read=Glasses.reading?@"reading":Glasses.unanswered?@"no answer (firmware without counters?)":!Glasses.have?(TIOMediaSupported()?@"not read yet":@"not read: needs bit 15"):
   [NSString stringWithFormat:@"%.0f s ago, %u pages",t-Glasses.readAt,Glasses.pages];
+ if(Glasses.have&&!Glasses.reading&&![Glasses.peer isEqual:TIOProtocolDevice()]){memset(Glasses.words,0,sizeof Glasses.words);Glasses.have=NO;read=@"not read yet (other glasses)";}
  if(!Glasses.have)return @[@[@"Feed glasses counters",read]];
  const uint32_t *w=Glasses.words;
  NSArray *installs=@[@"not yet",@"done",@"refused (stock literals)",@"refused (table words)"],*lives=@[@"off",@"waiting",@"installed",@"running",@"restart",@"refused"];

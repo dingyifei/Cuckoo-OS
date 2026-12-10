@@ -137,6 +137,8 @@ def decode_switch(raw, reply):
             return None, "version"
         if not crc_ok(raw):
             return None, "crc"
+        if raw[7] or not raw[6] or raw[5] >= raw[6] or not struct.unpack_from("<I", raw, 8)[0]:   # as tmc_decode
+            return None, "invalid"
         return {"type": "TMC1", "page": raw[5], "pages": raw[6], "req": struct.unpack_from("<I", raw, 8)[0],
                 "counters": struct.unpack_from("<4I", raw, 12)}, None
     want = b"TMR1" if reply else b"TMQ1"

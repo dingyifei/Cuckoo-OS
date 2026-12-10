@@ -159,6 +159,50 @@ int main(void){
   gap[TMC_W_INSTALL]=TMC_INSTALL_REFUSED_WORDS|1u<<8|1u<<16|1u<<24;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasPrefix:@"Not installed: this firmware's stock code differs"]);
 
+  // 9. A read that the gate stops partway: a device change to TMG23 glasses, a page from the old glasses arriving after
+  // it: no further TMS:, and the old counters leave the rows. Unlatching mid-read ends it too. A timeout keeps the last
+  // complete set (no half-new words).
+  SetDevice(@"peer-c");Status(tmg24);Advance(31);NSUInteger c0=CounterSends();TIOMediaWireLogReadCounters(YES);CHECK(CounterSends()==c0+1);
+  NSData *first=Sent.lastObject;uint8_t raw1[32];TMQCommand q1;CHECK(tms_uncarrier(first.bytes,first.length,raw1,false)&&tmq_decode(raw1,32,&q1));
+  SetDevice(@"peer-t23");Status(tmg23);
+  { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES,.words={9,9,9,9}};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
+  CHECK(CounterSends()==c0+1);   // nothing to the TMG23
+  NSDictionary *rows9=ByLabel(TIOMediaWireLogRows());CHECK(!rows9[@"Feed glasses install"]&&[rows9[@"Feed glasses counters"] hasPrefix:@"not read"]);
+  // Back on TMG24 glasses: a read, page 0 answered, then the link drops (unlatch): the next page is not asked.
+  SetDevice(@"peer-c");Status(tmg24);Advance(31);c0=CounterSends();TIOMediaWireLogReadCounters(YES);
+  NSData *r2=Sent.lastObject;CHECK(tms_uncarrier(r2.bytes,r2.length,raw1,false)&&tmq_decode(raw1,32,&q1));
+  SetLink(TIOProtocolLinkDown);
+  { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
+  CHECK(CounterSends()==c0+1);SetLink(TIOProtocolLinkUp);Status(tmg24);
+  // A complete set, then a read that times out after some pages: the rows keep the complete set.
+  Advance(31);TIOMediaWireLogReadCounters(YES);uint32_t full[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)full[i]=0;full[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;full[TMC_W_ADOPTIONS]=42;
+  full[TMC_W_SUBSCRIBE]=0x00ffffffu;full[TMC_W_WRITES]=0xffffffffu;AnswerCounters(full);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses AMS start"] hasPrefix:@"links adopted 42,"]);
+  TIOMediaWireLogReadCounters(YES);NSData *r3=Sent.lastObject;CHECK(tms_uncarrier(r3.bytes,r3.length,raw1,false)&&tmq_decode(raw1,32,&q1));
+  { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES,.words={1,0,0,0}};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
+  NSData *r4=Sent.lastObject;CHECK(tms_uncarrier(r4.bytes,r4.length,raw1,false)&&tmq_decode(raw1,32,&q1)&&q1.on==1);   // page 1 asked
+  { TMCPage c={.request=q1.request,.page=1,.pages=TMC_PAGES,.words={7,0,0,0}};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);   // the right request, a page out of order
+    NSUInteger b=CounterSends();CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain();CHECK(CounterSends()==b+1); }
+  Advance(4);   // page 2 never answered
+  NSDictionary *rows10=ByLabel(TIOMediaWireLogRows());
+  CHECK([rows10[@"Feed glasses AMS start"] hasPrefix:@"links adopted 42,"]&&[rows10[@"Feed glasses install"] hasPrefix:@"done"]&&[rows10[@"Feed glasses counters"] isEqual:@"no answer (firmware without counters?)"]);
+  // The device moves on without a notification (TIOProtocolDevice() alone changed) while a read waits: the old glasses'
+  // page arrives and is not followed by a request to the new device.
+  Status(tmg24);Advance(31);c0=CounterSends();TIOMediaWireLogReadCounters(YES);CHECK(CounterSends()==c0+1);
+  NSData *r5=Sent.lastObject;CHECK(tms_uncarrier(r5.bytes,r5.length,raw1,false)&&tmq_decode(raw1,32,&q1));
+  Device=@"peer-quiet";
+  { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
+  CHECK(CounterSends()==c0+1);Device=@"peer-c";SetDevice(@"peer-c");Status(tmg24);
+  // Replies from other glasses are not counted as this link's.
+  NSUInteger replies=(NSUInteger)Num(@"replies");
+  { TMRReply r={77,TMQ_QUERY,1,TMR_OK,TMR_LIVE_RUNNING};uint8_t out[32],car[74];tmr_encode(out,&r);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-other",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}})); }
+  CHECK((NSUInteger)Num(@"replies")==replies);
+
   printf("media-feed-log: PASS (%u checks)\n",Checks);
  }
  return 0;
