@@ -265,6 +265,24 @@ NSDictionary *TIOMediaWireLogSnapshot(void){
 }
 static NSString *Status8(unsigned v){return v==0xff?@"-":[NSString stringWithFormat:@"%u",v];}
 static unsigned B(uint32_t w,unsigned i){return (w>>(8*i))&255u;}
+/* What the counters say in plain words, first match wins. The AMS phase numbers are media_ams.h's TMAPhase (5 READY). */
+static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
+ unsigned install=B(w[TMC_W_INSTALL],0),live=B(w[TMC_W_STATE],0),phase=B(w[TMC_W_STATE],3),site=B(w[TMC_W_FAIL],0),off=B(w[TMC_W_FAIL],3);
+ if(install==TMC_INSTALL_REFUSED_LITERALS||install==TMC_INSTALL_REFUSED_WORDS)return @"Not installed: this firmware's stock code differs from what the music hook expects.";
+ if(!B(w[TMC_W_INSTALL],3))return @"Off on the glasses: the switch they stored is off.";
+ if(install==TMC_INSTALL_NONE)return !B(w[TMC_W_INSTALL],1)?@"Not installed yet: waiting for the boot guard's decision (or the guard tripped on this boot).":
+  !B(w[TMC_W_INSTALL],2)?@"Not installed: the lock anchor is missing.":@"Not installed yet.";
+ if(site||off)return [NSString stringWithFormat:@"AMS stopped for this boot (%@). It starts again after the glasses restart.",site?@"a Bluetooth step failed: see Feed glasses failure":off==TMC_OFF_DEADLINE?@"no answer within 5 s":off==TMC_OFF_SWITCH?@"switched off":@"lock anchor lost"];
+ if(phase==5){
+  unsigned sent=w[TMC_W_SENT_STATE]+w[TMC_W_SENT_TITLE]+w[TMC_W_SENT_ARTIST]+w[TMC_W_SENT_ALBUM]+w[TMC_W_SENT_TRACK];
+  return sent?@"AMS running and records sent to the phone.":@"AMS running, but no record sent yet: the iPhone has sent no song information since it started.";
+ }
+ if(!w[TMC_W_START_FIRES]&&!w[TMC_W_SEARCHES]){
+  if(!w[TMC_W_ADOPTIONS])return @"Installed, but AMS never started: no ANCS event since install. It waits for the iPhone's next notification (or a reconnect).";
+  return [NSString stringWithFormat:@"Installed and the iPhone link adopted, but AMS never started: the start check has not passed (last blocked by %@).",blocked.count?[blocked componentsJoinedByString:@", "]:@"nothing yet"];
+ }
+ return live==TMR_LIVE_RUNNING?@"AMS running.":[NSString stringWithFormat:@"AMS starting: %u search(es), %u AMS result(s).",w[TMC_W_SEARCHES],w[TMC_W_AMS_RESULTS]];
+}
 // The glasses' counters as rows: numbers and fixed names only.
 static NSArray<NSArray<NSString *> *> *GlassesRows(void){
  double t=Now();
@@ -282,7 +300,7 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
  uint32_t fw=w[TMC_W_FAIL];
  NSString *failure=!B(fw,0)&&!B(fw,3)?@"none":[NSString stringWithFormat:@"%@ (phase %u, status %@, at %u ms); off: %@ (phase %u, at %u ms)",pick(fails,B(fw,0)),B(fw,1),Status8(B(fw,2)),
   w[TMC_W_FAIL_MS],pick(offs,B(fw,3)),w[TMC_W_OFF_PHASE]&255u,w[TMC_W_OFF_MS]];
- return @[@[@"Feed glasses counters",read],
+ return @[@[@"Feed glasses counters",read],@[@"Feed glasses diagnosis",GlassesDiagnosis(w,why)],
   @[@"Feed glasses install",[NSString stringWithFormat:@"%@, guard %@ (%u ms), installed at %u ms, anchor %@, switch %@, live %@, phase %u",pick(installs,B(w[TMC_W_INSTALL],0)),
     B(w[TMC_W_INSTALL],1)?@"seen":@"not seen",w[TMC_W_GUARD_MS],w[TMC_W_INSTALL_MS],B(w[TMC_W_INSTALL],2)?@"ok":@"absent",B(w[TMC_W_INSTALL],3)?@"on":@"off",
     pick(lives,B(w[TMC_W_STATE],0)),B(w[TMC_W_STATE],3)]],

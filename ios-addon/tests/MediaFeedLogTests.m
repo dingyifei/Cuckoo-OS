@@ -10,6 +10,15 @@ static NSMutableArray<NSDictionary *> *Notes;
 void TIOWireLogNativeNote(NSString *kind,NSDictionary *fields){[Notes addObject:@{@"kind":kind,@"fields":fields}];}
 
 static NSUInteger CounterSends(void){NSUInteger n=0;for(NSData *d in Sent){uint8_t raw[32];TMQCommand q;if(tms_uncarrier(d.bytes,d.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS)n++;}return n;}
+// Answers a whole counter read (started by the caller) with these words, page by page.
+static void AnswerCounters(const uint32_t *words){
+ for(unsigned pg=0;pg<TMC_PAGES;pg++){
+  NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS&&q.on==pg);
+  TMCPage c={.request=q.request,.page=(uint8_t)pg,.pages=TMC_PAGES};for(unsigned i=0;i<4;i++){unsigned k=pg*4+i;c.words[i]=k<TMC_WORDS?words[k]:0;}
+  uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+  CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain();
+ }
+}
 static NSDictionary *ByLabel(NSArray<NSArray<NSString *> *> *rows){NSMutableDictionary *d=[NSMutableDictionary new];for(NSArray *r in rows)d[r[0]]=r[1];return d;}
 static NSDictionary *Snap(void){return TIOMediaWireLogSnapshot();}
 static double Num(NSString *key){return [Snap()[key] doubleValue];}
@@ -117,9 +126,10 @@ int main(void){
   NSUInteger tms=0,pages=0;for(NSUInteger i=n0;i<Notes.count;i++){if([Notes[i][@"kind"] isEqual:@"media.tms"]&&[Notes[i][@"fields"][@"op"] isEqual:@(TMQ_COUNTERS)])tms++;if([Notes[i][@"kind"] isEqual:@"media.counters"])pages++;
    for(id v in [Notes[i][@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);}
   CHECK(tms==TMC_PAGES&&pages==TMC_PAGES+1);   // one stale page noted too
-  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==7+10);Clean(nil);
+  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==7+11);Clean(nil);
   NSDictionary *byLabel=ByLabel(gr);
   CHECK([byLabel[@"Feed glasses counters"] isEqual:@"0 s ago, 10 pages"]);
+  CHECK([byLabel[@"Feed glasses diagnosis"] hasPrefix:@"AMS starting"]);   // the fixture's numbers: starts and searches non-zero
   CHECK([byLabel[@"Feed glasses install"] hasPrefix:@"done, guard seen (1002 ms), installed at 1003 ms, anchor ok, switch on, live installed"]);
   CHECK([byLabel[@"Feed glasses AMS start"] isEqual:@"links adopted 1004, evidence 1005 (kind 0), starts 1007, blocked 1008 (last: evidence)"]);
   CHECK([byLabel[@"Feed glasses subscribe"] isEqual:@"EU find -, found no, subscribe call -, done -"]);
@@ -132,6 +142,22 @@ int main(void){
   s0=CounterSends();TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0);Advance(30);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0+1);
   Advance(4);NSDictionary *after=ByLabel(TIOMediaWireLogRows());
   CHECK([after[@"Feed glasses counters"] isEqual:@"no answer (firmware without counters?)"]);
+
+  // 8. The late-install gap in plain words: installed, nothing started (no ANCS event yet, or adopted but blocked).
+  uint32_t gap[TMC_WORDS]={0};gap[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;gap[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8;
+  gap[TMC_W_SUBSCRIBE]=0x00ffffffu;gap[TMC_W_WRITES]=0xffffffffu;
+  Advance(31);TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"Installed, but AMS never started: no ANCS event since install. It waits for the iPhone's next notification (or a reconnect)."]);
+  gap[TMC_W_ADOPTIONS]=1;gap[TMC_W_START_BLOCKED]=2;gap[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"Installed and the iPhone link adopted, but AMS never started: the start check has not passed (last blocked by evidence)."]);
+  // Running and sending; stopped by the deadline; refused.
+  uint32_t run[TMC_WORDS];memcpy(run,gap,sizeof run);run[TMC_W_STATE]=TMR_LIVE_RUNNING|1u<<8|5u<<24;run[TMC_W_START_FIRES]=1;run[TMC_W_SEARCHES]=1;run[TMC_W_SENT_STATE]=3;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS running and records sent to the phone."]);
+  run[TMC_W_STATE]=TMR_LIVE_RESTART|1u<<8|1u<<16|1u<<24;run[TMC_W_FAIL]=(uint32_t)TMC_OFF_DEADLINE<<24;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped for this boot (no answer within 5 s). It starts again after the glasses restart."]);
+  gap[TMC_W_INSTALL]=TMC_INSTALL_REFUSED_WORDS|1u<<8|1u<<16|1u<<24;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasPrefix:@"Not installed: this firmware's stock code differs"]);
 
   printf("media-feed-log: PASS (%u checks)\n",Checks);
  }

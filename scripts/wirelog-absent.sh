@@ -11,7 +11,7 @@ if grep -aFq 'turbo-wirelog' "$1"; then echo 'Unexpected wire log string in a bu
 # The music feed rows and the TMS: note (MediaRuntime.m, MusicUI.m) exist only in wire-log builds: none of their labels.
 for text in 'Music feed (wire log build)' 'Feed latch' 'Feed status asks' 'Feed records' 'Feed last record' 'Feed songs' \
             'Feed switch requests' 'Feed last reply' 'media.tms' 'from status bit 15' 'waiting for link-up' \
-            'Feed glasses' 'media.counters' 'firmware without counters'; do
+            'Feed glasses' 'media.counters' 'firmware without counters' 'AMS never started'; do
   if grep -aFq "$text" "$1"; then echo "Unexpected wire log string in a build without the wire log: $text" >&2; exit 1; fi
 done
 echo 'no wire log'
