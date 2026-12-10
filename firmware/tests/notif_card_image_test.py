@@ -31,9 +31,10 @@ Checks:
      holds a pointer to them;
   5. built (TMG23, the card's 16 px font is made at the first card, never at boot, and since tmg23n(9) only after G read
      true): in the module's code, every 32-bit branch to the font constructor tft_card16_font_new lies inside
-     notif_card_font, every one to notif_card_font inside notif_card_measure_font, and every one to
-     notif_card_measure_font inside the thunk; no aligned word of the module's code or read-only data holds a pointer
-     to any of them. With check 4, the constructor runs only under the layout site. notif_card_long_mode reaches no font
+     notif_card_font, every one to notif_card_font inside notif_card_measure_font or (TMG24) notif_card_font_guarded,
+     every one to notif_card_measure_font inside the thunk, and every one to notif_card_font_guarded inside the music
+     page's rows_font (music_service.c, after the page's labels exist); no aligned word of the module's code or
+     read-only data holds a pointer to any of them. With check 4, the constructor runs only under the layout site. notif_card_long_mode reaches no font
      code: its only 32-bit branch is the one to the stock long-mode setter.
   6. built (the font licenses, OFL condition 2): the linked AP image holds turbo-px16's notice tft_uni16_notice (the bytes
      of src/font-v1/LICENSES/unifont-OFL.txt: the font's name, the copyright notice and the whole license text) and
@@ -211,8 +212,11 @@ def check(tree_zip,stock_zip,symbols,mapping=None):
         (text_lo,text_hi),(ro_lo,ro_hi),runs=mapping
         ctor=symbols.get('tft_card16_font_new')
         assert ctor is not None and text_lo<=ctor<text_hi,'symbols.json lacks tft_card16_font_new in the module text'
-        inside={ctor:[extent(symbols,font)],font:[extent(symbols,measure)],measure:[extent(symbols,thunk)]}
-        calls={ctor:[],font:[],measure:[]}
+        guarded,rows=symbols.get('notif_card_font_guarded'),symbols.get('rows_font')
+        assert guarded is not None and rows is not None,'symbols.json lacks notif_card_font_guarded or the music page rows_font'
+        inside={ctor:[extent(symbols,font)],font:[extent(symbols,measure),extent(symbols,guarded)],measure:[extent(symbols,thunk)],
+                guarded:[extent(symbols,rows)]}
+        calls={ctor:[],font:[],measure:[],guarded:[]}
         for lo,hi,kind in runs:
             if kind!='t':continue
             for a in range(lo,hi-3,2):
@@ -225,14 +229,16 @@ def check(tree_zip,stock_zip,symbols,mapping=None):
         for lo,hi in ((text_lo,text_hi),(ro_lo,ro_hi)):
             for a in range(lo+(-lo%4),hi-3,4):
                 w=struct.unpack_from('<I',image,a-FLASH)[0]&~1
-                assert w not in (ctor,font,measure),'a module word at %#x points at %#x'%(a,w)
+                assert w not in (ctor,font,measure,guarded),'a module word at %#x points at %#x'%(a,w)
         # the label site's wrapper reaches no font code: one 32-bit branch, to the stock long-mode setter
         lo,hi=extent(symbols,wrap)
         branches=[(a,H.branch32(image,a)) for a in range(lo,hi-3,2) if H.branch32(image,a)]
         assert [b for a,b in branches]==[('b.w',LONG_MODE)] or [b for a,b in branches]==[('bl',LONG_MODE)],'notif_card_long_mode: branches %s, not the stock long-mode call alone'%branches
-        print('card font constructor %#x: called from notif_card_font only (%s); notif_card_font from notif_card_measure_font only (%s); '
-              'that from the thunk only (%s); notif_card_long_mode reaches only the stock long-mode setter'%(
-            ctor,', '.join('%#x'%a for a in calls[ctor]),', '.join('%#x'%a for a in calls[font]),', '.join('%#x'%a for a in calls[measure])))
+        print('card font constructor %#x: called from notif_card_font only (%s); notif_card_font from notif_card_measure_font and '
+              'notif_card_font_guarded only (%s); notif_card_measure_font from the thunk only (%s); notif_card_font_guarded from the music '
+              'page rows_font only (%s); notif_card_long_mode reaches only the stock long-mode setter'%(
+            ctor,', '.join('%#x'%a for a in calls[ctor]),', '.join('%#x'%a for a in calls[font]),', '.join('%#x'%a for a in calls[measure]),
+            ', '.join('%#x'%a for a in calls[guarded])))
     # 6. the font notices are in the linked image (OFL condition 2): turbo-px16's tft_uni16_notice, the bytes of
     # LICENSES/unifont-OFL.txt (name, copyright notice, whole license text), and Fusion's TFT_NOTICE, each once,
     # NUL-terminated, in the module part of the image

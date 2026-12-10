@@ -44,7 +44,8 @@ G_CALLERS = {('lock-v1/lock_native.c', 'wheel_read_open'), ('notif-v1/notif_scro
              ('global-remote-v1/remote_native.c', 'inject')}
 CARD_G = ('notif-v1/notif_card.h', 'notif_card_on')   # the one G function (tmg23n(9))
 CARD_G_CALLERS = {('notif-v1/notif_card_up.c', 'guard'), ('notif-v1/notif_card.c', 'notif_card_measure_font'),
-                  ('notif-v1/notif_geom.c', 'notif_card_geometry'), ('notif-v1/notif_geom.c', 'notif_card_lift_y')}
+                  ('notif-v1/notif_geom.c', 'notif_card_geometry'), ('notif-v1/notif_geom.c', 'notif_card_lift_y'),
+                  ('notif-v1/notif_card.c', 'notif_card_font_guarded')}   # TMG24: the music page's 16 px rows (notif_card_image_test.py check 5 pins its caller)
 CARD_DIRS = ('notif-v1/', 'lock-v1/', 'global-remote-v1/')
 
 

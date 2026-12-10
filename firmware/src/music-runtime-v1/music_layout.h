@@ -20,7 +20,7 @@
 #define TM_NEXT_FONT TIO_FONT_MIN    /* the size the row is measured and boxed at; drawn in turbo-px16 (or stock's 16 px font) */
 #define TM_CUR_FONT TIO_FONT_TITLE
 #define TM_TRACK_FONT TIO_FONT_MIN
-#define TM_PX16_LINE 18              /* turbo-px16's line height (font-v1/font16_tables.inc, tft_uni16_font); stock's 16 px font is 19 */
+#define TM_PX16_LINE 18              /* turbo-px16's line height (font-v1/font16_tables.inc); stock's 16 px font is 19 */
 _Static_assert(TM_PX16_LINE<=TIO_LINE(TM_TRACK_FONT)&&19<=TIO_LINE(TM_TRACK_FONT),"either 16 px font's line fits the row's box");
 #define TM_ROW_GAP 12
 static inline TIORect tm_art_rect(void){TIOSpan t=tio_band(TIO_SURFACE_PAGE,TIO_BAND_T);return (TIORect){TIO_CORE_X0,t.y0+(t.y1-t.y0-TM_ART)/2,TM_ART,TM_ART};}
