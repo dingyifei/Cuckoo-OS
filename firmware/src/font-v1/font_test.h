@@ -45,4 +45,8 @@ const TFTFont *tft_digit_font_new(unsigned table);
    (notif-v1/notif_card.c makes one, at the first card, and keeps its pointer in the lock's heap state). LVGL thread only
    (lv_malloc takes no lock). */
 const TFTFont *tft_card16_font_new(void);
+/* TMG24: 1 when turbo-px16's table holds code point c, else 0 (const reads only, any thread). The music page's lyric fit uses it: a code
+   point the table lacks draws from the card font's fallback, the first stock font of the 20 px default chain and its own chain, so the
+   fit counts it at 20 px (music_service.c adv_px16). */
+int tft_card16_covers(uint32_t c);
 #endif

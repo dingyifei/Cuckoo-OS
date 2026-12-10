@@ -84,29 +84,38 @@ static inline bool tm_rows_with(const char *s,unsigned width,unsigned font,unsig
 }
 static inline void tm_two_lines_with(const char *s,unsigned width,unsigned font,char *out,size_t cap,TMAdvance adv){(void)tm_rows_with(s,width,font,2,true,out,cap,adv);}
 static inline unsigned tm_width(const char *s,size_t n,unsigned font){return tm_width_with(s,n,font,tm_advance);}
+/* TMG24: the music page's 16 px rows (the next lyric and the current lyric's last step) draw in turbo-px16 when the card font exists, or in
+ * stock's 16 px font. turbo-px16's advances, read from font-v1/font16_tables.inc (adv_w / 16): all 95 ASCII and 164 other glyphs 8 px,
+ * 4,035 glyphs 16 px. tm_advance at 16 px puts 15 narrow ASCII glyphs (space ! ' , . : ; I f i j l r t |) at 7, one pixel short, so a row
+ * of mostly narrow glyphs could pass the estimate and then wrap inside the label, which clips the extra row. The lyric estimate keeps
+ * every ASCII glyph at 16 px at no less than 8; every other estimate is tm_advance's and already covers both fonts (stock's narrow glyphs
+ * are narrower, other turbo-px16 glyphs are 8 or 16 px against 16). */
+static inline unsigned tm_advance_lyric(uint32_t c,unsigned font){unsigned a=tm_advance(c,font);return font==TIO_FONT_MIN&&c<128&&a<font/2?font/2:a;}
 /* The current lyric's fit. `step` is 1..3 (see the header); `next` says whether the next lyric's row is shown, which is exactly when the
  * lyric fits band B (step 1, at most two lines). */
 typedef struct {unsigned step,font,lines;bool next;} TMFit;
 static inline unsigned tm_count_lines(const char *wrapped){unsigned n=1;for(;*wrapped;wrapped++)if(*wrapped=='\n')n++;return n;}
 /* Wrap the current lyric against the label's own width (TIO_CORE_W) into `out` (TM_CUR_CAP bytes). Below step 3 nothing is cut and no
  * ellipsis is added: the first step whose font and row count hold the whole text wins. */
-static inline TMFit tm_fit_current(const char *raw,char *out,size_t cap){
+static inline TMFit tm_fit_current_with(const char *raw,char *out,size_t cap,TMAdvance adv){
  static const struct {unsigned font,rows;} steps[3]={{TIO_FONT_TITLE,2},{TIO_FONT_TITLE,4},{TIO_FONT_MIN,5}};
  TMFit f={3,TIO_FONT_MIN,1,false};
  for(unsigned i=0;i<3;i++){bool last=i==2;
-  if(tm_rows_with(raw,TIO_CORE_W,steps[i].font,steps[i].rows,last,out,cap,tm_advance)||last){f.step=i+1;f.font=steps[i].font;f.lines=tm_count_lines(out);f.next=i==0;return f;}}
+  if(tm_rows_with(raw,TIO_CORE_W,steps[i].font,steps[i].rows,last,out,cap,adv)||last){f.step=i+1;f.font=steps[i].font;f.lines=tm_count_lines(out);f.next=i==0;return f;}}
  return f;
 }
+static inline TMFit tm_fit_current(const char *raw,char *out,size_t cap){return tm_fit_current_with(raw,out,cap,tm_advance_lyric);}
 /* The box of the fitted lyric: its lines at the fitted font, ending on band B's bottom edge (a one-line lyric sits on the bottom row). */
 static inline TIORect tm_cur_rect_for(const TMFit *f){TIOSpan b=tio_band(TIO_SURFACE_PAGE,TIO_BAND_B);int h=(int)f->lines*TIO_LINE(f->font);return (TIORect){TIO_CORE_X0,b.y1-h,TIO_CORE_W,h};}
 /* One line that fits `width`; text that does not fit ends with an ellipsis at a whole character. */
-static inline void tm_one_line(const char *raw,unsigned width,unsigned font,char *out,size_t cap){
- char two[256];if(!cap)return;out[0]=0;tm_two_lines_with(raw,width,font,two,sizeof two,tm_advance);
+static inline void tm_one_line_with(const char *raw,unsigned width,unsigned font,char *out,size_t cap,TMAdvance adv){
+ char two[256];if(!cap)return;out[0]=0;tm_two_lines_with(raw,width,font,two,sizeof two,adv);
  size_t n=0;while(two[n]&&two[n]!='\n')n++;const bool nl=two[n]=='\n';
- if(!nl&&tm_width(two,n,font)<=width){if(n>=cap)n=cap-1;memcpy(out,two,n);out[n]=0;return;}
- while(n&&tm_width(two,n,font)+font>width){size_t p=n-1;while(p&&((uint8_t)two[p]&192)==128)p--;n=p;}
+ if(!nl&&tm_width_with(two,n,font,adv)<=width){if(n>=cap)n=cap-1;memcpy(out,two,n);out[n]=0;return;}
+ while(n&&tm_width_with(two,n,font,adv)+font>width){size_t p=n-1;while(p&&((uint8_t)two[p]&192)==128)p--;n=p;}
  while(n&&two[n-1]==' ')n--;if(n+4>cap)n=cap>4?cap-4:0;memcpy(out,two,n);memcpy(out+n,"\xe2\x80\xa6",4);
 }
+static inline void tm_one_line(const char *raw,unsigned width,unsigned font,char *out,size_t cap){tm_one_line_with(raw,width,font,out,cap,tm_advance_lyric);}
 /* 36x36 tile: 4x4 box average of the 144x144 cover scaled under lens-mid, inside a 2 px lens-mid frame.
  * `src` NULL (no cover yet) leaves the frame alone. */
 static inline void tm_art_tile(const uint8_t *src,uint8_t *out){

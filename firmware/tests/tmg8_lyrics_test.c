@@ -88,6 +88,22 @@ int main(void){
  {char big[TM_CUR_RAW];size_t o=0;while(o<400)o+=(size_t)snprintf(big+o,sizeof big-o,"%s","walking home ");big[o]=0;check(big,3,true);}
  {char big[TM_CUR_RAW];memset(big,'w',500);big[500]=0;TMFit f=check(big,3,true);assert(f.lines==5);}   /* one 500 letter word: cut at a character, ellipsis */
  {char big[TM_CUR_RAW];size_t o=0;while(o<574)o+=(size_t)snprintf(big+o,sizeof big-o,"%s","no more words ");big[574]=0;check(big,3,true);}   /* past the buffer */
+ /* TMG24: the 16 px rows draw in turbo-px16 when the card font exists: ASCII 8 px, the table's other glyphs 8 or 16 px (read from
+  * font16_tables.inc). tm_advance put the narrow ASCII glyphs at 7, so a narrow-heavy row could pass the estimate and still be wider
+  * than the label at 8 px each; tm_advance_lyric keeps them at 8. Each 16 px row is checked at those real widths (anything not ASCII at
+  * 16, so the check errs wide), and the old estimate is shown to have let such a row through. */
+ {char big[TM_CUR_RAW];size_t o=0;while(o<300)o+=(size_t)snprintf(big+o,sizeof big-o,"%s","it is ill if it fit; ");big[o]=0;
+  char out[TM_CUR_CAP];TMFit f=tm_fit_current(big,out,sizeof out);assert(f.step==3&&f.font==TIO_FONT_MIN&&strstr(out,ELL));
+  unsigned widest=0;for(const char *row=out;*row;){const char *e=strchr(row,'\n');size_t n=e?(size_t)(e-row):strlen(row);unsigned w=0;
+   for(size_t i=0;i<n;){uint32_t c;unsigned k=tn_text_unit(row+i,n-i,&c);assert(k);w+=c<128?8u:16u;i+=k;}if(w>widest)widest=w;row+=n+(e?1:0);}
+  assert(widest<=TIO_CORE_W);
+  char old[TM_CUR_CAP];(void)tm_rows_with(big,TIO_CORE_W,TIO_FONT_MIN,5,true,old,sizeof old,tm_advance);
+  unsigned oldwide=0;for(const char *row=old;*row;){const char *e=strchr(row,'\n');size_t n=e?(size_t)(e-row):strlen(row);unsigned w=0;
+   for(size_t i=0;i<n;){uint32_t c;unsigned k=tn_text_unit(row+i,n-i,&c);w+=c<128?8u:16u;i+=k;}if(w>oldwide)oldwide=w;row+=n+(e?1:0);}
+  assert(oldwide>TIO_CORE_W);
+  char one[244];tm_one_line(big,TIO_CORE_W,TM_NEXT_FONT,one,sizeof one);unsigned w=0;for(size_t i=0,n=strlen(one);i<n;){uint32_t c;unsigned k=tn_text_unit(one+i,n-i,&c);w+=c<128?8u:16u;i+=k;}
+  assert(w<=TIO_CORE_W);
+  for(uint32_t c=32;c<127;c++)assert(tm_advance_lyric(c,TIO_FONT_MIN)>=8&&tm_advance_lyric(c,TIO_FONT_TITLE)==tm_advance(c,TIO_FONT_TITLE));}
  /* Bad bytes never swallow the tail: CRLF, tabs, zero width spaces, stray continuation bytes. */
  check("hello world\r",1,false);check("a\tb\nc",1,false);check("one\xe2\x80\x8b""two three",1,false);check("bad \x80 byte \xff here",1,false);
  {char b[64]="a\xe2\x80\x8b\r\tb\n c";tm_clean(b);assert(!strcmp(b,"a b  c"));char c2[16]="";tm_clean(c2);assert(!*c2);}
@@ -132,6 +148,6 @@ int main(void){
   /* A two row 24 px lyric still shows the next lyric, a three row lyric does not (the service hides the row on fit.next). */
   assert(check("The morning light is falling on the streets we used to know",1,false).next);
   assert(!check("The morning light is falling on the streets we used to know and every window glows",2,false).next);}
- printf("PASS tmg8 lyrics: 3 fit steps (24, 24, 16 px; no 20 px), Latin and Chinese, ellipsis only beyond step 3, next row hidden past 2 lines, inside bands M and B\n");
+ printf("PASS tmg8 lyrics: 3 fit steps (24, 24, 16 px; no 20 px), 16 px rows within turbo-px16's real widths, Latin and Chinese, ellipsis only beyond step 3, next row hidden past 2 lines, inside bands M and B\n");
  return 0;
 }

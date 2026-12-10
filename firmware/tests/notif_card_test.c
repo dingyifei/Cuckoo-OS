@@ -353,6 +353,16 @@ int main(void)
   assert(fb == NULL || fb == &roboto20);
   for (int i = 0; i < 6; i++) assert(fb != &chain[i]);
 
+  /* TMG24: tft_card16_covers agrees with the table: 4,294 code points in plane 0, ASCII and Latin-1 in, the GB2312 level 1 hanzi in,
+     traditional forms and emoji out (the music page's fit counts those at 20 px). */
+  {
+    unsigned n = 0;
+    for (uint32_t c = 0; c < 0x10000; c++) n += tft_card16_covers(c) ? 1u : 0u;
+    assert(n == 4294);
+    assert(tft_card16_covers(' ') && tft_card16_covers('i') && tft_card16_covers('~') && !tft_card16_covers(0x7f) && !tft_card16_covers(0x1f));
+    assert(tft_card16_covers(0x4e00) && tft_card16_covers(0x6211) && tft_card16_covers(0x2026) && tft_card16_covers(0xff01));   /* 一 我 … ！ */
+    assert(!tft_card16_covers(0x5011) && !tft_card16_covers(0x9019) && !tft_card16_covers(0x8aaa) && !tft_card16_covers(0x1f600));   /* 們 這 說 😀 */
+  }
   printf("PASS notif card 16 px: the boot path makes only the pair; the card font is made at the first card in LVGL heap, "
          "kept in the lock slot and reused with no new allocation (1000 calls); no node, stock font, wrapper, pair or "
          "built-in byte changes and nothing falls back into it; bitmap callback NULL for no buffer without reaching stock, "

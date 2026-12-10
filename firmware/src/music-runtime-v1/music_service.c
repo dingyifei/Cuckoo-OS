@@ -24,7 +24,7 @@ typedef struct {
 typedef struct {
  char raw[TM_CUR_RAW];TMMusic music;TNWidgets api;TMMusicSlot *slot;void *app,*timer,*root,*canvas,*labels[TM_LABELS],*bar;
  Frame frames[2];unsigned front;uint32_t token,last_frame,last_check,last_event,last_wheel;
- uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_tries,shown_slot;bool shown_ok,shown_next,retired,closing,waiting,focus_transition;TMInput input;
+ uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_tries,shown_slot;bool shown_ok,shown_next,retired,closing,waiting,focus_transition,px16;TMInput input;
 } Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern void stream_timer_delete(void *),*stream_event_user(void *),*stream_add_event(void *,void (*)(void *),uint32_t,void *);
@@ -42,6 +42,7 @@ extern void nav_stop_event(void *),native_text_color(void *,uint32_t,uint32_t),m
  * font, slot and guard the card uses; menu_text_font is the stock text-font setter nav_lvgl.c's labels use. */
 struct TFTFont;
 extern const struct TFTFont *notif_card_font_guarded(void);
+extern int tft_card16_covers(uint32_t);   /* font-v1/font_test.c: turbo-px16's table holds the code point */
 extern void menu_text_font(void *,void *,uint32_t);
 static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
 static bool same(const char *a,const char *b){if(!a)return false;for(unsigned i=0;i<96;i++){if(a[i]!=b[i])return false;if(!b[i])return true;}return false;}
@@ -66,14 +67,18 @@ static void request(Control *c,unsigned event){if(!c)return;c->request_id++;if(!
 static void close_view(Control *c,bool notify){if(!c)return;release(c);c->music.active=c->music.awake=false;c->waiting=false;if(c->root)c->closing=true;if(notify)request(c,TM_VIEW_CLOSED);}
 static void deleted(void *e){Control *c=stream_event_user(e);if(!c)return;c->root=NULL;c->canvas=NULL;for(unsigned i=0;i<TM_LABELS;i++)c->labels[i]=NULL;close_view(c,false);c->closing=false;}
 static void copy_text(char *out,size_t cap,const char *text){size_t n=strlen(text);if(n>=cap)n=cap-1;memcpy(out,text,n);out[n]=0;}
-/* The two 16 px rows (band M's next lyric, band T's track and hint) are made at TIO_FONT_MIN, stock's 16 px font. On a boot whose board guard
- * is on they then take turbo-px16: the card's font, made here when no card has made it yet this boot (LVGL thread, after the guard's decision,
+/* The page's 16 px rows (band M's next lyric, band T's track and hint, and the current lyric's last fit step, TM_CURRENT16) are made at
+ * TIO_FONT_MIN, stock's 16 px font. On a boot whose board guard is on they then take turbo-px16: the card's font, made here when no card has made it yet this boot (LVGL thread, after the guard's decision,
  * never at boot) and kept for the rest of the boot, so the labels never point at freed memory. Guard off, tripped or not decided yet, or no
  * card font (no lock state, heap out): they keep stock's 16 px font. Read once per page: a page made with one font keeps it. */
 static void rows_font(Control *c){
- const struct TFTFont *f=notif_card_font_guarded();if(!f)return;
- menu_text_font(c->labels[TM_NEXT],(void *)f,0);menu_text_font(c->labels[TM_TRACK],(void *)f,0);
+ const struct TFTFont *f=notif_card_font_guarded();c->px16=f!=NULL;if(!f)return;
+ menu_text_font(c->labels[TM_NEXT],(void *)f,0);menu_text_font(c->labels[TM_TRACK],(void *)f,0);menu_text_font(c->labels[TM_CURRENT16],(void *)f,0);
 }
+/* The lyric fit's advance while the rows draw in turbo-px16: tm_advance_lyric (music_layout.h), except that a code point turbo-px16's table
+ * lacks (a traditional hanzi, an emoji) draws from the card font's fallback, Roboto 20 and its chain, so it counts as 20 px. With stock's
+ * 16 px font every code point has a 16 px or narrower glyph, and tm_advance_lyric alone is used. */
+static unsigned adv_px16(uint32_t ch,unsigned font){unsigned a=tm_advance_lyric(ch,font);return font==TIO_FONT_MIN&&ch>=128&&a<TIO_FONT_BODY&&!tft_card16_covers(ch)?TIO_FONT_BODY:a;}
 static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root||c->closing||!c->api.idle(NULL))return false;
  Frame *f=&c->frames[1-c->front];
  /* LensMusic: current line (band B) and the line after it (band M); the previous line is dropped.
@@ -82,7 +87,8 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
  if(c->waiting){copy_text(cur,TM_CUR_RAW,tio_text(TT_MUSIC_PICK,lang));}
  else {int line=tm_line(&c->music,now);tm_text(&c->music,line,cur,TM_CUR_RAW);tm_text(&c->music,line+1,next,sizeof next);
   if(!c->music.lyrics_ready)copy_text(cur,TM_CUR_RAW,tio_text(TT_MUSIC_LYRICS,lang));}
- tm_clean(cur);tm_clean(next);TMFit fit=tm_fit_current(cur,f->current,sizeof f->current);tm_one_line(next,TIO_CORE_W,TM_NEXT_FONT,f->next,sizeof f->next);
+ tm_clean(cur);tm_clean(next);const TMAdvance adv=c->px16?adv_px16:tm_advance_lyric;
+ TMFit fit=tm_fit_current_with(cur,f->current,sizeof f->current,adv);tm_one_line_with(next,TIO_CORE_W,TM_NEXT_FONT,f->next,sizeof f->next,adv);
  /* Band T: the control hint (lens-high, fading) for TIO_HINT_MS after entry and every input, else the track in lens-mid. */
  bool hint=tio_hint_visible(&c->hint,now);uint32_t color=hint?tio_hint_color(&c->hint,now):TIO_LENS_MID;
  if(hint)copy_text(f->track,sizeof f->track,tio_text(c->music.playing?TT_MUSIC_CONTROLS_PAUSE:TT_MUSIC_CONTROLS_PLAY,lang));
