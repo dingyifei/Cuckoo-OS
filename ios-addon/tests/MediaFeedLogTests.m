@@ -129,7 +129,7 @@ int main(void){
   NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==7+11);Clean(nil);
   NSDictionary *byLabel=ByLabel(gr);
   CHECK([byLabel[@"Feed glasses counters"] isEqual:@"0 s ago, 10 pages"]);
-  CHECK([byLabel[@"Feed glasses diagnosis"] hasPrefix:@"AMS ran earlier on this boot (1004 link(s) adopted, 1007 start(s))"]);   // the fixture's numbers: phase byte 0, starts non-zero
+  CHECK([byLabel[@"Feed glasses diagnosis"] hasPrefix:@"AMS started earlier on this boot (1004 link(s) adopted, 1007 start(s)), but has not started since the last disconnect"]);   // the fixture's numbers: phase byte 0, starts non-zero
   CHECK([byLabel[@"Feed glasses install"] hasPrefix:@"done, guard seen (1002 ms), installed at 1003 ms, anchor ok, switch on, live installed"]);
   CHECK([byLabel[@"Feed glasses AMS start"] isEqual:@"links adopted 1004, evidence 1005 (kind 0), starts 1007, blocked 1008 (last: evidence)"]);
   CHECK([byLabel[@"Feed glasses subscribe"] isEqual:@"EU find -, found no, subscribe call -, done -"]);
@@ -159,7 +159,10 @@ int main(void){
   uint32_t again[TMC_WORDS];memcpy(again,gap,sizeof again);again[TMC_W_ADOPTIONS]=2;again[TMC_W_START_FIRES]=1;again[TMC_W_SEARCHES]=1;again[TMC_W_AMS_RESULTS]=1;
   again[TMC_W_START_BLOCKED]=3;again[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
-  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS ran earlier on this boot (2 link(s) adopted, 1 start(s)), but has not started on the current link: last blocked by evidence."]);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS started earlier on this boot (2 link(s) adopted, 1 start(s)), but has not started since the last disconnect (last block this boot: evidence)."]);
+  again[TMC_W_START_BLOCKED]=0;again[TMC_W_EVIDENCE_KIND]=0;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasSuffix:@"since the last disconnect (no start check blocked this boot)."]);
+  again[TMC_W_START_BLOCKED]=3;again[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;
   // Searching on the current link: starting.
   again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|1u<<24;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(again);

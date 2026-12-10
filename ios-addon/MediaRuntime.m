@@ -302,9 +302,10 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
  }
  // ANCS restarted discovery (Service Changed) and AMS stopped on this link; the start check needs the idle phase a reconnect sets.
  if(phase==6)return [NSString stringWithFormat:@"AMS stopped on the current link: ANCS restarted discovery (Service Changed stops %u). It waits for a reconnect.",w[TMC_W_OFF_PHASE]>>8];
- // The counters cover the whole boot: AMS that ran on an earlier link leaves starts behind while the current link sits idle.
- if(phase==0)return [NSString stringWithFormat:@"AMS ran earlier on this boot (%u link(s) adopted, %u start(s)), but has not started on the current link: %@.",
-  w[TMC_W_ADOPTIONS],w[TMC_W_START_FIRES],last];
+ // The counters cover the whole boot: AMS that started before a disconnect leaves starts behind while the phase is idle
+ // again (a new link adopted or not yet). The block bits are boot-wide too, so they are named as such.
+ if(phase==0)return [NSString stringWithFormat:@"AMS started earlier on this boot (%u link(s) adopted, %u start(s)), but has not started since the last disconnect (%@).",
+  w[TMC_W_ADOPTIONS],w[TMC_W_START_FIRES],blocked.count?[@"last block this boot: " stringByAppendingString:[blocked componentsJoinedByString:@", "]]:@"no start check blocked this boot"];
  return live==TMR_LIVE_RUNNING?@"AMS running.":[NSString stringWithFormat:@"AMS starting: %u search(es), %u AMS result(s).",w[TMC_W_SEARCHES],w[TMC_W_AMS_RESULTS]];
 }
 // The glasses' counters as rows: numbers and fixed names only.
