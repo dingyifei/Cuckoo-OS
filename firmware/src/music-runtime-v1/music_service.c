@@ -24,7 +24,8 @@ typedef struct {
 typedef struct {
  char raw[TM_CUR_RAW];TMMusic music;TNWidgets api;TMMusicSlot *slot;void *app,*timer,*root,*canvas,*labels[TM_LABELS],*bar;
  Frame frames[2];unsigned front;uint32_t token,last_frame,last_check,last_event,last_wheel;
- uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_tries,shown_slot;bool shown_ok,shown_next,retired,closing,waiting,focus_transition,px16;TMInput input;
+ uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_tries,shown_slot,rows_px16;bool shown_ok,shown_next,retired,closing,waiting,focus_transition;TMInput input;
+ const void *card,*stock16;   /* the page's two 16 px fonts: turbo-px16 (NULL when the page keeps stock) and stock's, menu_font(16, 0) */
 } Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern void stream_timer_delete(void *),*stream_event_user(void *),*stream_add_event(void *,void (*)(void *),uint32_t,void *);
@@ -43,6 +44,8 @@ extern void nav_stop_event(void *),native_text_color(void *,uint32_t,uint32_t),m
 struct TFTFont;
 extern const struct TFTFont *notif_card_font_guarded(void);
 extern int tft_card16_covers(uint32_t);   /* font-v1/font_test.c: turbo-px16's table holds the code point */
+extern void *menu_font(int,int);
+extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
 extern void menu_text_font(void *,void *,uint32_t);
 static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
 static bool same(const char *a,const char *b){if(!a)return false;for(unsigned i=0;i<96;i++){if(a[i]!=b[i])return false;if(!b[i])return true;}return false;}
@@ -68,17 +71,33 @@ static void close_view(Control *c,bool notify){if(!c)return;release(c);c->music.
 static void deleted(void *e){Control *c=stream_event_user(e);if(!c)return;c->root=NULL;c->canvas=NULL;for(unsigned i=0;i<TM_LABELS;i++)c->labels[i]=NULL;close_view(c,false);c->closing=false;}
 static void copy_text(char *out,size_t cap,const char *text){size_t n=strlen(text);if(n>=cap)n=cap-1;memcpy(out,text,n);out[n]=0;}
 /* The page's 16 px rows (band M's next lyric, band T's track and hint, and the current lyric's last fit step, TM_CURRENT16) are made at
- * TIO_FONT_MIN, stock's 16 px font. On a boot whose board guard is on they then take turbo-px16: the card's font, made here when no card has made it yet this boot (LVGL thread, after the guard's decision,
- * never at boot) and kept for the rest of the boot, so the labels never point at freed memory. Guard off, tripped or not decided yet, or no
- * card font (no lock state, heap out): they keep stock's 16 px font. Read once per page: a page made with one font keeps it. */
-static void rows_font(Control *c){
- const struct TFTFont *f=notif_card_font_guarded();c->px16=f!=NULL;if(!f)return;
- menu_text_font(c->labels[TM_NEXT],(void *)f,0);menu_text_font(c->labels[TM_TRACK],(void *)f,0);menu_text_font(c->labels[TM_CURRENT16],(void *)f,0);
+ * TIO_FONT_MIN, stock's 16 px font. On a boot whose board guard is on the page also gets turbo-px16: the card's font, made here when no card
+ * has made it yet this boot (LVGL thread, after the guard's decision, never at boot) and kept for the rest of the boot, so the labels never
+ * point at freed memory. Guard off, tripped or not decided yet, or no card font (no lock state, heap out): every row keeps stock's 16 px
+ * font. The card font is read once per page; which of the two fonts a row draws in is decided per row and per text (rows_text). */
+#define TM_ROW_NEXT 1u
+#define TM_ROW_TRACK 2u
+#define TM_ROW_CUR16 4u
+static void *row_label(Control *c,unsigned row){return c->labels[row==TM_ROW_NEXT?TM_NEXT:row==TM_ROW_TRACK?TM_TRACK:TM_CURRENT16];}
+/* A row's font is written only when its choice changes (rows_px16 holds the choice of the three rows), never on a frame that keeps it. */
+static void row_font(Control *c,unsigned row,bool px16){
+ if(((c->rows_px16&row)!=0)==px16)return;
+ const void *f=px16?c->card:c->stock16;if(!f)return;
+ menu_text_font(row_label(c,row),(void *)f,0);c->rows_px16=(uint8_t)(px16?c->rows_px16|row:c->rows_px16&~row);
+ native_log(1,0,0,0,"[TurboMusic] row %u font %s",row,px16?"px16":"stock16");
 }
-/* The lyric fit's advance while the rows draw in turbo-px16: tm_advance_lyric (music_layout.h), except that a code point turbo-px16's table
- * lacks (a traditional hanzi, an emoji) draws from the card font's fallback, Roboto 20 and its chain, so it counts as 20 px. With stock's
- * 16 px font every code point has a 16 px or narrower glyph, and tm_advance_lyric alone is used. */
-static unsigned adv_px16(uint32_t ch,unsigned font){unsigned a=tm_advance_lyric(ch,font);return font==TIO_FONT_MIN&&ch>=128&&a<TIO_FONT_BODY&&!tft_card16_covers(ch)?TIO_FONT_BODY:a;}
+static void rows_font(Control *c){
+ const struct TFTFont *f=notif_card_font_guarded();c->card=f;c->stock16=menu_font(TIO_FONT_MIN,0);c->rows_px16=0;
+ if(!f)return;
+ row_font(c,TM_ROW_NEXT,true);row_font(c,TM_ROW_TRACK,true);row_font(c,TM_ROW_CUR16,true);
+}
+/* TMG24 (option b): a row whose text holds a code point turbo-px16's table lacks (a traditional hanzi, an emoji) draws the whole row in stock's
+ * 16 px font, which has a glyph of 16 px or less for each; a row whose text the table holds wholly draws in turbo-px16. ASCII is always in
+ * the table. The fit measures both alike (tm_advance_lyric), which errs wide for either font. */
+static bool text_px16(const char *s){
+ for(size_t n=strlen(s),i=0;i<n;){uint32_t ch;unsigned k=tn_text_unit(s+i,n-i,&ch);if(!k){i++;continue;}if(ch>=128&&!tft_card16_covers(ch))return false;i+=k;}
+ return true;
+}
 static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root||c->closing||!c->api.idle(NULL))return false;
  Frame *f=&c->frames[1-c->front];
  /* LensMusic: current line (band B) and the line after it (band M); the previous line is dropped.
@@ -87,8 +106,8 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
  if(c->waiting){copy_text(cur,TM_CUR_RAW,tio_text(TT_MUSIC_PICK,lang));}
  else {int line=tm_line(&c->music,now);tm_text(&c->music,line,cur,TM_CUR_RAW);tm_text(&c->music,line+1,next,sizeof next);
   if(!c->music.lyrics_ready)copy_text(cur,TM_CUR_RAW,tio_text(TT_MUSIC_LYRICS,lang));}
- tm_clean(cur);tm_clean(next);const TMAdvance adv=c->px16?adv_px16:tm_advance_lyric;
- TMFit fit=tm_fit_current_with(cur,f->current,sizeof f->current,adv);tm_one_line_with(next,TIO_CORE_W,TM_NEXT_FONT,f->next,sizeof f->next,adv);
+ tm_clean(cur);tm_clean(next);
+ TMFit fit=tm_fit_current(cur,f->current,sizeof f->current);tm_one_line(next,TIO_CORE_W,TM_NEXT_FONT,f->next,sizeof f->next);
  /* Band T: the control hint (lens-high, fading) for TIO_HINT_MS after entry and every input, else the track in lens-mid. */
  bool hint=tio_hint_visible(&c->hint,now);uint32_t color=hint?tio_hint_color(&c->hint,now):TIO_LENS_MID;
  if(hint)copy_text(f->track,sizeof f->track,tio_text(c->music.playing?TT_MUSIC_CONTROLS_PAUSE:TT_MUSIC_CONTROLS_PLAY,lang));
@@ -97,6 +116,9 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
   f->track[n]=0;}
  tm_art_tile(c->music.cover_ready?c->music.cover:NULL,f->pixels);
  c->api.buffer(NULL,c->canvas,f->pixels,TM_ART,TM_ART);
+ /* Each 16 px row's font for its text (option b, text_px16); row_font writes only a change. A hidden row keeps its last choice. */
+ if(c->card){row_font(c,TM_ROW_TRACK,text_px16(f->track));if(fit.next)row_font(c,TM_ROW_NEXT,text_px16(f->next));
+  if(fit.font==TIO_FONT_MIN)row_font(c,TM_ROW_CUR16,text_px16(f->current));}
  /* The current lyric is never truncated (LyricStack): the label of the fitted font takes the box, bottom-aligned on band B, growing up into
   * band M past two lines; the others are hidden and emptied. The next lyric's row is hidden whenever the lyric needs more than two lines. */
  {static const unsigned cur_label[TM_CUR_SLOTS]={TM_CURRENT,TM_CURRENT16};const unsigned on=tm_cur_slot(fit.font);TIORect r=tm_cur_rect_for(&fit);

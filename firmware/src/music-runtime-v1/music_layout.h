@@ -4,8 +4,9 @@
  * Kept out of music.c, which is byte-shared with the phone, so no wire or shared-source change.
  * Band T: 36x36 artwork tile and the track in lens-mid at 16 px, replaced by the transient control hint.
  * Band M: the next lyric, one line of 16 px in lens-high. Band B: the current lyric in lens-full, bottom-aligned on y 172.
- * TMG24: both 16 px rows draw in turbo-px16, the notification card's font (music_service.c rows_font), on a boot whose board guard is
- * on; otherwise in stock's 16 px font. Before TMG24 they asked for 20 px (next) and 18 px (track): the 20 px default chain starts with
+ * TMG24: the 16 px rows (track, next lyric, and the current lyric's 16 px step) draw in turbo-px16, the notification card's font
+ * (music_service.c rows_font), on a boot whose board guard is on, each row only while turbo-px16's table holds its whole text; otherwise
+ * that row draws in stock's 16 px font (music_service.c text_px16). Before TMG24 they asked for 20 px (next) and 18 px (track): the 20 px default chain starts with
  * the 12 px pixel tables (font-v1 tft_preload_shim), so the next lyric drew 12 px glyphs.
  * The current lyric fits in this order (tm_fit_current): 1) up to 2 lines of 24 px in band B with the next lyric shown;
  * 2) up to 4 lines of 24 px growing up into band M (top y 60) with the next lyric hidden; 3) 5 lines of 16 px. Only text that still
