@@ -54,6 +54,9 @@ int main(int argc, char **argv) {
   /* A TMC1 counters page (the codec's encoder) and the TMQ1 op 2 request for it. */
   TMCPage cp = {.request = 55, .page = 1, .pages = TMC_PAGES, .words = {1, 2, 300, 70000}}; tmc_encode(raw, &cp);
   tms_carrier(car, raw, true); hex("tmc", car, 74);
+  /* A TMC1 page the codec encodes but tmc_decode refuses: page not below pages (valid CRC). */
+  TMCPage cb = {.request = 57, .page = TMC_PAGES, .pages = TMC_PAGES}; tmc_encode(raw, &cb);
+  tms_carrier(car, raw, true); hex("tmcbad", car, 74);
   TMQCommand q3 = {56, TMQ_COUNTERS, 1}; tmq_encode(raw, &q3); tms_carrier(car, raw, false); hex("tms56", car, 74);
   return 0;
 }
@@ -144,7 +147,7 @@ def main():
         lines1 = [json.dumps(r) for r in cap1]
         lines1.insert(3, "{not json")
         cap2 = [d2n_call(30, fx["tms55"]), n2d(31, fx["tmr55"]), n2d(32, fx["tmc"]), d2n_call(33, fx["tms56"]),
-                counters_note(34, 56, 1, 10, [1, 2, 300, 70000])]
+                counters_note(34, 56, 1, 10, [1, 2, 300, 70000]), n2d(35, fx["tmcbad"])]
         d = os.path.join(tmp, "caps")
         os.mkdir(d)
         with open(os.path.join(d, "wirelog-20261210-010200.jsonl"), "w") as f:
@@ -172,8 +175,9 @@ def main():
             "32 2026-12-10T01:02:32Z rx TMC1 page=1/10 req=55 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000",
             "33 2026-12-10T01:03:33Z tx TMS counters req=56 page=1 src=carrier",
             "34 2026-12-10T01:02:34Z rx TMC1 page=1/10 req=56 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000 src=note",
+            "35 2026-12-10T01:02:35Z rx BAD invalid rec=TMR:",   # a TMC1 page tmc_decode refuses
         ]
-        summary = "summary STATE=2 TRACK=1 TITLE=2 ARTIST=1 ALBUM=1 TMC1=2 bad=1 tms=3 tmr=3 unmatched=1 skipped=1 truncated=0"
+        summary = "summary STATE=2 TRACK=1 TITLE=2 ARTIST=1 ALBUM=1 TMC1=2 bad=2 tms=3 tmr=3 unmatched=1 skipped=1 truncated=0"
         got = run(d)
         assert got == expect + [summary], "\n".join(got)
         for name in ("Test", "Song", "Artist", "Album", "é"):

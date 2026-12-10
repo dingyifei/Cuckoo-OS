@@ -129,7 +129,7 @@ int main(void){
   NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==7+11);Clean(nil);
   NSDictionary *byLabel=ByLabel(gr);
   CHECK([byLabel[@"Feed glasses counters"] isEqual:@"0 s ago, 10 pages"]);
-  CHECK([byLabel[@"Feed glasses diagnosis"] hasPrefix:@"AMS starting"]);   // the fixture's numbers: starts and searches non-zero
+  CHECK([byLabel[@"Feed glasses diagnosis"] hasPrefix:@"AMS ran earlier on this boot (1004 link(s) adopted, 1007 start(s))"]);   // the fixture's numbers: phase byte 0, starts non-zero
   CHECK([byLabel[@"Feed glasses install"] hasPrefix:@"done, guard seen (1002 ms), installed at 1003 ms, anchor ok, switch on, live installed"]);
   CHECK([byLabel[@"Feed glasses AMS start"] isEqual:@"links adopted 1004, evidence 1005 (kind 0), starts 1007, blocked 1008 (last: evidence)"]);
   CHECK([byLabel[@"Feed glasses subscribe"] isEqual:@"EU find -, found no, subscribe call -, done -"]);
@@ -151,9 +151,30 @@ int main(void){
   gap[TMC_W_ADOPTIONS]=1;gap[TMC_W_START_BLOCKED]=2;gap[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"Installed and the iPhone link adopted, but AMS never started: the start check has not passed (last blocked by evidence)."]);
-  // Running and sending; stopped by the deadline; refused.
+  // Adopted but no ANCS write or subscribe completion yet: nothing has blocked the start, it has not been tried.
+  gap[TMC_W_START_BLOCKED]=0;gap[TMC_W_EVIDENCE_KIND]=0;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"Installed and the iPhone link adopted, but AMS never started: the start check has not passed (no ANCS write or subscribe completion yet)."]);
+  // AMS ran on an earlier link this boot; the current link is idle and its start is blocked: the gap, not "starting".
+  uint32_t again[TMC_WORDS];memcpy(again,gap,sizeof again);again[TMC_W_ADOPTIONS]=2;again[TMC_W_START_FIRES]=1;again[TMC_W_SEARCHES]=1;again[TMC_W_AMS_RESULTS]=1;
+  again[TMC_W_START_BLOCKED]=3;again[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS ran earlier on this boot (2 link(s) adopted, 1 start(s)), but has not started on the current link: last blocked by evidence."]);
+  // Searching on the current link: starting.
+  again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|1u<<24;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS starting: 1 search(es), 1 AMS result(s)."]);
+  // Service Changed stopped AMS on the current link (phase STOPPED, no failure site).
+  again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|6u<<24;again[TMC_W_OFF_PHASE]=1u<<8;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped on the current link: ANCS restarted discovery (Service Changed stops 1). It waits for a reconnect."]);
+  // Running and sending; running with every send refused; stopped by the deadline; refused.
   uint32_t run[TMC_WORDS];memcpy(run,gap,sizeof run);run[TMC_W_STATE]=TMR_LIVE_RUNNING|1u<<8|5u<<24;run[TMC_W_START_FIRES]=1;run[TMC_W_SEARCHES]=1;run[TMC_W_SENT_STATE]=3;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS running and records sent to the phone."]);
+  run[TMC_W_SENT_STATE]=0;run[TMC_W_SEND_FAILS]=4;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS running, but no record reached the phone: the glasses' link refused 4 send(s)."]);
+  run[TMC_W_SEND_FAILS]=0;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasPrefix:@"AMS running, but no record sent yet"]);
   run[TMC_W_STATE]=TMR_LIVE_RESTART|1u<<8|1u<<16|1u<<24;run[TMC_W_FAIL]=(uint32_t)TMC_OFF_DEADLINE<<24;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped for this boot (no answer within 5 s). It starts again after the glasses restart."]);
   gap[TMC_W_INSTALL]=TMC_INSTALL_REFUSED_WORDS|1u<<8|1u<<16|1u<<24;
@@ -176,6 +197,14 @@ int main(void){
   { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
     CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
   CHECK(CounterSends()==c0+1);SetLink(TIOProtocolLinkUp);Status(tmg24);
+  // The same glasses, still latched, leave the gate mid-read (a firmware stage starts): page 0 is taken, page 1 not asked.
+  Advance(31);c0=CounterSends();TIOMediaWireLogReadCounters(YES);CHECK(CounterSends()==c0+1);
+  NSData *rs=Sent.lastObject;CHECK(tms_uncarrier(rs.bytes,rs.length,raw1,false)&&tmq_decode(raw1,32,&q1));
+  OTAStage=3;CHECK(TIOMediaSupported());
+  { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
+  CHECK(CounterSends()==c0+1);CHECK(![ByLabel(TIOMediaWireLogRows())[@"Feed glasses counters"] isEqual:@"reading"]);
+  OTAStage=0;Status(tmg24);
   // A complete set, then a read that times out after some pages: the rows keep the complete set.
   Advance(31);TIOMediaWireLogReadCounters(YES);uint32_t full[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)full[i]=0;full[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;full[TMC_W_ADOPTIONS]=42;
   full[TMC_W_SUBSCRIBE]=0x00ffffffu;full[TMC_W_WRITES]=0xffffffffu;AnswerCounters(full);

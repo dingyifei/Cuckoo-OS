@@ -29,7 +29,8 @@ static NSMutableArray<NSData *> *Sent;static NSUInteger Business15;
 NSString *TIOProtocolDevice(void){return Device;}
 TIOProtocolLink TIOProtocolLinkState(void){return Link;}
 BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){if(business==15)Business15++;[Sent addObject:payload];return YES;}
-NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
+static int OTAStage;   // a firmware stage in progress (non-zero) keeps status asks and counter reads off
+NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(OTAStage)};}
 BOOL TIOAppPresenceAllows(NSInteger state){return YES;}
 @implementation TIOAppPresence
 - (instancetype)initWithCenter:(NSNotificationCenter *)center left:(void(^)(void))left back:(void(^)(void))back{return [super init];}

@@ -291,12 +291,20 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
  if(site||off)return [NSString stringWithFormat:@"AMS stopped for this boot (%@). It starts again after the glasses restart.",site?@"a Bluetooth step failed: see Feed glasses failure":off==TMC_OFF_DEADLINE?@"no answer within 5 s":off==TMC_OFF_SWITCH?@"switched off":@"lock anchor lost"];
  if(phase==5){
   unsigned sent=w[TMC_W_SENT_STATE]+w[TMC_W_SENT_TITLE]+w[TMC_W_SENT_ARTIST]+w[TMC_W_SENT_ALBUM]+w[TMC_W_SENT_TRACK];
-  return sent?@"AMS running and records sent to the phone.":@"AMS running, but no record sent yet: the iPhone has sent no song information since it started.";
+  return sent?@"AMS running and records sent to the phone.":w[TMC_W_SEND_FAILS]?[NSString stringWithFormat:@"AMS running, but no record reached the phone: the glasses' link refused %u send(s).",w[TMC_W_SEND_FAILS]]:
+   @"AMS running, but no record sent yet: the iPhone has sent no song information since it started.";
  }
+ // Why the start check has not passed, or that it has not been tried (it runs only after an ANCS write or subscribe completion).
+ NSString *last=blocked.count?[NSString stringWithFormat:@"last blocked by %@",[blocked componentsJoinedByString:@", "]]:@"no ANCS write or subscribe completion yet";
  if(!w[TMC_W_START_FIRES]&&!w[TMC_W_SEARCHES]){
   if(!w[TMC_W_ADOPTIONS])return @"Installed, but AMS never started: no ANCS event since install. It waits for the iPhone's next notification (or a reconnect).";
-  return [NSString stringWithFormat:@"Installed and the iPhone link adopted, but AMS never started: the start check has not passed (last blocked by %@).",blocked.count?[blocked componentsJoinedByString:@", "]:@"nothing yet"];
+  return [NSString stringWithFormat:@"Installed and the iPhone link adopted, but AMS never started: the start check has not passed (%@).",last];
  }
+ // ANCS restarted discovery (Service Changed) and AMS stopped on this link; the start check needs the idle phase a reconnect sets.
+ if(phase==6)return [NSString stringWithFormat:@"AMS stopped on the current link: ANCS restarted discovery (Service Changed stops %u). It waits for a reconnect.",w[TMC_W_OFF_PHASE]>>8];
+ // The counters cover the whole boot: AMS that ran on an earlier link leaves starts behind while the current link sits idle.
+ if(phase==0)return [NSString stringWithFormat:@"AMS ran earlier on this boot (%u link(s) adopted, %u start(s)), but has not started on the current link: %@.",
+  w[TMC_W_ADOPTIONS],w[TMC_W_START_FIRES],last];
  return live==TMR_LIVE_RUNNING?@"AMS running.":[NSString stringWithFormat:@"AMS starting: %u search(es), %u AMS result(s).",w[TMC_W_SEARCHES],w[TMC_W_AMS_RESULTS]];
 }
 // The glasses' counters as rows: numbers and fixed names only.
