@@ -54,6 +54,12 @@ int main(void){
  assert(TIO_FONT_TITLE==24&&TIO_FONT_BODY==20&&TIO_FONT_MIN==16&&TIO_LINE(24)==28&&TIO_LINE(20)==24&&TIO_LINE(16)==20);
  assert(tio_band(TIO_SURFACE_PAGE,TIO_BAND_B).y1==172&&tio_band(TIO_SURFACE_PAGE,TIO_BAND_B).y0==112&&tio_band(TIO_SURFACE_PAGE,TIO_BAND_M).y0==56);
  {TMFit f={1,24,4,false};assert(tm_cur_rect_for(&f).y==60);}   /* four 24 px lines reach y 60 */
+ /* TMG24: the next lyric and the track are 16 px rows (turbo-px16, line 18, in a 20 px box). The track's 18 px line is centred on the
+  * 36 px tile (y 16..52: line y 25..43, box to 45); the next row keeps y 76 in band M. */
+ {TIORect a=tm_art_rect(),tr=tm_track_rect(),nx=tm_next_rect();
+  assert(TM_NEXT_FONT==TIO_FONT_MIN&&TM_TRACK_FONT==TIO_FONT_MIN&&TM_PX16_LINE==18);
+  assert(a.y==16&&a.h==36&&tr.y==25&&tr.h==20&&tr.y-a.y==a.y+a.h-(tr.y+TM_PX16_LINE)&&tr.x==88&&tr.x+tr.w==TIO_CORE_X1);
+  assert(nx.y==76&&nx.h==20&&nx.x==TIO_CORE_X0&&nx.w==TIO_CORE_W);}
  for(unsigned s=0;s<TM_CUR_SLOTS;s++){TIORect r=tm_cur_rect(s);assert(r.y+r.h==172&&r.y>=60&&r.w==460&&tm_cur_slot(tm_cur_slot_font(s))==s);}
  /* Chinese: 19 characters per 24 px row, 23 per 20 px row, 28 per 16 px row (the firmware's estimate is one em per glyph). */
  for(unsigned n=1;n<=140;n++){cjk(t,n);bool over=false;unsigned step=n<=38?1:n<=76?2:n<=92?3:n<=140?4:0;(void)over;check(t,step,false);}

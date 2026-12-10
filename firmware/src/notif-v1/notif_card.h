@@ -37,8 +37,13 @@ static inline bool notif_card_on(void)
 /* The card's 16 px font: made at the first call (font-v1 tft_card16_font_new) and kept in the lock's heap state for the
    rest of the boot, so every later call returns the same font. NULL when there is no lock state, the font could not be
    made (no built-in callbacks, heap out) or was not made yet for those reasons; the card then keeps stock's 20 px font.
-   Called only by notif_card_measure_font after G read true. LVGL thread only. */
+   Called only by notif_card_measure_font and notif_card_font_guarded, each after G read true. LVGL thread only. */
 const TFTFont *notif_card_font(void);
+
+/* TMG24: the music page's next-lyric and track rows (music-runtime-v1/music_service.c) in the card font. G true: notif_card_font() (made
+   here when the page opens before any card this boot; NULL when it cannot be made); G false: NULL, nothing made or written. The page then
+   keeps stock's 16 px font. LVGL thread only (the music page is built on it). */
+const TFTFont *notif_card_font_guarded(void);
 
 /* The target of 'Call site notif_label_font', in place of the label style function's long-mode call: the stock call with
    the same arguments, and nothing else. The labels' font is set at every layout pass by notif_card_measure_font, from the
@@ -67,7 +72,8 @@ const TFTFont *notif_card_measure_font(const uint8_t *page, const TFTFont *stock
    finds one on the label itself and does not walk the parents. With G false the function is not called. */
 int notif_card_font_on(const uint8_t *page);
 
-/* TMG24 F2 (notif_geom.c took_geometry): whether this boot has made the card font, i.e. a G-true layout pass ran. One slot
+/* TMG24 F2 (notif_geom.c took_geometry): whether this boot has made the card font, i.e. a G-true layout pass ran or the music page opened
+   with G true (notif_card_font_guarded; took_geometry then still needs the icon's opa 0x77, which only a geometry card has). One slot
    lookup (the lock's heap state, UI thread), read only: no font is made and nothing is written. 0 with no lock state. */
 int notif_card_font_made(void);
 

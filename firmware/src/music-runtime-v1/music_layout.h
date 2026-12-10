@@ -2,8 +2,11 @@
 #define TURBO_MUSIC_LAYOUT_H
 /* LensMusic (docs/design-system/screens/LensMusic.dc.html, components/LyricStack), TMG7; TMG8 never truncates the current lyric.
  * Kept out of music.c, which is byte-shared with the phone, so no wire or shared-source change.
- * Band T: 36x36 artwork tile and the track in lens-mid, replaced by the transient control hint.
- * Band M: the next lyric, one line of lens-body in lens-high. Band B: the current lyric in lens-full, bottom-aligned on y 172.
+ * Band T: 36x36 artwork tile and the track in lens-mid at 16 px, replaced by the transient control hint.
+ * Band M: the next lyric, one line of 16 px in lens-high. Band B: the current lyric in lens-full, bottom-aligned on y 172.
+ * TMG24: both 16 px rows draw in turbo-px16, the notification card's font (music_service.c rows_font), on a boot whose board guard is
+ * on; otherwise in stock's 16 px font. Before TMG24 they asked for 20 px (next) and 18 px (track): the 20 px default chain starts with
+ * the 12 px pixel tables (font-v1 tft_preload_shim), so the next lyric drew 12 px glyphs.
  * The current lyric fits in this order (tm_fit_current): 1) up to 2 lines of 24 px in band B with the next lyric shown;
  * 2) up to 4 lines of 24 px growing up into band M (top y 60) with the next lyric hidden; 3) 4 lines of 20 px;
  * 4) 5 lines of 16 px. Only text that still does not fit at step 4 ends in an ellipsis. The previous line is dropped.
@@ -14,13 +17,16 @@
 #define TM_ART_FRAME 2
 #define TM_ART_LEVEL 0x77u /* artwork never brighter than lens-mid */
 #define TM_ART_SRC 144
-#define TM_NEXT_FONT TIO_FONT_BODY
+#define TM_NEXT_FONT TIO_FONT_MIN    /* the size the row is measured and boxed at; drawn in turbo-px16 (or stock's 16 px font) */
 #define TM_CUR_FONT TIO_FONT_TITLE
-#define TM_TRACK_FONT TIO_FONT_LABEL
+#define TM_TRACK_FONT TIO_FONT_MIN
+#define TM_PX16_LINE 18              /* turbo-px16's line height (font-v1/font16_tables.inc, tft_uni16_font); stock's 16 px font is 19 */
+_Static_assert(TM_PX16_LINE<=TIO_LINE(TM_TRACK_FONT)&&19<=TIO_LINE(TM_TRACK_FONT),"either 16 px font's line fits the row's box");
 #define TM_ROW_GAP 12
 static inline TIORect tm_art_rect(void){TIOSpan t=tio_band(TIO_SURFACE_PAGE,TIO_BAND_T);return (TIORect){TIO_CORE_X0,t.y0+(t.y1-t.y0-TM_ART)/2,TM_ART,TM_ART};}
-/* The track label sits right of the tile on the tile's centre line; the hint takes the core row instead. */
-static inline TIORect tm_track_rect(void){TIORect a=tm_art_rect();int h=TIO_LINE(TM_TRACK_FONT);int x=a.x+a.w+TM_ROW_GAP;return (TIORect){x,a.y+(a.h-h)/2,TIO_CORE_X1-x,h};}
+/* The track label sits right of the tile on the tile's centre line; the hint takes the core row instead. The label draws its line from the
+ * box top, so the turbo-px16 line (18 px), not the 20 px box, is centred on the tile: y 25 for the tile at y 16. */
+static inline TIORect tm_track_rect(void){TIORect a=tm_art_rect();int h=TIO_LINE(TM_TRACK_FONT);int x=a.x+a.w+TM_ROW_GAP;return (TIORect){x,a.y+(a.h-TM_PX16_LINE)/2,TIO_CORE_X1-x,h};}
 static inline TIORect tm_next_rect(void){TIOSpan m=tio_band(TIO_SURFACE_PAGE,TIO_BAND_M);return (TIORect){TIO_CORE_X0,m.y0+20,TIO_CORE_W,TIO_LINE(TM_NEXT_FONT)};}   /* 76: the board's row */
 /* The current lyric is bottom-aligned on band B's bottom edge (LyricStack, PriorityBands): the line closest to the eye's resting line of
  * sight. Its box is sized to the wrapped line count at the fitted font; TMFit says which. */

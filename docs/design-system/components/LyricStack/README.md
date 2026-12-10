@@ -4,7 +4,8 @@ Synced lyrics on the glasses: the current line in band B, the next line in M, th
 
 **Rules**
 - **Current line:** `lens-title` in `lens-full`, up to two wrapped lines, which fill band B.
-- **Next line:** one line of `lens-body` in `lens-high`. It is the preview of what to sing next.
+- **Next line:** one line of `lens-min` (16px) in `lens-high`. It is the preview of what to sing next.
 - **The previous line is dropped.** It has already been heard, so it isn't worth a band.
-- **Track in T:** `lens-label`/`lens-mid`, with optional 36×36 artwork in `lens-mid`. Album art at 144px is too large for an ambient role.
+- **Track in T:** `lens-min`/`lens-mid`, centred on the optional 36×36 artwork in `lens-mid`. Album art at 144px is too large for an ambient role.
+- **Both 16px rows** draw in turbo-px16, the notification card's pixel font (TMG24). The firmware's 20px font starts with 12px pixel tables, so the next line drew 12px glyphs before TMG24.
 - **Controls** use the transient hint, not a permanent line.

@@ -39,6 +39,11 @@ extern uint32_t nav_always_on(const char *);
 extern void nav_release_always_on(const char *,uint32_t),nav_screen_on(bool);
 extern unsigned native_event_code(void *),native_event_key(void *);
 extern void nav_stop_event(void *),native_text_color(void *,uint32_t,uint32_t),menu_opa(void *,uint8_t,uint32_t);
+/* TMG24: the next-lyric and track rows draw in the notification card's 16 px font (notif-v1/notif_card.c notif_card_font_guarded), the
+ * font, slot and guard the card uses; menu_text_font is the stock text-font setter nav_lvgl.c's labels use. */
+struct TFTFont;
+extern const struct TFTFont *notif_card_font_guarded(void);
+extern void menu_text_font(void *,void *,uint32_t);
 static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
 static bool same(const char *a,const char *b){if(!a)return false;for(unsigned i=0;i<96;i++){if(a[i]!=b[i])return false;if(!b[i])return true;}return false;}
 static void *manager(void){return ptr(tio_launcher_global,TIO_STOCK_LAUNCHER_MANAGER);}
@@ -62,6 +67,14 @@ static void request(Control *c,unsigned event){if(!c)return;c->request_id++;if(!
 static void close_view(Control *c,bool notify){if(!c)return;release(c);c->music.active=c->music.awake=false;c->waiting=false;if(c->root)c->closing=true;if(notify)request(c,TM_VIEW_CLOSED);}
 static void deleted(void *e){Control *c=stream_event_user(e);if(!c)return;c->root=NULL;c->canvas=NULL;for(unsigned i=0;i<TM_LABELS;i++)c->labels[i]=NULL;close_view(c,false);c->closing=false;}
 static void copy_text(char *out,size_t cap,const char *text){size_t n=strlen(text);if(n>=cap)n=cap-1;memcpy(out,text,n);out[n]=0;}
+/* The two 16 px rows (band M's next lyric, band T's track and hint) are made at TIO_FONT_MIN, stock's 16 px font. On a boot whose board guard
+ * is on they then take turbo-px16: the card's font, made here when no card has made it yet this boot (LVGL thread, after the guard's decision,
+ * never at boot) and kept for the rest of the boot, so the labels never point at freed memory. Guard off, tripped or not decided yet, or no
+ * card font (no lock state, heap out): they keep stock's 16 px font. Read once per page: a page made with one font keeps it. */
+static void rows_font(Control *c){
+ const struct TFTFont *f=notif_card_font_guarded();if(!f)return;
+ menu_text_font(c->labels[TM_NEXT],(void *)f,0);menu_text_font(c->labels[TM_TRACK],(void *)f,0);
+}
 static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root||c->closing||!c->api.idle(NULL))return false;
  Frame *f=&c->frames[1-c->front];
  /* LensMusic: current line (band B) and the line after it (band M); the previous line is dropped.
@@ -108,6 +121,7 @@ static bool enter(Control *c){if(!owns(c)||!paired()||c->closing)return false;
   for(unsigned i=0;i<TM_LABELS;i++){c->labels[i]=c->api.label(NULL,c->root,fonts[i]);if(!c->labels[i])goto fail;
    c->api.place(NULL,c->labels[i],rects[i].x,rects[i].y,rects[i].w,rects[i].h);if(c->api.clip_text)c->api.clip_text(NULL,c->labels[i]);
    if(c->api.color)c->api.color(NULL,c->labels[i],colors[i]);}}
+ rows_font(c);
  c->shown_ok=false;c->track_color=TIO_LENS_MID;tio_hint_init(&c->hint);tio_hint_enter(&c->hint,stream_tick());
  if(!stream_add_event(c->root,deleted,TIO_STOCK_EVENT_DELETE,c))goto fail;
  if(!render(c,stream_tick()))goto fail;c->api.visible(NULL,c->root,true);if(!wake(c))goto fail;return true;

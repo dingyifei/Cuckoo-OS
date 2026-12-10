@@ -94,6 +94,14 @@ const TFTFont *notif_card_font(void)
   return *slot;
 }
 
+/* TMG24: the music page's two 16 px rows (music-runtime-v1/music_service.c rows_font). G read once: true gives the card font, made here
+   if no card made it yet (the same slot, so the card and the page share the one font kept for the boot); false gives NULL and the page
+   keeps stock's 16 px font. Nothing else is written. */
+const TFTFont *notif_card_font_guarded(void)
+{
+  return notif_card_on() ? notif_card_font() : NULL;
+}
+
 void notif_card_long_mode(void *label, uint32_t mode)
 {
   tio_lv_label_set_long_mode(label, mode);   /* stock's call alone: no font here (see the file comment) */
