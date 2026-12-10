@@ -107,6 +107,11 @@ static inline TMFit tm_fit_current_with(const char *raw,char *out,size_t cap,TMA
 }
 static inline TMFit tm_fit_current(const char *raw,char *out,size_t cap){return tm_fit_current_with(raw,out,cap,tm_advance_lyric);}
 /* The box of the fitted lyric: its lines at the fitted font, ending on band B's bottom edge (a one-line lyric sits on the bottom row). */
+/* TMG24: the box of `lines` rows at a pitch of `line` px, ending on band B's bottom edge. The label draws its rows from the box top at the
+ * font's own line height, so a box sized at that pitch puts the last row's box on y 172. The 16 px step passes the line height of the font
+ * its label draws in (music_service.c cur16_line: turbo-px16 18, stock's 16 px font its own); TIO_LINE(16) = 20 left the block 2 px per row
+ * above y 172 (10 px at five rows in turbo-px16, 5 in stock 16). */
+static inline TIORect tm_cur_rect_lines(unsigned lines,int line){TIOSpan b=tio_band(TIO_SURFACE_PAGE,TIO_BAND_B);int h=(int)lines*line;return (TIORect){TIO_CORE_X0,b.y1-h,TIO_CORE_W,h};}
 static inline TIORect tm_cur_rect_for(const TMFit *f){TIOSpan b=tio_band(TIO_SURFACE_PAGE,TIO_BAND_B);int h=(int)f->lines*TIO_LINE(f->font);return (TIORect){TIO_CORE_X0,b.y1-h,TIO_CORE_W,h};}
 /* One line that fits `width`; text that does not fit ends with an ellipsis at a whole character. */
 static inline void tm_one_line_with(const char *raw,unsigned width,unsigned font,char *out,size_t cap,TMAdvance adv){

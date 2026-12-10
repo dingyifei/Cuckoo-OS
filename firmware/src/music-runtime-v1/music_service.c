@@ -91,6 +91,10 @@ static void rows_font(Control *c){
  if(!f)return;
  row_font(c,TM_ROW_NEXT,true);row_font(c,TM_ROW_TRACK,true);row_font(c,TM_ROW_CUR16,true);
 }
+/* TMG24: the line height of the font the 16 px current-lyric row draws in (lv_font_t line_height, TIO_STOCK_LV_FONT_LINE_HEIGHT; font-v1/font_abi.h
+ * TFTFont): turbo-px16 18, stock's 16 px font its own (19 on the 1.0.6.11 emulator). A value outside 12..20 falls back to TIO_LINE(16). */
+static int font_line(const void *f){if(!f)return TIO_LINE(TIO_FONT_MIN);int32_t h=*(const int32_t *)(const void *)((const uint8_t *)f+TIO_STOCK_LV_FONT_LINE_HEIGHT);return h>=12&&h<=TIO_LINE(TIO_FONT_MIN)?(int)h:TIO_LINE(TIO_FONT_MIN);}
+static int cur16_line(const Control *c){return font_line((c->rows_px16&TM_ROW_CUR16)&&c->card?c->card:c->stock16);}
 /* TMG24 (option b): a row whose text holds a code point turbo-px16's table lacks (a traditional hanzi, an emoji) draws the whole row in stock's
  * 16 px font, which has a glyph of 16 px or less for each; a row whose text the table holds wholly draws in turbo-px16. ASCII is always in
  * the table. The fit measures both alike (tm_advance_lyric), which errs wide for either font. */
@@ -121,7 +125,8 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
   if(fit.font==TIO_FONT_MIN)row_font(c,TM_ROW_CUR16,text_px16(f->current));}
  /* The current lyric is never truncated (LyricStack): the label of the fitted font takes the box, bottom-aligned on band B, growing up into
   * band M past two lines; the others are hidden and emptied. The next lyric's row is hidden whenever the lyric needs more than two lines. */
- {static const unsigned cur_label[TM_CUR_SLOTS]={TM_CURRENT,TM_CURRENT16};const unsigned on=tm_cur_slot(fit.font);TIORect r=tm_cur_rect_for(&fit);
+ {static const unsigned cur_label[TM_CUR_SLOTS]={TM_CURRENT,TM_CURRENT16};const unsigned on=tm_cur_slot(fit.font);
+  const TIORect r=fit.font==TIO_FONT_MIN?tm_cur_rect_lines(fit.lines,cur16_line(c)):tm_cur_rect_for(&fit);   /* the 16 px step at its font's real line height */
   /* Visibility is only written when the fit changes (this runs every 33 ms); hidden labels get an empty text so they never point at a retired frame. */
   if(!c->shown_ok||c->shown_slot!=on||c->shown_next!=fit.next){
    for(unsigned i=0;i<TM_CUR_SLOTS;i++){void *l=c->labels[cur_label[i]];if(i!=on)c->api.text_static(NULL,l,"");c->api.visible(NULL,l,i==on);}

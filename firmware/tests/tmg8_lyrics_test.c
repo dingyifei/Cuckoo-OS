@@ -60,6 +60,12 @@ int main(void){
   assert(TM_NEXT_FONT==TIO_FONT_MIN&&TM_TRACK_FONT==TIO_FONT_MIN&&TM_PX16_LINE==18);
   assert(a.y==16&&a.h==36&&tr.y==25&&tr.h==20&&tr.y-a.y==a.y+a.h-(tr.y+TM_PX16_LINE)&&tr.x==88&&tr.x+tr.w==TIO_CORE_X1);
   assert(nx.y==76&&nx.h==20&&nx.x==TIO_CORE_X0&&nx.w==TIO_CORE_W);}
+ /* TMG24: the 16 px step's box at its font's real line height (turbo-px16 18, stock 16 19 on 1.0.6.11, and the TIO_LINE(16) fallback)
+  * ends on y 172 for 1, 3 and 5 rows; the old TIO_LINE(16) pitch left a five-row turbo-px16 block 10 px short of it. */
+ {static const int lines_px[3]={18,19,20};static const unsigned rows[3]={1,3,5};
+  for(unsigned i=0;i<3;i++)for(unsigned k=0;k<3;k++){TIORect r=tm_cur_rect_lines(rows[k],lines_px[i]);
+   assert(r.y+r.h==172&&r.h==(int)rows[k]*lines_px[i]&&r.x==TIO_CORE_X0&&r.w==TIO_CORE_W&&r.y>=60);}
+  assert(172-(tm_cur_rect_for(&(TMFit){3,TIO_FONT_MIN,5,false}).y+5*18)==10);}
  /* Two label slots, 24 px and 16 px: no current-lyric label at 20 px (that font starts with the 12 px tables). */
  assert(TM_CUR_SLOTS==2&&tm_cur_slot_font(0)==TIO_FONT_TITLE&&tm_cur_slot_font(1)==TIO_FONT_MIN);
  for(unsigned s=0;s<TM_CUR_SLOTS;s++){TIORect r=tm_cur_rect(s);assert(r.y+r.h==172&&r.y>=60&&r.w==460&&tm_cur_slot(tm_cur_slot_font(s))==s);}
