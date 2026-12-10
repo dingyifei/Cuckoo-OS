@@ -24,7 +24,8 @@ extern bool tb_guard_on(void);   /* board-emu-v2/tb_guard.c: this boot's guard d
    cannot go from true to false within a boot except at the guard walk's 512-timer cap (decomp dirty/emu/tmg23-notif/paging
    CARD-GUARD.md section 2). LVGL thread only: tb_guard_allow makes its block findable before it stores the decision, so a
    caller off that thread could read "on" too early. Every caller is a card site inside stock's Notification page
-   functions, which run on the LVGL thread. */
+   functions, or notif_card_font_guarded, called only from the music page's rows_font when the page is built
+   (music_service.c enter, from the launcher message handler or a menu key event); all of these run on the LVGL thread. */
 static inline bool notif_card_on(void)
 {
 #if TIO_BOARD

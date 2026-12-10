@@ -20,7 +20,9 @@ lines blanked) and each rule names the functions it allows, so it holds for old 
      headers) only by notif_card_on() in notif_card.h (tmg23n(9)'s G, static inline); notif_card_on's callers are exactly
      guard() in notif_card_up.c and the notification card's three G sites (notif_card_measure_font, the layout's font
      site S2t; notif_card_geometry and notif_card_lift_y, the align step's H1 and H3: inside stock's Notification page
-     functions, on the LVGL thread by inference, DESIGN-R2 U6 owed); guard() calls notif_card_on alone and is called by
+     functions, on the LVGL thread by inference, DESIGN-R2 U6 owed), plus notif_card_font_guarded in notif_card.c (TMG24: the
+     music page's 16 px rows; its one caller, rows_font in music_service.c, is pinned by notif_card_image_test.py check 5,
+     because this test reads only notif-v1, lock-v1 and global-remote-v1); guard() calls notif_card_on alone and is called by
      exactly tio_card_up and tio_card_up_any; their callers are only wheel_read_open, notif_scroll_key and inject (the
      LVGL-thread list of section 7.1): a new caller of any of them fails. (The tweaks integration of tmg23n(9) below
      this commit: before it, rule 7 read only .c files, and notif_card.h's inline G was a way around it.)
