@@ -85,6 +85,15 @@ static inline bool tm_rows_with(const char *s,unsigned width,unsigned font,unsig
 }
 static inline void tm_two_lines_with(const char *s,unsigned width,unsigned font,char *out,size_t cap,TMAdvance adv){(void)tm_rows_with(s,width,font,2,true,out,cap,adv);}
 static inline unsigned tm_width(const char *s,size_t n,unsigned font){return tm_width_with(s,n,font,tm_advance);}
+/* TMG24 (option b, music_service.c text_px16): whether a 16 px row's text may draw in turbo-px16. Every unit must be one tn_text_unit
+ * reads and, past ASCII, one `covers` (font-v1 tft_card16_covers) holds. A unit tn_text_unit refuses (U+FFFD, the zero-width and
+ * bidi controls U+200B..200F, U+202A..202E, U+2060..206F, C1 controls, bad UTF-8) means stock 16: skipped, it kept a row in turbo-px16
+ * with that glyph from turbo-px16's 20 px fallback chain. */
+typedef int (*TMCovers)(uint32_t c);
+static inline bool tm_text_px16(const char *s,TMCovers covers){
+ for(size_t n=strlen(s),i=0;i<n;){uint32_t ch;unsigned k=tn_text_unit(s+i,n-i,&ch);if(!k)return false;if(ch>=128&&!covers(ch))return false;i+=k;}
+ return true;
+}
 /* TMG24: the music page's 16 px rows (the next lyric and the current lyric's last step) draw in turbo-px16 when the card font exists, or in
  * stock's 16 px font. turbo-px16's advances, read from font-v1/font16_tables.inc (adv_w / 16): all 95 ASCII and 164 other glyphs 8 px,
  * 4,035 glyphs 16 px. tm_advance at 16 px puts 15 narrow ASCII glyphs (space ! ' , . : ; I f i j l r t |) at 7, one pixel short, so a row

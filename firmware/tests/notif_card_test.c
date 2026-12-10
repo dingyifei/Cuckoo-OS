@@ -354,7 +354,7 @@ int main(void)
   for (int i = 0; i < 6; i++) assert(fb != &chain[i]);
 
   /* TMG24: tft_card16_covers agrees with the table: 4,294 code points in plane 0, ASCII and Latin-1 in, the GB2312 level 1 hanzi in,
-     traditional forms and emoji out (the music page's fit counts those at 20 px). */
+     traditional forms and emoji out (the music page draws such a row in stock's 16 px font). */
   {
     unsigned n = 0;
     for (uint32_t c = 0; c < 0x10000; c++) n += tft_card16_covers(c) ? 1u : 0u;

@@ -6,6 +6,9 @@
 /* TMG8 LyricStack (components/LyricStack/README.md): the current lyric is never truncated. Fit order, bottom-aligned on band B's edge:
  * 1) at most 2 lines of 24 px, next lyric shown; 2) at most 4 lines of 24 px growing up into band M, next hidden; 3) 5 lines of 16 px
  * (TMG24 dropped the 20 px step: it drew 12 px glyphs); only text beyond step 3 may end in an ellipsis. Pure layout: music.c and the wire are not involved. */
+/* A stand-in for font-v1 tft_card16_covers: ASCII, Latin-1 (U+00B7 included), U+FFFD and U+200B (to prove the refusal comes from
+ * tn_text_unit, not from coverage) and the basic hanzi block except U+5011. */
+static int test_covers(uint32_t c){return c<0x100||c==0xfffd||c==0x200b||(c>=0x4e00&&c<0x9fa6&&c!=0x5011);}
 #define ELL "\xe2\x80\xa6"
 static const unsigned kRows[4]={0,2,4,5};
 static const unsigned kFont[4]={0,TIO_FONT_TITLE,TIO_FONT_TITLE,TIO_FONT_MIN};
@@ -110,6 +113,13 @@ int main(void){
   char one[244];tm_one_line(big,TIO_CORE_W,TM_NEXT_FONT,one,sizeof one);unsigned w=0;for(size_t i=0,n=strlen(one);i<n;){uint32_t c;unsigned k=tn_text_unit(one+i,n-i,&c);w+=c<128?8u:16u;i+=k;}
   assert(w<=TIO_CORE_W);
   for(uint32_t c=32;c<127;c++)assert(tm_advance_lyric(c,TIO_FONT_MIN)>=8&&tm_advance_lyric(c,TIO_FONT_TITLE)==tm_advance(c,TIO_FONT_TITLE));}
+ /* TMG24 (option b): a row's font. Units tn_text_unit refuses decide stock 16 (the old loop skipped them and kept turbo-px16): a track
+  * title with U+FFFD or U+200B, a C1 control, bad UTF-8. Covered text stays turbo-px16; an uncovered hanzi is stock 16. */
+ {assert(tm_text_px16("Morning Light \xc2\xb7 \xe5\x9f\x8e\xe5\xb8\x82",test_covers));                /* ASCII, middle dot, 城市 */
+  assert(!tm_text_px16("Morning \xef\xbf\xbd Light",test_covers));                                     /* U+FFFD */
+  assert(!tm_text_px16("Morning\xe2\x80\x8bLight",test_covers));                                      /* U+200B */
+  assert(!tm_text_px16("a\xc2\x85""b",test_covers)&&!tm_text_px16("a\xff""b",test_covers));                 /* C1 NEL, bad UTF-8 */
+  assert(!tm_text_px16("\xe5\x80\x91",test_covers)&&tm_text_px16("",test_covers));}                      /* 們 (not covered); empty */
  /* Bad bytes never swallow the tail: CRLF, tabs, zero width spaces, stray continuation bytes. */
  check("hello world\r",1,false);check("a\tb\nc",1,false);check("one\xe2\x80\x8b""two three",1,false);check("bad \x80 byte \xff here",1,false);
  {char b[64]="a\xe2\x80\x8b\r\tb\n c";tm_clean(b);assert(!strcmp(b,"a b  c"));char c2[16]="";tm_clean(c2);assert(!*c2);}

@@ -98,10 +98,7 @@ static int cur16_line(const Control *c){return font_line((c->rows_px16&TM_ROW_CU
 /* TMG24 (option b): a row whose text holds a code point turbo-px16's table lacks (a traditional hanzi, an emoji) draws the whole row in stock's
  * 16 px font, which has a glyph of 16 px or less for each; a row whose text the table holds wholly draws in turbo-px16. ASCII is always in
  * the table. The fit measures both alike (tm_advance_lyric), which errs wide for either font. */
-static bool text_px16(const char *s){
- for(size_t n=strlen(s),i=0;i<n;){uint32_t ch;unsigned k=tn_text_unit(s+i,n-i,&ch);if(!k){i++;continue;}if(ch>=128&&!tft_card16_covers(ch))return false;i+=k;}
- return true;
-}
+static bool text_px16(const char *s){return tm_text_px16(s,tft_card16_covers);}
 static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root||c->closing||!c->api.idle(NULL))return false;
  Frame *f=&c->frames[1-c->front];
  /* LensMusic: current line (band B) and the line after it (band M); the previous line is dropped.
