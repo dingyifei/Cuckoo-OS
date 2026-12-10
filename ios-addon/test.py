@@ -494,6 +494,8 @@ test('media-caps-gate',['tests/MediaCapsGateTests.m','MediaRuntime.m','MediaSwit
 test('media-latch',['tests/MediaLatchTests.m','MediaRuntime.m','MediaSwitch.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics'])   # bit 15 latched per peer and link: a stale sample keeps the song; drop, device change, another peer, a status without it clear it
 test('music-bridge-busy',['tests/MusicBridgeBusyTests.m','MusicBridge.m','TIOGlassesFileTransport.m','music.c','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome'])   # an OPEN refused BUSY right after our own CLOSE is retried (0.5 s, 3 times, 2 s window); a reopen survives an in-flight CLOSE
 test('media-feed-log',['tests/MediaFeedLogTests.m','MediaRuntime.m','MediaSwitch.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics','-DTIO_WIRE_LOG=1'])   # wire-log builds: the feed counters, the latch reason and the TMS: note, numbers only
+seen.add('media-wirelog-tool')
+if selected('media-wirelog-tool'):run('media-wirelog-tool',['python3','-I',P.parent/'tools/media-wirelog/tests.py'])   # the offline decoder for music records in wire-log captures, on fixtures from the codec's encoder
 seen.add('media-caps')
 if selected('media-caps'):
     # TMG24's status (build TMG6, caps TD_CAPS_TMG24) is taken by this tree's decoder and refused by the newest earlier phone

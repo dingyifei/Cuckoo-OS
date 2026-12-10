@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Self-test for media_wirelog.py. Fixtures come from the real codec (ios-addon/media_codec.c), compiled into a temp dir.
+
+Run: python3 -I tests.py   (needs xcrun clang or cc; reads the codec from MEDIA_CODEC_DIR or the default tree)
+"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DECODER = os.path.join(HERE, "media_wirelog.py")
+CODEC = os.environ.get("MEDIA_CODEC_DIR") or os.path.join(HERE, "..", "..", "ios-addon")   # the phone copy of the shared codec
+
+GEN_C = r'''
+#include "media_codec.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static void hex(const char *name, const uint8_t *p, size_t n) {
+  printf("%s ", name); for (size_t i = 0; i < n; i++) printf("%02x", p[i]); printf("\n");
+}
+static void up(const char *name, const uint8_t raw[32]) {
+  uint8_t b[256]; size_t n = tmn_uplink(b, sizeof b, raw); if (!n) { fprintf(stderr, "uplink\n"); exit(1); } hex(name, b, n);
+}
+static void text(const char *name, uint8_t kind, uint32_t gen, const char *s) {
+  size_t len = strlen(s); unsigned pages = tmn_pages(len);
+  for (unsigned p = 0; p < pages; p++) {
+    TMNRecord r; memset(&r, 0, sizeof r); r.kind = kind; r.page = (uint8_t)p; r.pages = (uint8_t)pages; r.generation = gen;
+    size_t off = p * TMN_PAGE_BYTES, n = len - off < TMN_PAGE_BYTES ? len - off : TMN_PAGE_BYTES; memcpy(r.text, s + off, n);
+    uint8_t raw[32]; if (!tmn_encode(raw, &r)) { fprintf(stderr, "encode text\n"); exit(1); }
+    char nm[32]; snprintf(nm, sizeof nm, "%s%u", name, p); up(nm, raw);
+  }
+}
+int main(int argc, char **argv) {
+  const char *title = argv[1], *artist = argv[2], *album = argv[3];
+  uint8_t raw[32], car[74];
+  TMNRecord s; memset(&s, 0, sizeof s); s.kind = TMN_STATE; s.pages = 1; s.generation = 7; s.elapsed_ms = 12000; s.rate100 = 100; s.play = TMN_PLAY_PLAYING;
+  if (!tmn_encode(raw, &s)) return 1; up("state", raw);
+  printf("staterec "); for (int i = 0; i < 32; i++) printf("%02x", raw[i]); printf("\n");
+  raw[13] ^= 0x40; up("damaged", raw);
+  TMNRecord t; memset(&t, 0, sizeof t); t.kind = TMN_TRACK; t.pages = 1; t.generation = 7; t.duration_ms = 200000;
+  t.text_pages[0] = (uint8_t)tmn_pages(strlen(title)); t.text_pages[1] = (uint8_t)tmn_pages(strlen(artist)); t.text_pages[2] = (uint8_t)tmn_pages(strlen(album));
+  if (!tmn_encode(raw, &t)) return 1; up("track", raw);
+  text("title", TMN_TITLE, 7, title); text("artist", TMN_ARTIST, 7, artist); text("album", TMN_ALBUM, 7, album);
+  TMQCommand q = {123, TMQ_QUERY, 0}; tmq_encode(raw, &q); tms_carrier(car, raw, false); hex("tms123", car, 74);
+  TMRReply r = {123, TMQ_QUERY, 1, TMR_OK, TMR_LIVE_INSTALLED}; tmr_encode(raw, &r); tms_carrier(car, raw, true); hex("tmr123", car, 74);
+  TMRReply r2 = {999, TMQ_SET, 0, TMR_BLOCKED, TMR_LIVE_RESTART}; tmr_encode(raw, &r2); tms_carrier(car, raw, true); hex("tmr999", car, 74);
+  TMQCommand q2 = {55, TMQ_SET, 1}; tmq_encode(raw, &q2); tms_carrier(car, raw, false); hex("tms55", car, 74);
+  TMRReply r3 = {55, TMQ_SET, 1, TMR_OK, TMR_LIVE_RUNNING}; tmr_encode(raw, &r3); tms_carrier(car, raw, true); hex("tmr55", car, 74);
+  /* A future TMC1 counters record: no encoder yet, so the layout is written here and sealed with the codec's tmn_crc. */
+  memset(raw, 0, 32); memcpy(raw, "TMC1", 4); raw[4] = 1; raw[5] = 0; raw[6] = 1; raw[8] = 55;
+  uint32_t c[4] = {1, 2, 300, 70000}; for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) raw[12 + 4 * i + k] = (uint8_t)(c[i] >> (8 * k));
+  uint32_t crc = tmn_crc(raw, 28); for (int k = 0; k < 4; k++) raw[28 + k] = (uint8_t)(crc >> (8 * k));
+  tms_carrier(car, raw, true); hex("tmc", car, 74);
+  return 0;
+}
+'''
+
+TITLE = "Test Song Titleénd"   # 15 ASCII bytes, then a 2-byte character across the page 0 / page 1 boundary
+ARTIST = "Test Artist"
+ALBUM = "Test Album"
+
+
+def compiler():
+    if shutil.which("xcrun"):
+        return ["xcrun", "clang"]
+    for c in ("cc", "clang", "gcc"):
+        if shutil.which(c):
+            return [c]
+    raise SystemExit("no C compiler")
+
+
+def bytes_obj(h):
+    b = bytes.fromhex(h)
+    return {"$hex": h, "len": len(b), "sha256": hashlib.sha256(b).hexdigest()}
+
+
+def n2d(seq, payload_hex, bid=15):
+    return {"seq": seq, "mono": 100.0 + seq, "wall": "2026-12-10T01:02:%02dZ" % (seq % 60), "dir": "n2d.message",
+            "channel": "com.rayneo/sdk/rayneonet", "thread": "main", "codec": "envelope", "eventType": "messageReceived",
+            "len": 200, "value": {"eventType": "messageReceived",
+                                  "message": {"businessId": bid, "deviceId": "<redacted len=17>", "payload": bytes_obj(payload_hex)}}}
+
+
+def d2n_call(seq, payload_hex):
+    return {"seq": seq, "mono": 100.0 + seq, "wall": "2026-12-10T01:03:%02dZ" % (seq % 60), "dir": "d2n.call",
+            "channel": "com.rayneo/sdk/rayneonet_bridge", "method": "rayneonet_sendMessage", "thread": "main",
+            "arguments": {"businessId": 15, "deviceId": "<redacted len=17>", "payload": bytes_obj(payload_hex)}}
+
+
+def note(seq, req, op, on, sent):
+    return {"seq": seq, "mono": 100.0 + seq, "wall": "2026-12-10T01:02:%02dZ" % (seq % 60), "dir": "native.note",
+            "channel": "native", "thread": "main", "kind": "media.tms", "fields": {"request": req, "op": op, "on": on, "sent": sent}}
+
+
+def run(*args):
+    p = subprocess.run([sys.executable, "-I", DECODER] + list(args), capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return p.stdout.splitlines()
+
+
+def main():
+    tmp = tempfile.mkdtemp(prefix=".test-", dir=HERE)
+    try:
+        src = os.path.join(tmp, "gen.c")
+        with open(src, "w") as f:
+            f.write(GEN_C)
+        exe = os.path.join(tmp, "gen")
+        subprocess.run(compiler() + ["-std=c11", "-O1", "-I", CODEC, src, os.path.join(CODEC, "media_codec.c"), "-o", exe], check=True)
+        out = subprocess.run([exe, TITLE, ARTIST, ALBUM], capture_output=True, check=True).stdout.decode()
+        fx = dict(line.split(" ", 1) for line in out.splitlines())
+        assert {"title0", "title1", "artist0", "album0"} <= set(fx), sorted(fx)
+        # A non-music business-15 frame: the same envelope, another cmd.
+        other = json.dumps({"cmd": "turbo_music_v1", "payload": {"data": "00" * 32}}, separators=(",", ":")).encode()
+        other_hex = (bytes([8, 1, 16, 6, 26, len(other)]) + other).hex()
+        # The same STATE record in a non-canonical envelope (spaces in the JSON): decoded by the PB walk.
+        alt = json.dumps({"cmd": "turbo_media_v1", "payload": {"data": fx["staterec"]}}).encode()
+        alt_hex = (bytes([8, 1, 16, 6, 26, len(alt)]) + alt).hex()
+
+        cap1 = [
+            note(10, 123, 0, 0, True),
+            n2d(11, fx["tmr123"]),
+            n2d(12, fx["state"]),
+            n2d(14, fx["title1"]),     # out of seq order in the file: the decoder sorts
+            n2d(13, fx["track"]),
+            n2d(15, fx["title0"]),
+            n2d(16, fx["artist0"]),
+            n2d(17, fx["album0"]),
+            n2d(18, fx["damaged"]),
+            n2d(19, other_hex),
+            n2d(20, fx["tmr999"]),
+            n2d(21, alt_hex),
+        ]
+        lines1 = [json.dumps(r) for r in cap1]
+        lines1.insert(3, "{not json")
+        cap2 = [d2n_call(30, fx["tms55"]), n2d(31, fx["tmr55"]), n2d(32, fx["tmc"])]
+        d = os.path.join(tmp, "caps")
+        os.mkdir(d)
+        with open(os.path.join(d, "wirelog-20261210-010200.jsonl"), "w") as f:
+            f.write("\n".join(lines1) + "\n")
+        with open(os.path.join(d, "wirelog-20261210-010300.jsonl"), "w") as f:
+            f.write("\n".join(json.dumps(r) for r in cap2) + "\n")
+        with open(os.path.join(d, "other.jsonl"), "w") as f:   # not a wirelog-*.jsonl name: ignored in directory mode
+            f.write(json.dumps(n2d(99, fx["state"])) + "\n")
+
+        w = "2026-12-10T01:02:%02dZ"
+        expect = [
+            "10 %s tx TMS query req=123 on=0 sent=1 src=note" % (w % 10),
+            "11 %s rx TMR query req=123 on=1 result=ok live=installed" % (w % 11),
+            "12 %s rx TMN1 STATE gen=7 elapsed=12000 rate=1.00 play=playing flags=0" % (w % 12),
+            "13 %s rx TMN1 TRACK gen=7 dur=200000 pages=t2/a1/b1 trunc=0" % (w % 13),
+            "14 %s rx TMN1 TITLE gen=7 page=1/2 bytes=3" % (w % 14),
+            "15 %s rx TMN1 TITLE gen=7 page=0/2 bytes=16" % (w % 15),
+            "16 %s rx TMN1 ARTIST gen=7 page=0/1 bytes=11" % (w % 16),
+            "17 %s rx TMN1 ALBUM gen=7 page=0/1 bytes=10" % (w % 17),
+            "18 %s rx BAD crc rec=TMN1" % (w % 18),
+            "20 %s rx TMR set req=999 on=0 result=blocked live=restart" % (w % 20),
+            "21 %s rx TMN1 STATE gen=7 elapsed=12000 rate=1.00 play=playing flags=0" % (w % 21),
+            "30 2026-12-10T01:03:30Z tx TMS set req=55 on=1 src=carrier",
+            "31 2026-12-10T01:02:31Z rx TMR set req=55 on=1 result=ok live=running",
+            "32 2026-12-10T01:02:32Z rx TMC1 page=0/1 req=55 c0=1 c1=2 c2=300 c3=70000",
+        ]
+        summary = "summary STATE=2 TRACK=1 TITLE=2 ARTIST=1 ALBUM=1 TMC1=1 bad=1 tms=2 tmr=3 unmatched=1 skipped=1 truncated=0"
+        got = run(d)
+        assert got == expect + [summary], "\n".join(got)
+        for name in ("Test", "Song", "Artist", "Album", "é"):
+            assert not any(name in l for l in got), name
+
+        got_text = run("--text", d)
+        text_line = 'text gen=7 title="%s" artist="%s" album="%s"' % (TITLE, ARTIST, ALBUM)
+        assert got_text == expect + [text_line, summary], "\n".join(got_text)
+
+        # A single file path, and a generation whose second title page is missing.
+        part = os.path.join(tmp, "wirelog-part.jsonl")
+        with open(part, "w") as f:
+            for r in (n2d(1, fx["track"]), n2d(2, fx["title0"]), n2d(3, fx["artist0"]), n2d(4, fx["album0"])):
+                f.write(json.dumps(r) + "\n")
+        got_part = run("--text", part)
+        assert got_part[-2] == "text gen=7 incomplete (1 pages missing)", got_part
+        assert not any("Test" in l for l in got_part), got_part
+        print("tests.py: all checks passed (%d record lines, codec %s)" % (len(expect), os.path.basename(CODEC)))
+        return 0
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
