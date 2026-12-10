@@ -1,5 +1,6 @@
 // media_stock.c's GATT client calls against host stubs that touch exactly the bytes the stock stubs touch
-// (media_stock.h): find_by_uuid copies the whole 28-byte record into the caller's buffer and reads 20 UUID bytes,
+// (media_stock.h): find_by_uuid copies the whole 28-byte record into the caller's buffer on a hit and on a miss (the
+// stub copies before it reads the server status; on a miss the bytes are the reply's leftovers) and reads 20 UUID bytes,
 // discover reads 20 UUID bytes, write reads len bytes. Built with AddressSanitizer, a caller buffer shorter than the
 // record (the TMG24 out[24]) fails here as a stack-buffer-overflow. Host only.
 #include "media-v1/media_stock.h"
@@ -31,11 +32,10 @@ uint8_t stock_gattc_discover(void *conn, const uint8_t *u) { if (!conn) return 7
 uint8_t stock_gattc_find_by_uuid(void *conn, uint16_t a, uint16_t b, const uint8_t *u, uint8_t *out) {
   if (!conn) return 7;
   (void)a; (void)b; uuid_sum = sum(u, TMA_UUID_BYTES);
-  if (find_status) return find_status;
   uint8_t rec[TMA_FIND_RECORD_BYTES]; memset(rec, 0xa5, sizeof rec);
-  rec[0] = 2; rec[2] = (uint8_t)find_handle; rec[3] = (uint8_t)(find_handle >> 8); memcpy(rec + 4, u, TMA_UUID_BYTES);
-  for (unsigned i = 0; i < TMA_FIND_RECORD_BYTES; i++) out[i] = rec[i];   // byte by byte, as the stub's whole copy
-  return 0;
+  if (!find_status) { rec[0] = 2; rec[2] = (uint8_t)find_handle; rec[3] = (uint8_t)(find_handle >> 8); memcpy(rec + 4, u, TMA_UUID_BYTES); }
+  for (unsigned i = 0; i < TMA_FIND_RECORD_BYTES; i++) out[i] = rec[i];   // byte by byte, as the stub's whole copy, hit or miss
+  return find_status;
 }
 static uint8_t write_sum;
 uint8_t stock_gattc_write(void *conn, uint16_t h, const void *d, uint16_t n) { (void)h; if (!conn || n > 0x202) return 7; write_sum = sum(d, n); return 0; }

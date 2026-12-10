@@ -30,9 +30,9 @@ bool tma_stock_literals(TMAAddr *a) {
 static volatile uint32_t *word(const TMAAddr *a, unsigned off) { return (volatile uint32_t *)(uintptr_t)(a->table + off); }
 
 static int s_discover(void *ctx, void *conn, const uint8_t *u) { (void)ctx; return stock_gattc_discover(conn, u); }
-_Static_assert(TMA_FIND_OUT_BYTES >= TMA_FIND_RECORD_BYTES, "find_by_uuid's record must fit");
 static int s_find(void *ctx, void *conn, uint16_t a, uint16_t b, const uint8_t *u, uint16_t *h) {
   (void)ctx; uint8_t out[TMA_FIND_OUT_BYTES]; memset(out, 0, sizeof out);   /* the stub copies TMA_FIND_RECORD_BYTES */
+  _Static_assert(sizeof out >= TMA_FIND_RECORD_BYTES, "find_by_uuid's record must fit");
   uint8_t r = stock_gattc_find_by_uuid(conn, a, b, u, out);
   if (r) return r;
   *h = (uint16_t)(out[2] | out[3] << 8);
