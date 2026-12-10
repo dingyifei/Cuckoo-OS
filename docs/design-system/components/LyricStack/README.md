@@ -11,3 +11,4 @@ Synced lyrics on the glasses: the current line in band B, the next line in M, th
 - **The 16px rows** (track, next line and the current line's last step) draw in turbo-px16, the notification card's pixel font (TMG24). The firmware's 20px font starts with 12px pixel tables, so the next line drew 12px glyphs before TMG24.
 - **Per row, per text:** a 16px row whose text holds a character turbo-px16 lacks (a traditional hanzi, an emoji) draws that whole row in the stock 16px font instead, and goes back to turbo-px16 when its text is fully covered again. The notification card does not do this (TMG24).
 - **Controls** use the transient hint, not a permanent line.
+- **Open question for the owner (TMG24):** the 24px steps are boxed at 28px per row against a 24px line, so a 2-row current line ends about 8px and a 4-row one about 16px above y 172 (the 16px step ends on it). Whether to tighten the 24px boxes is open; they keep the look they have had since TMG8.
