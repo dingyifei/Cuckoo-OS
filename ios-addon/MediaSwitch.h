@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #include <stdint.h>
+#include "media_codec.h"
 /* TMG24 music from any app: the glasses' switch over business 15 (TMS: query or set, TMR: reply; media_codec.h). Modelled on
  * TIOLanguageFlagLink. Main queue only. The clock is monotonic seconds; send reports submission, not an ACK. A request waits
  * 3 s for its reply; a reply counts only when its deviceId is the current peer and its request and op are the ones in flight.
@@ -26,6 +27,8 @@
 - (void)cancel;
 @end
 BOOL TIOMediaSwitchIsReply(NSDictionary *);
+/* The same check, filling the reply's numbers (op, stored on, result, request, live). */
+BOOL TIOMediaSwitchDecodeReply(NSDictionary *,TMRReply *);
 
 /* The app's one switch link and feed (MediaRuntime.m). */
 FOUNDATION_EXPORT NSNotificationName const TIOMediaDidChangeNotification;   // switch status, track or play state changed (main queue, after the fact)
@@ -53,3 +56,12 @@ BOOL TIOMediaSourceAvailable(void);
 /* The complete track and the latest state, or nil without a complete track: title, artist, album (strings), duration_ms,
  * progress_ms (the position now), playing (BOOL), rate (double, signed), generation. */
 NSDictionary *TIOMediaNowPlaying(void);
+#if TIO_WIRE_LOG
+/* Wire-log builds only: the feed's counters and the latch, for the rows under the any-app switch (MusicUI.m). Numbers and
+ * fixed reasons only, never text from a record. Rows: @[label, value] pairs, plain English (a developer view). */
+NSDictionary *TIOMediaWireLogSnapshot(void);
+NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void);
+/* Reads the glasses' counters (TMQ1 op 2) page by page for the rows: now, or (now NO) when the last read is 5 s old or the
+ * last unanswered read 30 s old. Latched (bit 15), foreground, no firmware stage. */
+void TIOMediaWireLogReadCounters(BOOL now);
+#endif

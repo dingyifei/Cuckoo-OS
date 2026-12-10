@@ -18,6 +18,9 @@
 @property(nonatomic) BOOL previousConfigured;
 @property(nonatomic) BOOL previousGlassesSource;
 @property(nonatomic) BOOL previousMediaSupported;
+#if TIO_WIRE_LOG
+@property(nonatomic,copy) NSArray<NSArray<NSString *> *> *feedRows;   /* built once per reload */
+#endif
 #if TIO_UI_PREVIEW
 @property(nonatomic) BOOL previewSignedIn;   /* the Client ID form as a signed-in user sees it; the page itself stays signed out */
 @property(nonatomic,copy) void (^previewAction)(TMMusicPanel *panel);   /* the fixture's step, once the page is on screen */
@@ -62,6 +65,9 @@
     self.previousConfigured = self.isConfigured;
     self.previousGlassesSource = TMPlayer.shared.glassesSource;
     self.previousMediaSupported = TIOMediaSupported();
+#if TIO_WIRE_LOG
+    self.feedRows = TIOMediaWireLogRows();
+#endif
     [self.tableView reloadData];
 }
 
@@ -71,6 +77,9 @@
     [self syncStructureAndReload];
     [TMPlayer.shared refreshNow];
     TIOMediaRefresh();
+#if TIO_WIRE_LOG
+    TIOMediaWireLogReadCounters(YES);
+#endif
     [self.refreshTimer invalidate];
     self.refreshTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:self
         selector:@selector(refreshNowPlayingRows) userInfo:nil repeats:YES];
@@ -100,6 +109,12 @@
         [self syncStructureAndReload];
         return;
     }
+#if TIO_WIRE_LOG
+    TIOMediaWireLogReadCounters(NO);
+    NSInteger feed = [self indexOfKind:TMMusicSectionFeedLog];
+    self.feedRows = TIOMediaWireLogRows();
+    if (feed != NSNotFound && self.tableView.numberOfSections > feed) [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:feed] withRowAnimation:UITableViewRowAnimationNone];
+#endif
     NSInteger now = [self indexOfKind:TMMusicSectionNowPlaying];
     NSInteger rows = now == NSNotFound ? 0 : [self tableView:self.tableView numberOfRowsInSection:now];
     if (now == NSNotFound || self.tableView.numberOfSections <= now || [self.tableView numberOfRowsInSection:now] != rows) return;
@@ -111,7 +126,11 @@
 /* Board order: now playing (signed in, or the song from the glasses), Glasses (incl. lyrics), Music from any app (glasses
  * that report TD_CAP_PHONE_MEDIA), Spotify (one Client ID row). The redirect URI and the callback log are Developer ›
  * Spotify sign-in (TMMusicSignInController). */
-typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionAnyApp, TMMusicSectionSpotify };
+typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionAnyApp, TMMusicSectionSpotify,
+#if TIO_WIRE_LOG
+    TMMusicSectionFeedLog,   /* wire-log builds only: the feed's counters, shown also while the any-app section is not */
+#endif
+};
 
 /* The song comes from the glasses: no phone controls row (stock's own controls play, pause and skip). */
 - (BOOL)glassesSong { return !TMSpotifyAuth.shared.signedIn && TMPlayer.shared.glassesSource; }
@@ -121,6 +140,9 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     if (TMSpotifyAuth.shared.signedIn || self.glassesSong) [list addObject:@(TMMusicSectionNowPlaying)];
     [list addObject:@(TMMusicSectionGlasses)];
     if (TIOMediaSupported()) [list addObject:@(TMMusicSectionAnyApp)];
+#if TIO_WIRE_LOG
+    [list addObject:@(TMMusicSectionFeedLog)];
+#endif
     [list addObject:@(TMMusicSectionSpotify)];
     return list;
 }
@@ -136,6 +158,9 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         case TMMusicSectionNowPlaying: return self.glassesSong ? 2 : 3;
         case TMMusicSectionGlasses: return 3;
         case TMMusicSectionAnyApp: return 1;
+#if TIO_WIRE_LOG
+        case TMMusicSectionFeedLog: return (NSInteger)self.feedRows.count;
+#endif
         case TMMusicSectionSpotify:
             if (!self.isConfigured) return 1;
             return TMSpotifyAuth.shared.signedIn ? 3 : 2;
@@ -148,6 +173,9 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         case TMMusicSectionNowPlaying: return TIOText(@"music.nowPlaying");
         case TMMusicSectionGlasses: return TIOText(@"music.glasses");
         case TMMusicSectionAnyApp: return nil;
+#if TIO_WIRE_LOG
+        case TMMusicSectionFeedLog: return @"Music feed (wire log build)";
+#endif
         case TMMusicSectionSpotify: return TIOText(@"music.spotify");
     }
     return nil;
@@ -305,6 +333,18 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         cell.accessibilityIdentifier = @"music-timeout";
         return cell;
     }
+#if TIO_WIRE_LOG
+    if (kind == TMMusicSectionFeedLog) {
+        UITableViewCell *cell = [self basicCell:@"turbo-wirelog-media-feed"];
+        NSArray<NSArray<NSString *> *> *rows = self.feedRows;
+        NSArray<NSString *> *pair = r < (NSInteger)rows.count ? rows[r] : @[@"", @""];
+        cell.textLabel.text = pair[0];
+        cell.detailTextLabel.text = pair[1];
+        cell.detailTextLabel.numberOfLines = 0;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        return cell;
+    }
+#endif
     if (kind == TMMusicSectionAnyApp) {
         UITableViewCell *cell = [self basicCell:@"any-app-toggle"];
         cell.textLabel.text = TIOText(@"music.anyApp");

@@ -6,6 +6,9 @@
 #import "TDPhoneRun.h"
 #include "diagnostics.h"
 #import <UIKit/UIKit.h>
+#if TIO_WIRE_LOG
+#import "WireLog.h"
+#endif
 /* The app's switch link and feed. The phone keeps the glasses' last stored switch value (off by default) so the music
  * player can decide before the first reply of a session. */
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
@@ -31,8 +34,24 @@ static void After(double seconds,dispatch_block_t block){
  * after a link drop a record counts only once the link is reported up again, so glasses that came back as TMG23 (a
  * rollback) are not asked anything until a status of theirs says otherwise. Main queue only. */
 static BOOL Latched,AwaitLinkUp;static NSString *LatchedPeer;static double ClearedAt;
+/* What the wire-log build's feed rows show (TIOMediaWireLogSnapshot): counts of turbo_media_v1 messages and TMR: replies, the
+ * last of each, TMS: requests sent, and what set the latch. Numbers only, in every build (a few increments); only wire-log
+ * builds read them. Main queue only. */
+enum {LatchByNone,LatchByStatus,LatchByRecord};
+static struct {
+ unsigned long records,good,bad,otherPeer,notLive,replies,requests,requestsFailed;
+ double lastRecordAt,lastReplyAt;uint8_t replyOp,replyOn,replyResult,replyLive;int latchBy;
+} Counts={.lastRecordAt=-1,.lastReplyAt=-1};
 static void StopAsking(void);
-static void Unlatch(void){Latched=NO;LatchedPeer=nil;ClearedAt=Now();StopAsking();}
+#if TIO_WIRE_LOG
+static void StopCounterRead(void);
+#endif
+static void Unlatch(void){
+ Latched=NO;LatchedPeer=nil;ClearedAt=Now();Counts.latchBy=LatchByNone;StopAsking();
+#if TIO_WIRE_LOG
+ StopCounterRead();   // a counter read in progress ends with the latch
+#endif
+}
 static uint32_t StatusCaps(void){return CapsSource?CapsSource(ClearedAt):0;}   // a fresh status of this peer since the last clear, or 0
 static void Post(void){dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];});}
 static TIOMediaFeed *Feed(void);
@@ -44,7 +63,15 @@ static TIOMediaSwitchLink *Link(void){
   link=[[TIOMediaSwitchLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
    id stage=TIOOTAFlashStatus()[@"stage"];
    return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
-  } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){return TIOProtocolSendBusiness(15,data);}];
+  } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){
+   BOOL sent=TIOProtocolSendBusiness(15,data);Counts.requests++;if(!sent)Counts.requestsFailed++;
+#if TIO_WIRE_LOG
+   // The addon sends TMS: itself, past the channel the wire log records: note the request's numbers so it pairs with its reply.
+   uint8_t raw[32];TMQCommand q;
+   if(tms_uncarrier(data.bytes,data.length,raw,false)&&tmq_decode(raw,32,&q))TIOWireLogNativeNote(@"media.tms",@{@"request":@(q.request),@"op":@(q.op),@"on":@(q.on),@"sent":@(sent)});
+#endif
+   return sent;
+  }];
   __weak TIOMediaSwitchLink *weak=link;
   link.changed=^{
    TIOMediaSwitchLink *l=weak;
@@ -73,7 +100,7 @@ BOOL TIOMediaSupported(void){
  NSString *peer=TIOProtocolDevice();
  if(LatchedPeer&&![LatchedPeer isEqual:peer])Unlatch();
  uint32_t caps=StatusCaps();
- if(caps){Latched=(caps&TD_CAP_PHONE_MEDIA)!=0&&peer.length>0;LatchedPeer=Latched?[peer copy]:nil;}
+ if(caps){Latched=(caps&TD_CAP_PHONE_MEDIA)!=0&&peer.length>0;LatchedPeer=Latched?[peer copy]:nil;Counts.latchBy=Latched?LatchByStatus:LatchByNone;}
  return Latched;
 }
 /* Asking for a status until one of this link arrives: after the link comes up, a device change or the app becoming active
@@ -127,17 +154,36 @@ NSDictionary *TIOMediaNowPlaying(void){
  return @{@"title":t[@"title"],@"artist":t[@"artist"],@"album":t[@"album"],@"duration_ms":t[@"duration_ms"],@"generation":t[@"generation"],
           @"progress_ms":@(position<0?0:position),@"playing":@([s[@"playing"]boolValue]),@"rate":@(s?[s[@"stopped"]boolValue]?0:[s[@"rate"]doubleValue]:0)};
 }
-BOOL TIOMediaIsMessage(NSDictionary *e){return TIOMediaSwitchIsReply(e)||TIOMediaFeedMessage(e,NULL,NULL);}
+#if TIO_WIRE_LOG
+static BOOL CountersPage(NSDictionary *e,TMCPage *out);
+static BOOL ConsumeCounters(NSDictionary *e);
+#endif
+BOOL TIOMediaIsMessage(NSDictionary *e){
+#if TIO_WIRE_LOG
+ if(CountersPage(e,NULL))return YES;
+#endif
+ return TIOMediaSwitchIsReply(e)||TIOMediaFeedMessage(e,NULL,NULL);
+}
 BOOL TIOMediaConsume(NSDictionary *e){
  NSCAssert(NSThread.isMainThread,@"main only");
+#if TIO_WIRE_LOG
+ if(ConsumeCounters(e))return YES;
+#endif
+ TMRReply reply;
+ if(TIOMediaSwitchDecodeReply(e,&reply)&&[e[@"message"][@"deviceId"]isEqual:TIOProtocolDevice()]){Counts.replies++;Counts.lastReplyAt=Now();Counts.replyOp=reply.op;Counts.replyOn=reply.on;Counts.replyResult=reply.result;Counts.replyLive=reply.live;}
  if([Link() consume:e])return YES;
  TMNRecord record;BOOL decoded=NO;NSString *peer=TIOProtocolDevice();
  if(!TIOMediaFeedMessage(e,&record,&decoded))return NO;
+ Counts.records++;Counts.lastRecordAt=Now();
+ if(!decoded)Counts.bad++;
+ else if(!peer.length||![e[@"message"][@"deviceId"]isEqual:peer])Counts.otherPeer++;
+ else if(AwaitLinkUp||TIOProtocolLinkState()==TIOProtocolLinkDown)Counts.notLive++;
+ else Counts.good++;
  // A well-formed record from the current peer on a live link (after a drop: once it is reported up again) latches first,
  // so the feed and the player take it at once.
  if(decoded&&peer.length&&[e[@"message"][@"deviceId"]isEqual:peer]&&!AwaitLinkUp&&TIOProtocolLinkState()!=TIOProtocolLinkDown){
   if(LatchedPeer&&![LatchedPeer isEqual:peer])Unlatch();
-  if(!Latched){Latched=YES;LatchedPeer=[peer copy];Post();}
+  if(!Latched){Latched=YES;LatchedPeer=[peer copy];Counts.latchBy=LatchByRecord;Post();}
  }
  return [Feed() consume:e peer:peer];
 }
@@ -167,3 +213,155 @@ void TIOMediaStart(void){
   static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:center left:^{[Link() cancel];} back:nil];
  });
 }
+#if TIO_WIRE_LOG
+/* The glasses' own counters (TMQ1 op 2, one TMC1 page per request; media_codec.h TMC_W_*), read page by page for the
+ * rows while the Music page is open. Only glasses latched with bit 15 are asked (a TMG23 never gets a TMS:), only in the
+ * foreground and outside a firmware stage, as the switch link. Each request and page is noted in the wire log (media.tms,
+ * media.counters). Firmware without counters does not answer: the read stops after 3 s and is tried again 30 s later. */
+static struct {uint32_t words[TMC_WORDS],scratch[TMC_WORDS];uint32_t request;unsigned next,pages,epoch;BOOL have,reading,unanswered;double readAt,sentAt,tryAt;NSString *peer;} Glasses;
+static uint32_t CounterRequest;
+static BOOL CountersAllowed(void){
+ id stage=TIOOTAFlashStatus()[@"stage"];
+ return TIOMediaSupported()&&TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
+}
+static void SendCounterPage(unsigned page){
+ if(++CounterRequest==0)++CounterRequest;
+ TMQCommand q={CounterRequest,TMQ_COUNTERS,(uint8_t)page};uint8_t raw[32],wire[74];tmq_encode(raw,&q);tms_carrier(wire,raw,false);
+ Glasses.request=q.request;Glasses.sentAt=Now();NSUInteger epoch=++Glasses.epoch;
+ BOOL sent=TIOProtocolSendBusiness(15,[NSData dataWithBytes:wire length:sizeof wire]);
+ TIOWireLogNativeNote(@"media.tms",@{@"request":@(q.request),@"op":@(q.op),@"on":@(q.on),@"sent":@(sent)});
+ if(!sent){Glasses.reading=NO;Glasses.tryAt=Now()+30;Post();return;}
+ After(3,^{if(Glasses.reading&&Glasses.epoch==epoch){Glasses.reading=NO;Glasses.unanswered=YES;Glasses.tryAt=Now()+30;Post();}});
+}
+void TIOMediaWireLogReadCounters(BOOL now){
+ NSCAssert(NSThread.isMainThread,@"main only");
+ if(Glasses.reading||!CountersAllowed())return;
+ double t=Now();if(!now&&(t<Glasses.tryAt||(Glasses.have&&t-Glasses.readAt<5)))return;
+ if(Glasses.peer&&![Glasses.peer isEqual:TIOProtocolDevice()]){memset(Glasses.words,0,sizeof Glasses.words);Glasses.have=NO;}
+ Glasses.reading=YES;Glasses.next=0;Glasses.unanswered=NO;Glasses.peer=[TIOProtocolDevice() copy];memset(Glasses.scratch,0,sizeof Glasses.scratch);SendCounterPage(0);
+}
+static BOOL CountersPage(NSDictionary *e,TMCPage *out){
+ if(![e isKindOfClass:NSDictionary.class]||![e[@"eventType"]isEqual:@"messageReceived"])return NO;
+ id m=e[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"]isEqual:@15]||![m[@"payload"]isKindOfClass:NSData.class])return NO;
+ NSData *wire=m[@"payload"];uint8_t raw[32];TMCPage c;
+ if(!tms_uncarrier(wire.bytes,wire.length,raw,true)||!tmc_decode(raw,32,&c))return NO;
+ if(out)*out=c;return YES;
+}
+static void StopReading(void){Glasses.reading=NO;Glasses.epoch++;Glasses.tryAt=Now()+30;Post();}
+static void StopCounterRead(void){if(Glasses.reading)StopReading();}
+static BOOL ConsumeCounters(NSDictionary *e){
+ TMCPage c;if(!CountersPage(e,&c))return NO;
+ TIOWireLogNativeNote(@"media.counters",@{@"request":@(c.request),@"page":@(c.page),@"pages":@(c.pages),@"w0":@(c.words[0]),@"w1":@(c.words[1]),@"w2":@(c.words[2]),@"w3":@(c.words[3])});
+ if(!Glasses.reading||c.request!=Glasses.request||c.page!=Glasses.next||![e[@"message"][@"deviceId"]isEqual:Glasses.peer])return YES;   // ours, not the one awaited
+ for(unsigned i=0;i<TMC_WORDS_PER_PAGE;i++){unsigned w=c.page*TMC_WORDS_PER_PAGE+i;if(w<TMC_WORDS)Glasses.scratch[w]=c.words[i];}
+ Glasses.next++;
+ if(Glasses.next>=c.pages||Glasses.next>=TMC_PAGES){   // complete: the rows take the whole set at once
+  memcpy(Glasses.words,Glasses.scratch,sizeof Glasses.words);Glasses.pages=c.pages;
+  Glasses.reading=NO;Glasses.have=YES;Glasses.readAt=Now();Glasses.tryAt=0;Glasses.epoch++;Post();
+ }
+ // The next page goes out only under the same rules as the first: still latched, foreground, no firmware stage, the
+ // same glasses. Otherwise the read ends here (tried again 30 s later).
+ else if(CountersAllowed()&&[Glasses.peer isEqual:TIOProtocolDevice()])SendCounterPage(Glasses.next);
+ else StopReading();
+ return YES;
+}
+NSDictionary *TIOMediaWireLogSnapshot(void){
+ NSCAssert(NSThread.isMainThread,@"main only");
+ BOOL latched=TIOMediaSupported();double now=Now();TIOMediaFeed *f=Feed();uint32_t caps=StatusCaps();
+ // Why the latch is off, in the order that decides it.
+ NSString *why=latched?(Counts.latchBy==LatchByRecord?@"record":@"status"):!TIOProtocolDevice().length?@"noGlasses":
+  TIOProtocolLinkState()==TIOProtocolLinkDown?@"linkDown":AwaitLinkUp?@"awaitingLinkUp":caps?@"statusWithoutBit":@"noStatus";
+ return @{@"latched":@(latched),@"why":why,@"asking":@(Asking),@"nextAsk":@(Asking?MAX(0,NextAsk-now):-1),
+          @"records":@(Counts.records),@"good":@(Counts.good),@"bad":@(Counts.bad),@"otherPeer":@(Counts.otherPeer),@"notLive":@(Counts.notLive),
+          @"lastRecordAge":@(Counts.lastRecordAt<0?-1:now-Counts.lastRecordAt),
+          @"setsComplete":@(f.setsComplete),@"setsDropped":@(f.setsDropped),@"pendingSets":@(f.pendingSets),@"resendQueries":@(f.resendQueries),
+          @"requests":@(Counts.requests),@"requestsFailed":@(Counts.requestsFailed),@"replies":@(Counts.replies),
+          @"lastReplyAge":@(Counts.lastReplyAt<0?-1:now-Counts.lastReplyAt),@"replyOp":@(Counts.replyOp),@"replyOn":@(Counts.replyOn),
+          @"replyResult":@(Counts.replyResult),@"replyLive":@(Counts.replyLive),@"switchOn":@(TIOMediaSwitchOn())};
+}
+static NSString *Status8(unsigned v){return v==0xff?@"-":[NSString stringWithFormat:@"%u",v];}
+static unsigned B(uint32_t w,unsigned i){return (w>>(8*i))&255u;}
+/* What the counters say in plain words, first match wins. The AMS phase numbers are media_ams.h's TMAPhase (5 READY). */
+static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
+ unsigned install=B(w[TMC_W_INSTALL],0),live=B(w[TMC_W_STATE],0),phase=B(w[TMC_W_STATE],3),site=B(w[TMC_W_FAIL],0),off=B(w[TMC_W_FAIL],3);
+ if(install==TMC_INSTALL_REFUSED_LITERALS||install==TMC_INSTALL_REFUSED_WORDS)return @"Not installed: this firmware's stock code differs from what the music hook expects.";
+ if(!B(w[TMC_W_INSTALL],3))return @"Off on the glasses: the switch they stored is off.";
+ if(install==TMC_INSTALL_NONE)return !B(w[TMC_W_INSTALL],1)?@"Not installed yet: waiting for the boot guard's decision (or the guard tripped on this boot).":
+  !B(w[TMC_W_INSTALL],2)?@"Not installed: the lock anchor is missing.":@"Not installed yet.";
+ if(site||off)return [NSString stringWithFormat:@"AMS stopped for this boot (%@). It starts again after the glasses restart.",site?@"a Bluetooth step failed: see Feed glasses failure":off==TMC_OFF_DEADLINE?@"no answer within 5 s":off==TMC_OFF_SWITCH?@"switched off":@"lock anchor lost"];
+ if(phase==5){
+  unsigned sent=w[TMC_W_SENT_STATE]+w[TMC_W_SENT_TITLE]+w[TMC_W_SENT_ARTIST]+w[TMC_W_SENT_ALBUM]+w[TMC_W_SENT_TRACK];
+  return sent?@"AMS running and records sent to the phone.":w[TMC_W_SEND_FAILS]?[NSString stringWithFormat:@"AMS running, but no record reached the phone: the glasses' link refused %u send(s).",w[TMC_W_SEND_FAILS]]:
+   @"AMS running, but no record sent yet: the iPhone has sent no song information since it started.";
+ }
+ // Why the start check has not passed, or that it has not been tried (it runs only after an ANCS write or subscribe completion).
+ NSString *last=blocked.count?[NSString stringWithFormat:@"last blocked by %@",[blocked componentsJoinedByString:@", "]]:@"no ANCS write or subscribe completion yet";
+ if(!w[TMC_W_START_FIRES]&&!w[TMC_W_SEARCHES]){
+  if(!w[TMC_W_ADOPTIONS])return @"Installed, but AMS never started: no ANCS event since install. It waits for the iPhone's next notification (or a reconnect).";
+  return [NSString stringWithFormat:@"Installed and the iPhone link adopted, but AMS never started: the start check has not passed (%@).",last];
+ }
+ // ANCS restarted discovery (Service Changed) and AMS stopped on this link; the start check needs the idle phase a reconnect sets.
+ if(phase==6)return [NSString stringWithFormat:@"AMS stopped on the current link: ANCS restarted discovery (Service Changed stops %u). It waits for a reconnect.",w[TMC_W_OFF_PHASE]>>8];
+ // The counters cover the whole boot: AMS that started before a disconnect leaves starts behind while the phase is idle
+ // again (a new link adopted or not yet). The block bits are boot-wide too, so they are named as such.
+ if(phase==0)return [NSString stringWithFormat:@"AMS started earlier on this boot (%u link(s) adopted, %u start(s)), but has not started since the last disconnect (%@).",
+  w[TMC_W_ADOPTIONS],w[TMC_W_START_FIRES],blocked.count?[@"last block this boot: " stringByAppendingString:[blocked componentsJoinedByString:@", "]]:@"no start check blocked this boot"];
+ return live==TMR_LIVE_RUNNING?@"AMS running.":[NSString stringWithFormat:@"AMS starting: %u search(es), %u AMS result(s).",w[TMC_W_SEARCHES],w[TMC_W_AMS_RESULTS]];
+}
+// The glasses' counters as rows: numbers and fixed names only.
+static NSArray<NSArray<NSString *> *> *GlassesRows(void){
+ double t=Now();
+ NSString *read=Glasses.reading?@"reading":Glasses.unanswered?@"no answer (firmware without counters?)":!Glasses.have?(TIOMediaSupported()?@"not read yet":@"not read: needs bit 15"):
+  [NSString stringWithFormat:@"%.0f s ago, %u pages",t-Glasses.readAt,Glasses.pages];
+ if(Glasses.have&&!Glasses.reading&&![Glasses.peer isEqual:TIOProtocolDevice()]){memset(Glasses.words,0,sizeof Glasses.words);Glasses.have=NO;read=@"not read yet (other glasses)";}
+ if(!Glasses.have)return @[@[@"Feed glasses counters",read]];
+ const uint32_t *w=Glasses.words;
+ NSArray *installs=@[@"not yet",@"done",@"refused (stock literals)",@"refused (table words)"],*lives=@[@"off",@"waiting",@"installed",@"running",@"restart",@"refused"];
+ NSArray *fails=@[@"none",@"search call",@"search result",@"subscribe call",@"track write call",@"player write call",@"subscribe done",@"track write done",@"player write done",@"unexpected"];
+ NSArray *offs=@[@"none",@"5 s deadline",@"anchor",@"switch off"];
+ NSString *(^pick)(NSArray *,unsigned)=^NSString *(NSArray *a,unsigned v){return v<a.count?a[v]:[NSString stringWithFormat:@"%u",v];};
+ unsigned bits=B(w[TMC_W_EVIDENCE_KIND],1);NSMutableArray *why=[NSMutableArray new];
+ if(bits&TMC_BLOCK_STATUS)[why addObject:@"status"];if(bits&TMC_BLOCK_PHASE)[why addObject:@"phase"];if(bits&TMC_BLOCK_EVIDENCE)[why addObject:@"evidence"];
+ if(bits&TMC_BLOCK_BUSY)[why addObject:@"busy"];if(bits&TMC_BLOCK_DISABLED)[why addObject:@"disabled"];
+ uint32_t fw=w[TMC_W_FAIL];
+ NSString *failure=!B(fw,0)&&!B(fw,3)?@"none":[NSString stringWithFormat:@"%@ (phase %u, status %@, at %u ms); off: %@ (phase %u, at %u ms)",pick(fails,B(fw,0)),B(fw,1),Status8(B(fw,2)),
+  w[TMC_W_FAIL_MS],pick(offs,B(fw,3)),w[TMC_W_OFF_PHASE]&255u,w[TMC_W_OFF_MS]];
+ return @[@[@"Feed glasses counters",read],@[@"Feed glasses diagnosis",GlassesDiagnosis(w,why)],
+  @[@"Feed glasses install",[NSString stringWithFormat:@"%@, guard %@ (%u ms), installed at %u ms, anchor %@, switch %@, live %@, phase %u",pick(installs,B(w[TMC_W_INSTALL],0)),
+    B(w[TMC_W_INSTALL],1)?@"seen":@"not seen",w[TMC_W_GUARD_MS],w[TMC_W_INSTALL_MS],B(w[TMC_W_INSTALL],2)?@"ok":@"absent",B(w[TMC_W_INSTALL],3)?@"on":@"off",
+    pick(lives,B(w[TMC_W_STATE],0)),B(w[TMC_W_STATE],3)]],
+  @[@"Feed glasses AMS start",[NSString stringWithFormat:@"links adopted %u, evidence %u (kind %u), starts %u, blocked %u (last: %@)",w[TMC_W_ADOPTIONS],w[TMC_W_EVIDENCE],
+    B(w[TMC_W_EVIDENCE_KIND],0),w[TMC_W_START_FIRES],w[TMC_W_START_BLOCKED],why.count?[why componentsJoinedByString:@", "]:@"-"]],
+  @[@"Feed glasses discovery",[NSString stringWithFormat:@"searches %u (call fails %u), AMS results %u, completions %u, absent %u",w[TMC_W_SEARCHES],w[TMC_W_DISCOVER_FAILS],
+    w[TMC_W_AMS_RESULTS],w[TMC_W_COMPLETIONS],w[TMC_W_AMS_ABSENT]]],
+  @[@"Feed glasses subscribe",[NSString stringWithFormat:@"EU find %@, found %@, subscribe call %@, done %@",Status8(B(w[TMC_W_SUBSCRIBE],0)),B(w[TMC_W_SUBSCRIBE],3)?@"yes":@"no",
+    Status8(B(w[TMC_W_SUBSCRIBE],1)),Status8(B(w[TMC_W_SUBSCRIBE],2))]],
+  @[@"Feed glasses writes",[NSString stringWithFormat:@"track call %@, done %@; player call %@, done %@; ready %u (at %u ms)",Status8(B(w[TMC_W_WRITES],0)),Status8(B(w[TMC_W_WRITES],1)),
+    Status8(B(w[TMC_W_WRITES],2)),Status8(B(w[TMC_W_WRITES],3)),w[TMC_W_READY],w[TMC_W_READY_MS]]],
+  @[@"Feed glasses failure",[failure stringByAppendingFormat:@"; Service Changed stops %u",w[TMC_W_OFF_PHASE]>>8]],
+  @[@"Feed glasses notifications",[NSString stringWithFormat:@"%u: dropped %u, parse errors %u, ignored %u, applied %u",w[TMC_W_NOTIFIES],w[TMC_W_NOTIFY_DROPPED],
+    w[TMC_W_PARSE_ERRORS],w[TMC_W_IGNORED],w[TMC_W_APPLIED]]],
+  @[@"Feed glasses records sent",[NSString stringWithFormat:@"state %u, title %u, artist %u, album %u, track %u; refused %u, busy reads %u",w[TMC_W_SENT_STATE],
+    w[TMC_W_SENT_TITLE],w[TMC_W_SENT_ARTIST],w[TMC_W_SENT_ALBUM],w[TMC_W_SENT_TRACK],w[TMC_W_SEND_FAILS],w[TMC_W_SNAPSHOT_BUSY]]],
+  @[@"Feed glasses clock",[NSString stringWithFormat:@"%u ms at read, reads %u, events ours %u, switch generation %u",w[TMC_W_NOW_MS],w[TMC_W_READS],w[TMC_W_CLAIMED],w[TMC_W_SWITCH_GEN]]]];
+}
+static NSString *Age(NSNumber *seconds){double s=seconds.doubleValue;return s<0?@"never":[NSString stringWithFormat:@"%.0f s ago",s];}
+NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void){
+ NSDictionary *d=TIOMediaWireLogSnapshot();
+ NSDictionary *whys=@{@"record":@"on, from a record",@"status":@"on, from status bit 15",@"noGlasses":@"off, no glasses",@"linkDown":@"off, link down",
+                      @"awaitingLinkUp":@"off, waiting for link-up",@"statusWithoutBit":@"off, status without bit 15",@"noStatus":@"off, no status yet"};
+ NSArray *results=@[@"ok",@"blocked",@"invalid",@"storage",@"unavailable"],*lives=@[@"off",@"waiting",@"installed",@"running",@"restart",@"refused"];
+ unsigned result=[d[@"replyResult"]unsignedIntValue],live=[d[@"replyLive"]unsignedIntValue];
+ NSString *reply=[d[@"lastReplyAge"]doubleValue]<0?@"none":[NSString stringWithFormat:@"%@, on %@, %@, live %@, %@",[d[@"replyOp"]unsignedIntValue]?@"set":@"query",
+  [d[@"replyOn"]boolValue]?@"yes":@"no",result<results.count?results[result]:[NSString stringWithFormat:@"%u",result],
+  live<lives.count?lives[live]:[NSString stringWithFormat:@"%u",live],Age(d[@"lastReplyAge"])];
+ NSArray *base=@[@[@"Feed latch",whys[d[@"why"]]],
+          @[@"Feed status asks",[d[@"asking"]boolValue]?[NSString stringWithFormat:@"asking, next in %.0f s",[d[@"nextAsk"]doubleValue]]:@"not asking"],
+          @[@"Feed records",[NSString stringWithFormat:@"%@: good %@, bad %@, other glasses %@, link not up %@",d[@"records"],d[@"good"],d[@"bad"],d[@"otherPeer"],d[@"notLive"]]],
+          @[@"Feed last record",Age(d[@"lastRecordAge"])],
+          @[@"Feed songs",[NSString stringWithFormat:@"complete %@, dropped %@, pending %@, resend asks %@",d[@"setsComplete"],d[@"setsDropped"],d[@"pendingSets"],d[@"resendQueries"]]],
+          @[@"Feed switch requests",[NSString stringWithFormat:@"%@ sent (%@ failed), %@ replies",d[@"requests"],d[@"requestsFailed"],d[@"replies"]]],
+          @[@"Feed last reply",reply]];
+ return [base arrayByAddingObjectsFromArray:GlassesRows()];
+}
+#endif

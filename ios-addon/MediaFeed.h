@@ -21,6 +21,9 @@
  * the first state record. */
 @property(nonatomic,readonly) NSDictionary *state;
 @property(nonatomic,readonly) NSUInteger pendingSets;
+/* Counts for the wire-log build's feed rows: sets completed, sets dropped incomplete (a fourth pending set pushed the oldest
+ * out, or three resend queries went unanswered), and resend queries asked for. */
+@property(nonatomic,readonly) NSUInteger setsComplete,setsDropped,resendQueries;
 /* elapsed + (now - arrival) x rate, in ms, at least 0 and, with a known duration, at most the duration; the stopped flag
  * holds it at elapsed. -1 without a state record. */
 - (double)positionMsAt:(double)now;

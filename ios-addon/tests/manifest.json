@@ -435,9 +435,17 @@
       "status": "run",
       "group": "media-caps-gate"
     },
+    "tests/MediaFeedLogTests.m": {
+      "status": "run",
+      "group": "media-feed-log"
+    },
     "tests/MediaLatchTests.m": {
       "status": "run",
       "group": "media-latch"
+    },
+    "tests/MusicBridgeBusyTests.m": {
+      "status": "run",
+      "group": "music-bridge-busy"
     },
     "tests/MediaTests.m": {
       "status": "run",

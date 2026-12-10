@@ -15,9 +15,8 @@
 #define TM_CURRENT 0u
 #define TM_NEXT 1u
 #define TM_TRACK 2u
-#define TM_CURRENT20 3u   /* the current lyric's other two fonts: one label per font, only the fitted one is shown */
-#define TM_CURRENT16 4u
-#define TM_LABELS 5u
+#define TM_CURRENT16 3u   /* the current lyric's other font: one label per font, only the fitted one is shown */
+#define TM_LABELS 4u
 typedef struct {
  _Alignas(64) uint8_t pixels[TM_ART*TM_ART];
  char track[184],current[TM_CUR_CAP],next[244];
@@ -25,7 +24,8 @@ typedef struct {
 typedef struct {
  char raw[TM_CUR_RAW];TMMusic music;TNWidgets api;TMMusicSlot *slot;void *app,*timer,*root,*canvas,*labels[TM_LABELS],*bar;
  Frame frames[2];unsigned front;uint32_t token,last_frame,last_check,last_event,last_wheel;
- uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_tries,shown_slot;bool shown_ok,shown_next,retired,closing,waiting,focus_transition;TMInput input;
+ uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_tries,shown_slot,rows_px16;bool shown_ok,shown_next,retired,closing,waiting,focus_transition;TMInput input;
+ const void *card,*stock16;   /* the page's two 16 px fonts: turbo-px16 (NULL when the page keeps stock) and stock's, menu_font(16, 0) */
 } Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern void stream_timer_delete(void *),*stream_event_user(void *),*stream_add_event(void *,void (*)(void *),uint32_t,void *);
@@ -39,6 +39,14 @@ extern uint32_t nav_always_on(const char *);
 extern void nav_release_always_on(const char *,uint32_t),nav_screen_on(bool);
 extern unsigned native_event_code(void *),native_event_key(void *);
 extern void nav_stop_event(void *),native_text_color(void *,uint32_t,uint32_t),menu_opa(void *,uint8_t,uint32_t);
+/* TMG24: the next-lyric and track rows draw in the notification card's 16 px font (notif-v1/notif_card.c notif_card_font_guarded), the
+ * font, slot and guard the card uses; menu_text_font is the stock text-font setter nav_lvgl.c's labels use. */
+struct TFTFont;
+extern const struct TFTFont *notif_card_font_guarded(void);
+extern int tft_card16_covers(uint32_t);   /* font-v1/font_test.c: turbo-px16's table holds the code point */
+extern void *menu_font(int,int);
+extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
+extern void menu_text_font(void *,void *,uint32_t);
 static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
 static bool same(const char *a,const char *b){if(!a)return false;for(unsigned i=0;i<96;i++){if(a[i]!=b[i])return false;if(!b[i])return true;}return false;}
 static void *manager(void){return ptr(tio_launcher_global,TIO_STOCK_LAUNCHER_MANAGER);}
@@ -62,6 +70,35 @@ static void request(Control *c,unsigned event){if(!c)return;c->request_id++;if(!
 static void close_view(Control *c,bool notify){if(!c)return;release(c);c->music.active=c->music.awake=false;c->waiting=false;if(c->root)c->closing=true;if(notify)request(c,TM_VIEW_CLOSED);}
 static void deleted(void *e){Control *c=stream_event_user(e);if(!c)return;c->root=NULL;c->canvas=NULL;for(unsigned i=0;i<TM_LABELS;i++)c->labels[i]=NULL;close_view(c,false);c->closing=false;}
 static void copy_text(char *out,size_t cap,const char *text){size_t n=strlen(text);if(n>=cap)n=cap-1;memcpy(out,text,n);out[n]=0;}
+/* The page's 16 px rows (band M's next lyric, band T's track and hint, and the current lyric's last fit step, TM_CURRENT16) are made at
+ * TIO_FONT_MIN, stock's 16 px font. On a boot whose board guard is on the page also gets turbo-px16: the card's font, made here when no card
+ * has made it yet this boot (LVGL thread, after the guard's decision, never at boot) and kept for the rest of the boot, so the labels never
+ * point at freed memory. Guard off, tripped or not decided yet, or no card font (no lock state, heap out): every row keeps stock's 16 px
+ * font. The card font is read once per page; which of the two fonts a row draws in is decided per row and per text (rows_text). */
+#define TM_ROW_NEXT 1u
+#define TM_ROW_TRACK 2u
+#define TM_ROW_CUR16 4u
+static void *row_label(Control *c,unsigned row){return c->labels[row==TM_ROW_NEXT?TM_NEXT:row==TM_ROW_TRACK?TM_TRACK:TM_CURRENT16];}
+/* A row's font is written only when its choice changes (rows_px16 holds the choice of the three rows), never on a frame that keeps it. */
+static void row_font(Control *c,unsigned row,bool px16){
+ if(((c->rows_px16&row)!=0)==px16)return;
+ const void *f=px16?c->card:c->stock16;if(!f)return;
+ menu_text_font(row_label(c,row),(void *)f,0);c->rows_px16=(uint8_t)(px16?c->rows_px16|row:c->rows_px16&~row);
+ native_log(1,0,0,0,"[TurboMusic] row %u font %s",row,px16?"px16":"stock16");
+}
+static void rows_font(Control *c){
+ const struct TFTFont *f=notif_card_font_guarded();c->card=f;c->stock16=menu_font(TIO_FONT_MIN,0);c->rows_px16=0;
+ if(!f)return;
+ row_font(c,TM_ROW_NEXT,true);row_font(c,TM_ROW_TRACK,true);row_font(c,TM_ROW_CUR16,true);
+}
+/* TMG24: the line height of the font the 16 px current-lyric row draws in (lv_font_t line_height, TIO_STOCK_LV_FONT_LINE_HEIGHT; font-v1/font_abi.h
+ * TFTFont): turbo-px16 18, stock's 16 px font its own (19 on the 1.0.6.11 emulator). A value outside 12..20 falls back to TIO_LINE(16). */
+static int font_line(const void *f){if(!f)return TIO_LINE(TIO_FONT_MIN);int32_t h=*(const int32_t *)(const void *)((const uint8_t *)f+TIO_STOCK_LV_FONT_LINE_HEIGHT);return h>=12&&h<=TIO_LINE(TIO_FONT_MIN)?(int)h:TIO_LINE(TIO_FONT_MIN);}
+static int cur16_line(const Control *c){return font_line((c->rows_px16&TM_ROW_CUR16)&&c->card?c->card:c->stock16);}
+/* TMG24 (option b): a row whose text holds a code point turbo-px16's table lacks (a traditional hanzi, an emoji) draws the whole row in stock's
+ * 16 px font, which has a glyph of 16 px or less for each; a row whose text the table holds wholly draws in turbo-px16. ASCII is always in
+ * the table. The fit measures both alike (tm_advance_lyric), which errs wide for either font. */
+static bool text_px16(const char *s){return tm_text_px16(s,tft_card16_covers);}
 static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root||c->closing||!c->api.idle(NULL))return false;
  Frame *f=&c->frames[1-c->front];
  /* LensMusic: current line (band B) and the line after it (band M); the previous line is dropped.
@@ -70,7 +107,8 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
  if(c->waiting){copy_text(cur,TM_CUR_RAW,tio_text(TT_MUSIC_PICK,lang));}
  else {int line=tm_line(&c->music,now);tm_text(&c->music,line,cur,TM_CUR_RAW);tm_text(&c->music,line+1,next,sizeof next);
   if(!c->music.lyrics_ready)copy_text(cur,TM_CUR_RAW,tio_text(TT_MUSIC_LYRICS,lang));}
- tm_clean(cur);tm_clean(next);TMFit fit=tm_fit_current(cur,f->current,sizeof f->current);tm_one_line(next,TIO_CORE_W,TM_NEXT_FONT,f->next,sizeof f->next);
+ tm_clean(cur);tm_clean(next);
+ TMFit fit=tm_fit_current(cur,f->current,sizeof f->current);tm_one_line(next,TIO_CORE_W,TM_NEXT_FONT,f->next,sizeof f->next);
  /* Band T: the control hint (lens-high, fading) for TIO_HINT_MS after entry and every input, else the track in lens-mid. */
  bool hint=tio_hint_visible(&c->hint,now);uint32_t color=hint?tio_hint_color(&c->hint,now):TIO_LENS_MID;
  if(hint)copy_text(f->track,sizeof f->track,tio_text(c->music.playing?TT_MUSIC_CONTROLS_PAUSE:TT_MUSIC_CONTROLS_PLAY,lang));
@@ -79,9 +117,13 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
   f->track[n]=0;}
  tm_art_tile(c->music.cover_ready?c->music.cover:NULL,f->pixels);
  c->api.buffer(NULL,c->canvas,f->pixels,TM_ART,TM_ART);
+ /* Each 16 px row's font for its text (option b, text_px16); row_font writes only a change. A hidden row keeps its last choice. */
+ if(c->card){row_font(c,TM_ROW_TRACK,text_px16(f->track));if(fit.next)row_font(c,TM_ROW_NEXT,text_px16(f->next));
+  if(fit.font==TIO_FONT_MIN)row_font(c,TM_ROW_CUR16,text_px16(f->current));}
  /* The current lyric is never truncated (LyricStack): the label of the fitted font takes the box, bottom-aligned on band B, growing up into
   * band M past two lines; the others are hidden and emptied. The next lyric's row is hidden whenever the lyric needs more than two lines. */
- {static const unsigned cur_label[TM_CUR_SLOTS]={TM_CURRENT,TM_CURRENT20,TM_CURRENT16};const unsigned on=tm_cur_slot(fit.font);TIORect r=tm_cur_rect_for(&fit);
+ {static const unsigned cur_label[TM_CUR_SLOTS]={TM_CURRENT,TM_CURRENT16};const unsigned on=tm_cur_slot(fit.font);
+  const TIORect r=fit.font==TIO_FONT_MIN?tm_cur_rect_lines(fit.lines,cur16_line(c)):tm_cur_rect_for(&fit);   /* the 16 px step at its font's real line height */
   /* Visibility is only written when the fit changes (this runs every 33 ms); hidden labels get an empty text so they never point at a retired frame. */
   if(!c->shown_ok||c->shown_slot!=on||c->shown_next!=fit.next){
    for(unsigned i=0;i<TM_CUR_SLOTS;i++){void *l=c->labels[cur_label[i]];if(i!=on)c->api.text_static(NULL,l,"");c->api.visible(NULL,l,i==on);}
@@ -102,12 +144,13 @@ static bool enter(Control *c){if(!owns(c)||!paired()||c->closing)return false;
  if(!owns(c)||c->closing||!paired()||!c->api.idle(NULL))return false;c->root=c->api.root(NULL,ptr(c->app,TIO_STOCK_MENU_ROOT));if(!c->root)return false;
  c->api.place(NULL,c->root,0,0,540,180);c->canvas=c->api.canvas(NULL,c->root);if(!c->canvas)goto fail;
  {TIORect a=tm_art_rect();c->api.place(NULL,c->canvas,a.x,a.y,a.w,a.h);}
- {const unsigned fonts[TM_LABELS]={TM_CUR_FONT,TM_NEXT_FONT,TM_TRACK_FONT,TIO_FONT_BODY,TIO_FONT_MIN};
-  const TIORect rects[TM_LABELS]={tm_cur_rect(0),tm_next_rect(),tm_track_rect(),tm_cur_rect(1),tm_cur_rect(2)};
-  const uint32_t colors[TM_LABELS]={TIO_LENS_FULL,TIO_LENS_HIGH,TIO_LENS_MID,TIO_LENS_FULL,TIO_LENS_FULL};
+ {const unsigned fonts[TM_LABELS]={TM_CUR_FONT,TM_NEXT_FONT,TM_TRACK_FONT,TIO_FONT_MIN};
+  const TIORect rects[TM_LABELS]={tm_cur_rect(0),tm_next_rect(),tm_track_rect(),tm_cur_rect(1)};
+  const uint32_t colors[TM_LABELS]={TIO_LENS_FULL,TIO_LENS_HIGH,TIO_LENS_MID,TIO_LENS_FULL};
   for(unsigned i=0;i<TM_LABELS;i++){c->labels[i]=c->api.label(NULL,c->root,fonts[i]);if(!c->labels[i])goto fail;
    c->api.place(NULL,c->labels[i],rects[i].x,rects[i].y,rects[i].w,rects[i].h);if(c->api.clip_text)c->api.clip_text(NULL,c->labels[i]);
    if(c->api.color)c->api.color(NULL,c->labels[i],colors[i]);}}
+ rows_font(c);
  c->shown_ok=false;c->track_color=TIO_LENS_MID;tio_hint_init(&c->hint);tio_hint_enter(&c->hint,stream_tick());
  if(!stream_add_event(c->root,deleted,TIO_STOCK_EVENT_DELETE,c))goto fail;
  if(!render(c,stream_tick()))goto fail;c->api.visible(NULL,c->root,true);if(!wake(c))goto fail;return true;

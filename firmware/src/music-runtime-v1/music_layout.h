@@ -2,11 +2,16 @@
 #define TURBO_MUSIC_LAYOUT_H
 /* LensMusic (docs/design-system/screens/LensMusic.dc.html, components/LyricStack), TMG7; TMG8 never truncates the current lyric.
  * Kept out of music.c, which is byte-shared with the phone, so no wire or shared-source change.
- * Band T: 36x36 artwork tile and the track in lens-mid, replaced by the transient control hint.
- * Band M: the next lyric, one line of lens-body in lens-high. Band B: the current lyric in lens-full, bottom-aligned on y 172.
+ * Band T: 36x36 artwork tile and the track in lens-mid at 16 px, replaced by the transient control hint.
+ * Band M: the next lyric, one line of 16 px in lens-high. Band B: the current lyric in lens-full, bottom-aligned on y 172.
+ * TMG24: the 16 px rows (track, next lyric, and the current lyric's 16 px step) draw in turbo-px16, the notification card's font
+ * (music_service.c rows_font), on a boot whose board guard is on, each row only while turbo-px16's table holds its whole text; otherwise
+ * that row draws in stock's 16 px font (music_service.c text_px16). Before TMG24 they asked for 20 px (next) and 18 px (track): the 20 px default chain starts with
+ * the 12 px pixel tables (font-v1 tft_preload_shim), so the next lyric drew 12 px glyphs.
  * The current lyric fits in this order (tm_fit_current): 1) up to 2 lines of 24 px in band B with the next lyric shown;
- * 2) up to 4 lines of 24 px growing up into band M (top y 60) with the next lyric hidden; 3) 4 lines of 20 px;
- * 4) 5 lines of 16 px. Only text that still does not fit at step 4 ends in an ellipsis. The previous line is dropped.
+ * 2) up to 4 lines of 24 px growing up into band M (top y 60) with the next lyric hidden; 3) 5 lines of 16 px. Only text that still
+ * does not fit at step 3 ends in an ellipsis. The previous line is dropped. TMG24 dropped the old 20 px step (4 lines of 20 px between
+ * 2 and 3): the 20 px default chain starts with the 12 px pixel tables, so that step drew 12 px glyphs.
  * Nothing else is drawn. */
 #include "../common-v1/tio_ui.h"
 #include "../navigation-runtime-v1/nav_text.h"
@@ -14,26 +19,29 @@
 #define TM_ART_FRAME 2
 #define TM_ART_LEVEL 0x77u /* artwork never brighter than lens-mid */
 #define TM_ART_SRC 144
-#define TM_NEXT_FONT TIO_FONT_BODY
+#define TM_NEXT_FONT TIO_FONT_MIN    /* the size the row is measured and boxed at; drawn in turbo-px16 (or stock's 16 px font) */
 #define TM_CUR_FONT TIO_FONT_TITLE
-#define TM_TRACK_FONT TIO_FONT_LABEL
+#define TM_TRACK_FONT TIO_FONT_MIN
+#define TM_PX16_LINE 18              /* turbo-px16's line height (font-v1/font16_tables.inc); stock's 16 px font is 19 */
+_Static_assert(TM_PX16_LINE<=TIO_LINE(TM_TRACK_FONT)&&19<=TIO_LINE(TM_TRACK_FONT),"either 16 px font's line fits the row's box");
 #define TM_ROW_GAP 12
 static inline TIORect tm_art_rect(void){TIOSpan t=tio_band(TIO_SURFACE_PAGE,TIO_BAND_T);return (TIORect){TIO_CORE_X0,t.y0+(t.y1-t.y0-TM_ART)/2,TM_ART,TM_ART};}
-/* The track label sits right of the tile on the tile's centre line; the hint takes the core row instead. */
-static inline TIORect tm_track_rect(void){TIORect a=tm_art_rect();int h=TIO_LINE(TM_TRACK_FONT);int x=a.x+a.w+TM_ROW_GAP;return (TIORect){x,a.y+(a.h-h)/2,TIO_CORE_X1-x,h};}
+/* The track label sits right of the tile on the tile's centre line; the hint takes the core row instead. The label draws its line from the
+ * box top, so the turbo-px16 line (18 px), not the 20 px box, is centred on the tile: y 25 for the tile at y 16. */
+static inline TIORect tm_track_rect(void){TIORect a=tm_art_rect();int h=TIO_LINE(TM_TRACK_FONT);int x=a.x+a.w+TM_ROW_GAP;return (TIORect){x,a.y+(a.h-TM_PX16_LINE)/2,TIO_CORE_X1-x,h};}
 static inline TIORect tm_next_rect(void){TIOSpan m=tio_band(TIO_SURFACE_PAGE,TIO_BAND_M);return (TIORect){TIO_CORE_X0,m.y0+20,TIO_CORE_W,TIO_LINE(TM_NEXT_FONT)};}   /* 76: the board's row */
 /* The current lyric is bottom-aligned on band B's bottom edge (LyricStack, PriorityBands): the line closest to the eye's resting line of
  * sight. Its box is sized to the wrapped line count at the fitted font; TMFit says which. */
 _Static_assert(TIO_CORE_W==460,"the current-lyric label is the lens core wide");
-#define TM_CUR_SLOTS 3u   /* one label per font: the stock label API has no font setter (nav_view does the same) */
-/* The widest text that can still fit step 4 is 140 four-byte glyphs (28 per 16 px row, 5 rows) = 560 bytes; a narrow Latin run is at most
+#define TM_CUR_SLOTS 2u   /* one label per font: the stock label API has no font setter (nav_view does the same) */
+/* The widest text that can still fit step 3 is 140 four-byte glyphs (28 per 16 px row, 5 rows) = 560 bytes; a narrow Latin run is at most
  * 328. So 575 source bytes never hide a lyric that would have fit, and anything longer ends in the ellipsis anyway. */
 #define TM_CUR_RAW 576u   /* source buffer for the current lyric, NUL included */
 #define TM_CUR_CAP 576u   /* wrapped output: at most 560 glyph bytes + 4 row breaks + the 3 byte ellipsis + NUL */
 #define TM_CUR_MAX_ROWS 5u
-static inline unsigned tm_cur_slot_font(unsigned slot){return slot==0?TIO_FONT_TITLE:slot==1?TIO_FONT_BODY:TIO_FONT_MIN;}
-static inline unsigned tm_cur_slot_rows(unsigned slot){return slot==2?5u:4u;}
-static inline unsigned tm_cur_slot(unsigned font){return font==TIO_FONT_TITLE?0u:font==TIO_FONT_BODY?1u:2u;}
+static inline unsigned tm_cur_slot_font(unsigned slot){return slot==0?TIO_FONT_TITLE:TIO_FONT_MIN;}
+static inline unsigned tm_cur_slot_rows(unsigned slot){return slot==1?5u:4u;}
+static inline unsigned tm_cur_slot(unsigned font){return font==TIO_FONT_TITLE?0u:1u;}
 /* The label's largest box (its creation rect): the most rows its font may take, ending at band B's bottom edge. */
 static inline TIORect tm_cur_rect(unsigned slot){TIOSpan b=tio_band(TIO_SURFACE_PAGE,TIO_BAND_B);int h=(int)tm_cur_slot_rows(slot)*TIO_LINE(tm_cur_slot_font(slot));return (TIORect){TIO_CORE_X0,b.y1-h,TIO_CORE_W,h};}
 /* Lyric advance estimate. The nav bound (3/4 em for every Latin glyph) wraps a 28 character line at about 240 px
@@ -77,29 +85,52 @@ static inline bool tm_rows_with(const char *s,unsigned width,unsigned font,unsig
 }
 static inline void tm_two_lines_with(const char *s,unsigned width,unsigned font,char *out,size_t cap,TMAdvance adv){(void)tm_rows_with(s,width,font,2,true,out,cap,adv);}
 static inline unsigned tm_width(const char *s,size_t n,unsigned font){return tm_width_with(s,n,font,tm_advance);}
-/* The current lyric's fit. `step` is 1..4 (see the header); `next` says whether the next lyric's row is shown, which is exactly when the
+/* TMG24 (option b, music_service.c text_px16): whether a 16 px row's text may draw in turbo-px16. Every unit must be one tn_text_unit
+ * reads and, past ASCII, one `covers` (font-v1 tft_card16_covers) holds. A unit tn_text_unit refuses (U+FFFD, the zero-width and
+ * bidi controls U+200B..200F, U+202A..202E, U+2060..206F, C1 controls, bad UTF-8) means stock 16: skipped, it kept a row in turbo-px16
+ * with that glyph from turbo-px16's 20 px fallback chain. */
+typedef int (*TMCovers)(uint32_t c);
+static inline bool tm_text_px16(const char *s,TMCovers covers){
+ for(size_t n=strlen(s),i=0;i<n;){uint32_t ch;unsigned k=tn_text_unit(s+i,n-i,&ch);if(!k)return false;if(ch>=128&&!covers(ch))return false;i+=k;}
+ return true;
+}
+/* TMG24: the music page's 16 px rows (the next lyric and the current lyric's last step) draw in turbo-px16 when the card font exists, or in
+ * stock's 16 px font. turbo-px16's advances, read from font-v1/font16_tables.inc (adv_w / 16): all 95 ASCII and 164 other glyphs 8 px,
+ * 4,035 glyphs 16 px. tm_advance at 16 px puts 15 narrow ASCII glyphs (space ! ' , . : ; I f i j l r t |) at 7, one pixel short, so a row
+ * of mostly narrow glyphs could pass the estimate and then wrap inside the label, which clips the extra row. The lyric estimate keeps
+ * every ASCII glyph at 16 px at no less than 8; every other estimate is tm_advance's and already covers both fonts (stock's narrow glyphs
+ * are narrower, other turbo-px16 glyphs are 8 or 16 px against 16). */
+static inline unsigned tm_advance_lyric(uint32_t c,unsigned font){unsigned a=tm_advance(c,font);return font==TIO_FONT_MIN&&c<128&&a<font/2?font/2:a;}
+/* The current lyric's fit. `step` is 1..3 (see the header); `next` says whether the next lyric's row is shown, which is exactly when the
  * lyric fits band B (step 1, at most two lines). */
 typedef struct {unsigned step,font,lines;bool next;} TMFit;
 static inline unsigned tm_count_lines(const char *wrapped){unsigned n=1;for(;*wrapped;wrapped++)if(*wrapped=='\n')n++;return n;}
-/* Wrap the current lyric against the label's own width (TIO_CORE_W) into `out` (TM_CUR_CAP bytes). Below step 4 nothing is cut and no
+/* Wrap the current lyric against the label's own width (TIO_CORE_W) into `out` (TM_CUR_CAP bytes). Below step 3 nothing is cut and no
  * ellipsis is added: the first step whose font and row count hold the whole text wins. */
-static inline TMFit tm_fit_current(const char *raw,char *out,size_t cap){
- static const struct {unsigned font,rows;} steps[4]={{TIO_FONT_TITLE,2},{TIO_FONT_TITLE,4},{TIO_FONT_BODY,4},{TIO_FONT_MIN,5}};
- TMFit f={4,TIO_FONT_MIN,1,false};
- for(unsigned i=0;i<4;i++){bool last=i==3;
-  if(tm_rows_with(raw,TIO_CORE_W,steps[i].font,steps[i].rows,last,out,cap,tm_advance)||last){f.step=i+1;f.font=steps[i].font;f.lines=tm_count_lines(out);f.next=i==0;return f;}}
+static inline TMFit tm_fit_current_with(const char *raw,char *out,size_t cap,TMAdvance adv){
+ static const struct {unsigned font,rows;} steps[3]={{TIO_FONT_TITLE,2},{TIO_FONT_TITLE,4},{TIO_FONT_MIN,5}};
+ TMFit f={3,TIO_FONT_MIN,1,false};
+ for(unsigned i=0;i<3;i++){bool last=i==2;
+  if(tm_rows_with(raw,TIO_CORE_W,steps[i].font,steps[i].rows,last,out,cap,adv)||last){f.step=i+1;f.font=steps[i].font;f.lines=tm_count_lines(out);f.next=i==0;return f;}}
  return f;
 }
+static inline TMFit tm_fit_current(const char *raw,char *out,size_t cap){return tm_fit_current_with(raw,out,cap,tm_advance_lyric);}
 /* The box of the fitted lyric: its lines at the fitted font, ending on band B's bottom edge (a one-line lyric sits on the bottom row). */
+/* TMG24: the box of `lines` rows at a pitch of `line` px, ending on band B's bottom edge. The label draws its rows from the box top at the
+ * font's own line height, so a box sized at that pitch puts the last row's box on y 172. The 16 px step passes the line height of the font
+ * its label draws in (music_service.c cur16_line: turbo-px16 18, stock's 16 px font its own); TIO_LINE(16) = 20 left the block 2 px per row
+ * above y 172 (10 px at five rows in turbo-px16, 5 in stock 16). */
+static inline TIORect tm_cur_rect_lines(unsigned lines,int line){TIOSpan b=tio_band(TIO_SURFACE_PAGE,TIO_BAND_B);int h=(int)lines*line;return (TIORect){TIO_CORE_X0,b.y1-h,TIO_CORE_W,h};}
 static inline TIORect tm_cur_rect_for(const TMFit *f){TIOSpan b=tio_band(TIO_SURFACE_PAGE,TIO_BAND_B);int h=(int)f->lines*TIO_LINE(f->font);return (TIORect){TIO_CORE_X0,b.y1-h,TIO_CORE_W,h};}
 /* One line that fits `width`; text that does not fit ends with an ellipsis at a whole character. */
-static inline void tm_one_line(const char *raw,unsigned width,unsigned font,char *out,size_t cap){
- char two[256];if(!cap)return;out[0]=0;tm_two_lines_with(raw,width,font,two,sizeof two,tm_advance);
+static inline void tm_one_line_with(const char *raw,unsigned width,unsigned font,char *out,size_t cap,TMAdvance adv){
+ char two[256];if(!cap)return;out[0]=0;tm_two_lines_with(raw,width,font,two,sizeof two,adv);
  size_t n=0;while(two[n]&&two[n]!='\n')n++;const bool nl=two[n]=='\n';
- if(!nl&&tm_width(two,n,font)<=width){if(n>=cap)n=cap-1;memcpy(out,two,n);out[n]=0;return;}
- while(n&&tm_width(two,n,font)+font>width){size_t p=n-1;while(p&&((uint8_t)two[p]&192)==128)p--;n=p;}
+ if(!nl&&tm_width_with(two,n,font,adv)<=width){if(n>=cap)n=cap-1;memcpy(out,two,n);out[n]=0;return;}
+ while(n&&tm_width_with(two,n,font,adv)+font>width){size_t p=n-1;while(p&&((uint8_t)two[p]&192)==128)p--;n=p;}
  while(n&&two[n-1]==' ')n--;if(n+4>cap)n=cap>4?cap-4:0;memcpy(out,two,n);memcpy(out+n,"\xe2\x80\xa6",4);
 }
+static inline void tm_one_line(const char *raw,unsigned width,unsigned font,char *out,size_t cap){tm_one_line_with(raw,width,font,out,cap,tm_advance_lyric);}
 /* 36x36 tile: 4x4 box average of the 144x144 cover scaled under lens-mid, inside a 2 px lens-mid frame.
  * `src` NULL (no cover yet) leaves the frame alone. */
 static inline void tm_art_tile(const uint8_t *src,uint8_t *out){

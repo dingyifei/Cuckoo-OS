@@ -1,0 +1,172 @@
+// TMMusicBridge (MusicBridge.m) after its own CLOSE. The glasses answer OPEN with TM_BUSY while their music page is still
+// closing (music_service.c: c->closing until the renderer is idle). An OPEN refused BUSY within 2 s of a completed CLOSE is
+// tried again 0.5 s later, at most 3 times; any other BUSY (the navigation page, no recent CLOSE) goes quiet as before. A
+// -reopen asked for while the CLOSE is in flight survives the CLOSE's completion; a -close asked for later wins over a retry.
+// Virtual time: the bridge's clock and the link run on VNow, the glasses model answers from music.c. No wall-clock waits.
+#import "MusicBridge.h"
+#import "TIOLanguage.h"
+#include "music.h"
+#include <stdio.h>
+#include <stdlib.h>
+static unsigned Checks;
+#define CHECK(x) do { Checks++; if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();} } while(0)
+
+// ---- The app seams MusicBridge.m reaches for ---------------------------------------------------------------------------------
+static NSString *Root;
+NSString *NSHomeDirectory(void){return Root;}   // test.py defines NSHomeDirectory=TIOTestHome for every linked source
+NSString *TIOProtocolDevice(void){return @"peer";}
+static id Plugin;
+id TIOProtocolPlugin(void){return Plugin;}
+void TDPDiagConfigure(NSURL *url){(void)url;}
+
+// ---- Virtual time and the link -----------------------------------------------------------------------------------------------
+static double VNow=1000;
+static void Drain(void){for(int i=0;i<8;i++)CFRunLoopRunInMode(kCFRunLoopDefaultMode,0,true);}   // the transport's submitted callback (dispatch_async)
+static double LinkDelay=.12;               // a file reaches the glasses this long after the bridge hands it over
+static NSMutableArray<NSDictionary *> *Pending;
+static unsigned Natives;
+@interface FlutterMethodCall:NSObject
+@property(nonatomic,copy) NSString *method;@property(nonatomic,copy) NSDictionary *args;
++ (instancetype)methodCallWithMethodName:(NSString *)method arguments:(id)arguments;
+@end
+@implementation FlutterMethodCall
++ (instancetype)methodCallWithMethodName:(NSString *)method arguments:(id)arguments{FlutterMethodCall *c=[self new];c.method=method;c.args=arguments;return c;}
+@end
+@interface FakePlugin:NSObject
+@end
+@implementation FakePlugin
+- (void)handleMethodCall:(FlutterMethodCall *)call result:(void(^)(id))result{
+ CHECK([call.method isEqual:@"rayneonet_sendFile"]);CHECK(Pending.count==0);   // one file at a time
+ NSData *data=[NSData dataWithContentsOfFile:call.args[@"filePath"]];CHECK(data.length>=32);
+ NSString *native=[NSString stringWithFormat:@"native-%u",++Natives];
+ [Pending addObject:@{@"data":data,@"native":native,@"at":@(VNow)}];
+ result(@{@"success":@YES,@"taskId":native});
+}
+@end
+
+// ---- Wire helpers (the shapes the glasses send) --------------------------------------------------------------------------------
+static uint32_t U32(const uint8_t *p){uint32_t v;memcpy(&v,p,4);return v;}
+static void Put(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(8*i));}
+static NSDictionary *MusicReply(unsigned event,unsigned result,unsigned flags,uint32_t sid,uint32_t gen,uint32_t seq,uint32_t request){
+ uint8_t raw[32]={'T','M','A','1',1};raw[5]=event;raw[6]=result;raw[7]=flags;Put(raw+8,sid);Put(raw+12,gen);Put(raw+16,seq);Put(raw+20,request);Put(raw+28,tm_crc(raw,28));
+ NSMutableString *hex=[NSMutableString new];for(int i=0;i<32;i++)[hex appendFormat:@"%02x",raw[i]];
+ NSData *json=[NSJSONSerialization dataWithJSONObject:@{@"cmd":@"turbo_music_v1",@"payload":@{@"value":@0,@"mode":@0,@"data":hex}} options:0 error:nil];
+ NSMutableData *pb=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16,6,26} length:5];NSUInteger n=json.length;do{uint8_t v=n&127;n>>=7;if(n)v|=128;[pb appendBytes:&v length:1];}while(n);[pb appendData:json];
+ return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer",@"businessId":@15,@"payload":pb}};
+}
+static NSDictionary *FileEvent(NSString *native){return @{@"eventType":@"fileShareSuccess",@"device":@{@"id":@"peer"},@"taskId":native,@"fileName":@"turbo-music.tmu",@"role":@"sender"};}
+
+// ---- The glasses: music.c decides, plus music_service.c's two BUSY reasons for OPEN ---------------------------------------
+static TMMusic GM;
+static double ClosingFor,ClosingUntil=-1;  // a CLOSE leaves the page closing this long
+static BOOL OtherPage;                     // another page (navigation) holds the glasses: OPEN is always BUSY
+typedef struct{unsigned op,result;double at;}Seen;
+static Seen Log[256];static unsigned Logged;
+static TMMusicBridge *TB;
+static void Deliver(void){
+ while(Pending.count&&VNow-[Pending[0][@"at"]doubleValue]>=LinkDelay-1e-9){
+  NSDictionary *f=Pending[0];[Pending removeObjectAtIndex:0];NSData *data=f[@"data"];
+  TMPacket p;CHECK(tm_decode(data.bytes,data.length,&p));enum TMResult r;
+  if(p.op==TM_OPEN&&(OtherPage||VNow<ClosingUntil))r=TM_BUSY;
+  else{r=tm_receive(&GM,&p,(uint32_t)(VNow*1000));if(p.op==TM_CLOSE&&r==TM_OK)ClosingUntil=VNow+ClosingFor;}
+  CHECK(Logged<256);Log[Logged++]=(Seen){p.op,r,VNow};
+  [TB consume:FileEvent(f[@"native"])];[TB consume:MusicReply(TM_ACK,r,(GM.active?1:0)|(GM.awake?2:0),p.sid,p.generation,p.sequence,0)];
+  Drain();
+ }
+}
+static void Step(double seconds){for(double end=VNow+seconds;VNow<end-1e-9;){VNow+=.01;Drain();[TB pump];Drain();Deliver();}}
+static unsigned Count(unsigned from,unsigned op,int result){unsigned n=0;for(unsigned i=from;i<Logged;i++)if(Log[i].op==op&&(result<0||Log[i].result==(unsigned)result))n++;return n;}
+static const Seen *Nth(unsigned from,unsigned op,unsigned k){for(unsigned i=from;i<Logged;i++)if(Log[i].op==op&&!k--)return &Log[i];return NULL;}
+
+static void Fresh(void){
+ memset(&GM,0,sizeof GM);ClosingFor=0;ClosingUntil=-1;OtherPage=NO;LinkDelay=.12;[Pending removeAllObjects];
+ TB=[TMMusicBridge new];TB.clock=^NSTimeInterval{return VNow;};
+ TB.snapshot=^NSDictionary *{return @{@"title":@"Song",@"artist":@"Artist",@"position":@0,@"duration":@200000,@"playing":@YES,@"mode":@0,@"request":@0};};
+ [TB openWithCover:nil lyrics:nil];Step(1);
+ CHECK(GM.active&&TB.active&&!TB.busy&&Count(0,TM_OPEN,TM_OK)>=1);
+}
+// Close the page and step until the CLOSE completes (the next send may go 0.12 s later); returns the log index after it.
+static unsigned Closed(void){[TB close];CHECK(TB.busy);for(int i=0;i<300&&TB.busy;i++)Step(.01);CHECK(!TB.active&&!TB.busy&&!GM.active&&Log[Logged-1].op==TM_CLOSE&&Log[Logged-1].result==TM_OK);return Logged;}
+
+int main(void){
+ @autoreleasepool{
+  Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"music-bridge-busy-%d",getpid()]];
+  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
+  Plugin=[FakePlugin new];Pending=[NSMutableArray new];
+  NSString *busy=TIOText(@"music.bridge.busy");
+
+  // 1. Our own CLOSE, then an OPEN while the page is still closing: BUSY, one retry 0.5 s after the answer, accepted.
+  Fresh();ClosingFor=.4;unsigned at=Closed();
+  [TB reopen];CHECK(TB.active);Step(3);
+  CHECK(Count(at,TM_OPEN,-1)==2&&Nth(at,TM_OPEN,0)->result==TM_BUSY&&Nth(at,TM_OPEN,1)->result==TM_OK);
+  double gap=Nth(at,TM_OPEN,1)->at-Nth(at,TM_OPEN,0)->at;CHECK(gap>=.5+LinkDelay-1e-6&&gap<.5+LinkDelay+.05);
+  CHECK(TB.active&&!TB.busy&&GM.active&&![TB.note isEqual:busy]);
+  // The same through -openWithCover: (a new generation, as after a Spotify sign-in or sign-out).
+  at=Closed();[TB openWithCover:nil lyrics:nil];Step(3);
+  CHECK(Count(at,TM_OPEN,TM_BUSY)==1&&Count(at,TM_OPEN,TM_OK)==1&&GM.active&&TB.active);
+
+  // 2. Bounded. A page that stays closing: the first OPEN and 3 retries, then quiet with the usual note, nothing more. On a
+  // fast link (50 ms) the fourth BUSY is still inside the 2 s window, so the limit is what stops it.
+  Fresh();ClosingFor=60;LinkDelay=.05;at=Closed();double closed=Log[at-1].at;[TB reopen];Step(10);
+  CHECK(Nth(at,TM_OPEN,3)&&Nth(at,TM_OPEN,3)->at-closed<2);
+  CHECK(Count(at,TM_OPEN,-1)==4&&Count(at,TM_OPEN,TM_BUSY)==4);
+  for(unsigned k=1;k<4;k++){double g=Nth(at,TM_OPEN,k)->at-Nth(at,TM_OPEN,k-1)->at;CHECK(g>=.5+LinkDelay-1e-6&&g<.5+LinkDelay+.05);}
+  CHECK(!TB.active&&!TB.busy&&[TB.note isEqual:busy]);Step(30);CHECK(Count(at,TM_OPEN,-1)==4);
+  // A RESUME (-reopen) in the middle of the retries starts the count again; the window still ends it.
+  Fresh();ClosingFor=60;LinkDelay=.05;at=Closed();closed=Log[at-1].at;[TB reopen];Step(.75);
+  CHECK(Count(at,TM_OPEN,TM_BUSY)==2&&TB.active&&!TB.busy);[TB reopen];Step(10);
+  CHECK(Count(at,TM_OPEN,-1)==5&&Nth(at,TM_OPEN,3)->at-closed<2&&Nth(at,TM_OPEN,4)->at-closed>=2&&!TB.active);
+  // The same with a new generation (-openWithCover:) in the middle.
+  Fresh();ClosingFor=60;LinkDelay=.05;at=Closed();closed=Log[at-1].at;[TB reopen];Step(.75);
+  CHECK(Count(at,TM_OPEN,TM_BUSY)==2&&TB.active&&!TB.busy);[TB openWithCover:nil lyrics:nil];Step(10);
+  CHECK(Count(at,TM_OPEN,-1)==5&&Nth(at,TM_OPEN,3)->at-closed<2&&Nth(at,TM_OPEN,4)->at-closed>=2&&!TB.active);
+  // ... and the 2 s window: on a slow link the third BUSY comes back more than 2 s after the CLOSE, so it is the last.
+  Fresh();ClosingFor=60;LinkDelay=.6;at=Closed();double closedAt=Log[at-1].at;[TB reopen];Step(10);
+  CHECK(Count(at,TM_OPEN,-1)==3&&Nth(at,TM_OPEN,1)->at-closedAt<2&&Nth(at,TM_OPEN,2)->at-closedAt>=2);
+  CHECK(!TB.active&&[TB.note isEqual:busy]);
+  // A RESUME from the glasses (-reopen) starts a fresh count once the page is free.
+  ClosingFor=0;ClosingUntil=-1;at=Logged;[TB reopen];Step(2);CHECK(Count(at,TM_OPEN,TM_OK)==1&&GM.active&&TB.active);
+
+  // 3. No recent CLOSE of ours: unchanged, one OPEN and quiet.
+  Fresh();OtherPage=YES;at=Logged;[TB openWithCover:nil lyrics:nil];Step(10);      // navigation on screen, no CLOSE at all
+  CHECK(Count(at,TM_OPEN,-1)==1&&Count(at,TM_OPEN,TM_BUSY)==1&&!TB.active&&[TB.note isEqual:busy]);
+  Fresh();at=Closed();Step(3);OtherPage=YES;[TB reopen];Step(10);                  // the CLOSE was 3 s ago
+  CHECK(Count(at,TM_OPEN,-1)==1&&!TB.active&&[TB.note isEqual:busy]);
+
+  // 4. -reopen while the CLOSE is still in flight ("Show on glasses" off and on again): the CLOSE completes, the bridge stays
+  // active and the OPEN follows. With the page closing it is BUSY and retried.
+  Fresh();at=Logged;[TB close];CHECK(TB.busy&&Pending.count==1);[TB reopen];CHECK(TB.active);Step(2);
+  CHECK(Nth(at,TM_CLOSE,0)&&Nth(at,TM_CLOSE,0)->result==TM_OK&&Count(at,TM_OPEN,TM_OK)==1&&Nth(at,TM_OPEN,0)->at>Nth(at,TM_CLOSE,0)->at);
+  CHECK(TB.active&&GM.active&&!TB.busy);
+  Fresh();ClosingFor=.4;at=Logged;[TB close];[TB reopen];Step(3);
+  CHECK(Count(at,TM_OPEN,TM_BUSY)==1&&Count(at,TM_OPEN,TM_OK)==1&&TB.active&&GM.active);
+  // A Spotify sign-in or sign-out: CLOSE, then a new generation's OPEN while the CLOSE is in flight (MusicPlayer authChanged).
+  Fresh();ClosingFor=.4;at=Logged;[TB close];CHECK(TB.busy);[TB openWithCover:nil lyrics:nil];Step(3);
+  CHECK(Count(at,TM_CLOSE,TM_OK)==1&&Count(at,TM_OPEN,TM_BUSY)==1&&Count(at,TM_OPEN,TM_OK)==1&&TB.active&&GM.active);
+  // Off, on and off again while the CLOSE is in flight: the last word is close, so nothing follows the CLOSE.
+  Fresh();at=Logged;[TB close];[TB reopen];[TB close];Step(5);CHECK(Count(at,TM_CLOSE,-1)==1&&Count(at,TM_OPEN,-1)==0&&!TB.active);
+  // The glasses closed the page on their own and said nothing (music_service.c tick: close_view without notify): the CLOSE
+  // is answered NO_SESSION. A -reopen during it still goes out, and that refusal starts no retry window.
+  Fresh();GM.active=false;at=Logged;[TB close];[TB reopen];Step(2);
+  CHECK(Count(at,TM_CLOSE,TM_NO_SESSION)==1&&Count(at,TM_OPEN,TM_OK)==1&&TB.active&&GM.active);
+  Fresh();GM.active=false;at=Logged;[TB close];Step(.3);CHECK(Count(at,TM_CLOSE,TM_NO_SESSION)==1&&!TB.active);
+  OtherPage=YES;[TB reopen];Step(5);CHECK(Count(at,TM_OPEN,-1)==1&&!TB.active);   // no CLOSE of ours completed: no retry
+  // ... also when the refused CLOSE belongs to an older generation (-openWithCover: while it was in flight).
+  Fresh();GM.active=false;OtherPage=YES;at=Logged;[TB close];[TB openWithCover:nil lyrics:nil];Step(5);
+  CHECK(Count(at,TM_CLOSE,TM_NO_SESSION)==1&&Count(at,TM_OPEN,-1)==1&&!TB.active&&[TB.note isEqual:busy]);
+  // Without a reopen the CLOSE still ends the session: nothing follows it.
+  Fresh();at=Closed();Step(5);CHECK(Logged==at&&!TB.active);
+
+  // 5. A -close after the BUSY wins over the pending retry: no OPEN after it.
+  Fresh();ClosingFor=60;at=Closed();[TB reopen];Step(.3);
+  CHECK(Count(at,TM_OPEN,TM_BUSY)==1&&TB.active&&!TB.busy);   // the retry is waiting
+  [TB close];Step(5);CHECK(Count(at,TM_OPEN,-1)==1&&!TB.active);
+  // ... and a -close while that OPEN is in flight: the BUSY answer goes quiet, no retry.
+  Fresh();ClosingFor=60;at=Closed();Step(.2);[TB reopen];CHECK(TB.busy&&Pending.count==1&&Count(at,TM_OPEN,-1)==0);
+  [TB close];Step(5);CHECK(Count(at,TM_OPEN,-1)==1&&!TB.active);
+
+  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
+  printf("music-bridge-busy: PASS (%u checks)\n",Checks);
+ }
+ return 0;
+}

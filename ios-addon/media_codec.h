@@ -19,6 +19,11 @@
  *         12..27 zero | 28 CRC.
  *   TMR1: 0 "TMR1" | 4 version 1 | 5 op | 6 stored on | 7 result (TMR_*) | 8 request | 12 live state (TMR_LIVE_*) |
  *         13..27 zero | 28 CRC.
+ *   Counters (read-only; firmware from TMG24 with media counters on): TMQ1 op 2 with byte 6 the page index asks for one
+ *   page of the glasses' per-boot counters (TMC_WORDS u32 words, TMC_WORDS_PER_PAGE per page, word list below). Reply: a
+ *   TMC1 record in the TMR: carrier, one per request, nothing unasked:
+ *   TMC1: 0 "TMC1" | 4 version 1 | 5 page | 6 pages | 7 zero | 8 request | 12..27 four u32 (words 4 x page ..) | 28 CRC.
+ *   Earlier firmware drops op 2 without a reply; earlier phones never send it and ignore a TMC1 record.
  *
  * Storage: TMS1, the 20-byte record in /mnt/nand_data/turbo_media_v1_{0,1}.cfg (media_store.h). */
 #include <stdbool.h>
@@ -40,7 +45,54 @@ typedef struct {
   uint8_t text[TMN_PAGE_BYTES];                                    /* TITLE, ARTIST, ALBUM */
 } TMNRecord;
 
-enum { TMQ_QUERY = 0, TMQ_SET = 1 };
+enum { TMQ_QUERY = 0, TMQ_SET = 1, TMQ_COUNTERS = 2 };
+/* The counter words (TMC1), in page order. Byte-packed words list their bytes from the low end. Statuses read 0xff while
+ * the operation has not happened. Counts are since boot. */
+enum {
+  TMC_W_INSTALL = 0,     /* install result (TMC_INSTALL_*) | guard seen | anchor present | stored switch on */
+  TMC_W_STATE,           /* live (TMR_LIVE_*) | installed | disabled | AMS phase */
+  TMC_W_GUARD_MS,        /* tick when the guard's decision was seen (0: not yet) */
+  TMC_W_INSTALL_MS,      /* tick of the install (0: not installed) */
+  TMC_W_ADOPTIONS,       /* ANCS connections adopted (the AMS generation) */
+  TMC_W_EVIDENCE,        /* C1 evidence set, count */
+  TMC_W_EVIDENCE_KIND,   /* kind that last set evidence (TMA_W_*) | last start-check blocked bits (TMC_BLOCK_*) | EU handle (16) */
+  TMC_W_START_FIRES,     /* start checks that issued our search */
+  TMC_W_START_BLOCKED,   /* write or subscribe completions seen while the start check could not fire */
+  TMC_W_SEARCHES,        /* AMS service searches issued */
+  TMC_W_DISCOVER_FAILS,  /* a search call refused at once */
+  TMC_W_AMS_RESULTS,     /* AMS service results claimed */
+  TMC_W_COMPLETIONS,     /* search completions claimed */
+  TMC_W_AMS_ABSENT,      /* search completed with a status, no AMS result or a bad range */
+  TMC_W_SUBSCRIBE,       /* EU find status | subscribe call return | subscribe completion status | EU found (0/1) */
+  TMC_W_WRITES,          /* track write call return | track completion status | player write call return | player completion status */
+  TMC_W_READY,           /* times READY reached */
+  TMC_W_READY_MS,        /* tick of the last READY */
+  TMC_W_FAIL,            /* first client-thread failure (TMC_FAIL_*) | phase then | GATT status or call return | LVGL disable reason (TMC_OFF_*) */
+  TMC_W_FAIL_MS,         /* tick of that failure */
+  TMC_W_OFF_MS,          /* tick of the LVGL disable */
+  TMC_W_OFF_PHASE,       /* AMS phase at the LVGL disable | Service Changed stops (24) */
+  TMC_W_NOTIFIES,        /* EU notifications on our link */
+  TMC_W_NOTIFY_DROPPED,  /* dropped: stopped or disabled */
+  TMC_W_PARSE_ERRORS,
+  TMC_W_IGNORED,         /* parsed, nothing to apply */
+  TMC_W_APPLIED,
+  TMC_W_SENT_STATE,      /* TMN1 records sent, by kind: STATE, TITLE, ARTIST, ALBUM, TRACK */
+  TMC_W_SENT_TITLE, TMC_W_SENT_ARTIST, TMC_W_SENT_ALBUM, TMC_W_SENT_TRACK,
+  TMC_W_SEND_FAILS,      /* record sends the link refused */
+  TMC_W_SNAPSHOT_BUSY,   /* ticks a snapshot read met a write in progress */
+  TMC_W_READS,           /* counter pages served */
+  TMC_W_NOW_MS,          /* tick at this read */
+  TMC_W_CLAIMED,         /* events ours (AMS core) */
+  TMC_W_SWITCH_GEN,      /* the switch record's generation */
+  TMC_WORDS,
+  TMC_WORDS_PER_PAGE = 4,
+  TMC_PAGES = (TMC_WORDS + TMC_WORDS_PER_PAGE - 1) / TMC_WORDS_PER_PAGE
+};
+enum { TMC_INSTALL_NONE = 0, TMC_INSTALL_DONE = 1, TMC_INSTALL_REFUSED_LITERALS = 2, TMC_INSTALL_REFUSED_WORDS = 3 };
+enum { TMC_BLOCK_STATUS = 1u, TMC_BLOCK_PHASE = 2u, TMC_BLOCK_EVIDENCE = 4u, TMC_BLOCK_BUSY = 8u, TMC_BLOCK_DISABLED = 16u };
+enum { TMC_FAIL_NONE = 0, TMC_FAIL_DISCOVER_CALL, TMC_FAIL_SEARCH, TMC_FAIL_SUBSCRIBE_CALL, TMC_FAIL_TRACK_CALL, TMC_FAIL_PLAYER_CALL,
+       TMC_FAIL_SUBSCRIBE_DONE, TMC_FAIL_TRACK_DONE, TMC_FAIL_PLAYER_DONE, TMC_FAIL_UNEXPECTED };
+enum { TMC_OFF_NONE = 0, TMC_OFF_DEADLINE, TMC_OFF_ANCHOR, TMC_OFF_SWITCH };
 enum { TMR_OK = 0, TMR_BLOCKED = 1, TMR_INVALID = 2, TMR_STORAGE = 3, TMR_UNAVAILABLE = 4 };
 enum {
   TMR_LIVE_OFF = 0,        /* switch off, or not installed */
@@ -53,6 +105,7 @@ enum {
 };
 typedef struct { uint32_t request; uint8_t op, on; } TMQCommand;
 typedef struct { uint32_t request; uint8_t op, on, result, live; } TMRReply;
+typedef struct { uint32_t request; uint8_t page, pages; uint32_t words[TMC_WORDS_PER_PAGE]; } TMCPage;
 
 uint32_t tmn_crc(const uint8_t *, size_t);
 bool tmn_encode(uint8_t out[32], const TMNRecord *);
@@ -67,6 +120,8 @@ void tmq_encode(uint8_t out[32], const TMQCommand *);
 bool tmq_decode(const uint8_t *, size_t, TMQCommand *);
 void tmr_encode(uint8_t out[32], const TMRReply *);
 bool tmr_decode(const uint8_t *, size_t, TMRReply *);
+void tmc_encode(uint8_t out[32], const TMCPage *);
+bool tmc_decode(const uint8_t *, size_t, TMCPage *);
 size_t tms_carrier(uint8_t out[74], const uint8_t raw[32], bool reply);
 bool tms_uncarrier(const uint8_t *, size_t, uint8_t raw[32], bool reply);
 #endif

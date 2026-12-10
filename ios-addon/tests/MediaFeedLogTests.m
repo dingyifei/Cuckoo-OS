@@ -1,0 +1,241 @@
+// Wire-log builds: the music feed's counters and the latch reason (MediaRuntime.m TIOMediaWireLogSnapshot / Rows, MediaFeed.m
+// setsComplete / setsDropped / resendQueries), and the TMS: note (media.tms) the addon writes for each request it sends.
+// Numbers and fixed reasons only: no text from a record ever reaches the snapshot or the rows. Built with TIO_WIRE_LOG=1;
+// the recorder itself is not linked, its note entry point is recorded here. Virtual time (MediaRuntimeHarness.h).
+#import "MediaRuntimeHarness.h"
+#import "MediaFeed.h"
+#import "WireLog.h"
+
+static NSMutableArray<NSDictionary *> *Notes;
+void TIOWireLogNativeNote(NSString *kind,NSDictionary *fields){[Notes addObject:@{@"kind":kind,@"fields":fields}];}
+
+static NSUInteger CounterSends(void){NSUInteger n=0;for(NSData *d in Sent){uint8_t raw[32];TMQCommand q;if(tms_uncarrier(d.bytes,d.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS)n++;}return n;}
+// Answers a whole counter read (started by the caller) with these words, page by page.
+static void AnswerCounters(const uint32_t *words){
+ for(unsigned pg=0;pg<TMC_PAGES;pg++){
+  NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS&&q.on==pg);
+  TMCPage c={.request=q.request,.page=(uint8_t)pg,.pages=TMC_PAGES};for(unsigned i=0;i<4;i++){unsigned k=pg*4+i;c.words[i]=k<TMC_WORDS?words[k]:0;}
+  uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+  CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain();
+ }
+}
+static NSDictionary *ByLabel(NSArray<NSArray<NSString *> *> *rows){NSMutableDictionary *d=[NSMutableDictionary new];for(NSArray *r in rows)d[r[0]]=r[1];return d;}
+static NSDictionary *Snap(void){return TIOMediaWireLogSnapshot();}
+static double Num(NSString *key){return [Snap()[key] doubleValue];}
+static BOOL Why(NSString *why){return [Snap()[@"why"] isEqual:why];}
+static NSDictionary *Record(NSString *peer,const TMNRecord *r,BOOL damage){
+ uint8_t raw[32],wire[200];CHECK(tmn_encode(raw,r));if(damage)raw[6]^=1;size_t n=tmn_uplink(wire,sizeof wire,raw);CHECK(n);
+ return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":peer,@"payload":[NSData dataWithBytes:wire length:n]}};
+}
+// Only numbers, and the reason from its fixed set; every row a pair of strings without the given text.
+static void Clean(NSString *secret){
+ NSDictionary *s=Snap();NSSet *whys=[NSSet setWithArray:@[@"record",@"status",@"noGlasses",@"linkDown",@"awaitingLinkUp",@"statusWithoutBit",@"noStatus"]];
+ for(NSString *k in s){if([k isEqual:@"why"])CHECK([whys containsObject:s[k]]);else CHECK([s[k] isKindOfClass:NSNumber.class]);}
+ NSArray *rows=TIOMediaWireLogRows();CHECK(rows.count>=8);
+ for(NSArray *row in rows){CHECK(row.count==2&&[row[0] isKindOfClass:NSString.class]&&[row[1] isKindOfClass:NSString.class]&&[row[0] hasPrefix:@"Feed "]);
+  if(secret){CHECK(![row[1] containsString:secret]);}}
+}
+
+int main(void){
+ @autoreleasepool{
+  HarnessStart();Notes=[NSMutableArray new];
+  const uint32_t tmg23=TD_CAPS_TMG20,tmg24=TD_CAPS_TMG24;
+  Device=@"peer-a";TIOMediaStart();
+
+  // 1. Nothing yet: off without a status, no records, no replies.
+  CHECK(Why(@"noStatus")&&![Snap()[@"latched"] boolValue]&&Num(@"records")==0&&Num(@"lastRecordAge")==-1&&Num(@"lastReplyAge")==-1);
+  CHECK([TIOMediaWireLogRows()[0][1] isEqual:@"off, no status yet"]&&[TIOMediaWireLogRows()[6][1] isEqual:@"none"]);Clean(nil);
+
+  // 2. A status with bit 15 latches; the switch query goes out with its note, and the reply is counted with its numbers.
+  Status(tmg24);CHECK(Why(@"status")&&[Snap()[@"latched"] boolValue]);
+  TIOMediaRefresh();CHECK(Num(@"requests")==1&&Notes.count==1);
+  NSDictionary *note=Notes[0];uint8_t raw[32];TMQCommand q;
+  CHECK(tms_uncarrier(Sent.lastObject.bytes,Sent.lastObject.length,raw,false)&&tmq_decode(raw,32,&q));
+  CHECK([note[@"kind"] isEqual:@"media.tms"]&&[note[@"fields"][@"request"] isEqual:@(q.request)]&&[note[@"fields"][@"op"] isEqual:@(TMQ_QUERY)]&&
+        [note[@"fields"][@"on"] isEqual:@0]&&[note[@"fields"][@"sent"] isEqual:@YES]);
+  for(id v in [note[@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);
+  AnswerLast();CHECK(Num(@"replies")==1&&Num(@"replyOp")==TMQ_QUERY&&Num(@"replyResult")==TMR_OK&&Num(@"replyLive")==TMR_LIVE_INSTALLED&&Num(@"replyOn")==1);
+  Advance(3);CHECK(Num(@"lastReplyAge")==3);
+  CHECK([TIOMediaWireLogRows()[6][1] isEqual:@"query, on yes, ok, live installed, 3 s ago"]);
+  CHECK([TIOMediaWireLogRows()[5][1] isEqual:@"1 sent (0 failed), 1 replies"]);
+
+  // 3. Records: good ones complete a song; the age follows the clock. A title never shows.
+  TMNRecord t={0};t.kind=TMN_TRACK;t.pages=1;t.generation=7;t.duration_ms=1000;t.text_pages[0]=1;
+  TMNRecord p={0};p.kind=TMN_TITLE;p.pages=1;p.generation=7;memcpy(p.text,"SECRETTITLE",11);
+  CHECK(TIOMediaConsume(Record(Device,&t,NO)));CHECK(TIOMediaConsume(Record(Device,&p,NO)));Drain();
+  CHECK(Num(@"records")==2&&Num(@"good")==2&&Num(@"setsComplete")==1&&Num(@"lastRecordAge")==0);
+  CHECK([TIOMediaNowPlaying()[@"title"] isEqual:@"SECRETTITLE"]);Clean(@"SECRET");
+  Advance(10);CHECK(Num(@"lastRecordAge")==10&&[TIOMediaWireLogRows()[3][1] isEqual:@"10 s ago"]);
+  // A damaged record and one from other glasses.
+  CHECK(TIOMediaConsume(Record(Device,&t,YES)));CHECK(TIOMediaConsume(Record(@"peer-z",&t,NO)));Drain();
+  CHECK(Num(@"records")==4&&Num(@"bad")==1&&Num(@"otherPeer")==1&&Num(@"good")==2);
+
+  // 4. The link drops: off, link down; a record then is "link not up". Up again but not yet reported: waiting for link-up.
+  SetLink(TIOProtocolLinkDown);CHECK(Why(@"linkDown"));
+  t.generation=8;CHECK(TIOMediaConsume(Record(Device,&t,NO)));Drain();CHECK(Num(@"notLive")==1);
+  Link=TIOProtocolLinkUp;CHECK(Why(@"awaitingLinkUp"));
+  CHECK(TIOMediaConsume(Record(Device,&t,NO)));Drain();CHECK(Num(@"notLive")==2&&Num(@"records")==6);
+  // Reported up: the asking starts (first ask 5 s on), no status yet.
+  SetLink(TIOProtocolLinkUp);CHECK(Why(@"noStatus")&&[Snap()[@"asking"] boolValue]&&Num(@"nextAsk")>4.9&&Num(@"nextAsk")<=5);
+  CHECK([TIOMediaWireLogRows()[1][1] hasPrefix:@"asking, next in "]);
+  // A fresh status without the bit.
+  Status(tmg23);CHECK(Why(@"statusWithoutBit"));Advance(5);CHECK(Why(@"statusWithoutBit")&&![Snap()[@"asking"] boolValue]);   // the next ask tick sees it and stops
+
+  // 5. Other glasses whose first record latches; then no glasses at all.
+  SetDevice(@"peer-b");CHECK(Why(@"noStatus"));
+  t.generation=9;t.text_pages[0]=0;CHECK(TIOMediaConsume(Record(Device,&t,NO)));Drain();CHECK(Why(@"record")&&[TIOMediaWireLogRows()[0][1] isEqual:@"on, from a record"]);
+  SetDevice(nil);CHECK(Why(@"noGlasses"));Clean(@"SECRET");
+
+  // 6. The feed's own counts, on its own clock: a set that never completes is asked for three times, then dropped; a fourth
+  // pending set pushes the oldest out.
+  __block double now=0;__block unsigned queries=0;
+  TIOMediaFeed *f=[[TIOMediaFeed alloc]initWithClock:^{return now;} query:^{queries++;}];
+  TMNRecord a={0};a.kind=TMN_TRACK;a.pages=1;a.generation=1;a.text_pages[0]=1;CHECK(![f takeRecord:&a]);
+  for(int i=0;i<4;i++){now+=2.1;[f tick];}
+  CHECK(f.resendQueries==3&&queries==3&&f.setsDropped==1&&f.pendingSets==0&&f.setsComplete==0);
+  for(uint32_t g=2;g<=5;g++){a.generation=g;CHECK(![f takeRecord:&a]);}
+  CHECK(f.setsDropped==2&&f.pendingSets==3);
+  a.generation=6;a.text_pages[0]=0;CHECK([f takeRecord:&a]);CHECK(f.setsComplete==1&&f.pendingSets==0&&f.setsDropped==3);   // its own new set pushed one more out first
+  // A state naming a generation the phone has no set for asks once (at most every 2 s).
+  TMNRecord st={0};st.kind=TMN_STATE;st.pages=1;st.generation=40;CHECK([f takeRecord:&st]);CHECK(f.resendQueries==4);
+  CHECK([f takeRecord:&st]);CHECK(f.resendQueries==4);
+
+  // 7. The glasses' counters (TMQ1 op 2, TMC1 pages): only from latched glasses; page by page, each reply asking the next;
+  // every request and page noted; the rows name the words. Firmware without counters: no answer, said so.
+  SetDevice(@"peer-c");Status(tmg23);
+  NSUInteger s0=Sent.count;TIOMediaWireLogReadCounters(YES);CHECK(Sent.count==s0);   // TMG23: never asked
+  CHECK([[TIOMediaWireLogRows().lastObject objectAtIndex:1] isEqual:@"not read: needs bit 15"]);
+  Status(tmg24);CHECK(TIOMediaSupported());s0=Sent.count;NSUInteger n0=Notes.count;
+  TIOMediaWireLogReadCounters(YES);CHECK(Sent.count==s0+1);
+  uint32_t want[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)want[i]=1000+i;
+  want[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;want[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8;want[TMC_W_SUBSCRIBE]=0x00ffffffu;
+  want[TMC_W_WRITES]=0xffffffffu;want[TMC_W_FAIL]=0;want[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;want[TMC_W_OFF_PHASE]=0;
+  for(unsigned pg=0;pg<TMC_PAGES;pg++){
+   NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS&&q.on==pg);
+   TMCPage c={.request=q.request,.page=(uint8_t)pg,.pages=TMC_PAGES};for(unsigned i=0;i<4;i++){unsigned k=pg*4+i;c.words[i]=k<TMC_WORDS?want[k]:0;}
+   uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);NSUInteger before=Sent.count;
+   CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain();
+   CHECK(Sent.count==before+(pg+1<TMC_PAGES?1:0));
+   if(pg==0){   // a stale page (old request) is ours but changes nothing
+    c.request=q.request+1000;tmc_encode(out,&c);tms_carrier(car,out,true);NSUInteger b2=Sent.count;
+    CHECK(TIOMediaIsMessage(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));CHECK(Sent.count==b2);
+   }
+  }
+  CHECK(Sent.count==s0+TMC_PAGES);
+  NSUInteger tms=0,pages=0;for(NSUInteger i=n0;i<Notes.count;i++){if([Notes[i][@"kind"] isEqual:@"media.tms"]&&[Notes[i][@"fields"][@"op"] isEqual:@(TMQ_COUNTERS)])tms++;if([Notes[i][@"kind"] isEqual:@"media.counters"])pages++;
+   for(id v in [Notes[i][@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);}
+  CHECK(tms==TMC_PAGES&&pages==TMC_PAGES+1);   // one stale page noted too
+  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==7+11);Clean(nil);
+  NSDictionary *byLabel=ByLabel(gr);
+  CHECK([byLabel[@"Feed glasses counters"] isEqual:@"0 s ago, 10 pages"]);
+  CHECK([byLabel[@"Feed glasses diagnosis"] hasPrefix:@"AMS started earlier on this boot (1004 link(s) adopted, 1007 start(s)), but has not started since the last disconnect"]);   // the fixture's numbers: phase byte 0, starts non-zero
+  CHECK([byLabel[@"Feed glasses install"] hasPrefix:@"done, guard seen (1002 ms), installed at 1003 ms, anchor ok, switch on, live installed"]);
+  CHECK([byLabel[@"Feed glasses AMS start"] isEqual:@"links adopted 1004, evidence 1005 (kind 0), starts 1007, blocked 1008 (last: evidence)"]);
+  CHECK([byLabel[@"Feed glasses subscribe"] isEqual:@"EU find -, found no, subscribe call -, done -"]);
+  CHECK([byLabel[@"Feed glasses failure"] isEqual:@"none; Service Changed stops 0"]);
+  CHECK([byLabel[@"Feed glasses records sent"] isEqual:@"state 1027, title 1028, artist 1029, album 1030, track 1031; refused 1032, busy reads 1033"]);
+  // Not again within 5 s unless asked; again after.
+  s0=CounterSends();Advance(1);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0);Advance(5);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0+1);
+  // No answer: after 3 s the read stops and says so; tried again only 30 s later.
+  Advance(3);
+  s0=CounterSends();TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0);Advance(30);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0+1);
+  Advance(4);NSDictionary *after=ByLabel(TIOMediaWireLogRows());
+  CHECK([after[@"Feed glasses counters"] isEqual:@"no answer (firmware without counters?)"]);
+
+  // 8. The late-install gap in plain words: installed, nothing started (no ANCS event yet, or adopted but blocked).
+  uint32_t gap[TMC_WORDS]={0};gap[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;gap[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8;
+  gap[TMC_W_SUBSCRIBE]=0x00ffffffu;gap[TMC_W_WRITES]=0xffffffffu;
+  Advance(31);TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"Installed, but AMS never started: no ANCS event since install. It waits for the iPhone's next notification (or a reconnect)."]);
+  gap[TMC_W_ADOPTIONS]=1;gap[TMC_W_START_BLOCKED]=2;gap[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"Installed and the iPhone link adopted, but AMS never started: the start check has not passed (last blocked by evidence)."]);
+  // Adopted but no ANCS write or subscribe completion yet: nothing has blocked the start, it has not been tried.
+  gap[TMC_W_START_BLOCKED]=0;gap[TMC_W_EVIDENCE_KIND]=0;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"Installed and the iPhone link adopted, but AMS never started: the start check has not passed (no ANCS write or subscribe completion yet)."]);
+  // AMS ran on an earlier link this boot; the current link is idle and its start is blocked: the gap, not "starting".
+  uint32_t again[TMC_WORDS];memcpy(again,gap,sizeof again);again[TMC_W_ADOPTIONS]=2;again[TMC_W_START_FIRES]=1;again[TMC_W_SEARCHES]=1;again[TMC_W_AMS_RESULTS]=1;
+  again[TMC_W_START_BLOCKED]=3;again[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS started earlier on this boot (2 link(s) adopted, 1 start(s)), but has not started since the last disconnect (last block this boot: evidence)."]);
+  again[TMC_W_START_BLOCKED]=0;again[TMC_W_EVIDENCE_KIND]=0;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasSuffix:@"since the last disconnect (no start check blocked this boot)."]);
+  again[TMC_W_START_BLOCKED]=3;again[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;
+  // Searching on the current link: starting.
+  again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|1u<<24;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS starting: 1 search(es), 1 AMS result(s)."]);
+  // Service Changed stopped AMS on the current link (phase STOPPED, no failure site).
+  again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|6u<<24;again[TMC_W_OFF_PHASE]=1u<<8;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped on the current link: ANCS restarted discovery (Service Changed stops 1). It waits for a reconnect."]);
+  // Running and sending; running with every send refused; stopped by the deadline; refused.
+  uint32_t run[TMC_WORDS];memcpy(run,gap,sizeof run);run[TMC_W_STATE]=TMR_LIVE_RUNNING|1u<<8|5u<<24;run[TMC_W_START_FIRES]=1;run[TMC_W_SEARCHES]=1;run[TMC_W_SENT_STATE]=3;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS running and records sent to the phone."]);
+  run[TMC_W_SENT_STATE]=0;run[TMC_W_SEND_FAILS]=4;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS running, but no record reached the phone: the glasses' link refused 4 send(s)."]);
+  run[TMC_W_SEND_FAILS]=0;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasPrefix:@"AMS running, but no record sent yet"]);
+  run[TMC_W_STATE]=TMR_LIVE_RESTART|1u<<8|1u<<16|1u<<24;run[TMC_W_FAIL]=(uint32_t)TMC_OFF_DEADLINE<<24;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped for this boot (no answer within 5 s). It starts again after the glasses restart."]);
+  gap[TMC_W_INSTALL]=TMC_INSTALL_REFUSED_WORDS|1u<<8|1u<<16|1u<<24;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasPrefix:@"Not installed: this firmware's stock code differs"]);
+
+  // 9. A read that the gate stops partway: a device change to TMG23 glasses, a page from the old glasses arriving after
+  // it: no further TMS:, and the old counters leave the rows. Unlatching mid-read ends it too. A timeout keeps the last
+  // complete set (no half-new words).
+  SetDevice(@"peer-c");Status(tmg24);Advance(31);NSUInteger c0=CounterSends();TIOMediaWireLogReadCounters(YES);CHECK(CounterSends()==c0+1);
+  NSData *first=Sent.lastObject;uint8_t raw1[32];TMQCommand q1;CHECK(tms_uncarrier(first.bytes,first.length,raw1,false)&&tmq_decode(raw1,32,&q1));
+  SetDevice(@"peer-t23");Status(tmg23);
+  { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES,.words={9,9,9,9}};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
+  CHECK(CounterSends()==c0+1);   // nothing to the TMG23
+  NSDictionary *rows9=ByLabel(TIOMediaWireLogRows());CHECK(!rows9[@"Feed glasses install"]&&[rows9[@"Feed glasses counters"] hasPrefix:@"not read"]);
+  // Back on TMG24 glasses: a read, page 0 answered, then the link drops (unlatch): the next page is not asked.
+  SetDevice(@"peer-c");Status(tmg24);Advance(31);c0=CounterSends();TIOMediaWireLogReadCounters(YES);
+  NSData *r2=Sent.lastObject;CHECK(tms_uncarrier(r2.bytes,r2.length,raw1,false)&&tmq_decode(raw1,32,&q1));
+  SetLink(TIOProtocolLinkDown);
+  { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
+  CHECK(CounterSends()==c0+1);SetLink(TIOProtocolLinkUp);Status(tmg24);
+  // The same glasses, still latched, leave the gate mid-read (a firmware stage starts): page 0 is taken, page 1 not asked.
+  Advance(31);c0=CounterSends();TIOMediaWireLogReadCounters(YES);CHECK(CounterSends()==c0+1);
+  NSData *rs=Sent.lastObject;CHECK(tms_uncarrier(rs.bytes,rs.length,raw1,false)&&tmq_decode(raw1,32,&q1));
+  OTAStage=3;CHECK(TIOMediaSupported());
+  { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
+  CHECK(CounterSends()==c0+1);CHECK(![ByLabel(TIOMediaWireLogRows())[@"Feed glasses counters"] isEqual:@"reading"]);
+  OTAStage=0;Status(tmg24);
+  // A complete set, then a read that times out after some pages: the rows keep the complete set.
+  Advance(31);TIOMediaWireLogReadCounters(YES);uint32_t full[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)full[i]=0;full[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;full[TMC_W_ADOPTIONS]=42;
+  full[TMC_W_SUBSCRIBE]=0x00ffffffu;full[TMC_W_WRITES]=0xffffffffu;AnswerCounters(full);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses AMS start"] hasPrefix:@"links adopted 42,"]);
+  TIOMediaWireLogReadCounters(YES);NSData *r3=Sent.lastObject;CHECK(tms_uncarrier(r3.bytes,r3.length,raw1,false)&&tmq_decode(raw1,32,&q1));
+  { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES,.words={1,0,0,0}};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
+  NSData *r4=Sent.lastObject;CHECK(tms_uncarrier(r4.bytes,r4.length,raw1,false)&&tmq_decode(raw1,32,&q1)&&q1.on==1);   // page 1 asked
+  { TMCPage c={.request=q1.request,.page=1,.pages=TMC_PAGES,.words={7,0,0,0}};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);   // the right request, a page out of order
+    NSUInteger b=CounterSends();CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain();CHECK(CounterSends()==b+1); }
+  Advance(4);   // page 2 never answered
+  NSDictionary *rows10=ByLabel(TIOMediaWireLogRows());
+  CHECK([rows10[@"Feed glasses AMS start"] hasPrefix:@"links adopted 42,"]&&[rows10[@"Feed glasses install"] hasPrefix:@"done"]&&[rows10[@"Feed glasses counters"] isEqual:@"no answer (firmware without counters?)"]);
+  // The device moves on without a notification (TIOProtocolDevice() alone changed) while a read waits: the old glasses'
+  // page arrives and is not followed by a request to the new device.
+  Status(tmg24);Advance(31);c0=CounterSends();TIOMediaWireLogReadCounters(YES);CHECK(CounterSends()==c0+1);
+  NSData *r5=Sent.lastObject;CHECK(tms_uncarrier(r5.bytes,r5.length,raw1,false)&&tmq_decode(raw1,32,&q1));
+  Device=@"peer-quiet";
+  { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
+  CHECK(CounterSends()==c0+1);Device=@"peer-c";SetDevice(@"peer-c");Status(tmg24);
+  // Replies from other glasses are not counted as this link's.
+  NSUInteger replies=(NSUInteger)Num(@"replies");
+  { TMRReply r={77,TMQ_QUERY,1,TMR_OK,TMR_LIVE_RUNNING};uint8_t out[32],car[74];tmr_encode(out,&r);tms_carrier(car,out,true);
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-other",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}})); }
+  CHECK((NSUInteger)Num(@"replies")==replies);
+
+  printf("media-feed-log: PASS (%u checks)\n",Checks);
+ }
+ return 0;
+}

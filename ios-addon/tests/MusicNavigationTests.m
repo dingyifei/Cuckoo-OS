@@ -294,11 +294,15 @@ static void EndToEnd(void){
  player.glasses=YES;
  assert(![player.status isEqual:blocked]);
  assert(SpinUntil(3,^BOOL{return MusicOps[TM_OPEN]==opensBefore+1&&!TMMusicFileInFlight();}));
- Spin(0.4);assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.busy")]);assert(TMMusicPauseForOTA());   // rested: OTA/idle gate sees it idle
+ // The music page was closed by us in (a) moments ago, so the BUSY may be retried (MusicBridge.m: at most 3 times, within
+ // 2 s of that CLOSE). The bridge then rests with the busy note and stays rested.
+ assert(SpinUntil(4,^BOOL{return [player.bridgeStatus isEqual:TIOText(@"music.bridge.busy")]&&TMMusicPauseForOTA();}));   // rested: OTA/idle gate sees it idle
+ unsigned opensRested=MusicOps[TM_OPEN];assert(opensRested>=opensBefore+1&&opensRested<=opensBefore+4);
+ Spin(0.8);assert(MusicOps[TM_OPEN]==opensRested&&[player.bridgeStatus isEqual:TIOText(@"music.bridge.busy")]);
  // (c) TMG8 close_page: the page closes, the route stays. showOnGlasses (via the glasses' RESUME) now reaches an open music page.
  assert(tn_detach(&GN,&GU));assert(!TNVPauseForOTA());
  Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,31));
- assert(SpinUntil(3,^BOOL{return GM->active&&MusicOps[TM_OPEN]==opensBefore+2;}));assert(![player.status isEqual:blocked]);
+ assert(SpinUntil(3,^BOOL{return GM->active&&MusicOps[TM_OPEN]==opensRested+1;}));assert(![player.status isEqual:blocked]);
  // (d) Interleave: the player pushes cover + lyrics while navigation keeps sending UPDATEs. One file at a time throughout.
  // A new track: the player owns a new ticket, cover and lyrics, so it opens a new generation and pushes them (7 more files).
  [player setValue:@{@"title":@"Song",@"artist":@"Artist",@"progress_ms":@0,@"duration_ms":@200000,@"playing":@YES} forKey:@"_state"];

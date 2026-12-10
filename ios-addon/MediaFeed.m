@@ -44,6 +44,7 @@ static NSString *Text(NSData *joined){
  double(^_clock)(void);void(^_query)(void);
  NSMutableDictionary<NSNumber *,TIOMediaSet *> *_sets;
  NSDictionary *_track,*_state;uint32_t _current;BOOL _hasCurrent,_scheduled;double _asked;
+ NSUInteger _setsComplete,_setsDropped,_resendQueries;
 }
 - (instancetype)initWithClock:(double(^)(void))clock query:(void(^)(void))query{
  if((self=[super init])){_clock=[clock copy];_query=[query copy];_sets=[NSMutableDictionary new];}return self;
@@ -51,6 +52,9 @@ static NSString *Text(NSData *joined){
 - (NSDictionary *)track{return _track;}
 - (NSDictionary *)state{return _state;}
 - (NSUInteger)pendingSets{return _sets.count;}
+- (NSUInteger)setsComplete{return _setsComplete;}
+- (NSUInteger)setsDropped{return _setsDropped;}
+- (NSUInteger)resendQueries{return _resendQueries;}
 - (double)positionMsAt:(double)now{
  if(!_state)return -1;
  double ms=[_state[@"elapsed_ms"]doubleValue];
@@ -87,7 +91,7 @@ static NSString *Text(NSData *joined){
   // behind ours means the glasses counted again from the start (a restart the phone did not see as a link drop).
   if(r->generation&&(!_hasCurrent||r->generation!=_current)&&!_sets[@(r->generation)]){
    if(_hasCurrent&&(int32_t)(r->generation-_current)<0)_hasCurrent=NO;
-   if(_asked<=0||now-_asked>=2){_asked=now;if(_query)_query();}
+   if(_asked<=0||now-_asked>=2){_asked=now;_resendQueries++;if(_query)_query();}
   }
   if(_changed)_changed();
   return YES;
@@ -96,7 +100,7 @@ static NSString *Text(NSData *joined){
  if(_hasCurrent&&(int32_t)(r->generation-_current)<=0)return NO;   // the track we have, or an older one
  NSNumber *key=@(r->generation);TIOMediaSet *s=_sets[key];
  if(!s){
-  if(_sets.count>=3){NSNumber *oldest=nil;for(NSNumber *k in _sets)if(!oldest||_sets[k].since<_sets[oldest].since)oldest=k;[_sets removeObjectForKey:oldest];}
+  if(_sets.count>=3){NSNumber *oldest=nil;for(NSNumber *k in _sets)if(!oldest||_sets[k].since<_sets[oldest].since)oldest=k;[_sets removeObjectForKey:oldest];_setsDropped++;}
   s=[TIOMediaSet new];s.pages=[NSMutableDictionary new];s.since=now;_sets[key]=s;
  }
  if(r->kind==TMN_TRACK){s.track=*r;s.hasTrack=YES;}
@@ -105,7 +109,7 @@ static NSString *Text(NSData *joined){
  TMNRecord t=s.track;
  _track=@{@"title":[self field:0 of:s],@"artist":[self field:1 of:s],@"album":[self field:2 of:s],@"duration_ms":@(t.duration_ms),
           @"generation":@(t.generation),@"truncated":@(t.truncated)};
- _current=t.generation;_hasCurrent=YES;[_sets removeAllObjects];
+ _current=t.generation;_hasCurrent=YES;[_sets removeAllObjects];_setsComplete++;
  if(_changed)_changed();
  return YES;
 }
@@ -118,8 +122,8 @@ static NSString *Text(NSData *joined){
  double now=_clock();
  for(NSNumber *key in _sets.allKeys){
   TIOMediaSet *s=_sets[key];if(now-s.since<2)continue;
-  if(s.queries>=3){[_sets removeObjectForKey:key];continue;}
-  s.queries++;s.since=now;if(_query)_query();
+  if(s.queries>=3){[_sets removeObjectForKey:key];_setsDropped++;continue;}
+  s.queries++;s.since=now;_resendQueries++;if(_query)_query();
   break;   // one query asks for the whole current set
  }
 }
