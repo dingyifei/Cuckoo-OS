@@ -15,9 +15,8 @@
 #define TM_CURRENT 0u
 #define TM_NEXT 1u
 #define TM_TRACK 2u
-#define TM_CURRENT20 3u   /* the current lyric's other two fonts: one label per font, only the fitted one is shown */
-#define TM_CURRENT16 4u
-#define TM_LABELS 5u
+#define TM_CURRENT16 3u   /* the current lyric's other font: one label per font, only the fitted one is shown */
+#define TM_LABELS 4u
 typedef struct {
  _Alignas(64) uint8_t pixels[TM_ART*TM_ART];
  char track[184],current[TM_CUR_CAP],next[244];
@@ -94,7 +93,7 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
  c->api.buffer(NULL,c->canvas,f->pixels,TM_ART,TM_ART);
  /* The current lyric is never truncated (LyricStack): the label of the fitted font takes the box, bottom-aligned on band B, growing up into
   * band M past two lines; the others are hidden and emptied. The next lyric's row is hidden whenever the lyric needs more than two lines. */
- {static const unsigned cur_label[TM_CUR_SLOTS]={TM_CURRENT,TM_CURRENT20,TM_CURRENT16};const unsigned on=tm_cur_slot(fit.font);TIORect r=tm_cur_rect_for(&fit);
+ {static const unsigned cur_label[TM_CUR_SLOTS]={TM_CURRENT,TM_CURRENT16};const unsigned on=tm_cur_slot(fit.font);TIORect r=tm_cur_rect_for(&fit);
   /* Visibility is only written when the fit changes (this runs every 33 ms); hidden labels get an empty text so they never point at a retired frame. */
   if(!c->shown_ok||c->shown_slot!=on||c->shown_next!=fit.next){
    for(unsigned i=0;i<TM_CUR_SLOTS;i++){void *l=c->labels[cur_label[i]];if(i!=on)c->api.text_static(NULL,l,"");c->api.visible(NULL,l,i==on);}
@@ -115,9 +114,9 @@ static bool enter(Control *c){if(!owns(c)||!paired()||c->closing)return false;
  if(!owns(c)||c->closing||!paired()||!c->api.idle(NULL))return false;c->root=c->api.root(NULL,ptr(c->app,TIO_STOCK_MENU_ROOT));if(!c->root)return false;
  c->api.place(NULL,c->root,0,0,540,180);c->canvas=c->api.canvas(NULL,c->root);if(!c->canvas)goto fail;
  {TIORect a=tm_art_rect();c->api.place(NULL,c->canvas,a.x,a.y,a.w,a.h);}
- {const unsigned fonts[TM_LABELS]={TM_CUR_FONT,TM_NEXT_FONT,TM_TRACK_FONT,TIO_FONT_BODY,TIO_FONT_MIN};
-  const TIORect rects[TM_LABELS]={tm_cur_rect(0),tm_next_rect(),tm_track_rect(),tm_cur_rect(1),tm_cur_rect(2)};
-  const uint32_t colors[TM_LABELS]={TIO_LENS_FULL,TIO_LENS_HIGH,TIO_LENS_MID,TIO_LENS_FULL,TIO_LENS_FULL};
+ {const unsigned fonts[TM_LABELS]={TM_CUR_FONT,TM_NEXT_FONT,TM_TRACK_FONT,TIO_FONT_MIN};
+  const TIORect rects[TM_LABELS]={tm_cur_rect(0),tm_next_rect(),tm_track_rect(),tm_cur_rect(1)};
+  const uint32_t colors[TM_LABELS]={TIO_LENS_FULL,TIO_LENS_HIGH,TIO_LENS_MID,TIO_LENS_FULL};
   for(unsigned i=0;i<TM_LABELS;i++){c->labels[i]=c->api.label(NULL,c->root,fonts[i]);if(!c->labels[i])goto fail;
    c->api.place(NULL,c->labels[i],rects[i].x,rects[i].y,rects[i].w,rects[i].h);if(c->api.clip_text)c->api.clip_text(NULL,c->labels[i]);
    if(c->api.color)c->api.color(NULL,c->labels[i],colors[i]);}}

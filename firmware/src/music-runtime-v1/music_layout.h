@@ -8,8 +8,9 @@
  * on; otherwise in stock's 16 px font. Before TMG24 they asked for 20 px (next) and 18 px (track): the 20 px default chain starts with
  * the 12 px pixel tables (font-v1 tft_preload_shim), so the next lyric drew 12 px glyphs.
  * The current lyric fits in this order (tm_fit_current): 1) up to 2 lines of 24 px in band B with the next lyric shown;
- * 2) up to 4 lines of 24 px growing up into band M (top y 60) with the next lyric hidden; 3) 4 lines of 20 px;
- * 4) 5 lines of 16 px. Only text that still does not fit at step 4 ends in an ellipsis. The previous line is dropped.
+ * 2) up to 4 lines of 24 px growing up into band M (top y 60) with the next lyric hidden; 3) 5 lines of 16 px. Only text that still
+ * does not fit at step 3 ends in an ellipsis. The previous line is dropped. TMG24 dropped the old 20 px step (4 lines of 20 px between
+ * 2 and 3): the 20 px default chain starts with the 12 px pixel tables, so that step drew 12 px glyphs.
  * Nothing else is drawn. */
 #include "../common-v1/tio_ui.h"
 #include "../navigation-runtime-v1/nav_text.h"
@@ -31,15 +32,15 @@ static inline TIORect tm_next_rect(void){TIOSpan m=tio_band(TIO_SURFACE_PAGE,TIO
 /* The current lyric is bottom-aligned on band B's bottom edge (LyricStack, PriorityBands): the line closest to the eye's resting line of
  * sight. Its box is sized to the wrapped line count at the fitted font; TMFit says which. */
 _Static_assert(TIO_CORE_W==460,"the current-lyric label is the lens core wide");
-#define TM_CUR_SLOTS 3u   /* one label per font: the stock label API has no font setter (nav_view does the same) */
-/* The widest text that can still fit step 4 is 140 four-byte glyphs (28 per 16 px row, 5 rows) = 560 bytes; a narrow Latin run is at most
+#define TM_CUR_SLOTS 2u   /* one label per font: the stock label API has no font setter (nav_view does the same) */
+/* The widest text that can still fit step 3 is 140 four-byte glyphs (28 per 16 px row, 5 rows) = 560 bytes; a narrow Latin run is at most
  * 328. So 575 source bytes never hide a lyric that would have fit, and anything longer ends in the ellipsis anyway. */
 #define TM_CUR_RAW 576u   /* source buffer for the current lyric, NUL included */
 #define TM_CUR_CAP 576u   /* wrapped output: at most 560 glyph bytes + 4 row breaks + the 3 byte ellipsis + NUL */
 #define TM_CUR_MAX_ROWS 5u
-static inline unsigned tm_cur_slot_font(unsigned slot){return slot==0?TIO_FONT_TITLE:slot==1?TIO_FONT_BODY:TIO_FONT_MIN;}
-static inline unsigned tm_cur_slot_rows(unsigned slot){return slot==2?5u:4u;}
-static inline unsigned tm_cur_slot(unsigned font){return font==TIO_FONT_TITLE?0u:font==TIO_FONT_BODY?1u:2u;}
+static inline unsigned tm_cur_slot_font(unsigned slot){return slot==0?TIO_FONT_TITLE:TIO_FONT_MIN;}
+static inline unsigned tm_cur_slot_rows(unsigned slot){return slot==1?5u:4u;}
+static inline unsigned tm_cur_slot(unsigned font){return font==TIO_FONT_TITLE?0u:1u;}
 /* The label's largest box (its creation rect): the most rows its font may take, ending at band B's bottom edge. */
 static inline TIORect tm_cur_rect(unsigned slot){TIOSpan b=tio_band(TIO_SURFACE_PAGE,TIO_BAND_B);int h=(int)tm_cur_slot_rows(slot)*TIO_LINE(tm_cur_slot_font(slot));return (TIORect){TIO_CORE_X0,b.y1-h,TIO_CORE_W,h};}
 /* Lyric advance estimate. The nav bound (3/4 em for every Latin glyph) wraps a 28 character line at about 240 px
@@ -83,16 +84,16 @@ static inline bool tm_rows_with(const char *s,unsigned width,unsigned font,unsig
 }
 static inline void tm_two_lines_with(const char *s,unsigned width,unsigned font,char *out,size_t cap,TMAdvance adv){(void)tm_rows_with(s,width,font,2,true,out,cap,adv);}
 static inline unsigned tm_width(const char *s,size_t n,unsigned font){return tm_width_with(s,n,font,tm_advance);}
-/* The current lyric's fit. `step` is 1..4 (see the header); `next` says whether the next lyric's row is shown, which is exactly when the
+/* The current lyric's fit. `step` is 1..3 (see the header); `next` says whether the next lyric's row is shown, which is exactly when the
  * lyric fits band B (step 1, at most two lines). */
 typedef struct {unsigned step,font,lines;bool next;} TMFit;
 static inline unsigned tm_count_lines(const char *wrapped){unsigned n=1;for(;*wrapped;wrapped++)if(*wrapped=='\n')n++;return n;}
-/* Wrap the current lyric against the label's own width (TIO_CORE_W) into `out` (TM_CUR_CAP bytes). Below step 4 nothing is cut and no
+/* Wrap the current lyric against the label's own width (TIO_CORE_W) into `out` (TM_CUR_CAP bytes). Below step 3 nothing is cut and no
  * ellipsis is added: the first step whose font and row count hold the whole text wins. */
 static inline TMFit tm_fit_current(const char *raw,char *out,size_t cap){
- static const struct {unsigned font,rows;} steps[4]={{TIO_FONT_TITLE,2},{TIO_FONT_TITLE,4},{TIO_FONT_BODY,4},{TIO_FONT_MIN,5}};
- TMFit f={4,TIO_FONT_MIN,1,false};
- for(unsigned i=0;i<4;i++){bool last=i==3;
+ static const struct {unsigned font,rows;} steps[3]={{TIO_FONT_TITLE,2},{TIO_FONT_TITLE,4},{TIO_FONT_MIN,5}};
+ TMFit f={3,TIO_FONT_MIN,1,false};
+ for(unsigned i=0;i<3;i++){bool last=i==2;
   if(tm_rows_with(raw,TIO_CORE_W,steps[i].font,steps[i].rows,last,out,cap,tm_advance)||last){f.step=i+1;f.font=steps[i].font;f.lines=tm_count_lines(out);f.next=i==0;return f;}}
  return f;
 }
