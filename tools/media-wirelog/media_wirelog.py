@@ -16,7 +16,19 @@ KINDS = {1: "STATE", 2: "TITLE", 3: "ARTIST", 4: "ALBUM", 5: "TRACK"}
 TEXT_KINDS = (2, 3, 4)
 PAGE_CAP = {2: 6, 3: 5, 4: 5}
 PLAY = {0: "paused", 1: "playing", 2: "rewind", 3: "forward"}
-OPS = {0: "query", 1: "set"}
+OPS = {0: "query", 1: "set", 2: "counters"}
+# The glasses' counter words (media_codec.h TMC_W_*), in page order: four per TMC1 page.
+WORDS = ["install", "state", "guard_ms", "install_ms", "adoptions", "evidence", "evidence_kind", "start_fires", "start_blocked",
+         "searches", "discover_fails", "ams_results", "completions", "ams_absent", "subscribe", "writes", "ready", "ready_ms",
+         "fail", "fail_ms", "off_ms", "off_phase", "notifies", "notify_dropped", "parse_errors", "ignored", "applied",
+         "sent_state", "sent_title", "sent_artist", "sent_album", "sent_track", "send_fails", "snapshot_busy", "reads", "now_ms",
+         "claimed", "switch_gen"]
+PACKED = {"install", "state", "evidence_kind", "subscribe", "writes", "fail", "off_phase"}   # byte-packed: printed as hex
+
+
+def word_text(index, value):
+    name = WORDS[index] if index < len(WORDS) else "w%d" % index
+    return "%s=%s" % (name, ("0x%08x" % value) if name in PACKED else value)
 RESULTS = {0: "ok", 1: "blocked", 2: "invalid", 3: "storage", 4: "unavailable"}
 LIVE = {0: "off", 1: "waiting", 2: "installed", 3: "running", 4: "restart", 5: "refused"}
 UP_HEAD = bytes([8, 1, 16, 6, 26])
@@ -136,7 +148,8 @@ def decode_switch(raw, reply):
         return None, "crc"
     req = struct.unpack_from("<I", raw, 8)[0]
     op, on = raw[5], raw[6]
-    if op > 1 or on > 1 or not req:
+    counters = not reply and op == 2 and on < (len(WORDS) + 3) // 4   # TMQ1 op 2: byte 6 is the page
+    if (op > 1 or on > 1) and not counters or not req:
         return None, "invalid"
     if reply:
         if raw[7] > 4 or raw[12] > 5 or any(raw[13:28]):
@@ -220,14 +233,16 @@ def fmt(seq, wall, d, it):
     if t == "TMS":
         sent = "" if it.get("sent") is None else " sent=%s" % as_int(it["sent"])
         op = OPS.get(it["op"], "op%s" % it["op"])
-        return "%s TMS %s req=%s on=%s%s src=%s" % (head, op, it["req"], as_int(it["on"]), sent, it["src"])
+        arg = "page" if it["op"] == 2 else "on"
+        return "%s TMS %s req=%s %s=%s%s src=%s" % (head, op, it["req"], arg, as_int(it["on"]), sent, it["src"])
     if t == "TMR":
         return "%s TMR %s req=%d on=%d result=%s live=%s" % (
             head, OPS[it["op"]], it["req"], it["on"], RESULTS[it["result"]], LIVE[it["live"]])
     if t == "TMC1":
         c = it["counters"]
-        return "%s TMC1 page=%d/%d req=%d c0=%d c1=%d c2=%d c3=%d" % (
-            head, it["page"], it["pages"], it["req"], c[0], c[1], c[2], c[3])
+        words = " ".join(word_text(it["page"] * 4 + i, c[i]) for i in range(4))
+        return "%s TMC1 page=%d/%d req=%d %s%s" % (head, it["page"], it["pages"], it["req"], words,
+                                                   " src=note" if it.get("src") == "note" else "")
     return head + " ?"
 
 
@@ -297,6 +312,12 @@ def main(argv):
                 seq = rec.get("seq")
                 wall = rec.get("wall", "-")
                 key = seq if isinstance(seq, (int, float)) and not isinstance(seq, bool) else float("inf")
+                if rec.get("dir") == "native.note" and rec.get("kind") == "media.counters":
+                    f = rec.get("fields") if isinstance(rec.get("fields"), dict) else {}
+                    items.append((key, seq, wall, "rx", {"type": "TMC1", "page": as_int(f.get("page")) or 0, "pages": as_int(f.get("pages")) or 0,
+                                                         "req": as_int(f.get("request")) or 0,
+                                                         "counters": tuple(as_int(f.get("w%d" % i)) or 0 for i in range(4)), "src": "note"}))
+                    continue
                 if rec.get("dir") == "native.note" and rec.get("kind") == "media.tms":
                     f = rec.get("fields") if isinstance(rec.get("fields"), dict) else {}
                     items.append((key, seq, wall, "tx", {"type": "TMS", "op": as_int(f.get("op")), "on": f.get("on"),

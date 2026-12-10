@@ -61,4 +61,7 @@ NSDictionary *TIOMediaNowPlaying(void);
  * fixed reasons only, never text from a record. Rows: @[label, value] pairs, plain English (a developer view). */
 NSDictionary *TIOMediaWireLogSnapshot(void);
 NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void);
+/* Reads the glasses' counters (TMQ1 op 2) page by page for the rows: now, or (now NO) when the last read is 5 s old or the
+ * last unanswered read 30 s old. Latched (bit 15), foreground, no firmware stage. */
+void TIOMediaWireLogReadCounters(BOOL now);
 #endif

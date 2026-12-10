@@ -71,6 +71,9 @@
     [self syncStructureAndReload];
     [TMPlayer.shared refreshNow];
     TIOMediaRefresh();
+#if TIO_WIRE_LOG
+    TIOMediaWireLogReadCounters(YES);
+#endif
     [self.refreshTimer invalidate];
     self.refreshTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:self
         selector:@selector(refreshNowPlayingRows) userInfo:nil repeats:YES];
@@ -101,6 +104,7 @@
         return;
     }
 #if TIO_WIRE_LOG
+    TIOMediaWireLogReadCounters(NO);
     NSInteger feed = [self indexOfKind:TMMusicSectionFeedLog];
     if (feed != NSNotFound && self.tableView.numberOfSections > feed) [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:feed] withRowAnimation:UITableViewRowAnimationNone];
 #endif

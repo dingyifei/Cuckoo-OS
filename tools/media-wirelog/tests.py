@@ -51,11 +51,10 @@ int main(int argc, char **argv) {
   TMRReply r2 = {999, TMQ_SET, 0, TMR_BLOCKED, TMR_LIVE_RESTART}; tmr_encode(raw, &r2); tms_carrier(car, raw, true); hex("tmr999", car, 74);
   TMQCommand q2 = {55, TMQ_SET, 1}; tmq_encode(raw, &q2); tms_carrier(car, raw, false); hex("tms55", car, 74);
   TMRReply r3 = {55, TMQ_SET, 1, TMR_OK, TMR_LIVE_RUNNING}; tmr_encode(raw, &r3); tms_carrier(car, raw, true); hex("tmr55", car, 74);
-  /* A future TMC1 counters record: no encoder yet, so the layout is written here and sealed with the codec's tmn_crc. */
-  memset(raw, 0, 32); memcpy(raw, "TMC1", 4); raw[4] = 1; raw[5] = 0; raw[6] = 1; raw[8] = 55;
-  uint32_t c[4] = {1, 2, 300, 70000}; for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) raw[12 + 4 * i + k] = (uint8_t)(c[i] >> (8 * k));
-  uint32_t crc = tmn_crc(raw, 28); for (int k = 0; k < 4; k++) raw[28 + k] = (uint8_t)(crc >> (8 * k));
+  /* A TMC1 counters page (the codec's encoder) and the TMQ1 op 2 request for it. */
+  TMCPage cp = {.request = 55, .page = 1, .pages = TMC_PAGES, .words = {1, 2, 300, 70000}}; tmc_encode(raw, &cp);
   tms_carrier(car, raw, true); hex("tmc", car, 74);
+  TMQCommand q3 = {56, TMQ_COUNTERS, 1}; tmq_encode(raw, &q3); tms_carrier(car, raw, false); hex("tms56", car, 74);
   return 0;
 }
 '''
@@ -95,6 +94,13 @@ def d2n_call(seq, payload_hex):
 def note(seq, req, op, on, sent):
     return {"seq": seq, "mono": 100.0 + seq, "wall": "2026-12-10T01:02:%02dZ" % (seq % 60), "dir": "native.note",
             "channel": "native", "thread": "main", "kind": "media.tms", "fields": {"request": req, "op": op, "on": on, "sent": sent}}
+
+
+def counters_note(seq, req, page, pages, words):
+    f = {"request": req, "page": page, "pages": pages}
+    f.update({"w%d" % i: w for i, w in enumerate(words)})
+    return {"seq": seq, "mono": 100.0 + seq, "wall": "2026-12-10T01:02:%02dZ" % (seq % 60), "dir": "native.note",
+            "channel": "native", "thread": "main", "kind": "media.counters", "fields": f}
 
 
 def run(*args):
@@ -137,7 +143,8 @@ def main():
         ]
         lines1 = [json.dumps(r) for r in cap1]
         lines1.insert(3, "{not json")
-        cap2 = [d2n_call(30, fx["tms55"]), n2d(31, fx["tmr55"]), n2d(32, fx["tmc"])]
+        cap2 = [d2n_call(30, fx["tms55"]), n2d(31, fx["tmr55"]), n2d(32, fx["tmc"]), d2n_call(33, fx["tms56"]),
+                counters_note(34, 56, 1, 10, [1, 2, 300, 70000])]
         d = os.path.join(tmp, "caps")
         os.mkdir(d)
         with open(os.path.join(d, "wirelog-20261210-010200.jsonl"), "w") as f:
@@ -162,9 +169,11 @@ def main():
             "21 %s rx TMN1 STATE gen=7 elapsed=12000 rate=1.00 play=playing flags=0" % (w % 21),
             "30 2026-12-10T01:03:30Z tx TMS set req=55 on=1 src=carrier",
             "31 2026-12-10T01:02:31Z rx TMR set req=55 on=1 result=ok live=running",
-            "32 2026-12-10T01:02:32Z rx TMC1 page=0/1 req=55 c0=1 c1=2 c2=300 c3=70000",
+            "32 2026-12-10T01:02:32Z rx TMC1 page=1/10 req=55 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000",
+            "33 2026-12-10T01:03:33Z tx TMS counters req=56 page=1 src=carrier",
+            "34 2026-12-10T01:02:34Z rx TMC1 page=1/10 req=56 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000 src=note",
         ]
-        summary = "summary STATE=2 TRACK=1 TITLE=2 ARTIST=1 ALBUM=1 TMC1=1 bad=1 tms=2 tmr=3 unmatched=1 skipped=1 truncated=0"
+        summary = "summary STATE=2 TRACK=1 TITLE=2 ARTIST=1 ALBUM=1 TMC1=2 bad=1 tms=3 tmr=3 unmatched=1 skipped=1 truncated=0"
         got = run(d)
         assert got == expect + [summary], "\n".join(got)
         for name in ("Test", "Song", "Artist", "Album", "é"):

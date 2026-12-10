@@ -146,9 +146,21 @@ NSDictionary *TIOMediaNowPlaying(void){
  return @{@"title":t[@"title"],@"artist":t[@"artist"],@"album":t[@"album"],@"duration_ms":t[@"duration_ms"],@"generation":t[@"generation"],
           @"progress_ms":@(position<0?0:position),@"playing":@([s[@"playing"]boolValue]),@"rate":@(s?[s[@"stopped"]boolValue]?0:[s[@"rate"]doubleValue]:0)};
 }
-BOOL TIOMediaIsMessage(NSDictionary *e){return TIOMediaSwitchIsReply(e)||TIOMediaFeedMessage(e,NULL,NULL);}
+#if TIO_WIRE_LOG
+static BOOL CountersPage(NSDictionary *e,TMCPage *out);
+static BOOL ConsumeCounters(NSDictionary *e);
+#endif
+BOOL TIOMediaIsMessage(NSDictionary *e){
+#if TIO_WIRE_LOG
+ if(CountersPage(e,NULL))return YES;
+#endif
+ return TIOMediaSwitchIsReply(e)||TIOMediaFeedMessage(e,NULL,NULL);
+}
 BOOL TIOMediaConsume(NSDictionary *e){
  NSCAssert(NSThread.isMainThread,@"main only");
+#if TIO_WIRE_LOG
+ if(ConsumeCounters(e))return YES;
+#endif
  TMRReply reply;
  if(TIOMediaSwitchDecodeReply(e,&reply)){Counts.replies++;Counts.lastReplyAt=Now();Counts.replyOp=reply.op;Counts.replyOn=reply.on;Counts.replyResult=reply.result;Counts.replyLive=reply.live;}
  if([Link() consume:e])return YES;
@@ -194,6 +206,49 @@ void TIOMediaStart(void){
  });
 }
 #if TIO_WIRE_LOG
+/* The glasses' own counters (TMQ1 op 2, one TMC1 page per request; media_codec.h TMC_W_*), read page by page for the
+ * rows while the Music page is open. Only glasses latched with bit 15 are asked (a TMG23 never gets a TMS:), only in the
+ * foreground and outside a firmware stage, as the switch link. Each request and page is noted in the wire log (media.tms,
+ * media.counters). Firmware without counters does not answer: the read stops after 3 s and is tried again 30 s later. */
+static struct {uint32_t words[TMC_WORDS];uint32_t request;unsigned next,pages,epoch;BOOL have,reading,unanswered;double readAt,sentAt,tryAt;NSString *peer;} Glasses;
+static uint32_t CounterRequest;
+static BOOL CountersAllowed(void){
+ id stage=TIOOTAFlashStatus()[@"stage"];
+ return TIOMediaSupported()&&TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
+}
+static void SendCounterPage(unsigned page){
+ if(++CounterRequest==0)++CounterRequest;
+ TMQCommand q={CounterRequest,TMQ_COUNTERS,(uint8_t)page};uint8_t raw[32],wire[74];tmq_encode(raw,&q);tms_carrier(wire,raw,false);
+ Glasses.request=q.request;Glasses.sentAt=Now();NSUInteger epoch=++Glasses.epoch;
+ BOOL sent=TIOProtocolSendBusiness(15,[NSData dataWithBytes:wire length:sizeof wire]);
+ TIOWireLogNativeNote(@"media.tms",@{@"request":@(q.request),@"op":@(q.op),@"on":@(q.on),@"sent":@(sent)});
+ if(!sent){Glasses.reading=NO;Glasses.tryAt=Now()+30;Post();return;}
+ After(3,^{if(Glasses.reading&&Glasses.epoch==epoch){Glasses.reading=NO;Glasses.unanswered=YES;Glasses.tryAt=Now()+30;Post();}});
+}
+void TIOMediaWireLogReadCounters(BOOL now){
+ NSCAssert(NSThread.isMainThread,@"main only");
+ if(Glasses.reading||!CountersAllowed())return;
+ double t=Now();if(!now&&(t<Glasses.tryAt||(Glasses.have&&t-Glasses.readAt<5)))return;
+ if(Glasses.peer&&![Glasses.peer isEqual:TIOProtocolDevice()]){memset(Glasses.words,0,sizeof Glasses.words);Glasses.have=NO;}
+ Glasses.reading=YES;Glasses.next=0;Glasses.unanswered=NO;Glasses.peer=[TIOProtocolDevice() copy];SendCounterPage(0);
+}
+static BOOL CountersPage(NSDictionary *e,TMCPage *out){
+ if(![e isKindOfClass:NSDictionary.class]||![e[@"eventType"]isEqual:@"messageReceived"])return NO;
+ id m=e[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"]isEqual:@15]||![m[@"payload"]isKindOfClass:NSData.class])return NO;
+ NSData *wire=m[@"payload"];uint8_t raw[32];TMCPage c;
+ if(!tms_uncarrier(wire.bytes,wire.length,raw,true)||!tmc_decode(raw,32,&c))return NO;
+ if(out)*out=c;return YES;
+}
+static BOOL ConsumeCounters(NSDictionary *e){
+ TMCPage c;if(!CountersPage(e,&c))return NO;
+ TIOWireLogNativeNote(@"media.counters",@{@"request":@(c.request),@"page":@(c.page),@"pages":@(c.pages),@"w0":@(c.words[0]),@"w1":@(c.words[1]),@"w2":@(c.words[2]),@"w3":@(c.words[3])});
+ if(!Glasses.reading||c.request!=Glasses.request||c.page!=Glasses.next||![e[@"message"][@"deviceId"]isEqual:Glasses.peer])return YES;   // ours, not the one awaited
+ for(unsigned i=0;i<TMC_WORDS_PER_PAGE;i++){unsigned w=c.page*TMC_WORDS_PER_PAGE+i;if(w<TMC_WORDS)Glasses.words[w]=c.words[i];}
+ Glasses.pages=c.pages;Glasses.next++;
+ if(Glasses.next>=c.pages||Glasses.next>=TMC_PAGES){Glasses.reading=NO;Glasses.have=YES;Glasses.readAt=Now();Glasses.tryAt=0;Glasses.epoch++;Post();}
+ else SendCounterPage(Glasses.next);
+ return YES;
+}
 NSDictionary *TIOMediaWireLogSnapshot(void){
  NSCAssert(NSThread.isMainThread,@"main only");
  BOOL latched=TIOMediaSupported();double now=Now();TIOMediaFeed *f=Feed();uint32_t caps=StatusCaps();
@@ -208,6 +263,44 @@ NSDictionary *TIOMediaWireLogSnapshot(void){
           @"lastReplyAge":@(Counts.lastReplyAt<0?-1:now-Counts.lastReplyAt),@"replyOp":@(Counts.replyOp),@"replyOn":@(Counts.replyOn),
           @"replyResult":@(Counts.replyResult),@"replyLive":@(Counts.replyLive),@"switchOn":@(TIOMediaSwitchOn())};
 }
+static NSString *Status8(unsigned v){return v==0xff?@"-":[NSString stringWithFormat:@"%u",v];}
+static unsigned B(uint32_t w,unsigned i){return (w>>(8*i))&255u;}
+// The glasses' counters as rows: numbers and fixed names only.
+static NSArray<NSArray<NSString *> *> *GlassesRows(void){
+ double t=Now();
+ NSString *read=Glasses.reading?@"reading":Glasses.unanswered?@"no answer (firmware without counters?)":!Glasses.have?(TIOMediaSupported()?@"not read yet":@"not read: needs bit 15"):
+  [NSString stringWithFormat:@"%.0f s ago, %u pages",t-Glasses.readAt,Glasses.pages];
+ if(!Glasses.have)return @[@[@"Feed glasses counters",read]];
+ const uint32_t *w=Glasses.words;
+ NSArray *installs=@[@"not yet",@"done",@"refused (stock literals)",@"refused (table words)"],*lives=@[@"off",@"waiting",@"installed",@"running",@"restart",@"refused"];
+ NSArray *fails=@[@"none",@"search call",@"search result",@"subscribe call",@"track write call",@"player write call",@"subscribe done",@"track write done",@"player write done",@"unexpected"];
+ NSArray *offs=@[@"none",@"5 s deadline",@"anchor",@"switch off"];
+ NSString *(^pick)(NSArray *,unsigned)=^NSString *(NSArray *a,unsigned v){return v<a.count?a[v]:[NSString stringWithFormat:@"%u",v];};
+ unsigned bits=B(w[TMC_W_EVIDENCE_KIND],1);NSMutableArray *why=[NSMutableArray new];
+ if(bits&TMC_BLOCK_STATUS)[why addObject:@"status"];if(bits&TMC_BLOCK_PHASE)[why addObject:@"phase"];if(bits&TMC_BLOCK_EVIDENCE)[why addObject:@"evidence"];
+ if(bits&TMC_BLOCK_BUSY)[why addObject:@"busy"];if(bits&TMC_BLOCK_DISABLED)[why addObject:@"disabled"];
+ uint32_t fw=w[TMC_W_FAIL];
+ NSString *failure=!B(fw,0)&&!B(fw,3)?@"none":[NSString stringWithFormat:@"%@ (phase %u, status %@, at %u ms); off: %@ (phase %u, at %u ms)",pick(fails,B(fw,0)),B(fw,1),Status8(B(fw,2)),
+  w[TMC_W_FAIL_MS],pick(offs,B(fw,3)),w[TMC_W_OFF_PHASE]&255u,w[TMC_W_OFF_MS]];
+ return @[@[@"Feed glasses counters",read],
+  @[@"Feed glasses install",[NSString stringWithFormat:@"%@, guard %@ (%u ms), installed at %u ms, anchor %@, switch %@, live %@, phase %u",pick(installs,B(w[TMC_W_INSTALL],0)),
+    B(w[TMC_W_INSTALL],1)?@"seen":@"not seen",w[TMC_W_GUARD_MS],w[TMC_W_INSTALL_MS],B(w[TMC_W_INSTALL],2)?@"ok":@"absent",B(w[TMC_W_INSTALL],3)?@"on":@"off",
+    pick(lives,B(w[TMC_W_STATE],0)),B(w[TMC_W_STATE],3)]],
+  @[@"Feed glasses AMS start",[NSString stringWithFormat:@"links adopted %u, evidence %u (kind %u), starts %u, blocked %u (last: %@)",w[TMC_W_ADOPTIONS],w[TMC_W_EVIDENCE],
+    B(w[TMC_W_EVIDENCE_KIND],0),w[TMC_W_START_FIRES],w[TMC_W_START_BLOCKED],why.count?[why componentsJoinedByString:@", "]:@"-"]],
+  @[@"Feed glasses discovery",[NSString stringWithFormat:@"searches %u (call fails %u), AMS results %u, completions %u, absent %u",w[TMC_W_SEARCHES],w[TMC_W_DISCOVER_FAILS],
+    w[TMC_W_AMS_RESULTS],w[TMC_W_COMPLETIONS],w[TMC_W_AMS_ABSENT]]],
+  @[@"Feed glasses subscribe",[NSString stringWithFormat:@"EU find %@, found %@, subscribe call %@, done %@",Status8(B(w[TMC_W_SUBSCRIBE],0)),B(w[TMC_W_SUBSCRIBE],3)?@"yes":@"no",
+    Status8(B(w[TMC_W_SUBSCRIBE],1)),Status8(B(w[TMC_W_SUBSCRIBE],2))]],
+  @[@"Feed glasses writes",[NSString stringWithFormat:@"track call %@, done %@; player call %@, done %@; ready %u (at %u ms)",Status8(B(w[TMC_W_WRITES],0)),Status8(B(w[TMC_W_WRITES],1)),
+    Status8(B(w[TMC_W_WRITES],2)),Status8(B(w[TMC_W_WRITES],3)),w[TMC_W_READY],w[TMC_W_READY_MS]]],
+  @[@"Feed glasses failure",[failure stringByAppendingFormat:@"; Service Changed stops %u",w[TMC_W_OFF_PHASE]>>8]],
+  @[@"Feed glasses notifications",[NSString stringWithFormat:@"%u: dropped %u, parse errors %u, ignored %u, applied %u",w[TMC_W_NOTIFIES],w[TMC_W_NOTIFY_DROPPED],
+    w[TMC_W_PARSE_ERRORS],w[TMC_W_IGNORED],w[TMC_W_APPLIED]]],
+  @[@"Feed glasses records sent",[NSString stringWithFormat:@"state %u, title %u, artist %u, album %u, track %u; refused %u, busy reads %u",w[TMC_W_SENT_STATE],
+    w[TMC_W_SENT_TITLE],w[TMC_W_SENT_ARTIST],w[TMC_W_SENT_ALBUM],w[TMC_W_SENT_TRACK],w[TMC_W_SEND_FAILS],w[TMC_W_SNAPSHOT_BUSY]]],
+  @[@"Feed glasses clock",[NSString stringWithFormat:@"%u ms at read, reads %u, events ours %u, switch generation %u",w[TMC_W_NOW_MS],w[TMC_W_READS],w[TMC_W_CLAIMED],w[TMC_W_SWITCH_GEN]]]];
+}
 static NSString *Age(NSNumber *seconds){double s=seconds.doubleValue;return s<0?@"never":[NSString stringWithFormat:@"%.0f s ago",s];}
 NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void){
  NSDictionary *d=TIOMediaWireLogSnapshot();
@@ -218,12 +311,13 @@ NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void){
  NSString *reply=[d[@"lastReplyAge"]doubleValue]<0?@"none":[NSString stringWithFormat:@"%@, on %@, %@, live %@, %@",[d[@"replyOp"]unsignedIntValue]?@"set":@"query",
   [d[@"replyOn"]boolValue]?@"yes":@"no",result<results.count?results[result]:[NSString stringWithFormat:@"%u",result],
   live<lives.count?lives[live]:[NSString stringWithFormat:@"%u",live],Age(d[@"lastReplyAge"])];
- return @[@[@"Feed latch",whys[d[@"why"]]],
+ NSArray *base=@[@[@"Feed latch",whys[d[@"why"]]],
           @[@"Feed status asks",[d[@"asking"]boolValue]?[NSString stringWithFormat:@"asking, next in %.0f s",[d[@"nextAsk"]doubleValue]]:@"not asking"],
           @[@"Feed records",[NSString stringWithFormat:@"%@: good %@, bad %@, other glasses %@, link not up %@",d[@"records"],d[@"good"],d[@"bad"],d[@"otherPeer"],d[@"notLive"]]],
           @[@"Feed last record",Age(d[@"lastRecordAge"])],
           @[@"Feed songs",[NSString stringWithFormat:@"complete %@, dropped %@, pending %@, resend asks %@",d[@"setsComplete"],d[@"setsDropped"],d[@"pendingSets"],d[@"resendQueries"]]],
           @[@"Feed switch requests",[NSString stringWithFormat:@"%@ sent (%@ failed), %@ replies",d[@"requests"],d[@"requestsFailed"],d[@"replies"]]],
           @[@"Feed last reply",reply]];
+ return [base arrayByAddingObjectsFromArray:GlassesRows()];
 }
 #endif

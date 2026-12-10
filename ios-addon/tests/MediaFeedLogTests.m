@@ -9,6 +9,8 @@
 static NSMutableArray<NSDictionary *> *Notes;
 void TIOWireLogNativeNote(NSString *kind,NSDictionary *fields){[Notes addObject:@{@"kind":kind,@"fields":fields}];}
 
+static NSUInteger CounterSends(void){NSUInteger n=0;for(NSData *d in Sent){uint8_t raw[32];TMQCommand q;if(tms_uncarrier(d.bytes,d.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS)n++;}return n;}
+static NSDictionary *ByLabel(NSArray<NSArray<NSString *> *> *rows){NSMutableDictionary *d=[NSMutableDictionary new];for(NSArray *r in rows)d[r[0]]=r[1];return d;}
 static NSDictionary *Snap(void){return TIOMediaWireLogSnapshot();}
 static double Num(NSString *key){return [Snap()[key] doubleValue];}
 static BOOL Why(NSString *why){return [Snap()[@"why"] isEqual:why];}
@@ -20,7 +22,7 @@ static NSDictionary *Record(NSString *peer,const TMNRecord *r,BOOL damage){
 static void Clean(NSString *secret){
  NSDictionary *s=Snap();NSSet *whys=[NSSet setWithArray:@[@"record",@"status",@"noGlasses",@"linkDown",@"awaitingLinkUp",@"statusWithoutBit",@"noStatus"]];
  for(NSString *k in s){if([k isEqual:@"why"])CHECK([whys containsObject:s[k]]);else CHECK([s[k] isKindOfClass:NSNumber.class]);}
- NSArray *rows=TIOMediaWireLogRows();CHECK(rows.count==7);
+ NSArray *rows=TIOMediaWireLogRows();CHECK(rows.count>=8);
  for(NSArray *row in rows){CHECK(row.count==2&&[row[0] isKindOfClass:NSString.class]&&[row[1] isKindOfClass:NSString.class]&&[row[0] hasPrefix:@"Feed "]);
   if(secret){CHECK(![row[1] containsString:secret]);}}
 }
@@ -88,6 +90,48 @@ int main(void){
   // A state naming a generation the phone has no set for asks once (at most every 2 s).
   TMNRecord st={0};st.kind=TMN_STATE;st.pages=1;st.generation=40;CHECK([f takeRecord:&st]);CHECK(f.resendQueries==4);
   CHECK([f takeRecord:&st]);CHECK(f.resendQueries==4);
+
+  // 7. The glasses' counters (TMQ1 op 2, TMC1 pages): only from latched glasses; page by page, each reply asking the next;
+  // every request and page noted; the rows name the words. Firmware without counters: no answer, said so.
+  SetDevice(@"peer-c");Status(tmg23);
+  NSUInteger s0=Sent.count;TIOMediaWireLogReadCounters(YES);CHECK(Sent.count==s0);   // TMG23: never asked
+  CHECK([[TIOMediaWireLogRows().lastObject objectAtIndex:1] isEqual:@"not read: needs bit 15"]);
+  Status(tmg24);CHECK(TIOMediaSupported());s0=Sent.count;NSUInteger n0=Notes.count;
+  TIOMediaWireLogReadCounters(YES);CHECK(Sent.count==s0+1);
+  uint32_t want[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)want[i]=1000+i;
+  want[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;want[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8;want[TMC_W_SUBSCRIBE]=0x00ffffffu;
+  want[TMC_W_WRITES]=0xffffffffu;want[TMC_W_FAIL]=0;want[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;want[TMC_W_OFF_PHASE]=0;
+  for(unsigned pg=0;pg<TMC_PAGES;pg++){
+   NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS&&q.on==pg);
+   TMCPage c={.request=q.request,.page=(uint8_t)pg,.pages=TMC_PAGES};for(unsigned i=0;i<4;i++){unsigned k=pg*4+i;c.words[i]=k<TMC_WORDS?want[k]:0;}
+   uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);NSUInteger before=Sent.count;
+   CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain();
+   CHECK(Sent.count==before+(pg+1<TMC_PAGES?1:0));
+   if(pg==0){   // a stale page (old request) is ours but changes nothing
+    c.request=q.request+1000;tmc_encode(out,&c);tms_carrier(car,out,true);NSUInteger b2=Sent.count;
+    CHECK(TIOMediaIsMessage(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));
+    CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));CHECK(Sent.count==b2);
+   }
+  }
+  CHECK(Sent.count==s0+TMC_PAGES);
+  NSUInteger tms=0,pages=0;for(NSUInteger i=n0;i<Notes.count;i++){if([Notes[i][@"kind"] isEqual:@"media.tms"]&&[Notes[i][@"fields"][@"op"] isEqual:@(TMQ_COUNTERS)])tms++;if([Notes[i][@"kind"] isEqual:@"media.counters"])pages++;
+   for(id v in [Notes[i][@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);}
+  CHECK(tms==TMC_PAGES&&pages==TMC_PAGES+1);   // one stale page noted too
+  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==7+10);Clean(nil);
+  NSDictionary *byLabel=ByLabel(gr);
+  CHECK([byLabel[@"Feed glasses counters"] isEqual:@"0 s ago, 10 pages"]);
+  CHECK([byLabel[@"Feed glasses install"] hasPrefix:@"done, guard seen (1002 ms), installed at 1003 ms, anchor ok, switch on, live installed"]);
+  CHECK([byLabel[@"Feed glasses AMS start"] isEqual:@"links adopted 1004, evidence 1005 (kind 0), starts 1007, blocked 1008 (last: evidence)"]);
+  CHECK([byLabel[@"Feed glasses subscribe"] isEqual:@"EU find -, found no, subscribe call -, done -"]);
+  CHECK([byLabel[@"Feed glasses failure"] isEqual:@"none; Service Changed stops 0"]);
+  CHECK([byLabel[@"Feed glasses records sent"] isEqual:@"state 1027, title 1028, artist 1029, album 1030, track 1031; refused 1032, busy reads 1033"]);
+  // Not again within 5 s unless asked; again after.
+  s0=CounterSends();Advance(1);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0);Advance(5);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0+1);
+  // No answer: after 3 s the read stops and says so; tried again only 30 s later.
+  Advance(3);
+  s0=CounterSends();TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0);Advance(30);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0+1);
+  Advance(4);NSDictionary *after=ByLabel(TIOMediaWireLogRows());
+  CHECK([after[@"Feed glasses counters"] isEqual:@"no answer (firmware without counters?)"]);
 
   printf("media-feed-log: PASS (%u checks)\n",Checks);
  }
