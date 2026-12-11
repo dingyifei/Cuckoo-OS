@@ -56,7 +56,7 @@ int main(void){
   for(id v in [note[@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);
   AnswerLast();CHECK(Num(@"replies")==1&&Num(@"replyOp")==TMQ_QUERY&&Num(@"replyResult")==TMR_OK&&Num(@"replyLive")==TMR_LIVE_INSTALLED&&Num(@"replyOn")==1);
   Advance(3);CHECK(Num(@"lastReplyAge")==3);
-  CHECK([TIOMediaWireLogRows()[6][1] isEqual:@"query, on yes, ok, live installed, 3 s ago"]);
+  CHECK([TIOMediaWireLogRows()[6][1] isEqual:@"query, on yes, ok, live installed, not running on this link yet, 3 s ago"]);
   CHECK([TIOMediaWireLogRows()[5][1] isEqual:@"1 sent (0 failed), 1 replies"]);
 
   // 3. Records: good ones complete a song; the age follows the clock. A title never shows.
@@ -126,15 +126,17 @@ int main(void){
   NSUInteger tms=0,pages=0;for(NSUInteger i=n0;i<Notes.count;i++){if([Notes[i][@"kind"] isEqual:@"media.tms"]&&[Notes[i][@"fields"][@"op"] isEqual:@(TMQ_COUNTERS)])tms++;if([Notes[i][@"kind"] isEqual:@"media.counters"])pages++;
    for(id v in [Notes[i][@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);}
   CHECK(tms==TMC_PAGES&&pages==TMC_PAGES+1);   // one stale page noted too
-  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==7+11);Clean(nil);
+  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==7+12);Clean(nil);
   NSDictionary *byLabel=ByLabel(gr);
   CHECK([byLabel[@"Feed glasses counters"] isEqual:([NSString stringWithFormat:@"0 s ago, %u pages",(unsigned)TMC_PAGES])]);
   CHECK([byLabel[@"Feed glasses diagnosis"] hasPrefix:@"AMS started earlier on this boot (1004 link(s) adopted, 1007 start(s)), but has not started since the last disconnect"]);   // the fixture's numbers: phase byte 0, starts non-zero
-  CHECK([byLabel[@"Feed glasses install"] hasPrefix:@"done, guard seen (1002 ms), installed at 1003 ms, anchor ok, switch on, live installed"]);
+  CHECK([byLabel[@"Feed glasses install"] hasPrefix:@"done, guard seen (1002 ms), installed at 1003 ms, anchor ok, switch on, live installed, not running on this link yet, phase 0"]);
   CHECK([byLabel[@"Feed glasses AMS start"] isEqual:@"links adopted 1004, evidence 1005 (kind 0), starts 1007, blocked 1008 (last: evidence)"]);
   CHECK([byLabel[@"Feed glasses subscribe"] isEqual:@"EU find -, found no, subscribe call -, done -"]);
   CHECK([byLabel[@"Feed glasses discovery"] isEqual:@"searches 1009 (call fails 1010), AMS results 1011 (last at 1038 ms), completions claimed 1012 (status 0), passed while searching 1039, absent 1013; our completion passed to a busy ANCS 0"]);   // words 38, 39: TMG24 (94)
   CHECK([byLabel[@"Feed glasses failure"] isEqual:@"none; Service Changed stops 0"]);
+  // Words 40-43, TMG24 (102): 1041 is subscribe done +1041 ms, track done +0 ms; 1042's byte 2 (overdue) is 0.
+  CHECK([byLabel[@"Feed glasses steps"] isEqual:@"subscribe call at 1040 ms; subscribe done +1041 ms, track done +0 ms, player done +1042 ms; overdue 0"]);
   CHECK([byLabel[@"Feed glasses records sent"] isEqual:@"state 1027, title 1028, artist 1029, album 1030, track 1031; refused 1032, busy reads 1033"]);
   // Not again within 5 s unless asked; again after.
   s0=CounterSends();Advance(1);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0);Advance(5);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0+1);
@@ -171,6 +173,21 @@ int main(void){
   again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|1u<<24;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS starting: 1 search(es), 1 AMS result(s)."]);
+  // TMG24 (101, 102): the subscribe step past 30 s (marked overdue in phase 2, the current phase) keeps waiting; the steps row
+  // gives the call's tick, "-" for completions not yet seen (0xffff) and the overdue count, phase and tick.
+  again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|2u<<24;again[TMC_W_SUBSCRIBE_MS]=21329;again[TMC_W_DONE_DELTAS]=0xffffffffu;
+  again[TMC_W_PLAYER_OVERDUE]=0xffffu|1u<<16|2u<<24;again[TMC_W_OVERDUE_MS]=51329;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS waiting for the iPhone: step 2 has gone past 30 s (at 51329 ms). It goes on when the iPhone answers, or on the next link."]);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses steps"] isEqual:@"subscribe call at 21329 ms; subscribe done -, track done -, player done -; overdue 1 (last in phase 2 at 51329 ms)"]);
+  // The late completion came: the next phase, no longer the overdue one, so "starting" again; the latencies show.
+  again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|4u<<24;again[TMC_W_DONE_DELTAS]=40007u|70u<<16;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS starting: 1 search(es), 1 AMS result(s)."]);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses steps"] isEqual:@"subscribe call at 21329 ms; subscribe done +40007 ms, track done +70 ms, player done -; overdue 1 (last in phase 2 at 51329 ms)"]);
+  again[TMC_W_SUBSCRIBE_MS]=again[TMC_W_DONE_DELTAS]=again[TMC_W_PLAYER_OVERDUE]=again[TMC_W_OVERDUE_MS]=0;   // firmware before (102)
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses steps"] isEqual:@"subscribe call at -; subscribe done -, track done -, player done -; overdue 0"]);
   // Service Changed stopped AMS on the current link (phase STOPPED, no failure site).
   again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|6u<<24;again[TMC_W_OFF_PHASE]=1u<<8;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
@@ -183,7 +200,7 @@ int main(void){
   run[TMC_W_SEND_FAILS]=0;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasPrefix:@"AMS running, but no record sent yet"]);
   run[TMC_W_STATE]=TMR_LIVE_RESTART|1u<<8|1u<<16|1u<<24;run[TMC_W_FAIL]=(uint32_t)TMC_OFF_DEADLINE<<24;
-  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped for this boot (no answer within 5 s). It starts again after the glasses restart."]);
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped for this boot (no answer within 5 s, on firmware before the overdue mark). It starts again after the glasses restart."]);
   // A failed Entity Update lookup (TMC_FAIL_EU_FIND, appended after TMC_FAIL_UNEXPECTED) is named as the lookup, with its status.
   run[TMC_W_FAIL]=TMC_FAIL_EU_FIND|2u<<8|0x33u<<16;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses failure"] hasPrefix:@"EU find (phase 2, status 51, at "]);

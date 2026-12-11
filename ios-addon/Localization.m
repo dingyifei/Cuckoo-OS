@@ -1064,6 +1064,7 @@ static const TIOStringRow Rows[]={
     {"music.anyApp","Music from any app (experimental)","任意应用的音乐（实验）"},
     {"music.anyApp.failed","The glasses did not confirm the change. Try again.","眼镜未确认此更改，请重试。"},
     {"music.anyApp.footer","Reads what any music app on this iPhone is playing through the glasses, and shows it on the glasses' music page while Spotify is not signed in. There is no cover, and play, pause and skip use the glasses' own controls.","通过眼镜读取这台 iPhone 上任意音乐应用正在播放的内容，并在未登录 Spotify 时显示在眼镜的音乐页上。不显示封面；播放、暂停和切歌使用眼镜自带的控制。"},
+    {"music.anyApp.notRunning","On, but not running on this link yet. It starts once the iPhone answers the glasses, which can take a while right after they connect, while the iPhone is still sending its notifications. If it never answers, it starts again on the next connection.","已开启，但在这次连接上尚未运行。iPhone 回应眼镜后即开始运行；刚连接时 iPhone 还在发送通知，可能需要一些时间。如果一直没有回应，下次连接时会重新开始。"},
     {"music.anyApp.queryFailed","The glasses did not answer. The switch shows the last value this iPhone saw.","眼镜没有回应。开关显示的是这台 iPhone 上次看到的值。"},
     {"music.anyApp.refused","This glasses firmware can't read music from other apps.","这版眼镜固件无法读取其他应用的音乐。"},
     {"music.anyApp.restart","On applies after the glasses restart.","开启将在眼镜重启后生效。"},

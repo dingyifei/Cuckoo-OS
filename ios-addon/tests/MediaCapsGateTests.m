@@ -25,6 +25,10 @@ static void SectionRule(const char *path){
  NSString *waiting=TIOText(@"music.anyApp.waiting");CHECK(![waiting isEqual:@"music.anyApp.waiting"]&&[waiting containsString:@"30"]);
  // It names the glasses' Dashboard as the phone does (仪表盘), and does not say the guard tripped: the reply cannot tell.
  CHECK([waiting containsString:@"仪表盘"]&&![waiting containsString:@"看板"]);
+ // TMG24 (101): switched on and live INSTALLED (no link adopted yet, a step waiting for the iPhone, or a Service Changed stop)
+ // says so: not running on this link yet (en), 在这次连接上尚未运行 (zh).
+ CHECK([src containsString:@"[status[@\"on\"] boolValue] && [status[@\"live\"] isEqual:@(TMR_LIVE_INSTALLED)]) [lines addObject:TIOText(@\"music.anyApp.notRunning\")]"]);
+ NSString *notRunning=TIOText(@"music.anyApp.notRunning");CHECK(![notRunning isEqual:@"music.anyApp.notRunning"]&&[notRunning containsString:@"在这次连接上尚未运行"]);   // the test build reads Simplified Chinese
 }
 
 // The glasses answer the last TMS: request: switch on, live as given.
