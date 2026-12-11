@@ -485,7 +485,43 @@ static void Presence(void){@autoreleasepool{
  Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&!page.away&&f.done==5&&f.wires.count==37&&f.link.lastResult==TBA_R_OK&&f.link.known);
  Life(f,c,1,@"UIApplicationWillResignActiveNotification");Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&f.wires.count==37);
 }}
+/* C37(40): the level each side shows (the gauges and the Home card). The firmware keeps a side's LEVEL word after the
+   charger goes and refreshes it only while that side charges, so off the charger the words are from the last charge
+   and one may be NONE. A fresh readout's RepSOC comes first; a LEVEL word counts as fresh only while that side's WHY
+   says it was just read (charging, held, low VCell). Old words never stand next to an empty side: they are shown only
+   as a pair, marked as from the last charge. */
+static void Query(Fixture *f){[f.link limit:0 flags:TBL_F_QUERY done:f.cb];assert(f.link.limitKnown);}
+static void Levels(void){@autoreleasepool{
+ /* Off the charger, the right chip's last read failed: LEFT holds the last charge's level, RIGHT is NONE; no readout. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;TBLimit *m=&f->g.hold.limit;m->target=80;m->level_ok[0]=1;m->level[0]=0x4000;Query(f);
+  assert([f.link limitWord:TBL_W_LEVEL_LEFT]==0x4000&&[f.link limitWord:TBL_W_LEVEL_RIGHT]==TBL_LEVEL_NONE&&[f.link limitWord:TBL_W_WHY_LEFT]==TBL_WHY_NO_SOURCE&&!f.link.known);
+  TIOBatteryLevels v=TIOBatteryShownLevels(f.link);
+  printf("levels stale-left-none-right: left %ld right %ld lastCharge %d\n",(long)v.level[0],(long)v.level[1],v.lastCharge);
+  assert(v.level[0]<0&&v.level[1]<0);   /* never the left alone */
+  /* Both words from the last charge: both shown, marked as such. */
+  m->level_ok[1]=1;m->level[1]=0x3000;Query(f);v=TIOBatteryShownLevels(f.link);
+  assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x4000)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x3000)&&v.lastCharge);
+  /* A readout: its RepSOC on both sides, the old words set aside. */
+  [f.link readAll:f.cb];v=TIOBatteryShownLevels(f.link);
+  printf("levels readout over stale words: left %ld right %ld lastCharge %d\n",(long)v.level[0],(long)v.level[1],v.lastCharge);
+  assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x7006)&&!v.lastCharge);
+  /* A readout whose right side gave no value: the left from it, the right empty, not the right's old word. */
+  f->g.rightDead=YES;[f.link readAll:f.cb];v=TIOBatteryShownLevels(f.link);
+  assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006)&&v.level[1]<0&&!v.lastCharge);f->g.rightDead=NO;}
+ /* On the charger: words just read (WHY charging or held) count as fresh, each side on its own. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;TBLimit *m=&f->g.hold.limit;m->target=80;
+  for(unsigned c=0;c<2;c++){m->level_ok[c]=1;m->level[c]=c?0x5000:0x4000;f->g.hold.last[c]=(uint32_t)f->g.ticks;}
+  m->why[0]=TBL_WHY_CHARGING;m->why[1]=TBL_WHY_HELD;Query(f);TIOBatteryLevels v=TIOBatteryShownLevels(f.link);
+  assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x4000)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x5000)&&!v.lastCharge);
+  /* The right side's level could not be read this insertion (NO_LEVEL): its word is old, so it is not shown. */
+  m->why[1]=TBL_WHY_NO_LEVEL;Query(f);v=TIOBatteryShownLevels(f.link);assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x4000)&&v.level[1]<0&&!v.lastCharge);
+  /* The limit off: the glasses read no level, so any word left is old. */
+  m->target=0;m->why[0]=m->why[1]=TBL_WHY_CHARGING;Query(f);v=TIOBatteryShownLevels(f.link);assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x4000)&&v.lastCharge);}
+ /* Nothing known: nothing shown. */
+ {Fixture *f=[Fixture new];TIOBatteryLevels v=TIOBatteryShownLevels(f.link);assert(v.level[0]<0&&v.level[1]<0&&!v.lastCharge);}
+ for(NSString *lang in @[@"en",@"zh"]){NSString *t=TIOTextForLanguage(@"battery.gauge.lastCharge",lang);assert(t.length&&![t isEqual:@"battery.gauge.lastCharge"]&&![t containsString:@"%"]);}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

@@ -171,3 +171,10 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 @property(nonatomic,copy) void(^limitAnswered)(const uint16_t *words);
 @end
 BOOL TIOBatteryIsReply(NSDictionary *event);
+/* Each side's level as the glasses show it (TIOBatteryShownLevel), for the gauges and the Home card; -1 for none. A side
+ * reads from the last readout's RepSOC, else from the last LIMIT reply's LEVEL word while that side's WHY says the glasses
+ * just read it (charging, held, low VCell). The glasses keep LEVEL words after the charger goes, so the other words are
+ * from the last charge: they are shown only when no side has a fresh value and both sides have one, with lastCharge YES.
+ * A side from the last charge never stands next to an empty one. */
+typedef struct {NSInteger level[2];BOOL lastCharge;} TIOBatteryLevels;
+TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *link);

@@ -26,9 +26,9 @@ NSString *TIOChargeLimitNote(void);
 void TIOChargeLimitRetry(void);
 UIViewController *TIOChargeLimitChoiceController(void);
 /* What the phone already holds about the connected glasses' battery, for the glasses status card: each side's level as
- * the glasses show it (from the last charge limit reply, else from the last readout; -1 when neither read that side) and,
- * while the glasses hold a charge limit, its state in words (nil otherwise). Memory only: it sends nothing and starts no
- * readout. */
+ * the glasses show it (TIOBatteryShownLevels: the last readout, else a LEVEL word just read; -1 for none) and, while the
+ * glasses hold a charge limit, its state in words (nil otherwise), followed by "Levels from the last charge" when the
+ * levels are the glasses' words from the last charge. Memory only: it sends nothing and starts no readout. */
 void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line);
 #if TIO_UI_PREVIEW
 /* fixture: the Battery page with @"ok" (both sides read, TMG19), @"tmg18" (TMG18 glasses: 4 pages, no hold), @"limit"

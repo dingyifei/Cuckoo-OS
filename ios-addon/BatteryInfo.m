@@ -233,3 +233,22 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  _step++;[self sendStep];return YES;
 }
 @end
+/* A LEVEL word was read just now only when that side's WHY comes from a level read within TBL_STALE_PERIODS: charging,
+   held or under the VCell floor. Any other WHY (no charger, the limit off, a full charge, a failed or unsafe read) leaves
+   the word as it was at the last charge. */
+static BOOL LevelJustRead(TIOBatteryLink *l,unsigned c){
+ unsigned why=[l limitWord:TBL_W_WHY_LEFT+c];
+ return [l limitWord:TBL_W_TARGET]&&(why==TBL_WHY_CHARGING||why==TBL_WHY_HELD||why==TBL_WHY_LOW_VCELL);
+}
+TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *l){
+ TIOBatteryLevels out={{-1,-1},NO};uint16_t old[2]={TBL_LEVEL_NONE,TBL_LEVEL_NONE};BOOL any=NO;
+ for(unsigned c=0;c<2;c++){
+  uint16_t w;TIOBatterySide side=[l side:c];   /* empty unless a readout of the connected glasses is known */
+  if(TIOBatteryWord(&side,TIOBatRepSOC,&w)){out.level[c]=TIOBatteryShownLevel(w);any=YES;continue;}
+  uint16_t level=l.limitKnown?[l limitWord:TBL_W_LEVEL_LEFT+c]:TBL_LEVEL_NONE;if(level==TBL_LEVEL_NONE)continue;
+  if(LevelJustRead(l,c)){out.level[c]=TIOBatteryShownLevel(level);any=YES;}else old[c]=level;
+ }
+ /* Nothing fresh: the words from the last charge, both or none, never one side next to an empty one. */
+ if(!any&&old[0]!=TBL_LEVEL_NONE&&old[1]!=TBL_LEVEL_NONE){for(unsigned c=0;c<2;c++)out.level[c]=TIOBatteryShownLevel(old[c]);out.lastCharge=YES;}
+ return out;
+}
