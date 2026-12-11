@@ -351,11 +351,12 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
     pick(lives,B(w[TMC_W_STATE],0)),B(w[TMC_W_STATE],3)]],
   @[@"Feed glasses AMS start",[NSString stringWithFormat:@"links adopted %u, evidence %u (kind %u), starts %u, blocked %u (last: %@)",w[TMC_W_ADOPTIONS],w[TMC_W_EVIDENCE],
     B(w[TMC_W_EVIDENCE_KIND],0),w[TMC_W_START_FIRES],w[TMC_W_START_BLOCKED],why.count?[why componentsJoinedByString:@", "]:@"-"]],
-  // TMG24 (94): the AMS result's tick (word 38) and, in word 39, the events passed to ANCS while searching (24 bits) and the
-  // status of the completion claimed before the result (0xff: none). Firmware before (94) reads 0 there.
-  @[@"Feed glasses discovery",[NSString stringWithFormat:@"searches %u (call fails %u), AMS results %u (last at %@), completions claimed %u (status %@), passed while searching %u, absent %u",
+  // TMG24 (94, 97): the AMS result's tick (word 38) and, in word 39, the events passed to ANCS while searching (16 bits), our
+  // leading completion passed because ANCS was busy (byte 2) and the status of the completion claimed before the result
+  // (byte 3, 0xff: none). Firmware before (94) reads 0 there.
+  @[@"Feed glasses discovery",[NSString stringWithFormat:@"searches %u (call fails %u), AMS results %u (last at %@), completions claimed %u (status %@), passed while searching %u (while ANCS busy %u), absent %u",
     w[TMC_W_SEARCHES],w[TMC_W_DISCOVER_FAILS],w[TMC_W_AMS_RESULTS],w[TMC_W_RESULT_MS]?[NSString stringWithFormat:@"%u ms",w[TMC_W_RESULT_MS]]:@"-",
-    w[TMC_W_COMPLETIONS],w[TMC_W_COMPLETIONS]?Status8(B(w[TMC_W_SEARCH_PASSED],3)):@"-",w[TMC_W_SEARCH_PASSED]&0xffffffu,w[TMC_W_AMS_ABSENT]]],
+    w[TMC_W_COMPLETIONS],w[TMC_W_COMPLETIONS]?Status8(B(w[TMC_W_SEARCH_PASSED],3)):@"-",w[TMC_W_SEARCH_PASSED]&0xffffu,B(w[TMC_W_SEARCH_PASSED],2),w[TMC_W_AMS_ABSENT]]],
   @[@"Feed glasses subscribe",[NSString stringWithFormat:@"EU find %@, found %@, subscribe call %@, done %@",Status8(B(w[TMC_W_SUBSCRIBE],0)),B(w[TMC_W_SUBSCRIBE],3)?@"yes":@"no",
     Status8(B(w[TMC_W_SUBSCRIBE],1)),Status8(B(w[TMC_W_SUBSCRIBE],2))]],
   @[@"Feed glasses writes",[NSString stringWithFormat:@"track call %@, done %@; player call %@, done %@; ready %u (at %u ms)",Status8(B(w[TMC_W_WRITES],0)),Status8(B(w[TMC_W_WRITES],1)),
