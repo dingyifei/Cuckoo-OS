@@ -286,6 +286,16 @@ int main(void) {
   busy = 1; push(note(A, SC, "sc", 2, false)); run(); assert(st.phase == TMA_STOPPED && st.cnt.stops == 1 && !st.disabled);
   { unsigned calls = gatt_calls; push(held); have_held = false; run(); busy = 0; oracle(false); assert(st.phase == TMA_STOPPED && gatt_calls == calls && !st.pending); }
 
+  // R7: the SEARCH step too (CHECK-DEVICE-RESULT-2 §6: every step). Its deadline only marks it overdue: SEARCH, not disabled,
+  // off_reason and off_ms untouched (they mean off for the boot). Its late completion and AMS result, 45 s on, still
+  // continue through subscribe and the writes to READY.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "s", 1, false)); run();
+  ams_present = false; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH && st.search_issued);
+  for (unsigned k = 0; k < 45; k++) { clock_ms += 1000; tma_tick(&st, clock_ms); }
+  assert(st.phase == TMA_SEARCH && !st.disabled && st.cnt.overdue == 1 && st.cnt.overdue_phase == TMA_SEARCH && !st.cnt.off_reason && !st.cnt.off_ms && table == TMA_W_ALL);
+  push(disc_done(A, true)); push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true)); run(); oracle(false);
+  assert(st.phase == TMA_READY && st.cnt.ready == 1 && st.cnt.ams_results == 1 && st.cnt.overdue == 1 && !st.disabled && !st.cnt.off_reason && !st.cnt.fail_site);
+
   // D1 (DEVICE-RESULT-1): the device's order, completion then result, reaches SUBSCRIBE on the result itself, with no wait.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run();
   push(wr_done(A, ANCS_CP, 0, false)); step(); assert(st.phase == TMA_SEARCH && qt - qh == 2);       /* start: completion, result queued */
@@ -402,7 +412,7 @@ int main(void) {
 
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4, second link, not installed; S14 stop then disable with a write due, "
-       "stopped across a reconnect; R1-R6 a late step only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "
+       "stopped across a reconnect; R1-R7 a late step, the search included, only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "
        "completion claimed, a busy one passed and counted once per search, failed and bad results, two groups, reconnect, another link)");
   return 0;
 }
