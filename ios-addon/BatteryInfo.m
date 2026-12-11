@@ -3,7 +3,7 @@
 #include "diagnostics.h"
 #include <math.h>
 
-const double TIOBatteryReplySeconds=3,TIOBatteryLabelMah=120;
+const double TIOBatteryReplySeconds=3,TIOBatteryLabelMah=120,TIOBatteryLevelFreshSeconds=10;
 const uint16_t TIOBatteryHoldPeriods[3]={20,120,1200};
 
 double TIOBatteryMah(uint16_t raw){return raw*0.25;}
@@ -86,6 +86,7 @@ BOOL TIOBatteryIsReply(NSDictionary *e){return Reply(e,NULL);}
 /* A request whose low 16 bits (the part the reply echoes) are nonzero. */
 static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return r;}
 
+static double Now(void){return NSDate.date.timeIntervalSince1970;}
 @implementation TIOBatteryLink {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);uint32_t(^_caps)(void);BOOL(^_send)(NSData *);
  uint32_t _knownCaps;NSString *_knownCapsPeer;   /* the last nonzero caps and the peer they came from (forgetCaps clears) */
@@ -95,7 +96,7 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
  BOOL _staged,_levelsRead;TIOBatterySide _stage[TBA_CHIPS];   /* _levelsRead: the request under way is readLevels' */double _sentAt;uint16_t _holdPeriods;
  uint8_t _holdOp;           /* 0: the pending request is a page; TBQ_OP_HOLD / TBQ_OP_RELEASE / TBQ_OP_LIMIT: a hold or limit request */
  BOOL _holdKnown;NSString *_holdPeer;uint16_t _hold[TBA_WORDS];
- BOOL _limitKnown;NSString *_limitPeer;uint16_t _limit[TBA_WORDS];uint8_t _limitTarget,_limitFlags;NSUInteger _limitReplies;
+ BOOL _limitKnown;NSString *_limitPeer;uint16_t _limit[TBA_WORDS];uint8_t _limitTarget,_limitFlags;NSUInteger _limitReplies;double _limitAt;
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed caps:(uint32_t(^)(void))caps send:(BOOL(^)(NSData *))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_caps=[caps copy];_send=[send copy];_lastResult=TIOBatteryResultNotSent;}return self;
@@ -125,6 +126,8 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
 - (BOOL)limitKnown{return _limitKnown&&[_limitPeer isEqual:_peerNow()];}
 - (uint16_t)limitWord:(unsigned)index{return index<TBA_WORDS&&self.limitKnown?_limit[index]:0;}
 - (NSUInteger)limitReplies{return _limitReplies;}
+- (double)limitAt{return _limitAt;}
+- (double)now{return _clock?_clock():Now();}
 - (void)finish:(NSString *)note result:(unsigned)result{
  uint8_t op=_holdOp;
  if(!op){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
@@ -133,7 +136,6 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
  else if(op&&_holdEnded)_holdEnded(op,_holdPeriods,result,result==TBA_R_OK?_hold:NULL);
  if(done)done();
 }
-static double Now(void){return NSDate.date.timeIntervalSince1970;}
 - (void)cancel{if(self.busy)[self finish:TIOText(@"battery.note.canceled") result:TIOBatteryResultNoReply];}
 - (void)readAll:(void(^)(void))done{[self read:NO minimum:0 levels:NO done:done];}
 - (void)sample:(void(^)(void))done{[self read:YES minimum:0 levels:NO done:done];}
@@ -214,7 +216,7 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  TBQCommand q={.request=Request(),.op=TBQ_OP_READ_PAGE,.chip=(uint8_t)chip,.page=(uint8_t)page},verify;uint8_t raw[32],wire[74];
  tbq_encode(raw,&q);if(!tbq_decode(raw,32,&verify)){[self finish:TIOText(@"battery.note.noReply") result:TIOBatteryResultNotSent];return;}
  tba_carrier(wire,raw,false);
- _request=q.request;_chip=chip;_page=page;NSUInteger epoch=++_epoch;_sentAt=Now();
+ _request=q.request;_chip=chip;_page=page;NSUInteger epoch=++_epoch;_sentAt=[self now];
  BOOL sent=_send([NSData dataWithBytes:wire length:74]);if(_epoch!=epoch||!self.busy)return;
  if(!sent){[self finish:TIOText(@"battery.note.noReply") result:TIOBatteryResultNotSent];return;}
  __weak typeof(self) weak=self;
@@ -227,7 +229,7 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  if(!self.busy||![_peer isEqual:_peerNow()]||![event[@"message"][@"deviceId"]isEqual:_peer]||r.request!=(uint16_t)_request||r.chip!=_chip||r.page!=_page||r.op!=_holdOp)return YES;
  if(!_allowed()){[self cancel];return YES;}
  if(_holdOp==TBQ_OP_LIMIT){
-  if(r.result==TBA_R_OK){memcpy(_limit,r.words,sizeof _limit);_limitKnown=YES;_limitPeer=_peer;_limitReplies++;uint16_t words[TBA_WORDS];memcpy(words,r.words,sizeof words);
+  if(r.result==TBA_R_OK){memcpy(_limit,r.words,sizeof _limit);_limitKnown=YES;_limitAt=[self now];_limitPeer=_peer;_limitReplies++;uint16_t words[TBA_WORDS];memcpy(words,r.words,sizeof words);
    [self finish:nil result:r.result];if(_limitAnswered)_limitAnswered(words);}
   else [self finish:TIOText(r.result==TBA_R_BLOCKED?@"battery.limit.blocked":r.result==TBA_R_UNSAFE?@"battery.limit.unsafe":@"battery.limit.invalid") result:r.result];
   return YES;
@@ -240,36 +242,46 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  if(r.result==TBA_R_BLOCKED){[self finish:TIOText(@"battery.note.blocked") result:r.result];return YES;}
  if(r.result!=TBA_R_OK){[self finish:TIOText(@"battery.note.noReply") result:r.result];return YES;}
  TIOBatterySide *s=&(_staged?_stage:_sides)[r.chip];s->have|=(uint8_t)(1u<<r.page);s->valid[r.page]=r.valid;memcpy(s->words[r.page],r.words,sizeof r.words);
- s->sentAt[r.page]=_sentAt;s->at[r.page]=Now();
+ s->sentAt[r.page]=_sentAt;s->at[r.page]=[self now];
  /* Page 0 with no valid word: the side is unreadable (no record, ship mode, a dead bus); its other pages are not asked
     for, so a dead bus costs one reply window per side, not one per page. */
  if(r.page==0&&!r.valid)s->have=(uint8_t)((1u<<TBA_PAGES)-1);
  _step++;[self sendStep];return YES;
 }
 @end
-/* A LEVEL word was read just now only when that side's WHY comes from a level read within TBL_STALE_PERIODS: charging,
-   held or under the VCell floor. Any other WHY (no charger, the limit off, a full charge, a failed or unsafe read) leaves
-   the word as it was at the last charge. */
+/* A LEVEL word was read just now only when that side's WHY comes from a level read within TBL_STALE_PERIODS (charging,
+   held or under the VCell floor) and the reply itself is no older than that. Any other WHY (no charger, a full charge,
+   a failed or unsafe read) leaves the word as it was when the glasses last read it. */
 static BOOL LevelJustRead(TIOBatteryLink *l,unsigned c){
- unsigned why=[l limitWord:TBL_W_WHY_LEFT+c];
- return [l limitWord:TBL_W_TARGET]&&(why==TBL_WHY_CHARGING||why==TBL_WHY_HELD||why==TBL_WHY_LOW_VCELL);
+ unsigned why=[l limitWord:TBL_W_WHY_LEFT+c];double age=l.clock?l.clock()-l.limitAt:NSDate.date.timeIntervalSince1970-l.limitAt;
+ return (why==TBL_WHY_CHARGING||why==TBL_WHY_HELD||why==TBL_WHY_LOW_VCELL)&&age>=0&&age<=TIOBatteryLevelFreshSeconds;
 }
 TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *l){
- TIOBatteryLevels out={{-1,-1},NO};uint16_t old[2]={TBL_LEVEL_NONE,TBL_LEVEL_NONE};BOOL any=NO;
+ TIOBatteryLevels out={{-1,-1},NO,{NO,NO}};NSInteger readout[2]={-1,-1};BOOL old[2]={NO,NO};
+ /* With the limit off the glasses read no level: words left from when it was on may be days old, so none is used. */
+ BOOL words=l.limitKnown&&[l limitWord:TBL_W_TARGET];
  for(unsigned c=0;c<2;c++){
   uint16_t w;TIOBatterySide side=[l side:c];   /* empty unless a readout of the connected glasses is known */
-  if(TIOBatteryWord(&side,TIOBatRepSOC,&w)){out.level[c]=TIOBatteryShownLevel(w);any=YES;continue;}
-  uint16_t level=l.limitKnown?[l limitWord:TBL_W_LEVEL_LEFT+c]:TBL_LEVEL_NONE;if(level==TBL_LEVEL_NONE)continue;
-  if(LevelJustRead(l,c)){out.level[c]=TIOBatteryShownLevel(level);any=YES;}else old[c]=level;
+  if(TIOBatteryWord(&side,TIOBatRepSOC,&w))readout[c]=TIOBatteryShownLevel(w);
+  uint16_t level=words?[l limitWord:TBL_W_LEVEL_LEFT+c]:TBL_LEVEL_NONE;unsigned why=words?[l limitWord:TBL_W_WHY_LEFT+c]:TBL_WHY_OFF;
+  /* The newer of the two: the readout's page 0 reply (also one that found the side unreadable) or the LIMIT reply. A
+     word the glasses say they could not read now (NO_LEVEL, UNSAFE) is not a level. */
+  BOOL newer=level!=TBL_LEVEL_NONE&&l.limitAt>side.at[0]&&why!=TBL_WHY_NO_LEVEL&&why!=TBL_WHY_UNSAFE;
+  if(newer){out.level[c]=TIOBatteryShownLevel(level);old[c]=!LevelJustRead(l,c);}else out.level[c]=readout[c];
  }
- /* Nothing fresh: the words from the last charge, both or none, never one side next to an empty one. */
- if(!any&&old[0]!=TBL_LEVEL_NONE&&old[1]!=TBL_LEVEL_NONE){for(unsigned c=0;c<2;c++)out.level[c]=TIOBatteryShownLevel(old[c]);out.lastCharge=YES;}
+ /* Words not just read stand only next to other such words: next to a fresh value or an empty side, the side falls
+    back to its readout, or to nothing. */
+ for(unsigned c=0;c<2;c++)if(old[c]&&(out.level[!c]<0||!old[!c])){out.level[c]=readout[c];old[c]=NO;}
+ out.oldWords=old[0]||old[1];
+ /* An empty side says why when it has one: the readout found nothing on it, or the glasses could not read its level. */
+ for(unsigned c=0;c<2;c++)if(out.level[c]<0){TIOBatterySide side=[l side:c];unsigned why=words?[l limitWord:TBL_W_WHY_LEFT+c]:TBL_WHY_OFF;
+  out.noValue[c]=TIOBatterySideUnreadable(&side)||why==TBL_WHY_NO_LEVEL||why==TBL_WHY_UNSAFE;}
  return out;
 }
 TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *l){
  TIOBatteryLevels v=TIOBatteryShownLevels(l);
  /* The card has no room to say why a side is empty: one side alone would read as the whole battery. */
- if((v.level[0]<0)!=(v.level[1]<0))return (TIOBatteryLevels){{-1,-1},NO};
+ if((v.level[0]<0)!=(v.level[1]<0))return (TIOBatteryLevels){{-1,-1},NO,{NO,NO}};
  return v;
 }
 @implementation TIOBatteryLevelsScheduler{TIOBatteryLink *_link;BOOL(^_recording)(void);void(^_after)(NSTimeInterval,dispatch_block_t);void(^_done)(void);NSUInteger _epoch;}

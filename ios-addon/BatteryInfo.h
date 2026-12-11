@@ -163,6 +163,10 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 /* The last OK LIMIT reply from the connected glasses (TBL_W_* words); limitKnown NO before the first. */
 @property(nonatomic,readonly) BOOL limitKnown;
 - (uint16_t)limitWord:(unsigned)index;
+/* When the last OK LIMIT reply came back (clock), 0 before the first. */
+@property(nonatomic,readonly) double limitAt;
+/* The phone clock, seconds since 1970 (default the system clock): when a page's reply and a LIMIT reply came back. */
+@property(nonatomic,copy) double(^clock)(void);
 /* OK LIMIT replies so far (any peer): a caller tells "answered now" from "nothing sent" by comparing it before and after. */
 @property(nonatomic,readonly) NSUInteger limitReplies;
 /* Sends one LIMIT (target 0 or a valid target, TBL_F_* flags); done once with the reply or the failure in note. One
@@ -179,12 +183,16 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 @property(nonatomic,copy) void(^limitAnswered)(const uint16_t *words);
 @end
 BOOL TIOBatteryIsReply(NSDictionary *event);
-/* Each side's level as the glasses show it (TIOBatteryShownLevel), for the gauges and the Home card; -1 for none. A side
- * reads from the last readout's RepSOC, else from the last LIMIT reply's LEVEL word while that side's WHY says the glasses
- * just read it (charging, held, low VCell). The glasses keep LEVEL words after the charger goes, so the other words are
- * from the last charge: they are shown only when no side has a fresh value and both sides have one, with lastCharge YES.
- * A side from the last charge never stands next to an empty one. */
-typedef struct {NSInteger level[2];BOOL lastCharge;} TIOBatteryLevels;
+/* Each side's level as the glasses show it (TIOBatteryShownLevel), for the gauges and the Home card; -1 for none. Each
+ * side takes the newer of the last readout's page 0 (RepSOC) and the last LIMIT reply's LEVEL word. Words are not used
+ * with the limit off (the glasses then read no level), nor when that side's WHY is NO_LEVEL or UNSAFE. A word counts as
+ * just read while its WHY is charging, held or low VCell and the reply is at most TIOBatteryLevelFreshSeconds old;
+ * other words (oldWords YES) stand only next to each other, never next to a fresh value or an empty side, where the side
+ * falls back to its readout or to nothing. noValue: an empty side the readout found unreadable, or whose level the
+ * glasses could not read (NO_LEVEL, UNSAFE). */
+typedef struct {NSInteger level[2];BOOL oldWords;BOOL noValue[2];} TIOBatteryLevels;
+/* A LEVEL word counts as just read for this long after its reply: the glasses' own TBL_STALE_PERIODS (20 x 500 ms). */
+extern const double TIOBatteryLevelFreshSeconds;
 TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *link);
 /* The Home card's levels (TIOBatteryCachedState): TIOBatteryShownLevels, but both sides or none. The card cannot say why
  * a side is empty, so one side alone would read as the whole battery. */

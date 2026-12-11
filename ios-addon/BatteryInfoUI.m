@@ -303,10 +303,10 @@ static NSString *LimitCharger(TIOBatteryLink *l){
  return Fmt(@"battery.limit.charger.asked",type,age,Fmt(@"battery.value.percent",Num(answer,0)));
 }
 
-/* A status line with "Levels from the last charge" after it when the levels shown are the glasses' words from the last
-   charge (TIOBatteryShownLevels). */
+/* A status line with "Last levels the glasses read" after it when the levels shown are LIMIT words the glasses did not
+   just read (TIOBatteryShownLevels oldWords). */
 static NSString *WithLevelAge(NSString *line,TIOBatteryLevels v){
- if(!v.lastCharge)return line;NSString *age=TIOText(@"battery.gauge.lastCharge");
+ if(!v.oldWords)return line;NSString *age=TIOText(@"battery.gauge.lastRead");
  return line.length?[NSString stringWithFormat:@"%@ · %@",line,age]:age;
 }
 void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
@@ -490,7 +490,7 @@ static void LeaveScreen(TIOBatteryPage kind,TIOBatteryLink *link,TIOBatteryRecor
 - (UIView *)gaugesView{
  TIOBatteryLink *l=self.link;TIOKitBatteryGauges *gauges=[TIOKitBatteryGauges new];gauges.accessibilityIdentifier=@"battery-gauges";
  TIOBatteryLevels v=TIOBatteryShownLevels(l);NSInteger *level=v.level;NSString *reason[2];
- for(unsigned c=0;c<2;c++){TIOBatterySide s=[l side:c];reason[c]=level[c]<0&&TIOBatterySideUnreadable(&s)?TIOText(@"battery.gauge.noValue"):nil;}
+ for(unsigned c=0;c<2;c++)reason[c]=level[c]<0&&v.noValue[c]?TIOText(@"battery.gauge.noValue"):nil;
  gauges.leftPercent=level[0]>=0?level[0]:TIOKitNoBattery;gauges.rightPercent=level[1]>=0?level[1]:TIOKitNoBattery;gauges.leftReason=reason[0];gauges.rightReason=reason[1];
  UIStackView *stack=[[UIStackView alloc]initWithArrangedSubviews:@[gauges]];stack.axis=UILayoutConstraintAxisVertical;stack.alignment=UIStackViewAlignmentCenter;stack.spacing=TIOSpace4;
  [gauges.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active=YES;
