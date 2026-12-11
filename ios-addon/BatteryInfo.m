@@ -239,6 +239,13 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  TBAReply r;if(!Reply(event,&r))return NO;
  if(!self.busy||![_peer isEqual:_peerNow()]||![event[@"message"][@"deviceId"]isEqual:_peer]||r.request!=(uint16_t)_request||r.chip!=_chip||r.page!=_page||r.op!=_holdOp)return YES;
  if(!_allowed()){[self cancel];return YES;}
+ /* Refused by the glasses' gate: on any refused request they end a hold and turn the limit off (battery_native.c), so
+    the last LIMIT reply no longer says what they do. refused (the app re-arms) runs after done. */
+ if(r.result==TBA_R_BLOCKED){
+  uint8_t op=_holdOp?_holdOp:TBQ_OP_READ_PAGE,flags=_holdOp==TBQ_OP_LIMIT?_limitFlags:0;_limitKnown=NO;
+  [self finish:TIOText(op==TBQ_OP_LIMIT?@"battery.limit.blocked":op==TBQ_OP_READ_PAGE?@"battery.note.blocked":@"battery.hold.blocked") result:r.result];
+  if(_refused)_refused(op,flags);return YES;
+ }
  if(_holdOp==TBQ_OP_LIMIT){
   if(r.result==TBA_R_OK){memcpy(_limit,r.words,sizeof _limit);_limitKnown=YES;_limitAt=[self now];_limitPeer=_peer;_limitReplies++;uint16_t words[TBA_WORDS];memcpy(words,r.words,sizeof words);
    [self finish:nil result:r.result];if(_limitAnswered)_limitAnswered(words);}

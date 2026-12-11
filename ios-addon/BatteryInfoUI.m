@@ -148,6 +148,16 @@ void TIOChargeLimitStart(void){
    [Link() forgetReadout];Changed();if(now==TIOProtocolLinkUp)[Levels() start:3 tries:3];
   }];
   Link().limitAnswered=^(const uint16_t *words){LimitAnswered(words);};
+  /* Charge safety: the glasses turn the limit off on any request that fails their gate, a READ_PAGE included (a levels
+     read, a log sample, a readout). The link has dropped its last LIMIT reply, so no page says Saved or Held; the
+     chosen limit is marked Not saved and sent again. A refused set is already tried again by LimitSend (ArmLater); any
+     other refused request (a page, a hold, a log QUERY) re-arms here. Nothing before a level is chosen. */
+  Link().refused=^(uint8_t op,uint8_t flags){
+   if(!Setting().chosen)return;
+   ArmedPeer=nil;LimitPending=YES;LimitNote=Link().note;Changed();
+   if(op==TBQ_OP_LIMIT&&!(flags&TBL_F_QUERY))return;
+   Arm(2);
+  };
   /* The link sends only while the app is in front: a connection made in the background is armed on the way back. */
   [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;NSString *peer=TIOProtocolDevice();if(peer.length&&![ArmedPeer isEqual:peer])Arm(2);

@@ -183,6 +183,10 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
  * periods asked for (0 for RELEASE; for LIMIT the target << 8 | flags sent), the result (TBA_R_* or TIOBatteryResult*)
  * and, for an OK reply, the TBH_W_* or TBL_W_* words (else NULL). */
 @property(nonatomic,copy) void(^holdEnded)(uint8_t op,uint16_t periods,unsigned result,const uint16_t *words);
+/* Called after any BLOCKED reply (a page, HOLD, RELEASE or LIMIT; for a LIMIT its flags, else 0), after done. The glasses
+ * end a hold and turn the limit off on any request that fails their gate (battery_native.c), so the link also drops the
+ * last LIMIT reply (limitKnown NO) and the app sends the chosen limit again. */
+@property(nonatomic,copy) void(^refused)(uint8_t op,uint8_t flags);
 /* Called after every OK LIMIT reply from the connected glasses (QUERY included), with its TBL_W_* words, after done. */
 @property(nonatomic,copy) void(^limitAnswered)(const uint16_t *words);
 @end

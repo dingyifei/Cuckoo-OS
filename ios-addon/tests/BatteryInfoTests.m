@@ -755,7 +755,25 @@ static void Bounce(void){@autoreleasepool{
  for(int k=0;k<2;k++){Fixture *f=[Fixture new];f->g.muteAfter=2;if(k)[f.link sample:f.cb];else{f->g.muteAfter=1;[f.link readLevels:f.cb];}
   assert(f.link.busy);[f.link forgetReadout];assert(!f.link.busy&&!f.link.known&&f.done==1);Spin(TIOBatteryReplySeconds+0.3);assert(!f.link.known);}
 }}
+/* C37(54): the glasses end a hold and turn the limit off on any request that fails their gate, a READ_PAGE included
+   (battery_native.c:35). Any BLOCKED reply therefore leaves the last LIMIT reply unconfirmed (limitKnown NO, so no
+   page says the limit is saved or held) and calls `refused`, where the app re-arms the chosen limit. */
+static void Blocked(void){@autoreleasepool{
+ for(int k=0;k<3;k++){Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:80 flags:0 done:nil];assert(f.link.limitKnown&&[f.link limitWord:TBL_W_TARGET]==80);
+  __block int refused=-1;__block unsigned calls=0;
+  f.link.refused=^(uint8_t op,uint8_t flags){(void)flags;refused=op;calls++;};   /* REFUSED-HOOK */
+  f->g.blocked=YES;
+  if(k==0)[f.link readLevels:nil];else if(k==1)[f.link sample:nil];else [f.link hold:20 done:nil];
+  printf("blocked %s: limit confirmed %d refused op %d\n",k==0?"levels read":k==1?"sample":"hold",f.link.limitKnown,refused);
+  assert(!f.link.limitKnown&&[f.link limitWord:TBL_W_TARGET]==0);
+  assert(calls==1&&refused==(k==2?TBQ_OP_HOLD:TBQ_OP_READ_PAGE));   /* REFUSED-HOOK */
+  /* The re-arm's LIMIT, once the gate passes, confirms it again. */
+  f->g.blocked=NO;[f.link limit:80 flags:0 done:nil];assert(f.link.limitKnown&&[f.link limitWord:TBL_W_TARGET]==80);}
+ /* A refused LIMIT reports its flags, so the app tells a log QUERY (re-arm) from a set (already retried). */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;__block uint8_t fl=0;f.link.refused=^(uint8_t op,uint8_t flags){assert(op==TBQ_OP_LIMIT);fl=flags;};f->g.blocked=YES;   /* REFUSED-HOOK */
+  [f.link limit:0 flags:TBL_F_QUERY done:nil];assert(fl==TBL_F_QUERY);}   /* REFUSED-HOOK */
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}
