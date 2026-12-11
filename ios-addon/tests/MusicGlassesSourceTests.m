@@ -5,6 +5,9 @@
 // MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h. SpotifyLyrics.m is not linked: TMSpotifyLyrics below
 // records each ask and answers on the main queue, so nothing reaches the network.
 #import "MusicPlayer.h"
+#import "MusicBridge.h"
+#import <objc/runtime.h>
+#include "music.h"
 #import "SpotifyLyrics.h"
 #import "TIOLanguage.h"
 #include "diagnostics.h"
@@ -27,6 +30,9 @@ NSString *const UIApplicationWillEnterForegroundNotification=@"UIApplicationWill
 static NSString *Root;
 NSString *NSHomeDirectory(void){assert(Root.length);return Root;}   // test.py defines NSHomeDirectory=TIOTestHome for every linked source
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
+#import "ProtocolContext.h"
+TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;}
+NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
 id TIOProtocolPlugin(void){return nil;}
 NSString *TIOProtocolDevice(void){return @"peer";}
 void TDPDiagConfigure(NSURL *url){(void)url;}
@@ -62,6 +68,36 @@ static void Publish(NSString *title,uint32_t duration,double progress,BOOL playi
 }
 static BOOL Synced(TMPlayer *p){return p.lyrics.count==2&&[p.lyrics[1][@"text"] isEqual:@"line two"];}
 
+// Capture the real bridge's CLOCK state payload; no file leaves the host.
+@interface ClockBridge:TMMusicBridge
+@property(nonatomic) uint32_t acknowledged;
+@end
+@implementation ClockBridge
+- (void)send:(unsigned)op data:(NSData *)data offset:(NSUInteger)off final:(BOOL)final{
+ if(op==TM_OPEN)[self setValue:@NO forKey:@"needOpen"];   // model's successful OPEN
+ if(op==TM_CLOCK){uint32_t req=0;memcpy(&req,(const uint8_t *)data.bytes+12,4);self.acknowledged=req;}
+}
+@end
+static NSDictionary *Control(unsigned event,uint32_t sid,uint32_t gen,uint32_t req){
+ uint8_t raw[32]={'T','M','A','1',1,event,TM_OK,3};memcpy(raw+8,&sid,4);memcpy(raw+12,&gen,4);memcpy(raw+20,&req,4);uint32_t crc=tm_crc(raw,28);memcpy(raw+28,&crc,4);
+ NSMutableString *hex=[NSMutableString new];for(unsigned i=0;i<32;i++)[hex appendFormat:@"%02x",raw[i]];
+ NSData *j=[NSJSONSerialization dataWithJSONObject:@{@"cmd":@"turbo_music_v1",@"payload":@{@"data":hex}} options:0 error:nil];
+ NSMutableData *wire=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16,6,26,(uint8_t)j.length} length:6];[wire appendData:j];
+ return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":@"peer",@"payload":wire}};
+}
+static void GlassesControls(TMPlayer *player){
+ TMMusicBridge *original=[player valueForKey:@"bridge"];ClockBridge *bridge=[ClockBridge new];
+ bridge.command=original.command;bridge.snapshot=original.snapshot;[player setValue:bridge forKey:@"bridge"];
+ __block unsigned actions=0;Method step=class_getInstanceMethod(TMPlayer.class,@selector(step:)),play=class_getInstanceMethod(TMPlayer.class,@selector(play:allowTransfer:));
+ IMP oldStep=method_setImplementation(step,imp_implementationWithBlock(^(id p,NSInteger delta){actions++;}));
+ IMP oldPlay=method_setImplementation(play,imp_implementationWithBlock(^(id p,BOOL v,BOOL transfer){actions++;}));
+ __block double now=500;bridge.clock=^{return now;};[bridge openWithCover:nil lyrics:nil];
+ uint32_t sid=[[bridge valueForKey:@"sid"] unsignedIntValue],gen=[[bridge valueForKey:@"gen"] unsignedIntValue];
+ unsigned acks=0;
+ for(unsigned i=0;i<2;i++){now+=.15;[bridge consume:Control(i?TM_PAUSE:TM_PREV,sid,gen,80+i)];now+=.15;[bridge pump];acks+=bridge.acknowledged==80+i;}
+ method_setImplementation(step,oldStep);method_setImplementation(play,oldPlay);
+ printf("T6 glasses controls: CLOCK acks %u/2, player commands %u\n",acks,actions);assert(acks==2&&!actions);
+}
 int main(int argc,char **argv){@autoreleasepool{
  Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"music-glasses-%d",getpid()]];
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
@@ -94,6 +130,7 @@ int main(int argc,char **argv){@autoreleasepool{
  Publish(@"Song C",200000,300,YES);assert(Asks.count==5&&Asks[4].unsignedIntValue==200000);assert(Synced(player));
  Spin(0.5);assert(Synced(player));assert(Asks.count==5);
 
+ GlassesControls(player);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");

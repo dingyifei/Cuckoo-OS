@@ -75,17 +75,16 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    TMPlayer *s=weak;if(!s)return;
    unsigned event=[q[@"event"] unsignedIntValue];s->_request=[q[@"request"] unsignedIntValue];
    if(event==TM_VIEW_CLOSED){++s->_viewRevision;s->_resumePending=NO;return;}
-   if(s->_demo){[s demoEvent:event];return;}
-   // Music from any app: the phone sends no player command; play, pause and skip stay with stock's own controls.
-   if(s->_fromGlasses&&event!=TM_RESUME)return;
-   if(event==TM_RESUME){[s resumeFromGlasses];return;}
-   if(event==TM_PLAY){
-    // The glasses can resume an existing context; only an explicit phone action
-    // may discover a device and initiate a fresh transfer.
-    if(!s->_state){[s resumeFromGlasses];return;}
-    [s play:YES allowTransfer:NO];
-   }else if(event==TM_PAUSE)[s play:NO allowTransfer:NO];
-   else if(event==TM_NEXT)[s step:1];else if(event==TM_PREV)[s step:-1];
+   if(s->_demo)[s demoEvent:event];
+   else if(event==TM_RESUME)[s resumeFromGlasses];
+   else if(!s->_fromGlasses){
+    // Only an explicit phone action may discover a device and initiate a fresh transfer.
+    if(event==TM_PLAY){if(!s->_state)[s resumeFromGlasses];else [s play:YES allowTransfer:NO];}
+    else if(event==TM_PAUSE)[s play:NO allowTransfer:NO];
+    else if(event==TM_NEXT)[s step:1];else if(event==TM_PREV)[s step:-1];
+   }
+   // Even when stock handles the control, acknowledge the request id on the next clock.
+   if(event>=TM_PLAY&&event<=TM_PREV&&s->_bridge.active)[s->_bridge changed];
   };
   _timer=[NSTimer scheduledTimerWithTimeInterval:.15 repeats:YES block:^(NSTimer *timer){
    TMPlayer *s=weak;if(!s)return;[s->_bridge pump];NSTimeInterval now=TMPlayerUptime();

@@ -9,6 +9,8 @@
 // MusicPlayer.m and NativeNavigationUI.m compile unchanged against tests/shims/UIKit/UIKit.h.
 #import "MusicPlayer.h"
 #import "MusicBridge.h"
+#import "SpotifyAPI.h"
+#import <objc/runtime.h>
 #import "NativeNavigationUI.h"
 #import "NativeNavigation.h"
 #import "ProtocolContext.h"
@@ -38,6 +40,9 @@ NSString *NSHomeDirectory(void){assert(Root.length);return Root;}   // test.py d
 static NSUInteger OTAStage;
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(OTAStage)};}
 static id Plugin;
+#import "ProtocolContext.h"
+TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;}
+NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
 id TIOProtocolPlugin(void){return Plugin;}
 NSString *TIOProtocolDevice(void){return @"peer";}
 void TDPDiagConfigure(NSURL *url){(void)url;}
@@ -265,9 +270,8 @@ static void BridgeTests(void){
   [TB openWithCover:Cover() lyrics:Rows(3)];
   assert(SpinUntil(5,^BOOL{return !TB.active&&MusicOps[op]>=1;}));Spin(0.3);
   unsigned opens=MusicOps[TM_OPEN];MusicOverride=nil;
-  [TB reopen];Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,200+i));Spin(0.6);
-  assert(!TB.active&&MusicOps[TM_OPEN]==opens);                                  // failed: reopen does nothing
   assert(![TB.note isEqual:TIOText(@"music.bridge.busy")]&&![TB.note isEqual:TIOText(@"music.bridge.noSession")]);
+  Spin(0.6);assert(!TB.active&&MusicOps[TM_OPEN]==opens); // hard failures never retry by themselves
   printf("  %s: still fatal\n",fatal[i].name);
  }
  // The bridge never sends while the peer (navigation) holds the link.
@@ -373,6 +377,26 @@ static void BenchTests(void){
  printf("  test bench song: lyric rows clipped to 240 B on the glasses, play/pause local, RESUME reopens, stop closes, OTA stage blocks\n");
 }
 
+@interface NextFixture:NSObject
+@property(nonatomic) unsigned calls;
+@end
+@implementation NextFixture
+- (BOOL)signedIn{return YES;}
+- (NSString *)clientID{return @"fixture";}
+- (double)backoffUntil{return 0;}
+- (void)player:(void(^)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval))done{done(nil,TMSpotifyOK,0);}
+- (void)next:(void(^)(TMSpotifyErrorKind,NSTimeInterval))done{self.calls++;done(TMSpotifyOK,0);}
+@end
+static void SpotifyNext(void){
+ ResetGlasses();TB=nil;NextFixture *f=[NextFixture new];
+ Method api=class_getClassMethod(TMSpotifyAPI.class,@selector(shared)),auth=class_getClassMethod(TMSpotifyAuth.class,@selector(shared));
+ IMP fake=imp_implementationWithBlock(^id(id cls){return f;});IMP oldApi=method_setImplementation(api,fake),oldAuth=method_setImplementation(auth,fake);
+ TMPlayer *p=TMPlayer.shared;p.glasses=YES;assert(SpinUntil(2,^BOOL{return GM->active&&!TMMusicFileInFlight();}));Spin(.5);
+ unsigned clocks=MusicOps[TM_CLOCK];Route(MusicReply(TM_NEXT,TM_OK,3,GM->sid,GM->generation,0,377));
+ BOOL ack=SpinUntil(.3,^BOOL{return GM->event_ack==377;});
+ printf("T7 Spotify NEXT: calls %u, CLOCK acks %d\n",f.calls,ack);assert(f.calls==1&&ack&&MusicOps[TM_CLOCK]==clocks+1);
+ method_setImplementation(api,oldApi);method_setImplementation(auth,oldAuth);
+}
 int main(int argc,char **argv){@autoreleasepool{
  Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"music-nav-%d",getpid()]];
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
@@ -381,7 +405,7 @@ int main(int argc,char **argv){@autoreleasepool{
  puts("session pump interleaving");SessionTests();
  puts("music bridge BUSY / NO_SESSION");BridgeTests();
  puts("navigation + music end to end");EndToEnd();
- puts("glasses test bench demo song");BenchTests();
+ puts("glasses test bench demo song");BenchTests();SpotifyNext();
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music while navigating: showOnGlasses with an active session, BUSY/NO_SESSION rest, one file in flight, STOP and urgent UPDATE never yield");

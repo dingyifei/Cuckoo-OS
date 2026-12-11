@@ -1,6 +1,9 @@
 #import "MusicBridge.h"
 #import "music.h"
 #include <assert.h>
+#import "ProtocolContext.h"
+TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;}
+NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
 id TIOProtocolPlugin(void){return nil;} NSString *TIOProtocolDevice(void){return @"fixture";}
 void TDPDiagConfigure(NSURL *url){(void)url;}
 static void Put(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(i*8));}
