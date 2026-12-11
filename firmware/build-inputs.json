@@ -1065,7 +1065,7 @@
     },
     {
       "source": "media-v1/media_ams.c",
-      "sha256": "3002d3da7e7f1910dd611528b698fbfd960389f1eaf5b22879370bafe785f72e"
+      "sha256": "fee85cae677151dca321913c53578e35cb367c3cc80c7067015d473a4980563c"
     },
     {
       "source": "media-v1/media_hooks.c",

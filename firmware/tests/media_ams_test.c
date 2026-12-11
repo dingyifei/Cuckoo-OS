@@ -73,6 +73,10 @@ void tmh_orig_notify(void *c, uint16_t h, const uint8_t *d, uint16_t n) { assert
 /* The dispatcher: one table load per event; ours words go to the wrappers, others straight to the original. */
 static void step(void);
 static void run(void) { while (qh < qt) step(); }
+/* The tick's seam after its CAS (TMA_HOST): with `preempt` set, the held completion runs there once, as a client-thread
+ * completion preempting the LVGL tick would (REVIEW-DEVICE2 m2). */
+static bool preempt;
+void tma_host_after_cas(TMAState *t) { (void)t; if (!preempt) return; preempt = false; assert(have_held); push(held); have_held = false; run(); }
 /* Put e next in line, in front of events already queued (an event that overtakes ours). */
 static void push_next(Ev e) { assert(qt < 256); memmove(&queue[qh + 1], &queue[qh], (qt - qh) * sizeof(Ev)); queue[qh] = e; qt++; }
 static void step(void) {
@@ -107,7 +111,7 @@ static void oracle(bool allow_leak) {
 static void publish(void *ctx) { (void)ctx; table = TMA_W_ALL; }
 static void reset(void) {
   memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
-  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0; hold = have_held = false;
+  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0; hold = have_held = preempt = false;
 }
 /* ANCS's own connect sequence on c: discovery phase 1 (0x1801) and 2 (ANCS), then its three subscribes. */
 static const uint8_t u1801[TMA_UUID_BYTES] = {2, 0, 0, 0, 0x01, 0x18}, uancs[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xd0, 0x00, 0x2d, 0x12};
@@ -253,7 +257,11 @@ int main(void) {
       assert(st.phase == steps[k] && have_held);
       clock_ms += 30000; tma_tick(&st, clock_ms); tma_tick(&st, clock_ms + 1); clock_ms += 5000; tma_tick(&st, clock_ms);   /* once per step */
       assert(st.cnt.overdue == k + 1 && st.cnt.overdue_phase == steps[k] && !st.disabled && st.phase == steps[k]);
-      if (k < 2) hold = true; push(held); have_held = false; run(); }
+      if (k < 2) hold = true; push(held); have_held = false; run();
+      /* TMG24 (102)'s ticks, one per step at its own time (REVIEW-DEVICE2 m4): the track and player done ticks differ. */
+      if (k == 0) assert(st.cnt.subscribe_done_ms == clock_ms && !st.cnt.track_done_ms && !st.cnt.player_done_ms);
+      if (k == 1) assert(st.cnt.track_done_ms == clock_ms && st.cnt.subscribe_done_ms == clock_ms - 35000 && !st.cnt.player_done_ms);
+      if (k == 2) assert(st.cnt.player_done_ms == clock_ms && st.cnt.track_done_ms == clock_ms - 35000); }
     oracle(false); assert(st.phase == TMA_READY && st.cnt.overdue == 3 && st.cnt.ready == 1 && !st.disabled); }
   // R3: a completion that arrives while overdue with a non-zero status fails as on time (never passed on).
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();
@@ -295,6 +303,20 @@ int main(void) {
   assert(st.phase == TMA_SEARCH && !st.disabled && st.cnt.overdue == 1 && st.cnt.overdue_phase == TMA_SEARCH && !st.cnt.off_reason && !st.cnt.off_ms && table == TMA_W_ALL);
   push(disc_done(A, true)); push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true)); run(); oracle(false);
   assert(st.phase == TMA_READY && st.cnt.ready == 1 && st.cnt.ams_results == 1 && st.cnt.overdue == 1 && !st.disabled && !st.cnt.off_reason && !st.cnt.fail_site);
+
+  // R8 (REVIEW-DEVICE2 m2): the late completion preempts the tick right after its CAS and moves the phase on (to READY here,
+  // the fake answering both writes at once). The mark still names the overdue step: SUBSCRIBE.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "p", 1, false)); run();
+  hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE && have_held);
+  clock_ms += 30001; preempt = true; tma_tick(&st, clock_ms); assert(!preempt && st.phase == TMA_READY);
+  assert(st.cnt.overdue == 1 && st.cnt.overdue_phase == TMA_SUBSCRIBE && st.cnt.overdue_ms == clock_ms); oracle(false);
+  // R9 (REVIEW-DEVICE2 m3): a link that drops 1 s after a step was armed leaves no deadline: ticks long past it, with no
+  // link up and then with link B idle (no evidence yet), mark nothing.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "q", 1, false)); run();
+  hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE && st.deadline);
+  clock_ms += 1000; push(ev(EV_DISCONNECT, A)); run(); have_held = false; assert(st.phase == TMA_IDLE && !st.deadline);
+  clock_ms += 30000; tma_tick(&st, clock_ms); push(wr_done(B, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_IDLE);
+  clock_ms += 30000; tma_tick(&st, clock_ms); assert(!st.cnt.overdue && !st.cnt.overdue_ms); oracle(false);
 
   // D1 (DEVICE-RESULT-1): the device's order, completion then result, reaches SUBSCRIBE on the result itself, with no wait.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run();
@@ -412,7 +434,7 @@ int main(void) {
 
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4, second link, not installed; S14 stop then disable with a write due, "
-       "stopped across a reconnect; R1-R7 a late step, the search included, only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "
+       "stopped across a reconnect; R1-R9 a late step, the search included, only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "
        "completion claimed, a busy one passed and counted once per search, failed and bad results, two groups, reconnect, another link)");
   return 0;
 }

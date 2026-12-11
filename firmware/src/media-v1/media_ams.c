@@ -60,11 +60,22 @@ void tma_disable_why(TMAState *t, unsigned reason, uint32_t now) {
 /* The overdue mark: counted once per step (the CAS fails when the client thread completed or re-armed first, or when this
  * step was already marked), with its tick and phase. It never touches disabled, phase or stopped: the step keeps waiting
  * and its completion, whenever it comes, is handled as on time. */
+#ifdef TMA_HOST
+void tma_host_after_cas(TMAState *);   /* the host test runs a completion here, as if it preempted the tick (REVIEW-DEVICE2 m2) */
+#define AFTER_CAS(t) tma_host_after_cas(t)
+#else
+#define AFTER_CAS(t) ((void)0)
+#endif
 void tma_tick(TMAState *t, uint32_t now) {
   uint32_t d = t ? __atomic_load_n(&t->deadline, __ATOMIC_ACQUIRE) : 0;
   if (!d || (uint32_t)(now - d) >= 0x80000000u) return;
+  /* The phase is read before the CAS: a CAS that succeeds found this step's deadline, and the client thread clears the
+   * deadline before it moves the phase on, so this is the overdue step's phase even if its completion preempts us after
+   * the CAS (REVIEW-DEVICE2 m2). */
+  uint8_t ph = __atomic_load_n(&t->phase, __ATOMIC_RELAXED);
   if (!__atomic_compare_exchange_n(&t->deadline, &d, 0u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
-  t->cnt.overdue_phase = __atomic_load_n(&t->phase, __ATOMIC_RELAXED); t->cnt.overdue_ms = now; t->cnt.overdue++;
+  AFTER_CAS(t);
+  t->cnt.overdue_phase = ph; t->cnt.overdue_ms = now; t->cnt.overdue++;
 }
 
 /* ---- client thread ---- */
@@ -163,6 +174,12 @@ static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
    * completion reaches a busy ANCS only if Service Changed starts between our search and its completion (+5 goes to 1 and
    * tma_after stops AMS before the completion is dispatched); it is counted in cnt.pre_busy above. */
   if (busy != 0) return TMA_PASS;
+  /* Claiming it leaves nothing of ours in flight below the AP: APC1 sends one search_cmpl event per search, carrying the whole
+   * array, only after the procedure has ended (the cache answer or discover_end, which sets the link's state 2), and the AP
+   * posts this completion from that one event. A status-0 completion with no result after it is that event with no AMS
+   * group in it (APC1's lookup or malloc failed: count 0) or the AP's results malloc failing. So the search that then waits
+   * overdue until disconnect holds no APC1 procedure that ANCS's Service Changed rediscovery could queue behind
+   * (DEVICE-RESULT-1 §1 and §7, CHECK-DEVICE-RESULT-1 §1, B1-TRACE §2-§3; REVIEW-DEVICE2 n1). */
   t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++; t->cnt.pre_status = status;   /* result_seen stays 0: status 0 is only counted */
   if (status) { fail(t, TMC_FAIL_SEARCH, status); stop_link(t); settle(t, s); }   /* no result follows a failed search */
   return TMA_CLAIM;
