@@ -34,7 +34,8 @@ static void *(*memalign_hook)(size_t,size_t);static bool (*free_hook)(void *);
 void *stream_memalign(size_t a,size_t n){if(memalign_hook)return memalign_hook(a,n);void *p=NULL;if(posix_memalign(&p,a<sizeof(void*)?sizeof(void*):a,n))return NULL;return p;}
 void stream_free(void *p){if(free_hook&&free_hook(p))return;free(p);}
 static uint8_t timer_obj[64];
-void *stream_timer_create(void (*cb)(void *),uint32_t period,void *user){(void)cb;(void)period;memcpy(timer_obj+TIO_STOCK_TIMER_USER,&user,sizeof user);return timer_obj;}
+static bool timer_fail;   /* stock's timer allocation fails */
+void *stream_timer_create(void (*cb)(void *),uint32_t period,void *user){(void)cb;(void)period;if(timer_fail)return NULL;memcpy(timer_obj+TIO_STOCK_TIMER_USER,&user,sizeof user);return timer_obj;}
 static void *(*timer_list)(void *);   /* an LVGL timer list, when a test serves one */
 void *stream_timer_next(void *t){return timer_list?timer_list(t):NULL;}
 static char monitors,input,link_;void *nav_monitors(void){return &monitors;}void *nav_input(void *m){(void)m;return &input;}void *nav_link(void *m){(void)m;return &link_;}
@@ -157,9 +158,13 @@ static int logs;void native_log(unsigned a,unsigned b,unsigned c,unsigned d,cons
 #include "../src/lock-v1/lock_anchor.c"
 #include "../src/lock-v1/lock_native.c"
 /* TMG24 music (media-v1, tested by media_ams_test.c and media_codec_test.c): the lock only allocates the block and ticks it.
-   A NULL block leaves the feature off, as an allocation failure does on the glasses. */
-static int media_boots,media_ticks;static bool media_anchor;
-TMedia *media_boot(void){media_boots++;return NULL;}
+   A NULL block leaves the feature off, as an allocation failure does on the glasses. With media_alloc set, the block is a real
+   allocation (media_native.c media_boot: stream_memalign), so a leaked one shows up in media_blocks. */
+static int media_boots,media_ticks;static bool media_anchor,media_alloc;
+enum {MEDIA_STUB_BYTES=24};static void *media_blocks[8];static unsigned media_made,media_freed;
+TMedia *media_boot(void){media_boots++;if(!media_alloc)return NULL;void *m=stream_memalign(8,MEDIA_STUB_BYTES);assert(m&&media_made<8);media_blocks[media_made++]=m;return m;}
+static bool note_media_free(void *p){for(unsigned i=0;i<media_made;i++)if(media_blocks[i]==p){media_blocks[i]=NULL;media_freed++;}return false;}
+static void *no_anchor_node(size_t a,size_t n){if(n==sizeof(AnchorNode))return NULL;void *p=NULL;if(posix_memalign(&p,a<sizeof(void*)?sizeof(void*):a,n))return NULL;return p;}
 void media_tick(TMedia *m,bool anchor_present){assert(!m);media_anchor=anchor_present;media_ticks++;}
 
 /* ------------------------------------------------------------------ helpers */
@@ -480,5 +485,12 @@ int main(void){
  ms+=100;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_NOTICE&&!c->svc.lock.notice_dark&&c->cover&&screen);   /* shown again */
  assert(key(0x49)==0&&c->svc.lock.state==TLK_NOTICE);   /* its release */
  ms+=100;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_UNLOCKED);do_tick();assert(!c->cover);
+ /* TMG24: a boot that gets neither a timer nor an anchor node gives back what it took, the media block included, and every
+  * retry (each keypad read, here) does the same: no block is left behind. */
+ {_Static_assert(sizeof(AnchorNode)!=MEDIA_STUB_BYTES,"the hook tells the anchor node from the media block by size");
+  reset_world(true);assert(!lock_anchor_any());timer_fail=true;media_alloc=true;memalign_hook=no_anchor_node;free_hook=note_media_free;
+  int b=media_boots;for(int i=0;i<3;i++){memset(lv_data,0,sizeof lv_data);lock_hook_key_read(NULL,lv_data);assert(!lock_anchor_any());}
+  assert(media_boots==b+3&&media_made==3&&media_freed==3);for(unsigned i=0;i<media_made;i++)assert(!media_blocks[i]);
+  timer_fail=false;media_alloc=false;memalign_hook=NULL;free_hook=NULL;media_made=media_freed=0;reset_world(true);}
  puts("PASS lock_native: boot off/locked/damaged, key consume-and-drop with 0x3d/0x44 to stock, knob drain, PIN entry and notice, idle and fold locks via the screen gate, clock faults, phone ops and gates, anchor repair, reboot during a delay, factory reset clear, cover backstop, view opened after the cover layout, early start, stale key not an event, boot from the first LVGL-thread call, Pending until the first mounted read (late mount locked/Off, never mounted, phone while Pending, no re-entry), gates refuse with no lock in the first minute, factory reset with a failed bank, first-press grace on the PIN screen, the phone's Unlocked lights the panel, head motion (MOTION_ON sent fire-and-forget or refused, motion seen as use only while on), wake lock taken once per lit lock screen and released on every way out, cover raised over the focus-mode overlay only, failure notice dark after its untouched time and shown again at the next press");
 }
