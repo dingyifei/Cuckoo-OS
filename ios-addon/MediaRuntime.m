@@ -323,9 +323,17 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
  // again (a new link adopted or not yet). The block bits are boot-wide too, so they are named as such.
  if(phase==0)return [NSString stringWithFormat:@"AMS started earlier on this boot (%u link(s) adopted, %u start(s)), but has not started since the last disconnect (%@).",
   w[TMC_W_ADOPTIONS],w[TMC_W_START_FIRES],blocked.count?[@"last block this boot: " stringByAppendingString:[blocked componentsJoinedByString:@", "]]:@"no start check blocked this boot"];
- // TMG24 (101): a step past 30 s is only marked overdue and keeps waiting for the iPhone's answer.
- if(phase>=1&&phase<=4&&B(w[TMC_W_PLAYER_OVERDUE],2)&&B(w[TMC_W_PLAYER_OVERDUE],3)==phase)
-  return [NSString stringWithFormat:@"AMS waiting for the iPhone: step %u has gone past 30 s (at %u ms). It goes on when the iPhone answers, or on the next link.",phase,w[TMC_W_OVERDUE_MS]];
+ // TMG24 (101): a step past 30 s is only marked overdue and keeps waiting for the iPhone's answer. The overdue words are per
+ // boot, so the mark must be this link's (REVIEW-DEVICE2 m1). Subscribe and the writes: the mark comes after this link's
+ // subscribe call (word 40, stamped by every call). The search has no start tick: a mark older than the last subscribe call
+ // or AMS result is an earlier link's; a newer one may still be, so that line says "this link or an earlier one".
+ { unsigned op=B(w[TMC_W_PLAYER_OVERDUE],3);uint32_t om=w[TMC_W_OVERDUE_MS],sub=w[TMC_W_SUBSCRIBE_MS];
+  if(B(w[TMC_W_PLAYER_OVERDUE],2)&&op==phase){
+   if(phase>=2&&phase<=4&&sub&&om>=sub)
+    return [NSString stringWithFormat:@"AMS waiting for the iPhone: step %u has gone past 30 s (at %u ms). It goes on when the iPhone answers, or on the next link.",phase,om];
+   if(phase==1&&om>=sub&&om>=w[TMC_W_RESULT_MS])
+    return [NSString stringWithFormat:@"AMS searching: a search went past 30 s on this boot (last at %u ms), on this link or an earlier one. It goes on when the iPhone answers, or on the next link.",om];
+  } }
  return live==TMR_LIVE_RUNNING?@"AMS running.":[NSString stringWithFormat:@"AMS starting: %u search(es), %u AMS result(s).",w[TMC_W_SEARCHES],w[TMC_W_AMS_RESULTS]];
 }
 static NSString *Ms16(uint32_t start,uint32_t d){return !start||d==0xffffu?@"-":[NSString stringWithFormat:@"+%u ms",d];}

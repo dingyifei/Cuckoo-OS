@@ -18,16 +18,18 @@ static void SectionRule(const char *path){
  CHECK([src containsString:@"TIOMediaSupported() != self.previousMediaSupported"]);
  // The footer: switched on and live WAITING (the boot guard has not decided "on": not yet, or it tripped on this start) says
  // why nothing plays. The line is translated and names the guard's 30 s.
- CHECK([src containsString:@"[status[@\"on\"] boolValue] && [status[@\"live\"] isEqual:@(TMR_LIVE_WAITING)]) [lines addObject:TIOText(@\"music.anyApp.waiting\")]"]);
+ CHECK([src containsString:@"\n    else if ([status[@\"known\"] boolValue] && [status[@\"on\"] boolValue] && [status[@\"live\"] isEqual:@(TMR_LIVE_WAITING)]) [lines addObject:TIOText(@\"music.anyApp.waiting\")]"]);
  // The page reports itself shown and hidden, so the waiting re-ask runs only while it is on screen.
  CHECK([src containsString:@"TIOMediaRefresh();\n    TIOMediaPageVisible(YES);"]);
  CHECK([src containsString:@"TMPlayer.shared.panelVisible = NO;\n    TIOMediaPageVisible(NO);"]);
  NSString *waiting=TIOText(@"music.anyApp.waiting");CHECK(![waiting isEqual:@"music.anyApp.waiting"]&&[waiting containsString:@"30"]);
  // It names the glasses' Dashboard as the phone does (仪表盘), and does not say the guard tripped: the reply cannot tell.
  CHECK([waiting containsString:@"仪表盘"]&&![waiting containsString:@"看板"]);
+ // Both lines are matched whole, from the line start: a guard put in front of either condition (`NO && ...`) fails the
+ // match (REVIEW-DEVICE2 m5). MusicUI.m does not build on the host, so the footer cannot be called here.
  // TMG24 (101): switched on and live INSTALLED (no link adopted yet, a step waiting for the iPhone, or a Service Changed stop)
  // says so: not running on this link yet (en), 在这次连接上尚未运行 (zh).
- CHECK([src containsString:@"[status[@\"on\"] boolValue] && [status[@\"live\"] isEqual:@(TMR_LIVE_INSTALLED)]) [lines addObject:TIOText(@\"music.anyApp.notRunning\")]"]);
+ CHECK([src containsString:@"\n    else if ([status[@\"known\"] boolValue] && [status[@\"on\"] boolValue] && [status[@\"live\"] isEqual:@(TMR_LIVE_INSTALLED)]) [lines addObject:TIOText(@\"music.anyApp.notRunning\")]"]);
  NSString *notRunning=TIOText(@"music.anyApp.notRunning");CHECK(![notRunning isEqual:@"music.anyApp.notRunning"]&&[notRunning containsString:@"在这次连接上尚未运行"]);   // the test build reads Simplified Chinese
 }
 

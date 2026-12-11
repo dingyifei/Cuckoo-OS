@@ -180,6 +180,21 @@ int main(void){
   TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS waiting for the iPhone: step 2 has gone past 30 s (at 51329 ms). It goes on when the iPhone answers, or on the next link."]);
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses steps"] isEqual:@"subscribe call at 21329 ms; subscribe done -, track done -, player done -; overdue 1 (last in phase 2 at 51329 ms)"]);
+  // REVIEW-DEVICE2 m1: the overdue words are per boot. A subscribe mark older than this link's subscribe call is an earlier
+  // link's: "starting". A search mark: newer than the last subscribe call and AMS result, said with "or an earlier one";
+  // older than either, not said.
+  again[TMC_W_SUBSCRIBE_MS]=60000;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS starting: 1 search(es), 1 AMS result(s)."]);
+  again[TMC_W_SUBSCRIBE_MS]=51329;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);   // equal ticks: this link's
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasPrefix:@"AMS waiting for the iPhone: step 2"]);
+  again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|1u<<24;again[TMC_W_PLAYER_OVERDUE]=0xffffu|1u<<16|1u<<24;again[TMC_W_SUBSCRIBE_MS]=21329;again[TMC_W_RESULT_MS]=21300;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS searching: a search went past 30 s on this boot (last at 51329 ms), on this link or an earlier one. It goes on when the iPhone answers, or on the next link."]);
+  again[TMC_W_RESULT_MS]=52000;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);   // a later AMS result: an earlier link's search
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS starting: 1 search(es), 1 AMS result(s)."]);
+  again[TMC_W_RESULT_MS]=0;again[TMC_W_SUBSCRIBE_MS]=52000;TIOMediaWireLogReadCounters(YES);AnswerCounters(again);   // a later subscribe call
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS starting: 1 search(es), 1 AMS result(s)."]);
+  again[TMC_W_SUBSCRIBE_MS]=21329;again[TMC_W_PLAYER_OVERDUE]=0xffffu|1u<<16|2u<<24;
   // The late completion came: the next phase, no longer the overdue one, so "starting" again; the latencies show.
   again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|4u<<24;again[TMC_W_DONE_DELTAS]=40007u|70u<<16;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
