@@ -223,13 +223,19 @@ int tma_on_write(TMAState *t, const TMAStock *s, void *conn, uint8_t status, uin
 
 /* No GATT call, no allocation, no lock, no LVGL call on this path (M10). */
 int tma_on_notify(TMAState *t, const TMAStock *s, void *conn, uint16_t handle, const uint8_t *data, uint16_t len) {
-  (void)s;
   if (!ours_conn(t, conn) || !t->eu || handle != t->eu) return TMA_PASS;
   t->claimed++; t->cnt.notifies++;
   if (t->phase == TMA_STOPPED || __atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) || !data) { t->cnt.notify_dropped++; return TMA_CLAIM; }   /* drop filter */
   TMPSnapshot next = t->snap;
-  unsigned r = tmp_apply(&next, data, len, s->now_ms(t->stock_ctx));
-  if (r == TMP_BAD) { t->parse_errors++; return TMA_CLAIM; }
+  uint32_t now=s->now_ms(t->stock_ctx);
+  unsigned r = tmp_apply(&next, data, len, now);
+  if (r == TMP_BAD) {
+    t->parse_errors++;
+    t->cnt.bad_last=tmp_reject_code(data,len);
+    if (!t->cnt.bad_first) t->cnt.bad_first=t->cnt.bad_last;
+    t->cnt.bad_last_ms=now;
+    return TMA_CLAIM;
+  }
   if (r == TMP_IGNORED) { t->cnt.ignored++; return TMA_CLAIM; }
   snap_begin(t); t->snap = next; snap_end(t); t->cnt.applied++;
   return TMA_CLAIM;

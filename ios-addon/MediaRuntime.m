@@ -383,8 +383,9 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
   @[@"Feed glasses writes",[NSString stringWithFormat:@"track call %@, done %@; player call %@, done %@; ready %u (at %u ms)",Status8(B(w[TMC_W_WRITES],0)),Status8(B(w[TMC_W_WRITES],1)),
     Status8(B(w[TMC_W_WRITES],2)),Status8(B(w[TMC_W_WRITES],3)),w[TMC_W_READY],w[TMC_W_READY_MS]]],
   @[@"Feed glasses failure",[failure stringByAppendingFormat:@"; Service Changed stops %u",w[TMC_W_OFF_PHASE]>>8]],
-  @[@"Feed glasses notifications",[NSString stringWithFormat:@"%u: dropped %u, parse errors %u, ignored %u, applied %u",w[TMC_W_NOTIFIES],w[TMC_W_NOTIFY_DROPPED],
-    w[TMC_W_PARSE_ERRORS],w[TMC_W_IGNORED],w[TMC_W_APPLIED]]],
+  @[@"Feed glasses notifications",[NSString stringWithFormat:@"%u: dropped %u, parse errors %u, ignored %u, applied %u%@",w[TMC_W_NOTIFIES],w[TMC_W_NOTIFY_DROPPED],
+    w[TMC_W_PARSE_ERRORS],w[TMC_W_IGNORED],w[TMC_W_APPLIED],Glasses.pages>11?[NSString stringWithFormat:@", first rejected 0x%08x, last 0x%08x at %u ms",
+      w[TMC_W_BAD_FIRST],w[TMC_W_BAD_LAST],w[TMC_W_BAD_LAST_MS]]:@""]],
   @[@"Feed glasses records sent",[NSString stringWithFormat:@"state %u, title %u, artist %u, album %u, track %u; refused %u, busy reads %u",w[TMC_W_SENT_STATE],
     w[TMC_W_SENT_TITLE],w[TMC_W_SENT_ARTIST],w[TMC_W_SENT_ALBUM],w[TMC_W_SENT_TRACK],w[TMC_W_SEND_FAILS],w[TMC_W_SNAPSHOT_BUSY]]],
   @[@"Feed glasses clock",[NSString stringWithFormat:@"%u ms at read, reads %u, events ours %u, switch generation %u",w[TMC_W_NOW_MS],w[TMC_W_READS],w[TMC_W_CLAIMED],w[TMC_W_SWITCH_GEN]]]];

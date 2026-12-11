@@ -134,6 +134,9 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   case TMC_W_OFF_PHASE: return a->cnt.off_phase | (a->cnt.stops << 8);
   case TMC_W_NOTIFIES: return a->cnt.notifies;
   case TMC_W_NOTIFY_DROPPED: return a->cnt.notify_dropped;
+  case TMC_W_BAD_FIRST: return a->cnt.bad_first;
+  case TMC_W_BAD_LAST: return a->cnt.bad_last;
+  case TMC_W_BAD_LAST_MS: return a->cnt.bad_last_ms;
   case TMC_W_PARSE_ERRORS: return a->parse_errors;
   case TMC_W_IGNORED: return a->cnt.ignored;
   case TMC_W_APPLIED: return a->cnt.applied;

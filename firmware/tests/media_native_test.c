@@ -76,6 +76,8 @@ static uint32_t word(TMedia *m, unsigned w) { uint32_t v[TMC_WORDS_PER_PAGE]; pa
 static unsigned byte(uint32_t v, unsigned i) { return (v >> (8 * i)) & 255u; }
 static TMedia *boot(void) { TMedia *m = media_boot(); assert(m); block = m; guard = false; return m; }
 
+static uint32_t notify_ms(void *ctx) { return *(uint32_t *)ctx; }
+
 int main(void) {
   // 1. Before the guard: nothing installed; statuses read 0xff (not happened); the switch file absent reads off.
   TMedia *m = boot();
@@ -101,9 +103,20 @@ int main(void) {
   assert(word(m, TMC_W_START_FIRES) == 7 && word(m, TMC_W_READY_MS) == 30000 && word(m, TMC_W_FAIL_MS) == 30000);
   w = word(m, TMC_W_FAIL); assert(byte(w, 0) == TMC_FAIL_SEARCH && byte(w, 1) == TMA_SEARCH && byte(w, 2) == 0x0a);
   assert((word(m, TMC_W_EVIDENCE_KIND) >> 16) == 0x1234);
+  // Two rejected notifications: the first stays, the last and its tick change.
+  { TMAStock ops={.now_ms=notify_ms}; uint32_t tick=101;
+    const uint8_t short_frame[]={2}, bad_state[]={0,1,0,'4',',','1',',','2'};
+    void *ctx=m->ams.stock_ctx; m->ams.stock_ctx=&tick; m->ams.conn=m;
+    tma_on_notify(&m->ams,&ops,m,0x1234,short_frame,sizeof short_frame); tick=202;
+    tma_on_notify(&m->ams,&ops,m,0x1234,bad_state,sizeof bad_state);
+    m->ams.conn=NULL; m->ams.stock_ctx=ctx;
+    uint32_t words[4]; page(m,11,words,true);
+    assert(words[0]==0x3100ff02 && words[1]==0x0c050100 && words[2]==202 && words[3]==0);
+    puts("counter page 11: PASS");
+  }
   // TMG24 (94), appended words 38 and 39 on page 9: the AMS result's tick, and the passed count (16 bits, saturating), the busy passes (byte 2) and
   // leading completion's status in the top byte.
-  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 44 && TMC_PAGES == 11);
+  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 48 && TMC_PAGES == 12);
   // TMG24 (102), words 40 to 43 on page 10: the subscribe call's tick, the step latencies (16-bit, saturating; 0xffff = not
   // yet), the overdue count (saturating at 255) with the last overdue phase, and the last overdue tick.
   assert(TMC_W_SUBSCRIBE_MS == 40 && TMC_W_DONE_DELTAS == 41 && TMC_W_PLAYER_OVERDUE == 42 && TMC_W_OVERDUE_MS == 43);
