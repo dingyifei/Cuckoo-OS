@@ -164,7 +164,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (void)refreshNow{
  [self syncLyricsPreference];_pollAt=0;
  if(!TMSpotifyAuth.shared.signedIn){_status=TMPlayerStatus(TMSpotifyAuth.shared.clientID.length?TMSpotifySignedOut:TMSpotifyNotConfigured);[self syncGlassesSource];[self finishResume];return;}
- if(TMPlayerUptime()<TMSpotifyAPI.shared.backoffUntil){if(!_fromGlasses)_status=TMPlayerStatus(TMSpotifyRateLimited);[self finishResume];return;}
+ if(TMPlayerUptime()<TMSpotifyAPI.shared.backoffUntil){[self spotifyUnavailable:TMSpotifyRateLimited];return;}
  if(!_inflight)[self poll];
 }
 - (void)resumeFromGlasses{
@@ -186,7 +186,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   TMPlayer *s=weak;if(!s||serial!=s->_pollSerial||![s validIntentRevision:revision client:client])return;
   s->_inflight=NO;
   if(s->_pollAgain){s->_pollAgain=NO;if(TMPlayerUptime()>=TMSpotifyAPI.shared.backoffUntil){[s poll];return;}}
-  if(kind!=TMSpotifyOK){if(!s->_fromGlasses)s->_status=TMPlayerStatus(kind);[s finishResume];return;}
+  if(kind!=TMSpotifyOK){[s spotifyUnavailable:kind];return;}
   s->_spotifyState=[state copy];s->_spotifyAt=[s ownerTime];s->_spotifyClockAt=TMPlayerUptime();
   [s chooseOwner];
  });}];
@@ -206,10 +206,23 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
 - (void)beginTrack:(NSString *)key{
  ++_ticket;_trackID=[key copy];_cover=nil;_gray=nil;_lyrics=nil;_coverLoading=_lyricsLoading=NO;
 }
+- (void)applyIdle{
+ BOOL had=_state!=nil;
+ if(had)[self beginTrack:nil];
+ _fromGlasses=NO;_state=nil;_sample=(TMClockSample){.at=TMPlayerUptime()};_fetchedAt=_sample.at;_lyrics=[self idleLyrics];
+ _status=TMSpotifyAuth.shared.signedIn?TIOText(@"music.nothing"):TMPlayerStatus(TMSpotifyAuth.shared.clientID.length?TMSpotifySignedOut:TMSpotifyNotConfigured);
+ BOOL resumed=[self finishResume];if(had&&_bridge.active&&!resumed)[self showOnGlasses];
+}
+- (void)spotifyUnavailable:(TMSpotifyErrorKind)kind{
+ if(!_fromGlasses){_status=TMPlayerStatus(kind);[self finishResume];return;}
+ // No new Spotify answer: update the current glasses owner, or retire it if the feed disappeared.
+ NSDictionary *g=[self feedSong];if(g)[self applyGlasses:g];else [self applyIdle];
+}
 - (void)chooseOwner{
  if(_demo)return;
  NSTimeInterval at=[self ownerTime];
  BOOL signedIn=TMSpotifyAuth.shared.signedIn;
+ if(signedIn&&TMPlayerUptime()<TMSpotifyAPI.shared.backoffUntil){[self spotifyUnavailable:TMSpotifyRateLimited];return;}
  NSDictionary *g=[self feedSong],*s=signedIn?_spotifyState:nil;
  if(signedIn&&at-_spotifyAt>10){
   // Stale is unknown, not an empty Spotify player. Only a fresh poll can hand ownership over.
@@ -224,12 +237,7 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  else if(sp)takeGlasses=g&&_fromGlasses&&at-_pausedSince<30;
  else takeGlasses=g&&(!s||_fromGlasses);
  if(takeGlasses){[self applyGlasses:g];return;}
- if(!s){BOOL had=_state!=nil;
-  if(had)[self beginTrack:nil];
-  _fromGlasses=NO;_state=nil;_sample=(TMClockSample){.at=TMPlayerUptime()};_fetchedAt=_sample.at;_lyrics=[self idleLyrics];
-  _status=TMSpotifyAuth.shared.signedIn?TIOText(@"music.nothing"):TMPlayerStatus(TMSpotifyAuth.shared.clientID.length?TMSpotifySignedOut:TMSpotifyNotConfigured);
-  BOOL resumed=[self finishResume];if(had&&_bridge.active&&!resumed)[self showOnGlasses];return;
- }
+ if(!s){[self applyIdle];return;}
  TMClockSample cur={.playing=sp,.position_ms=[s[@"progress_ms"] unsignedIntValue],.duration_ms=[s[@"duration_ms"] unsignedIntValue],.at=_spotifyClockAt};
  NSString *track=[@"spotify:" stringByAppendingString:TMPlayerTrackKey(s)];BOOL changed=![track isEqual:_trackID],drifted=TMClockDrifted(_sample,cur);
  if(changed)[self beginTrack:track];
@@ -289,8 +297,7 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  if(changed){
   if(g&&![g[@"playing"] boolValue]&&(!_feedIdentity||[_feedIdentity.lastObject boolValue]||![_feedIdentity[0] isEqual:g[@"title"]]))_pausedSince=[self ownerTime];
   _feedIdentity=identity;
-  if(TMSpotifyAuth.shared.signedIn){
-   if(TMPlayerUptime()<TMSpotifyAPI.shared.backoffUntil)return;
+  if(TMSpotifyAuth.shared.signedIn&&TMPlayerUptime()>=TMSpotifyAPI.shared.backoffUntil){
    _pollAt=0;if(_inflight)_pollAgain=YES;else [self poll];return;
   }
  }

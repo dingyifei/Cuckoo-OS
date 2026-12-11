@@ -242,6 +242,30 @@ int main(int argc,char **argv){@autoreleasepool{
  [player benchShowTitle:@"Demo" artist:@"Bench" playing:YES positionMs:0 durationMs:1000 lyrics:@[]];[player benchStop];[tick fire];
  BOOL r5=player.glassesSource&&[player.song[@"name"] isEqual:@"Paused phone"];
  printf("R5 song recovered on first tick after demo: %d\n",r5);assert(r5);
+ // S1: Spotify is unavailable; its failed poll or backoff must not freeze the current glasses feed.
+ SignedIn=YES;BridgeActive=NO;Publish(@"First phone song",180000,0,YES);assert(player.glassesSource);
+ HoldPoll=YES;polls=Polls;Publish(@"Second phone song",181000,0,YES);assert(AnswerPoll);
+ OwnerTime+=15;AnswerPoll(nil,TMSpotifyNetwork,0);AnswerPoll=nil;HoldPoll=NO;
+ BOOL afterFailure=player.glassesSource&&[player.song[@"name"] isEqual:@"Second phone song"]&&Polls==polls+1;
+ Backoff=NSProcessInfo.processInfo.systemUptime+60;Publish(@"Third phone song",182000,0,YES);
+ BOOL duringBackoff=player.glassesSource&&[player.song[@"name"] isEqual:@"Third phone song"]&&Polls==polls+1;
+ printf("S1 new glasses title: failed poll %d, backoff %d\n",afterFailure,duringBackoff);assert(afterFailure&&duringBackoff);
+ Backoff=0;
+
+ // S2: losing the feed retires the previous ticket and its assets, without reviving cached Spotify playback.
+ BOOL cleared[2];
+ for(unsigned k=0;k<2;k++){
+  Publish(@"App A",k?179000:175000,0,YES);assert(player.glassesSource&&LateLyrics);
+  NSUInteger before=[[player valueForKey:@"ticket"] unsignedIntegerValue];polls=Polls;
+  if(k)Backoff=NSProcessInfo.processInfo.systemUptime+60;else HoldPoll=YES;
+  OwnerTime+=15;Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
+  if(!k){assert(AnswerPoll);AnswerPoll(nil,TMSpotifyNetwork,0);AnswerPoll=nil;HoldPoll=NO;}
+  LateLyrics();LateLyrics=nil;
+  cleared[k]=!player.song&&!player.glassesSource&&!player.cover&&[[player valueForKey:@"ticket"] unsignedIntegerValue]==before+1&&
+   ![player valueForKey:@"trackID"]&&[player.lyrics.firstObject[@"text"] isEqual:TIOText(@"music.anyApp.idleHint")]&&Polls==polls+(k?0:1);
+  Backoff=0;
+ }
+ printf("S2 removed glasses song cleared: failed poll %d, backoff %d\n",cleared[0],cleared[1]);assert(cleared[0]&&cleared[1]);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
