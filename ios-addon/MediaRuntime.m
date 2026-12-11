@@ -311,8 +311,10 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
 // The glasses' counters as rows: numbers and fixed names only.
 static NSArray<NSArray<NSString *> *> *GlassesRows(void){
  double t=Now();
- NSString *read=Glasses.reading?@"reading":Glasses.unanswered?@"no answer (firmware without counters?)":!Glasses.have?(TIOMediaSupported()?@"not read yet":@"not read: needs bit 15"):
-  [NSString stringWithFormat:@"%.0f s ago, %u pages",t-Glasses.readAt,Glasses.pages];
+ // Glasses that answered a read before keep its rows; an unanswered re-read then says so and gives that read's age.
+ NSString *read=Glasses.reading?@"reading":
+  !Glasses.have?(Glasses.unanswered?@"no answer (firmware without counters?)":TIOMediaSupported()?@"not read yet":@"not read: needs bit 15"):
+  [NSString stringWithFormat:Glasses.unanswered?@"no answer to the last re-read; showing the read from %.0f s ago, %u pages":@"%.0f s ago, %u pages",t-Glasses.readAt,Glasses.pages];
  if(Glasses.have&&!Glasses.reading&&![Glasses.peer isEqual:TIOProtocolDevice()]){memset(Glasses.words,0,sizeof Glasses.words);Glasses.have=NO;read=@"not read yet (other glasses)";}
  if(!Glasses.have)return @[@[@"Feed glasses counters",read]];
  const uint32_t *w=Glasses.words;
