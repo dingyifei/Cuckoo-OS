@@ -138,7 +138,7 @@ def main():
     release21=releases['c37'];c37=pp.package_spec(release21);stock21=pp.package_spec(release21,'STOCK-1.0.6.11');c21_zip=zip_of(c37)
     assert [p['label'] for p in release21['packages']]==['TMG24','STOCK-1.0.6.11'] and [p['kind'] for p in pp.packages(release21)]==['TMG','STOCK']
     assert (c37['firmware'],c37['stockBase'],release21['hosts'],c37['acceptCurrent'])==('TMG24','1.0.6.11',['1021-full'],['1.0.5.12','1.0.6.11'])
-    assert (c37['zip']['bytes'],c37['zip']['sha256'])==(9874298,'0e179dc70aaeda2ecc2e56a74a0323f242008983c2c30b551a1dfae55fb71e84')
+    assert (c37['zip']['bytes'],c37['zip']['sha256'])==(9874491,'8c49ecc70ccce0263abb3b5af6a29cf45e7adb3a55269d48e2d31e829f4d4084')
     assert (stock21['stockBase'],stock21['acceptCurrent'])==('1.0.6.11',['1.0.5.12','1.0.6.11'])
     assert (stock21['zip']['bytes'],stock21['zip']['sha256'])==(9447267,'5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e')
     stock21_zip=zip_of(stock21);assert stock21_zip.read_bytes()==stock1611.read_bytes()
@@ -273,7 +273,8 @@ def main():
                 'b0071bf0248d6462f68362b2e80ca93ec22076060bbb3585b6af7c4f3b6f1a32',
                 'ce9e71298a3e06d106b8a084eb1708417304b0c0fcda7a961cc00e654954f86f',
                 'a732bd350901b47f0fb2234a682f26a3c47ac907daf9d81bacdd9a6c5506cead',
-                '3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0')
+                '3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0',
+                '0e179dc70aaeda2ecc2e56a74a0323f242008983c2c30b551a1dfae55fb71e84')
     assert set(superseded)==set(pp.SUPERSEDED_ZIPS)
     for sha in superseded:
         old=copy.deepcopy(c37);old['firmware']='TMG22';old['zip']={'input':'tmg22/StrixOS-1.0.6.11-TurboIO-TMG22-CANDIDATE-NOT-APPROVED.zip','bytes':9549068,'sha256':sha}
