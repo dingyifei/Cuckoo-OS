@@ -14,6 +14,7 @@ static BOOL Demo,GlassesSong,SignedIn;
 + (instancetype)shared{static TMPlayer *p;return p?: (p=[self new]);}
 - (BOOL)benchActive{return Demo;}
 - (BOOL)glassesSource{return GlassesSong;}
+- (NSDictionary *)song{return (GlassesSong||SignedIn)?@{}:nil;}
 @end
 @interface TMSpotifyAuth:NSObject
 @end
@@ -315,7 +316,7 @@ int main(void){
   NSArray *sources=@[@"none",@"glasses",@"Spotify signed in",@"demo"];
   unsigned matched=0;
   for(unsigned k=0;k<4;k++){
-   Demo=k==3;SignedIn=k>=2;GlassesSong=k>=1;
+   Demo=k==3;SignedIn=k>=1;GlassesSong=k==1||k==3;
    NSString *row=ByLabel(TIOMediaWireLogRows())[@"Feed player"];
    if([row hasPrefix:[sources[k] stringByAppendingString:@": "]]&&row.length>[sources[k] length]+2)matched++;
   }

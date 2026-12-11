@@ -135,7 +135,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 };
 
 /* The song comes from the glasses: no phone controls row (stock's own controls play, pause and skip). */
-- (BOOL)glassesSong { return !TMSpotifyAuth.shared.signedIn && TMPlayer.shared.glassesSource; }
+- (BOOL)glassesSong { return TMPlayer.shared.glassesSource; }
 
 - (NSArray<NSNumber *> *)sections {
     NSMutableArray *list = [NSMutableArray array];
@@ -258,6 +258,10 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
             NSString *artist = [song[@"artist"] isKindOfClass:NSString.class] ? song[@"artist"] : @"";
             cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@ / %@", artist,
                 [self clockString:player.position], [self clockString:player.duration]];
+            if (song && !player.benchActive) {
+                NSString *source = self.glassesSong ? TIOText(@"music.source.otherApp") : TIOText(@"music.spotify");
+                cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", source, cell.detailTextLabel.text];
+            }
             UIImage *cover = player.cover;
             if (cover) {
                 UIGraphicsBeginImageContextWithOptions(CGSizeMake(56, 56), NO, 0);

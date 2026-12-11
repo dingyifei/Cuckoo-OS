@@ -403,9 +403,9 @@ NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void){
   live<lives.count?lives[live]:[NSString stringWithFormat:@"%u",live],Age(d[@"lastReplyAge"])];
  TMPlayer *player=TMPlayer.shared;
  NSString *source=player.benchActive?@"demo: test song is active":
-                  TMSpotifyAuth.shared.signedIn?@"Spotify signed in: Spotify controls the player":
-                  player.glassesSource?@"glasses: Spotify is signed out and a glasses song is available":
-                  @"none: Spotify is signed out and no glasses song is selected";
+                  player.glassesSource?@"glasses: the phone's any-app song is selected":
+                  TMSpotifyAuth.shared.signedIn&&player.song?@"Spotify signed in: Spotify playback is selected":
+                  @"none: no song is selected";
  NSArray *base=@[@[@"Feed latch",whys[d[@"why"]]],
           @[@"Feed status asks",[d[@"asking"]boolValue]?[NSString stringWithFormat:@"asking, next in %.0f s",[d[@"nextAsk"]doubleValue]]:@"not asking"],
           @[@"Feed records",[NSString stringWithFormat:@"%@: good %@, bad %@, other glasses %@, link not up %@",d[@"records"],d[@"good"],d[@"bad"],d[@"otherPeer"],d[@"notLive"]]],
