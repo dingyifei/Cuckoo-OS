@@ -85,6 +85,7 @@ TMSpotifyHTTP TMSpotifyDefaultHTTP(void){return ^(NSURLRequest *req,TMSpotifyHTT
 // the duration (a slow lookup).
 static NSMutableArray<NSNumber *> *Asks;
 static NSMutableArray<NSURL *> *Searches;
+static NSInteger SearchStatus=200;
 @interface SourceLyrics:TMSpotifyLyrics
 @end
 @implementation SourceLyrics
@@ -116,7 +117,7 @@ int main(int argc,char **argv){@autoreleasepool{
  SourceLyrics *lyrics=[[SourceLyrics alloc]initWithHTTP:^(NSURLRequest *req,TMSpotifyHTTPDone done){
   [Searches addObject:req.URL];
   NSData *body=[NSJSONSerialization dataWithJSONObject:@[@{@"syncedLyrics":@"[00:01]title only",@"duration":@200}] options:0 error:nil];
-  done(body,[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:200 HTTPVersion:nil headerFields:nil],nil);
+  done(body,[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:SearchStatus HTTPVersion:nil headerFields:nil],nil);
  }];
  method_setImplementation(class_getClassMethod(TMSpotifyLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return lyrics;}));
  TMPlayer *player=[SourcePlayer new];assert(!player.glassesSource);
@@ -189,12 +190,15 @@ int main(int argc,char **argv){@autoreleasepool{
  // T6: missing or empty title gives the song back. Empty artist still looks up a real title.
  Now=nil;[player refreshNow];BOOL back=!player.glassesSource&&[player.song[@"id"] isEqual:@"sp1"];
  Spotify=nil;Publish(@"",1500,0,YES);BOOL noTitle=!player.song;
- Now=@{@"title":@"Title only",@"artist":@"",@"album":@"",@"playing":@YES,@"progress_ms":@0,@"duration_ms":@0,@"rate":@1};
+ SearchStatus=429;Now=@{@"title":@"Title only",@"artist":@"",@"album":@"",@"playing":@YES,@"progress_ms":@0,@"duration_ms":@0,@"rate":@1};
  [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
+ NSUInteger firstSearches=Searches.count;SearchStatus=200;
+ OwnerTime+=19;[player refreshNow];Spin(.2);BOOL waitedToRetry=Searches.count==firstSearches;
+ OwnerTime+=1;Spin(.3);
  NSArray *items=[NSURLComponents componentsWithURL:Searches.lastObject?:[NSURL URLWithString:@"about:blank"] resolvingAgainstBaseURL:NO].queryItems;
- BOOL searched=Searches.count==1&&[Searches.lastObject.path isEqual:@"/api/search"]&&items.count==1&&
+ BOOL searched=firstSearches==1&&waitedToRetry&&Searches.count==2&&[Searches.lastObject.path isEqual:@"/api/search"]&&items.count==1&&
   [[items[0] name] isEqual:@"track_name"]&&[[items[0] value] isEqual:@"Title only"]&&[player.lyrics.firstObject[@"text"] isEqual:@"title only"];
- printf("T6 fallback %d, no title %d, title-only search %d\n",back,noTitle,searched);assert(back&&noTitle&&searched);
+ printf("T6 fallback %d, no title %d, title-only search %d, searches after 429: %lu\n",back,noTitle,searched,(unsigned long)Searches.count);assert(back&&noTitle&&searched);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");

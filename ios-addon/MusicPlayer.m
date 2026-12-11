@@ -46,6 +46,7 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
  // The selected song and its assets belong to the glasses feed, not the last Spotify poll.
  BOOL _fromGlasses,_pollAgain;
  NSDictionary *_spotifyState;NSArray *_feedIdentity;
+ NSUInteger _lyricsRetryTicket;NSTimeInterval _lyricsRetryAt;
  NSTimeInterval _spotifyAt,_spotifyClockAt,_pausedSince;
 }
 static TMPlayer *Live;   // set once the player exists; the navigation pump asks without creating it
@@ -91,6 +92,9 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   };
   _timer=[NSTimer scheduledTimerWithTimeInterval:.15 repeats:YES block:^(NSTimer *timer){
    TMPlayer *s=weak;if(!s)return;[s->_bridge pump];NSTimeInterval now=TMPlayerUptime();
+   if(s->_lyricsRetryAt&&s->_lyricsRetryTicket==s->_ticket&&[s ownerTime]>=s->_lyricsRetryAt){
+    s->_lyricsRetryAt=0;[s fetchAssets];
+   }
    // The glasses' song can be waiting for the caps or the switch reply; take it once both allow it.
    if(!s->_demo&&!s->_feedIdentity&&TIOMediaSourceAvailable()&&TIOMediaNowPlaying())[s syncGlassesSource];
    if(TMSpotifyAuth.shared.signedIn&&(s->_panelVisible||(s->_glasses&&s->_bridge.active))&&now>=s->_pollAt&&!s->_inflight&&now>=TMSpotifyAPI.shared.backoffUntil)[s poll];
@@ -225,6 +229,12 @@ static BOOL SameTrack(NSDictionary *a,NSDictionary *b){
  [self fetchAssets];BOOL resumed=[self finishResume];if(changed&&_glasses&&!resumed)[self showOnGlasses];
  else if(!changed&&drifted)[_bridge changed];
 }
+/* Keep the asset slot free on the first failure: the bridge accepts lyrics only once per generation. */
+- (BOOL)scheduleLyricsRetry{
+ if(_lyricsRetryTicket==_ticket)return NO;
+ _lyricsRetryTicket=_ticket;_lyricsRetryAt=[self ownerTime]+20;return YES;
+}
+- (BOOL)lyricsRetryPending{return _lyricsRetryAt&&_lyricsRetryTicket==_ticket;}
 - (void)fetchAssets{
  if(_fromGlasses){[self fetchGlassesLyrics];return;}
  if(!_state||_demo)return;
@@ -248,11 +258,12 @@ static BOOL SameTrack(NSDictionary *a,NSDictionary *b){
    });
   });});
  }
- if(_lyrics.count||_lyricsLoading)return;
+ if(_lyrics.count||_lyricsLoading||self.lyricsRetryPending)return;
  if(!_lyricsEnabled){_lyrics=@[@{@"ms":@0,@"text":TIOText(@"music.lyrics.off")}];if(_sentTicket==_ticket)[_bridge assetsCover:nil lyrics:_lyrics];return;}
  _lyricsLoading=YES;
  [TMSpotifyLyrics.shared lyricsForID:TMPlayerString(state[@"id"]) title:TMPlayerString(state[@"title"]) artist:TMPlayerString(state[@"artist"]) album:TMPlayerString(state[@"album"]) durationMs:[state[@"duration_ms"] unsignedIntValue] done:^(NSArray *rows,NSString *kind,BOOL failed){TMPlayerOnMain(^{
   TMPlayer *s=weak;if(!s||![s validTicket:ticket revision:revision client:client])return;s->_lyricsLoading=NO;
+  if(failed&&[s scheduleLyricsRetry])return;
   if(!failed&&[kind isEqual:@"synced"]&&rows.count)s->_lyrics=[rows copy];
   else s->_lyrics=@[@{@"ms":@0,@"text":failed?TIOText(@"music.lyrics.error"):[kind isEqual:@"instrumental"]?TIOText(@"music.lyrics.instrumental"):TIOText(@"music.lyrics.none")}];
   if(s->_sentTicket==s->_ticket)[s->_bridge assetsCover:nil lyrics:s->_lyrics];
@@ -294,12 +305,13 @@ static BOOL SameTrack(NSDictionary *a,NSDictionary *b){
 }
 // The lrclib path with the glasses' title, artist, album and duration. No cover: AMS has none and nothing outside is asked.
 - (void)fetchGlassesLyrics{
- if(!_state||!_fromGlasses||_lyrics.count||_lyricsLoading)return;
+ if(!_state||!_fromGlasses||_lyrics.count||_lyricsLoading||self.lyricsRetryPending)return;
  if(!_lyricsEnabled){_lyrics=@[@{@"ms":@0,@"text":TIOText(@"music.lyrics.off")}];if(_sentTicket==_ticket)[_bridge assetsCover:nil lyrics:_lyrics];return;}
  _lyricsLoading=YES;NSUInteger ticket=_ticket,revision=_revision;NSDictionary *state=_state;__weak typeof(self) weak=self;
  NSString *cacheKey=[NSString stringWithFormat:@"glasses:%@|%@|%ld",state[@"title"],state[@"artist"],lround([state[@"duration_ms"] doubleValue]/1000)];
  [TMSpotifyLyrics.shared lyricsForID:cacheKey title:TMPlayerString(state[@"title"]) artist:TMPlayerString(state[@"artist"]) album:TMPlayerString(state[@"album"]) durationMs:[state[@"duration_ms"] unsignedIntValue] done:^(NSArray *rows,NSString *kind,BOOL failed){TMPlayerOnMain(^{
   TMPlayer *s=weak;if(!s||ticket!=s->_ticket||revision!=s->_revision||!s->_fromGlasses)return;s->_lyricsLoading=NO;
+  if(failed&&[s scheduleLyricsRetry])return;
   if(!failed&&[kind isEqual:@"synced"]&&rows.count)s->_lyrics=[rows copy];
   else s->_lyrics=@[@{@"ms":@0,@"text":failed?TIOText(@"music.lyrics.error"):[kind isEqual:@"instrumental"]?TIOText(@"music.lyrics.instrumental"):TIOText(@"music.lyrics.none")}];
   if(s->_sentTicket==s->_ticket)[s->_bridge assetsCover:nil lyrics:s->_lyrics];
