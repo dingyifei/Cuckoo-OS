@@ -795,7 +795,21 @@ static void Reconnect(void){@autoreleasepool{
  state=0;[c postNotificationName:LinkName object:nil];state=1;[c postNotificationName:LinkName object:nil];while([later runOne]){}assert(f.wires.count==6&&f.link.known);
  [c postNotificationName:ActiveName object:nil];while([later runOne]){}assert(f.wires.count==6);
 }}
+/* C37(56): a return to the app while the glasses are out of range (the id stays set, the link is down) sends nothing;
+   the link coming up then reads. */
+static void LinkDown(void){@autoreleasepool{
+ NSNotificationCenter *c=[NSNotificationCenter new];__block NSInteger state=1;Fixture *f=[Fixture new];Later *later=[Later new];
+ TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:nil];
+ [sch observe:c linkChanged:LinkName deviceChanged:DeviceName active:ActiveName linkState:^NSInteger{return state;}];
+ state=0;[c postNotificationName:LinkName object:nil];[c postNotificationName:ActiveName object:nil];while([later runOne]){}
+ printf("down link, return to the app: frames %lu\n",(unsigned long)f.wires.count);
+ assert(f.wires.count==0&&!f.link.known);
+ state=1;[c postNotificationName:LinkName object:nil];while([later runOne]){}assert(f.wires.count==2&&f.link.known);
+ /* Unknown (no link event yet in this process): tried, as the stock app only sends over a live link. */
+ {Fixture *g=[Fixture new];Later *l2=[Later new];TIOBatteryLevelsScheduler *s2=[[TIOBatteryLevelsScheduler alloc]initWithLink:g.link recording:^BOOL{return NO;} after:l2.after done:nil];
+  [s2 observe:c linkChanged:@"x" deviceChanged:@"y" active:@"z" linkState:^NSInteger{return -1;}];[s2 start:1 tries:0];while([l2 runOne]){}assert(g.wires.count==2);}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

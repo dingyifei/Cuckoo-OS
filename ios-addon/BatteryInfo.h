@@ -210,7 +210,8 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
 /* When the Home card's level read (readLevels) is tried: once per start, `delay` seconds after it, and while the
  * capability bits are not known yet, the link is busy, or a levels read was cut short, at most `tries` more times 4 s
  * apart. A start replaces the one
- * before. A try sends nothing and stops when the connected peer is no longer the one at the start, the log records
+ * before. A try sends nothing and stops when the link is down (observe's linkState 0), the connected peer is no longer
+ * the one at the start, the log records
  * (its samples read both sides), the glasses lack the readout, or a readout of these glasses is known. `after` runs a
  * block later on the main queue (dispatch_after in the app); `done` runs after a levels read ends. */
 @interface TIOBatteryLevelsScheduler:NSObject

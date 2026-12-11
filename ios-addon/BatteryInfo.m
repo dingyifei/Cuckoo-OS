@@ -328,7 +328,9 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *l){
  __weak typeof(self) weak=self;
  _after(delay,^{
   typeof(self) s=weak;if(!s||mine!=s->_epoch)return;TIOBatteryLink *l=s->_link;
-  if(![l.currentPeer isEqual:peer]||(s->_recording&&s->_recording())||l.unsupported||l.known)return;
+  /* The id stays set while the glasses are out of range: with the link down nothing is sent, and the link coming up
+     starts it again. Unknown (no link event yet) is tried, as the stock app only sends over a live link. */
+  if(![l.currentPeer isEqual:peer]||(s->_recording&&s->_recording())||l.unsupported||l.known||(s->_linkState&&s->_linkState()==0))return;
   if(!l.supported||l.busy){if(tries)[s start:4 tries:tries-1];return;}
   /* A levels read cut short leaves nothing known: the next look comes 4 s later, within the same tries. */
   [l readLevels:^{typeof(self) t=weak;if(!t)return;if(t->_done)t->_done();if(mine==t->_epoch&&!t->_link.known&&tries)[t start:4 tries:tries-1];}];
