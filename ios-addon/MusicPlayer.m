@@ -68,8 +68,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   __weak typeof(self) weak=self;
   _bridge.snapshot=^NSDictionary *{
    TMPlayer *s=weak;if(!s)return @{};
-   return @{@"title":s->_state?TMPlayerString(s->_state[@"title"]):TIOText(@"music.glasses.idleTitle"),
-            @"artist":s->_state?TMPlayerString(s->_state[@"artist"]):TIOText(@"music.glasses.idleArtist"),
+   return @{@"title":s->_state?TMPlayerString(s->_state[@"title"]):TIOText(TIOMediaSwitchOn()?@"music.anyApp.idleTitle":@"music.glasses.idleTitle"),
+            @"artist":s->_state?TMPlayerString(s->_state[@"artist"]):TIOText(TIOMediaSwitchOn()?@"music.anyApp.idleHint":@"music.glasses.idleArtist"),
             @"position":@((uint32_t)(s.position*1000)),@"duration":@((uint32_t)(s.duration*1000)),
             @"playing":@(s.playing),@"mode":@(s.mode),@"request":@(s->_request)};
   };
@@ -127,7 +127,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (void)setGlasses:(BOOL)value{_glasses=value;[NSUserDefaults.standardUserDefaults setBool:value forKey:@"TurboMusicGlassesV1"];if(value)[self showOnGlasses];else [self hideGlasses];}
 - (BOOL)panelVisible{return _panelVisible;}
 - (void)setPanelVisible:(BOOL)value{_panelVisible=value;if(value)[self refreshNow];}
-- (NSArray *)idleLyrics{return @[@{@"ms":@0,@"text":TIOText(@"music.glasses.idleArtist")}];}
+- (NSArray *)idleLyrics{return @[@{@"ms":@0,@"text":TIOText(TIOMediaSwitchOn()?@"music.anyApp.idleHint":@"music.glasses.idleArtist")}];}
 - (void)invalidateRequests{
  ++_revision;++_pollSerial;_inflight=NO;_pollAgain=NO;_resumePending=NO;_coverLoading=_lyricsLoading=NO;
 }

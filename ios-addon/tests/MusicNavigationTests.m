@@ -44,6 +44,7 @@ void TDPDiagConfigure(NSURL *url){(void)url;}
 // Music from any app (MediaRuntime.m) is not linked here: the glasses report no TD_CAP_PHONE_MEDIA, so Spotify alone feeds the player.
 static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
+BOOL TIOMediaSwitchOn(void){return NO;}
 BOOL TIOMediaSourceAvailable(void){return NO;}
 BOOL TIOMediaSupported(void){return NO;}
 uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)

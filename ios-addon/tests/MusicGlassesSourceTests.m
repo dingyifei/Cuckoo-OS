@@ -38,7 +38,8 @@ void TDPDiagConfigure(NSURL *url){(void)url;}
 static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSDictionary *Now;
-BOOL TIOMediaSourceAvailable(void){return Now!=nil;}
+BOOL TIOMediaSwitchOn(void){return YES;}
+BOOL TIOMediaSourceAvailable(void){return YES;}
 BOOL TIOMediaSupported(void){return NO;}
 uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)
 NSDictionary *TIOMediaNowPlaying(void){return Now;}
@@ -168,6 +169,14 @@ int main(int argc,char **argv){@autoreleasepool{
  Publish(@"Refined",194470,100,YES);
  printf("T5 refinement: real %d, OPEN +%u, lookups +%lu, CLOCK +%u\n",real,Opens-was,(unsigned long)(Asks.count-asked),Clocks-clock);
  assert(real&&Opens==was&&Asks.count==asked&&Clocks==clock+1&&Synced(player));
+ // T3: neutral lens idle, then a paused glasses track; another paused source must not reopen it.
+ Spotify=nil;Now=nil;[player refreshNow];NSDictionary *idle=bridge.snapshot();
+ BOOL neutral=!player.song&&[idle[@"artist"] isEqual:TIOText(@"music.anyApp.idleHint")]&&
+  [idle[@"title"] isEqual:TIOText(@"music.anyApp.idleTitle")]&&[player.lyrics[0][@"text"] isEqual:idle[@"artist"]];
+ Publish(@"Paused phone",195000,0,NO);BOOL pausedGlasses=player.glassesSource&&!player.playing;was=Opens;
+ Spotify=paused;[player refreshNow];
+ printf("T3 idle neutral %d, glasses paused %d, both paused OPEN +%u\n",neutral,pausedGlasses,Opens-was);
+ assert(neutral&&pausedGlasses&&player.glassesSource&&Opens==was);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
