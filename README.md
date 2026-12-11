@@ -68,7 +68,7 @@ New in TMG24 and C37:
 - **The music page at 16 px.** The next lyric and the track line use the notification card's 16 px pixel font, and a long current lyric shrinks to five 16 px lines before it is cut short.
 - **Tomorrow on the board.** A schedule entry for tomorrow now shows "tmrw " (or "明日 ") before its title. This was the known issue of TMG23.
 - **The new name.** The glasses and the app say Cuckoo OS (咕咕OS): the tab reads Cuckoo, and the lens tiles read Cuckoo Display and Cuckoo Nav.
-- **Fixes:** the charge limit no longer switches a side between charging and held at each read near its voltage floor, a failed battery read on one side restarts the other side's limit less often, and several rare knob and card paging cases are fixed. After Spotify sign-in or sign-out, or "Show on glasses" off and on, the music page comes back on its own instead of waiting for the next track.
+- **Fixes:** the charge limit no longer switches a side between charging and held at each read near its voltage floor, a failed battery read on one side restarts the other side's limit less often, the knob no longer reads the menu files on every step right after boot, and the leftover steps of a fast turn on one notification card no longer page the card that replaces it, along with a few rarer knob and card cases. After Spotify sign-in or sign-out, or "Show on glasses" off and on, the music page comes back on its own instead of waiting for the next track.
 
 **[BLANK B10: whether and when the C37 IPA was installed on the owner's phone, and what the owner reported.]** **[BLANK B2: whether and when the owner flashed TMG24, in the owner's words.]** **[BLANK B3: the device check result, or "not reported".]**
 
