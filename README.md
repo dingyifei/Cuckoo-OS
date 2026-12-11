@@ -70,6 +70,8 @@ New in TMG24 and C37:
 - **The new name.** The glasses and the app say Cuckoo OS (咕咕OS): the tab reads Cuckoo, and the lens tiles read Cuckoo Display and Cuckoo Nav.
 - **Fixes:** the charge limit no longer switches a side between charging and held at each read near its voltage floor, a failed battery read on one side restarts the other side's limit less often, the knob no longer reads the menu files on every step right after boot, and the leftover steps of a fast turn on one notification card no longer page the card that replaces it, along with a few rarer knob and card cases. After Spotify sign-in or sign-out, or "Show on glasses" off and on, the music page comes back on its own instead of waiting for the next track.
 
+**If something goes wrong.** The boot guard from TMG23 now covers music from any app too. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging and music from any app off, and the glasses behave like TMG22. Music from any app starts only after the guard decides 'on', about 30 s after each start. **[BLANK B15: include only if the released candidate has the review fixes (c37(23), the phone string music.anyApp.waiting); otherwise remove: "While that lasts, the Music page's footer says it is waiting for the boot guard."]** The full steps are in the [release record](ios-addon/RELEASE.md#way-back-c37--tmg24).
+
 **[BLANK B10: whether and when the C37 IPA was installed on the owner's phone, and what the owner reported.]** **[BLANK B2: whether and when the owner flashed TMG24, in the owner's words.]** **[BLANK B3: the device check result, or "not reported".]**
 
 ### What earlier releases added
