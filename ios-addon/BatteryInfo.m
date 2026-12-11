@@ -152,7 +152,7 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
 - (void)read:(BOOL)interleaved minimum:(unsigned)minimum levels:(BOOL)levels done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  /* A readout or a sample asked for while the connection's level read runs takes over at once. */
- if(self.busy&&_levelsRead&&!levels&&!_holdOp)[self finish:nil result:TIOBatteryResultNoReply];
+ if(!levels)[self endLevelsRead];
  if(self.busy){if(done)done();return;}
  NSString *peer=[_peerNow() copy];
  if(!_allowed()||!peer.length){_note=TIOText(@"battery.note.connect");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
@@ -178,8 +178,12 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
 }
 - (void)hold:(uint16_t)periods done:(void(^)(void))done{[self holdOp:TBQ_OP_HOLD periods:periods done:done];}
 - (void)releaseHold:(void(^)(void))done{[self holdOp:TBQ_OP_RELEASE periods:0 done:done];}
+- (BOOL)levelsReading{return self.busy&&_levelsRead;}
+/* The connection's levels read gives way to anything asked for: it is only for the Home card. */
+- (void)endLevelsRead{if(self.levelsReading)[self finish:nil result:TIOBatteryResultNoReply];}
 - (void)limit:(uint8_t)target flags:(uint8_t)flags done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
+ [self endLevelsRead];
  if(self.busy){if(done)done();return;}
  if(_peerNow().length&&_allowed()&&!self.limitSupported){_note=TIOText(@"battery.limit.unsupported");if(done)done();return;}
  _limitTarget=target;_limitFlags=flags;
@@ -187,6 +191,7 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
 }
 - (void)holdOp:(uint8_t)op periods:(uint16_t)periods done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
+ [self endLevelsRead];
  if(self.busy){if(done)done();return;}
  _holdPeriods=periods;
  if(_peerNow().length&&_allowed()&&!self.holdSupported){_note=TIOText(@"battery.hold.unsupported");if(done)done();return;}

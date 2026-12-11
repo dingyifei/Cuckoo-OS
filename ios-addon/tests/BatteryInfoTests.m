@@ -656,7 +656,29 @@ static void Ages(void){@autoreleasepool{
  /* A readout whose right side gave no value: No value on that side. */
  {Fixture *f=[Fixture new];f->g.rightDead=YES;[f.link readAll:f.cb];TIOBatteryLevels v=TIOBatteryShownLevels(f.link);assert(v.level[0]>0&&v.level[1]<0&&v.noValue[1]&&!v.noValue[0]);}
 }}
+/* C37(47): a LIMIT, HOLD or RELEASE asked while the connection's levels read waits takes over at once, and so does a
+   request queued on the battery log's whenIdle. */
+static void Preempt(void){@autoreleasepool{
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.mute=YES;[f.link readLevels:f.cb];assert(f.link.busy&&f.wires.count==1);f->g.mute=NO;
+  [f.link limit:80 flags:0 done:f.cb];
+  printf("preempt limit during levels read: frames %lu last op %u limit known %d\n",(unsigned long)f.wires.count,(unsigned)Wire(f.wires.lastObject).op,f.link.limitKnown);
+  assert(f.done==2&&!f.link.busy&&f.wires.count==2&&Wire(f.wires[1]).op==TBQ_OP_LIMIT&&f.link.limitKnown&&[f.link limitWord:TBL_W_TARGET]==80);}
+ {Fixture *f=[Fixture new];f->g.mute=YES;[f.link readLevels:nil];f->g.mute=NO;[f.link hold:20 done:f.cb];
+  assert(f.done==1&&f.wires.count==2&&Wire(f.wires[1]).op==TBQ_OP_HOLD&&f.link.holdKnown);
+  f->g.mute=YES;[f.link forgetReadout];[f.link readLevels:nil];f->g.mute=NO;[f.link releaseHold:f.cb];assert(f.done==2&&Wire(f.wires.lastObject).op==TBQ_OP_RELEASE&&!f.link.busy);}
+ /* A page readout is not taken over by a LIMIT: busy, nothing sent. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.mute=YES;[f.link readAll:nil];[f.link limit:80 flags:0 done:f.cb];assert(f.done==1&&f.wires.count==1&&f.link.busy);[f.link cancel];}
+ /* The battery log's queue (LimitSend goes through it) does not wait for a levels read. */
+ {NSURL *dir=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"battery-preempt-%u",arc4random()]]];
+  NSDate *(^now)(void)=^{return [NSDate dateWithTimeIntervalSince1970:1764633600];};
+  Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;TIOBatteryRecorder *rec=[[TIOBatteryRecorder alloc]initWithLink:f.link directory:dir clock:now];
+  f->g.mute=YES;[f.link readLevels:nil];f->g.mute=NO;__block BOOL ran=NO;
+  [rec whenIdle:^{ran=YES;[f.link limit:80 flags:0 done:nil];}];
+  printf("preempt whenIdle during levels read: ran %d\n",ran);
+  assert(ran&&Wire(f.wires.lastObject).op==TBQ_OP_LIMIT&&f.link.limitKnown);
+  [NSFileManager.defaultManager removeItemAtURL:dir error:nil];}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

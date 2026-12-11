@@ -138,6 +138,8 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
  * nothing while the link is busy, when a readout of these glasses is known, when not allowed, or unless the capability bits are known to carry the readout
  * (stricter than readAll, which also tries with no sample). A readout or sample asked for while it runs takes over. */
 - (void)readLevels:(void(^)(void))done;
+/* Busy with readLevels: a readout, a sample, a hold, a release or a LIMIT asked for now ends it and goes out at once. */
+@property(nonatomic,readonly) BOOL levelsReading;
 /* The glasses connected again: the readout of their last connection is no longer shown as theirs (known NO). */
 - (void)forgetReadout;
 /* The capability bits in use: the source's when it has them, else the last nonzero bits the connected peer reported
