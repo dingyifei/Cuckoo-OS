@@ -100,6 +100,11 @@ enum {
 };
 enum { TMC_INSTALL_NONE = 0, TMC_INSTALL_DONE = 1, TMC_INSTALL_REFUSED_LITERALS = 2, TMC_INSTALL_REFUSED_WORDS = 3 };
 enum { TMC_BLOCK_STATUS = 1u, TMC_BLOCK_PHASE = 2u, TMC_BLOCK_EVIDENCE = 4u, TMC_BLOCK_BUSY = 8u, TMC_BLOCK_DISABLED = 16u };
+/* Why the last P4-resume check did not fire (DESIGN-v2.2.md §3): the ANCS completion's status; ANCS's +5 not 0; ours still
+ * pending; under 5 s since this link's last resume; 3 resumes on this link without READY; 32 resumes this boot that did not
+ * reach READY; a SEARCH-phase pause (no EU); disabled. */
+enum { TMC_RB_STATUS = 1u, TMC_RB_BUSY = 2u, TMC_RB_PENDING = 4u, TMC_RB_SPACING = 8u, TMC_RB_BOUND = 16u, TMC_RB_CAP = 32u,
+       TMC_RB_NO_EU = 64u, TMC_RB_DISABLED = 128u };
 enum { TMC_FAIL_NONE = 0, TMC_FAIL_DISCOVER_CALL, TMC_FAIL_SEARCH, TMC_FAIL_SUBSCRIBE_CALL, TMC_FAIL_TRACK_CALL, TMC_FAIL_PLAYER_CALL,
        TMC_FAIL_SUBSCRIBE_DONE, TMC_FAIL_TRACK_DONE, TMC_FAIL_PLAYER_DONE, TMC_FAIL_UNEXPECTED,
        TMC_FAIL_EU_FIND };   /* appended (never renumber): the Entity Update lookup missed or gave handle 0 */

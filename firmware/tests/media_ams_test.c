@@ -109,6 +109,8 @@ static void oracle(bool allow_leak) {
 }
 
 static void publish(void *ctx) { (void)ctx; table = TMA_W_ALL; }
+/* A long case outgrows the queue: check the oracle so far, then start the queue and the log again (nothing queued). */
+static void flush(void) { assert(qh == qt); oracle(false); qh = qt = nlog = 0; }
 static void reset(void) {
   memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
   our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0; hold = have_held = preempt = false;
@@ -399,12 +401,132 @@ int main(void) {
   push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
   push(disc_done(B, false)); push(disc_result(B, u1801, 1, 9, false)); run(); oracle(false); assert(!st.cnt.search_passed && st.phase == TMA_SEARCH);
 
-  // S13: P4 after READY: Service Changed stops AMS for the link; EU updates are dropped, not handed to ANCS; no restart.
-  reset(); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY);
-  unsigned calls = gatt_calls; push(note(A, SC, "sc", 2, false)); busy = 1; run(); assert(st.phase == TMA_STOPPED);
-  busy = 0; track(A, 2, "Later"); push(sub_done(A, ANCS_NS, 0, false)); push(wr_done(A, ANCS_CP, 0, false)); run();
-  oracle(false); assert(gatt_calls == calls && tma_read(&st, &snap, &stopped) && stopped);
-  assert(st.cnt.stops == 1 && st.cnt.notify_dropped >= 1 && st.cnt.ready == 1);
+  // S13 (DESIGN-v2.2.md §P4-resume): Service Changed after READY pauses AMS on the link (STOPPED, the EU a drop filter, the
+  // stopped flag); while ANCS rediscovers (+5 == 1) nothing resumes. ANCS's first status-0 completion with +5 back at 0 resumes
+  // with exactly the two attribute writes on the kept EU (no search, no lookup, no subscribe); READY clears the stopped flag,
+  // and EU updates are applied again.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY);
+  unsigned calls = gatt_calls; clock_ms = 70000; push(note(A, SC, "sc", 2, false)); busy = 1; run();
+  assert(st.phase == TMA_STOPPED && st.pause_from == TMA_READY && st.cnt.stops == 1 && st.cnt.pause_ms == 70000 && st.cnt.pause_phase == TMA_READY);
+  track(A, 2, "Later"); push(sub_done(A, ANCS_NS, 0, false)); run();
+  assert(st.cnt.notify_dropped == 1 && st.cnt.resume_blocked == TMC_RB_BUSY && !st.cnt.resumes && gatt_calls == calls);
+  assert(tma_read(&st, &snap, &stopped) && stopped);
+  busy = 0; clock_ms = 70700; push(sub_done(A, ANCS_DS, 0, false)); run();
+  assert(gatt_calls == calls + 2 && st.phase == TMA_READY && st.cnt.ready == 2 && st.cnt.resumes == 1 && st.cnt.resumed_ready == 1);
+  assert(st.cnt.resume_ms == 70700 && !st.resumes_run && !st.pause_from && !st.cnt.resume_blocked && st.cnt.searches == 1 && !st.disabled);
+  track(A, 2, "Again"); run(); oracle(false);
+  assert(tma_read(&st, &snap, &stopped) && !stopped && snap.title_len == 5 && !memcmp(snap.title, "Again", 5));
+
+  // SR1: a Service Changed in each phase. SEARCH: no EU, so it stays stopped for the link (NO_EU), with no GATT call.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "a", 1, false)); run();
+  ams_present = false; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; assert(st.phase == TMA_STOPPED && st.pause_from == TMA_SEARCH);
+  calls = gatt_calls; clock_ms += 60000; push(sub_done(A, ANCS_NS, 0, false)); push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
+  assert(st.cnt.resume_blocked == TMC_RB_NO_EU && st.cnt.resume_checks == 2 && !st.cnt.resumes && gatt_calls == calls && st.phase == TMA_STOPPED);
+  // SUBSCRIBE, WRITE_TRACK, WRITE_PLAYER: our step's late completion is owed (PENDING) until it is absorbed, never passed;
+  // then the resume subscribes again on the kept EU without a lookup (3 calls) after a SUBSCRIBE-phase pause, or writes from
+  // the track list (2 calls) after a write-phase pause.
+  { static const uint8_t ph[3] = {TMA_SUBSCRIBE, TMA_WRITE_TRACK, TMA_WRITE_PLAYER};
+    for (unsigned k = 0; k < 3; k++) {
+      reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "b", 1, false)); run();
+      hold = true; push(wr_done(A, ANCS_CP, 0, false)); run();
+      for (unsigned j = 0; j < k; j++) { hold = true; push(held); have_held = false; run(); }
+      assert(st.phase == ph[k] && have_held && st.pending);
+      busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; assert(st.phase == TMA_STOPPED && st.pause_from == ph[k]);
+      calls = gatt_calls; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.cnt.resume_blocked == TMC_RB_PENDING && gatt_calls == calls);
+      push(held); have_held = false; run(); assert(!st.pending && st.phase == TMA_STOPPED && gatt_calls == calls);   /* absorbed */
+      uint8_t find = st.cnt.find_status;
+      push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
+      assert(gatt_calls == calls + (k ? 2u : 3u) && st.phase == TMA_READY && st.cnt.resumes == 1 && st.cnt.resumed_ready == 1);
+      assert(st.cnt.find_status == find && st.cnt.searches == 1 && st.cnt.ready == 1 && !st.disabled);
+    } }
+
+  // SR2 (A2): 5 s between two resumes on one link. The first resume after a pause is not delayed.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); clock_ms = 100000;
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(sub_done(A, ANCS_NS, 0, false)); run();
+  assert(st.cnt.resumes == 1 && st.phase == TMA_READY && st.cnt.resume_ms == 100000);
+  clock_ms = 101000; busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0;
+  calls = gatt_calls; clock_ms = 104999; push(sub_done(A, ANCS_NS, 0, false)); run();
+  assert(st.cnt.resume_blocked == TMC_RB_SPACING && gatt_calls == calls && st.phase == TMA_STOPPED);
+  clock_ms = 105000; push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
+  assert(st.cnt.resumes == 2 && st.phase == TMA_READY && gatt_calls == calls + 2 && st.cnt.resume_ms == 105000);
+
+  // SR3: the per-link bound. Three resumes each cut by a second Service Changed during the writes (each pauses again with a
+  // write owed, which is absorbed; each resume starts again at the track write); the fourth check is BOUND and the link stays
+  // stopped until disconnect. The next link starts fresh with the ordinary search, and its resumes work.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A);
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0;
+  for (unsigned k = 0; k < 3; k++) {
+    clock_ms += 5000; hold = true; push(wr_done(A, ANCS_CP, 0, false)); run();
+    assert(st.resumes_run == k + 1 && st.phase == TMA_WRITE_TRACK && have_held && st.resuming);
+    busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; assert(st.phase == TMA_STOPPED && st.pause_from == TMA_WRITE_TRACK);
+    push(held); have_held = false; run(); assert(!st.pending);
+  }
+  clock_ms += 5000; calls = gatt_calls; push(wr_done(A, ANCS_CP, 0, false)); clock_ms += 60000; push(sub_done(A, ANCS_NS, 0, false)); run(); oracle(false);
+  assert(st.cnt.resume_blocked == TMC_RB_BOUND && gatt_calls == calls && st.cnt.resumes == 3 && !st.cnt.resumed_ready && st.cnt.stops == 4);
+  push(ev(EV_DISCONNECT, A)); run(); assert(!st.resumes_run && !st.resuming && !st.pause_from && !st.link_resumed);
+  ancs_connect(A); assert(st.phase == TMA_READY && st.cnt.searches == 2);
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(sub_done(A, ANCS_NS, 0, false)); run(); oracle(false);
+  assert(st.phase == TMA_READY && st.cnt.resumes == 4 && st.cnt.resumed_ready == 1);
+  // ... and READY resets the bound: four Service Changed cycles that each reach READY all resume.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A);
+  for (unsigned k = 0; k < 4; k++) { clock_ms += 5000; busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(wr_done(A, ANCS_CP, 0, false)); run();
+    assert(st.phase == TMA_READY && !st.resumes_run && st.cnt.resumes == k + 1); }
+  oracle(false);
+
+  // SR4: the boot cap counts resumes that did not reach READY. 32 of them, over links (at most 3 per link): the 33rd check,
+  // on a fresh link, is CAP.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL);
+  while (st.cnt.resumes < 32) {
+    ancs_connect(A); busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0;
+    for (unsigned k = 0; k < 3 && st.cnt.resumes < 32; k++) {
+      clock_ms += 5000; hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(have_held);
+      busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(held); have_held = false; run();
+    }
+    push(ev(EV_DISCONNECT, A)); run(); flush();
+  }
+  ancs_connect(A); busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0;
+  clock_ms += 5000; calls = gatt_calls; push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
+  assert(st.cnt.resume_blocked == TMC_RB_CAP && gatt_calls == calls && st.cnt.resumes == 32 && !st.cnt.resumed_ready && st.phase == TMA_STOPPED);
+  // 40 cycles that each reach READY on one link: the 41st still resumes (successes never use up the cap).
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); flush();
+  for (unsigned k = 0; k < 41; k++) {
+    clock_ms += 5000; busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(wr_done(A, ANCS_CP, 0, false)); run();
+    assert(st.phase == TMA_READY && st.cnt.resumes == k + 1 && st.cnt.resumed_ready == k + 1); flush();
+  }
+  assert(st.cnt.ready == 42 && !st.cnt.resume_blocked);
+
+  // SR5: a disconnect during a resume with our write owed: the per-link fields go, the late completion is dropped (N5), and the
+  // next link adopts, gets C1 evidence and runs the ordinary search.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A);
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; hold = true; push(wr_done(A, ANCS_CP, 0, false)); run();
+  assert(st.phase == TMA_WRITE_TRACK && st.resuming && st.pending == TMA_W_WRITE);
+  push(ev(EV_DISCONNECT, A)); run(); assert(!st.conn && !st.pending && !st.resuming && !st.resumes_run && st.phase == TMA_IDLE);
+  deleted = A; push(held); have_held = false; run(); deleted = NULL;
+  ancs_connect(B); oracle(false); assert(st.conn == B && st.phase == TMA_READY && st.cnt.searches == 2 && st.cnt.resumes == 1 && !st.cnt.resumed_ready);
+
+  // SR6: refusals. A non-zero-status ANCS completion is STATUS; disabled while paused is DISABLED, and the words nothing of ours
+  // can arrive on go back (the EU keeps its drop filter until disconnect).
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A);
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; calls = gatt_calls;
+  push(wr_done(A, ANCS_CP, 3, false)); run(); assert(st.cnt.resume_blocked == TMC_RB_STATUS && gatt_calls == calls);
+  tma_disable(&st); push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
+  assert(st.cnt.resume_blocked == TMC_RB_DISABLED && gatt_calls == calls && !(table & (TMA_W_WRITE | TMA_W_SUBSCRIBE)) && (table & TMA_W_NOTIFY));
+  push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);
+
+  // SR7: a resume write that fails with status 3 is absorbed, never passed to ANCS, and disables the feature (as on the first
+  // start). Ops: the first start's subscribe, track and player, then the resume's track write.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); our_status[3] = 3; ancs_connect(A);
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
+  assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.fail_site == TMC_FAIL_TRACK_DONE && st.cnt.fail_status == 3 && st.cnt.resumes == 1 && !st.cnt.resumed_ready);
+
+  // SR8: notify-path purity while paused: EU and ANCS notifications, +5 toggling, make no GATT call and no resume; the pause
+  // is not counted again.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A);
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); uint32_t paused_at = st.cnt.pause_ms; calls = gatt_calls;
+  for (unsigned k = 0; k < 20; k++) { busy = (int)(k & 1); clock_ms += 3000; track(A, 2, "x"); push(note(A, ANCS_NS, "n", 1, false)); run(); }
+  busy = 0; oracle(false);
+  assert(gatt_calls == calls && !st.cnt.resumes && !st.cnt.resume_checks && st.cnt.stops == 1 && st.cnt.pause_ms == paused_at && st.phase == TMA_STOPPED);
 
   // S14: Service Changed while our write is due, then a disable: the write word stays ours until that completion, which
   // is absorbed (with phase alone the word went back and the completion reached ANCS: REVIEW-BUILD finding 3).
@@ -433,7 +555,7 @@ int main(void) {
   reset(); table = TMA_W_ALL; ancs_connect(A); track(A, 2, "x"); queue[qt - 1].ours = false; run(); oracle(false); assert(!gatt_calls);
 
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
-       "disable with a pending op, missing anchor, malloc residual, P4, second link, not installed; S14 stop then disable with a write due, "
+       "disable with a pending op, missing anchor, malloc residual, P4-resume, second link, not installed; SR1-SR8 the Service Changed resume in each phase, spacing, bound, boot cap on unready resumes, disconnect, refusals, a failed resume write, notify purity; S14 stop then disable with a write due, "
        "stopped across a reconnect; R1-R9 a late step, the search included, only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "
        "completion claimed, a busy one passed and counted once per search, failed and bad results, two groups, reconnect, another link)");
   return 0;
