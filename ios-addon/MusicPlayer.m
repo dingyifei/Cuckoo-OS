@@ -297,8 +297,8 @@ static BOOL SameTrack(NSDictionary *a,NSDictionary *b){
  if(!_state||!_fromGlasses||_lyrics.count||_lyricsLoading)return;
  if(!_lyricsEnabled){_lyrics=@[@{@"ms":@0,@"text":TIOText(@"music.lyrics.off")}];if(_sentTicket==_ticket)[_bridge assetsCover:nil lyrics:_lyrics];return;}
  _lyricsLoading=YES;NSUInteger ticket=_ticket,revision=_revision;NSDictionary *state=_state;__weak typeof(self) weak=self;
- // No track id: the glasses' generation restarts with the glasses, so it is no cache key.
- [TMSpotifyLyrics.shared lyricsForID:@"" title:TMPlayerString(state[@"title"]) artist:TMPlayerString(state[@"artist"]) album:TMPlayerString(state[@"album"]) durationMs:[state[@"duration_ms"] unsignedIntValue] done:^(NSArray *rows,NSString *kind,BOOL failed){TMPlayerOnMain(^{
+ NSString *cacheKey=[NSString stringWithFormat:@"glasses:%@|%@|%ld",state[@"title"],state[@"artist"],lround([state[@"duration_ms"] doubleValue]/1000)];
+ [TMSpotifyLyrics.shared lyricsForID:cacheKey title:TMPlayerString(state[@"title"]) artist:TMPlayerString(state[@"artist"]) album:TMPlayerString(state[@"album"]) durationMs:[state[@"duration_ms"] unsignedIntValue] done:^(NSArray *rows,NSString *kind,BOOL failed){TMPlayerOnMain(^{
   TMPlayer *s=weak;if(!s||ticket!=s->_ticket||revision!=s->_revision||!s->_fromGlasses)return;s->_lyricsLoading=NO;
   if(!failed&&[kind isEqual:@"synced"]&&rows.count)s->_lyrics=[rows copy];
   else s->_lyrics=@[@{@"ms":@0,@"text":failed?TIOText(@"music.lyrics.error"):[kind isEqual:@"instrumental"]?TIOText(@"music.lyrics.instrumental"):TIOText(@"music.lyrics.none")}];

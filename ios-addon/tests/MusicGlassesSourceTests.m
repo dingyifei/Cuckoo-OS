@@ -151,7 +151,8 @@ int main(int argc,char **argv){@autoreleasepool{
  OwnerTime+=1;[player refreshNow];BOOL expired=!player.glassesSource;
  Publish(@"Other app",180000,100,YES);
  printf("T2 remote ownership: glasses %d, held %d, expired %d, resumed %d\n",first,held,expired,player.glassesSource);
- assert(first&&held&&expired&&player.glassesSource);
+ BOOL cacheKey=[LookupIDs.lastObject isEqual:@"glasses:Other app|Artist|180"];
+ printf("T2 resumed glasses cache key: %s\n",cacheKey?"present":"missing");assert(first&&held&&expired&&player.glassesSource&&cacheKey);
  // T4: don't open the provisional AMS version of the Spotify song while its forced poll is outstanding.
  Publish(@"App A",180000,0,YES);unsigned was=Opens;HoldPoll=YES;
  Publish(@"Local",194500,0,YES);BOOL waited=Opens==was&&[player.song[@"name"] isEqual:@"App A"];
