@@ -282,10 +282,10 @@ static BOOL SameTrack(NSDictionary *a,NSDictionary *b){
  NSDictionary *state=@{@"id":@"",@"type":@"glasses",@"title":now[@"title"],@"artist":now[@"artist"],@"album":now[@"album"],
                        @"playing":@(playing),@"progress_ms":@(position),@"duration_ms":@(duration),@"rate":now[@"rate"]};
  TMClockSample cur={.playing=playing,.position_ms=position,.duration_ms=duration,.at=at};
- // The duration is part of the key: an app can publish it after the title, and the glasses then send the same text with the
- // real duration. That set is a new track here, so lyrics asked with duration 0 (lrclib finds none) are asked again with it.
- // The duration changes only with the glasses' track generation, never with the clock, so this asks once per set.
- NSString *track=[NSString stringWithFormat:@"glasses:%@\x1f%u",TMPlayerTrackKey(state),duration];BOOL changed=![track isEqual:_trackID];BOOL drifted=TMClockDrifted(_sample,cur);
+ NSString *track=[@"glasses:" stringByAppendingString:TMPlayerTrackKey(state)];
+ uint32_t oldDuration=[_state[@"duration_ms"] unsignedIntValue];BOOL refined=duration!=oldDuration;
+ BOOL changed=![track isEqual:_trackID]||(refined&&(!oldDuration||fabs((double)duration-oldDuration)>2000));
+ BOOL drifted=refined||TMClockDrifted(_sample,cur);
  if(changed)[self beginTrack:track];
  _fromGlasses=YES;_sample=cur;_state=state;_fetchedAt=at;_status=playing?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
  [self fetchGlassesLyrics];

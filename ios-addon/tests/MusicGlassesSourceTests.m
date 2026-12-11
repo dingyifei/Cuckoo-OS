@@ -160,6 +160,13 @@ int main(int argc,char **argv){@autoreleasepool{
  NSMutableDictionary *paused=[Spotify mutableCopy];paused[@"playing"]=@NO;Spotify=paused;Publish(@"App B",214000,0,YES);
  printf("T4 handoff: waited %d, one OPEN %d, late assets %u, glasses %d\n",waited,oneOpen,StaleAssets,player.glassesSource);
  assert(waited&&oneOpen&&!StaleAssets&&player.glassesSource&&[player.song[@"name"] isEqual:@"App B"]);
+ // T5: a real duration replaces unknown; refining an already known duration only updates the clock.
+ Publish(@"Refined",0,0,YES);Publish(@"Refined",194470,100,YES);Spin(.35);
+ BOOL real=Synced(player)&&[Asks.lastObject isEqual:@194470];
+ Publish(@"Refined",194500,100,YES);was=Opens;unsigned clock=Clocks;NSUInteger asked=Asks.count;
+ Publish(@"Refined",194470,100,YES);
+ printf("T5 refinement: real %d, OPEN +%u, lookups +%lu, CLOCK +%u\n",real,Opens-was,(unsigned long)(Asks.count-asked),Clocks-clock);
+ assert(real&&Opens==was&&Asks.count==asked&&Clocks==clock+1&&Synced(player));
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
