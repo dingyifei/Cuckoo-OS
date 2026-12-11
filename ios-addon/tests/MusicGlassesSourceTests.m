@@ -37,13 +37,15 @@ BOOL TIOMediaSourceAvailable(void){return Now!=nil;}
 NSDictionary *TIOMediaNowPlaying(void){return Now;}
 
 // lrclib, recorded: each ask's duration; a duration of 0 finds nothing (as TMLRCLIBRows' 2 s window does), any other finds rows.
+// An ask with duration 0 is answered 0.3 s later, a real one at once, so the duration-0 answer can arrive after the set with
+// the duration (a slow lookup).
 static NSMutableArray<NSNumber *> *Asks;
 @implementation TMSpotifyLyrics
 + (instancetype)shared{static TMSpotifyLyrics *l;static dispatch_once_t once;dispatch_once(&once,^{l=[self new];});return l;}
 - (instancetype)initWithHTTP:(TMSpotifyHTTP)http{return [super init];}
 - (void)lyricsForID:(NSString *)trackID title:(NSString *)title artist:(NSString *)artist album:(NSString *)album durationMs:(uint32_t)durationMs done:(void(^)(NSArray *,NSString *,BOOL))done{
  [Asks addObject:@(durationMs)];
- dispatch_async(dispatch_get_main_queue(),^{
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((durationMs?0:0.3)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
   if(durationMs)done(@[@{@"ms":@0,@"text":@"line one"},@{@"ms":@5000,@"text":@"line two"}],@"synced",NO);else done(@[],@"none",NO);
  });
 }
@@ -66,7 +68,7 @@ int main(int argc,char **argv){@autoreleasepool{
  // The app publishes the title first: the glasses' first set has duration 0 (unknown), and lrclib finds nothing for it.
  Publish(@"Song A",0,0,YES);
  assert(player.glassesSource);assert(Asks.count==1&&Asks[0].unsignedIntValue==0);
- assert(player.lyrics.count==1&&[player.lyrics[0][@"text"] isEqual:TIOText(@"music.lyrics.none")]);
+ Spin(0.4);assert(player.lyrics.count==1&&[player.lyrics[0][@"text"] isEqual:TIOText(@"music.lyrics.none")]);
  // The duration arrives later: a new set with the same text. Lyrics are asked again with the real duration and found.
  Publish(@"Song A",215000,1200,YES);
  assert(Asks.count==2&&Asks[1].unsignedIntValue==215000);assert(Synced(player));
@@ -77,8 +79,13 @@ int main(int argc,char **argv){@autoreleasepool{
  // A new song with its duration at once: one ask, with that duration.
  Publish(@"Song B",180000,0,YES);assert(Asks.count==3&&Asks[2].unsignedIntValue==180000);assert(Synced(player));
  Spin(0.5);assert(Asks.count==3);
+ // A slow lookup: the duration arrives while the duration-0 ask is still out. The duration ask's rows show, and the late
+ // duration-0 answer ("none") is dropped: it belongs to the earlier set (an older ticket).
+ Publish(@"Song C",0,0,YES);assert(Asks.count==4&&Asks[3].unsignedIntValue==0);
+ Publish(@"Song C",200000,300,YES);assert(Asks.count==5&&Asks[4].unsignedIntValue==200000);assert(Synced(player));
+ Spin(0.5);assert(Synced(player));assert(Asks.count==5);
 
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
- puts("PASS music from any app: a duration that arrives later asks lrclib again with it; clock updates of the same song ask nothing");
+ puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
 }return 0;}
