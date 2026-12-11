@@ -36,7 +36,7 @@ bool tma_read(const TMAState *t, TMPSnapshot *out, bool *stopped) {
 bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
   if (!t || !publish_words || t->install_done) return false;
   t->install_done = 1;                                             /* C3: once per boot, set before the first store */
-  t->phase = TMA_IDLE; t->ours = TMA_W_ALL; t->conn = NULL; t->eu = 0; t->evidence = t->result_seen = t->search_issued = t->pending = 0;
+  t->phase = TMA_IDLE; t->ours = TMA_W_ALL; t->conn = NULL; t->eu = 0; t->evidence = t->result_seen = t->pre_seen = t->search_issued = t->pending = 0;
   t->deadline = 0;
   __atomic_store_n(&t->installed, 1, __ATOMIC_RELEASE);           /* C3: publish before the word stores */
   publish_words(ctx);
@@ -88,6 +88,9 @@ static void stop_link(TMAState *t) {
   t->phase = TMA_STOPPED; t->deadline = 0; set_stopped(t, true);
 }
 
+/* Each op stores pending, phase and the deadline after its synchronous stock call returns. Its completion is dispatched only
+ * after that because the client callbacks and our call run on stock's single uv worker (pool size 1, DESIGN §3,
+ * the uv_queue_work pool setup). With a larger pool the completion could race these stores (DEVICE-RESULT-1 §B5 row 2). */
 static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
   if (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) { stop_link(t); return; }
   int r = -1; unsigned site = TMC_FAIL_SUBSCRIBE_CALL;
@@ -110,30 +113,38 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
 void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
   if (!t->installed || !conn) return;
   if (conn == t->conn || !t->conn) {
-    t->conn = NULL; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = 0; t->search_issued = 0;
+    t->conn = NULL; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = t->pre_seen = 0; t->search_issued = 0;
     t->pending = 0; t->deadline = 0; set_stopped(t, true);
     snap_begin(t); t->snap.have_state = false; snap_end(t);         /* the player state was the old link's; the track stays */
     settle(t, s);                                                 /* disabled: every word goes back here (N5) */
   }
 }
 
+/* Stock delivers a search as its completion first (type-0 uuid, status), then one result per service group, FIFO on this
+ * word (DEVICE-RESULT-1 §1-§3: the SAL posts the completion before the results). So:
+ * - the AMS result itself ends our search: with status 0, start != 0 and end >= start we go on to SUBSCRIBE at once;
+ * - the one completion before it is ours and is claimed (counted), while ANCS's byte +5 is 0 (ANCS then ignores every
+ *   discover event, so nothing it acts on is taken). With +5 == 1 it is ambiguous: passed, and tma_after's busy rule
+ *   stops AMS on this link. A non-zero status fails the search at once;
+ * - no completion after our result is ever claimed: it belongs to ANCS (a Service Changed rediscovery), which would
+ *   otherwise wait for it until the link drops. */
 int tma_on_discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end) {
   int busy = s->ancs_busy(t->stock_ctx, conn);
   t->ancs_was_busy = (uint8_t)(busy == 1);
   if (!ours_conn(t, conn)) return TMA_PASS;
   if (!is_completion(uuid)) {
     if (!is_ams(uuid)) return TMA_PASS;                           /* ANCS never searches the AMS service */
-    if (t->phase == TMA_SEARCH && !t->result_seen && !status) { t->start = start; t->end = end; }
-    t->result_seen = 1; t->claimed++; t->cnt.ams_results++;
+    t->claimed++; t->cnt.ams_results++;
+    if (t->phase != TMA_SEARCH || t->result_seen) return TMA_CLAIM;   /* a second AMS group, or late after a stop: absorbed */
+    t->result_seen = 1; t->deadline = 0;
+    if (status || !start || end < start) { t->cnt.ams_absent++; fail(t, TMC_FAIL_SEARCH, status); stop_link(t); }
+    else { t->start = start; t->end = end; next_op(t, s, TMA_SUBSCRIBE); }
+    settle(t, s);
     return TMA_CLAIM;
   }
-  if (!t->result_seen) return TMA_PASS;                           /* claim-by-position: only right after our AMS result */
-  t->result_seen = 0; t->claimed++; t->cnt.completions++;
-  if (t->phase != TMA_SEARCH) return TMA_CLAIM;                   /* late, after a stop: absorbed */
-  t->deadline = 0;
-  if (status || !t->start || t->end < t->start) { t->cnt.ams_absent++; fail(t, TMC_FAIL_SEARCH, status); stop_link(t); }
-  else next_op(t, s, TMA_SUBSCRIBE);
-  settle(t, s);
+  if (t->phase != TMA_SEARCH || t->result_seen || t->pre_seen || busy != 0) return TMA_PASS;
+  t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++;
+  if (status) { fail(t, TMC_FAIL_SEARCH, status); stop_link(t); settle(t, s); }   /* no result follows a failed search */
   return TMA_CLAIM;
 }
 
@@ -204,7 +215,7 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
     if (blocked) { t->cnt.start_blocked++; t->cnt.blocked_bits = (uint8_t)blocked; }
     else {
       t->cnt.start_fires++; t->cnt.searches++;
-      t->search_issued = 1; t->result_seen = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
+      t->search_issued = 1; t->result_seen = t->pre_seen = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
       int r = s->discover(t->stock_ctx, conn, tma_ams_uuid);
       if (r) { t->cnt.discover_fails++; fail(t, TMC_FAIL_DISCOVER_CALL, (unsigned)r & 0xffu); stop_link(t); }
     }

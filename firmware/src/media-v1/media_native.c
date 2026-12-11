@@ -119,7 +119,7 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   case TMC_W_SEARCHES: return a->cnt.searches;
   case TMC_W_DISCOVER_FAILS: return a->cnt.discover_fails;
   case TMC_W_AMS_RESULTS: return a->cnt.ams_results;
-  case TMC_W_COMPLETIONS: return a->cnt.completions;
+  case TMC_W_COMPLETIONS: return a->cnt.pre_completions;
   case TMC_W_AMS_ABSENT: return a->cnt.ams_absent;
   case TMC_W_SUBSCRIBE: return b4(a->cnt.find_status, a->cnt.subscribe_call, a->cnt.subscribe_status, a->cnt.eu_found);
   case TMC_W_WRITES: return b4(a->cnt.track_call, a->cnt.track_status, a->cnt.player_call, a->cnt.player_status);

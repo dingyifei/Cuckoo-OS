@@ -18,6 +18,8 @@ static unsigned table;                 /* words currently ours (TMA_W_*) */
 static TMAState st; static bool anchor = true;
 static int busy = 0;                   /* ANCS's byte +5 */
 static bool ams_present = true; static uint8_t our_status[8]; static unsigned our_ops;
+static unsigned ams_groups = 1;        /* AMS service groups in one search's answer */
+static uint8_t search_status;          /* the status of our search's completion (stock posts no result after a non-zero one) */
 static uint32_t clock_ms;
 static void *deleted;                  /* the dispatcher drops events for a deleted conn (N5) */
 static unsigned gatt_calls, queued_search;
@@ -28,6 +30,7 @@ static void push(Ev e) { assert(qt < 256); queue[qt++] = e; }
 static Ev ev(int kind, void *conn) { Ev e; memset(&e, 0, sizeof e); e.kind = kind; e.conn = conn; return e; }
 static Ev disc_result(void *c, const uint8_t *u, uint16_t s, uint16_t e2, bool ours) { Ev e = ev(EV_DISCOVER, c); memcpy(e.uuid, u, 20); e.has_uuid = true; e.start = s; e.end = e2; e.ours = ours; return e; }
 static Ev disc_done(void *c, bool ours) { Ev e = ev(EV_DISCOVER, c); e.has_uuid = true; e.ours = ours; return e; }   /* type-0 uuid */
+static Ev disc_done_status(void *c, uint8_t s, bool ours) { Ev e = disc_done(c, ours); e.status = s; return e; }
 static Ev sub_done(void *c, uint16_t h, uint8_t s, bool ours) { Ev e = ev(EV_SUBSCRIBE, c); e.handle = h; e.status = s; e.enable = true; e.ours = ours; return e; }
 static Ev wr_done(void *c, uint16_t h, uint8_t s, bool ours) { Ev e = ev(EV_WRITE, c); e.handle = h; e.status = s; e.ours = ours; return e; }
 static Ev note(void *c, uint16_t h, const char *d, uint16_t n, bool ours) { Ev e = ev(EV_NOTIFY, c); e.handle = h; memcpy(e.data, d, n); e.len = n; e.ours = ours; return e; }
@@ -36,7 +39,10 @@ static Ev note(void *c, uint16_t h, const char *d, uint16_t n, bool ours) { Ev e
 static uint8_t next_status(void) { return our_ops < 8 ? our_status[our_ops++] : 0; }
 static int f_discover(void *ctx, void *conn, const uint8_t *u) { (void)ctx; gatt_calls++; assert(!memcmp(u, tma_ams_uuid, 20));
   if (busy) queued_search++;                               /* would queue behind ANCS: C1 must make this impossible */
-  if (ams_present) { push(disc_result(conn, tma_ams_uuid, AMS_START, AMS_END, true)); push(disc_done(conn, true)); }
+  /* Stock order (DEVICE-RESULT-1 §1-§2): the search's completion first, then one result per service group. Not found:
+     no callback at all. */
+  if (ams_present) { push(disc_done_status(conn, search_status, true));
+    if (!search_status) for (unsigned g = 0; g < ams_groups; g++) push(disc_result(conn, tma_ams_uuid, (uint16_t)(AMS_START + 0x10 * g), (uint16_t)(AMS_END + 0x10 * g), true)); }
   return 0; }
 static int find_ret; static uint16_t find_handle = EU;   /* the Entity Update lookup's answer */
 static int f_find(void *ctx, void *conn, uint16_t s, uint16_t e, const uint8_t *u, uint16_t *h) { (void)ctx; (void)conn; gatt_calls++;
@@ -97,7 +103,7 @@ static void oracle(bool allow_leak) {
 static void publish(void *ctx) { (void)ctx; table = TMA_W_ALL; }
 static void reset(void) {
   memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
-  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU;
+  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0;
 }
 /* ANCS's own connect sequence on c: discovery phase 1 (0x1801) and 2 (ANCS), then its three subscribes. */
 static const uint8_t u1801[TMA_UUID_BYTES] = {2, 0, 0, 0, 0x01, 0x18}, uancs[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xd0, 0x00, 0x2d, 0x12};
@@ -119,7 +125,8 @@ int main(void) {
   assert(!tma_install(&st, publish, NULL));                                            /* C3 latch */
   // Its counters (TMC_W_*): one adoption, evidence, one start, one search answered, EU found, every status 0, READY once.
   assert(st.cnt.adoptions == 1 && st.cnt.evidence == 1 && st.cnt.start_fires == 1 && st.cnt.searches == 1 && !st.cnt.discover_fails);
-  assert(st.cnt.ams_results == 1 && st.cnt.completions == 1 && !st.cnt.ams_absent && st.cnt.eu_found == 1 && st.cnt.find_status == 0);
+  assert(st.cnt.ams_results == 1 && st.cnt.pre_completions == 1 && !st.cnt.ams_absent && st.cnt.eu_found == 1 && st.cnt.find_status == 0);
+  assert(st.start == AMS_START && st.end == AMS_END);
   assert(st.cnt.subscribe_call == 0 && st.cnt.subscribe_status == 0 && st.cnt.track_call == 0 && st.cnt.track_status == 0);
   assert(st.cnt.player_call == 0 && st.cnt.player_status == 0 && st.cnt.ready == 1 && !st.cnt.fail_site && !st.cnt.off_reason);
   assert(st.cnt.notifies == 1 && st.cnt.applied == 1 && !st.cnt.notify_dropped);
@@ -139,9 +146,11 @@ int main(void) {
   ams_present = false; qh = 0; run(); assert(st.phase == TMA_SEARCH && gatt_calls == 1);
   ams_present = true; push(note(A, SC, "sc", 2, false));                               /* ANCS sets +5 in its notify callback */
   busy = 1; run();
-  push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true)); push(disc_done(A, true));   /* our late answer, first in line */
-  push(disc_result(A, u1801, 1, 9, false)); push(disc_done(A, false)); run(); busy = 0; push(disc_done(A, false)); run();
-  oracle(false); assert(st.phase == TMA_STOPPED);
+  /* our late answer, first in line, in stock order. Its completion arrives while ANCS's +5 is 1: ambiguous, so it is passed
+     (the stated residual, CHECK-DEVICE-RESULT-1 §6 risk 2); the AMS result after it is absorbed. */
+  push(disc_done(A, true)); push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true));
+  push(disc_done(A, false)); push(disc_result(A, u1801, 1, 9, false)); run(); busy = 0; push(disc_done(A, false)); run();
+  oracle(true); assert(leaks == 1 && st.phase == TMA_STOPPED && !st.cnt.pre_completions && st.cnt.ams_results == 1);
 
   // S3: ANCS re-subscribe crossing our subscribe; S4: ANCS Control Point write with status 3 while ours is pending.
   reset(); tma_install(&st, publish, NULL); ancs_connect(A);
@@ -207,9 +216,54 @@ int main(void) {
   cur = queue[qh++]; tmh_write(cur.conn, cur.status, cur.handle);
   anchor = false; run(); oracle(true); assert(leaks == 2);
 
-  // S12: the HAL-malloc residual: our completion with no AMS result in front is passed to ANCS (stated in the report).
+  // S12: the HAL-malloc case: our completion and no AMS result after it. The completion is claimed (ANCS idle), nothing
+  // advances, and the deadline decides.
   reset(); tma_install(&st, publish, NULL); ams_present = false; push(sub_done(A, ANCS_DS, 0, false)); run();
-  push(disc_done(A, true)); run(); oracle(true); assert(leaks == 1 && st.phase == TMA_SEARCH);
+  push(disc_done(A, true)); run(); oracle(false); assert(st.phase == TMA_SEARCH && st.cnt.pre_completions == 1 && !st.disabled);
+  clock_ms += 5001; tma_tick(&st, clock_ms); assert(st.disabled && st.cnt.off_reason == TMC_OFF_DEADLINE);
+
+  // D1 (DEVICE-RESULT-1): the device's order, completion then result, reaches SUBSCRIBE on the result itself, with no wait.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run();
+  push(wr_done(A, ANCS_CP, 0, false)); step(); assert(st.phase == TMA_SEARCH && qt - qh == 2);       /* start: completion, result queued */
+  step(); assert(st.phase == TMA_SEARCH && st.cnt.pre_completions == 1 && st.pre_seen && !st.result_seen);
+  step(); assert(st.phase == TMA_SUBSCRIBE && st.start == AMS_START && st.end == AMS_END && st.cnt.ams_results == 1);
+  run(); oracle(false); assert(st.phase == TMA_READY);
+  // D2: a type-0 completion after our result is never claimed: it goes to ANCS (the old result-then-completion order; on
+  // the device, ANCS's next rediscovery). Right after the result, at READY, and a second one.
+  reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run();
+  push(wr_done(A, ANCS_CP, 0, false)); step(); step(); step(); assert(st.phase == TMA_SUBSCRIBE);
+  push_next(disc_done(A, false)); step(); assert(nlog && ancs_log[nlog - 1].kind == EV_DISCOVER);
+  run(); assert(st.phase == TMA_READY); push(disc_done(A, false)); push(disc_done(A, false)); run(); oracle(false);
+  assert(st.cnt.pre_completions == 1);
+  // The same with the old fake order: result, then a completion. The result advances; the completion is ANCS's.
+  reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
+  push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
+  push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true)); push(disc_done(A, false)); run(); oracle(false);
+  assert(st.phase == TMA_READY && !st.cnt.pre_completions);
+  // D3: the leading completion while ANCS's +5 is 1: passed (ambiguous), and AMS stops on this link (busy rule).
+  reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
+  push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
+  busy = 1; push(disc_done(A, true)); run(); busy = 0; oracle(true);
+  assert(leaks == 1 && st.phase == TMA_STOPPED && !st.cnt.pre_completions && st.cnt.stops == 1);
+  push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true)); run(); oracle(true); assert(leaks == 1 && st.phase == TMA_STOPPED);   /* late result absorbed */
+  // D4: the leading completion with a non-zero status fails the search at once (no 5 s wait), with its status.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); search_status = 0x85; ancs_connect(A); oracle(false);
+  assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.fail_status == 0x85 && st.cnt.fail_phase == TMA_SEARCH);
+  assert(st.cnt.pre_completions == 1 && !st.cnt.ams_results && !st.deadline && st.cnt.find_status == 0xff);
+  // D5: two AMS groups in one answer: advance on the first, absorb the second.
+  reset(); tma_install(&st, publish, NULL); ams_groups = 2; ancs_connect(A); oracle(false);
+  assert(st.phase == TMA_READY && st.start == AMS_START && st.end == AMS_END && st.cnt.ams_results == 2 && st.cnt.pre_completions == 1);
+  // D6: only one completion is claimed per search: a second leading one (none is expected) goes to ANCS.
+  reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
+  push(wr_done(A, ANCS_CP, 0, false)); run(); push(disc_done(A, true)); push(disc_done(A, false)); run(); oracle(false);
+  assert(st.cnt.pre_completions == 1 && st.phase == TMA_SEARCH);
+  // D7: an AMS result with an empty or reversed range is a failed search (ams_absent, TMC_FAIL_SEARCH), never a lookup.
+  for (int k = 0; k < 2; k++) {
+    reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
+    push(wr_done(A, ANCS_CP, 0, false)); run(); push(disc_done(A, true));
+    push(disc_result(A, tma_ams_uuid, k ? AMS_END : 0, k ? AMS_START : 0, true)); run(); oracle(false);
+    assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.ams_absent == 1 && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.find_status == 0xff);
+  }
 
   // S13: P4 after READY: Service Changed stops AMS for the link; EU updates are dropped, not handed to ANCS; no restart.
   reset(); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY);
@@ -246,6 +300,6 @@ int main(void) {
 
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4, second link, not installed; S14 stop then disable with a write due, "
-       "stopped across a reconnect)");
+       "stopped across a reconnect; D1-D6 stock's completion-first search order)");
   return 0;
 }

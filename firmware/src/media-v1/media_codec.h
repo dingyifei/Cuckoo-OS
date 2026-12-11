@@ -61,7 +61,7 @@ enum {
   TMC_W_SEARCHES,        /* AMS service searches issued */
   TMC_W_DISCOVER_FAILS,  /* a search call refused at once */
   TMC_W_AMS_RESULTS,     /* AMS service results claimed */
-  TMC_W_COMPLETIONS,     /* search completions claimed */
+  TMC_W_COMPLETIONS,     /* search completions claimed: since TMG24 (93) only the one before our AMS result (pre_completions) */
   TMC_W_AMS_ABSENT,      /* search completed with a status, no AMS result or a bad range */
   TMC_W_SUBSCRIBE,       /* EU find status | subscribe call return | subscribe completion status | EU found (0/1) */
   TMC_W_WRITES,          /* track write call return | track completion status | player write call return | player completion status */
