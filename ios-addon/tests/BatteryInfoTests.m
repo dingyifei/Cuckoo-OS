@@ -648,7 +648,13 @@ static void Ages(void){@autoreleasepool{
   m->why[1]=TBL_WHY_UNSAFE;Query(f);v=TIOBatteryShownLevels(f.link);assert(v.level[1]<0&&v.noValue[1]);
   /* LOW_VCELL is a level just read; FULL_ONCE is not (the glasses read no level while charging to full). */
   m->why[0]=m->why[1]=TBL_WHY_LOW_VCELL;Query(f);v=TIOBatteryShownLevels(f.link);assert(v.level[0]>0&&v.level[1]>0&&!v.oldWords);
-  m->why[1]=TBL_WHY_FULL_ONCE;Query(f);v=TIOBatteryShownLevels(f.link);assert(v.level[0]>0&&v.level[1]<0&&!v.noValue[1]&&!v.oldWords);
+  /* C37(50): a side left empty next to a fresh one (its word is not one just read) says why, as NO_LEVEL does. */
+  m->why[1]=TBL_WHY_FULL_ONCE;Query(f);v=TIOBatteryShownLevels(f.link);
+  printf("age mixed full-once: left %ld right %ld right no value %d\n",(long)v.level[0],(long)v.level[1],v.noValue[1]);
+  assert(v.level[0]>0&&v.level[1]<0&&v.noValue[1]&&!v.noValue[0]&&!v.oldWords);
+  {uint32_t was=f->g.hold.last[1];f->g.hold.last[1]=0;Query(f);assert([f.link limitWord:TBL_W_WHY_RIGHT]==TBL_WHY_NO_SOURCE);v=TIOBatteryShownLevels(f.link);
+   printf("age mixed no-source: left %ld right %ld right no value %d\n",(long)v.level[0],(long)v.level[1],v.noValue[1]);
+   assert(v.level[0]>0&&v.level[1]<0&&v.noValue[1]&&!v.oldWords);f->g.hold.last[1]=was;}
   m->why[0]=TBL_WHY_FULL_ONCE;Query(f);v=TIOBatteryShownLevels(f.link);assert(v.level[0]>0&&v.level[1]>0&&v.oldWords);
   /* The limit off: the glasses read no level, and the words may be days old: nothing from them. */
   m->target=0;Query(f);v=TIOBatteryShownLevels(f.link);printf("age limit off: left %ld right %ld\n",(long)v.level[0],(long)v.level[1]);

@@ -191,8 +191,9 @@ BOOL TIOBatteryIsReply(NSDictionary *event);
  * with the limit off (the glasses then read no level), nor when that side's WHY is NO_LEVEL or UNSAFE. A word counts as
  * just read while its WHY is charging, held or low VCell and the reply is at most TIOBatteryLevelFreshSeconds old;
  * other words (oldWords YES) stand only next to each other, never next to a fresh value or an empty side, where the side
- * falls back to its readout or to nothing. noValue: an empty side the readout found unreadable, or whose level the
- * glasses could not read (NO_LEVEL, UNSAFE). */
+ * falls back to its readout or to nothing. noValue: an empty side the readout found unreadable, or one the glasses
+ * answered about with the limit on but with no level to show (NO_LEVEL, UNSAFE, or a word not shown: NO_SOURCE,
+ * FULL_ONCE). */
 typedef struct {NSInteger level[2];BOOL oldWords;BOOL noValue[2];} TIOBatteryLevels;
 /* A LEVEL word counts as just read for this long after its reply: the glasses' own TBL_STALE_PERIODS (20 x 500 ms). */
 extern const double TIOBatteryLevelFreshSeconds;

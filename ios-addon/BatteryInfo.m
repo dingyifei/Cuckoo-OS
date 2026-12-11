@@ -282,9 +282,10 @@ TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *l){
     back to its readout, or to nothing. */
  for(unsigned c=0;c<2;c++)if(old[c]&&(out.level[!c]<0||!old[!c])){out.level[c]=readout[c];old[c]=NO;}
  out.oldWords=old[0]||old[1];
- /* An empty side says why when it has one: the readout found nothing on it, or the glasses could not read its level. */
+ /* An empty side says why when it has one: the readout found nothing on it, or the glasses answered about it with the
+    limit on but gave no level to show (NO_LEVEL, UNSAFE, or a word not just read left out: NO_SOURCE, FULL_ONCE). */
  for(unsigned c=0;c<2;c++)if(out.level[c]<0){TIOBatterySide side=[l side:c];unsigned why=words?[l limitWord:TBL_W_WHY_LEFT+c]:TBL_WHY_OFF;
-  out.noValue[c]=TIOBatterySideUnreadable(&side)||why==TBL_WHY_NO_LEVEL||why==TBL_WHY_UNSAFE;}
+  out.noValue[c]=TIOBatterySideUnreadable(&side)||why!=TBL_WHY_OFF;}
  return out;
 }
 TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *l){
