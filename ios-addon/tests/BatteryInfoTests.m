@@ -1003,7 +1003,39 @@ static void NextArms(void){@autoreleasepool{
   assert(ok);
  }
 }}
-int main(void){@autoreleasepool{NextArms();
+static void ReviewedArms(void){@autoreleasepool{
+ for(unsigned k=0;k<5;k++){
+  Fixture *f=[Fixture new];f.caps=k==3?0:TD_CAPS_TMG20;
+  Later *timer=[Later new],*idle=[Later new];f.link.clock=^double{return 1234;};
+  TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.review",80);
+  TIOChargeLimitArmer *a=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){
+   if(k==2||k==4)[idle.blocks addObject:[b copy]];else b();
+  } after:timer.after capsRefresh:^BOOL{return YES;} changed:nil];
+  f.link.linkState=^NSInteger{return 1;};
+  f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[a refused:op flags:flags lost:lost];};
+  f.link.limitAnswered=^(const uint16_t *words){[a answered:words];};
+  NSString *label;unsigned got;
+  if(k<2){
+   // A recent resync arms the second case; its 30 s throttle is still in effect.
+   if(k){uint16_t off[TBA_WORDS]={0};[a answered:off];}else [a arm:0];
+   while([timer runOne]){}
+   f->g.hold.limit.target=0;f->g.mute=YES;[f.link readAll:nil];f->g.mute=NO;f->g.blocked=!k;WaitIdle(f.link);
+   f->g.blocked=NO;while([timer runOne]){}
+   got=Limits(f,80)-1;label=k?@"differing probe under throttle":@"blocked probe";
+  }else if(k<4){
+   [a refused:TBQ_OP_READ_PAGE flags:0 lost:NO];[timer runOne];[a armLater];
+   if(k==2)[idle runOne];else{f.caps=TD_CAPS_TMG20;[timer runOne];}
+   got=Limits(f,80);label=k==2?@"fast arm waiting for idle":@"fast arm waiting for caps";
+  }else{
+   [a arm:0];[timer runOne];st.shown=60;
+   [a send:0 link:f.link setting:st whenIdle:^(dispatch_block_t b){[idle.blocks addObject:[b copy]];} done:nil];
+   [a arm:2];while([idle runOne]){}
+   got=Limits(f,60);label=@"queued user choice 60";
+  }
+  printf("%s: sets %u\n",label.UTF8String,got);assert(got==1);
+ }
+}}
+int main(void){@autoreleasepool{ReviewedArms();NextArms();
  Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}
