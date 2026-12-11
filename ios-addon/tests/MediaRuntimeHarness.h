@@ -86,7 +86,8 @@ static NSDictionary *MediaEvent(NSString *peer,const TMNRecord *r){
  return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":peer,@"payload":[NSData dataWithBytes:pb length:n]}};
 }
 static void Play(uint32_t generation){
- TMNRecord t={0};t.kind=TMN_TRACK;t.pages=1;t.generation=generation;t.duration_ms=200000;CHECK(TIOMediaConsume(MediaEvent(Device,&t)));
+ TMNRecord t={0};t.kind=TMN_TRACK;t.pages=1;t.generation=generation;t.duration_ms=200000;t.text_pages[0]=1;CHECK(TIOMediaConsume(MediaEvent(Device,&t)));
+ TMNRecord title={.kind=TMN_TITLE,.pages=1,.generation=generation,.text={'A'}};CHECK(TIOMediaConsume(MediaEvent(Device,&title)));
  TMNRecord s={0};s.kind=TMN_STATE;s.pages=1;s.generation=generation;s.play=TMN_PLAY_PLAYING;s.rate100=100;CHECK(TIOMediaConsume(MediaEvent(Device,&s)));
  Drain();
 }

@@ -6,6 +6,22 @@
 #import "MediaFeed.h"
 #import "WireLog.h"
 
+/* Only the three source-selection properties the diagnostics read. */
+static BOOL Demo,GlassesSong,SignedIn;
+@interface TMPlayer:NSObject
+@end
+@implementation TMPlayer
++ (instancetype)shared{static TMPlayer *p;return p?: (p=[self new]);}
+- (BOOL)benchActive{return Demo;}
+- (BOOL)glassesSource{return GlassesSong;}
+@end
+@interface TMSpotifyAuth:NSObject
+@end
+@implementation TMSpotifyAuth
++ (instancetype)shared{static TMSpotifyAuth *a;return a?: (a=[self new]);}
+- (BOOL)signedIn{return SignedIn;}
+@end
+
 static NSMutableArray<NSDictionary *> *Notes;
 void TIOWireLogNativeNote(NSString *kind,NSDictionary *fields){[Notes addObject:@{@"kind":kind,@"fields":fields}];}
 
@@ -126,7 +142,7 @@ int main(void){
   NSUInteger tms=0,pages=0;for(NSUInteger i=n0;i<Notes.count;i++){if([Notes[i][@"kind"] isEqual:@"media.tms"]&&[Notes[i][@"fields"][@"op"] isEqual:@(TMQ_COUNTERS)])tms++;if([Notes[i][@"kind"] isEqual:@"media.counters"])pages++;
    for(id v in [Notes[i][@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);}
   CHECK(tms==TMC_PAGES&&pages==TMC_PAGES+1);   // one stale page noted too
-  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==7+12);Clean(nil);
+  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==8+12);Clean(nil);
   NSDictionary *byLabel=ByLabel(gr);
   CHECK([byLabel[@"Feed glasses counters"] isEqual:([NSString stringWithFormat:@"0 s ago, %u pages",(unsigned)TMC_PAGES])]);
   CHECK([byLabel[@"Feed glasses diagnosis"] hasPrefix:@"AMS started earlier on this boot (1004 link(s) adopted, 1007 start(s)), but has not started since the last disconnect"]);   // the fixture's numbers: phase byte 0, starts non-zero
@@ -284,6 +300,24 @@ int main(void){
     CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-other",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}})); }
   CHECK((NSUInteger)Num(@"replies")==replies);
 
+  unsigned cleared=0;
+  for(unsigned pages=0;pages<=1;pages++){
+   uint32_t gen=100+pages*2;Play(gen);
+   TMNRecord empty={.kind=TMN_TRACK,.pages=1,.generation=gen+1,.text_pages={pages,pages,pages}};
+   TIOMediaConsume(MediaEvent(Device,&empty));
+   for(unsigned k=0;pages&&k<3;k++){TMNRecord blank={.kind=TMN_TITLE+k,.pages=1,.generation=gen+1};TIOMediaConsume(MediaEvent(Device,&blank));}
+   Drain();if(!TIOMediaNowPlaying())cleared++;
+  }
+  printf("empty track forms cleared: %u/2\n",cleared);CHECK(cleared==2);
+
+  NSArray *sources=@[@"none",@"glasses",@"Spotify signed in",@"demo"];
+  unsigned matched=0;
+  for(unsigned k=0;k<4;k++){
+   Demo=k==3;SignedIn=k>=2;GlassesSong=k>=1;
+   NSString *row=ByLabel(TIOMediaWireLogRows())[@"Feed player"];
+   if([row hasPrefix:[sources[k] stringByAppendingString:@": "]]&&row.length>[sources[k] length]+2)matched++;
+  }
+  printf("Feed player sources with reason: %u/4\n",matched);CHECK(matched==4);
   printf("media-feed-log: PASS (%u checks)\n",Checks);
  }
  return 0;

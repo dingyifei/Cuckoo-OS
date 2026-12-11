@@ -8,6 +8,8 @@
 #import <UIKit/UIKit.h>
 #if TIO_WIRE_LOG
 #import "WireLog.h"
+#import "MusicPlayer.h"
+#import "SpotifyAuth.h"
 #endif
 /* The app's switch link and feed. The phone keeps the glasses' last stored switch value (off by default) so the music
  * player can decide before the first reply of a session. */
@@ -166,7 +168,7 @@ void TIOMediaPageVisible(BOOL visible){
 }
 BOOL TIOMediaSourceAvailable(void){return TIOMediaSupported()&&TIOMediaSwitchOn();}
 NSDictionary *TIOMediaNowPlaying(void){
- TIOMediaFeed *f=Feed();NSDictionary *t=f.track,*s=f.state;if(!t)return nil;
+ TIOMediaFeed *f=Feed();NSDictionary *t=f.track,*s=f.state;if(![t[@"title"] length]&&![t[@"artist"] length]&&![t[@"album"] length])return nil;
  double position=[f positionMsAt:NSProcessInfo.processInfo.systemUptime];
  return @{@"title":t[@"title"],@"artist":t[@"artist"],@"album":t[@"album"],@"duration_ms":t[@"duration_ms"],@"generation":t[@"generation"],
           @"progress_ms":@(position<0?0:position),@"playing":@([s[@"playing"]boolValue]),@"rate":@(s?[s[@"stopped"]boolValue]?0:[s[@"rate"]doubleValue]:0)};
@@ -399,13 +401,18 @@ NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void){
  NSString *reply=[d[@"lastReplyAge"]doubleValue]<0?@"none":[NSString stringWithFormat:@"%@, on %@, %@, live %@, %@",[d[@"replyOp"]unsignedIntValue]?@"set":@"query",
   [d[@"replyOn"]boolValue]?@"yes":@"no",result<results.count?results[result]:[NSString stringWithFormat:@"%u",result],
   live<lives.count?lives[live]:[NSString stringWithFormat:@"%u",live],Age(d[@"lastReplyAge"])];
+ TMPlayer *player=TMPlayer.shared;
+ NSString *source=player.benchActive?@"demo: test song is active":
+                  TMSpotifyAuth.shared.signedIn?@"Spotify signed in: Spotify controls the player":
+                  player.glassesSource?@"glasses: Spotify is signed out and a glasses song is available":
+                  @"none: Spotify is signed out and no glasses song is selected";
  NSArray *base=@[@[@"Feed latch",whys[d[@"why"]]],
           @[@"Feed status asks",[d[@"asking"]boolValue]?[NSString stringWithFormat:@"asking, next in %.0f s",[d[@"nextAsk"]doubleValue]]:@"not asking"],
           @[@"Feed records",[NSString stringWithFormat:@"%@: good %@, bad %@, other glasses %@, link not up %@",d[@"records"],d[@"good"],d[@"bad"],d[@"otherPeer"],d[@"notLive"]]],
           @[@"Feed last record",Age(d[@"lastRecordAge"])],
           @[@"Feed songs",[NSString stringWithFormat:@"complete %@, dropped %@, pending %@, resend asks %@",d[@"setsComplete"],d[@"setsDropped"],d[@"pendingSets"],d[@"resendQueries"]]],
           @[@"Feed switch requests",[NSString stringWithFormat:@"%@ sent (%@ failed), %@ replies",d[@"requests"],d[@"requestsFailed"],d[@"replies"]]],
-          @[@"Feed last reply",reply]];
+          @[@"Feed last reply",reply],@[@"Feed player",source]];
  return [base arrayByAddingObjectsFromArray:GlassesRows()];
 }
 #endif
