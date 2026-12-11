@@ -195,6 +195,34 @@ def main():
         got_part = run("--text", part)
         assert got_part[-2] == "text gen=7 incomplete (1 pages missing)", got_part
         assert not any("Test" in l for l in got_part), got_part
+
+        # Two glasses boots in two capture files, both with generation 7 (it restarts at every boot). Boot B's song has
+        # another two-page title, and its title page 1 is missing. Each boot's set is joined on its own: A prints whole,
+        # B is incomplete, and no line mixes A's page 1 into B's title.
+        TITLE_B = "Other Song Name!ab"   # 16 + 2 bytes: two pages, as TITLE
+        out_b = subprocess.run([exe, TITLE_B, "B Artist", "B Album"], capture_output=True, check=True).stdout.decode()
+        fb = dict(line.split(" ", 1) for line in out_b.splitlines())
+        boots = os.path.join(tmp, "boots")
+        os.mkdir(boots)
+        with open(os.path.join(boots, "wirelog-20261210-020000.jsonl"), "w") as f:
+            for r in (n2d(1, fx["track"]), n2d(2, fx["title0"]), n2d(3, fx["title1"]), n2d(4, fx["artist0"]), n2d(5, fx["album0"])):
+                f.write(json.dumps(r) + "\n")
+        with open(os.path.join(boots, "wirelog-20261210-030000.jsonl"), "w") as f:
+            for r in (n2d(1, fb["track"]), n2d(2, fb["title0"]), n2d(4, fb["artist0"]), n2d(5, fb["album0"])):
+                f.write(json.dumps(r) + "\n")
+        texts = [l for l in run("--text", boots) if l.startswith("text ")]
+        assert texts == [text_line, "text gen=7 incomplete (1 pages missing)"], texts
+
+        # One file with two sets of the same generation (a boot boundary inside one file, or a set sent again after one
+        # was cut short): a TRACK starts a new set. The first, cut-off set prints as incomplete, and its title page 1
+        # never fills the second set's missing page 1.
+        one = os.path.join(tmp, "wirelog-one.jsonl")
+        with open(one, "w") as f:
+            for r in (n2d(1, fb["track"]), n2d(2, fb["title0"]), n2d(3, fb["title1"]),
+                      n2d(4, fx["track"]), n2d(5, fx["title0"]), n2d(6, fx["artist0"]), n2d(7, fx["album0"])):
+                f.write(json.dumps(r) + "\n")
+        texts = [l for l in run("--text", one) if l.startswith("text ")]
+        assert texts == ["text gen=7 incomplete (2 pages missing)", "text gen=7 incomplete (1 pages missing)"], texts
         print("tests.py: all checks passed (%d record lines, codec %s)" % (len(expect), os.path.basename(CODEC)))
         return 0
     finally:
