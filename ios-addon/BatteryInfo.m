@@ -93,7 +93,7 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  NSString *_peer,*_note;BOOL _known;TIOBatterySide _sides[TBA_CHIPS];uint32_t _request;unsigned _chip,_page,_lastResult,_pages;
  NSUInteger _epoch;void(^_done)(void);NSDate *_readAt;
  uint8_t _plan[TBA_CHIPS*TBA_PAGES];unsigned _steps,_step;   /* the readout's (chip << 4 | page) in the order asked */
- BOOL _staged,_levelsRead,_drop,_sentNotUp;   /* _sentNotUp: the request under way left while the link was not up */TIOBatterySide _stage[TBA_CHIPS];   /* _levelsRead: the request under way is readLevels' */double _sentAt;uint16_t _holdPeriods;
+ BOOL _staged,_levelsRead,_drop,_sentNotUp,_prevKnown;TIOBatterySide _prevSides[TBA_CHIPS];   /* _prev*: what a readout under way replaced */   /* _sentNotUp: the request under way left while the link was not up */TIOBatterySide _stage[TBA_CHIPS];   /* _levelsRead: the request under way is readLevels' */double _sentAt;uint16_t _holdPeriods;
  uint8_t _holdOp;           /* 0: the pending request is a page; TBQ_OP_HOLD / TBQ_OP_RELEASE / TBQ_OP_LIMIT: a hold or limit request */
  BOOL _holdKnown;NSString *_holdPeer;uint16_t _hold[TBA_WORDS];
  BOOL _limitKnown;NSString *_limitPeer;uint16_t _limit[TBA_WORDS];uint8_t _limitTarget,_limitFlags;NSUInteger _limitReplies;double _limitAt;
@@ -133,7 +133,11 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  /* A levels read counts only with both page 0 replies (also ones that found a side unreadable). Cut short (a LIMIT, a
     hold, a readout or sample taking over, a cancel, the timeout, a failed send), it leaves the readout as it was, so it
     is tried again. */
- BOOL keep=!_drop&&(!_levelsRead||((_stage[0].have&1)&&(_stage[1].have&1)));_drop=NO;
+ BOOL keep=!_drop&&(!_levelsRead||((_stage[0].have&1)&&(_stage[1].have&1)));
+ /* A readout (unstaged: it fills the sides on show) that ends before both page 0 replies puts back the readout shown
+    before it, or nothing known (the levels read then fills the card): never one side or none as current. */
+ if(!op&&!_staged&&!_drop&&!((_sides[0].have&1)&&(_sides[1].have&1))){keep=NO;memcpy(_sides,_prevSides,sizeof _sides);_known=_prevKnown;}
+ _drop=NO;
  if(!op&&keep){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
  _staged=NO;_levelsRead=NO;_note=note;_lastResult=result;_request=0;_holdOp=0;_epoch++;void(^done)(void)=_done;_done=nil;
  if(op==TBQ_OP_LIMIT){if(_holdEnded)_holdEnded(op,(uint16_t)(_limitTarget<<8|_limitFlags),result,result==TBA_R_OK?_limit:NULL);}
@@ -183,7 +187,8 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  for(unsigned i=0;!levels&&i<TBA_CHIPS*(_pages-1);i++){unsigned chip=interleaved?i%TBA_CHIPS:i/(_pages-1),page=1+(interleaved?i/TBA_CHIPS:i%(_pages-1));_plan[_steps++]=(uint8_t)(chip<<4|page);}
  /* A readout fills the sides on show from empty: nothing from an earlier one is shown as current. A sample fills a
     stage and shows it when it ends, so the page does not blank every few seconds while the log records. */
- _staged=interleaved;memset(_staged?_stage:_sides,0,sizeof _sides);if(!_staged)_known=YES;
+ _staged=interleaved;if(!_staged){_prevKnown=self.known;memcpy(_prevSides,_sides,sizeof _sides);}
+ memset(_staged?_stage:_sides,0,sizeof _sides);if(!_staged)_known=YES;
  _done=done?[done copy]:[^{} copy];_note=TIOText(@"battery.note.reading");
  [self sendStep];
 }
@@ -424,12 +429,12 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
  if(_resyncs>=3||(_resyncAt&&[self now]-_resyncAt<30))return;
  _resyncs++;_resyncAt=[self now];[self arm:0];
 }
-/* Bounded: at most 3 fast re-arms (2 s, each up to 4 LIMITs 2 s apart) until a reply matches, then armLater (30 s, at
-   most 10 per connection, shared with every other path). A refused set LIMIT is left to its own sender's retry. With
-   the limit chosen off, a lost reply sends nothing (the glasses' disarm is off already). */
+/* Re-arms through fastArm (bounded there). A refused set LIMIT is left to its own sender's retry. With the limit chosen
+   off nothing is sent, refused or lost (the glasses' disarm is off already). */
 - (void)refused:(uint8_t)op flags:(uint8_t)flags lost:(BOOL)lost{
  if(!_setting.chosen)return;
- if(lost&&!TIOBatteryLimitWireTarget(_setting.shown))return;
+ /* Off chosen: the glasses' disarm is off already, refused or lost: nothing is sent, the row and the counters stay. */
+ if(!TIOBatteryLimitWireTarget(_setting.shown))return;
  self.armedPeer=nil;self.pending=YES;self.note=_link.note;[self changed];
  if(op==TBQ_OP_LIMIT&&!(flags&TBL_F_QUERY))return;
  [self fastArm:2];
@@ -438,8 +443,10 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
    LIMIT reply no longer says what they do (nothing claims Saved until one does), and a chosen level is sent again 5 s
    later with fresh counters. Off chosen: nothing is sent (the base sends it only on a new device id). */
 - (void)noteDevice{_lastPeer=_link.currentPeer;}
-/* A fast re-arm, counted: at most 3 per link-up or connection (refusals, the link-up itself, the same id back), then
-   armLater (30 s, at most 10). So a link-up sends at most 52 LIMITs: 3 chains of up to 4, 2 s apart, then 10 of 4. */
+/* A fast re-arm, counted: the link-up itself, the same id back and refusals share 3 per link-up or connection, then
+   armLater (30 s, at most 10). While every reply is refused or missing, a link-up sends at most 52 LIMITs (3 chains of
+   up to 4, 2 s apart, then 10 of 4, 30 s apart). A matching reply resets the fast count, so otherwise the bound is
+   one re-arm per refusal, at least 2 s after it. */
 - (void)fastArm:(NSTimeInterval)after{if(_refusedArms<3){_refusedArms++;[self arm:after];}else [self armLater];}
 /* A device id set. Another id: new glasses, the counters start again and the setting is sent (as before). The same id
    back (the stock app's disconnect call cleared it with no notification, and the link may have come up before it

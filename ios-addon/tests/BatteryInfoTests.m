@@ -944,7 +944,32 @@ static void SameIdBack(void){@autoreleasepool{
   printf("rearm same id during refusals: limits sent %u least spacing %.0f s\n",Limits(f,80),least);
   assert(Limits(f,80)<=52&&least>=2&&armer.pending);}
 }}
+/* C37(65): a Battery page readout cut short before both page 0 replies (Back, the background, a refused or missing page
+   0) leaves the readout the card showed before: the card keeps both sides. */
+static void CutReadout(void){@autoreleasepool{
+ for(unsigned k=0;k<3;k++){Fixture *f=[Fixture new];
+  [f.link readLevels:nil];TIOBatteryLevels v=TIOBatteryCardLevels(f.link);assert(f.link.known&&v.level[0]>0&&v.level[1]>0);
+  if(k<2){f->g.muteAfter=f->g.commands+k;[f.link readAll:nil];assert(f.link.busy);[f.link cancel];}
+  else{f->g.blocked=YES;[f.link readAll:nil];f->g.blocked=NO;}
+  v=TIOBatteryCardLevels(f.link);
+  printf("cut readout after %u page 0 replies%s: known %d card left %ld right %ld\n",k<2?k:0,k==2?" (BLOCKED)":"",f.link.known,(long)v.level[0],(long)v.level[1]);
+  assert(f.link.known&&v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x7006));
+  /* A readout that gets both page 0 replies replaces it as before. */
+  f->g.muteAfter=f->g.commands+2;[f.link readAll:nil];[f.link cancel];TIOBatterySide l=[f.link side:0];assert(f.link.known&&l.have==0x01);}
+ /* No readout before: a cut-short one leaves nothing known, so the scheduler's next levels read can fill the card. */
+ {Fixture *f=[Fixture new];f->g.mute=YES;[f.link readAll:nil];[f.link cancel];assert(!f.link.known);f->g.mute=NO;[f.link readLevels:nil];assert(f.link.known);}
+}}
+/* C37(65): with the limit chosen Off, a BLOCKED reply sends nothing, leaves the row as it was and the counters alone. */
+static void OffBlocked(void){@autoreleasepool{
+ Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.offblocked",TIOBatteryLimitOff);
+ TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
+ f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};f->g.blocked=YES;
+ for(unsigned i=0;i<5;i++){[f.link sample:nil];while([later runOne]){}}
+ unsigned limits=0;for(NSData *d in f.wires)if(Wire(d).op==TBQ_OP_LIMIT)limits++;
+ printf("off blocked: limits sent %u pending %d\n",limits,armer.pending);
+ assert(limits==0&&!armer.pending&&!armer.note);
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}
