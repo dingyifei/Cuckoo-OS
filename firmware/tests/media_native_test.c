@@ -79,7 +79,21 @@ static TMedia *boot(void) { TMedia *m = media_boot(); assert(m); block = m; guar
 static uint32_t notify_ms(void *ctx) { return *(uint32_t *)ctx; }
 
 int main(void) {
-  // 1. Before the guard: nothing installed; statuses read 0xff (not happened); the switch file absent reads off.
+  // 0. Default on (DESIGN-v2.2.md §F3): no switch file at all. A query before the guard reads the switch: on, live WAITING.
+  // The guard's tick installs it (the guard is still the gate) with generation 0, and nothing is written to the disk.
+  { assert(bank_len[0] < 0 && bank_len[1] < 0);
+    TMedia *d = boot(); int pub = published; command(d, TMQ_QUERY, 0, true);
+    uint8_t raw[32]; TMRReply r; assert(tms_uncarrier(sent[sends - 1], 74, raw, true) && tmr_decode(raw, 32, &r));
+    assert(r.result == TMR_OK && r.on == 1 && r.live == TMR_LIVE_WAITING && !d->ams.installed);
+    now_ms = 29000; media_tick(d, true); assert(!d->ams.installed && published == pub);   /* guard not on yet */
+    guard = true; media_tick(d, true); assert(d->ams.installed && published == pub + 1 && d->sw.on && !d->sw.generation);
+    assert(byte(word(d, TMC_W_INSTALL), 0) == TMC_INSTALL_DONE && byte(word(d, TMC_W_INSTALL), 3) == 1 && !word(d, TMC_W_SWITCH_GEN));
+    assert(byte(word(d, TMC_W_STATE), 0) == TMR_LIVE_INSTALLED && bank_len[0] < 0 && bank_len[1] < 0);   /* no disk write */
+    // A boot with no query: the guard's tick reads the default and installs.
+    d = boot(); pub = published; media_tick(d, true); assert(!d->ams.installed); guard = true; media_tick(d, true);
+    assert(d->ams.installed && published == pub + 1 && bank_len[0] < 0 && bank_len[1] < 0);
+    puts("default on: PASS"); now_ms = 1000; published = 0; }   /* the cases below count publishes from 0 */
+  // 1. Before the guard: nothing installed; statuses read 0xff (not happened); the switch is not read yet, so live reads off.
   TMedia *m = boot();
   uint32_t w = word(m, TMC_W_INSTALL); assert(byte(w, 0) == TMC_INSTALL_NONE && !byte(w, 1) && !byte(w, 3));
   media_tick(m, true); assert(byte(word(m, TMC_W_INSTALL), 2) == 1);    /* the anchor shows before any install */

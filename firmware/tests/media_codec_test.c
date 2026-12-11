@@ -166,16 +166,28 @@ static void bank(Disk *d, unsigned b, unsigned on, uint32_t g) { tms_file_encode
 
 static void store(void) {
   Disk d = {0}; TMSIO io = {&d, rd, wr};
-  TMSStored s = tms_load(&io); assert(s.readable && !s.on && !s.generation);
+  TMSStored s = tms_load(&io); assert(s.readable && s.on && !s.generation && !d.writes);   /* never stored: on by default (F3) */
   assert(tms_store(&io, &s, 1) && s.on && s.generation == 1 && tms_load(&io).on);
   assert(tms_store(&io, &s, 0) && !s.on && s.generation == 2 && !tms_load(&io).on);
-  // Every bad form reads as off: short, long, bad CRC, version 2, on = 2.
-  for (int n = 0; n <= 21; n++) if (n != 20) { Disk x = {0}; bank(&x, 0, 1, 1); x.n[0] = n; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
+  // Every bad form reads as off: short, long, bad CRC, version 2, on = 2. A 0-byte bank with the other missing is no record
+  // at all (only a torn first-ever store, which reported a storage failure, leaves one): on by default (F3).
+  { Disk x = {0}; bank(&x, 0, 0, 1); x.n[0] = 0; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(t.on && t.readable && !t.generation); }
+  for (int n = 1; n <= 21; n++) if (n != 20) { Disk x = {0}; bank(&x, 0, 1, 1); x.n[0] = n; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   for (unsigned i = 0; i < 20; i++) for (unsigned b = 0; b < 8; b++) { Disk x = {0}; bank(&x, 0, 1, 1); x.bytes[0][i] ^= 1u << b; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   { Disk x = {0}; bank(&x, 0, 1, 1); x.bytes[0][4] = 2; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   { Disk x = {0}; uint8_t *p = x.bytes[0]; bank(&x, 0, 1, 1); p[5] = 2; uint32_t c = tmn_crc(p, 16); for (unsigned i = 0; i < 4; i++) p[16 + i] = (uint8_t)(c >> (8 * i)); TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   // Both banks bad, one bad, one unreadable.
   { Disk x = {0}; x.n[0] = x.n[1] = 5; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
+  /* F3: only two missing (0-byte) banks read on. One missing with the other short, a read error, or a stored off: off. */
+  { Disk x = {0}; x.n[1] = 5; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.on && t.readable); }
+  { Disk x = {0}; x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.on && !t.readable && !tms_store(&xi, &t, 0)); }
+  { Disk x = {0}; x.error[0] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.on && !t.readable); }
+  { Disk x = {0}; bank(&x, 1, 0, 1); TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.on && t.readable && t.generation == 1); }
+  { Disk x = {0}; bank(&x, 0, 0, 7); x.bytes[0][19] ^= 1; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }   /* the only record damaged */
+  /* From the default, off is stored as generation 1 and persists; an explicit on is stored too. */
+  { Disk x = {0}; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(t.on && !t.generation);
+    assert(tms_store(&xi, &t, 0) && !t.on && t.generation == 1 && x.writes == 1); TMSStored u = tms_load(&xi); assert(!u.on && u.generation == 1); }
+  { Disk x = {0}; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(tms_store(&xi, &t, 1) && t.on && t.generation == 1 && x.writes == 1); }
   { Disk x = {0}; bank(&x, 1, 1, 3); x.n[0] = 5; TMSIO xi = {&x, rd, wr}; assert(tms_load(&xi).on); }
   { Disk x = {0}; bank(&x, 0, 1, 3); x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !t.on && !tms_store(&xi, &t, 0)); }
   // An unreadable bank reads as off whichever bank failed: on (gen 2) then off (gen 3), and the newer bank's read fails; the same
