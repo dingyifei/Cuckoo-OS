@@ -240,8 +240,10 @@ int main(void) {
   for (unsigned k = 0; k < 40; k++) { clock_ms += 1000; tma_tick(&st, clock_ms); push(wr_done(A, ANCS_CP, 0, false)); run(); }   /* ANCS's burst goes on */
   assert(clock_ms - armed == 40000 && !st.disabled && st.phase == TMA_SUBSCRIBE && st.cnt.overdue == 1 && st.cnt.overdue_phase == TMA_SUBSCRIBE);
   assert(st.cnt.overdue_ms == armed + 30000 && !st.cnt.off_reason && table == TMA_W_ALL && st.cnt.track_call == 0xff);
-  push(held); have_held = false; run(); oracle(false);
+  assert(st.cnt.subscribe_ms == armed && !st.cnt.subscribe_done_ms);   /* TMG24 (102): the call's tick; no completion yet */
+  push(held); have_held = false; clock_ms += 7; run(); oracle(false);
   assert(st.phase == TMA_READY && st.cnt.subscribe_status == 0 && st.cnt.track_call == 0 && st.cnt.player_status == 0 && st.cnt.ready == 1 && !st.disabled);
+  assert(st.cnt.subscribe_done_ms == armed + 40007 && st.cnt.track_done_ms == armed + 40007 && st.cnt.player_done_ms == armed + 40007);   /* the fake answers the writes at once */
   // R2: each step overdue in turn (subscribe, track write, player write): each is marked once, with its phase, and its late
   // status-0 completion continues; the link reaches READY with three overdue marks.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();
@@ -267,6 +269,10 @@ int main(void) {
   push(ev(EV_DISCONNECT, A)); run(); assert(st.phase == TMA_IDLE && !st.conn && !st.pending && !st.deadline && !st.disabled);
   have_held = false; ancs_connect(B); oracle(false);
   assert(st.conn == B && st.phase == TMA_READY && st.cnt.searches == 2 && st.cnt.ready == 1 && st.cnt.overdue == 1);
+  // TMG24 (102): a new subscribe call clears the last link's completion ticks, so a link that never completes shows no latency.
+  assert(st.cnt.subscribe_done_ms && st.cnt.track_done_ms && st.cnt.player_done_ms);
+  push(ev(EV_DISCONNECT, B)); run(); push(note(A, ANCS_NS, "n", 1, false)); run(); hold = true; push(wr_done(A, ANCS_CP, 0, false)); run();
+  assert(st.phase == TMA_SUBSCRIBE && st.cnt.subscribe_ms == clock_ms && !st.cnt.subscribe_done_ms && !st.cnt.track_done_ms && !st.cnt.player_done_ms);
   // R5: switch-off while a step waits disables at once (reason SWITCH); its late completion is then absorbed, the word
   // goes back, and nothing more is issued.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();

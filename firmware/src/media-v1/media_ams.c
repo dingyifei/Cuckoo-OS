@@ -105,7 +105,8 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
   if (phase == TMA_SUBSCRIBE) {
     uint16_t h = 0; int f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_eu_uuid, &h);
     t->cnt.find_status = (uint8_t)f; t->cnt.eu_found = f == 0 && h;
-    if (!f && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); t->cnt.subscribe_call = (uint8_t)r; }
+    if (!f && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); t->cnt.subscribe_call = (uint8_t)r;
+      t->cnt.subscribe_ms = s->now_ms(t->stock_ctx); t->cnt.subscribe_done_ms = t->cnt.track_done_ms = t->cnt.player_done_ms = 0; }
     else { site = TMC_FAIL_EU_FIND; r = f ? f : -1; }   /* the lookup's own failure and status (0xff: it returned 0 with handle 0) */
     /* The failure status byte is the low byte of r, read together with find_status (TMC_W_SUBSCRIBE byte 0) as (find, status):
      * a 0 return with handle 0 is (0, 0xff); a nonzero return whose low byte is 0 (e.g. 0x100) is (0, 0); any other return f is
@@ -179,6 +180,8 @@ static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsig
   if (t->phase == TMA_STOPPED) { settle(t, s); return TMA_CLAIM; } /* absorbed after a stop (P4, disabled) */
   if (t->phase != expect) { fail(t, TMC_FAIL_UNEXPECTED, status); stop_link(t); settle(t, s); return TMA_CLAIM; }   /* unexpected for our handle */
   t->deadline = 0;
+  { uint32_t now = s->now_ms(t->stock_ctx);   /* the step's completion tick, late or not (TMC_W_DONE_DELTAS) */
+    if (expect == TMA_SUBSCRIBE) t->cnt.subscribe_done_ms = now; else if (expect == TMA_WRITE_TRACK) t->cnt.track_done_ms = now; else t->cnt.player_done_ms = now; }
   unsigned site = expect == TMA_SUBSCRIBE ? TMC_FAIL_SUBSCRIBE_DONE : expect == TMA_WRITE_TRACK ? TMC_FAIL_TRACK_DONE : TMC_FAIL_PLAYER_DONE;
   if (expect == TMA_SUBSCRIBE) t->cnt.subscribe_status = status; else if (expect == TMA_WRITE_TRACK) t->cnt.track_status = status; else t->cnt.player_status = status;
   if (status) { fail(t, site, status); stop_link(t); }        /* never passed on: status 3/4 would start pairing */

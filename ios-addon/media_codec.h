@@ -88,6 +88,11 @@ enum {
   /* Appended in TMG24 (94); never renumber. */
   TMC_W_RESULT_MS,       /* tick of the AMS result that ended the last search (0: none yet) */
   TMC_W_SEARCH_PASSED,   /* discover events on our link passed to ANCS while SEARCH (16) | our leading completion passed while ANCS was busy, in SEARCH or after the busy stop (8; not a subset of the first count) | status of the claimed completion before our result (0xff: none) */
+  /* Appended in TMG24 (102), the step latencies (DEVICE-RESULT-2); deltas in ms, saturating at 0xffff, which also means "not yet". */
+  TMC_W_SUBSCRIBE_MS,    /* tick when our subscribe call returned (0: none yet) */
+  TMC_W_DONE_DELTAS,     /* subscribe completion - subscribe call (16) | track write completion - subscribe completion (16) */
+  TMC_W_PLAYER_OVERDUE,  /* player write completion - track write completion (16) | steps marked overdue this boot (8, saturating) | phase of the last (8) */
+  TMC_W_OVERDUE_MS,      /* tick of the last overdue mark (0: none) */
   TMC_WORDS,
   TMC_WORDS_PER_PAGE = 4,
   TMC_PAGES = (TMC_WORDS + TMC_WORDS_PER_PAGE - 1) / TMC_WORDS_PER_PAGE

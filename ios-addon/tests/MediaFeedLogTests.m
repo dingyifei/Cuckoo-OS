@@ -128,7 +128,7 @@ int main(void){
   CHECK(tms==TMC_PAGES&&pages==TMC_PAGES+1);   // one stale page noted too
   NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==7+11);Clean(nil);
   NSDictionary *byLabel=ByLabel(gr);
-  CHECK([byLabel[@"Feed glasses counters"] isEqual:@"0 s ago, 10 pages"]);
+  CHECK([byLabel[@"Feed glasses counters"] isEqual:([NSString stringWithFormat:@"0 s ago, %u pages",(unsigned)TMC_PAGES])]);
   CHECK([byLabel[@"Feed glasses diagnosis"] hasPrefix:@"AMS started earlier on this boot (1004 link(s) adopted, 1007 start(s)), but has not started since the last disconnect"]);   // the fixture's numbers: phase byte 0, starts non-zero
   CHECK([byLabel[@"Feed glasses install"] hasPrefix:@"done, guard seen (1002 ms), installed at 1003 ms, anchor ok, switch on, live installed"]);
   CHECK([byLabel[@"Feed glasses AMS start"] isEqual:@"links adopted 1004, evidence 1005 (kind 0), starts 1007, blocked 1008 (last: evidence)"]);
