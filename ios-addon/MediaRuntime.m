@@ -305,7 +305,7 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
  if(!B(w[TMC_W_INSTALL],3))return @"Off on the glasses: the switch they stored is off.";
  if(install==TMC_INSTALL_NONE)return !B(w[TMC_W_INSTALL],1)?@"Not installed yet: waiting for the boot guard's decision (or the guard tripped on this boot).":
   !B(w[TMC_W_INSTALL],2)?@"Not installed: the lock anchor is missing.":@"Not installed yet.";
- if(site||off)return [NSString stringWithFormat:@"AMS stopped for this boot (%@). It starts again after the glasses restart.",site?@"a Bluetooth step failed: see Feed glasses failure":off==TMC_OFF_DEADLINE?@"no answer within 5 s":off==TMC_OFF_SWITCH?@"switched off":@"lock anchor lost"];
+ if(site||off)return [NSString stringWithFormat:@"AMS stopped for this boot (%@). It starts again after the glasses restart.",site?@"a Bluetooth step failed: see Feed glasses failure":off==TMC_OFF_DEADLINE?@"no answer within 5 s, on firmware before the overdue mark":off==TMC_OFF_SWITCH?@"switched off":@"lock anchor lost"];
  if(phase==5){
   unsigned sent=w[TMC_W_SENT_STATE]+w[TMC_W_SENT_TITLE]+w[TMC_W_SENT_ARTIST]+w[TMC_W_SENT_ALBUM]+w[TMC_W_SENT_TRACK];
   return sent?@"AMS running and records sent to the phone.":w[TMC_W_SEND_FAILS]?[NSString stringWithFormat:@"AMS running, but no record reached the phone: the glasses' link refused %u send(s).",w[TMC_W_SEND_FAILS]]:
@@ -323,7 +323,25 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
  // again (a new link adopted or not yet). The block bits are boot-wide too, so they are named as such.
  if(phase==0)return [NSString stringWithFormat:@"AMS started earlier on this boot (%u link(s) adopted, %u start(s)), but has not started since the last disconnect (%@).",
   w[TMC_W_ADOPTIONS],w[TMC_W_START_FIRES],blocked.count?[@"last block this boot: " stringByAppendingString:[blocked componentsJoinedByString:@", "]]:@"no start check blocked this boot"];
+ // TMG24 (101): a step past 30 s is only marked overdue and keeps waiting for the iPhone's answer. The overdue words are per
+ // boot, so the mark must be this link's (REVIEW-DEVICE2 m1). Subscribe and the writes: the mark comes after this link's
+ // subscribe call (word 40, stamped by every call). The search has no start tick: a mark older than the last subscribe call
+ // or AMS result is an earlier link's; a newer one may still be, so that line says "this link or an earlier one".
+ { unsigned op=B(w[TMC_W_PLAYER_OVERDUE],3);uint32_t om=w[TMC_W_OVERDUE_MS],sub=w[TMC_W_SUBSCRIBE_MS];
+  if(B(w[TMC_W_PLAYER_OVERDUE],2)&&op==phase){
+   if(phase>=2&&phase<=4&&sub&&om>=sub)
+    return [NSString stringWithFormat:@"AMS waiting for the iPhone: step %u has gone past 30 s (at %u ms). It goes on when the iPhone answers, or on the next link.",phase,om];
+   if(phase==1&&om>=sub&&om>=w[TMC_W_RESULT_MS])
+    return [NSString stringWithFormat:@"AMS searching: a search went past 30 s on this boot (last at %u ms), on this link or an earlier one. It goes on when the iPhone answers, or on the next link.",om];
+  } }
  return live==TMR_LIVE_RUNNING?@"AMS running.":[NSString stringWithFormat:@"AMS starting: %u search(es), %u AMS result(s).",w[TMC_W_SEARCHES],w[TMC_W_AMS_RESULTS]];
+}
+static NSString *Ms16(uint32_t start,uint32_t d){return !start||d==0xffffu?@"-":[NSString stringWithFormat:@"+%u ms",d];}
+static NSString *StepsRow(const uint32_t *w){
+ uint32_t s=w[TMC_W_SUBSCRIBE_MS],dd=w[TMC_W_DONE_DELTAS],po=w[TMC_W_PLAYER_OVERDUE];unsigned over=B(po,2);
+ return [NSString stringWithFormat:@"subscribe call at %@; subscribe done %@, track done %@, player done %@; overdue %u%@",
+  s?[NSString stringWithFormat:@"%u ms",s]:@"-",Ms16(s,dd&0xffffu),Ms16(s,dd>>16),Ms16(s,po&0xffffu),over,
+  over?[NSString stringWithFormat:@" (last in phase %u at %u ms)",B(po,3),w[TMC_W_OVERDUE_MS]]:@""];
 }
 // The glasses' counters as rows: numbers and fixed names only.
 static NSArray<NSArray<NSString *> *> *GlassesRows(void){
@@ -335,9 +353,9 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
  if(Glasses.have&&!Glasses.reading&&![Glasses.peer isEqual:TIOProtocolDevice()]){memset(Glasses.words,0,sizeof Glasses.words);Glasses.have=NO;read=@"not read yet (other glasses)";}
  if(!Glasses.have)return @[@[@"Feed glasses counters",read]];
  const uint32_t *w=Glasses.words;
- NSArray *installs=@[@"not yet",@"done",@"refused (stock literals)",@"refused (table words)"],*lives=@[@"off",@"waiting",@"installed",@"running",@"restart",@"refused"];
+ NSArray *installs=@[@"not yet",@"done",@"refused (stock literals)",@"refused (table words)"],*lives=@[@"off",@"waiting",@"installed, not running on this link yet",@"running",@"restart",@"refused"];
  NSArray *fails=@[@"none",@"search call",@"search result",@"subscribe call",@"track write call",@"player write call",@"subscribe done",@"track write done",@"player write done",@"unexpected",@"EU find"];   // TMC_FAIL_* order (media_codec.h)
- NSArray *offs=@[@"none",@"5 s deadline",@"anchor",@"switch off"];
+ NSArray *offs=@[@"none",@"5 s deadline (firmware before the overdue mark)",@"anchor",@"switch off"];
  NSString *(^pick)(NSArray *,unsigned)=^NSString *(NSArray *a,unsigned v){return v<a.count?a[v]:[NSString stringWithFormat:@"%u",v];};
  unsigned bits=B(w[TMC_W_EVIDENCE_KIND],1);NSMutableArray *why=[NSMutableArray new];
  if(bits&TMC_BLOCK_STATUS)[why addObject:@"status"];if(bits&TMC_BLOCK_PHASE)[why addObject:@"phase"];if(bits&TMC_BLOCK_EVIDENCE)[why addObject:@"evidence"];
@@ -359,6 +377,9 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
     w[TMC_W_COMPLETIONS],w[TMC_W_COMPLETIONS]?Status8(B(w[TMC_W_SEARCH_PASSED],3)):@"-",w[TMC_W_SEARCH_PASSED]&0xffffu,w[TMC_W_AMS_ABSENT],B(w[TMC_W_SEARCH_PASSED],2)]],
   @[@"Feed glasses subscribe",[NSString stringWithFormat:@"EU find %@, found %@, subscribe call %@, done %@",Status8(B(w[TMC_W_SUBSCRIBE],0)),B(w[TMC_W_SUBSCRIBE],3)?@"yes":@"no",
     Status8(B(w[TMC_W_SUBSCRIBE],1)),Status8(B(w[TMC_W_SUBSCRIBE],2))]],
+  // TMG24 (102), words 40-43: the subscribe call's tick, each step's completion latency (16-bit ms, 0xffff = not yet), the
+  // steps marked overdue (past 30 s; they keep waiting) and the last one's phase and tick. Firmware before (102) reads 0.
+  @[@"Feed glasses steps",StepsRow(w)],
   @[@"Feed glasses writes",[NSString stringWithFormat:@"track call %@, done %@; player call %@, done %@; ready %u (at %u ms)",Status8(B(w[TMC_W_WRITES],0)),Status8(B(w[TMC_W_WRITES],1)),
     Status8(B(w[TMC_W_WRITES],2)),Status8(B(w[TMC_W_WRITES],3)),w[TMC_W_READY],w[TMC_W_READY_MS]]],
   @[@"Feed glasses failure",[failure stringByAppendingFormat:@"; Service Changed stops %u",w[TMC_W_OFF_PHASE]>>8]],
@@ -373,7 +394,7 @@ NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void){
  NSDictionary *d=TIOMediaWireLogSnapshot();
  NSDictionary *whys=@{@"record":@"on, from a record",@"status":@"on, from status bit 15",@"noGlasses":@"off, no glasses",@"linkDown":@"off, link down",
                       @"awaitingLinkUp":@"off, waiting for link-up",@"statusWithoutBit":@"off, status without bit 15",@"noStatus":@"off, no status yet"};
- NSArray *results=@[@"ok",@"blocked",@"invalid",@"storage",@"unavailable"],*lives=@[@"off",@"waiting",@"installed",@"running",@"restart",@"refused"];
+ NSArray *results=@[@"ok",@"blocked",@"invalid",@"storage",@"unavailable"],*lives=@[@"off",@"waiting",@"installed, not running on this link yet",@"running",@"restart",@"refused"];
  unsigned result=[d[@"replyResult"]unsignedIntValue],live=[d[@"replyLive"]unsignedIntValue];
  NSString *reply=[d[@"lastReplyAge"]doubleValue]<0?@"none":[NSString stringWithFormat:@"%@, on %@, %@, live %@, %@",[d[@"replyOp"]unsignedIntValue]?@"set":@"query",
   [d[@"replyOn"]boolValue]?@"yes":@"no",result<results.count?results[result]:[NSString stringWithFormat:@"%u",result],

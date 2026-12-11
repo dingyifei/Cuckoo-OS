@@ -7,6 +7,7 @@
 #import "MusicPlayer.h"
 #import "SpotifyLyrics.h"
 #import "TIOLanguage.h"
+#include "diagnostics.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -31,9 +32,12 @@ NSString *TIOProtocolDevice(void){return @"peer";}
 void TDPDiagConfigure(NSURL *url){(void)url;}
 
 // The glasses' now playing, as MediaRuntime.m's TIOMediaNowPlaying() gives it.
+static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSDictionary *Now;
 BOOL TIOMediaSourceAvailable(void){return Now!=nil;}
+BOOL TIOMediaSupported(void){return NO;}
+uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)
 NSDictionary *TIOMediaNowPlaying(void){return Now;}
 
 // lrclib, recorded: each ask's duration; a duration of 0 finds nothing (as TMLRCLIBRows' 2 s window does), any other finds rows.
@@ -64,6 +68,11 @@ int main(int argc,char **argv){@autoreleasepool{
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  Asks=[NSMutableArray new];
  TMPlayer *player=TMPlayer.shared;assert(!player.glassesSource);
+ // Before anything is synced, the bridge's note follows the glasses' status (MusicPlayer.m wires TDGlassesCaps in).
+ Caps=0;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idleUnknown")]);
+ Caps=TD_CAPS_TMG24;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idle")]);
+ Caps=TD_CAPS_ALL;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idle")]);   // TMG4 has TMU1 too
+ Caps=0;
 
  // The app publishes the title first: the glasses' first set has duration 0 (unknown), and lrclib finds nothing for it.
  Publish(@"Song A",0,0,YES);

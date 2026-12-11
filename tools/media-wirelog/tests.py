@@ -59,7 +59,9 @@ int main(int argc, char **argv) {
   tms_carrier(car, raw, true); hex("tmcbad", car, 74);
   TMQCommand q3 = {56, TMQ_COUNTERS, 1}; tmq_encode(raw, &q3); tms_carrier(car, raw, false); hex("tms56", car, 74);
   /* The last page (TMG24 (94) appended words 38 and 39), and the word count the tool's WORDS list must match. */
-  TMCPage cl = {.request = 58, .page = TMC_PAGES - 1, .pages = TMC_PAGES, .words = {5, 4, 24270, 0x00000002u}}; tmc_encode(raw, &cl);
+  TMCPage c9 = {.request = 58, .page = 9, .pages = TMC_PAGES, .words = {5, 4, 24270, 0x00000002u}}; tmc_encode(raw, &c9);
+  tms_carrier(car, raw, true); hex("tmc9", car, 74);
+  TMCPage cl = {.request = 59, .page = TMC_PAGES - 1, .pages = TMC_PAGES, .words = {21329, 0x00460c35u, 0x02010041u, 51329}}; tmc_encode(raw, &cl);
   tms_carrier(car, raw, true); hex("tmclast", car, 74);
   printf("tmcwords %d\n", (int)TMC_WORDS);
   return 0;
@@ -176,7 +178,7 @@ def main():
             "21 %s rx TMN1 STATE gen=7 elapsed=12000 rate=1.00 play=playing flags=0" % (w % 21),
             "30 2026-12-10T01:03:30Z tx TMS set req=55 on=1 src=carrier",
             "31 2026-12-10T01:02:31Z rx TMR set req=55 on=1 result=ok live=running",
-            "32 2026-12-10T01:02:32Z rx TMC1 page=1/10 req=55 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000",
+            "32 2026-12-10T01:02:32Z rx TMC1 page=1/11 req=55 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000",
             "33 2026-12-10T01:03:33Z tx TMS counters req=56 page=1 src=carrier",
             "34 2026-12-10T01:02:34Z rx TMC1 page=1/10 req=56 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000 src=note",
             "35 2026-12-10T01:02:35Z rx BAD invalid rec=TMR:",   # a TMC1 page tmc_decode refuses
@@ -189,12 +191,14 @@ def main():
         # 38 (result_ms) and 39 (search_passed, packed: printed as hex).
         sys.path.insert(0, HERE)
         import media_wirelog
-        assert len(media_wirelog.WORDS) == int(fx["tmcwords"]) == 40, (len(media_wirelog.WORDS), fx["tmcwords"])
+        assert len(media_wirelog.WORDS) == int(fx["tmcwords"]) == 44, (len(media_wirelog.WORDS), fx["tmcwords"])
         last = os.path.join(tmp, "wirelog-last.jsonl")
         with open(last, "w") as f:
-            f.write(json.dumps(n2d(40, fx["tmclast"])) + "\n")
+            f.write(json.dumps(n2d(40, fx["tmc9"])) + "\n" + json.dumps(n2d(41, fx["tmclast"])) + "\n")
         got_last = run(last)
-        assert got_last[0] == "40 2026-12-10T01:02:40Z rx TMC1 page=9/10 req=58 claimed=5 switch_gen=4 result_ms=24270 search_passed=0x00000002", got_last
+        assert got_last[0] == "40 2026-12-10T01:02:40Z rx TMC1 page=9/11 req=58 claimed=5 switch_gen=4 result_ms=24270 search_passed=0x00000002", got_last
+        assert got_last[1] == ("41 2026-12-10T01:02:41Z rx TMC1 page=10/11 req=59 subscribe_ms=21329 done_deltas=0x00460c35 "
+                               "player_overdue=0x02010041 overdue_ms=51329"), got_last
         for name in ("Test", "Song", "Artist", "Album", "é"):
             assert not any(name in l for l in got), name
 

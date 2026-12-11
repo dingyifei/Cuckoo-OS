@@ -400,6 +400,9 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
        a start), or it kept it off: the guard has the board off, or the feature could not start. The reply cannot tell these
        apart; while the page is open the switch is asked again every 5 s (TIOMediaPageVisible), so the line goes once it starts. */
     else if ([status[@"known"] boolValue] && [status[@"on"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_WAITING)]) [lines addObject:TIOText(@"music.anyApp.waiting")];
+    /* Installed, not running on this link: no link adopted yet, a step still waiting for the iPhone (TMG24 (101): a late
+       step is never stopped, only marked overdue), or a Service Changed stop until the next connection. */
+    else if ([status[@"known"] boolValue] && [status[@"on"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_INSTALLED)]) [lines addObject:TIOText(@"music.anyApp.notRunning")];
     /* A query (the page opening) changes nothing: its failure gets the neutral line, a SET's the "did not confirm" one. */
     if ([@[@"blocked", @"storage", @"invalid", @"unavailable", @"failed", @"timeout"] containsObject:state])
         [lines addObject:TIOText([status[@"op"] isEqual:@(TMQ_QUERY)] ? @"music.anyApp.queryFailed" : @"music.anyApp.failed")];

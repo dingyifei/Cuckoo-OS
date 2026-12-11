@@ -105,6 +105,8 @@ static uint8_t live(const TMedia *m) {
 
 /* One counter word (media_codec.h TMC_W_*). Reads only. */
 static uint32_t b4(unsigned a, unsigned b, unsigned c, unsigned d) { return (a & 255u) | (b & 255u) << 8 | (c & 255u) << 16 | (d & 255u) << 24; }
+/* b - a in ms for two step ticks, saturating at 0xffff, which also means "not yet" (either tick 0, or b before a). */
+static uint32_t delta16(uint32_t a, uint32_t b) { uint32_t d = b - a; return a && b && d < 0xffffu ? d : 0xffffu; }
 static uint32_t counter(const TMedia *m, unsigned w) {
   const TMAState *a = &m->ams;
   switch (w) {
@@ -143,6 +145,10 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   case TMC_W_CLAIMED: return a->claimed;
   case TMC_W_SWITCH_GEN: return m->sw.generation;
   case TMC_W_RESULT_MS: return a->cnt.result_ms;
+  case TMC_W_SUBSCRIBE_MS: return a->cnt.subscribe_ms;
+  case TMC_W_DONE_DELTAS: return delta16(a->cnt.subscribe_ms, a->cnt.subscribe_done_ms) | delta16(a->cnt.subscribe_done_ms, a->cnt.track_done_ms) << 16;
+  case TMC_W_PLAYER_OVERDUE: return delta16(a->cnt.track_done_ms, a->cnt.player_done_ms) | (a->cnt.overdue > 255u ? 255u : a->cnt.overdue) << 16 | (uint32_t)a->cnt.overdue_phase << 24;
+  case TMC_W_OVERDUE_MS: return a->cnt.overdue_ms;
   case TMC_W_SEARCH_PASSED: return b4(a->cnt.search_passed > 0xffffu ? 0xffu : a->cnt.search_passed, a->cnt.search_passed > 0xffffu ? 0xffu : a->cnt.search_passed >> 8,
                                          a->cnt.pre_busy > 255u ? 255u : a->cnt.pre_busy, a->cnt.pre_status);   /* 16 | 8 | 8, counts saturate */
   default: return 0;

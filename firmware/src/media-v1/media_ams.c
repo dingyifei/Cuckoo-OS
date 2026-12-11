@@ -6,12 +6,15 @@
 const uint8_t tma_ams_uuid[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xdc, 0xf8, 0x55, 0xad, 0x02, 0xc5, 0xf4, 0x8e, 0x3a, 0x43, 0x36, 0x0f, 0x2b, 0x50, 0xd3, 0x89};
 const uint8_t tma_eu_uuid[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0x02, 0xc1, 0x96, 0xba, 0x92, 0xbb, 0x0c, 0x9a, 0x1f, 0x41, 0x8d, 0x80, 0xce, 0xab, 0x7c, 0x2f};
 static const uint8_t track_attrs[] = {2, 0, 1, 2, 3}, player_attrs[] = {0, 1};
-enum { DEADLINE_MS = 5000 };
+/* Per step, re-armed by each step. A late step is only marked overdue, never stopped (DEVICE-RESULT-2, its check's RESUME
+ * design): stock answers our subscribe and writes in one ATT queue behind ANCS's attribute fetches at connect, so a late
+ * completion is normal, and a step that never completes waits until disconnect, which settles it. */
+enum { DEADLINE_MS = 30000 };
 
 static bool is_ams(const uint8_t *u) { return u && u[0] == 0x10 && !memcmp(u + 4, tma_ams_uuid + 4, 16); }
 static bool is_completion(const uint8_t *u) { return !u || u[0] == 0; }
 static bool ours_conn(const TMAState *t, void *conn) { return t->installed && conn && conn == t->conn; }
-static void arm(TMAState *t, const TMAStock *s) { uint32_t d = s->now_ms(t->stock_ctx) + DEADLINE_MS; t->deadline = d ? d : 1; }
+static void arm(TMAState *t, const TMAStock *s) { uint32_t d = s->now_ms(t->stock_ctx) + DEADLINE_MS; __atomic_store_n(&t->deadline, d ? d : 1u, __ATOMIC_RELEASE); }
 
 /* ---- snapshot (client thread is the only writer) ---- */
 static void snap_begin(TMAState *t) { __atomic_store_n(&t->seq, t->seq + 1, __ATOMIC_RELAXED); __atomic_thread_fence(__ATOMIC_RELEASE); }
@@ -54,9 +57,25 @@ void tma_disable_why(TMAState *t, unsigned reason, uint32_t now) {
   }
   tma_disable(t);
 }
+/* The overdue mark: counted once per step (the CAS fails when the client thread completed or re-armed first, or when this
+ * step was already marked), with its tick and phase. It never touches disabled, phase or stopped: the step keeps waiting
+ * and its completion, whenever it comes, is handled as on time. */
+#ifdef TMA_HOST
+void tma_host_after_cas(TMAState *);   /* the host test runs a completion here, as if it preempted the tick (REVIEW-DEVICE2 m2) */
+#define AFTER_CAS(t) tma_host_after_cas(t)
+#else
+#define AFTER_CAS(t) ((void)0)
+#endif
 void tma_tick(TMAState *t, uint32_t now) {
   uint32_t d = t ? __atomic_load_n(&t->deadline, __ATOMIC_ACQUIRE) : 0;
-  if (d && (uint32_t)(now - d) < 0x80000000u) tma_disable_why(t, TMC_OFF_DEADLINE, now);   /* sets the flag only; restores stay on the client thread */
+  if (!d || (uint32_t)(now - d) >= 0x80000000u) return;
+  /* The phase is read before the CAS: a CAS that succeeds found this step's deadline, and the client thread clears the
+   * deadline before it moves the phase on, so this is the overdue step's phase even if its completion preempts us after
+   * the CAS (REVIEW-DEVICE2 m2). */
+  uint8_t ph = __atomic_load_n(&t->phase, __ATOMIC_RELAXED);
+  if (!__atomic_compare_exchange_n(&t->deadline, &d, 0u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
+  AFTER_CAS(t);
+  t->cnt.overdue_phase = ph; t->cnt.overdue_ms = now; t->cnt.overdue++;
 }
 
 /* ---- client thread ---- */
@@ -97,7 +116,8 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
   if (phase == TMA_SUBSCRIBE) {
     uint16_t h = 0; int f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_eu_uuid, &h);
     t->cnt.find_status = (uint8_t)f; t->cnt.eu_found = f == 0 && h;
-    if (!f && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); t->cnt.subscribe_call = (uint8_t)r; }
+    if (!f && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); t->cnt.subscribe_call = (uint8_t)r;
+      t->cnt.subscribe_ms = s->now_ms(t->stock_ctx); t->cnt.subscribe_done_ms = t->cnt.track_done_ms = t->cnt.player_done_ms = 0; }
     else { site = TMC_FAIL_EU_FIND; r = f ? f : -1; }   /* the lookup's own failure and status (0xff: it returned 0 with handle 0) */
     /* The failure status byte is the low byte of r, read together with find_status (TMC_W_SUBSCRIBE byte 0) as (find, status):
      * a 0 return with handle 0 is (0, 0xff); a nonzero return whose low byte is 0 (e.g. 0x100) is (0, 0); any other return f is
@@ -154,6 +174,12 @@ static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
    * completion reaches a busy ANCS only if Service Changed starts between our search and its completion (+5 goes to 1 and
    * tma_after stops AMS before the completion is dispatched); it is counted in cnt.pre_busy above. */
   if (busy != 0) return TMA_PASS;
+  /* Claiming it leaves nothing of ours in flight below the AP: APC1 sends one search_cmpl event per search, carrying the whole
+   * array, only after the procedure has ended (the cache answer or discover_end, which sets the link's state 2), and the AP
+   * posts this completion from that one event. A status-0 completion with no result after it is that event with no AMS
+   * group in it (APC1's lookup or malloc failed: count 0) or the AP's results malloc failing. So the search that then waits
+   * overdue until disconnect holds no APC1 procedure that ANCS's Service Changed rediscovery could queue behind
+   * (DEVICE-RESULT-1 §1 and §7, CHECK-DEVICE-RESULT-1 §1, B1-TRACE §2-§3; REVIEW-DEVICE2 n1). */
   t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++; t->cnt.pre_status = status;   /* result_seen stays 0: status 0 is only counted */
   if (status) { fail(t, TMC_FAIL_SEARCH, status); stop_link(t); settle(t, s); }   /* no result follows a failed search */
   return TMA_CLAIM;
@@ -171,6 +197,8 @@ static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsig
   if (t->phase == TMA_STOPPED) { settle(t, s); return TMA_CLAIM; } /* absorbed after a stop (P4, disabled) */
   if (t->phase != expect) { fail(t, TMC_FAIL_UNEXPECTED, status); stop_link(t); settle(t, s); return TMA_CLAIM; }   /* unexpected for our handle */
   t->deadline = 0;
+  { uint32_t now = s->now_ms(t->stock_ctx);   /* the step's completion tick, late or not (TMC_W_DONE_DELTAS) */
+    if (expect == TMA_SUBSCRIBE) t->cnt.subscribe_done_ms = now; else if (expect == TMA_WRITE_TRACK) t->cnt.track_done_ms = now; else t->cnt.player_done_ms = now; }
   unsigned site = expect == TMA_SUBSCRIBE ? TMC_FAIL_SUBSCRIBE_DONE : expect == TMA_WRITE_TRACK ? TMC_FAIL_TRACK_DONE : TMC_FAIL_PLAYER_DONE;
   if (expect == TMA_SUBSCRIBE) t->cnt.subscribe_status = status; else if (expect == TMA_WRITE_TRACK) t->cnt.track_status = status; else t->cnt.player_status = status;
   if (status) { fail(t, site, status); stop_link(t); }        /* never passed on: status 3/4 would start pairing */

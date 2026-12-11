@@ -16,6 +16,8 @@ BOOL TMMusicReply(NSDictionary *e,NSDictionary **out){if(![e isKindOfClass:NSDic
  if(memcmp(raw,"TMA1",4)||raw[4]!=1||raw[5]>TM_VIEW_CLOSED||raw[6]>TM_NO_SESSION||(raw[7]&~7)||Read(raw+28)!=tm_crc(raw,28))return NO;
  if(out)*out=@{@"event":@(raw[5]),@"result":@(raw[6]),@"active":@((raw[7]&1)!=0),@"awake":@((raw[7]&2)!=0),@"staticControls":@((raw[7]&4)!=0),@"sid":@(Read(raw+8)),@"generation":@(Read(raw+12)),@"sequence":@(Read(raw+16)),@"request":@(Read(raw+20)),@"position":@(Read(raw+24))};return YES;
 }
+TMGlassesMusic TMGlassesMusicFor(uint32_t caps,BOOL mediaLatched){return caps||mediaLatched?TMGlassesMusicPresent:TMGlassesMusicUnknown;}
+NSString *TMMusicIdleNote(TMGlassesMusic support){return TIOText(support==TMGlassesMusicPresent?@"music.bridge.idle":@"music.bridge.idleUnknown");}
 static NSData *Clip(NSString *s,NSUInteger max){if(![s isKindOfClass:NSString.class])s=@"";s=[[s componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet]componentsJoinedByString:@" "];NSMutableData *d=[NSMutableData new];[s enumerateSubstringsInRange:NSMakeRange(0,s.length) options:NSStringEnumerationByComposedCharacterSequences usingBlock:^(NSString *a,NSRange r,NSRange all,BOOL *stop){NSData *b=[a dataUsingEncoding:NSUTF8StringEncoding];if(d.length+b.length>max){*stop=YES;return;}[d appendData:b];}];return d;}
 @implementation TMMusicBridge{
  TIOGlassesFileTransport *_transport;NSString *_peer,*_task,*_nativeTask,*_note;NSData *_packet,*_cover,*_lyrics;NSArray *_rows;NSMutableArray *_early;
@@ -37,7 +39,7 @@ static const NSTimeInterval TMBusyRetryWindow=2,TMBusyRetryGap=.5;static const u
 }
 - (void)reopen{if(!_gen||_failed)return;_needOpen=_active=YES;_needClose=NO;_busyTries=0;[self pump];}
 - (void)changed{_lastClock=0;[self pump];}
-- (NSString *)note{return _note?:TIOText(@"尚未同步 · 需要 TMU1 新固件");}
+- (NSString *)note{return _note?:TMMusicIdleNote(_glassesMusic?_glassesMusic():TMGlassesMusicUnknown);}
 - (BOOL)setup{NSString *peer=TIOProtocolDevice();if(!peer.length){_note=TIOText(@"眼镜未连接");return NO;}if(_transport&&[_peer isEqual:peer])return !_failed;if(self.busy)return NO;
  _peer=[peer copy];_failed=NO;_commands=[NSMutableOrderedSet new];uint64_t last=[[NSUserDefaults.standardUserDefaults objectForKey:@"TurboMusicSIDV1"]unsignedLongLongValue];uint64_t sid=MAX(last+1,(uint64_t)NSDate.date.timeIntervalSince1970);if(sid>UINT32_MAX)return NO;_sid=(uint32_t)sid;_seq=0;[NSUserDefaults.standardUserDefaults setObject:@(sid) forKey:@"TurboMusicSIDV1"];
  NSString *pinned=_peer;NSURL *root=[NSURL fileURLWithPath:[NSHomeDirectory()stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/MusicTMU1"]];

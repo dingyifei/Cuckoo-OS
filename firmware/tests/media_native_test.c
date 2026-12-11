@@ -103,7 +103,19 @@ int main(void) {
   assert((word(m, TMC_W_EVIDENCE_KIND) >> 16) == 0x1234);
   // TMG24 (94), appended words 38 and 39 on page 9: the AMS result's tick, and the passed count (16 bits, saturating), the busy passes (byte 2) and
   // leading completion's status in the top byte.
-  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 40 && TMC_PAGES == 10);
+  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 44 && TMC_PAGES == 11);
+  // TMG24 (102), words 40 to 43 on page 10: the subscribe call's tick, the step latencies (16-bit, saturating; 0xffff = not
+  // yet), the overdue count (saturating at 255) with the last overdue phase, and the last overdue tick.
+  assert(TMC_W_SUBSCRIBE_MS == 40 && TMC_W_DONE_DELTAS == 41 && TMC_W_PLAYER_OVERDUE == 42 && TMC_W_OVERDUE_MS == 43);
+  assert(word(m, TMC_W_SUBSCRIBE_MS) == 0 && word(m, TMC_W_DONE_DELTAS) == 0xffffffffu && word(m, TMC_W_PLAYER_OVERDUE) == 0x0000ffffu && !word(m, TMC_W_OVERDUE_MS));
+  m->ams.cnt.subscribe_ms = 21329; m->ams.cnt.subscribe_done_ms = 21329 + 11000; m->ams.cnt.track_done_ms = 21329 + 11000 + 70;
+  assert(word(m, TMC_W_SUBSCRIBE_MS) == 21329 && word(m, TMC_W_DONE_DELTAS) == (11000u | 70u << 16) && (word(m, TMC_W_PLAYER_OVERDUE) & 0xffffu) == 0xffffu);
+  m->ams.cnt.player_done_ms = 21329 + 11000 + 70 + 65; m->ams.cnt.overdue = 1; m->ams.cnt.overdue_phase = TMA_SUBSCRIBE; m->ams.cnt.overdue_ms = 51329;
+  assert(word(m, TMC_W_PLAYER_OVERDUE) == (65u | 1u << 16 | (uint32_t)TMA_SUBSCRIBE << 24) && word(m, TMC_W_OVERDUE_MS) == 51329);
+  m->ams.cnt.subscribe_done_ms = 21329 + 70000; m->ams.cnt.track_done_ms = 21329 + 70000 + 0xffff; m->ams.cnt.overdue = 300;   /* saturations */
+  assert(word(m, TMC_W_DONE_DELTAS) == 0xffffffffu && ((word(m, TMC_W_PLAYER_OVERDUE) >> 16) & 255u) == 255u);
+  m->ams.cnt.subscribe_done_ms = 21329 + 0xfffe; assert((word(m, TMC_W_DONE_DELTAS) & 0xffffu) == 0xfffeu);
+  m->ams.cnt.track_done_ms = 21329; assert((word(m, TMC_W_DONE_DELTAS) >> 16) == 0xffffu);   /* track before subscribe: not a latency */
   m->ams.cnt.result_ms = 24270; m->ams.cnt.search_passed = 0x10002u; m->ams.cnt.pre_status = 0;   /* the count saturates at 0xffff */
   assert(word(m, TMC_W_RESULT_MS) == 24270 && word(m, TMC_W_SEARCH_PASSED) == 0x0000ffffu);
   m->ams.cnt.search_passed = 3; m->ams.cnt.pre_status = 0x85; assert(word(m, TMC_W_SEARCH_PASSED) == 0x85000003u);

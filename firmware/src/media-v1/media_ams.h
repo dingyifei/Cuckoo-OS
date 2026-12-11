@@ -6,8 +6,8 @@
  * passes everything this core does not claim to the pinned stock originals.
  *
  * Threads. Every tma_on_* and tma_after runs on the bt client callback thread (stock's client dispatcher). tma_tick and
- * tma_install run on the LVGL thread; they write only `installed`, `disabled`, `install_done` and `deadline`, never a
- * table word and never the snapshot. The snapshot is written only on the client thread (tma_on_notify, and tma_on_disconnect, which drops the player state)
+ * tma_install run on the LVGL thread; they write only `installed`, `disabled`, `install_done`, `deadline` (tma_tick clears
+ * it by compare-and-swap) and the off_* and overdue counters, never a table word and never the snapshot. The snapshot is written only on the client thread (tma_on_notify, and tma_on_disconnect, which drops the player state)
  * and is read with tma_read. */
 #include <stdbool.h>
 #include <stddef.h>
@@ -40,7 +40,7 @@ typedef struct {
 typedef struct {
   /* LVGL-thread words (any thread may read). */
   volatile uint8_t install_done, installed, disabled;
-  volatile uint32_t deadline;          /* 0, or the ms time by which the pending operation must complete */
+  volatile uint32_t deadline;          /* 0, or the ms time after which the step is marked overdue (once; never a stop) */
   /* Client-thread state. */
   uint8_t phase, ours;                 /* ours: words still swapped to wrappers (TMA_W_*) */
   uint8_t evidence, result_seen, search_issued, ancs_was_busy, stopped_flag;
@@ -51,17 +51,19 @@ typedef struct {
   uint16_t start, end, eu;
   uint32_t parse_errors, claimed;
   /* Per-boot counters for the phone's counter read (media_codec.h TMC_W_*). Plain stores. The client thread writes
-   * everything here except the off_* fields, which only the LVGL thread writes (tma_disable_why, tma_tick); a reason is
+   * everything here except the off_* and overdue fields, which only the LVGL thread writes (tma_disable_why, tma_tick); a reason is
    * stored before `disabled`, so a reader that sees disabled finds its reason. Statuses are 0xff until they happen. */
   struct {
     uint32_t adoptions, evidence, start_fires, start_blocked, searches, discover_fails, ams_results, pre_completions, ams_absent;
     uint32_t ready, stops, notifies, notify_dropped, ignored, applied;
     uint32_t result_ms, search_passed;  /* the accepted AMS result's tick; discover events passed while SEARCH */
     uint32_t pre_busy;                   /* our leading completion passed because ANCS's +5 was 1 (SEARCH or after the busy stop) */
+    uint32_t subscribe_ms, subscribe_done_ms, track_done_ms, player_done_ms;   /* the last link's step ticks (0: not yet) */
     uint8_t evidence_kind, blocked_bits, find_status, subscribe_call, subscribe_status, eu_found;
     uint8_t track_call, track_status, player_call, player_status, fail_site, fail_phase, fail_status;
     uint8_t pre_status;                /* status of the claimed completion before our result (0xff: none) */
     volatile uint8_t off_reason, off_phase; volatile uint32_t off_ms;
+    volatile uint32_t overdue, overdue_ms; volatile uint8_t overdue_phase;   /* steps past their deadline; the last one's tick and phase */
   } cnt;
   void *stock_ctx;                     /* passed to every TMAStock call (device: the resolved stock addresses) */
   /* The snapshot, single writer, seqlock: odd while being written. */
@@ -77,7 +79,7 @@ bool tma_install(TMAState *, void (*publish_words)(void *), void *);
 void tma_disable(TMAState *);                                    /* any thread: failure, switch off, displaced anchor */
 void tma_disable_why(TMAState *, unsigned reason, uint32_t now_ms); /* LVGL: the same, with its reason first (TMC_OFF_*) */
 void tma_count_init(TMAState *);                                  /* once, at boot: every status 0xff (not happened) */
-void tma_tick(TMAState *, uint32_t now_ms);                      /* LVGL: the 5 s deadline sets disabled */
+void tma_tick(TMAState *, uint32_t now_ms);                      /* LVGL: a step past its 30 s deadline is marked overdue, once */
 /* LVGL: copy the snapshot without spinning; false when a write was in progress (try next tick). */
 bool tma_read(const TMAState *, TMPSnapshot *out, bool *stopped);
 
