@@ -148,6 +148,15 @@ int main(void) {
   send_result = -1; tmu_query(&m->up); now_ms = 61000; s2 = sends; media_tick(m, true); unsigned refused = sends - s2; send_result = 0;
   assert(refused >= 1 && word(m, TMC_W_SEND_FAILS) == refused);
   total = 0; for (unsigned k = TMC_W_SENT_STATE; k <= TMC_W_SENT_TRACK; k++) total += word(m, k); assert(total == records);   /* refused sends are not counted as sent */
+  // Stock tdp_rnlink_send returns the u16 sequence id (0..65535) on success and a negative errno on failure
+  // (DEVICE-RESULT-1, CHECK §7): a positive id is a send, not a failure; -107 (not connected) is a failure.
+  { unsigned fails = word(m, TMC_W_SEND_FAILS); send_result = 0x1234; tmu_query(&m->up); now_ms = 61500; s2 = sends; media_tick(m, true);
+    unsigned ided = sends - s2; send_result = 0; assert(ided >= 1 && word(m, TMC_W_SEND_FAILS) == fails);
+    unsigned t2 = 0; for (unsigned k = TMC_W_SENT_STATE; k <= TMC_W_SENT_TRACK; k++) t2 += word(m, k); assert(t2 == records + ided);
+    send_result = -107; tmu_query(&m->up); now_ms = 61800; s2 = sends; media_tick(m, true); unsigned errs = sends - s2; send_result = 0;
+    assert(errs >= 1 && word(m, TMC_W_SEND_FAILS) == fails + errs);
+    t2 = 0; for (unsigned k = TMC_W_SENT_STATE; k <= TMC_W_SENT_TRACK; k++) t2 += word(m, k); assert(t2 == records + ided);
+    records += ided; }
   m->ams.seq = 1; now_ms = 62000; media_tick(m, true); m->ams.seq = 2;
   assert(word(m, TMC_W_SNAPSHOT_BUSY) == 1);
 

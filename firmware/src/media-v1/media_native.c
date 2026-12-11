@@ -88,7 +88,8 @@ void media_tick(TMedia *m, bool anchor_present) {
     if (!tmu_next(&m->up, &snap, now, stopped, &r) || !tmn_encode(raw, &r)) return;
     size_t n = tmn_uplink(pb, sizeof pb, raw);
     if (n) {
-      if (tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, pb, (unsigned)n, NULL)) m->cnt.send_fails++;
+      /* Stock returns the u16 sequence id (0 included) on success and a negative errno on failure (DEVICE-RESULT-1). */
+      if (tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, pb, (unsigned)n, NULL) < 0) m->cnt.send_fails++;
       else if (r.kind >= TMN_STATE && r.kind <= TMN_TRACK) m->cnt.sent[r.kind - TMN_STATE]++;
     }
   }
