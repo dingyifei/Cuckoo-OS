@@ -143,7 +143,7 @@ int main(void){
   // The glasses answered a read before, so the rows still show it: the row says the re-read went unanswered and how old the
   // read shown is (complete 43 s ago), never "firmware without counters?".
   Advance(4);NSDictionary *after=ByLabel(TIOMediaWireLogRows());
-  CHECK([after[@"Feed glasses counters"] isEqual:@"no answer to the last re-read; showing the read from 43 s ago, 10 pages"]);
+  CHECK([after[@"Feed glasses counters"] isEqual:([NSString stringWithFormat:@"no answer to the last re-read; showing the read from 43 s ago, %u pages",(unsigned)TMC_PAGES])]);
   CHECK(after[@"Feed glasses diagnosis"]!=nil);
 
   // 8. The late-install gap in plain words: installed, nothing started (no ANCS event yet, or adopted but blocked).
@@ -227,7 +227,7 @@ int main(void){
     NSUInteger b=CounterSends();CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain();CHECK(CounterSends()==b+1); }
   Advance(4);   // page 2 never answered
   NSDictionary *rows10=ByLabel(TIOMediaWireLogRows());
-  CHECK([rows10[@"Feed glasses AMS start"] hasPrefix:@"links adopted 42,"]&&[rows10[@"Feed glasses install"] hasPrefix:@"done"]&&[rows10[@"Feed glasses counters"] isEqual:@"no answer to the last re-read; showing the read from 4 s ago, 10 pages"]);
+  CHECK([rows10[@"Feed glasses AMS start"] hasPrefix:@"links adopted 42,"]&&[rows10[@"Feed glasses install"] hasPrefix:@"done"]&&[rows10[@"Feed glasses counters"] isEqual:([NSString stringWithFormat:@"no answer to the last re-read; showing the read from 4 s ago, %u pages",(unsigned)TMC_PAGES])]);
   // Glasses that never answered a read (here: new glasses, so the earlier set is dropped): the row asks whether the firmware
   // has counters, and no counter rows follow.
   SetDevice(@"peer-d");Status(tmg24);Advance(31);c0=CounterSends();TIOMediaWireLogReadCounters(YES);CHECK(CounterSends()==c0+1);
