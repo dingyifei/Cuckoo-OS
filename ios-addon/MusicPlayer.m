@@ -44,7 +44,7 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
  BOOL _resumePending,_lyricsEnabled,_coverLoading,_lyricsLoading;
  BOOL _demo;   // the test bench's fake song is up: no Spotify poll, no Spotify calls
  // TMG24: _state is the glasses' now playing (music from any app). Only ever YES while Spotify is not signed in.
- BOOL _fromGlasses,_quietEmptyFeed;
+ BOOL _fromGlasses;
 }
 static TMPlayer *Live;   // set once the player exists; the navigation pump asks without creating it
 + (instancetype)shared{static TMPlayer *p;static dispatch_once_t once;dispatch_once(&once,^{p=[self new];Live=p;});return p;}
@@ -88,7 +88,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    else if(event==TM_NEXT)[s step:1];else if(event==TM_PREV)[s step:-1];
   };
   _timer=[NSTimer scheduledTimerWithTimeInterval:.15 repeats:YES block:^(NSTimer *timer){
-   TMPlayer *s=weak;if(!s)return;if(!s->_quietEmptyFeed||s->_bridge.busy)[s->_bridge pump];NSTimeInterval now=TMPlayerUptime();
+   TMPlayer *s=weak;if(!s)return;[s->_bridge pump];NSTimeInterval now=TMPlayerUptime();
    // The glasses' song can be waiting for the caps or the switch reply; take it once both allow it.
    if(!s->_fromGlasses&&!s->_demo&&!TMSpotifyAuth.shared.signedIn&&TIOMediaSourceAvailable()&&TIOMediaNowPlaying())[s syncGlassesSource];
    if(TMSpotifyAuth.shared.signedIn&&(s->_panelVisible||(s->_glasses&&s->_bridge.active))&&now>=s->_pollAt&&!s->_inflight&&now>=TMSpotifyAPI.shared.backoffUntil)[s poll];
@@ -141,7 +141,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (void)authChanged:(NSNotification *)notification{
  __weak typeof(self) weak=self;TMPlayerOnMain(^{
   TMPlayer *s=weak;if(!s)return;[s invalidateRequests];++s->_ticket;++s->_viewRevision;s->_demo=NO;
-  s->_state=nil;s->_trackID=nil;s->_cover=nil;s->_gray=nil;s->_lyrics=nil;s->_sample=(TMClockSample){0};s->_fetchedAt=TMPlayerUptime();s->_pollAt=0;s->_fromGlasses=NO;s->_quietEmptyFeed=NO;
+  s->_state=nil;s->_trackID=nil;s->_cover=nil;s->_gray=nil;s->_lyrics=nil;s->_sample=(TMClockSample){0};s->_fetchedAt=TMPlayerUptime();s->_pollAt=0;s->_fromGlasses=NO;
   [s->_bridge close];
   s->_status=TMSpotifyAuth.shared.signedIn?TIOText(@"music.nothing"):TMPlayerStatus(TMSpotifyAuth.shared.clientID.length?TMSpotifySignedOut:TMSpotifyNotConfigured);
   if(TMSpotifyAuth.shared.signedIn)[s refreshNow];else [s syncGlassesSource];
@@ -153,7 +153,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
  // The bridge accepts each asset only once per generation, so replacing a
  // previously sent lyric asset requires a new generation even on the same track.
  if(_state)[self fetchAssets];else _lyrics=[self idleLyrics];
- if(_bridge.active&&!_quietEmptyFeed)[self showOnGlasses];
+ if(_bridge.active)[self showOnGlasses];
 }
 - (void)refreshNow{
  [self syncLyricsPreference];_pollAt=0;
@@ -239,14 +239,13 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 // lyrics through lrclib and no cover; the same track with a drifted clock re-sends the clock. Signed in, Spotify owns _state.
 - (void)syncGlassesSource{
  if(TMSpotifyAuth.shared.signedIn||_demo)return;
- BOOL available=TIOMediaSourceAvailable();NSDictionary *now=available?TIOMediaNowPlaying():nil;NSTimeInterval at=TMPlayerUptime();
+ NSDictionary *now=TIOMediaSourceAvailable()?TIOMediaNowPlaying():nil;NSTimeInterval at=TMPlayerUptime();
  if(!now){
   if(!_fromGlasses)return;
   BOOL wasActive=_bridge.active;++_ticket;_coverLoading=_lyricsLoading=NO;_fromGlasses=NO;
   _state=nil;_trackID=nil;_cover=nil;_gray=nil;_lyrics=[self idleLyrics];_sample=(TMClockSample){.at=at};_fetchedAt=at;
   _status=TMPlayerStatus(TMSpotifyAuth.shared.clientID.length?TMSpotifySignedOut:TMSpotifyNotConfigured);
-  _quietEmptyFeed=available;   // An empty feed is not an idle song to open or send clocks for.
-  if(wasActive&&!_quietEmptyFeed)[self showOnGlasses];
+  if(wasActive)[self showOnGlasses];
   return;
  }
  BOOL playing=[now[@"playing"] boolValue];uint32_t position=(uint32_t)MIN(86400000.0,[now[@"progress_ms"] doubleValue]),duration=[now[@"duration_ms"] unsignedIntValue];
@@ -258,7 +257,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
  // The duration changes only with the glasses' track generation, never with the clock, so this asks once per set.
  NSString *track=[NSString stringWithFormat:@"%@\x1f%u",TMPlayerTrackKey(state),duration];BOOL changed=!_fromGlasses||![track isEqual:_trackID];BOOL drifted=TMClockDrifted(_sample,cur);
  if(changed){++_ticket;_trackID=[track copy];_cover=nil;_gray=nil;_lyrics=nil;_coverLoading=_lyricsLoading=NO;}
- _quietEmptyFeed=NO;_fromGlasses=YES;_sample=cur;_state=state;_fetchedAt=at;_status=playing?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
+ _fromGlasses=YES;_sample=cur;_state=state;_fetchedAt=at;_status=playing?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
  [self fetchGlassesLyrics];
  if(changed&&_glasses)[self showOnGlasses];
  else if(!changed&&drifted)[_bridge changed];
@@ -340,7 +339,6 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
  // A navigation session no longer blocks music: the glasses answer OPEN with BUSY while the nav page is on screen (the bridge
  // goes quiet and the glasses' Resume reopens), and the file link is shared packet by packet. Only a firmware stage blocks.
  if([TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue]){_status=TIOText(@"music.status.blocked");return;}
- if(_quietEmptyFeed&&!_state)return;
  if(!_state){_cover=nil;_gray=nil;_lyrics=[self idleLyrics];}
  if(_sentTicket==_ticket)[_bridge reopen];else{_sentTicket=_ticket;[_bridge openWithCover:_gray lyrics:_lyrics];if(!_bridge.active)_sentTicket=0;}
 }
@@ -348,7 +346,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (BOOL)benchShowTitle:(NSString *)title artist:(NSString *)artist playing:(BOOL)playing positionMs:(uint32_t)position durationMs:(uint32_t)duration lyrics:(NSArray *)lyrics{
  if([TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue]){_status=TIOText(@"music.status.blocked");return NO;}
  NSTimeInterval now=TMPlayerUptime();
- [self invalidateRequests];++_ticket;++_viewRevision;_demo=YES;_fromGlasses=NO;_quietEmptyFeed=NO;
+ [self invalidateRequests];++_ticket;++_viewRevision;_demo=YES;_fromGlasses=NO;
  NSDictionary *state=@{@"id":@"turbo-bench-demo",@"type":@"track",@"title":TMPlayerString(title),@"artist":TMPlayerString(artist),@"album":@"",
                        @"playing":@(playing),@"progress_ms":@(position),@"duration_ms":@(duration)};
  _state=state;_trackID=TMPlayerTrackKey(state);_fetchedAt=now;
@@ -373,7 +371,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
  else if(event==TM_PLAY)[self optimisticPlaying:YES];
  else if(event==TM_PAUSE)[self optimisticPlaying:NO];
 }
-- (void)hideGlasses{_quietEmptyFeed=NO;++_viewRevision;_resumePending=NO;[_bridge close];}
+- (void)hideGlasses{++_viewRevision;_resumePending=NO;[_bridge close];}
 #if TIO_UI_PREVIEW
 - (void)previewState:(NSDictionary *)state cover:(UIImage *)cover{
  [_timer invalidate];_timer=nil;[self invalidateRequests];++_ticket;_sentTicket=0;
@@ -389,7 +387,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (BOOL)consume:(NSDictionary *)e{return [_bridge consume:e];}
 - (BOOL)otaIdle{return !_bridge.busy&&!_bridge.active;}
 - (BOOL)fileInFlight{return _bridge.fileInFlight;}
-- (BOOL)fileWaiting{return !_quietEmptyFeed&&_bridge.waiting;}
+- (BOOL)fileWaiting{return _bridge.waiting;}
 - (void)pauseForVoice{}
 /* Only while the poll timer keeps the song current (its own condition); the test bench's demo song is not the user's. */
 - (NSDictionary *)hubFacts{

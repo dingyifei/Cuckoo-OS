@@ -303,6 +303,8 @@ int main(void){
   unsigned cleared=0;
   for(unsigned pages=0;pages<=1;pages++){
    uint32_t gen=100+pages*2;Play(gen);
+   NSDictionary *real=TIOMediaNowPlaying();
+   CHECK([real[@"title"] isEqual:@"A"]&&[real[@"artist"] isEqual:@""]&&[real[@"album"] isEqual:@""]);
    TMNRecord empty={.kind=TMN_TRACK,.pages=1,.generation=gen+1,.text_pages={pages,pages,pages}};
    TIOMediaConsume(MediaEvent(Device,&empty));
    for(unsigned k=0;pages&&k<3;k++){TMNRecord blank={.kind=TMN_TITLE+k,.pages=1,.generation=gen+1};TIOMediaConsume(MediaEvent(Device,&blank));}
