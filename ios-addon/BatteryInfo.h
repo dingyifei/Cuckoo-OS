@@ -186,7 +186,8 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 @end
 BOOL TIOBatteryIsReply(NSDictionary *event);
 /* Each side's level as the glasses show it (TIOBatteryShownLevel), for the gauges and the Home card; -1 for none. Each
- * side takes the newer of the last readout's page 0 (RepSOC) and the last LIMIT reply's LEVEL word. Words are not used
+ * side takes the newer of the last readout's page 0 (RepSOC) and the last LIMIT reply's LEVEL word, where only a word
+ * whose WHY is charging, held or low VCell competes with a readout (others never beat one). Words are not used
  * with the limit off (the glasses then read no level), nor when that side's WHY is NO_LEVEL or UNSAFE. A word counts as
  * just read while its WHY is charging, held or low VCell and the reply is at most TIOBatteryLevelFreshSeconds old;
  * other words (oldWords YES) stand only next to each other, never next to a fresh value or an empty side, where the side

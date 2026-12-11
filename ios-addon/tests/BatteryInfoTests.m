@@ -678,7 +678,25 @@ static void Preempt(void){@autoreleasepool{
   assert(ran&&Wire(f.wires.lastObject).op==TBQ_OP_LIMIT&&f.link.limitKnown);
   [NSFileManager.defaultManager removeItemAtURL:dir error:nil];}
 }}
+/* C37(49): a LIMIT reply that comes back after a readout (the Battery page reads, then sends the limit) beats it only
+   with a word the glasses just read (WHY charging, held, low VCell). Off the charger the firmware keeps sending the last
+   charge's level with WHY NO_SOURCE: that word never beats a readout, however new the reply. */
+static void OldWords(void){@autoreleasepool{
+ __block double t=2000;
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.link.clock=^double{return t;};TBLimit *m=&f->g.hold.limit;m->target=80;
+  for(unsigned c=0;c<2;c++){m->level_ok[c]=1;m->level[c]=c?0x2100:0x2000;}   /* the last charge's levels; not fed: NO_SOURCE */
+  [f.link readAll:f.cb];t+=1;Query(f);assert([f.link limitWord:TBL_W_WHY_LEFT]==TBL_WHY_NO_SOURCE&&f.link.limitAt>0);
+  TIOBatteryLevels v=TIOBatteryShownLevels(f.link);
+  printf("age no-source words after a readout: left %ld right %ld oldWords %d\n",(long)v.level[0],(long)v.level[1],v.oldWords);
+  assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x7006)&&!v.oldWords);
+  /* FULL_ONCE (fed, no level read while charging to full): the readout too. */
+  for(unsigned c=0;c<2;c++){f->g.hold.last[c]=(uint32_t)f->g.ticks;m->why[c]=TBL_WHY_FULL_ONCE;}
+  t+=1;Query(f);v=TIOBatteryShownLevels(f.link);assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x7006)&&!v.oldWords);
+  /* A word just read (charging) after the readout still wins. */
+  m->why[0]=m->why[1]=TBL_WHY_CHARGING;t+=1;Query(f);v=TIOBatteryShownLevels(f.link);
+  assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x2000)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x2100)&&!v.oldWords);}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}
