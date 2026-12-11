@@ -143,8 +143,12 @@ static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
     settle(t, s);
     return TMA_CLAIM;
   }
-  if (t->phase != TMA_SEARCH || t->result_seen || t->pre_seen || busy != 0) return TMA_PASS;
-  t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++; t->cnt.pre_status = status;
+  if (t->phase != TMA_SEARCH || t->result_seen || t->pre_seen) return TMA_PASS;
+  /* busy is read in this callback, the one that decides; ANCS cannot change +5 before its own check in the same call. Passed
+   * while busy, a non-zero status would set ANCS's dev+6 latch (CHECK-DEVICE-RESULT-1, addendum) and end its discovery on this link: counted apart
+   * so a counter read shows it. pre_seen is not set: the event was not ours to take. */
+  if (busy != 0) { if (busy == 1) t->cnt.pre_busy++; return TMA_PASS; }
+  t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++; t->cnt.pre_status = status;   /* result_seen stays 0: status 0 is only counted */
   if (status) { fail(t, TMC_FAIL_SEARCH, status); stop_link(t); settle(t, s); }   /* no result follows a failed search */
   return TMA_CLAIM;
 }

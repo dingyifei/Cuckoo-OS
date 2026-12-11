@@ -164,8 +164,8 @@ int main(void) {
 
   // S5b: the Entity Update lookup misses (0x33) or answers 0 with handle 0. The failure is the lookup's (TMC_FAIL_EU_FIND, with
   // the lookup's status, 0xff when it returned 0), not a subscribe call's: subscribe is never called.
-  // The status byte alone is ambiguous in two edge cases (0xff: a 0 return with handle 0, or a -1 return; 0: a nonzero return
-  // whose low byte is 0), but with the find status in TMC_W_SUBSCRIBE byte 0 every case reads apart: the pairs below differ.
+  // Read as (find status, failure status), the forms below differ; nonzero returns with the same low byte do not (-1, 0xff
+  // and 0x1ff all read (0xff, 0xff): media_ams.c next_op).
   static const struct { int ret; uint16_t handle; uint8_t find, status; } miss[] = {{0x33, EU, 0x33, 0x33}, {0, 0, 0, 0xff}, {-1, EU, 0xff, 0xff}, {0x100, EU, 0, 0}};
   for (unsigned k = 0; k < sizeof miss / sizeof *miss; k++) {
     for (unsigned j = 0; j < k; j++) assert(miss[j].find != miss[k].find || miss[j].status != miss[k].status);
@@ -226,6 +226,7 @@ int main(void) {
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run();
   push(wr_done(A, ANCS_CP, 0, false)); step(); assert(st.phase == TMA_SEARCH && qt - qh == 2);       /* start: completion, result queued */
   step(); assert(st.phase == TMA_SEARCH && st.cnt.pre_completions == 1 && st.pre_seen && !st.result_seen);
+  assert(st.deadline && !st.disabled && !st.cnt.fail_site);   /* status 0: only counted; the result or the deadline decides */
   clock_ms = 1234; step(); assert(st.phase == TMA_SUBSCRIBE && st.start == AMS_START && st.end == AMS_END && st.cnt.ams_results == 1);
   run(); oracle(false); assert(st.phase == TMA_READY);
   assert(st.cnt.result_ms == 1234 && st.cnt.pre_status == 0 && !st.cnt.search_passed);   /* TMG24 (94) counters */
@@ -246,7 +247,18 @@ int main(void) {
   push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
   busy = 1; push(disc_done(A, true)); run(); busy = 0; oracle(true);
   assert(leaks == 1 && st.phase == TMA_STOPPED && !st.cnt.pre_completions && st.cnt.stops == 1 && st.cnt.search_passed == 1);
+  assert(st.cnt.pre_busy == 1 && !st.pre_seen && !st.cnt.fail_site);   /* recorded apart: a device read shows it */
   push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true)); run(); oracle(true); assert(leaks == 1 && st.phase == TMA_STOPPED);   /* late result absorbed */
+  // The same with status 0x85: still passed (ambiguous: it could be ANCS's own), counted as passed while busy, and not a
+  // search failure of ours: AMS stops by the busy rule, the failure site stays empty.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
+  push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
+  busy = 1; push(disc_done_status(A, 0x85, true)); run(); busy = 0; oracle(true);
+  assert(leaks == 1 && st.phase == TMA_STOPPED && st.cnt.pre_busy == 1 && !st.cnt.pre_completions && st.cnt.pre_status == 0xff && !st.cnt.fail_site);
+  // Not in ANCS's slots (+5 read as -1): passed, and not a busy pass.
+  reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
+  push(wr_done(A, ANCS_CP, 0, false)); run(); busy = -1; push(disc_done(A, false)); run(); busy = 0; oracle(false);
+  assert(!st.cnt.pre_busy && !st.cnt.pre_completions && st.cnt.search_passed == 1);
   // D4: the leading completion with a non-zero status fails the search at once (no 5 s wait), with its status.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); search_status = 0x85; ancs_connect(A); oracle(false);
   assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.fail_status == 0x85 && st.cnt.fail_phase == TMA_SEARCH);

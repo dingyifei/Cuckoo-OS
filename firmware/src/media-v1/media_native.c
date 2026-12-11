@@ -143,7 +143,8 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   case TMC_W_CLAIMED: return a->claimed;
   case TMC_W_SWITCH_GEN: return m->sw.generation;
   case TMC_W_RESULT_MS: return a->cnt.result_ms;
-  case TMC_W_SEARCH_PASSED: return (a->cnt.search_passed & 0xffffffu) | (uint32_t)a->cnt.pre_status << 24;
+  case TMC_W_SEARCH_PASSED: return b4(a->cnt.search_passed > 0xffffu ? 0xffu : a->cnt.search_passed, a->cnt.search_passed > 0xffffu ? 0xffu : a->cnt.search_passed >> 8,
+                                         a->cnt.pre_busy > 255u ? 255u : a->cnt.pre_busy, a->cnt.pre_status);   /* 16 | 8 | 8, counts saturate */
   default: return 0;
   }
 }

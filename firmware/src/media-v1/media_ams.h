@@ -56,6 +56,7 @@ typedef struct {
     uint32_t adoptions, evidence, start_fires, start_blocked, searches, discover_fails, ams_results, pre_completions, ams_absent;
     uint32_t ready, stops, notifies, notify_dropped, ignored, applied;
     uint32_t result_ms, search_passed;  /* the accepted AMS result's tick; discover events passed while SEARCH */
+    uint32_t pre_busy;                   /* of those, our leading completion passed because ANCS's +5 was 1 */
     uint8_t evidence_kind, blocked_bits, find_status, subscribe_call, subscribe_status, eu_found;
     uint8_t track_call, track_status, player_call, player_status, fail_site, fail_phase, fail_status;
     uint8_t pre_status;                /* status of the claimed completion before our result (0xff: none) */
