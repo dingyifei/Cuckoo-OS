@@ -48,7 +48,7 @@ TMG23 was released with C36 on 2026-12-08 (tags `fw/tmg23` and `app/c36`). The o
 
 The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG23-CANDIDATE-NOT-APPROVED.zip`. Against TMG22 only `nuttx_ap.bin` and `OtaFileInfo.json` differ; `nuttx_bth.bin` is unchanged. `phone_pins.py` refuses the five earlier TMG23 builds as superseded; none was installed.
 
-#### What TMG23 adds
+### What TMG23 adds
 
 **The dashboard board** (`src/board-emu-v2`). A strip of six pages drawn over stock's BoardView, which keeps running underneath: Left 2 (four quick tiles), Left 1 (eight tools), Main (the automatic page: a pixel clock, the date, the glasses battery, the next event, the top to-do, the next turn, a timer, an event countdown, and the link-lost and recording chips), Right 1 (the to-do and schedule lists), Right 2 (eight row tiles) and Right 3 (twelve app tiles, My apps, Dimmer and Brighter). The knob steps one page per detent with no wrap, and one step past either end turns the brightness down or up. A click on a side page selects and opens a tile; a 1 s hold closes a Turbo page opened from the board. Its data is read from stock's dashboard snapshot when stock applies an update. A device tree has the built-in record only: the stored record, its message family and the test strips are compiled out (`TIO_BOARD_STORE` 0), and its trace lines are off (`TB_TRACE` 0).
 
@@ -56,7 +56,7 @@ The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG23-CANDIDATE-NO
 
 **The notification card at 16 px**, below.
 
-#### The notification card at 16 px (TMG23)
+### The notification card at 16 px (TMG23)
 
 The card draws and measures its four text labels with a card-only 16 px font, turbo-px16, derived from GNU Unifont 18.0.02, through the card layout's site ('Call site notif_layout_font', which sets the labels' font and the layout's measuring font from one read of the guard; the label style site 'Call site notif_label_font' makes stock's call alone; `src/notif-v1`). Everything TMG23 adds to the card (this font, the geometry, pitch 18 and the lift below) applies only on a boot whose board guard is on (`tb_guard_on()`): before the guard's decision, and on a tripped or off boot, the card is TMG22's, and the look changes in the one layout pass that sets the font. The font is made at the first card after the guard's decision, never at boot, in no font chain and with no stock font falling back into it; the 20 px and 24 px default-chain tables stay TMG22's. Its pointer lives in the lock's heap state, and it is kept for the rest of the boot.
 
