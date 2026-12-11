@@ -165,7 +165,8 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
 }
 /* The link went down or came back: a read under way ends now (its epoch with it, so neither its timeout nor a late
    reply can bring it back), and nothing it read is kept as known. A hold or LIMIT request keeps going. */
-- (void)forgetReadout{if(self.busy&&!_holdOp){_drop=YES;[self finish:TIOText(@"battery.note.canceled") result:TIOBatteryResultNoReply];}_known=NO;}
+- (void)forgetReadout{_known=NO;   /* first: the read's done (a log sample writes its line there) sees nothing as known */
+ if(self.busy&&!_holdOp){_drop=YES;[self finish:TIOText(@"battery.note.canceled") result:TIOBatteryResultNoReply];}}
 - (void)read:(BOOL)interleaved minimum:(unsigned)minimum levels:(BOOL)levels done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  /* A readout or a sample asked for while the connection's level read runs takes over at once. */

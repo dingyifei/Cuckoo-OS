@@ -894,7 +894,17 @@ static void Rearm(void){@autoreleasepool{
   printf("rearm blocked 20 times: limits sent %u least spacing %.0f s pending %d\n",Limits(f,80),least,armer.pending);
   assert(Limits(f,80)<=52&&least>=2&&armer.pending);}
 }}
+/* C37(62): a log sample cut short by a link bounce must not see the previous sample's sides when it ends (the log
+   writes its line from [link side:] in the sample's done). */
+static void BounceSample(void){@autoreleasepool{
+ Fixture *f=[Fixture new];[f.link sample:nil];assert(f.link.known);
+ f->g.muteAfter=f->g.commands+1;__block BOOL knownAtDone=YES;__block uint8_t haveAtDone=0xff;__weak Fixture *w=f;
+ [f.link sample:^{knownAtDone=w.link.known;TIOBatterySide s=[w.link side:0];haveAtDone=s.have;}];assert(f.link.busy);
+ [f.link forgetReadout];
+ printf("bounce sample done: known %d left have 0x%02x\n",knownAtDone,haveAtDone);
+ assert(!knownAtDone&&haveAtDone==0&&!f.link.known);
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}
