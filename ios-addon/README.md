@@ -49,6 +49,8 @@ Each tagged build is an annotated `app/cN` tag. The tag message gives the build 
 | Tag | Host app | Firmware |
 | --- | --- | --- |
 | `app/c36` | RayNeo AI 1.0.21 (1), full host | TMG23 (`fw/tmg23`) and stock 1.0.6.11 |
+| `app/c35` | RayNeo AI 1.0.21 (1), full host | TMG22 (`fw/tmg22`, unchanged from C34) and stock 1.0.6.11 |
+| `app/c34` | RayNeo AI 1.0.21 (1), full host | TMG22 (`fw/tmg22`) and stock 1.0.6.11 |
 | `app/c31` | RayNeo AI 1.0.21 (1), full host | TMG20 (`fw/tmg20`) and stock 1.0.6.11 |
 | `app/c28` | RayNeo AI 1.0.21 (1), full host | TMG19 (`fw/tmg19`) and stock 1.0.6.11 |
 | `app/c27` | RayNeo AI 1.0.21 (1), full host | TMG18 (`fw/tmg18`) and stock 1.0.6.11 |
