@@ -1067,7 +1067,7 @@ static const TIOStringRow Rows[]={
     {"music.anyApp.queryFailed","The glasses did not answer. The switch shows the last value this iPhone saw.","眼镜没有回应。开关显示的是这台 iPhone 上次看到的值。"},
     {"music.anyApp.refused","This glasses firmware can't read music from other apps.","这版眼镜固件无法读取其他应用的音乐。"},
     {"music.anyApp.restart","On applies after the glasses restart.","开启将在眼镜重启后生效。"},
-    {"music.anyApp.waiting","Waiting for the glasses' boot guard, which decides about 30 s after the glasses start. If this line stays, the guard has turned the board off on this start, and music from any app is off with it until the board is back.","正在等待眼镜的开机守护，它在眼镜开机约 30 秒后做出决定。如果这一行一直显示，说明守护在这次开机时关闭了看板，任意应用的音乐也随之关闭，直到看板恢复。"},
+    {"music.anyApp.waiting","Waiting for the glasses' boot guard, which decides about 30 s after the glasses start. If this line stays, the glasses kept music from any app off on this start: the boot guard turned the glasses' Dashboard off, or the feature could not start.","正在等待眼镜的开机守护，它在眼镜开机约 30 秒后做出决定。如果这一行一直显示，说明眼镜在这次开机时没有开启任意应用的音乐：开机守护关闭了眼镜的仪表盘，或该功能未能启动。"},
     {"music.bridge.busy","The glasses are on another page. Open Music on the glasses to resume.","眼镜正停在其他页面。请在眼镜上打开音乐以继续。"},
     {"music.bridge.noSession","The glasses closed the music page. Open Music on the glasses to resume.","眼镜已关闭音乐页。请在眼镜上打开音乐以继续。"},
     {"music.callback.copy","Copy callback log","复制回调日志"},

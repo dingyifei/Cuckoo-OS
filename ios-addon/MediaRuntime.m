@@ -147,6 +147,23 @@ void TIOMediaRefresh(void){
  if(TIOMediaSupported()){(void)[Link() query];return;}
  StartAsking(0);   // nothing while a status of this link says no, or while asking already
 }
+/* While the Music page is on screen and the glasses' last answer was on + WAITING (the boot guard has not decided "on" yet,
+ * or music from any app did not start on this start), the switch is asked again every 5 s, so the page's waiting line goes
+ * once the glasses start it. Nothing is asked while the page is hidden or once the answer is something else. */
+static BOOL PageVisible;static NSUInteger PageEpoch;
+static const double WaitingRequery=5;
+static void WaitingTick(NSUInteger epoch){
+ if(epoch!=PageEpoch||!PageVisible)return;
+ TIOMediaSwitchLink *l=Link();
+ if(TIOMediaSupported()&&l.known&&l.on&&l.live==TMR_LIVE_WAITING&&!l.busy)(void)[l query];
+ After(WaitingRequery,^{WaitingTick(epoch);});
+}
+void TIOMediaPageVisible(BOOL visible){
+ NSCAssert(NSThread.isMainThread,@"main only");
+ if(visible==PageVisible)return;
+ PageVisible=visible;NSUInteger epoch=++PageEpoch;
+ if(visible)After(WaitingRequery,^{WaitingTick(epoch);});
+}
 BOOL TIOMediaSourceAvailable(void){return TIOMediaSupported()&&TIOMediaSwitchOn();}
 NSDictionary *TIOMediaNowPlaying(void){
  TIOMediaFeed *f=Feed();NSDictionary *t=f.track,*s=f.state;if(!t)return nil;

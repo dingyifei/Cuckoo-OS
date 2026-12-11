@@ -19,7 +19,19 @@ static void SectionRule(const char *path){
  // The footer: switched on and live WAITING (the boot guard has not decided "on": not yet, or it tripped on this start) says
  // why nothing plays. The line is translated and names the guard's 30 s.
  CHECK([src containsString:@"[status[@\"on\"] boolValue] && [status[@\"live\"] isEqual:@(TMR_LIVE_WAITING)]) [lines addObject:TIOText(@\"music.anyApp.waiting\")]"]);
+ // The page reports itself shown and hidden, so the waiting re-ask runs only while it is on screen.
+ CHECK([src containsString:@"TIOMediaRefresh();\n    TIOMediaPageVisible(YES);"]);
+ CHECK([src containsString:@"TMPlayer.shared.panelVisible = NO;\n    TIOMediaPageVisible(NO);"]);
  NSString *waiting=TIOText(@"music.anyApp.waiting");CHECK(![waiting isEqual:@"music.anyApp.waiting"]&&[waiting containsString:@"30"]);
+ // It names the glasses' Dashboard as the phone does (仪表盘), and does not say the guard tripped: the reply cannot tell.
+ CHECK([waiting containsString:@"仪表盘"]&&![waiting containsString:@"看板"]);
+}
+
+// The glasses answer the last TMS: request: switch on, live as given.
+static void Answer(uint8_t live){
+ NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(w&&tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q));
+ TMRReply r={q.request,q.op,1,TMR_OK,live};uint8_t out[32],wire[74];tmr_encode(out,&r);tms_carrier(wire,out,true);
+ CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}));Drain();
 }
 
 int main(int argc,char **argv){
@@ -55,6 +67,17 @@ int main(int argc,char **argv){
   TIOMediaRefresh();
   CHECK(Sent.count==1&&Business15==1&&Carries(Sent[0],"TMS:"));
   uint8_t raw[32];CHECK(tms_uncarrier(Sent[0].bytes,Sent[0].length,raw,false));
+
+  // The Music page's waiting line stays current: while the page is shown and the last answer is on + WAITING, the switch is
+  // asked again every 5 s; never while the page is hidden, and not once the answer is something else (here RUNNING).
+  Answer(TMR_LIVE_WAITING);CHECK(TIOMediaSwitchOn()&&[TIOMediaSwitchStatus()[@"live"] isEqual:@(TMR_LIVE_WAITING)]);
+  NSUInteger r0=Requests();Advance(60);CHECK(Requests()==r0);                     // hidden: nothing
+  TIOMediaPageVisible(YES);Advance(4.9);CHECK(Requests()==r0);Advance(0.1);CHECK(Requests()==r0+1);
+  Answer(TMR_LIVE_WAITING);Advance(5);CHECK(Requests()==r0+2);
+  Answer(TMR_LIVE_WAITING);TIOMediaPageVisible(NO);Advance(60);CHECK(Requests()==r0+2);   // hidden again: nothing
+  TIOMediaPageVisible(YES);Advance(5);CHECK(Requests()==r0+3);
+  Answer(TMR_LIVE_RUNNING);Advance(60);CHECK(Requests()==r0+3);                   // started: no more asks
+  TIOMediaPageVisible(NO);
   printf("media-caps-gate: PASS (%u checks)\n",Checks);
  }
  return 0;

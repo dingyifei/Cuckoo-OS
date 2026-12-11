@@ -51,6 +51,9 @@ void TIOMediaSwitchSet(BOOL on);
 /* The Music page opening: when supported, queries the switch; while no status of this link is known, starts asking for one
  * (MediaRuntime.m, the asking). */
 void TIOMediaRefresh(void);
+/* The Music page shown (YES) or hidden (NO). While shown and the glasses' last answer is on + WAITING, the switch is queried
+ * again every 5 s (MediaRuntime.m). */
+void TIOMediaPageVisible(BOOL visible);
 /* Supported and the switch on: the music player may take the glasses' now playing while Spotify is not signed in. */
 BOOL TIOMediaSourceAvailable(void);
 /* The complete track and the latest state, or nil without a complete track: title, artist, album (strings), duration_ms,
