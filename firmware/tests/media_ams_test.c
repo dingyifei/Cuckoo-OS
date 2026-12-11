@@ -155,10 +155,14 @@ int main(void) {
 
   // S5b: the Entity Update lookup misses (0x33) or answers 0 with handle 0. The failure is the lookup's (TMC_FAIL_EU_FIND, with
   // the lookup's status, 0xff when it returned 0), not a subscribe call's: subscribe is never called.
-  for (int k = 0; k < 2; k++) {
-    reset(); tma_count_init(&st); find_ret = k ? 0 : 0x33; find_handle = k ? 0 : EU; tma_install(&st, publish, NULL); ancs_connect(A); oracle(false);
-    assert(st.disabled && st.phase == TMA_STOPPED && !st.eu && !st.cnt.eu_found && st.cnt.find_status == (k ? 0 : 0x33) && st.cnt.subscribe_call == 0xff);
-    assert(st.cnt.fail_site == TMC_FAIL_EU_FIND && st.cnt.fail_phase == TMA_SEARCH && st.cnt.fail_status == (k ? 0xff : 0x33) && !st.cnt.ready);
+  // The status byte alone is ambiguous in two edge cases (0xff: a 0 return with handle 0, or a -1 return; 0: a nonzero return
+  // whose low byte is 0), but with the find status in TMC_W_SUBSCRIBE byte 0 every case reads apart: the pairs below differ.
+  static const struct { int ret; uint16_t handle; uint8_t find, status; } miss[] = {{0x33, EU, 0x33, 0x33}, {0, 0, 0, 0xff}, {-1, EU, 0xff, 0xff}, {0x100, EU, 0, 0}};
+  for (unsigned k = 0; k < sizeof miss / sizeof *miss; k++) {
+    for (unsigned j = 0; j < k; j++) assert(miss[j].find != miss[k].find || miss[j].status != miss[k].status);
+    reset(); tma_count_init(&st); find_ret = miss[k].ret; find_handle = miss[k].handle; tma_install(&st, publish, NULL); ancs_connect(A); oracle(false);
+    assert(st.disabled && st.phase == TMA_STOPPED && !st.eu && !st.cnt.eu_found && st.cnt.find_status == miss[k].find && st.cnt.subscribe_call == 0xff);
+    assert(st.cnt.fail_site == TMC_FAIL_EU_FIND && st.cnt.fail_phase == TMA_SEARCH && st.cnt.fail_status == miss[k].status && !st.cnt.ready);
     push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);
   }
 

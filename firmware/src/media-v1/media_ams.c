@@ -96,6 +96,9 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
     t->cnt.find_status = (uint8_t)f; t->cnt.eu_found = f == 0 && h;
     if (!f && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); t->cnt.subscribe_call = (uint8_t)r; }
     else { site = TMC_FAIL_EU_FIND; r = f ? f : -1; }   /* the lookup's own failure and status (0xff: it returned 0 with handle 0) */
+    /* The status byte is ambiguous in two edge cases: 0xff is a 0 return with handle 0 or a -1 return, and 0 is a nonzero return
+     * whose low byte is 0. Read with find_status (TMC_W_SUBSCRIBE byte 0: 0 and 0xff, 0 and 0) the cases stay apart, so a wider
+     * field is not worth a codec change for a diagnostic (media_ams_test.c S5b). */
   } else if (phase == TMA_WRITE_TRACK) { r = s->write(t->stock_ctx, t->conn, t->eu, track_attrs, sizeof track_attrs); t->cnt.track_call = (uint8_t)r; site = TMC_FAIL_TRACK_CALL; }
   else if (phase == TMA_WRITE_PLAYER) { r = s->write(t->stock_ctx, t->conn, t->eu, player_attrs, sizeof player_attrs); t->cnt.player_call = (uint8_t)r; site = TMC_FAIL_PLAYER_CALL; }
   else if (phase == TMA_READY) { t->phase = TMA_READY; t->deadline = 0; set_stopped(t, false); t->cnt.ready++; return; }
