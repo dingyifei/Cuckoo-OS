@@ -37,6 +37,7 @@
 #include "focus-v1/focus.h"
 #include "music-runtime-v1/music_service.h"
 #include "music-runtime-v1/music.h"
+#include "music-runtime-v1/music_layout.h"   /* track_row_case: the track label's box, tn_text_unit */
 #include "menu8-renderer.h"
 #include "common-v1/knob_detent.h"
 #include "common-v1/business_idle.h"
@@ -145,10 +146,14 @@ bool tn_slot_visible(TNNavSlot *s){(void)s;return false;}
 static int widget_objects[8];
 static bool w_idle(void *c){(void)c;return true;}
 static void *w_make(void *c,void *parent){(void)c;(void)parent;n.widgets++;return &widget_objects[0];}
-static void *w_label(void *c,void *parent,unsigned px){(void)c;(void)parent;(void)px;n.widgets++;return &widget_objects[1];}
+/* track_row_case: each label its own object, in creation order, and the text last written to each kept. */
+static bool label_distinct;static int label_objects[4];static unsigned label_made;static char label_text[4][256];
+static void *w_label(void *c,void *parent,unsigned px){(void)c;(void)parent;(void)px;n.widgets++;
+  if(label_distinct){assert(label_made<4);return &label_objects[label_made++];}return &widget_objects[1];}
 static void w_place(void *c,void *o,int x,int y,int w,int h){(void)c;(void)o;(void)x;(void)y;(void)w;(void)h;n.widgets++;}
 static void w_buffer(void *c,void *o,const uint8_t *b,unsigned w,unsigned h){(void)c;(void)o;(void)b;(void)w;(void)h;n.widgets++;}
-static void w_text(void *c,void *o,const char *s){(void)c;(void)o;(void)s;n.widgets++;}
+static void w_text(void *c,void *o,const char *s){(void)c;n.widgets++;
+  for(unsigned i=0;i<4;i++)if(label_distinct&&o==&label_objects[i]){assert(strlen(s)<sizeof label_text[i]);strcpy(label_text[i],s);}}
 static void w_visible(void *c,void *o,bool v){(void)c;(void)o;(void)v;n.widgets++;}
 static void w_destroy(void *c,void *o){(void)c;(void)o;n.widgets++;}
 static void w_clip(void *c,void *o){(void)c;(void)o;n.widgets++;}
@@ -439,6 +444,30 @@ static void live_case(enum Shape shape){
   {Snapshot s;snap(&s);unsigned allocs=n.allocs,timers_made=n.timers;run_timers();assert(same(&s)&&n.allocs==allocs&&n.timers==timers_made);}
 }
 
+/* ---- the armed music page's track row (TMG24) ----------------------------------------------------------------------- */
+/* render draws the track row (title, " · ", artist) as one line of its 412 px label: a wrapped second line showed a 1 px strip
+ * under the row in turbo-px16. Opened by the phone on an armed menu with a 31 hanzi title and a 20 hanzi artist (157 bytes,
+ * about 800 px), drawn again by the page's timer once the control hint has gone; the text the track label (the third label
+ * enter makes, TM_TRACK) last got must be one row that fits at turbo-px16's real widths (ASCII 8, other 16) and ends in the
+ * ellipsis. */
+static void track_row_case(void){
+  reset(SMASHED,false);m8_tail_at(menu)->canary^=1u;assert(m8_tail(menu));   /* armed again: the armed life */
+  label_distinct=true;label_made=0;memset(label_text,0,sizeof label_text);
+  static uint8_t state[TM_STATE_BYTES],p[32+TM_STATE_BYTES];memset(state,0,sizeof state);state[8]=1;   /* playing */
+  for(unsigned i=0;i<31;i++)memcpy(state+16+3*i,"\xe5\x9f\x8e",3);                                  /* 城 x 31 */
+  for(unsigned i=0;i<20;i++)memcpy(state+112+3*i,"\xe5\xb8\x82",3);                                 /* 市 x 20 */
+  size_t len=tm_encode(p,sizeof p,TM_OPEN,0,9,1,1,0,state,sizeof state);assert(len);
+  TIONativeMessage m=via_file("turbo-music.tmu",p,len,tm_file_receive);tm_message_dispatch(&m);
+  {uint8_t r[32];assert(reply_data(r,sizeof r)==32&&r[5]==TM_ACK&&r[6]==TM_OK);}
+  assert(tm_slot_visible(&stale_music)&&label_made==4);
+  clock_ms+=TIO_HINT_MS+100;run_timers();   /* the hint is gone: the row holds the track */
+  const char *t=label_text[2];unsigned px=0;
+  assert(t[0]&&!strchr(t,'\n')&&strstr(t,"\xe2\x80\xa6")&&!memcmp(t,"\xe5\x9f\x8e",3));
+  for(size_t i=0,k=strlen(t);i<k;){uint32_t c;unsigned u=tn_text_unit(t+i,k-i,&c);assert(u);px+=c<128?8u:16u;i+=u;}
+  assert(px<=(unsigned)tm_track_rect().w);
+  label_distinct=false;tm_slot_destroy(NULL);
+}
+
 int main(void){
   unsigned runs=0;
   /* SMASHED first: there a skipped canary check finds live slots and fails an assertion; in FILL it would follow the fill
@@ -449,11 +478,13 @@ int main(void){
     app_case(shape,empty);focus_case(shape,empty);music_case(shape,empty);camera_case(shape,empty);runs++;
   }
   live_case(LIVE_MUSIC);live_case(LIVE_CAMERA);runs+=2;
+  track_row_case();
   reset(FILL,false);
   printf("PASS unarmed services: app, camera, focus and music on %u unarmed menus (fill intact or canary smashed with stale slots, "
          "menu held or made by stock, and canary smashed under an open music or camera page): menu and stale slots byte-identical, "
          "a live page controller untouched by every tail lookup, no power hold, launcher state, screen wake, widget or tile resync; "
          "app launch TAP_DENIED (query, install, remove and stop answered), music every op TM_BUSY, camera open TC_BUSY and session ops TC_SESSION (hello answered), "
-         "focus start/peek accepted with no page; only the app and focus singletons allocate, once\n",runs);
+         "focus start/peek accepted with no page; only the app and focus singletons allocate, once; "
+         "the armed music page draws a wrapping track as one row that fits its label\n",runs);
   return 0;
 }
