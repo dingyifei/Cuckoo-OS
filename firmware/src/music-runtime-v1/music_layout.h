@@ -135,7 +135,9 @@ static inline void tm_one_line(const char *raw,unsigned width,unsigned font,char
 /* TMG24: the track row (band T: the title, " · " and the artist, or the control hint) is one line of its label, cut like the next lyric.
  * The label clips but still wraps, and its 20 px box under turbo-px16's 18 px line showed a 1 px strip of a wrapped second line (the
  * glyph tops at line offset 1). `raw` is cleaned in place first, as the lyric rows are: a refused unit would otherwise end the line there. */
-static inline void tm_track_line(char *raw,char *out,size_t cap){tm_clean(raw);tm_one_line(raw,(unsigned)tm_track_rect().w,TM_TRACK_FONT,out,cap);}
+static inline void tm_track_line(char *raw,char *out,size_t cap){tm_clean(raw);
+ {size_t o=0;for(size_t i=0;raw[i];i++)if(raw[i]!=' '||(o&&raw[o-1]!=' '))raw[o++]=raw[i];raw[o]=0;}   /* one space where a dropped unit or a line break left two; no leading space */
+ tm_one_line(raw,(unsigned)tm_track_rect().w,TM_TRACK_FONT,out,cap);}
 /* 36x36 tile: 4x4 box average of the 144x144 cover scaled under lens-mid, inside a 2 px lens-mid frame.
  * `src` NULL (no cover yet) leaves the frame alone. */
 static inline void tm_art_tile(const uint8_t *src,uint8_t *out){

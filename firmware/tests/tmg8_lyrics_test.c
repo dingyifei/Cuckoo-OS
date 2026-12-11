@@ -139,7 +139,8 @@ int main(void){
   tm_track_line(raw,out,sizeof out);assert(!strchr(out,'\n')&&strstr(out,ELL));
   unsigned px=0;for(size_t i=0,n=strlen(out);i<n;){uint32_t c;unsigned k=tn_text_unit(out+i,n-i,&c);assert(k);px+=c<128?8u:16u;i+=k;}assert(px<=w);
   strcpy(raw,"Morning Light \xc2\xb7 The City Choir");tm_track_line(raw,out,sizeof out);assert(!strcmp(out,"Morning Light \xc2\xb7 The City Choir"));
-  strcpy(raw,"Morning \xef\xbf\xbd Light\nPart \xe2\x80\x8bTwo");tm_track_line(raw,out,sizeof out);assert(!strcmp(out,"Morning  Light Part Two"));
+  strcpy(raw,"Morning \xef\xbf\xbd Light\nPart \xe2\x80\x8bTwo");tm_track_line(raw,out,sizeof out);assert(!strcmp(out,"Morning Light Part Two"));
+  strcpy(raw,"  A  \xef\xbf\xbd  B \xc2\xb7  C  ");tm_track_line(raw,out,sizeof out);assert(!strcmp(out,"A B \xc2\xb7 C"));   /* a dropped unit leaves no double space */
   memset(raw,'W',150);raw[150]=0;tm_track_line(raw,out,sizeof out);assert(!strchr(out,'\n')&&strstr(out,ELL)&&tm_width(out,strlen(out)-3,TM_TRACK_FONT)+TM_TRACK_FONT<=w);
   raw[0]=0;tm_track_line(raw,out,sizeof out);assert(!*out);}
  /* Bad bytes never swallow the tail: CRLF, tabs, zero width spaces, stray continuation bytes. */
