@@ -58,6 +58,10 @@ int main(int argc, char **argv) {
   TMCPage cb = {.request = 57, .page = TMC_PAGES, .pages = TMC_PAGES}; tmc_encode(raw, &cb);
   tms_carrier(car, raw, true); hex("tmcbad", car, 74);
   TMQCommand q3 = {56, TMQ_COUNTERS, 1}; tmq_encode(raw, &q3); tms_carrier(car, raw, false); hex("tms56", car, 74);
+  /* The last page (TMG24 (94) appended words 38 and 39), and the word count the tool's WORDS list must match. */
+  TMCPage cl = {.request = 58, .page = TMC_PAGES - 1, .pages = TMC_PAGES, .words = {5, 4, 24270, 0x00000002u}}; tmc_encode(raw, &cl);
+  tms_carrier(car, raw, true); hex("tmclast", car, 74);
+  printf("tmcwords %d\n", (int)TMC_WORDS);
   return 0;
 }
 '''
@@ -180,6 +184,17 @@ def main():
         summary = "summary STATE=2 TRACK=1 TITLE=2 ARTIST=1 ALBUM=1 TMC1=2 bad=2 tms=3 tmr=3 unmatched=1 skipped=1 truncated=0"
         got = run(d)
         assert got == expect + [summary], "\n".join(got)
+
+        # Every counter word has its name: the tool's list matches the codec's TMC_WORDS, and the last page names words
+        # 38 (result_ms) and 39 (search_passed, packed: printed as hex).
+        sys.path.insert(0, HERE)
+        import media_wirelog
+        assert len(media_wirelog.WORDS) == int(fx["tmcwords"]) == 40, (len(media_wirelog.WORDS), fx["tmcwords"])
+        last = os.path.join(tmp, "wirelog-last.jsonl")
+        with open(last, "w") as f:
+            f.write(json.dumps(n2d(40, fx["tmclast"])) + "\n")
+        got_last = run(last)
+        assert got_last[0] == "40 2026-12-10T01:02:40Z rx TMC1 page=9/10 req=58 claimed=5 switch_gen=4 result_ms=24270 search_passed=0x00000002", got_last
         for name in ("Test", "Song", "Artist", "Album", "é"):
             assert not any(name in l for l in got), name
 

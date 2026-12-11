@@ -24,10 +24,10 @@ void *nav_link(void *m) { return m; }
 bool nav_bonded(void *l) { (void)l; return true; }
 static int connected = 1;
 int nav_connection(unsigned flag) { (void)flag; return connected; }
-static uint8_t sent[64][128]; static unsigned sent_len[64], sends; static int send_result;
+static uint8_t sent[128][128]; static unsigned sent_len[128], sends; static int send_result;   /* 128: room for every reply this test asks for */
 int tdp_rnlink_send(unsigned bus, const uint8_t *p, unsigned n, void *cb) {
   assert(bus == TIO_STOCK_RNLINK_BUSINESS && !cb && n <= 128);
-  if (sends < 64) { memcpy(sent[sends], p, n); sent_len[sends] = n; }
+  if (sends < 128) { memcpy(sent[sends], p, n); sent_len[sends] = n; }
   sends++; return send_result;
 }
 void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...) { (void)a; (void)b; (void)c; (void)d; (void)f; }
@@ -85,6 +85,7 @@ int main(void) {
   w = word(m, TMC_W_STATE); assert(byte(w, 0) == TMR_LIVE_OFF && !byte(w, 1) && !byte(w, 2));
   assert(word(m, TMC_W_SUBSCRIBE) == 0x00ffffffu && word(m, TMC_W_WRITES) == 0xffffffffu);
   assert(byte(word(m, TMC_W_FAIL), 2) == 0xff && !byte(word(m, TMC_W_FAIL), 0));
+  assert(!word(m, TMC_W_RESULT_MS) && word(m, TMC_W_SEARCH_PASSED) == 0xff000000u);   /* TMG24 (94): no result, no leading completion */
   // Answered whatever the remote's gate (as the query: the gate decides only "on"); one page per request.
   { uint32_t v[TMC_WORDS_PER_PAGE]; page(m, 0, v, false); }
   // 2. The switch stored on, the guard decides: installed, with its ticks.
@@ -100,6 +101,12 @@ int main(void) {
   assert(word(m, TMC_W_START_FIRES) == 7 && word(m, TMC_W_READY_MS) == 30000 && word(m, TMC_W_FAIL_MS) == 30000);
   w = word(m, TMC_W_FAIL); assert(byte(w, 0) == TMC_FAIL_SEARCH && byte(w, 1) == TMA_SEARCH && byte(w, 2) == 0x0a);
   assert((word(m, TMC_W_EVIDENCE_KIND) >> 16) == 0x1234);
+  // TMG24 (94), appended words 38 and 39 on page 9: the AMS result's tick, and the passed count (24 bits, clipped) with the
+  // leading completion's status in the top byte.
+  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 40 && TMC_PAGES == 10);
+  m->ams.cnt.result_ms = 24270; m->ams.cnt.search_passed = 0x1000002u; m->ams.cnt.pre_status = 0;
+  assert(word(m, TMC_W_RESULT_MS) == 24270 && word(m, TMC_W_SEARCH_PASSED) == 0x000002u);
+  m->ams.cnt.search_passed = 3; m->ams.cnt.pre_status = 0x85; assert(word(m, TMC_W_SEARCH_PASSED) == 0x85000003u);
   now_ms = 31000; media_tick(m, true); assert(word(m, TMC_W_FAIL_MS) == 30000);   /* stamped once */
 
   // 3. Read-only: every page, then the block (but its read count), the AMS state, the uplink state and the switch file

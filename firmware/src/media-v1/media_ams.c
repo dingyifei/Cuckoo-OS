@@ -45,7 +45,7 @@ bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
 void tma_disable(TMAState *t) { if (t) __atomic_store_n(&t->disabled, 1, __ATOMIC_RELEASE); }
 void tma_count_init(TMAState *t) {
   t->cnt.find_status = t->cnt.subscribe_call = t->cnt.subscribe_status = 0xff;
-  t->cnt.track_call = t->cnt.track_status = t->cnt.player_call = t->cnt.player_status = t->cnt.fail_status = 0xff;
+  t->cnt.track_call = t->cnt.track_status = t->cnt.player_call = t->cnt.player_status = t->cnt.fail_status = t->cnt.pre_status = 0xff;
 }
 void tma_disable_why(TMAState *t, unsigned reason, uint32_t now) {
   if (!t) return;
@@ -128,7 +128,7 @@ void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
  *   stops AMS on this link. A non-zero status fails the search at once;
  * - no completion after our result is ever claimed: it belongs to ANCS (a Service Changed rediscovery), which would
  *   otherwise wait for it until the link drops. */
-int tma_on_discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end) {
+static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end) {
   int busy = s->ancs_busy(t->stock_ctx, conn);
   t->ancs_was_busy = (uint8_t)(busy == 1);
   if (!ours_conn(t, conn)) return TMA_PASS;
@@ -136,16 +136,23 @@ int tma_on_discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
     if (!is_ams(uuid)) return TMA_PASS;                           /* ANCS never searches the AMS service */
     t->claimed++; t->cnt.ams_results++;
     if (t->phase != TMA_SEARCH || t->result_seen) return TMA_CLAIM;   /* a second AMS group, or late after a stop: absorbed */
-    t->result_seen = 1; t->deadline = 0;
+    t->result_seen = 1; t->deadline = 0; t->cnt.result_ms = s->now_ms(t->stock_ctx);
     if (status || !start || end < start) { t->cnt.ams_absent++; fail(t, TMC_FAIL_SEARCH, status); stop_link(t); }
     else { t->start = start; t->end = end; next_op(t, s, TMA_SUBSCRIBE); }
     settle(t, s);
     return TMA_CLAIM;
   }
   if (t->phase != TMA_SEARCH || t->result_seen || t->pre_seen || busy != 0) return TMA_PASS;
-  t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++;
+  t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++; t->cnt.pre_status = status;
   if (status) { fail(t, TMC_FAIL_SEARCH, status); stop_link(t); settle(t, s); }   /* no result follows a failed search */
   return TMA_CLAIM;
+}
+
+/* A passed event never changes the phase, so SEARCH here is the phase it arrived in. */
+int tma_on_discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end) {
+  int r = discover(t, s, conn, status, uuid, start, end);
+  if (r == TMA_PASS && ours_conn(t, conn) && t->phase == TMA_SEARCH) t->cnt.search_passed++;
+  return r;
 }
 
 static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsigned then, uint8_t status) {

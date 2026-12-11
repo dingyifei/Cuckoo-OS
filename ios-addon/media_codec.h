@@ -84,6 +84,9 @@ enum {
   TMC_W_NOW_MS,          /* tick at this read */
   TMC_W_CLAIMED,         /* events ours (AMS core) */
   TMC_W_SWITCH_GEN,      /* the switch record's generation */
+  /* Appended in TMG24 (94); never renumber. */
+  TMC_W_RESULT_MS,       /* tick of the AMS result that ended the last search (0: none yet) */
+  TMC_W_SEARCH_PASSED,   /* discover events on our link passed to ANCS while SEARCH (24) | status of the claimed completion before our result (0xff: none) */
   TMC_WORDS,
   TMC_WORDS_PER_PAGE = 4,
   TMC_PAGES = (TMC_WORDS + TMC_WORDS_PER_PAGE - 1) / TMC_WORDS_PER_PAGE

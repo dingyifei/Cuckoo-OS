@@ -226,15 +226,16 @@ int main(void) {
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run();
   push(wr_done(A, ANCS_CP, 0, false)); step(); assert(st.phase == TMA_SEARCH && qt - qh == 2);       /* start: completion, result queued */
   step(); assert(st.phase == TMA_SEARCH && st.cnt.pre_completions == 1 && st.pre_seen && !st.result_seen);
-  step(); assert(st.phase == TMA_SUBSCRIBE && st.start == AMS_START && st.end == AMS_END && st.cnt.ams_results == 1);
+  clock_ms = 1234; step(); assert(st.phase == TMA_SUBSCRIBE && st.start == AMS_START && st.end == AMS_END && st.cnt.ams_results == 1);
   run(); oracle(false); assert(st.phase == TMA_READY);
+  assert(st.cnt.result_ms == 1234 && st.cnt.pre_status == 0 && !st.cnt.search_passed);   /* TMG24 (94) counters */
   // D2: a type-0 completion after our result is never claimed: it goes to ANCS (the old result-then-completion order; on
   // the device, ANCS's next rediscovery). Right after the result, at READY, and a second one.
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run();
   push(wr_done(A, ANCS_CP, 0, false)); step(); step(); step(); assert(st.phase == TMA_SUBSCRIBE);
   push_next(disc_done(A, false)); step(); assert(nlog && ancs_log[nlog - 1].kind == EV_DISCOVER);
   run(); assert(st.phase == TMA_READY); push(disc_done(A, false)); push(disc_done(A, false)); run(); oracle(false);
-  assert(st.cnt.pre_completions == 1);
+  assert(st.cnt.pre_completions == 1 && !st.cnt.search_passed);   /* passed after SEARCH: not counted as passed in SEARCH */
   // The same with the old fake order: result, then a completion. The result advances; the completion is ANCS's.
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
@@ -244,19 +245,19 @@ int main(void) {
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
   busy = 1; push(disc_done(A, true)); run(); busy = 0; oracle(true);
-  assert(leaks == 1 && st.phase == TMA_STOPPED && !st.cnt.pre_completions && st.cnt.stops == 1);
+  assert(leaks == 1 && st.phase == TMA_STOPPED && !st.cnt.pre_completions && st.cnt.stops == 1 && st.cnt.search_passed == 1);
   push(disc_result(A, tma_ams_uuid, AMS_START, AMS_END, true)); run(); oracle(true); assert(leaks == 1 && st.phase == TMA_STOPPED);   /* late result absorbed */
   // D4: the leading completion with a non-zero status fails the search at once (no 5 s wait), with its status.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); search_status = 0x85; ancs_connect(A); oracle(false);
   assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.fail_status == 0x85 && st.cnt.fail_phase == TMA_SEARCH);
-  assert(st.cnt.pre_completions == 1 && !st.cnt.ams_results && !st.deadline && st.cnt.find_status == 0xff);
+  assert(st.cnt.pre_completions == 1 && !st.cnt.ams_results && !st.deadline && st.cnt.find_status == 0xff && st.cnt.pre_status == 0x85 && !st.cnt.result_ms);
   // D5: two AMS groups in one answer: advance on the first, absorb the second.
   reset(); tma_install(&st, publish, NULL); ams_groups = 2; ancs_connect(A); oracle(false);
   assert(st.phase == TMA_READY && st.start == AMS_START && st.end == AMS_END && st.cnt.ams_results == 2 && st.cnt.pre_completions == 1);
   // D6: only one completion is claimed per search: a second leading one (none is expected) goes to ANCS.
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); push(disc_done(A, true)); push(disc_done(A, false)); run(); oracle(false);
-  assert(st.cnt.pre_completions == 1 && st.phase == TMA_SEARCH);
+  assert(st.cnt.pre_completions == 1 && st.phase == TMA_SEARCH && st.cnt.search_passed == 1);
   // D7: an AMS result with an empty or reversed range is a failed search (ams_absent, TMC_FAIL_SEARCH), never a lookup.
   for (int k = 0; k < 2; k++) {
     reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;

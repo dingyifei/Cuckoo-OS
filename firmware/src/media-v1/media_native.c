@@ -141,6 +141,8 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   case TMC_W_NOW_MS: return stream_tick();
   case TMC_W_CLAIMED: return a->claimed;
   case TMC_W_SWITCH_GEN: return m->sw.generation;
+  case TMC_W_RESULT_MS: return a->cnt.result_ms;
+  case TMC_W_SEARCH_PASSED: return (a->cnt.search_passed & 0xffffffu) | (uint32_t)a->cnt.pre_status << 24;
   default: return 0;
   }
 }
