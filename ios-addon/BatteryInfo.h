@@ -144,6 +144,8 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 /* The link went down or came back: the readout of the last connection is no longer shown as theirs (known NO), and a
  * readout, sample or levels read under way ends with nothing kept. */
 - (void)forgetReadout;
+/* The last LIMIT reply no longer says what the glasses do (limitKnown NO). */
+- (void)forgetLimit;
 /* The capability bits in use: the source's when it has them, else the last nonzero bits the connected peer reported
  * (a status sample counts for only 300 s, but these glasses keep their firmware until they disconnect). 0 when none. */
 @property(nonatomic,readonly) uint32_t caps;
@@ -186,7 +188,9 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 /* Called after any BLOCKED reply (a page, HOLD, RELEASE or LIMIT; for a LIMIT its flags, else 0), after done. The glasses
  * end a hold and turn the limit off on any request that fails their gate (battery_native.c), so the link also drops the
  * last LIMIT reply (limitKnown NO) and the app sends the chosen limit again. */
-@property(nonatomic,copy) void(^refused)(uint8_t op,uint8_t flags);
+@property(nonatomic,copy) void(^refused)(uint8_t op,uint8_t flags,BOOL lost);
+/* TIOProtocolLinkState() (-1 unknown, 0 down, 1 up); nil: always up. */
+@property(nonatomic,copy) NSInteger(^linkState)(void);   /* a request sent while not up that gets no reply calls refused (lost YES) */
 /* Called after every OK LIMIT reply from the connected glasses (QUERY included), with its TBL_W_* words, after done. */
 @property(nonatomic,copy) void(^limitAnswered)(const uint16_t *words);
 @end
@@ -223,6 +227,8 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
 @interface TIOBatteryLevelsScheduler:NSObject
 - (instancetype)initWithLink:(TIOBatteryLink *)link recording:(BOOL(^)(void))recording after:(void(^)(NSTimeInterval seconds,dispatch_block_t block))after done:(void(^)(void))done;
 - (void)start:(NSTimeInterval)delay tries:(unsigned)tries;
+/* Called when the link comes up (linkChanged to state 1), after the readout is forgotten. */
+@property(nonatomic,copy) void(^cameUp)(void);
 /* The app's connection events on `center` (ProtocolContext.h): linkChanged (TIOProtocolLinkDidChangeNotification;
  * linkState gives TIOProtocolLinkState(): -1 unknown, 0 down, 1 up), deviceChanged (TIOProtocolDeviceDidChange) and
  * active (UIApplicationDidBecomeActive). A link state change forgets the readout (forgetReadout) and runs done; the
@@ -233,4 +239,32 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
  * A newer reply replaces the pending one. */
 - (void)limitAnswered;
 - (void)observe:(NSNotificationCenter *)center linkChanged:(NSString *)linkChanged deviceChanged:(NSString *)deviceChanged active:(NSString *)active linkState:(NSInteger(^)(void))linkState;
+@end
+/* The charge limit's re-arm (O1: the glasses keep the limit in RAM only), with its state, so battery-info tests it.
+ * One per app (BatteryInfoUI.m). armedPeer: the peer whose glasses answered the chosen setting; pending: the chosen
+ * setting has not reached the glasses connected now (the row says Not saved); note: why the last set did not. Nothing
+ * is asked for or sent before a level is chosen. `after` runs a block later on the main queue, `whenIdle` once the
+ * link is free (the battery log's queue), capsRefresh asks for the capability bits (YES: asked), changed redraws. */
+@interface TIOChargeLimitArmer:NSObject
+- (instancetype)initWithLink:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting whenIdle:(void(^)(dispatch_block_t block))whenIdle after:(void(^)(NSTimeInterval seconds,dispatch_block_t block))after capsRefresh:(BOOL(^)(void))capsRefresh changed:(void(^)(void))changed;
+@property(nonatomic,copy) NSString *armedPeer;
+@property(nonatomic) BOOL pending;
+@property(nonatomic,copy) NSString *note;
+/* Sends what `setting` calls for (commandToSendWithFull:) on `link` once whenIdle runs; done(YES) when the glasses
+ * answered OK just now. The page's own link and setting may be other ones (the preview). */
+- (void)send:(int)full link:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting whenIdle:(void(^)(dispatch_block_t block))whenIdle done:(void(^)(BOOL ok))done;
+/* Re-arm the glasses now connected `after` seconds from now: caps first (asked for once when not known), then up to 3
+ * retries 2 s apart, then armLater. */
+- (void)arm:(NSTimeInterval)after;
+/* A re-arm that could not finish: pending, and tried again 30 s later, at most 10 times per connection. */
+- (void)armLater;
+/* New glasses (another device id): the counters start again. */
+- (void)newPeer;
+/* Every OK LIMIT reply: one that differs from the setting is sent again, at most once per 30 s and 3 times in a row. */
+- (void)answered:(const uint16_t *)words;
+/* A request the glasses refused (BLOCKED), or one sent while the link was not up that got no reply (lost YES): they may
+ * have turned the limit off. */
+- (void)refused:(uint8_t)op flags:(uint8_t)flags lost:(BOOL)lost;
+/* The link came up again (also for the same device id). */
+- (void)linkUp;
 @end

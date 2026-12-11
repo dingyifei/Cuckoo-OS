@@ -761,7 +761,7 @@ static void Bounce(void){@autoreleasepool{
 static void Blocked(void){@autoreleasepool{
  for(int k=0;k<3;k++){Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:80 flags:0 done:nil];assert(f.link.limitKnown&&[f.link limitWord:TBL_W_TARGET]==80);
   __block int refused=-1;__block unsigned calls=0;
-  f.link.refused=^(uint8_t op,uint8_t flags){(void)flags;refused=op;calls++;};   /* REFUSED-HOOK */
+  f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){(void)lost;(void)flags;refused=op;calls++;};   /* REFUSED-HOOK */
   f->g.blocked=YES;
   if(k==0)[f.link readLevels:nil];else if(k==1)[f.link sample:nil];else [f.link hold:20 done:nil];
   printf("blocked %s: limit confirmed %d refused op %d\n",k==0?"levels read":k==1?"sample":"hold",f.link.limitKnown,refused);
@@ -770,7 +770,7 @@ static void Blocked(void){@autoreleasepool{
   /* The re-arm's LIMIT, once the gate passes, confirms it again. */
   f->g.blocked=NO;[f.link limit:80 flags:0 done:nil];assert(f.link.limitKnown&&[f.link limitWord:TBL_W_TARGET]==80);}
  /* A refused LIMIT reports its flags, so the app tells a log QUERY (re-arm) from a set (already retried). */
- {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;__block uint8_t fl=0;f.link.refused=^(uint8_t op,uint8_t flags){assert(op==TBQ_OP_LIMIT);fl=flags;};f->g.blocked=YES;   /* REFUSED-HOOK */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;__block uint8_t fl=0;f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){(void)lost;assert(op==TBQ_OP_LIMIT);fl=flags;};f->g.blocked=YES;   /* REFUSED-HOOK */
   [f.link limit:0 flags:TBL_F_QUERY done:nil];assert(fl==TBL_F_QUERY);}   /* REFUSED-HOOK */
 }}
 /* C37(55): the scheduler on the app's real connection notifications (the same names and order, on a test center). The
@@ -853,7 +853,48 @@ static void AgeRedraw(void){@autoreleasepool{
  /* A reply with no word just read (off the charger): no timer. */
  for(unsigned c=0;c<2;c++)f->g.hold.last[c]=0;[f.link limit:80 flags:0 done:nil];[sch limitAnswered];assert(!later.blocks.count&&redraws==1);
 }}
+/* C37(61): the re-arm on the link's own events, with the app's armer (TIOChargeLimitArmer) and scheduler on manual
+   clocks. */
+static TIOChargeLimitSetting *ChosenSetting(NSString *suite,unsigned shown){[[NSUserDefaults new] removePersistentDomainForName:suite];
+ TIOChargeLimitSetting *st=[[TIOChargeLimitSetting alloc]initWithDefaults:[[NSUserDefaults alloc]initWithSuiteName:suite]];st.shown=shown;return st;}
+static unsigned Limits(Fixture *f,uint8_t target){unsigned n=0;for(NSData *d in f.wires){TBQCommand q=Wire(d);if(q.op==TBQ_OP_LIMIT&&q.target==target&&!(q.flags&TBL_F_QUERY))n++;}return n;}
+static void Rearm(void){@autoreleasepool{
+ NSNotificationCenter *c=[NSNotificationCenter new];
+ /* A link bounce on the same id re-sends the chosen limit; a hold running keeps running, its value and the full
+    charge request unchanged. */
+ {__block NSInteger state=1;Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.rearm",80);
+  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
+  TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:nil];
+  sch.cameUp=^{[armer linkUp];};f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};
+  [sch observe:c linkChanged:LinkName deviceChanged:DeviceName active:ActiveName linkState:^NSInteger{return state;}];
+  [armer arm:0];while([later runOne]){}assert(Limits(f,80)==1&&[armer.armedPeer isEqual:f.peer]);
+  [f.link hold:20 done:nil];uint32_t end=f->g.hold.end,fo=f->g.hold.limit.fo_req;assert(end&&f.link.holdKnown);
+  state=0;[c postNotificationName:LinkName object:nil];state=1;[c postNotificationName:LinkName object:nil];while([later runOne]){}
+  printf("rearm link bounce same id: limits sent %u hold end kept %d\n",Limits(f,80),f->g.hold.end==end);
+  assert(Limits(f,80)==2&&f.link.limitKnown&&[f.link limitWord:TBL_W_TARGET]==80&&!armer.pending);
+  assert(f->g.hold.end==end&&f->g.hold.limit.fo_req==fo&&f->g.hold.limit.target==80);
+  /* Off chosen: a bounce sends nothing new. */
+  st.shown=TIOBatteryLimitOff;NSUInteger n=f.wires.count;state=0;[c postNotificationName:LinkName object:nil];state=1;[c postNotificationName:LinkName object:nil];
+  for(unsigned i=0;i<20&&[later runOne];i++){}
+  NSUInteger limits=0;for(NSUInteger i=n;i<f.wires.count;i++)if(Wire(f.wires[i]).op==TBQ_OP_LIMIT)limits++;assert(limits==0);}
+ /* A request sent while the link was down that gets no reply: the last LIMIT reply is dropped, refused (lost). */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:80 flags:0 done:nil];assert(f.link.limitKnown);
+  __block BOOL lost=NO;f.link.refused=^(uint8_t op,uint8_t flags,BOOL l){(void)op;(void)flags;lost=l;};
+  f.link.linkState=^NSInteger{return 0;};f->g.mute=YES;[f.link readAll:nil];WaitIdle(f.link);
+  printf("rearm no reply while down: limit confirmed %d lost %d\n",f.link.limitKnown,lost);
+  assert(!f.link.limitKnown&&lost);
+  /* The same with the link up: a lost reply says nothing about the limit. */
+  f->g.mute=NO;[f.link limit:80 flags:0 done:nil];f.link.linkState=^NSInteger{return 1;};lost=NO;f->g.mute=YES;[f.link readAll:nil];WaitIdle(f.link);assert(f.link.limitKnown&&!lost);}
+ /* Refused again and again (the gate stays shut): the re-arm is bounded and spaced. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.rearm2",80);
+  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
+  f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};f->g.blocked=YES;
+  for(unsigned round=0;round<20;round++){[f.link readAll:nil];for(unsigned i=0;i<500&&[later runOne];i++){}assert(!later.blocks.count);}
+  double least=1e9;for(NSNumber *d in later.delays)least=MIN(least,d.doubleValue);
+  printf("rearm blocked 20 times: limits sent %u least spacing %.0f s pending %d\n",Limits(f,80),least,armer.pending);
+  assert(Limits(f,80)<=52&&least>=2&&armer.pending);}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}
