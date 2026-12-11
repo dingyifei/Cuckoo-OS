@@ -717,8 +717,10 @@ UIViewController *TIOBatteryController(void){return [[TIOBatteryUI alloc]initWit
 UIViewController *TIOBatteryLabController(void){TIOBatteryUI *page=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];page.kind=TIOBatteryPageLab;return page;}
 
 #if TIO_UI_PREVIEW
-/* Canned glasses for the preview gate: a chip model answers through the real codec. Left: 80.5 %, 3.98 V, -12.5 mA,
- * 25.5 C, FullCapNom 118.5 mAh, 152.25 cycles. Right: slightly weaker, or no register at all. */
+/* Canned glasses for the preview gate: a chip model answers through the real codec. Left: RepSOC 0x5080 (80.5 %, shown
+ * 84), 3.98 V, -12.5 mA, 25.5 C, FullCapNom 118.5 mAh, 152.25 cycles. Right: RepSOC 0x5000 (80.0 %, shown 84),
+ * slightly weaker, or no register at all. TMG20 glasses (limitGlasses: limit, limit-off, lab, limit-choice) hold at
+ * 80 %: RepSOC 19560 / 19420 (0x4C68 / 0x4BDC, shown 80), the same as their LIMIT reply's LEVEL words. */
 static uint16_t PreviewWord(unsigned chip,uint16_t reg,BOOL holding,BOOL limitGlasses){
  switch(reg){
   /* TMG19 pages 4 and 5: parallel mode on, discharge block off, charge watchdog off; charging at about 60 mA, or held */
