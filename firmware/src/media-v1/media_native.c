@@ -106,6 +106,7 @@ static uint8_t live(const TMedia *m) {
 /* One counter word (media_codec.h TMC_W_*). Reads only. */
 static uint32_t b4(unsigned a, unsigned b, unsigned c, unsigned d) { return (a & 255u) | (b & 255u) << 8 | (c & 255u) << 16 | (d & 255u) << 24; }
 /* b - a in ms for two step ticks, saturating at 0xffff, which also means "not yet" (either tick 0, or b before a). */
+static uint32_t sat16(uint32_t n) { return n > 0xffffu ? 0xffffu : n; }
 static uint32_t delta16(uint32_t a, uint32_t b) { uint32_t d = b - a; return a && b && d < 0xffffu ? d : 0xffffu; }
 static uint32_t counter(const TMedia *m, unsigned w) {
   const TMAState *a = &m->ams;
@@ -134,6 +135,13 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   case TMC_W_OFF_PHASE: return a->cnt.off_phase | (a->cnt.stops << 8);
   case TMC_W_NOTIFIES: return a->cnt.notifies;
   case TMC_W_NOTIFY_DROPPED: return a->cnt.notify_dropped;
+  case TMC_W_BAD_FIRST: return a->cnt.bad_first;
+  case TMC_W_BAD_LAST: return a->cnt.bad_last;
+  case TMC_W_BAD_LAST_MS: return a->cnt.bad_last_ms;
+  case TMC_W_RESUMES: return sat16(a->cnt.resumes) | sat16(a->cnt.resumed_ready) << 16;
+  case TMC_W_RESUME_MS: return a->cnt.resume_ms;
+  case TMC_W_PAUSE_MS: return a->cnt.pause_ms;
+  case TMC_W_RESUME_BLOCKED: return b4(a->cnt.resume_blocked, a->cnt.resume_refusals > 255u ? 255u : a->cnt.resume_refusals, a->cnt.pause_phase, a->resumes_run);
   case TMC_W_PARSE_ERRORS: return a->parse_errors;
   case TMC_W_IGNORED: return a->cnt.ignored;
   case TMC_W_APPLIED: return a->cnt.applied;

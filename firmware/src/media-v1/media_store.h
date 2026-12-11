@@ -3,7 +3,9 @@
 /* The "music from any app" switch (DESIGN-v2.1.md §5): TMS1, a 20-byte record in two banks,
  * /mnt/nand_data/turbo_media_v1_{0,1}.cfg, the same scheme as the language flag (lang_store.c).
  *   0 "TMS1" | 4 version 1 | 5 on (0/1) | 6..7 zero | 8 generation (u32, non-zero) | 12..15 zero | 16 CRC-32 of 0..15.
- * Missing, short, bad CRC, an unknown version and on > 1 all read as off. Pure: IO through TMSIO. */
+ * Both banks missing (read returns 0 bytes for each) reads on, with generation 0: music from any app is on by default
+ * (DESIGN-v2.2.md §F3). A read error, a short record, a bad CRC, an unknown version, on > 1 and ambiguous banks all read
+ * as off. Pure: IO through TMSIO. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

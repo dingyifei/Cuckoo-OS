@@ -28,10 +28,10 @@ typedef struct {
 size_t tmp_utf8_prefix(const uint8_t *p, size_t n);
 /* That prefix, further cut to at most cap bytes on a character boundary. */
 size_t tmp_utf8_fit(const uint8_t *p, size_t n, size_t cap);
-/* Decimal "123", "123.4567" or "-1.5" to thousandths, rounding toward zero; false on anything else or overflow. */
-bool tmp_milli(const char *p, size_t n, int32_t *out);
 /* Apply one Entity Update value to the snapshot; now_ms stamps PlaybackInfo. Returns TMP_*. */
 unsigned tmp_apply(TMPSnapshot *, const uint8_t *value, size_t len, uint32_t now_ms);
+/* Text-free description of a rejected update: entity, attribute, length, reason/field/flags. */
+uint32_t tmp_reject_code(const uint8_t *value, size_t len);
 /* elapsed extrapolated to now_ms: elapsed + rate x (now - tick), clamped at 0 and at UINT32_MAX. */
 uint32_t tmp_elapsed_at(const TMPSnapshot *, uint32_t now_ms);
 #endif

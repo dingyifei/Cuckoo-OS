@@ -76,8 +76,24 @@ static uint32_t word(TMedia *m, unsigned w) { uint32_t v[TMC_WORDS_PER_PAGE]; pa
 static unsigned byte(uint32_t v, unsigned i) { return (v >> (8 * i)) & 255u; }
 static TMedia *boot(void) { TMedia *m = media_boot(); assert(m); block = m; guard = false; return m; }
 
+static uint32_t notify_ms(void *ctx) { return *(uint32_t *)ctx; }
+
 int main(void) {
-  // 1. Before the guard: nothing installed; statuses read 0xff (not happened); the switch file absent reads off.
+  // 0. Default on (DESIGN-v2.2.md §F3): no switch file at all. A query before the guard reads the switch: on, live WAITING.
+  // The guard's tick installs it (the guard is still the gate) with generation 0, and nothing is written to the disk.
+  { assert(bank_len[0] < 0 && bank_len[1] < 0);
+    TMedia *d = boot(); int pub = published; command(d, TMQ_QUERY, 0, true);
+    uint8_t raw[32]; TMRReply r; assert(tms_uncarrier(sent[sends - 1], 74, raw, true) && tmr_decode(raw, 32, &r));
+    assert(r.result == TMR_OK && r.on == 1 && r.live == TMR_LIVE_WAITING && !d->ams.installed);
+    now_ms = 29000; media_tick(d, true); assert(!d->ams.installed && published == pub);   /* guard not on yet */
+    guard = true; media_tick(d, true); assert(d->ams.installed && published == pub + 1 && d->sw.on && !d->sw.generation);
+    assert(byte(word(d, TMC_W_INSTALL), 0) == TMC_INSTALL_DONE && byte(word(d, TMC_W_INSTALL), 3) == 1 && !word(d, TMC_W_SWITCH_GEN));
+    assert(byte(word(d, TMC_W_STATE), 0) == TMR_LIVE_INSTALLED && bank_len[0] < 0 && bank_len[1] < 0);   /* no disk write */
+    // A boot with no query: the guard's tick reads the default and installs.
+    d = boot(); pub = published; media_tick(d, true); assert(!d->ams.installed); guard = true; media_tick(d, true);
+    assert(d->ams.installed && published == pub + 1 && bank_len[0] < 0 && bank_len[1] < 0);
+    puts("default on: PASS"); now_ms = 1000; published = 0; }   /* the cases below count publishes from 0 */
+  // 1. Before the guard: nothing installed; statuses read 0xff (not happened); the switch is not read yet, so live reads off.
   TMedia *m = boot();
   uint32_t w = word(m, TMC_W_INSTALL); assert(byte(w, 0) == TMC_INSTALL_NONE && !byte(w, 1) && !byte(w, 3));
   media_tick(m, true); assert(byte(word(m, TMC_W_INSTALL), 2) == 1);    /* the anchor shows before any install */
@@ -101,9 +117,32 @@ int main(void) {
   assert(word(m, TMC_W_START_FIRES) == 7 && word(m, TMC_W_READY_MS) == 30000 && word(m, TMC_W_FAIL_MS) == 30000);
   w = word(m, TMC_W_FAIL); assert(byte(w, 0) == TMC_FAIL_SEARCH && byte(w, 1) == TMA_SEARCH && byte(w, 2) == 0x0a);
   assert((word(m, TMC_W_EVIDENCE_KIND) >> 16) == 0x1234);
+  // Two rejected notifications: the first stays, the last and its tick change.
+  { TMAStock ops={.now_ms=notify_ms}; uint32_t tick=101;
+    const uint8_t short_frame[]={2}, bad_state[]={0,1,0,'4',',','1',',','2'};
+    void *ctx=m->ams.stock_ctx; m->ams.stock_ctx=&tick; m->ams.conn=m;
+    tma_on_notify(&m->ams,&ops,m,0x1234,short_frame,sizeof short_frame); tick=202;
+    tma_on_notify(&m->ams,&ops,m,0x1234,bad_state,sizeof bad_state);
+    m->ams.conn=NULL; m->ams.stock_ctx=ctx;
+    uint32_t words[4]; page(m,11,words,true);
+    assert(words[0]==0x3100ff02 && words[1]==0x0c050100 && words[2]==202 && words[3]==0);
+    puts("counter page 11: PASS");
+  }
+  // P4-resume, words 48 to 51 on page 12 (DESIGN-v2.2.md §4): started | reached READY (16 each, saturating; the core's counts
+  // stay full width), the last resume and pause ticks, and the last refused check's bits | refusals (saturating at 255) |
+  // phase at the last pause | resumes on this link since READY.
+  assert(TMC_W_RESUMES == 48 && TMC_W_RESUME_MS == 49 && TMC_W_PAUSE_MS == 50 && TMC_W_RESUME_BLOCKED == 51);
+  { uint32_t v[TMC_WORDS_PER_PAGE]; page(m, 12, v, true); assert(!v[0] && !v[1] && !v[2] && !v[3]); }
+  m->ams.cnt.resumes = 70000; m->ams.cnt.resumed_ready = 41; m->ams.cnt.resume_ms = 123456; m->ams.cnt.pause_ms = 120000;
+  m->ams.cnt.resume_blocked = TMC_RB_SPACING | TMC_RB_PENDING; m->ams.cnt.resume_refusals = 300; m->ams.cnt.pause_phase = TMA_WRITE_TRACK; m->ams.resumes_run = 2;
+  { uint32_t v[TMC_WORDS_PER_PAGE]; page(m, 12, v, true);
+    assert(v[0] == (0xffffu | 41u << 16) && v[1] == 123456 && v[2] == 120000 && v[3] == (0x0cu | 255u << 8 | (uint32_t)TMA_WRITE_TRACK << 16 | 2u << 24));
+    puts("counter page 12: PASS"); }
+  m->ams.cnt.resumes = m->ams.cnt.resumed_ready = m->ams.cnt.resume_ms = m->ams.cnt.pause_ms = m->ams.cnt.resume_refusals = 0;
+  m->ams.cnt.resume_blocked = m->ams.cnt.pause_phase = 0; m->ams.resumes_run = 0;
   // TMG24 (94), appended words 38 and 39 on page 9: the AMS result's tick, and the passed count (16 bits, saturating), the busy passes (byte 2) and
   // leading completion's status in the top byte.
-  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 44 && TMC_PAGES == 11);
+  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 52 && TMC_PAGES == 13);
   // TMG24 (102), words 40 to 43 on page 10: the subscribe call's tick, the step latencies (16-bit, saturating; 0xffff = not
   // yet), the overdue count (saturating at 255) with the last overdue phase, and the last overdue tick.
   assert(TMC_W_SUBSCRIBE_MS == 40 && TMC_W_DONE_DELTAS == 41 && TMC_W_PLAYER_OVERDUE == 42 && TMC_W_OVERDUE_MS == 43);

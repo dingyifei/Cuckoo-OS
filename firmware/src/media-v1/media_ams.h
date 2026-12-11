@@ -47,6 +47,11 @@ typedef struct {
   uint8_t pre_seen;                    /* our search's completion (it comes before the AMS result) was claimed */
   uint8_t pre_passed;                  /* ... or was passed because ANCS was busy (counted once in cnt.pre_busy) */
   uint8_t pending;                     /* TMA_W_SUBSCRIBE or TMA_W_WRITE while our operation's completion is due; a stop keeps it */
+  /* P4-resume (DESIGN-v2.2.md): a Service Changed pause keeps the EU and resumes with the two attribute writes on the same link.
+   * Per link, reset at disconnect: the phase the pause stopped (0: not paused, or a permanent stop), resumes since the last
+   * READY (reset there too), whether one ran since READY (resumed_ready is counted once), and the last resume's tick. */
+  uint8_t pause_from, resumes_run, resuming, link_resumed;
+  uint32_t link_resume_ms;
   void *conn; uint32_t generation;
   uint16_t start, end, eu;
   uint32_t parse_errors, claimed;
@@ -64,6 +69,10 @@ typedef struct {
     uint8_t pre_status;                /* status of the claimed completion before our result (0xff: none) */
     volatile uint8_t off_reason, off_phase; volatile uint32_t off_ms;
     volatile uint32_t overdue, overdue_ms; volatile uint8_t overdue_phase;   /* steps past their deadline; the last one's tick and phase */
+    uint32_t bad_first, bad_last, bad_last_ms;
+    /* P4-resume, full width (the counter word saturates for display only). */
+    uint32_t resumes, resumed_ready, resume_ms, pause_ms, resume_refusals;
+    uint8_t resume_blocked, pause_phase;   /* the last refused check's TMC_RB_* bits (0: the last check fired); the phase of the last pause */
   } cnt;
   void *stock_ctx;                     /* passed to every TMAStock call (device: the resolved stock addresses) */
   /* The snapshot, single writer, seqlock: odd while being written. */

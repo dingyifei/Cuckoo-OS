@@ -10,6 +10,10 @@ static const uint8_t track_attrs[] = {2, 0, 1, 2, 3}, player_attrs[] = {0, 1};
  * design): stock answers our subscribe and writes in one ATT queue behind ANCS's attribute fetches at connect, so a late
  * completion is normal, and a step that never completes waits until disconnect, which settles it. */
 enum { DEADLINE_MS = 30000 };
+/* P4-resume bounds (DESIGN-v2.2.md §3): resumes on one link without a READY in between; resumes this boot that did not reach
+ * READY (a cap on failures only: the glasses stay up for days and may see a Service Changed on every unfold); the spacing
+ * between two resumes on one link. Proposals, not measurements. */
+enum { RESUME_RUN_MAX = 3, RESUME_UNREADY_CAP = 32, RESUME_SPACING_MS = 5000 };
 
 static bool is_ams(const uint8_t *u) { return u && u[0] == 0x10 && !memcmp(u + 4, tma_ams_uuid + 4, 16); }
 static bool is_completion(const uint8_t *u) { return !u || u[0] == 0; }
@@ -114,8 +118,10 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
   if (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) { stop_link(t); return; }
   int r = -1; unsigned site = TMC_FAIL_SUBSCRIBE_CALL;
   if (phase == TMA_SUBSCRIBE) {
-    uint16_t h = 0; int f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_eu_uuid, &h);
-    t->cnt.find_status = (uint8_t)f; t->cnt.eu_found = f == 0 && h;
+    /* A resume after a SUBSCRIBE-phase pause subscribes on the kept EU (A1): no lookup, and the first start's lookup counters
+     * stay. The first start always comes here with eu 0 (adoption and disconnect clear it). */
+    uint16_t h = t->eu; int f = 0;
+    if (!h) { f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_eu_uuid, &h); t->cnt.find_status = (uint8_t)f; t->cnt.eu_found = f == 0 && h; }
     if (!f && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); t->cnt.subscribe_call = (uint8_t)r;
       t->cnt.subscribe_ms = s->now_ms(t->stock_ctx); t->cnt.subscribe_done_ms = t->cnt.track_done_ms = t->cnt.player_done_ms = 0; }
     else { site = TMC_FAIL_EU_FIND; r = f ? f : -1; }   /* the lookup's own failure and status (0xff: it returned 0 with handle 0) */
@@ -125,7 +131,15 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
      * not worth a codec change for a diagnostic (media_ams_test.c S5b). */
   } else if (phase == TMA_WRITE_TRACK) { r = s->write(t->stock_ctx, t->conn, t->eu, track_attrs, sizeof track_attrs); t->cnt.track_call = (uint8_t)r; site = TMC_FAIL_TRACK_CALL; }
   else if (phase == TMA_WRITE_PLAYER) { r = s->write(t->stock_ctx, t->conn, t->eu, player_attrs, sizeof player_attrs); t->cnt.player_call = (uint8_t)r; site = TMC_FAIL_PLAYER_CALL; }
-  else if (phase == TMA_READY) { t->phase = TMA_READY; t->deadline = 0; set_stopped(t, false); t->cnt.ready++; return; }
+  else if (phase == TMA_READY) {
+    t->phase = TMA_READY; t->deadline = 0; set_stopped(t, false); t->cnt.ready++;
+    /* READY credits the whole chain: every resume since the last READY on this link (resumes_run counts only those), so a
+     * chain that needed a second Service Changed counts nothing toward the cap. resumed_ready never passes resumes: each
+     * credited resume was counted there when it fired. A chain cut by a disconnect is never credited (a failed resume). */
+    if (t->resuming) { t->resuming = 0; t->cnt.resumed_ready += t->resumes_run; }
+    t->resumes_run = 0;
+    return;
+  }
   if (r) { fail(t, site, (unsigned)r & 0xffu); stop_link(t); return; }
   t->pending = phase == TMA_SUBSCRIBE ? TMA_W_SUBSCRIBE : TMA_W_WRITE;
   t->phase = (uint8_t)phase; arm(t, s);
@@ -136,6 +150,7 @@ void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
   if (conn == t->conn || !t->conn) {
     t->conn = NULL; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = t->pre_seen = t->pre_passed = 0; t->search_issued = 0;
     t->pending = 0; t->deadline = 0; set_stopped(t, true);
+    t->pause_from = t->resumes_run = t->resuming = t->link_resumed = 0; t->link_resume_ms = 0;   /* per link; the boot counters stay */
     snap_begin(t); t->snap.have_state = false; snap_end(t);         /* the player state was the old link's; the track stays */
     settle(t, s);                                                 /* disabled: every word goes back here (N5) */
   }
@@ -194,7 +209,7 @@ int tma_on_discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
 
 static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsigned then, uint8_t status) {
   t->claimed++; t->pending = 0;
-  if (t->phase == TMA_STOPPED) { settle(t, s); return TMA_CLAIM; } /* absorbed after a stop (P4, disabled) */
+  if (t->phase == TMA_STOPPED) { settle(t, s); return TMA_CLAIM; } /* absorbed after a Service Changed pause or a disable */
   if (t->phase != expect) { fail(t, TMC_FAIL_UNEXPECTED, status); stop_link(t); settle(t, s); return TMA_CLAIM; }   /* unexpected for our handle */
   t->deadline = 0;
   { uint32_t now = s->now_ms(t->stock_ctx);   /* the step's completion tick, late or not (TMC_W_DONE_DELTAS) */
@@ -223,16 +238,48 @@ int tma_on_write(TMAState *t, const TMAStock *s, void *conn, uint8_t status, uin
 
 /* No GATT call, no allocation, no lock, no LVGL call on this path (M10). */
 int tma_on_notify(TMAState *t, const TMAStock *s, void *conn, uint16_t handle, const uint8_t *data, uint16_t len) {
-  (void)s;
   if (!ours_conn(t, conn) || !t->eu || handle != t->eu) return TMA_PASS;
   t->claimed++; t->cnt.notifies++;
   if (t->phase == TMA_STOPPED || __atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) || !data) { t->cnt.notify_dropped++; return TMA_CLAIM; }   /* drop filter */
   TMPSnapshot next = t->snap;
-  unsigned r = tmp_apply(&next, data, len, s->now_ms(t->stock_ctx));
-  if (r == TMP_BAD) { t->parse_errors++; return TMA_CLAIM; }
+  uint32_t now=s->now_ms(t->stock_ctx);
+  unsigned r = tmp_apply(&next, data, len, now);
+  if (r == TMP_BAD) {
+    t->parse_errors++;
+    t->cnt.bad_last=tmp_reject_code(data,len);
+    if (!t->cnt.bad_first) t->cnt.bad_first=t->cnt.bad_last;
+    t->cnt.bad_last_ms=now;
+    return TMA_CLAIM;
+  }
   if (r == TMP_IGNORED) { t->cnt.ignored++; return TMA_CLAIM; }
   snap_begin(t); t->snap = next; snap_end(t); t->cnt.applied++;
   return TMA_CLAIM;
+}
+
+/* The resume check (DESIGN-v2.2.md §3), at site (i) only: after an ANCS write or subscribe completion was passed to the
+ * original, on a link paused by a Service Changed. It writes the attribute lists again on the kept EU (after a SUBSCRIBE-phase
+ * pause it subscribes first), through the ordinary steps with their deadlines; READY clears the stopped flag. No search, no
+ * lookup. Writes are claimed by handle and our pending write, so this needs no discovery claim. */
+static void resume(TMAState *t, const TMAStock *s, uint8_t status, int busy) {
+  uint32_t now = s->now_ms(t->stock_ctx);
+  unsigned b = (status ? TMC_RB_STATUS : 0u) | (busy != 0 ? TMC_RB_BUSY : 0u) | (t->pending ? TMC_RB_PENDING : 0u) |
+               (t->link_resumed && now - t->link_resume_ms < RESUME_SPACING_MS ? TMC_RB_SPACING : 0u) |
+               (t->resumes_run >= RESUME_RUN_MAX ? TMC_RB_BOUND : 0u) |
+               (t->cnt.resumes - t->cnt.resumed_ready >= RESUME_UNREADY_CAP ? TMC_RB_CAP : 0u) |
+               (t->pause_from < TMA_SUBSCRIBE || !t->eu ? TMC_RB_NO_EU : 0u) |
+               (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) ? TMC_RB_DISABLED : 0u);
+  if (b) {                                                         /* counted when the reason changes, not on every completion */
+    if (b != t->cnt.resume_blocked) t->cnt.resume_refusals++;
+    t->cnt.resume_blocked = (uint8_t)b; return;
+  }
+  t->cnt.resume_blocked = 0;
+  unsigned from = t->pause_from == TMA_SUBSCRIBE ? TMA_SUBSCRIBE : TMA_WRITE_TRACK;
+  t->pause_from = 0; t->resumes_run++; t->resuming = 1; t->link_resumed = 1; t->link_resume_ms = now;
+  t->cnt.resumes++; t->cnt.resume_ms = now;
+  /* The step ticks describe this resume (TMC_W_DONE_DELTAS): a write-phase resume skips the subscribe, so its subscribe step
+   * reads 0 ms at the resume's tick; a SUBSCRIBE-phase resume sets them in next_op's subscribe, as the first start does. */
+  if (from == TMA_WRITE_TRACK) { t->cnt.subscribe_ms = t->cnt.subscribe_done_ms = now; t->cnt.track_done_ms = t->cnt.player_done_ms = 0; }
+  next_op(t, s, from);                                             /* a refused call fails as on the first start (disabled) */
 }
 
 void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_t status, bool was_completion) {
@@ -249,17 +296,21 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
        (kind == TMA_W_DISCOVER && was_completion && t->ancs_was_busy && busy == 0)) && !t->evidence) {
     t->evidence = 1; t->cnt.evidence++; t->cnt.evidence_kind = (uint8_t)kind;
   }
-  /* ANCS restarted discovery (Service Changed): AMS stops on this link; the EU stays a drop filter (P4). */
+  /* ANCS restarted discovery (Service Changed): AMS pauses on this link; the EU stays a drop filter (P4) until a resume.
+   * A SEARCH-phase pause has no EU and is not resumed (A1: NO_EU). Bookkeeping only: no GATT call on any path here. */
   if (busy == 1 && t->phase != TMA_IDLE && t->phase != TMA_STOPPED) {
     if (t->phase == TMA_SEARCH) { /* our answer may still come: the claim rules absorb it; no next op */ }
+    t->pause_from = t->phase; t->cnt.pause_phase = t->phase; t->cnt.pause_ms = s->now_ms(t->stock_ctx);
     stop_link(t); t->cnt.stops++;
   }
   /* The start check (M5, C1): only after an ANCS write or subscribe completion with status 0. */
   if (kind == TMA_W_WRITE || kind == TMA_W_SUBSCRIBE) {
     unsigned blocked = (status ? TMC_BLOCK_STATUS : 0u) | (t->phase != TMA_IDLE ? TMC_BLOCK_PHASE : 0u) | (!t->evidence ? TMC_BLOCK_EVIDENCE : 0u) |
                        (busy != 0 ? TMC_BLOCK_BUSY : 0u) | (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) ? TMC_BLOCK_DISABLED : 0u);
-    if (blocked) { t->cnt.start_blocked++; t->cnt.blocked_bits = (uint8_t)blocked; }
-    else {
+    if (blocked) {
+      t->cnt.start_blocked++; t->cnt.blocked_bits = (uint8_t)blocked;
+      if (t->phase == TMA_STOPPED && t->pause_from) resume(t, s, status, busy);
+    } else {
       t->cnt.start_fires++; t->cnt.searches++;
       t->search_issued = 1; t->result_seen = t->pre_seen = t->pre_passed = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
       int r = s->discover(t->stock_ctx, conn, tma_ams_uuid);

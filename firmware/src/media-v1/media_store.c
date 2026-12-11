@@ -13,7 +13,11 @@ bool tms_file_decode(const uint8_t *p, int n, TMSStored *out) {
   *out = (TMSStored){.generation = get32(p + 8), .readable = true, .on = p[5]};
   return true;
 }
-/* As tls_load: the newer valid bank by serial order; equal generations with different values, or a half-circle
+/* Default on (DESIGN-v2.2.md §F3): when both banks read 0 bytes, the switch reads on with generation 0; nothing is written
+ * until the phone sets it. 0 bytes is a missing bank, or an empty one: a first-ever store torn by power loss leaves bank 0
+ * empty, nothing reports it (the phone saw no reply, or only a storage failure if the read-back ran), and the next boot
+ * reads on whatever that store was setting. Everything else below stays on the off side.
+ * As tls_load: the newer valid bank by serial order; equal generations with different values, or a half-circle
  * apart, are ambiguous and read as off and unreadable. A bank whose read fails also makes the load off and unreadable: the
  * other bank may be the older one, so its value is not the user's last choice. tms_store refuses an unreadable load. A read
  * error can clear at a later load; ambiguous banks would not, but the firmware never writes them (each store writes the
@@ -21,13 +25,15 @@ bool tms_file_decode(const uint8_t *p, int n, TMSStored *out) {
 TMSStored tms_load(const TMSIO *io) {
   TMSStored s = {.bank = 1, .readable = true, .on = 0};
   if (!io || !io->read) { s.readable = false; return s; }
-  TMSStored banks[2]; bool valid[2] = {false, false}; uint8_t raw[21];
+  TMSStored banks[2]; bool valid[2] = {false, false}; uint8_t raw[21]; unsigned none = 0;
   for (unsigned b = 0; b < 2; b++) {
     int n = io->read(io->ctx, b, raw, sizeof raw);
     if (n < 0) s.readable = false;
+    if (n == 0) none++;
     valid[b] = n >= 0 && tms_file_decode(raw, n, &banks[b]);
     if (valid[b]) banks[b].bank = b;
   }
+  if (none == 2) { s.on = 1; return s; }                         /* never stored (or a torn first store): on, generation 0 */
   unsigned chosen = valid[0] ? 0 : 1;
   if (!valid[chosen]) return s;
   if (valid[0] && valid[1]) {

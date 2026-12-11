@@ -47,7 +47,7 @@ static void codec(void) {
   tmr_encode(raw, &rp); assert(tmr_decode(raw, 32, &rp2) && rp2.live == TMR_LIVE_RESTART);
   rp.live = TMR_LIVE_LAST + 1; tmr_encode(raw, &rp); assert(!tmr_decode(raw, 32, &rp2));
   // TMQ1 op 2 (counters): byte 6 is the page, below TMC_PAGES; ops above 2 stay refused. TMR1 never carries op 2.
-  assert(TMC_PAGES * TMC_WORDS_PER_PAGE >= TMC_WORDS && TMC_PAGES < 256 && TMC_WORDS == 44 && TMC_PAGES == 11);   /* TMG24 (94) appended words 38 and 39, (102) words 40 to 43 */
+  assert(TMC_PAGES * TMC_WORDS_PER_PAGE >= TMC_WORDS && TMC_PAGES < 256 && TMC_WORDS == 52 && TMC_PAGES == 13);   /* TMG24 (94) appended words 38 and 39, (102) words 40 to 43, TMG25 44 to 47, P4-resume 48 to 51 */
   q = (TMQCommand){.request = 9, .op = TMQ_COUNTERS, .on = 0};
   for (unsigned pg = 0; pg < TMC_PAGES; pg++) { q.on = (uint8_t)pg; tmq_encode(raw, &q); assert(tmq_decode(raw, 32, &q2) && q2.op == TMQ_COUNTERS && q2.on == pg && q2.request == 9); }
   q.on = TMC_PAGES; tmq_encode(raw, &q); assert(!tmq_decode(raw, 32, &q2));
@@ -60,7 +60,10 @@ static void codec(void) {
   tmc_encode(raw, &cp); tms_carrier(car, raw, true); assert(tms_uncarrier(car, 74, back, true) && tmc_decode(back, 32, &cp2));
   assert(cp2.request == 77 && cp2.page == 3 && cp2.pages == TMC_PAGES && !memcmp(cp2.words, cp.words, sizeof cp.words));
   assert(!tmr_decode(back, 32, &rp2) && !tmq_decode(back, 32, &q2));
-  cp.page = TMC_PAGES; tmc_encode(raw, &cp); assert(!tmc_decode(raw, 32, &cp2));
+  cp.pages=11; cp.page=10; tmc_encode(raw,&cp);
+  assert(tmc_decode(raw,32,&cp2) && cp2.pages==11 && cp2.page==10 && cp2.words[2]==cp.words[2]);
+  puts("11-page reply: PASS");
+  cp.pages = TMC_PAGES; cp.page = TMC_PAGES; tmc_encode(raw, &cp); assert(!tmc_decode(raw, 32, &cp2));
   cp.page = 0; cp.request = 0; tmc_encode(raw, &cp); assert(!tmc_decode(raw, 32, &cp2));
   cp.request = 1; tmc_encode(raw, &cp); raw[12] ^= 1; assert(!tmc_decode(raw, 32, &cp2));
   for (unsigned i = 0; i < 20000; i++) { uint8_t x[32]; for (unsigned j = 0; j < 32; j++) x[j] = rnd(); TMNRecord o; memset(&o, 0x5a, sizeof o); TMNRecord before = o;
@@ -86,19 +89,56 @@ static void utf8(void) {
   }
 }
 
+static void playback_forms(void) {
+  static const struct { const char *value; size_t n; int play, rate; uint32_t ms; unsigned cut; } cases[] = {
+#define FORM(v,p,r,t) {v,sizeof(v)-1,p,r,t,0}
+    FORM(",,",-1,0,0), FORM(",1,20",-1,0,0),
+    FORM("1,,2",1,0,2000), FORM("1,NaN,2",1,0,2000), FORM("1,-Inf,2",1,0,2000),
+    FORM("2,1,",2,0,0), FORM("2,1,nan",2,0,0), FORM("2,1,inf",2,0,0),
+    FORM("1,1,-3",1,100,0), FORM("1,-2.5e-1,42",1,-25,42000), FORM("1,1,2e2",1,100,200000),
+    FORM("1,1e-30,1e-99",1,0,0), FORM("1,1,1e90",1,100,UINT32_MAX),
+    FORM("+1,+1,+2",1,100,2000), FORM("1.,1.,2.",1,100,2000),
+    FORM("1,1,2\0",1,100,2000), FORM("1,1,2\r\n ",1,100,2000),
+    FORM("1,400,1",1,32767,1000), FORM("1,-400,1",1,-32767,1000),
+    {"3,2,42",6,3,0,0,1}
+#undef FORM
+  };
+  for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+    uint8_t b[48]={0,1,cases[i].cut}; memcpy(b+3,cases[i].value,cases[i].n);
+    TMPSnapshot s={.have_state=true,.rate100=75,.elapsed_ms=1234};
+    bool ok=tmp_apply(&s,b,3+cases[i].n,0)==TMP_STATE && s.have_state==(cases[i].play>=0) &&
+      (!s.have_state || (s.play==cases[i].play && s.rate100==cases[i].rate && s.elapsed_ms==cases[i].ms));
+    printf("playback form %zu: %s\n",i+1,ok?"PASS":"FAIL"); assert(ok);
+  }
+  const char *duration[]={"abc","-2","Infinity","4294967.296"};
+  for (size_t i=0;i<sizeof duration/sizeof *duration;i++) {
+    TMPSnapshot s={.duration_ms=17};
+    bool ok=apply(&s,2,3,0,duration[i],0)==TMP_TRACK && !s.duration_ms;
+    printf("unknown duration %zu: %s\n",i+1,ok?"PASS":"FAIL"); assert(ok);
+  }
+}
+
+static void reject_codes(void) {
+  static const struct { const char *frame; size_t len; uint32_t code; } cases[]={
+    {"",0,0x3100ffff}, {"\0\1\1,,,,",7,0xf2040100},
+    {"\0\1\0" "1.0001,1,0",13,0x0c0a0100}, {"\0\1\0" "1,1,oops",11,0x29080100}
+  };
+  for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+    TMPSnapshot s={0}; const uint8_t *v=(const uint8_t *)cases[i].frame;
+    uint32_t code=tmp_reject_code(v,cases[i].len);
+    printf("reject: 0x%08x\n",(unsigned)code);
+    assert(tmp_apply(&s,v,cases[i].len,0)==TMP_BAD && code==cases[i].code);
+  }
+}
+
 static void parser(void) {
-  int32_t v;
-  assert(tmp_milli("215.379", 7, &v) && v == 215379);
-  assert(tmp_milli("1", 1, &v) && v == 1000 && tmp_milli("-1.5", 4, &v) && v == -1500 && tmp_milli("0.1239", 6, &v) && v == 123);
-  assert(!tmp_milli("", 0, &v) && !tmp_milli(".5", 2, &v) && !tmp_milli("1.", 2, &v) && !tmp_milli("1e3", 3, &v) && !tmp_milli("- 1", 3, &v));
-  assert(tmp_milli("2147483.647", 11, &v) && v == 2147483647 && !tmp_milli("2147484", 7, &v) && !tmp_milli("99999999999", 11, &v));
   TMPSnapshot s; memset(&s, 0, sizeof s);
   assert(apply(&s, 2, 2, 0, "Song", 0) == TMP_TRACK && s.track_generation == 1 && s.title_len == 4);
   assert(apply(&s, 2, 2, 0, "Song", 0) == TMP_TRACK && s.track_generation == 1);          /* unchanged: same generation */
   assert(apply(&s, 2, 0, 0, "Artist", 0) == TMP_TRACK && s.track_generation == 2);
   assert(apply(&s, 2, 1, 1, "Album", 0) == TMP_TRACK && (s.truncated & TMN_TRUNC_ALBUM));  /* the phone's truncated flag */
   assert(apply(&s, 2, 3, 0, "215.379", 0) == TMP_TRACK && s.duration_ms == 215379);
-  assert(apply(&s, 2, 3, 0, "abc", 0) == TMP_BAD && s.duration_ms == 215379);              /* malformed: nothing changes */
+
   char longt[200]; memset(longt, 'x', 150); longt[150] = 0;
   assert(apply(&s, 2, 2, 0, longt, 0) == TMP_TRACK && s.title_len == TMN_TITLE_BYTES && (s.truncated & TMN_TRUNC_TITLE));
   char cjk[200] = ""; for (unsigned i = 0; i < 40; i++) strcat(cjk, "\xe4\xb8\xad");
@@ -111,7 +151,7 @@ static void parser(void) {
   assert(apply(&s, 0, 1, 0, "2,-2.0,10", 0) == TMP_STATE && s.rate100 == -200 && tmp_elapsed_at(&s, 20000) == 0);
   assert(apply(&s, 0, 1, 0, "0,0.0,5.5", 0) == TMP_STATE && tmp_elapsed_at(&s, 999999) == 5500);
   assert(apply(&s, 0, 1, 0, "4,1,1", 0) == TMP_BAD && apply(&s, 0, 1, 0, "1,1", 0) == TMP_BAD && apply(&s, 0, 1, 0, "1,1,1,1", 0) == TMP_BAD &&
-         apply(&s, 0, 1, 0, "1.5,1,1", 0) == TMP_BAD && apply(&s, 0, 1, 0, "1,1,-3", 0) == TMP_BAD);
+         apply(&s, 0, 1, 0, "1.5,1,1", 0) == TMP_BAD);
   assert(apply(&s, 0, 1, 0, "", 0) == TMP_STATE && !s.have_state);
   for (unsigned i = 0; i < 100000; i++) { uint8_t x[40]; size_t n = rnd() % 41; for (size_t j = 0; j < n; j++) x[j] = rnd() % 4 ? (uint8_t)("0123456789.,-"[rnd() % 13]) : rnd();
     if (n) x[0] = rnd() % 3; if (n > 1) x[1] = rnd() % 4;
@@ -126,16 +166,28 @@ static void bank(Disk *d, unsigned b, unsigned on, uint32_t g) { tms_file_encode
 
 static void store(void) {
   Disk d = {0}; TMSIO io = {&d, rd, wr};
-  TMSStored s = tms_load(&io); assert(s.readable && !s.on && !s.generation);
+  TMSStored s = tms_load(&io); assert(s.readable && s.on && !s.generation && !d.writes);   /* never stored: on by default (F3) */
   assert(tms_store(&io, &s, 1) && s.on && s.generation == 1 && tms_load(&io).on);
   assert(tms_store(&io, &s, 0) && !s.on && s.generation == 2 && !tms_load(&io).on);
-  // Every bad form reads as off: short, long, bad CRC, version 2, on = 2.
-  for (int n = 0; n <= 21; n++) if (n != 20) { Disk x = {0}; bank(&x, 0, 1, 1); x.n[0] = n; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
+  // Every bad form reads as off: short, long, bad CRC, version 2, on = 2. A 0-byte bank with the other missing is no record
+  // at all: on by default (F3). A first-ever store torn by power loss leaves exactly this, unreported, and reads on.
+  { Disk x = {0}; bank(&x, 0, 0, 1); x.n[0] = 0; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(t.on && t.readable && !t.generation); }
+  for (int n = 1; n <= 21; n++) if (n != 20) { Disk x = {0}; bank(&x, 0, 1, 1); x.n[0] = n; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   for (unsigned i = 0; i < 20; i++) for (unsigned b = 0; b < 8; b++) { Disk x = {0}; bank(&x, 0, 1, 1); x.bytes[0][i] ^= 1u << b; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   { Disk x = {0}; bank(&x, 0, 1, 1); x.bytes[0][4] = 2; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   { Disk x = {0}; uint8_t *p = x.bytes[0]; bank(&x, 0, 1, 1); p[5] = 2; uint32_t c = tmn_crc(p, 16); for (unsigned i = 0; i < 4; i++) p[16 + i] = (uint8_t)(c >> (8 * i)); TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   // Both banks bad, one bad, one unreadable.
   { Disk x = {0}; x.n[0] = x.n[1] = 5; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
+  /* F3: only two missing (0-byte) banks read on. One missing with the other short, a read error, or a stored off: off. */
+  { Disk x = {0}; x.n[1] = 5; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.on && t.readable); }
+  { Disk x = {0}; x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.on && !t.readable && !tms_store(&xi, &t, 0)); }
+  { Disk x = {0}; x.error[0] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.on && !t.readable); }
+  { Disk x = {0}; bank(&x, 1, 0, 1); TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.on && t.readable && t.generation == 1); }
+  { Disk x = {0}; bank(&x, 0, 0, 7); x.bytes[0][19] ^= 1; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }   /* the only record damaged */
+  /* From the default, off is stored as generation 1 and persists; an explicit on is stored too. */
+  { Disk x = {0}; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(t.on && !t.generation);
+    assert(tms_store(&xi, &t, 0) && !t.on && t.generation == 1 && x.writes == 1); TMSStored u = tms_load(&xi); assert(!u.on && u.generation == 1); }
+  { Disk x = {0}; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(tms_store(&xi, &t, 1) && t.on && t.generation == 1 && x.writes == 1); }
   { Disk x = {0}; bank(&x, 1, 1, 3); x.n[0] = 5; TMSIO xi = {&x, rd, wr}; assert(tms_load(&xi).on); }
   { Disk x = {0}; bank(&x, 0, 1, 3); x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !t.on && !tms_store(&xi, &t, 0)); }
   // An unreadable bank reads as off whichever bank failed: on (gen 2) then off (gen 3), and the newer bank's read fails; the same
@@ -228,7 +280,7 @@ static void uplink(void) {
 }
 
 int main(void) {
-  codec(); utf8(); parser(); store(); uplink();
+  playback_forms(); reject_codes(); codec(); utf8(); parser(); store(); uplink();
   puts("PASS media_codec: TMN1/TMQ1/TMR1/TMC1 codec and carriers, whole-value UTF-8, Entity Update parser, TMS1 banks, uplink rate and join");
   return 0;
 }
