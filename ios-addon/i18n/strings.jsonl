@@ -760,6 +760,9 @@
 {"key":"music.lyrics.off","en":"Lyrics off","zh":"歌词已关闭"}
 {"key":"music.lyrics.toggle","en":"Synced lyrics","zh":"同步歌词"}
 {"key": "music.anyApp", "en": "Music from any app (experimental)", "zh": "任意应用的音乐（实验）"}
+{"key": "music.anyApp.idleTitle", "en": "Music", "zh": "音乐"}
+{"key": "music.anyApp.idleArtist", "en": "Play something on your iPhone", "zh": "请在 iPhone 上播放音乐"}
+{"key": "music.anyApp.reconnecting", "en": "Music from any app is reconnecting", "zh": "任意应用的音乐正在重新连接"}
 {"key": "music.anyApp.footer", "en": "Reads what any music app on this iPhone is playing through the glasses, and shows it on the glasses' music page while Spotify is not signed in. There is no cover, and play, pause and skip use the glasses' own controls.", "zh": "通过眼镜读取这台 iPhone 上任意音乐应用正在播放的内容，并在未登录 Spotify 时显示在眼镜的音乐页上。不显示封面；播放、暂停和切歌使用眼镜自带的控制。"}
 {"key": "music.anyApp.restart", "en": "On applies after the glasses restart.", "zh": "开启将在眼镜重启后生效。"}
 {"key": "music.anyApp.refused", "en": "This glasses firmware can't read music from other apps.", "zh": "这版眼镜固件无法读取其他应用的音乐。"}

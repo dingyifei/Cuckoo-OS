@@ -26,6 +26,7 @@ NSString *TMMusicIdleNote(TMGlassesMusic support);
 - (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics;
 - (void)assetsCover:(NSData *)cover lyrics:(NSArray *)lyrics;
 - (void)pump;
+- (BOOL)recover;   // Re-arm a failed session on the same glasses; does not send an OPEN.
 - (void)reopen;
 - (void)changed;
 - (void)close;

@@ -4,6 +4,7 @@
 // -reopen asked for while the CLOSE is in flight survives the CLOSE's completion; a -close asked for later wins over a retry.
 // Virtual time: the bridge's clock and the link run on VNow, the glasses model answers from music.c. No wall-clock waits.
 #import "MusicBridge.h"
+#import "ProtocolContext.h"
 #import "TIOLanguage.h"
 #include "music.h"
 #include "diagnostics.h"
@@ -15,7 +16,10 @@ static unsigned Checks;
 // ---- The app seams MusicBridge.m reaches for ---------------------------------------------------------------------------------
 static NSString *Root;
 NSString *NSHomeDirectory(void){return Root;}   // test.py defines NSHomeDirectory=TIOTestHome for every linked source
-NSString *TIOProtocolDevice(void){return @"peer";}
+static NSString *Peer=@"peer";static TIOProtocolLink Link=TIOProtocolLinkUp;
+NSString *TIOProtocolDevice(void){return Peer;}
+TIOProtocolLink TIOProtocolLinkState(void){return Link;}
+NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
 static id Plugin;
 id TIOProtocolPlugin(void){return Plugin;}
 void TDPDiagConfigure(NSURL *url){(void)url;}
@@ -61,7 +65,7 @@ static NSDictionary *FileEvent(NSString *native){return @{@"eventType":@"fileSha
 static TMMusic GM;
 static double ClosingFor,ClosingUntil=-1;  // a CLOSE leaves the page closing this long
 static BOOL OtherPage;                     // another page (navigation) holds the glasses: OPEN is always BUSY
-typedef struct{unsigned op,result;double at;}Seen;
+typedef struct{unsigned op,result;double at;uint32_t sid,seq,off,req;}Seen;
 static Seen Log[256];static unsigned Logged;
 static TMMusicBridge *TB;
 static void Deliver(void){
@@ -70,7 +74,7 @@ static void Deliver(void){
   TMPacket p;CHECK(tm_decode(data.bytes,data.length,&p));enum TMResult r;
   if(p.op==TM_OPEN&&(OtherPage||VNow<ClosingUntil))r=TM_BUSY;
   else{r=tm_receive(&GM,&p,(uint32_t)(VNow*1000));if(p.op==TM_CLOSE&&r==TM_OK)ClosingUntil=VNow+ClosingFor;}
-  CHECK(Logged<256);Log[Logged++]=(Seen){p.op,r,VNow};
+  CHECK(Logged<256);Log[Logged++]=(Seen){p.op,r,VNow,p.sid,p.sequence,p.offset,(p.op==TM_OPEN||p.op==TM_CLOCK)?U32(p.data+12):0};
   [TB consume:FileEvent(f[@"native"])];[TB consume:MusicReply(TM_ACK,r,(GM.active?1:0)|(GM.awake?2:0),p.sid,p.generation,p.sequence,0)];
   Drain();
  }
@@ -89,6 +93,49 @@ static void Fresh(void){
 // Close the page and step until the CLOSE completes (the next send may go 0.12 s later); returns the log index after it.
 static unsigned Closed(void){[TB close];CHECK(TB.busy);for(int i=0;i<300&&TB.busy;i++)Step(.01);CHECK(!TB.active&&!TB.busy&&!GM.active&&Log[Logged-1].op==TM_CLOSE&&Log[Logged-1].result==TM_OK);return Logged;}
 
+static unsigned Request,Controls;
+static void Lens(void){
+ Request=Controls=0;
+ TB.snapshot=^NSDictionary *{return @{@"request":@(Request)};};
+ TB.command=^(NSDictionary *q){Request=[q[@"request"] unsignedIntValue];if([q[@"event"] unsignedIntValue]==TM_RESUME)[TB reopen];else Controls++;};
+}
+static void LostOpen(void){[TB openWithCover:nil lyrics:nil];Drain();[Pending removeAllObjects];VNow+=16;[TB pump];}
+static BOOL Recovery(unsigned k){
+ Fresh();Lens();unsigned at=Logged;uint32_t old=GM.sid;
+ if(k==1){
+  [TB assetsCover:[NSMutableData dataWithLength:TM_COVER_BYTES] lyrics:@[@{@"ms":@0,@"text":@"line"}]];Step(3);
+  GM.active=false;[TB changed];Step(.3);at=Logged;Peer=nil;[TB pump];[TB pump];Peer=@"peer";
+  [TB consume:MusicReply(TM_RESUME,TM_OK,2,old,GM.generation,0,55)];Step(.3);BOOL open=GM.active&&GM.sid==old&&GM.event_ack==55;Step(3);
+  const Seen *cover=Nth(at,TM_COVER,0),*lyrics=Nth(at,TM_LYRICS,0);
+  return open&&cover&&!cover->off&&lyrics&&!lyrics->off&&GM.cover_ready&&GM.lyrics_ready;
+ }
+ if(k==2||k==3||k==8){
+  if(k==8){[TB openWithCover:nil lyrics:nil];Drain();NSData *d=Pending[0][@"data"];TMPacket p;CHECK(tm_decode(d.bytes,d.length,&p));
+   [Pending removeAllObjects];[TB consume:MusicReply(TM_ACK,TM_BAD,0,p.sid,p.generation,p.sequence,0)];}
+  else LostOpen();
+  BOOL failed=!TB.active&&(k==8?[TB.note isEqual:[NSString stringWithFormat:TIOText(@"眼镜拒绝音乐包（%@）"),@(TM_BAD)]]:TB.note.length>0);at=Logged;
+  if(k==3){
+   [NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
+   BOOL clear=!TB.busy&&!TB.active&&[TB.note isEqual:TMMusicIdleNote(TMGlassesMusicUnknown)];
+   Step(.3);return failed&&clear&&!Pending.count&&Logged==at;   // the user's separate Show action is exercised by X6
+
+  }
+  [TB consume:MusicReply(TM_RESUME,TM_OK,2,old,0,0,56)];Step(.3);
+  const Seen *o=Nth(at,TM_OPEN,0);return failed&&o&&o->sid>old&&o->seq==1&&o->req==56&&o->result==TM_OK;
+ }
+ if(k==4){Link=TIOProtocolLinkDown;[TB changed];Step(2);BOOL quiet=Logged==at&&Pending.count==0;
+  Link=TIOProtocolLinkUp;Step(.3);return quiet&&Count(at,TM_CLOCK,TM_OK)==1;}
+ if(k==7){LostOpen();uint32_t gen=GM.generation;
+  [NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
+  [TB consume:MusicReply(TM_PAUSE,TM_OK,3,old,gen,0,71)];Step(.3);
+  BOOL restored=GM.sid>old&&GM.event_ack==71&&Controls==0&&Count(at,TM_OPEN,TM_OK)==1;
+  unsigned before=Logged;[TB consume:MusicReply(TM_PAUSE,TM_OK,3,GM.sid,GM.generation+1,0,72)];Step(.3);
+  return restored&&Controls==0&&GM.event_ack==71&&before==Logged;}
+ for(unsigned i=0;i<2;i++){GM.active=false;[TB changed];Step(.3);
+  [TB consume:MusicReply(i?TM_PREV:TM_PAUSE,TM_OK,2,0,0,0,60+i)];Step(.3);
+  if(!GM.active||GM.event_ack!=60+i||Controls)return NO;}
+ return YES;
+}
 int main(void){
  @autoreleasepool{
   Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"music-bridge-busy-%d",getpid()]];
@@ -96,6 +143,9 @@ int main(void){
   Plugin=[FakePlugin new];Pending=[NSMutableArray new];
   NSString *busy=TIOText(@"music.bridge.busy");
 
+  BOOL recovered=YES;
+  for(NSNumber *n in @[@1,@2,@3,@4,@5,@7,@8]){BOOL ok=Recovery(n.unsignedIntValue);printf("T%u bridge recovery: %s\n",n.unsignedIntValue,ok?"PASS":"FAIL");recovered&=ok;}
+  CHECK(recovered);
   // 0. The note before anything is synced, per what the phone knows of the glasses. A status was read (any caps: every
   //    firmware that answers one has TMU1) or music from any app is latched: nothing sent yet. No status (caps 0): a
   //    neutral "not synced yet". Neither says the glasses need newer firmware.

@@ -9,6 +9,8 @@
 // MusicPlayer.m and NativeNavigationUI.m compile unchanged against tests/shims/UIKit/UIKit.h.
 #import "MusicPlayer.h"
 #import "MusicBridge.h"
+#import "SpotifyAPI.h"
+#import <objc/runtime.h>
 #import "NativeNavigationUI.h"
 #import "NativeNavigation.h"
 #import "ProtocolContext.h"
@@ -38,16 +40,21 @@ NSString *NSHomeDirectory(void){assert(Root.length);return Root;}   // test.py d
 static NSUInteger OTAStage;
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(OTAStage)};}
 static id Plugin;
+#import "ProtocolContext.h"
+TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;}
+NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
 id TIOProtocolPlugin(void){return Plugin;}
 NSString *TIOProtocolDevice(void){return @"peer";}
 void TDPDiagConfigure(NSURL *url){(void)url;}
 // Music from any app (MediaRuntime.m) is not linked here: the glasses report no TD_CAP_PHONE_MEDIA, so Spotify alone feeds the player.
 static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
-BOOL TIOMediaSourceAvailable(void){return NO;}
+static NSDictionary *FeedTrack;
+BOOL TIOMediaSourceAvailable(void){return FeedTrack!=nil;}
+NSDictionary *TIOMediaSwitchStatus(void){return @{};}
 BOOL TIOMediaSupported(void){return NO;}
 uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)
-NSDictionary *TIOMediaNowPlaying(void){return nil;}
+NSDictionary *TIOMediaNowPlaying(void){return FeedTrack;}
 
 static uint32_t U32(const uint8_t *p){uint32_t v;memcpy(&v,p,4);return v;}
 static void Put(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(8*i));}
@@ -265,9 +272,8 @@ static void BridgeTests(void){
   [TB openWithCover:Cover() lyrics:Rows(3)];
   assert(SpinUntil(5,^BOOL{return !TB.active&&MusicOps[op]>=1;}));Spin(0.3);
   unsigned opens=MusicOps[TM_OPEN];MusicOverride=nil;
-  [TB reopen];Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,200+i));Spin(0.6);
-  assert(!TB.active&&MusicOps[TM_OPEN]==opens);                                  // failed: reopen does nothing
   assert(![TB.note isEqual:TIOText(@"music.bridge.busy")]&&![TB.note isEqual:TIOText(@"music.bridge.noSession")]);
+  Spin(0.6);assert(!TB.active&&MusicOps[TM_OPEN]==opens); // hard failures never retry by themselves
   printf("  %s: still fatal\n",fatal[i].name);
  }
  // The bridge never sends while the peer (navigation) holds the link.
@@ -373,6 +379,42 @@ static void BenchTests(void){
  printf("  test bench song: lyric rows clipped to 240 B on the glasses, play/pause local, RESUME reopens, stop closes, OTA stage blocks\n");
 }
 
+@interface NextFixture:NSObject
+@property(nonatomic) unsigned calls;
+@end
+@implementation NextFixture
+- (BOOL)signedIn{return YES;}
+- (NSString *)clientID{return @"fixture";}
+- (double)backoffUntil{return 0;}
+- (void)player:(void(^)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval))done{done(nil,TMSpotifyOK,0);}
+- (void)next:(void(^)(TMSpotifyErrorKind,NSTimeInterval))done{self.calls++;done(TMSpotifyOK,0);}
+@end
+static void SpotifyNext(void){
+ ResetGlasses();TB=nil;NextFixture *f=[NextFixture new];
+ Method api=class_getClassMethod(TMSpotifyAPI.class,@selector(shared)),auth=class_getClassMethod(TMSpotifyAuth.class,@selector(shared));
+ IMP fake=imp_implementationWithBlock(^id(id cls){return f;});IMP oldApi=method_setImplementation(api,fake),oldAuth=method_setImplementation(auth,fake);
+ TMPlayer *p=TMPlayer.shared;p.glasses=YES;assert(SpinUntil(2,^BOOL{return GM->active&&!TMMusicFileInFlight();}));Spin(.5);
+ unsigned clocks=MusicOps[TM_CLOCK];Route(MusicReply(TM_NEXT,TM_OK,3,GM->sid,GM->generation,0,377));
+ BOOL ack=SpinUntil(.3,^BOOL{return GM->event_ack==377;});
+ printf("T7 Spotify NEXT: calls %u, CLOCK acks %d\n",f.calls,ack);assert(f.calls==1&&ack&&MusicOps[TM_CLOCK]==clocks+1);
+ method_setImplementation(api,oldApi);method_setImplementation(auth,oldAuth);
+}
+static void FeedSong(NSString *title){
+ FeedTrack=@{@"title":title,@"artist":@"",@"album":@"",@"duration_ms":@42000,@"progress_ms":@0,@"playing":@YES,@"rate":@1};
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
+}
+static void ExplicitRecovery(void){
+ ResetGlasses();TB=nil;TMPlayer *p=TMPlayer.shared;
+ [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"TurboSpotifyLyricsV1"];[p refreshNow];
+ p.glasses=YES;FeedSong(@"First");assert(SpinUntil(3,^BOOL{return GM->active&&!strcmp(GM->title,"First")&&!TMMusicFileInFlight();}));
+ uint32_t old=GM->sid;MusicOverride=^NSDictionary *(unsigned op,NSData *data){const uint8_t *b=data.bytes;
+  return op==TM_OPEN?MusicReply(TM_ACK,TM_BAD,0,U32(b+8),U32(b+12),U32(b+16),0):nil;};
+ FeedSong(@"Refused");assert(SpinUntil(3,^BOOL{return [p.bridgeStatus isEqual:[NSString stringWithFormat:TIOText(@"眼镜拒绝音乐包（%@）"),@(TM_BAD)]];}));
+ MusicOverride=nil;unsigned opens=MusicOps[TM_OPEN];FeedSong(@"Replacement");Spin(.4);unsigned automatic=MusicOps[TM_OPEN]-opens;
+ uint32_t beforeUser=GM->sid;p.glasses=YES;BOOL recovered=SpinUntil(2,^BOOL{return GM->sid>old&&GM->sid>beforeUser&&!strcmp(GM->title,"Replacement");});
+ printf("X6 automatic OPENs %u, user OPEN with new sid %d\n",automatic,recovered);
+ assert(automatic==0&&recovered&&MusicOps[TM_OPEN]==opens+1);FeedTrack=nil;
+}
 int main(int argc,char **argv){@autoreleasepool{
  Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"music-nav-%d",getpid()]];
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
@@ -381,7 +423,7 @@ int main(int argc,char **argv){@autoreleasepool{
  puts("session pump interleaving");SessionTests();
  puts("music bridge BUSY / NO_SESSION");BridgeTests();
  puts("navigation + music end to end");EndToEnd();
- puts("glasses test bench demo song");BenchTests();
+ puts("glasses test bench demo song");BenchTests();SpotifyNext();ExplicitRecovery();
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music while navigating: showOnGlasses with an active session, BUSY/NO_SESSION rest, one file in flight, STOP and urgent UPDATE never yield");

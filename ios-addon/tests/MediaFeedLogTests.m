@@ -54,11 +54,12 @@ int main(void){
   CHECK([note[@"kind"] isEqual:@"media.tms"]&&[note[@"fields"][@"request"] isEqual:@(q.request)]&&[note[@"fields"][@"op"] isEqual:@(TMQ_QUERY)]&&
         [note[@"fields"][@"on"] isEqual:@0]&&[note[@"fields"][@"sent"] isEqual:@YES]);
   for(id v in [note[@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);
-  AnswerLast();CHECK(Num(@"replies")==1&&Num(@"replyOp")==TMQ_QUERY&&Num(@"replyResult")==TMR_OK&&Num(@"replyLive")==TMR_LIVE_INSTALLED&&Num(@"replyOn")==1);
+  AnswerLive(TMR_LIVE_INSTALLED);CHECK(Num(@"replies")==1&&Num(@"replyOp")==TMQ_QUERY&&Num(@"replyResult")==TMR_OK&&Num(@"replyLive")==TMR_LIVE_INSTALLED&&Num(@"replyOn")==1);
   Advance(3);CHECK(Num(@"lastReplyAge")==3);
   CHECK([TIOMediaWireLogRows()[6][1] isEqual:@"query, on yes, ok, live installed, not running on this link yet, 3 s ago"]);
   CHECK([TIOMediaWireLogRows()[5][1] isEqual:@"1 sent (0 failed), 1 replies"]);
 
+  TIOMediaRefresh();AnswerLive(TMR_LIVE_RUNNING);
   // 3. Records: good ones complete a song; the age follows the clock. A title never shows.
   TMNRecord t={0};t.kind=TMN_TRACK;t.pages=1;t.generation=7;t.duration_ms=1000;t.text_pages[0]=1;
   TMNRecord p={0};p.kind=TMN_TITLE;p.pages=1;p.generation=7;memcpy(p.text,"SECRETTITLE",11);
@@ -206,7 +207,7 @@ int main(void){
   // Service Changed stopped AMS on the current link (phase STOPPED, no failure site).
   again[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8|1u<<16|6u<<24;again[TMC_W_OFF_PHASE]=1u<<8;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(again);
-  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped on the current link: ANCS restarted discovery (Service Changed stops 1). It waits for a reconnect."]);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS paused or stopped on the current link: ANCS restarted discovery (Service Changed stops 1). The glasses resume by themselves at the iPhone's next answer; after a failure it waits for a reconnect."]);
   // Running and sending; running with every send refused; stopped by the deadline; refused.
   uint32_t run[TMC_WORDS];memcpy(run,gap,sizeof run);run[TMC_W_STATE]=TMR_LIVE_RUNNING|1u<<8|5u<<24;run[TMC_W_START_FIRES]=1;run[TMC_W_SEARCHES]=1;run[TMC_W_SENT_STATE]=3;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS running and records sent to the phone."]);
@@ -284,6 +285,18 @@ int main(void){
     CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-other",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}})); }
   CHECK((NSUInteger)Num(@"replies")==replies);
 
+  SetDevice(@"peer-stopped");Status(tmg24);TIOMediaRefresh();AnswerLive(TMR_LIVE_INSTALLED);
+  NSUInteger reads=Requests();TMNRecord track={.kind=TMN_TRACK,.pages=1,.generation=99,.text_pages={1,0,0}};
+  TMNRecord title={.kind=TMN_TITLE,.pages=1,.generation=99,.text={'S','o','n','g'}};
+  TMNRecord state={.kind=TMN_STATE,.pages=1,.generation=99,.play=TMN_PLAY_PLAYING,.rate100=100};
+  TIOMediaConsume(MediaEvent(Device,&track));TIOMediaConsume(MediaEvent(Device,&title));TIOMediaConsume(MediaEvent(Device,&state));Drain();
+  BOOL playing=[TIOMediaNowPlaying()[@"title"] isEqual:@"Song"];
+  state.flags=TMN_F_STOPPED;TIOMediaConsume(MediaEvent(Device,&state));Drain();
+  BOOL stopped=!TIOMediaNowPlaying()&&[TIOMediaSwitchStatus()[@"notUpdating"] boolValue];
+  state.flags=0;TIOMediaConsume(MediaEvent(Device,&state));Drain();
+  BOOL resumed=[TIOMediaNowPlaying()[@"title"] isEqual:@"Song"]&&![TIOMediaSwitchStatus()[@"notUpdating"] boolValue];
+  printf("X1 INSTALLED: song %d, stopped %d, resumed %d, additional requests %lu\n",playing,stopped,resumed,(unsigned long)(Requests()-reads));
+  CHECK(playing&&stopped&&resumed&&Requests()==reads);
   printf("media-feed-log: PASS (%u checks)\n",Checks);
  }
  return 0;

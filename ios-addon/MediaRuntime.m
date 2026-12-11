@@ -9,7 +9,7 @@
 #if TIO_WIRE_LOG
 #import "WireLog.h"
 #endif
-/* The app's switch link and feed. The phone keeps the glasses' last stored switch value (off by default) so the music
+/* The app's switch link and feed. The phone keeps the glasses' last stored switch value (on by default) so the music
  * player can decide before the first reply of a session. */
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSString *const StoredKey=@"TurboMediaAnyAppV1";
@@ -55,11 +55,15 @@ static void Unlatch(void){
 static uint32_t StatusCaps(void){return CapsSource?CapsSource(ClearedAt):0;}   // a fresh status of this peer since the last clear, or 0
 static void Post(void){dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];});}
 static TIOMediaFeed *Feed(void);
+static BOOL StoredOn(void){
+ NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+ return ![defaults objectForKey:StoredKey]||[defaults boolForKey:StoredKey];
+}
 static BOOL LastOn;
 static TIOMediaSwitchLink *Link(void){
  static TIOMediaSwitchLink *link;static dispatch_once_t once;
  dispatch_once(&once,^{
-  LastOn=[NSUserDefaults.standardUserDefaults boolForKey:StoredKey];
+  LastOn=StoredOn();
   link=[[TIOMediaSwitchLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
    id stage=TIOOTAFlashStatus()[@"stage"];
    return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
@@ -78,7 +82,7 @@ static TIOMediaSwitchLink *Link(void){
    // Read the fields after -status has returned: changed can run inside it.
    dispatch_async(dispatch_get_main_queue(),^{
     if(!l)return;NSDictionary *s=l.status;
-    if([s[@"known"]boolValue]){BOOL on=[s[@"on"]boolValue];if(on!=[NSUserDefaults.standardUserDefaults boolForKey:StoredKey])[NSUserDefaults.standardUserDefaults setBool:on forKey:StoredKey];}
+    if([s[@"known"]boolValue]){BOOL on=[s[@"on"]boolValue];if(on!=StoredOn())[NSUserDefaults.standardUserDefaults setBool:on forKey:StoredKey];}
     if(!l.busy)HasWanted=NO;
     BOOL on=TIOMediaSwitchOn();if(LastOn&&!on)[Feed() clear];LastOn=on;
     [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
@@ -126,10 +130,14 @@ static void StartAsking(double first){
  Asking=YES;AskGap=AskFirstGap;NextAsk=Now()+first;NSUInteger epoch=++AskEpoch;
  if(first<=0)AskTick(epoch);else After(first,^{AskTick(epoch);});
 }
-static BOOL StoredOn(void){return [NSUserDefaults.standardUserDefaults boolForKey:StoredKey];}
-BOOL TIOMediaSwitchOn(void){TIOMediaSwitchLink *l=Link();return l.known?l.on:[NSUserDefaults.standardUserDefaults boolForKey:StoredKey];}
+BOOL TIOMediaSwitchOn(void){TIOMediaSwitchLink *l=Link();return l.known?l.on:StoredOn();}
+static BOOL FeedNotUpdating(void){
+ // A switch reply is a point-in-time sample. Only a stopped STATE suspends this feed.
+ return [Feed().state[@"stopped"] boolValue];
+}
 NSDictionary *TIOMediaSwitchStatus(void){
  NSMutableDictionary *s=[Link().status mutableCopy];
+ s[@"notUpdating"]=@(FeedNotUpdating());
  s[@"wanted"]=@(HasWanted&&Link().busy?Wanted:TIOMediaSwitchOn());
  return s;
 }
@@ -166,7 +174,7 @@ void TIOMediaPageVisible(BOOL visible){
 }
 BOOL TIOMediaSourceAvailable(void){return TIOMediaSupported()&&TIOMediaSwitchOn();}
 NSDictionary *TIOMediaNowPlaying(void){
- TIOMediaFeed *f=Feed();NSDictionary *t=f.track,*s=f.state;if(!t)return nil;
+ TIOMediaFeed *f=Feed();NSDictionary *t=f.track,*s=f.state;if(!t||FeedNotUpdating())return nil;
  double position=[f positionMsAt:NSProcessInfo.processInfo.systemUptime];
  return @{@"title":t[@"title"],@"artist":t[@"artist"],@"album":t[@"album"],@"duration_ms":t[@"duration_ms"],@"generation":t[@"generation"],
           @"progress_ms":@(position<0?0:position),@"playing":@([s[@"playing"]boolValue]),@"rate":@(s?[s[@"stopped"]boolValue]?0:[s[@"rate"]doubleValue]:0)};
@@ -317,8 +325,8 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
   if(!w[TMC_W_ADOPTIONS])return @"Installed, but AMS never started: no ANCS event since install. It waits for the iPhone's next notification (or a reconnect).";
   return [NSString stringWithFormat:@"Installed and the iPhone link adopted, but AMS never started: the start check has not passed (%@).",last];
  }
- // ANCS restarted discovery (Service Changed) and AMS stopped on this link; the start check needs the idle phase a reconnect sets.
- if(phase==6)return [NSString stringWithFormat:@"AMS stopped on the current link: ANCS restarted discovery (Service Changed stops %u). It waits for a reconnect.",w[TMC_W_OFF_PHASE]>>8];
+ // ANCS restarted discovery (Service Changed) and AMS paused on this link; the glasses resume it at the iPhone's next answer, a failure waits for a reconnect.
+ if(phase==6)return [NSString stringWithFormat:@"AMS paused or stopped on the current link: ANCS restarted discovery (Service Changed stops %u). The glasses resume by themselves at the iPhone's next answer; after a failure it waits for a reconnect.",w[TMC_W_OFF_PHASE]>>8];
  // The counters cover the whole boot: AMS that started before a disconnect leaves starts behind while the phase is idle
  // again (a new link adopted or not yet). The block bits are boot-wide too, so they are named as such.
  if(phase==0)return [NSString stringWithFormat:@"AMS started earlier on this boot (%u link(s) adopted, %u start(s)), but has not started since the last disconnect (%@).",
