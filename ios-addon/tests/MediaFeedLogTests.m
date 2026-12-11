@@ -285,16 +285,18 @@ int main(void){
     CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-other",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}})); }
   CHECK((NSUInteger)Num(@"replies")==replies);
 
-  SetDevice(@"peer-stopped");Status(tmg24);TIOMediaRefresh();AnswerLive(TMR_LIVE_RUNNING);Play(99);
-  BOOL playing=TIOMediaNowPlaying()!=nil;
-  TMNRecord stopped={.kind=TMN_STATE,.pages=1,.generation=99,.play=TMN_PLAY_PAUSED,.flags=TMN_F_STOPPED};
-  TIOMediaConsume(MediaEvent(Device,&stopped));Drain();
-  BOOL pause=!TIOMediaNowPlaying()&&[TIOMediaSwitchStatus()[@"notUpdating"] boolValue];
-  Play(100);BOOL resumed=TIOMediaNowPlaying()!=nil;
-  TIOMediaRefresh();AnswerLive(TMR_LIVE_INSTALLED);
-  BOOL inactive=!TIOMediaNowPlaying()&&[TIOMediaSwitchStatus()[@"notUpdating"] boolValue];
-  printf("feed: playing %d, stopped %d, resumed %d, inactive %d\n",playing,pause,resumed,inactive);
-  CHECK(playing&&pause&&resumed&&inactive);
+  SetDevice(@"peer-stopped");Status(tmg24);TIOMediaRefresh();AnswerLive(TMR_LIVE_INSTALLED);
+  NSUInteger reads=Requests();TMNRecord track={.kind=TMN_TRACK,.pages=1,.generation=99,.text_pages={1,0,0}};
+  TMNRecord title={.kind=TMN_TITLE,.pages=1,.generation=99,.text={'S','o','n','g'}};
+  TMNRecord state={.kind=TMN_STATE,.pages=1,.generation=99,.play=TMN_PLAY_PLAYING,.rate100=100};
+  TIOMediaConsume(MediaEvent(Device,&track));TIOMediaConsume(MediaEvent(Device,&title));TIOMediaConsume(MediaEvent(Device,&state));Drain();
+  BOOL playing=[TIOMediaNowPlaying()[@"title"] isEqual:@"Song"];
+  state.flags=TMN_F_STOPPED;TIOMediaConsume(MediaEvent(Device,&state));Drain();
+  BOOL stopped=!TIOMediaNowPlaying()&&[TIOMediaSwitchStatus()[@"notUpdating"] boolValue];
+  state.flags=0;TIOMediaConsume(MediaEvent(Device,&state));Drain();
+  BOOL resumed=[TIOMediaNowPlaying()[@"title"] isEqual:@"Song"]&&![TIOMediaSwitchStatus()[@"notUpdating"] boolValue];
+  printf("X1 INSTALLED: song %d, stopped %d, resumed %d, additional requests %lu\n",playing,stopped,resumed,(unsigned long)(Requests()-reads));
+  CHECK(playing&&stopped&&resumed&&Requests()==reads);
   printf("media-feed-log: PASS (%u checks)\n",Checks);
  }
  return 0;

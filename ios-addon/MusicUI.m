@@ -18,6 +18,7 @@
 @property(nonatomic) BOOL previousConfigured;
 @property(nonatomic) BOOL previousGlassesSource;
 @property(nonatomic) BOOL previousMediaSupported;
+@property(nonatomic) BOOL previousNeedsFeedStatus;
 #if TIO_WIRE_LOG
 @property(nonatomic,copy) NSArray<NSArray<NSString *> *> *feedRows;   /* built once per reload */
 #endif
@@ -65,6 +66,7 @@
     self.previousConfigured = self.isConfigured;
     self.previousGlassesSource = TMPlayer.shared.glassesSource;
     self.previousMediaSupported = TIOMediaSupported();
+    self.previousNeedsFeedStatus = [self needsFeedStatus];
 #if TIO_WIRE_LOG
     self.feedRows = TIOMediaWireLogRows();
 #endif
@@ -107,7 +109,8 @@
     BOOL signedIn = TMSpotifyAuth.shared.signedIn;
     BOOL configured = self.isConfigured;
     if (signedIn != self.previousSignedIn || configured != self.previousConfigured ||
-        TMPlayer.shared.glassesSource != self.previousGlassesSource || TIOMediaSupported() != self.previousMediaSupported) {
+        TMPlayer.shared.glassesSource != self.previousGlassesSource || TIOMediaSupported() != self.previousMediaSupported ||
+        [self needsFeedStatus] != self.previousNeedsFeedStatus) {
         [self syncStructureAndReload];
         return;
     }
@@ -166,7 +169,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch ([self kindOfSection:section]) {
-        case TMMusicSectionNowPlaying: return TMSpotifyAuth.shared.signedIn ? 3 : 2;
+        case TMMusicSectionNowPlaying: return TMSpotifyAuth.shared.signedIn ? 3 : (self.glassesSong ? 2 : 1);
         case TMMusicSectionGlasses: return 3;
         case TMMusicSectionAnyApp: return 1;
 #if TIO_WIRE_LOG
@@ -259,7 +262,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     }
     if (kind == TMMusicSectionNowPlaying) {
         TMPlayer *player = TMPlayer.shared;
-        if (!signedIn && r == 1) r = 2;   /* no controls row: the second row is the status */
+        if (!signedIn && (!self.glassesSong || r == 1)) r = 2;   /* status alone, or song followed by status */
         if (r == 0) {
             UITableViewCell *cell = [self basicCell:@"now-playing"];
             NSDictionary *song = player.song;
@@ -321,7 +324,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         cell.textLabel.text = [NSString stringWithFormat:@"%@ · %@", player.status ?: TIOText(@"music.status.network"), player.bridgeStatus ?: @""];
         cell.textLabel.textColor = TIODesignColor(TIODesignColorLabelSecondary);
 #if !TIO_WIRE_LOG
-        NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;
+        NSString *diagnosis = !signedIn && TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;
         if (diagnosis) cell.textLabel.text = [cell.textLabel.text stringByAppendingFormat:@"\n%@", diagnosis];
         cell.textLabel.numberOfLines = diagnosis ? 0 : 2;
 #else

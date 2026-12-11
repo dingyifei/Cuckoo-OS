@@ -48,7 +48,7 @@ static const NSTimeInterval TMBusyRetryWindow=2,TMBusyRetryGap=.5;static const u
  _note=nil;return YES;
 }
 - (void)linkChanged:(NSNotification *)notification{if(TIOProtocolLinkState()==TIOProtocolLinkUp)[self recover];}
-- (void)reopen{if(!_gen||![self recover])return;_needOpen=_active=YES;_needClose=NO;_busyTries=0;[self pump];}
+- (void)reopen{if(!_gen||_failed)return;_needOpen=_active=YES;_needClose=NO;_busyTries=0;[self pump];}
 - (void)changed{_lastClock=0;[self pump];}
 - (NSString *)note{return _note?:TMMusicIdleNote(_glassesMusic?_glassesMusic():TMGlassesMusicUnknown);}
 - (BOOL)setup{NSString *peer=TIOProtocolDevice();if(!peer.length){_note=TIOText(@"眼镜未连接");return NO;}if(_transport&&[_peer isEqual:peer])return !_failed;if(self.busy)return NO;
@@ -60,7 +60,7 @@ static const NSTimeInterval TMBusyRetryWindow=2,TMBusyRetryGap=.5;static const u
  } fileName:@"turbo-music.tmu" validator:^BOOL(NSData *d){TMPacket p;return tm_decode(d.bytes,d.length,&p);}];return YES;
 }
 - (void)assetsCover:(NSData *)cover lyrics:(NSArray *)rows{if(cover.length==TM_COVER_BYTES&&!_cover)_cover=[cover copy];if(rows.count&&!_lyrics){NSMutableData *d=[NSMutableData new];for(NSDictionary *r in rows){NSData *s=Clip(r[@"text"],240);if(!s.length)continue;if(d.length+6+s.length>TM_LYRIC_BYTES)break;uint8_t h[6];Put(h,[r[@"ms"]unsignedIntValue]);h[4]=s.length&255;h[5]=s.length>>8;[d appendBytes:h length:6];[d appendData:s];}_lyrics=d;}}
-- (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{if(_failed&&[_peer isEqual:TIOProtocolDevice()]&&![self recover])return;if(![self setup])return;if(++_gen==0){_failed=YES;_note=TIOText(@"会话计数耗尽，请重启");return;}_lostSession=NO;_cover=_lyrics=nil;_coverAt=_lyricsAt=0;_needOpen=_active=YES;_needClose=NO;_busyTries=0;[self assetsCover:cover lyrics:lyrics];_note=TIOText(@"请求打开眼镜音乐页");[self pump];}
+- (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{if(![self setup])return;if(++_gen==0){_failed=YES;_note=TIOText(@"会话计数耗尽，请重启");return;}_lostSession=NO;_cover=_lyrics=nil;_coverAt=_lyricsAt=0;_needOpen=_active=YES;_needClose=NO;_busyTries=0;[self assetsCover:cover lyrics:lyrics];_note=TIOText(@"请求打开眼镜音乐页");[self pump];}
 - (NSData *)state{NSDictionary *s=self.snapshot?self.snapshot():@{};uint8_t b[TM_STATE_BYTES]={0};Put(b,MIN(86400000,[s[@"position"]unsignedIntValue]));Put(b+4,MIN(86400000,[s[@"duration"]unsignedIntValue]));b[8]=[s[@"playing"]boolValue];b[9]=MIN(2,[s[@"mode"]unsignedIntValue]);Put(b+12,[s[@"request"]unsignedIntValue]);NSData *title=Clip(s[@"title"],95),*artist=Clip(s[@"artist"],79);memcpy(b+16,title.bytes,title.length);memcpy(b+112,artist.bytes,artist.length);return [NSData dataWithBytes:b length:sizeof b];}
 - (void)fail:(NSString *)reason{_failed=YES;_active=NO;_note=reason;TDPDiagRecord(@"state",@{@"code":@4,@"op":@(_op),@"sid":@(_sid),@"revision":@(_sendingGen),@"packet":@(_seq)});/* Do not delete uncertain in-flight native file. */}
 - (void)finish{if(!_packet||!_ack||!_fileDone||!_submitted)return;[_transport cleanup:_task];NSTimeInterval now=[self now];if(_sendingGen==_gen&&_refused){
@@ -106,7 +106,8 @@ static const NSTimeInterval TMBusyRetryWindow=2,TMBusyRetryGap=.5;static const u
 - (BOOL)consume:(NSDictionary *)e{NSString *type=e[@"eventType"];if([@[@"fileShareSuccess",@"fileShareFailed"]containsObject:type]){if(![e[@"device"]isKindOfClass:NSDictionary.class]||![e[@"device"][@"id"]isEqual:_peer]||![e[@"role"]isEqual:@"sender"])return NO;if(!_nativeTask&&_packet){if(_early.count<8)[_early addObject:e];return NO;}if(![e[@"taskId"]isEqual:_nativeTask])return NO;if([type isEqual:@"fileShareFailed"]){[self fail:TIOText(@"音乐传输失败")];return YES;}if(![e[@"fileName"]isEqual:@"turbo-music.tmu"])return NO;_fileDone=YES;[self finish];return YES;}
  NSDictionary *q;if(!TMMusicReply(e,&q))return NO;BOOL peerMatch=[e[@"message"][@"deviceId"]isEqual:TIOProtocolDevice()];TDPDiagRecord(@"reply_match",@{@"deviceMatch":@(peerMatch),@"eventCode":q[@"event"],@"result":q[@"result"],@"ready":q[@"active"],@"foreground":q[@"awake"],@"sid":q[@"sid"],@"revision":q[@"generation"],@"packet":q[@"sequence"],@"request":q[@"request"]});if(!peerMatch)return YES;
  unsigned event=[q[@"event"]unsignedIntValue];if(event){
-  if(event>=TM_PLAY&&event<=TM_PREV&&![q[@"active"] boolValue]&&[q[@"awake"] boolValue]){
+  BOOL oldSession=[_peer isEqual:e[@"message"][@"deviceId"]]&&[q[@"sid"] unsignedIntValue]!=_sid;
+  if(event>=TM_PLAY&&event<=TM_PREV&&(oldSession||(![q[@"active"] boolValue]&&[q[@"awake"] boolValue]))){
    NSMutableDictionary *resume=[q mutableCopy];resume[@"event"]=@(TM_RESUME);q=resume;event=TM_RESUME;
   }
   if(event==TM_RESUME&&_failed&&![self recover])return YES;

@@ -13,6 +13,16 @@ static void SectionRule(const char *path){
  CHECK([src componentsSeparatedByString:add].count==2);
  BOOL gated=[src containsString:[NSString stringWithFormat:@"#if TIO_WIRE_LOG\n    if (TIOMediaSupported()) %@;\n    [list addObject:@(TMMusicSectionFeedLog)];\n#endif",add]];
  printf("toggle gated by wire-log build and caps: %d\n",gated);CHECK(gated);
+ BOOL statusOnly=[src containsString:@"case TMMusicSectionNowPlaying: return TMSpotifyAuth.shared.signedIn ? 3 : (self.glassesSong ? 2 : 1);"]&&
+  [src containsString:@"if (!signedIn && (!self.glassesSong || r == 1)) r = 2;"]&&
+  [src containsString:@"0 : [self tableView:self.tableView numberOfRowsInSection:now];"];
+ BOOL signedOutOnly=[src containsString:@"#if !TIO_WIRE_LOG\n        NSString *diagnosis = !signedIn && TIOMediaSupported() ?"];
+ NSRange refresh=[src rangeOfString:@"- (void)refreshNowPlayingRows {"],partial=[src rangeOfString:@"[self.tableView reloadSections:"];
+ NSString *beforePartial=[src substringWithRange:NSMakeRange(refresh.location,partial.location-refresh.location)];
+ BOOL rebuild=[src containsString:@"self.previousNeedsFeedStatus = [self needsFeedStatus];"]&&
+  [beforePartial containsString:@"[self needsFeedStatus] != self.previousNeedsFeedStatus) {\n        [self syncStructureAndReload];\n        return;"];
+ printf("X3 status only %d; X4 signed-out diagnosis only %d; X5 structure reload before partial %d\n",statusOnly,signedOutOnly,rebuild);
+ CHECK(statusOnly);CHECK(signedOutOnly);CHECK(rebuild);
  // The footer: a failed query (the page opening) gets the neutral line, a failed SET the "did not confirm" one.
  CHECK([src containsString:@"[status[@\"op\"] isEqual:@(TMQ_QUERY)] ? @\"music.anyApp.queryFailed\" : @\"music.anyApp.failed\""]);
  // A change of support rebuilds the sections while the screen is open.
@@ -90,6 +100,11 @@ int main(int argc,char **argv){
   TIOMediaPageVisible(YES);Advance(5);CHECK(Requests()==r0+3);
   Answer(TMR_LIVE_RUNNING);Advance(60);CHECK(Requests()==r0+3);                   // started: no more asks
   TIOMediaPageVisible(NO);
+  TIOMediaRefresh();Answer(TMR_LIVE_REFUSED);NSDictionary *refused=TIOMediaSwitchStatus();
+  NSString *ui=[NSString stringWithContentsOfFile:@(argv[1]) encoding:NSUTF8StringEncoding error:nil];
+  BOOL refusedOnly=[refused[@"known"] boolValue]&&[refused[@"live"] isEqual:@(TMR_LIVE_REFUSED)]&&![refused[@"notUpdating"] boolValue]&&
+   [ui containsString:@"if ([status[@\"known\"] boolValue] && [status[@\"live\"] isEqual:@(TMR_LIVE_REFUSED)]) return TIOText(@\"music.anyApp.refused\");"];
+  printf("X2 refused without reconnecting: %d\n",refusedOnly);CHECK(refusedOnly);
   printf("media-caps-gate: PASS (%u checks)\n",Checks);
  }
  return 0;

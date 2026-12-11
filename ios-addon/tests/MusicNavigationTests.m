@@ -49,11 +49,12 @@ void TDPDiagConfigure(NSURL *url){(void)url;}
 // Music from any app (MediaRuntime.m) is not linked here: the glasses report no TD_CAP_PHONE_MEDIA, so Spotify alone feeds the player.
 static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
-BOOL TIOMediaSourceAvailable(void){return NO;}
+static NSDictionary *FeedTrack;
+BOOL TIOMediaSourceAvailable(void){return FeedTrack!=nil;}
 NSDictionary *TIOMediaSwitchStatus(void){return @{};}
 BOOL TIOMediaSupported(void){return NO;}
 uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)
-NSDictionary *TIOMediaNowPlaying(void){return nil;}
+NSDictionary *TIOMediaNowPlaying(void){return FeedTrack;}
 
 static uint32_t U32(const uint8_t *p){uint32_t v;memcpy(&v,p,4);return v;}
 static void Put(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(8*i));}
@@ -398,6 +399,22 @@ static void SpotifyNext(void){
  printf("T7 Spotify NEXT: calls %u, CLOCK acks %d\n",f.calls,ack);assert(f.calls==1&&ack&&MusicOps[TM_CLOCK]==clocks+1);
  method_setImplementation(api,oldApi);method_setImplementation(auth,oldAuth);
 }
+static void FeedSong(NSString *title){
+ FeedTrack=@{@"title":title,@"artist":@"",@"album":@"",@"duration_ms":@42000,@"progress_ms":@0,@"playing":@YES,@"rate":@1};
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
+}
+static void ExplicitRecovery(void){
+ ResetGlasses();TB=nil;TMPlayer *p=TMPlayer.shared;
+ [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"TurboSpotifyLyricsV1"];[p refreshNow];
+ p.glasses=YES;FeedSong(@"First");assert(SpinUntil(3,^BOOL{return GM->active&&!strcmp(GM->title,"First")&&!TMMusicFileInFlight();}));
+ uint32_t old=GM->sid;MusicOverride=^NSDictionary *(unsigned op,NSData *data){const uint8_t *b=data.bytes;
+  return op==TM_OPEN?MusicReply(TM_ACK,TM_BAD,0,U32(b+8),U32(b+12),U32(b+16),0):nil;};
+ FeedSong(@"Refused");assert(SpinUntil(3,^BOOL{return [p.bridgeStatus isEqual:[NSString stringWithFormat:TIOText(@"眼镜拒绝音乐包（%@）"),@(TM_BAD)]];}));
+ MusicOverride=nil;unsigned opens=MusicOps[TM_OPEN];FeedSong(@"Replacement");Spin(.4);unsigned automatic=MusicOps[TM_OPEN]-opens;
+ uint32_t beforeUser=GM->sid;p.glasses=YES;BOOL recovered=SpinUntil(2,^BOOL{return GM->sid>old&&GM->sid>beforeUser&&!strcmp(GM->title,"Replacement");});
+ printf("X6 automatic OPENs %u, user OPEN with new sid %d\n",automatic,recovered);
+ assert(automatic==0&&recovered&&MusicOps[TM_OPEN]==opens+1);FeedTrack=nil;
+}
 int main(int argc,char **argv){@autoreleasepool{
  Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"music-nav-%d",getpid()]];
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
@@ -406,7 +423,7 @@ int main(int argc,char **argv){@autoreleasepool{
  puts("session pump interleaving");SessionTests();
  puts("music bridge BUSY / NO_SESSION");BridgeTests();
  puts("navigation + music end to end");EndToEnd();
- puts("glasses test bench demo song");BenchTests();SpotifyNext();
+ puts("glasses test bench demo song");BenchTests();SpotifyNext();ExplicitRecovery();
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music while navigating: showOnGlasses with an active session, BUSY/NO_SESSION rest, one file in flight, STOP and urgent UPDATE never yield");

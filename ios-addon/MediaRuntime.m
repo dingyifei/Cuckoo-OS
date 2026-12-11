@@ -132,8 +132,8 @@ static void StartAsking(double first){
 }
 BOOL TIOMediaSwitchOn(void){TIOMediaSwitchLink *l=Link();return l.known?l.on:StoredOn();}
 static BOOL FeedNotUpdating(void){
- TIOMediaSwitchLink *l=Link();
- return [Feed().state[@"stopped"] boolValue]||(l.known&&l.live!=TMR_LIVE_RUNNING);
+ // A switch reply is a point-in-time sample. Only a stopped STATE suspends this feed.
+ return [Feed().state[@"stopped"] boolValue];
 }
 NSDictionary *TIOMediaSwitchStatus(void){
  NSMutableDictionary *s=[Link().status mutableCopy];

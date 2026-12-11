@@ -123,7 +123,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (NSInteger)mode{return _mode;}
 - (void)setMode:(NSInteger)value{_mode=MAX(0,MIN(2,value));[NSUserDefaults.standardUserDefaults setInteger:_mode forKey:@"TurboMusicDisplayModeV1"];}
 - (BOOL)glasses{return _glasses;}
-- (void)setGlasses:(BOOL)value{_glasses=value;[NSUserDefaults.standardUserDefaults setBool:value forKey:@"TurboMusicGlassesV1"];if(value)[self showOnGlasses];else [self hideGlasses];}
+- (void)setGlasses:(BOOL)value{_glasses=value;[NSUserDefaults.standardUserDefaults setBool:value forKey:@"TurboMusicGlassesV1"];if(value){[_bridge recover];[self showOnGlasses];}else [self hideGlasses];}
 - (BOOL)panelVisible{return _panelVisible;}
 - (void)setPanelVisible:(BOOL)value{_panelVisible=value;if(value)[self refreshNow];}
 - (NSArray *)idleLyrics{return @[@{@"ms":@0,@"text":TIOText(AnyAppIdle()?@"music.anyApp.idleArtist":@"music.glasses.idleArtist")}];}

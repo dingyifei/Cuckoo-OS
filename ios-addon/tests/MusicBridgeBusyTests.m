@@ -105,7 +105,7 @@ static BOOL Recovery(unsigned k){
  if(k==1){
   [TB assetsCover:[NSMutableData dataWithLength:TM_COVER_BYTES] lyrics:@[@{@"ms":@0,@"text":@"line"}]];Step(3);
   GM.active=false;[TB changed];Step(.3);at=Logged;Peer=nil;[TB pump];[TB pump];Peer=@"peer";
-  [TB consume:MusicReply(TM_RESUME,TM_OK,2,0,0,0,55)];Step(.3);BOOL open=GM.active&&GM.event_ack==55;Step(3);
+  [TB consume:MusicReply(TM_RESUME,TM_OK,2,old,GM.generation,0,55)];Step(.3);BOOL open=GM.active&&GM.sid==old&&GM.event_ack==55;Step(3);
   const Seen *cover=Nth(at,TM_COVER,0),*lyrics=Nth(at,TM_LYRICS,0);
   return open&&cover&&!cover->off&&lyrics&&!lyrics->off&&GM.cover_ready&&GM.lyrics_ready;
  }
@@ -113,17 +113,24 @@ static BOOL Recovery(unsigned k){
   if(k==8){[TB openWithCover:nil lyrics:nil];Drain();NSData *d=Pending[0][@"data"];TMPacket p;CHECK(tm_decode(d.bytes,d.length,&p));
    [Pending removeAllObjects];[TB consume:MusicReply(TM_ACK,TM_BAD,0,p.sid,p.generation,p.sequence,0)];}
   else LostOpen();
-  BOOL failed=!TB.active&&TB.note.length>0;at=Logged;
+  BOOL failed=!TB.active&&(k==8?[TB.note isEqual:[NSString stringWithFormat:TIOText(@"眼镜拒绝音乐包（%@）"),@(TM_BAD)]]:TB.note.length>0);at=Logged;
   if(k==3){
-   [NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];Step(.3);
-   BOOL quiet=!TB.busy&&!TB.active&&!Pending.count&&Logged==at;
-   [TB reopen];Step(.3);old=GM.sid;LostOpen();[TB reopen];Step(.3);return failed&&quiet&&GM.sid>old&&GM.sequence==1;
+   [NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
+   BOOL clear=!TB.busy&&!TB.active&&[TB.note isEqual:TMMusicIdleNote(TMGlassesMusicUnknown)];
+   Step(.3);return failed&&clear&&!Pending.count&&Logged==at;   // the user's separate Show action is exercised by X6
+
   }
   [TB consume:MusicReply(TM_RESUME,TM_OK,2,old,0,0,56)];Step(.3);
   const Seen *o=Nth(at,TM_OPEN,0);return failed&&o&&o->sid>old&&o->seq==1&&o->req==56&&o->result==TM_OK;
  }
  if(k==4){Link=TIOProtocolLinkDown;[TB changed];Step(2);BOOL quiet=Logged==at&&Pending.count==0;
   Link=TIOProtocolLinkUp;Step(.3);return quiet&&Count(at,TM_CLOCK,TM_OK)==1;}
+ if(k==7){LostOpen();uint32_t gen=GM.generation;
+  [NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
+  [TB consume:MusicReply(TM_PAUSE,TM_OK,3,old,gen,0,71)];Step(.3);
+  BOOL restored=GM.sid>old&&GM.event_ack==71&&Controls==0&&Count(at,TM_OPEN,TM_OK)==1;
+  unsigned before=Logged;[TB consume:MusicReply(TM_PAUSE,TM_OK,3,GM.sid,GM.generation+1,0,72)];Step(.3);
+  return restored&&Controls==0&&GM.event_ack==71&&before==Logged;}
  for(unsigned i=0;i<2;i++){GM.active=false;[TB changed];Step(.3);
   [TB consume:MusicReply(i?TM_PREV:TM_PAUSE,TM_OK,2,0,0,0,60+i)];Step(.3);
   if(!GM.active||GM.event_ack!=60+i||Controls)return NO;}
@@ -137,7 +144,7 @@ int main(void){
   NSString *busy=TIOText(@"music.bridge.busy");
 
   BOOL recovered=YES;
-  for(NSNumber *n in @[@1,@2,@3,@4,@5,@8]){BOOL ok=Recovery(n.unsignedIntValue);printf("T%u bridge recovery: %s\n",n.unsignedIntValue,ok?"PASS":"FAIL");recovered&=ok;}
+  for(NSNumber *n in @[@1,@2,@3,@4,@5,@7,@8]){BOOL ok=Recovery(n.unsignedIntValue);printf("T%u bridge recovery: %s\n",n.unsignedIntValue,ok?"PASS":"FAIL");recovered&=ok;}
   CHECK(recovered);
   // 0. The note before anything is synced, per what the phone knows of the glasses. A status was read (any caps: every
   //    firmware that answers one has TMU1) or music from any app is latched: nothing sent yet. No status (caps 0): a
