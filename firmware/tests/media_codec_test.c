@@ -170,7 +170,7 @@ static void store(void) {
   assert(tms_store(&io, &s, 1) && s.on && s.generation == 1 && tms_load(&io).on);
   assert(tms_store(&io, &s, 0) && !s.on && s.generation == 2 && !tms_load(&io).on);
   // Every bad form reads as off: short, long, bad CRC, version 2, on = 2. A 0-byte bank with the other missing is no record
-  // at all (only a torn first-ever store, which reported a storage failure, leaves one): on by default (F3).
+  // at all: on by default (F3). A first-ever store torn by power loss leaves exactly this, unreported, and reads on.
   { Disk x = {0}; bank(&x, 0, 0, 1); x.n[0] = 0; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(t.on && t.readable && !t.generation); }
   for (int n = 1; n <= 21; n++) if (n != 20) { Disk x = {0}; bank(&x, 0, 1, 1); x.n[0] = n; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   for (unsigned i = 0; i < 20; i++) for (unsigned b = 0; b < 8; b++) { Disk x = {0}; bank(&x, 0, 1, 1); x.bytes[0][i] ^= 1u << b; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }

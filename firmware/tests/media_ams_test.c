@@ -422,7 +422,7 @@ int main(void) {
   ams_present = false; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
   busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; assert(st.phase == TMA_STOPPED && st.pause_from == TMA_SEARCH);
   calls = gatt_calls; clock_ms += 60000; push(sub_done(A, ANCS_NS, 0, false)); push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
-  assert(st.cnt.resume_blocked == TMC_RB_NO_EU && st.cnt.resume_refusals == 2 && !st.cnt.resumes && gatt_calls == calls && st.phase == TMA_STOPPED);
+  assert(st.cnt.resume_blocked == TMC_RB_NO_EU && st.cnt.resume_refusals == 1 && !st.cnt.resumes && gatt_calls == calls && st.phase == TMA_STOPPED);
   // SUBSCRIBE, WRITE_TRACK, WRITE_PLAYER: our step's late completion is owed (PENDING) until it is absorbed, never passed;
   // then the resume subscribes again on the kept EU without a lookup (3 calls) after a SUBSCRIBE-phase pause, or writes from
   // the track list (2 calls) after a write-phase pause.
@@ -450,6 +450,11 @@ int main(void) {
   assert(st.cnt.resume_blocked == TMC_RB_SPACING && gatt_calls == calls && st.phase == TMA_STOPPED);
   clock_ms = 105000; push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
   assert(st.cnt.resumes == 2 && st.phase == TMA_READY && gatt_calls == calls + 2 && st.cnt.resume_ms == 105000);
+  // The step ticks describe the resume (review nit 2): subscribe skipped (0 ms at the resume), the track write's own delta.
+  clock_ms = 111000; busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; hold = true; push(wr_done(A, ANCS_CP, 0, false)); run();
+  assert(st.phase == TMA_WRITE_TRACK && st.cnt.subscribe_ms == 111000 && st.cnt.subscribe_done_ms == 111000 && !st.cnt.track_done_ms && !st.cnt.player_done_ms);
+  clock_ms = 111250; push(held); have_held = false; run(); oracle(false);
+  assert(st.phase == TMA_READY && st.cnt.track_done_ms == 111250 && st.cnt.player_done_ms == 111250 && st.cnt.subscribe_ms == 111000);
 
   // SR3: the per-link bound. Three resumes each cut by a second Service Changed during the writes (each pauses again with a
   // write owed, which is absorbed; each resume starts again at the track write); the fourth check is BOUND and the link stays
@@ -495,6 +500,18 @@ int main(void) {
     assert(st.phase == TMA_READY && st.cnt.resumes == k + 1 && st.cnt.resumed_ready == k + 1); flush();
   }
   assert(st.cnt.ready == 42 && !st.cnt.resume_blocked);
+  // SR4(c) (review 144e7310, minor): 34 chains of two resumes each (a second Service Changed cuts the first resume's writes),
+  // each ending in READY: READY credits the whole chain, so none of them counts toward the cap, and the next resume fires.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); flush();
+  for (unsigned k = 0; k < 34; k++) {
+    clock_ms += 5000; busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0;
+    hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(have_held && st.resumes_run == 1);
+    busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(held); have_held = false; run();
+    clock_ms += 5000; push(wr_done(A, ANCS_CP, 0, false)); run();
+    assert(st.phase == TMA_READY && st.cnt.resumes == 2 * (k + 1) && st.cnt.resumed_ready == 2 * (k + 1) && !st.resumes_run); flush();
+  }
+  clock_ms += 5000; busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(wr_done(A, ANCS_CP, 0, false)); run(); flush();
+  assert(st.phase == TMA_READY && st.cnt.resumes == 69 && st.cnt.resumed_ready == 69 && !st.cnt.resume_blocked);
 
   // SR5: a disconnect during a resume with our write owed: the per-link fields go, the late completion is dropped (N5), and the
   // next link adopts, gets C1 evidence and runs the ordinary search.
@@ -509,7 +526,11 @@ int main(void) {
   // can arrive on go back (the EU keeps its drop filter until disconnect).
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A);
   busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; calls = gatt_calls;
-  push(wr_done(A, ANCS_CP, 3, false)); run(); assert(st.cnt.resume_blocked == TMC_RB_STATUS && gatt_calls == calls);
+  push(wr_done(A, ANCS_CP, 3, false)); run(); assert(st.cnt.resume_blocked == TMC_RB_STATUS && gatt_calls == calls && st.cnt.resume_refusals == 1);
+  // The refusal count moves when the reason changes, not on each completion (review nit 3).
+  push(wr_done(A, ANCS_CP, 3, false)); run(); assert(st.cnt.resume_refusals == 1);
+  busy = 1; push(wr_done(A, ANCS_CP, 0, false)); push(wr_done(A, ANCS_CP, 0, false)); run(); busy = 0;
+  assert(st.cnt.resume_blocked == TMC_RB_BUSY && st.cnt.resume_refusals == 2 && gatt_calls == calls);
   tma_disable(&st); push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
   assert(st.cnt.resume_blocked == TMC_RB_DISABLED && gatt_calls == calls && !(table & (TMA_W_WRITE | TMA_W_SUBSCRIBE)) && (table & TMA_W_NOTIFY));
   push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);

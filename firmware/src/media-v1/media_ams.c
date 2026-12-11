@@ -133,7 +133,10 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
   else if (phase == TMA_WRITE_PLAYER) { r = s->write(t->stock_ctx, t->conn, t->eu, player_attrs, sizeof player_attrs); t->cnt.player_call = (uint8_t)r; site = TMC_FAIL_PLAYER_CALL; }
   else if (phase == TMA_READY) {
     t->phase = TMA_READY; t->deadline = 0; set_stopped(t, false); t->cnt.ready++;
-    if (t->resuming) { t->resuming = 0; t->cnt.resumed_ready++; }   /* once per resume chain, however many pauses it took */
+    /* READY credits the whole chain: every resume since the last READY on this link (resumes_run counts only those), so a
+     * chain that needed a second Service Changed counts nothing toward the cap. resumed_ready never passes resumes: each
+     * credited resume was counted there when it fired. A chain cut by a disconnect is never credited (a failed resume). */
+    if (t->resuming) { t->resuming = 0; t->cnt.resumed_ready += t->resumes_run; }
     t->resumes_run = 0;
     return;
   }
@@ -265,11 +268,17 @@ static void resume(TMAState *t, const TMAStock *s, uint8_t status, int busy) {
                (t->cnt.resumes - t->cnt.resumed_ready >= RESUME_UNREADY_CAP ? TMC_RB_CAP : 0u) |
                (t->pause_from < TMA_SUBSCRIBE || !t->eu ? TMC_RB_NO_EU : 0u) |
                (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) ? TMC_RB_DISABLED : 0u);
-  t->cnt.resume_blocked = (uint8_t)b;
-  if (b) { t->cnt.resume_refusals++; return; }
+  if (b) {                                                         /* counted when the reason changes, not on every completion */
+    if (b != t->cnt.resume_blocked) t->cnt.resume_refusals++;
+    t->cnt.resume_blocked = (uint8_t)b; return;
+  }
+  t->cnt.resume_blocked = 0;
   unsigned from = t->pause_from == TMA_SUBSCRIBE ? TMA_SUBSCRIBE : TMA_WRITE_TRACK;
   t->pause_from = 0; t->resumes_run++; t->resuming = 1; t->link_resumed = 1; t->link_resume_ms = now;
   t->cnt.resumes++; t->cnt.resume_ms = now;
+  /* The step ticks describe this resume (TMC_W_DONE_DELTAS): a write-phase resume skips the subscribe, so its subscribe step
+   * reads 0 ms at the resume's tick; a SUBSCRIBE-phase resume sets them in next_op's subscribe, as the first start does. */
+  if (from == TMA_WRITE_TRACK) { t->cnt.subscribe_ms = t->cnt.subscribe_done_ms = now; t->cnt.track_done_ms = t->cnt.player_done_ms = 0; }
   next_op(t, s, from);                                             /* a refused call fails as on the first start (disabled) */
 }
 
