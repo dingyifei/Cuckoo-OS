@@ -52,7 +52,7 @@ TMG24 changes no Bluetooth-core code: `nuttx_bth.bin` is TMG23's. The pixel font
 - **The music page's 24 px steps** end above the bottom line (about 8 px for two rows, 16 px for four), while the 16 px step ends on it. Whether to tighten them is an open question for the owner ([LyricStack](../docs/design-system/components/LyricStack/README.md)).
 - **turbo-px16 on the lens** at the music page's lens-mid track line has not been looked at on the glasses.
 - **Publication of the card font** is as for TMG23: source only ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
-- **Known text item:** the c37 "builds" sentence in [releases.json](releases.json) still says the switch is "off by default". The phone never shows that sentence. It is corrected to "on by default, switch only in wire-log builds" in the commit that rewrites the sentence at release, when its "candidate, not approved for any device" changes too.
+- **Known text item:** the c37 "builds" sentence in [releases.json](releases.json) still says the any-app switch is "off by default". The phone never shows that sentence: no `.m` or `.h` file reads it, and the IPA carries no releases file. It is corrected to "on by default, switch only in wire-log builds" in the same commit that rewrites that sentence at release, when "candidate, not approved for any device" changes too.
 
 | | |
 |---|---|
