@@ -557,7 +557,7 @@ static void Card(void){@autoreleasepool{
   for(unsigned i=0;i<2;i++){TBQCommand q=Wire(f.wires[n+i]);assert(q.op==TBQ_OP_READ_PAGE&&q.chip==i&&q.page==0&&!q.target&&!q.flags&&!q.periods);}
   assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x7006)&&!v.lastCharge);
   /* A dead right chip: the card shows neither side (the Battery page says "No value" for it). */
-  f->g.rightDead=YES;[f.link readLevels:f.cb];v=TIOBatteryCardLevels(f.link);assert(f.wires.count==n+4&&v.level[0]<0&&v.level[1]<0);f->g.rightDead=NO;}
+  f->g.rightDead=YES;[f.link forgetReadout];[f.link readLevels:f.cb];v=TIOBatteryCardLevels(f.link);assert(f.wires.count==n+4&&v.level[0]<0&&v.level[1]<0);f->g.rightDead=NO;}
  /* The same frames a readout starts with, byte for byte apart from the request number. */
  {Fixture *a=[Fixture new],*b=[Fixture new];[a.link readLevels:a.cb];[b.link readAll:b.cb];assert(a.wires.count==2);
   for(unsigned i=0;i<2;i++){NSMutableData *x=[a.wires[i] mutableCopy],*y=[b.wires[i] mutableCopy];TBQCommand qa=Wire(x),qb=Wire(y);qa.request=qb.request=0;
@@ -574,7 +574,50 @@ static void Card(void){@autoreleasepool{
  /* Busy with anything else (a page's readout, a hold, a LIMIT): nothing sent, done at once. */
  {Fixture *f=[Fixture new];f->g.mute=YES;[f.link readAll:nil];assert(f.link.busy);NSUInteger n=f.wires.count;[f.link readLevels:f.cb];assert(f.done==1&&f.wires.count==n&&f.link.busy);[f.link cancel];}
 }}
+/* C37(45): the levels read's scheduler (TIOBatteryLevelsScheduler) on a manual clock: each `after` is queued and run by
+   the test. */
+@interface Later:NSObject
+@property(nonatomic,strong) NSMutableArray<dispatch_block_t> *blocks;@property(nonatomic,strong) NSMutableArray<NSNumber *> *delays;
+- (void(^)(NSTimeInterval,dispatch_block_t))after;- (BOOL)runOne;
+@end
+@implementation Later
+- (instancetype)init{if((self=[super init])){_blocks=[NSMutableArray new];_delays=[NSMutableArray new];}return self;}
+- (void(^)(NSTimeInterval,dispatch_block_t))after{__weak Later *w=self;return ^(NSTimeInterval t,dispatch_block_t b){[w.delays addObject:@(t)];[w.blocks addObject:[b copy]];};}
+- (BOOL)runOne{if(!_blocks.count)return NO;dispatch_block_t b=_blocks.firstObject;[_blocks removeObjectAtIndex:0];b();return YES;}
+@end
+static void Scheduler(void){@autoreleasepool{
+ /* A full readout finishes before the queued levels read fires: nothing is sent, every page stays. */
+ {Fixture *f=[Fixture new];Later *later=[Later new];__block unsigned ended=0;
+  TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:^{ended++;}];
+  [sch start:3 tries:3];[f.link readAll:f.cb];assert(f.wires.count==12);
+  while([later runOne]){}
+  TIOBatterySide l=[f.link side:0],r=[f.link side:1];
+  printf("scheduler after readAll: frames %lu left have 0x%02x right have 0x%02x\n",(unsigned long)f.wires.count,l.have,r.have);
+  assert(f.wires.count==12&&l.have==0x3f&&r.have==0x3f);
+  /* readLevels itself leaves a known readout alone. */
+  [f.link readLevels:f.cb];l=[f.link side:0];assert(f.wires.count==12&&l.have==0x3f);
+  /* The glasses connect again (the same id): the readout is forgotten and the next start reads the levels. */
+  [f.link forgetReadout];assert(!f.link.known);[sch start:3 tries:3];while([later runOne]){}
+  assert(f.wires.count==14&&ended==1&&f.link.known);}
+ /* Capability bits never known: 1 + tries looks, 4 s apart, nothing sent. */
+ {Fixture *f=[Fixture new];f.caps=0;Later *later=[Later new];
+  TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:nil];
+  [sch start:3 tries:3];unsigned looks=0;while([later runOne])looks++;
+  assert(looks==4&&f.wires.count==0&&[later.delays isEqual:(@[@3,@4,@4,@4])]);
+  /* The bits arrive during the retries: sent at the next look. */
+  [later.delays removeAllObjects];[sch start:3 tries:3];[later runOne];f.caps=TD_CAPS_TMG19;[later runOne];assert(f.wires.count==2&&!later.blocks.count);}
+ /* The log records: nothing sent, no retry. Another peer by the time it fires: nothing. A newer start replaces an older. */
+ {Fixture *f=[Fixture new];Later *later=[Later new];__block BOOL rec=YES;
+  TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return rec;} after:later.after done:nil];
+  [sch start:3 tries:3];while([later runOne]){}assert(f.wires.count==0&&later.delays.count==1);
+  rec=NO;[sch start:3 tries:3];f.peer=@"glasses-other";while([later runOne]){}assert(f.wires.count==0);
+  f.peer=@"glasses-19";[sch start:3 tries:3];[sch start:1 tries:0];while([later runOne]){}assert(f.wires.count==2);}
+ /* Busy: retried, sent once the link is free. */
+ {Fixture *f=[Fixture new];Later *later=[Later new];f->g.mute=YES;[f.link hold:20 done:nil];assert(f.link.busy);
+  TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:nil];
+  [sch start:3 tries:3];[later runOne];assert(f.wires.count==1&&later.blocks.count==1);[f.link cancel];f->g.mute=NO;[later runOne];assert(f.wires.count==3);}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

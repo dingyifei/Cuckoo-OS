@@ -122,20 +122,15 @@ static void LimitAnswered(const uint16_t *words){
  if(Resyncs>=3||(ResyncAt&&-[ResyncAt timeIntervalSinceNow]<30))return;
  Resyncs++;ResyncAt=[NSDate date];Arm(0);
 }
-/* C37: the Home card's levels after a connection (TIOBatteryLink readLevels: page 0 of each chip, two READ_PAGE frames,
-   nothing else). It sends once per connection, and once on a return to the app while no readout of these glasses is
-   known, as soon as their capability bits are known (they come with the glasses' status: nothing is asked for here)
-   and the link is free; at most `tries` more looks 4 s apart, then the card shows nothing until a readout. Nothing
-   while the log records: its samples read both sides. */
-static NSUInteger LevelsEpoch;
-static void ReadLevels(NSTimeInterval after,unsigned tries){
- NSString *peer=[TIOProtocolDevice() copy];NSUInteger mine=++LevelsEpoch;if(!peer.length)return;
- dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(after*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-  TIOBatteryLink *l=Link();
-  if(mine!=LevelsEpoch||![TIOProtocolDevice() isEqual:peer]||Recorder().recording||l.unsupported)return;
-  if(!l.supported||l.busy){if(tries)ReadLevels(4,tries-1);return;}
-  [l readLevels:^{Changed();}];
- });
+/* C37: the Home card's levels after a connection (TIOBatteryLevelsScheduler, TIOBatteryLink readLevels: page 0 of each
+   chip, two READ_PAGE frames, nothing else). Started when glasses connect (a new id, or the link coming up again for
+   the same one, whose last readout is then forgotten) and on each return to the app; it sends only while no readout of
+   these glasses is known. */
+static TIOBatteryLevelsScheduler *Levels(void){
+ static TIOBatteryLevelsScheduler *levels;static dispatch_once_t once;
+ dispatch_once(&once,^{levels=[[TIOBatteryLevelsScheduler alloc]initWithLink:Link() recording:^BOOL{return Recorder().recording;}
+  after:^(NSTimeInterval t,dispatch_block_t b){dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(t*NSEC_PER_SEC)),dispatch_get_main_queue(),b);} done:^{Changed();}];});
+ return levels;
 }
 void TIOChargeLimitStart(void){
  NSCAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
@@ -144,15 +139,21 @@ void TIOChargeLimitStart(void){
   [NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;NSString *peer=[TIOProtocolDevice() copy];if([peer isEqual:last]||(!peer.length&&!last.length))return;
    last=peer;ArmedPeer=nil;SlowRetries=0;Resyncs=0;ResyncAt=nil;Arm(5);   /* a new connection: the glasses may have restarted, so the setting is sent again */
-   ReadLevels(3,3);
+   [Levels() start:3 tries:3];
+  }];
+  /* The link going down and up again keeps the device id: the readout from before is not these glasses' state now. */
+  __block TIOProtocolLink linkWas=TIOProtocolLinkState();
+  [NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
+   (void)n;TIOProtocolLink now=TIOProtocolLinkState();if(now==linkWas)return;linkWas=now;
+   [Link() forgetReadout];Changed();if(now==TIOProtocolLinkUp)[Levels() start:3 tries:3];
   }];
   Link().limitAnswered=^(const uint16_t *words){LimitAnswered(words);};
   /* The link sends only while the app is in front: a connection made in the background is armed on the way back. */
   [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;NSString *peer=TIOProtocolDevice();if(peer.length&&![ArmedPeer isEqual:peer])Arm(2);
-   if(peer.length&&!Link().known)ReadLevels(1,3);
+   if(peer.length)[Levels() start:1 tries:3];
   }];
-  if(last.length){Arm(5);ReadLevels(3,3);}
+  if(last.length){Arm(5);[Levels() start:3 tries:3];}
  });
 }
 /* A change made on a page (a level chosen, its Retry, the report switch) and the re-send after each page readout: LimitSend,

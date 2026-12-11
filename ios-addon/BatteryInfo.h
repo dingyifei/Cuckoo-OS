@@ -135,9 +135,11 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 - (void)sample:(void(^)(void))done minimumPages:(unsigned)pages;
 /* The level read made when glasses connect, for the Home card (C37): page 0 of each chip (L0 R0, the same READ_PAGE
  * frames a readout or a sample starts with) and nothing else; staged like a sample, then shown, also when partial. Sends
- * nothing while the link is busy, when not allowed, or unless the capability bits are known to carry the readout
+ * nothing while the link is busy, when a readout of these glasses is known, when not allowed, or unless the capability bits are known to carry the readout
  * (stricter than readAll, which also tries with no sample). A readout or sample asked for while it runs takes over. */
 - (void)readLevels:(void(^)(void))done;
+/* The glasses connected again: the readout of their last connection is no longer shown as theirs (known NO). */
+- (void)forgetReadout;
 /* The capability bits in use: the source's when it has them, else the last nonzero bits the connected peer reported
  * (a status sample counts for only 300 s, but these glasses keep their firmware until they disconnect). 0 when none. */
 @property(nonatomic,readonly) uint32_t caps;
@@ -187,3 +189,12 @@ TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *link);
 /* The Home card's levels (TIOBatteryCachedState): TIOBatteryShownLevels, but both sides or none. The card cannot say why
  * a side is empty, so one side alone would read as the whole battery. */
 TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
+/* When the Home card's level read (readLevels) is tried: once per start, `delay` seconds after it, and while the
+ * capability bits are not known yet or the link is busy, at most `tries` more times 4 s apart. A start replaces the one
+ * before. A try sends nothing and stops when the connected peer is no longer the one at the start, the log records
+ * (its samples read both sides), the glasses lack the readout, or a readout of these glasses is known. `after` runs a
+ * block later on the main queue (dispatch_after in the app); `done` runs after a levels read ends. */
+@interface TIOBatteryLevelsScheduler:NSObject
+- (instancetype)initWithLink:(TIOBatteryLink *)link recording:(BOOL(^)(void))recording after:(void(^)(NSTimeInterval seconds,dispatch_block_t block))after done:(void(^)(void))done;
+- (void)start:(NSTimeInterval)delay tries:(unsigned)tries;
+@end

@@ -141,10 +141,12 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
 - (void)readLevels:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  /* Unprompted, so stricter than readAll: only glasses whose capability bits are known to carry the readout. Silent:
-    the note of the last readout stays as it was when nothing is sent. */
- if(self.busy||!_allowed()||!self.supported){if(done)done();return;}
+    the note of the last readout stays as it was when nothing is sent. A readout of these glasses already known is left
+    as it is: two pages must not replace its seven. */
+ if(self.busy||self.known||!_allowed()||!self.supported){if(done)done();return;}
  [self read:YES minimum:0 levels:YES done:done];
 }
+- (void)forgetReadout{_known=NO;}
 - (void)read:(BOOL)interleaved minimum:(unsigned)minimum levels:(BOOL)levels done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  /* A readout or a sample asked for while the connection's level read runs takes over at once. */
@@ -270,3 +272,18 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *l){
  if((v.level[0]<0)!=(v.level[1]<0))return (TIOBatteryLevels){{-1,-1},NO};
  return v;
 }
+@implementation TIOBatteryLevelsScheduler{TIOBatteryLink *_link;BOOL(^_recording)(void);void(^_after)(NSTimeInterval,dispatch_block_t);void(^_done)(void);NSUInteger _epoch;}
+- (instancetype)initWithLink:(TIOBatteryLink *)link recording:(BOOL(^)(void))recording after:(void(^)(NSTimeInterval,dispatch_block_t))after done:(void(^)(void))done{
+ if((self=[super init])){_link=link;_recording=[recording copy];_after=[after copy];_done=[done copy];}return self;
+}
+- (void)start:(NSTimeInterval)delay tries:(unsigned)tries{
+ NSString *peer=_link.currentPeer;NSUInteger mine=++_epoch;if(!peer.length)return;
+ __weak typeof(self) weak=self;
+ _after(delay,^{
+  typeof(self) s=weak;if(!s||mine!=s->_epoch)return;TIOBatteryLink *l=s->_link;
+  if(![l.currentPeer isEqual:peer]||(s->_recording&&s->_recording())||l.unsupported||l.known)return;
+  if(!l.supported||l.busy){if(tries)[s start:4 tries:tries-1];return;}
+  [l readLevels:s->_done];
+ });
+}
+@end
