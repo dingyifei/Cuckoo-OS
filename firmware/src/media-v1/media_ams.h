@@ -44,6 +44,8 @@ typedef struct {
   /* Client-thread state. */
   uint8_t phase, ours;                 /* ours: words still swapped to wrappers (TMA_W_*) */
   uint8_t evidence, result_seen, search_issued, ancs_was_busy, stopped_flag;
+  uint8_t pre_seen;                    /* our search's completion (it comes before the AMS result) was claimed */
+  uint8_t pre_passed;                  /* ... or was passed because ANCS was busy (counted once in cnt.pre_busy) */
   uint8_t pending;                     /* TMA_W_SUBSCRIBE or TMA_W_WRITE while our operation's completion is due; a stop keeps it */
   void *conn; uint32_t generation;
   uint16_t start, end, eu;
@@ -52,10 +54,13 @@ typedef struct {
    * everything here except the off_* fields, which only the LVGL thread writes (tma_disable_why, tma_tick); a reason is
    * stored before `disabled`, so a reader that sees disabled finds its reason. Statuses are 0xff until they happen. */
   struct {
-    uint32_t adoptions, evidence, start_fires, start_blocked, searches, discover_fails, ams_results, completions, ams_absent;
+    uint32_t adoptions, evidence, start_fires, start_blocked, searches, discover_fails, ams_results, pre_completions, ams_absent;
     uint32_t ready, stops, notifies, notify_dropped, ignored, applied;
+    uint32_t result_ms, search_passed;  /* the accepted AMS result's tick; discover events passed while SEARCH */
+    uint32_t pre_busy;                   /* our leading completion passed because ANCS's +5 was 1 (SEARCH or after the busy stop) */
     uint8_t evidence_kind, blocked_bits, find_status, subscribe_call, subscribe_status, eu_found;
     uint8_t track_call, track_status, player_call, player_status, fail_site, fail_phase, fail_status;
+    uint8_t pre_status;                /* status of the claimed completion before our result (0xff: none) */
     volatile uint8_t off_reason, off_phase; volatile uint32_t off_ms;
   } cnt;
   void *stock_ctx;                     /* passed to every TMAStock call (device: the resolved stock addresses) */

@@ -47,7 +47,8 @@ typedef struct {
 
 enum { TMQ_QUERY = 0, TMQ_SET = 1, TMQ_COUNTERS = 2 };
 /* The counter words (TMC1), in page order. Byte-packed words list their bytes from the low end. Statuses read 0xff while
- * the operation has not happened. Counts are since boot. */
+ * the operation has not happened. Counts are since boot. TMC_W_COMPLETIONS changed meaning in TMG24 (93): before, the
+ * completions claimed after our AMS result; from (93), the one claimed before it (stock sends the completion first). */
 enum {
   TMC_W_INSTALL = 0,     /* install result (TMC_INSTALL_*) | guard seen | anchor present | stored switch on */
   TMC_W_STATE,           /* live (TMR_LIVE_*) | installed | disabled | AMS phase */
@@ -61,7 +62,7 @@ enum {
   TMC_W_SEARCHES,        /* AMS service searches issued */
   TMC_W_DISCOVER_FAILS,  /* a search call refused at once */
   TMC_W_AMS_RESULTS,     /* AMS service results claimed */
-  TMC_W_COMPLETIONS,     /* search completions claimed */
+  TMC_W_COMPLETIONS,     /* search completions claimed: since TMG24 (93) only the one before our AMS result (pre_completions) */
   TMC_W_AMS_ABSENT,      /* search completed with a status, no AMS result or a bad range */
   TMC_W_SUBSCRIBE,       /* EU find status | subscribe call return | subscribe completion status | EU found (0/1) */
   TMC_W_WRITES,          /* track write call return | track completion status | player write call return | player completion status */
@@ -84,6 +85,9 @@ enum {
   TMC_W_NOW_MS,          /* tick at this read */
   TMC_W_CLAIMED,         /* events ours (AMS core) */
   TMC_W_SWITCH_GEN,      /* the switch record's generation */
+  /* Appended in TMG24 (94); never renumber. */
+  TMC_W_RESULT_MS,       /* tick of the AMS result that ended the last search (0: none yet) */
+  TMC_W_SEARCH_PASSED,   /* discover events on our link passed to ANCS while SEARCH (16) | our leading completion passed while ANCS was busy, in SEARCH or after the busy stop (8; not a subset of the first count) | status of the claimed completion before our result (0xff: none) */
   TMC_WORDS,
   TMC_WORDS_PER_PAGE = 4,
   TMC_PAGES = (TMC_WORDS + TMC_WORDS_PER_PAGE - 1) / TMC_WORDS_PER_PAGE
@@ -91,7 +95,8 @@ enum {
 enum { TMC_INSTALL_NONE = 0, TMC_INSTALL_DONE = 1, TMC_INSTALL_REFUSED_LITERALS = 2, TMC_INSTALL_REFUSED_WORDS = 3 };
 enum { TMC_BLOCK_STATUS = 1u, TMC_BLOCK_PHASE = 2u, TMC_BLOCK_EVIDENCE = 4u, TMC_BLOCK_BUSY = 8u, TMC_BLOCK_DISABLED = 16u };
 enum { TMC_FAIL_NONE = 0, TMC_FAIL_DISCOVER_CALL, TMC_FAIL_SEARCH, TMC_FAIL_SUBSCRIBE_CALL, TMC_FAIL_TRACK_CALL, TMC_FAIL_PLAYER_CALL,
-       TMC_FAIL_SUBSCRIBE_DONE, TMC_FAIL_TRACK_DONE, TMC_FAIL_PLAYER_DONE, TMC_FAIL_UNEXPECTED };
+       TMC_FAIL_SUBSCRIBE_DONE, TMC_FAIL_TRACK_DONE, TMC_FAIL_PLAYER_DONE, TMC_FAIL_UNEXPECTED,
+       TMC_FAIL_EU_FIND };   /* appended (never renumber): the Entity Update lookup missed or gave handle 0 */
 enum { TMC_OFF_NONE = 0, TMC_OFF_DEADLINE, TMC_OFF_ANCHOR, TMC_OFF_SWITCH };
 enum { TMR_OK = 0, TMR_BLOCKED = 1, TMR_INVALID = 2, TMR_STORAGE = 3, TMR_UNAVAILABLE = 4 };
 enum {

@@ -408,6 +408,10 @@
       "status": "run",
       "group": "music-navigation"
     },
+    "tests/MusicGlassesSourceTests.m": {
+      "status": "run",
+      "group": "music-glasses-source"
+    },
     "tests/GlassesBenchTests.m": {
       "status": "run",
       "group": "glasses-bench"

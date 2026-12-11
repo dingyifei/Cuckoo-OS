@@ -58,6 +58,10 @@ int main(int argc, char **argv) {
   TMCPage cb = {.request = 57, .page = TMC_PAGES, .pages = TMC_PAGES}; tmc_encode(raw, &cb);
   tms_carrier(car, raw, true); hex("tmcbad", car, 74);
   TMQCommand q3 = {56, TMQ_COUNTERS, 1}; tmq_encode(raw, &q3); tms_carrier(car, raw, false); hex("tms56", car, 74);
+  /* The last page (TMG24 (94) appended words 38 and 39), and the word count the tool's WORDS list must match. */
+  TMCPage cl = {.request = 58, .page = TMC_PAGES - 1, .pages = TMC_PAGES, .words = {5, 4, 24270, 0x00000002u}}; tmc_encode(raw, &cl);
+  tms_carrier(car, raw, true); hex("tmclast", car, 74);
+  printf("tmcwords %d\n", (int)TMC_WORDS);
   return 0;
 }
 '''
@@ -180,6 +184,17 @@ def main():
         summary = "summary STATE=2 TRACK=1 TITLE=2 ARTIST=1 ALBUM=1 TMC1=2 bad=2 tms=3 tmr=3 unmatched=1 skipped=1 truncated=0"
         got = run(d)
         assert got == expect + [summary], "\n".join(got)
+
+        # Every counter word has its name: the tool's list matches the codec's TMC_WORDS, and the last page names words
+        # 38 (result_ms) and 39 (search_passed, packed: printed as hex).
+        sys.path.insert(0, HERE)
+        import media_wirelog
+        assert len(media_wirelog.WORDS) == int(fx["tmcwords"]) == 40, (len(media_wirelog.WORDS), fx["tmcwords"])
+        last = os.path.join(tmp, "wirelog-last.jsonl")
+        with open(last, "w") as f:
+            f.write(json.dumps(n2d(40, fx["tmclast"])) + "\n")
+        got_last = run(last)
+        assert got_last[0] == "40 2026-12-10T01:02:40Z rx TMC1 page=9/10 req=58 claimed=5 switch_gen=4 result_ms=24270 search_passed=0x00000002", got_last
         for name in ("Test", "Song", "Artist", "Album", "é"):
             assert not any(name in l for l in got), name
 
@@ -195,6 +210,47 @@ def main():
         got_part = run("--text", part)
         assert got_part[-2] == "text gen=7 incomplete (1 pages missing)", got_part
         assert not any("Test" in l for l in got_part), got_part
+
+        # Two glasses boots in two capture files, both with generation 7 (it restarts at every boot). Boot B's song has
+        # another two-page title, and its title page 1 is missing. Each boot's set is joined on its own: A prints whole,
+        # B is incomplete, and no line mixes A's page 1 into B's title.
+        TITLE_B = "Other Song Name!ab"   # 16 + 2 bytes: two pages, as TITLE
+        out_b = subprocess.run([exe, TITLE_B, "B Artist", "B Album"], capture_output=True, check=True).stdout.decode()
+        fb = dict(line.split(" ", 1) for line in out_b.splitlines())
+        boots = os.path.join(tmp, "boots")
+        os.mkdir(boots)
+        with open(os.path.join(boots, "wirelog-20261210-020000.jsonl"), "w") as f:
+            for r in (n2d(1, fx["track"]), n2d(2, fx["title0"]), n2d(3, fx["title1"]), n2d(4, fx["artist0"]), n2d(5, fx["album0"])):
+                f.write(json.dumps(r) + "\n")
+        with open(os.path.join(boots, "wirelog-20261210-030000.jsonl"), "w") as f:
+            for r in (n2d(1, fb["track"]), n2d(2, fb["title0"]), n2d(4, fb["artist0"]), n2d(5, fb["album0"])):
+                f.write(json.dumps(r) + "\n")
+        texts = [l for l in run("--text", boots) if l.startswith("text ")]
+        assert texts == [text_line, "text gen=7 incomplete (1 pages missing)"], texts
+
+        # One file with two sets of the same generation (a boot boundary inside one file, or a set sent again after one
+        # was cut short): a TRACK starts a new set. The first, cut-off set prints as incomplete, and its title page 1
+        # never fills the second set's missing page 1.
+        one = os.path.join(tmp, "wirelog-one.jsonl")
+        with open(one, "w") as f:
+            for r in (n2d(1, fb["track"]), n2d(2, fb["title0"]), n2d(3, fb["title1"]),
+                      n2d(4, fx["track"]), n2d(5, fx["title0"]), n2d(6, fx["artist0"]), n2d(7, fx["album0"])):
+                f.write(json.dumps(r) + "\n")
+        texts = [l for l in run("--text", one) if l.startswith("text ")]
+        assert texts == ["text gen=7 incomplete (2 pages missing)", "text gen=7 incomplete (1 pages missing)"], texts
+
+        # A file that starts without a TRACK (the capture rotated mid-set): its pages do not join the previous file's open
+        # set. File A has the TRACK and every page but title page 1; file B has only title page 1. A prints as incomplete,
+        # B as a set with no TRACK, and A is never printed whole.
+        split = os.path.join(tmp, "split")
+        os.mkdir(split)
+        with open(os.path.join(split, "wirelog-20261210-040000.jsonl"), "w") as f:
+            for r in (n2d(1, fx["track"]), n2d(2, fx["title0"]), n2d(3, fx["artist0"]), n2d(4, fx["album0"])):
+                f.write(json.dumps(r) + "\n")
+        with open(os.path.join(split, "wirelog-20261210-040100.jsonl"), "w") as f:
+            f.write(json.dumps(n2d(1, fx["title1"])) + "\n")
+        texts = [l for l in run("--text", split) if l.startswith("text ")]
+        assert texts == ["text gen=7 incomplete (1 pages missing)", "text gen=7 incomplete (no TRACK)"], texts
         print("tests.py: all checks passed (%d record lines, codec %s)" % (len(expect), os.path.basename(CODEC)))
         return 0
     finally:

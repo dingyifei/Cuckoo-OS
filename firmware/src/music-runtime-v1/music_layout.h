@@ -88,10 +88,11 @@ static inline unsigned tm_width(const char *s,size_t n,unsigned font){return tm_
 /* TMG24 (option b, music_service.c text_px16): whether a 16 px row's text may draw in turbo-px16. Every unit must be one tn_text_unit
  * reads and, past ASCII, one `covers` (font-v1 tft_card16_covers) holds. A unit tn_text_unit refuses (U+FFFD, the zero-width and
  * bidi controls U+200B..200F, U+202A..202E, U+2060..206F, C1 controls, bad UTF-8) means stock 16: skipped, it kept a row in turbo-px16
- * with that glyph from turbo-px16's 20 px fallback chain. */
+ * with that glyph from turbo-px16's 20 px fallback chain. A '\n' is the row break tm_rows_with puts between the current lyric's wrapped
+ * rows, not a glyph, so it is skipped: refused, every multi-row 16 px step drew in stock 16. */
 typedef int (*TMCovers)(uint32_t c);
 static inline bool tm_text_px16(const char *s,TMCovers covers){
- for(size_t n=strlen(s),i=0;i<n;){uint32_t ch;unsigned k=tn_text_unit(s+i,n-i,&ch);if(!k)return false;if(ch>=128&&!covers(ch))return false;i+=k;}
+ for(size_t n=strlen(s),i=0;i<n;){if(s[i]=='\n'){i++;continue;}uint32_t ch;unsigned k=tn_text_unit(s+i,n-i,&ch);if(!k)return false;if(ch>=128&&!covers(ch))return false;i+=k;}
  return true;
 }
 /* TMG24: the music page's 16 px rows (the next lyric and the current lyric's last step) draw in turbo-px16 when the card font exists, or in
@@ -131,6 +132,12 @@ static inline void tm_one_line_with(const char *raw,unsigned width,unsigned font
  while(n&&two[n-1]==' ')n--;if(n+4>cap)n=cap>4?cap-4:0;memcpy(out,two,n);memcpy(out+n,"\xe2\x80\xa6",4);
 }
 static inline void tm_one_line(const char *raw,unsigned width,unsigned font,char *out,size_t cap){tm_one_line_with(raw,width,font,out,cap,tm_advance_lyric);}
+/* TMG24: the track row (band T: the title, " · " and the artist, or the control hint) is one line of its label, cut like the next lyric.
+ * The label clips but still wraps, and its 20 px box under turbo-px16's 18 px line showed a 1 px strip of a wrapped second line (the
+ * glyph tops at line offset 1). `raw` is cleaned in place first, as the lyric rows are: a refused unit would otherwise end the line there. */
+static inline void tm_track_line(char *raw,char *out,size_t cap){tm_clean(raw);
+ {size_t o=0;for(size_t i=0;raw[i];i++)if(raw[i]!=' '||(o&&raw[o-1]!=' '))raw[o++]=raw[i];raw[o]=0;}   /* one space where a dropped unit or a line break left two; no leading space */
+ tm_one_line(raw,(unsigned)tm_track_rect().w,TM_TRACK_FONT,out,cap);}
 /* 36x36 tile: 4x4 box average of the 144x144 cover scaled under lens-mid, inside a 2 px lens-mid frame.
  * `src` NULL (no cover yet) leaves the frame alone. */
 static inline void tm_art_tile(const uint8_t *src,uint8_t *out){

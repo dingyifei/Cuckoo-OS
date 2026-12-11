@@ -120,6 +120,29 @@ int main(void){
   assert(!tm_text_px16("Morning\xe2\x80\x8bLight",test_covers));                                      /* U+200B */
   assert(!tm_text_px16("a\xc2\x85""b",test_covers)&&!tm_text_px16("a\xff""b",test_covers));                 /* C1 NEL, bad UTF-8 */
   assert(!tm_text_px16("\xe5\x80\x91",test_covers)&&tm_text_px16("",test_covers));}                      /* 們 (not covered); empty */
+ /* The current lyric's 16 px step is checked on its wrapped text (music_service.c render), whose rows are joined by '\n'. A row break
+  * is not a glyph: covered rows stay turbo-px16, Latin and Chinese; an uncovered glyph on any row, or a refused unit, is still stock 16. */
+ {char out[TM_CUR_CAP];
+  TMFit f=tm_fit_current("The morning light is falling on the streets we used to know and every window glows with the stories of the city we have loved for years",out,sizeof out);
+  assert(f.step==3&&f.lines>=3&&strchr(out,'\n')&&tm_text_px16(out,test_covers));
+  char zh[TM_CUR_RAW];size_t o=0;for(unsigned i=0;i<50;i++){memcpy(zh+o,"\xe5\x9f\x8e\xe5\xb8\x82",6);o+=6;}zh[o]=0;   /* 城市 x 50: 100 hanzi */
+  f=tm_fit_current(zh,out,sizeof out);assert(f.step==3&&f.lines==4&&strchr(out,'\n')&&tm_text_px16(out,test_covers));
+  assert(tm_text_px16("a\nb",test_covers)&&!tm_text_px16("a\n\xe5\x80\x91",test_covers)&&!tm_text_px16("a\n\xef\xbf\xbd",test_covers));
+  assert(!tm_text_px16("a\rb",test_covers)&&!tm_text_px16("a\tb",test_covers));}                          /* only the row break is skipped */
+ /* TMG24: the track row is one line of its 412 px label (music_service.c render). A wrapped second line put a 1 px strip of glyph tops
+  * under the row in turbo-px16 (line 18 in a 20 px box). Each case's track must be one row whose real turbo-px16 width (ASCII 8, other
+  * 16) fits the label; a short track is left as it is; a refused unit or a line break never ends the track early. */
+ {const unsigned w=(unsigned)tm_track_rect().w;assert(w==412);char raw[184],out[184];
+  size_t o=0;for(unsigned i=0;i<20;i++){memcpy(raw+o,"\xe5\x9f\x8e\xe5\xb8\x82",6);o+=6;}memcpy(raw+o," \xc2\xb7 ",4);o+=4;   /* 40 hanzi, then " · " */
+  for(unsigned i=0;i<10;i++){memcpy(raw+o,"\xe6\x98\x9f",3);o+=3;}raw[o]=0;                                                 /* and a 10 hanzi artist */
+  char wrap[256];tm_two_lines_with(raw,w,TM_TRACK_FONT,wrap,sizeof wrap,tm_advance_lyric);assert(strchr(wrap,'\n'));   /* the case wraps uncut */
+  tm_track_line(raw,out,sizeof out);assert(!strchr(out,'\n')&&strstr(out,ELL));
+  unsigned px=0;for(size_t i=0,n=strlen(out);i<n;){uint32_t c;unsigned k=tn_text_unit(out+i,n-i,&c);assert(k);px+=c<128?8u:16u;i+=k;}assert(px<=w);
+  strcpy(raw,"Morning Light \xc2\xb7 The City Choir");tm_track_line(raw,out,sizeof out);assert(!strcmp(out,"Morning Light \xc2\xb7 The City Choir"));
+  strcpy(raw,"Morning \xef\xbf\xbd Light\nPart \xe2\x80\x8bTwo");tm_track_line(raw,out,sizeof out);assert(!strcmp(out,"Morning Light Part Two"));
+  strcpy(raw,"  A  \xef\xbf\xbd  B \xc2\xb7  C  ");tm_track_line(raw,out,sizeof out);assert(!strcmp(out,"A B \xc2\xb7 C"));   /* a dropped unit leaves no double space */
+  memset(raw,'W',150);raw[150]=0;tm_track_line(raw,out,sizeof out);assert(!strchr(out,'\n')&&strstr(out,ELL)&&tm_width(out,strlen(out)-3,TM_TRACK_FONT)+TM_TRACK_FONT<=w);
+  raw[0]=0;tm_track_line(raw,out,sizeof out);assert(!*out);}
  /* Bad bytes never swallow the tail: CRLF, tabs, zero width spaces, stray continuation bytes. */
  check("hello world\r",1,false);check("a\tb\nc",1,false);check("one\xe2\x80\x8b""two three",1,false);check("bad \x80 byte \xff here",1,false);
  {char b[64]="a\xe2\x80\x8b\r\tb\n c";tm_clean(b);assert(!strcmp(b,"a b  c"));char c2[16]="";tm_clean(c2);assert(!*c2);}

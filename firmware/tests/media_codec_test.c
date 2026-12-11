@@ -47,7 +47,7 @@ static void codec(void) {
   tmr_encode(raw, &rp); assert(tmr_decode(raw, 32, &rp2) && rp2.live == TMR_LIVE_RESTART);
   rp.live = TMR_LIVE_LAST + 1; tmr_encode(raw, &rp); assert(!tmr_decode(raw, 32, &rp2));
   // TMQ1 op 2 (counters): byte 6 is the page, below TMC_PAGES; ops above 2 stay refused. TMR1 never carries op 2.
-  assert(TMC_PAGES * TMC_WORDS_PER_PAGE >= TMC_WORDS && TMC_PAGES < 256 && TMC_WORDS == 38);
+  assert(TMC_PAGES * TMC_WORDS_PER_PAGE >= TMC_WORDS && TMC_PAGES < 256 && TMC_WORDS == 40 && TMC_PAGES == 10);   /* TMG24 (94) appended words 38 and 39 */
   q = (TMQCommand){.request = 9, .op = TMQ_COUNTERS, .on = 0};
   for (unsigned pg = 0; pg < TMC_PAGES; pg++) { q.on = (uint8_t)pg; tmq_encode(raw, &q); assert(tmq_decode(raw, 32, &q2) && q2.op == TMQ_COUNTERS && q2.on == pg && q2.request == 9); }
   q.on = TMC_PAGES; tmq_encode(raw, &q); assert(!tmq_decode(raw, 32, &q2));
@@ -137,7 +137,12 @@ static void store(void) {
   // Both banks bad, one bad, one unreadable.
   { Disk x = {0}; x.n[0] = x.n[1] = 5; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   { Disk x = {0}; bank(&x, 1, 1, 3); x.n[0] = 5; TMSIO xi = {&x, rd, wr}; assert(tms_load(&xi).on); }
-  { Disk x = {0}; bank(&x, 0, 1, 3); x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !tms_store(&xi, &t, 0)); }
+  { Disk x = {0}; bank(&x, 0, 1, 3); x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !t.on && !tms_store(&xi, &t, 0)); }
+  // An unreadable bank reads as off whichever bank failed: on (gen 2) then off (gen 3), and the newer bank's read fails; the same
+  // with the older bank's read failing; and both failing.
+  { Disk x = {0}; bank(&x, 0, 1, 2); bank(&x, 1, 0, 3); x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !t.on && !tms_store(&xi, &t, 1) && !x.writes); }
+  { Disk x = {0}; bank(&x, 0, 1, 2); bank(&x, 1, 1, 3); x.error[0] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !t.on); }
+  { Disk x = {0}; bank(&x, 0, 1, 2); x.error[0] = x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !t.on); }
   // Ambiguous generations read as off and unreadable.
   { Disk x = {0}; bank(&x, 0, 1, 9); bank(&x, 1, 0, 9); TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.on && !t.readable); }
   { Disk x = {0}; bank(&x, 0, 1, 9); bank(&x, 1, 1, 9u + 0x80000000u); TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }

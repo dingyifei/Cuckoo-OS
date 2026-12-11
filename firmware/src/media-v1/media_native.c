@@ -88,7 +88,8 @@ void media_tick(TMedia *m, bool anchor_present) {
     if (!tmu_next(&m->up, &snap, now, stopped, &r) || !tmn_encode(raw, &r)) return;
     size_t n = tmn_uplink(pb, sizeof pb, raw);
     if (n) {
-      if (tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, pb, (unsigned)n, NULL)) m->cnt.send_fails++;
+      /* Stock returns the u16 sequence id (0 included) on success and a negative errno on failure (DEVICE-RESULT-1). */
+      if (tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, pb, (unsigned)n, NULL) < 0) m->cnt.send_fails++;
       else if (r.kind >= TMN_STATE && r.kind <= TMN_TRACK) m->cnt.sent[r.kind - TMN_STATE]++;
     }
   }
@@ -119,7 +120,7 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   case TMC_W_SEARCHES: return a->cnt.searches;
   case TMC_W_DISCOVER_FAILS: return a->cnt.discover_fails;
   case TMC_W_AMS_RESULTS: return a->cnt.ams_results;
-  case TMC_W_COMPLETIONS: return a->cnt.completions;
+  case TMC_W_COMPLETIONS: return a->cnt.pre_completions;
   case TMC_W_AMS_ABSENT: return a->cnt.ams_absent;
   case TMC_W_SUBSCRIBE: return b4(a->cnt.find_status, a->cnt.subscribe_call, a->cnt.subscribe_status, a->cnt.eu_found);
   case TMC_W_WRITES: return b4(a->cnt.track_call, a->cnt.track_status, a->cnt.player_call, a->cnt.player_status);
@@ -141,6 +142,9 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   case TMC_W_NOW_MS: return stream_tick();
   case TMC_W_CLAIMED: return a->claimed;
   case TMC_W_SWITCH_GEN: return m->sw.generation;
+  case TMC_W_RESULT_MS: return a->cnt.result_ms;
+  case TMC_W_SEARCH_PASSED: return b4(a->cnt.search_passed > 0xffffu ? 0xffu : a->cnt.search_passed, a->cnt.search_passed > 0xffffu ? 0xffu : a->cnt.search_passed >> 8,
+                                         a->cnt.pre_busy > 255u ? 255u : a->cnt.pre_busy, a->cnt.pre_status);   /* 16 | 8 | 8, counts saturate */
   default: return 0;
   }
 }

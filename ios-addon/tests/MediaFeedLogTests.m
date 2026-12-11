@@ -133,6 +133,7 @@ int main(void){
   CHECK([byLabel[@"Feed glasses install"] hasPrefix:@"done, guard seen (1002 ms), installed at 1003 ms, anchor ok, switch on, live installed"]);
   CHECK([byLabel[@"Feed glasses AMS start"] isEqual:@"links adopted 1004, evidence 1005 (kind 0), starts 1007, blocked 1008 (last: evidence)"]);
   CHECK([byLabel[@"Feed glasses subscribe"] isEqual:@"EU find -, found no, subscribe call -, done -"]);
+  CHECK([byLabel[@"Feed glasses discovery"] isEqual:@"searches 1009 (call fails 1010), AMS results 1011 (last at 1038 ms), completions claimed 1012 (status 0), passed while searching 1039, absent 1013; our completion passed to a busy ANCS 0"]);   // words 38, 39: TMG24 (94)
   CHECK([byLabel[@"Feed glasses failure"] isEqual:@"none; Service Changed stops 0"]);
   CHECK([byLabel[@"Feed glasses records sent"] isEqual:@"state 1027, title 1028, artist 1029, album 1030, track 1031; refused 1032, busy reads 1033"]);
   // Not again within 5 s unless asked; again after.
@@ -140,8 +141,11 @@ int main(void){
   // No answer: after 3 s the read stops and says so; tried again only 30 s later.
   Advance(3);
   s0=CounterSends();TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0);Advance(30);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0+1);
+  // The glasses answered a read before, so the rows still show it: the row says the re-read went unanswered and how old the
+  // read shown is (complete 43 s ago), never "firmware without counters?".
   Advance(4);NSDictionary *after=ByLabel(TIOMediaWireLogRows());
-  CHECK([after[@"Feed glasses counters"] isEqual:@"no answer (firmware without counters?)"]);
+  CHECK([after[@"Feed glasses counters"] isEqual:([NSString stringWithFormat:@"no answer to the last re-read; showing the read from 43 s ago, %u pages",(unsigned)TMC_PAGES])]);
+  CHECK(after[@"Feed glasses diagnosis"]!=nil);
 
   // 8. The late-install gap in plain words: installed, nothing started (no ANCS event yet, or adopted but blocked).
   uint32_t gap[TMC_WORDS]={0};gap[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;gap[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8;
@@ -180,6 +184,10 @@ int main(void){
   TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasPrefix:@"AMS running, but no record sent yet"]);
   run[TMC_W_STATE]=TMR_LIVE_RESTART|1u<<8|1u<<16|1u<<24;run[TMC_W_FAIL]=(uint32_t)TMC_OFF_DEADLINE<<24;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped for this boot (no answer within 5 s). It starts again after the glasses restart."]);
+  // A failed Entity Update lookup (TMC_FAIL_EU_FIND, appended after TMC_FAIL_UNEXPECTED) is named as the lookup, with its status.
+  run[TMC_W_FAIL]=TMC_FAIL_EU_FIND|2u<<8|0x33u<<16;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses failure"] hasPrefix:@"EU find (phase 2, status 51, at "]);
+  CHECK(TMC_FAIL_EU_FIND==TMC_FAIL_UNEXPECTED+1&&TMC_FAIL_UNEXPECTED==9);
   gap[TMC_W_INSTALL]=TMC_INSTALL_REFUSED_WORDS|1u<<8|1u<<16|1u<<24;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasPrefix:@"Not installed: this firmware's stock code differs"]);
 
@@ -212,6 +220,9 @@ int main(void){
   Advance(31);TIOMediaWireLogReadCounters(YES);uint32_t full[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)full[i]=0;full[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;full[TMC_W_ADOPTIONS]=42;
   full[TMC_W_SUBSCRIBE]=0x00ffffffu;full[TMC_W_WRITES]=0xffffffffu;AnswerCounters(full);
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses AMS start"] hasPrefix:@"links adopted 42,"]);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses discovery"] isEqual:@"searches 0 (call fails 0), AMS results 0 (last at -), completions claimed 0 (status -), passed while searching 0, absent 0; our completion passed to a busy ANCS 0"]);   // no result, nothing claimed: no tick, no status
+  full[TMC_W_RESULT_MS]=24270;full[TMC_W_COMPLETIONS]=1;full[TMC_W_SEARCH_PASSED]=0x85012345u;TIOMediaWireLogReadCounters(YES);AnswerCounters(full);   // the device's prediction, with a failed-search status
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses discovery"] isEqual:@"searches 0 (call fails 0), AMS results 0 (last at 24270 ms), completions claimed 1 (status 133), passed while searching 9029, absent 0; our completion passed to a busy ANCS 1"]);   // 0x2345 passed while searching; byte 2: our completion reached a busy ANCS
   TIOMediaWireLogReadCounters(YES);NSData *r3=Sent.lastObject;CHECK(tms_uncarrier(r3.bytes,r3.length,raw1,false)&&tmq_decode(raw1,32,&q1));
   { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES,.words={1,0,0,0}};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
     CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
@@ -220,7 +231,13 @@ int main(void){
     NSUInteger b=CounterSends();CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain();CHECK(CounterSends()==b+1); }
   Advance(4);   // page 2 never answered
   NSDictionary *rows10=ByLabel(TIOMediaWireLogRows());
-  CHECK([rows10[@"Feed glasses AMS start"] hasPrefix:@"links adopted 42,"]&&[rows10[@"Feed glasses install"] hasPrefix:@"done"]&&[rows10[@"Feed glasses counters"] isEqual:@"no answer (firmware without counters?)"]);
+  CHECK([rows10[@"Feed glasses AMS start"] hasPrefix:@"links adopted 42,"]&&[rows10[@"Feed glasses install"] hasPrefix:@"done"]&&[rows10[@"Feed glasses counters"] isEqual:([NSString stringWithFormat:@"no answer to the last re-read; showing the read from 4 s ago, %u pages",(unsigned)TMC_PAGES])]);
+  // Glasses that never answered a read (here: new glasses, so the earlier set is dropped): the row asks whether the firmware
+  // has counters, and no counter rows follow.
+  SetDevice(@"peer-d");Status(tmg24);Advance(31);c0=CounterSends();TIOMediaWireLogReadCounters(YES);CHECK(CounterSends()==c0+1);
+  Advance(4);NSArray *none=TIOMediaWireLogRows();
+  CHECK([ByLabel(none)[@"Feed glasses counters"] isEqual:@"no answer (firmware without counters?)"]&&ByLabel(none)[@"Feed glasses diagnosis"]==nil);
+  SetDevice(@"peer-c");Status(tmg24);
   // The device moves on without a notification (TIOProtocolDevice() alone changed) while a read waits: the old glasses'
   // page arrives and is not followed by a request to the new device.
   Status(tmg24);Advance(31);c0=CounterSends();TIOMediaWireLogReadCounters(YES);CHECK(CounterSends()==c0+1);

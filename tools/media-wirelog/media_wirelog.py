@@ -22,8 +22,8 @@ WORDS = ["install", "state", "guard_ms", "install_ms", "adoptions", "evidence", 
          "searches", "discover_fails", "ams_results", "completions", "ams_absent", "subscribe", "writes", "ready", "ready_ms",
          "fail", "fail_ms", "off_ms", "off_phase", "notifies", "notify_dropped", "parse_errors", "ignored", "applied",
          "sent_state", "sent_title", "sent_artist", "sent_album", "sent_track", "send_fails", "snapshot_busy", "reads", "now_ms",
-         "claimed", "switch_gen"]
-PACKED = {"install", "state", "evidence_kind", "subscribe", "writes", "fail", "off_phase"}   # byte-packed: printed as hex
+         "claimed", "switch_gen", "result_ms", "search_passed"]
+PACKED = {"install", "state", "evidence_kind", "subscribe", "writes", "fail", "off_phase", "search_passed"}   # byte-packed: printed as hex
 
 
 def word_text(index, value):
@@ -291,8 +291,12 @@ def main(argv):
     bad = tms = tmr = unmatched = skipped = truncated = 0
     tms_reqs = set()
     replies = []
-    gens = {}  # generation -> {"track": item, "pages": {(kind, page): (pages, text)}}
+    # --text joins one set at a time: {"gen", "track": item, "pages": {(kind, page): (pages, text)}}. The generation restarts
+    # at every glasses boot and a directory holds many boots, so a set is open only within its file, and a TRACK (always
+    # record 0 of a set) closes the open set of its generation and starts a new one. Sets print in the order they started.
+    sets = []
     for path in files_of(paths):
+        open_sets = {}  # generation -> the set being joined in this file
         items = []
         try:
             fh = open(path, "rb")
@@ -354,15 +358,19 @@ def main(argv):
                 counts["TMC1"] += 1
             elif t == "TMN1":
                 counts[KINDS[it["kind"]]] += 1
-                g = gens.setdefault(it["gen"], {"track": None, "pages": {}})
-                if it["kind"] == 5:
-                    g["track"] = it
-                elif it["kind"] in TEXT_KINDS:
-                    g["pages"][(it["kind"], it["page"])] = (it["pages"], it["text"])
+                if it["kind"] == 5 or it["kind"] in TEXT_KINDS:   # STATE records are no part of a set
+                    g = open_sets.get(it["gen"])
+                    if g is None or it["kind"] == 5:
+                        g = open_sets[it["gen"]] = {"gen": it["gen"], "track": None, "pages": {}}
+                        sets.append(g)
+                    if it["kind"] == 5:
+                        g["track"] = it
+                    else:
+                        g["pages"][(it["kind"], it["page"])] = (it["pages"], it["text"])
     unmatched = sum(1 for r in replies if r not in tms_reqs)
     if text:
-        for gen in sorted(gens):
-            g = gens[gen]
+        for g in sets:
+            gen = g["gen"]
             t = g["track"]
             if t is None:
                 print("text gen=%d incomplete (no TRACK)" % gen)

@@ -36,7 +36,7 @@ bool tma_read(const TMAState *t, TMPSnapshot *out, bool *stopped) {
 bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
   if (!t || !publish_words || t->install_done) return false;
   t->install_done = 1;                                             /* C3: once per boot, set before the first store */
-  t->phase = TMA_IDLE; t->ours = TMA_W_ALL; t->conn = NULL; t->eu = 0; t->evidence = t->result_seen = t->search_issued = t->pending = 0;
+  t->phase = TMA_IDLE; t->ours = TMA_W_ALL; t->conn = NULL; t->eu = 0; t->evidence = t->result_seen = t->pre_seen = t->pre_passed = t->search_issued = t->pending = 0;
   t->deadline = 0;
   __atomic_store_n(&t->installed, 1, __ATOMIC_RELEASE);           /* C3: publish before the word stores */
   publish_words(ctx);
@@ -45,7 +45,7 @@ bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
 void tma_disable(TMAState *t) { if (t) __atomic_store_n(&t->disabled, 1, __ATOMIC_RELEASE); }
 void tma_count_init(TMAState *t) {
   t->cnt.find_status = t->cnt.subscribe_call = t->cnt.subscribe_status = 0xff;
-  t->cnt.track_call = t->cnt.track_status = t->cnt.player_call = t->cnt.player_status = t->cnt.fail_status = 0xff;
+  t->cnt.track_call = t->cnt.track_status = t->cnt.player_call = t->cnt.player_status = t->cnt.fail_status = t->cnt.pre_status = 0xff;
 }
 void tma_disable_why(TMAState *t, unsigned reason, uint32_t now) {
   if (!t) return;
@@ -88,6 +88,9 @@ static void stop_link(TMAState *t) {
   t->phase = TMA_STOPPED; t->deadline = 0; set_stopped(t, true);
 }
 
+/* Each op stores pending, phase and the deadline after its synchronous stock call returns. Its completion is dispatched only
+ * after that because the client callbacks and our call run on stock's single uv worker (pool size 1, DESIGN §3,
+ * the uv_queue_work pool setup). With a larger pool the completion could race these stores (DEVICE-RESULT-1 §B5 row 2). */
 static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
   if (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) { stop_link(t); return; }
   int r = -1; unsigned site = TMC_FAIL_SUBSCRIBE_CALL;
@@ -95,6 +98,11 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
     uint16_t h = 0; int f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_eu_uuid, &h);
     t->cnt.find_status = (uint8_t)f; t->cnt.eu_found = f == 0 && h;
     if (!f && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); t->cnt.subscribe_call = (uint8_t)r; }
+    else { site = TMC_FAIL_EU_FIND; r = f ? f : -1; }   /* the lookup's own failure and status (0xff: it returned 0 with handle 0) */
+    /* The failure status byte is the low byte of r, read together with find_status (TMC_W_SUBSCRIBE byte 0) as (find, status):
+     * a 0 return with handle 0 is (0, 0xff); a nonzero return whose low byte is 0 (e.g. 0x100) is (0, 0); any other return f is
+     * (f & 0xff, f & 0xff). So -1, 0xff and 0x1ff all read (0xff, 0xff) and are not told apart; the rest are. A wider field is
+     * not worth a codec change for a diagnostic (media_ams_test.c S5b). */
   } else if (phase == TMA_WRITE_TRACK) { r = s->write(t->stock_ctx, t->conn, t->eu, track_attrs, sizeof track_attrs); t->cnt.track_call = (uint8_t)r; site = TMC_FAIL_TRACK_CALL; }
   else if (phase == TMA_WRITE_PLAYER) { r = s->write(t->stock_ctx, t->conn, t->eu, player_attrs, sizeof player_attrs); t->cnt.player_call = (uint8_t)r; site = TMC_FAIL_PLAYER_CALL; }
   else if (phase == TMA_READY) { t->phase = TMA_READY; t->deadline = 0; set_stopped(t, false); t->cnt.ready++; return; }
@@ -106,31 +114,56 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
 void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
   if (!t->installed || !conn) return;
   if (conn == t->conn || !t->conn) {
-    t->conn = NULL; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = 0; t->search_issued = 0;
+    t->conn = NULL; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = t->pre_seen = t->pre_passed = 0; t->search_issued = 0;
     t->pending = 0; t->deadline = 0; set_stopped(t, true);
     snap_begin(t); t->snap.have_state = false; snap_end(t);         /* the player state was the old link's; the track stays */
     settle(t, s);                                                 /* disabled: every word goes back here (N5) */
   }
 }
 
-int tma_on_discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end) {
+/* Stock delivers a search as its completion first (type-0 uuid, status), then one result per service group, FIFO on this
+ * word (DEVICE-RESULT-1 §1-§3: the SAL posts the completion before the results). So:
+ * - the AMS result itself ends our search: with status 0, start != 0 and end >= start we go on to SUBSCRIBE at once;
+ * - the one completion before it is ours and is claimed (counted), while ANCS's byte +5 is 0 (ANCS then ignores every
+ *   discover event, so nothing it acts on is taken). With +5 == 1 it is ambiguous: passed, and tma_after's busy rule
+ *   stops AMS on this link. A non-zero status fails the search at once;
+ * - no completion after our result is ever claimed: it belongs to ANCS (a Service Changed rediscovery), which would
+ *   otherwise wait for it until the link drops. */
+static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end) {
   int busy = s->ancs_busy(t->stock_ctx, conn);
   t->ancs_was_busy = (uint8_t)(busy == 1);
   if (!ours_conn(t, conn)) return TMA_PASS;
   if (!is_completion(uuid)) {
     if (!is_ams(uuid)) return TMA_PASS;                           /* ANCS never searches the AMS service */
-    if (t->phase == TMA_SEARCH && !t->result_seen && !status) { t->start = start; t->end = end; }
-    t->result_seen = 1; t->claimed++; t->cnt.ams_results++;
+    t->claimed++; t->cnt.ams_results++;
+    if (t->phase != TMA_SEARCH || t->result_seen) return TMA_CLAIM;   /* a second AMS group, or late after a stop: absorbed */
+    t->result_seen = 1; t->deadline = 0; t->cnt.result_ms = s->now_ms(t->stock_ctx);
+    if (status || !start || end < start) { t->cnt.ams_absent++; fail(t, TMC_FAIL_SEARCH, status); stop_link(t); }
+    else { t->start = start; t->end = end; next_op(t, s, TMA_SUBSCRIBE); }
+    settle(t, s);
     return TMA_CLAIM;
   }
-  if (!t->result_seen) return TMA_PASS;                           /* claim-by-position: only right after our AMS result */
-  t->result_seen = 0; t->claimed++; t->cnt.completions++;
-  if (t->phase != TMA_SEARCH) return TMA_CLAIM;                   /* late, after a stop: absorbed */
-  t->deadline = 0;
-  if (status || !t->start || t->end < t->start) { t->cnt.ams_absent++; fail(t, TMC_FAIL_SEARCH, status); stop_link(t); }
-  else next_op(t, s, TMA_SUBSCRIBE);
-  settle(t, s);
+  /* The first busy pass while our completion is still owed is counted before the phase test: in the realistic Service
+   * Changed order ANCS's notify has already stopped AMS (STOPPED) when our completion arrives. By FIFO that first one is
+   * ours; if it were ANCS's, the count is one too many, the safe side for a warning. Behaviour is unchanged: passed. */
+  if (busy == 1 && t->search_issued && !t->result_seen && !t->pre_seen && !t->pre_passed) { t->pre_passed = 1; t->cnt.pre_busy++; }
+  if (t->phase != TMA_SEARCH || t->result_seen || t->pre_seen) return TMA_PASS;
+  /* busy is read in this callback, the one that decides; ANCS cannot change +5 before its own check in the same call. Passed
+   * while busy, a non-zero status would set ANCS's dev+6 latch (CHECK-DEVICE-RESULT-1, addendum) and end its discovery on this link: counted apart
+   * so a counter read shows it. pre_seen is not set: the event was not ours to take. This is the accepted residual: our own
+   * completion reaches a busy ANCS only if Service Changed starts between our search and its completion (+5 goes to 1 and
+   * tma_after stops AMS before the completion is dispatched); it is counted in cnt.pre_busy above. */
+  if (busy != 0) return TMA_PASS;
+  t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++; t->cnt.pre_status = status;   /* result_seen stays 0: status 0 is only counted */
+  if (status) { fail(t, TMC_FAIL_SEARCH, status); stop_link(t); settle(t, s); }   /* no result follows a failed search */
   return TMA_CLAIM;
+}
+
+/* A passed event never changes the phase, so SEARCH here is the phase it arrived in. */
+int tma_on_discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end) {
+  int r = discover(t, s, conn, status, uuid, start, end);
+  if (r == TMA_PASS && ours_conn(t, conn) && t->phase == TMA_SEARCH) t->cnt.search_passed++;
+  return r;
 }
 
 static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsigned then, uint8_t status) {
@@ -200,7 +233,7 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
     if (blocked) { t->cnt.start_blocked++; t->cnt.blocked_bits = (uint8_t)blocked; }
     else {
       t->cnt.start_fires++; t->cnt.searches++;
-      t->search_issued = 1; t->result_seen = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
+      t->search_issued = 1; t->result_seen = t->pre_seen = t->pre_passed = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
       int r = s->discover(t->stock_ctx, conn, tma_ams_uuid);
       if (r) { t->cnt.discover_fails++; fail(t, TMC_FAIL_DISCOVER_CALL, (unsigned)r & 0xffu); stop_link(t); }
     }

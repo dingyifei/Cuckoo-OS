@@ -18,7 +18,9 @@ One line per item: `seq wall dir kind fields...`, then a `summary` line (counts 
 TMR replies, replies with no matching TMS request, skipped lines, and byte fields that were cut short in the log).
 
 The default output never prints title, artist or album text, only page numbers and byte counts. `--text` also joins
-each generation's pages (UTF-8 can straddle pages) and prints the fields, for local reading only.
+each set's pages (UTF-8 can straddle pages) and prints the fields, for local reading only. A set is a TRACK and the pages
+of its generation that follow it in the same file: the generation restarts at every glasses boot, so pages never join
+across files or across a later TRACK of the same generation.
 
 Self-test: `python3 -I tests.py`. It compiles a small generator against `ios-addon/media_codec.c` (set `MEDIA_CODEC_DIR`
 to point elsewhere) and builds synthetic captures from its output; nothing comes from a real capture.

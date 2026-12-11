@@ -389,7 +389,8 @@ static LockCtl *lock_boot(void){
  /* Without a tick the lock cannot run its screens; a locked boot still goes dark and the phone can unlock. */
  c->was_folded=folded_now();if(c->was_folded&&!c->pending)tlk_fold(&c->svc.lock,now_s());
  bool anchored=lock_anchor_install(c);TR("[TurboLock] boot anchor=%u timer=%p tid=%d",anchored,c->timer,td_gettid());
- if(!anchored&&!c->timer){c->magic=0;stream_free(c);return NULL;}   /* not findable again: retry next poll */
+ if(!anchored&&!c->timer){if(c->media)stream_free(c->media);c->magic=0;stream_free(c);return NULL;}   /* not findable again: retry next poll. The media block
+  * goes too: no tick ran, so no AMS hook holds it and nothing else can reach it (its 'never freed' is for a published block). */
  sync(c,stream_tick());
  return c;
 }

@@ -147,6 +147,23 @@ void TIOMediaRefresh(void){
  if(TIOMediaSupported()){(void)[Link() query];return;}
  StartAsking(0);   // nothing while a status of this link says no, or while asking already
 }
+/* While the Music page is on screen and the glasses' last answer was on + WAITING (the boot guard has not decided "on" yet,
+ * or music from any app did not start on this start), the switch is asked again every 5 s, so the page's waiting line goes
+ * once the glasses start it. Nothing is asked while the page is hidden or once the answer is something else. */
+static BOOL PageVisible;static NSUInteger PageEpoch;
+static const double WaitingRequery=5;
+static void WaitingTick(NSUInteger epoch){
+ if(epoch!=PageEpoch||!PageVisible)return;
+ TIOMediaSwitchLink *l=Link();
+ if(TIOMediaSupported()&&l.known&&l.on&&l.live==TMR_LIVE_WAITING&&!l.busy)(void)[l query];
+ After(WaitingRequery,^{WaitingTick(epoch);});
+}
+void TIOMediaPageVisible(BOOL visible){
+ NSCAssert(NSThread.isMainThread,@"main only");
+ if(visible==PageVisible)return;
+ PageVisible=visible;NSUInteger epoch=++PageEpoch;
+ if(visible)After(WaitingRequery,^{WaitingTick(epoch);});
+}
 BOOL TIOMediaSourceAvailable(void){return TIOMediaSupported()&&TIOMediaSwitchOn();}
 NSDictionary *TIOMediaNowPlaying(void){
  TIOMediaFeed *f=Feed();NSDictionary *t=f.track,*s=f.state;if(!t)return nil;
@@ -311,13 +328,15 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
 // The glasses' counters as rows: numbers and fixed names only.
 static NSArray<NSArray<NSString *> *> *GlassesRows(void){
  double t=Now();
- NSString *read=Glasses.reading?@"reading":Glasses.unanswered?@"no answer (firmware without counters?)":!Glasses.have?(TIOMediaSupported()?@"not read yet":@"not read: needs bit 15"):
-  [NSString stringWithFormat:@"%.0f s ago, %u pages",t-Glasses.readAt,Glasses.pages];
+ // Glasses that answered a read before keep its rows; an unanswered re-read then says so and gives that read's age.
+ NSString *read=Glasses.reading?@"reading":
+  !Glasses.have?(Glasses.unanswered?@"no answer (firmware without counters?)":TIOMediaSupported()?@"not read yet":@"not read: needs bit 15"):
+  [NSString stringWithFormat:Glasses.unanswered?@"no answer to the last re-read; showing the read from %.0f s ago, %u pages":@"%.0f s ago, %u pages",t-Glasses.readAt,Glasses.pages];
  if(Glasses.have&&!Glasses.reading&&![Glasses.peer isEqual:TIOProtocolDevice()]){memset(Glasses.words,0,sizeof Glasses.words);Glasses.have=NO;read=@"not read yet (other glasses)";}
  if(!Glasses.have)return @[@[@"Feed glasses counters",read]];
  const uint32_t *w=Glasses.words;
  NSArray *installs=@[@"not yet",@"done",@"refused (stock literals)",@"refused (table words)"],*lives=@[@"off",@"waiting",@"installed",@"running",@"restart",@"refused"];
- NSArray *fails=@[@"none",@"search call",@"search result",@"subscribe call",@"track write call",@"player write call",@"subscribe done",@"track write done",@"player write done",@"unexpected"];
+ NSArray *fails=@[@"none",@"search call",@"search result",@"subscribe call",@"track write call",@"player write call",@"subscribe done",@"track write done",@"player write done",@"unexpected",@"EU find"];   // TMC_FAIL_* order (media_codec.h)
  NSArray *offs=@[@"none",@"5 s deadline",@"anchor",@"switch off"];
  NSString *(^pick)(NSArray *,unsigned)=^NSString *(NSArray *a,unsigned v){return v<a.count?a[v]:[NSString stringWithFormat:@"%u",v];};
  unsigned bits=B(w[TMC_W_EVIDENCE_KIND],1);NSMutableArray *why=[NSMutableArray new];
@@ -332,8 +351,12 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
     pick(lives,B(w[TMC_W_STATE],0)),B(w[TMC_W_STATE],3)]],
   @[@"Feed glasses AMS start",[NSString stringWithFormat:@"links adopted %u, evidence %u (kind %u), starts %u, blocked %u (last: %@)",w[TMC_W_ADOPTIONS],w[TMC_W_EVIDENCE],
     B(w[TMC_W_EVIDENCE_KIND],0),w[TMC_W_START_FIRES],w[TMC_W_START_BLOCKED],why.count?[why componentsJoinedByString:@", "]:@"-"]],
-  @[@"Feed glasses discovery",[NSString stringWithFormat:@"searches %u (call fails %u), AMS results %u, completions %u, absent %u",w[TMC_W_SEARCHES],w[TMC_W_DISCOVER_FAILS],
-    w[TMC_W_AMS_RESULTS],w[TMC_W_COMPLETIONS],w[TMC_W_AMS_ABSENT]]],
+  // TMG24 (94, 97, 99): the AMS result's tick (word 38) and, in word 39, the events passed to ANCS while searching (16 bits), our
+  // leading completion passed because ANCS was busy, while searching or after the busy stop (byte 2, not part of the first count) and the status of the completion claimed before the result
+  // (byte 3, 0xff: none). Firmware before (94) reads 0 there.
+  @[@"Feed glasses discovery",[NSString stringWithFormat:@"searches %u (call fails %u), AMS results %u (last at %@), completions claimed %u (status %@), passed while searching %u, absent %u; our completion passed to a busy ANCS %u",
+    w[TMC_W_SEARCHES],w[TMC_W_DISCOVER_FAILS],w[TMC_W_AMS_RESULTS],w[TMC_W_RESULT_MS]?[NSString stringWithFormat:@"%u ms",w[TMC_W_RESULT_MS]]:@"-",
+    w[TMC_W_COMPLETIONS],w[TMC_W_COMPLETIONS]?Status8(B(w[TMC_W_SEARCH_PASSED],3)):@"-",w[TMC_W_SEARCH_PASSED]&0xffffu,w[TMC_W_AMS_ABSENT],B(w[TMC_W_SEARCH_PASSED],2)]],
   @[@"Feed glasses subscribe",[NSString stringWithFormat:@"EU find %@, found %@, subscribe call %@, done %@",Status8(B(w[TMC_W_SUBSCRIBE],0)),B(w[TMC_W_SUBSCRIBE],3)?@"yes":@"no",
     Status8(B(w[TMC_W_SUBSCRIBE],1)),Status8(B(w[TMC_W_SUBSCRIBE],2))]],
   @[@"Feed glasses writes",[NSString stringWithFormat:@"track call %@, done %@; player call %@, done %@; ready %u (at %u ms)",Status8(B(w[TMC_W_WRITES],0)),Status8(B(w[TMC_W_WRITES],1)),
