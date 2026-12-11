@@ -65,6 +65,9 @@ int main(int argc, char **argv) {
   tms_carrier(car, raw, true); hex("tmclast", car, 74);
   TMCPage bad = {.request = 60, .page = 11, .pages = TMC_PAGES, .words = {0x3100ffff, 0x0c050100, 202, 0}}; tmc_encode(raw, &bad);
   tms_carrier(car, raw, true); hex("tmcbadwords", car, 74);
+  /* P4-resume, words 48 to 51 on page 12: resumes | reached READY, the resume and pause ticks, the refusal word (packed). */
+  TMCPage rs = {.request = 61, .page = 12, .pages = TMC_PAGES, .words = {0x00020003u, 123456, 120000, 0x02031f08u}}; tmc_encode(raw, &rs);
+  tms_carrier(car, raw, true); hex("tmcresume", car, 74);
   printf("tmcwords %d\n", (int)TMC_WORDS);
   return 0;
 }
@@ -180,7 +183,7 @@ def main():
             "21 %s rx TMN1 STATE gen=7 elapsed=12000 rate=1.00 play=playing flags=0" % (w % 21),
             "30 2026-12-10T01:03:30Z tx TMS set req=55 on=1 src=carrier",
             "31 2026-12-10T01:02:31Z rx TMR set req=55 on=1 result=ok live=running",
-            "32 2026-12-10T01:02:32Z rx TMC1 page=1/12 req=55 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000",
+            "32 2026-12-10T01:02:32Z rx TMC1 page=1/13 req=55 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000",
             "33 2026-12-10T01:03:33Z tx TMS counters req=56 page=1 src=carrier",
             "34 2026-12-10T01:02:34Z rx TMC1 page=1/10 req=56 adoptions=1 evidence=2 evidence_kind=0x0000012c start_fires=70000 src=note",
             "35 2026-12-10T01:02:35Z rx BAD invalid rec=TMR:",   # a TMC1 page tmc_decode refuses
@@ -193,15 +196,16 @@ def main():
         # 38 (result_ms) and 39 (search_passed, packed: printed as hex).
         sys.path.insert(0, HERE)
         import media_wirelog
-        assert len(media_wirelog.WORDS) == int(fx["tmcwords"]) == 48, (len(media_wirelog.WORDS), fx["tmcwords"])
+        assert len(media_wirelog.WORDS) == int(fx["tmcwords"]) == 52, (len(media_wirelog.WORDS), fx["tmcwords"])
         last = os.path.join(tmp, "wirelog-last.jsonl")
         with open(last, "w") as f:
-            f.write(json.dumps(n2d(40, fx["tmc9"])) + "\n" + json.dumps(n2d(41, fx["tmclast"])) + "\n" + json.dumps(n2d(42, fx["tmcbadwords"])) + "\n")
+            f.write(json.dumps(n2d(40, fx["tmc9"])) + "\n" + json.dumps(n2d(41, fx["tmclast"])) + "\n" + json.dumps(n2d(42, fx["tmcbadwords"])) + "\n" + json.dumps(n2d(43, fx["tmcresume"])) + "\n")
         got_last = run(last)
-        assert got_last[0] == "40 2026-12-10T01:02:40Z rx TMC1 page=9/12 req=58 claimed=5 switch_gen=4 result_ms=24270 search_passed=0x00000002", got_last
-        assert got_last[1] == ("41 2026-12-10T01:02:41Z rx TMC1 page=10/12 req=59 subscribe_ms=21329 done_deltas=0x00460c35 "
+        assert got_last[0] == "40 2026-12-10T01:02:40Z rx TMC1 page=9/13 req=58 claimed=5 switch_gen=4 result_ms=24270 search_passed=0x00000002", got_last
+        assert got_last[1] == ("41 2026-12-10T01:02:41Z rx TMC1 page=10/13 req=59 subscribe_ms=21329 done_deltas=0x00460c35 "
                                "player_overdue=0x02010041 overdue_ms=51329"), got_last
-        assert got_last[2].endswith("page=11/12 req=60 bad_first=0x3100ffff bad_last=0x0c050100 bad_last_ms=202 reserved_47=0"), got_last
+        assert got_last[2].endswith("page=11/13 req=60 bad_first=0x3100ffff bad_last=0x0c050100 bad_last_ms=202 reserved_47=0"), got_last
+        assert got_last[3].endswith("page=12/13 req=61 resumes=0x00020003 resume_ms=123456 pause_ms=120000 resume_blocked=0x02031f08"), got_last
         for name in ("Test", "Song", "Artist", "Album", "é"):
             assert not any(name in l for l in got), name
 

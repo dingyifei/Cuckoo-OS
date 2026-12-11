@@ -114,9 +114,21 @@ int main(void) {
     assert(words[0]==0x3100ff02 && words[1]==0x0c050100 && words[2]==202 && words[3]==0);
     puts("counter page 11: PASS");
   }
+  // P4-resume, words 48 to 51 on page 12 (DESIGN-v2.2.md §4): started | reached READY (16 each, saturating; the core's counts
+  // stay full width), the last resume and pause ticks, and the last refused check's bits | refusals (saturating at 255) |
+  // phase at the last pause | resumes on this link since READY.
+  assert(TMC_W_RESUMES == 48 && TMC_W_RESUME_MS == 49 && TMC_W_PAUSE_MS == 50 && TMC_W_RESUME_BLOCKED == 51);
+  { uint32_t v[TMC_WORDS_PER_PAGE]; page(m, 12, v, true); assert(!v[0] && !v[1] && !v[2] && !v[3]); }
+  m->ams.cnt.resumes = 70000; m->ams.cnt.resumed_ready = 41; m->ams.cnt.resume_ms = 123456; m->ams.cnt.pause_ms = 120000;
+  m->ams.cnt.resume_blocked = TMC_RB_SPACING | TMC_RB_PENDING; m->ams.cnt.resume_refusals = 300; m->ams.cnt.pause_phase = TMA_WRITE_TRACK; m->ams.resumes_run = 2;
+  { uint32_t v[TMC_WORDS_PER_PAGE]; page(m, 12, v, true);
+    assert(v[0] == (0xffffu | 41u << 16) && v[1] == 123456 && v[2] == 120000 && v[3] == (0x0cu | 255u << 8 | (uint32_t)TMA_WRITE_TRACK << 16 | 2u << 24));
+    puts("counter page 12: PASS"); }
+  m->ams.cnt.resumes = m->ams.cnt.resumed_ready = m->ams.cnt.resume_ms = m->ams.cnt.pause_ms = m->ams.cnt.resume_refusals = 0;
+  m->ams.cnt.resume_blocked = m->ams.cnt.pause_phase = 0; m->ams.resumes_run = 0;
   // TMG24 (94), appended words 38 and 39 on page 9: the AMS result's tick, and the passed count (16 bits, saturating), the busy passes (byte 2) and
   // leading completion's status in the top byte.
-  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 48 && TMC_PAGES == 12);
+  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 52 && TMC_PAGES == 13);
   // TMG24 (102), words 40 to 43 on page 10: the subscribe call's tick, the step latencies (16-bit, saturating; 0xffff = not
   // yet), the overdue count (saturating at 255) with the last overdue phase, and the last overdue tick.
   assert(TMC_W_SUBSCRIBE_MS == 40 && TMC_W_DONE_DELTAS == 41 && TMC_W_PLAYER_OVERDUE == 42 && TMC_W_OVERDUE_MS == 43);

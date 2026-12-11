@@ -422,7 +422,7 @@ int main(void) {
   ams_present = false; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
   busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; assert(st.phase == TMA_STOPPED && st.pause_from == TMA_SEARCH);
   calls = gatt_calls; clock_ms += 60000; push(sub_done(A, ANCS_NS, 0, false)); push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
-  assert(st.cnt.resume_blocked == TMC_RB_NO_EU && st.cnt.resume_checks == 2 && !st.cnt.resumes && gatt_calls == calls && st.phase == TMA_STOPPED);
+  assert(st.cnt.resume_blocked == TMC_RB_NO_EU && st.cnt.resume_refusals == 2 && !st.cnt.resumes && gatt_calls == calls && st.phase == TMA_STOPPED);
   // SUBSCRIBE, WRITE_TRACK, WRITE_PLAYER: our step's late completion is owed (PENDING) until it is absorbed, never passed;
   // then the resume subscribes again on the kept EU without a lookup (3 calls) after a SUBSCRIBE-phase pause, or writes from
   // the track list (2 calls) after a write-phase pause.
@@ -526,7 +526,7 @@ int main(void) {
   busy = 1; push(note(A, SC, "sc", 2, false)); run(); uint32_t paused_at = st.cnt.pause_ms; calls = gatt_calls;
   for (unsigned k = 0; k < 20; k++) { busy = (int)(k & 1); clock_ms += 3000; track(A, 2, "x"); push(note(A, ANCS_NS, "n", 1, false)); run(); }
   busy = 0; oracle(false);
-  assert(gatt_calls == calls && !st.cnt.resumes && !st.cnt.resume_checks && st.cnt.stops == 1 && st.cnt.pause_ms == paused_at && st.phase == TMA_STOPPED);
+  assert(gatt_calls == calls && !st.cnt.resumes && !st.cnt.resume_refusals && st.cnt.stops == 1 && st.cnt.pause_ms == paused_at && st.phase == TMA_STOPPED);
 
   // S14: Service Changed while our write is due, then a disable: the write word stays ours until that completion, which
   // is absorbed (with phase alone the word went back and the completion reached ANCS: REVIEW-BUILD finding 3).

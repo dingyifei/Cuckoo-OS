@@ -71,8 +71,8 @@ typedef struct {
     volatile uint32_t overdue, overdue_ms; volatile uint8_t overdue_phase;   /* steps past their deadline; the last one's tick and phase */
     uint32_t bad_first, bad_last, bad_last_ms;
     /* P4-resume, full width (the counter word saturates for display only). */
-    uint32_t resumes, resumed_ready, resume_ms, pause_ms, resume_checks;
-    uint8_t resume_blocked, pause_phase;   /* the last check's TMC_RB_* bits; the phase of the last pause */
+    uint32_t resumes, resumed_ready, resume_ms, pause_ms, resume_refusals;
+    uint8_t resume_blocked, pause_phase;   /* the last refused check's TMC_RB_* bits (0: the last check fired); the phase of the last pause */
   } cnt;
   void *stock_ctx;                     /* passed to every TMAStock call (device: the resolved stock addresses) */
   /* The snapshot, single writer, seqlock: odd while being written. */

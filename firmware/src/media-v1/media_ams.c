@@ -265,8 +265,8 @@ static void resume(TMAState *t, const TMAStock *s, uint8_t status, int busy) {
                (t->cnt.resumes - t->cnt.resumed_ready >= RESUME_UNREADY_CAP ? TMC_RB_CAP : 0u) |
                (t->pause_from < TMA_SUBSCRIBE || !t->eu ? TMC_RB_NO_EU : 0u) |
                (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) ? TMC_RB_DISABLED : 0u);
-  t->cnt.resume_checks++; t->cnt.resume_blocked = (uint8_t)b;
-  if (b) return;
+  t->cnt.resume_blocked = (uint8_t)b;
+  if (b) { t->cnt.resume_refusals++; return; }
   unsigned from = t->pause_from == TMA_SUBSCRIBE ? TMA_SUBSCRIBE : TMA_WRITE_TRACK;
   t->pause_from = 0; t->resumes_run++; t->resuming = 1; t->link_resumed = 1; t->link_resume_ms = now;
   t->cnt.resumes++; t->cnt.resume_ms = now;

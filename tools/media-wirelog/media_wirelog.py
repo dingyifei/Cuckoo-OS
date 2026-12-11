@@ -23,8 +23,8 @@ WORDS = ["install", "state", "guard_ms", "install_ms", "adoptions", "evidence", 
          "fail", "fail_ms", "off_ms", "off_phase", "notifies", "notify_dropped", "parse_errors", "ignored", "applied",
          "sent_state", "sent_title", "sent_artist", "sent_album", "sent_track", "send_fails", "snapshot_busy", "reads", "now_ms",
          "claimed", "switch_gen", "result_ms", "search_passed", "subscribe_ms", "done_deltas", "player_overdue", "overdue_ms",
-         "bad_first", "bad_last", "bad_last_ms", "reserved_47"]
-PACKED = {"install", "state", "evidence_kind", "subscribe", "writes", "fail", "off_phase", "search_passed", "done_deltas", "player_overdue", "bad_first", "bad_last"}   # byte-packed: printed as hex
+         "bad_first", "bad_last", "bad_last_ms", "reserved_47", "resumes", "resume_ms", "pause_ms", "resume_blocked"]
+PACKED = {"install", "state", "evidence_kind", "subscribe", "writes", "fail", "off_phase", "search_passed", "done_deltas", "player_overdue", "bad_first", "bad_last", "resumes", "resume_blocked"}   # byte-packed: printed as hex
 
 
 def word_text(index, value):

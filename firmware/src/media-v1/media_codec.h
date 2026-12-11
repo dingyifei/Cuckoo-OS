@@ -94,6 +94,11 @@ enum {
   TMC_W_PLAYER_OVERDUE,  /* player write completion - track write completion (16) | steps marked overdue this boot (8, saturating) | phase of the last (8) */
   TMC_W_OVERDUE_MS,      /* tick of the last overdue mark (0: none) */
   TMC_W_BAD_FIRST = 44, TMC_W_BAD_LAST, TMC_W_BAD_LAST_MS, TMC_W_RESERVED_47,
+  /* Appended in TMG24 (P4-resume, DESIGN-v2.2.md); never renumber. Counts saturate here for display only. */
+  TMC_W_RESUMES = 48,    /* resumes started this boot (16) | resumes that reached READY (16) */
+  TMC_W_RESUME_MS,       /* tick of the last resume (0: none) */
+  TMC_W_PAUSE_MS,        /* tick of the last Service Changed pause (0: none) */
+  TMC_W_RESUME_BLOCKED,  /* last refused check's TMC_RB_* bits | refused checks (8) | phase at the last pause | resumes on this link since READY */
   TMC_WORDS,
   TMC_WORDS_PER_PAGE = 4,
   TMC_PAGES = (TMC_WORDS + TMC_WORDS_PER_PAGE - 1) / TMC_WORDS_PER_PAGE
