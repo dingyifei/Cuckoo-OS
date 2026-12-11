@@ -134,7 +134,8 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 /* The same with at least `pages` pages per side (the battery log keeps the count its start line gave). */
 - (void)sample:(void(^)(void))done minimumPages:(unsigned)pages;
 /* The level read made when glasses connect, for the Home card (C37): page 0 of each chip (L0 R0, the same READ_PAGE
- * frames a readout or a sample starts with) and nothing else; staged like a sample, then shown, also when partial. Sends
+ * frames a readout or a sample starts with) and nothing else; staged like a sample, then shown only when both page 0
+ * replies came back (cut short, it leaves the readout as it was). Sends
  * nothing while the link is busy, when a readout of these glasses is known, when not allowed, or unless the capability bits are known to carry the readout
  * (stricter than readAll, which also tries with no sample). A readout or sample asked for while it runs takes over. */
 - (void)readLevels:(void(^)(void))done;
@@ -202,7 +203,8 @@ TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *link);
  * a side is empty, so one side alone would read as the whole battery. */
 TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
 /* When the Home card's level read (readLevels) is tried: once per start, `delay` seconds after it, and while the
- * capability bits are not known yet or the link is busy, at most `tries` more times 4 s apart. A start replaces the one
+ * capability bits are not known yet, the link is busy, or a levels read was cut short, at most `tries` more times 4 s
+ * apart. A start replaces the one
  * before. A try sends nothing and stops when the connected peer is no longer the one at the start, the log records
  * (its samples read both sides), the glasses lack the readout, or a readout of these glasses is known. `after` runs a
  * block later on the main queue (dispatch_after in the app); `done` runs after a levels read ends. */

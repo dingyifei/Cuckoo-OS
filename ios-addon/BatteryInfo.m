@@ -130,7 +130,11 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
 - (double)now{return _clock?_clock():Now();}
 - (void)finish:(NSString *)note result:(unsigned)result{
  uint8_t op=_holdOp;
- if(!op){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
+ /* A levels read counts only with both page 0 replies (also ones that found a side unreadable). Cut short (a LIMIT, a
+    hold, a readout or sample taking over, a cancel, the timeout, a failed send), it leaves the readout as it was, so it
+    is tried again. */
+ BOOL keep=!_levelsRead||((_stage[0].have&1)&&(_stage[1].have&1));
+ if(!op&&keep){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
  _staged=NO;_levelsRead=NO;_note=note;_lastResult=result;_request=0;_holdOp=0;_epoch++;void(^done)(void)=_done;_done=nil;
  if(op==TBQ_OP_LIMIT){if(_holdEnded)_holdEnded(op,(uint16_t)(_limitTarget<<8|_limitFlags),result,result==TBA_R_OK?_limit:NULL);}
  else if(op&&_holdEnded)_holdEnded(op,_holdPeriods,result,result==TBA_R_OK?_hold:NULL);
@@ -305,7 +309,8 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *l){
   typeof(self) s=weak;if(!s||mine!=s->_epoch)return;TIOBatteryLink *l=s->_link;
   if(![l.currentPeer isEqual:peer]||(s->_recording&&s->_recording())||l.unsupported||l.known)return;
   if(!l.supported||l.busy){if(tries)[s start:4 tries:tries-1];return;}
-  [l readLevels:s->_done];
+  /* A levels read cut short leaves nothing known: the next look comes 4 s later, within the same tries. */
+  [l readLevels:^{typeof(self) t=weak;if(!t)return;if(t->_done)t->_done();if(mine==t->_epoch&&!t->_link.known&&tries)[t start:4 tries:tries-1];}];
  });
 }
 @end

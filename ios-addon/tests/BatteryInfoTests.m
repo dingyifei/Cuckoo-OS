@@ -73,7 +73,7 @@ static void Caps(void){
  assert(TIOBatteryHoldPeriods[0]==20&&TIOBatteryHoldPeriods[1]==120&&TIOBatteryHoldPeriods[2]==TBH_CAP_PERIODS);
 }
 
-typedef struct {BOOL leftDead,rightDead,blocked,unsafe,mute,wrongRequest,wrongChip,wrongOp,otherDevice;unsigned muteAfter,blockAfter;unsigned commands,reads;TBQCommand last;TBHold hold;uint64_t ticks;} Glasses;
+typedef struct {BOOL leftDead,rightDead,blocked,unsafe,mute,wrongRequest,wrongChip,wrongOp,otherDevice;unsigned muteAfter,blockAfter;BOOL failSend;unsigned commands,reads;TBQCommand last;TBHold hold;uint64_t ticks;} Glasses;
 static int ChipRead(void *ctx,unsigned chip,uint16_t reg,uint16_t *out){
  Glasses *g=ctx;g->reads++;if((chip==0&&g->leftDead)||(chip==1&&g->rightDead))return -5;*out=(uint16_t)((chip?0x7000:0x3000)|reg);return 0;
 }
@@ -96,6 +96,7 @@ static NSDictionary *Event(TBAReply r,NSString *peer){
   _link=[[TIOBatteryLink alloc]initWithPeer:^{return w.peer;} allowed:^BOOL{return w.allowed;} caps:^uint32_t{return w.caps;} send:^BOOL(NSData *d){
    Fixture *f=w;[f.wires addObject:d];uint8_t raw[32];TBQCommand q;
    assert(d.length==74&&!memcmp((const uint8_t *)d.bytes+6,"TBQ:",4)&&tba_uncarrier(d.bytes,d.length,raw,false)&&tbq_decode(raw,32,&q));
+   if(f->g.failSend)return NO;
    f->g.commands++;f->g.last=q;if(f->g.mute||(f->g.muteAfter&&f->g.commands>f->g.muteAfter))return YES;
    if(f->g.blockAfter&&f->g.commands>f->g.blockAfter)f->g.blocked=YES;
    TBAReply r;   /* the firmware's own answer */
@@ -720,7 +721,27 @@ static void AfterReadout(void){@autoreleasepool{
   printf("age readout then charging, 11 s on: left %ld right %ld oldWords %d\n",(long)v.level[0],(long)v.level[1],v.oldWords);
   assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x7006)&&!v.oldWords);}
 }}
+/* C37(52): a levels read counts only when both page 0 replies came back. Cut short (a LIMIT or HOLD, a cancel, the 3 s
+   timeout, a failed send), it leaves the readout unknown and the scheduler tries again. */
+static void ShortLevels(void){@autoreleasepool{
+ /* A LIMIT before any page 0 reply: not known, a retry queued, which then reads both. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];
+  TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:nil];
+  f->g.mute=YES;[sch start:3 tries:3];[later runOne];assert(f.link.levelsReading&&f.wires.count==1);f->g.mute=NO;
+  [f.link limit:80 flags:0 done:nil];
+  printf("short levels read cut by a LIMIT: known %d readAt %d retry queued %lu\n",f.link.known,f.link.readAt!=nil,(unsigned long)later.blocks.count);
+  assert(!f.link.known&&!f.link.readAt&&later.blocks.count==1);
+  [later runOne];assert(f.link.known&&f.wires.count==4);TIOBatterySide l=[f.link side:0],r=[f.link side:1];assert((l.have&1)&&(r.have&1));}
+ /* L0 back, R0 lost: the 3 s timeout. */
+ {Fixture *f=[Fixture new];f->g.muteAfter=1;[f.link readLevels:f.cb];assert(f.link.busy&&f.wires.count==2);WaitIdle(f.link);
+  printf("short levels read timed out: known %d\n",f.link.known);assert(f.done==1&&!f.link.known&&!f.link.readAt);}
+ /* Cancelled (the app went to the background), and a send that failed. */
+ {Fixture *f=[Fixture new];f->g.mute=YES;[f.link readLevels:f.cb];[f.link cancel];assert(f.done==1&&!f.link.known);}
+ {Fixture *f=[Fixture new];f->g.failSend=YES;[f.link readLevels:f.cb];assert(f.done==1&&!f.link.busy&&!f.link.known);}
+ /* A HOLD after L0 came back: not known either. */
+ {Fixture *f=[Fixture new];f->g.muteAfter=1;[f.link readLevels:nil];f->g.muteAfter=0;[f.link hold:20 done:nil];assert(f.link.holdKnown&&!f.link.known);}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}
