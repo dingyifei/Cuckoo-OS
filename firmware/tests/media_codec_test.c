@@ -47,7 +47,7 @@ static void codec(void) {
   tmr_encode(raw, &rp); assert(tmr_decode(raw, 32, &rp2) && rp2.live == TMR_LIVE_RESTART);
   rp.live = TMR_LIVE_LAST + 1; tmr_encode(raw, &rp); assert(!tmr_decode(raw, 32, &rp2));
   // TMQ1 op 2 (counters): byte 6 is the page, below TMC_PAGES; ops above 2 stay refused. TMR1 never carries op 2.
-  assert(TMC_PAGES * TMC_WORDS_PER_PAGE >= TMC_WORDS && TMC_PAGES < 256 && TMC_WORDS == 44 && TMC_PAGES == 11);   /* TMG24 (94) appended words 38 and 39, (102) words 40 to 43 */
+  assert(TMC_PAGES * TMC_WORDS_PER_PAGE >= TMC_WORDS && TMC_PAGES < 256 && TMC_WORDS == 48 && TMC_PAGES == 12);   /* TMG24 (94) appended words 38 and 39, (102) words 40 to 43 */
   q = (TMQCommand){.request = 9, .op = TMQ_COUNTERS, .on = 0};
   for (unsigned pg = 0; pg < TMC_PAGES; pg++) { q.on = (uint8_t)pg; tmq_encode(raw, &q); assert(tmq_decode(raw, 32, &q2) && q2.op == TMQ_COUNTERS && q2.on == pg && q2.request == 9); }
   q.on = TMC_PAGES; tmq_encode(raw, &q); assert(!tmq_decode(raw, 32, &q2));
@@ -60,6 +60,9 @@ static void codec(void) {
   tmc_encode(raw, &cp); tms_carrier(car, raw, true); assert(tms_uncarrier(car, 74, back, true) && tmc_decode(back, 32, &cp2));
   assert(cp2.request == 77 && cp2.page == 3 && cp2.pages == TMC_PAGES && !memcmp(cp2.words, cp.words, sizeof cp.words));
   assert(!tmr_decode(back, 32, &rp2) && !tmq_decode(back, 32, &q2));
+  cp.pages=11; cp.page=10; tmc_encode(raw,&cp);
+  assert(tmc_decode(raw,32,&cp2) && cp2.pages==11 && cp2.page==10 && cp2.words[2]==cp.words[2]);
+  puts("11-page reply: PASS");
   cp.page = TMC_PAGES; tmc_encode(raw, &cp); assert(!tmc_decode(raw, 32, &cp2));
   cp.page = 0; cp.request = 0; tmc_encode(raw, &cp); assert(!tmc_decode(raw, 32, &cp2));
   cp.request = 1; tmc_encode(raw, &cp); raw[12] ^= 1; assert(!tmc_decode(raw, 32, &cp2));
@@ -86,6 +89,48 @@ static void utf8(void) {
   }
 }
 
+static void playback_forms(void) {
+  static const struct { const char *value; size_t n; int play, rate; uint32_t ms; unsigned cut; } cases[] = {
+#define FORM(v,p,r,t) {v,sizeof(v)-1,p,r,t,0}
+    FORM(",,",-1,0,0), FORM(",1,20",-1,0,0),
+    FORM("1,,2",1,0,2000), FORM("1,NaN,2",1,0,2000), FORM("1,-Inf,2",1,0,2000),
+    FORM("2,1,",2,0,0), FORM("2,1,nan",2,0,0), FORM("2,1,inf",2,0,0),
+    FORM("1,1,-3",1,100,0), FORM("1,-2.5e-1,42",1,-25,42000), FORM("1,1,2e2",1,100,200000),
+    FORM("1,1e-30,1e-99",1,0,0), FORM("1,1,1e90",1,100,UINT32_MAX),
+    FORM("+1,+1,+2",1,100,2000), FORM("1.,1.,2.",1,100,2000),
+    FORM("1,1,2\0",1,100,2000), FORM("1,1,2\r\n ",1,100,2000),
+    FORM("1,400,1",1,32767,1000), FORM("1,-400,1",1,-32767,1000),
+    {"3,2,42",6,3,0,0,1}
+#undef FORM
+  };
+  for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+    uint8_t b[48]={0,1,cases[i].cut}; memcpy(b+3,cases[i].value,cases[i].n);
+    TMPSnapshot s={.have_state=true};
+    bool ok=tmp_apply(&s,b,3+cases[i].n,0)==TMP_STATE && s.have_state==(cases[i].play>=0) &&
+      (!s.have_state || (s.play==cases[i].play && s.rate100==cases[i].rate && s.elapsed_ms==cases[i].ms));
+    printf("playback form %zu: %s\n",i+1,ok?"PASS":"FAIL"); assert(ok);
+  }
+  const char *duration[]={"abc","-2","Infinity"};
+  for (size_t i=0;i<3;i++) {
+    TMPSnapshot s={.duration_ms=17};
+    bool ok=apply(&s,2,3,0,duration[i],0)==TMP_TRACK && !s.duration_ms;
+    printf("unknown duration %zu: %s\n",i+1,ok?"PASS":"FAIL"); assert(ok);
+  }
+}
+
+static void reject_codes(void) {
+  static const struct { const char *frame; size_t len; uint32_t code; } cases[]={
+    {"",0,0x3100ffff}, {"\0\1\1,,,,",7,0xf2040100},
+    {"\0\1\0" "1.0001,1,0",13,0x0c0a0100}, {"\0\1\0" "1,1,oops",11,0x29080100}
+  };
+  for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
+    TMPSnapshot s={0}; const uint8_t *v=(const uint8_t *)cases[i].frame;
+    uint32_t code=tmp_reject_code(v,cases[i].len);
+    printf("reject: 0x%08x\n",(unsigned)code);
+    assert(tmp_apply(&s,v,cases[i].len,0)==TMP_BAD && code==cases[i].code);
+  }
+}
+
 static void parser(void) {
   int32_t v;
   assert(tmp_milli("215.379", 7, &v) && v == 215379);
@@ -98,7 +143,7 @@ static void parser(void) {
   assert(apply(&s, 2, 0, 0, "Artist", 0) == TMP_TRACK && s.track_generation == 2);
   assert(apply(&s, 2, 1, 1, "Album", 0) == TMP_TRACK && (s.truncated & TMN_TRUNC_ALBUM));  /* the phone's truncated flag */
   assert(apply(&s, 2, 3, 0, "215.379", 0) == TMP_TRACK && s.duration_ms == 215379);
-  assert(apply(&s, 2, 3, 0, "abc", 0) == TMP_BAD && s.duration_ms == 215379);              /* malformed: nothing changes */
+
   char longt[200]; memset(longt, 'x', 150); longt[150] = 0;
   assert(apply(&s, 2, 2, 0, longt, 0) == TMP_TRACK && s.title_len == TMN_TITLE_BYTES && (s.truncated & TMN_TRUNC_TITLE));
   char cjk[200] = ""; for (unsigned i = 0; i < 40; i++) strcat(cjk, "\xe4\xb8\xad");
@@ -111,7 +156,7 @@ static void parser(void) {
   assert(apply(&s, 0, 1, 0, "2,-2.0,10", 0) == TMP_STATE && s.rate100 == -200 && tmp_elapsed_at(&s, 20000) == 0);
   assert(apply(&s, 0, 1, 0, "0,0.0,5.5", 0) == TMP_STATE && tmp_elapsed_at(&s, 999999) == 5500);
   assert(apply(&s, 0, 1, 0, "4,1,1", 0) == TMP_BAD && apply(&s, 0, 1, 0, "1,1", 0) == TMP_BAD && apply(&s, 0, 1, 0, "1,1,1,1", 0) == TMP_BAD &&
-         apply(&s, 0, 1, 0, "1.5,1,1", 0) == TMP_BAD && apply(&s, 0, 1, 0, "1,1,-3", 0) == TMP_BAD);
+         apply(&s, 0, 1, 0, "1.5,1,1", 0) == TMP_BAD);
   assert(apply(&s, 0, 1, 0, "", 0) == TMP_STATE && !s.have_state);
   for (unsigned i = 0; i < 100000; i++) { uint8_t x[40]; size_t n = rnd() % 41; for (size_t j = 0; j < n; j++) x[j] = rnd() % 4 ? (uint8_t)("0123456789.,-"[rnd() % 13]) : rnd();
     if (n) x[0] = rnd() % 3; if (n > 1) x[1] = rnd() % 4;
@@ -228,7 +273,7 @@ static void uplink(void) {
 }
 
 int main(void) {
-  codec(); utf8(); parser(); store(); uplink();
+  playback_forms(); reject_codes(); codec(); utf8(); parser(); store(); uplink();
   puts("PASS media_codec: TMN1/TMQ1/TMR1/TMC1 codec and carriers, whole-value UTF-8, Entity Update parser, TMS1 banks, uplink rate and join");
   return 0;
 }

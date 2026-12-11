@@ -64,6 +64,7 @@ typedef struct {
     uint8_t pre_status;                /* status of the claimed completion before our result (0xff: none) */
     volatile uint8_t off_reason, off_phase; volatile uint32_t off_ms;
     volatile uint32_t overdue, overdue_ms; volatile uint8_t overdue_phase;   /* steps past their deadline; the last one's tick and phase */
+    uint32_t bad_first, bad_last, bad_last_ms;
   } cnt;
   void *stock_ctx;                     /* passed to every TMAStock call (device: the resolved stock addresses) */
   /* The snapshot, single writer, seqlock: odd while being written. */
