@@ -111,10 +111,13 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
  TMFit fit=tm_fit_current(cur,f->current,sizeof f->current);tm_one_line(next,TIO_CORE_W,TM_NEXT_FONT,f->next,sizeof f->next);
  /* Band T: the control hint (lens-high, fading) for TIO_HINT_MS after entry and every input, else the track in lens-mid. */
  bool hint=tio_hint_visible(&c->hint,now);uint32_t color=hint?tio_hint_color(&c->hint,now):TIO_LENS_MID;
- if(hint)copy_text(f->track,sizeof f->track,tio_text(c->music.playing?TT_MUSIC_CONTROLS_PAUSE:TT_MUSIC_CONTROLS_PLAY,lang));
- else {const char *title=c->waiting?tio_text(TT_MUSIC_TITLE,lang):c->music.title;size_t n=0;while(n<sizeof f->track-1&&title[n]&&n<95){f->track[n]=title[n];n++;}
-  if(!c->waiting&&c->music.artist[0]&&n+8<sizeof f->track){f->track[n++]=' ';f->track[n++]=(char)0xc2;f->track[n++]=(char)0xb7;f->track[n++]=' ';for(unsigned k=0;k<80&&c->music.artist[k]&&n<sizeof f->track-1;k++)f->track[n++]=c->music.artist[k];}
-  f->track[n]=0;}
+ /* The row's text is put together in `next` (free once f->next is cut), within the track's own size, then cut to one line into f->track. */
+ char *t=next;_Static_assert(sizeof next>=sizeof f->track,"the track's text fits the scratch row");
+ if(hint)copy_text(t,sizeof f->track,tio_text(c->music.playing?TT_MUSIC_CONTROLS_PAUSE:TT_MUSIC_CONTROLS_PLAY,lang));
+ else {const char *title=c->waiting?tio_text(TT_MUSIC_TITLE,lang):c->music.title;size_t n=0;while(n<sizeof f->track-1&&title[n]&&n<95){t[n]=title[n];n++;}
+  if(!c->waiting&&c->music.artist[0]&&n+8<sizeof f->track){t[n++]=' ';t[n++]=(char)0xc2;t[n++]=(char)0xb7;t[n++]=' ';for(unsigned k=0;k<80&&c->music.artist[k]&&n<sizeof f->track-1;k++)t[n++]=c->music.artist[k];}
+  t[n]=0;}
+ tm_track_line(t,f->track,sizeof f->track);
  tm_art_tile(c->music.cover_ready?c->music.cover:NULL,f->pixels);
  c->api.buffer(NULL,c->canvas,f->pixels,TM_ART,TM_ART);
  /* Each 16 px row's font for its text (option b, text_px16); row_font writes only a change. A hidden row keeps its last choice. */

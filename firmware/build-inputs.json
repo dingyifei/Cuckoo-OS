@@ -905,7 +905,7 @@
     },
     {
       "source": "music-runtime-v1/music_service.c",
-      "sha256": "bacb3b6f1161ebc6dfb32e17729b5dd081c3a89391e731ae93001647aa1c2710"
+      "sha256": "cd0e3c5e93310c9654248331c6aa2204f1371f8957b52ea0fa182a4c5d4f43fe"
     },
     {
       "source": "navigation-runtime-v1/nav_lvgl.c",
