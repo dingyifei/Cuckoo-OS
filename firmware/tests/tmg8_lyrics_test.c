@@ -120,6 +120,15 @@ int main(void){
   assert(!tm_text_px16("Morning\xe2\x80\x8bLight",test_covers));                                      /* U+200B */
   assert(!tm_text_px16("a\xc2\x85""b",test_covers)&&!tm_text_px16("a\xff""b",test_covers));                 /* C1 NEL, bad UTF-8 */
   assert(!tm_text_px16("\xe5\x80\x91",test_covers)&&tm_text_px16("",test_covers));}                      /* 們 (not covered); empty */
+ /* The current lyric's 16 px step is checked on its wrapped text (music_service.c render), whose rows are joined by '\n'. A row break
+  * is not a glyph: covered rows stay turbo-px16, Latin and Chinese; an uncovered glyph on any row, or a refused unit, is still stock 16. */
+ {char out[TM_CUR_CAP];
+  TMFit f=tm_fit_current("The morning light is falling on the streets we used to know and every window glows with the stories of the city we have loved for years",out,sizeof out);
+  assert(f.step==3&&f.lines>=3&&strchr(out,'\n')&&tm_text_px16(out,test_covers));
+  char zh[TM_CUR_RAW];size_t o=0;for(unsigned i=0;i<50;i++){memcpy(zh+o,"\xe5\x9f\x8e\xe5\xb8\x82",6);o+=6;}zh[o]=0;   /* 城市 x 50: 100 hanzi */
+  f=tm_fit_current(zh,out,sizeof out);assert(f.step==3&&f.lines==4&&strchr(out,'\n')&&tm_text_px16(out,test_covers));
+  assert(tm_text_px16("a\nb",test_covers)&&!tm_text_px16("a\n\xe5\x80\x91",test_covers)&&!tm_text_px16("a\n\xef\xbf\xbd",test_covers));
+  assert(!tm_text_px16("a\rb",test_covers)&&!tm_text_px16("a\tb",test_covers));}                          /* only the row break is skipped */
  /* Bad bytes never swallow the tail: CRLF, tabs, zero width spaces, stray continuation bytes. */
  check("hello world\r",1,false);check("a\tb\nc",1,false);check("one\xe2\x80\x8b""two three",1,false);check("bad \x80 byte \xff here",1,false);
  {char b[64]="a\xe2\x80\x8b\r\tb\n c";tm_clean(b);assert(!strcmp(b,"a b  c"));char c2[16]="";tm_clean(c2);assert(!*c2);}
