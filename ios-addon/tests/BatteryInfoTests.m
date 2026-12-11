@@ -702,7 +702,25 @@ static void OldWords(void){@autoreleasepool{
   m->why[0]=m->why[1]=TBL_WHY_CHARGING;t+=1;Query(f);v=TIOBatteryShownLevels(f.link);
   assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x2000)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x2100)&&!v.oldWords);}
 }}
+/* C37(51): the checker's three cases, in the order the app produces them (a readout, then the LIMIT or QUERY that
+   follows it): a word beats the readout only when it was just read, by its WHY and its age. */
+static void AfterReadout(void){@autoreleasepool{
+ __block double t=3000;
+ for(unsigned k=0;k<2;k++){Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.link.clock=^double{return t;};TBLimit *m=&f->g.hold.limit;m->target=80;
+  for(unsigned c=0;c<2;c++){m->level_ok[c]=1;m->level[c]=c?0x2100:0x2000;if(k){f->g.hold.last[c]=(uint32_t)f->g.ticks;m->why[c]=TBL_WHY_FULL_ONCE;}}
+  [f.link readAll:f.cb];t+=0.3;Query(f);assert([f.link limitWord:TBL_W_WHY_LEFT]==(k?TBL_WHY_FULL_ONCE:TBL_WHY_NO_SOURCE));
+  TIOBatteryLevels v=TIOBatteryShownLevels(f.link);
+  printf("age readout then %s: left %ld right %ld oldWords %d\n",k?"FULL_ONCE":"NO_SOURCE",(long)v.level[0],(long)v.level[1],v.oldWords);
+  assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x7006)&&!v.oldWords);}
+ /* A readout, a CHARGING reply (its words win), then 11 s: the readout again, not the old pair. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.link.clock=^double{return t;};TBLimit *m=&f->g.hold.limit;m->target=80;
+  for(unsigned c=0;c<2;c++){m->level_ok[c]=1;m->level[c]=c?0x2100:0x2000;f->g.hold.last[c]=(uint32_t)f->g.ticks;m->why[c]=TBL_WHY_CHARGING;}
+  [f.link readAll:f.cb];t+=0.3;Query(f);TIOBatteryLevels v=TIOBatteryShownLevels(f.link);assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x2000)&&!v.oldWords);
+  t+=11;v=TIOBatteryShownLevels(f.link);
+  printf("age readout then charging, 11 s on: left %ld right %ld oldWords %d\n",(long)v.level[0],(long)v.level[1],v.oldWords);
+  assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x7006)&&!v.oldWords);}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

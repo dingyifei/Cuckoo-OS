@@ -270,12 +270,12 @@ TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *l){
   if(TIOBatteryWord(&side,TIOBatRepSOC,&w))readout[c]=TIOBatteryShownLevel(w);
   uint16_t level=words?[l limitWord:TBL_W_LEVEL_LEFT+c]:TBL_LEVEL_NONE;unsigned why=words?[l limitWord:TBL_W_WHY_LEFT+c]:TBL_WHY_OFF;
   /* The newer of the two: the readout's page 0 reply (also one that found the side unreadable) or the LIMIT reply. Only
-     a word the glasses just read (WHY charging, held, low VCell) competes on time with a readout: off the charger they
-     keep sending the last charge's level (NO_SOURCE), and a reply that came back after the readout says nothing about
-     when its word was read. Without a readout of the side any word may stand, as one of a pair (below). A word the
-     glasses say they could not read now (NO_LEVEL, UNSAFE) is not a level. */
-  BOOL justRead=why==TBL_WHY_CHARGING||why==TBL_WHY_HELD||why==TBL_WHY_LOW_VCELL;
-  BOOL newer=level!=TBL_LEVEL_NONE&&l.limitAt>side.at[0]&&(justRead||!side.at[0])&&why!=TBL_WHY_NO_LEVEL&&why!=TBL_WHY_UNSAFE;
+     a word just read (LevelJustRead: WHY charging, held or low VCell, and a reply at most TIOBatteryLevelFreshSeconds
+     old) competes on time with a readout: off the charger the glasses keep sending the last charge's level
+     (NO_SOURCE), and a reply that came back after the readout says nothing about when its word was read. Without a
+     readout of the side any word may stand, as one of a pair (below). A word the glasses say they could not read now
+     (NO_LEVEL, UNSAFE) is not a level. */
+  BOOL newer=level!=TBL_LEVEL_NONE&&l.limitAt>side.at[0]&&(!side.at[0]||LevelJustRead(l,c))&&why!=TBL_WHY_NO_LEVEL&&why!=TBL_WHY_UNSAFE;
   if(newer){out.level[c]=TIOBatteryShownLevel(level);old[c]=!LevelJustRead(l,c);}else out.level[c]=readout[c];
  }
  /* Words not just read stand only next to other such words: next to a fresh value or an empty side, the side falls
