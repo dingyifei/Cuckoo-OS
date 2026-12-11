@@ -43,7 +43,7 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
  NSUInteger _revision,_pollSerial,_viewRevision,_resumeRevision,_resumeViewRevision;
  BOOL _resumePending,_lyricsEnabled,_coverLoading,_lyricsLoading;
  BOOL _demo;   // the test bench's fake song is up: no Spotify poll, no Spotify calls
- // TMG24: _state is the glasses' now playing (music from any app). Only ever YES while Spotify is not signed in.
+ // The selected song and its assets belong to the glasses feed, not the last Spotify poll.
  BOOL _fromGlasses,_pollAgain;
  NSDictionary *_spotifyState;NSArray *_feedIdentity;
  NSTimeInterval _spotifyAt,_spotifyClockAt,_pausedSince;
@@ -198,6 +198,9 @@ static BOOL SameTrack(NSDictionary *a,NSDictionary *b){
  NSDictionary *g=TIOMediaSourceAvailable()?TIOMediaNowPlaying():nil;
  return Trim(g[@"title"]).length?g:nil;
 }
+- (void)beginTrack:(NSString *)key{
+ ++_ticket;_trackID=[key copy];_cover=nil;_gray=nil;_lyrics=nil;_coverLoading=_lyricsLoading=NO;
+}
 - (void)chooseOwner{
  if(_demo)return;
  NSTimeInterval at=[self ownerTime];
@@ -210,14 +213,14 @@ static BOOL SameTrack(NSDictionary *a,NSDictionary *b){
  else takeGlasses=g&&(!s||_fromGlasses);
  if(takeGlasses){[self applyGlasses:g];return;}
  if(!s){BOOL had=_state!=nil;
-  if(had){++_ticket;_trackID=nil;_cover=nil;_gray=nil;_coverLoading=_lyricsLoading=NO;}
+  if(had)[self beginTrack:nil];
   _fromGlasses=NO;_state=nil;_sample=(TMClockSample){.at=TMPlayerUptime()};_fetchedAt=_sample.at;_lyrics=[self idleLyrics];
   _status=TMSpotifyAuth.shared.signedIn?TIOText(@"music.nothing"):TMPlayerStatus(TMSpotifyAuth.shared.clientID.length?TMSpotifySignedOut:TMSpotifyNotConfigured);
   BOOL resumed=[self finishResume];if(had&&_bridge.active&&!resumed)[self showOnGlasses];return;
  }
  TMClockSample cur={.playing=sp,.position_ms=[s[@"progress_ms"] unsignedIntValue],.duration_ms=[s[@"duration_ms"] unsignedIntValue],.at=_spotifyClockAt};
- NSString *track=TMPlayerTrackKey(s);BOOL changed=_fromGlasses||![track isEqual:_trackID],drifted=TMClockDrifted(_sample,cur);
- if(changed){++_ticket;_trackID=[track copy];_cover=nil;_gray=nil;_lyrics=nil;_coverLoading=_lyricsLoading=NO;}
+ NSString *track=[@"spotify:" stringByAppendingString:TMPlayerTrackKey(s)];BOOL changed=![track isEqual:_trackID],drifted=TMClockDrifted(_sample,cur);
+ if(changed)[self beginTrack:track];
  _fromGlasses=NO;_state=s;_sample=cur;_fetchedAt=cur.at;_status=sp?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
  [self fetchAssets];BOOL resumed=[self finishResume];if(changed&&_glasses&&!resumed)[self showOnGlasses];
  else if(!changed&&drifted)[_bridge changed];
@@ -255,10 +258,10 @@ static BOOL SameTrack(NSDictionary *a,NSDictionary *b){
   if(s->_sentTicket==s->_ticket)[s->_bridge assetsCover:nil lyrics:s->_lyrics];
  });}];
 }
-// ---- Music from any app (TMG24): the glasses' now playing while Spotify is not signed in ----------------------------------
+// ---- Music from any app (TMG24): the glasses' playback when selected by chooseOwner ----------------------------------
 - (void)mediaChanged:(NSNotification *)notification{__weak typeof(self) weak=self;TMPlayerOnMain(^{[weak syncGlassesSource];});}
 // Takes the glasses' complete track and latest state into _state, as a poll does for Spotify: a new track gets a new ticket,
-// lyrics through lrclib and no cover; the same track with a drifted clock re-sends the clock. Signed in, Spotify owns _state.
+// lyrics through lrclib and no cover; the same track with a drifted clock re-sends the clock. The owner is chosen after the Spotify poll.
 - (void)syncGlassesSource{
  if(_demo)return;
  NSDictionary *g=[self feedSong];
@@ -282,8 +285,8 @@ static BOOL SameTrack(NSDictionary *a,NSDictionary *b){
  // The duration is part of the key: an app can publish it after the title, and the glasses then send the same text with the
  // real duration. That set is a new track here, so lyrics asked with duration 0 (lrclib finds none) are asked again with it.
  // The duration changes only with the glasses' track generation, never with the clock, so this asks once per set.
- NSString *track=[NSString stringWithFormat:@"%@\x1f%u",TMPlayerTrackKey(state),duration];BOOL changed=!_fromGlasses||![track isEqual:_trackID];BOOL drifted=TMClockDrifted(_sample,cur);
- if(changed){++_ticket;_trackID=[track copy];_cover=nil;_gray=nil;_lyrics=nil;_coverLoading=_lyricsLoading=NO;}
+ NSString *track=[NSString stringWithFormat:@"glasses:%@\x1f%u",TMPlayerTrackKey(state),duration];BOOL changed=![track isEqual:_trackID];BOOL drifted=TMClockDrifted(_sample,cur);
+ if(changed)[self beginTrack:track];
  _fromGlasses=YES;_sample=cur;_state=state;_fetchedAt=at;_status=playing?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
  [self fetchGlassesLyrics];
  BOOL resumed=[self finishResume];if(changed&&_glasses&&!resumed)[self showOnGlasses];

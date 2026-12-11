@@ -45,7 +45,10 @@ NSDictionary *TIOMediaNowPlaying(void){return Now;}
 
 static BOOL SignedIn;
 static NSDictionary *Spotify;
-static unsigned Polls,Opens,Clocks;
+static unsigned Polls,Opens,Clocks,StaleAssets;
+static BOOL HoldPoll;
+static void(^AnswerPoll)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval);
+static dispatch_block_t LateLyrics;
 static double OwnerTime=100;
 static NSMutableArray<NSString *> *LookupIDs;
 @interface FakeSource:NSObject
@@ -54,7 +57,7 @@ static NSMutableArray<NSString *> *LookupIDs;
 - (BOOL)signedIn{return SignedIn;}
 - (NSString *)clientID{return @"fixture";}
 - (double)backoffUntil{return 0;}
-- (void)player:(void(^)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval))done{Polls++;done(Spotify,TMSpotifyOK,0);}
+- (void)player:(void(^)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval))done{Polls++;if(HoldPoll)AnswerPoll=[done copy];else done(Spotify,TMSpotifyOK,0);}
 @end
 @interface SourcePlayer:TMPlayer
 @end
@@ -66,6 +69,7 @@ static NSMutableArray<NSString *> *LookupIDs;
 @implementation SourceBridge
 - (BOOL)active{return YES;}
 - (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{Opens++;}
+- (void)assetsCover:(NSData *)cover lyrics:(NSArray *)lyrics{if([lyrics.firstObject[@"text"] isEqual:@"late A"])StaleAssets++;}
 - (void)changed{Clocks++;}
 - (void)pump{}
 @end
@@ -84,6 +88,7 @@ static NSMutableArray<NSNumber *> *Asks;
 - (instancetype)initWithHTTP:(TMSpotifyHTTP)http{return [super init];}
 - (void)lyricsForID:(NSString *)trackID title:(NSString *)title artist:(NSString *)artist album:(NSString *)album durationMs:(uint32_t)durationMs done:(void(^)(NSArray *,NSString *,BOOL))done{
  [Asks addObject:@(durationMs)];[LookupIDs addObject:trackID];
+ if([title isEqual:@"App A"]){LateLyrics=^{done(@[@{@"ms":@0,@"text":@"late A"}],@"synced",NO);};return;}
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((durationMs?0:0.3)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
   if(durationMs)done(@[@{@"ms":@0,@"text":@"line one"},@{@"ms":@5000,@"text":@"line two"}],@"synced",NO);else done(@[],@"none",NO);
  });
@@ -147,6 +152,14 @@ int main(int argc,char **argv){@autoreleasepool{
  Publish(@"Other app",180000,100,YES);
  printf("T2 remote ownership: glasses %d, held %d, expired %d, resumed %d\n",first,held,expired,player.glassesSource);
  assert(first&&held&&expired&&player.glassesSource);
+ // T4: don't open the provisional AMS version of the Spotify song while its forced poll is outstanding.
+ Publish(@"App A",180000,0,YES);unsigned was=Opens;HoldPoll=YES;
+ Publish(@"Local",194500,0,YES);BOOL waited=Opens==was&&[player.song[@"name"] isEqual:@"App A"];
+ HoldPoll=NO;assert(AnswerPoll);AnswerPoll(Spotify,TMSpotifyOK,0);AnswerPoll=nil;
+ BOOL oneOpen=!player.glassesSource&&Opens==was+1;LateLyrics();LateLyrics=nil;
+ NSMutableDictionary *paused=[Spotify mutableCopy];paused[@"playing"]=@NO;Spotify=paused;Publish(@"App B",214000,0,YES);
+ printf("T4 handoff: waited %d, one OPEN %d, late assets %u, glasses %d\n",waited,oneOpen,StaleAssets,player.glassesSource);
+ assert(waited&&oneOpen&&!StaleAssets&&player.glassesSource&&[player.song[@"name"] isEqual:@"App B"]);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
