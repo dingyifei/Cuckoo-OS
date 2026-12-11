@@ -8,6 +8,7 @@
 #import "ExperimentalOTAFlash.h"
 #import "TIOLanguage.h"
 #import "MediaSwitch.h"
+#import "TDPhoneBridge.h"
 #import "music.h"
 #import <ImageIO/ImageIO.h>
 #import <Security/Security.h>
@@ -56,7 +57,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:@"TurboIOMusicCookiesV1",(__bridge id)kSecAttrAccount:@"netease"});
    [defaults setBool:YES forKey:@"TurboMusicNetEaseCleanedV1"];
   }
-  _bridge=[TMMusicBridge new];_bridge.peerFileInFlight=^{return TNVFileInFlight();};_ticket=1;_revision=1;
+  _bridge=[TMMusicBridge new];_bridge.peerFileInFlight=^{return TNVFileInFlight();};
+  _bridge.glassesMusic=^TMGlassesMusic{return TMGlassesMusicFor(TDGlassesCaps(),TIOMediaSupported());};_ticket=1;_revision=1;
   _mode=MAX(0,MIN(2,[defaults integerForKey:@"TurboMusicDisplayModeV1"]));
   _glasses=[defaults boolForKey:@"TurboMusicGlassesV1"];
   _lyricsEnabled=[defaults boolForKey:@"TurboSpotifyLyricsV1"];

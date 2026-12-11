@@ -729,6 +729,8 @@
 {"key":"mode3 / status0：测试同一句文字更新；观察覆盖还是追加、是否闪屏。检测到字幕音频消息立即停止；没有音频包不等于全链路未采音。","en":"mode3 / status0: Test updates to the same line of text; check whether it replaces or appends and whether the display flashes. Stop immediately if a caption audio message is detected; no audio packet does not prove that no audio was captured anywhere in the pipeline."}
 {"key":"music.advanced","en":"Advanced","zh":"高级"}
 {"key":"music.bridge.busy","en":"The glasses are on another page. Open Music on the glasses to resume.","zh":"眼镜正停在其他页面。请在眼镜上打开音乐以继续。"}
+{"key":"music.bridge.idle","en":"Nothing sent to the glasses yet","zh":"尚未向眼镜发送内容"}
+{"key":"music.bridge.idleUnknown","en":"Not synced yet","zh":"尚未同步"}
 {"key":"music.bridge.noSession","en":"The glasses closed the music page. Open Music on the glasses to resume.","zh":"眼镜已关闭音乐页。请在眼镜上打开音乐以继续。"}
 {"key":"music.callback.copy","en":"Copy callback log","zh":"复制回调日志"}
 {"key":"music.callback.none","en":"No callback received this session","zh":"本次会话尚未收到回调"}
@@ -1422,7 +1424,6 @@
 {"key":"尚无查询","en":"No query yet"}
 {"key":"尚未停止","en":"Not stopped yet"}
 {"key":"尚未初始化","en":"Not initialized yet"}
-{"key":"尚未同步 · 需要 TMU1 新固件","en":"Not synced yet · Needs newer firmware on the glasses","zh":"尚未同步 · 需要更新的眼镜固件"}
 {"key":"尚未开始","en":"Not started yet"}
 {"key":"尚未接管","en":"Not yet taken over"}
 {"key":"尚未收到回调","en":"No callback received yet"}

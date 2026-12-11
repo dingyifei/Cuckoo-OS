@@ -1,5 +1,14 @@
 #import <Foundation/Foundation.h>
 BOOL TMMusicReply(NSDictionary *event,NSDictionary **reply);
+/* What the phone knows about the glasses' music page (TMU1), for the note shown before anything is synced. Present: the
+ * glasses answered a status (any caps: every firmware with the status, TMG4 on, has TMU1, and TMG4/TMG5 music replies are
+ * accepted), or music from any app is latched on this link. Unknown: no status of these glasses yet. Stock firmware never
+ * answers a status, so the phone cannot tell "too old" from "not asked yet" and never says the firmware is old. */
+typedef NS_ENUM(NSInteger,TMGlassesMusic){TMGlassesMusicUnknown,TMGlassesMusicPresent};
+TMGlassesMusic TMGlassesMusicFor(uint32_t caps,BOOL mediaLatched);
+/* The note before anything is synced: "nothing sent to the glasses yet" when present, a neutral "not synced yet" when
+ * unknown. */
+NSString *TMMusicIdleNote(TMGlassesMusic support);
 @interface TMMusicBridge:NSObject
 @property(nonatomic,copy) void(^command)(NSDictionary *);
 @property(nonatomic,copy) NSDictionary *(^snapshot)(void);
@@ -10,6 +19,8 @@ BOOL TMMusicReply(NSDictionary *event,NSDictionary **reply);
 @property(nonatomic,copy) BOOL(^peerFileInFlight)(void);
 @property(nonatomic,readonly) BOOL active;
 @property(nonatomic,readonly) NSString *note;
+// Asked for the note while nothing is synced (set by the owner). Unset: unknown.
+@property(nonatomic,copy) TMGlassesMusic(^glassesMusic)(void);
 // The bridge's clock (seconds, monotonic). Unset: the system uptime. Host tests set a virtual one.
 @property(nonatomic,copy) NSTimeInterval(^clock)(void);
 - (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics;

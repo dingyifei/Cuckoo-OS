@@ -6,6 +6,7 @@
 #import "MusicBridge.h"
 #import "TIOLanguage.h"
 #include "music.h"
+#include "diagnostics.h"
 #include <stdio.h>
 #include <stdlib.h>
 static unsigned Checks;
@@ -94,6 +95,24 @@ int main(void){
   [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
   Plugin=[FakePlugin new];Pending=[NSMutableArray new];
   NSString *busy=TIOText(@"music.bridge.busy");
+
+  // 0. The note before anything is synced, per what the phone knows of the glasses. A status was read (any caps: every
+  //    firmware that answers one has TMU1) or music from any app is latched: nothing sent yet. No status (caps 0): a
+  //    neutral "not synced yet". Neither says the glasses need newer firmware.
+  {
+   NSString *present=TIOText(@"music.bridge.idle"),*unknown=TIOText(@"music.bridge.idleUnknown");
+   CHECK(![present isEqual:@"music.bridge.idle"]&&![unknown isEqual:@"music.bridge.idleUnknown"]&&![present isEqual:unknown]);   // translated, distinct
+   for(NSString *s in @[present,unknown])CHECK(![s containsString:@"固件"]&&![s.lowercaseString containsString:@"firmware"]);
+   struct{uint32_t caps;BOOL latched;TMGlassesMusic want;}cases[]={
+    {TD_CAPS_TMG24,NO,TMGlassesMusicPresent},{TD_CAPS_TMG20,NO,TMGlassesMusicPresent},{TD_CAPS_TMG5,NO,TMGlassesMusicPresent},
+    {TD_CAPS_ALL,NO,TMGlassesMusicPresent},{0,YES,TMGlassesMusicPresent},{0,NO,TMGlassesMusicUnknown}};
+   for(unsigned i=0;i<sizeof cases/sizeof cases[0];i++)CHECK(TMGlassesMusicFor(cases[i].caps,cases[i].latched)==cases[i].want);
+   CHECK([TMMusicIdleNote(TMGlassesMusicPresent) isEqual:present]&&[TMMusicIdleNote(TMGlassesMusicUnknown) isEqual:unknown]);
+   // The bridge's own note asks its owner; unset, it is the neutral one.
+   TMMusicBridge *b=[TMMusicBridge new];CHECK([b.note isEqual:unknown]);
+   __block TMGlassesMusic now=TMGlassesMusicPresent;b.glassesMusic=^TMGlassesMusic{return now;};CHECK([b.note isEqual:present]);
+   now=TMGlassesMusicUnknown;CHECK([b.note isEqual:unknown]);
+  }
 
   // 1. Our own CLOSE, then an OPEN while the page is still closing: BUSY, one retry 0.5 s after the answer, accepted.
   Fresh();ClosingFor=.4;unsigned at=Closed();
