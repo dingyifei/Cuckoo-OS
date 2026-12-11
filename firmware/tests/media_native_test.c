@@ -107,6 +107,7 @@ int main(void) {
   m->ams.cnt.result_ms = 24270; m->ams.cnt.search_passed = 0x10002u; m->ams.cnt.pre_status = 0;   /* the count saturates at 0xffff */
   assert(word(m, TMC_W_RESULT_MS) == 24270 && word(m, TMC_W_SEARCH_PASSED) == 0x0000ffffu);
   m->ams.cnt.search_passed = 3; m->ams.cnt.pre_status = 0x85; assert(word(m, TMC_W_SEARCH_PASSED) == 0x85000003u);
+  m->ams.cnt.pre_completions = 7; m->ams.cnt.ams_results = 9; assert(word(m, TMC_W_COMPLETIONS) == 7);   /* since (93): the leading completions claimed */
   m->ams.cnt.pre_busy = 1; assert(word(m, TMC_W_SEARCH_PASSED) == 0x85010003u); m->ams.cnt.pre_busy = 300; assert(word(m, TMC_W_SEARCH_PASSED) == 0x85ff0003u);   /* passed while busy: byte 2 */
   now_ms = 31000; media_tick(m, true); assert(word(m, TMC_W_FAIL_MS) == 30000);   /* stamped once */
 

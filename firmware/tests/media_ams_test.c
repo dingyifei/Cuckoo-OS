@@ -31,6 +31,7 @@ static Ev ev(int kind, void *conn) { Ev e; memset(&e, 0, sizeof e); e.kind = kin
 static Ev disc_result(void *c, const uint8_t *u, uint16_t s, uint16_t e2, bool ours) { Ev e = ev(EV_DISCOVER, c); memcpy(e.uuid, u, 20); e.has_uuid = true; e.start = s; e.end = e2; e.ours = ours; return e; }
 static Ev disc_done(void *c, bool ours) { Ev e = ev(EV_DISCOVER, c); e.has_uuid = true; e.ours = ours; return e; }   /* type-0 uuid */
 static Ev disc_done_status(void *c, uint8_t s, bool ours) { Ev e = disc_done(c, ours); e.status = s; return e; }
+static Ev disc_result_status(void *c, uint8_t s) { Ev e = disc_result(c, tma_ams_uuid, AMS_START, AMS_END, true); e.status = s; return e; }
 static Ev sub_done(void *c, uint16_t h, uint8_t s, bool ours) { Ev e = ev(EV_SUBSCRIBE, c); e.handle = h; e.status = s; e.enable = true; e.ours = ours; return e; }
 static Ev wr_done(void *c, uint16_t h, uint8_t s, bool ours) { Ev e = ev(EV_WRITE, c); e.handle = h; e.status = s; e.ours = ours; return e; }
 static Ev note(void *c, uint16_t h, const char *d, uint16_t n, bool ours) { Ev e = ev(EV_NOTIFY, c); e.handle = h; memcpy(e.data, d, n); e.len = n; e.ours = ours; return e; }
@@ -263,6 +264,10 @@ int main(void) {
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); search_status = 0x85; ancs_connect(A); oracle(false);
   assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.fail_status == 0x85 && st.cnt.fail_phase == TMA_SEARCH);
   assert(st.cnt.pre_completions == 1 && !st.cnt.ams_results && !st.deadline && st.cnt.find_status == 0xff && st.cnt.pre_status == 0x85 && !st.cnt.result_ms);
+  // The failed completion gives back at once every word nothing of ours can still arrive on: only discover (our search was
+  // issued) and disconnect stay ours, without waiting for the next passed event.
+  reset(); tma_install(&st, publish, NULL); search_status = 0x85; push(note(A, ANCS_NS, "d", 1, false)); run();
+  push(wr_done(A, ANCS_CP, 0, false)); step(); step(); assert(st.disabled && table == (TMA_W_DISCOVER | TMA_W_DISCONNECT)); run(); oracle(false);
   // D5: two AMS groups in one answer: advance on the first, absorb the second.
   reset(); tma_install(&st, publish, NULL); ams_groups = 2; ancs_connect(A); oracle(false);
   assert(st.phase == TMA_READY && st.start == AMS_START && st.end == AMS_END && st.cnt.ams_results == 2 && st.cnt.pre_completions == 1);
@@ -277,6 +282,18 @@ int main(void) {
     push(disc_result(A, tma_ams_uuid, k ? AMS_END : 0, k ? AMS_START : 0, true)); run(); oracle(false);
     assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.ams_absent == 1 && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.find_status == 0xff);
   }
+  // An AMS result with a non-zero status (stock forwards results with 0; defensive) is a failed search with that status.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
+  push(wr_done(A, ANCS_CP, 0, false)); run(); push(disc_done(A, true)); push(disc_result_status(A, 0x0a)); run(); oracle(false);
+  assert(st.cnt.ams_absent == 1 && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.fail_status == 0x0a && st.cnt.find_status == 0xff && st.phase == TMA_STOPPED);
+  // D8: a second search after a reconnect claims its own leading completion (pre_seen goes back to 0 at the disconnect).
+  reset(); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY && st.cnt.pre_completions == 1);
+  push(ev(EV_DISCONNECT, A)); run(); ancs_connect(A); oracle(false);
+  assert(st.phase == TMA_READY && st.cnt.searches == 2 && st.cnt.pre_completions == 2 && st.cnt.adoptions == 2);
+  // D9: events on another link while ours is searching are not ours and are not counted as passed while searching.
+  reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
+  push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SEARCH);
+  push(disc_done(B, false)); push(disc_result(B, u1801, 1, 9, false)); run(); oracle(false); assert(!st.cnt.search_passed && st.phase == TMA_SEARCH);
 
   // S13: P4 after READY: Service Changed stops AMS for the link; EU updates are dropped, not handed to ANCS; no restart.
   reset(); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY);
@@ -313,6 +330,7 @@ int main(void) {
 
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4, second link, not installed; S14 stop then disable with a write due, "
-       "stopped across a reconnect; D1-D6 stock's completion-first search order)");
+       "stopped across a reconnect; D1-D9 stock's completion-first search order: advance on the result, one leading "
+       "completion claimed, a busy one passed and counted, failed and bad results, two groups, reconnect, another link)");
   return 0;
 }

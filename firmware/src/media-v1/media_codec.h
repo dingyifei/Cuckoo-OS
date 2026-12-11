@@ -47,7 +47,8 @@ typedef struct {
 
 enum { TMQ_QUERY = 0, TMQ_SET = 1, TMQ_COUNTERS = 2 };
 /* The counter words (TMC1), in page order. Byte-packed words list their bytes from the low end. Statuses read 0xff while
- * the operation has not happened. Counts are since boot. */
+ * the operation has not happened. Counts are since boot. TMC_W_COMPLETIONS changed meaning in TMG24 (93): before, the
+ * completions claimed after our AMS result; from (93), the one claimed before it (stock sends the completion first). */
 enum {
   TMC_W_INSTALL = 0,     /* install result (TMC_INSTALL_*) | guard seen | anchor present | stored switch on */
   TMC_W_STATE,           /* live (TMR_LIVE_*) | installed | disabled | AMS phase */
