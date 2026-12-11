@@ -87,7 +87,7 @@ enum {
   TMC_W_SWITCH_GEN,      /* the switch record's generation */
   /* Appended in TMG24 (94); never renumber. */
   TMC_W_RESULT_MS,       /* tick of the AMS result that ended the last search (0: none yet) */
-  TMC_W_SEARCH_PASSED,   /* discover events on our link passed to ANCS while SEARCH (16) | of those, leading completions passed because ANCS was busy (8) | status of the claimed completion before our result (0xff: none) */
+  TMC_W_SEARCH_PASSED,   /* discover events on our link passed to ANCS while SEARCH (16) | our leading completion passed while ANCS was busy, in SEARCH or after the busy stop (8; not a subset of the first count) | status of the claimed completion before our result (0xff: none) */
   TMC_WORDS,
   TMC_WORDS_PER_PAGE = 4,
   TMC_PAGES = (TMC_WORDS + TMC_WORDS_PER_PAGE - 1) / TMC_WORDS_PER_PAGE

@@ -36,7 +36,7 @@ bool tma_read(const TMAState *t, TMPSnapshot *out, bool *stopped) {
 bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
   if (!t || !publish_words || t->install_done) return false;
   t->install_done = 1;                                             /* C3: once per boot, set before the first store */
-  t->phase = TMA_IDLE; t->ours = TMA_W_ALL; t->conn = NULL; t->eu = 0; t->evidence = t->result_seen = t->pre_seen = t->search_issued = t->pending = 0;
+  t->phase = TMA_IDLE; t->ours = TMA_W_ALL; t->conn = NULL; t->eu = 0; t->evidence = t->result_seen = t->pre_seen = t->pre_passed = t->search_issued = t->pending = 0;
   t->deadline = 0;
   __atomic_store_n(&t->installed, 1, __ATOMIC_RELEASE);           /* C3: publish before the word stores */
   publish_words(ctx);
@@ -114,7 +114,7 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
 void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
   if (!t->installed || !conn) return;
   if (conn == t->conn || !t->conn) {
-    t->conn = NULL; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = t->pre_seen = 0; t->search_issued = 0;
+    t->conn = NULL; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = t->pre_seen = t->pre_passed = 0; t->search_issued = 0;
     t->pending = 0; t->deadline = 0; set_stopped(t, true);
     snap_begin(t); t->snap.have_state = false; snap_end(t);         /* the player state was the old link's; the track stays */
     settle(t, s);                                                 /* disabled: every word goes back here (N5) */
@@ -143,13 +143,17 @@ static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
     settle(t, s);
     return TMA_CLAIM;
   }
+  /* The first busy pass while our completion is still owed is counted before the phase test: in the realistic Service
+   * Changed order ANCS's notify has already stopped AMS (STOPPED) when our completion arrives. By FIFO that first one is
+   * ours; if it were ANCS's, the count is one too many, the safe side for a warning. Behaviour is unchanged: passed. */
+  if (busy == 1 && t->search_issued && !t->result_seen && !t->pre_seen && !t->pre_passed) { t->pre_passed = 1; t->cnt.pre_busy++; }
   if (t->phase != TMA_SEARCH || t->result_seen || t->pre_seen) return TMA_PASS;
   /* busy is read in this callback, the one that decides; ANCS cannot change +5 before its own check in the same call. Passed
    * while busy, a non-zero status would set ANCS's dev+6 latch (CHECK-DEVICE-RESULT-1, addendum) and end its discovery on this link: counted apart
    * so a counter read shows it. pre_seen is not set: the event was not ours to take. This is the accepted residual: our own
    * completion reaches a busy ANCS only if Service Changed starts between our search and its completion (+5 goes to 1 and
-   * tma_after stops AMS before the completion is dispatched); it is counted in cnt.pre_busy. */
-  if (busy != 0) { if (busy == 1) t->cnt.pre_busy++; return TMA_PASS; }
+   * tma_after stops AMS before the completion is dispatched); it is counted in cnt.pre_busy above. */
+  if (busy != 0) return TMA_PASS;
   t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++; t->cnt.pre_status = status;   /* result_seen stays 0: status 0 is only counted */
   if (status) { fail(t, TMC_FAIL_SEARCH, status); stop_link(t); settle(t, s); }   /* no result follows a failed search */
   return TMA_CLAIM;
@@ -229,7 +233,7 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
     if (blocked) { t->cnt.start_blocked++; t->cnt.blocked_bits = (uint8_t)blocked; }
     else {
       t->cnt.start_fires++; t->cnt.searches++;
-      t->search_issued = 1; t->result_seen = t->pre_seen = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
+      t->search_issued = 1; t->result_seen = t->pre_seen = t->pre_passed = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
       int r = s->discover(t->stock_ctx, conn, tma_ams_uuid);
       if (r) { t->cnt.discover_fails++; fail(t, TMC_FAIL_DISCOVER_CALL, (unsigned)r & 0xffu); stop_link(t); }
     }
