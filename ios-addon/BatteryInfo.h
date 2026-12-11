@@ -122,8 +122,9 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 @property(nonatomic,readonly) NSString *note;
 @property(nonatomic,readonly) unsigned lastResult;
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed caps:(uint32_t(^)(void))caps send:(BOOL(^)(NSData *))send;
-/* Reads both chips, page by page (left, then right; 6 pages each from TMG19 glasses, else 4), and calls done once at
- * the end. A refused page (BLOCKED) or a missing reply ends the readout there; what was read so far is kept. A chip
+/* Reads both chips, page by page (page 0 of the left and the right first, so a readout that ends early still has both
+ * levels; then the left's other pages, then the right's; 7 pages each from TMG20 glasses, 6 from TMG19, else 4), and
+ * calls done once at the end. A refused page (BLOCKED) or a missing reply ends the readout there; what was read so far is kept. A chip
  * whose page 0 has no valid word is unreadable: its other pages are not asked for. */
 - (void)readAll:(void(^)(void))done;
 /* One sample for the battery log (C29): the same pages as readAll, interleaved left and right page by page (L0 R0 L1
@@ -132,6 +133,19 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 - (void)sample:(void(^)(void))done;
 /* The same with at least `pages` pages per side (the battery log keeps the count its start line gave). */
 - (void)sample:(void(^)(void))done minimumPages:(unsigned)pages;
+/* The level read made when glasses connect, for the Home card (C37): page 0 of each chip (L0 R0, the same READ_PAGE
+ * frames a readout or a sample starts with) and nothing else; staged like a sample, then shown only when both page 0
+ * replies came back (cut short, it leaves the readout as it was). Sends
+ * nothing while the link is busy, when a readout of these glasses is known, when not allowed, or unless the capability bits are known to carry the readout
+ * (stricter than readAll, which also tries with no sample). A readout or sample asked for while it runs takes over. */
+- (void)readLevels:(void(^)(void))done;
+/* Busy with readLevels: a readout, a sample, a hold, a release or a LIMIT asked for now ends it and goes out at once. */
+@property(nonatomic,readonly) BOOL levelsReading;
+/* The link went down or came back: the readout of the last connection is no longer shown as theirs (known NO), and a
+ * readout, sample or levels read under way ends with nothing kept. */
+- (void)forgetReadout;
+/* The last LIMIT reply no longer says what the glasses do (limitKnown NO). */
+- (void)forgetLimit;
 /* The capability bits in use: the source's when it has them, else the last nonzero bits the connected peer reported
  * (a status sample counts for only 300 s, but these glasses keep their firmware until they disconnect). 0 when none. */
 @property(nonatomic,readonly) uint32_t caps;
@@ -155,6 +169,10 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 /* The last OK LIMIT reply from the connected glasses (TBL_W_* words); limitKnown NO before the first. */
 @property(nonatomic,readonly) BOOL limitKnown;
 - (uint16_t)limitWord:(unsigned)index;
+/* When the last OK LIMIT reply came back (clock), 0 before the first. */
+@property(nonatomic,readonly) double limitAt;
+/* The phone clock, seconds since 1970 (default the system clock): when a page's reply and a LIMIT reply came back. */
+@property(nonatomic,copy) double(^clock)(void);
 /* OK LIMIT replies so far (any peer): a caller tells "answered now" from "nothing sent" by comparing it before and after. */
 @property(nonatomic,readonly) NSUInteger limitReplies;
 /* Sends one LIMIT (target 0 or a valid target, TBL_F_* flags); done once with the reply or the failure in note. One
@@ -167,7 +185,90 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
  * periods asked for (0 for RELEASE; for LIMIT the target << 8 | flags sent), the result (TBA_R_* or TIOBatteryResult*)
  * and, for an OK reply, the TBH_W_* or TBL_W_* words (else NULL). */
 @property(nonatomic,copy) void(^holdEnded)(uint8_t op,uint16_t periods,unsigned result,const uint16_t *words);
+/* Called after any BLOCKED reply (a page, HOLD, RELEASE or LIMIT; for a LIMIT its flags, else 0), after done. The glasses
+ * end a hold and turn the limit off on any request that fails their gate (battery_native.c), so the link also drops the
+ * last LIMIT reply (limitKnown NO) and the app sends the chosen limit again. */
+@property(nonatomic,copy) void(^refused)(uint8_t op,uint8_t flags,BOOL lost);
+/* TIOProtocolLinkState() (-1 unknown, 0 down, 1 up); nil: always up. */
+@property(nonatomic,copy) NSInteger(^linkState)(void);   /* a request sent while not up that gets no reply calls refused (lost YES) */
 /* Called after every OK LIMIT reply from the connected glasses (QUERY included), with its TBL_W_* words, after done. */
 @property(nonatomic,copy) void(^limitAnswered)(const uint16_t *words);
 @end
 BOOL TIOBatteryIsReply(NSDictionary *event);
+/* Each side's level as the glasses show it (TIOBatteryShownLevel), for the gauges and the Home card; -1 for none. Each
+ * side takes the newer of the last readout's page 0 (RepSOC) and the last LIMIT reply's LEVEL word, where only a word
+ * just read (below) competes with a readout (others never beat one). Words are not used
+ * with the limit off (the glasses then read no level), nor when that side's WHY is NO_LEVEL or UNSAFE. A word counts as
+ * just read while its WHY is charging, held or low VCell and the reply is at most TIOBatteryLevelFreshSeconds old;
+ * other words (oldWords YES) stand only next to each other, never next to a fresh value or an empty side, where the side
+ * falls back to its readout or to nothing. noValue: an empty side the readout found unreadable, or one the glasses
+ * answered about with the limit on but with no level to show (NO_LEVEL, UNSAFE, or a word not shown: NO_SOURCE,
+ * FULL_ONCE). */
+typedef struct {NSInteger level[2];BOOL oldWords;BOOL noValue[2];} TIOBatteryLevels;
+/* A LEVEL word counts as just read for this long after its reply: the glasses' own TBL_STALE_PERIODS (20 x 500 ms). */
+extern const double TIOBatteryLevelFreshSeconds;
+TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *link);
+/* The Home card's levels when its line is (replaced YES) or is not taken by another notice: with the line taken the
+ * "Last levels the glasses read" label cannot show, so levels that need it (oldWords) are not shown either. */
+TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *link,BOOL replaced);
+/* A status line (nil for none) with "Last levels the glasses read" after it (" · ") when v shows LIMIT words the glasses
+ * did not just read (oldWords): the Battery page's pill and the Home card's line. */
+NSString *TIOBatteryLevelsLine(NSString *line,TIOBatteryLevels v);
+/* The Home card's levels (TIOBatteryCachedState): TIOBatteryShownLevels, but both sides or none. The card cannot say why
+ * a side is empty, so one side alone would read as the whole battery. */
+TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
+/* When the Home card's level read (readLevels) is tried: once per start, `delay` seconds after it, and while the
+ * capability bits are not known yet, the link is busy, or a levels read was cut short, at most `tries` more times 4 s
+ * apart. A start replaces the one
+ * before. A try sends nothing and stops when the link is down (observe's linkState 0), the connected peer is no longer
+ * the one at the start, the log records
+ * (its samples read both sides), the glasses lack the readout, or a readout of these glasses is known. `after` runs a
+ * block later on the main queue (dispatch_after in the app); `done` runs after a levels read ends. */
+@interface TIOBatteryLevelsScheduler:NSObject
+- (instancetype)initWithLink:(TIOBatteryLink *)link recording:(BOOL(^)(void))recording after:(void(^)(NSTimeInterval seconds,dispatch_block_t block))after done:(void(^)(void))done;
+- (void)start:(NSTimeInterval)delay tries:(unsigned)tries;
+/* Called when the link comes up (linkChanged to state 1), after the readout is forgotten. */
+@property(nonatomic,copy) void(^cameUp)(void);
+/* The app's connection events on `center` (ProtocolContext.h): linkChanged (TIOProtocolLinkDidChangeNotification;
+ * linkState gives TIOProtocolLinkState(): -1 unknown, 0 down, 1 up), deviceChanged (TIOProtocolDeviceDidChange) and
+ * active (UIApplicationDidBecomeActive). A link state change forgets the readout (forgetReadout) and runs done; the
+ * link coming up starts the levels read 3 s later, a device id set (also the same id again) 3 s later, a return to the
+ * app 1 s later. */
+/* Called after each OK LIMIT reply: when it carries a word just read, done runs once more when that word ages out
+ * (TIOBatteryLevelFreshSeconds after the reply), so the gauges, the Home card and the label follow without a new reply.
+ * A newer reply replaces the pending one. */
+- (void)limitAnswered;
+- (void)observe:(NSNotificationCenter *)center linkChanged:(NSString *)linkChanged deviceChanged:(NSString *)deviceChanged active:(NSString *)active linkState:(NSInteger(^)(void))linkState;
+@end
+/* The charge limit's re-arm (O1: the glasses keep the limit in RAM only), with its state, so battery-info tests it.
+ * One per app (BatteryInfoUI.m). armedPeer: the peer whose glasses answered the chosen setting; pending: the chosen
+ * setting has not reached the glasses connected now (the row says Not saved); note: why the last set did not. Nothing
+ * is asked for or sent before a level is chosen. `after` runs a block later on the main queue, `whenIdle` once the
+ * link is free (the battery log's queue), capsRefresh asks for the capability bits (YES: asked), changed redraws. */
+@interface TIOChargeLimitArmer:NSObject
+- (instancetype)initWithLink:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting whenIdle:(void(^)(dispatch_block_t block))whenIdle after:(void(^)(NSTimeInterval seconds,dispatch_block_t block))after capsRefresh:(BOOL(^)(void))capsRefresh changed:(void(^)(void))changed;
+@property(nonatomic,copy) NSString *armedPeer;
+@property(nonatomic) BOOL pending;
+@property(nonatomic,copy) NSString *note;
+/* Sends what `setting` calls for (commandToSendWithFull:) on `link` once whenIdle runs; done(YES) when the glasses
+ * answered OK just now. The page's own link and setting may be other ones (the preview). */
+- (void)send:(int)full link:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting whenIdle:(void(^)(dispatch_block_t block))whenIdle done:(void(^)(BOOL ok))done;
+/* Re-arm the glasses now connected `after` seconds from now: caps first (asked for once when not known), then up to 3
+ * retries 2 s apart, then armLater. */
+- (void)arm:(NSTimeInterval)after;
+/* A re-arm that could not finish: pending, and tried again 30 s later, at most 10 times per connection. */
+- (void)armLater;
+/* New glasses (another device id): the counters start again. */
+- (void)newPeer;
+/* Every OK LIMIT reply: one that differs from the setting is sent again, at most once per 30 s and 3 times in a row. */
+- (void)answered:(const uint16_t *)words;
+/* A request the glasses refused (BLOCKED), or one sent while the link was not up that got no reply (lost YES): they may
+ * have turned the limit off. */
+- (void)refused:(uint8_t)op flags:(uint8_t)flags lost:(BOOL)lost;
+/* The link came up again (also for the same device id). */
+- (void)linkUp;
+/* A device id was set (TIOProtocolDeviceDidChangeNotification). */
+- (void)deviceSet;
+/* The device id at start (no notification for it): taken as known, so its first deviceSet is not a new peer. */
+- (void)noteDevice;
+@end

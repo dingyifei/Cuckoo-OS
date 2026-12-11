@@ -3,7 +3,7 @@
 #include "diagnostics.h"
 #include <math.h>
 
-const double TIOBatteryReplySeconds=3,TIOBatteryLabelMah=120;
+const double TIOBatteryReplySeconds=3,TIOBatteryLabelMah=120,TIOBatteryLevelFreshSeconds=10;
 const uint16_t TIOBatteryHoldPeriods[3]={20,120,1200};
 
 double TIOBatteryMah(uint16_t raw){return raw*0.25;}
@@ -86,16 +86,17 @@ BOOL TIOBatteryIsReply(NSDictionary *e){return Reply(e,NULL);}
 /* A request whose low 16 bits (the part the reply echoes) are nonzero. */
 static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return r;}
 
+static double Now(void){return NSDate.date.timeIntervalSince1970;}
 @implementation TIOBatteryLink {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);uint32_t(^_caps)(void);BOOL(^_send)(NSData *);
  uint32_t _knownCaps;NSString *_knownCapsPeer;   /* the last nonzero caps and the peer they came from (forgetCaps clears) */
  NSString *_peer,*_note;BOOL _known;TIOBatterySide _sides[TBA_CHIPS];uint32_t _request;unsigned _chip,_page,_lastResult,_pages;
  NSUInteger _epoch;void(^_done)(void);NSDate *_readAt;
  uint8_t _plan[TBA_CHIPS*TBA_PAGES];unsigned _steps,_step;   /* the readout's (chip << 4 | page) in the order asked */
- BOOL _staged;TIOBatterySide _stage[TBA_CHIPS];double _sentAt;uint16_t _holdPeriods;
+ BOOL _staged,_levelsRead,_drop,_sentNotUp;   /* _sentNotUp: the request under way left while the link was not up */TIOBatterySide _stage[TBA_CHIPS];   /* _levelsRead: the request under way is readLevels' */double _sentAt;uint16_t _holdPeriods;
  uint8_t _holdOp;           /* 0: the pending request is a page; TBQ_OP_HOLD / TBQ_OP_RELEASE / TBQ_OP_LIMIT: a hold or limit request */
  BOOL _holdKnown;NSString *_holdPeer;uint16_t _hold[TBA_WORDS];
- BOOL _limitKnown;NSString *_limitPeer;uint16_t _limit[TBA_WORDS];uint8_t _limitTarget,_limitFlags;NSUInteger _limitReplies;
+ BOOL _limitKnown;NSString *_limitPeer;uint16_t _limit[TBA_WORDS];uint8_t _limitTarget,_limitFlags;NSUInteger _limitReplies;double _limitAt;
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed caps:(uint32_t(^)(void))caps send:(BOOL(^)(NSData *))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_caps=[caps copy];_send=[send copy];_lastResult=TIOBatteryResultNotSent;}return self;
@@ -125,28 +126,61 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
 - (BOOL)limitKnown{return _limitKnown&&[_limitPeer isEqual:_peerNow()];}
 - (uint16_t)limitWord:(unsigned)index{return index<TBA_WORDS&&self.limitKnown?_limit[index]:0;}
 - (NSUInteger)limitReplies{return _limitReplies;}
+- (double)limitAt{return _limitAt;}
+- (double)now{return _clock?_clock():Now();}
 - (void)finish:(NSString *)note result:(unsigned)result{
  uint8_t op=_holdOp;
- if(!op){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
- _staged=NO;_note=note;_lastResult=result;_request=0;_holdOp=0;_epoch++;void(^done)(void)=_done;_done=nil;
+ /* A levels read counts only with both page 0 replies (also ones that found a side unreadable). Cut short (a LIMIT, a
+    hold, a readout or sample taking over, a cancel, the timeout, a failed send), it leaves the readout as it was, so it
+    is tried again. */
+ BOOL keep=!_drop&&(!_levelsRead||((_stage[0].have&1)&&(_stage[1].have&1)));_drop=NO;
+ if(!op&&keep){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
+ _staged=NO;_levelsRead=NO;_note=note;_lastResult=result;_request=0;_holdOp=0;_epoch++;void(^done)(void)=_done;_done=nil;
  if(op==TBQ_OP_LIMIT){if(_holdEnded)_holdEnded(op,(uint16_t)(_limitTarget<<8|_limitFlags),result,result==TBA_R_OK?_limit:NULL);}
  else if(op&&_holdEnded)_holdEnded(op,_holdPeriods,result,result==TBA_R_OK?_hold:NULL);
  if(done)done();
 }
-static double Now(void){return NSDate.date.timeIntervalSince1970;}
+- (BOOL)linkNotUp{return _linkState&&_linkState()!=1;}
+/* No reply in time. A request that left while the link was not up may have reached glasses that refused it (they turn
+   the limit off before they answer, and that answer can be lost): the last LIMIT reply is dropped and refused runs, as
+   for BLOCKED, with lost YES. */
+- (void)noReply:(NSString *)note{
+ BOOL lost=_sentNotUp;uint8_t op=_holdOp?_holdOp:TBQ_OP_READ_PAGE,flags=_holdOp==TBQ_OP_LIMIT?_limitFlags:0;
+ if(lost)_limitKnown=NO;
+ [self finish:note result:TIOBatteryResultNoReply];
+ if(lost&&_refused)_refused(op,flags,YES);
+}
+- (void)forgetLimit{_limitKnown=NO;}
 - (void)cancel{if(self.busy)[self finish:TIOText(@"battery.note.canceled") result:TIOBatteryResultNoReply];}
-- (void)readAll:(void(^)(void))done{[self read:NO minimum:0 done:done];}
-- (void)sample:(void(^)(void))done{[self read:YES minimum:0 done:done];}
-- (void)sample:(void(^)(void))done minimumPages:(unsigned)pages{[self read:YES minimum:pages done:done];}
-- (void)read:(BOOL)interleaved minimum:(unsigned)minimum done:(void(^)(void))done{
+- (void)readAll:(void(^)(void))done{[self read:NO minimum:0 levels:NO done:done];}
+- (void)sample:(void(^)(void))done{[self read:YES minimum:0 levels:NO done:done];}
+- (void)sample:(void(^)(void))done minimumPages:(unsigned)pages{[self read:YES minimum:pages levels:NO done:done];}
+- (void)readLevels:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
+ /* Unprompted, so stricter than readAll: only glasses whose capability bits are known to carry the readout. Silent:
+    the note of the last readout stays as it was when nothing is sent. A readout of these glasses already known is left
+    as it is: two pages must not replace its seven. */
+ if(self.busy||self.known||!_allowed()||!self.supported){if(done)done();return;}
+ [self read:YES minimum:0 levels:YES done:done];
+}
+/* The link went down or came back: a read under way ends now (its epoch with it, so neither its timeout nor a late
+   reply can bring it back), and nothing it read is kept as known. A hold or LIMIT request keeps going. */
+- (void)forgetReadout{_known=NO;   /* first: the read's done (a log sample writes its line there) sees nothing as known */
+ if(self.busy&&!_holdOp){_drop=YES;[self finish:TIOText(@"battery.note.canceled") result:TIOBatteryResultNoReply];}}
+- (void)read:(BOOL)interleaved minimum:(unsigned)minimum levels:(BOOL)levels done:(void(^)(void))done{
+ NSAssert(NSThread.isMainThread,@"main only");
+ /* A readout or a sample asked for while the connection's level read runs takes over at once. */
+ if(!levels)[self endLevelsRead];
  if(self.busy){if(done)done();return;}
  NSString *peer=[_peerNow() copy];
  if(!_allowed()||!peer.length){_note=TIOText(@"battery.note.connect");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
  if(self.unsupported){_note=TIOText(@"battery.note.unsupported");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
  if(![peer isEqual:_peer])_known=NO;_peer=peer;
- _pages=MIN((unsigned)TBA_PAGES,MAX(TIOBatteryPagesForCaps(self.caps),minimum));_holdOp=0;_steps=0;_step=0;
- for(unsigned i=0;i<TBA_CHIPS*_pages;i++){unsigned chip=interleaved?i%TBA_CHIPS:i/_pages,page=interleaved?i/TBA_CHIPS:i%_pages;_plan[_steps++]=(uint8_t)(chip<<4|page);}
+ _pages=MIN((unsigned)TBA_PAGES,MAX(TIOBatteryPagesForCaps(self.caps),minimum));_holdOp=0;_steps=0;_step=0;_levelsRead=levels;
+ /* Page 0 of both chips first, so a readout or sample that ends early still has both sides' levels (RepSOC is on page
+    0); then the other pages, chip by chip for a readout, interleaved (L1 R1 L2 R2 ...) for a sample. */
+ for(unsigned c=0;c<TBA_CHIPS;c++)_plan[_steps++]=(uint8_t)(c<<4);
+ for(unsigned i=0;!levels&&i<TBA_CHIPS*(_pages-1);i++){unsigned chip=interleaved?i%TBA_CHIPS:i/(_pages-1),page=1+(interleaved?i/TBA_CHIPS:i%(_pages-1));_plan[_steps++]=(uint8_t)(chip<<4|page);}
  /* A readout fills the sides on show from empty: nothing from an earlier one is shown as current. A sample fills a
     stage and shows it when it ends, so the page does not blank every few seconds while the log records. */
  _staged=interleaved;memset(_staged?_stage:_sides,0,sizeof _sides);if(!_staged)_known=YES;
@@ -162,8 +196,12 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
 }
 - (void)hold:(uint16_t)periods done:(void(^)(void))done{[self holdOp:TBQ_OP_HOLD periods:periods done:done];}
 - (void)releaseHold:(void(^)(void))done{[self holdOp:TBQ_OP_RELEASE periods:0 done:done];}
+- (BOOL)levelsReading{return self.busy&&_levelsRead;}
+/* The connection's levels read gives way to anything asked for: it is only for the Home card. */
+- (void)endLevelsRead{if(self.levelsReading)[self finish:nil result:TIOBatteryResultNoReply];}
 - (void)limit:(uint8_t)target flags:(uint8_t)flags done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
+ [self endLevelsRead];
  if(self.busy){if(done)done();return;}
  if(_peerNow().length&&_allowed()&&!self.limitSupported){_note=TIOText(@"battery.limit.unsupported");if(done)done();return;}
  _limitTarget=target;_limitFlags=flags;
@@ -171,6 +209,7 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
 }
 - (void)holdOp:(uint8_t)op periods:(uint16_t)periods done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
+ [self endLevelsRead];
  if(self.busy){if(done)done();return;}
  _holdPeriods=periods;
  if(_peerNow().length&&_allowed()&&!self.holdSupported){_note=TIOText(@"battery.hold.unsupported");if(done)done();return;}
@@ -186,12 +225,12 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  NSString *failed=TIOText(op==TBQ_OP_LIMIT?@"battery.limit.failed":@"battery.hold.failed");
  tbq_encode(raw,&q);if(!tbq_decode(raw,32,&verify)){_note=failed;if(done)done();return;}
  tba_carrier(wire,raw,false);
- _peer=peer;_done=done?[done copy]:[^{} copy];_holdOp=op;_staged=NO;_request=q.request;_chip=0;_page=0;NSUInteger epoch=++_epoch;
+ _peer=peer;_done=done?[done copy]:[^{} copy];_holdOp=op;_staged=NO;_request=q.request;_chip=0;_page=0;NSUInteger epoch=++_epoch;_sentNotUp=[self linkNotUp];
  BOOL sent=_send([NSData dataWithBytes:wire length:74]);if(_epoch!=epoch||!self.busy)return;
  if(!sent){[self finish:failed result:TIOBatteryResultNotSent];return;}
  __weak typeof(self) weak=self;
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(TIOBatteryReplySeconds*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-  typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy)[s finish:failed result:TIOBatteryResultNoReply];
+  typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy)[s noReply:failed];
  });
 }
 - (void)sendChip:(unsigned)chip page:(unsigned)page{
@@ -200,20 +239,27 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  TBQCommand q={.request=Request(),.op=TBQ_OP_READ_PAGE,.chip=(uint8_t)chip,.page=(uint8_t)page},verify;uint8_t raw[32],wire[74];
  tbq_encode(raw,&q);if(!tbq_decode(raw,32,&verify)){[self finish:TIOText(@"battery.note.noReply") result:TIOBatteryResultNotSent];return;}
  tba_carrier(wire,raw,false);
- _request=q.request;_chip=chip;_page=page;NSUInteger epoch=++_epoch;_sentAt=Now();
+ _request=q.request;_chip=chip;_page=page;NSUInteger epoch=++_epoch;_sentAt=[self now];_sentNotUp=[self linkNotUp];
  BOOL sent=_send([NSData dataWithBytes:wire length:74]);if(_epoch!=epoch||!self.busy)return;
  if(!sent){[self finish:TIOText(@"battery.note.noReply") result:TIOBatteryResultNotSent];return;}
  __weak typeof(self) weak=self;
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(TIOBatteryReplySeconds*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-  typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy)[s finish:TIOText(@"battery.note.noReply") result:TIOBatteryResultNoReply];
+  typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy)[s noReply:TIOText(@"battery.note.noReply")];
  });
 }
 - (BOOL)consume:(NSDictionary *)event{
  TBAReply r;if(!Reply(event,&r))return NO;
  if(!self.busy||![_peer isEqual:_peerNow()]||![event[@"message"][@"deviceId"]isEqual:_peer]||r.request!=(uint16_t)_request||r.chip!=_chip||r.page!=_page||r.op!=_holdOp)return YES;
  if(!_allowed()){[self cancel];return YES;}
+ /* Refused by the glasses' gate: on any refused request they end a hold and turn the limit off (battery_native.c), so
+    the last LIMIT reply no longer says what they do. refused (the app re-arms) runs after done. */
+ if(r.result==TBA_R_BLOCKED){
+  uint8_t op=_holdOp?_holdOp:TBQ_OP_READ_PAGE,flags=_holdOp==TBQ_OP_LIMIT?_limitFlags:0;_limitKnown=NO;
+  [self finish:TIOText(op==TBQ_OP_LIMIT?@"battery.limit.blocked":op==TBQ_OP_READ_PAGE?@"battery.note.blocked":@"battery.hold.blocked") result:r.result];
+  if(_refused)_refused(op,flags,NO);return YES;
+ }
  if(_holdOp==TBQ_OP_LIMIT){
-  if(r.result==TBA_R_OK){memcpy(_limit,r.words,sizeof _limit);_limitKnown=YES;_limitPeer=_peer;_limitReplies++;uint16_t words[TBA_WORDS];memcpy(words,r.words,sizeof words);
+  if(r.result==TBA_R_OK){memcpy(_limit,r.words,sizeof _limit);_limitKnown=YES;_limitAt=[self now];_limitPeer=_peer;_limitReplies++;uint16_t words[TBA_WORDS];memcpy(words,r.words,sizeof words);
    [self finish:nil result:r.result];if(_limitAnswered)_limitAnswered(words);}
   else [self finish:TIOText(r.result==TBA_R_BLOCKED?@"battery.limit.blocked":r.result==TBA_R_UNSAFE?@"battery.limit.unsafe":@"battery.limit.invalid") result:r.result];
   return YES;
@@ -226,10 +272,190 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  if(r.result==TBA_R_BLOCKED){[self finish:TIOText(@"battery.note.blocked") result:r.result];return YES;}
  if(r.result!=TBA_R_OK){[self finish:TIOText(@"battery.note.noReply") result:r.result];return YES;}
  TIOBatterySide *s=&(_staged?_stage:_sides)[r.chip];s->have|=(uint8_t)(1u<<r.page);s->valid[r.page]=r.valid;memcpy(s->words[r.page],r.words,sizeof r.words);
- s->sentAt[r.page]=_sentAt;s->at[r.page]=Now();
+ s->sentAt[r.page]=_sentAt;s->at[r.page]=[self now];
  /* Page 0 with no valid word: the side is unreadable (no record, ship mode, a dead bus); its other pages are not asked
     for, so a dead bus costs one reply window per side, not one per page. */
  if(r.page==0&&!r.valid)s->have=(uint8_t)((1u<<TBA_PAGES)-1);
  _step++;[self sendStep];return YES;
+}
+@end
+/* A LEVEL word was read just now only when that side's WHY comes from a level read within TBL_STALE_PERIODS (charging,
+   held or under the VCell floor) and the reply itself is no older than that. Any other WHY (no charger, a full charge,
+   a failed or unsafe read) leaves the word as it was when the glasses last read it. */
+static BOOL LevelJustRead(TIOBatteryLink *l,unsigned c){
+ unsigned why=[l limitWord:TBL_W_WHY_LEFT+c];double age=l.clock?l.clock()-l.limitAt:NSDate.date.timeIntervalSince1970-l.limitAt;
+ return (why==TBL_WHY_CHARGING||why==TBL_WHY_HELD||why==TBL_WHY_LOW_VCELL)&&age>=0&&age<=TIOBatteryLevelFreshSeconds;
+}
+TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *l){
+ TIOBatteryLevels out={{-1,-1},NO,{NO,NO}};NSInteger readout[2]={-1,-1};BOOL old[2]={NO,NO};
+ /* With the limit off the glasses read no level: words left from when it was on may be days old, so none is used. */
+ BOOL words=l.limitKnown&&[l limitWord:TBL_W_TARGET];
+ for(unsigned c=0;c<2;c++){
+  uint16_t w;TIOBatterySide side=[l side:c];   /* empty unless a readout of the connected glasses is known */
+  if(TIOBatteryWord(&side,TIOBatRepSOC,&w))readout[c]=TIOBatteryShownLevel(w);
+  uint16_t level=words?[l limitWord:TBL_W_LEVEL_LEFT+c]:TBL_LEVEL_NONE;unsigned why=words?[l limitWord:TBL_W_WHY_LEFT+c]:TBL_WHY_OFF;
+  /* The newer of the two: the readout's page 0 reply (also one that found the side unreadable) or the LIMIT reply. Only
+     a word just read (LevelJustRead: WHY charging, held or low VCell, and a reply at most TIOBatteryLevelFreshSeconds
+     old) competes on time with a readout: off the charger the glasses keep sending the last charge's level
+     (NO_SOURCE), and a reply that came back after the readout says nothing about when its word was read. Without a
+     readout of the side any word may stand, as one of a pair (below). A word the glasses say they could not read now
+     (NO_LEVEL, UNSAFE) is not a level. */
+  BOOL newer=level!=TBL_LEVEL_NONE&&l.limitAt>side.at[0]&&(!side.at[0]||LevelJustRead(l,c))&&why!=TBL_WHY_NO_LEVEL&&why!=TBL_WHY_UNSAFE;
+  if(newer){out.level[c]=TIOBatteryShownLevel(level);old[c]=!LevelJustRead(l,c);}else out.level[c]=readout[c];
+ }
+ /* Words not just read stand only next to other such words: next to a fresh value or an empty side, the side falls
+    back to its readout, or to nothing. */
+ for(unsigned c=0;c<2;c++)if(old[c]&&(out.level[!c]<0||!old[!c])){out.level[c]=readout[c];old[c]=NO;}
+ out.oldWords=old[0]||old[1];
+ /* An empty side says why when it has one: the readout found nothing on it, or the glasses answered about it with the
+    limit on but gave no level to show (NO_LEVEL, UNSAFE, or a word not just read left out: NO_SOURCE, FULL_ONCE). */
+ for(unsigned c=0;c<2;c++)if(out.level[c]<0){TIOBatterySide side=[l side:c];unsigned why=words?[l limitWord:TBL_W_WHY_LEFT+c]:TBL_WHY_OFF;
+  out.noValue[c]=TIOBatterySideUnreadable(&side)||why!=TBL_WHY_OFF;}
+ return out;
+}
+TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *l){
+ TIOBatteryLevels v=TIOBatteryShownLevels(l);
+ /* The card has no room to say why a side is empty: one side alone would read as the whole battery. */
+ if((v.level[0]<0)!=(v.level[1]<0))return (TIOBatteryLevels){{-1,-1},NO,{NO,NO}};
+ return v;
+}
+@implementation TIOBatteryLevelsScheduler{TIOBatteryLink *_link;BOOL(^_recording)(void);void(^_after)(NSTimeInterval,dispatch_block_t);void(^_done)(void);NSUInteger _epoch;
+ NSInteger(^_linkState)(void);NSInteger _linkWas;NSMutableArray *_observers;NSUInteger _ageEpoch;}
+- (void)limitAnswered{
+ NSUInteger mine=++_ageEpoch;TIOBatteryLink *l=_link;BOOL any=NO;
+ for(unsigned c=0;c<2;c++)any|=l.limitKnown&&[l limitWord:TBL_W_TARGET]&&[l limitWord:TBL_W_LEVEL_LEFT+c]!=TBL_LEVEL_NONE&&LevelJustRead(l,c);
+ if(!any||!_after)return;
+ double now=l.clock?l.clock():NSDate.date.timeIntervalSince1970,wait=TIOBatteryLevelFreshSeconds-(now-l.limitAt)+0.1;__weak typeof(self) weak=self;
+ _after(wait>0.1?wait:0.1,^{typeof(self) s=weak;if(s&&mine==s->_ageEpoch&&s->_done)s->_done();});
+}
+- (void)observe:(NSNotificationCenter *)center linkChanged:(NSString *)linkChanged deviceChanged:(NSString *)deviceChanged active:(NSString *)active linkState:(NSInteger(^)(void))linkState{
+ _linkState=[linkState copy];_linkWas=linkState?linkState():-1;if(!_observers)_observers=[NSMutableArray new];__weak typeof(self) weak=self;
+ [_observers addObject:[center addObserverForName:linkChanged object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;typeof(self) s=weak;if(!s)return;
+  NSInteger now=s->_linkState?s->_linkState():-1;if(now==s->_linkWas)return;s->_linkWas=now;
+  [s->_link forgetReadout];if(s->_done)s->_done();if(now==1){if(s->_cameUp)s->_cameUp();[s start:3 tries:3];}}]];
+ [_observers addObject:[center addObserverForName:deviceChanged object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;typeof(self) s=weak;if(!s)return;
+  /* Every time an id is set, also the same one again: after the stock app's disconnect call clears it (no notification)
+     the link can come up before the id returns, and that start found no peer. The start skips a known readout. */
+  if(s->_link.currentPeer.length)[s start:3 tries:3];}]];
+ [_observers addObject:[center addObserverForName:active object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;typeof(self) s=weak;if(s&&s->_link.currentPeer.length)[s start:1 tries:3];}]];
+}
+- (instancetype)initWithLink:(TIOBatteryLink *)link recording:(BOOL(^)(void))recording after:(void(^)(NSTimeInterval,dispatch_block_t))after done:(void(^)(void))done{
+ if((self=[super init])){_link=link;_recording=[recording copy];_after=[after copy];_done=[done copy];}return self;
+}
+- (void)start:(NSTimeInterval)delay tries:(unsigned)tries{
+ NSString *peer=_link.currentPeer;NSUInteger mine=++_epoch;if(!peer.length)return;
+ __weak typeof(self) weak=self;
+ _after(delay,^{
+  typeof(self) s=weak;if(!s||mine!=s->_epoch)return;TIOBatteryLink *l=s->_link;
+  /* The id stays set while the glasses are out of range: with the link down nothing is sent, and the link coming up
+     starts it again. Unknown (no link event yet) is tried, as the stock app only sends over a live link. */
+  if(![l.currentPeer isEqual:peer]||(s->_recording&&s->_recording())||l.unsupported||l.known||(s->_linkState&&s->_linkState()==0))return;
+  if(!l.supported||l.busy){if(tries)[s start:4 tries:tries-1];return;}
+  /* A levels read cut short leaves nothing known: the next look comes 4 s later, within the same tries. */
+  [l readLevels:^{typeof(self) t=weak;if(!t)return;if(t->_done)t->_done();if(mine==t->_epoch&&!t->_link.known&&tries)[t start:4 tries:tries-1];}];
+ });
+}
+@end
+NSString *TIOBatteryLevelsLine(NSString *line,TIOBatteryLevels v){
+ if(!v.oldWords)return line;NSString *age=TIOText(@"battery.gauge.lastRead");
+ return line.length?[NSString stringWithFormat:@"%@ · %@",line,age]:age;
+}
+TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
+ TIOBatteryLevels v=TIOBatteryCardLevels(l);
+ return replaced&&v.oldWords?(TIOBatteryLevels){{-1,-1},NO,{NO,NO}}:v;
+}
+@implementation TIOChargeLimitArmer{TIOBatteryLink *_link;TIOChargeLimitSetting *_setting;void(^_whenIdle)(dispatch_block_t);void(^_after)(NSTimeInterval,dispatch_block_t);
+ BOOL(^_capsRefresh)(void);void(^_changed)(void);NSUInteger _armEpoch;unsigned _slowRetries,_resyncs,_refusedArms;double _resyncAt;NSString *_lastPeer;}
+- (instancetype)initWithLink:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting whenIdle:(void(^)(dispatch_block_t))whenIdle after:(void(^)(NSTimeInterval,dispatch_block_t))after capsRefresh:(BOOL(^)(void))capsRefresh changed:(void(^)(void))changed{
+ if((self=[super init])){_link=link;_setting=setting;_whenIdle=[whenIdle copy];_after=[after copy];_capsRefresh=[capsRefresh copy];_changed=[changed copy];}return self;
+}
+- (double)now{return _link.clock?_link.clock():NSDate.date.timeIntervalSince1970;}
+- (void)changed{if(_changed)_changed();}
+- (void)send:(int)full link:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting whenIdle:(void(^)(dispatch_block_t))whenIdle done:(void(^)(BOOL ok))done{
+ __weak typeof(self) weak=self;
+ whenIdle(^{
+  NSUInteger before=link.limitReplies;NSString *peer=link.currentPeer;
+  TBQCommand q=[setting commandToSendWithFull:full];BOOL query=q.flags==TBL_F_QUERY;
+  [link limit:q.target flags:q.flags done:^{typeof(self) s=weak;
+   BOOL ok=link.limitReplies>before&&link.lastResult==TBA_R_OK;
+   if(s){
+    if(ok&&!full&&!query&&peer.length)s.armedPeer=peer;
+    if(!query&&!ok&&link.limitSupported)s.pending=YES;
+    if(!query&&!full)s.note=ok||link.busy?nil:link.note;   /* busy: the note is another request's, not this one's */
+    [s changed];
+   }
+   if(done)done(ok);}];
+ });
+}
+- (void)armLater{
+ if(!_setting.chosen)return;
+ self.pending=YES;[self changed];
+ if(_slowRetries>=10)return;
+ _slowRetries++;[self arm:30];
+}
+- (void)arm:(NSTimeInterval)after{
+ NSString *peer=_link.currentPeer;NSUInteger mine=++_armEpoch;if(!peer.length||!_setting.chosen)return;
+ __weak typeof(self) weak=self;
+ _after(after,^{typeof(self) s=weak;
+  if(!s||mine!=s->_armEpoch||![s->_link.currentPeer isEqual:peer])return;
+  if(s->_link.caps){[s attempt:peer mine:mine left:3];return;}
+  /* Nothing is sent without the capability bits, so an older attempt's reason is not this one's. */
+  if(!s->_capsRefresh||!s->_capsRefresh()){s.note=nil;[s armLater];return;}
+  s->_after(4,^{typeof(self) t=weak;
+   if(!t||mine!=t->_armEpoch||![t->_link.currentPeer isEqual:peer])return;
+   if(!t->_link.caps){t.note=nil;[t armLater];return;}   /* no capability sample yet: try again later, visibly */
+   [t attempt:peer mine:mine left:3];});
+ });
+}
+- (void)attempt:(NSString *)peer mine:(NSUInteger)mine left:(unsigned)left{
+ if(!_setting.chosen||!_link.limitSupported||[self.armedPeer isEqual:peer])return;   /* nothing to send before a level is chosen */
+ __weak typeof(self) weak=self;TIOBatteryLink *link=_link;
+ [self send:0 link:link setting:_setting whenIdle:_whenIdle done:^(BOOL ok){typeof(self) s=weak;
+  if(!s||ok||mine!=s->_armEpoch)return;
+  if(!left){[s armLater];return;}
+  s->_after(2,^{typeof(self) t=weak;if(t&&mine==t->_armEpoch&&[t->_link.currentPeer isEqual:peer])[t attempt:peer mine:mine left:left-1];});
+ }];
+}
+- (void)newPeer{self.armedPeer=nil;_slowRetries=0;_resyncs=0;_resyncAt=0;_refusedArms=0;}
+- (void)answered:(const uint16_t *)words{
+ /* Either way an earlier attempt's reason no longer applies: the glasses answered, with the setting or with another one. */
+ if(![_setting differsFromReply:words]){_refusedArms=0;if(self.pending||_resyncs||self.note){self.pending=NO;_resyncs=0;self.note=nil;[self changed];}return;}
+ self.pending=YES;self.note=nil;self.armedPeer=nil;[self changed];
+ if(_resyncs>=3||(_resyncAt&&[self now]-_resyncAt<30))return;
+ _resyncs++;_resyncAt=[self now];[self arm:0];
+}
+/* Bounded: at most 3 fast re-arms (2 s, each up to 4 LIMITs 2 s apart) until a reply matches, then armLater (30 s, at
+   most 10 per connection, shared with every other path). A refused set LIMIT is left to its own sender's retry. With
+   the limit chosen off, a lost reply sends nothing (the glasses' disarm is off already). */
+- (void)refused:(uint8_t)op flags:(uint8_t)flags lost:(BOOL)lost{
+ if(!_setting.chosen)return;
+ if(lost&&!TIOBatteryLimitWireTarget(_setting.shown))return;
+ self.armedPeer=nil;self.pending=YES;self.note=_link.note;[self changed];
+ if(op==TBQ_OP_LIMIT&&!(flags&TBL_F_QUERY))return;
+ [self fastArm:2];
+}
+/* The link came up (also for the same id): the glasses may have restarted or refused something meanwhile. The last
+   LIMIT reply no longer says what they do (nothing claims Saved until one does), and a chosen level is sent again 5 s
+   later with fresh counters. Off chosen: nothing is sent (the base sends it only on a new device id). */
+- (void)noteDevice{_lastPeer=_link.currentPeer;}
+/* A fast re-arm, counted: at most 3 per link-up or connection (refusals, the link-up itself, the same id back), then
+   armLater (30 s, at most 10). So a link-up sends at most 52 LIMITs: 3 chains of up to 4, 2 s apart, then 10 of 4. */
+- (void)fastArm:(NSTimeInterval)after{if(_refusedArms<3){_refusedArms++;[self arm:after];}else [self armLater];}
+/* A device id set. Another id: new glasses, the counters start again and the setting is sent (as before). The same id
+   back (the stock app's disconnect call cleared it with no notification, and the link may have come up before it
+   returned): the chosen level is sent again unless these glasses already answered it; off chosen sends nothing. */
+- (void)deviceSet{
+ NSString *peer=_link.currentPeer;if(!peer.length)return;
+ if(![peer isEqual:_lastPeer]){_lastPeer=peer;[self newPeer];[self arm:5];return;}
+ if(!_setting.chosen||!TIOBatteryLimitWireTarget(_setting.shown)||[self.armedPeer isEqual:peer])return;
+ [self fastArm:5];
+}
+- (void)linkUp{
+ [_link forgetLimit];[self changed];
+ if(!_setting.chosen||!TIOBatteryLimitWireTarget(_setting.shown))return;
+ self.armedPeer=nil;_slowRetries=0;_resyncs=0;_resyncAt=0;_refusedArms=0;
+ /* No id yet (cleared by a disconnect call): nothing can be sent now, so the row says Not saved until it is. */
+ if(!_link.currentPeer.length){self.pending=YES;[self changed];return;}
+ [self fastArm:5];
 }
 @end

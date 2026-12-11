@@ -472,10 +472,12 @@ def check_battery_lab(screen,report,lang,stem):
     else:assert not any(k in rows for k in LIMIT_ROWS),'glasses without the limit: no limit details'+tag
     if raw:
         assert [r['id'] for r in sections[-1]['rows']]==['battery-raw-raw-toggle','battery-raw-left','battery-raw-right'],'raw values open'+tag
-        left=rows['battery-raw-left']['status'];assert 'RepSOC 0x5080' in left and '1C7 nPackCfg 0x3C40' in left,'raw values'+tag
+        # The TMG20 lab glasses hold at 80: their RepSOC is the reply's LEVEL words (19560 / 19420); the others read 80.5 / 80.0 %.
+        soc=('0x4C68','0x4BDC') if lab else ('0x5080','0x5000')
+        left=rows['battery-raw-left']['status'];assert 'RepSOC '+soc[0] in left and '1C7 nPackCfg 0x3C40' in left,'raw values'+tag
         right=rows['battery-raw-right']['status']
         if dead:assert 'RepSOC —' in right and '0x' not in right,'raw values of the unreadable side'+tag
-        else:assert 'RepSOC 0x5000' in right,'raw values of the right side'+tag
+        else:assert 'RepSOC '+soc[1] in right,'raw values of the right side'+tag
     else:assert [r['id'] for r in sections[-1]['rows']]==['battery-raw-raw-toggle'],'raw values closed'+tag
     assert w['footerMain'] in sections[-1]['footer'],'what the readings mean, under the raw values'+tag+': '+sections[-1]['footer']
     assert 'battery-limit-target' not in rows and 'battery-limit-full' not in rows and not any(k.startswith('battery-health-') for k in rows) and 'battery-gauges' not in facts,'Battery page rows in the lab'+tag
