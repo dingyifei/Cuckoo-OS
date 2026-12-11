@@ -139,14 +139,11 @@ void TIOChargeLimitStart(void){
   [NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;NSString *peer=[TIOProtocolDevice() copy];if([peer isEqual:last]||(!peer.length&&!last.length))return;
    last=peer;ArmedPeer=nil;SlowRetries=0;Resyncs=0;ResyncAt=nil;Arm(5);   /* a new connection: the glasses may have restarted, so the setting is sent again */
-   [Levels() start:3 tries:3];
   }];
-  /* The link going down and up again keeps the device id: the readout from before is not these glasses' state now. */
-  __block TIOProtocolLink linkWas=TIOProtocolLinkState();
-  [NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
-   (void)n;TIOProtocolLink now=TIOProtocolLinkState();if(now==linkWas)return;linkWas=now;
-   [Link() forgetReadout];Changed();if(now==TIOProtocolLinkUp)[Levels() start:3 tries:3];
-  }];
+  /* The Home card's levels read follows the link, the device id and the return to the app itself (the link going down
+     and up again keeps the id: the readout from before is not these glasses' state now). */
+  [Levels() observe:NSNotificationCenter.defaultCenter linkChanged:TIOProtocolLinkDidChangeNotification deviceChanged:TIOProtocolDeviceDidChangeNotification
+   active:UIApplicationDidBecomeActiveNotification linkState:^NSInteger{return TIOProtocolLinkState();}];
   Link().limitAnswered=^(const uint16_t *words){LimitAnswered(words);};
   /* Charge safety: the glasses turn the limit off on any request that fails their gate, a READ_PAGE included (a levels
      read, a log sample, a readout). The link has dropped its last LIMIT reply, so no page says Saved or Held; the
@@ -161,7 +158,6 @@ void TIOChargeLimitStart(void){
   /* The link sends only while the app is in front: a connection made in the background is armed on the way back. */
   [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;NSString *peer=TIOProtocolDevice();if(peer.length&&![ArmedPeer isEqual:peer])Arm(2);
-   if(peer.length)[Levels() start:1 tries:3];
   }];
   if(last.length){Arm(5);[Levels() start:3 tries:3];}
  });

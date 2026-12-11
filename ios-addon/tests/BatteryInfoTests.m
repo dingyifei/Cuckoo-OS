@@ -773,7 +773,29 @@ static void Blocked(void){@autoreleasepool{
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;__block uint8_t fl=0;f.link.refused=^(uint8_t op,uint8_t flags){assert(op==TBQ_OP_LIMIT);fl=flags;};f->g.blocked=YES;   /* REFUSED-HOOK */
   [f.link limit:0 flags:TBL_F_QUERY done:nil];assert(fl==TBL_F_QUERY);}   /* REFUSED-HOOK */
 }}
+/* C37(55): the scheduler on the app's real connection notifications (the same names and order, on a test center). The
+   same glasses reconnecting after an explicit disconnect: the stock app's disconnect call clears the device id with
+   no notification; the link comes up before the id is set again; then the id comes back, the same one. */
+static NSString *const LinkName=@"TIOProtocolLinkDidChange",*const DeviceName=@"TIOProtocolDeviceDidChange",*const ActiveName=@"UIApplicationDidBecomeActiveNotification";
+static void Reconnect(void){@autoreleasepool{
+ NSNotificationCenter *c=[NSNotificationCenter new];__block NSInteger state=1;
+ Fixture *f=[Fixture new];Later *later=[Later new];__block unsigned changed=0;
+ TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:^{changed++;}];
+ f.peer=@"";[sch observe:c linkChanged:LinkName deviceChanged:DeviceName active:ActiveName linkState:^NSInteger{return state;}];
+ /* First connection: the id is set; the levels read runs. */
+ f.peer=@"glasses-19";[c postNotificationName:DeviceName object:nil];while([later runOne]){}assert(f.wires.count==2&&f.link.known);
+ /* An explicit disconnect: id cleared (no notification), link down: the readout is forgotten. */
+ f.peer=@"";state=0;[c postNotificationName:LinkName object:nil];assert(!f.link.known&&changed>=2);
+ /* Link up with no id yet: nothing can start. Then the same id comes back. */
+ state=1;[c postNotificationName:LinkName object:nil];while([later runOne]){}assert(f.wires.count==2);
+ f.peer=@"glasses-19";[c postNotificationName:DeviceName object:nil];while([later runOne]){}
+ printf("reconnect same id after disconnect: frames %lu known %d\n",(unsigned long)f.wires.count,f.link.known);
+ assert(f.wires.count==4&&f.link.known);
+ /* A short drop keeping the id: down, up, read again. A return to the app with a readout known: nothing. */
+ state=0;[c postNotificationName:LinkName object:nil];state=1;[c postNotificationName:LinkName object:nil];while([later runOne]){}assert(f.wires.count==6&&f.link.known);
+ [c postNotificationName:ActiveName object:nil];while([later runOne]){}assert(f.wires.count==6);
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

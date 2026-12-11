@@ -216,4 +216,10 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
 @interface TIOBatteryLevelsScheduler:NSObject
 - (instancetype)initWithLink:(TIOBatteryLink *)link recording:(BOOL(^)(void))recording after:(void(^)(NSTimeInterval seconds,dispatch_block_t block))after done:(void(^)(void))done;
 - (void)start:(NSTimeInterval)delay tries:(unsigned)tries;
+/* The app's connection events on `center` (ProtocolContext.h): linkChanged (TIOProtocolLinkDidChangeNotification;
+ * linkState gives TIOProtocolLinkState(): -1 unknown, 0 down, 1 up), deviceChanged (TIOProtocolDeviceDidChange) and
+ * active (UIApplicationDidBecomeActive). A link state change forgets the readout (forgetReadout) and runs done; the
+ * link coming up starts the levels read 3 s later, a device id set (also the same id again) 3 s later, a return to the
+ * app 1 s later. */
+- (void)observe:(NSNotificationCenter *)center linkChanged:(NSString *)linkChanged deviceChanged:(NSString *)deviceChanged active:(NSString *)active linkState:(NSInteger(^)(void))linkState;
 @end

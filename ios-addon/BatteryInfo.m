@@ -307,7 +307,19 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *l){
  if((v.level[0]<0)!=(v.level[1]<0))return (TIOBatteryLevels){{-1,-1},NO,{NO,NO}};
  return v;
 }
-@implementation TIOBatteryLevelsScheduler{TIOBatteryLink *_link;BOOL(^_recording)(void);void(^_after)(NSTimeInterval,dispatch_block_t);void(^_done)(void);NSUInteger _epoch;}
+@implementation TIOBatteryLevelsScheduler{TIOBatteryLink *_link;BOOL(^_recording)(void);void(^_after)(NSTimeInterval,dispatch_block_t);void(^_done)(void);NSUInteger _epoch;
+ NSInteger(^_linkState)(void);NSInteger _linkWas;NSMutableArray *_observers;}
+- (void)observe:(NSNotificationCenter *)center linkChanged:(NSString *)linkChanged deviceChanged:(NSString *)deviceChanged active:(NSString *)active linkState:(NSInteger(^)(void))linkState{
+ _linkState=[linkState copy];_linkWas=linkState?linkState():-1;if(!_observers)_observers=[NSMutableArray new];__weak typeof(self) weak=self;
+ [_observers addObject:[center addObserverForName:linkChanged object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;typeof(self) s=weak;if(!s)return;
+  NSInteger now=s->_linkState?s->_linkState():-1;if(now==s->_linkWas)return;s->_linkWas=now;
+  [s->_link forgetReadout];if(s->_done)s->_done();if(now==1)[s start:3 tries:3];}]];
+ [_observers addObject:[center addObserverForName:deviceChanged object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;typeof(self) s=weak;if(!s)return;
+  /* Every time an id is set, also the same one again: after the stock app's disconnect call clears it (no notification)
+     the link can come up before the id returns, and that start found no peer. The start skips a known readout. */
+  if(s->_link.currentPeer.length)[s start:3 tries:3];}]];
+ [_observers addObject:[center addObserverForName:active object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;typeof(self) s=weak;if(s&&s->_link.currentPeer.length)[s start:1 tries:3];}]];
+}
 - (instancetype)initWithLink:(TIOBatteryLink *)link recording:(BOOL(^)(void))recording after:(void(^)(NSTimeInterval,dispatch_block_t))after done:(void(^)(void))done{
  if((self=[super init])){_link=link;_recording=[recording copy];_after=[after copy];_done=[done copy];}return self;
 }
