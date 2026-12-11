@@ -741,7 +741,21 @@ static void ShortLevels(void){@autoreleasepool{
  /* A HOLD after L0 came back: not known either. */
  {Fixture *f=[Fixture new];f->g.muteAfter=1;[f.link readLevels:nil];f->g.muteAfter=0;[f.link hold:20 done:nil];assert(f.link.holdKnown&&!f.link.known);}
 }}
+/* C37(53): the link drops and comes back (forgetReadout) while a read is under way: the read ends there, nothing it
+   read before the drop is kept or shown, a late reply is dropped, and the next read works as usual. */
+static void Bounce(void){@autoreleasepool{
+ {Fixture *f=[Fixture new];f->g.muteAfter=3;[f.link readAll:f.cb];assert(f.link.busy&&f.wires.count==4);
+  [f.link forgetReadout];
+  printf("bounce during readAll: busy %d known %d done %u\n",f.link.busy,f.link.known,f.done);
+  assert(!f.link.busy&&!f.link.known&&f.done==1);
+  Late(f);assert(!f.link.known&&!f.link.busy);
+  f->g.muteAfter=0;NSUInteger n=f.wires.count;[f.link readAll:f.cb];TIOBatterySide l=[f.link side:0],r=[f.link side:1];
+  assert(f.done==2&&f.link.known&&f.wires.count==n+12&&l.have==0x3f&&r.have==0x3f&&f.link.lastResult==TBA_R_OK);}
+ /* A levels read and a log sample (both staged): ended, nothing promoted, so the timeout cannot set known again. */
+ for(int k=0;k<2;k++){Fixture *f=[Fixture new];f->g.muteAfter=2;if(k)[f.link sample:f.cb];else{f->g.muteAfter=1;[f.link readLevels:f.cb];}
+  assert(f.link.busy);[f.link forgetReadout];assert(!f.link.busy&&!f.link.known&&f.done==1);Spin(TIOBatteryReplySeconds+0.3);assert(!f.link.known);}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

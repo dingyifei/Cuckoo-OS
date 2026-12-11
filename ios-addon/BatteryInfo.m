@@ -93,7 +93,7 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  NSString *_peer,*_note;BOOL _known;TIOBatterySide _sides[TBA_CHIPS];uint32_t _request;unsigned _chip,_page,_lastResult,_pages;
  NSUInteger _epoch;void(^_done)(void);NSDate *_readAt;
  uint8_t _plan[TBA_CHIPS*TBA_PAGES];unsigned _steps,_step;   /* the readout's (chip << 4 | page) in the order asked */
- BOOL _staged,_levelsRead;TIOBatterySide _stage[TBA_CHIPS];   /* _levelsRead: the request under way is readLevels' */double _sentAt;uint16_t _holdPeriods;
+ BOOL _staged,_levelsRead,_drop;TIOBatterySide _stage[TBA_CHIPS];   /* _levelsRead: the request under way is readLevels' */double _sentAt;uint16_t _holdPeriods;
  uint8_t _holdOp;           /* 0: the pending request is a page; TBQ_OP_HOLD / TBQ_OP_RELEASE / TBQ_OP_LIMIT: a hold or limit request */
  BOOL _holdKnown;NSString *_holdPeer;uint16_t _hold[TBA_WORDS];
  BOOL _limitKnown;NSString *_limitPeer;uint16_t _limit[TBA_WORDS];uint8_t _limitTarget,_limitFlags;NSUInteger _limitReplies;double _limitAt;
@@ -133,7 +133,7 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  /* A levels read counts only with both page 0 replies (also ones that found a side unreadable). Cut short (a LIMIT, a
     hold, a readout or sample taking over, a cancel, the timeout, a failed send), it leaves the readout as it was, so it
     is tried again. */
- BOOL keep=!_levelsRead||((_stage[0].have&1)&&(_stage[1].have&1));
+ BOOL keep=!_drop&&(!_levelsRead||((_stage[0].have&1)&&(_stage[1].have&1)));_drop=NO;
  if(!op&&keep){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
  _staged=NO;_levelsRead=NO;_note=note;_lastResult=result;_request=0;_holdOp=0;_epoch++;void(^done)(void)=_done;_done=nil;
  if(op==TBQ_OP_LIMIT){if(_holdEnded)_holdEnded(op,(uint16_t)(_limitTarget<<8|_limitFlags),result,result==TBA_R_OK?_limit:NULL);}
@@ -152,7 +152,9 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  if(self.busy||self.known||!_allowed()||!self.supported){if(done)done();return;}
  [self read:YES minimum:0 levels:YES done:done];
 }
-- (void)forgetReadout{_known=NO;}
+/* The link went down or came back: a read under way ends now (its epoch with it, so neither its timeout nor a late
+   reply can bring it back), and nothing it read is kept as known. A hold or LIMIT request keeps going. */
+- (void)forgetReadout{if(self.busy&&!_holdOp){_drop=YES;[self finish:TIOText(@"battery.note.canceled") result:TIOBatteryResultNoReply];}_known=NO;}
 - (void)read:(BOOL)interleaved minimum:(unsigned)minimum levels:(BOOL)levels done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  /* A readout or a sample asked for while the connection's level read runs takes over at once. */

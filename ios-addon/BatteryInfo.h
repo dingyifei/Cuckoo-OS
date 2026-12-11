@@ -141,7 +141,8 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 - (void)readLevels:(void(^)(void))done;
 /* Busy with readLevels: a readout, a sample, a hold, a release or a LIMIT asked for now ends it and goes out at once. */
 @property(nonatomic,readonly) BOOL levelsReading;
-/* The glasses connected again: the readout of their last connection is no longer shown as theirs (known NO). */
+/* The link went down or came back: the readout of the last connection is no longer shown as theirs (known NO), and a
+ * readout, sample or levels read under way ends with nothing kept. */
 - (void)forgetReadout;
 /* The capability bits in use: the source's when it has them, else the last nonzero bits the connected peer reported
  * (a status sample counts for only 300 s, but these glasses keep their firmware until they disconnect). 0 when none. */
