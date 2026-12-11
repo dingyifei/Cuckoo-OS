@@ -6,12 +6,15 @@
 const uint8_t tma_ams_uuid[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xdc, 0xf8, 0x55, 0xad, 0x02, 0xc5, 0xf4, 0x8e, 0x3a, 0x43, 0x36, 0x0f, 0x2b, 0x50, 0xd3, 0x89};
 const uint8_t tma_eu_uuid[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0x02, 0xc1, 0x96, 0xba, 0x92, 0xbb, 0x0c, 0x9a, 0x1f, 0x41, 0x8d, 0x80, 0xce, 0xab, 0x7c, 0x2f};
 static const uint8_t track_attrs[] = {2, 0, 1, 2, 3}, player_attrs[] = {0, 1};
-enum { DEADLINE_MS = 5000 };
+/* Per step, re-armed by each step. A late step is only marked overdue, never stopped (DEVICE-RESULT-2, its check's RESUME
+ * design): stock answers our subscribe and writes in one ATT queue behind ANCS's attribute fetches at connect, so a late
+ * completion is normal, and a step that never completes waits until disconnect, which settles it. */
+enum { DEADLINE_MS = 30000 };
 
 static bool is_ams(const uint8_t *u) { return u && u[0] == 0x10 && !memcmp(u + 4, tma_ams_uuid + 4, 16); }
 static bool is_completion(const uint8_t *u) { return !u || u[0] == 0; }
 static bool ours_conn(const TMAState *t, void *conn) { return t->installed && conn && conn == t->conn; }
-static void arm(TMAState *t, const TMAStock *s) { uint32_t d = s->now_ms(t->stock_ctx) + DEADLINE_MS; t->deadline = d ? d : 1; }
+static void arm(TMAState *t, const TMAStock *s) { uint32_t d = s->now_ms(t->stock_ctx) + DEADLINE_MS; __atomic_store_n(&t->deadline, d ? d : 1u, __ATOMIC_RELEASE); }
 
 /* ---- snapshot (client thread is the only writer) ---- */
 static void snap_begin(TMAState *t) { __atomic_store_n(&t->seq, t->seq + 1, __ATOMIC_RELAXED); __atomic_thread_fence(__ATOMIC_RELEASE); }
@@ -54,9 +57,14 @@ void tma_disable_why(TMAState *t, unsigned reason, uint32_t now) {
   }
   tma_disable(t);
 }
+/* The overdue mark: counted once per step (the CAS fails when the client thread completed or re-armed first, or when this
+ * step was already marked), with its tick and phase. It never touches disabled, phase or stopped: the step keeps waiting
+ * and its completion, whenever it comes, is handled as on time. */
 void tma_tick(TMAState *t, uint32_t now) {
   uint32_t d = t ? __atomic_load_n(&t->deadline, __ATOMIC_ACQUIRE) : 0;
-  if (d && (uint32_t)(now - d) < 0x80000000u) tma_disable_why(t, TMC_OFF_DEADLINE, now);   /* sets the flag only; restores stay on the client thread */
+  if (!d || (uint32_t)(now - d) >= 0x80000000u) return;
+  if (!__atomic_compare_exchange_n(&t->deadline, &d, 0u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
+  t->cnt.overdue_phase = __atomic_load_n(&t->phase, __ATOMIC_RELAXED); t->cnt.overdue_ms = now; t->cnt.overdue++;
 }
 
 /* ---- client thread ---- */

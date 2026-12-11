@@ -48,8 +48,11 @@ static int f_discover(void *ctx, void *conn, const uint8_t *u) { (void)ctx; gatt
 static int find_ret; static uint16_t find_handle = EU;   /* the Entity Update lookup's answer */
 static int f_find(void *ctx, void *conn, uint16_t s, uint16_t e, const uint8_t *u, uint16_t *h) { (void)ctx; (void)conn; gatt_calls++;
   assert(s == AMS_START && e == AMS_END && !memcmp(u, tma_eu_uuid, 20)); *h = find_handle; return find_ret; }
-static int f_sub(void *ctx, void *conn, uint16_t h, uint8_t ccc) { (void)ctx; gatt_calls++; assert(h == EU && ccc == 1); push(sub_done(conn, h, next_status(), true)); return 0; }
-static int f_write(void *ctx, void *conn, uint16_t h, const uint8_t *d, uint16_t n) { (void)ctx; (void)d; (void)n; gatt_calls++; assert(h == EU); push(wr_done(conn, h, next_status(), true)); return 0; }
+/* hold: our next subscribe or write completion is kept back in `held` (late, or never: DEVICE-RESULT-2) instead of queued. */
+static bool hold; static Ev held; static bool have_held;
+static void answer(Ev e) { if (hold) { assert(!have_held); held = e; have_held = true; hold = false; } else push(e); }
+static int f_sub(void *ctx, void *conn, uint16_t h, uint8_t ccc) { (void)ctx; gatt_calls++; assert(h == EU && ccc == 1); answer(sub_done(conn, h, next_status(), true)); return 0; }
+static int f_write(void *ctx, void *conn, uint16_t h, const uint8_t *d, uint16_t n) { (void)ctx; (void)d; (void)n; gatt_calls++; assert(h == EU); answer(wr_done(conn, h, next_status(), true)); return 0; }
 static int f_busy(void *ctx, void *conn) { (void)ctx; return conn == deleted ? -1 : busy; }
 static void f_restore(void *ctx, unsigned mask) { (void)ctx; assert((table & mask) == mask); table &= ~mask; }
 static uint32_t f_now(void *ctx) { (void)ctx; return clock_ms; }
@@ -104,7 +107,7 @@ static void oracle(bool allow_leak) {
 static void publish(void *ctx) { (void)ctx; table = TMA_W_ALL; }
 static void reset(void) {
   memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
-  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0;
+  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0; hold = have_held = false;
 }
 /* ANCS's own connect sequence on c: discovery phase 1 (0x1801) and 2 (ANCS), then its three subscribes. */
 static const uint8_t u1801[TMA_UUID_BYTES] = {2, 0, 0, 0, 0x01, 0x18}, uancs[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xd0, 0x00, 0x2d, 0x12};
@@ -188,12 +191,15 @@ int main(void) {
   assert(st.cnt.start_blocked == blocked + 1 && (st.cnt.blocked_bits & TMC_BLOCK_EVIDENCE) && st.cnt.adoptions == 2);
   oracle(false);
 
-  // S8: AMS absent. The 5 s tick disables; the discover word stays until disconnect and passes ANCS's own events.
+  // S8: AMS absent (no callback at all). Past 30 s the search is only marked overdue (DEVICE-RESULT-2): still SEARCH, not
+  // disabled, nothing restored. A switch-off then disables at once with its own reason, first cause and time; the discover
+  // word stays until disconnect and passes ANCS's own events.
   reset(); tma_install(&st, publish, NULL); ams_present = false; busy = 0;
   push(sub_done(A, ANCS_DS, 0, false)); run(); assert(st.phase == TMA_SEARCH);
-  clock_ms += 4999; tma_tick(&st, clock_ms); assert(!st.disabled); clock_ms += 2; tma_tick(&st, clock_ms); assert(st.disabled);
-  assert(st.cnt.off_reason == TMC_OFF_DEADLINE && st.cnt.off_phase == TMA_SEARCH && st.cnt.off_ms == clock_ms && !st.cnt.fail_site);
-  tma_disable_why(&st, TMC_OFF_SWITCH, clock_ms + 9); assert(st.cnt.off_reason == TMC_OFF_DEADLINE && st.cnt.off_ms == clock_ms);   /* the first cause stays */
+  clock_ms += 29999; tma_tick(&st, clock_ms); assert(!st.cnt.overdue); clock_ms += 2; tma_tick(&st, clock_ms);
+  assert(st.cnt.overdue == 1 && st.cnt.overdue_phase == TMA_SEARCH && st.cnt.overdue_ms == clock_ms && !st.disabled && st.phase == TMA_SEARCH);
+  assert(!st.cnt.off_reason && !st.cnt.off_ms && !st.cnt.fail_site && table == TMA_W_ALL);
+  tma_disable_why(&st, TMC_OFF_SWITCH, clock_ms + 9); assert(st.disabled && st.cnt.off_reason == TMC_OFF_SWITCH && st.cnt.off_ms == clock_ms + 9 && st.cnt.off_phase == TMA_SEARCH);
   push(note(A, ANCS_NS, "y", 1, false)); run(); assert(table & TMA_W_DISCOVER);
   busy = 1; push(disc_result(A, u1801, 1, 9, false)); push(disc_done(A, false)); run(); busy = 0;
   assert(table & TMA_W_DISCOVER); push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);
@@ -220,10 +226,59 @@ int main(void) {
   anchor = false; run(); oracle(true); assert(leaks == 2);
 
   // S12: the HAL-malloc case: our completion and no AMS result after it. The completion is claimed (ANCS idle), nothing
-  // advances, and the deadline decides.
+  // advances; past 30 s the search is marked overdue and keeps waiting (not disabled) until the link drops.
   reset(); tma_install(&st, publish, NULL); ams_present = false; push(sub_done(A, ANCS_DS, 0, false)); run();
   push(disc_done(A, true)); run(); oracle(false); assert(st.phase == TMA_SEARCH && st.cnt.pre_completions == 1 && !st.disabled);
-  clock_ms += 5001; tma_tick(&st, clock_ms); assert(st.disabled && st.cnt.off_reason == TMC_OFF_DEADLINE);
+  clock_ms += 30001; tma_tick(&st, clock_ms); assert(!st.disabled && st.cnt.overdue == 1 && st.phase == TMA_SEARCH && !st.cnt.off_reason);
+
+  // R1 (DEVICE-RESULT-2, the main regression): the device's timeline. The subscribe call returns, its completion is late:
+  // the old 5 s deadline passes, then 30 s, with LVGL ticks in between; then the completion comes with status 0. The step
+  // was only marked overdue (once), so the completion continues to the track write and the link reaches READY.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();
+  hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE && have_held && st.pending == TMA_W_SUBSCRIBE);
+  uint32_t armed = clock_ms;
+  for (unsigned k = 0; k < 40; k++) { clock_ms += 1000; tma_tick(&st, clock_ms); push(wr_done(A, ANCS_CP, 0, false)); run(); }   /* ANCS's burst goes on */
+  assert(clock_ms - armed == 40000 && !st.disabled && st.phase == TMA_SUBSCRIBE && st.cnt.overdue == 1 && st.cnt.overdue_phase == TMA_SUBSCRIBE);
+  assert(st.cnt.overdue_ms == armed + 30000 && !st.cnt.off_reason && table == TMA_W_ALL && st.cnt.track_call == 0xff);
+  push(held); have_held = false; run(); oracle(false);
+  assert(st.phase == TMA_READY && st.cnt.subscribe_status == 0 && st.cnt.track_call == 0 && st.cnt.player_status == 0 && st.cnt.ready == 1 && !st.disabled);
+  // R2: each step overdue in turn (subscribe, track write, player write): each is marked once, with its phase, and its late
+  // status-0 completion continues; the link reaches READY with three overdue marks.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();
+  { static const uint8_t steps[3] = {TMA_SUBSCRIBE, TMA_WRITE_TRACK, TMA_WRITE_PLAYER};
+    hold = true; push(wr_done(A, ANCS_CP, 0, false)); run();
+    for (unsigned k = 0; k < 3; k++) {
+      assert(st.phase == steps[k] && have_held);
+      clock_ms += 30000; tma_tick(&st, clock_ms); tma_tick(&st, clock_ms + 1); clock_ms += 5000; tma_tick(&st, clock_ms);   /* once per step */
+      assert(st.cnt.overdue == k + 1 && st.cnt.overdue_phase == steps[k] && !st.disabled && st.phase == steps[k]);
+      if (k < 2) hold = true; push(held); have_held = false; run(); }
+    oracle(false); assert(st.phase == TMA_READY && st.cnt.overdue == 3 && st.cnt.ready == 1 && !st.disabled); }
+  // R3: a completion that arrives while overdue with a non-zero status fails as on time (never passed on).
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();
+  our_status[0] = 3; hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE);
+  clock_ms += 30001; tma_tick(&st, clock_ms); push(held); have_held = false; run(); oracle(false);
+  assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.fail_site == TMC_FAIL_SUBSCRIBE_DONE && st.cnt.fail_status == 3 && st.cnt.overdue == 1);
+  // R4: a subscribe that never completes (stock's silent returns) waits in SUBSCRIBE, not disabled, every word hooked and
+  // passing ANCS's events, past any number of ticks; the disconnect settles it, and the next link starts fresh and runs.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();
+  hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE);
+  for (unsigned k = 0; k < 10; k++) { clock_ms += 60000; tma_tick(&st, clock_ms); push(note(A, ANCS_NS, "q", 1, false)); push(wr_done(A, ANCS_CP, 0, false)); run(); }
+  oracle(false); assert(st.phase == TMA_SUBSCRIBE && !st.disabled && st.cnt.overdue == 1 && table == TMA_W_ALL && st.cnt.searches == 1);
+  push(ev(EV_DISCONNECT, A)); run(); assert(st.phase == TMA_IDLE && !st.conn && !st.pending && !st.deadline && !st.disabled);
+  have_held = false; ancs_connect(B); oracle(false);
+  assert(st.conn == B && st.phase == TMA_READY && st.cnt.searches == 2 && st.cnt.ready == 1 && st.cnt.overdue == 1);
+  // R5: switch-off while a step waits disables at once (reason SWITCH); its late completion is then absorbed, the word
+  // goes back, and nothing more is issued.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();
+  hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); clock_ms += 30001; tma_tick(&st, clock_ms); assert(st.phase == TMA_SUBSCRIBE && st.cnt.overdue == 1);
+  tma_disable_why(&st, TMC_OFF_SWITCH, clock_ms); assert(st.disabled && st.cnt.off_reason == TMC_OFF_SWITCH);
+  { unsigned calls = gatt_calls; push(held); have_held = false; run(); oracle(false);
+    assert(st.phase == TMA_STOPPED && gatt_calls == calls && !(table & TMA_W_SUBSCRIBE) && !(table & TMA_W_WRITE) && st.cnt.track_call == 0xff); }
+  // R6: Service Changed while a step waits stops it as today (STOPPED, stops 1); the late completion is absorbed, not passed.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();
+  hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); clock_ms += 30001; tma_tick(&st, clock_ms);
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); assert(st.phase == TMA_STOPPED && st.cnt.stops == 1 && !st.disabled);
+  { unsigned calls = gatt_calls; push(held); have_held = false; run(); busy = 0; oracle(false); assert(st.phase == TMA_STOPPED && gatt_calls == calls && !st.pending); }
 
   // D1 (DEVICE-RESULT-1): the device's order, completion then result, reaches SUBSCRIBE on the result itself, with no wait.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run();
@@ -341,7 +396,7 @@ int main(void) {
 
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4, second link, not installed; S14 stop then disable with a write due, "
-       "stopped across a reconnect; D1-D10 stock's completion-first search order: advance on the result, one leading "
+       "stopped across a reconnect; R1-R6 a late step only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "
        "completion claimed, a busy one passed and counted once per search, failed and bad results, two groups, reconnect, another link)");
   return 0;
 }
