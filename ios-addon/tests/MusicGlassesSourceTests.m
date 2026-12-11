@@ -47,7 +47,8 @@ NSDictionary *TIOMediaNowPlaying(void){return Now;}
 static BOOL SignedIn;
 static NSDictionary *Spotify;
 static unsigned Polls,Opens,Clocks,StaleAssets;
-static BOOL HoldPoll;
+static BOOL HoldPoll,BridgeActive=YES;
+static double Backoff;static unsigned Choices;
 static void(^AnswerPoll)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval);
 static dispatch_block_t LateLyrics;
 static double OwnerTime=100;
@@ -57,18 +58,22 @@ static NSMutableArray<NSString *> *LookupIDs;
 @implementation FakeSource
 - (BOOL)signedIn{return SignedIn;}
 - (NSString *)clientID{return @"fixture";}
-- (double)backoffUntil{return 0;}
+- (double)backoffUntil{return Backoff;}
 - (void)player:(void(^)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval))done{Polls++;if(HoldPoll)AnswerPoll=[done copy];else done(Spotify,TMSpotifyOK,0);}
+@end
+@interface TMPlayer (OwnerTest)
+- (void)chooseOwner;
 @end
 @interface SourcePlayer:TMPlayer
 @end
 @implementation SourcePlayer
 - (double)ownerTime{return OwnerTime;}
+- (void)chooseOwner{Choices++;[super chooseOwner];}
 @end
 @interface SourceBridge:TMMusicBridge
 @end
 @implementation SourceBridge
-- (BOOL)active{return YES;}
+- (BOOL)active{return BridgeActive;}
 - (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{Opens++;}
 - (void)assetsCover:(NSData *)cover lyrics:(NSArray *)lyrics{if([lyrics.firstObject[@"text"] isEqual:@"late A"])StaleAssets++;}
 - (void)changed{Clocks++;}
@@ -199,6 +204,44 @@ int main(int argc,char **argv){@autoreleasepool{
  BOOL searched=firstSearches==1&&waitedToRetry&&Searches.count==2&&[Searches.lastObject.path isEqual:@"/api/search"]&&items.count==1&&
   [[items[0] name] isEqual:@"track_name"]&&[[items[0] value] isEqual:@"Title only"]&&[player.lyrics.firstObject[@"text"] isEqual:@"title only"];
  printf("T6 fallback %d, no title %d, title-only search %d, searches after 429: %lu\n",back,noTitle,searched,(unsigned long)Searches.count);assert(back&&noTitle&&searched);
+
+ // R1: a position-only feed update after the hidden bridge stopped polling must wait for Spotify.
+ Spotify=@{@"id":@"local",@"type":@"track",@"title":@"Local",@"artist":@"Artist",@"playing":@YES,
+           @"progress_ms":@0,@"duration_ms":@194500,@"image":[NSURL URLWithString:@"https://cover.invalid/image"]};
+ Publish(@"Local",194500,0,YES);BridgeActive=NO;OwnerTime+=11;HoldPoll=YES;
+ was=Opens;asked=LookupIDs.count;unsigned polls=Polls;
+ Publish(@"Local",194500,12000,YES);
+ BOOL waiting=Polls==polls+1&&AnswerPoll&&!player.glassesSource&&Opens==was&&LookupIDs.count==asked;
+ HoldPoll=NO;if(AnswerPoll){AnswerPoll(Spotify,TMSpotifyOK,0);AnswerPoll=nil;}
+ BOOL r1=waiting&&!player.glassesSource&&[player.song[@"id"] isEqual:@"local"]&&Opens==was&&LookupIDs.count==asked;
+ printf("R1 stale mirror waits, Spotify retains song without OPEN or lookup: %d\n",r1);assert(r1);
+
+ // R2: neither a timed-out poll nor refresh during backoff confirms that the track ended.
+ Now=nil;[player refreshNow];Spin(.2);NSNumber *ticket=[player valueForKey:@"ticket"];UIImage *cover=player.cover;NSArray *rows=player.lyrics;was=Opens;
+ BOOL (^kept)(void)=^BOOL{return cover&&rows.count&&[player.song[@"id"] isEqual:@"local"]&&
+  [[player valueForKey:@"ticket"] isEqual:ticket]&&player.cover==cover&&player.lyrics==rows&&Opens==was;};
+ HoldPoll=YES;[player refreshNow];OwnerTime+=15;HoldPoll=NO;AnswerPoll(nil,TMSpotifyNetwork,0);AnswerPoll=nil;
+ BOOL failedPollKept=kept();Backoff=NSProcessInfo.processInfo.systemUptime+60;[player refreshNow];BOOL backoffKept=kept();Backoff=0;
+ printf("R2 failed poll kept song %d, backoff kept song %d\n",failedPollKept,backoffKept);assert(failedPollKept&&backoffKept);
+
+ // R3: 20 timer ticks with an empty-title record. The bridge is inactive, so no normal Spotify polls are due.
+ Now=@{@"title":@"  ",@"artist":@"Artist",@"album":@"Album",@"duration_ms":@9000,@"playing":@YES};
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
+ unsigned beforeChoices=Choices;NSTimer *tick=[player valueForKey:@"timer"];
+ for(unsigned i=0;i<20;i++){OwnerTime+=.15;[tick fire];}
+ printf("R3 empty-title pickup choices in 3 s: %u\n",Choices-beforeChoices);assert(Choices-beforeChoices<=1);
+
+ // R4: first AMS set has no duration; refinement must not open a second copy of this local Spotify song.
+ Publish(@"Other app",190000,0,YES);was=Opens;asked=LookupIDs.count;
+ Publish(@"LOCAL",0,100,YES);BOOL immediate=!player.glassesSource;Publish(@"LOCAL",194470,200,YES);
+ BOOL r4=immediate&&!player.glassesSource&&Opens==was+1&&LookupIDs.count==asked+1&&[LookupIDs.lastObject isEqual:@"local"];
+ printf("R4 zero-duration mirror: Spotify %d, opens %u, lookups %lu\n",immediate,Opens-was,(unsigned long)(LookupIDs.count-asked));assert(r4);
+
+ // R5: a signed-out song already known to the feed returns without a notification after a bench session.
+ BridgeActive=YES;SignedIn=NO;Publish(@"Paused phone",180000,200,NO);
+ [player benchShowTitle:@"Demo" artist:@"Bench" playing:YES positionMs:0 durationMs:1000 lyrics:@[]];[player benchStop];[tick fire];
+ BOOL r5=player.glassesSource&&[player.song[@"name"] isEqual:@"Paused phone"];
+ printf("R5 song recovered on first tick after demo: %d\n",r5);assert(r5);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
