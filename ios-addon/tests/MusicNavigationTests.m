@@ -50,6 +50,7 @@ void TDPDiagConfigure(NSURL *url){(void)url;}
 static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 BOOL TIOMediaSourceAvailable(void){return NO;}
+NSDictionary *TIOMediaSwitchStatus(void){return @{};}
 BOOL TIOMediaSupported(void){return NO;}
 uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)
 NSDictionary *TIOMediaNowPlaying(void){return nil;}

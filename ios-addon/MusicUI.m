@@ -401,7 +401,8 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
        apart; while the page is open the switch is asked again every 5 s (TIOMediaPageVisible), so the line goes once it starts. */
     else if ([status[@"known"] boolValue] && [status[@"on"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_WAITING)]) [lines addObject:TIOText(@"music.anyApp.waiting")];
     /* Installed, not running on this link: no link adopted yet, a step still waiting for the iPhone (TMG24 (101): a late
-       step is never stopped, only marked overdue), or a Service Changed stop until the next connection. */
+       step is never stopped, only marked overdue), or a Service Changed pause, which the glasses resume from by themselves on the same link
+       (only a failure stays stopped until the next connection). */
     else if ([status[@"known"] boolValue] && [status[@"on"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_INSTALLED)]) [lines addObject:TIOText(@"music.anyApp.notRunning")];
     /* A query (the page opening) changes nothing: its failure gets the neutral line, a SET's the "did not confirm" one. */
     if ([@[@"blocked", @"storage", @"invalid", @"unavailable", @"failed", @"timeout"] containsObject:state])

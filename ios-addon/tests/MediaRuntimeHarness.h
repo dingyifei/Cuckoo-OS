@@ -75,11 +75,12 @@ static void Reconnect(NSString *peer){SetLink(TIOProtocolLinkDown);SetDevice(nil
 static BOOL Carries(NSData *d,const char *tag){return [d rangeOfData:[NSData dataWithBytes:tag length:4] options:0 range:NSMakeRange(0,d.length)].location!=NSNotFound;}
 static NSUInteger Requests(void){NSUInteger n=0;for(NSData *d in Sent)if(Carries(d,"TMS:")||Carries(d,"TMR:"))n++;return n;}
 // The glasses answer the last TMS: request (switch on, installed), so the link is free for the next one.
-static void AnswerLast(void){
+static void AnswerLive(unsigned live){
  NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(w&&tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q));
- TMRReply r={q.request,q.op,1,TMR_OK,TMR_LIVE_INSTALLED};uint8_t out[32],wire[74];tmr_encode(out,&r);tms_carrier(wire,out,true);
+ TMRReply r={q.request,q.op,1,TMR_OK,live};uint8_t out[32],wire[74];tmr_encode(out,&r);tms_carrier(wire,out,true);
  CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}));Drain();
 }
+static void AnswerLast(void){AnswerLive(TMR_LIVE_RUNNING);}
 // TMN1 records as the glasses' uplink sends them (business 15, turbo_media_v1).
 static NSDictionary *MediaEvent(NSString *peer,const TMNRecord *r){
  uint8_t raw[32],pb[200];CHECK(tmn_encode(raw,r));size_t n=tmn_uplink(pb,sizeof pb,raw);CHECK(n);

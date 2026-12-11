@@ -9,6 +9,7 @@
 #import <objc/runtime.h>
 #include "music.h"
 #import "SpotifyLyrics.h"
+#import "SpotifyAuth.h"
 #import "TIOLanguage.h"
 #include "diagnostics.h"
 #include <assert.h>
@@ -41,7 +42,9 @@ void TDPDiagConfigure(NSURL *url){(void)url;}
 static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSDictionary *Now;
-BOOL TIOMediaSourceAvailable(void){return Now!=nil;}
+static BOOL Stopped;
+BOOL TIOMediaSourceAvailable(void){return Now!=nil||Stopped;}
+NSDictionary *TIOMediaSwitchStatus(void){return @{@"notUpdating":@(Stopped)};}
 BOOL TIOMediaSupported(void){return NO;}
 uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)
 NSDictionary *TIOMediaNowPlaying(void){return Now;}
@@ -131,6 +134,15 @@ int main(int argc,char **argv){@autoreleasepool{
  Spin(0.5);assert(Synced(player));assert(Asks.count==5);
 
  GlassesControls(player);
+ Now=nil;Stopped=YES;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);
+ TMMusicBridge *bridge=[player valueForKey:@"bridge"];NSDictionary *idle=bridge.snapshot();
+ BOOL neutral=!player.song&&[idle[@"title"] isEqual:TIOText(@"music.anyApp.idleTitle")]&&
+  [idle[@"artist"] isEqual:TIOText(@"music.anyApp.idleArtist")]&&[player.status isEqual:TIOText(@"music.anyApp.reconnecting")];
+ Method signedIn=class_getInstanceMethod(TMSpotifyAuth.class,@selector(signedIn));
+ IMP old=method_setImplementation(signedIn,imp_implementationWithBlock(^BOOL(id a){return YES;}));
+ idle=bridge.snapshot();BOOL spotify=[idle[@"title"] isEqual:TIOText(@"music.glasses.idleTitle")]&&[idle[@"artist"] isEqual:TIOText(@"music.glasses.idleArtist")];
+ method_setImplementation(signedIn,old);printf("idle snapshot: any-app %d, Spotify %d\n",neutral,spotify);assert(neutral&&spotify);
+
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
