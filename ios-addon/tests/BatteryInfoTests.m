@@ -809,7 +809,25 @@ static void LinkDown(void){@autoreleasepool{
  {Fixture *g=[Fixture new];Later *l2=[Later new];TIOBatteryLevelsScheduler *s2=[[TIOBatteryLevelsScheduler alloc]initWithLink:g.link recording:^BOOL{return NO;} after:l2.after done:nil];
   [s2 observe:c linkChanged:@"x" deviceChanged:@"y" active:@"z" linkState:^NSInteger{return -1;}];[s2 start:1 tries:0];while([l2 runOne]){}assert(g.wires.count==2);}
 }}
+/* C37(57): the "Last levels the glasses read" label through the real path: replies consumed by the link (readAll, a
+   LIMIT), the card's levels and the line the page and the card show. */
+static void Label(void){@autoreleasepool{
+ NSString *label=TIOText(@"battery.gauge.lastRead");__block double t=4000;
+ /* No readout, off the charger: the last charge's pair, labelled. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f.link.clock=^double{return t;};TBLimit *m=&f->g.hold.limit;m->target=80;
+  for(unsigned c=0;c<2;c++){m->level_ok[c]=1;m->level[c]=c?0x2100:0x2000;}
+  [f.link limit:80 flags:0 done:nil];TIOBatteryLevels v=TIOBatteryCardLevels(f.link);NSString *line=TIOBatteryLevelsLine(@"Not on a charger",v);
+  assert(v.level[0]>0&&v.level[1]>0&&[line isEqual:[@"Not on a charger · " stringByAppendingString:label]]&&[TIOBatteryLevelsLine(nil,v) isEqual:label]);
+  /* Then a readout (the page opens) and the LIMIT after it: the readout, no label. */
+  t+=1;[f.link readAll:nil];t+=0.3;[f.link limit:80 flags:0 done:nil];v=TIOBatteryCardLevels(f.link);line=TIOBatteryLevelsLine(@"Not on a charger",v);
+  printf("label after readout then limit: %s\n",line.UTF8String);
+  assert([line isEqual:@"Not on a charger"]&&v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006));
+  /* On the charger, just read: no label; 11 s later with no readout of its own... the readout again, still no label. */
+  for(unsigned c=0;c<2;c++){f->g.hold.last[c]=(uint32_t)f->g.ticks;m->why[c]=TBL_WHY_CHARGING;}
+  t+=1;[f.link limit:80 flags:0 done:nil];v=TIOBatteryCardLevels(f.link);assert(!v.oldWords&&v.level[0]==(NSInteger)TIOBatteryShownLevel(0x2000));
+  t+=11;v=TIOBatteryCardLevels(f.link);assert(!v.oldWords&&[TIOBatteryLevelsLine(nil,v) length]==0&&v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006));}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

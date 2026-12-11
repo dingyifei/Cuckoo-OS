@@ -309,17 +309,11 @@ static NSString *LimitCharger(TIOBatteryLink *l){
  return Fmt(@"battery.limit.charger.asked",type,age,Fmt(@"battery.value.percent",Num(answer,0)));
 }
 
-/* A status line with "Last levels the glasses read" after it when the levels shown are LIMIT words the glasses did not
-   just read (TIOBatteryShownLevels oldWords). */
-static NSString *WithLevelAge(NSString *line,TIOBatteryLevels v){
- if(!v.oldWords)return line;NSString *age=TIOText(@"battery.gauge.lastRead");
- return line.length?[NSString stringWithFormat:@"%@ · %@",line,age]:age;
-}
 void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
  TIOBatteryLink *l=Link();TIOBatteryLevels v=TIOBatteryCardLevels(l);
  if(left)*left=v.level[0];if(right)*right=v.level[1];
  /* Off on the glasses: they charge as stock does and report no charger, so there is no state worth a line. */
- if(line)*line=WithLevelAge(l.limitKnown&&[l limitWord:TBL_W_TARGET]?LimitStatusNow(l):nil,v);
+ if(line)*line=TIOBatteryLevelsLine(l.limitKnown&&[l limitWord:TBL_W_TARGET]?LimitStatusNow(l):nil,v);
 }
 
 /* Where the chosen limit is: Sending… while a change is on its way, Not saved while it has not reached the glasses
@@ -500,7 +494,7 @@ static void LeaveScreen(TIOBatteryPage kind,TIOBatteryLink *link,TIOBatteryRecor
  gauges.leftPercent=level[0]>=0?level[0]:TIOKitNoBattery;gauges.rightPercent=level[1]>=0?level[1]:TIOKitNoBattery;gauges.leftReason=reason[0];gauges.rightReason=reason[1];
  UIStackView *stack=[[UIStackView alloc]initWithArrangedSubviews:@[gauges]];stack.axis=UILayoutConstraintAxisVertical;stack.alignment=UIStackViewAlignmentCenter;stack.spacing=TIOSpace4;
  [gauges.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active=YES;
- if(l.limitKnown){UIView *pill=TIODesignStatusPill(LimitTone(l),WithLevelAge(LimitStatusNow(l),v));pill.accessibilityIdentifier=@"battery-status";[stack addArrangedSubview:pill];}
+ if(l.limitKnown){UIView *pill=TIODesignStatusPill(LimitTone(l),TIOBatteryLevelsLine(LimitStatusNow(l),v));pill.accessibilityIdentifier=@"battery-status";[stack addArrangedSubview:pill];}
  return stack;
 }
 /* No glasses, or glasses without the readout: the unavailable page every Turbo page shows, and nothing to set or read.

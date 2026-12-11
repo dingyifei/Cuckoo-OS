@@ -204,6 +204,9 @@ typedef struct {NSInteger level[2];BOOL oldWords;BOOL noValue[2];} TIOBatteryLev
 /* A LEVEL word counts as just read for this long after its reply: the glasses' own TBL_STALE_PERIODS (20 x 500 ms). */
 extern const double TIOBatteryLevelFreshSeconds;
 TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *link);
+/* A status line (nil for none) with "Last levels the glasses read" after it (" · ") when v shows LIMIT words the glasses
+ * did not just read (oldWords): the Battery page's pill and the Home card's line. */
+NSString *TIOBatteryLevelsLine(NSString *line,TIOBatteryLevels v);
 /* The Home card's levels (TIOBatteryCachedState): TIOBatteryShownLevels, but both sides or none. The card cannot say why
  * a side is empty, so one side alone would read as the whole battery. */
 TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
