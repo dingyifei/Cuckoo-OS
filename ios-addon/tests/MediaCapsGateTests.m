@@ -4,6 +4,7 @@
 // The Music screen's "Music from any app" section is built from TIOMediaSupported() alone; MusicUI.m does not build on
 // the host, so that rule is checked in its source text (argv[1]). Virtual time (MediaRuntimeHarness.h): no waits.
 #import "MediaRuntimeHarness.h"
+#import "TIOLanguage.h"
 
 static void SectionRule(const char *path){
  NSString *src=[NSString stringWithContentsOfFile:@(path) encoding:NSUTF8StringEncoding error:nil];CHECK(src.length);
@@ -15,6 +16,10 @@ static void SectionRule(const char *path){
  CHECK([src containsString:@"[status[@\"op\"] isEqual:@(TMQ_QUERY)] ? @\"music.anyApp.queryFailed\" : @\"music.anyApp.failed\""]);
  // A change of support rebuilds the sections while the screen is open.
  CHECK([src containsString:@"TIOMediaSupported() != self.previousMediaSupported"]);
+ // The footer: switched on and live WAITING (the boot guard has not decided "on": not yet, or it tripped on this start) says
+ // why nothing plays. The line is translated and names the guard's 30 s.
+ CHECK([src containsString:@"[status[@\"on\"] boolValue] && [status[@\"live\"] isEqual:@(TMR_LIVE_WAITING)]) [lines addObject:TIOText(@\"music.anyApp.waiting\")]"]);
+ NSString *waiting=TIOText(@"music.anyApp.waiting");CHECK(![waiting isEqual:@"music.anyApp.waiting"]&&[waiting containsString:@"30"]);
 }
 
 int main(int argc,char **argv){

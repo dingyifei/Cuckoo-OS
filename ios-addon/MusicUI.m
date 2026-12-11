@@ -394,6 +394,9 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     NSString *state = status[@"state"];
     if ([status[@"known"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_REFUSED)]) [lines addObject:TIOText(@"music.anyApp.refused")];
     else if ([status[@"known"] boolValue] && [status[@"on"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_RESTART)]) [lines addObject:TIOText(@"music.anyApp.restart")];
+    /* Waiting: the boot guard has not decided "on". Either it has not decided yet (about 30 s after a start), or it tripped and
+       has the board off for this start, music from any app with it. The glasses' reply cannot tell the two apart. */
+    else if ([status[@"known"] boolValue] && [status[@"on"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_WAITING)]) [lines addObject:TIOText(@"music.anyApp.waiting")];
     /* A query (the page opening) changes nothing: its failure gets the neutral line, a SET's the "did not confirm" one. */
     if ([@[@"blocked", @"storage", @"invalid", @"unavailable", @"failed", @"timeout"] containsObject:state])
         [lines addObject:TIOText([status[@"op"] isEqual:@(TMQ_QUERY)] ? @"music.anyApp.queryFailed" : @"music.anyApp.failed")];

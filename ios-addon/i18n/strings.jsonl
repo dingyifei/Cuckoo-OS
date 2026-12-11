@@ -762,6 +762,7 @@
 {"key": "music.anyApp.refused", "en": "This glasses firmware can't read music from other apps.", "zh": "这版眼镜固件无法读取其他应用的音乐。"}
 {"key": "music.anyApp.failed", "en": "The glasses did not confirm the change. Try again.", "zh": "眼镜未确认此更改，请重试。"}
 {"key": "music.anyApp.queryFailed", "en": "The glasses did not answer. The switch shows the last value this iPhone saw.", "zh": "眼镜没有回应。开关显示的是这台 iPhone 上次看到的值。"}
+{"key": "music.anyApp.waiting", "en": "Waiting for the glasses' boot guard, which decides about 30 s after the glasses start. If this line stays, the guard has turned the board off on this start, and music from any app is off with it until the board is back.", "zh": "正在等待眼镜的开机守护，它在眼镜开机约 30 秒后做出决定。如果这一行一直显示，说明守护在这次开机时关闭了看板，任意应用的音乐也随之关闭，直到看板恢复。"}
 {"key":"music.next","en":"Next","zh":"下一首"}
 {"key":"music.nothing","en":"Nothing playing","zh":"未在播放"}
 {"key":"music.nowPlaying","en":"Now playing","zh":"正在播放"}
