@@ -228,5 +228,9 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
  * active (UIApplicationDidBecomeActive). A link state change forgets the readout (forgetReadout) and runs done; the
  * link coming up starts the levels read 3 s later, a device id set (also the same id again) 3 s later, a return to the
  * app 1 s later. */
+/* Called after each OK LIMIT reply: when it carries a word just read, done runs once more when that word ages out
+ * (TIOBatteryLevelFreshSeconds after the reply), so the gauges, the Home card and the label follow without a new reply.
+ * A newer reply replaces the pending one. */
+- (void)limitAnswered;
 - (void)observe:(NSNotificationCenter *)center linkChanged:(NSString *)linkChanged deviceChanged:(NSString *)deviceChanged active:(NSString *)active linkState:(NSInteger(^)(void))linkState;
 @end

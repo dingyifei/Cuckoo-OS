@@ -840,7 +840,20 @@ static void CardReplaced(void){@autoreleasepool{
  for(unsigned c=0;c<2;c++){f->g.hold.last[c]=(uint32_t)f->g.ticks;m->why[c]=TBL_WHY_HELD;}
  [f.link limit:80 flags:0 done:nil];v=TIOBatteryCardLevelsForLine(f.link,YES);assert(v.level[0]>0&&v.level[1]>0&&!v.oldWords);
 }}
+/* C37(59): one redraw when a just-read word ages out, through the scheduler's `after`. */
+static void AgeRedraw(void){@autoreleasepool{
+ Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];__block unsigned redraws=0;TBLimit *m=&f->g.hold.limit;m->target=80;
+ TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:^{redraws++;}];
+ for(unsigned c=0;c<2;c++){m->level_ok[c]=1;m->level[c]=0x4000;f->g.hold.last[c]=(uint32_t)f->g.ticks;m->why[c]=TBL_WHY_CHARGING;}
+ [f.link limit:80 flags:0 done:nil];[sch limitAnswered];
+ printf("age redraw queued: %lu delay %.2f\n",(unsigned long)later.blocks.count,later.delays.count?[later.delays.lastObject doubleValue]:-1.0);
+ assert(later.blocks.count==1&&[later.delays.lastObject doubleValue]>TIOBatteryLevelFreshSeconds&&[later.delays.lastObject doubleValue]<TIOBatteryLevelFreshSeconds+1);
+ /* A newer reply replaces it: the first does nothing, the second redraws once. */
+ [f.link limit:80 flags:0 done:nil];[sch limitAnswered];while([later runOne]){}assert(redraws==1);
+ /* A reply with no word just read (off the charger): no timer. */
+ for(unsigned c=0;c<2;c++)f->g.hold.last[c]=0;[f.link limit:80 flags:0 done:nil];[sch limitAnswered];assert(!later.blocks.count&&redraws==1);
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

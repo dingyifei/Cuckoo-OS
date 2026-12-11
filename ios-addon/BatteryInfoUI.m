@@ -144,7 +144,7 @@ void TIOChargeLimitStart(void){
      and up again keeps the id: the readout from before is not these glasses' state now). */
   [Levels() observe:NSNotificationCenter.defaultCenter linkChanged:TIOProtocolLinkDidChangeNotification deviceChanged:TIOProtocolDeviceDidChangeNotification
    active:UIApplicationDidBecomeActiveNotification linkState:^NSInteger{return TIOProtocolLinkState();}];
-  Link().limitAnswered=^(const uint16_t *words){LimitAnswered(words);};
+  Link().limitAnswered=^(const uint16_t *words){LimitAnswered(words);[Levels() limitAnswered];};   /* and one redraw at the 10 s age-out */
   /* Charge safety: the glasses turn the limit off on any request that fails their gate, a READ_PAGE included (a levels
      read, a log sample, a readout). The link has dropped its last LIMIT reply, so no page says Saved or Held; the
      chosen limit is marked Not saved and sent again. A refused set is already tried again by LimitSend (ArmLater); any

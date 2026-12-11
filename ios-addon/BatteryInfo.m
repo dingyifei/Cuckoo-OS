@@ -308,7 +308,14 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *l){
  return v;
 }
 @implementation TIOBatteryLevelsScheduler{TIOBatteryLink *_link;BOOL(^_recording)(void);void(^_after)(NSTimeInterval,dispatch_block_t);void(^_done)(void);NSUInteger _epoch;
- NSInteger(^_linkState)(void);NSInteger _linkWas;NSMutableArray *_observers;}
+ NSInteger(^_linkState)(void);NSInteger _linkWas;NSMutableArray *_observers;NSUInteger _ageEpoch;}
+- (void)limitAnswered{
+ NSUInteger mine=++_ageEpoch;TIOBatteryLink *l=_link;BOOL any=NO;
+ for(unsigned c=0;c<2;c++)any|=l.limitKnown&&[l limitWord:TBL_W_TARGET]&&[l limitWord:TBL_W_LEVEL_LEFT+c]!=TBL_LEVEL_NONE&&LevelJustRead(l,c);
+ if(!any||!_after)return;
+ double now=l.clock?l.clock():NSDate.date.timeIntervalSince1970,wait=TIOBatteryLevelFreshSeconds-(now-l.limitAt)+0.1;__weak typeof(self) weak=self;
+ _after(wait>0.1?wait:0.1,^{typeof(self) s=weak;if(s&&mine==s->_ageEpoch&&s->_done)s->_done();});
+}
 - (void)observe:(NSNotificationCenter *)center linkChanged:(NSString *)linkChanged deviceChanged:(NSString *)deviceChanged active:(NSString *)active linkState:(NSInteger(^)(void))linkState{
  _linkState=[linkState copy];_linkWas=linkState?linkState():-1;if(!_observers)_observers=[NSMutableArray new];__weak typeof(self) weak=self;
  [_observers addObject:[center addObserverForName:linkChanged object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;typeof(self) s=weak;if(!s)return;
