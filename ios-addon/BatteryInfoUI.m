@@ -719,14 +719,15 @@ UIViewController *TIOBatteryLabController(void){TIOBatteryUI *page=[[TIOBatteryU
 #if TIO_UI_PREVIEW
 /* Canned glasses for the preview gate: a chip model answers through the real codec. Left: 80.5 %, 3.98 V, -12.5 mA,
  * 25.5 C, FullCapNom 118.5 mAh, 152.25 cycles. Right: slightly weaker, or no register at all. */
-static uint16_t PreviewWord(unsigned chip,uint16_t reg,BOOL holding){
+static uint16_t PreviewWord(unsigned chip,uint16_t reg,BOOL holding,BOOL limitGlasses){
  switch(reg){
   /* TMG19 pages 4 and 5: parallel mode on, discharge block off, charge watchdog off; charging at about 60 mA, or held */
   case 0x000:return holding?0x0000:0x0020;case 0x00b:return 0x7217;case 0x028:return 0x0048*16*20/25;case 0x02a:return 0x11b2*64/5;
   case 0x061:return 0x00f9;case 0x0a3:return 0x0001;case 0x0af:return 0;case 0x0d9:return holding?0x0080:0;
   case 0x0f1:return holding?0x0002:0x0003;case 0x0fb:return 0xc500;case 0x0db:return 0x0f00;case 0x01d:return holding?(uint16_t)-6:768;
   case 0x1cc:return 0x0420;case 0x1e4:return 0x9801;case 0x1b5:return 0x067d;case 0x1c1:return 0x0100;case 0x0ab:return 0x00c0;
-  case 0x006:return chip?0x5000:0x5080;            /* RepSOC 80.0 / 80.5 % */
+  /* RepSOC 80.0 / 80.5 % (shown 84); the TMG20 glasses hold at 80: 19560 / 19420, the LEVEL words of their reply (shown 80) */
+  case 0x006:return limitGlasses?(chip?19420:19560):(chip?0x5000:0x5080);
   case 0x01a:return chip?0xc6c0:0xc700;            /* VCell 3.975 / 3.980 V */
   case 0x01c:return holding?(uint16_t)-8:chip?(uint16_t)-150:(uint16_t)-160;   /* Current -11.7 / -12.5 mA (held: -0.6 mA) */
   case 0x01b:return chip?0x1a00:0x1980;            /* Temp 26.0 / 25.5 C */
@@ -764,7 +765,7 @@ UIViewController *TIOBatteryPreviewController(NSString *fixture){
    r.words[TBL_W_SOURCE]=(uint16_t)(TBL_SOURCE_USB|TBL_ANSWER_NONE<<8);
   }else if(q.op!=TBQ_OP_READ_PAGE){   /* hold: the reply TMG19 gives while a 10 s hold runs with 6 s left */
    r.op=q.op;r.valid=TBH_VALID;r.words[TBH_W_ACTIVE]=1;r.words[TBH_W_LEFT_PERIODS]=12;r.words[TBH_W_SKIPS_LEFT]=r.words[TBH_W_SKIPS_RIGHT]=8;r.words[TBH_W_CAP]=TBH_CAP_PERIODS;
-  }else for(unsigned i=0;i<TBA_WORDS;i++){uint16_t reg=tba_regs[q.page][i];if(reg==TBA_NONE||(rightDead&&q.chip==1))continue;r.words[i]=PreviewWord(q.chip,reg,holding);r.valid|=(uint8_t)(1u<<i);}
+  }else for(unsigned i=0;i<TBA_WORDS;i++){uint16_t reg=tba_regs[q.page][i];if(reg==TBA_NONE||(rightDead&&q.chip==1))continue;r.words[i]=PreviewWord(q.chip,reg,holding,caps==TD_CAPS_TMG20);r.valid|=(uint8_t)(1u<<i);}
   tba_encode(raw,&r);tba_carrier(wire,raw,true);
   NSDictionary *reply=@{@"eventType":@"messageReceived",@"message":@{@"deviceId":peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}};
   if(slow)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{[weak consume:reply];});else [weak consume:reply];return YES;
