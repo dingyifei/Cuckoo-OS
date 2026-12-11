@@ -2,7 +2,7 @@
 // album and duration. A music app can publish the duration after the title; the glasses then send a second set with the same
 // text and the real duration. That set must ask for lyrics again with the duration (the first ask, with duration 0, finds
 // nothing), and clock updates of the same song must not ask again.
-// MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h. SpotifyLyrics.m is not linked: TMSpotifyLyrics below
+// MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h. The test lyrics client below
 // records each ask and answers on the main queue, so nothing reaches the network.
 #import "MusicPlayer.h"
 #import "MusicBridge.h"
@@ -84,11 +84,13 @@ TMSpotifyHTTP TMSpotifyDefaultHTTP(void){return ^(NSURLRequest *req,TMSpotifyHTT
 // An ask with duration 0 is answered 0.3 s later, a real one at once, so the duration-0 answer can arrive after the set with
 // the duration (a slow lookup).
 static NSMutableArray<NSNumber *> *Asks;
-@implementation TMSpotifyLyrics
-+ (instancetype)shared{static TMSpotifyLyrics *l;static dispatch_once_t once;dispatch_once(&once,^{l=[self new];});return l;}
-- (instancetype)initWithHTTP:(TMSpotifyHTTP)http{return [super init];}
+static NSMutableArray<NSURL *> *Searches;
+@interface SourceLyrics:TMSpotifyLyrics
+@end
+@implementation SourceLyrics
 - (void)lyricsForID:(NSString *)trackID title:(NSString *)title artist:(NSString *)artist album:(NSString *)album durationMs:(uint32_t)durationMs done:(void(^)(NSArray *,NSString *,BOOL))done{
  [Asks addObject:@(durationMs)];[LookupIDs addObject:trackID];
+ if(!artist.length){[super lyricsForID:trackID title:title artist:artist album:album durationMs:durationMs done:done];return;}
  if([title isEqual:@"App A"]){LateLyrics=^{done(@[@{@"ms":@0,@"text":@"late A"}],@"synced",NO);};return;}
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((durationMs?0:0.3)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
   if(durationMs)done(@[@{@"ms":@0,@"text":@"line one"},@{@"ms":@5000,@"text":@"line two"}],@"synced",NO);else done(@[],@"none",NO);
@@ -110,6 +112,13 @@ int main(int argc,char **argv){@autoreleasepool{
  Asks=[NSMutableArray new];
  LookupIDs=[NSMutableArray new];FakeSource *fake=[FakeSource new];
  for(Class cls in @[TMSpotifyAuth.class,TMSpotifyAPI.class])method_setImplementation(class_getClassMethod(cls,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return fake;}));
+ Searches=[NSMutableArray new];
+ SourceLyrics *lyrics=[[SourceLyrics alloc]initWithHTTP:^(NSURLRequest *req,TMSpotifyHTTPDone done){
+  [Searches addObject:req.URL];
+  NSData *body=[NSJSONSerialization dataWithJSONObject:@[@{@"syncedLyrics":@"[00:01]title only",@"duration":@200}] options:0 error:nil];
+  done(body,[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:200 HTTPVersion:nil headerFields:nil],nil);
+ }];
+ method_setImplementation(class_getClassMethod(TMSpotifyLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return lyrics;}));
  TMPlayer *player=[SourcePlayer new];assert(!player.glassesSource);
  // Before anything is synced, the bridge's note follows the glasses' status (MusicPlayer.m wires TDGlassesCaps in).
  Caps=0;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idleUnknown")]);
@@ -177,6 +186,15 @@ int main(int argc,char **argv){@autoreleasepool{
  Spotify=paused;[player refreshNow];
  printf("T3 idle neutral %d, glasses paused %d, both paused OPEN +%u\n",neutral,pausedGlasses,Opens-was);
  assert(neutral&&pausedGlasses&&player.glassesSource&&Opens==was);
+ // T6: missing or empty title gives the song back. Empty artist still looks up a real title.
+ Now=nil;[player refreshNow];BOOL back=!player.glassesSource&&[player.song[@"id"] isEqual:@"sp1"];
+ Spotify=nil;Publish(@"",1500,0,YES);BOOL noTitle=!player.song;
+ Now=@{@"title":@"Title only",@"artist":@"",@"album":@"",@"playing":@YES,@"progress_ms":@0,@"duration_ms":@0,@"rate":@1};
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
+ NSArray *items=[NSURLComponents componentsWithURL:Searches.lastObject?:[NSURL URLWithString:@"about:blank"] resolvingAgainstBaseURL:NO].queryItems;
+ BOOL searched=Searches.count==1&&[Searches.lastObject.path isEqual:@"/api/search"]&&items.count==1&&
+  [[items[0] name] isEqual:@"track_name"]&&[[items[0] value] isEqual:@"Title only"]&&[player.lyrics.firstObject[@"text"] isEqual:@"title only"];
+ printf("T6 fallback %d, no title %d, title-only search %d\n",back,noTitle,searched);assert(back&&noTitle&&searched);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
