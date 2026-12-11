@@ -146,7 +146,10 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  if(self.unsupported){_note=TIOText(@"battery.note.unsupported");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
  if(![peer isEqual:_peer])_known=NO;_peer=peer;
  _pages=MIN((unsigned)TBA_PAGES,MAX(TIOBatteryPagesForCaps(self.caps),minimum));_holdOp=0;_steps=0;_step=0;
- for(unsigned i=0;i<TBA_CHIPS*_pages;i++){unsigned chip=interleaved?i%TBA_CHIPS:i/_pages,page=interleaved?i/TBA_CHIPS:i%_pages;_plan[_steps++]=(uint8_t)(chip<<4|page);}
+ /* Page 0 of both chips first, so a readout or sample that ends early still has both sides' levels (RepSOC is on page
+    0); then the other pages, chip by chip for a readout, interleaved (L1 R1 L2 R2 ...) for a sample. */
+ for(unsigned c=0;c<TBA_CHIPS;c++)_plan[_steps++]=(uint8_t)(c<<4);
+ for(unsigned i=0;i<TBA_CHIPS*(_pages-1);i++){unsigned chip=interleaved?i%TBA_CHIPS:i/(_pages-1),page=1+(interleaved?i/TBA_CHIPS:i%(_pages-1));_plan[_steps++]=(uint8_t)(chip<<4|page);}
  /* A readout fills the sides on show from empty: nothing from an earlier one is shown as current. A sample fills a
     stage and shows it when it ends, so the page does not blank every few seconds while the log records. */
  _staged=interleaved;memset(_staged?_stage:_sides,0,sizeof _sides);if(!_staged)_known=YES;

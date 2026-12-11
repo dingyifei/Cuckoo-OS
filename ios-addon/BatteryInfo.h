@@ -122,8 +122,9 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 @property(nonatomic,readonly) NSString *note;
 @property(nonatomic,readonly) unsigned lastResult;
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed caps:(uint32_t(^)(void))caps send:(BOOL(^)(NSData *))send;
-/* Reads both chips, page by page (left, then right; 6 pages each from TMG19 glasses, else 4), and calls done once at
- * the end. A refused page (BLOCKED) or a missing reply ends the readout there; what was read so far is kept. A chip
+/* Reads both chips, page by page (page 0 of the left and the right first, so a readout that ends early still has both
+ * levels; then the left's other pages, then the right's; 7 pages each from TMG20 glasses, 6 from TMG19, else 4), and
+ * calls done once at the end. A refused page (BLOCKED) or a missing reply ends the readout there; what was read so far is kept. A chip
  * whose page 0 has no valid word is unreadable: its other pages are not asked for. */
 - (void)readAll:(void(^)(void))done;
 /* One sample for the battery log (C29): the same pages as readAll, interleaved left and right page by page (L0 R0 L1

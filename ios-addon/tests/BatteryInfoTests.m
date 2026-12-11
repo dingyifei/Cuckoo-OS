@@ -73,7 +73,7 @@ static void Caps(void){
  assert(TIOBatteryHoldPeriods[0]==20&&TIOBatteryHoldPeriods[1]==120&&TIOBatteryHoldPeriods[2]==TBH_CAP_PERIODS);
 }
 
-typedef struct {BOOL leftDead,rightDead,blocked,unsafe,mute,wrongRequest,wrongChip,wrongOp,otherDevice;unsigned commands,reads;TBQCommand last;TBHold hold;uint64_t ticks;} Glasses;
+typedef struct {BOOL leftDead,rightDead,blocked,unsafe,mute,wrongRequest,wrongChip,wrongOp,otherDevice;unsigned muteAfter,blockAfter;unsigned commands,reads;TBQCommand last;TBHold hold;uint64_t ticks;} Glasses;
 static int ChipRead(void *ctx,unsigned chip,uint16_t reg,uint16_t *out){
  Glasses *g=ctx;g->reads++;if((chip==0&&g->leftDead)||(chip==1&&g->rightDead))return -5;*out=(uint16_t)((chip?0x7000:0x3000)|reg);return 0;
 }
@@ -96,7 +96,8 @@ static NSDictionary *Event(TBAReply r,NSString *peer){
   _link=[[TIOBatteryLink alloc]initWithPeer:^{return w.peer;} allowed:^BOOL{return w.allowed;} caps:^uint32_t{return w.caps;} send:^BOOL(NSData *d){
    Fixture *f=w;[f.wires addObject:d];uint8_t raw[32];TBQCommand q;
    assert(d.length==74&&!memcmp((const uint8_t *)d.bytes+6,"TBQ:",4)&&tba_uncarrier(d.bytes,d.length,raw,false)&&tbq_decode(raw,32,&q));
-   f->g.commands++;f->g.last=q;if(f->g.mute)return YES;
+   f->g.commands++;f->g.last=q;if(f->g.mute||(f->g.muteAfter&&f->g.commands>f->g.muteAfter))return YES;
+   if(f->g.blockAfter&&f->g.commands>f->g.blockAfter)f->g.blocked=YES;
    TBAReply r;   /* the firmware's own answer */
    if(q.op==TBQ_OP_READ_PAGE)tba_service(&q,!f->g.blocked,ChipRead,&f->g,&r);
    else if(q.op==TBQ_OP_LIMIT)tbl_service(&q,!f->g.blocked,!f->g.unsafe,&f->g.hold,f->g.ticks,&r);
@@ -120,25 +121,26 @@ static void ReadAll(void){@autoreleasepool{
    assert(TIOBatteryWord(&s,(TIOBatteryReg)r,&w)&&w==(uint16_t)((chip?0x7000:0x3000)|reg));}
   assert(!TIOBatteryWord(&s,TIOBatRegCount,NULL));
  }
- /* The order: left pages 0..5, then right 0..5; each request is fresh and its low 16 bits nonzero. */
- for(unsigned i=0;i<12;i++){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[i].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.op==TBQ_OP_READ_PAGE&&q.chip==i/6&&q.page==i%6&&(q.request&0xffff));}
+ /* The order: page 0 of left and right, then left pages 1..5, then right 1..5; each request is fresh and its low 16 bits
+    nonzero. */
+ for(unsigned i=0;i<12;i++){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[i].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.op==TBQ_OP_READ_PAGE&&q.chip==(i<2?i:(i-2)/5)&&q.page==(i<2?0:1+(i-2)%5)&&(q.request&0xffff));}
  /* A second readout starts empty and reads everything again. A dead right chip: the firmware ends each page at the
-    first failed read and the phone asks only its page 0, so 7 commands and one read on that side. */
+    first failed read and the phone asks only its page 0 (the second request), so 7 commands and one read on that side. */
  unsigned reads=f->g.reads;f->g.rightDead=YES;[f.link readAll:f.cb];assert(f.done==2&&f.wires.count==19&&f->g.reads==reads+45+1&&f.link.lastResult==TBA_R_OK&&!f.link.note);
  TIOBatterySide r=[f.link side:1],l=[f.link side:0];assert(r.have==0x7f&&TIOBatterySideUnreadable(&r)&&!TIOBatterySideHasValues(&r)&&TIOBatterySideHasValues(&l));
  uint16_t w;assert(!TIOBatteryWord(&r,TIOBatRepSOC,&w));
- {uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[18].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==1&&q.page==0);}
+ {uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[13].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==1&&q.page==0);}
  /* A dead left chip: its page 0 only, then all of the right. */
  f->g.rightDead=NO;f->g.leftDead=YES;[f.link readAll:f.cb];assert(f.done==3&&f.wires.count==26);
  l=[f.link side:0];r=[f.link side:1];assert(TIOBatterySideUnreadable(&l)&&r.have==0x3f&&TIOBatterySideHasValues(&r));
  {uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(f.wires[20].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==1&&q.page==0);}
  /* TMG20 glasses: 7 pages per side, 53 registers per side, page 6 the charge steps' NV words. */
  {Fixture *t=[Fixture new];t.caps=TD_CAPS_TMG20;[t.link readAll:t.cb];assert(t.wires.count==14&&t->g.reads==106&&t.link.lastResult==TBA_R_OK);
-  for(unsigned i=0;i<14;i++){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(t.wires[i].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==i/7&&q.page==i%7);}
+  for(unsigned i=0;i<14;i++){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(t.wires[i].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==(i<2?i:(i-2)/6)&&q.page==(i<2?0:1+(i-2)%6));}
   TIOBatterySide s=[t.link side:1];uint16_t v;assert(s.have==0x7f&&TIOBatteryWord(&s,TIOBatNStepCurr,&v)&&v==(0x7000|0x1c4)&&TIOBatteryWord(&s,TIOBatNRSense,&v)&&v==(0x7000|0x19c));}
  /* TMG18 glasses (no hold bit): pages 0..3 only, and page 3's Config2 slot (TMG19) is simply not read. */
  {Fixture *t=[Fixture new];t.caps=TD_CAPS_TMG18;[t.link readAll:t.cb];assert(t.wires.count==8&&!t.link.holdSupported);
-  for(unsigned i=0;i<8;i++){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(t.wires[i].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==i/4&&q.page==i%4);}
+  for(unsigned i=0;i<8;i++){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(t.wires[i].bytes,74,raw,false)&&tbq_decode(raw,32,&q)&&q.chip==(i<2?i:(i-2)/3)&&q.page==(i<2?0:1+(i-2)%3));}
   TIOBatterySide s=[t.link side:0];assert(s.have==0x0f&&!TIOBatterySideUnreadable(&s));uint16_t v;assert(TIOBatteryWord(&s,TIOBatNProtCfg,&v)&&!TIOBatteryWord(&s,TIOBatStatus,&v));}
  f->g.leftDead=NO;
  /* Another peer: nothing from these glasses is shown for it. */
@@ -162,15 +164,15 @@ static void Refusals(void){@autoreleasepool{
   [f.link readAll:f.cb];assert(f.link.busy&&f.wires.count==1&&f.done==0);
   NSDate *until=[NSDate dateWithTimeIntervalSinceNow:TIOBatteryReplySeconds+1];while(f.link.busy&&[until timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
   assert(!f.link.busy&&f.done==1&&f.wires.count==1&&f.link.lastResult==TIOBatteryResultNoReply&&[f.link.note isEqual:TIOText(@"battery.note.noReply")]);}
- /* A missing reply part way: what was read stays, the rest is not asked for. */
+ /* A missing reply part way (after page 0 of both sides): what was read stays, the rest is not asked for. */
  {Fixture *f=[Fixture new];__block unsigned n=0;__weak Fixture *w=f;
   TIOBatteryLink *link=[[TIOBatteryLink alloc]initWithPeer:^{return w.peer;} allowed:^BOOL{return YES;} caps:^uint32_t{return TD_CAPS_TMG18;} send:^BOOL(NSData *d){
    Fixture *x=w;[x.wires addObject:d];if(++n>2)return YES;uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(d.bytes,74,raw,false)&&tbq_decode(raw,32,&q));
    TBAReply r;tba_service(&q,YES,ChipRead,&x->g,&r);NSDictionary *e=Event(r,x.peer);dispatch_async(dispatch_get_main_queue(),^{[x.link consume:e];});return YES;}];
   f.link=link;[link readAll:f.cb];
   NSDate *until=[NSDate dateWithTimeIntervalSinceNow:TIOBatteryReplySeconds+2];while(link.busy&&[until timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
-  TIOBatterySide s=[link side:0];assert(!link.busy&&f.done==1&&f.wires.count==3&&s.have==0x03&&link.lastResult==TIOBatteryResultNoReply);
-  uint16_t v;assert(TIOBatteryWord(&s,TIOBatRepSOC,&v)&&!TIOBatteryWord(&s,TIOBatMaxMinCurr,&v));}
+  TIOBatterySide s=[link side:0],t=[link side:1];assert(!link.busy&&f.done==1&&f.wires.count==3&&s.have==0x01&&t.have==0x01&&link.lastResult==TIOBatteryResultNoReply);
+  uint16_t v;assert(TIOBatteryWord(&s,TIOBatRepSOC,&v)&&TIOBatteryWord(&t,TIOBatRepSOC,&v)&&!TIOBatteryWord(&s,TIOBatMaxMinCurr,&v));}
  /* Cancel ends a readout at once; a late reply is dropped. */
  {Fixture *f=[Fixture new];f->g.mute=YES;[f.link readAll:f.cb];assert(f.link.busy);[f.link cancel];assert(!f.link.busy&&f.done==1&&f.link.lastResult==TIOBatteryResultNoReply);
   TBAReply r={.request=(uint16_t)f->g.last.request,.result=TBA_R_OK,.chip=0,.page=0,.valid=1,.words={7}};assert([f.link consume:Event(r,f.peer)]);TIOBatterySide s=[f.link side:0];assert(!s.have);}
@@ -521,7 +523,24 @@ static void Levels(void){@autoreleasepool{
  {Fixture *f=[Fixture new];TIOBatteryLevels v=TIOBatteryShownLevels(f.link);assert(v.level[0]<0&&v.level[1]<0&&!v.lastCharge);}
  for(NSString *lang in @[@"en",@"zh"]){NSString *t=TIOTextForLanguage(@"battery.gauge.lastCharge",lang);assert(t.length&&![t isEqual:@"battery.gauge.lastCharge"]&&![t containsString:@"%"]);}
 }}
+/* C37(40) part 2: a readout asks page 0 of both chips first, so one that ends early (the page left, a refusal, a missing
+   reply) still has both sides' levels. */
+static void ReadOrder(void){@autoreleasepool{
+ /* Cancelled while the third page is out (LeaveScreen): both RepSOC words were read. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.muteAfter=2;[f.link readAll:f.cb];assert(f.link.busy&&f.wires.count==3);[f.link cancel];
+  TIOBatterySide l=[f.link side:0],r=[f.link side:1];uint16_t a=0,b=0;BOOL la=TIOBatteryWord(&l,TIOBatRepSOC,&a),rb=TIOBatteryWord(&r,TIOBatRepSOC,&b);
+  printf("readall cancel after 2 pages: left %s right %s\n",la?"read":"none",rb?"read":"none");
+  assert(f.done==1&&!f.link.busy&&la&&rb&&a==0x3006&&b==0x7006);
+  TIOBatteryLevels v=TIOBatteryShownLevels(f.link);assert(v.level[0]>0&&v.level[1]>0&&!v.lastCharge);}
+ /* Refused (BLOCKED) at the third page: the same. */
+ {Fixture *f=[Fixture new];f->g.blockAfter=2;[f.link readAll:f.cb];
+  TIOBatterySide l=[f.link side:0],r=[f.link side:1];uint16_t w;
+  assert(f.done==1&&!f.link.busy&&f.wires.count==3&&f.link.lastResult==TBA_R_BLOCKED&&TIOBatteryWord(&l,TIOBatRepSOC,&w)&&TIOBatteryWord(&r,TIOBatRepSOC,&w));}
+ /* The order: L0 R0, then the left's other pages, then the right's (TMG20: 7 pages each). */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link readAll:f.cb];assert(f.wires.count==14&&f.link.lastResult==TBA_R_OK);
+  for(unsigned i=0;i<14;i++){TBQCommand q=Wire(f.wires[i]);unsigned chip=i<2?i:(i-2)/6,page=i<2?0:1+(i-2)%6;assert(q.op==TBQ_OP_READ_PAGE&&q.chip==chip&&q.page==page);}}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}
