@@ -1,6 +1,6 @@
 # Draft tag messages: fw/tmg24 and app/c37
 
-> **Drafts, not tags.** No tag `fw/tmg24` or `app/c37` exists. These texts are for the release step, once the owner releases the pair. A review-fix candidate, with or without the doorbell variant, may replace the current one, so every line marked *[draft]* holds the current candidate's value and must be taken again from command output before tagging. Lines in angle brackets are filled from the owner's own words. Delete this file when the tags are made.
+> **Drafts, not tags.** No tag `fw/tmg24` or `app/c37` exists. These texts are for the release step, once the owner releases the pair. Another candidate may replace the current one, so every line marked *[draft]* holds the current candidate's value and must be taken again from command output before tagging. Lines in angle brackets are filled from the owner's own words. Delete this file when the tags are made.
 
 ## fw/tmg24
 
@@ -29,7 +29,7 @@ app/c37: Cuckoo OS phone build C37 (signed local-only IPA)
 
 Build commit: 3512ec22  [draft]
 IPA: TurboIO-local-only.ipa
-IPA sha256: d1073da679afcd2e5437b3dd4bf7665851d265e0873b1a3191f7b6cc842152fe (448,511,996 B; built with the wire log)  [draft]
+IPA sha256: d1073da679afcd2e5437b3dd4bf7665851d265e0873b1a3191f7b6cc842152fe (448,511,996 B; built with the wire log, label c37-tmg24-wirelog)  [draft]
 Host: RayNeo AI 1.0.21 (1), full host (turbo-package.sh --host 1021-full --wire-log)
 Paired firmware: fw/tmg24 (bundled ZIP sha256 0e179dc70aaeda2ecc2e56a74a0323f242008983c2c30b551a1dfae55fb71e84)  [draft]
 Second package: stock Strix OS 1.0.6.11 (bundled ZIP sha256 5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e, 9,447,267 B), picked in the flash wizard

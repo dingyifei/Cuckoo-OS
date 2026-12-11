@@ -58,8 +58,6 @@ Always use the phone build and the firmware as a pair. C37 carries two packages,
 
 **[BLANK B4: tags `app/c37` and `fw/tmg24`.]** Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C36 + TMG23, is the way back.
 
-**[BLANK B12: if the doorbell variant replaces this candidate, one line on what it adds; otherwise remove this sentence.]**
-
 New in TMG24 and C37:
 
 <a id="music-any-app"></a>
@@ -72,7 +70,7 @@ New in TMG24 and C37:
 
 **If something goes wrong.** The boot guard from TMG23 now covers music from any app too. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging and music from any app off, and the glasses behave like TMG22. Music from any app starts only after the guard decides 'on', about 30 s after each start. While that lasts, the Music page's footer says it is waiting for the boot guard *(draft, may change)*. The full steps are in the [release record](ios-addon/RELEASE.md#way-back-c37--tmg24).
 
-**[BLANK B10: whether and when the C37 IPA was installed on the owner's phone, and what the owner reported; draft value, may change: installed on 2026-12-10 by the manager session, on the owner's approval.]** **[BLANK B2: whether and when the owner flashed TMG24, in the owner's words.]** **[BLANK B3: the device check result, or "not reported".]**
+**[BLANK B10: whether and when the C37 IPA was installed on the owner's phone, and what the owner reported; installed on the owner's phone on 2026-12-10, on the owner's approval (draft).]** **[BLANK B2: whether and when the owner flashed TMG24, in the owner's words.]** **[BLANK B3: the device check result, or "not reported".]**
 
 ### What earlier releases added
 

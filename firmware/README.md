@@ -12,7 +12,7 @@ Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/O
 
 **[BLANK B1: released with C37 on <date>, tags `fw/tmg24` and `app/c37`. Until then TMG24 is the candidate in the note above, and that note stays.]** **[BLANK B2: whether the owner flashed TMG24 from C37, and when.]** TMG24 is TMG23 plus music from any app (experimental, off by default), the music page's rows at 16 px, the tomorrow marker on the board, the two charge-limit fixes and the knob fixes from the TMG23 card review. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c37--tmg24), and the owner's checklist is the [TMG24 device check](#tmg24-device-check). The previous release, C36 + TMG23, is the way back. C37 cannot flash TMG23, and C36 refuses a TMG24 status, so going back starts with installing C36 and ends with flashing TMG23 from it.
 
-> A doorbell variant of TMG24 may replace this candidate. The values in the blanks below are draft values from the current candidate and may change.
+> Another candidate may replace this one. The values in the blanks below are draft values from the current candidate and may change.
 
 | | |
 | --- | --- |

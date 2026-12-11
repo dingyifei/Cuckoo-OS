@@ -6,7 +6,7 @@ This guide flashes firmware onto the RayNeo iO glasses from the Cuckoo OS phone 
 
 ## Current release: C37 + TMG24
 
-> **Blanks for the manager.** Fill each **[BLANK Bn: …]** from the owner's own words or from command output, or remove the sentence. They match the blanks in [RELEASE.md](RELEASE.md#current-release-c37--tmg24). A doorbell variant of TMG24 may replace this candidate; the values in the blanks are draft values and may change.
+> **Blanks for the manager.** Fill each **[BLANK Bn: …]** from the owner's own words or from command output, or remove the sentence. They match the blanks in [RELEASE.md](RELEASE.md#current-release-c37--tmg24). Another candidate may replace this one; the values in the blanks are draft values and may change.
 
 C37 carries two firmware packages. You pick one in the wizard: TMG24, or stock Strix OS 1.0.6.11.
 
