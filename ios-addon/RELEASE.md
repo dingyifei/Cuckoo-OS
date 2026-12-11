@@ -52,6 +52,7 @@ TMG24 changes no Bluetooth-core code: `nuttx_bth.bin` is TMG23's. The pixel font
 - **The music page's 24 px steps** end above the bottom line (about 8 px for two rows, 16 px for four), while the 16 px step ends on it. Whether to tighten them is an open question for the owner ([LyricStack](../docs/design-system/components/LyricStack/README.md)).
 - **turbo-px16 on the lens** at the music page's lens-mid track line has not been looked at on the glasses.
 - **Publication of the card font** is as for TMG23: source only ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
+- **Known text item:** the c37 "builds" sentence in [releases.json](releases.json) still says the switch is "off by default". The phone never shows that sentence. It is corrected to "on by default, switch only in wire-log builds" in the commit that rewrites the sentence at release, when its "candidate, not approved for any device" changes too.
 
 | | |
 |---|---|
@@ -71,7 +72,7 @@ Its pins are the `c37` entry of [releases.json](releases.json) and [firmware-pin
 - **The first** (`a732bd35…`, 9,871,894 bytes; its C37 IPA `6ff86191…`): flashed for the owner's test; its media lookup overflows a stack buffer.
 - **The second** (`3dbd916a…`, 9,874,131 bytes; its C37 IPA `bf1f8cde…`): the owner flashed it on 2026-12-10, 17:19 to 17:20 PST; the flash completed, and music from any app then stalled at the AMS search.
 - **The third** (`0e179dc7…`, 9,874,298 bytes; its C37 IPA `d1073da6…`, installed over the existing app on the owner's phone on 2026-12-10, 20:00 to 20:02 PST, by the manager session on the owner's approval): the owner flashed it, and its AMS setup stopped at SUBSCRIBE when the subscribe completion came after the 5 s deadline.
-- **The fourth** (`8c49ecc70ccce0263abb3b5af6a29cf45e7adb3a55269d48e2d31e829f4d4084`, 9,874,491 bytes; its music-only C37 IPA `14e012b1eb225952654d13a5405e324399d718aebbe22a1d2a36db473fa04be9` and its battery C37 IPA `1252ac04be7b7beb49b135452327d2795343f0e6e6aed64ee14c54593525f5d2`): the owner flashed it on 2026-12-10, and music from any app and the battery fix worked on it; about 70 minutes after boot, a Service Changed from the iPhone stopped music from any app for the rest of that link.
+- **The fourth** (`8c49ecc70ccce0263abb3b5af6a29cf45e7adb3a55269d48e2d31e829f4d4084`, 9,874,491 bytes; its music-only C37 IPA `14e012b1eb225952654d13a5405e324399d718aebbe22a1d2a36db473fa04be9`, installed on 2026-12-10 at 23:44 PST and again early on 2026-12-11, and its battery C37 IPA `1252ac04be7b7beb49b135452327d2795343f0e6e6aed64ee14c54593525f5d2`, installed on the owner's word on 2026-12-11 at 02:47 PST, both by the manager session): the owner flashed it on 2026-12-10, and with the battery IPA the owner confirmed that music from any app and the battery fix worked; about 70 minutes after boot, a Service Changed from the iPhone stopped music from any app for the rest of that link.
 
 ### What was checked (C37 + TMG24)
 
