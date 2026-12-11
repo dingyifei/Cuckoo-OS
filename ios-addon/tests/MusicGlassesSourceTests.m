@@ -5,6 +5,9 @@
 // MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h. SpotifyLyrics.m is not linked: TMSpotifyLyrics below
 // records each ask and answers on the main queue, so nothing reaches the network.
 #import "MusicPlayer.h"
+#import "MusicBridge.h"
+#import "SpotifyAPI.h"
+#import <objc/runtime.h>
 #import "SpotifyLyrics.h"
 #import "TIOLanguage.h"
 #include "diagnostics.h"
@@ -40,6 +43,38 @@ BOOL TIOMediaSupported(void){return NO;}
 uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)
 NSDictionary *TIOMediaNowPlaying(void){return Now;}
 
+static BOOL SignedIn;
+static NSDictionary *Spotify;
+static unsigned Polls,Opens,Clocks;
+static double OwnerTime=100;
+static NSMutableArray<NSString *> *LookupIDs;
+@interface FakeSource:NSObject
+@end
+@implementation FakeSource
+- (BOOL)signedIn{return SignedIn;}
+- (NSString *)clientID{return @"fixture";}
+- (double)backoffUntil{return 0;}
+- (void)player:(void(^)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval))done{Polls++;done(Spotify,TMSpotifyOK,0);}
+@end
+@interface SourcePlayer:TMPlayer
+@end
+@implementation SourcePlayer
+- (double)ownerTime{return OwnerTime;}
+@end
+@interface SourceBridge:TMMusicBridge
+@end
+@implementation SourceBridge
+- (BOOL)active{return YES;}
+- (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{Opens++;}
+- (void)changed{Clocks++;}
+- (void)pump{}
+@end
+// No network transport is linked. The sole HTTP request here is a local one-pixel cover fixture.
+TMSpotifyHTTP TMSpotifyDefaultHTTP(void){return ^(NSURLRequest *req,TMSpotifyHTTPDone done){
+ assert([req.URL.host isEqual:@"cover.invalid"]);
+ NSData *png=[[NSData alloc]initWithBase64EncodedString:@"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIdTEGAAG+AM2Uq7eAAAAAAElFTkSuQmCC" options:0];
+ done(png,[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:200 HTTPVersion:nil headerFields:nil],nil);
+};}
 // lrclib, recorded: each ask's duration; a duration of 0 finds nothing (as TMLRCLIBRows' 2 s window does), any other finds rows.
 // An ask with duration 0 is answered 0.3 s later, a real one at once, so the duration-0 answer can arrive after the set with
 // the duration (a slow lookup).
@@ -48,7 +83,7 @@ static NSMutableArray<NSNumber *> *Asks;
 + (instancetype)shared{static TMSpotifyLyrics *l;static dispatch_once_t once;dispatch_once(&once,^{l=[self new];});return l;}
 - (instancetype)initWithHTTP:(TMSpotifyHTTP)http{return [super init];}
 - (void)lyricsForID:(NSString *)trackID title:(NSString *)title artist:(NSString *)artist album:(NSString *)album durationMs:(uint32_t)durationMs done:(void(^)(NSArray *,NSString *,BOOL))done{
- [Asks addObject:@(durationMs)];
+ [Asks addObject:@(durationMs)];[LookupIDs addObject:trackID];
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((durationMs?0:0.3)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
   if(durationMs)done(@[@{@"ms":@0,@"text":@"line one"},@{@"ms":@5000,@"text":@"line two"}],@"synced",NO);else done(@[],@"none",NO);
  });
@@ -67,7 +102,9 @@ int main(int argc,char **argv){@autoreleasepool{
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  Asks=[NSMutableArray new];
- TMPlayer *player=TMPlayer.shared;assert(!player.glassesSource);
+ LookupIDs=[NSMutableArray new];FakeSource *fake=[FakeSource new];
+ for(Class cls in @[TMSpotifyAuth.class,TMSpotifyAPI.class])method_setImplementation(class_getClassMethod(cls,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return fake;}));
+ TMPlayer *player=[SourcePlayer new];assert(!player.glassesSource);
  // Before anything is synced, the bridge's note follows the glasses' status (MusicPlayer.m wires TDGlassesCaps in).
  Caps=0;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idleUnknown")]);
  Caps=TD_CAPS_TMG24;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idle")]);
@@ -94,6 +131,22 @@ int main(int argc,char **argv){@autoreleasepool{
  Publish(@"Song C",200000,300,YES);assert(Asks.count==5&&Asks[4].unsignedIntValue==200000);assert(Synced(player));
  Spin(0.5);assert(Synced(player));assert(Asks.count==5);
 
+ // T1: both sources describe this phone's Spotify song. Keep its cover and cached-id lookup through AMS refinement.
+ SourceBridge *bridge=[SourceBridge new];bridge.snapshot=((TMMusicBridge *)[player valueForKey:@"bridge"]).snapshot;[player setValue:bridge forKey:@"bridge"];
+ player.glasses=YES;SignedIn=YES;[Asks removeAllObjects];[LookupIDs removeAllObjects];Opens=0;
+ Spotify=@{@"id":@"sp1",@"type":@"track",@"title":@" Local ",@"artist":@"artist",@"album":@"Album",@"duration_ms":@194500,
+           @"playing":@YES,@"progress_ms":@0,@"image":[NSURL URLWithString:@"https://cover.invalid/image"]};
+ Publish(@"LOCAL",194470,0,YES);Publish(@"LOCAL",195000,100,YES);Spin(.2);
+ printf("T1 Spotify: polls %u opens %u lookups %lu cover %d\n",Polls,Opens,(unsigned long)LookupIDs.count,player.cover!=nil);
+ assert(!player.glassesSource&&Opens==1&&[LookupIDs isEqual:@[@"sp1"]]&&player.cover);
+
+ // T2: remote Spotify and another playing phone app. A brief pause keeps the glasses, expiry selects Spotify.
+ Publish(@"Other app",180000,0,YES);BOOL first=player.glassesSource&&[Asks.lastObject isEqual:@180000];
+ Publish(@"Other app",180000,100,NO);OwnerTime+=29;[player refreshNow];BOOL held=player.glassesSource;
+ OwnerTime+=1;[player refreshNow];BOOL expired=!player.glassesSource;
+ Publish(@"Other app",180000,100,YES);
+ printf("T2 remote ownership: glasses %d, held %d, expired %d, resumed %d\n",first,held,expired,player.glassesSource);
+ assert(first&&held&&expired&&player.glassesSource);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
