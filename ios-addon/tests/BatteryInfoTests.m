@@ -915,7 +915,36 @@ static void SampleBound(void){@autoreleasepool{
  printf("rearm log samples blocked %u times: limits sent %u least spacing %.0f s pending %d\n",samples,Limits(f,80),least,armer.pending);
  assert(Limits(f,80)<=52&&least>=2&&armer.pending&&!later.blocks.count);
 }}
+/* C37(64): the stock app's disconnect call clears the id with no notification; the link comes up while it is empty,
+   then the same id is set again. Exactly one LIMIT goes out: the chosen target, no FULL flag. */
+static void SameIdBack(void){@autoreleasepool{
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.sameid",80);
+  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
+  f.link.limitAnswered=^(const uint16_t *words){[armer answered:words];};   /* as the app wires it */
+  [armer noteDevice];[armer arm:0];while([later runOne]){}assert(Limits(f,80)==1);
+  [f.link hold:20 done:nil];uint32_t end=f->g.hold.end,fo=f->g.hold.limit.fo_req;NSUInteger n=f.wires.count;
+  f.peer=@"";[armer linkUp];while([later runOne]){}
+  printf("rearm same id back: pending after empty link up %d\n",armer.pending);
+  assert(armer.pending&&f.wires.count==n);
+  f.peer=@"glasses-19";[armer deviceSet];while([later runOne]){}
+  unsigned limits=0;for(NSUInteger i=n;i<f.wires.count;i++){TBQCommand q=Wire(f.wires[i]);if(q.op==TBQ_OP_LIMIT){limits++;assert(q.target==80&&!(q.flags&(TBL_F_FULL_SET|TBL_F_FULL_CLEAR|TBL_F_QUERY)));}}
+  printf("rearm same id back: limits sent %u\n",limits);
+  assert(limits==1&&!armer.pending&&[armer.armedPeer isEqual:@"glasses-19"]&&f->g.hold.end==end&&f->g.hold.limit.fo_req==fo);
+  /* Armed already: the same id set again sends nothing. */
+  n=f.wires.count;[armer deviceSet];while([later runOne]){}assert(f.wires.count==n);
+  /* Off chosen: the same order sends nothing. */
+  st.shown=TIOBatteryLimitOff;f.peer=@"";[armer linkUp];f.peer=@"glasses-19";[armer deviceSet];while([later runOne]){}assert(f.wires.count==n);}
+ /* The id event lands during refused rounds: at most 52 LIMITs after the link-up, none closer than 2 s. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.sameid2",80);
+  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
+  f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};[armer noteDevice];f->g.blocked=YES;
+  f.peer=@"";[armer linkUp];f.peer=@"glasses-19";
+  for(unsigned round=0;round<20;round++){if(round==5||round==6)[armer deviceSet];[f.link sample:nil];for(unsigned i=0;i<500&&[later runOne];i++){}}
+  double least=1e9;for(NSNumber *d in later.delays)least=MIN(least,d.doubleValue);
+  printf("rearm same id during refusals: limits sent %u least spacing %.0f s\n",Limits(f,80),least);
+  assert(Limits(f,80)<=52&&least>=2&&armer.pending);}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

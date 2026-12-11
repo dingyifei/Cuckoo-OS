@@ -79,10 +79,9 @@ static TIOBatteryLevelsScheduler *Levels(void){
 void TIOChargeLimitStart(void){
  NSCAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
  dispatch_once(&once,^{
-  __block NSString *last=[TIOProtocolDevice() copy];
+  NSString *last=[TIOProtocolDevice() copy];[Armer() noteDevice];
   [NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
-   (void)n;NSString *peer=[TIOProtocolDevice() copy];if([peer isEqual:last]||(!peer.length&&!last.length))return;
-   last=peer;[Armer() newPeer];[Armer() arm:5];   /* a new connection: the glasses may have restarted, so the setting is sent again */
+   (void)n;[Armer() deviceSet];   /* a new connection, or the same glasses back: the setting is sent again (TIOChargeLimitArmer) */
   }];
   /* The Home card's levels read follows the link, the device id and the return to the app itself (the link going down
      and up again keeps the id: the readout from before is not these glasses' state now). */

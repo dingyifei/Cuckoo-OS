@@ -365,7 +365,7 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
  return replaced&&v.oldWords?(TIOBatteryLevels){{-1,-1},NO,{NO,NO}}:v;
 }
 @implementation TIOChargeLimitArmer{TIOBatteryLink *_link;TIOChargeLimitSetting *_setting;void(^_whenIdle)(dispatch_block_t);void(^_after)(NSTimeInterval,dispatch_block_t);
- BOOL(^_capsRefresh)(void);void(^_changed)(void);NSUInteger _armEpoch;unsigned _slowRetries,_resyncs,_refusedArms;double _resyncAt;}
+ BOOL(^_capsRefresh)(void);void(^_changed)(void);NSUInteger _armEpoch;unsigned _slowRetries,_resyncs,_refusedArms;double _resyncAt;NSString *_lastPeer;}
 - (instancetype)initWithLink:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting whenIdle:(void(^)(dispatch_block_t))whenIdle after:(void(^)(NSTimeInterval,dispatch_block_t))after capsRefresh:(BOOL(^)(void))capsRefresh changed:(void(^)(void))changed{
  if((self=[super init])){_link=link;_setting=setting;_whenIdle=[whenIdle copy];_after=[after copy];_capsRefresh=[capsRefresh copy];_changed=[changed copy];}return self;
 }
@@ -432,14 +432,30 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
  if(lost&&!TIOBatteryLimitWireTarget(_setting.shown))return;
  self.armedPeer=nil;self.pending=YES;self.note=_link.note;[self changed];
  if(op==TBQ_OP_LIMIT&&!(flags&TBL_F_QUERY))return;
- if(_refusedArms<3){_refusedArms++;[self arm:2];}else [self armLater];
+ [self fastArm:2];
 }
 /* The link came up (also for the same id): the glasses may have restarted or refused something meanwhile. The last
    LIMIT reply no longer says what they do (nothing claims Saved until one does), and a chosen level is sent again 5 s
    later with fresh counters. Off chosen: nothing is sent (the base sends it only on a new device id). */
+- (void)noteDevice{_lastPeer=_link.currentPeer;}
+/* A fast re-arm, counted: at most 3 per link-up or connection (refusals, the link-up itself, the same id back), then
+   armLater (30 s, at most 10). So a link-up sends at most 52 LIMITs: 3 chains of up to 4, 2 s apart, then 10 of 4. */
+- (void)fastArm:(NSTimeInterval)after{if(_refusedArms<3){_refusedArms++;[self arm:after];}else [self armLater];}
+/* A device id set. Another id: new glasses, the counters start again and the setting is sent (as before). The same id
+   back (the stock app's disconnect call cleared it with no notification, and the link may have come up before it
+   returned): the chosen level is sent again unless these glasses already answered it; off chosen sends nothing. */
+- (void)deviceSet{
+ NSString *peer=_link.currentPeer;if(!peer.length)return;
+ if(![peer isEqual:_lastPeer]){_lastPeer=peer;[self newPeer];[self arm:5];return;}
+ if(!_setting.chosen||!TIOBatteryLimitWireTarget(_setting.shown)||[self.armedPeer isEqual:peer])return;
+ [self fastArm:5];
+}
 - (void)linkUp{
  [_link forgetLimit];[self changed];
  if(!_setting.chosen||!TIOBatteryLimitWireTarget(_setting.shown))return;
- self.armedPeer=nil;_slowRetries=0;_resyncs=0;_resyncAt=0;_refusedArms=0;[self arm:5];
+ self.armedPeer=nil;_slowRetries=0;_resyncs=0;_resyncAt=0;_refusedArms=0;
+ /* No id yet (cleared by a disconnect call): nothing can be sent now, so the row says Not saved until it is. */
+ if(!_link.currentPeer.length){self.pending=YES;[self changed];return;}
+ [self fastArm:5];
 }
 @end

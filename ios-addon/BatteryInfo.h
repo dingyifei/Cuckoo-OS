@@ -267,4 +267,8 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
 - (void)refused:(uint8_t)op flags:(uint8_t)flags lost:(BOOL)lost;
 /* The link came up again (also for the same device id). */
 - (void)linkUp;
+/* A device id was set (TIOProtocolDeviceDidChangeNotification). */
+- (void)deviceSet;
+/* The device id at start (no notification for it): taken as known, so its first deviceSet is not a new peer. */
+- (void)noteDevice;
 @end
