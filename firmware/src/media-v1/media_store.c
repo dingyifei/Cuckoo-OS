@@ -14,7 +14,10 @@ bool tms_file_decode(const uint8_t *p, int n, TMSStored *out) {
   return true;
 }
 /* As tls_load: the newer valid bank by serial order; equal generations with different values, or a half-circle
- * apart, are ambiguous and read as off and unreadable (no store until a later boot reads cleanly). */
+ * apart, are ambiguous and read as off and unreadable. A bank whose read fails also makes the load off and unreadable: the
+ * other bank may be the older one, so its value is not the user's last choice. tms_store refuses an unreadable load. A read
+ * error can clear at a later load; ambiguous banks would not, but the firmware never writes them (each store writes the
+ * next generation to the other bank, and a torn write fails the CRC). */
 TMSStored tms_load(const TMSIO *io) {
   TMSStored s = {.bank = 1, .readable = true, .on = 0};
   if (!io || !io->read) { s.readable = false; return s; }
@@ -34,6 +37,7 @@ TMSStored tms_load(const TMSIO *io) {
     else chosen = d < 0x80000000u ? 0 : 1;
   }
   bool readable = s.readable; s = banks[chosen]; s.readable = readable;
+  if (!readable) s.on = 0;
   return s;
 }
 bool tms_store(const TMSIO *io, TMSStored *s, unsigned on) {

@@ -137,7 +137,12 @@ static void store(void) {
   // Both banks bad, one bad, one unreadable.
   { Disk x = {0}; x.n[0] = x.n[1] = 5; TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
   { Disk x = {0}; bank(&x, 1, 1, 3); x.n[0] = 5; TMSIO xi = {&x, rd, wr}; assert(tms_load(&xi).on); }
-  { Disk x = {0}; bank(&x, 0, 1, 3); x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !tms_store(&xi, &t, 0)); }
+  { Disk x = {0}; bank(&x, 0, 1, 3); x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !t.on && !tms_store(&xi, &t, 0)); }
+  // An unreadable bank reads as off whichever bank failed: on (gen 2) then off (gen 3), and the newer bank's read fails; the same
+  // with the older bank's read failing; and both failing.
+  { Disk x = {0}; bank(&x, 0, 1, 2); bank(&x, 1, 0, 3); x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !t.on && !tms_store(&xi, &t, 1) && !x.writes); }
+  { Disk x = {0}; bank(&x, 0, 1, 2); bank(&x, 1, 1, 3); x.error[0] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !t.on); }
+  { Disk x = {0}; bank(&x, 0, 1, 2); x.error[0] = x.error[1] = 1; TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.readable && !t.on); }
   // Ambiguous generations read as off and unreadable.
   { Disk x = {0}; bank(&x, 0, 1, 9); bank(&x, 1, 0, 9); TMSIO xi = {&x, rd, wr}; TMSStored t = tms_load(&xi); assert(!t.on && !t.readable); }
   { Disk x = {0}; bank(&x, 0, 1, 9); bank(&x, 1, 1, 9u + 0x80000000u); TMSIO xi = {&x, rd, wr}; assert(!tms_load(&xi).on); }
