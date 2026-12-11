@@ -39,8 +39,8 @@ UNAVAILABLE_WORDS={'en':{'connect':('Glasses not connected','Turn them on and ke
 # each gauge shows, the charge limit row: 'needs' for glasses without the limit, 'held' for TMG20 glasses holding at 80 %,
 # 'off' for TMG20 glasses before a level is chosen).
 BATTERY_SCREENS={'battery-ok':(('left','right'),(84,84),'needs'),'battery-right-unreadable':(('left',),(84,None),'needs'),
-                 'battery-tmg18':(('left','right'),(84,84),'needs'),'battery-limit':(('left','right'),(80,80),'held'),
-                 'battery-limit-off':(('left','right'),(80,80),'off')}
+                 'battery-tmg18':(('left','right'),(84,84),'needs'),'battery-limit':(('left','right'),(84,84),'held'),
+                 'battery-limit-off':(('left','right'),(84,84),'off')}
 # Developer › Battery lab: the hold, the log and the limit's details moved there from the Battery page.
 BATTERY_HOLD=('battery-holding',)   # TMG19 glasses during a 10 s hold (docs/battery-design.md §7)
 BATTERY_LOG=('battery-recording',)   # C29: the battery log recording, one sample taken
