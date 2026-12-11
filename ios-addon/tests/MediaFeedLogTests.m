@@ -180,6 +180,10 @@ int main(void){
   TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasPrefix:@"AMS running, but no record sent yet"]);
   run[TMC_W_STATE]=TMR_LIVE_RESTART|1u<<8|1u<<16|1u<<24;run[TMC_W_FAIL]=(uint32_t)TMC_OFF_DEADLINE<<24;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS stopped for this boot (no answer within 5 s). It starts again after the glasses restart."]);
+  // A failed Entity Update lookup (TMC_FAIL_EU_FIND, appended after TMC_FAIL_UNEXPECTED) is named as the lookup, with its status.
+  run[TMC_W_FAIL]=TMC_FAIL_EU_FIND|2u<<8|0x33u<<16;
+  TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses failure"] hasPrefix:@"EU find (phase 2, status 51, at "]);
+  CHECK(TMC_FAIL_EU_FIND==TMC_FAIL_UNEXPECTED+1&&TMC_FAIL_UNEXPECTED==9);
   gap[TMC_W_INSTALL]=TMC_INSTALL_REFUSED_WORDS|1u<<8|1u<<16|1u<<24;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(gap);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] hasPrefix:@"Not installed: this firmware's stock code differs"]);
 

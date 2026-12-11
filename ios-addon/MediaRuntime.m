@@ -317,7 +317,7 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
  if(!Glasses.have)return @[@[@"Feed glasses counters",read]];
  const uint32_t *w=Glasses.words;
  NSArray *installs=@[@"not yet",@"done",@"refused (stock literals)",@"refused (table words)"],*lives=@[@"off",@"waiting",@"installed",@"running",@"restart",@"refused"];
- NSArray *fails=@[@"none",@"search call",@"search result",@"subscribe call",@"track write call",@"player write call",@"subscribe done",@"track write done",@"player write done",@"unexpected"];
+ NSArray *fails=@[@"none",@"search call",@"search result",@"subscribe call",@"track write call",@"player write call",@"subscribe done",@"track write done",@"player write done",@"unexpected",@"EU find"];   // TMC_FAIL_* order (media_codec.h)
  NSArray *offs=@[@"none",@"5 s deadline",@"anchor",@"switch off"];
  NSString *(^pick)(NSArray *,unsigned)=^NSString *(NSArray *a,unsigned v){return v<a.count?a[v]:[NSString stringWithFormat:@"%u",v];};
  unsigned bits=B(w[TMC_W_EVIDENCE_KIND],1);NSMutableArray *why=[NSMutableArray new];

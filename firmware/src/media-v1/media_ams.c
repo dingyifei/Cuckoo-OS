@@ -95,6 +95,7 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
     uint16_t h = 0; int f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_eu_uuid, &h);
     t->cnt.find_status = (uint8_t)f; t->cnt.eu_found = f == 0 && h;
     if (!f && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); t->cnt.subscribe_call = (uint8_t)r; }
+    else { site = TMC_FAIL_EU_FIND; r = f ? f : -1; }   /* the lookup's own failure and status (0xff: it returned 0 with handle 0) */
   } else if (phase == TMA_WRITE_TRACK) { r = s->write(t->stock_ctx, t->conn, t->eu, track_attrs, sizeof track_attrs); t->cnt.track_call = (uint8_t)r; site = TMC_FAIL_TRACK_CALL; }
   else if (phase == TMA_WRITE_PLAYER) { r = s->write(t->stock_ctx, t->conn, t->eu, player_attrs, sizeof player_attrs); t->cnt.player_call = (uint8_t)r; site = TMC_FAIL_PLAYER_CALL; }
   else if (phase == TMA_READY) { t->phase = TMA_READY; t->deadline = 0; set_stopped(t, false); t->cnt.ready++; return; }

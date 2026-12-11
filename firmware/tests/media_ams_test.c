@@ -38,8 +38,9 @@ static int f_discover(void *ctx, void *conn, const uint8_t *u) { (void)ctx; gatt
   if (busy) queued_search++;                               /* would queue behind ANCS: C1 must make this impossible */
   if (ams_present) { push(disc_result(conn, tma_ams_uuid, AMS_START, AMS_END, true)); push(disc_done(conn, true)); }
   return 0; }
+static int find_ret; static uint16_t find_handle = EU;   /* the Entity Update lookup's answer */
 static int f_find(void *ctx, void *conn, uint16_t s, uint16_t e, const uint8_t *u, uint16_t *h) { (void)ctx; (void)conn; gatt_calls++;
-  assert(s == AMS_START && e == AMS_END && !memcmp(u, tma_eu_uuid, 20)); *h = EU; return 0; }
+  assert(s == AMS_START && e == AMS_END && !memcmp(u, tma_eu_uuid, 20)); *h = find_handle; return find_ret; }
 static int f_sub(void *ctx, void *conn, uint16_t h, uint8_t ccc) { (void)ctx; gatt_calls++; assert(h == EU && ccc == 1); push(sub_done(conn, h, next_status(), true)); return 0; }
 static int f_write(void *ctx, void *conn, uint16_t h, const uint8_t *d, uint16_t n) { (void)ctx; (void)d; (void)n; gatt_calls++; assert(h == EU); push(wr_done(conn, h, next_status(), true)); return 0; }
 static int f_busy(void *ctx, void *conn) { (void)ctx; return conn == deleted ? -1 : busy; }
@@ -96,7 +97,7 @@ static void oracle(bool allow_leak) {
 static void publish(void *ctx) { (void)ctx; table = TMA_W_ALL; }
 static void reset(void) {
   memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
-  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0;
+  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU;
 }
 /* ANCS's own connect sequence on c: discovery phase 1 (0x1801) and 2 (ANCS), then its three subscribes. */
 static const uint8_t u1801[TMA_UUID_BYTES] = {2, 0, 0, 0, 0x01, 0x18}, uancs[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xd0, 0x00, 0x2d, 0x12};
@@ -151,6 +152,15 @@ int main(void) {
   assert(st.disabled && st.phase == TMA_STOPPED && (table & TMA_W_NOTIFY) && (table & TMA_W_DISCOVER) && !(table & TMA_W_WRITE));
   assert(st.cnt.fail_site == TMC_FAIL_TRACK_DONE && st.cnt.fail_phase == TMA_WRITE_TRACK && st.cnt.fail_status == 3 && st.cnt.track_status == 3 && !st.cnt.ready);
   push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);                 /* everything goes back at disconnect */
+
+  // S5b: the Entity Update lookup misses (0x33) or answers 0 with handle 0. The failure is the lookup's (TMC_FAIL_EU_FIND, with
+  // the lookup's status, 0xff when it returned 0), not a subscribe call's: subscribe is never called.
+  for (int k = 0; k < 2; k++) {
+    reset(); tma_count_init(&st); find_ret = k ? 0 : 0x33; find_handle = k ? 0 : EU; tma_install(&st, publish, NULL); ancs_connect(A); oracle(false);
+    assert(st.disabled && st.phase == TMA_STOPPED && !st.eu && !st.cnt.eu_found && st.cnt.find_status == (k ? 0 : 0x33) && st.cnt.subscribe_call == 0xff);
+    assert(st.cnt.fail_site == TMC_FAIL_EU_FIND && st.cnt.fail_phase == TMA_SEARCH && st.cnt.fail_status == (k ? 0xff : 0x33) && !st.cnt.ready);
+    push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);
+  }
 
   // S6: disconnect with an operation pending, then a new link on the same object address.
   reset(); tma_install(&st, publish, NULL); ams_present = false; busy = 0;
