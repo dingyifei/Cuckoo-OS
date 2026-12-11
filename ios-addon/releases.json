@@ -13,8 +13,8 @@
           "label": "TMG24",
           "zip": {
             "input": "tmg24/StrixOS-1.0.6.11-CuckooOS-TMG24-CANDIDATE-NOT-APPROVED.zip",
-            "bytes": 9874491,
-            "sha256": "8c49ecc70ccce0263abb3b5af6a29cf45e7adb3a55269d48e2d31e829f4d4084"
+            "bytes": 9875502,
+            "sha256": "60e9205f03e95b2bcd2c0cb2d21a85a5b9c3560577e5a79823d0d8c0bff16e9e"
           },
           "acceptCurrent": [
             "1.0.5.12",

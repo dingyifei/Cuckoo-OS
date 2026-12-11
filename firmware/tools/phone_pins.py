@@ -27,7 +27,9 @@ pixel tables; fixed in tmg22(3)), and the two TMG23 candidate ZIPs pinned by c36
 candidate from tmg24(7), whose media lookup overflows a stack buffer (fixed in tmg24(79)/(80)), and the second TMG24
 candidate from tmg24(13), flashed by the owner, whose AMS search stalls after its discover completion (fixed by the
 review fixes merged in tmg24(14)), and the third TMG24 candidate from tmg24(15), flashed by the owner, whose AMS sequence
-stops at SUBSCRIBE on its 5 s deadline when the completion comes late (fixed by the overdue design merged in tmg24(16)).
+stops at SUBSCRIBE on its 5 s deadline when the completion comes late (fixed by the overdue design merged in tmg24(16)),
+and the fourth TMG24 candidate from tmg24(17), whose music stops after a Service Changed (fixed by the AMS resume merged
+in tmg24(24)).
 
 Output (--write DIR / --check DIR):
   FirmwarePins.h          one block per release, chosen at compile time by TIO_RELEASE_<NAME>. With no define, the
@@ -90,6 +92,7 @@ SUPERSEDED_ZIPS = {
     'a732bd350901b47f0fb2234a682f26a3c47ac907daf9d81bacdd9a6c5506cead': 'the first TMG24 candidate (tmg24(7)), flashed for the owner\'s test and superseded by the media lookup overflow fix in tmg24(79)/(80)',
     '3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0': 'the second TMG24 candidate (tmg24(13)), flashed by the owner and superseded by the review fixes in tmg24(14): its AMS search stalls when stock delivers the discover completion before the result',
     '0e179dc70aaeda2ecc2e56a74a0323f242008983c2c30b551a1dfae55fb71e84': 'the third TMG24 candidate (tmg24(15)), flashed by the owner and superseded by the overdue design in tmg24(16): its AMS sequence stops at SUBSCRIBE when the completion comes after the 5 s deadline',
+    '8c49ecc70ccce0263abb3b5af6a29cf45e7adb3a55269d48e2d31e829f4d4084': 'the fourth TMG24 candidate (tmg24(17)), superseded by the AMS resume in tmg24(24): its music stops after a Service Changed',
 }
 
 
