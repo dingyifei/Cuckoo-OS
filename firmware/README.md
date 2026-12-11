@@ -1,6 +1,6 @@
 # Cuckoo OS firmware
 
-> **TMG24 CANDIDATE, not approved for any device.** This tree is TMG23 plus the carried fixes and music from any app (`src/media-v1`: the glasses read now playing from any iPhone app through AMS and report caps bit 15, `TD_CAPS_TMG24`). Music from any app is on by default: only a missing switch record reads on, so a damaged or unreadable record stays off; the hook still installs only after the board guard decides on, and an Off sent from the phone is stored and persists. The phone half of the default ships in the same C37, from feat/c37-bridge-recover. After an iPhone Service Changed on a live link, music from any app pauses and resumes on the same link instead of stopping until the next connection. `RELEASE` is `TMG24`, so the ZIP is `StrixOS-1.0.6.11-CuckooOS-TMG24-CANDIDATE-NOT-APPROVED.zip`. Phones before C37 refuse a status with bit 15, so C37 goes on the phone before TMG24 is flashed. It is a candidate until the owner releases it; nothing here is approval to flash. The release sections below still describe TMG23, the current release.
+> **TMG24 CANDIDATE, not approved for any device.** This tree is TMG23 plus the carried fixes and music from any app (`src/media-v1`: the glasses read now playing from any iPhone app through AMS and report caps bit 15, `TD_CAPS_TMG24`). Music from any app is on by default: only a missing switch record reads on, so a damaged or unreadable record stays off; the hook still installs only after the board guard decides on, and an Off sent from the phone is stored and persists. The phone half of the default ships in the same C37, from feat/c37-bridge-recover. After an iPhone Service Changed on a live link, music from any app pauses and resumes on the same link; it no longer stops for the rest of the link. `RELEASE` is `TMG24`, so the ZIP is `StrixOS-1.0.6.11-CuckooOS-TMG24-CANDIDATE-NOT-APPROVED.zip`. Phones before C37 refuse a status with bit 15, so C37 goes on the phone before TMG24 is flashed. It is a candidate until the owner releases it; nothing here is approval to flash. The release sections below name TMG24 as the current release, with marked blanks until the owner releases it; TMG23 is the previous release.
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
@@ -8,9 +8,36 @@ There is one tree. The release label is the single line in [`RELEASE`](RELEASE).
 
 Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
 
-## Current release: TMG23
+## Current release: TMG24
 
-TMG23 was released with C36 on 2026-12-08 (tags `fw/tmg23` and `app/c36`). The owner flashed TMG23 from C36 on 2026-12-07 and checked it. TMG23 is TMG22 plus the dashboard board, the notification card at 16 px and a boot guard that turns both off after repeated failed starts. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c36--tmg23), and the owner's checklist is the [TMG23 device check](#tmg23-device-check). The previous release, C35 + TMG22, is the way back. C36 cannot flash TMG22, so going back starts with installing C35.
+**[BLANK B1: released with C37 on <date>, tags `fw/tmg24` and `app/c37`. Until then TMG24 is the candidate in the note above, and that note stays.]** **[BLANK B2: whether the owner flashed TMG24 from C37, and when.]** TMG24 is TMG23 plus music from any app (experimental, off by default), the music page's rows at 16 px, the tomorrow marker on the board, the two charge-limit fixes and the knob fixes from the TMG23 card review. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c37--tmg24), and the owner's checklist is the [TMG24 device check](#tmg24-device-check). The previous release, C36 + TMG23, is the way back. C37 cannot flash TMG23, and C36 refuses a TMG24 status, so going back starts with installing C36 and ends with flashing TMG23 from it.
+
+> A doorbell variant of TMG24 may replace this candidate. The values in the blanks below are draft values from the current candidate and may change.
+
+| | |
+| --- | --- |
+| Phone build | C37 (release `c37` in `ios-addon/releases.json`) |
+| ZIP SHA-256 | **[BLANK B5: draft value, may change: `3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0` (9,874,131 bytes)]** |
+| `nuttx_ap.bin` | **[BLANK B6: draft value, may change: 8,794,120 bytes, 11,776 more than TMG23; 805,880 below the 9,600,000-byte limit]** |
+| Pinned copy | `$TURBO_INPUTS/tmg24/` |
+
+The ZIP is the first named after the new name, `StrixOS-1.0.6.11-CuckooOS-TMG24-CANDIDATE-NOT-APPROVED.zip` (`build.py` names the product CuckooOS from TMG24 on; TMG23 and older keep their TurboIO names). Against TMG23 only `nuttx_ap.bin` and `OtaFileInfo.json` differ; `nuttx_bth.bin` is unchanged. `phone_pins.py` refuses the first TMG24 ZIP (`a732bd35…`) as superseded: it was flashed for the owner's test, and its characteristic lookup overflows a stack buffer.
+
+### What TMG24 adds
+
+**Music from any app** (`src/media-v1`). The glasses read now playing from any iPhone app through Apple's media service (AMS), on the link ANCS, stock's notification client, already holds. The module swaps five words of ANCS's client callback table, and only when the board guard's decision is on, the stored switch is on and every stock literal and table word it checks matches; otherwise stock stays untouched. The track (title, artist, album, length) and the play state go to the phone as TMN1 records, and a new link sends the whole track set again. The switch travels as TMS: requests and TMR: replies and is stored on the glasses; it is off by default, and "on" after a disable in the same boot answers RESTART. A read-only request (TMQ1 op 2) returns one page of per-boot counters (TMC1, 38 words in 10 pages) for wire-log builds. The status reports caps bit 15 (`TD_CAPS_TMG24` = `TD_CAPS_TMG20` | `TD_CAP_PHONE_MEDIA`); phones before C37 refuse it. The characteristic lookup gives stock's call room for its whole 28-byte record: the first TMG24 ZIP's 24-byte buffer overwrote the caller's saved register (tmg24(79), tmg24(80)). The owner approved the module's twelve new link rows on 2026-12-09.
+
+**The music page at 16 px** (`src/music-runtime-v1`). The next lyric, the track line and the current lyric's last fit step are made at stock's 16 px font and, on a boot whose board guard is on, take turbo-px16, the card's font, through `notif_card_font_guarded()`. The current lyric fits at 24 px on two lines, 24 px on four, then 16 px on five; the 20 px step is gone, since the 20 px default chain starts with the 12 px pixel tables. A row whose text holds a code point turbo-px16 lacks, or a unit `tn_text_unit` refuses, draws in stock's 16 px font.
+
+**The tomorrow marker** (`src/board-emu-v2`). A tomorrow schedule entry shows `TT_NAV_TOMORROW` ("tmrw " or "明日 ") before its title at the four board draw sites, through `tb_day_title`; the title buffers hold the stored title plus the marker, so the marker never cuts the stored title short.
+
+**The charge limit's two known limits** (`src/battery-v1`, [docs/battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c31)). After a release by the VCell floor, a side starts no new hold in the same insertion until a read shows the floor + 100 mV. After any read, the last-call tick of each chip fed within the gap moves to when the reads ended, so the limit's own failed read no longer starts a new run on the other chip; a stall in a dead chip's own stock keep-alive still can (narrowed, not fixed).
+
+**Knob and card fixes** from the TMG23 card review (F2 to F6) and the P7 review: the held knob read keeps the detent of its first readable load instead of reading the menu files on every read before the first menu show; a step from the kept remainder alone (also on a poll of noise samples) may only continue the pages of the card it was turned on; the step record is cleared when a held poll's step takes the PIN lock; a malformed later wheel topic read keeps the samples already read; a card that took the TMG23 look gets the whole stock look back when the guard reads off later in the boot; the remote's knob step checks that it runs on the LVGL thread before it reads the card predicate.
+
+### TMG23, the previous release
+
+TMG23 was released with C36 on 2026-12-08 (tags `fw/tmg23` and `app/c36`). The owner flashed TMG23 from C36 on 2026-12-07 and checked it. TMG23 is TMG22 plus the dashboard board, the notification card at 16 px and a boot guard that turns both off after repeated failed starts. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#previous-release-c36--tmg23), and the owner's checklist is the [TMG23 device check](#tmg23-device-check). The release before it, C35 + TMG22, is the way back from it. C36 cannot flash TMG22, so going back starts with installing C35.
 
 | | |
 | --- | --- |
@@ -21,15 +48,15 @@ TMG23 was released with C36 on 2026-12-08 (tags `fw/tmg23` and `app/c36`). The o
 
 The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-TurboIO-TMG23-CANDIDATE-NOT-APPROVED.zip`. Against TMG22 only `nuttx_ap.bin` and `OtaFileInfo.json` differ; `nuttx_bth.bin` is unchanged. `phone_pins.py` refuses the five earlier TMG23 builds as superseded; none was installed.
 
-### What TMG23 adds
+#### What TMG23 adds
 
 **The dashboard board** (`src/board-emu-v2`). A strip of six pages drawn over stock's BoardView, which keeps running underneath: Left 2 (four quick tiles), Left 1 (eight tools), Main (the automatic page: a pixel clock, the date, the glasses battery, the next event, the top to-do, the next turn, a timer, an event countdown, and the link-lost and recording chips), Right 1 (the to-do and schedule lists), Right 2 (eight row tiles) and Right 3 (twelve app tiles, My apps, Dimmer and Brighter). The knob steps one page per detent with no wrap, and one step past either end turns the brightness down or up. A click on a side page selects and opens a tile; a 1 s hold closes a Turbo page opened from the board. Its data is read from stock's dashboard snapshot when stock applies an update. A device tree has the built-in record only: the stored record, its message family and the test strips are compiled out (`TIO_BOARD_STORE` 0), and its trace lines are off (`TB_TRACE` 0).
 
-**The boot guard** (`tb_guard.c`). It decides about 30 s after each start. A start that ends in a restart within 15 minutes counts as a strike; after three, the board, the board's knob hold and the card's paging are off and the glasses behave like TMG22. After three starts with the board off, each up 15 minutes with at least 3 minutes of phone link, the board gets one try back (probation), at most twice per build. Its limits, the early boot window first, are in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c36--tmg23).
+**The boot guard** (`tb_guard.c`). It decides about 30 s after each start. A start that ends in a restart within 15 minutes counts as a strike; after three, the board, the board's knob hold and the card's paging are off and the glasses behave like TMG22. After three starts with the board off, each up 15 minutes with at least 3 minutes of phone link, the board gets one try back (probation), at most twice per build. Its limits, the early boot window first, are in [RELEASE.md](../ios-addon/RELEASE.md#previous-release-c36--tmg23).
 
 **The notification card at 16 px**, below.
 
-### The notification card at 16 px (TMG23)
+#### The notification card at 16 px (TMG23)
 
 The card draws and measures its four text labels with a card-only 16 px font, turbo-px16, derived from GNU Unifont 18.0.02, through the card layout's site ('Call site notif_layout_font', which sets the labels' font and the layout's measuring font from one read of the guard; the label style site 'Call site notif_label_font' makes stock's call alone; `src/notif-v1`). Everything TMG23 adds to the card (this font, the geometry, pitch 18 and the lift below) applies only on a boot whose board guard is on (`tb_guard_on()`): before the guard's decision, and on a tripped or off boot, the card is TMG22's, and the look changes in the one layout pass that sets the font. The font is made at the first card after the guard's decision, never at boot, in no font chain and with no stock font falling back into it; the 20 px and 24 px default-chain tables stay TMG22's. Its pointer lives in the lock's heap state, and it is kept for the rest of the boot.
 
@@ -39,9 +66,9 @@ What the 16 px table does not hold, and so draws from the stock 20 px chain as b
 
 The card also has a new geometry, through two calls in its align step ('Call site notif_geometry', 'Call site notif_lift'; `src/notif-v1/notif_geom.c`): square corners, the 1 px border kept, padding 4, a 532 px card, the title and body without the 32 px indent (they start under the icon; the app name stays beside it), and the card 6 px higher. At 16 px the title and body are 522 px wide instead of 472, a full card is 168 px tall instead of 178, and the "press the crown" pill now sits below the card instead of over its last body line. Stock's body box, label heights and positions down the card are unchanged, but the body draws at an 18 px pitch (text line space 0 instead of 6), so a full card's body shows 5 lines instead of 4 in the same 90 px box, with 2 blank rows between 16 px hanzi rows. The same calls step the intensity: the app name draws at lens-mid (#007700) and the 24 px bell (the card's icon) at opacity 0x77, so the title and body, at lens-full as before, stand out; the subtitle also stays lens-full. Smartflight, suggestion items, centred cards and the empty card keep the stock geometry and stock's colours (lens-full, full opacity), also when they follow a card that took the new ones. `tests/notif_geom_test.c` runs the geometry against a model of the stock layout; `tests/notif_geom_image_test.py` pins the stock code it was read on.
 
-### TMG22, the previous release
+### TMG22, an earlier release
 
-TMG22 is released with C34 (tags `fw/tmg22` and `app/c34`), and C35 (tag `app/c35`), the current phone release, carries it unchanged. It is TMG20 with 12 px pixel text on the glasses (font test 1) and the two fixes made after TMG21 restarted the owner's glasses. The owner installed C34, flashed TMG22 from it on 2026-12-04 and reported that C34 works and that the teleprompter works after the flash; nothing more was reported ([RELEASE.md](../ios-addon/RELEASE.md#device-check-c34--tmg22)). The release record, with every hash and what was checked, is there too. The previous release, C31 + TMG20 (`fw/tmg20`), is the way back. TMG22 changes no charge code, so TMG20's two known limits are still in it.
+TMG22 is released with C34 (tags `fw/tmg22` and `app/c34`), and C35 (tag `app/c35`) carries it unchanged. It is TMG20 with 12 px pixel text on the glasses (font test 1) and the two fixes made after TMG21 restarted the owner's glasses. The owner installed C34, flashed TMG22 from it on 2026-12-04 and reported that C34 works and that the teleprompter works after the flash; nothing more was reported ([RELEASE.md](../ios-addon/RELEASE.md#device-check-c34--tmg22)). The release record, with every hash and what was checked, is there too. The previous release, C31 + TMG20 (`fw/tmg20`), is the way back. TMG22 and TMG23 change no charge code, so TMG20's two known limits are still in them; TMG24 fixes the first and narrows the second.
 
 | | |
 | --- | --- |
@@ -207,7 +234,7 @@ For the owner, with C36 installed and TMG23 flashed from it, and the C36 wire-lo
 
 15. 體 們 裡 draw as boxes on the card, as on TMG22.
 16. The card font is published source only, as the owner decided on 2026-12-08: a release names the font, turbo-px16 made from GNU Unifont 18.0.02, and its license, the SIL Open Font License 1.1; the font data is built from source inputs in the tree, and no separate font file is published. The license texts are in `firmware/src/font-v1/LICENSES/` ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)), and the OFL text is inside the AP image.
-17. The known limits in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c36--tmg23).
+17. The known limits in [RELEASE.md](../ios-addon/RELEASE.md#previous-release-c36--tmg23).
 
 **If the glasses restart when a notification appears, or the board freezes**
 
@@ -409,6 +436,7 @@ The recipe needs the LLVM/LLD that the tag pins, and `--pins` picks the image wi
 
 | Tag | Stock base | Phone build |
 | --- | --- | --- |
+| `fw/tmg23` | 1.0.6.11 | C36 |
 | `fw/tmg22` | 1.0.6.11 | C34, C35 |
 | `fw/tmg20` | 1.0.6.11 | C31 |
 | `fw/tmg19` | 1.0.6.11 | C28 |
