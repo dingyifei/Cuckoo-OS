@@ -63,7 +63,7 @@ static void codec(void) {
   cp.pages=11; cp.page=10; tmc_encode(raw,&cp);
   assert(tmc_decode(raw,32,&cp2) && cp2.pages==11 && cp2.page==10 && cp2.words[2]==cp.words[2]);
   puts("11-page reply: PASS");
-  cp.page = TMC_PAGES; tmc_encode(raw, &cp); assert(!tmc_decode(raw, 32, &cp2));
+  cp.pages = TMC_PAGES; cp.page = TMC_PAGES; tmc_encode(raw, &cp); assert(!tmc_decode(raw, 32, &cp2));
   cp.page = 0; cp.request = 0; tmc_encode(raw, &cp); assert(!tmc_decode(raw, 32, &cp2));
   cp.request = 1; tmc_encode(raw, &cp); raw[12] ^= 1; assert(!tmc_decode(raw, 32, &cp2));
   for (unsigned i = 0; i < 20000; i++) { uint8_t x[32]; for (unsigned j = 0; j < 32; j++) x[j] = rnd(); TMNRecord o; memset(&o, 0x5a, sizeof o); TMNRecord before = o;
@@ -105,13 +105,13 @@ static void playback_forms(void) {
   };
   for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
     uint8_t b[48]={0,1,cases[i].cut}; memcpy(b+3,cases[i].value,cases[i].n);
-    TMPSnapshot s={.have_state=true};
+    TMPSnapshot s={.have_state=true,.rate100=75,.elapsed_ms=1234};
     bool ok=tmp_apply(&s,b,3+cases[i].n,0)==TMP_STATE && s.have_state==(cases[i].play>=0) &&
       (!s.have_state || (s.play==cases[i].play && s.rate100==cases[i].rate && s.elapsed_ms==cases[i].ms));
     printf("playback form %zu: %s\n",i+1,ok?"PASS":"FAIL"); assert(ok);
   }
-  const char *duration[]={"abc","-2","Infinity"};
-  for (size_t i=0;i<3;i++) {
+  const char *duration[]={"abc","-2","Infinity","4294967.296"};
+  for (size_t i=0;i<sizeof duration/sizeof *duration;i++) {
     TMPSnapshot s={.duration_ms=17};
     bool ok=apply(&s,2,3,0,duration[i],0)==TMP_TRACK && !s.duration_ms;
     printf("unknown duration %zu: %s\n",i+1,ok?"PASS":"FAIL"); assert(ok);
@@ -132,11 +132,6 @@ static void reject_codes(void) {
 }
 
 static void parser(void) {
-  int32_t v;
-  assert(tmp_milli("215.379", 7, &v) && v == 215379);
-  assert(tmp_milli("1", 1, &v) && v == 1000 && tmp_milli("-1.5", 4, &v) && v == -1500 && tmp_milli("0.1239", 6, &v) && v == 123);
-  assert(!tmp_milli("", 0, &v) && !tmp_milli(".5", 2, &v) && !tmp_milli("1.", 2, &v) && !tmp_milli("1e3", 3, &v) && !tmp_milli("- 1", 3, &v));
-  assert(tmp_milli("2147483.647", 11, &v) && v == 2147483647 && !tmp_milli("2147484", 7, &v) && !tmp_milli("99999999999", 11, &v));
   TMPSnapshot s; memset(&s, 0, sizeof s);
   assert(apply(&s, 2, 2, 0, "Song", 0) == TMP_TRACK && s.track_generation == 1 && s.title_len == 4);
   assert(apply(&s, 2, 2, 0, "Song", 0) == TMP_TRACK && s.track_generation == 1);          /* unchanged: same generation */

@@ -30,25 +30,6 @@ size_t tmp_utf8_fit(const uint8_t *p, size_t n, size_t cap) {
   return i;
 }
 
-bool tmp_milli(const char *p, size_t n, int32_t *out) {
-  if (!p || !out || !n) return false;
-  size_t i = 0; bool neg = false;
-  if (p[0] == '-') { neg = true; i = 1; }
-  if (i >= n || p[i] < '0' || p[i] > '9') return false;
-  int64_t v = 0;
-  for (; i < n && p[i] >= '0' && p[i] <= '9'; i++) { v = v * 10 + (p[i] - '0'); if (v > 2147483) return false; }
-  v *= 1000;
-  if (i < n && p[i] == '.') {
-    i++;
-    if (i >= n || p[i] < '0' || p[i] > '9') return false;
-    int32_t scale = 100;
-    for (; i < n && p[i] >= '0' && p[i] <= '9'; i++) { if (scale) { v += (p[i] - '0') * scale; scale /= 10; } }
-  }
-  if (i != n || v > INT32_MAX) return false;
-  *out = (int32_t)(neg ? -v : v);
-  return true;
-}
-
 /* Text attribute into one field; returns true when the field's bytes or truncated bit changed. */
 static bool set_text(char *field, uint8_t *len, size_t cap, uint8_t *truncated, uint8_t bit, const uint8_t *v, size_t n, bool phone_cut) {
   size_t keep = tmp_utf8_fit(v, n, cap);
@@ -75,7 +56,7 @@ static bool digit(char c) { return c >= '0' && c <= '9'; }
 
 /* Decimal with an optional exponent. Move the decimal point by counting digits, then take only
  * the whole part at the requested scale. A huge exponent never causes a huge padding loop. */
-static bool scaled(const char *p, size_t n, unsigned places, bool *negative, uint32_t *out) {
+static bool scaled(const char *p, size_t n, unsigned places, bool saturate, bool *negative, uint32_t *out) {
   size_t i=0;
   *negative=n && p[0]=='-';
   if (n && (*negative || p[0]=='+')) i++;
@@ -102,11 +83,11 @@ static bool scaled(const char *p, size_t n, unsigned places, bool *negative, uin
   for (i=start;i<end && take;i++) {
     if (p[i]=='.') continue;
     unsigned d=p[i]-'0'; take--;
-    if (value>(UINT32_MAX-d)/10) { *out=UINT32_MAX; return true; }
+    if (value>(UINT32_MAX-d)/10) { *out=UINT32_MAX; return saturate; }
     value=value*10+d;
   }
   while (value && take--) {
-    if (value>UINT32_MAX/10) { value=UINT32_MAX; break; }
+    if (value>UINT32_MAX/10) { *out=UINT32_MAX; return saturate; }
     value*=10;
   }
   *out=value; return true;
@@ -144,7 +125,7 @@ unsigned tmp_apply(TMPSnapshot *s, const uint8_t *v, size_t len, uint32_t now_ms
     else if (attr == 3) {
       bool neg; uint32_t ms;
       const char *p=(const char *)val;
-      if (!scaled(p,trimmed(p,n),3,&neg,&ms) || neg) ms=0;
+      if (!scaled(p,trimmed(p,n),3,false,&neg,&ms) || neg) ms=0;
       changed = (uint32_t)ms != s->duration_ms; s->duration_ms = (uint32_t)ms;
     } else return TMP_IGNORED;
     if (changed) { s->track_generation++; if (!s->track_generation) s->track_generation = 1; }
@@ -159,11 +140,11 @@ unsigned tmp_apply(TMPSnapshot *s, const uint8_t *v, size_t len, uint32_t now_ms
     if (!l[0]) { s->have_state=false; return TMP_STATE; }
     if (!state_value(f[0],l[0],&state)) return TMP_BAD;
     uint32_t rate=0,elapsed=0; bool neg=false;
-    if (!cut && !unknown(f[1],l[1]) && !scaled(f[1],l[1],2,&neg,&rate)) return TMP_BAD;
+    if (!cut && !unknown(f[1],l[1]) && !scaled(f[1],l[1],2,true,&neg,&rate)) return TMP_BAD;
     if (rate>32767) rate=32767;
     int16_t signed_rate=neg?-(int16_t)rate:(int16_t)rate;
     if (cut || unknown(f[2],l[2])) signed_rate=0;
-    else if (!scaled(f[2],l[2],3,&neg,&elapsed)) return TMP_BAD;
+    else if (!scaled(f[2],l[2],3,true,&neg,&elapsed)) return TMP_BAD;
     else if (neg) elapsed=0;
     s->play=state; s->rate100=signed_rate; s->elapsed_ms=elapsed;
     s->elapsed_tick = now_ms; s->have_state = true;
@@ -188,7 +169,7 @@ uint32_t tmp_reject_code(const uint8_t *v, size_t len) {
       bool neg; uint32_t number;
       for (unsigned i=1;i<3;i++) {
         size_t k=trimmed(f[i],l[i]);
-        if (!unknown(f[i],k) && !scaled(f[i],k,i+1,&neg,&number)) { field=i; break; }
+        if (!unknown(f[i],k) && !scaled(f[i],k,i+1,true,&neg,&number)) { field=i; break; }
       }
     }
   }
