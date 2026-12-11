@@ -133,6 +133,7 @@ int main(void){
   CHECK([byLabel[@"Feed glasses install"] hasPrefix:@"done, guard seen (1002 ms), installed at 1003 ms, anchor ok, switch on, live installed"]);
   CHECK([byLabel[@"Feed glasses AMS start"] isEqual:@"links adopted 1004, evidence 1005 (kind 0), starts 1007, blocked 1008 (last: evidence)"]);
   CHECK([byLabel[@"Feed glasses subscribe"] isEqual:@"EU find -, found no, subscribe call -, done -"]);
+  CHECK([byLabel[@"Feed glasses discovery"] isEqual:@"searches 1009 (call fails 1010), AMS results 1011 (last at 1038 ms), completions claimed 1012 (status 0), passed while searching 1039, absent 1013"]);   // words 38, 39: TMG24 (94)
   CHECK([byLabel[@"Feed glasses failure"] isEqual:@"none; Service Changed stops 0"]);
   CHECK([byLabel[@"Feed glasses records sent"] isEqual:@"state 1027, title 1028, artist 1029, album 1030, track 1031; refused 1032, busy reads 1033"]);
   // Not again within 5 s unless asked; again after.
@@ -219,6 +220,9 @@ int main(void){
   Advance(31);TIOMediaWireLogReadCounters(YES);uint32_t full[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)full[i]=0;full[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;full[TMC_W_ADOPTIONS]=42;
   full[TMC_W_SUBSCRIBE]=0x00ffffffu;full[TMC_W_WRITES]=0xffffffffu;AnswerCounters(full);
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses AMS start"] hasPrefix:@"links adopted 42,"]);
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses discovery"] isEqual:@"searches 0 (call fails 0), AMS results 0 (last at -), completions claimed 0 (status -), passed while searching 0, absent 0"]);   // no result, nothing claimed: no tick, no status
+  full[TMC_W_RESULT_MS]=24270;full[TMC_W_COMPLETIONS]=1;full[TMC_W_SEARCH_PASSED]=0x85012345u;TIOMediaWireLogReadCounters(YES);AnswerCounters(full);   // the device's prediction, with a failed-search status
+  CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses discovery"] isEqual:@"searches 0 (call fails 0), AMS results 0 (last at 24270 ms), completions claimed 1 (status 133), passed while searching 74565, absent 0"]);
   TIOMediaWireLogReadCounters(YES);NSData *r3=Sent.lastObject;CHECK(tms_uncarrier(r3.bytes,r3.length,raw1,false)&&tmq_decode(raw1,32,&q1));
   { TMCPage c={.request=q1.request,.page=0,.pages=TMC_PAGES,.words={1,0,0,0}};uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
     CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer-c",@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain(); }
