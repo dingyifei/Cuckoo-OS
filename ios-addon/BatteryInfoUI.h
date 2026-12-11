@@ -31,7 +31,8 @@ UIViewController *TIOChargeLimitChoiceController(void);
  * none) and, while the
  * glasses hold a charge limit, its state in words (nil otherwise), followed by "Last levels the glasses read" when the
  * levels are LIMIT words the glasses did not just read. Memory only: it sends nothing and starts no readout. */
-void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line);
+/* lineTaken: the card shows another notice in place of this line (TIOBatteryCardLevelsForLine). */
+void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line,BOOL lineTaken);
 #if TIO_UI_PREVIEW
 /* fixture: the Battery page with @"ok" (both sides read, TMG19), @"tmg18" (TMG18 glasses: 4 pages, no hold), @"limit"
  * (TMG20 glasses holding both sides at 80 %), @"right-unreadable" (the right chip answers no register) or @"unsupported"

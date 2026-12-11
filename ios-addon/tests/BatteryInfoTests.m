@@ -827,7 +827,20 @@ static void Label(void){@autoreleasepool{
   t+=1;[f.link limit:80 flags:0 done:nil];v=TIOBatteryCardLevels(f.link);assert(!v.oldWords&&v.level[0]==(NSInteger)TIOBatteryShownLevel(0x2000));
   t+=11;v=TIOBatteryCardLevels(f.link);assert(!v.oldWords&&[TIOBatteryLevelsLine(nil,v) length]==0&&v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006));}
 }}
+/* C37(58): when the Home card's line is taken by another notice (the teleprompter list hold), the "Last levels the
+   glasses read" label cannot show, so levels that need it are not shown either. Just-read levels stay. */
+static void CardReplaced(void){@autoreleasepool{
+ Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;TBLimit *m=&f->g.hold.limit;m->target=80;
+ for(unsigned c=0;c<2;c++){m->level_ok[c]=1;m->level[c]=c?0x2100:0x2000;}
+ [f.link limit:80 flags:0 done:nil];
+ TIOBatteryLevels v=TIOBatteryCardLevelsForLine(f.link,YES);
+ printf("label card line replaced, old pair: left %ld right %ld\n",(long)v.level[0],(long)v.level[1]);
+ assert(v.level[0]<0&&v.level[1]<0);
+ v=TIOBatteryCardLevelsForLine(f.link,NO);assert(v.level[0]>0&&v.level[1]>0&&v.oldWords);
+ for(unsigned c=0;c<2;c++){f->g.hold.last[c]=(uint32_t)f->g.ticks;m->why[c]=TBL_WHY_HELD;}
+ [f.link limit:80 flags:0 done:nil];v=TIOBatteryCardLevelsForLine(f.link,YES);assert(v.level[0]>0&&v.level[1]>0&&!v.oldWords);
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

@@ -341,3 +341,7 @@ NSString *TIOBatteryLevelsLine(NSString *line,TIOBatteryLevels v){
  if(!v.oldWords)return line;NSString *age=TIOText(@"battery.gauge.lastRead");
  return line.length?[NSString stringWithFormat:@"%@ · %@",line,age]:age;
 }
+TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
+ TIOBatteryLevels v=TIOBatteryCardLevels(l);
+ return replaced&&v.oldWords?(TIOBatteryLevels){{-1,-1},NO,{NO,NO}}:v;
+}

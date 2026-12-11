@@ -508,11 +508,13 @@ static NSInteger ModeBeforeTestReplies;
     if (!seen||DownloadOnlyHub()) return info;
     NSString *lock=TIOGlassesLockHubStatus();
     if (lock.length) info.detail=[lock isEqual:TIOText(@"lock.state.off")]?TIOText(@"hub.card.lockOff"):lock;
+    // C34: while the teleprompter list is held for these glasses, the card says so in place of the battery line; then
+    // levels that need the line's "Last levels the glasses read" label are not shown either (C37(58)).
+    NSString *held=TIOListHoldNotice();
     NSInteger left=TIOKitNoBattery,right=TIOKitNoBattery;NSString *line=nil;
-    TIOBatteryCachedState(&left,&right,&line);
+    TIOBatteryCachedState(&left,&right,&line,held.length>0);
     info.leftPercent=left>=0?left:TIOKitNoBattery;info.rightPercent=right>=0?right:TIOKitNoBattery;info.statusLine=line;
-    // C34: while the teleprompter list is held for these glasses, the card says so in place of the battery line.
-    NSString *held=TIOListHoldNotice();if (held.length) info.statusLine=held;
+    if (held.length) info.statusLine=held;
     return info;
 }
 // A tile shows a state only when one is known and cheap: the focus timer's time, a running trip ("Running"), the song the
