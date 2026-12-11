@@ -12,7 +12,7 @@ You build, sign and install the app yourself. No signed IPA is published. Agents
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
 | Packages | TMG24 (TMG23 plus music from any app and the 16 px music page, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
 | Release entry | `c37` in `releases.json` and pins in `firmware-pins-c37.json` |
-| TMG24 ZIP SHA-256 | **[BLANK B5: draft value, may change: `3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0`]** |
+| TMG24 ZIP SHA-256 | **[BLANK B5: draft value, may change: `0e179dc70aaeda2ecc2e56a74a0323f242008983c2c30b551a1dfae55fb71e84`]** |
 
 C37 + TMG24 is the current release (**[BLANK B1/B4: released on <date>, tags `app/c37` and `fw/tmg24`]**); the previous release, C36 + TMG23 (released on 2026-12-08, tags `app/c36` and `fw/tmg23`), is the way back: C37 cannot flash TMG23, so install C36 and flash TMG23 from it. C36 refuses a TMG24 status, so install C37 before TMG24 is flashed.
 

@@ -17,11 +17,11 @@ Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/O
 | | |
 | --- | --- |
 | Phone build | C37 (release `c37` in `ios-addon/releases.json`) |
-| ZIP SHA-256 | **[BLANK B5: draft value, may change: `3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0` (9,874,131 bytes)]** |
-| `nuttx_ap.bin` | **[BLANK B6: draft value, may change: 8,794,120 bytes, 11,776 more than TMG23; 805,880 below the 9,600,000-byte limit]** |
+| ZIP SHA-256 | **[BLANK B5: draft value, may change: `0e179dc70aaeda2ecc2e56a74a0323f242008983c2c30b551a1dfae55fb71e84` (9,874,298 bytes)]** |
+| `nuttx_ap.bin` | **[BLANK B6: draft value, may change: 8,794,376 bytes, 12,032 more than TMG23; 805,624 below the 9,600,000-byte limit]** |
 | Pinned copy | `$TURBO_INPUTS/tmg24/` |
 
-The ZIP is the first named after the new name, `StrixOS-1.0.6.11-CuckooOS-TMG24-CANDIDATE-NOT-APPROVED.zip` (`build.py` names the product CuckooOS from TMG24 on; TMG23 and older keep their TurboIO names). Against TMG23 only `nuttx_ap.bin` and `OtaFileInfo.json` differ; `nuttx_bth.bin` is unchanged. `phone_pins.py` refuses the first TMG24 ZIP (`a732bd35…`) as superseded: it was flashed for the owner's test, and its characteristic lookup overflows a stack buffer.
+The ZIP is the first named after the new name, `StrixOS-1.0.6.11-CuckooOS-TMG24-CANDIDATE-NOT-APPROVED.zip` (`build.py` names the product CuckooOS from TMG24 on; TMG23 and older keep their TurboIO names). Against TMG23 only `nuttx_ap.bin` and `OtaFileInfo.json` differ; `nuttx_bth.bin` is unchanged. `phone_pins.py` refuses the first two TMG24 ZIPs as superseded: `a732bd35…`, flashed for the owner's test on 2026-12-09, whose characteristic lookup overflows a stack buffer, and `3dbd916a…`, flashed on 2026-12-10, whose AMS search stalls when stock posts the search's completion before its results.
 
 ### What TMG24 adds
 
@@ -170,7 +170,7 @@ These TMG12 limits still apply:
 
 ### TMG24 device check
 
-> **[BLANK B3: the owner's results, item by item, or "not reported". Nothing here has run on the glasses with this ZIP yet; the first TMG24 candidate, flashed for the owner's test, showed music from any app doing nothing.]**
+> **[BLANK B3: the owner's results, item by item, or "not reported". Nothing here has run on the glasses with this ZIP yet. On the first TMG24 candidate music from any app did nothing; on the second it stalled at the AMS search.]**
 
 For the owner, with C37 installed and TMG24 flashed from it, and the C37 wire-log build recording throughout (Cuckoo › Settings › Developer › Wire log). The board, the card, the music page's 16 px rows and music from any app start about 30 s after each start, when the boot guard decides.
 

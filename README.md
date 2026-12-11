@@ -54,7 +54,7 @@ Always use the phone build and the firmware as a pair. C37 carries two packages,
 |---|---|
 | Phone build | C37: RayNeo AI 1.0.21 (1), full build |
 | Firmware | TMG24: TMG23 (the PIN lock, the battery readout, the charge limit, 12 px pixel text, the dashboard board and the 16 px notification card) plus music from any app and the 16 px music page, on stock Strix OS 1.0.6.11 |
-| TMG24 ZIP SHA-256 | **[BLANK B5: draft value, may change: `3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0`]** |
+| TMG24 ZIP SHA-256 | **[BLANK B5: draft value, may change: `0e179dc70aaeda2ecc2e56a74a0323f242008983c2c30b551a1dfae55fb71e84`]** |
 
 **[BLANK B4: tags `app/c37` and `fw/tmg24`.]** Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C36 + TMG23, is the way back.
 
@@ -72,7 +72,7 @@ New in TMG24 and C37:
 
 **If something goes wrong.** The boot guard from TMG23 now covers music from any app too. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging and music from any app off, and the glasses behave like TMG22. Music from any app starts only after the guard decides 'on', about 30 s after each start. **[BLANK B15: include only if the released candidate has the review fixes (c37(26) on feat/tmg24-review-fixes, the phone string music.anyApp.waiting); otherwise remove: "While that lasts, the Music page's footer says it is waiting for the boot guard."]** The full steps are in the [release record](ios-addon/RELEASE.md#way-back-c37--tmg24).
 
-**[BLANK B10: whether and when the C37 IPA was installed on the owner's phone, and what the owner reported.]** **[BLANK B2: whether and when the owner flashed TMG24, in the owner's words.]** **[BLANK B3: the device check result, or "not reported".]**
+**[BLANK B10: whether and when the C37 IPA was installed on the owner's phone, and what the owner reported; draft value, may change: installed on 2026-12-10 by the manager session, on the owner's approval.]** **[BLANK B2: whether and when the owner flashed TMG24, in the owner's words.]** **[BLANK B3: the device check result, or "not reported".]**
 
 ### What earlier releases added
 
