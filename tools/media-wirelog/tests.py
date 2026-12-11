@@ -223,6 +223,19 @@ def main():
                 f.write(json.dumps(r) + "\n")
         texts = [l for l in run("--text", one) if l.startswith("text ")]
         assert texts == ["text gen=7 incomplete (2 pages missing)", "text gen=7 incomplete (1 pages missing)"], texts
+
+        # A file that starts without a TRACK (the capture rotated mid-set): its pages do not join the previous file's open
+        # set. File A has the TRACK and every page but title page 1; file B has only title page 1. A prints as incomplete,
+        # B as a set with no TRACK, and A is never printed whole.
+        split = os.path.join(tmp, "split")
+        os.mkdir(split)
+        with open(os.path.join(split, "wirelog-20261210-040000.jsonl"), "w") as f:
+            for r in (n2d(1, fx["track"]), n2d(2, fx["title0"]), n2d(3, fx["artist0"]), n2d(4, fx["album0"])):
+                f.write(json.dumps(r) + "\n")
+        with open(os.path.join(split, "wirelog-20261210-040100.jsonl"), "w") as f:
+            f.write(json.dumps(n2d(1, fx["title1"])) + "\n")
+        texts = [l for l in run("--text", split) if l.startswith("text ")]
+        assert texts == ["text gen=7 incomplete (1 pages missing)", "text gen=7 incomplete (no TRACK)"], texts
         print("tests.py: all checks passed (%d record lines, codec %s)" % (len(expect), os.path.basename(CODEC)))
         return 0
     finally:
