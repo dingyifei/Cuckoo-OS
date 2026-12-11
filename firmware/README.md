@@ -141,6 +141,42 @@ These TMG12 limits still apply:
 - The first "UI heap" interval after the Sensors page opens can be shorter than a second.
 - The Turbo Display page has no top-app check. Behind an app that opens without hiding the menu, the page stays until its deadline (60, 120 or 300 s).
 
+### TMG24 device check
+
+> **[BLANK B3: the owner's results, item by item, or "not reported". Nothing here has run on the glasses with this ZIP yet; the first TMG24 candidate, flashed for the owner's test, showed music from any app doing nothing.]**
+
+For the owner, with C37 installed and TMG24 flashed from it, and the C37 wire-log build recording throughout (Cuckoo › Settings › Developer › Wire log). The board, the card, the music page's 16 px rows and music from any app start about 30 s after each start, when the boot guard decides.
+
+**Questions** (answer on the glasses)
+
+1. **The music page at 16 px.** Play a song with lyrics. The next lyric and the track line are now 16 px pixel text, and the track line is dimmer (lens-mid). Are both readable?
+2. **Long current lyrics.** A long current line goes from 24 px on two lines to 24 px on four lines, then 16 px on five lines. The 24 px steps end a few pixels above the bottom line (about 8 px for two rows, 16 px for four); the 16 px step ends on it. Tighten the 24 px steps, or leave them as they have been since TMG8?
+3. **The tomorrow marker.** Add a schedule entry for tomorrow and look at the board's Main and Right 1 pages. Its title starts with "tmrw " (or "明日 " with the glasses in Chinese). Does that read naturally?
+
+**Device checks**
+
+4. **The new name.** The lens tiles read Cuckoo Display and Cuckoo Nav (咕咕 显示, 咕咕 导航), the camera hint points at Cuckoo › Camera, RayNeo's update page offered "Cuckoo OS TMG24 PRIVATE EXPERIMENT", and the phone's tab reads Cuckoo.
+5. **Music from any app, on.** Sign out of Spotify on the Music page. Turn on "Music from any app (experimental)". If the page says "On applies after the glasses restart.", restart the glasses once. Play something in Apple Music or a podcast app. The glasses' music page shows the title and the artist, with lyrics when lrclib has them and no cover. Pause, play and skip with the glasses' own controls, and change the track on the phone: the page follows.
+6. **If it shows nothing.** Open the Music page on the phone and send the wire log. Wire-log builds list the music feed's counters under the switch and the glasses' own counters below them, with a line on where the feature stopped.
+7. **It stays.** Keep a song playing for more than 5 minutes with the glasses connected: the song stays on the glasses. Lock the phone, let the glasses lose the link (walk away or fold them), then come back: the song comes back without unlocking the phone.
+8. **Music from any app, off.** Turn the switch off: the glasses stop showing the other app's song. Notifications still arrive on the card as before, with the switch on and off.
+9. **Spotify unchanged.** Sign in to Spotify again: the music page shows Spotify's track, cover and lyrics as on TMG23. Turn "Show on glasses" off and on, and sign out and in: the music page comes back each time without waiting for the next track.
+10. **TMG23's board and card**, briefly: the board's pages and the knob, a long notification card paging with the knob, and no restart over a day of use.
+11. **Knob right after boot.** With a card up, before opening the launcher menu, turn the knob. TMG23 cost 3 to 5 ms per knob read there; TMG24 should feel the same as later in the boot.
+12. **The charge limit**, if you use it: with a level set, a side on the clip stops at the level and stays there, as on TMG23. Note any side that switches between charging and held every few seconds.
+
+**Known limits to accept**
+
+13. Music from any app has no cover and no play, pause or skip from the phone, and it is off while the board guard is off.
+14. The charge limit's second known limit is narrowed, not fixed: a dead chip whose own keep-alive stalls for more than about 1 s can still restart the healthy chip's run ([docs/battery-design.md](../docs/battery-design.md)).
+15. The known limits in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c37--tmg24), and TMG23's, which still apply apart from the two TMG24 fixes.
+
+**If something goes wrong**
+
+- **Music from any app:** turn its switch off. The glasses stop it at once.
+- **The board, the card or the music page:** turn the board off with the guard, as in the [TMG23 device check](#tmg23-device-check). That also turns off music from any app and the music page's 16 px rows.
+- **Or go back to C36 + TMG23.** C37 can flash only TMG24 or stock, and C36 refuses a TMG24 status, so going back means installing C36 and flashing TMG23 from it ([Going back](../ios-addon/OTA.md#going-back)).
+
 ### TMG23 device check
 
 > On 2026-12-08 the owner reported the device check as good: "tmg23 looks good already". That is an overall result; no item-by-item results were reported.
