@@ -190,6 +190,7 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
  * last LIMIT reply (limitKnown NO) and the app sends the chosen limit again. */
 @property(nonatomic,copy) void(^refused)(uint8_t op,uint8_t flags,BOOL lost);
 /* TIOProtocolLinkState() (-1 unknown, 0 down, 1 up); nil: always up. */
+@property(nonatomic,copy) void(^upTimeout)(NSString *peer); /* one status check after silence on an up link */
 @property(nonatomic,copy) NSInteger(^linkState)(void);   /* a request sent while not up that gets no reply calls refused (lost YES) */
 /* Called after every OK LIMIT reply from the connected glasses (QUERY included), with its TBL_W_* words, after done. */
 @property(nonatomic,copy) void(^limitAnswered)(const uint16_t *words);

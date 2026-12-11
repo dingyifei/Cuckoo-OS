@@ -139,10 +139,11 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
  _sampling=YES;NSDate *began=_clock();NSUInteger gen=_gen;__weak typeof(self) weak=self;
  /* As many pages as the start line promised, while the same glasses are connected. */
  unsigned pages=_peer.length&&[_link.currentPeer isEqual:_peer]?_pages:0;
- [_link sample:^{[weak sampled:began gen:gen];} minimumPages:pages];
+ NSDate *previous=_link.readAt;
+ [_link sample:^{[weak sampled:began gen:gen previous:previous];} minimumPages:pages];
 }
-- (void)sampled:(NSDate *)began gen:(NSUInteger)gen{
- NSMutableDictionary *sample=_handle?[self sampleLine:began]:nil;
+- (void)sampled:(NSDate *)began gen:(NSUInteger)gen previous:(NSDate *)previous{
+ NSMutableDictionary *sample=_handle?[self sampleLine:began fresh:_link.readAt!=previous]:nil;
  /* TMG20 glasses: the limit's status (a QUERY, which changes nothing) goes into the same sample line; only after pages
     the glasses answered, never after a refusal or a silence. */
  if(sample&&_link.lastResult==TBA_R_OK&&_link.limitSupported){
@@ -160,8 +161,8 @@ NSData *TIOBatteryLogLine(NSDictionary *object){
  [self finish:sample began:began gen:gen];
 }
 /* The sample line from the readout just ended (not yet written). */
-- (NSMutableDictionary *)sampleLine:(NSDate *)began{
-  unsigned result=_link.lastResult;BOOL sent=result!=TIOBatteryResultNotSent;
+- (NSMutableDictionary *)sampleLine:(NSDate *)began fresh:(BOOL)fresh{
+  unsigned result=_link.lastResult;BOOL sent=fresh&&result!=TIOBatteryResultNotSent;
   NSMutableDictionary *sample=[self line:@"sample"];
   sample[@"n"]=@(++_samples);sample[@"duration_s"]=Round([_clock() timeIntervalSinceDate:began],3);sample[@"result"]=TIOBatteryLogResult(result);sample[@"note"]=_link.note?:NSNull.null;
   /* Nothing sent (not connected, an update running, other firmware): no side is written, so an older readout is
