@@ -4,19 +4,23 @@ The Cuckoo OS addon runs inside the RayNeo AI app on the iPhone. This folder hol
 
 You build, sign and install the app yourself. No signed IPA is published. Agents never install the app or flash the glasses.
 
-## Current release: C36
+## Current release: C37
 
 | | |
 |---|---|
-| Phone build | C36, with firmware TMG23 |
+| Phone build | C37, with firmware TMG24 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
-| Packages | TMG23 (TMG22 plus the dashboard board and the 16 px notification card, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c36` in `releases.json` and pins in `firmware-pins-c36.json` |
-| TMG23 ZIP SHA-256 | `d9f53170a2122780e94c66e5674bc28eb043a4c207c44f2c977ce89207040c12` |
+| Packages | TMG24 (TMG23 plus music from any app and the 16 px music page, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
+| Release entry | `c37` in `releases.json` and pins in `firmware-pins-c37.json` |
+| TMG24 ZIP SHA-256 | **[BLANK B5: draft value, may change: `3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0`]** |
 
-C36 + TMG23 is the current release (released on 2026-12-08, tags `app/c36` and `fw/tmg23`); the previous release, C35 + TMG22, is the way back: C36 cannot flash TMG22, so install C35 and flash TMG22 from it. C36 is C35's phone code with TMG23 in place of TMG22. C35 is C34 with Developer › Crash record, which fetches the glasses' crash record on a tap and keeps only that record (`GlassesLogProbe.m`, `GlassesLogGate.m`, `CrashRecord.m`). Against C31, C34 brought the new layout (Home, Glasses and Settings, with Developer as the last row of Settings), CarPlay audio (Settings › Voice › Pause music) and the teleprompter list hold (`ListHold.h`): until the glasses report a build identity that is not TMG21's, the phone keeps every teleprompter list message that would give them documents, because TMG21 restarts when it gets one. C32 and C33 were never released. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
+C37 + TMG24 is the current release (**[BLANK B1/B4: released on <date>, tags `app/c37` and `fw/tmg24`]**); the previous release, C36 + TMG23 (released on 2026-12-08, tags `app/c36` and `fw/tmg23`), is the way back: C37 cannot flash TMG23, so install C36 and flash TMG23 from it. C36 refuses a TMG24 status, so install C37 before TMG24 is flashed.
 
-On TMG20, TMG22 and TMG23 glasses (caps bit 14) the Battery page (Cuckoo › Glasses › Battery details) reads 7 pages per side and adds "Charge limit":
+C37 is C36 with music from any app. On glasses that report caps bit 15 (TMG24) the Music page has "Music from any app (experimental)", off by default; while Spotify is not signed in, the phone takes the glasses' track and state records (`MediaFeed.m`), sends the switch and reads its reply (`MediaSwitch.m`), and fills the music page and the push to the glasses from them, with lyrics from lrclib (`MediaRuntime.m`). The bit is latched for the current glasses and link, and a record from them sets it again after a reconnect. The music bridge sends an OPEN again, at most 3 times, when the glasses refuse it as busy right after the phone's own CLOSE (`MusicBridge.m`). Wire-log builds show the feed's counters and the glasses' per-boot music counters on the Music page. `media_codec.c` is the firmware's copy byte for byte. The tab and the hub read Cuckoo; settings keys, stored files and wire names keep the old name. Tests: the `media`, `media-caps`, `media-caps-gate`, `media-latch`, `media-feed-log` and `music-bridge-busy` groups.
+
+C36 is C35's phone code with TMG23 in place of TMG22. C35 is C34 with Developer › Crash record, which fetches the glasses' crash record on a tap and keeps only that record (`GlassesLogProbe.m`, `GlassesLogGate.m`, `CrashRecord.m`). Against C31, C34 brought the new layout (Home, Glasses and Settings, with Developer as the last row of Settings), CarPlay audio (Settings › Voice › Pause music) and the teleprompter list hold (`ListHold.h`): until the glasses report a build identity that is not TMG21's, the phone keeps every teleprompter list message that would give them documents, because TMG21 restarts when it gets one. C32 and C33 were never released. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
+
+On TMG20, TMG22, TMG23 and TMG24 glasses (caps bit 14) the Battery page (Cuckoo › Glasses › Battery details) reads 7 pages per side and adds "Charge limit":
 - "Stop charging at", 60 to 95 % or 100 % (off, the default), with where the level is (Saved on the glasses, or Not saved with Retry); the Glasses page's "Charge limit" row opens the same list, and while no level can be set it is greyed with the reason ("Not connected", "Not read yet" or "Needs newer firmware");
 - "Charge to full this time", shown once a level is chosen;
 - in Cuckoo › Settings › Developer › Battery lab: "Tell the charger it is full while held" (off by default), the glasses' answer and each side, and the charger: its type, and when it last asked for the level.
@@ -44,6 +48,7 @@ Each tagged build is an annotated `app/cN` tag. The tag message gives the build 
 
 | Tag | Host app | Firmware |
 | --- | --- | --- |
+| `app/c36` | RayNeo AI 1.0.21 (1), full host | TMG23 (`fw/tmg23`) and stock 1.0.6.11 |
 | `app/c31` | RayNeo AI 1.0.21 (1), full host | TMG20 (`fw/tmg20`) and stock 1.0.6.11 |
 | `app/c28` | RayNeo AI 1.0.21 (1), full host | TMG19 (`fw/tmg19`) and stock 1.0.6.11 |
 | `app/c27` | RayNeo AI 1.0.21 (1), full host | TMG18 (`fw/tmg18`) and stock 1.0.6.11 |
@@ -57,7 +62,7 @@ Each tagged build is an annotated `app/cN` tag. The tag message gives the build 
 | `app/c12` | RayNeo AI 1.0.7 (230) | TMG8 (`fw/tmg8`) |
 | `app/c11` | RayNeo AI 1.0.7 (230) | TMG7 (`fw/tmg7`) |
 
-The code for the 1.0.7 and 1.0.11 hosts and the untagged releases (C14, C15, C17) left with C21; it stays in git history. C22 and C23 were device candidates for the lock and are not tagged. C25 (TMG16) was built and packaged on 2026-11-23 but never installed or tagged. Older notes are in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md). To go back from TMG22, follow [Going back](OTA.md#going-back) in OTA.md.
+The code for the 1.0.7 and 1.0.11 hosts and the untagged releases (C14, C15, C17) left with C21; it stays in git history. C22 and C23 were device candidates for the lock and are not tagged. C25 (TMG16) was built and packaged on 2026-11-23 but never installed or tagged. Older notes are in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md). To go back from TMG24, follow [Going back](OTA.md#going-back) in OTA.md.
 
 ## Inputs
 
@@ -116,9 +121,9 @@ bash scripts/turbo-package.sh --host 1021-full --wire-log <label>
 
 The script:
 
-1. Builds the addon fresh with the gate's flags. It checks that the dylib names the release in `releases.json` (today `c35`) and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
+1. Builds the addon fresh with the gate's flags. It checks that the dylib names the release in `releases.json` (today `c37`) and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
 2. Checks both ZIPs against `releases.json`.
-3. Patches and signs the stock 1.0.21 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG23 and `TurboStockFirmware.zip` for stock).
+3. Patches and signs the stock 1.0.21 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG24 and `TurboStockFirmware.zip` for stock).
 4. Writes `TurboIO-local-only.ipa` and `report.json` to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The report must read `SIGNED_NOT_DEVICE_ACCEPTED`.
 
 Logs go to `$TURBO_INPUTS/package-logs/`. The script never installs anything.
@@ -162,7 +167,7 @@ python3 test.py --firmware <the release's TMG ZIP> --stock-package <stock 1.0.6.
 ```
 
 - `--firmware` must be the release's TMG ZIP. `--release` defaults to the only release.
-- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c35 --package STOCK-1.0.6.11` prints its path.
+- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c37 --package STOCK-1.0.6.11` prints its path.
 - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
 - Steps run 8 at a time (`TIO_JOBS`), and `--serial` runs them one at a time, in order. The first failure stops new steps from starting, and the run ends naming each failed step.

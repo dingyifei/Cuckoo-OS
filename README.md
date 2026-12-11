@@ -7,7 +7,7 @@ English | [中文](README-zh.md)
 An unofficial SDK and set of patched builds for RayNeo iO glasses. It has two parts:
 
 - **Phone addon.** Objective-C and C code that runs inside the RayNeo AI iPhone app. It adds Spotify music and lyrics, Apple Maps navigation, a Pomodoro timer, your own AI model, dashboards and mini-apps.
-- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. The current one adds a dashboard board and a 16 px notification card to the PIN lock, the battery pages and the pixel text of earlier releases.
+- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. The current one adds music from any iPhone app to the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
 
 It is for developers. It is not a finished product. If you just want to use the glasses, keep the official app and firmware.
 
@@ -44,25 +44,41 @@ A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
 <a id="ios107-update"></a>
 
-## Current release: C36 + TMG23
+## Current release: C37 + TMG24
 
-C36 + TMG23 was released on 2026-12-08, on the owner's instruction.
+**[BLANK B1: the release decision, from the owner's own words: "C37 + TMG24 released on <date>". Until it is filled, this pair is a candidate.]**
 
-Always use the phone build and the firmware as a pair. C36 carries two packages, and you pick one in its flash wizard: TMG23, or stock Strix OS 1.0.6.11 to go back. C36 cannot flash TMG22: to go back to TMG22, install C35 first and flash TMG22 from it. Never flash TMG21 or a ZIP the release record calls superseded.
+Always use the phone build and the firmware as a pair. C37 carries two packages, and you pick one in its flash wizard: TMG24, or stock Strix OS 1.0.6.11 to go back. Install C37 before you flash TMG24: C36 and older phones cannot read TMG24's status. C37 cannot flash TMG23: to go back to TMG23, install C36 first and flash TMG23 from it. Never flash TMG21 or a ZIP the release record calls superseded.
 
 | | |
 |---|---|
-| Phone build | C36: RayNeo AI 1.0.21 (1), full build |
-| Firmware | TMG23: TMG22 (the PIN lock, the battery readout, the charge limit and 12 px pixel text) plus the dashboard board and the 16 px notification card, on stock Strix OS 1.0.6.11 |
-| TMG23 ZIP SHA-256 | `d9f53170a2122780e94c66e5674bc28eb043a4c207c44f2c977ce89207040c12` |
+| Phone build | C37: RayNeo AI 1.0.21 (1), full build |
+| Firmware | TMG24: TMG23 (the PIN lock, the battery readout, the charge limit, 12 px pixel text, the dashboard board and the 16 px notification card) plus music from any app and the 16 px music page, on stock Strix OS 1.0.6.11 |
+| TMG24 ZIP SHA-256 | **[BLANK B5: draft value, may change: `3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0`]** |
 
-The tags are `app/c36` and `fw/tmg23`. Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C35 + TMG22, is the way back.
+**[BLANK B4: tags `app/c37` and `fw/tmg24`.]** Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C36 + TMG23, is the way back.
+
+**[BLANK B12: if the doorbell variant replaces this candidate, one line on what it adds; otherwise remove this sentence.]**
+
+New in TMG24 and C37:
+
+<a id="music-any-app"></a>
+
+- **Music from any app** (experimental, off by default). Turn on "Music from any app (experimental)" on the Music page, and the glasses' music page shows what any music app on your iPhone is playing (Apple Music, a podcast app and so on), with lyrics when they can be found, while you are not signed in to Spotify. The glasses read it from the iPhone themselves, over the Bluetooth link they use for notifications. There is no cover, and you pause, play and skip with the glasses' own controls. Signed in to Spotify, nothing changes.
+- **The music page at 16 px.** The next lyric and the track line use the notification card's 16 px pixel font, and a long current lyric shrinks to five 16 px lines before it is cut short.
+- **Tomorrow on the board.** A schedule entry for tomorrow now shows "tmrw " (or "明日 ") before its title. This was the known issue of TMG23.
+- **The new name.** The glasses and the app say Cuckoo OS (咕咕OS): the tab reads Cuckoo, and the lens tiles read Cuckoo Display and Cuckoo Nav.
+- **Fixes:** the charge limit no longer switches a side between charging and held at each read near its voltage floor, a failed battery read on one side restarts the other side's limit less often, and several rare knob and card paging cases are fixed. After Spotify sign-in or sign-out, or "Show on glasses" off and on, the music page comes back on its own instead of waiting for the next track.
+
+**[BLANK B10: whether and when the C37 IPA was installed on the owner's phone, and what the owner reported.]** **[BLANK B2: whether and when the owner flashed TMG24, in the owner's words.]** **[BLANK B3: the device check result, or "not reported".]**
+
+### What earlier releases added
 
 New in TMG23 (C36 is C35's phone code, carrying TMG23):
 
 <a id="dashboard-board"></a>
 
-### The dashboard board
+#### The dashboard board
 
 The dashboard on the glasses becomes a board of six pages. The stock dashboard keeps running underneath it.
 
@@ -71,11 +87,11 @@ The dashboard on the glasses becomes a board of six pages. The stock dashboard k
 - **At the ends**, one more step turns the brightness down (left end) or up (right end).
 - **Click** a tile on a side page to open it: a stock app, a Turbo page or the app list. **Hold** the knob 1 s to close a Turbo page you opened from the board and come back to it. Waking the glasses always lands on Main.
 - The layout is built in. In this release nothing on the phone changes it.
-- **Known issue:** a schedule entry for tomorrow shows only its time (for example "11:00"), with no day marker, so it reads as today. To be fixed in the next release.
+- **Known issue:** a schedule entry for tomorrow shows only its time (for example "11:00"), with no day marker, so it reads as today. Fixed in TMG24.
 
 <a id="notification-card-16px"></a>
 
-### The notification card at 16 px
+#### The notification card at 16 px
 
 Notifications from the phone get a new card.
 
@@ -85,9 +101,7 @@ Notifications from the phone get a new card.
 
 **If something goes wrong.** A boot guard watches both features. If the glasses restart within 15 minutes of starting, three times running, it turns the board and the card's paging off, and the glasses behave like TMG22; the board gets a try back later. You can trigger this yourself by holding the knob about 10 seconds until the glasses restart, four times (unfolded, with no presses first). The full steps, and the limits of the guard, are in the [release record](ios-addon/RELEASE.md#way-back-c36--tmg23).
 
-C36 was installed on the owner's phone on 2026-12-07 by the manager session, on the owner's word, and the owner reported that it installed and works. The owner flashed TMG23 from C36 on 2026-12-07 and checked it. On 2026-12-08 the owner reported the device check as good: "tmg23 looks good already". That is an overall result; no item-by-item results were reported.
-
-### What earlier releases added
+C36 + TMG23 was released on 2026-12-08 (tags `app/c36` and `fw/tmg23`). C36 was installed on the owner's phone on 2026-12-07 by the manager session, on the owner's word, and the owner reported that it installed and works. The owner flashed TMG23 from C36 on 2026-12-07 and checked it. On 2026-12-08 the owner reported the device check as good: "tmg23 looks good already". That is an overall result; no item-by-item results were reported.
 
 New in C35:
 - **Crash record.** Cuckoo › Settings › Developer › Crash record fetches the glasses' crash record when you tap it: the panic text the glasses saved at their last crash. It shows the crash time and the fault lines first, and shares the whole text as a file. For it the glasses send their logs to the phone; Cuckoo OS keeps only the crash record and uploads nothing.
@@ -118,6 +132,7 @@ Each release is an annotated git tag. Run `git show <tag>` to see its ZIP SHA-25
 
 | Phone | Firmware | RayNeo AI host | Stock Strix OS | Tags |
 |---|---|---|---|---|
+| C36 | TMG23 | 1.0.21 (1) | 1.0.6.11 | `app/c36`, `fw/tmg23` |
 | C35 | TMG22 | 1.0.21 (1) | 1.0.6.11 | `app/c35`, `fw/tmg22` |
 | C34 | TMG22 | 1.0.21 (1) | 1.0.6.11 | `app/c34`, `fw/tmg22` |
 | C31 | TMG20 | 1.0.21 (1) | 1.0.6.11 | `app/c31`, `fw/tmg20` |
@@ -150,7 +165,7 @@ You need your own decrypted copy of RayNeo AI 1.0.21 (1), your own signing setup
 
 1. Run the check for each commit: `bash scripts/turbo-gate.sh`. It skips the firmware or phone checks when a recorded pass had the same inputs.
 2. Before packaging, run every check with no cache: `bash scripts/turbo-gate.sh --candidate`. For a release, `--release` adds the release-only firmware checks and the preview screenshots.
-3. Build and sign the tree's phone build (today C36): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. Build and sign the tree's phone build (today C37): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
 The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Cuckoo OS code.
