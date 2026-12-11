@@ -540,7 +540,41 @@ static void ReadOrder(void){@autoreleasepool{
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link readAll:f.cb];assert(f.wires.count==14&&f.link.lastResult==TBA_R_OK);
   for(unsigned i=0;i<14;i++){TBQCommand q=Wire(f.wires[i]);unsigned chip=i<2?i:(i-2)/6,page=i<2?0:1+(i-2)%6;assert(q.op==TBQ_OP_READ_PAGE&&q.chip==chip&&q.page==page);}}
 }}
+/* C37(42): the Home card. It shows both sides or none: never one side next to an empty one. On a connection the phone
+   asks page 0 of each chip (readLevels): the same two READ_PAGE frames a readout or a sample starts with, and nothing
+   else. */
+static void Card(void){@autoreleasepool{
+ /* No readout; on the charger the left's level was just read, the right's read failed (NO_LEVEL, word NONE). */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;TBLimit *m=&f->g.hold.limit;m->target=80;m->level_ok[0]=1;m->level[0]=0x4000;
+  for(unsigned c=0;c<2;c++)f->g.hold.last[c]=(uint32_t)f->g.ticks;
+  m->why[0]=TBL_WHY_CHARGING;m->why[1]=TBL_WHY_NO_LEVEL;Query(f);assert(!f.link.known);
+  TIOBatteryLevels v=TIOBatteryCardLevels(f.link);printf("home no readout, left word only: left %ld right %ld\n",(long)v.level[0],(long)v.level[1]);
+  assert(v.level[0]<0&&v.level[1]<0);
+  /* The connection read: L0 and R0, then both sides on the card. */
+  NSUInteger n=f.wires.count;[f.link readLevels:f.cb];v=TIOBatteryCardLevels(f.link);
+  printf("home after readLevels: frames %lu left %ld right %ld\n",(unsigned long)(f.wires.count-n),(long)v.level[0],(long)v.level[1]);
+  assert(f.done==2&&!f.link.busy&&f.wires.count==n+2&&f.link.lastResult==TBA_R_OK&&f.link.known);
+  for(unsigned i=0;i<2;i++){TBQCommand q=Wire(f.wires[n+i]);assert(q.op==TBQ_OP_READ_PAGE&&q.chip==i&&q.page==0&&!q.target&&!q.flags&&!q.periods);}
+  assert(v.level[0]==(NSInteger)TIOBatteryShownLevel(0x3006)&&v.level[1]==(NSInteger)TIOBatteryShownLevel(0x7006)&&!v.lastCharge);
+  /* A dead right chip: the card shows neither side (the Battery page says "No value" for it). */
+  f->g.rightDead=YES;[f.link readLevels:f.cb];v=TIOBatteryCardLevels(f.link);assert(f.wires.count==n+4&&v.level[0]<0&&v.level[1]<0);f->g.rightDead=NO;}
+ /* The same frames a readout starts with, byte for byte apart from the request number. */
+ {Fixture *a=[Fixture new],*b=[Fixture new];[a.link readLevels:a.cb];[b.link readAll:b.cb];assert(a.wires.count==2);
+  for(unsigned i=0;i<2;i++){NSMutableData *x=[a.wires[i] mutableCopy],*y=[b.wires[i] mutableCopy];TBQCommand qa=Wire(x),qb=Wire(y);qa.request=qb.request=0;
+   uint8_t ra[32],rb[32];tbq_encode(ra,&qa);tbq_encode(rb,&qb);assert(!memcmp(ra,rb,32));}}
+ /* Gates as in readAll: not allowed, no glasses, glasses without the readout: nothing sent. */
+ {Fixture *f=[Fixture new];f.allowed=NO;[f.link readLevels:f.cb];assert(f.done==1&&!f.wires.count);}
+ {Fixture *f=[Fixture new];f.peer=@"";[f.link readLevels:f.cb];assert(f.done==1&&!f.wires.count);}
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG13;[f.link readLevels:f.cb];assert(f.done==1&&!f.wires.count);}
+ {Fixture *f=[Fixture new];f.caps=0;[f.link readLevels:f.cb];assert(f.done==1&&!f.wires.count);}   /* no capability sample yet: not tried */
+ /* A page opened while it runs: the page's readout takes over at once and reads everything. */
+ {Fixture *f=[Fixture new];f->g.muteAfter=1;[f.link readLevels:f.cb];assert(f.link.busy&&f.wires.count==2);f->g.muteAfter=0;
+  [f.link readAll:f.cb];assert(f.done==2&&!f.link.busy&&f.wires.count==14&&f.link.lastResult==TBA_R_OK);
+  TIOBatterySide s=[f.link side:1];assert(s.have==0x3f);}
+ /* Busy with anything else (a page's readout, a hold, a LIMIT): nothing sent, done at once. */
+ {Fixture *f=[Fixture new];f->g.mute=YES;[f.link readAll:nil];assert(f.link.busy);NSUInteger n=f.wires.count;[f.link readLevels:f.cb];assert(f.done==1&&f.wires.count==n&&f.link.busy);[f.link cancel];}
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}

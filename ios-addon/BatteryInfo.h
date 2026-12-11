@@ -133,6 +133,11 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 - (void)sample:(void(^)(void))done;
 /* The same with at least `pages` pages per side (the battery log keeps the count its start line gave). */
 - (void)sample:(void(^)(void))done minimumPages:(unsigned)pages;
+/* The level read made when glasses connect, for the Home card (C37): page 0 of each chip (L0 R0, the same READ_PAGE
+ * frames a readout or a sample starts with) and nothing else; staged like a sample, then shown, also when partial. Sends
+ * nothing while the link is busy, when not allowed, or unless the capability bits are known to carry the readout
+ * (stricter than readAll, which also tries with no sample). A readout or sample asked for while it runs takes over. */
+- (void)readLevels:(void(^)(void))done;
 /* The capability bits in use: the source's when it has them, else the last nonzero bits the connected peer reported
  * (a status sample counts for only 300 s, but these glasses keep their firmware until they disconnect). 0 when none. */
 @property(nonatomic,readonly) uint32_t caps;
@@ -179,3 +184,6 @@ BOOL TIOBatteryIsReply(NSDictionary *event);
  * A side from the last charge never stands next to an empty one. */
 typedef struct {NSInteger level[2];BOOL lastCharge;} TIOBatteryLevels;
 TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *link);
+/* The Home card's levels (TIOBatteryCachedState): TIOBatteryShownLevels, but both sides or none. The card cannot say why
+ * a side is empty, so one side alone would read as the whole battery. */
+TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);

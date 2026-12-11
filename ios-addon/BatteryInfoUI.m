@@ -122,6 +122,21 @@ static void LimitAnswered(const uint16_t *words){
  if(Resyncs>=3||(ResyncAt&&-[ResyncAt timeIntervalSinceNow]<30))return;
  Resyncs++;ResyncAt=[NSDate date];Arm(0);
 }
+/* C37: the Home card's levels after a connection (TIOBatteryLink readLevels: page 0 of each chip, two READ_PAGE frames,
+   nothing else). It sends once per connection, and once on a return to the app while no readout of these glasses is
+   known, as soon as their capability bits are known (they come with the glasses' status: nothing is asked for here)
+   and the link is free; at most `tries` more looks 4 s apart, then the card shows nothing until a readout. Nothing
+   while the log records: its samples read both sides. */
+static NSUInteger LevelsEpoch;
+static void ReadLevels(NSTimeInterval after,unsigned tries){
+ NSString *peer=[TIOProtocolDevice() copy];NSUInteger mine=++LevelsEpoch;if(!peer.length)return;
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(after*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+  TIOBatteryLink *l=Link();
+  if(mine!=LevelsEpoch||![TIOProtocolDevice() isEqual:peer]||Recorder().recording||l.unsupported)return;
+  if(!l.supported||l.busy){if(tries)ReadLevels(4,tries-1);return;}
+  [l readLevels:^{Changed();}];
+ });
+}
 void TIOChargeLimitStart(void){
  NSCAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
  dispatch_once(&once,^{
@@ -129,13 +144,15 @@ void TIOChargeLimitStart(void){
   [NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;NSString *peer=[TIOProtocolDevice() copy];if([peer isEqual:last]||(!peer.length&&!last.length))return;
    last=peer;ArmedPeer=nil;SlowRetries=0;Resyncs=0;ResyncAt=nil;Arm(5);   /* a new connection: the glasses may have restarted, so the setting is sent again */
+   ReadLevels(3,3);
   }];
   Link().limitAnswered=^(const uint16_t *words){LimitAnswered(words);};
   /* The link sends only while the app is in front: a connection made in the background is armed on the way back. */
   [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;NSString *peer=TIOProtocolDevice();if(peer.length&&![ArmedPeer isEqual:peer])Arm(2);
+   if(peer.length&&!Link().known)ReadLevels(1,3);
   }];
-  if(last.length)Arm(5);
+  if(last.length){Arm(5);ReadLevels(3,3);}
  });
 }
 /* A change made on a page (a level chosen, its Retry, the report switch) and the re-send after each page readout: LimitSend,
@@ -292,7 +309,7 @@ static NSString *WithLevelAge(NSString *line,TIOBatteryLevels v){
  return line.length?[NSString stringWithFormat:@"%@ · %@",line,age]:age;
 }
 void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
- TIOBatteryLink *l=Link();TIOBatteryLevels v=TIOBatteryShownLevels(l);
+ TIOBatteryLink *l=Link();TIOBatteryLevels v=TIOBatteryCardLevels(l);
  if(left)*left=v.level[0];if(right)*right=v.level[1];
  /* Off on the glasses: they charge as stock does and report no charger, so there is no state worth a line. */
  if(line)*line=WithLevelAge(l.limitKnown&&[l limitWord:TBL_W_TARGET]?LimitStatusNow(l):nil,v);

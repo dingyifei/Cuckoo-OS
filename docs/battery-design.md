@@ -63,6 +63,10 @@ Capability: `TD_CAP_BATTERY_INFO` (bit 12) in the status sample's caps word (`TD
 
 `BatteryInfo.{h,m}` (link and scaling) and `BatteryInfoUI.{h,m}` (page). The page asks for the eight pages in turn on open and on pull to refresh, with a 3 s reply timeout per page. When a side's page 0 comes back with no valid word, that side shows as unreadable and its other three pages are not asked for, so a dead bus costs one transfer timeout per side; the other side still shows.
 
+Page 0 of both sides comes first (C37): the left's and the right's page 0, then the left's other pages, then the right's. A readout cut short (the page left, a refusal, a missing reply) still has both levels. Once per connection, as soon as the glasses' capability bits show the readout, the phone also reads page 0 of each side for the Home card. It sends the same two READ_PAGE frames a readout starts with and nothing else. It sends again only on a return to the app while no readout of these glasses is known.
+
+Each gauge takes the last readout's RepSOC first. Without one it takes the charge limit reply's LEVEL word, but only while that side's WHY says the glasses just read it (charging, held, low VCell). The glasses keep the LEVEL words after the charger goes, and one side can be NONE. Words from the last charge show only as a pair, with "Levels from the last charge" after the status line. The Home card shows both sides or none.
+
 Scaling (20 milliohm sense resistor, as the vendor table and the AP driver use):
 
 | quantity | scale |

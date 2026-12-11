@@ -92,7 +92,7 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
  NSString *_peer,*_note;BOOL _known;TIOBatterySide _sides[TBA_CHIPS];uint32_t _request;unsigned _chip,_page,_lastResult,_pages;
  NSUInteger _epoch;void(^_done)(void);NSDate *_readAt;
  uint8_t _plan[TBA_CHIPS*TBA_PAGES];unsigned _steps,_step;   /* the readout's (chip << 4 | page) in the order asked */
- BOOL _staged;TIOBatterySide _stage[TBA_CHIPS];double _sentAt;uint16_t _holdPeriods;
+ BOOL _staged,_levelsRead;TIOBatterySide _stage[TBA_CHIPS];   /* _levelsRead: the request under way is readLevels' */double _sentAt;uint16_t _holdPeriods;
  uint8_t _holdOp;           /* 0: the pending request is a page; TBQ_OP_HOLD / TBQ_OP_RELEASE / TBQ_OP_LIMIT: a hold or limit request */
  BOOL _holdKnown;NSString *_holdPeer;uint16_t _hold[TBA_WORDS];
  BOOL _limitKnown;NSString *_limitPeer;uint16_t _limit[TBA_WORDS];uint8_t _limitTarget,_limitFlags;NSUInteger _limitReplies;
@@ -128,28 +128,37 @@ static uint32_t Request(void){uint32_t r=arc4random();if(!(r&0xffff))r|=1;return
 - (void)finish:(NSString *)note result:(unsigned)result{
  uint8_t op=_holdOp;
  if(!op){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
- _staged=NO;_note=note;_lastResult=result;_request=0;_holdOp=0;_epoch++;void(^done)(void)=_done;_done=nil;
+ _staged=NO;_levelsRead=NO;_note=note;_lastResult=result;_request=0;_holdOp=0;_epoch++;void(^done)(void)=_done;_done=nil;
  if(op==TBQ_OP_LIMIT){if(_holdEnded)_holdEnded(op,(uint16_t)(_limitTarget<<8|_limitFlags),result,result==TBA_R_OK?_limit:NULL);}
  else if(op&&_holdEnded)_holdEnded(op,_holdPeriods,result,result==TBA_R_OK?_hold:NULL);
  if(done)done();
 }
 static double Now(void){return NSDate.date.timeIntervalSince1970;}
 - (void)cancel{if(self.busy)[self finish:TIOText(@"battery.note.canceled") result:TIOBatteryResultNoReply];}
-- (void)readAll:(void(^)(void))done{[self read:NO minimum:0 done:done];}
-- (void)sample:(void(^)(void))done{[self read:YES minimum:0 done:done];}
-- (void)sample:(void(^)(void))done minimumPages:(unsigned)pages{[self read:YES minimum:pages done:done];}
-- (void)read:(BOOL)interleaved minimum:(unsigned)minimum done:(void(^)(void))done{
+- (void)readAll:(void(^)(void))done{[self read:NO minimum:0 levels:NO done:done];}
+- (void)sample:(void(^)(void))done{[self read:YES minimum:0 levels:NO done:done];}
+- (void)sample:(void(^)(void))done minimumPages:(unsigned)pages{[self read:YES minimum:pages levels:NO done:done];}
+- (void)readLevels:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
+ /* Unprompted, so stricter than readAll: only glasses whose capability bits are known to carry the readout. Silent:
+    the note of the last readout stays as it was when nothing is sent. */
+ if(self.busy||!_allowed()||!self.supported){if(done)done();return;}
+ [self read:YES minimum:0 levels:YES done:done];
+}
+- (void)read:(BOOL)interleaved minimum:(unsigned)minimum levels:(BOOL)levels done:(void(^)(void))done{
+ NSAssert(NSThread.isMainThread,@"main only");
+ /* A readout or a sample asked for while the connection's level read runs takes over at once. */
+ if(self.busy&&_levelsRead&&!levels&&!_holdOp)[self finish:nil result:TIOBatteryResultNoReply];
  if(self.busy){if(done)done();return;}
  NSString *peer=[_peerNow() copy];
  if(!_allowed()||!peer.length){_note=TIOText(@"battery.note.connect");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
  if(self.unsupported){_note=TIOText(@"battery.note.unsupported");_lastResult=TIOBatteryResultNotSent;if(done)done();return;}
  if(![peer isEqual:_peer])_known=NO;_peer=peer;
- _pages=MIN((unsigned)TBA_PAGES,MAX(TIOBatteryPagesForCaps(self.caps),minimum));_holdOp=0;_steps=0;_step=0;
+ _pages=MIN((unsigned)TBA_PAGES,MAX(TIOBatteryPagesForCaps(self.caps),minimum));_holdOp=0;_steps=0;_step=0;_levelsRead=levels;
  /* Page 0 of both chips first, so a readout or sample that ends early still has both sides' levels (RepSOC is on page
     0); then the other pages, chip by chip for a readout, interleaved (L1 R1 L2 R2 ...) for a sample. */
  for(unsigned c=0;c<TBA_CHIPS;c++)_plan[_steps++]=(uint8_t)(c<<4);
- for(unsigned i=0;i<TBA_CHIPS*(_pages-1);i++){unsigned chip=interleaved?i%TBA_CHIPS:i/(_pages-1),page=1+(interleaved?i/TBA_CHIPS:i%(_pages-1));_plan[_steps++]=(uint8_t)(chip<<4|page);}
+ for(unsigned i=0;!levels&&i<TBA_CHIPS*(_pages-1);i++){unsigned chip=interleaved?i%TBA_CHIPS:i/(_pages-1),page=1+(interleaved?i/TBA_CHIPS:i%(_pages-1));_plan[_steps++]=(uint8_t)(chip<<4|page);}
  /* A readout fills the sides on show from empty: nothing from an earlier one is shown as current. A sample fills a
     stage and shows it when it ends, so the page does not blank every few seconds while the log records. */
  _staged=interleaved;memset(_staged?_stage:_sides,0,sizeof _sides);if(!_staged)_known=YES;
@@ -254,4 +263,10 @@ TIOBatteryLevels TIOBatteryShownLevels(TIOBatteryLink *l){
  /* Nothing fresh: the words from the last charge, both or none, never one side next to an empty one. */
  if(!any&&old[0]!=TBL_LEVEL_NONE&&old[1]!=TBL_LEVEL_NONE){for(unsigned c=0;c<2;c++)out.level[c]=TIOBatteryShownLevel(old[c]);out.lastCharge=YES;}
  return out;
+}
+TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *l){
+ TIOBatteryLevels v=TIOBatteryShownLevels(l);
+ /* The card has no room to say why a side is empty: one side alone would read as the whole battery. */
+ if((v.level[0]<0)!=(v.level[1]<0))return (TIOBatteryLevels){{-1,-1},NO};
+ return v;
 }
