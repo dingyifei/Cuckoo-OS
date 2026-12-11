@@ -904,7 +904,18 @@ static void BounceSample(void){@autoreleasepool{
  printf("bounce sample done: known %d left have 0x%02x\n",knownAtDone,haveAtDone);
  assert(!knownAtDone&&haveAtDone==0&&!f.link.known);
 }}
+/* C37(63): the battery log recording against glasses whose gate keeps refusing: every 5 s sample comes back BLOCKED.
+   The re-arm stays within its per-connection bound (52 LIMITs, at least 2 s apart). */
+static void SampleBound(void){@autoreleasepool{
+ Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.rearm3",80);
+ TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
+ f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};f->g.blocked=YES;
+ unsigned samples=0;for(unsigned round=0;round<60;round++){[f.link sample:nil];samples++;for(unsigned i=0;i<500&&[later runOne];i++){}}
+ double least=1e9;for(NSNumber *d in later.delays)least=MIN(least,d.doubleValue);
+ printf("rearm log samples blocked %u times: limits sent %u least spacing %.0f s pending %d\n",samples,Limits(f,80),least,armer.pending);
+ assert(Limits(f,80)<=52&&least>=2&&armer.pending&&!later.blocks.count);
+}}
 int main(void){@autoreleasepool{
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}
