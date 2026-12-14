@@ -343,10 +343,11 @@ static void Sample(void){@autoreleasepool{
  for(unsigned p=0;p<6;p++){assert(l.sentAt[p]>0&&l.at[p]>=l.sentAt[p]&&r.sentAt[p]>=l.at[p]&&r.at[p]>=r.sentAt[p]);if(p)assert(l.sentAt[p]>=r.at[p-1]);}
  uint16_t w;assert(TIOBatteryWord(&l,TIOBatRepSOC,&w)&&w==0x3006&&TIOBatteryWord(&r,TIOBatAvgCurrent,&w)&&w==0x701d);
  /* While a sample runs, the sides on show keep the previous readout; a sample that ends early shows what it read. */
- f->g.mute=YES;[f.link sample:f.cb];assert(f.link.busy&&f.wires.count==13);
+ f->g.muteAfter=f->g.commands+1;[f.link sample:f.cb];assert(f.link.busy&&f.wires.count==14);
  l=[f.link side:0];assert(l.have==0x3f&&TIOBatteryWord(&l,TIOBatRepSOC,&w)&&w==0x3006);
- [f.link cancel];assert(f.done==2&&!f.link.busy);l=[f.link side:0];assert(l.have==0&&!TIOBatteryWord(&l,TIOBatRepSOC,&w));
- f->g.mute=NO;
+ [f.link cancel];assert(f.done==2&&!f.link.busy);l=[f.link side:0];r=[f.link side:1];
+ printf("cut sample: retained pages %02x/%02x\n",l.have,r.have);assert(l.have==0x3f&&r.have==0x3f);
+ f->g.muteAfter=0;
  /* A dead right side: its page 0 only, then the rest of the left. */
  f->g.rightDead=YES;NSUInteger n=f.wires.count;[f.link sample:f.cb];assert(f.wires.count==n+7);
  static const uint8_t order[7][2]={{0,0},{1,0},{0,1},{0,2},{0,3},{0,4},{0,5}};
@@ -969,7 +970,72 @@ static void OffBlocked(void){@autoreleasepool{
  printf("off blocked: limits sent %u pending %d\n",limits,armer.pending);
  assert(limits==0&&!armer.pending&&!armer.note);
 }}
-int main(void){@autoreleasepool{
+static void NextArms(void){@autoreleasepool{
+ for(unsigned scenario=2;scenario<=5;scenario++){
+  Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *timer=[Later new],*idle=[Later new];
+  TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.next",80);
+  TIOChargeLimitArmer *a=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){
+   if(scenario==2)[idle.blocks addObject:[b copy]];else b();
+  } after:timer.after capsRefresh:nil changed:nil];
+  f.link.limitAnswered=^(const uint16_t *words){[a answered:words];};
+  BOOL ok=NO;
+  if(scenario==2){
+   [a arm:0];[timer runOne];[a arm:0];[timer runOne];
+   [idle runOne];unsigned stale=Limits(f,80);
+   [a send:0 link:f.link setting:st whenIdle:^(dispatch_block_t b){b();} done:nil];[idle runOne];
+   printf("queued LIMIT: stale %u, total %u\n",stale,Limits(f,80));ok=!stale&&Limits(f,80)==1;
+  }else if(scenario==3){
+   [a refused:TBQ_OP_READ_PAGE flags:0 lost:NO];[a armLater];[timer runOne];
+   printf("fast timer: sets %u\n",Limits(f,80));ok=Limits(f,80)==1;
+  }else if(scenario==4){
+   f->g.blocked=YES;__block double now=100;f.link.clock=^{return now;};[a linkUp];while([timer runOne]){}
+   uint16_t off[TBA_WORDS]={0};
+   for(unsigned i=0;i<6;i++){now+=31;[a answered:off];while([timer runOne]){}[a arm:2];while([timer runOne]){}}
+   printf("resync and foreground: sets %u\n",Limits(f,80));ok=Limits(f,80)<=52;
+  }else{
+   f.link.linkState=^NSInteger{return 1;};[a arm:0];while([timer runOne]){}
+   f->g.mute=YES;[f.link readAll:nil];f->g.hold.limit.target=0;f->g.mute=NO;WaitIdle(f.link);
+   while([timer runOne]){}
+   TBQCommand q=f.wires.count>2?Wire(f.wires[2]):(TBQCommand){0};
+   printf("up timeout: query %d, target %u, frames %lu\n",q.flags==TBL_F_QUERY,f->g.hold.limit.target,(unsigned long)f.wires.count);
+   ok=q.op==TBQ_OP_LIMIT&&q.flags==TBL_F_QUERY&&q.target==0&&f->g.hold.limit.target==80&&f.wires.count==4;
+  }
+  assert(ok);
+ }
+}}
+static void ReviewedArms(void){@autoreleasepool{
+ for(unsigned k=0;k<5;k++){
+  Fixture *f=[Fixture new];f.caps=k==3?0:TD_CAPS_TMG20;
+  Later *timer=[Later new],*idle=[Later new];f.link.clock=^double{return 1234;};
+  TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.review",80);
+  TIOChargeLimitArmer *a=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){
+   if(k==2||k==4)[idle.blocks addObject:[b copy]];else b();
+  } after:timer.after capsRefresh:^BOOL{return YES;} changed:nil];
+  f.link.linkState=^NSInteger{return 1;};
+  f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[a refused:op flags:flags lost:lost];};
+  f.link.limitAnswered=^(const uint16_t *words){[a answered:words];};
+  NSString *label;unsigned got;
+  if(k<2){
+   // A recent resync arms the second case; its 30 s throttle is still in effect.
+   if(k){uint16_t off[TBA_WORDS]={0};[a answered:off];}else [a arm:0];
+   while([timer runOne]){}
+   f->g.hold.limit.target=0;f->g.mute=YES;[f.link readAll:nil];f->g.mute=NO;f->g.blocked=!k;WaitIdle(f.link);
+   f->g.blocked=NO;while([timer runOne]){}
+   got=Limits(f,80)-1;label=k?@"differing probe under throttle":@"blocked probe";
+  }else if(k<4){
+   [a refused:TBQ_OP_READ_PAGE flags:0 lost:NO];[timer runOne];[a armLater];
+   if(k==2)[idle runOne];else{f.caps=TD_CAPS_TMG20;[timer runOne];}
+   got=Limits(f,80);label=k==2?@"fast arm waiting for idle":@"fast arm waiting for caps";
+  }else{
+   [a arm:0];[timer runOne];st.shown=60;
+   [a send:0 link:f.link setting:st whenIdle:^(dispatch_block_t b){[idle.blocks addObject:[b copy]];} done:nil];
+   [a arm:2];while([idle runOne]){}
+   got=Limits(f,60);label=@"queued user choice 60";
+  }
+  printf("%s: sets %u\n",label.UTF8String,got);assert(got==1);
+ }
+}}
+int main(void){@autoreleasepool{ReviewedArms();NextArms();
  Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
 }return 0;}
