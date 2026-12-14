@@ -57,9 +57,11 @@ TMedia *media_boot(void) {
 
 static bool linked(void) { void *m = nav_monitors(), *l = m ? nav_link(m) : NULL; return l && nav_bonded(l) && nav_connection(TIO_STOCK_LINK_CONNECTED); }
 
-/* The one install path, boot and live "on" alike (FIXCHECK §4). Only after the guard's decision is on and marked. */
+/* The one install path (FIXCHECK §4). Only after the guard's decision is on and marked. TMG25: music from any app is always
+ * on (the owner's decision 4, 2026-12-14): the stored switch record no longer gates it, only the boot guard, the anchor and
+ * a failure earlier this boot do. */
 static void try_install(TMedia *m, bool anchor_present) {
-  if (!m->sw.on || !m->guard_seen || !anchor_present || m->ams.install_done || m->ams.disabled) return;
+  if (!m->guard_seen || !anchor_present || m->ams.install_done || m->ams.disabled) return;
   bool literals = tma_stock_literals(&m->addr);
   if (!literals || !tma_words_stock(&m->addr)) {
     m->cnt.install = literals ? TMC_INSTALL_REFUSED_WORDS : TMC_INSTALL_REFUSED_LITERALS;
@@ -77,7 +79,7 @@ void media_tick(TMedia *m, bool anchor_present) {
   m->cnt.anchor = anchor_present;                     /* before any return: a displaced anchor that holds back install shows */
   if (!m->guard_seen) {
     if (!tb_guard_on()) return;                       /* LVGL thread only (C3); true only after the mark is written */
-    m->guard_seen = 1; m->cnt.guard_ms = now; m->sw = tms_load(&tms_io);
+    m->guard_seen = 1; m->cnt.guard_ms = now; m->sw = tms_load(&tms_io);   /* read for the counters only (TMG25) */
     native_log(1, 0, 0, 0, "[TurboMedia] switch on=%u readable=%u gen=%u", m->sw.on, m->sw.readable, m->sw.generation);
     try_install(m, anchor_present);
   }
@@ -93,7 +95,7 @@ void media_tick(TMedia *m, bool anchor_present) {
   bool up = linked();
   if (up && !m->was_linked) tmu_query(&m->up);        /* a new link: the phone cleared its feed, so send the whole set again */
   m->was_linked = up;
-  if (!m->sw.on || !up) return;
+  if (!up) return;
   for (unsigned k = 0; k < TMU_PER_TICK; k++) {
     TMPSnapshot snap; bool stopped; TMNRecord r; uint8_t raw[32], pb[128];
     if (!tma_read(&m->ams, &snap, &stopped)) { m->cnt.snapshot_busy++; return; }   /* a write in progress: next tick */
@@ -107,10 +109,10 @@ void media_tick(TMedia *m, bool anchor_present) {
   }
 }
 
+/* TMG25: never TMR_LIVE_OFF (always on); TMG24 and older still answer it. */
 static uint8_t live(const TMedia *m) {
   if (m->refused) return TMR_LIVE_REFUSED;
-  if (m->ams.disabled && m->sw.on) return TMR_LIVE_RESTART;      /* on, but disabled this boot (installed or not): next boot */
-  if (!m->sw.on) return TMR_LIVE_OFF;
+  if (m->ams.disabled) return TMR_LIVE_RESTART;                  /* disabled this boot (installed or not): next boot */
   if (!m->guard_seen || !m->ams.installed) return TMR_LIVE_WAITING;
   return m->ams.phase == TMA_READY ? TMR_LIVE_RUNNING : TMR_LIVE_INSTALLED;
 }
@@ -261,22 +263,16 @@ bool media_native_message(TMedia *m, const uint8_t *data, unsigned bytes, bool a
     (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, out, sizeof out, NULL);
     return true;
   }
+  /* TMG25: music from any app is always on (the owner's decision 4, 2026-12-14; C38 never sends a SET). A query reads the
+   * stored record before the guard, for the counters only, and asks the uplink for the whole set again; a SET, on or off,
+   * whatever allowed says, is accepted and changes nothing: no write, no disable, no install. Both answer on. */
   TMRReply r = {.request = q.request, .op = q.op, .result = TMR_OK};
+  (void)allowed;
   if (q.op == TMQ_QUERY) {
     if (!m->guard_seen) m->sw = tms_load(&tms_io);
     tmu_query(&m->up);
-  } else if (!q.on) {                                  /* off: always accepted; stops new operations and the uplink now */
-    tma_disable_why(&m->ams, TMC_OFF_SWITCH, stream_tick());
-    if (!m->sw.readable) m->sw = tms_load(&tms_io);
-    r.result = tms_store(&tms_io, &m->sw, 0) ? TMR_OK : TMR_STORAGE;
-  } else if (!allowed) {
-    r.result = TMR_BLOCKED;
-  } else {
-    if (!m->sw.readable) m->sw = tms_load(&tms_io);
-    r.result = tms_store(&tms_io, &m->sw, 1) ? TMR_OK : TMR_STORAGE;
-    if (r.result == TMR_OK && m->guard_seen) try_install(m, lock_media_any() == m);
   }
-  r.on = m->sw.on; r.live = live(m);
+  r.on = 1; r.live = live(m);
   uint8_t out[74]; tmr_encode(raw, &r); tms_carrier(out, raw, true);
   (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, out, sizeof out, NULL);
   return true;

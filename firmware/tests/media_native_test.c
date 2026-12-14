@@ -253,19 +253,19 @@ int main(void) {
     d = boot(); pub = published; media_tick(d, true); assert(!d->ams.installed); guard = true; media_tick(d, true);
     assert(d->ams.installed && published == pub + 1 && bank_len[0] < 0 && bank_len[1] < 0);
     puts("default on: PASS"); now_ms = 1000; published = 0; }   /* the cases below count publishes from 0 */
-  // 1. Before the guard: nothing installed; statuses read 0xff (not happened); the switch is not read yet, so live reads off.
+  // 1. Before the guard: nothing installed; statuses read 0xff (not happened); live reads WAITING (TMG25: never OFF).
   TMedia *m = boot();
   uint32_t w = word(m, TMC_W_INSTALL); assert(byte(w, 0) == TMC_INSTALL_NONE && !byte(w, 1) && !byte(w, 3));
   media_tick(m, true); assert(byte(word(m, TMC_W_INSTALL), 2) == 1);    /* the anchor shows before any install */
   media_tick(m, false); assert(byte(word(m, TMC_W_INSTALL), 2) == 0); media_tick(m, true);
-  w = word(m, TMC_W_STATE); assert(byte(w, 0) == TMR_LIVE_OFF && !byte(w, 1) && !byte(w, 2));
+  w = word(m, TMC_W_STATE); assert(byte(w, 0) == TMR_LIVE_WAITING && !byte(w, 1) && !byte(w, 2));
   assert(word(m, TMC_W_SUBSCRIBE) == 0x00ffffffu && word(m, TMC_W_WRITES) == 0xffffffffu);
   assert(byte(word(m, TMC_W_FAIL), 2) == 0xff && !byte(word(m, TMC_W_FAIL), 0));
   assert(!word(m, TMC_W_RESULT_MS) && word(m, TMC_W_SEARCH_PASSED) == 0xff000000u);   /* TMG24 (94): no result, no leading completion */
   // Answered whatever the remote's gate (as the query: the gate decides only "on"); one page per request.
   { uint32_t v[TMC_WORDS_PER_PAGE]; page(m, 0, v, false); }
-  // 2. The switch stored on, the guard decides: installed, with its ticks.
-  command(m, TMQ_SET, 1, true); now_ms = 29500; guard = true; media_tick(m, true);
+  // 2. The guard decides: installed, with its ticks. The SET before it is accepted and writes nothing (TMG25).
+  command(m, TMQ_SET, 1, true); assert(bank_len[0] < 0 && bank_len[1] < 0); now_ms = 29500; guard = true; media_tick(m, true);
   assert(published == 1 && m->ams.installed);
   w = word(m, TMC_W_INSTALL); assert(byte(w, 0) == TMC_INSTALL_DONE && byte(w, 1) == 1 && byte(w, 2) == 1 && byte(w, 3) == 1);
   assert(word(m, TMC_W_GUARD_MS) == 29500 && word(m, TMC_W_INSTALL_MS) == 29500);
@@ -344,10 +344,20 @@ int main(void) {
     tmq_encode(raw, &q); tms_carrier(car, raw, false); TMSStored sw = m->sw; TMUState up = m->up; unsigned s1 = sends;
     assert(media_native_message(m, car, sizeof car, true) && sends == s1 + 1 && !memcmp(&sw, &m->sw, sizeof sw) && !memcmp(&up, &m->up, sizeof up) && !m->ams.disabled); }
 
-  // 4. Switch off: its reason, phase and tick are stored before the flag; the first cause stays.
-  now_ms = 40000; command(m, TMQ_SET, 0, true); assert(m->ams.disabled);
-  w = word(m, TMC_W_FAIL); assert(byte(w, 3) == TMC_OFF_SWITCH && word(m, TMC_W_OFF_MS) == 40000 && (word(m, TMC_W_OFF_PHASE) & 255u) == TMA_IDLE);
-  media_tick(m, false); assert(byte(word(m, TMC_W_FAIL), 3) == TMC_OFF_SWITCH);
+  // 4. TMG25, always on (the owner's decision 4): a SET is accepted and changes nothing, off or on, with the remote allowed or
+  // not. AMS stays on, no file is opened, the reply reads OK and on.
+  { unsigned opens0 = opens; uint8_t b0[2][32]; int l0[2]; memcpy(b0, bank, sizeof bank); memcpy(l0, bank_len, sizeof l0);
+    static const struct { uint8_t on; bool allowed; } sets[] = {{0, true}, {0, false}, {1, false}, {1, true}};
+    for (unsigned i = 0; i < 4; i++) {
+      now_ms = 40000 + i; unsigned s0 = sends; command(m, TMQ_SET, sets[i].on, sets[i].allowed);
+      uint8_t raw[32]; TMRReply r; assert(sends == s0 + 1 && tms_uncarrier(sent[s0], 74, raw, true) && tmr_decode(raw, 32, &r));
+      assert(r.op == TMQ_SET && r.request == request && r.result == TMR_OK && r.on == 1 && r.live == TMR_LIVE_INSTALLED && !m->ams.disabled);
+    }
+    assert(!byte(word(m, TMC_W_FAIL), 3) && !word(m, TMC_W_OFF_MS) && opens == opens0 && !memcmp(b0, bank, sizeof bank) && !memcmp(l0, bank_len, sizeof l0));
+    // A query answers on too.
+    unsigned s0 = sends; command(m, TMQ_QUERY, 0, false); uint8_t raw[32]; TMRReply r;
+    assert(tms_uncarrier(sent[s0], 74, raw, true) && tmr_decode(raw, 32, &r) && r.result == TMR_OK && r.on == 1);
+    puts("a SET changes nothing: PASS"); }
   // A displaced anchor on another boot.
   m = boot(); command(m, TMQ_SET, 1, true); guard = true; now_ms = 50000; media_tick(m, true); assert(m->ams.installed);
   now_ms = 50250; media_tick(m, false); assert(m->ams.disabled && byte(word(m, TMC_W_FAIL), 3) == TMC_OFF_ANCHOR && word(m, TMC_W_OFF_MS) == 50250);
@@ -379,10 +389,25 @@ int main(void) {
   m->ams.seq = 1; now_ms = 62000; media_tick(m, true); m->ams.seq = 2;
   assert(word(m, TMC_W_SNAPSHOT_BUSY) == 1);
 
-  // 7. TMG25 remote commands (TMQ1 op 3), through the real media_native.c, media_ams.c's control-thread write (tma_rc_run)
+  // 7. TMG25: glasses that hold an OFF record (stored by TMG24 or an earlier candidate) install all the same and send the
+  // feed. The record is still read, for the counters only (TMC_W_INSTALL byte 3 reads its 0, TMC_W_SWITCH_GEN its
+  // generation), and never rewritten. A query before the guard answers on, live WAITING.
+  { TMSStored st = tms_load(&tms_io); assert(tms_store(&tms_io, &st, 0) && !st.on && st.generation);
+    uint8_t b0[2][32]; int l0[2]; memcpy(b0, bank, sizeof bank); memcpy(l0, bank_len, sizeof l0);
+    TMedia *o = boot(); unsigned s0 = sends; command(o, TMQ_QUERY, 0, true); uint8_t raw[32]; TMRReply r;
+    assert(tms_uncarrier(sent[s0], 74, raw, true) && tmr_decode(raw, 32, &r) && r.on == 1 && r.live == TMR_LIVE_WAITING && !o->sw.on);
+    guard = true; now_ms = 70000; media_tick(o, true); assert(o->ams.installed && !o->ams.disabled && !o->sw.on);
+    w = word(o, TMC_W_INSTALL); assert(byte(w, 0) == TMC_INSTALL_DONE && byte(w, 3) == 0 && word(o, TMC_W_SWITCH_GEN) == st.generation);
+    assert(byte(word(o, TMC_W_STATE), 0) == TMR_LIVE_INSTALLED);
+    o->ams.snap.have_state = true; o->ams.snap.play = TMN_PLAY_PLAYING; o->ams.phase = TMA_READY; tmu_query(&o->up);
+    now_ms = 70500; s0 = sends; media_tick(o, true); assert(sends > s0 && byte(word(o, TMC_W_STATE), 0) == TMR_LIVE_RUNNING);
+    assert(!memcmp(b0, bank, sizeof bank) && !memcmp(l0, bank_len, sizeof l0));
+    puts("a stored OFF installs: PASS"); }   /* the remote-command cases below boot with this OFF record on disk */
+
+  // 8. TMG25 remote commands (TMQ1 op 3), through the real media_native.c, media_ams.c's control-thread write (tma_rc_run)
   // and its client-thread claim (tma_on_write), with a fake stock world.
   remote_commands();
 
-  puts("PASS media_native: TMG25 remote commands (op 3: probe, gate, one post, write, answer, every refusal, one reply per request, retries, the control thread's re-checks); TMQ1 op 2 counter pages (one reply each, read-only: block, AMS, uplink and switch file unchanged), install, switch-off and anchor reasons, uplink counts");
+  puts("PASS media_native: TMG25 remote commands (op 3: probe, gate, one post, write, answer, every refusal, one reply per request, retries, the control thread's re-checks); TMQ1 op 2 counter pages (one reply each, read-only: block, AMS, uplink and switch file unchanged), install and anchor reasons, always on (a SET changes nothing, a stored OFF installs and sends), uplink counts");
   return 0;
 }
