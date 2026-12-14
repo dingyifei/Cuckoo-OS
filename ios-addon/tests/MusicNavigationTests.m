@@ -382,9 +382,11 @@ static void BenchTests(void){
  for(unsigned i=0;i<3;i++){Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,66));Spin(0.1);}
  Spin(0.4);BOOL stageQuiet=Log.count==0&&!TMMusicFileInFlight();OTAStage=0;
  Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,66));
- BOOL openedOnce=SpinUntil(3,^BOOL{return MusicOps[TM_OPEN]==1&&GM->active&&!TMMusicFileInFlight();});Spin(0.3);openedOnce&=MusicOps[TM_OPEN]==1;
+ BOOL openedOnce=SpinUntil(3,^BOOL{return MusicOps[TM_OPEN]==1&&GM->active&&GM->lyrics_ready&&!TMMusicFileInFlight();});Spin(0.3);openedOnce&=MusicOps[TM_OPEN]==1;
  printf("  RESUME copies during a firmware stage: nothing sent %d; at stage 0 one OPEN %d\n",stageQuiet,openedOnce);
  assert(stageQuiet&&openedOnce);
+ // Leave as the bench left it: the page closed and nothing in flight (the next test resets the glasses model).
+ player.glasses=NO;assert(SpinUntil(3,^BOOL{return !GM->active&&!TMMusicFileInFlight()&&!Pending.count;}));
  printf("  test bench song: lyric rows clipped to 240 B on the glasses, play/pause local, RESUME reopens, stop closes, OTA stage blocks\n");
 }
 
