@@ -249,6 +249,14 @@
    "h": 1400,
    "title": "Glasses · Lock screen (TMG16)",
    "page": "glasses"
+  },
+  "LensDnd.dc.html": {
+   "x": 1640,
+   "y": 2680,
+   "w": 1160,
+   "h": 2160,
+   "title": "Glasses · Do Not Disturb · TMG25 (proposed)",
+   "page": "glasses"
   }
  },
  "order": [
@@ -275,6 +283,7 @@
   "LensDashCard.dc.html",
   "LensWake.dc.html",
   "LensLock.dc.html",
+  "LensDnd.dc.html",
   "LensReader.dc.html",
   "LensRide.dc.html",
   "LensEnglish.dc.html"
