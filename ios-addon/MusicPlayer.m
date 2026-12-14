@@ -125,7 +125,13 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 }
 - (BOOL)glassesSource{return _fromGlasses;}
 - (double)duration{return [_state[@"duration_ms"] doubleValue]/1000;}
-- (NSString *)status{if(!_state&&!TMSpotifyAuth.shared.signedIn&&AnyAppIdle())return TIOText([TIOMediaSwitchStatus()[@"notUpdating"] boolValue]?@"music.anyApp.reconnecting":@"music.anyApp.idleArtist");
+- (NSString *)status{
+ if(!_state&&AnyAppIdle()){
+  // A stopped feed reads as reconnecting, signed in or not. The any-app hint replaces only the signed-out sign-in prompt, so a
+  // signed-in user's Spotify statuses still show.
+  if([TIOMediaSwitchStatus()[@"notUpdating"] boolValue])return TIOText(@"music.anyApp.reconnecting");
+  if(!TMSpotifyAuth.shared.signedIn)return TIOText(@"music.anyApp.idleArtist");
+ }
  return _status?:TIOText(@"music.nothing");}
 - (NSString *)bridgeStatus{return _bridge.note;}
 - (NSInteger)mode{return _mode;}

@@ -358,6 +358,15 @@ int main(int argc,char **argv){@autoreleasepool{
  printf("F1 stopped feed, paused Spotify: idle card %d, after the next poll %d, feed resumes %d, playing Spotify wins %d\n",
   stoppedIdle,nextPoll,resumedFeed,spotifyWins);
  assert(stoppedIdle&&nextPoll&&resumedFeed&&spotifyWins);
+
+ // F2: the phone's status line says reconnecting during a stopped feed when signed in too; the any-app hint
+ // ("Play something on your iPhone") stays a signed-out status, so a signed-in empty page keeps Spotify's own status.
+ Spotify=nil;Stopped=YES;[player refreshNow];Spin(.05);
+ BOOL signedInStopped=!player.song&&[player.status isEqual:TIOText(@"music.anyApp.reconnecting")];
+ Stopped=NO;[player refreshNow];Spin(.05);BOOL signedInEmpty=!player.song&&[player.status isEqual:TIOText(@"music.nothing")];
+ SignedIn=NO;BOOL signedOutEmpty=[player.status isEqual:TIOText(@"music.anyApp.idleArtist")];SignedIn=YES;
+ printf("F2 status: signed in and stopped reconnecting %d, signed in and empty %d, signed out and empty %d\n",signedInStopped,signedInEmpty,signedOutEmpty);
+ assert(signedInStopped&&signedInEmpty&&signedOutEmpty);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
