@@ -86,7 +86,9 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    else if(event==TM_RESUME)[s resumeFromGlasses];
    else if(!s->_fromGlasses){
     // Only an explicit phone action may discover a device and initiate a fresh transfer.
-    if(event==TM_PLAY){if(!s->_state)[s resumeFromGlasses];else [s play:YES allowTransfer:NO];}
+    // On the idle card a stopped feed keeps (chooseOwner), PLAY resumes the paused Spotify song the last poll holds.
+    if(event==TM_PLAY){if(!s->_state&&!(TMSpotifyAuth.shared.signedIn&&s->_spotifyState&&[TIOMediaSwitchStatus()[@"notUpdating"] boolValue]))[s resumeFromGlasses];
+     else [s play:YES allowTransfer:NO];}
     else if(event==TM_PAUSE)[s play:NO allowTransfer:NO];
     else if(event==TM_NEXT)[s step:1];else if(event==TM_PREV)[s step:-1];
    }
@@ -130,7 +132,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
  if(!_state&&AnyAppIdle()){
   // A stopped feed reads as reconnecting, signed in or not. The any-app hint replaces only the signed-out sign-in prompt, so a
   // signed-in user's Spotify statuses still show.
-  if([TIOMediaSwitchStatus()[@"notUpdating"] boolValue])return TIOText(@"music.anyApp.reconnecting");
+  if([TIOMediaSwitchStatus()[@"notUpdating"] boolValue]&&(!TMSpotifyAuth.shared.signedIn||!_status||[_status isEqual:TIOText(@"music.nothing")]))
+   return TIOText(@"music.anyApp.reconnecting");
   if(!TMSpotifyAuth.shared.signedIn)return TIOText(@"music.anyApp.idleArtist");
  }
  return _status?:TIOText(@"music.nothing");}
@@ -210,7 +213,10 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
 // is the start of Spotify's. A field that was not cut must match whole.
 static BOOL SameField(id glasses,id spotify,BOOL cut){
  NSString *g=Trim(glasses),*s=Trim(spotify);
- if(cut&&g.length)return [s rangeOfString:g options:NSCaseInsensitiveSearch|NSAnchoredSearch].location==0;
+ // The glasses cut on a code point, which can split a composed character sequence (a combining mark, Thai, a ZWJ emoji):
+ // the literal search matches that start too.
+ NSStringCompareOptions prefix=NSCaseInsensitiveSearch|NSAnchoredSearch;
+ if(cut&&g.length)return [s rangeOfString:g options:prefix].location==0||[s rangeOfString:g options:prefix|NSLiteralSearch].location==0;
  return [g caseInsensitiveCompare:s]==NSOrderedSame;
 }
 static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
@@ -235,7 +241,7 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
 - (void)spotifyUnavailable:(TMSpotifyErrorKind)kind{
  NSDictionary *g=[self feedSong];
  // A Spotify song (or nothing at all) stays as it is: only a fresh poll can change it (R2).
- if(!_fromGlasses&&(_state||!g)){_status=TMPlayerStatus(kind);[self finishResume];return;}
+ if(!_fromGlasses&&(_state||!g)){_status=TMPlayerStatus(kind);if(![self finishResume])[self refreshIdleCard];return;}
  // No new Spotify answer: update the current glasses owner, or retire it if the feed disappeared. An empty page has no
  // owner to keep, so the feed's song takes it rather than staying hidden until Spotify answers.
  if(g)[self applyGlasses:g];else [self applyIdle];
@@ -313,12 +319,14 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
 // ---- Music from any app (TMG24): the glasses' playback when selected by chooseOwner ----------------------------------
 - (void)mediaChanged:(NSNotification *)notification{__weak typeof(self) weak=self;TMPlayerOnMain(^{
  TMPlayer *s=weak;[s syncGlassesSource];
- if(s&&!s->_inflight)[s refreshIdleCard];   // a poll in flight answers through applyIdle, which checks the card itself
+ if(s&&!s->_inflight)[s refreshIdleCard];   // a poll in flight checks the card on its answer (applyIdle or spotifyUnavailable)
 });}
 // The source the empty page's card names can change while the lens shows it: the media caps latch after its OPEN, or the
 // switch goes off. One new generation then replaces its title, artist and lyric line together; the same source sends nothing.
 - (void)refreshIdleCard{
- if(!_state&&!_demo&&_bridge.active&&_sentTicket==_ticket&&_sentIdle&&[_sentIdle boolValue]!=AnyAppIdle())[self showOnGlasses];
+ // A lost latch means the link dropped and the glasses closed the page: nothing is queued, the next RESUME sends the card.
+ if(_glasses&&!_state&&!_demo&&_bridge.active&&_sentTicket==_ticket&&_sentIdle&&[_sentIdle boolValue]!=AnyAppIdle()&&
+    (AnyAppIdle()||TIOMediaSupported()))[self showOnGlasses];
 }
 // Takes the glasses' complete track and latest state into _state, as a poll does for Spotify: a new track gets a new ticket,
 // lyrics through lrclib and no cover; the same track with a drifted clock re-sends the clock. The owner is chosen after the Spotify poll.

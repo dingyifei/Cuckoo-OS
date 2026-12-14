@@ -47,13 +47,14 @@ static NSDictionary *Now;
 static BOOL Stopped,Available=YES;   // the feed's stopped flag; glasses with the media caps and the switch on
 BOOL TIOMediaSourceAvailable(void){return Available;}
 NSDictionary *TIOMediaSwitchStatus(void){return @{@"notUpdating":@(Stopped)};}
-BOOL TIOMediaSupported(void){return NO;}
+static BOOL Supported;   // the media caps latch (glasses with bit 15 on this link)
+BOOL TIOMediaSupported(void){return Supported;}
 uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)
 NSDictionary *TIOMediaNowPlaying(void){return Now;}
 
 static BOOL SignedIn;
 static NSDictionary *Spotify;
-static unsigned Polls,Opens,Reopens,Clocks,StaleAssets;
+static unsigned Polls,Opens,Reopens,Clocks,StaleAssets,PlayCalls;
 static NSArray *OpenLyrics;   // the lyric rows of the last OPEN
 static BOOL HoldPoll,BridgeActive=YES;
 static double Backoff;static unsigned Choices;
@@ -68,6 +69,7 @@ static NSMutableArray<NSString *> *LookupIDs;
 - (NSString *)clientID{return @"fixture";}
 - (double)backoffUntil{return Backoff;}
 - (void)player:(void(^)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval))done{Polls++;if(HoldPoll)AnswerPoll=[done copy];else done(Spotify,TMSpotifyOK,0);}
+- (void)play:(void(^)(TMSpotifyErrorKind,NSTimeInterval))done{PlayCalls++;done(TMSpotifyOK,0);}
 @end
 @interface TMPlayer (OwnerTest)
 - (void)chooseOwner;
@@ -211,7 +213,8 @@ int main(int argc,char **argv){@autoreleasepool{
  }
 
  // T1: both sources describe this phone's Spotify song. Keep its cover and cached-id lookup through AMS refinement.
- SourceBridge *bridge=[SourceBridge new];bridge.snapshot=((TMMusicBridge *)[player valueForKey:@"bridge"]).snapshot;[player setValue:bridge forKey:@"bridge"];
+ SourceBridge *bridge=[SourceBridge new];bridge.snapshot=((TMMusicBridge *)[player valueForKey:@"bridge"]).snapshot;
+ bridge.command=((TMMusicBridge *)[player valueForKey:@"bridge"]).command;[player setValue:bridge forKey:@"bridge"];
  player.glasses=YES;SignedIn=YES;[Asks removeAllObjects];[LookupIDs removeAllObjects];Opens=0;
  Spotify=@{@"id":@"sp1",@"type":@"track",@"title":@" Local ",@"artist":@"artist",@"album":@"Album",@"duration_ms":@194500,
            @"playing":@YES,@"progress_ms":@0,@"image":[NSURL URLWithString:@"https://cover.invalid/image"]};
@@ -367,25 +370,27 @@ int main(int argc,char **argv){@autoreleasepool{
  // ("Play something on your iPhone") stays a signed-out status, so a signed-in empty page keeps Spotify's own status.
  Spotify=nil;Stopped=YES;[player refreshNow];Spin(.05);
  BOOL signedInStopped=!player.song&&[player.status isEqual:TIOText(@"music.anyApp.reconnecting")];
+ // P1-3: a more specific Spotify status (here rate limited) stays visible during the stop.
+ Backoff=NSProcessInfo.processInfo.systemUptime+60;[player refreshNow];BOOL spotifyError=[player.status isEqual:TIOText(@"music.status.rate")];Backoff=0;
  Stopped=NO;[player refreshNow];Spin(.05);BOOL signedInEmpty=!player.song&&[player.status isEqual:TIOText(@"music.nothing")];
  SignedIn=NO;BOOL signedOutEmpty=[player.status isEqual:TIOText(@"music.anyApp.idleArtist")];SignedIn=YES;
- printf("F2 status: signed in and stopped reconnecting %d, signed in and empty %d, signed out and empty %d\n",signedInStopped,signedInEmpty,signedOutEmpty);
- assert(signedInStopped&&signedInEmpty&&signedOutEmpty);
+ printf("F2 status: signed in and stopped reconnecting %d, Spotify error kept %d, signed in and empty %d, signed out and empty %d\n",signedInStopped,spotifyError,signedInEmpty,signedOutEmpty);
+ assert(signedInStopped&&spotifyError&&signedInEmpty&&signedOutEmpty);
 
  // F3: the lens opens the empty page before the glasses' media caps latch, so the card names Spotify. When the latch arrives,
  // one new-generation OPEN carries the any-app card: title, artist and lyric line. The same source again sends nothing; losing
  // it again sends the Spotify card once more.
  BridgeActive=YES;Available=NO;unsigned opens=Opens;[player resumeFromGlasses];Spin(.05);
  BOOL preLatch=Opens==opens+1&&[OpenLyrics.firstObject[@"text"] isEqual:TIOText(@"music.glasses.idleArtist")]&&[card()[@"title"] isEqual:TIOText(@"music.glasses.idleTitle")];
- Available=YES;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);
+ Supported=Available=YES;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);
  BOOL latched=Opens==opens+2&&[OpenLyrics.firstObject[@"text"] isEqual:TIOText(@"music.anyApp.idleArtist")]&&anyAppIdle();
  [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);OwnerTime+=1;[player refreshNow];Spin(.05);
  BOOL quiet=Opens==opens+2;
- Available=NO;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);
+ Available=NO;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);   // the switch goes off
  BOOL lost=Opens==opens+3&&[OpenLyrics.firstObject[@"text"] isEqual:TIOText(@"music.glasses.idleArtist")];Available=YES;
- printf("F3 idle card: before the latch Spotify %d, after it one any-app OPEN %d, unchanged source quiet %d, source lost %d\n",preLatch,latched,quiet,lost);
+ printf("F3 idle card: before the latch Spotify %d, after it one any-app OPEN %d, unchanged source quiet %d, switch off %d\n",preLatch,latched,quiet,lost);
  assert(preLatch&&latched&&quiet&&lost);
- [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);BridgeActive=NO;
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);BridgeActive=NO;Supported=NO;
 
  // A2-3: Spotify plays a song whose title is longer than the glasses' 96-byte title record; the feed has its first 96 bytes.
  // Marked truncated, that start is Spotify's own song (cover, controls); unmarked, only a whole title matches. The same for
@@ -460,6 +465,64 @@ int main(int argc,char **argv){@autoreleasepool{
   glassesAnswers[0],glassesAnswers[1],glassesAnswers[2],emptyAnswers[0],emptyAnswers[1],spotifyAnswers[0],spotifyAnswers[1]);
  assert(glassesAnswers[0]==1&&glassesAnswers[1]==1&&glassesAnswers[2]==1&&emptyAnswers[0]==1&&emptyAnswers[1]==1&&spotifyAnswers[0]==1&&spotifyAnswers[1]==1);
  BridgeActive=NO;Spotify=nil;
+ void (^notify)(void)=^{[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);};
+
+ // P2-1: the any-app idle card is on the lens and the link drops: the latch goes and the glasses close the page themselves.
+ // No OPEN is queued while it is down, by the feed's clear or by a poll. After the reconnect and the latch, the lens's
+ // RESUME sends the any-app card once. With "Show on glasses" off, a change of source sends nothing either.
+ BridgeActive=YES;Supported=Available=YES;OwnerTime+=1;[player refreshNow];Spin(.05);
+ unsigned cardAnswers=Opens+Reopens;BOOL cardUp=!player.song&&[OpenLyrics.firstObject[@"text"] isEqual:TIOText(@"music.anyApp.idleArtist")];
+ Supported=Available=NO;notify();OwnerTime+=1;[player refreshNow];Spin(.05);BOOL quietDown=Opens+Reopens==cardAnswers;
+ Supported=Available=YES;notify();BOOL quietUp=Opens+Reopens==cardAnswers;
+ [player resumeFromGlasses];Spin(.05);BOOL cardOnce=Opens+Reopens==cardAnswers+1&&[card()[@"title"] isEqual:TIOText(@"music.anyApp.idleTitle")];
+ player.glasses=NO;Available=NO;notify();BOOL hiddenQuiet=Opens+Reopens==cardAnswers+1;Available=YES;notify();player.glasses=YES;Spin(.05);
+ printf("P2-1 link drop with the idle card: card up %d, nothing while down %d, nothing at the latch %d, RESUME sends it once %d, glasses off quiet %d\n",
+  cardUp,quietDown,quietUp,cardOnce,hiddenQuiet);
+ assert(cardUp&&quietDown&&quietUp&&cardOnce&&hiddenQuiet);
+
+ // P2-2: the Spotify card went out before the latch. The latch arrives while a poll is out and that poll fails: the
+ // any-app card is sent on the failed answer.
+ Supported=Available=NO;notify();[player resumeFromGlasses];Spin(.05);
+ BOOL spotifyCardUp=[OpenLyrics.firstObject[@"text"] isEqual:TIOText(@"music.glasses.idleArtist")];unsigned cardOpens=Opens;
+ HoldPoll=YES;OwnerTime+=1;[player refreshNow];assert(AnswerPoll);
+ Supported=Available=YES;notify();BOOL leftToPoll=Opens==cardOpens;
+ PollAnswer heldLatch=AnswerPoll;AnswerPoll=nil;HoldPoll=NO;heldLatch(nil,TMSpotifyNetwork,0);
+ BOOL sentOnFailure=Opens==cardOpens+1&&[OpenLyrics.firstObject[@"text"] isEqual:TIOText(@"music.anyApp.idleArtist")];
+ printf("P2-2 latch during a failed poll: Spotify card first %d, left to the poll %d, any-app card on the failed answer %d\n",spotifyCardUp,leftToPoll,sentOnFailure);
+ assert(spotifyCardUp&&leftToPoll&&sentOnFailure);
+
+ // P2-4: the glasses cut a title inside a composed character sequence (between a letter and its combining accent): the cut
+ // start still matches Spotify's title. P1-4: an artist list longer than the 80-byte artist record, cut on a character
+ // boundary, matches Spotify's whole list.
+ Spotify=@{@"id":@"sp-accent",@"type":@"track",@"title":@"Cafe\u0301 de Flore",@"artist":@"Artist",@"album":@"Album",@"duration_ms":@300000,
+           @"playing":@YES,@"progress_ms":@0,@"image":coverURL};
+ feed(@"Cafe",TMN_TRUNC_TITLE);BOOL accentCut=!player.glassesSource&&[player.song[@"id"] isEqual:@"sp-accent"];
+ NSString *artists=@"Wiener Philharmoniker, Herbert von Karajan, Anne-Sophie Mutter, Mstislav Rostropovich, Mark Zeltser";
+ NSData *artistBytes=[artists dataUsingEncoding:NSUTF8StringEncoding];assert(artistBytes.length>TMN_ARTIST_BYTES);
+ NSString *artistHead=[[NSString alloc]initWithData:[artistBytes subdataWithRange:NSMakeRange(0,TMN_ARTIST_BYTES)] encoding:NSUTF8StringEncoding];assert(artistHead.length);
+ Spotify=@{@"id":@"sp-artists",@"type":@"track",@"title":@"Triple Concerto",@"artist":artists,@"album":@"Album",@"duration_ms":@300000,
+           @"playing":@YES,@"progress_ms":@0,@"image":coverURL};
+ Now=@{@"title":@"Triple Concerto",@"artist":artistHead,@"album":@"Album",@"playing":@YES,@"progress_ms":@0,@"duration_ms":@300000,@"rate":@1,
+       @"truncated":@(TMN_TRUNC_ARTIST)};notify();
+ BOOL artistCut=!player.glassesSource&&[player.song[@"id"] isEqual:@"sp-artists"];
+ printf("P2-4 title cut inside a combining sequence is Spotify %d; P1-4 artist list cut to 80 bytes is Spotify %d\n",accentCut,artistCut);
+ assert(accentCut&&artistCut);
+
+ // P1-1 (last: it starts the phone's 1.5 s follow-up): signed in, the last poll holds a paused Spotify song, the feed stops
+ // and the lens shows the idle card that leaves (F1). A lens PLAY resumes Spotify, with no transfer, instead of reopening
+ // the card; Spotify playing then takes the page.
+ Spotify=@{@"id":@"sp-paused",@"type":@"track",@"title":@"Spotify paused",@"artist":@"Someone",@"album":@"Album",@"duration_ms":@200000,
+           @"playing":@NO,@"progress_ms":@0,@"image":coverURL};
+ Publish(@"Apple song",200000,0,YES);assert(shows(@"Apple song"));
+ Stopped=YES;clear();assert(!player.song&&anyAppIdle());
+ unsigned lensAnswers=Opens+Reopens,plays=PlayCalls;
+ ((TMMusicBridge *)[player valueForKey:@"bridge"]).command(@{@"event":@(TM_PLAY),@"request":@201});
+ BOOL playedSpotify=PlayCalls==plays+1&&Opens+Reopens==lensAnswers;
+ Spotify=@{@"id":@"sp-paused",@"type":@"track",@"title":@"Spotify paused",@"artist":@"Someone",@"album":@"Album",@"duration_ms":@200000,
+           @"playing":@YES,@"progress_ms":@0,@"image":coverURL};
+ OwnerTime+=1;[player refreshNow];Spin(.05);BOOL spotifyPage=!player.glassesSource&&[player.song[@"id"] isEqual:@"sp-paused"]&&player.playing;
+ printf("P1-1 lens PLAY on the stopped feed's idle card: Spotify play called and no card reopened %d, Spotify takes the page %d\n",playedSpotify,spotifyPage);
+ assert(playedSpotify&&spotifyPage);Stopped=NO;BridgeActive=NO;
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");

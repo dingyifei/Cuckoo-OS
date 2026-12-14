@@ -376,6 +376,15 @@ static void BenchTests(void){
  ResetGlasses();OTAStage=2;
  assert(![player benchShowTitle:@"Demo song" artist:@"Bench" playing:NO positionMs:0 durationMs:TGB_LYRIC_DURATION_MS lyrics:TGBLyricRows(fixture)]);
  Spin(0.4);assert(!player.benchActive&&[player.status isEqual:blocked]&&Log.count==0);OTAStage=0;
+ // A lens RESUME during a firmware stage, its request id repeated three times while no session is up (each copy reaches
+ // the player since c37(75)): nothing is sent and no file is in flight. Back at stage 0, one more copy opens the page once.
+ ResetGlasses();OTAStage=2;
+ for(unsigned i=0;i<3;i++){Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,66));Spin(0.1);}
+ Spin(0.4);BOOL stageQuiet=Log.count==0&&!TMMusicFileInFlight();OTAStage=0;
+ Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,66));
+ BOOL openedOnce=SpinUntil(3,^BOOL{return MusicOps[TM_OPEN]==1&&GM->active&&!TMMusicFileInFlight();});Spin(0.3);openedOnce&=MusicOps[TM_OPEN]==1;
+ printf("  RESUME copies during a firmware stage: nothing sent %d; at stage 0 one OPEN %d\n",stageQuiet,openedOnce);
+ assert(stageQuiet&&openedOnce);
  printf("  test bench song: lyric rows clipped to 240 B on the glasses, play/pause local, RESUME reopens, stop closes, OTA stage blocks\n");
 }
 
