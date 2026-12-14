@@ -363,7 +363,7 @@ NSDictionary *TIOMediaWireLogSnapshot(void){
 static NSString *Status8(unsigned v){return v==0xff?@"-":[NSString stringWithFormat:@"%u",v];}
 static unsigned B(uint32_t w,unsigned i){return (w>>(8*i))&255u;}
 /* What the counters say in plain words, first match wins. The AMS phase numbers are media_ams.h's TMAPhase (5 READY). */
-static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
+static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked,unsigned pages){
  unsigned install=B(w[TMC_W_INSTALL],0),live=B(w[TMC_W_STATE],0),phase=B(w[TMC_W_STATE],3),site=B(w[TMC_W_FAIL],0),off=B(w[TMC_W_FAIL],3);
  if(install==TMC_INSTALL_REFUSED_LITERALS||install==TMC_INSTALL_REFUSED_WORDS)return @"Not installed: this firmware's stock code differs from what the music hook expects.";
  if(!B(w[TMC_W_INSTALL],3))return @"Off on the glasses: the switch they stored is off.";
@@ -372,8 +372,11 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
  if(site||off)return [NSString stringWithFormat:@"AMS stopped for this boot (%@). It starts again after the glasses restart.",site?@"a Bluetooth step failed: see Feed glasses failure":off==TMC_OFF_DEADLINE?@"no answer within 5 s, on firmware before the overdue mark":off==TMC_OFF_SWITCH?@"switched off":@"lock anchor lost"];
  if(phase==5){
   unsigned sent=w[TMC_W_SENT_STATE]+w[TMC_W_SENT_TITLE]+w[TMC_W_SENT_ARTIST]+w[TMC_W_SENT_ALBUM]+w[TMC_W_SENT_TRACK];
-  return sent?@"AMS running and records sent to the phone.":w[TMC_W_SEND_FAILS]?[NSString stringWithFormat:@"AMS running, but no record reached the phone: the glasses' link refused %u send(s).",w[TMC_W_SEND_FAILS]]:
+  NSString *running=sent?@"AMS running and records sent to the phone.":w[TMC_W_SEND_FAILS]?[NSString stringWithFormat:@"AMS running, but no record reached the phone: the glasses' link refused %u send(s).",w[TMC_W_SEND_FAILS]]:
    @"AMS running, but no record sent yet: the iPhone has sent no song information since it started.";
+  // TMG25 (page 13): running with no Remote Command found on this link means no controls for any app.
+  if(pages>TMC_W_RC/TMC_WORDS_PER_PAGE&&!(w[TMC_W_RC]&0xffffu))running=[running stringByAppendingString:@" The iPhone offered no Remote Command on this link: no controls."];
+  return running;
  }
  // Why the start check has not passed, or that it has not been tried (it runs only after an ANCS write or subscribe completion).
  NSString *last=blocked.count?[NSString stringWithFormat:@"last blocked by %@",[blocked componentsJoinedByString:@", "]]:@"no ANCS write or subscribe completion yet";
@@ -400,7 +403,33 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked){
   } }
  return live==TMR_LIVE_RUNNING?@"AMS running.":[NSString stringWithFormat:@"AMS starting: %u search(es), %u AMS result(s).",w[TMC_W_SEARCHES],w[TMC_W_AMS_RESULTS]];
 }
+static NSString *Hex8(unsigned v){return v==0xff?@"-":[NSString stringWithFormat:@"0x%02x",v];}   // an ATT status as the peer studies write it
 static NSString *Ms16(uint32_t start,uint32_t d){return !start||d==0xffffu?@"-":[NSString stringWithFormat:@"+%u ms",d];}
+/* TMG25 remote commands, counter page 13 (words 52-55, media_codec.h TMC_W_RC*). Firmware before TMG25 answers pages 0 to 12 only
+ * (its reply's page count), so there the row says not available; a set read with fewer pages never shows zeros as counts. */
+static NSString *ControlsRow(const uint32_t *w,unsigned pages){
+ if(pages<=TMC_W_RC/TMC_WORDS_PER_PAGE)return @"not available: the glasses' firmware has no remote commands (before TMG25)";
+ uint32_t rc=w[TMC_W_RC],list=w[TMC_W_RC_LIST],n=w[TMC_W_RC_COUNTS],last=w[TMC_W_RC_LAST];
+ return [NSString stringWithFormat:@"Remote Command %@ (lookup %@, subscribe %@); list %@, notifications %u; writes %u, completions %u, refused before a write %u, failed %u; last status %@, hand-off %u ms, write to completion %@",
+  rc&0xffffu?[NSString stringWithFormat:@"handle 0x%04x",rc&0xffffu]:@"not found",Status8(B(rc,2)),Status8(B(rc,3)),
+  B(list,2)?[NSString stringWithFormat:@"0x%04x",list&0xffffu]:@"not known",B(list,3),B(n,0),B(n,1),B(n,2),B(n,3),
+  Hex8(B(last,0)),B(last,1),(last>>16)==0xffffu?@"-":[NSString stringWithFormat:@"%u ms",last>>16]];
+}
+/* The phone's own side of the remote link: what the probe found and the last command's outcome (MediaRemote.h). */
+static NSString *RemoteRow(void){
+ NSDictionary *s=TIOMediaRemoteState();NSArray *supports=@[@"not asked",@"asking",@"yes",@"no answer (firmware before TMG25)"];
+ NSArray *outcomes=@[@"pending",@"ok",@"no answer",@"refused",@"unsupported",@"busy",@"not ready",@"not sent"];
+ NSArray *commands=@[@"play",@"pause",@"toggle",@"next",@"previous"];
+ unsigned support=[s[@"support"] unsignedIntValue],flags=[s[@"flags"] unsignedIntValue];NSDictionary *last=s[@"last"];
+ NSString *head=[NSString stringWithFormat:@"%@%@, %lu sent (%lu failed), %lu replies",support<supports.count?supports[support]:@"?",
+  support==TIOMediaRemoteYes?[NSString stringWithFormat:@" (flags %u, list 0x%04x)",flags,[s[@"supported"] unsignedIntValue]]:@"",
+  Counts.remoteRequests,Counts.remoteFailed,Counts.remoteReplies];
+ if(!last)return head;
+ unsigned command=[last[@"command"] unsignedIntValue],outcome=[last[@"outcome"] unsignedIntValue];int result=[last[@"result"] intValue];
+ return [head stringByAppendingFormat:@"; last %@ from the %@: %@%@, result %@, status %@, %.0f s ago",command<commands.count?commands[command]:@"?",
+  [last[@"origin"] unsignedIntValue]==TMQ_FROM_LENS?@"lens":@"phone",outcome<outcomes.count?outcomes[outcome]:@"?",[last[@"late"] boolValue]?@" (late)":@"",
+  result<0?@"-":[NSString stringWithFormat:@"%d",result],Hex8([last[@"status"] unsignedIntValue]),Now()-[last[@"at"] doubleValue]];
+}
 static NSString *StepsRow(const uint32_t *w){
  uint32_t s=w[TMC_W_SUBSCRIBE_MS],dd=w[TMC_W_DONE_DELTAS],po=w[TMC_W_PLAYER_OVERDUE];unsigned over=B(po,2);
  return [NSString stringWithFormat:@"subscribe call at %@; subscribe done %@, track done %@, player done %@; overdue %u%@",
@@ -427,7 +456,7 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
  uint32_t fw=w[TMC_W_FAIL];
  NSString *failure=!B(fw,0)&&!B(fw,3)?@"none":[NSString stringWithFormat:@"%@ (phase %u, status %@, at %u ms); off: %@ (phase %u, at %u ms)",pick(fails,B(fw,0)),B(fw,1),Status8(B(fw,2)),
   w[TMC_W_FAIL_MS],pick(offs,B(fw,3)),w[TMC_W_OFF_PHASE]&255u,w[TMC_W_OFF_MS]];
- return @[@[@"Feed glasses counters",read],@[@"Feed glasses diagnosis",GlassesDiagnosis(w,why)],
+ return @[@[@"Feed glasses counters",read],@[@"Feed glasses diagnosis",GlassesDiagnosis(w,why,Glasses.pages)],
   @[@"Feed glasses install",[NSString stringWithFormat:@"%@, guard %@ (%u ms), installed at %u ms, anchor %@, switch %@, live %@, phase %u",pick(installs,B(w[TMC_W_INSTALL],0)),
     B(w[TMC_W_INSTALL],1)?@"seen":@"not seen",w[TMC_W_GUARD_MS],w[TMC_W_INSTALL_MS],B(w[TMC_W_INSTALL],2)?@"ok":@"absent",B(w[TMC_W_INSTALL],3)?@"on":@"off",
     pick(lives,B(w[TMC_W_STATE],0)),B(w[TMC_W_STATE],3)]],
@@ -452,7 +481,8 @@ static NSArray<NSArray<NSString *> *> *GlassesRows(void){
       w[TMC_W_BAD_FIRST],w[TMC_W_BAD_LAST],w[TMC_W_BAD_LAST_MS]]:@""]],
   @[@"Feed glasses records sent",[NSString stringWithFormat:@"state %u, title %u, artist %u, album %u, track %u; refused %u, busy reads %u",w[TMC_W_SENT_STATE],
     w[TMC_W_SENT_TITLE],w[TMC_W_SENT_ARTIST],w[TMC_W_SENT_ALBUM],w[TMC_W_SENT_TRACK],w[TMC_W_SEND_FAILS],w[TMC_W_SNAPSHOT_BUSY]]],
-  @[@"Feed glasses clock",[NSString stringWithFormat:@"%u ms at read, reads %u, events ours %u, switch generation %u",w[TMC_W_NOW_MS],w[TMC_W_READS],w[TMC_W_CLAIMED],w[TMC_W_SWITCH_GEN]]]];
+  @[@"Feed glasses clock",[NSString stringWithFormat:@"%u ms at read, reads %u, events ours %u, switch generation %u",w[TMC_W_NOW_MS],w[TMC_W_READS],w[TMC_W_CLAIMED],w[TMC_W_SWITCH_GEN]]],
+  @[@"Feed glasses controls",ControlsRow(w,Glasses.pages)]];
 }
 static NSString *Age(NSNumber *seconds){double s=seconds.doubleValue;return s<0?@"never":[NSString stringWithFormat:@"%.0f s ago",s];}
 NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void){
@@ -475,7 +505,7 @@ NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void){
           @[@"Feed last record",Age(d[@"lastRecordAge"])],
           @[@"Feed songs",[NSString stringWithFormat:@"complete %@, dropped %@, pending %@, resend asks %@",d[@"setsComplete"],d[@"setsDropped"],d[@"pendingSets"],d[@"resendQueries"]]],
           @[@"Feed switch requests",[NSString stringWithFormat:@"%@ sent (%@ failed), %@ replies",d[@"requests"],d[@"requestsFailed"],d[@"replies"]]],
-          @[@"Feed last reply",reply],@[@"Feed player",source]];
+          @[@"Feed last reply",reply],@[@"Feed controls",RemoteRow()],@[@"Feed player",source]];
  return [base arrayByAddingObjectsFromArray:GlassesRows()];
 }
 #endif

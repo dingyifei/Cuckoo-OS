@@ -5,6 +5,7 @@
 #import "MediaRuntimeHarness.h"
 #import "MediaFeed.h"
 #import "WireLog.h"
+#import "MediaRemote.h"
 
 /* Only the three source-selection properties the diagnostics read. */
 static BOOL Demo,GlassesSong,SignedIn;
@@ -133,6 +134,9 @@ int main(void){
   uint32_t want[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)want[i]=1000+i;
   want[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;want[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8;want[TMC_W_SUBSCRIBE]=0x00ffffffu;
   want[TMC_W_WRITES]=0xffffffffu;want[TMC_W_FAIL]=0;want[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;want[TMC_W_OFF_PHASE]=0;
+  // TMG25, page 13 (words 52-55) as the controls lane's C1b run read them: handle 0x31 found (lookup 0, subscribe 0), list 0x1f
+  // known with 1 notification, 5 writes, 4 completions, 1 refused, 0 failed; last status 0, hand-off 3 ms, 772 ms to completion.
+  want[TMC_W_RC]=0x00000031u;want[TMC_W_RC_LIST]=0x0101001fu;want[TMC_W_RC_COUNTS]=0x00010405u;want[TMC_W_RC_LAST]=0x03040300u;
   for(unsigned pg=0;pg<TMC_PAGES;pg++){
    NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS&&q.on==pg);
    TMCPage c={.request=q.request,.page=(uint8_t)pg,.pages=TMC_PAGES};for(unsigned i=0;i<4;i++){unsigned k=pg*4+i;c.words[i]=k<TMC_WORDS?want[k]:0;}
@@ -149,7 +153,7 @@ int main(void){
   NSUInteger tms=0,pages=0;for(NSUInteger i=n0;i<Notes.count;i++){if([Notes[i][@"kind"] isEqual:@"media.tms"]&&[Notes[i][@"fields"][@"op"] isEqual:@(TMQ_COUNTERS)])tms++;if([Notes[i][@"kind"] isEqual:@"media.counters"])pages++;
    for(id v in [Notes[i][@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);}
   CHECK(tms==TMC_PAGES&&pages==TMC_PAGES+1);   // one stale page noted too
-  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==8+12);Clean(nil);
+  NSArray *gr=TIOMediaWireLogRows();CHECK(gr.count==9+13);Clean(nil);
   NSDictionary *byLabel=ByLabel(gr);
   CHECK([byLabel[@"Feed glasses counters"] isEqual:([NSString stringWithFormat:@"0 s ago, %u pages",(unsigned)TMC_PAGES])]);
   CHECK([byLabel[@"Feed glasses diagnosis"] hasPrefix:@"AMS started earlier on this boot (1004 link(s) adopted, 1007 start(s)), but has not started since the last disconnect"]);   // the fixture's numbers: phase byte 0, starts non-zero
@@ -161,6 +165,7 @@ int main(void){
   // Words 40-43, TMG24 (102): 1041 is subscribe done +1041 ms, track done +0 ms; 1042's byte 2 (overdue) is 0.
   CHECK([byLabel[@"Feed glasses steps"] isEqual:@"subscribe call at 1040 ms; subscribe done +1041 ms, track done +0 ms, player done +1042 ms; overdue 0"]);
   CHECK([byLabel[@"Feed glasses records sent"] isEqual:@"state 1027, title 1028, artist 1029, album 1030, track 1031; refused 1032, busy reads 1033"]);
+  CHECK([byLabel[@"Feed glasses controls"] isEqual:@"Remote Command handle 0x0031 (lookup 0, subscribe 0); list 0x001f, notifications 1; writes 5, completions 4, refused before a write 1, failed 0; last status 0x00, hand-off 3 ms, write to completion 772 ms"]);
   // Not again within 5 s unless asked; again after.
   s0=CounterSends();Advance(1);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0);Advance(5);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0+1);
   // No answer: after 3 s the read stops and says so; tried again only 30 s later.
@@ -171,6 +176,37 @@ int main(void){
   Advance(4);NSDictionary *after=ByLabel(TIOMediaWireLogRows());
   CHECK([after[@"Feed glasses counters"] isEqual:([NSString stringWithFormat:@"no answer to the last re-read; showing the read from 43 s ago, %u pages",(unsigned)TMC_PAGES])]);
   CHECK(after[@"Feed glasses diagnosis"]!=nil);
+
+  // 7b. TMG24 answers 13 pages (0-12): words 52-55 never arrive, and the row says the firmware has none rather than show zeros.
+  //     Not yet read, and with a handle missing on TMG25: "not found", and the diagnosis says there are no controls.
+  { Advance(31);TIOMediaWireLogReadCounters(YES);uint32_t old24[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)old24[i]=want[i];
+    for(unsigned pg=0;pg<TMC_PAGES-1;pg++){
+     NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS&&q.on==pg);
+     TMCPage c={.request=q.request,.page=(uint8_t)pg,.pages=TMC_PAGES-1};for(unsigned i=0;i<4;i++)c.words[i]=old24[pg*4+i];
+     uint8_t out[32],car[74];tmc_encode(out,&c);tms_carrier(car,out,true);
+     CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:car length:74]}}));Drain();
+    }
+    NSDictionary *tmg24rows=ByLabel(TIOMediaWireLogRows());
+    CHECK([tmg24rows[@"Feed glasses counters"] isEqual:@"0 s ago, 13 pages"]);
+    CHECK([tmg24rows[@"Feed glasses controls"] isEqual:@"not available: the glasses' firmware has no remote commands (before TMG25)"]);
+    uint32_t norc[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)norc[i]=want[i];
+    norc[TMC_W_STATE]=TMR_LIVE_RUNNING|1u<<8|5u<<24;norc[TMC_W_RC]=0xffff0000u;norc[TMC_W_RC_LIST]=0;norc[TMC_W_RC_COUNTS]=0;norc[TMC_W_RC_LAST]=0xffff00ffu;
+    Advance(31);TIOMediaWireLogReadCounters(YES);AnswerCounters(norc);NSDictionary *none=ByLabel(TIOMediaWireLogRows());
+    CHECK([none[@"Feed glasses controls"] isEqual:@"Remote Command not found (lookup -, subscribe -); list not known, notifications 0; writes 0, completions 0, refused before a write 0, failed 0; last status -, hand-off 0 ms, write to completion -"]);
+    CHECK([none[@"Feed glasses diagnosis"] isEqual:@"AMS running and records sent to the phone. The iPhone offered no Remote Command on this link: no controls."]);
+    printf("counter page 13: decoded on TMG25 (14 pages), not available on TMG24 (13 pages), no Remote Command named in the diagnosis\n");
+  }
+  // 7c. The phone's own side (MediaRemote.h): the probe's answer and the last command's outcome, numbers and fixed words only.
+  { TIOMediaRefresh();Advance(0.1);CHECK(RemoteSent.count>0);TMQCommand p=RemoteAt(RemoteSent.count-1);CHECK(p.command==TMQ_RC_PROBE);
+    CHECK(TIOMediaConsume(RemoteReplyEvent(Device,p,TMR_OK,0xff,TMR_RC_FOUND|TMR_RC_LIST,0x001f)));Drain();
+    CHECK(TIOMediaRemoteSend(TMQ_RC_NEXT,TMQ_FROM_LENS));TMQCommand c=RemoteAt(RemoteSent.count-1);
+    CHECK(TIOMediaConsume(RemoteReplyEvent(Device,c,TMR_WRITE_FAILED,0x85,TMR_RC_FOUND|TMR_RC_LIST,0x001f)));Drain();Advance(2);
+    NSString *row=ByLabel(TIOMediaWireLogRows())[@"Feed controls"];
+    CHECK([row hasPrefix:@"yes (flags 3, list 0x001f), "]&&[row hasSuffix:@"; last next from the lens: refused, result 7, status 0x85, 2 s ago"]);
+    NSString *note=nil;for(NSDictionary *n in Notes)if([n[@"kind"] isEqual:@"media.tms"]&&[n[@"fields"][@"request"] isEqual:@(c.request)])note=n[@"fields"][@"command"];
+    CHECK([note isEqual:@(TMQ_RC_NEXT)]);Clean(nil);
+    printf("Feed controls: %s\n",row.UTF8String);
+  }
 
   // 8. The late-install gap in plain words: installed, nothing started (no ANCS event yet, or adopted but blocked).
   uint32_t gap[TMC_WORDS]={0};gap[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;gap[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8;
@@ -232,6 +268,7 @@ int main(void){
   CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS paused or stopped on the current link: ANCS restarted discovery (Service Changed stops 1). The glasses resume by themselves at the iPhone's next answer; after a failure it waits for a reconnect."]);
   // Running and sending; running with every send refused; stopped by the deadline; refused.
   uint32_t run[TMC_WORDS];memcpy(run,gap,sizeof run);run[TMC_W_STATE]=TMR_LIVE_RUNNING|1u<<8|5u<<24;run[TMC_W_START_FIRES]=1;run[TMC_W_SEARCHES]=1;run[TMC_W_SENT_STATE]=3;
+  run[TMC_W_RC]=0x31;   // TMG25: a Remote Command on this link (7b covers the case without one)
   TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS running and records sent to the phone."]);
   run[TMC_W_SENT_STATE]=0;run[TMC_W_SEND_FAILS]=4;
   TIOMediaWireLogReadCounters(YES);AnswerCounters(run);CHECK([ByLabel(TIOMediaWireLogRows())[@"Feed glasses diagnosis"] isEqual:@"AMS running, but no record reached the phone: the glasses' link refused 4 send(s)."]);
