@@ -167,6 +167,7 @@ bool media_native_message(TMedia *m, const uint8_t *data, unsigned bytes, bool a
   uint8_t raw[32]; TMQCommand q;
   if (!tms_uncarrier(data, bytes, raw, false)) return false;
   if (!tmq_decode(raw, sizeof raw, &q) || !m || m->magic != MEDIA_MAGIC) return true;   /* ours, dropped */
+  if (q.op == TMQ_REMOTE) return true;                 /* op 3 (remote commands): no handler yet, dropped as TMG24 drops it */
   if (q.op == TMQ_COUNTERS) {                          /* read-only: one page per request; nothing else changes */
     m->cnt.reads++;
     TMCPage c = {.request = q.request, .page = q.on, .pages = TMC_PAGES};

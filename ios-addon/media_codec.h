@@ -24,6 +24,17 @@
  *   TMC1 record in the TMR: carrier, one per request, nothing unasked:
  *   TMC1: 0 "TMC1" | 4 version 1 | 5 page | 6 pages | 7 zero | 8 request | 12..27 four u32 (words 4 x page ..) | 28 CRC.
  *   Earlier firmware drops op 2 without a reply; earlier phones never send it and ignore a TMC1 record.
+ *   Remote command (TMG25): TMQ1 op 3 asks the glasses to write one AMS Remote Command to the iPhone (Apple's public AMS
+ *   specification: one byte, the RemoteCommandID):
+ *   TMQ1: 0 "TMQ1" | 4 version 1 | 5 op 3 | 6 RemoteCommandID 0..13, or TMQ_RC_PROBE | 7 origin (TMQ_FROM_*; 0 on the probe) |
+ *         8 request (u32, non-zero) | 12..27 zero | 28 CRC.
+ *   The probe is answered and never acted on: a reply means the glasses take op 3. One TMR1 per request:
+ *   TMR1: 0 "TMR1" | 4 version 1 | 5 op 3 | 6 the command | 7 result (TMR_*) | 8 request | 12 live state | 13 origin |
+ *         14 status (the iPhone's ATT status for TMR_WRITE_FAILED after a write, the call's return for one refused at once,
+ *         the TMR_WHY_* bits for TMR_NOT_READY; 0xff none) | 15 flags (TMR_RC_*) | 16 supported commands (u16, bit n =
+ *         RemoteCommandID n; meaningful with TMR_RC_LIST) | 18..27 zero | 28 CRC.
+ *   TMG24 drops op 3 without a reply (its decode takes ops 0 to 2 only); phones before C38 never send it, and their TMR1
+ *   decode refuses op 3 and every result above TMR_UNAVAILABLE.
  *
  * Storage: TMS1, the 20-byte record in /mnt/nand_data/turbo_media_v1_{0,1}.cfg (media_store.h). */
 #include <stdbool.h>
@@ -45,7 +56,10 @@ typedef struct {
   uint8_t text[TMN_PAGE_BYTES];                                    /* TITLE, ARTIST, ALBUM */
 } TMNRecord;
 
-enum { TMQ_QUERY = 0, TMQ_SET = 1, TMQ_COUNTERS = 2 };
+enum { TMQ_QUERY = 0, TMQ_SET = 1, TMQ_COUNTERS = 2, TMQ_REMOTE = 3 };
+/* AMS RemoteCommandID (Apple's AMS specification, Table A-1); 14..254 are reserved there and refused here. */
+enum { TMQ_RC_PLAY = 0, TMQ_RC_PAUSE = 1, TMQ_RC_TOGGLE = 2, TMQ_RC_NEXT = 3, TMQ_RC_PREVIOUS = 4, TMQ_RC_LAST = 13, TMQ_RC_PROBE = 0xff };
+enum { TMQ_FROM_PHONE = 1, TMQ_FROM_LENS = 2 };   /* a button on the phone, or a lens key the phone relays */
 /* The counter words (TMC1), in page order. Byte-packed words list their bytes from the low end. Statuses read 0xff while
  * the operation has not happened. Counts are since boot. TMC_W_COMPLETIONS changed meaning in TMG24 (93): before, the
  * completions claimed after our AMS result; from (93), the one claimed before it (stock sends the completion first). */
@@ -99,6 +113,11 @@ enum {
   TMC_W_RESUME_MS,       /* tick of the last resume (0: none) */
   TMC_W_PAUSE_MS,        /* tick of the last Service Changed pause (0: none) */
   TMC_W_RESUME_BLOCKED,  /* last refused check's TMC_RB_* bits | times the refusal reason changed (8) | phase at the last pause | resumes on this link since READY */
+  /* Appended in TMG25 (remote commands, TMQ1 op 3); never renumber. Counts saturate here for display only. */
+  TMC_W_RC = 52,         /* Remote Command handle on this link (16, 0 none) | its lookup status (8) | its subscribe completion status (8) */
+  TMC_W_RC_LIST,         /* supported-command mask (16) | list known on this link (8) | Remote Command notifications (8) */
+  TMC_W_RC_COUNTS,       /* writes issued (8) | their completions (8) | commands refused before a write: stale, not ready, busy (8) | completions with a non-zero status (8) */
+  TMC_W_RC_LAST,         /* last completion status (8) | last hand-off, post to the control thread in ms (8) | last write to completion in ms (16) */
   TMC_WORDS,
   TMC_WORDS_PER_PAGE = 4,
   TMC_PAGES = (TMC_WORDS + TMC_WORDS_PER_PAGE - 1) / TMC_WORDS_PER_PAGE
@@ -115,6 +134,19 @@ enum { TMC_FAIL_NONE = 0, TMC_FAIL_DISCOVER_CALL, TMC_FAIL_SEARCH, TMC_FAIL_SUBS
        TMC_FAIL_EU_FIND };   /* appended (never renumber): the Entity Update lookup missed or gave handle 0 */
 enum { TMC_OFF_NONE = 0, TMC_OFF_DEADLINE, TMC_OFF_ANCHOR, TMC_OFF_SWITCH };
 enum { TMR_OK = 0, TMR_BLOCKED = 1, TMR_INVALID = 2, TMR_STORAGE = 3, TMR_UNAVAILABLE = 4 };
+/* Op 3 results (TMR_OK: the probe was answered, or the iPhone accepted the write: "the command has been successfully
+ * forwarded to the active media player", which does not say the player acted on it):
+ *   TMR_STALE         not written: the glasses' control thread did not take it within TMR_RC_STALE_MS, or a newer command took its place
+ *   TMR_NOT_READY     not written: AMS is not running on this link or has no Remote Command (status: TMR_WHY_* bits)
+ *   TMR_WRITE_FAILED  the iPhone answered the write with an ATT error, or the call refused it at once (status: the code)
+ *   TMR_UNSUPPORTED   not written: the iPhone's list of supported commands is known, not empty, and lacks this one
+ *   TMR_NO_ANSWER     written (or being written), no answer within TMR_RC_REPLY_MS: it may still act
+ *   TMR_BUSY          not written: an earlier command still waits for the iPhone's answer */
+enum { TMR_STALE = 5, TMR_NOT_READY = 6, TMR_WRITE_FAILED = 7, TMR_UNSUPPORTED = 8, TMR_NO_ANSWER = 9, TMR_BUSY = 10, TMR_RESULT_LAST = TMR_BUSY };
+enum { TMR_RC_FOUND = 1u, TMR_RC_LIST = 2u };   /* op 3 flags: a Remote Command handle on this link; its supported list is known */
+enum { TMR_WHY_INSTALL = 1u, TMR_WHY_DISABLED = 2u, TMR_WHY_PHASE = 4u, TMR_WHY_NO_RC = 8u, TMR_WHY_LINK = 16u, TMR_WHY_POST = 32u,
+       TMR_WHY_LOCK = 64u };   /* not installed; off this boot; AMS not READY; no Remote Command; the link changed or ANCS is busy; the post failed; the lock failed */
+enum { TMR_RC_STALE_MS = 1000, TMR_RC_REPLY_MS = 1000 };   /* the stale bound of a queued command; the latest reply after a post */
 enum {
   TMR_LIVE_OFF = 0,        /* switch off, or not installed */
   TMR_LIVE_WAITING = 1,    /* switch on, the boot guard has not decided "on" yet */
@@ -124,8 +156,10 @@ enum {
   TMR_LIVE_REFUSED = 5,    /* the five stock words did not match: never installed on this firmware */
   TMR_LIVE_LAST = TMR_LIVE_REFUSED
 };
-typedef struct { uint32_t request; uint8_t op, on; } TMQCommand;
-typedef struct { uint32_t request; uint8_t op, on, result, live; } TMRReply;
+/* command and origin are op 3's (bytes 6 and 7); on is ops 0 to 2's byte 6. */
+typedef struct { uint32_t request; uint8_t op, on, command, origin; } TMQCommand;
+/* command, origin, status, flags and supported are op 3's; on is ops 0 and 1's byte 6. */
+typedef struct { uint32_t request; uint8_t op, on, result, live, command, origin, status, flags; uint16_t supported; } TMRReply;
 typedef struct { uint32_t request; uint8_t page, pages; uint32_t words[TMC_WORDS_PER_PAGE]; } TMCPage;
 
 uint32_t tmn_crc(const uint8_t *, size_t);

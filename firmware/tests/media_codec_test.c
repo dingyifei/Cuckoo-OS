@@ -4,6 +4,7 @@
 #include "../src/media-v1/media_parse.h"
 #include "../src/media-v1/media_store.h"
 #include "../src/media-v1/media_uplink.h"
+#include "media_op3_vectors.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -47,12 +48,14 @@ static void codec(void) {
   tmr_encode(raw, &rp); assert(tmr_decode(raw, 32, &rp2) && rp2.live == TMR_LIVE_RESTART);
   rp.live = TMR_LIVE_LAST + 1; tmr_encode(raw, &rp); assert(!tmr_decode(raw, 32, &rp2));
   // TMQ1 op 2 (counters): byte 6 is the page, below TMC_PAGES; ops above 2 stay refused. TMR1 never carries op 2.
-  assert(TMC_PAGES * TMC_WORDS_PER_PAGE >= TMC_WORDS && TMC_PAGES < 256 && TMC_WORDS == 52 && TMC_PAGES == 13);   /* TMG24 (94) appended words 38 and 39, (102) words 40 to 43, TMG25 44 to 47, P4-resume 48 to 51 */
+  assert(TMC_PAGES * TMC_WORDS_PER_PAGE >= TMC_WORDS && TMC_PAGES < 256 && TMC_WORDS == 56 && TMC_PAGES == 14);   /* TMG24 (94) appended words 38 and 39, (102) words 40 to 43, TMG25 44 to 47, P4-resume 48 to 51, TMG25 remote commands 52 to 55 */
+  assert(TMC_W_RC == 52 && TMC_W_RC_LIST == 53 && TMC_W_RC_COUNTS == 54 && TMC_W_RC_LAST == 55);
   q = (TMQCommand){.request = 9, .op = TMQ_COUNTERS, .on = 0};
   for (unsigned pg = 0; pg < TMC_PAGES; pg++) { q.on = (uint8_t)pg; tmq_encode(raw, &q); assert(tmq_decode(raw, 32, &q2) && q2.op == TMQ_COUNTERS && q2.on == pg && q2.request == 9); }
   q.on = TMC_PAGES; tmq_encode(raw, &q); assert(!tmq_decode(raw, 32, &q2));
   q.on = 0; q.request = 0; tmq_encode(raw, &q); assert(!tmq_decode(raw, 32, &q2));
-  q = (TMQCommand){.request = 9, .op = 3, .on = 0}; tmq_encode(raw, &q); assert(!tmq_decode(raw, 32, &q2));
+  q = (TMQCommand){.request = 9, .op = 4, .on = 0}; tmq_encode(raw, &q); assert(!tmq_decode(raw, 32, &q2));   /* op 4 and above: refused */
+  q = (TMQCommand){.request = 9, .op = TMQ_REMOTE, .on = 1}; tmq_encode(raw, &q); assert(!tmq_decode(raw, 32, &q2));   /* op 3 needs an origin */
   q = (TMQCommand){.request = 9, .op = TMQ_COUNTERS, .on = 1}; tmq_encode(raw, &q); raw[7] = 1; { uint32_t c = tmn_crc(raw, 28); for (unsigned i = 0; i < 4; i++) raw[28 + i] = (uint8_t)(c >> (8 * i)); } assert(!tmq_decode(raw, 32, &q2));
   rp = (TMRReply){.request = 8, .op = TMQ_COUNTERS}; tmr_encode(raw, &rp); assert(!tmr_decode(raw, 32, &rp2));
   // TMC1: round trip in the TMR: carrier; a C37 phone's checks (tmr_decode) refuse it; page bounds and CRC.
@@ -68,6 +71,59 @@ static void codec(void) {
   cp.request = 1; tmc_encode(raw, &cp); raw[12] ^= 1; assert(!tmc_decode(raw, 32, &cp2));
   for (unsigned i = 0; i < 20000; i++) { uint8_t x[32]; for (unsigned j = 0; j < 32; j++) x[j] = rnd(); TMNRecord o; memset(&o, 0x5a, sizeof o); TMNRecord before = o;
     if (!tmn_decode(x, 32, &o)) assert(!memcmp(&o, &before, sizeof o)); }
+}
+
+/* TMG25 TMQ1 op 3 and its TMR1 reply (media_codec.h): the encoder writes the golden records of media_op3_vectors.h, which
+ * media_op3_tmg24_test.c feeds to TMG24's own codec; every field round-trips; anything else is refused. */
+static void recrc(uint8_t *raw) { uint32_t c = tmn_crc(raw, 28); for (unsigned i = 0; i < 4; i++) raw[28 + i] = (uint8_t)(c >> (8 * i)); }
+static void op3(void) {
+  static const TMQCommand qs[] = {
+    {.request = 0x01020304, .op = TMQ_REMOTE, .command = TMQ_RC_PLAY, .origin = TMQ_FROM_PHONE},
+    {.request = 7, .op = TMQ_REMOTE, .command = TMQ_RC_PAUSE, .origin = TMQ_FROM_LENS},
+    {.request = 0xffffffffu, .op = TMQ_REMOTE, .command = TMQ_RC_NEXT, .origin = TMQ_FROM_LENS},
+    {.request = 9, .op = TMQ_REMOTE, .command = TMQ_RC_PREVIOUS, .origin = TMQ_FROM_PHONE},
+    {.request = 10, .op = TMQ_REMOTE, .command = TMQ_RC_PROBE, .origin = 0},
+    {.request = 11, .op = TMQ_REMOTE, .command = TMQ_RC_LAST, .origin = TMQ_FROM_PHONE}};
+  static const TMRReply rs[] = {
+    {.request = 0x01020304, .op = TMQ_REMOTE, .result = TMR_OK, .live = TMR_LIVE_RUNNING, .command = TMQ_RC_PLAY, .origin = TMQ_FROM_PHONE, .status = 0, .flags = TMR_RC_FOUND | TMR_RC_LIST, .supported = 0x1f},
+    {.request = 10, .op = TMQ_REMOTE, .result = TMR_OK, .live = TMR_LIVE_RUNNING, .command = TMQ_RC_PROBE, .origin = 0, .status = 0xff, .flags = TMR_RC_FOUND},
+    {.request = 7, .op = TMQ_REMOTE, .result = TMR_WRITE_FAILED, .live = TMR_LIVE_RUNNING, .command = TMQ_RC_PAUSE, .origin = TMQ_FROM_LENS, .status = 0xa0, .flags = TMR_RC_FOUND | TMR_RC_LIST, .supported = 0x3fff},
+    {.request = 9, .op = TMQ_REMOTE, .result = TMR_NOT_READY, .live = TMR_LIVE_INSTALLED, .command = TMQ_RC_PREVIOUS, .origin = TMQ_FROM_PHONE, .status = TMR_WHY_PHASE | TMR_WHY_NO_RC},
+    {.request = 12, .op = TMQ_REMOTE, .result = TMR_BUSY, .live = TMR_LIVE_RUNNING, .command = TMQ_RC_NEXT, .origin = TMQ_FROM_LENS, .status = 0xff, .flags = TMR_RC_FOUND}};
+  _Static_assert(sizeof qs / sizeof *qs == sizeof op3_commands / sizeof *op3_commands, "one golden record per command");
+  _Static_assert(sizeof rs / sizeof *rs == sizeof op3_replies / sizeof *op3_replies, "one golden record per reply");
+  uint8_t raw[32], car[74], back[32];
+  for (unsigned i = 0; i < sizeof qs / sizeof *qs; i++) {
+    TMQCommand d; TMRReply r; TMCPage c;
+    tmq_encode(raw, &qs[i]); assert(!memcmp(raw, op3_commands[i], 32));
+    assert(tmq_decode(raw, 32, &d) && d.request == qs[i].request && d.op == TMQ_REMOTE && d.command == qs[i].command && d.origin == qs[i].origin && !d.on);
+    assert(!tmr_decode(raw, 32, &r) && !tmc_decode(raw, 32, &c));
+    tms_carrier(car, raw, false); assert(tms_uncarrier(car, 74, back, false) && tmq_decode(back, 32, &d) && d.command == qs[i].command);
+    for (unsigned k = 0; k < 32; k++) for (unsigned b = 0; b < 8; b++) { uint8_t x[32]; memcpy(x, raw, 32); x[k] ^= 1u << b; assert(!tmq_decode(x, 32, &d)); }
+  }
+  for (unsigned i = 0; i < sizeof rs / sizeof *rs; i++) {
+    TMRReply d; TMQCommand q;
+    tmr_encode(raw, &rs[i]); assert(!memcmp(raw, op3_replies[i], 32));
+    assert(tmr_decode(raw, 32, &d) && d.request == rs[i].request && d.op == TMQ_REMOTE && d.result == rs[i].result && d.live == rs[i].live &&
+           d.command == rs[i].command && d.origin == rs[i].origin && d.status == rs[i].status && d.flags == rs[i].flags && d.supported == rs[i].supported && !d.on);
+    assert(!tmq_decode(raw, 32, &q));
+    for (unsigned k = 0; k < 32; k++) for (unsigned b = 0; b < 8; b++) { uint8_t x[32]; memcpy(x, raw, 32); x[k] ^= 1u << b; assert(!tmr_decode(x, 32, &d)); }
+  }
+  /* Refused commands (CRC made good each time): from Play by a phone button, a reserved RemoteCommandID (14, 0xfe), origin 0 or 3,
+   * request 0, a non-zero byte 12 or 27, version 2; from the probe, an origin. */
+  static const struct { uint8_t from, at, value; } bad_q[] = {{0, 6, 14}, {0, 6, 0xfe}, {0, 7, 0}, {0, 7, 3}, {0, 8, 0}, {0, 12, 1}, {0, 27, 1}, {0, 4, 2}, {4, 7, 1}};
+  for (unsigned i = 0; i < sizeof bad_q / sizeof *bad_q; i++) {
+    TMQCommand d; memcpy(raw, op3_commands[bad_q[i].from], 32);
+    if (bad_q[i].at == 8) memset(raw + 8, 0, 4); else raw[bad_q[i].at] = bad_q[i].value;
+    recrc(raw); assert(!tmq_decode(raw, 32, &d));
+  }
+  /* Refused replies: a result past TMR_RESULT_LAST, an unknown flag, a supported bit past 13, a non-zero byte 18..27, live past LAST. */
+  static const struct { uint8_t at, value; } bad_r[] = {{7, TMR_RESULT_LAST + 1}, {15, 4}, {17, 0x40}, {18, 1}, {27, 1}, {12, TMR_LIVE_LAST + 1}, {6, 14}};
+  for (unsigned i = 0; i < sizeof bad_r / sizeof *bad_r; i++) {
+    TMRReply d; memcpy(raw, op3_replies[0], 32); raw[bad_r[i].at] = bad_r[i].value; recrc(raw); assert(!tmr_decode(raw, 32, &d)); }
+  /* Ops 0 and 1 keep their reply rules: results above TMR_UNAVAILABLE are refused there (a C37 phone's rule too). */
+  { TMRReply q1 = {.request = 3, .op = TMQ_SET, .on = 1, .result = TMR_BUSY, .live = TMR_LIVE_RUNNING}, d; tmr_encode(raw, &q1); assert(!tmr_decode(raw, 32, &d)); }
+  puts("op 3 records: PASS");
 }
 
 static void utf8(void) {
@@ -280,7 +336,7 @@ static void uplink(void) {
 }
 
 int main(void) {
-  playback_forms(); reject_codes(); codec(); utf8(); parser(); store(); uplink();
+  playback_forms(); reject_codes(); codec(); op3(); utf8(); parser(); store(); uplink();
   puts("PASS media_codec: TMN1/TMQ1/TMR1/TMC1 codec and carriers, whole-value UTF-8, Entity Update parser, TMS1 banks, uplink rate and join");
   return 0;
 }

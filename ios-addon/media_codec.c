@@ -100,25 +100,49 @@ static bool base(const uint8_t *p, size_t n, const char *magic) {
          get32(p + 28) == tmn_crc(p, 28);
 }
 
+/* Op 3 (TMG25): a RemoteCommandID 0..TMQ_RC_LAST with a known origin, or the probe with origin 0. */
+static bool remote_command(uint8_t command, uint8_t origin) {
+  return command == TMQ_RC_PROBE ? !origin : command <= TMQ_RC_LAST && (origin == TMQ_FROM_PHONE || origin == TMQ_FROM_LENS);
+}
+static bool remote(const uint8_t *p, size_t n, const char *magic) {
+  return p && n == 32 && !memcmp(p, magic, 4) && p[4] == 1 && p[5] == TMQ_REMOTE && get32(p + 8) && get32(p + 28) == tmn_crc(p, 28);
+}
+
 void tmq_encode(uint8_t out[32], const TMQCommand *q) {
-  memset(out, 0, 32); memcpy(out, "TMQ1", 4); out[4] = 1; out[5] = q->op; out[6] = q->on; put32(out + 8, q->request);
+  memset(out, 0, 32); memcpy(out, "TMQ1", 4); out[4] = 1; out[5] = q->op; put32(out + 8, q->request);
+  if (q->op == TMQ_REMOTE) { out[6] = q->command; out[7] = q->origin; } else out[6] = q->on;
   put32(out + 28, tmn_crc(out, 28));
 }
 bool tmq_decode(const uint8_t *p, size_t n, TMQCommand *q) {
+  if (q && remote(p, n, "TMQ1")) {   /* op 3: byte 6 the command, byte 7 the origin */
+    if (!remote_command(p[6], p[7]) || !zero(p, 12, 28)) return false;
+    *q = (TMQCommand){.request = get32(p + 8), .op = TMQ_REMOTE, .command = p[6], .origin = p[7]};
+    return true;
+  }
   /* op 2 (counters) carries its page index in byte 6; base() keeps ops 0 and 1, so it is checked on its own. */
   bool counters = p && n == 32 && !memcmp(p, "TMQ1", 4) && p[4] == 1 && p[5] == TMQ_COUNTERS && p[6] < TMC_PAGES && get32(p + 8) &&
                   get32(p + 28) == tmn_crc(p, 28);
   if (!q || !(counters || base(p, n, "TMQ1")) || p[7] || !zero(p, 12, 28) || (p[5] == TMQ_QUERY && p[6])) return false;
-  *q = (TMQCommand){get32(p + 8), p[5], p[6]};
+  *q = (TMQCommand){.request = get32(p + 8), .op = p[5], .on = p[6]};
   return true;
 }
 void tmr_encode(uint8_t out[32], const TMRReply *r) {
-  memset(out, 0, 32); memcpy(out, "TMR1", 4); out[4] = 1; out[5] = r->op; out[6] = r->on; out[7] = r->result;
-  put32(out + 8, r->request); out[12] = r->live; put32(out + 28, tmn_crc(out, 28));
+  memset(out, 0, 32); memcpy(out, "TMR1", 4); out[4] = 1; out[5] = r->op; out[6] = r->op == TMQ_REMOTE ? r->command : r->on;
+  out[7] = r->result; put32(out + 8, r->request); out[12] = r->live;
+  if (r->op == TMQ_REMOTE) { out[13] = r->origin; out[14] = r->status; out[15] = r->flags; out[16] = (uint8_t)r->supported; out[17] = (uint8_t)(r->supported >> 8); }
+  put32(out + 28, tmn_crc(out, 28));
 }
 bool tmr_decode(const uint8_t *p, size_t n, TMRReply *r) {
+  if (r && remote(p, n, "TMR1")) {   /* op 3: the reply layout of the header comment */
+    uint16_t supported = (uint16_t)(p[16] | p[17] << 8);
+    if (!remote_command(p[6], p[13]) || p[7] > TMR_RESULT_LAST || p[12] > TMR_LIVE_LAST || (p[15] & ~(TMR_RC_FOUND | TMR_RC_LIST)) ||
+        supported >> (TMQ_RC_LAST + 1) || !zero(p, 18, 28)) return false;
+    *r = (TMRReply){.request = get32(p + 8), .op = TMQ_REMOTE, .result = p[7], .live = p[12], .command = p[6], .origin = p[13],
+                    .status = p[14], .flags = p[15], .supported = supported};
+    return true;
+  }
   if (!r || !base(p, n, "TMR1") || p[7] > TMR_UNAVAILABLE || p[12] > TMR_LIVE_LAST || !zero(p, 13, 28)) return false;
-  *r = (TMRReply){get32(p + 8), p[5], p[6], p[7], p[12]};
+  *r = (TMRReply){.request = get32(p + 8), .op = p[5], .on = p[6], .result = p[7], .live = p[12]};
   return true;
 }
 

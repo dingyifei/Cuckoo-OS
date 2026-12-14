@@ -326,6 +326,12 @@ if selected('tmg4-host'):
         ctest('tmg24-media-ams',[FW/'tests/media_ams_test.c',FW/'src/media-v1/media_ams.c',FW/'src/media-v1/media_hooks.c',FW/'src/media-v1/media_parse.c',FW/'src/media-v1/media_codec.c'],FW/'src',['-DTMA_HOST'])   # the ANCS table-word wrappers and AMS core under the ownership oracle: Service Changed, crossing operations, disconnect, C1 evidence, AMS absent, P4, a second link, not installed
         ctest('tmg24-media-stock',[FW/'tests/media_stock_test.c',FW/'src/media-v1/media_ams.c',FW/'src/media-v1/media_parse.c',FW/'src/media-v1/media_codec.c'],FW/'src')   # media_stock.c's GATT calls against stubs that write the stock stub's whole 28-byte find record: a short caller buffer fails under ASan
         ctest('tmg24-media-native',[FW/'tests/media_native_test.c',FW/'src/media-v1/media_ams.c',FW/'src/media-v1/media_codec.c',FW/'src/media-v1/media_store.c',FW/'src/media-v1/media_uplink.c',FW/'src/media-v1/media_parse.c'],FW/'src',['-DTD_STOCK_10412=0','-DTD_STOCK_1055=0','-DTD_STOCK_10512=0','-DTD_STOCK_10611=1','-include',FW/'src/firmware_profile.h'])   # the counter read (TMQ1 op 2, TMC1): one reply per page, read-only (block, AMS, uplink and switch file unchanged); install, off and anchor reasons; uplink counts
+        # TMG25 TMQ1 op 3 against TMG24's own codec (also C37's phone copy): git blobs of firmware/src/media-v1/media_codec.{c,h} at
+        # feat/tmg24 f8aaa049, never this tree's; its decoders must refuse every golden op 3 record (tests/media_op3_vectors.h)
+        _tmg24=out/'tmg25-op3-tmg24-codec';_tmg24.mkdir(parents=True,exist_ok=True)
+        for _blob,_name in (('eece40c9533acbe0f4c8c862efe86cd94b7c0bdd','media_codec.c'),('a5d6481b0ccbe02588495cb740a98275a63b52c4','media_codec.h')):
+            (_tmg24/_name).write_bytes(subprocess.run(['git','-C',ROOT,'cat-file','blob',_blob],capture_output=True,check=True).stdout)
+        ctest('tmg25-op3-tmg24',[FW/'tests/media_op3_tmg24_test.c',_tmg24/'media_codec.c'],_tmg24,['-I',FW/'tests'])
         if args.tree_build:run('tmg24-media-abi-image',['python3','-I',FW/'tests/media_abi_image_test.py','--zip',args.tree_firmware or args.firmware,'--built',args.tree_build])   # the discover wrapper forwards stock's fifth (stack) argument, decoded from the built AP image
         else:skip('tmg24-media-abi-image','needs --tree-build (the gate passes its fw-build)')
         ctest('tmg14-bth-motion',[FW/'tests/bth_motion_test.c'],FW/'bth-v1',['-I',FW/'src/lock-v1'])   # BTH head-motion body: windows, bars, 30 s rate, NaN prime at motion on, failed send

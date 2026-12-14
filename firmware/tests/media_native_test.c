@@ -142,7 +142,7 @@ int main(void) {
   m->ams.cnt.resume_blocked = m->ams.cnt.pause_phase = 0; m->ams.resumes_run = 0;
   // TMG24 (94), appended words 38 and 39 on page 9: the AMS result's tick, and the passed count (16 bits, saturating), the busy passes (byte 2) and
   // leading completion's status in the top byte.
-  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 52 && TMC_PAGES == 13);
+  assert(TMC_W_RESULT_MS == 38 && TMC_W_SEARCH_PASSED == 39 && TMC_WORDS == 56 && TMC_PAGES == 14);   /* TMG25 appended words 52 to 55 */
   // TMG24 (102), words 40 to 43 on page 10: the subscribe call's tick, the step latencies (16-bit, saturating; 0xffff = not
   // yet), the overdue count (saturating at 255) with the last overdue phase, and the last overdue tick.
   assert(TMC_W_SUBSCRIBE_MS == 40 && TMC_W_DONE_DELTAS == 41 && TMC_W_PLAYER_OVERDUE == 42 && TMC_W_OVERDUE_MS == 43);
@@ -177,6 +177,12 @@ int main(void) {
   // A page past the end is not a counter request: dropped as ours, no reply, nothing changed.
   { TMQCommand q = {.request = 5, .op = TMQ_COUNTERS, .on = TMC_PAGES}; uint8_t raw[32], car[74]; tmq_encode(raw, &q); tms_carrier(car, raw, false);
     unsigned s1 = sends; assert(media_native_message(m, car, sizeof car, true) && sends == s1); }
+
+  // TMQ1 op 3 (TMG25 remote commands) decodes now, but this block has no handler yet: dropped as ours, no reply, and the
+  // switch, the AMS state and the uplink are untouched (an op 3 must never read as a switch Off).
+  { TMQCommand q = {.request = 77, .op = TMQ_REMOTE, .command = TMQ_RC_PAUSE, .origin = TMQ_FROM_LENS}; uint8_t raw[32], car[74];
+    tmq_encode(raw, &q); tms_carrier(car, raw, false); TMedia keep = *m; unsigned s1 = sends;
+    assert(media_native_message(m, car, sizeof car, true) && sends == s1 && !memcmp(&keep, m, sizeof *m)); }
 
   // 4. Switch off: its reason, phase and tick are stored before the flag; the first cause stays.
   now_ms = 40000; command(m, TMQ_SET, 0, true); assert(m->ams.disabled);
