@@ -1101,7 +1101,7 @@
     },
     {
       "source": "media-v1/media_ams.c",
-      "sha256": "bfb676fe14ab53493b6a8b7fec7aef8b48b61a2ed517e87e6e5f636d6bd47917"
+      "sha256": "99da61a3f2783680c287907d88857e85a8be56ef547f624f550c0a87c70899ad"
     },
     {
       "source": "media-v1/media_hooks.c",
@@ -1113,7 +1113,7 @@
     },
     {
       "source": "media-v1/media_native.c",
-      "sha256": "4e5ccb33ed5b607a36f339334a575aa2014c092d3491ca64060b2f75091339c3"
+      "sha256": "b7d3eb6ada0cccb8a49f09331b2f0f31cf2427b631974ef31ae107c9731a60ca"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
