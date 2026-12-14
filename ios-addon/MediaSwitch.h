@@ -57,7 +57,8 @@ void TIOMediaPageVisible(BOOL visible);
 /* Supported and the switch on: the music player may take the glasses' now playing while Spotify is not signed in. */
 BOOL TIOMediaSourceAvailable(void);
 /* The complete track and the latest state, or nil without a complete track: title, artist, album (strings), duration_ms,
- * progress_ms (the position now), playing (BOOL), rate (double, signed), generation. */
+ * progress_ms (the position now), playing (BOOL), rate (double, signed), generation, truncated (TMN_TRUNC_* bits: the glasses cut
+ * that field to its record size). */
 NSDictionary *TIOMediaNowPlaying(void);
 #if TIO_WIRE_LOG
 /* Wire-log builds only: the feed's counters and the latch, for the rows under the any-app switch (MusicUI.m). Numbers and

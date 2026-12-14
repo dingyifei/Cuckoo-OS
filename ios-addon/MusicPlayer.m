@@ -203,10 +203,16 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 }
 - (NSTimeInterval)ownerTime{return TMPlayerUptime();}
 static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];}
+// The glasses cut a long title or artist on a character boundary and mark the field truncated: such a field matches when it
+// is the start of Spotify's. A field that was not cut must match whole.
+static BOOL SameField(id glasses,id spotify,BOOL cut){
+ NSString *g=Trim(glasses),*s=Trim(spotify);
+ if(cut&&g.length)return [s rangeOfString:g options:NSCaseInsensitiveSearch|NSAnchoredSearch].location==0;
+ return [g caseInsensitiveCompare:s]==NSOrderedSame;
+}
 static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
- double duration=[glasses[@"duration_ms"] doubleValue];
- return glasses&&spotify&&[Trim(glasses[@"title"]) caseInsensitiveCompare:Trim(spotify[@"title"])]==NSOrderedSame&&
-  [Trim(glasses[@"artist"]) caseInsensitiveCompare:Trim(spotify[@"artist"])]==NSOrderedSame&&
+ double duration=[glasses[@"duration_ms"] doubleValue];unsigned cut=[glasses[@"truncated"] unsignedIntValue];
+ return glasses&&spotify&&SameField(glasses[@"title"],spotify[@"title"],cut&TMN_TRUNC_TITLE)&&SameField(glasses[@"artist"],spotify[@"artist"],cut&TMN_TRUNC_ARTIST)&&
   (!duration||fabs(duration-[spotify[@"duration_ms"] doubleValue])<=2000);
 }
 - (NSDictionary *)feedSong{

@@ -335,6 +335,15 @@ int main(void){
   BOOL resumed=[TIOMediaNowPlaying()[@"title"] isEqual:@"Song"]&&![TIOMediaSwitchStatus()[@"notUpdating"] boolValue];
   printf("X1 INSTALLED: song %d, stopped %d, resumed %d, additional requests %lu\n",playing,stopped,resumed,(unsigned long)(Requests()-reads));
   CHECK(playing&&stopped&&resumed&&Requests()==reads);
+  // A2-3: the feed's truncated bits reach the player with the song; a set the glasses did not cut reads 0.
+  TMNRecord cut={.kind=TMN_TRACK,.pages=1,.generation=100,.text_pages={1,0,0},.truncated=TMN_TRUNC_TITLE|TMN_TRUNC_ARTIST};
+  TMNRecord cutTitle={.kind=TMN_TITLE,.pages=1,.generation=100,.text={'L','o','n','g'}};
+  TIOMediaConsume(MediaEvent(Device,&cut));TIOMediaConsume(MediaEvent(Device,&cutTitle));Drain();
+  BOOL cutBits=[TIOMediaNowPlaying()[@"title"] isEqual:@"Long"]&&[TIOMediaNowPlaying()[@"truncated"] isEqual:@(TMN_TRUNC_TITLE|TMN_TRUNC_ARTIST)];
+  cut.generation=cutTitle.generation=101;cut.truncated=0;
+  TIOMediaConsume(MediaEvent(Device,&cut));TIOMediaConsume(MediaEvent(Device,&cutTitle));Drain();
+  BOOL whole=[TIOMediaNowPlaying()[@"truncated"] isEqual:@0];
+  printf("A2-3 truncated bits: cut %d, whole %d\n",cutBits,whole);CHECK(cutBits&&whole);
   printf("media-feed-log: PASS (%u checks)\n",Checks);
  }
  return 0;

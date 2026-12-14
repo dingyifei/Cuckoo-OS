@@ -9,6 +9,7 @@
 #import "SpotifyAPI.h"
 #import <objc/runtime.h>
 #include "music.h"
+#include "media_codec.h"   // TMN_TITLE_BYTES and the TMN_TRUNC_* bits
 #import "SpotifyLyrics.h"
 #import "SpotifyAuth.h"
 #import "TIOLanguage.h"
@@ -385,6 +386,31 @@ int main(int argc,char **argv){@autoreleasepool{
  printf("F3 idle card: before the latch Spotify %d, after it one any-app OPEN %d, unchanged source quiet %d, source lost %d\n",preLatch,latched,quiet,lost);
  assert(preLatch&&latched&&quiet&&lost);
  [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);BridgeActive=NO;
+
+ // A2-3: Spotify plays a song whose title is longer than the glasses' 96-byte title record; the feed has its first 96 bytes.
+ // Marked truncated, that start is Spotify's own song (cover, controls); unmarked, only a whole title matches. The same for
+ // a CJK title cut on a character boundary (32 characters of 3 bytes).
+ void (^feed)(NSString *,unsigned)=^(NSString *title,unsigned cut){
+  Now=@{@"title":title,@"artist":@"Artist",@"album":@"Album",@"playing":@YES,@"progress_ms":@0,@"duration_ms":@300000,@"rate":@1,@"truncated":@(cut)};
+  [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);};
+ NSString *longTitle=@"Symphony No. 9 in D minor, Op. 125 \"Choral\": IV. Presto - Allegro assai - Allegro assai vivace (Recitative) - Live";
+ NSString *head=[[NSString alloc]initWithData:[[longTitle dataUsingEncoding:NSUTF8StringEncoding] subdataWithRange:NSMakeRange(0,TMN_TITLE_BYTES)] encoding:NSUTF8StringEncoding];
+ assert([longTitle lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>TMN_TITLE_BYTES&&head.length);
+ Spotify=@{@"id":@"sp-long",@"type":@"track",@"title":longTitle,@"artist":@"artist",@"album":@"Album",@"duration_ms":@300500,
+           @"playing":@YES,@"progress_ms":@0,@"image":coverURL};
+ feed(head,0);BOOL uncut=player.glassesSource;
+ feed(head,TMN_TRUNC_TITLE);BOOL cutTitle=!player.glassesSource&&[player.song[@"id"] isEqual:@"sp-long"];
+ NSString *cjk=@"夜空中最亮的星能否听清那仰望的人心底的孤独和叹息夜空中最亮的星能否记起曾与我同行消失在风里的身影现场版";
+ NSString *cjkHead=[cjk substringToIndex:32];
+ assert([cjkHead lengthOfBytesUsingEncoding:NSUTF8StringEncoding]==TMN_TITLE_BYTES&&[cjk lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>TMN_TITLE_BYTES);
+ Spotify=@{@"id":@"sp-cjk",@"type":@"track",@"title":cjk,@"artist":@"Artist",@"album":@"Album",@"duration_ms":@300000,
+           @"playing":@YES,@"progress_ms":@0,@"image":coverURL};
+ feed(cjkHead,TMN_TRUNC_TITLE);BOOL cutCJK=!player.glassesSource&&[player.song[@"id"] isEqual:@"sp-cjk"];
+ feed([cjk substringToIndex:20],TMN_TRUNC_ARTIST);BOOL titleWhole=player.glassesSource;   // only the artist was cut: the title must match whole
+ printf("A2-3 cut titles: uncut prefix is another app %d, cut 96-byte title is Spotify %d, cut CJK title is Spotify %d, uncut CJK prefix is another app %d\n",
+  uncut,cutTitle,cutCJK,titleWhole);
+ assert(uncut&&cutTitle&&cutCJK&&titleWhole);
+ Now=nil;Spotify=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
