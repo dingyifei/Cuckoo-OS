@@ -1,5 +1,7 @@
 # Cuckoo OS firmware
 
+> **TMG25 work in progress, not approved for any device.** This tree is TMG23 plus the carried fixes, music from any app (TMG24, `src/media-v1`: the glasses read now playing from any iPhone app through AMS and report caps bit 15, `TD_CAPS_TMG24`) and TMG25's music controls. Music from any app is always on: the hook installs once the board guard decides on, a stored switch record (an Off that TMG24 kept) is read for the counters only, and a switch command from the phone is answered "on" and changes nothing. Play, pause, next and previous work for any iPhone app: the phone sends the command (TMQ1 op 3), the glasses write it to the iPhone's AMS Remote Command characteristic from rnlink's control thread, and answer once with the iPhone's result. The Music page confirms each command for one second with a glyph in the cover tile and a word in the track row. After an iPhone Service Changed on a live link, music from any app pauses and resumes on the same link. Phones before C37 refuse a status with bit 15, so C37 or later goes on the phone first; the controls need C38. `RELEASE` still says `TMG24` until the TMG25 release commit renames it and repins. It is a candidate until the owner releases it; nothing here is approval to flash. The release sections below still describe TMG23, the current release.
+
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
 There is one tree. The release label is the single line in [`RELEASE`](RELEASE). `build.py` names the ZIP from it and `tools/phone_pins.py` names the phone pins from it. Each released firmware is an annotated git tag `fw/tmgN`. Run `git show fw/tmgN` to see its ZIP hash and paired phone build. Release history lives in those tags, in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md).
@@ -463,6 +465,7 @@ The ZIP SHA-256 of each release is in its tag message and in the [release record
 | `RELEASE` | The release label |
 | `build.py` | Build, audit, repin and `--show` |
 | `build-inputs.json` | Every pin: stock base and hashes, the patch sites, both modules, AP, BTH, ZIP, toolchain and toolchain image |
+| `port-1.0.7.22-rows.json` | Read by no build: the 1.0.7.22 address and pinned bytes of each 1.0.6.11-only stock row added since the 1.0.7.22 table was made, in that tree's newOnly row form, for the port |
 | `toolchain/` | The toolchain container: `Dockerfile`, `compose.yaml`, `run.sh`, `build.sh` and `llvm-sources.json` ([Toolchain](#toolchain)) |
 | `src/` | Module source; `src/stock_layout.h` names every stock offset |
 | `bth-v1/` | The head-motion module for the Bluetooth core's image |

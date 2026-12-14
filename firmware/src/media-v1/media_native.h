@@ -9,6 +9,7 @@ typedef struct TMedia TMedia;
 TMedia *media_boot(void);                                  /* LVGL, from lock_boot; NULL on allocation failure (feature off) */
 void media_tick(TMedia *, bool anchor_present);            /* LVGL, from the lock tick (250 ms), after storage is mounted */
 /* LVGL, from the launcher message dispatch: true when the message was a TMS: command (answered or dropped).
- * allowed is the remote's gate (bonded, connected, no OTA); "off" is accepted without it. */
+ * allowed is the remote's gate (bonded, connected, no OTA). TMG25: no command uses it any more. A SET is answered on and
+ * changes nothing (always on), a remote command (op 3) is gated by AMS's own state, and a query or counter read never was. */
 bool media_native_message(TMedia *, const uint8_t *data, unsigned bytes, bool allowed);
 #endif
