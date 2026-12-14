@@ -17,8 +17,9 @@ Checks:
      SHA-256 of their stock bytes (the extents the private index gives: the function up to its literal pool);
   3. dnd_refresh's first call (BL or B.W, in instruction order from its entry) is stock_dnd_refresh; dnd_lottie_load calls
      or tail-calls stock_pack_load; neither calls anything outside stock_dnd_refresh, stock_pack_load, menu_font,
-     menu_text_font, native_align, tio_lv_label_get_text, tft_text_covered and tb_guard_on (directly or through a
-     linker long-branch thunk);
+     menu_text_font, native_align, tio_lv_label_get_text, tft_text_covered, tb_guard_on, i18n_manager and
+     i18n_current_code (the last two for the covered-language rule), directly or through a linker long-branch thunk,
+     or the module helper dnd_language_covered, which calls nothing but i18n_manager and i18n_current_code;
   4. nothing else in the image reaches dnd_refresh or dnd_lottie_load: the battery test's scan (BL, BLX, B.W, B<c>.W, B,
      B<c>, CBZ, CBNZ at every halfword of the stock part, at each instruction start of the module's code runs, and every
      aligned word as a stored pointer) finds exactly the three sites.
@@ -63,7 +64,9 @@ ENCLOSING = {'Call site dnd_lottie': (0x18, 96, '659b8acb4c478a93570937df822e9fe
 CALLEES = {'stock_dnd_refresh': (102, '9ccd68b6e6d5f7fd8cc9cc06b5f774f88fd2ea38ac54a45f71f2ea8886e74d7d'),
            'stock_pack_load': (540, '36d8995bcdd11aa70b62b13317227e98ce8417068b45f9078d6e3b6b8a03d40e')}
 ALLOWED_CALLS = {'stock_dnd_refresh', 'stock_pack_load', 'menu_font', 'menu_text_font', 'native_align',
-                 'tio_lv_label_get_text', 'tft_text_covered', 'tb_guard_on'}
+                 'tio_lv_label_get_text', 'tft_text_covered', 'tb_guard_on', 'i18n_manager', 'i18n_current_code'}
+# The module's own helpers the hooks may call when the compiler keeps them out of line, each with the calls it may make.
+HELPERS = {'dnd_language_covered': {'i18n_manager', 'i18n_current_code'}}
 
 
 def link_ld():
@@ -149,10 +152,12 @@ def check(tree_zip, stock_zip, symbols, runs):
     names = {v: k for k, v in symbols.items()}
     end_of = lambda s: min([v for v in symbols.values() if v > s] + [module[1]])
     body = {}
-    for n in ('dnd_refresh', 'dnd_lottie_load'):
+    helpers = {symbols[h] & ~1: h for h in HELPERS if h in symbols}
+    for n in ('dnd_refresh', 'dnd_lottie_load') + tuple(sorted(helpers.values())):
+        ok = {a: v for a, v in allowed.items() if v in HELPERS[n]} if n in HELPERS else {**allowed, **helpers}
         got = calls_in(image, symbols[n], end_of(symbols[n]), starts)
-        body[n] = [(k, allowed.get(t) or names.get(t) or hex(t)) for _, k, t in got]
-        bad = [c for c, (_, _, t) in zip(body[n], got) if t not in allowed]
+        body[n] = [(k, ok.get(t) or names.get(t) or hex(t)) for _, k, t in got]
+        bad = [c for c, (_, _, t) in zip(body[n], got) if t not in ok]
         assert not bad, '%s calls %s' % (n, bad)
     assert body['dnd_refresh'] and body['dnd_refresh'][0][1] == 'stock_dnd_refresh', 'dnd_refresh does not call stock_dnd_refresh first: %s' % body['dnd_refresh']
     assert any(c[1] == 'stock_pack_load' for c in body['dnd_lottie_load']), 'dnd_lottie_load does not reach stock_pack_load'
@@ -189,9 +194,10 @@ def main():
         symbols, runs = hook.build_symbols(args.zip.resolve(), args.stock.resolve(), args.llvm_bin.resolve() if args.llvm_bin else None)
     sites, body = check(args.zip, args.stock, symbols, runs)
     print('PASS dnd image: %s; stock_dnd_refresh and stock_pack_load unchanged and pinned; dnd_refresh calls %s; '
-          'dnd_lottie_load calls %s; no other branch or stored pointer reaches either hook' % (
+          'dnd_lottie_load calls %s;%s no other branch or stored pointer reaches either hook' % (
               ', '.join('BL %#x -> %s' % (s, t) for s, t in sorted(sites.items())),
-              ' then '.join(n for _, n in body['dnd_refresh']), ', '.join(n for _, n in body['dnd_lottie_load'])))
+              ' then '.join(n for _, n in body['dnd_refresh']), ', '.join(n for _, n in body['dnd_lottie_load']),
+              ''.join(' %s calls %s;' % (h, ', '.join(n for _, n in body[h])) for h in sorted(HELPERS) if h in body)))
     return 0
 
 

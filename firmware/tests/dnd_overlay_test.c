@@ -6,6 +6,11 @@
  *  - the lottie load: guard off (and before any decision) gives stock's loader its own name and size pointer and returns
  *    its result untouched; guard on returns our JSON (the text dnd_lottie.inc holds, NUL-terminated) with the size the
  *    pack loader would give, the length plus the NUL, and calls no stock;
+ *  - the covered-language rule (owner ruling 2026-12-14): with the guard on, only en-US, zh-CN, es-ES, fr-FR and it-IT
+ *    give our lottie; de-DE, pl-PL, ja-JP, ko-KR, zh-TW, zh-HK, codes that merely start like a covered one, an empty
+ *    code, no code and no I18nManager give stock's loader its own arguments and its result untouched, and on such an
+ *    overlay the refresh is the stock call alone; on our overlay a switch to an uncovered language keeps the places and
+ *    leaves the labels in the font stock's refresh set (no font asked for or set), and a switch back gives ours again;
  *  - the refresh: the stock refresh first, always, with the same view (NULL included); on a view whose lottie data is
  *    stock's (or NULL) nothing else; on our view each existing label gets the 24 px default-chain font exactly when its
  *    whole text is in our tables (ASCII and our own CJK sentences yes; one code point the tables lack, such as U+64FE,
@@ -76,6 +81,10 @@ static const char *pack_name;
 static uint32_t *pack_size;
 static const char stock_blob[] = "stock lottie";
 bool tb_guard_on(void) { guard_reads++; return guard; }
+static const char *lang_code = "en-US";
+static int manager_null, manager_obj;
+void *i18n_manager(void) { return manager_null ? NULL : &manager_obj; }
+const char *i18n_current_code(void *m) { assert(m == &manager_obj); return lang_code; }
 void stock_dnd_refresh(void *v)
 {
   refresh_calls++;
@@ -258,6 +267,52 @@ int main(void)
   dnd_refresh(view);
   assert(labels[0].font == node_font(&node24) && lottie.aligned == 1);
 
+  /* The covered-language rule: the restyle only in en-US, zh-CN, es-ES, fr-FR and it-IT. */
+  static const char *const covered[] = {"en-US", "zh-CN", "es-ES", "fr-FR", "it-IT"};
+  static const char *const uncovered[] = {"de-DE", "pl-PL", "ja-JP", "ko-KR", "zh-TW", "zh-HK", "en-GB", "en", "en-US-x",
+                                          "EN-US", "zh-CNx", "", NULL};
+  guard = 1;
+  for (size_t i = 0; i < sizeof covered / sizeof covered[0]; i++) {
+    lang_code = covered[i];
+    pack_calls = 0;
+    size = 7;
+    assert(dnd_lottie_load("dnd-name", &size) == ours && pack_calls == 0 && size == DND_LOTTIE_BYTES + 1u);
+  }
+  for (int nomanager = 0; nomanager < 2; nomanager++)
+    for (size_t i = 0; i < sizeof uncovered / sizeof uncovered[0]; i++) {
+      manager_null = nomanager;
+      lang_code = uncovered[i];
+      pack_calls = 0;
+      pack_name = NULL;
+      size = 7;
+      got = dnd_lottie_load("dnd-name", &size);
+      assert(got == stock_blob && pack_calls == 1 && size == sizeof stock_blob && pack_size == &size && strcmp(pack_name, "dnd-name") == 0);
+      model(got, 1, -1);
+      dnd_refresh(view);
+      assert(refresh_calls == 1 && refresh_arg == view && writes == 0 && menu_font_calls == 0);
+    }
+  manager_null = 0;
+  /* Our overlay, then a switch to an uncovered language while it is up, then back. */
+  for (int i = 0; i < 6; i++) labels[i].text = texts[i];
+  lang_code = "en-US";
+  model(ours, 1, -1);
+  dnd_refresh(view);
+  assert(labels[0].font == node_font(&node24) && labels[0].font_sets == 1 && menu_font_calls == 1);
+  for (size_t u = 0; u < 5; u++) {
+    lang_code = uncovered[u];
+    writes = refresh_calls = refreshed = menu_font_calls = 0;
+    dnd_refresh(view);
+    assert(refresh_calls == 1 && menu_font_calls == 0);
+    for (int i = 0; i < 6; i++) assert(labels[i].font_sets == (i < 3 ? 1 : 0));   /* no font set in the new language */
+    for (int i = 0; i < 6; i++) assert(labels[i].font == &wrap24 && labels[i].aligned == 2 + (int)u && labels[i].y == DND_LINE_DY);
+    assert(lottie.aligned == 2 + (int)u && lottie.y == DND_LOTTIE_Y);
+    assert(writes == 7);   /* six labels and the lottie placed again, no font set */
+  }
+  lang_code = "zh-CN";
+  dnd_refresh(view);
+  assert(labels[0].font == node_font(&node24) && labels[3].font == &wrap24);
+  lang_code = "en-US";
+
   /* NULL labels and a NULL lottie are skipped. */
   for (int k = 0; k < 6; k++) {
     model(ours, 0, k);
@@ -273,8 +328,10 @@ int main(void)
   dnd_refresh(view);
   for (int i = 0; i < 6; i++) assert(labels[i].font == &wrap24 && labels[i].font_sets == 0 && labels[i].aligned == 1);
 
-  printf("PASS dnd overlay: loader stock/ours by the guard (size = length + NUL %u), refresh = stock call then 6 labels "
-         "(24 px pixel font iff covered, CENTER 0,%d) and the lottie (TOP_MID 0,%d) on our overlay only, idempotent, NULLs "
+  printf("PASS dnd overlay: loader stock/ours by the guard and the language (ours only in en-US, zh-CN, es-ES, fr-FR, "
+         "it-IT; de-DE, pl-PL, ja-JP, ko-KR, zh-TW, zh-HK and 7 other codes give stock's loader and refresh untouched; size = "
+         "length + NUL %u), refresh = stock call then 6 labels (24 px pixel font iff the language and the text are covered, "
+         "CENTER 0,%d) and the lottie (TOP_MID 0,%d) on our overlay only, a language switch keeps the places, idempotent, NULLs "
          "skipped; 1-%d lines of %d px in band B and the core; tft_text_covered on ASCII, CJK, misses, malformed and "
          "over-long text\n", (unsigned)(DND_LOTTIE_BYTES + 1u), DND_LINE_DY, DND_LOTTIE_Y, DND_LINES_MAX, DND_FONT_PX);
   return 0;

@@ -29,6 +29,32 @@ static uint32_t word(const void *view, uint32_t off)
 }
 static void *slot(const void *view, uint32_t off) { return (void *)(uintptr_t)word(view, off); }
 
+/* The languages in which every Do Not Disturb label of stock 1.0.6.11 is drawn by the module's 24 px tables, by stock's
+   own language codes. tests/dnd_coverage_test.py reads stock's tables and checks that this list is exactly those
+   languages. The restyle applies only while the glasses use one of them (owner ruling of 2026-12-14: in every other
+   language the overlay stays stock's). */
+static const char dnd_covered[][6] = {"en-US", "zh-CN", "es-ES", "fr-FR", "it-IT"};
+
+/* Whether code (NUL-terminated) equals want: reads code only while it still matches, so a shorter code stops at its NUL. */
+static bool code_is(const char *code, const char *want)
+{
+  for (size_t i = 0;; i++) {
+    if (code[i] != want[i]) return false;
+    if (!want[i]) return true;
+  }
+}
+
+/* Whether the glasses' current language is one of dnd_covered (false when stock has no current code). */
+static bool dnd_language_covered(void)
+{
+  void *manager = i18n_manager();
+  const char *code = manager ? i18n_current_code(manager) : NULL;
+  if (!code) return false;
+  for (size_t i = 0; i < sizeof dnd_covered / sizeof dnd_covered[0]; i++)
+    if (code_is(code, dnd_covered[i])) return true;
+  return false;
+}
+
 /* The six text labels of the overlay's five pages, in page order (page 3 has two, one shown at a time). */
 static const uint32_t dnd_labels[] = {
   TIO_STOCK_FOCUS_OVERLAY_LABEL_ON, TIO_STOCK_FOCUS_OVERLAY_LABEL_WAKE, TIO_STOCK_FOCUS_OVERLAY_LABEL_PHONE,
@@ -37,7 +63,7 @@ static const uint32_t dnd_labels[] = {
 
 const void *dnd_lottie_load(const char *name, uint32_t *size)
 {
-  if (!dnd_on()) return stock_pack_load(name, size);
+  if (!dnd_on() || !dnd_language_covered()) return stock_pack_load(name, size);
   if (size) *size = DND_LOTTIE_BYTES + 1u;   /* the text and its NUL: stock's pack loader counts the NUL it stores */
   return dnd_lottie_json;
 }
@@ -51,7 +77,9 @@ void dnd_refresh(void *view)
 {
   stock_dnd_refresh(view);
   if (!dnd_overlay_ours(view)) return;
-  void *font = menu_font(DND_FONT_PX, 0);
+  /* Our font only while the language is covered. After a switch to another language while this overlay is up, the labels
+     keep the font stock's refresh has just set; the art and the places stay ours until stock deletes the overlay. */
+  void *font = dnd_language_covered() ? menu_font(DND_FONT_PX, 0) : NULL;
   for (size_t i = 0; i < sizeof dnd_labels / sizeof dnd_labels[0]; i++) {
     void *label = slot(view, dnd_labels[i]);
     if (!label) continue;

@@ -2,21 +2,27 @@
 #define DND_OVERLAY_H
 /* TMG25: stock focus mode's full-screen overlay ("Do Not Disturb" on the glasses) in our art style and font
    (decomp dirty/tmg24-music: TMG25-DND-RESTYLE-SCOPE-20261214.md options (i) and (ii); owner decisions 8 to 10 of
-   2026-12-14). Stock's own wording stays, in every language: no label's text is written here.
+   2026-12-14). Stock's own wording stays, in every language: no label's text is written here. The restyle applies only
+   in a language whose every overlay label our pixel tables draw: en-US, zh-CN, es-ES, fr-FR and it-IT (owner ruling of
+   2026-12-14, "hold restyle for those languages for now"); in any other language the overlay is stock's untouched.
 
    Two parts, three BL call sites (build-inputs.json newOnly edits):
    - Art: 'Call site dnd_lottie', the overlay's lottie data load, goes to dnd_lottie_load. With the board guard on it
      hands stock our lottie (dnd_lottie.inc, made by tools/dnd_lottie.py from assets/dnd: our moon, a hold ring and the
-     off form, greens only, 60x60, 30 fps, 90 frames, so the hold still takes 3 s); otherwise stock's own.
+     off form, greens only, 60x60, 30 fps, 90 frames, so the hold still takes 3 s) while the glasses' language is a
+     covered one; otherwise stock's own.
    - Text and place: 'Call site dnd_refresh_ensure' and 'Call site dnd_refresh_lang', the two calls of the overlay's text
      refresh, go to dnd_refresh. It makes the stock call, then, only on an overlay whose lottie is ours, puts each label
      whose whole text our pixel tables draw in the 24 px default-chain font (our 12 px glyphs doubled, Latin and CJK), and
      every label in band B and the moon in band M.
 
-   The guard. The look is decided once per overlay lifetime, at the lottie load, from the board guard's per-boot decision
-   (tb_guard_on: false before the decision, about 30 s after a start, and on a tripped or off boot; false in a tree
-   without the board). An overlay made then keeps stock's art and text until stock deletes it (at the end of the off
-   page), even if the guard decides on meanwhile; the next overlay is ours. The guard is read only in dnd_lottie_load.
+   The guard and the language. The look is decided once per overlay lifetime, at the lottie load, from the board guard's
+   per-boot decision (tb_guard_on: false before the decision, about 30 s after a start, and on a tripped or off boot;
+   false in a tree without the board) and the current language. An overlay made with the guard off or in an uncovered
+   language keeps stock's art and text until stock deletes it (at the end of the off page), even if the guard decides on
+   or the language changes meanwhile; the next overlay follows the guard and language of its own load. An overlay made
+   ours keeps our art and places until it closes; if the language changes to an uncovered one while it is up, its labels
+   keep the font stock's refresh sets (ours again after a change back). The guard is read only in dnd_lottie_load.
 
    What stays stock's: the root on the sys layer, its hidden flag and z-order (the PIN lock raises its cover over it, the
    board reads its hidden flag), the pages and when each is shown, the timers, the label texts, width (444 px, inside the
@@ -62,14 +68,16 @@ _Static_assert(DND_LOTTIE_Y * 10 + DND_LOTTIE_PX * 5 - DND_RING_R_X10 - DND_RING
 
 /* The target of 'Call site dnd_lottie' (the overlay's lottie data load), in place of stock_pack_load (name, size). Guard
    on: *size = the JSON's length plus its NUL, as the pack loader counts, and our JSON is returned (name is not read).
-   Guard off, undecided or no board: stock_pack_load(name, size) and its result, untouched. LVGL thread (the overlay's). */
+   Guard off, undecided or no board, or a language other than en-US, zh-CN, es-ES, fr-FR and it-IT (or none):
+   stock_pack_load(name, size) and its result, untouched. LVGL thread (the overlay's). */
 const void *dnd_lottie_load(const char *name, uint32_t *size);
 
 /* The target of 'Call site dnd_refresh_ensure' and 'Call site dnd_refresh_lang', in place of stock_dnd_refresh (view).
    stock_dnd_refresh(view) first, always. Then nothing more unless view is non-NULL and its lottie data is ours. On our
-   overlay, for each of the six labels that exists: the 24 px default-chain font when every code point of its current
-   text is drawn by the module's pixel tables (font-v1 tft_text_covered), else stock's font as the stock call just set it;
-   then centred on band B's centre row. Then the lottie object, when it exists, at the top centre of band M. Idempotent:
+   overlay, for each of the six labels that exists: the 24 px default-chain font when the current language is a covered
+   one and every code point of the label's current text is drawn by the module's pixel tables (font-v1
+   tft_text_covered; in a covered language every stock label is, tests/dnd_coverage_test.py), else stock's font as the
+   stock call just set it; then centred on band B's centre row. Then the lottie object, when it exists, at the top centre of band M. Idempotent:
    the same calls with the same values on every run. LVGL thread. */
 void dnd_refresh(void *view);
 

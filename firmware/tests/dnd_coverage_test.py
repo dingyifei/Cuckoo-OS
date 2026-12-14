@@ -19,7 +19,12 @@ How the text is found (no stock address or vendor text is written here):
     once in each table as an 8-byte {key, value} entry;
   - our code points are the cmaps of the lat24 and cjk24 tables in src/font-v1/font_tables.inc, the two fonts the 24 px
     default-chain node holds ahead of stock (font_test.c install), decoded from the C text.
-English (en-US) and Simplified Chinese (zh-CN) must have no missing code point; every other language is reported."""
+English (en-US) and Simplified Chinese (zh-CN) must have no missing code point; every other language is reported.
+
+The covered-language rule (owner ruling of 2026-12-14): the restyle applies only in the languages of dnd_covered in
+src/dnd-v1/dnd_overlay.c. That list, read from the C text, must be exactly the languages whose six labels are all in our
+tables (today en-US, zh-CN, es-ES, fr-FR and it-IT), each one of stock's eleven codes. So the per-label rule above never
+gives stock's font in a language where the overlay is ours; in every other language the overlay is stock's."""
 import argparse
 import hashlib
 import importlib.util
@@ -80,6 +85,15 @@ def our_code_points():
         assert rows == int(m.group(1)), 'font_tables.inc: %s cmap count' % table
         points[table] = got
     return points
+
+
+def covered_list():
+    """The language codes of dnd_covered in src/dnd-v1/dnd_overlay.c, in their order."""
+    src = (FW / 'src' / 'dnd-v1' / 'dnd_overlay.c').read_text()
+    m = re.findall(r'static const char dnd_covered\[\]\[\d+\] = \{([^}]*)\};', src)
+    if len(m) != 1:
+        raise SystemExit('FAIL dnd coverage: dnd_covered not found once in dnd_overlay.c')
+    return re.findall(r'"([^"]*)"', m[0])
 
 
 def main():
@@ -187,6 +201,10 @@ def main():
     for code in results:
         m = missing_all[code]
         print('  %-5s %s  missing %d%s' % (code, results[code], len(m), (': ' + ' '.join('U+%04X' % c for c in m)) if m else ''))
+    full = sorted(c for c, r in results.items() if r == 'P' * len(KEYS))
+    listed = covered_list()
+    if sorted(listed) != full or len(set(listed)) != len(listed) or not set(listed) <= set(tables):
+        fails.append("dnd_overlay.c dnd_covered %s is not exactly the fully covered languages %s" % (listed, full))
     if fails:
         for f in fails:
             print('FAIL ' + f)
@@ -195,7 +213,8 @@ def main():
           "stock's registration pool, our lat24 + cjk24 tables %d + %d code points; en-US %s and zh-CN %s: every label in our "
           'font; %d of %d languages fully ours' % (
               LANGUAGES, len(ours['lat24']), len(ours['cjk24']), results['en-US'], results['zh-CN'],
-              sum(1 for r in results.values() if r == 'P' * len(KEYS)), LANGUAGES))
+              sum(1 for r in results.values() if r == 'P' * len(KEYS)), LANGUAGES) +
+          '; dnd_overlay.c restyles exactly those: %s' % ', '.join(listed))
     return 0
 
 

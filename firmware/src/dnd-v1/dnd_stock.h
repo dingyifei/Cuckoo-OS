@@ -29,4 +29,8 @@ extern void menu_text_font(void *obj, void *font, uint32_t selector);
 extern void native_align(void *obj, int align, int x, int y);
 /* lv_label_get_text (label): the label's text (NUL-terminated UTF-8). */
 extern const char *tio_lv_label_get_text(void *label);
+/* The I18nManager singleton (made on first call) and its current language code ("en-US", "zh-CN", ...), or NULL; the
+   tree's board binds both (board-emu-v2/board.c), and stock's own text refresh calls both. */
+extern void *i18n_manager(void);
+extern const char *i18n_current_code(void *manager);
 #endif
