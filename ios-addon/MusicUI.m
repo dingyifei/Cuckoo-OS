@@ -169,7 +169,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch ([self kindOfSection:section]) {
-        case TMMusicSectionNowPlaying: return TMSpotifyAuth.shared.signedIn ? 3 : (self.glassesSong ? 2 : 1);
+        case TMMusicSectionNowPlaying: return self.glassesSong ? 2 : (TMSpotifyAuth.shared.signedIn ? 3 : 1);
         case TMMusicSectionGlasses: return 3;
         case TMMusicSectionAnyApp: return 1;
 #if TIO_WIRE_LOG
@@ -262,7 +262,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     }
     if (kind == TMMusicSectionNowPlaying) {
         TMPlayer *player = TMPlayer.shared;
-        if (!signedIn && (!self.glassesSong || r == 1)) r = 2;   /* status alone, or song followed by status */
+        if (self.glassesSong ? r == 1 : !signedIn) r = 2;   /* a glasses song has no controls row, signed in or not; signed out without one, the status alone */
         if (r == 0) {
             UITableViewCell *cell = [self basicCell:@"now-playing"];
             NSDictionary *song = player.song;

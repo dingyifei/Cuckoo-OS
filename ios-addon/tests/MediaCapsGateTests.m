@@ -13,15 +13,18 @@ static void SectionRule(const char *path){
  CHECK([src componentsSeparatedByString:add].count==2);
  BOOL gated=[src containsString:[NSString stringWithFormat:@"#if TIO_WIRE_LOG\n    if (TIOMediaSupported()) %@;\n    [list addObject:@(TMMusicSectionFeedLog)];\n#endif",add]];
  printf("toggle gated by wire-log build and caps: %d\n",gated);CHECK(gated);
- BOOL statusOnly=[src containsString:@"case TMMusicSectionNowPlaying: return TMSpotifyAuth.shared.signedIn ? 3 : (self.glassesSong ? 2 : 1);"]&&
-  [src containsString:@"if (!signedIn && (!self.glassesSong || r == 1)) r = 2;"]&&
+ // A glasses song (signed in to Spotify or not) is the song row and the status, no controls; signed out without one, the
+ // status alone; a Spotify song keeps its controls row.
+ BOOL statusOnly=[src containsString:@"case TMMusicSectionNowPlaying: return self.glassesSong ? 2 : (TMSpotifyAuth.shared.signedIn ? 3 : 1);"]&&
+  [src containsString:@"if (self.glassesSong ? r == 1 : !signedIn) r = 2;"]&&
+  [src containsString:@"- (BOOL)glassesSong { return TMPlayer.shared.glassesSource; }"]&&
   [src containsString:@"0 : [self tableView:self.tableView numberOfRowsInSection:now];"];
  BOOL signedOutOnly=[src containsString:@"#if !TIO_WIRE_LOG\n        NSString *diagnosis = !signedIn && TIOMediaSupported() ?"];
  NSRange refresh=[src rangeOfString:@"- (void)refreshNowPlayingRows {"],partial=[src rangeOfString:@"[self.tableView reloadSections:"];
  NSString *beforePartial=[src substringWithRange:NSMakeRange(refresh.location,partial.location-refresh.location)];
  BOOL rebuild=[src containsString:@"self.previousNeedsFeedStatus = [self needsFeedStatus];"]&&
   [beforePartial containsString:@"[self needsFeedStatus] != self.previousNeedsFeedStatus) {\n        [self syncStructureAndReload];\n        return;"];
- printf("X3 status only %d; X4 signed-out diagnosis only %d; X5 structure reload before partial %d\n",statusOnly,signedOutOnly,rebuild);
+ printf("X3 status only, no controls for a glasses song %d; X4 signed-out diagnosis only %d; X5 structure reload before partial %d\n",statusOnly,signedOutOnly,rebuild);
  CHECK(statusOnly);CHECK(signedOutOnly);CHECK(rebuild);
  // The footer: a failed query (the page opening) gets the neutral line, a failed SET the "did not confirm" one.
  CHECK([src containsString:@"[status[@\"op\"] isEqual:@(TMQ_QUERY)] ? @\"music.anyApp.queryFailed\" : @\"music.anyApp.failed\""]);
