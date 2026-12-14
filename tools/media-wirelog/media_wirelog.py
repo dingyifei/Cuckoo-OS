@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline decoder for TMG24 music records in phone wire-log captures (wirelog-*.jsonl).
+"""Offline decoder for TMG24/TMG25 music records in phone wire-log captures (wirelog-*.jsonl).
 
 Usage: python3 -I media_wirelog.py [--text] PATH...
 PATH is a wirelog-*.jsonl file or a directory (its wirelog-*.jsonl files, sorted by name).
@@ -16,21 +16,30 @@ KINDS = {1: "STATE", 2: "TITLE", 3: "ARTIST", 4: "ALBUM", 5: "TRACK"}
 TEXT_KINDS = (2, 3, 4)
 PAGE_CAP = {2: 6, 3: 5, 4: 5}
 PLAY = {0: "paused", 1: "playing", 2: "rewind", 3: "forward"}
-OPS = {0: "query", 1: "set", 2: "counters"}
+OPS = {0: "query", 1: "set", 2: "counters", 3: "remote"}
+# TMG25 remote commands (TMQ1/TMR1 op 3): the AMS RemoteCommandID (Apple's AMS specification, Table A-1), 0xff the probe; the origin.
+COMMANDS = {0: "play", 1: "pause", 2: "toggle", 3: "next", 4: "previous", 5: "volume_up", 6: "volume_down", 7: "repeat", 8: "shuffle",
+            9: "skip_forward", 10: "skip_backward", 11: "like", 12: "dislike", 13: "bookmark", 0xff: "probe"}
+ORIGINS = {0: "none", 1: "phone", 2: "lens"}
+RC_LAST = 13          # media_codec.h TMQ_RC_LAST
+RC_FLAGS = 3          # TMR_RC_FOUND | TMR_RC_LIST
 # The glasses' counter words (media_codec.h TMC_W_*), in page order: four per TMC1 page.
 WORDS = ["install", "state", "guard_ms", "install_ms", "adoptions", "evidence", "evidence_kind", "start_fires", "start_blocked",
          "searches", "discover_fails", "ams_results", "completions", "ams_absent", "subscribe", "writes", "ready", "ready_ms",
          "fail", "fail_ms", "off_ms", "off_phase", "notifies", "notify_dropped", "parse_errors", "ignored", "applied",
          "sent_state", "sent_title", "sent_artist", "sent_album", "sent_track", "send_fails", "snapshot_busy", "reads", "now_ms",
          "claimed", "switch_gen", "result_ms", "search_passed", "subscribe_ms", "done_deltas", "player_overdue", "overdue_ms",
-         "bad_first", "bad_last", "bad_last_ms", "reserved_47", "resumes", "resume_ms", "pause_ms", "resume_blocked"]
-PACKED = {"install", "state", "evidence_kind", "subscribe", "writes", "fail", "off_phase", "search_passed", "done_deltas", "player_overdue", "bad_first", "bad_last", "resumes", "resume_blocked"}   # byte-packed: printed as hex
+         "bad_first", "bad_last", "bad_last_ms", "reserved_47", "resumes", "resume_ms", "pause_ms", "resume_blocked",
+         "rc", "rc_list", "rc_counts", "rc_last"]   # 52-55: TMG25 remote commands (counter page 13)
+PACKED = {"install", "state", "evidence_kind", "subscribe", "writes", "fail", "off_phase", "search_passed", "done_deltas", "player_overdue", "bad_first", "bad_last", "resumes", "resume_blocked",
+          "rc", "rc_list", "rc_counts", "rc_last"}   # byte-packed: printed as hex
 
 
 def word_text(index, value):
     name = WORDS[index] if index < len(WORDS) else "w%d" % index
     return "%s=%s" % (name, ("0x%08x" % value) if name in PACKED else value)
-RESULTS = {0: "ok", 1: "blocked", 2: "invalid", 3: "storage", 4: "unavailable"}
+RESULTS = {0: "ok", 1: "blocked", 2: "invalid", 3: "storage", 4: "unavailable",
+           5: "stale", 6: "not_ready", 7: "write_failed", 8: "unsupported", 9: "no_answer", 10: "busy", 11: "late"}   # 5-11: op 3 only
 LIVE = {0: "off", 1: "waiting", 2: "installed", 3: "running", 4: "restart", 5: "refused"}
 UP_HEAD = bytes([8, 1, 16, 6, 26])
 CAR_HEAD = bytes([8, 1, 16, 127, 26, 68])
@@ -131,6 +140,26 @@ def decode_tmn(raw):
     return it, None
 
 
+def remote_command(command, origin):
+    # As media_codec.c: a RemoteCommandID 0..13 with a phone or lens origin, or the probe with origin 0.
+    return origin == 0 if command == 0xff else command <= RC_LAST and origin in (1, 2)
+
+
+def decode_remote(raw, reply, req):
+    """TMQ1 or TMR1 op 3 (TMG25), validated as tmq_decode and tmr_decode do."""
+    command = raw[6]
+    if reply:
+        origin, supported = raw[13], struct.unpack_from("<H", raw, 16)[0]
+        if (not remote_command(command, origin) or raw[7] > 11 or raw[12] > 5 or raw[15] & ~RC_FLAGS or supported >> (RC_LAST + 1)
+                or any(raw[18:28])):
+            return None, "invalid"
+        return {"type": "TMR", "op": 3, "req": req, "cmd": command, "origin": origin, "result": raw[7], "live": raw[12], "status": raw[14],
+                "flags": raw[15], "supported": supported}, None
+    if not remote_command(command, raw[7]) or any(raw[12:28]):
+        return None, "invalid"
+    return {"type": "TMS", "op": 3, "req": req, "cmd": command, "origin": raw[7], "src": "carrier"}, None
+
+
 def decode_switch(raw, reply):
     magic = raw[:4]
     if reply and magic == b"TMC1":
@@ -151,6 +180,8 @@ def decode_switch(raw, reply):
         return None, "crc"
     req = struct.unpack_from("<I", raw, 8)[0]
     op, on = raw[5], raw[6]
+    if op == 3:
+        return decode_remote(raw, reply, req) if req else (None, "invalid")
     counters = not reply and op == 2 and on < (len(WORDS) + 3) // 4   # TMQ1 op 2: byte 6 is the page
     if (op > 1 or on > 1) and not counters or not req:
         return None, "invalid"
@@ -233,6 +264,14 @@ def fmt(seq, wall, d, it):
         n = it["text"].find(b"\0")
         used = 16 if n < 0 else n
         return "%s TMN1 %s gen=%d page=%d/%d bytes=%d" % (head, name, it["gen"], it["page"], it["pages"], used)
+    if t == "TMS" and it["op"] == 3:
+        sent = "" if it.get("sent") is None else " sent=%s" % as_int(it["sent"])
+        return "%s TMS remote req=%s cmd=%s origin=%s%s src=%s" % (head, it["req"], COMMANDS.get(it["cmd"], it["cmd"]),
+                                                               ORIGINS.get(it["origin"], it["origin"]), sent, it["src"])
+    if t == "TMR" and it["op"] == 3:
+        return "%s TMR remote req=%d cmd=%s origin=%s result=%s status=0x%02x flags=%d supported=0x%04x live=%s" % (
+            head, it["req"], COMMANDS[it["cmd"]], ORIGINS[it["origin"]], RESULTS[it["result"]], it["status"], it["flags"], it["supported"],
+            LIVE[it["live"]])
     if t == "TMS":
         sent = "" if it.get("sent") is None else " sent=%s" % as_int(it["sent"])
         op = OPS.get(it["op"], "op%s" % it["op"])
@@ -328,6 +367,7 @@ def main(argv):
                 if rec.get("dir") == "native.note" and rec.get("kind") == "media.tms":
                     f = rec.get("fields") if isinstance(rec.get("fields"), dict) else {}
                     items.append((key, seq, wall, "tx", {"type": "TMS", "op": as_int(f.get("op")), "on": f.get("on"),
+                                                         "cmd": as_int(f.get("command")), "origin": as_int(f.get("origin")),
                                                          "req": as_int(f.get("request")), "sent": f.get("sent"),
                                                          "src": "note"}))
                     continue
