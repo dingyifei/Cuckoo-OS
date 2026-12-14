@@ -51,6 +51,7 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
  NSDictionary *_spotifyState;NSArray *_feedIdentity;
  NSUInteger _lyricsRetryTicket;NSTimeInterval _lyricsRetryAt;
  NSTimeInterval _spotifyAt,_spotifyClockAt,_pausedSince;
+ NSNumber *_sentIdle;   // the AnyAppIdle() of the idle card sent for _sentTicket; nil when that ticket was a song
 }
 static TMPlayer *Live;   // set once the player exists; the navigation pump asks without creating it
 + (instancetype)shared{static TMPlayer *p;static dispatch_once_t once;dispatch_once(&once,^{p=[self new];Live=p;});return p;}
@@ -220,7 +221,7 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  if(had)[self beginTrack:nil];
  _fromGlasses=NO;_state=nil;_sample=(TMClockSample){.at=TMPlayerUptime()};_fetchedAt=_sample.at;_lyrics=[self idleLyrics];
  _status=TMSpotifyAuth.shared.signedIn?TIOText(@"music.nothing"):TMPlayerStatus(TMSpotifyAuth.shared.clientID.length?TMSpotifySignedOut:TMSpotifyNotConfigured);
- BOOL resumed=[self finishResume];if(had&&_bridge.active&&!resumed)[self showOnGlasses];
+ BOOL resumed=[self finishResume];if(had&&_bridge.active&&!resumed)[self showOnGlasses];else if(!resumed)[self refreshIdleCard];
 }
 - (void)spotifyUnavailable:(TMSpotifyErrorKind)kind{
  NSDictionary *g=[self feedSong];
@@ -301,7 +302,15 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  });}];
 }
 // ---- Music from any app (TMG24): the glasses' playback when selected by chooseOwner ----------------------------------
-- (void)mediaChanged:(NSNotification *)notification{__weak typeof(self) weak=self;TMPlayerOnMain(^{[weak syncGlassesSource];});}
+- (void)mediaChanged:(NSNotification *)notification{__weak typeof(self) weak=self;TMPlayerOnMain(^{
+ TMPlayer *s=weak;[s syncGlassesSource];
+ if(s&&!s->_inflight)[s refreshIdleCard];   // a poll in flight answers through applyIdle, which checks the card itself
+});}
+// The source the empty page's card names can change while the lens shows it: the media caps latch after its OPEN, or the
+// switch goes off. One new generation then replaces its title, artist and lyric line together; the same source sends nothing.
+- (void)refreshIdleCard{
+ if(!_state&&!_demo&&_bridge.active&&_sentTicket==_ticket&&_sentIdle&&[_sentIdle boolValue]!=AnyAppIdle())[self showOnGlasses];
+}
 // Takes the glasses' complete track and latest state into _state, as a poll does for Spotify: a new track gets a new ticket,
 // lyrics through lrclib and no cover; the same track with a drifted clock re-sends the clock. The owner is chosen after the Spotify poll.
 - (void)syncGlassesSource{
@@ -412,8 +421,13 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  // A navigation session no longer blocks music: the glasses answer OPEN with BUSY while the nav page is on screen (the bridge
  // goes quiet and the glasses' Resume reopens), and the file link is shared packet by packet. Only a firmware stage blocks.
  if([TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue]){_status=TIOText(@"music.status.blocked");return;}
- if(!_state){_cover=nil;_gray=nil;_lyrics=[self idleLyrics];}
+ if(!_state){
+  // The lens takes a lyric line once per generation, so an idle card sent with the other source's text needs a new one.
+  if(_sentTicket==_ticket&&_sentIdle&&[_sentIdle boolValue]!=AnyAppIdle())[self beginTrack:nil];
+  _cover=nil;_gray=nil;_lyrics=[self idleLyrics];
+ }
  if(_sentTicket==_ticket)[_bridge reopen];else{_sentTicket=_ticket;[_bridge openWithCover:_gray lyrics:_lyrics];if(!_bridge.active)_sentTicket=0;}
+ _sentIdle=_state?nil:@(AnyAppIdle());
 }
 - (BOOL)benchActive{return _demo;}
 - (BOOL)benchShowTitle:(NSString *)title artist:(NSString *)artist playing:(BOOL)playing positionMs:(uint32_t)position durationMs:(uint32_t)duration lyrics:(NSArray *)lyrics{

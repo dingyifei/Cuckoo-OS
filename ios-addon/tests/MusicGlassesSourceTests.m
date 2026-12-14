@@ -52,7 +52,8 @@ NSDictionary *TIOMediaNowPlaying(void){return Now;}
 
 static BOOL SignedIn;
 static NSDictionary *Spotify;
-static unsigned Polls,Opens,Clocks,StaleAssets;
+static unsigned Polls,Opens,Reopens,Clocks,StaleAssets;
+static NSArray *OpenLyrics;   // the lyric rows of the last OPEN
 static BOOL HoldPoll,BridgeActive=YES;
 static double Backoff;static unsigned Choices;
 static void(^AnswerPoll)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval);
@@ -70,6 +71,7 @@ static NSMutableArray<NSString *> *LookupIDs;
 @interface TMPlayer (OwnerTest)
 - (void)chooseOwner;
 - (NSArray *)idleLyrics;
+- (void)resumeFromGlasses;
 @end
 @interface SourcePlayer:TMPlayer
 @end
@@ -81,7 +83,8 @@ static NSMutableArray<NSString *> *LookupIDs;
 @end
 @implementation SourceBridge
 - (BOOL)active{return BridgeActive;}
-- (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{Opens++;}
+- (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{Opens++;OpenLyrics=lyrics;}
+- (void)reopen{Reopens++;}   // the same generation again: the lens answer for a RESUME on the ticket it holds
 - (void)assetsCover:(NSData *)cover lyrics:(NSArray *)lyrics{if([lyrics.firstObject[@"text"] isEqual:@"late A"])StaleAssets++;}
 - (void)changed{Clocks++;}
 - (void)pump{}
@@ -367,6 +370,21 @@ int main(int argc,char **argv){@autoreleasepool{
  SignedIn=NO;BOOL signedOutEmpty=[player.status isEqual:TIOText(@"music.anyApp.idleArtist")];SignedIn=YES;
  printf("F2 status: signed in and stopped reconnecting %d, signed in and empty %d, signed out and empty %d\n",signedInStopped,signedInEmpty,signedOutEmpty);
  assert(signedInStopped&&signedInEmpty&&signedOutEmpty);
+
+ // F3: the lens opens the empty page before the glasses' media caps latch, so the card names Spotify. When the latch arrives,
+ // one new-generation OPEN carries the any-app card: title, artist and lyric line. The same source again sends nothing; losing
+ // it again sends the Spotify card once more.
+ BridgeActive=YES;Available=NO;unsigned opens=Opens;[player resumeFromGlasses];Spin(.05);
+ BOOL preLatch=Opens==opens+1&&[OpenLyrics.firstObject[@"text"] isEqual:TIOText(@"music.glasses.idleArtist")]&&[card()[@"title"] isEqual:TIOText(@"music.glasses.idleTitle")];
+ Available=YES;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);
+ BOOL latched=Opens==opens+2&&[OpenLyrics.firstObject[@"text"] isEqual:TIOText(@"music.anyApp.idleArtist")]&&anyAppIdle();
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);OwnerTime+=1;[player refreshNow];Spin(.05);
+ BOOL quiet=Opens==opens+2;
+ Available=NO;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);
+ BOOL lost=Opens==opens+3&&[OpenLyrics.firstObject[@"text"] isEqual:TIOText(@"music.glasses.idleArtist")];Available=YES;
+ printf("F3 idle card: before the latch Spotify %d, after it one any-app OPEN %d, unchanged source quiet %d, source lost %d\n",preLatch,latched,quiet,lost);
+ assert(preLatch&&latched&&quiet&&lost);
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);BridgeActive=NO;
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
