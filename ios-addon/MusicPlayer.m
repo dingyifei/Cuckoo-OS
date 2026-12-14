@@ -379,7 +379,8 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  _fromGlasses=YES;_sample=cur;_state=state;_fetchedAt=at;_status=playing?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
  [self fetchGlassesLyrics];
  // A duration refined by 2 s or less keeps the ticket. With no cover, no lookup out and no retry waiting, the cached search is
- // picked again with it (no search request goes out), since the rule's 2 s window may now take a candidate.
+ // picked again with it (no search request goes out), since the rule's 2 s window may now take a candidate. An artwork that
+ // already failed for this song is not asked again (CoverLookup.h).
  if(!changed&&refined&&duration&&!_cover&&!_coverLoading&&_coverTriedTicket==_ticket&&!(_coverRetryAt&&_coverRetryTicket==_ticket))
   [self fetchGlassesCover:YES searches:NO];
  else [self fetchGlassesCover:NO];

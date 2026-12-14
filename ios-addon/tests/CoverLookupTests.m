@@ -25,6 +25,7 @@ static void Fold(void){
  CHECK([TMCoverFold(@"ｶﾞｰﾙ",NO) isEqual:TMCoverFold(@"ガール",NO)]&&[TMCoverFold(@"Morning Signal Ⅱ",NO) isEqual:TMCoverFold(@"Morning Signal II",NO)]);
  CHECK([TMCoverFold(@"Café Déjà-Vu!",NO) isEqual:TMCoverFold(@"cafe deja vu",NO)]);   // diacritics, punctuation
  CHECK([TMCoverFold(@"後來",NO) isEqual:TMCoverFold(@"后来",NO)]&&[TMCoverFold(@"愛情轉移",NO) isEqual:TMCoverFold(@"爱情转移",NO)]);   // Traditional to Simplified
+ CHECK([TMCoverArtists(@"周杰倫") isEqual:TMCoverArtists(@"周杰伦")]);   // a tw answer's artist and a Simplified song field
  NSString *plain=TMCoverFold(@"Morning Signal",NO);
  for(NSString *tagged in @[@"Morning Signal (feat. Guest Singer)",@"Morning Signal [Explicit]",@"Morning Signal - Remastered 2011",@"Morning Signal (2011 Remaster)",
                            @"Morning Signal (with Guest Singer)",@"Morning Signal (Ft. Guest) [Explicit]",@"Morning Signal（feat. Guest）",@"Morning Signal 【Explicit】",
@@ -38,6 +39,19 @@ static void Fold(void){
  for(NSString *other in @[@"Morning Signal - Live at Wembley / 2011 Remaster",@"Morning Signal (Live / Remastered)",@"Morning Signal - Demo / Remastered 2009",
                           @"Morning Signal (Instrumental / Remastered)",@"Morning Signal (Remastered Live Version)",@"Morning Signal (feat. Guest / Live)",
                           @"Morning Signal (Live, 2011 Remaster)"])CHECK(![TMCoverFold(other,NO) isEqual:plain]);
+ // Release-only remaster shapes are tags; pieces split on ; too. After feat./with, the later pieces are names ("feat. AC/DC").
+ for(NSString *tagged in @[@"Morning Signal - Remastered Album Version",@"Morning Signal - 2011 Remastered Album Version",@"Morning Signal - 40th Anniversary Remaster",
+                           @"Morning Signal - Stereo Remaster",@"Morning Signal (2009 Stereo Remaster)",@"Morning Signal - Digitally Remastered 99",
+                           @"Morning Signal - Remasterizado 2011",@"Morning Signal - Remastered 2002 Bonus Track",@"Morning Signal - Remastered / 2011",
+                           @"Morning Signal (2011 Remaster; Explicit)",@"Morning Signal (feat. Guest A / Guest B)",@"Morning Signal (feat. AC/DC)",
+                           @"Morning Signal (with Guest A; Guest B)"])
+  CHECK([TMCoverFold(tagged,NO) isEqual:plain]);
+ // A mono version, a mix, an edit and a single version are other recordings or cuts; a recording word after feat./with keeps
+ // the part ("feat. Guest, Live", "with Live Orchestra"); a bare year is no tag; nor is a remaster tag the text only starts.
+ for(NSString *other in @[@"Morning Signal - Mono / Remastered",@"Morning Signal - Remastered Single Version",@"Morning Signal - Remastered 2001 Edit",
+                          @"Morning Signal - Remastered 2023 Mix",@"Morning Signal (feat. Guest, Live)",@"Morning Signal (with Live Orchestra)",
+                          @"Morning Signal (feat. Guest; Acoustic)",@"Morning Signal - 2011",@"Morning Signal - Remastered 201"])
+  CHECK(![TMCoverFold(other,NO) isEqual:plain]);
  CHECK([TMCoverFold(@"(feat. Somebody)",NO) length]);   // a title that is only a tag keeps it
  CHECK([TMCoverFold(@"Morning Signal (feat. Guest)",YES) isEqual:@"morningsignalfeatguest"]);
  CHECK([TMCoverFold(@"  ",NO) isEqual:@""]&&[TMCoverFold((id)NSNull.null,NO) isEqual:@""]);
@@ -57,9 +71,19 @@ static void Rule(void){
  CHECK([Pick(feat,Song(@"Night Signal",@"Example Artist",@"Some Playlist",185500,0)) isEqual:@"b6"]);
  CHECK([Pick(@[C(@"Night Signal",@"Guest Singer & Example Artist",@"Night Signal",185000,@"b7")],Song(@"Night Signal (feat. Guest Singer)",@"Example Artist, Guest Singer",@"",184000,0)) isEqual:@"b7"]);
  CHECK([Pick(feat,Song(@"Night Signal",@"Guest Singer",@"",185000,0)) isEqual:@"b6"]);   // the song's first artist is the candidate's second
- // Every artist the song names must be the candidate's: one of two is not enough, and a band name with a separator never
- // matches an artist named after its first piece. The whole field folded equal also counts.
+ // The song's first artist must be one of the candidate's artists, and every other one too or credited in a feat./with part
+ // of the candidate's title. A second artist the candidate names nowhere (only the song's own title has the feat.): no cover.
+ // A band name with a separator never matches an artist named after its first piece. The whole field folded equal also counts.
  CHECK(!Pick(@[C(@"Night Signal",@"Example Artist",@"Night Signal",185000,@"b8")],Song(@"Night Signal (feat. Guest Singer)",@"Example Artist, Guest Singer",@"",184000,0)));
+ NSArray *credited=@[C(@"Night Signal (feat. Guest Singer & Third One)",@"Example Artist",@"Night Signal",185000,@"b9")];
+ CHECK([Pick(credited,Song(@"Night Signal",@"Example Artist, Guest Singer, Third One",@"",184000,0)) isEqual:@"b9"]);
+ CHECK([Pick(credited,Song(@"Night Signal (feat. Guest Singer)",@"Example Artist, Guest Singer",@"",184000,0)) isEqual:@"b9"]);
+ CHECK([Pick(credited,Song(@"Night Signal",@"Example Artist feat. Guest Singer",@"",184000,0)) isEqual:@"b9"]);
+ CHECK([Pick(credited,Song(@"Night Signal",@"Example Artist, Third One, Guest Si",@"",184000,TMN_TRUNC_ARTIST)) isEqual:@"b9"]);
+ CHECK([Pick(@[C(@"夜曲 (feat. 後來樂隊)",@"例子歌手",@"",210000,@"b10")],Song(@"夜曲",@"例子歌手/后来乐队",@"",210500,0)) isEqual:@"b10"]);   // Traditional credit
+ CHECK(!Pick(credited,Song(@"Night Signal",@"Guest Singer, Example Artist",@"",184000,0)));   // the lead only in the feat. part
+ CHECK(!Pick(credited,Song(@"Night Signal",@"Example Artist, Guest Singer, Fourth",@"",184000,0)));   // Fourth is named nowhere
+ CHECK(!Pick(@[C(@"Morning Signal (feat. Wind)",@"Earth",@"Other",201000,@"w0")],Song(@"Morning Signal",@"Earth, Wind & Fire",@"First Album",200000,0)));
  for(NSArray *pair in @[@[@"Earth, Wind & Fire",@"Earth"],@[@"Tyler, The Creator",@"Tyler"],@[@"AC/DC",@"AC"]]){
   CHECK(!Pick(@[C(@"Morning Signal",pair[1],@"Other",201000,@"w1")],Song(@"Morning Signal",pair[0],@"First Album",200000,0)));
   CHECK([Pick(@[C(@"Morning Signal",pair[0],@"Other",201000,@"w2")],Song(@"Morning Signal",pair[0],@"First Album",200000,0)) isEqual:@"w2"]);
@@ -68,6 +92,7 @@ static void Rule(void){
  // A cut artist list: the names before the last are whole, the last needs only to start one of the candidate's.
  CHECK([Pick(@[C(@"Morning Signal",@"Example Artist & Guest Singer",@"Other",201000,@"w4")],Song(@"Morning Signal",@"Example Artist, Guest Si",@"First Album",200000,TMN_TRUNC_ARTIST)) isEqual:@"w4"]);
  CHECK(!Pick(@[C(@"Morning Signal",@"Example Artist",@"Other",201000,@"w5")],Song(@"Morning Signal",@"Example Artist, Guest Si",@"First Album",200000,TMN_TRUNC_ARTIST)));
+ CHECK(!Pick(@[C(@"Morning Signal",@"Example Artist & Guest Singer",@"Other",201000,@"w6")],Song(@"Morning Signal",@"Exam, Guest Si",@"First Album",200000,TMN_TRUNC_ARTIST)));   // only the last is a start
  // 3. A title the glasses cut (TMN_TRUNC_TITLE): its start is enough; unmarked, only a whole title. A cut inside the tag too.
  CHECK([Pick(one,Song(@"Morning Sig",@"Example Artist",@"First Album",201000,TMN_TRUNC_TITLE)) isEqual:@"a1"]);
  CHECK(!Pick(one,Song(@"Morning Sig",@"Example Artist",@"First Album",201000,0)));
@@ -84,6 +109,14 @@ static void Rule(void){
  CHECK([Pick(@[C(@"Hey",@"Example Artist",@"Other",200800,@"j4")],Song(hey,@"Example Artist",@"First Album",200000,TMN_TRUNC_TITLE)) isEqual:@"j4"]);
  CHECK([Pick(@[C(@"Hey - feat. Somebody With A Very Long Name And Another Guest Singer And A Third One From Somewhere",@"Example Artist",@"Other",200800,@"j5")],
              Song(hey,@"Example Artist",@"First Album",200000,TMN_TRUNC_TITLE)) isEqual:@"j5"]);
+ // A cut that ends inside a remaster tag: the start of a whole remaster tag counts as one (only with the cut bit), so the head
+ // must be equal. A cut word that could still become another cut's ("Ed" of "Edit") keeps the part.
+ for(NSString *cut in @[@"Morning Signal - Remastered 201",@"Morning Signal - Remastered 2009 Versio",@"Morning Signal - Remastere",@"Morning Signal - 2011 Remastered Albu"])
+  CHECK([Pick(one,Song(cut,@"Example Artist",@"First Album",201000,TMN_TRUNC_TITLE)) isEqual:@"a1"]);
+ CHECK(!Pick(one,Song(@"Morning Signal - Remastered 201",@"Example Artist",@"First Album",201000,0)));
+ CHECK(!Pick(one,Song(@"Morning Signal - Remastered 2001 Ed",@"Example Artist",@"First Album",201000,TMN_TRUNC_TITLE)));
+ CHECK([Pick(@[C(@"Morning Signal - Remastered 2001 Edit",@"Example Artist",@"Other",201000,@"a2")],Song(@"Morning Signal - Remastered 2001 Ed",@"Example Artist",@"First Album",201000,TMN_TRUNC_TITLE)) isEqual:@"a2"]);
+ CHECK(!Pick(@[C(@"Hey Jude",@"Example Artist",@"Other",200800,@"j6")],Song(@"Hey - Remastered 20",@"Example Artist",@"First Album",200000,TMN_TRUNC_TITLE)));
  // A recording word next to a remaster tag keeps the recordings apart, on either side.
  CHECK(!Pick(@[C(@"Song",@"Example Artist",@"Album",200500,@"r1")],Song(@"Song - Live at Wembley / 2011 Remaster",@"Example Artist",@"Live Album",200000,0)));
  CHECK(!Pick(@[C(@"Song (Live / Remastered)",@"Example Artist",@"Live Album",200500,@"r2")],Song(@"Song",@"Example Artist",@"Album",200000,0)));
@@ -115,7 +148,7 @@ static void Rule(void){
  // No title or no artist: none. Junk in the list is skipped.
  CHECK(!Pick(one,Song(@"",@"Example Artist",@"First Album",201000,0))&&!Pick(one,Song(@"Morning Signal",@"",@"First Album",201000,0)));
  CHECK([Pick(@[@"junk",@{@"title":@"Morning Signal"},one[0]],Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0)) isEqual:@"a1"]);
- printf("rule: exact, feat. either side, every artist named, cut title/artist/album (a whole head after a dropped tag), recordings beside a remaster tag, uncut albums whole, width and script, other artist none, 30 s gap none, album with no duration, ranking\n");
+ printf("rule: exact, feat. either side, the lead in the artist field and the others there or in the feat. part, cut title/artist/album (a whole head after a dropped or cut remaster tag), recordings beside a remaster tag, uncut albums whole, width and script, other artist none, 30 s gap none, album with no duration, ranking\n");
 }
 
 static void Parse(const char *dir){
@@ -136,20 +169,22 @@ static void Parse(const char *dir){
 }
 
 static void Storefronts(void){
- // 11. By script, then the phone's region (or us).
- CHECK([TMCoverStorefronts(@"后来",@"Example",@"US") isEqual:(@[@"cn",@"us"])]);
- CHECK([TMCoverStorefronts(@"後來",@"Example",@"TW") isEqual:(@[@"cn",@"tw"])]);
- CHECK([TMCoverStorefronts(@"夜に駆ける",@"Example",@"us") isEqual:(@[@"jp",@"us"])]);   // kana wins over Han
- CHECK([TMCoverStorefronts(@"Signal",@"방탄",@"jp") isEqual:(@[@"kr",@"jp"])]);
+ // 11. By script and the phone's region (or us). cn and kr only from those regions: Han text goes tw then us (cn then tw from
+ //     CN), Hangul us alone (kr then us from KR); kana jp, then the region.
+ CHECK([TMCoverStorefronts(@"后来",@"Example",@"US") isEqual:(@[@"tw",@"us"])]);
+ CHECK([TMCoverStorefronts(@"後來",@"Example",@"TW") isEqual:(@[@"tw",@"us"])]&&[TMCoverStorefronts(@"后来",@"Example",@"HK") isEqual:(@[@"tw",@"us"])]);
+ CHECK([TMCoverStorefronts(@"后来",@"Example",@"cn") isEqual:(@[@"cn",@"tw"])]&&[TMCoverStorefronts(@"后来",@"Example",@"KR") isEqual:(@[@"tw",@"us"])]);
+ CHECK([TMCoverStorefronts(@"夜に駆ける",@"Example",@"us") isEqual:(@[@"jp",@"us"])]&&[TMCoverStorefronts(@"夜に駆ける",@"Example",@"JP") isEqual:(@[@"jp",@"us"])]);   // kana wins over Han
+ CHECK([TMCoverStorefronts(@"Signal",@"방탄",@"jp") isEqual:@[@"us"]]&&[TMCoverStorefronts(@"Signal",@"방탄",@"US") isEqual:@[@"us"]]&&[TMCoverStorefronts(@"后来",@"방탄",@"CN") isEqual:@[@"us"]]);
+ CHECK([TMCoverStorefronts(@"Signal",@"방탄",@"KR") isEqual:(@[@"kr",@"us"])]);
  CHECK([TMCoverStorefronts(@"Morning Signal",@"Example",@"DE") isEqual:(@[@"de",@"us"])]);
  CHECK([TMCoverStorefronts(@"Morning Signal",@"Example",@"us") isEqual:@[@"us"]]);
  CHECK([TMCoverStorefronts(@"Morning Signal",@"Example",nil) isEqual:@[@"us"]]&&[TMCoverStorefronts(@"Morning Signal",@"Example",@"USA") isEqual:@[@"us"]]);
- CHECK([TMCoverStorefronts(@"后来",@"Example",@"cn") isEqual:(@[@"cn",@"us"])]);
- // The katakana middle dot and the prolonged sound mark (full or half width) are not kana: Han text with them is still cn.
- CHECK([TMCoverStorefronts(@"爱你",@"迈克尔・杰克逊",@"US") isEqual:(@[@"cn",@"us"])]&&[TMCoverStorefronts(@"爱你ー",@"Example",@"US") isEqual:(@[@"cn",@"us"])]&&
-       [TMCoverStorefronts(@"爱你ｰ",@"Example",@"US") isEqual:(@[@"cn",@"us"])]);
+ // The katakana middle dot and the prolonged sound mark (full or half width) are not kana: Han text with them is still Han.
+ CHECK([TMCoverStorefronts(@"爱你",@"迈克尔・杰克逊",@"US") isEqual:(@[@"tw",@"us"])]&&[TMCoverStorefronts(@"爱你ー",@"Example",@"US") isEqual:(@[@"tw",@"us"])]&&
+       [TMCoverStorefronts(@"爱你ｰ",@"Example",@"US") isEqual:(@[@"tw",@"us"])]);
  CHECK([TMCoverStorefronts(@"ラーメン",@"Example",@"US") isEqual:(@[@"jp",@"us"])]&&[TMCoverStorefronts(@"ﾗｰﾒﾝ",@"Example",@"US") isEqual:(@[@"jp",@"us"])]);
- printf("storefronts: cn/jp/kr by script (・ and ー alone are not kana), the region or us, at most two\n");
+ printf("storefronts: Han tw then us (cn only from CN), Hangul us (kr only from KR), kana jp (・ and ー alone are not kana), the region or us, at most two\n");
 }
 
 static void Query(void){
@@ -244,17 +279,25 @@ static void LookupTests(const char *dir){
  CHECK(f.requests.count==before);
  printf("lookup: a refined duration re-uses the cached search; songs the rule cannot match are never asked about\n");
 
- // Han text: cn first; no match there, so the region's storefront next, then the image. An error in the first storefront
- // ends the lookup (retry hint 20 s) without asking the second.
+ // Han text from a US phone: tw first; no match there, so us next, then the image. An error in the first storefront ends the
+ // lookup (retry hint 20 s) without asking the second.
  NSDictionary *han=Song(@"後來",@"Example Artist",@"",241000,0);NSData *hanAnswer=HanAnswer();
- f=[Fake new];f.search[@"cn"]=empty;f.search[@"us"]=hanAnswer;l=Lookup(f,@"us");
- CHECK([Look(l,han,&retry) isEqual:ImageBytes([NSURL URLWithString:ArtURL(@"c1")])]&&retry==0&&f.requests.count==3&&[Country(f.requests[0]) isEqual:@"cn"]&&[Country(f.requests[1]) isEqual:@"us"]);
- f=[Fake new];f.status[@"cn"]=@500;f.search[@"us"]=hanAnswer;l=Lookup(f,@"us");
+ f=[Fake new];f.search[@"tw"]=empty;f.search[@"us"]=hanAnswer;l=Lookup(f,@"us");
+ CHECK([Look(l,han,&retry) isEqual:ImageBytes([NSURL URLWithString:ArtURL(@"c1")])]&&retry==0&&f.requests.count==3&&[Country(f.requests[0]) isEqual:@"tw"]&&[Country(f.requests[1]) isEqual:@"us"]);
+ f=[Fake new];f.status[@"tw"]=@500;f.search[@"us"]=hanAnswer;l=Lookup(f,@"us");
  CHECK(!Look(l,han,&retry)&&retry==20&&f.requests.count==1);
- f=[Fake new];f.status[@"cn"]=@404;f.search[@"us"]=hanAnswer;l=Lookup(f,@"us");   // a 404 is final: the second storefront is not asked
+ f=[Fake new];f.status[@"tw"]=@404;f.search[@"us"]=hanAnswer;l=Lookup(f,@"us");   // a 404 is final: the second storefront is not asked
  CHECK(!Look(l,han,&retry)&&retry==0&&f.requests.count==1);
+ // tw credits the artist in Traditional characters, the song's field is Simplified: the same artist, the cover from tw.
+ f=[Fake new];l=Lookup(f,@"US");
+ f.search[@"tw"]=[NSJSONSerialization dataWithJSONObject:@{@"resultCount":@1,@"results":@[@{@"wrapperType":@"track",@"kind":@"song",@"trackName":@"晴天",@"artistName":@"周杰倫",
+  @"collectionName":@"Album",@"trackTimeMillis":@269000,@"artworkUrl100":ArtURL(@"t1")}]} options:0 error:nil];
+ CHECK([Look(l,Song(@"晴天",@"周杰伦",@"",269500,0),&retry) isEqual:ImageBytes([NSURL URLWithString:ArtURL(@"t1")])]&&f.requests.count==2&&[Country(f.requests[0]) isEqual:@"tw"]);
+ // From a CN phone: cn first, then tw.
+ f=[Fake new];f.search[@"cn"]=empty;f.search[@"tw"]=hanAnswer;l=Lookup(f,@"CN");
+ CHECK(Look(l,han,&retry)&&f.requests.count==3&&[Country(f.requests[0]) isEqual:@"cn"]&&[Country(f.requests[1]) isEqual:@"tw"]);
  // An empty answer is a cached miss in each storefront: asked again, nothing is sent.
- f=[Fake new];f.search[@"cn"]=empty;f.search[@"us"]=empty;l=Lookup(f,@"us");
+ f=[Fake new];f.search[@"tw"]=empty;f.search[@"us"]=empty;l=Lookup(f,@"us");
  CHECK(!Look(l,han,&retry)&&retry==0&&f.requests.count==2);CHECK(!Look(l,han,&retry)&&retry==0&&f.requests.count==2);
  f=[Fake new];f.failNetwork=YES;l=Lookup(f,@"us");
  CHECK(!Look(l,morning,&retry)&&retry==20&&f.requests.count==1);
@@ -264,7 +307,6 @@ static void LookupTests(const char *dir){
  // The image fails: a server error may help later (20 s), a 404 does not.
  f=[Fake new];f.search[@"us"]=answer;f.status[@"image"]=@503;l=Lookup(f,@"us");CHECK(!Look(l,morning,&retry)&&retry==20&&f.requests.count==2);
  f.status[@"image"]=@404;CHECK(!Look(l,morning,&retry)&&retry==0&&f.requests.count==3);   // the search came from the cache
- for(NSNumber *code in @[@403,@429]){f.status[@"image"]=code;NSUInteger n=f.requests.count;CHECK(!Look(l,morning,&retry)&&retry==20&&f.requests.count==n+1);}   // artwork refused: 20 s
  printf("lookup: second storefront only after no match, never after an error; retry hints 20 s or final\n");
 
  // Apple's rate limit (403 or 429): nothing is sent for 60 s, cached answers still serve, the hint is what is left (at least 20).
@@ -284,6 +326,15 @@ static void LookupTests(const char *dir){
  f.status[@"us"]=@429;CHECK(!Look(l,Song(@"Night Signal",@"Example Artist",@"",185000,0),&retry)&&retry==60&&f.requests.count==2);
  VNow+=10;CHECK(!Look(l,Song(@"Morning Signal",@"Example Artist",@"Some Playlist",201000,0),&retry)&&retry==50&&f.requests.count==2);
  VNow+=51;CHECK(Look(l,Song(@"Morning Signal",@"Example Artist",@"Some Playlist",201000,0),&retry)&&retry==0&&f.requests.count==3&&[f to:@"is1-ssl.mzstatic.com"].count==1);
+ // An artwork 403 or 429 starts the same hold: hint 60, then no search and no artwork request until it ends.
+ for(NSNumber *code in @[@403,@429]){
+  f=[Fake new];f.search[@"us"]=answer;f.status[@"image"]=code;l=Lookup(f,@"us");
+  CHECK(!Look(l,morning,&retry)&&retry==60&&f.requests.count==2);
+  [f.status removeAllObjects];VNow+=10;
+  CHECK(!Look(l,Song(@"Night Signal",@"Example Artist",@"",185000,0),&retry)&&retry==50&&f.requests.count==2);
+  CHECK(!Look(l,morning,&retry)&&retry==50&&f.requests.count==2);
+  VNow+=51;CHECK(Look(l,morning,&retry)&&retry==0&&f.requests.count==3);
+ }
  // The phone's region picks the first storefront for Latin text.
  f=[Fake new];f.search[@"de"]=answer;l=Lookup(f,@"DE");CHECK(Look(l,morning,NULL)&&[Country(f.requests[0]) isEqual:@"de"]);
  // End to end: an instrumental marked "Instrumental / Remastered" 400 ms from the vocal song, and the vocal recording 1.9 s
@@ -293,14 +344,14 @@ static void LookupTests(const char *dir){
  f=[Fake new];f.search[@"us"]=[NSJSONSerialization dataWithJSONObject:@{@"resultCount":@2,@"results":@[track(@"Song (Instrumental / Remastered)",@"Album (Instrumentals)",200400,@"instrumental"),
   track(@"Song",@"Album",201900,@"vocal")]} options:0 error:nil];l=Lookup(f,@"us");
  CHECK([Look(l,Song(@"Song",@"Example Artist",@"Album (Deluxe)",200000,0),&retry) isEqual:ImageBytes([NSURL URLWithString:ArtURL(@"vocal")])]&&[f to:@"is1-ssl.mzstatic.com"].count==1);
- printf("lookup: 403 and 429 hold every search and artwork request for 60 s; the region chooses the storefront\n");
+ printf("lookup: a search's or an artwork's 403 and 429 hold every search and artwork request for 60 s; the region chooses the storefront\n");
 }
 
 // An ask that needs a search or an artwork already on its way waits for that answer; searches:NO takes only cached searches;
 // an ask no longer wanted stops before its next request (the second storefront, the artwork), and one never wanted sends none.
 static void AskTests(const char *dir){
  NSData *answer=Fixture(dir,@"search_answer.json"),*empty=Fixture(dir,@"search_empty.json");NSDictionary *morning=Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0);
- __block unsigned calls=0;__block NSData *first,*second;__block NSTimeInterval after=-1;
+ __block unsigned calls=0;__block NSData *first,*second;__block NSTimeInterval after=-1;NSTimeInterval retry;
  void(^one)(NSData *,NSTimeInterval)=^(NSData *i,NSTimeInterval t){calls++;first=i;after=t;CHECK(NSThread.isMainThread);};
  // Two asks for the same song, the second with its duration refined while the first search is out: one search, one image.
  Fake *f=[Fake new];f.search[@"us"]=answer;TMCoverLookup *l=Lookup(f,@"us");
@@ -317,7 +368,7 @@ static void AskTests(const char *dir){
  CHECK(first&&after==0&&f.requests.count==2&&[f to:@"itunes.apple.com"].count==1);
  // No longer wanted after the first storefront's search went out (no match there): the second storefront is not asked.
  __block BOOL wanted=YES;BOOL(^still)(void)=^BOOL{return wanted;};
- f=[Fake new];f.search[@"cn"]=empty;f.search[@"us"]=HanAnswer();l=Lookup(f,@"us");calls=0;
+ f=[Fake new];f.search[@"tw"]=empty;f.search[@"us"]=HanAnswer();l=Lookup(f,@"us");calls=0;
  [l coverForSong:Song(@"後來",@"Example Artist",@"",241000,0) searches:YES wanted:still done:one];CHECK(f.requests.count==1);
  wanted=NO;Wait(^BOOL{return calls==1;});CHECK(!first&&after==0&&f.requests.count==1);
  // No longer wanted after the search went out (a match): no artwork request.
@@ -328,7 +379,17 @@ static void AskTests(const char *dir){
  calls=0;[l coverForSong:Song(@"Night Signal",@"Example Artist",@"",185000,0) searches:YES wanted:^BOOL{return NO;} done:one];Wait(^BOOL{return calls==1;});
  CHECK(!first&&after==0&&f.requests.count==1);
  calls=0;wanted=YES;[l coverForSong:morning searches:YES wanted:still done:one];Wait(^BOOL{return calls==1;});CHECK(first&&f.requests.count==2);
- printf("asks: a search and an image already out are joined (1 and 1 for two asks); searches:NO sends no search; not wanted: no second storefront, no artwork, nothing\n");
+ // An artwork that failed for this song, final (404) or not (503, its one retry spent), is not asked again by a cached-only
+ // re-pick (a duration refined on the same song); a new lookup (searches:YES) asks again.
+ for(NSNumber *code in @[@404,@503]){
+  f=[Fake new];f.search[@"us"]=answer;f.status[@"image"]=code;l=Lookup(f,@"us");
+  CHECK(!Look(l,morning,&retry)&&retry==(code.intValue==404?0:20)&&f.requests.count==2);
+  calls=0;[l coverForSong:Song(@"Morning Signal",@"Example Artist",@"First Album",201500,0) searches:NO wanted:nil done:one];Wait(^BOOL{return calls==1;});
+  CHECK(!first&&after==0&&f.requests.count==2);
+  [f.status removeAllObjects];calls=0;[l coverForSong:morning searches:YES wanted:nil done:one];Wait(^BOOL{return calls==1;});
+  CHECK(first&&after==0&&f.requests.count==3&&[f to:@"is1-ssl.mzstatic.com"].count==2);
+ }
+ printf("asks: a search and an image already out are joined (1 and 1 for two asks); searches:NO sends no search, nor an artwork that failed; not wanted: no second storefront, no artwork, nothing\n");
 }
 
 int main(int argc,char **argv){@autoreleasepool{

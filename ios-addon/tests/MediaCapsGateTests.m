@@ -65,8 +65,27 @@ static void SectionRule(const char *path){
 // the encoder, not only on names (C38 review SW-1): tmq_encode is called at exactly two places, the switch link's query
 // (MediaSwitch.m) and the wire-log counter read (MediaRuntime.m), and every TMQCommand built outside the codec, by an
 // initialiser, a compound literal or an op assignment, names its op as TMQ_QUERY or TMQ_COUNTERS: a SET written as the number
-// 1 fails here. Scan: every .m, .mm, .c, .h, .inc and .swift file under the addon folder, minus build/ and tests/ and
-// *Tests.m / *Test.m. Prints the counts.
+// 1 fails here. A record built by hand, past tmq_encode, would escape both rules, so outside media_codec.c the record's magic
+// may not appear in code at all: not as "TMQ1" (a memcpy, strcpy or initialiser source), not as 'T','M','Q','1' and not as its
+// bytes 0x54,0x4D,0x51,0x31 or one 32-bit word. Comments are dropped first, so "TMQ1 op 2" in a comment is fine. No source
+// needs the magic to read a record today (the codec decodes); one that must would be named here, with the reason. Scan:
+// every .m, .mm, .c, .h, .inc and .swift file under the addon folder, minus build/ and tests/ and *Tests.m / *Test.m. Prints
+// the counts.
+static NSString *Code(NSString *text){   // the text without its comments; string and character literals kept whole
+ static NSRegularExpression *parts;static dispatch_once_t once;
+ dispatch_once(&once,^{parts=[NSRegularExpression regularExpressionWithPattern:@"(\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*')|//[^\\n]*|/\\*[\\s\\S]*?\\*/" options:0 error:nil];});
+ NSMutableString *out=[NSMutableString new];__block NSUInteger at=0;
+ [parts enumerateMatchesInString:text options:0 range:NSMakeRange(0,text.length) usingBlock:^(NSTextCheckingResult *m,NSMatchingFlags f,BOOL *stop){
+  [out appendString:[text substringWithRange:NSMakeRange(at,m.range.location-at)]];
+  [out appendString:[m rangeAtIndex:1].location!=NSNotFound?[text substringWithRange:m.range]:@" "];at=NSMaxRange(m.range);}];
+ [out appendString:[text substringFromIndex:at]];return out;
+}
+static BOOL HasMagic(NSString *code){
+ static NSRegularExpression *magic;static dispatch_once_t once;
+ dispatch_once(&once,^{magic=[NSRegularExpression regularExpressionWithPattern:@"\"TMQ1|'T'\\s*,\\s*'M'\\s*,\\s*'Q'\\s*,\\s*'1'|0x54\\s*,\\s*0x4d\\s*,\\s*0x51\\s*,\\s*0x31|0x31514d54|0x544d5131"
+                                                                     options:NSRegularExpressionCaseInsensitive error:nil];});
+ return [magic firstMatchInString:code options:0 range:NSMakeRange(0,code.length)]!=nil;
+}
 static NSString *OpOf(NSString *inside){   // the op of a TMQCommand initialiser {request, op, on} or {.op=...}, trimmed
  NSTextCheckingResult *d=[[NSRegularExpression regularExpressionWithPattern:@"\\.\\s*op\\s*=\\s*([^,}]+)" options:0 error:nil] firstMatchInString:inside options:0 range:NSMakeRange(0,inside.length)];
  if(d)return [[inside substringWithRange:[d rangeAtIndex:1]] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -75,6 +94,10 @@ static NSString *OpOf(NSString *inside){   // the op of a TMQCommand initialiser
 }
 static BOOL QueryOrCounters(NSString *op){return [op isEqual:@"TMQ_QUERY"]||[op isEqual:@"TMQ_COUNTERS"];}
 static void NoSetRule(const char *dir){
+ // The magic check's own cases: a comment naming the record is fine; each written form is found.
+ CHECK(!HasMagic(Code(@"/* \"TMQ1\" op 2 */ x=1; // memcpy(out, \"TMQ1\", 4)\nTMQ1 op 2"))&&!HasMagic(Code(@"s=\"//\"; t='\"'; /* \"TMQ1\" */")));
+ for(NSString *bad in @[@"memcpy(out, \"TMQ1\", 4);",@"static const char m[4] = {'T','M','Q','1'};",@"uint8_t m[]={0x54,0x4D,0x51,0x31};",@"put32(out,0x31514D54);",
+                        @"s=\"//\"; memcpy(o,\"TMQ1\",4);",@"[d appendData:[@\"TMQ1\" dataUsingEncoding:NSASCIIStringEncoding]];"])CHECK(HasMagic(Code(bad)));
  NSString *root=@(dir);NSDirectoryEnumerator *e=[NSFileManager.defaultManager enumeratorAtPath:root];NSUInteger files=0,codec=0,commands=0;
  NSMutableDictionary<NSString *,NSNumber *> *encodes=[NSMutableDictionary new];
  NSRegularExpression *declared=[NSRegularExpression regularExpressionWithPattern:@"TMQCommand\\s*\\*?\\s*(\\w+)\\s*(=\\s*\\{([^}]*)\\})?" options:0 error:nil],
@@ -84,6 +107,7 @@ static void NoSetRule(const char *dir){
   if(![@[@"m",@"mm",@"c",@"h",@"inc",@"swift"] containsObject:rel.pathExtension]||[rel hasSuffix:@"Tests.m"]||[rel hasSuffix:@"Test.m"])continue;
   NSString *text=[NSString stringWithContentsOfFile:[root stringByAppendingPathComponent:rel] encoding:NSUTF8StringEncoding error:nil];if(!text)continue;
   files++;
+  if(![rel isEqual:@"media_codec.c"]&&HasMagic(Code(text))){fprintf(stderr,"the TMQ1 magic in the code of %s\n",rel.UTF8String);CHECK(0);}
   if([rel isEqual:@"media_codec.c"]||[rel isEqual:@"media_codec.h"]){codec+=[text containsString:@"TMQ_SET"];continue;}
   if([text containsString:@"TMQ_SET"]||[text containsString:@"TIOMediaSwitchSet"]){fprintf(stderr,"SET reference in %s\n",rel.UTF8String);CHECK(0);}
   NSUInteger calls=[text componentsSeparatedByString:@"tmq_encode("].count-1;if(calls)encodes[rel]=@(calls);
@@ -101,7 +125,7 @@ static void NoSetRule(const char *dir){
    commands++;NSString *op=OpOf([text substringWithRange:[m rangeAtIndex:1]]);if(!QueryOrCounters(op)){fprintf(stderr,"(TMQCommand) in %s built with op %s\n",rel.UTF8String,op.UTF8String);CHECK(0);}
   }
  }
- printf("no SET outside the shared codec: %lu sources scanned, codec copies naming TMQ_SET %lu; tmq_encode called in %s; TMQCommand built %lu times, each a QUERY or COUNTERS\n",
+ printf("no SET outside the shared codec: %lu sources scanned, codec copies naming TMQ_SET %lu; tmq_encode called in %s; TMQCommand built %lu times, each a QUERY or COUNTERS; the TMQ1 magic in no code but media_codec.c\n",
   (unsigned long)files,(unsigned long)codec,[[[encodes.allKeys sortedArrayUsingSelector:@selector(compare:)] valueForKey:@"description"] componentsJoinedByString:@","].UTF8String,(unsigned long)commands);
  CHECK(files>100&&codec==2);
  CHECK([encodes isEqual:(@{@"MediaSwitch.m":@1,@"MediaRuntime.m":@1})]&&commands==2);

@@ -4,38 +4,85 @@
 static NSString *Str(id v){return [v isKindOfClass:NSString.class]?v:@"";}
 static NSString *Trim(id v){return [Str(v) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];}
 static NSRegularExpression *Pattern(NSString *pattern){return [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];}
-// What a final bracket or " - " part holds when it only tags the release, not the recording. The part is split on "/" and ";",
-// and every piece must be a tag: feat./ft./featuring/with and names (commas and & join the names), or Explicit, Single, EP
-// or a whole remaster tag ("Remastered", "2011 Remaster", "Remastered 2009 Version", "Digitally Remastered"), several of
-// those joined by commas. "Live", "Acoustic", "Demo", "Instrumental" and the like stay, also next to a remaster tag ("Live /
-// 2011 Remaster", "Remastered Live Version"): they name another recording.
-static BOOL IsTag(NSString *inside){
- static NSRegularExpression *names,*release;static NSCharacterSet *split;static dispatch_once_t once;
+/* A whole remaster tag, which marks the release and not the recording: "Remastered", "2011 Remaster", "Remastered 2009
+ * Version", "1997 Digital Remaster", "Digitally Remastered 99", "Stereo Remaster", "2009 Stereo Remaster", "40th Anniversary
+ * Remaster", "Remastered Album Version", "2011 Remastered Album Version", "Remasterizado 2011", "Remastered 2002 Bonus
+ * Track". Not "Mono ...", "... Mix", "... Edit" or "Single Version": those name another mix or cut. */
+#define TM_REMASTER @"(?:\\d{4}\\s*-?\\s*)?(?:\\d{1,3}(?:st|nd|rd|th)\\s+anniversary\\s+)?(?:digital(?:ly)?\\s+|stereo\\s+)?re-?master(?:ed|izad[oa])?" \
+                    @"(?:\\s+(?:album\\s+)?(?:version|edition))?(?:\\s*-?\\s*(?:\\d{4}|\\d{2}))?(?:\\s+(?:album\\s+)?(?:version|edition))?(?:\\s+bonus\\s+track)?"
+// Words that make a part name another recording or cut; a word the glasses cut that could still become one of them
+// (its proper start: "Liv", "Ed", "M") is not trusted as a tag either.
+static NSArray<NSString *> *RecordingWords(void){return @[@"live",@"acoustic",@"instrumental",@"demo",@"remix",@"mix",@"version",@"edit",@"karaoke",@"cover",@"session",@"unplugged",@"mono"];}
+static BOOL StartsOneOf(NSString *piece,NSArray<NSString *> *words){
+ NSString *word=[[Trim(piece) componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceCharacterSet] lastObject];
+ if(!word.length)return NO;
+ for(NSString *w in words)if(w.length>word.length&&[w hasPrefix:word])return YES;
+ return NO;
+}
+/* A remaster tag the glasses cut (only the last piece of the last part of a cut title): it holds "remaster" whole, it is the
+ * start of a whole remaster tag ("Remastered 201", "Remastered 2009 Versio", "Remastere"), and its cut word cannot still
+ * become a word that keeps the part ("Remastered 2001 Ed" could be "... Edit"). */
+static BOOL RemasterStart(NSString *piece){
+ static NSRegularExpression *whole;static NSArray<NSString *> *keep;static dispatch_once_t once;
+ dispatch_once(&once,^{
+  whole=Pattern([NSString stringWithFormat:@"^\\s*%@\\s*$",TM_REMASTER]);
+  // The recording words but "version" ("Remastered 2009 Versio" stays a start), and the words of other cuts and mixes.
+  keep=@[@"live",@"acoustic",@"instrumental",@"demo",@"remix",@"mix",@"edit",@"karaoke",@"cover",@"session",@"unplugged",@"mono",
+         @"single",@"radio",@"extended",@"original",@"stereo"];
+ });
+ if([piece rangeOfString:@"remaster" options:NSCaseInsensitiveSearch].location==NSNotFound||StartsOneOf(piece,keep))return NO;
+ __block BOOL more=NO;   // the matcher reached the end of the piece: more text could complete the tag
+ [whole enumerateMatchesInString:piece options:NSMatchingReportCompletion|NSMatchingAnchored range:NSMakeRange(0,piece.length)
+                      usingBlock:^(NSTextCheckingResult *m,NSMatchingFlags flags,BOOL *stop){if(m||(flags&NSMatchingHitEnd))more=YES;}];
+ return more;
+}
+/* What a final bracket or " - " part holds when it only tags the release, not the recording. The part is split on "/", ";"
+ * and ",", and every piece must be a tag:
+ * - feat./ft./featuring/with and names: from that piece on, the later pieces are names too ("feat. Guest A / Guest B",
+ *   "feat. AC/DC"), unless one holds a recording word ("feat. Guest, Live" and "with Live Orchestra" stay);
+ * - Explicit, Single, EP or a whole remaster tag (TM_REMASTER), and a bare year next to a remaster tag ("Remastered / 2011").
+ * "Live", "Acoustic", "Demo", "Instrumental" and the like stay, also next to a remaster tag ("Live / 2011 Remaster",
+ * "Remastered Live Version"): they name another recording. cut: the part ends where the glasses cut the title, so its last
+ * piece may be the start of a remaster tag (RemasterStart), and a cut name that could still become a recording word is not
+ * trusted. */
+static BOOL IsTag(NSString *inside,BOOL cut){
+ static NSRegularExpression *names,*release,*remaster,*year,*recording;static NSCharacterSet *split;static dispatch_once_t once;
  dispatch_once(&once,^{
   names=Pattern(@"^\\s*(?:(?:feat|ft)\\.?\\s|featuring\\s|with\\s)");
-  release=Pattern(@"^\\s*(?:explicit|single|ep|(?:\\d{4}\\s*-?\\s*)?(?:digital(?:ly)?\\s+)?re-?master(?:ed)?(?:\\s+(?:version|edition))?(?:\\s*-?\\s*\\d{4})?(?:\\s+(?:version|edition))?)\\s*$");
-  split=[NSCharacterSet characterSetWithCharactersInString:@"/;"];
+  release=Pattern([NSString stringWithFormat:@"^\\s*(?:explicit|single|ep|%@)\\s*$",TM_REMASTER]);
+  remaster=Pattern([NSString stringWithFormat:@"^\\s*%@\\s*$",TM_REMASTER]);
+  year=Pattern(@"^\\s*\\d{4}\\s*$");
+  recording=Pattern([NSString stringWithFormat:@"\\b(?:%@|sessions)\\b",[RecordingWords() componentsJoinedByString:@"|"]]);
+  split=[NSCharacterSet characterSetWithCharactersInString:@"/;,"];
  });
- for(NSString *piece in [inside componentsSeparatedByCharactersInSet:split]){
-  if([names firstMatchInString:piece options:0 range:NSMakeRange(0,piece.length)])continue;
-  for(NSString *tag in [piece componentsSeparatedByString:@","])if(![release firstMatchInString:tag options:0 range:NSMakeRange(0,tag.length)])return NO;
+ NSArray<NSString *> *pieces=[inside componentsSeparatedByCharactersInSet:split];
+ BOOL inNames=NO,remastered=NO,bareYear=NO;
+ for(NSUInteger i=0;i<pieces.count;i++){
+  NSString *piece=pieces[i];NSRange all=NSMakeRange(0,piece.length);BOOL last=cut&&i+1==pieces.count;
+  if(!inNames&&[names firstMatchInString:piece options:0 range:all])inNames=YES;
+  if(inNames){if([recording firstMatchInString:piece options:0 range:all]||(last&&StartsOneOf(piece,RecordingWords())))return NO;continue;}
+  if([release firstMatchInString:piece options:0 range:all]){if([remaster firstMatchInString:piece options:0 range:all])remastered=YES;continue;}
+  if([year firstMatchInString:piece options:0 range:all]){bareYear=YES;continue;}
+  if(last&&RemasterStart(piece)){remastered=YES;continue;}
+  return NO;
  }
- return YES;
+ return !bareYear||remastered;
 }
-// The text with its trailing tags dropped; *stripped says whether any was.
-static NSString *StripTags(NSString *s,BOOL *stripped){
+// The text with its trailing tags dropped; *stripped says whether any was. cut: the text ends where the glasses cut it, so its
+// last part may end inside a tag (IsTag cut).
+static NSString *StripTags(NSString *s,BOOL *stripped,BOOL cut){
  static NSRegularExpression *bracket,*dash;static dispatch_once_t once;
  dispatch_once(&once,^{bracket=Pattern(@"\\s*[(\\[【]([^()\\[\\]【】]*)[)\\]】]\\s*$");dash=Pattern(@"\\s+[-–—]\\s+([^-–—]*)$");});
  for(int i=0;i<4;i++){
   NSRange all=NSMakeRange(0,s.length);NSTextCheckingResult *m=[bracket firstMatchInString:s options:0 range:all]?:[dash firstMatchInString:s options:0 range:all];
-  if(!m||!IsTag([s substringWithRange:[m rangeAtIndex:1]]))break;
+  if(!m||!IsTag([s substringWithRange:[m rangeAtIndex:1]],cut&&i==0))break;
   NSString *rest=[s substringToIndex:m.range.location];
   if(!Trim(rest).length)break;   // a title that is only a tag keeps it
   s=rest;if(stripped)*stripped=YES;
  }
  return s;
 }
-static NSString *Fold(NSString *text,BOOL keepTags,BOOL *stripped){
+static NSString *Fold(NSString *text,BOOL keepTags,BOOL *stripped,BOOL cut){
  if(stripped)*stripped=NO;
  NSString *s=Trim(text);if(!s.length)return @"";
  s=s.precomposedStringWithCompatibilityMapping;   // NFKC: full-width letters, digits and brackets to their plain forms
@@ -44,13 +91,13 @@ static NSString *Fold(NSString *text,BOOL keepTags,BOOL *stripped){
  // Composed again: Foundation's NFKC leaves a half-width voiced mark as a combining one (ｶﾞ to カ U+3099), which the full
  // width ガ only equals once both are in one form.
  s=s.precomposedStringWithCanonicalMapping;
- if(!keepTags)s=StripTags(s,stripped);
+ if(!keepTags)s=StripTags(s,stripped,cut);
  static NSCharacterSet *drop;static dispatch_once_t once;
  dispatch_once(&once,^{NSMutableCharacterSet *set=[NSMutableCharacterSet punctuationCharacterSet];
   [set formUnionWithCharacterSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];[set formUnionWithCharacterSet:NSCharacterSet.controlCharacterSet];drop=[set copy];});
  return [[s componentsSeparatedByCharactersInSet:drop] componentsJoinedByString:@""];
 }
-NSString *TMCoverFold(NSString *text,BOOL keepTags){return Fold(text,keepTags,NULL);}
+NSString *TMCoverFold(NSString *text,BOOL keepTags){return Fold(text,keepTags,NULL,NO);}
 NSArray<NSString *> *TMCoverArtists(NSString *field){
  static NSRegularExpression *separator;static dispatch_once_t once;
  dispatch_once(&once,^{separator=Pattern(@"\\s*(?:[,&/、;，；＆]|(?<=\\s)(?:feat|ft)\\.?(?=\\s)|(?<=\\s)featuring(?=\\s))\\s*");});
@@ -80,9 +127,13 @@ NSArray<NSString *> *TMCoverStorefronts(NSString *title,NSString *artist,NSStrin
  });
  NSString *text=[Str(title) stringByAppendingString:Str(artist)],*home=Str(region).lowercaseString;
  if(!Country(home))home=@"us";
- NSString *first=Any(text,hangul)?@"kr":Any(text,kana)?@"jp":Any(text,han)?@"cn":home;
- NSString *second=![home isEqual:first]?home:![first isEqual:@"us"]?@"us":nil;
- return second?@[first,second]:@[first];
+ // cn and kr are asked only from a phone whose region is that country: measured from a US network on 2026-12-14, both
+ // answered 0 results for every term tried, while tw and hk answered Han terms with the right song and jp answered normally.
+ // That is a measurement, not a documented rule. tw's Traditional names fold equal to Simplified ones (TMCoverFold).
+ if(Any(text,hangul))return [home isEqual:@"kr"]?@[@"kr",@"us"]:@[@"us"];
+ if(Any(text,kana))return @[@"jp",[home isEqual:@"jp"]?@"us":home];
+ if(Any(text,han))return [home isEqual:@"cn"]?@[@"cn",@"tw"]:@[@"tw",@"us"];
+ return [home isEqual:@"us"]?@[@"us"]:@[home,@"us"];
 }
 NSURL *TMITunesSearchURL(NSString *title,NSString *artist,NSString *country){
  NSString *t=Trim(title),*a=Trim(artist);if(!t.length||!a.length||!Country(Str(country)))return nil;
@@ -120,23 +171,45 @@ NSArray<NSDictionary *> *TMITunesCandidates(NSData *body){
  return out;
 }
 static double Number(id v){double d=[v isKindOfClass:NSNumber.class]?[v doubleValue]:0;return isfinite(d)&&d>0?d:0;}
-/* The song's artists against a candidate's artist field. Every name in the song's field is one of the candidate's, so a band
- * whose name holds a separator ("Earth, Wind & Fire") never matches an artist named after its first piece; or the two whole
- * fields fold equal. In a field the glasses cut only the last name can be cut: it needs only to start one of the candidate's. */
-static BOOL SameArtists(NSArray<NSString *> *song,NSString *songField,BOOL cut,NSString *field){
+/* The names a track name credits in its feat./ft./featuring/with parts (a bracket anywhere, or the part after its last " - "),
+ * split and folded as artist names: "One Dance (feat. Wizkid & Kyla)" gives wizkid and kyla. */
+static NSArray<NSString *> *FeaturedNames(NSString *title){
+ static NSRegularExpression *part,*lead;static dispatch_once_t once;
+ dispatch_once(&once,^{part=Pattern(@"[(\\[【]([^()\\[\\]【】]*)[)\\]】]|\\s[-–—]\\s+([^-–—]*)$");lead=Pattern(@"^\\s*(?:(?:feat|ft)\\.?|featuring|with)\\s+");});
+ NSString *s=Trim(title).precomposedStringWithCompatibilityMapping;NSMutableArray *out=[NSMutableArray new];
+ for(NSTextCheckingResult *m in [part matchesInString:s options:0 range:NSMakeRange(0,s.length)]){
+  NSRange r=[m rangeAtIndex:1].location!=NSNotFound?[m rangeAtIndex:1]:[m rangeAtIndex:2];
+  NSString *inside=[s substringWithRange:r];NSTextCheckingResult *l=[lead firstMatchInString:inside options:0 range:NSMakeRange(0,inside.length)];
+  if(l)[out addObjectsFromArray:TMCoverArtists([inside substringFromIndex:NSMaxRange(l.range)])];
+ }
+ return out;
+}
+/* The song's artists against a candidate's artist field and track name. The whole fields fold equal; or the song's first
+ * name is one of the candidate's artists (the lead matches in the artist field itself) and every other name is one of them
+ * or is credited in a feat./with part of the candidate's track name: "Drake, WizKid, Kyla" takes Apple's "Drake" with "One
+ * Dance (feat. Wizkid & Kyla)". A band whose name holds a separator ("Earth, Wind & Fire") never matches an artist named
+ * after its first piece, and a second artist the candidate names nowhere gets no cover. In a field the glasses cut only the
+ * last name can be cut: it needs only to start a name. */
+static BOOL Has(NSArray<NSString *> *names,NSString *name,BOOL start){
+ for(NSString *a in names)if(start?[a hasPrefix:name]:[a isEqual:name])return YES;
+ return NO;
+}
+static BOOL SameArtists(NSArray<NSString *> *song,NSString *songField,BOOL cut,NSString *field,NSString *track){
  if(!song.count)return NO;
  if(!cut&&songField.length&&[TMCoverFold(field,YES) isEqual:songField])return YES;
- NSArray<NSString *> *theirs=TMCoverArtists(field);
+ NSArray<NSString *> *theirs=TMCoverArtists(field),*featured=nil;
  for(NSUInteger i=0;i<song.count;i++){
-  BOOL start=cut&&i+1==song.count,found=NO;
-  for(NSString *a in theirs)if(start?[a hasPrefix:song[i]]:[a isEqual:song[i]]){found=YES;break;}
-  if(!found)return NO;
+  BOOL start=cut&&i+1==song.count;
+  if(Has(theirs,song[i],start))continue;
+  if(!i)return NO;   // the lead must be one of the candidate's artists
+  if(!featured)featured=FeaturedNames(track);
+  if(!Has(featured,song[i],start))return NO;
  }
  return YES;
 }
 NSURL *TMITunesPick(NSArray<NSDictionary *> *candidates,NSDictionary *song){
  unsigned cut=[song[@"truncated"] isKindOfClass:NSNumber.class]?[song[@"truncated"] unsignedIntValue]:0;
- BOOL stripped=NO;NSString *title=Fold(song[@"title"],NO,&stripped),*titleTags=TMCoverFold(song[@"title"],YES),*album=TMCoverFold(song[@"album"],NO);
+ BOOL stripped=NO;NSString *title=Fold(song[@"title"],NO,&stripped,(cut&TMN_TRUNC_TITLE)!=0),*titleTags=TMCoverFold(song[@"title"],YES),*album=TMCoverFold(song[@"album"],NO);
  NSArray<NSString *> *artists=TMCoverArtists(song[@"artist"]);NSString *artistField=TMCoverFold(song[@"artist"],YES);double duration=Number(song[@"duration_ms"]);
  if(!title.length||!artists.count||(!duration&&!album.length))return nil;
  NSURL *best;BOOL bestAlbum=NO;double bestGap=INFINITY;
@@ -144,11 +217,12 @@ NSURL *TMITunesPick(NSArray<NSDictionary *> *candidates,NSDictionary *song){
   if(![c isKindOfClass:NSDictionary.class]||![c[@"art"] isKindOfClass:NSURL.class])continue;
   NSString *candidateTitle=TMCoverFold(c[@"title"],NO);
   // A title the glasses cut can end inside its tag, so the start is also tried with the tags kept on both sides. When a tag
-  // was dropped from the cut title, the cut fell inside that tag and the head before it is whole: it must be equal ("Hey"
-  // never takes "Hey Jude"). Only a cut that fell in the title itself leaves a start to compare.
+  // was dropped from the cut title (also a remaster tag cut short: "- Remastered 201"), the cut fell inside that tag and the
+  // head before it is whole: it must be equal ("Hey" never takes "Hey Jude"). Only a cut that fell in the title itself
+  // leaves a start to compare.
   BOOL titleOK=(cut&TMN_TRUNC_TITLE)?(stripped?[candidateTitle isEqual:title]:[candidateTitle hasPrefix:title])||[TMCoverFold(c[@"title"],YES) hasPrefix:titleTags]:[candidateTitle isEqual:title];
   if(!titleOK)continue;
-  if(!SameArtists(artists,artistField,cut&TMN_TRUNC_ARTIST,c[@"artist"]))continue;
+  if(!SameArtists(artists,artistField,cut&TMN_TRUNC_ARTIST,c[@"artist"],c[@"title"]))continue;
   NSString *candidateAlbum=TMCoverFold(c[@"album"],NO);
   BOOL albumOK=album.length&&candidateAlbum.length&&((cut&TMN_TRUNC_ALBUM)?[candidateAlbum hasPrefix:album]:[candidateAlbum isEqual:album]);
   double length=Number(c[@"duration_ms"]),gap=duration&&length?fabs(duration-length):INFINITY;
@@ -160,7 +234,8 @@ NSURL *TMITunesPick(NSArray<NSDictionary *> *candidates,NSDictionary *song){
 
 // The headers this lookup sets: the same fixed client name the lyrics lookup sends (SpotifyLyrics.m), and a fixed language,
 // so the transport's own Accept-Language (built from the phone's language list) is replaced. Neither says anything about
-// the user, the phone or the account.
+// the user, the phone or the account. The language does not change the answer: measured 2026-12-14 on jp, tw and us,
+// trackName, artistName and collectionName were the same with en, zh-CN, ja and no Accept-Language at all.
 static NSString *const TMCoverUserAgent=@"TurboIO-ios107/1.0",*const TMCoverLanguage=@"en";
 static NSURLRequest *Request(NSURL *url){
  NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:url];r.HTTPMethod=@"GET";
@@ -178,6 +253,7 @@ static NSInteger Status(NSHTTPURLResponse *response){return [response isKindOfCl
 @end
 @implementation TMCoverLookup{
  TMSpotifyHTTP _http;NSString *(^_region)(void);NSTimeInterval(^_clock)(void);NSCache *_searches,*_images;NSTimeInterval _backoffUntil;
+ NSCache *_failedArt;   // "song|artwork URL" -> an artwork request that failed for this song: a cached-only re-pick never asks it again
  NSMutableDictionary<NSString *,NSMutableArray *> *_pending;   // a request out (search or artwork) -> the asks waiting for its answer
 }
 + (instancetype)shared{
@@ -187,7 +263,7 @@ static NSInteger Status(NSHTTPURLResponse *response){return [response isKindOfCl
  return s;
 }
 - (instancetype)initWithHTTP:(TMSpotifyHTTP)http region:(NSString *(^)(void))region clock:(NSTimeInterval(^)(void))clock{
- if((self=[super init])){_http=[http copy];_region=[region copy];_clock=[clock copy];_searches=[NSCache new];_searches.countLimit=50;_images=[NSCache new];_images.countLimit=20;_pending=[NSMutableDictionary new];}
+ if((self=[super init])){_http=[http copy];_region=[region copy];_clock=[clock copy];_searches=[NSCache new];_searches.countLimit=50;_images=[NSCache new];_images.countLimit=20;_failedArt=[NSCache new];_failedArt.countLimit=50;_pending=[NSMutableDictionary new];}
  return self;
 }
 - (void)coverForSong:(NSDictionary *)song done:(void(^)(NSData *,NSTimeInterval))done{[self coverForSong:song searches:YES wanted:nil done:done];}
@@ -241,11 +317,21 @@ static NSInteger Status(NSHTTPURLResponse *response){return [response isKindOfCl
  NSURL *art=TMITunesPick(candidates,ask.song);
  if(!art){[self search:ask at:index+1];return;}   // no match here: the other storefront, if any
  NSString *key=art.absoluteString;NSData *hit=[_images objectForKey:key];if(hit){ask.done(hit,0);return;}
+ // A re-pick from the cached searches (searches:NO: a duration refined on the same song) never asks again for an artwork that
+ // already failed for this song, whether its answer was final (404, another non-200) or its one retry is spent: a refinement
+ // costs no artwork request. A new lookup (searches:YES: a new track, the player's one retry, covers turned on) asks again.
+ NSString *failed=[NSString stringWithFormat:@"%@|%@|%@",TMCoverFold(ask.song[@"title"],YES),TMCoverFold(ask.song[@"artist"],YES),key];
+ if(!ask.searches&&[_failedArt objectForKey:failed]){ask.done(nil,0);return;}
  NSTimeInterval wait=_backoffUntil-_clock();if(wait>0){ask.done(nil,MAX(20,wait));return;}   // Apple's rate limit holds the artwork too
+ __weak typeof(self) weak=self;
  [self fetch:art key:[@"image|" stringByAppendingString:key] ask:ask process:^id(TMCoverLookup *s,NSData *body,NSInteger status,NSError *error,NSTimeInterval *retry){
-  if(error||!status||status>=500||status==403||status==429){*retry=20;return nil;}
+  if(status==403||status==429){s->_backoffUntil=s->_clock()+60;*retry=60;return nil;}   // the same 60 s hold as a search's
+  if(error||!status||status>=500){*retry=20;return nil;}
   if(status!=200||!body.length||body.length>8*1024*1024)return nil;
   [s->_images setObject:body forKey:key];return body;
- } then:^(NSData *body,NSTimeInterval retry){ask.done(body,retry);}];
+ } then:^(NSData *body,NSTimeInterval retry){
+  TMCoverLookup *s=weak;if(s&&!body)[s->_failedArt setObject:@YES forKey:failed];
+  ask.done(body,retry);
+ }];
 }
 @end

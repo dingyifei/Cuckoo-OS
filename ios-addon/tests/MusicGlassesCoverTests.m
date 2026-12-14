@@ -105,6 +105,7 @@ static unsigned Opens,LateCovers;static NSUInteger OpenCoverBytes;
 // before the player's conversion of that image can come back to it).
 static NSMutableArray<NSURL *> *Searches,*Images;static NSMutableDictionary<NSString *,NSArray *> *Catalog;
 static NSMutableDictionary<NSString *,NSNumber *> *Failing;   // title -> HTTP status for its search (0: a network error)
+static NSNumber *ImageFail;   // when set, the HTTP status of every artwork answer (0: a network error)
 static double AnswerDelay=0.02;static NSMutableDictionary<NSString *,NSNumber *> *Slow;   // title -> answer delay
 static void(^AfterImage)(void);
 static NSString *Item(NSURL *u,NSString *name){for(NSURLQueryItem *i in [NSURLComponents componentsWithURL:u resolvingAgainstBaseURL:NO].queryItems)if([i.name isEqual:name])return i.value;return @"";}
@@ -118,7 +119,7 @@ static TMCoverLookup *FakeApple(void){
   BOOL search=[r.URL.host isEqual:@"itunes.apple.com"];CHECK(search||[r.URL.host hasSuffix:@".mzstatic.com"]);
   NSString *term=search?Term(r.URL):@"";NSString *title=[term hasSuffix:@" Example Artist"]?[term substringToIndex:term.length-15]:term;
   if(search)[Searches addObject:r.URL];else [Images addObject:r.URL];
-  NSNumber *fail=search?Failing[title]:nil;NSError *error=fail&&!fail.integerValue?[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil]:nil;
+  NSNumber *fail=search?Failing[title]:ImageFail;NSError *error=fail&&!fail.integerValue?[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil]:nil;
   NSInteger status=fail?fail.integerValue:200;
   NSArray *results=search?Catalog[[NSString stringWithFormat:@"%@|%@",Item(r.URL,@"country"),term]]?:Catalog[term]?:@[]:nil;
   NSData *body=search?[NSJSONSerialization dataWithJSONObject:@{@"resultCount":@(results.count),@"results":results} options:0 error:nil]:PNG();
@@ -185,7 +186,7 @@ int main(int argc,char **argv){@autoreleasepool{
  Catalog[@"Limited Song Example Artist"]=@[Result(@"Limited Song",@"Limited Album",190000,@"l1")];
  Catalog[@"Private Song Example Artist"]=@[Result(@"Private Song",@"Private Album",200000,@"p1")];
  Catalog[@"Quiet Song Example Artist"]=@[Result(@"Quiet Song",@"Quiet Album",190000,@"q1")];
- Catalog[@"cn|夜曲 Example Artist"]=@[];Catalog[@"us|夜曲 Example Artist"]=@[Result(@"夜曲",@"Night Album",210000,@"n1")];
+ Catalog[@"tw|夜曲 Example Artist"]=@[];Catalog[@"us|夜曲 Example Artist"]=@[Result(@"夜曲",@"Night Album",210000,@"n1")];
  Catalog[@"Late Song Example Artist"]=@[Result(@"Late Song",@"Late Album",190000,@"v1")];
  Catalog[@"Turn Song Example Artist"]=@[Result(@"Turn Song",@"Turn Album",190000,@"u1")];
  Catalog[@"A Very Long Title That The Gla Example Artist"]=@[Result(@"A Very Long Title That The Glasses Cut",@"Long Album",200000,@"t1")];
@@ -216,10 +217,11 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==2&&Images.count==2&&Opens==opens+1&&LateCovers==late+1);
  printf("2 refined duration: no second search, one image, one cover for the new generation\n");
 
- // 3. A late answer for an earlier song is dropped: the next song (with no match) shows no cover and gets none.
- Slow[@"Slow Song"]=@0.4;late=LateCovers;
+ // 3. A late answer for an earlier song is dropped: the next song (with no match) shows no cover and gets none, and the
+ //    earlier song's lookup, still wanted by no one, sends no artwork request (the track term of the still-wanted check).
+ Slow[@"Slow Song"]=@0.4;late=LateCovers;NSUInteger slowImages=Images.count;
  Publish(@"Slow Song",@"Slow Album",190000,0,YES);Publish(@"Unknown Song",@"Nowhere",170000,0,YES);Spin(0.7);
- CHECK(!player.cover&&LateCovers==late&&[player.song[@"name"] isEqual:@"Unknown Song"]);
+ CHECK(!player.cover&&LateCovers==late&&[player.song[@"name"] isEqual:@"Unknown Song"]&&Images.count==slowImages);
  printf("3 late answer for the earlier song dropped\n");
 
  // 4. Album covers off: no request at all, for a song never looked up (nothing of it cached). 5. On again: the playing song is
@@ -261,15 +263,15 @@ int main(int argc,char **argv){@autoreleasepool{
  printf("8-9 failures: one retry after 20 s; after a 403 the retry waits 60 s and then finds the cover\n");
 
  // 10. Album covers off while a lookup is out: it stops before its next request. A slow search, then off: no artwork request,
- //     no cover, none sent; on again, the cached search and the artwork. A Han title (cn first, no match there), off while
- //     cn is out: the second storefront (us) is not asked; on again, it is, and the cover comes.
+ //     no cover, none sent; on again, the cached search and the artwork. A Han title (tw first from a US phone, no match
+ //     there), off while tw is out: the second storefront (us) is not asked; on again, it is, and the cover comes.
  Slow[@"Quiet Song"]=@0.4;searches=Searches.count;images=Images.count;late=LateCovers;
  Publish(@"Quiet Song",@"Quiet Album",190000,0,YES);CHECK(Searches.count==searches+1);
  player.covers=NO;Spin(0.8);
  CHECK(Searches.count==searches+1&&Images.count==images&&!player.cover&&LateCovers==late);
  player.covers=YES;CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+1&&Images.count==images+1);
  Slow[@"夜曲"]=@0.4;searches=Searches.count;images=Images.count;late=LateCovers;
- Publish(@"夜曲",@"Night Album",210000,0,YES);CHECK(Searches.count==searches+1&&[Item(Searches.lastObject,@"country") isEqual:@"cn"]);
+ Publish(@"夜曲",@"Night Album",210000,0,YES);CHECK(Searches.count==searches+1&&[Item(Searches.lastObject,@"country") isEqual:@"tw"]);
  player.covers=NO;Spin(0.8);
  CHECK(Searches.count==searches+1&&Images.count==images&&!player.cover&&LateCovers==late);
  player.covers=YES;CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+2&&[Item(Searches.lastObject,@"country") isEqual:@"us"]);
@@ -302,6 +304,37 @@ int main(int argc,char **argv){@autoreleasepool{
  Publish(@"Dup Song",@"Some Playlist",0,0,YES);Publish(@"Dup Song",@"Some Playlist",180000,100,YES);
  CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+1);
  printf("13-15 a cut title gets its cover; a refinement within 2 s picks again from the cache; a duration during the search sends no second one\n");
+ // 16-17. No path today leaves the glasses source, or moves the request revision on a glasses song, without a new ticket, so
+ //     these steps set the player's flags directly to guard the checks' other terms. 16: the source leaves the glasses while
+ //     a search is out: no artwork request, no cover. 17: the revision moves on, or the source leaves the glasses, while the
+ //     cover is being made: it is neither shown nor sent.
+ Catalog[@"Source Song Example Artist"]=@[Result(@"Source Song",@"Source Album",190000,@"o1")];
+ Slow[@"Source Song"]=@0.4;searches=Searches.count;images=Images.count;late=LateCovers;
+ Publish(@"Source Song",@"Source Album",190000,0,YES);CHECK(Searches.count==searches+1);
+ [player setValue:@NO forKey:@"fromGlasses"];Spin(0.8);
+ CHECK(Images.count==images&&!player.cover&&LateCovers==late);
+ Catalog[@"Revision Song Example Artist"]=@[Result(@"Revision Song",@"Revision Album",190000,@"x1")];
+ images=Images.count;AfterImage=^{[player setValue:@([[player valueForKey:@"revision"] unsignedIntegerValue]+1) forKey:@"revision"];};
+ Publish(@"Revision Song",@"Revision Album",190000,0,YES);CHECK(Settle(^BOOL{return Images.count==images+1&&!AfterImage;}));Spin(0.3);
+ CHECK(!player.cover&&LateCovers==late);
+ Catalog[@"Source Two Example Artist"]=@[Result(@"Source Two",@"Source Album",190000,@"x2")];
+ images=Images.count;AfterImage=^{[player setValue:@NO forKey:@"fromGlasses"];};
+ Publish(@"Source Two",@"Source Album",190000,0,YES);CHECK(Settle(^BOOL{return Images.count==images+1&&!AfterImage;}));Spin(0.3);
+ CHECK(!player.cover&&LateCovers==late);
+ // 18. A search that failed for good (a 404: not cached, no retry), then the duration refined by 2 s or less: the re-pick takes
+ //     cached searches only, so no search goes out again.
+ Failing[@"Gone Song"]=@404;searches=Searches.count;
+ Publish(@"Gone Song",@"Gone Album",190000,0,YES);CHECK(Settle(^BOOL{return Searches.count==searches+1;}));Spin(0.2);
+ Publish(@"Gone Song",@"Gone Album",191000,500,YES);Spin(0.4);CHECK(Searches.count==searches+1&&!player.cover);
+ // 19. An artwork that answers 404, then the duration refined by 2 s or less five times on the same ticket: one artwork
+ //     request in all (a re-pick does not ask again for an artwork that failed for this song).
+ Catalog[@"Refine Song Example Artist"]=@[Result(@"Refine Song",@"Refine Album",200000,@"r1")];
+ ImageFail=@404;searches=Searches.count;images=Images.count;
+ Publish(@"Refine Song",@"Refine Album",200000,0,YES);CHECK(Settle(^BOOL{return Images.count==images+1;}));Spin(0.2);
+ const uint32_t refined[]={201000,200500,201500,199500,200800};
+ for(int k=0;k<5;k++){Publish(@"Refine Song",@"Refine Album",refined[k],1000*(k+1),YES);Spin(0.2);}
+ CHECK(Searches.count==searches+1&&Images.count==images+1&&!player.cover);ImageFail=nil;
+ printf("16-19 a source change or a new revision stops a lookup and drops a cover being made; a refinement sends no search after a failed one, and no artwork after a failed one\n");
 
  BridgeLateCover();
  // Every search carried the five query items and nothing more.
