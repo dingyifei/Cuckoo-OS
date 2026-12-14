@@ -1,6 +1,6 @@
 // TMG24 music from any app, the phone half: the TMN1 feed (join, generations, lost pages, split characters, state records,
-// envelope) and the TMS:/TMR: switch link (request and reply matching, timeout, latest wins). Track sets come from the
-// glasses' own uplink scheduler (firmware media_uplink.c) through the shared codec, as the glasses send them.
+// envelope) and the TMS:/TMR: switch link (request and reply matching, timeout; a query only, never a SET from C38). Track
+// sets come from the glasses' own uplink scheduler (firmware media_uplink.c) through the shared codec, as the glasses send them.
 #import <Foundation/Foundation.h>
 #import "MediaFeed.h"
 #import "MediaSwitch.h"
@@ -186,6 +186,10 @@ static NSDictionary *ReplyEvent(NSString *peer,TMQCommand q,uint8_t on,uint8_t r
  TMRReply r={q.request,q.op,on,result,live};uint8_t raw[32],wire[74];tmr_encode(raw,&r);tms_carrier(wire,raw,true);return Event(peer,[NSData dataWithBytes:wire length:74]);
 }
 static BOOL Is(LinkFixture *f,NSString *s){return [f.link.status[@"state"]isEqual:s];}
+// Every request a fixture's link sent is a QUERY with on 0: the link has no SET path (C38, owner decision 4).
+static void OnlyQueries(LinkFixture *f){
+ for(NSData *d in f.sent){uint8_t raw[32];TMQCommand q={0};CHECK(d.length==74&&tms_uncarrier(d.bytes,74,raw,false)&&tmq_decode(raw,32,&q));CHECK(q.op==TMQ_QUERY&&q.on==0);}
+}
 static void Link(void){
  LinkFixture *f=[LinkFixture new];CHECK(Is(f,@"idle")&&!f.link.known&&!f.link.on&&f.link.live==TMR_LIVE_OFF&&[f.link.status[@"result"]isEqual:@-1]);
  // A query: TMS: carrier, op query, on 0, a non-zero request.
@@ -202,24 +206,21 @@ static void Link(void){
  CHECK(Is(f,@"acked")&&!f.link.busy&&f.link.known&&f.link.on&&f.link.live==TMR_LIVE_RUNNING&&[f.link.status[@"result"]isEqual:@(TMR_OK)]);
  // A late duplicate changes nothing.
  NSUInteger changes=f.changes;CHECK([f.link consume:ReplyEvent(f.peer,q,0,TMR_OK,TMR_LIVE_OFF)]);CHECK(f.link.on&&f.changes==changes);
- // Set off, then on again in the same boot: "applies after restart".
- [f.link setOn:NO];TMQCommand s=Sent(f);CHECK(s.op==TMQ_SET&&s.on==0&&s.request!=q.request);[f.link consume:ReplyEvent(f.peer,s,0,TMR_OK,TMR_LIVE_OFF)];CHECK(Is(f,@"acked")&&!f.link.on);
- [f.link setOn:YES];s=Sent(f);CHECK(s.on==1);[f.link consume:ReplyEvent(f.peer,s,1,TMR_OK,TMR_LIVE_RESTART)];CHECK(f.link.on&&f.link.live==TMR_LIVE_RESTART&&[f.link.status[@"live"]isEqual:@4]);
+ // The glasses' answer is shown as it comes: off, and on with RESTART (an off and on made elsewhere in this boot).
+ [f.link query];TMQCommand s=Sent(f);CHECK(s.op==TMQ_QUERY&&s.request!=q.request);[f.link consume:ReplyEvent(f.peer,s,0,TMR_OK,TMR_LIVE_OFF)];CHECK(Is(f,@"acked")&&!f.link.on);
+ [f.link query];s=Sent(f);[f.link consume:ReplyEvent(f.peer,s,1,TMR_OK,TMR_LIVE_RESTART)];CHECK(f.link.on&&f.link.live==TMR_LIVE_RESTART&&[f.link.status[@"live"]isEqual:@4]);
  // Timeout: 3 s.
- f.now=200;[f.link setOn:NO];s=Sent(f);f.now=202.999;CHECK(f.link.busy&&Is(f,@"sending"));f.now=203;CHECK(!f.link.busy&&Is(f,@"timeout"));
- CHECK([f.link.status[@"op"]isEqual:@(TMQ_SET)]);   // a SET that timed out: the page says the change was not confirmed
+ f.now=200;[f.link query];s=Sent(f);f.now=202.999;CHECK(f.link.busy&&Is(f,@"sending"));f.now=203;CHECK(!f.link.busy&&Is(f,@"timeout"));
+ CHECK([f.link.status[@"op"]isEqual:@(TMQ_QUERY)]);
  CHECK([f.link consume:ReplyEvent(f.peer,s,0,TMR_OK,TMR_LIVE_OFF)]);CHECK(Is(f,@"timeout")&&f.link.on);   // too late: not matched
- // Refusals and a wrong value.
- [f.link setOn:YES];s=Sent(f);[f.link consume:ReplyEvent(f.peer,s,0,TMR_BLOCKED,TMR_LIVE_OFF)];CHECK(Is(f,@"blocked")&&!f.link.on);
- [f.link setOn:YES];s=Sent(f);[f.link consume:ReplyEvent(f.peer,s,1,TMR_STORAGE,TMR_LIVE_OFF)];CHECK(Is(f,@"storage"));
- [f.link setOn:YES];s=Sent(f);[f.link consume:ReplyEvent(f.peer,s,0,TMR_OK,TMR_LIVE_OFF)];CHECK(Is(f,@"failed"));
- // Latest wins: values during a request wait; the last goes out after the reply unless the reply already has it.
- f=[LinkFixture new];[f.link setOn:YES];TMQCommand first=Sent(f);[f.link setOn:NO];[f.link setOn:YES];[f.link setOn:NO];CHECK(f.sent.count==1);
- [f.link consume:ReplyEvent(f.peer,first,1,TMR_OK,TMR_LIVE_WAITING)];CHECK(f.sent.count==2);TMQCommand next=Sent(f);CHECK(next.op==TMQ_SET&&next.on==0&&next.request!=first.request);
- [f.link consume:ReplyEvent(f.peer,next,0,TMR_OK,TMR_LIVE_OFF)];CHECK(f.sent.count==2&&!f.link.on);
- f=[LinkFixture new];[f.link query];first=Sent(f);[f.link setOn:YES];[f.link consume:ReplyEvent(f.peer,first,1,TMR_OK,TMR_LIVE_INSTALLED)];CHECK(f.sent.count==1);   // already on
+ // Refusal results map to their states.
+ [f.link query];s=Sent(f);[f.link consume:ReplyEvent(f.peer,s,0,TMR_BLOCKED,TMR_LIVE_OFF)];CHECK(Is(f,@"blocked")&&!f.link.on);
+ [f.link query];s=Sent(f);[f.link consume:ReplyEvent(f.peer,s,1,TMR_STORAGE,TMR_LIVE_OFF)];CHECK(Is(f,@"storage"));
+ OnlyQueries(f);
+ // No SET path at all: the link has no setter (a reply carrying op SET never ends a query: checked above).
+ CHECK(![f.link respondsToSelector:NSSelectorFromString(@"setOn:")]);
  // Not allowed, no peer, a failed submit, a cancel, a peer change.
- f=[LinkFixture new];f.allowed=NO;CHECK(![f.link query]);[f.link setOn:YES];CHECK(f.sent.count==0);
+ f=[LinkFixture new];f.allowed=NO;CHECK(![f.link query]);CHECK(f.sent.count==0);
  f=[LinkFixture new];f.peer=nil;CHECK(![f.link query]);CHECK(f.sent.count==0);
  f=[LinkFixture new];f.submit=NO;CHECK(![f.link query]);CHECK(f.sent.count==1&&Is(f,@"failed")&&!f.link.busy);
  f=[LinkFixture new];[f.link query];q=Sent(f);f.allowed=NO;CHECK(!f.link.busy&&Is(f,@"idle"));
@@ -227,11 +228,11 @@ static void Link(void){
  f=[LinkFixture new];[f.link query];q=Sent(f);[f.link consume:ReplyEvent(f.peer,q,1,TMR_OK,TMR_LIVE_RUNNING)];CHECK(f.link.known&&f.link.on);
  f.peer=@"peer-b";CHECK(!f.link.known&&!f.link.on&&f.link.live==TMR_LIVE_OFF&&Is(f,@"idle"));
  [f.link query];q=Sent(f);CHECK([f.link consume:ReplyEvent(@"peer-a",q,1,TMR_OK,TMR_LIVE_RUNNING)]);CHECK(!f.link.known);   // the old peer cannot answer
- // A query that times out says so as a query (the page's neutral line, not "did not confirm the change").
+ // A query that times out says so as a query.
  f=[LinkFixture new];CHECK([f.link.status[@"op"]isEqual:@0]);[f.link query];f.now+=3;CHECK(Is(f,@"timeout")&&[f.link.status[@"op"]isEqual:@(TMQ_QUERY)]);
- [f.link setOn:YES];CHECK([f.link.status[@"op"]isEqual:@(TMQ_SET)]);
  // A request id is never 0.
  f=[LinkFixture new];for(int i=0;i<4;i++){f.now+=4;[f.link query];CHECK(Sent(f).request);}
+ OnlyQueries(f);
 }
 
 int main(void){

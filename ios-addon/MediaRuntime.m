@@ -17,7 +17,6 @@ NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSString *const StoredKey=@"TurboMediaAnyAppV1";
 static uint32_t(^CapsSource)(double after);
 static BOOL(^CapsRefresh)(void);
-static BOOL Wanted,HasWanted;   // the value the page shows while a SET is in flight
 void TIOMediaSetCapsSource(uint32_t(^caps)(double after),BOOL(^refresh)(void)){CapsSource=[caps copy];CapsRefresh=[refresh copy];}
 // The runtime's clock and timers (systemUptime and dispatch_after on the main queue); host tests replace both.
 static double(^ClockSource)(void);static void(^AfterSource)(double seconds,dispatch_block_t block);
@@ -85,7 +84,6 @@ static TIOMediaSwitchLink *Link(void){
    dispatch_async(dispatch_get_main_queue(),^{
     if(!l)return;NSDictionary *s=l.status;
     if([s[@"known"]boolValue]){BOOL on=[s[@"on"]boolValue];if(on!=StoredOn())[NSUserDefaults.standardUserDefaults setBool:on forKey:StoredKey];}
-    if(!l.busy)HasWanted=NO;
     BOOL on=TIOMediaSwitchOn();if(LastOn&&!on)[Feed() clear];LastOn=on;
     [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
    });
@@ -140,16 +138,7 @@ static BOOL FeedNotUpdating(void){
 NSDictionary *TIOMediaSwitchStatus(void){
  NSMutableDictionary *s=[Link().status mutableCopy];
  s[@"notUpdating"]=@(FeedNotUpdating());
- s[@"wanted"]=@(HasWanted&&Link().busy?Wanted:TIOMediaSwitchOn());
  return s;
-}
-void TIOMediaSwitchSet(BOOL on){
- NSCAssert(NSThread.isMainThread,@"main only");
- Wanted=on;HasWanted=YES;
- if(!on){[Feed() clear];}   // off stops the glasses source at once, whatever the reply
- [Link() setOn:on];
- if(!Link().busy)HasWanted=NO;
- Post();
 }
 void TIOMediaRefresh(void){
  NSCAssert(NSThread.isMainThread,@"main only");

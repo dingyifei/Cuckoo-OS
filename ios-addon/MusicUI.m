@@ -128,24 +128,23 @@
     [self.tableView reloadRowsAtIndexPaths:paths withRowAnimation:UITableViewRowAnimationNone];
 }
 
-/* Board order: now playing (signed in, or the song from the glasses), Glasses (incl. lyrics), Music from any app (glasses
- * that report TD_CAP_PHONE_MEDIA), Spotify (one Client ID row). The redirect URI and the callback log are Developer ›
- * Spotify sign-in (TMMusicSignInController). */
-typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionAnyApp, TMMusicSectionSpotify,
+/* Board order: now playing (signed in, or the song from the glasses), Glasses (incl. lyrics), Spotify (one Client ID row).
+ * Music from any app has no switch (C38, owner decision 4): it is always on, and the phone never sends the glasses a SET.
+ * The redirect URI and the callback log are Developer › Spotify sign-in (TMMusicSignInController). */
+typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionSpotify,
 #if TIO_WIRE_LOG
-    TMMusicSectionFeedLog,   /* wire-log builds only: the feed's counters, shown also while the any-app section is not */
+    TMMusicSectionFeedLog,   /* wire-log builds only: the feed's counters */
 #endif
 };
 
-/* The song comes from the glasses: no phone controls row (stock's own controls play, pause and skip). */
+/* The song comes from the glasses: no phone controls row. The phone has no command path for another app's player yet,
+   so the iPhone's own controls play, pause and skip it. */
 - (BOOL)glassesSong { return TMPlayer.shared.glassesSource; }
 
 - (BOOL)needsFeedStatus {
     if (!TIOMediaSupported()) return NO;
     NSDictionary *status = TIOMediaSwitchStatus();
-#if !TIO_WIRE_LOG
-    if ([self liveDiagnosis:status]) return YES;
-#endif
+    if ([self liveDiagnosis:status]) return YES;   /* every build: the status line carries it */
     return TIOMediaSwitchOn() && [status[@"notUpdating"] boolValue];
 }
 
@@ -154,7 +153,6 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     if (TMSpotifyAuth.shared.signedIn || self.glassesSong || [self needsFeedStatus]) [list addObject:@(TMMusicSectionNowPlaying)];
     [list addObject:@(TMMusicSectionGlasses)];
 #if TIO_WIRE_LOG
-    if (TIOMediaSupported()) [list addObject:@(TMMusicSectionAnyApp)];
     [list addObject:@(TMMusicSectionFeedLog)];
 #endif
     [list addObject:@(TMMusicSectionSpotify)];
@@ -171,7 +169,6 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     switch ([self kindOfSection:section]) {
         case TMMusicSectionNowPlaying: return self.glassesSong ? 2 : (TMSpotifyAuth.shared.signedIn ? 3 : 1);
         case TMMusicSectionGlasses: return 3;
-        case TMMusicSectionAnyApp: return 1;
 #if TIO_WIRE_LOG
         case TMMusicSectionFeedLog: return (NSInteger)self.feedRows.count;
 #endif
@@ -186,7 +183,6 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     switch ([self kindOfSection:section]) {
         case TMMusicSectionNowPlaying: return TIOText(@"music.nowPlaying");
         case TMMusicSectionGlasses: return TIOText(@"music.glasses");
-        case TMMusicSectionAnyApp: return nil;
 #if TIO_WIRE_LOG
         case TMMusicSectionFeedLog: return @"Music feed (wire log build)";
 #endif
@@ -204,7 +200,6 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         return [NSString stringWithFormat:help, redirect];
     }
     if (kind == TMMusicSectionGlasses) return TIOText(@"music.lyrics.footer");
-    if (kind == TMMusicSectionAnyApp) return [self anyAppFooter];
     return nil;
 }
 
@@ -327,13 +322,11 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         UITableViewCell *cell = [self basicCell:@"status"];
         cell.textLabel.text = [NSString stringWithFormat:@"%@ · %@", player.status ?: TIOText(@"music.status.network"), player.bridgeStatus ?: @""];
         cell.textLabel.textColor = TIODesignColor(TIODesignColorLabelSecondary);
-#if !TIO_WIRE_LOG
-        NSString *diagnosis = !signedIn && TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;
+        /* Every build, signed in to Spotify or not: the any-app diagnosis under the status (C38 removed the wire-log footer
+           that showed it before). */
+        NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;
         if (diagnosis) cell.textLabel.text = [cell.textLabel.text stringByAppendingFormat:@"\n%@", diagnosis];
         cell.textLabel.numberOfLines = diagnosis ? 0 : 2;
-#else
-        cell.textLabel.numberOfLines = 2;
-#endif
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
     }
@@ -369,19 +362,6 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         return cell;
     }
 #endif
-    if (kind == TMMusicSectionAnyApp) {
-        UITableViewCell *cell = [self basicCell:@"any-app-toggle"];
-        cell.textLabel.text = TIOText(@"music.anyApp");
-        NSDictionary *status = TIOMediaSwitchStatus();
-        UISwitch *toggle = [UISwitch new];
-        toggle.on = [status[@"wanted"] boolValue];
-        toggle.enabled = ![status[@"live"] isEqual:@(TMR_LIVE_REFUSED)];
-        toggle.accessibilityLabel = TIOText(@"music.anyApp");
-        [toggle addTarget:self action:@selector(anyAppChanged:) forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = toggle;
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        return cell;
-    }
     if (kind == TMMusicSectionGlasses && r == 2) {
         UITableViewCell *cell = [self basicCell:@"lyrics-toggle"];
         cell.textLabel.text = TIOText(@"music.lyrics.toggle");
@@ -409,11 +389,12 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 
 - (void)glassesChanged:(UISwitch *)sender { TMPlayer.shared.glasses = sender.isOn; }
 
-- (void)anyAppChanged:(UISwitch *)sender { TIOMediaSwitchSet(sender.isOn); }
-
-/* Shared by the wire-log footer and the release Now Playing status. */
+/* The Now Playing status line's any-app diagnosis, in every build. Nothing before the glasses' first reply. */
 - (NSString *)liveDiagnosis:(NSDictionary *)status {
     if ([status[@"known"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_REFUSED)]) return TIOText(@"music.anyApp.refused");
+    /* Off: glasses that stored an off record (an earlier candidate's switch, or both banks damaged). The phone has no switch
+       and sends no SET, so this says why the lens shows the Spotify idle card. */
+    else if ([status[@"known"] boolValue] && ![status[@"on"] boolValue]) return TIOText(@"music.anyApp.off");
     else if ([status[@"known"] boolValue] && [status[@"on"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_RESTART)]) return TIOText(@"music.anyApp.restart");
     /* Waiting: music from any app has not started on this start. Either the boot guard has not decided yet (about 30 s after
        a start), or it kept it off: the guard has the board off, or the feature could not start. The reply cannot tell these
@@ -424,18 +405,6 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
        (only a failure stays stopped until the next connection). */
     else if ([status[@"known"] boolValue] && [status[@"on"] boolValue] && [status[@"live"] isEqual:@(TMR_LIVE_INSTALLED)]) return TIOText(@"music.anyApp.notRunning");
     return nil;
-}
-
-- (NSString *)anyAppFooter {
-    NSDictionary *status = TIOMediaSwitchStatus();
-    NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithObject:TIOText(@"music.anyApp.footer")];
-    NSString *diagnosis = [self liveDiagnosis:status];
-    if (diagnosis) [lines addObject:diagnosis];
-    NSString *state = status[@"state"];
-    /* A query (the page opening) changes nothing: its failure gets the neutral line, a SET's the "did not confirm" one. */
-    if ([@[@"blocked", @"storage", @"invalid", @"unavailable", @"failed", @"timeout"] containsObject:state])
-        [lines addObject:TIOText([status[@"op"] isEqual:@(TMQ_QUERY)] ? @"music.anyApp.queryFailed" : @"music.anyApp.failed")];
-    return [lines componentsJoinedByString:@"\n\n"];
 }
 
 - (NSArray<NSString *> *)timeoutNames {

@@ -1,33 +1,46 @@
 // TMG24 music from any app on a TMG23 (caps without TD_CAP_PHONE_MEDIA): the app's runtime (MediaRuntime.m, unchanged) says
 // unsupported, the source stays unavailable and no TMS: request goes to the glasses, also with the switch stored on and on
-// reconnects, where the caps are learned again from a new status (one ask, answered). With bit 15 the same runtime asks.
-// The Music screen's "Music from any app" section is only present on supported glasses in wire-log builds; MusicUI.m does not build on
-// the host, so that rule is checked in its source text (argv[1]). Virtual time (MediaRuntimeHarness.h): no waits.
+// reconnects, where the caps are learned again from a new status (one ask, answered). With bit 15 the same runtime asks, and
+// every request it sends is a QUERY. The Music screen has no "Music from any app" switch in any build and the phone never
+// sends a SET (C38, owner decision 4). MusicUI.m does not build on the host, so its rules are checked in its source text
+// (argv[1]); the no-SET rule scans every addon source outside tests (argv[2], the addon folder). Virtual time
+// (MediaRuntimeHarness.h): no waits.
 #import "MediaRuntimeHarness.h"
 #import "TIOLanguage.h"
 
 static void SectionRule(const char *path){
  NSString *src=[NSString stringWithContentsOfFile:@(path) encoding:NSUTF8StringEncoding error:nil];CHECK(src.length);
- // Exactly one place adds the section, and it is guarded by TIOMediaSupported().
- NSString *add=@"[list addObject:@(TMMusicSectionAnyApp)]";
- CHECK([src componentsSeparatedByString:add].count==2);
- BOOL gated=[src containsString:[NSString stringWithFormat:@"#if TIO_WIRE_LOG\n    if (TIOMediaSupported()) %@;\n    [list addObject:@(TMMusicSectionFeedLog)];\n#endif",add]];
- printf("toggle gated by wire-log build and caps: %d\n",gated);CHECK(gated);
+ // No switch in any build: no section kind, row, action or footer, none of the switch's own strings, and no build guard
+ // that hides the diagnosis from one kind of build.
+ NSUInteger absent=0;
+ for(NSString *gone in @[@"TMMusicSectionAnyApp",@"any-app-toggle",@"anyAppChanged",@"anyAppFooter",@"TIOMediaSwitchSet",@"@\"music.anyApp\"",
+                         @"music.anyApp.footer",@"music.anyApp.failed",@"music.anyApp.queryFailed",@"#if !TIO_WIRE_LOG"])absent+=![src containsString:gone];
+ // The feed rows stay, in wire-log builds only.
+ BOOL feedRows=[src containsString:@"#if TIO_WIRE_LOG\n    [list addObject:@(TMMusicSectionFeedLog)];\n#endif"];
+ printf("no switch in any build: %lu/10 names absent; feed rows wire-log only %d\n",(unsigned long)absent,feedRows);CHECK(absent==10&&feedRows);
+ for(NSString *key in @[@"music.anyApp",@"music.anyApp.footer",@"music.anyApp.failed",@"music.anyApp.queryFailed"])CHECK([TIOText(key) isEqual:key]);   // the rows are gone from the strings
  // A glasses song (signed in to Spotify or not) is the song row and the status, no controls; signed out without one, the
  // status alone; a Spotify song keeps its controls row.
  BOOL statusOnly=[src containsString:@"case TMMusicSectionNowPlaying: return self.glassesSong ? 2 : (TMSpotifyAuth.shared.signedIn ? 3 : 1);"]&&
   [src containsString:@"if (self.glassesSong ? r == 1 : !signedIn) r = 2;"]&&
   [src containsString:@"- (BOOL)glassesSong { return TMPlayer.shared.glassesSource; }"]&&
   [src containsString:@"0 : [self tableView:self.tableView numberOfRowsInSection:now];"];
- BOOL signedOutOnly=[src containsString:@"#if !TIO_WIRE_LOG\n        NSString *diagnosis = !signedIn && TIOMediaSupported() ?"];
+ // X4 (C38): the diagnosis is on the status line in every build, signed in to Spotify or not, and it alone shows the section.
+ BOOL everyBuild=[src containsString:@"\n        NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;\n        if (diagnosis) cell.textLabel.text"]&&
+  [src containsString:@"\n    if ([self liveDiagnosis:status]) return YES;"];
  NSRange refresh=[src rangeOfString:@"- (void)refreshNowPlayingRows {"],partial=[src rangeOfString:@"[self.tableView reloadSections:"];
  NSString *beforePartial=[src substringWithRange:NSMakeRange(refresh.location,partial.location-refresh.location)];
  BOOL rebuild=[src containsString:@"self.previousNeedsFeedStatus = [self needsFeedStatus];"]&&
   [beforePartial containsString:@"[self needsFeedStatus] != self.previousNeedsFeedStatus) {\n        [self syncStructureAndReload];\n        return;"];
- printf("X3 status only, no controls for a glasses song %d; X4 signed-out diagnosis only %d; X5 structure reload before partial %d\n",statusOnly,signedOutOnly,rebuild);
- CHECK(statusOnly);CHECK(signedOutOnly);CHECK(rebuild);
- // The footer: a failed query (the page opening) gets the neutral line, a failed SET the "did not confirm" one.
- CHECK([src containsString:@"[status[@\"op\"] isEqual:@(TMQ_QUERY)] ? @\"music.anyApp.queryFailed\" : @\"music.anyApp.failed\""]);
+ printf("X3 status only, no controls for a glasses song %d; X4 diagnosis in every build %d; X5 structure reload before partial %d\n",statusOnly,everyBuild,rebuild);
+ CHECK(statusOnly);CHECK(everyBuild);CHECK(rebuild);
+ // OFF (C38): glasses that answer off say so, after REFUSED and before the lines that need the switch on. Translated.
+ CHECK([src containsString:@"\n    else if ([status[@\"known\"] boolValue] && ![status[@\"on\"] boolValue]) return TIOText(@\"music.anyApp.off\");"]);
+ NSRange refusedAt=[src rangeOfString:@"TIOText(@\"music.anyApp.refused\")"],offAt=[src rangeOfString:@"TIOText(@\"music.anyApp.off\")"],restartAt=[src rangeOfString:@"TIOText(@\"music.anyApp.restart\")"];
+ CHECK(refusedAt.location!=NSNotFound&&offAt.location!=NSNotFound&&restartAt.location!=NSNotFound&&refusedAt.location<offAt.location&&offAt.location<restartAt.location);
+ NSString *off=TIOText(@"music.anyApp.off");CHECK(![off isEqual:@"music.anyApp.off"]&&[off containsString:@"任意应用的音乐"]);
+ // RESTART no longer speaks of a switch the user turned on.
+ NSString *restart=TIOText(@"music.anyApp.restart");CHECK(![restart isEqual:@"music.anyApp.restart"]&&[restart containsString:@"重启"]&&![restart containsString:@"开启"]);
  // A change of support rebuilds the sections while the screen is open.
  CHECK([src containsString:@"TIOMediaSupported() != self.previousMediaSupported"]);
  // The footer: switched on and live WAITING (the boot guard has not decided "on": not yet, or it tripped on this start) says
@@ -47,6 +60,28 @@ static void SectionRule(const char *path){
  NSString *notRunning=TIOText(@"music.anyApp.notRunning");CHECK(![notRunning isEqual:@"music.anyApp.notRunning"]&&[notRunning containsString:@"在这次连接上尚未运行"]);   // the test build reads Simplified Chinese
 }
 
+// No addon source outside tests sends a SET: TMQ_SET appears only in the shared codec (media_codec.{c,h}, byte-identical with
+// the firmware's, whose decoder still takes a SET from older phones), and TIOMediaSwitchSet is gone. Scan: every .m, .mm, .c,
+// .h, .inc and .swift file under the addon folder, minus build/ and tests/ and *Tests.m / *Test.m. Prints the file count.
+static void NoSetRule(const char *dir){
+ NSString *root=@(dir);NSDirectoryEnumerator *e=[NSFileManager.defaultManager enumeratorAtPath:root];NSUInteger files=0,codec=0;
+ for(NSString *rel in e){
+  NSArray *parts=rel.pathComponents;if([parts.firstObject isEqual:@"build"]||[parts.firstObject isEqual:@"tests"]){if(parts.count==1)[e skipDescendants];continue;}
+  if(![@[@"m",@"mm",@"c",@"h",@"inc",@"swift"] containsObject:rel.pathExtension]||[rel hasSuffix:@"Tests.m"]||[rel hasSuffix:@"Test.m"])continue;
+  NSString *text=[NSString stringWithContentsOfFile:[root stringByAppendingPathComponent:rel] encoding:NSUTF8StringEncoding error:nil];if(!text)continue;
+  files++;
+  if([rel isEqual:@"media_codec.c"]||[rel isEqual:@"media_codec.h"]){codec+=[text containsString:@"TMQ_SET"];continue;}
+  if([text containsString:@"TMQ_SET"]||[text containsString:@"TIOMediaSwitchSet"]){fprintf(stderr,"SET reference in %s\n",rel.UTF8String);CHECK(0);}
+ }
+ printf("no SET outside the shared codec: %lu sources scanned, codec copies naming TMQ_SET %lu\n",(unsigned long)files,(unsigned long)codec);
+ CHECK(files>100&&codec==2);
+}
+// Every TMS: request in Sent is a QUERY (op 0, on 0).
+static void OnlyQueriesSent(void){
+ NSUInteger n=0;for(NSData *d in Sent){uint8_t raw[32];TMQCommand q;if(!tms_uncarrier(d.bytes,d.length,raw,false))continue;CHECK(tmq_decode(raw,32,&q)&&q.op==TMQ_QUERY&&q.on==0);n++;}
+ printf("TMS: requests sent %lu, all QUERY\n",(unsigned long)n);CHECK(n>0);
+}
+
 // The glasses answer the last TMS: request: switch on, live as given.
 static void Answer(uint8_t live){
  NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(w&&tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q));
@@ -61,7 +96,7 @@ int main(int argc,char **argv){
   [defaults setBool:NO forKey:key];BOOL storedOff=!TIOMediaSwitchOn();
   if(old)[defaults setObject:old forKey:key];else [defaults removeObjectForKey:key];
   printf("missing defaults on %d, explicit Off stays off %d\n",missing,storedOff);CHECK(missing&&storedOff);
-  CHECK(argc==2);SectionRule(argv[1]);
+  CHECK(argc==3);SectionRule(argv[1]);NoSetRule(argv[2]);
   HarnessStart();
   const uint32_t tmg23=TD_CAPS_TMG20;   // TMG21 to TMG23 added no caps bit
   CHECK(!(tmg23&TD_CAP_PHONE_MEDIA)&&(TD_CAPS_TMG24&TD_CAP_PHONE_MEDIA));
@@ -108,6 +143,7 @@ int main(int argc,char **argv){
   BOOL refusedOnly=[refused[@"known"] boolValue]&&[refused[@"live"] isEqual:@(TMR_LIVE_REFUSED)]&&![refused[@"notUpdating"] boolValue]&&
    [ui containsString:@"if ([status[@\"known\"] boolValue] && [status[@\"live\"] isEqual:@(TMR_LIVE_REFUSED)]) return TIOText(@\"music.anyApp.refused\");"];
   printf("X2 refused without reconnecting: %d\n",refusedOnly);CHECK(refusedOnly);
+  OnlyQueriesSent();
   printf("media-caps-gate: PASS (%u checks)\n",Checks);
  }
  return 0;

@@ -126,6 +126,8 @@ int main(void){
   Post(UIApplicationDidBecomeActiveNotification);Advance(600);CHECK(Asks.count==before);
   TIOMediaRefresh();CHECK(Asks.count==before+1);Advance(5);CHECK(Asks.count==before+2);
   CHECK(Sent.count==sent&&!TIOMediaSupported());
+  // Every TMS: request this run sent is a QUERY: the runtime has no SET path (C38).
+  for(NSData *d in Sent){uint8_t raw[32];TMQCommand q;if(tms_uncarrier(d.bytes,d.length,raw,false))CHECK(tmq_decode(raw,32,&q)&&q.op==TMQ_QUERY&&q.on==0);}
   printf("media-latch: PASS (%u checks)\n",Checks);
  }
  return 0;
