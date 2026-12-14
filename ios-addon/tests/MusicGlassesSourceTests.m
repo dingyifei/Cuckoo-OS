@@ -320,6 +320,26 @@ int main(int argc,char **argv){@autoreleasepool{
   Backoff=0;
  }
  printf("S2 removed glasses song cleared: failed poll %d, backoff %d\n",cleared[0],cleared[1]);assert(cleared[0]&&cleared[1]);
+
+ // D1 (C37 on the device): Spotify signed in, another app (Apple Music) plays through the feed. Its song owns the page whether
+ // Spotify answers with no playback, fails or is in backoff; once it goes, the lens gets the any-app idle card, never the
+ // Spotify one ("Open Spotify on your phone").
+ SignedIn=YES;Spotify=nil;HoldPoll=NO;Backoff=0;
+ NSDictionary *(^card)(void)=^NSDictionary *{return ((TMMusicBridge *)[player valueForKey:@"bridge"]).snapshot();};
+ BOOL (^shows)(NSString *)=^BOOL(NSString *title){return player.glassesSource&&[player.song[@"name"] isEqual:title]&&[card()[@"title"] isEqual:title];};
+ BOOL (^anyAppIdle)(void)=^BOOL{NSDictionary *c=card();NSString *spotifyText=TIOText(@"music.glasses.idleArtist");
+  return !player.song&&[c[@"artist"] isEqual:TIOText(@"music.anyApp.idleArtist")]&&[player.lyrics.firstObject[@"text"] isEqual:c[@"artist"]]&&
+   ![c[@"artist"] isEqual:spotifyText]&&![c[@"title"] isEqual:TIOText(@"music.glasses.idleTitle")];};
+ void (^clear)(void)=^{Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);};
+ clear();BOOL idleBefore=anyAppIdle();
+ Publish(@"Apple song",200000,0,YES);BOOL noPlayback=shows(@"Apple song");
+ clear();BOOL idleAfter=anyAppIdle();
+ HoldPoll=YES;Publish(@"Offline song",201000,0,YES);assert(AnswerPoll);
+ AnswerPoll(nil,TMSpotifyNetwork,0);AnswerPoll=nil;HoldPoll=NO;BOOL failedPoll=shows(@"Offline song");
+ clear();Backoff=NSProcessInfo.processInfo.systemUptime+60;Publish(@"Backoff song",202000,0,YES);BOOL backoff=shows(@"Backoff song");Backoff=0;
+ printf("D1 signed in, another app: idle any-app %d/%d, song with no Spotify playback %d, failed poll %d, backoff %d\n",
+  idleBefore,idleAfter,noPlayback,failedPoll,backoff);
+ assert(idleBefore&&idleAfter&&noPlayback&&failedPoll&&backoff);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");

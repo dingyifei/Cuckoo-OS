@@ -217,9 +217,12 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  BOOL resumed=[self finishResume];if(had&&_bridge.active&&!resumed)[self showOnGlasses];
 }
 - (void)spotifyUnavailable:(TMSpotifyErrorKind)kind{
- if(!_fromGlasses){_status=TMPlayerStatus(kind);[self finishResume];return;}
- // No new Spotify answer: update the current glasses owner, or retire it if the feed disappeared.
- NSDictionary *g=[self feedSong];if(g)[self applyGlasses:g];else [self applyIdle];
+ NSDictionary *g=[self feedSong];
+ // A Spotify song (or nothing at all) stays as it is: only a fresh poll can change it (R2).
+ if(!_fromGlasses&&(_state||!g)){_status=TMPlayerStatus(kind);[self finishResume];return;}
+ // No new Spotify answer: update the current glasses owner, or retire it if the feed disappeared. An empty page has no
+ // owner to keep, so the feed's song takes it rather than staying hidden until Spotify answers.
+ if(g)[self applyGlasses:g];else [self applyIdle];
 }
 - (void)chooseOwner{
  if(_demo)return;
