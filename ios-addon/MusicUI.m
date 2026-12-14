@@ -9,14 +9,22 @@
 #import "TIODesign.h"
 #import "TIOKit.h"
 
+#if TIO_UI_PREVIEW
+@interface TMPlayer (Preview)
+- (void)previewGlassesControls;
+@end
+#endif
+
 @interface TMMusicPanel : UITableViewController
 @property(nonatomic,strong) NSTimer *refreshTimer;
 @property(nonatomic,strong) id authObserver;
 @property(nonatomic,strong) id mediaObserver;
+@property(nonatomic,strong) id controlObserver;
 @property(nonatomic,copy) NSString *footerError;
 @property(nonatomic) BOOL previousSignedIn;
 @property(nonatomic) BOOL previousConfigured;
 @property(nonatomic) BOOL previousGlassesSource;
+@property(nonatomic) BOOL previousGlassesControls;
 @property(nonatomic) BOOL previousMediaSupported;
 @property(nonatomic) BOOL previousNeedsFeedStatus;
 #if TIO_WIRE_LOG
@@ -49,12 +57,21 @@
         object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) {
             [weakSelf syncStructureAndReload];
         }];
+    /* TMG25 controls: a press, and the glasses' answer to it, update the row and the status line at once, not on the 0.5 s
+       refresh; VoiceOver hears a phone button's Next or Previous and any answer that did not act. */
+    self.controlObserver = [NSNotificationCenter.defaultCenter addObserverForName:TMPlayerControlDidChangeNotification
+        object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            [weakSelf refreshNowPlayingRows];
+            NSString *announce = note.userInfo[@"announce"];
+            if (announce.length) UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, announce);
+        }];
 }
 
 - (void)dealloc {
     [self.refreshTimer invalidate];
     if (self.authObserver) [NSNotificationCenter.defaultCenter removeObserver:self.authObserver];
     if (self.mediaObserver) [NSNotificationCenter.defaultCenter removeObserver:self.mediaObserver];
+    if (self.controlObserver) [NSNotificationCenter.defaultCenter removeObserver:self.controlObserver];
 }
 
 - (BOOL)isConfigured {
@@ -65,6 +82,7 @@
     self.previousSignedIn = TMSpotifyAuth.shared.signedIn;
     self.previousConfigured = self.isConfigured;
     self.previousGlassesSource = TMPlayer.shared.glassesSource;
+    self.previousGlassesControls = self.glassesControls;
     self.previousMediaSupported = TIOMediaSupported();
     self.previousNeedsFeedStatus = [self needsFeedStatus];
 #if TIO_WIRE_LOG
@@ -109,7 +127,8 @@
     BOOL signedIn = TMSpotifyAuth.shared.signedIn;
     BOOL configured = self.isConfigured;
     if (signedIn != self.previousSignedIn || configured != self.previousConfigured ||
-        TMPlayer.shared.glassesSource != self.previousGlassesSource || TIOMediaSupported() != self.previousMediaSupported ||
+        TMPlayer.shared.glassesSource != self.previousGlassesSource || self.glassesControls != self.previousGlassesControls ||
+        TIOMediaSupported() != self.previousMediaSupported ||
         [self needsFeedStatus] != self.previousNeedsFeedStatus) {
         [self syncStructureAndReload];
         return;
@@ -139,9 +158,10 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 #endif
 };
 
-/* The song comes from the glasses: no phone controls row. The phone has no command path for another app's player yet,
-   so the iPhone's own controls play, pause and skip it. */
+/* The song comes from the glasses. Its controls row shows only while these glasses take remote commands (TMG25, TMQ1 op 3:
+   the probe answered on this link); before that, and on TMG24, the iPhone's own controls play, pause and skip it. */
 - (BOOL)glassesSong { return TMPlayer.shared.glassesSource; }
+- (BOOL)glassesControls { return TMPlayer.shared.glassesControls; }
 
 - (BOOL)needsFeedStatus {
     if (!TIOMediaSupported()) return NO;
@@ -170,7 +190,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch ([self kindOfSection:section]) {
-        case TMMusicSectionNowPlaying: return self.glassesSong ? 2 : (TMSpotifyAuth.shared.signedIn ? 3 : 1);
+        case TMMusicSectionNowPlaying: return self.glassesSong ? (self.glassesControls ? 3 : 2) : (TMSpotifyAuth.shared.signedIn ? 3 : 1);
         case TMMusicSectionGlasses: return 3;
         case TMMusicSectionCovers: return 1;
 #if TIO_WIRE_LOG
@@ -263,7 +283,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     }
     if (kind == TMMusicSectionNowPlaying) {
         TMPlayer *player = TMPlayer.shared;
-        if (self.glassesSong ? r == 1 : !signedIn) r = 2;   /* a glasses song has no controls row, signed in or not; signed out without one, the status alone */
+        if (self.glassesSong ? (r == 1 && !self.glassesControls) : !signedIn) r = 2;   /* a glasses song without op 3 has no controls row, signed in or not; signed out without one, the status alone */
         if (r == 0) {
             UITableViewCell *cell = [self basicCell:@"now-playing"];
             NSDictionary *song = player.song;
@@ -294,20 +314,28 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         if (r == 1) {
             UITableViewCell *cell = [self basicCell:@"controls"];
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            cell.accessibilityIdentifier = @"music-controls";
             UIView *oldStack = [cell.contentView viewWithTag:7404];
             [oldStack removeFromSuperview];
             UIStackView *stack = [[UIStackView alloc] init];
             stack.tag = 7404;
             stack.axis = UILayoutConstraintAxisHorizontal;
             stack.distribution = UIStackViewDistributionFillEqually;
-            stack.alignment = UIStackViewAlignmentCenter;
+            stack.alignment = UIStackViewAlignmentFill;   /* each button is as tall as the row: at least the 44 pt target */
             stack.spacing = 12;
-            NSArray *symbols = @[@"backward.end.fill", player.playing ? @"pause.fill" : @"play.fill", @"forward.end.fill"];
+            /* The same row for a Spotify song and a glasses song (TMG25): a glasses song's Play or Pause shows at once and is rolled
+               back if the glasses do not take it (shownPlaying); a button is disabled while a command is out or the playing app's
+               list lacks its command. */
+            BOOL playing = player.shownPlaying;
+            NSArray *symbols = @[@"backward.end.fill", playing ? @"pause.fill" : @"play.fill", @"forward.end.fill"];
             NSArray *labels = @[TIOText(@"music.prev"), TIOText(@"music.playPause"), TIOText(@"music.next")];
             for (NSUInteger i = 0; i < symbols.count; i++) {
                 UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
                 [button setImage:[UIImage systemImageNamed:symbols[i]] forState:UIControlStateNormal];
                 button.accessibilityLabel = labels[i];
+                if (i == 1) button.accessibilityValue = TIOText(playing ? @"music.status.playing" : @"music.status.paused");
+                button.enabled = [player controlEnabled:(NSInteger)i - 1];
+                button.accessibilityIdentifier = @[@"music-control-previous", @"music-control-play", @"music-control-next"][i];
                 button.tag = i;
                 button.tintColor = TIODesignColor(TIODesignColorAccent);
                 [button addTarget:self action:@selector(controlTapped:) forControlEvents:UIControlEventTouchUpInside];
@@ -401,7 +429,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 
 - (void)controlTapped:(UIButton *)sender {
     if (sender.tag == 0) [TMPlayer.shared step:-1];
-    else if (sender.tag == 1) [TMPlayer.shared play:!TMPlayer.shared.playing];
+    else if (sender.tag == 1) [TMPlayer.shared play:!TMPlayer.shared.shownPlaying];   /* explicit Play or Pause, never a toggle */
     else [TMPlayer.shared step:1];
 }
 
@@ -605,10 +633,12 @@ UIViewController *TMMusicSignInController(void) {
 
 #if TIO_UI_PREVIEW
 /* The Music page with one step taken. timeout: Screen timeout's choice page open. clientid: signed in, a new Client ID typed and
- * Save tapped, so the question about signing out is on screen. Nothing is stored: the question is never answered. */
+ * Save tapped, so the question about signing out is on screen. Nothing is stored: the question is never answered. controls: a
+ * song from another app with the TMG25 controls row, just after the iPhone accepted Play (MusicPlayer.m previewGlassesControls). */
 UIViewController *TMMusicPreviewController(NSString *fixture) {
     TMMusicPanel *panel = [[TMMusicPanel alloc] initWithStyle:UITableViewStyleInsetGrouped];
-    if ([fixture isEqual:@"timeout"]) panel.previewAction = ^(TMMusicPanel *page) {
+    if ([fixture isEqual:@"controls"]) [TMPlayer.shared previewGlassesControls];
+    else if ([fixture isEqual:@"timeout"]) panel.previewAction = ^(TMMusicPanel *page) {
         [page.navigationController pushViewController:[page timeoutChoice] animated:NO];
     };
     else if ([fixture isEqual:@"clientid"]) panel.previewAction = ^(TMMusicPanel *page) {

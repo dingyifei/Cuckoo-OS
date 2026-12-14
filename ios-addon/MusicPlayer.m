@@ -56,8 +56,15 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
  NSNumber *_sentIdle;   // the AnyAppIdle() of the idle card sent for _sentTicket; nil when that ticket was a song
  // Album covers for a glasses song (CoverLookup.h): asked once per ticket (AMS sends many updates per song), one retry.
  BOOL _coversEnabled;NSUInteger _coverTriedTicket,_coverRetryTicket;NSTimeInterval _coverRetryAt;
+ // TMG25 controls for a glasses song (MediaRemote.h): a phone button's Play or Pause shown before the answer (-1 none), when its
+ // answer came; the status line's word for the last command's answer and until when it shows.
+ NSInteger _controlPending;BOOL _controlAccepted;NSTimeInterval _controlAcceptedAt;NSString *_controlNote;NSTimeInterval _controlNoteUntil;
+#if TIO_UI_PREVIEW
+ BOOL _previewControls;   // the preview's glasses song with controls: the feed and the remote link are not consulted
+#endif
 }
 NSString *const TMMusicCoversKey=@"TurboMusicCoversV1";   // Album covers for songs from the glasses (on unless turned off)
+NSNotificationName const TMPlayerControlDidChangeNotification=@"TMPlayerControlDidChange";
 static TMPlayer *Live;   // set once the player exists; the navigation pump asks without creating it
 + (instancetype)shared{static TMPlayer *p;static dispatch_once_t once;dispatch_once(&once,^{p=[self new];Live=p;});return p;}
 - (instancetype)init{
@@ -69,6 +76,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:@"TurboIOMusicCookiesV1",(__bridge id)kSecAttrAccount:@"netease"});
    [defaults setBool:YES forKey:@"TurboMusicNetEaseCleanedV1"];
   }
+  _controlPending=-1;
   _bridge=[TMMusicBridge new];_bridge.peerFileInFlight=^{return TNVFileInFlight();};
   _bridge.glassesMusic=^TMGlassesMusic{return TMGlassesMusicFor(TDGlassesCaps(),TIOMediaSupported());};_ticket=1;_revision=1;
   _mode=MAX(0,MIN(2,[defaults integerForKey:@"TurboMusicDisplayModeV1"]));
@@ -116,6 +124,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(foreground:) name:UIApplicationWillEnterForegroundNotification object:nil];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(authChanged:) name:TMSpotifyAuthChanged object:TMSpotifyAuth.shared];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(mediaChanged:) name:TIOMediaDidChangeNotification object:nil];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(remoteAnswered:) name:TIOMediaRemoteDidAnswerNotification object:nil];
  }
  return self;
 }
@@ -138,6 +147,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (BOOL)glassesSource{return _fromGlasses;}
 - (double)duration{return [_state[@"duration_ms"] doubleValue]/1000;}
 - (NSString *)status{
+ if(_controlNote&&[self ownerTime]<_controlNoteUntil)return _controlNote;   // the last command's answer, for a few seconds
  if(!_state&&AnyAppIdle()){
   // A stopped feed reads as reconnecting, signed in or not. The any-app hint replaces only the signed-out sign-in prompt, so a
   // signed-in user's Spotify statuses still show.
@@ -357,6 +367,9 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
 // The owner is chosen after the Spotify poll.
 - (void)syncGlassesSource{
  if(_demo)return;
+#if TIO_UI_PREVIEW
+ if(_previewControls)return;
+#endif
  NSDictionary *g=[self feedSong];
  NSArray *identity=g?@[g[@"title"],g[@"artist"],g[@"album"],g[@"duration_ms"],g[@"playing"]]:nil;
  BOOL changed=identity!=_feedIdentity&&![identity isEqual:_feedIdentity];
@@ -446,6 +459,58 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  uint8_t command=event==TM_PLAY?TMQ_RC_PLAY:event==TM_PAUSE?TMQ_RC_PAUSE:event==TM_NEXT?TMQ_RC_NEXT:event==TM_PREV?TMQ_RC_PREVIOUS:TMQ_RC_PROBE;
  if(command!=TMQ_RC_PROBE)(void)TIOMediaRemoteSend(command,TMQ_FROM_LENS);
 }
+/* TMG25 controls, the phone side of a glasses song (plan 3.3, owner decisions 3 and 12). A phone button asks the remote link for
+ * op 3 with origin phone. Play and Pause flip the row's symbol at once (shownPlaying); the song's own state, which goes to the
+ * lens, is never changed ahead of the glasses' answer, so the lens shows a phone button only when the iPhone accepted it. The
+ * answer (TIOMediaRemoteDidAnswerNotification, a lens key's too) sets the status line: the owner's words Playing, Paused, Next,
+ * Previous when the iPhone accepted the command, else what kept it from acting. A refused Play or Pause rolls the symbol back.
+ * VoiceOver hears a phone button's Next or Previous and every answer that did not act. */
+- (BOOL)glassesControls{
+#if TIO_UI_PREVIEW
+ if(_previewControls)return YES;
+#endif
+ return _fromGlasses&&!_demo&&[TIOMediaRemoteState()[@"support"] integerValue]==TIOMediaRemoteYes;
+}
+- (uint8_t)commandFor:(NSInteger)which{return which<0?TMQ_RC_PREVIOUS:which>0?TMQ_RC_NEXT:self.shownPlaying?TMQ_RC_PAUSE:TMQ_RC_PLAY;}
+- (BOOL)controlEnabled:(NSInteger)which{
+ if(!_fromGlasses||_demo)return YES;
+#if TIO_UI_PREVIEW
+ if(_previewControls)return YES;
+#endif
+ return self.glassesControls&&![TIOMediaRemoteState()[@"busy"] boolValue]&&TIOMediaRemoteAllows([self commandFor:which]);
+}
+- (BOOL)shownPlaying{
+ BOOL playing=self.playing;
+ if(_controlPending<0||!_fromGlasses)return playing;
+ BOOL want=_controlPending==TMQ_RC_PLAY;
+ // Accepted: the symbol stays until the song follows, or 3 s (the app may ignore an accepted command: the song is the truth).
+ if(_controlAccepted&&(playing==want||[self ownerTime]-_controlAcceptedAt>=3)){_controlPending=-1;return playing;}
+ return want;
+}
+- (void)controlChanged:(NSString *)announce{
+ [NSNotificationCenter.defaultCenter postNotificationName:TMPlayerControlDidChangeNotification object:self userInfo:announce.length?@{@"announce":announce}:nil];
+}
+- (void)glassesCommand:(uint8_t)command{
+ if(!TIOMediaRemoteSend(command,TMQ_FROM_PHONE))return;   // not taken: the row was stale (a command out, no controls); a refused send answers NotSent
+ _controlPending=command==TMQ_RC_PLAY||command==TMQ_RC_PAUSE?command:-1;_controlAccepted=NO;_controlNote=nil;
+ [self controlChanged:nil];
+}
+- (void)remoteAnswered:(NSNotification *)notification{
+ NSDictionary *last=notification.userInfo;TIOMediaRemoteOutcome outcome=(TIOMediaRemoteOutcome)[last[@"outcome"] integerValue];
+ if(outcome==TIOMediaRemotePending)return;
+ unsigned command=[last[@"command"] unsignedIntValue];BOOL phone=[last[@"origin"] unsignedIntValue]==TMQ_FROM_PHONE;
+ NSString *word=command==TMQ_RC_PLAY?TIOText(@"music.status.playing"):command==TMQ_RC_PAUSE?TIOText(@"music.status.paused"):
+               command==TMQ_RC_NEXT?TIOText(@"music.next"):TIOText(@"music.prev");
+ NSString *note=outcome==TIOMediaRemoteOK?word:outcome==TIOMediaRemoteNoAnswer?TIOText(@"music.control.noAnswer"):
+               outcome==TIOMediaRemoteRefused?TIOText(@"music.control.refused"):outcome==TIOMediaRemoteUnsupported?TIOText(@"music.control.unsupported"):
+               outcome==TIOMediaRemoteBusy?TIOText(@"music.control.busy"):outcome==TIOMediaRemoteNotReady?TIOText(@"music.control.notReady"):TIOText(@"music.control.notSent");
+ _controlNote=note;_controlNoteUntil=[self ownerTime]+(outcome==TIOMediaRemoteOK?3:10);
+ if(phone&&_controlPending>=0&&(unsigned)_controlPending==command){
+  if(outcome==TIOMediaRemoteOK){_controlAccepted=YES;_controlAcceptedAt=[self ownerTime];}else _controlPending=-1;   // not done: rolled back
+ }
+ BOOL announce=phone&&(outcome!=TIOMediaRemoteOK||command==TMQ_RC_NEXT||command==TMQ_RC_PREVIOUS);
+ [self controlChanged:announce?note:nil];
+}
 - (BOOL)beginControl{
  if(_demo||_fromGlasses)return NO;
  if(!TMSpotifyAuth.shared.signedIn){_status=TMPlayerStatus(TMSpotifyAuth.shared.clientID.length?TMSpotifySignedOut:TMSpotifyNotConfigured);return NO;}
@@ -464,7 +529,10 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  _state=state;_fetchedAt=now;_sample=cur;_status=value?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
  if(drifted)[_bridge changed];
 }
-- (void)play:(BOOL)value{[self play:value allowTransfer:YES];}
+- (void)play:(BOOL)value{
+ if(_fromGlasses&&!_demo){[self glassesCommand:value?TMQ_RC_PLAY:TMQ_RC_PAUSE];return;}   // a phone button on a glasses song (TMG25)
+ [self play:value allowTransfer:YES];
+}
 - (void)play:(BOOL)value allowTransfer:(BOOL)allowTransfer{
  if(![self beginControl])return;[self optimisticPlaying:value];[self fetchAssets];
  NSUInteger ticket=_ticket,revision=_revision;NSString *client=[TMSpotifyAuth.shared.clientID copy];__weak typeof(self) weak=self;
@@ -487,6 +555,7 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  if(value)[TMSpotifyAPI.shared play:done];else [TMSpotifyAPI.shared pause:done];
 }
 - (void)step:(NSInteger)delta{
+ if(delta&&_fromGlasses&&!_demo){[self glassesCommand:delta>0?TMQ_RC_NEXT:TMQ_RC_PREVIOUS];return;}   // a phone button on a glasses song (TMG25)
  if(!delta||![self beginControl])return;[self fetchAssets];
  NSUInteger ticket=_ticket,revision=_revision;NSString *client=[TMSpotifyAuth.shared.clientID copy];__weak typeof(self) weak=self;
  [self followUpForTicket:ticket revision:revision client:client];
@@ -549,6 +618,13 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
 }
 - (void)hideGlasses{++_viewRevision;_resumePending=NO;[_bridge close];}
 #if TIO_UI_PREVIEW
+/* The preview's song from another app with the TMG25 controls row: playing, the iPhone accepted a phone button's Play a moment
+ * ago (the status line's word), every command in the list. Nothing is sent. */
+- (void)previewGlassesControls{
+ [self previewState:@{@"id":@"",@"type":@"glasses",@"title":@"Morning Signal",@"artist":@"Example Artist",@"album":@"First Album",@"playing":@YES,
+                      @"progress_ms":@62000,@"duration_ms":@201000,@"rate":@1,@"truncated":@0} cover:nil];
+ _fromGlasses=YES;_previewControls=YES;_controlPending=-1;_controlNote=TIOText(@"music.status.playing");_controlNoteUntil=INFINITY;
+}
 - (void)previewState:(NSDictionary *)state cover:(UIImage *)cover{
  [_timer invalidate];_timer=nil;[self invalidateRequests];++_ticket;_sentTicket=0;
  _state=[state copy];_trackID=state?TMPlayerTrackKey(state):nil;_fetchedAt=TMPlayerUptime();

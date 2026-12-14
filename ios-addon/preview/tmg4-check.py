@@ -936,14 +936,18 @@ def check_tiles(screen,report,lang,stem):
     assert sections[2]['footer']==w['uncertain'],'the tapped Save wrote nothing'+tag+': '+sections[2]['footer']
     assert not any(r['movable'] for r in custom) and custom[-1]['switchOn'] is None and custom[-1]['accessory']==3,'the built-in order, not editable'+tag
 # Music (MusicUI.m): Screen timeout is a value row (music); its choice page (music-timeout); the question a new Client ID asks while signed in
-# (music-clientid, TMMusicPreviewController).
+# (music-clientid, TMMusicPreviewController); a song from another app with the TMG25 controls row (music-controls): Previous, Play or
+# pause and Next, each a button of at least 44 pt that can be pressed, the middle one reading the shown state, and the status line
+# starting with the owner's word for the accepted command.
 # The redirect address and the callback log left the Music page for Developer › Spotify sign-in (push-spotifySignIn,
 # TMMusicSignInController): the same two rows, the callback log empty in the preview.
-MUSIC_SCREENS=('music','music-timeout','music-clientid','push-spotifySignIn')
+MUSIC_SCREENS=('music','music-timeout','music-clientid','music-controls','push-spotifySignIn')
 MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min'],'change':'Change the Client ID?','developer':'Developer',
-                   'signIn':'Spotify sign-in','moved':['Redirect URI','Copy callback log'],'noCallback':'No callback received this session'},
+                   'signIn':'Spotify sign-in','moved':['Redirect URI','Copy callback log'],'noCallback':'No callback received this session',
+                   'controls':['Previous','Play or pause','Next'],'playing':'Playing'},
              'zh-Hans':{'timeout':'熄屏时间','choices':['常亮','30 秒','1 分钟'],'change':'更换 Client ID？','developer':'开发者',
-                        'signIn':'Spotify 登录','moved':['Redirect URI','复制回调日志'],'noCallback':'本次会话尚未收到回调'}}
+                        'signIn':'Spotify 登录','moved':['Redirect URI','复制回调日志'],'noCallback':'本次会话尚未收到回调',
+                        'controls':['上一首','播放或暂停','下一首'],'playing':'播放中'}}
 def check_music(screen,report,lang,stem):
     tag=' in '+str(stem);w=MUSIC_WORDS[lang];rows=[r for s in report['sections'] for r in s['rows']]
     if screen=='push-spotifySignIn':
@@ -956,6 +960,15 @@ def check_music(screen,report,lang,stem):
         timeout=[r for r in rows if r['id']=='music-timeout'];assert len(timeout)==1,'one Screen timeout row'+tag
         t=timeout[0];assert t['axLabel']==w['timeout'] and t['axValue'] in w['choices'] and t['accessory']==1 and t['axButton']==1 and t['speedStep'] is None,'Screen timeout is a value row, no segments'+tag+': '+str(t)
         assert w['developer'] not in [s['title'] for s in report['sections']] and not set(w['moved'])&{r['title'] for r in rows},'no developer rows on the Music page'+tag
+    elif screen=='music-controls':
+        now=report['sections'][0]['rows'];facts={}
+        for f in report['kit']:
+            if not f['hidden']:facts.setdefault(f['id'],f)   # the table keeps reused cells as hidden subviews: the row on screen
+        assert len(now)==3 and now[1]['id']=='music-controls','the song, the controls row, the status'+tag+': '+str([r['id'] for r in now])
+        for key,label in zip(('music-control-previous','music-control-play','music-control-next'),w['controls']):
+            f=facts.get(key);assert f and f['label']==label and f['button'] and f['enabled'] and not f['hidden'] and f['frame'][3]>=44,'a 44 pt button that can be pressed'+tag+': '+str(f)
+        assert facts['music-control-play']['value']==w['playing'],'Play or pause reads the shown state'+tag+': '+str(facts['music-control-play'])
+        assert now[2]['title'].startswith(w['playing']),'the status line says the accepted command'+tag+': '+now[2]['title']
     elif screen=='music-timeout':
         assert report['controllerClass']=='TIOKitChoiceController' and report['screen']==w['timeout'],'the Screen timeout choice page'+tag
         assert [r['axLabel'] for r in rows]==w['choices'] and [r['axSelected'] for r in rows].count(1)==1,'three choices, one chosen'+tag

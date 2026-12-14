@@ -13,6 +13,9 @@ FOUNDATION_EXPORT void TMMusicPauseForVoice(void);
 FOUNDATION_EXPORT NSDictionary *TMMusicHubFacts(void);
 /* The Album covers setting (NSUserDefaults, YES unless the user turned it off): covers for songs from the glasses. */
 FOUNDATION_EXPORT NSString *const TMMusicCoversKey;
+/* TMG25 controls: posted (main queue) when a command's state changed for the Music page's controls row and status line;
+ * userInfo @"announce": the words VoiceOver says for a phone button's answer, when there are any. */
+FOUNDATION_EXPORT NSNotificationName const TMPlayerControlDidChangeNotification;
 @interface TMPlayer:NSObject
 + (instancetype)shared;
 @property(nonatomic,readonly) NSDictionary *song;
@@ -24,9 +27,18 @@ FOUNDATION_EXPORT NSString *const TMMusicCoversKey;
 @property(nonatomic) NSInteger mode;
 @property(nonatomic) BOOL glasses,panelVisible;
 /* TMG24 music from any app: the song comes from the glasses (AMS) when the glasses' switch is on and the phone song is
- * selected. Then the phone shows no player controls (the iPhone's own controls play, pause and skip), and the cover comes
- * from the album-cover lookup (CoverLookup.h) while covers is on. */
+ * selected. The cover comes from the album-cover lookup (CoverLookup.h) while covers is on. The phone's controls row shows for
+ * it only while the glasses take remote commands (glassesControls, TMG25: MediaRemote.h); play: and step: then go to the
+ * glasses as op 3 with origin phone. */
 @property(nonatomic,readonly) BOOL glassesSource;
+/* A song from the glasses, and these glasses answered op 3 on this link. */
+@property(nonatomic,readonly) BOOL glassesControls;
+/* The controls row's button for previous (-1), play or pause (0) and next (1) can be pressed: always for a Spotify song; for a
+ * glasses song when no command is out and the iPhone's known list does not exclude the command. */
+- (BOOL)controlEnabled:(NSInteger)which;
+/* Play or pause as the row shows it: the song's state, except that a phone button's Play or Pause on a glasses song shows at
+ * once and is rolled back when the glasses do not take it or the song has not followed 3 s after the iPhone accepted it. */
+@property(nonatomic,readonly) BOOL shownPlaying;
 /* Album covers for songs from the glasses (TMMusicCoversKey, on by default). Spotify's covers do not depend on it. */
 @property(nonatomic) BOOL covers;
 - (void)play:(BOOL)value;

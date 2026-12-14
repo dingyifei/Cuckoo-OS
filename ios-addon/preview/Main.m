@@ -222,7 +222,7 @@ static NSArray *KitFacts(UIViewController *controller) {
         // focus- and apps-: the focus timer's duration, clock and End and reset; My apps' tabs and headline. battery-: the
         // Battery page's gauges, status pill and empty state, recorded when they are one element. confirm-: a confirm
         // sheet's words and buttons; info-: an (i) sheet's headings and paragraphs.
-        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"captions-",@"focus-",@"apps-",@"confirm-",@"info-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"battery-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
+        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"captions-",@"focus-",@"apps-",@"confirm-",@"info-",@"music-control-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"battery-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
         CGRect frame=[view convertRect:view.bounds toView:nil];
         NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
             @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
@@ -627,7 +627,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             UIViewController *page=TIOFocusPreviewController([screen substringFromIndex:6]);
             if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;presented=navigation;
         } else if ([screen hasPrefix:@"music-"]) {
-            // The Music page with Screen timeout's choice page open (music-timeout) or the Client ID question (music-clientid).
+            // The Music page with Screen timeout's choice page open (music-timeout), the Client ID question (music-clientid) or a
+            // song from another app with the TMG25 controls row (music-controls).
             UIViewController *page=TMMusicPreviewController([screen substringFromIndex:6]);
             if(page)navigation=[[UINavigationController alloc] initWithRootViewController:page];presented=navigation;
         } else if ([screen isEqual:@"layout"] || [screen hasPrefix:@"layout-"] || [screen hasPrefix:@"knob-"]) {

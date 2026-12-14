@@ -747,6 +747,12 @@
 {"key":"music.clientID.notSet","en":"Not set","zh":"未设置"}
 {"key":"music.connect","en":"Connect Spotify","zh":"连接 Spotify"}
 {"key":"music.connected","en":"Connected","zh":"已连接"}
+{"key":"music.control.busy","en":"The glasses are still busy with the last command. Try again.","zh":"眼镜仍在处理上一个操作，请再试一次。"}
+{"key":"music.control.noAnswer","en":"No answer from the glasses yet. It may still take effect.","zh":"眼镜尚未回应，操作可能仍会生效。"}
+{"key":"music.control.notReady","en":"Controls aren't ready on the glasses yet.","zh":"眼镜上的播放控制尚未就绪。"}
+{"key":"music.control.notSent","en":"Not sent to the glasses.","zh":"未能发送到眼镜。"}
+{"key":"music.control.refused","en":"Not done: the app refused it, or the connection dropped.","zh":"未完成：应用拒绝了该操作，或连接已断开。"}
+{"key":"music.control.unsupported","en":"The playing app doesn't take this command.","zh":"正在播放的应用不支持此操作。"}
 {"key":"music.covers.footer","en":"Looks up covers for songs from other apps on Apple's iTunes Search, sending only the song title, artist, and region.","zh":"在 Apple 的 iTunes Search 上查询其他应用歌曲的封面，只发送歌曲标题、歌手和地区。"}
 {"key":"music.covers.toggle","en":"Album covers","zh":"专辑封面"}
 {"key":"music.glasses","en":"Glasses","zh":"眼镜"}

@@ -420,6 +420,10 @@
       "status": "run",
       "group": "music-glasses-cover"
     },
+    "tests/MusicGlassesControlsTests.m": {
+      "status": "run",
+      "group": "music-glasses-controls"
+    },
     "tests/GlassesBenchTests.m": {
       "status": "run",
       "group": "glasses-bench"

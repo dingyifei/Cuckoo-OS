@@ -499,6 +499,8 @@ test('music-glasses-source',['tests/MusicGlassesSourceTests.m','MusicPlayer.m','
 # back-off on fixtures and a fake transport (no network); then the player's use of it and the bridge's one late cover per generation.
 test('music-cover-lookup',['tests/CoverLookupTests.m','CoverLookup.m'],[P/'tests/fixtures/itunes'])
 test('music-glasses-cover',['tests/MusicGlassesCoverTests.m','MusicPlayer.m','MusicBridge.m','NativeNavigationUI.m','NativeNavigation.m','TNVTransport.m','TIOGlassesFileTransport.m','nav_runtime.c','music.c','SpotifyAuth.m','SpotifyAPI.m','SpotifyLyrics.m','SpotifyCover.m','CoverLookup.m','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-framework','Security','-framework','CoreGraphics','-framework','ImageIO'])
+# TMG25 controls on the Music page (C38): a glasses song's buttons through the real MusicPlayer.m on a faked remote link.
+test('music-glasses-controls',['tests/MusicGlassesControlsTests.m','MusicPlayer.m','MusicBridge.m','NativeNavigationUI.m','NativeNavigation.m','TNVTransport.m','TIOGlassesFileTransport.m','nav_runtime.c','music.c','SpotifyAuth.m','SpotifyAPI.m','SpotifyLyrics.m','SpotifyCover.m','CoverLookup.m','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-framework','Security','-framework','CoreGraphics','-framework','ImageIO'])
 test('glasses-bench',['tests/GlassesBenchTests.m','GlassesBench.m','card.c'])
 seen.add('bench-layout')
 if selected('bench-layout'):

@@ -56,6 +56,9 @@ NSDictionary *TIOMediaSwitchStatus(void){return @{};}
 BOOL TIOMediaSupported(void){return NO;}
 static unsigned RemoteAsked;   // TMG25 op 3 (MediaRemote.h): a Spotify page and the demo song never ask for one
 BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){RemoteAsked++;return YES;}
+NSNotificationName const TIOMediaRemoteDidAnswerNotification=@"TIOMediaRemoteDidAnswer";
+BOOL TIOMediaRemoteAllows(uint8_t command){return YES;}
+NSDictionary *TIOMediaRemoteState(void){return @{@"support":@3,@"busy":@NO};}   // TIOMediaRemoteNo: no controls row here
 uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)
 NSDictionary *TIOMediaNowPlaying(void){return FeedTrack;}
 

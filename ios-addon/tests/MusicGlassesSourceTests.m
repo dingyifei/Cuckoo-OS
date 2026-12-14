@@ -54,6 +54,9 @@ uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPla
 // TMG25 controls (MediaRemote.h): each op 3 the player asks for, as command and origin; RemoteTakes: the link takes it.
 static NSMutableArray<NSArray<NSNumber *> *> *Remote;static BOOL RemoteTakes=YES;
 BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){[Remote addObject:@[@(command),@(origin)]];return RemoteTakes;}
+NSNotificationName const TIOMediaRemoteDidAnswerNotification=@"TIOMediaRemoteDidAnswer";
+BOOL TIOMediaRemoteAllows(uint8_t command){return YES;}
+NSDictionary *TIOMediaRemoteState(void){return @{@"support":@3,@"busy":@NO};}   // TIOMediaRemoteNo: no controls row here
 NSDictionary *TIOMediaNowPlaying(void){return Now;}
 
 static BOOL SignedIn;
