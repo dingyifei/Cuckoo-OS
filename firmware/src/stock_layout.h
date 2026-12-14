@@ -109,6 +109,23 @@
 #define TIO_STOCK_FOCUS_MGR_OVERLAY 0x4u
 /* Focus mode overlay view: its LVGL root object (on the sys layer). */
 #define TIO_STOCK_FOCUS_OVERLAY_ROOT 0x4u
+/* Focus mode overlay view: the text label of each page (an LVGL label; NULL until the page builder makes the pages, zeroed
+   by the constructor). Page 0, focus mode switched on. */
+#define TIO_STOCK_FOCUS_OVERLAY_LABEL_ON 0x30u
+/* Focus mode overlay view: the label of page 1, the hint shown when the display wakes while focus mode is on. */
+#define TIO_STOCK_FOCUS_OVERLAY_LABEL_WAKE 0x34u
+/* Focus mode overlay view: the first label of page 3, shown while the knob is held to leave focus mode. */
+#define TIO_STOCK_FOCUS_OVERLAY_LABEL_HOLD 0x38u
+/* Focus mode overlay view: the second label of page 3, shown while the phone switches focus mode off. */
+#define TIO_STOCK_FOCUS_OVERLAY_LABEL_REMOTE 0x3cu
+/* Focus mode overlay view: the label of page 4, focus mode switched off. */
+#define TIO_STOCK_FOCUS_OVERLAY_LABEL_OFF 0x40u
+/* Focus mode overlay view: the label of page 2, the hint that focus mode must be left from the phone. */
+#define TIO_STOCK_FOCUS_OVERLAY_LABEL_PHONE 0x44u
+/* Focus mode overlay view: its lottie object (the moon and the hold progress), NULL until the lottie is created. */
+#define TIO_STOCK_FOCUS_OVERLAY_LOTTIE 0x54u
+/* Focus mode overlay view: the lottie data pointer the pack loader returned (kept until the overlay is torn down). */
+#define TIO_STOCK_FOCUS_OVERLAY_LOTTIE_DATA 0x58u
 /* Notification page (the singleton the knob paging reads; TMG23): its root object, the card object's parent. */
 #define TIO_STOCK_NOTIF_CARD_ROOT 0x8u
 /* Notification page: nonzero while the page is shown (a byte; zero from the constructor, cleared by the final hide). */

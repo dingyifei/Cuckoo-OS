@@ -49,4 +49,14 @@ const TFTFont *tft_card16_font_new(void);
    (music_service.c text_px16): a row whose text holds a code point the table lacks draws in stock's 16 px font instead, because turbo-px16
    would draw that code point from its fallback, the 20 px default chain. */
 int tft_card16_covers(uint32_t c);
+/* TMG25: 1 when font is one of the module's pixel tables (it carries the module's bitmap callback) and every code point of the
+   NUL-terminated UTF-8 text is in the cmaps of one of the module's tables on font's chain (font, then its fallbacks while they
+   are the module's, at most TFT_CHAIN_MAX steps), so LVGL draws the whole text from them; a line break counts as drawn.
+   0 for a NULL or empty text, malformed UTF-8 (a stray continuation byte, an overlong form, a surrogate, a code point past
+   U+10FFFF or a cut sequence), a text longer than TFT_TEXT_MAX bytes, or a font that is not the module's. Const reads of the
+   module's own tables only: no stock call, any thread. The Do Not Disturb overlay (dnd-v1) uses it per label with
+   menu_font(24, 0): a label whose text the tables lack in part keeps stock's font, so no line mixes the two. */
+#define TFT_TEXT_MAX 512u
+#define TFT_CHAIN_MAX 4u
+int tft_text_covered(const TFTFont *font, const char *utf8);
 #endif

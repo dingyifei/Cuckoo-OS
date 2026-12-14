@@ -3372,6 +3372,223 @@
    "why": "the overlay's bring-to-front loads its root object and clears the hidden flag on it before it moves it to the top"
   },
   {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_ON",
+   "n": 1,
+   "where": "call:call:call:call:lit:tio_focus_manager#6@0xc@0xea@0x22@0x18",
+   "at": 16,
+   "shape": "add.w-imm",
+   "regs": {
+    "rd": 2,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the page builder passes the address of this slot to the page maker, which stores the new label there"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_ON",
+   "n": 2,
+   "where": "call:call:call:call:lit:tio_focus_manager#8@0x30@0xaa@0x82@0x16",
+   "at": 28,
+   "shape": "strd-imm8",
+   "regs": {
+    "rt": 5,
+    "rt2": 5,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the constructor zeroes this slot as the first word of a pair"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_WAKE",
+   "n": 1,
+   "where": "call:call:call:call:lit:tio_focus_manager#6@0xc@0xea@0x22@0x18",
+   "at": 28,
+   "shape": "add.w-imm",
+   "regs": {
+    "rd": 2,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the page builder passes the address of this slot to the page maker for the second page"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_WAKE",
+   "n": 2,
+   "where": "call:call:call:call:lit:tio_focus_manager#8@0x30@0xaa@0x82@0x16",
+   "at": 28,
+   "shape": "strd-imm8",
+   "regs": {
+    "rt": 5,
+    "rt2": 5,
+    "rn": 4
+   },
+   "transform": {
+    "add": 4
+   },
+   "why": "the constructor zeroes this slot as the second word of the pair after the first label"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_HOLD",
+   "n": 1,
+   "where": "call:link:stock_dnd_refresh@0x26",
+   "at": 8,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the page-3 label picker loads this label to show or hide it"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_HOLD",
+   "n": 2,
+   "where": "call:call:call:call:call:lit:tio_focus_manager#6@0xc@0xea@0x22@0x18@0x38",
+   "at": 122,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the page-3 builder stores its first new label here"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_REMOTE",
+   "n": 1,
+   "where": "call:link:stock_dnd_refresh@0x26",
+   "at": 24,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the page-3 label picker loads this label to show or hide it"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_REMOTE",
+   "n": 2,
+   "where": "call:call:call:call:call:lit:tio_focus_manager#6@0xc@0xea@0x22@0x18@0x38",
+   "at": 134,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the page-3 builder stores its second new label here"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_OFF",
+   "n": 1,
+   "where": "call:call:call:call:lit:tio_focus_manager#6@0xc@0xea@0x22@0x18",
+   "at": 64,
+   "shape": "add.w-imm",
+   "regs": {
+    "rd": 2,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the page builder passes the address of this slot to the page maker for the last page"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_OFF",
+   "n": 2,
+   "where": "call:call:call:call:lit:tio_focus_manager#8@0x30@0xaa@0x82@0x16",
+   "at": 36,
+   "shape": "strd-imm8",
+   "regs": {
+    "rt": 5,
+    "rt2": 5,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the constructor zeroes this slot as the first word of a pair"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_PHONE",
+   "n": 1,
+   "where": "call:call:call:call:lit:tio_focus_manager#6@0xc@0xea@0x22@0x18",
+   "at": 40,
+   "shape": "add.w-imm",
+   "regs": {
+    "rd": 2,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the page builder passes the address of this slot to the page maker for the third page"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_PHONE",
+   "n": 2,
+   "where": "call:call:call:call:lit:tio_focus_manager#8@0x30@0xaa@0x82@0x16",
+   "at": 36,
+   "shape": "strd-imm8",
+   "regs": {
+    "rt": 5,
+    "rt2": 5,
+    "rn": 4
+   },
+   "transform": {
+    "add": 4
+   },
+   "why": "the constructor zeroes this slot as the second word of the pair after the last page label"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LOTTIE",
+   "n": 1,
+   "where": "call:call:call:call:lit:tio_focus_manager#6@0xc@0xea@0x22@0x1e",
+   "at": 4,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 5,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the lottie create step loads the lottie object and returns early when it exists"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LOTTIE",
+   "n": 2,
+   "where": "call:call:call:call:call:lit:tio_focus_manager#6@0xc@0xea@0x22@0x1e@0xb4",
+   "at": 20,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the invalid-animation path clears the lottie object after deleting it"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LOTTIE_DATA",
+   "n": 1,
+   "where": "call:call:call:call:call:lit:tio_focus_manager#6@0xc@0xea@0x22@0x1e@0x22",
+   "at": 4,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the lottie data load returns early when this data pointer is already set"
+  },
+  {
+   "constant": "TIO_STOCK_FOCUS_OVERLAY_LOTTIE_DATA",
+   "n": 2,
+   "where": "call:call:call:call:lit:tio_focus_manager#8@0x30@0xaa@0x82@0x16",
+   "at": 48,
+   "shape": "strd-imm8",
+   "regs": {
+    "rt": 5,
+    "rt2": 5,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the constructor zeroes the data pointer and its size as a pair"
+  },
+  {
    "constant": "TIO_STOCK_FONT_NODE_FONT",
    "n": 1,
    "where": "call:call:call:link:menu_font@0x8@0x18@0x16",

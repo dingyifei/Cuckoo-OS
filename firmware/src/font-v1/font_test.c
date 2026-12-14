@@ -160,10 +160,10 @@ const TFTFont *tft_card16_font_new(void)
 
 /* TMG24: whether turbo-px16's table holds code point c (font_test.h). The const cmaps only: a RUN cmap holds its whole range, a SPARSE
    cmap the offsets in its ascending unicode list (binary search). */
-int tft_card16_covers(uint32_t c)
+static int tft_cmaps_cover(const TFTCmap *cmaps, unsigned n, uint32_t c)
 {
-  for (unsigned i = 0; i < sizeof tft_uni16_cmaps / sizeof tft_uni16_cmaps[0]; i++) {
-    const TFTCmap *m = &tft_uni16_cmaps[i];
+  for (unsigned i = 0; i < n; i++) {
+    const TFTCmap *m = &cmaps[i];
     if (c < m->range_start || c - m->range_start >= m->range_length) continue;
     if (!m->unicode_list) return 1;
     uint32_t off = c - m->range_start;
@@ -172,6 +172,50 @@ int tft_card16_covers(uint32_t c)
     return lo < m->list_length && m->unicode_list[lo] == off;
   }
   return 0;
+}
+int tft_card16_covers(uint32_t c)
+{
+  return tft_cmaps_cover(tft_uni16_cmaps, sizeof tft_uni16_cmaps / sizeof tft_uni16_cmaps[0], c);
+}
+
+/* TMG25: whether one of the module's tables on font's chain holds code point c (font_test.h tft_text_covered). A table's cmap
+   count is the low bits of its descriptor's bitfield, below the bpp field. */
+static int tft_chain_covers(const TFTFont *font, uint32_t c)
+{
+  const TFTFont *f = font;
+  for (unsigned i = 0; i < TFT_CHAIN_MAX && tft_is_ours(f); i++, f = f->fallback) {
+    const TFTDsc *d = f->dsc;
+    if (d && tft_cmaps_cover(d->cmaps, d->bits & (TFT_ABI_FMT_TXT_BITFIELD_BPP1 - 1u), c)) return 1;
+  }
+  return 0;
+}
+/* One code point of UTF-8 at s (at most 4 bytes, all before the NUL): its value and length, or length 0 when malformed. */
+static unsigned tft_utf8(const uint8_t *s, uint32_t *c)
+{
+  static const uint32_t min[4] = {0, 0x80u, 0x800u, 0x10000u};
+  unsigned n = s[0] < 0x80u ? 1u : (s[0] & 0xe0u) == 0xc0u ? 2u : (s[0] & 0xf0u) == 0xe0u ? 3u : (s[0] & 0xf8u) == 0xf0u ? 4u : 0u;
+  if (!n) return 0;
+  uint32_t v = n == 1u ? s[0] : s[0] & (0x7fu >> n);
+  for (unsigned k = 1; k < n; k++) {
+    if ((s[k] & 0xc0u) != 0x80u) return 0;   /* a NUL here is a cut sequence */
+    v = v << 6 | (s[k] & 0x3fu);
+  }
+  if (v < min[n - 1u] || v > 0x10ffffu || (v >= 0xd800u && v <= 0xdfffu)) return 0;
+  *c = v;
+  return n;
+}
+int tft_text_covered(const TFTFont *font, const char *utf8)
+{
+  if (!tft_is_ours(font) || !utf8 || !utf8[0]) return 0;
+  const uint8_t *s = (const uint8_t *)utf8;
+  for (unsigned at = 0; s[at];) {
+    uint32_t c;
+    unsigned n = at < TFT_TEXT_MAX ? tft_utf8(s + at, &c) : 0u;
+    if (!n || at + n > TFT_TEXT_MAX) return 0;
+    if (c != '\n' && !tft_chain_covers(font, c)) return 0;
+    at += n;
+  }
+  return 1;
 }
 
 void tft_preload_shim(void)

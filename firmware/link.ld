@@ -222,6 +222,8 @@ stock_ancs_mutex_ldr = 0x1051dc85;
 stock_ctl_post = 0x1051b84d;
 stock_mutex_lock = 0x104b4147;
 stock_mutex_unlock = 0x104a8409;
+stock_dnd_refresh = 0x106b0053;
+stock_pack_load = 0x106faef1;
 
 SECTIONS {
  . = 0x10929204;

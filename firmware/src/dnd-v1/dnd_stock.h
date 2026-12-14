@@ -1,0 +1,32 @@
+#ifndef DND_STOCK_H
+#define DND_STOCK_H
+/* Stock 1.0.6.11 functions the Do Not Disturb overlay hooks (dnd-v1) call. stock_dnd_refresh and stock_pack_load are
+   build-inputs.json newOnly link.ld rows (pinned stock bytes, unique in the AP); the others are link.ld rows the tree
+   already binds (menu, navigation and notification code). Static evidence only (decomp dirty/tmg24-music
+   TMG25-DND-RESTYLE-SCOPE-20261214.md section 1); nothing here was checked on a device. */
+#include <stdint.h>
+
+/* The focus mode overlay's text refresh (view): for each {label, key, size} row of the view's label list it sets the font
+   stock picks for that size and the current language, then the label's text from the i18n tables, and last it shows
+   the one page-3 label that matches the view's remote-exit flag. Two callers: the overlay's ensure step, which runs at
+   the start of every show function after the pages and the lottie exist ('Call site dnd_refresh_ensure'), and the
+   language listener, once per live overlay ('Call site dnd_refresh_lang'). */
+extern void stock_dnd_refresh(void *view);
+
+/* The resource pack loader (name, size): the data of the named entry of the lottie pack, loaded once into a cache map by
+   name and kept until the release by name; *size gets the entry's size plus one (the loader stores a NUL after the data,
+   on a fresh load and on a cache hit alike). NULL, with *size 0 or unwritten, when the entry cannot be loaded. The
+   overlay's lottie data load calls it once per overlay lifetime ('Call site dnd_lottie'). */
+extern const void *stock_pack_load(const char *name, uint32_t *size);
+
+/* The app font getter's regular route (size, pixel): menu_font(24, 0) is the 24 px default-chain font, whose node holds
+   the module's pixel tables ahead of stock Roboto (font-v1). */
+extern void *menu_font(int size, int pixel);
+/* lv_obj_set_style_text_font (obj, font, selector). */
+extern void menu_text_font(void *obj, void *font, uint32_t selector);
+/* lv_obj_align (obj, align, x, y): stores the alignment and the offsets; LVGL places the object from them at each layout,
+   with its size of that moment. */
+extern void native_align(void *obj, int align, int x, int y);
+/* lv_label_get_text (label): the label's text (NUL-terminated UTF-8). */
+extern const char *tio_lv_label_get_text(void *label);
+#endif

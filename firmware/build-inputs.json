@@ -479,9 +479,36 @@
       "target": "notif_card_layout_thunk",
       "pad": 0,
       "after": "96f058ff"
+    },
+    {
+      "offset": "0x51faf4",
+      "address": "0x106afaf4",
+      "before": "4bf0fcf9",
+      "role": "Call site dnd_lottie",
+      "kind": "bl",
+      "target": "dnd_lottie_load",
+      "pad": 0
+    },
+    {
+      "offset": "0x52030e",
+      "address": "0x106b030e",
+      "before": "fff7a0fe",
+      "role": "Call site dnd_refresh_ensure",
+      "kind": "bl",
+      "target": "dnd_refresh",
+      "pad": 0
+    },
+    {
+      "offset": "0x5200d0",
+      "address": "0x106b00d0",
+      "before": "fff7bfff",
+      "role": "Call site dnd_refresh_lang",
+      "kind": "bl",
+      "target": "dnd_refresh",
+      "pad": 0
     }
   ],
-  "editCount": 48,
+  "editCount": 51,
   "moduleBytes": 828924,
   "moduleVA": "0x10929204",
   "moduleSHA256": "51bf69c21976ad79cc97c83d7adab6bf2bc8c22d9bac1ff4c253edaf8cce9119",
@@ -510,7 +537,7 @@
   "newOnly": {
     "base": "1.0.6.11",
     "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
-    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner-approved 2026-12-09; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree. Also TMG25's four remote-command rows (design decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §6): a fourth LDR whose literal gives ANCS's mutex, rnlink's queue post that reaches its control thread, and the mutex lock and unlock; their 1.0.7.22 counterparts are in port-1.0.7.22-rows.json.",
+    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner-approved 2026-12-09; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree. Also TMG25's four remote-command rows (design decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §6): a fourth LDR whose literal gives ANCS's mutex, rnlink's queue post that reaches its control thread, and the mutex lock and unlock; their 1.0.7.22 counterparts are in port-1.0.7.22-rows.json. Also the TMG25 Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang'; owner decisions 8 to 10 of 2026-12-14), whose 1.0.5.12 counterpart both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved (the row's counterpart gives the measured refusal).",
     "linkld": [
       {
         "symbol": "stock_board_show",
@@ -782,6 +809,26 @@
           ],
           "refusedBy": "tests/rebase_independent_test.py call-site rule: the T1-masked window site-8..site+12 of the 1.0.5.12 site occurs 0 times in the 1.0.6.11 image (the 8 bytes before the site load stack slots whose offsets moved); rebase_derive --propose accepts it"
         }
+      },
+      {
+        "role": "Call site dnd_refresh_lang",
+        "offset": "0x5200d0",
+        "address": "0x106b00d0",
+        "before": "fff7bfff",
+        "pad": 0,
+        "callee": "stock_dnd_refresh",
+        "context": [
+          "d7e7b0b5074b00afd3e90045a54200d1b0bd54f8040b0028f8d0",
+          "f5e700bf506a9919f0b583b0054600af"
+        ],
+        "counterpart": {
+          "old": "0x106902e8",
+          "oldBytes": [
+            16,
+            "1cd41d41455a077c3e6d08987f7b96cfdace50fd1787a2a6c5ccbd9a9291e8ba"
+          ],
+          "refusedBy": "rebase_derive call_site_check: the masked 16-byte window at the 1.0.5.12 site occurs 0 times in the 1.0.6.11 image (it runs into the listener's literal pool word, the RAM address of the overlay list, which moved), so only align and edge2 agree and no locating method holds; tests/rebase_independent_test.py call-site rule: the masked window occurs 4 times in each image"
+        }
       }
     ]
   },
@@ -1045,7 +1092,7 @@
     },
     {
       "source": "font-v1/font_test.c",
-      "sha256": "e7389b2835712fa63a69b315e004381f9ea560de281d3964e79dbbac75f4cec5"
+      "sha256": "a0f65ce30c572a2e8faf49b2b3db60927e981e39cbe1f3573d7ae4d4220e8870"
     },
     {
       "source": "board-emu-v2/board.c",
@@ -1114,6 +1161,10 @@
     {
       "source": "media-v1/media_native.c",
       "sha256": "b7d3eb6ada0cccb8a49f09331b2f0f31cf2427b631974ef31ae107c9731a60ca"
+    },
+    {
+      "source": "dnd-v1/dnd_overlay.c",
+      "sha256": "1cf7fa06a3e098fb902fd547b393337737f35728d12a17170eeac6abd017feb0"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
