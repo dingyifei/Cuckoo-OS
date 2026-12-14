@@ -195,10 +195,13 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
  [TMSpotifyAPI.shared player:^(NSDictionary *state,TMSpotifyErrorKind kind,NSTimeInterval retry){TMPlayerOnMain(^{
   TMPlayer *s=weak;if(!s||serial!=s->_pollSerial||![s validIntentRevision:revision client:client])return;
   s->_inflight=NO;
-  if(s->_pollAgain){s->_pollAgain=NO;if(TMPlayerUptime()>=TMSpotifyAPI.shared.backoffUntil){[s poll];return;}}
-  if(kind!=TMSpotifyOK){[s spotifyUnavailable:kind];return;}
-  s->_spotifyState=[state copy];s->_spotifyAt=[s ownerTime];s->_spotifyClockAt=TMPlayerUptime();
-  [s chooseOwner];
+  // A feed change during this poll asks Spotify again before an owner is chosen, except while the lens waits on a RESUME:
+  // that is answered from this (fresh) answer, and the follow-up poll runs after it.
+  BOOL again=s->_pollAgain;s->_pollAgain=NO;
+  if(again&&!s->_resumePending&&TMPlayerUptime()>=TMSpotifyAPI.shared.backoffUntil){[s poll];return;}
+  if(kind!=TMSpotifyOK)[s spotifyUnavailable:kind];
+  else{s->_spotifyState=[state copy];s->_spotifyAt=[s ownerTime];s->_spotifyClockAt=TMPlayerUptime();[s chooseOwner];}
+  if(again&&!s->_inflight&&TMPlayerUptime()>=TMSpotifyAPI.shared.backoffUntil)[s poll];
  });}];
 }
 - (NSTimeInterval)ownerTime{return TMPlayerUptime();}

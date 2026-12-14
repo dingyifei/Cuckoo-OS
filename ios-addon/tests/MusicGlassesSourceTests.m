@@ -411,6 +411,20 @@ int main(int argc,char **argv){@autoreleasepool{
   uncut,cutTitle,cutCJK,titleWhole);
  assert(uncut&&cutTitle&&cutCJK&&titleWhole);
  Now=nil;Spotify=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);
+
+ // L3-2: a lens RESUME while signed in is answered from the poll already out, although the feed changes twice during it;
+ // the follow-up poll for those changes runs after the answer and opens nothing more.
+ typedef void(^PollAnswer)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval);
+ BridgeActive=YES;HoldPoll=YES;polls=Polls;unsigned answers=Opens+Reopens;
+ [player resumeFromGlasses];assert(AnswerPoll&&Polls==polls+1);
+ Publish(@"Changed during poll",210000,0,YES);Publish(@"Changed again",211000,0,YES);
+ PollAnswer heldFirst=AnswerPoll;AnswerPoll=nil;heldFirst(nil,TMSpotifyOK,0);
+ BOOL answered=Opens+Reopens==answers+1&&[player.song[@"name"] isEqual:@"Changed again"]&&Polls==polls+2&&AnswerPoll;
+ HoldPoll=NO;PollAnswer heldSecond=AnswerPoll;AnswerPoll=nil;if(heldSecond)heldSecond(nil,TMSpotifyOK,0);
+ BOOL once=Opens+Reopens==answers+1&&player.glassesSource;
+ printf("L3-2 RESUME during a feed change: one answer from the first poll %d, nothing more after the follow-up %d\n",answered,once);
+ assert(answered&&once);
+ Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);BridgeActive=NO;
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
