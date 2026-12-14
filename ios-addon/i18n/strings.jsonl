@@ -763,7 +763,7 @@
 {"key": "music.anyApp.idleTitle", "en": "Music", "zh": "音乐"}
 {"key": "music.anyApp.idleArtist", "en": "Play something on your iPhone", "zh": "请在 iPhone 上播放音乐"}
 {"key": "music.anyApp.reconnecting", "en": "Music from any app is reconnecting", "zh": "任意应用的音乐正在重新连接"}
-{"key": "music.anyApp.footer", "en": "Reads what any music app on this iPhone is playing through the glasses, and shows it on the glasses' music page while Spotify is not signed in. There is no cover, and play, pause and skip use the glasses' own controls.", "zh": "通过眼镜读取这台 iPhone 上任意音乐应用正在播放的内容，并在未登录 Spotify 时显示在眼镜的音乐页上。不显示封面；播放、暂停和切歌使用眼镜自带的控制。"}
+{"key": "music.anyApp.footer", "en": "Reads what any music app on this iPhone is playing through the glasses, and shows it on their music page, even when you are signed in to Spotify. There is no cover, and play, pause and skip use the glasses' own controls.", "zh": "通过眼镜读取这台 iPhone 上任意音乐应用正在播放的内容，并显示在眼镜的音乐页上，登录 Spotify 后也可使用。不显示封面；播放、暂停和切歌使用眼镜自带的控制。"}
 {"key": "music.anyApp.restart", "en": "On applies after the glasses restart.", "zh": "开启将在眼镜重启后生效。"}
 {"key": "music.anyApp.refused", "en": "This glasses firmware can't read music from other apps.", "zh": "这版眼镜固件无法读取其他应用的音乐。"}
 {"key": "music.anyApp.failed", "en": "The glasses did not confirm the change. Try again.", "zh": "眼镜未确认此更改，请重试。"}
@@ -783,6 +783,7 @@
 {"key":"music.signOut.confirm","en":"Sign out of Spotify on this phone?","zh":"在本机退出 Spotify？"}
 {"key":"music.signin.cancelled","en":"Sign-in cancelled","zh":"已取消登录"}
 {"key":"music.signin.failed","en":"Sign-in failed (%@)","zh":"登录失败（%@）"}
+{"key":"music.source.otherApp","en":"From another app","zh":"来自其他应用"}
 {"key":"music.spotify","en":"Spotify","zh":"Spotify"}
 {"key":"music.status.blocked","en":"A firmware transfer is using the glasses","zh":"固件传输正在占用眼镜"}
 {"key":"music.status.config","en":"Add your Spotify Client ID","zh":"请填写 Spotify Client ID"}
