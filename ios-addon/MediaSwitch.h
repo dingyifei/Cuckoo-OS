@@ -41,7 +41,7 @@ BOOL TIOMediaIsMessage(NSDictionary *);
 BOOL TIOMediaConsume(NSDictionary *);
 /* The connected glasses reported TD_CAP_PHONE_MEDIA on this link (latched: see MediaRuntime.m). Main queue only. */
 BOOL TIOMediaSupported(void);
-/* The glasses' stored switch: their last reply, else the last one seen on this phone (on when none was seen). */
+/* The glasses' stored switch: the current glasses' last reply, else on. The phone keeps no copy (C38). */
 BOOL TIOMediaSwitchOn(void);
 /* The link's status (TIOMediaSwitchLink.status) plus @"notUpdating": the glasses marked the feed stopped. */
 NSDictionary *TIOMediaSwitchStatus(void);

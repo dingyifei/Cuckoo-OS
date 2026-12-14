@@ -116,15 +116,15 @@ int main(void){
   RefreshCaps=tmg23;Advance(20);CHECK(Asks.count==before+4);Advance(1200);CHECK(Asks.count==before+4);
   CHECK(Sent.count==sent&&!TIOMediaSupported());
 
-  // 11. The switch stored off on this phone: link-up, a device change and becoming active start no asking; the Music page
-  // opening still does.
-  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setVolatileDomain:@{@"TurboMediaAnyAppV1":@NO} forName:NSArgumentDomain];
-  CHECK(![d boolForKey:@"TurboMediaAnyAppV1"]);
+  // 11. C37 kept the glasses' last switch value on the phone, and a stored off stopped the asks after a link-up, a device
+  // change and becoming active. C38 keeps none: the harness holds that key NO for the whole run, and each of these still
+  // starts the asking (no answer here): link-up and a device change ask 5 s later, becoming active at once.
+  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;CHECK([d objectForKey:@"TurboMediaAnyAppV1"]&&![d boolForKey:@"TurboMediaAnyAppV1"]);
   RefreshCaps=0;before=Asks.count;
-  SetLink(TIOProtocolLinkDown);SetLink(TIOProtocolLinkUp);Advance(600);CHECK(Asks.count==before);
-  SetDevice(@"peer-off");Advance(600);CHECK(Asks.count==before);
-  Post(UIApplicationDidBecomeActiveNotification);Advance(600);CHECK(Asks.count==before);
-  TIOMediaRefresh();CHECK(Asks.count==before+1);Advance(5);CHECK(Asks.count==before+2);
+  SetLink(TIOProtocolLinkDown);SetLink(TIOProtocolLinkUp);Advance(4.9);CHECK(Asks.count==before);Advance(0.1);CHECK(Asks.count==before+1);
+  SetDevice(@"peer-off");Advance(4.9);CHECK(Asks.count==before+1);Advance(0.1);CHECK(Asks.count==before+2);
+  Post(UIApplicationDidBecomeActiveNotification);CHECK(Asks.count==before+3);
+  CHECK(TIOMediaSwitchOn());   // no reply from these glasses yet: on
   CHECK(Sent.count==sent&&!TIOMediaSupported());
   // Every TMS: request this run sent is a QUERY: the runtime has no SET path (C38).
   for(NSData *d in Sent){uint8_t raw[32];TMQCommand q;if(tms_uncarrier(d.bytes,d.length,raw,false))CHECK(tmq_decode(raw,32,&q)&&q.op==TMQ_QUERY&&q.on==0);}

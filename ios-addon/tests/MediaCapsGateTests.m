@@ -91,17 +91,20 @@ static void Answer(uint8_t live){
 
 int main(int argc,char **argv){
  @autoreleasepool{
-  NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;NSString *key=@"TurboMediaAnyAppV1";
-  id old=[defaults objectForKey:key];[defaults removeObjectForKey:key];BOOL missing=TIOMediaSwitchOn();
-  [defaults setBool:NO forKey:key];BOOL storedOff=!TIOMediaSwitchOn();
-  if(old)[defaults setObject:old forKey:key];else [defaults removeObjectForKey:key];
-  printf("missing defaults on %d, explicit Off stays off %d\n",missing,storedOff);CHECK(missing&&storedOff);
+  // C38 keeps no copy of the switch: before the glasses' first reply it reads on, with C37's key missing or NO, and
+  // TIOMediaStart removes that key from this app's own defaults once.
+  NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;NSString *key=@"TurboMediaAnyAppV1",*domain=NSProcessInfo.processInfo.processName;
+  [defaults removeObjectForKey:key];BOOL missing=TIOMediaSwitchOn();
+  [defaults setBool:NO forKey:key];BOOL storedOffIgnored=TIOMediaSwitchOn();
+  printf("before a reply: key missing reads on %d, C37's stored NO reads on %d\n",missing,storedOffIgnored);CHECK(missing&&storedOffIgnored);
+  CHECK([[defaults persistentDomainForName:domain][key] isEqual:@NO]);
   CHECK(argc==3);SectionRule(argv[1]);NoSetRule(argv[2]);
   HarnessStart();
   const uint32_t tmg23=TD_CAPS_TMG20;   // TMG21 to TMG23 added no caps bit
   CHECK(!(tmg23&TD_CAP_PHONE_MEDIA)&&(TD_CAPS_TMG24&TD_CAP_PHONE_MEDIA));
   Device=@"peer-a";Status(tmg23);RefreshCaps=tmg23;
   TIOMediaStart();
+  BOOL removed=[defaults persistentDomainForName:domain][key]==nil;printf("C37's stored key removed at start: %d\n",removed);CHECK(removed);
 
   // TMG23, caps known: unsupported, no source, nothing asked: on start, on the Music screen opening, reading its values.
   CHECK(!TIOMediaSupported());CHECK(TIOMediaSwitchOn());CHECK(!TIOMediaSourceAvailable());

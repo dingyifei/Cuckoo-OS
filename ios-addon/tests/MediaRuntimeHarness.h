@@ -1,7 +1,8 @@
 // The app around MediaRuntime.m for its host tests (MediaCapsGateTests.m, MediaLatchTests.m): the protocol, OTA and
 // presence hooks, a diagnostics status model behind the caps source, and virtual time. The runtime's timers go through
 // TIOMediaSetTimeSource, so a test advances the clock and runs every due timer in order (Advance): no wall-clock waits.
-// The stored switch lives in the process's argument domain, so parallel runs of the same binary cannot change it.
+// C37's stored copy of the switch is NO in the process's argument domain for the whole run (parallel runs of the same binary
+// cannot change it): C38 keeps no copy and must never read it.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import "MediaSwitch.h"
@@ -59,8 +60,8 @@ static void Status(uint32_t caps){StatusCaps=caps;StatusAt=VNow;StatusPeer=Devic
 static NSUInteger Changes;
 static void HarnessStart(void){
  Sent=[NSMutableArray new];Timers=[NSMutableArray new];Asks=[NSMutableArray new];
- NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setVolatileDomain:@{@"TurboMediaAnyAppV1":@YES} forName:NSArgumentDomain];
- CHECK([d boolForKey:@"TurboMediaAnyAppV1"]);   // the switch stored on
+ NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setVolatileDomain:@{@"TurboMediaAnyAppV1":@NO} forName:NSArgumentDomain];
+ CHECK([d objectForKey:@"TurboMediaAnyAppV1"]&&![d boolForKey:@"TurboMediaAnyAppV1"]);   // C37's stored off, which C38 ignores
  TIOMediaSetTimeSource(^double{return VNow;},^(double seconds,dispatch_block_t block){[Timers addObject:@[@(VNow+seconds),[block copy]]];});
  TIOMediaSetCapsSource(^uint32_t(double after){return !Stale&&StatusAt>=0&&StatusAt>=after&&[StatusPeer isEqual:Device]?StatusCaps:0;},
                        ^BOOL{if(Refusing)return NO;[Asks addObject:@(VNow)];if(RefreshCaps)Status(RefreshCaps);return YES;});

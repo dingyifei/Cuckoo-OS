@@ -11,10 +11,12 @@
 #import "MusicPlayer.h"
 #import "SpotifyAuth.h"
 #endif
-/* The app's switch link and feed. The phone keeps the glasses' last stored switch value (on by default) so the music
- * player can decide before the first reply of a session. */
+/* The app's switch link and feed. Before the glasses' first reply the switch reads on. C38 keeps no copy of it on the phone:
+ * C37's copy (TurboMediaAnyAppV1) decided the source before that reply, and a stored off stopped the status asks after a
+ * link-up, a device change and the app becoming active (only the Music page opening still asked). It is removed once at
+ * start. */
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
-static NSString *const StoredKey=@"TurboMediaAnyAppV1";
+static NSString *const LegacyStoredKey=@"TurboMediaAnyAppV1";   // C37 and earlier; only ever removed now
 static uint32_t(^CapsSource)(double after);
 static BOOL(^CapsRefresh)(void);
 void TIOMediaSetCapsSource(uint32_t(^caps)(double after),BOOL(^refresh)(void)){CapsSource=[caps copy];CapsRefresh=[refresh copy];}
@@ -56,15 +58,11 @@ static void Unlatch(void){
 static uint32_t StatusCaps(void){return CapsSource?CapsSource(ClearedAt):0;}   // a fresh status of this peer since the last clear, or 0
 static void Post(void){dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];});}
 static TIOMediaFeed *Feed(void);
-static BOOL StoredOn(void){
- NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
- return ![defaults objectForKey:StoredKey]||[defaults boolForKey:StoredKey];
-}
 static BOOL LastOn;
 static TIOMediaSwitchLink *Link(void){
  static TIOMediaSwitchLink *link;static dispatch_once_t once;
  dispatch_once(&once,^{
-  LastOn=StoredOn();
+  LastOn=YES;
   link=[[TIOMediaSwitchLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
    id stage=TIOOTAFlashStatus()[@"stage"];
    return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
@@ -82,8 +80,7 @@ static TIOMediaSwitchLink *Link(void){
    TIOMediaSwitchLink *l=weak;
    // Read the fields after -status has returned: changed can run inside it.
    dispatch_async(dispatch_get_main_queue(),^{
-    if(!l)return;NSDictionary *s=l.status;
-    if([s[@"known"]boolValue]){BOOL on=[s[@"on"]boolValue];if(on!=StoredOn())[NSUserDefaults.standardUserDefaults setBool:on forKey:StoredKey];}
+    if(!l)return;
     BOOL on=TIOMediaSwitchOn();if(LastOn&&!on)[Feed() clear];LastOn=on;
     [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
    });
@@ -107,10 +104,10 @@ BOOL TIOMediaSupported(void){
  if(caps){Latched=(caps&TD_CAP_PHONE_MEDIA)!=0&&peer.length>0;LatchedPeer=Latched?[peer copy]:nil;Counts.latchBy=Latched?LatchByStatus:LatchByNone;}
  return Latched;
 }
-/* Asking for a status until one of this link arrives: after the link comes up, a device change or the app becoming active
- * (each while the switch is stored on), and when the Music page opens. Asks go out at the start and then after gaps of 5,
- * 10, 20, 40, 80 and from then on TDGlassesCapsRefreshSeconds (120 s), so glasses that never answer (stock firmware) get
- * at most one ask per 120 s once the gaps have grown, and TMG23 glasses, which answer the first, get one. When a status
+/* Asking for a status until one of this link arrives: after the link comes up, a device change or the app becoming active,
+ * and when the Music page opens. Asks go out at the start and then after gaps of 5, 10, 20, 40, 80 and from then on
+ * TDGlassesCapsRefreshSeconds (120 s), so glasses that never answer (stock firmware) get at most one ask per 120 s once
+ * the gaps have grown, and TMG23 glasses, which answer the first, get one. When a status
  * arrives: the latch follows it, the change is posted, and with bit 15 the switch query goes out once. A record latch
  * alone sends nothing. The diagnostics read refuses while the app is not active; the ask is then simply tried again. */
 static NSUInteger AskEpoch;static BOOL Asking;static double AskGap,NextAsk;
@@ -130,7 +127,7 @@ static void StartAsking(double first){
  Asking=YES;AskGap=AskFirstGap;NextAsk=Now()+first;NSUInteger epoch=++AskEpoch;
  if(first<=0)AskTick(epoch);else After(first,^{AskTick(epoch);});
 }
-BOOL TIOMediaSwitchOn(void){TIOMediaSwitchLink *l=Link();return l.known?l.on:StoredOn();}
+BOOL TIOMediaSwitchOn(void){TIOMediaSwitchLink *l=Link();return l.known?l.on:YES;}   // the glasses' reply decides; before it, on
 static BOOL FeedNotUpdating(void){
  // A switch reply is a point-in-time sample. Only a stopped STATE suspends this feed.
  return [Feed().state[@"stopped"] boolValue];
@@ -207,23 +204,24 @@ BOOL TIOMediaConsume(NSDictionary *e){
 void TIOMediaStart(void){
  NSCAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
  dispatch_once(&once,^{
+  [NSUserDefaults.standardUserDefaults removeObjectForKey:LegacyStoredKey];
   (void)Link();(void)Feed();NSNotificationCenter *center=NSNotificationCenter.defaultCenter;
   __block NSString *last=[TIOProtocolDevice() copy];
   // A link drop or another device ends what the feed knows; when the link is back, or another device is there, ask for
-  // a status (first ask 5 s later) while the switch is stored on. Records latch again only after the link is back up.
+  // a status (first ask 5 s later). Records latch again only after the link is back up.
   [center addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    TIOProtocolLink state=TIOProtocolLinkState();
    if(state==TIOProtocolLinkDown){Unlatch();AwaitLinkUp=YES;[Feed() clear];[Link() cancel];return;}
-   if(state==TIOProtocolLinkUp){AwaitLinkUp=NO;if(StoredOn())StartAsking(AskFirstGap);}
+   if(state==TIOProtocolLinkUp){AwaitLinkUp=NO;StartAsking(AskFirstGap);}
   }];
   [center addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    NSString *peer=[TIOProtocolDevice() copy];if([peer isEqual:last]||(!peer.length&&!last.length))return;
    last=peer;Unlatch();[Feed() clear];Post();
-   if(peer.length&&StoredOn())StartAsking(AskFirstGap);
+   if(peer.length)StartAsking(AskFirstGap);
   }];
   // Back in the foreground: asks made in the background were refused, so start again from the first gap.
   [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
-   if(!StoredOn()||StatusCaps()||Latched)return;
+   if(StatusCaps()||Latched)return;
    StopAsking();StartAsking(0);
   }];
   /* Control Center or a call only interrupts (AppPresence.h): a request under way finishes; a real background drops it. */
