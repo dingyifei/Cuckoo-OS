@@ -335,6 +335,7 @@ if selected('tmg4-host'):
         ctest('tmg25-op3-tmg24',[FW/'tests/media_op3_tmg24_test.c',_tmg24/'media_codec.c'],_tmg24,['-I',FW/'tests'])
         if args.tree_build:run('tmg24-media-abi-image',['python3','-I',FW/'tests/media_abi_image_test.py','--zip',args.tree_firmware or args.firmware,'--built',args.tree_build])   # the discover wrapper forwards stock's fifth (stack) argument, decoded from the built AP image
         else:skip('tmg24-media-abi-image','needs --tree-build (the gate passes its fw-build)')
+        run('tmg25-dnd-lottie',['python3','-I',FW/'tests/dnd_lottie_test.py','--stock',tree_stock])   # the Do Not Disturb overlay's lottie (tools/dnd_lottie.py --check): 60x60, 30 fps, 90 frames, 33 static shape layers of types stock's own overlay animation uses, lens-ramp colours, the moon = icon 07, the ring and its timeline, the ink inside band M, the include = the JSON; planted faults refused
         ctest('tmg14-bth-motion',[FW/'tests/bth_motion_test.c'],FW/'bth-v1',['-I',FW/'src/lock-v1'])   # BTH head-motion body: windows, bars, 30 s rate, NaN prime at motion on, failed send
         ctest('tmg4-text',[FW/'tests/tio_text_test.c',FW/'src/common-v1/tio_text.c'],FW/'src')
         ctest('tmg4-grid',[FW/'tests/focus_grid_test.c',FW/'src/focus-v1/focus_menu.c',FW/'src/common-v1/tio_text.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src')
