@@ -5,6 +5,7 @@
 /* AMS UUIDs as stock bt_uuid_t: type 0x10 at +0, the 128-bit value little-endian at +4. */
 const uint8_t tma_ams_uuid[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xdc, 0xf8, 0x55, 0xad, 0x02, 0xc5, 0xf4, 0x8e, 0x3a, 0x43, 0x36, 0x0f, 0x2b, 0x50, 0xd3, 0x89};
 const uint8_t tma_eu_uuid[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0x02, 0xc1, 0x96, 0xba, 0x92, 0xbb, 0x0c, 0x9a, 0x1f, 0x41, 0x8d, 0x80, 0xce, 0xab, 0x7c, 0x2f};
+const uint8_t tma_rc_uuid[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xc2, 0x51, 0xca, 0xf7, 0x56, 0x0e, 0xdf, 0xb8, 0x8a, 0x4a, 0xb1, 0x57, 0xd8, 0x81, 0x3c, 0x9b};
 static const uint8_t track_attrs[] = {2, 0, 1, 2, 3}, player_attrs[] = {0, 1};
 /* Per step, re-armed by each step. A late step is only marked overdue, never stopped (DEVICE-RESULT-2, its check's RESUME
  * design): stock answers our subscribe and writes in one ATT queue behind ANCS's attribute fetches at connect, so a late
@@ -44,14 +45,18 @@ bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
   if (!t || !publish_words || t->install_done) return false;
   t->install_done = 1;                                             /* C3: once per boot, set before the first store */
   t->phase = TMA_IDLE; t->ours = TMA_W_ALL; t->conn = NULL; t->eu = 0; t->evidence = t->result_seen = t->pre_seen = t->pre_passed = t->search_issued = t->pending = 0;
+  t->rc = 0; t->rc_sub = 0;
   t->deadline = 0;
   __atomic_store_n(&t->installed, 1, __ATOMIC_RELEASE);           /* C3: publish before the word stores */
   publish_words(ctx);
   return true;
 }
-void tma_disable(TMAState *t) { if (t) __atomic_store_n(&t->disabled, 1, __ATOMIC_RELEASE); }
+/* Sequentially consistent: with settle()'s load of disabled and then rc_pending, and the control thread's store of rc_pending
+ * and then load of disabled, either the client keeps the write word or the control thread does not write (TMG25). */
+void tma_disable(TMAState *t) { if (t) __atomic_store_n(&t->disabled, 1, __ATOMIC_SEQ_CST); }
 void tma_count_init(TMAState *t) {
   t->cnt.find_status = t->cnt.subscribe_call = t->cnt.subscribe_status = 0xff;
+  t->rcnt.find = t->rcnt.sub_call = t->rcnt.sub_status = t->rcnt.last_status = 0xff;
   t->cnt.track_call = t->cnt.track_status = t->cnt.player_call = t->cnt.player_status = t->cnt.fail_status = t->cnt.pre_status = 0xff;
 }
 void tma_disable_why(TMAState *t, unsigned reason, uint32_t now) {
@@ -86,10 +91,12 @@ void tma_tick(TMAState *t, uint32_t now) {
 
 /* Words nothing of ours can still arrive on, once disabled (ruling 1, C2, M9). */
 static void settle(TMAState *t, const TMAStock *s) {
-  if (!__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) || !t->ours) return;
+  if (!__atomic_load_n(&t->disabled, __ATOMIC_SEQ_CST) || !t->ours) return;
   unsigned mask = 0;
-  if (t->pending != TMA_W_WRITE) mask |= TMA_W_WRITE;             /* not by phase: a stop can come while ours is due */
-  if (t->pending != TMA_W_SUBSCRIBE) mask |= TMA_W_SUBSCRIBE;
+  /* Not by phase: a stop can come while ours is due. A Remote Command write in flight (rc_pending, loaded after disabled:
+   * tma_disable) or our Remote Command subscribe keeps its word too (TMG25). */
+  if (t->pending != TMA_W_WRITE && !__atomic_load_n(&t->rc_pending, __ATOMIC_SEQ_CST)) mask |= TMA_W_WRITE;
+  if (t->pending != TMA_W_SUBSCRIBE && t->rc_sub != 1) mask |= TMA_W_SUBSCRIBE;
   if (!t->search_issued) mask |= TMA_W_DISCOVER;                  /* issued and unanswered or answered: kept until disconnect */
   if (!t->eu) mask |= TMA_W_NOTIFY;                                /* subscribed: a drop filter until disconnect */
   if (!t->conn) mask |= TMA_W_DISCOVER | TMA_W_NOTIFY;            /* no link of ours: nothing can arrive */
@@ -111,6 +118,22 @@ static void stop_link(TMAState *t) {
   t->phase = TMA_STOPPED; t->deadline = 0; set_stopped(t, true);
 }
 
+/* TMG25: the Remote Command characteristic, looked up in the AMS range right after the Entity Update one (the first start
+ * only: a resume keeps both handles). A miss leaves rc 0: the feed runs as before, and a remote command answers not ready.
+ * rcnt.find is the call's return (0 found, 0 with rc 0: no such characteristic). */
+static void rc_find(TMAState *t, const TMAStock *s) {
+  uint16_t h = 0; int f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_rc_uuid, &h);
+  t->rcnt.find = (uint8_t)f; t->rc = !f && h && h != t->eu ? h : 0;
+}
+/* TMG25: subscribe once per link to the Remote Command notifications, which carry the iPhone's list of the commands the
+ * playing app supports. At the first READY, so the feed never waits for it; its completion is claimed by handle and never
+ * stops AMS, whatever its status. */
+static void rc_subscribe(TMAState *t, const TMAStock *s) {
+  if (!t->rc || t->rc_sub || __atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) return;
+  int r = s->subscribe(t->stock_ctx, t->conn, t->rc, 1); t->rcnt.sub_call = (uint8_t)r;
+  t->rc_sub = r ? 2 : 1;                                           /* refused at once: no completion is due */
+}
+
 /* Each op stores pending, phase and the deadline after its synchronous stock call returns. Its completion is dispatched only
  * after that because the client callbacks and our call run on stock's single uv worker (pool size 1, DESIGN §3,
  * the uv_queue_work pool setup). With a larger pool the completion could race these stores (DEVICE-RESULT-1 §B5 row 2). */
@@ -121,7 +144,8 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
     /* A resume after a SUBSCRIBE-phase pause subscribes on the kept EU (A1): no lookup, and the first start's lookup counters
      * stay. The first start always comes here with eu 0 (adoption and disconnect clear it). */
     uint16_t h = t->eu; int f = 0;
-    if (!h) { f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_eu_uuid, &h); t->cnt.find_status = (uint8_t)f; t->cnt.eu_found = f == 0 && h; }
+    if (!h) { f = s->find_char(t->stock_ctx, t->conn, t->start, t->end, tma_eu_uuid, &h); t->cnt.find_status = (uint8_t)f; t->cnt.eu_found = f == 0 && h;
+      if (!f && h) { t->eu = h; rc_find(t, s); } }               /* TMG25: Remote Command, on the first start only */
     if (!f && h) { t->eu = h; r = s->subscribe(t->stock_ctx, t->conn, h, 1); t->cnt.subscribe_call = (uint8_t)r;
       t->cnt.subscribe_ms = s->now_ms(t->stock_ctx); t->cnt.subscribe_done_ms = t->cnt.track_done_ms = t->cnt.player_done_ms = 0; }
     else { site = TMC_FAIL_EU_FIND; r = f ? f : -1; }   /* the lookup's own failure and status (0xff: it returned 0 with handle 0) */
@@ -138,6 +162,7 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
      * credited resume was counted there when it fired. A chain cut by a disconnect is never credited (a failed resume). */
     if (t->resuming) { t->resuming = 0; t->cnt.resumed_ready += t->resumes_run; }
     t->resumes_run = 0;
+    rc_subscribe(t, s);
     return;
   }
   if (r) { fail(t, site, (unsigned)r & 0xffu); stop_link(t); return; }
@@ -148,8 +173,11 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
 void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
   if (!t->installed || !conn) return;
   if (conn == t->conn || !t->conn) {
-    t->conn = NULL; t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = t->pre_seen = t->pre_passed = 0; t->search_issued = 0;
+    __atomic_store_n(&t->conn, NULL, __ATOMIC_SEQ_CST);           /* before rc_pending: see tma_rc_run's re-check (TMG25) */
+    t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = t->pre_seen = t->pre_passed = 0; t->search_issued = 0;
     t->pending = 0; t->deadline = 0; set_stopped(t, true);
+    t->rc = 0; t->rc_sub = 0; __atomic_store_n(&t->rc_list, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST);         /* the dispatcher drops the old link's completions (N5) */
     t->pause_from = t->resumes_run = t->resuming = t->link_resumed = 0; t->link_resume_ms = 0;   /* per link; the boot counters stay */
     snap_begin(t); t->snap.have_state = false; snap_end(t);         /* the player state was the old link's; the track stays */
     settle(t, s);                                                 /* disabled: every word goes back here (N5) */
@@ -222,15 +250,36 @@ static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsig
   return TMA_CLAIM;
 }
 
+/* TMG25: every event on our link's Remote Command handle is ours, pending or not, whatever the phase: stock ANCS never
+ * uses that handle, and a completion it got would act (status 3/4 starts pairing, media_ams.c own_completion). */
+static bool rc_ours(const TMAState *t, void *conn, uint16_t handle) { return ours_conn(t, conn) && t->rc && handle == t->rc; }
+/* A Remote Command write's completion: claimed, never a failure of AMS whatever its status (an app may refuse a command).
+ * The write in flight (rc_pending) gets its status in rc_done for the LVGL tick's reply. */
+static int rc_written(TMAState *t, const TMAStock *s, uint8_t status) {
+  t->claimed++; t->rcnt.completions++; t->rcnt.last_status = status; t->rcnt.done_ms = s->now_ms(t->stock_ctx);
+  if (status) t->rcnt.errors++;
+  uint8_t ticket = t->rc_ticket;                                   /* stored before rc_pending was set */
+  if (__atomic_exchange_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST)) __atomic_store_n(&t->rc_done, TMA_RC_RECORD(ticket, status, 0), __ATOMIC_RELEASE);
+  else t->rcnt.unasked++;                                          /* nothing in flight: claimed all the same */
+  settle(t, s);
+  return TMA_CLAIM;
+}
+
 int tma_on_subscribe(TMAState *t, const TMAStock *s, void *conn, uint8_t status, uint16_t handle, bool enable) {
   t->ancs_was_busy = (uint8_t)(s->ancs_busy(t->stock_ctx, conn) == 1);
   (void)enable;
+  if (rc_ours(t, conn, handle)) {                                  /* our Remote Command subscribe: recorded, never a failure */
+    t->claimed++; t->rcnt.sub_status = status; if (t->rc_sub == 1) t->rc_sub = 2;
+    settle(t, s);
+    return TMA_CLAIM;
+  }
   if (!ours_conn(t, conn) || !t->eu || handle != t->eu) return TMA_PASS;
   return own_completion(t, s, TMA_SUBSCRIBE, TMA_WRITE_TRACK, status);
 }
 
 int tma_on_write(TMAState *t, const TMAStock *s, void *conn, uint8_t status, uint16_t handle) {
   t->ancs_was_busy = (uint8_t)(s->ancs_busy(t->stock_ctx, conn) == 1);
+  if (rc_ours(t, conn, handle)) return rc_written(t, s, status);  /* before the Entity Update test (TMG25) */
   if (!ours_conn(t, conn) || !t->eu || handle != t->eu) return TMA_PASS;
   if (t->phase == TMA_WRITE_TRACK) return own_completion(t, s, TMA_WRITE_TRACK, TMA_WRITE_PLAYER, status);
   return own_completion(t, s, TMA_WRITE_PLAYER, TMA_READY, status);
@@ -238,6 +287,15 @@ int tma_on_write(TMAState *t, const TMAStock *s, void *conn, uint8_t status, uin
 
 /* No GATT call, no allocation, no lock, no LVGL call on this path (M10). */
 int tma_on_notify(TMAState *t, const TMAStock *s, void *conn, uint16_t handle, const uint8_t *data, uint16_t len) {
+  if (rc_ours(t, conn, handle)) {                                  /* the supported-command list: one RemoteCommandID per byte (TMG25) */
+    t->claimed++; t->rcnt.notifies++;
+    if (data && !__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) {
+      uint32_t mask = TMA_RC_KNOWN;
+      for (uint16_t i = 0; i < len; i++) if (data[i] <= TMQ_RC_LAST) mask |= 1u << data[i];   /* reserved IDs are ignored */
+      __atomic_store_n(&t->rc_list, mask, __ATOMIC_RELEASE);
+    }
+    return TMA_CLAIM;
+  }
   if (!ours_conn(t, conn) || !t->eu || handle != t->eu) return TMA_PASS;
   t->claimed++; t->cnt.notifies++;
   if (t->phase == TMA_STOPPED || __atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) || !data) { t->cnt.notify_dropped++; return TMA_CLAIM; }   /* drop filter */

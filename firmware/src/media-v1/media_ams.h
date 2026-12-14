@@ -78,6 +78,26 @@ typedef struct {
   /* The snapshot, single writer, seqlock: odd while being written. */
   volatile uint32_t seq;
   TMPSnapshot snap;
+  /* TMG25 remote commands: AMS Remote Command on the same link (Apple's public AMS specification).
+   * Client thread: rc (the Remote Command handle, looked up with the Entity Update one; 0 none), rc_sub (our subscribe on
+   * it: 0 not issued on this link, 1 its completion is due, 2 answered) and rc_list (the supported-command list of its
+   * notifications: bits 0..13 by RemoteCommandID, TMA_RC_KNOWN once one arrived on this link; release stores).
+   * The write in flight: the control thread (tma_rc_run, LVGL posts it) stores rc_conn, rc_handle and rc_ticket and then
+   * rc_pending (sequentially consistent) before its write. The client thread claims every completion on rc, clears
+   * rc_pending and records the status in rc_done (release); disconnect clears rc_pending. While rc_pending is set,
+   * settle() keeps the write word, so an RC completion never reaches stock ANCS, and the control thread writes nothing
+   * more (one Remote Command write at a time). */
+  uint16_t rc;
+  uint8_t rc_sub;
+  volatile uint8_t rc_pending, rc_ticket;
+  volatile uint16_t rc_handle;
+  void *volatile rc_conn;
+  volatile uint32_t rc_done;           /* TMA_RC_RECORD(ticket, ATT status, 0) of the last claimed completion of a pending write */
+  volatile uint32_t rc_list;
+  struct {
+    uint8_t find, sub_call, sub_status, last_status;   /* client thread; 0xff until they happen */
+    uint32_t notifies, completions, errors, unasked, done_ms;
+  } rcnt;
 } TMAState;
 
 enum { TMA_PASS = 0, TMA_CLAIM = 1 };
@@ -104,4 +124,8 @@ void tma_after(TMAState *, const TMAStock *, void *conn, unsigned kind, uint8_t 
 
 extern const uint8_t tma_ams_uuid[TMA_UUID_BYTES];   /* 89D3502B-0F36-433A-8EF4-C502AD55F8DC, rodata */
 extern const uint8_t tma_eu_uuid[TMA_UUID_BYTES];    /* 2F7CABCE-808D-411F-9A0C-BB92BA96C102, rodata */
+extern const uint8_t tma_rc_uuid[TMA_UUID_BYTES];    /* 9B3C81D8-57B1-4A8A-B8DF-0E56F7CA51C2 (Remote Command), rodata */
+enum { TMA_RC_KNOWN = 1u << 31 };                     /* rc_list: a supported-command list arrived on this link */
+/* rc_done and the control thread's record: one word, so a reader never sees half of it. */
+#define TMA_RC_RECORD(ticket, a, b) (1u << 31 | (uint32_t)((ticket) & 0x7fu) << 24 | (uint32_t)((a) & 0xffu) << 16 | (uint32_t)((b) & 0xffu) << 8)
 #endif
