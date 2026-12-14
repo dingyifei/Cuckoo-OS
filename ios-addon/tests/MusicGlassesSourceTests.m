@@ -425,6 +425,41 @@ int main(int argc,char **argv){@autoreleasepool{
  printf("L3-2 RESUME during a feed change: one answer from the first poll %d, nothing more after the follow-up %d\n",answered,once);
  assert(answered&&once);
  Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);BridgeActive=NO;
+
+ // T4-1: Spotify plays on this phone and the feed mirrors the same song, so Spotify owns the page. A failed poll and a
+ // refresh during a 429 backoff keep Spotify's song: no glasses copy, no OPEN, no lookup (R2 with a feed song present).
+ Spotify=@{@"id":@"mirror",@"type":@"track",@"title":@"Mirror",@"artist":@"Artist",@"album":@"Album",@"duration_ms":@200000,
+           @"playing":@YES,@"progress_ms":@0,@"image":coverURL};
+ Publish(@"Mirror",200000,0,YES);assert(!player.glassesSource&&[player.song[@"id"] isEqual:@"mirror"]);
+ unsigned mirrorOpens=Opens;NSUInteger mirrorLookups=LookupIDs.count;
+ BOOL (^spotifyKept)(void)=^BOOL{return !player.glassesSource&&[player.song[@"id"] isEqual:@"mirror"]&&Opens==mirrorOpens&&LookupIDs.count==mirrorLookups;};
+ HoldPoll=YES;OwnerTime+=1;[player refreshNow];assert(AnswerPoll);
+ PollAnswer heldMirror=AnswerPoll;AnswerPoll=nil;HoldPoll=NO;heldMirror(nil,TMSpotifyNetwork,0);BOOL mirrorFailed=spotifyKept();
+ Backoff=NSProcessInfo.processInfo.systemUptime+60;[player refreshNow];BOOL mirrorBackoff=spotifyKept();Backoff=0;
+ printf("T4-1 Spotify page with the same song in the feed: failed poll kept %d, backoff kept %d\n",mirrorFailed,mirrorBackoff);
+ assert(mirrorFailed&&mirrorBackoff);
+
+ // T4-2: a lens RESUME while signed in gets exactly one answer (an OPEN, or the same generation again) for every owner:
+ // another app's song with Spotify answering no playback, failing, or in backoff; an empty page; Spotify's song.
+ BridgeActive=YES;
+ unsigned (^resume)(unsigned)=^unsigned(unsigned how){   // 0 answered, 1 failed poll, 2 backoff
+  unsigned before=Opens+Reopens;
+  if(how==2)Backoff=NSProcessInfo.processInfo.systemUptime+60;
+  HoldPoll=how==1;[player resumeFromGlasses];
+  if(how==1){assert(AnswerPoll);PollAnswer held=AnswerPoll;AnswerPoll=nil;HoldPoll=NO;held(nil,TMSpotifyNetwork,0);}
+  Backoff=0;Spin(.05);return Opens+Reopens-before;};
+ Spotify=nil;Publish(@"Phone app song",190000,0,YES);assert(player.glassesSource);
+ unsigned glassesAnswers[3];for(unsigned how=0;how<3;how++){glassesAnswers[how]=resume(how);assert(player.glassesSource);}
+ Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);assert(!player.song);
+ unsigned emptyAnswers[2]={resume(0),resume(1)};
+ Spotify=@{@"id":@"mirror",@"type":@"track",@"title":@"Mirror",@"artist":@"Artist",@"album":@"Album",@"duration_ms":@200000,
+           @"playing":@YES,@"progress_ms":@0,@"image":coverURL};
+ OwnerTime+=1;[player refreshNow];Spin(.05);assert([player.song[@"id"] isEqual:@"mirror"]);
+ unsigned spotifyAnswers[2]={resume(0),resume(1)};
+ printf("T4-2 signed-in RESUME answers: another app's song %u/%u/%u (no playback, failed poll, backoff), empty page %u/%u, Spotify %u/%u (answered, failed poll)\n",
+  glassesAnswers[0],glassesAnswers[1],glassesAnswers[2],emptyAnswers[0],emptyAnswers[1],spotifyAnswers[0],spotifyAnswers[1]);
+ assert(glassesAnswers[0]==1&&glassesAnswers[1]==1&&glassesAnswers[2]==1&&emptyAnswers[0]==1&&emptyAnswers[1]==1&&spotifyAnswers[0]==1&&spotifyAnswers[1]==1);
+ BridgeActive=NO;Spotify=nil;
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");
