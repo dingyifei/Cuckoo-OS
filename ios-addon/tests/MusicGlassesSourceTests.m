@@ -340,6 +340,24 @@ int main(int argc,char **argv){@autoreleasepool{
  printf("D1 signed in, another app: idle any-app %d/%d, song with no Spotify playback %d, failed poll %d, backoff %d\n",
   idleBefore,idleAfter,noPlayback,failedPoll,backoff);
  assert(idleBefore&&idleAfter&&noPlayback&&failedPoll&&backoff);
+
+ // F1: Spotify is paused on this phone, another app owns the page, and the glasses mark the feed stopped (a Service Changed
+ // pause). The paused Spotify song does not take the page, now or on the next poll; the any-app idle card shows. The feed
+ // resuming gives the page back to the other app, and a playing Spotify still wins over a stopped feed.
+ NSURL *coverURL=[NSURL URLWithString:@"https://cover.invalid/image"];
+ Spotify=@{@"id":@"sp-paused",@"type":@"track",@"title":@"Spotify paused",@"artist":@"Someone",@"album":@"Album",@"duration_ms":@200000,
+           @"playing":@NO,@"progress_ms":@0,@"image":coverURL};
+ Publish(@"Apple song",200000,0,YES);assert(shows(@"Apple song"));
+ polls=Polls;Stopped=YES;clear();
+ BOOL stoppedIdle=Polls==polls+1&&!player.song&&!player.glassesSource&&anyAppIdle()&&![LookupIDs containsObject:@"sp-paused"];
+ OwnerTime+=1;[player refreshNow];BOOL nextPoll=Polls==polls+2&&!player.song&&anyAppIdle();
+ Stopped=NO;Publish(@"Apple song",200000,5000,YES);BOOL resumedFeed=shows(@"Apple song");
+ Spotify=@{@"id":@"sp-playing",@"type":@"track",@"title":@"Spotify playing",@"artist":@"Someone",@"album":@"Album",@"duration_ms":@200000,
+           @"playing":@YES,@"progress_ms":@0,@"image":coverURL};
+ Stopped=YES;clear();BOOL spotifyWins=!player.glassesSource&&[player.song[@"id"] isEqual:@"sp-playing"];Stopped=NO;
+ printf("F1 stopped feed, paused Spotify: idle card %d, after the next poll %d, feed resumes %d, playing Spotify wins %d\n",
+  stoppedIdle,nextPoll,resumedFeed,spotifyWins);
+ assert(stoppedIdle&&nextPoll&&resumedFeed&&spotifyWins);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");

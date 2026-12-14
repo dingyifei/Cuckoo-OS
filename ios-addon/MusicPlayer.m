@@ -237,6 +237,9 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
   return;
  }
  BOOL gp=[g[@"playing"] boolValue],sp=[s[@"playing"] boolValue];
+ // A stopped feed is not updating (X1), and its app may still be playing. A Spotify that is not playing does not take a
+ // glasses-owned or empty page from it: the any-app idle card stays until the feed resumes or clears. A playing Spotify wins.
+ if(!g&&!sp&&!(_state&&!_fromGlasses)&&AnyAppIdle()&&[TIOMediaSwitchStatus()[@"notUpdating"] boolValue]){[self applyIdle];return;}
  BOOL takeGlasses;
  if(sp&&(!g||SameTrack(g,s)))takeGlasses=NO;
  else if(gp)takeGlasses=YES;
