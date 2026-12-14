@@ -1,4 +1,5 @@
 #import "MediaSwitch.h"
+#import "MediaRemote.h"
 #import "MediaFeed.h"
 #import "ProtocolContext.h"
 #import "ExperimentalOTAFlash.h"
@@ -42,16 +43,18 @@ static BOOL Latched,AwaitLinkUp;static NSString *LatchedPeer;static double Clear
  * builds read them. Main queue only. */
 enum {LatchByNone,LatchByStatus,LatchByRecord};
 static struct {
- unsigned long records,good,bad,otherPeer,notLive,replies,requests,requestsFailed;
+ unsigned long records,good,bad,otherPeer,notLive,replies,requests,requestsFailed,remoteRequests,remoteFailed,remoteReplies;
  double lastRecordAt,lastReplyAt;uint8_t replyOp,replyOn,replyResult,replyLive;int latchBy;
 } Counts={.lastRecordAt=-1,.lastReplyAt=-1};
-static void StopAsking(void),StopQuerying(void),QueryUntilAnswered(void);
+static void StopAsking(void),StopQuerying(void),QueryUntilAnswered(void),RemoteProbe(void);
+static TIOMediaRemoteLink *Remote(void);
 #if TIO_WIRE_LOG
 static void StopCounterRead(void);
 #endif
 static BOOL Answered;   // a switch reply from the current glasses arrived on this link (cleared with the latch)
 static void Unlatch(void){
  Latched=NO;LatchedPeer=nil;ClearedAt=Now();Counts.latchBy=LatchByNone;StopAsking();Answered=NO;StopQuerying();
+ [Remote() reset];   // support is learned again on the next link
 #if TIO_WIRE_LOG
  StopCounterRead();   // a counter read in progress ends with the latch
 #endif
@@ -148,10 +151,46 @@ static void QueryUntilAnswered(void){
  StopQuerying();
  if(!TIOMediaSupported())return;
  (void)[Link() query];
+ RemoteProbe();
  if(Answered)return;   // this link has its reply: the one query refreshes it
  NextQuery=Now()+AskFirstGap;QueryGap=AskFirstGap*2;NSUInteger epoch=QueryEpoch;After(1,^{QueryTick(epoch);});
 }
 BOOL TIOMediaSwitchOn(void){TIOMediaSwitchLink *l=Link();return l.known?l.on:YES;}   // the glasses' reply decides; before it, on
+/* TMG25 controls (MediaRemote.h): the one remote link. A send needs the latch, a live link and no firmware stage; it is not held
+ * back in the background, where the phone usually is when a lens key arrives. Its probe goes out once per link once latched (a
+ * status with bit 15, a TMN1 record), and again when the Music page opens and the last answer is 30 s old. */
+NSNotificationName const TIOMediaRemoteDidAnswerNotification=@"TIOMediaRemoteDidAnswer";
+static const double RemoteReprobeAge=30;
+static TIOMediaRemoteLink *Remote(void){
+ static TIOMediaRemoteLink *remote;static dispatch_once_t once;
+ dispatch_once(&once,^{
+  remote=[[TIOMediaRemoteLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
+   id stage=TIOOTAFlashStatus()[@"stage"];
+   return LinkLive()&&!AwaitLinkUp&&TIOMediaSupported()&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
+  } clock:^{return Now();} after:^(double seconds,dispatch_block_t block){After(seconds,block);} send:^BOOL(NSData *data){
+   BOOL sent=TIOProtocolSendBusiness(15,data);Counts.remoteRequests++;if(!sent)Counts.remoteFailed++;
+#if TIO_WIRE_LOG
+   // As the switch query: the addon sends past the channel the wire log records, so the request's numbers are noted.
+   uint8_t raw[32];TMQCommand q;
+   if(tms_uncarrier(data.bytes,data.length,raw,false)&&tmq_decode(raw,32,&q))TIOWireLogNativeNote(@"media.tms",@{@"request":@(q.request),@"op":@(q.op),@"command":@(q.command),@"origin":@(q.origin),@"sent":@(sent)});
+#endif
+   return sent;
+  }];
+  remote.changed=^{Post();};
+  remote.answered=^(NSDictionary *last){
+   dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaRemoteDidAnswerNotification object:nil userInfo:last];});
+  };
+ });
+ return remote;
+}
+static void RemoteProbe(void){if(TIOMediaSupported())(void)[Remote() probe];}
+BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){NSCAssert(NSThread.isMainThread,@"main only");return [Remote() send:command origin:origin];}
+BOOL TIOMediaRemoteAllows(uint8_t command){return [Remote() allows:command];}
+NSDictionary *TIOMediaRemoteState(void){
+ TIOMediaRemoteLink *r=Remote();NSMutableDictionary *d=[@{@"support":@(r.support),@"flags":@(r.flags),@"live":@(r.live),@"supported":@(r.supported),@"busy":@(r.busy)} mutableCopy];
+ if(r.last)d[@"last"]=r.last;
+ return d;
+}
 static BOOL FeedNotUpdating(void){
  // A switch reply is a point-in-time sample. Only a stopped STATE suspends this feed.
  return [Feed().state[@"stopped"] boolValue];
@@ -164,7 +203,7 @@ NSDictionary *TIOMediaSwitchStatus(void){
 void TIOMediaRefresh(void){
  NSCAssert(NSThread.isMainThread,@"main only");
  if(!TIOProtocolDevice().length)return;
- if(TIOMediaSupported()){QueryUntilAnswered();return;}
+ if(TIOMediaSupported()){QueryUntilAnswered();(void)[Remote() reprobe:RemoteReprobeAge];return;}
  StartAsking(0);   // nothing while a status of this link says no, or while asking already
 }
 /* While the Music page is on screen and the glasses' last answer was on + WAITING (the boot guard has not decided "on" yet,
@@ -207,6 +246,7 @@ BOOL TIOMediaConsume(NSDictionary *e){
 #if TIO_WIRE_LOG
  if(ConsumeCounters(e))return YES;
 #endif
+ if([Remote() consume:e]){if([e[@"message"][@"deviceId"]isEqual:TIOProtocolDevice()])Counts.remoteReplies++;return YES;}
  TMRReply reply;
  if(TIOMediaSwitchDecodeReply(e,&reply)&&[e[@"message"][@"deviceId"]isEqual:TIOProtocolDevice()]){Counts.replies++;Counts.lastReplyAt=Now();Counts.replyOp=reply.op;Counts.replyOn=reply.on;Counts.replyResult=reply.result;Counts.replyLive=reply.live;}
  NSUInteger answers=Link().answers;
@@ -222,7 +262,7 @@ BOOL TIOMediaConsume(NSDictionary *e){
  // so the feed and the player take it at once.
  if(decoded&&peer.length&&[e[@"message"][@"deviceId"]isEqual:peer]&&!AwaitLinkUp&&TIOProtocolLinkState()!=TIOProtocolLinkDown){
   if(LatchedPeer&&![LatchedPeer isEqual:peer])Unlatch();
-  if(!Latched){Latched=YES;LatchedPeer=[peer copy];Counts.latchBy=LatchByRecord;Post();}
+  if(!Latched){Latched=YES;LatchedPeer=[peer copy];Counts.latchBy=LatchByRecord;Post();RemoteProbe();}
  }
  return [Feed() consume:e peer:peer];
 }

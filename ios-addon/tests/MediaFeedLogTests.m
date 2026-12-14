@@ -65,12 +65,17 @@ int main(void){
 
   // 2. A status with bit 15 latches; the switch query goes out with its note, and the reply is counted with its numbers.
   Status(tmg24);CHECK(Why(@"status")&&[Snap()[@"latched"] boolValue]);
-  TIOMediaRefresh();CHECK(Num(@"requests")==1&&Notes.count==1);
+  TIOMediaRefresh();CHECK(Num(@"requests")==1&&Notes.count==2);
   NSDictionary *note=Notes[0];uint8_t raw[32];TMQCommand q;
   CHECK(tms_uncarrier(Sent.lastObject.bytes,Sent.lastObject.length,raw,false)&&tmq_decode(raw,32,&q));
   CHECK([note[@"kind"] isEqual:@"media.tms"]&&[note[@"fields"][@"request"] isEqual:@(q.request)]&&[note[@"fields"][@"op"] isEqual:@(TMQ_QUERY)]&&
         [note[@"fields"][@"on"] isEqual:@0]&&[note[@"fields"][@"sent"] isEqual:@YES]);
   for(id v in [note[@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);
+  // TMG25: the remote link's probe follows the latch, noted with its command and origin (MediaRemote.m); numbers only.
+  NSDictionary *probe=Notes[1];TMQCommand pq=RemoteAt(0);
+  CHECK([probe[@"kind"] isEqual:@"media.tms"]&&[probe[@"fields"][@"op"] isEqual:@(TMQ_REMOTE)]&&[probe[@"fields"][@"request"] isEqual:@(pq.request)]&&
+        [probe[@"fields"][@"command"] isEqual:@(TMQ_RC_PROBE)]&&[probe[@"fields"][@"origin"] isEqual:@0]&&[probe[@"fields"][@"sent"] isEqual:@YES]);
+  for(id v in [probe[@"fields"] allValues])CHECK([v isKindOfClass:NSNumber.class]);
   AnswerLive(TMR_LIVE_INSTALLED);CHECK(Num(@"replies")==1&&Num(@"replyOp")==TMQ_QUERY&&Num(@"replyResult")==TMR_OK&&Num(@"replyLive")==TMR_LIVE_INSTALLED&&Num(@"replyOn")==1);
   Advance(3);CHECK(Num(@"lastReplyAge")==3);
   CHECK([TIOMediaWireLogRows()[6][1] isEqual:@"query, on yes, ok, live installed, not running on this link yet, 3 s ago"]);

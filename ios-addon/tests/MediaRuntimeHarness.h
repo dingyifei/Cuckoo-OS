@@ -2,7 +2,9 @@
 // presence hooks, a diagnostics status model behind the caps source, and virtual time. The runtime's timers go through
 // TIOMediaSetTimeSource, so a test advances the clock and runs every due timer in order (Advance): no wall-clock waits.
 // C37's stored copy of the switch is NO in the process's argument domain for the whole run (parallel runs of the same binary
-// cannot change it): C38 keeps no copy and must never read it.
+// cannot change it): C38 keeps no copy and must never read it. TMG25's remote commands (TMQ1 op 3, MediaRemote.m) are kept in
+// RemoteSent, apart from the switch's and the counters' records in Sent, so the switch tests count what they always counted;
+// Business15 counts both.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import "MediaSwitch.h"
@@ -28,12 +30,21 @@ NSString *const TIOProtocolLinkDidChangeNotification=@"TIOProtocolLinkDidChange"
 static NSString *Device;static TIOProtocolLink Link=TIOProtocolLinkUp;
 static double VNow=1000;   // virtual time (below)
 static NSMutableArray<NSData *> *Sent;static NSMutableArray<NSNumber *> *SentAt;static NSUInteger Business15;   // SentAt: VNow of each Sent
+static NSMutableArray<NSData *> *RemoteSent;static NSMutableArray<NSNumber *> *RemoteSentAt;   // op 3 records and their VNow
+static BOOL RefuseSend;   // the transport refuses (nothing recorded)
+static BOOL IsRemote(NSData *d){uint8_t raw[32];TMQCommand q;return tms_uncarrier(d.bytes,d.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_REMOTE;}
 NSString *TIOProtocolDevice(void){return Device;}
 TIOProtocolLink TIOProtocolLinkState(void){return Link;}
-BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){if(business==15)Business15++;[Sent addObject:payload];[SentAt addObject:@(VNow)];return YES;}
+BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){
+ if(RefuseSend)return NO;
+ if(business==15)Business15++;
+ if(IsRemote(payload)){[RemoteSent addObject:payload];[RemoteSentAt addObject:@(VNow)];}else{[Sent addObject:payload];[SentAt addObject:@(VNow)];}
+ return YES;
+}
 static int OTAStage;   // a firmware stage in progress (non-zero) keeps status asks and counter reads off
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(OTAStage)};}
-BOOL TIOAppPresenceAllows(NSInteger state){return YES;}
+static BOOL Away;   // the app in the background: the switch link and the counter reads refuse, the remote link does not
+BOOL TIOAppPresenceAllows(NSInteger state){return !Away;}
 @implementation TIOAppPresence
 - (instancetype)initWithCenter:(NSNotificationCenter *)center left:(void(^)(void))left back:(void(^)(void))back{return [super init];}
 @end
@@ -60,7 +71,7 @@ static NSMutableArray<NSNumber *> *Asks;
 static void Status(uint32_t caps){StatusCaps=caps;StatusAt=VNow;StatusPeer=Device;Stale=NO;}
 static NSUInteger Changes;
 static void HarnessStart(void){
- Sent=[NSMutableArray new];SentAt=[NSMutableArray new];Timers=[NSMutableArray new];Asks=[NSMutableArray new];
+ Sent=[NSMutableArray new];SentAt=[NSMutableArray new];RemoteSent=[NSMutableArray new];RemoteSentAt=[NSMutableArray new];Timers=[NSMutableArray new];Asks=[NSMutableArray new];
  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setVolatileDomain:@{@"TurboMediaAnyAppV1":@NO} forName:NSArgumentDomain];
  CHECK([d objectForKey:@"TurboMediaAnyAppV1"]&&![d boolForKey:@"TurboMediaAnyAppV1"]);   // C37's stored off, which C38 ignores
  TIOMediaSetTimeSource(^double{return VNow;},^(double seconds,dispatch_block_t block){[Timers addObject:@[@(VNow+seconds),[block copy]]];});
@@ -95,4 +106,12 @@ static void Play(uint32_t generation){
  TMNRecord title={.kind=TMN_TITLE,.pages=1,.generation=generation,.text={'A'}};CHECK(TIOMediaConsume(MediaEvent(Device,&title)));
  TMNRecord s={0};s.kind=TMN_STATE;s.pages=1;s.generation=generation;s.play=TMN_PLAY_PLAYING;s.rate100=100;CHECK(TIOMediaConsume(MediaEvent(Device,&s)));
  Drain();
+}
+// TMG25: the op 3 record RemoteSent[i] (CHECKed), and the glasses' op 3 answer to it from `peer` with this result, status, flags and
+// supported mask (live RUNNING).
+static TMQCommand RemoteAt(NSUInteger i){uint8_t raw[32];TMQCommand q;CHECK(i<RemoteSent.count&&tms_uncarrier(RemoteSent[i].bytes,RemoteSent[i].length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_REMOTE);return q;}
+static NSDictionary *RemoteReplyEvent(NSString *peer,TMQCommand q,uint8_t result,uint8_t status,uint8_t flags,uint16_t supported){
+ TMRReply r={.request=q.request,.op=TMQ_REMOTE,.result=result,.live=TMR_LIVE_RUNNING,.command=q.command,.origin=q.origin,.status=status,.flags=flags,.supported=supported};
+ uint8_t out[32],wire[74];tmr_encode(out,&r);tms_carrier(wire,out,true);
+ return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}};
 }

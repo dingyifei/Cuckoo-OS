@@ -268,6 +268,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   MusicBridge.m \
   MusicPlayer.m \
   MediaSwitch.m \
+  MediaRemote.m \
   MediaFeed.m \
   MediaRuntime.m \
   MusicUI.m \

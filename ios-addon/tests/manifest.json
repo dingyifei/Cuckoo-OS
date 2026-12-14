@@ -455,6 +455,10 @@
       "status": "run",
       "group": "media-latch"
     },
+    "tests/MediaRemoteTests.m": {
+      "status": "run",
+      "group": "media-remote"
+    },
     "tests/MusicBridgeBusyTests.m": {
       "status": "run",
       "group": "music-bridge-busy"

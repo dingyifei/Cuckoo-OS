@@ -62,10 +62,10 @@ static void SectionRule(const char *path){
 
 // No addon source outside tests sends a SET: TMQ_SET appears only in the shared codec (media_codec.{c,h}, byte-identical with
 // the firmware's, whose decoder still takes a SET from older phones), and TIOMediaSwitchSet is gone. The rule also rests on
-// the encoder, not only on names (C38 review SW-1): tmq_encode is called at exactly two places, the switch link's query
-// (MediaSwitch.m) and the wire-log counter read (MediaRuntime.m), and every TMQCommand built outside the codec, by an
-// initialiser, a compound literal or an op assignment, names its op as TMQ_QUERY or TMQ_COUNTERS: a SET written as the number
-// 1 fails here. A record built by hand, past tmq_encode, would escape both rules, so outside media_codec.c the record's magic
+// the encoder, not only on names (C38 review SW-1): tmq_encode is called at exactly three places, the switch link's query
+// (MediaSwitch.m), the wire-log counter read (MediaRuntime.m) and the TMG25 remote link (MediaRemote.m), and every TMQCommand
+// built outside the codec, by an initialiser, a compound literal or an op assignment, names its op as TMQ_QUERY or
+// TMQ_COUNTERS, or as TMQ_REMOTE in MediaRemote.m only (op 3 is encoded nowhere else): a SET written as the number 1 fails here. A record built by hand, past tmq_encode, would escape both rules, so outside media_codec.c the record's magic
 // may not appear in code at all: not as "TMQ1" (a memcpy, strcpy or initialiser source), not as 'T','M','Q','1' and not as its
 // bytes 0x54,0x4D,0x51,0x31 or one 32-bit word. Comments are dropped first, so "TMQ1 op 2" in a comment is fine. No source
 // needs the magic to read a record today (the codec decodes); one that must would be named here, with the reason. Scan:
@@ -92,7 +92,8 @@ static NSString *OpOf(NSString *inside){   // the op of a TMQCommand initialiser
  NSArray *items=[inside componentsSeparatedByString:@","];
  return items.count>=2?[items[1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]:@"";
 }
-static BOOL QueryOrCounters(NSString *op){return [op isEqual:@"TMQ_QUERY"]||[op isEqual:@"TMQ_COUNTERS"];}
+static NSString *Scanned;   // the file being scanned: TMQ_REMOTE is allowed in MediaRemote.m only
+static BOOL QueryOrCounters(NSString *op){return [op isEqual:@"TMQ_QUERY"]||[op isEqual:@"TMQ_COUNTERS"]||([op isEqual:@"TMQ_REMOTE"]&&[Scanned isEqual:@"MediaRemote.m"]);}
 static void NoSetRule(const char *dir){
  // The magic check's own cases: a comment naming the record is fine; each written form is found.
  CHECK(!HasMagic(Code(@"/* \"TMQ1\" op 2 */ x=1; // memcpy(out, \"TMQ1\", 4)\nTMQ1 op 2"))&&!HasMagic(Code(@"s=\"//\"; t='\"'; /* \"TMQ1\" */")));
@@ -106,7 +107,7 @@ static void NoSetRule(const char *dir){
   NSArray *parts=rel.pathComponents;if([parts.firstObject isEqual:@"build"]||[parts.firstObject isEqual:@"tests"]){if(parts.count==1)[e skipDescendants];continue;}
   if(![@[@"m",@"mm",@"c",@"h",@"inc",@"swift"] containsObject:rel.pathExtension]||[rel hasSuffix:@"Tests.m"]||[rel hasSuffix:@"Test.m"])continue;
   NSString *text=[NSString stringWithContentsOfFile:[root stringByAppendingPathComponent:rel] encoding:NSUTF8StringEncoding error:nil];if(!text)continue;
-  files++;
+  files++;Scanned=rel;
   if(![rel isEqual:@"media_codec.c"]&&HasMagic(Code(text))){fprintf(stderr,"the TMQ1 magic in the code of %s\n",rel.UTF8String);CHECK(0);}
   if([rel isEqual:@"media_codec.c"]||[rel isEqual:@"media_codec.h"]){codec+=[text containsString:@"TMQ_SET"];continue;}
   if([text containsString:@"TMQ_SET"]||[text containsString:@"TIOMediaSwitchSet"]){fprintf(stderr,"SET reference in %s\n",rel.UTF8String);CHECK(0);}
@@ -125,10 +126,10 @@ static void NoSetRule(const char *dir){
    commands++;NSString *op=OpOf([text substringWithRange:[m rangeAtIndex:1]]);if(!QueryOrCounters(op)){fprintf(stderr,"(TMQCommand) in %s built with op %s\n",rel.UTF8String,op.UTF8String);CHECK(0);}
   }
  }
- printf("no SET outside the shared codec: %lu sources scanned, codec copies naming TMQ_SET %lu; tmq_encode called in %s; TMQCommand built %lu times, each a QUERY or COUNTERS; the TMQ1 magic in no code but media_codec.c\n",
+ printf("no SET outside the shared codec: %lu sources scanned, codec copies naming TMQ_SET %lu; tmq_encode called in %s; TMQCommand built %lu times, each a QUERY or COUNTERS, or a REMOTE in MediaRemote.m; the TMQ1 magic in no code but media_codec.c\n",
   (unsigned long)files,(unsigned long)codec,[[[encodes.allKeys sortedArrayUsingSelector:@selector(compare:)] valueForKey:@"description"] componentsJoinedByString:@","].UTF8String,(unsigned long)commands);
  CHECK(files>100&&codec==2);
- CHECK([encodes isEqual:(@{@"MediaSwitch.m":@1,@"MediaRuntime.m":@1})]&&commands==2);
+ CHECK([encodes isEqual:(@{@"MediaSwitch.m":@1,@"MediaRuntime.m":@1,@"MediaRemote.m":@1})]&&commands==4);
 }
 // Every TMS: request in Sent is a QUERY (op 0, on 0).
 static void OnlyQueriesSent(void){
@@ -179,10 +180,11 @@ int main(int argc,char **argv){
   RefreshCaps=tmg23;Advance(10);CHECK(Asks.count==5);Advance(600);CHECK(Asks.count==5);
   CHECK(Sent.count==0&&Business15==0&&Requests()==0);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable());
 
-  // TMG24 (bit 15): supported, and the same entry point sends a TMS: query on business 15.
+  // TMG24 (bit 15): supported, and the same entry point sends a TMS: query on business 15, and (C38, TMG25 controls) the remote
+  // link's one probe for this link (TMQ1 op 3, command 0xff): TMG24 drops it without a word.
   Status(TD_CAPS_TMG24);CHECK(TIOMediaSupported());
   TIOMediaRefresh();
-  CHECK(Sent.count==1&&Business15==1&&Carries(Sent[0],"TMS:"));
+  CHECK(Sent.count==1&&RemoteSent.count==1&&Business15==2&&Carries(Sent[0],"TMS:")&&RemoteAt(0).command==TMQ_RC_PROBE&&RemoteAt(0).origin==0);
   uint8_t raw[32];CHECK(tms_uncarrier(Sent[0].bytes,Sent[0].length,raw,false));
 
   // The Music page's waiting line stays current: while the page is shown and the last answer is on + WAITING, the switch is
