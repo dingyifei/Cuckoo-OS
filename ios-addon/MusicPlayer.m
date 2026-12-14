@@ -9,6 +9,7 @@
 #import "ExperimentalOTAFlash.h"
 #import "TIOLanguage.h"
 #import "MediaSwitch.h"
+#import "MediaRemote.h"
 #import "TDPhoneBridge.h"
 #import "music.h"
 #import <ImageIO/ImageIO.h>
@@ -86,6 +87,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    TMPlayer *s=weak;if(!s)return;
    unsigned event=[q[@"event"] unsignedIntValue];s->_request=[q[@"request"] unsignedIntValue];
    if(event==TM_VIEW_CLOSED){++s->_viewRevision;s->_resumePending=NO;return;}
+   // Where a lens key goes: the test bench's demo song; RESUME opens the page; a page Spotify owns (or the empty page) uses the
+   // Spotify Web API; a song from the glasses (_fromGlasses, any app) goes back to the glasses as an AMS Remote Command.
    if(s->_demo)[s demoEvent:event];
    else if(event==TM_RESUME)[s resumeFromGlasses];
    else if(!s->_fromGlasses){
@@ -96,6 +99,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
     else if(event==TM_PAUSE)[s play:NO allowTransfer:NO];
     else if(event==TM_NEXT)[s step:1];else if(event==TM_PREV)[s step:-1];
    }
+   else [s glassesKey:event];
    // Even when stock handles the control, acknowledge the request id on the next clock.
    if(event>=TM_PLAY&&event<=TM_PREV&&s->_bridge.active)[s->_bridge changed];
   };
@@ -432,6 +436,15 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
    });
   });
  });}];
+}
+/* TMG25 controls (C38): a lens key on a song from the glasses goes to the glasses as TMQ1 op 3 with origin lens (MediaRemote.h),
+ * which write it to the iPhone as an AMS Remote Command for whatever app plays. The lens picked PLAY or PAUSE by the page's
+ * playing flag, so they go as Play and Pause, never Toggle; NEXT and PREV as Next and Previous. The glasses already showed the
+ * press (TMG25 lens feedback). Glasses that do not take op 3 (TMG24 and older: no answer to the probe) are sent nothing, and a
+ * command still out sends nothing more: the key is only acknowledged, as before. */
+- (void)glassesKey:(unsigned)event{
+ uint8_t command=event==TM_PLAY?TMQ_RC_PLAY:event==TM_PAUSE?TMQ_RC_PAUSE:event==TM_NEXT?TMQ_RC_NEXT:event==TM_PREV?TMQ_RC_PREVIOUS:TMQ_RC_PROBE;
+ if(command!=TMQ_RC_PROBE)(void)TIOMediaRemoteSend(command,TMQ_FROM_LENS);
 }
 - (BOOL)beginControl{
  if(_demo||_fromGlasses)return NO;

@@ -51,6 +51,9 @@ NSDictionary *TIOMediaSwitchStatus(void){return @{@"notUpdating":@(Stopped)};}
 static BOOL Supported;   // the media caps latch (glasses with bit 15 on this link)
 BOOL TIOMediaSupported(void){return Supported;}
 uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)
+// TMG25 controls (MediaRemote.h): each op 3 the player asks for, as command and origin; RemoteTakes: the link takes it.
+static NSMutableArray<NSArray<NSNumber *> *> *Remote;static BOOL RemoteTakes=YES;
+BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){[Remote addObject:@[@(command),@(origin)]];return RemoteTakes;}
 NSDictionary *TIOMediaNowPlaying(void){return Now;}
 
 static BOOL SignedIn;
@@ -142,6 +145,10 @@ static NSDictionary *Control(unsigned event,uint32_t sid,uint32_t gen,uint32_t r
  NSMutableData *wire=[NSMutableData dataWithBytes:(uint8_t[]){8,1,16,6,26,(uint8_t)j.length} length:6];[wire appendData:j];
  return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":@"peer",@"payload":wire}};
 }
+// T6 (C38): lens keys on a song from the glasses. Each is acknowledged by the next CLOCK, never runs the Spotify paths (step:,
+// play:allowTransfer:), and goes to the glasses as op 3 with origin lens: PREV as Previous, PAUSE as Pause (the lens picked it by
+// the page's playing flag; never Toggle), NEXT as Next, PLAY as Play. Glasses that take no op 3 (the link refuses) only get the
+// acknowledgement, as before.
 static void GlassesControls(TMPlayer *player){
  TMMusicBridge *original=[player valueForKey:@"bridge"];ClockBridge *bridge=[ClockBridge new];
  bridge.command=original.command;bridge.snapshot=original.snapshot;[player setValue:bridge forKey:@"bridge"];
@@ -150,10 +157,14 @@ static void GlassesControls(TMPlayer *player){
  IMP oldPlay=method_setImplementation(play,imp_implementationWithBlock(^(id p,BOOL v,BOOL transfer){actions++;}));
  __block double now=500;bridge.clock=^{return now;};[bridge openWithCover:nil lyrics:nil];
  uint32_t sid=[[bridge valueForKey:@"sid"] unsignedIntValue],gen=[[bridge valueForKey:@"gen"] unsignedIntValue];
- unsigned acks=0;
- for(unsigned i=0;i<2;i++){now+=.15;[bridge consume:Control(i?TM_PAUSE:TM_PREV,sid,gen,80+i)];now+=.15;[bridge pump];acks+=bridge.acknowledged==80+i;}
+ unsigned acks=0;Remote=[NSMutableArray new];RemoteTakes=YES;
+ const unsigned keys[]={TM_PREV,TM_PAUSE,TM_NEXT,TM_PLAY,TM_NEXT};
+ for(unsigned i=0;i<5;i++){RemoteTakes=i<4;now+=.15;[bridge consume:Control(keys[i],sid,gen,80+i)];now+=.15;[bridge pump];acks+=bridge.acknowledged==80+i;}
+ [bridge consume:Control(TM_NEXT,sid,gen,84)];   // the lens's retry of the same request: dropped by the bridge, nothing asked again
  method_setImplementation(step,oldStep);method_setImplementation(play,oldPlay);
- printf("T6 glasses controls: CLOCK acks %u/2, player commands %u\n",acks,actions);assert(acks==2&&!actions);
+ NSArray *want=@[@[@(TMQ_RC_PREVIOUS),@(TMQ_FROM_LENS)],@[@(TMQ_RC_PAUSE),@(TMQ_FROM_LENS)],@[@(TMQ_RC_NEXT),@(TMQ_FROM_LENS)],@[@(TMQ_RC_PLAY),@(TMQ_FROM_LENS)],@[@(TMQ_RC_NEXT),@(TMQ_FROM_LENS)]];
+ printf("T6 glasses controls: CLOCK acks %u/5, Spotify commands %u, op 3 asked %lu (Previous, Pause, Next, Play, Next; all from the lens)\n",acks,actions,(unsigned long)Remote.count);
+ assert(acks==5&&!actions&&[Remote isEqual:want]);RemoteTakes=YES;
 }
 int main(int argc,char **argv){@autoreleasepool{
  Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"music-glasses-%d",getpid()]];

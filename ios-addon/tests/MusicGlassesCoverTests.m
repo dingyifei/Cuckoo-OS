@@ -54,6 +54,7 @@ static NSDictionary *Now;
 BOOL TIOMediaSourceAvailable(void){return YES;}
 NSDictionary *TIOMediaSwitchStatus(void){return @{@"notUpdating":@NO};}
 BOOL TIOMediaSupported(void){return YES;}
+BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){return NO;}   // TMG25 op 3: no lens key here
 uint32_t TDGlassesCaps(void){return TD_CAPS_TMG24;}
 NSDictionary *TIOMediaNowPlaying(void){return Now;}
 

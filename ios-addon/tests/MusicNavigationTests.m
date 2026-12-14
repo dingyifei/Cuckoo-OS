@@ -54,6 +54,8 @@ static NSDictionary *FeedTrack;
 BOOL TIOMediaSourceAvailable(void){return FeedTrack!=nil;}
 NSDictionary *TIOMediaSwitchStatus(void){return @{};}
 BOOL TIOMediaSupported(void){return NO;}
+static unsigned RemoteAsked;   // TMG25 op 3 (MediaRemote.h): a Spotify page and the demo song never ask for one
+BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){RemoteAsked++;return YES;}
 uint32_t TDGlassesCaps(void){return Caps;}   // the music note's input (MusicPlayer.m)
 NSDictionary *TIOMediaNowPlaying(void){return FeedTrack;}
 
@@ -408,7 +410,7 @@ static void SpotifyNext(void){
  TMPlayer *p=TMPlayer.shared;p.glasses=YES;assert(SpinUntil(2,^BOOL{return GM->active&&!TMMusicFileInFlight();}));Spin(.5);
  unsigned clocks=MusicOps[TM_CLOCK];Route(MusicReply(TM_NEXT,TM_OK,3,GM->sid,GM->generation,0,377));
  BOOL ack=SpinUntil(.3,^BOOL{return GM->event_ack==377;});
- printf("T7 Spotify NEXT: calls %u, CLOCK acks %d\n",f.calls,ack);assert(f.calls==1&&ack&&MusicOps[TM_CLOCK]==clocks+1);
+ printf("T7 Spotify NEXT: calls %u, CLOCK acks %d, op 3 asked %u\n",f.calls,ack,RemoteAsked);assert(f.calls==1&&ack&&MusicOps[TM_CLOCK]==clocks+1&&!RemoteAsked);
  method_setImplementation(api,oldApi);method_setImplementation(auth,oldAuth);
 }
 static void FeedSong(NSString *title){
