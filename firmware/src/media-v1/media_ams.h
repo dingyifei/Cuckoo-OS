@@ -8,7 +8,8 @@
  * Threads. Every tma_on_* and tma_after runs on the bt client callback thread (stock's client dispatcher). tma_tick and
  * tma_install run on the LVGL thread; they write only `installed`, `disabled`, `install_done`, `deadline` (tma_tick clears
  * it by compare-and-swap) and the off_* and overdue counters, never a table word and never the snapshot. The snapshot is written only on the client thread (tma_on_notify, and tma_on_disconnect, which drops the player state)
- * and is read with tma_read. */
+ * and is read with tma_read. TMG25: tma_rc_run runs on rnlink's control thread (one Remote Command write at a time); the
+ * fields it shares are listed at TMAState's rc_* members. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -35,6 +36,9 @@ typedef struct {
   /* Put the stock originals back into the table for the words in mask (client thread only). */
   void (*restore)(void *ctx, unsigned mask);
   uint32_t (*now_ms)(void *ctx);
+  /* TMG25, control thread only: ANCS's own mutex (the one its disconnect frees a conn under); lock returns 0 when held. */
+  int (*lock)(void *ctx);
+  void (*unlock)(void *ctx);
 } TMAStock;
 
 typedef struct {
@@ -98,6 +102,11 @@ typedef struct {
     uint8_t find, sub_call, sub_status, last_status;   /* client thread; 0xff until they happen */
     uint32_t notifies, completions, errors, unasked, done_ms;
   } rcnt;
+  /* The one-slot mailbox (TMA_BOX; LVGL stores it with release, tma_rc_run exchanges it for 0, LVGL takes it back the same
+   * way when it gives up) and the control thread's record of the command it took (TMA_RC_RECORD(ticket, result, status),
+   * release). LVGL zeroes rc_ctl and rc_done before each new box. */
+  volatile uint32_t rc_box, rc_ctl;
+  struct { uint32_t runs, empty, writes, refused, write_ms, handoff_ms; } xcnt;   /* control thread only */
 } TMAState;
 
 enum { TMA_PASS = 0, TMA_CLAIM = 1 };
@@ -128,4 +137,21 @@ extern const uint8_t tma_rc_uuid[TMA_UUID_BYTES];    /* 9B3C81D8-57B1-4A8A-B8DF-
 enum { TMA_RC_KNOWN = 1u << 31 };                     /* rc_list: a supported-command list arrived on this link */
 /* rc_done and the control thread's record: one word, so a reader never sees half of it. */
 #define TMA_RC_RECORD(ticket, a, b) (1u << 31 | (uint32_t)((ticket) & 0x7fu) << 24 | (uint32_t)((a) & 0xffu) << 16 | (uint32_t)((b) & 0xffu) << 8)
+#define TMA_RC_TICKET(w) ((uint8_t)((w) >> 24 & 0x7fu))
+#define TMA_RC_A(w) ((uint8_t)((w) >> 16))
+#define TMA_RC_B(w) ((uint8_t)((w) >> 8))
+enum { TMA_RC_SENT = 0x80 };   /* rc_ctl's result for a write the call accepted: the iPhone's answer comes in rc_done */
+/* The mailbox word: valid | ticket (7 bits) | the link generation's low 4 bits | the RemoteCommandID (4 bits) | the post's
+ * tick (low 16 bits of ms; TMR_RC_STALE_MS is far below their 65 s wrap). Never 0. */
+#define TMA_BOX(ticket, gen, cmd, ms) (1u << 31 | (uint32_t)((ticket) & 0x7fu) << 24 | (uint32_t)((gen) & 0xfu) << 20 | \
+                                       (uint32_t)((cmd) & 0xfu) << 16 | ((uint32_t)(ms) & 0xffffu))
+#define TMA_BOX_GEN(w) ((uint8_t)((w) >> 20 & 0xfu))
+#define TMA_BOX_CMD(w) ((uint8_t)((w) >> 16 & 0xfu))
+#define TMA_BOX_MS(w) ((uint16_t)(w))
+
+/* Control thread (TMG25): rnlink's control thread runs this once per LVGL post (media_hooks.c tmh_rc_run). It takes the
+ * mailbox, drops a command older than TMR_RC_STALE_MS, takes ANCS's mutex, re-checks that AMS is READY with a Remote
+ * Command handle on the same link (still in ANCS's slots and idle there), sets rc_pending and writes the one command byte.
+ * Never a table word, never settle(): those stay client-thread only. */
+void tma_rc_run(TMAState *, const TMAStock *);
 #endif

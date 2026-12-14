@@ -13,7 +13,14 @@ static unsigned checks;
 #define CHECK(x) do { checks++; if (!(x)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); abort(); } } while (0)
 
 // The stock world.
-const uint8_t stock_ancs_cbtab_ldr[2], stock_ancs_slots_ldr[2], stock_ancs_dev_ldr[2];
+const uint8_t stock_ancs_cbtab_ldr[2], stock_ancs_slots_ldr[2], stock_ancs_dev_ldr[2], stock_ancs_mutex_ldr[2];
+// TMG25: the control-queue post and the mutex, recorded.
+static void (*post_fn)(uint8_t, void *); static uint8_t post_code, post_ctx; static void *post_arg = (void *)1; static int post_len = -1;
+int stock_ctl_post(void (*fn)(uint8_t, void *), uint8_t code, void *arg, int len, uint8_t ctx) { post_fn = fn; post_code = code; post_arg = arg; post_len = len; post_ctx = ctx; return 0; }
+static void *locked, *unlocked; static int lock_ret;
+int stock_mutex_lock(void *m) { locked = m; return lock_ret; }
+int stock_mutex_unlock(void *m) { unlocked = m; return 0; }
+void tmh_rc_run(uint8_t code, void *arg) { (void)code; (void)arg; }
 void stock_ancs_on_disconnect(void *c, const void *a) { (void)c; (void)a; }
 void stock_ancs_on_discover(void *c, uint8_t s, const uint8_t *u, uint16_t a, uint16_t b) { (void)c; (void)s; (void)u; (void)a; (void)b; }
 void stock_ancs_on_write(void *c, uint8_t s, uint16_t h) { (void)c; (void)s; (void)h; }
@@ -56,6 +63,15 @@ int main(void) {
   const uint8_t d[5] = {1, 2, 3, 4, 5};
   CHECK(s->write(NULL, &conn, 9, d, sizeof d) == 0 && write_sum == 15);
   CHECK(s->subscribe(NULL, &conn, 9, 1) == 0);
+  // TMG25: the post goes to ctx 0 (the control queue) with arg NULL and len 0 and the given code; the lock and unlock take
+  // the decoded mutex address, and with no address the lock fails and nothing is called.
+  CHECK(tma_ctl_post(0x5a) == 0 && post_fn == tmh_rc_run && post_code == 0x5a && post_arg == NULL && post_len == 0 && post_ctx == 0);
+  static uint32_t fake_mutex[4]; TMAAddr a = {.mutex = (uint32_t)(uintptr_t)fake_mutex};
+  if ((uintptr_t)fake_mutex <= 0xffffffffu) {   // the 32-bit address field holds a host pointer only below 4 GiB
+    CHECK(s->lock(&a) == 0 && locked == fake_mutex); s->unlock(&a); CHECK(unlocked == fake_mutex);
+    lock_ret = 22; CHECK(s->lock(&a) == 22); lock_ret = 0; }
+  TMAAddr none = {0}; locked = unlocked = NULL; CHECK(s->lock(&none) != 0 && !locked); s->unlock(&none); CHECK(!unlocked);
+  CHECK(s->lock(NULL) != 0);
   printf("media_stock_test: PASS (%u checks)\n", checks);
   return 0;
 }

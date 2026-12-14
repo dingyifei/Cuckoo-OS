@@ -16,4 +16,7 @@ void tmh_discover(void *conn, uint8_t status, const uint8_t *uuid, uint16_t star
 void tmh_write(void *conn, uint8_t status, uint16_t handle);
 void tmh_subscribe(void *conn, uint8_t status, uint16_t handle, bool enable);
 void tmh_notify(void *conn, uint16_t handle, const uint8_t *data, uint16_t len);
+/* TMG25: the control thread's entry, posted by media_stock.c tma_ctl_post: rnlink's control loop calls fn(code, arg) with the
+ * post's code and arg (NULL here). It finds the state through the lock anchor as the wrappers do and runs tma_rc_run. */
+void tmh_rc_run(uint8_t code, void *arg);
 #endif

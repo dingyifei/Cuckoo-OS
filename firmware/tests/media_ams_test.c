@@ -68,7 +68,9 @@ static int f_write(void *ctx, void *conn, uint16_t h, const uint8_t *d, uint16_t
 static int f_busy(void *ctx, void *conn) { (void)ctx; return conn == deleted ? -1 : busy; }
 static void f_restore(void *ctx, unsigned mask) { (void)ctx; assert((table & mask) == mask); table &= ~mask; }
 static uint32_t f_now(void *ctx) { (void)ctx; return clock_ms; }
-static const TMAStock stock = {NULL, f_discover, f_find, f_sub, f_write, f_busy, f_restore, f_now};
+static int f_lock(void *ctx) { (void)ctx; return 0; }
+static void f_unlock(void *ctx) { (void)ctx; }
+static const TMAStock stock = {NULL, f_discover, f_find, f_sub, f_write, f_busy, f_restore, f_now, f_lock, f_unlock};
 TMAState *tmh_state(void) { return anchor ? &st : NULL; }
 const TMAStock *tmh_stock(void) { return &stock; }
 

@@ -218,6 +218,10 @@ stock_gattc_subscribe = 0x1080b40b;
 stock_ancs_cbtab_ldr = 0x1051e81f;
 stock_ancs_slots_ldr = 0x1051d7bd;
 stock_ancs_dev_ldr = 0x1051dbed;
+stock_ancs_mutex_ldr = 0x1051dc85;
+stock_ctl_post = 0x1051b84d;
+stock_mutex_lock = 0x104b4147;
+stock_mutex_unlock = 0x104a8409;
 
 SECTIONS {
  . = 0x10929204;

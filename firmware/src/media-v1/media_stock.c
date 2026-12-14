@@ -24,7 +24,8 @@ bool tma_stock_literals(TMAAddr *a) {
   a->table = literal(stock_ancs_cbtab_ldr);
   a->slots = literal(stock_ancs_slots_ldr);
   a->dev = literal(stock_ancs_dev_ldr);
-  return a->table && a->slots && a->dev;
+  a->mutex = literal(stock_ancs_mutex_ldr);
+  return a->table && a->slots && a->dev && a->mutex;
 }
 
 static volatile uint32_t *word(const TMAAddr *a, unsigned off) { return (volatile uint32_t *)(uintptr_t)(a->table + off); }
@@ -60,8 +61,11 @@ static void s_restore(void *ctx, unsigned mask) {
   if (mask & TMA_W_NOTIFY) *word(a, TMA_OFF_NOTIFY) = (uint32_t)(uintptr_t)stock_ancs_on_notify;
 }
 static uint32_t s_now(void *ctx) { (void)ctx; return stream_tick(); }
+/* TMG25, control thread only: ANCS's mutex, the order stock's own Control Point write uses (this mutex, then the client's). */
+static int s_lock(void *ctx) { const TMAAddr *a = ctx; return a && a->mutex ? stock_mutex_lock((void *)(uintptr_t)a->mutex) : -1; }
+static void s_unlock(void *ctx) { const TMAAddr *a = ctx; if (a && a->mutex) (void)stock_mutex_unlock((void *)(uintptr_t)a->mutex); }
 
-static const TMAStock device_stock = {NULL, s_discover, s_find, s_sub, s_write, s_busy, s_restore, s_now};   /* rodata */
+static const TMAStock device_stock = {NULL, s_discover, s_find, s_sub, s_write, s_busy, s_restore, s_now, s_lock, s_unlock};   /* rodata */
 const TMAStock *tmh_stock(void) { return &device_stock; }
 
 /* LVGL thread, before the install: the five words still hold stock's originals. */
@@ -81,3 +85,6 @@ void tma_words_publish(void *ctx) {
   *word(a, TMA_OFF_SUBSCRIBE) = (uint32_t)(uintptr_t)tmh_subscribe;
   *word(a, TMA_OFF_NOTIFY) = (uint32_t)(uintptr_t)tmh_notify;
 }
+
+/* TMG25, LVGL thread: arg NULL and len 0, always (the control loop frees a non-NULL arg after the call); ctx 0, the control queue. */
+int tma_ctl_post(uint8_t code) { return stock_ctl_post(tmh_rc_run, code, NULL, 0, 0); }

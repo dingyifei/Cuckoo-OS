@@ -1,0 +1,86 @@
+{
+ "format": "turboio-port-rows-1",
+ "from": "1.0.6.11",
+ "to": "1.0.7.22",
+ "stockAP": {
+  "1.0.6.11": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
+  "1.0.7.22": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed"
+ },
+ "note": "Stock rows this tree pins on 1.0.6.11 (newOnly) that the 1.0.6.11 to 1.0.7.22 port has to carry: each row is in the 1.0.7.22 tree's newOnly row form (symbol, the 1.0.7.22 address and pinned bytes, what, and the counterpart with its 1.0.6.11 address, oldBytes [16, sha256] and routes), ready for that tree's build-inputs.json. Read only: no build here reads this file. Rows sorted by symbol (edits by role), so series that add rows merge by union. Added by tmg25 (remote commands) on 2026-12-14.",
+ "linkld": [
+  {
+   "symbol": "stock_ancs_mutex_ldr",
+   "address": "0x106acd35",
+   "bytes": "3d4804af0e464ef618fc2046fff7f8fd044698b9",
+   "what": "LDR (literal) in ANCS's disconnect callback loading ANCS's recursive mutex, the one that callback frees a conn under; read for the literal only (1.0.7.22: the literal is the 1.0.7.22 mutex)",
+   "counterpart": {
+    "old": "0x1051dc85",
+    "oldBytes": [
+     16,
+     "bc8708ae7e4184d838b9bd8a9724c700e51e62df44a8119ca089f5a9c4942624"
+    ],
+    "refusedBy": "new in TMG25 on 1.0.6.11 after the 1.0.6.11 to 1.0.7.22 table was made: no table row; carried as a 1.0.7.22 newOnly row with static routes",
+    "routes": [
+     "function map (decomp re-1.0.7.22 MAP-AP-FUNCS.tsv, read only): the 1.0.6.11 function at 0x1051dc7c maps to 0x106acd2c, class moved-changed, evidence align=0.97;caller=0;callee=8;unique-string=4;estimated-size; the pin's offset in it is the same (8 bytes)",
+     "masked window: the 1.0.6.11 pinned bytes, BL/B.W displacements masked (build.py masked_hits), occur once in the 1.0.7.22 AP, at 0x106acd34; the 20 bytes there are whole instructions and occur once there too",
+     "literal: on both bases the value this instruction loads (a RAM address, not written in the tree) is loaded in ANCS's code range and followed within 12 bytes by a BL to the mutex lock 12 times and to the unlock 14 times (counted by a private scan on each stock AP)"
+    ]
+   }
+  },
+  {
+   "symbol": "stock_ctl_post",
+   "address": "0x106aa9c5",
+   "bytes": "2de9f04f8db004affa601022c7e901100021b818",
+   "what": "rnlink's queue post (fn, code, arg, len, ctx): ctx 0 queues fn(code, arg) on rnlink's control thread",
+   "counterpart": {
+    "old": "0x1051b84d",
+    "oldBytes": [
+     16,
+     "6d884cb82011abc679e471dff0111ee18b5da5eccda726ee4653cb4dcffef32c"
+    ],
+    "refusedBy": "new in TMG25 on 1.0.6.11 after the 1.0.6.11 to 1.0.7.22 table was made: no table row; carried as a 1.0.7.22 newOnly row with static routes",
+    "routes": [
+     "function map (decomp re-1.0.7.22 MAP-AP-FUNCS.tsv, read only): the 1.0.6.11 function at 0x1051b84c maps to 0x106aa9c4, class identical, evidence masked-body;unique-string-text;mapped-out-edge=11; the pin's offset in it is the same (0 bytes)",
+     "masked window: the 1.0.6.11 pinned bytes, BL/B.W displacements masked (build.py masked_hits), occur once in the 1.0.7.22 AP, at 0x106aa9c4; the 20 bytes there are whole instructions and occur once there too"
+    ]
+   }
+  },
+  {
+   "symbol": "stock_mutex_lock",
+   "address": "0x104fb56f",
+   "bytes": "80b5002100af69f08af180bd80b500aff4f7e1f980bd80b500aff5f722ff80bd80b5",
+   "what": "the POSIX mutex lock (34 bytes: no shorter window is unique under the masked match)",
+   "counterpart": {
+    "old": "0x104b4147",
+    "oldBytes": [
+     16,
+     "4996a21294db8a8c297c5f5c6b258b5fdaba179443aba53589433de726854520"
+    ],
+    "refusedBy": "new in TMG25 on 1.0.6.11 after the 1.0.6.11 to 1.0.7.22 table was made: no table row; carried as a 1.0.7.22 newOnly row with static routes",
+    "routes": [
+     "function map (decomp re-1.0.7.22 MAP-AP-FUNCS.tsv, read only): the 1.0.6.11 function at 0x104b4146 maps to 0x104fb56e, class identical, evidence masked-body;caller=338;callee=1;unique-string=0;mapped-out-edge=1; the pin's offset in it is the same (0 bytes)",
+     "masked window: the 1.0.6.11 pinned bytes, BL/B.W displacements masked (build.py masked_hits), occur once in the 1.0.7.22 AP, at 0x104fb56e; the 34 bytes there are whole instructions and occur once there too"
+    ]
+   }
+  },
+  {
+   "symbol": "stock_mutex_unlock",
+   "address": "0x104ef3f9",
+   "bytes": "b0b5044600af20b902464b210b480bf09dfa051d",
+   "what": "the POSIX mutex unlock",
+   "counterpart": {
+    "old": "0x104a8409",
+    "oldBytes": [
+     16,
+     "76b1b8b18294d98c2359398e290a85a01894238a0a249ed4c40f5c3aae5579fa"
+    ],
+    "refusedBy": "new in TMG25 on 1.0.6.11 after the 1.0.6.11 to 1.0.7.22 table was made: no table row; carried as a 1.0.7.22 newOnly row with static routes",
+    "routes": [
+     "function map (decomp re-1.0.7.22 MAP-AP-FUNCS.tsv, read only): the 1.0.6.11 function at 0x104a8408 maps to 0x104ef3f8, class identical, evidence masked-body;unique-string-text;mapped-out-edge=4; the pin's offset in it is the same (0 bytes)",
+     "masked window: the 1.0.6.11 pinned bytes, BL/B.W displacements masked (build.py masked_hits), occur once in the 1.0.7.22 AP, at 0x104ef3f8; the 20 bytes there are whole instructions and occur once there too"
+    ]
+   }
+  }
+ ],
+ "edits": []
+}

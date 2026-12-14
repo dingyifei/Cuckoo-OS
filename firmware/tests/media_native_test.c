@@ -52,6 +52,10 @@ int tap_fs_fsync(int fd) { (void)fd; return 0; }
 int *tap_fs_errno(void) { return &err; }
 // The stock checks and the word publish.
 static bool literals_ok = true, words_ok = true; static int published;
+// TMG25: the control-queue post (media_stock.c tma_ctl_post on the device). The test runs the control thread itself
+// (tma_rc_run with the fake stock below) where it wants the post to be taken.
+static unsigned posts; static uint8_t post_code; static int post_ret;
+int tma_ctl_post(uint8_t code) { posts++; post_code = code; return post_ret; }
 bool tma_stock_literals(TMAAddr *a) { (void)a; return literals_ok; }
 bool tma_words_stock(const TMAAddr *a) { (void)a; return words_ok; }
 void tma_words_publish(void *a) { (void)a; published++; }
@@ -77,6 +81,152 @@ static unsigned byte(uint32_t v, unsigned i) { return (v >> (8 * i)) & 255u; }
 static TMedia *boot(void) { TMedia *m = media_boot(); assert(m); block = m; guard = false; return m; }
 
 static uint32_t notify_ms(void *ctx) { return *(uint32_t *)ctx; }
+
+// ---- TMG25 remote commands -------------------------------------------------------------------------------------------------
+static int conn_a, conn_b; static int busy_byte; static int lock_ret; static unsigned locks, unlocks; static int write_ret; static unsigned writes;
+static void *write_conn; static uint16_t write_handle; static uint8_t write_byte;
+static int rc_busy(void *ctx, void *conn) { (void)ctx; return conn == &conn_a || conn == &conn_b ? busy_byte : -1; }
+static unsigned lock_tries;
+static int rc_lock(void *ctx) { (void)ctx; lock_tries++; if (!lock_ret) locks++; return lock_ret; }   /* locks: the ones granted */
+static void rc_unlock(void *ctx) { (void)ctx; unlocks++; }
+static int rc_write(void *ctx, void *conn, uint16_t h, const uint8_t *d, uint16_t n) { (void)ctx; assert(n == 1 && locks == unlocks + 1); writes++; write_conn = conn; write_handle = h; write_byte = d[0]; return write_ret; }
+static uint32_t rc_now(void *ctx) { (void)ctx; return now_ms; }
+static void rc_restore(void *ctx, unsigned mask) { (void)ctx; (void)mask; }
+static const TMAStock rc_stock = {.write = rc_write, .ancs_busy = rc_busy, .restore = rc_restore, .now_ms = rc_now, .lock = rc_lock, .unlock = rc_unlock};
+enum { RCH = 0x42 };
+// A block whose AMS is installed and READY on conn_a with a Remote Command handle (what tmg25(2)'s chain leaves).
+static TMedia *rc_ready(void) {
+  TMedia *m = boot(); guard = true; media_tick(m, true); assert(m->ams.installed);
+  m->ams.phase = TMA_READY; m->ams.rc = RCH; m->ams.eu = 0x45; m->ams.conn = &conn_a; m->ams.generation = 3; m->ams.rc_sub = 2;
+  busy_byte = 0; lock_ret = 0; write_ret = 0; post_ret = 0; connected = 1;
+  sends = 0; return m;                                /* a fresh send log per case: it holds 128 */
+}
+static uint32_t rq = 5000;
+static void op3_send(TMedia *m, uint32_t request, uint8_t command, uint8_t origin, bool allowed) {
+  TMQCommand q = {.request = request, .op = TMQ_REMOTE, .command = command, .origin = origin}; uint8_t raw[32], car[74];
+  tmq_encode(raw, &q); tms_carrier(car, raw, false); assert(media_native_message(m, car, sizeof car, allowed));
+}
+// The one op 3 reply sent since `before` (a tick may also send the uplink's records): decoded, for this request, command
+// and origin. Exactly one.
+static TMRReply op3_reply(unsigned before, uint32_t request, uint8_t command, uint8_t origin) {
+  assert(sends > before && sends <= 128);
+  unsigned found = 0; TMRReply r = {0};
+  for (unsigned i = before; i < sends; i++) {
+    uint8_t raw[32]; TMRReply x;
+    if (sent_len[i] == 74 && tms_uncarrier(sent[i], 74, raw, true) && tmr_decode(raw, 32, &x) && x.op == TMQ_REMOTE) { found++; r = x; }
+  }
+  assert(found == 1 && r.request == request && r.command == command && r.origin == origin);
+  return r;
+}
+static void remote_commands(void) {
+  // Probe: answered OK whatever the state, never posted, never acted on; before install the flags say nothing is found.
+  { TMedia *m = boot(); sends = 0; unsigned s0 = sends, p0 = posts;
+    op3_send(m, ++rq, TMQ_RC_PROBE, 0, false); TMRReply r = op3_reply(s0, rq, TMQ_RC_PROBE, 0);
+    assert(r.result == TMR_OK && !r.flags && r.live == live(m) && !m->ams.installed && posts == p0);
+    m = rc_ready(); s0 = sends; op3_send(m, ++rq, TMQ_RC_PROBE, 0, true); r = op3_reply(s0, rq, TMQ_RC_PROBE, 0);
+    assert(r.result == TMR_OK && r.flags == TMR_RC_FOUND && r.live == TMR_LIVE_RUNNING && !r.supported && posts == p0 && !m->rc.awaiting);
+    puts("op 3 probe: PASS"); }
+  // Not ready: each gate alone, answered at once with its TMR_WHY_* bit, nothing posted.
+  { struct { unsigned why; } cases[] = {{TMR_WHY_INSTALL}, {TMR_WHY_DISABLED}, {TMR_WHY_PHASE}, {TMR_WHY_NO_RC}, {TMR_WHY_LINK}};
+    for (unsigned k = 0; k < 5; k++) {
+      TMedia *m = rc_ready();
+      if (cases[k].why == TMR_WHY_INSTALL) { m = boot(); guard = false; media_tick(m, true); assert(!m->ams.installed); sends = 0; }
+      if (cases[k].why == TMR_WHY_DISABLED) tma_disable(&m->ams);
+      if (cases[k].why == TMR_WHY_PHASE) m->ams.phase = TMA_WRITE_PLAYER;
+      if (cases[k].why == TMR_WHY_NO_RC) m->ams.rc = 0;
+      if (cases[k].why == TMR_WHY_LINK) connected = 0;
+      unsigned s0 = sends, p0 = posts; op3_send(m, ++rq, TMQ_RC_PAUSE, TMQ_FROM_LENS, true);
+      TMRReply r = op3_reply(s0, rq, TMQ_RC_PAUSE, TMQ_FROM_LENS);
+      unsigned want = cases[k].why == TMR_WHY_INSTALL ? (TMR_WHY_INSTALL | TMR_WHY_PHASE | TMR_WHY_NO_RC) : cases[k].why;
+      assert(r.result == TMR_NOT_READY && r.status == want && posts == p0 && !m->rc.awaiting);
+      connected = 1; }
+    puts("op 3 not ready: PASS"); }
+  // The whole path, allowed() false (a lens key with the glasses folded): one post whose code is the ticket, no reply yet; the
+  // control thread writes the one byte on the Remote Command handle under ANCS's mutex; no reply until the iPhone answers;
+  // its answer (claimed on the client thread) gives the reply on the next tick.
+  { TMedia *m = rc_ready(); unsigned s0 = sends, p0 = posts, w0 = writes; now_ms = 70000;
+    op3_send(m, ++rq, TMQ_RC_PAUSE, TMQ_FROM_LENS, false); uint32_t req = rq;
+    assert(posts == p0 + 1 && post_code == m->rc.ticket && m->rc.awaiting && sends == s0 && m->ams.rc_box);
+    now_ms += 3; tma_rc_run(&m->ams, &rc_stock);
+    assert(writes == w0 + 1 && write_conn == &conn_a && write_handle == RCH && write_byte == TMQ_RC_PAUSE && locks == unlocks && !m->ams.rc_box);
+    assert(m->ams.rc_pending && m->ams.rc_conn == &conn_a && m->ams.rc_handle == RCH && TMA_RC_A(m->ams.rc_ctl) == TMA_RC_SENT && m->ams.xcnt.handoff_ms == 3);
+    now_ms += 250; media_tick(m, true); assert(sends == s0 && m->rc.awaiting);   /* written, no answer yet: no reply */
+    assert(tma_on_write(&m->ams, &rc_stock, &conn_a, 0, RCH) == TMA_CLAIM && !m->ams.rc_pending);
+    unsigned s1 = sends; now_ms += 250; media_tick(m, true);
+    unsigned replies = 0, at = 0; uint8_t raw[32]; TMRReply r;   /* the tick also sends the uplink's records: pick the op 3 reply */
+    for (unsigned i = s1; i < sends; i++) if (tms_uncarrier(sent[i], sent_len[i], raw, true) && tmr_decode(raw, 32, &r) && r.op == TMQ_REMOTE) { replies++; at = i;
+      assert(r.request == req && r.result == TMR_OK && r.status == 0 && r.command == TMQ_RC_PAUSE && r.origin == TMQ_FROM_LENS && r.flags == TMR_RC_FOUND && r.live == TMR_LIVE_RUNNING); }
+    assert(replies == 1 && !m->rc.awaiting);
+    // A retry of that request: the same reply again, byte for byte, and nothing posted or written.
+    unsigned s2 = sends, p2 = posts, w2 = writes; op3_send(m, req, TMQ_RC_PAUSE, TMQ_FROM_LENS, true);
+    assert(sends == s2 + 1 && posts == p2 && writes == w2 && sent_len[s2] == 74 && !memcmp(sent[s2], sent[at], 74));
+    // Counter words 52..55: the handle, one write, one completion, the last status 0 and the 3 ms hand-off.
+    uint32_t v[TMC_WORDS_PER_PAGE]; page(m, 13, v, true);
+    assert((v[0] & 0xffffu) == RCH && byte(v[2], 0) == 1 && byte(v[2], 1) == 1 && byte(v[3], 0) == 0 && byte(v[3], 1) == 3);
+    puts("op 3 written and answered: PASS"); }
+  // The iPhone refuses the write (an ATT error): WRITE_FAILED with that status. AMS stays READY and on.
+  { TMedia *m = rc_ready(); unsigned s0 = sends; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_PHONE, true); uint32_t req = rq;
+    tma_rc_run(&m->ams, &rc_stock); assert(tma_on_write(&m->ams, &rc_stock, &conn_a, 0xa0, RCH) == TMA_CLAIM); media_tick(m, true);
+    TMRReply r = op3_reply(s0, req, TMQ_RC_NEXT, TMQ_FROM_PHONE); assert(r.result == TMR_WRITE_FAILED && r.status == 0xa0 && !m->ams.disabled && m->ams.phase == TMA_READY);
+    puts("op 3 ATT error: PASS"); }
+  // Busy: a second command while one waits is answered BUSY at once; so is one while an earlier write is still unanswered.
+  { TMedia *m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true); unsigned s0 = sends, p0 = posts;
+    op3_send(m, ++rq, TMQ_RC_PAUSE, TMQ_FROM_LENS, true); TMRReply r = op3_reply(s0, rq, TMQ_RC_PAUSE, TMQ_FROM_LENS);
+    assert(r.result == TMR_BUSY && posts == p0 && m->rc.awaiting);
+    // No answer within TMR_RC_REPLY_MS after the write: NO_ANSWER; the write stays pending, so the next command is BUSY;
+    // its late completion is still claimed and gives no second reply.
+    tma_rc_run(&m->ams, &rc_stock); unsigned s1 = sends; now_ms += TMR_RC_REPLY_MS - 1; media_tick(m, true); assert(sends == s1);
+    now_ms += 1; media_tick(m, true); r = op3_reply(s1, rq - 1, TMQ_RC_PLAY, TMQ_FROM_LENS); assert(r.result == TMR_NO_ANSWER && m->ams.rc_pending);
+    s1 = sends; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_LENS, true); r = op3_reply(s1, rq, TMQ_RC_NEXT, TMQ_FROM_LENS); assert(r.result == TMR_BUSY);
+    assert(tma_on_write(&m->ams, &rc_stock, &conn_a, 0, RCH) == TMA_CLAIM && !m->ams.rc_pending);
+    s1 = sends; now_ms += 250; media_tick(m, true); for (unsigned i = s1; i < sends; i++) { uint8_t raw[32]; TMRReply x; assert(!(tms_uncarrier(sent[i], sent_len[i], raw, true) && tmr_decode(raw, 32, &x) && x.op == TMQ_REMOTE)); }
+    puts("op 3 busy and no answer: PASS"); }
+  // Stale: the control thread never takes the post: at TMR_RC_REPLY_MS LVGL takes the box back (STALE: never written); a
+  // late run then finds the mailbox empty and writes nothing. And a run that comes after TMR_RC_STALE_MS drops it itself.
+  { TMedia *m = rc_ready(); unsigned s0 = sends, w0 = writes; op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_PHONE, true); uint32_t req = rq;
+    now_ms += TMR_RC_REPLY_MS; media_tick(m, true); TMRReply r = op3_reply(s0, req, TMQ_RC_PLAY, TMQ_FROM_PHONE); assert(r.result == TMR_STALE && !m->ams.rc_box);
+    unsigned e0 = m->ams.xcnt.empty; tma_rc_run(&m->ams, &rc_stock); assert(writes == w0 && m->ams.xcnt.empty == e0 + 1 && locks == unlocks);
+    s0 = sends; op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_PHONE, true); req = rq;
+    now_ms += TMR_RC_STALE_MS + 1; tma_rc_run(&m->ams, &rc_stock); assert(writes == w0 && TMA_RC_A(m->ams.rc_ctl) == TMR_STALE);
+    media_tick(m, true); r = op3_reply(s0, req, TMQ_RC_PLAY, TMQ_FROM_PHONE); assert(r.result == TMR_STALE);
+    // An empty mailbox (a post whose command LVGL took back) is a no-op.
+    e0 = m->ams.xcnt.empty; unsigned l0 = locks; tma_rc_run(&m->ams, &rc_stock); assert(m->ams.xcnt.empty == e0 + 1 && locks == l0 && writes == w0);
+    puts("op 3 stale: PASS"); }
+  // The control thread's re-checks under ANCS's mutex, each alone: the conn gone from ANCS's slots, ANCS busy there, another
+  // link generation, a disable after the post, the lock refused, the write call refused at once.
+  { enum { GONE, BUSY, GEN, OFF, LOCK, CALL };
+    for (unsigned k = GONE; k <= CALL; k++) {
+      TMedia *m = rc_ready(); unsigned s0 = sends, w0 = writes; op3_send(m, ++rq, TMQ_RC_PREVIOUS, TMQ_FROM_LENS, true); uint32_t req = rq;
+      if (k == GONE) m->ams.conn = NULL;
+      if (k == BUSY) busy_byte = 1;
+      if (k == GEN) m->ams.generation++;
+      if (k == OFF) tma_disable(&m->ams);
+      if (k == LOCK) lock_ret = 22;
+      if (k == CALL) write_ret = 0x11;
+      unsigned t0 = lock_tries; tma_rc_run(&m->ams, &rc_stock); assert(lock_tries == t0 + 1 && locks == unlocks && !m->ams.rc_pending);
+      assert(writes == w0 + (k == CALL));
+      media_tick(m, true); TMRReply r = op3_reply(s0, req, TMQ_RC_PREVIOUS, TMQ_FROM_LENS);
+      if (k == CALL) assert(r.result == TMR_WRITE_FAILED && r.status == 0x11);
+      else assert(r.result == TMR_NOT_READY && r.status == (k == LOCK ? TMR_WHY_LOCK : k == OFF ? TMR_WHY_DISABLED : TMR_WHY_LINK));
+    }
+    lock_ret = 0; write_ret = 0; busy_byte = 0;
+    puts("op 3 control-thread re-checks: PASS"); }
+  // The post refused: NOT_READY with TMR_WHY_POST at once, the mailbox empty again.
+  { TMedia *m = rc_ready(); post_ret = -1; unsigned s0 = sends; op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true);
+    TMRReply r = op3_reply(s0, rq, TMQ_RC_PLAY, TMQ_FROM_LENS); assert(r.result == TMR_NOT_READY && r.status == TMR_WHY_POST && !m->ams.rc_box && !m->rc.awaiting);
+    post_ret = 0; puts("op 3 post refused: PASS"); }
+  // The iPhone's list: known and naming Play and Pause only, a Next is UNSUPPORTED at once (no post); an empty list says nothing,
+  // so the Next is posted. The reply carries the list.
+  { TMedia *m = rc_ready(); m->ams.rc_list = TMA_RC_KNOWN | 0x3u; unsigned s0 = sends, p0 = posts;
+    op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_PHONE, true); TMRReply r = op3_reply(s0, rq, TMQ_RC_NEXT, TMQ_FROM_PHONE);
+    assert(r.result == TMR_UNSUPPORTED && r.flags == (TMR_RC_FOUND | TMR_RC_LIST) && r.supported == 3 && posts == p0);
+    m->ams.rc_list = TMA_RC_KNOWN; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_PHONE, true); assert(posts == p0 + 1 && m->rc.awaiting);
+    puts("op 3 supported list: PASS"); }
+  // A malformed op 3 (a reserved RemoteCommandID) is dropped as ours: no reply, nothing posted.
+  { TMedia *m = rc_ready(); TMQCommand q = {.request = ++rq, .op = TMQ_REMOTE, .command = 14, .origin = TMQ_FROM_PHONE}; uint8_t raw[32], car[74];
+    tmq_encode(raw, &q); tms_carrier(car, raw, false); unsigned s0 = sends, p0 = posts; assert(media_native_message(m, car, sizeof car, true) && sends == s0 && posts == p0);
+    puts("op 3 malformed: PASS"); }
+}
 
 int main(void) {
   // 0. Default on (DESIGN-v2.2.md §F3): no switch file at all. A query before the guard reads the switch: on, live WAITING.
@@ -178,11 +328,11 @@ int main(void) {
   { TMQCommand q = {.request = 5, .op = TMQ_COUNTERS, .on = TMC_PAGES}; uint8_t raw[32], car[74]; tmq_encode(raw, &q); tms_carrier(car, raw, false);
     unsigned s1 = sends; assert(media_native_message(m, car, sizeof car, true) && sends == s1); }
 
-  // TMQ1 op 3 (TMG25 remote commands) decodes now, but this block has no handler yet: dropped as ours, no reply, and the
-  // switch, the AMS state and the uplink are untouched (an op 3 must never read as a switch Off).
+  // TMQ1 op 3 (TMG25 remote commands) never touches the switch: one reply (NOT_READY here: AMS is not READY), and the switch
+  // record and the uplink state are unchanged (an op 3 must never read as a switch Off).
   { TMQCommand q = {.request = 77, .op = TMQ_REMOTE, .command = TMQ_RC_PAUSE, .origin = TMQ_FROM_LENS}; uint8_t raw[32], car[74];
-    tmq_encode(raw, &q); tms_carrier(car, raw, false); TMedia keep = *m; unsigned s1 = sends;
-    assert(media_native_message(m, car, sizeof car, true) && sends == s1 && !memcmp(&keep, m, sizeof *m)); }
+    tmq_encode(raw, &q); tms_carrier(car, raw, false); TMSStored sw = m->sw; TMUState up = m->up; unsigned s1 = sends;
+    assert(media_native_message(m, car, sizeof car, true) && sends == s1 + 1 && !memcmp(&sw, &m->sw, sizeof sw) && !memcmp(&up, &m->up, sizeof up) && !m->ams.disabled); }
 
   // 4. Switch off: its reason, phase and tick are stored before the flag; the first cause stays.
   now_ms = 40000; command(m, TMQ_SET, 0, true); assert(m->ams.disabled);
@@ -219,6 +369,10 @@ int main(void) {
   m->ams.seq = 1; now_ms = 62000; media_tick(m, true); m->ams.seq = 2;
   assert(word(m, TMC_W_SNAPSHOT_BUSY) == 1);
 
-  puts("PASS media_native: TMQ1 op 2 counter pages (one reply each, read-only: block, AMS, uplink and switch file unchanged), install, switch-off and anchor reasons, uplink counts");
+  // 7. TMG25 remote commands (TMQ1 op 3), through the real media_native.c, media_ams.c's control-thread write (tma_rc_run)
+  // and its client-thread claim (tma_on_write), with a fake stock world.
+  remote_commands();
+
+  puts("PASS media_native: TMG25 remote commands (op 3: probe, gate, one post, write, answer, every refusal, one reply per request, retries, the control thread's re-checks); TMQ1 op 2 counter pages (one reply each, read-only: block, AMS, uplink and switch file unchanged), install, switch-off and anchor reasons, uplink counts");
   return 0;
 }

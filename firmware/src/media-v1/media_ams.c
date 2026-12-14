@@ -379,3 +379,54 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
       t->phase != TMA_SEARCH && t->phase != TMA_SUBSCRIBE && t->phase != TMA_WRITE_TRACK && t->phase != TMA_WRITE_PLAYER) stop_link(t);
   settle(t, s);
 }
+
+/* ---- control thread (TMG25 remote commands) ---- */
+
+static void rc_record(TMAState *t, uint8_t ticket, unsigned result, unsigned status) {
+  if (result != TMA_RC_SENT) t->xcnt.refused++;
+  __atomic_store_n(&t->rc_ctl, TMA_RC_RECORD(ticket, result, status), __ATOMIC_RELEASE);
+}
+/* Why AMS cannot take a Remote Command now (TMR_WHY_*; 0 ready). conn: the link's conn, read once. Called with ANCS's mutex
+ * held: stock's disconnect frees a conn under that mutex, so a conn found in ANCS's slots here stays valid until unlock. */
+static unsigned rc_why(const TMAState *t, const TMAStock *s, uint8_t gen, void **conn) {
+  unsigned why = 0;
+  if (!__atomic_load_n(&t->installed, __ATOMIC_ACQUIRE)) why |= TMR_WHY_INSTALL;
+  if (__atomic_load_n(&t->disabled, __ATOMIC_SEQ_CST)) why |= TMR_WHY_DISABLED;
+  if (__atomic_load_n(&t->phase, __ATOMIC_RELAXED) != TMA_READY) why |= TMR_WHY_PHASE;
+  if (!__atomic_load_n(&t->rc, __ATOMIC_RELAXED)) why |= TMR_WHY_NO_RC;
+  *conn = __atomic_load_n(&t->conn, __ATOMIC_SEQ_CST);
+  if (!*conn || (__atomic_load_n(&t->generation, __ATOMIC_RELAXED) & 0xfu) != gen || s->ancs_busy(t->stock_ctx, *conn) != 0) why |= TMR_WHY_LINK;
+  return why;
+}
+void tma_rc_run(TMAState *t, const TMAStock *s) {
+  uint32_t box = t ? __atomic_exchange_n(&t->rc_box, 0u, __ATOMIC_ACQ_REL) : 0;
+  if (!t) return;
+  t->xcnt.runs++;
+  if (!box) { t->xcnt.empty++; return; }                          /* LVGL took it back, or an earlier run took a newer one */
+  uint8_t ticket = TMA_RC_TICKET(box), cmd = TMA_BOX_CMD(box);
+  uint16_t age = (uint16_t)(s->now_ms(t->stock_ctx) - TMA_BOX_MS(box));
+  t->xcnt.handoff_ms = age;
+  if (age > TMR_RC_STALE_MS) { rc_record(t, ticket, TMR_STALE, 0xff); return; }   /* this thread was held up (study §4) */
+  if (!s->lock || s->lock(t->stock_ctx)) { rc_record(t, ticket, TMR_NOT_READY, TMR_WHY_LOCK); return; }
+  void *conn = NULL; unsigned why;
+  if ((uint16_t)(s->now_ms(t->stock_ctx) - TMA_BOX_MS(box)) > TMR_RC_STALE_MS) rc_record(t, ticket, TMR_STALE, 0xff);   /* waited for the mutex */
+  else if ((why = rc_why(t, s, TMA_BOX_GEN(box), &conn))) rc_record(t, ticket, TMR_NOT_READY, why);
+  else if (__atomic_load_n(&t->rc_pending, __ATOMIC_SEQ_CST)) rc_record(t, ticket, TMR_BUSY, 0xff);   /* one write at a time */
+  else {
+    uint16_t rc = t->rc;
+    t->rc_conn = conn; t->rc_handle = rc; t->rc_ticket = ticket;   /* before rc_pending: its completion may come before the call returns */
+    __atomic_store_n(&t->rc_pending, 1, __ATOMIC_SEQ_CST);
+    /* Re-read after rc_pending (sequentially consistent, against tma_disable + settle and tma_on_disconnect): either the
+     * client thread sees rc_pending and keeps the write word, or this sees the disable or the cleared conn and stops. */
+    if (__atomic_load_n(&t->disabled, __ATOMIC_SEQ_CST) || __atomic_load_n(&t->conn, __ATOMIC_SEQ_CST) != conn) {
+      if (__atomic_exchange_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST)) rc_record(t, ticket, TMR_NOT_READY, TMR_WHY_DISABLED | TMR_WHY_LINK);
+    } else {
+      uint8_t byte = cmd;
+      t->xcnt.writes++; t->xcnt.write_ms = s->now_ms(t->stock_ctx);
+      int r = s->write(t->stock_ctx, conn, rc, &byte, 1);           /* a write request: the iPhone answers it (study §5 q2) */
+      if (!r) rc_record(t, ticket, TMA_RC_SENT, 0xff);
+      else if (__atomic_exchange_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST)) rc_record(t, ticket, TMR_WRITE_FAILED, (unsigned)r & 0xffu);
+    }
+  }
+  s->unlock(t->stock_ctx);
+}

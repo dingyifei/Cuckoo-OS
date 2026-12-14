@@ -65,3 +65,9 @@ void tmh_notify(void *conn, uint16_t handle, const uint8_t *data, uint16_t len) 
   O_NOTIFY(conn, handle, data, len);
   tma_after(t, s, conn, TMA_W_NOTIFY, 0xff, false);
 }
+
+void tmh_rc_run(uint8_t code, void *arg) {
+  (void)code; (void)arg;                                         /* arg is always NULL: the control loop would free it */
+  TMAState *t = tmh_state();
+  if (t) tma_rc_run(t, tmh_stock());
+}
