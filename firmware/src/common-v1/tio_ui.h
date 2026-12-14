@@ -93,6 +93,7 @@
 #define TIO_GLYPH_MIN TIO_PX(968)                     /* 24: no pictogram smaller (about 1 deg) */
 #define TIO_HINT_MS 3000u                             /* transient hint lifetime */
 #define TIO_HINT_FADE_MS 300u                         /* fade-out, inside the 3000 */
+#define TIO_FEEDBACK_MS 1000u                         /* a command's confirmation on the lens (TMG25 music: glyph and word), then what it covered returns */
 #define TIO_MOVE_MS 160u                              /* focus and caret move (cubic ease-out) */
 #define TIO_PAGE_MOVE_MS 120u                         /* page change */
 #define TIO_MAP_BLEND_MS 180u

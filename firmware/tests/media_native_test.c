@@ -55,6 +55,9 @@ static bool literals_ok = true, words_ok = true; static int published;
 // TMG25: the control-queue post (media_stock.c tma_ctl_post on the device). The test runs the control thread itself
 // (tma_rc_run with the fake stock below) where it wants the post to be taken.
 static unsigned posts; static uint8_t post_code; static int post_ret;
+// TMG25: the Music page's feedback (music_service.c on the device): which command it was asked to show.
+static unsigned feedbacks; static unsigned feedback_cmd = 0xee;
+void tm_feedback_remote(unsigned command) { feedbacks++; feedback_cmd = command; }
 int tma_ctl_post(uint8_t code) { posts++; post_code = code; return post_ret; }
 bool tma_stock_literals(TMAAddr *a) { (void)a; return literals_ok; }
 bool tma_words_stock(const TMAAddr *a) { (void)a; return words_ok; }
@@ -156,7 +159,7 @@ static void remote_commands(void) {
     unsigned replies = 0, at = 0; uint8_t raw[32]; TMRReply r;   /* the tick also sends the uplink's records: pick the op 3 reply */
     for (unsigned i = s1; i < sends; i++) if (tms_uncarrier(sent[i], sent_len[i], raw, true) && tmr_decode(raw, 32, &r) && r.op == TMQ_REMOTE) { replies++; at = i;
       assert(r.request == req && r.result == TMR_OK && r.status == 0 && r.command == TMQ_RC_PAUSE && r.origin == TMQ_FROM_LENS && r.flags == TMR_RC_FOUND && r.live == TMR_LIVE_RUNNING); }
-    assert(replies == 1 && !m->rc.awaiting);
+    assert(replies == 1 && !m->rc.awaiting && !feedbacks);   /* a lens key's command: its press showed the feedback */
     // A retry of that request: the same reply again, byte for byte, and nothing posted or written.
     unsigned s2 = sends, p2 = posts, w2 = writes; op3_send(m, req, TMQ_RC_PAUSE, TMQ_FROM_LENS, true);
     assert(sends == s2 + 1 && posts == p2 && writes == w2 && sent_len[s2] == 74 && !memcmp(sent[s2], sent[at], 74));
@@ -168,6 +171,12 @@ static void remote_commands(void) {
   { TMedia *m = rc_ready(); unsigned s0 = sends; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_PHONE, true); uint32_t req = rq;
     tma_rc_run(&m->ams, &rc_stock); assert(tma_on_write(&m->ams, &rc_stock, &conn_a, 0xa0, RCH) == TMA_CLAIM); media_tick(m, true);
     TMRReply r = op3_reply(s0, req, TMQ_RC_NEXT, TMQ_FROM_PHONE); assert(r.result == TMR_WRITE_FAILED && r.status == 0xa0 && !m->ams.disabled && m->ams.phase == TMA_READY);
+    assert(!feedbacks);   /* refused by the iPhone: nothing on the lens */
+    // A phone button's command the iPhone accepts: the Music page is asked to show it, once.
+    s0 = sends; op3_send(m, ++rq, TMQ_RC_PREVIOUS, TMQ_FROM_PHONE, true); req = rq;
+    tma_rc_run(&m->ams, &rc_stock); assert(tma_on_write(&m->ams, &rc_stock, &conn_a, 0, RCH) == TMA_CLAIM); media_tick(m, true);
+    r = op3_reply(s0, req, TMQ_RC_PREVIOUS, TMQ_FROM_PHONE); assert(r.result == TMR_OK && feedbacks == 1 && feedback_cmd == TMQ_RC_PREVIOUS);
+    feedbacks = 0;
     puts("op 3 ATT error: PASS"); }
   // Busy: a second command while one waits is answered BUSY at once; so is one while an earlier write is still unanswered.
   { TMedia *m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true); unsigned s0 = sends, p0 = posts;
@@ -226,6 +235,7 @@ static void remote_commands(void) {
   { TMedia *m = rc_ready(); TMQCommand q = {.request = ++rq, .op = TMQ_REMOTE, .command = 14, .origin = TMQ_FROM_PHONE}; uint8_t raw[32], car[74];
     tmq_encode(raw, &q); tms_carrier(car, raw, false); unsigned s0 = sends, p0 = posts; assert(media_native_message(m, car, sizeof car, true) && sends == s0 && posts == p0);
     puts("op 3 malformed: PASS"); }
+  assert(!feedbacks);   /* no busy, stale, no-answer, not-ready, unsupported or failed command asked the page for feedback */
 }
 
 int main(void) {

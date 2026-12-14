@@ -10,4 +10,5 @@ void tm_slot_live(TMMusicSlot *,uint32_t now,TSLive *);   /* read-only snapshot 
 TIOImageResult tm_file_receive(const TIONativeFile *,TIOCopyEnqueue);
 bool tm_message_is_ours(const TIONativeMessage *);
 void tm_message_dispatch(const TIONativeMessage *);
+void tm_feedback_remote(unsigned command);   /* TMG25: a phone-button remote command the iPhone accepted (media_native.c), LVGL thread */
 #endif

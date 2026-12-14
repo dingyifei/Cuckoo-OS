@@ -17,6 +17,7 @@ extern void *nav_monitors(void), *nav_link(void *);
 extern bool nav_bonded(void *);
 extern int nav_connection(unsigned), tdp_rnlink_send(unsigned, const uint8_t *, unsigned, void *);
 extern void native_log(unsigned, unsigned, unsigned, unsigned, const char *, ...);
+extern void tm_feedback_remote(unsigned);   /* music-runtime-v1/music_service.h: the Music page's feedback (TMG25) */
 #include "media_files.inc"
 
 #define MEDIA_MAGIC 0x544d4431u   /* "TMD1" */
@@ -243,6 +244,8 @@ static void rc_poll(TMedia *m, uint32_t now) {
     else r.result = TMR_NO_ANSWER;                                      /* taken: written or being written, no answer yet */
   } else return;
   m->rc.awaiting = 0; rc_send(m, &r);
+  /* A phone button's command the iPhone accepted shows on the lens (an awake Music page only); a lens key's press already did. */
+  if (r.result == TMR_OK && m->rc.origin == TMQ_FROM_PHONE) tm_feedback_remote(m->rc.command);
 }
 
 bool media_native_message(TMedia *m, const uint8_t *data, unsigned bytes, bool allowed) {

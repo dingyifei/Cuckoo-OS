@@ -9,6 +9,7 @@
 #include "../src/navigation-runtime-v1/nav_text.h"
 #include "../src/music-runtime-v1/music.h"
 #include "../src/music-runtime-v1/music_layout.h"
+#include "../src/music-runtime-v1/music_feedback.h"
 #include "../src/focus-v1/focus_view.h"
 #include "../src/focus-v1/focus_menu.h"
 #include "../src/focus-v1/tile_state.h"
@@ -470,6 +471,9 @@ static void CompareMusicBoard(NSString *html,Host *host){
  assert(matched==4&&art&&art->art&&art->w==36&&art->h==36&&art->x==40&&[s containsString:@"width: 68px; height: 68px; box-shadow: inset 0 0 0 4px #007700"]);
  printf("PASS board LensMusic (proposed, halved): %u text rows and the 36 px tile match; band, size, intensity, x and y within tolerance\n",matched);
 }
+// TMG25: a feedback kind (music_feedback.h) to draw, or TM_FB_NONE. The service draws it for TIO_FEEDBACK_MS: the tile then holds the
+// glyph (tm_feedback_tile, a pictogram, gated as one rather than as artwork) and the track row the word at lens-high.
+static unsigned musicFeedback;
 // The current lyric goes through the production fit (tm_fit_current) and rect; the service applies exactly this to its labels. `fit` reports the step.
 static TMFit BuildMusic(Host *h,bool zh,uint32_t now,TIOHint *hint,const uint8_t *tile,const char *curRaw,const char *nextRaw){
  create(h,h);
@@ -477,9 +481,10 @@ static TMFit BuildMusic(Host *h,bool zh,uint32_t now,TIOHint *hint,const uint8_t
  static char cur[TM_CUR_CAP],next[244],raw[TM_CUR_RAW];snprintf(raw,sizeof raw,"%s",curRaw);tm_clean(raw);
  TMFit fit=tm_fit_current(raw,cur,sizeof cur);tm_one_line(nextRaw,TIO_CORE_W,TM_NEXT_FONT,next,sizeof next);
  TIORect a=tm_art_rect(),t=tm_track_rect(),n=tm_next_rect(),c=tm_cur_rect_for(&fit);
- Widget *w=Add(h,KPixels,a.x,a.y,a.w,a.h,0,0,TIO_BAND_T,NULL);w->pixels=tile;w->art=true;
- bool hintOn=tio_hint_visible(hint,now);
- w=Add(h,KText,t.x,t.y,t.w,t.h,TM_TRACK_FONT,hintOn?tio_hint_color(hint,now):TIO_LENS_MID,TIO_BAND_T,hintOn?(zh?"滚轮：上/下首 · 单击：暂停":"Wheel: Prev / Next | Tap: Pause"):track);w->fading=hintOn&&tio_hint_alpha(hint,now)<255;w->clip=true;
+ Widget *w=Add(h,KPixels,a.x,a.y,a.w,a.h,0,0,TIO_BAND_T,NULL);w->pixels=tile;w->art=!musicFeedback;
+ bool hintOn=!musicFeedback&&tio_hint_visible(hint,now);
+ const char *row=musicFeedback?tio_text(tm_fb_text(musicFeedback),zh):hintOn?(zh?"滚轮：上/下首 · 单击：暂停":"Wheel: Prev / Next | Tap: Pause"):track;
+ w=Add(h,KText,t.x,t.y,t.w,t.h,TM_TRACK_FONT,musicFeedback?TIO_LENS_HIGH:hintOn?tio_hint_color(hint,now):TIO_LENS_MID,TIO_BAND_T,row);w->fading=hintOn&&tio_hint_alpha(hint,now)<255;w->clip=true;
  w->ambient=true;   // TMG24: the track is lens-mid at 16 px, an ambient row in T as the unfocused menu names (design-system README, rule 3); its box stays in the core
  w=Add(h,KText,n.x,n.y,n.w,n.h,TM_NEXT_FONT,TIO_LENS_HIGH,TIO_BAND_M,next);w->clip=true;w->shown=fit.next;   // hidden, not removed, past two lines: the widget index stays
  w=Add(h,KText,c.x,c.y,c.w,c.h,fit.font,TIO_LENS_FULL,TIO_BAND_B,cur);w->clip=true;w->span=c.y<tio_band(TIO_SURFACE_PAGE,TIO_BAND_B).y0;   // past two lines the box grows up into band M
@@ -509,6 +514,14 @@ static void Lyrics(NSString *dir,NSString *board,bool zh){
   // The current-lyric label is the lens core wide, and no wrapped row is estimated wider than it.
   assert(host->w[4].w==TIO_CORE_W&&host->w[4].x==TIO_CORE_X0&&host->w[3].w==TIO_CORE_W);
   {const char *row=host->w[4].text;while(*row){const char *e=strchr(row,'\n');size_t n=e?(size_t)(e-row):strlen(row);assert(tm_width(row,n,TM_CUR_FONT)<=TIO_CORE_W);row+=n+(e?1:0);}}
+  Save(host,[dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%s.png",name]]);free(host);}
+ // TMG25 feedback: each kind's glyph tile and word, over the same lyrics (which stay as they are), gated and measured like every page.
+ for(unsigned k=TM_FB_PAUSED;k<TM_FB_KINDS;k++){static uint8_t glyph[TM_ART*TM_ART];tm_feedback_tile(k,glyph);musicFeedback=k;
+  Host *host=calloc(1,sizeof *host);assert(host);TMFit fit=BuildMusic(host,zh,4000,&hint,glyph,curRaw,nextRaw);musicFeedback=TM_FB_NONE;
+  static const char *const tag[TM_FB_KINDS]={NULL,"paused","playing","next","previous"};char name[48];snprintf(name,sizeof name,"music-feedback-%s-%s",tag[k],zh?"zh":"en");
+  Gate(host,name,true);
+  assert(fit.step==1&&!host->w[1].art&&host->w[1].pixels==glyph&&host->w[2].color==TIO_LENS_HIGH&&!host->w[2].fading&&!strcmp(host->w[2].text,tio_text(tm_fb_text(k),zh)));
+  assert(host->w[3].color==TIO_LENS_HIGH&&host->w[4].color==TIO_LENS_FULL&&host->w[4].y+host->w[4].h==TIO_PAGE_B1);   /* the lyric rows as without feedback */
   Save(host,[dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%s.png",name]]);free(host);}
  // The current lyric is never truncated (LyricStack): one render per fit step, plus the case past step 3 (TMG24: no 20 px step). `chars` are cut from one passage per language.
  // lines: the rows the board of the rule expects; next: whether the next lyric's row is still shown.

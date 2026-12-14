@@ -31,7 +31,7 @@ CODE = {
     ('lens-menu-band-t', 0): 'TIO_MENU_T0', ('lens-menu-band-t', 1): 'TIO_MENU_T1', ('lens-menu-band-m', 0): 'TIO_MENU_T1',
     ('lens-menu-band-m', 1): 'TIO_MENU_M1', ('lens-menu-band-b', 0): 'TIO_MENU_M1', ('lens-menu-band-b', 1): 'TIO_MENU_B1',
     ('lens-text-pad', 0): 'TIO_TEXT_PAD', ('lens-caret-gap', 0): 'TIO_CARET_GAP', ('lens-track-h', 0): 'TIO_TRACK_H',
-    ('lens-glyph-min', 0): 'TIO_GLYPH_MIN', ('lens-focus-max', 0): 'TIO_FOCUS_MAX', ('lens-hint-fade-ms', 0): 'TIO_HINT_FADE_MS',
+    ('lens-glyph-min', 0): 'TIO_GLYPH_MIN', ('lens-focus-max', 0): 'TIO_FOCUS_MAX', ('lens-hint-fade-ms', 0): 'TIO_HINT_FADE_MS', ('lens-feedback-ms', 0): 'TIO_FEEDBACK_MS',
     ('lens-page-move-ms', 0): 'TIO_PAGE_MOVE_MS', ('lens-map-blend-ms', 0): 'TIO_MAP_BLEND_MS',
     ('lens-wheel-lock-page-ms', 0): 'TIO_WHEEL_LOCK_PAGE_MS', ('lens-wheel-lock-music-ms', 0): 'TIO_WHEEL_LOCK_MUSIC_MS',
 }

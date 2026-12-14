@@ -277,6 +277,7 @@ if selected('tmg4-host'):
         run('tmg18-lock-glyphs',['python3','-I',FW/'tests/lock_glyphs_test.py'])   # the PIN digit tables equal tools/lock_glyphs.py's output
         run('tmg8-brightness',['python3','-I',FW/'tests/tmg8_brightness_test.py','--out',out/'tmg8-brightness'])
         ctest('tmg8-lyrics',[FW/'tests/tmg8_lyrics_test.c'],FW/'src')
+        ctest('tmg25-music-feedback',[FW/'tests/music_feedback_test.c',FW/'src/common-v1/tio_text.c'],FW/'src')   # the Music page's command feedback: glyph tiles, 1000 ms, the CLOCK echo rule, remote kinds, words (the triggers through music_service.c: unarmed_services_test.c feedback_case)
         ctest('tmg8-tile-state',[FW/'tests/tmg8_tile_state_test.c',FW/'src/common-v1/tio_text.c'],FW/'src')
         ctest('tmg8-nav-title',[FW/'tests/tmg8_nav_title_test.c',FW/'src/common-v1/tio_text.c'],FW/'src')
         ctest('tmg8-nav-background',[FW/'tests/tmg8_nav_background_test.c',FW/'src/navigation-runtime-v1/nav_runtime.c',FW/'src/common-v1/tio_text.c'],FW/'src')

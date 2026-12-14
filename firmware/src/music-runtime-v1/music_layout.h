@@ -145,4 +145,36 @@ static inline void tm_art_tile(const uint8_t *src,uint8_t *out){
   if(src){unsigned s=0;for(unsigned j=0;j<4;j++)for(unsigned i=0;i<4;i++)s+=src[(y*4+j)*TM_ART_SRC+x*4+i];v=s/16*TM_ART_LEVEL/255;}
   bool edge=x<TM_ART_FRAME||y<TM_ART_FRAME||x>=TM_ART-TM_ART_FRAME||y>=TM_ART-TM_ART_FRAME;out[y*TM_ART+x]=(uint8_t)(edge?TM_ART_LEVEL:v);}
 }
+/* TMG25 feedback (music_feedback.h): for TIO_FEEDBACK_MS the tile shows a glyph instead of the cover. Single-ink strokes of a
+ * 3x3 pen at lens-high inside the tile's 2 px lens-mid frame; the cover is not drawn under them (no fill, no box). Every glyph's
+ * ink is 27 px tall (y 4..30, TIO_GLYPH_MIN or more) and centred on the tile: pause is two bars, play an outlined triangle, next
+ * an outlined triangle and a bar, previous the mirror of next. The kinds are music_feedback.h's. */
+enum {TM_FB_NONE=0,TM_FB_PAUSED,TM_FB_PLAYING,TM_FB_NEXT,TM_FB_PREVIOUS,TM_FB_KINDS};
+#define TM_FB_LEVEL ((uint8_t)((TIO_LENS_HIGH>>8)&0xffu))   /* 0xb0, the hint's level */
+#define TM_FB_PEN 1                                      /* pen radius: strokes 3 px wide */
+static inline void tm_fb_pen(uint8_t *p,int x,int y){
+ for(int j=y-TM_FB_PEN;j<=y+TM_FB_PEN;j++)for(int i=x-TM_FB_PEN;i<=x+TM_FB_PEN;i++)
+  if(i>=TM_ART_FRAME&&i<TM_ART-TM_ART_FRAME&&j>=TM_ART_FRAME&&j<TM_ART-TM_ART_FRAME)p[j*TM_ART+i]=TM_FB_LEVEL;   /* never on the frame */
+}
+/* A stroke: navigation-runtime-v1/nav_view.c line()'s Bresenham (file-static there), bounded the same way. */
+static inline void tm_fb_line(uint8_t *p,int ax,int ay,int bx,int by){
+ int dx=ax<bx?bx-ax:ax-bx,dy=-(ay<by?by-ay:ay-by),sx=ax<bx?1:-1,sy=ay<by?1:-1,e=dx+dy;
+ for(unsigned n=0;n<128;n++){tm_fb_pen(p,ax,ay);if(ax==bx&&ay==by)break;int e2=e*2;if(e2>=dy){e+=dy;ax+=sx;}if(e2<=dx){e+=dx;ay+=sy;}}
+}
+typedef struct {int8_t ax,ay,bx,by;} TMFbStroke;
+/* The strokes of a kind in tile pixels (pen centres), at most 4; 0 for none. Previous is next mirrored (x -> 35 - x). */
+static inline unsigned tm_fb_strokes(unsigned kind,TMFbStroke *s){
+ static const TMFbStroke pause[2]={{11,5,11,29},{24,5,24,29}};
+ static const TMFbStroke play[3]={{8,5,8,29},{8,5,27,17},{8,29,27,17}};
+ static const TMFbStroke next[4]={{7,5,7,29},{7,5,22,17},{7,29,22,17},{28,5,28,29}};
+ const TMFbStroke *t=kind==TM_FB_PAUSED?pause:kind==TM_FB_PLAYING?play:kind==TM_FB_NEXT||kind==TM_FB_PREVIOUS?next:NULL;
+ unsigned n=kind==TM_FB_PAUSED?2u:kind==TM_FB_PLAYING?3u:t?4u:0u;
+ for(unsigned i=0;i<n;i++){s[i]=t[i];if(kind==TM_FB_PREVIOUS){s[i].ax=(int8_t)(TM_ART-1-t[i].ax);s[i].bx=(int8_t)(TM_ART-1-t[i].bx);}}
+ return n;
+}
+/* The tile of a feedback kind: the frame (tm_art_tile with no cover) and the glyph's strokes. */
+static inline void tm_feedback_tile(unsigned kind,uint8_t *out){
+ tm_art_tile(NULL,out);TMFbStroke s[4];unsigned n=tm_fb_strokes(kind,s);
+ for(unsigned i=0;i<n;i++)tm_fb_line(out,s[i].ax,s[i].ay,s[i].bx,s[i].by);
+}
 #endif

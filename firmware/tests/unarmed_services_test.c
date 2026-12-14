@@ -38,6 +38,7 @@
 #include "music-runtime-v1/music_service.h"
 #include "music-runtime-v1/music.h"
 #include "music-runtime-v1/music_layout.h"   /* track_row_case: the track label's box, tn_text_unit */
+#include "music-runtime-v1/music_feedback.h" /* feedback_case (TMG25): the glyph tiles and words */
 #include "menu8-renderer.h"
 #include "common-v1/knob_detent.h"
 #include "common-v1/business_idle.h"
@@ -151,13 +152,16 @@ static bool label_distinct;static int label_objects[4];static unsigned label_mad
 static void *w_label(void *c,void *parent,unsigned px){(void)c;(void)parent;(void)px;n.widgets++;
   if(label_distinct){assert(label_made<4);return &label_objects[label_made++];}return &widget_objects[1];}
 static void w_place(void *c,void *o,int x,int y,int w,int h){(void)c;(void)o;(void)x;(void)y;(void)w;(void)h;n.widgets++;}
-static void w_buffer(void *c,void *o,const uint8_t *b,unsigned w,unsigned h){(void)c;(void)o;(void)b;(void)w;(void)h;n.widgets++;}
+/* feedback_case (TMG25): the art tile the page last handed over, and the colour the track label last got. */
+static uint8_t last_tile[TM_ART*TM_ART];static uint32_t track_rgb;
+static void w_buffer(void *c,void *o,const uint8_t *b,unsigned w,unsigned h){(void)c;(void)o;n.widgets++;
+  if(label_distinct&&w==TM_ART&&h==TM_ART)memcpy(last_tile,b,sizeof last_tile);}
 static void w_text(void *c,void *o,const char *s){(void)c;n.widgets++;
   for(unsigned i=0;i<4;i++)if(label_distinct&&o==&label_objects[i]){assert(strlen(s)<sizeof label_text[i]);strcpy(label_text[i],s);}}
 static void w_visible(void *c,void *o,bool v){(void)c;(void)o;(void)v;n.widgets++;}
 static void w_destroy(void *c,void *o){(void)c;(void)o;n.widgets++;}
 static void w_clip(void *c,void *o){(void)c;(void)o;n.widgets++;}
-static void w_color(void *c,void *o,uint32_t rgb){(void)c;(void)o;(void)rgb;n.widgets++;}
+static void w_color(void *c,void *o,uint32_t rgb){(void)c;n.widgets++;if(label_distinct&&o==&label_objects[2])track_rgb=rgb;}
 TNWidgets tn_lvgl_widgets(void){return (TNWidgets){NULL,w_idle,w_make,w_make,w_label,w_place,w_buffer,w_text,w_visible,w_destroy,w_clip,w_color};}
 void dc_text_mode(void *o,int mode){(void)o;(void)mode;n.widgets++;}
 void native_label_text(void *o,const char *s){(void)o;(void)s;n.widgets++;}
@@ -366,6 +370,7 @@ static void music_case(enum Shape shape,bool empty){
   UNARMED(0,0,assert(!tm_slot_visible(none)));UNARMED(0,0,tm_slot_hidden(none));UNARMED(0,0,tm_slot_wheel(none,400));
   UNARMED(0,0,assert(!tm_slot_open(none)));UNARMED(0,0,tm_slot_destroy(none));
   {TSLive live;memset(&live,0,sizeof live);UNARMED(0,0,tm_slot_live(none,clock_ms,&live));assert(!live.music_playing);}
+  for(unsigned k=0;k<5;k++)UNARMED(0,0,tm_feedback_remote(k));   /* TMG25: a remote command's feedback reaches the slot through the tail */
   keys();
   /* every phone message is refused with TM_BUSY and creates nothing: the controller lives in the menu's slot */
   static const unsigned ops[]={TM_OPEN,TM_CLOCK,TM_QUERY,TM_CLOSE};
@@ -468,6 +473,65 @@ static void track_row_case(void){
   label_distinct=false;tm_slot_destroy(NULL);
 }
 
+/* ---- the armed music page's feedback (TMG25, music_feedback.h) --------------------------------------------------------- */
+/* Through the real service: the page's timer draws each frame, and the tile and track text it hands over are read back. */
+static TIONativeMessage music_state(unsigned op,uint32_t seq,bool playing){
+  static uint8_t state[TM_STATE_BYTES],p[32+TM_STATE_BYTES];memset(state,0,sizeof state);state[8]=playing?1:0;
+  memcpy(state+16,"Song",4);memcpy(state+112,"Band",4);
+  size_t len=tm_encode(p,sizeof p,op,0,9,1,seq,0,state,sizeof state);assert(len);return via_file("turbo-music.tmu",p,len,tm_file_receive);}
+static void dispatch_ok(TIONativeMessage m){tm_message_dispatch(&m);uint8_t r[32];assert(reply_data(r,sizeof r)==32&&r[5]==TM_ACK&&r[6]==TM_OK);}
+static void frame_at(uint32_t t){assert((int32_t)(t-clock_ms)>=0);clock_ms=t;run_timers();}   /* the page's timer at t: a frame when 33 ms have passed */
+/* The feedback kind the last frame shows: the word in the track row at lens-high and the glyph in the tile, always together;
+ * 0 when neither, and then the tile is no glyph tile. The lyric rows never carry it. */
+static unsigned shown(void){
+  uint8_t g[TM_ART*TM_ART];
+  for(unsigned k=1;k<TM_FB_KINDS;k++){tm_feedback_tile(k,g);const bool word=!strcmp(label_text[2],tio_text(tm_fb_text(k),0)),tile=!memcmp(last_tile,g,sizeof g);
+    assert(word==tile);if(word){assert(track_rgb==TIO_LENS_HIGH&&!strcmp(label_text[0],tio_text(TT_MUSIC_LYRICS,0)));return k;}}
+  return 0;}
+static void feedback_case(void){
+  reset(SMASHED,false);m8_tail_at(menu)->canary^=1u;assert(m8_tail(menu));   /* armed again: the armed life */
+  label_distinct=true;label_made=0;memset(label_text,0,sizeof label_text);
+  uint32_t seq=1;dispatch_ok(music_state(TM_OPEN,seq++,true));assert(tm_slot_visible(&stale_music)&&label_made==4);
+  frame_at(clock_ms+TIO_HINT_MS+100);assert(!shown()&&!strcmp(label_text[2],"Song \xc2\xb7 Band")&&track_rgb==TIO_LENS_MID);   /* the track */
+  const unsigned screen=n.screen,holds=n.holds;
+  // 1. A lens press on a playing song: Paused at once, from the press, for TIO_FEEDBACK_MS; its CLOCK 300 ms later is the
+  //    echo and is not shown again, so the second ends where the press's ends; then the hint the press re-armed returns.
+  uint32_t p=clock_ms+50;clock_ms=p;{HostEvent e=key(TIO_STOCK_KEY_CONFIRM);assert(tm_handle_event(&e));}
+  frame_at(p+40);assert(shown()==TM_FB_PAUSED);
+  clock_ms=p+300;dispatch_ok(music_state(TM_CLOCK,seq++,false));
+  frame_at(p+990);assert(shown()==TM_FB_PAUSED);
+  frame_at(p+1040);assert(!shown()&&!strcmp(label_text[2],tio_text(TT_MUSIC_CONTROLS_PLAY,0))&&track_rgb==TIO_LENS_HIGH);
+  // 2. A flip made elsewhere (playing again): shown, while awake.
+  clock_ms=p+1500;dispatch_ok(music_state(TM_CLOCK,seq++,true));frame_at(p+1540);assert(shown()==TM_FB_PLAYING);
+  // 3. The wheel: Next at once, then Previous (after the music lockout) replaces it for its own second.
+  tm_slot_wheel(&stale_music,400);frame_at(p+1600);assert(shown()==TM_FB_NEXT);
+  clock_ms=p+2200;tm_slot_wheel(&stale_music,-400);frame_at(p+2240);assert(shown()==TM_FB_PREVIOUS);
+  frame_at(p+3240);assert(!shown());
+  // 4. A phone button's command the iPhone accepted (media_native.c): Pause shows Paused; a command with no glyph shows nothing.
+  clock_ms=p+3300;tm_feedback_remote(1);frame_at(p+3340);assert(shown()==TM_FB_PAUSED);
+  frame_at(p+4400);tm_feedback_remote(7);frame_at(p+4440);assert(!shown());
+  assert(n.screen==screen&&n.holds==holds);   /* none of it woke the display or took a power hold */
+  // 5. Asleep (no contact for 30 s): a phone command, a CLOCK flip and a wheel step arm nothing and wake nothing; the wake press
+  //    (TM_RESUME) that follows within the second shows nothing either.
+  frame_at(p+40000);const unsigned off=n.force_off,screen2=n.screen,holds2=n.holds;assert(off>0);
+  clock_ms=p+40100;tm_feedback_remote(0);dispatch_ok(music_state(TM_CLOCK,seq++,false));tm_slot_wheel(&stale_music,400);
+  run_timers();assert(n.screen==screen2&&n.holds==holds2);
+  clock_ms=p+40600;{HostEvent e=key(TIO_STOCK_KEY_CONFIRM);assert(tm_handle_event(&e));}assert(n.screen==screen2+1);   /* the press (past the wheel's lockout) wakes */
+  {uint8_t r[32];frame_at(p+40640);assert(!shown()&&reply_data(r,sizeof r)==32&&r[5]==TM_RESUME);}   /* it was the wake press */
+  // 6. Back closes the page with no feedback; reopened with no song, the waiting card: a press, a wheel step and a phone
+  //    command show nothing.
+  clock_ms=p+41400;{HostEvent e=key(TIO_STOCK_KEY_BACK);assert(tm_handle_event(&e));}frame_at(p+41500);assert(!tm_slot_visible(&stale_music));
+  label_made=0;memset(label_text,0,sizeof label_text);   /* the reopened page makes its four labels again */
+  assert(tm_slot_open(&stale_music)&&label_made==4);frame_at(p+42700);   /* back ended the session (close_view): the page opens as the waiting card */
+  assert(!shown()&&!strcmp(label_text[2],tio_text(TT_MUSIC_CONTROLS_PLAY,0)));   /* the waiting card's entry hint */
+  clock_ms=p+46000;{HostEvent e=key(TIO_STOCK_KEY_CONFIRM);assert(tm_handle_event(&e));}tm_feedback_remote(0);
+  frame_at(p+46040);assert(!shown());
+  clock_ms=p+46700;tm_slot_wheel(&stale_music,400);frame_at(p+46740);assert(!shown());
+  // ... and nothing armed there shows when the song arrives within the second (an OPEN turns the waiting card into the song).
+  clock_ms=p+46800;dispatch_ok(music_state(TM_OPEN,seq++,true));frame_at(p+46840);assert(!shown()&&!strcmp(label_text[0],tio_text(TT_MUSIC_LYRICS,0)));
+  label_distinct=false;tm_slot_destroy(NULL);
+}
+
 int main(void){
   unsigned runs=0;
   /* SMASHED first: there a skipped canary check finds live slots and fails an assertion; in FILL it would follow the fill
@@ -479,12 +543,15 @@ int main(void){
   }
   live_case(LIVE_MUSIC);live_case(LIVE_CAMERA);runs+=2;
   track_row_case();
+  feedback_case();
   reset(FILL,false);
   printf("PASS unarmed services: app, camera, focus and music on %u unarmed menus (fill intact or canary smashed with stale slots, "
          "menu held or made by stock, and canary smashed under an open music or camera page): menu and stale slots byte-identical, "
          "a live page controller untouched by every tail lookup, no power hold, launcher state, screen wake, widget or tile resync; "
          "app launch TAP_DENIED (query, install, remove and stop answered), music every op TM_BUSY, camera open TC_BUSY and session ops TC_SESSION (hello answered), "
          "focus start/peek accepted with no page; only the app and focus singletons allocate, once; "
-         "the armed music page draws a wrapping track as one row that fits its label\n",runs);
+         "the armed music page draws a wrapping track as one row that fits its label; "
+         "TMG25 feedback on the armed page: a lens press, a wheel step, a phone command and a CLOCK flip show their glyph and word for 1000 ms, "
+         "the press's own CLOCK is not shown again, nothing when asleep, on the wake press, on back or on the waiting card, never a wake\n",runs);
   return 0;
 }

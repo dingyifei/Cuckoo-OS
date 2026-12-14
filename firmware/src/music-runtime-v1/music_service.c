@@ -6,6 +6,7 @@
 #include "../navigation-runtime-v1/nav_text.h"
 #include "music_input.h"
 #include "music_layout.h"
+#include "music_feedback.h"
 #include "../common-v1/tio_hint.h"
 #include "../navigation-runtime-v1/nav_lvgl.h"
 #include "../navigation-runtime-v1/menu9.h"
@@ -26,6 +27,7 @@ typedef struct {
  Frame frames[2];unsigned front;uint32_t token,last_frame,last_check,last_event,last_wheel;
  uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_tries,shown_slot,rows_px16;bool shown_ok,shown_next,retired,closing,waiting,focus_transition;TMInput input;
  const void *card,*stock16;   /* the page's two 16 px fonts: turbo-px16 (NULL when the page keeps stock) and stock's, menu_font(16, 0) */
+ TMFeedback fb;               /* TMG25: the glyph and word a command shows for TIO_FEEDBACK_MS (music_feedback.h) */
 } Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern void stream_timer_delete(void *),*stream_event_user(void *),*stream_add_event(void *,void (*)(void *),uint32_t,void *);
@@ -67,6 +69,10 @@ static void emit(Control *c,unsigned event,unsigned result,uint32_t sid,uint32_t
  memcpy(out+pos,prefix,sizeof prefix-1);pos+=sizeof prefix-1;for(unsigned i=0;i<32;i++){out[pos++]=hex[raw[i]>>4];out[pos++]=hex[raw[i]&15];}memcpy(out+pos,suffix,sizeof suffix-1);pos+=sizeof suffix-1;(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,pos,NULL);
 }
 static void request(Control *c,unsigned event){if(!c)return;c->request_id++;if(!c->request_id)c->request_id=1;c->event=event;c->event_tries=0;c->last_event=0;}
+/* TMG25 feedback (music_feedback.h): armed only on an awake page that is not the waiting card, so it never wakes the display;
+ * the page's timer draws it on its next frame. */
+static bool feedback_ok(const Control *c){return c&&c->root&&!c->closing&&c->music.awake&&!c->waiting;}
+static void feedback(Control *c,unsigned kind){if(feedback_ok(c))tm_fb_show(&c->fb,kind,stream_tick());}
 static void close_view(Control *c,bool notify){if(!c)return;release(c);c->music.active=c->music.awake=false;c->waiting=false;if(c->root)c->closing=true;if(notify)request(c,TM_VIEW_CLOSED);}
 static void deleted(void *e){Control *c=stream_event_user(e);if(!c)return;c->root=NULL;c->canvas=NULL;for(unsigned i=0;i<TM_LABELS;i++)c->labels[i]=NULL;close_view(c,false);c->closing=false;}
 static void copy_text(char *out,size_t cap,const char *text){size_t n=strlen(text);if(n>=cap)n=cap-1;memcpy(out,text,n);out[n]=0;}
@@ -109,16 +115,19 @@ static bool render(Control *c,uint32_t now){unsigned lang=tio_lang();if(!c->root
   if(!c->music.lyrics_ready)copy_text(cur,TM_CUR_RAW,tio_text(TT_MUSIC_LYRICS,lang));}
  tm_clean(cur);tm_clean(next);
  TMFit fit=tm_fit_current(cur,f->current,sizeof f->current);tm_one_line(next,TIO_CORE_W,TM_NEXT_FONT,f->next,sizeof f->next);
- /* Band T: the control hint (lens-high, fading) for TIO_HINT_MS after entry and every input, else the track in lens-mid. */
- bool hint=tio_hint_visible(&c->hint,now);uint32_t color=hint?tio_hint_color(&c->hint,now):TIO_LENS_MID;
+ /* Band T: a command's feedback word (lens-high) for TIO_FEEDBACK_MS (TMG25), else the control hint (lens-high, fading) for
+  * TIO_HINT_MS after entry and every input, else the track in lens-mid. */
+ const unsigned fb=c->waiting?TM_FB_NONE:tm_fb_now(&c->fb,now);
+ bool hint=tio_hint_visible(&c->hint,now);uint32_t color=fb?TIO_LENS_HIGH:hint?tio_hint_color(&c->hint,now):TIO_LENS_MID;
  /* The row's text is put together in `next` (free once f->next is cut), within the track's own size, then cut to one line into f->track. */
  char *t=next;_Static_assert(sizeof next>=sizeof f->track,"the track's text fits the scratch row");
- if(hint)copy_text(t,sizeof f->track,tio_text(c->music.playing?TT_MUSIC_CONTROLS_PAUSE:TT_MUSIC_CONTROLS_PLAY,lang));
+ if(fb)copy_text(t,sizeof f->track,tio_text(tm_fb_text(fb),lang));
+ else if(hint)copy_text(t,sizeof f->track,tio_text(c->music.playing?TT_MUSIC_CONTROLS_PAUSE:TT_MUSIC_CONTROLS_PLAY,lang));
  else {const char *title=c->waiting?tio_text(TT_MUSIC_TITLE,lang):c->music.title;size_t n=0;while(n<sizeof f->track-1&&title[n]&&n<95){t[n]=title[n];n++;}
   if(!c->waiting&&c->music.artist[0]&&n+8<sizeof f->track){t[n++]=' ';t[n++]=(char)0xc2;t[n++]=(char)0xb7;t[n++]=' ';for(unsigned k=0;k<80&&c->music.artist[k]&&n<sizeof f->track-1;k++)t[n++]=c->music.artist[k];}
   t[n]=0;}
  tm_track_line(t,f->track,sizeof f->track);
- tm_art_tile(c->music.cover_ready?c->music.cover:NULL,f->pixels);
+ if(fb)tm_feedback_tile(fb,f->pixels);else tm_art_tile(c->music.cover_ready?c->music.cover:NULL,f->pixels);   /* the glyph instead of the cover (TMG25) */
  c->api.buffer(NULL,c->canvas,f->pixels,TM_ART,TM_ART);
  /* Each 16 px row's font for its text (option b, text_px16); row_font writes only a change. A hidden row keeps its last choice. */
  if(c->card){row_font(c,TM_ROW_TRACK,text_px16(f->track));if(fit.next)row_font(c,TM_ROW_NEXT,text_px16(f->next));
@@ -154,7 +163,7 @@ static bool enter(Control *c){if(!owns(c)||!paired()||c->closing)return false;
    c->api.place(NULL,c->labels[i],rects[i].x,rects[i].y,rects[i].w,rects[i].h);if(c->api.clip_text)c->api.clip_text(NULL,c->labels[i]);
    if(c->api.color)c->api.color(NULL,c->labels[i],colors[i]);}}
  rows_font(c);
- c->shown_ok=false;c->track_color=TIO_LENS_MID;tio_hint_init(&c->hint);tio_hint_enter(&c->hint,stream_tick());
+ c->shown_ok=false;c->track_color=TIO_LENS_MID;tio_hint_init(&c->hint);tio_hint_enter(&c->hint,stream_tick());tm_fb_clear(&c->fb);
  if(!stream_add_event(c->root,deleted,TIO_STOCK_EVENT_DELETE,c))goto fail;
  if(!render(c,stream_tick()))goto fail;c->api.visible(NULL,c->root,true);if(!wake(c))goto fail;return true;
  fail:c->api.destroy(NULL,c->root);c->root=NULL;release(c);return false;
@@ -177,15 +186,22 @@ bool tm_slot_visible(TMMusicSlot *s){Control *c=s?s->control:NULL;return c&&c->r
 /* Tile state: the last playing flag and title the phone sent, and how long ago it last spoke. Read only. */
 void tm_slot_live(TMMusicSlot *s,uint32_t now,TSLive *out){Control *c=s?s->control:NULL;if(!c||!out)return;out->music_playing=c->music.playing;out->music_age_ms=(uint32_t)(now-c->music.last_contact);out->music_title=c->music.title;}
 bool tm_slot_open(TMMusicSlot *s){Control *c=control(s);if(!c)return false;c->waiting=!c->music.active;if(!enter(c))return false;request(c,TM_RESUME);return true;}
-void tm_slot_wheel(TMMusicSlot *s,int delta){Control *c=s?s->control:NULL;if(!c||!c->root||c->closing)return;tio_hint_input(&c->hint,stream_tick());int step=tm_input_wheel(&c->input,delta,stream_tick());if(step)request(c,step>0?TM_NEXT:TM_PREV);}
+void tm_slot_wheel(TMMusicSlot *s,int delta){Control *c=s?s->control:NULL;if(!c||!c->root||c->closing)return;tio_hint_input(&c->hint,stream_tick());int step=tm_input_wheel(&c->input,delta,stream_tick());if(step){request(c,step>0?TM_NEXT:TM_PREV);feedback(c,step>0?TM_FB_NEXT:TM_FB_PREVIOUS);}}
 bool tm_handle_event(void *e){void *vm=stream_event_user(e);TMMusicSlot *s=slot_of(ptr(vm,TIO_STOCK_MANAGER_MENU));Control *c=s?s->control:NULL;if(!c||!c->root||!owns(c)||native_event_code(e)!=TIO_STOCK_EVENT_KEY)return false;unsigned key=native_event_key(e);
- if(key==TIO_STOCK_KEY_BACK)close_view(c,true);else if(key==TIO_STOCK_KEY_CONFIRM){tio_hint_input(&c->hint,stream_tick());if(tm_input_press(&c->input,stream_tick())){if(!c->music.awake){(void)wake(c);request(c,TM_RESUME);}else request(c,c->music.playing?TM_PAUSE:TM_PLAY);}}else return false;nav_stop_event(e);return true;}
+ if(key==TIO_STOCK_KEY_BACK)close_view(c,true);else if(key==TIO_STOCK_KEY_CONFIRM){tio_hint_input(&c->hint,stream_tick());if(tm_input_press(&c->input,stream_tick())){if(!c->music.awake){(void)wake(c);request(c,TM_RESUME);}   /* the wake press: no feedback */
+  else{const bool pause=c->music.playing;request(c,pause?TM_PAUSE:TM_PLAY);feedback(c,pause?TM_FB_PAUSED:TM_FB_PLAYING);}}}else return false;nav_stop_event(e);return true;}
 TIOImageResult tm_file_receive(const TIONativeFile *f,TIOCopyEnqueue enqueue){static const char name[]="turbo-music.tmu";if(!f||memcmp(f->filename,name,sizeof name))return TIO_FOREIGN;TMPacket p;if(f->complete!=1||f->received!=f->declared||!tm_decode(f->data,f->received,&p))return TIO_BAD_SIZE;if(!enqueue)return TIO_UI_FAILED;TIONativeMessage m={.id=TM_MESSAGE,.data=f->data,.bytes=f->received,.release=NULL};return enqueue(TIO_STOCK_QUEUE_LAUNCHER,&m)==0?TIO_OK:TIO_BUSY;}
 bool tm_message_is_ours(const TIONativeMessage *m){return m&&m->id==TM_MESSAGE;}
 void tm_message_dispatch(const TIONativeMessage *m){TMPacket q;if(!tm_message_is_ours(m)||m->release||m->reserved||m->context||!paired()||!tm_decode(m->data,m->bytes,&q))return;
  void *vm=manager(),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);if(!app&&home())app=nav_ensure_menu(vm);Control *c=control(slot_of(app));if(!c){emit(NULL,TM_ACK,TM_BUSY,q.sid,q.generation,q.sequence);return;}
  enum TMResult r=TM_OK;if(q.op==TM_OPEN&&(!home()||c->closing||tn_slot_visible(navslot(app))||m8_tail_busy(app)))r=TM_BUSY;
- bool duplicate=q.sid==c->music.sid&&q.sequence==c->music.sequence&&q.crc==c->music.last_crc;
- if(r==TM_OK){r=tm_receive(&c->music,&q,stream_tick());if(r==TM_OK&&!duplicate){if(q.op==TM_OPEN){c->waiting=false;if(!enter(c)){close_view(c,false);r=TM_BUSY;}}else if(q.op==TM_CLOSE)close_view(c,false);}}
+ bool duplicate=q.sid==c->music.sid&&q.sequence==c->music.sequence&&q.crc==c->music.last_crc,was_playing=c->music.playing;
+ if(r==TM_OK){r=tm_receive(&c->music,&q,stream_tick());if(r==TM_OK&&!duplicate){if(q.op==TM_OPEN){c->waiting=false;if(!enter(c)){close_view(c,false);r=TM_BUSY;}}else if(q.op==TM_CLOSE)close_view(c,false);
+   /* TMG25: a play/pause flip made anywhere else shows its feedback, unless it echoes the one just shown (music_feedback.h). */
+   else if(q.op==TM_CLOCK&&c->music.playing!=was_playing&&feedback_ok(c))(void)tm_fb_flip(&c->fb,c->music.playing,stream_tick());}}
  emit(c,TM_ACK,r,q.sid,q.generation,q.sequence);
 }
+/* TMG25, LVGL thread (media-v1/media_native.c): a phone-button remote command (a RemoteCommandID) the iPhone accepted. The page
+ * shows its feedback only while it is awake on the menu it owns, and not on the waiting card; nothing else changes. */
+void tm_feedback_remote(unsigned command){void *app=ptr(manager(),TIO_STOCK_MANAGER_MENU);TMMusicSlot *s=app?slot_of(app):NULL;Control *c=s?s->control:NULL;
+ if(c&&owns(c))feedback(c,tm_fb_for_remote(command,c->music.playing));}

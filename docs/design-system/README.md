@@ -91,6 +91,7 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
 **5. Hints are transient.**
 - Control hints ("Wheel: previous / next · Tap: pause") appear in band T at `lens-high` for `lens-hint-ms` (3 s) after a page opens or after the last input, then disappear.
 - They never occupy band B. A permanent footer would spend the most valuable row on text that is read once.
+- A command's confirmation is transient too: on the Music page a glyph and a word in band T at `lens-high` for `lens-feedback-ms` (1 s), then the hint or the track returns (LyricStack, TMG25).
 
 **6. Motion.** Focus and caret moves use `lens-move-ms` (160ms ease-out, or 120ms on a page change). The map blends in 180ms. There is no ambient or looping animation, and nothing moves while the wearer isn't giving input, except live data.
 
