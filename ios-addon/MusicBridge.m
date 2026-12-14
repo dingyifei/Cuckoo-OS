@@ -105,13 +105,15 @@ static const NSTimeInterval TMBusyRetryWindow=2,TMBusyRetryGap=.5;static const u
 }
 - (BOOL)consume:(NSDictionary *)e{NSString *type=e[@"eventType"];if([@[@"fileShareSuccess",@"fileShareFailed"]containsObject:type]){if(![e[@"device"]isKindOfClass:NSDictionary.class]||![e[@"device"][@"id"]isEqual:_peer]||![e[@"role"]isEqual:@"sender"])return NO;if(!_nativeTask&&_packet){if(_early.count<8)[_early addObject:e];return NO;}if(![e[@"taskId"]isEqual:_nativeTask])return NO;if([type isEqual:@"fileShareFailed"]){[self fail:TIOText(@"音乐传输失败")];return YES;}if(![e[@"fileName"]isEqual:@"turbo-music.tmu"])return NO;_fileDone=YES;[self finish];return YES;}
  NSDictionary *q;if(!TMMusicReply(e,&q))return NO;BOOL peerMatch=[e[@"message"][@"deviceId"]isEqual:TIOProtocolDevice()];TDPDiagRecord(@"reply_match",@{@"deviceMatch":@(peerMatch),@"eventCode":q[@"event"],@"result":q[@"result"],@"ready":q[@"active"],@"foreground":q[@"awake"],@"sid":q[@"sid"],@"revision":q[@"generation"],@"packet":q[@"sequence"],@"request":q[@"request"]});if(!peerMatch)return YES;
+ // A repeated lens request id is dropped, except a RESUME while no session is up and nothing is in flight: the lens retries
+ // it with the same id, and a first copy that opened nothing (the player dropped it) must not be final.
  unsigned event=[q[@"event"]unsignedIntValue];if(event){
   BOOL oldSession=[_peer isEqual:e[@"message"][@"deviceId"]]&&[q[@"sid"] unsignedIntValue]!=_sid;
   if(event>=TM_PLAY&&event<=TM_PREV&&(oldSession||(![q[@"active"] boolValue]&&[q[@"awake"] boolValue]))){
    NSMutableDictionary *resume=[q mutableCopy];resume[@"event"]=@(TM_RESUME);q=resume;event=TM_RESUME;
   }
   if(event==TM_RESUME&&_failed&&![self recover])return YES;
-  if(![self setup])return YES;if(event!=TM_RESUME&&([q[@"sid"]unsignedIntValue]!=_sid||[q[@"generation"]unsignedIntValue]!=_gen))return YES;NSNumber *key=q[@"request"];if(![_commands containsObject:key]){[_commands addObject:key];if(_commands.count>128)[_commands removeObjectAtIndex:0];if(event==TM_VIEW_CLOSED){_active=NO;_needOpen=NO;}if(self.command)self.command(q);}return YES;}
+  if(![self setup])return YES;if(event!=TM_RESUME&&([q[@"sid"]unsignedIntValue]!=_sid||[q[@"generation"]unsignedIntValue]!=_gen))return YES;NSNumber *key=q[@"request"];if(![_commands containsObject:key]||(event==TM_RESUME&&!_active&&!_packet)){[_commands addObject:key];if(_commands.count>128)[_commands removeObjectAtIndex:0];if(event==TM_VIEW_CLOSED){_active=NO;_needOpen=NO;}if(self.command)self.command(q);}return YES;}
  if(!_packet||[q[@"sid"]unsignedIntValue]!=_sid||[q[@"generation"]unsignedIntValue]!=_sendingGen||[q[@"sequence"]unsignedIntValue]!=_seq)return YES;
  unsigned result=[q[@"result"]unsignedIntValue];
  if(result!=TM_OK){

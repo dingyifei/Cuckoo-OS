@@ -131,6 +131,19 @@ static BOOL Recovery(unsigned k){
   BOOL restored=GM.sid>old&&GM.event_ack==71&&Controls==0&&Count(at,TM_OPEN,TM_OK)==1;
   unsigned before=Logged;[TB consume:MusicReply(TM_PAUSE,TM_OK,3,GM.sid,GM.generation+1,0,72)];Step(.3);
   return restored&&Controls==0&&GM.event_ack==71&&before==Logged;}
+ if(k==9){
+  // L3-3: no session (the page was closed). The first RESUME reaches the player, which opens nothing (it dropped the
+  // resume); the lens's retry with the same request id reaches it again and opens; once that OPEN is queued, a further copy
+  // is dropped as a duplicate.
+  Closed();__block unsigned resumes=0;__block BOOL opens=NO;
+  TB.command=^(NSDictionary *q){if([q[@"event"] unsignedIntValue]!=TM_RESUME)return;resumes++;Request=[q[@"request"] unsignedIntValue];if(opens)[TB reopen];};
+  [TB consume:MusicReply(TM_RESUME,TM_OK,2,0,0,0,90)];Step(.3);BOOL first=resumes==1&&!TB.active;
+  opens=YES;at=Logged;[TB consume:MusicReply(TM_RESUME,TM_OK,2,0,0,0,90)];BOOL retried=resumes==2&&TB.active;
+  [TB consume:MusicReply(TM_RESUME,TM_OK,2,0,0,0,90)];Step(.3);
+  printf("L3-3 repeated RESUME without a session: first dropped by the player %d, retry opens %d, copy after the OPEN dropped %d\n",
+   first,retried,resumes==2&&Count(at,TM_OPEN,TM_OK)==1&&GM.event_ack==90);
+  return first&&retried&&resumes==2&&Count(at,TM_OPEN,TM_OK)==1&&GM.event_ack==90;
+ }
  for(unsigned i=0;i<2;i++){GM.active=false;[TB changed];Step(.3);
   [TB consume:MusicReply(i?TM_PREV:TM_PAUSE,TM_OK,2,0,0,0,60+i)];Step(.3);
   if(!GM.active||GM.event_ack!=60+i||Controls)return NO;}
@@ -145,6 +158,7 @@ int main(void){
 
   BOOL recovered=YES;
   for(NSNumber *n in @[@1,@2,@3,@4,@5,@7,@8]){BOOL ok=Recovery(n.unsignedIntValue);printf("T%u bridge recovery: %s\n",n.unsignedIntValue,ok?"PASS":"FAIL");recovered&=ok;}
+  recovered&=Recovery(9);
   CHECK(recovered);
   // 0. The note before anything is synced, per what the phone knows of the glasses. A status was read (any caps: every
   //    firmware that answers one has TMU1) or music from any app is latched: nothing sent yet. No status (caps 0): a
