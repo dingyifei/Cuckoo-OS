@@ -1,0 +1,231 @@
+// Album covers for songs from the glasses (C38, CoverLookup.m): the match rule (a wrong cover is worse than none), the text
+// folding, the storefront order, the search request's shape (only title and artist leave the phone), the answer parser on a
+// synthetic fixture (argv[1], tests/fixtures/itunes), and the lookup's caches, storefront fallback, retry hints and back-off
+// on a fake transport with a virtual clock. No request reaches the network: the only transport is the fake below, and
+// TMSpotifyDefaultHTTP (SpotifyHTTP.m is not linked) aborts if anything asks for it.
+#import <Foundation/Foundation.h>
+#import "CoverLookup.h"
+#include "media_codec.h"
+#include <stdio.h>
+#include <stdlib.h>
+static unsigned Checks;
+#define CHECK(x) do { Checks++; if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();} } while(0)
+TMSpotifyHTTP TMSpotifyDefaultHTTP(void){return ^(NSURLRequest *r,TMSpotifyHTTPDone done){fprintf(stderr,"FAIL: the real transport was asked for %s\n",r.URL.host.UTF8String);abort();};}
+
+static NSString *ArtURL(NSString *tag){return [NSString stringWithFormat:@"https://is1-ssl.mzstatic.com/image/thumb/Music/fixture/%@/100x100bb.jpg",tag];}
+static NSDictionary *C(NSString *title,NSString *artist,NSString *album,uint32_t ms,NSString *tag){return @{@"title":title,@"artist":artist,@"album":album,@"duration_ms":@(ms),@"art":[NSURL URLWithString:ArtURL(tag)]};}
+static NSDictionary *Song(NSString *title,NSString *artist,NSString *album,uint32_t ms,unsigned cut){return @{@"title":title,@"artist":artist,@"album":album,@"duration_ms":@(ms),@"truncated":@(cut)};}
+static NSString *Tag(NSURL *u){return u?u.pathComponents[u.pathComponents.count-2]:nil;}   // the fixture's image tag
+static NSString *Pick(NSArray *candidates,NSDictionary *song){return Tag(TMITunesPick(candidates,song));}
+
+static void Fold(void){
+ CHECK([TMCoverFold(@"Ｍｏｒｎｉｎｇ　Ｓｉｇｎａｌ",NO) isEqual:@"morningsignal"]);   // full width, case, spaces
+ CHECK([TMCoverFold(@"Café Déjà-Vu!",NO) isEqual:TMCoverFold(@"cafe deja vu",NO)]);   // diacritics, punctuation
+ CHECK([TMCoverFold(@"後來",NO) isEqual:TMCoverFold(@"后来",NO)]&&[TMCoverFold(@"愛情轉移",NO) isEqual:TMCoverFold(@"爱情转移",NO)]);   // Traditional to Simplified
+ NSString *plain=TMCoverFold(@"Morning Signal",NO);
+ for(NSString *tagged in @[@"Morning Signal (feat. Guest Singer)",@"Morning Signal [Explicit]",@"Morning Signal - Remastered 2011",@"Morning Signal (2011 Remaster)",
+                           @"Morning Signal (with Guest Singer)",@"Morning Signal (Ft. Guest) [Explicit]",@"Morning Signal（feat. Guest）",@"Morning Signal 【Explicit】"])
+  CHECK([TMCoverFold(tagged,NO) isEqual:plain]);
+ CHECK([TMCoverFold(@"First Album - Single",NO) isEqual:TMCoverFold(@"First Album",NO)]&&[TMCoverFold(@"First Album - EP",NO) isEqual:TMCoverFold(@"First Album",NO)]);
+ // Another recording keeps its words: live, acoustic, a version name.
+ for(NSString *other in @[@"Morning Signal (Live)",@"Morning Signal - Live",@"Morning Signal (Acoustic)",@"Morning Signal - Radio Edit"])CHECK(![TMCoverFold(other,NO) isEqual:plain]);
+ CHECK([TMCoverFold(@"(feat. Somebody)",NO) length]);   // a title that is only a tag keeps it
+ CHECK([TMCoverFold(@"Morning Signal (feat. Guest)",YES) isEqual:@"morningsignalfeatguest"]);
+ CHECK([TMCoverFold(@"  ",NO) isEqual:@""]&&[TMCoverFold((id)NSNull.null,NO) isEqual:@""]);
+ NSArray *a=TMCoverArtists(@"Example Artist & Guest Singer, Third One feat. Fourth / Fifth、Sixth; Seventh ft. Eighth");
+ CHECK([a isEqual:(@[@"exampleartist",@"guestsinger",@"thirdone",@"fourth",@"fifth",@"sixth",@"seventh",@"eighth"])]);
+ CHECK([TMCoverArtists(@"Daft Signal") isEqual:@[@"daftsignal"]]&&[TMCoverArtists(@"Featuring Band") isEqual:@[@"featuringband"]]);   // no split inside a word or at the start
+ printf("fold: full width, diacritics, Traditional/Simplified, release tags dropped, recordings kept, artists split\n");
+}
+
+static void Rule(void){
+ NSArray *one=@[C(@"Morning Signal",@"Example Artist",@"First Album",201000,@"a1")];
+ // 1. Exact.
+ CHECK([Pick(one,Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0)) isEqual:@"a1"]);
+ // 2. A feat. tag on one side only, either side; the song's first artist is one of the candidate's.
+ NSArray *feat=@[C(@"Night Signal (feat. Guest Singer)",@"Example Artist & Guest Singer",@"Night Signal - Single",185000,@"b6")];
+ CHECK([Pick(feat,Song(@"Night Signal",@"Example Artist",@"Some Playlist",185500,0)) isEqual:@"b6"]);
+ CHECK([Pick(@[C(@"Night Signal",@"Example Artist",@"Night Signal",185000,@"b7")],Song(@"Night Signal (feat. Guest Singer)",@"Example Artist, Guest Singer",@"",184000,0)) isEqual:@"b7"]);
+ CHECK([Pick(feat,Song(@"Night Signal",@"Guest Singer",@"",185000,0)) isEqual:@"b6"]);   // the song's first artist is the candidate's second
+ // 3. A title the glasses cut (TMN_TRUNC_TITLE): its start is enough; unmarked, only a whole title. A cut inside the tag too.
+ CHECK([Pick(one,Song(@"Morning Sig",@"Example Artist",@"First Album",201000,TMN_TRUNC_TITLE)) isEqual:@"a1"]);
+ CHECK(!Pick(one,Song(@"Morning Sig",@"Example Artist",@"First Album",201000,0)));
+ CHECK([Pick(feat,Song(@"Night Signal (feat. Gue",@"Example Artist",@"",185000,TMN_TRUNC_TITLE)) isEqual:@"b6"]);
+ CHECK([Pick(one,Song(@"Morning Signal",@"Exam",@"First Album",201000,TMN_TRUNC_ARTIST)) isEqual:@"a1"]);   // a cut single artist: its start
+ CHECK(!Pick(one,Song(@"Morning Signal",@"Exam, Other",@"First Album",201000,TMN_TRUNC_ARTIST)));          // a cut list: its first name is whole
+ CHECK([Pick(one,Song(@"Morning Signal",@"Example Artist",@"First Al",0,TMN_TRUNC_ALBUM)) isEqual:@"a1"]);   // a cut album: its start
+ // 4. A full-width and Traditional/Simplified pair.
+ CHECK([Pick(@[C(@"后来",@"Example Artist",@"Album",240000,@"c1")],Song(@"後來",@"Ｅｘａｍｐｌｅ　Ａｒｔｉｓｔ",@"",241000,0)) isEqual:@"c1"]);
+ // 5. The same title by another artist: no cover.
+ CHECK(!Pick(@[C(@"Morning Signal",@"Other Band",@"First Album",201000,@"d1")],Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0)));
+ // 6. The same title and artist, 30 s longer and another album (another recording): no cover. 2 s is the edge.
+ CHECK(!Pick(@[C(@"Morning Signal",@"Example Artist",@"Live at the Hall",231000,@"e1")],Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0)));
+ CHECK([Pick(@[C(@"Morning Signal",@"Example Artist",@"Other",203000,@"e2")],Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0)) isEqual:@"e2"]);
+ CHECK(!Pick(@[C(@"Morning Signal",@"Example Artist",@"Other",203001,@"e3")],Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0)));
+ // 7. An album match with the duration unknown: cover. 8. Duration unknown and no album: none.
+ CHECK([Pick(one,Song(@"Morning Signal",@"Example Artist",@"First Album",0,0)) isEqual:@"a1"]);
+ CHECK(!Pick(one,Song(@"Morning Signal",@"Example Artist",@"",0,0)));
+ CHECK(!Pick(@[C(@"Morning Signal",@"Example Artist",@"Other",0,@"f1")],Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0)));   // the candidate's duration unknown
+ // 9. Several pass: the album match wins, then the smallest gap, then Apple's order.
+ NSArray *two=@[C(@"Morning Signal",@"Example Artist",@"Hits Collection",201000,@"g1"),C(@"Morning Signal",@"Example Artist",@"First Album",202500,@"g2")];
+ CHECK([Pick(two,Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0)) isEqual:@"g2"]);
+ NSArray *gaps=@[C(@"Morning Signal",@"Example Artist",@"A",202000,@"h1"),C(@"Morning Signal",@"Example Artist",@"B",200500,@"h2"),C(@"Morning Signal",@"Example Artist",@"C",201500,@"h3")];
+ CHECK([Pick(gaps,Song(@"Morning Signal",@"Example Artist",@"Other",201000,0)) isEqual:@"h2"]);
+ NSArray *ties=@[C(@"Morning Signal",@"Example Artist",@"First Album",0,@"i1"),C(@"Morning Signal",@"Example Artist",@"First Album",0,@"i2")];
+ CHECK([Pick(ties,Song(@"Morning Signal",@"Example Artist",@"First Album",0,0)) isEqual:@"i1"]);
+ // No title or no artist: none. Junk in the list is skipped.
+ CHECK(!Pick(one,Song(@"",@"Example Artist",@"First Album",201000,0))&&!Pick(one,Song(@"Morning Signal",@"",@"First Album",201000,0)));
+ CHECK([Pick(@[@"junk",@{@"title":@"Morning Signal"},one[0]],Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0)) isEqual:@"a1"]);
+ printf("rule: exact, feat. either side, cut title/artist/album, width and script, other artist none, 30 s gap none, album with no duration, ranking\n");
+}
+
+static void Parse(const char *dir){
+ NSString *root=@(dir);
+ NSArray *found=TMITunesCandidates([NSData dataWithContentsOfFile:[root stringByAppendingPathComponent:@"search_answer.json"]]);
+ // 10. The music video, the http artwork, the artwork on another host and the result without artwork are left out.
+ CHECK(found.count==2&&[Tag(found[0][@"art"]) isEqual:@"a1"]&&[Tag(found[1][@"art"]) isEqual:@"b6"]);
+ CHECK([found[0][@"title"] isEqual:@"Morning Signal"]&&[found[0][@"album"] isEqual:@"First Album"]&&[found[0][@"duration_ms"] isEqual:@201000]);
+ CHECK([Tag(TMITunesPick(found,Song(@"Morning Signal",@"Example Artist",@"First Album",201400,0))) isEqual:@"a1"]);
+ NSArray *empty=TMITunesCandidates([NSData dataWithContentsOfFile:[root stringByAppendingPathComponent:@"search_empty.json"]]);
+ CHECK(empty&&!empty.count&&!TMITunesPick(empty,Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0)));
+ CHECK(!TMITunesCandidates([@"<html>busy</html>" dataUsingEncoding:NSUTF8StringEncoding])&&!TMITunesCandidates([@"[1,2]" dataUsingEncoding:NSUTF8StringEncoding])&&
+       !TMITunesCandidates([@"{\"results\":7}" dataUsingEncoding:NSUTF8StringEncoding])&&!TMITunesCandidates(NSData.data)&&!TMITunesCandidates(nil));
+ for(NSString *bad in @[@"http://is1-ssl.mzstatic.com/a.jpg",@"https://images.example.com/a.jpg",@"https://mzstatic.com.example.net/a.jpg",@"https://is1.mzstatic.com:8443/a.jpg",
+                        @"https://user:pass@is1.mzstatic.com/a.jpg",@"https://is1.mzstatic.com/a.jpg#x",@"ftp://is1.mzstatic.com/a.jpg"])CHECK(!TMITunesArtAllowed([NSURL URLWithString:bad]));
+ CHECK(TMITunesArtAllowed([NSURL URLWithString:@"https://is1-ssl.mzstatic.com/a.jpg"])&&TMITunesArtAllowed([NSURL URLWithString:@"https://mzstatic.com:443/a.jpg"])&&!TMITunesArtAllowed(nil));
+ printf("parse: fixture gives 2 of 6 results; empty, malformed and unsafe artwork give none\n");
+}
+
+static void Storefronts(void){
+ // 11. By script, then the phone's region (or us).
+ CHECK([TMCoverStorefronts(@"后来",@"Example",@"US") isEqual:(@[@"cn",@"us"])]);
+ CHECK([TMCoverStorefronts(@"後來",@"Example",@"TW") isEqual:(@[@"cn",@"tw"])]);
+ CHECK([TMCoverStorefronts(@"夜に駆ける",@"Example",@"us") isEqual:(@[@"jp",@"us"])]);   // kana wins over Han
+ CHECK([TMCoverStorefronts(@"Signal",@"방탄",@"jp") isEqual:(@[@"kr",@"jp"])]);
+ CHECK([TMCoverStorefronts(@"Morning Signal",@"Example",@"DE") isEqual:(@[@"de",@"us"])]);
+ CHECK([TMCoverStorefronts(@"Morning Signal",@"Example",@"us") isEqual:@[@"us"]]);
+ CHECK([TMCoverStorefronts(@"Morning Signal",@"Example",nil) isEqual:@[@"us"]]&&[TMCoverStorefronts(@"Morning Signal",@"Example",@"USA") isEqual:@[@"us"]]);
+ CHECK([TMCoverStorefronts(@"后来",@"Example",@"cn") isEqual:(@[@"cn",@"us"])]);
+ printf("storefronts: cn/jp/kr by script, the region or us, at most two\n");
+}
+
+static void Query(void){
+ // 12. The search URL holds the term (title and artist) and four fixed values, nothing else.
+ NSURL *u=TMITunesSearchURL(@"Morning Signal",@"Example Artist",@"us");NSURLComponents *c=[NSURLComponents componentsWithURL:u resolvingAgainstBaseURL:NO];
+ NSMutableArray *names=[NSMutableArray new];NSMutableDictionary *values=[NSMutableDictionary new];for(NSURLQueryItem *i in c.queryItems){[names addObject:i.name];values[i.name]=i.value;}
+ CHECK([c.scheme isEqual:@"https"]&&[c.host isEqual:@"itunes.apple.com"]&&[c.path isEqual:@"/search"]&&!c.port&&!c.user&&!c.fragment);
+ CHECK([names isEqual:(@[@"term",@"media",@"entity",@"country",@"limit"])]);
+ CHECK([values isEqual:(@{@"term":@"Morning Signal Example Artist",@"media":@"music",@"entity":@"song",@"country":@"us",@"limit":@"10"})]);
+ // & = + and non-Latin text stay inside the term.
+ NSURL *odd=TMITunesSearchURL(@"Rock & Roll = Life + 1",@"后来 Band",@"cn");NSArray *items=[NSURLComponents componentsWithURL:odd resolvingAgainstBaseURL:NO].queryItems;
+ CHECK(items.count==5&&[[items[0] value] isEqual:@"Rock & Roll = Life + 1 后来 Band"]&&![odd.query containsString:@"+"]);
+ CHECK(!TMITunesSearchURL(@"",@"Example Artist",@"us")&&!TMITunesSearchURL(@"Morning Signal",@" ",@"us")&&!TMITunesSearchURL(@"Morning Signal",@"Example Artist",@"usa")&&!TMITunesSearchURL(@"Morning Signal",@"Example Artist",@"U1"));
+ printf("query: term, media, entity, country, limit only\n");
+}
+
+// ---- The lookup on a fake transport --------------------------------------------------------------------------------------
+static double VNow=5000;
+@interface Fake:NSObject
+@property NSMutableArray<NSURLRequest *> *requests;
+@property NSMutableDictionary<NSString *,NSData *> *search;   // country -> answer body (200), when no status override
+@property NSMutableDictionary<NSString *,NSNumber *> *status;  // country, or "image" -> status
+@property BOOL failNetwork;
+@end
+@implementation Fake
+- (instancetype)init{if((self=[super init])){_requests=[NSMutableArray new];_search=[NSMutableDictionary new];_status=[NSMutableDictionary new];}return self;}
+- (NSArray<NSURLRequest *> *)to:(NSString *)host{return [_requests filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSURLRequest *r,id b){return [r.URL.host isEqual:host];}]];}
+@end
+static NSString *Country(NSURLRequest *r){for(NSURLQueryItem *i in [NSURLComponents componentsWithURL:r.URL resolvingAgainstBaseURL:NO].queryItems)if([i.name isEqual:@"country"])return i.value;return nil;}
+static NSData *ImageBytes(NSURL *u){return [[@"IMG:" stringByAppendingString:u.path] dataUsingEncoding:NSUTF8StringEncoding];}
+static TMCoverLookup *Lookup(Fake *f,NSString *region){
+ return [[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *r,TMSpotifyHTTPDone done){
+  [f.requests addObject:r];BOOL search=[r.URL.host isEqual:@"itunes.apple.com"];NSString *key=search?Country(r):@"image";
+  NSInteger status=f.status[key]?f.status[key].integerValue:200;NSData *body=search?f.search[key]:ImageBytes(r.URL);
+  NSError *error=f.failNetwork?[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil]:nil;
+  NSHTTPURLResponse *response=error?nil:[[NSHTTPURLResponse alloc]initWithURL:r.URL statusCode:status HTTPVersion:@"HTTP/1.1" headerFields:nil];
+  dispatch_async(dispatch_get_main_queue(),^{done(error?nil:body,response,error);});   // as the real client: later, on the main queue
+ } region:^NSString *{return region;} clock:^NSTimeInterval{return VNow;}];
+}
+static NSData *Look(TMCoverLookup *l,NSDictionary *song,NSTimeInterval *retry){
+ __block BOOL ready=NO;__block unsigned calls=0;__block NSData *image;__block NSTimeInterval after=-1;
+ [l coverForSong:song done:^(NSData *i,NSTimeInterval t){calls++;image=i;after=t;ready=YES;CHECK(NSThread.isMainThread);}];
+ NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:5];while(!ready&&limit.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];
+ for(int i=0;i<5;i++)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];
+ CHECK(ready&&calls==1);if(retry)*retry=after;return image;
+}
+static NSData *Fixture(const char *dir,NSString *name){NSData *d=[NSData dataWithContentsOfFile:[@(dir) stringByAppendingPathComponent:name]];CHECK(d.length);return d;}
+
+static void LookupTests(const char *dir){
+ NSData *answer=Fixture(dir,@"search_answer.json"),*empty=Fixture(dir,@"search_empty.json");NSTimeInterval retry;
+ NSDictionary *morning=Song(@"Morning Signal",@"Example Artist",@"First Album",201000,0);
+ // Found in the first storefront: one search, one image. What left the phone: GET, the fixed User-Agent and nothing else,
+ // no album, no duration.
+ Fake *f=[Fake new];f.search[@"us"]=answer;TMCoverLookup *l=Lookup(f,@"US");
+ NSData *image=Look(l,morning,&retry);
+ CHECK([image isEqual:ImageBytes([NSURL URLWithString:ArtURL(@"a1")])]&&retry==0&&f.requests.count==2);
+ NSURLRequest *search=f.requests[0],*art=f.requests[1];
+ CHECK([search.URL.host isEqual:@"itunes.apple.com"]&&[Country(search) isEqual:@"us"]&&[art.URL.host isEqual:@"is1-ssl.mzstatic.com"]);
+ for(NSURLRequest *r in f.requests){
+  CHECK([r.HTTPMethod isEqual:@"GET"]&&!r.HTTPBody.length&&[r.allHTTPHeaderFields isEqual:@{@"User-Agent":@"TurboIO-ios107/1.0"}]);
+  CHECK(![r.URL.absoluteString containsString:@"First"]&&![r.URL.absoluteString containsString:@"201"]);
+ }
+ // The same song again, and with its duration refined by a second: no request (search and artwork cached).
+ CHECK([Look(l,morning,&retry) isEqual:image]&&retry==0);
+ CHECK([Look(l,Song(@"Morning Signal",@"Example Artist",@"First Album",201400,0),NULL) isEqual:image]&&f.requests.count==2);
+ // A miss is cached too: another title by the same artist is a new search, then none.
+ CHECK(!Look(l,Song(@"Unknown Title",@"Example Artist",@"",200000,0),&retry)&&retry==0&&f.requests.count==3);
+ CHECK(!Look(l,Song(@"Unknown Title",@"Example Artist",@"",200000,0),&retry)&&retry==0&&f.requests.count==3);
+ printf("lookup: one search and one image, GET with only the fixed User-Agent, no album or duration; hits and misses cached\n");
+
+ // The duration arrives later: the first ask (duration 0, an album that does not match) finds no cover; the refined ask
+ // takes the cached search and fetches only the image.
+ f=[Fake new];f.search[@"us"]=answer;l=Lookup(f,@"us");
+ CHECK(!Look(l,Song(@"Morning Signal",@"Example Artist",@"Some Playlist",0,0),&retry)&&retry==0&&[f to:@"itunes.apple.com"].count==1);
+ CHECK(Look(l,Song(@"Morning Signal",@"Example Artist",@"Some Playlist",201000,0),&retry)&&retry==0&&[f to:@"itunes.apple.com"].count==1&&f.requests.count==2);
+ // Never asked: no artist, no title, neither a duration nor an album.
+ NSUInteger before=f.requests.count;
+ CHECK(!Look(l,Song(@"Morning Signal",@"",@"First Album",201000,0),&retry)&&retry==0);
+ CHECK(!Look(l,Song(@"...",@"Example Artist",@"First Album",201000,0),&retry)&&retry==0);
+ CHECK(!Look(l,Song(@"Morning Signal",@"Example Artist",@"",0,0),&retry)&&retry==0);
+ CHECK(f.requests.count==before);
+ printf("lookup: a refined duration re-uses the cached search; songs the rule cannot match are never asked about\n");
+
+ // Han text: cn first; no match there, so the region's storefront next, then the image. An error in the first storefront
+ // ends the lookup (retry hint 20 s) without asking the second.
+ NSDictionary *han=Song(@"後來",@"Example Artist",@"",241000,0);
+ NSData *hanAnswer=[NSJSONSerialization dataWithJSONObject:@{@"resultCount":@1,@"results":@[@{@"wrapperType":@"track",@"kind":@"song",@"trackName":@"后来",@"artistName":@"Example Artist",
+  @"collectionName":@"Album",@"trackTimeMillis":@240000,@"artworkUrl100":ArtURL(@"c1")}]} options:0 error:nil];
+ f=[Fake new];f.search[@"cn"]=empty;f.search[@"us"]=hanAnswer;l=Lookup(f,@"us");
+ CHECK([Look(l,han,&retry) isEqual:ImageBytes([NSURL URLWithString:ArtURL(@"c1")])]&&retry==0&&f.requests.count==3&&[Country(f.requests[0]) isEqual:@"cn"]&&[Country(f.requests[1]) isEqual:@"us"]);
+ f=[Fake new];f.status[@"cn"]=@500;f.search[@"us"]=hanAnswer;l=Lookup(f,@"us");
+ CHECK(!Look(l,han,&retry)&&retry==20&&f.requests.count==1);
+ f=[Fake new];f.failNetwork=YES;l=Lookup(f,@"us");
+ CHECK(!Look(l,morning,&retry)&&retry==20&&f.requests.count==1);
+ // Not a search answer (a 404, or a 200 that is not JSON): final, and not cached.
+ f=[Fake new];f.status[@"us"]=@404;l=Lookup(f,@"us");CHECK(!Look(l,morning,&retry)&&retry==0);CHECK(!Look(l,morning,&retry)&&retry==0&&f.requests.count==2);
+ f=[Fake new];f.search[@"us"]=[@"busy" dataUsingEncoding:NSUTF8StringEncoding];l=Lookup(f,@"us");CHECK(!Look(l,morning,&retry)&&retry==0&&f.requests.count==1);
+ // The image fails: a server error may help later (20 s), a 404 does not.
+ f=[Fake new];f.search[@"us"]=answer;f.status[@"image"]=@503;l=Lookup(f,@"us");CHECK(!Look(l,morning,&retry)&&retry==20&&f.requests.count==2);
+ f.status[@"image"]=@404;CHECK(!Look(l,morning,&retry)&&retry==0&&f.requests.count==3);   // the search came from the cache
+ printf("lookup: second storefront only after no match, never after an error; retry hints 20 s or final\n");
+
+ // Apple's rate limit (403 or 429): nothing is sent for 60 s, cached answers still serve, the hint is what is left (at least 20).
+ for(NSNumber *code in @[@403,@429]){
+  f=[Fake new];f.search[@"us"]=answer;l=Lookup(f,@"us");
+  CHECK(Look(l,morning,NULL)&&f.requests.count==2);   // cached before the refusal
+  f.status[@"us"]=code;CHECK(!Look(l,Song(@"Night Signal",@"Example Artist",@"",185000,0),&retry)&&retry==60&&f.requests.count==3);
+  VNow+=30;CHECK(!Look(l,Song(@"Third Signal",@"Example Artist",@"",185000,0),&retry)&&retry==30&&f.requests.count==3);
+  VNow+=25;CHECK(!Look(l,Song(@"Third Signal",@"Example Artist",@"",185000,0),&retry)&&retry==20&&f.requests.count==3);
+  CHECK(Look(l,morning,&retry)&&retry==0&&f.requests.count==3);   // from the caches
+  VNow+=6;[f.status removeAllObjects];CHECK(Look(l,Song(@"Night Signal",@"Example Artist",@"",185000,0),&retry)&&retry==0&&f.requests.count==5);
+ }
+ // The phone's region picks the first storefront for Latin text.
+ f=[Fake new];f.search[@"de"]=answer;l=Lookup(f,@"DE");CHECK(Look(l,morning,NULL)&&[Country(f.requests[0]) isEqual:@"de"]);
+ printf("lookup: 403 and 429 hold every request for 60 s; the region chooses the storefront\n");
+}
+
+int main(int argc,char **argv){@autoreleasepool{
+ CHECK(argc==2);
+ Fold();Rule();Parse(argv[1]);Storefronts();Query();LookupTests(argv[1]);
+ printf("music-cover-lookup: PASS (%u checks)\n",Checks);
+}return 0;}

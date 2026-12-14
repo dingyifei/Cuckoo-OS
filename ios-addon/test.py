@@ -479,6 +479,9 @@ test('music-compatibility',['tests/MusicCompatibilityTests.m','MusicBridge.m','T
 test('music-clock',['tests/MusicClockTests.m'])
 test('music-navigation',['tests/MusicNavigationTests.m','GlassesBench.m','card.c','MusicPlayer.m','MusicBridge.m','NativeNavigationUI.m','NativeNavigation.m','TNVTransport.m','TIOGlassesFileTransport.m','nav_runtime.c','music.c','SpotifyHTTP.m','SpotifyAuth.m','SpotifyAPI.m','SpotifyLyrics.m','SpotifyCover.m','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-framework','Security','-framework','CoreGraphics','-framework','ImageIO'])
 test('music-glasses-source',['tests/MusicGlassesSourceTests.m','MusicPlayer.m','MusicBridge.m','NativeNavigationUI.m','NativeNavigation.m','TNVTransport.m','TIOGlassesFileTransport.m','nav_runtime.c','music.c','SpotifyAuth.m','SpotifyAPI.m','SpotifyLyrics.m','SpotifyCover.m','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-framework','Security','-framework','CoreGraphics','-framework','ImageIO'])   # music from any app: a duration sent after the title asks lrclib again with it; clock updates ask nothing
+# Album covers for songs from the glasses (C38): the iTunes Search lookup's match rule, storefronts, request shape, caches and
+# back-off on fixtures and a fake transport (no network).
+test('music-cover-lookup',['tests/CoverLookupTests.m','CoverLookup.m'],[P/'tests/fixtures/itunes'])
 test('glasses-bench',['tests/GlassesBenchTests.m','GlassesBench.m','card.c'])
 seen.add('bench-layout')
 if selected('bench-layout'):

@@ -1,0 +1,50 @@
+#import "SpotifyHTTP.h"   // TMSpotifyHTTP: the addon's one HTTPS client type (ephemeral, no cookies, no redirects, 4 MiB cap)
+#import <stdint.h>
+/* Album covers for songs from the glasses (music from any app; owner decision 7, 2026-12-14): Apple's iTunes Search API,
+ * which needs no key and no account. A search request carries only the song's title and artist (one term), the storefront,
+ * media=music, entity=song and limit=10, with a fixed User-Agent and no cookies. The album and the duration never leave the
+ * phone: they only filter the answer. The artwork comes from Apple's image host (*.mzstatic.com). Nothing is written to
+ * disk; the caches last for the app's session. Spotify plays no part here: a song is looked up by its text alone. */
+
+/* The text used for matching: Unicode NFKC (full-width to half-width), case, diacritic and width folding, Traditional to
+ * Simplified Chinese, trailing tags dropped (feat./ft./featuring/with, remaster, explicit, single, EP: in brackets at the end
+ * or after a final " - "), then punctuation, spaces and control characters removed. keepTags:YES leaves the tags in (for a
+ * title the glasses cut, whose tag may be cut too). */
+FOUNDATION_EXPORT NSString *TMCoverFold(NSString *text,BOOL keepTags);
+/* The artists named in one AMS or iTunes artist field, split on , & / 、 ; and feat./ft./featuring, each folded. */
+FOUNDATION_EXPORT NSArray<NSString *> *TMCoverArtists(NSString *field);
+/* The storefronts to ask, in order, one or two: kr for Hangul in the title or artist, jp for kana, cn for Han, otherwise the
+ * phone's region (two letters, lowercased) or us when none; the second is the region (or us) when it differs from the first,
+ * else us when the first was not us. */
+FOUNDATION_EXPORT NSArray<NSString *> *TMCoverStorefronts(NSString *title,NSString *artist,NSString *region);
+/* GET https://itunes.apple.com/search?term=<title artist>&media=music&entity=song&country=<cc>&limit=10, or nil without a
+ * title, an artist or a two-letter storefront. */
+FOUNDATION_EXPORT NSURL *TMITunesSearchURL(NSString *title,NSString *artist,NSString *country);
+/* An artwork URL the phone will download: https on mzstatic.com or a subdomain, port 443, no user, password or fragment. */
+FOUNDATION_EXPORT BOOL TMITunesArtAllowed(NSURL *url);
+/* A search answer's usable results, in Apple's order: @{title, artist, album (strings), duration_ms (NSNumber, 0 unknown),
+ * art (NSURL, artworkUrl100, allowed)}. A result that is not a song, or has no title, artist or allowed artwork, is left out.
+ * nil when the body is not a search answer (not JSON, or no results array). */
+FOUNDATION_EXPORT NSArray<NSDictionary *> *TMITunesCandidates(NSData *body);
+/* The artwork of the candidate that is the song, or nil. song: title, artist, album, duration_ms, truncated (TMN_TRUNC_*).
+ * The rule (a wrong cover is worse than none):
+ * - the folded titles are equal; a title the glasses cut needs only to start the candidate's;
+ * - the song's first artist equals one of the candidate's artists (a cut single artist: a start of one);
+ * - and the folded albums are equal (a cut album: a start), or both durations are known and within 2 s.
+ * Several pass: an album match first, then the smallest duration gap, then Apple's order. A song with no title or artist,
+ * or with neither a duration nor an album, gets nil. */
+FOUNDATION_EXPORT NSURL *TMITunesPick(NSArray<NSDictionary *> *candidates,NSDictionary *song);
+
+@interface TMCoverLookup:NSObject
++ (instancetype)shared;
+/* http: the transport (tests pass their own; the app's is TMSpotifyDefaultHTTP). region: the phone's region code. clock:
+ * monotonic seconds, for the back-off. */
+- (instancetype)initWithHTTP:(TMSpotifyHTTP)http region:(NSString *(^)(void))region clock:(NSTimeInterval(^)(void))clock;
+/* The encoded artwork (JPEG or PNG bytes) for the song, or nil. retryAfter is 0 when the answer is final for this song (a
+ * cover, no match in any storefront, a song the rule can never match, an answer that is not a search answer), otherwise
+ * the seconds after which one more try may help: 20 after a network failure, a timeout or a server error, and the
+ * back-off's remaining time (60 s from a 403 or 429, at least 20) while Apple refuses. Searches (misses included) and
+ * artwork are cached for the session, so asking again for the same song costs no request. A second storefront is asked
+ * only when the first answered with no match, never after an error. done runs once, on the main queue. Main queue only. */
+- (void)coverForSong:(NSDictionary *)song done:(void(^)(NSData *image,NSTimeInterval retryAfter))done;
+@end

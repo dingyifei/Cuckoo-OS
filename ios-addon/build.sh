@@ -263,6 +263,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   SpotifyAuth.m \
   SpotifyAPI.m \
   SpotifyCover.m \
+  CoverLookup.m \
   SpotifySignIn.m \
   MusicBridge.m \
   MusicPlayer.m \
