@@ -179,17 +179,65 @@ static void remote_commands(void) {
     feedbacks = 0;
     puts("op 3 ATT error: PASS"); }
   // Busy: a second command while one waits is answered BUSY at once; so is one while an earlier write is still unanswered.
-  { TMedia *m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true); unsigned s0 = sends, p0 = posts;
+  { TMedia *m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true); const uint32_t play = rq; const uint8_t play_ticket = m->rc.ticket;
+    unsigned s0 = sends, p0 = posts;
     op3_send(m, ++rq, TMQ_RC_PAUSE, TMQ_FROM_LENS, true); TMRReply r = op3_reply(s0, rq, TMQ_RC_PAUSE, TMQ_FROM_LENS);
     assert(r.result == TMR_BUSY && posts == p0 && m->rc.awaiting);
-    // No answer within TMR_RC_REPLY_MS after the write: NO_ANSWER; the write stays pending, so the next command is BUSY;
-    // its late completion is still claimed and gives no second reply.
+    // No answer within TMR_RC_REPLY_MS after the write: NO_ANSWER; the write stays pending, so a newer command is BUSY.
     tma_rc_run(&m->ams, &rc_stock); unsigned s1 = sends; now_ms += TMR_RC_REPLY_MS - 1; media_tick(m, true); assert(sends == s1);
-    now_ms += 1; media_tick(m, true); r = op3_reply(s1, rq - 1, TMQ_RC_PLAY, TMQ_FROM_LENS); assert(r.result == TMR_NO_ANSWER && m->ams.rc_pending);
-    s1 = sends; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_LENS, true); r = op3_reply(s1, rq, TMQ_RC_NEXT, TMQ_FROM_LENS); assert(r.result == TMR_BUSY);
+    now_ms += 1; media_tick(m, true); r = op3_reply(s1, play, TMQ_RC_PLAY, TMQ_FROM_LENS); assert(r.result == TMR_NO_ANSWER && m->ams.rc_pending && m->rc.late);
+    s1 = sends; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_LENS, true); const uint32_t next = rq;
+    r = op3_reply(s1, next, TMQ_RC_NEXT, TMQ_FROM_LENS); assert(r.result == TMR_BUSY && posts == p0 && m->rc.late);
+    // TMG25 addendum, a late completion arriving after a newer command: it pairs with the Play's write (the only one
+    // outstanding: the Next was never posted), and the next tick sends one TMR_LATE for the Play's request with the
+    // iPhone's status. The Next's BUSY stays the reply a retry of the Next gets.
     assert(tma_on_write(&m->ams, &rc_stock, &conn_a, 0, RCH) == TMA_CLAIM && !m->ams.rc_pending);
-    s1 = sends; now_ms += 250; media_tick(m, true); for (unsigned i = s1; i < sends; i++) { uint8_t raw[32]; TMRReply x; assert(!(tms_uncarrier(sent[i], sent_len[i], raw, true) && tmr_decode(raw, 32, &x) && x.op == TMQ_REMOTE)); }
-    puts("op 3 busy and no answer: PASS"); }
+    assert((m->ams.rc_done >> 31) && TMA_RC_TICKET(m->ams.rc_done) == play_ticket && m->ams.rcnt.unasked == 0);
+    s1 = sends; now_ms += 250; media_tick(m, true); r = op3_reply(s1, play, TMQ_RC_PLAY, TMQ_FROM_LENS);
+    assert(r.result == TMR_LATE && r.status == 0 && r.flags == TMR_RC_FOUND && !m->rc.late);
+    s1 = sends; now_ms += 250; media_tick(m, true);   /* once */
+    for (unsigned i = s1; i < sends; i++) { uint8_t raw[32]; TMRReply x; assert(!(tms_uncarrier(sent[i], sent_len[i], raw, true) && tmr_decode(raw, 32, &x) && x.op == TMQ_REMOTE)); }
+    s1 = sends; unsigned p1 = posts; op3_send(m, next, TMQ_RC_NEXT, TMQ_FROM_LENS, true);
+    r = op3_reply(s1, next, TMQ_RC_NEXT, TMQ_FROM_LENS); assert(r.result == TMR_BUSY && posts == p1);
+    // The command after that is written and answered on its own ticket: OK for it, nothing more for the Play.
+    s1 = sends; op3_send(m, ++rq, TMQ_RC_PAUSE, TMQ_FROM_LENS, true); tma_rc_run(&m->ams, &rc_stock);
+    assert(TMA_RC_TICKET(m->ams.rc_ctl) != play_ticket && tma_on_write(&m->ams, &rc_stock, &conn_a, 0, RCH) == TMA_CLAIM);
+    now_ms += 250; media_tick(m, true); r = op3_reply(s1, rq, TMQ_RC_PAUSE, TMQ_FROM_LENS); assert(r.result == TMR_OK && !m->rc.late);
+    puts("op 3 busy, no answer, late completion after a newer command: PASS"); }
+  // TMG25 addendum: the late outcome goes out before a new command is posted, even when no tick ran in between; an ATT
+  // error arrives as it came (0xa0 here; the device reports AMS's 0xA0-0xA2 as 0x85).
+  { TMedia *m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_PHONE, true); const uint32_t play = rq; tma_rc_run(&m->ams, &rc_stock);
+    unsigned s1 = sends; now_ms += TMR_RC_REPLY_MS; media_tick(m, true); TMRReply r = op3_reply(s1, play, TMQ_RC_PLAY, TMQ_FROM_PHONE); assert(r.result == TMR_NO_ANSWER);
+    assert(tma_on_write(&m->ams, &rc_stock, &conn_a, 0xa0, RCH) == TMA_CLAIM);
+    s1 = sends; unsigned p1 = posts; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_PHONE, true);
+    r = op3_reply(s1, play, TMQ_RC_PLAY, TMQ_FROM_PHONE); assert(r.result == TMR_LATE && r.status == 0xa0 && posts == p1 + 1 && m->rc.awaiting && !m->rc.late);
+    tma_rc_run(&m->ams, &rc_stock); assert(tma_on_write(&m->ams, &rc_stock, &conn_a, 0, RCH) == TMA_CLAIM);
+    s1 = sends; now_ms += 250; media_tick(m, true); r = op3_reply(s1, rq, TMQ_RC_NEXT, TMQ_FROM_PHONE); assert(r.result == TMR_OK);
+    feedbacks = 0;   /* the Next's OK asked the page (a phone button); the LATE did not */
+    puts("op 3 late outcome before a new post: PASS"); }
+  // TMG25 addendum: no TMR_LATE when the link drops first (the write is cleared with no answer), and none for a command
+  // the next post overtook.
+  { TMedia *m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PAUSE, TMQ_FROM_LENS, true); const uint32_t pause = rq; tma_rc_run(&m->ams, &rc_stock);
+    unsigned s1 = sends; now_ms += TMR_RC_REPLY_MS; media_tick(m, true); TMRReply r = op3_reply(s1, pause, TMQ_RC_PAUSE, TMQ_FROM_LENS); assert(r.result == TMR_NO_ANSWER);
+    tma_on_disconnect(&m->ams, &rc_stock, &conn_a); assert(!m->ams.rc_pending && m->rc.late);
+    s1 = sends; now_ms += 250; media_tick(m, true); assert(!m->rc.late);
+    for (unsigned i = s1; i < sends; i++) { uint8_t raw[32]; TMRReply x; assert(!(tms_uncarrier(sent[i], sent_len[i], raw, true) && tmr_decode(raw, 32, &x) && x.op == TMQ_REMOTE)); }
+    m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PAUSE, TMQ_FROM_LENS, true); m->ams.rc_box = 0;   /* the control thread took it and is held up */
+    s1 = sends; now_ms += TMR_RC_REPLY_MS; media_tick(m, true); r = op3_reply(s1, rq, TMQ_RC_PAUSE, TMQ_FROM_LENS); assert(r.result == TMR_NO_ANSWER && m->rc.late);
+    op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true); assert(m->rc.awaiting && !m->rc.late);
+    puts("op 3 no late reply after a disconnect or a newer post: PASS"); }
+  // TMG25 addendum: the control thread took the command but refused it after the NO_ANSWER (held up past the stale bound),
+  // or its call refused the write: TMR_LATE with 0xff, or with the call's return. Nothing is written in the first case.
+  { for (unsigned k = 0; k < 2; k++) {
+      TMedia *m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true); const uint32_t req = rq; const uint32_t box = m->ams.rc_box; m->ams.rc_box = 0;
+      unsigned s1 = sends, w0 = writes; now_ms += TMR_RC_REPLY_MS; media_tick(m, true); TMRReply r = op3_reply(s1, req, TMQ_RC_PLAY, TMQ_FROM_LENS);
+      assert(r.result == TMR_NO_ANSWER && m->rc.late);
+      if (k == 0) { m->ams.rc_box = box; now_ms += 1; }   /* now older than TMR_RC_STALE_MS */
+      else { m->ams.rc_box = TMA_BOX(m->rc.ticket, TMA_BOX_GEN(box), TMQ_RC_PLAY, now_ms); write_ret = 0x11; }
+      tma_rc_run(&m->ams, &rc_stock); write_ret = 0; assert(writes == w0 + k && !m->ams.rc_pending);
+      s1 = sends; now_ms += 250; media_tick(m, true); r = op3_reply(s1, req, TMQ_RC_PLAY, TMQ_FROM_LENS);
+      assert(r.result == TMR_LATE && r.status == (k == 0 ? 0xff : 0x11) && !m->rc.late); }
+    puts("op 3 late refusal on the control thread: PASS"); }
   // Stale: the control thread never takes the post: at TMR_RC_REPLY_MS LVGL takes the box back (STALE: never written); a
   // late run then finds the mailbox empty and writes nothing. And a run that comes after TMR_RC_STALE_MS drops it itself.
   { TMedia *m = rc_ready(); unsigned s0 = sends, w0 = writes; op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_PHONE, true); uint32_t req = rq;

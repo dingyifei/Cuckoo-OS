@@ -36,10 +36,12 @@ struct TMedia {
     uint32_t rc_refused;              /* TMG25: remote commands this thread answered without a post (not ready, unsupported, busy, a failed post) or took back stale */
   } cnt;
   /* TMG25 remote commands (TMQ1 op 3), LVGL thread only: the command in flight (one at a time) and the last reply, which a
-   * retry of the same request gets again instead of a second command. */
+   * retry of the same request gets again instead of a second command. late: the last posted command was answered
+   * TMR_NO_ANSWER and its outcome is still due as TMR_LATE (rc_late; request, ticket, command and origin stay its own
+   * until the next post). */
   struct {
     uint32_t request, post_ms, last_request;
-    uint8_t awaiting, ticket, command, origin, have_last;
+    uint8_t awaiting, ticket, command, origin, have_last, late;
     uint8_t last[32];
   } rc;
 };
@@ -190,7 +192,11 @@ static uint32_t counter(const TMedia *m, unsigned w) {
  * key arrives with the glasses folded or an unlisted app on top as well. */
 static void rc_send(TMedia *m, const TMRReply *r) {
   uint8_t raw[32], out[74]; tmr_encode(raw, r); tms_carrier(out, raw, true);
-  memcpy(m->rc.last, raw, sizeof raw); m->rc.last_request = r->request; m->rc.have_last = 1;
+  /* The newest request's reply is the one a retry gets: a TMR_LATE replaces it only while its request is still the newest
+   * answered one (a BUSY answered after the NO_ANSWER keeps its own). */
+  if (r->result != TMR_LATE || (m->rc.have_last && m->rc.last_request == r->request)) {
+    memcpy(m->rc.last, raw, sizeof raw); m->rc.last_request = r->request; m->rc.have_last = 1;
+  }
   (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, out, sizeof out, NULL);
 }
 static TMRReply rc_reply_for(const TMedia *m, uint32_t request, uint8_t command, uint8_t origin) {
@@ -210,7 +216,25 @@ static unsigned rc_gate(const TMedia *m) {
   return why;
 }
 static void rc_refuse(TMedia *m, TMRReply *r, uint8_t result, uint8_t status) { r->result = result; r->status = status; m->cnt.rc_refused++; rc_send(m, r); }
+/* TMG25 addendum: the outcome of the command answered TMR_NO_ANSWER, sent once as TMR_LATE when the glasses learn it: the
+ * iPhone's answer (rc_done: 0 accepted, else its ATT status), or the control thread's later refusal (0xff) or refused call
+ * (its return). Nothing when the write was cleared with no answer (a disconnect: rc_pending 0, the control thread's record
+ * SENT, no rc_done for it); the next post ends the wait too (rc_command). rc_pending is read before rc_done: the client
+ * thread records the completion before it clears rc_pending (media_ams.c rc_written). Never asks the page for feedback:
+ * a play or pause accepted late shows through the CLOCK flip, as one made anywhere else. */
+static void rc_late(TMedia *m) {
+  if (!m->rc.late) return;
+  const uint8_t pending = __atomic_load_n(&m->ams.rc_pending, __ATOMIC_SEQ_CST);
+  const uint32_t done = __atomic_load_n(&m->ams.rc_done, __ATOMIC_ACQUIRE), ctl = __atomic_load_n(&m->ams.rc_ctl, __ATOMIC_ACQUIRE);
+  const bool ctl_mine = (ctl >> 31) && TMA_RC_TICKET(ctl) == m->rc.ticket;
+  TMRReply r = rc_reply_for(m, m->rc.request, m->rc.command, m->rc.origin); r.result = TMR_LATE;
+  if ((done >> 31) && TMA_RC_TICKET(done) == m->rc.ticket) r.status = TMA_RC_A(done);   /* the iPhone answered at last */
+  else if (ctl_mine && TMA_RC_A(ctl) != TMA_RC_SENT) r.status = TMA_RC_A(ctl) == TMR_WRITE_FAILED ? TMA_RC_B(ctl) : 0xff;   /* never written */
+  else { if (!pending && ctl_mine) m->rc.late = 0; return; }        /* still due; or cleared by a disconnect: nothing to say */
+  m->rc.late = 0; rc_send(m, &r);
+}
 static void rc_command(TMedia *m, const TMQCommand *q) {
+  rc_late(m);                                                         /* an outcome that came since the last tick goes first */
   if (m->rc.awaiting && q->request == m->rc.request) return;          /* a retry of the command in flight: its one reply comes */
   if (m->rc.have_last && q->request == m->rc.last_request) {          /* a retry of an answered one: the same reply, nothing done twice */
     uint8_t out[74]; tms_carrier(out, m->rc.last, true); (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, out, sizeof out, NULL); return;
@@ -222,6 +246,7 @@ static void rc_command(TMedia *m, const TMQCommand *q) {
   /* Refused here only when the iPhone's list is known and names some command but not this one: an empty list says nothing. */
   if ((r.flags & TMR_RC_LIST) && r.supported && !(r.supported & (1u << q->command))) { rc_refuse(m, &r, TMR_UNSUPPORTED, 0xff); return; }
   if (m->rc.awaiting || __atomic_load_n(&m->ams.rc_pending, __ATOMIC_ACQUIRE)) { rc_refuse(m, &r, TMR_BUSY, 0xff); return; }
+  m->rc.late = 0;                                                     /* a new post: an outcome not seen by now is not reported */
   uint8_t ticket = (uint8_t)(m->rc.ticket % 0x7fu + 1u);               /* 1..127, never 0 */
   uint32_t now = stream_tick();
   __atomic_store_n(&m->ams.rc_ctl, 0u, __ATOMIC_RELAXED); __atomic_store_n(&m->ams.rc_done, 0u, __ATOMIC_RELAXED);   /* no record of an old ticket matches */
@@ -234,6 +259,7 @@ static void rc_command(TMedia *m, const TMQCommand *q) {
 }
 /* media_tick: the reply of the command in flight, once its answer, a refusal or TMR_RC_REPLY_MS comes. */
 static void rc_poll(TMedia *m, uint32_t now) {
+  rc_late(m);
   if (!m->rc.awaiting) return;
   TMRReply r = rc_reply_for(m, m->rc.request, m->rc.command, m->rc.origin);
   uint32_t done = __atomic_load_n(&m->ams.rc_done, __ATOMIC_ACQUIRE), ctl = __atomic_load_n(&m->ams.rc_ctl, __ATOMIC_ACQUIRE);
@@ -243,7 +269,7 @@ static void rc_poll(TMedia *m, uint32_t now) {
     r.result = TMA_RC_A(ctl); r.status = TMA_RC_B(ctl);
   } else if (now - m->rc.post_ms >= TMR_RC_REPLY_MS) {
     if (__atomic_exchange_n(&m->ams.rc_box, 0u, __ATOMIC_ACQ_REL)) { r.result = TMR_STALE; m->cnt.rc_refused++; }   /* never taken: it will not be written */
-    else r.result = TMR_NO_ANSWER;                                      /* taken: written or being written, no answer yet */
+    else { r.result = TMR_NO_ANSWER; m->rc.late = 1; }                  /* taken: written or being written, no answer yet */
   } else return;
   m->rc.awaiting = 0; rc_send(m, &r);
   /* A phone button's command the iPhone accepted shows on the lens (an awake Music page only); a lens key's press already did. */

@@ -254,13 +254,16 @@ static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsig
  * uses that handle, and a completion it got would act (status 3/4 starts pairing, media_ams.c own_completion). */
 static bool rc_ours(const TMAState *t, void *conn, uint16_t handle) { return ours_conn(t, conn) && t->rc && handle == t->rc; }
 /* A Remote Command write's completion: claimed, never a failure of AMS whatever its status (an app may refuse a command).
- * The write in flight (rc_pending) gets its status in rc_done for the LVGL tick's reply. */
+ * The write in flight (rc_pending) gets its status in rc_done for the LVGL tick's reply. Pairing: at most one write is
+ * ever outstanding (rc_pending refuses a second until this completion or a disconnect), so the completion that clears it
+ * is that write's, and the record carries its ticket. The record goes out before rc_pending clears: LVGL, once it reads
+ * rc_pending 0, finds it (media_native.c rc_late). */
 static int rc_written(TMAState *t, const TMAStock *s, uint8_t status) {
   t->claimed++; t->rcnt.completions++; t->rcnt.last_status = status; t->rcnt.done_ms = s->now_ms(t->stock_ctx);
   if (status) t->rcnt.errors++;
   uint8_t ticket = t->rc_ticket;                                   /* stored before rc_pending was set */
-  if (__atomic_exchange_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST)) __atomic_store_n(&t->rc_done, TMA_RC_RECORD(ticket, status, 0), __ATOMIC_RELEASE);
-  else t->rcnt.unasked++;                                          /* nothing in flight: claimed all the same */
+  if (__atomic_load_n(&t->rc_pending, __ATOMIC_SEQ_CST)) __atomic_store_n(&t->rc_done, TMA_RC_RECORD(ticket, status, 0), __ATOMIC_RELEASE);
+  if (!__atomic_exchange_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST)) t->rcnt.unasked++;   /* nothing in flight: claimed all the same */
   settle(t, s);
   return TMA_CLAIM;
 }

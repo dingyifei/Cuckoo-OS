@@ -28,7 +28,8 @@
  *   specification: one byte, the RemoteCommandID):
  *   TMQ1: 0 "TMQ1" | 4 version 1 | 5 op 3 | 6 RemoteCommandID 0..13, or TMQ_RC_PROBE | 7 origin (TMQ_FROM_*; 0 on the probe) |
  *         8 request (u32, non-zero) | 12..27 zero | 28 CRC.
- *   The probe is answered and never acted on: a reply means the glasses take op 3. One TMR1 per request:
+ *   The probe is answered and never acted on: a reply means the glasses take op 3. One TMR1 per request, and one more,
+ *   TMR_LATE, only for a request answered TMR_NO_ANSWER whose outcome the glasses learn later:
  *   TMR1: 0 "TMR1" | 4 version 1 | 5 op 3 | 6 the command | 7 result (TMR_*) | 8 request | 12 live state | 13 origin |
  *         14 status (the iPhone's ATT status for TMR_WRITE_FAILED after a write, the call's return for one refused at once,
  *         the TMR_WHY_* bits for TMR_NOT_READY; 0xff none) | 15 flags (TMR_RC_*) | 16 supported commands (u16, bit n =
@@ -141,8 +142,14 @@ enum { TMR_OK = 0, TMR_BLOCKED = 1, TMR_INVALID = 2, TMR_STORAGE = 3, TMR_UNAVAI
  *   TMR_WRITE_FAILED  the iPhone answered the write with an ATT error, or the call refused it at once (status: the code)
  *   TMR_UNSUPPORTED   not written: the iPhone's list of supported commands is known, not empty, and lacks this one
  *   TMR_NO_ANSWER     written (or being written), no answer within TMR_RC_REPLY_MS: it may still act
- *   TMR_BUSY          not written: an earlier command still waits for the iPhone's answer */
-enum { TMR_STALE = 5, TMR_NOT_READY = 6, TMR_WRITE_FAILED = 7, TMR_UNSUPPORTED = 8, TMR_NO_ANSWER = 9, TMR_BUSY = 10, TMR_RESULT_LAST = TMR_BUSY };
+ *   TMR_BUSY          not written: an earlier command still waits for the iPhone's answer
+ *   TMR_LATE          the second reply of a TMR_NO_ANSWER request, sent once (a retry of the newest request gets its
+ *                     last reply again, as always): its outcome came after the reply. Status 0: the iPhone accepted the
+ *                     write. Otherwise it did not act: the iPhone's ATT status, the call's return, or 0xff when the
+ *                     control thread did not write it after all. Not sent when the link dropped first or a newer command
+ *                     was posted first; the player's state comes, as always, with the next Entity Update */
+enum { TMR_STALE = 5, TMR_NOT_READY = 6, TMR_WRITE_FAILED = 7, TMR_UNSUPPORTED = 8, TMR_NO_ANSWER = 9, TMR_BUSY = 10, TMR_LATE = 11,
+       TMR_RESULT_LAST = TMR_LATE };
 enum { TMR_RC_FOUND = 1u, TMR_RC_LIST = 2u };   /* op 3 flags: a Remote Command handle on this link; its supported list is known */
 enum { TMR_WHY_INSTALL = 1u, TMR_WHY_DISABLED = 2u, TMR_WHY_PHASE = 4u, TMR_WHY_NO_RC = 8u, TMR_WHY_LINK = 16u, TMR_WHY_POST = 32u,
        TMR_WHY_LOCK = 64u };   /* not installed; off this boot; AMS not READY; no Remote Command; the link changed or ANCS is busy; the post failed; the lock failed */

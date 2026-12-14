@@ -89,7 +89,9 @@ static void op3(void) {
     {.request = 10, .op = TMQ_REMOTE, .result = TMR_OK, .live = TMR_LIVE_RUNNING, .command = TMQ_RC_PROBE, .origin = 0, .status = 0xff, .flags = TMR_RC_FOUND},
     {.request = 7, .op = TMQ_REMOTE, .result = TMR_WRITE_FAILED, .live = TMR_LIVE_RUNNING, .command = TMQ_RC_PAUSE, .origin = TMQ_FROM_LENS, .status = 0xa0, .flags = TMR_RC_FOUND | TMR_RC_LIST, .supported = 0x3fff},
     {.request = 9, .op = TMQ_REMOTE, .result = TMR_NOT_READY, .live = TMR_LIVE_INSTALLED, .command = TMQ_RC_PREVIOUS, .origin = TMQ_FROM_PHONE, .status = TMR_WHY_PHASE | TMR_WHY_NO_RC},
-    {.request = 12, .op = TMQ_REMOTE, .result = TMR_BUSY, .live = TMR_LIVE_RUNNING, .command = TMQ_RC_NEXT, .origin = TMQ_FROM_LENS, .status = 0xff, .flags = TMR_RC_FOUND}};
+    {.request = 12, .op = TMQ_REMOTE, .result = TMR_BUSY, .live = TMR_LIVE_RUNNING, .command = TMQ_RC_NEXT, .origin = TMQ_FROM_LENS, .status = 0xff, .flags = TMR_RC_FOUND},
+    {.request = 13, .op = TMQ_REMOTE, .result = TMR_LATE, .live = TMR_LIVE_RUNNING, .command = TMQ_RC_PLAY, .origin = TMQ_FROM_PHONE, .status = 0, .flags = TMR_RC_FOUND | TMR_RC_LIST, .supported = 0x7}};
+  _Static_assert(TMR_LATE == 11 && TMR_RESULT_LAST == TMR_LATE, "TMR_LATE is appended, the last result");
   _Static_assert(sizeof qs / sizeof *qs == sizeof op3_commands / sizeof *op3_commands, "one golden record per command");
   _Static_assert(sizeof rs / sizeof *rs == sizeof op3_replies / sizeof *op3_replies, "one golden record per reply");
   uint8_t raw[32], car[74], back[32];

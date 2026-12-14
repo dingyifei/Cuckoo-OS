@@ -87,8 +87,9 @@ typedef struct {
    * it: 0 not issued on this link, 1 its completion is due, 2 answered) and rc_list (the supported-command list of its
    * notifications: bits 0..13 by RemoteCommandID, TMA_RC_KNOWN once one arrived on this link; release stores).
    * The write in flight: the control thread (tma_rc_run, LVGL posts it) stores rc_conn, rc_handle and rc_ticket and then
-   * rc_pending (sequentially consistent) before its write. The client thread claims every completion on rc, clears
-   * rc_pending and records the status in rc_done (release); disconnect clears rc_pending. While rc_pending is set,
+   * rc_pending (sequentially consistent) before its write. The client thread claims every completion on rc, records the
+   * status in rc_done (release) and then clears rc_pending, so a reader that sees rc_pending 0 after a write also sees
+   * its record (media_native.c rc_late); disconnect clears rc_pending with no record. While rc_pending is set,
    * settle() keeps the write word, so an RC completion never reaches stock ANCS, and the control thread writes nothing
    * more (one Remote Command write at a time). */
   uint16_t rc;
