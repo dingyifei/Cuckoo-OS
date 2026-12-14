@@ -1,0 +1,246 @@
+// Album covers for songs from the glasses (C38) through the real MusicPlayer.m and CoverLookup.m: a glasses song gets one
+// search and one image, and exactly one 20,736-byte cover for its generation, sent late when the OPEN went first; clock
+// updates ask nothing; a refined duration takes the cached search; a late answer for an earlier song is dropped; the
+// Album covers switch stops every request, takes a shown cover back with a new generation, and looks the song up when
+// turned on again; a song Spotify owns never asks Apple; a failure brings one retry (20 s, or 60 s after Apple's rate
+// limit) and then stops. Last, the bridge sends a late cover as 6 COVER packets and never a second cover in one generation.
+// No request reaches the network: the cover lookup runs on the fake transport below, the Spotify cover path on a local
+// fixture, and nothing links SpotifyHTTP.m. MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h.
+#import "MusicPlayer.h"
+#import "MusicBridge.h"
+#import "SpotifyAPI.h"
+#import "SpotifyLyrics.h"
+#import "SpotifyAuth.h"
+#import "CoverLookup.h"
+#import "TIOLanguage.h"
+#import <objc/runtime.h>
+#include "music.h"
+#include "media_codec.h"
+#include "diagnostics.h"
+#include <stdio.h>
+#include <stdlib.h>
+static unsigned Checks;
+#define CHECK(x) do { Checks++; if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();} } while(0)
+
+NSString *const UIApplicationWillEnterForegroundNotification=@"UIApplicationWillEnterForegroundNotification";
+@implementation UIApplication
++ (UIApplication *)sharedApplication{static UIApplication *a;static dispatch_once_t once;dispatch_once(&once,^{a=[self new];});return a;}
+- (UIApplicationState)applicationState{return UIApplicationStateActive;}
+- (UIBackgroundTaskIdentifier)beginBackgroundTaskWithName:(NSString *)name expirationHandler:(void(^)(void))handler{return 1;}
+- (void)endBackgroundTask:(UIBackgroundTaskIdentifier)task{}
+@end
+@implementation UIImage
++ (instancetype)imageWithCGImage:(CGImageRef)image{return [self new];}
+- (CGImageRef)CGImage{return NULL;}
+@end
+@implementation UIViewController
+@end
+static NSString *Root;
+NSString *NSHomeDirectory(void){CHECK(Root.length);return Root;}   // test.py defines NSHomeDirectory=TIOTestHome for every linked source
+NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
+#import "ProtocolContext.h"
+TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;}
+NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
+id TIOProtocolPlugin(void){return nil;}
+NSString *TIOProtocolDevice(void){return @"peer";}
+void TDPDiagConfigure(NSURL *url){(void)url;}
+// The glasses' now playing, as MediaRuntime.m gives it: glasses with the media caps and the switch on.
+NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
+static NSDictionary *Now;
+BOOL TIOMediaSourceAvailable(void){return YES;}
+NSDictionary *TIOMediaSwitchStatus(void){return @{@"notUpdating":@NO};}
+BOOL TIOMediaSupported(void){return YES;}
+uint32_t TDGlassesCaps(void){return TD_CAPS_TMG24;}
+NSDictionary *TIOMediaNowPlaying(void){return Now;}
+
+static NSData *PNG(void){return [[NSData alloc]initWithBase64EncodedString:@"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIdTEGAAG+AM2Uq7eAAAAAAElFTkSuQmCC" options:0];}
+// The Spotify cover path's transport: only the local fixture host.
+TMSpotifyHTTP TMSpotifyDefaultHTTP(void){return ^(NSURLRequest *req,TMSpotifyHTTPDone done){
+ if(![req.URL.host isEqual:@"cover.invalid"]){fprintf(stderr,"FAIL: the Spotify transport was asked for %s\n",req.URL.host.UTF8String);abort();}
+ dispatch_async(dispatch_get_main_queue(),^{done(PNG(),[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:200 HTTPVersion:nil headerFields:nil],nil);});
+};}
+
+// Spotify, signed out unless a step signs in.
+static BOOL SignedIn;static NSDictionary *Spotify;
+@interface FakeSpotify:NSObject
+@end
+@implementation FakeSpotify
+- (BOOL)signedIn{return SignedIn;}
+- (NSString *)clientID{return @"fixture";}
+- (double)backoffUntil{return 0;}
+- (void)player:(void(^)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval))done{done(Spotify,TMSpotifyOK,0);}
+@end
+// Lyrics: answered at once with none, so only the cover is under test.
+@interface QuietLyrics:TMSpotifyLyrics
+@end
+@implementation QuietLyrics
+- (void)lyricsForID:(NSString *)trackID title:(NSString *)title artist:(NSString *)artist album:(NSString *)album durationMs:(uint32_t)durationMs done:(void(^)(NSArray *,NSString *,BOOL))done{done(@[],@"none",NO);}
+@end
+// The player on the test's owner clock.
+static double OwnerTime=1000;
+@interface CoverPlayer:TMPlayer
+@end
+@implementation CoverPlayer
+- (double)ownerTime{return OwnerTime;}
+@end
+// The lens side as the player drives it: OPENs (with or without a cover) and late assets.
+static unsigned Opens,LateCovers;static NSUInteger OpenCoverBytes;
+@interface CoverBridge:TMMusicBridge
+@end
+@implementation CoverBridge
+- (BOOL)active{return YES;}
+- (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{Opens++;OpenCoverBytes=cover.length;}
+- (void)reopen{}
+- (void)assetsCover:(NSData *)cover lyrics:(NSArray *)lyrics{if(cover){CHECK(cover.length==TM_COVER_BYTES);LateCovers++;}}
+- (void)changed{}
+- (void)pump{}
+@end
+
+// Apple, faked: the search answers from Catalog (term -> results), the image is the one-pixel PNG. Per-title failures.
+static NSMutableArray<NSURL *> *Searches,*Images;static NSMutableDictionary<NSString *,NSArray *> *Catalog;
+static NSMutableDictionary<NSString *,NSNumber *> *Failing;   // title -> HTTP status for its search (0: a network error)
+static double AnswerDelay=0.02;static NSMutableDictionary<NSString *,NSNumber *> *Slow;   // title -> answer delay
+static NSString *Term(NSURL *u){for(NSURLQueryItem *i in [NSURLComponents componentsWithURL:u resolvingAgainstBaseURL:NO].queryItems)if([i.name isEqual:@"term"])return i.value;return @"";}
+static NSDictionary *Result(NSString *title,NSString *album,uint32_t ms,NSString *tag){
+ return @{@"wrapperType":@"track",@"kind":@"song",@"trackName":title,@"artistName":@"Example Artist",@"collectionName":album,@"trackTimeMillis":@(ms),
+          @"artworkUrl100":[NSString stringWithFormat:@"https://is1-ssl.mzstatic.com/image/thumb/Music/fixture/%@/100x100bb.jpg",tag]};
+}
+static TMCoverLookup *FakeApple(void){
+ return [[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *r,TMSpotifyHTTPDone done){
+  BOOL search=[r.URL.host isEqual:@"itunes.apple.com"];CHECK(search||[r.URL.host hasSuffix:@".mzstatic.com"]);
+  NSString *term=search?Term(r.URL):@"";NSString *title=[term hasSuffix:@" Example Artist"]?[term substringToIndex:term.length-15]:term;
+  if(search)[Searches addObject:r.URL];else [Images addObject:r.URL];
+  NSNumber *fail=search?Failing[title]:nil;NSError *error=fail&&!fail.integerValue?[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil]:nil;
+  NSInteger status=fail?fail.integerValue:200;
+  NSData *body=search?[NSJSONSerialization dataWithJSONObject:@{@"resultCount":@([Catalog[term] count]),@"results":Catalog[term]?:@[]} options:0 error:nil]:PNG();
+  NSHTTPURLResponse *response=error?nil:[[NSHTTPURLResponse alloc]initWithURL:r.URL statusCode:status HTTPVersion:@"HTTP/1.1" headerFields:nil];
+  double delay=Slow[title]?Slow[title].doubleValue:AnswerDelay;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delay*NSEC_PER_SEC)),dispatch_get_main_queue(),^{done(error?nil:body,response,error);});
+ } region:^NSString *{return @"us";} clock:^NSTimeInterval{return OwnerTime;}];
+}
+
+static void Spin(double seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
+static void Publish(NSString *title,NSString *album,uint32_t duration,double progress,BOOL playing){
+ Now=@{@"title":title,@"artist":@"Example Artist",@"album":album,@"playing":@(playing),@"progress_ms":@(progress),@"duration_ms":@(duration),@"rate":@(playing?1:0),@"truncated":@0};
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(0.05);
+}
+static BOOL Settle(BOOL(^done)(void)){for(int i=0;i<40&&!done();i++)Spin(0.025);Spin(0.1);return done();}
+
+// The bridge itself: the player's late cover in an open generation, after the lyrics.
+@interface PacketBridge:TMMusicBridge
+@property NSMutableArray<NSArray *> *sent;   // [op, offset, length, final], each "acknowledged" at once
+@end
+@implementation PacketBridge
+- (void)send:(unsigned)op data:(NSData *)data offset:(NSUInteger)off final:(BOOL)final{
+ [self.sent addObject:@[@(op),@(off),@(data.length),@(final)]];
+ if(op==TM_OPEN)[self setValue:@NO forKey:@"needOpen"];
+ if(op==TM_LYRICS)[self setValue:@(off+data.length) forKey:@"lyricsAt"];
+ if(op==TM_COVER)[self setValue:@(off+data.length) forKey:@"coverAt"];
+}
+@end
+static void BridgeLateCover(void){
+ PacketBridge *b=[PacketBridge new];b.sent=[NSMutableArray new];__block double now=500;b.clock=^{return now;};
+ b.snapshot=^NSDictionary *{return @{@"title":@"T",@"artist":@"A",@"position":@0,@"duration":@1000,@"playing":@YES,@"mode":@0,@"request":@0};};
+ [b openWithCover:nil lyrics:@[@{@"ms":@0,@"text":@"line"}]];for(int i=0;i<4;i++)[b pump];
+ NSMutableArray *ops=[NSMutableArray new];for(NSArray *p in b.sent)[ops addObject:p[0]];CHECK([ops isEqual:(@[@(TM_OPEN),@(TM_LYRICS)])]);
+ NSMutableData *gray=[NSMutableData dataWithLength:TM_COVER_BYTES];[b assetsCover:gray lyrics:nil];for(int i=0;i<12;i++)[b pump];
+ NSArray *covers=[b.sent filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSArray *p,id x){return [p[0] unsignedIntValue]==TM_COVER;}]];
+ CHECK(covers.count==6);NSUInteger total=0;
+ for(NSUInteger i=0;i<6;i++){CHECK([covers[i][1] unsignedIntegerValue]==i*4064);CHECK([covers[i][3] boolValue]==(i==5));total+=[covers[i][2] unsignedIntegerValue];}
+ CHECK(total==TM_COVER_BYTES&&[covers[5][1] unsignedIntegerValue]==20320);
+ // A second cover in the same generation is not taken: the glasses would answer it TM_BAD, which the bridge treats as fatal.
+ NSUInteger sent=b.sent.count;[b assetsCover:[NSMutableData dataWithLength:TM_COVER_BYTES] lyrics:nil];for(int i=0;i<12;i++)[b pump];CHECK(b.sent.count==sent);
+ printf("bridge: a late cover after the lyrics goes as 6 COVER packets (offsets 0 to 20320, final on the last), and only once\n");
+}
+
+int main(int argc,char **argv){@autoreleasepool{
+ Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"music-glasses-cover-%d",getpid()]];
+ [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
+ [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
+ Searches=[NSMutableArray new];Images=[NSMutableArray new];Catalog=[NSMutableDictionary new];Failing=[NSMutableDictionary new];Slow=[NSMutableDictionary new];
+ FakeSpotify *spotify=[FakeSpotify new];
+ for(Class cls in @[TMSpotifyAuth.class,TMSpotifyAPI.class])method_setImplementation(class_getClassMethod(cls,@selector(shared)),imp_implementationWithBlock(^id(id r){return spotify;}));
+ QuietLyrics *lyrics=[[QuietLyrics alloc]initWithHTTP:^(NSURLRequest *r,TMSpotifyHTTPDone d){abort();}];
+ method_setImplementation(class_getClassMethod(TMSpotifyLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id r){return lyrics;}));
+ TMCoverLookup *apple=FakeApple();
+ method_setImplementation(class_getClassMethod(TMCoverLookup.class,@selector(shared)),imp_implementationWithBlock(^id(id r){return apple;}));
+ Catalog[@"Morning Signal Example Artist"]=@[Result(@"Morning Signal",@"First Album",201000,@"a1")];
+ Catalog[@"Second Song Example Artist"]=@[Result(@"Second Song",@"Second Album",185000,@"b1")];
+ Catalog[@"Slow Song Example Artist"]=@[Result(@"Slow Song",@"Slow Album",190000,@"s1")];
+ Catalog[@"Flaky Song Example Artist"]=@[Result(@"Flaky Song",@"Flaky Album",190000,@"f1")];
+ Catalog[@"Limited Song Example Artist"]=@[Result(@"Limited Song",@"Limited Album",190000,@"l1")];
+
+ TMPlayer *player=[CoverPlayer new];CoverBridge *bridge=[CoverBridge new];
+ bridge.snapshot=((TMMusicBridge *)[player valueForKey:@"bridge"]).snapshot;bridge.command=((TMMusicBridge *)[player valueForKey:@"bridge"]).command;
+ [player setValue:bridge forKey:@"bridge"];player.glasses=YES;Spin(0.05);
+ CHECK(player.covers);   // on by default
+ CHECK(Opens==1&&!player.song);Opens=0;   // the idle card went out when Show on glasses turned on
+
+ // 1. A glasses song: one search, one image, a cover on the phone and exactly one late cover for its generation (the OPEN went
+ //    first, without one). Clock updates of the same song (position, pause, play) ask nothing more and send nothing more.
+ Publish(@"Morning Signal",@"First Album",201000,0,YES);
+ CHECK(player.glassesSource&&Opens==1&&OpenCoverBytes==0);
+ CHECK(Settle(^BOOL{return player.cover!=nil;})&&LateCovers==1&&Searches.count==1&&Images.count==1);
+ Publish(@"Morning Signal",@"First Album",201000,4000,YES);Publish(@"Morning Signal",@"First Album",201000,9000,NO);Publish(@"Morning Signal",@"First Album",201000,9000,YES);
+ for(int i=0;i<6;i++)Spin(0.15);
+ CHECK(Searches.count==1&&Images.count==1&&LateCovers==1&&Opens==1&&player.cover);
+ printf("1 glasses song: searches %lu, images %lu, OPENs %u, late covers %u\n",(unsigned long)Searches.count,(unsigned long)Images.count,Opens,LateCovers);
+
+ // 2. The duration arrives after the title: the first set (duration 0, an album that does not match) gets no cover; the
+ //    refined set is a new generation, takes the cached search and fetches only the image.
+ Publish(@"Second Song",@"Some Playlist",0,0,YES);CHECK(Settle(^BOOL{return Searches.count==2;}));Spin(0.1);
+ CHECK(!player.cover&&Searches.count==2&&Images.count==1);unsigned opens=Opens,late=LateCovers;
+ Publish(@"Second Song",@"Some Playlist",185000,500,YES);
+ CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==2&&Images.count==2&&Opens==opens+1&&LateCovers==late+1);
+ printf("2 refined duration: no second search, one image, one cover for the new generation\n");
+
+ // 3. A late answer for an earlier song is dropped: the next song (with no match) shows no cover and gets none.
+ Slow[@"Slow Song"]=@0.4;late=LateCovers;
+ Publish(@"Slow Song",@"Slow Album",190000,0,YES);Publish(@"Unknown Song",@"Nowhere",170000,0,YES);Spin(0.7);
+ CHECK(!player.cover&&LateCovers==late&&[player.song[@"name"] isEqual:@"Unknown Song"]);
+ printf("3 late answer for the earlier song dropped\n");
+
+ // 4. Album covers off: no request at all. 5. On again: the playing song is looked up now and its cover joins the open
+ //    generation. 6. Off with that cover shown: a new generation goes out without it.
+ player.covers=NO;NSUInteger searches=Searches.count,images=Images.count;
+ Publish(@"Morning Signal",@"First Album",201000,0,YES);Spin(0.3);
+ CHECK(!player.cover&&Searches.count==searches&&Images.count==images);
+ opens=Opens;late=LateCovers;player.covers=YES;
+ CHECK(Settle(^BOOL{return player.cover!=nil;})&&Opens==opens&&LateCovers==late+1);
+ CHECK(Searches.count==searches&&Images.count==images);   // from the caches: no request
+ opens=Opens;player.covers=NO;Spin(0.1);
+ CHECK(!player.cover&&Opens==opens+1&&OpenCoverBytes==0);
+ player.covers=YES;CHECK(Settle(^BOOL{return player.cover!=nil;}));
+ printf("4-6 switch: off sends nothing, on looks up the song, off takes a shown cover back with a new generation\n");
+
+ // 7. A song Spotify owns (signed in, Spotify playing the same song) uses Spotify's cover and never asks Apple.
+ SignedIn=YES;Spotify=@{@"id":@"sp1",@"type":@"track",@"title":@"Spotify Song",@"artist":@"Example Artist",@"album":@"Album",@"duration_ms":@200000,
+                        @"playing":@YES,@"progress_ms":@0,@"image":[NSURL URLWithString:@"https://cover.invalid/image"]};
+ searches=Searches.count;Publish(@"Spotify Song",@"Album",200000,0,YES);
+ CHECK(Settle(^BOOL{return player.cover!=nil;})&&!player.glassesSource&&[player.song[@"id"] isEqual:@"sp1"]&&Searches.count==searches);
+ SignedIn=NO;Spotify=nil;
+ printf("7 Spotify-owned song: Spotify's cover, no search\n");
+
+ // 8. A network failure: one retry 20 s later (owner clock), then nothing more. A failed search is not cached, so the AMS
+ //    updates in between (position, pause) must not ask again: the song is tried once per ticket.
+ Failing[@"Flaky Song"]=@0;searches=Searches.count;
+ Publish(@"Flaky Song",@"Flaky Album",190000,0,YES);CHECK(Settle(^BOOL{return Searches.count==searches+1;})&&!player.cover);
+ Publish(@"Flaky Song",@"Flaky Album",190000,3000,YES);Publish(@"Flaky Song",@"Flaky Album",190000,3000,NO);Publish(@"Flaky Song",@"Flaky Album",190000,3000,YES);
+ OwnerTime+=19;Spin(0.4);CHECK(Searches.count==searches+1);
+ OwnerTime+=1;CHECK(Settle(^BOOL{return Searches.count==searches+2;}));
+ Publish(@"Flaky Song",@"Flaky Album",190000,6000,YES);OwnerTime+=300;Spin(0.4);CHECK(Searches.count==searches+2&&!player.cover);
+ // 9. Apple's rate limit (403): the retry waits the 60 s back-off; nothing goes out before it.
+ Failing[@"Limited Song"]=@403;searches=Searches.count;
+ Publish(@"Limited Song",@"Limited Album",190000,0,YES);CHECK(Settle(^BOOL{return Searches.count==searches+1;}));
+ [Failing removeObjectForKey:@"Limited Song"];
+ OwnerTime+=59;Spin(0.4);CHECK(Searches.count==searches+1&&!player.cover);
+ OwnerTime+=1;CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+2);
+ printf("8-9 failures: one retry after 20 s; after a 403 the retry waits 60 s and then finds the cover\n");
+
+ BridgeLateCover();
+ // Every search carried the five query items and nothing more.
+ for(NSURL *u in Searches){NSArray *items=[NSURLComponents componentsWithURL:u resolvingAgainstBaseURL:NO].queryItems;CHECK(items.count==5&&[[items valueForKey:@"name"] isEqual:(@[@"term",@"media",@"entity",@"country",@"limit"])]);}
+ [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
+ [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
+ printf("music-glasses-cover: PASS (%u checks)\n",Checks);
+}return 0;}

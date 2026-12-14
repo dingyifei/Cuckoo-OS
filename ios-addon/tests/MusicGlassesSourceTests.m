@@ -12,6 +12,7 @@
 #include "media_codec.h"   // TMN_TITLE_BYTES and the TMN_TRUNC_* bits
 #import "SpotifyLyrics.h"
 #import "SpotifyAuth.h"
+#import "CoverLookup.h"
 #import "TIOLanguage.h"
 #include "diagnostics.h"
 #include <assert.h>
@@ -168,6 +169,14 @@ int main(int argc,char **argv){@autoreleasepool{
   done(body,[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:SearchStatus HTTPVersion:nil headerFields:nil],nil);
  }];
  method_setImplementation(class_getClassMethod(TMSpotifyLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return lyrics;}));
+ // Album covers (C38, on by default) find no match here, on a local fake: this test is about lyrics and ownership, and
+ // nothing may reach the network. The music-glasses-cover group tests the covers.
+ __block unsigned coverSearches=0;
+ TMCoverLookup *noCovers=[[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *req,TMSpotifyHTTPDone done){
+  assert([req.URL.host isEqual:@"itunes.apple.com"]);coverSearches++;
+  dispatch_async(dispatch_get_main_queue(),^{done([@"{\"resultCount\":0,\"results\":[]}" dataUsingEncoding:NSUTF8StringEncoding],[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:200 HTTPVersion:nil headerFields:nil],nil);});
+ } region:^NSString *{return @"us";} clock:^NSTimeInterval{return OwnerTime;}];
+ method_setImplementation(class_getClassMethod(TMCoverLookup.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return noCovers;}));
  TMPlayer *player=[SourcePlayer new];assert(!player.glassesSource);
  // Before anything is synced, the bridge's note follows the glasses' status (MusicPlayer.m wires TDGlassesCaps in).
  Caps=0;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idleUnknown")]);
@@ -523,6 +532,7 @@ int main(int argc,char **argv){@autoreleasepool{
  OwnerTime+=1;[player refreshNow];Spin(.05);BOOL spotifyPage=!player.glassesSource&&[player.song[@"id"] isEqual:@"sp-paused"]&&player.playing;
  printf("P1-1 lens PLAY on the stopped feed's idle card: Spotify play called and no card reopened %d, Spotify takes the page %d\n",playedSpotify,spotifyPage);
  assert(playedSpotify&&spotifyPage);Stopped=NO;BridgeActive=NO;
+ printf("album-cover searches answered with no match: %u\n",coverSearches);assert(coverSearches>0);
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music from any app: a duration that arrives later asks lrclib again with it; a late answer for the earlier set is dropped; clock updates of the same song ask nothing");

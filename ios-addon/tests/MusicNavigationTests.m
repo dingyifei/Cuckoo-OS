@@ -16,6 +16,7 @@
 #import "ProtocolContext.h"
 #import "TIOLanguage.h"
 #import "GlassesBench.h"
+#import "CoverLookup.h"
 #include "music.h"
 #include "nav_runtime.h"
 #include <assert.h>
@@ -416,7 +417,8 @@ static void FeedSong(NSString *title){
 }
 static void ExplicitRecovery(void){
  ResetGlasses();TB=nil;TMPlayer *p=TMPlayer.shared;
- [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"TurboSpotifyLyricsV1"];[p refreshNow];
+ // No outside lookup in this test: lyrics and album covers off (main() also makes any cover request abort).
+ [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"TurboSpotifyLyricsV1"];[NSUserDefaults.standardUserDefaults setBool:NO forKey:TMMusicCoversKey];[p refreshNow];
  p.glasses=YES;FeedSong(@"First");assert(SpinUntil(3,^BOOL{return GM->active&&!strcmp(GM->title,"First")&&!TMMusicFileInFlight();}));
  uint32_t old=GM->sid;MusicOverride=^NSDictionary *(unsigned op,NSData *data){const uint8_t *b=data.bytes;
   return op==TM_OPEN?MusicReply(TM_ACK,TM_BAD,0,U32(b+8),U32(b+12),U32(b+16),0):nil;};
@@ -431,6 +433,10 @@ int main(int argc,char **argv){@autoreleasepool{
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  Pending=[NSMutableArray new];Log=[NSMutableArray new];GM=calloc(1,sizeof *GM);Plugin=[FakePlugin new];
+ // SpotifyHTTP.m is linked here (the real transport): the album-cover lookup gets one that fails the test instead.
+ TMCoverLookup *noNetwork=[[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *req,TMSpotifyHTTPDone done){fprintf(stderr,"FAIL: album-cover request to %s\n",req.URL.host.UTF8String);abort();}
+  region:^NSString *{return @"us";} clock:^NSTimeInterval{return 0;}];
+ method_setImplementation(class_getClassMethod(TMCoverLookup.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return noNetwork;}));
  puts("session pump interleaving");SessionTests();
  puts("music bridge BUSY / NO_SESSION");BridgeTests();
  puts("navigation + music end to end");EndToEnd();

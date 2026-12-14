@@ -1088,6 +1088,8 @@ static const TIOStringRow Rows[]={
     {"music.clientID.signsOut","A new Client ID signs you out of Spotify.","更换 Client ID 会退出 Spotify 登录。"},
     {"music.connect","Connect Spotify","连接 Spotify"},
     {"music.connected","Connected","已连接"},
+    {"music.covers.footer","Looks up covers for songs from other apps on Apple's iTunes Search, using only the song title and artist.","仅使用歌曲标题和歌手，从 Apple 的 iTunes Search 查询其他应用歌曲的封面。"},
+    {"music.covers.toggle","Album covers","专辑封面"},
     {"music.glasses","Glasses","眼镜"},
     {"music.glasses.idleArtist","Open Spotify on your phone","请在手机上打开 Spotify"},
     {"music.glasses.idleTitle","Spotify","Spotify"},

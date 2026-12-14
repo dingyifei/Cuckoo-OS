@@ -128,10 +128,11 @@
     [self.tableView reloadRowsAtIndexPaths:paths withRowAnimation:UITableViewRowAnimationNone];
 }
 
-/* Board order: now playing (signed in, or the song from the glasses), Glasses (incl. lyrics), Spotify (one Client ID row).
- * Music from any app has no switch (C38, owner decision 4): it is always on, and the phone never sends the glasses a SET.
- * The redirect URI and the callback log are Developer › Spotify sign-in (TMMusicSignInController). */
-typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionSpotify,
+/* Board order: now playing (signed in, or the song from the glasses), Glasses (incl. lyrics), Album covers (one switch, with
+ * its own footer naming the service), Spotify (one Client ID row). Music from any app has no switch (C38, owner decision 4):
+ * it is always on, and the phone never sends the glasses a SET. The redirect URI and the callback log are Developer ›
+ * Spotify sign-in (TMMusicSignInController). */
+typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionCovers, TMMusicSectionSpotify,
 #if TIO_WIRE_LOG
     TMMusicSectionFeedLog,   /* wire-log builds only: the feed's counters */
 #endif
@@ -152,6 +153,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     NSMutableArray *list = [NSMutableArray array];
     if (TMSpotifyAuth.shared.signedIn || self.glassesSong || [self needsFeedStatus]) [list addObject:@(TMMusicSectionNowPlaying)];
     [list addObject:@(TMMusicSectionGlasses)];
+    [list addObject:@(TMMusicSectionCovers)];
 #if TIO_WIRE_LOG
     [list addObject:@(TMMusicSectionFeedLog)];
 #endif
@@ -169,6 +171,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     switch ([self kindOfSection:section]) {
         case TMMusicSectionNowPlaying: return self.glassesSong ? 2 : (TMSpotifyAuth.shared.signedIn ? 3 : 1);
         case TMMusicSectionGlasses: return 3;
+        case TMMusicSectionCovers: return 1;
 #if TIO_WIRE_LOG
         case TMMusicSectionFeedLog: return (NSInteger)self.feedRows.count;
 #endif
@@ -183,6 +186,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     switch ([self kindOfSection:section]) {
         case TMMusicSectionNowPlaying: return TIOText(@"music.nowPlaying");
         case TMMusicSectionGlasses: return TIOText(@"music.glasses");
+        case TMMusicSectionCovers: return nil;
 #if TIO_WIRE_LOG
         case TMMusicSectionFeedLog: return @"Music feed (wire log build)";
 #endif
@@ -200,6 +204,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         return [NSString stringWithFormat:help, redirect];
     }
     if (kind == TMMusicSectionGlasses) return TIOText(@"music.lyrics.footer");
+    if (kind == TMMusicSectionCovers) return TIOText(@"music.covers.footer");
     return nil;
 }
 
@@ -362,6 +367,18 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         return cell;
     }
 #endif
+    if (kind == TMMusicSectionCovers) {
+        /* Album covers for songs from other apps (CoverLookup.h). Spotify's covers do not depend on it. */
+        UITableViewCell *cell = [self basicCell:@"covers-toggle"];
+        cell.textLabel.text = TIOText(@"music.covers.toggle");
+        UISwitch *toggle = [UISwitch new];
+        toggle.on = TMPlayer.shared.covers;
+        toggle.accessibilityLabel = TIOText(@"music.covers.toggle");
+        [toggle addTarget:self action:@selector(coversChanged:) forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = toggle;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        return cell;
+    }
     if (kind == TMMusicSectionGlasses && r == 2) {
         UITableViewCell *cell = [self basicCell:@"lyrics-toggle"];
         cell.textLabel.text = TIOText(@"music.lyrics.toggle");
@@ -388,6 +405,8 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 }
 
 - (void)glassesChanged:(UISwitch *)sender { TMPlayer.shared.glasses = sender.isOn; }
+
+- (void)coversChanged:(UISwitch *)sender { TMPlayer.shared.covers = sender.isOn; }
 
 /* The Now Playing status line's any-app diagnosis, in every build. Nothing before the glasses' first reply. */
 - (NSString *)liveDiagnosis:(NSDictionary *)status {

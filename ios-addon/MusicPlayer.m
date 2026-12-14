@@ -4,6 +4,7 @@
 #import "SpotifyAPI.h"
 #import "SpotifyLyrics.h"
 #import "SpotifyCover.h"
+#import "CoverLookup.h"
 #import "NativeNavigationUI.h"
 #import "ExperimentalOTAFlash.h"
 #import "TIOLanguage.h"
@@ -52,13 +53,16 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
  NSUInteger _lyricsRetryTicket;NSTimeInterval _lyricsRetryAt;
  NSTimeInterval _spotifyAt,_spotifyClockAt,_pausedSince;
  NSNumber *_sentIdle;   // the AnyAppIdle() of the idle card sent for _sentTicket; nil when that ticket was a song
+ // Album covers for a glasses song (CoverLookup.h): asked once per ticket (AMS sends many updates per song), one retry.
+ BOOL _coversEnabled;NSUInteger _coverTriedTicket,_coverRetryTicket;NSTimeInterval _coverRetryAt;
 }
+NSString *const TMMusicCoversKey=@"TurboMusicCoversV1";   // Album covers for songs from the glasses (on unless turned off)
 static TMPlayer *Live;   // set once the player exists; the navigation pump asks without creating it
 + (instancetype)shared{static TMPlayer *p;static dispatch_once_t once;dispatch_once(&once,^{p=[self new];Live=p;});return p;}
 - (instancetype)init{
  if((self=[super init])){
   NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
-  [defaults registerDefaults:@{@"TurboSpotifyLyricsV1":@YES}];
+  [defaults registerDefaults:@{@"TurboSpotifyLyricsV1":@YES,TMMusicCoversKey:@YES}];
   if(![defaults boolForKey:@"TurboMusicNetEaseCleanedV1"]){
    for(NSString *key in @[@"TurboMusicPlaybackV2",@"TurboMusicLastSongV1",@"TurboMusicLocalHistoryV2",@"TurboMusicLibraryKindV2",@"TurboMusicLibraryQueryV2",@"TurboMusicPageV2",@"TurboMusicAccountIDV2"])[defaults removeObjectForKey:key];
    SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:@"TurboIOMusicCookiesV1",(__bridge id)kSecAttrAccount:@"netease"});
@@ -68,7 +72,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   _bridge.glassesMusic=^TMGlassesMusic{return TMGlassesMusicFor(TDGlassesCaps(),TIOMediaSupported());};_ticket=1;_revision=1;
   _mode=MAX(0,MIN(2,[defaults integerForKey:@"TurboMusicDisplayModeV1"]));
   _glasses=[defaults boolForKey:@"TurboMusicGlassesV1"];
-  _lyricsEnabled=[defaults boolForKey:@"TurboSpotifyLyricsV1"];
+  _lyricsEnabled=[defaults boolForKey:@"TurboSpotifyLyricsV1"];_coversEnabled=[defaults boolForKey:TMMusicCoversKey];
   _status=TMSpotifyAuth.shared.signedIn?TIOText(@"music.nothing"):TMPlayerStatus(TMSpotifyAuth.shared.clientID.length?TMSpotifySignedOut:TMSpotifyNotConfigured);
   __weak typeof(self) weak=self;
   _bridge.snapshot=^NSDictionary *{
@@ -100,6 +104,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    if(s->_lyricsRetryAt&&s->_lyricsRetryTicket==s->_ticket&&[s ownerTime]>=s->_lyricsRetryAt){
     s->_lyricsRetryAt=0;[s fetchAssets];
    }
+   if(s->_coverRetryAt&&s->_coverRetryTicket==s->_ticket&&[s ownerTime]>=s->_coverRetryAt){s->_coverRetryAt=0;[s fetchGlassesCover:YES];}
    // The glasses' song can be waiting for the caps or the switch reply; take it once both allow it.
    if(!s->_demo&&!s->_feedIdentity&&[s feedSong])[s syncGlassesSource];
    if(TMSpotifyAuth.shared.signedIn&&(s->_panelVisible||(s->_glasses&&s->_bridge.active))&&now>=s->_pollAt&&!s->_inflight&&now>=TMSpotifyAPI.shared.backoffUntil)[s poll];
@@ -144,6 +149,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (void)setGlasses:(BOOL)value{_glasses=value;[NSUserDefaults.standardUserDefaults setBool:value forKey:@"TurboMusicGlassesV1"];if(value){[_bridge recover];[self showOnGlasses];}else [self hideGlasses];}
 - (BOOL)panelVisible{return _panelVisible;}
 - (void)setPanelVisible:(BOOL)value{_panelVisible=value;if(value)[self refreshNow];}
+- (BOOL)covers{return [NSUserDefaults.standardUserDefaults boolForKey:TMMusicCoversKey];}
+- (void)setCovers:(BOOL)value{[NSUserDefaults.standardUserDefaults setBool:value forKey:TMMusicCoversKey];[self syncCoverPreference];}
 - (NSArray *)idleLyrics{return @[@{@"ms":@0,@"text":TIOText(AnyAppIdle()?@"music.anyApp.idleArtist":@"music.glasses.idleArtist")}];}
 - (void)invalidateRequests{
  ++_revision;++_pollSerial;_inflight=NO;_pollAgain=NO;_resumePending=NO;_coverLoading=_lyricsLoading=NO;
@@ -174,8 +181,20 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
  if(_state)[self fetchAssets];else _lyrics=[self idleLyrics];
  if(_bridge.active)[self showOnGlasses];
 }
+/* Album covers on or off. Spotify's own covers and the empty page are not affected. On: the playing glasses song is looked
+ * up now, and a cover found joins the generation already on the lens (one cover per generation, MusicBridge.m). Off with a
+ * glasses cover shown: the lens keeps a cover for its whole generation, so a new one goes out without it, as the lyrics
+ * switch does; an answer still out is dropped when it arrives. */
+- (void)syncCoverPreference{
+ BOOL enabled=[NSUserDefaults.standardUserDefaults boolForKey:TMMusicCoversKey];if(enabled==_coversEnabled)return;
+ _coversEnabled=enabled;if(!_fromGlasses||!_state||_demo)return;
+ if(enabled){[self fetchGlassesCover:YES];return;}
+ if(!_cover)return;
+ [self invalidateRequests];++_ticket;_cover=nil;_gray=nil;[self fetchAssets];
+ if(_bridge.active)[self showOnGlasses];
+}
 - (void)refreshNow{
- [self syncLyricsPreference];_pollAt=0;
+ [self syncLyricsPreference];[self syncCoverPreference];_pollAt=0;
  if(!TMSpotifyAuth.shared.signedIn){_status=TMPlayerStatus(TMSpotifyAuth.shared.clientID.length?TMSpotifySignedOut:TMSpotifyNotConfigured);[self syncGlassesSource];[self finishResume];return;}
  if(TMPlayerUptime()<TMSpotifyAPI.shared.backoffUntil){[self spotifyUnavailable:TMSpotifyRateLimited];return;}
  if(!_inflight)[self poll];
@@ -283,7 +302,7 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
 }
 - (BOOL)lyricsRetryPending{return _lyricsRetryAt&&_lyricsRetryTicket==_ticket;}
 - (void)fetchAssets{
- if(_fromGlasses){[self fetchGlassesLyrics];return;}
+ if(_fromGlasses){[self fetchGlassesLyrics];[self fetchGlassesCover:NO];return;}
  if(!_state||_demo)return;
  NSUInteger ticket=_ticket,revision=_revision;NSString *client=[TMSpotifyAuth.shared.clientID copy];NSDictionary *state=_state;__weak typeof(self) weak=self;
  NSURL *image=[state[@"image"] isKindOfClass:NSURL.class]?state[@"image"]:nil;
@@ -329,7 +348,8 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
     (AnyAppIdle()||TIOMediaSupported()))[self showOnGlasses];
 }
 // Takes the glasses' complete track and latest state into _state, as a poll does for Spotify: a new track gets a new ticket,
-// lyrics through lrclib and no cover; the same track with a drifted clock re-sends the clock. The owner is chosen after the Spotify poll.
+// lyrics through lrclib and a cover through the album-cover lookup; the same track with a drifted clock re-sends the clock.
+// The owner is chosen after the Spotify poll.
 - (void)syncGlassesSource{
  if(_demo)return;
  NSDictionary *g=[self feedSong];
@@ -348,7 +368,7 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  NSTimeInterval at=TMPlayerUptime();
  BOOL playing=[now[@"playing"] boolValue];uint32_t position=(uint32_t)MIN(86400000.0,[now[@"progress_ms"] doubleValue]),duration=[now[@"duration_ms"] unsignedIntValue];
  NSDictionary *state=@{@"id":@"",@"type":@"glasses",@"title":now[@"title"],@"artist":now[@"artist"],@"album":now[@"album"],
-                       @"playing":@(playing),@"progress_ms":@(position),@"duration_ms":@(duration),@"rate":now[@"rate"]};
+                       @"playing":@(playing),@"progress_ms":@(position),@"duration_ms":@(duration),@"rate":now[@"rate"],@"truncated":now[@"truncated"]?:@0};
  TMClockSample cur={.playing=playing,.position_ms=position,.duration_ms=duration,.at=at};
  NSString *track=[@"glasses:" stringByAppendingString:TMPlayerTrackKey(state)];
  uint32_t oldDuration=[_state[@"duration_ms"] unsignedIntValue];BOOL refined=duration!=oldDuration;
@@ -356,11 +376,11 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  BOOL drifted=refined||TMClockDrifted(_sample,cur);
  if(changed)[self beginTrack:track];
  _fromGlasses=YES;_sample=cur;_state=state;_fetchedAt=at;_status=playing?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
- [self fetchGlassesLyrics];
+ [self fetchGlassesLyrics];[self fetchGlassesCover:NO];
  BOOL resumed=[self finishResume];if(changed&&_glasses&&!resumed)[self showOnGlasses];
  else if(!changed&&drifted)[_bridge changed];
 }
-// The lrclib path with the glasses' title, artist, album and duration. No cover: AMS has none and nothing outside is asked.
+// The lrclib path with the glasses' title, artist, album and duration.
 - (void)fetchGlassesLyrics{
  if(!_state||!_fromGlasses||_lyrics.count||_lyricsLoading||self.lyricsRetryPending)return;
  if(!_lyricsEnabled){_lyrics=@[@{@"ms":@0,@"text":TIOText(@"music.lyrics.off")}];if(_sentTicket==_ticket)[_bridge assetsCover:nil lyrics:_lyrics];return;}
@@ -372,6 +392,33 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
   if(!failed&&[kind isEqual:@"synced"]&&rows.count)s->_lyrics=[rows copy];
   else s->_lyrics=@[@{@"ms":@0,@"text":failed?TIOText(@"music.lyrics.error"):[kind isEqual:@"instrumental"]?TIOText(@"music.lyrics.instrumental"):TIOText(@"music.lyrics.none")}];
   if(s->_sentTicket==s->_ticket)[s->_bridge assetsCover:nil lyrics:s->_lyrics];
+ });}];
+}
+// The album cover for a glasses song (AMS has none): Apple's iTunes Search through CoverLookup.h, which sends only the title
+// and artist. Asked once per ticket, since AMS sends many updates per song; retry:YES is the one retry a failure allows
+// (after the lookup's retryAfter) or the setting turned on. Nothing for Spotify's songs, the demo song or with the setting
+// off. The thumbnail and the lens's 144x144 gray are made as for Spotify's covers; a cover for a ticket already on the lens
+// goes as that generation's late cover, once (MusicBridge.m).
+- (void)fetchGlassesCover:(BOOL)retry{
+ if(!_state||!_fromGlasses||_demo||!_coversEnabled||_cover||_coverLoading||(_coverTriedTicket==_ticket&&!retry))return;
+ _coverTriedTicket=_ticket;_coverLoading=YES;NSUInteger ticket=_ticket,revision=_revision;NSDictionary *state=_state;__weak typeof(self) weak=self;
+ NSDictionary *song=@{@"title":TMPlayerString(state[@"title"]),@"artist":TMPlayerString(state[@"artist"]),@"album":TMPlayerString(state[@"album"]),
+                      @"duration_ms":state[@"duration_ms"]?:@0,@"truncated":state[@"truncated"]?:@0};
+ [TMCoverLookup.shared coverForSong:song done:^(NSData *image,NSTimeInterval retryAfter){TMPlayerOnMain(^{
+  TMPlayer *s=weak;if(!s||ticket!=s->_ticket||revision!=s->_revision||!s->_fromGlasses)return;
+  s->_coverLoading=NO;
+  if(!image){if(retryAfter>0&&s->_coverRetryTicket!=ticket){s->_coverRetryTicket=ticket;s->_coverRetryAt=[s ownerTime]+retryAfter;}return;}
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+   CGImageRef thumbnail=TMSpotifyThumbnail(image,360);NSData *gray=thumbnail?TMGrayCover(thumbnail):nil;
+   dispatch_async(dispatch_get_main_queue(),^{
+    TMPlayer *current=weak;
+    if(current&&ticket==current->_ticket&&revision==current->_revision&&current->_fromGlasses&&current->_coversEnabled&&!current->_cover&&thumbnail&&gray.length==TM_COVER_BYTES){
+     current->_cover=[UIImage imageWithCGImage:thumbnail];current->_gray=gray;
+     if(current->_sentTicket==current->_ticket)[current->_bridge assetsCover:gray lyrics:nil];
+    }
+    if(thumbnail)CGImageRelease(thumbnail);
+   });
+  });
  });}];
 }
 - (BOOL)beginControl{

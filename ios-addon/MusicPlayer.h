@@ -11,6 +11,8 @@ FOUNDATION_EXPORT void TMMusicPauseForVoice(void);
 // Home's Music tile: @{@"musicPlaying":@(BOOL)} while the player follows a song (it asks Spotify every 3 s while the Music
 // page is open or the glasses show the song), else nil: a song read earlier may have changed since. Never makes the player.
 FOUNDATION_EXPORT NSDictionary *TMMusicHubFacts(void);
+/* The Album covers setting (NSUserDefaults, YES unless the user turned it off): covers for songs from the glasses. */
+FOUNDATION_EXPORT NSString *const TMMusicCoversKey;
 @interface TMPlayer:NSObject
 + (instancetype)shared;
 @property(nonatomic,readonly) NSDictionary *song;
@@ -22,8 +24,11 @@ FOUNDATION_EXPORT NSDictionary *TMMusicHubFacts(void);
 @property(nonatomic) NSInteger mode;
 @property(nonatomic) BOOL glasses,panelVisible;
 /* TMG24 music from any app: the song comes from the glasses (AMS) when the glasses' switch is on and the phone song is
- * selected. Then the phone shows no player controls (the iPhone's own controls play, pause and skip) and no cover. */
+ * selected. Then the phone shows no player controls (the iPhone's own controls play, pause and skip), and the cover comes
+ * from the album-cover lookup (CoverLookup.h) while covers is on. */
 @property(nonatomic,readonly) BOOL glassesSource;
+/* Album covers for songs from the glasses (TMMusicCoversKey, on by default). Spotify's covers do not depend on it. */
+@property(nonatomic) BOOL covers;
 - (void)play:(BOOL)value;
 - (void)step:(NSInteger)delta;
 - (void)seek:(double)seconds;
