@@ -199,20 +199,22 @@ static void Link(void){
  CHECK([f.link consume:ReplyEvent(@"other",q,1,TMR_OK,TMR_LIVE_RUNNING)]);CHECK(f.link.busy&&!f.link.known);
  TMQCommand wrong=q;wrong.request++;CHECK([f.link consume:ReplyEvent(f.peer,wrong,1,TMR_OK,TMR_LIVE_RUNNING)]);CHECK(f.link.busy);
  wrong=q;wrong.op=TMQ_SET;CHECK([f.link consume:ReplyEvent(f.peer,wrong,1,TMR_OK,TMR_LIVE_RUNNING)]);CHECK(f.link.busy);
+ CHECK(f.link.answers==0);   // none of them answered the request
  CHECK(![f.link consume:@{}]);CHECK(![f.link consume:Uplink(f.peer,&(TMNRecord){.kind=TMN_TRACK,.pages=1,.generation=1})]);
  // A TMS: (query direction) carrier is not a reply.
  uint8_t raw[32],wire[74];tmq_encode(raw,&q);tms_carrier(wire,raw,false);CHECK(!TIOMediaSwitchIsReply(Event(f.peer,[NSData dataWithBytes:wire length:74])));
  CHECK([f.link consume:ReplyEvent(f.peer,q,1,TMR_OK,TMR_LIVE_RUNNING)]);
  CHECK(Is(f,@"acked")&&!f.link.busy&&f.link.known&&f.link.on&&f.link.live==TMR_LIVE_RUNNING&&[f.link.status[@"result"]isEqual:@(TMR_OK)]);
+ CHECK(f.link.answers==1);   // the runtime's "answered on this link" counts these
  // A late duplicate changes nothing.
- NSUInteger changes=f.changes;CHECK([f.link consume:ReplyEvent(f.peer,q,0,TMR_OK,TMR_LIVE_OFF)]);CHECK(f.link.on&&f.changes==changes);
+ NSUInteger changes=f.changes;CHECK([f.link consume:ReplyEvent(f.peer,q,0,TMR_OK,TMR_LIVE_OFF)]);CHECK(f.link.on&&f.changes==changes&&f.link.answers==1);
  // The glasses' answer is shown as it comes: off, and on with RESTART (an off and on made elsewhere in this boot).
  [f.link query];TMQCommand s=Sent(f);CHECK(s.op==TMQ_QUERY&&s.request!=q.request);[f.link consume:ReplyEvent(f.peer,s,0,TMR_OK,TMR_LIVE_OFF)];CHECK(Is(f,@"acked")&&!f.link.on);
  [f.link query];s=Sent(f);[f.link consume:ReplyEvent(f.peer,s,1,TMR_OK,TMR_LIVE_RESTART)];CHECK(f.link.on&&f.link.live==TMR_LIVE_RESTART&&[f.link.status[@"live"]isEqual:@4]);
  // Timeout: 3 s.
  f.now=200;[f.link query];s=Sent(f);f.now=202.999;CHECK(f.link.busy&&Is(f,@"sending"));f.now=203;CHECK(!f.link.busy&&Is(f,@"timeout"));
  CHECK([f.link.status[@"op"]isEqual:@(TMQ_QUERY)]);
- CHECK([f.link consume:ReplyEvent(f.peer,s,0,TMR_OK,TMR_LIVE_OFF)]);CHECK(Is(f,@"timeout")&&f.link.on);   // too late: not matched
+ NSUInteger answers=f.link.answers;CHECK([f.link consume:ReplyEvent(f.peer,s,0,TMR_OK,TMR_LIVE_OFF)]);CHECK(Is(f,@"timeout")&&f.link.on&&f.link.answers==answers);   // too late: not matched
  // Refusal results map to their states.
  [f.link query];s=Sent(f);[f.link consume:ReplyEvent(f.peer,s,0,TMR_BLOCKED,TMR_LIVE_OFF)];CHECK(Is(f,@"blocked")&&!f.link.on);
  [f.link query];s=Sent(f);[f.link consume:ReplyEvent(f.peer,s,1,TMR_STORAGE,TMR_LIVE_OFF)];CHECK(Is(f,@"storage"));

@@ -12,7 +12,7 @@ BOOL TIOMediaSwitchDecodeReply(NSDictionary *e,TMRReply *reply){return Reply(e,r
 @implementation TIOMediaSwitchLink {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);double(^_clock)(void);BOOL(^_send)(NSData *);
  NSString *_peer,*_state;uint32_t _sequence,_request;NSUInteger _epoch;
- uint8_t _op,_live;int _result;BOOL _known,_on;double _sentAt;
+ uint8_t _op,_live;int _result;BOOL _known,_on;double _sentAt;NSUInteger _answers;
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_clock=[clock copy];_send=[send copy];_state=@"idle";_sequence=arc4random();_result=-1;}return self;
@@ -27,6 +27,7 @@ BOOL TIOMediaSwitchDecodeReply(NSDictionary *e,TMRReply *reply){return Reply(e,r
  if(_request&&_clock()-_sentAt>=3)[self finish:@"timeout"];
 }
 - (BOOL)busy{[self refresh];return _request!=0;}
+- (NSUInteger)answers{return _answers;}
 - (BOOL)known{[self refresh];return _known;}
 - (BOOL)on{[self refresh];return _on;}
 - (uint8_t)live{[self refresh];return _live;}
@@ -54,7 +55,7 @@ BOOL TIOMediaSwitchDecodeReply(NSDictionary *e,TMRReply *reply){return Reply(e,r
 - (BOOL)consume:(NSDictionary *)e{
  TMRReply r;if(!Reply(e,&r))return NO;
  [self refresh];if(!_request||![e[@"message"][@"deviceId"]isEqual:_peer]||r.request!=_request||r.op!=_op)return YES;
- _known=YES;_on=r.on!=0;_live=r.live;_result=r.result;
+ _known=YES;_on=r.on!=0;_live=r.live;_result=r.result;_answers++;
  NSString *state=r.result==TMR_OK?@"acked":r.result==TMR_BLOCKED?@"blocked":r.result==TMR_STORAGE?@"storage":r.result==TMR_INVALID?@"invalid":@"unavailable";
  [self finish:state];if(_changed)_changed();
  return YES;

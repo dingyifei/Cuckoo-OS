@@ -14,6 +14,8 @@
 @property(nonatomic,readonly) NSDictionary *status;
 @property(nonatomic,readonly) BOOL known,on;
 @property(nonatomic,readonly) uint8_t live;
+/* Replies that answered this link's request in flight, counted from the start (any peer). */
+@property(nonatomic,readonly) NSUInteger answers;
 /* Called when status changes. It can run inside -status, so whoever shows the state reloads it later, not from here. */
 @property(nonatomic,copy) void(^changed)(void);
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send;
@@ -45,8 +47,8 @@ BOOL TIOMediaSupported(void);
 BOOL TIOMediaSwitchOn(void);
 /* The link's status (TIOMediaSwitchLink.status) plus @"notUpdating": the glasses marked the feed stopped. */
 NSDictionary *TIOMediaSwitchStatus(void);
-/* The Music page opening: when supported, queries the switch; while no status of this link is known, starts asking for one
- * (MediaRuntime.m, the asking). */
+/* The Music page opening: when supported, queries the switch (and, until this link's first reply, again on the back-off);
+ * while no status of this link is known, starts asking for one (MediaRuntime.m, the asking). */
 void TIOMediaRefresh(void);
 /* The Music page shown (YES) or hidden (NO). While shown and the glasses' last answer is on + WAITING, the switch is queried
  * again every 5 s (MediaRuntime.m). */

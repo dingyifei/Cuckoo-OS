@@ -1,9 +1,13 @@
 // Album covers for songs from the glasses (C38) through the real MusicPlayer.m and CoverLookup.m: a glasses song gets one
 // search and one image, and exactly one 20,736-byte cover for its generation, sent late when the OPEN went first; clock
-// updates ask nothing; a refined duration takes the cached search; a late answer for an earlier song is dropped; the
-// Album covers switch stops every request, takes a shown cover back with a new generation, and looks the song up when
-// turned on again; a song Spotify owns never asks Apple; a failure brings one retry (20 s, or 60 s after Apple's rate
-// limit) and then stops. Last, the bridge sends a late cover as 6 COVER packets and never a second cover in one generation.
+// updates ask nothing; a refined duration takes the cached search (a new ticket waits for a search still out; a refinement
+// of 2 s or less on the same ticket picks again from the cache); a late answer for an earlier song is dropped; the Album
+// covers switch, off, sends nothing for a song never looked up, stops a lookup that is out before its next request, and
+// keeps a cover made after it went off from being shown or sent; it takes a shown cover back with a new generation and
+// looks the song up when turned on again; a cover made for a song that was replaced meanwhile is dropped; a title the
+// glasses cut finds its cover; a song Spotify owns never asks Apple; a failure brings one retry (20 s, or 60 s after Apple's
+// rate limit) and then stops. Last, the bridge sends a late cover as 6 COVER packets and never a second cover in one
+// generation.
 // No request reaches the network: the cover lookup runs on the fake transport below, the Spotify cover path on a local
 // fixture, and nothing links SpotifyHTTP.m. MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h.
 #import "MusicPlayer.h"
@@ -96,11 +100,15 @@ static unsigned Opens,LateCovers;static NSUInteger OpenCoverBytes;
 - (void)pump{}
 @end
 
-// Apple, faked: the search answers from Catalog (term -> results), the image is the one-pixel PNG. Per-title failures.
+// Apple, faked: the search answers from Catalog ("country|term" or term -> results), the image is the one-pixel PNG.
+// Per-title failures and delays. AfterImage runs once, right after an image answer was handed over (on the main queue, so
+// before the player's conversion of that image can come back to it).
 static NSMutableArray<NSURL *> *Searches,*Images;static NSMutableDictionary<NSString *,NSArray *> *Catalog;
 static NSMutableDictionary<NSString *,NSNumber *> *Failing;   // title -> HTTP status for its search (0: a network error)
 static double AnswerDelay=0.02;static NSMutableDictionary<NSString *,NSNumber *> *Slow;   // title -> answer delay
-static NSString *Term(NSURL *u){for(NSURLQueryItem *i in [NSURLComponents componentsWithURL:u resolvingAgainstBaseURL:NO].queryItems)if([i.name isEqual:@"term"])return i.value;return @"";}
+static void(^AfterImage)(void);
+static NSString *Item(NSURL *u,NSString *name){for(NSURLQueryItem *i in [NSURLComponents componentsWithURL:u resolvingAgainstBaseURL:NO].queryItems)if([i.name isEqual:name])return i.value;return @"";}
+static NSString *Term(NSURL *u){return Item(u,@"term");}
 static NSDictionary *Result(NSString *title,NSString *album,uint32_t ms,NSString *tag){
  return @{@"wrapperType":@"track",@"kind":@"song",@"trackName":title,@"artistName":@"Example Artist",@"collectionName":album,@"trackTimeMillis":@(ms),
           @"artworkUrl100":[NSString stringWithFormat:@"https://is1-ssl.mzstatic.com/image/thumb/Music/fixture/%@/100x100bb.jpg",tag]};
@@ -112,18 +120,24 @@ static TMCoverLookup *FakeApple(void){
   if(search)[Searches addObject:r.URL];else [Images addObject:r.URL];
   NSNumber *fail=search?Failing[title]:nil;NSError *error=fail&&!fail.integerValue?[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil]:nil;
   NSInteger status=fail?fail.integerValue:200;
-  NSData *body=search?[NSJSONSerialization dataWithJSONObject:@{@"resultCount":@([Catalog[term] count]),@"results":Catalog[term]?:@[]} options:0 error:nil]:PNG();
+  NSArray *results=search?Catalog[[NSString stringWithFormat:@"%@|%@",Item(r.URL,@"country"),term]]?:Catalog[term]?:@[]:nil;
+  NSData *body=search?[NSJSONSerialization dataWithJSONObject:@{@"resultCount":@(results.count),@"results":results} options:0 error:nil]:PNG();
   NSHTTPURLResponse *response=error?nil:[[NSHTTPURLResponse alloc]initWithURL:r.URL statusCode:status HTTPVersion:@"HTTP/1.1" headerFields:nil];
   double delay=Slow[title]?Slow[title].doubleValue:AnswerDelay;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delay*NSEC_PER_SEC)),dispatch_get_main_queue(),^{done(error?nil:body,response,error);});
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delay*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+   done(error?nil:body,response,error);
+   if(!search&&AfterImage){void(^after)(void)=AfterImage;AfterImage=nil;after();}
+  });
  } region:^NSString *{return @"us";} clock:^NSTimeInterval{return OwnerTime;}];
 }
 
 static void Spin(double seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
-static void Publish(NSString *title,NSString *album,uint32_t duration,double progress,BOOL playing){
- Now=@{@"title":title,@"artist":@"Example Artist",@"album":album,@"playing":@(playing),@"progress_ms":@(progress),@"duration_ms":@(duration),@"rate":@(playing?1:0),@"truncated":@0};
- [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(0.05);
+// The feed's song changes (TMN_TRUNC_* bits in cut); Publish then lets the run loop go for 50 ms.
+static void Feed(NSString *title,NSString *album,uint32_t duration,double progress,BOOL playing,unsigned cut){
+ Now=@{@"title":title,@"artist":@"Example Artist",@"album":album,@"playing":@(playing),@"progress_ms":@(progress),@"duration_ms":@(duration),@"rate":@(playing?1:0),@"truncated":@(cut)};
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
 }
+static void Publish(NSString *title,NSString *album,uint32_t duration,double progress,BOOL playing){Feed(title,album,duration,progress,playing,0);Spin(0.05);}
 static BOOL Settle(BOOL(^done)(void)){for(int i=0;i<40&&!done();i++)Spin(0.025);Spin(0.1);return done();}
 
 // The bridge itself: the player's late cover in an open generation, after the lyrics.
@@ -169,6 +183,14 @@ int main(int argc,char **argv){@autoreleasepool{
  Catalog[@"Slow Song Example Artist"]=@[Result(@"Slow Song",@"Slow Album",190000,@"s1")];
  Catalog[@"Flaky Song Example Artist"]=@[Result(@"Flaky Song",@"Flaky Album",190000,@"f1")];
  Catalog[@"Limited Song Example Artist"]=@[Result(@"Limited Song",@"Limited Album",190000,@"l1")];
+ Catalog[@"Private Song Example Artist"]=@[Result(@"Private Song",@"Private Album",200000,@"p1")];
+ Catalog[@"Quiet Song Example Artist"]=@[Result(@"Quiet Song",@"Quiet Album",190000,@"q1")];
+ Catalog[@"cn|夜曲 Example Artist"]=@[];Catalog[@"us|夜曲 Example Artist"]=@[Result(@"夜曲",@"Night Album",210000,@"n1")];
+ Catalog[@"Late Song Example Artist"]=@[Result(@"Late Song",@"Late Album",190000,@"v1")];
+ Catalog[@"Turn Song Example Artist"]=@[Result(@"Turn Song",@"Turn Album",190000,@"u1")];
+ Catalog[@"A Very Long Title That The Gla Example Artist"]=@[Result(@"A Very Long Title That The Glasses Cut",@"Long Album",200000,@"t1")];
+ Catalog[@"Edge Song Example Artist"]=@[Result(@"Edge Song",@"Store Album",200000,@"e1")];
+ Catalog[@"Dup Song Example Artist"]=@[Result(@"Dup Song",@"Dup Album",180000,@"d1")];
 
  TMPlayer *player=[CoverPlayer new];CoverBridge *bridge=[CoverBridge new];
  bridge.snapshot=((TMMusicBridge *)[player valueForKey:@"bridge"]).snapshot;bridge.command=((TMMusicBridge *)[player valueForKey:@"bridge"]).command;
@@ -200,17 +222,18 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(!player.cover&&LateCovers==late&&[player.song[@"name"] isEqual:@"Unknown Song"]);
  printf("3 late answer for the earlier song dropped\n");
 
- // 4. Album covers off: no request at all. 5. On again: the playing song is looked up now and its cover joins the open
- //    generation. 6. Off with that cover shown: a new generation goes out without it.
+ // 4. Album covers off: no request at all, for a song never looked up (nothing of it cached). 5. On again: the playing song is
+ //    looked up now and its cover joins the open generation. 6. Off with that cover shown: a new generation goes out without
+ //    it; on again, the cover comes from the caches.
  player.covers=NO;NSUInteger searches=Searches.count,images=Images.count;
- Publish(@"Morning Signal",@"First Album",201000,0,YES);Spin(0.3);
+ Publish(@"Private Song",@"Private Album",200000,0,YES);Spin(0.3);
  CHECK(!player.cover&&Searches.count==searches&&Images.count==images);
  opens=Opens;late=LateCovers;player.covers=YES;
- CHECK(Settle(^BOOL{return player.cover!=nil;})&&Opens==opens&&LateCovers==late+1);
- CHECK(Searches.count==searches&&Images.count==images);   // from the caches: no request
+ CHECK(Settle(^BOOL{return player.cover!=nil;})&&Opens==opens&&LateCovers==late+1&&Searches.count==searches+1&&Images.count==images+1);
  opens=Opens;player.covers=NO;Spin(0.1);
  CHECK(!player.cover&&Opens==opens+1&&OpenCoverBytes==0);
- player.covers=YES;CHECK(Settle(^BOOL{return player.cover!=nil;}));
+ searches=Searches.count;images=Images.count;player.covers=YES;CHECK(Settle(^BOOL{return player.cover!=nil;}));
+ CHECK(Searches.count==searches&&Images.count==images);   // from the caches: no request
  printf("4-6 switch: off sends nothing, on looks up the song, off takes a shown cover back with a new generation\n");
 
  // 7. A song Spotify owns (signed in, Spotify playing the same song) uses Spotify's cover and never asks Apple.
@@ -236,6 +259,49 @@ int main(int argc,char **argv){@autoreleasepool{
  OwnerTime+=59;Spin(0.4);CHECK(Searches.count==searches+1&&!player.cover);
  OwnerTime+=1;CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+2);
  printf("8-9 failures: one retry after 20 s; after a 403 the retry waits 60 s and then finds the cover\n");
+
+ // 10. Album covers off while a lookup is out: it stops before its next request. A slow search, then off: no artwork request,
+ //     no cover, none sent; on again, the cached search and the artwork. A Han title (cn first, no match there), off while
+ //     cn is out: the second storefront (us) is not asked; on again, it is, and the cover comes.
+ Slow[@"Quiet Song"]=@0.4;searches=Searches.count;images=Images.count;late=LateCovers;
+ Publish(@"Quiet Song",@"Quiet Album",190000,0,YES);CHECK(Searches.count==searches+1);
+ player.covers=NO;Spin(0.8);
+ CHECK(Searches.count==searches+1&&Images.count==images&&!player.cover&&LateCovers==late);
+ player.covers=YES;CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+1&&Images.count==images+1);
+ Slow[@"夜曲"]=@0.4;searches=Searches.count;images=Images.count;late=LateCovers;
+ Publish(@"夜曲",@"Night Album",210000,0,YES);CHECK(Searches.count==searches+1&&[Item(Searches.lastObject,@"country") isEqual:@"cn"]);
+ player.covers=NO;Spin(0.8);
+ CHECK(Searches.count==searches+1&&Images.count==images&&!player.cover&&LateCovers==late);
+ player.covers=YES;CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+2&&[Item(Searches.lastObject,@"country") isEqual:@"us"]);
+ printf("10 off with a lookup out: no artwork request after a slow search, no second storefront after a slow first one\n");
+ // 11. Off after the artwork arrived, while its cover is being made: no cover is set and none is sent (the check when the
+ //     conversion ends). On again, the cover comes from the caches.
+ searches=Searches.count;images=Images.count;late=LateCovers;AfterImage=^{player.covers=NO;};
+ Publish(@"Late Song",@"Late Album",190000,0,YES);CHECK(Settle(^BOOL{return Images.count==images+1&&!AfterImage;}));Spin(0.3);
+ CHECK(!player.cover&&LateCovers==late);
+ player.covers=YES;CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+1&&Images.count==images+1&&LateCovers==late+1);
+ // 12. A new song while the previous one's cover is being made: that cover is dropped (the ticket and revision checked when
+ //     the conversion ends), and the new song, with no match, shows none.
+ late=LateCovers;AfterImage=^{Feed(@"Nowhere Song",@"Nowhere",170000,0,YES,0);};
+ Publish(@"Turn Song",@"Turn Album",190000,0,YES);CHECK(Settle(^BOOL{return !AfterImage;}));Spin(0.4);
+ CHECK(!player.cover&&LateCovers==late&&[player.song[@"name"] isEqual:@"Nowhere Song"]);
+ printf("11-12 a cover made after the switch went off, or for a song since replaced, is neither shown nor sent\n");
+ // 13. A title the glasses cut (TMN_TRUNC_TITLE in the feed): the player passes the bit on, and the cut title finds its cover.
+ searches=Searches.count;images=Images.count;
+ Feed(@"A Very Long Title That The Gla",@"Long Album",200000,0,YES,TMN_TRUNC_TITLE);
+ CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+1&&Images.count==images+1);
+ // 14. A duration refined by 2 s or less keeps the ticket: the cached search is picked again with it (no search request), and
+ //     the candidate now within 2 s gives the cover, late in the same generation.
+ searches=Searches.count;images=Images.count;
+ Publish(@"Edge Song",@"Other Album",202500,0,YES);CHECK(Settle(^BOOL{return Searches.count==searches+1;}));Spin(0.2);CHECK(!player.cover);
+ opens=Opens;late=LateCovers;Publish(@"Edge Song",@"Other Album",201000,500,YES);
+ CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+1&&Images.count==images+1&&Opens==opens&&LateCovers==late+1);
+ // 15. The duration arrives while the first search (duration 0, with an album) is still out: the new ticket's lookup waits for
+ //     that search instead of sending it again. One search, and the cover.
+ Slow[@"Dup Song"]=@0.4;searches=Searches.count;
+ Publish(@"Dup Song",@"Some Playlist",0,0,YES);Publish(@"Dup Song",@"Some Playlist",180000,100,YES);
+ CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+1);
+ printf("13-15 a cut title gets its cover; a refinement within 2 s picks again from the cache; a duration during the search sends no second one\n");
 
  BridgeLateCover();
  // Every search carried the five query items and nothing more.

@@ -1,21 +1,24 @@
 #import "SpotifyHTTP.h"   // TMSpotifyHTTP: the addon's one HTTPS client type (ephemeral, no cookies, no redirects, 4 MiB cap)
 #import <stdint.h>
 /* Album covers for songs from the glasses (music from any app; owner decision 7, 2026-12-14): Apple's iTunes Search API,
- * which needs no key and no account. A search request carries only the song's title and artist (one term), the storefront,
- * media=music, entity=song and limit=10, with a fixed User-Agent and no cookies. The album and the duration never leave the
- * phone: they only filter the answer. The artwork comes from Apple's image host (*.mzstatic.com). Nothing is written to
- * disk; the caches last for the app's session. Spotify plays no part here: a song is looked up by its text alone. */
+ * which needs no key and no account. A search URL holds only the song's title and artist (one term), the storefront,
+ * media=music, entity=song and limit=10. The headers the lookup sets are a fixed User-Agent and a fixed Accept-Language
+ * (en), which replaces the one the transport would build from the phone's language list; the transport keeps no cookies.
+ * The album and the duration never leave the phone: they only filter the answer. The artwork comes from Apple's image host
+ * (*.mzstatic.com). Nothing is written to disk; the caches last for the app's session. Spotify plays no part here: a song
+ * is looked up by its text alone. */
 
 /* The text used for matching: Unicode NFKC (full-width to half-width), case, diacritic and width folding, Traditional to
- * Simplified Chinese, trailing tags dropped (feat./ft./featuring/with, remaster, explicit, single, EP: in brackets at the end
- * or after a final " - "), then punctuation, spaces and control characters removed. keepTags:YES leaves the tags in (for a
- * title the glasses cut, whose tag may be cut too). */
+ * Simplified Chinese, trailing tags dropped (in brackets at the end or after a final " - ", a part whose every piece split
+ * on / and ; is a tag: feat./ft./featuring/with and names, a whole remaster tag, explicit, single, EP; "Live / 2011
+ * Remaster" stays), then punctuation, spaces and control characters removed. keepTags:YES leaves the tags in (for a title
+ * the glasses cut, whose tag may be cut too). */
 FOUNDATION_EXPORT NSString *TMCoverFold(NSString *text,BOOL keepTags);
 /* The artists named in one AMS or iTunes artist field, split on , & / 、 ; and feat./ft./featuring, each folded. */
 FOUNDATION_EXPORT NSArray<NSString *> *TMCoverArtists(NSString *field);
-/* The storefronts to ask, in order, one or two: kr for Hangul in the title or artist, jp for kana, cn for Han, otherwise the
- * phone's region (two letters, lowercased) or us when none; the second is the region (or us) when it differs from the first,
- * else us when the first was not us. */
+/* The storefronts to ask, in order, one or two: kr for Hangul in the title or artist, jp for kana (a middle dot ・ or a
+ * prolonged sound mark ー alone is not kana), cn for Han, otherwise the phone's region (two letters, lowercased) or us when
+ * none; the second is the region (or us) when it differs from the first, else us when the first was not us. */
 FOUNDATION_EXPORT NSArray<NSString *> *TMCoverStorefronts(NSString *title,NSString *artist,NSString *region);
 /* GET https://itunes.apple.com/search?term=<title artist>&media=music&entity=song&country=<cc>&limit=10, or nil without a
  * title, an artist or a two-letter storefront. */
@@ -28,8 +31,10 @@ FOUNDATION_EXPORT BOOL TMITunesArtAllowed(NSURL *url);
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TMITunesCandidates(NSData *body);
 /* The artwork of the candidate that is the song, or nil. song: title, artist, album, duration_ms, truncated (TMN_TRUNC_*).
  * The rule (a wrong cover is worse than none):
- * - the folded titles are equal; a title the glasses cut needs only to start the candidate's;
- * - the song's first artist equals one of the candidate's artists (a cut single artist: a start of one);
+ * - the folded titles are equal; a title the glasses cut needs only to start the candidate's, unless a tag was dropped from
+ *   it (the cut fell inside the tag): then the head before the tag must be equal;
+ * - every artist in the song's field is one of the candidate's artists (in a cut field the last one needs only to start
+ *   one), or the two whole fields fold equal;
  * - and the folded albums are equal (a cut album: a start), or both durations are known and within 2 s.
  * Several pass: an album match first, then the smallest duration gap, then Apple's order. A song with no title or artist,
  * or with neither a duration nor an album, gets nil. */
@@ -41,10 +46,16 @@ FOUNDATION_EXPORT NSURL *TMITunesPick(NSArray<NSDictionary *> *candidates,NSDict
  * monotonic seconds, for the back-off. */
 - (instancetype)initWithHTTP:(TMSpotifyHTTP)http region:(NSString *(^)(void))region clock:(NSTimeInterval(^)(void))clock;
 /* The encoded artwork (JPEG or PNG bytes) for the song, or nil. retryAfter is 0 when the answer is final for this song (a
- * cover, no match in any storefront, a song the rule can never match, an answer that is not a search answer), otherwise
- * the seconds after which one more try may help: 20 after a network failure, a timeout or a server error, and the
- * back-off's remaining time (60 s from a 403 or 429, at least 20) while Apple refuses. Searches (misses included) and
- * artwork are cached for the session, so asking again for the same song costs no request. A second storefront is asked
- * only when the first answered with no match, never after an error. done runs once, on the main queue. Main queue only. */
+ * cover, no match in any storefront, a song the rule can never match, an answer that is not a search answer, an ask no
+ * longer wanted), otherwise the seconds after which one more try may help: 20 after a network failure, a timeout or a
+ * server error, and the back-off's remaining time (60 s from a 403 or 429, at least 20) while Apple refuses: during those
+ * 60 s no search and no artwork request goes out. Searches (misses included) and artwork are cached for the session, so
+ * asking again for the same song costs no request, and an ask that needs a search or an artwork already on its way waits
+ * for that answer instead of sending the same request again. A second storefront is asked only when the first answered with
+ * no match, never after an error. done runs once, on the main queue. Main queue only. */
 - (void)coverForSong:(NSDictionary *)song done:(void(^)(NSData *image,NSTimeInterval retryAfter))done;
+/* The same, with searches:NO taking only cached search answers (no search request; the artwork may still be fetched), and
+ * wanted, when given, asked before every request the lookup would send (the search, the second storefront, the artwork):
+ * once it says NO the lookup stops there and ends with nil, 0. A request already out is not recalled. */
+- (void)coverForSong:(NSDictionary *)song searches:(BOOL)searches wanted:(BOOL(^)(void))wanted done:(void(^)(NSData *image,NSTimeInterval retryAfter))done;
 @end

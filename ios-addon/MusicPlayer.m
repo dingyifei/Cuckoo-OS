@@ -184,7 +184,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 /* Album covers on or off. Spotify's own covers and the empty page are not affected. On: the playing glasses song is looked
  * up now, and a cover found joins the generation already on the lens (one cover per generation, MusicBridge.m). Off with a
  * glasses cover shown: the lens keeps a cover for its whole generation, so a new one goes out without it, as the lyrics
- * switch does; an answer still out is dropped when it arrives. */
+ * switch does. A lookup still out stops before its next request (the lookup asks the player whether it is still wanted),
+ * and an answer already on its way is dropped when it arrives. */
 - (void)syncCoverPreference{
  BOOL enabled=[NSUserDefaults.standardUserDefaults boolForKey:TMMusicCoversKey];if(enabled==_coversEnabled)return;
  _coversEnabled=enabled;if(!_fromGlasses||!_state||_demo)return;
@@ -376,7 +377,12 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  BOOL drifted=refined||TMClockDrifted(_sample,cur);
  if(changed)[self beginTrack:track];
  _fromGlasses=YES;_sample=cur;_state=state;_fetchedAt=at;_status=playing?TIOText(@"music.status.playing"):TIOText(@"music.status.paused");
- [self fetchGlassesLyrics];[self fetchGlassesCover:NO];
+ [self fetchGlassesLyrics];
+ // A duration refined by 2 s or less keeps the ticket. With no cover, no lookup out and no retry waiting, the cached search is
+ // picked again with it (no search request goes out), since the rule's 2 s window may now take a candidate.
+ if(!changed&&refined&&duration&&!_cover&&!_coverLoading&&_coverTriedTicket==_ticket&&!(_coverRetryAt&&_coverRetryTicket==_ticket))
+  [self fetchGlassesCover:YES searches:NO];
+ else [self fetchGlassesCover:NO];
  BOOL resumed=[self finishResume];if(changed&&_glasses&&!resumed)[self showOnGlasses];
  else if(!changed&&drifted)[_bridge changed];
 }
@@ -399,12 +405,17 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
 // (after the lookup's retryAfter) or the setting turned on. Nothing for Spotify's songs, the demo song or with the setting
 // off. The thumbnail and the lens's 144x144 gray are made as for Spotify's covers; a cover for a ticket already on the lens
 // goes as that generation's late cover, once (MusicBridge.m).
-- (void)fetchGlassesCover:(BOOL)retry{
+- (void)fetchGlassesCover:(BOOL)retry{[self fetchGlassesCover:retry searches:YES];}
+// searches:NO picks from the cached search only (a duration refined on the same ticket): no search request goes out.
+- (void)fetchGlassesCover:(BOOL)retry searches:(BOOL)searches{
  if(!_state||!_fromGlasses||_demo||!_coversEnabled||_cover||_coverLoading||(_coverTriedTicket==_ticket&&!retry))return;
  _coverTriedTicket=_ticket;_coverLoading=YES;NSUInteger ticket=_ticket,revision=_revision;NSDictionary *state=_state;__weak typeof(self) weak=self;
  NSDictionary *song=@{@"title":TMPlayerString(state[@"title"]),@"artist":TMPlayerString(state[@"artist"]),@"album":TMPlayerString(state[@"album"]),
                       @"duration_ms":state[@"duration_ms"]?:@0,@"truncated":state[@"truncated"]?:@0};
- [TMCoverLookup.shared coverForSong:song done:^(NSData *image,NSTimeInterval retryAfter){TMPlayerOnMain(^{
+ // Asked by the lookup before each request it would send (the second storefront, the artwork): Album covers turned off, a new
+ // track or another source stops it there.
+ BOOL(^wanted)(void)=^BOOL{TMPlayer *s=weak;return s&&ticket==s->_ticket&&revision==s->_revision&&s->_fromGlasses&&s->_coversEnabled;};
+ [TMCoverLookup.shared coverForSong:song searches:searches wanted:wanted done:^(NSData *image,NSTimeInterval retryAfter){TMPlayerOnMain(^{
   TMPlayer *s=weak;if(!s||ticket!=s->_ticket||revision!=s->_revision||!s->_fromGlasses)return;
   s->_coverLoading=NO;
   if(!image){if(retryAfter>0&&s->_coverRetryTicket!=ticket){s->_coverRetryTicket=ticket;s->_coverRetryAt=[s ownerTime]+retryAfter;}return;}

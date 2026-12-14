@@ -747,7 +747,7 @@
 {"key":"music.clientID.notSet","en":"Not set","zh":"未设置"}
 {"key":"music.connect","en":"Connect Spotify","zh":"连接 Spotify"}
 {"key":"music.connected","en":"Connected","zh":"已连接"}
-{"key":"music.covers.footer","en":"Looks up covers for songs from other apps on Apple's iTunes Search, using only the song title and artist.","zh":"仅使用歌曲标题和歌手，从 Apple 的 iTunes Search 查询其他应用歌曲的封面。"}
+{"key":"music.covers.footer","en":"Looks up covers for songs from other apps on Apple's iTunes Search, sending only the song title, artist, and region.","zh":"在 Apple 的 iTunes Search 上查询其他应用歌曲的封面，只发送歌曲标题、歌手和地区。"}
 {"key":"music.covers.toggle","en":"Album covers","zh":"专辑封面"}
 {"key":"music.glasses","en":"Glasses","zh":"眼镜"}
 {"key":"music.glasses.idleArtist","en":"Open Spotify on your phone","zh":"请在手机上打开 Spotify"}

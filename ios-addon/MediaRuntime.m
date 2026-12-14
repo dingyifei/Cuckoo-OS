@@ -45,12 +45,13 @@ static struct {
  unsigned long records,good,bad,otherPeer,notLive,replies,requests,requestsFailed;
  double lastRecordAt,lastReplyAt;uint8_t replyOp,replyOn,replyResult,replyLive;int latchBy;
 } Counts={.lastRecordAt=-1,.lastReplyAt=-1};
-static void StopAsking(void);
+static void StopAsking(void),StopQuerying(void),QueryUntilAnswered(void);
 #if TIO_WIRE_LOG
 static void StopCounterRead(void);
 #endif
+static BOOL Answered;   // a switch reply from the current glasses arrived on this link (cleared with the latch)
 static void Unlatch(void){
- Latched=NO;LatchedPeer=nil;ClearedAt=Now();Counts.latchBy=LatchByNone;StopAsking();
+ Latched=NO;LatchedPeer=nil;ClearedAt=Now();Counts.latchBy=LatchByNone;StopAsking();Answered=NO;StopQuerying();
 #if TIO_WIRE_LOG
  StopCounterRead();   // a counter read in progress ends with the latch
 #endif
@@ -66,7 +67,7 @@ static TIOMediaSwitchLink *Link(void){
   link=[[TIOMediaSwitchLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
    id stage=TIOOTAFlashStatus()[@"stage"];
    return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
-  } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){
+  } clock:^{return Now();} send:^BOOL(NSData *data){
    BOOL sent=TIOProtocolSendBusiness(15,data);Counts.requests++;if(!sent)Counts.requestsFailed++;
 #if TIO_WIRE_LOG
    // The addon sends TMS: itself, past the channel the wire log records: note the request's numbers so it pairs with its reply.
@@ -108,8 +109,9 @@ BOOL TIOMediaSupported(void){
  * and when the Music page opens. Asks go out at the start and then after gaps of 5, 10, 20, 40, 80 and from then on
  * TDGlassesCapsRefreshSeconds (120 s), so glasses that never answer (stock firmware) get at most one ask per 120 s once
  * the gaps have grown, and TMG23 glasses, which answer the first, get one. When a status
- * arrives: the latch follows it, the change is posted, and with bit 15 the switch query goes out once. A record latch
- * alone sends nothing. The diagnostics read refuses while the app is not active; the ask is then simply tried again. */
+ * arrives: the latch follows it, the change is posted, and with bit 15 the switch query goes out (and is repeated until
+ * answered, below). A record latch alone sends nothing. The diagnostics read refuses while the app is not active; the ask
+ * is then simply tried again. */
 static NSUInteger AskEpoch;static BOOL Asking;static double AskGap,NextAsk;
 static const double AskFirstGap=5;
 static void StopAsking(void){AskEpoch++;Asking=NO;}
@@ -117,7 +119,7 @@ static BOOL LinkLive(void){return TIOProtocolDevice().length&&TIOProtocolLinkSta
 static void AskTick(NSUInteger epoch){
  if(epoch!=AskEpoch)return;
  if(!LinkLive()){Asking=NO;return;}
- if(StatusCaps()){Asking=NO;if(TIOMediaSupported())(void)[Link() query];Post();return;}
+ if(StatusCaps()){Asking=NO;if(TIOMediaSupported())QueryUntilAnswered();Post();return;}
  double now=Now();
  if(now>=NextAsk){if(CapsRefresh)(void)CapsRefresh();NextAsk=now+AskGap;AskGap=MIN(AskGap*2,(double)TDGlassesCapsRefreshSeconds);}
  After(1,^{AskTick(epoch);});
@@ -126,6 +128,28 @@ static void StartAsking(double first){
  if(Asking||!CapsRefresh||!LinkLive()||StatusCaps())return;
  Asking=YES;AskGap=AskFirstGap;NextAsk=Now()+first;NSUInteger epoch=++AskEpoch;
  if(first<=0)AskTick(epoch);else After(first,^{AskTick(epoch);});
+}
+/* The switch query until this link's reply. A QUERY the runtime sends (a status with bit 15 arriving, the Music page opening,
+ * the app becoming active) goes out now, and while latched with no reply from these glasses on this link it goes out again
+ * on the status asks' back-off (5, 10, 20, 40, 80, then every 120 s): a lost reply, or a request dropped when the app left
+ * the foreground, cannot leave glasses that store off reading on. A reply from this link ends it; a link drop, a device
+ * change or another peer clears the reply and stops it (Unlatch). Only ever a QUERY, and only while latched: glasses that are
+ * not latched get nothing. A request the link refuses (one in flight, the app not active, a firmware stage) waits for the
+ * next gap. */
+static NSUInteger QueryEpoch;static double QueryGap,NextQuery;
+static void StopQuerying(void){QueryEpoch++;}
+static void QueryTick(NSUInteger epoch){
+ if(epoch!=QueryEpoch||Answered||!LinkLive()||!TIOMediaSupported())return;
+ double now=Now();
+ if(now>=NextQuery){(void)[Link() query];NextQuery=now+QueryGap;QueryGap=MIN(QueryGap*2,(double)TDGlassesCapsRefreshSeconds);}
+ After(1,^{QueryTick(epoch);});
+}
+static void QueryUntilAnswered(void){
+ StopQuerying();
+ if(!TIOMediaSupported())return;
+ (void)[Link() query];
+ if(Answered)return;   // this link has its reply: the one query refreshes it
+ NextQuery=Now()+AskFirstGap;QueryGap=AskFirstGap*2;NSUInteger epoch=QueryEpoch;After(1,^{QueryTick(epoch);});
 }
 BOOL TIOMediaSwitchOn(void){TIOMediaSwitchLink *l=Link();return l.known?l.on:YES;}   // the glasses' reply decides; before it, on
 static BOOL FeedNotUpdating(void){
@@ -140,7 +164,7 @@ NSDictionary *TIOMediaSwitchStatus(void){
 void TIOMediaRefresh(void){
  NSCAssert(NSThread.isMainThread,@"main only");
  if(!TIOProtocolDevice().length)return;
- if(TIOMediaSupported()){(void)[Link() query];return;}
+ if(TIOMediaSupported()){QueryUntilAnswered();return;}
  StartAsking(0);   // nothing while a status of this link says no, or while asking already
 }
 /* While the Music page is on screen and the glasses' last answer was on + WAITING (the boot guard has not decided "on" yet,
@@ -185,7 +209,8 @@ BOOL TIOMediaConsume(NSDictionary *e){
 #endif
  TMRReply reply;
  if(TIOMediaSwitchDecodeReply(e,&reply)&&[e[@"message"][@"deviceId"]isEqual:TIOProtocolDevice()]){Counts.replies++;Counts.lastReplyAt=Now();Counts.replyOp=reply.op;Counts.replyOn=reply.on;Counts.replyResult=reply.result;Counts.replyLive=reply.live;}
- if([Link() consume:e])return YES;
+ NSUInteger answers=Link().answers;
+ if([Link() consume:e]){if(Link().answers!=answers){Answered=YES;StopQuerying();}return YES;}
  TMNRecord record;BOOL decoded=NO;NSString *peer=TIOProtocolDevice();
  if(!TIOMediaFeedMessage(e,&record,&decoded))return NO;
  Counts.records++;Counts.lastRecordAt=Now();
@@ -219,9 +244,10 @@ void TIOMediaStart(void){
    last=peer;Unlatch();[Feed() clear];Post();
    if(peer.length)StartAsking(AskFirstGap);
   }];
-  // Back in the foreground: asks made in the background were refused, so start again from the first gap.
+  // Back in the foreground: asks made in the background were refused, so start again from the first gap. Latched glasses
+  // that have not answered the switch query on this link are asked it now, and on the back-off again until they do.
   [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
-   if(StatusCaps()||Latched)return;
+   if(StatusCaps()||Latched){if(!Answered&&TIOMediaSupported())QueryUntilAnswered();return;}
    StopAsking();StartAsking(0);
   }];
   /* Control Center or a call only interrupts (AppPresence.h): a request under way finishes; a real background drops it. */

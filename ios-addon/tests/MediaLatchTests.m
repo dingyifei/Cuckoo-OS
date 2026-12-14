@@ -3,7 +3,8 @@
 // bit that arrived after the last clear, or by a TMN1 record from the current peer on a live link (after a drop: once the
 // link is reported up again), and cleared by a link drop, a device change, another peer and a fresh status without the bit,
 // so glasses that come back as TMG23 (a rollback) are never sent a TMS: request. After a reconnect the runtime asks for a
-// status until one arrives (gaps 5, 10, 20, 40, 80, then 120 s). Virtual time (MediaRuntimeHarness.h): no waits.
+// status until one arrives (gaps 5, 10, 20, 40, 80, then 120 s), and while latched it asks the switch QUERY on the same gaps
+// until this link's reply. Virtual time (MediaRuntimeHarness.h): no waits.
 #import "MediaRuntimeHarness.h"
 #import "MediaFeed.h"
 
@@ -126,6 +127,26 @@ int main(void){
   Post(UIApplicationDidBecomeActiveNotification);CHECK(Asks.count==before+3);
   CHECK(TIOMediaSwitchOn());   // no reply from these glasses yet: on
   CHECK(Sent.count==sent&&!TIOMediaSupported());
+
+  // 12. (C38 review SW-2) Latched glasses whose switch reply never comes (lost, or the request dropped when the app left the
+  // foreground) are asked again while no reply of this link has arrived: on the asks' back-off, 5, 10, 20, 40, 80, then
+  // every 120 s (each within the runtime's 1 s tick), QUERY only, and the switch reads on meanwhile. Becoming active asks at
+  // once and starts the gaps again. A reply ends it (here: off, which the switch then reads). A drop clears it: the next
+  // link's query is repeated the same way until its reply. Glasses that are not latched get nothing, also on becoming active.
+  RefreshCaps=tmg24;sent=Sent.count;Reconnect(@"peer-q");Advance(6.5);CHECK(TIOMediaSupported()&&Sent.count==sent+1);
+  NSUInteger firstQuery=Sent.count-1;Advance(600);
+  NSArray *queryGaps=@[@5,@10,@20,@40,@80,@120,@120];CHECK(SentAt.count>=firstQuery+queryGaps.count+1);
+  for(NSUInteger i=0;i<queryGaps.count;i++){double g=[SentAt[firstQuery+i+1]doubleValue]-[SentAt[firstQuery+i]doubleValue];CHECK(g>=[queryGaps[i]doubleValue]-0.01&&g<=[queryGaps[i]doubleValue]+1.01);}
+  for(NSUInteger i=firstQuery+queryGaps.count+1;i<SentAt.count;i++)CHECK([SentAt[i]doubleValue]-[SentAt[i-1]doubleValue]>=119.99);
+  CHECK(TIOMediaSwitchOn()&&TIOMediaSourceAvailable());   // no reply yet: on
+  before=Sent.count;Post(UIApplicationDidBecomeActiveNotification);CHECK(Sent.count==before+1);   // at once
+  Advance(6.5);CHECK(Sent.count==before+2);Advance(11);CHECK(Sent.count==before+3);
+  AnswerOff();Advance(600);CHECK(Sent.count==before+3&&!TIOMediaSwitchOn()&&!TIOMediaSourceAvailable());
+  Post(UIApplicationDidBecomeActiveNotification);Advance(60);CHECK(Sent.count==before+3);   // answered on this link: nothing more
+  Reconnect(@"peer-q");Advance(6.5);CHECK(Sent.count==before+4);Advance(6);CHECK(Sent.count==before+5);
+  AnswerLast();Advance(600);CHECK(Sent.count==before+5&&TIOMediaSwitchOn());
+  RefreshCaps=tmg23;Reconnect(@"peer-r");Advance(600);Post(UIApplicationDidBecomeActiveNotification);Advance(600);
+  CHECK(!TIOMediaSupported()&&Sent.count==before+5);
   // Every TMS: request this run sent is a QUERY: the runtime has no SET path (C38).
   for(NSData *d in Sent){uint8_t raw[32];TMQCommand q;if(tms_uncarrier(d.bytes,d.length,raw,false))CHECK(tmq_decode(raw,32,&q)&&q.op==TMQ_QUERY&&q.on==0);}
   printf("media-latch: PASS (%u checks)\n",Checks);

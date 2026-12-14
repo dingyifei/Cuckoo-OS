@@ -26,10 +26,11 @@ NSString *const UIApplicationDidBecomeActiveNotification=@"UIApplicationDidBecom
 NSString *const TIOProtocolDeviceDidChangeNotification=@"TIOProtocolDeviceDidChange";
 NSString *const TIOProtocolLinkDidChangeNotification=@"TIOProtocolLinkDidChange";
 static NSString *Device;static TIOProtocolLink Link=TIOProtocolLinkUp;
-static NSMutableArray<NSData *> *Sent;static NSUInteger Business15;
+static double VNow=1000;   // virtual time (below)
+static NSMutableArray<NSData *> *Sent;static NSMutableArray<NSNumber *> *SentAt;static NSUInteger Business15;   // SentAt: VNow of each Sent
 NSString *TIOProtocolDevice(void){return Device;}
 TIOProtocolLink TIOProtocolLinkState(void){return Link;}
-BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){if(business==15)Business15++;[Sent addObject:payload];return YES;}
+BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){if(business==15)Business15++;[Sent addObject:payload];[SentAt addObject:@(VNow)];return YES;}
 static int OTAStage;   // a firmware stage in progress (non-zero) keeps status asks and counter reads off
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(OTAStage)};}
 BOOL TIOAppPresenceAllows(NSInteger state){return YES;}
@@ -38,7 +39,7 @@ BOOL TIOAppPresenceAllows(NSInteger state){return YES;}
 @end
 
 // ---- Virtual time ----------------------------------------------------------------------------------------------------------
-static double VNow=1000;static NSMutableArray<NSArray *> *Timers;   // [due, block], in the order set
+static NSMutableArray<NSArray *> *Timers;   // [due, block], in the order set
 static void Drain(void){for(int i=0;i<8;i++)CFRunLoopRunInMode(kCFRunLoopDefaultMode,0,true);}   // posted changes (dispatch_async)
 static void Advance(double seconds){
  double end=VNow+seconds;Drain();
@@ -59,7 +60,7 @@ static NSMutableArray<NSNumber *> *Asks;
 static void Status(uint32_t caps){StatusCaps=caps;StatusAt=VNow;StatusPeer=Device;Stale=NO;}
 static NSUInteger Changes;
 static void HarnessStart(void){
- Sent=[NSMutableArray new];Timers=[NSMutableArray new];Asks=[NSMutableArray new];
+ Sent=[NSMutableArray new];SentAt=[NSMutableArray new];Timers=[NSMutableArray new];Asks=[NSMutableArray new];
  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;[d setVolatileDomain:@{@"TurboMediaAnyAppV1":@NO} forName:NSArgumentDomain];
  CHECK([d objectForKey:@"TurboMediaAnyAppV1"]&&![d boolForKey:@"TurboMediaAnyAppV1"]);   // C37's stored off, which C38 ignores
  TIOMediaSetTimeSource(^double{return VNow;},^(double seconds,dispatch_block_t block){[Timers addObject:@[@(VNow+seconds),[block copy]]];});
@@ -75,13 +76,15 @@ static void SetDevice(NSString *peer){Advance(0.01);Device=peer;Post(TIOProtocol
 static void Reconnect(NSString *peer){SetLink(TIOProtocolLinkDown);SetDevice(nil);SetLink(TIOProtocolLinkUp);SetDevice(peer);}
 static BOOL Carries(NSData *d,const char *tag){return [d rangeOfData:[NSData dataWithBytes:tag length:4] options:0 range:NSMakeRange(0,d.length)].location!=NSNotFound;}
 static NSUInteger Requests(void){NSUInteger n=0;for(NSData *d in Sent)if(Carries(d,"TMS:")||Carries(d,"TMR:"))n++;return n;}
-// The glasses answer the last TMS: request (switch on, installed), so the link is free for the next one.
-static void AnswerLive(unsigned live){
+// The glasses answer the last TMS: request (switch on unless AnswerOff, live as given), so the link is free for the next one.
+static void AnswerSwitch(uint8_t on,unsigned live){
  NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(w&&tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q));
- TMRReply r={q.request,q.op,1,TMR_OK,live};uint8_t out[32],wire[74];tmr_encode(out,&r);tms_carrier(wire,out,true);
+ TMRReply r={q.request,q.op,on,TMR_OK,(uint8_t)live};uint8_t out[32],wire[74];tmr_encode(out,&r);tms_carrier(wire,out,true);
  CHECK(TIOMediaConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Device,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}));Drain();
 }
+static void AnswerLive(unsigned live){AnswerSwitch(1,live);}
 static void AnswerLast(void){AnswerLive(TMR_LIVE_RUNNING);}
+static void AnswerOff(void){AnswerSwitch(0,TMR_LIVE_OFF);}
 // TMN1 records as the glasses' uplink sends them (business 15, turbo_media_v1).
 static NSDictionary *MediaEvent(NSString *peer,const TMNRecord *r){
  uint8_t raw[32],pb[200];CHECK(tmn_encode(raw,r));size_t n=tmn_uplink(pb,sizeof pb,raw);CHECK(n);

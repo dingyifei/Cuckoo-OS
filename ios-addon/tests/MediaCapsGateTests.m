@@ -61,10 +61,24 @@ static void SectionRule(const char *path){
 }
 
 // No addon source outside tests sends a SET: TMQ_SET appears only in the shared codec (media_codec.{c,h}, byte-identical with
-// the firmware's, whose decoder still takes a SET from older phones), and TIOMediaSwitchSet is gone. Scan: every .m, .mm, .c,
-// .h, .inc and .swift file under the addon folder, minus build/ and tests/ and *Tests.m / *Test.m. Prints the file count.
+// the firmware's, whose decoder still takes a SET from older phones), and TIOMediaSwitchSet is gone. The rule also rests on
+// the encoder, not only on names (C38 review SW-1): tmq_encode is called at exactly two places, the switch link's query
+// (MediaSwitch.m) and the wire-log counter read (MediaRuntime.m), and every TMQCommand built outside the codec, by an
+// initialiser, a compound literal or an op assignment, names its op as TMQ_QUERY or TMQ_COUNTERS: a SET written as the number
+// 1 fails here. Scan: every .m, .mm, .c, .h, .inc and .swift file under the addon folder, minus build/ and tests/ and
+// *Tests.m / *Test.m. Prints the counts.
+static NSString *OpOf(NSString *inside){   // the op of a TMQCommand initialiser {request, op, on} or {.op=...}, trimmed
+ NSTextCheckingResult *d=[[NSRegularExpression regularExpressionWithPattern:@"\\.\\s*op\\s*=\\s*([^,}]+)" options:0 error:nil] firstMatchInString:inside options:0 range:NSMakeRange(0,inside.length)];
+ if(d)return [[inside substringWithRange:[d rangeAtIndex:1]] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+ NSArray *items=[inside componentsSeparatedByString:@","];
+ return items.count>=2?[items[1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]:@"";
+}
+static BOOL QueryOrCounters(NSString *op){return [op isEqual:@"TMQ_QUERY"]||[op isEqual:@"TMQ_COUNTERS"];}
 static void NoSetRule(const char *dir){
- NSString *root=@(dir);NSDirectoryEnumerator *e=[NSFileManager.defaultManager enumeratorAtPath:root];NSUInteger files=0,codec=0;
+ NSString *root=@(dir);NSDirectoryEnumerator *e=[NSFileManager.defaultManager enumeratorAtPath:root];NSUInteger files=0,codec=0,commands=0;
+ NSMutableDictionary<NSString *,NSNumber *> *encodes=[NSMutableDictionary new];
+ NSRegularExpression *declared=[NSRegularExpression regularExpressionWithPattern:@"TMQCommand\\s*\\*?\\s*(\\w+)\\s*(=\\s*\\{([^}]*)\\})?" options:0 error:nil],
+                     *literal=[NSRegularExpression regularExpressionWithPattern:@"\\(\\s*TMQCommand\\s*\\)\\s*\\{([^}]*)\\}" options:0 error:nil];
  for(NSString *rel in e){
   NSArray *parts=rel.pathComponents;if([parts.firstObject isEqual:@"build"]||[parts.firstObject isEqual:@"tests"]){if(parts.count==1)[e skipDescendants];continue;}
   if(![@[@"m",@"mm",@"c",@"h",@"inc",@"swift"] containsObject:rel.pathExtension]||[rel hasSuffix:@"Tests.m"]||[rel hasSuffix:@"Test.m"])continue;
@@ -72,9 +86,25 @@ static void NoSetRule(const char *dir){
   files++;
   if([rel isEqual:@"media_codec.c"]||[rel isEqual:@"media_codec.h"]){codec+=[text containsString:@"TMQ_SET"];continue;}
   if([text containsString:@"TMQ_SET"]||[text containsString:@"TIOMediaSwitchSet"]){fprintf(stderr,"SET reference in %s\n",rel.UTF8String);CHECK(0);}
+  NSUInteger calls=[text componentsSeparatedByString:@"tmq_encode("].count-1;if(calls)encodes[rel]=@(calls);
+  NSRange all=NSMakeRange(0,text.length);
+  for(NSTextCheckingResult *m in [declared matchesInString:text options:0 range:all]){
+   NSString *name=[text substringWithRange:[m rangeAtIndex:1]];
+   if([m rangeAtIndex:3].location!=NSNotFound){commands++;NSString *op=OpOf([text substringWithRange:[m rangeAtIndex:3]]);if(!QueryOrCounters(op)){fprintf(stderr,"TMQCommand %s in %s built with op %s\n",name.UTF8String,rel.UTF8String,op.UTF8String);CHECK(0);}}
+   NSString *assign=[NSString stringWithFormat:@"\\b%@\\s*(?:\\.|->)\\s*op\\s*=(?!=)\\s*([^;,)}]+)",[NSRegularExpression escapedPatternForString:name]];
+   for(NSTextCheckingResult *a in [[NSRegularExpression regularExpressionWithPattern:assign options:0 error:nil] matchesInString:text options:0 range:all]){
+    NSString *op=[[text substringWithRange:[a rangeAtIndex:1]] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if(!QueryOrCounters(op)){fprintf(stderr,"TMQCommand %s in %s given op %s\n",name.UTF8String,rel.UTF8String,op.UTF8String);CHECK(0);}
+   }
+  }
+  for(NSTextCheckingResult *m in [literal matchesInString:text options:0 range:all]){
+   commands++;NSString *op=OpOf([text substringWithRange:[m rangeAtIndex:1]]);if(!QueryOrCounters(op)){fprintf(stderr,"(TMQCommand) in %s built with op %s\n",rel.UTF8String,op.UTF8String);CHECK(0);}
+  }
  }
- printf("no SET outside the shared codec: %lu sources scanned, codec copies naming TMQ_SET %lu\n",(unsigned long)files,(unsigned long)codec);
+ printf("no SET outside the shared codec: %lu sources scanned, codec copies naming TMQ_SET %lu; tmq_encode called in %s; TMQCommand built %lu times, each a QUERY or COUNTERS\n",
+  (unsigned long)files,(unsigned long)codec,[[[encodes.allKeys sortedArrayUsingSelector:@selector(compare:)] valueForKey:@"description"] componentsJoinedByString:@","].UTF8String,(unsigned long)commands);
  CHECK(files>100&&codec==2);
+ CHECK([encodes isEqual:(@{@"MediaSwitch.m":@1,@"MediaRuntime.m":@1})]&&commands==2);
 }
 // Every TMS: request in Sent is a QUERY (op 0, on 0).
 static void OnlyQueriesSent(void){

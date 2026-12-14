@@ -129,9 +129,10 @@
 }
 
 /* Board order: now playing (signed in, or the song from the glasses), Glasses (incl. lyrics), Album covers (one switch, with
- * its own footer naming the service), Spotify (one Client ID row). Music from any app has no switch (C38, owner decision 4):
- * it is always on, and the phone never sends the glasses a SET. The redirect URI and the callback log are Developer ›
- * Spotify sign-in (TMMusicSignInController). */
+ * its own footer naming the service), Spotify (one Client ID row). Music from any app has no switch on the phone (C38, owner
+ * decision 4), and the phone never sends the glasses a SET: the switch the glasses stored decides (TMG24 keeps an off stored
+ * by an earlier candidate, and the status line then says so). The redirect URI and the callback log are Developer › Spotify
+ * sign-in (TMMusicSignInController). */
 typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSectionGlasses, TMMusicSectionCovers, TMMusicSectionSpotify,
 #if TIO_WIRE_LOG
     TMMusicSectionFeedLog,   /* wire-log builds only: the feed's counters */
