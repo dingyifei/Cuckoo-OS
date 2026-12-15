@@ -387,7 +387,13 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked,unsigned pa
   NSString *running=sent?@"AMS running and records sent to the phone.":w[TMC_W_SEND_FAILS]?[NSString stringWithFormat:@"AMS running, but no record reached the phone: the glasses' link refused %u send(s).",w[TMC_W_SEND_FAILS]]:
    @"AMS running, but no record sent yet: the iPhone has sent no song information since it started.";
   // TMG25 (page 13): running with no Remote Command found on this link means no controls for any app.
-  if(pages>TMC_W_RC/TMC_WORDS_PER_PAGE&&!(w[TMC_W_RC]&0xffffu))running=[running stringByAppendingString:@" The iPhone offered no Remote Command on this link: no controls."];
+  // No Remote Command handle: the iPhone offered none only when the lookup itself succeeded (byte 0); a lookup that returned an
+  // error says so with its number; 0xff is "not yet" and says nothing.
+  if(pages>TMC_W_RC/TMC_WORDS_PER_PAGE&&!(w[TMC_W_RC]&0xffffu)){
+   unsigned lookup=B(w[TMC_W_RC],2);
+   if(!lookup)running=[running stringByAppendingString:@" The iPhone offered no Remote Command on this link: no controls."];
+   else if(lookup!=0xff)running=[running stringByAppendingFormat:@" The Remote Command lookup failed (status 0x%02x): no controls.",lookup];
+  }
   return running;
  }
  // Why the start check has not passed, or that it has not been tried (it runs only after an ANCS write or subscribe completion).
@@ -417,8 +423,9 @@ static NSString *GlassesDiagnosis(const uint32_t *w,NSArray *blocked,unsigned pa
 }
 static NSString *Hex8(unsigned v){return v==0xff?@"-":[NSString stringWithFormat:@"0x%02x",v];}   // an ATT status as the peer studies write it
 static NSString *Ms16(uint32_t start,uint32_t d){return !start||d==0xffffu?@"-":[NSString stringWithFormat:@"+%u ms",d];}
-/* TMG25 remote commands, counter page 13 (words 52-55, media_codec.h TMC_W_RC*). Firmware before TMG25 answers pages 0 to 12 only
- * (its reply's page count), so there the row says not available; a set read with fewer pages never shows zeros as counts.
+/* TMG25 remote commands, counter page 13 (words 52-55, media_codec.h TMC_W_RC*). Firmware before TMG25 answers the pages below the
+ * `pages` its replies carry (11 or 13 on TMG24 builds), so there the row says not available; a set read with fewer pages never
+ * shows zeros as counts.
  * The TMG25 fix's meanings: word 52's top byte is the subscribe completion's status, or the return of a subscribe call refused at
  * once (0 sent as 0xfe; 0xff still "not yet"); word 54 byte 2 counts every command answered without a write the iPhone saw
  * (stale, not ready, unsupported, busy, a write call refused at once); byte 3 the completions with a non-zero status. */
@@ -426,7 +433,7 @@ static NSString *ControlsRow(const uint32_t *w,unsigned pages){
  if(pages<=TMC_W_RC/TMC_WORDS_PER_PAGE)return @"not available: the glasses' firmware has no remote commands (before TMG25)";
  uint32_t rc=w[TMC_W_RC],list=w[TMC_W_RC_LIST],n=w[TMC_W_RC_COUNTS],last=w[TMC_W_RC_LAST];
  return [NSString stringWithFormat:@"Remote Command %@ (lookup %@, subscribe completion or refused call %@); list %@, notifications %u; writes %u, completions %u, answered without a write %u, failed %u; last status %@, hand-off %u ms, write to completion %@",
-  rc&0xffffu?[NSString stringWithFormat:@"handle 0x%04x",rc&0xffffu]:@"not found",Status8(B(rc,2)),Hex8(B(rc,3)),
+  rc&0xffffu?[NSString stringWithFormat:@"handle 0x%04x",rc&0xffffu]:@"not found",Hex8(B(rc,2)),Hex8(B(rc,3)),
   B(list,2)?[NSString stringWithFormat:@"0x%04x",list&0xffffu]:@"not known",B(list,3),B(n,0),B(n,1),B(n,2),B(n,3),
   Hex8(B(last,0)),B(last,1),(last>>16)==0xffffu?@"-":[NSString stringWithFormat:@"%u ms",last>>16]];
 }
@@ -443,7 +450,7 @@ static NSString *RemoteRow(void){
  unsigned command=[last[@"command"] unsignedIntValue],outcome=[last[@"outcome"] unsignedIntValue];int result=[last[@"result"] intValue];
  return [head stringByAppendingFormat:@"; last %@ from the %@: %@%@, result %@, status %@, %.0f s ago",command<commands.count?commands[command]:@"?",
   [last[@"origin"] unsignedIntValue]==TMQ_FROM_LENS?@"lens":@"phone",outcome<outcomes.count?outcomes[outcome]:@"?",[last[@"late"] boolValue]?@" (late)":@"",
-  result<0?@"-":[NSString stringWithFormat:@"%d",result],Hex8([last[@"status"] unsignedIntValue]),Now()-[last[@"at"] doubleValue]];
+  result<0?@"-":[NSString stringWithFormat:@"%d",result],result<0?@"-":[NSString stringWithFormat:@"0x%02x",[last[@"status"] unsignedIntValue]],Now()-[last[@"at"] doubleValue]];   // a reply's status always as a number (0xff included)
 }
 static NSString *StepsRow(const uint32_t *w){
  uint32_t s=w[TMC_W_SUBSCRIBE_MS],dd=w[TMC_W_DONE_DELTAS],po=w[TMC_W_PLAYER_OVERDUE];unsigned over=B(po,2);

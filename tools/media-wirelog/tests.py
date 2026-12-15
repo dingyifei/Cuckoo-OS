@@ -23,6 +23,8 @@ GEN_C = r'''
 static void hex(const char *name, const uint8_t *p, size_t n) {
   printf("%s ", name); for (size_t i = 0; i < n; i++) printf("%02x", p[i]); printf("\n");
 }
+static void recrc(uint8_t raw[32]) { uint32_t c = tmn_crc(raw, 28); for (unsigned i = 0; i < 4; i++) raw[28 + i] = (uint8_t)(c >> (8 * i)); }
+static void refused_r(const char *name, const uint8_t raw[32]) { TMRReply t; if (tmr_decode(raw, 32, &t)) { fprintf(stderr, "codec took %s\n", name); exit(1); } }
 static void up(const char *name, const uint8_t raw[32]) {
   uint8_t b[256]; size_t n = tmn_uplink(b, sizeof b, raw); if (!n) { fprintf(stderr, "uplink\n"); exit(1); } hex(name, b, n);
 }
@@ -86,6 +88,17 @@ int main(int argc, char **argv) {
   a2.result = TMR_LATE; a2.status = 0x85; tmr_encode(raw, &a2); tms_carrier(car, raw, true); hex("late72", car, 74);
   TMRReply a3 = {.request = 74, .op = TMQ_REMOTE, .result = TMR_UNSUPPORTED, .live = TMR_LIVE_RUNNING, .command = TMQ_RC_PREVIOUS, .origin = TMQ_FROM_PHONE, .status = 0xff, .flags = 3, .supported = 0x07};
   tmr_encode(raw, &a3); tms_carrier(car, raw, true); hex("ans74", car, 74);
+  /* The claims the README makes, each with a record that can fail it: a TMQ1 op 2 request for page 13; TMR1 op 3 records the codec
+     refuses with a valid CRC (a reserved byte set, result 12, flags 4, supported bit 14); a TMQ1 op 3 with byte 12 set. */
+  TMQCommand q13 = {.request = 63, .op = TMQ_COUNTERS, .on = 13}; tmq_encode(raw, &q13); tms_carrier(car, raw, false); hex("tms63", car, 74);
+  TMRReply b = {.request = 75, .op = TMQ_REMOTE, .result = TMR_OK, .live = TMR_LIVE_RUNNING, .command = TMQ_RC_PLAY, .origin = TMQ_FROM_PHONE, .status = 0, .flags = 3, .supported = 0x1f};
+  tmr_encode(raw, &b); raw[20] = 1; recrc(raw); refused_r("rsv20", raw); tms_carrier(car, raw, true); hex("rsv20", car, 74);
+  tmr_encode(raw, &b); raw[7] = 12; recrc(raw); refused_r("res12", raw); tms_carrier(car, raw, true); hex("res12", car, 74);
+  tmr_encode(raw, &b); raw[15] = 4; recrc(raw); refused_r("flags4", raw); tms_carrier(car, raw, true); hex("flags4", car, 74);
+  tmr_encode(raw, &b); raw[16] = 0x00; raw[17] = 0x40; recrc(raw); refused_r("sup4000", raw); tms_carrier(car, raw, true); hex("sup4000", car, 74);
+  TMQCommand qb = {.request = 76, .op = TMQ_REMOTE, .command = TMQ_RC_NEXT, .origin = TMQ_FROM_PHONE}; tmq_encode(raw, &qb); raw[12] = 1; recrc(raw);
+  { TMQCommand t; if (tmq_decode(raw, 32, &t)) { fprintf(stderr, "codec took q12\n"); exit(1); } }
+  tms_carrier(car, raw, false); hex("q12", car, 74);
   printf("tmcwords %d\n", (int)TMC_WORDS);
   return 0;
 }
@@ -232,12 +245,14 @@ def main():
 
         # TMG25 remote commands: counter page 13 (words 52-55, packed: hex) and every op 3 record, none BAD; result 11 is LATE.
         # A request for page 13 (TMQ1 op 2, byte 6 = 13) is a page the tool now knows. The phone's own op 3 note carries the
-        # command and origin. A Play with origin 0 (the codec refuses it) is BAD.
+        # command and origin. A Play with origin 0 (the codec refuses it) is BAD, and so is each op 3 record the codec refuses with
+        # a valid CRC (checked against the codec when the fixtures are made): a reserved byte, result 12, flags 4, supported 0x4000.
         remote = os.path.join(tmp, "wirelog-remote.jsonl")
         with open(remote, "w") as f:
             for r in (n2d(50, fx["tmcrc"]), d2n_call(51, fx["probe70"]), n2d(52, fx["ans70"]), d2n_call(53, fx["play71"]), n2d(54, fx["ans71"]),
                       remote_note(55, 72, 3, 2, True), n2d(56, fx["ans72"]), n2d(57, fx["late72"]), n2d(58, fx["ans74"]), d2n_call(59, fx["badq73"]),
-                      d2n_call(60, fx["next72"])):
+                      d2n_call(60, fx["next72"]), d2n_call(61, fx["tms63"]), n2d(62, fx["rsv20"]), n2d(63, fx["res12"]), n2d(64, fx["flags4"]),
+                      n2d(65, fx["sup4000"]), d2n_call(66, fx["q12"])):
                 f.write(json.dumps(r) + "\n")
         got_remote = run(remote)
         want_remote = [
@@ -252,7 +267,13 @@ def main():
             "58 2026-12-10T01:02:58Z rx TMR remote req=74 cmd=previous origin=phone result=unsupported status=0xff flags=3 supported=0x0007 live=running",
             "59 2026-12-10T01:03:59Z tx BAD invalid rec=TMS:",
             "60 2026-12-10T01:03:00Z tx TMS remote req=72 cmd=next origin=lens src=carrier",
-            "summary STATE=0 TRACK=0 TITLE=0 ARTIST=0 ALBUM=0 TMC1=1 bad=1 tms=4 tmr=5 unmatched=1 skipped=0 truncated=0",
+            "61 2026-12-10T01:03:01Z tx TMS counters req=63 page=13 src=carrier",   # a request for page 13: a page the tool knows
+            "62 2026-12-10T01:02:02Z rx BAD invalid rec=TMR:",   # op 3 with reserved byte 20 set (CRC valid; the codec refuses it)
+            "63 2026-12-10T01:02:03Z rx BAD invalid rec=TMR:",   # result 12
+            "64 2026-12-10T01:02:04Z rx BAD invalid rec=TMR:",   # flags 4
+            "65 2026-12-10T01:02:05Z rx BAD invalid rec=TMR:",   # supported bit 14 (0x4000)
+            "66 2026-12-10T01:03:06Z tx BAD invalid rec=TMS:",   # TMQ1 op 3 with byte 12 set
+            "summary STATE=0 TRACK=0 TITLE=0 ARTIST=0 ALBUM=0 TMC1=1 bad=6 tms=5 tmr=5 unmatched=1 skipped=0 truncated=0",
         ]
         assert got_remote == want_remote, "\n".join(got_remote)
         assert not any(" BAD " in l for l in got_remote[:9]), got_remote
