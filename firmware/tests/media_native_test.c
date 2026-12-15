@@ -23,7 +23,8 @@ void *nav_monitors(void) { return &monitor; }
 void *nav_link(void *m) { return m; }
 bool nav_bonded(void *l) { (void)l; return true; }
 static int connected = 1;
-int nav_connection(unsigned flag) { (void)flag; return connected; }
+static void (*link_hook)(void);   /* run once inside the next link check: the client thread preempting LVGL there */
+int nav_connection(unsigned flag) { (void)flag; if (link_hook) { void (*h)(void) = link_hook; link_hook = NULL; h(); } return connected; }
 static uint8_t sent[128][128]; static unsigned sent_len[128], sends; static int send_result;   /* 128: room for every reply this test asks for */
 int tdp_rnlink_send(unsigned bus, const uint8_t *p, unsigned n, void *cb) {
   assert(bus == TIO_STOCK_RNLINK_BUSINESS && !cb && n <= 128);
@@ -89,8 +90,8 @@ static uint32_t notify_ms(void *ctx) { return *(uint32_t *)ctx; }
 static int conn_a, conn_b; static int busy_byte; static int lock_ret; static unsigned locks, unlocks; static int write_ret; static unsigned writes;
 static void *write_conn; static uint16_t write_handle; static uint8_t write_byte;
 static int rc_busy(void *ctx, void *conn) { (void)ctx; return conn == &conn_a || conn == &conn_b ? busy_byte : -1; }
-static unsigned lock_tries;
-static int rc_lock(void *ctx) { (void)ctx; lock_tries++; if (!lock_ret) locks++; return lock_ret; }   /* locks: the ones granted */
+static unsigned lock_tries; static uint32_t lock_wait;   /* lock_wait: ms the next lock waits for ANCS's mutex */
+static int rc_lock(void *ctx) { (void)ctx; lock_tries++; now_ms += lock_wait; lock_wait = 0; if (!lock_ret) locks++; return lock_ret; }   /* locks: the ones granted */
 static void rc_unlock(void *ctx) { (void)ctx; unlocks++; }
 static int rc_write(void *ctx, void *conn, uint16_t h, const uint8_t *d, uint16_t n) { (void)ctx; assert(n == 1 && locks == unlocks + 1); writes++; write_conn = conn; write_handle = h; write_byte = d[0]; return write_ret; }
 static uint32_t rc_now(void *ctx) { (void)ctx; return now_ms; }
@@ -120,6 +121,18 @@ static TMRReply op3_reply(unsigned before, uint32_t request, uint8_t command, ui
   }
   assert(found == 1 && r.request == request && r.command == command && r.origin == origin);
   return r;
+}
+// No op 3 reply since `before`.
+static void op3_none(unsigned before) {
+  for (unsigned i = before; i < sends; i++) { uint8_t raw[32]; TMRReply x; assert(!(tms_uncarrier(sent[i], sent_len[i], raw, true) && tmr_decode(raw, 32, &x) && x.op == TMQ_REMOTE)); }
+}
+static TMedia *late_m;
+static void late_completion(void) { assert(tma_on_write(&late_m->ams, &rc_stock, &conn_a, 0, RCH) == TMA_CLAIM); }   /* the iPhone's answer to the old write */
+// One phone command written and accepted: its OK reply.
+static void op3_done(TMedia *m, uint32_t request, uint8_t command) {
+  unsigned s0 = sends, w0 = writes; op3_send(m, request, command, TMQ_FROM_LENS, true); tma_rc_run(&m->ams, &rc_stock); assert(writes == w0 + 1);
+  assert(tma_on_write(&m->ams, &rc_stock, &conn_a, 0, RCH) == TMA_CLAIM); media_tick(m, true);
+  assert(op3_reply(s0, request, command, TMQ_FROM_LENS).result == TMR_OK);
 }
 static void remote_commands(void) {
   // Probe: answered OK whatever the state, never posted, never acted on; before install the flags say nothing is found.
@@ -152,7 +165,7 @@ static void remote_commands(void) {
     assert(posts == p0 + 1 && post_code == m->rc.ticket && m->rc.awaiting && sends == s0 && m->ams.rc_box);
     now_ms += 3; tma_rc_run(&m->ams, &rc_stock);
     assert(writes == w0 + 1 && write_conn == &conn_a && write_handle == RCH && write_byte == TMQ_RC_PAUSE && locks == unlocks && !m->ams.rc_box);
-    assert(m->ams.rc_pending && m->ams.rc_conn == &conn_a && m->ams.rc_handle == RCH && TMA_RC_A(m->ams.rc_ctl) == TMA_RC_SENT && m->ams.xcnt.handoff_ms == 3);
+    assert(m->ams.rc_pending && TMA_RC_A(m->ams.rc_ctl) == TMA_RC_SENT && m->ams.xcnt.handoff_ms == 3);
     now_ms += 250; media_tick(m, true); assert(sends == s0 && m->rc.awaiting);   /* written, no answer yet: no reply */
     assert(tma_on_write(&m->ams, &rc_stock, &conn_a, 0, RCH) == TMA_CLAIM && !m->ams.rc_pending);
     unsigned s1 = sends; now_ms += 250; media_tick(m, true);
@@ -165,7 +178,8 @@ static void remote_commands(void) {
     assert(sends == s2 + 1 && posts == p2 && writes == w2 && sent_len[s2] == 74 && !memcmp(sent[s2], sent[at], 74));
     // Counter words 52..55: the handle, one write, one completion, the last status 0 and the 3 ms hand-off.
     uint32_t v[TMC_WORDS_PER_PAGE]; page(m, 13, v, true);
-    assert((v[0] & 0xffffu) == RCH && byte(v[2], 0) == 1 && byte(v[2], 1) == 1 && byte(v[3], 0) == 0 && byte(v[3], 1) == 3);
+    assert((v[0] & 0xffffu) == RCH && byte(v[0], 2) == 0xff && byte(v[0], 3) == 0xff && byte(v[2], 0) == 1 && byte(v[2], 1) == 1 && byte(v[3], 0) == 0 && byte(v[3], 1) == 3);
+    m->ams.rcnt.find = 0; m->ams.rcnt.sub_status = 0x11; assert(word(m, TMC_W_RC) == (RCH | 0x11u << 24));   /* the core's two statuses, as they are (RC9) */
     puts("op 3 written and answered: PASS"); }
   // The iPhone refuses the write (an ATT error): WRITE_FAILED with that status. AMS stays READY and on.
   { TMedia *m = rc_ready(); unsigned s0 = sends; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_PHONE, true); uint32_t req = rq;
@@ -196,7 +210,7 @@ static void remote_commands(void) {
     s1 = sends; now_ms += 250; media_tick(m, true); r = op3_reply(s1, play, TMQ_RC_PLAY, TMQ_FROM_LENS);
     assert(r.result == TMR_LATE && r.status == 0 && r.flags == TMR_RC_FOUND && !m->rc.late);
     s1 = sends; now_ms += 250; media_tick(m, true);   /* once */
-    for (unsigned i = s1; i < sends; i++) { uint8_t raw[32]; TMRReply x; assert(!(tms_uncarrier(sent[i], sent_len[i], raw, true) && tmr_decode(raw, 32, &x) && x.op == TMQ_REMOTE)); }
+    op3_none(s1);
     s1 = sends; unsigned p1 = posts; op3_send(m, next, TMQ_RC_NEXT, TMQ_FROM_LENS, true);
     r = op3_reply(s1, next, TMQ_RC_NEXT, TMQ_FROM_LENS); assert(r.result == TMR_BUSY && posts == p1);
     // The command after that is written and answered on its own ticket: OK for it, nothing more for the Play.
@@ -215,13 +229,53 @@ static void remote_commands(void) {
     s1 = sends; now_ms += 250; media_tick(m, true); r = op3_reply(s1, rq, TMQ_RC_NEXT, TMQ_FROM_PHONE); assert(r.result == TMR_OK);
     feedbacks = 0;   /* the Next's OK asked the page (a phone button); the LATE did not */
     puts("op 3 late outcome before a new post: PASS"); }
+  // The same write completes while LVGL is inside rc_command for the newer command: after its first look for a late outcome
+  // and before its BUSY check (here from the link check between them). Still one TMR_LATE for the Play, before the Next's post.
+  { TMedia *m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true); const uint32_t play = rq; tma_rc_run(&m->ams, &rc_stock);
+    now_ms += TMR_RC_REPLY_MS; media_tick(m, true); assert(m->rc.late && m->ams.rc_pending);
+    unsigned s1 = sends, p1 = posts; late_m = m; link_hook = late_completion; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_LENS, true);
+    assert(!link_hook && posts == p1 + 1 && m->rc.awaiting && !m->rc.late);
+    TMRReply r = op3_reply(s1, play, TMQ_RC_PLAY, TMQ_FROM_LENS); assert(r.result == TMR_LATE && r.status == 0);
+    tma_rc_run(&m->ams, &rc_stock); late_completion(); s1 = sends; now_ms += 250; media_tick(m, true);
+    r = op3_reply(s1, rq, TMQ_RC_NEXT, TMQ_FROM_LENS); assert(r.result == TMR_OK);
+    puts("op 3 late outcome inside a new command: PASS"); }
+  // An older request sent again: one of the last 8 that reached the post and not the newest answered one is answered STALE with
+  // TMR_STALE_OLDER and never posted; the newest one's retry still gets its own reply. Past 8 posts an id is forgotten.
+  { TMedia *m = rc_ready(); const uint32_t next = ++rq, pause = ++rq; op3_done(m, next, TMQ_RC_NEXT); op3_done(m, pause, TMQ_RC_PAUSE);
+    const uint32_t refused = m->cnt.rc_refused; unsigned s0 = sends, p0 = posts, w0 = writes; op3_send(m, next, TMQ_RC_NEXT, TMQ_FROM_LENS, true);
+    TMRReply r = op3_reply(s0, next, TMQ_RC_NEXT, TMQ_FROM_LENS); assert(r.result == TMR_STALE && r.status == TMR_STALE_OLDER && m->cnt.rc_refused == refused + 1);
+    tma_rc_run(&m->ams, &rc_stock); assert(posts == p0 && writes == w0 && !m->rc.awaiting);
+    s0 = sends; op3_send(m, pause, TMQ_RC_PAUSE, TMQ_FROM_LENS, true); r = op3_reply(s0, pause, TMQ_RC_PAUSE, TMQ_FROM_LENS); assert(r.result == TMR_OK && posts == p0);
+    // While another command is in flight: the same answer, and that command keeps its own reply.
+    op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true); s0 = sends; p0 = posts; op3_send(m, next, TMQ_RC_NEXT, TMQ_FROM_LENS, true);
+    r = op3_reply(s0, next, TMQ_RC_NEXT, TMQ_FROM_LENS); assert(r.result == TMR_STALE && r.status == TMR_STALE_OLDER && posts == p0 && m->rc.awaiting && m->rc.request == rq);
+    tma_rc_run(&m->ams, &rc_stock); late_m = m; late_completion(); s0 = sends; media_tick(m, true); assert(op3_reply(s0, rq, TMQ_RC_PLAY, TMQ_FROM_LENS).result == TMR_OK);
+    // The edge of the ring: after the 7th newer post the id is still known, after the 8th it is not.
+    for (unsigned k = 2; k < 7; k++) op3_done(m, ++rq, TMQ_RC_PLAY);
+    sends = 0; p0 = posts; op3_send(m, next, TMQ_RC_NEXT, TMQ_FROM_LENS, true); assert(posts == p0 && op3_reply(0, next, TMQ_RC_NEXT, TMQ_FROM_LENS).status == TMR_STALE_OLDER);
+    op3_done(m, ++rq, TMQ_RC_PLAY); op3_done(m, next, TMQ_RC_NEXT);
+    puts("op 3 older request: PASS"); }
+  // An id answered at once was never posted, so it is not remembered: after a newer command the same id is posted and written.
+  { for (unsigned k = 0; k < 4; k++) {
+      TMedia *m = rc_ready(); const uint32_t id = ++rq; unsigned s0 = sends, p0 = posts; uint32_t other = 0;
+      if (k == 0) m->ams.phase = TMA_WRITE_PLAYER;
+      if (k == 1) m->ams.rc_list = TMA_RC_KNOWN | 0x3u;
+      if (k == 2) post_ret = -1;
+      if (k == 3) { op3_send(m, other = ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true); p0 = posts; }
+      op3_send(m, id, TMQ_RC_NEXT, TMQ_FROM_LENS, true); TMRReply r = op3_reply(s0, id, TMQ_RC_NEXT, TMQ_FROM_LENS);
+      assert(r.result == (k == 1 ? TMR_UNSUPPORTED : k == 3 ? TMR_BUSY : TMR_NOT_READY) && posts == p0 + (k == 2));
+      m->ams.phase = TMA_READY; m->ams.rc_list = 0; post_ret = 0;
+      if (k == 3) { tma_rc_run(&m->ams, &rc_stock); late_m = m; late_completion(); s0 = sends; media_tick(m, true); assert(op3_reply(s0, other, TMQ_RC_PLAY, TMQ_FROM_LENS).result == TMR_OK); }
+      else op3_done(m, ++rq, TMQ_RC_PLAY);
+      op3_done(m, id, TMQ_RC_NEXT); }
+    puts("op 3 refused id stays retryable: PASS"); }
   // TMG25 addendum: no TMR_LATE when the link drops first (the write is cleared with no answer), and none for a command
   // the next post overtook.
   { TMedia *m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PAUSE, TMQ_FROM_LENS, true); const uint32_t pause = rq; tma_rc_run(&m->ams, &rc_stock);
     unsigned s1 = sends; now_ms += TMR_RC_REPLY_MS; media_tick(m, true); TMRReply r = op3_reply(s1, pause, TMQ_RC_PAUSE, TMQ_FROM_LENS); assert(r.result == TMR_NO_ANSWER);
     tma_on_disconnect(&m->ams, &rc_stock, &conn_a); assert(!m->ams.rc_pending && m->rc.late);
     s1 = sends; now_ms += 250; media_tick(m, true); assert(!m->rc.late);
-    for (unsigned i = s1; i < sends; i++) { uint8_t raw[32]; TMRReply x; assert(!(tms_uncarrier(sent[i], sent_len[i], raw, true) && tmr_decode(raw, 32, &x) && x.op == TMQ_REMOTE)); }
+    op3_none(s1);
     m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PAUSE, TMQ_FROM_LENS, true); m->ams.rc_box = 0;   /* the control thread took it and is held up */
     s1 = sends; now_ms += TMR_RC_REPLY_MS; media_tick(m, true); r = op3_reply(s1, rq, TMQ_RC_PAUSE, TMQ_FROM_LENS); assert(r.result == TMR_NO_ANSWER && m->rc.late);
     op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true); assert(m->rc.awaiting && !m->rc.late);
@@ -246,6 +300,15 @@ static void remote_commands(void) {
     s0 = sends; op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_PHONE, true); req = rq;
     now_ms += TMR_RC_STALE_MS + 1; tma_rc_run(&m->ams, &rc_stock); assert(writes == w0 && TMA_RC_A(m->ams.rc_ctl) == TMR_STALE);
     media_tick(m, true); r = op3_reply(s0, req, TMQ_RC_PLAY, TMQ_FROM_PHONE); assert(r.result == TMR_STALE);
+    // The wait for ANCS's mutex counts in full: just past the bound, and 65,546 ms, which reads as 10 ms in the box's 16 bits.
+    static const uint32_t waits[] = {TMR_RC_STALE_MS + 1, 65546};
+    for (unsigned k = 0; k < 2; k++) {
+      s0 = sends; w0 = writes; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_LENS, true); lock_wait = waits[k]; tma_rc_run(&m->ams, &rc_stock);
+      assert(!lock_wait && locks == unlocks && writes == w0 && TMA_RC_A(m->ams.rc_ctl) == TMR_STALE && !m->ams.rc_pending);
+      media_tick(m, true); r = op3_reply(s0, rq, TMQ_RC_NEXT, TMQ_FROM_LENS); assert(r.result == TMR_STALE && r.status == 0xff); }
+    w0 = writes; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_LENS, true); now_ms += 400; lock_wait = TMR_RC_STALE_MS - 400; tma_rc_run(&m->ams, &rc_stock);
+    assert(writes == w0 + 1 && m->ams.rc_pending); late_m = m; late_completion(); media_tick(m, true);   /* exactly the bound: written */
+    w0 = writes;
     // An empty mailbox (a post whose command LVGL took back) is a no-op.
     e0 = m->ams.xcnt.empty; unsigned l0 = locks; tma_rc_run(&m->ams, &rc_stock); assert(m->ams.xcnt.empty == e0 + 1 && locks == l0 && writes == w0);
     puts("op 3 stale: PASS"); }

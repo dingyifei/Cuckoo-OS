@@ -170,7 +170,7 @@ static bool enter(Control *c){if(!owns(c)||!paired()||c->closing)return false;
 }
 static void tick(void *timer){Control *c=*(Control **)((uint8_t *)timer+TIO_STOCK_TIMER_USER);if(!c)return;uint32_t now=stream_tick();
  if(c->root&&!c->closing&&(uint32_t)(now-c->last_check)>=1000){c->last_check=now;if(!owns(c)||!paired())close_view(c,false);}
- if(c->root&&!c->closing){if(c->music.awake&&((c->waiting&&(uint32_t)(now-c->music.wake_tick)>30000)||(!c->waiting&&tm_expired(&c->music,now)))){release(c);if(owns(c))(void)nav_force_off();c->music.awake=false;}
+ if(c->root&&!c->closing){if(c->music.awake&&((c->waiting&&(uint32_t)(now-c->music.wake_tick)>30000)||(!c->waiting&&tm_expired(&c->music,now)))){release(c);if(owns(c))(void)nav_force_off();c->music.awake=false;tm_fb_hide(&c->fb);}   /* asleep: no feedback left for the wake press */
   if(c->music.awake&&(uint32_t)(now-c->last_frame)>=33)(void)render(c,now);
  }
  if(c->closing&&c->api.idle(NULL)){if(c->root)c->api.destroy(NULL,c->root);c->root=NULL;c->closing=false;}
@@ -197,7 +197,7 @@ void tm_message_dispatch(const TIONativeMessage *m){TMPacket q;if(!tm_message_is
  enum TMResult r=TM_OK;if(q.op==TM_OPEN&&(!home()||c->closing||tn_slot_visible(navslot(app))||m8_tail_busy(app)))r=TM_BUSY;
  bool duplicate=q.sid==c->music.sid&&q.sequence==c->music.sequence&&q.crc==c->music.last_crc,was_playing=c->music.playing;
  if(r==TM_OK){r=tm_receive(&c->music,&q,stream_tick());if(r==TM_OK&&!duplicate){if(q.op==TM_OPEN){c->waiting=false;if(!enter(c)){close_view(c,false);r=TM_BUSY;}}else if(q.op==TM_CLOSE)close_view(c,false);
-   /* TMG25: a play/pause flip made anywhere else shows its feedback, unless it echoes the one just shown (music_feedback.h). */
+   /* TMG25: a play/pause flip made anywhere else shows its feedback, unless it echoes the last play or pause shown (music_feedback.h). */
    else if(q.op==TM_CLOCK&&c->music.playing!=was_playing&&feedback_ok(c))(void)tm_fb_flip(&c->fb,c->music.playing,stream_tick());}}
  emit(c,TM_ACK,r,q.sid,q.generation,q.sequence);
 }

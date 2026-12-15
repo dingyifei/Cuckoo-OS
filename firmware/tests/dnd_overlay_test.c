@@ -292,6 +292,16 @@ int main(void)
       assert(refresh_calls == 1 && refresh_arg == view && writes == 0 && menu_font_calls == 0);
     }
   manager_null = 0;
+  /* A stock overlay opened in de-DE, then a switch to a covered language while it is up: it stays stock's. */
+  lang_code = "de-DE";
+  model(dnd_lottie_load("dnd-name", &size), 1, -1);
+  static const char *const later[] = {"de-DE", "en-US", "zh-CN"};
+  for (size_t i = 0; i < sizeof later / sizeof later[0]; i++) {
+    lang_code = later[i];
+    refresh_calls = refreshed = 0;
+    dnd_refresh(view);
+    assert(refresh_calls == 1 && refresh_arg == view && writes == 0 && menu_font_calls == 0);
+  }
   /* Our overlay, then a switch to an uncovered language while it is up, then back. */
   for (int i = 0; i < 6; i++) labels[i].text = texts[i];
   lang_code = "en-US";

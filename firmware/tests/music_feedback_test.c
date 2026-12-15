@@ -66,7 +66,11 @@ int main(void) {
   assert(!tm_fb_flip(&f, false, 12999) && tm_fb_flip(&f, false, 13000));     /* the echo window is TM_FB_ECHO_MS */
   assert(tm_fb_now(&f, 13000) == TM_FB_PAUSED);
   assert(tm_fb_flip(&f, true, 13200) && tm_fb_now(&f, 13200) == TM_FB_PLAYING);   /* the other way at once: a new change, shown */
-  tm_fb_show(&f, TM_FB_NEXT, 20000); assert(tm_fb_flip(&f, true, 20100) && tm_fb_now(&f, 20100) == TM_FB_PLAYING);   /* a skip's feedback is no echo of a flip */
+  tm_fb_show(&f, TM_FB_NEXT, 20000); assert(tm_fb_flip(&f, true, 20100) && tm_fb_now(&f, 20100) == TM_FB_PLAYING);   /* a skip alone makes no flip an echo */
+  tm_fb_show(&f, TM_FB_PAUSED, 30000); tm_fb_show(&f, TM_FB_NEXT, 30600);       /* Paused, then a skip before the Paused's CLOCK */
+  assert(!tm_fb_flip(&f, false, 30900) && tm_fb_now(&f, 31599) == TM_FB_NEXT);  /* still the echo: the skip's second runs on */
+  assert(!tm_fb_flip(&f, false, 32999) && tm_fb_flip(&f, false, 33000));        /* counted from the Paused, not from the skip */
+  tm_fb_show(&f, TM_FB_PAUSED, 40000); tm_fb_show(&f, TM_FB_PREVIOUS, 40600); assert(tm_fb_flip(&f, true, 40900) && tm_fb_now(&f, 40900) == TM_FB_PLAYING);   /* the other way: shown */
   tm_fb_clear(&f); assert(tm_fb_flip(&f, false, 0) && tm_fb_now(&f, 0) == TM_FB_PAUSED);   /* nothing shown before: shown */
   puts("echo rule: PASS");
 

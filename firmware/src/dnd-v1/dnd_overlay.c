@@ -11,7 +11,7 @@ extern bool tb_guard_on(void);   /* board-emu-v2/tb_guard.c: this boot's guard d
 #endif
 
 /* The board guard's per-boot decision, the overlay's only switch: false before the decision, on a tripped or off boot,
-   and in a tree without the board. Read once per overlay, at its lottie load (dnd_lottie_load). */
+   and in a tree without the board. Read at the overlay's lottie load (dnd_lottie_load): once, unless stock's pack load fails. */
 static bool dnd_on(void)
 {
 #if TIO_BOARD

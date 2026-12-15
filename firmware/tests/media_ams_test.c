@@ -65,7 +65,10 @@ static int f_sub(void *ctx, void *conn, uint16_t h, uint8_t ccc) { (void)ctx; ga
 static int f_write(void *ctx, void *conn, uint16_t h, const uint8_t *d, uint16_t n) { (void)ctx; gatt_calls++;
   if (h == RC) { assert(n == 1); rc_writes++; rc_last_cmd = d[0]; if (!rc_write_ret) rc_answer(wr_done(conn, h, rc_write_status, true)); return rc_write_ret; }
   (void)d; (void)n; assert(h == EU); answer(wr_done(conn, h, next_status(), true)); return 0; }
-static int f_busy(void *ctx, void *conn) { (void)ctx; return conn == deleted ? -1 : busy; }
+static void (*busy_hook)(void), (*pending_hook)(void);   /* run once: in the next busy read (rc_why's last call), or after tma_rc_run's rc_pending store */
+static void fire(void (**hook)(void)) { void (*h)(void) = *hook; *hook = NULL; if (h) h(); }
+static int f_busy(void *ctx, void *conn) { (void)ctx; fire(&busy_hook); return conn == deleted ? -1 : busy; }
+void tma_host_after_pending(TMAState *t) { (void)t; fire(&pending_hook); }
 static void f_restore(void *ctx, unsigned mask) { (void)ctx; assert((table & mask) == mask); table &= ~mask; }
 static uint32_t f_now(void *ctx) { (void)ctx; return clock_ms; }
 static int f_lock(void *ctx) { (void)ctx; return 0; }
@@ -129,7 +132,7 @@ static void reset(void) {
   memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
   our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0; hold = have_held = preempt = false;
   rc_find_ret = 0; rc_find_handle = RC; rc_finds = 0; rc_sub_status = rc_write_status = 0; rc_sub_ret = rc_write_ret = 0; rc_subs = rc_writes = 0; rc_last_cmd = 0xee;
-  rc_hold = rc_have_held = false;
+  rc_hold = rc_have_held = false; busy_hook = pending_hook = NULL;
 }
 /* ANCS's own connect sequence on c: discovery phase 1 (0x1801) and 2 (ANCS), then its three subscribes. */
 static const uint8_t u1801[TMA_UUID_BYTES] = {2, 0, 0, 0, 0x01, 0x18}, uancs[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xd0, 0x00, 0x2d, 0x12};
@@ -139,6 +142,11 @@ static void ancs_connect(void *c) {
   push(sub_done(c, SC, 0, false)); push(sub_done(c, ANCS_NS, 0, false)); push(sub_done(c, ANCS_DS, 0, false)); run();
 }
 static void track(void *c, int attr, const char *v) { char b[64]; b[0] = 2; b[1] = (char)attr; b[2] = 0; size_t n = strlen(v); memcpy(b + 3, v, n); push(note(c, EU, b, (uint16_t)(n + 3), true)); }
+
+/* What the other threads do while the control thread is inside tma_rc_run (RC12). */
+static void disable_and_settle(void) { tma_disable(&st); push(wr_done(&conn_a, ANCS_CP, 0, false)); run(); }   /* LVGL disables; an ANCS write completion settles the words on the client thread */
+static void disconnect_now(void) { push(ev(EV_DISCONNECT, &conn_a)); run(); }
+static void disable_now(void) { tma_disable(&st); }
 
 int main(void) {
   void *A = &conn_a, *B = &conn_b; TMPSnapshot snap; bool stopped;
@@ -601,7 +609,7 @@ int main(void) {
     push(note(A, RC, "", 0, true)); run(); oracle(false); assert(st.rc_list == TMA_RC_KNOWN && st.rcnt.notifies == 2); }   /* an empty list is known */
   // RC3 (study §6 test 1): a Remote Command write's completion with status 3 is claimed and never passed (stock ANCS would start
   // pairing): the write in flight (as the control thread leaves it) gets its status, AMS stays READY and on.
-  st.rc_conn = A; st.rc_handle = RC; st.rc_ticket = 5; __atomic_store_n(&st.rc_pending, 1, __ATOMIC_SEQ_CST);
+  st.rc_ticket = 5; __atomic_store_n(&st.rc_pending, 1, __ATOMIC_SEQ_CST);
   { unsigned before = st.claimed; push(wr_done(A, RC, 3, true)); run(); oracle(false);
     assert(!st.rc_pending && st.rc_done == TMA_RC_RECORD(5, 3, 0) && st.claimed == before + 1 && st.rcnt.completions == 1 && st.rcnt.errors == 1);
     assert(st.rcnt.last_status == 3 && st.phase == TMA_READY && !st.disabled && table == TMA_W_ALL); }
@@ -630,8 +638,9 @@ int main(void) {
   // Command up and subscribes again.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A);
   { const char list[] = {2}; push(note(A, RC, list, 1, true)); run(); }
-  st.rc_conn = A; st.rc_handle = RC; st.rc_ticket = 9; __atomic_store_n(&st.rc_pending, 1, __ATOMIC_SEQ_CST);
+  st.rc_ticket = 9; __atomic_store_n(&st.rc_pending, 1, __ATOMIC_SEQ_CST);
   push(ev(EV_DISCONNECT, A)); run(); assert(!st.rc && !st.rc_sub && !st.rc_list && !st.rc_pending && !st.conn);
+  assert(st.rcnt.find == 0xff && st.rcnt.sub_status == 0xff);        /* the old link's statuses are not the next one's */
   ancs_connect(B); oracle(false); assert(st.conn == B && st.rc == RC && rc_finds == 2 && rc_subs == 2 && st.rc_sub == 2);
   // RC8: no Remote Command (the lookup misses, answers handle 0, or answers the Entity Update handle): the feed reaches READY
   // as before, nothing is subscribed, and that handle is not ours.
@@ -640,9 +649,13 @@ int main(void) {
       reset(); tma_count_init(&st); tma_install(&st, publish, NULL); rc_find_ret = miss[k].ret; rc_find_handle = miss[k].handle; ancs_connect(A); oracle(false);
       assert(st.phase == TMA_READY && !st.rc && !rc_subs && st.rc_sub == 0 && st.rcnt.find == (uint8_t)miss[k].ret && !st.disabled);
       push(wr_done(A, RC, 3, false)); run(); oracle(false); } }   /* passed: not a handle of ours */
-  // RC9: the subscribe call refused at once: no completion is due (rc_sub 2), AMS unaffected.
-  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); rc_sub_ret = 0x11; ancs_connect(A); oracle(false);
-  assert(st.phase == TMA_READY && st.rc_sub == 2 && st.rcnt.sub_call == 0x11 && st.rcnt.sub_status == 0xff && !st.disabled);
+  // RC9: the subscribe call refused at once: no completion is due (rc_sub 2), AMS unaffected, and its return is the subscribe
+  // status the counter read shows, never as 0 (subscribed) or 0xff (not yet). Refused on a second link too, after a good first one.
+  { static const struct { int ret; uint8_t shown; } no[] = {{0x11, 0x11}, {0x100, 0xfe}, {-1, 0xfe}};
+    for (unsigned k = 0; k < 3; k++) {
+      reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.rcnt.sub_status == 0); push(ev(EV_DISCONNECT, A)); run();
+      rc_sub_ret = no[k].ret; ancs_connect(B); oracle(false);
+      assert(st.phase == TMA_READY && st.rc_sub == 2 && st.rcnt.find == 0 && st.rcnt.sub_status == no[k].shown && !st.disabled); } }
   // RC10: a resume after a write-phase pause keeps the Remote Command handle (no second lookup) and subscribes at its READY.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "b", 1, false)); run();
   hold = true; push(wr_done(A, ANCS_CP, 0, false)); run();
@@ -654,6 +667,17 @@ int main(void) {
   // RC11: a second ANCS link's events on the same handle number are not ours.
   reset(); tma_install(&st, publish, NULL); ancs_connect(A); ancs_connect(B); push(wr_done(B, RC, 3, false)); push(note(B, RC, "x", 1, false)); run(); oracle(false);
 
+  // RC12: the link or the switch goes while the control thread is in tma_rc_run, after rc_why's last read (busy_hook) or right
+  // after its rc_pending store (pending_hook). Its re-check stops it: no write, nothing of ours reaches ANCS, and the record is
+  // NOT_READY with the bit of what happened, also when the disconnect has cleared rc_pending already.
+  { static const struct { void (*hook)(void); bool pending; uint8_t why; } cases[] = {
+      {disable_and_settle, false, TMR_WHY_DISABLED}, {disconnect_now, false, TMR_WHY_LINK}, {disable_now, true, TMR_WHY_DISABLED}, {disconnect_now, true, TMR_WHY_LINK}};
+    for (unsigned k = 0; k < 4; k++) {
+      reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY && st.rc == RC);
+      st.rc_box = TMA_BOX(3, st.generation, TMQ_RC_PAUSE, clock_ms); *(cases[k].pending ? &pending_hook : &busy_hook) = cases[k].hook;
+      tma_rc_run(&st, &stock); run(); oracle(false);
+      assert(!busy_hook && !pending_hook && !rc_writes && !st.rc_pending && st.rc_ctl == TMA_RC_RECORD(3, TMR_NOT_READY, cases[k].why)); } }
+
   // Nothing is ever claimed before install.
   reset(); table = TMA_W_ALL; ancs_connect(A); track(A, 2, "x"); queue[qt - 1].ours = false; run(); oracle(false); assert(!gatt_calls);
 
@@ -661,7 +685,7 @@ int main(void) {
        "disable with a pending op, missing anchor, malloc residual, P4-resume, second link, not installed; SR1-SR8 the Service Changed resume in each phase, spacing, bound, boot cap on unready resumes, disconnect, refusals, a failed resume write, notify purity; S14 stop then disable with a write due, "
        "stopped across a reconnect; R1-R9 a late step, the search included, only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "
        "completion claimed, a busy one passed and counted once per search, failed and bad results, two groups, reconnect, another link; "
-       "RC1-RC11 TMG25 Remote Command: looked up on the first start, subscribed once per link at READY, its list, write and subscribe completions "
-       "claimed whatever their status and never passed, the write word kept while a write is in flight, misses, a refused subscribe, resume, disconnect)");
+       "RC1-RC12 TMG25 Remote Command: looked up on the first start, subscribed once per link at READY, its list, write and subscribe completions "
+       "claimed whatever their status and never passed, the write word kept while a write is in flight, misses, a refused subscribe, resume, disconnect, a disable or disconnect inside the control thread's run)");
   return 0;
 }

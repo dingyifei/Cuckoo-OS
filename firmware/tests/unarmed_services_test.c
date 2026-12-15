@@ -529,6 +529,28 @@ static void feedback_case(void){
   clock_ms=p+46700;tm_slot_wheel(&stale_music,400);frame_at(p+46740);assert(!shown());
   // ... and nothing armed there shows when the song arrives within the second (an OPEN turns the waiting card into the song).
   clock_ms=p+46800;dispatch_ok(music_state(TM_OPEN,seq++,true));frame_at(p+46840);assert(!shown()&&!strcmp(label_text[0],tio_text(TT_MUSIC_LYRICS,0)));
+  // 7. A command between a press and its CLOCK: the echo is still not shown, and the newer command keeps its second. A lens
+  //    Pause then a wheel Next; then, after a play made elsewhere, a phone button's Pause then a wheel Previous.
+  uint32_t q=clock_ms+2000;clock_ms=q;{HostEvent e=key(TIO_STOCK_KEY_CONFIRM);assert(tm_handle_event(&e));}frame_at(q+40);assert(shown()==TM_FB_PAUSED);
+  clock_ms=q+600;tm_slot_wheel(&stale_music,400);frame_at(q+640);assert(shown()==TM_FB_NEXT);
+  clock_ms=q+900;dispatch_ok(music_state(TM_CLOCK,seq++,false));frame_at(q+940);assert(shown()==TM_FB_NEXT);
+  frame_at(q+1640);assert(!shown());
+  clock_ms=q+4000;dispatch_ok(music_state(TM_CLOCK,seq++,true));frame_at(q+4040);assert(shown()==TM_FB_PLAYING);
+  clock_ms=q+6000;tm_feedback_remote(1);frame_at(q+6040);assert(shown()==TM_FB_PAUSED);
+  clock_ms=q+6300;tm_slot_wheel(&stale_music,-400);frame_at(q+6340);assert(shown()==TM_FB_PREVIOUS);
+  clock_ms=q+6800;dispatch_ok(music_state(TM_CLOCK,seq++,false));frame_at(q+6840);assert(shown()==TM_FB_PREVIOUS);
+  // 8. Feedback armed just before the page sleeps (30 s with no contact) is gone: the wake press 0.6 s after it shows nothing.
+  q+=6800;clock_ms=q+29700;tm_feedback_remote(0);frame_at(q+29740);assert(shown()==TM_FB_PLAYING);
+  const unsigned off3=n.force_off;frame_at(q+30040);assert(n.force_off==off3+1);
+  clock_ms=q+30300;{HostEvent e=key(TIO_STOCK_KEY_CONFIRM);assert(tm_handle_event(&e));}dispatch_ok(music_state(TM_CLOCK,seq++,false));
+  frame_at(q+30340);assert(!shown());
+  // 9. A Pause just before the page sleeps, a wake press before its CLOCK, then that CLOCK: still the echo, no second Paused.
+  q+=40000;clock_ms=q;dispatch_ok(music_state(TM_OPEN,seq++,true));frame_at(q+40);
+  clock_ms=q+29700;{HostEvent e=key(TIO_STOCK_KEY_CONFIRM);assert(tm_handle_event(&e));}frame_at(q+29740);assert(shown()==TM_FB_PAUSED);
+  const unsigned off4=n.force_off,screen4=n.screen;frame_at(q+30040);assert(n.force_off==off4+1);
+  clock_ms=q+30300;{HostEvent e=key(TIO_STOCK_KEY_CONFIRM);assert(tm_handle_event(&e));}assert(n.screen==screen4+1);
+  dispatch_ok(music_state(TM_CLOCK,seq++,true));frame_at(q+30340);assert(!shown());   /* the phone answers the wake, still playing */
+  clock_ms=q+30600;dispatch_ok(music_state(TM_CLOCK,seq++,false));frame_at(q+30640);assert(n.force_off==off4+1&&!shown());
   label_distinct=false;tm_slot_destroy(NULL);
 }
 
@@ -552,6 +574,6 @@ int main(void){
          "focus start/peek accepted with no page; only the app and focus singletons allocate, once; "
          "the armed music page draws a wrapping track as one row that fits its label; "
          "TMG25 feedback on the armed page: a lens press, a wheel step, a phone command and a CLOCK flip show their glyph and word for 1000 ms, "
-         "the press's own CLOCK is not shown again, nothing when asleep, on the wake press, on back or on the waiting card, never a wake\n",runs);
+         "the press's own CLOCK is not shown again, also after a skip in between, nothing when asleep, on the wake press (nor what showed at the sleep), on back or on the waiting card, never a wake\n",runs);
   return 0;
 }

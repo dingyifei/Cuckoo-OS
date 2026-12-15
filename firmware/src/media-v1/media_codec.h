@@ -32,7 +32,7 @@
  *   TMR_LATE, only for a request answered TMR_NO_ANSWER whose outcome the glasses learn later:
  *   TMR1: 0 "TMR1" | 4 version 1 | 5 op 3 | 6 the command | 7 result (TMR_*) | 8 request | 12 live state | 13 origin |
  *         14 status (the iPhone's ATT status for TMR_WRITE_FAILED after a write, the call's return for one refused at once,
- *         the TMR_WHY_* bits for TMR_NOT_READY; 0xff none) | 15 flags (TMR_RC_*) | 16 supported commands (u16, bit n =
+ *         the TMR_WHY_* bits for TMR_NOT_READY, TMR_STALE_OLDER for an older request sent again; 0xff none) | 15 flags (TMR_RC_*) | 16 supported commands (u16, bit n =
  *         RemoteCommandID n; meaningful with TMR_RC_LIST) | 18..27 zero | 28 CRC.
  *   TMG24 drops op 3 without a reply (its decode takes ops 0 to 2 only); phones before C38 never send it, and their TMR1
  *   decode refuses op 3 and every result above TMR_UNAVAILABLE.
@@ -115,9 +115,9 @@ enum {
   TMC_W_PAUSE_MS,        /* tick of the last Service Changed pause (0: none) */
   TMC_W_RESUME_BLOCKED,  /* last refused check's TMC_RB_* bits | times the refusal reason changed (8) | phase at the last pause | resumes on this link since READY */
   /* Appended in TMG25 (remote commands, TMQ1 op 3); never renumber. Counts saturate here for display only. */
-  TMC_W_RC = 52,         /* Remote Command handle on this link (16, 0 none) | its lookup status (8) | its subscribe completion status (8) */
+  TMC_W_RC = 52,         /* Remote Command handle on this link (16, 0 none) | its lookup status (8) | its subscribe status (8): the completion's, or the return of a subscribe call refused at once (0 and 0xff read 0xfe). Both 0xff: not yet on this link */
   TMC_W_RC_LIST,         /* supported-command mask (16) | list known on this link (8) | Remote Command notifications (8) */
-  TMC_W_RC_COUNTS,       /* writes issued (8) | their completions (8) | commands refused before a write: stale, not ready, busy (8) | completions with a non-zero status (8) */
+  TMC_W_RC_COUNTS,       /* writes issued (8) | their completions (8) | commands answered without a write the iPhone saw: stale, not ready, unsupported, busy, an older id, a refused call (8; a refused call is also in the first count) | completions with a non-zero status (8) */
   TMC_W_RC_LAST,         /* last completion status (8) | last hand-off, post to the control thread in ms (8) | last write to completion in ms (16) */
   TMC_WORDS,
   TMC_WORDS_PER_PAGE = 4,
@@ -137,7 +137,9 @@ enum { TMC_OFF_NONE = 0, TMC_OFF_DEADLINE, TMC_OFF_ANCHOR, TMC_OFF_SWITCH };
 enum { TMR_OK = 0, TMR_BLOCKED = 1, TMR_INVALID = 2, TMR_STORAGE = 3, TMR_UNAVAILABLE = 4 };
 /* Op 3 results (TMR_OK: the probe was answered, or the iPhone accepted the write: "the command has been successfully
  * forwarded to the active media player", which does not say the player acted on it):
- *   TMR_STALE         not written: the glasses' control thread did not take it within TMR_RC_STALE_MS, or a newer command took its place
+ *   TMR_STALE         not written: the glasses' control thread did not take it within TMR_RC_STALE_MS, or a newer command
+ *                     took its place (status 0xff); or the request is one of the last 8 the glasses posted and not the
+ *                     newest answered one (status TMR_STALE_OLDER): it had its own reply and is never written again
  *   TMR_NOT_READY     not written: AMS is not running on this link or has no Remote Command (status: TMR_WHY_* bits)
  *   TMR_WRITE_FAILED  the iPhone answered the write with an ATT error, or the call refused it at once (status: the code)
  *   TMR_UNSUPPORTED   not written: the iPhone's list of supported commands is known, not empty, and lacks this one
@@ -150,6 +152,7 @@ enum { TMR_OK = 0, TMR_BLOCKED = 1, TMR_INVALID = 2, TMR_STORAGE = 3, TMR_UNAVAI
  *                     was posted first; the player's state comes, as always, with the next Entity Update */
 enum { TMR_STALE = 5, TMR_NOT_READY = 6, TMR_WRITE_FAILED = 7, TMR_UNSUPPORTED = 8, TMR_NO_ANSWER = 9, TMR_BUSY = 10, TMR_LATE = 11,
        TMR_RESULT_LAST = TMR_LATE };
+enum { TMR_STALE_OLDER = 0xfe };   /* TMR_STALE's status for an older request sent again */
 enum { TMR_RC_FOUND = 1u, TMR_RC_LIST = 2u };   /* op 3 flags: a Remote Command handle on this link; its supported list is known */
 enum { TMR_WHY_INSTALL = 1u, TMR_WHY_DISABLED = 2u, TMR_WHY_PHASE = 4u, TMR_WHY_NO_RC = 8u, TMR_WHY_LINK = 16u, TMR_WHY_POST = 32u,
        TMR_WHY_LOCK = 64u };   /* not installed; off this boot; AMS not READY; no Remote Command; the link changed or ANCS is busy; the post failed; the lock failed */

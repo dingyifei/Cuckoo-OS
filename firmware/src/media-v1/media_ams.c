@@ -56,7 +56,7 @@ bool tma_install(TMAState *t, void (*publish_words)(void *), void *ctx) {
 void tma_disable(TMAState *t) { if (t) __atomic_store_n(&t->disabled, 1, __ATOMIC_SEQ_CST); }
 void tma_count_init(TMAState *t) {
   t->cnt.find_status = t->cnt.subscribe_call = t->cnt.subscribe_status = 0xff;
-  t->rcnt.find = t->rcnt.sub_call = t->rcnt.sub_status = t->rcnt.last_status = 0xff;
+  t->rcnt.find = t->rcnt.sub_status = t->rcnt.last_status = 0xff;
   t->cnt.track_call = t->cnt.track_status = t->cnt.player_call = t->cnt.player_status = t->cnt.fail_status = t->cnt.pre_status = 0xff;
 }
 void tma_disable_why(TMAState *t, unsigned reason, uint32_t now) {
@@ -72,8 +72,11 @@ void tma_disable_why(TMAState *t, unsigned reason, uint32_t now) {
 #ifdef TMA_HOST
 void tma_host_after_cas(TMAState *);   /* the host test runs a completion here, as if it preempted the tick (REVIEW-DEVICE2 m2) */
 #define AFTER_CAS(t) tma_host_after_cas(t)
+void tma_host_after_pending(TMAState *);   /* the same for the client thread, in tma_rc_run between its rc_pending store and its re-check */
+#define AFTER_PENDING(t) tma_host_after_pending(t)
 #else
 #define AFTER_CAS(t) ((void)0)
+#define AFTER_PENDING(t) ((void)0)
 #endif
 void tma_tick(TMAState *t, uint32_t now) {
   uint32_t d = t ? __atomic_load_n(&t->deadline, __ATOMIC_ACQUIRE) : 0;
@@ -130,8 +133,9 @@ static void rc_find(TMAState *t, const TMAStock *s) {
  * stops AMS, whatever its status. */
 static void rc_subscribe(TMAState *t, const TMAStock *s) {
   if (!t->rc || t->rc_sub || __atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) return;
-  int r = s->subscribe(t->stock_ctx, t->conn, t->rc, 1); t->rcnt.sub_call = (uint8_t)r;
+  int r = s->subscribe(t->stock_ctx, t->conn, t->rc, 1);
   t->rc_sub = r ? 2 : 1;                                           /* refused at once: no completion is due */
+  if (r) { uint8_t low = (uint8_t)r; t->rcnt.sub_status = low && low != 0xff ? low : 0xfe; }   /* so the counter read shows it: never 0 (subscribed) or 0xff (not yet) */
 }
 
 /* Each op stores pending, phase and the deadline after its synchronous stock call returns. Its completion is dispatched only
@@ -177,6 +181,7 @@ void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
     t->generation++; t->phase = TMA_IDLE; t->eu = 0; t->evidence = 0; t->result_seen = t->pre_seen = t->pre_passed = 0; t->search_issued = 0;
     t->pending = 0; t->deadline = 0; set_stopped(t, true);
     t->rc = 0; t->rc_sub = 0; __atomic_store_n(&t->rc_list, 0u, __ATOMIC_RELEASE);
+    t->rcnt.find = t->rcnt.sub_status = 0xff;                      /* not yet, on the next link (TMC_W_RC) */
     __atomic_store_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST);         /* the dispatcher drops the old link's completions (N5) */
     t->pause_from = t->resumes_run = t->resuming = t->link_resumed = 0; t->link_resume_ms = 0;   /* per link; the boot counters stay */
     snap_begin(t); t->snap.have_state = false; snap_end(t);         /* the player state was the old link's; the track stays */
@@ -251,7 +256,8 @@ static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsig
 }
 
 /* TMG25: every event on our link's Remote Command handle is ours, pending or not, whatever the phase: stock ANCS never
- * uses that handle, and a completion it got would act (status 3/4 starts pairing, media_ams.c own_completion). */
+ * uses that handle, and a completion it got would act (status 3/4 starts pairing, media_ams.c own_completion). On the live
+ * link only: after tma_on_disconnect nothing is ours here, and stock's dispatcher drops the deleted conn's events (N5). */
 static bool rc_ours(const TMAState *t, void *conn, uint16_t handle) { return ours_conn(t, conn) && t->rc && handle == t->rc; }
 /* A Remote Command write's completion: claimed, never a failure of AMS whatever its status (an app may refuse a command).
  * The write in flight (rc_pending) gets its status in rc_done for the LVGL tick's reply. Pairing: at most one write is
@@ -407,22 +413,27 @@ void tma_rc_run(TMAState *t, const TMAStock *s) {
   t->xcnt.runs++;
   if (!box) { t->xcnt.empty++; return; }                          /* LVGL took it back, or an earlier run took a newer one */
   uint8_t ticket = TMA_RC_TICKET(box), cmd = TMA_BOX_CMD(box);
-  uint16_t age = (uint16_t)(s->now_ms(t->stock_ctx) - TMA_BOX_MS(box));
+  const uint32_t t0 = s->now_ms(t->stock_ctx);
+  uint16_t age = (uint16_t)(t0 - TMA_BOX_MS(box));
   t->xcnt.handoff_ms = age;
   if (age > TMR_RC_STALE_MS) { rc_record(t, ticket, TMR_STALE, 0xff); return; }   /* this thread was held up (study §4) */
   if (!s->lock || s->lock(t->stock_ctx)) { rc_record(t, ticket, TMR_NOT_READY, TMR_WHY_LOCK); return; }
   void *conn = NULL; unsigned why;
-  if ((uint16_t)(s->now_ms(t->stock_ctx) - TMA_BOX_MS(box)) > TMR_RC_STALE_MS) rc_record(t, ticket, TMR_STALE, 0xff);   /* waited for the mutex */
+  /* Waited for the mutex: age + the wait, in 32 bits (the box's 16-bit tick alone wraps after 65 s; age is within the bound here). */
+  if (s->now_ms(t->stock_ctx) - t0 > (uint32_t)TMR_RC_STALE_MS - age) rc_record(t, ticket, TMR_STALE, 0xff);
   else if ((why = rc_why(t, s, TMA_BOX_GEN(box), &conn))) rc_record(t, ticket, TMR_NOT_READY, why);
   else if (__atomic_load_n(&t->rc_pending, __ATOMIC_SEQ_CST)) rc_record(t, ticket, TMR_BUSY, 0xff);   /* one write at a time */
   else {
     uint16_t rc = t->rc;
-    t->rc_conn = conn; t->rc_handle = rc; t->rc_ticket = ticket;   /* before rc_pending: its completion may come before the call returns */
+    t->rc_ticket = ticket;                                        /* before rc_pending: its completion may come before the call returns */
     __atomic_store_n(&t->rc_pending, 1, __ATOMIC_SEQ_CST);
+    AFTER_PENDING(t);
     /* Re-read after rc_pending (sequentially consistent, against tma_disable + settle and tma_on_disconnect): either the
      * client thread sees rc_pending and keeps the write word, or this sees the disable or the cleared conn and stops. */
-    if (__atomic_load_n(&t->disabled, __ATOMIC_SEQ_CST) || __atomic_load_n(&t->conn, __ATOMIC_SEQ_CST) != conn) {
-      if (__atomic_exchange_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST)) rc_record(t, ticket, TMR_NOT_READY, TMR_WHY_DISABLED | TMR_WHY_LINK);
+    const bool off = __atomic_load_n(&t->disabled, __ATOMIC_SEQ_CST), moved = __atomic_load_n(&t->conn, __ATOMIC_SEQ_CST) != conn;
+    if (off || moved) {
+      __atomic_store_n(&t->rc_pending, 0, __ATOMIC_SEQ_CST);        /* the disconnect may have cleared it already: recorded all the same, nothing was written */
+      rc_record(t, ticket, TMR_NOT_READY, (off ? TMR_WHY_DISABLED : 0u) | (moved ? TMR_WHY_LINK : 0u));
     } else {
       uint8_t byte = cmd;
       t->xcnt.writes++; t->xcnt.write_ms = s->now_ms(t->stock_ctx);

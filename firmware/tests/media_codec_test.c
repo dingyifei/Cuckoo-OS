@@ -119,10 +119,15 @@ static void op3(void) {
     if (bad_q[i].at == 8) memset(raw + 8, 0, 4); else raw[bad_q[i].at] = bad_q[i].value;
     recrc(raw); assert(!tmq_decode(raw, 32, &d));
   }
-  /* Refused replies: a result past TMR_RESULT_LAST, an unknown flag, a supported bit past 13, a non-zero byte 18..27, live past LAST. */
-  static const struct { uint8_t at, value; } bad_r[] = {{7, TMR_RESULT_LAST + 1}, {15, 4}, {17, 0x40}, {18, 1}, {27, 1}, {12, TMR_LIVE_LAST + 1}, {6, 14}};
+  /* Refused replies (CRC made good each time): from Play's, a result past TMR_RESULT_LAST, an unknown flag, a supported bit past 13,
+   * a non-zero byte 18..27, live past LAST, a reserved command, origin 0 or 3, request 0, version 2; from the probe's, an origin. */
+  static const struct { uint8_t from, at, value; } bad_r[] = {{0, 7, TMR_RESULT_LAST + 1}, {0, 15, 4}, {0, 17, 0x40}, {0, 18, 1}, {0, 27, 1}, {0, 12, TMR_LIVE_LAST + 1}, {0, 6, 14},
+    {0, 13, 0}, {0, 13, 3}, {0, 8, 0}, {0, 4, 2}, {1, 13, 1}};
+  assert(op3_replies[1][6] == TMQ_RC_PROBE);
   for (unsigned i = 0; i < sizeof bad_r / sizeof *bad_r; i++) {
-    TMRReply d; memcpy(raw, op3_replies[0], 32); raw[bad_r[i].at] = bad_r[i].value; recrc(raw); assert(!tmr_decode(raw, 32, &d)); }
+    TMRReply d; memcpy(raw, op3_replies[bad_r[i].from], 32);
+    if (bad_r[i].at == 8) memset(raw + 8, 0, 4); else raw[bad_r[i].at] = bad_r[i].value;
+    recrc(raw); assert(!tmr_decode(raw, 32, &d)); }
   /* Ops 0 and 1 keep their reply rules: results above TMR_UNAVAILABLE are refused there (a C37 phone's rule too). */
   { TMRReply q1 = {.request = 3, .op = TMQ_SET, .on = 1, .result = TMR_BUSY, .live = TMR_LIVE_RUNNING}, d; tmr_encode(raw, &q1); assert(!tmr_decode(raw, 32, &d)); }
   puts("op 3 records: PASS");

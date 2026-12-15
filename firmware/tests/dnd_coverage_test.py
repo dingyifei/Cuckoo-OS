@@ -24,7 +24,13 @@ English (en-US) and Simplified Chinese (zh-CN) must have no missing code point; 
 The covered-language rule (owner ruling of 2026-12-14): the restyle applies only in the languages of dnd_covered in
 src/dnd-v1/dnd_overlay.c. That list, read from the C text, must be exactly the languages whose six labels are all in our
 tables (today en-US, zh-CN, es-ES, fr-FR and it-IT), each one of stock's eleven codes. So the per-label rule above never
-gives stock's font in a language where the overlay is ours; in every other language the overlay is stock's."""
+gives stock's font in a language where the overlay is ours; in every other language the overlay is stock's.
+
+The wrap check: in each covered language every label, laid out from the advance widths of font_tables.inc at stock's
+label width (444 px), takes at most DND_LINES_MAX lines (src/dnd-v1/dnd_overlay.h), the two that fit band B. The wrap is
+LVGL's word wrap: a break after a space or one of its default break characters, or next to a CJK character, and by
+characters only inside a word wider than the line. A space at the end of a line counts as width, so the count is never
+too small."""
 import argparse
 import hashlib
 import importlib.util
@@ -57,13 +63,17 @@ KEYS = (
 MUST_COVER = ('en-US', 'zh-CN')
 LANGUAGES = 11
 POOL_WINDOW = 1024        # bytes of code before the ensure site that hold the page builders' literal pools
+LABEL_W = 444             # stock's label width, kept by the overlay (src/dnd-v1/dnd_overlay.h)
+BREAK_CHARS = ' ,.;:-_)]}'   # LVGL's default LV_TXT_BREAK_CHARS
 TEXT_MAX = 512            # font-v1 TFT_TEXT_MAX: a longer text keeps stock's font
 CODE = re.compile(rb'[a-z]{2}-[A-Z]{2}')
 
 
 def our_code_points():
-    """The code points of the lat24 and cjk24 tables (font_tables.inc), as LVGL's tiny cmaps define them: a RUN cmap holds
-    its whole range, a SPARSE cmap range_start plus each offset of its unicode list."""
+    """The code points of the lat24 and cjk24 tables (font_tables.inc) with their advance widths in px, as LVGL's tiny
+    cmaps define them: a RUN cmap holds its whole range, a SPARSE cmap range_start plus each offset of its unicode list;
+    the glyph of each is glyph_id_start plus its place there, and a glyph's first word holds the advance (1/16 px) in its
+    top 12 bits."""
     text = (FW / 'src' / 'font-v1' / 'font_tables.inc').read_text()
     lists = {m.group(1): [int(x, 0) for x in re.findall(r'0x[0-9a-fA-F]+|\d+', m.group(3))]
              for m in re.finditer(r'static const uint16_t (tft_\w+)\[(\d+)\] = \{([^}]*)\};', text)}
@@ -71,20 +81,70 @@ def our_code_points():
     for table in ('lat24', 'cjk24'):
         m = re.search(r'static const TFTCmap tft_%s_cmaps\[(\d+)\] = \{(.*?)\n\};' % table, text, re.S)
         assert m, 'font_tables.inc: no %s cmaps' % table
-        got, rows = set(), 0
+        g = re.search(r'static const uint32_t tft_%s_glyph\[(\d+)\] = \{(.*?)\};' % table, text, re.S)
+        assert g, 'font_tables.inc: no %s glyphs' % table
+        words = [int(x) for x in re.findall(r'(\d+)u', g.group(2))]
+        assert len(words) == int(g.group(1)), 'font_tables.inc: %s glyph count' % table
+        got, rows = {}, 0
         for kind, args in re.findall(r'TFT_CMAP_(RUN|SPARSE)\(([^)]*)\)', m.group(2)):
             a = [x.strip() for x in args.split(',')]
-            start, length = int(a[0], 0), int(a[1], 0)
+            start, length, gid = int(a[0], 0), int(a[1], 0), int(a[2], 0)
             if kind == 'RUN':
-                got |= set(range(start, start + length))
+                points_here = range(start, start + length)
             else:
                 offsets = lists[a[3]]
                 assert len(offsets) == int(a[4], 0) and all(o < length for o in offsets), 'font_tables.inc: %s list' % a[3]
-                got |= {start + o for o in offsets}
+                points_here = [start + o for o in offsets]
+            for k, c in enumerate(points_here):
+                advance = words[2 * (gid + k)] >> 20
+                assert advance and advance % 16 == 0, 'font_tables.inc: %s U+%04X advance' % (table, c)
+                got[c] = advance // 16
             rows += 1
         assert rows == int(m.group(1)), 'font_tables.inc: %s cmap count' % table
         points[table] = got
     return points
+
+
+def is_cjk(ch):
+    c = ord(ch)
+    return 0x2e80 <= c <= 0x30ff or 0x3400 <= c <= 0x4dbf or 0x4e00 <= c <= 0x9fff or 0xff00 <= c <= 0xffef
+
+
+def wrapped_lines(text, advance, width):
+    """The lines text takes at width px (the wrap rule of the module comment)."""
+    lines = 0
+    for part in text.split('\n'):
+        pieces, cur = [], ''
+        for i, ch in enumerate(part):
+            cur += ch
+            if ch in BREAK_CHARS or is_cjk(ch) or (i + 1 < len(part) and is_cjk(part[i + 1])):
+                pieces.append(cur)
+                cur = ''
+        pieces.append(cur)
+        lines += 1
+        x = 0
+        for piece in pieces:
+            w = sum(advance[ord(ch)] for ch in piece)
+            if x and x + w > width:
+                lines += 1
+                x = 0
+            if w <= width:
+                x += w
+                continue
+            for ch in piece:
+                if x + advance[ord(ch)] > width:
+                    lines += 1
+                    x = 0
+                x += advance[ord(ch)]
+    return lines
+
+
+def lines_max():
+    """DND_LINES_MAX of src/dnd-v1/dnd_overlay.h."""
+    m = re.findall(r'#define DND_LINES_MAX (\d+)', (FW / 'src' / 'dnd-v1' / 'dnd_overlay.h').read_text())
+    if len(m) != 1:
+        raise SystemExit('FAIL dnd coverage: DND_LINES_MAX not found once in dnd_overlay.h')
+    return int(m[0])
 
 
 def covered_list():
@@ -174,8 +234,8 @@ def main():
 
     # 3. each language's six values, and the overlay's rule on them
     ours = our_code_points()
-    union = ours['lat24'] | ours['cjk24']
-    results, missing_all = {}, {}
+    union = {**ours['cjk24'], **ours['lat24']}   # lat24 is first in the font chain
+    results, missing_all, lines = {}, {}, {}
     for code in sorted(tables, key=lambda c: (c not in MUST_COVER, c)):
         t = tables[code]
         base = file_of(t)
@@ -192,6 +252,8 @@ def main():
             miss = {ord(ch) for ch in text if ord(ch) not in union and ch != '\n'}
             covered = bool(text) and len(raw) <= TEXT_MAX and not miss
             row.append('P' if covered else 's')
+            if covered:
+                lines.setdefault(code, {})[name] = wrapped_lines(text, union, LABEL_W)
             missing |= miss
         results[code] = ''.join(row)
         missing_all[code] = sorted(missing)
@@ -205,6 +267,12 @@ def main():
     listed = covered_list()
     if sorted(listed) != full or len(set(listed)) != len(listed) or not set(listed) <= set(tables):
         fails.append("dnd_overlay.c dnd_covered %s is not exactly the fully covered languages %s" % (listed, full))
+    most = lines_max()
+    for code in listed:
+        n = lines.get(code, {})
+        print('  %-5s lines at %d px: %s' % (code, LABEL_W, ' '.join('%s %d' % (k, n[k]) for k, _, _ in KEYS if k in n)))
+        fails += ['%s: label %s takes %d lines at %d px, more than DND_LINES_MAX %d' % (code, k, v, LABEL_W, most)
+                  for k, v in n.items() if v > most]
     if fails:
         for f in fails:
             print('FAIL ' + f)
@@ -214,7 +282,8 @@ def main():
           'font; %d of %d languages fully ours' % (
               LANGUAGES, len(ours['lat24']), len(ours['cjk24']), results['en-US'], results['zh-CN'],
               sum(1 for r in results.values() if r == 'P' * len(KEYS)), LANGUAGES) +
-          '; dnd_overlay.c restyles exactly those: %s' % ', '.join(listed))
+          '; dnd_overlay.c restyles exactly those: %s' % ', '.join(listed) +
+          '; each of their labels wraps to at most %d lines at %d px' % (most, LABEL_W))
     return 0
 
 

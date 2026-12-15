@@ -2,7 +2,8 @@
 
 The lottie that stock's Do Not Disturb (focus mode) overlay plays, in our style: the menu's moon, a progress ring for
 the knob hold, and the off form. Stock loads its own animation from the OTA's `lotties.bin`; on a boot whose board guard
-is on, `dnd_lottie_load` (`src/dnd-v1/dnd_overlay.c`) hands it this one instead. Nothing here is vendor art: the moon is
+is on, and while the glasses' language is en-US, zh-CN, es-ES, fr-FR or it-IT, `dnd_lottie_load`
+(`src/dnd-v1/dnd_overlay.c`) hands it this one instead; in any other language stock's own animation stays. Nothing here is vendor art: the moon is
 our menu icon 07, the ring and the timing are drawn here, and the colours are the lens ramp.
 
 | Path | Role |

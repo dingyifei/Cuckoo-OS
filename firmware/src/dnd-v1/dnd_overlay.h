@@ -6,7 +6,8 @@
    in a language whose every overlay label our pixel tables draw: en-US, zh-CN, es-ES, fr-FR and it-IT (owner ruling of
    2026-12-14, "hold restyle for those languages for now"); in any other language the overlay is stock's untouched.
 
-   Two parts, three BL call sites (build-inputs.json newOnly edits):
+   Two parts, three BL call sites ('Call site dnd_lottie' and 'Call site dnd_refresh_ensure' are edits of the rebase table,
+   'Call site dnd_refresh_lang' is a build-inputs.json newOnly edit):
    - Art: 'Call site dnd_lottie', the overlay's lottie data load, goes to dnd_lottie_load. With the board guard on it
      hands stock our lottie (dnd_lottie.inc, made by tools/dnd_lottie.py from assets/dnd: our moon, a hold ring and the
      off form, greens only, 60x60, 30 fps, 90 frames, so the hold still takes 3 s) while the glasses' language is a
@@ -16,11 +17,12 @@
      whose whole text our pixel tables draw in the 24 px default-chain font (our 12 px glyphs doubled, Latin and CJK), and
      every label in band B and the moon in band M.
 
-   The guard and the language. The look is decided once per overlay lifetime, at the lottie load, from the board guard's
+   The guard and the language. The look is decided once per overlay lifetime, at the first successful lottie load, from the board guard's
    per-boot decision (tb_guard_on: false before the decision, about 30 s after a start, and on a tripped or off boot;
    false in a tree without the board) and the current language. An overlay made with the guard off or in an uncovered
    language keeps stock's art and text until stock deletes it (at the end of the off page), even if the guard decides on
-   or the language changes meanwhile; the next overlay follows the guard and language of its own load. An overlay made
+   or the language changes meanwhile; the next overlay follows the guard and language of its own load. (When stock's pack
+   load fails, stock keeps nothing and loads again at the next show, so the look is decided again then.) An overlay made
    ours keeps our art and places until it closes; if the language changes to an uncovered one while it is up, its labels
    keep the font stock's refresh sets (ours again after a change back). The guard is read only in dnd_lottie_load.
 

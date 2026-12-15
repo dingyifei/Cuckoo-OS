@@ -86,21 +86,21 @@ typedef struct {
    * Client thread: rc (the Remote Command handle, looked up with the Entity Update one; 0 none), rc_sub (our subscribe on
    * it: 0 not issued on this link, 1 its completion is due, 2 answered) and rc_list (the supported-command list of its
    * notifications: bits 0..13 by RemoteCommandID, TMA_RC_KNOWN once one arrived on this link; release stores).
-   * The write in flight: the control thread (tma_rc_run, LVGL posts it) stores rc_conn, rc_handle and rc_ticket and then
+   * The write in flight: the control thread (tma_rc_run, LVGL posts it) stores rc_ticket and then
    * rc_pending (sequentially consistent) before its write. The client thread claims every completion on rc, records the
    * status in rc_done (release) and then clears rc_pending, so a reader that sees rc_pending 0 after a write also sees
-   * its record (media_native.c rc_late); disconnect clears rc_pending with no record. While rc_pending is set,
+   * its record (media_native.c rc_late); disconnect clears rc_pending with no record, and the old link's completion then
+   * never reaches a callback: stock's dispatcher drops a deleted conn's events (REVIEW-DESIGN N5; this code alone would pass
+   * it on, its conn and handle being forgotten). While rc_pending is set,
    * settle() keeps the write word, so an RC completion never reaches stock ANCS, and the control thread writes nothing
    * more (one Remote Command write at a time). */
   uint16_t rc;
   uint8_t rc_sub;
   volatile uint8_t rc_pending, rc_ticket;
-  volatile uint16_t rc_handle;
-  void *volatile rc_conn;
   volatile uint32_t rc_done;           /* TMA_RC_RECORD(ticket, ATT status, 0) of the last claimed completion of a pending write */
   volatile uint32_t rc_list;
   struct {
-    uint8_t find, sub_call, sub_status, last_status;   /* client thread; 0xff until they happen */
+    uint8_t find, sub_status, last_status;   /* client thread; 0xff until they happen, find and sub_status on this link. sub_status: the completion's, or a refused call's return (rc_subscribe) */
     uint32_t notifies, completions, errors, unasked, done_ms;
   } rcnt;
   /* The one-slot mailbox (TMA_BOX; LVGL stores it with release, tma_rc_run exchanges it for 0, LVGL takes it back the same
