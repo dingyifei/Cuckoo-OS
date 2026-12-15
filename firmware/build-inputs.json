@@ -509,9 +509,18 @@
       "target": "dnd_refresh",
       "pad": 0,
       "after": "abf2a9f9"
+    },
+    {
+      "offset": "0x2f1fe0",
+      "address": "0x10481fe0",
+      "before": "def7caf9",
+      "role": "Call site btc_load_failed",
+      "kind": "bl",
+      "target": "btc_load_failed_thunk",
+      "pad": 0
     }
   ],
-  "editCount": 51,
+  "editCount": 52,
   "moduleBytes": 853308,
   "moduleVA": "0x10929204",
   "moduleSHA256": "4a03faa24c91a5ec85aad96103c59c52d1def8f893f35fe0a5386f6bdbbbad4b",
@@ -540,7 +549,7 @@
   "newOnly": {
     "base": "1.0.6.11",
     "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
-    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner-approved 2026-12-09; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree. Also two of TMG25's four remote-command rows (design decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §6): a fourth LDR whose literal gives ANCS's mutex (no match for its pinned bytes in 1.0.5.12), and the mutex unlock, whose 1.0.5.12 counterpart the independent rule leaves unresolved; the other two, rnlink's queue post that reaches its control thread and the mutex lock, are rows of the rebase table; the 1.0.7.22 counterparts of all four are in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json), not in this tree. Also the TMG25 Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang'; owner decisions 8 to 10 of 2026-12-14), whose 1.0.5.12 counterpart both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved (the row's counterpart gives the measured refusal).",
+    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner-approved 2026-12-09; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree. Also two of TMG25's four remote-command rows (design decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §6): a fourth LDR whose literal gives ANCS's mutex (no match for its pinned bytes in 1.0.5.12), and the mutex unlock, whose 1.0.5.12 counterpart the independent rule leaves unresolved; the other two, rnlink's queue post that reaches its control thread and the mutex lock, are rows of the rebase table; the 1.0.7.22 counterparts of all four are in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json), not in this tree. Also the TMG25 Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang'; owner decisions 8 to 10 of 2026-12-14), whose 1.0.5.12 counterpart both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved (the row's counterpart gives the measured refusal). Also the embedded controller file's five rows (src/btc-fallback-v1): the failure log call in stock's Bluetooth controller loader ('Call site btc_load_failed') and its callee, the loader's CRC routine, and two LDR instructions whose literals give the loader's buffer and its already-loaded byte at run time, so neither RAM address is written in the tree.",
     "linkld": [
       {
         "symbol": "stock_board_show",
@@ -737,6 +746,62 @@
           ],
           "refusedBy": "tests/rebase_independent_test.py: the edge pool disagrees (sig and all 11 caller votes name 0x104a8408, one of the 2 pooled edges 0x10655440), so the row stays unresolved there; rebase_derive --propose accepts it (sig, call, body, align, edge2), and a table row needs both"
         }
+      },
+      {
+        "symbol": "btc_stock_trace",
+        "address": "0x10460379",
+        "bytes": "0eb403b503aa52f8041b0192c4f378ff02b05df804eb03b0704708b5",
+        "what": "stock's log call (level, format, ...): the loader's failure line; the original callee of the site below",
+        "counterpart": {
+          "old": "0x1043eeb9",
+          "oldBytes": [
+            16,
+            "227355052317ba90abf8a99c30852119ce232afb9550a9fde14ecc992a622a53"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row; found by reading both loaders. The embedded controller file belongs to 1.0.6.11 (the 1.0.5.12 loader wants a file of 625,364 bytes), so the row can never serve a 1.0.5.12 tree and stays out of the table"
+        }
+      },
+      {
+        "symbol": "btc_stock_crc32",
+        "address": "0x104b3b6d",
+        "bytes": "03461046b0b5074c00af0131013900d1b0bd13f8015b",
+        "what": "crc32part(data, bytes, start): CRC-32 with no final inversion; stock's loader checks the controller file with it",
+        "counterpart": {
+          "old": "0x1049237d",
+          "oldBytes": [
+            16,
+            "82c60ce23f04f4d67fd0b9a134c62b9ae36174fd08fd1cd21effb1e116e85025"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row; found by reading both loaders. The embedded controller file belongs to 1.0.6.11 (the 1.0.5.12 loader wants a file of 625,364 bytes), so the row can never serve a 1.0.5.12 tree and stays out of the table"
+        }
+      },
+      {
+        "symbol": "btc_stock_loaded_ldr",
+        "address": "0x10481ef1",
+        "bytes": "dff8708198f80040a4b901214f4863f329fb",
+        "what": "data only: the LDR.W in stock's controller loader whose literal is the address of its already-loaded byte",
+        "counterpart": {
+          "old": "0x104609a1",
+          "oldBytes": [
+            16,
+            "6012674264183c7cc9b704efda1e2812446b43e1d619ad8d918c8d1a30b3673d"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row; found by reading both loaders. The embedded controller file belongs to 1.0.6.11 (the 1.0.5.12 loader wants a file of 625,364 bytes), so the row can never serve a 1.0.5.12 tree and stays out of the table"
+        }
+      },
+      {
+        "symbol": "btc_stock_buffer_ldr",
+        "address": "0x10481f79",
+        "bytes": "dff8c8b0dff8e8a0a9eb0402b2f5805f",
+        "what": "data only: the LDR.W in stock's controller loader whose literal is the address of its buffer",
+        "counterpart": {
+          "old": "0x10460a29",
+          "oldBytes": [
+            16,
+            "2a6b1f3b95a8f522999f87a66c425319123740acd0fbc7143e56ed989b5ee75a"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row; found by reading both loaders. The embedded controller file belongs to 1.0.6.11 (the 1.0.5.12 loader wants a file of 625,364 bytes), so the row can never serve a 1.0.5.12 tree and stays out of the table"
+        }
       }
     ],
     "edits": [
@@ -818,6 +883,26 @@
             "1cd41d41455a077c3e6d08987f7b96cfdace50fd1787a2a6c5ccbd9a9291e8ba"
           ],
           "refusedBy": "rebase_derive call_site_check: the masked 16-byte window at the 1.0.5.12 site occurs 0 times in the 1.0.6.11 image (it runs into the listener's literal pool word, the RAM address of the overlay list, which moved), so only align and edge2 agree and no locating method holds; tests/rebase_independent_test.py call-site rule: the masked window occurs 4 times in each image"
+        }
+      },
+      {
+        "role": "Call site btc_load_failed",
+        "offset": "0x2f1fe0",
+        "address": "0x10481fe0",
+        "before": "def7caf9",
+        "pad": 0,
+        "callee": "btc_stock_trace",
+        "context": [
+          "b9e76ff04904c3e72346184a1c491220",
+          "a3e7b9d14ff0ff321449154831f0bcfd"
+        ],
+        "counterpart": {
+          "old": "0x10460a90",
+          "oldBytes": [
+            16,
+            "9d95e49191da83636fc19bc35945eba0c77e642a983b8d2cbd2b280d5b564b5d"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row; found by reading both loaders. The embedded controller file belongs to 1.0.6.11 (the 1.0.5.12 loader wants a file of 625,364 bytes), so the row can never serve a 1.0.5.12 tree and stays out of the table"
         }
       }
     ]
@@ -1075,6 +1160,9 @@
     },
     {
       "source": "dnd-v1/dnd_overlay.c"
+    },
+    {
+      "source": "btc-fallback-v1/btc_fallback.c"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",
@@ -1109,6 +1197,9 @@
     },
     {
       "path": "src/notif-v1/notif_geom_thunk.S"
+    },
+    {
+      "path": "src/btc-fallback-v1/btc_fallback_thunk.S"
     }
   ],
   "bth": {

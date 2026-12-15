@@ -224,6 +224,10 @@ stock_mutex_lock = 0x104b4147;
 stock_mutex_unlock = 0x104a8409;
 stock_dnd_refresh = 0x106b0053;
 stock_pack_load = 0x106faef1;
+btc_stock_trace = 0x10460379;
+btc_stock_crc32 = 0x104b3b6d;
+btc_stock_loaded_ldr = 0x10481ef1;
+btc_stock_buffer_ldr = 0x10481f79;
 
 SECTIONS {
  . = 0x10929204;

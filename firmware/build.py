@@ -462,6 +462,29 @@ def animation_asset():
     return asset
 
 
+# The stock Bluetooth controller file a build embeds in the module (src/btc-fallback-v1), by stock base: (member, bytes,
+# SHA-256). It comes from the pinned stock ZIP at build time and is never in the tree. The AP's loader accepts only this file.
+EMBEDDED_CONTROLLER = {'1.0.6.11': ('bt_controller.bin', 632384, 'dd935af210755d94c43995c62d9ec03e469157cd14965b1642c83d2f1daa440b')}
+
+
+def embedded_controller(files, base):
+    """The controller file to embed, from the stock ZIP's members; stops on any other size or hash."""
+    assert base in EMBEDDED_CONTROLLER, 'embedded controller: no file is recorded for stock %s' % base
+    name, size, digest = EMBEDDED_CONTROLLER[base]
+    data = files[name]
+    assert len(data) == size and sha(data) == digest, 'embedded controller: %s is not the recorded %s file' % (name, base)
+    return data
+
+
+def audit_embedded_controller(files, ap, module_at, module_bytes, base):
+    """The AP holds the stock controller file exactly once, whole and inside the module."""
+    data = embedded_controller(files, base)
+    at = ap.find(data)
+    assert at >= 0 and ap.find(data, at + 1) < 0, 'embedded controller: the AP must hold the file exactly once'
+    assert module_at <= at and at + len(data) <= module_at + module_bytes and at % 64 == 0, 'embedded controller: not inside the module, 64-byte aligned'
+    return {'embeddedControllerVA': hex(FLASH + at), 'embeddedControllerBytes': len(data)}
+
+
 def safe_zip(path, expected, base):
     assert sha(path.read_bytes()) == expected, 'Wrong input archive'
     shape = package_shape(base)
@@ -653,10 +676,11 @@ def audit(stock_path, candidate_path, spec, twin=0):
     assert not any(ap[len(base)-8:at])
     assert sha(ap[at:at+spec['moduleBytes']]) == spec['moduleSHA256']
     assert not any(ap[at+spec['moduleBytes']:-8])
+    embedded = audit_embedded_controller(stock, ap, at, spec['moduleBytes'], stock_base_name)
     room = module_room(len(base), len(ap), int(spec['moduleVA'], 16), spec['moduleBytes'])
     assert room['moduleHeadroom'] > 0 and room['partitionHeadroom'] > 0, 'module does not fit'
     return {'passed':True, 'baseline':stock_base_name,'stockCores':cores,'customChangedPayloads':changed,**bth_result,
-        'unchangedNewStockPayloads':unchanged,'manifestPayloads':shape['manifestRows'],'archiveEntries':shape['archiveEntries'],**room,
+        'unchangedNewStockPayloads':unchanged,'manifestPayloads':shape['manifestRows'],'archiveEntries':shape['archiveEntries'],**room,**embedded,
         'APBytes':len(ap),'APSHA256':sha(ap),'APMD5':sha(ap,'md5'),
         'archiveSHA256':sha(candidate_path.read_bytes()),'archiveMD5':sha(candidate_path.read_bytes(),'md5'),
         'whitelistedPatches':len(spec['edits']),'startupDescriptorsPreserved':7,'deviceIO':False,
@@ -848,6 +872,12 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     asm = out/'animation-asset.S'
     asm.write_text('.section .rodata.ta_asset,"a",%progbits\n.balign 64\n.global ta_asset\n.type ta_asset,%object\nta_asset:\n.incbin "'+str(animation)+'", 0, 33792\n.size ta_asset, .-ta_asset\n')
     obj = out/'animation-asset.o'
+    run([llvm/'clang',*flags,'-c',asm,'-o',obj]); objects.append(obj)
+    # The controller file goes last, so no other constant moves with it.
+    (out/'btc-file.bin').write_bytes(embedded_controller(stock, base_name))
+    asm = out/'btc-file.S'
+    asm.write_text('.section .rodata.btcfb_file,"a",%progbits\n.balign 64\n.global btcfb_file\n.type btcfb_file,%object\nbtcfb_file:\n.incbin "'+str(out/'btc-file.bin')+'"\n.size btcfb_file, .-btcfb_file\n')
+    obj = out/'btc-file.o'
     run([llvm/'clang',*flags,'-c',asm,'-o',obj]); objects.append(obj)
     if compile_only:
         return {'compiled':len(objects), 'deviceIO':False}
