@@ -206,6 +206,14 @@ static void PreparationStops(void){
     assert(!TIOBeginExperimentalOTAPreparation(&e)&&[e.localizedDescription isEqual:stops[0][@"message"]]);
     assert([[TIOOTAFlashStatus()[@"stops"] valueForKey:@"stop"] isEqual:@[@"package"]]&&![TIOExperimentalOTAFeedStatus()[@"armed"] boolValue]);
     assert([NSFileManager.defaultManager removeItemAtPath:foreign error:nil]);
+    // The release's own ZIP name holding bytes no package pins is a leftover the download is about to replace: before
+    // the download (afterDownload NO) it is no stop. With the flag at YES the preparation would stop on it.
+    NSString *own=[TIOOTAAppDownloadFolder().path stringByAppendingPathComponent:[TIO_FW_OTA_FOLDER stringByAppendingString:@".zip"]];
+    assert([[NSData dataWithBytes:"not a pinned zip" length:16] writeToFile:own atomically:NO]);
+    e=nil;BOOL began=TIOBeginExperimentalOTAPreparation(&e);
+    // It passes the stops and fails later, at the package import (this test bundles no package ZIP).
+    assert(!began&&e&&[TIOOTAFlashStatus()[@"stops"] count]==0&&![TIOExperimentalOTAFeedStatus()[@"armed"] boolValue]);
+    assert([NSFileManager.defaultManager removeItemAtPath:own error:nil]);
     uint16_t port=[TIOExperimentalOTAFeedStatus()[@"port"] unsignedShortValue];assert(port);
     assert(FeedGet(port,@"/g/xxxxxxxxxxCCXhB?sn=TEST_ONLY")&&[TIOExperimentalOTAFeedStatus()[@"foreignRequests"] intValue]==1);
     stops=TIOOTAStopsIn(TIOOTAAppDownloadFolder(),TIOExperimentalOTAFeedStatus(),NO);
