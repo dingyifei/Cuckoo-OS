@@ -25,6 +25,10 @@ static BOOL Command(uint8_t c){return c==TMQ_RC_PLAY||c==TMQ_RC_PAUSE||c==TMQ_RC
 }
 - (void)notify{if(_changed)_changed();}
 - (void)forget{
+ // A command still out on a link that ends (a drop, another peer, an unlatch) is settled first: NoAnswer, since the glasses may
+ // still have written it. Whoever shows it (the row's symbol, VoiceOver) rolls back instead of waiting for an answer that will
+ // never count.
+ if(_lastRequest&&(_request||_waitingLate)){_request=0;_waitingLate=NO;[self settle:TIOMediaRemoteNoAnswer result:-1 status:0xff late:NO];}
  _epoch++;_support=TIOMediaRemoteUnknown;_flags=_live=0;_supported=0;_knownAt=0;_probe=0;_probing=NO;
  _request=_lastRequest=0;_waitingLate=NO;_last=nil;
 }
@@ -113,7 +117,8 @@ static TIOMediaRemoteOutcome OutcomeOf(uint8_t result,uint8_t status){
   case TMR_LATE:return status?TIOMediaRemoteFailed:TIOMediaRemoteOK;
   case TMR_WRITE_FAILED:return TIOMediaRemoteFailed;
   case TMR_UNSUPPORTED:return TIOMediaRemoteUnsupported;
-  case TMR_BUSY:case TMR_STALE:return TIOMediaRemoteBusy;
+  case TMR_BUSY:return TIOMediaRemoteBusy;
+  case TMR_STALE:return TIOMediaRemoteStale;   // any status but TMR_STALE_OLDER, which consume: takes before this
   case TMR_NO_ANSWER:return TIOMediaRemoteNoAnswer;
   default:return TIOMediaRemoteNotReady;   // TMR_NOT_READY; ops 0-2's codes never answer op 3, and none of them claims a write
  }

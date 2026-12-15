@@ -183,7 +183,15 @@ static TIOMediaRemoteLink *Remote(void){
  return remote;
 }
 static void RemoteProbe(void){if(TIOMediaSupported())(void)[Remote() probe];}
-BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){NSCAssert(NSThread.isMainThread,@"main only");return [Remote() send:command origin:origin];}
+// A lens key or a press on glasses that read "no controls" asks the list again (a probe, never op 3; at most once per
+// RemoteKeyReprobeAge), so one lost probe answer does not leave the keys dead until the Music page opens. The key itself is not sent.
+static const double RemoteKeyReprobeAge=10;
+BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){
+ NSCAssert(NSThread.isMainThread,@"main only");
+ if([Remote() send:command origin:origin])return YES;
+ if(Remote().support==TIOMediaRemoteNo&&TIOMediaSupported())(void)[Remote() reprobe:RemoteKeyReprobeAge];
+ return NO;
+}
 BOOL TIOMediaRemoteAllows(uint8_t command){return [Remote() allows:command];}
 NSDictionary *TIOMediaRemoteState(void){
  TIOMediaRemoteLink *r=Remote();NSMutableDictionary *d=[@{@"support":@(r.support),@"flags":@(r.flags),@"live":@(r.live),@"supported":@(r.supported),@"busy":@(r.busy)} mutableCopy];
@@ -420,7 +428,7 @@ static NSString *ControlsRow(const uint32_t *w,unsigned pages){
 /* The phone's own side of the remote link: what the probe found and the last command's outcome (MediaRemote.h). */
 static NSString *RemoteRow(void){
  NSDictionary *s=TIOMediaRemoteState();NSArray *supports=@[@"not asked",@"asking",@"yes",@"no answer (firmware before TMG25)"];
- NSArray *outcomes=@[@"pending",@"ok",@"no answer",@"not done",@"unsupported",@"busy",@"not ready",@"not sent"];
+ NSArray *outcomes=@[@"pending",@"ok",@"no answer",@"not done",@"unsupported",@"busy",@"not ready",@"not sent",@"not sent to the iPhone (stale)"];
  NSArray *commands=@[@"play",@"pause",@"toggle",@"next",@"previous"];
  unsigned support=[s[@"support"] unsignedIntValue],flags=[s[@"flags"] unsignedIntValue];NSDictionary *last=s[@"last"];
  NSString *head=[NSString stringWithFormat:@"%@%@, %lu sent (%lu failed), %lu replies",support<supports.count?supports[support]:@"?",

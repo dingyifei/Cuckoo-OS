@@ -1074,6 +1074,7 @@ static const TIOStringRow Rows[]={
     {"music.control.noAnswer","No answer from the glasses yet. It may still take effect.","眼镜尚未回应，操作可能仍会生效。"},
     {"music.control.notReady","Controls aren't ready on the glasses yet.","眼镜上的播放控制尚未就绪。"},
     {"music.control.notSent","Not sent to the glasses.","未能发送到眼镜。"},
+    {"music.control.stale","Not sent to the iPhone. Try again.","未发送到 iPhone，请再试一次。"},
     {"music.control.unsupported","The playing app doesn't take this command.","正在播放的应用不支持此操作。"},
     {"music.covers.footer","Looks up covers for songs from other apps on Apple's iTunes Search, sending only the song title, artist, and region.","在 Apple 的 iTunes Search 上查询其他应用歌曲的封面，只发送歌曲标题、歌手和地区。"},
     {"music.covers.toggle","Album covers","专辑封面"},

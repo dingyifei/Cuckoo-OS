@@ -78,7 +78,7 @@ static void LinkTests(void){
  // 6. The result codes, each with its outcome; nothing claims success but TMR_OK and a TMR_LATE with status 0.
  struct {uint8_t result,status;TIOMediaRemoteOutcome outcome;} codes[]={
   {TMR_WRITE_FAILED,0x85,TIOMediaRemoteFailed},{TMR_WRITE_FAILED,0x0e,TIOMediaRemoteFailed},{TMR_UNSUPPORTED,0xff,TIOMediaRemoteUnsupported},
-  {TMR_NOT_READY,TMR_WHY_PHASE|TMR_WHY_NO_RC,TIOMediaRemoteNotReady},{TMR_BUSY,0xff,TIOMediaRemoteBusy},{TMR_STALE,0xff,TIOMediaRemoteBusy},
+  {TMR_NOT_READY,TMR_WHY_PHASE|TMR_WHY_NO_RC,TIOMediaRemoteNotReady},{TMR_BUSY,0xff,TIOMediaRemoteBusy},{TMR_STALE,0xff,TIOMediaRemoteStale},
   {TMR_LATE,0,TIOMediaRemoteOK},{TMR_LATE,0x85,TIOMediaRemoteFailed}};
  for(unsigned i=0;i<sizeof codes/sizeof codes[0];i++){
   CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_PHONE]);TMQCommand q=WireAt(Wire.count-1);
@@ -117,13 +117,17 @@ static void LinkTests(void){
  // 8c. TMR_STALE with status 0xfe (the TMG25 fix: "this older request id was not written again") proves nothing about the first
  //     write and a real TMR_LATE may still follow: the command keeps the state it had, out or not, until its TMR_LATE or the
  //     phone's own time ends; nothing is resent. The manager's checked case: A NO_ANSWER, then STALE/0xfe, then A's real LATE.
+ //     P1 STALE/0xfe as the first answer: still out, still Pending, nothing posted. P2 after NO_ANSWER: still NoAnswer and out.
  NSUInteger stale0=Outcomes.count;
  CHECK([l send:TMQ_RC_PAUSE origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);sent=Wire.count;
  CHECK([l consume:Reply(LinkPeer,c,TMR_STALE,TMR_STALE_OLDER,Listed,0x1f)]);CHECK(l.busy&&Outcome(l)==TIOMediaRemotePending&&Outcomes.count==stale0);
  CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]);CHECK(l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer);
  CHECK([l consume:Reply(LinkPeer,c,TMR_STALE,TMR_STALE_OLDER,Listed,0x1f)]);CHECK(l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer&&Outcomes.count==stale0+1);
  CHECK([l consume:Reply(LinkPeer,c,TMR_LATE,0,Listed,0x1f)]);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteOK&&Wire.count==sent);
- //     After the phone's own time: still NoAnswer, no new outcome, and the real LATE still counts.
+ //     P3 after an OK: still OK, nothing posted, the link free.
+ CHECK([l send:TMQ_RC_PLAY origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]);outcomes=Outcomes.count;
+ CHECK([l consume:Reply(LinkPeer,c,TMR_STALE,TMR_STALE_OLDER,Listed,0x1f)]);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteOK&&Outcomes.count==outcomes);
+ //     P4 after the phone's own time: still NoAnswer, no new outcome, and the real LATE still counts.
  CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);sent=Wire.count;Advance(6);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer);
  outcomes=Outcomes.count;CHECK([l consume:Reply(LinkPeer,c,TMR_STALE,TMR_STALE_OLDER,Listed,0x1f)]);
  CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer&&Outcomes.count==outcomes);
@@ -148,13 +152,20 @@ static void LinkTests(void){
  { TMRReply s0={.request=c.request,.op=TMQ_QUERY,.on=1,.result=TMR_OK,.live=TMR_LIVE_RUNNING};uint8_t raw[32],w[74];tmr_encode(raw,&s0);tms_carrier(w,raw,true);
    NSDictionary *op0=@{@"eventType":@"messageReceived",@"message":@{@"deviceId":LinkPeer,@"businessId":@15,@"payload":[NSData dataWithBytes:w length:74]}};CHECK(![l consume:op0]); }
  CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]&&!l.busy);
- // 10. A new link forgets: support Unknown, a command out dropped, and an answer for the old link no longer counts.
+ // 10. A new link forgets: support Unknown, and an answer for the old link no longer counts. A command still out is settled first
+ //     as NoAnswer (one outcome posted), so whoever shows it rolls back.
  CHECK([l send:TMQ_RC_PLAY origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);outcomes=Outcomes.count;
  [l reset];CHECK(l.support==TIOMediaRemoteUnknown&&!l.busy&&!l.last);
- CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]);CHECK(l.support==TIOMediaRemoteUnknown&&Outcomes.count==outcomes);
- Advance(600);CHECK(Outcomes.count==outcomes);   // the old command's timer is void too
- // Another peer without a reset forgets as well.
- l=Supported(Listed,0x1f);LinkPeer=@"glasses-2";CHECK(l.support==TIOMediaRemoteUnknown);
+ CHECK(Outcomes.count==outcomes+1&&[Outcomes.lastObject[@"outcome"] isEqual:@(TIOMediaRemoteNoAnswer)]&&[Outcomes.lastObject[@"request"] isEqual:@(c.request)]);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]);CHECK(l.support==TIOMediaRemoteUnknown&&Outcomes.count==outcomes+1);
+ Advance(600);CHECK(Outcomes.count==outcomes+1);   // the old command's timer is void too
+ [l reset];CHECK(Outcomes.count==outcomes+1);   // nothing out: a reset posts nothing
+ //     The same while waiting for TMR_LATE after NO_ANSWER.
+ l=Supported(Listed,0x1f);CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);c=WireAt(1);CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]);
+ outcomes=Outcomes.count;[l reset];CHECK(Outcomes.count==outcomes+1&&[Outcomes.lastObject[@"outcome"] isEqual:@(TIOMediaRemoteNoAnswer)]&&!l.busy);
+ // Another peer without a reset forgets as well, and settles a command out the same way.
+ l=Supported(Listed,0x1f);CHECK([l send:TMQ_RC_PAUSE origin:TMQ_FROM_PHONE]);outcomes=Outcomes.count;LinkPeer=@"glasses-2";
+ CHECK(l.support==TIOMediaRemoteUnknown&&Outcomes.count==outcomes+1&&[Outcomes.lastObject[@"outcome"] isEqual:@(TIOMediaRemoteNoAnswer)]);
  // 11. Not allowed (no latch, a firmware stage), no peer, or the transport refusing: nothing out.
  l=Supported(Listed,0x1f);LinkAllowed=NO;CHECK(![l send:TMQ_RC_PLAY origin:TMQ_FROM_PHONE]&&Wire.count==1&&!l.last);LinkAllowed=YES;
  LinkRefuse=YES;CHECK(![l send:TMQ_RC_PLAY origin:TMQ_FROM_PHONE]);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteNotSent&&Outcomes.count==1);LinkRefuse=NO;
@@ -224,10 +235,20 @@ static void RuntimeTests(void){
  CHECK(!TIOMediaRemoteSend(TMQ_RC_PLAY,TMQ_FROM_PHONE)&&RemoteSent.count==4);
  // Latched again by a TMN1 record on the new link: one probe at once, a new request id.
  SetLink(TIOProtocolLinkUp);Play(40);Advance(0.1);CHECK(RemoteSent.count==5);p=RemoteAt(4);CHECK(p.command==TMQ_RC_PROBE&&p.request!=second.request);
- // 6. Silent glasses (here: no answer) end as no controls after 6 s, with no answer posted and nothing more sent.
+ // 6. Silent glasses (here: no answer) end as no controls after 6 s, with no answer posted and nothing more sent on their own.
  Answers=0;Advance(6);CHECK([TIOMediaRemoteState()[@"support"] isEqual:@(TIOMediaRemoteNo)]&&Answers==0);Advance(600);CHECK(RemoteSent.count==5);
+ //    A key then is not sent, but asks the list again (a probe, never the command), at most once per 10 s: one lost probe
+ //    answer does not leave the keys dead until the Music page opens.
+ CHECK(!TIOMediaRemoteSend(TMQ_RC_NEXT,TMQ_FROM_LENS)&&RemoteSent.count==6&&RemoteAt(5).command==TMQ_RC_PROBE);
+ CHECK(!TIOMediaRemoteSend(TMQ_RC_NEXT,TMQ_FROM_LENS)&&RemoteSent.count==6);Advance(6);   // that probe times out too
+ CHECK(!TIOMediaRemoteSend(TMQ_RC_NEXT,TMQ_FROM_LENS)&&RemoteSent.count==6);Advance(9.9);
+ CHECK(!TIOMediaRemoteSend(TMQ_RC_NEXT,TMQ_FROM_LENS)&&RemoteSent.count==6);Advance(0.1);
+ CHECK(!TIOMediaRemoteSend(TMQ_RC_PREVIOUS,TMQ_FROM_LENS)&&RemoteSent.count==7&&RemoteAt(6).command==TMQ_RC_PROBE);
+ CHECK(TIOMediaConsume(RemoteReplyEvent(Device,RemoteAt(6),TMR_OK,0xff,TMR_RC_FOUND|TMR_RC_LIST,0x1f)));Drain();
+ CHECK([TIOMediaRemoteState()[@"support"] isEqual:@(TIOMediaRemoteYes)]&&TIOMediaRemoteSend(TMQ_RC_NEXT,TMQ_FROM_LENS)&&RemoteSent.count==8&&RemoteAt(7).command==TMQ_RC_NEXT);
+ CHECK(TIOMediaConsume(RemoteReplyEvent(Device,RemoteAt(7),TMR_OK,0,TMR_RC_FOUND|TMR_RC_LIST,0x1f)));Drain();
  // 7. Another peer: a reset, and its own probe once latched.
- SetDevice(@"peer-b");CHECK([TIOMediaRemoteState()[@"support"] isEqual:@(TIOMediaRemoteUnknown)]);Play(41);Advance(0.1);CHECK(RemoteSent.count==6&&RemoteAt(5).command==TMQ_RC_PROBE);
+ SetDevice(@"peer-b");CHECK([TIOMediaRemoteState()[@"support"] isEqual:@(TIOMediaRemoteUnknown)]);Play(41);Advance(0.1);CHECK(RemoteSent.count==9&&RemoteAt(8).command==TMQ_RC_PROBE);
  // Every op 3 record the runtime sent: the probe or Play, Pause, Next, Previous; never a SET in any record.
  for(NSUInteger i=0;i<RemoteSent.count;i++){TMQCommand q=RemoteAt(i);CHECK(q.command==TMQ_RC_PROBE||q.command==TMQ_RC_PLAY||q.command==TMQ_RC_PAUSE||q.command==TMQ_RC_NEXT||q.command==TMQ_RC_PREVIOUS);}
  for(NSData *d in Sent){uint8_t raw[32];TMQCommand q;if(tms_uncarrier(d.bytes,d.length,raw,false)){CHECK(tmq_decode(raw,32,&q)&&q.op!=TMQ_SET);}}

@@ -150,15 +150,39 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK([player.status isEqual:TIOText(@"music.control.noAnswer")]&&[Announced.lastObject isEqual:TIOText(@"music.control.noAnswer")]);
  // 6. The other answers, each with its own line: busy, not ready, unsupported (and the list then disables the button), not sent.
  struct {TIOMediaRemoteOutcome outcome;NSString *key;} lines[]={{TIOMediaRemoteBusy,@"music.control.busy"},{TIOMediaRemoteNotReady,@"music.control.notReady"},
-  {TIOMediaRemoteUnsupported,@"music.control.unsupported"},{TIOMediaRemoteNotSent,@"music.control.notSent"}};
- for(unsigned i=0;i<4;i++){OwnerTime+=20;[player step:1];Answer(TMQ_RC_NEXT,TMQ_FROM_PHONE,lines[i].outcome);
+  {TIOMediaRemoteUnsupported,@"music.control.unsupported"},{TIOMediaRemoteNotSent,@"music.control.notSent"},{TIOMediaRemoteStale,@"music.control.stale"}};
+ for(unsigned i=0;i<5;i++){OwnerTime+=20;[player step:1];Answer(TMQ_RC_NEXT,TMQ_FROM_PHONE,lines[i].outcome);
   CHECK([player.status isEqual:TIOText(lines[i].key)]&&![TIOText(lines[i].key) isEqual:lines[i].key]&&[Announced.lastObject isEqual:TIOText(lines[i].key)]);}
  Mask=0x7;CHECK(![player controlEnabled:1]&&![player controlEnabled:-1]&&[player controlEnabled:0]);Mask=0x1f;
+ //    STALE (0xff) has its own line, not the busy one; a failed write with status 0xff still shows the number.
+ CHECK(![TIOText(@"music.control.stale") isEqual:TIOText(@"music.control.busy")]);
+ OwnerTime+=20;[player step:1];AnswerStatus(TMQ_RC_NEXT,TMQ_FROM_PHONE,TIOMediaRemoteFailed,0xff);
+ CHECK([player.status isEqual:[TIOText(@"music.control.failed") stringByReplacingOccurrencesOfString:@"%@" withString:@"0xff"]]);
  // 7. A lens key's answer shows on the status line, unannounced, and never moves the row's symbol.
  OwnerTime+=20;announced=Announced.count;Out=YES;Answer(TMQ_RC_PAUSE,TMQ_FROM_LENS,TIOMediaRemoteOK);
  CHECK([player.status isEqual:TIOText(@"music.status.paused")]&&Announced.count==announced&&player.shownPlaying);
+ Out=NO;
  // Every op 3 the buttons asked for came from the phone, and none is a Toggle.
  for(NSArray *a in Asked){CHECK([a[1] isEqual:@(TMQ_FROM_PHONE)]&&![a[0] isEqual:@(TMQ_RC_TOGGLE)]);}
+ // 7b. A lens key that cannot be sent (a command still out, or no controls): a short note for 3 s, never announced, nothing asked.
+ TMMusicBridge *lens=[player valueForKey:@"bridge"];
+ OwnerTime+=20;announced=Announced.count;NSUInteger asked7=Asked.count;Out=YES;lens.command(@{@"event":@(TM_NEXT),@"request":@300});Spin(0.02);
+ CHECK(Asked.count==asked7&&[player.status isEqual:TIOText(@"music.control.busy")]&&Announced.count==announced);
+ OwnerTime+=2.9;CHECK([player.status isEqual:TIOText(@"music.control.busy")]);OwnerTime+=0.1;CHECK(![player.status isEqual:TIOText(@"music.control.busy")]);
+ Out=NO;Support=TIOMediaRemoteNo;lens.command(@{@"event":@(TM_PREV),@"request":@301});Spin(0.02);
+ CHECK(Asked.count==asked7&&[player.status isEqual:TIOText(@"music.control.notReady")]);Support=TIOMediaRemoteYes;OwnerTime+=20;
+ //    A lens key that is sent sets no note of its own (the answer does).
+ NSString *before=player.status;lens.command(@{@"event":@(TM_NEXT),@"request":@302});Spin(0.02);
+ CHECK(Asked.count==asked7+1&&[Asked.lastObject isEqual:Op(TMQ_RC_NEXT,TMQ_FROM_LENS)]&&[player.status isEqual:before]);[Asked removeLastObject];Out=NO;
+ // 7c. A link drop with Play out: the remote link settles it as NoAnswer before it forgets (MediaRemote.m forget), so the symbol
+ //     rolls back; when the feed brings the song back paused, the row shows play and one press plays.
+ OwnerTime+=20;Publish(@"Song One",NO);CHECK(!player.shownPlaying);
+ [player play:!player.shownPlaying];CHECK([Asked.lastObject isEqual:Op(TMQ_RC_PLAY,TMQ_FROM_PHONE)]&&player.shownPlaying);
+ Answer(TMQ_RC_PLAY,TMQ_FROM_PHONE,TIOMediaRemoteNoAnswer);   // what -forget posts for the command out
+ Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(0.05);
+ OwnerTime+=20;Publish(@"Song One",NO);CHECK(player.glassesSource&&!player.playing&&!player.shownPlaying);
+ [player play:!player.shownPlaying];CHECK([Asked.lastObject isEqual:Op(TMQ_RC_PLAY,TMQ_FROM_PHONE)]);Answer(TMQ_RC_PLAY,TMQ_FROM_PHONE,TIOMediaRemoteOK);
+ printf("link drop with Play out: rolled back, the row shows play, one press plays; lens keys not sent: a 3 s note\n");
  // 8. A song that is not from the glasses (here: none) sends no op 3 from the buttons.
  OwnerTime+=20;Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(0.05);
  NSUInteger asked=Asked.count;CHECK(!player.glassesSource&&!player.glassesControls&&![player controlEnabled:-1]&&![player controlEnabled:0]&&![player controlEnabled:1]);[player play:YES];[player step:1];Spin(0.02);CHECK(Asked.count==asked);

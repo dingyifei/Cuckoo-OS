@@ -302,10 +302,14 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  * which write it to the iPhone as an AMS Remote Command for whatever app plays. The lens picked PLAY or PAUSE by the page's
  * playing flag, so they go as Play and Pause, never Toggle; NEXT and PREV as Next and Previous. The glasses already showed the
  * press (TMG25 lens feedback). Glasses that do not take op 3 (TMG24 and older: no answer to the probe) are sent nothing, and a
- * command still out sends nothing more: the key is only acknowledged, as before. */
+ * command still out sends nothing more: the key is acknowledged, the page shows a 3 s note (busy, or controls not ready), and
+ * on "no controls" the runtime asks the list again (MediaRuntime.m TIOMediaRemoteSend: a probe, never the key). */
 - (void)glassesKey:(unsigned)event{
  uint8_t command=event==TM_PLAY?TMQ_RC_PLAY:event==TM_PAUSE?TMQ_RC_PAUSE:event==TM_NEXT?TMQ_RC_NEXT:event==TM_PREV?TMQ_RC_PREVIOUS:TMQ_RC_PROBE;
- if(command!=TMQ_RC_PROBE)(void)TIOMediaRemoteSend(command,TMQ_FROM_LENS);
+ if(command==TMQ_RC_PROBE||TIOMediaRemoteSend(command,TMQ_FROM_LENS))return;
+ // Not sent (a command still out, or no controls yet): a short note on the page, since the lens already showed the press.
+ BOOL busy=[TIOMediaRemoteState()[@"busy"] boolValue];
+ _controlNote=TIOText(busy?@"music.control.busy":@"music.control.notReady");_controlNoteUntil=[self ownerTime]+3;[self controlChanged:nil];
 }
 /* TMG25 controls, the phone side of a glasses song (plan 3.3, owner decisions 3 and 12). A phone button asks the remote link for
  * op 3 with origin phone. Play and Pause flip the row's symbol at once (shownPlaying); the song's own state, which goes to the
@@ -351,7 +355,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
                command==TMQ_RC_NEXT?TIOText(@"music.next"):TIOText(@"music.prev");
  NSString *note=outcome==TIOMediaRemoteOK?word:outcome==TIOMediaRemoteNoAnswer?TIOText(@"music.control.noAnswer"):
                outcome==TIOMediaRemoteFailed?[TIOText(@"music.control.failed") stringByReplacingOccurrencesOfString:@"%@" withString:[NSString stringWithFormat:@"0x%02x",[last[@"status"] unsignedIntValue]]]:outcome==TIOMediaRemoteUnsupported?TIOText(@"music.control.unsupported"):
-               outcome==TIOMediaRemoteBusy?TIOText(@"music.control.busy"):outcome==TIOMediaRemoteNotReady?TIOText(@"music.control.notReady"):TIOText(@"music.control.notSent");
+               outcome==TIOMediaRemoteBusy?TIOText(@"music.control.busy"):outcome==TIOMediaRemoteStale?TIOText(@"music.control.stale"):outcome==TIOMediaRemoteNotReady?TIOText(@"music.control.notReady"):TIOText(@"music.control.notSent");
  _controlNote=note;_controlNoteUntil=[self ownerTime]+(outcome==TIOMediaRemoteOK?3:10);
  if(phone&&_controlPending>=0&&(unsigned)_controlPending==command){
   if(outcome==TIOMediaRemoteOK){_controlAccepted=YES;_controlAcceptedAt=[self ownerTime];}else _controlPending=-1;   // not done: rolled back

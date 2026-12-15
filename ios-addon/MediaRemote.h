@@ -38,13 +38,14 @@ typedef NS_ENUM(NSInteger,TIOMediaRemoteSupport){
  *                status after the write, or the low byte of a write call the glasses' stack refused at once; the page shows the
  *                number and names no cause (the TMG25 contract: 0x85 is the same code for an app error and a dropped link).
  *   Unsupported  the iPhone's list for the playing app lacks this command (TMR_UNSUPPORTED); nothing was written.
- *   Busy         an earlier command was still out (TMR_BUSY), or the glasses dropped this one unwritten (TMR_STALE, any status
- *                but 0xfe; see above for 0xfe).
+ *   Busy         an earlier command was still out (TMR_BUSY).
+ *   Stale        the glasses dropped this one unwritten (TMR_STALE with status 0xff: their control thread did not take it in
+ *                time). TMR_STALE with TMR_STALE_OLDER (0xfe) is no outcome at all: see above.
  *   NotReady     AMS is not running with a Remote Command on this link (TMR_NOT_READY, status = the TMR_WHY_* bits).
  *   NotSent      the transport refused the record. */
 typedef NS_ENUM(NSInteger,TIOMediaRemoteOutcome){
  TIOMediaRemotePending,TIOMediaRemoteOK,TIOMediaRemoteNoAnswer,TIOMediaRemoteFailed,TIOMediaRemoteUnsupported,TIOMediaRemoteBusy,
- TIOMediaRemoteNotReady,TIOMediaRemoteNotSent
+ TIOMediaRemoteNotReady,TIOMediaRemoteNotSent,TIOMediaRemoteStale
 };
 FOUNDATION_EXPORT const double TIOMediaRemoteProbeSeconds;   // 6: the firmware brief asks for at least 5 s
 FOUNDATION_EXPORT const double TIOMediaRemoteReplySeconds;   // 6: a command's first answer
@@ -82,7 +83,8 @@ FOUNDATION_EXPORT const double TIOMediaRemoteLateSeconds;    // 10: the wait for
 - (BOOL)send:(uint8_t)command origin:(uint8_t)origin;
 /* YES for every op 3 TMR: reply (ours), matched or not. */
 - (BOOL)consume:(NSDictionary *)event;
-/* A new link: support Unknown, the probe and any command out forgotten (their late answers no longer count). */
+/* A new link: support Unknown, the probe forgotten, and a command still out settled as NoAnswer (answered is called) before it is
+ * forgotten; late answers for the old link no longer count. A peer change does the same. */
 - (void)reset;
 @end
 /* An op 3 TMR: reply, decoded (op 3 only). */
