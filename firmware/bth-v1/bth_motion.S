@@ -1,4 +1,5 @@
-@ Head-motion module for the Bluetooth core (nuttx_bth.bin, stock 1.0.6.11): the two entry stubs.
+@ Head-motion module for the Bluetooth core (nuttx_bth.bin): the two entry stubs. The stock addresses in these comments
+@ are 1.0.6.11's; the 1.0.7.22 ones are in bth_link-1.0.7.22.ld and the private port notes.
 @ docs/lock-design.md §7. Appended at the stock image's end (bth_link.ld); reached only from the two patched sites.
 #include "bth_profile.h"
 #include "bth_state.h"
@@ -43,6 +44,14 @@ bth_rx_hook:
     str     r0, [r1]
     ldr     r1, =BTH_PREV_2
     str     r0, [r1]
+#if BTH_ON_CLEARS_LAST_SEND
+    @ 1.0.7.22: the last-send time sits in RAM that nothing clears at reset (bth_state.h), so "on" zeroes it before the
+    @ enable store; the body reads it only while enabled. The first motion after an "on" is then sent at once.
+    movs    r0, #0
+    ldr     r1, =BTH_LAST_SEND
+    str     r0, [r1]
+    str     r0, [r1, #4]
+#endif
 3:  ldr     r1, =BTH_ENABLE
     str     r3, [r1]                    @ the one store; no call, no wait (the rptun thread serves every endpoint)
     movs    r0, #0                      @ consumed, as stock returns for a handled type

@@ -1,4 +1,5 @@
-/* Head-motion module for the Bluetooth core (nuttx_bth.bin, stock 1.0.6.11): the per-window motion check.
+/* Head-motion module for the Bluetooth core (nuttx_bth.bin): the per-window motion check. Stock addresses below are
+ * 1.0.6.11's; on 1.0.7.22 the batch is at the caller's sp + 0xf8 (bth_profile.h) with the same field offsets.
  * docs/lock-design.md §7. Runs only when the enable word is 1 (bth_motion.S checks it first), in the neck-monitor
  * thread, once per window of samples (about 192 ms).
  *
