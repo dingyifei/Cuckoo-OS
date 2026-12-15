@@ -23,7 +23,7 @@ int main(void){@autoreleasepool{CGImageRef sample=MakeImage(300,300,^(CGContextR
 CGImageRef wide=MakeImage(400,200,^(CGContextRef c){CGContextSetGrayFillColor(c,1,1);CGContextFillRect(c,CGRectMake(0,0,400,200));CGContextSetGrayFillColor(c,0,1);CGContextFillRect(c,CGRectMake(0,0,100,200));CGContextSetGrayFillColor(c,0,1);CGContextFillRect(c,CGRectMake(300,0,100,200));CGContextSetGrayFillColor(c,.5,1);CGContextFillRect(c,CGRectMake(100,0,200,200));});NSData *wideOut=TMGrayCover(wide);assert(wideOut.length==20736);const uint8_t *p=wideOut.bytes;assert(p[72*144+5]>110&&p[72*144+5]<145&&p[72*144+138]>110&&p[72*144+138]<145&&p[72*144+72]>110&&p[72*144+72]<145);CGImageRelease(wide);
 assert(TMCoverThumbnail([@"bad png" dataUsingEncoding:NSUTF8StringEncoding],360)==NULL);NSMutableData *large=[NSMutableData dataWithLength:9*1024*1024];assert(TMCoverThumbnail(large,360)==NULL);
 // C38 review NET-4: only a JPEG or PNG of at most 2048 px a side is decoded, the size read from the image properties first.
-// 2048 a side still works, in PNG and JPEG (Spotify's covers); 2049 on either side does not, nor a GIF or a TIFF; a PNG that
+// 2048 a side still works, in PNG and JPEG (Apple's artwork at its largest); 2049 on either side does not, nor a GIF or a TIFF; a PNG that
 // is only a header declaring 60000 x 60000 is refused too (ImageIO gives no size for it, and an unknown size is refused).
 {CGImageRef edge=Flat(2048,2048);for(NSData *d in @[PNG(edge),Encode(edge,CFSTR("public.jpeg"))]){CGImageRef t=TMCoverThumbnail(d,360);assert(t&&CGImageGetWidth(t)==360);CGImageRelease(t);}CGImageRelease(edge);
  CGImageRef wideOver=Flat(2049,64),tallOver=Flat(64,2049),small=Flat(300,300);

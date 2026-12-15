@@ -184,7 +184,8 @@ int main(void){
   CHECK(Count(at,TM_OPEN,-1)==2&&Nth(at,TM_OPEN,0)->result==TM_BUSY&&Nth(at,TM_OPEN,1)->result==TM_OK);
   double gap=Nth(at,TM_OPEN,1)->at-Nth(at,TM_OPEN,0)->at;CHECK(gap>=.5+LinkDelay-1e-6&&gap<.5+LinkDelay+.05);
   CHECK(TB.active&&!TB.busy&&GM.active&&![TB.note isEqual:busy]);
-  // The same through -openWithCover: (a new generation, as after a Spotify sign-in or sign-out).
+  // The same through -openWithCover: (a new generation, as when the song from the glasses changes or the test bench's demo song
+  // starts: MusicPlayer.m's track and demo paths).
   at=Closed();[TB openWithCover:nil lyrics:nil];Step(3);
   CHECK(Count(at,TM_OPEN,TM_BUSY)==1&&Count(at,TM_OPEN,TM_OK)==1&&GM.active&&TB.active);
 
@@ -223,7 +224,7 @@ int main(void){
   CHECK(TB.active&&GM.active&&!TB.busy);
   Fresh();ClosingFor=.4;at=Logged;[TB close];[TB reopen];Step(3);
   CHECK(Count(at,TM_OPEN,TM_BUSY)==1&&Count(at,TM_OPEN,TM_OK)==1&&TB.active&&GM.active);
-  // A Spotify sign-in or sign-out: CLOSE, then a new generation's OPEN while the CLOSE is in flight (MusicPlayer authChanged).
+  // CLOSE, then a new generation's OPEN while the CLOSE is in flight (a track change right after the page closed).
   Fresh();ClosingFor=.4;at=Logged;[TB close];CHECK(TB.busy);[TB openWithCover:nil lyrics:nil];Step(3);
   CHECK(Count(at,TM_CLOSE,TM_OK)==1&&Count(at,TM_OPEN,TM_BUSY)==1&&Count(at,TM_OPEN,TM_OK)==1&&TB.active&&GM.active);
   // Off, on and off again while the CLOSE is in flight: the last word is close, so nothing follows the CLOSE.

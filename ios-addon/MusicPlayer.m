@@ -61,10 +61,12 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   }
   // The Spotify Web API integration is gone (C38, owner decision 5): its sign-in (the tokens in the keychain), Client ID and
   // redirect choice are removed once. No token is revoked online; the user can remove the app's access in their Spotify account.
+  // Done only when the keychain answers that the item is gone (deleted, or never there): any other status (a locked keychain,
+  // say) tries again at the next start. The lyrics switch (TurboSpotifyLyricsV1) is the user's own setting and stays.
   if(![defaults boolForKey:TMMusicSpotifyCleanedKey]){
    for(NSString *key in @[@"TurboSpotifyClientIDV1",@"TurboSpotifyRedirectV1"])[defaults removeObjectForKey:key];
-   SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:@"TurboIOSpotifyV1",(__bridge id)kSecAttrAccount:@"default"});
-   [defaults setBool:YES forKey:TMMusicSpotifyCleanedKey];
+   OSStatus deleted=SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:@"TurboIOSpotifyV1",(__bridge id)kSecAttrAccount:@"default"});
+   if(deleted==errSecSuccess||deleted==errSecItemNotFound)[defaults setBool:YES forKey:TMMusicSpotifyCleanedKey];
   }
   _controlPending=-1;
   _bridge=[TMMusicBridge new];_bridge.peerFileInFlight=^{return TNVFileInFlight();};

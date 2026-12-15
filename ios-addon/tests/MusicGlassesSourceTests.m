@@ -112,8 +112,8 @@ static NSInteger SearchStatus=200;
 
 // SecItemDelete, interposed for this binary (MusicPlayer.m's own calls resolve here first): the queries the player sends, and
 // the host's real keychain is never touched.
-static NSMutableArray<NSDictionary *> *Deleted;
-OSStatus SecItemDelete(CFDictionaryRef query){[Deleted addObject:[(__bridge NSDictionary *)query copy]];return errSecItemNotFound;}
+static NSMutableArray<NSDictionary *> *Deleted;static OSStatus DeleteAnswer=errSecItemNotFound;   // what the keychain answers
+OSStatus SecItemDelete(CFDictionaryRef query){[Deleted addObject:[(__bridge NSDictionary *)query copy]];return DeleteAnswer;}
 static void Spin(double seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
 static void Publish(NSString *title,uint32_t duration,double progress,BOOL playing){
  Now=@{@"title":title,@"artist":@"Artist",@"album":@"Album",@"playing":@(playing),@"progress_ms":@(progress),@"duration_ms":@(duration),@"rate":@(playing?1:0)};
@@ -190,6 +190,17 @@ int main(int argc,char **argv){@autoreleasepool{
  [defaults setObject:@"kept" forKey:@"TurboSpotifyClientIDV1"];NSUInteger deletes=Deleted.count;@autoreleasepool{(void)[SourcePlayer new];}   // a second start: gone again at once
  BOOL once=[[defaults objectForKey:@"TurboSpotifyClientIDV1"] isEqual:@"kept"]&&Deleted.count==deletes;[defaults removeObjectForKey:@"TurboSpotifyClientIDV1"];
  printf("Spotify data removed at the first start: %d; not again: %d\n",cleaned,once);assert(cleaned&&once);
+ // A keychain that cannot delete now (locked): the flag stays unset and the next start tries again; once it answers success the
+ // flag is set. The user's lyrics switch survives every start.
+ [defaults removeObjectForKey:TMMusicSpotifyCleanedKey];[defaults setBool:NO forKey:@"TurboSpotifyLyricsV1"];
+ DeleteAnswer=errSecInteractionNotAllowed;deletes=Deleted.count;@autoreleasepool{(void)[SourcePlayer new];}
+ BOOL retryKept=![defaults boolForKey:TMMusicSpotifyCleanedKey]&&Deleted.count==deletes+1;
+ @autoreleasepool{(void)[SourcePlayer new];}BOOL retried=Deleted.count==deletes+2&&![defaults boolForKey:TMMusicSpotifyCleanedKey];
+ DeleteAnswer=errSecSuccess;@autoreleasepool{(void)[SourcePlayer new];}BOOL done=Deleted.count==deletes+3&&[defaults boolForKey:TMMusicSpotifyCleanedKey];
+ @autoreleasepool{(void)[SourcePlayer new];}done&=Deleted.count==deletes+3;DeleteAnswer=errSecItemNotFound;
+ BOOL lyricsKept=[defaults objectForKey:@"TurboSpotifyLyricsV1"]&&![defaults boolForKey:@"TurboSpotifyLyricsV1"];[defaults removeObjectForKey:@"TurboSpotifyLyricsV1"];
+ printf("a failed keychain delete: flag unset %d, tried again %d, done on success %d; the lyrics switch kept %d\n",retryKept,retried,done,lyricsKept);
+ assert(retryKept&&retried&&done&&lyricsKept);
  // Before anything is synced, the bridge's note follows the glasses' status (MusicPlayer.m wires TDGlassesCaps in).
  Caps=0;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idleUnknown")]);
  Caps=TD_CAPS_TMG24;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idle")]);
