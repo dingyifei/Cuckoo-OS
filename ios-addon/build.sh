@@ -260,11 +260,8 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   -framework CallKit \
   MusicHTTP.m \
   MusicLyrics.m \
-  SpotifyAuth.m \
-  SpotifyAPI.m \
   MusicCover.m \
   CoverLookup.m \
-  SpotifySignIn.m \
   MusicBridge.m \
   MusicPlayer.m \
   MediaSwitch.m \
@@ -274,8 +271,6 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   MusicUI.m \
   music.c \
   -framework AVFoundation \
-  -framework AuthenticationServices \
-  -framework Network \
   -framework CoreImage \
   -framework ImageIO \
   Addon.m \

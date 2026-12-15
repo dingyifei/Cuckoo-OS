@@ -10,6 +10,7 @@
 #import "MusicPlayer.h"
 #import "MusicBridge.h"
 #import <objc/runtime.h>
+#import <Security/Security.h>
 #include "music.h"
 #include "media_codec.h"   // the TMQ_RC_* commands and TMQ_FROM_LENS
 #import "MusicLyrics.h"
@@ -109,6 +110,10 @@ static NSInteger SearchStatus=200;
 }
 @end
 
+// SecItemDelete, interposed for this binary (MusicPlayer.m's own calls resolve here first): the queries the player sends, and
+// the host's real keychain is never touched.
+static NSMutableArray<NSDictionary *> *Deleted;
+OSStatus SecItemDelete(CFDictionaryRef query){[Deleted addObject:[(__bridge NSDictionary *)query copy]];return errSecItemNotFound;}
 static void Spin(double seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
 static void Publish(NSString *title,uint32_t duration,double progress,BOOL playing){
  Now=@{@"title":title,@"artist":@"Artist",@"album":@"Album",@"playing":@(playing),@"progress_ms":@(progress),@"duration_ms":@(duration),@"rate":@(playing?1:0)};
@@ -175,7 +180,16 @@ int main(int argc,char **argv){@autoreleasepool{
   dispatch_async(dispatch_get_main_queue(),^{done([@"{\"resultCount\":0,\"results\":[]}" dataUsingEncoding:NSUTF8StringEncoding],[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:200 HTTPVersion:nil headerFields:nil],nil);});
  } region:^NSString *{return @"us";} clock:^NSTimeInterval{return OwnerTime;}];
  method_setImplementation(class_getClassMethod(TMCoverLookup.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return noCovers;}));
+ // C38: what the Spotify Web API integration stored is removed once, when the player starts: the Client ID and the redirect
+ // choice (NSUserDefaults) and the sign-in (the keychain item TurboIOSpotifyV1 / default). The next start removes nothing again.
+ NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;Deleted=[NSMutableArray new];
+ [defaults setObject:@"0123456789abcdef0123456789abcdef" forKey:@"TurboSpotifyClientIDV1"];[defaults setObject:@"turboio://callback" forKey:@"TurboSpotifyRedirectV1"];
  TMPlayer *player=[SourcePlayer new];assert(!player.glassesSource);
+ NSDictionary *spotifyItem=@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:@"TurboIOSpotifyV1",(__bridge id)kSecAttrAccount:@"default"};
+ BOOL cleaned=![defaults objectForKey:@"TurboSpotifyClientIDV1"]&&![defaults objectForKey:@"TurboSpotifyRedirectV1"]&&[Deleted containsObject:spotifyItem]&&[defaults boolForKey:TMMusicSpotifyCleanedKey];
+ [defaults setObject:@"kept" forKey:@"TurboSpotifyClientIDV1"];NSUInteger deletes=Deleted.count;@autoreleasepool{(void)[SourcePlayer new];}   // a second start: gone again at once
+ BOOL once=[[defaults objectForKey:@"TurboSpotifyClientIDV1"] isEqual:@"kept"]&&Deleted.count==deletes;[defaults removeObjectForKey:@"TurboSpotifyClientIDV1"];
+ printf("Spotify data removed at the first start: %d; not again: %d\n",cleaned,once);assert(cleaned&&once);
  // Before anything is synced, the bridge's note follows the glasses' status (MusicPlayer.m wires TDGlassesCaps in).
  Caps=0;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idleUnknown")]);
  Caps=TD_CAPS_TMG24;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idle")]);

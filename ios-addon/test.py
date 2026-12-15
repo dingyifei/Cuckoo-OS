@@ -507,8 +507,6 @@ if selected('bench-layout'):
     with collect('bench-layout'):ctest('bench-layout',[P/'tests/GlassesBenchLayout_test.c'],FW/'src')   # the bench lyric fixtures under the firmware's own wrapping
 else:skip('bench-layout',unselected('bench-layout'))
 test('music-lyrics',['MusicHTTP.m','MusicLyrics.m','tests/MusicLyricsTests.m'],[P/'tests/fixtures/lrclib'])
-test('spotify-auth',['MusicHTTP.m','SpotifyAuth.m','tests/SpotifyAuthTests.m'],[P/'tests/fixtures/spotify'],['-framework','Security'])
-test('spotify-api',['MusicHTTP.m','SpotifyAuth.m','SpotifyAPI.m','tests/SpotifyAPITests.m'],[P/'tests/fixtures/spotify'],['-framework','Security'])
 test('music-cover',['MusicCover.m','tests/MusicCoverTests.m'],[],['-framework','CoreGraphics','-framework','ImageIO'])
 test('language-flag',['tests/LanguageFlagTests.m','LanguageFlag.m','lang_flag.c','AppPresence.m'])
 # TMG24 music from any app: the TMN1 feed (join of one generation, interleaved generations, a lost page and its 2 s query, a

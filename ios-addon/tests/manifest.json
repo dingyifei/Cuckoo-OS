@@ -290,14 +290,6 @@
       "status": "run",
       "group": "tiles"
     },
-    "tests/SpotifyAPITests.m": {
-      "status": "run",
-      "group": "spotify-api"
-    },
-    "tests/SpotifyAuthTests.m": {
-      "status": "run",
-      "group": "spotify-auth"
-    },
     "tests/MusicCoverTests.m": {
       "status": "run",
       "group": "music-cover"

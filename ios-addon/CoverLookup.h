@@ -6,8 +6,8 @@
  * (en), which replaces the one the transport would build from the phone's language list; the transport keeps no cookies.
  * The language does not change the answer (measured 2026-12-14 on jp, tw, us: the same names with en, zh-CN, ja or none).
  * The album and the duration never leave the phone: they only filter the answer. The artwork comes from Apple's image host
- * (*.mzstatic.com). Nothing is written to disk; the caches last for the app's session. Spotify plays no part here: a song
- * is looked up by its text alone. */
+ * (*.mzstatic.com). Nothing is written to disk; the caches last for the app's session. A song is looked up by its text
+ * alone. */
 
 /* The text used for matching: Unicode NFKC (full-width to half-width), case, diacritic and width folding, Traditional to
  * Simplified Chinese, trailing tags dropped (in brackets at the end or after a final " - ", a part whose every piece split

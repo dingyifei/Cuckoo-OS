@@ -1078,8 +1078,6 @@ static const TIOStringRow Rows[]={
     {"music.covers.footer","Looks up covers for songs from other apps on Apple's iTunes Search, sending only the song title, artist, and region.","在 Apple 的 iTunes Search 上查询其他应用歌曲的封面，只发送歌曲标题、歌手和地区。"},
     {"music.covers.toggle","Album covers","专辑封面"},
     {"music.glasses","Glasses","眼镜"},
-    {"music.loopbackComplete","Spotify sign-in received. You can close this window and return to Cuckoo OS.","已收到 Spotify 登录回调。你可以关闭此窗口并返回 咕咕OS。"},
-    {"music.loopbackRejected","This sign-in request could not be accepted. Return to Cuckoo OS and try again.","无法接受此登录请求。请返回 咕咕OS 后重试。"},
     {"music.lyrics","Lyrics","歌词"},
     {"music.lyrics.error","Lyrics unavailable","歌词暂不可用"},
     {"music.lyrics.footer","Looks up lyrics on lrclib.net using only the song title, artist, and duration.","仅使用歌曲标题、歌手和时长从 lrclib.net 查询歌词。"},

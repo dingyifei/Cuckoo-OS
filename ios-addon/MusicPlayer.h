@@ -11,6 +11,8 @@ FOUNDATION_EXPORT void TMMusicPauseForVoice(void);
 FOUNDATION_EXPORT NSDictionary *TMMusicHubFacts(void);
 /* The Album covers setting (NSUserDefaults, YES unless the user turned it off): covers for songs from the glasses. */
 FOUNDATION_EXPORT NSString *const TMMusicCoversKey;
+/* Set once the player removed what the Spotify Web API integration stored (C38): its keychain sign-in, Client ID and redirect. */
+FOUNDATION_EXPORT NSString *const TMMusicSpotifyCleanedKey;
 /* TMG25 controls: posted (main queue) when a command's state changed for the Music page's controls row and status line;
  * userInfo @"announce": the words VoiceOver says for a phone button's answer, when there are any. */
 FOUNDATION_EXPORT NSNotificationName const TMPlayerControlDidChangeNotification;

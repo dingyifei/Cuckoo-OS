@@ -46,6 +46,7 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
 #endif
 }
 NSString *const TMMusicCoversKey=@"TurboMusicCoversV1";   // Album covers for songs from the glasses (on unless turned off)
+NSString *const TMMusicSpotifyCleanedKey=@"TurboMusicSpotifyCleanedV1";
 NSNotificationName const TMPlayerControlDidChangeNotification=@"TMPlayerControlDidChange";
 static TMPlayer *Live;   // set once the player exists; the navigation pump asks without creating it
 + (instancetype)shared{static TMPlayer *p;static dispatch_once_t once;dispatch_once(&once,^{p=[self new];Live=p;});return p;}
@@ -57,6 +58,13 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    for(NSString *key in @[@"TurboMusicPlaybackV2",@"TurboMusicLastSongV1",@"TurboMusicLocalHistoryV2",@"TurboMusicLibraryKindV2",@"TurboMusicLibraryQueryV2",@"TurboMusicPageV2",@"TurboMusicAccountIDV2"])[defaults removeObjectForKey:key];
    SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:@"TurboIOMusicCookiesV1",(__bridge id)kSecAttrAccount:@"netease"});
    [defaults setBool:YES forKey:@"TurboMusicNetEaseCleanedV1"];
+  }
+  // The Spotify Web API integration is gone (C38, owner decision 5): its sign-in (the tokens in the keychain), Client ID and
+  // redirect choice are removed once. No token is revoked online; the user can remove the app's access in their Spotify account.
+  if(![defaults boolForKey:TMMusicSpotifyCleanedKey]){
+   for(NSString *key in @[@"TurboSpotifyClientIDV1",@"TurboSpotifyRedirectV1"])[defaults removeObjectForKey:key];
+   SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:@"TurboIOSpotifyV1",(__bridge id)kSecAttrAccount:@"default"});
+   [defaults setBool:YES forKey:TMMusicSpotifyCleanedKey];
   }
   _controlPending=-1;
   _bridge=[TMMusicBridge new];_bridge.peerFileInFlight=^{return TNVFileInFlight();};

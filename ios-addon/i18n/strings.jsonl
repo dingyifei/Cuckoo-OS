@@ -737,8 +737,6 @@
 {"key":"music.covers.footer","en":"Looks up covers for songs from other apps on Apple's iTunes Search, sending only the song title, artist, and region.","zh":"在 Apple 的 iTunes Search 上查询其他应用歌曲的封面，只发送歌曲标题、歌手和地区。"}
 {"key":"music.covers.toggle","en":"Album covers","zh":"专辑封面"}
 {"key":"music.glasses","en":"Glasses","zh":"眼镜"}
-{"key":"music.loopbackComplete","en":"Spotify sign-in received. You can close this window and return to Cuckoo OS.","zh":"已收到 Spotify 登录回调。你可以关闭此窗口并返回 咕咕OS。"}
-{"key":"music.loopbackRejected","en":"This sign-in request could not be accepted. Return to Cuckoo OS and try again.","zh":"无法接受此登录请求。请返回 咕咕OS 后重试。"}
 {"key":"music.lyrics","en":"Lyrics","zh":"歌词"}
 {"key":"music.lyrics.error","en":"Lyrics unavailable","zh":"歌词暂不可用"}
 {"key":"music.lyrics.footer","en":"Looks up lyrics on lrclib.net using only the song title, artist, and duration.","zh":"仅使用歌曲标题、歌手和时长从 lrclib.net 查询歌词。"}

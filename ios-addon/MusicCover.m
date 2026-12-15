@@ -3,7 +3,7 @@
 #import <ImageIO/ImageIO.h>
 /* Only a JPEG or PNG of at most TMCoverMaxSide pixels a side is decoded. The size comes from the file's header (the image
  * properties), read before any pixels, so a small file that declares a huge image is refused without the memory a decode
- * would take. Spotify's and Apple's covers are a few hundred pixels at most (Apple's artworkUrl100: 100). */
+ * would take. Apple's covers are a few hundred pixels at most (artworkUrl100: 100). */
 static const double TMCoverMaxSide=2048;
 static BOOL TMCoverDecodable(CGImageSourceRef src){
  NSString *type=(__bridge NSString *)CGImageSourceGetType(src);
