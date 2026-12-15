@@ -26,7 +26,10 @@ static void window(uint32_t count,const float first[3],const float last[3],float
  uint8_t *b=frame+BATCH;memcpy(b,&count,4);memcpy(b+0x18,first,12);memcpy(b+0x24,last,12);memcpy(b+0x60,&sigma,4);
 }
 static int run(void){struct bth_timespec ts;return bth_motion_body(1,&ts,frame);}
-static void motion_on(void){uint32_t nan=BTH_PREV_NAN;for(int i=0;i<3;i++)memcpy(&st.prev[i],&nan,4);st.enable=1;}   // what bth_motion.S does
+// What bth_motion.S does at "on": NaN into prev, on 1.0.7.22 also last_send = 0 (its RAM is not cleared at reset,
+// bth_state.h), then the enable word. A C model of the stub: it does not test the assembly itself.
+static void motion_on(void){uint32_t nan=BTH_PREV_NAN;for(int i=0;i<3;i++)memcpy(&st.prev[i],&nan,4);
+ if(BTH_ON_CLEARS_LAST_SEND)st.last_send=0;st.enable=1;}
 
 int main(void){
  const float g[3]={0.1f,0.2f,9.8f},tilt[3]={0.1f,0.9f,9.7f};
@@ -62,6 +65,19 @@ int main(void){
  // clock_gettime failing, or an empty window: stock's result is returned and nothing else happens.
  int a0=allocs;clock_ret=-1;now_us+=60000000;window(5,g,tilt,1.0f);assert(run()==-1&&allocs==a0);clock_ret=0;
  window(0,g,tilt,1.0f);assert(run()==0&&allocs==a0);
+#if BTH_ON_CLEARS_LAST_SEND
+ // 1.0.7.22: last_send and prev hold whatever the RAM held after a boot (here a recent send time and garbage); the
+ // "on" model clears last_send and primes prev, so a still first window sends nothing and the first motion after it
+ // is sent at once, not held back by the stale time.
+ memset(&st,0xa5,sizeof st);st.enable=0;st.last_send=(uint64_t)now_us;int s0=sends;
+ motion_on();assert(st.last_send==0&&st.enable==1);
+ now_us+=192000;window(5,g,g,0.01f);assert(run()==0&&sends==s0);
+ now_us+=192000;window(5,g,tilt,0.01f);assert(run()==0&&sends==s0+1&&st.last_send==(uint64_t)now_us);
+ puts("PASS bth_motion 1.0.7.22: motion on clears a stale last-send time and primes prev (batch at sp + 0xf8)");
+ assert(BATCH==0xf8);
+#else
+ assert(BATCH==0xf0);
+#endif
  puts("PASS bth_motion: still windows send nothing, first window after motion on judged alone (NaN prime), first message in the first 30 s, 30 s rate, each trigger and its bar, failed send freed, clock fault and empty window pass stock's result");
  return 0;
 }
