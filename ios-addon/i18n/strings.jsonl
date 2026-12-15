@@ -2678,3 +2678,38 @@
 {"key":"tray.label.trip","en":"%1$@, navigating, %2$@ left","zh":"%1$@，正在导航，剩余 %2$@"}
 {"key":"tray.label.navigating","en":"%@, navigating","zh":"%@，正在导航"}
 {"key":"tray.label.arrived","en":"%@, you have arrived","zh":"%@，已到达目的地"}
+{"key":"backup.title","en":"Recovery backup","zh":"恢复备份"}
+{"key":"backup.footer","en":"The glasses keep a copy of the last confirmed update, which the update installer restores if a later update fails. This check repeats the installer's own tests: the file list is there and readable, it lists the installer (nuttx_ota.bin), every file it lists is there and fits, and the three system images start the way the installer requires. It does not compare the contents. After an update, keep the glasses connected for 5 minutes, then refresh. Read only: the glasses change nothing.","zh":"眼镜会保留上一次确认成功的更新副本；之后的更新失败时，更新安装程序会用它恢复。这里重复安装程序自己的检查：文件清单存在且可读、清单里有安装程序（nuttx_ota.bin）、清单列出的每个文件都在且大小合适、三个系统镜像的开头符合安装程序的要求。它不比对文件内容。更新之后请保持眼镜连接 5 分钟再刷新。只读：眼镜不会改动任何东西。"}
+{"key":"backup.verdict.complete","en":"Backup looks complete","zh":"备份看起来完整"}
+{"key":"backup.verdict.incomplete","en":"Backup looks incomplete","zh":"备份看起来不完整"}
+{"key":"backup.verdict.missing","en":"Backup missing","zh":"没有备份"}
+{"key":"backup.verdict.cannotTell","en":"Cannot tell","zh":"无法判断"}
+{"key":"backup.reason.notAsked","en":"Refresh to ask the glasses.","zh":"刷新以询问眼镜。"}
+{"key":"backup.reason.none","en":"Every check the installer makes passed.","zh":"安装程序的每项检查都通过了。"}
+{"key":"backup.reason.notReported","en":"These glasses' firmware does not report the backup.","zh":"这副眼镜的固件不报告备份状态。"}
+{"key":"backup.reason.adopt","en":"The copy after the last update is still owed or under way, so the backup is about to change. Refresh in a few minutes.","zh":"上次更新后的复制尚未完成或正在进行，备份即将改变。请几分钟后再刷新。"}
+{"key":"backup.reason.noManifest","en":"There is no file list (OtaFileInfo.json) in the backup. A failed update could not be undone.","zh":"备份里没有文件清单（OtaFileInfo.json）。更新失败时将无法恢复。"}
+{"key":"backup.reason.tooBig","en":"The file list is larger than the glasses can check.","zh":"文件清单太大，眼镜无法检查。"}
+{"key":"backup.reason.unreadable","en":"The file list could not be read just now. Refresh to try again.","zh":"刚才无法读取文件清单。请刷新重试。"}
+{"key":"backup.reason.notArray","en":"The file list does not parse. The installer would refuse it.","zh":"文件清单无法解析，安装程序会拒绝它。"}
+{"key":"backup.reason.noInstaller","en":"The file list does not list the installer (nuttx_ota.bin), which a rollback needs.","zh":"文件清单里没有安装程序（nuttx_ota.bin），回滚需要它。"}
+{"key":"backup.reason.memberMissing","en":"A file the list names is not in the backup.","zh":"清单列出的某个文件不在备份里。"}
+{"key":"backup.reason.memberFails","en":"A file is larger than its place in flash, or a system image does not start the way the installer requires.","zh":"某个文件超出它在闪存中的位置，或某个系统镜像的开头不符合安装程序的要求。"}
+{"key":"backup.reason.unsure","en":"Something could not be checked the way the installer checks it.","zh":"有些项目无法按安装程序的方式检查。"}
+{"key":"backup.notReported","en":"Not reported","zh":"未报告"}
+{"key":"backup.manifest","en":"File list","zh":"文件清单"}
+{"key":"backup.manifest.absent","en":"Not found","zh":"未找到"}
+{"key":"backup.manifest.tooBig","en":"Too large to check","zh":"太大，无法检查"}
+{"key":"backup.manifest.unreadable","en":"Could not be read","zh":"无法读取"}
+{"key":"backup.manifest.notArray","en":"Does not parse","zh":"无法解析"}
+{"key":"backup.manifest.noInstaller","en":"Parses; installer not listed","zh":"可解析；未列出安装程序"}
+{"key":"backup.manifest.ok","en":"Parses; lists the installer","zh":"可解析；列出了安装程序"}
+{"key":"backup.members","en":"Files to restore","zh":"待恢复的文件"}
+{"key":"backup.members.format","en":"%u listed · %u present · %u missing · %u fail a check","zh":"列出 %u · 存在 %u · 缺失 %u · 未通过检查 %u"}
+{"key":"backup.size","en":"Size of the files present","zh":"现有文件大小"}
+{"key":"backup.adopt","en":"Copy after the last update","zh":"上次更新后的复制"}
+{"key":"backup.adopt.none","en":"Done","zh":"已完成"}
+{"key":"backup.adopt.owed","en":"Still owed","zh":"尚未进行"}
+{"key":"backup.adopt.running","en":"Under way or cut off","zh":"进行中或被中断"}
+{"key":"backup.space","en":"Backup partition","zh":"备份分区"}
+{"key":"backup.space.format","en":"%@ free of %@","zh":"可用 %@ / 共 %@"}

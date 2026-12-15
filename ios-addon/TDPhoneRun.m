@@ -1,6 +1,7 @@
 #import "TDPhoneRun.h"
 #import "TIOLanguage.h"
 #include <math.h>
+#include "backup_word.h"
 #include <sys/stat.h>
 @implementation TDPhoneRun {
  TDPhoneStore *_store;NSURL *_root,*_reportDirectory;NSTimeInterval(^_clock)(void);
@@ -101,11 +102,19 @@ static BOOL Directory(NSURL *url){struct stat s;return url.isFileURL&&lstat(url.
 - (void)waitForWrites{dispatch_sync(_writer,^{});}
 @end
 
+/* The recovery backup word (caps bit 17, only in a status reply): the verdict by the installer's own checks (backup_word.c) and
+ * the numbers it rests on. "reported" is NO for glasses without the word; the verdict is then "cannot tell". */
+static NSDictionary *RuntimeBackup(const TDSample *s){
+ enum TDBackupReason reason;enum TDBackupVerdict verdict=td_backup_verdict(s,&reason);const TDBackupWord *b=&s->backup;
+ if(!(s->extension_valid&TD_EXT_BACKUP))return @{@"reported":@NO,@"verdict":@(verdict),@"reason":@(reason)};
+ return @{@"reported":@YES,@"verdict":@(verdict),@"reason":@(reason),@"flags":@(b->flags),@"items":@(b->items),@"members":@(b->members),@"present":@(b->present),
+  @"missing":@(b->missing),@"failed":@(b->failed),@"bytes":@(b->bytes),@"free_kib":(b->flags&TD_BK_VOLUME)?@(b->free_kib):NSNull.null,@"total_kib":(b->flags&TD_BK_VOLUME)?@(b->total_kib):NSNull.null,@"ms":@(b->ms)};
+}
 static NSDictionary *RuntimeSample(const TDSample *s){
  NSMutableString *hash=[NSMutableString new];for(unsigned i=0;i<32;i++)[hash appendFormat:@"%02x",s->build_sha[i]];
  NSArray *names=@[@"lv_configured_bytes",@"lv_used_bytes",@"lv_peak_bytes",@"lv_free_bytes",@"lv_largest_free_bytes",@"system_arena_bytes",@"system_used_bytes",@"system_peak_bytes",@"system_free_bytes",@"system_largest_free_bytes",@"instrumented_owned_bytes",@"instrumented_owned_peak_bytes",@"allocation_failures",@"rx_packets",@"rx_bytes",@"rx_max_ms",@"render_submissions",@"render_max_ms",@"errors"];
  NSMutableDictionary *metrics=[NSMutableDictionary new];for(NSUInteger i=0;i<names.count;i++)metrics[names[i]]=(s->valid&(1u<<i))?@(s->values[i]):NSNull.null;
- return @{@"firmware":s->build==TD_BUILD_TMG6?@"TMG6":s->build==TD_BUILD_TMG5?@"TMG5":@"TMG4",@"build":hash,@"caps":@(s->caps),@"nand_total":(s->extension_valid&TD_EXT_NAND)?@(s->nand_total):NSNull.null,@"nand_available":(s->extension_valid&TD_EXT_NAND)?@(s->nand_available):NSNull.null,@"language":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language):NSNull.null,@"language_source":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language_source):NSNull.null,@"tile_generation":(s->extension_valid&TD_EXT_TILES)?@(s->tile_generation):NSNull.null,@"detent":@(s->detent),@"settings_flags":@(s->settings_flags),@"metrics":metrics};
+ return @{@"firmware":s->build==TD_BUILD_TMG6?@"TMG6":s->build==TD_BUILD_TMG5?@"TMG5":@"TMG4",@"build":hash,@"caps":@(s->caps),@"nand_total":(s->extension_valid&TD_EXT_NAND)?@(s->nand_total):NSNull.null,@"nand_available":(s->extension_valid&TD_EXT_NAND)?@(s->nand_available):NSNull.null,@"language":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language):NSNull.null,@"language_source":(s->extension_valid&TD_EXT_LANGUAGE)?@(s->language_source):NSNull.null,@"tile_generation":(s->extension_valid&TD_EXT_TILES)?@(s->tile_generation):NSNull.null,@"detent":@(s->detent),@"settings_flags":@(s->settings_flags),@"metrics":metrics,@"backup":RuntimeBackup(s)};
 }
 static NSDictionary *RuntimeCalibration(const TDSample *s){
  if(!(s->extension_valid&TD_EXT_CALIBRATION))return @{};

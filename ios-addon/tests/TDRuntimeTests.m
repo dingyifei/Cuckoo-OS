@@ -1,6 +1,7 @@
 #import "TDPhoneRun.h"
 #import "TDPhoneReply.h"
 #include "diagnostics.h"
+#include "backup_word.h"
 #include <assert.h>
 static uint32_t SampleBuild=TD_BUILD_TMG4,SampleCaps=TD_CAPS_ALL,SampleDetent=0; // SampleDetent 0: the fixed value the caps imply
 static NSData *Packet(TDCommand q,unsigned kind,unsigned state,int64_t net,uint64_t absolute){
@@ -57,7 +58,24 @@ static void RejectedStart(void){@autoreleasepool{
  assert(!bad);
 }}
 
+// The backup word reaches the page's sample dictionary: a TMG24 peer says "not reported", a bit-17 peer gives the verdict and its numbers.
+static void BackupWord(void){@autoreleasepool{
+ __block TDCommand sent;__block __weak TDRuntimeSession *weak=nil;
+ TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"bk";} allowed:^BOOL{return YES;} clock:^{return 100.0;} send:^BOOL(TDCommand q){sent=q;return YES;}];weak=r;
+ for(unsigned kind=0;kind<3;kind++){
+  assert([r query]);TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=kind?TD_CAPS_BACKUP:TD_CAPS_TMG24,.detent=TK_DETENT_DEFAULT};
+  if(kind==1){s.extension_valid=TD_EXT_BACKUP;s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME,.items=16,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};}
+  if(kind==2){s.extension_valid=TD_EXT_BACKUP;s.backup=(TDBackupWord){.flags=TD_BK_VOLUME,.free_kib=18000,.total_kib=18432,.ms=3};}
+  uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w));assert([r receive:[NSData dataWithBytes:w length:sizeof w] device:@"bk"]);
+  NSDictionary *b=r.status[@"sample"][@"backup"];
+  if(kind==0)assert(![b[@"reported"]boolValue]&&[b[@"verdict"]unsignedIntValue]==TD_BACKUP_CANNOT_TELL&&[b[@"reason"]unsignedIntValue]==TD_BKR_NOT_REPORTED&&!b[@"bytes"]);
+  if(kind==1)assert([b[@"reported"]boolValue]&&[b[@"verdict"]unsignedIntValue]==TD_BACKUP_COMPLETE&&[b[@"bytes"]unsignedIntValue]==13115972u&&[b[@"total_kib"]unsignedIntValue]==18432&&[b[@"members"]unsignedIntValue]==7);
+  if(kind==2)assert([b[@"verdict"]unsignedIntValue]==TD_BACKUP_MISSING&&[b[@"reason"]unsignedIntValue]==TD_BKR_NO_MANIFEST&&[b[@"free_kib"]unsignedIntValue]==18000);
+ }
+ (void)weak;
+}}
 int main(void){@autoreleasepool{
+ BackupWord();
  for(unsigned family=4;family<=6;family++){SampleBuild=(family<<16)|1;__block TDCommand q;TDRuntimeSession *check=[[TDRuntimeSession alloc]initWithPeer:^{return @"family";} allowed:^BOOL{return YES;} clock:^{return 100.;} send:^BOOL(TDCommand command){q=command;return YES;}];assert([check query]);assert([check receive:Packet(q,TD_STATUS,0,0,0) device:@"family"]);assert(([check.status[@"sample"][@"firmware"] isEqual:[NSString stringWithFormat:@"TMG%u",family]]));}SampleBuild=TD_BUILD_TMG4;
  RejectedStart();LeaseOrdering();GlassesCaps();
  __block NSString *peer=@"peer-one";__block BOOL allowed=YES;__block double now=100;__block TDCommand sent={0};__block unsigned sends=0;__block __weak TDRuntimeSession *weak=nil;

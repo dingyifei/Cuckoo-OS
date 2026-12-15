@@ -247,6 +247,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   TDPhoneBridge.m \
   TIOGlassesFileTransport.m \
   diagnostics.c \
+  backup_word.c \
   command.c \
   FocusBridge.m \
   focus.c \

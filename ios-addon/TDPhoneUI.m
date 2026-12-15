@@ -4,6 +4,7 @@
 #import "LanguageFlag.h"
 #import "TIODesign.h"
 #include "knob_calibration.h"
+#include "backup_word.h"
 /* The wheel step setting moved to Glasses › Menu and wheel (MenuLayoutUI.m); this page keeps the measurements. */
 @interface TDPanel:UITableViewController
 @property(nonatomic,strong) TDPhoneRun *run;
@@ -12,7 +13,8 @@
 @property(nonatomic,strong) NSTimer *timer;
 @property(nonatomic,strong) UILabel *intro;
 @end
-enum {TDSectionStatus,TDSectionCalibration,TDSectionCapture,TDSectionResources,TDSectionIntegrity,TDSectionCount};
+enum {TDSectionStatus,TDSectionBackup,TDSectionCalibration,TDSectionCapture,TDSectionResources,TDSectionIntegrity,TDSectionCount};
+enum {TDBackupRowVerdict,TDBackupRowManifest,TDBackupRowMembers,TDBackupRowSize,TDBackupRowAdopt,TDBackupRowSpace,TDBackupRowCount};
 static NSArray *Rows(void){return @[
  @[@"lv_configured_bytes",TIOText(@"LVGL 配置容量"),@"B"],@[@"lv_used_bytes",TIOText(@"LVGL 当前用量"),@"B"],@[@"lv_peak_bytes",TIOText(@"LVGL 历史峰值"),@"B"],
  @[@"lv_free_bytes",TIOText(@"LVGL 空闲量"),@"B"],@[@"lv_largest_free_bytes",TIOText(@"LVGL 最大空闲块"),@"B"],
@@ -36,10 +38,37 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 static NSString *Value(id value){return !value||value==NSNull.null?TIOText(@"未测"):[value description];}
 static NSString *Bytes(id value){return !value||value==NSNull.null?TIOText(@"未测"):[NSByteCountFormatter stringFromByteCount:[value longLongValue] countStyle:NSByteCountFormatterCountStyleMemory];}
 static NSString *RuntimeState(NSString *state){return TIOText([@"tmg4.runtime.state." stringByAppendingString:state?:@"idle"]);}
+/* The recovery backup (caps bit 17). Every line follows the installer's own checks (backup_word.c); see the section footer. */
+static NSString *BackupVerdict(NSDictionary *b){
+ if(!b.count)return TIOText(@"未测");
+ switch([b[@"verdict"]unsignedIntValue]){case TD_BACKUP_COMPLETE:return TIOText(@"backup.verdict.complete");case TD_BACKUP_INCOMPLETE:return TIOText(@"backup.verdict.incomplete");
+  case TD_BACKUP_MISSING:return TIOText(@"backup.verdict.missing");default:return TIOText(@"backup.verdict.cannotTell");}
+}
+static NSString *BackupReason(NSDictionary *b){
+ if(!b.count)return TIOText(@"backup.reason.notAsked");
+ switch([b[@"reason"]unsignedIntValue]){
+  case TD_BKR_NONE:return TIOText(@"backup.reason.none");case TD_BKR_NOT_REPORTED:return TIOText(@"backup.reason.notReported");
+  case TD_BKR_ADOPT:return TIOText(@"backup.reason.adopt");case TD_BKR_NO_MANIFEST:return TIOText(@"backup.reason.noManifest");
+  case TD_BKR_TOO_BIG:return TIOText(@"backup.reason.tooBig");case TD_BKR_UNREADABLE:return TIOText(@"backup.reason.unreadable");
+  case TD_BKR_NOT_ARRAY:return TIOText(@"backup.reason.notArray");case TD_BKR_NO_INSTALLER:return TIOText(@"backup.reason.noInstaller");
+  case TD_BKR_MEMBER_MISSING:return TIOText(@"backup.reason.memberMissing");case TD_BKR_MEMBER_FAILS:return TIOText(@"backup.reason.memberFails");
+  default:return TIOText(@"backup.reason.unsure");}
+}
+static UIColor *BackupColor(NSDictionary *b){
+ unsigned v=[b[@"verdict"]unsignedIntValue];if(!b.count)return TIODesignColor(TIODesignColorLabel);
+ return v==TD_BACKUP_COMPLETE?TIODesignColor(TIODesignColorStatusOk):v==TD_BACKUP_CANNOT_TELL?TIODesignColor(TIODesignColorStatusWarn):TIODesignColor(TIODesignColorStatusDanger);
+}
+static NSString *BackupManifest(uint32_t f){
+ if(!(f&TD_BK_MANIFEST))return TIOText(@"backup.manifest.absent");
+ if(f&TD_BK_TOO_BIG)return TIOText(@"backup.manifest.tooBig");
+ if(!(f&TD_BK_READ))return TIOText(@"backup.manifest.unreadable");
+ if(!(f&TD_BK_ARRAY))return TIOText(@"backup.manifest.notArray");
+ return (f&TD_BK_OTA_LISTED)?TIOText(@"backup.manifest.ok"):TIOText(@"backup.manifest.noInstaller");
+}
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView{(void)tableView;return TDSectionCount;}
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;return section==TDSectionStatus?8:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section{(void)tableView;return @[TIOText(@"tmg4.runtime.status"),TIOText(@"tmg4.knob.title"),TIOText(@"采集"),TIOText(@"资源与耗时"),TIOText(@"诊断完整性")][section];}
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{(void)tableView;return section==TDSectionStatus?TIOText(@"tmg4.runtime.footer"):section==TDSectionCalibration?TIOText(@"tmg4.knob.instructions"):nil;}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;return section==TDSectionStatus?8:section==TDSectionBackup?TDBackupRowCount:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section{(void)tableView;return @[TIOText(@"tmg4.runtime.status"),TIOText(@"backup.title"),TIOText(@"tmg4.knob.title"),TIOText(@"采集"),TIOText(@"资源与耗时"),TIOText(@"诊断完整性")][section];}
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{(void)tableView;return section==TDSectionStatus?TIOText(@"tmg4.runtime.footer"):section==TDSectionBackup?TIOText(@"backup.footer"):section==TDSectionCalibration?TIOText(@"tmg4.knob.instructions"):nil;}
 /* Start, Finish and Cancel are capsule buttons: the one that moves the measurement forward is filled,
  * Cancel is soft, and an action that does not apply right now is dimmed and not tappable. */
 - (void)styleKnobAction:(UITableViewCell *)c row:(NSInteger)row status:(NSDictionary *)status calibration:(NSDictionary *)cal{
@@ -64,7 +93,7 @@ static NSString *RuntimeState(NSString *state){return TIOText([@"tmg4.runtime.st
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)p{
  (void)tableView;UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.selectionStyle=UITableViewCellSelectionStyleNone;c.detailTextLabel.textColor=UIColor.secondaryLabelColor;c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
  NSDictionary *status=self.runtime.status,*sample=status[@"sample"],*cal=status[@"calibration"];
- if(p.section==0){
+ if(p.section==TDSectionStatus){
   if(p.row==0){c.textLabel.text=TIOText(@"tmg4.runtime.refresh");c.detailTextLabel.text=RuntimeState(status[@"state"]);c.accessibilityIdentifier=@"runtime-refresh";c.userInteractionEnabled=![status[@"pending"]boolValue]&&![status[@"fileBusy"]boolValue];c.textLabel.textColor=c.userInteractionEnabled?TIODesignColor(TIODesignColorAccent):TIODesignColor(TIODesignColorLabelTertiary);c.accessibilityTraits=UIAccessibilityTraitButton|(c.userInteractionEnabled?0:UIAccessibilityTraitNotEnabled);c.selectionStyle=UITableViewCellSelectionStyleDefault;}
   else if(p.row==1){c.textLabel.text=TIOText(@"tmg4.runtime.identity");c.detailTextLabel.text=sample.count?[NSString stringWithFormat:@"%@\n%@",sample[@"firmware"],sample[@"build"]]:TIOText(@"未测");c.detailTextLabel.font=TIODesignMonospacedDigitFont(TIODesignTextStyleCaption);c.detailTextLabel.adjustsFontForContentSizeCategory=YES;c.detailTextLabel.lineBreakMode=NSLineBreakByCharWrapping;}
   else if(p.row==2){c.textLabel.text=TIOText(@"tmg4.runtime.caps");c.detailTextLabel.text=sample[@"caps"]?RuntimeFormat(/*i18n:id*/@"tmg4.runtime.caps.format",[sample[@"caps"]unsignedIntValue]):TIOText(@"未测");}
@@ -73,7 +102,16 @@ static NSString *RuntimeState(NSString *state){return TIOText([@"tmg4.runtime.st
   else if(p.row==5){c.textLabel.text=TIOText(@"tmg4.runtime.tiles");id generation=sample[@"tile_generation"];c.detailTextLabel.text=!generation||generation==NSNull.null?TIOText(@"未测"):RuntimeFormat(/*i18n:id*/@"tmg4.runtime.tiles.format",Value(generation),TIOText(([sample[@"settings_flags"]unsignedIntValue]&4)?@"tmg4.runtime.pendingMenu":@"tmg4.runtime.applied"));}
   else if(p.row==6){c.textLabel.text=TIOText(@"tmg4.runtime.detent");id detent=sample[@"detent"];BOOL legacy=[detent isKindOfClass:NSNumber.class]&&[detent unsignedIntValue]==TK_DETENT_LEGACY&&!([sample[@"caps"]unsignedIntValue]&(TD_CAP_MENU_CAROUSEL|TD_CAP_KNOB_DETENT));c.detailTextLabel.text=legacy||![detent isKindOfClass:NSNumber.class]?RuntimeFormat(/*i18n:id*/@"tmg4.runtime.detent.format",Value(detent)):RuntimeFormat(/*i18n:id*/@"tmg8.runtime.detent.format",Value(detent));}
   else{c.textLabel.text=TIOText(@"tmg4.runtime.sync");c.detailTextLabel.text=TIOText(@"tmg4.runtime.syncHint");c.accessibilityIdentifier=@"language-sync";c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);c.accessibilityTraits=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;}
- }else if(p.section==1){
+ }else if(p.section==TDSectionBackup){
+  NSDictionary *b=[sample[@"backup"]isKindOfClass:NSDictionary.class]?sample[@"backup"]:@{};BOOL word=[b[@"reported"]boolValue];uint32_t f=[b[@"flags"]unsignedIntValue];
+  NSString *none=b.count?TIOText(@"backup.notReported"):TIOText(@"未测");
+  if(p.row==TDBackupRowVerdict){c.textLabel.text=BackupVerdict(b);c.textLabel.textColor=BackupColor(b);c.textLabel.font=TIODesignFont(TIODesignTextStyleHeadline);c.detailTextLabel.text=BackupReason(b);c.accessibilityIdentifier=@"backup-verdict";}
+  else if(p.row==TDBackupRowManifest){c.textLabel.text=TIOText(@"backup.manifest");c.detailTextLabel.text=word?BackupManifest(f):none;}
+  else if(p.row==TDBackupRowMembers){c.textLabel.text=TIOText(@"backup.members");c.detailTextLabel.text=word&&(f&TD_BK_ARRAY)?RuntimeFormat(/*i18n:id*/@"backup.members.format",[b[@"members"]unsignedIntValue],[b[@"present"]unsignedIntValue],[b[@"missing"]unsignedIntValue],[b[@"failed"]unsignedIntValue]):none;}
+  else if(p.row==TDBackupRowSize){c.textLabel.text=TIOText(@"backup.size");c.detailTextLabel.text=word&&(f&TD_BK_ARRAY)?Bytes(b[@"bytes"]):none;}
+  else if(p.row==TDBackupRowAdopt){c.textLabel.text=TIOText(@"backup.adopt");c.detailTextLabel.text=!word?none:(f&TD_BK_ADOPTING)?TIOText(@"backup.adopt.running"):(f&TD_BK_ADOPT_OWED)?TIOText(@"backup.adopt.owed"):TIOText(@"backup.adopt.none");}
+  else{c.textLabel.text=TIOText(@"backup.space");c.detailTextLabel.text=word&&(f&TD_BK_VOLUME)?RuntimeFormat(/*i18n:id*/@"backup.space.format",Bytes(@([b[@"free_kib"]unsignedLongLongValue]*1024)),Bytes(@([b[@"total_kib"]unsignedLongLongValue]*1024))):none;}
+ }else if(p.section==TDSectionCalibration){
   if(p.row==0){c.textLabel.text=TIOText(@"tmg4.knob.state");NSString *state=RuntimeState(status[@"state"]);if(cal[@"state"]&&[@[@"ready",@"querying",@"finished"]containsObject:status[@"state"]]){unsigned value=[cal[@"state"]unsignedIntValue];state=TIOText(value==TK_ACTIVE?@"tmg4.runtime.state.rotating":value==TK_FINISHED?@"tmg4.runtime.state.finished":value==TK_EXPIRED?@"tmg4.runtime.state.expired":value==TK_OVERFLOW?@"tmg4.runtime.state.overflow":@"tmg4.runtime.state.canceled");}c.detailTextLabel.text=cal.count?RuntimeFormat(/*i18n:id*/@"tmg4.knob.progress",state,Value(cal[@"samples"]),Value(cal[@"net"]),Value(cal[@"absolute"])):state;}
   else if(p.row==1){c.textLabel.text=TIOText(@"tmg4.knob.estimate");id value=status[@"estimate"];c.detailTextLabel.text=value&&value!=NSNull.null?RuntimeFormat(/*i18n:id*/@"tmg4.knob.result",value):TIOText(@"tmg4.knob.noEstimate");}
   else{[self styleKnobAction:c row:p.row-2 status:status calibration:cal];}
@@ -85,8 +123,8 @@ static NSString *RuntimeState(NSString *state){return TIOText([@"tmg4.runtime.st
 /* The capsules are buttons, not list rows: no hairline between them. Hide the separator with a zero-length one, exactly as wide as the cell (an inset larger than the cell draws the line in the margin outside the card). */
 - (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)p{(void)tableView;if(p.section==TDSectionCalibration&&p.row>=2)cell.separatorInset=UIEdgeInsetsMake(0,cell.bounds.size.width,0,0);}
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)p{
- [tableView deselectRowAtIndexPath:p animated:YES];if(p.section==0&&p.row==0)[self.runtime query];else if(p.section==0&&p.row==7){if(!self.preview)TIOLanguageFlagSync();}
- else if(p.section==1){if(p.row==2)[self.runtime beginCalibration];else if(p.row==3)[self.runtime finishCalibration];else if(p.row==4)[self.runtime cancelCalibration];}[self refresh];
+ [tableView deselectRowAtIndexPath:p animated:YES];if(p.section==TDSectionStatus&&p.row==0)[self.runtime query];else if(p.section==TDSectionStatus&&p.row==7){if(!self.preview)TIOLanguageFlagSync();}
+ else if(p.section==TDSectionCalibration){if(p.row==2)[self.runtime beginCalibration];else if(p.row==3)[self.runtime finishCalibration];else if(p.row==4)[self.runtime cancelCalibration];}[self refresh];
 }
 - (void)toggle:(UISwitch *)sender{
  if(sender.on){if(![self.run start])sender.on=NO;}else [self.run stop:@"user_stop"];[self refresh];

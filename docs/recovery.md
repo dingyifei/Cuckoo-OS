@@ -57,6 +57,7 @@ Before you flash:
 - Flash only the pinned packages in [OTA.md](../ios-addon/OTA.md). The installer checks no hash, so the phone's check is the only tested one a corrupt package meets.
 - Do not interrupt the update. Wait until the glasses have restarted and reconnected to the phone.
 - After the flash, let the glasses start and reconnect before you restart them, power them off or put them in the case. A restart before the new firmware confirms rolls the update back, and with no backup it leaves them in the installer. (Emulator only.)
+- To see whether the glasses hold a backup, open Turbo › Developer › Glasses runtime and look at **Recovery backup** (glasses that report caps bit 17 only). It says "Backup looks complete", "Backup looks incomplete", "Backup missing" or "Cannot tell", and why. It repeats the installer's own checks of the backup: the file list is there and parses, it lists the installer, every listed file is there and fits its place in flash, and the three system images start with the erased word the installer requires. It does not compare the bytes. After an update the backup is written a few seconds after the new firmware confirms, so stay connected for 5 minutes before you read it. The glasses only read files for this; nothing is written. (Host tests only so far; not tried in the emulator or on the glasses.)
 
 If something seems wrong:
 
