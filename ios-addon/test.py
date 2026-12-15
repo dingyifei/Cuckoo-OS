@@ -271,6 +271,8 @@ if selected('tmg4-host'):
         run('tmg8-host',['python3','-I',FW/'tests/tmg7_host_test.py','--out',out/'tmg8-host','--brightness',out/'tmg8-host/brightness.json'])   # tokens, app runtime, nav, menu grid and carousel, card, layout EN/ZH, brightness gate (the script keeps its tmg7 name)
         ctest('tmg6-passing',[FW/'tests/tmg6_passing_test.c',FW/'src/navigation-runtime-v1/nav_runtime.c'],FW/'src')
         ctest('tmg4-diagnostics',[FW/'src/diagnostics-v1/diagnostics_test.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src/diagnostics-v1')
+        ctest('backup-probe',[FW/'tests/backup_probe_test.c',FW/'src/diagnostics-v1/backup_probe.c',FW/'src/diagnostics-v1/backup_word.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')   # the backup status word on a fake file system
+        run('backup-readonly',['python3','-I',FW/'tests/backup_readonly_test.py'])   # the backup word reaches files only read-only (source rule, with mutations)
         ctest('tmg8-caps',[FW/'tests/tmg8_caps_test.c',FW/'src/menu-grid-v2/menu_config.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')
         ctest('tmg9-stepping',[FW/'tests/tmg9_stepping_test.c'],FW/'src')
         ctest('tmg8-music-input',[FW/'src/music-runtime-v1/music_input_test.c'],FW/'src/music-runtime-v1')

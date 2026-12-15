@@ -289,6 +289,10 @@
 /* Phone link: the business id that stock registers its payload receive callbacks on and sends its own payloads with. */
 #define TIO_STOCK_RNLINK_BUSINESS 15u
 
+/* Backup status word (diagnostics-v1/backup_probe.c): the file status record stat fills. */
+/* File status: the size in bytes (64-bit). */
+#define TIO_STOCK_STAT_BYTES 0x20u
+
 #if TIO_STOCK_QUEUE_LAUNCHER < 1 || TIO_STOCK_QUEUE_LAUNCHER > TIO_STOCK_QUEUE_MODULE_MAX
 #error stock_layout.h: the launcher queue id is outside stock's module range
 #endif

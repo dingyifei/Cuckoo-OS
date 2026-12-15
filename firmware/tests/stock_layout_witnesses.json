@@ -54,7 +54,8 @@
    "sha256=51d92c770bd0a1f27fba892b48e95c6dab248e0d4c5974f4e6b8d90e5890f9f3,len=100": 1,
    "sha256=256e42b252710d6ad5befb137ceb9074e22ec9c3a5f237b19b7b5c91fab4a1fa,len=94": 1,
    "sha256=7c1e8217608bb6cfefdc1c00395c152c64f7bda53783e0d7c4010a5a06f53fa3,len=27": 2,
-   "sha256=74c19a83317116708e4bb6a780f846137ea6ca8d2408a500c84ad1c240f6da95,len=23": 2
+   "sha256=74c19a83317116708e4bb6a780f846137ea6ca8d2408a500c84ad1c240f6da95,len=23": 2,
+   "sha256=dd4df7ee448bccd59612f5d006d6aee96bc9e883a4d2fd3a93822d5f74236d5a,len=12": 1
   }
  },
  "moduleMessageIds": [
@@ -5015,6 +5016,49 @@
    },
    "transform": "id",
    "why": "The card layout reads the content container from this page field."
+  },
+  {
+   "constant": "TIO_STOCK_STAT_BYTES",
+   "n": 1,
+   "where": "call:call:call:link:stock_stat@0x6@0xc@0x70",
+   "at": 108,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the status call writes the size of a block device, and a zero high word after it"
+  },
+  {
+   "constant": "TIO_STOCK_STAT_BYTES",
+   "n": 2,
+   "where": "str:sha256=dd4df7ee448bccd59612f5d006d6aee96bc9e883a4d2fd3a93822d5f74236d5a,len=12#0",
+   "at": 728,
+   "function": {
+    "where": "str:sha256=dd4df7ee448bccd59612f5d006d6aee96bc9e883a4d2fd3a93822d5f74236d5a,len=12#0",
+    "at": -458
+   },
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 7
+   },
+   "transform": {
+    "add": -128
+   },
+   "context": [
+    {
+     "at": 710,
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 1,
+      "rn": 7
+     },
+     "field": 128
+    }
+   ],
+   "why": "the caller reads the size out of the status record in its frame"
   }
  ]
 }

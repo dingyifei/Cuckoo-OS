@@ -5,6 +5,7 @@
 #if TD_STOCK_10611
 #include "../btc-fallback-v1/btc_fallback.h"
 #endif
+#include "backup_probe.h"
 #include "../navigation-runtime-v1/menu9.h"
 #include <string.h>
 #define TD_MESSAGE 0x54444731u
@@ -19,6 +20,10 @@ extern uint32_t stream_tick(void);
 extern bool nav_bonded(void *),nav_business_idle(void);
 extern int nav_connection(unsigned),td_gettid(void),tdp_rnlink_send(unsigned,const uint8_t *,unsigned,void *),tap_fs_statfs(const char *,void *);
 extern void *nav_ensure_menu(void *);
+/* The backup status word's file calls, all read only: stat, fopen "rb", fread, ferror, feof, fclose, statfs and errno. */
+extern int stock_stat(const char *,void *),*tap_fs_errno(void),tap_fs_ferror(void *),tap_fs_feof(void *),tap_fs_fclose(void *);
+extern void *tap_fs_fopen(const char *,const char *);
+extern size_t tap_fs_fread(void *,size_t,size_t,void *);
 extern const char *nav_top_app(void);
 static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
 static void *manager(void){return ptr(tio_launcher_global,TIO_STOCK_LAUNCHER_MANAGER);}
@@ -33,6 +38,25 @@ static void emit(const TDSample *sample){
 }
 static uint32_t clock_ms(void *unused){(void)unused;return stream_tick();}
 static bool nand(uint64_t *total,uint64_t *available){uint32_t words[16]={0};return !tap_fs_statfs("/mnt/nand_data",words)&&td_nand_metrics(words,sizeof words,total,available);}
+/* ---- the backup status word (backup_probe.c): the stock file calls behind its I/O table ---- */
+#define STAT_WORDS 40u   /* more than stock's struct stat (0x68 bytes) */
+static int bk_stat(void *ctx,const char *path,uint64_t *bytes){
+ (void)ctx;uint32_t w[STAT_WORDS]={0};if(stock_stat(path,w))return *tap_fs_errno()==2?TD_BK_ABSENT:-1;
+ memcpy(bytes,(const uint8_t *)w+TIO_STOCK_STAT_BYTES,sizeof *bytes);return 0;
+}
+static int bk_read(void *ctx,const char *path,uint8_t *buf,size_t cap,size_t *got){
+ (void)ctx;*got=0;void *f=tap_fs_fopen(path,"rb");if(!f)return *tap_fs_errno()==2?TD_BK_ABSENT:-1;
+ bool ok=true;while(*got<cap){size_t n=tap_fs_fread(buf+*got,1,cap-*got,f);if(n>cap-*got||tap_fs_ferror(f)){ok=false;break;}*got+=n;if(!n||tap_fs_feof(f))break;}
+ if(tap_fs_fclose(f))ok=false;return ok?0:-1;
+}
+static bool bk_volume(void *ctx,const char *path,uint64_t *total,uint64_t *available){(void)ctx;uint32_t w[16]={0};return !tap_fs_statfs(path,w)&&td_nand_metrics(w,sizeof w,total,available);}
+static uint32_t bk_clock(void *ctx){(void)ctx;return stream_tick();}
+/* Only inside an explicit status query whose gate passed (tgr_runtime_allowed: no OTA running, bonded, connected), on the
+ * launcher's executor; a heap scratch for the call, freed before the reply. A failed allocation reports UNSURE, reads nothing. */
+static void backup_word(TDBackupWord *out){
+ static const TDBackupIO io={bk_stat,bk_read,bk_volume,bk_clock,NULL};
+ void *scratch=stream_memalign(8,TD_BK_SCRATCH);td_backup_probe(&io,scratch,scratch?TD_BK_SCRATCH:0,out);if(scratch)stream_free(scratch);
+}
 static void enrich(TDSample *s,const Control *c){
  memcpy(s->build_sha,build_sha,32);tgr_runtime_snapshot(s);
 #if TD_STOCK_10611
@@ -53,7 +77,8 @@ TIOImageResult td_file_receive(const TIONativeFile *f,TIOCopyEnqueue enqueue){
 }
 bool td_message_is_ours(const TIONativeMessage *m){return m&&m->id==TD_MESSAGE;}
 static void reply_query(void *app,Control *c,TDCommand q,bool gate){
- TDSample s;memset(&s,0,sizeof s);s.build=TD_BUILD_TMG6;s.session=q.session;s.sequence=q.sequence;s.tick_ms=stream_tick();s.kind=q.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION;s.caps=TD_CAPS_TMG24;s.detent=TK_DETENT_DEFAULT;s.calibration_result=gate?TK_OK:TK_BLOCKED;
+ TDSample s;memset(&s,0,sizeof s);s.build=TD_BUILD_TMG6;s.session=q.session;s.sequence=q.sequence;s.tick_ms=stream_tick();s.kind=q.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION;s.caps=TD_CAPS_BACKUP;s.detent=TK_DETENT_DEFAULT;s.calibration_result=gate?TK_OK:TK_BLOCKED;
+ TDBackupWord backup;bool have_backup=false;
  if(gate&&q.op==TDQ_STATUS){
   if(c){c->nand_valid=false;c->nand_total=c->nand_available=0;}
   /* One-shot RAM scratch is fixed-size heap state, not a new timer/controller. */
@@ -61,8 +86,9 @@ static void reply_query(void *app,Control *c,TDCommand q,bool gate){
    td_init(d,TD_BUILD_TMG6);TDLightOwner owner={td_gettid()};uint32_t began=stream_tick();td_stock_light(&owner,d);s.probe_ms=stream_tick()-began;s.valid=d->valid;memcpy(s.values,d->values,sizeof s.values);stream_free(d);if(s.probe_ms>10)s.flags=1;
   }
   uint64_t total,available;if(nand(&total,&available)){s.extension_valid|=TD_EXT_NAND;s.nand_total=total;s.nand_available=available;if(c){c->nand_total=total;c->nand_available=available;c->nand_valid=true;}}
+  backup_word(&backup);have_backup=true;
  }else if(gate)s.calibration_result=(uint8_t)tgr_knob_command(app,&q,stream_tick());
- enrich(&s,NULL);emit(&s);
+ enrich(&s,NULL);if(have_backup&&(s.caps&TD_CAP_BACKUP_STATUS)){s.extension_valid|=TD_EXT_BACKUP;s.backup=backup;}emit(&s);   /* the word only with the caps bit that lets a phone decode it */
 }
 void td_message_dispatch(const TIONativeMessage *m){
  TDCommand q;if(!td_message_is_ours(m)||m->release||m->reserved||m->context||!td_command_decode(m->data,m->bytes,&q)||!paired())return;
