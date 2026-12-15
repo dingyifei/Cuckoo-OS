@@ -4,23 +4,29 @@ The Cuckoo OS addon runs inside the RayNeo AI app on the iPhone. This folder hol
 
 You build, sign and install the app yourself. No signed IPA is published. Agents never install the app or flash the glasses.
 
-## Current release: C37
+## Current release: C38
 
 | | |
 |---|---|
-| Phone build | C37, with firmware TMG24 |
+| Phone build | C38, with firmware TMG25 |
 | Host app | RayNeo AI 1.0.21 (1), full host (`--host 1021-full`; Info.plist `TIOHostProfile` `ios1021`) |
-| Packages | TMG24 (TMG23 plus music from any app, on by default, and the 16 px music page, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
-| Release entry | `c37` in `releases.json` and pins in `firmware-pins-c37.json` |
-| TMG24 ZIP SHA-256 | `60e9205f03e95b2bcd2c0cb2d21a85a5b9c3560577e5a79823d0d8c0bff16e9e` |
+| Packages | TMG25 (TMG24 plus remote commands, their feedback and the restyled Do Not Disturb overlay, on stock Strix OS 1.0.6.11), selected at every launch; stock Strix OS 1.0.6.11 |
+| Release entry | `c38` in `releases.json` and pins in [firmware-pins-c38.json](firmware-pins-c38.json) |
+| TMG25 ZIP SHA-256 | `aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7` |
 
-C37 + TMG24 is the current release (released on 2026-12-14, tags `app/c37` and `fw/tmg24`); the previous release, C36 + TMG23 (released on 2026-12-08, tags `app/c36` and `fw/tmg23`), is the way back: C37 cannot flash TMG23, so install C36 and flash TMG23 from it. C36 refuses a TMG24 status, so install C37 before TMG24 is flashed.
+**[PENDING P1: C38 + TMG25 is the current release (released on (date), tags `app/c38` and `fw/tmg25`). Until this is filled in, the pair is a candidate.]** The previous release, C37 + TMG24 (released on 2026-12-14, tags `app/c37` and `fw/tmg24`), is the way back: C38 cannot flash TMG24, so install C37 and flash TMG24 from it. C37 accepts TMG25's status, because both trees know the same capability bits (`TD_CAPS_TMG24`, `diagnostics.h`); C36 and older refuse it.
 
-C37 is C36 with music from any app. On glasses that report caps bit 15 (TMG24) music from any app is on by default: a missing `TurboMediaAnyAppV1` setting reads as on, as the glasses' missing switch record does. The Music page's "Music from any app (experimental)" switch section exists only in wire-log builds (`TIO_WIRE_LOG`); a plain build has no off switch, and its Now Playing status shows the same waiting, restart and not-running lines instead. The phone takes the glasses' track and state records (`MediaFeed.m`), sends the switch and reads its reply (`MediaSwitch.m`), and fills the music page and the push to the glasses from them, with lyrics from lrclib (`MediaRuntime.m`). With Spotify signed in, `chooseOwner` (`MusicPlayer.m`) gives the page to the app that is playing: the same song stays Spotify's, another app's playing song takes the page, and an empty page takes the glasses' song while Spotify cannot answer. The bit is latched for the current glasses and link, and a record from them sets it again after a reconnect. While the glasses answer "on, waiting" (before the boot guard's decision, or when the feature did not start), the page shows `music.anyApp.waiting` and the open page asks again every 5 s. A stopped any-app source shows `music.anyApp.reconnecting` ("Music from any app is reconnecting"), with an any-app idle card on the glasses. A song's length is part of its track key, so a length sent after the title asks lrclib again (group `music-glasses-source`). The music bridge (`MusicBridge.m`) sends an OPEN again, at most 3 times, when the glasses refuse it as busy right after the phone's own CLOSE; it leaves its failed state on a lens RESUME, the "Show on glasses" toggle or link-up, sends nothing while the link is down, and answers every lens PLAY, PAUSE, NEXT and PREV with a CLOCK. The battery pages show each side from the newer of the readout and the charge-limit reply, the Home card both sides or none, and the chosen limit is sent again at every link-up (`BatteryInfo.m`, group `battery-info`; [docs/battery-design.md](../docs/battery-design.md)). Wire-log builds show the feed's counters and the glasses' per-boot music counters on the Music page. `media_codec.c` is the firmware's copy byte for byte. The tab and the hub read Cuckoo; settings keys, stored files and wire names keep the old name. Tests: the `media`, `media-caps`, `media-caps-gate`, `media-latch`, `media-feed-log` and `music-bridge-busy` groups.
+C38 is C37 without a switch for music from any app, and with album covers and controls for it.
+- **No switch.** No build shows the Music page's "Music from any app (experimental)" section or sends the glasses a SET. The old setting `TurboMediaAnyAppV1` is deleted at start. The phone asks for the glasses' state until they answer, and the Now Playing section always shows its status row, which names the reason when there is no song to show: the feature is not running, or the glasses cannot feed the page (`TIOMediaUnsupportedReason`: not connected, a firmware without the feature, or still checking, until the first status ask is answered or 3 s old).
+- **Album covers** (`CoverLookup.m`). A song from the glasses' feed is looked up on Apple's iTunes Search by title, artist and region, behind the switch "Album covers" (`TurboMusicCoversV1`, on by default). The match rule is strict, and the caches last only while the app runs (groups `music-cover-lookup` and `music-glasses-cover`).
+- **Remote commands** (`MediaRemote.m`, TMQ1 op 3). The phone learns on each link whether the glasses take commands, by asking them once. TMG24 and older do not answer, and the page then shows no controls; a key on the glasses then only asks again, at most every 10 s. One command is out at a time, each with a new request id, never sent twice and never a toggle. After "no answer" the phone holds the next command until the late answer or 10 s. A PLAY, PAUSE, NEXT or PREV from the lens goes back as the same command with origin lens, and the Music page's controls row (`MusicControlsRow.m`) sends the same commands with origin phone (groups `media-remote`, `music-glasses-controls`, `music-controls-row` and `music-panel`).
+- **No Spotify Web API.** `SpotifyAuth`, `SpotifySignIn` and `SpotifyAPI` are gone, and the glasses' feed is the only song source (`chooseOwner`; group `music-glasses-source`). The shared code is now `MusicHTTP`, `MusicLyrics` and `MusicCover`. The stored Client ID, redirect URI and keychain sign-in are deleted once; the clean-up counts as done only when the keychain item is gone. Nothing is revoked online. The lyrics switch keeps its old key, `TurboSpotifyLyricsV1`.
+
+C37 is C36 with music from any app. On glasses that report caps bit 15 (TMG24) music from any app is on by default: a missing `TurboMediaAnyAppV1` setting reads as on, as the glasses' missing switch record does. In C37 the Music page's "Music from any app (experimental)" switch section exists only in wire-log builds (`TIO_WIRE_LOG`); a plain build has no off switch, and its Now Playing status shows the same waiting, restart and not-running lines instead. The phone takes the glasses' track and state records (`MediaFeed.m`), sends the switch and reads its reply (`MediaSwitch.m`), and fills the music page and the push to the glasses from them, with lyrics from lrclib (`MediaRuntime.m`). With Spotify signed in, `chooseOwner` (`MusicPlayer.m`) gives the page to the app that is playing: the same song stays Spotify's, another app's playing song takes the page, and an empty page takes the glasses' song while Spotify cannot answer. The bit is latched for the current glasses and link, and a record from them sets it again after a reconnect. While the glasses answer "on, waiting" (before the boot guard's decision, or when the feature did not start), the page shows `music.anyApp.waiting` and the open page asks again every 5 s. A stopped any-app source shows `music.anyApp.reconnecting` ("Music from any app is reconnecting"), with an any-app idle card on the glasses. A song's length is part of its track key, so a length sent after the title asks lrclib again (group `music-glasses-source`). The music bridge (`MusicBridge.m`) sends an OPEN again, at most 3 times, when the glasses refuse it as busy right after the phone's own CLOSE; it leaves its failed state on a lens RESUME, the "Show on glasses" toggle or link-up, sends nothing while the link is down, and answers every lens PLAY, PAUSE, NEXT and PREV with a CLOCK. The battery pages show each side from the newer of the readout and the charge-limit reply, the Home card both sides or none, and the chosen limit is sent again at every link-up (`BatteryInfo.m`, group `battery-info`; [docs/battery-design.md](../docs/battery-design.md)). Wire-log builds show the feed's counters and the glasses' per-boot music counters on the Music page. `media_codec.c` is the firmware's copy byte for byte. The tab and the hub read Cuckoo; settings keys, stored files and wire names keep the old name. Tests: the `media`, `media-caps`, `media-caps-gate`, `media-latch`, `media-feed-log` and `music-bridge-busy` groups.
 
 C36 is C35's phone code with TMG23 in place of TMG22. C35 is C34 with Developer › Crash record, which fetches the glasses' crash record on a tap and keeps only that record (`GlassesLogProbe.m`, `GlassesLogGate.m`, `CrashRecord.m`). Against C31, C34 brought the new layout (Home, Glasses and Settings, with Developer as the last row of Settings), CarPlay audio (Settings › Voice › Pause music) and the teleprompter list hold (`ListHold.h`): until the glasses report a build identity that is not TMG21's, the phone keeps every teleprompter list message that would give them documents, because TMG21 restarts when it gets one. C32 and C33 were never released. The release record, with every hash, both IPAs and the device status, is in [RELEASE.md](RELEASE.md). The wizard picks the package. One confirmation, Authorize, allows one transfer; there is no arming step.
 
-On TMG20, TMG22, TMG23 and TMG24 glasses (caps bit 14) the Battery page (Cuckoo › Glasses › Battery details) reads 7 pages per side and adds "Charge limit":
+On TMG20 and TMG22 to TMG25 glasses (caps bit 14) the Battery page (Cuckoo › Glasses › Battery details) reads 7 pages per side and adds "Charge limit":
 - "Stop charging at", 60 to 95 % or 100 % (off, the default), with where the level is (Saved on the glasses, or Not saved with Retry); the Glasses page's "Charge limit" row opens the same list, and while no level can be set it is greyed with the reason ("Not connected", "Not read yet" or "Needs newer firmware");
 - "Charge to full this time", shown once a level is chosen;
 - in Cuckoo › Settings › Developer › Battery lab: "Tell the charger it is full while held" (off by default), the glasses' answer and each side, and the charger: its type, and when it last asked for the level.
@@ -48,6 +54,7 @@ Each tagged build is an annotated `app/cN` tag. The tag message gives the build 
 
 | Tag | Host app | Firmware |
 | --- | --- | --- |
+| `app/c37` | RayNeo AI 1.0.21 (1), full host | TMG24 (`fw/tmg24`) and stock 1.0.6.11 |
 | `app/c36` | RayNeo AI 1.0.21 (1), full host | TMG23 (`fw/tmg23`) and stock 1.0.6.11 |
 | `app/c35` | RayNeo AI 1.0.21 (1), full host | TMG22 (`fw/tmg22`, unchanged from C34) and stock 1.0.6.11 |
 | `app/c34` | RayNeo AI 1.0.21 (1), full host | TMG22 (`fw/tmg22`) and stock 1.0.6.11 |
@@ -98,7 +105,7 @@ TIO_MAPKIT_ENABLED=1 TIO_IMAGE_RX_LAB=1 TIO_IMAGE_RX_WIDE=1 TIO_DISPLAY_PHONE=1 
   TIO_OTA_FLASH_ENABLED=1 TIO_CLASSIC_BINDINGS=1 bash build.sh embedded com.rayneo.venus.pub
 ```
 
-The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's flag set. While `releases.json` has one release, a build that names none is that release, C26.
+The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's flag set. While `releases.json` has one release, a build that names none is that release, C38.
 
 | Flag | Effect |
 | --- | --- |
@@ -113,7 +120,7 @@ The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's 
 | `TIO_WIRE_LOG` | The wire log recorder (see below) |
 | `TIO_DEV` | Turns on `TIO_IMAGE_RX_LAB` |
 
-## Package C26
+## Package C38
 
 Run from the repo root:
 
@@ -123,9 +130,9 @@ bash scripts/turbo-package.sh --host 1021-full --wire-log <label>
 
 The script:
 
-1. Builds the addon fresh with the gate's flags. It checks that the dylib names the release in `releases.json` (today `c37`) and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
+1. Builds the addon fresh with the gate's flags. It checks that the dylib names the release in `releases.json` (today `c38`) and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
 2. Checks both ZIPs against `releases.json`.
-3. Patches and signs the stock 1.0.21 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG24 and `TurboStockFirmware.zip` for stock).
+3. Patches and signs the stock 1.0.21 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for TMG25 and `TurboStockFirmware.zip` for stock).
 4. Writes `TurboIO-local-only.ipa` and `report.json` to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The report must read `SIGNED_NOT_DEVICE_ACCEPTED`.
 
 Logs go to `$TURBO_INPUTS/package-logs/`. The script never installs anything.
@@ -169,7 +176,7 @@ python3 test.py --firmware <the release's TMG ZIP> --stock-package <stock 1.0.6.
 ```
 
 - `--firmware` must be the release's TMG ZIP. `--release` defaults to the only release.
-- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c37 --package STOCK-1.0.6.11` prints its path.
+- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c38 --package STOCK-1.0.6.11` prints its path.
 - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
 - Steps run 8 at a time (`TIO_JOBS`), and `--serial` runs them one at a time, in order. The first failure stops new steps from starting, and the run ends naming each failed step.
