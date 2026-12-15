@@ -23,6 +23,7 @@
 #import "FlashDump.h"
 #import "FlashDumpUI.h"
 #import "InstallerCheck.h"
+#import "NotifLedgerHook.h"
 #import "GlassesLogProbe.h"
 #import "SyslogPullUI.h"
 #import "SubtitleHUD.h"
@@ -39,7 +40,7 @@
 
 // ---- Readers that this test does not look at (FeaturesOffHookTests.m does) ---------------------------------------------------------
 void TCCameraObserveConnection(NSDictionary *e){(void)e;} void TIOBrightnessObserveEvent(NSDictionary *e){(void)e;} void TIOA2UIObserveEvent(NSDictionary *e){(void)e;}
-void TDCObserveEvent(NSDictionary *e){(void)e;} void TCEObserveEvent(NSDictionary *e){(void)e;} void TAPObserveEvent(NSDictionary *e){(void)e;} void TIOSubtitleObserveEvent(NSDictionary *e){(void)e;}
+void TDCObserveEvent(NSDictionary *e){(void)e;} void TCEObserveEvent(NSDictionary *e){(void)e;} void TAPObserveEvent(NSDictionary *e){(void)e;} void TIOSubtitleObserveEvent(NSDictionary *e){(void)e;} void TIONotifLedgerObserveEvent(NSDictionary *e){(void)e;}
 NSDictionary *TIOTodoPhysicalStatus(NSDictionary *e){(void)e;return nil;} void TIOTodoObservePhysical(NSDictionary *p){(void)p;} void TIOTodoObserveSnapshotMessage(NSDictionary *a){(void)a;}
 void TIOA2UIObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;} void TIOGlassesLogObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;}
 void TIOSyslogObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;} void TIOSubtitleObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;}

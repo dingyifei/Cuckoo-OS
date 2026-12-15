@@ -28,6 +28,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "GlassesChannelHook.h"
+#import "NotifLedgerHook.h"
 #import "DownloadOnlySafety.h"
 #import "HostCompatibility.h"
 #import "MethodHookStages.h"
@@ -115,6 +116,7 @@ static void ObserveEvent(NSDictionary *e){
     if(TIOFeatureOn(TIOFeature_cards)){TIOA2UIObserveEvent(e);TDCObserveEvent(e);TCEObserveEvent(e);}
     if(TIOFeatureOn(TIOFeature_apps))TAPObserveEvent(e);
     if(TIOFeatureOn(TIOFeature_captions))TIOSubtitleObserveEvent(e);
+    if(TIOFeatureOn(TIOFeature_notifCounts))TIONotifLedgerObserveEvent(e);
 }
 static void ObserveCall(id plugin,NSString *method,NSDictionary *args){
     if(TIOFeatureOn(TIOFeature_cards))TIOA2UIObserveCall(plugin,method,args);

@@ -41,6 +41,7 @@
 #import "MusicPlayer.h"
 #import "NativeNavigation.h"
 #import "NativeNavigationUI.h"
+#import "NotifLedgerHook.h"
 #import "SubtitleHUD.h"
 #import "SyslogPullUI.h"
 #import "TDPhoneBridge.h"
@@ -92,6 +93,7 @@ void TDCObserveEvent(NSDictionary *e){(void)e;See(@"dashboard card");}
 void TCEObserveEvent(NSDictionary *e){(void)e;See(@"dashboard editor");}
 void TAPObserveEvent(NSDictionary *e){(void)e;See(@"apps");}
 void TIOSubtitleObserveEvent(NSDictionary *e){(void)e;See(@"captions");}
+void TIONotifLedgerObserveEvent(NSDictionary *e){(void)e;See(@"notification counts");}
 NSDictionary *TIOTodoPhysicalStatus(NSDictionary *e){(void)e;See(@"to-do status");return @{};}
 void TIOTodoObservePhysical(NSDictionary *p){(void)p;}
 void TIOTodoObserveSnapshotMessage(NSDictionary *a){(void)a;See(@"to-do list");}
@@ -251,7 +253,7 @@ int main(int argc,char **argv){@autoreleasepool{
  // 7. One name on at a time: only its readers run, whatever comes; and every format of ours still ends here, the display's too.
  if(Features){
   NSDictionary *formatOf=@{@"language":@(TIOFeature_glassesLanguage),@"menu":@(TIOFeature_menu),@"lock":@(TIOFeature_lock),@"battery":@(TIOFeature_battery),@"flash copy":@(TIOFeature_flashCopy),@"focus":@(TIOFeature_focus),@"music":@(TIOFeature_music),@"any-app music":@(TIOFeature_music),@"navigation":@(TIOFeature_navigation)};
-  NSDictionary *eventOf=@{@"brightness":@(TIOFeature_display),@"display diagnostics":@(TIOFeature_display),@"a2ui":@(TIOFeature_cards),@"dashboard card":@(TIOFeature_cards),@"dashboard editor":@(TIOFeature_cards),@"apps":@(TIOFeature_apps),@"captions":@(TIOFeature_captions),@"to-do status":@(TIOFeature_todoList),@"sensor log":@(TIOFeature_sensorLog),@"clench event":@(TIOFeature_clench)};
+  NSDictionary *eventOf=@{@"brightness":@(TIOFeature_display),@"display diagnostics":@(TIOFeature_display),@"a2ui":@(TIOFeature_cards),@"dashboard card":@(TIOFeature_cards),@"dashboard editor":@(TIOFeature_cards),@"apps":@(TIOFeature_apps),@"captions":@(TIOFeature_captions),@"notification counts":@(TIOFeature_notifCounts),@"to-do status":@(TIOFeature_todoList),@"sensor log":@(TIOFeature_sensorLog),@"clench event":@(TIOFeature_clench)};
   NSDictionary *callOf=@{@"a2ui call":@(TIOFeature_cards),@"crash record call":@(TIOFeature_crashRecord),@"sensor log call":@(TIOFeature_sensorLog),@"captions call":@(TIOFeature_captions),@"to-do list":@(TIOFeature_todoList)};
   NSDictionary *alsoOf=@{@"language":@-1,@"menu":@-1,@"lock":@(TIOFeature_stayUnlocked),@"battery":@(TIOFeature_chargeLimit),@"flash copy":@-1,@"focus":@-1,@"music":@-1,@"any-app music":@-1,@"navigation":@-1};   // two rows have a name of their own and share a format
   for(Only=0;Only<TIOFeatureCount;Only++){

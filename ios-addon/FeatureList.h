@@ -17,6 +17,7 @@
     X(clench,           YES, YES)  \
     X(crashRecord,      YES, YES)  \
     X(sensorLog,        YES, YES)  \
+    X(notifCounts,      YES, NO)  /* counts the notification copies the glasses send the phone; sends nothing */ \
     X(lock,             YES, YES)  \
     X(stayUnlocked,     YES, YES)  /* the lock page's switch, which sends by itself */ \
     X(battery,          YES, YES)  \
