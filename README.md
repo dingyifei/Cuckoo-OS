@@ -6,7 +6,7 @@ English | [中文](README-zh.md)
 
 An unofficial SDK and set of patched builds for RayNeo iO glasses. It has two parts:
 
-- **Phone addon.** Objective-C and C code that runs inside the RayNeo AI iPhone app. It adds Spotify music and lyrics, Apple Maps navigation, a Pomodoro timer, your own AI model, dashboards and mini-apps.
+- **Phone addon.** Objective-C and C code that runs inside the RayNeo AI iPhone app. It adds music from any app with synced lyrics and controls, Apple Maps navigation, a Pomodoro timer, your own AI model, dashboards and mini-apps.
 - **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. The current one adds music from any iPhone app to the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
 
 It is for developers. It is not a finished product. If you just want to use the glasses, keep the official app and firmware.
@@ -23,7 +23,7 @@ The glasses show green on a see-through lens; black here is transparent there. E
 |---|---|---|
 | **Menu.** A carousel of the stock tiles and the Cuckoo OS ones. You choose the order and what is hidden. | <img src="docs/images/readme/glasses-menu.png" width="400" alt="Glasses menu: a row of icons with Music in the centre, the time and battery above"> | <img src="docs/images/readme/phone-menu.png" width="170" alt="Phone page: tile order and visibility"> |
 | **Navigation.** Apple Maps turn-by-turn, with the next turn, the distance and a small route sketch. | <img src="docs/images/readme/glasses-navigation.png" width="400" alt="Glasses navigation: turn right in 100 m onto Market St, with a route sketch"> | <img src="docs/images/readme/phone-navigation.png" width="170" alt="Phone page: a route on the map with a preview of the glasses page"> |
-| **Music and lyrics.** The track from Spotify with synced lyrics; the current line is lowest and brightest. | <img src="docs/images/readme/glasses-music.png" width="400" alt="Glasses lyrics: track name at the top, the current line at the bottom"> | <img src="docs/images/readme/phone-music.png" width="170" alt="Phone page: music settings"> |
+| **Music and lyrics.** The song any app plays on your iPhone, with synced lyrics; the current line is lowest and brightest. | <img src="docs/images/readme/glasses-music.png" width="400" alt="Glasses lyrics: track name at the top, the current line at the bottom"> | <img src="docs/images/readme/phone-music.png" width="170" alt="Phone page: music settings"> |
 | **Focus timer.** A Pomodoro timer that runs on the glasses. | <img src="docs/images/readme/glasses-focus.png" width="400" alt="Glasses focus timer: 18:42 left, session 2 of 4"> | <img src="docs/images/readme/phone-focus.png" width="170" alt="Phone page: focus timer with 15, 25 and 45 minute choices"> |
 | **Dashboard.** A card you lay out yourself, filled from your own data source. | <img src="docs/images/readme/glasses-dashboard.png" width="400" alt="Glasses dashboard card: three lines of text and three meters"> | <img src="docs/images/readme/phone-dashboard.png" width="170" alt="Phone page: the dashboard editor"> |
 | **Mini-apps.** Small pages built with the app SDK; the knob moves the focus and a press selects. | <img src="docs/images/readme/glasses-mini-app.png" width="400" alt="Glasses mini-app: a commute page with two choices"> | |

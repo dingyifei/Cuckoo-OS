@@ -30,7 +30,7 @@ button{font:inherit;cursor:pointer}
       <div style="margin: 0 16px; padding: 16px; border-radius: 26px; background: {{p.raised}}; display: flex; flex-direction: column; gap: 14px;">
         <div style="display: flex; align-items: center; gap: 12px;">
           <div style="width: 56px; height: 56px; border-radius: 10px; background: {{p.sunken}}; display: grid; place-items: center; flex: none;"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13" fill="none" stroke="{{p.sec}}" stroke-width="2" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="{{p.sec}}"/><circle cx="17.5" cy="16" r="2.5" fill="{{p.sec}}"/></svg></div>
-          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><span style="font-size: 17px; font-weight: 600;">Streets</span><span style="font-size: 15px; color: {{p.sec}};">The Lanterns · Spotify</span></div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><span style="font-size: 17px; font-weight: 600;">Streets</span><span style="font-size: 15px; color: {{p.sec}};">The Lanterns · From another app</span></div>
           <div style="display: flex; align-items: center; gap: 5px; padding: 6px 12px 6px 10px; border-radius: 999px; background: {{p.bg}}; color: {{p.ok}}; font-size: 13px;"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="{{p.ok}}"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="{{p.bg}}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>On glasses</div>
         </div>
         <div role="img" aria-label="Glasses preview: lyric The morning light is falling" style="height: 119px; border-radius: 12px; background: #000000; position: relative; overflow: hidden;">
@@ -55,13 +55,13 @@ button{font:inherit;cursor:pointer}
         </div>
       </div>
       <div style="padding: 8px 36px 0; font-size: 13px; line-height: 18px; color: {{p.sec}};">Looks up lyrics on lrclib.net using only the song title, artist, and duration.</div>
-      <div style="padding: 22px 36px 7px; font-size: 13px; color: {{p.sec}};">Spotify</div>
+      <div style="height: 22px;"></div>
       <div style="margin: 0 16px; border-radius: 26px; background: {{p.raised}}; padding: 0 16px;">
-        <div style="display: flex; align-items: center; min-height: 52px; gap: 8px;"><span style="flex: 1; font-size: 17px;">Client ID</span><span style="font-size: 17px; color: {{p.sec}};">Not set</span>
-          <svg width="8" height="13" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="{{p.ter}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div style="display: flex; align-items: center; min-height: 52px; gap: 8px;"><span style="flex: 1; font-size: 17px;">Album covers</span>
+          <span role="switch" aria-checked="true" aria-label="Album covers" style="width: 51px; height: 31px; border-radius: 999px; background: {{p.accent}}; position: relative; flex: none;"><span style="position: absolute; right: 2px; top: 2px; width: 27px; height: 27px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,.25);"></span></span>
         </div>
       </div>
-      <div style="padding: 8px 36px 0; font-size: 13px; line-height: 18px; color: {{p.sec}};">Create an app at developer.spotify.com with the redirect URI io.turboio.spotify://callback, then enter its Client ID.</div>
+      <div style="padding: 8px 36px 0; font-size: 13px; line-height: 18px; color: {{p.sec}};">Looks up covers for songs from other apps on Apple's iTunes Search, sending only the song title, artist, and region.</div>
     </div>
   </div>
   </sc-for>

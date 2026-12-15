@@ -21,7 +21,7 @@ Cuckoo OS has two surfaces that work as a pair. The **phone** is where people se
 - **Every string goes through `TIOText()`** with an EN and a ZH-Hans value in `i18n/strings.jsonl`. Design for ZH being about 40% shorter and EN about 30% longer than the mockup. Rows wrap; they never truncate meaningful text.
 - **Glasses copy is a glance.** Use at most 4 words in band B ("Turn right", "100 m"), numbers before nouns, and units abbreviated ("km", "min"). Never put instructions in band B. Instructions are hints, and hints are transient (see Glasses foundations).
 - Real examples to keep: "Ready to check", "Looks up lyrics on lrclib.net using only the song title, artist, and duration."
-- Keep row titles short enough not to truncate: the row on Developer › Spotify sign-in is "Copy callback log", not "Copy Spotify callback diagnostics".
+- Keep row titles short enough not to truncate: the Music page's row is "Album covers", not "Album covers for songs from other apps"; the footer says the rest.
 
 ## Phone foundations (iOS)
 

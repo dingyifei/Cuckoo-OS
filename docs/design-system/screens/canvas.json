@@ -316,7 +316,7 @@
   "n-music": {
    "x": 1360,
    "y": 1390,
-   "text": "Shipped in C11. Music. Removes the duplicated Client ID rows and moves the callback diagnostics row to Developer as 'Copy callback log'. Adds a now-playing card with a lyric preview. Spotify setup moves below the everyday controls.",
+   "text": "Shipped in C11. Music. Removes the duplicated Client ID rows and moves the callback diagnostics row to Developer as 'Copy callback log'. Adds a now-playing card with a lyric preview. Spotify setup moves below the everyday controls. C38: the Spotify section is gone (owner decision 5); the song comes from any app through the glasses, and the Album covers group takes the bottom place.",
    "w": 340,
    "fill": "green",
    "page": "phone"

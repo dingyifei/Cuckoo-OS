@@ -6,7 +6,7 @@
 
 RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两部分：
 
-- **手机插件。** 运行在 RayNeo AI iPhone App 里的 Objective-C 和 C 代码。它加入了 Spotify 音乐与歌词、Apple 地图导航、番茄钟、你自己的 AI 模型、仪表盘和小应用。
+- **手机插件。** 运行在 RayNeo AI iPhone App 里的 Objective-C 和 C 代码。它加入了任意应用的音乐（含同步歌词和播放控制）、Apple 地图导航、番茄钟、你自己的 AI 模型、仪表盘和小应用。
 - **眼镜固件。** 给眼镜用的修改版 Strix OS，从同一棵源码树构建。当前版本在此前的仪表盘看板、16 px 通知卡片、PIN 锁、电池页面和像素字体之外，加入了读取 iPhone 上任意应用音乐的功能。
 
 本项目面向开发者，不是成品。如果你只想正常使用眼镜，请继续用官方 App 和官方固件。
@@ -23,7 +23,7 @@ RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两
 |---|---|---|
 | **菜单。** 原厂磁贴和 咕咕OS 磁贴组成的轮播。顺序和隐藏哪些由你决定。 | <img src="docs/images/readme/glasses-menu.png" width="400" alt="眼镜菜单：一排图标，音乐居中，上方是时间和电量"> | <img src="docs/images/readme/phone-menu.png" width="170" alt="手机页面：磁贴顺序和显示设置"> |
 | **导航。** Apple 地图逐向导航，显示下一个转弯、距离和一张小路线图。 | <img src="docs/images/readme/glasses-navigation.png" width="400" alt="眼镜导航：100 米后右转进入 Market St，附路线图"> | <img src="docs/images/readme/phone-navigation.png" width="170" alt="手机页面：地图上的路线，附眼镜页面预览"> |
-| **音乐与歌词。** Spotify 当前曲目和同步歌词；当前句在最下面，也最亮。 | <img src="docs/images/readme/glasses-music.png" width="400" alt="眼镜歌词：顶部是曲名，当前句在底部"> | <img src="docs/images/readme/phone-music.png" width="170" alt="手机页面：音乐设置"> |
+| **音乐与歌词。** iPhone 上任意应用正在播放的歌曲和同步歌词；当前句在最下面，也最亮。 | <img src="docs/images/readme/glasses-music.png" width="400" alt="眼镜歌词：顶部是曲名，当前句在底部"> | <img src="docs/images/readme/phone-music.png" width="170" alt="手机页面：音乐设置"> |
 | **专注计时。** 在眼镜上运行的番茄钟。 | <img src="docs/images/readme/glasses-focus.png" width="400" alt="眼镜专注计时：剩余 18:42，第 2 轮，共 4 轮"> | <img src="docs/images/readme/phone-focus.png" width="170" alt="手机页面：专注计时，可选 15、25、45 分钟"> |
 | **仪表盘。** 一张你自己排版的卡片，数据来自你自己的数据源。 | <img src="docs/images/readme/glasses-dashboard.png" width="400" alt="眼镜仪表盘卡片：三行文字和三个仪表"> | <img src="docs/images/readme/phone-dashboard.png" width="170" alt="手机页面：仪表盘编辑器"> |
 | **小应用。** 用应用 SDK 做的小页面；旋钮移动焦点，按下即选择。 | <img src="docs/images/readme/glasses-mini-app.png" width="400" alt="眼镜小应用：一个通勤页面，有两个选项"> | |
