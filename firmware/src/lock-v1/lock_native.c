@@ -6,6 +6,7 @@
  * Fail-closed rule: a dark panel is the failure state; nothing here can stop the phone link or an OTA. */
 #include "lock_service.h"
 #include "../media-v1/media_native.h"
+#include "../dump-v1/dump_native.h"
 #include "lock_view.h"
 #include "lock_anchor.h"
 #include "../battery-v1/battery_hold.h"
@@ -113,6 +114,8 @@ typedef struct {
                          only, zeroed at boot with the rest, never touched by the lock */
  void *media;         /* TMG24 music from any app (media-v1/media_native.h): its heap block, allocated at lock_boot next to
                          this state and never freed, so the AMS wrappers on the bt client thread find it through the anchor */
+ void *dump;          /* the flash dump (dump-v1/dump_native.c): its heap block, NULL until the first HELLO of this boot, then never
+                         freed, so rnlink's threads find it through the anchor; never touched by the lock */
  void *notif_ctl;     /* the paging control block: allocated by the paging callback at the first gated, held KEY of this
                          LockCtl, reused for every later card (a rebuilt card included), never freed */
 } LockCtl;
@@ -366,6 +369,7 @@ static void tick(void *timer){
  if(seen!=c->motion_seen){c->motion_seen=seen;TR("[TurboLock] motion seen=%u on=%u state=%u",seen,c->svc.motion_on,t->state);if(c->svc.motion_on)tlk_motion(t,s);}
  tlk_tick(t,s,ms);
  sync(c,ms);persist(c);
+ dump_native_tick(c->dump);   /* the flash dump: returns at once unless a session is open */
  media_tick(c->media,anchored);   /* TMG24 music: guard-gated install, timeout, uplink (media_native.c) */
 }
 
@@ -395,6 +399,11 @@ static LockCtl *lock_boot(void){
  return c;
 }
 static LockCtl *ui_or_boot(void){LockCtl *c=ui();return c?c:lock_boot();}
+/* The flash dump (dump-v1): its state's slot on the UI thread (NULL before the lock exists), its state on any thread (NULL
+ * while displaced), and whether the lock is open: a settled boot, no PIN or unlocked. No lock state counts as not open. */
+void **lock_dump_slot(void){LockCtl *c=ui();return c?&c->dump:NULL;}
+void *lock_dump_any(void){LockCtl *c=any();return c?__atomic_load_n(&c->dump,__ATOMIC_ACQUIRE):NULL;}
+bool lock_native_open(void){const LockCtl *c=ui();return c&&!c->pending&&!c->locked&&!tlk_locked(&c->svc.lock);}
 void *lock_media_ui(void){LockCtl *c=ui();return c?c->media:NULL;}
 /* The early start: the launcher's link-callback registration (stream_register_shim, about 1.3 s before the first content
  * frame) and every launcher message. Both are on the launcher's UI thread, the one that polls the keypad (trace builds

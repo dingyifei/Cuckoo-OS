@@ -165,6 +165,7 @@ enum {MEDIA_STUB_BYTES=24};static void *media_blocks[8];static unsigned media_ma
 TMedia *media_boot(void){media_boots++;if(!media_alloc)return NULL;void *m=stream_memalign(8,MEDIA_STUB_BYTES);assert(m&&media_made<8);media_blocks[media_made++]=m;return m;}
 static bool note_media_free(void *p){for(unsigned i=0;i<media_made;i++)if(media_blocks[i]==p){media_blocks[i]=NULL;media_freed++;}return false;}
 static void *no_anchor_node(size_t a,size_t n){if(n==sizeof(AnchorNode))return NULL;void *p=NULL;if(posix_memalign(&p,a<sizeof(void*)?sizeof(void*):a,n))return NULL;return p;}
+static int dump_ticks;void dump_native_tick(void *state){assert(!state);dump_ticks++;}   /* the flash dump (dump-v1): no state until a HELLO */
 void media_tick(TMedia *m,bool anchor_present){assert(!m);media_anchor=anchor_present;media_ticks++;}
 
 /* ------------------------------------------------------------------ helpers */
@@ -293,7 +294,7 @@ int main(void){
  pmu=T0+5000;r=unlock();screen=false;pmu=(int64_t)1e12;assert(lock_refuse_screen(1,2));do_tick();assert(c->svc.lock.state==TLK_DARK);
  pmu=T0+6000;
  /* 9. Phone while locked: other families are refused (remote gate), TLK: answers; Lock now from the phone. */
- assert(lock_native_locked());r=unlock();assert(!lock_native_locked());r=op(TLK_OP_LOCK_NOW,NULL);assert(r.result==TLK_R_OK&&c->dark&&!screen);
+ assert(lock_native_locked()&&!lock_native_open());r=unlock();assert(!lock_native_locked()&&lock_native_open()&&lock_dump_slot()==&c->dump&&!lock_dump_any()&&dump_ticks);r=op(TLK_OP_LOCK_NOW,NULL);assert(r.result==TLK_R_OK&&c->dark&&!screen&&!lock_native_open());
  /* 10. The anchor displaced (something inserted ahead of it): the tick goes dark while locked and puts it back. */
  static AnchorNode other;memset(&other,0,sizeof other);other.next=tio_key_interceptors;tio_key_interceptors=&other;
  assert(!lock_anchor_any()&&(lock_refuse_can_wakeup()==(ms<PENDING_UNTIL_MS)));{uint32_t m0=ms;ms=PENDING_UNTIL_MS;assert(!lock_refuse_can_wakeup());ms=m0;}int offs=force_off_calls,mt=media_ticks;do_tick();assert(force_off_calls>offs||c->dark);

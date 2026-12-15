@@ -71,6 +71,7 @@ bool tio_card_up(void *e) { (void)e; return false; }
 void *tio_indev_of_type(unsigned type) { void *p = NULL; for (unsigned j = 0; j < 16; j++) { p = tgr_indev_next(p); if (!p) return NULL; if (tgr_indev_type(p) == type) return p; } return NULL; }
 /* TMG24 music (media-v1): the TMS: family is tested in media_codec_test.c; here it never claims a message. */
 void *lock_media_ui(void) { return NULL; }
+bool dump_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 bool media_native_message(void *m, const uint8_t *d, unsigned n, bool allowed) { (void)m; (void)d; (void)n; (void)allowed; return false; }
 unsigned tgr_group_send(void *p, uint32_t key) { (void)p; (void)key; return 0; }
 void tgr_raw_wheel(const void *p) { (void)p; }

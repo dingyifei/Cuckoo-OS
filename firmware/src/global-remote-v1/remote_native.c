@@ -40,6 +40,7 @@ extern int nav_connection(unsigned),tdp_rnlink_send(unsigned,const uint8_t *,uns
 extern const char *nav_top_app(void);
 extern bool lock_native_locked(void),lock_native_message(const uint8_t *,unsigned);
 extern bool battery_native_message(const uint8_t *,unsigned);
+extern bool dump_native_message(const uint8_t *,unsigned);
 extern void *lock_media_ui(void);
 extern bool media_native_message(void *,const uint8_t *,unsigned,bool);
 extern void lock_boot_early(void);
@@ -225,6 +226,7 @@ void tgr_native_message(const TIONativeMessage *m){
  if(!m||m->id!=TIO_STOCK_MESSAGE_RNLINK||m->bytes!=74||!m->data)return;
  if(lock_native_message(m->data,m->bytes))return;   /* TLK: (PIN lock) has its own gate and answers while locked */
  if(battery_native_message(m->data,m->bytes))return;   /* TBQ: (battery readout, read-only) has its own gate and answers while locked */
+ if(dump_native_message(m->data,m->bytes))return;   /* TDQ: (flash dump, read-only) has its own gate and refuses while locked */
  if(media_native_message(lock_media_ui(),m->data,m->bytes,allowed()))return;   /* TMS: (TMG24 music switch); "off" needs no gate */
  uint8_t raw[32];TMLCommand layout;
  if(tml_uncarrier(m->data,m->bytes,raw,false)){

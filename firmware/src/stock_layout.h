@@ -289,7 +289,27 @@
 /* Phone link: the business id that stock registers its payload receive callbacks on and sends its own payloads with. */
 #define TIO_STOCK_RNLINK_BUSINESS 15u
 
-/* Backup status word (diagnostics-v1/backup_probe.c): the file status record stat fills. */
+/* Flash dump (dump-v1): the file transfer messages, folders and device nodes it reads. */
+/* File transfer message (decoded): its kind. */
+#define TIO_STOCK_FILE_MSG_KIND 0xcu
+/* File transfer message (decoded): the body pointer. */
+#define TIO_STOCK_FILE_MSG_BODY 0x10u
+/* File transfer message body, every kind: the uuid string pointer. */
+#define TIO_STOCK_FILE_BODY_UUID 0xcu
+/* Chunk request body: the chunk id. */
+#define TIO_STOCK_FILE_REQ_ID 0x10u
+/* Chunk request body: the start offset (64-bit). */
+#define TIO_STOCK_FILE_REQ_START 0x18u
+/* Chunk request body: the byte count. */
+#define TIO_STOCK_FILE_REQ_SIZE 0x20u
+/* File sender state: the byte that is set while stock sends a file. */
+#define TIO_STOCK_FILE_SENDING 0x2b0u
+/* Inode of a device node: the driver or device pointer. */
+#define TIO_STOCK_INODE_DEVICE 0x10u
+/* Folder entry: the type byte (the first byte) of a folder. */
+#define TIO_STOCK_DIRENT_FOLDER 0x4u
+/* Folder entry: the name. */
+#define TIO_STOCK_DIRENT_NAME 0x1u
 /* File status: the size in bytes (64-bit). */
 #define TIO_STOCK_STAT_BYTES 0x20u
 

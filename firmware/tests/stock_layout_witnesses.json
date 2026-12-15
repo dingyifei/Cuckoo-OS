@@ -55,7 +55,14 @@
    "sha256=256e42b252710d6ad5befb137ceb9074e22ec9c3a5f237b19b7b5c91fab4a1fa,len=94": 1,
    "sha256=7c1e8217608bb6cfefdc1c00395c152c64f7bda53783e0d7c4010a5a06f53fa3,len=27": 2,
    "sha256=74c19a83317116708e4bb6a780f846137ea6ca8d2408a500c84ad1c240f6da95,len=23": 2,
-   "sha256=dd4df7ee448bccd59612f5d006d6aee96bc9e883a4d2fd3a93822d5f74236d5a,len=12": 1
+   "sha256=dd4df7ee448bccd59612f5d006d6aee96bc9e883a4d2fd3a93822d5f74236d5a,len=12": 1,
+   "sha256=8b0ff08fe529d767b26036450e5161de06b1147846ed463f85c28b7f0d66525d,len=13": 1,
+   "sha256=f93b3dfbf3fd3bb760bb7f4b03dd20b7657b631a5b17dfe81b0c84330e5e7960,len=22": 1,
+   "sha256=7fbecb6b1796da6dfbe4f9fa298449329fc43a2b9292000dfa8a86bc106e037f,len=19": 1,
+   "sha256=bfc1cee6c1f489c8813ce09000291f2a28fc1a691076fdc41276faa5f2bbcce0,len=20": 1,
+   "sha256=87c3eda4cfc0a8a79569cff39103b679e3db33b5b8da2fc5ceb72d27b657fd02,len=15": 2,
+   "sha256=b45153460fc4b5c5494f10ffb229b272928ad2250c90d17072357a9a1fdac4c0,len=13": 1,
+   "sha256=8d12b4558013e03e3a80e3bfdc3d7eeb93e4fafb6045cf06f9bb8da3faf419cb,len=33": 9
   }
  },
  "moduleMessageIds": [
@@ -5059,6 +5066,351 @@
     }
    ],
    "why": "the caller reads the size out of the status record in its frame"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_MSG_KIND",
+   "n": 1,
+   "where": "link:stock_ft_select",
+   "at": 6,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the file sender entry branches on the message kind"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_MSG_KIND",
+   "n": 2,
+   "where": "str:sha256=8b0ff08fe529d767b26036450e5161de06b1147846ed463f85c28b7f0d66525d,len=13#0",
+   "at": -84,
+   "function": {
+    "where": "str:sha256=8b0ff08fe529d767b26036450e5161de06b1147846ed463f85c28b7f0d66525d,len=13#0",
+    "at": -90
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the file receiver entry branches on the message kind"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_MSG_BODY",
+   "n": 1,
+   "where": "link:stock_ft_select",
+   "at": 82,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 9,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the file sender entry takes the request body from this field"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_MSG_BODY",
+   "n": 2,
+   "where": "str:sha256=8b0ff08fe529d767b26036450e5161de06b1147846ed463f85c28b7f0d66525d,len=13#0",
+   "at": 14,
+   "function": {
+    "where": "str:sha256=8b0ff08fe529d767b26036450e5161de06b1147846ed463f85c28b7f0d66525d,len=13#0",
+    "at": -90
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 5,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the file receiver entry takes the file description body from this field"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_BODY_UUID",
+   "n": 1,
+   "where": "link:stock_ft_select",
+   "at": 94,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 9
+   },
+   "transform": "id",
+   "why": "the file sender entry compares the uuid of the request with its own"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_BODY_UUID",
+   "n": 2,
+   "where": "str:sha256=f93b3dfbf3fd3bb760bb7f4b03dd20b7657b631a5b17dfe81b0c84330e5e7960,len=22#0",
+   "at": -30,
+   "function": {
+    "where": "str:sha256=f93b3dfbf3fd3bb760bb7f4b03dd20b7657b631a5b17dfe81b0c84330e5e7960,len=22#0",
+    "at": -428
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the file receiver entry compares the uuid of the chunk with its own"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_REQ_ID",
+   "n": 1,
+   "where": "link:stock_ft_select",
+   "at": 122,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 10,
+    "rn": 9
+   },
+   "transform": "id",
+   "why": "the file sender entry takes the chunk id from the request"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_REQ_ID",
+   "n": 2,
+   "where": "str:sha256=7fbecb6b1796da6dfbe4f9fa298449329fc43a2b9292000dfa8a86bc106e037f,len=19#0",
+   "at": 48,
+   "function": {
+    "where": "str:sha256=7fbecb6b1796da6dfbe4f9fa298449329fc43a2b9292000dfa8a86bc106e037f,len=19#0",
+    "at": -156
+   },
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 5,
+    "rn": 7
+   },
+   "transform": {
+    "add": -24
+   },
+   "context": [
+    {
+     "at": 24,
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 6,
+      "rn": 7
+     },
+     "field": 24
+    }
+   ],
+   "why": "the receiver writes the chunk id into the request it builds in its frame"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_REQ_START",
+   "n": 1,
+   "where": "link:stock_ft_select",
+   "at": 108,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 5,
+    "rn": 9
+   },
+   "transform": "id",
+   "why": "the file sender entry takes the start offset from the request"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_REQ_START",
+   "n": 2,
+   "where": "str:sha256=7fbecb6b1796da6dfbe4f9fa298449329fc43a2b9292000dfa8a86bc106e037f,len=19#0",
+   "at": 40,
+   "function": {
+    "where": "str:sha256=7fbecb6b1796da6dfbe4f9fa298449329fc43a2b9292000dfa8a86bc106e037f,len=19#0",
+    "at": -156
+   },
+   "shape": "strd-imm8",
+   "regs": {
+    "rt": 9,
+    "rt2": 4,
+    "rn": 7
+   },
+   "transform": {
+    "add": -24
+   },
+   "context": [
+    {
+     "at": 24,
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 6,
+      "rn": 7
+     },
+     "field": 24
+    }
+   ],
+   "why": "the receiver writes the start offset and its zero high word into the request it builds in its frame"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_REQ_SIZE",
+   "n": 1,
+   "where": "link:stock_ft_select",
+   "at": 116,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 6,
+    "rn": 9
+   },
+   "transform": "id",
+   "why": "the file sender entry takes the byte count from the request"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_REQ_SIZE",
+   "n": 2,
+   "where": "str:sha256=7fbecb6b1796da6dfbe4f9fa298449329fc43a2b9292000dfa8a86bc106e037f,len=19#0",
+   "at": 44,
+   "function": {
+    "where": "str:sha256=7fbecb6b1796da6dfbe4f9fa298449329fc43a2b9292000dfa8a86bc106e037f,len=19#0",
+    "at": -156
+   },
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 8,
+    "rn": 7
+   },
+   "transform": {
+    "add": -24
+   },
+   "context": [
+    {
+     "at": 24,
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 6,
+      "rn": 7
+     },
+     "field": 24
+    }
+   ],
+   "why": "the receiver writes the byte count into the request it builds in its frame"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_SENDING",
+   "n": 1,
+   "where": "link:stock_ft_select",
+   "at": 62,
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 6,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the file sender entry refuses a request while this byte is clear"
+  },
+  {
+   "constant": "TIO_STOCK_FILE_SENDING",
+   "n": 2,
+   "where": "link:stock_ft_state_ldr",
+   "at": 2,
+   "function": {
+    "where": "link:stock_ft_state_ldr",
+    "at": -36
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the send call refuses a new file while this byte is set"
+  },
+  {
+   "constant": "TIO_STOCK_INODE_DEVICE",
+   "n": 1,
+   "where": "link:stock_find_mtd",
+   "at": 112,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 2,
+    "rn": 6
+   },
+   "transform": "id",
+   "why": "the device node lookup checks that the node has a device before it returns it"
+  },
+  {
+   "constant": "TIO_STOCK_INODE_DEVICE",
+   "n": 2,
+   "where": "str:sha256=bfc1cee6c1f489c8813ce09000291f2a28fc1a691076fdc41276faa5f2bbcce0,len=20#0",
+   "at": 56,
+   "function": {
+    "where": "str:sha256=bfc1cee6c1f489c8813ce09000291f2a28fc1a691076fdc41276faa5f2bbcce0,len=20#0",
+    "at": -120
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 1,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the caller of the device node lookup passes the device from this field on"
+  },
+  {
+   "constant": "TIO_STOCK_DIRENT_FOLDER",
+   "n": 1,
+   "where": "str:sha256=87c3eda4cfc0a8a79569cff39103b679e3db33b5b8da2fc5ceb72d27b657fd02,len=15#1",
+   "at": -28,
+   "function": {
+    "where": "str:sha256=87c3eda4cfc0a8a79569cff39103b679e3db33b5b8da2fc5ceb72d27b657fd02,len=15#1",
+    "at": -78
+   },
+   "shape": "cmp-imm8",
+   "regs": {
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the task folder scan skips every entry that is not a folder"
+  },
+  {
+   "constant": "TIO_STOCK_DIRENT_FOLDER",
+   "n": 2,
+   "where": "str:sha256=b45153460fc4b5c5494f10ffb229b272928ad2250c90d17072357a9a1fdac4c0,len=13#0",
+   "at": -10,
+   "function": {
+    "where": "str:sha256=b45153460fc4b5c5494f10ffb229b272928ad2250c90d17072357a9a1fdac4c0,len=13#0",
+    "at": -106
+   },
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 3
+   },
+   "transform": "id",
+   "why": "a file system's folder read stores this type in the entry's first byte for a folder"
+  },
+  {
+   "constant": "TIO_STOCK_DIRENT_NAME",
+   "n": 1,
+   "where": "str:sha256=87c3eda4cfc0a8a79569cff39103b679e3db33b5b8da2fc5ceb72d27b657fd02,len=15#1",
+   "at": -20,
+   "function": {
+    "where": "str:sha256=87c3eda4cfc0a8a79569cff39103b679e3db33b5b8da2fc5ceb72d27b657fd02,len=15#1",
+    "at": -78
+   },
+   "shape": "adds-imm8",
+   "regs": {
+    "rdn": 0
+   },
+   "transform": "id",
+   "why": "the task folder scan parses the number in the entry name"
+  },
+  {
+   "constant": "TIO_STOCK_DIRENT_NAME",
+   "n": 2,
+   "where": "str:sha256=8d12b4558013e03e3a80e3bfdc3d7eeb93e4fafb6045cf06f9bb8da3faf419cb,len=33#3",
+   "at": 10,
+   "function": {
+    "where": "str:sha256=8d12b4558013e03e3a80e3bfdc3d7eeb93e4fafb6045cf06f9bb8da3faf419cb,len=33#3",
+    "at": -158
+   },
+   "shape": "adds-imm3",
+   "regs": {
+    "rd": 6,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "a second folder scan takes the entry name"
   }
  ]
 }

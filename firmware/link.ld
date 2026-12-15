@@ -229,7 +229,25 @@ btc_stock_crc32 = 0x104b3b6d;
 btc_stock_loaded_ldr = 0x10481ef1;
 btc_stock_buffer_ldr = 0x10481f79;
 btc_stock_storage_ldr = 0x10481ee9;
+stock_find_mtd = 0x107f89a5;
+stock_inode_release = 0x107f83e5;
+stock_nand_lock = 0x1084bfa5;
+stock_nand_unlock = 0x1084bfc7;
+stock_nand_map = 0x10871f51;
+stock_nand_read = 0x10470a2d;
+stock_nand_bad = 0x10470ae1;
+stock_nand_geometry = 0x10470cf1;
+stock_nor_read = 0x104bf159;
+stock_opendir = 0x108434f9;
+stock_readdir = 0x10843583;
+stock_closedir = 0x1084354d;
 stock_stat = 0x107e5f83;
+stock_ft_select = 0x1051442d;
+stock_ft_interval = 0x10513867;
+stock_ft_asked_ldr = 0x10513b5f;
+stock_ft_state_ldr = 0x1051418d;
+stock_rnl_alloc = 0x10526901;
+stock_rnl_free = 0x10526a89;
 
 SECTIONS {
  . = 0x10929204;

@@ -518,9 +518,18 @@
       "kind": "bl",
       "target": "btc_load_failed_thunk",
       "pad": 0
+    },
+    {
+      "offset": "0x38370a",
+      "address": "0x1051370a",
+      "before": "00f08ffe",
+      "role": "Call site dump_select",
+      "kind": "bl",
+      "target": "dump_hook_select",
+      "pad": 0
     }
   ],
-  "editCount": 52,
+  "editCount": 53,
   "moduleBytes": 853308,
   "moduleVA": "0x10929204",
   "moduleSHA256": "4a03faa24c91a5ec85aad96103c59c52d1def8f893f35fe0a5386f6bdbbbad4b",
@@ -549,7 +558,7 @@
   "newOnly": {
     "base": "1.0.6.11",
     "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
-    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner-approved 2026-12-09; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree. Also two of TMG25's four remote-command rows (design decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §6): a fourth LDR whose literal gives ANCS's mutex (no match for its pinned bytes in 1.0.5.12), and the mutex unlock, whose 1.0.5.12 counterpart the independent rule leaves unresolved; the other two, rnlink's queue post that reaches its control thread and the mutex lock, are rows of the rebase table; the 1.0.7.22 counterparts of all four are in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json), not in this tree. Also the TMG25 Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang'; owner decisions 8 to 10 of 2026-12-14), whose 1.0.5.12 counterpart both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved (the row's counterpart gives the measured refusal). Also the embedded controller file's six rows (src/btc-fallback-v1): the failure log call in stock's Bluetooth controller loader ('Call site btc_load_failed') and its callee, the loader's CRC routine, and three LDR instructions whose literals give the loader's buffer, its already-loaded byte and the storage status word at run time, so no RAM address is written in the module. Also the backup status word's stat call ('stock_stat'; decomp dirty/future-20261214/backup-status-word): its 1.0.7.22 counterpart is in that folder's private fragment, not in this tree.",
+    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner-approved 2026-12-09; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree. Also two of TMG25's four remote-command rows (design decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §6): a fourth LDR whose literal gives ANCS's mutex (no match for its pinned bytes in 1.0.5.12), and the mutex unlock, whose 1.0.5.12 counterpart the independent rule leaves unresolved; the other two, rnlink's queue post that reaches its control thread and the mutex lock, are rows of the rebase table; the 1.0.7.22 counterparts of all four are in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json), not in this tree. Also the TMG25 Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang'; owner decisions 8 to 10 of 2026-12-14), whose 1.0.5.12 counterpart both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved (the row's counterpart gives the measured refusal). Also the embedded controller file's six rows (src/btc-fallback-v1): the failure log call in stock's Bluetooth controller loader ('Call site btc_load_failed') and its callee, the loader's CRC routine, and three LDR instructions whose literals give the loader's buffer, its already-loaded byte and the storage status word at run time, so no RAM address is written in the module. Also the backup status word's stat call ('stock_stat'; decomp dirty/future-20261214/backup-status-word): its 1.0.7.22 counterpart is in that folder's private fragment, not in this tree. Also the read-only flash dump's rows (docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Their addresses on the next stock base are in the private port notes, not in this tree.",
     "linkld": [
       {
         "symbol": "stock_board_show",
@@ -825,6 +834,258 @@
         "counterpart": {
           "none": "1.0.6.11-only: the backup status word is built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed; the 1.0.7.22 counterpart is in the private port notes (decomp dirty/future-20261214/backup-status-word/FRAGMENT-backup-word-1.0.7.22.json)"
         }
+      },
+      {
+        "symbol": "stock_find_mtd",
+        "address": "0x107f89a5",
+        "bytes": "f0b589b00d46044600af28b921b90a46",
+        "what": "find_mtddriver(path, &node): the counted inode of an MTD device node, 0 or a negative errno; asserts only on two NULL arguments",
+        "counterpart": {
+          "old": "0x10768745",
+          "oldBytes": [
+            16,
+            "b702b6a8f6adc872de075da917f13b52e0faf0cd692df2c7cbed5113ed8a7ea5"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_inode_release",
+        "address": "0x107f83e5",
+        "bytes": "b0b5034600afa0b100f10c01d1e8df2f",
+        "what": "inode_release(node)",
+        "counterpart": {
+          "old": "0x10768185",
+          "oldBytes": [
+            16,
+            "ccde1b7a2baf2a7748bee6d503d25a00825c6970bb87e01427c5c2823c73746d"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_nand_lock",
+        "address": "0x1084bfa5",
+        "bytes": "80b500afeff3058353b9eff31083dbb2",
+        "what": "the NAND MTD device's lock (dev): its mutex at +0x28 and the clock vote; stock's block read holds it around a page",
+        "counterpart": {
+          "old": "0x107b93a9",
+          "oldBytes": [
+            16,
+            "3c18dcc9bb38da8ce4d97b04b339c6127cb55b71c77a39b91ee74fee4f4723d9"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_nand_unlock",
+        "address": "0x1084bfc7",
+        "bytes": "98b5044600afeff305835bb9eff31081",
+        "what": "the NAND MTD device's unlock (dev)",
+        "counterpart": {
+          "old": "0x107b93cb",
+          "oldBytes": [
+            16,
+            "681f3562de30e0fd4eda58ced44253014f8ed2b5796ab6a9b1485344f501128f"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_nand_map",
+        "address": "0x10871f51",
+        "bytes": "80b582b00b4b00af1b784bb903200a4a",
+        "what": "the bad-block map lookup (logical block): the physical block or 0xffff; table reads only",
+        "counterpart": {
+          "old": "0x107e1051",
+          "oldBytes": [
+            16,
+            "b161a21f1bb07bc1492ee88c65934e64736f47aa2144b9706843d768634b44ba"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_nand_read",
+        "address": "0x10470a2d",
+        "bytes": "2de9f041ddf81c8004460d4616461f46",
+        "what": "NAND page read (id, block, page, column, out, bytes): 0, 0x11 corrected, or an error; ECC-corrected data by DMA",
+        "counterpart": {
+          "old": "0x1044f4d9",
+          "oldBytes": [
+            16,
+            "97030339d072d2516f185fb17b6583396d4fd4a597688174597f28855131f487"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_nand_bad",
+        "address": "0x10470ae1",
+        "bytes": "10b50446fff72afa50b10b4a0b490020eff742fc4ff40061",
+        "what": "NAND bad-block test (id, block): nonzero when marked bad",
+        "counterpart": {
+          "old": "0x1044f58d",
+          "oldBytes": [
+            16,
+            "408042a0adbe44490106de04811996f18bcaa0aa777ee0087ce6ff67d942fe70"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_nand_geometry",
+        "address": "0x10470cf1",
+        "bytes": "f8b51424dde9066544430e4f3c5db4b1",
+        "what": "NAND geometry (id, &total, &block, &page, &spare, &die): reads the compiled descriptor",
+        "counterpart": {
+          "old": "0x1044f79d",
+          "oldBytes": [
+            16,
+            "8e1440570bdc180828e052033f411b6766bf9985284136a5bda0391e018acb1f"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_nor_read",
+        "address": "0x104bf159",
+        "bytes": "2de9f041064600af13480d46904666f34bf8",
+        "what": "up_progmem_read(address, out, bytes): a memcpy from the NOR window under stock's NOR semaphore and raised BASEPRI",
+        "counterpart": {
+          "old": "0x1049d969",
+          "oldBytes": [
+            16,
+            "3db035af9f0c48c59f677df1697d5dabbb2fd7dabbd3c6c727c67dd159e1b657"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_opendir",
+        "address": "0x108434f9",
+        "bytes": "b0b582b0054602af682077f4d3fd0446",
+        "what": "opendir(path)",
+        "counterpart": {
+          "old": "0x107b0925",
+          "oldBytes": [
+            16,
+            "f52016d689b1587af35d72c4a8c6278d0482bd187b8b42d7d7fa6f6f52dfcf15"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_readdir",
+        "address": "0x10843583",
+        "bytes": "98b500af28b96ff4f2ff092303600024",
+        "what": "readdir(dir): {type byte, name} or NULL",
+        "counterpart": {
+          "old": "0x107b09af",
+          "oldBytes": [
+            16,
+            "c47aff9b6450528208d27d4bfd1e0b12254d31e083fb21aba9195f7c4f77a8d6"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_closedir",
+        "address": "0x1084354d",
+        "bytes": "b0b5044600af38b970f40cf809234ff0ff35",
+        "what": "closedir(dir)",
+        "counterpart": {
+          "old": "0x107b0979",
+          "oldBytes": [
+            16,
+            "8ef1954f8408f1610a095b25f748be07e123809cbffd65576714ed2e4a1f21d9"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_ft_select",
+        "address": "0x1051442d",
+        "bytes": "2de9f04f97b0c3680546032b04af13d0",
+        "what": "stock's file sender entry (decoded TransferMessage): answers chunk requests of its own transfer; one BL caller, the call site below",
+        "counterpart": {
+          "old": "0x104f18d5",
+          "oldBytes": [
+            16,
+            "7fb54dfa94416defa7b215d9e90130d6a6025c3ad89181b16648f51b4ef809a0"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_ft_interval",
+        "address": "0x10513867",
+        "bytes": "98b500af0446fbf7ecf828b1fbf7c5f810b92046fbf7e7fc98bd98b5",
+        "what": "stock's file sender helper (units): asks for a GATT connection interval when only GATT is up",
+        "counterpart": {
+          "old": "0x104f0d0f",
+          "oldBytes": [
+            16,
+            "b5f25556a9d1be3f23d5f34ed202b8ccce479d1e07c11826ea586ebd140a097a"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_ft_asked_ldr",
+        "address": "0x10513b5f",
+        "bytes": "9a4b1c70002ed3d05ff141fb984b2046",
+        "what": "an LDR (literal) at the end of stock's sender start that loads the address of the sender's 'start asked for' byte; data, never called",
+        "counterpart": {
+          "old": "0x104f1007",
+          "oldBytes": [
+            16,
+            "5f0b77c7b931ff29a3c7438b0ff6c969b5f7e9d1930cdbdfbd07928406f85796"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_ft_state_ldr",
+        "address": "0x1051418d",
+        "bytes": "6e4b93f8b03223b9dff8e48198f80060",
+        "what": "an LDR (literal) at the top of stock's send call that loads the sender state's address; data, never called",
+        "counterpart": {
+          "old": "0x104f1635",
+          "oldBytes": [
+            16,
+            "711aa8cc44c2d20b75e107a6c3c9936f1ebeb7b815ea95306dea27693140494d"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_rnl_alloc",
+        "address": "0x10526901",
+        "bytes": "b0b5051d84b0b5f5006f02af22d3514b",
+        "what": "rnlink's allocator (bytes): its own pool at 2 KiB and above, else the heap; NULL when full",
+        "counterpart": {
+          "old": "0x10502f6d",
+          "oldBytes": [
+            16,
+            "2b1b5e68dee1131abb94311fe2fd5c489041b2fea4605f01e68f385a80e7614c"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
+      },
+      {
+        "symbol": "stock_rnl_free",
+        "address": "0x10526a89",
+        "bytes": "80b500af48b150f8042c011fb2f5006f",
+        "what": "rnlink's free",
+        "counterpart": {
+          "old": "0x105030f5",
+          "oldBytes": [
+            16,
+            "b76807bc38abea945f741bb8d6b289263a513e8d9ad5d2552e29bbb6491612ac"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
+        }
       }
     ],
     "edits": [
@@ -926,6 +1187,26 @@
             "9d95e49191da83636fc19bc35945eba0c77e642a983b8d2cbd2b280d5b564b5d"
           ],
           "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
+        }
+      },
+      {
+        "role": "Call site dump_select",
+        "offset": "0x38370a",
+        "address": "0x1051370a",
+        "before": "00f08ffe",
+        "pad": 0,
+        "callee": "stock_ft_select",
+        "context": [
+          "00200093084a3d230849a4f7d5fd2046fff734fe2046",
+          "002120460ff043fe0437bd4690bdfdee021800f20218f0b5"
+        ],
+        "counterpart": {
+          "old": "0x104f0bb2",
+          "oldBytes": [
+            16,
+            "83ec33a1001d7c3fc549cadfe91ed38bb4f1b14243f3286956b59ee664e1d567"
+          ],
+          "refusedBy": "Not refused: the rebase rules were not run on this row. Found by its masked bytes. The flash dump ships with the next stock base, not on a 1.0.5.12 tree, so its rows stay out of the 1.0.5.12 to 1.0.6.11 table"
         }
       }
     ]
@@ -1189,6 +1470,24 @@
     },
     {
       "source": "diagnostics-v1/backup_probe.c"
+    },
+    {
+      "source": "dump-v1/dump_codec.c"
+    },
+    {
+      "source": "dump-v1/dump_md5.c"
+    },
+    {
+      "source": "dump-v1/dump_proto.c"
+    },
+    {
+      "source": "dump-v1/dump_core.c"
+    },
+    {
+      "source": "dump-v1/dump_list.c"
+    },
+    {
+      "source": "dump-v1/dump_native.c"
     }
   ],
   "stockZIP": "5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e",

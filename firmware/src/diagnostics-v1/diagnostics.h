@@ -49,6 +49,7 @@
 /* The recovery backup status word (backup_probe.c): the glasses fill it on an explicit status query. */
 #define TD_CAP_BACKUP_STATUS (1u<<17)
 #define TD_CAPS_BACKUP (TD_CAPS_TMG24|TD_CAP_BACKUP_STATUS)
+#define TD_CAPS_FLASH_DUMP (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP)
 /* A state, not a capability: this start runs on the controller file embedded in the AP, because stock could not use
  * /mnt/nand_resource/bt_controller.bin (btc-fallback-v1). Clear on every healthy start. */
 #define TD_STATE_OWN_BTC (1u<<18)
