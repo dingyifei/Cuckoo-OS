@@ -77,6 +77,20 @@ static NSSet<NSString *> *IdentifierWords(void) {
     dispatch_once(&o, ^{ w = [NSSet setWithArray:@[@"sn", @"serial", @"mac", @"uuid", @"udid", @"imei"]]; });
     return w;
 }
+// ONE list for the key rule (TIOWireLogKeyIsSensitive: the words run together, "deviceid", anywhere in a key) and the
+// free-text rule (RedactStringAt's pair pattern: the words joined by an optional _ or -, "device[_-]?id", inside a
+// name before = or :), so the two cannot drift apart. Each entry is one identifier name split into its words.
+// appcert: RayNeo AI 1.0.37's app certificate (appCertWire); keyalias: the name of its Keychain key (keyAlias).
+static NSArray<NSArray<NSString *> *> *IdentifierNames(void) {
+    static NSArray *n; static dispatch_once_t o;
+    dispatch_once(&o, ^{ n = @[@[@"device", @"id"], @[@"account", @"id"], @[@"user", @"id"], @[@"app", @"cert"], @[@"key", @"alias"]]; });
+    return n;
+}
+NSArray<NSString *> *TIOWireLogIdentifierNames(void) {
+    NSMutableArray<NSString *> *out = [NSMutableArray new];
+    for (NSArray<NSString *> *name in IdentifierNames()) [out addObject:[name componentsJoinedByString:@"_"]];
+    return out;
+}
 BOOL TIOWireLogKeyIsSensitive(NSString *key) {
     if (![key isKindOfClass:NSString.class] || !key.length) return NO;
     static NSArray<NSString *> *suffixes; static NSSet<NSString *> *benignKey; static dispatch_once_t o;
@@ -91,9 +105,9 @@ BOOL TIOWireLogKeyIsSensitive(NSString *key) {
         if ([HardWords() containsObject:w] || [IdentifierWords() containsObject:w]) return YES;
         [joined appendString:w];
     }
-    // Device, account and user identifiers: deviceId, device_id, accountId, userId, bindDeviceIdList.
-    // RayNeo AI 1.0.37's app identity: appCertWire (the app certificate) and keyAlias (its Keychain key's name).
-    for (NSString *t in @[@"deviceid", @"accountid", @"userid", @"appcert", @"keyalias"]) if ([joined containsString:t]) return YES;
+    // Device, account and user identifiers and RayNeo AI 1.0.37's app identity (IdentifierNames): deviceId, device_id,
+    // accountId, userId, bindDeviceIdList, appCertWire, keyAlias.
+    for (NSArray<NSString *> *name in IdentifierNames()) if ([joined containsString:[name componentsJoinedByString:@""]]) return YES;
     // A key that is just "id" (id, ID, _id): the stock app passes device identifiers under it. taskId and businessId stay readable.
     if ([joined isEqualToString:@"id"]) return YES;
     // "identifier" alone: CBPeripheral and CBCentral carry the device's ID under it. bundleIdentifier stays readable.
@@ -219,21 +233,26 @@ static NSString *RedactStringAt(NSString *s, int depth) {
     if (lock) return lock;
     s = TIOWireLogScrubIdentifiers(s);
     if (s.length < 7 || s.length > 262144) return s;   // "id=" and the shortest value masked below
-    static NSRegularExpression *bearer, *jwt, *pair; static dispatch_once_t o;
+    static NSRegularExpression *bearer, *jwt, *identity, *pair; static dispatch_once_t o;
     dispatch_once(&o, ^{
         bearer = [NSRegularExpression regularExpressionWithPattern:@"\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}" options:NSRegularExpressionCaseInsensitive error:nil];
         jwt = [NSRegularExpression regularExpressionWithPattern:@"\\beyJ[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]*" options:0 error:nil];
+        // The value shape of RayNeo AI 1.0.37's key alias, app_identity_v2:<digits>:<64 hex>, wherever it appears.
+        identity = [NSRegularExpression regularExpressionWithPattern:@"app_identity_v2:[0-9]+:[0-9A-Fa-f]{64}" options:NSRegularExpressionCaseInsensitive error:nil];
         // name=value, name: value, "name":"value" and the same with escaped quotes, for names that contain a credential word or an
-        // identifier (device_id, device-id, deviceId), and for a name that is just "id", "_id" or "identifier", as CoreBluetooth
+        // identifier (one of IdentifierNames: device_id, device-id, deviceId ... keyAlias), and for a name that is just "id", "_id" or "identifier", as CoreBluetooth
         // prints it: "<CBPeripheral: 0x…, identifier = <UUID>, name = …>" (not valid, grid, task_id or bundleIdentifier).
         // A name with a credential word is looked for once per run of name characters, from its start and as a whole, (?>…): tried
         // again from every position, a long hex or Base64 text held the writer queue for minutes.
-        pair = [NSRegularExpression regularExpressionWithPattern:
-            @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api_?key|app_?key|access_?key|secret_?key|device[_-]?id|account[_-]?id|user[_-]?id|serial(?:_?number)?|mac_?address|uuid)[A-Za-z0-9_-]*)"
+        NSMutableArray<NSString *> *ids = [NSMutableArray new];
+        for (NSArray<NSString *> *name in IdentifierNames()) [ids addObject:[name componentsJoinedByString:@"[_-]?"]];
+        NSString *pattern = [NSString stringWithFormat:
+            @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api_?key|app_?key|access_?key|secret_?key|%@|serial(?:_?number)?|mac_?address|uuid)[A-Za-z0-9_-]*)"
              "|(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9]+_)?(?:sn|mac|imei|udid)|address|bluetooth_?address)"   // whole names: not asn, machine or snapshot
              "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID))"       // deviceMac, glassesSn
-             "(\\\\?\"?\\s*[:=]\\s*(?:Optional\\(\\s*)*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})"
-            options:NSRegularExpressionCaseInsensitive error:nil];
+             "(\\\\?\"?\\s*[:=]\\s*(?:Optional\\(\\s*)*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})",
+            [ids componentsJoinedByString:@"|"]];
+        pair = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];
     });
     NSString *out = s;
     // JSON carried inside a string value: parse it, redact it as a tree, and keep the result only if something changed.
@@ -248,7 +267,7 @@ static NSString *RedactStringAt(NSString *s, int depth) {
             if (b && ![a isEqualToData:b]) out = [[NSString alloc] initWithData:b encoding:NSUTF8StringEncoding] ?: out;
         }
     }
-    for (NSRegularExpression *re in @[bearer, jwt]) {
+    for (NSRegularExpression *re in @[bearer, jwt, identity]) {
         NSArray<NSTextCheckingResult *> *hits = [re matchesInString:out options:0 range:NSMakeRange(0, out.length)];
         if (!hits.count) continue;
         NSMutableString *m = [out mutableCopy];

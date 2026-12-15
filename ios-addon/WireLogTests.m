@@ -1235,10 +1235,65 @@ static void TestAppIdentity(void) {
     assert(keyChannel >= 2 && readableSwitch == 1);
 }
 
+// The app identity inside free text, where no dictionary key names it.
+// The values are made up here and are NOT of the alias shape, so only the name=value rule can catch them: this fails
+// without app_?cert / key_?alias in the free-text rule.
+static void TestAppIdentityFreeText(void) {
+    NSString *cert = @"UkMBAQQq7_Zx-4Lm9q7_Zx-4Lm9q7_Zx-4Lm9q7";
+    NSString *alias = @"alias-made-up-for-the-test-0042";
+    for (NSString *line in @[[NSString stringWithFormat:@"register failed keyAlias=%@ appCertWire=%@", alias, cert],
+                             [NSString stringWithFormat:@"register failed: key_alias: %@, app_cert: %@", alias, cert],
+                             [NSString stringWithFormat:@"{\"keyAlias\":\"%@\",\"appCertWire\":\"%@\"", alias, cert]]) {
+        NSString *out = TIOWireLogJSON(line);
+        assert([out rangeOfString:alias].location == NSNotFound && [out rangeOfString:cert].location == NSNotFound);
+        assert([out hasPrefix:@"register failed"] || [out hasPrefix:@"{"]);
+        NSString *nested = TIOWireLogJSON(@{@"msg": line})[@"msg"];
+        assert([nested rangeOfString:alias].location == NSNotFound && [nested rangeOfString:cert].location == NSNotFound);
+    }
+    // The two rules share one list: every name in it is caught by both, written either way.
+    NSArray<NSString *> *names = TIOWireLogIdentifierNames();
+    assert([names containsObject:@"app_cert"] && [names containsObject:@"key_alias"] && [names containsObject:@"device_id"]);
+    for (NSString *name in names) {
+        NSArray<NSString *> *w = [name componentsSeparatedByString:@"_"];
+        NSString *camel = [w[0] stringByAppendingString:[w[1] capitalizedString]];
+        for (NSString *n in @[name, camel]) {
+            assert(TIOWireLogKeyIsSensitive(n));
+            NSString *out = TIOWireLogJSON([NSString stringWithFormat:@"note %@=abcdefgh1234 end", n]);
+            assert([out rangeOfString:@"abcdefgh1234"].location == NSNotFound && [out hasSuffix:@" end"]);
+        }
+    }
+    // Text that merely mentions the words stays readable.
+    assert([TIOWireLogJSON(@"the key alias list is empty today") isEqualToString:@"the key alias list is empty today"]);
+}
+
+// The key alias by its value shape, app_identity_v2:<digits>:<64 hex>, wherever it appears, with no name before it.
+// This fails without the value-shape rule.
+static void TestAppIdentityShape(void) {
+    NSString *alias = @"app_identity_v2:1:9f3c2a7b5e1d4c6f8a0b2c4d6e8f0a1b3c5d7e9f1a2b3c4d5e6f7a8b9c0d1e2f";
+    NSString *tail = [alias substringFromIndex:18];
+    for (NSString *line in @[[NSString stringWithFormat:@"signing with %@ failed", alias],
+                             [NSString stringWithFormat:@"aliases [%@, %@]", alias, [alias uppercaseString]],
+                             [NSString stringWithFormat:@"%@", alias]]) {
+        NSString *out = TIOWireLogJSON(line);
+        assert([out rangeOfString:tail options:NSCaseInsensitiveSearch].location == NSNotFound);
+        assert([out containsString:@"<redacted len=82>"]);
+        NSArray *inList = TIOWireLogJSON(@[line]);
+        assert([inList[0] rangeOfString:tail options:NSCaseInsensitiveSearch].location == NSNotFound);
+    }
+    assert([TIOWireLogJSON(@"signing with x failed") isEqualToString:@"signing with x failed"]);
+    // Near misses of the shape stay readable: too few hex digits, no digits between the colons.
+    NSString *shortHex = @"app_identity_v2:1:9f3c2a7b5e1d";
+    assert([TIOWireLogJSON(shortHex) isEqualToString:shortHex]);
+    NSString *noDigits = [@"app_identity_v2::" stringByAppendingString:tail];
+    assert([TIOWireLogJSON(noDigits) isEqualToString:noDigits]);
+}
+
 int main(void) {
     @autoreleasepool {
         WatchPattern();
         TestAppIdentity();
+        TestAppIdentityFreeText();
+        TestAppIdentityShape();
         TestNativeNote();
         TestRedaction();
         TestJSON();

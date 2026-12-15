@@ -53,6 +53,9 @@ FOUNDATION_EXPORT BOOL TIOWireLogMethodIsSizeOnly(NSString *method);
 
 // ---- exposed for the host tests ----
 FOUNDATION_EXPORT BOOL TIOWireLogKeyIsSensitive(NSString *key);
+// The identifier names both redaction rules share (device_id ... key_alias, words joined by "_"): the key rule above
+// and the free-text name=value rule. One list, so the two rules cannot drift apart.
+FOUNDATION_EXPORT NSArray<NSString *> *TIOWireLogIdentifierNames(void);
 // user_<digits> -> user_<n>, and app container UUIDs in paths -> <uuid>. Applied to every recorded string.
 FOUNDATION_EXPORT NSString *TIOWireLogScrubIdentifiers(NSString *s);
 // Glasses protocol frames keep their payload/data bytes in full (up to 64 KiB): rayneonet_sendMessage calls and
