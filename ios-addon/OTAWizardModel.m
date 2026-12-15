@@ -59,8 +59,23 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     TIOOTACheck directory = source[@"directoryOK"] == nil ? TIOOTACheckPending :
         [source[@"directoryOK"] boolValue] ? TIOOTACheckOK : TIOOTACheckFail;
 
+    // The C40 stops. An unknown host (flash knownHost NO) and an unrecognised update request (feed foreignRequests
+    // above 0) last for the whole launch, so they hold the wizard at step 1. A foreign package (flash stops, from the
+    // last check) is shown but does not hold it: opening the download and authorizing check the folder again, and
+    // both refuse while it is there. A missing key here shows nothing; the actions themselves fail closed.
+    NSArray *stops = [flash[@"stops"] isKindOfClass:NSArray.class] ? flash[@"stops"] : @[];
+    BOOL unknownHost = [flash[@"knownHost"] isEqual:@NO];
+    BOOL foreignRequest = [feed[@"foreignRequests"] isKindOfClass:NSNumber.class] && [feed[@"foreignRequests"] unsignedIntegerValue] > 0;
+    BOOL lasting = unknownHost || foreignRequest;
+    TIOOTACheck stop = lasting || stops.count ? TIOOTACheckFail : TIOOTACheckOK;
+    NSMutableArray<NSString *> *stopKinds = [NSMutableArray array];
+    if (unknownHost) [stopKinds addObject:@"host"];
+    if (foreignRequest) [stopKinds addObject:@"request"];
+    for (id s in stops) if ([s isKindOfClass:NSDictionary.class] && [s[@"stop"] isKindOfClass:NSString.class] && ![stopKinds containsObject:s[@"stop"]]) [stopKinds addObject:s[@"stop"]];
+    id firstMessage = [stops.firstObject isKindOfClass:NSDictionary.class] ? stops.firstObject[@"message"] : nil;
+
     BOOL canDownload = package == TIOOTACheckOK && downloadSource == TIOOTACheckOK &&
-        protect == TIOOTACheckOK && stage == 0;
+        protect == TIOOTACheckOK && stage == 0 && !lasting;
     BOOL canContinue = canDownload && autoUpdate == TIOOTACheckOK;
     BOOL canAuthorize = canContinue && version == TIOOTACheckOK && directory == TIOOTACheckOK && stage == 0;
     // On the full host the stock firmware page offers an update only while the loopback feed serves one,
@@ -79,7 +94,8 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
         @"validatedSlices": Number(flash[@"validatedSlices"], @0),
         @"failure": [flash[@"failure"] isKindOfClass:NSString.class] ? flash[@"failure"] : @"",
         @"canDownload": @(canDownload), @"canContinueFromCheck": @(canContinue),
-        @"canAuthorize": @(canAuthorize), @"suggestedStep": @(suggestedStep)
+        @"canAuthorize": @(canAuthorize), @"suggestedStep": @(suggestedStep),
+        @"stop": @(stop), @"stopKinds": stopKinds, @"stopMessage": [firstMessage isKindOfClass:NSString.class] ? firstMessage : @""
     };
 }
 

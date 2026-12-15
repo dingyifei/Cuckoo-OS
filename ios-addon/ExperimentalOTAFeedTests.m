@@ -34,7 +34,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     TIOExperimentalOTAFeed *feed=[TIOExperimentalOTAFeed new];assert([feed startOnPort:0 error:&error]);uint16_t port=feed.port;assert(port);
     TIOExperimentalOTAFeed *duplicate=[TIOExperimentalOTAFeed new];assert(![duplicate startOnPort:port error:&error]);assert(!duplicate.port);
     NSString *path=[@"/g/xxxxxxxA78p2M?packageType=firmware&packageName=strix%20OS&glassesType=S3&deviceType=iOS&versionCode=" stringByAppendingString:Accepted()[0]];assert(Query(port,path)[@"data"]==NSNull.null);
-    // A request the server does not recognise is counted, by field names only, for the life of the process.
+    // C40 stop 2: a request the server does not recognise is counted, by field names only, for the life of the process.
     assert([feed.status[@"foreignRequests"] intValue]==0);
     assert(Query(port,@"/g/xxxxxxxxxxCCXhB?sn=TEST_ONLY")[ @"data"]==NSNull.null);
     assert([feed.status[@"foreignRequests"] intValue]==1&&[feed.status[@"lastForeignRequest"][@"fieldNames"] isEqual:@[@"sn"]]&&[feed.status[@"lastForeignRequest"][@"route"] isEqual:@"query-b"]);
@@ -90,10 +90,14 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert(![feed armArchive:stockFile package:TIOOTAPackageAt(1) generation:generation lifetime:60 error:&error]);
     assert(TIOOTASelectPackage(0,&error));assert(![feed.status[@"armed"] boolValue]);assert(Query(port,path)[@"data"]==NSNull.null);
     assert(!TIOOTASelectPackage(2,&error)&&TIOOTASelectedPackageIndex()==0);
-    // Requests the server does not recognise (no fields, a field twice, another glasses type) get no offer and are counted.
+    // C40 stop 2 with the window open: each request the server does not recognise (no fields, a field twice, another
+    // glasses type) gets no offer, closes the window and is counted; the download address stops answering.
     NSUInteger before=[feed.status[@"foreignRequests"] unsignedIntegerValue];
     for(NSString *wrong in @[@"/g/xxxxxxxA78p2M",[path stringByAppendingString:@"&packageType=firmware"],[path stringByReplacingOccurrencesOfString:@"S3" withString:@"OTHER"]]){
-        assert(Query(port,wrong)[@"data"]==NSNull.null);assert([feed.status[@"foreignRequests"] unsignedIntegerValue]==++before);
+        assert([feed armArchive:file lifetime:60 error:&error]);NSString *url=[NSURL URLWithString:Query(port,path)[@"data"][@"downloadUrl"]].path;
+        assert(Query(port,wrong)[@"data"]==NSNull.null);assert(![feed.status[@"armed"] boolValue]);
+        assert([Fetch(port,@"GET",url,@"")[@"code"] intValue]==404);assert(Query(port,path)[@"data"]==NSNull.null);
+        assert([feed.status[@"foreignRequests"] unsignedIntegerValue]==++before);
     }
     assert([feed.status[@"lastForeignRequest"][@"kind"] isEqual:@"unknown"]);
 #else
@@ -157,5 +161,5 @@ int main(int argc,const char **argv){@autoreleasepool{
     }
 #endif
     [feed stop];assert(!feed.port);assert(![feed.status[@"armed"] boolValue]);assert(![feed.status[@"running"] boolValue]);
-    NSLog(@"PASS: unrecognised requests counted by field names, the request and reply records; loopback-only feed, the selected package only (window closed by a change of selection, stock served as Stock 1.0.6.11 with its own size and MD5), default no update, production gate / test-only transfer, strict HTTP, pinned bytes, expiry, revocation; no glasses IO");
+    NSLog(@"PASS: C40 stop 2 (unrecognised requests counted by field names, an open window closed) and the request and reply records; loopback-only feed, the selected package only (window closed by a change of selection, stock served as Stock 1.0.6.11 with its own size and MD5), default no update, production gate / test-only transfer, strict HTTP, pinned bytes, expiry, revocation; no glasses IO");
 }return 0;}

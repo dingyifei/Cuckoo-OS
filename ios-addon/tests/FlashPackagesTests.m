@@ -40,7 +40,7 @@ NSDictionary *TMG4HostInfo(void){return Host;}
 NSDictionary *TMG4Prefs(void){return Prefs;}
 BOOL TDPPhonePauseForOTA(void){return YES;}
 const struct mach_header *TMG4MainImage(void){return Image;}
-NSDictionary *TIOExperimentalOTAFeedStatus(void){return @{@"bootstrapEligible":@YES,@"running":@YES,@"healthPassed":@YES};}
+NSDictionary *TIOExperimentalOTAFeedStatus(void){return @{@"bootstrapEligible":@YES,@"running":@YES,@"healthPassed":@YES,@"foreignRequests":@0};}
 #if TIO_TEST_PACKAGE_TABLE
 // The test-only package table (test.py substitutes it into a copy of ExperimentalOTA.m): the real packages, with the
 // stock package accepting only 1.0.6.11, because both real lists are equal.

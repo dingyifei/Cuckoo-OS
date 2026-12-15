@@ -1463,6 +1463,8 @@ static const TIOStringRow Rows[]={
     {"ota.passed.many","%ld checks passed","%ld 项检查已通过"},
     {"ota.passed.one","1 check passed","1 项检查已通过"},
     {"ota.passed.show","Show","展开"},
+    {"ota.stop.host","This RayNeo AI version isn't one the transfer guard knows; firmware install stays off.","传输保护不认识此 RayNeo AI 版本；固件安装保持关闭。"},
+    {"ota.stop.request","The local update server got %lu update request(s) it doesn't recognise; firmware install stays off until RayNeo restarts. Export the log.","本机升级服务收到 %lu 个无法识别的升级请求；重启 RayNeo 前固件安装保持关闭。请导出日志。"},
     {"ota.summary.ready","Ready to continue","可以继续"},
     {"ota.version.accepted","Read · %@ accepts it","已读取 · %@ 可安装"},
     {"ota.protect.fail","Not active on this version","此版本未生效"},

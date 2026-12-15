@@ -188,8 +188,30 @@ static void CheckFullHost(void) {
     assert([TIOOTAWizardSnapshot(Changed(full, @"flash", @"armed", @NO))[@"canAuthorize"] boolValue]);
 }
 
+// The C40 stops in the wizard: an unknown host and an unrecognised update request hold every step; a foreign package
+// from the last check is shown with its message but leaves the actions to check again; no stop, nothing changes.
+static void CheckStops(void) {
+    NSDictionary *base = TIOOTAWizardFixture(@"ready-authorize");
+    NSDictionary *clear = TIOOTAWizardSnapshot(base);
+    assert([clear[@"stop"] integerValue] == TIOOTACheckOK && [clear[@"stopKinds"] count] == 0 && [clear[@"stopMessage"] isEqual:@""] && [clear[@"canAuthorize"] boolValue]);
+    assert([TIOOTAWizardSnapshot(Changed(base, @"flash", @"knownHost", @YES))[@"canAuthorize"] boolValue]);
+    assert([TIOOTAWizardSnapshot(Changed(base, @"feed", @"foreignRequests", @0))[@"canAuthorize"] boolValue]);
+    for (NSDictionary *inputs in @[Changed(base, @"flash", @"knownHost", @NO), Changed(base, @"feed", @"foreignRequests", @2)]) {
+        NSDictionary *s = TIOOTAWizardSnapshot(inputs);
+        assert([s[@"stop"] integerValue] == TIOOTACheckFail && [s[@"stopKinds"] count] == 1);
+        assert(![s[@"canDownload"] boolValue] && ![s[@"canContinueFromCheck"] boolValue] && ![s[@"canAuthorize"] boolValue] && [s[@"suggestedStep"] integerValue] == 1);
+    }
+    NSDictionary *package = @{@"stop":@"package", @"names":@[@"Strix_OS_1.0.8.1"], @"message":@"m"};
+    NSDictionary *s = TIOOTAWizardSnapshot(Changed(base, @"flash", @"stops", @[package]));
+    assert([s[@"stop"] integerValue] == TIOOTACheckFail && [s[@"stopKinds"] isEqual:@[@"package"]] && [s[@"stopMessage"] isEqual:@"m"] && [s[@"canAuthorize"] boolValue]);
+    s = TIOOTAWizardSnapshot(Changed(Changed(base, @"flash", @"stops", @[package]), @"flash", @"knownHost", @NO));
+    assert([s[@"stopKinds"] isEqual:(@[@"host", @"package"])] && ![s[@"canAuthorize"] boolValue]);
+    assert([TIOOTAWizardSnapshot(Changed(base, @"flash", @"stops", @"junk"))[@"stop"] integerValue] == TIOOTACheckOK);
+}
+
 int main(void) {
     @autoreleasepool {
+        CheckStops();
         CheckFixtures();
         CheckFullHost();
         CheckDownloadStep();

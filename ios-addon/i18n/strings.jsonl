@@ -2852,3 +2852,5 @@
 {"key":"backup.checkFailed","en":"Could not be checked","zh":"无法检查"}
 {"key":"backup.reason.older","en":"Last answer read %@. Refresh to ask the glasses again.","zh":"上次读取回答的时间：%@。请刷新以重新询问眼镜。"}
 {"key":"runtime.bluetooth.spareOlder","en":"Running on the spare Bluetooth file when last read, %@","zh":"上次读取时（%@）正在使用备用蓝牙文件运行"}
+{"key": "ota.stop.host", "en": "This RayNeo AI version isn't one the transfer guard knows; firmware install stays off.", "zh": "传输保护不认识此 RayNeo AI 版本；固件安装保持关闭。"}
+{"key": "ota.stop.request", "en": "The local update server got %lu update request(s) it doesn't recognise; firmware install stays off until RayNeo restarts. Export the log.", "zh": "本机升级服务收到 %lu 个无法识别的升级请求；重启 RayNeo 前固件安装保持关闭。请导出日志。"}

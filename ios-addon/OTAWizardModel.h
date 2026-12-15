@@ -24,6 +24,8 @@ typedef NS_ENUM(NSInteger, TIOOTAPhase) {
 FOUNDATION_EXPORT TIOAutoUpdateState TIOOTAAutoUpdateState(NSDictionary *prefs);
 FOUNDATION_EXPORT NSUInteger TIOOTAAutoUpdateKeyCount(NSDictionary *prefs);
 FOUNDATION_EXPORT BOOL TIOOTAAutoUpdateFixable(NSDictionary *prefs);
+// The snapshot also carries stop (TIOOTACheckFail while a C40 stop stands), stopKinds (host, request, package) and
+// stopMessage (the last check's first message); an unknown host or an unrecognised request blocks every step.
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs);
 FOUNDATION_EXPORT NSString *TIOOTAWizardHubStatusKey(NSDictionary *snapshot);
 // Step 2 (download) buttons for a snapshot: primary/secondary are string keys (secondary absent when hidden),

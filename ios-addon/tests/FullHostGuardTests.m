@@ -232,7 +232,7 @@ int main(int argc,char **argv){@autoreleasepool{
     // C40 stop 3: a RayNeo AI version the guard does not know (another version and build, no markers, another image:
     // 1.0.37 today) is neither host, and in every build, whatever its flags, it gets the download-only refusal: the
     // empty version query passes, every other business-9 frame and every OTA file call is refused, other businesses
-    // pass. Authorization is refused at the host check.
+    // pass. Authorization is refused at the host check, and the stops name the host.
     for(NSArray *vb in @[@[TFH_NEAR_VERSION,TFH_NEAR_BUILD],@[@"1.0.37",@"1"]]){
         Host=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":vb[0],@"CFBundleVersion":vb[1]};
         Image=FakeImage(@"00000000-0000-0000-0000-000000000004");
@@ -244,6 +244,8 @@ int main(int argc,char **argv){@autoreleasepool{
         for(NSString *m in @[@"rayneonet_sendFile",@"rayneonet_startOta",@"rayneonet_upgrade"])assert(TIOOTAFlashBlockCall(@{@"method":m,@"arguments":@{@"path":@"/tmp/x.zip"}}));
         assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@20,@"deviceId":@"fixture-peer",@"payload":Frame(4,@{@"Mode":@2},nil)}}));
         assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_connect",@"arguments":@{}}));
+        NSArray *stops=TIOOTAStopsIn([NSURL fileURLWithPath:[Home stringByAppendingPathComponent:@"no-ota"]],@{@"foreignRequests":@0},NO);
+        assert(stops.count==1&&[stops[0][@"stop"] isEqual:@"host"]&&![TIOOTAFlashStatus()[@"knownHost"] boolValue]);
     }
     // Another app altogether (not RayNeo AI) is not guarded at all by a build without flashing, as before.
     Host=@{@"CFBundleIdentifier":@"com.example.other",@"CFBundleShortVersionString":@"1.0.37",@"CFBundleVersion":@"1"};

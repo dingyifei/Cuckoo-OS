@@ -391,6 +391,26 @@ BOOL TIOOTAFullHost(void){
 BOOL TIOOTARayNeoHost(void){return [NSBundle.mainBundle.infoDictionary[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"];}
 // A host whose OTA guard profile this build knows: the download-only or the full 1.0.21 host.
 BOOL TIOOTAKnownHost(void){return TIOOTADownloadOnlyHost()||TIOOTAFullHost();}
+// ---- the C40 stops, checked before the download window opens and again at authorization ----
+static NSArray<NSDictionary *> *LastStops;
+NSURL *TIOOTAAppDownloadFolder(void){return [NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/ota"] isDirectory:YES];}
+NSArray<NSDictionary *> *TIOOTAStopsIn(NSURL *otaRoot,NSDictionary *feed,BOOL afterDownload){
+    NSMutableArray<NSDictionary *> *stops=[NSMutableArray new];
+    // 3. A host the guard does not know.
+    if(!TIOOTAKnownHost())[stops addObject:@{@"stop":@"host",@"message":TIOText(@"ota.stop.host")}];
+    // 2. An update request the local server did not recognise, in this process (the count is never reset).
+    NSUInteger requests=0;
+    if(![feed isKindOfClass:NSDictionary.class]||!Number(feed[@"foreignRequests"],&requests)||requests)
+        [stops addObject:@{@"stop":@"request",@"count":@(requests),@"message":[NSString stringWithFormat:TIOText(@"ota.stop.request"),(unsigned long)MAX(requests,(NSUInteger)1)]}];
+    (void)otaRoot;(void)afterDownload;   // the download folder is read by stop 1, which comes later
+    @synchronized(NSProcessInfo.processInfo){LastStops=[stops copy];}
+    return stops;
+}
+BOOL TIOOTACheckStops(BOOL afterDownload,NSError **error){
+    NSArray<NSDictionary *> *stops=TIOOTAStopsIn(TIOOTAAppDownloadFolder(),TIOExperimentalOTAFeedStatus(),afterDownload);
+    if(!stops.count)return YES;
+    Error(error,stops[0][@"message"]);return NO;
+}
 // The file-call rule: an addon scoped sender, then the stock teleprompter shape (only at stage 0), else TIOOTAFileCallBlocked.
 static BOOL FileCallBlock(NSString *method,id args,NSDictionary **teleprompter){
     // The pinned files path uses business 9 frames, never sendFile / ZIP mode.
@@ -495,10 +515,13 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     if(!package){Error(error,TIOText(@"ota.package.unknown"));return NO;}
     if(!device.length||!version.length||![package[@"acceptOsVersions"] containsObject:version]){Error(error,[NSString stringWithFormat:TIOText(@"ota.version.recheck"),package[@"acceptVersionsText"]]);return NO;}
     NSURL *dir=[NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:[@"Library/Application Support/ota/" stringByAppendingString:TIO_FW_OTA_FOLDER]] isDirectory:YES];
+    // The C40 stops: an unrecognised update request or an unknown host refuses.
+    if(!TIOOTACheckStops(YES,error))return NO;
     return [Current() prepareDirectory:dir package:index device:device uptime:NSProcessInfo.processInfo.systemUptime error:error];
 }
 BOOL TIOOTAFlashCancel(void){return [Current() cancel];}
 NSDictionary *TIOOTAFlashStatus(void){NSMutableDictionary *s=[[Current() status] mutableCopy];s[@"flashBuild"]=@(TIOOTAFlashBuild());s[@"fullHost"]=@(TIOOTAFullHost());
-    @synchronized(NSProcessInfo.processInfo){s[@"refusedFrames"]=@(RefusedFrames);if(LastRefused)s[@"lastRefusedFrame"]=LastRefused;}s[@"automaticUpdateDisabled"]=@(TIOOTAAutoUpdateDisabled(NSUserDefaults.standardUserDefaults.dictionaryRepresentation));NSUInteger index=TIOOTASelectedPackageIndex();NSDictionary *package=TIOOTAPackageAt(index);s[@"selectedPackageIndex"]=@(index);s[@"selectedPackage"]=package[@"name"]?:@"";
+    @synchronized(NSProcessInfo.processInfo){s[@"refusedFrames"]=@(RefusedFrames);if(LastRefused)s[@"lastRefusedFrame"]=LastRefused;s[@"stops"]=LastStops?:@[];}
+    s[@"knownHost"]=@(TIOOTAKnownHost());s[@"automaticUpdateDisabled"]=@(TIOOTAAutoUpdateDisabled(NSUserDefaults.standardUserDefaults.dictionaryRepresentation));NSUInteger index=TIOOTASelectedPackageIndex();NSDictionary *package=TIOOTAPackageAt(index);s[@"selectedPackageIndex"]=@(index);s[@"selectedPackage"]=package[@"name"]?:@"";
     // A version read counts for the wizard only when the selected package accepts the version it reported.
     @synchronized(NSProcessInfo.processInfo){s[@"recentTargetVersionRead"]=@(ObservedDevice.length>0&&ObservedVersion.length>0&&[package[@"acceptOsVersions"] containsObject:ObservedVersion]);}return s;}

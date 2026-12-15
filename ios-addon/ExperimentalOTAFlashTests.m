@@ -52,8 +52,18 @@ int main(int argc,const char **argv){@autoreleasepool{
     }
     NSMutableData *dup=[start mutableCopy];V(dup,16);V(dup,4);assert(!TIOOTAFrame(dup));assert(!TIOOTAFrame([NSData dataWithBytes:"\x08\x81\x00\x10\x04" length:5]));
     assert(!TIOOTAFlashBuild());assert(!TIOOTAFlashProtected());assert(!TIOOTAFlashAuthorize(nil));
-    // C40 stop 3 on this test binary, which is no host and not RayNeo AI: the guard is not involved, as before.
+    // The C40 stops on this test binary, which is no host: the host stop always, then a request stop for a feed
+    // status that lacks the count or counts one.
     assert(!TIOOTARayNeoHost()&&!TIOOTAKnownHost());
+    // Not RayNeo AI and not a flash build: the guard is not involved at all, as before.
     assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@9,@"deviceId":@"TEST_DEVICE",@"payload":start}}));
+    NSString *ota=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];NSURL *otaURL=[NSURL fileURLWithPath:ota];
+    NSArray *stops=TIOOTAStopsIn(otaURL,@{@"foreignRequests":@0},NO);assert(stops.count==1&&[stops[0][@"stop"] isEqual:@"host"]&&[stops[0][@"message"] length]);
+    stops=TIOOTAStopsIn(otaURL,@{},NO);assert(stops.count==2&&[stops[1][@"stop"] isEqual:@"request"]);
+    stops=TIOOTAStopsIn(otaURL,@{@"foreignRequests":@3},YES);assert(stops.count==2&&[stops[1][@"count"] intValue]==3);
+    stops=TIOOTAStopsIn(otaURL,(NSDictionary *)@[],YES);assert(stops.count==2&&[stops[1][@"stop"] isEqual:@"request"]);
+    assert([[TIOOTAFlashStatus()[@"stops"] valueForKey:@"stop"] isEqual:(@[@"host",@"request"])]&&![TIOOTAFlashStatus()[@"knownHost"] boolValue]);
+    NSError *stopError=nil;assert(!TIOOTACheckStops(NO,&stopError)&&stopError.localizedDescription.length);
+    (void)ota;
     NSLog(@"PASS: closed by default, 900s grant, device binding, Mode 2 only, version/manifest ordering, all %lu slices (%lu bytes) match frozen TMG3, old AP MD5 and changed chunks rejected; no device IO",(unsigned long)slices,(unsigned long)total);
 }return 0;}

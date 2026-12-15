@@ -15,7 +15,7 @@
 #include <assert.h>
 static NSString *Home;
 static NSTimeInterval Now=100;
-static BOOL Idle=YES,Healthy=YES;
+static BOOL Idle=YES,Healthy=YES;static id ForeignRequests=@0;
 static NSDictionary *Prefs,*Host;
 static const struct mach_header *Image;
 NSString *TMG4Home(void){return Home;}
@@ -30,12 +30,13 @@ static const struct mach_header *FakeImage(NSString *uuid){
     f->u.cmd=LC_UUID;f->u.cmdsize=sizeof(struct uuid_command);[[[NSUUID alloc]initWithUUIDString:uuid] getUUIDBytes:f->u.uuid];
     return (const struct mach_header *)f;
 }
-NSDictionary *TIOExperimentalOTAFeedStatus(void){return @{@"bootstrapEligible":@YES,@"running":@YES,@"healthPassed":@(Healthy)};}
+NSDictionary *TIOExperimentalOTAFeedStatus(void){NSMutableDictionary *s=[@{@"bootstrapEligible":@YES,@"running":@YES,@"healthPassed":@(Healthy)} mutableCopy];if(ForeignRequests)s[@"foreignRequests"]=ForeignRequests;return s;}
 static void Var(NSMutableData *d,NSUInteger n){do{uint8_t b=n&127;n>>=7;if(n)b|=128;[d appendBytes:&b length:1];}while(n);}
 static NSData *Frame(unsigned type,id json,NSData *binary){NSMutableData *d=[NSMutableData new];Var(d,8);Var(d,1);Var(d,16);Var(d,type);if(json){NSData *j=[NSJSONSerialization dataWithJSONObject:json options:0 error:nil];Var(d,26);Var(d,j.length);[d appendData:j];}if(binary){Var(d,34);Var(d,binary.length);[d appendData:binary];}return d;}
 static void Observe(NSString *version,BOOL confirmed,NSString *peer){TIOOTAFlashObserveEvent(@{@"eventType":@"messageReceived",@"message":@{@"businessId":@9,@"deviceId":peer,@"payload":Frame(1,@{@"OsVersion":version,@"OtaValidationConfirmed":@(confirmed)},nil)}});}
 static BOOL Send(unsigned type,id json,NSData *binary,NSString *peer){return !TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@9,@"deviceId":peer,@"payload":Frame(type,json,binary)}});}
 static NSDictionary *Snapshot(BOOL directory){return TIOOTAWizardSnapshot(@{@"flash":TIOOTAFlashStatus(),@"feed":TIOExperimentalOTAFeedStatus(),@"guard":TIOOTAGuardStatus(),@"prefs":Prefs?:@{},@"packageOK":@YES,@"directoryOK":@(directory)});}
+static void Refused(void);static void Stopped(NSString *stop,NSString *messagePrefix);static NSString *Prefix(NSString *key);
 // Folder collision: the official folder holds other bytes of the same names (RayNeo's own download of the
 // target version, here the stock ZIP of the release's base, argv[2]/stock). Authorization is refused with the
 // member message, nothing is modified, and putting the release back makes it pass again.
@@ -71,6 +72,18 @@ static void Collide(NSString *directory,NSString *stock,BOOL (^authorize)(NSErro
     assert([fm removeItemAtPath:extra error:nil]);
 }
 static void Refused(void){NSError *e=nil;assert(!TIOOTAFlashAuthorize(&e)&&e&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);}
+// C40 stops at authorization: refused with the stop's message, the stop named in the status, the wizard unable to go
+// on, nothing in the folder changed; the stage stays 0.
+static void Stopped(NSString *stop,NSString *messagePrefix){
+ NSError *e=nil;assert(!TIOOTAFlashAuthorize(&e)&&e&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
+ assert([e.localizedDescription hasPrefix:messagePrefix]);
+ NSArray *stops=TIOOTAFlashStatus()[@"stops"];assert(stops.count>=1&&[stops[0][@"stop"] isEqual:stop]);
+ NSDictionary *snap=Snapshot(YES);assert([snap[@"stop"]intValue]==TIOOTACheckFail&&[snap[@"stopKinds"] containsObject:stop]&&[snap[@"stopMessage"] isEqual:e.localizedDescription]);
+ // A live unrecognised request holds the wizard; a foreign package is checked again by the action itself.
+ if([ForeignRequests isEqual:@1])assert(![snap[@"canAuthorize"]boolValue]&&![snap[@"canDownload"]boolValue]&&![snap[@"canContinueFromCheck"]boolValue]);
+ if([stop isEqual:@"package"])assert([snap[@"canAuthorize"]boolValue]);
+}
+static NSString *Prefix(NSString *key){NSString *t=TIOText(key);NSRange r=[t rangeOfString:@"%"];return r.location==NSNotFound?t:[t substringToIndex:r.location];}
 int main(int argc,char **argv){@autoreleasepool{
  assert(argc==4);NSString *version=@(argv[3]);assert([TRPAccepted() containsObject:version]&&[TIO_FW_ACCEPTED_OS_VERSIONS isEqual:TRPAccepted()]&&[TIO_FW_OTA_FOLDER isEqual:TRPFolder]);
  Home=[@(argv[2])stringByAppendingPathComponent:NSUUID.UUID.UUIDString];NSString *directory=[Home stringByAppendingPathComponent:[@"Library/Application Support/ota/" stringByAppendingString:TRPFolder]];NSFileManager *fm=NSFileManager.defaultManager;
@@ -115,6 +128,11 @@ int main(int argc,char **argv){@autoreleasepool{
  Host=validHost;const struct mach_header *pinned=Image;Image=FakeImage(@"00000000-0000-0000-0000-000000000001");
  {NSError *e=nil;assert(!TIOOTAFlashAuthorize(&e)&&[e.localizedDescription isEqual:TIOText(@"ota.authorize.host")]);}Image=pinned;
  NSString *ap=[directory stringByAppendingPathComponent:@"nuttx_ap.bin"];NSMutableData *bytes=[[NSData dataWithContentsOfFile:ap]mutableCopy];NSData *original=[bytes copy];((uint8_t *)bytes.mutableBytes)[50]^=1;assert([bytes writeToFile:ap atomically:YES]);Refused();assert([original writeToFile:ap atomically:YES]);
+ // C40 stop 2: an update request the local server did not recognise, or a feed status without the count, refuses.
+ ForeignRequests=@1;Stopped(@"request",Prefix(@"ota.stop.request"));ForeignRequests=nil;Stopped(@"request",Prefix(@"ota.stop.request"));
+ ForeignRequests=@"0";Stopped(@"request",Prefix(@"ota.stop.request"));ForeignRequests=@0;
+ // C40 stop 3 does not apply here: the full 1.0.21 host is known. (The unknown host is refused earlier, at the host check.)
+ assert([TIOOTAFlashStatus()[@"knownHost"] boolValue]);
  // One explicit confirmation boundary invokes the existing authorizer once.
  // Stage1 then makes the wizard's authorize action unavailable; no new UI or
  // policy confirmation path is introduced by the TMG2 compatibility removal.

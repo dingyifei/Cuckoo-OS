@@ -45,7 +45,7 @@ static NSArray<NSURLQueryItem *> *QueryItems(NSString *target){
 // codes: the accepted current-version query codes of the selected package. "firmware" is a firmware check for glasses
 // the package accepts; "firmware-other" the same check for any other version (answered with no offer); "app" an app
 // check; "invalid" (a field twice, an unreadable target) and "unknown" (any other shape) are requests this server does
-// not recognise.
+// not recognise: C40 stop 2.
 static NSString *QueryKind(NSString *target,NSArray *codes){
     NSArray<NSURLQueryItem *> *items=QueryItems(target);if(!items)return @"invalid";
     NSMutableDictionary *params=[NSMutableDictionary new];for(NSURLQueryItem *item in items)params[item.name]=item.value?:@"";
@@ -125,8 +125,8 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
     NSTimeInterval _deadline;
     NSUInteger _queries, _downloads, _rejected;
     NSUInteger _firmwareQueries, _appQueries, _unknownQueries;
-    // Requests on the query addresses this server does not recognise (unknown or invalid), counted for the life of the
-    // process, and the field names of the last one.
+    // C40 stop 2: requests on the query addresses this server does not recognise (unknown or invalid), counted for
+    // the life of the process, and the field names of the last one.
     NSUInteger _foreignRequests, _otherVersionQueries;
     NSDictionary *_lastForeignRequest;
 }
@@ -246,11 +246,12 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
             NSString *kind=QueryKind(target,package[@"acceptQueryCodes"]);if([kind isEqual:@"firmware"])_firmwareQueries++;else if([kind isEqual:@"app"])_appQueries++;else _unknownQueries++;
             queryKind=kind;
             if([kind isEqual:@"firmware-other"])_otherVersionQueries++;
-            // A request this server does not recognise is counted and remembered (by field names only) for the rest
-            // of the process.
+            // C40 stop 2: a request this server does not recognise closes an open download window and is remembered
+            // (by field names only) for the rest of the process; preparation and authorization refuse while it stands.
             if(ForeignKind(kind)){_foreignRequests++;NSMutableArray *names=[NSMutableArray new];
                 for(NSURLQueryItem *item in QueryItems(target)?:@[])if(names.count<32)[names addObject:Clip(item.name,40)];
-                _lastForeignRequest=@{@"kind":kind,@"route":Route([[target componentsSeparatedByString:@"?"] firstObject],nil,TIO_FW_OTA_FOLDER),@"fieldNames":names};}
+                _lastForeignRequest=@{@"kind":kind,@"route":Route([[target componentsSeparatedByString:@"?"] firstObject],nil,TIO_FW_OTA_FOLDER),@"fieldNames":names};
+                _archive=nil;_token=nil;_md5=nil;_package=nil;_deadline=0;}
             if(_archive&&[kind isEqual:@"firmware"]){
                 // The name and text RayNeo shows for the update: the stock package is named as plain stock firmware.
                 BOOL stock=[package[@"kind"] isEqual:@"STOCK"];
@@ -323,7 +324,7 @@ static BOOL EnsureFeedListening(void){
     }
 }
 NSDictionary *TIOExperimentalOTAFeedStatus(void){
-    @synchronized(NSProcessInfo.processInfo){NSMutableDictionary *s=[(SharedFeed.status?:@{@"running":@NO,@"armed":@NO,@"armingCompiledIn":@NO}) mutableCopy];
+    @synchronized(NSProcessInfo.processInfo){NSMutableDictionary *s=[(SharedFeed.status?:@{@"running":@NO,@"armed":@NO,@"armingCompiledIn":@NO,@"foreignRequests":@0}) mutableCopy];
         s[@"bootstrapEligible"]=@(BootstrapEligible);s[@"startAttempts"]=@(StartAttempts);s[@"startErrorCode"]=@(StartErrorCode);
         s[@"reason"]=BootstrapFailure?:@"";s[@"launchID"]=LaunchID?:@"";s[@"processIdentifier"]=@(NSProcessInfo.processInfo.processIdentifier);s[@"healthPassed"]=@(HealthPassed);s[@"healthCheckedAt"]=@(HealthCheckedAt);return s;}
 }
@@ -332,6 +333,9 @@ BOOL TIOBeginExperimentalOTAPreparation(NSError **error){
     if([TIOOTAFlashStatus()[@"stage"] integerValue]!=0){if(error)*error=FeedError(TIOText(@"已有授权或升级会话，未重建下载来源；不要重启或重复授权。"));return NO;}
     if(!EnsureFeedListening()){if(error)*error=FeedError(BootstrapFailure?:TIOText(@"本机来源尚未启动，未开放下载。"));TIORefreshExperimentalOTAReport();return NO;}
     ScheduleHealthCheck();
+    // The C40 stops before the download window opens: an unknown host, an unrecognised update request, or a foreign
+    // package in the app's download folder (the release's own folder and ZIP are about to be replaced).
+    if(!TIOOTACheckStops(NO,error)){TIORefreshExperimentalOTAReport();return NO;}
     // The selected package's own ZIP in the addon's store (the wizard copied it there from the bundle and checked it).
     // The window is opened for this package and this selection generation only.
     NSUInteger generation=TIOOTASelectionGeneration();NSDictionary *package=TIOOTASelectedPackage();

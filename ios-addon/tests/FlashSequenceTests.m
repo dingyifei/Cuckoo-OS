@@ -41,7 +41,7 @@ NSDictionary *TMG4HostInfo(void){return Host;}
 NSDictionary *TMG4Prefs(void){return Prefs;}
 BOOL TDPPhonePauseForOTA(void){return YES;}
 const struct mach_header *TMG4MainImage(void){return Image;}
-NSDictionary *TIOExperimentalOTAFeedStatus(void){return @{@"bootstrapEligible":@YES,@"running":@YES,@"healthPassed":@YES};}
+NSDictionary *TIOExperimentalOTAFeedStatus(void){return @{@"bootstrapEligible":@YES,@"running":@YES,@"healthPassed":@YES,@"foreignRequests":@0};}
 typedef struct {struct mach_header_64 h;struct uuid_command u;} FakeHeader;
 static const struct mach_header *FakeImage(NSString *uuid){
     FakeHeader *f=calloc(1,sizeof *f);assert(f);f->h.magic=MH_MAGIC_64;f->h.filetype=MH_EXECUTE;f->h.ncmds=1;f->h.sizeofcmds=sizeof(struct uuid_command);
