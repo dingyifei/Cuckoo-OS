@@ -92,7 +92,8 @@ BOOL TIOWireLogKeyIsSensitive(NSString *key) {
         [joined appendString:w];
     }
     // Device, account and user identifiers: deviceId, device_id, accountId, userId, bindDeviceIdList.
-    for (NSString *t in @[@"deviceid", @"accountid", @"userid"]) if ([joined containsString:t]) return YES;
+    // RayNeo AI 1.0.37's app identity: appCertWire (the app certificate) and keyAlias (its Keychain key's name).
+    for (NSString *t in @[@"deviceid", @"accountid", @"userid", @"appcert", @"keyalias"]) if ([joined containsString:t]) return YES;
     // A key that is just "id" (id, ID, _id): the stock app passes device identifiers under it. taskId and businessId stay readable.
     if ([joined isEqualToString:@"id"]) return YES;
     // "identifier" alone: CBPeripheral and CBCentral carry the device's ID under it. bundleIdentifier stays readable.
@@ -549,16 +550,18 @@ TIOWireLogChannelClass TIOWireLogClassifyChannel(NSString *channel) {
     BOOL ours = NO;
     for (NSString *t in @[@"rayneo", @"venus", @"voice_assistant", @"ask_ai", @"always_on"]) if ([l containsString:t]) { ours = YES; break; }
     if (!ours) return TIOWireLogChannelIgnored;
-    for (NSString *t in @[@"http", @"login", @"account", @"oauth", @"passport", @"auth", @"cloud", @"userinfo", @"push", @"analytics"])
+    // app_identity: the rayneo_app_identity/key channel of RayNeo AI 1.0.37 (a Keychain key per alias that signs a challenge).
+    for (NSString *t in @[@"http", @"login", @"account", @"oauth", @"passport", @"auth", @"cloud", @"userinfo", @"push", @"analytics", @"app_identity"])
         if ([l containsString:t]) return TIOWireLogChannelOpaque;
     return TIOWireLogChannelFull;
 }
 
 // Methods that carry credentials or account state are logged by name and size only, whatever the channel.
+// appidentity: RayNeo AI 1.0.37's rayneonet_registerAppIdentity {appCertWire, keyAlias} and rayneonet_clearAppIdentity.
 BOOL TIOWireLogMethodIsSizeOnly(NSString *method) {
     if (![method isKindOfClass:NSString.class]) return NO;
     NSString *l = method.lowercaseString;
-    for (NSString *t in @[@"token", @"login", @"auth", @"password", @"credential", @"secret"]) if ([l containsString:t]) return YES;
+    for (NSString *t in @[@"token", @"login", @"auth", @"password", @"credential", @"secret", @"appidentity"]) if ([l containsString:t]) return YES;
     return NO;
 }
 

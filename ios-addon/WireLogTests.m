@@ -1167,9 +1167,78 @@ static void TestOldPatternStillHidden(void) {
     if (faults) { fprintf(stderr, "old and new pattern: %lu texts show more than before\n", (unsigned long)faults); abort(); }
 }
 
+// RayNeo AI 1.0.37 hands an app certificate and the name of its Keychain key to its connection library:
+// rayneonet_registerAppIdentity {appCertWire, keyAlias} and rayneonet_clearAppIdentity on com.rayneo/sdk, and the
+// rayneo_app_identity/key channel. All three are recorded by name and size only, on every recording path; the other
+// new app-certificate switches stay readable. Shapes from the 1.0.37 notes: the certificate is canonical Base64URL
+// without padding, the alias is app_identity_v2:<n>:<64 hex>. The values below are made up here.
+static void TestAppIdentity(void) {
+    assert(TIOWireLogMethodIsSizeOnly(@"rayneonet_registerAppIdentity") && TIOWireLogMethodIsSizeOnly(@"rayneonet_clearAppIdentity"));
+    assert(TIOWireLogMethodIsSizeOnly(@"RAYNEONET_REGISTERAPPIDENTITY"));
+    assert(!TIOWireLogMethodIsSizeOnly(@"rayneonet_setAppCertProtocolEnabled") && !TIOWireLogMethodIsSizeOnly(@"rayneonet_isAppCertProtocolEnabled"));
+    assert(TIOWireLogClassifyChannel(@"rayneo_app_identity/key") == TIOWireLogChannelOpaque);
+    assert(TIOWireLogClassifyChannel(@"com.rayneo/sdk") == TIOWireLogChannelFull);
+    // Second layer: the two field names are redacted wherever they appear, in any method or event.
+    assert(TIOWireLogKeyIsSensitive(@"appCertWire") && TIOWireLogKeyIsSensitive(@"keyAlias") && TIOWireLogKeyIsSensitive(@"key_alias"));
+    assert(TIOWireLogKeyIsSensitive(@"AppCert") && !TIOWireLogKeyIsSensitive(@"enabled") && !TIOWireLogKeyIsSensitive(@"keyCode"));
+    NSMutableString *cert = [NSMutableString stringWithString:@"UkMBAQQ"];
+    while (cert.length < 238) [cert appendString:@"q7_Zx-4Lm9"];
+    [cert deleteCharactersInRange:NSMakeRange(238, cert.length - 238)];
+    NSString *alias = @"app_identity_v2:1:9f3c2a7b5e1d4c6f8a0b2c4d6e8f0a1b3c5d7e9f1a2b3c4d5e6f7a8b9c0d1e2f";
+    NSString *aliasTail = [alias substringFromIndex:18];
+    NSURL *dir = TempDir();
+    Fresh(dir, 0, 0);
+    TIOWireLogStart();
+    // Bridge path: the call and its result.
+    FlutterMethodCall *call = [FlutterMethodCall new]; call.method = @"rayneonet_registerAppIdentity";
+    call.arguments = @{@"appCertWire": cert, @"keyAlias": alias};
+    __block int hits = 0;
+    id wrapped = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, ^(__unused id v) { hits++; });
+    // Forwarded path (as if the guard had replaced the call).
+    TIOWireLogBridgeForwarded(wrapped, call);
+    ((void (^)(id))wrapped)(@{@"keyAlias": alias, @"ok": @YES});
+    FlutterMethodCall *clear = [FlutterMethodCall new]; clear.method = @"rayneonet_clearAppIdentity"; clear.arguments = @{@"keyAlias": alias};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", clear, ^(__unused id v) { hits++; }))(nil);
+    // Generic handler path, on the plugin channel and on the key channel, call and reply.
+    void (^h)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"com.rayneo/sdk", ^(NSData *m, void (^reply)(NSData *)) { reply(Envelope(@{@"keyAlias": alias})); });
+    h(MethodCall(@"rayneonet_registerAppIdentity", @{@"appCertWire": cert, @"keyAlias": alias}), ^(__unused NSData *r) { hits++; });
+    void (^k)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"rayneo_app_identity/key", ^(NSData *m, void (^reply)(NSData *)) { reply(Envelope(@{@"publicKey": cert})); });
+    k(MethodCall(@"sign", @{@"alias": alias, @"challenge": cert}), ^(__unused NSData *r) { hits++; });
+    // Native to Dart, on both channels; and a value under the two field names inside an ordinary method.
+    TIOWireLogNativeToDart(@"rayneo_app_identity/key", MethodCall(@"onKey", @{@"alias": alias, @"blob": cert}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk", MethodCall(@"rayneonet_clearAppIdentity", @{@"keyAlias": alias}));
+    FlutterMethodCall *other = [FlutterMethodCall new]; other.method = @"rayneonet_getStatus"; other.arguments = @{@"appCertWire": cert, @"keyAlias": alias, @"enabled": @YES};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", other, ^(__unused id v) { hits++; }))(@{@"appCert": cert});
+    // The switch stays readable.
+    FlutterMethodCall *sw = [FlutterMethodCall new]; sw.method = @"rayneonet_setAppCertProtocolEnabled"; sw.arguments = @{@"enabled": @YES};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", sw, ^(__unused id v) { hits++; }))(@YES);
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    assert(hits == 6);
+    NSString *all = @"";
+    for (NSURL *u in TIOWireLogFiles()) all = [all stringByAppendingString:[NSString stringWithContentsOfURL:u encoding:NSUTF8StringEncoding error:nil]];
+    // Neither value, nor any 24-character piece of them, reaches the file.
+    for (NSString *secret in @[cert, alias, aliasTail, [cert substringWithRange:NSMakeRange(100, 24)], [aliasTail substringToIndex:24]])
+        assert([all rangeOfString:secret].location == NSNotFound);
+    NSArray<NSDictionary *> *recs = Records(dir);
+    NSUInteger identity = 0, keyChannel = 0, readableSwitch = 0;
+    for (NSDictionary *r in recs) {
+        if ([r[@"method"] isEqual:@"rayneonet_registerAppIdentity"] || [r[@"method"] isEqual:@"rayneonet_clearAppIdentity"]) {
+            identity++; assert([r[@"opaque"] boolValue] && !r[@"arguments"] && !r[@"value"]);
+        }
+        if ([r[@"channel"] isEqual:@"rayneo_app_identity/key"]) { keyChannel++; assert(!r[@"arguments"] && !r[@"value"] && !r[@"data"]); }
+        if ([r[@"method"] isEqual:@"rayneonet_setAppCertProtocolEnabled"] && [r[@"dir"] isEqual:@"d2n.call"]) {
+            readableSwitch++; assert([r[@"arguments"][@"enabled"] isEqual:@YES]);
+        }
+    }
+    // Bridge call + forwarded + result, clear call + result, handler call + reply, native clear.
+    assert(identity == 8);
+    assert(keyChannel >= 2 && readableSwitch == 1);
+}
+
 int main(void) {
     @autoreleasepool {
         WatchPattern();
+        TestAppIdentity();
         TestNativeNote();
         TestRedaction();
         TestJSON();
