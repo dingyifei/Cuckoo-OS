@@ -526,6 +526,13 @@ void lock_hook_wheel_read(void *indev,void *data){
  if(c->svc.lock.state==TLK_OFF){wheel_read_open(c,indev,data);return;}   /* no PIN set: the card hold runs here too */
  TLK *t=&c->svc.lock;uint8_t *d=data;
  if(t->state==TLK_UNLOCKED)fold_edge_now(c);   /* before stock sees the step */
+ /* The idle rule before stock too (docs/lock-design.md §2a: the glasses lock first and the input is then handled as
+  * locked input). Stock's read runs the raw broadcast itself, and on 1.0.7.22 its screen-off crown wake starts Live
+  * Rewind or a crown-chosen app inside that read, before any check after it could see the step. */
+ if(t->state==TLK_UNLOCKED){
+  t->screen_on=focus_screen_on();
+  if(tlk_idle_check(t,now_s())){uint32_t ms=stream_tick();TR("[TurboLock] wheel: idle lock before stock");sync(c,ms);persist(c);}
+ }
  if(t->state==TLK_UNLOCKED){
   wheel_read_open(c,indev,data);
   if(*(int16_t *)(d+TIO_STOCK_INDEV_DATA_ENC_DIFF)){
