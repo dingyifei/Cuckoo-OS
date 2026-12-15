@@ -1,0 +1,165 @@
+"""Is the recovery backup in a flash dump the package we think it is? Offline; reads only.
+
+  python3 -I tools/flash-dump/check_backup.py <folder from the phone's Flash copy page> --zip <the firmware ZIP last flashed>
+
+Reads region 6 of the dump (the nand_ota partition, littlefs), finds OtaFileInfo.json and compares every member the glasses
+keep there (BurnMode 1 and 2) with the ZIP by SHA-256. One of four results, also as the exit code:
+  0 COMPLETE    the manifest is there, lists nuttx_ota.bin and the ZIP's members, and every member has the ZIP's bytes
+  1 INCOMPLETE  something of a backup is there, but not all of it, or not this ZIP's bytes
+  2 ABSENT      the partition is readable and holds no backup (or was never written)
+  3 READ ERROR  the dump does not show it: region 6 is missing or damaged, or an unreadable page lies where it matters
+(4: wrong arguments.) COMPLETE says that the files are right. It does not say that the glasses can restore from them."""
+from pathlib import Path
+import argparse
+import hashlib
+import json
+import sys
+import zipfile
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from littlefs_read import Image, LittlefsError
+REGION, BYTES, SEGMENT, MANIFEST, INSTALLER = 6, 144 * 131072, 0x200000, 'OtaFileInfo.json', 'nuttx_ota.bin'
+COMPLETE, INCOMPLETE, ABSENT, READ_ERROR = range(4)
+NAMES = ('COMPLETE', 'INCOMPLETE', 'ABSENT', 'READ ERROR')
+sha = lambda b: hashlib.sha256(b).hexdigest()
+
+
+def kept(manifest):
+    """{name: row} of the members the glasses keep, from an OtaFileInfo.json."""
+    rows = json.loads(manifest)
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get('Name'), str) for r in rows):
+        raise ValueError('not a list of members')
+    return {r['Name']: r for r in rows if r.get('BurnMode') in (1, 2)}
+
+
+def load(folder):
+    """(image, unreadable pages) of region 6, or a reason string."""
+    folder = Path(folder)
+    try:
+        record = json.loads((folder / 'manifest.json').read_text())
+        rows = [r for r in record['segments'].values() if r.get('region') == REGION]
+        image = (folder / 'region-06.img').read_bytes()
+    except (OSError, ValueError, KeyError, AttributeError) as e:
+        return 'the dump has no readable manifest and region 6 (%s)' % type(e).__name__
+    if len(image) != BYTES:
+        return 'region 6 has %d of %d bytes' % (len(image), BYTES)
+    have, lost = {}, set()
+    for r in rows:
+        if r.get('state') == 'ok':
+            have[r['offset']] = r
+            if r.get('lost', 0) > len(r.get('lostPages', [])):     # the glasses name the first eight only
+                lost.update(range(r['offset'] // 2048, (r['offset'] + r['length']) // 2048))
+            lost.update(r.get('lostPages', []))
+    for at in range(0, BYTES, SEGMENT):
+        n = min(SEGMENT, BYTES - at)
+        if at not in have or have[at]['length'] != n:
+            return 'region 6 is not complete: no part at %#x' % at
+        if sha(image[at:at + n]) != have[at].get('sha256'):
+            return 'the part of region 6 at %#x is not the one the phone received' % at
+    return image, lost
+
+
+def check(image, lost, package):
+    """(result, lines) for the partition image against {member: bytes} of the ZIP."""
+    want = kept(package[MANIFEST])
+    if INSTALLER not in want or not all(n in package for n in want):
+        raise SystemExit('the ZIP does not list its own members (or not %s)' % INSTALLER)
+    if image.count(b'\xff') == len(image):
+        return (READ_ERROR, ['every readable byte is erased, but %d pages could not be read' % len(lost)]) if lost else (ABSENT, ['the partition was never written'])
+    try:
+        fs = Image(image)
+    except LittlefsError as e:
+        return READ_ERROR, ['the file system cannot be read: %s%s' % (e, '; %d pages were unreadable' % len(lost) if lost else '')]
+    if lost & fs.pages:
+        return READ_ERROR, ['an unreadable page lies in the file system\'s own records (region pages %s)' % sorted(lost & fs.pages)[:8]]
+    names = {p[1:] for p in fs.files if p.count('/') == 1}
+    lines, bad, unsure = ['files: %s' % (', '.join('%s (%d)' % (n, fs.size('/' + n)) for n in sorted(names)) or 'none')], [], []
+
+    def content(name):
+        before, fs.pages = fs.pages, set()
+        try:
+            data = fs.content('/' + name)
+            if lost & fs.pages:
+                unsure.append('%s: unreadable pages' % name)
+                return None
+            return data
+        except LittlefsError as e:
+            bad.append('%s: damaged (%s)' % (name, e))
+            return None
+        finally:
+            fs.pages |= before
+    own = None
+    if MANIFEST in names:
+        raw = content(MANIFEST)
+        if raw is not None:
+            try:
+                own = kept(raw)
+            except ValueError:
+                bad.append('%s does not parse' % MANIFEST)
+        if own is not None:
+            if INSTALLER not in own:
+                bad.append('%s does not list %s: a two-step restore would stop' % (MANIFEST, INSTALLER))
+            if set(own) != set(want):
+                bad.append('the manifest lists %s, the ZIP %s' % (sorted(own), sorted(want)))
+            lines.append('manifest: %s' % ('the ZIP\'s, byte for byte' if raw == package[MANIFEST] else 'not the ZIP\'s bytes'))
+    elif not names & set(want):
+        return ABSENT, lines + ['no %s and none of the members' % MANIFEST]
+    else:
+        bad.append('no %s: the installer would not use this backup' % MANIFEST)
+    if own is not None:                                             # the backup against its own manifest, whatever the ZIP
+        wrong = []
+        for name, row in sorted(own.items()):
+            data = content(name) if name in names else None
+            if name in names and data is None:
+                continue                                           # unreadable or damaged: content() has said so
+            if data is None or len(data) != row.get('Size') or hashlib.md5(data).hexdigest() != str(row.get('Md5', '')).lower():
+                wrong.append(name)
+        lines.append('against its own manifest: %s' % ('not right: ' + ', '.join(wrong) if wrong else 'not all files can be read' if unsure or bad else 'all %d listed files are there with the right size and MD5' % len(own)))
+        bad += ['%s: not what the backup\'s own manifest says' % n for n in wrong]
+    same = others = 0
+    for name in sorted(want):
+        if name not in names:
+            bad.append('%s: missing' % name)
+            continue
+        data = content(name)
+        if data is None:
+            continue
+        if sha(data) == sha(package[name]):
+            same += 1
+            lines.append('%s: equal, sha256 %s' % (name, sha(data)))
+        else:
+            others += own is not None and name in own and str(own[name].get('Md5', '')).lower() == hashlib.md5(data).hexdigest()
+            bad.append('%s: not the ZIP\'s bytes (%d of %d bytes, sha256 %s)' % (name, len(data), len(package[name]), sha(data)))
+    if bad and others and others + same == len(want):
+        lines.append('every member matches the backup\'s own manifest: this is a whole backup of another package')
+    if unsure:
+        return READ_ERROR, lines + list(dict.fromkeys(unsure + bad))
+    return (INCOMPLETE if bad else COMPLETE), lines + list(dict.fromkeys(bad))
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description='Compare the recovery backup in a flash dump with a firmware ZIP.')
+    p.add_argument('dump', type=Path)
+    p.add_argument('--zip', type=Path, required=True, action='append', help='the firmware ZIP last flashed; give more to learn which one the backup holds')
+    try:
+        a = p.parse_args(argv)
+    except SystemExit as e:
+        return 4 if e.code else 0
+    got, results = load(a.dump), []
+    for path in a.zip:
+        with zipfile.ZipFile(path) as z:
+            package = {n: z.read(n) for n in z.namelist()}
+        print('ZIP: %s, sha256 %s' % (path.name, sha(path.read_bytes())))
+        result, lines = (READ_ERROR, [got]) if isinstance(got, str) else check(*got, package)
+        results.append(result)
+        print('\n'.join(lines))
+        if len(a.zip) > 1:
+            print('with this ZIP: %s' % NAMES[result])
+    if COMPLETE in results:
+        print('the backup holds: %s' % a.zip[results.index(COMPLETE)].name)
+    result = results[0]                                              # the first ZIP is the one that is expected
+    print('RESULT: %s' % NAMES[result])
+    return result
+
+
+if __name__ == '__main__':
+    sys.exit(main())
