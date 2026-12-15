@@ -142,6 +142,10 @@
       "status": "run",
       "group": "recording-text"
     },
+    "RemindersModelTests.m": {
+      "status": "run",
+      "group": "reminders-model"
+    },
     "ResearchCatalogTests.m": {
       "status": "run",
       "group": "research-catalog",

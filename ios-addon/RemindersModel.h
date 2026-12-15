@@ -1,0 +1,71 @@
+#import <Foundation/Foundation.h>
+NS_ASSUME_NONNULL_BEGIN
+// Apple Reminders as the truth of the glasses' to-do list, as pure functions. The EventKit side (RemindersSource.m)
+// hands over plain dictionaries; nothing here touches EventKit, a file, a hook or the link.
+//
+// A reminder dictionary, as RemindersSource builds it:
+//   id         calendarItemIdentifier (required, non-empty)
+//   ext        calendarItemExternalIdentifier ("" when EventKit has none)
+//   title      NSString
+//   completed  BOOL (NSNumber)
+//   completedAt, due, created, modified   NSDate, each optional
+//   priority   0 none, 1 (highest) ... 9 (lowest), EventKit's scale; 1 to 4 is "high", and only that is important
+//   occurrence only when it repeats: the date it stands at (TIORemindersOccurrence). Completing it moves it on to the next.
+//
+// The glasses' limits the plan keeps (stock 1.0.6.11, surveys 03 and 06a with their checks): at most 999 open to-dos
+// (more are dropped silently on the glasses), a stored title of at most 800 bytes, no due time, no repeat rule, no
+// list, no notes. eventID is read with strtoull, so any decimal up to 2^64-1 parses; the plan uses 53 bits so the ID
+// also survives a double in any JSON reader on the way.
+
+FOUNDATION_EXPORT const NSUInteger TIORemindersOpenCap;   // 999
+FOUNDATION_EXPORT const NSUInteger TIORemindersDoneCap;   // reminders completed today, sent as done so a tick stays visible
+
+// The eventID of a key: the low 53 bits of SHA-256("tio-reminder:" + key), never 0.
+FOUNDATION_EXPORT unsigned long long TIORemindersEventID(NSString *key);
+
+// The date of a repeating reminder, from its due date's components: "yyyy-MM-dd HH:mm", "" without a due date.
+FOUNDATION_EXPORT NSString *TIORemindersOccurrence(NSDateComponents *_Nullable due);
+
+// The title the glasses get: control characters and line breaks become spaces, runs of spaces become one, the ends
+// are trimmed, and the text is cut on a composed-character boundary at 200 characters, 240 UTF-16 units or 800 bytes
+// of UTF-8, whichever comes first (the firmware clamps raw bytes and could split a character). Nil when nothing is left.
+FOUNDATION_EXPORT NSString *_Nullable TIORemindersClampTitle(NSString *title);
+
+// The rows for one full push, in display order: open reminders by due date (none last), then priority (none last),
+// then creation, at most openCap (0 means TIORemindersOpenCap, more than that is lowered to it); then the reminders
+// completed since the start of `now`'s day in `calendar`, newest first, at most TIORemindersDoneCap. Older completed
+// reminders are left out. Returns:
+//   rows         TIOTodoRowBody dictionaries
+//   map          wireId (decimal string) -> {id, ext, occurrence if it repeats}, for writing a tick back; ext is "" when
+//                another reminder has the same one, so it can never lead to the wrong reminder
+//   open, done   counts sent; dropped (open over the cap), untitled, invalid, collisions (counts left out)
+//   fingerprint  SHA-256 hex of the rows; day  "yyyy-MM-dd" of `now` in `calendar`
+FOUNDATION_EXPORT NSDictionary *TIORemindersPlan(NSArray<NSDictionary *> *reminders,NSDate *now,NSCalendar *calendar,NSUInteger openCap);
+
+// What a glasses tick asks of Reminders. `tick` is TIOTodoPhysicalStatus's dictionary, `map` the merged map of the
+// last pushes (TIORemindersStateMap), `byID` the current reminders keyed by id.
+//   {id, ext, completed}  the reminder to write
+//   @{}                   the reminder already has that state: nothing to write
+//   nil                   the ID is not ours, the reminder is gone, or it repeats and that date is past: push the list again
+FOUNDATION_EXPORT NSDictionary *_Nullable TIORemindersTickWrite(NSDictionary *tick,NSDictionary *map,NSDictionary *byID);
+
+// Ticks made on the glasses while the phone was away, from a type 16 reply (TIOTodoQueryReply's dictionary). A row the
+// glasses hold as done, with an offline time later than the reminder's last change on the phone, completes that
+// reminder. Nothing else in the reply changes Reminders: an open row for a completed reminder, a missing row or an
+// unknown row is the phone's to correct with the next push. Times in milliseconds or seconds are both read (a value
+// of 10^11 or more is taken as milliseconds). A repeating reminder that has moved on to another date is left alone.
+FOUNDATION_EXPORT NSArray<NSDictionary *> *TIORemindersOfflineWrites(NSDictionary *reply,NSDictionary *map,NSDictionary *byID);
+
+// The addon's sync state, stored as a small JSON file in the app's own Library: version 1, the last pushed fingerprint
+// and day, the last chunkId, the map of the last push and of the one before it (a late tick on an older ID still
+// maps). No titles. Decode returns nil for anything malformed or oversized; the caller then starts from nothing.
+FOUNDATION_EXPORT NSData *_Nullable TIORemindersStateEncode(NSDictionary *state);
+FOUNDATION_EXPORT NSDictionary *_Nullable TIORemindersStateDecode(NSData *data);
+FOUNDATION_EXPORT NSDictionary *TIORemindersStateAfterPush(NSDictionary *_Nullable state,NSDictionary *plan,uint32_t chunkId);
+FOUNDATION_EXPORT NSDictionary *TIORemindersStateMap(NSDictionary *_Nullable state);
+// The chunkId for the next push: one more than the last, wrapping from 2^31-1 to 1.
+FOUNDATION_EXPORT uint32_t TIORemindersNextChunk(NSDictionary *_Nullable state);
+// Push when the link came up (the stock app or a reboot may have replaced the list), when the rows changed, or on the
+// first look of a new day (completed-today rows must go).
+FOUNDATION_EXPORT BOOL TIORemindersNeedsPush(NSDictionary *_Nullable state,NSDictionary *plan,BOOL linkCameUp);
+NS_ASSUME_NONNULL_END
