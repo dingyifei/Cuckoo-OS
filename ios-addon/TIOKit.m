@@ -622,6 +622,14 @@ UISwitch *TIOKitSwitchRow(UITableViewCell *cell, NSString *title, BOOL on, void 
  row.toggle=toggle;row.changed=changed;cell.accessoryView=toggle;cell.selectionStyle=UITableViewCellSelectionStyleNone;
  KitFinish(cell,row);return toggle;
 }
+/* The system stepper looks the same when it is off, so a row whose change is being sent looked ready for another tap. */
+@interface TIOKitStepper:UIStepper
+@end
+@implementation TIOKitStepper
+- (void)setEnabled:(BOOL)enabled{[super setEnabled:enabled];self.alpha=1;}
+// A cell sets its accessory's alpha back to 1 when it lays out.
+- (void)setAlpha:(CGFloat)alpha{[super setAlpha:self.enabled?alpha:MIN(alpha,.4)];}
+@end
 UIStepper *TIOKitStepperRow(UITableViewCell *cell, NSString *title, double value, double minimum, double maximum, double step,
                             NSString *(^format)(double value), void (^settled)(double value)){
  // A page reloads its table often (a status timer, a reply from the glasses). The same row configured again while a tap
@@ -630,7 +638,7 @@ UIStepper *TIOKitStepperRow(UITableViewCell *cell, NSString *title, double value
  if(old.kind==TIOKitRowStepper&&old.stepper&&old.settle.pending&&[old.title isEqual:title?:@""]&&old.stepper.minimumValue==minimum
     &&old.stepper.maximumValue==maximum&&old.stepper.stepValue==step){carry=old.settle;old.settle=nil;}
  TIOKitRowView *row=KitRow(cell,TIOKitRowStepper,title);
- UIStepper *stepper=[UIStepper new];stepper.minimumValue=minimum;stepper.maximumValue=maximum;stepper.stepValue=step;stepper.value=value;
+ UIStepper *stepper=[TIOKitStepper new];stepper.minimumValue=minimum;stepper.maximumValue=maximum;stepper.stepValue=step;stepper.value=value;
  stepper.accessibilityElementsHidden=YES;[stepper addTarget:row action:@selector(stepped:) forControlEvents:UIControlEventValueChanged];
  row.stepper=stepper;row.format=format;row.settled=settled;
  if(carry){
