@@ -222,7 +222,7 @@ int main(int argc,char **argv){@autoreleasepool{
  {
   // The idle card, one for every case (C38, QC2): a stopped feed, and glasses that cannot feed the page at all (no media caps,
   // or the switch off), both show "Music / Play something on your iPhone". The phone's status line tells them apart:
-  // reconnecting, or "Nothing playing" (the Music page's diagnosis line says why).
+  // reconnecting, or "Nothing playing" (the Music page's status row adds why: media-caps-gate pins the reasons).
   Now=nil;Stopped=YES;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);
   TMMusicBridge *clock=[player valueForKey:@"bridge"];NSDictionary *idle=clock.snapshot();
   BOOL stopped=!player.song&&[idle[@"title"] isEqual:TIOText(@"music.anyApp.idleTitle")]&&

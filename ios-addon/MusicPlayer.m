@@ -131,7 +131,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
  if(!_state){
   // The empty page: a firmware stage that blocks it says so. Where the glasses can feed the page: reconnecting while the feed is
   // stopped, else the hint to play something. Glasses that cannot feed it (no media caps, or the switch off) read "Nothing
-  // playing", and the Music page's diagnosis line says why (MusicUI.m).
+  // playing", and the Music page's status row, always shown, adds why (MusicUI.m statusText: not connected, a firmware without
+  // music from other apps, no status yet, or the switch and feed diagnosis).
   if(_status)return _status;
   if(!TIOMediaSourceAvailable())return TIOText(@"music.nothing");
   return TIOText([TIOMediaSwitchStatus()[@"notUpdating"] boolValue]?@"music.anyApp.reconnecting":@"music.anyApp.idleArtist");

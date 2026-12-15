@@ -231,6 +231,11 @@ void TIOMediaPageVisible(BOOL visible){
  if(visible)After(WaitingRequery,^{WaitingTick(epoch);});
 }
 BOOL TIOMediaSourceAvailable(void){return TIOMediaSupported()&&TIOMediaSwitchOn();}
+NSString *TIOMediaUnsupportedReason(void){
+ if(TIOMediaSupported())return nil;
+ if(!LinkLive())return @"notConnected";
+ return StatusCaps()?@"firmware":@"checking";   // a fresh status without TD_CAP_PHONE_MEDIA, or none read yet
+}
 NSDictionary *TIOMediaNowPlaying(void){
  // No song: no set, a set with no text (it cleared), or a feed the glasses marked stopped (only the feed's own flag hides it).
  TIOMediaFeed *f=Feed();NSDictionary *t=f.track,*s=f.state;if(FeedNotUpdating()||(![t[@"title"] length]&&![t[@"artist"] length]&&![t[@"album"] length]))return nil;

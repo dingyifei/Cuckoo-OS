@@ -1056,6 +1056,7 @@ static const TIOStringRow Rows[]={
     {"menu.wheel.unread","Not read yet","尚未读取"},
     {"mode3 / status0：测试同一句文字更新；观察覆盖还是追加、是否闪屏。检测到字幕音频消息立即停止；没有音频包不等于全链路未采音。","mode3 / status0: Test updates to the same line of text; check whether it replaces or appends and whether the display flashes. Stop immediately if a caption audio message is detected; no audio packet does not prove that no audio was captured anywhere in the pipeline.",NULL},
     {"music.advanced","Advanced","高级"},
+    {"music.anyApp.checking","Checking whether these glasses can show music from other apps.","正在确认这副眼镜能否显示其他应用的音乐。"},
     {"music.anyApp.idleArtist","Play something on your iPhone","请在 iPhone 上播放音乐"},
     {"music.anyApp.idleTitle","Music","音乐"},
     {"music.anyApp.notRunning","On, but not running on this link yet. It starts once the iPhone answers the glasses, which can take a while right after they connect, while the iPhone is still sending its notifications. If it never answers, it starts again on the next connection.","已开启，但在这次连接上尚未运行。iPhone 回应眼镜后即开始运行；刚连接时 iPhone 还在发送通知，可能需要一些时间。如果一直没有回应，下次连接时会重新开始。"},

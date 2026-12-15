@@ -944,12 +944,14 @@ MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min']
                         'controls':['上一首','播放或暂停','下一首'],'playing':'播放中'}}
 def check_music(screen,report,lang,stem):
     tag=' in '+str(stem);w=MUSIC_WORDS[lang];rows=[r for s in report['sections'] for r in s['rows']]
+    # No Spotify anywhere on the page: section titles and footers, every row's title, status and VoiceOver label.
+    if screen in ('music','music-controls'):
+        texts=[str(s['title']) for s in report['sections']]+[str(s.get('footer')) for s in report['sections']]+[str(r.get(k)) for r in rows for k in ('title','status','axLabel')]
+        assert not any('Spotify' in x for x in texts),'no Spotify section, row or footer'+tag+': '+str([x for x in texts if 'Spotify' in x])
     if screen=='music':
         timeout=[r for r in rows if r['id']=='music-timeout'];assert len(timeout)==1,'one Screen timeout row'+tag
         t=timeout[0];assert t['axLabel']==w['timeout'] and t['axValue'] in w['choices'] and t['accessory']==1 and t['axButton']==1 and t['speedStep'] is None,'Screen timeout is a value row, no segments'+tag+': '+str(t)
         assert w['developer'] not in [s['title'] for s in report['sections']],'no developer rows on the Music page'+tag
-        texts=[str(s['title']) for s in report['sections']]+[str(r.get(k)) for r in rows for k in ('title','status','axLabel')]
-        assert not any('Spotify' in x for x in texts),'no Spotify section or row'+tag+': '+str([x for x in texts if 'Spotify' in x])
     elif screen=='music-controls':
         now=report['sections'][0]['rows'];facts={}
         for f in report['kit']:

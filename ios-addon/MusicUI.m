@@ -22,7 +22,6 @@
 @property(nonatomic) BOOL previousGlassesSource;
 @property(nonatomic) BOOL previousGlassesControls;
 @property(nonatomic) BOOL previousMediaSupported;
-@property(nonatomic) BOOL previousNeedsFeedStatus;
 #if TIO_WIRE_LOG
 @property(nonatomic,copy) NSArray<NSArray<NSString *> *> *feedRows;   /* built once per reload */
 #endif
@@ -65,7 +64,6 @@
     self.previousGlassesSource = TMPlayer.shared.glassesSource;
     self.previousGlassesControls = self.glassesControls;
     self.previousMediaSupported = TIOMediaSupported();
-    self.previousNeedsFeedStatus = [self needsFeedStatus];
 #if TIO_WIRE_LOG
     self.feedRows = TIOMediaWireLogRows();
 #endif
@@ -107,8 +105,7 @@
 
 - (void)refreshNowPlayingRows {
     if (TMPlayer.shared.glassesSource != self.previousGlassesSource || self.glassesControls != self.previousGlassesControls ||
-        TIOMediaSupported() != self.previousMediaSupported ||
-        [self needsFeedStatus] != self.previousNeedsFeedStatus) {
+        TIOMediaSupported() != self.previousMediaSupported) {
         [self syncStructureAndReload];
         return;
     }
@@ -158,8 +155,18 @@
     TMPlayer *player = TMPlayer.shared;
     NSString *text = [NSString stringWithFormat:@"%@ · %@", player.status ?: TIOText(@"music.nothing"), player.bridgeStatus ?: @""];
     /* Every build: the any-app diagnosis under the status (C38 removed the wire-log footer that showed it before). */
-    NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;
+    NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : [self unsupportedDiagnosis];
     return diagnosis ? [text stringByAppendingFormat:@"\n%@", diagnosis] : text;
+}
+
+/* Glasses that cannot feed the page say why on the status line: not connected, a firmware without music from other apps (stock,
+   TMG23 or older), or no status read yet. */
+- (NSString *)unsupportedDiagnosis {
+    NSString *reason = TIOMediaUnsupportedReason();
+    if ([reason isEqual:@"notConnected"]) return TIOText(@"kit.unavailable.notConnected");
+    if ([reason isEqual:@"firmware"]) return TIOText(@"music.anyApp.refused");
+    if ([reason isEqual:@"checking"]) return TIOText(@"music.anyApp.checking");
+    return nil;
 }
 
 /* What a row of the given kind shows, as one string: a reload happens only when it changes. */
@@ -202,16 +209,9 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 - (BOOL)glassesSong { return TMPlayer.shared.glassesSource; }
 - (BOOL)glassesControls { return TMPlayer.shared.glassesControls; }
 
-- (BOOL)needsFeedStatus {
-    if (!TIOMediaSupported()) return NO;
-    NSDictionary *status = TIOMediaSwitchStatus();
-    if ([self liveDiagnosis:status]) return YES;   /* every build: the status line carries it */
-    return TIOMediaSwitchOn() && [status[@"notUpdating"] boolValue];
-}
-
 - (NSArray<NSNumber *> *)sections {
     NSMutableArray *list = [NSMutableArray array];
-    if (self.glassesSong || [self needsFeedStatus]) [list addObject:@(TMMusicSectionNowPlaying)];
+    [list addObject:@(TMMusicSectionNowPlaying)];   /* always: a glasses song, or the status line alone (with why, when there is a reason) */
     [list addObject:@(TMMusicSectionGlasses)];
     [list addObject:@(TMMusicSectionCovers)];
 #if TIO_WIRE_LOG

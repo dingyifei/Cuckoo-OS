@@ -46,15 +46,21 @@ static void SectionRule(const char *path){
   [src containsString:@"self.glassesControls != self.previousGlassesControls"]&&
   [src containsString:@"UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, announce);"];
  printf("TMG25 controls row: built once and updated in place, presses to the player, buttons enabled by the player, support rebuilds, announcements %d\n",buttons);CHECK(buttons);
- // X4 (C38): the diagnosis is on the status line in every build, and it alone shows the section.
- BOOL everyBuild=[src containsString:@"\n    NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;\n    return diagnosis ?"]&&
+ // X4 (C38): the diagnosis is on the status line in every build. The Now playing section is always listed (the status row alone
+ // without a glasses song), and glasses that cannot feed the page say why: not connected, a firmware without the media bit, or
+ // no status read yet (TIOMediaUnsupportedReason, checked against the runtime below).
+ BOOL everyBuild=[src containsString:@"\n    NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : [self unsupportedDiagnosis];\n    return diagnosis ?"]&&
   [src containsString:@"cell.textLabel.text = [self statusText];"]&&
-  [src containsString:@"\n    if ([self liveDiagnosis:status]) return YES;"];
- NSRange refresh=[src rangeOfString:@"- (void)refreshNowPlayingRows {"],partial=[src rangeOfString:@"[self.tableView reloadSections:"];
+  [src containsString:@"    [list addObject:@(TMMusicSectionNowPlaying)];   /* always:"]&&![src containsString:@"needsFeedStatus"]&&
+  [src containsString:@"if ([reason isEqual:@\"notConnected\"]) return TIOText(@\"kit.unavailable.notConnected\");"]&&
+  [src containsString:@"if ([reason isEqual:@\"firmware\"]) return TIOText(@\"music.anyApp.refused\");"]&&
+  [src containsString:@"if ([reason isEqual:@\"checking\"]) return TIOText(@\"music.anyApp.checking\");"];
+ for(NSString *key in @[@"kit.unavailable.notConnected",@"music.anyApp.refused",@"music.anyApp.checking"])everyBuild&=![TIOText(key) isEqual:key];
+ NSRange refresh=[src rangeOfString:@"- (void)refreshNowPlayingRows {"],partial=[src rangeOfString:@"[self updateControlsRow];" options:0 range:NSMakeRange(refresh.location,src.length-refresh.location)];
  NSString *beforePartial=[src substringWithRange:NSMakeRange(refresh.location,partial.location-refresh.location)];
- BOOL rebuild=[src containsString:@"self.previousNeedsFeedStatus = [self needsFeedStatus];"]&&
-  [beforePartial containsString:@"[self needsFeedStatus] != self.previousNeedsFeedStatus) {\n        [self syncStructureAndReload];\n        return;"];
- printf("X3 a glasses song's controls only with op 3 %d; X4 diagnosis in every build %d; X5 structure reload before partial %d\n",statusOnly,everyBuild,rebuild);
+ BOOL rebuild=[beforePartial containsString:@"TIOMediaSupported() != self.previousMediaSupported) {\n        [self syncStructureAndReload];\n        return;"]&&
+  [beforePartial containsString:@"self.glassesControls != self.previousGlassesControls"];
+ printf("X3 a glasses song's controls only with op 3 %d; X4 diagnosis in every build, the status row always, why when unsupported %d; X5 structure reload before partial %d\n",statusOnly,everyBuild,rebuild);
  CHECK(statusOnly);CHECK(everyBuild);CHECK(rebuild);
  // OFF (C38): glasses that answer off say so, after REFUSED and before the lines that need the switch on. Translated.
  CHECK([src containsString:@"\n    else if ([status[@\"known\"] boolValue] && ![status[@\"on\"] boolValue]) return TIOText(@\"music.anyApp.off\");"]);
@@ -196,6 +202,8 @@ int main(int argc,char **argv){
   CHECK(!TIOMediaSupported());CHECK(TIOMediaSwitchOn());CHECK(!TIOMediaSourceAvailable());
   TIOMediaRefresh();Advance(300);CHECK(Asks.count==0);
   CHECK(TIOMediaNowPlaying()==nil);(void)TIOMediaSwitchStatus();
+  // The Music page's status line says why (MusicUI.m unsupportedDiagnosis): a firmware without the media bit.
+  CHECK([TIOMediaUnsupportedReason() isEqual:@"firmware"]);
   // Reconnects to the same and another peer: 5 s after the new peer the runtime asks for a status (the old one no longer
   // counts); the TMG23 answer ends the asking, keeps it unsupported and sends nothing.
   Reconnect(@"peer-a");Advance(4.9);CHECK(Asks.count==0);Advance(0.1);CHECK(Asks.count==1);Advance(300);CHECK(Asks.count==1);
@@ -207,13 +215,16 @@ int main(int argc,char **argv){
   // TMG23 with no answer at first after a reconnect: asked again on the backoff, nothing sent while unknown, nor once the
   // answer arrives (it ends the asking).
   RefreshCaps=0;Reconnect(@"peer-c");Advance(5);CHECK(Asks.count==3);Advance(5);CHECK(Asks.count==4);
+  NSString *checking=TIOMediaUnsupportedReason();TIOProtocolLink was=Link;Link=TIOProtocolLinkDown;NSString *down=TIOMediaUnsupportedReason();Link=was;
+  printf("why the page cannot show music: TMG23 firmware, no status yet %s, link down %s\n",checking.UTF8String,down.UTF8String);
+  CHECK([checking isEqual:@"checking"]&&[down isEqual:@"notConnected"]);
   TIOMediaRefresh();CHECK(Asks.count==4);   // the page opening while asking adds no ask
   RefreshCaps=tmg23;Advance(10);CHECK(Asks.count==5);Advance(600);CHECK(Asks.count==5);
   CHECK(Sent.count==0&&Business15==0&&Requests()==0);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable());
 
   // TMG24 (bit 15): supported, and the same entry point sends a TMS: query on business 15, and (C38, TMG25 controls) the remote
   // link's one probe for this link (TMQ1 op 3, command 0xff): TMG24 drops it without a word.
-  Status(TD_CAPS_TMG24);CHECK(TIOMediaSupported());
+  Status(TD_CAPS_TMG24);CHECK(TIOMediaSupported()&&TIOMediaUnsupportedReason()==nil);
   TIOMediaRefresh();
   CHECK(Sent.count==1&&RemoteSent.count==1&&Business15==2&&Carries(Sent[0],"TMS:")&&RemoteAt(0).command==TMQ_RC_PROBE&&RemoteAt(0).origin==0);
   uint8_t raw[32];CHECK(tms_uncarrier(Sent[0].bytes,Sent[0].length,raw,false));

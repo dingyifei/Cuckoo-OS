@@ -747,6 +747,7 @@
 {"key":"music.lyrics.toggle","en":"Synced lyrics","zh":"同步歌词"}
 {"key": "music.anyApp.idleTitle", "en": "Music", "zh": "音乐"}
 {"key": "music.anyApp.idleArtist", "en": "Play something on your iPhone", "zh": "请在 iPhone 上播放音乐"}
+{"key":"music.anyApp.checking","en":"Checking whether these glasses can show music from other apps.","zh":"正在确认这副眼镜能否显示其他应用的音乐。"}
 {"key": "music.anyApp.reconnecting", "en": "Music from any app is reconnecting", "zh": "任意应用的音乐正在重新连接"}
 {"key": "music.anyApp.restart", "en": "Music from any app starts again after the glasses restart.", "zh": "任意应用的音乐将在眼镜重启后重新开始。"}
 {"key": "music.anyApp.off", "en": "Music from any app is off on these glasses.", "zh": "这副眼镜关闭了任意应用的音乐。"}
