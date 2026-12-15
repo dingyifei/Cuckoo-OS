@@ -379,6 +379,7 @@ if selected('tmg4-host'):
         run('tmg27-window-off-image',['python3','-I',FW/'tests/window_off_image_test.py','--zip',args.tree_firmware or args.firmware,'--stock',tree_stock])   # stock 1.0.7.22 switches the flash window off at every start: the start area, with the RAM code and its helpers, is stock byte for byte in the built AP; nine changed bytes refused
         ctest('tmg14-bth-motion',[FW/'tests/bth_motion_test.c'],FW/'bth-v1',['-I',FW/'src/lock-v1'])   # BTH head-motion body: windows, bars, 30 s rate, NaN prime at motion on, failed send
         ctest('p722-bth-motion-10722',[FW/'tests/bth_motion_test.c'],FW/'bth-v1',['-I',FW/'src/lock-v1','-DTD_STOCK_10722=1'])   # the same body on 1.0.7.22: batch at sp + 0xf8, and "on" clears the last-send time its uncleared RAM holds (draft state placement)
+        run('p722-bth-motion-asm',['python3','-I',FW/'tests/bth_motion_asm_test.py'])   # the rx stub as assembled (the C test above only models it): on both bases the stores at "motion on" are prev = NaN then the enable word, and on 1.0.7.22 the last-send time is zeroed before the enable store; five broken stubs fail it
         ctest('tmg4-text',[FW/'tests/tio_text_test.c',FW/'src/common-v1/tio_text.c'],FW/'src')
         ctest('tmg4-grid',[FW/'tests/focus_grid_test.c',FW/'src/focus-v1/focus_menu.c',FW/'src/common-v1/tio_text.c',FW/'src/menu-grid-v2/tile_config.c'],FW/'src')
         layout_step('tmg12-tile-model')

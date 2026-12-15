@@ -27,7 +27,8 @@ static void window(uint32_t count,const float first[3],const float last[3],float
 }
 static int run(void){struct bth_timespec ts;return bth_motion_body(1,&ts,frame);}
 // What bth_motion.S does at "on": NaN into prev, on 1.0.7.22 also last_send = 0 (its RAM is not cleared at reset,
-// bth_state.h), then the enable word. A C model of the stub: it does not test the assembly itself.
+// bth_state.h), then the enable word. A C model of the stub: it does not test the assembly itself; that is
+// tests/bth_motion_asm_test.py (the stores of the assembled bth_rx_hook, per base).
 static void motion_on(void){uint32_t nan=BTH_PREV_NAN;for(int i=0;i<3;i++)memcpy(&st.prev[i],&nan,4);
  if(BTH_ON_CLEARS_LAST_SEND)st.last_send=0;st.enable=1;}
 
