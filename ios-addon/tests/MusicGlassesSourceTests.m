@@ -10,7 +10,7 @@
 #import <objc/runtime.h>
 #include "music.h"
 #include "media_codec.h"   // TMN_TITLE_BYTES and the TMN_TRUNC_* bits
-#import "SpotifyLyrics.h"
+#import "MusicLyrics.h"
 #import "SpotifyAuth.h"
 #import "CoverLookup.h"
 #import "TIOLanguage.h"
@@ -100,7 +100,7 @@ static NSMutableArray<NSString *> *LookupIDs;
 - (void)pump{}
 @end
 // No network transport is linked. The sole HTTP request here is a local one-pixel cover fixture.
-TMSpotifyHTTP TMSpotifyDefaultHTTP(void){return ^(NSURLRequest *req,TMSpotifyHTTPDone done){
+TMHTTP TMDefaultHTTP(void){return ^(NSURLRequest *req,TMHTTPDone done){
  assert([req.URL.host isEqual:@"cover.invalid"]);
  NSData *png=[[NSData alloc]initWithBase64EncodedString:@"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIdTEGAAG+AM2Uq7eAAAAAAElFTkSuQmCC" options:0];
  done(png,[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:200 HTTPVersion:nil headerFields:nil],nil);
@@ -111,7 +111,7 @@ TMSpotifyHTTP TMSpotifyDefaultHTTP(void){return ^(NSURLRequest *req,TMSpotifyHTT
 static NSMutableArray<NSNumber *> *Asks;
 static NSMutableArray<NSURL *> *Searches;
 static NSInteger SearchStatus=200;
-@interface SourceLyrics:TMSpotifyLyrics
+@interface SourceLyrics:TMLyrics
 @end
 @implementation SourceLyrics
 - (void)lyricsForID:(NSString *)trackID title:(NSString *)title artist:(NSString *)artist album:(NSString *)album durationMs:(uint32_t)durationMs done:(void(^)(NSArray *,NSString *,BOOL))done{
@@ -177,16 +177,16 @@ int main(int argc,char **argv){@autoreleasepool{
  LookupIDs=[NSMutableArray new];FakeSource *fake=[FakeSource new];
  for(Class cls in @[TMSpotifyAuth.class,TMSpotifyAPI.class])method_setImplementation(class_getClassMethod(cls,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return fake;}));
  Searches=[NSMutableArray new];
- SourceLyrics *lyrics=[[SourceLyrics alloc]initWithHTTP:^(NSURLRequest *req,TMSpotifyHTTPDone done){
+ SourceLyrics *lyrics=[[SourceLyrics alloc]initWithHTTP:^(NSURLRequest *req,TMHTTPDone done){
   [Searches addObject:req.URL];
   NSData *body=[NSJSONSerialization dataWithJSONObject:@[@{@"syncedLyrics":@"[00:01]title only",@"duration":@200}] options:0 error:nil];
   done(body,[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:SearchStatus HTTPVersion:nil headerFields:nil],nil);
  }];
- method_setImplementation(class_getClassMethod(TMSpotifyLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return lyrics;}));
+ method_setImplementation(class_getClassMethod(TMLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return lyrics;}));
  // Album covers (C38, on by default) find no match here, on a local fake: this test is about lyrics and ownership, and
  // nothing may reach the network. The music-glasses-cover group tests the covers.
  __block unsigned coverSearches=0;
- TMCoverLookup *noCovers=[[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *req,TMSpotifyHTTPDone done){
+ TMCoverLookup *noCovers=[[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *req,TMHTTPDone done){
   assert([req.URL.host isEqual:@"itunes.apple.com"]);coverSearches++;
   dispatch_async(dispatch_get_main_queue(),^{done([@"{\"resultCount\":0,\"results\":[]}" dataUsingEncoding:NSUTF8StringEncoding],[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:200 HTTPVersion:nil headerFields:nil],nil);});
  } region:^NSString *{return @"us";} clock:^NSTimeInterval{return OwnerTime;}];

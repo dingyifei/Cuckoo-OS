@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
-#import "SpotifyCover.h"
+#import "MusicCover.h"
 #import "music.h"
 #include <assert.h>
 #include <string.h>
@@ -19,17 +19,17 @@ static NSData *PNGHeader(uint32_t w,uint32_t h){
  const uint8_t iend[12]={0,0,0,0,'I','E','N','D',0xAE,0x42,0x60,0x82};
  [d appendBytes:len length:4];[d appendBytes:ihdr length:17];[d appendBytes:crc length:4];[d appendBytes:iend length:12];return d;
 }
-int main(void){@autoreleasepool{CGImageRef sample=MakeImage(300,300,^(CGContextRef c){CGContextSetGrayFillColor(c,1,1);CGContextFillRect(c,CGRectMake(0,150,300,150));CGContextSetGrayFillColor(c,0,1);CGContextFillRect(c,CGRectMake(0,0,150,150));CGContextSetGrayFillColor(c,128.0/255.0,1);CGContextFillRect(c,CGRectMake(150,0,150,150));});NSData *png=PNG(sample);CGImageRef thumb=TMSpotifyThumbnail(png,360);assert(thumb);NSData *out=TMGrayCover(thumb),*ref=GrayReference(thumb);assert(out.length==TM_COVER_BYTES&&[out isEqualToData:ref]);CGImageRelease(thumb);CGImageRelease(sample);
+int main(void){@autoreleasepool{CGImageRef sample=MakeImage(300,300,^(CGContextRef c){CGContextSetGrayFillColor(c,1,1);CGContextFillRect(c,CGRectMake(0,150,300,150));CGContextSetGrayFillColor(c,0,1);CGContextFillRect(c,CGRectMake(0,0,150,150));CGContextSetGrayFillColor(c,128.0/255.0,1);CGContextFillRect(c,CGRectMake(150,0,150,150));});NSData *png=PNG(sample);CGImageRef thumb=TMCoverThumbnail(png,360);assert(thumb);NSData *out=TMGrayCover(thumb),*ref=GrayReference(thumb);assert(out.length==TM_COVER_BYTES&&[out isEqualToData:ref]);CGImageRelease(thumb);CGImageRelease(sample);
 CGImageRef wide=MakeImage(400,200,^(CGContextRef c){CGContextSetGrayFillColor(c,1,1);CGContextFillRect(c,CGRectMake(0,0,400,200));CGContextSetGrayFillColor(c,0,1);CGContextFillRect(c,CGRectMake(0,0,100,200));CGContextSetGrayFillColor(c,0,1);CGContextFillRect(c,CGRectMake(300,0,100,200));CGContextSetGrayFillColor(c,.5,1);CGContextFillRect(c,CGRectMake(100,0,200,200));});NSData *wideOut=TMGrayCover(wide);assert(wideOut.length==20736);const uint8_t *p=wideOut.bytes;assert(p[72*144+5]>110&&p[72*144+5]<145&&p[72*144+138]>110&&p[72*144+138]<145&&p[72*144+72]>110&&p[72*144+72]<145);CGImageRelease(wide);
-assert(TMSpotifyThumbnail([@"bad png" dataUsingEncoding:NSUTF8StringEncoding],360)==NULL);NSMutableData *large=[NSMutableData dataWithLength:9*1024*1024];assert(TMSpotifyThumbnail(large,360)==NULL);
+assert(TMCoverThumbnail([@"bad png" dataUsingEncoding:NSUTF8StringEncoding],360)==NULL);NSMutableData *large=[NSMutableData dataWithLength:9*1024*1024];assert(TMCoverThumbnail(large,360)==NULL);
 // C38 review NET-4: only a JPEG or PNG of at most 2048 px a side is decoded, the size read from the image properties first.
 // 2048 a side still works, in PNG and JPEG (Spotify's covers); 2049 on either side does not, nor a GIF or a TIFF; a PNG that
 // is only a header declaring 60000 x 60000 is refused too (ImageIO gives no size for it, and an unknown size is refused).
-{CGImageRef edge=Flat(2048,2048);for(NSData *d in @[PNG(edge),Encode(edge,CFSTR("public.jpeg"))]){CGImageRef t=TMSpotifyThumbnail(d,360);assert(t&&CGImageGetWidth(t)==360);CGImageRelease(t);}CGImageRelease(edge);
+{CGImageRef edge=Flat(2048,2048);for(NSData *d in @[PNG(edge),Encode(edge,CFSTR("public.jpeg"))]){CGImageRef t=TMCoverThumbnail(d,360);assert(t&&CGImageGetWidth(t)==360);CGImageRelease(t);}CGImageRelease(edge);
  CGImageRef wideOver=Flat(2049,64),tallOver=Flat(64,2049),small=Flat(300,300);
- assert(TMSpotifyThumbnail(PNG(wideOver),360)==NULL&&TMSpotifyThumbnail(PNG(tallOver),360)==NULL&&TMSpotifyThumbnail(Encode(wideOver,CFSTR("public.jpeg")),360)==NULL);
- assert(TMSpotifyThumbnail(Encode(small,CFSTR("com.compuserve.gif")),360)==NULL&&TMSpotifyThumbnail(Encode(small,CFSTR("public.tiff")),360)==NULL);
- CGImageRef ok=TMSpotifyThumbnail(Encode(small,CFSTR("public.jpeg")),360);assert(ok);CGImageRelease(ok);
- assert(TMSpotifyThumbnail(PNGHeader(60000,60000),360)==NULL);
+ assert(TMCoverThumbnail(PNG(wideOver),360)==NULL&&TMCoverThumbnail(PNG(tallOver),360)==NULL&&TMCoverThumbnail(Encode(wideOver,CFSTR("public.jpeg")),360)==NULL);
+ assert(TMCoverThumbnail(Encode(small,CFSTR("com.compuserve.gif")),360)==NULL&&TMCoverThumbnail(Encode(small,CFSTR("public.tiff")),360)==NULL);
+ CGImageRef ok=TMCoverThumbnail(Encode(small,CFSTR("public.jpeg")),360);assert(ok);CGImageRelease(ok);
+ assert(TMCoverThumbnail(PNGHeader(60000,60000),360)==NULL);
  CGImageRelease(wideOver);CGImageRelease(tallOver);CGImageRelease(small);}
-puts("SpotifyCoverTests PASS");}return 0;}
+puts("MusicCoverTests PASS");}return 0;}

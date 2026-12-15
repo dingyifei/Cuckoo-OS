@@ -13,7 +13,7 @@
 #import "MusicBridge.h"
 #import "MediaRemote.h"
 #import "SpotifyAPI.h"
-#import "SpotifyLyrics.h"
+#import "MusicLyrics.h"
 #import "SpotifyAuth.h"
 #import "CoverLookup.h"
 #import "TIOLanguage.h"
@@ -55,7 +55,7 @@ NSDictionary *TIOMediaSwitchStatus(void){return @{@"notUpdating":@NO};}
 BOOL TIOMediaSupported(void){return YES;}
 uint32_t TDGlassesCaps(void){return TD_CAPS_TMG24;}
 NSDictionary *TIOMediaNowPlaying(void){return Now;}
-TMSpotifyHTTP TMSpotifyDefaultHTTP(void){return ^(NSURLRequest *req,TMSpotifyHTTPDone done){fprintf(stderr,"FAIL: a request for %s\n",req.URL.host.UTF8String);abort();};}
+TMHTTP TMDefaultHTTP(void){return ^(NSURLRequest *req,TMHTTPDone done){fprintf(stderr,"FAIL: a request for %s\n",req.URL.host.UTF8String);abort();};}
 
 // The remote link, faked: support, one command out, the iPhone's list, and every op 3 the player asked for (command, origin).
 NSNotificationName const TIOMediaRemoteDidAnswerNotification=@"TIOMediaRemoteDidAnswer";
@@ -71,7 +71,7 @@ NSDictionary *TIOMediaRemoteState(void){return @{@"support":@(Support),@"busy":@
 - (NSString *)clientID{return @"fixture";}
 - (double)backoffUntil{return 0;}
 @end
-@interface QuietLyrics:TMSpotifyLyrics
+@interface QuietLyrics:TMLyrics
 @end
 @implementation QuietLyrics
 - (void)lyricsForID:(NSString *)trackID title:(NSString *)title artist:(NSString *)artist album:(NSString *)album durationMs:(uint32_t)durationMs done:(void(^)(NSArray *,NSString *,BOOL))done{done(@[],@"none",NO);}
@@ -115,8 +115,8 @@ int main(int argc,char **argv){@autoreleasepool{
  [defaults setBool:NO forKey:TMMusicCoversKey];   // this group is about the controls: no cover lookup
  FakeSpotify *spotify=[FakeSpotify new];
  for(Class cls in @[TMSpotifyAuth.class,TMSpotifyAPI.class])method_setImplementation(class_getClassMethod(cls,@selector(shared)),imp_implementationWithBlock(^id(id r){return spotify;}));
- QuietLyrics *lyrics=[[QuietLyrics alloc]initWithHTTP:^(NSURLRequest *r,TMSpotifyHTTPDone d){abort();}];
- method_setImplementation(class_getClassMethod(TMSpotifyLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id r){return lyrics;}));
+ QuietLyrics *lyrics=[[QuietLyrics alloc]initWithHTTP:^(NSURLRequest *r,TMHTTPDone d){abort();}];
+ method_setImplementation(class_getClassMethod(TMLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id r){return lyrics;}));
  Asked=[NSMutableArray new];Announced=[NSMutableArray new];
  [NSNotificationCenter.defaultCenter addObserverForName:TMPlayerControlDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *n){
   ControlPosts++;NSString *a=n.userInfo[@"announce"];if(a)[Announced addObject:a];}];

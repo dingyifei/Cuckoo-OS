@@ -438,8 +438,8 @@ int main(int argc,char **argv){@autoreleasepool{
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  Pending=[NSMutableArray new];Log=[NSMutableArray new];GM=calloc(1,sizeof *GM);Plugin=[FakePlugin new];
- // SpotifyHTTP.m is linked here (the real transport): the album-cover lookup gets one that fails the test instead.
- TMCoverLookup *noNetwork=[[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *req,TMSpotifyHTTPDone done){fprintf(stderr,"FAIL: album-cover request to %s\n",req.URL.host.UTF8String);abort();}
+ // MusicHTTP.m is linked here (the real transport): the album-cover lookup gets one that fails the test instead.
+ TMCoverLookup *noNetwork=[[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *req,TMHTTPDone done){fprintf(stderr,"FAIL: album-cover request to %s\n",req.URL.host.UTF8String);abort();}
   region:^NSString *{return @"us";} clock:^NSTimeInterval{return 0;}];
  method_setImplementation(class_getClassMethod(TMCoverLookup.class,@selector(shared)),imp_implementationWithBlock(^id(id receiver){return noNetwork;}));
  puts("session pump interleaving");SessionTests();

@@ -1,4 +1,4 @@
-#import "SpotifyHTTP.h"   // TMSpotifyHTTP: the addon's one HTTPS client type (ephemeral, no cookies, no redirects, 4 MiB cap)
+#import "MusicHTTP.h"   // TMHTTP: the addon's one HTTPS client type (ephemeral, no cookies, no redirects, 4 MiB cap)
 #import <stdint.h>
 /* Album covers for songs from the glasses (music from any app; owner decision 7, 2026-12-14): Apple's iTunes Search API,
  * which needs no key and no account. A search URL holds only the song's title and artist (one term), the storefront,
@@ -52,9 +52,9 @@ FOUNDATION_EXPORT NSURL *TMITunesPick(NSArray<NSDictionary *> *candidates,NSDict
 
 @interface TMCoverLookup:NSObject
 + (instancetype)shared;
-/* http: the transport (tests pass their own; the app's is TMSpotifyDefaultHTTP). region: the phone's region code. clock:
+/* http: the transport (tests pass their own; the app's is TMDefaultHTTP). region: the phone's region code. clock:
  * monotonic seconds, for the back-off. */
-- (instancetype)initWithHTTP:(TMSpotifyHTTP)http region:(NSString *(^)(void))region clock:(NSTimeInterval(^)(void))clock;
+- (instancetype)initWithHTTP:(TMHTTP)http region:(NSString *(^)(void))region clock:(NSTimeInterval(^)(void))clock;
 /* The encoded artwork (JPEG or PNG bytes) for the song, or nil. retryAfter is 0 when the answer is final for this song (a
  * cover, no match in any storefront, a song the rule can never match, an answer that is not a search answer, an ask no
  * longer wanted), otherwise the seconds after which one more try may help: 20 after a network failure, a timeout or a

@@ -298,13 +298,13 @@
       "status": "run",
       "group": "spotify-auth"
     },
-    "tests/SpotifyCoverTests.m": {
+    "tests/MusicCoverTests.m": {
       "status": "run",
-      "group": "spotify-cover"
+      "group": "music-cover"
     },
-    "tests/SpotifyLyricsTests.m": {
+    "tests/MusicLyricsTests.m": {
       "status": "run",
-      "group": "spotify-lyrics"
+      "group": "music-lyrics"
     },
     "tests/StabilityTests.m": {
       "status": "run",

@@ -1,4 +1,4 @@
-#import "SpotifyHTTP.h"
+#import "MusicHTTP.h"
 FOUNDATION_EXPORT NSString *const TMSpotifyDefaultRedirect;
 FOUNDATION_EXPORT NSString *const TMSpotifyLoopbackRedirect;
 FOUNDATION_EXPORT NSString *const TMSpotifyScopes;
@@ -25,7 +25,7 @@ FOUNDATION_EXPORT NSDictionary *TMSpotifyParseToken(NSData *body, NSInteger stat
 @end
 @interface TMSpotifyAuth : NSObject
 + (instancetype)shared;
-- (instancetype)initWithHTTP:(TMSpotifyHTTP)http store:(TMSpotifyTokenStore *)store defaults:(NSUserDefaults *)defaults clock:(NSDate *(^)(void))clock;
+- (instancetype)initWithHTTP:(TMHTTP)http store:(TMSpotifyTokenStore *)store defaults:(NSUserDefaults *)defaults clock:(NSDate *(^)(void))clock;
 @property(nonatomic,readonly) NSString *clientID;
 @property(nonatomic,copy) NSString *redirect;
 @property(nonatomic,readonly) BOOL signedIn;

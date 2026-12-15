@@ -6,7 +6,7 @@ FOUNDATION_EXPORT NSDictionary *TMSpotifyStateFromPlayer(NSDictionary *json);
 FOUNDATION_EXPORT NSString *TMSpotifyPickDevice(NSArray *devices);
 @interface TMSpotifyAPI : NSObject
 + (instancetype)shared;
-- (instancetype)initWithAuth:(TMSpotifyAuth *)auth http:(TMSpotifyHTTP)http clock:(NSTimeInterval(^)(void))uptime;
+- (instancetype)initWithAuth:(TMSpotifyAuth *)auth http:(TMHTTP)http clock:(NSTimeInterval(^)(void))uptime;
 @property(nonatomic,readonly) NSTimeInterval backoffUntil;
 - (void)player:(void(^)(NSDictionary *state,TMSpotifyErrorKind kind,NSTimeInterval retry))done;
 - (void)devices:(void(^)(NSArray<NSDictionary *> *devices,TMSpotifyErrorKind kind))done;

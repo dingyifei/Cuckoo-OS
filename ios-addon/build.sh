@@ -258,11 +258,11 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   ListHoldRules.m \
   ListHold.m \
   -framework CallKit \
-  SpotifyHTTP.m \
-  SpotifyLyrics.m \
+  MusicHTTP.m \
+  MusicLyrics.m \
   SpotifyAuth.m \
   SpotifyAPI.m \
-  SpotifyCover.m \
+  MusicCover.m \
   CoverLookup.m \
   SpotifySignIn.m \
   MusicBridge.m \

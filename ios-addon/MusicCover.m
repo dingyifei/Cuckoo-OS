@@ -1,4 +1,4 @@
-#import "SpotifyCover.h"
+#import "MusicCover.h"
 #import "music.h"
 #import <ImageIO/ImageIO.h>
 /* Only a JPEG or PNG of at most TMCoverMaxSide pixels a side is decoded. The size comes from the file's header (the image
@@ -14,5 +14,5 @@ static BOOL TMCoverDecodable(CGImageSourceRef src){
  double width=[w doubleValue],height=[h doubleValue];
  return width>=1&&height>=1&&width<=TMCoverMaxSide&&height<=TMCoverMaxSide;
 }
-CGImageRef TMSpotifyThumbnail(NSData *encoded,CGFloat maxPixel){if(!encoded.length||encoded.length>8*1024*1024)return NULL;CGImageSourceRef src=CGImageSourceCreateWithData((__bridge CFDataRef)encoded,NULL);if(!src)return NULL;if(!TMCoverDecodable(src)){CFRelease(src);return NULL;}NSDictionary *opts=@{(__bridge id)kCGImageSourceCreateThumbnailFromImageAlways:@YES,(__bridge id)kCGImageSourceThumbnailMaxPixelSize:@((size_t)maxPixel),(__bridge id)kCGImageSourceCreateThumbnailWithTransform:@YES};CGImageRef img=CGImageSourceCreateThumbnailAtIndex(src,0,(__bridge CFDictionaryRef)opts);CFRelease(src);return img;}
+CGImageRef TMCoverThumbnail(NSData *encoded,CGFloat maxPixel){if(!encoded.length||encoded.length>8*1024*1024)return NULL;CGImageSourceRef src=CGImageSourceCreateWithData((__bridge CFDataRef)encoded,NULL);if(!src)return NULL;if(!TMCoverDecodable(src)){CFRelease(src);return NULL;}NSDictionary *opts=@{(__bridge id)kCGImageSourceCreateThumbnailFromImageAlways:@YES,(__bridge id)kCGImageSourceThumbnailMaxPixelSize:@((size_t)maxPixel),(__bridge id)kCGImageSourceCreateThumbnailWithTransform:@YES};CGImageRef img=CGImageSourceCreateThumbnailAtIndex(src,0,(__bridge CFDictionaryRef)opts);CFRelease(src);return img;}
 NSData *TMGrayCover(CGImageRef image){if(!image)return nil;size_t w=CGImageGetWidth(image),h=CGImageGetHeight(image),side=MIN(w,h);if(!side)return nil;CGRect crop=CGRectMake((w-side)/2.0,(h-side)/2.0,side,side);CGImageRef square=CGImageCreateWithImageInRect(image,crop);if(!square)return nil;NSMutableData *d=[NSMutableData dataWithLength:TM_COVER_BYTES];CGColorSpaceRef cs=CGColorSpaceCreateDeviceGray();CGContextRef ctx=CGBitmapContextCreate(d.mutableBytes,144,144,8,144,cs,kCGImageAlphaNone);CGColorSpaceRelease(cs);if(!ctx){CGImageRelease(square);return nil;}CGContextSetInterpolationQuality(ctx,kCGInterpolationHigh);CGContextDrawImage(ctx,CGRectMake(0,0,144,144),square);CGContextRelease(ctx);CGImageRelease(square);return d;}

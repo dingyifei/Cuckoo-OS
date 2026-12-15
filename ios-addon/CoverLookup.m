@@ -232,7 +232,7 @@ NSURL *TMITunesPick(NSArray<NSDictionary *> *candidates,NSDictionary *song){
  return TMITunesArtAllowed(best)?best:nil;
 }
 
-// The headers this lookup sets: the same fixed client name the lyrics lookup sends (SpotifyLyrics.m), and a fixed language,
+// The headers this lookup sets: the same fixed client name the lyrics lookup sends (MusicLyrics.m), and a fixed language,
 // so the transport's own Accept-Language (built from the phone's language list) is replaced. Neither says anything about
 // the user, the phone or the account. The language does not change the answer: measured 2026-12-14 on jp, tw and us,
 // trackName, artistName and collectionName were the same with en, zh-CN, ja and no Accept-Language at all.
@@ -252,17 +252,17 @@ static NSInteger Status(NSHTTPURLResponse *response){return [response isKindOfCl
 @implementation TMCoverAsk
 @end
 @implementation TMCoverLookup{
- TMSpotifyHTTP _http;NSString *(^_region)(void);NSTimeInterval(^_clock)(void);NSCache *_searches,*_images;NSTimeInterval _backoffUntil;
+ TMHTTP _http;NSString *(^_region)(void);NSTimeInterval(^_clock)(void);NSCache *_searches,*_images;NSTimeInterval _backoffUntil;
  NSCache *_failedArt;   // "song|artwork URL" -> an artwork request that failed for this song: a cached-only re-pick never asks it again
  NSMutableDictionary<NSString *,NSMutableArray *> *_pending;   // a request out (search or artwork) -> the asks waiting for its answer
 }
 + (instancetype)shared{
  static TMCoverLookup *s;static dispatch_once_t once;
- dispatch_once(&once,^{s=[[self alloc]initWithHTTP:TMSpotifyDefaultHTTP() region:^NSString *{return [NSLocale.currentLocale objectForKey:NSLocaleCountryCode];}
+ dispatch_once(&once,^{s=[[self alloc]initWithHTTP:TMDefaultHTTP() region:^NSString *{return [NSLocale.currentLocale objectForKey:NSLocaleCountryCode];}
                                             clock:^NSTimeInterval{return NSProcessInfo.processInfo.systemUptime;}];});
  return s;
 }
-- (instancetype)initWithHTTP:(TMSpotifyHTTP)http region:(NSString *(^)(void))region clock:(NSTimeInterval(^)(void))clock{
+- (instancetype)initWithHTTP:(TMHTTP)http region:(NSString *(^)(void))region clock:(NSTimeInterval(^)(void))clock{
  if((self=[super init])){_http=[http copy];_region=[region copy];_clock=[clock copy];_searches=[NSCache new];_searches.countLimit=50;_images=[NSCache new];_images.countLimit=20;_failedArt=[NSCache new];_failedArt.countLimit=50;_pending=[NSMutableDictionary new];}
  return self;
 }

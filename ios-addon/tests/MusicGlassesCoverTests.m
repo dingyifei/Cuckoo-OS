@@ -9,11 +9,11 @@
 // rate limit) and then stops. Last, the bridge sends a late cover as 6 COVER packets and never a second cover in one
 // generation.
 // No request reaches the network: the cover lookup runs on the fake transport below, the Spotify cover path on a local
-// fixture, and nothing links SpotifyHTTP.m. MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h.
+// fixture, and nothing links MusicHTTP.m. MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h.
 #import "MusicPlayer.h"
 #import "MusicBridge.h"
 #import "SpotifyAPI.h"
-#import "SpotifyLyrics.h"
+#import "MusicLyrics.h"
 #import "SpotifyAuth.h"
 #import "CoverLookup.h"
 #import "TIOLanguage.h"
@@ -63,7 +63,7 @@ NSDictionary *TIOMediaNowPlaying(void){return Now;}
 
 static NSData *PNG(void){return [[NSData alloc]initWithBase64EncodedString:@"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIdTEGAAG+AM2Uq7eAAAAAAElFTkSuQmCC" options:0];}
 // The Spotify cover path's transport: only the local fixture host.
-TMSpotifyHTTP TMSpotifyDefaultHTTP(void){return ^(NSURLRequest *req,TMSpotifyHTTPDone done){
+TMHTTP TMDefaultHTTP(void){return ^(NSURLRequest *req,TMHTTPDone done){
  if(![req.URL.host isEqual:@"cover.invalid"]){fprintf(stderr,"FAIL: the Spotify transport was asked for %s\n",req.URL.host.UTF8String);abort();}
  dispatch_async(dispatch_get_main_queue(),^{done(PNG(),[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:200 HTTPVersion:nil headerFields:nil],nil);});
 };}
@@ -79,7 +79,7 @@ static BOOL SignedIn;static NSDictionary *Spotify;
 - (void)player:(void(^)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval))done{done(Spotify,TMSpotifyOK,0);}
 @end
 // Lyrics: answered at once with none, so only the cover is under test.
-@interface QuietLyrics:TMSpotifyLyrics
+@interface QuietLyrics:TMLyrics
 @end
 @implementation QuietLyrics
 - (void)lyricsForID:(NSString *)trackID title:(NSString *)title artist:(NSString *)artist album:(NSString *)album durationMs:(uint32_t)durationMs done:(void(^)(NSArray *,NSString *,BOOL))done{done(@[],@"none",NO);}
@@ -119,7 +119,7 @@ static NSDictionary *Result(NSString *title,NSString *album,uint32_t ms,NSString
           @"artworkUrl100":[NSString stringWithFormat:@"https://is1-ssl.mzstatic.com/image/thumb/Music/fixture/%@/100x100bb.jpg",tag]};
 }
 static TMCoverLookup *FakeApple(void){
- return [[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *r,TMSpotifyHTTPDone done){
+ return [[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *r,TMHTTPDone done){
   BOOL search=[r.URL.host isEqual:@"itunes.apple.com"];CHECK(search||[r.URL.host hasSuffix:@".mzstatic.com"]);
   NSString *term=search?Term(r.URL):@"";NSString *title=[term hasSuffix:@" Example Artist"]?[term substringToIndex:term.length-15]:term;
   if(search)[Searches addObject:r.URL];else [Images addObject:r.URL];
@@ -179,8 +179,8 @@ int main(int argc,char **argv){@autoreleasepool{
  Searches=[NSMutableArray new];Images=[NSMutableArray new];Catalog=[NSMutableDictionary new];Failing=[NSMutableDictionary new];Slow=[NSMutableDictionary new];
  FakeSpotify *spotify=[FakeSpotify new];
  for(Class cls in @[TMSpotifyAuth.class,TMSpotifyAPI.class])method_setImplementation(class_getClassMethod(cls,@selector(shared)),imp_implementationWithBlock(^id(id r){return spotify;}));
- QuietLyrics *lyrics=[[QuietLyrics alloc]initWithHTTP:^(NSURLRequest *r,TMSpotifyHTTPDone d){abort();}];
- method_setImplementation(class_getClassMethod(TMSpotifyLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id r){return lyrics;}));
+ QuietLyrics *lyrics=[[QuietLyrics alloc]initWithHTTP:^(NSURLRequest *r,TMHTTPDone d){abort();}];
+ method_setImplementation(class_getClassMethod(TMLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id r){return lyrics;}));
  TMCoverLookup *apple=FakeApple();
  method_setImplementation(class_getClassMethod(TMCoverLookup.class,@selector(shared)),imp_implementationWithBlock(^id(id r){return apple;}));
  Catalog[@"Morning Signal Example Artist"]=@[Result(@"Morning Signal",@"First Album",201000,@"a1")];

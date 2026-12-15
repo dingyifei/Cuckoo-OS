@@ -2,7 +2,7 @@
 // folding, the storefront order, the search URL's shape (of the song, only its title and artist) and the headers the lookup
 // sets, the answer parser on a synthetic fixture (argv[1], tests/fixtures/itunes), and the lookup's caches, storefront
 // fallback, retry hints, back-off, joined requests and its stop when no longer wanted, on a fake transport with a virtual
-// clock. No request reaches the network: the only transport is the fake below, and TMSpotifyDefaultHTTP (SpotifyHTTP.m is not
+// clock. No request reaches the network: the only transport is the fake below, and TMDefaultHTTP (MusicHTTP.m is not
 // linked) aborts if anything asks for it.
 #import <Foundation/Foundation.h>
 #import "CoverLookup.h"
@@ -11,7 +11,7 @@
 #include <stdlib.h>
 static unsigned Checks;
 #define CHECK(x) do { Checks++; if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);abort();} } while(0)
-TMSpotifyHTTP TMSpotifyDefaultHTTP(void){return ^(NSURLRequest *r,TMSpotifyHTTPDone done){fprintf(stderr,"FAIL: the real transport was asked for %s\n",r.URL.host.UTF8String);abort();};}
+TMHTTP TMDefaultHTTP(void){return ^(NSURLRequest *r,TMHTTPDone done){fprintf(stderr,"FAIL: the real transport was asked for %s\n",r.URL.host.UTF8String);abort();};}
 
 static NSString *ArtURL(NSString *tag){return [NSString stringWithFormat:@"https://is1-ssl.mzstatic.com/image/thumb/Music/fixture/%@/100x100bb.jpg",tag];}
 static NSDictionary *C(NSString *title,NSString *artist,NSString *album,uint32_t ms,NSString *tag){return @{@"title":title,@"artist":artist,@"album":album,@"duration_ms":@(ms),@"art":[NSURL URLWithString:ArtURL(tag)]};}
@@ -216,7 +216,7 @@ static double VNow=5000;
 static NSString *Country(NSURLRequest *r){for(NSURLQueryItem *i in [NSURLComponents componentsWithURL:r.URL resolvingAgainstBaseURL:NO].queryItems)if([i.name isEqual:@"country"])return i.value;return nil;}
 static NSData *ImageBytes(NSURL *u){return [[@"IMG:" stringByAppendingString:u.path] dataUsingEncoding:NSUTF8StringEncoding];}
 static TMCoverLookup *Lookup(Fake *f,NSString *region){
- return [[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *r,TMSpotifyHTTPDone done){
+ return [[TMCoverLookup alloc]initWithHTTP:^(NSURLRequest *r,TMHTTPDone done){
   [f.requests addObject:r];BOOL search=[r.URL.host isEqual:@"itunes.apple.com"];NSString *key=search?Country(r):@"image";
   NSInteger status=f.status[key]?f.status[key].integerValue:200;NSData *body=search?f.search[key]:ImageBytes(r.URL);
   NSError *error=f.failNetwork?[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil]:nil;

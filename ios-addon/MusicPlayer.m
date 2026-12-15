@@ -2,8 +2,8 @@
 #import "MusicBridge.h"
 #import "MusicClock.h"
 #import "SpotifyAPI.h"
-#import "SpotifyLyrics.h"
-#import "SpotifyCover.h"
+#import "MusicLyrics.h"
+#import "MusicCover.h"
 #import "CoverLookup.h"
 #import "NativeNavigationUI.h"
 #import "ExperimentalOTAFlash.h"
@@ -323,11 +323,11 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  NSURL *image=[state[@"image"] isKindOfClass:NSURL.class]?state[@"image"]:nil;
  if(image&&!_cover&&!_coverLoading){
   _coverLoading=YES;
-  TMSpotifyDefaultHTTP()([NSURLRequest requestWithURL:image],^(NSData *data,NSHTTPURLResponse *response,NSError *error){TMPlayerOnMain(^{
+  TMDefaultHTTP()([NSURLRequest requestWithURL:image],^(NSData *data,NSHTTPURLResponse *response,NSError *error){TMPlayerOnMain(^{
    TMPlayer *s=weak;if(!s||![s validTicket:ticket revision:revision client:client])return;
    if(error||response.statusCode!=200||!data.length||data.length>8*1024*1024){s->_coverLoading=NO;return;}
    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
-    CGImageRef thumbnail=TMSpotifyThumbnail(data,360);NSData *gray=thumbnail?TMGrayCover(thumbnail):nil;
+    CGImageRef thumbnail=TMCoverThumbnail(data,360);NSData *gray=thumbnail?TMGrayCover(thumbnail):nil;
     dispatch_async(dispatch_get_main_queue(),^{
      TMPlayer *current=weak;
      if(current&&[current validTicket:ticket revision:revision client:client]){
@@ -342,7 +342,7 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  if(_lyrics.count||_lyricsLoading||self.lyricsRetryPending)return;
  if(!_lyricsEnabled){_lyrics=@[@{@"ms":@0,@"text":TIOText(@"music.lyrics.off")}];if(_sentTicket==_ticket)[_bridge assetsCover:nil lyrics:_lyrics];return;}
  _lyricsLoading=YES;
- [TMSpotifyLyrics.shared lyricsForID:TMPlayerString(state[@"id"]) title:TMPlayerString(state[@"title"]) artist:TMPlayerString(state[@"artist"]) album:TMPlayerString(state[@"album"]) durationMs:[state[@"duration_ms"] unsignedIntValue] done:^(NSArray *rows,NSString *kind,BOOL failed){TMPlayerOnMain(^{
+ [TMLyrics.shared lyricsForID:TMPlayerString(state[@"id"]) title:TMPlayerString(state[@"title"]) artist:TMPlayerString(state[@"artist"]) album:TMPlayerString(state[@"album"]) durationMs:[state[@"duration_ms"] unsignedIntValue] done:^(NSArray *rows,NSString *kind,BOOL failed){TMPlayerOnMain(^{
   TMPlayer *s=weak;if(!s||![s validTicket:ticket revision:revision client:client])return;s->_lyricsLoading=NO;
   if(failed&&[s scheduleLyricsRetry])return;
   if(!failed&&[kind isEqual:@"synced"]&&rows.count)s->_lyrics=[rows copy];
@@ -410,7 +410,7 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
  if(!_lyricsEnabled){_lyrics=@[@{@"ms":@0,@"text":TIOText(@"music.lyrics.off")}];if(_sentTicket==_ticket)[_bridge assetsCover:nil lyrics:_lyrics];return;}
  _lyricsLoading=YES;NSUInteger ticket=_ticket,revision=_revision;NSDictionary *state=_state;__weak typeof(self) weak=self;
  NSString *cacheKey=[NSString stringWithFormat:@"glasses:%@|%@|%ld",state[@"title"],state[@"artist"],lround([state[@"duration_ms"] doubleValue]/1000)];
- [TMSpotifyLyrics.shared lyricsForID:cacheKey title:TMPlayerString(state[@"title"]) artist:TMPlayerString(state[@"artist"]) album:TMPlayerString(state[@"album"]) durationMs:[state[@"duration_ms"] unsignedIntValue] done:^(NSArray *rows,NSString *kind,BOOL failed){TMPlayerOnMain(^{
+ [TMLyrics.shared lyricsForID:cacheKey title:TMPlayerString(state[@"title"]) artist:TMPlayerString(state[@"artist"]) album:TMPlayerString(state[@"album"]) durationMs:[state[@"duration_ms"] unsignedIntValue] done:^(NSArray *rows,NSString *kind,BOOL failed){TMPlayerOnMain(^{
   TMPlayer *s=weak;if(!s||ticket!=s->_ticket||revision!=s->_revision||!s->_fromGlasses)return;s->_lyricsLoading=NO;
   if(failed&&[s scheduleLyricsRetry])return;
   if(!failed&&[kind isEqual:@"synced"]&&rows.count)s->_lyrics=[rows copy];
@@ -438,7 +438,7 @@ static BOOL SameTrack(NSDictionary *glasses,NSDictionary *spotify){
   s->_coverLoading=NO;
   if(!image){if(retryAfter>0&&s->_coverRetryTicket!=ticket){s->_coverRetryTicket=ticket;s->_coverRetryAt=[s ownerTime]+retryAfter;}return;}
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
-   CGImageRef thumbnail=TMSpotifyThumbnail(image,360);NSData *gray=thumbnail?TMGrayCover(thumbnail):nil;
+   CGImageRef thumbnail=TMCoverThumbnail(image,360);NSData *gray=thumbnail?TMGrayCover(thumbnail):nil;
    dispatch_async(dispatch_get_main_queue(),^{
     TMPlayer *current=weak;
     if(current&&ticket==current->_ticket&&revision==current->_revision&&current->_fromGlasses&&current->_coversEnabled&&!current->_cover&&thumbnail&&gray.length==TM_COVER_BYTES){
