@@ -49,7 +49,7 @@ static void SectionRule(const char *path){
  // X4 (C38): the diagnosis is on the status line in every build. The Now playing section is always listed (the status row alone
  // without a glasses song), and glasses that cannot feed the page say why: not connected, a firmware without the media bit, or
  // no status read yet (TIOMediaUnsupportedReason, checked against the runtime below).
- BOOL everyBuild=[src containsString:@"\n    NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : [self unsupportedDiagnosis];\n    return diagnosis ?"]&&
+ BOOL everyBuild=[src containsString:@"\n    NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : self.glassesSong ? nil : [self unsupportedDiagnosis];\n    return diagnosis ?"]&&
   [src containsString:@"cell.textLabel.text = [self statusText];"]&&
   [src containsString:@"    [list addObject:@(TMMusicSectionNowPlaying)];   /* always:"]&&![src containsString:@"needsFeedStatus"]&&
   [src containsString:@"if ([reason isEqual:@\"notConnected\"]) return TIOText(@\"kit.unavailable.notConnected\");"]&&

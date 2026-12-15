@@ -155,7 +155,7 @@
     TMPlayer *player = TMPlayer.shared;
     NSString *text = [NSString stringWithFormat:@"%@ · %@", player.status ?: TIOText(@"music.nothing"), player.bridgeStatus ?: @""];
     /* Every build: the any-app diagnosis under the status (C38 removed the wire-log footer that showed it before). */
-    NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : [self unsupportedDiagnosis];
+    NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : self.glassesSong ? nil : [self unsupportedDiagnosis];
     return diagnosis ? [text stringByAppendingFormat:@"\n%@", diagnosis] : text;
 }
 
