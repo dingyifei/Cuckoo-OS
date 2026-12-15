@@ -1,6 +1,6 @@
 # When a firmware update goes wrong
 
-This page covers what the RayNeo iO glasses do when a firmware update fails, and what your way back is. It covers Strix OS 1.0.6.11 and the TMG builds on it. TMG19, the current release, ships the stock installer unchanged, so everything here applies to it. Its ZIP differs from stock only in the AP image, the Bluetooth image and the package manifest.
+This page covers what the RayNeo iO glasses do when a firmware update fails, and what your way back is. It covers Strix OS 1.0.6.11 and the TMG builds on it. TMG25, the current release, ships the stock installer unchanged, so everything here applies to it. Its ZIP differs from stock only in the AP image, the Bluetooth image and the package manifest.
 
 Every statement carries one of three labels:
 
