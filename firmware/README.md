@@ -357,13 +357,28 @@ Never repin a label that has an `fw/<label>` tag. A released label is frozen: it
 
 A repin rewrites only the output pins: `moduleBytes`, `moduleSHA256`, `APBytes`, `APSHA256`, `archive`, each edit's `after` (a `raw` edit's `after` is an input and is not rewritten), and the `bth` module, `after` and image pins. It never makes an input pin agree with a changed tree: the stock pins, the patch sites' `offset`, `address` and `before` bytes, `editCount`, `moduleVA` and `newOnly` are checked in `--repin` mode too, `toolchain` is checked against the container before `build.py` runs, and `toolchainImage` is not written by it. A repin changes no release record and makes no ZIP flashable. Steps 1 to 5 are the repin; steps 6 and 7 are a separate phase.
 
+One command does steps 2 to 5, from a clean tree (step 1 committed):
+
+```sh
+bash firmware/tools/repin.sh [--label TMGn] [--out DIR]
+```
+
+- **Preflight, before any build.** It stops on any uncommitted change, on an untracked file under `firmware/`, and on any file git does not track under `src/`, `include/` or `bth-v1/` (ignored files included: the identity hashes them). It stops on a label that has an `fw/<label>` tag or is not after the newest `fw/tmgN` merged into HEAD, on a checkout without those tags, and when `rebase_apply.py --check` fails. `--label TMGn` writes the next label to `RELEASE` first. An `EMU-ONLY-<NAME>` label is repinned only with `--out`.
+- **Steps 2 to 4.** One `--repin` build in the container, then `tools/repin_check.py diff`. It prints every changed pin (path, old value, new value) and stops when anything but an output pin changed, when the new ZIP is in `SUPERSEDED_ZIPS`, or when a per-file `sha256` row is back. Then it copies the pins over `build-inputs.json` and runs a plain build, which must pass and give the `--repin` ZIP byte for byte (`cmp`). Last comes `build.py --audit`.
+- **Step 5.** It copies the ZIP to `$TURBO_INPUTS/<label>/` with its `SHA256SUMS` line, moving a ZIP of other bytes aside first. It says when the moved ZIP was ever in a committed `releases.json`.
+- **`--out DIR`** keeps both builds and the ZIP copy (`DIR/inputs/<label>/`) in a new folder and writes nothing to `$TURBO_INPUTS`: a scratch run, as a queue job does it.
+- **On failure** it puts `build-inputs.json` and `RELEASE` back. It never commits, pushes, packages, installs or touches a device. It ends with the changed files, the ZIP's name, size, SHA-256 and build identity; review the diff and commit it.
+- **`--phone cN`** does steps 6 and 7 for an existing release entry `cN` whose first package has the tree's label, on the owner's word only (below). It cannot go with `--out`.
+
+The steps by hand, which the script follows:
+
 1. Commit the reviewed change. If the label changes, edit `RELEASE`.
 2. Run the build with `--repin` in place of a plain build:
    ```sh
    bash "$FW/toolchain/build.sh" "$D/repin" --repin
    ```
    It writes `$D/repin/build-inputs.pinned.json`.
-3. Review the diff against `firmware/build-inputs.json`. It may change only the output pins named above; any other change in it is a stop. Then copy the file over `firmware/build-inputs.json`.
+3. Review the diff against `firmware/build-inputs.json` (`python3 -I "$FW/tools/repin_check.py" diff "$FW/build-inputs.json" "$D/repin/build-inputs.pinned.json"`). It may change only the output pins named above; any other change in it is a stop. Then copy the file over `firmware/build-inputs.json`.
 4. Run a plain build again. It must pass with the new pins, and its ZIP must be the `--repin` ZIP byte for byte (`cmp`). Audit it with `build.py --audit`. In `--repin` mode the audit reads the pins that build just made, so only this second build proves the pins.
 5. Copy the ZIP to `$TURBO_INPUTS/<label>/` (the label in lower case, for example `tmg25`) and write its `SHA256SUMS` line from `shasum -a 256`. Never copy over a ZIP of other bytes: move that one into `superseded-<its first 8 hex digits>-DO-NOT-FLASH/` first. If its SHA-256 was ever in a committed `ios-addon/releases.json` or on a device, it also needs a `SUPERSEDED_ZIPS` entry (step 7).
 
@@ -478,7 +493,7 @@ The ZIP SHA-256 of each release is in its tag message and in the [release record
 | --- | --- |
 | `RELEASE` | The release label |
 | `build.py` | Build, audit, repin and `--show` |
-| `build-inputs.json` | Every pin: stock base and hashes, the patch sites, both modules, AP, BTH, ZIP, toolchain and toolchain image |
+| `build-inputs.json` | Every pin: stock base and hashes, the patch sites, the compiled units (paths), both modules, AP, BTH, ZIP, toolchain and toolchain image |
 | `toolchain/` | The toolchain container: `Dockerfile`, `compose.yaml`, `run.sh`, `build.sh` and `llvm-sources.json` ([Toolchain](#toolchain)) |
 | `src/` | Module source; `src/stock_layout.h` names every stock offset |
 | `bth-v1/` | The head-motion module for the Bluetooth core's image |
@@ -486,5 +501,5 @@ The ZIP SHA-256 of each release is in its tag message and in the [release record
 | `ImageWireFormat.h` | The image wire format shared with the phone |
 | `include/`, `assets/` | Build includes and the menu icon art |
 | `baseline/` | Immutable inputs carried over from older releases, and the rebase tables ([README](baseline/README.md)) |
-| `tools/` | `rebase_apply.py`, `rebase_derive.py`, `phone_pins.py`, `lock_glyphs.py`, `stock_zip.py`, `check_layout.py`, `check_kept.py`, `check_cjk.py`, `encode_icons.py`, `test_branch.py`, `toolchain_check.py` |
+| `tools/` | `repin.sh` and `repin_check.py` ([Update the pins](#update-the-pins)), `rebase_apply.py`, `rebase_derive.py`, `phone_pins.py`, `lock_glyphs.py`, `stock_zip.py`, `check_layout.py`, `check_kept.py`, `check_cjk.py`, `encode_icons.py`, `test_branch.py`, `toolchain_check.py` |
 | `tests/` | Host tests and stock proofs |
