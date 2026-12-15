@@ -72,7 +72,24 @@ static NSComparisonResult Later(NSDate *a,NSDate *b){   // nil sorts after any d
     if(a&&b)return [a compare:b];
     return a?NSOrderedAscending:(b?NSOrderedDescending:NSOrderedSame);
 }
+NSString *const TIORemindersOrderSettingKey=@"TIORemindersOrder";
+TIORemindersOrder TIORemindersOrderFromSetting(id value){
+    return [value isKindOfClass:NSString.class]&&[value isEqualToString:@"due"]?TIORemindersOrderDue:TIORemindersOrderStable;
+}
+NSString *TIORemindersOrderSettingValue(TIORemindersOrder order){return order==TIORemindersOrderDue?@"due":@"stable";}
+// Due order: row i of a push (open rows first, then done rows) gets (chunkId << 11) | (i + 1). At most 999 + 99 rows,
+// so the low 11 bits never overflow; chunkId is below 2^31, so the ID is below 2^42 (inside 53 bits, never 0).
+static const unsigned kRankBits=11;
+_Static_assert(999+99<(1u<<11),"rank field holds every row of a push");
+static unsigned long long RankID(uint32_t chunkId,NSUInteger i){return ((unsigned long long)chunkId<<kRankBits)|(unsigned long long)(i+1);}
 NSDictionary *TIORemindersPlan(NSArray<NSDictionary *> *reminders,NSDate *now,NSCalendar *calendar,NSUInteger openCap){
+    return TIORemindersPlanInOrder(reminders,now,calendar,openCap,TIORemindersOrderStable,0);
+}
+NSDictionary *TIORemindersPlanInOrder(NSArray<NSDictionary *> *reminders,NSDate *now,NSCalendar *calendar,NSUInteger openCap,
+                                      TIORemindersOrder order,uint32_t chunkId){
+    BOOL due=order==TIORemindersOrderDue;
+    if(order!=TIORemindersOrderStable&&!due)return nil;
+    if(due&&(!chunkId||chunkId>0x7fffffffu))return nil;
     if(!openCap||openCap>TIORemindersOpenCap)openCap=TIORemindersOpenCap;
     NSDate *dayStart=[calendar startOfDayForDate:now];
     NSUInteger invalid=0,untitled=0,collisions=0;
@@ -116,21 +133,34 @@ NSDictionary *TIORemindersPlan(NSArray<NSDictionary *> *reminders,NSDate *now,NS
     NSUInteger dropped=open.count>openCap?open.count-openCap:0;
     if(dropped)[open removeObjectsInRange:NSMakeRange(openCap,dropped)];
     if(done.count>TIORemindersDoneCap)[done removeObjectsInRange:NSMakeRange(TIORemindersDoneCap,done.count-TIORemindersDoneCap)];
-    NSMutableArray *rows=[NSMutableArray array];NSMutableDictionary *map=[NSMutableDictionary dictionary];
-    for(NSDictionary *e in [open arrayByAddingObjectsFromArray:done]){
+    NSMutableArray *rows=[NSMutableArray array],*fpRows=[NSMutableArray array];NSMutableDictionary *map=[NSMutableDictionary dictionary];
+    NSDictionary *(^Row)(NSDictionary *,unsigned long long)=^NSDictionary *(NSDictionary *e,unsigned long long eventID){
         NSDate *created=e[@"created"],*modified=e[@"modified"]?:created;
         NSInteger p=[e[@"priority"] integerValue];
-        NSDictionary *row=TIOTodoRowBody([e[@"_eventID"] unsignedLongLongValue],e[@"_title"],[e[@"completed"] boolValue],p>=1&&p<=4,
-                                         created?Seconds(created)*1000ULL:0,modified?Seconds(modified):0);
+        return TIOTodoRowBody(eventID,e[@"_title"],[e[@"completed"] boolValue],p>=1&&p<=4,
+                              created?Seconds(created)*1000ULL:0,modified?Seconds(modified):0);
+    };
+    for(NSDictionary *e in [open arrayByAddingObjectsFromArray:done]){
+        // Stable order: the hashed ID; the glasses then draw by it. Due order: the row's rank in this push, under a
+        // prefix of this push's chunkId, so the glasses' ascending-ID order is ours and no ID is used by two pushes.
+        unsigned long long eventID=due?RankID(chunkId,rows.count):[e[@"_eventID"] unsignedLongLongValue];
+        NSDictionary *row=Row(e,eventID);
         if(!row)continue;   // not reached: the clamp keeps every title inside the row's bounds
+        if(due)[fpRows addObject:Row(e,rows.count+1)];   // the same row with the rank alone: chunkId does not change the fingerprint
         [rows addObject:row];
-        map[[e[@"_eventID"] stringValue]]=e[@"_entry"];
+        map[[@(eventID) stringValue]]=e[@"_entry"];
     }
-    unsigned char md[CC_SHA256_DIGEST_LENGTH];NSData *json=SortedJSON(rows);CC_SHA256(json.bytes,(CC_LONG)json.length,md);
+    // Stable order keeps rem(3)'s fingerprint; due order hashes a marker and the rank rows, so a flip always pushes and
+    // a new chunkId alone never does.
+    NSMutableData *json=[NSMutableData data];
+    if(due)[json appendData:[@"due:" dataUsingEncoding:NSUTF8StringEncoding]];
+    [json appendData:SortedJSON(due?fpRows:rows)?:[NSData data]];
+    unsigned char md[CC_SHA256_DIGEST_LENGTH];CC_SHA256(json.bytes,(CC_LONG)json.length,md);
     NSDateComponents *c=[calendar components:NSCalendarUnitYear|NSCalendarUnitMonth|NSCalendarUnitDay fromDate:now];
     return @{@"rows":rows,@"map":map,@"open":@(open.count),@"done":@(done.count),@"dropped":@(dropped),@"untitled":@(untitled),
              @"invalid":@(invalid),@"collisions":@(collisions),@"fingerprint":Hex(md,CC_SHA256_DIGEST_LENGTH),
-             @"day":[NSString stringWithFormat:@"%04ld-%02ld-%02ld",(long)c.year,(long)c.month,(long)c.day]};
+             @"day":[NSString stringWithFormat:@"%04ld-%02ld-%02ld",(long)c.year,(long)c.month,(long)c.day],
+             @"order":TIORemindersOrderSettingValue(order)};
 }
 static NSDictionary *Find(NSDictionary *entry,NSDictionary *byID){
     NSDictionary *r=byID[entry[@"id"]];NSString *ext=entry[@"ext"];

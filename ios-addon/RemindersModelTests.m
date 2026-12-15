@@ -1,5 +1,6 @@
 #import "RemindersModel.h"
 #import "TodoCodec.h"
+#import <CommonCrypto/CommonDigest.h>
 #include <assert.h>
 // Synthetic reminders only. Times are fixed; the calendar is Gregorian in one fixed zone.
 static NSCalendar *Cal(void){NSCalendar *c=[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];c.timeZone=[NSTimeZone timeZoneWithName:@"America/Los_Angeles"];return c;}
@@ -171,5 +172,76 @@ int main(void){@autoreleasepool{
                            @"{\"v\":1,\"fp\":\"\",\"day\":\"\",\"chunk\":1,\"map\":{\"1\":{\"id\":\"a\",\"ext\":\"\",\"more\":\"\"}},\"prev\":{}}"])
         assert(!TIORemindersStateDecode([bad dataUsingEncoding:NSUTF8StringEncoding]));
     assert(TIORemindersStateDecode([@"{\"v\":1,\"fp\":\"\",\"day\":\"\",\"chunk\":0,\"map\":{},\"prev\":{}}" dataUsingEncoding:NSUTF8StringEncoding]));
-    puts("PASS: reminders model; stable 53-bit IDs, title clamps on whole characters, order and caps, done-today rows, tick and offline write-back, stale done rows, sync state. Synthetic data only.");
+
+    // The order setting: "due" picks due order; anything else, including nothing stored, is stable.
+    assert(TIORemindersOrderFromSetting(nil)==TIORemindersOrderStable&&TIORemindersOrderFromSetting(@"due")==TIORemindersOrderDue);
+    for(id other in @[@"stable",@"DUE",@"",@1,@YES,@{}])assert(TIORemindersOrderFromSetting(other)==TIORemindersOrderStable);
+    assert(TIORemindersOrderFromSetting(TIORemindersOrderSettingValue(TIORemindersOrderDue))==TIORemindersOrderDue&&
+           TIORemindersOrderFromSetting(TIORemindersOrderSettingValue(TIORemindersOrderStable))==TIORemindersOrderStable);
+    assert([TIORemindersOrderSettingKey isEqual:@"TIORemindersOrder"]);
+
+    // Stable order is TIORemindersPlan: the chunkId is ignored, and the fingerprint is still SHA-256 of the sorted rows.
+    assert([TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderStable,7) isEqual:plan]&&[plan[@"order"] isEqual:@"stable"]);
+    NSData *rowsJSON=[NSJSONSerialization dataWithJSONObject:plan[@"rows"] options:NSJSONWritingSortedKeys|NSJSONWritingWithoutEscapingSlashes error:nil];
+    unsigned char md[CC_SHA256_DIGEST_LENGTH];CC_SHA256(rowsJSON.bytes,(CC_LONG)rowsJSON.length,md);
+    NSMutableString *hex=[NSMutableString string];for(int i=0;i<CC_SHA256_DIGEST_LENGTH;i++)[hex appendFormat:@"%02x",md[i]];
+    assert([plan[@"fingerprint"] isEqual:hex]);
+
+    // Due order: the same rows in the same order; row i has ID (chunkId << 11) | (i + 1), so ascending ID is our order.
+    NSDictionary *due5=TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,5);
+    assert([due5[@"order"] isEqual:@"due"]&&[[due5[@"rows"] valueForKey:@"title"] isEqual:titles]);
+    for(NSString *k in @[@"open",@"done",@"dropped",@"untitled",@"invalid",@"collisions",@"day"])assert([due5[k] isEqual:plan[k]]);
+    NSArray *ids5=[due5[@"rows"] valueForKey:@"eventID"];
+    for(NSUInteger i=0;i<ids5.count;i++){
+        assert([ids5[i] unsignedLongLongValue]==((5ULL<<11)|(i+1)));
+        NSMutableDictionary *a=[due5[@"rows"][i] mutableCopy],*b=[plan[@"rows"][i] mutableCopy];
+        [a removeObjectForKey:@"eventID"];[b removeObjectForKey:@"eventID"];assert([a isEqual:b]);   // only the ID differs
+        assert([due5[@"map"][[ids5[i] stringValue]] isEqual:plan[@"map"][[plan[@"rows"][i][@"eventID"] stringValue]]]);
+    }
+    assert([[ids5 sortedArrayUsingSelector:@selector(compare:)] isEqual:ids5]&&[due5[@"map"] count]==ids5.count);
+    assert(TIOTodoListBodies(due5[@"rows"],5,4096).count==1);
+    // The fingerprint covers the rank only: another chunkId gives new IDs and the same fingerprint; it is not stable's.
+    NSDictionary *due6=TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,6);
+    assert([due6[@"fingerprint"] isEqual:due5[@"fingerprint"]]&&![due6[@"rows"] isEqual:due5[@"rows"]]);
+    assert(![due5[@"fingerprint"] isEqual:plan[@"fingerprint"]]&&[due5[@"fingerprint"] length]==64);
+    assert(![TIORemindersPlanInOrder(@[],now,Cal(),0,TIORemindersOrderDue,1)[@"fingerprint"] isEqual:TIORemindersPlan(@[],now,Cal(),0)[@"fingerprint"]]);   // even empty
+    assert(![TIORemindersPlanInOrder(edited,now,Cal(),0,TIORemindersOrderDue,5)[@"fingerprint"] isEqual:due5[@"fingerprint"]]);
+    assert(!TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,0)&&!TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,0x80000000u));
+    assert(!TIORemindersPlanInOrder(list,now,Cal(),0,(TIORemindersOrder)2,5));
+    // The largest push (999 open and 99 done rows) at the largest chunkId: unique, ascending, inside 53 bits.
+    NSMutableArray *full=[big mutableCopy];
+    for(int i=0;i<120;i++)[full addObject:R([NSString stringWithFormat:@"t%03d",i],@"",@"y",YES,@{@"completedAt":At(14,11)})];
+    NSDictionary *dueMax=TIORemindersPlanInOrder(full,now,Cal(),0,TIORemindersOrderDue,0x7fffffffu);
+    NSArray *idsMax=[dueMax[@"rows"] valueForKey:@"eventID"];
+    assert(idsMax.count==999+99&&[NSSet setWithArray:idsMax].count==idsMax.count&&[[idsMax sortedArrayUsingSelector:@selector(compare:)] isEqual:idsMax]);
+    assert([idsMax.lastObject unsignedLongLongValue]==((0x7fffffffULL<<11)|1098ULL)&&[idsMax.lastObject unsignedLongLongValue]<(1ULL<<53));
+
+    // The flip, stable to due: the next check pushes; afterwards a tick on either push's ID finds its reminder; the
+    // done row the glasses keep under its stable ID is named for the type 7; the same list again does not push.
+    NSDictionary *f1=TIORemindersStateAfterPush(nil,plan,1);
+    uint32_t c2=TIORemindersNextChunk(f1);
+    NSDictionary *flip=TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,c2);
+    assert(TIORemindersNeedsPush(f1,flip,NO));
+    NSDictionary *f2=TIORemindersStateAfterPush(f1,flip,c2);
+    NSDictionary *merged=TIORemindersStateMap(f2);
+    NSDictionary *want_c=@{@"id":@"c",@"ext":@"",@"completed":@YES};
+    assert([TIORemindersTickWrite(@{@"wireId":Wire(plan,@"c"),@"status":@1},merged,byID) isEqual:want_c]);   // a late stable tick
+    assert([TIORemindersTickWrite(@{@"wireId":Wire(flip,@"c"),@"status":@1},merged,byID) isEqual:want_c]);   // a due tick
+    NSDictionary *doneRows=@{@"items":@[@{@"wireId":Wire(plan,@"d"),@"status":@1},@{@"wireId":Wire(flip,@"d"),@"status":@1}]};
+    assert([TIORemindersStaleDone(doneRows,flip) isEqual:(@[@([Wire(plan,@"d") longLongValue])])]);
+    uint32_t c3=TIORemindersNextChunk(f2);
+    assert(!TIORemindersNeedsPush(f2,TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,c3),NO));
+    // A change in due order: new IDs that no earlier push used; two pushes later an old due ID is unknown, never another reminder.
+    NSDictionary *moved=TIORemindersPlanInOrder(edited,now,Cal(),0,TIORemindersOrderDue,c3);
+    assert(TIORemindersNeedsPush(f2,moved,NO));
+    NSMutableSet *overlap=[NSMutableSet setWithArray:[moved[@"map"] allKeys]];[overlap intersectSet:[NSSet setWithArray:[flip[@"map"] allKeys]]];
+    assert(!overlap.count);
+    NSDictionary *f3=TIORemindersStateAfterPush(f2,moved,c3);
+    assert([TIORemindersTickWrite(@{@"wireId":Wire(flip,@"c"),@"status":@1},TIORemindersStateMap(f3),byID) isEqual:want_c]);
+    uint32_t c4=TIORemindersNextChunk(f3);
+    NSDictionary *f4=TIORemindersStateAfterPush(f3,TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,c4),c4);
+    assert(!TIORemindersTickWrite(@{@"wireId":Wire(flip,@"c"),@"status":@1},TIORemindersStateMap(f4),byID));
+    // And back to stable: the fingerprint differs again, so that check pushes too.
+    assert(TIORemindersNeedsPush(f4,plan,NO));
+    puts("PASS: reminders model; stable 53-bit IDs, title clamps on whole characters, order and caps, done-today rows, tick and offline write-back, stale done rows, sync state, the order setting (stable and due IDs) and its flip. Synthetic data only.");
 }return 0;}
