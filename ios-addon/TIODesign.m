@@ -135,6 +135,8 @@ void TIODesignAnimate(NSTimeInterval duration, void (^animations)(void), void (^
 
 #pragma mark Buttons
 
+/* A button's title over more than one line: centred (a configuration's own titleAlignment leaves the lines at the left). */
+static NSParagraphStyle *CentredLines(void){NSMutableParagraphStyle *p=[NSMutableParagraphStyle new];p.alignment=NSTextAlignmentCenter;return p;}
 void TIODesignStyleButton(UIButton *button, TIODesignButtonRole role){
  NSString *title=button.configuration.title?:[button titleForState:UIControlStateNormal];
  UIButtonConfiguration *c;
@@ -156,7 +158,7 @@ void TIODesignStyleButton(UIButton *button, TIODesignButtonRole role){
  /* 14 + 22 pt headline line + 14 = 50 pt before Dynamic Type grows it. */
  c.contentInsets=NSDirectionalEdgeInsetsMake(14,TIOSpace5,14,TIOSpace5);
  c.titleTextAttributesTransformer=^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *attributes){
-  NSMutableDictionary *m=[attributes mutableCopy];m[NSFontAttributeName]=TIODesignFont(TIODesignTextStyleHeadline);return m;
+  NSMutableDictionary *m=[attributes mutableCopy];m[NSFontAttributeName]=TIODesignFont(TIODesignTextStyleHeadline);m[NSParagraphStyleAttributeName]=CentredLines();return m;
  };
  button.configuration=c;button.titleLabel.adjustsFontForContentSizeCategory=YES;
  button.tintColor=accent;
@@ -427,7 +429,7 @@ UIView *TIODesignEmptyState(NSString *symbol, NSString *title, NSString *detail,
   c.title=actionTitle;c.baseForegroundColor=TIODesignColor(TIODesignColorAccent);
   c.contentInsets=NSDirectionalEdgeInsetsMake(TIOSpace3,TIOSpace4,TIOSpace3,TIOSpace4);
   c.titleTextAttributesTransformer=^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *attributes){
-   NSMutableDictionary *m=[attributes mutableCopy];m[NSFontAttributeName]=TIODesignFont(TIODesignTextStyleHeadline);return m;
+   NSMutableDictionary *m=[attributes mutableCopy];m[NSFontAttributeName]=TIODesignFont(TIODesignTextStyleHeadline);m[NSParagraphStyleAttributeName]=CentredLines();return m;
   };
   button.configuration=c;button.titleLabel.adjustsFontForContentSizeCategory=YES;
   [button.heightAnchor constraintGreaterThanOrEqualToConstant:TIOHitMin].active=YES;
