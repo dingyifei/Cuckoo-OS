@@ -73,7 +73,10 @@ static UIView *Box(UIView *content,CGFloat top,CGFloat below){
 - (void)refresh{
     NSInteger segment=self.segment;BOOL lifelog=segment==SegmentLifelog;
     // The Lifelog state is read even while a share or a list read runs: unread, the switch row would say "Not on this version".
-    if(lifelog)self.lifelog=self.lifelogStatus();
+    if(lifelog){
+        BOOL had=self.lifelog!=nil;self.lifelog=self.lifelogStatus();
+        if(had!=(self.lifelog!=nil))[self.empties removeObjectForKey:@(SegmentLifelog)];   // its sentence depends on it
+    }
     if(self.busy||segment==SegmentText){[self render];return;}
     NSArray *(^list)(void)=lifelog?self.savedFiles:self.audioFiles;self.busy=YES;[self render];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{NSArray *rows=list();dispatch_async(dispatch_get_main_queue(),^{
@@ -88,7 +91,11 @@ static UIView *Box(UIView *content,CGFloat top,CGFloat below){
     UIView *view=self.empties[@(segment)];if(view)return view;__weak typeof(self) weak=self;
     if(segment==SegmentAudio)view=TIODesignEmptyState(@"waveform",TIOText(@"recordings.audio.empty.title"),TIOText(@"recordings.audio.empty.detail"),nil,nil);
     else if(segment==SegmentText)view=TIODesignEmptyState(@"doc.text",TIOText(@"recordings.text.empty.title"),TIOText(@"recordings.text.empty.detail"),TIOText(@"recordings.text.import"),^{[weak importText];});
-    else{NSString *format=TIOText(@"recordings.lifelog.empty.detail");view=TIODesignEmptyState(@"waveform",TIOText(@"recordings.lifelog.empty.title"),[NSString stringWithFormat:format,TIOText(@"recordings.lifelog.save")],nil,nil);}
+    else{
+        // With no Lifelog in this version the switch above is off for good, so the empty list does not ask to turn it on.
+        NSString *format=TIOText(@"recordings.lifelog.empty.detail"),*detail=self.lifelog?[NSString stringWithFormat:format,TIOText(@"recordings.lifelog.save")]:TIOText(@"recordings.lifelog.empty.unavailable");
+        view=TIODesignEmptyState(@"waveform",TIOText(@"recordings.lifelog.empty.title"),detail,nil,nil);
+    }
     // Named for the preview's checks: the title, the sentence and the action.
     NSArray *names=@[@"rec-empty-title",@"rec-empty-detail"];NSUInteger label=0;
     for(UIView *v in [view isKindOfClass:UIStackView.class]?((UIStackView *)view).arrangedSubviews:@[]){

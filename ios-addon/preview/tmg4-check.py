@@ -120,10 +120,10 @@ RECORDINGS_SCREENS={'push-recordings':(0,False),'recordings-text':(1,False),'rec
                     'recordings-lifelog-busy':(2,'busy')}
 REC_WORDS={'en':{'title':'Recordings','segments':['Audio','Text','Lifelog'],'noAudio':'No audio yet','text':'Import a transcript','import':'Import TXT or MD',
                  'groups':['Text','Audio'],'saved':'Saved audio','savedText':'Saved text','save':'Save audio','unavailable':'Not on this version',
-                 'stopped':'Lifelog is not running','noSaved':'No saved audio','files':['Team sync.m4a','Interview with Dana.mp3'],'copy':'copy'},
+                 'stopped':'Lifelog is not running','noSaved':'No saved audio','noLifelog':'Lifelog audio cannot be saved on this version.','files':['Team sync.m4a','Interview with Dana.mp3'],'copy':'copy'},
            'zh-Hans':{'title':'录音','segments':['音频','文字','全天智记'],'noAudio':'还没有音频','text':'导入转写文字','import':'导入 TXT 或 MD',
                  'groups':['文字','音频'],'saved':'已保存音频','savedText':'已保存文字','save':'保存音频','unavailable':'此版本不可用',
-                 'stopped':'全天智记未运行','noSaved':'没有已保存的音频','files':['周会.m4a','采访记录.mp3'],'copy':'副本'}}
+                 'stopped':'全天智记未运行','noSaved':'没有已保存的音频','noLifelog':'此版本无法保存全天智记的音频。','files':['周会.m4a','采访记录.mp3'],'copy':'副本'}}
 # Navigation: the settings are Options rows that show their state (both fixtures choose Live), and the ⋯ menu holds actions only.
 NAV_WORDS={'en':{'header':'Options','footer':'The trip keeps running when you leave this page.','position':'Position','live':'Live','roads':'Nearby roads',
                  'display':'Keep glasses display on','on':'On','off':'Off','reconnect':'Reconnect glasses','steps':'Route steps','about':'About background guidance'},
@@ -890,6 +890,7 @@ def check_recordings(screen,report,lang,stem,size):
         else:
             assert save['enabled'] is False and save['axDimmed']==1 and save['axValue']==w['unavailable'] and save['switchOn'] is None,'no Lifelog controller: the row says why'+tag+': '+save['axValue']
             assert not sections[1]['footer'] and empty==w['noSaved'] and action is None,'no saved audio: the empty state'+tag+': '+str(empty)
+            assert detail['text']==w['noLifelog'],'the empty state does not ask to turn on what this version does not have'+tag+': '+detail['text']
 # The focus timer (FocusUI.inc): screen -> (duration segments in minutes, the one chosen, the clock, End and reset shown). push-focus is
 # the page from Home with nothing stored; focus-custom has 40 minutes typed before and a session paused at 30:00 (TIOFocusPreviewController);
 # focus-minutes is Focus duration with 200 typed and saved; focus-shortened is a 25 minute session at 24:00 whose length was set to
