@@ -90,7 +90,7 @@ static bool detent_valid(uint32_t caps,uint32_t d){
  return d==((caps&TD_CAP_MENU_CAROUSEL)?TK_DETENT_RAW:TK_DETENT_LEGACY);
 }
 static bool sample_valid(const TDSample *s){
- if(!s||!s->session||!s->sequence||(s->build!=TD_BUILD_TMG4&&s->build!=TD_BUILD_TMG5&&s->build!=TD_BUILD_TMG6)||s->kind>TD_CALIBRATION||(s->valid>>TD_RESERVED)||s->event_count>TD_RING||s->flags>1||(s->caps&~(s->build==TD_BUILD_TMG6?TD_CAPS_TMG24:s->build==TD_BUILD_TMG5?TD_CAPS_TMG5:TD_CAPS_ALL))||(s->extension_valid&~15u)||!detent_valid(s->caps,s->detent)||s->language>1||s->language_source>2||s->calibration_state>TK_OVERFLOW||s->calibration_result>TK_OVERFLOW_RESULT||(s->settings_flags&~7u))return false;
+ if(!s||!s->session||!s->sequence||(s->build!=TD_BUILD_TMG4&&s->build!=TD_BUILD_TMG5&&s->build!=TD_BUILD_TMG6)||s->kind>TD_CALIBRATION||(s->valid>>TD_RESERVED)||s->event_count>TD_RING||s->flags>1||(s->caps&~(s->build==TD_BUILD_TMG6?TD_BITS_KNOWN:s->build==TD_BUILD_TMG5?TD_CAPS_TMG5:TD_CAPS_ALL))||(s->extension_valid&~15u)||!detent_valid(s->caps,s->detent)||s->language>1||s->language_source>2||s->calibration_state>TK_OVERFLOW||s->calibration_result>TK_OVERFLOW_RESULT||(s->settings_flags&~7u))return false;
  for(unsigned i=0;i<TD_METRICS;i++)if(!(s->valid&(1u<<i))&&s->values[i])return false;
  if(s->kind==TD_SAMPLE&&s->calibration_result)return false;
  if(s->extension_valid&TD_EXT_NAND){if(!s->nand_total||s->nand_total>UINT32_MAX||s->nand_available>s->nand_total)return false;}else if(s->nand_total||s->nand_available)return false;
