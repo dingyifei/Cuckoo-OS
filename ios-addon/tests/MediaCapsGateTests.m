@@ -108,7 +108,7 @@ static void NoSetRule(const char *dir){
  for(NSString *bad in @[@"memcpy(out, \"TMQ1\", 4);",@"static const char m[4] = {'T','M','Q','1'};",@"uint8_t m[]={0x54,0x4D,0x51,0x31};",@"put32(out,0x31514D54);",
                         @"s=\"//\"; memcpy(o,\"TMQ1\",4);",@"[d appendData:[@\"TMQ1\" dataUsingEncoding:NSASCIIStringEncoding]];"])CHECK(HasMagic(Code(bad)));
  NSString *root=@(dir);NSDirectoryEnumerator *e=[NSFileManager.defaultManager enumeratorAtPath:root];NSUInteger files=0,codec=0,commands=0;
- NSMutableDictionary<NSString *,NSNumber *> *encodes=[NSMutableDictionary new];
+ NSMutableDictionary<NSString *,NSNumber *> *encodes=[NSMutableDictionary new],*relays=[NSMutableDictionary new];
  NSRegularExpression *declared=[NSRegularExpression regularExpressionWithPattern:@"TMQCommand\\s*\\*?\\s*(\\w+)\\s*(=\\s*\\{([^}]*)\\})?" options:0 error:nil],
                      *literal=[NSRegularExpression regularExpressionWithPattern:@"\\(\\s*TMQCommand\\s*\\)\\s*\\{([^}]*)\\}" options:0 error:nil];
  for(NSString *rel in e){
@@ -119,6 +119,12 @@ static void NoSetRule(const char *dir){
   if(![rel isEqual:@"media_codec.c"]&&HasMagic(Code(text))){fprintf(stderr,"the TMQ1 magic in the code of %s\n",rel.UTF8String);CHECK(0);}
   if([rel isEqual:@"media_codec.c"]||[rel isEqual:@"media_codec.h"]){codec+=[text containsString:@"TMQ_SET"];continue;}
   if([text containsString:@"TMQ_SET"]||[text containsString:@"TIOMediaSwitchSet"]){fprintf(stderr,"SET reference in %s\n",rel.UTF8String);CHECK(0);}
+  // TMG25 op 3 (C38): the remote link is asked only from the player's two places, a lens key (origin lens) and a phone button
+  // (origin phone), and Toggle is named in no code outside the codec (the lens and the row ask for Play or Pause explicitly).
+  NSString *code=Code(text);NSUInteger asks=[code componentsSeparatedByString:@"TIOMediaRemoteSend("].count-1;if(asks)relays[rel]=@(asks);
+  if([code containsString:@"TMQ_RC_TOGGLE"]){fprintf(stderr,"Toggle named in the code of %s\n",rel.UTF8String);CHECK(0);}
+  if([rel isEqual:@"MusicPlayer.m"])CHECK([code containsString:@"TIOMediaRemoteSend(command,TMQ_FROM_LENS)"]&&[code containsString:@"TIOMediaRemoteSend(command,TMQ_FROM_PHONE)"]);
+  if([code containsString:@"[Remote() send:"]&&![rel isEqual:@"MediaRuntime.m"]){fprintf(stderr,"the remote link driven from %s\n",rel.UTF8String);CHECK(0);}
   NSUInteger calls=[text componentsSeparatedByString:@"tmq_encode("].count-1;if(calls)encodes[rel]=@(calls);
   NSRange all=NSMakeRange(0,text.length);
   for(NSTextCheckingResult *m in [declared matchesInString:text options:0 range:all]){
@@ -138,6 +144,9 @@ static void NoSetRule(const char *dir){
   (unsigned long)files,(unsigned long)codec,[[[encodes.allKeys sortedArrayUsingSelector:@selector(compare:)] valueForKey:@"description"] componentsJoinedByString:@","].UTF8String,(unsigned long)commands);
  CHECK(files>100&&codec==2);
  CHECK([encodes isEqual:(@{@"MediaSwitch.m":@1,@"MediaRuntime.m":@1,@"MediaRemote.m":@1})]&&commands==4);
+ printf("op 3 asked for in %s (declaration, definition, the lens key and the phone button); Toggle in no code outside the codec\n",
+  [[[relays.allKeys sortedArrayUsingSelector:@selector(compare:)] valueForKey:@"description"] componentsJoinedByString:@","].UTF8String);
+ CHECK([relays isEqual:(@{@"MediaRemote.h":@1,@"MediaRuntime.m":@1,@"MusicPlayer.m":@2})]);
 }
 // Every TMS: request in Sent is a QUERY (op 0, on 0).
 static void OnlyQueriesSent(void){

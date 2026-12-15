@@ -105,6 +105,15 @@ static void LinkTests(void){
  Advance(5.99);CHECK(l.busy&&Outcome(l)==TIOMediaRemotePending);Advance(0.01);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer&&Wire.count==sent);
  NSUInteger outcomes=Outcomes.count;CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]);CHECK(Outcome(l)==TIOMediaRemoteOK&&[l.last[@"late"] boolValue]&&Outcomes.count==outcomes+1);
  Advance(600);CHECK(Wire.count==sent);
+ // 8b. The glasses' first answer comes after the phone's 6 s and is NO_ANSWER: the write is still out on the glasses (they answer
+ //     BUSY until its outcome), so the command is out again here: nothing is sent until its TMR_LATE, or 10 s without one.
+ CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);c=WireAt(Wire.count-1);Advance(6);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]);sent=Wire.count;
+ CHECK(l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer&&![l send:TMQ_RC_PLAY origin:TMQ_FROM_PHONE]&&Wire.count==sent);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_LATE,0,Listed,0x1f)]);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteOK&&[l.last[@"late"] boolValue]);
+ CHECK([l send:TMQ_RC_PLAY origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);Advance(6);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]);CHECK(l.busy);Advance(9.99);CHECK(l.busy);Advance(0.01);CHECK(!l.busy);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]&&!l.busy);   // settle the link for the next case
  // 9. Replies that do not count: another peer, an older command, the right request with another command or origin, a probe answer
  //    with an origin. Each is ours (consumed), none changes the outcome. A switch reply (op 0) is not the remote link's.
  CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_PHONE]);TMQCommand older=c;c=WireAt(Wire.count-1);outcomes=Outcomes.count;

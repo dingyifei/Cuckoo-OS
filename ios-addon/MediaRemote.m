@@ -87,7 +87,8 @@ static BOOL Command(uint8_t c){return c==TMQ_RC_PLAY||c==TMQ_RC_PAUSE||c==TMQ_RC
  if(!Command(command)||(origin!=TMQ_FROM_PHONE&&origin!=TMQ_FROM_LENS))return NO;
  if(_support!=TIOMediaRemoteYes||!_peer.length||_request||_waitingLate||!_allowed())return NO;
  TMQCommand q={.request=[self nextRequest],.op=TMQ_REMOTE,.command=command,.origin=origin};
- // A newer command ends what the glasses still owe the last one: its probe answer and its late reply no longer count.
+ // A newer command ends what the glasses still owe the last one: its late reply no longer counts, and a probe still out no longer
+ // times out (its answer, if it comes, still says the glasses take op 3).
  _probing=NO;_request=_lastRequest=q.request;_command=command;_origin=origin;NSUInteger epoch=++_epoch;
  _last=@{@"command":@(command),@"origin":@(origin),@"request":@(q.request),@"outcome":@(TIOMediaRemotePending),@"result":@-1,@"status":@0xff,@"late":@NO,@"at":@(_clock())};
  BOOL sent=[self transmit:&q];
@@ -100,6 +101,11 @@ static BOOL Command(uint8_t c){return c==TMQ_RC_PLAY||c==TMQ_RC_PAUSE||c==TMQ_RC
   s->_request=0;[s settle:TIOMediaRemoteNoAnswer result:-1 status:0xff late:NO];   // no word from the glasses: it may still act
  });
  return YES;
+}
+// After TMR_NO_ANSWER: the command is out until its TMR_LATE or TIOMediaRemoteLateSeconds (TMR_LATE may never come).
+- (void)awaitLate{
+ _waitingLate=YES;_lateUntil=_clock()+TIOMediaRemoteLateSeconds;
+ __weak typeof(self) weak=self;NSUInteger epoch=_epoch;_after(TIOMediaRemoteLateSeconds,^{typeof(self) s=weak;if(s&&s->_epoch==epoch)[s refresh];});
 }
 static TIOMediaRemoteOutcome OutcomeOf(uint8_t result,uint8_t status){
  switch(result){
@@ -125,8 +131,7 @@ static TIOMediaRemoteOutcome OutcomeOf(uint8_t result,uint8_t status){
  TIOMediaRemoteOutcome outcome=OutcomeOf(r.result,r.status);
  if(_request==r.request){   // the first answer while the command is out
   _request=0;
-  if(r.result==TMR_NO_ANSWER){_waitingLate=YES;_lateUntil=_clock()+TIOMediaRemoteLateSeconds;
-   __weak typeof(self) weak=self;NSUInteger epoch=_epoch;_after(TIOMediaRemoteLateSeconds,^{typeof(self) s=weak;if(s&&s->_epoch==epoch)[s refresh];});}
+  if(r.result==TMR_NO_ANSWER)[self awaitLate];
   [self settle:outcome result:r.result status:r.status late:r.result==TMR_LATE];
   return YES;
  }
@@ -134,6 +139,9 @@ static TIOMediaRemoteOutcome OutcomeOf(uint8_t result,uint8_t status){
  // (the glasses repeat their newest reply for a retry) changes nothing.
  if(_last&&[_last[@"result"] intValue]==r.result&&[_last[@"status"] intValue]==r.status)return YES;
  if(r.result==TMR_LATE)_waitingLate=NO;
+ // The glasses' first answer came after the phone's own time and is TMR_NO_ANSWER: the write is still out on the glasses (they
+ // answer BUSY until its outcome), so the command stays out here too, until TMR_LATE or TIOMediaRemoteLateSeconds.
+ else if(r.result==TMR_NO_ANSWER&&!_waitingLate)[self awaitLate];
  [self settle:outcome result:r.result status:r.status late:YES];
  return YES;
 }

@@ -307,7 +307,7 @@ static BOOL CountersAllowed(void){
 }
 static void SendCounterPage(unsigned page){
  if(++CounterRequest==0)++CounterRequest;
- TMQCommand q={CounterRequest,TMQ_COUNTERS,(uint8_t)page};uint8_t raw[32],wire[74];tmq_encode(raw,&q);tms_carrier(wire,raw,false);
+ TMQCommand q={.request=CounterRequest,.op=TMQ_COUNTERS,.on=(uint8_t)page};uint8_t raw[32],wire[74];tmq_encode(raw,&q);tms_carrier(wire,raw,false);
  Glasses.request=q.request;Glasses.sentAt=Now();NSUInteger epoch=++Glasses.epoch;
  BOOL sent=TIOProtocolSendBusiness(15,[NSData dataWithBytes:wire length:sizeof wire]);
  TIOWireLogNativeNote(@"media.tms",@{@"request":@(q.request),@"op":@(q.op),@"on":@(q.on),@"sent":@(sent)});

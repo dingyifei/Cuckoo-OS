@@ -40,7 +40,7 @@ BOOL TIOMediaSwitchDecodeReply(NSDictionary *e,TMRReply *reply){return Reply(e,r
 - (BOOL)query{
  [self refresh];if(_request||!_allowed()||!_peer.length)return NO;
  if(++_sequence==0)++_sequence;
- TMQCommand q={_sequence,TMQ_QUERY,0};uint8_t raw[32],wire[74];tmq_encode(raw,&q);tms_carrier(wire,raw,false);
+ TMQCommand q={.request=_sequence,.op=TMQ_QUERY,.on=0};uint8_t raw[32],wire[74];tmq_encode(raw,&q);tms_carrier(wire,raw,false);
  _request=q.request;_op=TMQ_QUERY;_sentAt=_clock();[self setState:@"sending"];NSUInteger epoch=++_epoch;
  // Arm the transaction before calling the transport: a test or host can reply synchronously.
  BOOL sent=_send([NSData dataWithBytes:wire length:sizeof wire]);
