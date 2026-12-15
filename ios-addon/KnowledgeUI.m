@@ -9,6 +9,10 @@
 @property(nonatomic) NSDictionary *sources,*job;
 @property(nonatomic) NSString *status;
 @end
+/* The state, and under it the answer or the error when there is one: no empty line without. */
+static NSString *StatusAndText(id status,id text){
+    BOOL words=[text isKindOfClass:NSString.class]&&[text length];return words?[NSString stringWithFormat:@"%@\n%@",status,text]:[NSString stringWithFormat:@"%@",status];
+}
 @implementation TIOKnowledgePanel
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.knowledge");TIOStyleResearchTable(self);self.job=TIOKnowledgeSnapshot();self.status=TIOText(@"projectmanager · 只读查询");[self refreshSources];
     // The (i) is named after the page, and its one topic has a heading (TIOHelpView), as the other pages' help does.
@@ -26,7 +30,7 @@
     if(ip.section==0&&ip.row==1){NSString *agent=TIOSelectedAgent(),*format=TIOText(@"knowledge.agent.value.notConnected");TIOKitValueRow(c,TIOText(@"knowledge.agent.title"),TIOKnowledgeAgentConnected(agent)?agent:[NSString stringWithFormat:format,agent]);c.accessibilityIdentifier=@"knowledge-agent";return c;}
     if(ip.section==0){c.textLabel.text=@[TIOText(@"知识库工具"),@"",TIOText(@"连接配置"),TIOText(@"刷新连接状态")][ip.row];if(ip.row==0){UISwitch *s=[UISwitch new];s.on=TIOKnowledgeEnabled();[s addTarget:self action:@selector(toggle:) forControlEvents:UIControlEventValueChanged];c.accessoryView=s;c.detailTextLabel.text=TIOText(@"允许语音调用只读知识库");}if(ip.row==2)c.detailTextLabel.text=TIOKnowledgeEndpoint().length?TIOKnowledgeEndpoint():TIOText(@"设置 HTTPS 地址与专用令牌");if(ip.row==3)c.detailTextLabel.text=self.status;}
     else if(ip.section==1){NSDictionary *s=self.sources[@"sources"][ip.row];c.textLabel.text=s[@"name"];c.detailTextLabel.text=[NSString stringWithFormat:TIOText(@"%@ · %@ 条\n更新时间：%@\n%@%@"),[s[@"available"] boolValue]?TIOText(@"可读取"):TIOText(@"不可用"),s[@"count"]?:@0,s[@"updatedAt"]?:TIOText(@"未知"),s[@"scope"]?:@"",[s[@"partial"] boolValue]?TIOText(@"\n存在范围限制或跳过文件"):@""];c.accessoryType=UITableViewCellAccessoryNone;}
-    else if(ip.section==2){c.textLabel.text=ip.row==0?TIOText(@"发起查询"):TIOText(@"刷新最近结果");c.detailTextLabel.text=ip.row==0?TIOText(@"例如：微信中某项目最近有什么进展？"):[NSString stringWithFormat:@"%@\n%@",self.job[@"status"]?:TIOText(@"尚无查询"),self.job[@"answer"]?:self.job[@"error"]?:@""];}
+    else if(ip.section==2){c.textLabel.text=ip.row==0?TIOText(@"发起查询"):TIOText(@"刷新最近结果");c.detailTextLabel.text=ip.row==0?TIOText(@"例如：微信中某项目最近有什么进展？"):StatusAndText(self.job[@"status"]?:TIOText(@"尚无查询"),self.job[@"answer"]?:self.job[@"error"]);}
     else {NSArray *r=self.job[@"results"];if(!r.count){c.textLabel.text=TIOText(@"暂无引用");c.detailTextLabel.text=TIOText(@"完成查询后显示实际来源。");}else{NSDictionary *e=r[ip.row];c.textLabel.text=e[@"title"];c.detailTextLabel.text=[NSString stringWithFormat:@"%@ · %@\n%@",e[@"sourceLabel"]?:@"",e[@"messageAt"]==NSNull.null?e[@"updatedAt"]:e[@"messageAt"]?:e[@"updatedAt"],e[@"excerpt"]?:@""];}c.accessoryType=UITableViewCellAccessoryNone;}return c;
 }
 - (void)toggle:(UISwitch *)s{TIOSetKnowledgeEnabled(s.on);if(s.on&&!TIOKnowledgeEnabled()){s.on=NO;[self alert:TIOText(@"请先配置连接，并选择 Codex。")];}}

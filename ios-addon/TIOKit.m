@@ -519,6 +519,7 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  // At accessibility sizes the value moves under the title and its detail, above the status line (ListRow).
  if(ax&&_valueLabel.superview!=_lead)[_lead insertArrangedSubview:_valueLabel atIndex:[_lead.arrangedSubviews indexOfObject:_statusLine]];
  else if(!ax&&_valueLabel.superview!=_root)[_root addArrangedSubview:_valueLabel];
+ _valueLabel.numberOfLines=[self valueFits:self.expectedWidth]?1:0;
  BOOL shown=self.statusShown;_statusLine.hidden=!shown;
  TIODesignColorToken tone=_state==TIOKitSaveSaved?TIODesignColorStatusOk:_state==TIOKitSaveFailed?TIODesignColorStatusDanger:TIODesignColorLabelSecondary;
  _statusLabel.text=TIOKitSaveStateText(_state);_statusLabel.textColor=TIODesignColor(tone);
@@ -528,6 +529,21 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  _statusIcon.tintColor=TIODesignColor(tone);
  if(shown&&_state==TIOKitSaveSending)[_spinner startAnimating];else [_spinner stopAnimating];
  _retryButton.hidden=!(shown&&_state==TIOKitSaveFailed&&_retry);
+}
+/* A stack measures a value that may wrap at half the row, so "Hermes · Not connected" broke beside a one-word title. A value
+ * that fits on one line with its title does not wrap. This is settled before the first layout, from the screen's width less
+ * the table's insets, the cell's margins and what stands at the row's end: changed to one line later, the value is cut. */
+- (BOOL)valueFits:(CGFloat)width{
+ CGSize any=CGSizeMake(CGFLOAT_MAX,CGFLOAT_MAX);
+ return _valueLabel.superview==_root&&ceil([_titleLabel sizeThatFits:any].width)+TIOSpace3+ceil([_valueLabel sizeThatFits:any].width)<=width;
+}
+- (CGFloat)expectedWidth{
+ CGFloat end=MAX(_stepper.bounds.size.width,_toggle.bounds.size.width)+TIOSpace4;
+ return UIScreen.mainScreen.bounds.size.width-2*(TIOSpace5+TIOSpace4)-MAX(end,TIOSpace8);
+}
+- (void)layoutSubviews{
+ if(_valueLabel.numberOfLines==1&&self.bounds.size.width>0&&![self valueFits:self.bounds.size.width])_valueLabel.numberOfLines=0;
+ [super layoutSubviews];
 }
 - (void)traitCollectionDidChange:(UITraitCollection *)previous{[super traitCollectionDidChange:previous];[self update];}
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event{return KitHit(self,_retryButton,point)?:[super hitTest:point withEvent:event];}
