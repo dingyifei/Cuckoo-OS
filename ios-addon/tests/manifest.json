@@ -160,6 +160,10 @@
       "status": "run",
       "group": "syslog-pull"
     },
+    "TodoCodecTests.m": {
+      "status": "run",
+      "group": "todo-codec"
+    },
     "TodoProtocolTests.m": {
       "status": "run",
       "group": "todo-protocol"
