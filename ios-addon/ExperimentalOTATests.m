@@ -42,6 +42,23 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert(!TIOImportExperimentalOTA(source,store,stock,nil));error=nil;assert(TIOImportExperimentalOTA(stockSource,store,stock,&error)&&!error);
     NSURL *stockSaved=[store URLByAppendingPathComponent:TIOOTAPackageArchiveName(stock)];assert([[NSData dataWithContentsOfURL:stockSaved] isEqual:stockData]&&[[NSData dataWithContentsOfURL:saved] isEqual:data]);
     assert([bad writeToURL:saved atomically:NO]);assert(!TIOImportExperimentalOTA(source,store,tmg,&error));assert([[NSData dataWithContentsOfURL:saved] isEqual:bad]);
+    // C40 stop 1: the release's own ZIPs are accounted for by their bytes under any name (RayNeo's app names the saved
+    // ZIP after the download address; that name on 1.0.37 is not known), before and after the download. The same size
+    // with one byte changed is foreign after the download, and before it too unless it has the release ZIP's name.
+    NSURL *ota=[root URLByAppendingPathComponent:@"ota" isDirectory:YES];assert([fm createDirectoryAtURL:ota withIntermediateDirectories:NO attributes:nil error:nil]);
+    NSString *releaseZip=[TIOOTAReleaseFolder() stringByAppendingString:@".zip"];
+    assert([data writeToURL:[ota URLByAppendingPathComponent:@"fota_1765432100000.bin"] atomically:NO]&&[stockData writeToURL:[ota URLByAppendingPathComponent:releaseZip] atomically:NO]);
+    assert([TIOOTAForeignPackagesIn(ota,NO,nil) isEqual:@[]]&&[TIOOTAForeignPackagesIn(ota,YES,nil) isEqual:@[]]);
+    assert([bad writeToURL:[ota URLByAppendingPathComponent:releaseZip] atomically:NO]);
+    assert([TIOOTAForeignPackagesIn(ota,NO,nil) isEqual:@[]]&&[TIOOTAForeignPackagesIn(ota,YES,nil) isEqual:@[releaseZip]]);
+    assert([bad writeToURL:[ota URLByAppendingPathComponent:@"other.zip"] atomically:NO]);
+    assert([TIOOTAForeignPackagesIn(ota,NO,nil) isEqual:@[@"other.zip"]]);
+    assert(!TIOOTAForeignPackagesIn([NSURL URLWithString:@"https://127.0.0.1/ota"],NO,&error)&&error);
+    assert([TIOOTAForeignPackagesIn([root URLByAppendingPathComponent:@"missing"],YES,nil) isEqual:@[]]);
+    // More than 64 entries: one stop, without reading them.
+    NSURL *many=[root URLByAppendingPathComponent:@"many" isDirectory:YES];assert([fm createDirectoryAtURL:many withIntermediateDirectories:NO attributes:nil error:nil]);
+    for(int i=0;i<65;i++){NSString *name=[NSString stringWithFormat:@"Strix_OS_1.0.5.%d",i];assert([fm createDirectoryAtURL:[many URLByAppendingPathComponent:name] withIntermediateDirectories:NO attributes:nil error:nil]);}
+    assert([TIOOTAForeignPackagesIn(many,NO,nil) count]==1);
     // Deletes only this test's UUID-named temporary directory.
     assert([fm removeItemAtURL:root error:nil]);
     NSLog(@"PASS: two packages (TMG default, stock second), each ZIP only under its own package, pinned candidate, invalid rejection, isolated copy, idempotence, corrupt existing copy preserved; no device IO");

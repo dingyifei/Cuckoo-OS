@@ -84,6 +84,40 @@ static void Stopped(NSString *stop,NSString *messagePrefix){
  if([stop isEqual:@"package"])assert([snap[@"canAuthorize"]boolValue]);
 }
 static NSString *Prefix(NSString *key){NSString *t=TIOText(key);NSRange r=[t rangeOfString:@"%"];return r.location==NSNotFound?t:[t substringToIndex:r.location];}
+// Each foreign entry beside the release folder refuses authorization; the older leftovers do not; nothing is deleted.
+static void ForeignPackages(NSString *directory){
+ NSFileManager *fm=NSFileManager.defaultManager;NSString *ota=directory.stringByDeletingLastPathComponent;
+ NSString *zip=[ota stringByAppendingPathComponent:[TRPFolder stringByAppendingString:@".zip"]];
+ // Older flashes' folders and ZIPs, a copy of one of the release's own ZIPs under another name: accounted for.
+ assert([fm createDirectoryAtPath:[ota stringByAppendingPathComponent:@"Strix_OS_1.0.5.12"] withIntermediateDirectories:NO attributes:nil error:nil]);
+ assert([[NSData dataWithBytes:"old" length:3] writeToFile:[ota stringByAppendingPathComponent:@"Strix_OS_1.0.5.12.zip"] atomically:NO]);
+ assert([fm createDirectoryAtPath:[ota stringByAppendingPathComponent:@"Strix_OS_1.0.5.5"] withIntermediateDirectories:NO attributes:nil error:nil]);
+ assert([TIOOTAForeignPackagesIn([NSURL fileURLWithPath:ota],YES,nil) isEqual:@[]]);
+ // A ZIP at the release's name after the download must be one of the release's packages.
+ assert([[NSData dataWithBytes:"not ours" length:8] writeToFile:zip atomically:NO]);
+ Stopped(@"package",Prefix(@"ota.stop.package"));
+ assert([TIOOTAForeignPackagesIn([NSURL fileURLWithPath:ota],NO,nil) isEqual:@[]]);   // before the download it is about to be replaced
+ assert([fm removeItemAtPath:zip error:nil]);
+ NSArray *cases=@[@"Strix_OS_1.0.8.1",@"Strix_OS_1.0.7.22",@"Strix_OS_1.0.6.12",@"Strix_OS_1.0.8.1.zip",@"fota_1765432100000.bin",@"manual_abc",@".extracting-1_0",@".previous-1",@"Strix_OS_1.0.5",@"other.zip"];
+ for(NSString *name in cases){NSString *path=[ota stringByAppendingPathComponent:name];
+  if([name containsString:@"."]&&![name hasPrefix:@"Strix_OS_1.0."])assert([[NSData dataWithBytes:"x" length:1] writeToFile:path atomically:NO]);
+  else if([name hasSuffix:@".zip"])assert([[NSData dataWithBytes:"x" length:1] writeToFile:path atomically:NO]);
+  else assert([fm createDirectoryAtPath:path withIntermediateDirectories:NO attributes:nil error:nil]);
+  Stopped(@"package",Prefix(@"ota.stop.package"));
+  NSArray *found=TIOOTAForeignPackagesIn([NSURL fileURLWithPath:ota],NO,nil);assert([found isEqual:@[name]]);   // before the download too
+  assert([fm fileExistsAtPath:path]);assert([fm removeItemAtPath:path error:nil]);
+ }
+ // A link in the download folder, and an extra or changed file inside the release folder after the download.
+ NSString *link=[ota stringByAppendingPathComponent:@"Strix_OS_1.0.5.6"];assert([fm createSymbolicLinkAtPath:link withDestinationPath:directory error:nil]);
+ Stopped(@"package",Prefix(@"ota.stop.package"));assert([fm removeItemAtPath:link error:nil]);
+ NSString *extra=[directory stringByAppendingPathComponent:@"fota_1.bin"];assert([[NSData dataWithBytes:"x" length:1] writeToFile:extra atomically:NO]);
+ Stopped(@"package",Prefix(@"ota.stop.package"));
+ assert([TIOOTAForeignPackagesIn([NSURL fileURLWithPath:ota],YES,nil) isEqual:@[[TRPFolder stringByAppendingString:@"/fota_1.bin"]]]);
+ assert([TIOOTAForeignPackagesIn([NSURL fileURLWithPath:ota],NO,nil) isEqual:@[]]);
+ assert([fm removeItemAtPath:extra error:nil]);
+ for(NSString *name in @[@"Strix_OS_1.0.5.12",@"Strix_OS_1.0.5.12.zip",@"Strix_OS_1.0.5.5"])assert([fm removeItemAtPath:[ota stringByAppendingPathComponent:name] error:nil]);
+ assert([TIOOTAForeignPackagesIn([NSURL fileURLWithPath:ota],YES,nil) isEqual:@[]]);
+}
 int main(int argc,char **argv){@autoreleasepool{
  assert(argc==4);NSString *version=@(argv[3]);assert([TRPAccepted() containsObject:version]&&[TIO_FW_ACCEPTED_OS_VERSIONS isEqual:TRPAccepted()]&&[TIO_FW_OTA_FOLDER isEqual:TRPFolder]);
  Home=[@(argv[2])stringByAppendingPathComponent:NSUUID.UUID.UUIDString];NSString *directory=[Home stringByAppendingPathComponent:[@"Library/Application Support/ota/" stringByAppendingString:TRPFolder]];NSFileManager *fm=NSFileManager.defaultManager;
@@ -131,6 +165,8 @@ int main(int argc,char **argv){@autoreleasepool{
  // C40 stop 2: an update request the local server did not recognise, or a feed status without the count, refuses.
  ForeignRequests=@1;Stopped(@"request",Prefix(@"ota.stop.request"));ForeignRequests=nil;Stopped(@"request",Prefix(@"ota.stop.request"));
  ForeignRequests=@"0";Stopped(@"request",Prefix(@"ota.stop.request"));ForeignRequests=@0;
+ // C40 stop 1: a foreign firmware package in the app's download folder.
+ ForeignPackages(directory);
  // C40 stop 3 does not apply here: the full 1.0.21 host is known. (The unknown host is refused earlier, at the host check.)
  assert([TIOOTAFlashStatus()[@"knownHost"] boolValue]);
  // One explicit confirmation boundary invokes the existing authorizer once.

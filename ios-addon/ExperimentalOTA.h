@@ -22,6 +22,15 @@ FOUNDATION_EXPORT NSDictionary * _Nullable TIOReadExperimentalOTA(NSURL *file, N
 FOUNDATION_EXPORT NSDictionary * _Nullable TIOImportExperimentalOTA(NSURL *source, NSURL *directory, NSDictionary * _Nullable package, NSError **error);
 // The official ota/<folder> check for the package: TIOCopyExperimentalOTAPayloads succeeds. A summary, NOT a flash approval.
 FOUNDATION_EXPORT NSDictionary * _Nullable TIOCheckOfficialOTADirectory(NSURL *directory, NSDictionary * _Nullable package, NSError **error);
+// C40 stop 1 (fail closed): the names in the app's download folder (otaRoot = <container>/Library/Application
+// Support/ota) that are not accounted for; empty when the folder is clean or does not exist yet, nil with a message
+// when it cannot be read. Accounted for: a regular file whose size and SHA-256 are one of the release's package ZIPs
+// (any name); Strix_OS_<v> folders and Strix_OS_<v>.zip files of a version below the release's base (left by older
+// flashes, contents not read); the release's own Strix_OS_<base> folder and Strix_OS_<base>.zip, which before the
+// download (afterDownload NO) are about to be replaced. After the download the ZIP must be a package's bytes and every
+// file of the folder a member some package pins (name, size and SHA-256). Everything else is foreign: hidden or
+// non-UTF-8 names, links and other file types, a newer or unknown version, more than 64 entries. Nothing is changed.
+FOUNDATION_EXPORT NSArray<NSString *> * _Nullable TIOOTAForeignPackagesIn(NSURL *otaRoot, BOOL afterDownload, NSError **error);
 // This build's release (a cN name from releases.json, today c39) and its official folder name (Strix_OS_<base>),
 // the same for every package of the release.
 FOUNDATION_EXPORT NSString *TIOOTARelease(void);

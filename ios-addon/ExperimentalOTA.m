@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
+#include <dirent.h>
 
 // Which release this build is (a cN name from releases.json, today c39) and its packages: turbo-package.sh and package.mjs look for this exact string.
 __attribute__((used)) const char TIOOTAReleaseMarker[]=TIO_FW_RELEASE_MARKER;
@@ -128,6 +129,100 @@ NSDictionary<NSString *,NSData *> *TIOCopyExperimentalOTAPayloads(NSURL *directo
     }
     close(root);return [copy copy];
 }
+// ---- C40 stop 1: a foreign firmware package in the app's download folder ----
+// The SHA-256 of one regular file read through fd, or nil.
+static NSString *FileSHA256(int fd){
+    CC_SHA256_CTX c;CC_SHA256_Init(&c);uint8_t buffer[65536];ssize_t n;
+    while((n=read(fd,buffer,sizeof(buffer)))!=0){if(n<0){if(errno==EINTR)continue;return nil;}CC_SHA256_Update(&c,buffer,(CC_LONG)n);}
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];CC_SHA256_Final(digest,&c);
+    NSMutableString *hex=[NSMutableString new];for(NSUInteger i=0;i<sizeof(digest);i++)[hex appendFormat:@"%02x",digest[i]];return hex;
+}
+// "a.b.c.d" with four parts of 1 to 4 digits, as four numbers; NO for anything else.
+static BOOL ParseVersion(NSString *s,NSUInteger v[4]){
+    NSArray<NSString *> *parts=[s componentsSeparatedByString:@"."];if(parts.count!=4)return NO;
+    for(NSUInteger i=0;i<4;i++){NSString *p=parts[i];if(!p.length||p.length>4)return NO;
+        for(NSUInteger k=0;k<p.length;k++){unichar c=[p characterAtIndex:k];if(c<'0'||c>'9')return NO;}v[i]=(NSUInteger)p.integerValue;}
+    return YES;
+}
+// YES for the folder name Strix_OS_<v> (or, with zip, the file Strix_OS_<v>.zip) of a version strictly below the
+// release's base. RayNeo's app names the unpacked folder by the offered version and the ZIP by the last part of the
+// download address, which our feed sets to Strix_OS_<base>.zip; older flashes leave both behind and the app deletes
+// neither. A version at or above the base (1.0.8, say) never counts as left over.
+static BOOL OlderLeftover(NSString *name,BOOL zip){
+    if(zip){if(![name hasSuffix:@".zip"])return NO;name=[name substringToIndex:name.length-4];}
+    if(![name hasPrefix:@"Strix_OS_"])return NO;
+    NSUInteger v[4],base[4];if(!ParseVersion([name substringFromIndex:9],v)||!ParseVersion(TIO_FW_BASE,base))return NO;
+    for(NSUInteger i=0;i<4;i++){if(v[i]<base[i])return YES;if(v[i]>base[i])return NO;}
+    return NO;
+}
+// A name as it may appear in a message: at most 64 printable ASCII characters.
+static NSString *ShownName(NSString *name){
+    NSMutableString *s=[NSMutableString new];
+    for(NSUInteger i=0;i<name.length&&s.length<64;i++){unichar c=[name characterAtIndex:i];[s appendFormat:@"%C",(unichar)(c>=0x20&&c<0x7f?c:'?')];}
+    return s;
+}
+// YES when the open regular file is one of the release's packages: its size and SHA-256 are a package's ZIP pins.
+static BOOL PinnedZip(int fd,off_t size){
+    for(NSUInteger i=0;i<TIOOTAPackageCount();i++){NSDictionary *p=TIOOTAPackageAt(i);
+        if(p&&size==(off_t)[p[@"zipBytes"] unsignedIntegerValue]){if(lseek(fd,0,SEEK_SET)!=0)return NO;return [FileSHA256(fd) isEqual:p[@"zipSHA256"]];}}
+    return NO;
+}
+// YES when the open regular file named name is a member some package of the release pins (name, size and SHA-256).
+static BOOL PinnedMember(int fd,NSString *name,off_t size){
+    for(NSUInteger i=0;i<TIOOTAPackageCount();i++){NSArray *pin=TIOOTAPackageAt(i)[@"memberPins"][name];
+        if([pin isKindOfClass:NSArray.class]&&size==(off_t)[pin[0] unsignedIntegerValue]){if(lseek(fd,0,SEEK_SET)!=0)return NO;if([FileSHA256(fd) isEqual:pin[1]])return YES;}}
+    return NO;
+}
+NSArray<NSString *> *TIOOTAForeignPackagesIn(NSURL *otaRoot,BOOL afterDownload,NSError **error){
+    if(!otaRoot.isFileURL)return Fail(error,TIOText(@"ota.stop.folderUnreadable"));
+    int root=open(otaRoot.path.fileSystemRepresentation,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    if(root<0){if(errno==ENOENT)return @[];return Fail(error,TIOText(@"ota.stop.folderUnreadable"));}   // nothing downloaded yet
+    NSString *releaseFolder=TIO_FW_OTA_FOLDER,*releaseZip=[TIO_FW_OTA_FOLDER stringByAppendingString:@".zip"];
+    NSMutableArray<NSString *> *foreign=[NSMutableArray new];NSMutableArray<NSString *> *names=[NSMutableArray new];
+    int listFd=dup(root);DIR *dir=listFd>=0?fdopendir(listFd):NULL;
+    if(!dir){if(listFd>=0)close(listFd);close(root);return Fail(error,TIOText(@"ota.stop.folderUnreadable"));}
+    struct dirent *e;BOOL tooMany=NO;
+    while((e=readdir(dir))){NSString *n=[[NSString alloc] initWithBytes:e->d_name length:strlen(e->d_name) encoding:NSUTF8StringEncoding];
+        if([n isEqual:@"."]||[n isEqual:@".."])continue;if(names.count>=64){tooMany=YES;break;}[names addObject:n?:@"?"];}
+    closedir(dir);
+    if(tooMany){close(root);return @[TIOText(@"ota.stop.tooMany")];}
+    for(NSString *name in [names sortedArrayUsingSelector:@selector(compare:)]){
+        // Hidden names (an interrupted unpack's .extracting-* or .previous-*) and names that are not UTF-8 are foreign.
+        if([name isEqual:@"?"]||[name hasPrefix:@"."]){[foreign addObject:ShownName(name)];continue;}
+        struct stat st;
+        if(fstatat(root,name.fileSystemRepresentation,&st,AT_SYMLINK_NOFOLLOW)){[foreign addObject:ShownName(name)];continue;}
+        if(S_ISREG(st.st_mode)){
+            int fd=openat(root,name.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+            BOOL pinned=fd>=0&&PinnedZip(fd,st.st_size);if(fd>=0)close(fd);
+            if(pinned)continue;                                               // one of the release's own ZIPs, any name
+            if(OlderLeftover(name,YES))continue;                              // an older flash's ZIP
+            if(!afterDownload&&[name isEqual:releaseZip])continue;            // replaced by the download about to start
+            [foreign addObject:ShownName(name)];continue;
+        }
+        if(!S_ISDIR(st.st_mode)){[foreign addObject:ShownName(name)];continue;}   // links, FIFOs, devices
+        if(OlderLeftover(name,NO))continue;                                   // an older flash's unpacked folder
+        if(![name isEqual:releaseFolder]){[foreign addObject:ShownName(name)];continue;}
+        if(!afterDownload)continue;                                           // unpacked again from the download
+        // After the download the release folder holds pinned members only: every file a member some package pins.
+        int sub=openat(root,name.fileSystemRepresentation,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+        int subList=sub>=0?dup(sub):-1;DIR *d=subList>=0?fdopendir(subList):NULL;
+        if(!d){if(subList>=0)close(subList);if(sub>=0)close(sub);[foreign addObject:ShownName(name)];continue;}
+        NSUInteger count=0;
+        while((e=readdir(d))){NSString *m=[[NSString alloc] initWithBytes:e->d_name length:strlen(e->d_name) encoding:NSUTF8StringEncoding];
+            if([m isEqual:@"."]||[m isEqual:@".."])continue;
+            NSString *shown=[NSString stringWithFormat:@"%@/%@",name,ShownName(m?:@"?")];
+            if(++count>64){[foreign addObject:TIOText(@"ota.stop.tooMany")];break;}
+            struct stat ms;int fd=-1;
+            BOOL ok=m.length&&![m hasPrefix:@"."]&&!fstatat(sub,m.fileSystemRepresentation,&ms,AT_SYMLINK_NOFOLLOW)&&S_ISREG(ms.st_mode)
+                &&(fd=openat(sub,m.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC))>=0&&PinnedMember(fd,m,ms.st_size);
+            if(fd>=0)close(fd);
+            if(!ok)[foreign addObject:shown];
+        }
+        closedir(d);close(sub);
+    }
+    close(root);return [foreign copy];
+}
+
 // The official ota/<folder> check for the package: every member it pins reads back as above.
 NSDictionary *TIOCheckOfficialOTADirectory(NSURL *directory,NSDictionary *package,NSError **error){
     NSDictionary *files=TIOCopyExperimentalOTAPayloads(directory,package,error);if(!files)return nil;

@@ -90,9 +90,10 @@ BOOL TIOOTAKnownHost(void);
 // The app's download folder: <container>/Library/Application Support/ota.
 NSURL *TIOOTAAppDownloadFolder(void);
 // The C40 stops, each fail closed, in a fixed order: {stop:"host"} (TIOOTAKnownHost is NO), {stop:"request", count}
-// (feed lacks foreignRequests or it is not 0). Each carries a message. Empty when nothing stops. The last result is
-// kept for TIOOTAFlashStatus (stops). TIOBeginExperimentalOTAPreparation checks them before the download window opens
-// (afterDownload NO) and TIOOTAFlashAuthorize before the capture (afterDownload YES). otaRoot is for stop 1.
+// (feed lacks foreignRequests or it is not 0), {stop:"package", names} (TIOOTAForeignPackagesIn finds a name or cannot
+// read otaRoot). Each carries a message. Empty when nothing stops. The last result is kept for TIOOTAFlashStatus
+// (stops). TIOBeginExperimentalOTAPreparation checks them before the download window opens (afterDownload NO) and
+// TIOOTAFlashAuthorize after the selected package's member check (afterDownload YES).
 NSArray<NSDictionary *> *TIOOTAStopsIn(NSURL *otaRoot, NSDictionary *feed, BOOL afterDownload);
 // TIOOTAStopsIn on the app's own folder and feed; NO with the first stop's message.
 BOOL TIOOTACheckStops(BOOL afterDownload, NSError **error);

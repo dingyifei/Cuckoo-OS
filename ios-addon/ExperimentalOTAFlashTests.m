@@ -53,7 +53,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     NSMutableData *dup=[start mutableCopy];V(dup,16);V(dup,4);assert(!TIOOTAFrame(dup));assert(!TIOOTAFrame([NSData dataWithBytes:"\x08\x81\x00\x10\x04" length:5]));
     assert(!TIOOTAFlashBuild());assert(!TIOOTAFlashProtected());assert(!TIOOTAFlashAuthorize(nil));
     // The C40 stops on this test binary, which is no host: the host stop always, then a request stop for a feed
-    // status that lacks the count or counts one.
+    // status that lacks the count or counts one, then a package stop for anything foreign in the folder.
     assert(!TIOOTARayNeoHost()&&!TIOOTAKnownHost());
     // Not RayNeo AI and not a flash build: the guard is not involved at all, as before.
     assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@9,@"deviceId":@"TEST_DEVICE",@"payload":start}}));
@@ -62,8 +62,13 @@ int main(int argc,const char **argv){@autoreleasepool{
     stops=TIOOTAStopsIn(otaURL,@{},NO);assert(stops.count==2&&[stops[1][@"stop"] isEqual:@"request"]);
     stops=TIOOTAStopsIn(otaURL,@{@"foreignRequests":@3},YES);assert(stops.count==2&&[stops[1][@"count"] intValue]==3);
     stops=TIOOTAStopsIn(otaURL,(NSDictionary *)@[],YES);assert(stops.count==2&&[stops[1][@"stop"] isEqual:@"request"]);
-    assert([[TIOOTAFlashStatus()[@"stops"] valueForKey:@"stop"] isEqual:(@[@"host",@"request"])]&&![TIOOTAFlashStatus()[@"knownHost"] boolValue]);
+    assert([NSFileManager.defaultManager createDirectoryAtPath:[ota stringByAppendingPathComponent:@"Strix_OS_1.0.8.1"] withIntermediateDirectories:YES attributes:nil error:nil]);
+    stops=TIOOTAStopsIn(otaURL,@{@"foreignRequests":@0},NO);assert(stops.count==2&&[stops[1][@"stop"] isEqual:@"package"]&&[stops[1][@"names"] isEqual:@[@"Strix_OS_1.0.8.1"]]&&[stops[1][@"message"] containsString:@"Strix_OS_1.0.8.1"]);
+    assert([[TIOOTAFlashStatus()[@"stops"] valueForKey:@"stop"] isEqual:(@[@"host",@"package"])]&&![TIOOTAFlashStatus()[@"knownHost"] boolValue]);
     NSError *stopError=nil;assert(!TIOOTACheckStops(NO,&stopError)&&stopError.localizedDescription.length);
-    (void)ota;
+    // Unreadable folder: a file where the folder should be.
+    NSString *notDir=[ota stringByAppendingPathComponent:@"file"];assert([[NSData dataWithBytes:"x" length:1] writeToFile:notDir atomically:NO]);
+    stops=TIOOTAStopsIn([NSURL fileURLWithPath:notDir],@{@"foreignRequests":@0},NO);assert(stops.count==2&&[stops[1][@"stop"] isEqual:@"package"]&&[stops[1][@"names"] count]==0);
+    [NSFileManager.defaultManager removeItemAtPath:ota error:nil];
     NSLog(@"PASS: closed by default, 900s grant, device binding, Mode 2 only, version/manifest ordering, all %lu slices (%lu bytes) match frozen TMG3, old AP MD5 and changed chunks rejected; no device IO",(unsigned long)slices,(unsigned long)total);
 }return 0;}

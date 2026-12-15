@@ -2854,3 +2854,6 @@
 {"key":"runtime.bluetooth.spareOlder","en":"Running on the spare Bluetooth file when last read, %@","zh":"上次读取时（%@）正在使用备用蓝牙文件运行"}
 {"key": "ota.stop.host", "en": "This RayNeo AI version isn't one the transfer guard knows; firmware install stays off.", "zh": "传输保护不认识此 RayNeo AI 版本；固件安装保持关闭。"}
 {"key": "ota.stop.request", "en": "The local update server got %lu update request(s) it doesn't recognise; firmware install stays off until RayNeo restarts. Export the log.", "zh": "本机升级服务收到 %lu 个无法识别的升级请求；重启 RayNeo 前固件安装保持关闭。请导出日志。"}
+{"key": "ota.stop.package", "en": "RayNeo's download folder holds firmware that isn't this build's: %@. Nothing was deleted; firmware install stays off.", "zh": "RayNeo 下载文件夹中有不属于此安装包的固件：%@。未删除任何文件；固件安装保持关闭。"}
+{"key": "ota.stop.folderUnreadable", "en": "RayNeo's download folder can't be read; firmware install stays off.", "zh": "无法读取 RayNeo 下载文件夹；固件安装保持关闭。"}
+{"key": "ota.stop.tooMany", "en": "more than 64 entries", "zh": "超过 64 项"}

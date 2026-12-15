@@ -402,7 +402,11 @@ NSArray<NSDictionary *> *TIOOTAStopsIn(NSURL *otaRoot,NSDictionary *feed,BOOL af
     NSUInteger requests=0;
     if(![feed isKindOfClass:NSDictionary.class]||!Number(feed[@"foreignRequests"],&requests)||requests)
         [stops addObject:@{@"stop":@"request",@"count":@(requests),@"message":[NSString stringWithFormat:TIOText(@"ota.stop.request"),(unsigned long)MAX(requests,(NSUInteger)1)]}];
-    (void)otaRoot;(void)afterDownload;   // the download folder is read by stop 1, which comes later
+    // 1. A foreign firmware package in the app's download folder.
+    NSError *error=nil;NSArray<NSString *> *foreign=TIOOTAForeignPackagesIn(otaRoot,afterDownload,&error);
+    if(!foreign)[stops addObject:@{@"stop":@"package",@"names":@[],@"message":error.localizedDescription?:TIOText(@"ota.stop.folderUnreadable")}];
+    else if(foreign.count){NSArray *shown=foreign.count>5?[[foreign subarrayWithRange:NSMakeRange(0,5)] arrayByAddingObject:@"…"]:foreign;
+        [stops addObject:@{@"stop":@"package",@"names":foreign,@"message":[NSString stringWithFormat:TIOText(@"ota.stop.package"),[shown componentsJoinedByString:@", "]]}];}
     @synchronized(NSProcessInfo.processInfo){LastStops=[stops copy];}
     return stops;
 }
@@ -515,7 +519,9 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     if(!package){Error(error,TIOText(@"ota.package.unknown"));return NO;}
     if(!device.length||!version.length||![package[@"acceptOsVersions"] containsObject:version]){Error(error,[NSString stringWithFormat:TIOText(@"ota.version.recheck"),package[@"acceptVersionsText"]]);return NO;}
     NSURL *dir=[NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:[@"Library/Application Support/ota/" stringByAppendingString:TIO_FW_OTA_FOLDER]] isDirectory:YES];
-    // The C40 stops: an unrecognised update request or an unknown host refuses.
+    // The C40 stops, after the download: the selected package's members are read first, so a folder that holds other
+    // bytes keeps its member message; then any foreign package, unrecognised request or unknown host refuses.
+    if(!TIOCopyExperimentalOTAPayloads(dir,package,error))return NO;
     if(!TIOOTACheckStops(YES,error))return NO;
     return [Current() prepareDirectory:dir package:index device:device uptime:NSProcessInfo.processInfo.systemUptime error:error];
 }
