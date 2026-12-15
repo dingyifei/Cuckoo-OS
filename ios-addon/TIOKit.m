@@ -458,7 +458,7 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
 - (void)scheduleSettle:(NSTimeInterval)delay;
 - (void)settleAtOnce;
 @end
-@implementation TIOKitRowView{UILabel *_titleLabel,*_detailLabel,*_valueLabel,*_statusLabel;UIImageView *_statusIcon;UIActivityIndicatorView *_spinner;UIButton *_retryButton;UIStackView *_root,*_lead,*_statusLine;NSTimer *_timer;}
+@implementation TIOKitRowView{UILabel *_titleLabel,*_detailLabel,*_valueLabel,*_statusLabel;UIImageView *_statusIcon;UIActivityIndicatorView *_spinner;UIButton *_retryButton;UIStackView *_root,*_lead,*_statusLine,*_retryLine;NSTimer *_timer;}
 - (instancetype)initWithFrame:(CGRect)frame{
  if(!(self=[super initWithFrame:frame]))return nil;
  _titleLabel=KitLabel(TIODesignFont(TIODesignTextStyleBody),TIODesignColorLabel);
@@ -482,7 +482,9 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  [spacer setContentCompressionResistancePriority:UILayoutPriorityDefaultLow-1 forAxis:UILayoutConstraintAxisHorizontal];
  _statusLine=KitStack(@[_statusIcon,_spinner,_statusLabel,_retryButton,spacer],UILayoutConstraintAxisHorizontal,TIOSpace1,UIStackViewAlignmentCenter);
  [_statusLine setCustomSpacing:TIOSpace2 afterView:_statusLabel];
- _lead=KitStack(@[_titleLabel,_detailLabel,_statusLine],UILayoutConstraintAxisVertical,TIOSpace1/2,UIStackViewAlignmentFill);
+ UIView *rest=[UIView new];[rest setContentHuggingPriority:UILayoutPriorityDefaultLow-1 forAxis:UILayoutConstraintAxisHorizontal];
+ _retryLine=KitStack(@[rest],UILayoutConstraintAxisHorizontal,0,UIStackViewAlignmentCenter);_retryLine.hidden=YES;
+ _lead=KitStack(@[_titleLabel,_detailLabel,_statusLine,_retryLine],UILayoutConstraintAxisVertical,TIOSpace1/2,UIStackViewAlignmentFill);
  _root=KitStack(@[_lead,_valueLabel],UILayoutConstraintAxisHorizontal,TIOSpace3,UIStackViewAlignmentCenter);
  _root.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:_root];
  NSLayoutConstraint *bottom=[_root.bottomAnchor constraintEqualToAnchor:self.bottomAnchor];bottom.priority=UILayoutPriorityRequired-1;
@@ -529,6 +531,12 @@ static UILabel *KitWrapLabel(UIFont *font,TIODesignColorToken color){return KitL
  _statusIcon.tintColor=TIODesignColor(tone);
  if(shown&&_state==TIOKitSaveSending)[_spinner startAnimating];else [_spinner stopAnimating];
  _retryButton.hidden=!(shown&&_state==TIOKitSaveFailed&&_retry);
+ // At accessibility sizes Retry goes under its words, which beside it lost their last letter.
+ if(ax&&_retryButton.superview!=_retryLine)[_retryLine insertArrangedSubview:_retryButton atIndex:0];
+ else if(!ax&&_retryButton.superview!=_statusLine){
+  [_statusLine insertArrangedSubview:_retryButton atIndex:[_statusLine.arrangedSubviews indexOfObject:_statusLabel]+1];[_statusLine setCustomSpacing:TIOSpace2 afterView:_statusLabel];
+ }
+ _retryLine.hidden=!ax||_retryButton.hidden;
 }
 /* A stack measures a value that may wrap at half the row, so "Hermes · Not connected" broke beside a one-word title. A value
  * that fits on one line with its title does not wrap. This is settled before the first layout, from the screen's width less
