@@ -1034,8 +1034,8 @@ REVIEWED_UNIVERSE_CHANGES = {
             # on the same object with stock's user. The callee is the old tree's own link.ld row stream_add_event.
             'Call site notif_scroll_event': {'old': '0x1082a8de', 'new': '0x108c3540', 'before': '1af5f7fc', 'kind': 'bl',
                                              'target': 'notif_scroll_add_event', 'callee': 'stream_add_event'},
-            # TMG25 Do Not Disturb restyle: the overlay's lottie data load's call of the pack loader (once per overlay
-            # life), and the overlay ensure step's call of the text refresh (each of the step's six callers calls it
+            # TMG25 Do Not Disturb restyle: the overlay's lottie data load's call of the pack loader (until one
+            # load succeeds, then no more in that overlay's life), and the overlay ensure step's call of the text refresh (each of the step's six callers calls it
             # near its start). Not the language listener's call of the refresh: its call-site window runs into the
             # listener's pool word, a RAM address that moved, so both tools refuse it; it is a build-inputs.json newOnly
             # edit.

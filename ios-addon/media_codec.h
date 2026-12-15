@@ -31,7 +31,7 @@
  *   The probe is answered and never acted on: a reply means the glasses take op 3. One TMR1 per request, and one more,
  *   TMR_LATE, only for a request answered TMR_NO_ANSWER whose outcome the glasses learn later:
  *   TMR1: 0 "TMR1" | 4 version 1 | 5 op 3 | 6 the command | 7 result (TMR_*) | 8 request | 12 live state | 13 origin |
- *         14 status (the iPhone's ATT status for TMR_WRITE_FAILED after a write, the call's return for one refused at once,
+ *         14 status (the iPhone's ATT status for TMR_WRITE_FAILED after a write, the low byte of the call's return for one refused at once,
  *         the TMR_WHY_* bits for TMR_NOT_READY, TMR_STALE_OLDER for an older request sent again; 0xff none) | 15 flags (TMR_RC_*) | 16 supported commands (u16, bit n =
  *         RemoteCommandID n; meaningful with TMR_RC_LIST) | 18..27 zero | 28 CRC.
  *   TMG24 drops op 3 without a reply (its decode takes ops 0 to 2 only); phones before C38 never send it, and their TMR1
@@ -141,13 +141,13 @@ enum { TMR_OK = 0, TMR_BLOCKED = 1, TMR_INVALID = 2, TMR_STORAGE = 3, TMR_UNAVAI
  *                     took its place (status 0xff); or the request is one of the last 8 the glasses posted and not the
  *                     newest answered one (status TMR_STALE_OLDER): it had its own reply and is never written again
  *   TMR_NOT_READY     not written: AMS is not running on this link or has no Remote Command (status: TMR_WHY_* bits)
- *   TMR_WRITE_FAILED  the iPhone answered the write with an ATT error, or the call refused it at once (status: the code)
+ *   TMR_WRITE_FAILED  the iPhone answered the write with an ATT error (status: that), or the call refused it at once (status: the low byte of the call's return)
  *   TMR_UNSUPPORTED   not written: the iPhone's list of supported commands is known, not empty, and lacks this one
  *   TMR_NO_ANSWER     written (or being written), no answer within TMR_RC_REPLY_MS: it may still act
  *   TMR_BUSY          not written: an earlier command still waits for the iPhone's answer
  *   TMR_LATE          the second reply of a TMR_NO_ANSWER request, sent once (a retry of the newest request gets its
  *                     last reply again, as always): its outcome came after the reply. Status 0: the iPhone accepted the
- *                     write. Otherwise it did not act: the iPhone's ATT status, the call's return, or 0xff when the
+ *                     write. Otherwise it did not act: the iPhone's ATT status, the low byte of the call's return, or 0xff when the
  *                     control thread did not write it after all. Not sent when the link dropped first or a newer command
  *                     was posted first; the player's state comes, as always, with the next Entity Update */
 enum { TMR_STALE = 5, TMR_NOT_READY = 6, TMR_WRITE_FAILED = 7, TMR_UNSUPPORTED = 8, TMR_NO_ANSWER = 9, TMR_BUSY = 10, TMR_LATE = 11,
