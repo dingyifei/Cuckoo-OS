@@ -47,6 +47,28 @@ static NSData *Luminance(NSURL *url){
 @property(nonatomic) BOOL loading;
 @property(nonatomic,strong) NSTimer *timer;
 @end
+/* The transfer state in words: the state names in ImageUpload.m are for code and logs. */
+static NSString *TIOImageUploadStateText(NSString *state){
+ NSDictionary<NSString *,NSString *> *words=@{
+  @"receiver_not_verified":TIOText(@"imageUpload.state.notVerified"),
+  @"ready":TIOText(@"imageUpload.state.ready"),
+  @"submitting":TIOText(@"imageUpload.state.submitting"),
+  @"transferring":TIOText(@"imageUpload.state.transferring"),
+  @"queued_on_glasses":TIOText(@"imageUpload.state.queued"),
+  @"file_received_waiting_renderer":TIOText(@"imageUpload.state.received"),
+  @"render_submitted_waiting_file_result":TIOText(@"imageUpload.state.showingUnconfirmed"),
+  @"render_submitted":TIOText(@"imageUpload.state.showing"),
+  @"receiver_rejected":TIOText(@"imageUpload.state.rejected"),
+  @"submission_failed":TIOText(@"imageUpload.state.submissionFailed"),
+  @"file_failed":TIOText(@"imageUpload.state.fileFailed"),
+  @"timeout_result_unknown":TIOText(@"imageUpload.state.timeout"),
+  @"disconnected_result_unknown":TIOText(@"imageUpload.state.disconnectedUnknown"),
+  @"disconnected":TIOText(@"imageUpload.state.disconnected"),
+  @"closed":TIOText(@"imageUpload.state.closed"),
+  @"session_expired":TIOText(@"imageUpload.state.expired"),
+ };
+ return words[state?:@""]?:TIOText(@"imageUpload.state.unknown");
+}
 @implementation TIOImageUploadPage
 - (void)viewDidLoad{
  [super viewDidLoad];self.title=TIOText(@"hub.row.imageRXLab");self.note=TIOText(@"仅本机选图与预览；原厂固件和当前 R3 头像固件不支持接收。需要新的 AP 模块和已验证路由。");
@@ -91,12 +113,12 @@ static NSData *Luminance(NSURL *url){
  if(p.row<2)c.accessibilityTraits|=UIAccessibilityTraitButton;
  if(p.row==2){c.imageView.image=self.preview;c.detailTextLabel.text=self.pixels?[NSString stringWithFormat:TIOText(@"%d KiB 灰度像素；等比缩小留黑边。协议 v%d，需匹配本轮 AP。"),TIO_PIXELS/1024,TIO_VERSION]:TIOText(@"尚未选图");}
  if(p.row==3){BOOL ready=[self.client.state isEqual:@"ready"]||[self.client.state isEqual:@"render_submitted"];BOOL can=ready&&self.pixels&&!self.loading;c.textLabel.textColor=can?TIODesignColor(TIODesignColorAccent):TIODesignColor(TIODesignColorLabelSecondary);c.accessibilityTraits=UIAccessibilityTraitButton|(can?0:UIAccessibilityTraitNotEnabled);c.detailTextLabel.text=ready?TIOText(@"仅发送当前图片，不启动 OTA，不上传云端"):TIOText(@"等待已验证的 AP 图片接收会话；当前不会盲发");}
- if(p.row==4){NSString *state=self.client.state?:@"receiver_not_verified";NSString *detail=self.note?:@"";
+ if(p.row==4){NSString *state=self.client.state?:@"receiver_not_verified",*word=TIOImageUploadStateText(state);NSString *detail=self.note?:@"";
   if([state isEqual:@"submission_failed"])detail=TIOText(@"手机提交失败，未确认眼镜收到；诊断已保存。请勿重复点发送。");
   else if([state isEqual:@"file_failed"])detail=TIOText(@"官方文件通道返回失败，未确认显示。请勿重复发送。");
   else if([state isEqual:@"timeout_result_unknown"])detail=TIOText(@"等待回执超时，结果未知；查看镜片 #1 和图片，不自动重发。");
   else if([state isEqual:@"file_received_waiting_renderer"])detail=TIOText(@"文件成功回执已收到；没有自动显示 ACK，请检查镜片图片和 #1。");
-  c.detailTextLabel.text=[NSString stringWithFormat:@"%@\n%@",state,detail];}
+  c.detailTextLabel.text=detail.length?[NSString stringWithFormat:@"%@\n%@",word,detail]:word;}
  if(p.row==5)c.detailTextLabel.text=TIOText(@"256–1024 PNG 阶梯样本已在 Mac 准备；此页不会把手机缩图冒充眼镜大图能力。");
  return c;
 }
