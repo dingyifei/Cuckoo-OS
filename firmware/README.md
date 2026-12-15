@@ -365,10 +365,11 @@ bash firmware/tools/repin.sh [--label TMGn] [--out DIR]
 
 - **Preflight, before any build.** It stops on any uncommitted change, on an untracked file under `firmware/`, and on any file git does not track under `src/`, `include/` or `bth-v1/` (ignored files included: the identity hashes them). It stops on a label that has an `fw/<label>` tag or is not after the newest `fw/tmgN` merged into HEAD, on a checkout without those tags, and when `rebase_apply.py --check` fails. `--label TMGn` writes the next label to `RELEASE` first. An `EMU-ONLY-<NAME>` label is repinned only with `--out`.
 - **Steps 2 to 4.** One `--repin` build in the container, then `tools/repin_check.py diff`. It prints every changed pin (path, old value, new value) and stops when anything but an output pin changed, when the new ZIP is in `SUPERSEDED_ZIPS`, or when a per-file `sha256` row is back. Then it copies the pins over `build-inputs.json` and runs a plain build, which must pass and give the `--repin` ZIP byte for byte (`cmp`). Last comes `build.py --audit`.
-- **Step 5.** It copies the ZIP to `$TURBO_INPUTS/<label>/` with its `SHA256SUMS` line, moving a ZIP of other bytes aside first. It says when the moved ZIP was ever in a committed `releases.json`.
-- **`--out DIR`** keeps both builds and the ZIP copy (`DIR/inputs/<label>/`) in a new folder and writes nothing to `$TURBO_INPUTS`: a scratch run, as a queue job does it.
-- **On failure** it puts `build-inputs.json` and `RELEASE` back. It never commits, pushes, packages, installs or touches a device. It ends with the changed files, the ZIP's name, size, SHA-256 and build identity; review the diff and commit it.
-- **`--phone cN`** does steps 6 and 7 for an existing release entry `cN` whose first package has the tree's label, on the owner's word only (below). It cannot go with `--out`.
+- **After the builds.** It stops when HEAD is not the commit the preflight saw, when anything under `firmware/` but `build-inputs.json` (and `RELEASE` with `--label`) changed or appeared, or when `src/`, `include/` or `bth-v1/` gained a file git does not track.
+- **Step 5.** It copies the ZIP to `$TURBO_INPUTS/<label>/` and writes and checks its `SHA256SUMS` line, also when the ZIP is already there. A ZIP of other bytes is moved aside first, but never one a release records: it stops when that ZIP's SHA-256 is in HEAD's `releases.json` (other than as the first package of the release `--phone` names) or is the `archive.sha256` of any `fw/tmgN` tag. It says when the moved ZIP was ever in a committed `releases.json`.
+- **`--out DIR`** keeps both builds and the ZIP copy (`DIR/inputs/<label>/`) in a new folder outside the repository and writes nothing to `$TURBO_INPUTS`: a scratch run, as a queue job does it.
+- **On failure** it puts `build-inputs.json` and `RELEASE` back (with `--phone`, also `releases.json`, `FirmwarePins.h` and the `firmware-pins-*.json` files) and undoes step 5: the new ZIP out, a ZIP it moved aside back, the previous `SHA256SUMS`. It never commits, pushes, packages, installs or touches a device. It ends with the changed files, the ZIP's name, size, SHA-256 and build identity; review the diff and commit it.
+- **`--phone cN`** does steps 6 and 7 for an existing release entry `cN` whose first package has the tree's label, on the owner's word only (below): it needs `TURBO_OWNER_PHONE=cN` in the environment, set only after the owner has said so, and it refuses a release with an `app/cN` tag. It cannot go with `--out`.
 
 The steps by hand, which the script follows:
 
@@ -391,6 +392,7 @@ Steps 6 and 7 pin a candidate for the phone, which makes it flashable from a pho
    python3 -I "$FW/tools/phone_pins.py" --check "$R/ios-addon" --inputs "$TURBO_INPUTS"
    ```
    `--check` prints `PHONEPINS_OK` and the release names. `--tree-release` prints the release whose ZIP is the tree's build, and fails when no release carries it.
+   `tests/phone_pins_test.py` follows the new release: it reads the build record of the first release's TMG label, which is the live `build-inputs.json` while that label is `RELEASE`'s (before its `fw/<label>` tag exists) and the tag's record after. The release's hand-written values in the test (name, labels, sizes, hashes) move to the new release in the same commit.
 
 `phone_pins.py` refuses emulator-only builds in every mode. It also refuses, by SHA-256 (`SUPERSEDED_ZIPS`), the superseded TMG12 candidates 1 to 3, the first TMG17 ZIP, built before the fix in tmg17(2), the first TMG18 ZIP, built before the review fixes in tmg18(3), and TMG21, which restarts the glasses when the phone sends a teleprompter list with entries.
 

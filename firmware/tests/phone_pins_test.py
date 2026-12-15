@@ -2,10 +2,10 @@
 the two packages of a release (a TMG build first, the base's stock package second) and their label checks, the
 emulator-only and superseded-ZIP refusals, rendering, and --check catching a changed or stale output.
 Usage: phone_pins_test.py ZIP [ZIP ...] (release ZIPs in any order; a release ZIP not given is read from $TURBO_INPUTS
-at its releases.json path). The tree checks never read the live tree, whose label and pins move with every repin: they
-read a fixed tree, fw/tmg24's build-inputs.json (git; the test fails without the tag), labelled TMG24, or a planted
-copy. Its ZIP, C37's TMG24 package, must be given or found at its releases.json path. $TURBO_INPUTS must be set: the
-stock 1.0.6.11 ZIP is read from there."""
+at its releases.json path). The tree checks read the build record of the first release's TMG label (tree_record), or a
+planted copy: fw/<label>'s build-inputs.json when the label is tagged (today fw/tmg24, C37's TMG24), the live tree's
+when it is RELEASE's label (a release in progress, before its tag). Its ZIP must be given or found at its releases.json
+path. $TURBO_INPUTS must be set: the stock 1.0.6.11 ZIP is read from there."""
 from pathlib import Path
 import contextlib,copy,hashlib,importlib.util,io,json,os,shutil,subprocess,sys,tempfile,zipfile
 FW=Path(__file__).resolve().parents[1]
@@ -118,6 +118,16 @@ def preprocess(header,defines):
         r=subprocess.run(['xcrun','clang','-E','-P','-x','objective-c',*defines,str(Path(tmp)/'probe.m')],capture_output=True,text=True)
         line=[l for l in r.stdout.splitlines() if l.startswith('RELEASE_IS ')]
         return r.returncode,(line[0] if line else None),r.stderr
+def tree_record(pp,releases):
+    """The tree the checks read: (record, label, where) for the first release's TMG label, through pp.label_record, as
+    phone_pins.py reads a package's own label. That is fw/<label>'s firmware/build-inputs.json when the label is tagged,
+    and the live firmware/build-inputs.json when it is RELEASE's label (a release in progress, before its tag). Any
+    other label with no tag fails: the test does not skip."""
+    label=pp.package_spec(next(iter(releases.values())))['firmware']
+    live=json.loads((FW/'build-inputs.json').read_text(encoding='utf-8'))
+    record,where=pp.label_record(label,live,pp.release_label())
+    if record is None:raise SystemExit(where+': the tree checks read the build record of '+label+', the first release label')
+    return record,label,where
 def main():
     if not os.environ.get('TURBO_INPUTS'):raise SystemExit('TURBO_INPUTS is not set: the stock 1.0.6.11 ZIP is read from there')
     pp=load(FW/'tools/phone_pins.py','phone_pins_under_test')
@@ -129,12 +139,11 @@ def main():
                 p=Path(os.environ['TURBO_INPUTS'])/spec['zip']['input']
                 if p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()==spec['zip']['sha256']:zips[spec['zip']['sha256']]=p
     def zip_of(spec):return zips[spec['zip']['sha256']]
-    # The tree the checks below read: fw/tmg24's build record and label (the tree C37's TMG24 package was built from),
-    # never the live tree. Without the tag the test fails: it does not skip.
-    tree_inputs=pp.tag_record('TMG24');tree_label='TMG24';T=(tree_inputs,tree_label)
-    if tree_inputs is None:raise SystemExit("fw/tmg24 is not a tag of this repository: the tree checks read its firmware/build-inputs.json")
+    # The tree the checks below read: the build record of the first release's TMG label (today fw/tmg24's, the tree
+    # C37's TMG24 package was built from). See tree_record.
+    tree_inputs,tree_label,where=tree_record(pp,releases);T=(tree_inputs,tree_label)
     tree_zip=zips.get(tree_inputs['archive']['sha256'])
-    if tree_zip is None:raise SystemExit("give fw/tmg24's ZIP (C37's TMG24 package) as an argument, or put it at its releases.json path")
+    if tree_zip is None:raise SystemExit('give the ZIP '+where+' records ('+tree_label+') as an argument, or put it at its releases.json path')
     build=pp.load_build()
     stock1611=build.stock_zip_path('1.0.6.11');stock10512=build.stock_zip_path('1.0.5.12');stock1055=build.stock_zip_path('1.0.5.5')
     # The one release, written out by hand: C37 on stock 1.0.6.11 for the 1.0.21 full host, with two packages: TMG24
@@ -472,5 +481,5 @@ def main():
             stock_target.write_bytes(sraw)
             raw=bytearray(target.read_bytes());raw[100]^=1;target.write_bytes(raw)
             assert pp.main(['--inputs',str(inputs),'--check',str(ED)])==1 and pp.main(['--inputs',str(inputs),'--resolve','c37'])==1
-    print('PASS phone pins: tree checks on fw/tmg24 (never the live tree), version strings, C37 (TMG24 on 1.0.6.11, 1021-full, the ZIP and BTH fw/tmg24 records) and its policy, the BTH keyed by the label own record (fw/tmg24 on a TMG25 tree; another BTH, no tag, no bth block and another tag ZIP refused), its two packages (TMG24 default, STOCK-1.0.6.11 equal to the stock ZIP in every member and the manifest; a changed stock member, AP or manifest, the TMG ZIP under the STOCK label, the stock ZIP under a TMG label and unknown labels refused; --resolve/--verify --package), ZIP size/SHA-256/base/stock-member/tree checks, emulator-only refusals in every mode (base mode on a fixture build.py), superseded candidates refused by pin, releases.json validation (cN names, 1021-full only, 1.0.6.11 only), one block per release with the single release chosen without a define and several releases needing one, --check catches changed and stale outputs')
+    print('PASS phone pins: tree checks on the first release label record ('+where+'), version strings, C37 (TMG24 on 1.0.6.11, 1021-full, the ZIP and BTH fw/tmg24 records) and its policy, the BTH keyed by the label own record (fw/tmg24 on a TMG25 tree; another BTH, no tag, no bth block and another tag ZIP refused), its two packages (TMG24 default, STOCK-1.0.6.11 equal to the stock ZIP in every member and the manifest; a changed stock member, AP or manifest, the TMG ZIP under the STOCK label, the stock ZIP under a TMG label and unknown labels refused; --resolve/--verify --package), ZIP size/SHA-256/base/stock-member/tree checks, emulator-only refusals in every mode (base mode on a fixture build.py), superseded candidates refused by pin, releases.json validation (cN names, 1021-full only, 1.0.6.11 only), one block per release with the single release chosen without a define and several releases needing one, --check catches changed and stale outputs')
 if __name__=='__main__':main()

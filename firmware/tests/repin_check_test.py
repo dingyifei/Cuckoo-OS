@@ -71,7 +71,7 @@ def main():
         try:rc.update_release(copy.deepcopy(data),*args,b'zip');raise SystemExit('accepted: %r'%(args,))
         except ValueError as error:assert text in str(error),error
     preflight()
-    print('PASS repin check: only output pins may change (every input pin, a raw edit, a new edit, a superseded ZIP and a sha256 row refused by path); --phone touches one package; repin.sh refuses a dirty tree, untracked files, a released or older label, a checkout without tags, an EMU label outside --out and --phone with --out, restores RELEASE, and lets an unreleased label through')
+    print('PASS repin check: only output pins may change (every input pin, a raw edit, a new edit, a superseded ZIP and a sha256 row refused by path); --phone touches one package; repin.sh refuses a dirty tree, untracked files, a released or older label, a checkout without tags, an EMU label outside --out and --phone with --out, --phone without TURBO_OWNER_PHONE or with an app/cN tag, --out inside the repository, restores RELEASE, and lets an unreleased label through')
 def git(root,*args):subprocess.run(['git','-C',str(root),*args],check=True,capture_output=True)
 def preflight():
     with tempfile.TemporaryDirectory(prefix='repin-preflight-') as tmp:
@@ -84,9 +84,10 @@ def preflight():
         (repo/'firmware/RELEASE').write_text('TMG24\n')
         git(tmp,'init','-q',str(repo));git(repo,'add','-A')
         git(repo,'-c','user.name=t','-c','user.email=t@example.invalid','commit','-q','-m','base')
-        def run(*args,release=None):
+        def run(*args,release=None,owner=None):
             if release:(repo/'firmware/RELEASE').write_text(release+'\n');git(repo,'-c','user.name=t','-c','user.email=t@example.invalid','commit','-q','-am','label '+release)
-            env={**os.environ,'TURBO_INPUTS':str(inputs)}
+            env={k:v for k,v in os.environ.items() if k!='TURBO_OWNER_PHONE'};env['TURBO_INPUTS']=str(inputs)
+            if owner:env['TURBO_OWNER_PHONE']=owner
             r=subprocess.run(['/bin/bash',str(repo/'firmware/tools/repin.sh'),*args],capture_output=True,text=True,env=env)
             return r.returncode,r.stdout+r.stderr
         def want(result,text):
@@ -106,6 +107,13 @@ def preflight():
         want(run('--label','tmg26'),'--label takes a label such as TMG26')
         want(run('--phone','c38','--out',str(tmp/'out')),'cannot go with --out')
         want(run('--phone','C38'),'--phone takes a release name')
+        # --phone runs only with TURBO_OWNER_PHONE naming the same release, and never for a tagged app/cN.
+        want(run('--phone','c38'),"needs the owner's word");want(run('--phone','c38',owner='c37'),"needs the owner's word")
+        git(repo,'tag','app/c38');want(run('--phone','c38',owner='c38'),'app/c38 is tagged');git(repo,'tag','-d','app/c38')
+        want(run('--phone','c38',owner='c38'),'build.py --show stock-zip failed')
+        # --out never inside the repository, also through a .. in an existing part.
+        want(run('--out',str(repo/'out')),'is inside the repository');want(run('--out',str(repo/'firmware')+'/../x'),'is inside the repository')
+        want(run('--out',str(tmp/'new')+'/../x'),'no . or .. in its new part')
         (tmp/'exists').mkdir();want(run('--out',str(tmp/'exists')),'exists: choose a new folder')
         want(run(release='EMU-ONLY-TEST'),'EMU-ONLY-TEST is an emulator-only label')
         want(run('--out',str(tmp/'emu-out')),'build.py --show stock-zip failed')

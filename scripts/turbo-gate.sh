@@ -307,7 +307,8 @@ PY
 #   ("no release carries the tree build"), and the pins stage fails on it too.
 # - No release carries it (a candidate before the owner pins it for the phone; an emulator-only tree): this run's plain
 #   build in $GATE/fw-build, which fw-tree-pin made before any stage asks. The plain build asserted archive.sha256
-#   and bytes (build.py), and fw_tree_pin_stage checks the hash again.
+#   and bytes (build.py), and fw_tree_pin_stage checks the hash again. Commit and candidate levels only: at --release a
+#   non-emulator tree whose label no release carries fails ("a release gate needs a releases.json release ...").
 # - No release carries it and the firmware half was skipped by the cache (no fw-build): the repin's copy at
 #   $TURBO_INPUTS/<label>/<archive name>, used only when its size and SHA-256 are the tree's archive pin.
 tree_zip() {
@@ -321,8 +322,10 @@ tree_zip() {
     return
   fi
   [[ $rc == 3 ]] || { echo 'tree_zip: cannot read releases.json or RELEASE' >&2; return 1; }
-  if [[ -d $GATE/fw-build ]]; then fw_tree_zip; return; fi
   label=$(tr -d '[:space:]' <"$REPO/firmware/RELEASE") || return 1
+  # The release level ties fw/tmgN to app/cN: the tree it passes is the ZIP a phone release carries.
+  [[ $level != release ]] || { echo "tree_zip: a release gate needs a releases.json release that carries $label" >&2; return 1; }
+  if [[ -d $GATE/fw-build ]]; then fw_tree_zip; return; fi
   name=$(python3 -I "$REPO/firmware/build.py" --show archive-name) || return 1
   copy=$TURBO_INPUTS/$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')/$name
   [[ -f $copy ]] || { echo "tree_zip: no release carries $label, this run made no tree build (firmware half skipped), and $copy does not exist; run with --candidate, or copy the repin's ZIP there (firmware/tools/repin.sh)" >&2; return 1; }
