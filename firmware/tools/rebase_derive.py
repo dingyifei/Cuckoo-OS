@@ -920,7 +920,12 @@ REVIEWED_UNIVERSE_CHANGES = {
                       'tio_lv_group_get_editing': {'old': '0x10543a47', 'new': '0x105673d7'},
                       'notif_start_display_timer': {'old': '0x1059f225', 'new': '0x107732fd'},
                       'tio_lv_label_get_text': {'old': '0x104c39cd', 'new': '0x104e58b1'},
-                      'tio_notif_page': {'old': '0x19b33bf8', 'new': '0x19dd6120'}},
+                      'tio_notif_page': {'old': '0x19b33bf8', 'new': '0x19dd6120'},
+                      # TMG25 Do Not Disturb restyle: the focus-mode overlay's text refresh (its two BL callers are the
+                      # ensure step and the language listener in both images) and the resource pack loader (the only
+                      # function whose pool loads its three log strings in both images)
+                      'stock_dnd_refresh': {'old': '0x1069026b', 'new': '0x106b0053'},
+                      'stock_pack_load': {'old': '0x106d9a3d', 'new': '0x106faef1'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -1025,6 +1030,15 @@ REVIEWED_UNIVERSE_CHANGES = {
             # on the same object with stock's user. The callee is the old tree's own link.ld row stream_add_event.
             'Call site notif_scroll_event': {'old': '0x1082a8de', 'new': '0x108c3540', 'before': '1af5f7fc', 'kind': 'bl',
                                              'target': 'notif_scroll_add_event', 'callee': 'stream_add_event'},
+            # TMG25 Do Not Disturb restyle: the overlay's lottie data load's call of the pack loader (once per overlay
+            # life), and the overlay ensure step's call of the text refresh (each of the step's six callers calls it
+            # near its start). Not the language listener's call of the refresh: its call-site window runs into the
+            # listener's pool word, a RAM address that moved, so both tools refuse it; it is a build-inputs.json newOnly
+            # edit.
+            'Call site dnd_lottie': {'old': '0x1068fd0c', 'new': '0x106afaf4', 'before': '49f096fe', 'kind': 'bl',
+                                     'target': 'dnd_lottie_load', 'callee': 'stock_pack_load'},
+            'Call site dnd_refresh_ensure': {'old': '0x10690526', 'new': '0x106b030e', 'before': 'fff7a0fe', 'kind': 'bl',
+                                             'target': 'dnd_refresh', 'callee': 'stock_dnd_refresh'},
         },
         # addRawEdits (TMG23): a bl site edit inside a function that is neither an entry trampoline nor a single-BL call
         # site, whose own bytes changed between the images (so sig, body and the positional methods cannot place it).
@@ -1061,7 +1075,10 @@ REVIEWED_UNIVERSE_CHANGES = {
                   'pitch 18), then the style property getter (the card guard\'s font check), '
                   'then the group focus and editing getters, the display timer start, the label text getter, the '
                   'notification singleton (RAM) and the KEY registration in the notification page\'s build (addCallSites, '
-                  'an old-tree callee; the knob paging)',
+                  'an old-tree callee; the knob paging); TMG25 adds the focus-mode overlay\'s text refresh and the '
+                  'resource pack loader, and the lottie data load\'s call of the loader and the ensure step\'s call of '
+                  'the refresh (addCallSites; the Do Not Disturb restyle; the language listener\'s call is a '
+                  'build-inputs.json newOnly edit)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

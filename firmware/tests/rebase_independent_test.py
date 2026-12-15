@@ -244,7 +244,9 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'tio_lv_obj_get_style_prop': 0x1054_82b1,   # TMG23 card guard: lv_obj_get_style_prop (the labels' font)
                # TMG23 knob paging: lv_group_get_focused, lv_group_get_editing, the display timer start, lv_label_get_text
                'tio_lv_group_get_focused': 0x1054_38b9, 'tio_lv_group_get_editing': 0x1054_3a47,
-               'notif_start_display_timer': 0x1059_f225, 'tio_lv_label_get_text': 0x104c_39cd},
+               'notif_start_display_timer': 0x1059_f225, 'tio_lv_label_get_text': 0x104c_39cd,
+               # TMG25 Do Not Disturb restyle: the focus-mode overlay's text refresh and the resource pack loader
+               'stock_dnd_refresh': 0x1069_026b, 'stock_pack_load': 0x106d_9a3d},
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
               'tio_lv_font_builtin': 0x181a_683c,   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
@@ -275,7 +277,10 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                     'Call site notif_label_font': (0x1082_958c, '9bf442f8', 'tio_lv_label_set_long_mode'),   # TMG23 card at 24 px
                     'Call site notif_geometry': (0x1082_a834, '1cf552f8', 'tio_lv_obj_update_layout'),   # TMG23 card geometry
                     'Call site notif_lift': (0x1082_a848, '1bf5d2f8', 'tio_lv_obj_align_card'),   # TMG23 card 6 px lift
-                    'Call site notif_scroll_event': (0x1082_a8de, '1af5f7fc', 'stream_add_event')},   # TMG23 knob paging
+                    'Call site notif_scroll_event': (0x1082_a8de, '1af5f7fc', 'stream_add_event'),   # TMG23 knob paging
+                    # TMG25 Do Not Disturb restyle: the lottie data load's loader call and the ensure step's refresh call
+                    'Call site dnd_lottie': (0x1068_fd0c, '49f096fe', 'stock_pack_load'),
+                    'Call site dnd_refresh_ensure': (0x1069_0526, 'fff7a0fe', 'stock_dnd_refresh')},
     # TMG23 board: ensureBoardView's BoardView allocation (movs r0,#0xf8 + BL operator new in 1.0.5.12)
     addedRawEdits={'816-byte board allocation': (0x1068_4b6c, 'f8204df0c9f9', 'port_stock_new')},
     # the opcode-1 Batt Report call (decomp batt CHARGE-LIMIT-RE-ANSWERS.md R5.1; 1.0.5.12 site and getter by masked match)

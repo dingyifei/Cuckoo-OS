@@ -441,6 +441,24 @@
       "after": "93f05bff"
     },
     {
+      "offset": "0x51faf4",
+      "address": "0x106afaf4",
+      "before": "4bf0fcf9",
+      "role": "Call site dnd_lottie",
+      "kind": "bl",
+      "target": "dnd_lottie_load",
+      "pad": 0
+    },
+    {
+      "offset": "0x52030e",
+      "address": "0x106b030e",
+      "before": "fff7a0fe",
+      "role": "Call site dnd_refresh_ensure",
+      "kind": "bl",
+      "target": "dnd_refresh",
+      "pad": 0
+    },
+    {
       "offset": "0x512e88",
       "address": "0x106a2e88",
       "before": "4ff430704ef006ff",
@@ -479,24 +497,6 @@
       "target": "notif_card_layout_thunk",
       "pad": 0,
       "after": "96f058ff"
-    },
-    {
-      "offset": "0x51faf4",
-      "address": "0x106afaf4",
-      "before": "4bf0fcf9",
-      "role": "Call site dnd_lottie",
-      "kind": "bl",
-      "target": "dnd_lottie_load",
-      "pad": 0
-    },
-    {
-      "offset": "0x52030e",
-      "address": "0x106b030e",
-      "before": "fff7a0fe",
-      "role": "Call site dnd_refresh_ensure",
-      "kind": "bl",
-      "target": "dnd_refresh",
-      "pad": 0
     },
     {
       "offset": "0x5200d0",
