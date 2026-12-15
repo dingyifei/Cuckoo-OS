@@ -14,13 +14,27 @@
 #include "../firmware/src/battery-v1/battery_limit.h"
 #include "diagnostics.h"
 #include <assert.h>
+#include <limits.h>
 #include <math.h>
+#include <signal.h>
+#include <unistd.h>
 /* Runs the main queue for a while (the recorder waits for the link with dispatch_after). */
 static void Spin(double seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
 
-/* A settings name of this process alone. NSUserDefaults names are shared by every process of the user, so with fixed names two
- * runs at the same time changed each other's charge limit. */
-static NSString *OwnSuite(NSString *name){return [name stringByAppendingFormat:@".%d",NSProcessInfo.processInfo.processIdentifier];}
+/* Settings of this process alone: a name with its process id, in a temporary folder of its own. NSUserDefaults names are shared by
+ * every process of the user, so with fixed names two runs at the same time changed each other's charge limit. The folder, not
+ * ~/Library/Preferences: there the system writes a removed file back seconds later; with the folder gone it cannot. */
+static char OwnFolder[PATH_MAX],OwnFiles[16][PATH_MAX];static volatile sig_atomic_t OwnFileCount;
+static NSString *OwnSuite(NSString *name){
+ if(!OwnFolder[0]){char folder[PATH_MAX];assert([[NSTemporaryDirectory() stringByAppendingPathComponent:@"battery-info.XXXXXX"] getFileSystemRepresentation:folder maxLength:sizeof folder]&&mkdtemp(folder));strlcpy(OwnFolder,folder,sizeof OwnFolder);}
+ NSString *own=[@(OwnFolder) stringByAppendingFormat:@"/%@.%d",name,NSProcessInfo.processInfo.processIdentifier];
+ char file[PATH_MAX];snprintf(file,sizeof file,"%s.plist",own.fileSystemRepresentation);
+ for(int i=0;i<OwnFileCount;i++)if(!strcmp(file,OwnFiles[i]))return own;
+ assert(OwnFileCount<16);strlcpy(OwnFiles[OwnFileCount],file,PATH_MAX);OwnFileCount++;return own;
+}
+/* At the end, and from the SIGABRT handler when a check fails; only calls that a handler may make. */
+static void RemoveOwnSettings(void){for(int i=0;i<OwnFileCount;i++)unlink(OwnFiles[i]);if(OwnFolder[0])rmdir(OwnFolder);}
+static void FailedCheck(int sig){(void)sig;RemoveOwnSettings();}
 
 static BOOL Near(double a,double b){return fabs(a-b)<1e-9;}
 static void Scaling(void){
@@ -1039,7 +1053,8 @@ static void ReviewedArms(void){@autoreleasepool{
   printf("%s: sets %u\n",label.UTF8String,got);assert(got==1);
  }
 }}
-int main(void){@autoreleasepool{ReviewedArms();NextArms();
+int main(void){@autoreleasepool{signal(SIGABRT,FailedCheck);ReviewedArms();NextArms();
  Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
+ RemoveOwnSettings();
 }return 0;}
