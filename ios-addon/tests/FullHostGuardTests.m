@@ -229,13 +229,25 @@ int main(int argc,char **argv){@autoreleasepool{
         for(NSNumber *mode in @[@1,@2,@3,@4])assert(!Allowed(Frame(4,@{@"Mode":mode},nil),@"fixture-peer"));
         AuthorizeRefused(NotHost);
     }
-    // An app that is not the supported host (another version, no markers, another image) is neither host:
-    // a flash build refuses business 9 but the empty version query, any other build blocks nothing.
-    Host=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":TFH_NEAR_VERSION,@"CFBundleVersion":TFH_NEAR_BUILD};
-    Image=FakeImage(@"00000000-0000-0000-0000-000000000004");
-    assert(!TIOOTAFullHost()&&!TIOOTADownloadOnlyHost());AuthorizeRefused(NotHost);
-    assert(Allowed(Frame(1,nil,nil),@"fixture-peer"));
-    assert(Allowed(Frame(4,@{@"Mode":@2},nil),@"fixture-peer")==!TIOOTAFlashBuild());assert(Allowed(Frame(3,@{@"OtaSize":@(TIO_FW_ZIP_BYTES)},nil),@"fixture-peer")==!TIOOTAFlashBuild());
+    // C40 stop 3: a RayNeo AI version the guard does not know (another version and build, no markers, another image:
+    // 1.0.37 today) is neither host, and in every build, whatever its flags, it gets the download-only refusal: the
+    // empty version query passes, every other business-9 frame and every OTA file call is refused, other businesses
+    // pass. Authorization is refused at the host check.
+    for(NSArray *vb in @[@[TFH_NEAR_VERSION,TFH_NEAR_BUILD],@[@"1.0.37",@"1"]]){
+        Host=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":vb[0],@"CFBundleVersion":vb[1]};
+        Image=FakeImage(@"00000000-0000-0000-0000-000000000004");
+        assert(!TIOOTAFullHost()&&!TIOOTADownloadOnlyHost()&&TIOOTARayNeoHost()&&!TIOOTAKnownHost());AuthorizeRefused(NotHost);
+        assert(Allowed(Frame(1,nil,nil),@"fixture-peer"));assert(!Allowed(Frame(2,nil,nil),@"fixture-peer"));assert(!Allowed(Frame(11,nil,nil),@"fixture-peer"));
+        assert(!Allowed(Frame(3,@{@"OtaSize":@(TIO_FW_ZIP_BYTES)},nil),@"fixture-peer"));
+        for(NSNumber *mode in @[@1,@2,@3,@4])assert(!Allowed(Frame(4,@{@"Mode":mode},nil),@"fixture-peer"));
+        for(NSUInteger t=5;t<=10;t++)assert(!Allowed(Frame(t,@{},nil),@"fixture-peer"));
+        for(NSString *m in @[@"rayneonet_sendFile",@"rayneonet_startOta",@"rayneonet_upgrade"])assert(TIOOTAFlashBlockCall(@{@"method":m,@"arguments":@{@"path":@"/tmp/x.zip"}}));
+        assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@20,@"deviceId":@"fixture-peer",@"payload":Frame(4,@{@"Mode":@2},nil)}}));
+        assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_connect",@"arguments":@{}}));
+    }
+    // Another app altogether (not RayNeo AI) is not guarded at all by a build without flashing, as before.
+    Host=@{@"CFBundleIdentifier":@"com.example.other",@"CFBundleShortVersionString":@"1.0.37",@"CFBundleVersion":@"1"};
+    assert(!TIOOTARayNeoHost());assert(Allowed(Frame(4,@{@"Mode":@2},nil),@"fixture-peer")==!TIOOTAFlashBuild());
     Host=full;Image=pinned;
     // The export panel's guard row: no flash authorization open, so the gate row is locked.
     assert(![TIOOTAFlashStatus()[@"authorized"] boolValue]);

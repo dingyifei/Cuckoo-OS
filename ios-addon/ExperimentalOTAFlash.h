@@ -82,6 +82,11 @@ BOOL TIOOTASelectPackage(NSUInteger index, NSError **error);
 #define TIO_FW_ACCEPTED_OS_VERSIONS ((NSArray *)TIOOTASelectedPackage()[@"acceptOsVersions"])
 #define TIO_FW_ACCEPTED_QUERY_CODES ((NSArray *)TIOOTASelectedPackage()[@"acceptQueryCodes"])
 #define TIO_FW_ACCEPTED_VERSIONS_TEXT ((NSString *)TIOOTASelectedPackage()[@"acceptVersionsText"])
+// C40 stop 3: YES for the RayNeo AI app (bundle identifier only, any version), and for a host whose OTA guard profile
+// this build knows (TIOOTADownloadOnlyHost or TIOOTAFullHost). On a RayNeo host that is neither, TIOOTAFlashBlockCall
+// applies the download-only refusal in every build.
+BOOL TIOOTARayNeoHost(void);
+BOOL TIOOTAKnownHost(void);
 BOOL TIOOTAFlashCancel(void);
 NSDictionary *TIOOTAFlashStatus(void);
 BOOL TIOOTAFlashDisableAutoUpdate(void);
