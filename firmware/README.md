@@ -6,6 +6,15 @@ There is one tree. The release label is the single line in [`RELEASE`](RELEASE).
 
 Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
 
+## Embedded Bluetooth controller file (not in any release)
+
+Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. After a failed update the glasses can run 1.0.6.11 again with another version's file in the resource partition; stock then restarts for ever, without Bluetooth. `src/btc-fallback-v1` ends that loop.
+
+- `build.py` takes the file (632,384 bytes) from the pinned stock ZIP and links it at the end of the module's `.rodata`. It stops on any other size or SHA-256. The file is never in the tree. The audit checks that the AP holds it exactly once.
+- The one edit (`Call site btc_load_failed`) replaces the failure log call in stock's loader. Stock's own checks run first, unchanged. A start with a good file runs none of our code (`tests/btc_image_test.py`).
+- After a failure the module logs stock's line, copies the embedded file to stock's buffer and runs the same checks on it. If they fail too, stock fails as before. Nothing is written to storage.
+- While a start runs on the embedded file, the status carries bit 18 (`TD_STATE_OWN_BTC`). A phone that does not know the bit refuses the whole status during such a start, so the phone build that knows it goes on first.
+
 ## Current release: TMG25
 
 TMG25 was released with C38 on 2026-12-15 (tags `fw/tmg25` and `app/c38`). The owner flashed TMG25 from C38 on 2026-12-15.
