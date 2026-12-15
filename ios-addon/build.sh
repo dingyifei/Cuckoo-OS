@@ -234,6 +234,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   SubtitleHUDCore.m \
   SubtitleHUD.m \
   CrashRecord.m \
+  NotifLedger.m \
   GlassesLogContract.m \
   GlassesLogGate.m \
   GlassesLogProbe.m \

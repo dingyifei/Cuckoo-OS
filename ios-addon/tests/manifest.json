@@ -21,6 +21,10 @@
       "status": "run",
       "group": "crash-record"
     },
+    "NotifLedgerTests.m": {
+      "status": "run",
+      "group": "notif-ledger"
+    },
     "DashboardCardTests.m": {
       "status": "run",
       "group": "dashboard-card"
