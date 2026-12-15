@@ -68,7 +68,7 @@ HUB_PAGES={
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
- 'developer':[('Logs','日志',['glassesLog','sensorLog']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
+ 'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
               ('Labs','实验室',['batteryLab','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 # settings-unset: Settings with Custom model chosen and no endpoint (preview/Main.m), so Answer with says nothing answers.

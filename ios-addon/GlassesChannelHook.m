@@ -15,6 +15,7 @@
 #import "DashboardCard.h"
 #import "EditorTransport.h"
 #import "AppBridge.h"
+#import "FlashDumpUI.h"
 #import "GlassesLogProbe.h"
 #import "SyslogPullUI.h"
 #import "SubtitleHUD.h"
@@ -158,6 +159,7 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
 #if TIO_IMAGE_RX_LAB
                 TIOClenchTapEvent(copy,clenchArrival); // copies what it keeps; the event continues unchanged
 #endif
+                if(TIOFlashDumpConsumeFile(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}
                 if(TIOGlassesLogConsumeEvent(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}}
 #if TIO_IMAGE_RX_LAB || TIO_DISPLAY_PHONE
             // File results are siblings of messageReceived, not business messages.

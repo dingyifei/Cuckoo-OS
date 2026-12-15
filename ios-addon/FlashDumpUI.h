@@ -1,0 +1,6 @@
+#import <Foundation/Foundation.h>
+/* Takes the file events of a flash dump (FlashDump.h TIOFlashDumpOwnsFile) before Flutter sees them. Any thread. */
+BOOL TIOFlashDumpConsumeFile(NSDictionary *event);
+BOOL TIOFlashDumpConsume(NSDictionary *event);   /* a TDR: reply; main thread */
+@class UIViewController;
+UIViewController *TIOFlashDumpController(void);

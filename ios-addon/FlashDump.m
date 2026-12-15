@@ -1,0 +1,263 @@
+#import "FlashDump.h"
+#import "GlassesLogContract.h"
+#include "diagnostics.h"
+#include <fcntl.h>
+#include <unistd.h>
+#import <CommonCrypto/CommonDigest.h>
+
+static const NSTimeInterval ReplySeconds=10,BusyAgain=5,BusySeconds=60,QuietSeconds=90;   /* Quiet: no file event; the glasses end a segment themselves after 30 s */
+static const unsigned TriesMax=3,DropsMax=2;
+static const uint64_t SpareBytes=64ull<<20;
+/* Regions in the order they are read (see the header). The whole chip once more without the remap lookup (region 9) is in
+   the glasses' table but not in this plan. */
+static const uint8_t Order[]={TDD_REGION_INVENTORY,TDD_REGION_OTA,TDD_REGION_NAND_MAP,TDD_REGION_FONT,TDD_REGION_RESOURCE_A,TDD_REGION_RESOURCE_B,
+                              TDD_REGION_NOR,TDD_REGION_DATA,TDD_REGION_SPARE};
+
+@implementation TIOFlashDumpPart
+- (instancetype)initWithRegion:(unsigned)region offset:(uint32_t)offset length:(uint32_t)length{if((self=[super init])){_region=region;_offset=offset;_length=length;}return self;}
+- (NSString *)key{return [NSString stringWithFormat:@"%u.%x",self.region,self.offset];}
+@end
+NSArray<TIOFlashDumpPart *> *TIOFlashDumpPlan(BOOL personal){
+ NSMutableArray *plan=[NSMutableArray new];
+ for(unsigned i=0;i<sizeof Order;i++){
+  const TDDRegion *r=&tdd_regions[Order[i]];if(r->flags&TDD_RF_PRIVATE&&!personal)continue;
+  for(uint32_t at=0;at<r->bytes;at+=TDD_SEGMENT_MAX)[plan addObject:[[TIOFlashDumpPart alloc]initWithRegion:Order[i] offset:at length:MIN(TDD_SEGMENT_MAX,r->bytes-at)]];
+ }
+ return plan;
+}
+BOOL TIOFlashDumpOwnsFile(NSDictionary *event){
+ if(![event isKindOfClass:NSDictionary.class])return NO;NSString *type=event[@"eventType"],*task=event[@"taskId"];
+ if(![type isKindOfClass:NSString.class]||![type hasPrefix:@"fileShare"]||![task isKindOfClass:NSString.class]||![event[@"role"] isEqual:@"receiver"])return NO;
+ return [[task stringByReplacingOccurrencesOfString:@"-" withString:@""].lowercaseString hasPrefix:@"74696f64756d7031"];   /* dump_proto.h TDP_UUID_PREFIX */
+}
+NSDictionary *TIOFlashDumpName(NSString *name){
+ if(![name isKindOfClass:NSString.class]||name.length>200)return nil;static NSRegularExpression *rx;static dispatch_once_t once;
+ dispatch_once(&once,^{rx=[NSRegularExpression regularExpressionWithPattern:@"\\Atio-dump1\\.([0-9a-f]{8})\\.([0-9a-f]{8})\\.([0-9]{1,2})\\.([0-9a-f]{1,8})\\.([0-9a-f]{1,8})\\.c([0-9a-f]{1,8})\\.u([0-9a-f]{1,8})(?:\\.p([0-9a-f,]{1,80}))?\\.bin\\z" options:0 error:nil];});
+ NSTextCheckingResult *m=[rx firstMatchInString:name options:0 range:NSMakeRange(0,name.length)];if(!m)return nil;
+ NSMutableDictionary *d=[NSMutableDictionary new];NSArray *keys=@[@"session",@"sequence",@"region",@"offset",@"length",@"corrected",@"lost"];
+ for(NSUInteger i=0;i<keys.count;i++)d[keys[i]]=@(strtoul([name substringWithRange:[m rangeAtIndex:i+1]].UTF8String,NULL,i==2?10:16));
+ NSMutableArray *pages=[NSMutableArray new];
+ if([m rangeAtIndex:8].location!=NSNotFound)for(NSString *p in [[name substringWithRange:[m rangeAtIndex:8]] componentsSeparatedByString:@","])[pages addObject:@(strtoul(p.UTF8String,NULL,16))];
+ d[@"pages"]=pages;return d;
+}
+static BOOL Reply(NSDictionary *event,TDDReply *r){
+ if(![event isKindOfClass:NSDictionary.class]||![event[@"eventType"] isEqual:@"messageReceived"])return NO;NSDictionary *m=event[@"message"];
+ if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"] isEqual:@15]||![m[@"payload"] isKindOfClass:NSData.class])return NO;
+ NSData *p=m[@"payload"];uint8_t raw[32];return tdd_uncarrier(p.bytes,p.length,raw,true)&&tdr_decode(raw,32,r);
+}
+BOOL TIOFlashDumpIsReply(NSDictionary *event){TDDReply r;return Reply(event,&r);}
+static NSString *Hex(const unsigned char *p,unsigned n){NSMutableString *s=[NSMutableString new];for(unsigned i=0;i<n;i++)[s appendFormat:@"%02x",p[i]];return s;}
+static NSString *FileSHA256(int fd){
+ CC_SHA256_CTX c;CC_SHA256_Init(&c);unsigned char h[CC_SHA256_DIGEST_LENGTH];NSMutableData *b=[NSMutableData dataWithLength:1<<20];off_t at=0;
+ for(;;){ssize_t n=pread(fd,b.mutableBytes,b.length,at);if(n<0)return nil;if(!n)break;CC_SHA256_Update(&c,b.bytes,(CC_LONG)n);at+=n;}
+ CC_SHA256_Final(h,&c);return Hex(h,sizeof h);
+}
+/* Copies the received file into the region's file at offset, in pieces; gives the manifest row's digests. nil: refused, and
+   whatever was written there belongs to no manifest row. */
+static NSDictionary *Keep(NSURL *from,NSString *md5,NSString *to,uint32_t offset,uint32_t length,BOOL whole){
+ int in=open(from.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW);if(in<0)return nil;
+ int out=open(to.fileSystemRepresentation,O_RDWR|O_CREAT|O_NOFOLLOW|(whole?O_TRUNC:0),0600);BOOL ok=out>=0;uint32_t at=0;
+ CC_MD5_CTX m;CC_MD5_Init(&m);CC_SHA256_CTX s;CC_SHA256_Init(&s);NSMutableData *b=[NSMutableData dataWithLength:1<<20];
+ while(ok){
+  ssize_t n=read(in,b.mutableBytes,b.length);if(n<0){ok=NO;break;}if(!n)break;
+  if((uint64_t)at+(uint64_t)n>length){ok=NO;break;}
+  CC_MD5_Update(&m,b.bytes,(CC_LONG)n);CC_SHA256_Update(&s,b.bytes,(CC_LONG)n);
+  for(ssize_t w=0;ok&&w<n;){ssize_t k=pwrite(out,(const char *)b.bytes+w,(size_t)(n-w),(off_t)offset+at+w);if(k<=0)ok=NO;else w+=k;}
+  at+=(uint32_t)n;
+ }
+ unsigned char md[CC_MD5_DIGEST_LENGTH],sh[CC_SHA256_DIGEST_LENGTH];CC_MD5_Final(md,&m);CC_SHA256_Final(sh,&s);
+ ok=ok&&at==length&&[Hex(md,sizeof md) isEqual:md5]&&!fsync(out);close(in);if(out>=0)close(out);
+ return ok?@{@"md5":Hex(md,sizeof md),@"sha256":Hex(sh,sizeof sh)}:nil;
+}
+
+@implementation TIOFlashDump{
+ NSURL *_directory,*_sandbox;NSMutableDictionary *_manifest;NSArray<TIOFlashDumpPart *> *_plan;TIOFlashDumpPart *_part;
+ uint32_t _session,_sequence,_asked;unsigned _checked,_tries;NSTimeInterval _since,_again,_busyFrom,_partFrom;NSUInteger _run;NSString *_peerNow;double _rate;
+}
+- (instancetype)initWithDirectory:(NSURL *)directory sandbox:(NSURL *)sandbox{
+ if((self=[super init])){
+  _directory=directory;_sandbox=sandbox;_sequence=0;_peer=^NSString *{return nil;};_allowed=^BOOL{return NO;};_recording=^BOOL{return NO;};_caps=^uint32_t{return 0;};_send=^BOOL(NSData *d){return NO;};
+  _clock=^NSTimeInterval{return NSProcessInfo.processInfo.systemUptime;};
+  NSData *b=[NSData dataWithContentsOfURL:[self file:@"manifest.json"]];id m=b?[NSJSONSerialization JSONObjectWithData:b options:NSJSONReadingMutableContainers error:nil]:nil;
+  if([m isKindOfClass:NSMutableDictionary.class]&&[m[@"format"] isEqual:@"tio-flash-dump-1"]&&[m[@"segments"] isKindOfClass:NSMutableDictionary.class]&&[m[@"peer"] isKindOfClass:NSString.class]&&[m[@"salt"] isKindOfClass:NSString.class])_manifest=m;
+  _plan=TIOFlashDumpPlan(self.personal);
+ }
+ return self;
+}
+- (NSURL *)file:(NSString *)name{return [_directory URLByAppendingPathComponent:name];}
+- (NSString *)image:(unsigned)region{return region==TDD_REGION_INVENTORY?@"region-00-inventory.txt":[NSString stringWithFormat:@"region-%02u.img",region];}
+- (BOOL)save{
+ NSFileManager *fm=NSFileManager.defaultManager;
+ [fm createDirectoryAtURL:_directory withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];[_directory setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+ NSData *b=[NSJSONSerialization dataWithJSONObject:_manifest options:NSJSONWritingSortedKeys|NSJSONWritingPrettyPrinted error:nil];NSURL *u=[self file:@"manifest.json"];
+ if(!b||![b writeToURL:u options:NSDataWritingAtomic error:nil])return NO;
+ [fm setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:u.path error:nil];return YES;
+}
+- (NSString *)markOf:(NSString *)device{   /* tells other glasses apart without keeping the device's id */
+ NSData *b=[[_manifest[@"salt"] stringByAppendingString:device] dataUsingEncoding:NSUTF8StringEncoding];unsigned char h[CC_SHA256_DIGEST_LENGTH];CC_SHA256(b.bytes,(CC_LONG)b.length,h);return Hex(h,8);
+}
+- (NSMutableDictionary *)rows{return _manifest[@"segments"];}
+- (BOOL)done:(TIOFlashDumpPart *)p{return [[self rows][p.key][@"state"] isEqual:@"ok"];}
+- (BOOL)personal{return [_manifest[@"personal"] isEqual:@YES];}
+- (BOOL)running{return _state!=TIOFlashDumpIdle;}
+- (BOOL)switchedOff{return [_manifest[@"drops"] unsignedIntValue]>=DropsMax;}
+- (BOOL)started{return _manifest!=nil;}
+- (unsigned)currentRegion{return _part?_part.region:0;}
+/* The list of files is a few kB of text, not flash, and its part has the length limit: it is not counted. */
+- (uint64_t)bytesTotal{uint64_t n=0;for(TIOFlashDumpPart *p in _plan)if(p.region!=TDD_REGION_INVENTORY)n+=p.length;return n;}
+- (uint64_t)bytesDone{uint64_t n=0;for(TIOFlashDumpPart *p in _plan)if(p.region!=TDD_REGION_INVENTORY&&[self rows][p.key])n+=p.length;return n;}
+- (double)bytesPerSecond{return _rate;}
+- (double)measured:(NSString *)key{id m=_manifest[@"measured"],v=[m isKindOfClass:NSDictionary.class]?m[key]:nil;return [v isKindOfClass:NSNumber.class]&&[v doubleValue]>0?[v doubleValue]:0;}
+- (double)measuredBytes{return [self measured:@"bytes"];}
+- (double)measuredSeconds{return [self measured:@"seconds"];}
+- (double)secondsLeftWithPersonal:(BOOL)personal{
+ double left=0;for(TIOFlashDumpPart *p in TIOFlashDumpPlan(personal))if(![self rows][p.key])left+=p.length;
+ return self.measuredBytes>0?left*self.measuredSeconds/self.measuredBytes:0;
+}
+- (BOOL)finished{if(!_manifest)return NO;for(TIOFlashDumpPart *p in _plan)if(![self rows][p.key])return NO;return YES;}
+- (BOOL)backupDone{if(!_manifest)return NO;for(TIOFlashDumpPart *p in _plan)if((p.region==TDD_REGION_INVENTORY||p.region==TDD_REGION_OTA)&&![self done:p])return NO;return YES;}
+- (unsigned)lostPages{unsigned n=0;for(NSDictionary *r in [self rows].allValues)n+=[r[@"lost"] unsignedIntValue];return n;}
+- (unsigned)unstable{unsigned n=0;for(NSDictionary *r in [self rows].allValues)if([r[@"state"] isEqual:@"unstable"])n++;return n;}
+- (NSArray<NSURL *> *)files{
+ NSMutableArray *a=[NSMutableArray new];if(!_manifest||self.running)return a;
+ for(NSURL *u in [[NSFileManager.defaultManager contentsOfDirectoryAtURL:_directory includingPropertiesForKeys:nil options:0 error:nil] sortedArrayUsingComparator:^(NSURL *x,NSURL *y){return [x.lastPathComponent compare:y.lastPathComponent];}])
+  if([u.lastPathComponent hasPrefix:@"region-"]||[u.lastPathComponent isEqual:@"manifest.json"])[a addObject:u];
+ return a;
+}
+- (void)tell{if(self.changed)self.changed();}
+- (void)enter:(TIOFlashDumpState)state{_state=state;_since=self.clock();[self tell];}
+/* The one way out of a run. Nothing restarts it. */
+- (void)stop:(NSString *)problem{
+ if(!self.running)return;_run++;_state=TIOFlashDumpIdle;_session=0;_part=nil;_problem=problem;[self save];[self tell];
+}
+- (BOOL)command:(TDDCommand)q{
+ q.sequence=++_sequence;if(q.op!=TDD_OP_HELLO)q.session=_session;_asked=q.sequence;uint8_t raw[32],out[74];tdq_encode(raw,&q);size_t n=tdd_carrier(out,raw,false);
+ _again=0;_since=self.clock();return self.send([NSData dataWithBytes:out length:n]);
+}
+- (NSString *)refusal{
+ if(self.running)return @"flashDump.problem.running";
+ if(self.switchedOff)return @"flashDump.problem.off";
+ if(!self.peer().length)return @"flashDump.problem.away";
+ if(!self.caps())return @"flashDump.problem.asking";
+ if(!(self.caps()&TD_CAP_FLASH_DUMP))return @"flashDump.problem.caps";
+ if(self.recording())return @"flashDump.problem.recording";
+ if(!self.allowed())return @"flashDump.problem.notNow";
+ if(_manifest&&![_manifest[@"peer"] isEqual:[self markOf:self.peer()]])return @"flashDump.problem.other";
+ NSNumber *room=nil;[_sandbox getResourceValue:&room forKey:NSURLVolumeAvailableCapacityKey error:nil];
+ if(room&&room.unsignedLongLongValue<self.bytesTotal-self.bytesDone+SpareBytes)return @"flashDump.problem.space";
+ return nil;
+}
+- (BOOL)startWithPersonal:(BOOL)personal{
+ NSString *no=[self refusal];if(no){if(!self.running){_problem=no;[self tell];}return NO;}
+ _peerNow=self.peer();
+ if(!_manifest){_manifest=[@{@"format":@"tio-flash-dump-1",@"salt":NSUUID.UUID.UUIDString,@"personal":@NO,@"drops":@0,@"runs":@0,@"segments":[NSMutableDictionary new],@"startedAt":@(floor(NSDate.date.timeIntervalSince1970))} mutableCopy];_manifest[@"peer"]=[self markOf:_peerNow];}
+ if(personal)_manifest[@"personal"]=@YES;
+ for(NSString *k in [self rows].allKeys)if([[self rows][k][@"state"] isEqual:@"unstable"])[[self rows] removeObjectForKey:k];   /* tried again */
+ _manifest[@"runs"]=@([_manifest[@"runs"] unsignedIntValue]+1);_plan=TIOFlashDumpPlan(self.personal);_problem=nil;_tries=0;_checked=0;_rate=0;_run++;
+ if(![self save]){_problem=@"flashDump.problem.save";[self tell];return NO;}
+ _sequence=arc4random_uniform(0x10000);_busyFrom=self.clock();[self enter:TIOFlashDumpGreeting];
+ if(![self command:(TDDCommand){.op=TDD_OP_HELLO}]){[self stop:@"flashDump.problem.send"];return NO;}
+ return YES;
+}
+- (void)cancelOnGlasses{if(_session)[self command:(TDDCommand){.op=TDD_OP_CANCEL}];}
+- (void)cancel{if(!self.running)return;[self cancelOnGlasses];[self stop:@"flashDump.problem.stopped"];}
+- (void)switchOn{if(self.running||!_manifest)return;_manifest[@"drops"]=@0;_problem=nil;[self save];[self tell];}
+- (BOOL)deleteDump{
+ if(self.running)return NO;_manifest=nil;_problem=nil;_rate=0;_plan=TIOFlashDumpPlan(NO);NSFileManager *fm=NSFileManager.defaultManager;BOOL ok=![fm fileExistsAtPath:_directory.path]||[fm removeItemAtURL:_directory error:nil];[self tell];return ok;
+}
+- (void)linkDown{   /* counts only when the glasses left during a run */
+ if(!self.running)return;_manifest[@"drops"]=@([_manifest[@"drops"] unsignedIntValue]+1);[self stop:self.switchedOff?@"flashDump.problem.dropped2":@"flashDump.problem.dropped"];
+}
+- (void)next{
+ _part=nil;for(TIOFlashDumpPart *p in _plan)if(![self rows][p.key]){_part=p;break;}
+ if(!_part){[self cancelOnGlasses];[self stop:nil];return;}
+ _tries=0;[self ask];
+}
+- (void)ask{
+ _busyFrom=self.clock();[self enter:TIOFlashDumpAsking];_partFrom=self.clock();
+ if(![self command:(TDDCommand){.op=TDD_OP_SEGMENT,.region=(uint8_t)_part.region,.offset=_part.offset,.length=_part.length,.flags=tdd_regions[_part.region].flags&TDD_RF_PRIVATE?TDD_F_CONFIRM:0}])[self stop:@"flashDump.problem.send"];
+}
+/* The segment did not arrive whole: asked for again, at most TriesMax times, then marked unstable and passed over. */
+- (void)again{
+ if(++_tries<TriesMax){[self ask];return;}
+ [self rows][_part.key]=[@{@"state":@"unstable",@"region":@(_part.region),@"offset":@(_part.offset),@"length":@(_part.length),@"tries":@(_tries)} mutableCopy];
+ if(_part.region==TDD_REGION_INVENTORY||_part.region==TDD_REGION_OTA){[[self rows] removeObjectForKey:_part.key];[self cancelOnGlasses];[self stop:@"flashDump.problem.transfer"];return;}   /* the backup is the reason to look: never passed over */
+ [self save];[self next];
+}
+static NSString *Reason(unsigned r){
+ switch(r){
+  case TDD_R_BLOCKED:return @"flashDump.problem.blocked";case TDD_R_LOCKED:return @"flashDump.problem.locked";case TDD_R_EARLY:return @"flashDump.problem.early";
+  case TDD_R_BATTERY:return @"flashDump.problem.battery";case TDD_R_HOT:return @"flashDump.problem.hot";case TDD_R_NO_TEMP:return @"flashDump.problem.noTemperature";case TDD_R_STOCK_BUSY:return @"flashDump.problem.stockBusy";
+  case TDD_R_MEMORY:return @"flashDump.problem.memory";case TDD_R_STORAGE:return @"flashDump.problem.storage";default:return @"flashDump.problem.refused";
+ }
+}
+- (BOOL)consume:(NSDictionary *)event{
+ TDDReply r;if(!Reply(event,&r))return NO;
+ if(!self.running||![event[@"message"][@"deviceId"] isEqual:_peerNow])return YES;
+ if(r.op==TDD_OP_END){   /* the open segment ended on the glasses */
+  if((_state!=TIOFlashDumpReceiving&&_state!=TIOFlashDumpAsking)||r.session!=_session||r.sequence!=_asked)return YES;
+  if(r.result==TDD_R_TIMEOUT||r.result==TDD_R_SEND)[self again];else [self stop:Reason(r.result)];return YES;
+ }
+ if(r.sequence!=_asked||_again)return YES;
+ if(_state==TIOFlashDumpGreeting&&r.op==TDD_OP_HELLO){
+  if(r.result==TDD_R_BUSY)_again=self.clock()+BusyAgain;
+  else if(r.result!=TDD_R_OK)[self stop:Reason(r.result)];
+  else if(r.a!=TDD_REGIONS||r.b!=TDD_SEGMENT_MAX)[self stop:@"flashDump.problem.table"];
+  else{_session=r.session;_checked=0;[self enter:TIOFlashDumpChecking];if(![self command:(TDDCommand){.op=TDD_OP_REGION}])[self stop:@"flashDump.problem.send"];}
+ }else if(_state==TIOFlashDumpChecking&&r.op==TDD_OP_REGION){   /* the glasses' table must be this phone's */
+  const TDDRegion *t=&tdd_regions[_checked];
+  if(r.result!=TDD_R_OK)[self stop:Reason(r.result)];
+  else if(r.region!=_checked||r.a!=t->bytes||r.b!=t->align||r.c!=t->flags){[self cancelOnGlasses];[self stop:@"flashDump.problem.table"];}
+  else if(++_checked==TDD_REGIONS)[self next];
+  else if(![self command:(TDDCommand){.op=TDD_OP_REGION,.region=(uint8_t)_checked}])[self stop:@"flashDump.problem.send"];
+ }else if(_state==TIOFlashDumpAsking&&r.op==TDD_OP_SEGMENT){
+  if(r.result==TDD_R_BUSY)_again=self.clock()+BusyAgain;
+  else if(r.result!=TDD_R_OK)[self stop:Reason(r.result)];
+  else [self enter:TIOFlashDumpReceiving];
+ }
+ return YES;
+}
+- (void)fileEvent:(NSDictionary *)event{
+ if(!self.running||(_state!=TIOFlashDumpReceiving&&_state!=TIOFlashDumpAsking))return;   /* the accept and the offer may cross */
+ NSDictionary *d=event[@"device"];NSString *task=[[event[@"taskId"] stringByReplacingOccurrencesOfString:@"-" withString:@""] lowercaseString];
+ if(![d isKindOfClass:NSDictionary.class]||![d[@"id"] isEqual:_peerNow]||![task isEqual:[NSString stringWithFormat:@"74696f64756d7031%08x%08x",_session,_asked]])return;
+ NSString *type=event[@"eventType"];if(_state==TIOFlashDumpAsking)[self enter:TIOFlashDumpReceiving];
+ if([type isEqual:@"fileShareFailed"]){[self again];return;}
+ if(![type isEqual:@"fileShareSuccess"]){_since=self.clock();return;}
+ NSDictionary *n=TIOFlashDumpName(event[@"fileName"]);TIOFlashDumpPart *p=_part;uint32_t length=[n[@"length"] unsignedIntValue];
+ BOOL list=p.region==TDD_REGION_INVENTORY,good=n&&[n[@"session"] unsignedIntValue]==_session&&[n[@"sequence"] unsignedIntValue]==_asked&&[n[@"region"] unsignedIntValue]==p.region&&[n[@"offset"] unsignedIntValue]==p.offset&&(list?length&&length<=p.length:length==p.length);
+ NSURL *source=good?TIOGlassesLogLocalURL(@{@"filePath":event[@"filePath"]?:@"",@"fileName":event[@"fileName"]},_sandbox,TDD_SEGMENT_MAX):nil;
+ NSString *md5=source.lastPathComponent.lowercaseString;   /* the stock receiver names the file by its MD5 */
+ if(!source||md5.length!=32){[self again];return;}
+ [self enter:TIOFlashDumpSaving];NSUInteger run=_run;double took=self.clock()-_partFrom;NSString *to=[self file:[self image:p.region]].path;
+ uint32_t regionBytes=tdd_regions[p.region].bytes;BOOL last=list||p.offset+p.length==regionBytes;unsigned tries=_tries+1;
+ dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
+  NSMutableDictionary *row=[Keep(source,md5,to,p.offset,length,list) mutableCopy];NSString *region=nil;
+  [NSFileManager.defaultManager removeItemAtURL:source error:nil];   /* ours, and possibly personal: not left in the receiver's folder */
+  if(row&&last){int fd=open(to.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW);if(fd>=0){region=FileSHA256(fd);close(fd);}}
+  dispatch_async(dispatch_get_main_queue(),^{
+   if(run!=self->_run)return;   /* stopped meanwhile: no row, so the segment is asked for again in the next run */
+   if(!row){[self again];return;}
+   [row addEntriesFromDictionary:@{@"state":@"ok",@"region":@(p.region),@"offset":@(p.offset),@"length":@(length),@"corrected":n[@"corrected"],@"lost":n[@"lost"],@"lostPages":n[@"pages"],@"tries":@(tries),@"seconds":@(round(took*10)/10),@"at":@(floor(NSDate.date.timeIntervalSince1970))}];
+   [self rows][p.key]=row;self->_manifest[@"drops"]=@0;if(took>0&&!list)self->_rate=length/took;
+   BOOL first=NO;if(took>0&&length==TDD_SEGMENT_MAX){first=!self.measuredSeconds;self->_manifest[@"measured"]=@{@"bytes":@(length),@"seconds":@(took)};}
+   if(region){if(!self->_manifest[@"regions"])self->_manifest[@"regions"]=[NSMutableDictionary new];self->_manifest[@"regions"][[NSString stringWithFormat:@"%u",p.region]]=@{@"file":to.lastPathComponent,@"sha256":region};}
+   if(![self save]){[[self rows] removeObjectForKey:p.key];[self cancelOnGlasses];[self stop:@"flashDump.problem.save"];return;}
+   if(first&&!self.finished){[self cancelOnGlasses];[self stop:nil];return;}   /* the owner sees the time, and a tap goes on */
+   [self next];
+  });
+ });
+}
+- (void)tick{
+ if(!self.running)return;NSTimeInterval now=self.clock();
+ if(![self.peer() isEqual:_peerNow]){[self linkDown];return;}
+ if(self.recording()||!self.allowed()){[self cancelOnGlasses];[self stop:self.recording()?@"flashDump.problem.recording":@"flashDump.problem.notNow"];return;}
+ if(_again){
+  if(now-_busyFrom>=BusySeconds){[self cancelOnGlasses];[self stop:@"flashDump.problem.busy"];return;}
+  if(now>=_again){BOOL sent=_state==TIOFlashDumpGreeting?[self command:(TDDCommand){.op=TDD_OP_HELLO}]:[self command:(TDDCommand){.op=TDD_OP_SEGMENT,.region=(uint8_t)_part.region,.offset=_part.offset,.length=_part.length,.flags=tdd_regions[_part.region].flags&TDD_RF_PRIVATE?TDD_F_CONFIRM:0}];if(!sent)[self stop:@"flashDump.problem.send"];}
+  return;
+ }
+ if(_state==TIOFlashDumpReceiving){if(now-_since>=QuietSeconds)[self again];}
+ else if(_state!=TIOFlashDumpSaving&&now-_since>=ReplySeconds){[self cancelOnGlasses];[self stop:@"flashDump.problem.noAnswer"];}
+}
+@end

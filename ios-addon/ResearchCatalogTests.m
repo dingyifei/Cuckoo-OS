@@ -35,7 +35,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
 #if TIO_WIRE_LOG
     [logs addObject:@"wireLog"];
 #endif
-    [logs addObjectsFromArray:@[@"glassesLog",@"sensorLog"]];
+    [logs addObjectsFromArray:@[@"glassesLog",@"sensorLog",@"flashDump"]];
 #if TIO_APPLE_AI
     [labs addObject:@"appleAI"];
 #endif
@@ -158,16 +158,16 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
 // summary, lifelog, lifelogText and lifelogAudio (Transcript cleanup is now an action on a text item and the Lifelog
 // rows a segment, all on the page the Recordings tile opens), thinking (Deep thinking is a switch on the Custom model
 // page), apiTest (Test connection on that page) and searchTest (Test search on the Web search page). The new rows are
-// the eleven added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
+// the twelve added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
 // Camera counters holds what the camera page printed, testReplies is the test responder that Answer with no longer
 // lists, Charge limit opens the Battery page's level list from Glasses, Battery lab holds the Battery page's
 // developer tools, and pauseMusic ("Pause music") is the switch for "Pause music for the assistant" (AssistantAudio.h).
-// Spotify sign-in (added in C11) went with the Spotify Web API in C38.
+// Spotify sign-in (added in C11) went with the Spotify Web API in C38. Flash copy is the read-only flash dump.
 static void CheckAccounting(NSString *profile, BOOL fullHost) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
     NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters",@"testReplies",
-                                         @"chargeLimit",@"batteryLab",@"pauseMusic"]];
+                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -308,7 +308,7 @@ static void CheckValues(BOOL chinese) {
     // when their page leaves the screen), nor Music and Recordings without their own facts.
     for (NSString *key in @[@"tts",@"pauseMusic",@"capture",@"tray",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
-                            @"glassesBattery",@"batteryLab",@"glassesLog",@"testBench",@"cameraCounters"])
+                            @"glassesBattery",@"batteryLab",@"glassesLog",@"flashDump",@"testBench",@"cameraCounters"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
     // Bounded by composed characters, the ellipsis included: 40 in English, 20 in Chinese.
     NSString *longModel = [@"" stringByPaddingToLength:60 withString:@"m" startingAtIndex:0];

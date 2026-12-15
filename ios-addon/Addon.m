@@ -59,6 +59,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "EditorUI.h"
 #import "AppUI.h"
 #import "EditorAI.h"
+#import "FlashDumpUI.h"
 #import "GlassesLogProbe.h"
 #import "SyslogPullUI.h"
 #import "SubtitleHUD.h"
@@ -976,6 +977,7 @@ static NSInteger ModeBeforeTestReplies;
     else if ([key isEqual:@"diagnosticsRuntime"]) screen=TDDiagnosticsController();
     else if ([key isEqual:@"glassesLog"]) screen=TIOGlassesLogController();
     else if ([key isEqual:@"sensorLog"]) screen=TIOSyslogPullController();
+    else if ([key isEqual:@"flashDump"]) screen=TIOFlashDumpController();
 #if TIO_WIRE_LOG
     else if ([key isEqual:@"wireLog"]) screen=TIOWireLogController();
 #endif

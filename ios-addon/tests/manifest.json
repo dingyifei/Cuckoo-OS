@@ -246,6 +246,10 @@
       "status": "run",
       "group": "glasses-lock"
     },
+    "tests/FlashDumpTests.m": {
+      "status": "run",
+      "group": "flash-dump"
+    },
     "tests/BatteryInfoTests.m": {
       "status": "run",
       "group": "battery-info"

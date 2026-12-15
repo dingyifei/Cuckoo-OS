@@ -230,6 +230,9 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   GlassesLogProbe.m \
   SyslogPull.m \
   SyslogPullUI.m \
+  FlashDump.m \
+  FlashDumpUI.m \
+  dump_codec.c \
   RecordingExports.m \
   RecordingExportsUI.m \
   FirmwareExport.m \

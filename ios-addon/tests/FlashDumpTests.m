@@ -1,0 +1,127 @@
+// The flash dump's phone side against the firmware's own core (firmware/src/dump-v1/dump_core.c, dump_list.c), with a fake
+// flash and a fake stock file receiver: offers, chunks, the file named by its MD5, the events. No device.
+#undef NDEBUG
+#import "../FlashDump.h"
+#include "../diagnostics.h"
+#include "dump_core.h"
+#include <assert.h>
+static NSTimeInterval Now=1000;static unsigned Gate,Reads,Sends;static BOOL Held,BadFile,Deaf,Mute,OtherTable;static uint32_t Caps=TD_CAPS_FLASH_DUMP;
+static NSString *Peer=@"glasses-1";static NSURL *Box;static TIOFlashDump *Dump;static TDDState *State;
+static NSMutableArray<NSData *> *Jobs;static NSMutableArray<dispatch_block_t> *Later;static NSMutableArray<NSString *> *Asked;
+// ---- the glasses
+static void page(uint32_t at,uint8_t *out,size_t n){memset(out,(int)(at/2048*31+7)&255,n);memcpy(out,&at,n<4?n:4);}
+uint32_t dump_io_ms(void){return (uint32_t)(Now*1000);}uint32_t dump_io_random(void){return arc4random();}
+void *dump_io_alloc(size_t a,size_t n){void *p;assert(!posix_memalign(&p,a<8?8:a,n));return p;}void dump_io_free(void *p){free(p);}
+void *dump_io_big(size_t n){return malloc(n);}void dump_io_big_free(void *p){free(p);}
+unsigned dump_io_gate(void){return Gate;}void dump_io_fast(bool on){(void)on;}bool dump_io_hold(bool t){Held=t;return true;}
+bool dump_io_post(uint8_t code,const TDDJob *j){NSMutableData *d=[NSMutableData dataWithBytes:&code length:1];if(j)[d appendBytes:j length:sizeof *j];[Jobs addObject:d];return true;}
+void *dump_io_nand(void){return &Now;}
+unsigned dump_io_nand_page(void *n,unsigned b,unsigned p,bool logical,uint8_t *out){(void)n;(void)logical;Reads++;page((b*64+p)*2048,out,2048);return b==241&&p==3?DUMP_PAGE_LOST:DUMP_PAGE_OK;}
+bool dump_io_nand_bad(void *n,unsigned b){(void)n;(void)b;return false;}unsigned dump_io_nand_map(void *n,unsigned b){(void)n;return b;}
+bool dump_io_nor(uint32_t at,void *o,size_t n){Reads++;page(at,o,n);return true;}
+bool dump_io_volume(const char *p,uint32_t v[4]){(void)p;v[0]=4096;v[1]=v[2]=v[3]=1;return true;}void *dump_io_dir(const char *p){(void)p;return NULL;}
+const char *dump_io_dir_next(void *d,bool *f){(void)d;(void)f;return NULL;}void dump_io_dir_end(void *d){(void)d;}bool dump_io_file_bytes(const char *p,uint32_t *n){(void)p;(void)n;return false;}
+void dump_io_note(const char *w,const TDDSegment *x,unsigned v){(void)w;(void)x;(void)v;}
+static NSDictionary *Message(NSData *d){return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":Peer?:@"",@"payload":d}};}
+void dump_io_reply(const TDDReply *r){
+ if(Mute)return;TDDReply v=*r;if(OtherTable&&v.op==TDD_OP_REGION&&v.region==6)v.a/=2;uint8_t raw[32],out[74];tdr_encode(raw,&v);tdd_carrier(out,raw,true);NSData *d=[NSData dataWithBytes:out length:74];[Later addObject:^{assert(TIOFlashDumpIsReply(Message(d))&&[Dump consume:Message(d)]);}];}
+// ---- the stock receiver
+static double Lag;   // seconds each message from the glasses takes
+static NSString *Name,*Md5,*Uuid;static NSMutableData *File;static uint32_t Full;
+static uint32_t varint(const uint8_t **p){uint32_t v=0;unsigned s=0;while(**p&128){v|=(uint32_t)(*(*p)++&127)<<s;s+=7;}return v|(uint32_t)*(*p)++<<s;}
+static NSDictionary *FileEvent(NSString *type){
+ NSMutableDictionary *e=[@{@"eventType":type,@"role":@"receiver",@"taskId":Uuid,@"fileName":Name,@"device":@{@"id":Peer?:@""}} mutableCopy];
+ if([type isEqual:@"fileShareSuccess"])e[@"filePath"]=[[Box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"] URLByAppendingPathComponent:Md5].path;return e;}
+static void Event(NSString *type){NSDictionary *e=FileEvent(type);[Later addObject:^{assert(TIOFlashDumpOwnsFile(e));[Dump fileEvent:e];}];}
+static uint32_t Ask;   // the receiver's first request is 40,960 bytes; after that it asks for the size of the piece it got
+static void Want(uint32_t at){TDDJob j={.offset=at,.length=MIN(Ask,Full-at)};strlcpy(j.uuid,Uuid.UTF8String,sizeof j.uuid);dump_io_post(DUMP_JOB_CHUNK,&j);}
+bool dump_io_send(const uint8_t *p,size_t n){
+ (void)n;Sends++;Now+=Lag;if(Deaf)return true;unsigned kind=*p++>>3;uint32_t len=varint(&p);const uint8_t *e=p+len;uint32_t start=0,bytes=0;
+ while(p<e){unsigned k=*p>>3,w=*p&7;p++;uint32_t v=varint(&p);
+  if(w==2){NSString *(^s)(void)=^{return [[NSString alloc]initWithBytes:p length:v encoding:NSUTF8StringEncoding];};if(k==1)Uuid=s();else if(kind==1&&k==2)Name=s();else if(kind==1)Md5=s();else [File replaceBytesInRange:NSMakeRange(start,v) withBytes:p];p+=v;}
+  else if(kind==1&&k==3)Full=v;else if(kind==4&&k==3)start=v;else if(kind==4&&k==4)bytes=v;}
+ if(kind==1){File=[NSMutableData dataWithLength:Full];Event(@"fileShareStart");Ask=40960;Want(0);}
+ else if(start+bytes<Full){Ask=bytes;Want(start+bytes);}
+ else{
+  if(BadFile)Event(@"fileShareFailed");
+  else{NSURL *d=[Box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"];[NSFileManager.defaultManager createDirectoryAtURL:d withIntermediateDirectories:YES attributes:nil error:nil];assert([File writeToURL:[d URLByAppendingPathComponent:Md5] atomically:NO]);Event(@"fileShareSuccess");}
+  TDDJob j={0};strlcpy(j.uuid,Uuid.UTF8String,sizeof j.uuid);dump_io_post(DUMP_JOB_STATE,&j);
+ }
+ return true;
+}
+// ---- driving it
+static TIOFlashDump *Make(void){
+ TIOFlashDump *d=[[TIOFlashDump alloc]initWithDirectory:[Box URLByAppendingPathComponent:@"Library/FlashDump"] sandbox:Box];
+ d.peer=^{return Peer;};d.allowed=^BOOL{return YES;};d.caps=^uint32_t{return Caps;};d.clock=^{return Now;};
+ d.send=^BOOL(NSData *b){uint8_t raw[32];TDDCommand q;TDDReply r;assert(b.length==74&&tdd_uncarrier(b.bytes,74,raw,false)&&tdq_decode(raw,32,&q));
+  if(q.op==TDD_OP_SEGMENT)[Asked addObject:[NSString stringWithFormat:@"%u.%x%@",q.region,q.offset,q.flags?@"!":@""]];dump_command(&State,&q,&r);dump_io_reply(&r);return YES;};return d;}
+// Runs the glasses, the events and the main queue until `until` holds or nothing moves.
+static void Pump(BOOL(^until)(void)){
+ for(unsigned still=0;still<50&&!until();){BOOL moved=NO;
+  if(Jobs.count){NSData *d=Jobs[0];[Jobs removeObjectAtIndex:0];TDDJob j={0};if(d.length>1)memcpy(&j,(const char *)d.bytes+1,sizeof j);dump_job(State,*(const uint8_t *)d.bytes,d.length>1?&j:NULL);moved=YES;}
+  if(until())break;
+  if(Later.count){dispatch_block_t b=Later[0];[Later removeObjectAtIndex:0];b();moved=YES;}
+  if(!moved){[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];still++;if(Dump.state==TIOFlashDumpSaving)still=0;}else still=0;
+ }
+}
+static void Idle(void){Pump(^BOOL{return !Dump.running&&!Jobs.count&&!Later.count;});}
+static void Seconds(unsigned n){for(unsigned i=0;i<n&&Dump.running;i++){Now++;dump_tick(State);[Dump tick];Pump(^BOOL{return !Jobs.count&&!Later.count;});}}
+static NSMutableDictionary *Manifest(void){return [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:[Box URLByAppendingPathComponent:@"Library/FlashDump/manifest.json"]] options:NSJSONReadingMutableContainers error:nil];}
+static void Fresh(void){assert([Dump deleteDump]);Asked=[NSMutableArray new];assert(!Dump.started&&!Dump.files.count);}
+// Marks every part but the given regions as kept, so a run has little left.
+static void Seed(NSArray<NSNumber *> *left){NSMutableDictionary *m=Manifest();for(TIOFlashDumpPart *p in TIOFlashDumpPlan(YES))m[@"segments"][[NSString stringWithFormat:@"%u.%x",p.region,p.offset]]=[left containsObject:@(p.region)]?nil:@{@"state":@"ok",@"lost":@0};
+ [[NSJSONSerialization dataWithJSONObject:m options:0 error:nil] writeToURL:[Box URLByAppendingPathComponent:@"Library/FlashDump/manifest.json"] atomically:YES];Dump=Make();}
+int main(void){@autoreleasepool{
+ Box=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];[NSFileManager.defaultManager createDirectoryAtURL:Box withIntermediateDirectories:YES attributes:nil error:nil];Box=Box.URLByResolvingSymlinksInPath;
+ Jobs=[NSMutableArray new];Later=[NSMutableArray new];Asked=[NSMutableArray new];Dump=Make();
+ // The plan: the file list and the backup first; personal regions only when confirmed; no part outside its region.
+ NSArray<TIOFlashDumpPart *> *plain=TIOFlashDumpPlan(NO),*all=TIOFlashDumpPlan(YES);assert(plain[0].region==0);for(unsigned i=1;i<=9;i++)assert(plain[i].region==6);assert(plain[10].region!=6&&plain.count==1+9+1+10+5+5&&all.count==plain.count+8+34+2);
+ uint64_t sum=0;for(TIOFlashDumpPart *p in all){BOOL personal=tdd_regions[p.region].flags&TDD_RF_PRIVATE;assert(tdd_range(p.region,p.offset,p.length,TDD_F_CONFIRM)==TDD_R_OK&&p.region!=TDD_REGION_NAND);if(p.region&&p.region!=7)sum+=p.length;if(!personal)assert(tdd_range(p.region,p.offset,p.length,0)==TDD_R_OK);}assert(sum==TDD_NAND_BYTES);
+ for(TIOFlashDumpPart *p in plain)assert(!(tdd_regions[p.region].flags&TDD_RF_PRIVATE));
+ // Names and ownership.
+ assert([TIOFlashDumpName(@"tio-dump1.0000abcd.00000002.6.200000.200000.c1.u2.p3,1f.bin")[@"pages"] isEqual:(@[@3,@31])]&&!TIOFlashDumpName(@"venus_1_log.tar.lz4")&&!TIOFlashDumpName(@"tio-dump1.0000abcd.00000002.6.200000.200000.c1.u2.bin\n"));
+ NSDictionary *(^owned)(NSString *,NSString *)=^(NSString *t,NSString *role){return @{@"eventType":@"fileShareProgress",@"role":role,@"taskId":t};};
+ assert(TIOFlashDumpOwnsFile(owned(@"74696F64-756D-7031-0000-000100000002",@"receiver"))&&!TIOFlashDumpOwnsFile(owned(@"74696f64756d70310000000100000002",@"sender"))&&!TIOFlashDumpOwnsFile(owned(@"0123456789abcdef0123456789abcdef",@"receiver"))&&!TIOFlashDumpOwnsFile((id)@"x"));
+ // Nothing is sent without a tap, and every refusal comes before any send.
+ unsigned sends=0;(void)sends;[Dump tick];[Dump linkDown];assert(!Asked.count&&!Jobs.count&&!Later.count&&!State&&!Dump.started);
+ Caps=TD_CAPS_TMG24;assert(![Dump startWithPersonal:NO]&&[Dump.problem isEqual:@"flashDump.problem.caps"]);Caps=TD_CAPS_FLASH_DUMP;NSString *was=Peer;Peer=nil;assert([[Dump refusal] isEqual:@"flashDump.problem.away"]);Peer=was;
+ Dump.recording=^BOOL{return YES;};assert([[Dump refusal] isEqual:@"flashDump.problem.recording"]);Dump.recording=^BOOL{return NO;};assert(!State&&!Dump.started&&![Dump refusal]);
+ // A run, stopped by a tap after the backup; its files are right and private, the receiver's copies are gone.
+ assert([Dump startWithPersonal:NO]&&![Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});assert(Dump.backupDone&&Dump.running&&!Dump.finished);[Dump cancel];Idle();assert([Dump.problem isEqual:@"flashDump.problem.stopped"]&&!State->open&&!Held&&!State->session);
+ assert([[Asked subarrayWithRange:NSMakeRange(0,3)] isEqual:(@[@"0.0",@"6.0",@"6.200000"])]);
+ NSData *ota=[NSData dataWithContentsOfURL:[Box URLByAppendingPathComponent:@"Library/FlashDump/region-06.img"]];assert(ota.length==144*0x20000);uint8_t want[2048];
+ for(uint32_t p=0;p<144*64;p+=101){page((241*64+p)*2048,want,2048);assert(!memcmp((const char *)ota.bytes+p*2048,want,2048));}
+ memset(want,0,2048);assert(!memcmp((const char *)ota.bytes+3*2048,want,2048)&&Dump.lostPages==1&&[Manifest()[@"segments"][@"6.0"][@"lostPages"] isEqual:@[@3]]);   // region page 3 was unreadable: zeros, and named
+ assert([[NSFileManager.defaultManager attributesOfItemAtPath:[Box URLByAppendingPathComponent:@"Library/FlashDump/region-06.img"].path error:nil][NSFilePosixPermissions] isEqual:@0600]&&Manifest()[@"regions"][@"6"]&&![Manifest().description containsString:Peer]);
+ assert(![NSFileManager.defaultManager contentsOfDirectoryAtPath:[Box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"].path error:nil].count&&Dump.files.count>=3);
+ // A new launch keeps the manifest and starts nothing; a tap goes on with the first part not kept. Other glasses are refused.
+ NSUInteger asked=Asked.count;Dump=Make();[Dump tick];Pump(^BOOL{return NO;});assert(Asked.count==asked&&Dump.started&&Dump.backupDone&&!Dump.running);
+ Peer=@"glasses-2";assert([[Dump refusal] isEqual:@"flashDump.problem.other"]);Peer=was;Seed(@[@1,@5]);assert([Dump startWithPersonal:NO]);Idle();assert(!Dump.problem&&Dump.finished&&[Asked.lastObject isEqual:@"1.0"]);
+ // The first run stops after the first whole segment and tells the time for the rest; a tap goes on, and no later run stops there.
+ Fresh();asked=0;Lag=0.5;assert(!Dump.measuredSeconds&&![Dump secondsLeftWithPersonal:YES]&&[Dump startWithPersonal:NO]);Idle();assert(!Dump.problem&&!Dump.finished&&[Asked isEqual:(@[@"0.0",@"6.0"])]&&!State->open&&!State->session&&!Held);
+ double left=0,every=0;for(TIOFlashDumpPart *p in plain)if(p.region&&!(p.region==6&&!p.offset))left+=p.length;for(TIOFlashDumpPart *p in all)if(p.region&&!(p.region==6&&!p.offset))every+=p.length;
+ assert(Dump.bytesDone==(uint64_t)Dump.measuredBytes&&Dump.bytesTotal==Dump.bytesDone+(uint64_t)left);   // the page shows both amounts: the list of files is in neither
+ double per=Dump.measuredSeconds/Dump.measuredBytes;assert(Dump.measuredBytes==TDD_SEGMENT_MAX&&Dump.measuredSeconds>20&&fabs([Dump secondsLeftWithPersonal:NO]-left*per)<1&&fabs([Dump secondsLeftWithPersonal:YES]-every*per)<1);
+ Dump=Make();assert(Dump.measuredSeconds>20&&[Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});assert(Dump.running);[Dump cancel];Idle();Lag=0;Fresh();assert(!Dump.measuredSeconds);
+ assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});[Dump cancel];Idle();
+ // Personal regions: only after the owner confirmed, with the flag.
+ assert([Dump startWithPersonal:YES]);Pump(^BOOL{return [Asked.lastObject hasPrefix:@"5."];});assert([Asked.lastObject isEqual:@"5.0!"]);[Dump cancel];Idle();
+ // Two drops in a row switch it off; nothing restarts by itself when the glasses are back; a kept part clears the count.
+ Seed(@[@3]);for(unsigned i=1;i<=2;i++){assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});Peer=nil;[Dump tick];assert(!Dump.running);Peer=was;asked=Asked.count;dump_job(State,DUMP_JOB_CANCEL,NULL);[Jobs removeAllObjects];[Later removeAllObjects];for(int k=0;k<400;k++){Now++;[Dump tick];}Pump(^BOOL{return NO;});assert(Asked.count==asked&&Dump.switchedOff==(i==2));}
+ assert([Dump.problem isEqual:@"flashDump.problem.dropped2"]&&![Dump startWithPersonal:NO]&&[[Make() refusal] isEqual:@"flashDump.problem.off"]);[Dump switchOn];assert(![Dump refusal]);
+ assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});[Dump linkDown];dump_job(State,DUMP_JOB_CANCEL,NULL);[Jobs removeAllObjects];[Later removeAllObjects];assert([Manifest()[@"drops"] isEqual:@1]);assert([Dump startWithPersonal:NO]);Idle();assert([Manifest()[@"drops"] isEqual:@0]&&Dump.finished);
+ // A transfer that fails three times is marked and passed over; the backup never is.
+ Seed(@[@1]);BadFile=YES;asked=Asked.count;assert([Dump startWithPersonal:NO]);Seconds(60);assert(Asked.count>=asked+3&&Asked.count<=asked+6&&Dump.unstable==1&&Dump.finished&&!Dump.problem);BadFile=NO;assert([Dump startWithPersonal:NO]);Idle();assert(!Dump.unstable);
+ Seed(@[@0]);BadFile=YES;assert([Dump startWithPersonal:NO]);Seconds(60);BadFile=NO;assert([Dump.problem isEqual:@"flashDump.problem.transfer"]&&!Dump.finished&&!Dump.backupDone);
+ // Refusals of the glasses, a different table, no answer, a receiver that never asks.
+ Gate=TDD_R_HOT;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.hot"]);Gate=TDD_R_NO_TEMP;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.noTemperature"]);Gate=0;
+ OtherTable=YES;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.table"]);OtherTable=NO;
+ Mute=YES;assert([Dump startWithPersonal:NO]);Seconds(11);assert([Dump.problem isEqual:@"flashDump.problem.noAnswer"]);Mute=NO;
+ Deaf=YES;asked=Asked.count;assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});Seconds(400);assert(!Dump.running&&Asked.count==asked+3&&[Dump.problem isEqual:@"flashDump.problem.transfer"]&&!State->open&&!Held);Deaf=NO;
+ // The glasses still hold an open segment and answer BUSY: the phone says hello again by itself after 5 s, with no tap and no problem shown.
+ Seed(@[@1]);assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});assert(State->open);
+ Seed(@[@1]);[Later removeAllObjects];asked=Asked.count;assert([Dump startWithPersonal:NO]);Pump(^BOOL{return NO;});assert(Dump.running&&Dump.state==TIOFlashDumpGreeting&&Asked.count==asked&&!Dump.problem);
+ for(int k=0;k<4;k++){Now++;[Dump tick];Pump(^BOOL{return NO;});}assert(Dump.state==TIOFlashDumpGreeting&&Asked.count==asked);
+ Now+=1.5;[Dump tick];Idle();assert(Dump.finished&&!Dump.problem&&Asked.count==asked+1);
+ Fresh();[NSFileManager.defaultManager removeItemAtURL:Box error:nil];puts("flash-dump: PASS");
+}return 0;}

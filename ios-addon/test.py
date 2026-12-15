@@ -330,6 +330,11 @@ if selected('tmg4-host'):
         ctest('btc-fallback',[FW/'tests/btc_fallback_test.c',FW/'src/btc-fallback-v1/btc_fallback.c'],FW/'src',['-DBTCFB_HOST'])   # the embedded controller file: every way stock's load can fail, the good file (nothing of ours runs), a damaged embedded copy, the status
         run('btc-image',['python3','-I',FW/'tests/btc_image_test.py','--stock',tree_stock,'--zip',args.tree_firmware or args.firmware]+(['--built',args.tree_build] if args.tree_build else []))   # the hook is reached only from the loader's error branches; constants and literals are the loader's; the built AP holds the stock file once
         run('status-bits',['python3','-I',FW/'tests/status_bits_test.py'])   # the one list of caps bits: no bit or name twice, none unlisted in the firmware's or the phone's diagnostics.h; the phone's codec reads every combination of bits 16 to 18 the firmware's encodes
+        dump=[FW/'src/dump-v1'/('dump_'+n+'.c') for n in ('codec','proto','md5','core','list')]
+        ctest('dump-core',[FW/'tests/dump_core_test.c',*dump],FW/'src/dump-v1')   # the flash dump: records, region table and range rule, the segment served to a stock-like receiver, the inventory, every refusal, the clock, 200,000 random steps in which no read leaves the open segment
+        ctest('dump-native',[FW/'tests/dump_native_test.c',*dump],FW/'src',['-I',FW/'src/dump-v1','-DTD_STOCK_10412=0','-DTD_STOCK_1055=0','-DTD_STOCK_10512=0','-DTD_STOCK_10611=1','-include',FW/'src/firmware_profile.h'])   # its stock side against stubs: gate, hook, jobs, page order and bounds
+        if args.tree_build:run('dump-image',['python3','-I',FW/'tests/dump_image_test.py','--built',args.tree_build,'--zip',args.tree_firmware or args.firmware])   # the linked module: every call and address constant of the dump is on the read-only list, no indirect call
+        else:skip('dump-image','needs --tree-build (the gate passes its own build)')
         ctest('tmg24-media-codec',[FW/'tests/media_codec_test.c',FW/'src/media-v1/media_codec.c',FW/'src/media-v1/media_parse.c',FW/'src/media-v1/media_store.c',FW/'src/media-v1/media_uplink.c'],FW/'src')   # TMN1/TMQ1/TMR1 records and carriers, whole-value UTF-8, the AMS Entity Update parser, TMS1 banks, the uplink rate and join (pure code)
         ctest('tmg24-media-ams',[FW/'tests/media_ams_test.c',FW/'src/media-v1/media_ams.c',FW/'src/media-v1/media_hooks.c',FW/'src/media-v1/media_parse.c',FW/'src/media-v1/media_codec.c'],FW/'src',['-DTMA_HOST'])   # the ANCS table-word wrappers and AMS core under the ownership oracle: Service Changed, crossing operations, disconnect, C1 evidence, AMS absent, P4, a second link, not installed
         ctest('tmg24-media-stock',[FW/'tests/media_stock_test.c',FW/'src/media-v1/media_ams.c',FW/'src/media-v1/media_parse.c',FW/'src/media-v1/media_codec.c'],FW/'src')   # media_stock.c's GATT calls against stubs that write the stock stub's whole 28-byte find record: a short caller buffer fails under ASan
@@ -430,7 +435,7 @@ if selected('shared-sources'):
     common=sorted(set(fw_sources)&set(phone_sources))
     # These must exist on both sides; a missing copy must not pass as 'not shared'.
     required_shared=['tile_config.c','tile_config.h','lang_store.c','lang_store.h','diagnostics.c','diagnostics.h','command.h',
-                     'knob_calibration.c','knob_calibration.h','lock_codec.c','lock_codec.h','battery_codec.c','battery_codec.h','media_codec.c','media_codec.h','backup_word.c','backup_word.h']
+                     'knob_calibration.c','knob_calibration.h','lock_codec.c','lock_codec.h','battery_codec.c','battery_codec.h','media_codec.c','media_codec.h','backup_word.c','backup_word.h','dump_codec.c','dump_codec.h']
     missing=[n+' ('+side+')' for n in required_shared for side,found in (('firmware',fw_sources),('phone',phone_sources)) if n not in found]
     if missing:raise RuntimeError('required shared source missing: '+', '.join(missing))
     stale=sorted(set(shared_exceptions)-set(common))
@@ -530,6 +535,8 @@ test('media-latch',['tests/MediaLatchTests.m','MediaRuntime.m','MediaSwitch.m','
 test('media-remote',['tests/MediaRemoteTests.m','MediaRuntime.m','MediaSwitch.m','MediaRemote.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-I',FW/'tests','-Wno-nullability-completeness','-framework','CoreGraphics'])
 test('music-bridge-busy',['tests/MusicBridgeBusyTests.m','MusicBridge.m','TIOGlassesFileTransport.m','music.c','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome'])   # an OPEN refused BUSY right after our own CLOSE is retried (0.5 s, 3 times, 2 s window); a reopen survives an in-flight CLOSE
 test('media-feed-log',['tests/MediaFeedLogTests.m','MediaRuntime.m','MediaSwitch.m','MediaRemote.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics','-DTIO_WIRE_LOG=1'])   # wire-log builds: the feed counters, the latch reason and the TMS: note, numbers only
+seen.add('flash-dump-tool')
+if selected('flash-dump-tool'):run('flash-dump-tool',['python3','-I',P.parent/'tools/flash-dump/tests.py'])   # the recovery backup check on images made there: complete, incomplete, absent, read error
 seen.add('media-wirelog-tool')
 if selected('media-wirelog-tool'):run('media-wirelog-tool',['python3','-I',P.parent/'tools/media-wirelog/tests.py'])   # the offline decoder for music records in wire-log captures, on fixtures from the codec's encoder
 seen.add('media-caps')
@@ -855,6 +862,7 @@ test('a2ui-protocol',['A2UIProtocolTests.m', 'A2UIProtocol.m'],argv=[],extra=['-
 test('dashboard-card',['DashboardCardTests.m', 'DashboardCard.m', 'A2UIProtocol.m', 'card.c'],argv=[],extra=['-fmodules'])
 test('glasses-log-contract',['GlassesLogContractTests.m', 'GlassesLogContract.m', 'A2UIProtocol.m'],argv=[],extra=['-fmodules'])
 test('glasses-log-gate',['GlassesLogGateTests.m', 'GlassesLogGate.m', 'GlassesLogContract.m', 'A2UIProtocol.m'],argv=[],extra=['-fmodules'])
+test('flash-dump',['tests/FlashDumpTests.m','FlashDump.m','GlassesLogContract.m','A2UIProtocol.m','dump_codec.c']+['../firmware/src/dump-v1/dump_'+n+'.c' for n in ('core','list','proto','md5')],argv=[],extra=['-fmodules','-I',FW/'src/dump-v1'])   # against the firmware's own core: the order (file list and backup first), personal regions only with the owner's flag, no send without a tap, resume only on a tap, off after two drops, every digest, unreadable pages, a failed transfer, the table check
 test('crash-record',['CrashRecordTests.m', 'CrashRecord.m'],argv=[],extra=['-fmodules'])
 test('syslog-pull',['SyslogPullTests.m', 'SyslogPull.m'],argv=[],extra=['-fmodules'])
 test('wire-log',['WireLogTests.m', 'WireLog.m'],argv=[],extra=['-fmodules'])

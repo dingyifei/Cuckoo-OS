@@ -1,0 +1,69 @@
+#import <Foundation/Foundation.h>
+#include "dump_codec.h"
+/* Developer > Flash dump, the phone side without UIKit (docs/flash-dump-design.md). It asks the glasses for their flash
+ * region by region, read only, and keeps the result in one private folder.
+ *
+ * Every run starts with a tap. Nothing is sent on a connection, on a launch or after a drop, and a run that ended never
+ * goes on by itself: two runs in a row that ended because the glasses went away switch the dump off until the owner
+ * switches it on again (the guard against a crash loop that the phone drives).
+ *
+ * Order: region 0 (the list of files) and region 6 (the recovery backup) before anything else, then the rest, then, only
+ * when the owner confirmed them, the regions with personal data. Main thread only, but TIOFlashDumpOwnsFile. */
+NS_ASSUME_NONNULL_BEGIN
+typedef NS_ENUM(NSInteger,TIOFlashDumpState){TIOFlashDumpIdle,TIOFlashDumpGreeting,TIOFlashDumpChecking,TIOFlashDumpAsking,TIOFlashDumpReceiving,TIOFlashDumpSaving};
+/* One segment of the plan. */
+@interface TIOFlashDumpPart:NSObject
+@property(nonatomic,readonly) unsigned region;
+@property(nonatomic,readonly) uint32_t offset,length;
+@end
+/* The whole plan in order; private adds the regions with personal data. */
+NSArray<TIOFlashDumpPart *> *TIOFlashDumpPlan(BOOL personal);
+/* A file the glasses' dump sent, by its transfer id: these events never reach Flutter, whatever the state. Any thread. */
+BOOL TIOFlashDumpOwnsFile(NSDictionary *event);
+/* A TDR: reply, decided from its bytes alone. Any thread. */
+BOOL TIOFlashDumpIsReply(NSDictionary *event);
+/* The fields of a dump file's name, nil when it is not one: session, sequence, region, offset, length, corrected, lost, pages. */
+NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
+
+@interface TIOFlashDump:NSObject
+@property(nonatomic,copy) NSString *_Nullable (^peer)(void);          /* the connected glasses' id, nil while they are away */
+@property(nonatomic,copy) BOOL (^allowed)(void);                      /* app in front, no firmware flash under way */
+@property(nonatomic,copy) BOOL (^recording)(void);                    /* the wire log is recording */
+@property(nonatomic,copy) uint32_t (^caps)(void);
+@property(nonatomic,copy) BOOL (^send)(NSData *carrier);              /* business 15 */
+@property(nonatomic,copy) NSTimeInterval (^clock)(void);              /* monotonic */
+@property(nonatomic,copy,nullable) void (^changed)(void);
+/* directory: the dump's private folder. sandbox: the folder the stock receiver's files must lie in. */
+- (instancetype)initWithDirectory:(NSURL *)directory sandbox:(NSURL *)sandbox;
+@property(nonatomic,readonly) TIOFlashDumpState state;
+@property(nonatomic,readonly) BOOL running,personal;
+@property(nonatomic,readonly) BOOL switchedOff;                       /* after two drops in a row */
+@property(nonatomic,readonly,nullable) NSString *problem;             /* why the last run ended early: a Localization key */
+@property(nonatomic,readonly) unsigned currentRegion;
+/* Bytes of flash kept and to keep of the plan the manifest was started with, without the list of files; the measured rate, 0 until a segment arrived. */
+@property(nonatomic,readonly) uint64_t bytesDone,bytesTotal;
+@property(nonatomic,readonly) double bytesPerSecond;
+/* The last whole 2 MiB segment of this copy: its bytes and the seconds from the request to the finished file. 0 before one
+   arrived. The first run ends by itself after the first such segment, so the owner sees the time before going on. */
+@property(nonatomic,readonly) double measuredBytes,measuredSeconds;
+/* Seconds for what is still to copy at that speed, without or with the regions that hold personal data. */
+- (double)secondsLeftWithPersonal:(BOOL)personal;
+@property(nonatomic,readonly) BOOL started,finished,backupDone;       /* backupDone: regions 0 and 6 are complete */
+@property(nonatomic,readonly) unsigned lostPages,unstable;
+@property(nonatomic,readonly,copy) NSArray<NSURL *> *files;           /* what the share sheet gets */
+/* nil when a run may start now, else the reason (a Localization key). */
+- (NSString *_Nullable)refusal;
+/* A tap. personal: the owner confirmed the regions with personal data (kept for this dump). Goes on where the last run
+   ended. NO with `problem` set when it may not start. */
+- (BOOL)startWithPersonal:(BOOL)personal;
+- (void)cancel;                                                       /* a tap, or the app left the front */
+- (void)switchOn;                                                     /* a tap, after switchedOff */
+- (BOOL)deleteDump;                                                   /* a confirmed tap; not while running */
+- (void)tick;                                                         /* once a second while running */
+- (void)linkDown;
+/* A TDR: reply. YES: it was one. */
+- (BOOL)consume:(NSDictionary *)event;
+/* A file event that TIOFlashDumpOwnsFile took. */
+- (void)fileEvent:(NSDictionary *)event;
+@end
+NS_ASSUME_NONNULL_END

@@ -64,6 +64,7 @@ static const TIOHubRowDefinition Rows[] = {
 #endif
     {@"glassesLog", @"doc.text.magnifyingglass", 3, @"developer", TIOHubGroupLogs, @""},
     {@"sensorLog", @"sensor", 3, @"developer", TIOHubGroupLogs, @""},
+    {@"flashDump", @"internaldrive", 3, @"developer", TIOHubGroupLogs, @""},
     {@"status", @"checkmark.shield", 3, @"developer", TIOHubGroupStatus, @""},
     {@"languageStatus", @"character.bubble", 3, @"developer", TIOHubGroupStatus, @""},
     {@"diagnosticsRuntime", @"gauge.with.dots.needle.67percent", 3, @"developer", TIOHubGroupStatus, @"TDG1"},

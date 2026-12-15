@@ -200,8 +200,90 @@
 {"key":"crashRecord.state.receiving","en":"Receiving…","zh":"正在接收…"}
 {"key":"crashRecord.state.unreadable","en":"Unreadable","zh":"无法读取"}
 {"key":"crashRecord.status","en":"Status","zh":"状态"}
+{"key":"flashDump.backup","en":"Recovery backup","zh":"恢复备份"}
+{"key":"flashDump.backup.check","en":"Compare it with your firmware ZIP on the computer (tools/flash-dump).","zh":"请在电脑上与固件 ZIP 比对（tools/flash-dump）。"}
+{"key":"flashDump.backup.notRead","en":"Not read yet","zh":"尚未读取"}
+{"key":"flashDump.backup.read","en":"Read","zh":"已读取"}
+{"key":"flashDump.confirm.message","en":"The glasses send the list of their files, the recovery backup, then fonts and resources. Nothing on the glasses is changed. Keep the RayNeo app in front and the glasses connected and charging; this can take hours.","zh":"眼镜会依次发送文件列表、恢复备份、字体和资源。眼镜上的内容不会改变。请让 RayNeo 应用保持在前台，眼镜保持连接并充电；可能需要数小时。"}
+{"key":"flashDump.confirm.messageFirst","en":"First the glasses send the list of their files and 2 MB of the recovery backup, to measure the speed. The copy then stops and shows how long the rest takes; nothing more is read until you continue. Nothing on the glasses is changed. Keep the RayNeo app in front and the glasses connected and charging.","zh":"眼镜会先发送文件列表和 2 MB 的恢复备份，用于测量速度。随后复制会停下并显示其余部分所需的时间；在你继续之前不会再读取。眼镜上的内容不会改变。请让 RayNeo 应用保持在前台，眼镜保持连接并充电。"}
+{"key":"flashDump.confirm.messagePersonal","en":"This dump includes personal data. Nothing on the glasses is changed. Keep the RayNeo app in front and the glasses connected and charging; this can take hours.","zh":"这份副本包含个人数据。眼镜上的内容不会改变。请让 RayNeo 应用保持在前台，眼镜保持连接并充电；可能需要数小时。"}
+{"key":"flashDump.confirm.title","en":"Copy the glasses' flash?","zh":"复制眼镜闪存？"}
+{"key":"flashDump.delete","en":"Delete copy","zh":"删除副本"}
+{"key":"flashDump.delete.message","en":"The files on this phone are removed. The glasses keep theirs.","zh":"将删除这台手机上的文件，眼镜上的内容不变。"}
+{"key":"flashDump.delete.title","en":"Delete the flash copy?","zh":"删除闪存副本？"}
+{"key":"flashDump.detail.amount","en":"%@ of %@","zh":"%@ / %@"}
+{"key":"flashDump.detail.lost","en":"%u pages could not be read","zh":"%u 页无法读取"}
+{"key":"flashDump.detail.lost.one","en":"1 page could not be read","zh":"1 页无法读取"}
+{"key":"flashDump.detail.measured","en":"Measured: %@ in %.0f s. What is left takes up to about %.0f min, or %.0f min with the personal regions.","zh":"实测：%@ 用时 %.0f 秒。其余部分最多约需 %.0f 分钟，包含个人数据区域则最多约需 %.0f 分钟。"}
+{"key":"flashDump.detail.rate","en":"%.0f KB/s, about %.0f min left","zh":"%.0f KB/s，约剩 %.0f 分钟"}
+{"key":"flashDump.detail.unstable","en":"%u parts did not arrive whole","zh":"%u 段未能完整收到"}
+{"key":"flashDump.detail.unstable.one","en":"1 part did not arrive whole","zh":"1 段未能完整收到"}
+{"key":"flashDump.footer","en":"The copy starts and goes on only when you tap. It stops when the glasses disconnect or the app leaves the screen.","zh":"只有点按后才会开始或继续。眼镜断开或应用离开前台时会停止。"}
+{"key":"flashDump.info","en":"What it is\nA copy of the glasses' own flash memory, made by the glasses and kept on this phone: the list of files, the recovery backup, fonts, resources and, if you allow it, settings and personal data.\n\nWhat it changes\nNothing on the glasses. The firmware part can only read, and only from a fixed list of regions.\n\nWhat it leaves out\nThe Bluetooth core's own memory and the spare bytes of the flash pages.\n\nPrivacy\nThe files stay in this app's private folder until you share or delete them. Nothing is uploaded.\n\nIf the glasses drop\nThe copy stops and waits for your tap. After two drops in a row it switches itself off.","zh":"这是什么\n眼镜自身闪存的副本，由眼镜读取并保存在这台手机上：文件列表、恢复备份、字体、资源，以及经你允许后的设置和个人数据。\n\n会改变什么\n不会改变眼镜上的任何内容。固件部分只能读取，而且只能读取固定列表中的区域。\n\n不包含什么\n蓝牙核心自己的存储器，以及闪存页的备用字节。\n\n隐私\n文件保存在本应用的私有文件夹中，直到你分享或删除。不会上传任何内容。\n\n眼镜断开时\n复制会停止并等待你点按。连续断开两次后会自动关闭。"}
+{"key":"flashDump.personal","en":"Add personal data","zh":"加入个人数据"}
+{"key":"flashDump.personal.action","en":"Copy personal data","zh":"复制个人数据"}
+{"key":"flashDump.personal.footer","en":"Settings, notes, recordings and keys. Needed only for a complete copy.","zh":"设置、笔记、录音和密钥。只有需要完整副本时才用。"}
+{"key":"flashDump.personal.message","en":"These regions hold your settings, notes, recordings and logs, and the glasses' identity and pairing keys.","zh":"这些区域包含你的设置、笔记、录音和日志，以及眼镜的身份信息和配对密钥。"}
+{"key":"flashDump.personal.message2","en":"Anyone who gets these files can read that data. Share them only with your own computer.","zh":"任何得到这些文件的人都能读取这些数据。请只分享到自己的电脑。"}
+{"key":"flashDump.personal.next","en":"Continue","zh":"继续"}
+{"key":"flashDump.personal.title","en":"Add personal data?","zh":"加入个人数据？"}
+{"key":"flashDump.personal.title2","en":"Keep these files private","zh":"请妥善保管这些文件"}
+{"key":"flashDump.problem.asking","en":"Checking the glasses' firmware…","zh":"正在检查眼镜固件…"}
+{"key":"flashDump.problem.away","en":"Glasses not connected","zh":"眼镜未连接"}
+{"key":"flashDump.problem.battery","en":"The glasses' battery is low and they are not charging.","zh":"眼镜电量不足且未在充电。"}
+{"key":"flashDump.problem.blocked","en":"The glasses are not paired, or an update is running.","zh":"眼镜未配对，或正在更新。"}
+{"key":"flashDump.problem.busy","en":"The glasses are still busy with the last part. Try again in a minute.","zh":"眼镜仍在处理上一段，请一分钟后再试。"}
+{"key":"flashDump.problem.caps","en":"Needs newer glasses firmware","zh":"需要更新的眼镜固件"}
+{"key":"flashDump.problem.dropped","en":"The glasses disconnected. Check that they work normally before you go on.","zh":"眼镜已断开。继续之前请确认眼镜工作正常。"}
+{"key":"flashDump.problem.dropped2","en":"The glasses disconnected twice in a row. The copy is switched off.","zh":"眼镜连续断开两次，已关闭复制。"}
+{"key":"flashDump.problem.early","en":"The glasses started less than five minutes ago. Try again later.","zh":"眼镜启动不到五分钟，请稍后再试。"}
+{"key":"flashDump.problem.hot","en":"A glasses battery is too warm. Let the glasses cool down and try again.","zh":"眼镜电池温度过高，请等眼镜冷却后再试。"}
+{"key":"flashDump.problem.locked","en":"Unlock the glasses first.","zh":"请先解锁眼镜。"}
+{"key":"flashDump.problem.memory","en":"The glasses have too little free memory. Try again later.","zh":"眼镜可用内存不足，请稍后再试。"}
+{"key":"flashDump.problem.noAnswer","en":"No answer from the glasses. Disconnect and reconnect them, then try again.","zh":"眼镜没有回应。请断开并重新连接眼镜后再试。"}
+{"key":"flashDump.problem.noTemperature","en":"The glasses could not read a battery temperature, so the copy stopped. Restart the glasses once, wait 5 minutes and try again. If this comes back, stop and send the log.","zh":"眼镜无法读取电池温度，复制已停止。请重启眼镜一次，等待 5 分钟后再试。若再次出现，请停止并发送日志。"}
+{"key":"flashDump.problem.notNow","en":"Not while the app is in the background or firmware is being installed","zh":"应用在后台或正在安装固件时不可用"}
+{"key":"flashDump.problem.off","en":"Switched off after two drops","zh":"连续断开两次后已关闭"}
+{"key":"flashDump.problem.other","en":"This copy is from other glasses. Delete it to start a new one.","zh":"这份副本来自另一副眼镜。删除后可重新开始。"}
+{"key":"flashDump.problem.recording","en":"Not while the wire log is recording","zh":"通信日志录制期间不可用"}
+{"key":"flashDump.problem.refused","en":"The glasses refused the request.","zh":"眼镜拒绝了请求。"}
+{"key":"flashDump.problem.running","en":"Already running","zh":"正在进行"}
+{"key":"flashDump.problem.save","en":"The copy could not be saved on this phone.","zh":"无法在这台手机上保存副本。"}
+{"key":"flashDump.problem.send","en":"The request was not sent.","zh":"请求未发送。"}
+{"key":"flashDump.problem.space","en":"Not enough free space on this phone","zh":"这台手机的可用空间不足"}
+{"key":"flashDump.problem.stockBusy","en":"The glasses are sending another file. Try again later.","zh":"眼镜正在发送其他文件，请稍后再试。"}
+{"key":"flashDump.problem.stopped","en":"Stopped","zh":"已停止"}
+{"key":"flashDump.problem.storage","en":"The glasses' flash could not be read, or is not the kind this version knows.","zh":"无法读取眼镜闪存，或其型号不在此版本支持范围内。"}
+{"key":"flashDump.problem.table","en":"The glasses' region list differs from this app's. Install matching versions.","zh":"眼镜的区域列表与本应用不同，请安装匹配的版本。"}
+{"key":"flashDump.problem.transfer","en":"A part did not arrive whole after three tries. If notifications or other glasses functions have stopped too, disconnect and reconnect the glasses. Then try again.","zh":"某一段尝试三次后仍未完整收到。如果通知或其他眼镜功能也停止响应，请断开并重新连接眼镜，然后再试。"}
+{"key":"flashDump.region.backup","en":"Recovery backup","zh":"恢复备份"}
+{"key":"flashDump.region.chip","en":"Whole chip","zh":"整片闪存"}
+{"key":"flashDump.region.data","en":"Settings and personal data","zh":"设置和个人数据"}
+{"key":"flashDump.region.font","en":"Fonts","zh":"字体"}
+{"key":"flashDump.region.list","en":"List of files","zh":"文件列表"}
+{"key":"flashDump.region.map","en":"Block map","zh":"块映射表"}
+{"key":"flashDump.region.nor","en":"System flash","zh":"系统闪存"}
+{"key":"flashDump.region.resourceA","en":"Resources","zh":"资源"}
+{"key":"flashDump.region.resourceB","en":"Resources, second copy","zh":"资源（第二份）"}
+{"key":"flashDump.region.spare","en":"Spare blocks","zh":"备用块"}
+{"key":"flashDump.resume","en":"Continue copying","zh":"继续复制"}
+{"key":"flashDump.share","en":"Share files","zh":"分享文件"}
+{"key":"flashDump.share.footer","en":"Send the files to your own computer, for example with AirDrop.","zh":"请将文件发送到自己的电脑，例如使用隔空投送。"}
+{"key":"flashDump.start","en":"Copy flash","zh":"复制闪存"}
+{"key":"flashDump.state.checking","en":"Checking the glasses…","zh":"正在检查眼镜…"}
+{"key":"flashDump.state.finished","en":"Complete","zh":"已完成"}
+{"key":"flashDump.state.gaps","en":"Complete, with gaps","zh":"已完成，但有缺失"}
+{"key":"flashDump.state.none","en":"No copy yet","zh":"尚无副本"}
+{"key":"flashDump.state.paused","en":"Not complete","zh":"未完成"}
+{"key":"flashDump.state.reading","en":"Copying…","zh":"正在复制…"}
+{"key":"flashDump.status","en":"Copy","zh":"副本"}
+{"key":"flashDump.stop","en":"Stop","zh":"停止"}
+{"key":"flashDump.switchOn","en":"Switch on again","zh":"重新开启"}
+{"key":"flashDump.switchOn.message","en":"The glasses disconnected twice in a row while copying. Go on only if they work normally now.","zh":"复制时眼镜连续断开两次。请确认眼镜现在工作正常后再继续。"}
+{"key":"flashDump.switchOn.title","en":"Switch the copy on again?","zh":"重新开启复制？"}
 {"key":"hub.row.batteryLab","en":"Battery lab","zh":"电池实验室"}
 {"key":"hub.row.chargeLimit","en":"Charge limit","zh":"充电上限"}
+{"key":"hub.row.flashDump","en":"Flash copy","zh":"闪存副本"}
 {"key":"hub.row.glassesBattery","en":"Battery details","zh":"电池详情"}
 {"key":"hub.row.glassesLock","en":"Glasses lock","zh":"眼镜锁"}
 {"key":"kit.battery.left","en":"Left %@","zh":"左侧 %@"}
