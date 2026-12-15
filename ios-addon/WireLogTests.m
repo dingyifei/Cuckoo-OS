@@ -117,6 +117,9 @@ static NSArray<NSDictionary *> *Records(NSURL *dir) {
 static void Fresh(NSURL *dir, unsigned long long rotate, unsigned long long cap) { TIOWireLogConfigure(dir, rotate, cap); }
 
 static void TestRedactionMore(void);
+static void TestRedactionBareId(void);
+static void TestRedactionDeviceIdText(void);
+static void TestRedactionIdInsideWords(void);
 static void TestRedaction(void) {
     for (NSString *k in @[@"token", @"accessToken", @"access_token", @"refresh-token", @"Authorization", @"password", @"apiKey", @"API_KEY", @"APIKey",
                           @"cookie", @"Cookies", @"signature", @"ticket", @"credential", @"secret", @"clientSecret", @"authToken", @"jwt",
@@ -164,6 +167,9 @@ static void TestRedaction(void) {
     assert([TIOWireLogJSON(@{@"secret": @[@1, @2, @3]})[@"secret"] isEqualToString:@"<redacted len=3>"]);
     assert([TIOWireLogJSON(@{@"apiKey": [NSData dataWithBytes:"abcd" length:4]})[@"apiKey"] isEqualToString:@"<redacted len=4>"]);
     TestRedactionMore();
+    TestRedactionBareId();
+    TestRedactionDeviceIdText();
+    TestRedactionIdInsideWords();
 }
 
 
@@ -191,6 +197,40 @@ static void TestRedactionMore(void) {
     NSString *hdr = TIOWireLogJSON(@"Authorization: Bearer abcdefghijklmnop and more text");
     assert([hdr rangeOfString:@"abcdefghijklmnop"].location == NSNotFound && [hdr containsString:@"and more text"]);
     assert([TIOWireLogJSON(@"the token count is high, nothing to hide here")  isEqualToString:@"the token count is high, nothing to hide here"]);
+}
+
+// Every identifier in these three tests is made up.
+// A value whose key is just "id": in a map of any depth, in JSON carried as text, and as a name inside a text.
+static void TestRedactionBareId(void) {
+    for (NSString *k in @[@"id", @"ID", @"Id", @"_id"]) assert(TIOWireLogKeyIsSensitive(k));
+    NSDictionary *j = TIOWireLogJSON(@{@"id": @"AA:BB:CC:DD:EE:FF", @"list": @[@{@"id": @12345, @"name": @"left"}], @"none": @{@"id": NSNull.null}});
+    assert([j[@"id"] isEqualToString:@"<redacted len=17>"] && [j[@"list"][0][@"id"] isEqualToString:@"<redacted len=5>"]);
+    assert([j[@"list"][0][@"name"] isEqualToString:@"left"] && j[@"none"][@"id"] == NSNull.null);
+    NSString *text = TIOWireLogJSON(@"{\"id\":7}");
+    assert([text isEqualToString:@"{\"id\":\"<redacted len=1>\"}"]);
+    for (NSString *s in @[@"connect id=AABBCCDDEEFF now", @"{name: left, id: AABBCCDDEEFF}", @"https://h.example/x?id=AABBCCDDEEFF&foo=1", @"cut {\"id\":\"AABBCCDDEEFF\", \"x\":", @"cut {\\\"id\\\":\\\"AABBCCDDEEFF\\\",",
+                          @"_id = AABBCCDDEEFF", @"ID:AABBCCDDEEFF", @"id=AA:BB:CC:DD:EE:FF"]) {
+        NSString *r = TIOWireLogJSON(s);
+        assert([r containsString:@"<redacted len="] && ![r containsString:@"AABBCC"] && ![r containsString:@"EE:FF"]);
+    }
+    assert([TIOWireLogJSON(@"id=ABCD") isEqualToString:@"id=<redacted len=4>"]);
+}
+// device-id= inside a text, with the other separators and with account and user.
+static void TestRedactionDeviceIdText(void) {
+    assert([TIOWireLogJSON(@"open device-id=AABBCCDDEEFF&x=1") isEqualToString:@"open device-id=<redacted len=12>&x=1"]);
+    for (NSString *n in @[@"device-id", @"Device-Id", @"device_id", @"deviceId", @"DEVICE-ID", @"peer-device-id", @"x-device-id", @"account-id", @"user-id"])
+        for (NSString *sep in @[@"=", @": ", @" = ", @"\":\""]) {
+            NSString *r = TIOWireLogJSON([NSString stringWithFormat:@"a %@%@AA:BB:CC:DD:EE:FF, then text", n, sep]);
+            assert(([r isEqualToString:[NSString stringWithFormat:@"a %@%@<redacted len=17>, then text", n, sep]]));
+        }
+}
+// "id" inside a word, or as a word without a value, hides nothing.
+static void TestRedactionIdInsideWords(void) {
+    for (NSString *s in @[@"valid=abcdef, grid: 12345, paid=99999", @"task_id=abcdef12", @"task-id: abcdef12", @"taskId=abcdef12", @"businessId: 12345678", @"sessionId=0123456789abcdef", @"android: 14.0.1, width=1024",
+                          @"the id is hidden, said the guide", @"identity: checked twice", @"I did: nothing unusual", @"video=enabled"])
+        assert([TIOWireLogJSON(s) isEqualToString:s]);
+    NSDictionary *plain = @{@"taskId": @"abcdef12", @"grid": @"abcdef12", @"valid": @YES, @"idx": @3, @"idle": @"abcdef12", @"streamId": @"abcdef12"};
+    assert([TIOWireLogJSON(plain) isEqual:plain]);
 }
 
 static void TestJSON(void) {
