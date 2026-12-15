@@ -18,6 +18,10 @@
 /* Runs the main queue for a while (the recorder waits for the link with dispatch_after). */
 static void Spin(double seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
 
+/* A settings name of this process alone. NSUserDefaults names are shared by every process of the user, so with fixed names two
+ * runs at the same time changed each other's charge limit. */
+static NSString *OwnSuite(NSString *name){return [name stringByAppendingFormat:@".%d",NSProcessInfo.processInfo.processIdentifier];}
+
 static BOOL Near(double a,double b){return fabs(a-b)<1e-9;}
 static void Scaling(void){
  /* Units (datasheet Table 14 at 20 milliohm): capacity 5.0 uVh / 20 mOhm = 0.25 mAh, percent 1/256 %, voltage 78.125 uV,
@@ -225,7 +229,7 @@ static void Limit(void){@autoreleasepool{
  assert(TIOBatteryShownLevel(19407)==80&&TIOBatteryShownLevel(19406)==79&&TIOBatteryShownLevel(0x5f00)==100&&TIOBatteryShownLevel(0x5eff)==99&&TIOBatteryShownLevel(0)==1);
  /* The phone's setting: off, not chosen and the report off until changed; only a choice is stored; damage reads as the
     default and as not chosen. */
- {NSString *suite=@"org.turboio.addon.battery.test";[[NSUserDefaults new] removePersistentDomainForName:suite];NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];
+ {NSString *suite=OwnSuite(@"org.turboio.addon.battery.test");[[NSUserDefaults new] removePersistentDomainForName:suite];NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];
   TIOChargeLimitSetting *st=[[TIOChargeLimitSetting alloc]initWithDefaults:d];assert(st.shown==TIOBatteryLimitDefault&&!st.reportFull&&!st.chosen);
   /* Off until the owner chooses (owner, 2026-12-02): nothing is armed, and the page sends only a QUERY before a choice. */
   TBQCommand q=[st commandWithFull:0];assert(TIOBatteryLimitDefault==TIOBatteryLimitOff&&q.op==TBQ_OP_LIMIT&&!q.target&&!q.flags);
@@ -238,7 +242,7 @@ static void Limit(void){@autoreleasepool{
   [[NSUserDefaults new] removePersistentDomainForName:suite];}
  /* What the phone sends (the one decision, for the page, the re-arm and the full-charge row): a QUERY until a level is
     chosen, whatever full or the report switch say; then the setting. And when a reply calls for sending it again. */
- {NSString *suite=@"org.turboio.addon.battery.test2";[[NSUserDefaults new] removePersistentDomainForName:suite];NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];
+ {NSString *suite=OwnSuite(@"org.turboio.addon.battery.test2");[[NSUserDefaults new] removePersistentDomainForName:suite];NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:suite];
   TIOChargeLimitSetting *st=[[TIOChargeLimitSetting alloc]initWithDefaults:d];
   for(int full=-1;full<=1;full++){TBQCommand q=[st commandToSendWithFull:full];assert(q.op==TBQ_OP_LIMIT&&!q.target&&q.flags==TBL_F_QUERY);}
   st.reportFull=YES;assert(!st.chosen&&[st commandToSendWithFull:1].flags==TBL_F_QUERY);   /* the switch alone chooses nothing */
@@ -863,7 +867,7 @@ static void Rearm(void){@autoreleasepool{
  NSNotificationCenter *c=[NSNotificationCenter new];
  /* A link bounce on the same id re-sends the chosen limit; a hold running keeps running, its value and the full
     charge request unchanged. */
- {__block NSInteger state=1;Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.rearm",80);
+ {__block NSInteger state=1;Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(OwnSuite(@"org.turboio.addon.battery.rearm"),80);
   TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
   TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:nil];
   sch.cameUp=^{[armer linkUp];};f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};
@@ -887,7 +891,7 @@ static void Rearm(void){@autoreleasepool{
   /* The same with the link up: a lost reply says nothing about the limit. */
   f->g.mute=NO;[f.link limit:80 flags:0 done:nil];f.link.linkState=^NSInteger{return 1;};lost=NO;f->g.mute=YES;[f.link readAll:nil];WaitIdle(f.link);assert(f.link.limitKnown&&!lost);}
  /* Refused again and again (the gate stays shut): the re-arm is bounded and spaced. */
- {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.rearm2",80);
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(OwnSuite(@"org.turboio.addon.battery.rearm2"),80);
   TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
   f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};f->g.blocked=YES;
   for(unsigned round=0;round<20;round++){[f.link readAll:nil];for(unsigned i=0;i<500&&[later runOne];i++){}assert(!later.blocks.count);}
@@ -908,7 +912,7 @@ static void BounceSample(void){@autoreleasepool{
 /* C37(63): the battery log recording against glasses whose gate keeps refusing: every 5 s sample comes back BLOCKED.
    The re-arm stays within its per-connection bound (52 LIMITs, at least 2 s apart). */
 static void SampleBound(void){@autoreleasepool{
- Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.rearm3",80);
+ Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(OwnSuite(@"org.turboio.addon.battery.rearm3"),80);
  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
  f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};f->g.blocked=YES;
  unsigned samples=0;for(unsigned round=0;round<60;round++){[f.link sample:nil];samples++;for(unsigned i=0;i<500&&[later runOne];i++){}}
@@ -919,7 +923,7 @@ static void SampleBound(void){@autoreleasepool{
 /* C37(64): the stock app's disconnect call clears the id with no notification; the link comes up while it is empty,
    then the same id is set again. Exactly one LIMIT goes out: the chosen target, no FULL flag. */
 static void SameIdBack(void){@autoreleasepool{
- {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.sameid",80);
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(OwnSuite(@"org.turboio.addon.battery.sameid"),80);
   TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
   f.link.limitAnswered=^(const uint16_t *words){[armer answered:words];};   /* as the app wires it */
   [armer noteDevice];[armer arm:0];while([later runOne]){}assert(Limits(f,80)==1);
@@ -936,7 +940,7 @@ static void SameIdBack(void){@autoreleasepool{
   /* Off chosen: the same order sends nothing. */
   st.shown=TIOBatteryLimitOff;f.peer=@"";[armer linkUp];f.peer=@"glasses-19";[armer deviceSet];while([later runOne]){}assert(f.wires.count==n);}
  /* The id event lands during refused rounds: at most 52 LIMITs after the link-up, none closer than 2 s. */
- {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.sameid2",80);
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(OwnSuite(@"org.turboio.addon.battery.sameid2"),80);
   TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
   f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};[armer noteDevice];f->g.blocked=YES;
   f.peer=@"";[armer linkUp];f.peer=@"glasses-19";
@@ -962,7 +966,7 @@ static void CutReadout(void){@autoreleasepool{
 }}
 /* C37(65): with the limit chosen Off, a BLOCKED reply sends nothing, leaves the row as it was and the counters alone. */
 static void OffBlocked(void){@autoreleasepool{
- Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.offblocked",TIOBatteryLimitOff);
+ Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(OwnSuite(@"org.turboio.addon.battery.offblocked"),TIOBatteryLimitOff);
  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return NO;} changed:nil];
  f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};f->g.blocked=YES;
  for(unsigned i=0;i<5;i++){[f.link sample:nil];while([later runOne]){}}
@@ -973,7 +977,7 @@ static void OffBlocked(void){@autoreleasepool{
 static void NextArms(void){@autoreleasepool{
  for(unsigned scenario=2;scenario<=5;scenario++){
   Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *timer=[Later new],*idle=[Later new];
-  TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.next",80);
+  TIOChargeLimitSetting *st=ChosenSetting(OwnSuite(@"org.turboio.addon.battery.next"),80);
   TIOChargeLimitArmer *a=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){
    if(scenario==2)[idle.blocks addObject:[b copy]];else b();
   } after:timer.after capsRefresh:nil changed:nil];
@@ -1007,7 +1011,7 @@ static void ReviewedArms(void){@autoreleasepool{
  for(unsigned k=0;k<5;k++){
   Fixture *f=[Fixture new];f.caps=k==3?0:TD_CAPS_TMG20;
   Later *timer=[Later new],*idle=[Later new];f.link.clock=^double{return 1234;};
-  TIOChargeLimitSetting *st=ChosenSetting(@"org.turboio.addon.battery.review",80);
+  TIOChargeLimitSetting *st=ChosenSetting(OwnSuite(@"org.turboio.addon.battery.review"),80);
   TIOChargeLimitArmer *a=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){
    if(k==2||k==4)[idle.blocks addObject:[b copy]];else b();
   } after:timer.after capsRefresh:^BOOL{return YES;} changed:nil];
