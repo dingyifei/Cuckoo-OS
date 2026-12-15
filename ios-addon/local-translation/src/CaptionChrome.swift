@@ -12,6 +12,8 @@ import UIKit
     enum Kind { case ok, warn, neutral }
     private let dot = UIView(), label = UILabel()
     private let row = UIStackView()
+    /// The dot's centre above the first line's baseline: half a capital letter, at every text size.
+    private var dotCentre: NSLayoutConstraint?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -26,8 +28,9 @@ import UIKit
         row.axis = .horizontal; row.alignment = .top; row.spacing = 6
         let dotSlot = UIView(); dotSlot.translatesAutoresizingMaskIntoConstraints = false; dotSlot.isAccessibilityElement = false
         dotSlot.addSubview(dot)
-        NSLayoutConstraint.activate([dot.topAnchor.constraint(equalTo: dotSlot.topAnchor, constant: 7), dot.leadingAnchor.constraint(equalTo: dotSlot.leadingAnchor), dot.trailingAnchor.constraint(equalTo: dotSlot.trailingAnchor), dot.bottomAnchor.constraint(lessThanOrEqualTo: dotSlot.bottomAnchor)])
         row.addArrangedSubview(dotSlot); row.addArrangedSubview(label)
+        let centre = dot.centerYAnchor.constraint(equalTo: label.firstBaselineAnchor); dotCentre = centre
+        NSLayoutConstraint.activate([centre, dot.leadingAnchor.constraint(equalTo: dotSlot.leadingAnchor), dot.trailingAnchor.constraint(equalTo: dotSlot.trailingAnchor), dotSlot.heightAnchor.constraint(equalTo: label.heightAnchor)])
         row.isLayoutMarginsRelativeArrangement = true
         row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 12)
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -52,6 +55,15 @@ import UIKit
         case .warn: label.textColor = TIODesign.color(.statusWarn); dot.backgroundColor = TIODesign.color(.statusWarn); dot.isHidden = false
         case .neutral: label.textColor = TIODesign.color(.labelSecondary); dot.isHidden = true
         }
+    }
+
+    override func updateConstraints() {
+        dotCentre?.constant = -label.font.capHeight / 2
+        super.updateConstraints()
+    }
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        setNeedsUpdateConstraints()
     }
 
     override func layoutSubviews() {
