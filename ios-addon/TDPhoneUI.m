@@ -66,7 +66,10 @@ static NSString *BackupManifest(uint32_t f){
  return (f&TD_BK_OTA_LISTED)?TIOText(@"backup.manifest.ok"):TIOText(@"backup.manifest.noInstaller");
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView{(void)tableView;return TDSectionCount;}
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;return section==TDSectionStatus?8:section==TDSectionBackup?TDBackupRowCount:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
+/* One more row, last, only while the last status says this start runs on the embedded Bluetooth controller file (caps bit 18).
+ * Without the bit nothing is shown: older firmware cannot report it, so its absence says nothing. */
+- (BOOL)ownBluetoothFile{return [self.runtime.status[@"sample"][@"own_btc"]boolValue];}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section{(void)tableView;return section==TDSectionStatus?8+(self.ownBluetoothFile?1:0):section==TDSectionBackup?TDBackupRowCount:section==TDSectionCalibration?5:section==TDSectionCapture?3:section==TDSectionResources?Rows().count:3;}
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section{(void)tableView;return @[TIOText(@"tmg4.runtime.status"),TIOText(@"backup.title"),TIOText(@"tmg4.knob.title"),TIOText(@"采集"),TIOText(@"资源与耗时"),TIOText(@"诊断完整性")][section];}
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section{(void)tableView;return section==TDSectionStatus?TIOText(@"tmg4.runtime.footer"):section==TDSectionBackup?TIOText(@"backup.footer"):section==TDSectionCalibration?TIOText(@"tmg4.knob.instructions"):nil;}
 /* Start, Finish and Cancel are capsule buttons: the one that moves the measurement forward is filled,
@@ -101,6 +104,7 @@ static NSString *BackupManifest(uint32_t f){
   else if(p.row==4){c.textLabel.text=TIOText(@"tmg4.runtime.language");id language=sample[@"language"],source=sample[@"language_source"];if(!language||language==NSNull.null)c.detailTextLabel.text=TIOText(@"未测");else c.detailTextLabel.text=[NSString stringWithFormat:@"%@ · %@",TIOText([language intValue]?@"tmg4.runtime.lang.zh":@"tmg4.runtime.lang.en"),TIOText([source intValue]==2?@"tmg4.runtime.saved":@"tmg4.runtime.default")];}
   else if(p.row==5){c.textLabel.text=TIOText(@"tmg4.runtime.tiles");id generation=sample[@"tile_generation"];c.detailTextLabel.text=!generation||generation==NSNull.null?TIOText(@"未测"):RuntimeFormat(/*i18n:id*/@"tmg4.runtime.tiles.format",Value(generation),TIOText(([sample[@"settings_flags"]unsignedIntValue]&4)?@"tmg4.runtime.pendingMenu":@"tmg4.runtime.applied"));}
   else if(p.row==6){c.textLabel.text=TIOText(@"tmg4.runtime.detent");id detent=sample[@"detent"];BOOL legacy=[detent isKindOfClass:NSNumber.class]&&[detent unsignedIntValue]==TK_DETENT_LEGACY&&!([sample[@"caps"]unsignedIntValue]&(TD_CAP_MENU_CAROUSEL|TD_CAP_KNOB_DETENT));c.detailTextLabel.text=legacy||![detent isKindOfClass:NSNumber.class]?RuntimeFormat(/*i18n:id*/@"tmg4.runtime.detent.format",Value(detent)):RuntimeFormat(/*i18n:id*/@"tmg8.runtime.detent.format",Value(detent));}
+  else if(p.row==8){c.textLabel.text=TIOText(@"runtime.bluetooth");c.detailTextLabel.text=TIOText(@"runtime.bluetooth.spare");c.detailTextLabel.textColor=TIODesignColor(TIODesignColorStatusWarn);c.accessibilityIdentifier=@"runtime-spare-bluetooth";}
   else{c.textLabel.text=TIOText(@"tmg4.runtime.sync");c.detailTextLabel.text=TIOText(@"tmg4.runtime.syncHint");c.accessibilityIdentifier=@"language-sync";c.textLabel.textColor=TIODesignColor(TIODesignColorAccent);c.accessibilityTraits=UIAccessibilityTraitButton;c.selectionStyle=UITableViewCellSelectionStyleDefault;}
  }else if(p.section==TDSectionBackup){
   NSDictionary *b=[sample[@"backup"]isKindOfClass:NSDictionary.class]?sample[@"backup"]:@{};BOOL word=[b[@"reported"]boolValue];uint32_t f=[b[@"flags"]unsignedIntValue];
@@ -145,7 +149,8 @@ UIViewController *TDPhoneController(TDPhoneRun *run,TDRuntimeSession *runtime){
 }
 
 #if TIO_UI_PREVIEW
-/* Fixtures: unavailable, normal, active, completed, on older TMG4-style glasses (600 counts). The codec is the real one; only the glasses are
+/* Fixtures: unavailable, normal, active, completed, on older TMG4-style glasses (600 counts); spare-bluetooth, on glasses that
+ * started on the embedded Bluetooth controller file. The codec is the real one; only the glasses are
  * simulated. The wheel step fixtures are on the Menu and wheel page (TIOMenuLayoutPreviewController). */
 UIViewController *TDPhonePreviewController(NSString *fixture){
  __block TKState knob={0};__block __weak TDRuntimeSession *weak=nil;BOOL unavailable=[fixture isEqual:@"unavailable"];
@@ -153,6 +158,7 @@ UIViewController *TDPhonePreviewController(NSString *fixture){
   weak.fileBusy=YES;if(q.op==TDQ_KNOB_START)knob=(TKState){.window=q.session,.sequence=q.sequence,.start_sequence=q.sequence,.state=TK_ACTIVE,.lease_ms=30000,.elapsed=800,.samples=4,.net=2400,.absolute=2400};
   else if(q.op==TDQ_KNOB_STOP){knob.state=TK_FINISHED;knob.sequence=q.sequence;knob.elapsed=2000;knob.samples=8;knob.net=4800;knob.absolute=4800;}
   TDSample s={.build=TD_BUILD_TMG4,.kind=q.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_ALL,.detent=TK_DETENT_LEGACY};memset(s.build_sha,0x44,32);
+  if([fixture isEqual:@"spare-bluetooth"]){s.build=TD_BUILD_TMG6;s.caps=TD_CAPS_BACKUP|TD_STATE_OWN_BTC;s.detent=TK_DETENT_DEFAULT;}
   if(!unavailable){s.extension_valid=TD_EXT_NAND|TD_EXT_TILES|TD_EXT_LANGUAGE;s.nand_total=536870912;s.nand_available=268435456;s.tile_generation=7;s.language=TIOGlassesLanguageCode(TIOUILanguage());s.language_source=2;s.settings_flags=3;s.valid=7;s.values[TD_LV_TOTAL]=16777216;s.values[TD_LV_USED]=4194304;s.values[TD_LV_PEAK]=5242880;}
   if(knob.window){s.extension_valid|=TD_EXT_CALIBRATION;s.calibration_state=knob.state;s.calibration_window=knob.window;s.calibration_elapsed=knob.elapsed;s.calibration_samples=knob.samples;s.calibration_net=knob.net;s.calibration_absolute=knob.absolute;s.calibration_sequence=knob.sequence;}
   uint8_t raw[TD_WIRE_BYTES];if(!td_encode(&s,raw,sizeof raw)){weak.fileBusy=NO;return NO;}[weak receive:[NSData dataWithBytes:raw length:sizeof raw] device:@"preview-runtime"];weak.fileBusy=NO;return YES;

@@ -2713,3 +2713,5 @@
 {"key":"backup.adopt.running","en":"Under way or cut off","zh":"进行中或被中断"}
 {"key":"backup.space","en":"Backup partition","zh":"备份分区"}
 {"key":"backup.space.format","en":"%@ free of %@","zh":"可用 %@ / 共 %@"}
+{"key":"runtime.bluetooth","en":"Bluetooth","zh":"蓝牙"}
+{"key":"runtime.bluetooth.spare","en":"Running on the spare Bluetooth file","zh":"正在使用备用蓝牙文件运行"}

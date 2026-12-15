@@ -74,8 +74,20 @@ static void BackupWord(void){@autoreleasepool{
  }
  (void)weak;
 }}
+// Caps bit 18 (this start runs on the embedded Bluetooth controller file) reaches the page as own_btc, alone and with the backup bit, and
+// goes away with the next status without it.
+static void SpareBluetooth(void){@autoreleasepool{
+ __block TDCommand sent;
+ TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"sb";} allowed:^BOOL{return YES;} clock:^{return 100.0;} send:^BOOL(TDCommand q){sent=q;return YES;}];
+ const uint32_t caps[]={TD_CAPS_TMG24,TD_CAPS_TMG24|TD_STATE_OWN_BTC,TD_CAPS_BACKUP,TD_CAPS_BACKUP|TD_STATE_OWN_BTC,TD_CAPS_BACKUP};
+ for(unsigned i=0;i<sizeof caps/sizeof *caps;i++){
+  assert([r query]);TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=caps[i],.detent=TK_DETENT_DEFAULT};
+  uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w));assert([r receive:[NSData dataWithBytes:w length:sizeof w] device:@"sb"]);
+  assert([r.status[@"sample"][@"own_btc"]isEqual:@((BOOL)(i==1||i==3))]);
+ }
+}}
 int main(void){@autoreleasepool{
- BackupWord();
+ BackupWord();SpareBluetooth();
  for(unsigned family=4;family<=6;family++){SampleBuild=(family<<16)|1;__block TDCommand q;TDRuntimeSession *check=[[TDRuntimeSession alloc]initWithPeer:^{return @"family";} allowed:^BOOL{return YES;} clock:^{return 100.;} send:^BOOL(TDCommand command){q=command;return YES;}];assert([check query]);assert([check receive:Packet(q,TD_STATUS,0,0,0) device:@"family"]);assert(([check.status[@"sample"][@"firmware"] isEqual:[NSString stringWithFormat:@"TMG%u",family]]));}SampleBuild=TD_BUILD_TMG4;
  RejectedStart();LeaseOrdering();GlassesCaps();
  __block NSString *peer=@"peer-one";__block BOOL allowed=YES;__block double now=100;__block TDCommand sent={0};__block unsigned sends=0;__block __weak TDRuntimeSession *weak=nil;

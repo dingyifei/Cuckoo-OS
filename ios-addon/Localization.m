@@ -1385,6 +1385,8 @@ static const TIOStringRow Rows[]={
     {"recordings.text.empty.detail","Share a TXT or MD file as Markdown, or clean it up with your custom model.","把 TXT 或 MD 文件分享为 Markdown，或用自有模型整理。"},
     {"recordings.text.empty.title","Import a transcript","导入转写文字"},
     {"recordings.text.import","Import TXT or MD","导入 TXT 或 MD"},
+    {"runtime.bluetooth","Bluetooth","蓝牙"},
+    {"runtime.bluetooth.spare","Running on the spare Bluetooth file","正在使用备用蓝牙文件运行"},
     {"subtitle-hud-v1.1\n%@ · %@\n预览样本：%@ 退出格式：%@\n已发%lu段 · 字幕音频消息%lu\n建立起计时%ld秒（不是镜片亮屏计时）","subtitle-hud-v1.1\n%@ · %@\nPreview sample: %@ Exit format: %@\nSent %lu segments · Caption audio messages %lu\nSession age %ld sec (not glasses screen-on time)",NULL},
     {"subtitleHUD.footer.leaveStops","Leaving the app stops the test, even briefly for Control Center or a call.","离开 App 会停止测试，即使只是短暂打开控制中心或接听电话。"},
     {"subtitleHUD.stop.background","The app went to the background","应用进入后台"},
