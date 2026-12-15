@@ -20,6 +20,9 @@
 #import "TIOLanguage.h"
 #import <CommonCrypto/CommonDigest.h>
 #include <assert.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #if TIO_WIRE_LOG
 #import "WireLogGuardHarness.h" // the sweep runs through the wire log; its digest must not change
 #endif
@@ -33,6 +36,9 @@ NSDictionary *TMG4HostInfo(void){return Host;}
 NSDictionary *TMG4Prefs(void){return Prefs;}
 const struct mach_header *TMG4MainImage(void){return Image;}
 BOOL TDPPhonePauseForOTA(void){return YES;}
+// The feed's route-file check (test.py's feed seam for this group): the host's patched App.framework/App is not here;
+// the ios1021-host group checks the real one.
+BOOL TMG4RouteFileMatches(NSString *file,NSString *profile){return [profile isEqual:TFH_PROFILE]&&[file hasSuffix:@"Frameworks/App.framework/App"];}
 #if TIO_DISPLAY_PHONE
 #import "AppBridge.h"
 @implementation TAPPhoneBridge
@@ -169,6 +175,45 @@ static void AuthorizeRefused(NSString *reason){
     NSError *e=nil;assert(!TIOOTAFlashAuthorize(&e));assert(e);assert([e.localizedDescription isEqual:TIOText(reason)]);
     NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"] intValue]==0);assert(![s[@"authorized"] boolValue]);
 }
+// One GET to the local feed, as RayNeo AI makes it; YES when it answered 200 with a JSON body.
+static BOOL FeedGet(uint16_t port,NSString *target){
+    int fd=socket(AF_INET,SOCK_STREAM,0);assert(fd>=0);
+    struct sockaddr_in a={0};a.sin_len=sizeof(a);a.sin_family=AF_INET;a.sin_port=htons(port);a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    if(connect(fd,(struct sockaddr *)&a,sizeof(a))){close(fd);return NO;}
+    NSData *q=[[NSString stringWithFormat:@"GET %@ HTTP/1.1\r\nHost: 127.0.0.1:%u\r\n\r\n",target,port] dataUsingEncoding:NSASCIIStringEncoding];
+    assert(send(fd,q.bytes,q.length,0)==(ssize_t)q.length);
+    NSMutableData *d=[NSMutableData new];uint8_t b[1024];ssize_t n;while((n=recv(fd,b,sizeof b,0))>0)[d appendBytes:b length:(NSUInteger)n];close(fd);
+    NSString *text=[[NSString alloc]initWithData:d encoding:NSUTF8StringEncoding];NSRange end=[text rangeOfString:@"\r\n\r\n"];
+    return [text hasPrefix:@"HTTP/1.1 200 "]&&end.location!=NSNotFound&&[NSJSONSerialization JSONObjectWithData:[[text substringFromIndex:NSMaxRange(end)] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil]!=nil;
+}
+// C40: the stops are checked before the download window opens. The feed starts as on the phone (test.py's feed seams
+// for this group: the route file check above, port 0 instead of 18794, the home folder), then a foreign package in the
+// app's download folder, and after it is gone an update request the feed does not recognise, each refuse
+// TIOBeginExperimentalOTAPreparation with that stop's own message, and the window stays closed. Without the stop
+// check the preparation goes on to the package import and fails there with another message. A build without
+// flashing never starts the feed and refuses at the protection check.
+static void PreparationStops(void){
+    NSError *e=nil;
+    TIOStartExperimentalOTAFeedIfMarked();
+    NSDictionary *feed=TIOExperimentalOTAFeedStatus();
+    if(!TIOOTAFlashBuild()){assert(![feed[@"bootstrapEligible"] boolValue]&&![feed[@"running"] boolValue]);assert(!TIOBeginExperimentalOTAPreparation(&e)&&e);return;}
+    assert([feed[@"bootstrapEligible"] boolValue]&&[feed[@"running"] boolValue]&&[feed[@"foreignRequests"] intValue]==0&&![feed[@"armed"] boolValue]);
+    assert(TIOOTAFlashProtected()&&[TIOOTAFlashStatus()[@"stage"] intValue]==0&&TIOOTAKnownHost());
+    NSString *foreign=[TIOOTAAppDownloadFolder().path stringByAppendingPathComponent:@"Strix_OS_1.0.8.1"];
+    assert([foreign hasPrefix:Home]&&[NSFileManager.defaultManager createDirectoryAtPath:foreign withIntermediateDirectories:YES attributes:nil error:nil]);
+    NSArray *stops=TIOOTAStopsIn(TIOOTAAppDownloadFolder(),TIOExperimentalOTAFeedStatus(),NO);
+    assert(stops.count==1&&[stops[0][@"stop"] isEqual:@"package"]);
+    assert(!TIOBeginExperimentalOTAPreparation(&e)&&[e.localizedDescription isEqual:stops[0][@"message"]]);
+    assert([[TIOOTAFlashStatus()[@"stops"] valueForKey:@"stop"] isEqual:@[@"package"]]&&![TIOExperimentalOTAFeedStatus()[@"armed"] boolValue]);
+    assert([NSFileManager.defaultManager removeItemAtPath:foreign error:nil]);
+    uint16_t port=[TIOExperimentalOTAFeedStatus()[@"port"] unsignedShortValue];assert(port);
+    assert(FeedGet(port,@"/g/xxxxxxxxxxCCXhB?sn=TEST_ONLY")&&[TIOExperimentalOTAFeedStatus()[@"foreignRequests"] intValue]==1);
+    stops=TIOOTAStopsIn(TIOOTAAppDownloadFolder(),TIOExperimentalOTAFeedStatus(),NO);
+    assert(stops.count==1&&[stops[0][@"stop"] isEqual:@"request"]);
+    e=nil;assert(!TIOBeginExperimentalOTAPreparation(&e)&&[e.localizedDescription isEqual:stops[0][@"message"]]);
+    assert([[TIOOTAFlashStatus()[@"stops"] valueForKey:@"stop"] isEqual:@[@"request"]]&&![TIOExperimentalOTAFeedStatus()[@"armed"] boolValue]);
+    assert(![TIOOTAFlashStatus()[@"authorized"] boolValue]);
+}
 static NSString *const NoFeed=@"未确认本机下载来源与健康检查，未授权。";
 static NSString *const NotHost=@"ota.authorize.host";
 int main(int argc,char **argv){@autoreleasepool{
@@ -255,6 +300,7 @@ int main(int argc,char **argv){@autoreleasepool{
     assert(![TIOOTAFlashStatus()[@"authorized"] boolValue]);
     assert([TIOFirmwareExportSafetyModelFull(YES,YES,[TIOOTAFlashStatus()[@"authorized"] boolValue],Prefs)[@"guardKey"] isEqual:@"fwexport.guard.locked"]);
     assert([TIOFirmwareExportSafetyModelFull(YES,NO,NO,Prefs)[@"guardKey"] isEqual:@"fwexport.guard.waiting"]);
+    PreparationStops();
     NSLog(@"PASS: " TFH_NAME " full host: stage 0 in every flag set, %lu frame shapes, only the empty reads and the exact size query pass; type 4 Mode 1-4 and frames 5-7 refused; near-miss full hosts take the same gate and are refused authorization; flash build %s; sweep=%@%s",
         (unsigned long)Checked,TIOOTAFlashBuild()?"on":"off",Digest(sweep),argc==3?"; real " TFH_NAME " Runner profile":"");
 }return 0;}

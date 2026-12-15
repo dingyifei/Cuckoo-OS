@@ -8,3 +8,5 @@ BOOL TDPPhonePauseForOTA(void);
 // Main executable header seam (the full-host and download-only tests substitute it).
 struct mach_header;
 const struct mach_header *TMG4MainImage(void);
+// The host route-file check (test.py's ios1021-full-guard feed seam; only FullHostGuardTests.m defines it).
+BOOL TMG4RouteFileMatches(NSString *file, NSString *profile);

@@ -705,12 +705,13 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     # flash_on_for: per flag set, whether the flash path is compiled in on the tested host (default: the download-only host's).
     # host_name: the app version the log must name (None: the teleprompter test prints no host name).
     # host_defines: the fixture's host, for a host other than 1.0.21.
-    def guard_group(name,argv,want,test_file='tests/DownloadOnlyGuardTests.m',extra_seams=None,flash_on_for=None,host_name='1.0.21',host_defines=()):
+    # feed_seams: more substitutions for the feed (ExperimentalOTAFeed.m) of this group only.
+    def guard_group(name,argv,want,test_file='tests/DownloadOnlyGuardTests.m',extra_seams=None,flash_on_for=None,host_name='1.0.21',host_defines=(),feed_seams=None):
         # Plans one job per flag set and a last job that compares the sweeps; call it inside collect(name).
         seams={**flash_seams,'TIOHostMainImage()':'TMG4MainImage()',**(extra_seams or {})}
         flash=adapted_policy(name+'-policy.m','ExperimentalOTAFlash.m',seams)
         feed=adapted_policy(name+'-feed.m','ExperimentalOTAFeed.m',{'TIOOTAHostProfile(bundle.infoDictionary)':'TIOOTAHostProfile(TMG4HostInfo())',
-            'TIOHostFullImageMatches(TIOHostMainImage(),bundle.infoDictionary)':'TIOHostFullImageMatches(TMG4MainImage(),TMG4HostInfo())'})
+            'TIOHostFullImageMatches(TIOHostMainImage(),bundle.infoDictionary)':'TIOHostFullImageMatches(TMG4MainImage(),TMG4HostInfo())',**(feed_seams or {})})
         sweeps={}
         configs=[]
         for config,(defines,sources,flash_on) in guard_configs.items():
@@ -756,11 +757,14 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     # Runner too. The edge test covers profile marker near misses, raw-JSON size queries, frame, payload and
     # businessId shapes, and a record left by the retired arm step; known gaps print as XFAIL and abort as
     # XPASS once fixed. The authorized gate is run by tmg4-wizard and flash-sequence-1021.
-    for name,test_file,real,want in (('ios1021-full-guard','tests/FullHostGuardTests.m',True,'full-guard'),('ios1021-full-edge','tests/FullHostEdgeTests.m',False,'full-edge')):
+    # The full-guard test also starts the feed as on the phone and checks that the C40 stops refuse the download
+    # window (TIOBeginExperimentalOTAPreparation): its feed gets the route file check, port 0 and the home folder as seams.
+    preparation_seams={'TIOOTARouteFileMatches(file,profile)':'TMG4RouteFileMatches(file,profile)','startOnPort:18794':'startOnPort:0','NSHomeDirectory()':'TMG4Home()'}
+    for name,test_file,real,want,feed_seams in (('ios1021-full-guard','tests/FullHostGuardTests.m',True,'full-guard',preparation_seams),('ios1021-full-edge','tests/FullHostEdgeTests.m',False,'full-edge',None)):
         seen.add(name)
         if selected(name):
             full_flash={config:'-DTIO_OTA_FLASH_ENABLED=1' in defines for config,(defines,_s,_f) in guard_configs.items()}
-            with collect(name):guard_group(name,[args.app1021/'Runner',args.app1021/'Info.plist'] if real and args.app1021 else [],GUARD_SWEEPS[want],test_file,None,full_flash)
+            with collect(name):guard_group(name,[args.app1021/'Runner',args.app1021/'Info.plist'] if real and args.app1021 else [],GUARD_SWEEPS[want],test_file,None,full_flash,feed_seams=feed_seams)
         else:skip(name,unselected(name))
     # The stock host apps whose identity test.py pins, one row per stock app: the values package.mjs HOST_PROFILES,
     # patch-route.mjs ROUTE_PROFILES, HostCompatibility.h and host-compatibility.mjs hold, which the host groups below
