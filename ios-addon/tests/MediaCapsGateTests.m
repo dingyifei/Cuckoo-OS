@@ -19,12 +19,16 @@ static void SectionRule(const char *path){
  BOOL feedRows=[src containsString:@"#if TIO_WIRE_LOG\n    [list addObject:@(TMMusicSectionFeedLog)];\n#endif"];
  printf("no switch in any build: %lu/10 names absent; feed rows wire-log only %d\n",(unsigned long)absent,feedRows);CHECK(absent==10&&feedRows);
  for(NSString *key in @[@"music.anyApp",@"music.anyApp.footer",@"music.anyApp.failed",@"music.anyApp.queryFailed"])CHECK([TIOText(key) isEqual:key]);   // the rows are gone from the strings
- // A glasses song (signed in to Spotify or not) is the song row and the status, plus the controls row only while the glasses take
- // remote commands (TMG25: MusicPlayer.m glassesControls, the remote link's probe answered); signed out without one, the status
- // alone; a Spotify song keeps its controls row. The play/pause button asks for Play or Pause by what the row shows, never a
- // toggle; each button is enabled by the player (no command out, the iPhone's list), and support changes rebuild the sections.
- BOOL statusOnly=[src containsString:@"case TMMusicSectionNowPlaying: return self.glassesSong ? (self.glassesControls ? 3 : 2) : (TMSpotifyAuth.shared.signedIn ? 3 : 1);"]&&
-  [src containsString:@"if (self.glassesSong ? (r == 1 && !self.glassesControls) : !signedIn) r = 2;"]&&
+ // C38 (owner decision 5): no Spotify section, sign-in or account state on the page, and its strings are gone.
+ BOOL noSpotify=![src containsString:@"TMSpotifyAuth"]&&![src containsString:@"TMMusicSectionSpotify"]&&![src containsString:@"TMSpotifySignIn"]&&![src containsString:@"TMMusicSignInPanel"];
+ for(NSString *key in @[@"music.spotify",@"music.connect",@"music.clientID",@"hub.row.spotifySignIn",@"music.glasses.idleArtist"])noSpotify&=[TIOText(key) isEqual:key];
+ printf("no Spotify on the Music page: %d\n",noSpotify);CHECK(noSpotify);
+ // A glasses song is the song row and the status, plus the controls row only while the glasses take remote commands (TMG25:
+ // MusicPlayer.m glassesControls, the remote link's probe answered); without a song, the status alone (C38: the glasses' feed is
+ // the only song source, so no other song has a row). The play/pause button asks for Play or Pause by what the row shows, never
+ // a toggle; each button is enabled by the player (no command out, the iPhone's list), and support changes rebuild the sections.
+ BOOL statusOnly=[src containsString:@"case TMMusicSectionNowPlaying: return self.glassesSong ? (self.glassesControls ? 3 : 2) : 1;"]&&
+  [src containsString:@"if (!self.glassesSong || (r == 1 && !self.glassesControls)) r = 2;"]&&
   [src containsString:@"- (BOOL)glassesSong { return TMPlayer.shared.glassesSource; }"]&&
   [src containsString:@"- (BOOL)glassesControls { return TMPlayer.shared.glassesControls; }"]&&
   [src containsString:@"0 : [self tableView:self.tableView numberOfRowsInSection:now];"];
@@ -33,7 +37,7 @@ static void SectionRule(const char *path){
   [src containsString:@"self.glassesControls != self.previousGlassesControls"]&&
   [src containsString:@"UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, announce);"];
  printf("TMG25 controls row: explicit Play or Pause, buttons enabled by the player, support rebuilds, announcements %d\n",buttons);CHECK(buttons);
- // X4 (C38): the diagnosis is on the status line in every build, signed in to Spotify or not, and it alone shows the section.
+ // X4 (C38): the diagnosis is on the status line in every build, and it alone shows the section.
  BOOL everyBuild=[src containsString:@"\n        NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;\n        if (diagnosis) cell.textLabel.text"]&&
   [src containsString:@"\n    if ([self liveDiagnosis:status]) return YES;"];
  NSRange refresh=[src rangeOfString:@"- (void)refreshNowPlayingRows {"],partial=[src rangeOfString:@"[self.tableView reloadSections:"];

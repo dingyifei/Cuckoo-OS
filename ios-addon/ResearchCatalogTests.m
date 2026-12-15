@@ -35,7 +35,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(BOOL fullHost) {
 #if TIO_WIRE_LOG
     [logs addObject:@"wireLog"];
 #endif
-    [logs addObjectsFromArray:@[@"glassesLog",@"sensorLog",@"spotifySignIn"]];
+    [logs addObjectsFromArray:@[@"glassesLog",@"sensorLog"]];
 #if TIO_APPLE_AI
     [labs addObject:@"appleAI"];
 #endif
@@ -161,13 +161,13 @@ static NSSet<NSString *> *OldKeys(BOOL fullHost) {
 // the eleven added on purpose; tray ("Turbo in the tab bar") replaces the hidden press on the tray's TurboIO button,
 // Camera counters holds what the camera page printed, testReplies is the test responder that Answer with no longer
 // lists, Charge limit opens the Battery page's level list from Glasses, Battery lab holds the Battery page's
-// developer tools, pauseMusic ("Pause music") is the switch for "Pause music for the assistant" (AssistantAudio.h),
-// and Spotify sign-in holds the Music page's redirect address and callback log.
+// developer tools, and pauseMusic ("Pause music") is the switch for "Pause music for the assistant" (AssistantAudio.h).
+// Spotify sign-in (added in C11) went with the Spotify Web API in C38.
 static void CheckAccounting(NSString *profile, BOOL fullHost) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
     NSSet *added = [NSSet setWithArray:@[@"glassesLanguage",@"about",@"developer",@"featureCodes",@"tray",@"cameraCounters",@"testReplies",
-                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"spotifySignIn"]];
+                                         @"chargeLimit",@"batteryLab",@"pauseMusic"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys(fullHost) mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -300,7 +300,7 @@ static void CheckValues(BOOL chinese) {
     // when their page leaves the screen), nor Music and Recordings without their own facts.
     for (NSString *key in @[@"tts",@"pauseMusic",@"capture",@"tray",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
-                            @"glassesBattery",@"batteryLab",@"glassesLog",@"spotifySignIn",@"testBench",@"cameraCounters"])
+                            @"glassesBattery",@"batteryLab",@"glassesLog",@"testBench",@"cameraCounters"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
     // Bounded by composed characters, the ellipsis included: 40 in English, 20 in Chinese.
     NSString *longModel = [@"" stringByPaddingToLength:60 withString:@"m" startingAtIndex:0];

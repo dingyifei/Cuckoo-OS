@@ -68,7 +68,7 @@ HUB_PAGES={
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language','tray']),('','',['about','developer'])],
- 'developer':[('Logs','日志',['glassesLog','sensorLog','spotifySignIn']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
+ 'developer':[('Logs','日志',['glassesLog','sensorLog']),('Status','状态',['status','languageStatus','diagnosticsRuntime','tools','prompt','cameraCounters']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
               ('Labs','实验室',['batteryLab','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 # settings-unset: Settings with Custom model chosen and no endpoint (preview/Main.m), so Answer with says nothing answers.
@@ -98,7 +98,7 @@ HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history
 HUB_SCREEN_VALUES={'settings-unset':{'en':{'mode':'No answer'},'zh-Hans':{'mode':'无法回答'}}}
 HUB_SCREEN_VALUES['settings-nokey']=HUB_SCREEN_VALUES['settings-unset']
 HUB_UNAVAILABLE=('exit','chargeLimit')
-LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','push-spotifySignIn','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings','info-clenchLab','info-knowledge')
+LOCALIZED_TITLE=('tiles','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings','info-clenchLab','info-knowledge')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
 # Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
 # a refused layout, a layout read that could not be sent, and the wheel step fixtures.
@@ -742,13 +742,11 @@ def check_hub(screen,report,lang,stem,size):
 # topics have headings. confirm-<row> is the row's page with its switch just turned on; info-<page> is the page's (i) open.
 CONFIRM_SCREENS={'confirm-capture':{'en':('Save Lifelog text?','Make sure everyone in them agrees.','Save text','Cancel'),
                                     'zh-Hans':('保存智记文字？','请确保对话中的每个人都同意。','保存文字','取消')},
-                # The confirms Tile order (tiles-leave, tiles-restore) and Music (music-clientid) ask before they act.
+                # The confirms Tile order (tiles-leave, tiles-restore) ask before they act.
                 'tiles-leave':{'en':('Discard tile changes?','The new order and visibility are not saved on the glasses.','Discard','Cancel'),
                                'zh-Hans':('放弃入口的更改？','新的顺序和显示设置尚未保存到眼镜。','放弃更改','取消')},
                 'tiles-restore':{'en':('Restore the built-in order?','The glasses get the built-in tile order with every tile shown.','Restore','Cancel'),
-                                 'zh-Hans':('恢复内置顺序？','眼镜将恢复内置的入口顺序，并显示全部入口。','恢复','取消')},
-                'music-clientid':{'en':('Change the Client ID?','You will be signed out of Spotify and need to connect again.','Change and sign out','Cancel'),
-                                  'zh-Hans':('更换 Client ID？','这会退出 Spotify 登录，之后需要重新连接。','更换并退出登录','取消')}}
+                                 'zh-Hans':('恢复内置顺序？','眼镜将恢复内置的入口顺序，并显示全部入口。','恢复','取消')}}
 INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','Web search','About me','Read answers aloud','Pause music','Save Lifelog text','Conversation memory'],'Done'),
                                'zh-Hans':('设置',['回答方式','自有模型','联网搜索','关于我','朗读回答','暂停音乐','保存智记文字','对话上下文'],'完成')},
               'info-clenchLab':{'en':('Clench Lab',['Lab sessions'],'Done'),'zh-Hans':('咬合实验',['实验记录'],'完成')},
@@ -935,31 +933,23 @@ def check_tiles(screen,report,lang,stem):
     # Without the guard the tapped Save reads again and writes the built-in order: the footer would then say it was saved.
     assert sections[2]['footer']==w['uncertain'],'the tapped Save wrote nothing'+tag+': '+sections[2]['footer']
     assert not any(r['movable'] for r in custom) and custom[-1]['switchOn'] is None and custom[-1]['accessory']==3,'the built-in order, not editable'+tag
-# Music (MusicUI.m): Screen timeout is a value row (music); its choice page (music-timeout); the question a new Client ID asks while signed in
-# (music-clientid, TMMusicPreviewController); a song from another app with the TMG25 controls row (music-controls): Previous, Play or
-# pause and Next, each a button of at least 44 pt that can be pressed, the middle one reading the shown state, and the status line
-# starting with the owner's word for the accepted command.
-# The redirect address and the callback log left the Music page for Developer › Spotify sign-in (push-spotifySignIn,
-# TMMusicSignInController): the same two rows, the callback log empty in the preview.
-MUSIC_SCREENS=('music','music-timeout','music-clientid','music-controls','push-spotifySignIn')
-MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min'],'change':'Change the Client ID?','developer':'Developer',
-                   'signIn':'Spotify sign-in','moved':['Redirect URI','Copy callback log'],'noCallback':'No callback received this session',
+# Music (MusicUI.m): Screen timeout is a value row (music); its choice page (music-timeout); a song from another app with the TMG25
+# controls row (music-controls): Previous, Play or pause and Next, each a button of at least 44 pt that can be pressed, the middle one
+# reading the shown state, and the status line starting with the owner's word for the accepted command.
+# Since C38 (owner decision 5) the page has no Spotify section and Developer has no Spotify sign-in: no Spotify word on the page.
+MUSIC_SCREENS=('music','music-timeout','music-controls')
+MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min'],'developer':'Developer',
                    'controls':['Previous','Play or pause','Next'],'playing':'Playing'},
-             'zh-Hans':{'timeout':'熄屏时间','choices':['常亮','30 秒','1 分钟'],'change':'更换 Client ID？','developer':'开发者',
-                        'signIn':'Spotify 登录','moved':['Redirect URI','复制回调日志'],'noCallback':'本次会话尚未收到回调',
+             'zh-Hans':{'timeout':'熄屏时间','choices':['常亮','30 秒','1 分钟'],'developer':'开发者',
                         'controls':['上一首','播放或暂停','下一首'],'playing':'播放中'}}
 def check_music(screen,report,lang,stem):
     tag=' in '+str(stem);w=MUSIC_WORDS[lang];rows=[r for s in report['sections'] for r in s['rows']]
-    if screen=='push-spotifySignIn':
-        assert report['controllerClass']=='TMMusicSignInPanel' and report['screen']==w['signIn'],'not Spotify sign-in'+tag+': '+report['controllerClass']
-        assert [r['id'] for r in rows]==['spotify-redirect','spotify-callback-diagnostics'] and [r['title'] for r in rows]==w['moved'],'its two rows'+tag+': '+str([r['title'] for r in rows])
-        redirect,log=rows
-        assert '://' in redirect['status'] and redirect['accessory']==1 and redirect['enabled'],'Redirect URI shows the address and opens its choice'+tag+': '+redirect['status']
-        assert log['status']==w['noCallback'] and log['accessory']==0,'the callback log, empty in the preview'+tag+': '+log['status']
-    elif screen=='music':
+    if screen=='music':
         timeout=[r for r in rows if r['id']=='music-timeout'];assert len(timeout)==1,'one Screen timeout row'+tag
         t=timeout[0];assert t['axLabel']==w['timeout'] and t['axValue'] in w['choices'] and t['accessory']==1 and t['axButton']==1 and t['speedStep'] is None,'Screen timeout is a value row, no segments'+tag+': '+str(t)
-        assert w['developer'] not in [s['title'] for s in report['sections']] and not set(w['moved'])&{r['title'] for r in rows},'no developer rows on the Music page'+tag
+        assert w['developer'] not in [s['title'] for s in report['sections']],'no developer rows on the Music page'+tag
+        texts=[str(s['title']) for s in report['sections']]+[str(r.get(k)) for r in rows for k in ('title','status','axLabel')]
+        assert not any('Spotify' in x for x in texts),'no Spotify section or row'+tag+': '+str([x for x in texts if 'Spotify' in x])
     elif screen=='music-controls':
         now=report['sections'][0]['rows'];facts={}
         for f in report['kit']:
@@ -972,8 +962,6 @@ def check_music(screen,report,lang,stem):
     elif screen=='music-timeout':
         assert report['controllerClass']=='TIOKitChoiceController' and report['screen']==w['timeout'],'the Screen timeout choice page'+tag
         assert [r['axLabel'] for r in rows]==w['choices'] and [r['axSelected'] for r in rows].count(1)==1,'three choices, one chosen'+tag
-    # The confirm sheet (TIOConfirm); check_confirm pins its warning, its action and Cancel (CONFIRM_SCREENS).
-    else:assert report['controllerClass']=='TIOConfirmSheet' and report['screen']==w['change'],'a new Client ID asks first'+tag+': '+report['controllerClass']+' '+report['screen']
 # My apps (AppUI.m) opened from the Glasses page. The preview bundles no app catalogue, so the headline names no count (it said 20 whatever
 # the catalogue held), and the page opens on the tab its title names.
 APPS_WORDS={'en':{'tabs':['My apps','App Gallery','Developer guide'],'headline':'Connect your own server and create your own small apps.'},

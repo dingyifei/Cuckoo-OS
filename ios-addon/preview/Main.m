@@ -627,8 +627,8 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             UIViewController *page=TIOFocusPreviewController([screen substringFromIndex:6]);
             if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;presented=navigation;
         } else if ([screen hasPrefix:@"music-"]) {
-            // The Music page with Screen timeout's choice page open (music-timeout), the Client ID question (music-clientid) or a
-            // song from another app with the TMG25 controls row (music-controls).
+            // The Music page with Screen timeout's choice page open (music-timeout) or a song from another app with the TMG25
+            // controls row (music-controls).
             UIViewController *page=TMMusicPreviewController([screen substringFromIndex:6]);
             if(page)navigation=[[UINavigationController alloc] initWithRootViewController:page];presented=navigation;
         } else if ([screen isEqual:@"layout"] || [screen hasPrefix:@"layout-"] || [screen hasPrefix:@"knob-"]) {

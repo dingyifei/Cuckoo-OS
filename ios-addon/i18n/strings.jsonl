@@ -535,11 +535,6 @@
 {"key":"knowledge.footer.token","en":"The token is stored only in this phone's Keychain.","zh":"令牌只存在本机钥匙串中。"}
 {"key":"common.ui.localTranslation.unavailable.message","en":"Requires iOS 26 or later and the complete private captions package. Existing voice and captions were not taken over.","zh":"需要 iOS 26 及以上、完整的私用字幕包。原有语音与字幕没有被接管。"}
 {"key":"common.ui.localTranslation.unavailable.title","en":"Live captions unavailable","zh":"实时字幕不可用"}
-{"key":"common.ui.music.redirect.custom","en":"App link (recommended)","zh":"应用回调（推荐）"}
-{"key":"common.ui.music.redirect.loopback","en":"Local loopback (if Spotify rejects the app link)","zh":"本机回环（Spotify 拒绝应用回调时使用）"}
-{"key":"common.ui.music.redirect.title","en":"Redirect URI","zh":"Redirect URI"}
-{"key":"common.ui.music.signOut.action","en":"Sign out","zh":"退出登录"}
-{"key":"common.ui.music.signOut.title","en":"Sign out of Spotify on this phone?","zh":"在本机退出 Spotify？"}
 {"key":"common.ui.recordingExports.notice.title","en":"Not shared","zh":"未分享"}
 {"key":"common.ui.recordingText.notice.title","en":"Recording and Lifelog","zh":"录音与智记"}
 {"key":"common.ui.recordingText.send.action","en":"Send text","zh":"发送文字"}
@@ -684,7 +679,6 @@
 {"key":"hub.row.recordings","en":"Recordings","zh":"录音"}
 {"key":"hub.row.search","en":"Web search","zh":"联网搜索"}
 {"key":"hub.row.sensorLog","en":"Sensor log","zh":"传感器日志"}
-{"key":"hub.row.spotifySignIn","en":"Spotify sign-in","zh":"Spotify 登录"}
 {"key":"hub.row.status","en":"Hook status","zh":"挂钩状态"}
 {"key":"hub.row.subtitleHUD","en":"Subtitle navigation","zh":"字幕导航"}
 {"key":"subtitleHUD.footer.leaveStops","en":"Leaving the app stops the test, even briefly for Control Center or a call.","zh":"离开 App 会停止测试，即使只是短暂打开控制中心或接听电话。"}
@@ -733,20 +727,7 @@
 {"key":"music.bridge.idle","en":"Nothing sent to the glasses yet","zh":"尚未向眼镜发送内容"}
 {"key":"music.bridge.idleUnknown","en":"Not synced yet","zh":"尚未同步"}
 {"key":"music.bridge.noSession","en":"The glasses closed the music page. Open Music on the glasses to resume.","zh":"眼镜已关闭音乐页。请在眼镜上打开音乐以继续。"}
-{"key":"music.callback.copy","en":"Copy callback log","zh":"复制回调日志"}
-{"key":"music.callback.none","en":"No callback received this session","zh":"本次会话尚未收到回调"}
 {"key":"music.cancel","en":"Cancel","zh":"取消"}
-{"key":"music.catalog.row","en":"Spotify · glasses menu 10","zh":"Spotify · 眼镜第十项菜单"}
-{"key":"music.clientID","en":"Client ID","zh":"Client ID"}
-{"key":"music.clientID.help","en":"Create an app at developer.spotify.com, add this Redirect URI: %@, then enter its Client ID here.","zh":"在 developer.spotify.com 创建应用，添加此 Redirect URI：%@，然后在此输入 Client ID。"}
-{"key":"music.clientID.invalid","en":"A Client ID must contain 32 hexadecimal characters.","zh":"Client ID 必须由 32 位十六进制字符组成。"}
-{"key":"music.clientID.signsOut","en":"A new Client ID signs you out of Spotify.","zh":"更换 Client ID 会退出 Spotify 登录。"}
-{"key":"music.clientID.change.title","en":"Change the Client ID?","zh":"更换 Client ID？"}
-{"key":"music.clientID.change.message","en":"You will be signed out of Spotify and need to connect again.","zh":"这会退出 Spotify 登录，之后需要重新连接。"}
-{"key":"music.clientID.change.action","en":"Change and sign out","zh":"更换并退出登录"}
-{"key":"music.clientID.notSet","en":"Not set","zh":"未设置"}
-{"key":"music.connect","en":"Connect Spotify","zh":"连接 Spotify"}
-{"key":"music.connected","en":"Connected","zh":"已连接"}
 {"key":"music.control.busy","en":"The glasses are still busy with the last command. Try again.","zh":"眼镜仍在处理上一个操作，请再试一次。"}
 {"key":"music.control.noAnswer","en":"No answer from the glasses yet. It may still take effect.","zh":"眼镜尚未回应，操作可能仍会生效。"}
 {"key":"music.control.notReady","en":"Controls aren't ready on the glasses yet.","zh":"眼镜上的播放控制尚未就绪。"}
@@ -756,8 +737,6 @@
 {"key":"music.covers.footer","en":"Looks up covers for songs from other apps on Apple's iTunes Search, sending only the song title, artist, and region.","zh":"在 Apple 的 iTunes Search 上查询其他应用歌曲的封面，只发送歌曲标题、歌手和地区。"}
 {"key":"music.covers.toggle","en":"Album covers","zh":"专辑封面"}
 {"key":"music.glasses","en":"Glasses","zh":"眼镜"}
-{"key":"music.glasses.idleArtist","en":"Open Spotify on your phone","zh":"请在手机上打开 Spotify"}
-{"key":"music.glasses.idleTitle","en":"Spotify","zh":"Spotify"}
 {"key":"music.loopbackComplete","en":"Spotify sign-in received. You can close this window and return to Cuckoo OS.","zh":"已收到 Spotify 登录回调。你可以关闭此窗口并返回 咕咕OS。"}
 {"key":"music.loopbackRejected","en":"This sign-in request could not be accepted. Return to Cuckoo OS and try again.","zh":"无法接受此登录请求。请返回 咕咕OS 后重试。"}
 {"key":"music.lyrics","en":"Lyrics","zh":"歌词"}
@@ -780,26 +759,11 @@
 {"key":"music.nowPlaying","en":"Now playing","zh":"正在播放"}
 {"key":"music.playPause","en":"Play or pause","zh":"播放或暂停"}
 {"key":"music.prev","en":"Previous","zh":"上一首"}
-{"key":"music.redirect","en":"Redirect URI","zh":"Redirect URI"}
-{"key":"music.redirect.custom","en":"App link (recommended)","zh":"应用回调（推荐）"}
-{"key":"music.redirect.loopback","en":"Local loopback (if Spotify rejects the app link)","zh":"本机回环（Spotify 拒绝应用回调时使用）"}
 {"key":"music.showOnGlasses","en":"Show on glasses","zh":"在眼镜上显示"}
-{"key":"music.signOut","en":"Sign out","zh":"退出登录"}
-{"key":"music.signOut.confirm","en":"Sign out of Spotify on this phone?","zh":"在本机退出 Spotify？"}
-{"key":"music.signin.cancelled","en":"Sign-in cancelled","zh":"已取消登录"}
-{"key":"music.signin.failed","en":"Sign-in failed (%@)","zh":"登录失败（%@）"}
 {"key":"music.source.otherApp","en":"From another app","zh":"来自其他应用"}
-{"key":"music.spotify","en":"Spotify","zh":"Spotify"}
 {"key":"music.status.blocked","en":"A firmware transfer is using the glasses","zh":"固件传输正在占用眼镜"}
-{"key":"music.status.config","en":"Add your Spotify Client ID","zh":"请填写 Spotify Client ID"}
-{"key":"music.status.network","en":"Can't reach Spotify","zh":"无法连接 Spotify"}
-{"key":"music.status.noDevice","en":"Open Spotify on your phone","zh":"请在手机上打开 Spotify"}
 {"key":"music.status.paused","en":"Paused","zh":"已暂停"}
 {"key":"music.status.playing","en":"Playing","zh":"播放中"}
-{"key":"music.status.premium","en":"Spotify Premium is required for controls","zh":"控制播放需要 Spotify Premium"}
-{"key":"music.status.rate","en":"Spotify is busy, retrying soon","zh":"Spotify 繁忙，稍后重试"}
-{"key":"music.status.restricted","en":"Spotify refused this action","zh":"Spotify 拒绝了该操作"}
-{"key":"music.status.signin","en":"Sign in to Spotify","zh":"请登录 Spotify"}
 {"key":"music.timeout","en":"Screen timeout","zh":"熄屏时间"}
 {"key":"music.timeout.30","en":"30 s","zh":"30 秒"}
 {"key":"music.timeout.60","en":"1 min","zh":"1 分钟"}
@@ -2599,7 +2563,7 @@
 {"key":"bench.lyrics.header","en":"Lyrics","zh":"歌词"}
 {"key":"bench.music.active","en":"Demo song is on the glasses","zh":"演示歌曲已发到眼镜"}
 {"key":"bench.music.artist","en":"Cuckoo OS test bench","zh":"咕咕OS 测试台"}
-{"key":"bench.music.footer","en":"Playing and Position apply the next time you tap Show. While the demo song is up, the play and pause keys on the glasses move its clock and next and previous do nothing. Your Spotify is not touched.","zh":"「播放中」和「进度」在下次点「显示」时生效。演示歌曲显示期间，眼镜上的播放和暂停键只会改变演示进度，上一首和下一首不起作用。不会动用你的 Spotify。"}
+{"key":"bench.music.footer","en":"Playing and Position apply the next time you tap Show. While the demo song is up, the play and pause keys on the glasses move its clock and next and previous do nothing. The music playing on your iPhone is not touched.","zh":"「播放中」和「进度」在下次点「显示」时生效。演示歌曲显示期间，眼镜上的播放和暂停键只会改变演示进度，上一首和下一首不起作用。不会影响 iPhone 上正在播放的音乐。"}
 {"key":"bench.music.header","en":"Now playing","zh":"正在播放"}
 {"key":"bench.music.inactive","en":"No demo song sent","zh":"尚未发送演示歌曲"}
 {"key":"bench.music.line1","en":"First demo lyric line","zh":"演示歌词第一句"}
@@ -2632,7 +2596,7 @@
 {"key":"bench.timer.state.unread","en":"Timer not read yet","zh":"尚未读取计时"}
 {"key":"bench.timer.stop","en":"Stop timer","zh":"停止计时"}
 {"key":"hub.row.testBench","en":"Glasses test bench","zh":"眼镜测试台"}
-{"key":"music.status.demo","en":"Demo song from the test bench, not your Spotify","zh":"来自测试台的演示歌曲，并非你的 Spotify"}
+{"key":"music.status.demo","en":"Demo song from the test bench, not your music","zh":"来自测试台的演示歌曲，并非你的音乐"}
 {"key":"fwexport.host.full","en":"RayNeo AI 1.0.21 (1) · full","zh":"RayNeo AI 1.0.21 (1) · 完整版"}
 {"key":"ota.version.recheck","en":"Open the RayNeo app firmware page first so the glasses report their version. A readback of %@ with the last update confirmed is required.","zh":"请先打开官方固件页，让眼镜报告版本；需要读到 %@ 且上次更新已确认。"}
 {"key":"ota.authorize.host","en":"Not the full RayNeo AI 1.0.21 build with its pinned app image; not authorized.","zh":"不是带固定应用映像的 RayNeo AI 1.0.21 完整版，未授权。"}

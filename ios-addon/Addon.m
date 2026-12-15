@@ -970,7 +970,6 @@ static NSInteger ModeBeforeTestReplies;
         }];
     } else if ([key isEqual:@"knowledge"]) {TIOOpenKnowledge(self);return;}
     else if ([key isEqual:@"music"]) screen=TMMusicController();
-    else if ([key isEqual:@"spotifySignIn"]) screen=TMMusicSignInController();
     else if ([key isEqual:@"localTranslation"]) {TIOOpenLocalTranslation(self);return;}
     else if ([key isEqual:@"about"]) screen=TIOHubTextController(TIOText(@"hub.row.about"),AboutBody());
     else if ([key isEqual:@"featureCodes"]) screen=TIOHubCodesController(TIOText(@"hub.row.featureCodes"),TIOHubCatalogForProfile(TIOHostProfile()));
