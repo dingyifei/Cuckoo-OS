@@ -292,15 +292,50 @@ build_tree_zip() {
   [[ ${#zips[@]} == 1 ]] || { echo "expected exactly one StrixOS-*.zip in $out" >&2; return 1; }
   printf '%s\n' "${zips[0]}"
 }
-# The ZIP of the current firmware tree (RELEASE, build-inputs.json), for test.py's tree audit: its pinned release ZIP.
-# An emulator-only tree has no phone release and no pinned ZIP: its ZIP is this run's build in $GATE/fw-build
-# (fw-tree-pin builds it before any stage asks).
+# Whether a release in releases.json carries the tree's label (RELEASE) as its TMG package: exit 0 yes, 3 no, anything
+# else is an error. Only the owner's word puts a label there (docs/porting-flow.md).
+tree_label_released() {
+  python3 -I - "$ED/releases.json" "$REPO/firmware/RELEASE" <<'PY'
+import json,sys
+releases=json.load(open(sys.argv[1]))['releases'];label=open(sys.argv[2]).read().strip()
+sys.exit(0 if any(r['packages'][0]['label']==label for r in releases.values()) else 3)
+PY
+}
+# The ZIP of the current firmware tree (RELEASE, build-inputs.json), for fw-tree-pin's cmp and test.py's tree audit.
+# - A release carries the tree's label: that release's ZIP (phone_pins.py --tree-release and --resolve), so fw-tree-pin
+#   compares this run's build with the ZIP the phone carries, byte for byte. A label listed with another ZIP fails here
+#   ("no release carries the tree build"), and the pins stage fails on it too.
+# - No release carries it (a candidate before the owner pins it for the phone; an emulator-only tree): this run's plain
+#   build in $GATE/fw-build, which fw-tree-pin made before any stage asks. The plain build asserted archive.sha256
+#   and bytes (build.py), and fw_tree_pin_stage checks the hash again.
+# - No release carries it and the firmware half was skipped by the cache (no fw-build): the repin's copy at
+#   $TURBO_INPUTS/<label>/<archive name>, used only when its size and SHA-256 are the tree's archive pin.
 tree_zip() {
-  local emu release
+  local emu rc release label name copy
   emu=$(python3 -I "$REPO/firmware/build.py" --show emu-only) || return 1
   if [[ $emu == true ]]; then fw_tree_zip; return; fi
-  release=$(python3 -I "$PINS" --tree-release) || return 1
-  python3 -I "$PINS" --resolve "$release" --inputs "$TURBO_INPUTS"
+  rc=0; tree_label_released || rc=$?
+  if [[ $rc == 0 ]]; then
+    release=$(python3 -I "$PINS" --tree-release) || return 1
+    python3 -I "$PINS" --resolve "$release" --inputs "$TURBO_INPUTS"
+    return
+  fi
+  [[ $rc == 3 ]] || { echo 'tree_zip: cannot read releases.json or RELEASE' >&2; return 1; }
+  if [[ -d $GATE/fw-build ]]; then fw_tree_zip; return; fi
+  label=$(tr -d '[:space:]' <"$REPO/firmware/RELEASE") || return 1
+  name=$(python3 -I "$REPO/firmware/build.py" --show archive-name) || return 1
+  copy=$TURBO_INPUTS/$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')/$name
+  [[ -f $copy ]] || { echo "tree_zip: no release carries $label, this run made no tree build (firmware half skipped), and $copy does not exist; run with --candidate, or copy the repin's ZIP there (firmware/tools/repin.sh)" >&2; return 1; }
+  tree_pin_matches "$copy" || { echo "tree_zip: $copy is not the ZIP build-inputs.json pins" >&2; return 1; }
+  printf '%s\n' "$copy"
+}
+# Whether a ZIP is the tree's pinned build: its size and SHA-256 equal build-inputs.json archive.bytes and .sha256.
+tree_pin_matches() {
+  python3 -I - "$REPO/firmware/build-inputs.json" "$1" <<'PY'
+import hashlib,json,sys
+pin=json.load(open(sys.argv[1]))['archive'];raw=open(sys.argv[2],'rb').read()
+sys.exit(0 if (len(raw),hashlib.sha256(raw).hexdigest())==(pin['bytes'],pin['sha256']) else 1)
+PY
 }
 # The releases in releases.json, in order, as a checked list: a failed read aborts the stage (an assignment keeps
 # errexit), and an empty list fails rather than silently testing nothing.
@@ -332,8 +367,11 @@ stock_package_zip() {
   label=$(stock_package_label "$1") || return 1
   [[ -z $label ]] || python3 -I "$PINS" --resolve "$1" --package "$label" --inputs "$TURBO_INPUTS"
 }
-# The tree built once, in the container, into $GATE/fw-build: a plain build (which asserts every pin) that must be the
-# tree's ZIP byte for byte, its pinned release ZIP (an emulator-only tree has none: the build is its ZIP). test.py reads
+# The tree built once, in the container, into $GATE/fw-build: a plain build, which asserts every pin, archive.sha256
+# and archive.bytes included. Its SHA-256 is checked against the archive pin again here, and when a release carries
+# the tree's label the build must also be that release's ZIP byte for byte (tree_zip). With no such release the build
+# is the tree ZIP; that a phone package under the label is this same ZIP is then the pins stage's check (phone_pins.py:
+# "is the tree label but this is not the ZIP in build-inputs.json"), from the moment a release lists it. test.py reads
 # this build (--tree-build) instead of building the tree again for battery_hook_image_test.py.
 fw_tree_pin_stage() {
   local built tree emu
@@ -344,9 +382,14 @@ fw_tree_pin_stage() {
     built=$(build_tree_zip "$GATE/fw-build") || return 1
   fi
   emu=$(python3 -I "$REPO/firmware/build.py" --show emu-only) || return 1
+  tree_pin_matches "$built" || { echo "the tree builds $(basename "$built"), whose size or SHA-256 is not build-inputs.json archive" >&2; return 1; }
   tree=$(tree_zip) || return 1
   cmp "$built" "$tree" || { echo "the tree builds $(basename "$built"), which is not the tree ZIP $tree" >&2; return 1; }
-  if [[ $emu == true ]]; then echo 'emulator-only tree: no pinned release ZIP; the build is the tree ZIP'; fi
+  if [[ $emu == true ]]; then
+    echo 'emulator-only tree: no pinned release ZIP; the build is the tree ZIP'
+  elif [[ $built == "$tree" ]]; then
+    echo "no release in releases.json carries $(tr -d '[:space:]' <"$REPO/firmware/RELEASE"): the build is the tree ZIP (archive pin checked)"
+  fi
   printf 'tree build %s\nequals %s\nsha256 %s\n' "$built" "$tree" "$(shasum -a 256 "$built" | cut -d' ' -f1)"
 }
 # The cache decision for both halves (scripts/gate_cache.py check). The keys are computed at every level, so a
