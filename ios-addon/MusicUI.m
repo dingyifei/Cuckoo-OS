@@ -141,7 +141,8 @@
     TMPlayer *player = TMPlayer.shared;
     NSDictionary *song = player.song;
     NSString *artist = [song[@"artist"] isKindOfClass:NSString.class] ? song[@"artist"] : @"";
-    NSString *detail = [NSString stringWithFormat:@"%@ · %@ / %@", artist, [self clockString:player.position], [self clockString:player.duration]];
+    // No-break spaces: a wrapped line keeps the position and the length together.
+    NSString *detail = [NSString stringWithFormat:@"%@ · %@\u00a0/\u00a0%@", artist, [self clockString:player.position], [self clockString:player.duration]];
     if (song && self.glassesSong) detail = [NSString stringWithFormat:@"%@ · %@", TIOText(@"music.source.otherApp"), detail];
     return detail;
 }
