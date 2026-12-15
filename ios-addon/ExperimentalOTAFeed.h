@@ -17,6 +17,18 @@
 // Bounded loopback HTTP round-trip; call off main, never authorizes anything.
 - (BOOL)checkHealth;
 @end
+// status also carries foreignRequests (requests on the query addresses that are neither a firmware check nor an app
+// check, or name a field twice), otherVersionQueries (firmware checks for
+// glasses the selected package does not accept, answered with no offer) and lastForeignRequest (kind, route, field
+// names). In a wire-log build (TIO_WIRE_LOG=1) every request but the health probe is recorded as a native note
+// ota.feed.request (TIOOTAFeedRequestRecord) and its answer as ota.feed.reply (TIOOTAFeedReplyRecord).
+// The request as the wire log keeps it: method, route (query-a, query-b, download, download-stale, other), sizes,
+// header names, and for a query each field by name, with its value only for packageType, packageName, versionCode,
+// appVersion, glassesType, deviceType and glassesOsVersion and its length for every other field; a download's Range.
+FOUNDATION_EXPORT NSDictionary *TIOOTAFeedRequestRecord(NSString *method, NSString *target, NSDictionary *headers, NSUInteger requestBytes, NSString *token, NSString *kind);
+// The answer: status, body size, whether an update was offered and the fields we set (the download address as
+// http://127.0.0.1:<port>/p/<token>/<file>), and a download's Content-Range.
+FOUNDATION_EXPORT NSDictionary *TIOOTAFeedReplyRecord(NSInteger status, NSUInteger bodyBytes, NSDictionary *response, NSDictionary *extra);
 // Opt-in package marker plus exact host/path checks; normal builds never listen.
 void TIOStartExperimentalOTAFeedIfMarked(void);
 NSDictionary *TIOExperimentalOTAFeedStatus(void);

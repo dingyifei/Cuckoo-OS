@@ -9,6 +9,9 @@
 #import "ExperimentalOTAGuard.h"
 #import <TargetConditionals.h>
 #import <CommonCrypto/CommonDigest.h>
+#if TIO_WIRE_LOG
+#import "WireLog.h"
+#endif
 #if TARGET_OS_IPHONE
 #import <UIKit/UIKit.h>
 #endif
@@ -32,14 +35,74 @@ static NSString *ModifiedDescription(NSDictionary *package){
     return [NSString stringWithFormat:@"PRIVATE EXPERIMENT: %@ modified, other %lu payloads unchanged. Runtime unverified.",[changed componentsJoinedByString:@" and "],(unsigned long)same];
 }
 static NSArray<NSString *> *QueryPaths(void){return @[@"/g/xxxxxxxA78p2M",@"/g/xxxxxxxxxxCCXhB"];}
-// codes: the accepted current-version query codes of the selected package.
-static NSString *QueryKind(NSString *target,NSArray *codes){
+// The query fields of a request target, in order, or nil when the target cannot be read or names a field twice.
+static NSArray<NSURLQueryItem *> *QueryItems(NSString *target){
     NSURLComponents *u=[NSURLComponents componentsWithString:[@"http://127.0.0.1" stringByAppendingString:[target stringByReplacingOccurrencesOfString:@"+" withString:@"%20"]]];
-    NSMutableDictionary *params=[NSMutableDictionary new];
-    for(NSURLQueryItem *item in u.queryItems){if(params[item.name])return @"invalid";params[item.name]=item.value?:@"";}
-    if([params[@"packageType"] isEqual:@"firmware"]&&[params[@"packageName"] isEqual:@"strix OS"]&&[params[@"glassesType"] isEqual:@"S3"]&&[params[@"deviceType"] isEqual:@"iOS"]&&[codes isKindOfClass:NSArray.class]&&params[@"versionCode"]&&[codes containsObject:params[@"versionCode"]])return @"firmware";
+    if(!u)return nil;NSMutableSet *seen=[NSMutableSet new];
+    for(NSURLQueryItem *item in u.queryItems){if([seen containsObject:item.name])return nil;[seen addObject:item.name];}
+    return u.queryItems?:@[];
+}
+// codes: the accepted current-version query codes of the selected package. "firmware" is a firmware check for glasses
+// the package accepts; "firmware-other" the same check for any other version (answered with no offer); "app" an app
+// check; "invalid" (a field twice, an unreadable target) and "unknown" (any other shape) are requests this server does
+// not recognise.
+static NSString *QueryKind(NSString *target,NSArray *codes){
+    NSArray<NSURLQueryItem *> *items=QueryItems(target);if(!items)return @"invalid";
+    NSMutableDictionary *params=[NSMutableDictionary new];for(NSURLQueryItem *item in items)params[item.name]=item.value?:@"";
+    if([params[@"packageType"] isEqual:@"firmware"]&&[params[@"packageName"] isEqual:@"strix OS"]&&[params[@"glassesType"] isEqual:@"S3"]&&[params[@"deviceType"] isEqual:@"iOS"]&&params[@"versionCode"])
+        return [codes isKindOfClass:NSArray.class]&&[codes containsObject:params[@"versionCode"]]?@"firmware":@"firmware-other";
     if([params[@"packageType"] isEqual:@"app"])return @"app";
     return @"unknown";
+}
+static BOOL ForeignKind(NSString *kind){return [kind isEqual:@"unknown"]||[kind isEqual:@"invalid"];}
+// The request fields whose values the wire log may keep: what the app says it is and what it asks for. Every other
+// field (sn, cu, fv and anything new) is kept by name and length only.
+static NSSet<NSString *> *ReadableFields(void){
+    static NSSet *s;static dispatch_once_t once;
+    dispatch_once(&once,^{s=[NSSet setWithArray:@[@"packageType",@"packageName",@"versionCode",@"appVersion",@"glassesType",@"deviceType",@"glassesOsVersion"]];});
+    return s;
+}
+static NSString *Clip(NSString *s,NSUInteger n){if(![s isKindOfClass:NSString.class])return @"";NSMutableString *o=[NSMutableString new];
+    for(NSUInteger i=0;i<s.length&&o.length<n;i++){unichar c=[s characterAtIndex:i];[o appendFormat:@"%C",(unichar)(c>=0x20&&c<0x7f?c:'?')];}return o;}
+// The route a request took, never the raw target: the two query addresses, a download (with the token taken out), the
+// health probe, or "other" with the target's length.
+static NSString *Route(NSString *path,NSString *token,NSString *folder){
+    if([path isEqual:QueryPaths()[0]])return @"query-a";if([path isEqual:QueryPaths()[1]])return @"query-b";
+    if([path isEqual:@"/__tio_health"])return @"health";
+    if([path hasPrefix:@"/p/"])return token.length&&[path isEqual:[NSString stringWithFormat:@"/p/%@/%@.zip",token,folder]]?@"download":@"download-stale";
+    return @"other";
+}
+NSDictionary *TIOOTAFeedRequestRecord(NSString *method,NSString *target,NSDictionary *headers,NSUInteger requestBytes,NSString *token,NSString *kind){
+    NSString *path=[[target?:@"" componentsSeparatedByString:@"?"] firstObject];NSString *route=Route(path,token,TIO_FW_OTA_FOLDER);
+    NSMutableDictionary *r=[@{@"method":Clip(method,8),@"route":route,@"requestBytes":@(requestBytes),@"targetLength":@(target.length)} mutableCopy];
+    if(kind.length)r[@"kind"]=kind;
+    NSMutableArray *names=[NSMutableArray new];for(NSString *h in [headers.allKeys sortedArrayUsingSelector:@selector(compare:)])if(names.count<32)[names addObject:Clip(h,40)];
+    r[@"headerNames"]=names;
+    if([route hasPrefix:@"query"]){
+        NSArray<NSURLQueryItem *> *items=QueryItems(target);NSMutableArray *fields=[NSMutableArray new];
+        for(NSURLQueryItem *item in items?:@[]){if(fields.count>=32)break;
+            NSString *name=Clip(item.name,40),*value=item.value?:@"";
+            if([ReadableFields() containsObject:item.name])[fields addObject:@{@"name":name,@"value":Clip(value,64)}];
+            else [fields addObject:@{@"name":name,@"length":@(value.length)}];}
+        r[@"fields"]=fields;if(!items)r[@"fieldsUnreadable"]=@YES;
+    }
+    NSString *range=headers[@"range"];
+    if([route hasPrefix:@"download"]&&[range isKindOfClass:NSString.class])r[@"range"]=Clip(range,40);
+    return r;
+}
+NSDictionary *TIOOTAFeedReplyRecord(NSInteger status,NSUInteger bodyBytes,NSDictionary *response,NSDictionary *extra){
+    NSMutableDictionary *r=[@{@"status":@(status),@"bodyBytes":@(bodyBytes)} mutableCopy];
+    id data=response[@"data"];
+    if([response isKindOfClass:NSDictionary.class]&&!response[@"alive"]){
+        r[@"offered"]=@([data isKindOfClass:NSDictionary.class]);
+        if([data isKindOfClass:NSDictionary.class]){NSMutableDictionary *d=[NSMutableDictionary new];
+            for(NSString *k in @[@"taskName",@"appName",@"packageName",@"versionName",@"versionCode",@"upgradeType",@"userScope",@"apkSize",@"apkMd5",@"updateDesc"])if(data[k])d[k]=data[k];
+            // The download address carries the window's one-time token: kept as its shape only.
+            NSString *url=data[@"downloadUrl"];if([url isKindOfClass:NSString.class])d[@"downloadUrl"]=[NSString stringWithFormat:@"http://127.0.0.1:<port>/p/<token>/%@",Clip(url.lastPathComponent,64)];
+            r[@"data"]=d;}
+    }
+    if(extra[@"Content-Range"])r[@"contentRange"]=Clip(extra[@"Content-Range"],60);
+    return r;
 }
 static BOOL SendAll(int fd,NSData *data){const uint8_t *p=data.bytes;NSUInteger n=data.length;while(n){ssize_t k=send(fd,p,MIN(n,65536),0);if(k<0&&errno==EINTR)continue;if(k<=0)return NO;p+=k;n-=(NSUInteger)k;}return YES;}
 static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictionary *extra,BOOL head){
@@ -62,6 +125,10 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
     NSTimeInterval _deadline;
     NSUInteger _queries, _downloads, _rejected;
     NSUInteger _firmwareQueries, _appQueries, _unknownQueries;
+    // Requests on the query addresses this server does not recognise (unknown or invalid), counted for the life of the
+    // process, and the field names of the last one.
+    NSUInteger _foreignRequests, _otherVersionQueries;
+    NSDictionary *_lastForeignRequest;
 }
 - (instancetype)init{if((self=[super init])){_queue=dispatch_queue_create("io.turboio.ota.loopback",DISPATCH_QUEUE_SERIAL);_listenerFD=-1;_healthNonce=NSUUID.UUID.UUIDString;}return self;}
 - (uint16_t)port{@synchronized(self){return _port;}}
@@ -148,9 +215,10 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
     // Never use that platform-dependent flag to restart/disarm a live source.
     // Lifecycle ownership is local; real availability is the HTTP health probe.
     BOOL live=_listener!=nil&&_listenerFD>=0;
-    return @{@"running":@(live),@"port":@(_port),@"armed":@(_archive!=nil),@"package":_archive?_package[@"name"]:@"",@"remainingSeconds":@(_archive?MAX(0,ceil(_deadline-NSProcessInfo.processInfo.systemUptime)):0),@"queryCount":@(_queries),@"firmwareQueries":@(_firmwareQueries),@"appQueries":@(_appQueries),@"unknownQueries":@(_unknownQueries),@"downloadRequests":@(_downloads),@"rejectedCount":@(_rejected),@"armingCompiledIn":@(TIO_OTA_FEED_ARMING_ENABLED),@"runtimeValidated":@NO};}}
+    return @{@"running":@(live),@"port":@(_port),@"armed":@(_archive!=nil),@"package":_archive?_package[@"name"]:@"",@"remainingSeconds":@(_archive?MAX(0,ceil(_deadline-NSProcessInfo.processInfo.systemUptime)):0),@"queryCount":@(_queries),@"firmwareQueries":@(_firmwareQueries),@"appQueries":@(_appQueries),@"unknownQueries":@(_unknownQueries),@"downloadRequests":@(_downloads),@"rejectedCount":@(_rejected),@"foreignRequests":@(_foreignRequests),@"otherVersionQueries":@(_otherVersionQueries),@"lastForeignRequest":_lastForeignRequest?:@{},@"armingCompiledIn":@(TIO_OTA_FEED_ARMING_ENABLED),@"runtimeValidated":@NO};}}
 - (void)handleClient:(int)fd{
-    // Headers and query may contain account/device identifiers. Never log or persist them.
+    // Headers and query may contain account/device identifiers. Never log or persist them; the wire-log build keeps
+    // header names, field names and lengths, and only the ReadableFields values (TIOOTAFeedRequestRecord).
     NSMutableData *request=[NSMutableData new];NSData *end=[@"\r\n\r\n" dataUsingEncoding:NSASCIIStringEncoding];NSTimeInterval until=NSProcessInfo.processInfo.systemUptime+2;
     while(request.length<16384&&NSProcessInfo.processInfo.systemUptime<until){uint8_t bytes[2048];ssize_t n=recv(fd,bytes,MIN(sizeof(bytes),16384-request.length),0);if(n<=0)break;[request appendBytes:bytes length:(NSUInteger)n];if([request rangeOfData:end options:0 range:NSMakeRange(0,request.length)].location!=NSNotFound)break;}
     NSString *text=[[NSString alloc]initWithData:request encoding:NSUTF8StringEncoding];NSRange terminator=[text rangeOfString:@"\r\n\r\n"];
@@ -160,8 +228,14 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
     for(NSUInteger i=1;i<lines.count;i++){NSString *line=lines[i];NSRange colon=[line rangeOfString:@":"];if(colon.location==NSNotFound||colon.location==0){valid=NO;break;}NSString *name=[[line substringToIndex:colon.location] lowercaseString];if(headers[name])valid=NO;headers[name]=[[line substringFromIndex:colon.location+1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];}
     NSString *method=first.count?first[0]:@"",*target=first.count>1?first[1]:@"";
     BOOL head=[method isEqual:@"HEAD"];
-    NSDictionary *response=nil;NSData *body=nil;NSString *mime=@"application/json";NSInteger code=200;NSDictionary *extra=@{};
+    NSDictionary *response=nil;NSData *body=nil;NSString *mime=@"application/json";NSInteger code=200;NSDictionary *extra=@{};NSString *queryKind=nil;
+#if TIO_WIRE_LOG
+    NSString *tokenAtRequest=nil;
+#endif
     @synchronized(self){[self expireLocked];
+#if TIO_WIRE_LOG
+        tokenAtRequest=_token;
+#endif
         if(!valid||![headers[@"host"] isEqual:[NSString stringWithFormat:@"127.0.0.1:%u",_port]]||headers[@"transfer-encoding"]||(headers[@"content-length"]&&![headers[@"content-length"] isEqual:@"0"]))code=400;
         else if(![method isEqual:@"GET"]&&!head)code=405;
         else if([target isEqual:@"/__tio_health"])response=@{@"alive":@YES,@"instance":_healthNonce};
@@ -170,6 +244,13 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
             // An open window serves its own package, which is the selected one (expireLocked closed it otherwise).
             NSDictionary *package=_archive?_package:TIOOTASelectedPackage();
             NSString *kind=QueryKind(target,package[@"acceptQueryCodes"]);if([kind isEqual:@"firmware"])_firmwareQueries++;else if([kind isEqual:@"app"])_appQueries++;else _unknownQueries++;
+            queryKind=kind;
+            if([kind isEqual:@"firmware-other"])_otherVersionQueries++;
+            // A request this server does not recognise is counted and remembered (by field names only) for the rest
+            // of the process.
+            if(ForeignKind(kind)){_foreignRequests++;NSMutableArray *names=[NSMutableArray new];
+                for(NSURLQueryItem *item in QueryItems(target)?:@[])if(names.count<32)[names addObject:Clip(item.name,40)];
+                _lastForeignRequest=@{@"kind":kind,@"route":Route([[target componentsSeparatedByString:@"?"] firstObject],nil,TIO_FW_OTA_FOLDER),@"fieldNames":names};}
             if(_archive&&[kind isEqual:@"firmware"]){
                 // The name and text RayNeo shows for the update: the stock package is named as plain stock firmware.
                 BOOL stock=[package[@"kind"] isEqual:@"STOCK"];
@@ -196,6 +277,19 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
     }
     if(response)body=[NSJSONSerialization dataWithJSONObject:response options:0 error:nil];
     Reply(fd,code,body?:[NSData data],mime,extra,head);
+#if TIO_WIRE_LOG
+    // The update check as RayNeo's app makes it and our reply (C40 recording): routes, field names, the readable
+    // fields' values, lengths for the rest, header names, sizes and ranges. No query values beyond ReadableFields, no
+    // token, no address. The health probe is our own and is not recorded.
+    if(![target isEqual:@"/__tio_health"]){
+        NSDictionary *req=TIOOTAFeedRequestRecord(method,target,headers,request.length,tokenAtRequest,queryKind);
+        TIOWireLogNativeNote(@"ota.feed.request",req);
+        NSMutableDictionary *rep=[TIOOTAFeedReplyRecord(code,head?0:body.length,response,extra) mutableCopy];rep[@"route"]=req[@"route"];
+        TIOWireLogNativeNote(@"ota.feed.reply",rep);
+    }
+#else
+    (void)queryKind;
+#endif
     TIORefreshExperimentalOTAReport();
 }
 @end
