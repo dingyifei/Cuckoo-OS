@@ -192,6 +192,12 @@ int main(int argc,char **argv){@autoreleasepool{
  shown=player.shownPlaying;[player pressControl:0];CHECK([Asked.lastObject isEqual:Op(shown?TMQ_RC_PAUSE:TMQ_RC_PLAY,TMQ_FROM_PHONE)]);
  Answer(shown?TMQ_RC_PAUSE:TMQ_RC_PLAY,TMQ_FROM_PHONE,TIOMediaRemoteFailed);
  [player pressControl:2];[player pressControl:-2];CHECK(Asked.count==asked7d+4);
+ // The row's state, not the song's: an accepted Play or Pause shows at once while the song has not followed yet (under 3 s), and
+ // the next press sends the other one, by what the row shows.
+ OwnerTime+=20;BOOL song=player.playing;CHECK(player.shownPlaying==song);[player pressControl:0];
+ CHECK([Asked.lastObject isEqual:Op(song?TMQ_RC_PAUSE:TMQ_RC_PLAY,TMQ_FROM_PHONE)]);Answer(song?TMQ_RC_PAUSE:TMQ_RC_PLAY,TMQ_FROM_PHONE,TIOMediaRemoteOK);
+ CHECK(player.playing==song&&player.shownPlaying==!song);[player pressControl:0];
+ CHECK(Asked.count==asked7d+6&&[Asked.lastObject isEqual:Op(song?TMQ_RC_PLAY:TMQ_RC_PAUSE,TMQ_FROM_PHONE)]);Answer(song?TMQ_RC_PLAY:TMQ_RC_PAUSE,TMQ_FROM_PHONE,TIOMediaRemoteOK);
  printf("link drop with Play out: rolled back, the row shows play, one press plays; lens keys not sent: a 3 s note\n");
  // 8. A song that is not from the glasses (here: none) sends no op 3 from the buttons.
  OwnerTime+=20;Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(0.05);
