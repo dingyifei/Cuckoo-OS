@@ -129,6 +129,28 @@ int main(void){@autoreleasepool{
     NSDictionary *kept=TIORemindersStateAfterPush(nil,daily,1);assert([TIORemindersStateDecode(TIORemindersStateEncode(kept)) isEqual:kept]);
     assert([TIORemindersPlan(@[R(@"z",@"",@"z",NO,@{@"occurrence":@5})],now,Cal(),0)[@"invalid"] isEqual:@1]);
 
+    // Done rows the push would leave behind (the glasses append back absent done rows): every done row the plan does
+    // not carry, with or without an offline time; never an open row, never a row the plan carries.
+    NSString *gone1=[@(TIORemindersEventID(@"x:EGONE")) stringValue];    // ticked offline, then deleted on the phone
+    NSString *older=[@(TIORemindersEventID(@"x:EE")) stringValue];       // "done yesterday": the plan leaves it out
+    NSDictionary *held=@{@"items":@[
+        @{@"wireId":gone1,@"status":@1,@"rawOfflineTime":[@(after) stringValue]},
+        @{@"wireId":older,@"status":@1},                                    // no offline time: kept by keepForPage
+        @{@"wireId":@"9223372036854775807",@"status":@1},                   // a stock row, not ours: the list is ours now
+        @{@"wireId":Wire(plan,@"d"),@"status":@1},                          // done today, carried as a done row
+        @{@"wireId":Wire(plan,@"c"),@"status":@1,@"rawOfflineTime":@"1"},   // carried (open): the present-row rule, not this one
+        @{@"wireId":@"424242",@"status":@0},                                // open and absent: the type 6 drops it
+        @{@"wireId":gone1,@"status":@1},                                    // the same row again (a reply merged from two batches): once
+        @{@"wireId":@"0",@"status":@1}]};                                   // ID 0 is no event: never in a type 7
+    assert(!Wire(plan,@"e")&&!plan[@"map"][gone1]&&!plan[@"map"][older]);
+    NSArray *stale=TIORemindersStaleDone(held,plan);
+    NSArray *want=[@[@(strtoull(gone1.UTF8String,NULL,10)),@(strtoull(older.UTF8String,NULL,10)),@9223372036854775807ULL]
+                   sortedArrayUsingSelector:@selector(compare:)];
+    assert([stale isEqual:want]);
+    NSArray *deletes=TIOTodoDeleteBodies(stale,7);
+    assert(deletes.count==1&&[deletes[0][@"eventIDList"] isEqual:want]);
+    assert([TIORemindersStaleDone(@{@"items":@[]},plan) isEqual:@[]]&&[TIORemindersStaleDone(@{},@{}) isEqual:@[]]);
+
     // State.
     assert(TIORemindersNeedsPush(nil,plan,NO));
     NSDictionary *s1=TIORemindersStateAfterPush(nil,plan,TIORemindersNextChunk(nil));
@@ -149,5 +171,5 @@ int main(void){@autoreleasepool{
                            @"{\"v\":1,\"fp\":\"\",\"day\":\"\",\"chunk\":1,\"map\":{\"1\":{\"id\":\"a\",\"ext\":\"\",\"more\":\"\"}},\"prev\":{}}"])
         assert(!TIORemindersStateDecode([bad dataUsingEncoding:NSUTF8StringEncoding]));
     assert(TIORemindersStateDecode([@"{\"v\":1,\"fp\":\"\",\"day\":\"\",\"chunk\":0,\"map\":{},\"prev\":{}}" dataUsingEncoding:NSUTF8StringEncoding]));
-    puts("PASS: reminders model; stable 53-bit IDs, title clamps on whole characters, order and caps, done-today rows, tick and offline write-back, sync state. Synthetic data only.");
+    puts("PASS: reminders model; stable 53-bit IDs, title clamps on whole characters, order and caps, done-today rows, tick and offline write-back, stale done rows, sync state. Synthetic data only.");
 }return 0;}

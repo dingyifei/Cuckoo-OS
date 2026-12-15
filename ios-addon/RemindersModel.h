@@ -56,6 +56,17 @@ FOUNDATION_EXPORT NSDictionary *_Nullable TIORemindersTickWrite(NSDictionary *ti
 // of 10^11 or more is taken as milliseconds). A repeating reminder that has moved on to another date is left alone.
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIORemindersOfflineWrites(NSDictionary *reply,NSDictionary *map,NSDictionary *byID);
 
+// Done rows a full push would leave on the glasses. A type 6 does not only carry the list: the glasses append back
+// every row they hold as done that is absent from the batch, when that row has an offline time or while their
+// keepForPage flag is set (stock 1.0.6.11, survey 06a A2 and its check). So a reminder ticked offline and then deleted
+// on the phone, or one completed before today, would come back as a done row and stay. keepForPage cannot be seen from
+// the phone, so every done row of the reply that `plan` does not carry counts, with or without an offline time and
+// whoever sent it. Open rows do not: the type 6 drops them. Returns their eventIDs as NSNumbers, ascending and unique,
+// for TIOTodoDeleteBodies (type 7, which erases by ID whatever the status) right after the push. `reply` is
+// TIOTodoQueryReply's dictionary with the items of every batch of one answer; `plan` is the TIORemindersPlan pushed,
+// taken after TIORemindersOfflineWrites was applied (a ticked reminder is then a done-today row the plan carries).
+FOUNDATION_EXPORT NSArray<NSNumber *> *TIORemindersStaleDone(NSDictionary *reply,NSDictionary *plan);
+
 // The addon's sync state, stored as a small JSON file in the app's own Library: version 1, the last pushed fingerprint
 // and day, the last chunkId, the map of the last push and of the one before it (a late tick on an older ID still
 // maps). No titles. Decode returns nil for anything malformed or oversized; the caller then starts from nothing.

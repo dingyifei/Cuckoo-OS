@@ -163,6 +163,18 @@ NSArray<NSDictionary *> *TIORemindersOfflineWrites(NSDictionary *reply,NSDiction
     }
     return out;
 }
+NSArray<NSNumber *> *TIORemindersStaleDone(NSDictionary *reply,NSDictionary *plan){
+    NSMutableSet *carried=[NSMutableSet set];
+    for(NSDictionary *row in plan[@"rows"])if([row[@"eventID"] isKindOfClass:NSNumber.class])[carried addObject:[row[@"eventID"] stringValue]];
+    NSMutableSet *stale=[NSMutableSet set];
+    for(NSDictionary *item in reply[@"items"]){
+        NSString *wire=item[@"wireId"];
+        if(![item[@"status"] isEqual:@1]||![wire isKindOfClass:NSString.class]||[carried containsObject:wire])continue;
+        unsigned long long v=strtoull(wire.UTF8String,NULL,10);   // TIOTodoQueryReply keeps only decimals up to 2^63-1
+        if(v)[stale addObject:@(v)];
+    }
+    return [stale.allObjects sortedArrayUsingSelector:@selector(compare:)];
+}
 static BOOL Decimal(NSString *s){
     return [s isKindOfClass:NSString.class]&&s.length&&s.length<=19&&!(s.length>1&&[s hasPrefix:@"0"])&&
         [s rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"0123456789"] invertedSet]].location==NSNotFound;
