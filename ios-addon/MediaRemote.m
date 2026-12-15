@@ -27,8 +27,9 @@ static BOOL Command(uint8_t c){return c==TMQ_RC_PLAY||c==TMQ_RC_PAUSE||c==TMQ_RC
 - (void)forget{
  // A command still out on a link that ends (a drop, another peer, an unlatch) is settled first: NoAnswer, since the glasses may
  // still have written it. Whoever shows it (the row's symbol, VoiceOver) rolls back instead of waiting for an answer that will
- // never count.
- if(_lastRequest&&(_request||_waitingLate)){_request=0;_waitingLate=NO;[self settle:TIOMediaRemoteNoAnswer result:-1 status:0xff late:NO];}
+ // never count. A command waiting for TMR_LATE has had its NoAnswer already (the glasses' TMR_NO_ANSWER or the phone's own
+ // time): it is only forgotten, so VoiceOver hears the one answer once.
+ if(_lastRequest&&_request){_request=0;_waitingLate=NO;[self settle:TIOMediaRemoteNoAnswer result:-1 status:0xff late:NO];}
  _epoch++;_support=TIOMediaRemoteUnknown;_flags=_live=0;_supported=0;_knownAt=0;_probe=0;_probing=NO;
  _request=_lastRequest=0;_waitingLate=NO;_last=nil;
 }

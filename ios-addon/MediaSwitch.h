@@ -44,8 +44,9 @@ BOOL TIOMediaConsume(NSDictionary *);
 /* The connected glasses reported TD_CAP_PHONE_MEDIA on this link (latched: see MediaRuntime.m). Main queue only. */
 BOOL TIOMediaSupported(void);
 /* Why TIOMediaSupported() is NO, for the Music page's status line: @"notConnected" (no glasses on a live link), @"firmware" (a
- * fresh status from these glasses without the media bit: stock, TMG23 or older), @"checking" (connected, no status read yet);
- * nil when supported. */
+ * status of these glasses on this link without the media bit, TMG23 or older, kept after it ages out; or no answer to the first
+ * status ask within its 3 s limit: stock firmware never answers it), @"checking" (connected, the first ask not yet sent or
+ * still inside its limit); nil when supported. */
 NSString *TIOMediaUnsupportedReason(void);
 /* The glasses' stored switch: the current glasses' last reply, else on. The phone keeps no copy (C38). */
 BOOL TIOMediaSwitchOn(void);

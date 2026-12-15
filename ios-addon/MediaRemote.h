@@ -83,8 +83,9 @@ FOUNDATION_EXPORT const double TIOMediaRemoteLateSeconds;    // 10: the wait for
 - (BOOL)send:(uint8_t)command origin:(uint8_t)origin;
 /* YES for every op 3 TMR: reply (ours), matched or not. */
 - (BOOL)consume:(NSDictionary *)event;
-/* A new link: support Unknown, the probe forgotten, and a command still out settled as NoAnswer (answered is called) before it is
- * forgotten; late answers for the old link no longer count. A peer change does the same. */
+/* A new link: support Unknown, the probe forgotten, and a command still out with no answer yet settled as NoAnswer (answered is
+ * called) before it is forgotten; one waiting for TMR_LATE, already answered NoAnswer, is only forgotten. Late answers for the old
+ * link no longer count. A peer change does the same. */
 - (void)reset;
 @end
 /* An op 3 TMR: reply, decoded (op 3 only). */

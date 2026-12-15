@@ -470,6 +470,10 @@
     "tests/MusicControlsRowTests.m": {
       "status": "run",
       "group": "music-controls-row"
+    },
+    "tests/MusicPanelTests.m": {
+      "status": "run",
+      "group": "music-panel"
     }
   }
 }

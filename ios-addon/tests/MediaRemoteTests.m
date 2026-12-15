@@ -136,8 +136,9 @@ static void LinkTests(void){
  // 8d. BUSY: the command is done here and never sent again by the phone; the user's next press goes as a NEW request id (a same-id
  //     retry could get the glasses' cached BUSY forever).
  CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);TMQCommand busy=WireAt(Wire.count-1);
- CHECK([l consume:Reply(LinkPeer,busy,TMR_BUSY,0xff,Listed,0x1f)]);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteBusy);
- sent=Wire.count;Advance(600);CHECK(Wire.count==sent);
+ sent=Wire.count;   // counted before the BUSY is taken: a resend made while taking it (the same id, at once) counts too
+ CHECK([l consume:Reply(LinkPeer,busy,TMR_BUSY,0xff,Listed,0x1f)]);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteBusy&&Wire.count==sent);
+ Advance(600);CHECK(Wire.count==sent);
  CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);c=WireAt(Wire.count-1);CHECK(c.request!=busy.request&&c.command==busy.command);
  CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]&&!l.busy);
  printf("TMG25 fix contract: STALE/0xfe keeps the command's state until LATE or the phone's time; BUSY never resent, the next press a new id\n");
@@ -152,17 +153,22 @@ static void LinkTests(void){
  { TMRReply s0={.request=c.request,.op=TMQ_QUERY,.on=1,.result=TMR_OK,.live=TMR_LIVE_RUNNING};uint8_t raw[32],w[74];tmr_encode(raw,&s0);tms_carrier(w,raw,true);
    NSDictionary *op0=@{@"eventType":@"messageReceived",@"message":@{@"deviceId":LinkPeer,@"businessId":@15,@"payload":[NSData dataWithBytes:w length:74]}};CHECK(![l consume:op0]); }
  CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]&&!l.busy);
- // 10. A new link forgets: support Unknown, and an answer for the old link no longer counts. A command still out is settled first
- //     as NoAnswer (one outcome posted), so whoever shows it rolls back.
+ // 10. A new link forgets: support Unknown, and an answer for the old link no longer counts. A command still out with no answer
+ //     is settled first as NoAnswer (one outcome posted), so whoever shows it rolls back.
  CHECK([l send:TMQ_RC_PLAY origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);outcomes=Outcomes.count;
  [l reset];CHECK(l.support==TIOMediaRemoteUnknown&&!l.busy&&!l.last);
  CHECK(Outcomes.count==outcomes+1&&[Outcomes.lastObject[@"outcome"] isEqual:@(TIOMediaRemoteNoAnswer)]&&[Outcomes.lastObject[@"request"] isEqual:@(c.request)]);
  CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]);CHECK(l.support==TIOMediaRemoteUnknown&&Outcomes.count==outcomes+1);
  Advance(600);CHECK(Outcomes.count==outcomes+1);   // the old command's timer is void too
  [l reset];CHECK(Outcomes.count==outcomes+1);   // nothing out: a reset posts nothing
- //     The same while waiting for TMR_LATE after NO_ANSWER.
- l=Supported(Listed,0x1f);CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);c=WireAt(1);CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]);
- outcomes=Outcomes.count;[l reset];CHECK(Outcomes.count==outcomes+1&&[Outcomes.lastObject[@"outcome"] isEqual:@(TIOMediaRemoteNoAnswer)]&&!l.busy);
+ //     While waiting for TMR_LATE after the glasses' NO_ANSWER, the NoAnswer was posted already: the reset frees the link and posts
+ //     no second one (VoiceOver hears the answer once).
+ l=Supported(Listed,0x1f);CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);c=WireAt(1);outcomes=Outcomes.count;
+ CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]&&l.busy);CHECK(Outcomes.count==outcomes+1&&[Outcomes.lastObject[@"outcome"] isEqual:@(TIOMediaRemoteNoAnswer)]);
+ [l reset];CHECK(Outcomes.count==outcomes+1&&!l.busy&&!l.last);
+ //     The same after the phone's own time and the glasses' later NO_ANSWER (R2): out until TMR_LATE, the reset posts nothing more.
+ l=Supported(Listed,0x1f);CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);c=WireAt(1);Advance(TIOMediaRemoteReplySeconds);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]&&l.busy);outcomes=Outcomes.count;[l reset];CHECK(Outcomes.count==outcomes&&!l.busy);
  // Another peer without a reset forgets as well, and settles a command out the same way.
  l=Supported(Listed,0x1f);CHECK([l send:TMQ_RC_PAUSE origin:TMQ_FROM_PHONE]);outcomes=Outcomes.count;LinkPeer=@"glasses-2";
  CHECK(l.support==TIOMediaRemoteUnknown&&Outcomes.count==outcomes+1&&[Outcomes.lastObject[@"outcome"] isEqual:@(TIOMediaRemoteNoAnswer)]);

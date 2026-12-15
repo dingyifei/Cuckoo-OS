@@ -7,7 +7,8 @@
 // from acting for 10 s; a refused Play or Pause rolls the symbol back; an accepted one stays until the song follows or 3 s.
 // VoiceOver hears a phone button's Next or Previous and every answer that did not act. While a command is out, or when the
 // playing app's list lacks a command, its button is disabled. A lens key's answer shows on the status line too, unannounced.
-// The remote link is faked here (MediaRemote.m has its own group, media-remote). No request reaches the network: lyrics answer
+// The remote link is faked here (MediaRemote.m has its own group, media-remote), except in 7c, where a real TIOMediaRemoteLink
+// answers, so a link that ends goes through its own settle. No request reaches the network: lyrics answer
 // at once with none, covers are off. MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h.
 #import "MusicPlayer.h"
 #import "MusicBridge.h"
@@ -56,11 +57,26 @@ NSDictionary *TIOMediaNowPlaying(void){return Now;}
 TMHTTP TMDefaultHTTP(void){return ^(NSURLRequest *req,TMHTTPDone done){fprintf(stderr,"FAIL: a request for %s\n",req.URL.host.UTF8String);abort();};}
 
 // The remote link, faked: support, one command out, the iPhone's list, and every op 3 the player asked for (command, origin).
+// While Real is set (7c), the real remote link (MediaRemote.m) takes the sends instead; its answers post as the runtime posts them.
 NSNotificationName const TIOMediaRemoteDidAnswerNotification=@"TIOMediaRemoteDidAnswer";
 static TIOMediaRemoteSupport Support=TIOMediaRemoteNo;static BOOL Out;static uint16_t Mask=0x1f;static NSMutableArray<NSArray<NSNumber *> *> *Asked;
-BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){if(Support!=TIOMediaRemoteYes||Out)return NO;[Asked addObject:@[@(command),@(origin)]];Out=YES;return YES;}
-BOOL TIOMediaRemoteAllows(uint8_t command){return (Mask>>command)&1u;}
-NSDictionary *TIOMediaRemoteState(void){return @{@"support":@(Support),@"busy":@(Out)};}
+static TIOMediaRemoteLink *Real;static NSString *RealPeer;static NSMutableArray<NSData *> *RealWire;
+BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){
+ if(Real){if(![Real send:command origin:origin])return NO;[Asked addObject:@[@(command),@(origin)]];return YES;}
+ if(Support!=TIOMediaRemoteYes||Out)return NO;[Asked addObject:@[@(command),@(origin)]];Out=YES;return YES;
+}
+BOOL TIOMediaRemoteAllows(uint8_t command){return Real?[Real allows:command]:(Mask>>command)&1u;}
+NSDictionary *TIOMediaRemoteState(void){return Real?@{@"support":@(Real.support),@"busy":@(Real.busy)}:@{@"support":@(Support),@"busy":@(Out)};}
+static TMQCommand RealAt(NSUInteger i){uint8_t raw[32];TMQCommand q;CHECK(i<RealWire.count&&tms_uncarrier(RealWire[i].bytes,RealWire[i].length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_REMOTE);return q;}
+static NSDictionary *RealReply(TMQCommand q,uint8_t result,uint8_t status){
+ TMRReply r={.request=q.request,.op=TMQ_REMOTE,.result=result,.live=TMR_LIVE_RUNNING,.command=q.command,.origin=q.origin,.status=status,.flags=TMR_RC_FOUND|TMR_RC_LIST,.supported=0x1f};
+ uint8_t out[32],wire[74];tmr_encode(out,&r);tms_carrier(wire,out,true);
+ return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":RealPeer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}};
+}
+// The real link on a new link: probe answered, support Yes.
+static void RealLinkUp(void){
+ RealPeer=@"glasses-1";CHECK([Real probe]);CHECK([Real consume:RealReply(RealAt(RealWire.count-1),TMR_OK,0xff)]&&Real.support==TIOMediaRemoteYes);
+}
 
 @interface QuietLyrics:TMLyrics
 @end
@@ -174,11 +190,26 @@ int main(int argc,char **argv){@autoreleasepool{
  //    A lens key that is sent sets no note of its own (the answer does).
  NSString *before=player.status;lens.command(@{@"event":@(TM_NEXT),@"request":@302});Spin(0.02);
  CHECK(Asked.count==asked7+1&&[Asked.lastObject isEqual:Op(TMQ_RC_NEXT,TMQ_FROM_LENS)]&&[player.status isEqual:before]);[Asked removeLastObject];Out=NO;
- // 7c. A link drop with Play out: the remote link settles it as NoAnswer before it forgets (MediaRemote.m forget), so the symbol
- //     rolls back; when the feed brings the song back paused, the row shows play and one press plays.
+ // 7c. Through the real remote link (MediaRemote.m): a link drop with Play out settles it as NoAnswer before the link forgets it
+ //     (-forget), so the symbol rolls back and VoiceOver hears it once. A drop while waiting for TMR_LATE after the glasses' own
+ //     TMR_NO_ANSWER adds no second NoAnswer: still one announcement. When the feed brings the song back paused, the row shows play
+ //     and one press plays.
  OwnerTime+=20;Publish(@"Song One",NO);CHECK(!player.shownPlaying);
- [player play:!player.shownPlaying];CHECK([Asked.lastObject isEqual:Op(TMQ_RC_PLAY,TMQ_FROM_PHONE)]&&player.shownPlaying);
- Answer(TMQ_RC_PLAY,TMQ_FROM_PHONE,TIOMediaRemoteNoAnswer);   // what -forget posts for the command out
+ RealWire=[NSMutableArray new];
+ Real=[[TIOMediaRemoteLink alloc]initWithPeer:^{return RealPeer;} allowed:^BOOL{return YES;} clock:^{return OwnerTime;}
+   after:^(double seconds,dispatch_block_t block){(void)seconds;(void)block;} send:^BOOL(NSData *data){[RealWire addObject:data];return YES;}];
+ Real.answered=^(NSDictionary *last){[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaRemoteDidAnswerNotification object:nil userInfo:last];};
+ RealLinkUp();NSUInteger heard=Announced.count;
+ [player play:!player.shownPlaying];CHECK([Asked.lastObject isEqual:Op(TMQ_RC_PLAY,TMQ_FROM_PHONE)]&&player.shownPlaying&&Real.busy);
+ RealPeer=nil;[Real reset];Spin(0.02);   // the link drops (the runtime's Unlatch resets the link)
+ CHECK(!Real.busy&&!player.shownPlaying&&Announced.count==heard+1&&[Announced.lastObject isEqual:TIOText(@"music.control.noAnswer")]);
+ RealLinkUp();OwnerTime+=20;heard=Announced.count;
+ [player play:!player.shownPlaying];TMQCommand out=RealAt(RealWire.count-1);CHECK(out.command==TMQ_RC_PLAY&&out.origin==TMQ_FROM_PHONE);
+ CHECK([Real consume:RealReply(out,TMR_NO_ANSWER,0xff)]);Spin(0.02);
+ CHECK(Real.busy&&!player.shownPlaying&&Announced.count==heard+1);   // NoAnswer heard; out until TMR_LATE
+ RealPeer=nil;[Real reset];Spin(0.02);CHECK(!Real.busy&&Announced.count==heard+1);   // the drop: no second NoAnswer
+ printf("through the real remote link: a drop with Play out rolls back and is heard once; a drop waiting for TMR_LATE adds nothing\n");
+ Real=nil;Out=NO;
  Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(0.05);
  OwnerTime+=20;Publish(@"Song One",NO);CHECK(player.glassesSource&&!player.playing&&!player.shownPlaying);
  [player play:!player.shownPlaying];CHECK([Asked.lastObject isEqual:Op(TMQ_RC_PLAY,TMQ_FROM_PHONE)]);Answer(TMQ_RC_PLAY,TMQ_FROM_PHONE,TIOMediaRemoteOK);

@@ -51,8 +51,12 @@ static TIOMediaRemoteLink *Remote(void);
 static void StopCounterRead(void);
 #endif
 static BOOL Answered;   // a switch reply from the current glasses arrived on this link (cleared with the latch)
+/* What the Music page's why-line knows of these glasses on this link (TIOMediaUnsupportedReason): a status of theirs said no
+ * (kept after the status ages out: age alone never brings back "checking"), and when the first status ask went out. */
+static BOOL StatusSaidNo;static double FirstAskAt;
 static void Unlatch(void){
  Latched=NO;LatchedPeer=nil;ClearedAt=Now();Counts.latchBy=LatchByNone;StopAsking();Answered=NO;StopQuerying();
+ StatusSaidNo=NO;FirstAskAt=0;
  [Remote() reset];   // support is learned again on the next link
 #if TIO_WIRE_LOG
  StopCounterRead();   // a counter read in progress ends with the latch
@@ -104,7 +108,7 @@ BOOL TIOMediaSupported(void){
  NSString *peer=TIOProtocolDevice();
  if(LatchedPeer&&![LatchedPeer isEqual:peer])Unlatch();
  uint32_t caps=StatusCaps();
- if(caps){Latched=(caps&TD_CAP_PHONE_MEDIA)!=0&&peer.length>0;LatchedPeer=Latched?[peer copy]:nil;Counts.latchBy=Latched?LatchByStatus:LatchByNone;}
+ if(caps){Latched=(caps&TD_CAP_PHONE_MEDIA)!=0&&peer.length>0;LatchedPeer=Latched?[peer copy]:nil;Counts.latchBy=Latched?LatchByStatus:LatchByNone;StatusSaidNo=!Latched;}
  return Latched;
 }
 /* Asking for a status until one of this link arrives: after the link comes up, a device change or the app becoming active,
@@ -123,7 +127,7 @@ static void AskTick(NSUInteger epoch){
  if(!LinkLive()){Asking=NO;return;}
  if(StatusCaps()){Asking=NO;if(TIOMediaSupported())QueryUntilAnswered();Post();return;}
  double now=Now();
- if(now>=NextAsk){if(CapsRefresh)(void)CapsRefresh();NextAsk=now+AskGap;AskGap=MIN(AskGap*2,(double)TDGlassesCapsRefreshSeconds);}
+ if(now>=NextAsk){if(CapsRefresh&&CapsRefresh()&&FirstAskAt<=0)FirstAskAt=now;NextAsk=now+AskGap;AskGap=MIN(AskGap*2,(double)TDGlassesCapsRefreshSeconds);}
  After(1,^{AskTick(epoch);});
 }
 static void StartAsking(double first){
@@ -231,10 +235,17 @@ void TIOMediaPageVisible(BOOL visible){
  if(visible)After(WaitingRequery,^{WaitingTick(epoch);});
 }
 BOOL TIOMediaSourceAvailable(void){return TIOMediaSupported()&&TIOMediaSwitchOn();}
+/* The status ask's answer limit: TDPhoneRun's request deadline (TDPhoneRun.m, -sendCommand: _deadline=now+3). A status reply
+ * after it is not taken, so a first ask unanswered by then will not be answered: stock firmware and builds before the status
+ * never answer it. */
+static const double AskAnswerLimit=3;
 NSString *TIOMediaUnsupportedReason(void){
  if(TIOMediaSupported())return nil;
  if(!LinkLive())return @"notConnected";
- return StatusCaps()?@"firmware":@"checking";   // a fresh status without TD_CAP_PHONE_MEDIA, or none read yet
+ // A status of this link said no (fresh, or aged out since: the last known reason stays until a new answer), or the first
+ // ask went unanswered past its limit: these glasses cannot show music from other apps. "checking" only before that.
+ if(StatusSaidNo||(FirstAskAt>0&&Now()-FirstAskAt>=AskAnswerLimit))return @"firmware";
+ return @"checking";
 }
 NSDictionary *TIOMediaNowPlaying(void){
  // No song: no set, a set with no text (it cleared), or a feed the glasses marked stopped (only the feed's own flag hides it).
