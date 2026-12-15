@@ -123,5 +123,10 @@ int main(void){
   snapshot_caps=TD_CAPS_BACKUP;fail_heap=true;send((TDCommand){TDQ_STATUS,46,1,0});assert(last.backup.flags==TD_BK_UNSURE&&td_backup_verdict(&last,NULL)==TD_BACKUP_CANNOT_TELL);fail_heap=false;
   stats=stat_calls;send((TDCommand){TDQ_START,47,1,600000});assert(slot.diagnostics&&last.kind==TD_SAMPLE&&!(last.extension_valid&TD_EXT_BACKUP));now_ms+=1000;timer.callback(&timer);assert(last.kind==TD_SAMPLE&&!(last.extension_valid&TD_EXT_BACKUP)&&stat_calls==stats);
  }
+ // Both at once: a start on the embedded controller file answers a status query with the word, bit 17 and bit 18; a blocked query and a sample carry bit 18 without the word.
+ reset();own_btc=true;snapshot_caps=TD_CAPS_BACKUP;send((TDCommand){TDQ_STATUS,50,1,0});
+ assert(emits==1&&last.caps==(TD_CAPS_BACKUP|TD_STATE_OWN_BTC)&&(last.extension_valid&TD_EXT_BACKUP)&&td_backup_verdict(&last,NULL)==TD_BACKUP_MISSING);
+ runtime_allowed=false;send((TDCommand){TDQ_STATUS,51,1,0});assert(emits==2&&last.caps==(TD_CAPS_BACKUP|TD_STATE_OWN_BTC)&&!(last.extension_valid&TD_EXT_BACKUP));runtime_allowed=true;
+ send((TDCommand){TDQ_START,52,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==(TD_CAPS_BACKUP|TD_STATE_OWN_BTC)&&!(last.extension_valid&TD_EXT_BACKUP));own_btc=false;
  reset();puts("PASS native status: exact carrier, request-only statfs/probes, gate/owner failures, no status menu/timer creation, calibration and periodic-kind/cache isolation");return 0;
 }
