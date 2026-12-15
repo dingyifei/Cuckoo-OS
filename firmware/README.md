@@ -1,6 +1,6 @@
 # Cuckoo OS firmware
 
-> **EMU-ONLY-P722: emulator only, not for any device.** This 1.0.7.22 port uses the TMG25 controls and Do Not Disturb overlay. It has no Bluetooth-core module and no head-motion support. The release notes below describe the 1.0.6.11 base, not this emulator image.
+> **EMU-ONLY-P722: emulator only, not for any device.** This 1.0.7.22 port uses the TMG25 controls and Do Not Disturb overlay. It has no Bluetooth-core module and no head-motion support. The 1.0.7.22 newOnly block has 26 link.ld rows and 15 edits out of 42 total edits. The AP is 10,123,336 bytes, leaving 116,664 under the 10,240,000-byte port cap. The release notes below describe the 1.0.6.11 base, not this emulator image.
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
