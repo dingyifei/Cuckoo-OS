@@ -1288,9 +1288,53 @@ static void TestAppIdentityShape(void) {
     assert([TIOWireLogJSON(noDigits) isEqualToString:noDigits]);
 }
 
+// RayNeo AI's device snapshot names the glasses by a plain "id" (specs: the fourteen RNDevice fields; the values here are
+// the spec's synthetic snapshot D, not a real device). It is hidden wherever the snapshot travels, with or without the
+// other fields around it: the key rule hides every key that is just "id". This fails without that rule.
+static void TestDeviceRecordId(void) {
+    NSDictionary *snap = @{@"id": @"102030405060", @"name": @"Demo", @"mainBtMAC": @"", @"isConnected": @YES, @"bondState": @"bonded",
+                           @"bleState": @"clientReady", @"mfiState": @"disconnected", @"brState": @"disconnected", @"deviceType": @6,
+                           @"glassesSn": @"", @"allowNewAccountBind": @1, @"mfiSerialNumber": @"", @"advPairState": @2, @"prescription": @0};
+    NSDictionary *one = TIOWireLogJSON(snap);
+    assert([one[@"id"] isEqualToString:@"<redacted len=12>"]);
+    assert([one[@"name"] isEqualToString:@"Demo"] && [one[@"bondState"] isEqualToString:@"bonded"] && [one[@"deviceType"] isEqual:@6]);
+    // As rayneonet_getConnectedDevices returns it, as an event's device map, as connect's arguments, and as JSON text.
+    NSArray *list = TIOWireLogJSON(@[snap, snap]);
+    assert([list[0][@"id"] isEqualToString:@"<redacted len=12>"] && [list[1][@"id"] isEqualToString:@"<redacted len=12>"]);
+    NSDictionary *event = TIOWireLogJSON(@{@"eventType": @"bleStateChanged", @"device": snap});
+    assert([event[@"device"][@"id"] isEqualToString:@"<redacted len=12>"] && [event[@"eventType"] isEqualToString:@"bleStateChanged"]);
+    NSDictionary *connect = TIOWireLogJSON(@{@"device": @{@"id": @"102030405060", @"isPair": @NO, @"bleState": @"disconnected"}});
+    assert([connect[@"device"][@"id"] isEqualToString:@"<redacted len=12>"] && [connect[@"device"][@"isPair"] isEqual:@NO]);
+    NSString *text = TIOWireLogJSON([[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:@{@"device": snap} options:0 error:nil]
+                                                          encoding:NSUTF8StringEncoding]);
+    assert([text rangeOfString:@"102030405060"].location == NSNotFound);
+    // A map that shares no field with the snapshot, as a newer RayNeo AI could send it.
+    assert([TIOWireLogJSON(@{@"peer": @{@"id": @"102030405060", @"isPair": @NO}})[@"peer"][@"id"] isEqualToString:@"<redacted len=12>"]);
+    // Ids with a name of their own stay readable beside it.
+    NSDictionary *row = TIOWireLogJSON(@{@"id": @12345, @"deviceType": @6, @"businessId": @9, @"taskId": @"abcdef12"});
+    assert([row[@"businessId"] isEqual:@9] && [row[@"taskId"] isEqualToString:@"abcdef12"] && [row[@"deviceType"] isEqual:@6]);
+}
+
+// The free-text rule joins each name's words with _, . or -, as the key rule ignores separators. This fails with the
+// old separators (device.id=, key.alias=, api-key= and the rest were written as they are).
+static void TestFreeTextSeparators(void) {
+    for (NSString *name in @[@"device-id", @"device.id", @"key-alias", @"key.alias", @"app-cert", @"app.cert", @"account-id", @"user.id",
+                             @"api-key", @"app.key", @"access-key", @"secret.key", @"serial-number", @"mac-address"]) {
+        assert(TIOWireLogKeyIsSensitive(name));
+        NSString *out = TIOWireLogJSON([NSString stringWithFormat:@"note %@=abcdefgh1234 end", name]);
+        assert([out rangeOfString:@"abcdefgh1234"].location == NSNotFound && [out hasSuffix:@" end"]);
+        NSString *colon = TIOWireLogJSON([NSString stringWithFormat:@"note %@: abcdefgh1234, end", name]);
+        assert([colon rangeOfString:@"abcdefgh1234"].location == NSNotFound);
+    }
+    // Words with another word between them stay readable.
+    assert([TIOWireLogJSON(@"note device-type-id=abcdefgh1234 end") isEqualToString:@"note device-type-id=abcdefgh1234 end"]);
+}
+
 int main(void) {
     @autoreleasepool {
         WatchPattern();
+        TestDeviceRecordId();
+        TestFreeTextSeparators();
         TestAppIdentity();
         TestAppIdentityFreeText();
         TestAppIdentityShape();

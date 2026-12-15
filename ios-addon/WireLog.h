@@ -54,7 +54,8 @@ FOUNDATION_EXPORT BOOL TIOWireLogMethodIsSizeOnly(NSString *method);
 // ---- exposed for the host tests ----
 FOUNDATION_EXPORT BOOL TIOWireLogKeyIsSensitive(NSString *key);
 // The identifier names both redaction rules share (device_id ... key_alias, words joined by "_"): the key rule above
-// and the free-text name=value rule. One list, so the two rules cannot drift apart.
+// and the free-text name=value rule (which takes "_", "." or "-" between the words). One list, so the two rules cannot
+// drift apart. A name that is just "id" or "identifier" has its own line in both rules.
 FOUNDATION_EXPORT NSArray<NSString *> *TIOWireLogIdentifierNames(void);
 // user_<digits> -> user_<n>, and app container UUIDs in paths -> <uuid>. Applied to every recorded string.
 FOUNDATION_EXPORT NSString *TIOWireLogScrubIdentifiers(NSString *s);

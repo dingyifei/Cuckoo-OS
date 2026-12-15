@@ -78,7 +78,7 @@ static NSSet<NSString *> *IdentifierWords(void) {
     return w;
 }
 // ONE list for the key rule (TIOWireLogKeyIsSensitive: the words run together, "deviceid", anywhere in a key) and the
-// free-text rule (RedactStringAt's pair pattern: the words joined by an optional _ or -, "device[_-]?id", inside a
+// free-text rule (RedactStringAt's pair pattern: the words joined by an optional _, . or -, "device[_.-]?id", inside a
 // name before = or :), so the two cannot drift apart. Each entry is one identifier name split into its words.
 // appcert: RayNeo AI 1.0.37's app certificate (appCertWire); keyalias: the name of its Keychain key (keyAlias).
 static NSArray<NSArray<NSString *> *> *IdentifierNames(void) {
@@ -240,14 +240,15 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         // The value shape of RayNeo AI 1.0.37's key alias, app_identity_v2:<digits>:<64 hex>, wherever it appears.
         identity = [NSRegularExpression regularExpressionWithPattern:@"app_identity_v2:[0-9]+:[0-9A-Fa-f]{64}" options:NSRegularExpressionCaseInsensitive error:nil];
         // name=value, name: value, "name":"value" and the same with escaped quotes, for names that contain a credential word or an
-        // identifier (one of IdentifierNames: device_id, device-id, deviceId ... keyAlias), and for a name that is just "id", "_id" or "identifier", as CoreBluetooth
+        // identifier (one of IdentifierNames: device_id, device-id, device.id, deviceId ... keyAlias), and for a name that is just
+        // "id", "_id" or "identifier", as CoreBluetooth
         // prints it: "<CBPeripheral: 0x…, identifier = <UUID>, name = …>" (not valid, grid, task_id or bundleIdentifier).
         // A name with a credential word is looked for once per run of name characters, from its start and as a whole, (?>…): tried
         // again from every position, a long hex or Base64 text held the writer queue for minutes.
         NSMutableArray<NSString *> *ids = [NSMutableArray new];
-        for (NSArray<NSString *> *name in IdentifierNames()) [ids addObject:[name componentsJoinedByString:@"[_-]?"]];
+        for (NSArray<NSString *> *name in IdentifierNames()) [ids addObject:[name componentsJoinedByString:@"[_.-]?"]];
         NSString *pattern = [NSString stringWithFormat:
-            @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api_?key|app_?key|access_?key|secret_?key|%@|serial(?:_?number)?|mac_?address|uuid)[A-Za-z0-9_-]*)"
+            @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api[_.-]?key|app[_.-]?key|access[_.-]?key|secret[_.-]?key|%@|serial(?:[_.-]?number)?|mac[_.-]?address|uuid)[A-Za-z0-9_-]*)"
              "|(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9]+_)?(?:sn|mac|imei|udid)|address|bluetooth_?address)"   // whole names: not asn, machine or snapshot
              "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID))"       // deviceMac, glassesSn
              "(\\\\?\"?\\s*[:=]\\s*(?:Optional\\(\\s*)*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})",
