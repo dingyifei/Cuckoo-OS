@@ -45,6 +45,7 @@
  * Built with the tree's base flags. */
 #include "notif-v1/notif_geom.h"
 #include "notif-v1/notif_stock.h"
+#include "notif-v1/notif_page.h"   /* the card's page fields, per stock base */
 #include <assert.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -78,6 +79,7 @@ typedef struct {
 static Obj card, panel, box, icon, title, sub, divider, app, body, reply;
 static Obj *const all[] = {&card, &panel, &box, &icon, &title, &sub, &divider, &app, &body, &reply};
 static _Alignas(8) uint8_t page[0x300];
+_Static_assert(NOTIF_PAGE_REPLY + 4 <= sizeof page, "the model page holds every card field of this base (notif_page.h)");
 static int layout_calls, events;
 static void *layout_arg;
 static int first_event_was_layout;
@@ -170,8 +172,8 @@ static void world(void)
 {
   memset(page, 0, sizeof page);
   for (unsigned i = 0; i < N_OBJ; i++) memset(all[i], 0, sizeof *all[i]);
-  put(0x48, &card); put(0x1e0, &panel); put(0x1e4, &box); put(0x1e8, &icon); put(0x1ec, &title); put(0x1f0, &sub);
-  put(0x1f4, &divider); put(0x1f8, &app); put(0x1fc, &body); put(0x200, &reply);
+  put(0x48, &card); put(NOTIF_PAGE_PANEL, &panel); put(NOTIF_PAGE_CONTAINER, &box); put(NOTIF_PAGE_ICON, &icon); put(NOTIF_PAGE_TITLE, &title); put(NOTIF_PAGE_SUBTITLE, &sub);
+  put(NOTIF_PAGE_DIVIDER, &divider); put(NOTIF_PAGE_APPNAME, &app); put(NOTIF_PAGE_BODY, &body); put(NOTIF_PAGE_REPLY, &reply);
   page[0x60] = 1; page[0x61] = 1;
   panel.radius = 12; panel.pl = panel.pr = panel.pt = panel.pb = 10;
   body.ls = 6;                                       /* the card build's body line space */
@@ -381,7 +383,7 @@ int main(void)
   layout_calls = events = 0;
   notif_card_geometry(NULL, page);                  /* the align step never passes a NULL card; still only the call */
   assert(layout_calls == 1 && layout_arg == NULL && events == 1 && same(before, snap()));
-  static const uint32_t holes[] = {0x48, 0x1e0, 0x1e4};
+  static const uint32_t holes[] = {0x48, NOTIF_PAGE_PANEL, NOTIF_PAGE_CONTAINER};
   for (unsigned i = 0; i < 3; i++) {
     uint32_t keep, zero = 0;
     memcpy(&keep, page + holes[i], sizeof keep);
@@ -391,29 +393,29 @@ int main(void)
     assert(layout_calls == 1 && same(before, snap()) && notif_card_lift_y(page, 8) == 8);
     /* no card: only the stock call; no panel: the colour, the opa and the line space back to stock; no container: the
        colour, the opa, the radius and the line space */
-    assert(holes[i] == 0x48 ? events == 1 : holes[i] == 0x1e0 ? events == 4 : events == 5);
+    assert(holes[i] == 0x48 ? events == 1 : holes[i] == NOTIF_PAGE_PANEL ? events == 4 : events == 5);
     assert(body.ls == 6);
     intensity_is(0);
     memcpy(page + holes[i], &keep, sizeof keep);
   }
   {                                                 /* G9: a card that keeps stock with no body object: no call on NULL */
     uint32_t keep, zero = 0;
-    memcpy(&keep, page + 0x1fc, sizeof keep);
-    memcpy(page + 0x1fc, &zero, sizeof zero);
+    memcpy(&keep, page + NOTIF_PAGE_BODY, sizeof keep);
+    memcpy(page + NOTIF_PAGE_BODY, &zero, sizeof zero);
     page[0x61] = 2;
     layout_calls = events = 0;
     notif_card_geometry(H(0), page);
     assert(layout_calls == 1 && events == 4 && panel.radius == 12);   /* the stock call, colour, opa and radius only */
     page[0x61] = 1;
-    memcpy(page + 0x1fc, &keep, sizeof keep);
+    memcpy(page + NOTIF_PAGE_BODY, &keep, sizeof keep);
   }
   layout_calls = events = 0;
   notif_card_geometry(H(1), page);                  /* a card that is not the page's: never reached by stock */
   assert(layout_calls == 1 && layout_arg == H(1) && events == 1 && same(before, snap()));
   {                                                 /* G10: no app name and no icon object: no call on NULL */
     uint32_t keep_a, keep_i, zero = 0;
-    memcpy(&keep_a, page + 0x1f8, sizeof keep_a); memcpy(&keep_i, page + 0x1e8, sizeof keep_i);
-    memcpy(page + 0x1f8, &zero, sizeof zero); memcpy(page + 0x1e8, &zero, sizeof zero);
+    memcpy(&keep_a, page + NOTIF_PAGE_APPNAME, sizeof keep_a); memcpy(&keep_i, page + NOTIF_PAGE_ICON, sizeof keep_i);
+    memcpy(page + NOTIF_PAGE_APPNAME, &zero, sizeof zero); memcpy(page + NOTIF_PAGE_ICON, &zero, sizeof zero);
     page[0x61] = 2;
     layout_calls = events = 0;
     notif_card_geometry(H(0), page);
@@ -422,11 +424,16 @@ int main(void)
     stock_layout((State){0, 1, 3, 0, 0, 0});         /* a geometry card with neither: geometry, no colour or opa call */
     align_step();
     assert(panel.radius == 0 && app.cw_n == 0 && icon.ow_n == 0 && stray == 0);
-    memcpy(page + 0x1f8, &keep_a, sizeof keep_a); memcpy(page + 0x1e8, &keep_i, sizeof keep_i);
+    memcpy(page + NOTIF_PAGE_APPNAME, &keep_a, sizeof keep_a); memcpy(page + NOTIF_PAGE_ICON, &keep_i, sizeof keep_i);
   }
 
   /* G5: the skip cases keep stock; after a geometry card the radius goes back to 12 */
-  for (int k = 0; k < 6; k++) {
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+  enum { G5_CASES = 7 };   /* 1.0.7.22 also puts a kind-4 item at TOP_MID (notif_page.h): case 6 */
+#else
+  enum { G5_CASES = 6 };
+#endif
+  for (int k = 0; k < G5_CASES; k++) {
     world();
     stock_layout((State){1, 1, 3, 0, 0, 0});
     align_step();
@@ -438,6 +445,7 @@ int main(void)
     if (k == 3) page[0x60] = 0;                       /* no item */
     if (k == 4) box.hidden = 1, icon.hidden = 1;      /* the smartflight widget took the item */
     if (k == 5) { stock_layout((State){0, 0, 0, 0, 0, 0}); }   /* the empty card */
+    if (k == 6) page[0x61] = 4;                       /* 1.0.7.22: a kind-4 item at TOP_MID keeps stock's card (only +5 == 1) */
     Snap stock = snap();
     align_step();
     Snap got = snap();

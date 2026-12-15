@@ -6,20 +6,31 @@
  * build.py says the tree is emuOnly (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME> label of RELEASE). Design,
  * evidence and the owner's open decisions: DESIGN.md and OWNER-DECISIONS.md in the private board notes (not in the repo).
  *
- * Stock BoardView layout on 1.0.6.11. These stay board-local on purpose: src/stock_layout.h admits only values with two
- * witnesses in tests/stock_layout_witnesses.json, and these have not been through that process (DESIGN.md lists the
- * instructions each one was read from). Stock addresses are in link.ld and build-inputs.json (emuOverlay), not here. */
+ * Stock BoardView layout on 1.0.6.11 and 1.0.7.22. These stay board-local on purpose: src/stock_layout.h admits only values
+ * with two witnesses in tests/stock_layout_witnesses.json, and these have not been through that process (DESIGN.md lists the
+ * instructions each one was read from on 1.0.6.11; the 1.0.7.22 column was read from the same instructions in the 1.0.7.22
+ * AP, port-1 lane board-emu-v1-dashboard PORT.md). Stock addresses are in link.ld and build-inputs.json (emuOverlay), not
+ * here. The base comes from build.py's TD_STOCK_* defines; TD_STOCK_10722 is not defined until build.py knows that base. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define TB_STOCK_BOARD_BYTES 0x2c8u      /* ensureBoardView allocates the stock BoardView with mov.w r0,#0x2c8 */
+#define TB_STOCK_BOARD_DEAD 0x221u       /* BoardView byte: 1 = destroying or root deleted, 0 after init */
+#define TB_STOCK_SNAPSHOT_BYTES 0x15cu   /* DashboardManager getSnapshot fills this many bytes (memset/copy of 0x15c) */
+#define TB_STOCK_SNAPSHOT_TODO 9u        /* snapshot word: address of the todo vector (data snapshot at +0x10, its +0x14) */
+#define TB_STOCK_SNAPSHOT_SCHEDULE 10u   /* snapshot word: address of the schedule vector (data snapshot at +0x10, its +0x18) */
+#else
 #define TB_STOCK_BOARD_BYTES 0x2c0u      /* ensureBoardView allocates the stock BoardView with mov.w r0,#0x2c0 */
-#define TB_STOCK_BOARD_ROOT 0x18u        /* BoardView: its LVGL root (init stores it, show and the destructor read it) */
 #define TB_STOCK_BOARD_DEAD 0x219u       /* BoardView byte: 1 = destroying or root deleted (destructor, root DELETE callback), 0 after init */
-#define TB_STOCK_MANAGER_BOARD 0x4u      /* view manager: the BoardView, created lazily by ensureBoardView */
-#define TB_STOCK_STATE_BOARD 0u          /* view manager state while the board is the launcher's view */
 #define TB_STOCK_SNAPSHOT_BYTES 0xf8u    /* DashboardManager getSnapshot clears and fills this many bytes */
 #define TB_STOCK_SNAPSHOT_TODO 8u        /* snapshot word: address of the todo vector (data snapshot +0x14) */
 #define TB_STOCK_SNAPSHOT_SCHEDULE 9u    /* snapshot word: address of the schedule vector (data snapshot +0x18) */
+#endif
+/* The same on both bases (read from both APs). */
+#define TB_STOCK_BOARD_ROOT 0x18u        /* BoardView: its LVGL root (init stores it, show and the destructor read it) */
+#define TB_STOCK_MANAGER_BOARD 0x4u      /* view manager: the BoardView, created lazily by ensureBoardView */
+#define TB_STOCK_STATE_BOARD 0u          /* view manager state while the board is the launcher's view */
 #define TB_STOCK_TODO_STRIDE 0x38u       /* todo element size */
 #define TB_STOCK_SCHEDULE_STRIDE 0x40u   /* schedule element size */
 #define TB_STOCK_ROW_TITLE 0x8u          /* the title string inside an element (libc++ std::string) */
@@ -69,8 +80,8 @@ typedef struct {
 #define TB_TAIL_OFFSET ((TB_STOCK_BOARD_BYTES+_Alignof(TBTail)-1u)&~(_Alignof(TBTail)-1u))
 #define TB_TAIL_END (TB_TAIL_OFFSET+sizeof(TBTail))
 #if UINTPTR_MAX==0xffffffffu
-_Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==40&&TB_TAIL_END==0x2e8,
-               "32-bit target: 40-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x2e8");
+_Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==40&&TB_TAIL_END==TB_STOCK_BOARD_BYTES+40u,
+               "32-bit target: 40-byte tail right after the stock BoardView (allocation 0x2e8 on 1.0.6.11, 0x2f0 on 1.0.7.22)");
 #endif
 #define TB_TAIL_MAGIC 0x54494f42u  /* "TIOB" */
 #define TB_TAIL_FILL  0x5a17b0a7u  /* pre-fill written by port_allocate_board; never a canary the check accepts */

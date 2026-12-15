@@ -33,6 +33,7 @@
 #include "board-emu-v2/tb_guard.c"   /* the host copy, included whole: its state type and timer callback are the shipped ones */
 #include "notif-v1/notif_card.h"
 #include "notif-v1/notif_stock.h"
+#include "notif-v1/notif_page.h"   /* the card's page fields, per stock base */
 #include "font-v1/font_test.h"
 
 static int failures;
@@ -96,8 +97,9 @@ static TFTFont stock20, f16;
 #define F16 ((const TFTFont *)&f16)
 static int new_calls, writes;
 const TFTFont *tft_card16_font_new(void) { new_calls++; return F16; }
-static const uint32_t label_off[4] = {0x1f8, 0x1ec, 0x1f0, 0x1fc};
+static const uint32_t label_off[4] = {NOTIF_PAGE_APPNAME, NOTIF_PAGE_TITLE, NOTIF_PAGE_SUBTITLE, NOTIF_PAGE_BODY};
 static _Alignas(8) uint8_t page[0x300];
+_Static_assert(NOTIF_PAGE_REPLY + 4 <= sizeof page, "the model page holds every card field of this base (notif_page.h)");
 static const void *font_of[4];
 enum { HANDLE_BASE = 0x1000, HANDLE_STEP = 0x10 };
 static void *handle(int i)

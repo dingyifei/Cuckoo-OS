@@ -1,60 +1,70 @@
 {
  "format": "turboio-stock-layout-1",
- "stockBase": "1.0.6.11",
- "note": "Witnesses for src/stock_layout.h on the 1.0.6.11 stock AP, checked by tests/stock_layout_test.py. Locators only, never raw addresses; vendor strings appear as sha256 and length.",
+ "stockBase": "1.0.7.22",
+ "note": "Witnesses for src/stock_layout.h on the 1.0.7.22 stock AP, checked by tests/stock_layout_test.py. Locators only, never raw addresses; vendor strings appear as sha256 and length. The runtime list holds run-time second witnesses: emulator reads of unmodified stock, each the second witness of a value with one static witness (see tests/stock_layout_test.py).",
  "loads": {
   "lit": {
-   "display_unit": 137,
-   "tio_launcher_global": 3,
+   "display_unit": 190,
    "render_dispatch_gpu": 1,
    "render_dispatch_sw": 1,
    "tio_focus_manager": 9,
    "tio_notif_page": 4
   },
   "str": {
+   "sha256=9cce09bc79157b2ce09c05cc66922260288cf26ae9c29420b878384744abd99a,len=50": 33,
+   "sha256=b9a5e75cffa442e5c92f19f36fdda86f725f004f935c80a0c6b07d950163a8e8,len=66": 1,
+   "sha256=4851c92b621382b6aca62bd39003657f98bcab7443a8e3e0730c8448f6615abb,len=93": 1,
    "\"lv_timer_handler\"": 1,
-   "\"lv_timer_set_user_data\"": 1,
-   "\"lv_draw_layer_create\"": 1,
+   "sha256=de7a459e57b661a054dfef2cbe19ae736443532f6d856544f44dbf9149833e5e,len=64": 21,
+   "sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15": 24,
    "sha256=ee314ab45a0e45067f8ad8cb609a4ae0057374a7e1d38dadcf4d0b8df1f6646b,len=24": 2,
-   "sha256=d2f58db95f57fbc33b255795b353b1806831717ef1644744600687935b61e852,len=26": 1,
-   "sha256=f28ac314f8cdc160b110608a38020b47cd072e1588491c3deac289023c4d51f6,len=70": 1,
-   "sha256=7d8f21ba17e235e6a56a5fb8961c599eef362b9cd84e0a93febd68f32ce812f3,len=58": 1,
-   "sha256=e099881be7ff5627f7c281d39b14d825127b8d255a76e5e335b662d63461e466,len=22": 1,
+   "sha256=4ef4a65c61cfe9b4263ee2b48ba7d85ce780aba8a9298ba0e45d599622e2304a,len=17": 2,
+   "sha256=2dea41121c5b3582bf58804beab34c089d78bb6dc0a0c0a00380fe03c0b1e2b2,len=8": 1,
+   "sha256=88aaa814d6c128447b42a598ef160058206c13d3f969723c1f15a1e80dcc7020,len=12": 2,
+   "sha256=d8d34a83317e252f6aefcdcab2c5ea061b3bada70acffc07772cc0f9f22ccaa9,len=58": 1,
+   "sha256=3dcdabd85bf704d865f6541a11acbc8ba5f0e8e2b120b464e4317564156c94df,len=12": 1,
+   "sha256=7e71805255a182d841834312370d178e456f9101289956f7fad1fcefa07a85e1,len=34": 10,
    "sha256=869cca4f246a922d068ba0e00b718721b821a9fc483ddc651a962cec1d8124c8,len=68": 1,
    "sha256=c1fc46e00c1649e0da76414146e6b1ef45ec861201ea715b1b3cdba7cd4169ac,len=36": 1,
-   "sha256=34baf45a6de62cf4341c20635ad8f935677fd7683ec8a01f78158e96574b956e,len=71": 1,
+   "sha256=cc7ea08f4e23d5b5e55209c72f9ed6b28913e93adff48ac840c19765c51c2f82,len=70": 1,
    "sha256=f5d7fc00ae15d2a6ef9143bda8690a34487586833cf50f2bcc3e6d1c9bd53599,len=19": 1,
    "sha256=9dda0735e0a99d4f15d547a39586883f175ce81c0a865b0afe04d04f94e80143,len=17": 1,
    "sha256=2c918cb20026712a3927905ffdcd9b4cb7b76682d224f3791aa11e752d0d2b15,len=69": 1,
+   "sha256=eae34941b570c4a2a0452cdbbe56588205550e2c585fe0b6f80ceea52066c380,len=107": 1,
+   "sha256=cbfb608dc99639216da811d52a13afeef7ae84eb27218d47e7e2a0069581491c,len=15": 2,
+   "sha256=928f2203e01c4201f740c1616a30299e9c66dbc0d44c79e755558748b4229d1e,len=12": 1,
    "sha256=a75c3f0b13374f936051c24b3258802a9ba4dea6d01ae24c81bc6c2f5acda2f6,len=7": 1,
    "sha256=d638ab769f639b024c5514610ef439edf73b586350d45e08c5e80973bfe13eec,len=19": 1,
-   "sha256=4f2dcbe96a3818edf28a4c056ed365d6ae7c1cd8f4da34ec031af73943a40463,len=19": 1,
-   "sha256=24926e315c4025ddca43ab8313ea7e654c583baaa05108fceb57e9f8728c4022,len=107": 1,
-   "sha256=fe7182aeac9fefbbe47fee3eac8e0d7869d7d5a799cd9f6a300003b8111a3379,len=67": 1,
+   "sha256=5204ccc8ec48d934af9d2d7c306aa1455d3696203e1b856c2925b9456cb73f3c,len=59": 1,
    "sha256=a59e3a02240fd0736a5589b2fe8bc7aae2d3f29a0a340bb492df89b183c748f1,len=59": 1,
-   "sha256=ad615f087a7c61001a88f946819fdfedbced7d4f5e3b84cf8270d93f1a5f4f95,len=78": 1,
+   "sha256=b27ec9ddeebd9b3df33eaa2a3182fcee94e971ae2d597f82671c40e89133d523,len=86": 1,
    "sha256=33c514b285cb4028241a163a0298b905aef1b8e973a7419b9c35cf0852767b4c,len=17": 3,
-   "sha256=ef25516ef4b0a3acac81fb88d99491df4a95a5fd1ff02bc664d8753c24ad2eb0,len=28": 1,
-   "sha256=15d7fdb552a37ec04d67f4158a7a03b321f3d62bdc97c5d6a1a920688758ebaf,len=24": 1,
-   "sha256=e53208940f83e75ba7f33d225f08dea63b3d885fcbb88fb477e5847f3b847d6d,len=24": 1,
-   "sha256=be8cd9da1dfd9a0e1f8db3678d0e1cdad099b09532189c3ffc836720a74cb03e,len=41": 1,
    "sha256=93502c762a6dad0fc57e04384d9028681791ddba29fe9941fc6cb123d9e529e6,len=31": 2,
    "sha256=1803e82ea8c76b4719140429f4e9bdae08970d9117790e2e91bdbc65fd81a9d1,len=93": 1,
+   "sha256=be8cd9da1dfd9a0e1f8db3678d0e1cdad099b09532189c3ffc836720a74cb03e,len=41": 1,
    "sha256=d14347080cc7fbe053f2cc0a01b575bfd770c0223bda179775e653f1be12e091,len=47": 4,
-   "sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21": 2,
-   "sha256=d71b5628a38d677cf079d8ef07401385f6d8857dfbe92d4548d40311968e4b3e,len=24": 1,
-   "sha256=7454ad320bcff16fc002fd37830cc8e2eba98432d69dce40c20e23db6db16bf8,len=32": 1,
    "sha256=0bb7389c2c1a6c37cc3843ee2cca436bb692f161c21712adac6b6d5eeb002130,len=39": 2,
-   "sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35": 5,
+   "sha256=3a151911468ccd60a9b9a50d8a6153e9ea747651a795d5c097e9031634777ef6,len=69": 16,
+   "sha256=f1ceb3600e68d55ea2e4ceaeb5173931f8026d583b3c64119e39c4ca006e82e6,len=13": 223,
+   "sha256=3d259ddd3093d163f990bdc733f07ea425fc1c0dfbe0cda789e421670ca3d604,len=4": 1,
+   "sha256=9e37987512fdc5c6abb37ed35e3e90dae2b76f1bf38c4f01abd1fef502ae7a08,len=32": 13,
    "sha256=c95a9d409cb48214731fb56fa96245b96d8066582c8c0df0c846230d59db53a0,len=79": 1,
-   "sha256=6c07871fcf7823cfa3a859bdfc883f5c5f0db3d7d20707305721d23bf913b2db,len=15": 24,
-   "sha256=74879a3d489d502f4eac389da24d41e69b6c9c5316e1e4b0fba3bd5b29f80183,len=93": 1,
-   "sha256=ce0f586bfdb413737be0ef1226a27ea3a2b62cdcedb9915a1bff6bd3342a26e6,len=8": 1,
-   "sha256=85c361149fc45fcb4f213c86e31473e47bf778a34d39b9286c7ed3bb32469911,len=83": 1,
-   "sha256=51d92c770bd0a1f27fba892b48e95c6dab248e0d4c5974f4e6b8d90e5890f9f3,len=100": 1,
-   "sha256=256e42b252710d6ad5befb137ceb9074e22ec9c3a5f237b19b7b5c91fab4a1fa,len=94": 1,
+   "sha256=4d14c35f5584f2b94cc9e5019b6faf54c1682455afb0495ed65592c7c4d6aaf4,len=79": 33,
+   "sha256=37c6b58102abf7db73ce4afcba7e58efb0c0f31f79108c6b769297851ace0c8d,len=55": 1,
+   "sha256=45cb960f1e17751b800172e4ed77df61d30802aebe7deba7b6aee014b77ab939,len=83": 1,
+   "sha256=db7024691c51ad9829b3e031e6067239fa6cd4be076971789f88f71ba0236a64,len=80": 1,
+   "sha256=bf813d9a6415cd5fbfbeb724bd65f3f0d323ba6d7ec713806cfdf533ea1309bd,len=8": 22,
    "sha256=7c1e8217608bb6cfefdc1c00395c152c64f7bda53783e0d7c4010a5a06f53fa3,len=27": 2,
-   "sha256=74c19a83317116708e4bb6a780f846137ea6ca8d2408a500c84ad1c240f6da95,len=23": 2
+   "sha256=74c19a83317116708e4bb6a780f846137ea6ca8d2408a500c84ad1c240f6da95,len=23": 2,
+   "sha256=1ea81c01c6d245fba52468d6a90274150fc3d8f6f6add5298ca451c876b30917,len=68": 1,
+   "sha256=b0f4b2e7996a5f4f315bdbc6233973376144870ecd6524e417c05c36dde88745,len=8": 1,
+   "sha256=1676cdb53d490fe6eda3beadac655f606b8aa3871b5fefed1ea2cc7ea9aab723,len=8": 4,
+   "sha256=a95e732c6e158416b780f54b17eef114f53dfd1b2e5f615e7c002962f4dfc004,len=49": 1,
+   "sha256=d931912b4fc4c23c35e68a8685a75ef5049af16964b42241cec37fe2fb34bc4f,len=65": 2,
+   "sha256=83b42bf8f2a2885bbba3dbb855b52198c12344a338dba2a85d5338e1d1bd92e1,len=16": 1,
+   "sha256=19379339cf5b43b03c71d63e419f12fa48c8270ffffc7a630657e71f77e0d86f,len=5": 149,
+   "sha256=1e744fb46dda1820bc8ae8843512cbe0f4f05a7127ac0b9e5bb7e5b5ae6a77ef,len=30": 1,
+   "sha256=7c337e2423d50c79af7b87b23ddd70d84d558c2365ab0d85d58bc5cb060366c7,len=73": 1
   }
  },
  "moduleMessageIds": [
@@ -110,8 +120,8 @@
   {
    "constant": "TIO_STOCK_MENU_BYTES",
    "n": 2,
-   "where": "link:stock_ctor",
-   "at": 110,
+   "where": "call:link:nav_ensure_menu@0x64",
+   "at": 148,
    "shape": "strd-imm8",
    "regs": {
     "rt": 5,
@@ -129,8 +139,8 @@
   {
    "constant": "TIO_STOCK_MENU_ROOT",
    "n": 1,
-   "where": "edit:m8_hook_dots",
-   "at": 24,
+   "where": "call:call:link:nav_set_state@0x7a@0x126",
+   "at": 34,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 0,
@@ -139,395 +149,143 @@
    "transform": "id",
    "context": [
     {
-     "at": 26,
-     "shape": "bl",
-     "target": "link:tio_lv_obj_create_ex"
+     "shape": "movs-imm8",
+     "regs": {
+      "rd": 1
+     },
+     "field": 1,
+     "at": 36
     },
     {
-     "at": 30,
-     "shape": "str-imm5",
-     "regs": {
-      "rt": 0,
-      "rn": 4
-     },
-     "field": 108
+     "shape": "bl",
+     "target": "link:tio_lv_obj_remove_flag",
+     "at": 38
     }
    ],
-   "why": "the dots builder passes this field as the parent of the new dots container"
+   "why": "the menu show passes this field to the flag clear that unhides the menu root"
   },
   {
    "constant": "TIO_STOCK_MENU_ROOT",
    "n": 2,
-   "where": "edit:m8_hook_hide",
+   "where": "str:sha256=9cce09bc79157b2ce09c05cc66922260288cf26ae9c29420b878384744abd99a,len=50#15",
+   "at": 58,
+   "function": {
+    "where": "str:sha256=9cce09bc79157b2ce09c05cc66922260288cf26ae9c29420b878384744abd99a,len=50#15",
+    "at": -62
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "bl",
+     "target": "link:tio_lv_obj_delete",
+     "at": 62
+    }
+   ],
+   "why": "the menu destructor deletes the LVGL object it loads from this field"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_SELECTED",
+   "n": 1,
+   "where": "call:call:link:nav_set_state@0x7a@0x126",
+   "at": 10,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 1,
+    "rn": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 0,
+      "rn": 0
+     },
+     "field": 560,
+     "at": 14
+    }
+   ],
+   "why": "the menu show hands this field, the selected index, to the motion state set-index call"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_SELECTED",
+   "n": 2,
+   "where": "call:link:nav_ensure_menu@0x6e",
+   "at": 190,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 1,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 0,
+      "rm": 5
+     },
+     "at": 194
+    }
+   ],
+   "why": "the menu build hands this field, the selected index, to the same set-index call after the count reset"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_MOTION",
+   "n": 1,
+   "where": "call:link:nav_ensure_menu@0x64",
+   "at": 110,
+   "shape": "add.w-imm",
+   "regs": {
+    "rd": 6,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 0,
+      "rm": 6
+     },
+     "at": 132
+    },
+    {
+     "shape": "bl",
+     "at": 134
+    }
+   ],
+   "why": "the constructor passes this field to the carousel motion init"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_MOTION",
+   "n": 2,
+   "where": "call:str:sha256=b9a5e75cffa442e5c92f19f36fdda86f725f004f935c80a0c6b07d950163a8e8,len=66#0@0x4e",
    "at": 6,
-   "shape": "ldr-imm5",
-   "regs": {
-    "rt": 0,
-    "rn": 0
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": 14,
-     "shape": "bl",
-     "target": "link:native_has_flag"
-    }
-   ],
-   "why": "stock hide reads this field and asks LVGL for an object flag on it"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_LOTTIE",
-   "n": 1,
-   "where": "edit:m8_hook_lottie",
-   "at": 78,
-   "shape": "str-imm5",
-   "regs": {
-    "rt": 0,
-    "rn": 4
-   },
-   "transform": "id",
-   "why": "the lottie builder stores the animation object it created here"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_LOTTIE",
-   "n": 2,
-   "where": "edit:m8_hook_frame",
-   "at": 4,
-   "shape": "ldr-imm5",
-   "regs": {
-    "rt": 0,
-    "rn": 0
-   },
-   "transform": "id",
-   "why": "the frame setter reads the animation object from this field before it sets the frame"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_ROWS",
-   "n": 1,
-   "where": "link:stock_ctor",
-   "at": 22,
-   "shape": "adds-imm8",
-   "regs": {
-    "rdn": 0
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": 24,
-     "shape": "bl",
-     "target": "call:edit:m8_hook_delete_dots@0x1a"
-    }
-   ],
-   "why": "position only: the constructor clears the row pointer array starting at this field"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_ROWS",
-   "n": 2,
-   "where": "call:edit:m8_hook_names@0x1fc",
-   "at": 16,
-   "shape": "ldr-imm5",
-   "regs": {
-    "rt": 0,
-    "rn": 4
-   },
-   "transform": "id",
-   "why": "the per-tile layout function reads the row of tile i from this field plus four times i"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_TILES",
-   "n": 1,
-   "where": "link:stock_ctor",
-   "at": 72,
-   "shape": "movs-imm8",
-   "regs": {
-    "rd": 1
-   },
-   "transform": "id",
-   "why": "the constructor passes the stock tile count to the carousel motion state"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_TILES",
-   "n": 2,
-   "where": "edit:m8_hook_names",
-   "at": 526,
-   "shape": "cmp-imm8",
-   "regs": {
-    "rn": 6
-   },
-   "transform": "id",
-   "why": "the name builder loops over this many tiles"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_DOTS_PARENT",
-   "n": 1,
-   "where": "edit:m8_hook_delete_dots",
-   "at": 4,
-   "shape": "ldr-imm5",
-   "regs": {
-    "rt": 0,
-    "rn": 0
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": 10,
-     "shape": "bl",
-     "target": "link:tio_lv_obj_delete"
-    },
-    {
-     "at": 16,
-     "shape": "str-imm5",
-     "regs": {
-      "rt": 3,
-      "rn": 4
-     },
-     "field": 108
-    }
-   ],
-   "why": "the dots remover deletes the object in this field and then clears the field"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_DOTS_PARENT",
-   "n": 2,
-   "where": "edit:m8_hook_dots",
-   "at": 30,
-   "shape": "str-imm5",
-   "regs": {
-    "rt": 0,
-    "rn": 4
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": 26,
-     "shape": "bl",
-     "target": "link:tio_lv_obj_create_ex"
-    }
-   ],
-   "why": "the dots builder stores the container it just created here"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_DOTS",
-   "n": 1,
-   "where": "edit:m8_hook_delete_dots",
-   "at": 22,
    "shape": "add.w-imm",
    "regs": {
     "rd": 0,
-    "rn": 4
+    "rn": 0
    },
    "transform": "id",
    "context": [
     {
-     "at": 18,
-     "shape": "movs-imm8",
-     "regs": {
-      "rd": 2
-     },
-     "field": 32
-    },
-    {
-     "at": 26,
      "shape": "bl",
-     "target": "call:link:stock_ctor@0x18"
+     "at": 10
     }
    ],
-   "why": "after deleting the dots container the remover clears the eight dot pointers starting at this field"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_DOTS",
-   "n": 2,
-   "where": "edit:m8_hook_dots",
-   "at": 198,
-   "shape": "add.w-imm",
-   "regs": {
-    "rd": 8,
-    "rn": 4
-   },
-   "transform": "id",
-   "why": "the dots builder walks the dot pointer array from this field"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_SELECTED",
-   "n": 1,
-   "where": "link:native_snap",
-   "at": 22,
-   "shape": "ldr.w-imm12",
-   "regs": {
-    "rt": 0,
-    "rn": 0
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": 26,
-     "shape": "bl",
-     "target": "edit:m8_hook_frame_start"
-    }
-   ],
-   "why": "the snap function passes this field to the function that gives a tile its first frame"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_SELECTED",
-   "n": 2,
-   "where": "edit:m8_hook_hide",
-   "at": 32,
-   "shape": "ldr.w-imm12",
-   "regs": {
-    "rt": 0,
-    "rn": 4
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": 36,
-     "shape": "bl",
-     "target": "edit:m8_hook_frame_start"
-    }
-   ],
-   "why": "stock hide passes this field to the same first-frame function"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_LABEL_INDEX",
-   "n": 1,
-   "where": "link:stock_ctor",
-   "at": 74,
-   "shape": "strd-imm8",
-   "regs": {
-    "rt": 3,
-    "rt2": 5,
-    "rn": 4
-   },
-   "transform": "id",
-   "why": "position only: the constructor sets this field to minus one and the next word to zero"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_LABEL_INDEX",
-   "n": 2,
-   "where": "edit:m8_hook_label_frame",
-   "at": 20,
-   "shape": "ldr.w-imm12",
-   "regs": {
-    "rt": 3,
-    "rn": 5
-   },
-   "transform": "id",
-   "why": "the label updater reads the tile index the label shows from this field"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_FRAME",
-   "n": 1,
-   "where": "edit:m8_hook_frame",
-   "at": 16,
-   "shape": "ldr.w-imm12",
-   "regs": {
-    "rt": 5,
-    "rn": 4
-   },
-   "transform": "id",
-   "why": "the frame setter reads the current animation frame from this field"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_FRAME",
-   "n": 2,
-   "where": "link:native_snap",
-   "at": 18,
-   "shape": "ldr.w-imm12",
-   "regs": {
-    "rt": 2,
-    "rn": 0
-   },
-   "transform": "id",
-   "why": "the snap function reads the current frame from this field"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_ACTIVE",
-   "n": 1,
-   "where": "link:native_unregister_wheel",
-   "at": 2,
-   "shape": "ldrb.w-imm12",
-   "regs": {
-    "rt": 3,
-    "rn": 0
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": 30,
-     "shape": "movs-imm8",
-     "regs": {
-      "rd": 3
-     },
-     "field": 0
-    },
-    {
-     "at": 34,
-     "shape": "strb.w-imm12",
-     "regs": {
-      "rt": 3,
-      "rn": 4
-     },
-     "field": 164
-    }
-   ],
-   "why": "the unregister function tests this byte and clears it after removing the wheel listener"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_ACTIVE",
-   "n": 2,
-   "where": "edit:m8_hook_wheel",
-   "at": 4,
-   "shape": "ldrb.w-imm12",
-   "regs": {
-    "rt": 3,
-    "rn": 0
-   },
-   "transform": "id",
-   "why": "the wheel handler tests this byte before it handles a step"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_MOTION",
-   "n": 1,
-   "where": "link:stock_ctor",
-   "at": 94,
-   "shape": "add.w-imm",
-   "regs": {
-    "rd": 0,
-    "rn": 4
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": 98,
-     "shape": "bl"
-    }
-   ],
-   "why": "the constructor passes this field to the carousel motion init chain"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_MOTION",
-   "n": 2,
-   "where": "link:native_unregister_wheel",
-   "at": 52,
-   "shape": "add.w-imm",
-   "regs": {
-    "rd": 0,
-    "rn": 4
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": 56,
-     "shape": "bl"
-    }
-   ],
-   "why": "the unregister function passes this field to the carousel motion reset"
+   "why": "the menu hide passes this field to the knob listener unregister of the motion state"
   },
   {
    "constant": "TIO_STOCK_MOTION_COUNT",
    "n": 1,
-   "where": "call:call:link:stock_ctor@0x62@0x8",
-   "at": 36,
+   "where": "call:call:call:link:nav_ensure_menu@0x64@0x86@0x8",
+   "at": 40,
    "shape": "str-imm5",
    "regs": {
     "rt": 1,
@@ -539,7 +297,7 @@
   {
    "constant": "TIO_STOCK_MOTION_COUNT",
    "n": 2,
-   "where": "call:link:native_unregister_wheel@0x38",
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0xc4@0x10",
    "at": 22,
    "shape": "ldr-imm5",
    "regs": {
@@ -552,8 +310,8 @@
   {
    "constant": "TIO_STOCK_MOTION_POSITION",
    "n": 1,
-   "where": "call:call:edit:m8_hook_wheel@0x5c@0x10",
-   "at": 270,
+   "where": "call:call:ptr:call:ptr:call:link:nav_ensure_menu@0x6e@0x334@0x16@0x12@0x18@0xe",
+   "at": 264,
    "shape": "vstr-s",
    "regs": {
     "sd": 12,
@@ -562,7 +320,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 230,
+     "at": 224,
      "shape": "vstr-s",
      "regs": {
       "sd": 10,
@@ -576,7 +334,7 @@
   {
    "constant": "TIO_STOCK_MOTION_POSITION",
    "n": 2,
-   "where": "call:link:native_unregister_wheel@0x38",
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0xc4@0x10",
    "at": 66,
    "shape": "vstr-s",
    "regs": {
@@ -585,201 +343,6 @@
    },
    "transform": "id",
    "why": "position only: the motion reset stores the same value at several fields, this one among them"
-  },
-  {
-   "constant": "TIO_MENU_SCROLL_POSITION_OFFSET",
-   "n": 1,
-   "where": "edit:m8_hook_render_slide",
-   "at": 6,
-   "shape": "vldr-s",
-   "regs": {
-    "sd": 13,
-    "rn": 0
-   },
-   "transform": "id",
-   "why": "the slide renderer reads the scroll position it draws from the menu object"
-  },
-  {
-   "constant": "TIO_MENU_EXTERNAL_ACTION_OFFSET",
-   "n": 1,
-   "where": "call:edit:m8_hook_event@0x1e2",
-   "at": 34,
-   "shape": "strb.w-imm12",
-   "regs": {
-    "rt": 3,
-    "rn": 4
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": 4,
-     "shape": "ldrb.w-imm12",
-     "regs": {
-      "rt": 3,
-      "rn": 0
-     },
-     "field": 256
-    },
-    {
-     "at": 32,
-     "shape": "ldrb-imm5",
-     "regs": {
-      "rt": 3,
-      "rn": 5
-     },
-     "field": 4
-    }
-   ],
-   "why": "the external-action setter reads the old byte and stores the new one from its argument"
-  },
-  {
-   "constant": "TIO_MENU_EXTERNAL_ACTION_OFFSET",
-   "n": 2,
-   "where": "edit:m8_hook_wheel",
-   "at": 32,
-   "shape": "ldrb.w-imm12",
-   "regs": {
-    "rt": 3,
-    "rn": 4
-   },
-   "transform": "id",
-   "why": "the wheel handler ignores input while this byte is set"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_FRAMES_PER_TILE",
-   "n": 1,
-   "where": "edit:m8_hook_frame_start",
-   "at": 0,
-   "shape": "movs-imm8",
-   "regs": {
-    "rd": 3
-   },
-   "transform": "id",
-   "why": "the first-frame function multiplies the tile index by this frame count"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_FRAMES_PER_TILE",
-   "n": 2,
-   "where": "edit:m8_hook_render_slide",
-   "at": 2,
-   "shape": "vmov.f32-imm",
-   "regs": {
-    "sd": 14
-   },
-   "transform": "vfp",
-   "why": "the slide renderer scales the scroll position by the same frame count"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_FIRST_FRAME",
-   "n": 1,
-   "where": "edit:m8_hook_frame_start",
-   "at": 12,
-   "shape": "adds-imm8",
-   "regs": {
-    "rdn": 0
-   },
-   "transform": "id",
-   "why": "the first-frame function adds the frame of tile zero"
-  },
-  {
-   "constant": "TIO_STOCK_MENU_FIRST_FRAME",
-   "n": 2,
-   "where": "edit:m8_hook_render_slide",
-   "at": 10,
-   "shape": "vmov.f32-imm",
-   "regs": {
-    "sd": 15
-   },
-   "transform": "vfp",
-   "why": "the slide renderer adds the same first frame"
-  },
-  {
-   "constant": "TIO_STOCK_LAUNCHER_MANAGER",
-   "n": 1,
-   "where": "lit:tio_launcher_global#1",
-   "at": 116,
-   "function": {
-    "where": "lit:tio_launcher_global#1",
-    "at": 72
-   },
-   "shape": "ldr.w-imm12",
-   "regs": {
-    "rt": 0,
-    "rn": 4
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": 122,
-     "shape": "bl"
-    },
-    {
-     "where": "call:lit:tio_launcher_global#1@0x7a",
-     "at": 10,
-     "shape": "mov-reg",
-     "regs": {
-      "rd": 4,
-      "rm": 0
-     }
-    },
-    {
-     "where": "call:lit:tio_launcher_global#1@0x7a",
-     "at": 76,
-     "shape": "ldr-imm5",
-     "regs": {
-      "rt": 0,
-      "rn": 4
-     },
-     "field": 16
-    },
-    {
-     "where": "call:lit:tio_launcher_global#1@0x7a",
-     "at": 80,
-     "shape": "bl",
-     "target": "edit:m8_hook_hide"
-    }
-   ],
-   "why": "a launcher method passes this field to a function that hands the field's menu to stock hide"
-  },
-  {
-   "constant": "TIO_STOCK_LAUNCHER_MANAGER",
-   "n": 2,
-   "where": "lit:tio_launcher_global#1",
-   "at": -28,
-   "function": {
-    "where": "lit:tio_launcher_global#1",
-    "at": -38
-   },
-   "shape": "ldr.w-imm12",
-   "regs": {
-    "rt": 5,
-    "rn": 4
-   },
-   "transform": "id",
-   "context": [
-    {
-     "at": -16,
-     "shape": "mov.w-imm",
-     "regs": {
-      "rd": 1
-     },
-     "field": 480
-    },
-    {
-     "at": -10,
-     "shape": "bl"
-    },
-    {
-     "at": -4,
-     "shape": "str.w-imm12",
-     "regs": {
-      "rt": 3,
-      "rn": 4
-     },
-     "field": 348
-    }
-   ],
-   "why": "the launcher destructor frees the object this field owns and then clears the field"
   },
   {
    "constant": "TIO_STOCK_MANAGER_MENU",
@@ -797,22 +360,22 @@
   {
    "constant": "TIO_STOCK_MANAGER_MENU",
    "n": 2,
-   "where": "call:lit:tio_launcher_global#1@0x7a",
-   "at": 76,
+   "where": "edit:m8_hook_vm_event",
+   "at": 150,
    "shape": "ldr-imm5",
    "regs": {
-    "rt": 0,
+    "rt": 6,
     "rn": 4
    },
    "transform": "id",
    "context": [
     {
-     "at": 80,
      "shape": "bl",
-     "target": "edit:m8_hook_hide"
+     "target": "link:nav_ensure_menu",
+     "at": 164
     }
    ],
-   "why": "the view manager function passes this field to stock hide"
+   "why": "the view manager event handler reads the carousel menu from this field and calls the menu setup when it is empty"
   },
   {
    "constant": "TIO_STOCK_MANAGER_STATE",
@@ -840,21 +403,21 @@
    "transform": "id",
    "context": [
     {
-     "at": 140,
-     "shape": "movs-imm8",
+     "shape": "cmp-imm8",
      "regs": {
-      "rd": 1
+      "rn": 3
      },
-     "field": 1
+     "field": 1,
+     "at": 130
     }
    ],
-   "why": "the view manager event handler reads its state from this field"
+   "why": "the view manager event handler reads its state from this field and compares it with the open state"
   },
   {
    "constant": "TIO_STOCK_MANAGER_RETURN_HOME",
    "n": 1,
    "where": "edit:m8_hook_vm_event",
-   "at": 188,
+   "at": 248,
    "shape": "str-imm5",
    "regs": {
     "rt": 3,
@@ -863,7 +426,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 182,
+     "at": 242,
      "shape": "cmp-imm8",
      "regs": {
       "rn": 3
@@ -876,11 +439,11 @@
   {
    "constant": "TIO_STOCK_MANAGER_RETURN_HOME",
    "n": 2,
-   "where": "edit:m8_hook_vm_set_state",
-   "at": 600,
+   "where": "str:sha256=4851c92b621382b6aca62bd39003657f98bcab7443a8e3e0730c8448f6615abb,len=93#0",
+   "at": 24,
    "function": {
-    "where": "edit:m8_hook_vm_set_state",
-    "at": 392
+    "where": "str:sha256=4851c92b621382b6aca62bd39003657f98bcab7443a8e3e0730c8448f6615abb,len=93#0",
+    "at": -190
    },
    "shape": "ldr-imm5",
    "regs": {
@@ -890,7 +453,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 602,
+     "at": 26,
      "shape": "cmp-imm8",
      "regs": {
       "rn": 3
@@ -946,11 +509,11 @@
   {
    "constant": "TIO_STOCK_TIMER_USER",
    "n": 2,
-   "where": "str:\"lv_timer_set_user_data\"#0",
-   "at": 18,
+   "where": "str:sha256=de7a459e57b661a054dfef2cbe19ae736443532f6d856544f44dbf9149833e5e,len=64#18",
+   "at": 8,
    "function": {
-    "where": "str:\"lv_timer_set_user_data\"#0",
-    "at": -28
+    "where": "str:sha256=de7a459e57b661a054dfef2cbe19ae736443532f6d856544f44dbf9149833e5e,len=64#18",
+    "at": -38
    },
    "shape": "str-imm5",
    "regs": {
@@ -1110,26 +673,26 @@
   {
    "constant": "TIO_STOCK_KEY_CONFIRM",
    "n": 1,
-   "where": "edit:m8_hook_event",
-   "at": 52,
+   "where": "call:ptr:call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0@0x46@0xc",
+   "at": 86,
    "shape": "cmp-imm8",
    "regs": {
-    "rn": 5
+    "rn": 6
    },
    "transform": "id",
    "context": [
     {
-     "at": 28,
      "shape": "bl",
-     "target": "link:native_event_key"
+     "target": "link:native_event_key",
+     "at": 64
     },
     {
-     "at": 34,
      "shape": "mov-reg",
      "regs": {
-      "rd": 5,
+      "rd": 6,
       "rm": 0
-     }
+     },
+     "at": 72
     }
    ],
    "why": "the menu event handler compares the key it got from the key getter with the confirm key"
@@ -1138,7 +701,7 @@
    "constant": "TIO_STOCK_KEY_CONFIRM",
    "n": 2,
    "where": "edit:m8_hook_vm_event",
-   "at": 134,
+   "at": 222,
    "shape": "cmp-imm8",
    "regs": {
     "rn": 6
@@ -1146,17 +709,17 @@
    "transform": "id",
    "context": [
     {
-     "at": 28,
      "shape": "bl",
-     "target": "link:native_event_key"
+     "target": "link:native_event_key",
+     "at": 28
     },
     {
-     "at": 36,
      "shape": "mov-reg",
      "regs": {
       "rd": 6,
       "rm": 0
-     }
+     },
+     "at": 36
     }
    ],
    "why": "the view manager event handler makes the same comparison"
@@ -1177,12 +740,8 @@
   {
    "constant": "TIO_STOCK_ENCODER_STEP",
    "n": 2,
-   "where": "str:sha256=d2f58db95f57fbc33b255795b353b1806831717ef1644744600687935b61e852,len=26#0",
-   "at": -10,
-   "function": {
-    "where": "str:sha256=d2f58db95f57fbc33b255795b353b1806831717ef1644744600687935b61e852,len=26#0",
-    "at": -634
-   },
+   "where": "ptr:str:sha256=4ef4a65c61cfe9b4263ee2b48ba7d85ce780aba8a9298ba0e45d599622e2304a,len=17#0@0x52",
+   "at": 660,
    "shape": "ldrsh.w-imm12",
    "regs": {
     "rt": 1,
@@ -1194,12 +753,8 @@
   {
    "constant": "TIO_STOCK_LVGL_DRAW_UNITS",
    "n": 1,
-   "where": "lit:display_unit#3",
-   "at": 2,
-   "function": {
-    "where": "lit:display_unit#3",
-    "at": -8
-   },
+   "where": "call:call:lit:display_unit#21@0x7e@0xa",
+   "at": 10,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 1,
@@ -1208,7 +763,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 8,
+     "at": 16,
      "shape": "str.w-imm12",
      "regs": {
       "rt": 0,
@@ -1222,12 +777,8 @@
   {
    "constant": "TIO_STOCK_LVGL_DRAW_UNITS",
    "n": 2,
-   "where": "lit:display_unit#6",
-   "at": 2,
-   "function": {
-    "where": "lit:display_unit#6",
-    "at": -306
-   },
+   "where": "call:lit:display_unit#8@0x26",
+   "at": 308,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 4,
@@ -1239,12 +790,8 @@
   {
    "constant": "TIO_STOCK_DRAW_UNIT_NEXT",
    "n": 1,
-   "where": "lit:display_unit#6",
-   "at": 24,
-   "function": {
-    "where": "lit:display_unit#6",
-    "at": -306
-   },
+   "where": "call:lit:display_unit#8@0x26",
+   "at": 330,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 4,
@@ -1256,12 +803,8 @@
   {
    "constant": "TIO_STOCK_DRAW_UNIT_NEXT",
    "n": 2,
-   "where": "lit:display_unit#3",
-   "at": 6,
-   "function": {
-    "where": "lit:display_unit#3",
-    "at": -8
-   },
+   "where": "call:call:lit:display_unit#21@0x7e@0xa",
+   "at": 14,
    "shape": "str-imm5",
    "regs": {
     "rt": 1,
@@ -1273,12 +816,8 @@
   {
    "constant": "TIO_STOCK_DRAW_UNIT_DISPATCH",
    "n": 1,
-   "where": "lit:display_unit#6",
-   "at": 12,
-   "function": {
-    "where": "lit:display_unit#6",
-    "at": -306
-   },
+   "where": "call:lit:display_unit#8@0x26",
+   "at": 318,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 3,
@@ -1365,12 +904,8 @@
   {
    "constant": "TIO_STOCK_DISPLAY_LAYERS",
    "n": 1,
-   "where": "lit:display_unit#7",
-   "at": 8,
-   "function": {
-    "where": "lit:display_unit#7",
-    "at": -22
-   },
+   "where": "call:lit:display_unit#9@0x42",
+   "at": 30,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 5,
@@ -1382,12 +917,8 @@
   {
    "constant": "TIO_STOCK_DISPLAY_LAYERS",
    "n": 2,
-   "where": "str:\"lv_draw_layer_create\"#0",
-   "at": 58,
-   "function": {
-    "where": "str:\"lv_draw_layer_create\"#0",
-    "at": -50
-   },
+   "where": "call:lit:display_unit#93@0x74",
+   "at": 108,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 3,
@@ -1396,7 +927,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 84,
+     "at": 134,
      "shape": "str.w-imm12",
      "regs": {
       "rt": 5,
@@ -1410,12 +941,8 @@
   {
    "constant": "TIO_STOCK_LAYER_NEXT",
    "n": 1,
-   "where": "lit:display_unit#7",
-   "at": 48,
-   "function": {
-    "where": "lit:display_unit#7",
-    "at": -22
-   },
+   "where": "call:lit:display_unit#9@0x42",
+   "at": 70,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 5,
@@ -1427,12 +954,8 @@
   {
    "constant": "TIO_STOCK_LAYER_NEXT",
    "n": 2,
-   "where": "str:\"lv_draw_layer_create\"#0",
-   "at": 66,
-   "function": {
-    "where": "str:\"lv_draw_layer_create\"#0",
-    "at": -50
-   },
+   "where": "call:lit:display_unit#93@0x74",
+   "at": 116,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 3,
@@ -1441,7 +964,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 72,
+     "at": 122,
      "shape": "str-imm5",
      "regs": {
       "rt": 5,
@@ -1455,7 +978,7 @@
   {
    "constant": "TIO_STOCK_LAYER_TASKS",
    "n": 1,
-   "where": "call:lit:display_unit#7@0x26",
+   "where": "call:lit:display_unit#8@0x26",
    "at": 12,
    "shape": "ldr-imm5",
    "regs": {
@@ -1492,12 +1015,8 @@
   {
    "constant": "TIO_STOCK_LVGL_MEM_USED",
    "n": 1,
-   "where": "lit:display_unit#41",
-   "at": 22,
-   "function": {
-    "where": "lit:display_unit#41",
-    "at": -2
-   },
+   "where": "call:link:tio_lv_malloc@0x6",
+   "at": 24,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 3,
@@ -1506,7 +1025,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 32,
+     "at": 34,
      "shape": "str.w-imm12",
      "regs": {
       "rt": 0,
@@ -1520,12 +1039,8 @@
   {
    "constant": "TIO_STOCK_LVGL_MEM_USED",
    "n": 2,
-   "where": "lit:display_unit#43",
-   "at": 12,
-   "function": {
-    "where": "lit:display_unit#43",
-    "at": -12
-   },
+   "where": "call:link:tio_lv_free@0xc",
+   "at": 24,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 2,
@@ -1534,7 +1049,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 26,
+     "at": 38,
      "shape": "str.w-imm12",
      "regs": {
       "rt": 3,
@@ -1548,12 +1063,8 @@
   {
    "constant": "TIO_STOCK_LVGL_MEM_PEAK",
    "n": 1,
-   "where": "lit:display_unit#41",
-   "at": 28,
-   "function": {
-    "where": "lit:display_unit#41",
-    "at": -2
-   },
+   "where": "call:link:tio_lv_malloc@0x6",
+   "at": 30,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 3,
@@ -1562,7 +1073,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 44,
+     "at": 46,
      "shape": "str.w-imm12",
      "regs": {
       "rt": 0,
@@ -1576,12 +1087,8 @@
   {
    "constant": "TIO_STOCK_LVGL_MEM_PEAK",
    "n": 2,
-   "where": "lit:display_unit#44",
-   "at": 4,
-   "function": {
-    "where": "lit:display_unit#44",
-    "at": -80
-   },
+   "where": "call:call:str:sha256=2dea41121c5b3582bf58804beab34c089d78bb6dc0a0c0a00380fe03c0b1e2b2,len=8#0@0xc@0x10",
+   "at": 84,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 3,
@@ -1621,12 +1128,8 @@
   {
    "constant": "TIO_STOCK_QUEUE_MODULE_MAX",
    "n": 2,
-   "where": "str:sha256=f28ac314f8cdc160b110608a38020b47cd072e1588491c3deac289023c4d51f6,len=70#0",
-   "at": -6,
-   "function": {
-    "where": "str:sha256=f28ac314f8cdc160b110608a38020b47cd072e1588491c3deac289023c4d51f6,len=70#0",
-    "at": -64
-   },
+   "where": "call:str:sha256=88aaa814d6c128447b42a598ef160058206c13d3f969723c1f15a1e80dcc7020,len=12#1@0xa",
+   "at": 58,
    "shape": "cmp-imm8",
    "regs": {
     "rn": 3
@@ -1634,7 +1137,7 @@
    "transform": "+1",
    "context": [
     {
-     "at": -8,
+     "at": 56,
      "shape": "subs-imm3",
      "regs": {
       "rd": 3,
@@ -1643,7 +1146,7 @@
      "field": 1
     },
     {
-     "at": -2,
+     "at": 62,
      "shape": "bcc",
      "field": 9
     }
@@ -1672,10 +1175,10 @@
   {
    "constant": "TIO_STOCK_QUEUE_LAUNCHER",
    "n": 2,
-   "where": "str:sha256=7d8f21ba17e235e6a56a5fb8961c599eef362b9cd84e0a93febd68f32ce812f3,len=58#0",
+   "where": "str:sha256=d8d34a83317e252f6aefcdcab2c5ea061b3bada70acffc07772cc0f9f22ccaa9,len=58#0",
    "at": 40,
    "function": {
-    "where": "str:sha256=7d8f21ba17e235e6a56a5fb8961c599eef362b9cd84e0a93febd68f32ce812f3,len=58#0",
+    "where": "str:sha256=d8d34a83317e252f6aefcdcab2c5ea061b3bada70acffc07772cc0f9f22ccaa9,len=58#0",
     "at": -34
    },
    "shape": "movs-imm8",
@@ -1685,15 +1188,19 @@
    "transform": "id",
    "context": [
     {
-     "at": 70,
      "shape": "mov-reg",
      "regs": {
       "rd": 1,
       "rm": 6
-     }
+     },
+     "at": 70
+    },
+    {
+     "shape": "bl",
+     "at": 72
     }
    ],
-   "why": "the launcher's start-up routine registers its message handler under this module id"
+   "why": "the service start-up constructs the launcher service with this module id in the same register"
   },
   {
    "constant": "TIO_STOCK_MESSAGE_ID_MAX",
@@ -1721,26 +1228,26 @@
     }
    ],
    "why": "the launcher message dispatcher bounds the message id minus one by this compare",
-   "exception": "same-function: bound and tbb table length"
+   "exception": "same-function: bound and tbh table length"
   },
   {
    "constant": "TIO_STOCK_MESSAGE_ID_MAX",
    "n": 2,
    "where": "edit:m8_hook_message",
    "at": 52,
-   "shape": "tbb",
+   "shape": "tbh",
    "regs": {
     "rm": 3
    },
-   "transform": "tbb",
-   "why": "the dispatcher branch table right after the bound has one entry per message id",
-   "exception": "same-function: bound and tbb table length"
+   "transform": "tbh",
+   "exception": "same-function: bound and tbh table length",
+   "why": "the dispatcher branch table right after the bound has one halfword entry per message id"
   },
   {
    "constant": "TIO_STOCK_MESSAGE_ID",
    "n": 1,
-   "where": "call:link:stream_queue_send@0x60",
-   "at": 178,
+   "where": "ptr:str:sha256=3dcdabd85bf704d865f6541a11acbc8ba5f0e8e2b120b464e4317564156c94df,len=12#0@0x62",
+   "at": 92,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 3,
@@ -1765,21 +1272,32 @@
   {
    "constant": "TIO_STOCK_MESSAGE_DATA",
    "n": 1,
-   "where": "call:link:stream_queue_send@0x60",
-   "at": 208,
+   "where": "call:call:link:stream_queue_send@0x60@0xae",
+   "at": 104,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 3,
     "rn": 4
    },
    "transform": "id",
-   "why": "the queue copy reads the data pointer from this field"
+   "context": [
+    {
+     "shape": "str.w-imm12",
+     "regs": {
+      "rt": 3,
+      "rn": 8
+     },
+     "field": 0,
+     "at": 106
+    }
+   ],
+   "why": "the queue copy reads the data pointer from this field and hands it out when a release function is set"
   },
   {
    "constant": "TIO_STOCK_MESSAGE_DATA",
    "n": 2,
    "where": "edit:m8_hook_message",
-   "at": 132,
+   "at": 246,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 1,
@@ -1791,21 +1309,28 @@
   {
    "constant": "TIO_STOCK_MESSAGE_LENGTH",
    "n": 1,
-   "where": "call:link:stream_queue_send@0x60",
-   "at": 186,
+   "where": "call:call:link:stream_queue_send@0x60@0xae",
+   "at": 122,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 0,
-    "rn": 4
+    "rn": 0
    },
    "transform": "id",
-   "why": "the queue copy reads the data length from this field"
+   "context": [
+    {
+     "shape": "bl",
+     "target": "link:port_stock_new",
+     "at": 128
+    }
+   ],
+   "why": "the queue copy reads the data length from this field and allocates that many bytes for its copy"
   },
   {
    "constant": "TIO_STOCK_MESSAGE_LENGTH",
    "n": 2,
    "where": "edit:m8_hook_message",
-   "at": 112,
+   "at": 228,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 3,
@@ -1817,22 +1342,22 @@
   {
    "constant": "TIO_STOCK_MESSAGE_RELEASE",
    "n": 1,
-   "where": "call:link:stream_queue_send@0x60",
-   "at": 190,
+   "where": "call:call:link:stream_queue_send@0x60@0xae",
+   "at": 74,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 9,
-    "rn": 4
+    "rn": 0
    },
    "transform": "id",
    "context": [
     {
-     "at": 210,
      "shape": "cmp.w-imm",
      "regs": {
       "rn": 9
      },
-     "field": 0
+     "field": 0,
+     "at": 80
     }
    ],
    "why": "the queue copy reads the release function from this field and tests it for zero"
@@ -1870,34 +1395,30 @@
   {
    "constant": "TIO_STOCK_FILE_CB_RECEIVE",
    "n": 2,
-   "where": "str:sha256=e099881be7ff5627f7c281d39b14d825127b8d255a76e5e335b662d63461e466,len=22#0",
-   "at": 24,
-   "function": {
-    "where": "str:sha256=e099881be7ff5627f7c281d39b14d825127b8d255a76e5e335b662d63461e466,len=22#0",
-    "at": -22
-   },
+   "where": "call:call:str:sha256=7e71805255a182d841834312370d178e456f9101289956f7fad1fcefa07a85e1,len=34#5@0x8@0x60",
+   "at": 56,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 3,
-    "rn": 4
+    "rn": 7
    },
    "transform": "id",
    "context": [
     {
-     "at": 30,
      "shape": "blx-reg",
      "regs": {
       "rm": 3
-     }
+     },
+     "at": 62
     }
    ],
-   "why": "the routine that handles an incoming file reads the callback from this slot and calls through it"
+   "why": "the routine that handles an incoming file reads the callback from this slot of each registered table and calls through it"
   },
   {
    "constant": "TIO_STOCK_EVENT_KEY",
    "n": 1,
-   "where": "edit:m8_hook_event",
-   "at": 16,
+   "where": "call:ptr:call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0@0x46@0xc",
+   "at": 44,
    "shape": "cmp-imm8",
    "regs": {
     "rn": 0
@@ -1905,7 +1426,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 12,
+     "at": 40,
      "shape": "bl",
      "target": "link:native_event_code"
     }
@@ -1939,7 +1460,7 @@
    "constant": "TIO_STOCK_KEY_BACK",
    "n": 1,
    "where": "edit:m8_hook_vm_event",
-   "at": 178,
+   "at": 238,
    "shape": "cmp-imm8",
    "regs": {
     "rn": 6
@@ -1988,12 +1509,8 @@
   {
    "constant": "TIO_STOCK_ENCODER_REVERSE",
    "n": 1,
-   "where": "str:sha256=d2f58db95f57fbc33b255795b353b1806831717ef1644744600687935b61e852,len=26#0",
-   "at": -126,
-   "function": {
-    "where": "str:sha256=d2f58db95f57fbc33b255795b353b1806831717ef1644744600687935b61e852,len=26#0",
-    "at": -634
-   },
+   "where": "ptr:str:sha256=4ef4a65c61cfe9b4263ee2b48ba7d85ce780aba8a9298ba0e45d599622e2304a,len=17#0@0x52",
+   "at": 548,
    "shape": "ldrb-imm5",
    "regs": {
     "rt": 3,
@@ -2002,17 +1519,17 @@
    "transform": "id",
    "context": [
     {
-     "at": -624,
      "shape": "bl",
-     "target": "link:tgr_indev_driver"
+     "target": "call:link:tgr_sim_wheel@0x2e",
+     "at": 10
     },
     {
-     "at": -618,
      "shape": "mov-reg",
      "regs": {
       "rd": 5,
       "rm": 0
-     }
+     },
+     "at": 18
     }
    ],
    "why": "the encoder input routine reads this byte of its driver to choose the step direction"
@@ -2080,48 +1597,44 @@
    "transform": "id",
    "context": [
     {
-     "at": 44,
      "shape": "ldr-imm5",
      "regs": {
       "rt": 3,
       "rn": 4
      },
-     "field": 0
+     "field": 0,
+     "at": 44
     },
     {
-     "at": 130,
      "shape": "ldrh-imm5",
      "regs": {
       "rt": 2,
       "rn": 4
      },
-     "field": 8
+     "field": 8,
+     "at": 244
     },
     {
-     "at": 132,
      "shape": "ldr-imm5",
      "regs": {
       "rt": 1,
       "rn": 4
      },
-     "field": 4
+     "field": 4,
+     "at": 246
     },
     {
-     "at": 134,
-     "shape": "bl"
+     "shape": "bl",
+     "at": 248
     }
    ],
-   "why": "the launcher dispatcher subtracts this id so that it selects branch-table case 0, which hands the message data and length to the phone-link receiver"
+   "why": "the launcher dispatcher subtracts this id so that it selects branch-table case 0, which hands the message data and length on"
   },
   {
    "constant": "TIO_STOCK_LIGHT_SAMPLE_BYTES",
    "n": 1,
-   "where": "str:sha256=34baf45a6de62cf4341c20635ad8f935677fd7683ec8a01f78158e96574b956e,len=71#0",
-   "at": -38,
-   "function": {
-    "where": "str:sha256=34baf45a6de62cf4341c20635ad8f935677fd7683ec8a01f78158e96574b956e,len=71#0",
-    "at": -58
-   },
+   "where": "call:str:sha256=cc7ea08f4e23d5b5e55209c72f9ed6b28913e93adff48ac840c19765c51c2f82,len=70#0@0x30",
+   "at": 20,
    "shape": "movs-imm8",
    "regs": {
     "rd": 2
@@ -2129,7 +1642,7 @@
    "transform": "id",
    "context": [
     {
-     "at": -36,
+     "at": 22,
      "shape": "add.w-imm",
      "regs": {
       "rd": 0,
@@ -2138,7 +1651,7 @@
      "field": 24
     },
     {
-     "at": -24,
+     "at": 34,
      "shape": "bl",
      "target": "link:tio_light_latest"
     }
@@ -2176,28 +1689,14 @@
    "constant": "TIO_STOCK_LIGHT_SAMPLE_LUX",
    "n": 1,
    "where": "call:call:str:sha256=9dda0735e0a99d4f15d547a39586883f175ce81c0a865b0afe04d04f94e80143,len=17#0@0x14@0x2c",
-   "at": 138,
-   "function": {
-    "where": "call:call:str:sha256=9dda0735e0a99d4f15d547a39586883f175ce81c0a865b0afe04d04f94e80143,len=17#0@0x14@0x2c",
-    "at": 0
-   },
+   "at": 140,
    "shape": "vstr-s",
    "regs": {
-    "sd": 15,
+    "sd": 14,
     "rn": 4
    },
    "transform": "id",
-   "context": [
-    {
-     "at": 6,
-     "shape": "mov-reg",
-     "regs": {
-      "rd": 4,
-      "rm": 1
-     }
-    }
-   ],
-   "why": "the light conversion stores the computed lux float at this offset of the caller's sample"
+   "why": "the light conversion stores the computed lux float at this offset of the caller sample"
   },
   {
    "constant": "TIO_STOCK_LIGHT_SAMPLE_LUX",
@@ -2241,10 +1740,10 @@
   {
    "constant": "TIO_STOCK_IMAGE_DSC_BYTES",
    "n": 2,
-   "where": "str:sha256=24926e315c4025ddca43ab8313ea7e654c583baaa05108fceb57e9f8728c4022,len=107#0",
-   "at": 56,
+   "where": "str:sha256=eae34941b570c4a2a0452cdbbe56588205550e2c585fe0b6f80ceea52066c380,len=107#0",
+   "at": 54,
    "function": {
-    "where": "str:sha256=24926e315c4025ddca43ab8313ea7e654c583baaa05108fceb57e9f8728c4022,len=107#0",
+    "where": "str:sha256=eae34941b570c4a2a0452cdbbe56588205550e2c585fe0b6f80ceea52066c380,len=107#0",
     "at": -44
    },
    "shape": "movs-imm8",
@@ -2254,7 +1753,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 60,
+     "at": 58,
      "shape": "add.w-imm",
      "regs": {
       "rd": 0,
@@ -2263,7 +1762,7 @@
      "field": 12
     },
     {
-     "at": 86,
+     "at": 84,
      "shape": "bl",
      "target": "link:tio_lv_image_decoder_open"
     }
@@ -2310,7 +1809,7 @@
   {
    "constant": "TIO_STOCK_IMAGE_DSC_CF",
    "n": 1,
-   "where": "ptr:str:sha256=4f2dcbe96a3818edf28a4c056ed365d6ae7c1cd8f4da34ec031af73943a40463,len=19#0@0x18",
+   "where": "ptr:str:sha256=cbfb608dc99639216da811d52a13afeef7ae84eb27218d47e7e2a0069581491c,len=15#1@0x24",
    "at": 114,
    "shape": "ldrb.w-imm12",
    "regs": {
@@ -2333,7 +1832,7 @@
   {
    "constant": "TIO_STOCK_IMAGE_DSC_CF",
    "n": 2,
-   "where": "call:ptr:str:sha256=4f2dcbe96a3818edf28a4c056ed365d6ae7c1cd8f4da34ec031af73943a40463,len=19#0@0x18@0xb4",
+   "where": "call:str:sha256=928f2203e01c4201f740c1616a30299e9c66dbc0d44c79e755558748b4229d1e,len=12#0@0xc",
    "at": 14,
    "shape": "ldrb.w-imm12",
    "regs": {
@@ -2346,7 +1845,7 @@
   {
    "constant": "TIO_STOCK_IMAGE_DSC_WIDTH",
    "n": 1,
-   "where": "call:ptr:str:sha256=4f2dcbe96a3818edf28a4c056ed365d6ae7c1cd8f4da34ec031af73943a40463,len=19#0@0x18@0xb4",
+   "where": "call:str:sha256=928f2203e01c4201f740c1616a30299e9c66dbc0d44c79e755558748b4229d1e,len=12#0@0xc",
    "at": 42,
    "shape": "ldrh-imm5",
    "regs": {
@@ -2422,7 +1921,7 @@
   {
    "constant": "TIO_STOCK_IMAGE_DSC_HEIGHT",
    "n": 1,
-   "where": "call:ptr:str:sha256=4f2dcbe96a3818edf28a4c056ed365d6ae7c1cd8f4da34ec031af73943a40463,len=19#0@0x18@0xb4",
+   "where": "call:str:sha256=928f2203e01c4201f740c1616a30299e9c66dbc0d44c79e755558748b4229d1e,len=12#0@0xc",
    "at": 24,
    "shape": "ldrh-imm5",
    "regs": {
@@ -2556,12 +2055,8 @@
   {
    "constant": "TIO_STOCK_IMAGE_DECODER_NAME",
    "n": 2,
-   "where": "str:sha256=4f2dcbe96a3818edf28a4c056ed365d6ae7c1cd8f4da34ec031af73943a40463,len=19#0",
-   "at": 50,
-   "function": {
-    "where": "str:sha256=4f2dcbe96a3818edf28a4c056ed365d6ae7c1cd8f4da34ec031af73943a40463,len=19#0",
-    "at": -32
-   },
+   "where": "call:lit:display_unit#21@0x92",
+   "at": 82,
    "shape": "str-imm5",
    "regs": {
     "rt": 3,
@@ -2570,7 +2065,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 46,
+     "at": 78,
      "shape": "ldr-lit",
      "regs": {
       "rt": 3
@@ -2629,11 +2124,11 @@
   {
    "constant": "TIO_STOCK_EVENT_DELETE",
    "n": 2,
-   "where": "str:sha256=fe7182aeac9fefbbe47fee3eac8e0d7869d7d5a799cd9f6a300003b8111a3379,len=67#0",
-   "at": 56,
+   "where": "str:sha256=5204ccc8ec48d934af9d2d7c306aa1455d3696203e1b856c2925b9456cb73f3c,len=59#0",
+   "at": 6,
    "function": {
-    "where": "str:sha256=fe7182aeac9fefbbe47fee3eac8e0d7869d7d5a799cd9f6a300003b8111a3379,len=67#0",
-    "at": -24
+    "where": "str:sha256=5204ccc8ec48d934af9d2d7c306aa1455d3696203e1b856c2925b9456cb73f3c,len=59#0",
+    "at": -58
    },
    "shape": "movs-imm8",
    "regs": {
@@ -2642,14 +2137,14 @@
    "transform": "id",
    "context": [
     {
-     "at": 58,
+     "at": 8,
      "shape": "ldr-lit",
      "regs": {
       "rt": 1
      }
     },
     {
-     "at": 60,
+     "at": 10,
      "shape": "bl",
      "target": "link:stream_add_event"
     }
@@ -2659,8 +2154,8 @@
   {
    "constant": "TIO_STOCK_OBJ_FLAG_HIDDEN",
    "n": 1,
-   "where": "edit:m8_hook_hide",
-   "at": 12,
+   "where": "call:str:sha256=b9a5e75cffa442e5c92f19f36fdda86f725f004f935c80a0c6b07d950163a8e8,len=66#0@0x4e",
+   "at": 24,
    "shape": "movs-imm8",
    "regs": {
     "rd": 1
@@ -2668,40 +2163,27 @@
    "transform": "id",
    "context": [
     {
-     "at": 6,
      "shape": "ldr-imm5",
      "regs": {
       "rt": 0,
-      "rn": 0
+      "rn": 4
      },
-     "field": 4
+     "field": 52,
+     "at": 26
     },
     {
-     "at": 14,
      "shape": "bl",
-     "target": "link:native_has_flag"
-    },
-    {
-     "at": 58,
-     "shape": "movs-imm8",
-     "regs": {
-      "rd": 1
-     },
-     "field": 1
-    },
-    {
-     "at": 62,
-     "shape": "bl",
-     "target": "link:tio_lv_obj_add_flag"
+     "target": "link:tio_lv_obj_add_flag",
+     "at": 28
     }
    ],
-   "why": "The stock menu hide asks whether its root object has this flag, then sets the flag on that root."
+   "why": "stock hide passes this flag and the menu root to the add flag call"
   },
   {
    "constant": "TIO_STOCK_OBJ_FLAG_HIDDEN",
    "n": 2,
-   "where": "edit:m8_hook_show",
-   "at": 12,
+   "where": "call:call:link:nav_set_state@0x7a@0x126",
+   "at": 36,
    "shape": "movs-imm8",
    "regs": {
     "rd": 1
@@ -2709,27 +2191,27 @@
    "transform": "id",
    "context": [
     {
-     "at": 6,
      "shape": "ldr-imm5",
      "regs": {
       "rt": 0,
-      "rn": 0
+      "rn": 4
      },
-     "field": 4
+     "field": 52,
+     "at": 34
     },
     {
-     "at": 14,
      "shape": "bl",
-     "target": "link:tio_lv_obj_remove_flag"
+     "target": "link:tio_lv_obj_remove_flag",
+     "at": 38
     }
    ],
-   "why": "The stock menu show clears this flag on its root object."
+   "why": "stock show passes the same flag and the menu root to the remove flag call"
   },
   {
    "constant": "TIO_STOCK_MANAGER_MENU_OPEN",
    "n": 1,
    "where": "edit:m8_hook_vm_event",
-   "at": 140,
+   "at": 228,
    "shape": "movs-imm8",
    "regs": {
     "rd": 1
@@ -2737,7 +2219,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 134,
+     "at": 222,
      "shape": "cmp-imm8",
      "regs": {
       "rn": 6
@@ -2745,7 +2227,7 @@
      "field": 58
     },
     {
-     "at": 144,
+     "at": 232,
      "shape": "bl",
      "target": "link:nav_set_state"
     }
@@ -2755,39 +2237,25 @@
   {
    "constant": "TIO_STOCK_MANAGER_MENU_OPEN",
    "n": 2,
-   "where": "call:lit:tio_launcher_global#1@0x7a",
-   "at": 72,
+   "where": "call:ptr:link:nav_ensure_menu@0x74@0xc",
+   "at": 16,
    "shape": "cmp-imm8",
    "regs": {
-    "rn": 3
+    "rn": 1
    },
    "transform": "id",
    "context": [
     {
-     "at": 70,
      "shape": "ldr-imm5",
      "regs": {
-      "rt": 3,
-      "rn": 4
+      "rt": 1,
+      "rn": 0
      },
-     "field": 28
-    },
-    {
-     "at": 76,
-     "shape": "ldr-imm5",
-     "regs": {
-      "rt": 0,
-      "rn": 4
-     },
-     "field": 16
-    },
-    {
-     "at": 80,
-     "shape": "bl",
-     "target": "edit:m8_hook_hide"
+     "field": 44,
+     "at": 14
     }
    ],
-   "why": "A launcher routine compares the view manager state with this value and, when equal, hides the open carousel menu."
+   "why": "the view manager posts the selected app only while its state word equals this value"
   },
   {
    "constant": "TIO_STOCK_LINK_CONNECTED",
@@ -2868,12 +2336,8 @@
   {
    "constant": "TIO_STOCK_RNLINK_BUSINESS",
    "n": 2,
-   "where": "str:sha256=ad615f087a7c61001a88f946819fdfedbced7d4f5e3b84cf8270d93f1a5f4f95,len=78#0",
-   "at": 20,
-   "function": {
-    "where": "str:sha256=ad615f087a7c61001a88f946819fdfedbced7d4f5e3b84cf8270d93f1a5f4f95,len=78#0",
-    "at": -66
-   },
+   "where": "call:str:sha256=b27ec9ddeebd9b3df33eaa2a3182fcee94e971ae2d597f82671c40e89133d523,len=86#0@0xce",
+   "at": 86,
    "shape": "movs-imm8",
    "regs": {
     "rd": 0
@@ -2881,7 +2345,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 12,
+     "at": 78,
      "shape": "ldr-imm5",
      "regs": {
       "rt": 6,
@@ -2890,7 +2354,7 @@
      "field": 16
     },
     {
-     "at": 22,
+     "at": 88,
      "shape": "blx-reg",
      "regs": {
       "rm": 6
@@ -2902,12 +2366,8 @@
   {
    "constant": "TIO_STOCK_DISPLAY_SCREEN",
    "n": 1,
-   "where": "str:sha256=ef25516ef4b0a3acac81fb88d99491df4a95a5fd1ff02bc664d8753c24ad2eb0,len=28#0",
-   "at": 16,
-   "function": {
-    "where": "str:sha256=ef25516ef4b0a3acac81fb88d99491df4a95a5fd1ff02bc664d8753c24ad2eb0,len=28#0",
-    "at": -26
-   },
+   "where": "call:lit:display_unit#95@0x4",
+   "at": 42,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 4,
@@ -2936,12 +2396,8 @@
   {
    "constant": "TIO_STOCK_DISPLAY_TOP",
    "n": 1,
-   "where": "str:sha256=15d7fdb552a37ec04d67f4158a7a03b321f3d62bdc97c5d6a1a920688758ebaf,len=24#0",
-   "at": 16,
-   "function": {
-    "where": "str:sha256=15d7fdb552a37ec04d67f4158a7a03b321f3d62bdc97c5d6a1a920688758ebaf,len=24#0",
-    "at": -26
-   },
+   "where": "call:lit:display_unit#156@0x8",
+   "at": 42,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 4,
@@ -2970,12 +2426,8 @@
   {
    "constant": "TIO_STOCK_DISPLAY_SYS",
    "n": 1,
-   "where": "str:sha256=e53208940f83e75ba7f33d225f08dea63b3d885fcbb88fb477e5847f3b847d6d,len=24#0",
-   "at": 16,
-   "function": {
-    "where": "str:sha256=e53208940f83e75ba7f33d225f08dea63b3d885fcbb88fb477e5847f3b847d6d,len=24#0",
-    "at": -26
-   },
+   "where": "call:lit:display_unit#96@0x202",
+   "at": 42,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 4,
@@ -3030,15 +2482,35 @@
   {
    "constant": "TIO_STOCK_INDEV_DATA_ENC_DIFF",
    "n": 1,
-   "where": "edit:lock_hook_wheel_read",
-   "at": 224,
-   "shape": "strh.w-imm12",
+   "where": "ptr:str:sha256=4ef4a65c61cfe9b4263ee2b48ba7d85ce780aba8a9298ba0e45d599622e2304a,len=17#0@0x52",
+   "at": 682,
+   "shape": "strh-imm5",
    "regs": {
     "rt": 3,
-    "rn": 8
+    "rn": 2
    },
    "transform": "id",
-   "why": "the wheel read callback stores the encoder step into its data argument (r8 = r1 at entry)"
+   "context": [
+    {
+     "shape": "ldr-imm5",
+     "regs": {
+      "rt": 2,
+      "rn": 7
+     },
+     "field": 12,
+     "at": 680
+    },
+    {
+     "shape": "str-imm5",
+     "regs": {
+      "rt": 1,
+      "rn": 7
+     },
+     "field": 12,
+     "at": 8
+    }
+   ],
+   "why": "the wheel read callback stores the encoder step into its data argument, which it keeps in a frame slot from entry"
   },
   {
    "constant": "TIO_STOCK_INDEV_DATA_ENC_DIFF",
@@ -3142,8 +2614,8 @@
   {
    "constant": "TIO_STOCK_WHEEL_FD",
    "n": 1,
-   "where": "edit:lock_hook_wheel_read",
-   "at": 22,
+   "where": "ptr:str:sha256=4ef4a65c61cfe9b4263ee2b48ba7d85ce780aba8a9298ba0e45d599622e2304a,len=17#0@0x52",
+   "at": 24,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 0,
@@ -3154,10 +2626,10 @@
     {
      "at": 10,
      "shape": "bl",
-     "target": "link:tgr_indev_driver"
+     "target": "call:link:tgr_sim_wheel@0x2e"
     },
     {
-     "at": 24,
+     "at": 26,
      "shape": "bl",
      "target": "link:ots_topic_read"
     }
@@ -3414,18 +2886,18 @@
   {
    "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_WAKE",
    "n": 2,
-   "where": "call:call:call:call:lit:tio_focus_manager#8@0x30@0xaa@0x82@0x16",
-   "at": 28,
+   "where": "call:call:call:call:call:lit:tio_focus_manager#8@0x30@0xaa@0x44@0x4@0x2a",
+   "at": 46,
    "shape": "strd-imm8",
    "regs": {
-    "rt": 5,
-    "rt2": 5,
+    "rt": 3,
+    "rt2": 3,
     "rn": 4
    },
    "transform": {
     "add": 4
    },
-   "why": "the constructor zeroes this slot as the second word of the pair after the first label"
+   "why": "the teardown's page reset zeroes this slot as the second word of the pair that starts at the first label"
   },
   {
    "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_HOLD",
@@ -3522,18 +2994,18 @@
   {
    "constant": "TIO_STOCK_FOCUS_OVERLAY_LABEL_PHONE",
    "n": 2,
-   "where": "call:call:call:call:lit:tio_focus_manager#8@0x30@0xaa@0x82@0x16",
-   "at": 36,
+   "where": "call:call:call:call:call:lit:tio_focus_manager#8@0x30@0xaa@0x44@0x4@0x2a",
+   "at": 54,
    "shape": "strd-imm8",
    "regs": {
-    "rt": 5,
-    "rt2": 5,
+    "rt": 3,
+    "rt2": 3,
     "rn": 4
    },
    "transform": {
     "add": 4
    },
-   "why": "the constructor zeroes this slot as the second word of the pair after the last page label"
+   "why": "the teardown's page reset zeroes this slot as the second word of the pair that starts at the last page's label"
   },
   {
    "constant": "TIO_STOCK_FOCUS_OVERLAY_LOTTIE",
@@ -3708,12 +3180,8 @@
   {
    "constant": "TIO_STOCK_LV_FONT_GET_GLYPH_DSC",
    "n": 1,
-   "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
-   "at": 74,
-   "function": {
-    "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
-    "at": -36
-   },
+   "where": "call:str:sha256=3a151911468ccd60a9b9a50d8a6153e9ea747651a795d5c097e9031634777ef6,len=69#4@0x22",
+   "at": 110,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 6,
@@ -3722,7 +3190,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 78,
+     "at": 114,
      "shape": "blx-reg",
      "regs": {
       "rm": 6
@@ -3756,12 +3224,8 @@
   {
    "constant": "TIO_STOCK_LV_FONT_GET_GLYPH_BITMAP",
    "n": 1,
-   "where": "str:sha256=d71b5628a38d677cf079d8ef07401385f6d8857dfbe92d4548d40311968e4b3e,len=24#0",
-   "at": 16,
-   "function": {
-    "where": "str:sha256=d71b5628a38d677cf079d8ef07401385f6d8857dfbe92d4548d40311968e4b3e,len=24#0",
-    "at": -28
-   },
+   "where": "call:str:sha256=f1ceb3600e68d55ea2e4ceaeb5173931f8026d583b3c64119e39c4ca006e82e6,len=13#2@0x32",
+   "at": 44,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 3,
@@ -3770,7 +3234,7 @@
    "transform": "id",
    "context": [
     {
-     "at": 18,
+     "at": 46,
      "shape": "blx-reg",
      "regs": {
       "rm": 3
@@ -3804,7 +3268,7 @@
   {
    "constant": "TIO_STOCK_LV_FONT_RELEASE_GLYPH",
    "n": 1,
-   "where": "call:str:sha256=7454ad320bcff16fc002fd37830cc8e2eba98432d69dce40c20e23db6db16bf8,len=32#0@0x4c2",
+   "where": "call:str:sha256=3d259ddd3093d163f990bdc733f07ea425fc1c0dfbe0cda789e421670ca3d604,len=4#0@0xee",
    "at": 10,
    "shape": "ldr-imm5",
    "regs": {
@@ -3848,12 +3312,8 @@
   {
    "constant": "TIO_STOCK_LV_FONT_LINE_HEIGHT",
    "n": 1,
-   "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
-   "at": 144,
-   "function": {
-    "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
-    "at": -36
-   },
+   "where": "call:str:sha256=3a151911468ccd60a9b9a50d8a6153e9ea747651a795d5c097e9031634777ef6,len=69#4@0x22",
+   "at": 180,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 3,
@@ -3862,7 +3322,7 @@
    "transform": "id",
    "context": [
     {
-     "at": -24,
+     "at": 12,
      "shape": "mov-reg",
      "regs": {
       "rd": 8,
@@ -3922,12 +3382,8 @@
   {
    "constant": "TIO_STOCK_LV_FONT_FLAGS",
    "n": 1,
-   "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
-   "at": 54,
-   "function": {
-    "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
-    "at": -36
-   },
+   "where": "call:str:sha256=3a151911468ccd60a9b9a50d8a6153e9ea747651a795d5c097e9031634777ef6,len=69#4@0x22",
+   "at": 90,
    "shape": "ldrb.w-imm12",
    "regs": {
     "rt": 3,
@@ -3982,12 +3438,8 @@
   {
    "constant": "TIO_STOCK_LV_FONT_UNDERLINE_POSITION",
    "n": 2,
-   "where": "str:sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35#0",
-   "at": 840,
-   "function": {
-    "where": "str:sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35#0",
-    "at": -38
-   },
+   "where": "call:str:sha256=9e37987512fdc5c6abb37ed35e3e90dae2b76f1bf38c4f01abd1fef502ae7a08,len=32#0@0x8a",
+   "at": 878,
    "shape": "strb-imm5",
    "regs": {
     "rt": 0,
@@ -3998,7 +3450,7 @@
    },
    "context": [
     {
-     "at": 780,
+     "at": 818,
      "shape": "add.w-imm",
      "regs": {
       "rd": 8,
@@ -4042,12 +3494,8 @@
   {
    "constant": "TIO_STOCK_LV_FONT_UNDERLINE_THICKNESS",
    "n": 2,
-   "where": "str:sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35#0",
-   "at": 842,
-   "function": {
-    "where": "str:sha256=8a1b4baa6d192d3e13c40d9699bcaa7e511ac7d34835a496755929adc3b4c2da,len=35#0",
-    "at": -38
-   },
+   "where": "call:str:sha256=9e37987512fdc5c6abb37ed35e3e90dae2b76f1bf38c4f01abd1fef502ae7a08,len=32#0@0x8a",
+   "at": 880,
    "shape": "strb-imm5",
    "regs": {
     "rt": 5,
@@ -4058,7 +3506,7 @@
    },
    "context": [
     {
-     "at": 780,
+     "at": 818,
      "shape": "add.w-imm",
      "regs": {
       "rd": 8,
@@ -4117,12 +3565,8 @@
   {
    "constant": "TIO_STOCK_LV_FONT_FALLBACK",
    "n": 1,
-   "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
-   "at": 94,
-   "function": {
-    "where": "str:sha256=00de380a68c9b5be038499da4aa167bdf40801ccdd223bc7af33d69ad03b8830,len=21#0",
-    "at": -36
-   },
+   "where": "call:str:sha256=3a151911468ccd60a9b9a50d8a6153e9ea747651a795d5c097e9031634777ef6,len=69#4@0x22",
+   "at": 130,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 9,
@@ -4451,132 +3895,70 @@
   {
    "constant": "TIO_STOCK_KEY_RIGHT",
    "n": 1,
-   "where": "str:sha256=74879a3d489d502f4eac389da24d41e69b6c9c5316e1e4b0fba3bd5b29f80183,len=93#0",
-   "at": 190,
-   "function": {
-    "where": "str:sha256=74879a3d489d502f4eac389da24d41e69b6c9c5316e1e4b0fba3bd5b29f80183,len=93#0",
-    "at": -210
-   },
+   "where": "call:call:ptr:call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0@0x46@0xc@0x4c",
+   "at": 12,
    "shape": "cmp-imm8",
    "regs": {
-    "rn": 5
+    "rn": 1
    },
    "transform": "id",
-   "context": [
-    {
-     "at": -4,
-     "shape": "bl",
-     "target": "link:native_event_key"
-    },
-    {
-     "at": 8,
-     "shape": "mov-reg",
-     "regs": {
-      "rd": 5,
-      "rm": 0
-     }
-    }
-   ],
-   "why": "A text view key handler compares the key from the key getter with the right key."
+   "why": "the app-list key handler steps forward for a key equal to this value"
   },
   {
    "constant": "TIO_STOCK_KEY_RIGHT",
    "n": 2,
-   "where": "str:sha256=ce0f586bfdb413737be0ef1226a27ea3a2b62cdcedb9915a1bff6bd3342a26e6,len=8#0",
-   "at": 120,
-   "function": {
-    "where": "str:sha256=ce0f586bfdb413737be0ef1226a27ea3a2b62cdcedb9915a1bff6bd3342a26e6,len=8#0",
-    "at": -50
-   },
-   "shape": "cmp-imm8",
+   "where": "call:str:sha256=4d14c35f5584f2b94cc9e5019b6faf54c1682455afb0495ed65592c7c4d6aaf4,len=79#2@0xe",
+   "at": 1470,
+   "shape": "movs-imm8",
    "regs": {
-    "rn": 4
+    "rd": 1
    },
    "transform": "id",
    "context": [
     {
-     "at": -18,
      "shape": "bl",
-     "target": "link:native_event_key"
-    },
-    {
-     "at": -14,
-     "shape": "mov-reg",
-     "regs": {
-      "rd": 4,
-      "rm": 0
-     }
+     "target": "link:tgr_group_send",
+     "at": 1474
     }
    ],
-   "why": "A key handler that tracks held keys compares the key from the key getter with the right key."
+   "why": "a stock routine sends this key to the focused object through the group send"
   },
   {
    "constant": "TIO_STOCK_KEY_LEFT",
    "n": 1,
-   "where": "str:sha256=74879a3d489d502f4eac389da24d41e69b6c9c5316e1e4b0fba3bd5b29f80183,len=93#0",
-   "at": 54,
-   "function": {
-    "where": "str:sha256=74879a3d489d502f4eac389da24d41e69b6c9c5316e1e4b0fba3bd5b29f80183,len=93#0",
-    "at": -210
-   },
+   "where": "call:call:ptr:call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0@0x46@0xc@0x4c",
+   "at": 2,
    "shape": "cmp-imm8",
    "regs": {
-    "rn": 5
+    "rn": 1
    },
    "transform": "id",
-   "context": [
-    {
-     "at": -4,
-     "shape": "bl",
-     "target": "link:native_event_key"
-    },
-    {
-     "at": 8,
-     "shape": "mov-reg",
-     "regs": {
-      "rd": 5,
-      "rm": 0
-     }
-    }
-   ],
-   "why": "The same text view key handler compares the key with the left key."
+   "why": "the app-list key handler steps back for a key equal to this value"
   },
   {
    "constant": "TIO_STOCK_KEY_LEFT",
    "n": 2,
-   "where": "str:sha256=ce0f586bfdb413737be0ef1226a27ea3a2b62cdcedb9915a1bff6bd3342a26e6,len=8#0",
-   "at": 100,
-   "function": {
-    "where": "str:sha256=ce0f586bfdb413737be0ef1226a27ea3a2b62cdcedb9915a1bff6bd3342a26e6,len=8#0",
-    "at": -50
-   },
-   "shape": "cmp-imm8",
+   "where": "call:str:sha256=4d14c35f5584f2b94cc9e5019b6faf54c1682455afb0495ed65592c7c4d6aaf4,len=79#2@0xe",
+   "at": 1190,
+   "shape": "movs-imm8",
    "regs": {
-    "rn": 4
+    "rd": 1
    },
    "transform": "id",
    "context": [
     {
-     "at": -18,
      "shape": "bl",
-     "target": "link:native_event_key"
-    },
-    {
-     "at": -14,
-     "shape": "mov-reg",
-     "regs": {
-      "rd": 4,
-      "rm": 0
-     }
+     "target": "link:tgr_group_send",
+     "at": 1194
     }
    ],
-   "why": "The same held-key handler compares the key with the left key."
+   "why": "the same routine sends this key to the focused object through the group send"
   },
   {
    "constant": "TIO_STOCK_NOTIF_CARD_SERVICE",
    "n": 1,
-   "where": "ptr:edit:notif_scroll_add_event@-0x4",
-   "at": 34,
+   "where": "ptr:call:str:sha256=37c6b58102abf7db73ce4afcba7e58efb0c0f31f79108c6b769297851ace0c8d,len=55#0@0x18@0x74",
+   "at": 40,
    "shape": "ldr-imm5",
    "regs": {
     "rt": 3,
@@ -4585,12 +3967,12 @@
    "transform": "id",
    "context": [
     {
-     "at": 24,
+     "at": 28,
      "shape": "bl",
      "target": "link:stream_event_user"
     },
     {
-     "at": 28,
+     "at": 32,
      "shape": "mov-reg",
      "regs": {
       "rd": 4,
@@ -4603,7 +3985,7 @@
   {
    "constant": "TIO_STOCK_NOTIF_CARD_SERVICE",
    "n": 2,
-   "where": "ptr:str:sha256=85c361149fc45fcb4f213c86e31473e47bf778a34d39b9286c7ed3bb32469911,len=83#0@-0x6",
+   "where": "ptr:str:sha256=45cb960f1e17751b800172e4ed77df61d30802aebe7deba7b6aee014b77ab939,len=83#0@-0x6",
    "at": 14,
    "shape": "ldr-imm5",
    "regs": {
@@ -4630,7 +4012,7 @@
    "constant": "TIO_STOCK_NOTIF_CARD_BODY",
    "n": 2,
    "where": "call:lit:tio_notif_page#0@0x1e",
-   "at": 1458,
+   "at": 954,
    "shape": "ldr.w-imm12",
    "regs": {
     "rt": 0,
@@ -4668,8 +4050,8 @@
   {
    "constant": "TIO_STOCK_NOTIF_SVC_FOCUS_SECONDS",
    "n": 1,
-   "where": "call:ptr:edit:notif_scroll_add_event@-0x4@0x15e",
-   "at": 44,
+   "where": "call:str:sha256=db7024691c51ad9829b3e031e6067239fa6cd4be076971789f88f71ba0236a64,len=80#0@0x184",
+   "at": 46,
    "shape": "ldrb.w-imm12",
    "regs": {
     "rt": 5,
@@ -4681,12 +4063,8 @@
   {
    "constant": "TIO_STOCK_NOTIF_SVC_FOCUS_SECONDS",
    "n": 2,
-   "where": "str:sha256=51d92c770bd0a1f27fba892b48e95c6dab248e0d4c5974f4e6b8d90e5890f9f3,len=100#0",
-   "at": 84,
-   "function": {
-    "where": "str:sha256=51d92c770bd0a1f27fba892b48e95c6dab248e0d4c5974f4e6b8d90e5890f9f3,len=100#0",
-    "at": -46
-   },
+   "where": "call:str:sha256=bf813d9a6415cd5fbfbeb724bd65f3f0d323ba6d7ec713806cfdf533ea1309bd,len=8#19@0x5a",
+   "at": 130,
    "shape": "strb.w-imm12",
    "regs": {
     "rt": 3,
@@ -4790,8 +4168,8 @@
   {
    "constant": "TIO_STOCK_NOTIF_CARD_KIND",
    "n": 1,
-   "where": "ptr:edit:notif_scroll_add_event@-0x4",
-   "at": 116,
+   "where": "ptr:call:str:sha256=37c6b58102abf7db73ce4afcba7e58efb0c0f31f79108c6b769297851ace0c8d,len=55#0@0x18@0x74",
+   "at": 210,
    "shape": "ldrb.w-imm12",
    "regs": {
     "rt": 3,
@@ -4803,25 +4181,31 @@
   {
    "constant": "TIO_STOCK_NOTIF_CARD_KIND",
    "n": 2,
-   "where": "lit:tio_notif_page#0",
-   "at": 18,
-   "function": {
-    "where": "lit:tio_notif_page#0",
-    "at": -2
-   },
+   "where": "ptr:str:sha256=1ea81c01c6d245fba52468d6a90274150fc3d8f6f6add5298ca451c876b30917,len=68#0@0x54",
+   "at": 24,
    "shape": "ldrb.w-imm12",
    "regs": {
-    "rt": 3,
+    "rt": 2,
     "rn": 0
    },
    "transform": "id",
-   "why": "The language callback re-runs the layout only for an item of the notification kind."
+   "context": [
+    {
+     "shape": "cmp-imm8",
+     "regs": {
+      "rn": 2
+     },
+     "field": 1,
+     "at": 28
+    }
+   ],
+   "why": "the language callback re-runs the layout only for an item of the notification kind"
   },
   {
    "constant": "TIO_STOCK_NOTIF_CARD_REPLY",
    "n": 1,
-   "where": "ptr:edit:notif_scroll_add_event@-0x4",
-   "at": 126,
+   "where": "ptr:call:str:sha256=37c6b58102abf7db73ce4afcba7e58efb0c0f31f79108c6b769297851ace0c8d,len=55#0@0x18@0x74",
+   "at": 220,
    "shape": "ldrb.w-imm12",
    "regs": {
     "rt": 3,
@@ -4833,12 +4217,8 @@
   {
    "constant": "TIO_STOCK_NOTIF_CARD_REPLY",
    "n": 2,
-   "where": "str:sha256=256e42b252710d6ad5befb137ceb9074e22ec9c3a5f237b19b7b5c91fab4a1fa,len=94#0",
-   "at": -80,
-   "function": {
-    "where": "str:sha256=256e42b252710d6ad5befb137ceb9074e22ec9c3a5f237b19b7b5c91fab4a1fa,len=94#0",
-    "at": -298
-   },
+   "where": "ptr:str:sha256=b0f4b2e7996a5f4f315bdbc6233973376144870ecd6524e417c05c36dde88745,len=8#0@-0x18",
+   "at": 218,
    "shape": "ldrb.w-imm12",
    "regs": {
     "rt": 3,
@@ -4942,36 +4322,28 @@
   {
    "constant": "TIO_STOCK_NOTIF_CARD_OBJ",
    "n": 2,
-   "where": "lit:tio_notif_page#0",
-   "at": 8,
-   "function": {
-    "where": "lit:tio_notif_page#0",
-    "at": -2
-   },
+   "where": "ptr:str:sha256=1ea81c01c6d245fba52468d6a90274150fc3d8f6f6add5298ca451c876b30917,len=68#0@0x54",
+   "at": 10,
    "shape": "ldr-imm5",
    "regs": {
-    "rt": 3,
+    "rt": 2,
     "rn": 0
    },
    "transform": "id",
-   "why": "The language callback returns early while this page field holds no card object."
+   "why": "the language callback returns early while this page field holds no card object"
   },
   {
    "constant": "TIO_STOCK_NOTIF_CARD_VALID",
    "n": 1,
-   "where": "lit:tio_notif_page#0",
-   "at": 12,
-   "function": {
-    "where": "lit:tio_notif_page#0",
-    "at": -2
-   },
+   "where": "ptr:str:sha256=1ea81c01c6d245fba52468d6a90274150fc3d8f6f6add5298ca451c876b30917,len=68#0@0x54",
+   "at": 14,
    "shape": "ldrb.w-imm12",
    "regs": {
-    "rt": 3,
+    "rt": 2,
     "rn": 0
    },
    "transform": "id",
-   "why": "The language callback reads this page byte before the item kind."
+   "why": "the language callback reads this page byte before the item kind"
   },
   {
    "constant": "TIO_STOCK_NOTIF_CARD_VALID",
@@ -5015,6 +4387,935 @@
    },
    "transform": "id",
    "why": "The card layout reads the content container from this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_PANEL",
+   "n": 1,
+   "where": "edit:notif_scroll_add_event",
+   "at": 26,
+   "function": {
+    "where": "edit:notif_scroll_add_event",
+    "at": -120
+   },
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The page build stores the panel it made on the card object in this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_PANEL",
+   "n": 2,
+   "where": "call:lit:tio_notif_page#0@0x1e",
+   "at": 20,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "The card layout reads the panel from this page field before it lays the card out."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_ICON",
+   "n": 1,
+   "where": "call:edit:notif_scroll_add_event@0xb4",
+   "at": 80,
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card build stores the icon image it made on the panel in this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_ICON",
+   "n": 2,
+   "where": "call:lit:tio_notif_page#0@0x1e",
+   "at": 984,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card layout reads the icon from this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_TITLE",
+   "n": 1,
+   "where": "call:edit:notif_scroll_add_event@0xb4",
+   "at": 156,
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card build stores the title label it made in this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_TITLE",
+   "n": 2,
+   "where": "call:lit:tio_notif_page#0@0x1e",
+   "at": 944,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 1,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card layout reads the title label from this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_SUBTITLE",
+   "n": 1,
+   "where": "call:edit:notif_scroll_add_event@0xb4",
+   "at": 172,
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card build stores the subtitle label it made in this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_SUBTITLE",
+   "n": 2,
+   "where": "call:lit:tio_notif_page#0@0x1e",
+   "at": 636,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card layout reads the subtitle label from this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_DIVIDER",
+   "n": 1,
+   "where": "call:edit:notif_scroll_add_event@0xb4",
+   "at": 188,
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card build stores the divider it made in the container in this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_DIVIDER",
+   "n": 2,
+   "where": "call:lit:tio_notif_page#0@0x1e",
+   "at": 606,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card layout reads the divider from this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_APPNAME",
+   "n": 1,
+   "where": "call:edit:notif_scroll_add_event@0xb4",
+   "at": 140,
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card build stores the app name label it made in this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_APPNAME",
+   "n": 2,
+   "where": "call:lit:tio_notif_page#0@0x1e",
+   "at": 624,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card layout reads the app name label from this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_REPLY_BAR",
+   "n": 1,
+   "where": "call:edit:notif_scroll_add_event@0xf0",
+   "at": 52,
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The reply bar build stores the reply bar it made on the card object in this page field."
+  },
+  {
+   "constant": "TIO_STOCK_NOTIF_CARD_REPLY_BAR",
+   "n": 2,
+   "where": "call:lit:tio_notif_page#0@0x1e",
+   "at": 1164,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "The card layout reads the reply bar from this page field."
+  },
+  {
+   "constant": "TIO_STOCK_IMAGE_INFO_BYTES",
+   "n": 1,
+   "where": "call:link:tio_lv_image_decoder_open@0x68",
+   "at": 10,
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 2
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 0,
+      "rm": 5
+     },
+     "at": 14
+    }
+   ],
+   "why": "the decoder info dispatcher clears the header it is given with this size before any decoder fills it"
+  },
+  {
+   "constant": "TIO_STOCK_IMAGE_INFO_BYTES",
+   "n": 2,
+   "where": "call:str:sha256=1676cdb53d490fe6eda3beadac655f606b8aa3871b5fefed1ea2cc7ea9aab723,len=8#3@0x5d4",
+   "at": 654,
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 2
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 0,
+      "rn": 7
+     },
+     "field": 28,
+     "at": 658
+    }
+   ],
+   "why": "an image draw routine clears its frame header, the one it passes to the info call, with this size"
+  },
+  {
+   "constant": "TIO_STOCK_IMAGE_INFO_H",
+   "n": 1,
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0",
+   "at": 268,
+   "shape": "ldrh-imm5",
+   "regs": {
+    "rt": 1,
+    "rn": 7
+   },
+   "transform": {
+    "add": -4
+   },
+   "context": [
+    {
+     "shape": "adds-imm3",
+     "regs": {
+      "rd": 1,
+      "rn": 7
+     },
+     "field": 4,
+     "at": 250
+    }
+   ],
+   "why": "the per-tile builder reads the image height from the same info header"
+  },
+  {
+   "constant": "TIO_STOCK_IMAGE_INFO_H",
+   "n": 2,
+   "where": "call:str:sha256=1676cdb53d490fe6eda3beadac655f606b8aa3871b5fefed1ea2cc7ea9aab723,len=8#3@0x5d4",
+   "at": 578,
+   "shape": "ldrh-imm5",
+   "regs": {
+    "rt": 2,
+    "rn": 7
+   },
+   "transform": {
+    "add": -28
+   },
+   "context": [
+    {
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 11,
+      "rn": 7
+     },
+     "field": 28,
+     "at": 540
+    }
+   ],
+   "why": "the same image draw routine reads the height from that info header"
+  },
+  {
+   "constant": "TIO_STOCK_IMAGE_INFO_W",
+   "n": 1,
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0",
+   "at": 264,
+   "shape": "ldrh-imm5",
+   "regs": {
+    "rt": 6,
+    "rn": 7
+   },
+   "transform": {
+    "add": -4
+   },
+   "context": [
+    {
+     "shape": "adds-imm3",
+     "regs": {
+      "rd": 1,
+      "rn": 7
+     },
+     "field": 4,
+     "at": 250
+    }
+   ],
+   "why": "the per-tile builder reads the image width from the info header it placed at frame plus 4"
+  },
+  {
+   "constant": "TIO_STOCK_IMAGE_INFO_W",
+   "n": 2,
+   "where": "call:str:sha256=1676cdb53d490fe6eda3beadac655f606b8aa3871b5fefed1ea2cc7ea9aab723,len=8#3@0x5d4",
+   "at": 568,
+   "shape": "ldrh-imm5",
+   "regs": {
+    "rt": 2,
+    "rn": 7
+   },
+   "transform": {
+    "add": -28
+   },
+   "context": [
+    {
+     "shape": "add.w-imm",
+     "regs": {
+      "rd": 11,
+      "rn": 7
+     },
+     "field": 28,
+     "at": 540
+    }
+   ],
+   "why": "an image draw routine reads the width from the info header it placed at frame plus 0x1c"
+  },
+  {
+   "constant": "TIO_STOCK_MANAGER_ROOT",
+   "n": 1,
+   "where": "link:nav_ensure_menu",
+   "at": 106,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 1,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the menu setup passes the view manager word at this field as the parent of the menu build"
+  },
+  {
+   "constant": "TIO_STOCK_MANAGER_ROOT",
+   "n": 2,
+   "where": "call:str:sha256=a95e732c6e158416b780f54b17eef114f53dfd1b2e5f615e7c002962f4dfc004,len=49#0@0x3c",
+   "at": 10,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 1,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the view manager constructor stores its parent argument in this field"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_CTOR_COUNT",
+   "n": 1,
+   "where": "call:link:nav_ensure_menu@0x64",
+   "at": 128,
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 1
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "mov-reg",
+     "regs": {
+      "rd": 0,
+      "rm": 6
+     },
+     "at": 132
+    },
+    {
+     "shape": "bl",
+     "at": 134
+    }
+   ],
+   "why": "the constructor passes this item count to the carousel motion init"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_CTOR_MARK",
+   "n": 1,
+   "where": "call:link:nav_ensure_menu@0x64",
+   "at": 140,
+   "shape": "strd-imm8",
+   "regs": {
+    "rt": 5,
+    "rt2": 8,
+    "rn": 4
+   },
+   "transform": {
+    "add": 4
+   },
+   "context": [
+    {
+     "shape": "mov.w-imm",
+     "regs": {
+      "rd": 8
+     },
+     "field": 4294967295,
+     "at": 8
+    }
+   ],
+   "why": "the constructor stores the minus-one register as the second word of this pair, at four past its offset"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_CTOR_MARK",
+   "n": 2,
+   "where": "call:link:nav_ensure_menu@0x6e",
+   "at": 216,
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the menu build stores the id the language listener registration returns in this word"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_PLUGINS",
+   "n": 1,
+   "where": "call:link:nav_ensure_menu@0x6e",
+   "at": 90,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 6,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the menu build loads the plug-in vector begin from this field when it copies the plug-in list"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_PLUGINS",
+   "n": 2,
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0",
+   "at": 610,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 6,
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the per-tile builder loads the plug-in vector begin from this field for a tile past the records"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_PLUGINS_END",
+   "n": 1,
+   "where": "call:link:nav_ensure_menu@0x6e",
+   "at": 134,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 6,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the menu build stores the new plug-in vector end in this field"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_PLUGINS_END",
+   "n": 2,
+   "where": "call:call:ptr:call:link:nav_ensure_menu@0x6e@0x290@0x1c@0x12",
+   "at": 176,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 6,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the menu rebuild stores the new plug-in vector end in this field"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_RECORDS",
+   "n": 1,
+   "where": "call:link:nav_ensure_menu@0x6e",
+   "at": 60,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "ldr-imm5",
+     "regs": {
+      "rt": 3,
+      "rn": 7
+     },
+     "field": 12,
+     "at": 58
+    }
+   ],
+   "why": "the menu build moves the begin word of the records it built into this field"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_RECORDS",
+   "n": 2,
+   "where": "call:call:ptr:call:link:nav_ensure_menu@0x6e@0x290@0x1c@0x12",
+   "at": 102,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "ldr-imm5",
+     "regs": {
+      "rt": 3,
+      "rn": 5
+     },
+     "field": 0,
+     "at": 100
+    }
+   ],
+   "why": "the menu rebuild moves the begin word of the new record vector into this field"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_BEGIN",
+   "n": 1,
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0",
+   "at": 10,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 9,
+    "rn": 0
+   },
+   "transform": "id",
+   "why": "the per-tile builder loads the tile vector begin from this field to address its tile record"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_BEGIN",
+   "n": 2,
+   "where": "call:call:link:nav_ensure_menu@0x6e@0xa4",
+   "at": 224,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the tile vector resize stores the new begin in this field after it moves the tile records"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_BYTES",
+   "n": 1,
+   "where": "call:call:link:nav_ensure_menu@0x6e@0xca",
+   "at": 20,
+   "shape": "mov.w-imm",
+   "regs": {
+    "rd": 8
+   },
+   "transform": "id",
+   "why": "the renderer steps through the tile vector by this record size"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_BYTES",
+   "n": 2,
+   "where": "call:ptr:call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0@0x46@0xc",
+   "at": 200,
+   "shape": "mov.w-imm",
+   "regs": {
+    "rd": 9
+   },
+   "transform": "id",
+   "why": "the menu event handler searches the tile vector by this record size"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_END",
+   "n": 1,
+   "where": "call:call:link:nav_ensure_menu@0x6e@0xa4",
+   "at": 84,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 6,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the tile vector resize stores the new end in this field when it grows the vector in place"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_END",
+   "n": 2,
+   "where": "call:call:call:ptr:call:link:nav_ensure_menu@0x6e@0x290@0x1c@0x12@0x3e",
+   "at": 36,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 6,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the menu clean stores the begin in this field, the end, once every tile record is destroyed"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_IMAGE",
+   "n": 1,
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0",
+   "at": 214,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "bl",
+     "target": "link:tio_lv_image_create_ex",
+     "at": 210
+    }
+   ],
+   "why": "the per-tile builder stores the image object it creates in this field of the tile record"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_LABEL",
+   "n": 1,
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0",
+   "at": 358,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "bl",
+     "target": "link:native_label_create",
+     "at": 354
+    }
+   ],
+   "why": "the per-tile builder stores the label it creates in this field of the tile record"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_LABEL",
+   "n": 2,
+   "where": "call:call:call:call:link:nav_ensure_menu@0x6e@0xca@0x7a@0x7c",
+   "at": 8,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 0,
+    "rn": 1
+   },
+   "transform": "id",
+   "why": "the tile snapshot copy loads the tile label from this field of its tile argument"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_OBJ",
+   "n": 1,
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0xa4@0x1d0",
+   "at": 206,
+   "shape": "ldr.w-reg",
+   "regs": {
+    "rt": 0,
+    "rn": 9,
+    "rm": 8
+   },
+   "transform": {
+    "record": "TIO_STOCK_MENU_TILE"
+   },
+   "why": "the per-tile builder loads the tile's LVGL object from this field of its tile record (begin plus index times the record size, proven by the dataflow) and creates the tile image as its child"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_OBJ",
+   "n": 2,
+   "where": "call:call:link:nav_ensure_menu@0x6e@0xca",
+   "at": 126,
+   "shape": "ldr.w-reg",
+   "regs": {
+    "rt": 0,
+    "rn": 4,
+    "rm": 10
+   },
+   "transform": {
+    "record": "TIO_STOCK_MENU_TILE"
+   },
+   "why": "the renderer loads each shown tile's LVGL object from this field of its tile record (begin plus index times the record size, proven by the dataflow) and clears its hidden flag"
+  },
+  {
+   "constant": "TIO_STOCK_MOTION_USER",
+   "n": 1,
+   "where": "call:str:sha256=d931912b4fc4c23c35e68a8685a75ef5049af16964b42241cec37fe2fb34bc4f,len=65#1@0xe",
+   "at": 30,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 1,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "str-imm5",
+     "regs": {
+      "rt": 1,
+      "rn": 4
+     },
+     "field": 84,
+     "at": 28
+    }
+   ],
+   "why": "the knob unregister clears the listener source and then the user word at this field"
+  },
+  {
+   "constant": "TIO_STOCK_MOTION_USER",
+   "n": 2,
+   "where": "call:str:sha256=83b42bf8f2a2885bbba3dbb855b52198c12344a338dba2a85d5338e1d1bd92e1,len=16#0@0x20",
+   "at": 52,
+   "function": {
+    "where": "call:str:sha256=83b42bf8f2a2885bbba3dbb855b52198c12344a338dba2a85d5338e1d1bd92e1,len=16#0@0x20",
+    "at": 2
+   },
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the knob register stores its user argument, the menu, in this field"
+  },
+  {
+   "constant": "TIO_STOCK_PLUGIN_BYTES",
+   "n": 1,
+   "where": "call:call:call:call:link:nav_set_state@0x7a@0x1f4@0x22@0x8",
+   "at": 60,
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 3
+   },
+   "transform": "id",
+   "why": "the app id getter multiplies a plug-in index by this record size"
+  },
+  {
+   "constant": "TIO_STOCK_PLUGIN_BYTES",
+   "n": 2,
+   "where": "call:call:ptr:call:link:nav_ensure_menu@0x6e@0x290@0x1c@0x12",
+   "at": 218,
+   "shape": "adds-imm8",
+   "regs": {
+    "rdn": 5
+   },
+   "transform": "id",
+   "why": "the menu rebuild steps through the plug-in records it copies by this size"
+  },
+  {
+   "constant": "TIO_STOCK_RECORD_BYTES",
+   "n": 1,
+   "where": "call:call:link:nav_ensure_menu@0x6e@0x22",
+   "at": 88,
+   "shape": "adds-imm8",
+   "regs": {
+    "rdn": 6
+   },
+   "transform": "id",
+   "why": "the records builder steps through the source records by this size"
+  },
+  {
+   "constant": "TIO_STOCK_RECORD_BYTES",
+   "n": 2,
+   "where": "call:call:call:call:link:nav_set_state@0x7a@0x1f4@0x22@0x8",
+   "at": 26,
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 3
+   },
+   "transform": "id",
+   "why": "the app id getter multiplies the record index by this size"
+  },
+  {
+   "constant": "TIO_STOCK_RECORD_HIDE",
+   "n": 1,
+   "where": "call:call:link:nav_ensure_menu@0x6e@0x22",
+   "at": 64,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 1,
+    "rn": 6
+   },
+   "transform": "id",
+   "why": "the records builder skips a source record whose word at this field is nonzero"
+  },
+  {
+   "constant": "TIO_STOCK_RECORD_HIDE",
+   "n": 2,
+   "where": "call:str:sha256=19379339cf5b43b03c71d63e419f12fa48c8270ffffc7a630657e71f77e0d86f,len=5#59@0x92",
+   "at": 30,
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "ldr-imm5",
+     "regs": {
+      "rt": 3,
+      "rn": 3
+     },
+     "field": 16,
+     "at": 26
+    }
+   ],
+   "why": "the record move copies the word at this field from the source record to the new one"
+  },
+  {
+   "constant": "TIO_STOCK_RECORD_TYPE",
+   "n": 1,
+   "where": "str:sha256=1e744fb46dda1820bc8ae8843512cbe0f4f05a7127ac0b9e5bb7e5b5ae6a77ef,len=30#0",
+   "at": -14,
+   "function": {
+    "where": "str:sha256=1e744fb46dda1820bc8ae8843512cbe0f4f05a7127ac0b9e5bb7e5b5ae6a77ef,len=30#0",
+    "at": -16
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "cmp-imm8",
+     "regs": {
+      "rn": 3
+     },
+     "field": 1,
+     "at": -10
+    }
+   ],
+   "why": "the launch gate loads the record type from this field and compares it with the first gated type"
+  },
+  {
+   "constant": "TIO_STOCK_RECORD_TYPE",
+   "n": 2,
+   "where": "call:str:sha256=7c337e2423d50c79af7b87b23ddd70d84d558c2365ab0d85d58bc5cb060366c7,len=73#0@0x138",
+   "at": 30,
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 0
+   },
+   "transform": "id",
+   "context": [
+    {
+     "shape": "cmp-imm8",
+     "regs": {
+      "rn": 3
+     },
+     "field": 1,
+     "at": 32
+    }
+   ],
+   "why": "the entry lookup loads the record type from this field and gives no entry for the first gated type"
+  },
+  {
+   "constant": "TIO_STOCK_STRING_SHORT_MAX",
+   "n": 1,
+   "where": "call:call:edit:m8_hook_message@0xd4@0x64",
+   "at": 30,
+   "shape": "cmp-imm8",
+   "regs": {
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the string copy keeps a size up to this value in the short form"
+  },
+  {
+   "constant": "TIO_STOCK_STRING_SHORT_MAX",
+   "n": 2,
+   "where": "call:call:call:link:nav_ensure_menu@0x6e@0x1c6@0x8",
+   "at": 48,
+   "shape": "cmp-imm8",
+   "regs": {
+    "rn": 5
+   },
+   "transform": "id",
+   "why": "the string assignment keeps a size up to the same value in the short form"
+  }
+ ],
+ "runtime": [
+  {
+   "constant": "TIO_STOCK_MENU_CTOR_COUNT",
+   "n": 2,
+   "value": 9,
+   "base": "1.0.7.22",
+   "stockAP": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
+   "run": "E4",
+   "evidence": {
+    "result": "73182fa4bc7c672b82e1f7dbf8afdcf90369f5e0ca612e1dcfae4fe12311c329",
+    "reads": [
+     "a6f5adb25e23ce2f8b9f0a52b02f0103161fa2253b21604937c587059141f989",
+     "12a3cd9d915bc3606ad869d2868cc9064baf7b702a6998a5eaeb0a6e7f7a3531"
+    ]
+   },
+   "rows": [
+    3,
+    5
+   ],
+   "why": "in two cold boots the motion state holds this count where the constructor stores it, at the constructor return and after the build; supporting rows 8, 9 and 22 count the built records and the built tiles (9 each, after the build and with the menu open), a different quantity that agrees"
+  },
+  {
+   "constant": "TIO_STOCK_MENU_TILE_IMAGE",
+   "n": 2,
+   "value": 4,
+   "base": "1.0.7.22",
+   "stockAP": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
+   "run": "E4",
+   "evidence": {
+    "result": "73182fa4bc7c672b82e1f7dbf8afdcf90369f5e0ca612e1dcfae4fe12311c329",
+    "reads": [
+     "a6f5adb25e23ce2f8b9f0a52b02f0103161fa2253b21604937c587059141f989",
+     "12a3cd9d915bc3606ad869d2868cc9064baf7b702a6998a5eaeb0a6e7f7a3531"
+    ]
+   },
+   "rows": [
+    10,
+    18
+   ],
+   "why": "in two cold boots this word of tile 0 is the image object the per-tile builder creates for it, and every tile image gets a source"
   }
  ]
 }

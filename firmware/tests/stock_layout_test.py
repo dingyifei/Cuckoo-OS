@@ -1,21 +1,40 @@
-"""Proves every value in src/stock_layout.h from the stock 1.0.6.11 AP image.
+"""Proves every value in src/stock_layout.h from the stock 1.0.7.22 AP image; the values RUNTIME_CONSTANTS names take
+their second witness from an emulator read of that image instead.
 
   python3 -I firmware/tests/stock_layout_test.py --stock <stock ZIP> [--llvm-bin DIR]
 
-Each header value has two witnesses in tests/stock_layout_witnesses.json (a derived value has one, plus the two of
-each of its parts). A witness names one instruction in the AP image through a locator (never a raw address), the
+Each header value has two witnesses in tests/stock_layout_witnesses.json: two static witnesses, or for a value
+RUNTIME_CONSTANTS names, one static witness and one run-time record. A static witness names one instruction in the AP
+image through a locator (never a raw address), the
 encoding it must have, its registers, and a transform from the instruction's immediate field to the header value.
 The test resolves each locator from link.ld, the build-inputs.json edits and the active rebase table, decodes the
-instruction with its own small Thumb-2 decoder, and compares. It also checks that the two witnesses of a value sit
-in two different stock functions (one named exception), the pinned literal-load totals, the table addresses of the
+instruction with its own small Thumb-2 decoder, and compares. It also checks that the two static witnesses of a value
+sit in two different stock functions (one named exception), that no instruction witnesses two constants
+(SHARED_INSTRUCTIONS, empty), the pinned literal-load totals, the table addresses of the
 LVGL memory counters, the header's refusal of every other stock base, the edits that the header's values must agree
-with, the module message ids, that every code-comment row of the active table names a function entry by the
+with (and that no edit has an empty target), the module message ids, that every code-comment row of the active table names a function entry by the
 image bytes, and render_idle.c's five named stock addresses (table rows, the dispatch stores, the .data copy
 destination and the heap region's end). A +1 witness must be followed by bls or bhi, so the bound is shown to be inclusive.
-The header may define no macro that escapes the witness rule, the one derived constant is named, and no free text in
-the JSON or the header may hold a vendor string. Finally it mutates the header values and the image bytes (every
-bit of the first use of each encoding included) and requires every mutation to be refused. Nothing here writes a
-file or touches a device.
+A record-field witness (transform {"record": PREFIX}, shape ldr.w-reg) is a load ldr.w rt,[rn,rm] with an unscaled
+index, stock's form for the field at offset 0 of a vector's records: it gives the field 0 only when the dataflow on its
+function's walk graph shows that every write of rn that can reach the load is a load of the PREFIX_BEGIN word from the
+function's first argument, and every write of rm a mul with a factor that only moves of PREFIX_BYTES write. The first
+argument is r0 as the load's address register with no write of r0 on any path from the entry, or a register whose every
+reaching write is a mov from such an r0. That this argument is the object that owns the vector is not shown. A path from
+the function entry with no such write, or an instruction whose register writes the test does not know, refuses it
+(calls are taken to keep r4-r11 and sp, as AAPCS says).
+A run-time witness (the JSON's runtime list) is an emulator read of unmodified stock on the tree's base: the run's name,
+the stock AP it booted, the sha256 of its result file and of its raw read files, and the rows of the result that read
+the value. It is never a value's only witness: it counts only as the second witness (n, the integer 2) of a direct
+header value with one static witness in the image, its value and stock AP must be the header's and build-inputs.json's,
+and a value takes at most one. Only the values RUNTIME_CONSTANTS names may carry one (as the one named same-function
+pair, each name must be used); every other value needs two static witnesses. The test cannot read the evidence files;
+their hashes are for the reviewer.
+The header may define no macro that escapes the witness rule and no derived macro, and no free text in the JSON or the
+header may hold a vendor string. Finally it mutates the header values and the image bytes (every
+bit of the first use of each encoding included), and each run-time record (its value plus one, another stock AP, the
+record moved to a value RUNTIME_CONSTANTS does not name, n the float 2.0), and requires every mutation to be refused.
+Nothing here writes a file or touches a device.
 
 Locator forms (offsets are signed and counted from the located address):
   link:SYM       the link.ld address of SYM, Thumb bit cleared
@@ -31,7 +50,6 @@ Locator forms (offsets are signed and counted from the located address):
 The literal-load scan looks at every halfword of the image (no instruction-boundary check): a 16-bit ldr rt,[pc,#n]
 or a 32-bit ldr.w rt,[pc,#+-n] counts when its literal word is 4-byte aligned and equals the value.
 """
-from fractions import Fraction
 from pathlib import Path
 import argparse
 import hashlib
@@ -47,17 +65,32 @@ import zipfile
 FW = Path(__file__).resolve().parents[1]
 HEADER = FW/'src'/'stock_layout.h'
 WITNESSES = FW/'tests'/'stock_layout_witnesses.json'
-TREE_BASE = '1.0.6.11'
+TREE_BASE = '1.0.7.22'
 FLASH = 0x10190000          # where the AP image is mapped
 PREFIX = 'stock_layout: '
 LVGL_NAMES = ('lv_timer_handler', 'lv_timer_set_user_data', 'lv_draw_layer_create')
-LEGACY_NAMES = ('TIO_MENU_SCROLL_POSITION_OFFSET', 'TIO_MENU_EXTERNAL_ACTION_OFFSET')
+# Header macro names outside the TIO_STOCK_ prefix that still need witnesses. 1.0.7.22 has none: the two TIO_MENU_* names
+# were 1.0.6.11 carousel fields, and the header refuses every base but 1.0.7.22.
+LEGACY_NAMES = ()
 GUARD_MACRO = 'TIO_STOCK_LAYOUT_H'
-SAME_FUNCTION_EXCEPTION = ('TIO_STOCK_MESSAGE_ID_MAX', 'same-function: bound and tbb table length')
-# Decision R3: the one derived constant, with its parts. Any other derived header macro is refused.
-DERIVED_CONSTANT = ('TIO_MENU_SCROLL_POSITION_OFFSET', ('TIO_STOCK_MENU_MOTION', 'TIO_STOCK_MOTION_POSITION'))
+# 1.0.7.22's launcher dispatcher bounds the message id and branches through a tbh table (1.0.6.11: a tbb table).
+SAME_FUNCTION_EXCEPTION = ('TIO_STOCK_MESSAGE_ID_MAX', 'same-function: bound and tbh table length')
+# The values that may take a run-time record as their second witness, each with one static witness only: the menu
+# constructor's item count and the tile record's image word (the emulator read E4 of unmodified stock 1.0.7.22). Like
+# the same-function pair, a name here must be used: each must have its run-time record.
+RUNTIME_CONSTANTS = ('TIO_STOCK_MENU_CTOR_COUNT', 'TIO_STOCK_MENU_TILE_IMAGE')
+# Decision R3 named one derived constant on 1.0.6.11, the renderer's scroll position (MENU_MOTION + MOTION_POSITION).
+# Stock 1.0.7.22's tile renderer still reads that position (the renderer at 0x1071_0b08 loads it with
+# vldr s16,[r0,#0x240] at +0xc, r0 the menu), but no 1.0.7.22 source does, so the header defines no derived constant
+# and any derived header macro is refused. A port that needs it restores DERIVED_CONSTANT.
+DERIVED_CONSTANT = None
 # The number of context entries over all records, so that a dropped context is noticed.
-CONTEXT_ENTRIES = 150
+CONTEXT_ENTRIES = 146
+# One stock instruction witnesses one constant: records of two different constants may not name the same instruction
+# (a header value set to a neighbouring field's offset, with its witnesses moved onto that field's instructions, would
+# otherwise pass). A listed exception is a tuple of the record labels 'NAME#n' that share one instruction; a listed one
+# must be used. 1.0.7.22 has none.
+SHARED_INSTRUCTIONS = ()
 # A +1 witness is an unsigned compare whose bound is inclusive: the next flag reader is bls (in range) or bhi (out
 # of range), with only flag-preserving register moves between. bcc/bcs would make the bound exclusive.
 PLUS_ONE_SHAPES = ('cmp-imm8', 'cmp.w-imm')
@@ -69,8 +102,11 @@ PLUS_ONE_CONDS = {8: 'hi', 9: 'ls'}
 # (locators, header names, shape and key names) that check_json and the locators enforce.
 VENDOR_MIN = 8
 PLAIN_WORD_MAX = 12
-TOP_KEYS = {'format', 'stockBase', 'note', 'loads', 'moduleMessageIds', 'witnesses'}
-TRANSFORMS = ('id', '+1', '+8', 'vfp', 'tbb')
+TOP_KEYS = {'format', 'stockBase', 'note', 'loads', 'moduleMessageIds', 'witnesses', 'runtime'}
+# A run-time witness record (see the module docstring) and the sha256 form of its evidence.
+RUNTIME_KEYS = {'constant', 'n', 'value', 'base', 'stockAP', 'run', 'evidence', 'rows', 'why'}
+SHA256_HEX = re.compile(r'[0-9a-f]{64}')
+TRANSFORMS = ('id', '+1', '+8', 'tbh')
 RECORD_KEYS = {'constant', 'n', 'where', 'at', 'function', 'shape', 'regs', 'transform', 'context', 'checks', 'why',
                'exception'}
 CONTEXT_KEYS = {'where', 'at', 'shape', 'regs', 'field', 'target'}
@@ -82,8 +118,6 @@ class Fail(Exception):
 
 
 def hexs(v):
-    if isinstance(v, Fraction):
-        return str(v.numerator) if v.denominator == 1 else str(v)
     return '-0x%x' % -v if v < 0 else '0x%x' % v
 
 
@@ -103,14 +137,6 @@ def expand_imm(i12):
         return (x, x | x << 16, x << 8 | x << 24, x * 0x01010101)[(i12 >> 8) & 3]
     u, r = 0x80 | (i12 & 0x7f), i12 >> 7
     return ((u >> r) | (u << (32 - r))) & 0xffffffff
-
-
-def vfp_imm(imm8):
-    """VFPExpandImm for a single-precision vmov immediate, as an exact fraction."""
-    a, b, cd, frac = imm8 >> 7, (imm8 >> 6) & 1, (imm8 >> 4) & 3, imm8 & 0xf
-    exp = (cd - 3) if b else (cd + 1)
-    value = Fraction(16 + frac, 16) * (Fraction(2) ** exp)
-    return -value if a else value
 
 
 def bl_target(a, h1, h2):
@@ -164,18 +190,22 @@ ENC = {
     'ldr.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf8d0), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
     'str.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf8c0), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
     'ldrb.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf890), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
-    'strh.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf8a0), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
     'strb.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf880), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
     'ldrsh.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf9b0), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
-    # strd with P=1 U=1 W=0
+    # 32-bit load (register) with an LSL of 0 to 3 (Rn = pc excluded): its field is the scale 1 << shift, as in
+    # add.w-lsl. Only the record transform uses it, and that transform needs scale 1 (the index is index * record bytes).
+    'ldr.w-reg': dict(n=4, fixed=[(0xfff0, 0xf850), (0x0fc0, 0x0000)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf, 'rm': g & 0xf}, field=lambda h, g, a: 1 << ((g >> 4) & 3), low=(1, 4)),
+    # strd and ldrd with P=1 U=1 W=0 (ldrd Rn = pc is the literal form, excluded)
     'strd-imm8': dict(n=4, fixed=[(0xfff0, 0xe9c0), (0, 0)], regs=lambda h, g: {'rt': g >> 12, 'rt2': (g >> 8) & 0xf, 'rn': h & 0xf}, field=lambda h, g, a: (g & 0xff) * 4, low=(1, 0)),
+    'ldrd-imm8': dict(n=4, fixed=[(0xfff0, 0xe9d0), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rt2': (g >> 8) & 0xf, 'rn': h & 0xf}, field=lambda h, g, a: (g & 0xff) * 4, low=(1, 0)),
+    # 32-bit mul (mla with Ra = 1111)
+    'mul': dict(n=4, fixed=[(0xfff0, 0xfb00), (0xf0f0, 0xf000)], regs=lambda h, g: {'rd': (g >> 8) & 0xf, 'rn': h & 0xf, 'rm': g & 0xf}, field=None, low=None),
     # VFP single-precision load, store (U = 1) and immediate move
     'vldr-s': dict(n=4, fixed=[(0xffb0, 0xed90), (0x0f00, 0x0a00)], regs=lambda h, g: {'sd': (g >> 12) << 1 | (h >> 6) & 1, 'rn': h & 0xf}, field=lambda h, g, a: (g & 0xff) * 4, low=(1, 0)),
     'vstr-s': dict(n=4, fixed=[(0xffb0, 0xed80), (0x0f00, 0x0a00)], regs=lambda h, g: {'sd': (g >> 12) << 1 | (h >> 6) & 1, 'rn': h & 0xf}, field=lambda h, g, a: (g & 0xff) * 4, low=(1, 0)),
-    'vmov.f32-imm': dict(n=4, fixed=[(0xffb0, 0xeeb0), (0x0ff0, 0x0a00)], regs=lambda h, g: {'sd': (g >> 12) << 1 | (h >> 6) & 1}, field=lambda h, g, a: vfp_imm((h & 0xf) << 4 | (g & 0xf)), low=(1, 0)),
     # branches, prologues and literal loads
     'bl': dict(n=4, fixed=[(0xf800, 0xf000), (0xd000, 0xd000)], regs=lambda h, g: {}, field=lambda h, g, a: bl_target(a, h, g), low=None),
-    'tbb': dict(n=4, fixed=[(0xffff, 0xe8df), (0xfff0, 0xf000)], regs=lambda h, g: {'rm': g & 0xf}, field=None, low=None),
+    'tbh': dict(n=4, fixed=[(0xffff, 0xe8df), (0xfff0, 0xf010)], regs=lambda h, g: {'rm': g & 0xf}, field=None, low=None),
     # The 16-bit conditional branch after a +1 compare: its field is the condition (8 hi, 9 ls). The branch offset
     # is not compared (where the out-of-range path goes does not change the bound). Conditions 14 and 15 are udf/svc.
     'bcc': dict(n=2, fixed=[(0xf000, 0xd000)], exclude=(0x0e00, 0x0e00), dontcare=(0x00ff,), regs=lambda h, g: {}, field=lambda h, g, a: (h >> 8) & 0xf, low=None),
@@ -266,7 +296,7 @@ def insn_bytes(img, a):
 # Fixed-bit recognisers used only by the function walker; their fields are never compared with header values.
 
 def classify(h1, h2, a):
-    """('call'|'branch'|'cbranch'|'return'|'it'|'tbb'|'bad'|'other', target or IT count)."""
+    """('call'|'branch'|'cbranch'|'return'|'it'|'tbb'|'tbh'|'bad'|'other', target or IT count)."""
     if h2 is not None and size_of(h1) == 4:
         if h1 & 0xf800 == 0xf000 and h2 & 0xd000 == 0xd000:
             return 'call', bl_target(a, h1, h2)
@@ -316,7 +346,7 @@ def classify(h1, h2, a):
 def is_flow(h1, h2, a):
     """A branch, call or return of any kind (rule 1: none may come before the prologue push)."""
     kind, _ = classify(h1, h2, a)
-    if kind in ('call', 'branch', 'cbranch', 'return', 'tbb', 'bad'):
+    if kind in ('call', 'branch', 'cbranch', 'return', 'tbb', 'tbh', 'bad'):
         return True
     if size_of(h1) == 2 and h1 & 0xff00 == 0x4700:
         return True                                               # bx / blx register
@@ -433,6 +463,175 @@ def identity(img, entry, used=None):
             break
         a += size_of(h1)
     raise Fail('has no push {..., lr} within its first five instructions')
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Dataflow for record-field witnesses: the walk graph's predecessors, the registers each instruction may write, and
+# the writes of one register that can reach one instruction.
+# ---------------------------------------------------------------------------------------------------------------
+
+def flow(img, entry):
+    """(reached, predecessors, IT-conditional instructions) of walk(img, entry), with walk's edges: fall-through,
+    branch targets and table cases, none out of a return or an unconditional branch."""
+    reached, preds, conds = walk(img, entry), {}, set()
+    for a in reached:
+        kind, x = classify(*img.halves(a), a)
+        if kind == 'it':
+            y = a + 2
+            for _ in range(x):
+                conds.add(y)
+                y += size_of(img.hw(y))
+    for a in sorted(reached):
+        h1, h2 = img.halves(a)
+        kind, x = classify(h1, h2, a)
+        if kind == 'tbb':
+            ent = tbb_table(img, a)[0]
+            succ = [a + 4 + 2 * c for c in (ent[:-1] if ent[-1] == 0 else ent)]
+        elif kind == 'tbh':
+            succ = [a + 4 + 2 * c for c in tbh_table(img, a)[0]]
+        elif kind in ('branch', 'cbranch'):
+            succ = [x] if kind == 'branch' and a not in conds else [x, a + size_of(h1)]
+        elif kind == 'return' and a not in conds:
+            succ = []
+        else:
+            succ = [a + size_of(h1)]
+        for b in succ:
+            if b in reached:
+                preds.setdefault(b, []).append(a)
+    return reached, preds, conds
+
+
+CALL_WRITES = frozenset({0, 1, 2, 3, 12, 14})
+
+
+def reg_writes(h1, h2):
+    """The core registers (0 to 15) one instruction may write, or None for a form this recogniser does not know. A call
+    writes r0-r3, r12 and lr (AAPCS: the callee keeps r4-r11 and sp)."""
+    if size_of(h1) == 2:
+        if h1 < 0x2000:                                            # shift by immediate, adds/subs (register, imm3)
+            return {h1 & 7}
+        if h1 & 0xf800 == 0x2800:                                  # cmp imm8
+            return set()
+        if h1 < 0x4000:                                            # movs/adds/subs imm8
+            return {(h1 >> 8) & 7}
+        if h1 & 0xfc00 == 0x4000:                                  # data processing (tst, cmp, cmn write none)
+            return set() if (h1 >> 6) & 0xf in (8, 10, 11) else {h1 & 7}
+        if h1 & 0xff00 in (0x4400, 0x4600):                        # add, mov (high registers)
+            return {(h1 >> 7 & 1) << 3 | (h1 & 7)}
+        if h1 & 0xff00 == 0x4500 or h1 & 0xff80 == 0x4700:         # cmp (high registers), bx
+            return set()
+        if h1 & 0xff80 == 0x4780:                                  # blx register
+            return set(CALL_WRITES)
+        if h1 & 0xf800 == 0x4800:                                  # ldr literal
+            return {(h1 >> 8) & 7}
+        if h1 & 0xf000 == 0x5000:                                  # load/store (register offset)
+            return set() if (h1 >> 9) & 7 < 3 else {h1 & 7}
+        if 0x6000 <= h1 < 0x9000:                                  # load/store (immediate offset)
+            return {h1 & 7} if h1 & 0x0800 else set()
+        if h1 & 0xf000 == 0x9000:                                  # load/store (sp-relative)
+            return {(h1 >> 8) & 7} if h1 & 0x0800 else set()
+        if h1 & 0xf000 == 0xa000:                                  # adr, add rd,sp,#imm
+            return {(h1 >> 8) & 7}
+        if h1 & 0xff00 == 0xb000 or h1 & 0xfe00 == 0xb400:         # add/sub sp,#imm, push
+            return {13}
+        if h1 & 0xf500 == 0xb100 or h1 & 0xff00 == 0xbf00:         # cbz/cbnz, it and hints
+            return set()
+        if h1 & 0xff00 == 0xb200 or h1 & 0xff00 == 0xba00 and h1 & 0x00c0 != 0x0080:   # extend, rev
+            return {h1 & 7}
+        if h1 & 0xfe00 == 0xbc00:                                  # pop
+            return {13} | {k for k in range(8) if h1 >> k & 1} | ({15} if h1 & 0x100 else set())
+        if h1 & 0xf800 == 0xc000:                                  # stmia rn!
+            return {(h1 >> 8) & 7}
+        if h1 & 0xf800 == 0xc800:                                  # ldmia rn(!)
+            return {(h1 >> 8) & 7} | {k for k in range(8) if h1 >> k & 1}
+        if h1 & 0xf000 == 0xd000 and (h1 >> 8) & 0xf < 0xe or h1 & 0xf800 == 0xe000:   # b<cond>, b
+            return set()
+        return None
+    g = h2
+    rn, rd = h1 & 0xf, (g >> 8) & 0xf
+    if h1 & 0xf800 == 0xf000 and g & 0x8000:                       # branches and miscellaneous control
+        if g & 0xd000 == 0xd000 or g & 0xd001 == 0xc000:           # bl, blx
+            return set(CALL_WRITES)
+        if g & 0xd000 == 0x9000 or g & 0xd000 == 0x8000 and (h1 >> 6) & 0xe != 0xe or h1 == 0xf3af and g & 0xff00 == 0x8000:
+            return set()                                           # b.w, b<cond>.w, nop.w and hints
+        return None
+    if h1 & 0xfe00 == 0xf800:                                      # load/store single
+        load, rt = h1 & 0x0010, g >> 12
+        wb = not h1 & 0x0080 and g & 0x0800 and g & 0x0100 and rn != 15
+        if h1 & 0x0060 == 0x0060 or load and rt == 15:
+            return None                                            # unallocated, a load of pc, a preload hint
+        return ({rt} if load else set()) | ({rn} if wb else set())
+    if h1 & 0xfe40 == 0xe840:                                      # load/store dual, exclusive, table branch
+        if h1 & 0x0120:
+            return ({g >> 12, rd} if h1 & 0x0010 else set()) | ({rn} if h1 & 0x0020 else set())
+        if h1 & 0xfff0 == 0xe8d0 and g & 0xffe0 == 0xf000:         # tbb, tbh
+            return set()
+        if h1 & 0xfff0 in (0xe850, 0xe840):                        # ldrex, strex
+            return {g >> 12} if h1 & 0x0010 else {rd}
+        return None
+    if h1 & 0xfe40 == 0xe800:                                      # load/store multiple
+        return ({k for k in range(16) if g >> k & 1} if h1 & 0x0010 else set()) | ({rn} if h1 & 0x0020 else set())
+    if h1 & 0xfe00 == 0xea00 or h1 & 0xfa00 == 0xf000:             # data processing (shifted register, modified imm)
+        return set() if rd == 15 and h1 & 0x0010 and (h1 >> 5) & 0xf in (0, 4, 8, 13) else {rd}
+    if h1 & 0xfa00 == 0xf200 or h1 & 0xff00 == 0xfa00 and g & 0xf000 == 0xf000 or h1 & 0xff80 == 0xfb00:
+        return {rd}                                                # plain immediate, register, multiply
+    if h1 & 0xff80 == 0xfb80:                                      # long multiply, divide
+        return {rd} if h1 & 0xffd0 == 0xfb90 else {g >> 12, rd}
+    if h1 & 0xffe0 == 0xec40:                                      # vmov of two core registers
+        return {g >> 12, rn} if h1 & 0x0010 else set()
+    if h1 & 0xfe00 == 0xec00 and g & 0x0e00 == 0x0a00:             # vldr/vstr/vldm/vstm/vpush/vpop
+        return {rn} if h1 & 0x0020 else set()
+    if h1 & 0xff00 == 0xee00 and g & 0x0e00 == 0x0a00:             # fp data processing, fp register transfer
+        return {g >> 12} if g & 0x0010 and h1 & 0x0010 and g >> 12 != 15 else set()
+    return None
+
+
+# Planted encodings, one or more per reg_writes branch (decoder branch must fire): (h1, h2, registers written; None
+# for an unknown form, CALL for a call).
+CALL = 'call'
+WRITE_SAMPLES = (
+    (0x00d1, None, {1}), (0x18d1, None, {1}), (0x1e51, None, {1}), (0x2905, None, set()), (0x2328, None, {3}),
+    (0x4211, None, set()), (0x4359, None, {1}), (0x4688, None, {8}), (0x4488, None, {8}), (0x4588, None, set()),
+    (0x4770, None, set()), (0x4798, None, CALL), (0x4b04, None, {3}), (0x50d1, None, set()), (0x58d1, None, {1}),
+    (0x6051, None, set()), (0x6851, None, {1}), (0x9101, None, set()), (0x9901, None, {1}), (0xaf00, None, {7}),
+    (0xa001, None, {0}), (0xb085, None, {13}), (0xb130, None, set()), (0xb2f1, None, {1}), (0xb510, None, {13}),
+    (0xba11, None, {1}), (0xbd10, None, {4, 13, 15}), (0xbf08, None, set()), (0xc403, None, {4}),
+    (0xcc03, None, {0, 1, 4}), (0xd1fe, None, set()), (0xe7fe, None, set()), (0xdf00, None, None),
+    (0xf000, 0xf800, CALL), (0xf000, 0xb800, set()), (0xf000, 0x8000, set()), (0xf3af, 0x8000, set()),
+    (0xf3ef, 0x8008, None), (0xf8d4, 0x0008, {0}), (0xf85c, 0x2d28, {2, 12}), (0xf841, 0x0b04, {1}),
+    (0xf8c1, 0x0004, set()), (0xf854, 0x000a, {0}), (0xf85d, 0xfb04, None), (0xf870, 0x0000, None),
+    (0xe9d5, 0x4107, {1, 4}), (0xe9c7, 0x2201, set()), (0xe9e7, 0x2201, {7}), (0xe8df, 0xf000, set()),
+    (0xe851, 0x0f00, {0}), (0xe841, 0x0200, {2}), (0xe8d1, 0x0faf, None), (0xe8bd, 0x8030, {4, 5, 13, 15}),
+    (0xe92d, 0x4010, {13}), (0xe89e, 0x0007, {0, 1, 2}), (0xeb09, 0x0408, {4}), (0xebb1, 0x0f02, set()),
+    (0xf04f, 0x0828, {8}), (0xf1bb, 0x0f00, set()), (0xf025, 0x4560, {5}), (0xf204, 0x2625, {6}),
+    (0xfa01, 0xf002, {0}), (0xfb08, 0xfa09, {10}), (0xfbb3, 0xf6f6, {6}), (0xfba2, 0x0103, {0, 1}),
+    (0xec51, 0x0a10, {0, 1}), (0xec41, 0x0a10, set()), (0xed90, 0x8a90, set()), (0xed2d, 0x8b02, {13}),
+    (0xeeb0, 0x0a48, set()), (0xee10, 0x0a10, {0}), (0xeef1, 0xfa10, set()), (0xee00, 0x0a10, set()),
+    (0xee00, 0x0000, None), (0xfe00, 0x0a00, None),
+)
+
+
+def reaching_writes(img, entry, preds, conds, use, reg):
+    """The instructions whose write of register reg can reach the instruction at use on the walk graph ('entry' when a
+    path from the function entry writes it nowhere). An IT-conditional write lets the older value through too. Raises
+    Fail at an instruction reg_writes does not know."""
+    out, seen, work = ({'entry'} if use == entry else set()), set(), list(preds.get(use, ()))
+    while work:
+        p = work.pop()
+        if p in seen:
+            continue
+        seen.add(p)
+        w = reg_writes(*img.halves(p))
+        if w is None:
+            raise Fail('cannot tell which registers the instruction at entry%s (bytes %s) writes' % (signed(p - entry), insn_bytes(img, p)))
+        if reg in w:
+            out.add(p)
+            if p not in conds:
+                continue
+        if p == entry:
+            out.add('entry')
+        work.extend(preds.get(p, ()))
+    return out
 
 
 # Immediate-offset store forms the highest-store check recognises: (form name, bytes stored; 0 for a list store).
@@ -590,7 +789,7 @@ class Evaluator:
 
 
 def header_values(flags):
-    """{name: (value, derived parts or None)} for every TIO_STOCK_* macro and the two legacy TIO_MENU_* names."""
+    """{name: (value, derived parts or None)} for every TIO_STOCK_* macro and every LEGACY_NAMES name."""
     rc, out, err = clang(['-dM', '-E', '--target=arm-none-eabi'] + flags, '')
     if rc:
         raise Fail('clang -dM on the tree flags failed: %s' % err.strip().splitlines()[0])
@@ -636,7 +835,7 @@ def check_header(build, flags):
     """Base refusal, the define lines' names, and no long hex token in the header. Returns the refused labels."""
     fails = []
     text = HEADER.read_text()
-    expected = ['TD_STOCK_10412'] + ['TD_STOCK_%s' % b.replace('.', '') for b in build.STOCK_BASES]
+    expected = ['TD_STOCK_10412'] + ['TD_STOCK_%s' % b.replace('.', '') for b in build.DEFINE_BASES]
     sums = [l for l in text.splitlines() if re.match(r'#if\s+TD_STOCK_\w+\s*\+', l)]
     if len(sums) != 1:
         fails.append('stock_layout.h has %d sum lines, need 1' % len(sums))
@@ -658,6 +857,12 @@ def check_header(build, flags):
                 fails.append('base %s was refused by stock_layout.h: %s' % (b, err.strip().splitlines()[0]))
         elif rc == 0:
             fails.append('base %s was not refused by stock_layout.h' % b)
+        elif b not in build.DEFINE_BASES:
+            # a base stock_layout.h does not name yet (1.0.7.22): every named define is 0, so its sum check refuses it
+            if 'exactly one TD_STOCK_* base define must be 1' not in err:
+                fails.append('base %s was refused by stock_layout.h, but not by its sum check' % b)
+            else:
+                refused.append(b)
         elif 'no proven layout for this stock base' not in err:
             fails.append('base %s was refused by stock_layout.h, but not by its no-proven-layout check' % b)
         else:
@@ -692,6 +897,7 @@ class World:
         self.img, self.link, self.edits = img, link, edits
         self.values = {v['name']: int(v['new'], 16) for v in table['values']}
         self.pins = pins
+        self.header = {}        # the header values, set by main (the record transform reads PREFIX_BEGIN and PREFIX_BYTES)
         self.cache = {}
         self.loads_cache = {}
         self.used = set()
@@ -854,11 +1060,11 @@ def locators_in(loc):
 
 def transform(rec, img, d):
     t = rec['transform']
-    if t == 'tbb':
-        ent, e = tbb_table(img, d.a)
-        return 2 * e, ('table of %d bytes' % (2 * e)), ent
+    if t == 'tbh':
+        ent, e = tbh_table(img, d.a)
+        return e, ('table of %d halfwords' % e), ent
     f = d.field
-    if t == 'id' or t == 'vfp':
+    if t == 'id':
         return f, None, None
     if t == '+1':
         return f + 1, None, None
@@ -869,6 +1075,110 @@ def transform(rec, img, d):
 
 def label(rec, off=None):
     return '%s witness %d (%s%s)' % (rec['constant'], rec['n'], rec['where'], signed(rec['at'] if off is None else off))
+
+
+# Record fields: the shapes a record-field witness may have, the loads that may give its base the PREFIX_BEGIN word,
+# and the moves that may give a mul factor PREFIX_BYTES.
+RECORD_SHAPES = ('ldr.w-reg',)
+BEGIN_SHAPES = ('ldr-imm5', 'ldr.w-imm12', 'ldrd-imm8')
+SIZE_SHAPES = ('mov.w-imm', 'movs-imm8')
+
+
+def is_record(rec):
+    return isinstance(rec['transform'], dict) and 'record' in rec['transform']
+
+
+def loaded_offset(cd, reg):
+    """The offset a BEGIN_SHAPES load cd reads into reg, a register it writes (reaching_writes found it there: rt, or
+    rt2 of an ldrd); None when cd is None (the write is no such load)."""
+    if cd is None:
+        return None
+    return cd.field + 4 if cd.shape == 'ldrd-imm8' and cd.regs['rt'] != reg else cd.field
+
+
+def record_field(rec, world, img, d, used=None, uses=None):
+    """The field a record-field witness loads: 0, when every write of its base register that can reach it loads the
+    PREFIX_BEGIN word from the function's first argument, and every write of its index register is a mul with a factor
+    that only moves of PREFIX_BYTES write. The first argument is r0 at the load's address register with no write of r0
+    on any path from the entry, or a register whose every reaching write is a mov from r0 with no write of r0 on any
+    path from the entry to that mov. That the argument is the vector's owner object is not shown. Raises Fail otherwise.
+    `uses` receives (shape, address) of every instruction the proof decoded."""
+    what, prefix = label(rec), rec['transform']['record']
+    names = (prefix + '_BEGIN', prefix + '_BYTES')
+    missing = [n for n in names if n not in world.header]
+    if missing:
+        raise Fail('%s: transform record %s needs header macro %s' % (what, prefix, ', '.join(missing)))
+    begin, size = (world.header[n][0] for n in names)
+    if d.field != 1:
+        raise Fail('%s: the index register is scaled by %d; a record field load adds index times %s unscaled' % (what, d.field, names[1]))
+    _, entry = function_entry(rec, world)
+    _, preds, conds = flow(img, entry)
+    base = world.resolve(rec['where'])
+    at = lambda x: '%s%s' % (rec['where'], signed(x - base))
+
+    def writes(use, reg, role):
+        got = reaching_writes(img, entry, preds, conds, use, reg)
+        if 'entry' in got:
+            raise Fail('%s: %s r%d at %s may still hold its value from the function entry' % (what, role, reg, at(use)))
+        return sorted(got)
+
+    def first(x, shapes):
+        for s in shapes:
+            cd = decode(img, x, s, used)
+            if cd is not None:
+                return cd
+        return None
+
+    def entry_r0(x, role):
+        """Fail unless r0 at x holds its value from the function entry (no write of r0 on any path to x)."""
+        got = reaching_writes(img, entry, preds, conds, x, 0)
+        if got != {'entry'}:
+            raise Fail('%s: %s reads r0 at %s, which may be written at %s; it must be the function\'s first argument, '
+                       'unwritten since the entry' % (what, role, at(x), ', '.join(at(y) for y in sorted(got - {'entry'}))))
+
+    found = []
+    rn, rm = d.regs['rn'], d.regs['rm']
+    for x in writes(d.a, rn, 'the base'):
+        cd = first(x, BEGIN_SHAPES)
+        off = loaded_offset(cd, rn)
+        if off != begin:
+            raise Fail('%s: the base r%d may be written at %s (bytes %s), %s %s (%s)' % (
+                what, rn, at(x), insn_bytes(img, x), 'which is not a load of' if off is None else 'a load from %s, not from' % hexs(off),
+                names[0], hexs(begin)))
+        found.append((cd.shape, x))
+        # The base load's address register: the function's first argument, r0 itself or a mov from it.
+        src = cd.regs['rn']
+        if src == 0:
+            entry_r0(x, 'the base load')
+            continue
+        for y in writes(x, src, 'the base load\'s address register'):
+            mv = first(y, ('mov-reg',))
+            if mv is None or mv.regs['rm'] != 0:
+                raise Fail('%s: the base load at %s reads r%d, which may be written at %s (bytes %s), not by a mov from r0, '
+                           'the function\'s first argument' % (what, at(x), src, at(y), insn_bytes(img, y)))
+            entry_r0(y, 'the mov')
+            found.append(('mov-reg', y))
+    for x in writes(d.a, rm, 'the index'):
+        cd = first(x, ('mul',))
+        if cd is None:
+            raise Fail('%s: the index r%d may be written at %s (bytes %s), not a mul' % (what, rm, at(x), insn_bytes(img, x)))
+        found.append(('mul', x))
+        moves = None
+        for op in ('rn', 'rm'):
+            try:
+                sds = [(y, first(y, SIZE_SHAPES)) for y in writes(x, cd.regs[op], 'the factor')]
+            except Fail:
+                continue
+            if all(sd is not None and sd.field == size for _, sd in sds):
+                moves = [(sd.shape, y) for y, sd in sds]
+                break
+        if moves is None:
+            raise Fail('%s: no factor of the mul at %s (bytes %s) is written only by moves of %s (%s)' % (
+                what, at(x), insn_bytes(img, x), names[1], hexs(size)))
+        found += moves
+    if uses is not None:
+        uses.extend(found)
+    return 0
 
 
 def check_regs(what, d, want):
@@ -920,11 +1230,17 @@ def check_witness(rec, world, img, header_value, used=None):
         cond = decode(img, end, 'bcc').field
         if x != end or cond not in PLUS_ONE_CONDS:
             raise Fail('%s: the compare is not followed by bls or bhi' % label(rec))
+    if is_record(rec):
+        value = record_field(rec, world, img, d, used)
+        if value != header_value:
+            raise Fail('%s: transform record %s gives field %s, header says %s' % (label(rec), rec['transform']['record'], hexs(value), hexs(header_value)))
+        return d
     value, note, ent = transform(rec, img, d)
-    if rec['transform'] == 'tbb':
-        if value != header_value + 1 or ent[header_value] != 0:
-            raise Fail('%s: tbb %s, last byte %s; header says %s entries (needs a %d-byte table ending in a zero pad)' % (
-                label(rec), note, hexs(ent[-1]), hexs(header_value), header_value + 1))
+    if rec['transform'] == 'tbh':
+        # One halfword entry per message id: the first case starts right after the table, so the table length is the
+        # smallest entry.
+        if value != header_value:
+            raise Fail('%s: tbh %s; header says %s entries' % (label(rec), note, hexs(header_value)))
         return d
     if value != header_value:
         raise Fail('%s: field %s, transform %s gives %s, header says %s' % (
@@ -1109,11 +1425,17 @@ def check_json(data):
             continue
         if r['shape'] not in ENC:
             fails.append('%s: unknown shape %s' % (tag, r['shape']))
-        if not (r['transform'] in TRANSFORMS or (isinstance(r['transform'], dict) and set(r['transform']) == {'add'} and isinstance(r['transform']['add'], int))):
+        record = isinstance(r['transform'], dict) and set(r['transform']) == {'record'}
+        if not (r['transform'] in TRANSFORMS or (isinstance(r['transform'], dict) and set(r['transform']) == {'add'} and isinstance(r['transform']['add'], int))
+                or record and re.fullmatch(r'TIO_STOCK_[A-Z0-9_]+', str(r['transform']['record']))):
             fails.append('%s: unknown transform %r' % (tag, r['transform']))
-        if (r['transform'] == 'tbb') != (r['shape'] == 'tbb'):
-            fails.append('%s: the tbb transform goes with the tbb shape only' % tag)
-        if r['n'] not in (1, 2) or not isinstance(r['at'], int):
+        if (r['transform'] == 'tbh') != (r['shape'] == 'tbh'):
+            fails.append('%s: the tbh transform goes with the tbh shape only' % tag)
+        if record != (r['shape'] in RECORD_SHAPES):
+            fails.append('%s: the record transform goes with the %s shape only' % (tag, ' or '.join(RECORD_SHAPES)))
+        if record and not str(r['constant']).startswith('%s_' % r['transform']['record']):
+            fails.append('%s: transform record %s does not name the vector of %s' % (tag, r['transform']['record'], r['constant']))
+        if type(r['n']) is not int or r['n'] not in (1, 2) or not isinstance(r['at'], int):
             fails.append('%s: n must be 1 or 2 and at an integer' % tag)
         if not isinstance(r['why'], str) or len(r['why']) < 10:
             fails.append('%s: why must be a sentence' % tag)
@@ -1165,11 +1487,66 @@ def check_json(data):
     return fails, locs
 
 
+def check_runtime(rows, H, stock_ap, static):
+    """Failure lines for the JSON's run-time witness records: each must be the second witness (n, the integer 2) of a
+    direct header value that RUNTIME_CONSTANTS names and that has a static witness in `static`, on the tree's base and
+    stock AP, with the header's value, an emulator run's name, the sha256 of its result file and of its distinct raw
+    read files, the rows that read the value and a why; a value takes at most one. That each RUNTIME_CONSTANTS name has
+    its record is checked by main, with the witness count."""
+    if not isinstance(rows, list):
+        return ['stock_layout_witnesses.json: runtime must be a list']
+    fails, seen = [], set()
+    for i, r in enumerate(rows):
+        name = r.get('constant') if isinstance(r, dict) else None
+        tag = 'run-time record %d (%s)' % (i, name)
+        if not isinstance(r, dict) or set(r) != RUNTIME_KEYS:
+            fails.append('%s: fields must be exactly %s' % (tag, ', '.join(sorted(RUNTIME_KEYS))))
+            continue
+        if name not in H or H[name][1]:
+            fails.append('%s: names no direct header macro' % tag)
+            continue
+        if name not in RUNTIME_CONSTANTS:
+            fails.append('%s: %s may not take a run-time witness: only %s may (RUNTIME_CONSTANTS); every other value '
+                         'needs two static witnesses' % (tag, name, ' and '.join(RUNTIME_CONSTANTS)))
+        if name in seen:
+            fails.append('%s: a second run-time record for %s; a value takes at most one' % (tag, name))
+        seen.add(name)
+        if not static.get(name):
+            fails.append('%s: %s has no static witness; a run-time record only counts as the second witness of a value '
+                         'with one in the image' % (tag, name))
+        if type(r['n']) is not int or r['n'] != 2:
+            fails.append('%s: n must be the integer 2, a run-time record is only ever the second witness' % tag)
+        if not isinstance(r['value'], int) or isinstance(r['value'], bool) or r['value'] != H[name][0]:
+            fails.append('%s: value %r, header says %s' % (tag, r['value'], hexs(H[name][0])))
+        if r['base'] != TREE_BASE:
+            fails.append('%s: base %r is not the tree\'s %s' % (tag, r['base'], TREE_BASE))
+        if r['stockAP'] != stock_ap:
+            fails.append('%s: the run booted stock AP %s, not build-inputs.json stockAP %s' % (tag, r['stockAP'], stock_ap))
+        if not isinstance(r['run'], str) or not re.fullmatch(r'E\d+', r['run']):
+            fails.append('%s: run must name an emulator read such as E4' % tag)
+        ev = r['evidence']
+        reads = ev.get('reads') if isinstance(ev, dict) else None
+        hashes = [ev.get('result')] + list(reads) if isinstance(reads, list) else []
+        if not isinstance(ev, dict) or set(ev) != {'result', 'reads'} or not ev['reads'] or \
+                not all(isinstance(h, str) and SHA256_HEX.fullmatch(h) for h in hashes) or len(set(hashes)) != len(hashes):
+            fails.append('%s: evidence needs result, the sha256 of the run\'s result file, and reads, the sha256 of its raw '
+                         'read files (64 hex digits each, all distinct)' % tag)
+        if not isinstance(r['rows'], list) or not r['rows'] or len(set(map(repr, r['rows']))) != len(r['rows']) or \
+                not all(isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in r['rows']):
+            fails.append('%s: rows must list the result\'s rows that read the value (distinct, at least one)' % tag)
+        if not isinstance(r['why'], str) or len(r['why']) < 10:
+            fails.append('%s: why must be a sentence' % tag)
+    return fails
+
+
 def free_texts(data):
-    """(where, text) for the JSON's free text: the note and every why."""
+    """(where, text) for the JSON's free text: the note and every why, the run-time records' included."""
     out = [('stock_layout_witnesses.json note', data.get('note', ''))]
     for i, r in enumerate(data.get('witnesses', [])):
         out.append(('stock_layout_witnesses.json record %d (%s) why' % (i, r.get('constant')), r.get('why', '')))
+    for i, r in enumerate(data.get('runtime', []) if isinstance(data.get('runtime'), list) else []):
+        if isinstance(r, dict):
+            out.append(('stock_layout_witnesses.json run-time record %d (%s) why' % (i, r.get('constant')), r.get('why', '')))
     return [(w, t) for w, t in out if isinstance(t, str)]
 
 
@@ -1289,20 +1666,12 @@ def check_item5(spec, world, H, data, used):
             raise Fail('edit port_allocate_menu: address is not link:nav_ensure_menu+0x38')
     except Fail as x:
         fails.append(str(x))
-    try:
-        if len([e for e in edits if not e.get('target')]) != 1:
-            raise Fail('edits with an empty target: %d, need exactly 1' % len([e for e in edits if not e.get('target')]))
-        e, a = one(lambda e: e.get('role') == 'Carousel item count 7 to 13' and not e.get('target'), 'edit "Carousel item count 7 to 13"')
-        img, n = before_image(e['before'], a)
-        d = decode(img, a, 'movs-imm8', used)
-        if n != 2 or d is None or d.regs['rd'] != 1:
-            raise Fail('edit "Carousel item count 7 to 13": before is not movs r1,#imm')
-        if d.field != H['TIO_STOCK_MENU_TILES'][0]:
-            raise Fail('edit "Carousel item count 7 to 13": before counts %d tiles, TIO_STOCK_MENU_TILES is %d' % (d.field, H['TIO_STOCK_MENU_TILES'][0]))
-        if a != world.resolve('link:stock_ctor') + 0x48:
-            raise Fail('edit "Carousel item count 7 to 13": address is not link:stock_ctor+0x48')
-    except Fail as x:
-        fails.append(str(x))
+    # 1.0.6.11's one target-less edit, the carousel item count, has no 1.0.7.22 counterpart in build-inputs.json, so no
+    # edit may be target-less. The count the 1.0.7.22 menu constructor gives its motion state is a header value with
+    # its own witnesses (TIO_STOCK_MENU_CTOR_COUNT).
+    empty = [e for e in edits if not e.get('target')]
+    if empty:
+        fails.append('edits with an empty target: %d, need none' % len(empty))
     try:
         e, a = one(lambda e: e.get('target') == 'stream_register_shim', 'edit stream_register_shim')
         img, n = before_image(e['before'], a)
@@ -1586,12 +1955,12 @@ def asm_text(d, img):
         return '%s %s, %s' % (s.split('-')[0], R('rt'), mem())
     if s == 'strd-imm8':
         return 'strd %s, %s, %s' % (R('rt'), R('rt2'), mem())
+    if s == 'ldr.w-reg':
+        return 'ldr.w %s, [%s, %s, lsl #%d]' % (R('rt'), R('rn'), R('rm'), f.bit_length() - 1)
     if s in ('vldr-s', 'vstr-s'):
         return '%s s%d, %s' % (s[:4], r['sd'], mem())
-    if s == 'vmov.f32-imm':
-        return 'vmov.f32 s%d, #%s' % (r['sd'], float(f))
-    if s == 'tbb':
-        return 'tbb [pc, %s]' % R('rm')
+    if s == 'tbh':
+        return 'tbh [pc, %s, lsl #1]' % R('rm')
     return None
 
 
@@ -1628,6 +1997,28 @@ def llvm_check(records, world, llvm):
 # ---------------------------------------------------------------------------------------------------------------
 # Main.
 # ---------------------------------------------------------------------------------------------------------------
+
+def shared_instructions(placed):
+    """Failures for an instruction that records of two different constants name. placed: (record label, constant,
+    witness number, instruction address) of each decoded static record."""
+    at = {}
+    for text, name, n, a in placed:
+        at.setdefault(a, []).append((text, name, n))
+    fails, used = [], set()
+    allowed = {frozenset(x) for x in SHARED_INSTRUCTIONS}
+    for a, recs in sorted(at.items()):
+        if len({name for _t, name, _n in recs}) < 2:
+            continue
+        key = frozenset('%s#%d' % (name, n) for _t, name, n in recs)
+        if key in allowed:
+            used.add(key)
+            continue
+        fails.append('the instruction at %#x witnesses %s: one instruction may witness one constant' % (
+            a, ' and '.join(t for t, _name, _n in recs)))
+    for key in sorted(allowed - used, key=sorted):
+        fails.append('SHARED_INSTRUCTIONS lists %s, which share no instruction; drop it' % ' and '.join(sorted(key)))
+    return fails
+
 
 def fail_out(lines):
     for l in dict.fromkeys(lines):
@@ -1666,14 +2057,14 @@ def main(argv):
     for i, line in enumerate(HEADER.read_text().splitlines(), 1):
         m = re.match(r'\s*#\s*define\s+(\w+)', line)
         if m and m.group(1) != GUARD_MACRO and m.group(1) not in H:
-            fails.append('stock_layout.h line %d defines %s, which is not a witnessed header macro (TIO_STOCK_* or %s)' % (
-                i, m.group(1), ' or '.join(LEGACY_NAMES)))
+            fails.append('stock_layout.h line %d defines %s, which is not a witnessed header macro (%s)' % (
+                i, m.group(1), ' or '.join(('TIO_STOCK_*',) + LEGACY_NAMES)))
     derived = sorted(n for n in H if H[n][1])
     for n in derived:
-        if (n, tuple(H[n][1])) != DERIVED_CONSTANT:
-            fails.append('derived header macro %s = %s is not the one allowed derived constant %s = %s (decision R3)' % (
-                n, ' + '.join(H[n][1]), DERIVED_CONSTANT[0], ' + '.join(DERIVED_CONSTANT[1])))
-    if DERIVED_CONSTANT[0] not in derived:
+        if DERIVED_CONSTANT is None or (n, tuple(H[n][1])) != DERIVED_CONSTANT:
+            fails.append('derived header macro %s = %s is not allowed: the %s layout has no derived constant' % (
+                n, ' + '.join(H[n][1]), TREE_BASE))
+    if DERIVED_CONSTANT is not None and DERIVED_CONSTANT[0] not in derived:
         fails.append('header macro %s is not the sum %s' % (DERIVED_CONSTANT[0], ' + '.join(DERIVED_CONSTANT[1])))
     if fails:
         fail_out(fails)
@@ -1689,6 +2080,18 @@ def main(argv):
     by_const = {}
     for r in recs:
         by_const.setdefault(r['constant'], []).append(r)
+    # The run-time records: each the second witness of a value RUNTIME_CONSTANTS names that has a static one
+    # (check_runtime), counted with them. A record for any other value is not counted, so that value still needs two
+    # static witnesses; and each name in RUNTIME_CONSTANTS must have its record.
+    static = {k: list(v) for k, v in by_const.items()}
+    runtime = data['runtime']
+    fails += check_runtime(runtime, H, spec['stockAP'], static)
+    for r in runtime if isinstance(runtime, list) else []:
+        if isinstance(r, dict) and r.get('constant') in H and r.get('constant') in RUNTIME_CONSTANTS and 'n' in r:
+            by_const.setdefault(r['constant'], []).append(r)
+    for name in RUNTIME_CONSTANTS:
+        if not any(isinstance(r, dict) and r.get('constant') == name for r in (runtime if isinstance(runtime, list) else [])):
+            fails.append('RUNTIME_CONSTANTS names %s, which has no run-time record; drop the name' % name)
     for name in sorted(set(H) | set(by_const)):
         have = len(by_const.get(name, []))
         if name not in H:
@@ -1711,6 +2114,7 @@ def main(argv):
     img = Image(raw)
     table = active_table(spec)
     world = World(img, read_link(), spec['edits'], table, data['loads'])
+    world.header = H
     used = set()
 
     # Resolve every pinned total in one scan, so the scan runs once.
@@ -1747,6 +2151,9 @@ def main(argv):
             same_pairs += 1
         elif any('exception' in r for r in (r1, r2)):
             fails.append('%s: an exception must be on both witnesses' % name)
+    # One instruction witnesses one constant (SHARED_INSTRUCTIONS).
+    placed = [(label(r), r['constant'], r['n'], d.a) for r, d in decoded]
+    fails += shared_instructions(placed)
 
     # 6. The pinned load totals.
     for kind in ('lit', 'str'):
@@ -1789,6 +2196,11 @@ def main(argv):
             fails.append('store recogniser %s does not match its sample' % form)
     if {s[2] for s in STORE_SAMPLES} != {f for f, _ in STORE_FORMS}:
         fails.append('store samples do not cover every store recogniser')
+    for h1, h2, want in WRITE_SAMPLES:
+        got = reg_writes(h1, h2)
+        if got != (set(CALL_WRITES) if want == CALL else want):
+            fails.append('register-write recogniser: %04x%s gives %s, its sample says %s' % (
+                h1, '' if h2 is None else ' %04x' % h2, sorted(got) if got is not None else 'unknown', want if want in (None, CALL) else sorted(want)))
 
     if args.llvm_bin and not fails:
         lf, _ = llvm_check(decoded, world, args.llvm_bin)
@@ -1796,7 +2208,28 @@ def main(argv):
     if fails:
         fail_out(fails)
 
-    # 9. The mutation self-check.
+    # 9. The mutation self-check. Each run-time record must be refused with the header value plus one and with
+    # another stock AP; moved to a value RUNTIME_CONSTANTS does not name (with that value's header value), it must be
+    # refused by the allow-list, and with n the float 2.0 by the integer rule.
+    rt_refused = 0
+    other = next(n for n in sorted(H) if not H[n][1] and n not in RUNTIME_CONSTANTS and static.get(n))
+    for r in runtime:
+        other_ap = ('1' if r['stockAP'][0] == '0' else '0') + r['stockAP'][1:]
+        for what, mutated, want in (('the header value plus one', dict(r, value=r['value'] + 1), ''),
+                                    ('another stock AP', dict(r, stockAP=other_ap), ''),
+                                    ('its record moved to %s' % other, dict(r, constant=other, value=H[other][0]),
+                                     'may not take a run-time witness'),
+                                    ('n the float 2.0', dict(r, n=2.0), 'n must be the integer 2')):
+            if any(want in line for line in check_runtime([mutated], H, spec['stockAP'], static)):
+                rt_refused += 1
+            else:
+                fails.append('run-time record %s: still passes with %s' % (r['constant'], what))
+    # A record moved onto the instruction of another constant's record must be refused by the shared-instruction rule.
+    first_rec = placed[0]
+    moved_rec = next(p for p in placed if p[1] != first_rec[1])
+    moved = [p[:3] + (first_rec[3],) if p is moved_rec else p for p in placed]
+    if not any('one instruction may witness one constant' in line for line in shared_instructions(moved)):
+        fails.append('%s: still passes when moved onto the instruction of %s' % (moved_rec[0], first_rec[0]))
     refused_count = 0
     for r, d in decoded:
         hv = H[r['constant']][0]
@@ -1805,11 +2238,11 @@ def main(argv):
             fails.append('%s: still passes with the header value plus one' % label(r))
         except Fail:
             refused_count += 1
-        if r['shape'] == 'tbb':
-            ent, e = tbb_table(img, d.a)
-            o = d.a + 4 + ent.index(e) - FLASH
+        if r['shape'] == 'tbh':
+            ent, e = tbh_table(img, d.a)
+            o = d.a + 4 + 2 * ent.index(e) - FLASH
             old = img.b[o]
-            img.b[o] = old + 1
+            img.b[o] = (old + 1) & 0xff
         elif ENC[r['shape']]['low'] is None:
             fails.append('%s: shape %s has no immediate field to mutate' % (label(r), r['shape']))
             continue
@@ -1872,16 +2305,26 @@ def main(argv):
     leaves = [n for n in H if not H[n][1]]
     derived = [n for n in H if H[n][1]]
     bases = [b for b in refused if b != 'no define']
-    print('PASS stock layout (%s): %d constants, %d witnesses (%d constants with two, in distinct functions except %d named '
-          'same-function pair%s; %d derived constant%s with one direct witness), bases %s and no define refused, %d mutations '
-          'refused, every encoding refuses a changed opcode, the menu allocation, carousel count and file callback edits '
-          'agree, the shim\'s two literals are stock\'s pool words (3 mutations refused), native_file_bridge.h\'s file object '
+    backed = {r['constant'] for r in runtime}
+    two_static = sum(1 for n in leaves if n not in backed and len(static.get(n, [])) == 2)
+    one_static = sum(1 for n in leaves if n in backed and len(static.get(n, [])) == 1)
+    print('PASS stock layout (%s): %d constants, %d static witnesses (%d constants with two static witnesses, in distinct '
+          'functions except %d named same-function pair%s; %d constant%s with one static witness and a run-time second '
+          'witness; %d derived constant%s with one direct witness), each on an instruction no other constant\'s witness '
+          'names (%d instructions; a record moved onto another constant\'s instruction is refused), bases %s and no define refused, %d mutations '
+          'refused, every encoding refuses a changed opcode, the menu allocation and file callback edits agree and no edit '
+          'is target-less, the shim\'s two literals are stock\'s pool words (3 mutations refused), native_file_bridge.h\'s file object '
           'matches its stock builder (%d mutations refused), render_idle.c\'s five stock addresses match the table, the image '
           'and the .data copy (%d mutations refused), %d module message ids above %d, %d code-comment table rows are '
-          'function entries by their bytes' % (
-              TREE_BASE, len(H), len(recs), len(leaves), same_pairs, '' if same_pairs == 1 else 's', len(derived),
-              '' if len(derived) == 1 else 's', ', '.join(bases), refused_count, nfile, nidle, nids, H['TIO_STOCK_MESSAGE_ID_MAX'][0],
-              ncomment))
+          'function entries by their bytes, %d record-field witnesses with the base (loaded from the function\'s first '
+          'argument) and the index proven by their dataflow (%d register-write samples); %d run-time second witness%s%s '
+          '(%d run-time mutations refused)' % (
+              TREE_BASE, len(H), len(recs), two_static, same_pairs, '' if same_pairs == 1 else 's', one_static,
+              '' if one_static == 1 else 's', len(derived),
+              '' if len(derived) == 1 else 's', len({p[3] for p in placed}), ', '.join(bases), refused_count, nfile, nidle, nids, H['TIO_STOCK_MESSAGE_ID_MAX'][0],
+              ncomment, sum(1 for r in recs if is_record(r)), len(WRITE_SAMPLES), len(runtime), '' if len(runtime) == 1 else 'es',
+              ''.join(' (%s, emulator read %s)' % (' and '.join(sorted(r['constant'] for r in runtime if r['run'] == run)), run)
+                      for run in sorted({r['run'] for r in runtime})), rt_refused))
 
 
 def uses_of(rec, world, img):
@@ -1899,6 +2342,9 @@ def uses_of(rec, world, img):
     out.append((rec['shape'], world.resolve(rec['where']) + rec['at']))
     for c in rec.get('context', []):
         out.append((c['shape'], world.resolve(c.get('where', rec['where'])) + c['at']))
+    if is_record(rec):
+        a = world.resolve(rec['where']) + rec['at']
+        record_field(rec, world, img, decode(img, a, rec['shape']), uses=out)
     _, entry = function_entry(rec, world)
     ident = identity(img, entry)
     for s in PUSH_SHAPES:

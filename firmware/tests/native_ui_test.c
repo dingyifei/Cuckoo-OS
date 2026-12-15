@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 /* Stand-ins for the module slots: hide_legacy reads only their row and icon. */
 typedef struct {void *row,*label,*icon,*dot;} SlotObjects;
 typedef SlotObjects TMMusicSlot;typedef SlotObjects TFSlot;typedef SlotObjects TCSlot;typedef SlotObjects TAPMenu;
@@ -33,8 +34,10 @@ static bool idle(void *p){(void)p;if(showing&&!seen)seen=period;return !busy;}
 static void *create(void *p,void *parent){(void)p;(void)parent;return (void *)(uintptr_t)++made;}
 static void *label(void *p,void *parent,unsigned font){assert(font==16||font==18||font==24);return create(p,parent);   /* TMG7 menu: names 16, status 18, focused name 24 */}
 static void place(void *p,void *o,int x,int y,int w,int h){(void)p;(void)o;assert(x>=0&&y>=0&&x+w<=540&&y+h<=220);}
-/* TMG9: the stock draw buffer rounds the pointer up to 64 (align_pointer_cb at 0x104610f9), so a canvas buffer that is not 64 byte aligned is drawn from the next boundary. */
+#endif
+/* TMG9: the stock draw buffer rounds the pointer up to 64 (align_pointer_cb at 0x104a81b1), so a canvas buffer that is not 64 byte aligned is drawn from the next boundary. */
 static void buffer(void *p,void *o,const uint8_t *b,unsigned w,unsigned h){(void)p;(void)o;assert(b&&w&&h);if(((uintptr_t)b&63)!=0){fprintf(stderr,"UNALIGNED canvas buffer w=%u h=%u mod64=%u\n",w,h,(unsigned)((uintptr_t)b&63));abort();}}
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 static void text(void *p,void *o,const char *s){(void)p;texts[(uintptr_t)o]=s;}
 static void visible(void *p,void *o,bool b){(void)p;shown[(uintptr_t)o]=b;}
 static void destroy(void *p,void *o){(void)p;(void)o;}
@@ -56,6 +59,7 @@ static void *ptr(void *p,unsigned off){assert(p==app);
  if(off==TIO_STOCK_MENU_ROOT)return &root;if(off==TIO_STOCK_MENU_LOTTIE)return &lottie;if(off==TIO_STOCK_MENU_DOTS_PARENT)return &dots_parent;
  for(unsigned i=0;i<=TIO_STOCK_MENU_TILES;i++)if(off==TIO_STOCK_MENU_ROWS+sizeof(uint32_t)*i)return &rows[i];   /* one past stock's rows too: never hidden */
  return NULL;}
+void *volatile tio_view_manager_global;   /* read by fm_board_live through firmware_profile.h's tio_view_manager(); the test never calls fm_board_live */
 static TNWidgets tn_lvgl_widgets(void){return widgets;}
 static bool native_has_flag(void *p,uint32_t flags){(void)p;(void)flags;return false;}
 static bool focus_screen_on(void){return true;}
@@ -185,3 +189,254 @@ int main(void){
  busy=false;control.view.moving=false;
  puts("PASS native fm_sync: unchanged selected rank immediately redraws changed canonical tiles before dispatch");
 }
+#else
+/* ---- 1.0.7.22: the Focus grid overlay over stock's own list (port-1 step 4d, DESIGN-STEP4D 2.2-2.5, rulings RD1-RD10) --------------
+ * native_ui_host_test.py slices focus_menu_native.c from slot() to fm_destroy, unchanged: the 1.0.7.22 block (the list layout from
+ * stock_layout.h names, the item callbacks over stock's tiles, fm_list_changing) and the controller (deleted, dispose, tick, room,
+ * live_sync, fm_relayout, fm_sync, fm_show, fm_hide, fm_destroy). They run here against stand-ins of stock (the menu object with its
+ * records, plug-ins and tiles, the view manager, LVGL timers, labels and images) and of the services; focus_menu.c, tio_text.c and
+ * tile_config.c are the real objects. stock_words_host.h widens every target word of those stock objects to a host word. */
+#include "menu-grid-v2/menu_config.h"
+#include "stock_words_host.h"
+typedef struct {void *quad,*music,*focus,*camera;} TNNavSlot;
+static TNNavSlot nav;static int music_slot,focus_slot,camera_slot;
+enum {MAX_TILES=72,IDS=4096};
+_Alignas(16) static uint8_t app[TIO_HOST_MENU_BYTES],other_menu[TIO_HOST_MENU_BYTES];   /* the stock menu object (host words); a second menu */
+_Alignas(16) static uint8_t vm[TIO_HOST_MANAGER_MENU+sizeof(void *)];int menu_root,vm_parent;   /* the view manager: its parent object and its menu */
+void *volatile tio_view_manager_global;   /* firmware_profile.h's tio_view_manager() reads it */
+static M8NativeTail tail_storage;static bool unarmed;
+static M8NativeTail *tail(void *p){return p==app&&!unarmed?&tail_storage:NULL;}
+static void *ptr(void *p,unsigned off){void *v=NULL;if(p)memcpy(&v,(uint8_t *)p+off,sizeof v);return v;}
+static void put(void *base,unsigned off,const void *v){memcpy((uint8_t *)base+off,&v,sizeof v);}
+static void put32(void *base,unsigned off,uint32_t v){memcpy((uint8_t *)base+off,&v,sizeof v);}
+/* ---- stock's list: records (stock's, then the module's in the adopted order), plug-ins, and one tile per item ---- */
+typedef struct {const char *text;} Label;typedef struct {const void *src;} StockImage;
+_Alignas(16) static uint8_t tile_mem[MAX_TILES*TIO_HOST_MENU_TILE_BYTES];_Alignas(16) static uint8_t plug_mem[MAX_TILES*TIO_HOST_PLUGIN_BYTES];
+static Label stock_labels[MAX_TILES];static StockImage stock_images[MAX_TILES];static int stock_objects[MAX_TILES],sources[MAX_TILES];static char label_text[MAX_TILES][64];
+static unsigned src_w[MAX_TILES],src_h[MAX_TILES];   /* the decoder's header of each source; 0 x 0: no header */
+static unsigned tile_count,plug_count;
+static M8Records *records(void){return (M8Records *)(void *)(app+TIO_STOCK_MENU_RECORDS);}
+static uint8_t *tile_at(unsigned i){return tile_mem+(size_t)i*TIO_STOCK_MENU_TILE_BYTES;}
+static void build(unsigned stock,const uint8_t *ids,unsigned count,unsigned plugs){
+ M8Records *v=records();free(v->begin);memset(v,0,sizeof *v);
+ if(stock){v->begin=calloc(stock,M8_RECORD_BYTES);assert(v->begin);v->end=v->cap=v->begin+stock*M8_RECORD_BYTES;
+  for(unsigned i=0;i<stock;i++){char id[8];snprintf(id,sizeof id,"fx%u",i);size_t n=strlen(id);uint8_t *r=v->begin+i*M8_RECORD_BYTES;r[0]=(uint8_t)(2*n);memcpy(r+1,id,n+1);}}
+ if(count)assert(m8_records_append(v,ids,count,malloc,free)==(int)count);
+ plug_count=plugs;put(app,TIO_STOCK_MENU_PLUGINS,plugs?plug_mem:NULL);put(app,TIO_STOCK_MENU_PLUGINS_END,plugs?plug_mem+plugs*TIO_STOCK_PLUGIN_BYTES:NULL);
+ tile_count=stock+count+plugs;assert(tile_count<=MAX_TILES);memset(tile_mem,0,sizeof tile_mem);
+ for(unsigned i=0;i<tile_count;i++){snprintf(label_text[i],64,"Fixture %u",i);stock_labels[i].text=label_text[i];stock_images[i].src=&sources[i];src_w[i]=68-(i%3)*8;src_h[i]=68-(i%2)*20;
+  put(tile_at(i),TIO_STOCK_MENU_TILE_OBJ,&stock_objects[i]);put(tile_at(i),TIO_STOCK_MENU_TILE_IMAGE,&stock_images[i]);put(tile_at(i),TIO_STOCK_MENU_TILE_LABEL,&stock_labels[i]);}
+ put(app,TIO_STOCK_MENU_TILE_BEGIN,tile_count?tile_mem:NULL);put(app,TIO_STOCK_MENU_TILE_END,tile_count?tile_at(tile_count):NULL);
+}
+static void select_item(int i){put32(app,TIO_STOCK_MENU_SELECTED,(uint32_t)i);}
+/* ---- the renderer: one id space for every object we create (widgets and image cells) ---- */
+static unsigned made,destroyed_n,text_calls;static const char *texts[IDS];static bool shown[IDS];static void *parent_of[IDS];static int px[IDS],py[IDS],pw[IDS],ph[IDS];
+static bool busy;static char order_log[256];static unsigned log_n;
+static void note(char c){if(log_n<sizeof order_log-1)order_log[log_n++]=c;}
+static bool idle(void *p){(void)p;return !busy;}
+static void *create(void *p,void *parent){(void)p;assert(made<IDS-1);parent_of[++made]=parent;return (void *)(uintptr_t)made;}
+static void *label(void *p,void *parent,unsigned font){assert(font==16||font==18||font==24);return create(p,parent);}
+static void place(void *p,void *o,int x,int y,int w,int h){(void)p;assert(x>=0&&y>=0&&x+w<=540&&y+h<=220);uintptr_t k=(uintptr_t)o;px[k]=x;py[k]=y;pw[k]=w;ph[k]=h;}
+static void text(void *p,void *o,const char *s){(void)p;texts[(uintptr_t)o]=s;text_calls++;}
+static void visible(void *p,void *o,bool b){(void)p;shown[(uintptr_t)o]=b;}
+static void destroy(void *p,void *o){(void)p;(void)o;destroyed_n++;note('D');}
+static TNWidgets widgets={NULL,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL};
+static TNWidgets tn_lvgl_widgets(void){return widgets;}
+/* ---- stock LVGL rows the 1.0.7.22 block calls (link.ld names) ---- */
+static unsigned label_reads,src_reads,set_srcs,src_clears,image_creates,refusals;static const void *cell_src[IDS];static unsigned cell_scale[IDS],cell_pivots[IDS],cell_opa[IDS];
+static int32_t parent_w=540,parent_h=220;
+const char *tio_lv_label_get_text(void *o){Label *l=o;assert(l>=stock_labels&&l<stock_labels+MAX_TILES);label_reads++;return l->text;}
+const void *tio_lv_image_get_src(void *o){StockImage *im=o;assert(im>=stock_images&&im<stock_images+MAX_TILES);src_reads++;return im->src;}
+void *tio_lv_image_create_ex(void *parent,unsigned flags){assert(flags==0&&parent);image_creates++;return create(NULL,parent);}
+void tio_lv_image_set_src(void *o,const void *src){assert((uintptr_t)o<IDS);cell_src[(uintptr_t)o]=src;set_srcs++;if(!src){src_clears++;note('S');}}
+void tio_lv_image_set_scale(void *o,unsigned s){cell_scale[(uintptr_t)o]=s;}
+void tio_lv_image_set_pivot(void *o,int x,int y){assert(x==0&&y==0);cell_pivots[(uintptr_t)o]++;}
+int tio_lv_image_decoder_get_info(const void *src,void *header){
+ const int *s=src;assert(s>=sources&&s<sources+MAX_TILES);unsigned i=(unsigned)(s-sources);if(!src_w[i]&&!src_h[i])return 0;
+ uint16_t w=(uint16_t)src_w[i],h=(uint16_t)src_h[i];memcpy((uint8_t *)header+TIO_STOCK_IMAGE_INFO_W,&w,sizeof w);memcpy((uint8_t *)header+TIO_STOCK_IMAGE_INFO_H,&h,sizeof h);return 1;
+}
+int32_t tio_lv_obj_get_width(void *o){assert(o==&vm_parent);return parent_w;}
+int32_t tio_lv_obj_get_height(void *o){assert(o==&vm_parent);return parent_h;}
+void menu_opa(void *o,uint8_t opa,uint32_t selector){assert(selector==0);cell_opa[(uintptr_t)o]=opa;}
+void m8_grid_parent_refused(void){refusals++;}
+/* ---- the services: slot(), detail() and fm_menu_plain() are the production bodies; they see the services through these ---- */
+static bool camera_up,apps_up,nav_up,music_up,focus_up,parent_hidden,screen_on=true;
+static bool tc_native_visible(void *p){assert(p==app);return camera_up;}
+static bool tap_service_visible(void *p){assert(p==app);return apps_up;}
+static bool tn_slot_visible(TNNavSlot *s){assert(s==&nav);return nav_up;}
+static bool tm_slot_visible(void *s){assert(s==&music_slot);return music_up;}
+static bool tf_slot_visible(void *s){assert(s==&focus_slot);return focus_up;}
+static bool native_has_flag(void *p,uint32_t flags){assert(flags==TIO_STOCK_OBJ_FLAG_HIDDEN&&(p==&menu_root||p==&vm_parent));return p==&menu_root&&parent_hidden;}
+static bool focus_screen_on(void){return screen_on;}
+static bool fm_tiles_busy(void){return false;}
+static TTVisible adopted;static unsigned applies;
+static bool fm_tiles_apply(void *p){assert(p==app);applies++;return false;}
+static void fm_tile_snapshot(TTVisible *out){*out=adopted;}
+static unsigned stored_rows=3;unsigned fm_menu_rows(void){return stored_rows;}
+static uint32_t now=1000;static uint32_t stream_tick(void){return now;}
+static bool link_up;static unsigned lang_now;static TSLive fixture;static int monitor;
+static void *nav_monitors(void){return &monitor;}
+static void *nav_link(void *m){return m;}
+static bool nav_bonded(void *l){(void)l;return link_up;}
+static int nav_connection(unsigned which){assert(which==TIO_STOCK_LINK_CONNECTED);return link_up?1:0;}
+static void tf_live(uint32_t t,TSLive *o){(void)t;o->pomodoro=fixture.pomodoro;o->pomodoro_ms=fixture.pomodoro_ms;}
+static void tm_slot_live(void *s,uint32_t t,TSLive *o){assert(s==&music_slot);(void)t;o->music_playing=fixture.music_playing;o->music_age_ms=fixture.music_age_ms;o->music_title=fixture.music_title;}
+static void tn_slot_live(TNNavSlot *s,TSLive *o){assert(s==&nav);o->nav_active=fixture.nav_active;o->nav_remaining_m=fixture.nav_remaining_m;}
+static void tc_slot_live(void *s,TSLive *o){assert(s==&camera_slot);o->camera=fixture.camera;}
+static void *fm_system(void *p){return p;}
+static void *fm_battery_monitor(void *p){return p;}
+static int64_t fm_local_time(void *p){(void)p;return 1704067200;}
+static int fm_battery_level(void *p){(void)p;return 75;}
+unsigned tio_lang(void){return lang_now;}
+static unsigned aligns;static void menu_text_align(void *o,int a,uint32_t st){(void)o;(void)a;assert(st==0);aligns++;}
+/* ---- LVGL timers and events, heap ---- */
+typedef struct {_Alignas(16) uint8_t bytes[TIO_HOST_TIMER_USER+TIO_HOST_TIMER_CB+2*sizeof(void *)];bool live;uint32_t period;} Timer;
+static Timer timers[8];static unsigned timer_creates,timer_deletes,allocs,frees;static bool fail_alloc;
+static void *stream_timer_create(void (*f)(void *),uint32_t ms,void *u){
+ for(unsigned i=0;i<8;i++)if(!timers[i].live){Timer *t=&timers[i];memset(t,0,sizeof *t);memcpy(t->bytes+TIO_STOCK_TIMER_CB,&f,sizeof f);put(t->bytes,TIO_STOCK_TIMER_USER,u);t->live=true;t->period=ms;timer_creates++;return t;}
+ return NULL;
+}
+static Timer *timer_of(void *t){Timer *x=t;assert(x>=timers&&x<timers+8);return x;}
+static void stream_timer_delete(void *t){Timer *x=timer_of(t);assert(x->live);x->live=false;timer_deletes++;note('T');}
+static void *stream_timer_next(void *t){unsigned i=t?(unsigned)(timer_of(t)-timers)+1:0;for(;i<8;i++)if(timers[i].live)return &timers[i];return NULL;}
+static void stream_timer_period(void *t,uint32_t ms){assert(ms==16||ms==100||ms==1000);timer_of(t)->period=ms;}
+static void run_timer(Timer *t){void (*f)(void *);memcpy(&f,t->bytes+TIO_STOCK_TIMER_CB,sizeof f);f(t);}
+static void foreign_cb(void *t){(void)t;}
+static void *stream_memalign(size_t a,size_t n){assert(a==64);if(fail_alloc)return NULL;void *p=NULL;assert(!posix_memalign(&p,64,n));allocs++;return p;}
+static void stream_free(void *p){frees++;note('F');free(p);}
+static void (*delete_cb)(void *);static void *delete_obj,*delete_owner;static unsigned delete_regs;
+static void *stream_add_event(void *obj,void (*cb)(void *),uint32_t code,void *owner){assert(code==TIO_STOCK_EVENT_DELETE);delete_cb=cb;delete_obj=obj;delete_owner=owner;delete_regs++;return &delete_cb;}
+static void *stream_event_user(void *e){assert(e==&delete_cb);return delete_owner;}
+#include "focus_native_sync.inc"
+/* ---- checks ---- */
+static FMControl *ctl(void){return nav.quad;}
+static unsigned size_of(unsigned rows){return rows==3?28:32;}
+static int cell_cx(unsigned cell){return 92+178*(int)(cell%3);}
+static int cell_top(unsigned rows,unsigned cell){return TIO_MENU_T1+2+(int)(cell/3)*(rows==3?36:58);}
+static const unsigned module_text[]={TT_GRID_DISPLAY,TT_TILE_NAVIGATION,TT_TILE_MUSIC,TT_TILE_FOCUS,TT_TILE_APPS,TT_TILE_CAMERA};
+static FMList want;   /* the list as the model reads it: the item kinds the overlay must show */
+static void expect_list(void){assert(fm_list_read(app,&layout,adopted.ids,adopted.count,&want));}
+/* A drawn frame at `sel`: every cell of its page against stock's tiles. A stock record or plug-in: its image cell shows the source
+ * stock's tile image has (tio_lv_image_get_src of [tile+image]), pivot 0,0, scaled by stock's own rule to the icon box and centred on
+ * it, dimmed to the focus gain with menu_opa; its name is a copy of stock's label text ([tile+label]). A module record: its art and
+ * name, no image. */
+static void drawn(unsigned sel){
+ FMControl *c=ctl();assert(c&&c->view.root&&shown[(uintptr_t)c->view.root]&&c->view.selected==(int)sel&&c->selection==(int)sel);
+ assert(c->view.tiles.count==want.count&&c->view.tiles.records==want.records&&!memcmp(c->view.tiles.id,want.id,want.count));
+ const unsigned rows=c->view.rows,per=rows*3,size=size_of(rows),cell=sel%per;
+ const char *focused=want.id[sel]==FM_LIST_STOCK?label_text[sel]:tio_text(module_text[want.id[sel]],lang_now);
+ assert(!strcmp(texts[(uintptr_t)c->view.name],focused)&&texts[(uintptr_t)c->view.name]!=label_text[sel]);
+ for(unsigned i=0;i<FM_CELLS;i++){
+  const unsigned at=sel/per*per+i;const bool show=i<per&&at<want.count;const bool module=show&&want.id[at]!=FM_LIST_STOCK;const uintptr_t im=(uintptr_t)c->view.images[i],ic=(uintptr_t)c->view.icons[i];
+  assert(parent_of[im]==c->view.root&&shown[ic]==module);
+  const void *src=show&&!module?stock_images[at].src:NULL;assert(cell_src[im]==src);
+  const bool pictured=src&&(src_w[at]||src_h[at])&&src_w[at]&&src_h[at];assert(shown[im]==pictured);
+  if(show)assert(!strcmp(texts[(uintptr_t)c->view.labels[i]],module?tio_text(module_text[want.id[at]],lang_now):label_text[at]));
+  if(pictured){const unsigned w=src_w[at],h=src_h[at],scale=size*256/(w>h?w:h);
+   assert(cell_scale[im]==scale&&cell_pivots[im]>0&&cell_opa[im]==(i==cell?255u:0x77u)&&pw[im]==(int)w&&ph[im]==(int)h);
+   assert(px[im]==cell_cx(i)-(int)(w*scale/256)/2&&py[im]==cell_top(rows,i)+((int)size-(int)(h*scale/256))/2);}
+ }
+}
+/* The overlay stood down: hidden, nothing selected, no list held; the stock list shows. */
+static void stood_down(void){FMControl *c=ctl();assert(c&&c->view.root&&!shown[(uintptr_t)c->view.root]&&c->selection==-1&&c->view.selected==-1&&c->view.tiles.count==0);}
+static void sync_at(int sel){select_item(sel);now+=1100;fm_sync(app);if(ctl())(void)fm_view_step(&ctl()->view,now+400);}
+static void good(unsigned sel){expect_list();sync_at((int)sel);drawn(sel);}
+int main(void){
+ static const uint8_t ids[]={5,3,0,2,4,1};
+ adopted.count=6;memset(adopted.rank,255,sizeof adopted.rank);for(unsigned r=0;r<6;r++){adopted.ids[r]=ids[r];adopted.rank[ids[r]]=(uint8_t)r;}
+ nav.music=&music_slot;nav.focus=&focus_slot;nav.camera=&camera_slot;tail_storage.navigation=&nav;
+ tio_view_manager_global=vm;put(vm,TIO_STOCK_MANAGER_ROOT,&vm_parent);put(vm,TIO_STOCK_MANAGER_MENU,app);put(app,TIO_STOCK_MENU_ROOT,&menu_root);
+ /* slot(), detail(), fm_menu_plain() as on 1.0.6.11: unarmed is busy and never plain; any open module page, service or tail page is busy. */
+ unarmed=true;assert(!slot(app)&&detail(app)&&!fm_menu_plain(app));unarmed=false;assert(slot(app)==&nav&&!detail(app)&&fm_menu_plain(app));
+ {bool *open[]={&camera_up,&apps_up,&nav_up,&music_up,&focus_up};for(unsigned i=0;i<5;i++){*open[i]=true;assert(detail(app)&&!fm_menu_plain(app));*open[i]=false;}}
+ build(9,ids,6,2);select_item(0);
+ /* RD1 (P2): the grid's parent is the view manager's root, only for the manager's own menu, and only at least 540 x 220. Every other
+  * case shows no overlay (trace 160), allocates nothing and leaves the stock list. The carousel layout (1) is stock's list: no controller. */
+ put(vm,TIO_STOCK_MANAGER_MENU,other_menu);fm_show(app);assert(!ctl()&&allocs==0&&refusals==1);put(vm,TIO_STOCK_MANAGER_MENU,app);
+ put(vm,TIO_STOCK_MANAGER_ROOT,NULL);fm_show(app);assert(!ctl()&&allocs==0&&refusals==2);put(vm,TIO_STOCK_MANAGER_ROOT,&vm_parent);
+ parent_w=539;fm_show(app);assert(!ctl()&&refusals==3);parent_w=540;parent_h=219;fm_show(app);assert(!ctl()&&refusals==4);parent_h=180;fm_show(app);assert(!ctl()&&refusals==5);parent_h=220;
+ stored_rows=TML_CAROUSEL;fm_show(app);assert(!ctl()&&allocs==0&&refusals==5);stored_rows=3;
+ fail_alloc=true;fm_show(app);assert(!ctl()&&allocs==0);fail_alloc=false;
+ busy=true;fm_show(app);assert(!ctl()&&allocs==0);busy=false;
+ unarmed=true;fm_show(app);assert(!ctl()&&allocs==0);unarmed=false;
+ /* A good show: one controller, its root on the view manager's parent (not the menu root), deleted-event registered on it, nine image
+  * cells on the root, the 100 ms timer, layout 3, and the first sync draws stock's list as the grid. */
+ fm_show(app);FMControl *c=ctl();assert(c&&allocs==1&&c->app==app&&c->enabled&&c->desired_rows==3&&c->view.rows==3);
+ assert(parent_of[(uintptr_t)c->view.root]==&vm_parent&&delete_obj==c->view.root&&delete_owner==c&&image_creates==FM_CELLS&&timer_creates==1&&timer_of(c->timer)->period==100&&aligns==FM_CELLS+3);
+ expect_list();assert(want.count==17&&want.records==15);for(unsigned i=0;i<17;i++)assert(want.id[i]==(i>=9&&i<15?ids[i-9]:FM_LIST_STOCK));
+ drawn(0);
+ /* RD3 and the item callbacks: every item in both grid layouts, read from stock's tiles at each draw. */
+ for(unsigned rows=3;rows>=2;rows--){c->desired_rows=rows;for(unsigned sel=0;sel<17;sel++){good(sel);assert(c->view.rows==rows);}}
+ /* A tile without an image object, a source without a header, a zero-width header: that item shows its name only. */
+ {uint8_t keep[sizeof(void *)];memcpy(keep,tile_at(1)+TIO_STOCK_MENU_TILE_IMAGE,sizeof keep);put(tile_at(1),TIO_STOCK_MENU_TILE_IMAGE,NULL);stock_images[1].src=NULL;
+  unsigned reads=src_reads;good(2);assert(!shown[(uintptr_t)c->view.images[1]]&&!cell_src[(uintptr_t)c->view.images[1]]&&src_reads>reads);
+  memcpy(tile_at(1)+TIO_STOCK_MENU_TILE_IMAGE,keep,sizeof keep);stock_images[1].src=&sources[1];}
+ src_w[3]=src_h[3]=0;good(4);assert(!shown[(uintptr_t)c->view.images[3]]);src_w[3]=68;src_h[3]=48;
+ src_w[4]=0;good(4);src_w[4]=60;good(4);
+ /* The labels are read again at each full refresh (stock's relabel changes the text only). */
+ snprintf(label_text[0],64,"Renamed");good(1);snprintf(label_text[0],64,"Fixture 0");
+ /* The list rule (RD3) at every sync: any of these stands the overlay down, and the next good list brings it back. */
+ #define DOWN(change,undo) do{change;sync_at(5);stood_down();undo;good(5);}while(0)
+ DOWN((adopted.ids[0]=3,adopted.ids[1]=5),(adopted.ids[0]=5,adopted.ids[1]=3));                                        /* module order differs from the model */
+ DOWN(adopted.count=5,adopted.count=6);                                                                                    /* module count differs */
+ DOWN(put(app,TIO_STOCK_MENU_TILE_END,tile_at(tile_count-1)),put(app,TIO_STOCK_MENU_TILE_END,tile_at(tile_count)));     /* tiles != records + plug-ins */
+ DOWN(put(app,TIO_STOCK_MENU_TILE_END,tile_at(tile_count)-sizeof(uint32_t)),put(app,TIO_STOCK_MENU_TILE_END,tile_at(tile_count)));   /* a partial tile vector */
+ DOWN(put(tile_at(7),TIO_STOCK_MENU_TILE_LABEL,NULL),put(tile_at(7),TIO_STOCK_MENU_TILE_LABEL,&stock_labels[7]));       /* a tile without its label */
+ DOWN(put(tile_at(16),TIO_STOCK_MENU_TILE_OBJ,NULL),put(tile_at(16),TIO_STOCK_MENU_TILE_OBJ,&stock_objects[16]));       /* a tile without its object */
+ DOWN(put(app,TIO_STOCK_MENU_PLUGINS_END,plug_mem+TIO_STOCK_PLUGIN_BYTES),put(app,TIO_STOCK_MENU_PLUGINS_END,plug_mem+plug_count*TIO_STOCK_PLUGIN_BYTES));   /* plug-ins and tiles disagree */
+ DOWN(build(9,NULL,0,2),build(9,ids,6,2));                                                                               /* the records hook did not run */
+ DOWN(build(58,ids,6,1),build(9,ids,6,2));                                                                               /* 65 tiles: over 64 */
+ {M8Records *v=records();uint8_t r[M8_RECORD_BYTES];memcpy(r,v->begin,sizeof r);memcpy(v->begin,v->begin+9*M8_RECORD_BYTES,sizeof r);memcpy(v->begin+9*M8_RECORD_BYTES,r,sizeof r);
+  sync_at(5);stood_down();build(9,ids,6,2);good(5);}                                                                     /* a module record before a stock record */
+ /* fm_sync's index check against the list count, and the other stand-down reasons of fm_sync. */
+ sync_at(17);stood_down();good(16);sync_at(-1);stood_down();good(16);
+ DOWN(c->desired_rows=TML_CAROUSEL,c->desired_rows=2);DOWN(nav_up=true,nav_up=false);DOWN(parent_hidden=true,parent_hidden=false);DOWN(c->enabled=false,c->enabled=true);
+ /* Another good list (three module records, plug-ins after them): read at run time, never assumed. */
+ {static const uint8_t three[]={5,0,3};adopted.count=3;memcpy(adopted.ids,three,3);build(9,three,3,2);good(11);assert(want.count==14&&want.records==12&&want.id[9]==5&&want.id[12]==FM_LIST_STOCK);
+  adopted.count=6;memcpy(adopted.ids,ids,6);build(9,ids,6,2);good(11);}
+ /* Live state (read only): dots on module items with a running state, never on stock's items. */
+ c->desired_rows=2;link_up=true;fixture=(TSLive){.pomodoro=true,.pomodoro_ms=60000,.music_playing=true,.music_age_ms=1000,.music_title="x",.nav_active=true,.nav_remaining_m=300,.camera=true};
+ for(unsigned sel=0;sel<17;sel+=6){good(sel);assert(c->view.live_mask==((1u<<TIO_TILE_NAVIGATION)|(1u<<TIO_TILE_MUSIC)|(1u<<TIO_TILE_FOCUS)|(1u<<TIO_TILE_CAMERA)));
+  for(unsigned i=0;i<6;i++){unsigned at=sel/6*6+i;bool dot=at<17&&want.id[at]!=FM_LIST_STOCK&&(c->view.live_mask>>want.id[at]&1);assert(shown[(uintptr_t)c->view.dots[i]]==dot);}}
+ fixture=(TSLive){0};good(0);assert(c->view.live_mask==0);
+ /* Language: the relabel flag redraws; module names follow the module language, stock's names stay stock's text. */
+ lang_now=1;c->relabel=true;good(9);assert(!c->relabel);lang_now=0;c->relabel=true;good(9);
+ /* fm_list_changing (the records hook, before stock's rebuild cleans its tiles): every cell's source to NULL, the view suspended and
+  * hidden, before stock releases anything; the next sync reads the new list and binds again. */
+ good(3);{unsigned cl=src_clears;fm_list_changing(app);assert(src_clears-cl==FM_CELLS&&!shown[(uintptr_t)c->view.root]&&c->selection==-1&&c->view.tiles.count==0);
+  for(unsigned i=0;i<FM_CELLS;i++)assert(!cell_src[(uintptr_t)c->view.images[i]]);}
+ good(3);unarmed=true;fm_list_changing(app);unarmed=false;assert(shown[(uintptr_t)c->view.root]);   /* an unarmed menu has no controller to suspend */
+ /* tick(): the active rate while enabled and awake, 1000 ms hidden; fm_show puts it back. */
+ run_timer(timer_of(c->timer));assert(timer_of(c->timer)->period==100);
+ fm_hide(app);assert(!c->enabled&&!shown[(uintptr_t)c->view.root]&&c->selection==-1);run_timer(timer_of(c->timer));assert(timer_of(c->timer)->period==1000);
+ fm_show(app);assert(ctl()==c&&c->enabled&&allocs==1&&timer_of(c->timer)->period==100);good(3);
+ /* RD5: a layout switch applies at once. To 2: the controller re-lays; to 1: the controller goes, detached first (every cell's source
+  * NULL before the root is deleted and the block freed); back to 3 with no controller: fm_show of the manager's menu at once. */
+ stored_rows=2;fm_relayout(2);assert(ctl()==c&&c->desired_rows==2);good(3);assert(c->view.rows==2);   /* the layout is stored first, then applied */
+ fm_relayout(0);fm_relayout(4);assert(ctl()==c&&c->desired_rows==2);
+ log_n=0;memset(order_log,0,sizeof order_log);stored_rows=TML_CAROUSEL;fm_relayout(TML_CAROUSEL);
+ assert(!ctl()&&frees==1&&timer_deletes==1&&!strncmp(order_log,"SSSSSSSSS",FM_CELLS)&&strchr(order_log,'D')&&strchr(order_log,'F')&&strchr(order_log,'D')>order_log+FM_CELLS-1);
+ for(unsigned i=0;i<8;i++)assert(!timers[i].live);
+ fm_relayout(TML_CAROUSEL);assert(!ctl()&&allocs==1);
+ stored_rows=3;nav_up=true;fm_relayout(3);assert(!ctl());nav_up=false;            /* not plain: no overlay */
+ put(vm,TIO_STOCK_MANAGER_MENU,NULL);fm_relayout(3);assert(!ctl());put(vm,TIO_STOCK_MANAGER_MENU,app);
+ unarmed=true;fm_relayout(3);assert(!ctl());unarmed=false;
+ fm_relayout(3);c=ctl();assert(c&&allocs==2&&c->desired_rows==3);good(8);
+ /* fm_show while the stored layout is the carousel: the controller goes. */
+ stored_rows=TML_CAROUSEL;fm_show(app);assert(!ctl()&&frees==2);stored_rows=3;fm_show(app);c=ctl();assert(c&&allocs==3);good(0);
+ /* To layout 1 while a module page is open (the menu is not plain): the controller still goes at once. */
+ nav_up=true;stored_rows=TML_CAROUSEL;fm_relayout(TML_CAROUSEL);assert(!ctl()&&frees==3);nav_up=false;stored_rows=3;fm_show(app);c=ctl();assert(c&&allocs==4);good(0);
+ /* fm_destroy with a busy renderer: detached and unlinked at once, the block retires at the next tick when the renderer is idle. */
+ {Timer *t=timer_of(c->timer);busy=true;unsigned cl=src_clears;fm_destroy(app);busy=false;assert(!ctl()&&src_clears-cl==FM_CELLS&&t->live&&frees==3&&!shown[(uintptr_t)c->view.root]);
+  /* room(): one controller at most; the retiree goes first, then a new one is made */
+  unsigned td=timer_deletes;fm_show(app);assert(frees==4&&timer_deletes==td+1&&ctl()&&ctl()!=c&&allocs==5);c=ctl();good(1);}
+ /* Another menu's live controller holds the room: no second controller. */
+ {FMControl *mine=c;nav.quad=NULL;fm_show(app);assert(!ctl()&&allocs==5);nav.quad=mine;}
+ /* A foreign timer in stock's list is skipped by room() and fm_relayout. */
+ {Timer *f=stream_timer_create(foreign_cb,500,NULL);stored_rows=2;fm_relayout(2);assert(ctl()==c&&c->desired_rows==2);stream_timer_delete(f);}
+ /* stock deletes the root (the menu goes): the deleted event unlinks the controller, the next tick frees it. */
+ {Timer *t=timer_of(c->timer);delete_cb(&delete_cb);assert(!ctl()&&c->closing&&!c->app&&!c->view.root);run_timer(t);assert(!t->live&&frees==5);}
+ assert(allocs==frees);free(records()->begin);
+ puts("PASS native fm_sync 1.0.7.22: the grid over stock's own list through the stock offsets: P2 parent (manager menu, 540x220, trace 160), no controller in the carousel layout, stock names copied and sources bound, fitted and dimmed per item, the strict list rule and the index check stand down and recover, fm_list_changing and fm_destroy detach first, layout switches at once, one controller, deferred retirement");
+}
+#endif

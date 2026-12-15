@@ -33,6 +33,7 @@
 #pragma clang diagnostic pop
 #undef main
 #include "notif-v1/notif_card.h"
+#include "notif-v1/notif_page.h"   /* the card's page fields, per stock base */
 
 /* ------------------------------------------------------------------ the font side's stock */
 static void ls_glyph_dsc(void) {}
@@ -100,7 +101,8 @@ void menu_text_font(void *obj, void *font, uint32_t selector)
    pointers), then the layout, whose thunk sets r6 = notif_card_measure_font(page, r6) (the thunk is Arm code; this is
    its C call). Labels are new objects at every build, as after onDestroy -> onInit. Returns the layout's font. */
 static _Alignas(8) uint8_t ls_page[0x300];
-static const uint32_t ls_label_off[4] = {0x1f8, 0x1ec, 0x1f0, 0x1fc};
+_Static_assert(NOTIF_PAGE_REPLY + 4 <= sizeof ls_page, "the model page holds every card field of this base (notif_page.h)");
+static const uint32_t ls_label_off[4] = {NOTIF_PAGE_APPNAME, NOTIF_PAGE_TITLE, NOTIF_PAGE_SUBTITLE, NOTIF_PAGE_BODY};
 enum { LS_HANDLE_BASE = 0x2000, LS_HANDLE_STEP = 0x10 };
 static void *ls_label(int i)
 {

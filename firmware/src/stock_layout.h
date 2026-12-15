@@ -1,67 +1,83 @@
 #ifndef TIO_STOCK_LAYOUT_H
 #define TIO_STOCK_LAYOUT_H
-/* Stock object layout on the tree's one stock base. Every value has two witnesses (a derived value: one, plus its
- * parts) in tests/stock_layout_witnesses.json, checked by tests/stock_layout_test.py against the stock AP.
+/* Stock object layout on the tree's one stock base. Every value needs two witnesses in
+ * tests/stock_layout_witnesses.json, checked by tests/stock_layout_test.py against the stock AP. At least one is in
+ * the stock AP; a second may be a run-time record (an emulator read of unmodified stock), as two values below have.
  * Stock addresses are not here: link.ld, build-inputs.json edits and the active rebase table hold them.
  * Module-owned models (tile ids, wire formats, the module tail) are not here either. */
-#if !defined(TD_STOCK_10412) || !defined(TD_STOCK_1055) || !defined(TD_STOCK_10512) || !defined(TD_STOCK_10611)
+#if !defined(TD_STOCK_10412) || !defined(TD_STOCK_1055) || !defined(TD_STOCK_10512) || !defined(TD_STOCK_10611) || !defined(TD_STOCK_10722)
 #error stock_layout.h: every TD_STOCK_* base define must be set (build.py stock_defines; host tests: tests/host_layout.py)
 #endif
-#if TD_STOCK_10412 + TD_STOCK_1055 + TD_STOCK_10512 + TD_STOCK_10611 != 1
+#if TD_STOCK_10412 + TD_STOCK_1055 + TD_STOCK_10512 + TD_STOCK_10611 + TD_STOCK_10722 != 1
 #error stock_layout.h: exactly one TD_STOCK_* base define must be 1
 #endif
-#if !TD_STOCK_10611
-#error stock_layout.h: no proven layout for this stock base (proven: 1.0.6.11; released 1.0.5.x trees rebuild from their fw/tmgN tags)
+#if !TD_STOCK_10722
+#error stock_layout.h: no proven layout for this stock base (proven: 1.0.7.22; 1.0.6.11 and 1.0.5.x trees rebuild from their fw/tmgN tags)
 #endif
 
 /* Stock carousel menu object: allocated by the module, built by the stock constructor. */
 /* Menu object: size of the stock object; the module tail follows it. */
-#define TIO_STOCK_MENU_BYTES 0x10cu
-/* Menu object: the root LVGL object, parent of the dots container. */
-#define TIO_STOCK_MENU_ROOT 0x4u
-/* Menu object: the lottie animation object. */
-#define TIO_STOCK_MENU_LOTTIE 0x8u
-/* Menu object: first of the per-tile row pointers. */
-#define TIO_STOCK_MENU_ROWS 0xcu
-/* Menu object: number of stock tiles (rows, labels and dots). */
-#define TIO_STOCK_MENU_TILES 8u
-/* Menu object: the dots container. */
-#define TIO_STOCK_MENU_DOTS_PARENT 0x6cu
-/* Menu object: first of the per-tile dot pointers. */
-#define TIO_STOCK_MENU_DOTS 0x70u
+#define TIO_STOCK_MENU_BYTES 0x2bcu
+/* Menu object: the root LVGL object. */
+#define TIO_STOCK_MENU_ROOT 0x34u
 /* Menu object: the selected tile index. */
-#define TIO_STOCK_MENU_SELECTED 0x98u
-/* Menu object: the tile index the label shows. */
-#define TIO_STOCK_MENU_LABEL_INDEX 0x9cu
-/* Menu object: the current animation frame. */
-#define TIO_STOCK_MENU_FRAME 0xa0u
-/* Menu object: the byte that says the wheel listener is registered. */
-#define TIO_STOCK_MENU_ACTIVE 0xa4u
+#define TIO_STOCK_MENU_SELECTED 0x2a0u
+/* Menu object: stock's tile vector [begin, end) of TIO_STOCK_MENU_TILE_BYTES records, each with its LVGL object at
+   TIO_STOCK_MENU_TILE_OBJ. */
+#define TIO_STOCK_MENU_TILE_BEGIN 0x1cu
+#define TIO_STOCK_MENU_TILE_END 0x20u
+#define TIO_STOCK_MENU_TILE_BYTES 0x28u
+/* Stock reaches the tile object only through a register offset, begin plus index times the record size: both witnesses
+   are such loads, with the base and the index proven by their dataflow (the record transform). */
+#define TIO_STOCK_MENU_TILE_OBJ 0x0u
+/* Menu object (port-1 step 4c, the records hook): stock's app record vector, three words (begin, end,
+   capacity) from TIO_STOCK_MENU_RECORDS, TIO_STOCK_RECORD_BYTES per record: a libc++ string id at +0 (short form when bit 0
+   of byte 0 is clear: at most TIO_STOCK_STRING_SHORT_MAX characters), the launch gate type at TIO_STOCK_RECORD_TYPE and
+   stock's hide flag at TIO_STOCK_RECORD_HIDE. A tile's image object is at TIO_STOCK_MENU_TILE_IMAGE in its tile record.
+   The motion state keeps the knob listener's user word (the menu) at TIO_STOCK_MOTION_USER. Static readings of the
+   1.0.7.22 image (port-1 step 4c design); G1 shows them at run time. */
+#define TIO_STOCK_MENU_RECORDS 0x4u
+#define TIO_STOCK_RECORD_BYTES 0x14u
+#define TIO_STOCK_RECORD_TYPE 0xcu
+#define TIO_STOCK_RECORD_HIDE 0x10u
+#define TIO_STOCK_STRING_SHORT_MAX 10u
+/* 1.0.7.22: one static witness (the per-tile builder's store) and a run-time second witness, the emulator read E4 (rows
+   10 and 18: tile 0's word here is the image object the builder creates for it). The only other static access at this
+   offset of a tile record is the tile vector resize, which moves every record word by word: it shows a word here, not
+   that the word is the image. */
+#define TIO_STOCK_MENU_TILE_IMAGE 0x4u
+#define TIO_STOCK_MOTION_USER 0x68u
+#define TIO_STOCK_MANAGER_ROOT 0x0u
+#define TIO_STOCK_MENU_TILE_LABEL 0x8u
+#define TIO_STOCK_MENU_PLUGINS 0x10u
+#define TIO_STOCK_MENU_PLUGINS_END 0x14u
+#define TIO_STOCK_PLUGIN_BYTES 0x28u
+#define TIO_STOCK_IMAGE_INFO_W 0x4u
+#define TIO_STOCK_IMAGE_INFO_H 0x6u
+#define TIO_STOCK_IMAGE_INFO_BYTES 0xcu
 /* Menu object: the embedded carousel motion state. */
-#define TIO_STOCK_MENU_MOTION 0xb0u
+#define TIO_STOCK_MENU_MOTION 0x230u
+/* Menu object: the word the stock constructor leaves at -1, and the item count it gives the motion state
+   (stored at TIO_STOCK_MOTION_COUNT). The module's arm check reads both right after the constructor (menu10.c
+   m8_hook_ctor). What the -1 word means is not proven. The count has one static witness, the constructor's call of
+   its motion init, and a run-time second witness, the emulator read E4 (rows 3 and 5 read 9 where the constructor
+   stores it, in two cold boots: at the constructor's return and after the build; rows 8, 9 and 22 count 9 built
+   records and 9 tiles, a different quantity that agrees). */
+#define TIO_STOCK_MENU_CTOR_MARK 0x2a4u
+#define TIO_STOCK_MENU_CTOR_COUNT 9u
 /* Carousel motion state: the item count. */
 #define TIO_STOCK_MOTION_COUNT 0x0u
 /* Carousel motion state: the rounded scroll position (a float). */
 #define TIO_STOCK_MOTION_POSITION 0x10u
-/* Menu object: the scroll position the slide renderer draws (derived from its two parts). */
-#define TIO_MENU_SCROLL_POSITION_OFFSET (TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_POSITION)
-/* Menu object: the byte that blocks wheel input while an external action runs. */
-#define TIO_MENU_EXTERNAL_ACTION_OFFSET 0x100u
-/* Menu animation: frames per tile. */
-#define TIO_STOCK_MENU_FRAMES_PER_TILE 30u
-/* Menu animation: the frame of tile 0. */
-#define TIO_STOCK_MENU_FIRST_FRAME 15u
 
-/* Launcher, view manager, LVGL timer, LVGL event, keys and encoder. */
-/* Launcher object: the view manager it owns. */
-#define TIO_STOCK_LAUNCHER_MANAGER 0x15cu
+/* View manager, LVGL timer, LVGL event, keys and encoder. */
 /* View manager: the carousel menu object. */
-#define TIO_STOCK_MANAGER_MENU 0x10u
+#define TIO_STOCK_MANAGER_MENU 0x20u
 /* View manager: its state word. */
-#define TIO_STOCK_MANAGER_STATE 0x1cu
+#define TIO_STOCK_MANAGER_STATE 0x2cu
 /* View manager: the return word; stock stores 1 there before it leaves the app list for the board, and its appear step
    reads it. */
-#define TIO_STOCK_MANAGER_RETURN_HOME 0x38u
+#define TIO_STOCK_MANAGER_RETURN_HOME 0x48u
 /* LVGL timer: the callback. */
 #define TIO_STOCK_TIMER_CB 0x8u
 /* LVGL timer: the user data. */
@@ -82,8 +98,10 @@
 /* Key id: the back key that key events carry. */
 #define TIO_STOCK_KEY_BACK 0x3bu
 /* Key id: the knob's step forward, as a focused object in editing mode gets it (LVGL's right key). */
+/* 1.0.7.22: the same value (p12 T1: the app-list key handler and the group-send callers). */
 #define TIO_STOCK_KEY_RIGHT 0x13u
 /* Key id: the knob's step back (LVGL's left key). */
+/* 1.0.7.22: the same value (p12 T1: the app-list key handler and the group-send callers). */
 #define TIO_STOCK_KEY_LEFT 0x14u
 /* Encoder input driver: the step count (16 bits, signed). */
 #define TIO_STOCK_ENCODER_STEP 0x6u
@@ -99,13 +117,14 @@
 #define TIO_STOCK_SPEC_CHILDREN 0x0u
 /* LVGL special attributes: the child count (16 bits). */
 #define TIO_STOCK_SPEC_CHILD_CNT 0x2cu
-/* View manager: the state value while the carousel menu is open. */
+/* View manager: the state value while the carousel menu is open. 1.0.7.22: the same value (port-1 ap-new-sites-ui
+   check, finding 3). */
 #define TIO_STOCK_MANAGER_MENU_OPEN 1u
 /* Neck-monitor RPMsg envelope (both directions to the Bluetooth core): the u16 message type (stock switches on its low
    byte) and the u32 payload length after it; the payload follows the 8-byte header. */
 #define TIO_STOCK_NECK_MSG_TYPE 0x0u
 #define TIO_STOCK_NECK_MSG_LEN 0x4u
-/* Focus mode ("Do Not Disturb") manager: its overlay view object. */
+/* Focus mode manager: its overlay view object. */
 #define TIO_STOCK_FOCUS_MGR_OVERLAY 0x4u
 /* Focus mode overlay view: its LVGL root object (on the sys layer). */
 #define TIO_STOCK_FOCUS_OVERLAY_ROOT 0x4u
@@ -140,14 +159,29 @@
 #define TIO_STOCK_NOTIF_CARD_KIND 0x61u
 /* Notification page: nonzero while the item has the reply bar (a byte). */
 #define TIO_STOCK_NOTIF_CARD_REPLY 0x10cu
+/* Notification page: the card panel (the page build makes it on the card object; the card build puts the content
+   container and the icon on it). */
+#define TIO_STOCK_NOTIF_CARD_PANEL 0x294u
 /* Notification page: the content container (hidden for a suggestion and for the flight widget's card). */
-#define TIO_STOCK_NOTIF_CARD_CONTENT 0x1e4u
+#define TIO_STOCK_NOTIF_CARD_CONTENT 0x298u
+/* Notification page: the 24 px icon, an image on the panel. */
+#define TIO_STOCK_NOTIF_CARD_ICON 0x29cu
+/* Notification page: the title text label. */
+#define TIO_STOCK_NOTIF_CARD_TITLE 0x2a0u
+/* Notification page: the subtitle text label. */
+#define TIO_STOCK_NOTIF_CARD_SUBTITLE 0x2a4u
+/* Notification page: the divider object between the app name and the subtitle. */
+#define TIO_STOCK_NOTIF_CARD_DIVIDER 0x2a8u
+/* Notification page: the app name text label. */
+#define TIO_STOCK_NOTIF_CARD_APPNAME 0x2acu
 /* Notification page: the body text label. */
-#define TIO_STOCK_NOTIF_CARD_BODY 0x1fcu
+#define TIO_STOCK_NOTIF_CARD_BODY 0x2b0u
+/* Notification page: the reply bar (the reply bar build makes it on the card object). */
+#define TIO_STOCK_NOTIF_CARD_REPLY_BAR 0x2b4u
 /* NotificationService: its display timer (an LVGL timer; NULL while none runs, cleared when a hide starts). */
-#define TIO_STOCK_NOTIF_SVC_DISPLAY_TIMER 0x94u
+#define TIO_STOCK_NOTIF_SVC_DISPLAY_TIMER 0xa8u
 /* NotificationService: the focusTime setting in seconds (a byte), the display time after a knob step on the card. */
-#define TIO_STOCK_NOTIF_SVC_FOCUS_SECONDS 0x2du
+#define TIO_STOCK_NOTIF_SVC_FOCUS_SECONDS 0x3du
 /* LVGL label long mode: wrap (lines break, nothing is cut). */
 #define TIO_STOCK_LABEL_LONG_WRAP 0u
 /* LVGL label long mode: dots (the text is cut at the label's height with "..."). */
@@ -259,15 +293,16 @@
 /* Light sample: size of the sample the getter copies out. */
 #define TIO_STOCK_LIGHT_SAMPLE_BYTES 0x10u
 /* Light sample: the lux value (a float). */
+/* 1.0.7.22: the same value (port-1 diagnostics-v1 rows and check: the reader; p12 T1: the producer). */
 #define TIO_STOCK_LIGHT_SAMPLE_LUX 0x8u
 
 /* Message queue, queued message and file callback table. */
 /* Message queue: the highest module id a send accepts (ids start at 1). */
-#define TIO_STOCK_QUEUE_MODULE_MAX 20u
+#define TIO_STOCK_QUEUE_MODULE_MAX 0x16u
 /* Message queue: the launcher module's id. */
 #define TIO_STOCK_QUEUE_LAUNCHER 1u
 /* Launcher message handler: number of message ids its dispatcher handles (1 to this value). */
-#define TIO_STOCK_MESSAGE_ID_MAX 51u
+#define TIO_STOCK_MESSAGE_ID_MAX 0x36u
 /* Launcher message handler: the id of a raw phone-link payload message. */
 #define TIO_STOCK_MESSAGE_RNLINK 1u
 /* Queued message: the message id. */

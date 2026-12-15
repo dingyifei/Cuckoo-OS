@@ -8,24 +8,27 @@
 #include <string.h>
 #include "../src/diagnostics-v1/diagnostics_service.h"
 #include "../src/diagnostics-v1/knob_calibration.h"
-static void *host_launcher(void),*host_ptr(void *,unsigned),*host_timer_user(void *);
+static void *host_ptr(void *,unsigned),*host_timer_user(void *);
 #define TMG4_INPUT_SHA_BYTES {0x44}
 #include "diagnostics_service_host.inc"
 typedef struct {void (*callback)(void *);void *user;} HostTimer;
 static HostTimer timer;
 static TNNavSlot slot;
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+static uint8_t vm[TIO_STOCK_MANAGER_MENU+sizeof(void *)];   /* the ViewManager model: 1.0.7.22 keeps the menu word at +0x20 */
+#else
 static uint8_t vm[32];
+#endif
 _Alignas(16) static uint8_t app[TIO_TAIL_END];
 _Static_assert(TIO_STOCK_MANAGER_MENU+sizeof(void *)<=sizeof vm,"");
-/* The launcher object (named launcher_object: the dispatcher has a launcher() function): its view manager pointer (vm) sits at TIO_STOCK_LAUNCHER_MANAGER. */
-static uint8_t launcher_object[TIO_STOCK_LAUNCHER_MANAGER+sizeof(void *)];
+/* The stock ViewManager singleton (firmware_profile.h's tio_view_manager()); reset() points it at vm. */
+void *volatile tio_view_manager_global;
 static unsigned allocations,frees,probes,statfs_calls,ensures,emits,enqueues;
 static bool connected=true,home=true,idle=true,runtime_allowed=true,fail_heap,fail_timer,bad_nand;
 static const char *other_app; /* the top app when home is false; NULL means a stock prompter page */
 static int tid=7;static uint32_t now_ms=100,probe_delay;
 static TKState knob;
 static TDSample last;
-static void *host_launcher(void){return launcher_object;}
 static void *host_ptr(void *p,unsigned offset){void *out=NULL;if(p)memcpy(&out,(uint8_t *)p+offset,sizeof out);return out;}
 static void *host_timer_user(void *p){return ((HostTimer *)p)->user;}
 static void set_app(void *p){memcpy(vm+TIO_STOCK_MANAGER_MENU,&p,sizeof p);}
@@ -52,7 +55,7 @@ int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){ass
 static int enqueue(unsigned channel,const TIONativeMessage *m){assert(channel==1&&m->id==TD_MESSAGE&&m->bytes==24);enqueues++;return 0;}
 static void release_refused(void *p){(void)p;abort();} /* a dispatcher must refuse a message carrying it, never call it */
 static void send(TDCommand q){uint8_t raw[24];assert(td_command_encode(q,raw,24));TIONativeMessage m={.id=TD_MESSAGE,.data=raw,.bytes=24};td_message_dispatch(&m);}
-static void reset(void){if(slot.diagnostics)td_slot_destroy(&slot);timer=(HostTimer){0};slot=(TNNavSlot){0};memset(vm,0,sizeof vm);{void *v=vm;memset(launcher_object,0,sizeof launcher_object);memcpy(launcher_object+TIO_STOCK_LAUNCHER_MANAGER,&v,sizeof v);}knob=(TKState){0};allocations=frees=probes=statfs_calls=ensures=emits=enqueues=0;connected=home=idle=runtime_allowed=true;fail_heap=fail_timer=bad_nand=false;other_app=NULL;memset(app,0,sizeof app);m8_tail_arm(app);m8_tail(app)->navigation=&slot;tid=7;now_ms=100;probe_delay=0;}
+static void reset(void){if(slot.diagnostics)td_slot_destroy(&slot);timer=(HostTimer){0};slot=(TNNavSlot){0};memset(vm,0,sizeof vm);tio_view_manager_global=vm;knob=(TKState){0};allocations=frees=probes=statfs_calls=ensures=emits=enqueues=0;connected=home=idle=runtime_allowed=true;fail_heap=fail_timer=bad_nand=false;other_app=NULL;memset(app,0,sizeof app);m8_tail_arm(app);m8_tail(app)->navigation=&slot;tid=7;now_ms=100;probe_delay=0;}
 int main(void){
  reset();home=false;send((TDCommand){TDQ_STATUS,91,1,0});assert(last.calibration_result==TK_OK&&probes==1&&statfs_calls==1&&ensures==0);
 

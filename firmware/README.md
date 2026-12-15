@@ -1,5 +1,7 @@
 # Cuckoo OS firmware
 
+> **EMU-ONLY-P722: emulator only, not for any device.** This 1.0.7.22 port uses the TMG25 controls and Do Not Disturb overlay. It has no Bluetooth-core module and no head-motion support. The release notes below describe the 1.0.6.11 base, not this emulator image.
+
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
 There is one tree. The release label is the single line in [`RELEASE`](RELEASE). `build.py` names the ZIP from it, and `tools/phone_pins.py` requires a phone package under that label to be the tree's pinned ZIP. A phone package under any other label is checked against its own release tag `fw/<label>` (its ZIP, and its Bluetooth image when the tag pins one), so a new label in `RELEASE` never breaks the pins of a release already on the phone. Each released firmware is an annotated git tag `fw/tmgN`. Run `git show fw/tmgN` to see its ZIP hash and paired phone build. Release history lives in those tags, in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md).
@@ -163,7 +165,7 @@ The lock record is two files, `/mnt/nand_data/turbo_lock_v1_0.cfg` and `turbo_lo
 
 The Bluetooth image gets a 452-byte module and three patch sites: the message switch (0x0c0aa958), the motion hook in the head-up detector (0x0c0bfe30), and the end of the boot-time memory clear (0x0c02a1fc), which makes the hook start switched off.
 
-Every stock offset the tree uses is named in [`src/stock_layout.h`](src/stock_layout.h) and proven from the stock image by `tests/stock_layout_test.py`.
+Every stock offset the tree uses is named in [`src/stock_layout.h`](src/stock_layout.h) and proven by `tests/stock_layout_test.py`: each value has at least one witness in the stock image, and two take their second witness from an emulator read of unmodified stock (run-time records).
 
 An edit's `role` in `build-inputs.json` is a key as well as a label: the baseline rebase tables, `baseline/tmg3-build-inputs.json`, `tools/rebase_derive.py` and several tests look edits up by it. So a role keeps its words even when they turn out wrong. One does: the raw edit at 0x106a44b0, role "Carousel item count 7 to 13", changes `movs r1,#8` (`0821`) to `movs r1,#14` (`0e21`), so the carousel's item count goes from 8 to 14.
 
@@ -357,10 +359,10 @@ cmp "$D/build/$ZIP" "$TURBO_INPUTS/$L/$ZIP"         # only once the repin's ZIP 
 - `toolchain/build.sh OUT` runs `build.py --stock "$STOCK" --llvm-bin /opt/llvm/bin --out OUT` in the toolchain container. `OUT` must not exist yet.
 - A plain build asserts every pin in `build-inputs.json` and stops at the first mismatch. It writes the ZIP and `audit.json` to `--out`.
 - `sources`, `extras` and `bth.sources` list the compiled units by path only. Their bytes are pinned through the outputs: the build identity is compiled into the module, so a change to any source moves `moduleSHA256`, `APSHA256` and the ZIP pin, and a change to the Bluetooth module's code moves `bth.moduleSHA256` and `BTHSHA256`. `build.py` refuses a per-file `sha256` row.
-- `--audit` checks a ZIP: the patch sites in both images, the unchanged stock payloads, the startup descriptors, the stock cores, an AP below 9,600,000 bytes and a Bluetooth image no larger than its partition (0x180000 bytes).
+- `--audit` checks a ZIP: the patch sites in both images, the unchanged stock payloads, the startup descriptors, the stock cores, an AP below its base's cap and a Bluetooth image no larger than its partition (0x180000 bytes). The cap is 9,600,000 bytes on the 1.0.5.x and 1.0.6.11 bases. On 1.0.7.22, this tree's base, it is `AP_CAP_10722`, 10,240,000 bytes (`build.py`), confirmed by the owner on 2026-12-14. It stays 180,224 bytes below the 10,420,224-byte `ap` partition, whose end (`PARTITION_END`) the build asserts. No AP that large has run on the glasses: a full update run of one in the emulator comes before any device build, and a device flash is the owner's decision. For an emulator-only tree the ZIP must carry exactly the name `--show archive-name` gives.
 - `tests/rebase_independent_test.py` re-derives every rebased address. It takes about 20 s.
 
-Other `--show` values: `base` (the stock base) and `emu-only` (`false` for this tree).
+Other `--show` values: `base` (the stock base) and `emu-only` (`true` for this tree).
 
 ## Toolchain
 
@@ -441,7 +443,7 @@ Run `bash scripts/turbo-gate.sh --firmware-only` for the firmware checks alone. 
 
 1. `toolchain`: `toolchain/run.sh --ensure`. It builds the image if it is missing and checks it against the pin. The report records the image's tag and ID (`toolchainImage`). Without Docker, or with no image and no network, the gate fails here.
 2. `fw-rebase`: `rebase_apply.py --check`.
-3. `fw-layout`: `tests/layout_steps.py`, one table of steps, run 8 at a time (`--jobs`, from `TIO_JOBS`): the stock-layout proof, `tools/check_layout.py` (no raw stock offset in built code) and its self-test, the host drivers, the independent rebase check, `stock_abi_test`, `stock_base_test`, `tools/check_kept.py`, `tools/check_cjk.py`, the stock name and grid label tests, and the tile model. It writes `fw-layout/report.json`.
+3. `fw-layout`: `tests/layout_steps.py`, one table of steps, run 8 at a time (`--jobs`, from `TIO_JOBS`): the stock-layout proof, `tools/check_layout.py` (no raw stock offset in built code) and its self-test, the host drivers, the independent rebase check, `stock_abi_test`, `stock_runtime_test` (no patch site in stock's app-package loader, its phone-driven UI service or RNLink, no RAM address the tree names in their data, and no stock branch, ADR, table case or pointer word anywhere in the image that lands past the start of an edit's patched bytes), `stock_base_test`, `tools/check_kept.py`, `tools/check_cjk.py`, the stock name and grid label tests, and the tile model. It writes `fw-layout/report.json`.
 4. `fw-build`: a plain build of the tree into `fw-build/`, then `tests/sensors_light_off_link_test.py` and `tests/battery_readonly_test.py`, all in the container. With `--tree-zip ZIP` it compiles only and uses the given ZIP.
 5. `fw-audit`: `build.py --audit` of the tree ZIP.
 6. `fw-tests`: `test.py --firmware-only`. It skips the `layout_steps.py` steps that `fw-layout` passed (`--layout-steps-done`), and `battery_hook_image_test.py` reads the `fw-build/` build (`--tree-build`) instead of building the tree again. With `--tree-zip` it still builds the tree itself.

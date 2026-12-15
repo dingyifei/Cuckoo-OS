@@ -21,8 +21,17 @@ FLASH = 0x10190000
 # run from the end of the partition, and a larger AP leaves less spare room on the NAND during an update. So raise it
 # only when a build needs the room, in steps, after a full update run of an AP that size in the emulator; a device
 # flash is the owner's decision as always.
-AP_CAP = 9_600_000          # the patched AP must stay below this (audit)
+AP_CAP = 9_600_000          # the patched AP must stay below this (audit); per base: AP_CAPS
 PARTITION_END = 0x10b7fff8  # link.ld: __module_end < AP partition limit
+# The cap per stock base. 1.0.7.22: its stock AP alone is 9,258,876 bytes, so the 1.0.6.11 module (827,388 bytes at
+# TMG24) does not fit under 9,600,000. AP_CAP_10722 leaves 981,124 bytes of module room above that stock AP and stays
+# 180,224 bytes below the 10,420,224-byte partition. The owner confirmed it on 2026-12-14, from this analysis. No AP
+# that large has run on the glasses (see above): a full update run of such an AP in the emulator comes before any
+# device build, and a device flash is the owner's decision.
+# Its installer (nuttx_ota.bin 1.0.7.22, module table at file 0x32474) has the same `ap` row as 1.0.6.11's
+# (0x27, 0x30190000, 0x9f0000), so PARTITION_END holds for both bases (static reading of the table only).
+AP_CAP_10722 = 10_240_000   # 1.0.7.22 only; confirmed by the owner 2026-12-14
+AP_CAPS = {'1.0.5.5': AP_CAP, '1.0.5.12': AP_CAP, '1.0.6.11': AP_CAP, '1.0.7.22': AP_CAP_10722}
 # The Bluetooth core (nuttx_bth.bin): its code view starts at 0x0c000000 (file offset 0), and the stock installer
 # (nuttx_ota.bin) refuses a BTH file longer than its partition, 0x180000 bytes (re/M3-STATIC.md Q1).
 BTH_CODE = 0x0c000000
@@ -32,7 +41,17 @@ BTH_FLAGS = ['--target=arm-none-eabi','-mcpu=cortex-m33+nodsp','-mthumb','-mfloa
 # The stock bases this tree can be built on: the endpoints of the rebase tables in baseline/ (tools/rebase_apply.py
 # TABLES). Everything version-specific (archive name, audit baseline, -DTD_STOCK_* define, the SW_VER/BUILD_VER every
 # core must report) is derived from the base string; the hashes are pinned in build-inputs.json.
-STOCK_BASES = ('1.0.5.5', '1.0.5.12', '1.0.6.11')
+STOCK_BASES = ('1.0.5.5', '1.0.5.12', '1.0.6.11', '1.0.7.22')
+# The bases whose -DTD_STOCK_* define every build carries (stock_defines) and src/stock_layout.h names. A later base
+# (1.0.7.22) joined them in the commit that put its layout in stock_layout.h, whose base checks name every define here.
+DEFINE_BASES = ('1.0.5.5', '1.0.5.12', '1.0.6.11', '1.0.7.22')
+# The startup copy descriptors (file offsets of their <3I src, end, dst>) the audit requires unchanged: ITCM, DTCM A,
+# ITCM relocated code, DTCM B, further ITCM copy, SRAM data, copied rodata. 1.0.7.22 moved the SRAM data descriptor
+# from +0x598 to +0x5a0 (re-1.0.7.22/AP-LAYOUT.md; words read in both images).
+STARTUP_DESCRIPTORS = {'1.0.5.5': (0x408, 0x414, 0x574, 0x580, 0x58c, 0x598, 0x674),
+                       '1.0.5.12': (0x408, 0x414, 0x574, 0x580, 0x58c, 0x598, 0x674),
+                       '1.0.6.11': (0x408, 0x414, 0x574, 0x580, 0x58c, 0x598, 0x674),
+                       '1.0.7.22': (0x408, 0x414, 0x574, 0x580, 0x58c, 0x5a0, 0x674)}
 CORES = {'nuttx_ap.bin': 'ap', 'nuttx_apc1.bin': 'apc1', 'nuttx_bth.bin': 'bth'}
 # The package shape of each base: its exact payload names (OtaFileInfo.json rows; the archive adds OtaFileInfo.json),
 # whether the stock ZIP is the official download or a canonical ZIP of pinned members (tools/stock_zip.py), where
@@ -42,14 +61,23 @@ CORES = {'nuttx_ap.bin': 'ap', 'nuttx_apc1.bin': 'apc1', 'nuttx_bth.bin': 'bth'}
 _PAYLOADS_105 = tuple(sorted(('bt_controller.bin', 'cb_fw_venus.bin', 'fac_test_img.bin', 'images.bin', 'lotties.bin',
     'nuttx_ap.bin', 'nuttx_apc1.bin', 'nuttx_audio.bin', 'nuttx_bth.bin', 'ota_installer_progress.bin',
     'pil_algo_up_demo_nand.dll', 'pil_algo_vad_demo.dll', 'pil_algo_wakeup_dll_nand.dll', 'rives.bin', 'smf.json')))
+_PAYLOADS_10611 = tuple(sorted(set(_PAYLOADS_105) - {'rives.bin'} | {'amap_rtos_sdk', 'nuttx_ota.bin'}))
+# 1.0.7.22 adds three stock plug-in packages (manifest BurnMode 3, loadable/plugin_apps/). A build carries them, the
+# new bt_controller.bin and every other member it does not change byte for byte (audit); it never opens them.
+_PAYLOADS_10722 = tuple(sorted(set(_PAYLOADS_10611) | {'com.rayneo.gold_miner.rnp', 'com.rayneo.mini_block.rnp',
+    'com.rayneo.virtual_pet.rnp'}))
 STOCK_SHAPES = {
     '1.0.5.5': {'payloads': _PAYLOADS_105, 'container': 'official', 'phoneRelease': True,
                 'stockZIPPath': ('repo', 'firmware-research/strix-1.0.5.5/stock/Strix-OS-1.0.5.5-original.zip')},
     '1.0.5.12': {'payloads': _PAYLOADS_105, 'container': 'official', 'phoneRelease': True,
                  'stockZIPPath': ('repo', 'firmware-research/strix-1.0.5.12/stock/Strix-OS-1.0.5.12-original.zip')},
-    '1.0.6.11': {'payloads': tuple(sorted(set(_PAYLOADS_105) - {'rives.bin'} | {'amap_rtos_sdk', 'nuttx_ota.bin'})),
+    '1.0.6.11': {'payloads': _PAYLOADS_10611,
                  'container': 'canonical-members', 'phoneRelease': True,
-                 'stockZIPPath': ('inputs', 'tmg12-emu/stock/Strix-OS-1.0.6.11-members-canonical.zip')}}
+                 'stockZIPPath': ('inputs', 'tmg12-emu/stock/Strix-OS-1.0.6.11-members-canonical.zip')},
+    # 1.0.7.22: the official ZIP, kept outside the repository (pinned in tools/stock_zip.py OFFICIAL). Emulator only
+    # until the owner makes it a phone release base, so a tree on it must set emuOnly.
+    '1.0.7.22': {'payloads': _PAYLOADS_10722, 'container': 'official', 'phoneRelease': False,
+                 'stockZIPPath': ('inputs', 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip')}}
 EMU_NOTICE = 'EMULATOR ONLY - NOT FOR DEVICE'
 
 
@@ -116,18 +144,20 @@ def release_label(root=None):
     """The one place the release label comes from: RELEASE, beside this file. Never the folder name. A release tree holds
     one label such as TMG8; an emuOnly tree holds EMU-ONLY-<NAME>, with no TMG in it (check_label pairs label and emuOnly)."""
     label = ((root or HERE)/'RELEASE').read_text().strip()
-    assert re.fullmatch(r'TMG[0-9]+', label) or (EMU_LABEL.fullmatch(label) and 'TMG' not in label), \
-        'RELEASE must hold one label such as TMG8, or EMU-ONLY-<NAME> (no TMG in it) for an emuOnly tree'
+    if not (re.fullmatch(r'TMG[0-9]+', label) or (EMU_LABEL.fullmatch(label) and 'TMG' not in label)):
+        raise AssertionError('RELEASE must hold one label such as TMG8, or EMU-ONLY-<NAME> (no TMG in it) for an emuOnly tree')
     return label
 
 
 def check_label(label, emu):
     """An emuOnly tree is built only under an EMU-ONLY-<NAME> label, so an emulator image never carries a release name
-    (TMGn), and a tree that is not emuOnly is never built under an EMU-ONLY label."""
+    (TMGn), and a tree that is not emuOnly is never built under an EMU-ONLY label. The emulator-only checks here, in
+    emu_only(), archive_name() and audit() raise explicitly, so they hold under python3 -O too."""
     if emu:
-        assert EMU_LABEL.fullmatch(label), 'emuOnly: an emuOnly tree must be labelled EMU-ONLY-<NAME> in RELEASE, not %s' % label
-    else:
-        assert not label.startswith('EMU-'), 'emuOnly: the EMU label %s on a tree that is not emuOnly' % label
+        if not EMU_LABEL.fullmatch(label):
+            raise AssertionError('emuOnly: an emuOnly tree must be labelled EMU-ONLY-<NAME> in RELEASE, not %s' % label)
+    elif label.startswith('EMU-'):
+        raise AssertionError('emuOnly: the EMU label %s on a tree that is not emuOnly' % label)
     return label
 
 
@@ -148,7 +178,8 @@ def check_emu_overlay(spec, stock_ap, emu):
     overlay = spec.get('emuOverlay')
     if overlay is None:
         return 0
-    assert emu, 'emuOnly: emuOverlay (EMU-only stock addresses) in a tree that is not emuOnly'
+    if not emu:
+        raise AssertionError('emuOnly: emuOverlay (EMU-only stock addresses) in a tree that is not emuOnly')
     assert overlay.get('base') == stock_base(spec), 'emuOverlay: base %r is not stockBase' % (overlay.get('base'),)
     linked = link_symbols()
     for row in overlay['linkld']:
@@ -243,32 +274,179 @@ def whole_window(ap, start, length):
     return None
 
 
-def check_counterpart(name, c):
-    """newOnly: the required counterpart field, exactly one of {"none": reason} (1.0.5.12 has no counterpart) or
-    {"old", "oldBytes", "refusedBy"} (a counterpart found, which the rebase rules cannot vouch for; evidence only, never
-    rebased, checked by tests/rebase_independent_test.py)."""
+NEW_ONLY_ROUTES_EXEMPT = {   # newOnly blocks whose found counterparts need no routes (routes given there are still checked)
+    '1.0.6.11': 'the block predates the two-route rule (DESIGN-TABLE-R2 ruling 3, port to 1.0.7.22); the evidence for its '
+                'counterparts is in the private notes its note names'}
+NEW_ONLY_ROUTE = re.compile(r'\S.*\([mcd], [^()]*[^()\s][^()]*\)')   # a route ends in its citation: (m|c|d, source)
+
+
+def check_routes(name, routes):
+    """newOnly: a found counterpart's `routes`, the static evidence that names its new address: at least two distinct
+    routes, each a string that ends in its citation, "(m, source)" measured, "(c, source)" cited from a note or
+    "(d, source)" derived."""
+    assert isinstance(routes, list) and all(isinstance(r, str) and NEW_ONLY_ROUTE.fullmatch(r.strip()) for r in routes), \
+        'newOnly %s: each route is a string that ends in its citation, (m|c|d, source)' % name
+    assert len({' '.join(r.split()).casefold() for r in routes}) >= 2, 'newOnly %s: the counterpart needs at least two distinct routes' % name
+
+
+def check_counterpart(name, c, need_routes=False, edit=None):
+    """newOnly: the required counterpart field, exactly one of {"none": reason} (no counterpart on the earlier base) or
+    {"old", "oldBytes", "refusedBy"[, "routes"]} (a counterpart found, which the rebase rules cannot vouch for; evidence
+    only, never rebased, checked by tests/rebase_independent_test.py). A found counterpart needs `routes` (check_routes)
+    when need_routes (every block on a base outside NEW_ONLY_ROUTES_EXEMPT); routes given anyway are checked too. `edit`:
+    for the resume row of an entry trampoline row, that row's counterpart. Such a row is carried with its edit (O12 of
+    DESIGN-TABLE-R2): its counterpart is none when the edit's is, else the edit's old address + 5, with no routes of
+    its own."""
     if isinstance(c, dict) and set(c) == {'none'}:
         assert isinstance(c['none'], str) and c['none'].strip(), 'newOnly %s: counterpart none needs a reason' % name
+        assert edit is None or (isinstance(edit, dict) and set(edit) == {'none'}), \
+            'newOnly %s: a resume row is carried with its edit, so its counterpart is none only when the edit\'s is' % name
         return
-    assert isinstance(c, dict) and set(c) == {'old', 'oldBytes', 'refusedBy'}, \
-        'newOnly %s: counterpart must be {"none": reason} or {"old", "oldBytes", "refusedBy"}' % name
+    assert isinstance(c, dict) and {'old', 'oldBytes', 'refusedBy'} <= set(c) <= {'old', 'oldBytes', 'refusedBy', 'routes'}, \
+        'newOnly %s: counterpart must be {"none": reason} or {"old", "oldBytes", "refusedBy"[, "routes"]}' % name
     assert re.fullmatch(r'0x[0-9a-f]{8}', c['old']) and isinstance(c['refusedBy'], str) and c['refusedBy'].strip(), \
         'newOnly %s: counterpart old address and refusedBy' % name
     n, digest = c['oldBytes']
     assert n >= NEW_ONLY_PIN and re.fullmatch(r'[0-9a-f]{64}', digest), 'newOnly %s: counterpart oldBytes [n >= %d, sha256]' % (name, NEW_ONLY_PIN)
+    if edit is not None:
+        assert 'routes' not in c and isinstance(edit, dict) and isinstance(edit.get('old'), str) and \
+            re.fullmatch(r'0x[0-9a-f]{8}', edit['old']) and int(c['old'], 16) == int(edit['old'], 16) + 5, \
+            'newOnly %s: a resume row is carried with its edit: counterpart old = the edit\'s old + 5, and no routes of its own' % name
+    elif need_routes or 'routes' in c:
+        assert 'routes' in c, 'newOnly %s: a counterpart found needs its routes' % name
+        check_routes(name, c['routes'])
+
+
+def displaced_pi(raw):
+    """Entry trampolines: why the displaced bytes `raw` (an edit's before, which its trampoline in trampolines.S runs in
+    the module ahead of the B.W back to the stock code) are not position independent, or None when they are. They must
+    be whole Thumb instructions, and none may read the PC or branch: no load or store with the PC as its base (LDR,
+    LDRB, LDRH, LDRD, VLDR and the other literal forms), ADR or ADR.W, 16-bit ADD, CMP or MOV with the PC, B, B<c>,
+    CBZ/CBNZ, IT, BL, B.W, BLX, B<c>.W, BX/BLX (register), TBB/TBH, a word load into the PC, or POP/LDM with the PC.
+    MSR, MRS, hints and barriers read no PC and pass."""
+    at = 0
+    while at < len(raw):
+        if at + 2 > len(raw):
+            return 'an odd byte at +%d' % at
+        h1 = struct.unpack_from('<H', raw, at)[0]
+        if (h1 >> 11) in (0x1d, 0x1e, 0x1f):
+            if at + 4 > len(raw):
+                return 'a 32-bit instruction split by the end of the displaced bytes at +%d' % at
+            h2, size = struct.unpack_from('<H', raw, at + 2)[0], 4
+            rn, why = h1 & 0xf, None
+            if (h1 & 0xf800) == 0xf000 and h2 & 0x8000:
+                if h2 & 0x5000 or ((h1 >> 6) & 0xe) != 0xe:
+                    why = 'a B.W, BL, BLX or B<c>.W'
+            elif (h1 & 0xfe00) == 0xf800:                                       # load or store, single
+                if rn == 15:
+                    why = 'a load or store with the PC as its base'
+                elif h1 & 0x10 and ((h1 >> 5) & 3) == 2 and h2 >> 12 == 15:
+                    why = 'a load into the PC'
+            elif (h1 & 0xfe40) == 0xe800:                                       # load or store multiple
+                if rn == 15:
+                    why = 'a load or store with the PC as its base'
+                elif h1 & 0x10 and h2 & 0x8000:
+                    why = 'a POP or LDM with the PC'
+            elif (h1 & 0xfe40) == 0xe840:                                       # dual, exclusive, table branch
+                if (h1 & 0xfff0) == 0xe8d0 and (h2 & 0xffe0) == 0xf000:
+                    why = 'a TBB or TBH'
+                elif rn == 15:
+                    why = 'a load or store with the PC as its base'
+            elif (h1 & 0xee00) == 0xec00 and (h1 & 0xefe0) != 0xec40 and rn == 15:   # VLDR and other coprocessor loads
+                why = 'a load or store with the PC as its base'
+            elif (h1 & 0xfbff) in (0xf20f, 0xf2af) and not h2 & 0x8000:
+                why = 'an ADR.W'
+        else:
+            size, why = 2, None
+            if (h1 & 0xf800) == 0x4800:
+                why = 'an LDR (literal)'
+            elif (h1 & 0xf800) == 0xa000:
+                why = 'an ADR'
+            elif (h1 & 0xff00) == 0x4700:
+                why = 'a BX or BLX'
+            elif (h1 & 0xfc00) == 0x4400 and (((h1 >> 3) & 0xf) == 15 or (((h1 >> 4) & 8) | (h1 & 7)) == 15):
+                why = 'an ADD, CMP or MOV with the PC'
+            elif (h1 & 0xf800) == 0xe000 or ((h1 & 0xf000) == 0xd000 and ((h1 >> 8) & 0xf) < 0xe):
+                why = 'a B or B<c>'
+            elif (h1 & 0xf500) == 0xb100:
+                why = 'a CBZ or CBNZ'
+            elif (h1 & 0xff00) == 0xbf00 and h1 & 0xf:
+                why = 'an IT'
+            elif (h1 & 0xff00) == 0xbd00:
+                why = 'a POP with the PC'
+        if why:
+            return '%s at +%d' % (why, at)
+        at += size
+    return None
+
+
+def check_trampolines(spec):
+    """Every Entry trampoline edit of the tree, rebase table rows and newOnly rows alike (DESIGN-TABLE-R2 ruling 3): its
+    displaced bytes, which the trampoline runs in the module, are position independent (displaced_pi). build() checks
+    this before it compiles anything, and audit() again. Returns the number of trampolines checked."""
+    n = 0
+    for e in spec['edits']:
+        if e['role'].startswith('Entry trampoline '):
+            why = displaced_pi(bytes.fromhex(e['before']))
+            assert why is None, 'edit %s: the displaced bytes are not position independent: %s' % (e['role'], why)
+            n += 1
+    return n
+
+
+_BRANCH_TARGETS = {}   # sha256 of an AP -> the targets of its BL/B.W (branch_targets)
+
+
+def branch_targets(ap):
+    """Every target (even VA) of a BL or B.W (T4) at an even offset of the AP, found once per image."""
+    key = sha(ap)
+    if key not in _BRANCH_TARGETS:
+        out = set()
+        for m in re.finditer(rb'(?=[\x00-\xff][\xf0-\xf7][\x00-\xff][\x90-\xbf\xd0-\xff])', ap, re.S):
+            i = m.start()
+            if not i & 1 and is_bl_or_bw(*struct.unpack_from('<HH', ap, i)):
+                out.add(decode(FLASH + i, ap[i:i + 4])[1])
+        _BRANCH_TARGETS[key] = out
+    return _BRANCH_TARGETS[key]
+
+
+def entry_proof(ap, address, kind):
+    """newOnly entry trampolines: whether the stock AP reaches the even `address` as a function entry by `kind`: 'call',
+    a BL or B.W (T4) at an even offset targets it; 'pointer', a 4-byte aligned word holds address | 1 (a stored function
+    pointer, in code or in the .data image)."""
+    if kind == 'call':
+        return address in branch_targets(ap)
+    if kind == 'pointer':
+        word = struct.pack('<I', address | 1)
+        at = ap.find(word)
+        while at >= 0 and at % 4:
+            at = ap.find(word, at + 1)
+        return at >= 0
+    return False
 
 
 def check_new_only(spec, stock_ap, linked=None):
-    """build-inputs.json newOnly (owner decision 2026-12-06): stock rows on 1.0.6.11 that have no row in the rebase table
-    (no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for). Allowed in a release tree, only with: the
-    stock AP hash pinned (tools/stock_zip.py PINS, so any other image fails); each link.ld code row at its address in
-    link.ld with at least NEW_ONLY_PIN pinned stock bytes there, whole instructions from an instruction start
-    (whole_window), which occur exactly once in the AP with BL/B.W displacements masked; each edit a call site (a
-    4-byte BL whose target is its callee's link.ld address) that equals its entry in edits, with at least NEW_ONLY_PIN
-    pinned bytes of whole instructions on each side (the one before ends at the site), each occurring exactly once in
-    the AP, at the site;
-    and the counterpart field on every row (check_counterpart). A tree without newOnly takes no new path. The rebase
-    table side (no table role or symbol reused, --write refused) is tools/rebase_apply.py new_only. Returns the row count."""
+    """build-inputs.json newOnly (owner decision 2026-12-06): stock rows of the tree's base that have no row in the
+    rebase table (no counterpart on the earlier base, or one the rebase rules cannot vouch for). Allowed in a release
+    tree, only with: the stock AP hash pinned (tools/stock_zip.py PINS or OFFICIAL, so any other image fails); each
+    link.ld code row at its address in link.ld with at least NEW_ONLY_PIN pinned stock bytes there, whole instructions
+    from an instruction start (whole_window), which occur exactly once in the AP with BL/B.W displacements masked; each
+    edit one of two kinds, equal to its entry in edits:
+      - a call site (kind bl; keys callee and context): a 4-byte BL whose target is its callee's link.ld address, with at
+        least NEW_ONLY_PIN pinned bytes of whole instructions on each side (the one before ends at the site), each
+        occurring exactly once in the AP, at the site, also with BL/B.W displacements masked. "Whole instructions" is
+        whole_window's linear length decode, which reads data as code: a context may cover a literal pool and run past
+        the end of the function that holds the site (1.0.7.22's Call site tile: its 36-byte context after is 4 bytes of
+        code, that function's 16-byte literal pool and the first 16 bytes of the next function). Such a window is still
+        pinned as exact stock bytes, and it is unique also when masked;
+      - an entry trampoline (kind bw, an "Entry trampoline <n>" role; keys entry and bytes; DESIGN-TABLE-R2 section 6,
+        option A): pad 0; a before of the AP's 4 bytes there that is position independent (displaced_pi: whole
+        instructions, no BL/B.W, nothing that reads the PC); a pin `bytes` from the address, at least NEW_ONLY_PIN,
+        whole and unique as a link.ld row's; an entry proof, call or pointer (entry_proof); and the newOnly link.ld row
+        resume_<n> at the address + 5 (checked before any pin);
+    and the counterpart field on every row (check_counterpart: routes on every found counterpart unless the base is in
+    NEW_ONLY_ROUTES_EXEMPT, and a resume row carried with its edit). A tree without newOnly takes no new path. The
+    rebase table side (no table role or symbol reused, --write refused) is tools/rebase_apply.py new_only. Returns the
+    row count."""
     rows = spec.get('newOnly')
     if rows is None:
         return 0
@@ -278,6 +456,18 @@ def check_new_only(spec, stock_ap, linked=None):
     assert rows['base'] == stock_base(spec) and rows['stockAP'] == pin == spec['stockAP'] == sha(stock_ap), \
         'newOnly: base and stockAP must be the tree\'s, and the stock AP the pinned %s one' % rows.get('base')
     assert set(rows) == {'base', 'stockAP', 'note', 'linkld', 'edits'}, 'newOnly keys'
+    need_routes = rows['base'] not in NEW_ONLY_ROUTES_EXEMPT
+    by_symbol = {row['symbol']: row for row in rows['linkld']}
+    resume_of = {}   # resume row symbol -> its entry trampoline row
+    for row in rows['edits']:
+        if 'entry' in row:
+            role = row['role']
+            assert role.startswith('Entry trampoline '), 'newOnly edit %s: a row with an entry proof must be an Entry trampoline' % role
+            name = 'resume_' + role.removeprefix('Entry trampoline ')
+            r = by_symbol.get(name)
+            assert r is not None and name not in resume_of and int(r['address'], 16) == int(row['address'], 16) + 5, \
+                'newOnly edit %s: needs its resume row %s at its address + 5' % (role, name)
+            resume_of[name] = row
     names = set()
     for row in rows['linkld']:
         name, address, want = row['symbol'], int(row['address'], 16), bytes.fromhex(row['bytes'])
@@ -289,10 +479,30 @@ def check_new_only(spec, stock_ap, linked=None):
         why = whole_window(stock_ap, at, len(want))
         assert why is None, 'newOnly %s: the pin is not whole instructions: %s' % (name, why)
         assert masked_hits(stock_ap, want) == [at], 'newOnly %s: the pinned bytes are not unique in the stock AP' % name
-        check_counterpart(name, row['counterpart'])
+        check_counterpart(name, row['counterpart'], need_routes, resume_of[name].get('counterpart') if name in resume_of else None)
     edits = {e['role']: e for e in spec['edits']}
     for row in rows['edits']:
         role, address = row['role'], int(row['address'], 16)
+        if 'entry' in row:
+            assert set(row) == {'role', 'offset', 'address', 'before', 'pad', 'entry', 'bytes', 'counterpart'} and role not in names, \
+                'newOnly edit %s: keys, or listed twice' % role
+            names.add(role)
+            e = edits.get(role)
+            assert e is not None and e.get('kind') == 'bw' and all(e.get(k) == row[k] for k in ('offset', 'address', 'before', 'pad')), \
+                'pin mismatch: newOnly edit %s is not its edit (kind bw)' % role
+            at, before, want = address - FLASH, bytes.fromhex(row['before']), bytes.fromhex(row['bytes'])
+            assert not address & 1 and int(row['offset'], 16) == at and row['pad'] == 0 and len(before) == 4 and stock_ap[at:at + 4] == before, \
+                'pin mismatch: newOnly edit %s before' % role
+            why = displaced_pi(before)
+            assert why is None, 'newOnly edit %s: the displaced bytes are not position independent: %s' % (role, why)
+            assert len(want) >= NEW_ONLY_PIN and stock_ap[at:at + len(want)] == want, 'pin mismatch: newOnly edit %s stock bytes' % role
+            why = whole_window(stock_ap, at, len(want))
+            assert why is None, 'newOnly edit %s: the pin is not whole instructions: %s' % (role, why)
+            assert masked_hits(stock_ap, want) == [at], 'newOnly edit %s: the pinned bytes are not unique in the stock AP' % role
+            assert entry_proof(stock_ap, address, row['entry']), \
+                'newOnly edit %s: no entry proof (%r: call needs a BL or B.W to it, pointer an aligned word holding it | 1)' % (role, row['entry'])
+            check_counterpart(role, row['counterpart'], need_routes)
+            continue
         assert set(row) == {'role', 'offset', 'address', 'before', 'pad', 'callee', 'context', 'counterpart'} and role not in names, \
             'newOnly edit %s: keys, or listed twice' % role
         names.add(role)
@@ -310,7 +520,7 @@ def check_new_only(spec, stock_ap, linked=None):
             why = whole_window(stock_ap, start, len(data))
             assert why is None, 'newOnly edit %s: the context %s is not whole instructions: %s' % (role, side, why)
             assert masked_hits(stock_ap, data) == [start], 'newOnly edit %s: the context %s is not unique in the stock AP' % (role, side)
-        check_counterpart(role, row['counterpart'])
+        check_counterpart(role, row['counterpart'], need_routes)
     return len(rows['linkld']) + len(rows['edits'])
 
 
@@ -335,8 +545,17 @@ def stock_versions(base):
 
 
 def stock_defines(base):
-    """-DTD_STOCK_1055 / -DTD_STOCK_10512 / -DTD_STOCK_10611: exactly one is 1, named from the base string."""
-    return ['-DTD_STOCK_10412=0'] + ['-DTD_STOCK_%s=%d' % (b.replace('.', ''), b == base) for b in STOCK_BASES]
+    """-DTD_STOCK_1055 / -DTD_STOCK_10512 / -DTD_STOCK_10611 (DEFINE_BASES): exactly one is 1, named from the base
+    string. A base outside DEFINE_BASES adds its own define, 1, after them (all of them 0)."""
+    assert base in STOCK_BASES, 'unknown stock base %r' % (base,)
+    flags = ['-DTD_STOCK_10412=0'] + ['-DTD_STOCK_%s=%d' % (b.replace('.', ''), b == base) for b in DEFINE_BASES]
+    return flags + ([] if base in DEFINE_BASES else ['-DTD_STOCK_%s=1' % base.replace('.', '')])
+
+
+def ap_cap(base):
+    """The audit's AP size cap on a base (AP_CAPS)."""
+    assert base in STOCK_BASES, 'unknown stock base %r' % (base,)
+    return AP_CAPS[base]
 
 
 def package_shape(base):
@@ -362,9 +581,11 @@ def stock_zip_path(base, inputs=None):
 def emu_only(spec):
     """build-inputs.json emuOnly (default false). A base that can never be a phone release must be emuOnly."""
     value = spec.get('emuOnly', False)
-    assert isinstance(value, bool), 'emuOnly: must be true or false, not %r' % (value,)
+    if not isinstance(value, bool):
+        raise AssertionError('emuOnly: must be true or false, not %r' % (value,))
     base = stock_base(spec)
-    assert value or STOCK_SHAPES[base]['phoneRelease'], 'emuOnly: stock %s has no phone release; the tree must set emuOnly true' % base
+    if not (value or STOCK_SHAPES[base]['phoneRelease']):
+        raise AssertionError('emuOnly: stock %s has no phone release; the tree must set emuOnly true' % base)
     return value
 
 
@@ -380,20 +601,37 @@ def product_name(label):
 
 def archive_name(root=None, base=None, emu_only=None):
     """The candidate name, or the EMU name for an emulator-only build. With no base, base and emuOnly come from
-    build-inputs.json; with a base and no emu_only, emu-only follows the base (a base with no phone release)."""
+    build-inputs.json; with a base and no emu_only, emu-only follows the base (a base with no phone release). An EMU
+    label (EMU-ONLY-<NAME>) or a tree whose build-inputs.json sets emuOnly never takes the candidate name, with or
+    without a base, and with a base the label must still fit the tree's emuOnly (check_label, as build() requires).
+    Every refusal here raises explicitly, so it holds under python3 -O too."""
+    spec = json.loads(((root or HERE)/'build-inputs.json').read_text())
+    label = release_label(root)
     if base is None:
-        spec = json.loads(((root or HERE)/'build-inputs.json').read_text())
         base, emu = stock_base(spec), _spec_emu_only(spec)
-        assert emu_only is None or emu_only is emu, 'emuOnly: build-inputs.json says %s' % str(emu).lower()
-        check_label(release_label(root), emu)
+        if not (emu_only is None or emu_only is emu):
+            raise AssertionError('emuOnly: build-inputs.json says %s' % str(emu).lower())
+        check_label(label, emu)
     else:
-        assert base in STOCK_BASES
+        if base not in STOCK_BASES:
+            raise AssertionError('unknown stock base %r' % (base,))
         phone = STOCK_SHAPES[base]['phoneRelease']
         emu = (not phone) if emu_only is None else emu_only
-        assert isinstance(emu, bool), 'emuOnly: must be true or false, not %r' % (emu,)
-        assert emu or phone, 'emuOnly: stock %s has no phone release; only the EMU name is allowed' % base
+        if not isinstance(emu, bool):
+            raise AssertionError('emuOnly: must be true or false, not %r' % (emu,))
+        if not (emu or phone):
+            raise AssertionError('emuOnly: stock %s has no phone release; only the EMU name is allowed' % base)
+        if not emu and label.startswith('EMU-'):
+            raise AssertionError('emuOnly: the EMU label %s takes no candidate name, on any base' % label)
+        # The tree's own emuOnly, read as the file has it (a base query does not apply emu_only()'s base rule).
+        tree_emu = spec.get('emuOnly', False)
+        if not isinstance(tree_emu, bool):
+            raise AssertionError('emuOnly: must be true or false, not %r' % (tree_emu,))
+        if not emu and tree_emu:
+            raise AssertionError('emuOnly: build-inputs.json marks this tree emuOnly, so it takes no candidate name, on '
+                                 'any base (RELEASE says %s)' % label)
+        check_label(label, tree_emu)
     tail = '-EMU-ONLY-NOT-FOR-DEVICE.zip' if emu else '-CANDIDATE-NOT-APPROVED.zip'
-    label = release_label(root)
     return 'StrixOS-' + base + '-' + product_name(label) + '-' + label + tail
 
 
@@ -440,10 +678,34 @@ def check_stock_members(files, spec, base=None):
         assert sha(files['OtaFileInfo.json']) == spec['stockManifestSHA256'], 'pin mismatch: stockManifestSHA256'
 
 
-def module_room(stock_ap_bytes, ap_bytes, module_va, module_bytes):
-    room = AP_CAP - stock_ap_bytes   # the AP is the stock image (minus its trailer) + module + padding + trailer
-    return {'moduleBytes': module_bytes, 'moduleRoom': room, 'moduleHeadroom': AP_CAP - ap_bytes,
+def module_room(stock_ap_bytes, ap_bytes, module_va, module_bytes, cap):
+    room = cap - stock_ap_bytes   # the AP is the stock image (minus its trailer) + module + padding + trailer
+    return {'moduleBytes': module_bytes, 'moduleRoom': room, 'moduleHeadroom': cap - ap_bytes,
             'partitionHeadroom': PARTITION_END - (module_va + module_bytes)}
+
+
+LINK_MODULE_START = re.compile(r'^(\s*\.\s*=\s*)(0x[0-9a-fA-F]+)(;.*)$')   # link.ld's `. = 0x...;` (as tools/rebase_apply.py MODULE_START)
+
+
+def module_start(link_text, stock_ap_bytes, base):
+    """The module address rule: link.ld's one `. = 0x...;` line must be FLASH + the stock AP bytes - 8, the stock AP end
+    minus its 8-byte trailer, where build() appends the module. Returns that address."""
+    found = [m.group(2) for m in map(LINK_MODULE_START.match, link_text.splitlines()) if m]
+    assert len(found) == 1, 'link.ld: %d module start lines (". = 0x...;"), expected one' % len(found)
+    want = FLASH + stock_ap_bytes - 8
+    assert int(found[0], 16) == want, 'link.ld module start %s is not stock %s\'s 0x%08x (0x%08x + %d stock AP bytes - 8): ' \
+        'link.ld and the tree\'s stock base disagree' % (found[0], base, want, FLASH, stock_ap_bytes)
+    return want
+
+
+def tree_module_start(root=None):
+    """module_start() of this tree: its link.ld against the stock AP bytes that the active rebase table records for the
+    tree's stockBase (rebase_derive measured them in that base's stock ZIP), so the address is never typed a second time."""
+    root = root or HERE
+    base = stock_base(json.loads((root/'build-inputs.json').read_text()))
+    bases = load_tool('rebase_apply').load_table(fw=root)['bases']
+    assert base in bases, 'the active rebase table has no record of stock %s' % base
+    return module_start((root/'link.ld').read_text(), bases[base]['stockAPBytes'], base)
 
 
 def rebase_state(root=None):
@@ -489,19 +751,28 @@ def safe_zip(path, expected, base):
     return files, rows
 
 
-def bth_link_symbols(root=None):
-    """The stock addresses bth-v1/bth_link.ld names: {symbol: address}, one 'name = 0x...;' line each."""
-    text = ((root or HERE)/'bth-v1'/'bth_link.ld').read_text()
+# The BTH module's link script per stock base: the stock addresses differ, the module does not. Bases not listed use
+# bth_link.ld (1.0.6.11; the 1.0.5.x bases never carried a bth block).
+BTH_LINK_SCRIPTS = {'1.0.7.22': 'bth_link-1.0.7.22.ld'}
+
+
+def bth_link_script(base=None, root=None):
+    return (root or HERE)/'bth-v1'/BTH_LINK_SCRIPTS.get(base, 'bth_link.ld')
+
+
+def bth_link_symbols(root=None, base=None):
+    """The stock addresses the base's BTH link script names: {symbol: address}, one 'name = 0x...;' line each."""
+    text = bth_link_script(base, root).read_text()
     rows = re.findall(r'^([A-Za-z_][A-Za-z0-9_]*) = (0x[0-9a-fA-F]+);', text, re.M)
     out = {name: int(value, 16) for name, value in rows}
     assert len(out) == len(rows), 'bth_link.ld names a symbol twice'
     return out
 
 
-def bth_check_stock_symbols(stock_bth, bth):
-    """Every stock address of bth_link.ld is pinned in build-inputs.json bth.stockSymbols with the stock image's bytes
-    there, and nothing else is pinned: a mistyped address, or one on another stock BTH, fails here."""
-    pins, linked = bth['stockSymbols'], bth_link_symbols()
+def bth_check_stock_symbols(stock_bth, bth, base=None):
+    """Every stock address of the base's BTH link script is pinned in build-inputs.json bth.stockSymbols with the stock
+    image's bytes there, and nothing else is pinned: a mistyped address, or one on another stock BTH, fails here."""
+    pins, linked = bth['stockSymbols'], bth_link_symbols(base=base)
     assert set(pins) == set(linked), 'pin mismatch: bth.stockSymbols names %s, bth_link.ld names %s' % (sorted(pins), sorted(linked))
     for name, address in linked.items():
         row = pins[name]
@@ -522,19 +793,20 @@ def bth_edit_bytes(e, symbols):
     return new
 
 
-def build_bth(stock_bth, bth, llvm, out, repin):
+def build_bth(stock_bth, bth, llvm, out, repin, base=None):
     """The modified nuttx_bth.bin: stock minus its 8-byte trailer, the bth-v1 module, zero padding to 4 bytes, the
-    stock trailer, and the pinned edits. Every stock byte below the trailer is stock's except the edits."""
-    bth_check_stock_symbols(stock_bth, bth)
+    stock trailer, and the pinned edits. Every stock byte below the trailer is stock's except the edits. The module's
+    stock facts follow the base: its link script (BTH_LINK_SCRIPTS) and the TD_STOCK_* defines (bth-v1/bth_profile.h)."""
+    bth_check_stock_symbols(stock_bth, bth, base)
     module_va = int(bth['moduleVA'], 16)
     assert module_va == BTH_CODE + len(stock_bth) - 8, 'bth.moduleVA must be the stock BTH end minus its 8-byte trailer'
-    flags = [*BTH_FLAGS, '-I', str(HERE/'bth-v1'), '-I', str(HERE/'src'/'lock-v1')]
+    flags = [*BTH_FLAGS, *(stock_defines(base) if base else []), '-I', str(HERE/'bth-v1'), '-I', str(HERE/'src'/'lock-v1')]
     objects = []
     for i, row in enumerate(bth['sources']):
         p = HERE/row['path']
         obj = out/('bth-'+str(i)+'-'+p.stem+p.suffix.replace('.', '-')+'.o')
         run([llvm/'clang', *flags, '-c', p, '-o', obj]); objects.append(obj)
-    script = HERE/'bth-v1'/'bth_link.ld'
+    script = bth_link_script(base)
     elf = out/'bth-module.elf'
     run([llvm/'ld.lld', '-T', script, '--defsym', 'BTH_MODULE_VA=0x%08x' % module_va, '--entry=bth_rx_hook', *objects, '-o', elf])
     assert not run([llvm/'llvm-nm', '-u', elf]).strip(), 'Undefined BTH module symbols'
@@ -602,12 +874,18 @@ def audit(stock_path, candidate_path, spec, twin=0):
     stock_base_name = stock_base(spec)
     emu = emu_only(spec)
     shape = package_shape(stock_base_name)
-    # An emulator-only build carries its notice in the file name; a normal build never carries the EMU name.
+    # An emulator-only build carries its notice in the file name, which must be exactly the tree's archive name (its
+    # base and its EMU-ONLY label, never a release label); a normal build never carries the EMU name. These checks raise
+    # explicitly, so they hold under python3 -O too.
     label = check_label(release_label(), emu)
     if emu:
-        assert candidate_path.name.endswith('-EMU-ONLY-NOT-FOR-DEVICE.zip'), 'emuOnly: the candidate must be named *-EMU-ONLY-NOT-FOR-DEVICE.zip'
-    else:
-        assert '-EMU-ONLY-' not in candidate_path.name, 'emuOnly: an EMU-named ZIP for a tree that is not emuOnly'
+        if not candidate_path.name.endswith('-EMU-ONLY-NOT-FOR-DEVICE.zip'):
+            raise AssertionError('emuOnly: the candidate must be named *-EMU-ONLY-NOT-FOR-DEVICE.zip')
+        want = archive_name(base=stock_base_name, emu_only=True)
+        if candidate_path.name != want:
+            raise AssertionError('emuOnly: the candidate must be named %s, the tree\'s archive name, not %s' % (want, candidate_path.name))
+    elif '-EMU-ONLY-' in candidate_path.name:
+        raise AssertionError('emuOnly: an EMU-named ZIP for a tree that is not emuOnly')
     assert ('-INJECT-' in candidate_path.name) == bool(twin), 'inject twin: an INJECT name only for a twin, and a twin only under one'
     stock, before = safe_zip(stock_path, spec['stockZIP'], stock_base_name)
     check_stock_members(stock, spec, stock_base_name)
@@ -617,8 +895,10 @@ def audit(stock_path, candidate_path, spec, twin=0):
     assert sha(base) == spec['stockAP'], 'pin mismatch: stockAP'
     check_emu_overlay(spec, base, emu)
     check_new_only(spec, base)
+    check_trampolines(spec)
     assert len(ap) == spec['APBytes'] and sha(ap) == spec['APSHA256']
-    assert len(ap) < AP_CAP, 'patched AP reaches the %d byte cap' % AP_CAP
+    cap = ap_cap(stock_base_name)
+    assert len(ap) < cap, 'patched AP reaches the %d byte cap' % cap
     assert [r['Name'] for r in before] == [r['Name'] for r in after]
     changed = changed_payloads(spec)
     unchanged = 0
@@ -638,7 +918,7 @@ def audit(stock_path, candidate_path, spec, twin=0):
     cores = core_identity(stock, stock_base_name)
     assert core_identity(files, stock_base_name) == cores
     assert ap[:16] == base[:16] and ap[-8:] == base[-8:]
-    for at in (0x408, 0x414, 0x574, 0x580, 0x58c, 0x598, 0x674):
+    for at in STARTUP_DESCRIPTORS[stock_base_name]:
         assert ap[at:at+12] == base[at:at+12]
     allowed = set()
     for e in spec['edits']:
@@ -653,13 +933,13 @@ def audit(stock_path, candidate_path, spec, twin=0):
     assert not any(ap[len(base)-8:at])
     assert sha(ap[at:at+spec['moduleBytes']]) == spec['moduleSHA256']
     assert not any(ap[at+spec['moduleBytes']:-8])
-    room = module_room(len(base), len(ap), int(spec['moduleVA'], 16), spec['moduleBytes'])
+    room = module_room(len(base), len(ap), int(spec['moduleVA'], 16), spec['moduleBytes'], cap)
     assert room['moduleHeadroom'] > 0 and room['partitionHeadroom'] > 0, 'module does not fit'
     return {'passed':True, 'baseline':stock_base_name,'stockCores':cores,'customChangedPayloads':changed,**bth_result,
         'unchangedNewStockPayloads':unchanged,'manifestPayloads':shape['manifestRows'],'archiveEntries':shape['archiveEntries'],**room,
         'APBytes':len(ap),'APSHA256':sha(ap),'APMD5':sha(ap,'md5'),
         'archiveSHA256':sha(candidate_path.read_bytes()),'archiveMD5':sha(candidate_path.read_bytes(),'md5'),
-        'whitelistedPatches':len(spec['edits']),'startupDescriptorsPreserved':7,'deviceIO':False,
+        'whitelistedPatches':len(spec['edits']),'startupDescriptorsPreserved':len(STARTUP_DESCRIPTORS[stock_base_name]),'deviceIO':False,
         'emuOnly':emu,'packagePayloads':shape['payloads'],**({'notForDevice':EMU_NOTICE,'release':label} if emu else {})}
 
 
@@ -722,8 +1002,9 @@ def no_carry_over(spec):
     """identityCarryOver once froze build.py's contribution to the identity so that a build.py edit kept an AP (the
     single-tree restructure and the TMG12 release build, both released with the build.py of their own tags). It is
     gone: a build.py edit is an ordinary change to a build input and is repinned. The key is refused, never ignored."""
-    assert 'identityCarryOver' not in spec, \
-        'build-inputs.json identityCarryOver is gone: build.py is hashed live; remove the key and repin after the reviewed change'
+    if 'identityCarryOver' in spec:
+        raise AssertionError('build-inputs.json identityCarryOver is gone: build.py is hashed live; '
+                             'remove the key and repin after the reviewed change')
 
 
 def load_spec():
@@ -795,6 +1076,52 @@ def compile_flags(spec, twin=0):
     return flags
 
 
+SHN_UNDEF, STB_GLOBAL, STT_FUNC = 0, 1, 2
+
+
+def elf_symbols(data):
+    """The symbol table of a 32-bit little-endian ELF (the linked module): ({section name: (address, size)}, rows), one
+    row (name, value, bind, type, section) per .symtab entry after the null one. section is the section's name, or its
+    index when that is not a section (SHN_UNDEF 0, SHN_ABS 0xfff1: a link.ld row)."""
+    if data[:6] != b'\x7fELF\x01\x01':
+        raise AssertionError('module ELF: not a 32-bit little-endian ELF')
+    shoff = struct.unpack_from('<I', data, 0x20)[0]
+    shentsize, shnum, shstrndx = struct.unpack_from('<HHH', data, 0x2e)
+    headers = [struct.unpack_from('<10I', data, shoff + i * shentsize) for i in range(shnum)]
+    def text(at):
+        return data[at:data.index(b'\0', at)].decode()
+    names = [text(headers[shstrndx][4] + h[0]) for h in headers]
+    sections, rows = {name: (h[3], h[5]) for name, h in zip(names, headers)}, []
+    for h in headers:
+        if h[1] == 2:   # SHT_SYMTAB; its sh_link is the string table
+            strings = headers[h[6]][4]
+            for at in range(h[4] + h[9], h[4] + h[5], h[9]):
+                name, value, _size, info, _other, index = struct.unpack_from('<IIIBBH', data, at)
+                rows.append((text(strings + name), value, info >> 4, info & 0xf, names[index] if 0 < index < shnum else index))
+    return sections, rows
+
+
+def module_functions(sections, rows, names):
+    """{name: address} of the module functions the edits branch to (each edit's target, and the module copy stock_<name>
+    of each Entry trampoline), from the module ELF's symbol table (elf_symbols; a Thumb function's value carries bit 0,
+    which branch() and decode() drop). Each name must have exactly one definition there, and that one global
+    (STB_GLOBAL), a function (STT_FUNC) and in the module's .text. So a static function of the same name in some
+    object, a second or weak definition, an object, or a link.ld row (absolute) is refused, and an after pin is never
+    computed from another function of that name. tests/stock_abi_test.py plants each of these."""
+    start, size = sections['.text']
+    out = {}
+    for name in names:
+        found = [r for r in rows if r[0] == name and r[4] != SHN_UNDEF]
+        if len(found) != 1:
+            raise AssertionError('module symbol %s: %d definitions, not exactly one' % (name, len(found)))
+        _name, value, bind, kind, section = found[0]
+        if not (bind == STB_GLOBAL and kind == STT_FUNC and section == '.text' and start <= value & ~1 < start + size):
+            raise AssertionError('module symbol %s: not a global function in the module .text (bind %d, type %d, section %s, '
+                                 'value %#x)' % (name, bind, kind, section, value))
+        out[name] = value
+    return out
+
+
 def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     spec = load_spec()
     emu = emu_only(spec)
@@ -813,10 +1140,14 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     core_identity(stock, base_name)
     # Every stock address in the tree (link.ld, edits, value sites) must be on this base; a mixed tree fails here.
     assert rebase_state() == base_name, 'tree addresses are not on stock ' + base_name
+    # The module starts at this base's stock AP end minus its 8-byte trailer (link.ld against the active table's record).
+    tree_module_start()
     # EMU-only stock addresses outside the rebase table: pinned bytes at each link symbol (none in a release tree).
     check_emu_overlay(spec, stock['nuttx_ap.bin'], emu)
-    # 1.0.6.11-only stock rows (no rebase table row): pinned bytes, unique in the pinned AP, a reason each.
+    # Base-only stock rows (no rebase table row): pinned bytes, unique in the pinned AP, a reason each.
     check_new_only(spec, stock['nuttx_ap.bin'])
+    # Every entry trampoline's displaced bytes run in the module: position independent, checked before any compile.
+    check_trampolines(spec)
     assert not out.exists(), 'Choose a fresh output directory'
     out.mkdir(parents=True)
     src = HERE / 'src'
@@ -860,6 +1191,15 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
         if len(fields) >= 3:
             symbols[fields[0]] = int(fields[2],16)
     (out/'symbols.json').write_text(json.dumps(symbols,indent=2)+'\n')
+    # The edits branch to global functions only (module_functions); llvm-nm's table above keeps one value per name
+    # (locals and link.ld rows included), so it serves the module bounds and symbols.json, never an edit's target.
+    branched = [e for e in spec['edits'] if e['kind'] != 'raw']
+    names = [e['target'] for e in branched] + ['stock_'+e['role'].removeprefix('Entry trampoline ')
+                                               for e in branched if e['role'].startswith('Entry trampoline ')]
+    functions = module_functions(*elf_symbols(elf.read_bytes()), names)
+    for name, value in functions.items():   # llvm-nm prints a Thumb function without its bit 0
+        if name not in symbols or symbols[name] != value & ~1:
+            raise AssertionError('module symbol %s: the ELF symbol table says %#x, llvm-nm %r' % (name, value, symbols.get(name)))
     run([llvm/'llvm-objcopy','-O','binary',elf,out/'module.bin'])
     module = (out/'module.bin').read_bytes()
     module_va = int(spec['moduleVA'],16)
@@ -869,9 +1209,10 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     pin(spec,'moduleSHA256',sha(module),out_pins)
     base = stock['nuttx_ap.bin']; at = module_va-FLASH
     assert at == len(base)-8, 'moduleVA must be the stock AP end minus its 8-byte trailer'
-    room = module_room(len(base), len(base)+len(module)+(-(len(base)+len(module))%4), module_va, len(module))
+    cap = ap_cap(base_name)
+    room = module_room(len(base), len(base)+len(module)+(-(len(base)+len(module))%4), module_va, len(module), cap)
     assert room['moduleHeadroom'] > 0, 'module %d bytes does not fit: %d bytes of room below the %d byte AP cap' % (
-        len(module), room['moduleRoom'], AP_CAP)
+        len(module), room['moduleRoom'], cap)
     assert room['partitionHeadroom'] > 0, 'module overruns the AP partition'
     ap = bytearray(base[:-8]) + bytearray(at-(len(base)-8)) + module
     ap += bytearray((-len(ap))%4) + base[-8:]
@@ -884,12 +1225,12 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
         if e['kind'] == 'raw':
             new = bytes.fromhex(e['after'])
         else:
-            target = symbols[e['target']]
+            target = functions[e['target']]
             new = branch(address,target,e['kind']=='bl') + bytes.fromhex('00bf')*e['pad']
             assert decode(address,new[:4]) == (e['kind'],target&~1)
             if e['role'].startswith('Entry trampoline '):
                 name = e['role'].removeprefix('Entry trampoline ')
-                trampoline = symbols['stock_'+name]&~1
+                trampoline = functions['stock_'+name]&~1
                 off = trampoline-module_va
                 assert 0 <= off <= len(module)-len(old)-4
                 assert module[off:off+len(old)] == old
@@ -897,13 +1238,13 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
         assert len(new) == len(old)
         pin(e,'after',new.hex(),out_pins,'edit %s after' % e['role'])
         ap[offset:offset+len(new)] = new
-    assert len(ap) < AP_CAP
-    assert AP_CAP - len(ap) == room['moduleHeadroom']
+    assert len(ap) < cap
+    assert cap - len(ap) == room['moduleHeadroom']
     pin(spec,'APBytes',len(ap),out_pins)
     pin(spec,'APSHA256',sha(ap),out_pins)
     stock['nuttx_ap.bin'] = bytes(ap)
     if 'bth' in spec:
-        stock['nuttx_bth.bin'] = build_bth(stock['nuttx_bth.bin'], spec['bth'], llvm, out, repin)
+        stock['nuttx_bth.bin'] = build_bth(stock['nuttx_bth.bin'], spec['bth'], llvm, out, repin, stock_base(spec))
     for row in rows:
         if row['Name'] in changed_payloads(spec):
             data = stock[row['Name']]; row.update(Size=len(data),Md5=sha(data,'md5'))

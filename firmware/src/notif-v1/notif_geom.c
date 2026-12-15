@@ -14,9 +14,10 @@
      pass, after the card build, at the end of show_item, in both show paths and two more; it is never called from
      inside a layout pass, and every stock caller that reads the card's coordinates after it runs a layout pass first
      (the layout's trace, both show paths, the hide path, and the dismiss pill's anchor maths).
-   - 'Call site notif_lift', the step's lv_obj_align(card, TOP_MID, 0, 8), reached only when the page's item copy has
-     +0x61 == 1. The thunk passes y 2 instead of 8 when the geometry applies; the slide-in reads the aligned y and
-     starts from minus the card's height, so it follows.
+   - 'Call site notif_lift', the step's lv_obj_align(card, TOP_MID, 0, 8), reached when the page's item copy has
+     +0x61 == 1 or, on 1.0.7.22, 4 (the kind-4 card). The thunk passes y 2 instead of 8 when the geometry applies,
+     which needs +0x61 == 1 (notif_card_lift_y tests it again), so a kind-4 card keeps y 8; the slide-in reads the
+     aligned y and starts from minus the card's height, so it follows.
 
    What the layout writes on every pass and this code reads back (GEOMETRY.md 1.2 to 1.4, read on the layout's bytes,
    which tests/notif_geom_image_test.py pins): the content bottom as the container's height; each label shown or hidden
@@ -40,27 +41,38 @@
    never reads the style back, so the layout's box and line count are the same with either line space.
 
    Stepped intensity (decomp dirty/emu/tmg23-notif design-tweaks/COST.md T1; the owner chose "dim app name and bell
-   only" on 2026-12-06): the app name label (+0x1f8) gets text colour lens-mid 0x007700 and the 24 px icon (+0x1e8, an
+   only" on 2026-12-06): the app name label (TIO_STOCK_NOTIF_CARD_APPNAME) gets text colour lens-mid 0x007700 and the 24
+   px icon (TIO_STOCK_NOTIF_CARD_ICON, an
    image: the bell, or the item's category icon; text colour does not reach it) gets opa 0x77, on every geometry pass,
    shown or hidden, so the two follow this pass's decision alone. The title, subtitle and body are not written: they keep
    stock's lens-full 0x00ff00. The display keeps the upper nibble of green, so the steps are 7 and 15 of 16 (the emulator
    shows grey 119 and 255). Stock gives all four labels lens-full once, in the label style function the card build calls
-   (0x108c_2204), and nothing in the card code writes their colour or the icon's opa after that (the census is in
-   tests/notif_geom_image_test.py, which pins it).
+   (tests/notif_geom_image_test.py pins it), and nothing in the card code or the kind-4 widget's code writes their
+   colour or the icon's opa after that (the census is in that test, which pins it).
 
    Nothing written here is read here, so running the geometry twice with no layout pass in between, or with one in
    between, gives the same objects (idempotent). Every geometry value written is written again by the next layout pass
    (for shown labels and a shown reply bar, the only ones touched for geometry) except four styles: the radius, which
-   only the card's create function sets (12); the body's text line space, which only the card build sets (6; the label
+   the page build gives the panel when it makes it (12; on 1.0.7.22 the kind-4 widget also writes it, below); the
+   body's text line space, which only the card build sets (6; the label
    style function before it sets 0 on all four labels, and no other stock code sets it on the body); the app name's text
    colour, which only the label style function sets (lens-full); and the icon's opa, which no stock code sets (255, the
    default). A card that does not take the geometry gets all four back here, so it is drawn exactly as stock draws it,
    and the page's labels, which stock builds once and reuses for every item, never keep lens-mid into a stock card.
 
+   The kind-4 widget (1.0.7.22; the card re-read NOTIF-CARD-10722-REREAD.md, R2-9; tests/notif_geom_image_test.py pins
+   its writers): on the first kind-4 show of a run it saves the panel's radius and sets 12, and at the head of the next
+   show_item of another kind, before the fill and this code, it writes the saved radius back. After a geometry card
+   (radius 0) a kind-4 card saves 0; the restore below, at that kind-4 card's align step, sets 12 and the icon's opa
+   back to 255, so took_geometry no longer holds. If G then turns false (or turned false before the kind-4 card), the
+   next card of another kind gets the saved 0 back and this code writes nothing: square corners from then on, a
+   cosmetic defect that needs a G true-to-false change and a kind-4 card in one boot. With G true throughout it does not
+   occur. A fix waits for an emulator observation of that sequence.
+
    When it applies (notif_geom_applies): the top card only (the page's item copy, written by the show handler on every
-   path to show_item, has +0x60 != 0 and +0x61 == 1: the same test the align step makes for TOP_MID and the language
-   callback makes before it re-runs the layout); so suggestion items (+0x61 == 2, show_item's suggestion predicate) and
-   any other centred card keep stock. Then the panel must be 524 (stock layout) or 532 (this code) wide, which leaves
+   path to show_item, has +0x60 != 0 and +0x61 == 1: the test the language callback makes before it re-runs the layout;
+   the align step puts kind 1 and, on 1.0.7.22, kind 4 at TOP_MID); so suggestion items (+0x61 == 2, show_item's
+   suggestion predicate), kind-4 cards and any other centred card keep stock. Then the panel must be 524 (stock layout) or 532 (this code) wide, which leaves
    out smartflight (472) and anything unknown; the container must be shown (the smartflight widget hides it); and at
    least one text label must be shown (the empty card keeps stock). Each pointer is checked before use. The thunks run
    on the LVGL thread inside stock's own calls; nothing is allocated and nothing is kept.
@@ -86,29 +98,31 @@
 #include "notif-v1/notif_geom.h"
 #include "notif-v1/notif_stock.h"
 #include "notif-v1/notif_card.h"
+#include "notif-v1/notif_page.h"
 #include "common-v1/tio_ui.h"
 
 _Static_assert(NOTIF_GEOM_APP_COLOR == TIO_LENS_MID && NOTIF_GEOM_STOCK_COLOR == TIO_LENS_FULL,
                "the card's two steps are the design system's lens-mid and lens-full");
 
 enum {
-  PAGE_CARD = 0x48,        /* the card object (the align step's r0) */
-  PAGE_ITEM_ON = 0x60,     /* the current item copy's +4 (non-zero for a card shown) */
-  PAGE_ITEM_MODE = 0x61,   /* its +5: 1 = the top card (TOP_MID), 2 = a suggestion item */
-  PAGE_PANEL = 0x1e0,
-  PAGE_CONTAINER = 0x1e4,
-  PAGE_ICON = 0x1e8,       /* the 24 px icon, an image (the card build's lv_image_create on the panel) */
-  PAGE_TITLE = 0x1ec,
-  PAGE_SUBTITLE = 0x1f0,
-  PAGE_DIVIDER = 0x1f4,
-  PAGE_APPNAME = 0x1f8,
-  PAGE_BODY = 0x1fc,
-  PAGE_REPLY = 0x200,
+  PAGE_CARD = TIO_STOCK_NOTIF_CARD_OBJ,         /* the card object (the align step's r0) */
+  PAGE_ITEM_ON = TIO_STOCK_NOTIF_CARD_VALID,    /* the current item copy's +4 (non-zero for a card shown) */
+  PAGE_ITEM_MODE = TIO_STOCK_NOTIF_CARD_KIND,   /* its +5: 1 = the top card (TOP_MID), 2 = a suggestion item (1.0.7.22: 4 is
+                                                   also TOP_MID; only 1 takes the geometry) */
+  PAGE_PANEL = NOTIF_PAGE_PANEL,   /* the card objects: stock_layout.h's offsets, through notif_page.h */
+  PAGE_CONTAINER = NOTIF_PAGE_CONTAINER,
+  PAGE_ICON = NOTIF_PAGE_ICON,     /* the 24 px icon, an image (the card build's lv_image_create on the panel) */
+  PAGE_TITLE = NOTIF_PAGE_TITLE,
+  PAGE_SUBTITLE = NOTIF_PAGE_SUBTITLE,
+  PAGE_DIVIDER = NOTIF_PAGE_DIVIDER,
+  PAGE_APPNAME = NOTIF_PAGE_APPNAME,
+  PAGE_BODY = NOTIF_PAGE_BODY,
+  PAGE_REPLY = NOTIF_PAGE_REPLY,
 };
 #define REPLY_GAP 8               /* reply bar y = panel height + 8, as the layout puts it */
 #define REPLY_EXTRA 34            /* the card grows by 34 with a reply bar, as in the layout */
 #define SEL_MAIN 0u               /* main part, default state */
-#define STOCK_RADIUS 12           /* the panel radius the card's create function sets, once */
+#define STOCK_RADIUS 12           /* the panel radius the page build gives the panel (1.0.7.22: the kind-4 widget too) */
 #define PART_MAIN 0u              /* the part stock's style getter is asked for (notif_card.c) */
 #define STYLE_OPA 0x5fu           /* the opa style property: the value lv_obj_set_style_opa (menu_opa) passes */
 
@@ -171,7 +185,7 @@ void notif_card_geometry(void *card, uint8_t *page)
   if (!on) {
     /* stock: the radius, the body's line space, the app name's colour and the icon's opa are the four styles the
        layout does not write again, so a card that keeps stock after one that took the geometry gets back the radius
-       the card's create function gave the panel and the line space the card build gave the body here, and stock's
+       the page build gave the panel and the line space the card build gave the body here, and stock's
        colour and opa from intensity() above */
     if (panel) tio_lv_obj_set_style_radius(panel, STOCK_RADIUS, SEL_MAIN);
     void *stock_body = field(page, PAGE_BODY);

@@ -29,22 +29,53 @@
 #include "tb_check.h"
 #include "tb_mainlay.h"
 #include "../focus-v1/tile_live.h"
+/* Stock base (port to 1.0.7.22). TD_STOCK_10722 (build.py stock_defines) selects the 1.0.7.22 values beside the 1.0.6.11
+ * ones below; undefined or 0 keeps every 1.0.6.11 value. Each 1.0.7.22 value was read from both AP images (private notes,
+ * port-1/board-emu-v2/PORT.md). */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define TB_STOCK_BOARD_BYTES 0x2c8u         /* 1.0.7.22: ensureBoardView mov.w r0,#0x2c8 */
+#else
 #define TB_STOCK_BOARD_BYTES 0x2c0u      /* ensureBoardView allocates the stock BoardView with mov.w r0,#0x2c0 */
+#endif
 #define TB_STOCK_BOARD_ROOT 0x18u        /* BoardView: its LVGL root (init stores it, show and the destructor read it) */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define TB_STOCK_BOARD_DEAD 0x221u         /* 1.0.7.22: the key handler gate reads +0x221 (and +0x220, +0x240) */
+#else
 #define TB_STOCK_BOARD_DEAD 0x219u       /* BoardView byte: 1 = destroying or root deleted (destructor, root DELETE callback), 0 after init */
+#endif
 #define TB_STOCK_MANAGER_BOARD 0x4u      /* view manager: the BoardView, created lazily by ensureBoardView */
 #define TB_STOCK_STATE_BOARD 0u          /* view manager state while the board is the launcher's view */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define TB_STOCK_SNAPSHOT_BYTES 0x15cu        /* 1.0.7.22: getSnapshot clears and fills 0x15c bytes */
+#else
 #define TB_STOCK_SNAPSHOT_BYTES 0xf8u    /* DashboardManager getSnapshot clears and fills this many bytes */
+#endif
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define TB_STOCK_SNAPSHOT_TODO 9u         /* 1.0.7.22: the data copy starts at +0x10: todo vector (ds+0x120) */
+#else
 #define TB_STOCK_SNAPSHOT_TODO 8u        /* snapshot word: address of the todo vector (data snapshot +0x14) */
+#endif
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define TB_STOCK_SNAPSHOT_SCHEDULE 10u        /* 1.0.7.22: schedule vector (ds+0x150) */
+#else
 #define TB_STOCK_SNAPSHOT_SCHEDULE 9u    /* snapshot word: address of the schedule vector (data snapshot +0x18) */
+#endif
 #define TB_STOCK_TODO_STRIDE 0x38u       /* todo element size */
 #define TB_STOCK_SCHEDULE_STRIDE 0x40u   /* schedule element size (SchedulePersistence_Save walks it with lsl #6) */
 #define TB_STOCK_ROW_TITLE 0x8u          /* the title string inside an element (libc++ std::string) */
 /* Stage 4c (C4; feasibility/data.md (c), confirmed-static): snapshot word 4 points at the current weather (ds+0x48): the
  * place (libc++ std::string) at +0, the temperature (int32, as stock stores it) at +0xc, the icon code (int32) at +0x10; the
  * weather status record's generation is the snapshot word at +0xe4. */
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define TB_STOCK_SNAPSHOT_WEATHER 5u         /* 1.0.7.22: current weather (ds+0x48) */
+#else
 #define TB_STOCK_SNAPSHOT_WEATHER 4u     /* snapshot word: address of the current weather */
+#endif
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define TB_STOCK_SNAPSHOT_WX_GEN 80u         /* 1.0.7.22: +0x140: record 0x64 (ds+0x30) moved from +0xd8 to +0x134 */
+#else
 #define TB_STOCK_SNAPSHOT_WX_GEN 57u     /* snapshot word +0xe4: the weather generation (ds+0x38) */
+#endif
 #define TB_STOCK_WX_PLACE 0x0u           /* the place string inside the current weather */
 #define TB_STOCK_WX_TEMP 0xcu            /* the temperature */
 #define TB_STOCK_WX_ICON 0x10u           /* the icon code */
@@ -54,6 +85,8 @@
 #define TB_STOCK_SCHED_END 0x1cu         /* endTime: u32 seconds since 1970, UTC */
 #define TB_STOCK_SCHED_OFFSET 0x2cu      /* localTimeOffset: int32 seconds east of UTC */
 #define TB_STOCK_SCHED_TOMORROW 0x30u    /* isTomorrowSchedule: byte */
+/* 1.0.7.22: the same WX_*, SCHED_*, stride and title values (port-1 DESIGN-BOARD-F9: the weather parser, stock's own
+ * snapshot reader, the slots' clear and assign). The weather member grew at its end; the slots keep the vector at +0 */
 /* The 32-bit libc++ layouts the stock data uses (named here for tools/check_layout.py, which refuses literal offsets). */
 #define TB_STD_STRING_SHORT_DATA 1u      /* std::string short form: byte 0 = size << 1, the bytes follow */
 #define TB_STD_STRING_LONG_SIZE 4u       /* std::string long form (byte 0 bit 0 set): the size word */
@@ -207,11 +240,15 @@ enum { TB_HOLD_IDLE, TB_HOLD_ARMED, TB_HOLD_OPENING };   /* the tail byte `hold`
 #define TB_TAIL_OFFSET ((TB_STOCK_BOARD_BYTES+_Alignof(TBTail)-1u)&~(_Alignof(TBTail)-1u))
 #define TB_TAIL_END (TB_TAIL_OFFSET+sizeof(TBTail))
 #define TB_TAIL_BYTES 112u
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#define TB_ALLOC_BYTES 0x338u         /* 1.0.7.22: 0x2c8 + the 112-byte tail; edit '816-byte board allocation' */
+#else
 #define TB_ALLOC_BYTES 0x330u            /* build-inputs.json edit '816-byte board allocation' (0x328 in stage 4a, 0x320 in stage 3, 0x318 in stage 2, 0x300 in stage 1, 0x2e8 with BOARD2) */
+#endif
 #define TB_TIMER_CHILD_NONE 0xffu
 #if UINTPTR_MAX==0xffffffffu
 _Static_assert(TB_TAIL_OFFSET==TB_STOCK_BOARD_BYTES&&sizeof(TBTail)==TB_TAIL_BYTES&&TB_TAIL_END==TB_ALLOC_BYTES,
-               "32-bit target: 112-byte tail right after the 0x2c0-byte stock BoardView, allocation 0x330");
+               "32-bit target: 112-byte tail right after the stock BoardView (0x2c0, 1.0.7.22 0x2c8), allocation 0x330 (0x338)");
 _Static_assert(offsetof(TBTail,live_sig)==104u&&offsetof(TBTail,live_set)==108u&&offsetof(TBTail,timer_child)==110u&&
                offsetof(TBTail,rec_s)==111u,"32-bit target: stage 4c fields (section C8)");
 _Static_assert(offsetof(TBTail,serial)==96u&&offsetof(TBTail,layer)==100u&&offsetof(TBTail,hold)==101u&&

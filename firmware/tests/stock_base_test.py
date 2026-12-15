@@ -1,17 +1,20 @@
 """The stock base is selectable and never mixed: build.py derives every version label from stockBase, refuses a
 stock set whose AP, APC1 and BTH come from different builds, refuses a stock ZIP whose package shape is not its
-base's, and refuses a tree whose addresses are on another base. The three stock ZIPs are read for real: 1.0.5.5 and
-1.0.5.12 from the repository, 1.0.6.11 (the canonical members ZIP) from $TURBO_INPUTS, which must be exported.
+base's, and refuses a tree whose addresses are on another base. The four stock ZIPs are read for real: 1.0.5.5 and
+1.0.5.12 from the repository, 1.0.6.11 (the canonical members ZIP) and 1.0.7.22 (the official ZIP) from $TURBO_INPUTS,
+which must be exported.
 It also covers stock_zip.py's refusals and a format-2 rebase round trip, both in temp dirs only."""
 from pathlib import Path
 import contextlib,copy,hashlib,importlib.util,io,json,os,shutil,struct,tempfile,zipfile
 FW=Path(__file__).resolve().parents[1]
 ROOT=FW.parent
-BASES=('1.0.5.5','1.0.5.12','1.0.6.11')
+BASES=('1.0.5.5','1.0.5.12','1.0.6.11','1.0.7.22')
+DEFINED=BASES   # build.DEFINE_BASES: the defines every build carries, one of them 1
 # The repository stock ZIPs, written here on their own; build.stock_zip_path must agree. 1.0.6.11 is under $TURBO_INPUTS.
 STOCK={'1.0.5.5':ROOT/'firmware-research/strix-1.0.5.5/stock/Strix-OS-1.0.5.5-original.zip',
        '1.0.5.12':ROOT/'firmware-research/strix-1.0.5.12/stock/Strix-OS-1.0.5.12-original.zip'}
 CANONICAL='tmg12-emu/stock/Strix-OS-1.0.6.11-members-canonical.zip'
+OFFICIAL_10722='stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip'   # under $TURBO_INPUTS, never in the repository
 MAKE='create it with: python3 -I firmware/tools/stock_zip.py build --base 1.0.6.11 --members DIR --out "$TURBO_INPUTS/%s"'%CANONICAL
 def sha(data):return hashlib.sha256(data).hexdigest()
 def load(path,name):
@@ -96,10 +99,28 @@ def main():
     assert build.stock_versions('1.0.6.11')=={'SW_VER':'Strix OS 1.0.6','BUILD_VER':'11'}
     assert build.stock_versions('1.0.5.12')=={'SW_VER':'Strix OS 1.0.5','BUILD_VER':'12'}
     assert build.stock_versions('1.0.5.5')=={'SW_VER':'Strix OS 1.0.5','BUILD_VER':'5'}
+    assert build.DEFINE_BASES==DEFINED
     for b in BASES:
         flags=build.stock_defines(b)
         assert flags.count('-DTD_STOCK_%s=1'%b.replace('.',''))==1 and sum(f.endswith('=1') for f in flags)==1
-        assert sorted(flags)==sorted(['-DTD_STOCK_10412=0']+['-DTD_STOCK_%s=%d'%(x.replace('.',''),x==b) for x in BASES]),flags
+        assert flags==['-DTD_STOCK_10412=0']+['-DTD_STOCK_%s=%d'%(x.replace('.',''),x==b) for x in DEFINED]+(
+            [] if b in DEFINED else ['-DTD_STOCK_%s=1'%b.replace('.','')]),flags
+    refused(lambda:build.stock_defines('1.0.5.6'),'defines of an unknown base')
+    # 1.0.7.22 has no phone release: a tree on it must be emuOnly. Its AP cap is its own (the 1.0.6.11 module does not fit
+    # under 9,600,000 there), and it stays below the AP partition less the 8-byte trailer.
+    refused(lambda:build.emu_only({'stockBase':'1.0.7.22'}),'a 1.0.7.22 tree that is not emuOnly','emuOnly:')
+    assert build.emu_only({'stockBase':'1.0.7.22','emuOnly':True}) is True
+    assert [build.ap_cap(b) for b in BASES]==[9_600_000]*3+[10_240_000] and set(build.STARTUP_DESCRIPTORS)==set(BASES)
+    assert build.PARTITION_END-build.FLASH==10_420_224-8 and build.ap_cap('1.0.7.22')<build.PARTITION_END-build.FLASH
+    # The module address rule (build.module_start): FLASH + stock AP bytes - 8. Each base's address is the active table's own
+    # record (rebase_apply scans tests/ over both bases' AP windows, so no stock address is typed here); 7,967,244 and
+    # 9,258,876 bytes are the 1.0.6.11 and 1.0.7.22 stock APs.
+    line=lambda va:'SECTIONS {\n . = %s;\n __module_start = .;\n}\n'%va;rec=table['bases']['1.0.6.11'];rec7=table['bases']['1.0.7.22']
+    assert rec['stockAPBytes']==7_967_244 and build.module_start(line(rec['moduleVA']),7_967_244,'1.0.6.11')==int(rec['moduleVA'],16)
+    assert rec7['stockAPBytes']==9_258_876 and build.module_start(line(rec7['moduleVA']),9_258_876,'1.0.7.22')==int(rec7['moduleVA'],16)
+    refused(lambda:build.module_start(line(rec['moduleVA']),9_258_876,'1.0.7.22'),'a link.ld start that is not the base\'s','link.ld module start')
+    refused(lambda:build.module_start(line(rec7['moduleVA'])*2,9_258_876,'1.0.7.22'),'two module start lines','link.ld: 2 module start lines')
+    assert build.tree_module_start()==int(table['moduleVA'][rebase.column(table,base)],16)
     refused(lambda:build.stock_base({'stockBase':'1.0.5.6'}),'unknown stock base')
     refused(lambda:build.stock_base({}),'missing stock base')
     # emuOnly: the tree's own value is read as written. 1.0.6.11 is a phone release base (TMG12 release build), so a
@@ -120,6 +141,7 @@ def main():
     for b,path in STOCK.items():assert Path(build.stock_zip_path(b)).resolve()==path.resolve(),b
     with tempfile.TemporaryDirectory(prefix='stock-base-inputs-') as tmp:
         assert Path(build.stock_zip_path('1.0.6.11',Path(tmp)))==Path(tmp)/CANONICAL
+        assert Path(build.stock_zip_path('1.0.7.22',Path(tmp)))==Path(tmp)/OFFICIAL_10722
     saved=os.environ.pop('TURBO_INPUTS',None)
     try:refused(lambda:build.stock_zip_path('1.0.6.11'),'1.0.6.11 stock with no TURBO_INPUTS','TURBO_INPUTS is not set')
     finally:
@@ -127,21 +149,28 @@ def main():
     paths={b:stock_path(build,b) for b in BASES}
     # Each stock ZIP through safe_zip with its pin (old table bases for 1.0.5.x, stock_zip.pinned for 1.0.6.11),
     # then its shape, cores, members and (1.0.6.11) manifest hash.
-    pins={b:old['bases'][b]['stockZIP'] for b in BASES[:2]};pins['1.0.6.11']=six['container']['sha256']
+    seven=sz.pinned('1.0.7.22');assert '1.0.7.22' not in sz.PINS,'1.0.7.22 is an official ZIP, not a canonical one'
+    pins={b:old['bases'][b]['stockZIP'] for b in BASES[:2]};pins['1.0.6.11']=six['container']['sha256'];pins['1.0.7.22']=seven['container']['sha256']
     names={b:sorted(old['bases'][b]['stockMembers']) for b in BASES[:2]};names['1.0.6.11']=sorted(n for n in six['members'] if n!='OtaFileInfo.json')
+    names['1.0.7.22']=sorted(n for n in seven['members'] if n!='OtaFileInfo.json')
     files,revs={},set()
     for b in BASES:
         raw=paths[b].read_bytes();assert sha(raw)==pins[b],b
         if b=='1.0.6.11':assert len(raw)==six['container']['bytes']
+        if b=='1.0.7.22':assert len(raw)==seven['container']['bytes']
         files[b],rows=build.safe_zip(paths[b],pins[b],b)
         shape=build.package_shape(b);n=len(names[b])
         assert shape['base']==b and sorted(shape['payloads'])==names[b] and (shape['manifestRows'],shape['archiveEntries'],shape['unchangedPayloads'])==(n,n+1,n-1),(b,shape)
-        assert (shape['container'],shape['phoneRelease'])==(('canonical-members',True) if b=='1.0.6.11' else ('official',True)),(b,shape)
+        assert (shape['container'],shape['phoneRelease'])==(('canonical-members',True) if b=='1.0.6.11' else ('official',b!='1.0.7.22')),(b,shape)
         assert sorted(files[b])==sorted(names[b]+['OtaFileInfo.json']) and sorted(r['Name'] for r in rows)==names[b],b
         cores=build.core_identity(files[b],b)
         assert cores['buildVer']==b.rsplit('.',1)[1];revs.add(cores['revInfo'])
     assert names['1.0.5.5']==names['1.0.5.12'] and set(names['1.0.6.11'])^set(names['1.0.5.12'])=={'rives.bin','amap_rtos_sdk','nuttx_ota.bin'}
-    assert len(revs)==3,revs
+    assert set(names['1.0.7.22'])^set(names['1.0.6.11'])=={'com.rayneo.gold_miner.rnp','com.rayneo.mini_block.rnp','com.rayneo.virtual_pet.rnp'}
+    assert len(revs)==4,revs
+    # 1.0.7.22: every member and the manifest are the OFFICIAL pins; an official base needs no manifest pin of its own.
+    assert {n:sha(d) for n,d in files['1.0.7.22'].items()}==seven['members']
+    build.check_stock_members(files['1.0.7.22'],{'stockMembers':{n:h for n,h in seven['members'].items() if n!='OtaFileInfo.json'}},'1.0.7.22')
     # The pinned members of each base are exactly that stock ZIP's members (the no-base call form only fits 1.0.5.x).
     for b in BASES[:2]:
         build.check_stock_members(files[b],{'stockMembers':old['bases'][b]['stockMembers']},b)
@@ -181,7 +210,7 @@ def main():
         ap=files[b]['nuttx_ap.bin'];src,end,dst=struct.unpack_from('<3I',ap,0x674)
         deltas[b]=rebase.data_file_delta(ap);assert deltas[b]==dst-(src-build.FLASH),b
         bad=bytearray(ap);bad[0x674+8]^=1;refused(lambda:rebase.data_file_delta(bytes(bad)),'data copy descriptor with dst changed, '+b)
-    assert deltas==dict(zip(BASES,(0x17fbfe44,0x17fbfe44,0x17fbf49c))),deltas
+    assert deltas==dict(zip(BASES,(0x17fbfe44,0x17fbfe44,0x17fbf49c,0x17fbf1e0))),deltas
     with tempfile.TemporaryDirectory(prefix='stock-base-shape-') as tmp:
         tmp=Path(tmp)
         # Package shape: same-count renames and drop+add, another base's real ZIP and folder-prefixed names are refused
@@ -189,7 +218,7 @@ def main():
         for b in BASES:
             f=files[b];own=lambda p:build.safe_zip(p,sha(p.read_bytes()),b)
             own(repack(tmp/(b+'-same.zip'),f))
-            moved='nuttx_ota.bin' if b=='1.0.6.11' else 'rives.bin'
+            moved='nuttx_ota.bin' if b in ('1.0.6.11','1.0.7.22') else 'rives.bin'
             refused(lambda:own(repack(tmp/(b+'-rename.zip'),f,rename={moved:moved.replace('.bin','2.bin')})),b+' payload renamed','package shape:')
             refused(lambda:own(repack(tmp/(b+'-swap.zip'),f,drop=('lotties.bin',),add={'unknown_payload.bin':b'\0'*64})),b+' row dropped and unknown added','package shape:')
             for o in BASES:
@@ -283,18 +312,33 @@ def main():
             names={r['symbol'] for r in only['linkld']};ld=tree/'link.ld'
             ld.write_text(''.join(l for l in ld.read_text().splitlines(True) if l.split(' = ')[0].strip() not in names))
             assert rebase.tree_state(tree,table)==base,'the tree without its newOnly rows is not on '+base
-        # Format-2 round trip. Before the 1.0.6.11 table is committed, a synthetic one made from the old table;
-        # after, the committed one. The second table is active, the tree moves there and back byte for byte, and a
-        # wrong pad or raw after in the table is reported.
-        target=tree/'baseline'/rebase.TABLES[1][2];kind='committed'
+        # An edit whose kind is not its table row's (format 2: bw, bl or raw, the same on both bases) makes the tree on
+        # neither base, and --write to the other base refuses it before writing anything.
+        flipped=None
+        if table['format']=='turboio-rebase-2':
+            assert all(r.get('kind') in ('bw','bl','raw') for r in table['edits']),'a format-2 edit row without a kind'
+            flipped=next(r for r in table['edits'] if r['kind'] in ('bw','bl'))['role']
+            path=tree/'build-inputs.json';saved=path.read_bytes();bi=json.loads(saved)
+            e=next(x for x in bi['edits'] if x['role']==flipped);e['kind']={'bw':'bl','bl':'bw'}[e['kind']]
+            path.write_text(json.dumps(bi,indent=2)+'\n');flip=path.read_bytes()
+            refused(lambda:rebase.tree_state(tree,table),'edit %r with its kind flipped'%flipped)
+            assert any(p.startswith('edit %r kind '%flipped) for p in rebase.problems(tree,table,base)),'kind flip of %r not reported'%flipped
+            refused(lambda:rebase.write(tree,table,table['to'] if base==table['from'] else table['from']),'--write of a flipped kind',flipped+': kind ')
+            assert path.read_bytes()==flip,'a refused --write changed build-inputs.json'
+            path.write_bytes(saved);assert rebase.tree_state(tree,table)==base
+        # Format-2 round trip on the active table: before the 1.0.6.11 table was committed, a synthetic one made from the
+        # old table; since, the committed active one (the last of the chain, today 1.0.6.11 to 1.0.7.22). The tree moves
+        # to the active table's other base and back byte for byte, and a wrong pad in the table (and a wrong raw after,
+        # when the table has a raw edit) is reported on 1.0.6.11.
+        n=max(len(chain),2);target=tree/'baseline'/rebase.TABLES[n-1][2];kind='committed'
         if len(chain)==1:
             kind='synthetic';taken={int(m.group(1),16) for _,text in rebase.scanned_files(tree) for m in rebase.HEX.finditer(text)}
             taken|={int(r[c],16) for r in old['linkld']+old['values']+old['stockAbiRanges'] for c in ('old','new')}
             taken|={int(e[c+'Address'],16) for e in old['edits'] for c in ('old','new')}|{int(t,16) for t in old['notStock']}
             target.write_text(json.dumps(synthetic(rebase,old,spec,six,(new['nuttx_ap.bin'],six_files['nuttx_ap.bin']),taken),indent=1)+'\n')
-        assert rebase.active_table_path(tree)==target and len(rebase.table_chain(tree))==2
+        assert rebase.active_table_path(tree)==target and len(rebase.table_chain(tree))==n
         two=rebase.load_table(fw=tree);assert two['format']=='turboio-rebase-2' and rebase.tree_state(tree)==base
-        before=snapshot(tree);there='1.0.6.11' if base=='1.0.5.12' else '1.0.5.12'
+        before=snapshot(tree);there=two['to'] if base==two['from'] else two['from']
         rebase.write(tree,two,there);assert rebase.problems(tree,two,there)==[] and rebase.tree_state(tree)==there
         rebase.write(tree,two,base);after=snapshot(tree)
         assert after==before,'round trip changed: '+', '.join(p for p in sorted(set(before)|set(after)) if before.get(p)!=after.get(p))
@@ -305,8 +349,9 @@ def main():
             longer=[e for e in two['edits'] if len(e['newBefore'])!=len(e['oldBefore'])];assert len(longer)==1 and longer[0]['newPad']==1
             assert [(e['pad'],e['before']) for e in moved['edits'] if e['role']==longer[0]['role']]==[(1,longer[0]['newBefore'])]
             assert [e['after'] for e in moved['edits'] if e['kind']=='raw']==[e['after'] for e in spec['edits'] if e['kind']=='raw']
-        padded=next((e for e in two['edits'] if e['newPad']!=e['oldPad']),two['edits'][0]);raw=next(e for e in two['edits'] if 'newAfter' in e)
-        for role,key,value in ((padded['role'],'newPad',padded['newPad']+1),(raw['role'],'newAfter','%02x'%(int(raw['newAfter'][:2],16)^2)+raw['newAfter'][2:])):
+        six=rebase.column(two,'1.0.6.11');padded=next((e for e in two['edits'] if e['newPad']!=e['oldPad']),two['edits'][0])
+        raw=next((e for e in two['edits'] if six+'After' in e),None)
+        for role,key,value in [(padded['role'],six+'Pad',padded[six+'Pad']+1)]+([(raw['role'],six+'After','%02x'%(int(raw[six+'After'][:2],16)^2)+raw[six+'After'][2:])] if raw else []):
             bad=copy.deepcopy(two);next(e for e in bad['edits'] if e['role']==role)[key]=value
             assert any(repr(role) in p for p in rebase.problems(tree,bad,'1.0.6.11')),'%s %s not reported'%(role,key)
         # A placeholder table with a wrong format, or with rejected rows, is refused.
@@ -315,9 +360,10 @@ def main():
             target.write_text(json.dumps({**json.loads(good),key:value}))
             refused(lambda:rebase.load_table(fw=tree),'table with %s %r'%(key,value));refused(lambda:rebase.table_chain(tree),'chain with %s %r'%(key,value))
         target.write_text(good)
-    print('PASS stock base: three bases (labels, defines, stock ZIP paths), package shapes by name (rename, drop+add, other base, folder prefix), '
+    print('PASS stock base: four bases (labels, defines, stock ZIP paths), package shapes by name (rename, drop+add, other base, folder prefix), '
           'mixed cores refused (AP/APC1/BTH, REV_INFO, every base pair), members and 1.0.6.11 manifest pinned, data copy deltas, '
-          'stock_zip.py refusals (case-variant --out: %s) and byte-identical build, %s format-2 round trip, stale and unknown stock-window addresses refused, tree wholly on %s%s'%(
-          ', '.join(case_ran) or 'skipped, case-sensitive disk',kind,base,
+          'stock_zip.py refusals (case-variant --out: %s) and byte-identical build, %s format-2 round trip, stale and unknown stock-window addresses refused%s, tree wholly on %s%s'%(
+          ', '.join(case_ran) or 'skipped, case-sensitive disk',kind,
+          ', an edit kind flipped (%s) refused by --check and --write'%flipped if flipped else '',base,
           '; newOnly: on %s only, --write refused, round trip on the tree without its %d newOnly rows'%(base,len(only['linkld'])+len(only['edits'])) if only else ''))
 if __name__=='__main__':main()

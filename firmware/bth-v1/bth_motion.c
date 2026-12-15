@@ -9,6 +9,7 @@
  * previous window, or sigma is above 0.05 m/s^2 (rotation keeps |accel| constant, so the per-axis test is the main
  * one). Moving, and 30 s or more after the last "motion seen", one message goes to the AP; nothing while still.
  * Bars are provisional (device calibration). */
+#include "bth_profile.h"
 #include "bth_state.h"
 #include "lock_motion_wire.h"
 #include <stdint.h>
@@ -23,7 +24,7 @@ void bth_free(void *p);
 int bth_neck_send(void *msg);                      /* queues msg for the AP; 0 = queued (ownership passes), else not */
 int bth_motion_body(int clk,struct bth_timespec *ts,const uint8_t *caller_sp);
 
-#define BATCH 0xf0
+#define BATCH BTH_BATCH   /* the batch's offset from the caller's sp: 0xf0 on 1.0.6.11, 0xf8 on 1.0.7.22 (bth_profile.h) */
 #define BATCH_COUNT 0x00
 #define BATCH_FIRST 0x18
 #define BATCH_LAST 0x24

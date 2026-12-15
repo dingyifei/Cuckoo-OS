@@ -60,6 +60,7 @@
 #include "notif-v1/notif_card.h"
 #include "notif-v1/notif_card_up.h"   /* TIO_HOLD_FAULT_TEST (its default and emuOnly fence): fault point 3 below */
 #include "notif-v1/notif_stock.h"
+#include "notif-v1/notif_page.h"
 #include "font-v1/font_test.h"
 
 /* lock-v1/lock_native.c: the card font's slot in the lock's heap state, UI thread; NULL before the lock exists. */
@@ -69,10 +70,10 @@ extern void native_log(unsigned, unsigned, unsigned, unsigned, const char *, ...
 #endif
 
 enum {
-  PAGE_TITLE = 0x1ec,      /* the card's four text labels in the stock page (the label style function's four callers in */
-  PAGE_SUBTITLE = 0x1f0,   /* the card build store them here; the layout reads them from here); notif_geom.c names the */
-  PAGE_APPNAME = 0x1f8,    /* same fields */
-  PAGE_BODY = 0x1fc,
+  PAGE_TITLE = NOTIF_PAGE_TITLE,         /* the card's four text labels in the stock page (the label style function's four */
+  PAGE_SUBTITLE = NOTIF_PAGE_SUBTITLE,   /* callers in the card build store them here; the layout reads them from here); */
+  PAGE_APPNAME = NOTIF_PAGE_APPNAME,     /* notif_geom.c names the same fields; the offsets are stock_layout.h's, */
+  PAGE_BODY = NOTIF_PAGE_BODY,           /* through notif_page.h */
 };
 #define SEL_MAIN 0u               /* selector 0 (main part, default state), as stock's own font call */
 #define PART_MAIN 0u              /* the part stock's getter is asked for: main (it adds the label's state itself) */

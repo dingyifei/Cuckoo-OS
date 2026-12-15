@@ -10,6 +10,7 @@ fault right after G at its layout font site, notif_card.c, tmg23n(9)'s Gfault-ca
 integration) compile only in an emuOnly tree, and each then holds its fault's log line in its own file and in no other; in a tree that is not emuOnly every nonzero
 value fails with the header's #error; an unknown value fails in both. A proof-run image sets the switch by editing its
 #define default in a scratch copy of the tree, which reaches the same preprocessor test as -D does here."""
+import importlib.util
 import pathlib
 import subprocess
 import sys
@@ -17,11 +18,20 @@ import tempfile
 
 FW = pathlib.Path(__file__).resolve().parents[1]
 SRC = FW / 'src'
+
+
+def base_defines():
+    """The tree's stock base defines (tests/host_layout.py: build.py's TD_STOCK_* for build-inputs.json stockBase)."""
+    spec = importlib.util.spec_from_file_location('card_fault_switch_host_layout', FW / 'tests' / 'host_layout.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.defines()
+
+
 FLAGS = ['--target=arm-none-eabi', '-mcpu=cortex-m33', '-mthumb', '-mfloat-abi=hard', '-mfpu=fpv5-sp-d16',
          '-ffreestanding', '-fno-builtin', '-Os', '-Wall', '-Wextra', '-Werror',
          '-I', str(SRC), '-I', str(SRC / 'app-runtime-v1/arm-include'), '-I', str(FW / 'include'),
-         '-include', str(SRC / 'firmware_profile.h'),
-         '-DTD_STOCK_10412=0', '-DTD_STOCK_1055=0', '-DTD_STOCK_10512=0', '-DTD_STOCK_10611=1']
+         '-include', str(SRC / 'firmware_profile.h'), *base_defines()]
 FILES = ('notif-v1/notif_scroll.c', 'notif-v1/notif_card_up.c', 'lock-v1/lock_native.c', 'notif-v1/notif_card.c')
 POINT = {'1': 'lock-v1/lock_native.c', '2': 'notif-v1/notif_scroll.c', '3': 'notif-v1/notif_card.c'}   # each value's fault
 REFUSED = 'TIO_HOLD_FAULT_TEST is an emulator test switch: refused unless the tree is emuOnly'

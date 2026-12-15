@@ -8,7 +8,7 @@
  * applyDashboardUpdate wrapper returns stock's pointer and leaves stock's result record exactly as stock wrote it, success
  * or failure; that our root and tick die with the stock root; that a dead board gets only stock behaviour; the default
  * vm-chain entry declines. port_stock_new mallocs exactly what it is asked for and the snapshot stub writes the last of
- * the 0xf8 bytes, so AddressSanitizer catches a short allocation or a short snapshot buffer.
+ * the TB_STOCK_SNAPSHOT_BYTES bytes (0xf8 on 1.0.6.11, 0x15c on 1.0.7.22), so AddressSanitizer catches a short allocation or a short snapshot buffer.
  *
  * Run from the repository root (host clang, AddressSanitizer; not -fsanitize=alignment: board.c reads guest words):
  *   cc -std=c11 -Wall -Wextra -Werror -fsanitize=address -g $(python3 -I firmware/tests/host_layout.py --flags) \
@@ -140,7 +140,7 @@ void *dashboard_manager(void) { return dummy; }
 int dashboard_snapshot(void *m, void *buf) {
   uint32_t *w = buf;
   CHECK(m == dummy);
-  for (unsigned i = 0; i < TB_STOCK_SNAPSHOT_BYTES / 4u; i++) w[i] = 0;   /* stock clears all 0xf8 bytes */
+  for (unsigned i = 0; i < TB_STOCK_SNAPSHOT_BYTES / 4u; i++) w[i] = 0;   /* stock clears all TB_STOCK_SNAPSHOT_BYTES */
   w[TB_STOCK_SNAPSHOT_TODO] = snap_todo;
   w[TB_STOCK_SNAPSHOT_SCHEDULE] = snap_sched;
   return 1;

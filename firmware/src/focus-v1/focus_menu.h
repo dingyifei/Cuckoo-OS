@@ -21,8 +21,24 @@ unsigned fm_icon_row(unsigned id);   /* the row of fm_icon4 that draws tile id `
 #define FM_CAR_SIDES {80,64,48,42,36,36}
 #define FM_CAR_OFFSETS {0,6400,10496,12800,14592,15936}
 #define FM_CAR_BANK 17280u
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+#include "focus_list.h"
 typedef struct {
+ const char *(*label)(void *menu,unsigned i);
+ const void *(*source)(void *menu,unsigned i);
+ void *(*image)(void *parent,unsigned flags);
+ void (*set_src)(void *,const void *);
+ bool (*fit)(void *image,const void *source,unsigned size,unsigned gain,unsigned *w,unsigned *h);
+} FMGridOps;
+#endif
+typedef struct {
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ FMList tiles;const FMGridOps *grid;void *menu,*images[FM_CELLS];const void *sources[FM_CELLS];
+ char cell_names[2][FM_CELLS][48],focus_name[2][48];
+ TNWidgets api;void *root,*icons[FM_CELLS],*labels[FM_CELLS],*dots[FM_CELLS],*caret,*status,*battery,*name,*page,*line,*title_arrow,*title_text;
+#else
  TTVisible tiles;TNWidgets api;void *root,*icons[FM_CELLS],*labels[FM_CELLS],*dots[FM_CELLS],*caret,*status,*battery,*name,*page,*line,*title_arrow,*title_text;
+#endif
  union {_Alignas(64) uint8_t pixels[2][FM_CELLS][FM_ICON*FM_ICON];_Alignas(64) uint8_t cpixels[2][FM_CAR_BANK];};
  _Alignas(64) uint8_t caret_px[FM_CARET_W*FM_CARET_H];
  _Alignas(64) uint8_t state_px[FM_STATE_W*FM_STATE_H];   /* the one state dot, shared by the nine dot canvases */
@@ -43,7 +59,11 @@ typedef struct {
 _Static_assert(FM_ON64(pixels)&&sizeof(((FMView *)0)->pixels[0][0])%64==0&&FM_ON64(cpixels)&&FM_ON64(pager)&&FM_ON64(title_px),"FMView canvas banks must be 64 byte aligned");
 _Static_assert(offsetof(FMView,caret_px)%64==0&&offsetof(FMView,state_px)%64==0,"FMView canvas buffers must be 64 byte aligned");
 _Static_assert(FM_CAR_BANK%64==0&&FM_BANK64(36*4)==192&&FM_BANK64(NT_ARROW*NT_ARROW)==384,"menu bank sizes");
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+bool fm_view_open(FMView *,const TNWidgets *,void *,bool (*)(void *,void *),void *,const FMGridOps *,void *);
+#else
 bool fm_view_open(FMView *,const TNWidgets *,void *,bool (*)(void *,void *),void *);
+#endif
 bool fm_view_update(FMView *,int,int64_t,int,uint32_t);
 bool fm_view_step(FMView *,uint32_t);
 bool fm_view_rows(FMView *,unsigned);                /* 1 carousel, 2 or 3 grid rows */
@@ -59,7 +79,13 @@ void fm_view_reduce_motion(FMView *,bool);
 bool fm_view_title(FMView *,const NTTitle *,uint32_t);
 /* Live tile state (tile_state.h): bit per tile id with a running state. The grid shows a dot on those tiles; nothing is rewritten when the mask is unchanged. */
 bool fm_view_active(FMView *,unsigned);
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+bool fm_view_list(FMView *,const FMList *);
+void fm_view_detach(FMView *);
+void fm_list_changing(void *);
+#else
 bool fm_view_tiles(FMView *,const TTVisible *);
+#endif
 void fm_view_suspend(FMView *);
 bool fm_view_close(FMView *);
 void fm_show(void *app);

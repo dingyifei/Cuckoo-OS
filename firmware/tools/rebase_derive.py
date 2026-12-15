@@ -18,10 +18,13 @@ docstring). Usage:
   python3 -I firmware/tools/rebase_derive.py --propose TSV --old-tree firmware --stock-old ZIP --stock-new ZIP \
     --from 1.0.5.12 --to 1.0.6.11 --out "$A"/table.json --report "$A"/report.json [--inputs-root DIR]
 
-Acceptance only: `--disable-method NAME` (repeatable; body, align, start, edge2, entry, veneer, grow, edge-lit, fixed,
-reviewed-site) runs propose with that method as none; it needs --report, refuses --out (a mutated run never writes a
-table) and is named in the report's `disabledMethods`. `--self-test --stock-old ZIP --stock-new ZIP` runs the G and
-twin fixtures (SELF_TEST_*) on the two AP images and exits 0 only when each gives its pinned outcome.
+Acceptance only: `--disable-method NAME` (repeatable; body, align, start, edge2, entry, veneer, call, grow, edge-lit,
+fixed, reviewed-site, set-aside) runs propose with that method as none (set-aside: with the positional set-aside rule
+off); it needs --report, refuses --out (a mutated run never writes a table) and is named in the report's
+`disabledMethods`. `--self-test --stock-old ZIP --stock-new ZIP` runs the G and twin fixtures (SELF_TEST_*) on the two
+AP images and exits 0 only when each gives its pinned outcome. tests/rebase_rules_test.py runs the positional set-aside,
+edge2's body rule and the reviewed site pairs on synthetic images; tests/rebase_propose_10722_test.py runs the live
+1.0.6.11 to 1.0.7.22 pair.
 
 The tree read in legacy mode must be on stock 1.0.5.5 with the TMG9 pins: the TMG9 tree. Since the tree moved to
 1.0.5.12, run it on an export of the tag (`git archive fw/tmg9 firmware | tar -x -C "$A"/tmg9`, then
@@ -47,13 +50,14 @@ The .data copy (file offset = VA - delta, and its length) is read from each imag
 (rebase_apply.data_copy).
 
 Propose mode. The TSV (columns kind, name, addr_1012, final_verdict, new_address_1611, source) must hold exactly one row
-per item of the old tree: its link.ld symbols, its edits by role, and the old table's 15 values and 11 stock ABI
-ranges (their column of --from); anything else is fatal. The old table is the TABLES entry ending at --from, loaded by
-path from the old tree. Both stock ZIPs go through build.safe_zip, check_stock_members and core_identity (the new one
-against stock_zip.pinned(--to)), and the old tree must be wholly on --from. Every method below is computed from the two
-stock images and from rows already accepted in this run; none reads the proposal, which is only compared with each
-method's single answer. Any method that gives another answer rejects the row. Counting methods (the only names that
-go in a row's `checks`):
+per item of the old tree: its link.ld symbols and its edits by role (newOnly rows included), and the old table's 15 values and 11 stock ABI
+ranges (their column of --from), less the rows that REVIEWED_UNIVERSE_CHANGES retires for --to; anything else is fatal.
+The old table is the TABLES entry ending at --from, loaded by path from the old tree. Both stock ZIPs go through
+build.safe_zip, check_stock_members and core_identity (the new one against stock_zip.pinned(--to)), and the old tree
+must be wholly on --from. Every method below is computed from the two stock images and from rows already accepted in
+this run; none reads the proposal, which is only compared with each method's single answer. Any method that gives
+another answer rejects the row, except an align or entry answer that the positional set-aside (below) sets aside.
+Counting methods (the only names that go in a row's `checks`):
   sig       masked_pattern(OLD image, old address, 24 bytes; an ABI range: its whole length) has exactly one even
             hit in the new image;
   call      old BL/B.W sites that target the old address (address order; up to 48 tried, up to 12 paired), each
@@ -81,7 +85,9 @@ go in a row's `checks`):
             REVIEWED_SITES (start is the only method that anchors on one), and its proof then names it as reviewed;
             reviewed or not, the nearest row below x is s, so a nearer reviewed row is taken over a farther one;
   edge2     a T2 walk from (x, proposal) over max(64, n) bytes in step: BL/B.W pairs to anchors and LDR-literal pairs
-            of accepted value rows' old words (edge-lit) must land on their new values, at least one;
+            of accepted value rows' old words (edge-lit) must land on their new values, at least one; a pair that does
+            not land counts (and blames) only when its old instruction lies in x's own code, [x, max(end of x's bounded
+            body, x + n)); past it, it is listed in badOutsideBody and neither disagrees nor blames;
   entry     x (an old BL/B.W target or aligned code pointer) starts a changed run in align's alignment, right after a
             unique equal block that ends in an unconditional return, with a unique next block of 8 tokens within 16
             tokens on each side; the answer is the first new token after the first block (never a row's only method);
@@ -105,9 +111,21 @@ when its anchor row is itself accepted without relying on start and not through 
 vote, and start on such an anchor, still agree or disagree but do not locate. Positional methods judge the code at or
 around the proposal: align, entry, edge and edge2.
 Two positional methods can be wrong together next to a near-identical neighbour, so they never decide a row alone;
-the final re-check applies the same rule. A row listed in REVIEWED_SITES needs its old value and proposal, its pinned bytes hash, its named method agreeing
+the final re-check applies the same rule.
+Positional set-aside (positional_set_aside). In a run of near-identical functions, align and entry can slide onto a
+neighbour. For a code or edit row (never an ABI range), a disagreeing align or entry is set aside (counted as none)
+only when all three hold: sig agrees; call agrees with at least two paired votes under its 75 % rule; and x's bounded
+body, read from the old image at T1, does not match the new image at that method's answer under its keep masks (some
+kept byte differs; a body that runs past the new image's end does not count as differing). The row's proof records it
+under positionalSetAside. Nothing else is set aside: every other disagreeing method still rejects the row.
+A row listed in REVIEWED_SITES needs its old value and proposal, its pinned bytes hash, its named method agreeing
 with exactly its pinned report string and no method disagreeing, or it is rejected; anything else is rejected with
-every failed rule. A reviewed addRawEdits site (TMG23), whose own bytes changed, is accepted instead through
+every failed rule. An entry may also list reviewed site pairs (reviewed_pairs): an old and a new site, the new one's
+bytes pinned, whose instructions name the row in both images (a BL/B.W to it, a PC-relative load of it, or a field
+access at it); every pair must hold, none may be listed twice, and the named method may be `pairs` itself. A RAM row
+pins no bytes of its own (they are not in the AP) and must list pairs. Only a RAM row or an ABI range may use the
+form; the module refuses to load otherwise (pairs_form_problems).
+A reviewed addRawEdits site (TMG23), whose own bytes changed, is accepted instead through
 raw_edit_check: both befores end in a BL to its accepted callee, and the T1-masked context before the site and after
 its before each occurs once in each image, at the site (two windows that locate it apart from its bytes), with no
 method disagreeing. Rows accepted in one pass vouch for others in the next (fixpoint); every accepted row is checked
@@ -753,6 +771,9 @@ REVIEWED_BEFORE_CHANGES = {  # {(to, role): new before}; typed from the 1.0.6.11
     ('1.0.6.11', 'Carousel item count 7 to 13'): '0821',  # stock count 8; phase F4 sets the after value (REVIEWED_AFTER_CHANGES)
     ('1.0.6.11', 'File callback registration'): '00242048214b84610360',  # the two ldr literal offsets moved by 4 bytes
     ('1.0.6.11', '816-byte board allocation'): '4ff430704ef006ff',  # TMG23 addRawEdits: movs r0,#0xf8 became mov.w r0,#0x2c0 + bl
+    # 1.0.7.22, typed from its AP (sha256 65a125b6...): both allocations grew again (DESIGN-TABLE-R2 section 2)
+    ('1.0.7.22', '284-byte menu allocation'): '4ff42f7064f06cfc',  # mov.w r0,#0x2bc + bl (stock object 0x10c -> 0x2bc)
+    ('1.0.7.22', '816-byte board allocation'): '4ff4327062f08cfb',  # mov.w r0,#0x2c8 + bl (board view object 0x2c0 -> 0x2c8)
 }
 # {(to, role): new after} of a raw edit, decided in phase F4: the carousel count follows the 8 stock + 6 module tile model.
 REVIEWED_AFTER_CHANGES = {('1.0.6.11', 'Carousel item count 7 to 13'): '0e21'}  # movs r1,#14
@@ -762,6 +783,10 @@ REVIEWED_STRING_CHANGES = {('1.0.6.11', 'coexist_string_APP_INFO]_[Service.h:58'
 # `new`, the bytes hash matches, the named method agrees with exactly that string, and no method disagrees; otherwise
 # the row is rejected and the reason names the entry. A row accepted through an entry never vouches for another row,
 # except as start's anchor s: start then agrees or disagrees, but it does not locate (see the pair rule below).
+# 'pairs' (1.0.7.22): ((old site, new site, n, sha256 of new[new site : +n]), ...), for a row that no method, or only
+# one weak method, places: each pair must hold its pinned bytes and name the row in both images (reviewed_pairs), and
+# the entry's method may then be 'pairs', whose string is reviewed_pairs' text. A RAM row gives 'bytes': None. The
+# form is for RAM rows and ABI ranges only (pairs_form_problems, checked when the module loads).
 _SPLIT = 'stock split old 0x1057cfc4: the 22-byte 0x106f4b58 calls the head 0x106f4b24 and then the old name lookup, so it returns the top app name (const char *) as the callers need; the signature names a bool-returning decoy'
 REVIEWED_SITES = {
     ('1.0.6.11', 'linkld', 'nav_top_app'): {'old': 0x1057cfc5, 'new': 0x106f4b59, 'bytes': (22, 'baf4fbe59c5c921aae141bfaf4afdb32228345a3b798b00d049eb29414c53726'), 'votes': ('call', '12 of 12 paired votes for 0x106f4b58'), 'reason': _SPLIT},
@@ -791,12 +816,65 @@ REVIEWED_SITES = {
     # TMG14 addition: the resume row of the neck rx trampoline (stock 1.0.6.11 added envelope checks after the sub sp).
     ('1.0.6.11', 'linkld', 'resume_neck_rx'): {'old': 0x104e9241, 'new': 0x10662b69, 'bytes': (96, '2fd28377c4e07ba03d36dac324874e99e2f00ad4610260f6788e3649ba784ce7'), 'votes': ('start', 's edit Entry trampoline neck_rx 0x104e923c->0x10662b64, 4-byte T2 prefix equal'), 'reason': 'stock 1.0.6.11 added the envelope checks (data, received length, payload length) right after push and sub sp, so sig finds nothing; start places it from its own edit, and the fixpoint requires it to be that edit + 4 + 1'},
     ('1.0.6.11', 'abi-range', '0x10686caa'): {'old': 0x10686caa, 'new': 0x106a4fd6, 'bytes': (18, '77ae3ae8ee8475e1f9525e348b6f8304daa4e0e81d6ca9b5366c1cea1ff908e5'), 'votes': ('align', 'equal block of 79 tokens (36 before x, 35 after), once in each span; anchors 0x10686c4a->0x106a4f76 (linkld resume_wheel), 0x10686db8->0x106a50e0 (linkld native_snap)'), 'reason': 'an 18-byte function with six old twins and no paired caller or pool word (its two pointer loads do not pair); body leaves one twin not ruled out, so only the positional align, edge and edge2 place it'},
+    # 1.0.7.22 (DESIGN-TABLE-R2 section 2, its rulings and the P16 rulings): rows that one method places, or (pairs) none.
+    ('1.0.7.22', 'edit', '816-byte board allocation'): {'old': 0x106a2e88, 'new': 0x1070e728, 'bytes': (16, '8a1304deb512e1bda30b40064b6fb3c30626823449ee85b2f296641761cb1b24'), 'votes': ('align', 'equal block of 24 tokens (0 before x, 23 after), once in each span; anchors 0x106a24a4->0x1070dd3c (fixed), 0x106a348c->0x1070ea70 (linkld nav_set_state)'), 'reason': "the board view's allocation, whose size grew again in 1.0.7.22 (0x2c0 to 0x2c8 bytes, the reviewed before change): sig, body and call find nothing, and only the positional align (a 24-token block between a fixed function and nav_set_state) and edge2 agree (DESIGN-TABLE-R2 1.4 class 2; board-emu-v1-dashboard-check)"},
+    ('1.0.7.22', 'edit', 'Entry trampoline board_event'): {'old': 0x106a983c, 'new': 0x107168dc, 'bytes': (16, '20faa8f2251f7658cd8e0b0fd6a7a4e984dc2dc27b4a5bdbedee818d306b7d7c'), 'votes': ('align', 'equal block of 397 tokens (349 before x, 47 after), once in each span; anchors 0x106a8af8->0x10715b64 (fixed), 0x106a98ae->0x10716994 (fixed)'), 'reason': "the board view's key handler: its body has a twin in each image that no edge rules out, and its one BL caller does not pair, so only the positional align (397 tokens) and edge2 agree (DESIGN-TABLE-R2 1.4 class 2; board-emu-v1-dashboard-check, rows-ap-4-check)"},
+    ('1.0.7.22', 'linkld', 'resume_board_event'): {'old': 0x106a9841, 'new': 0x107168e1, 'bytes': (10, 'f6aef9e8577a161c1ab9bc7c621a40de107523e37e54d24fd6f463d00654f54e'), 'votes': ('align', 'equal block of 397 tokens (351 before x, 45 after), once in each span; anchors 0x106a8af8->0x10715b64 (fixed), 0x106a98ae->0x10716994 (fixed)'), 'reason': "the resume of the key handler's trampoline, that edit + 4 + 1: start places it from its reviewed edit (so it does not locate), and align (397 tokens) and edge2 agree (DESIGN-TABLE-R2 1.4 class 2; board-emu-v2-check, rows-ap-4-check)"},
+    ('1.0.7.22', 'linkld', 'stock_board_ctor'): {'old': 0x106aca51, 'new': 0x10719d11, 'bytes': (128, 'c2b232856da750f3baede342c113b68ff42fd095cc02e7b1853ef08a512dee25'), 'votes': ('align', 'equal block of 1225 tokens (1212 before x, 12 after), once in each span; anchors 0x106abd50->0x10719010 (fixed), 0x106acd88->0x1071a1c8 (fixed)'), 'reason': 'the board view constructor, changed with the larger object: sig and body find nothing and its one BL caller does not pair, so only the positional align (a 1225-token block) agrees (DESIGN-TABLE-R2 1.4 class 2; board-emu-v1-dashboard-check, board-emu-v2-check)'},
+    ('1.0.7.22', 'linkld', 'stock_board_show'): {'old': 0x106a8465, 'new': 0x1071536d, 'bytes': (80, '4104a5a9b0fe3c10270e3dc29d3a1641c5e4425e59e7a0d525b67f9a22869176'), 'votes': ('align', 'equal block of 355 tokens (347 before x, 7 after), once in each span; anchors 0x106a78a0->0x107147a0 (fixed), 0x106a85dc->0x107154f0 (fixed)'), 'reason': "the board view's show, changed with the larger object: sig and body find nothing and its one BL caller does not pair, so only the positional align (355 tokens) and edge2 agree (DESIGN-TABLE-R2 1.4 class 2; board-emu-v1-dashboard-check, board-emu-v2-check)"},
+    ('1.0.7.22', 'edit', 'Entry trampoline board_apply'): {'old': 0x106a2718, 'new': 0x1070df90, 'bytes': (16, 'd6777b1043cd45694c8b88c7330eb09f709e65ea619c9a0b6e1bf2cdf69edbb0'), 'votes': ('call', '2 of 2 paired votes for 0x1070df90'), 'reason': 'the dashboard update function (its first call is dashboard_manager in both images), changed again in 1.0.7.22: sig and body find nothing; two of its BL callers pair and name it, and no second method holds (DESIGN-TABLE-R2 1.4 class 2; board-emu-v1-dashboard-check, board-emu-v2-check)'},
+    ('1.0.7.22', 'linkld', 'resume_board_apply'): {'old': 0x106a271d, 'new': 0x1070df95, 'bytes': (128, 'fca63f0aa608a18c904f5e0f94803ab65c677e19138c9dc99cceb923292e3800'), 'votes': ('start', 's edit Entry trampoline board_apply (reviewed entry) 0x106a2718->0x1070df90, 4-byte T2 prefix equal'), 'reason': 'the resume of the dashboard update trampoline, that edit + 4 + 1: the instruction after the push.w changed, so sig finds nothing, and start places it from its reviewed edit, which does not locate (DESIGN-TABLE-R2 1.4 class 2; board-emu-v2-check, rows-ap-4-check)'},
+    ('1.0.7.22', 'edit', 'Call site vm_set_state'): {'old': 0x106a36dc, 'new': 0x1070eeb0, 'bytes': (16, 'ec88df7b49c1970c28b77abbea7c3fb42c368d10e08601f13f1d51a1ea8059e7'), 'votes': ('edge2', 'walked 6 bytes; good 0x106a348c->0x1070ea70 (linkld nav_set_state)'), 'reason': "the view manager key handler's set-state call, in a function 1.0.7.22 changed: sig and body find nothing and a call site has no caller, so only edge and edge2 agree, on its good edge to nav_set_state (DESIGN-TABLE-R2 1.4 class 2; board-emu-v2-check, music-runtime-v1-check)"},
+    ('1.0.7.22', 'edit', 'Entry trampoline message'): {'old': 0x105bb510, 'new': 0x105f719c, 'bytes': (16, '7fbac1099c8113929e9220adab62c280a3b34536ec6081682e5f603208000041'), 'votes': ('align', 'equal block of 189 tokens (167 before x, 21 after), once in each span; anchors 0x105bb1ec->0x105f6e84 (fixed), 0x105bb750->0x105f7464 (fixed)'), 'reason': 'the message handler the remote hooks: sig and body find nothing and it has no paired BL caller, so only the positional align (189 tokens) and edge2 agree (DESIGN-TABLE-R2 1.4 class 4; global-remote-v1-check, core-layout-check)'},
+    ('1.0.7.22', 'linkld', 'resume_message'): {'old': 0x105bb515, 'new': 0x105f71a1, 'bytes': (128, 'fa16a2f53b451f1437fc10ddefc6ae01b8cb9a9904bfca700ec3b224281db5ac'), 'votes': ('align', 'equal block of 189 tokens (169 before x, 19 after), once in each span; anchors 0x105bb1ec->0x105f6e84 (fixed), 0x105bb750->0x105f7464 (fixed)'), 'reason': 'the resume of the message trampoline, that edit + 4 + 1: start places it from its reviewed edit (so it does not locate), and align (189 tokens) and edge2 agree (DESIGN-TABLE-R2 1.4 class 4; global-remote-v1-check, rows-ap-3-check)'},
+    ('1.0.7.22', 'edit', 'Call site notif_geometry'): {'old': 0x108c3494, 'new': 0x109db330, 'bytes': (16, '7efb59b5d2100cef490a251daf15022f229fe6af90801689dd74aa4cf1584bb8'), 'votes': ('align', 'equal block of 53 tokens (50 before x, 2 after), once in each span; anchors 0x108c3414->0x109db2b0 (fixed), 0x108c34a8->0x109db348 (edit Call site notif_lift)'), 'reason': "the card align step's layout pass call, in a function 1.0.7.22 changed: sig and body find nothing and a call site has no caller, so only the positional align (53 tokens), edge and edge2 agree (DESIGN-TABLE-R2 1.4 class 4; notif-v1-check)"},
+    ('1.0.7.22', 'linkld', 'stock_service_find'): {'old': 0x10584c31, 'new': 0x105ba311, 'bytes': (94, '0669200d4127d725845f01053dd715bcc5a713aa27c81cf51a2f4a5bee22f404'), 'votes': ('call', '7 of 7 paired votes for 0x105ba310'), 'reason': "the service registry's find by name, a template body with ten masked twins in each image, so sig and body cannot choose; 7 of 7 paired callers name it, and no second method holds (DESIGN-TABLE-R2 1.4 class 4; board-emu-v2-check, rows-ap-4-check)"},
+    ('1.0.7.22', 'linkld', 'fm_battery_charging'): {'old': 0x105a3bbd, 'new': 0x105db279, 'bytes': (10, 'c68ebb6110f4750b1bfc81626a47749474076c619e67010de85d3a00cdcaa16c'), 'votes': ('call', '3 of 3 paired votes for 0x105db278'), 'reason': "the battery monitor's is-charging getter, which the tree also names ce_ext_106d4c48: an 8-byte body (under body's 12) whose bytes changed, so sig finds nothing; 3 of 3 paired callers name it, and no second method holds (DESIGN-TABLE-R2 1.4 class 4; rows-ap-1-check, rows-ap-4-check)"},
+    ('1.0.7.22', 'linkld', 'ce_ext_106d4c48'): {'old': 0x105a3bbd, 'new': 0x105db279, 'bytes': (10, 'c68ebb6110f4750b1bfc81626a47749474076c619e67010de85d3a00cdcaa16c'), 'votes': ('call', '3 of 3 paired votes for 0x105db278'), 'reason': "the battery monitor's is-charging getter, which the tree also names fm_battery_charging: an 8-byte body (under body's 12) whose bytes changed, so sig finds nothing; 3 of 3 paired callers name it, and no second method holds (DESIGN-TABLE-R2 1.4 class 4; rows-ap-1-check, rows-ap-4-check)"},
+    ('1.0.7.22', 'linkld', 'fm_battery_level'): {'old': 0x105a3bb5, 'new': 0x105db271, 'bytes': (8, 'e955e7a30aec20bfd004d47d7617ce93a1b941e50e57df9beaf4de6e7df79eeb'), 'votes': ('call', '3 of 3 paired votes for 0x105db270'), 'reason': 'the battery level getter 8 bytes before it, also an 8-byte body whose bytes changed: 3 of 3 paired callers name it, and no second method holds (DESIGN-TABLE-R2 1.4 class 4; focus-v1-check, lock-v1-check, rows-ap-2-check)'},
+    ('1.0.7.22', 'abi-range', '0x105a4bc4'): {'old': 0x105a4bc4, 'new': 0x105dca54, 'bytes': (16, '2b9545ab9bd927c44790f85ce713b4866e84fb455bcd1fe01e471fc9638e5b09'), 'votes': ('call', '1 of 1 paired votes for 0x105dca54'), 'reason': "the input event monitor's registration span (112 bytes): 1.0.7.22 moved its owner flag and fields (+0x54 to +0x74, +0x58..+0x64 to +0x78..+0x84) and added a second registration, so sig, body and align find nothing; its one BL caller pairs and names it. Its masked bytes differ, so stock_abi_test needs a reviewed change (DESIGN-TABLE-R2 1.4 class 4; rows-ap-4-check, lock-v1-check)"},
+    ('1.0.7.22', 'linkld', 'tio_notif_page'): {'old': 0x19dd6120, 'new': 0x19e750fc, 'bytes': None, 'pairs': ((0x108c43f6, 0x109dc32e, 34, 'be63e979105667eeeca8a4ab2fd9ca423a57dc40b3efaebe1221b05e35b39ea9'), (0x108c5b2e, 0x109ddb1e, 34, '84a79a74aa2c017a0c4a9b8f67aa23fd00500d5e40420bcd423b271da7c1bc6c'),), 'votes': ('lit', '1 of 1 paired votes for 0x19e750fc'), 'reason': "the notif card's page slot (RAM), read by four stock functions and written by one; the module only reads it. lit pairs one of its four load sites, the shown and valid reader (pair 1); the second route is the writer, found from the page allocation (size 0x3a0 to 0x5dc, the allocator call, the constructor, then the store at 0x108c5b46 / 0x109ddb36), whose load is pair 2. All four 1.0.7.22 loads read 0x19e750fc (P16 Q3, 7 of 7)"},
+    ('1.0.7.22', 'value-ram', 'native_light_peak'): {'old': 0x1850cfdc, 'new': 0x18553dbc, 'bytes': None, 'pairs': ((0x104dbd20, 0x10526290, 4, 'cf6c77f46933cde3d167815810600c9bed58dc586a928dd85e8229be1953583f'), (0x104dbc2a, 0x1052619a, 20, '3d14bae2a8eb6377ab2ada5ecbd0bdecb3398b9f028775786106ee4695582567'), (0x104dbc7e, 0x105261ee, 20, '3d14bae2a8eb6377ab2ada5ecbd0bdecb3398b9f028775786106ee4695582567'),), 'votes': ('pairs', '3 reviewed site pairs name 0x18553dbc: field 0x104dbd20->0x10526290; field 0x104dbc2a->0x1052619a; field 0x104dbc7e->0x105261ee'), 'reason': "the UI heap's peak byte counter (not the light sensor), a field of display_unit at +0x1c0 in both images: field pairs only the monitor's read (pair 1), one site under its minimum of two; the witnesses are the allocator (0x1052617c) and the resize (0x105261b8), each reading current at +0x1bc and peak at +0x1c0 of the same base (pairs 2 and 3), so peak = current + 4 on 1.0.7.22. Each image has 8 current and 7 peak sites, not the 12 current that rows-ap-4 cites (P16 Q2, 35 of 35)"},
+    ('1.0.7.22', 'abi-range', '0x107c2b14'): {'old': 0x107c2b14, 'new': 0x108bce2a, 'bytes': (42, '6cd4689c8201a97ad1624e9f1e0fd5445d4cd3457c901b2b384eaa50cc36f61c'), 'pairs': ((0x106a44ca, 0x1070f6aa, 4, 'd37d7b066e8c14ca22209c5b121c12d4c0b824c3581875f6389b5ff64c305005'),), 'votes': ('pairs', '1 reviewed site pair names 0x108bce2a: bl 0x106a44ca->0x1070f6aa'), 'reason': "the menu constructor's motion wrapper (the 16-byte range; 42 bytes of body on 1.0.7.22, which sets up more state), which no method places. Pair 1 is the constructor's call, the only BL to it in each image; the second route is its own call at +8, which lands on the initializer's reviewed counterpart 0x108f2af4 (in its pinned 42 bytes; that row's pair). The 1.0.7.22 constructor hook arms only on the count this chain stores (P16 Q1, 12 of 12)"},
+    ('1.0.7.22', 'abi-range', '0x107c2ac0'): {'old': 0x107c2ac0, 'new': 0x108f2af4, 'bytes': (70, '19361b3a0b937457bb7d434cb573e45c7340cda7db22c7b2545d4c2e4dc9dab5'), 'pairs': ((0x107c2b1c, 0x108bce32, 4, '2e6902a359fb131384c9fa25f6374cbc7f7ee59d23e7333fec0ce49ec81db8fc'),), 'votes': ('pairs', '1 reviewed site pair names 0x108f2af4: bl 0x107c2b1c->0x108bce32'), 'reason': "the motion initializer (the 68-byte range; 70 bytes of body on 1.0.7.22, stores reordered), which no method places. Pair 1 is the wrapper's call at +8, the only BL to it in each image; the second route is its own code: the count clamped to at least 1 and stored at +0x24 / +0x28, which the 1.0.7.22 constructor hook reads back as 9 (in its pinned 70 bytes) (P16 Q1, 12 of 12)"},
 }
+
+
+def pairs_form_problems(sites):
+    """The entries of a REVIEWED_SITES-shaped dict that use the site-pairs form (a `pairs` list, or `pairs` as the named
+    method) on a row that is neither a RAM row nor an ABI range, and those that name `pairs` without listing any. A RAM
+    row is a value-ram row, or a link.ld row whose old and new values are both RAM (DATA_RUNTIME to 0x1a000000, the
+    test that gives a link.ld item its type); an ABI range is an abi-range row. Code, edit and code value rows keep the
+    two-method rule: no entry for one may use the form."""
+    out = []
+    for (to, kind, name), e in sorted(sites.items()):
+        if 'pairs' not in e and e['votes'][0] != 'pairs':
+            continue
+        ram = kind == 'value-ram' or (kind == 'linkld' and all(DATA_RUNTIME <= e[k] < 0x1a000000 for k in ('old', 'new')))
+        if not ram and kind != 'abi-range':
+            out.append('%s %s %s: the site-pairs form is for RAM rows and ABI ranges only' % (to, kind, name))
+        if e['votes'][0] == 'pairs' and not e.get('pairs'):
+            out.append('%s %s %s: its method is pairs, but it lists no pairs' % (to, kind, name))
+    return out
+
+
+if pairs_form_problems(REVIEWED_SITES):  # today: tio_notif_page and native_light_peak (RAM), and two ABI ranges
+    raise SystemExit('rebase_derive: ' + '; '.join(pairs_form_problems(REVIEWED_SITES)))
+
 # Reviewed departures of the NEW tree from the old tree's universe, keyed by `to` (decided in phase F4). Every row is still
 # derived and checked from the old tree exactly as before, so no other row's evidence and no REVIEWED_SITES entry
 # changes; only the table written differs. pruneLinkld: link.ld rows left out of the table (the new tree no longer
 # defines them). valueToLinkld: a value row written as a link.ld row of the given symbol, with the same old and new
 # address and evidence, and no value row (the new tree names the address once, in link.ld).
+# retireLinkld / retireEdits ({name: reason}), retireValues ({value name: reason}) and retireAbiRanges ({range address
+# as the old table's --from column writes it: reason}): old-tree rows, old-table values and old-table ABI ranges with no
+# counterpart on `to`, or with one the rules here cannot vouch for (then carried as a `to` newOnly row). They are not
+# derived, take no TSV row and are not written, so the tree drops them in the commit that adds the table.
+_NO_CAROUSEL = 'carousel role with no 1.0.7.22 counterpart: the 1.0.7.22 menu has no fixed carousel (R6)'
+_RETIRED_RESUME = 'resume of a retired entry trampoline'
+_CARRIED = ('a 1.0.7.22 counterpart exists, but the rules here cannot vouch for it (%s); carried as a 1.0.7.22 newOnly '
+            'row with two static routes (DESIGN-TABLE-R2 section 6)')
+_CARRIED_RESUME = 'resume of a carried entry trampoline: its edit + 5, carried with it (DESIGN-TABLE-R2 section 6, O12)'
 REVIEWED_UNIVERSE_CHANGES = {
     '1.0.6.11': {
         'pruneLinkld': ('dots_getrandom', 'dots_stock_notify', 'ce_utc_time', 'ce_focus_manager', 'ce_focus_enabled',
@@ -920,16 +998,7 @@ REVIEWED_UNIVERSE_CHANGES = {
                       'tio_lv_group_get_editing': {'old': '0x10543a47', 'new': '0x105673d7'},
                       'notif_start_display_timer': {'old': '0x1059f225', 'new': '0x107732fd'},
                       'tio_lv_label_get_text': {'old': '0x104c39cd', 'new': '0x104e58b1'},
-                      'tio_notif_page': {'old': '0x19b33bf8', 'new': '0x19dd6120'},
-                      # TMG25 Do Not Disturb restyle: the focus-mode overlay's text refresh (its two BL callers are the
-                      # ensure step and the language listener in both images) and the resource pack loader (the only
-                      # function whose pool loads its three log strings in both images)
-                      'stock_dnd_refresh': {'old': '0x1069026b', 'new': '0x106b0053'},
-                      'stock_pack_load': {'old': '0x106d9a3d', 'new': '0x106faef1'},
-                      # TMG25 remote commands (decomp dirty/tmg24-music TMG25-HANDOFF-STUDY-20261214.md section 6): rnlink's
-                      # queue post that reaches its control thread, and the POSIX mutex lock that ANCS's mutex is taken with
-                      'stock_ctl_post': {'old': '0x104f8a95', 'new': '0x1051b84d'},
-                      'stock_mutex_lock': {'old': '0x10492957', 'new': '0x104b4147'}},
+                      'tio_notif_page': {'old': '0x19b33bf8', 'new': '0x19dd6120'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -1034,15 +1103,6 @@ REVIEWED_UNIVERSE_CHANGES = {
             # on the same object with stock's user. The callee is the old tree's own link.ld row stream_add_event.
             'Call site notif_scroll_event': {'old': '0x1082a8de', 'new': '0x108c3540', 'before': '1af5f7fc', 'kind': 'bl',
                                              'target': 'notif_scroll_add_event', 'callee': 'stream_add_event'},
-            # TMG25 Do Not Disturb restyle: the overlay's lottie data load's call of the pack loader (until one
-            # load succeeds, then no more in that overlay's life), and the overlay ensure step's call of the text refresh (each of the step's six callers calls it
-            # near its start). Not the language listener's call of the refresh: its call-site window runs into the
-            # listener's pool word, a RAM address that moved, so both tools refuse it; it is a build-inputs.json newOnly
-            # edit.
-            'Call site dnd_lottie': {'old': '0x1068fd0c', 'new': '0x106afaf4', 'before': '49f096fe', 'kind': 'bl',
-                                     'target': 'dnd_lottie_load', 'callee': 'stock_pack_load'},
-            'Call site dnd_refresh_ensure': {'old': '0x10690526', 'new': '0x106b030e', 'before': 'fff7a0fe', 'kind': 'bl',
-                                             'target': 'dnd_refresh', 'callee': 'stock_dnd_refresh'},
         },
         # addRawEdits (TMG23): a bl site edit inside a function that is neither an entry trampoline nor a single-BL call
         # site, whose own bytes changed between the images (so sig, body and the positional methods cannot place it).
@@ -1079,11 +1139,7 @@ REVIEWED_UNIVERSE_CHANGES = {
                   'pitch 18), then the style property getter (the card guard\'s font check), '
                   'then the group focus and editing getters, the display timer start, the label text getter, the '
                   'notification singleton (RAM) and the KEY registration in the notification page\'s build (addCallSites, '
-                  'an old-tree callee; the knob paging); TMG25 adds the focus-mode overlay\'s text refresh and the '
-                  'resource pack loader, and the lottie data load\'s call of the loader and the ensure step\'s call of '
-                  'the refresh (addCallSites; the Do Not Disturb restyle; the language listener\'s call is a '
-                  'build-inputs.json newOnly edit), and the remote commands\' post to rnlink\'s control thread and the '
-                  'mutex lock (the mutex unlock is a build-inputs.json newOnly row)',
+                  'an old-tree callee; the knob paging)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes
@@ -1102,6 +1158,83 @@ REVIEWED_UNIVERSE_CHANGES = {
                           'clears a 64-byte statfs buffer, calls statfs and returns the word at +8 times the 64-bit '
                           'word at +32'},
         },
+    },
+    # Port to 1.0.7.22 (D16, D21). addLinkld: the ViewManager singleton, a RAM global the old tree does not name (the
+    # ViewManager constructor stores `this` there and its destructor clears it, in both images); the module reaches the
+    # view manager through it because 1.0.7.22 keeps no Launcher singleton. port_stock_delete: the stock delete 10 bytes
+    # after port_stock_new in both images (its one call reaches stream_free); the module frees stock's old record vector
+    # with it on 1.0.7.22 (DESIGN-STEP4C 1.1 f, RC11).
+    # Retired: the carousel rows 1.0.7.22 has no counterpart for (S2, R6), and 20 rows that do have a 1.0.7.22
+    # counterpart which the rules here cannot vouch for; those 20 are carried as 1.0.7.22 newOnly rows, each with two
+    # static routes written down (DESIGN-TABLE-R2 section 6; the five resume rows with their edit, + 5).
+    '1.0.7.22': {
+        'pruneLinkld': (),
+        'valueToLinkld': {},
+        'addLinkld': {'tio_view_manager_global': {'old': '0x199595d8', 'new': '0x199791b8'},
+                      'port_stock_delete': {'old': '0x106f1ca7', 'new': '0x10770e53'},
+                      'stock_dnd_refresh': {'old': '0x106b0053', 'new': '0x1071d643'},
+                      'stock_pack_load': {'old': '0x106faef1', 'new': '0x1079b3ed'}},
+        # The lottie loader retries until the first successful load in each overlay lifetime.
+        # DND: the language listener crosses a moved pool word; carry that site in newOnly.
+        'addCallSites': {
+            'Call site dnd_lottie': {'old': '0x106afaf4', 'new': '0x1071d0e4', 'before': '4bf0fcf9', 'kind': 'bl', 'target': 'dnd_lottie_load', 'callee': 'stock_pack_load'},
+            'Call site dnd_refresh_ensure': {'old': '0x106b030e', 'new': '0x1071d8fe', 'before': 'fff7a0fe', 'kind': 'bl', 'target': 'dnd_refresh', 'callee': 'stock_dnd_refresh'},
+        },
+        'retireLinkld': {
+            'tio_launcher_global': '1.0.7.22 keeps no Launcher singleton: its Launcher constructor stores no this (D21)',
+            'native_snap': 'no counterpart: the 1.0.7.22 motion controller snaps (R6)',
+            'resume_wheel': _RETIRED_RESUME, 'resume_names': _RETIRED_RESUME, 'resume_dots': _RETIRED_RESUME,
+            'resume_delete_dots': _RETIRED_RESUME, 'resume_lottie': _RETIRED_RESUME, 'resume_app_id': _RETIRED_RESUME,
+            'resume_refresh_label': _RETIRED_RESUME,
+            'native_unregister_wheel': 'no 1.0.7.22 user: stock hide, destroy and event unregister the knob themselves, and '
+                                       'the 1.0.7.22 function at that place takes the motion controller (S2)',
+            'resume_show': _CARRIED_RESUME, 'resume_hide': _CARRIED_RESUME, 'resume_destroy': _CARRIED_RESUME,
+            'resume_event': _CARRIED_RESUME, 'resume_wheel_read': _CARRIED_RESUME,
+            'stock_ctor': _CARRIED % 'the menu class was rewritten, so no method places it',
+            'native_wake_overlay': _CARRIED % 'a 10-byte thunk that no method places',
+            'stock_ancs_on_subscribe': _CARRIED % 'no method places it',
+            'stock_app_open': _CARRIED % 'no method places it',
+            'tgr_indev_driver': _CARRIED % 'call agrees, but align disagrees and sig has no hit, so the set-aside does not apply',
+            'tio_lv_image_get_src': _CARRIED % 'call agrees, but align disagrees and sig has no hit, so the set-aside does not apply',
+            'dashboard_snapshot': _CARRIED % 'call disagrees: its one paired caller window lands on a call of another function',
+        },
+        'retireEdits': {
+            'Entry trampoline wheel': 'carousel role with no 1.0.7.22 counterpart; on 1.0.7.22 the knob reaches the module '
+                                      'through Entry trampoline knob (R6)',
+            'Entry trampoline names': _NO_CAROUSEL, 'Entry trampoline dots': _NO_CAROUSEL,
+            'Entry trampoline delete_dots': _NO_CAROUSEL, 'Entry trampoline lottie': _NO_CAROUSEL,
+            'Entry trampoline refresh_label': _NO_CAROUSEL,
+            'Entry trampoline app_id': 'the 1.0.7.22 id reader takes the menu and an index over two record vectors; the '
+                                       'records hook replaces it (step 4c)',
+            'Menu replacement frame_start': _NO_CAROUSEL, 'Menu replacement frame_index': _NO_CAROUSEL,
+            'Menu replacement label_frame': _NO_CAROUSEL, 'Menu replacement label_index': _NO_CAROUSEL,
+            'Menu replacement indicator': _NO_CAROUSEL, 'Menu replacement frame': _NO_CAROUSEL,
+            'Menu replacement render_slide': _NO_CAROUSEL,
+            'Carousel item count 7 to 13': '1.0.7.22 resets the count from the tile vector after the build, so the edit has '
+                                           'no effect (R6)',
+            'Entry trampoline show': _CARRIED % 'the menu class was rewritten, so no method places it',
+            'Entry trampoline hide': _CARRIED % 'the menu class was rewritten, so no method places it',
+            'Entry trampoline destroy': _CARRIED % 'the menu class was rewritten, so no method places it',
+            'Entry trampoline event': _CARRIED % 'the menu class was rewritten, so no method places it',
+            'Entry trampoline wheel_read': _CARRIED % 'no method places it',
+            'Initialize tail after new stock constructor': _CARRIED % 'its BL target stock_ctor is carried, so its before cannot be re-encoded',
+            'Call site board_show': _CARRIED % 'its callee stock_board_show is accepted through a reviewed entry, which never vouches for a before',
+            'Initialize board tail after stock constructor': _CARRIED % 'its callee stock_board_ctor is accepted through a reviewed entry, which never vouches for a before',
+        },
+        'retireAbiRanges': {
+            '0x106a44aa': 'the carousel list constructor\'s init span (36 bytes), retired (R6): 1.0.7.22 has no '
+                          'byte-equal range (rows-ap-4); a counterpart span with changed bytes exists in the 1.0.7.22 '
+                          'constructor, and the 1.0.7.22 constructor hook checks its values at run time and fails closed',
+            '0x106a50e0': 'the carousel snap function\'s span (74 bytes); 1.0.7.22 snaps in its motion controller (R6)',
+            '0x106a4450': 'the selected-index and timer-cancel helper (24 bytes); 1.0.7.22 splits that work among other functions (R6)',
+            '0x106a4fd6': 'the (delta, view) wheel adapter (18 bytes); 1.0.7.22 registers the wheel through its motion controller (R6)',
+        },
+        'reason': 'the ViewManager singleton is a table row with a 1.0.6.11 counterpart (D16), not a newOnly row; the '
+                  'module reaches the view manager through it on 1.0.7.22, which keeps no Launcher singleton (D21); the '
+                  'module frees stock\'s old record vector with the stock delete (RC11); the carousel rows have no '
+                  '1.0.7.22 counterpart (R6); 20 rows with a counterpart the rules cannot vouch for are carried as '
+                  '1.0.7.22 newOnly rows with two static routes each (DESIGN-TABLE-R2 section 6); DND adds the pack loader and text refresh,'
+                  ' with their lottie and ensure calls. The language listener is a newOnly edit.',
     },
 }
 FIELD_BASES = {'native_light_current': 'display_unit', 'native_light_peak': 'display_unit'}  # field method: value -> RAM base value
@@ -1123,7 +1256,7 @@ if LOCATING_IF != ('call', 'start'):  # evaluate() codes a condition for exactly
     raise SystemExit('rebase_derive: LOCATING_IF has a method whose locating condition is not coded in evaluate()')
 LOCATING_TEXT = ('lit, field, veneer, body, call with at least %d paired votes, or start on an anchor row accepted without '
                  'start and not through a reviewed entry' % CALL_LOCATING_VOTES)
-DISABLE_METHODS = NEW_COUNTING + ('grow', 'edge-lit', 'fixed', 'reviewed-site')  # --disable-method (acceptance only)
+DISABLE_METHODS = NEW_COUNTING + ('call', 'grow', 'edge-lit', 'fixed', 'reviewed-site', 'set-aside')  # --disable-method (acceptance only)
 SIG_BYTES, SITE_BYTES, EDGE_BYTES, WINDOW_BYTES, COPY_BYTES = 24, 16, 64, 32, 32
 SETTER_BYTES = 24  # addEdits entry 'pointer': masked pattern that must pair the pointer's consumer across the images
 STACK_PASS_INSNS = 8  # addEdits arg 'stack': instructions after the LDR within which the stack store and the BL must come
@@ -1837,12 +1970,16 @@ class Methods:
 
     def edge2(self, x, p, n, anchors):
         """T2 edge walk from (x, p) over max(64, n) bytes in step, stopping at the first T2 difference or size change:
-        BL/B.W pairs to anchors and (edge-lit) LDR-literal pairs of accepted value rows' old words are good or bad."""
+        BL/B.W pairs to anchors and (edge-lit) LDR-literal pairs of accepted value rows' old words are good or bad. A bad
+        pair counts, and blames, only when its old instruction lies in x's own code: [x, max(func_end(old, x), x + n)),
+        x's bounded body or, for an ABI range, its n bytes when they reach further. A bad pair past that is listed in
+        badOutsideBody (a key present only when there is one) and neither disagrees nor blames. Good pairs count over
+        the whole walk."""
         if self.off('edge2'):
             return {'state': 'none', 'note': 'disabled'}
-        length = max(EDGE_BYTES, n)
+        length, own = max(EDGE_BYTES, n), max(self.func_end(self.old, x), x + n)
         to, tn = self.tokens(self.old, x, x + length, 'T2'), self.tokens(self.new, p, p + length, 'T2')
-        good, bad, walked, blame = [], [], 0, []
+        good, bad, walked, blame, outside = [], [], 0, [], []
         for o, q in zip(to, tn):
             if o[1] != q[1] or self.key(o) != self.key(q):
                 break
@@ -1850,19 +1987,30 @@ class Methods:
                 t, tq = self.branch_at(self.old, o[0])[0], self.branch_at(self.new, q[0])[0]
                 v, src = anchors.at(t)
                 if t != x and v is not None:
-                    (good if v == tq else bad).append('%s->%s (%s)' % (hex(t), hex(tq), src))
-                    if v != tq and src != 'fixed':
-                        blame.append(('code', t))
+                    text = '%s->%s (%s)' % (hex(t), hex(tq), src)
+                    if v == tq:
+                        good.append(text)
+                    elif o[0] < own:
+                        bad.append(text)
+                        if src != 'fixed':
+                            blame.append(('code', t))
+                    else:
+                        outside.append('+%d %s' % (o[0] - x, text))
             elif not self.off('edge-lit') and not is_pool(o) and is_literal_load(struct.unpack_from('<H', o[2])[0]):
                 lo, ln = load_literal(self.old, o[0]), load_literal(self.new, q[0])
                 if lo and ln and lo[:2] == ln[:2] and lo[3] in anchors.values:
                     v, src = anchors.values[lo[3]]
-                    (good if v == ln[3] else bad).append('literal %s->%s (%s)' % (hex(lo[3]), hex(ln[3]), src))
-                    if v != ln[3]:
+                    text = 'literal %s->%s (%s)' % (hex(lo[3]), hex(ln[3]), src)
+                    if v == ln[3]:
+                        good.append(text)
+                    elif o[0] < own:
+                        bad.append(text)
                         blame.append(('value', lo[3]))
+                    else:
+                        outside.append('+%d %s' % (o[0] - x, text))
             walked += o[1]
         return {'state': 'disagree' if bad else 'agree' if good else 'none', 'walked': '%d of %d bytes' % (walked, length),
-                'good': good, 'bad': bad, 'blame': blame,
+                'good': good, 'bad': bad, 'blame': blame, **({'badOutsideBody': outside} if outside else {}),
                 **({'evidence': 'walked %d bytes; good %s' % (walked, ', '.join(good))} if good and not bad else {})}
 
     def entry(self, x, n, anchors):
@@ -1944,6 +2092,116 @@ class Methods:
         return dict(det, how='not exactly one veneer in each image')
 
 
+SET_ASIDE_METHODS = ('align', 'entry')   # the positional methods whose disagreement positional_set_aside may set aside
+if SET_ASIDE_METHODS != ('align', 'entry'):  # the ruling sets aside these two only; any other needs a new ruling
+    raise SystemExit('rebase_derive: SET_ASIDE_METHODS must be exactly align and entry, as the set-aside rule was ruled')
+
+
+def positional_set_aside(methods, typ, x, m):
+    """The positional set-aside rule (module docstring). For a code or edit row (never an ABI range) with old address
+    x, a disagreeing align or entry in m is set aside, its state made 'none', only when all three hold: (1) sig
+    agrees; (2) call agrees with at least CALL_LOCATING_VOTES paired votes (its 75 % rule) and is not disabled; (3) x's
+    bounded body W = [x, func_end(old, x)), tokenised from the old image at T1, does not match the new image at that
+    method's answer under W's keep masks: some kept byte differs (a W that runs past the new image's end is not counted
+    as differing). Changes m in place and returns {method: proof text} for each method set aside, else {}. Off with
+    --disable-method set-aside."""
+    if typ not in ('code', 'edit') or methods.off('set-aside') or methods.off('call'):
+        return {}
+    sig, call = m.get('sig', {}), m.get('call', {})
+    if sig.get('state') != 'agree' or call.get('state') != 'agree' or call.get('paired', 0) < CALL_LOCATING_VOTES:
+        return {}
+    toks = methods.tokens(methods.old, x, methods.func_end(methods.old, x), 'T1')
+    data, keep = b''.join(tok[2] for tok in toks), b''.join(tok[3] for tok in toks)
+    out = {}
+    for k in SET_ASIDE_METHODS:
+        d = m.get(k, {})
+        if d.get('state') != 'disagree':
+            continue
+        at = int(d['answer'], 16) - FLASH
+        got = methods.new[at:at + len(data)] if at >= 0 else b''
+        first = next((i for i, (a, b, c) in enumerate(zip(data, got, keep)) if (a ^ b) & c), None)
+        if len(got) != len(data) or first is None:
+            continue
+        m[k] = dict(d, state='none')
+        out[k] = "%s answer %s set aside: sig agrees; call %s; x's T1 bounded body (%d bytes) differs at the answer from +%d" % (
+            k, d['answer'], call['votes'], len(data), first)
+    return out
+
+
+def call_and_set_aside(methods, typ, x, m, proof, count_call):
+    """evaluate()'s call record and the positional set-aside, in that order, before it counts agree and disagree.
+    count_call is None for a row with no call votes, else a function that returns call's counted record. m['call'] is
+    then {'state': 'none', 'note': 'disabled'} under --disable-method call, else that record. positional_set_aside runs
+    on m after it, and the methods it sets aside are recorded in proof['positionalSetAside'] (no key when none is)."""
+    if count_call is not None:
+        m['call'] = {'state': 'none', 'note': 'disabled'} if methods.off('call') else count_call()
+    set_aside = positional_set_aside(methods, typ, x, m)
+    if set_aside:
+        proof['positionalSetAside'] = set_aside
+
+
+def field_offset(image, site):
+    """The immediate offset of the ldr/str [Rn,#imm] at site, in the two forms field_sites reads, else None."""
+    h1, h2 = struct.unpack_from('<HH', image, site - FLASH)
+    if (h1 & 0xfff0) in (0xf8d0, 0xf8c0):
+        return h2 & 0xfff
+    if (h1 & 0xf000) == 0x6000:
+        return ((h1 >> 6) & 0x1f) * 4
+    return None
+
+
+def reviewed_pairs(old, new, pairs, typ, x, p, base=None):
+    """The `pairs` of a REVIEWED_SITES entry: ((old site, new site, n, sha256 of the n new bytes at the new site), ...).
+    Each pair must hold its pinned bytes and decode, in both images, as an instruction that names the row: for a code,
+    edit or ABI row a BL/B.W to x and to the proposal p (bl); for a RAM row a PC-relative load of the word x and of the
+    word p (lit), or, when base = (old value, accepted new value) of the row's FIELD_BASES base, an ldr/str [Rn,#off]
+    whose Rn was loaded from that base, base + off being x and p (field). A pair listed twice, an odd site, a pin shorter
+    than the 4 bytes decoded at the new site, a site outside its image and a pin that does not match are each a problem
+    of their own, naming the site at fault. The pin is informational beyond the decode: the stock images themselves are
+    pinned by sha256 (build.safe_zip and check_stock_members in propose), so it fixes nothing the image pin does not; it
+    keeps the reviewed bytes next to the entry. Returns (text, problems): text names each pair that holds as
+    '<kind> <old site>-><new site>'; the entry applies only when problems is empty."""
+    said, why, seen = [], [] if pairs else ['no pairs listed'], set()
+    for so, sn, n, digest in pairs:
+        at, problem = sn - FLASH, None
+        odd = ['the %s site %s is odd' % (side, hex(s)) for side, s in (('old', so), ('new', sn)) if s & 1]
+        if (so, sn) in seen:
+            problem = 'listed more than once'
+        elif odd:
+            problem = ' and '.join(odd)
+        elif n < 4:
+            problem = 'its pin of %d bytes is shorter than the 4 bytes decoded at the new site %s' % (n, hex(sn))
+        elif not 0 <= so - FLASH <= len(old) - 4:
+            problem = 'the old site %s is outside the old image' % hex(so)
+        elif not 0 <= at <= len(new) - n:
+            problem = 'the %d pinned bytes at the new site %s run outside the new image' % (n, hex(sn))
+        elif sha(new[at:at + n]) != digest:
+            problem = 'the %d bytes at the new site %s are not the pinned ones' % (n, hex(sn))
+        seen.add((so, sn))
+        if problem:
+            why.append('pair %s->%s: %s' % (hex(so), hex(sn), problem))
+            continue
+        ho, hn = struct.unpack_from('<HH', old, so - FLASH), struct.unpack_from('<HH', new, at)
+        if typ in ('code', 'edit', 'abi'):
+            kind = 'bl'
+            ok = t4(*ho) and t4(*hn) and ho[1] & 0x4000 == hn[1] & 0x4000 and \
+                (t4_target(so, *ho), t4_target(sn, *hn)) == (x & ~1, p & ~1)
+        elif typ == 'ram' and base is None:
+            kind, lo, ln = 'lit', load_literal(old, so), load_literal(new, sn)
+            ok = bool(lo and ln) and (lo[3], ln[3]) == (x, p)
+        elif typ == 'ram':
+            kind, oo, on = 'field', field_offset(old, so), field_offset(new, sn)
+            ok = oo is not None and on is not None and None not in base and \
+                (field_base(old, so), field_base(new, sn)) == base and (base[0] + oo, base[1] + on) == (x, p)
+        else:
+            kind, ok = typ, False
+        if ok:
+            said.append('%s %s->%s' % (kind, hex(so), hex(sn)))
+        else:
+            why.append('pair %s->%s: not a %s naming %s and %s in the two images' % (hex(so), hex(sn), kind, hex(x), hex(p)))
+    return '%d reviewed site %s %s: %s' % (len(said), 'pair names' if len(said) == 1 else 'pairs name', hex(p), '; '.join(said)), why
+
+
 def stock_record(base, raw, files, build, rebase, pin=None):
     """bases[base] of a format-2 table: pins, cores, module VA and the .data copy, read from the stock ZIP itself."""
     kind, rel = build.STOCK_SHAPES[base]['stockZIPPath']
@@ -1960,7 +2218,7 @@ def stock_record(base, raw, files, build, rebase, pin=None):
     if pin is not None:
         assert (out['stockZIP'], out['stockZIPBytes']) == (pin['container']['sha256'], pin['container']['bytes']), base + ': container pin'
         assert out['stockMembers'] == {n: h for n, h in pin['members'].items() if n != 'OtaFileInfo.json'}, base + ': member pins'
-        assert out.get('stockManifestSHA256') == pin['members']['OtaFileInfo.json'], base + ': manifest pin'
+        assert sha(files['OtaFileInfo.json']) == pin['members']['OtaFileInfo.json'], base + ': manifest pin'   # every container kind: the manifest bytes themselves
     return out
 
 
@@ -2045,20 +2303,38 @@ def propose(args):
             keyed[key] = it
 
         linkld = {r['symbol']: r for r in old_table['linkld']}
+        # the old tree's newOnly link.ld rows (on --from; rebase.problems above checked the block) are old-tree symbols
+        # like any other: each takes a TSV row and is derived and written as an ordinary table row
+        only = {r['symbol']: r for r in spec.get('newOnly', {}).get('linkld', [])}
+        retire_links = REVIEWED_UNIVERSE_CHANGES.get(to, {}).get('retireLinkld', {})
+        retire_edits = REVIEWED_UNIVERSE_CHANGES.get(to, {}).get('retireEdits', {})
+        assert set(retire_links) <= set(tree_values(tree)) and set(retire_edits) <= {e['role'] for e in spec['edits']}, \
+            'retireLinkld or retireEdits names a row the old tree does not have'
         for sym, v in tree_values(tree).items():
-            assert H(linkld[sym][col]) == v, sym
-            item(('linkld', sym), family='linkld', old=v, text=linkld[sym][col],   # a RAM symbol (tio_imu_family) is checked as RAM
+            if sym in retire_links: continue
+            text = linkld[sym][col] if sym in linkld else only[sym]['address'] if sym in only else None
+            assert text is not None, sym + ': a link.ld symbol that is neither a row of the old table nor a newOnly row of the old tree'
+            assert H(text) == v, sym
+            item(('linkld', sym), family='linkld', old=v, text=text,   # a RAM symbol (tio_imu_family) is checked as RAM
                  type='copy' if (v & ~1) in COPY_REGION else 'ram' if DATA_RUNTIME <= v < 0x1a000000 else 'code')
         for e in spec['edits']:
+            if e['role'] in retire_edits: continue
             oa, before = H(e['address']), bytes.fromhex(e['before'])
             assert old[oa - FLASH: oa - FLASH + len(before)] == before and H(e['offset']) == oa - FLASH, e['role'] + ': old before'
             assert e['pad'] == ((len(before) - 4) // 2 if e['kind'] in ('bw', 'bl') else 0), e['role'] + ': old pad'
             item(('edit', e['role']), family='edit', type='edit', old=oa, text=e['address'], edit=e)
+        retire_values = REVIEWED_UNIVERSE_CHANGES.get(to, {}).get('retireValues', {})
+        retire_ranges = REVIEWED_UNIVERSE_CHANGES.get(to, {}).get('retireAbiRanges', {})
+        assert set(retire_values) <= {v['name'] for v in old_table['values']} and \
+            set(retire_ranges) <= {r[col] for r in old_table['stockAbiRanges']}, \
+            'retireValues or retireAbiRanges names a value or ABI range the old table does not have'
         for v in old_table['values']:
+            if v['name'] in retire_values: continue
             sites = scan_sites(tree, v[col])
             assert sites == rebase.sites(v), v['name'] + ': sites in the old tree are not the old table\'s'
             item(('value', v['name']), family='value', type=v['kind'], old=H(v[col]), text=v[col], value=v, sites=sites)
         for r in old_table['stockAbiRanges']:
+            if r[col] in retire_ranges: continue
             oa = H(r[col])
             assert sha(old[oa - FLASH: oa - FLASH + r['bytes']]) == r[col + 'SHA256'], r[col] + ': old range hash'
             item(('abi-range', oa), family='abi-range', type='abi', old=oa, text=r[col], bytes=r['bytes'], range=r)
@@ -2391,11 +2667,17 @@ def propose(args):
         out = []
         if it['old'] != entry['old'] or p != entry['new']:
             out.append('the row is old %s with proposal %s, the entry names old %s and new %s' % (it['text'], hex(p), hex(entry['old']), hex(entry['new'])))
-        n, digest = entry['bytes']
-        at = (entry['new'] & ~1) - FLASH
-        got = sha(new[at:at + n]) if 0 <= at and at + n <= len(new) else None
-        if got != digest:
-            out.append('the %d bytes at %s hash to %s, not the pinned %s' % (n, hex(entry['new'] & ~1), got, digest))
+        if entry['bytes'] is None:
+            if it['type'] != 'ram' or not entry.get('pairs'):
+                out.append('bytes are left out, which only a RAM row with pairs may do')
+        else:
+            n, digest = entry['bytes']
+            at = (entry['new'] & ~1) - FLASH
+            got = sha(new[at:at + n]) if 0 <= at and at + n <= len(new) else None
+            if got != digest:
+                out.append('the %d bytes at %s hash to %s, not the pinned %s' % (n, hex(entry['new'] & ~1), got, digest))
+        if 'pairs' in entry and m['pairs']['state'] != 'agree':
+            out.append('pairs: ' + '; '.join(m['pairs']['problems']))
         method, text = entry['votes']
         d = m.get(method, {})
         said = d.get('votes', d.get('evidence'))
@@ -2527,8 +2809,7 @@ def propose(args):
                 blame.update(k for ks in (cm.get(at, {}).values() if kind == 'code' else [ctx['valueKeys'].get(at, [])]) for k in ks)
             if typ == 'abi':
                 proof['rawDifferences'] = ['+%d' % i for i in range(it['bytes']) if old[oa - FLASH + i] != new[(p & ~1) - FLASH + i]]
-        if 'call' in s:
-            m['call'] = counted(s['call'], p & ~1)
+        call_and_set_aside(methods, typ, oa & ~1, m, proof, (lambda: counted(s['call'], p & ~1)) if 'call' in s else None)
         pointer = (it.get('added') or {}).get('entry') == 'pointer'
         m['lit'] = counted(s['lit'], p | 1 if typ == 'abi' or pointer else p)
         if 'setter' in s:
@@ -2603,11 +2884,17 @@ def propose(args):
         # Disagreements and the primary/changed rules are reported independently, so a rejected row names every rule that failed.
         reasons += ['%s disagrees: %s' % (k, json.dumps({x: y for x, y in m[k].items() if x != 'state'})) for k in disagree]
         listed = None if methods.off('reviewed-site') else REVIEWED_SITES.get((to, row['kind'], row['name']))
+        if listed is not None and 'pairs' in listed:
+            fb = FIELD_BASES.get(name)
+            said, why = reviewed_pairs(old, new, listed['pairs'], typ, oa, p,
+                                       (keyed[('value', fb)]['old'], acc.get(('value', fb))) if fb else None)
+            m['pairs'] = {'state': 'none' if why else 'agree', 'evidence': said, **({'problems': why} if why else {})}
         failed = reviewed_failures(listed, it, p, m, disagree) if listed is not None else None
         if listed is not None:
             proof['reviewedSite'] = {'entry': '%s %s' % (row['kind'], row['name']), 'old': hex(listed['old']), 'new': hex(listed['new']),
-                                     'bytes': list(listed['bytes']), 'votes': list(listed['votes']), 'reason': listed['reason'],
-                                     'applies': not failed}
+                                     'bytes': list(listed['bytes']) if listed['bytes'] is not None else None,
+                                     **({'pairs': [[hex(so), hex(sn), n, h] for so, sn, n, h in listed['pairs']]} if 'pairs' in listed else {}),
+                                     'votes': list(listed['votes']), 'reason': listed['reason'], 'applies': not failed}
         raw = None
         if it.get('added') and it['added'].get('source') == 'addRawEdits':
             # addRawEdits: the site's own bytes changed, so sig, body and the positional methods cannot place it; its two
@@ -2801,7 +3088,10 @@ def propose(args):
                        'reviewed': {'beforeChanges': {r: v for (t, r), v in REVIEWED_BEFORE_CHANGES.items() if t == to},
                                     'afterChanges': {r: v for (t, r), v in REVIEWED_AFTER_CHANGES.items() if t == to},
                                     'stringChanges': {n: list(v) for (t, n), v in REVIEWED_STRING_CHANGES.items() if t == to},
-                                    'sites': {'%s %s' % (k, n): {'old': hex(v['old']), 'new': hex(v['new']), 'bytes': list(v['bytes']),
+                                    'sites': {'%s %s' % (k, n): {'old': hex(v['old']), 'new': hex(v['new']),
+                                                                 'bytes': list(v['bytes']) if v['bytes'] is not None else None,
+                                                                 **({'pairs': [[hex(so), hex(sn), b, h] for so, sn, b, h in v['pairs']]}
+                                                                    if 'pairs' in v else {}),
                                                                  'votes': list(v['votes']), 'reason': v['reason']}
                                               for (t, k, n), v in REVIEWED_SITES.items() if t == to},
                                     **({'universe': {'pruneLinkld': list(universe['pruneLinkld']),
@@ -2815,6 +3105,10 @@ def propose(args):
                                                         if universe.get('addRawEdits') else {}),
                                                      **({'correctComment': {k: dict(v, bytes=list(v['bytes'])) for k, v in universe['correctComment'].items()}}
                                                         if 'correctComment' in universe else {}),
+                                                     **({'retireLinkld': dict(universe['retireLinkld'])} if universe.get('retireLinkld') else {}),
+                                                     **({'retireEdits': dict(universe['retireEdits'])} if universe.get('retireEdits') else {}),
+                                                     **({'retireValues': dict(universe['retireValues'])} if universe.get('retireValues') else {}),
+                                                     **({'retireAbiRanges': dict(universe['retireAbiRanges'])} if universe.get('retireAbiRanges') else {}),
                                                      'reason': universe['reason']}} if to in REVIEWED_UNIVERSE_CHANGES else {})}},
         'bases': bases,
         'moduleVA': {'old': old_table['moduleVA'][col], 'new': module, 'derivation': MODULE_DERIVATION},

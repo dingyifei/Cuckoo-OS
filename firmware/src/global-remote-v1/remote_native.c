@@ -1,4 +1,5 @@
-/* STRIX 1.0.5.5 TMG4. Executed by LauncherThreadMsgHandler on the UI thread.
+/* STRIX 1.0.5.5 TMG4; stock dependencies rechecked on 1.0.6.11 and 1.0.7.22 (link.ld rows, stock_layout.h values).
+ * Executed by LauncherThreadMsgHandler on the UI thread.
  * No button-driver simulation: that path blocks and includes reset/pair events.
  * Current native input interceptors retain ownership of global input policy.
  */
@@ -50,6 +51,9 @@ extern bool tgr_intercept(void *);
 extern unsigned tgr_group_send(void *,uint32_t);
 extern void tgr_raw_wheel(const void *),tgr_sim_wheel(int);
 typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying;TKState knob;unsigned synthetic_depth;
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+ bool failed;
+#endif
 #if TIO_BOARD_STORE
  TBCfgBlock *board;   /* stage 4a: the stored record's block (heap, made once, never freed); NULL until the board or its family needs it */
 #elif TIO_BOARD
@@ -137,6 +141,7 @@ unsigned fm_tile_count(void){Control *c=find();return c?c->active.count:TT_ITEMS
 unsigned fm_tile_id(unsigned rank){Control *c=find();if(c)return rank<c->active.count?c->active.ids[rank]:255;return rank<TT_ITEMS?rank:255;}
 unsigned fm_tile_rank(unsigned id){Control *c=find();if(c)return id<TT_ITEMS?c->active.rank[id]:255;return id<TT_ITEMS?id:255;}
 bool fm_tiles_busy(void){Control *c=find();return c&&c->applying;}
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
 extern void native_snap(void *);
 /* Writes stock's selected index, motion count and shown frame, so only to a menu whose constructor check armed the
  * module's tail (menu9.h m8_tail): an unarmed menu stays stock's and this writes nothing. */
@@ -151,7 +156,32 @@ bool fm_tiles_apply(void *app){
  *(uint32_t *)((uint8_t *)app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=next.count;*(uint32_t *)((uint8_t *)app+TIO_STOCK_MENU_SELECTED)=rank;*(uint32_t *)((uint8_t *)app+TIO_STOCK_MENU_FRAME)=UINT32_MAX;
  native_snap(app);c->applying=false;return true;
 }
+#else
+/* 1.0.7.22 (port-1 step 4c; step 4b's ruling R7 compiled the 1.0.6.11 body out): stock builds the menu's list and has no
+ * native_snap. The records hook (menu10.c m8_hook_records) adopts the stored order and hide mask for an armed menu and
+ * appends the visible module tiles; a later change reaches stock's list through stock's own rebuild, which runs the
+ * records hook again. Nothing here writes to the menu object. */
+bool fm_tiles_adopt(void *app,TTVisible *out){
+ Control *c=find();if(!m8_tail(app)||!c||!c->settings_loaded)return false;
+ TTVisible next;if(!tt_compact(&c->tiles.stored.config,&next))return false;
+ c->active=next;c->menu_app=app;c->pending=false;*out=next;return true;
+}
+/* Keep the stored order pending after a failed append. Retry once per plain show, not on each sync. */
+void fm_tiles_unadopt(void *app){Control *c=find();if(c&&c->menu_app==app){c->pending=true;c->failed=true;}}
+void fm_tiles_retry(void *app){Control *c=find();if(c&&(!c->menu_app||c->menu_app==app))c->failed=false;}
+extern bool fm_menu_plain(void *);
+/* Only over a plain menu (shown, no module page up, screen on): stock's rebuild deletes and redraws every tile. */
+bool fm_tiles_apply(void *app){
+ if(!m8_tail(app)||!fm_menu_plain(app))return false;
+ Control *c=find();if(!c||!c->settings_loaded||c->applying||c->failed||(!c->pending&&c->menu_app==app))return false;
+ c->applying=true;m8_menu_rebuild(app);c->applying=false;return true;
+}
+#endif
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+void fm_tiles_forget(void *app){Control *c=find();if(c&&c->menu_app==app){tk_cancel(&c->knob,stream_tick());c->failed=false;c->menu_app=NULL;c->pending=true;TTConfig defaults;tt_default(&defaults);tt_compact(&defaults,&c->active);}}
+#else
 void fm_tiles_forget(void *app){Control *c=find();if(c&&c->menu_app==app){tk_cancel(&c->knob,stream_tick());c->menu_app=NULL;c->pending=true;TTConfig defaults;tt_default(&defaults);tt_compact(&defaults,&c->active);}}
+#endif
 
 extern bool fm_menu_plain(void *);
 bool tgr_runtime_allowed(void){return allowed();}
@@ -248,7 +278,11 @@ void tgr_native_message(const TIONativeMessage *m){
  if(tlg_uncarrier(m->data,m->bytes,raw,false)){
   TLGCommand flag;if(!tlg_decode(raw,sizeof raw,&flag))return;
   Control *c=control();if(!c)return;TLGReply reply;
+#if !(defined(TD_STOCK_10722) && TD_STOCK_10722)
   if(tlg_state_accept(&c->language,&flag,allowed(),&tls_io,&reply))fm_language_changed();
+#else
+  if(tlg_state_accept(&c->language,&flag,allowed(),&tls_io,&reply)){fm_language_changed();m8_menu_relabel();}   /* 1.0.7.22: stock relabels the module tiles (step 4c) */
+#endif
   uint8_t out[74];tlg_reply_encode(raw,&reply);tlg_carrier(out,raw,true);
   (void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);return;
  }

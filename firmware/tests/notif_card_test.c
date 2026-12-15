@@ -26,6 +26,7 @@
 #define tio_lv_font_builtin tio_lv_font_builtin_as_declared
 #include "notif-v1/notif_card.h"
 #include "notif-v1/notif_stock.h"
+#include "notif-v1/notif_page.h"   /* the card's page fields, per stock base */
 #include "font-v1/font_test.h"
 #undef tio_lv_font_builtin
 #include <assert.h>
@@ -71,8 +72,9 @@ bool tb_guard_on(void) { guard_reads++; return guard; }
 /* The card's page: the four text labels at their stock offsets, as 32-bit handles (the glasses' pointers), and each
    label's text font as set by menu_text_font (what lv_obj_get_style_prop then reads). */
 enum { L_APP, L_TITLE, L_SUB, L_BODY, N_LABELS };
-static const uint32_t label_off[N_LABELS] = {0x1f8, 0x1ec, 0x1f0, 0x1fc};
+static const uint32_t label_off[N_LABELS] = {NOTIF_PAGE_APPNAME, NOTIF_PAGE_TITLE, NOTIF_PAGE_SUBTITLE, NOTIF_PAGE_BODY};
 static _Alignas(8) uint8_t page[0x300];
+_Static_assert(NOTIF_PAGE_REPLY + 4 <= sizeof page, "the model page holds every card field of this base (notif_page.h)");
 static const void *label_font[N_LABELS];
 enum { HANDLE_BASE = 0x1000, HANDLE_STEP = 0x10 };
 static void *L(unsigned i)

@@ -79,6 +79,12 @@ void fm_language_changed(void) {}
 void fm_relayout(unsigned rows) { (void)rows; }
 void fm_sync(void *p) { (void)p; }
 void native_snap(void *p) { (void)p; }
+#if defined(TD_STOCK_10722) && TD_STOCK_10722
+/* 1.0.7.22: remote_native.c reaches stock's rebuild and relabel through menu10.c (fm_tiles_apply, an accepted language
+ * change). Neither is on a path of this test (fm_sync is the stub above and no TLG: message is sent): a call fails. */
+void m8_menu_rebuild(void *p) { (void)p; fprintf(stderr, "FAIL: %s rebuilt the menu\n", "the device tree's board"); abort(); }
+void m8_menu_relabel(void) { fprintf(stderr, "FAIL: %s relabelled the menu\n", "the device tree's board"); abort(); }
+#endif
 int tdp_rnlink_send(unsigned business, const uint8_t *p, unsigned n, void *ctx) { (void)business; (void)p; (void)n; (void)ctx; sends++; return 0; }
 /* No file exists: every open fails with ENOENT and is counted (the menu, tile and language loaders would read here; a
  * board bank never may). */

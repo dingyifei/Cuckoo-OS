@@ -113,7 +113,6 @@ extern int dashboard_snapshot(void *,void *);                               /* l
 extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
 extern int td_gettid(void);                                                 /* link.ld: the calling thread's id (stage 4a, A11.3) */
 /* stage 2 */
-extern void *tio_launcher_global;                                           /* link.ld: the stock launcher object */
 extern void nav_set_state(void *,unsigned);                                 /* link.ld: the stock view manager setState */
 extern const char *nav_top_app(void);                                       /* link.ld: the package name of the top app */
 extern void native_report_activity(void);                                   /* link.ld: stock's activity report (the list click makes it) */
@@ -950,7 +949,7 @@ static void tick(void *timer){
 /* ---- opening (stage 2, section 7) ---- */
 /* The view manager whose board this is, or NULL (the launcher's manager, checked against its BoardView word). */
 static void *board_vm(void *bv){
-  void *vm=ptr(tio_launcher_global,TIO_STOCK_LAUNCHER_MANAGER);
+  void *vm=tio_view_manager();
   return vm&&ptr(vm,TB_STOCK_MANAGER_BOARD)==bv?vm:NULL;
 }
 static bool launcher_on_top(void){

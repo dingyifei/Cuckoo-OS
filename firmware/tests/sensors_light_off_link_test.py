@@ -61,7 +61,7 @@ def post_link_checks(build,spec,stock,symbols,module,label):
     assert symbols.get('__module_end',-1)-module_va==len(module),label+': __module_end - __module_start is not the module length'
     base=build.safe_zip(stock,spec['stockZIP'],build.stock_base(spec))[0]['nuttx_ap.bin']
     assert module_va-build.FLASH==len(base)-8,label+': moduleVA is not the stock AP end minus its trailer'
-    room=build.module_room(len(base),len(base)+len(module)+(-(len(base)+len(module))%4),module_va,len(module))
+    room=build.module_room(len(base),len(base)+len(module)+(-(len(base)+len(module))%4),module_va,len(module),build.ap_cap(build.stock_base(spec)))
     assert room['moduleHeadroom']>0,label+': module does not fit below the AP cap'
     assert room['partitionHeadroom']>0,label+': module overruns the AP partition'
     for e in spec['edits']:

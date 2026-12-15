@@ -20,10 +20,10 @@ void *bth_neck_alloc(uint32_t size,uint32_t one){assert(size==0x408&&one==1);all
 void bth_free(void *p){assert(p==msg);frees++;}
 int bth_neck_send(void *p){assert(p==msg);sends++;return send_ret;}
 
-// The caller's frame: the window's batch at sp + 0xf0.
-static uint8_t frame[0xf0+0xd8];
+// The caller's frame: the window's batch at sp + BATCH (0xf0 on 1.0.6.11; 0xf8 with -DTD_STOCK_10722=1).
+static uint8_t frame[BATCH+0xd8];
 static void window(uint32_t count,const float first[3],const float last[3],float sigma){
- uint8_t *b=frame+0xf0;memcpy(b,&count,4);memcpy(b+0x18,first,12);memcpy(b+0x24,last,12);memcpy(b+0x60,&sigma,4);
+ uint8_t *b=frame+BATCH;memcpy(b,&count,4);memcpy(b+0x18,first,12);memcpy(b+0x24,last,12);memcpy(b+0x60,&sigma,4);
 }
 static int run(void){struct bth_timespec ts;return bth_motion_body(1,&ts,frame);}
 static void motion_on(void){uint32_t nan=BTH_PREV_NAN;for(int i=0;i<3;i++)memcpy(&st.prev[i],&nan,4);st.enable=1;}   // what bth_motion.S does

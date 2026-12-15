@@ -1,8 +1,10 @@
 """Host the production dispatcher; adapt only pinned 32-bit pointer accesses.
 
-diagnostics_service.c reads the launcher, view manager and timer through stock_layout.h names, so it is compiled with
-the tree's base flags (tests/host_layout.py). It reaches the menu tail only through menu9.h's m8_tail, which the test
-uses unchanged on an aligned menu buffer, so no tail access is rewritten here. UBSan reports fail the run.
+diagnostics_service.c reads the view manager and timer through stock_layout.h names, so it is compiled with the tree's
+base flags (tests/host_layout.py). It takes the view manager from firmware_profile.h's tio_view_manager(), a plain load of
+the singleton, which the test defines as an aligned host global, so that line needs no shim. It reaches the menu tail
+only through menu9.h's m8_tail, which the test uses unchanged on an aligned menu buffer, so no tail access is rewritten
+here. UBSan reports fail the run.
 """
 from pathlib import Path
 import argparse,importlib.util,subprocess,tempfile
@@ -18,7 +20,6 @@ def main():
         assert 'TIO_STOCK_MENU_BYTES' not in source,'diagnostics_service.c reaches the menu tail without m8_tail'
         replacements={
             'return p?*(void **)((uint8_t *)p+off):NULL;':'return host_ptr(p,off);',
-            'tio_launcher_global':'host_launcher()',
             '*(Control **)((uint8_t *)timer+TIO_STOCK_TIMER_USER)':'((Control *)host_timer_user(timer))',
         }
         for old,new in replacements.items():
