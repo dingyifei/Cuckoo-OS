@@ -135,7 +135,8 @@ static NSString *PhaseText(NSString *phase){
 /* A developer tool: unlike live captions, it stops as soon as the app leaves the front (Ensure), and the page says so. */
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{return TIOText(@"subtitleHUD.footer.leaveStops");}
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
-    UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
+    // Styled before the table measures it: the table style puts the same fonts on every cell it shows.
+    UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];TIODesignStyleRow(c);
     c.textLabel.text=@[TIOText(@"当前采集状态"),TIOText(@"可选：重新学习官方字幕配置"),TIOText(@"确认眼镜已退出，当前没有任何任务"),TIOText(@"1 · 建立临时预览会话"),TIOText(@"2 · 发 A：7392／右转80米"),TIOText(@"3 · 发 B：9264／右转60米"),TIOText(@"4 · 发 C：3815／右转35米"),TIOText(@"停止测试（需要镜片确认退出）")][p.row];
     c.accessibilityIdentifier=[NSString stringWithFormat:@"subtitle-hud-%ld",(long)p.row];
     if(p.row==0)c.detailTextLabel.text=[NSString stringWithFormat:TIOText(@"subtitle-hud-v1.1\n%@ · %@\n预览样本：%@ 退出格式：%@\n已发%lu段 · 字幕音频消息%lu\n建立起计时%ld秒（不是镜片亮屏计时）"),PhaseText(Trial.phase),Trial.note,Preview?TIOText(@"有"):TIOText(@"无"),Stop?TIOText(@"有"):TIOText(@"无"),(unsigned long)Trial.frame,(unsigned long)Trial.audioPackets,Trial.began?(long)(Now()-Trial.began):0];
