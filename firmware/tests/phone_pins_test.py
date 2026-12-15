@@ -345,7 +345,8 @@ def main():
                 'a732bd350901b47f0fb2234a682f26a3c47ac907daf9d81bacdd9a6c5506cead',
                 '3dbd916ac07cf191b8d42ffa94e19f7f14f8c57b7809a1e710360e9b7a12bbc0',
                 '0e179dc70aaeda2ecc2e56a74a0323f242008983c2c30b551a1dfae55fb71e84',
-                '8c49ecc70ccce0263abb3b5af6a29cf45e7adb3a55269d48e2d31e829f4d4084')
+                '8c49ecc70ccce0263abb3b5af6a29cf45e7adb3a55269d48e2d31e829f4d4084',
+                'f9219f538d6e0754dffa5ea17fae72b0f5ad66fc1585b0494afdc1b0e74a0aaa')
     assert set(superseded)==set(pp.SUPERSEDED_ZIPS)
     for sha in superseded:
         old=copy.deepcopy(c38);old['firmware']='TMG22';old['zip']={'input':'tmg22/StrixOS-1.0.6.11-TurboIO-TMG22-CANDIDATE-NOT-APPROVED.zip','bytes':9549068,'sha256':sha}
@@ -353,6 +354,8 @@ def main():
             refused_with(lambda:pp.release_pins('c38',old,Path(tmp)/'missing.zip',build,*T),'superseded candidate '+sha[:8],'this ZIP is superseded')
             refused_with(lambda:pp.resolve(old,tmp,'c38',build,*T),'superseded candidate '+sha[:8]+' (--resolve)','this ZIP is superseded')
     assert tree_inputs['archive']['sha256'] not in pp.SUPERSEDED_ZIPS
+    # The TMG25 ZIP that replaced the last one above is not refused.
+    assert 'aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7' not in pp.SUPERSEDED_ZIPS
     # TMG24, released with C37 (fw/tmg24, app/c37) and the way back from C38 + TMG25, is not superseded; nor is TMG23,
     # released with C36 (fw/tmg23, app/c36).
     assert '60e9205f03e95b2bcd2c0cb2d21a85a5b9c3560577e5a79823d0d8c0bff16e9e' not in pp.SUPERSEDED_ZIPS
