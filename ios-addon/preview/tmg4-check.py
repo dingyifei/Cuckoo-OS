@@ -561,6 +561,7 @@ def check_kit(screen,report,lang,stem,size):
         if size==STANDARD_SIZE or 'kit-form-action-0' in facts:
             action,result=facts['kit-form-action-0'],facts['kit-form-result-0']
             assert action['label'].strip() and action['frame'][3]>=44 and result['element'] and result['label'].strip(),'action and its result'+tag
+            assert result['hidden'],'the old result does not stand beside the error in the edited address'+tag
         if size==STANDARD_SIZE:assert rows['kit-form-switch-1-0']['switchOn'] is True and rows['kit-form-destructive-2']['axButton']==1,'switch and destructive rows'+tag
 # The choice pages that Settings rows open (Addon.m on TIOKitChoiceController), as the preview builds them: no Apple AI,
 # no endpoint, the default speed, the language left on Automatic. screen -> (English title, Chinese title, English options,

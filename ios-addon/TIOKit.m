@@ -873,6 +873,7 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
 /* The footer of a section with an action: the footer sentence, the button and its result line. */
 @interface TIOKitActionFooter:UITableViewHeaderFooterView
 @property(nonatomic,strong,readonly) UIButton *button;
+@property(nonatomic) BOOL outdated;   /* the result was for other text than the form has now, and that text has an error */
 - (instancetype)initWithFooter:(NSString *)footer item:(TIOKitFormItem *)item index:(NSInteger)index;
 - (void)update;
 @end
@@ -904,7 +905,7 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
  TIODesignColorToken tone=_item.resultOK?TIODesignColorStatusOk:TIODesignColorStatusDanger;
  _resultLabel.text=_item.result;_resultLabel.textColor=TIODesignColor(tone);_resultIcon.tintColor=TIODesignColor(tone);
  _resultIcon.image=[UIImage systemImageNamed:_item.resultOK?@"checkmark.circle.fill":@"xmark.octagon.fill" withConfiguration:_resultIcon.image.symbolConfiguration];
- _result.hidden=!_item.result.length;_result.accessibilityLabel=_item.result;
+ _result.hidden=!_item.result.length||_outdated;_result.accessibilityLabel=_item.result;
 }
 @end
 
@@ -936,6 +937,7 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
  NSArray<TIOKitFormSection *> *_sections;TIOKitFormSave _save;UIBarButtonItem *_saveItem;TIOKitFailureLine *_failure;
  NSMutableDictionary<NSIndexPath *,UITableViewCell *> *_cells;NSMutableDictionary<NSNumber *,TIOKitActionFooter *> *_footers;
  NSMutableDictionary<NSString *,TIOKitFieldView *> *_fieldViews;NSMutableArray<NSString *> *_order;
+ NSDictionary<NSString *,NSString *> *_resultValues;   // what the form held when its result line was set
 }
 - (instancetype)initWithTitle:(NSString *)title sections:(NSArray<TIOKitFormSection *> *)sections save:(TIOKitFormSave)save{
  if(!(self=[super initWithStyle:UITableViewStyleInsetGrouped]))return nil;
@@ -943,6 +945,7 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
  NSMutableArray<TIOKitFormField *> *fields=[NSMutableArray new];_order=[NSMutableArray new];
  for(TIOKitFormSection *s in _sections)for(TIOKitFormItem *item in s.rows)if(item.kind==KitItemField){[fields addObject:item.field];[_order addObject:item.field.key];}
  _model=[[TIOKitFormModel alloc]initWithFields:fields];
+ _resultValues=_model.valuesToSave;
  _cells=[NSMutableDictionary new];_footers=[NSMutableDictionary new];_fieldViews=[NSMutableDictionary new];
  // Save sits in the trailing bar; the Turbo hub puts its Close in the outer slot beside it.
  _saveItem=[[UIBarButtonItem alloc]initWithTitle:TIOText(@"common.save") style:UIBarButtonItemStylePlain target:self action:@selector(saveTapped)];
@@ -973,6 +976,7 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
  TIOKitActionFooter *f=_footers[@(section)];
  if(!f){
   f=[[TIOKitActionFooter alloc]initWithFooter:s.footer item:s.action index:section];_footers[@(section)]=f;
+  f.outdated=self.resultOutdated;[f update];
   __weak typeof(self) weak=self;TIOKitFormItem *item=s.action;
   [f.button addAction:[UIAction actionWithHandler:^(UIAction *a){[weak runAction:item footer:section];}] forControlEvents:UIControlEventTouchUpInside];
  }
@@ -1022,9 +1026,16 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
  BOOL resized=[view showError:[_model errorForKey:key]];
  return [view takeHeightChange]||resized;
 }
+/* A result stays while the form is edited, but not beside an error in text it was not about: "Replied" over "Use an address
+ * that starts with https://" reads as if the new address had answered. */
+- (BOOL)resultOutdated{
+ BOOL error=NO;for(NSString *key in _order)error|=[_model errorForKey:key]!=nil;
+ return error&&![_resultValues isEqual:_model.valuesToSave];
+}
 - (void)reloadForm{
  BOOL resized=NO;for(NSString *key in _order)resized|=[self syncField:key];
- for(TIOKitActionFooter *f in _footers.allValues)[f update];
+ BOOL outdated=self.resultOutdated;
+ for(TIOKitActionFooter *f in _footers.allValues){if(f.outdated!=outdated){f.outdated=outdated;resized=YES;}[f update];}
  // Switch items set in code: the switch follows without calling changed, a disabled one greys, as a disabled
  // destructive row does, and its detail line says why.
  [_sections enumerateObjectsUsingBlock:^(TIOKitFormSection *s,NSUInteger section,BOOL *stop){
@@ -1071,10 +1082,12 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
  if(item.busy||!item.run)return;
  [self.view endEditing:YES];item.busy=YES;[_footers[@(section)] update];
  __weak typeof(self) weak=self;
- item.run(_model.valuesToSave,^(NSString *result,BOOL ok){
+ NSDictionary<NSString *,NSString *> *values=_model.valuesToSave;
+ item.run(values,^(NSString *result,BOOL ok){
   void (^show)(void)=^{
    item.busy=NO;item.result=result;item.resultOK=ok;
    TIOKitFormController *page=weak;if(!page)return;
+   page->_resultValues=values;page->_footers[@(section)].outdated=page.resultOutdated;
    [page->_footers[@(section)] update];if(page.isViewLoaded)KitRemeasureTable(page.tableView);KitAnnounce(result);
   };
   if(NSThread.isMainThread)show();else dispatch_async(dispatch_get_main_queue(),show);
