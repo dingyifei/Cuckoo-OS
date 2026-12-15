@@ -6,12 +6,13 @@ Host only; standard library only; no device I/O. Needs TURBO_INPUTS (the pinned 
 
 The reference is the 24 px tables (lat24, cjk24) as they were stored in the image from TMG21 on. tools/font_tables.py
 still makes them (stored24()); their C text must have the SHA-256 below, taken from src/font-v1/font_tables.inc while it
-held them (tests/font_tables_test.py also compares them with fw/tmg22's file).
+held them (tests/font_tables_test.py also compares them with fw/tmg22's file). fonts(3): the third one, ext24, was never in an image;
+its SHA-256 is that of the table fonts(3) stored before text24.
 
 1. The tables: every stored 24 px glyph is the 12 px glyph of the same code point with each pixel a 2 x 2 block. Both sides are read from the C text with the
 decoder of tests/font_tables_test.py, not from the generator's data. For every code point 0..0xFFFF both tables must
 answer with a glyph, or both with none; then the advance, the box and the offsets are compared, and every pixel of the
-24 px box, lit or dark. And font_tables.inc holds no 24 px table any more, only the two font templates over the 12 px ones.
+24 px box, lit or dark. And font_tables.inc holds no 24 px table any more, only the three font templates over the 12 px ones.
 2. The code: tests/font_double_test.c, compiled with src/font-v1/font_test.c and the reference, compares the draw buffers.
 
 Run: TURBO_INPUTS=<inputs> python3 -I tests/font_double_test.py [--tables-only]
@@ -31,10 +32,11 @@ import font_tables as G  # noqa: E402
 import font_tables_test as T  # noqa: E402  (the parser and the cmap lookup; no check of that test runs here)
 
 INC = os.path.join(FW, 'src', 'font-v1', 'font_tables.inc')
-PAIRS = (('lat12', 'lat24', 198), ('cjk12', 'cjk24', 3750))
+PAIRS = (('lat12', 'lat24', 198), ('cjk12', 'cjk24', 3750), ('ext12', 'ext24', 491))
 STORED_SHA256 = {   # the C text of each stored table, from its size comment to its TFT_FONT line
     'lat24': '53f75c94d844c1c6575ef496dfdd9c054e2b109567c2e7afee090f3ec3f626a7',
     'cjk24': 'e4faeda23c09bb1faba75d63830d62a6e52f24f8d73e973140f007c3d7b9d3db',
+    'ext24': '789541c62d981485fc22a3685071fe6182539d25483bb8ba44a2b4691571d2f2',
 }
 
 
@@ -128,9 +130,9 @@ def main():
     if fails:
         print('FAIL 24 px doubling:\n  ' + '\n  '.join(fails))
         return 1
-    print('tables ok: all %d stored 24 px glyphs (lat24 %d, cjk24 %d) are their 12 px glyphs doubled: the same '
+    print('tables ok: all %d stored 24 px glyphs (lat24 %d, cjk24 %d, ext24 %d) are their 12 px glyphs doubled: the same '
           'code points, advance, box and offsets times two, and %d pixels compared one by one; the largest 24 px box has %d '
-          'pixels' % (glyphs, PAIRS[0][2], PAIRS[1][2], pixels, area))
+          'pixels' % (glyphs, PAIRS[0][2], PAIRS[1][2], PAIRS[2][2], pixels, area))
     if '--tables-only' in sys.argv[1:]:
         print('PASS 24 px doubling, the tables only; SKIP the drawing code (font_double_test.c was not compiled or run)')
         return 0

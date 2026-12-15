@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Generate src/font-v1/font_tables.inc: the font test's 1 bpp LVGL fmt_txt tables, from Fusion Pixel 12px Mono.
 
-Font test 1 (TMG21, a private experiment) draws the 20 px and 24 px default-chain text from two chained tables per size,
-Latin first and then CJK, ahead of stock Roboto (src/font-v1/font_test.c). This tool writes the two chained tables (12 px;
-the 24 px fonts use the same two, doubled when they are drawn), the clock tables, the board's 24 px and 48 px icon tables, their lv_font_t templates and the in-image notice, copies the font's licence
+Font test 1 (TMG21, a private experiment) draws the 20 px and 24 px default-chain text from three chained tables per size,
+Latin first, then CJK, then the extended scripts, ahead of stock Roboto (src/font-v1/font_test.c). This tool writes the chained tables
+(12 px; the 24 px fonts use the same three, doubled when they are drawn), the clock tables, the board's 24 px and 48 px icon tables, their lv_font_t templates and the in-image notice, copies the font's licence
 texts next to them, and writes src/board-emu-v2/tb_icons.h (the icon and mark code points). Host only; standard library
 only; never connects to a device.
 
@@ -62,6 +62,11 @@ Tables:
          as lat24, so a board label keeps lat24's line box. The board builds a font object from tft_tbi24_font only after
          its guard armed it (tft_icon24_font_new); on the board branch before TMG23 these glyphs sat in lat12
          and lat24, which every boot installs in the 20 px and 24 px default chains (released TMG22's never held them). Appended last, so the tables before it stay byte for byte.
+  ext12  (fonts(3)) the scripts beyond Latin-1 that the latin file draws: every code point of Latin Extended-A U+0100..017F,
+         Latin Extended-B U+0180..024F, Greek and Coptic U+0370..03FF and Cyrillic U+0400..04FF that the file has
+         (EXT_BLOCKS; 126 + 115 + 99 + 151 = 491 glyphs, all 6 px cells, as lat12's). The file has no IPA letter. Third in
+         the default chains, after cjk12. Appended last, so the tables before it stay byte for byte.
+  ext24  no table, only the 24 px font's template over ext12, as lat24 and cjk24; --stored24 writes its stored form too.
 The general expand is expanded(t, n): each pixel an n x n block; box, offsets and advance x n; line height 12n and
 base 2n. n = 2 gives the earlier doubling byte for byte (tests/font_tables_test.py keeps digests of the lat24 and
 cjk24 records made before it).
@@ -81,7 +86,7 @@ neighbour's, because stock's lookup answers from the first cmap whose range hold
 usage: font_tables.py [--inputs DIR] [--out INC] [--licenses DIR] [--icons-h H] [--check] [--sizes] [--stored24 FILE]
   --check   write nothing; exit 1 unless the .inc, tb_icons.h and the licence copies equal the regeneration byte for byte
   --sizes   print each table's byte counts
-  --stored24 FILE   write only the stored form of lat24 and cjk24 (C text, for the tests) to FILE
+  --stored24 FILE   write only the stored form of lat24, cjk24 and ext24 (C text, for the tests) to FILE
 """
 import argparse
 import hashlib
@@ -134,6 +139,8 @@ LICENSES = {  # zip member -> (file name under LICENSES/, sha256); copied verbat
     'LICENSES/galmuri/LICENSE.txt': ('galmuri-LICENSE.txt', '86a3ee9495f942f0243f18c103da9faca27adb88142613edb8bb852e56c892c1'),
 }
 LAT_PUNCT = (0x2018, 0x2019, 0x201C, 0x201D, 0x2024, 0x2025, 0x2026, 0x2027)
+EXT_BLOCKS = ((0x0100, 0x017F), (0x0180, 0x024F), (0x0370, 0x03FF), (0x0400, 0x04FF))   # fonts(3): ext12
+EXT_COUNT = 491
 RUN_MIN = 8            # consecutive code points that make a FORMAT0_TINY cmap
 CMAP_FORMAT0_TINY = 2  # stock cmap type values (TFT_ABI_CMAP_* in font_abi.h; these are the generator's copies)
 CMAP_SPARSE_TINY = 3
@@ -406,7 +413,7 @@ def build_table(glyphs, codes, scale):
 
 
 def tables(chain_scales=(1,)):
-    """The tables in file order. chain_scales (1, 2) adds the stored form of lat24 and cjk24 (stored24())."""
+    """The tables in file order. chain_scales (1, 2) adds the stored form of lat24, cjk24 and ext24 (stored24())."""
     members, licences, hanzi = load_inputs(inputs_dir(ARGS.inputs))
     lat, lat_props = parse_bdf(members['fusion-pixel-12px-monospaced-latin.bdf'])
     zh, zh_props = parse_bdf(members['fusion-pixel-12px-monospaced-zh_hans.bdf'])
@@ -462,6 +469,14 @@ def tables(chain_scales=(1,)):
     cs, scale = icon_codes + mark_codes, ICON24_SCALE
     out.append(dict(name='tbi%d' % (12 * scale), codes=cs, line=line * scale, base=base * scale,
                     under=(under[0] * scale, under[1] * scale), table=build_table(lat_icons, cs, scale)))
+    # fonts(3): the third default-chain table, last, so every table before it stays byte for byte.
+    ext_codes = sorted(c for lo, hi in EXT_BLOCKS for c in range(lo, hi + 1) if c in lat)
+    assert len(ext_codes) == EXT_COUNT and not set(ext_codes) & (set(lat_codes) | set(cjk_codes)), len(ext_codes)
+    for scale in chain_scales:
+        out.append(dict(name='ext%d' % (12 * scale), codes=ext_codes, line=line * scale, base=base * scale,
+                        under=(under[0] * scale, under[1] * scale), table=build_table(lat, ext_codes, scale)))
+        if scale == 1:
+            out[-1]['twice'] = dict(name='ext24', line=2 * line, base=2 * base, under=(2 * under[0], 2 * under[1]))
     return out, licences, icons, marks
 
 
@@ -542,10 +557,10 @@ def render(ts):
 
 def stored24():
     """{name: C text} of lat24 and cjk24 as stored tables: the lat12 and cjk12 glyphs, each pixel a 2 x 2 block, as
-    font_tables.inc held them from TMG21 on. The tests compare the text drawn at 24 px with these tables."""
+    font_tables.inc held them from TMG21 on; and of ext24, which no image ever stored. The tests compare the text drawn at 24 px with these tables."""
     out = {}
     for d in tables((1, 2))[0]:
-        if d['name'] in ('lat24', 'cjk24'):
+        if d['name'] in ('lat24', 'cjk24', 'ext24'):
             out[d['name']] = render_table(d)
     return out
 
@@ -598,7 +613,7 @@ def main():
     ap.add_argument('--icons-h', default=DEFAULT_ICONS_H)
     ap.add_argument('--check', action='store_true')
     ap.add_argument('--sizes', action='store_true')
-    ap.add_argument('--stored24', metavar='FILE', help='write the stored form of lat24 and cjk24 to FILE and stop')
+    ap.add_argument('--stored24', metavar='FILE', help='write the stored form of lat24, cjk24 and ext24 to FILE and stop')
     ARGS = ap.parse_args()
     if ARGS.stored24:
         with open(ARGS.stored24, 'w', encoding='ascii') as f:

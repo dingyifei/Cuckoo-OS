@@ -97,7 +97,7 @@ TMG22_COMMIT = '3774e9893c9783be3ec4e74579c29cf7e583958e'
 TMG22_INC = 'firmware/src/font-v1/font_tables.inc'
 TMG22_FONT_TEST = 'firmware/src/font-v1/font_test.c'
 CHAIN = ('lat12', 'cjk12')
-BOOT_PATH = ('tft_glyph_bitmap', 'tft_stock_value', 'tft_board_font')   # the other three: T.BOOT_PATH_TEXT24
+BOOT_PATH = ('tft_glyph_bitmap', 'tft_board_font')   # the others: T.BOOT_PATH_TEXT24
 # This test's own copies (the manager's licence check quotes the line; OBLIGATIONS.md items 2 and 3).
 COPYRIGHT_LINE = ('Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, '
                   'David Corbett, Ælla Chiana Moskopp, Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.')

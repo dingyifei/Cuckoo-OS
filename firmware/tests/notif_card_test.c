@@ -135,7 +135,7 @@ void *tio_lv_malloc(size_t bytes)
   if (bytes > sizeof heap) return NULL;   /* no room for a 16 px font (tft_text_size): the 16 px node is not this test's */
   alloc_calls++;
   if (fail_alloc) return NULL;
-  assert(bytes == sizeof(TFTFont) * 5 || bytes == sizeof(TFTFont) * 3 || bytes == sizeof(TFTFont));   /* the 20 and the 24 px node's fonts at boot, the card font */
+  assert(bytes == sizeof(TFTFont) * 7 || bytes == sizeof(TFTFont) * 4 || bytes == sizeof(TFTFont));   /* the 20 and the 24 px node's fonts at boot, the card font */
   if (bytes == sizeof(TFTFont)) card_allocs++;
   assert(heap_used + bytes <= sizeof heap);
   void *p = heap + heap_used;
@@ -277,7 +277,7 @@ int main(void)
   /* R2: a code point the table lacks goes to Roboto 20, past our own fonts; never to one of them, never to NULL */
   assert(f->fallback == &roboto20);
   /* the same when the first card comes at the Small text size, whose 20 px node holds the 12 px pair */
-  assert(tft_text_size(TFT_TEXT_SMALL) && font_of(&node20)->fallback->fallback == &roboto20);
+  assert(tft_text_size(TFT_TEXT_SMALL) && font_of(&node20)->fallback->fallback->fallback == &roboto20);
   const TFTFont *at_small = tft_card16_font_new();
   assert(at_small && at_small->fallback == &roboto20);
   assert(tft_text_size(TFT_TEXT_MEDIUM) && font_of(&node20) == pair);

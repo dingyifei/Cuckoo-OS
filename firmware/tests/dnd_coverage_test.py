@@ -17,9 +17,10 @@ How the text is found (no stock address or vendor text is written here):
     code a string such as en-US); the run of such pairs must be exactly one, with eleven distinct codes. A table's extent
     is the distance to the next table start (the last one takes the smallest such distance); each key must occur exactly
     once in each table as an 8-byte {key, value} entry;
-  - our code points are the cmaps of the lat12 and cjk12 tables in src/font-v1/font_tables.inc, which the two fonts the
+  - our code points are the cmaps of the lat12 and cjk12 tables in src/font-v1/font_tables.inc, which the first two fonts the
     24 px default-chain node holds ahead of stock use (font_test.c install; they draw every glyph and advance doubled),
-    decoded from the C text.
+    decoded from the C text. The third font there, ext24 (fonts(3): Latin Extended, Greek, Cyrillic), is left out on purpose:
+    with it all six Polish labels would be ours too, and whether Polish joins dnd_covered below is not decided.
 English (en-US) and Simplified Chinese (zh-CN) must have no missing code point; every other language is reported.
 
 The covered-language rule (owner ruling of 2026-12-14): the restyle applies only in the languages of dnd_covered in

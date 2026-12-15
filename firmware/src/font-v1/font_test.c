@@ -42,7 +42,11 @@
    Text size: the wearer chooses Small or Medium for RayNeo's pages (tft_text_size). The shim puts Medium in,
    where and when it put the pair in before, and now for the 18 px node too: at 18 and 20 px turbo-px16 stands ahead of
    the stock font, at 24 px the pair. What is said above about the 20 px pair holds at Small. The module's own pages ask
-   tft_page_font and keep the fonts they were drawn for. */
+   tft_page_font and keep the fonts they were drawn for.
+
+   fonts(3): a third 12 px table, ext12, stands between the CJK table and the stock font wherever the pair does: at 20 and
+   24 px (doubled there), and at 16 and 18 px, where Small puts the same 12 px tables. It holds Latin Extended-A and -B,
+   Greek and Cyrillic from the same font file; IPA stays stock's. "The pair" in this file means all three fonts. */
 #include <stdint.h>
 #include <string.h>
 #include "font_abi.h"
@@ -128,12 +132,15 @@ static int tft_is_ours(const TFTFont *f)
                f->get_glyph_bitmap == (void (*)(void))tft_glyph_bitmap_x2);
 }
 
-/* What stock holds where a stock font took one of the pair's fonts from the node, which is one step further down the
-   chain: where it took the node font (pair[0]), the displaced font, Roboto (pair[1]'s fallback); where it took the node
-   font's fallback (pair[1]), Roboto's own fallback. */
+/* What stock holds where a stock font took one of the pair's fonts from the node: where it took the node font (the Latin
+   one), the displaced font, Roboto, which is the first stock font down the chain; where it took the node font's fallback
+   (the CJK one), Roboto's own fallback. */
 static const TFTFont *tft_stock_value(const TFTFont *ours)
 {
-  return ours->fallback ? ours->fallback->fallback : NULL;
+  const TFTFont *f = ours->fallback;
+  for (unsigned i = 0; i < TFT_CHAIN_MAX && tft_is_ours(f); i++) f = f->fallback;
+  if (!f || tft_is_ours(f)) return NULL;
+  return ours->dsc == &tft_lat12_dsc ? f : f->fallback;
 }
 
 /* 'Call site font_board_bold': the dashboard board label's font request (size, 0, 0, regular or bold). Stock makes the
@@ -160,9 +167,9 @@ const TFTFont *tft_board_font(int size, int pixel, int kind, int style)
 
    Each size's fonts are made once per boot, all in one heap block, and never freed or written again, so a page that is
    open keeps valid fonts, and stock's 16 places for digit fonts (keyed by font) don't fill up with every change. Every
-   font but the Latin one falls back to the stock font it stands for. A change writes one pointer per size. */
-enum { TFT_F_LATIN, TFT_F_CJK, TFT_F_PX16, TFT_F_COUNT,
-       TFT_F_MIN_LATIN = TFT_F_COUNT, TFT_F_MIN_CJK, TFT_F_COUNT_TEXT };   /* the 20 px block also holds the 16 px node's 12 px pair */
+   chain ends in the stock font it stands for. A change writes one pointer per size. */
+enum { TFT_F_LATIN, TFT_F_CJK, TFT_F_EXT, TFT_F_PX16, TFT_F_COUNT,
+       TFT_F_MIN_LATIN = TFT_F_COUNT, TFT_F_MIN_CJK, TFT_F_MIN_EXT, TFT_F_COUNT_TEXT };   /* the 20 px block also holds the 16 px node's 12 px pair */
 #define TFT_SIZE_MIN 16    /* stock has no node of this size until a page asks for it */
 #define TFT_SIZE_NOTE 18   /* a default-chain node of the font manager's init, as the 20 and 24 px ones */
 
@@ -189,7 +196,7 @@ static TFTFont *tft_block(const TFTFont *head)
 }
 
 /* Makes a size's fonts and puts the Medium one at its node. */
-static void install(int size, const TFTFont *latin, const TFTFont *cjk, int twice)
+static void install(int size, const TFTFont *latin, const TFTFont *cjk, const TFTFont *ext, int twice)
 {
   const TFTFont **slot = tft_slot(size), *stock = slot ? *slot : NULL;
   if (!stock) return;
@@ -202,7 +209,8 @@ static void install(int size, const TFTFont *latin, const TFTFont *cjk, int twic
   TFTFont *f = tio_lv_malloc(sizeof(TFTFont) * n);
   if (!f) return;
   f[n - 1].fallback = NULL;   /* the 16 px node's pair is not made yet (tft_min_size) */
-  tft_make(&f[TFT_F_CJK], cjk, stock, twice);
+  tft_make(&f[TFT_F_EXT], ext, stock, twice);
+  tft_make(&f[TFT_F_CJK], cjk, &f[TFT_F_EXT], twice);
   tft_make(&f[TFT_F_LATIN], latin, &f[TFT_F_CJK], twice);
   tft_make(&f[TFT_F_PX16], &tft_uni16_font, stock, 0);
   *slot = &f[twice ? TFT_F_LATIN : TFT_F_PX16];
@@ -220,10 +228,10 @@ static void tft_min_size(int small)
   TFTFont *block = text ? tft_block(*text) : NULL, *pair = block ? &block[TFT_F_MIN_LATIN] : NULL;
   if (!block) return;
   if (!small) {
-    if (slot && *slot == pair) *slot = pair[1].fallback;
+    if (slot && *slot == pair) *slot = pair[TFT_F_EXT].fallback;
     return;
   }
-  if (!pair[1].fallback) {   /* not made yet (install) */
+  if (!pair[TFT_F_EXT].fallback) {   /* not made yet (install) */
     void *room = tio_lv_malloc(TFT_MIN_ROOM);
     if (!room) return;
     tio_lv_free(room);
@@ -231,8 +239,9 @@ static void tft_min_size(int small)
     const TFTFont *wrapper = app_font_get(TFT_SIZE_MIN, 0, TFT_ABI_FONT_KIND_PUNCT, 0);
     slot = tft_slot(TFT_SIZE_MIN);
     if (!slot || !stock || *slot != stock || !wrapper || wrapper == stock) return;
-    tft_make(&pair[1], &tft_cjk12_font, stock, 0);
-    tft_make(&pair[0], &tft_lat12_font, &pair[1], 0);
+    tft_make(&pair[TFT_F_EXT], &tft_ext12_font, stock, 0);
+    tft_make(&pair[TFT_F_CJK], &tft_cjk12_font, &pair[TFT_F_EXT], 0);
+    tft_make(&pair[TFT_F_LATIN], &tft_lat12_font, &pair[TFT_F_CJK], 0);
   }
   *slot = pair;
 }
@@ -265,7 +274,7 @@ const TFTFont *tft_zh_font(int size, const char *language)
 void *tft_page_font(int size)
 {
   const TFTFont *f = app_font_get(size, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR), *block = tft_block(f);
-  if (block) f = size == TIO_STOCK_FONT_SIZE_TEXT || size == TIO_STOCK_FONT_SIZE_TITLE ? &block[TFT_F_LATIN] : block[TFT_F_CJK].fallback;
+  if (block) f = size == TIO_STOCK_FONT_SIZE_TEXT || size == TIO_STOCK_FONT_SIZE_TITLE ? &block[TFT_F_LATIN] : block[TFT_F_EXT].fallback;
   return (void *)(uintptr_t)f;
 }
 
@@ -298,11 +307,11 @@ const TFTFont *tft_icon48_font_new(void) { return tft_font_copy(&tft_ico48_font)
 /* TMG23 (R1): the board's 24 px icons and marks (font_test.h), the same kind of heap copy, of the tbi24 template. */
 const TFTFont *tft_icon24_font_new(void) { return tft_font_copy(&tft_tbi24_font); }
 /* TMG23: the notification card's 16 px font (font_test.h). A walk down a font chain past the module's own fonts stops
-   after this many steps: the 20 px default chain holds two of them (the pair) ahead of stock. */
+   after this many steps: the 20 px default chain holds three of them (the pair) ahead of stock. */
 #define TFT_CARD16_SKIP 4u
 
 /* The fallback of the card font: the first stock font of the 20 px default chain, the font stock gives the card labels.
-   On TMG22 the chain is lat12 -> cjk12 -> Roboto 20, so this is Roboto 20 and a code point the card table lacks (emoji,
+   On TMG22 the chain is lat12 -> cjk12 -> Roboto 20 (now ext12 before Roboto), so this is Roboto 20 and a code point the card table lacks (emoji,
    a hanzi outside the list) draws as stock draws it on TMG20, at 20 px. Without the pair it is the node's own font. The
    walk is bounded; if it meets only the module's fonts it gives NULL, the end of the chain, and LVGL draws its own
    stand-in for a missing glyph. */
@@ -374,7 +383,7 @@ void tft_preload_shim(void)
 {
   font_preload_reset();
   if (!tio_lv_font_builtin.get_glyph_dsc || !tio_lv_font_builtin.get_glyph_bitmap) return;
-  install(TIO_STOCK_FONT_SIZE_TEXT, &tft_lat12_font, &tft_cjk12_font, 0);
-  install(TIO_STOCK_FONT_SIZE_TITLE, &tft_lat24_font, &tft_cjk24_font, 1);
-  install(TFT_SIZE_NOTE, &tft_lat12_font, &tft_cjk12_font, 0);
+  install(TIO_STOCK_FONT_SIZE_TEXT, &tft_lat12_font, &tft_cjk12_font, &tft_ext12_font, 0);
+  install(TIO_STOCK_FONT_SIZE_TITLE, &tft_lat24_font, &tft_cjk24_font, &tft_ext24_font, 1);
+  install(TFT_SIZE_NOTE, &tft_lat12_font, &tft_cjk12_font, &tft_ext12_font, 0);
 }

@@ -6,7 +6,7 @@
  * The 24 px pair is taken from the font node after the real tft_preload_shim. Stock's two fmt_txt callbacks are modelled
  * here from their instructions on 1.0.7.22 (1 bpp, no kerning): the reference runs them on the stored tables; the module
  * reaches the descriptor model through the built-in font, as on the glasses.
- *   1. Every code point 0..0x10FFFF and the tab, on each of the pair's two fonts: the same answer, and the same descriptor
+ *   1. Every code point 0..0x10FFFF and the tab, on each of the pair's three fonts (fonts(3)): the same answer, and the same descriptor
  *      byte for byte, with and without a next letter.
  *   2. Every glyph: the same return value and the same draw buffer byte for byte, with rows as wide as the box (stock's
  *      stride) and wider (rounded up to 16, plus 1, plus 64). The buffer starts as a pattern, so a byte one side leaves
@@ -191,36 +191,39 @@ int main(void)
   set_font(&node20, &roboto20);
   set_font(&node24, &roboto24);
   tft_preload_shim();
-  const TFTFont *lat20 = tft_page_font(20), *cjk20 = lat20->fallback, *lat = font_of(&node24), *cjk = lat->fallback;
-  assert(lat20 != &roboto20 && lat != &roboto24 && cjk20->fallback == &roboto20 && cjk->fallback == &roboto24);
+  const TFTFont *lat20 = tft_page_font(20), *cjk20 = lat20->fallback, *ext20 = cjk20->fallback, *lat = font_of(&node24), *cjk = lat->fallback, *ext = cjk->fallback;
+  assert(lat20 != &roboto20 && lat != &roboto24 && ext20->fallback == &roboto20 && ext->fallback == &roboto24);
 
   /* The same line metrics as the stored fonts, and the 12 px tables behind them. */
-  TFTFont stored[2];
+  const TFTFont *const ours24[] = {lat, cjk, ext}, *const ours20[] = {lat20, cjk20, ext20};
+  TFTFont stored[3];
   memcpy(&stored[0], &tft_lat24_font, sizeof stored[0]);
   memcpy(&stored[1], &tft_cjk24_font, sizeof stored[1]);
-  for (int i = 0; i < 2; i++) {
-    const TFTFont *f = i ? cjk : lat;
+  memcpy(&stored[2], &tft_ext24_font, sizeof stored[2]);
+  for (int i = 0; i < 3; i++) {
+    const TFTFont *f = ours24[i];
     stored[i].get_glyph_dsc = tio_lv_font_builtin.get_glyph_dsc;
     stored[i].get_glyph_bitmap = tio_lv_font_builtin.get_glyph_bitmap;
     assert(f->line_height == stored[i].line_height && f->base_line == stored[i].base_line);
     assert(f->underline_position == stored[i].underline_position && f->underline_thickness == stored[i].underline_thickness);
     assert(f->subpx_kerning == stored[i].subpx_kerning && !f->release_glyph && !f->user_data);
-    assert(f->dsc == (i ? cjk20 : lat20)->dsc);
+    assert(f->dsc == ours20[i]->dsc);
   }
 
   for (uint32_t letter = 0; letter <= LAST; letter++) {
     compare(lat, &stored[0], letter);
     compare(cjk, &stored[1], letter);
+    compare(ext, &stored[2], letter);
   }
   unsigned ink = 0;
-  for (int i = 0; i < 2; i++)
+  for (int i = 0; i < 3; i++)
     for (uint32_t letter = 1; letter <= 0xffffu; letter++) {
       const uint32_t *r = model_record(&stored[i], letter);
       ink += r && (r[1] & 0xffffu);
     }
   assert(glyphs == ink);
 
-  unsigned asked = no_buffer(lat, 1) + no_buffer(cjk, 1) + no_buffer(lat20, 0) + no_buffer(cjk20, 0);
+  unsigned asked = no_buffer(lat, 1) + no_buffer(cjk, 1) + no_buffer(ext, 1) + no_buffer(lat20, 0) + no_buffer(cjk20, 0) + no_buffer(ext20, 0);
   const TFTFont *card = tft_card16_font_new();
   assert(card && card->fallback == &roboto20);
   const TFTFont *medium20 = font_of(&node20);   /* the Medium text size's font of the 20 px node */
@@ -228,8 +231,8 @@ int main(void)
   asked += no_buffer(card, 0) + no_buffer(medium20, 0);
 
   /* 4: the other fonts are drawn by stock's callbacks, as before. */
-  const TFTFont *direct[] = {lat20, cjk20, card};
-  for (unsigned i = 0; i < 3; i++) {
+  const TFTFont *direct[] = {lat20, cjk20, card, ext20};
+  for (unsigned i = 0; i < 4; i++) {
     assert(direct[i]->get_glyph_dsc == tio_lv_font_builtin.get_glyph_dsc);
     assert(direct[i]->get_glyph_bitmap == lat20->get_glyph_bitmap && direct[i]->get_glyph_bitmap != lat->get_glyph_bitmap);
     TFTGlyph g = {.resolved_font = direct[i]};
@@ -237,9 +240,9 @@ int main(void)
     b.stride = 64;
     b.data = ours;
     int calls = bitmap_calls;
-    assert(((TFTGlyphBitmap)direct[i]->get_glyph_bitmap)(&g, 'A', &b) == &b && bitmap_calls == calls + 1);
+    assert(((TFTGlyphBitmap)direct[i]->get_glyph_bitmap)(&g, i == 3 ? 0x142u : 'A', &b) == &b && bitmap_calls == calls + 1);
   }
-  assert(lat->get_glyph_dsc == cjk->get_glyph_dsc && lat->get_glyph_dsc != tio_lv_font_builtin.get_glyph_dsc);
+  assert(lat->get_glyph_dsc == cjk->get_glyph_dsc && lat->get_glyph_dsc == ext->get_glyph_dsc && lat->get_glyph_dsc != tio_lv_font_builtin.get_glyph_dsc);
 
   printf("PASS 24 px drawing: %u glyphs drawn from the 12 px tables equal stock's drawing of the stored 24 px tables, byte "
          "for byte in %u draw buffers (row as wide as the box, and wider); the descriptors are equal for every code point "

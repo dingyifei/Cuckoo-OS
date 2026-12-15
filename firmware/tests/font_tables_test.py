@@ -26,13 +26,16 @@ segment and dot-matrix tables equal clock-tables.txt glyph by glyph, with advanc
 lat24, cjk12 and cjk24 equal digests taken of the tables made before the general N x N expand replaced the fixed
 doubling (glyph_dsc words, bitmap bytes and cmaps up to the last font glyph).
 
+fonts(3): ext12 (Latin Extended-A and -B, Greek and Cyrillic from the latin file) decodes like lat12. The shim puts it third
+in the default chains, so tft_stock_value has pinned text too. Its 24 px form was never in an image: ext24 is only a reference.
+
 TMG23 (R1, board off = TMG22): lat12 and cjk12, the tables the shim installs in the default chains at every boot, and the
 24 px reference are byte for byte those of the tag fw/tmg22: their emitted C text equals the text of the tag's font_tables.inc
 (read with git show, never retyped), and their full digest (every glyph record, the whole bitmap, every cmap, the metrics)
 equals the digest of the tag's tables. No table but tbi24 and ico48 holds a code point of U+E000..U+F8FF.
 Nothing the board adds to the font system runs at boot (source check, boot_path_check): in the font module's boot path the
-bitmap callback and the board label's font request with its helper have fw/tmg22's text, and the shim, install with its
-two helpers and tft_is_ours, which text24 and the text size changed, have the text pinned here; the board's font
+bitmap callback and the board label's font request have fw/tmg22's text, and the shim, install with its two helpers,
+tft_is_ours and tft_stock_value, which text24, the text size and fonts(3) changed, have the text pinned here; the board's font
 constructors and their templates are named only in font_test.c and the board tree; and the 24 px icon font is made only by
 tb_icon_label, after its update-mode return, under a cursor that only fill() makes in build mode (board.c).
 
@@ -59,7 +62,7 @@ TMG22_TAG = 'fw/tmg22'
 TMG22_COMMIT = '3774e9893c9783be3ec4e74579c29cf7e583958e'
 TMG22_INC = 'firmware/src/font-v1/font_tables.inc'
 CHAIN = ('lat12', 'cjk12')   # the tables behind the 20 px and the 24 px default chains (text24: the 24 px one doubles them)
-STORED24 = ('lat24', 'cjk24')   # the 24 px tables the image stored through TMG26; font_tables.py stored24() makes them, the
+STORED24 = ('lat24', 'cjk24', 'ext24')   # the first two: the 24 px tables the image stored through TMG26; font_tables.py stored24() makes them, the
 # reference of tests/font_double_test.py for what is drawn at 24 px. Not in font_tables.inc any more.
 MARKS = ('chev-left', 'chev-right', 'edge-left', 'edge-right', 'chev-up', 'layer-bar')   # board stage 4b: the last two
 PIXEL_CLOCKS = {'clk24': 2, 'clk48': 4, 'clk72': 6, 'clk96': 8}   # every pixel clock table (stage 3b adds all but clk72)
@@ -240,14 +243,15 @@ def c_block(text, name):
     return m.group(0) if m else None
 
 
-BOOT_PATH = ('tft_glyph_bitmap', 'tft_stock_value', 'tft_board_font')   # fw/tmg22's text
-BOOT_PATH_TEXT24 = {   # changed by text24 (the 24 px pair's doubling callbacks) and the text size: SHA-256 of their text, so that
+BOOT_PATH = ('tft_glyph_bitmap', 'tft_board_font')   # fw/tmg22's text
+BOOT_PATH_TEXT24 = {   # changed by text24 (the 24 px pair's doubling callbacks), the text size and fonts(3): SHA-256 of their text, so that
     # any later change of the boot path is made here too
     'tft_is_ours': '7a0c3c0236db5812f0b467b5669220d1c0a821e281dab0faa9933a3f565b2aa7',
+    'tft_stock_value': '20f821d2d4a09a76a65146bbc503cbb6623bdb0ad3dc4ea65845d44d40269ece',
     'tft_slot': '889419e65619ea864b7bc0d9a1b133cc24c0c9003a61d8142aa8cacef73938fc',
     'tft_make': '3f2f1c5899b94abb69e05c6915d417f1eb979d0e196adfcf883936601b6011bc',
-    'install': '467973127f0c46faf50050a2975bf3a73727233d7cab3a7b2e08335441ffee24',
-    'tft_preload_shim': '0723070699e751cb58194ed35352e8a09ea2caf7f2e92cf0a2e645da1545df67',
+    'install': 'b507f556d9a575bdb9870a399f8593225726348dfd45495769d98a05f6026e90',
+    'tft_preload_shim': 'c791eac40a18326ba9d70e393984968d8e52dec151436d01386e2026afdd72e5',
 }
 BOARD_FONTS = ('tft_icon24_font_new', 'tft_icon48_font_new', 'tft_digit_font_new', 'tft_clock_font_new', 'tft_tbi24_font',
                'tft_ico48_font', 'tft_clk24_font', 'tft_clk48_font', 'tft_clk72_font', 'tft_clk96_font', 'tft_seg34_font',
@@ -357,6 +361,8 @@ def tmg22_check(text, tables):
             check(d == full_digest(old[name]), '%s: digest %s differs from %s\'s' % (name, d, TMG22_TAG))
             out[name] = d
     for name, block in G.stored24().items():
+        if name == 'ext24':
+            continue   # no image stored it; tests/font_double_test.py pins its text
         check(name in STORED24 and block == c_block(git.stdout, name),
               '%s: the generator\'s stored table differs from %s (the 24 px reference)' % (name, TMG22_TAG))
     return out
@@ -375,7 +381,7 @@ def main():
     zh, _ = G.parse_bdf(members['fusion-pixel-12px-monospaced-zh_hans.bdf'])
     text = open(INC, encoding='ascii').read()
     tables = parse_inc(text)
-    check(sorted(tables) == sorted({'cjk12', 'clk72', 'ico48', 'lat12', 'tbi24'} | set(PIXEL_CLOCKS) | set(DRAWN)),
+    check(sorted(tables) == sorted({'cjk12', 'clk72', 'ext12', 'ico48', 'lat12', 'tbi24'} | set(PIXEL_CLOCKS) | set(DRAWN)),
           'tables: %s' % sorted(tables))
     check(hashlib.sha256(open(CLOCK_TXT, 'rb').read()).hexdigest() == G.CLOCK_DIGITS_SHA256, 'clock-digits.txt is not the pinned file')
     check(hashlib.sha256(open(CLOCK_TABLES_TXT, 'rb').read()).hexdigest() == G.CLOCK_TABLES_SHA256, 'clock-tables.txt is not the pinned file')
@@ -395,6 +401,9 @@ def main():
     cjk_set = {c for c in target if c in zh}
     check(len(lat_set) == 198 and len(target) == 3781 and len(cjk_set) == 3750, 'set sizes %d %d %d' % (len(lat_set), len(target), len(cjk_set)))
     clk_set = set(range(0x30, 0x3B))
+    # fonts(3): this test's own copy of ext12's rule: what the latin file draws of Latin Extended-A and -B, Greek and Cyrillic
+    ext_set = {c for lo, hi in ((0x0100, 0x024F), (0x0370, 0x04FF)) for c in range(lo, hi + 1) if c in lat}
+    check(len(ext_set) == 491 and not ext_set & (lat_set | cjk_set), 'ext12 set: %d code points' % len(ext_set))
     mark_set = set(range(0xE000 + len(icons), 0xE000 + len(icons) + len(MARKS)))
     for i, name in enumerate(MARKS):
         w, h, rows = read_grid(ICONS_TXT, name)
@@ -409,6 +418,7 @@ def main():
     stored = parse_inc('\n'.join(G.stored24().values()))   # the 24 px reference decodes to the font's pixels doubled
     check(sorted(stored) == sorted(STORED24), 'stored24(): %s' % sorted(stored))
     want = {'lat12': (lat, lat_set, 1), 'lat24': (lat, lat_set, 2), 'cjk12': (zh, cjk_set, 1), 'cjk24': (zh, cjk_set, 2),
+            'ext12': (lat, ext_set, 1), 'ext24': (lat, ext_set, 2),
             'clk72': (clock, clk_set, 6), 'ico48': (lat_icons, icon_set, 4), 'tbi24': (lat_icons, icon_set | mark_set, 2)}
     glyphs = 0
     for name, (font, cps, scale) in want.items():
@@ -543,9 +553,9 @@ def main():
             TMG22_TAG, ', '.join('%s %s' % (n, chain[n]) for n in CHAIN if n in chain)))
         print('R1 boot path: font_test.c %s equal %s\'s text; %d source files scanned: board fonts named only in font-v1 and '
               'the board tree; tft_icon24_font_new only in tb_icon_label, after its update-mode return; the one build-mode '
-              'cursor is fill()\'s; %s have their text24 text' % (', '.join(BOOT_PATH), TMG22_TAG, scanned, ', '.join(BOOT_PATH_TEXT24)))
-    print('PASS font tables: font_tables.inc and tb_icons.h equal the regeneration; %d glyphs in 5 tables and the two '
-          'stored 24 px reference tables decode by fmt_txt rules to the font file pixels (24 px doubled, clock x6) or the icon grids, with their advances; every '
+              'cursor is fill()\'s; %s have the text pinned here' % (', '.join(BOOT_PATH), TMG22_TAG, scanned, ', '.join(BOOT_PATH_TEXT24)))
+    print('PASS font tables: font_tables.inc and tb_icons.h equal the regeneration; %d glyphs in 6 tables and the three '
+          '24 px reference tables decode by fmt_txt rules to the font file pixels (24 px doubled, clock x6) or the icon grids, with their advances; every '
           'code point 0..0xFFFF finds a glyph exactly when its table should hold it; %s and no table but tbi24 and ico48 '
           'holds a private-use code point; %d icons '
           'round-trip at 2x (tbi24) and 4x (ico48); the %d marks round-trip in tbi24; the clock digits are the 12 px glyphs x6%s; the font records of lat12, lat24, cjk12 and cjk24 equal the '

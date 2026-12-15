@@ -1,11 +1,11 @@
 /* Host test for the font module's install path and the text size (src/font-v1/font_test.c) against stubbed stock.
  * Start: the preloader's state reset runs first, once; then, per size, the punctuation wrapper is requested while the node still holds its
  * stock font, and the 18, 20 and 24 px default-chain nodes (route EN, regular) get the Medium font: turbo-px16 -> their own stock font at 18
- * and 20 px, Latin -> CJK -> stock at 24 px, from one LVGL heap block per size. The 12 px tables and turbo-px16 have the built-in font's glyph
+ * and 20 px, Latin -> CJK -> Extended (fonts(3)) -> stock at 24 px, from one LVGL heap block per size. The 12 px tables and turbo-px16 have the built-in font's glyph
  * descriptor callback and the module's bitmap callback; the 24 px pair uses the 12 px tables with the module's two doubling callbacks (text24;
  * what they draw is tests/font_double_test.c). A missing node, a node with no font, no wrapper (the request returns the stock font) or a failed
  * allocation leaves that size exactly as stock; nothing else is written, and the start asks stock for no font but the wrappers.
- * The text size: Small puts the 12 px pair at 16, 18 and 20 px and turbo-px16 at 24 px, Medium puts back what the start put in, and stock's font
+ * The pair below is these three fonts. The text size: Small puts the 12 px pair at 16, 18 and 20 px and turbo-px16 at 24 px, Medium puts back what the start put in, and stock's font
  * at 16 px. A change writes one pointer per node, allocates nothing and leaves every font as it was, so a page that is open keeps its fonts.
  * Only Small asks stock for a 16 px font, only when there is none and only when the heap gives more room than it needs. Before the start has put
  * the fonts in, a size changes nothing and says so. Our own pages' fonts (tft_page_font) are the same at both sizes.
@@ -148,18 +148,25 @@ static void check_font(const TFTFont *f, int line, int base, const TFTFont *fall
   assert(f->line_height == line && f->base_line == base && f->fallback == fallback);
   const TFTDsc *d = f->dsc;
   assert(d && d->glyph_bitmap && d->glyph_dsc && d->cmaps && d->kern_dsc == NULL && d->kern_scale == 0);
-  assert((d->bits & ~TFT_ABI_FMT_TXT_BITFIELD_BPP1) > 0 && d->cmaps[0].range_start == 0x20);
+  assert((d->bits & ~TFT_ABI_FMT_TXT_BITFIELD_BPP1) > 0 && (d->cmaps[0].range_start == 0x20 || d->cmaps[0].range_start == 0x100));
 }
-/* A node's head: the pair of the 12 px tables (line 12, or 24 when doubled) or turbo-px16 (line 18), then the node's own stock font. */
+/* The pair: Latin, CJK, Extended, then the stock font. Polish, Romanian, Greek and Russian letters are its own; IPA is stock's. */
+static void check_pair(const TFTFont *f, int line, const TFTFont *stock)
+{
+  check_font(f, line, line / 6, f + 1);
+  check_font(f + 1, line, line / 6, f + 2);
+  check_font(f + 2, line, line / 6, stock);
+  assert(f->dsc != f[1].dsc && f[1].dsc != f[2].dsc && ((const TFTDsc *)f[2].dsc)->cmaps[0].range_start == 0x100);
+  assert(f->get_glyph_bitmap == f[1].get_glyph_bitmap && f->get_glyph_bitmap == f[2].get_glyph_bitmap);
+  assert(tft_text_covered(f, "Zażółć gęślą jaźń") && tft_text_covered(f, "Țară și") && tft_text_covered(f, "Ωραία") && tft_text_covered(f, "Съешь 中"));
+  assert(!tft_text_covered(f, "\xc9\x99"));   /* U+0259 */
+}
+/* A node's head: the pair (line 12, or 24 when doubled) or turbo-px16 (line 18), then the node's own stock font. */
 static void check_head(int n, int line)
 {
   const TFTFont *f = font_of(n);
   if (line == 18) check_font(f, 18, 3, &roboto[n]);
-  else {
-    check_font(f, line, line / 6, f + 1);
-    check_font(f + 1, line, line / 6, &roboto[n]);
-    assert(f->dsc != f[1].dsc && f->get_glyph_bitmap == f[1].get_glyph_bitmap);
-  }
+  else check_pair(f, line, &roboto[n]);
   assert(memcmp(node[n].bytes, before[n].bytes, TIO_STOCK_FONT_NODE_FONT) == 0);   /* only the font word changed */
 }
 static void medium(void) { check_head(N18, 18); check_head(N20, 18); check_head(N24, 24); }
@@ -176,8 +183,7 @@ static void text_size(void)
   medium();
   const TFTFont *const own20 = tft_page_font(20), *const own24 = tft_page_font(24);
   assert(tft_page_font(18) == &roboto[N18] && own24 == font_of(N24));
-  check_font(own20, 12, 2, own20 + 1);
-  check_font(own20 + 1, 12, 2, &roboto[N20]);
+  check_pair(own20, 12, &roboto[N20]);
   /* Medium is what the start put in: the same again. */
   const int allocs = alloc_calls;
   assert(tft_text_size(TFT_TEXT_MEDIUM) && alloc_calls == allocs && !asked16 && !has16);
@@ -192,6 +198,8 @@ static void text_size(void)
   check_head(N20, 12);
   check_head(N24, 18);
   assert(tft_page_font(16) == &roboto[N16] && tft_page_font(18) == &roboto[N18] && tft_page_font(20) == own20 && tft_page_font(24) == own24);
+  check_pair(own20, 12, &roboto[N20]);   /* our own pages find the Extended font at Small too */
+  check_pair(own24, 24, &roboto[N24]);
   /* Changes while a page is open: the fonts handed out before stay as they are, and the same ones come back. */
   unsigned char kept[sizeof heap];
   memcpy(kept, heap, sizeof heap);

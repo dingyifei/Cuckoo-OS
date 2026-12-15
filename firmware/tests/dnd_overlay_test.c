@@ -156,7 +156,8 @@ static void model(const void *data, int with_lottie, int null_label)
  * tile's own name, then U+5DF2 U+5F00 U+542F). */
 static const char en1[] = "Quiet mode is on", en2[] = "Hold the knob down for three seconds to leave quiet mode now";
 static const char zh1[] = "勿扰模式已开启";
-static const char miss_hant[] = "勿擾模式", miss_latin[] = "Tryb wątku", miss_quote[] = "„Fokus“";
+static const char miss_hant[] = "勿擾模式", miss_latin[] = "Tiếng Việt", miss_quote[] = "„Fokus“";
+static const char ext_latin[] = "Tryb wątku", ext_greek[] = "Λειτουργία", ext_cyrillic[] = "Не беспокоить";   /* fonts(3) */
 static const char miss_kana[] = "フォーカス", miss_hangul[] = "방해";
 static const char bad_utf8[] = "ok \xc3", overlong[] = "\xc0\xaf", surrogate[] = "\xed\xa0\x80";
 
@@ -189,6 +190,8 @@ static void check_covered(void)
   assert(!tft_text_covered(f, "") && !tft_text_covered(f, NULL));
   assert(!tft_text_covered(&roboto24, en1) && !tft_text_covered(&wrap24, en1) && !tft_text_covered(NULL, en1));
   assert(tft_text_covered(f->fallback, zh1) && !tft_text_covered(f->fallback->fallback, en1));
+  assert(tft_text_covered(f, ext_latin) && tft_text_covered(f, ext_greek) && tft_text_covered(f, ext_cyrillic));
+  assert(tft_text_covered(f->fallback->fallback, "ąΛЖ") && !tft_text_covered(f->fallback->fallback->fallback, "ą"));
   char long_text[TFT_TEXT_MAX + 2];
   memset(long_text, 'a', sizeof long_text - 1);
   long_text[sizeof long_text - 1] = 0;
@@ -205,7 +208,7 @@ int main(void)
   memcpy(node20.bytes + TIO_STOCK_FONT_NODE_FONT, &(const TFTFont *){&roboto20}, sizeof(void *));
   memcpy(node24.bytes + TIO_STOCK_FONT_NODE_FONT, &(const TFTFont *){&roboto24}, sizeof(void *));
   tft_preload_shim();
-  assert(node_font(&node24) != &roboto24 && node_font(&node24)->fallback->fallback == &roboto24);
+  assert(node_font(&node24) != &roboto24 && node_font(&node24)->fallback->fallback->fallback == &roboto24);
   check_geometry();
   check_covered();
 
