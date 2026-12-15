@@ -21,39 +21,43 @@ def main():
         modified=target/'src/firmware_profile.h';old=modified.read_bytes();modified.write_bytes(old+b'\n/* changed source input */\n');assert build.build_input_identity(inputs,versions,flags(target),asset)[1]!=original;modified.write_bytes(old)
         root_header=target/'ImageWireFormat.h';old_header=root_header.read_bytes();root_header.write_bytes(old_header+b'\n/* changed consumed header */\n');assert build.build_input_identity(inputs,versions,flags(target),asset)[1]!=original;root_header.write_bytes(old_header)
         (target/'src/identity_test.c').write_text('test fixture must not affect firmware identity\n');assert build.build_input_identity(inputs,versions,flags(target),asset)[1]==original
+        # A listed unit named like a test (src/font-v1/font_test.c is compiled into the module) is in the identity: the
+        # outputs, not per-file rows, pin every compiled unit's bytes.
+        named=[row['source'] for row in inputs['sources'] if row['source'].endswith(('_test.c','.test.c'))]
+        for name in named:
+            unit=target/'src'/name;old_unit=unit.read_bytes();unit.write_bytes(old_unit+b'\n/* changed listed unit */\n')
+            assert build.build_input_identity(inputs,versions,flags(target),asset)[1]!=original,'listed unit %s is not in the identity'%name
+            unit.write_bytes(old_unit)
+        assert build.build_input_identity(inputs,versions,flags(target),asset)[1]==original
+        # Unit rows hold their path only; a per-file sha256 row (or bth.linkScriptSHA256) is refused, never left unchecked,
+        # and the refusal names the row's file.
+        for where,key in (('sources','source'),('extras','path'))+((('bth.sources','path'),) if 'bth' in inputs else ()):
+            stale=copy.deepcopy(inputs);rows=stale['bth']['sources'] if where=='bth.sources' else stale[where]
+            rows[-1]['sha256']='0'*64
+            try:build.build_input_identity(stale,versions,flags(target),asset);raise SystemExit('a %s sha256 row was accepted'%where)
+            except AssertionError as error:
+                assert 'build-inputs.json %s row %s carries sha256'%(where,rows[-1][key]) in str(error),error
+        if 'bth' in inputs:
+            stale=copy.deepcopy(inputs);stale['bth']['linkScriptSHA256']='0'*64
+            try:build.build_input_identity(stale,versions,flags(target),asset);raise SystemExit('bth.linkScriptSHA256 was accepted')
+            except AssertionError as error:assert 'bth.linkScriptSHA256 (bth-v1/bth_link.ld) is gone' in str(error),error
         changed=copy.deepcopy(versions);changed['clang']+=' changed';assert build.build_input_identity(inputs,changed,flags(target),asset)[1]!=original
         assert build.build_input_identity(inputs,versions,flags(target),asset)[1]==original
-        # build.py is a build input; identityCarryOver freezes only its contribution (restructure carry-over), is bound to one
-        # exact build.py ('live') so it fails closed for any other file, and --repin drops it.
-        script=target/'build.py';old_script=script.read_bytes();live=copy.deepcopy(inputs);live.pop('identityCarryOver',None)
-        live_before=build.build_input_identity(live,versions,flags(target),asset)[1]
-        carried=copy.deepcopy(live);carried['identityCarryOver']={'build.py':{'carried':'f'*64,'live':build.sha(old_script)}}
-        carried_before=build.build_input_identity(carried,versions,flags(target),asset)[1]
-        assert carried_before!=live_before
+        # build.py is a build input, always hashed live: any edit to it moves the identity. identityCarryOver, which once froze
+        # its contribution, is gone: a spec that still carries the key is refused, by the identity and by load_spec.
+        script=target/'build.py';old_script=script.read_bytes()
         script.write_bytes(old_script+b'\n# changed build script\n')
-        assert build.build_input_identity(live,versions,flags(target),asset)[1]!=live_before
-        try:build.build_input_identity(carried,versions,flags(target),asset);raise SystemExit('stale carry-over accepted after build.py changed')
-        except AssertionError as error:assert 'identityCarryOver stale' in str(error),error
+        assert build.build_input_identity(inputs,versions,flags(target),asset)[1]!=original
         script.write_bytes(old_script)
-        assert build.build_input_identity(carried,versions,flags(target),asset)[1]==carried_before
-        modified.write_bytes(modified.read_bytes()+b'\n/* changed source input */\n');assert build.build_input_identity(carried,versions,flags(target),asset)[1]!=carried_before;modified.write_bytes(old)
-        extra=copy.deepcopy(carried);extra['identityCarryOver']['link.ld']='e'*64
-        try:build.build_input_identity(extra,versions,flags(target),asset);raise SystemExit('carry-over of a non build.py input was accepted')
-        except AssertionError:pass
-        bare=copy.deepcopy(live);bare['identityCarryOver']={'build.py':'f'*64}
-        try:build.build_input_identity(bare,versions,flags(target),asset);raise SystemExit('unbound carry-over (no live pin) was accepted')
-        except AssertionError:pass
-        script.write_bytes(old_script)
-    # The shipped carry-over is bound to the shipped build.py and to one recorded ZIP, with the build.py hash that ZIP was
-    # built from; --repin must drop it. ZIP8: the single-tree restructure. TMG12: the release build, whose AP is
-    # candidate 4's (candidate 4 was built from the build.py hashed below, which marked 1.0.6.11 emulator only).
+        assert build.build_input_identity(inputs,versions,flags(target),asset)[1]==original
+        for row in ({'build.py':{'carried':'f'*64,'live':build.sha(old_script)}},{'build.py':'f'*64},{}):
+            carried=copy.deepcopy(inputs);carried['identityCarryOver']=row
+            try:build.build_input_identity(carried,versions,flags(target),asset);raise SystemExit('identityCarryOver %r was accepted'%(row,))
+            except AssertionError as error:assert 'identityCarryOver is gone' in str(error),error
+        (target/'build-inputs.json').write_text(json.dumps({**inputs,'identityCarryOver':{}}))
+        try:build.load_spec();raise SystemExit('load_spec accepted identityCarryOver')
+        except AssertionError as error:assert 'identityCarryOver is gone' in str(error),error
     build.HERE=FW
-    carry_overs={'effb10b86ef7064c02512b3f3671284ea40de6349c556383eacf70f09791fbd6':'e21a4556a2bd2be5740c0229b589f76f9e1a46a14d8793ab6a2efaa135d362f3',
-                 '3abc73ffff78d890a49a0c148c64eef6a8577458bb0d759fca1b032bc031e373':'45b9ffc44e6cec3794fe8941a6dfdaa4ec22120ed1e79c271e5ca6eb9fd674eb'}
-    if 'identityCarryOver' in inputs:
-        assert inputs['archive']['sha256'] in carry_overs,'identityCarryOver outlived its ZIP: remove it and repin'
-        assert inputs['identityCarryOver']['build.py']['carried']==carry_overs[inputs['archive']['sha256']],'identityCarryOver carries another build.py than its ZIP was built from'
-        assert inputs['identityCarryOver']['build.py']['live']==build.sha((FW/'build.py').read_bytes())
-        assert 'identityCarryOver' not in build.load_spec(True) and 'identityCarryOver' in build.load_spec(False)
-    print('PASS identity: canonical paths, derived-pin/test exclusion, source/order/toolchain sensitivity, build.py carry-over fail-closed scope, repin drop and no HEAD/time dependency')
+    assert 'identityCarryOver' not in inputs and build.load_spec()==inputs
+    print('PASS identity: canonical paths, derived-pin/test exclusion, listed units always in, no per-file pin rows, source/order/toolchain sensitivity, build.py hashed live, identityCarryOver refused, and no HEAD/time dependency')
 if __name__=='__main__':main()

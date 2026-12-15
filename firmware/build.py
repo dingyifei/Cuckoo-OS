@@ -88,9 +88,16 @@ def decode(site, encoded):
     return ('bl' if b & 0x4000 else 'bw', site + 4 + delta)
 
 
-def pin(spec, field, value, repin):
+REPIN_FIX = ('This tree no longer builds its pinned output. After a reviewed change to a build input, repin (firmware/README.md, '
+             '"Update the pins"); never type a pin by hand to get past this.')
+
+
+def pin(spec, field, value, repin, name=None, fix=REPIN_FIX):
+    """One derived pin: a plain build requires the pinned value to be what this build made, and a --repin (or a twin,
+    in memory) records what it made. The message names the pin (name, else field) and both values."""
     if not repin and spec.get(field) != value:   # a missing pin (a new edit's after before its first repin) fails here too
-        raise AssertionError('pin mismatch: ' + field)
+        raise AssertionError('pin mismatch: %s: build-inputs.json pins %s, this build made %s. %s' % (
+            name or field, json.dumps(spec.get(field)), json.dumps(value), fix))
     spec[field] = value
 
 def edit_count(spec):
@@ -525,11 +532,9 @@ def build_bth(stock_bth, bth, llvm, out, repin):
     objects = []
     for i, row in enumerate(bth['sources']):
         p = HERE/row['path']
-        pin(row, 'sha256', sha(p.read_bytes()), repin)
         obj = out/('bth-'+str(i)+'-'+p.stem+p.suffix.replace('.', '-')+'.o')
         run([llvm/'clang', *flags, '-c', p, '-o', obj]); objects.append(obj)
     script = HERE/'bth-v1'/'bth_link.ld'
-    pin(bth, 'linkScriptSHA256', sha(script.read_bytes()), repin)
     elf = out/'bth-module.elf'
     run([llvm/'ld.lld', '-T', script, '--defsym', 'BTH_MODULE_VA=0x%08x' % module_va, '--entry=bth_rx_hook', *objects, '-o', elf])
     assert not run([llvm/'llvm-nm', '-u', elf]).strip(), 'Undefined BTH module symbols'
@@ -543,8 +548,8 @@ def build_bth(stock_bth, bth, llvm, out, repin):
     module = (out/'bth-module.bin').read_bytes()
     assert symbols['__bth_module_start'] == module_va, 'pin mismatch: bth.moduleVA'
     assert symbols['__bth_module_end'] - module_va == len(module) and len(module) % 4 == 0
-    pin(bth, 'moduleBytes', len(module), repin)
-    pin(bth, 'moduleSHA256', sha(module), repin)
+    pin(bth, 'moduleBytes', len(module), repin, 'bth.moduleBytes')
+    pin(bth, 'moduleSHA256', sha(module), repin, 'bth.moduleSHA256')
     image = bytearray(stock_bth[:-8]) + module
     image += bytearray((-len(image)) % 4) + stock_bth[-8:]
     assert isinstance(bth.get('editCount'), int) and bth['editCount'] == len(bth['edits']), 'pin mismatch: bth.editCount'
@@ -555,11 +560,11 @@ def build_bth(stock_bth, bth, llvm, out, repin):
         assert stock_bth[offset:offset+len(old)] == old, 'pin mismatch: bth edit %s before' % e['role']
         new = bth_edit_bytes(e, symbols)
         assert len(new) == len(old)
-        pin(e, 'after', new.hex(), repin)
+        pin(e, 'after', new.hex(), repin, 'bth edit %s after' % e['role'])
         image[offset:offset+len(new)] = new
     assert len(image) <= BTH_PART_CAP, 'the BTH image is %d bytes, over the installer\'s %d byte partition' % (len(image), BTH_PART_CAP)
-    pin(bth, 'BTHBytes', len(image), repin)
-    pin(bth, 'BTHSHA256', sha(image), repin)
+    pin(bth, 'BTHBytes', len(image), repin, 'bth.BTHBytes')
+    pin(bth, 'BTHSHA256', sha(image), repin, 'bth.BTHSHA256')
     return bytes(image)
 
 
@@ -658,6 +663,24 @@ def audit(stock_path, candidate_path, spec, twin=0):
         'emuOnly':emu,'packagePayloads':shape['payloads'],**({'notForDevice':EMU_NOTICE,'release':label} if emu else {})}
 
 
+def unit_paths(spec):
+    """The compiled units build-inputs.json lists, by path only: sources {"source"} (under src/), extras {"path"} and
+    bth.sources {"path"}. Their contents are not pinned row by row. Every file under src/ and include/, every listed unit
+    and build.py, link.ld, trampolines.S and ImageWireFormat.h are hashed into the build identity that is compiled into
+    the module (build_input_identity), so any byte change in them moves moduleSHA256, APSHA256 and the archive pin; a
+    change to a BTH unit or bth_link.ld that changes the BTH module moves bth.moduleSHA256 and BTHSHA256. A per-file
+    sha256 row (or bth.linkScriptSHA256) would only restate git, so one is refused: a stale row cannot linger unchecked."""
+    rows = [('sources', r, 'source') for r in spec['sources']] + [('extras', r, 'path') for r in spec['extras']]
+    rows += [('bth.sources', r, 'path') for r in spec.get('bth', {}).get('sources', [])]
+    for where, row, key in rows:
+        assert isinstance(row, dict) and isinstance(row.get(key), str), 'build-inputs.json %s: a row without its "%s" path: %r' % (where, key, row)
+        assert set(row) == {key}, 'build-inputs.json %s row %s carries %s: a unit row holds its "%s" path only (no per-file sha256: ' \
+            'the output pins cover the contents); remove the extra key' % (where, row[key], ', '.join(sorted(set(row) - {key})), key)
+    assert 'linkScriptSHA256' not in spec.get('bth', {}), \
+        'build-inputs.json bth.linkScriptSHA256 (bth-v1/bth_link.ld) is gone: bth.moduleSHA256 and BTHSHA256 pin the linked module; remove it'
+    return ['src/' + r['source'] for r in spec['sources']] + [r['path'] for r in spec['extras']]
+
+
 def build_input_identity(spec, versions, flags, asset_sha):
     entries = []
     for directory in ('src', 'include'):
@@ -665,25 +688,16 @@ def build_input_identity(spec, versions, flags, asset_sha):
             if (path.is_file() and path.suffix in ('.c','.h','.inc','.S')
                     and not path.name.endswith(('_test.c','.test.c'))):
                 entries.append([path.relative_to(HERE).as_posix(), sha(path.read_bytes())])
-    # identityCarryOver: build.py is a build input, so editing it changes the identity embedded in the AP.
-    # When an edit to build.py does not change what is compiled or linked, and an already checked AP must not move,
-    # build.py's contribution is carried over from the earlier file ('carried'). Used twice: the single-tree
-    # restructure (ZIP8, removed at tmg9(1)) and the TMG12 release build, whose build.py differs from candidate 4's
-    # only in marking 1.0.6.11 a phone release base, so its AP stays candidate 4's. The carry-over is bound to one
-    # exact build.py ('live'): any other build.py fails closed, and --repin drops the key, so build.py is hashed
-    # live again from the next repin on.
-    carried = spec.get('identityCarryOver', {})
-    assert set(carried) <= {'build.py'}, 'identityCarryOver may only name build.py'
-    script_sha = sha((HERE/'build.py').read_bytes())
-    frozen = None
-    if 'build.py' in carried:
-        row = carried['build.py']
-        assert isinstance(row, dict) and set(row) == {'carried', 'live'}, 'identityCarryOver build.py needs exactly carried and live'
-        assert script_sha == row['live'], 'identityCarryOver stale: build.py changed since the carry-over was recorded; remove identityCarryOver and repin'
-        frozen = row['carried']
+    # A listed unit is always in the identity, also one named like a test (src/font-v1/font_test.c is compiled into the
+    # module); the root files are added below.
+    have = {name for name, _ in entries} | {'build.py', 'link.ld', 'trampolines.S', 'ImageWireFormat.h'}
+    for name in sorted(set(unit_paths(spec)) - have):
+        entries.append([name, sha((HERE/name).read_bytes())])
+    # build.py is a build input like any other: it is always hashed live. (The identityCarryOver key, which once kept an
+    # AP across a build.py edit, is gone; a tree that still carries it is refused, see no_carry_over.)
+    no_carry_over(spec)
     for name in ('build.py','link.ld','trampolines.S','ImageWireFormat.h'):
-        digest = script_sha if name == 'build.py' else sha((HERE/name).read_bytes())
-        entries.append([name, frozen if name == 'build.py' and frozen else digest])
+        entries.append([name, sha((HERE/name).read_bytes())])
     descriptors = []
     for edit in spec['edits']:
         row = {key:edit.get(key) for key in ('offset','address','before','kind','target','pad')}
@@ -704,11 +718,17 @@ def build_input_identity(spec, versions, flags, asset_sha):
     return manifest, sha(canonical)
 
 
-def load_spec(repin=False):
+def no_carry_over(spec):
+    """identityCarryOver once froze build.py's contribution to the identity so that a build.py edit kept an AP (the
+    single-tree restructure and the TMG12 release build, both released with the build.py of their own tags). It is
+    gone: a build.py edit is an ordinary change to a build input and is repinned. The key is refused, never ignored."""
+    assert 'identityCarryOver' not in spec, \
+        'build-inputs.json identityCarryOver is gone: build.py is hashed live; remove the key and repin after the reviewed change'
+
+
+def load_spec():
     spec = json.loads((HERE / 'build-inputs.json').read_text())
-    if repin:
-        # A repin hashes build.py live and writes a pinned spec that no longer carries an identityCarryOver.
-        spec.pop('identityCarryOver', None)
+    no_carry_over(spec)
     return spec
 
 
@@ -776,7 +796,7 @@ def compile_flags(spec, twin=0):
 
 
 def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
-    spec = load_spec(repin)
+    spec = load_spec()
     emu = emu_only(spec)
     label = check_label(release_label(), emu)
     if twin:
@@ -805,7 +825,9 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     versions = {'clang':run([llvm/'clang','--version']).splitlines()[0],
                 'lld':run([llvm/'ld.lld','--version']).splitlines()[0]}
     if not compile_only:
-        pin(spec, 'toolchain', versions, repin)
+        # Never moves on a repin: tools/toolchain_check.py verify compares the container's version lines with this pin
+        # before build.py runs. A new LLVM version is its own reviewed change (README, Toolchain).
+        pin(spec, 'toolchain', versions, repin, fix='The container is not the pinned toolchain (tools/toolchain_check.py); a repin does not fix this.')
     animation = animation_asset()
     identity, identity_sha = build_input_identity(spec, versions, flags, sha(animation.read_bytes()))
     (out/'identity-inputs.json').write_text(json.dumps(identity,indent=2)+'\n')
@@ -816,14 +838,10 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     objects = []
     for i, row in enumerate(spec['sources']):
         p = src / row['source']
-        if not compile_only:
-            pin(row, 'sha256', sha(p.read_bytes()), repin)
         obj = out / (str(i)+'-'+p.parent.name+'-'+p.stem+'.o')
         run([llvm/'clang',*flags,'-c',p,'-o',obj]); objects.append(obj)
     for i, row in enumerate(spec['extras']):
         p = HERE / row['path']
-        if not compile_only:
-            pin(row, 'sha256', sha(p.read_bytes()), repin)
         obj = out / ('extra-'+str(i)+'-'+p.stem+'.o')
         run([llvm/'clang',*flags,'-c',p,'-o',obj]); objects.append(obj)
     animation = animation_asset()
@@ -877,7 +895,7 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
                 assert module[off:off+len(old)] == old
                 assert decode(trampoline+len(old),module[off+len(old):off+len(old)+4]) == ('bw',address+len(old))
         assert len(new) == len(old)
-        pin(e,'after',new.hex(),out_pins)
+        pin(e,'after',new.hex(),out_pins,'edit %s after' % e['role'])
         ap[offset:offset+len(new)] = new
     assert len(ap) < AP_CAP
     assert AP_CAP - len(ap) == room['moduleHeadroom']
@@ -894,11 +912,12 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     write_archive(archive, stock)
     content = archive.read_bytes()
     for key,value in [('bytes',len(content)),('sha256',sha(content)),('md5',sha(content,'md5'))]:
-        pin(spec['archive'],key,value,out_pins)
+        pin(spec['archive'],key,value,out_pins,'archive.'+key)
     result = audit(stock_path,archive,spec,twin)
     (out/'audit.json').write_text(json.dumps(result,indent=2)+'\n')
     if repin:
-        (out/'build-inputs.pinned.json').write_text(json.dumps(spec,indent=2)+'\n')
+        # ensure_ascii=False: the file keeps its own characters (a § in newOnly's note), so a repin's diff shows only pins.
+        (out/'build-inputs.pinned.json').write_text(json.dumps(spec,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     return result
 
 
