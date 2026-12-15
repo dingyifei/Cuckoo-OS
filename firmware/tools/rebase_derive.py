@@ -925,7 +925,11 @@ REVIEWED_UNIVERSE_CHANGES = {
                       # ensure step and the language listener in both images) and the resource pack loader (the only
                       # function whose pool loads its three log strings in both images)
                       'stock_dnd_refresh': {'old': '0x1069026b', 'new': '0x106b0053'},
-                      'stock_pack_load': {'old': '0x106d9a3d', 'new': '0x106faef1'}},
+                      'stock_pack_load': {'old': '0x106d9a3d', 'new': '0x106faef1'},
+                      # TMG25 remote commands (decomp dirty/tmg24-music TMG25-HANDOFF-STUDY-20261214.md section 6): rnlink's
+                      # queue post that reaches its control thread, and the POSIX mutex lock that ANCS's mutex is taken with
+                      'stock_ctl_post': {'old': '0x104f8a95', 'new': '0x1051b84d'},
+                      'stock_mutex_lock': {'old': '0x10492957', 'new': '0x104b4147'}},
         # addEdits (TMG13 PIN lock): entry trampolines the old tree does not have. Each is derived and checked from its
         # old address like any edit row (rule 1 before: the old before, which has no BL/B.W, must be the new image's
         # bytes); its old address must be an old BL/B.W target with at least one paired caller naming the proposal
@@ -1078,7 +1082,8 @@ REVIEWED_UNIVERSE_CHANGES = {
                   'an old-tree callee; the knob paging); TMG25 adds the focus-mode overlay\'s text refresh and the '
                   'resource pack loader, and the lottie data load\'s call of the loader and the ensure step\'s call of '
                   'the refresh (addCallSites; the Do Not Disturb restyle; the language listener\'s call is a '
-                  'build-inputs.json newOnly edit)',
+                  'build-inputs.json newOnly edit), and the remote commands\' post to rnlink\'s control thread and the '
+                  'mutex lock (the mutex unlock is a build-inputs.json newOnly row)',
         # correctComment (phase F7 candidate 3): a code-comment value row whose old address was never the function the
         # comment names. The row is derived and checked from the old tree exactly as before and must still give
         # `derived`; only the table written takes `new`, which must hold the pinned bytes, start a function by its bytes

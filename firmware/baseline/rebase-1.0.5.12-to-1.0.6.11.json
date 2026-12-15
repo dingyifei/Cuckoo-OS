@@ -539,6 +539,14 @@
      "stock_pack_load": {
       "old": "0x106d9a3d",
       "new": "0x106faef1"
+     },
+     "stock_ctl_post": {
+      "old": "0x104f8a95",
+      "new": "0x1051b84d"
+     },
+     "stock_mutex_lock": {
+      "old": "0x10492957",
+      "new": "0x104b4147"
      }
     },
     "addEdits": {
@@ -739,7 +747,7 @@
       "reason": "the derived address lies inside an unrelated sort routine; the comment names the helper that clears a 64-byte statfs buffer, calls statfs and returns the word at +8 times the 64-bit word at +32"
      }
     },
-    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive's entry trampoline (charge hold); TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit); TMG21 adds the font node finder, lv_malloc, the glyph preloader's state reset and its call in the preloader start (addCallSites), and the built-in font (RAM) (font test); TMG22 adds the app font getter and its call in the board label (addCallSites; font fallbacks); TMG23 adds the dashboard board's stock calls, the BoardView key handler's and applyDashboardUpdate's entry trampolines, the view manager's setState call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits); TMG23 also adds the label long-mode setter and the layout pass, and the long-mode call in the notification card's label style (addCallSites; the card at 24 px; the layout's call is a build-inputs.json newOnly edit), then lv_obj_set_x, lv_obj_set_y and lv_obj_align, and the card align step's layout pass and TOP_MID align calls (addCallSites; the card geometry), then the text line space setter (the card's body at pitch 18), then the style property getter (the card guard's font check), then the group focus and editing getters, the display timer start, the label text getter, the notification singleton (RAM) and the KEY registration in the notification page's build (addCallSites, an old-tree callee; the knob paging); TMG25 adds the focus-mode overlay's text refresh and the resource pack loader, and the lottie data load's call of the loader and the ensure step's call of the refresh (addCallSites; the Do Not Disturb restyle; the language listener's call is a build-inputs.json newOnly edit)"
+    "reason": "referenced by no built file, header or edit target (tools/check_layout.py pin); the launcher global is named once, in link.ld, instead of at eleven source sites; phase F5 adds the light getter (addLinkld: a symbol the old tree does not have, derived and checked from its old address like any row); TMG13 adds the PIN lock's stock calls, the key interceptor list head (RAM) and seven entry trampolines (addEdits); TMG14 adds the neck-monitor send and the neck rx callback's entry trampoline; TMG17 adds lv_obj_move_to_index and the focus-mode manager pointer (RAM); TMG18 adds the battery gauge read primitive, its ship-mode test and the two device-record getters; TMG19 adds the system tick and the gauge keep-alive's entry trampoline (charge hold); TMG20 adds the charger-type getter, the battery-level getter and its call at the Batt Report (addCallSites; charge limit); TMG21 adds the font node finder, lv_malloc, the glyph preloader's state reset and its call in the preloader start (addCallSites), and the built-in font (RAM) (font test); TMG22 adds the app font getter and its call in the board label (addCallSites; font fallbacks); TMG23 adds the dashboard board's stock calls, the BoardView key handler's and applyDashboardUpdate's entry trampolines, the view manager's setState call (addCallSites, an old-tree callee) and the BoardView allocation (addRawEdits); TMG23 also adds the label long-mode setter and the layout pass, and the long-mode call in the notification card's label style (addCallSites; the card at 24 px; the layout's call is a build-inputs.json newOnly edit), then lv_obj_set_x, lv_obj_set_y and lv_obj_align, and the card align step's layout pass and TOP_MID align calls (addCallSites; the card geometry), then the text line space setter (the card's body at pitch 18), then the style property getter (the card guard's font check), then the group focus and editing getters, the display timer start, the label text getter, the notification singleton (RAM) and the KEY registration in the notification page's build (addCallSites, an old-tree callee; the knob paging); TMG25 adds the focus-mode overlay's text refresh and the resource pack loader, and the lottie data load's call of the loader and the ensure step's call of the refresh (addCallSites; the Do Not Disturb restyle; the language listener's call is a build-inputs.json newOnly edit), and the remote commands' post to rnlink's control thread and the mutex lock (the mutex unlock is a build-inputs.json newOnly row)"
    }
   }
  },
@@ -19677,6 +19685,232 @@
      "paired": 0,
      "sites": 0,
      "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "stock_ctl_post",
+   "old": "0x104f8a95",
+   "new": "0x1051b84d",
+   "delta": 142776,
+   "verdict": "shift",
+   "checks": [
+    "sig",
+    "call",
+    "align"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "30 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "1 hits of the 24-byte pattern built from the new image",
+    "sig": {
+     "hits": 1,
+     "at": [
+      "0x1051b84c"
+     ],
+     "state": "agree",
+     "answer": "0x1051b84c"
+    },
+    "edge": {
+     "state": "none",
+     "good": [],
+     "bad": [],
+     "branches": 2,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T2",
+     "length": 120,
+     "oldHits": "1: 0x104f8a94",
+     "newHits": "0: ",
+     "how": "no single answer",
+     "state": "none"
+    },
+    "align": {
+     "anchors": "0x104f7ea4->0x1051aa60 (fixed), 0x104f8da0->0x1051bb58 (fixed)",
+     "block": 55,
+     "before": 24,
+     "after": 30,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 55 tokens (24 before x, 30 after), once in each span; anchors 0x104f7ea4->0x1051aa60 (fixed), 0x104f8da0->0x1051bb58 (fixed)",
+     "state": "agree",
+     "answer": "0x1051b84c"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x104f7ea4->0x1051aa60 (fixed), 0x104f8da0->0x1051bb58 (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "none",
+     "walked": "64 of 64 bytes",
+     "good": [],
+     "bad": []
+    },
+    "call": {
+     "votes": "12 of 12 paired votes for 0x1051b84c (6 by G)",
+     "paired": 12,
+     "sites": 38,
+     "tried": 16,
+     "grown": [
+      "site 0x104ebd6c: fwd 24: old 1 new 0, refused; grown: back 24, old 1 new 1 at 0x1050dc04, confirmed by 28",
+      "site 0x104ed0ac: fwd 24: old 1 new 0, refused; back 40: old 1 new 0, refused",
+      "site 0x104ed1fc: fwd 24: old 1 new 0, refused; back 40: old 1 new 0, refused",
+      "site 0x104ed2d6: fwd 24: old 1 new 0, refused; back 40: old 1 new 0, refused",
+      "site 0x104ed34e: fwd 24: old 1 new 0, refused; back 40: old 1 new 0, refused",
+      "site 0x104ed3b8: fwd 24: old 1 new 0, refused; grown: back 28, old 1 new 1 at 0x1050f2f0, confirmed by 32",
+      "site 0x104ed420: fwd 24: old 1 new 0, refused; grown: back 28, old 1 new 1 at 0x1050f358, confirmed by 32",
+      "site 0x104ed488: fwd 24: old 1 new 0, refused; grown: back 28, old 1 new 1 at 0x1050f3c0, confirmed by 32",
+      "site 0x104ed4f0: fwd 24: old 1 new 0, refused; grown: back 28, old 1 new 1 at 0x1050f428, confirmed by 32",
+      "site 0x104f0378: grown: fwd 32, old 1 new 1 at 0x10512ed0, confirmed by 36; grown: back 24, old 1 new 1 at 0x10512ed0, confirmed by 28"
+     ],
+     "state": "agree",
+     "answer": "0x1051b84c"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 0,
+     "tried": 0,
+     "state": "none"
+    }
+   }
+  },
+  {
+   "symbol": "stock_mutex_lock",
+   "old": "0x10492957",
+   "new": "0x104b4147",
+   "delta": 137200,
+   "verdict": "changed",
+   "checks": [
+    "call",
+    "edge",
+    "align",
+    "edge2"
+   ],
+   "proof": {
+    "proposal": {
+     "verdict": "ADDED",
+     "source": "reviewed:addLinkld",
+     "row": 0
+    },
+    "window": "32 of 32 masked bytes equal at the proposal",
+    "prologue": true,
+    "new-sig": "3 hits of the 24-byte pattern built from the new image",
+    "pairRule": {
+     "agreeing": [
+      "call",
+      "edge",
+      "align",
+      "edge2"
+     ],
+     "locating": [
+      "call"
+     ],
+     "holds": true
+    },
+    "sig": {
+     "hits": 3,
+     "at": [
+      "0x104b4146",
+      "0x1082df54",
+      "0x108accfe"
+     ],
+     "note": "old pattern not unique (3 hits in the old image: 0x10492956, 0x1079b6b4, 0x108182e8)",
+     "state": "none"
+    },
+    "edge": {
+     "state": "agree",
+     "good": [
+      "0x10488c50->0x104aa3e0",
+      "0x10491d80->0x104b3570"
+     ],
+     "bad": [],
+     "branches": 4,
+     "window": "64 bytes, equal"
+    },
+    "body": {
+     "tier": "T1",
+     "length": 12,
+     "oldHits": "34: 0x10492956, 0x104c59a0, 0x104c9124, 0x1050ced4, 0x105570b6, 0x1056d7b0, 0x1057752e, 0x1057e48c",
+     "newHits": "38: 0x104b4146, 0x104e78b8, 0x104ec1a8, 0x10530864, 0x1057bbea, 0x1059178c, 0x1059dbd8, 0x105d90e4",
+     "edges": [
+      "+6 0x107a8654->0x1083b1a4 (fixed)"
+     ],
+     "survivors": [
+      "0x104b4146"
+     ],
+     "twinsRuledOut": "22 of 33",
+     "how": "edge filter: no single survivor with every twin ruled out",
+     "state": "none"
+    },
+    "align": {
+     "anchors": "0x104928f0->0x104b40e0 (fixed), 0x10492976->0x104b4166 (fixed)",
+     "block": 58,
+     "before": 45,
+     "after": 12,
+     "occurrences": "1 old, 1 new",
+     "evidence": "equal block of 58 tokens (45 before x, 12 after), once in each span; anchors 0x104928f0->0x104b40e0 (fixed), 0x10492976->0x104b4166 (fixed)",
+     "state": "agree",
+     "answer": "0x104b4146"
+    },
+    "start": {
+     "how": "no accepted row in [x-0x40, x-2]",
+     "state": "none"
+    },
+    "entry": {
+     "anchors": "0x104928f0->0x104b40e0 (fixed), 0x10492976->0x104b4166 (fixed)",
+     "how": "x is inside an equal block",
+     "state": "none"
+    },
+    "veneer": {
+     "how": "not a veneer",
+     "state": "none"
+    },
+    "edge2": {
+     "state": "agree",
+     "walked": "64 of 64 bytes",
+     "good": [
+      "0x107a8654->0x1083b1a4 (fixed)",
+      "0x10488c50->0x104aa3e0 (linkld td_gettid)",
+      "0x10491d80->0x104b3570 (linkld tap_fs_errno)"
+     ],
+     "bad": [],
+     "evidence": "walked 64 bytes; good 0x107a8654->0x1083b1a4 (fixed), 0x10488c50->0x104aa3e0 (linkld td_gettid), 0x10491d80->0x104b3570 (linkld tap_fs_errno)"
+    },
+    "call": {
+     "votes": "12 of 12 paired votes for 0x104b4146",
+     "paired": 12,
+     "sites": 601,
+     "tried": 13,
+     "grown": [
+      "site 0x104a9c30: fwd 12: old 1 new 0, refused; back 20: old 1 new 0, refused"
+     ],
+     "state": "agree",
+     "answer": "0x104b4146"
+    },
+    "lit": {
+     "votes": "0 of 0 paired votes for no single address",
+     "paired": 0,
+     "sites": 1,
+     "tried": 1,
+     "grown": [
+      "site 0x101cce78: fwd: no window with one old hit; back 20: old 1 new 0, refused"
+     ],
      "state": "none"
     }
    }

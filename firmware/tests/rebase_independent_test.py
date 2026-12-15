@@ -246,7 +246,9 @@ PAIRS = {  # insertion order = rebase_apply.TABLES order
                'tio_lv_group_get_focused': 0x1054_38b9, 'tio_lv_group_get_editing': 0x1054_3a47,
                'notif_start_display_timer': 0x1059_f225, 'tio_lv_label_get_text': 0x104c_39cd,
                # TMG25 Do Not Disturb restyle: the focus-mode overlay's text refresh and the resource pack loader
-               'stock_dnd_refresh': 0x1069_026b, 'stock_pack_load': 0x106d_9a3d},
+               'stock_dnd_refresh': 0x1069_026b, 'stock_pack_load': 0x106d_9a3d,
+               # TMG25 remote commands: rnlink's queue post to its control thread and the mutex lock
+               'stock_ctl_post': 0x104f_8a95, 'stock_mutex_lock': 0x1049_2957},
     addedRam={'tio_key_interceptors': 0x1975_46e4,   # TMG13: the key interceptor list head
               'tio_focus_manager': 0x196c_69f4,   # TMG17: the focus-mode manager singleton pointer
               'tio_lv_font_builtin': 0x181a_683c,   # TMG21: LVGL's built-in font (its fmt_txt callbacks)
