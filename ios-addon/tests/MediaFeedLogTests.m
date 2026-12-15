@@ -129,7 +129,9 @@ int main(void){
   want[TMC_W_INSTALL]=TMC_INSTALL_DONE|1u<<8|1u<<16|1u<<24;want[TMC_W_STATE]=TMR_LIVE_INSTALLED|1u<<8;want[TMC_W_SUBSCRIBE]=0x00ffffffu;
   want[TMC_W_WRITES]=0xffffffffu;want[TMC_W_FAIL]=0;want[TMC_W_EVIDENCE_KIND]=TMC_BLOCK_EVIDENCE<<8;want[TMC_W_OFF_PHASE]=0;
   // TMG25, page 13 (words 52-55) as the controls lane's C1b run read them: handle 0x31 found (lookup 0, subscribe 0), list 0x1f
-  // known with 1 notification, 5 writes, 4 completions, 1 refused, 0 failed; last status 0, hand-off 3 ms, 772 ms to completion.
+  // known with 1 notification, 5 writes, 4 completions, 1 answered without a write, 0 failed; last status 0, hand-off 3 ms, 772 ms
+  // to completion. The TMG25 fix's labels: word 52's top byte is a completion or a refused call's return, word 54 byte 2 every
+  // command answered without a write the iPhone saw.
   want[TMC_W_RC]=0x00000031u;want[TMC_W_RC_LIST]=0x0101001fu;want[TMC_W_RC_COUNTS]=0x00010405u;want[TMC_W_RC_LAST]=0x03040300u;
   for(unsigned pg=0;pg<TMC_PAGES;pg++){
    NSData *w=Sent.lastObject;uint8_t raw[32];TMQCommand q;CHECK(tms_uncarrier(w.bytes,w.length,raw,false)&&tmq_decode(raw,32,&q)&&q.op==TMQ_COUNTERS&&q.on==pg);
@@ -159,7 +161,7 @@ int main(void){
   // Words 40-43, TMG24 (102): 1041 is subscribe done +1041 ms, track done +0 ms; 1042's byte 2 (overdue) is 0.
   CHECK([byLabel[@"Feed glasses steps"] isEqual:@"subscribe call at 1040 ms; subscribe done +1041 ms, track done +0 ms, player done +1042 ms; overdue 0"]);
   CHECK([byLabel[@"Feed glasses records sent"] isEqual:@"state 1027, title 1028, artist 1029, album 1030, track 1031; refused 1032, busy reads 1033"]);
-  CHECK([byLabel[@"Feed glasses controls"] isEqual:@"Remote Command handle 0x0031 (lookup 0, subscribe 0); list 0x001f, notifications 1; writes 5, completions 4, refused before a write 1, failed 0; last status 0x00, hand-off 3 ms, write to completion 772 ms"]);
+  CHECK([byLabel[@"Feed glasses controls"] isEqual:@"Remote Command handle 0x0031 (lookup 0, subscribe completion or refused call 0x00); list 0x001f, notifications 1; writes 5, completions 4, answered without a write 1, failed 0; last status 0x00, hand-off 3 ms, write to completion 772 ms"]);
   // Not again within 5 s unless asked; again after.
   s0=CounterSends();Advance(1);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0);Advance(5);TIOMediaWireLogReadCounters(NO);CHECK(CounterSends()==s0+1);
   // No answer: after 3 s the read stops and says so; tried again only 30 s later.
@@ -186,7 +188,7 @@ int main(void){
     uint32_t norc[TMC_WORDS];for(unsigned i=0;i<TMC_WORDS;i++)norc[i]=want[i];
     norc[TMC_W_STATE]=TMR_LIVE_RUNNING|1u<<8|5u<<24;norc[TMC_W_RC]=0xffff0000u;norc[TMC_W_RC_LIST]=0;norc[TMC_W_RC_COUNTS]=0;norc[TMC_W_RC_LAST]=0xffff00ffu;
     Advance(31);TIOMediaWireLogReadCounters(YES);AnswerCounters(norc);NSDictionary *none=ByLabel(TIOMediaWireLogRows());
-    CHECK([none[@"Feed glasses controls"] isEqual:@"Remote Command not found (lookup -, subscribe -); list not known, notifications 0; writes 0, completions 0, refused before a write 0, failed 0; last status -, hand-off 0 ms, write to completion -"]);
+    CHECK([none[@"Feed glasses controls"] isEqual:@"Remote Command not found (lookup -, subscribe completion or refused call -); list not known, notifications 0; writes 0, completions 0, answered without a write 0, failed 0; last status -, hand-off 0 ms, write to completion -"]);
     CHECK([none[@"Feed glasses diagnosis"] isEqual:@"AMS running and records sent to the phone. The iPhone offered no Remote Command on this link: no controls."]);
     printf("counter page 13: decoded on TMG25 (14 pages), not available on TMG24 (13 pages), no Remote Command named in the diagnosis\n");
   }
@@ -196,7 +198,7 @@ int main(void){
     CHECK(TIOMediaRemoteSend(TMQ_RC_NEXT,TMQ_FROM_LENS));TMQCommand c=RemoteAt(RemoteSent.count-1);
     CHECK(TIOMediaConsume(RemoteReplyEvent(Device,c,TMR_WRITE_FAILED,0x85,TMR_RC_FOUND|TMR_RC_LIST,0x001f)));Drain();Advance(2);
     NSString *row=ByLabel(TIOMediaWireLogRows())[@"Feed controls"];
-    CHECK([row hasPrefix:@"yes (flags 3, list 0x001f), "]&&[row hasSuffix:@"; last next from the lens: refused, result 7, status 0x85, 2 s ago"]);
+    CHECK([row hasPrefix:@"yes (flags 3, list 0x001f), "]&&[row hasSuffix:@"; last next from the lens: not done, result 7, status 0x85, 2 s ago"]);
     NSString *note=nil;for(NSDictionary *n in Notes)if([n[@"kind"] isEqual:@"media.tms"]&&[n[@"fields"][@"request"] isEqual:@(c.request)])note=n[@"fields"][@"command"];
     CHECK([note isEqual:@(TMQ_RC_NEXT)]);Clean(nil);
     printf("Feed controls: %s\n",row.UTF8String);

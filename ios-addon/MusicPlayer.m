@@ -350,7 +350,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  NSString *word=command==TMQ_RC_PLAY?TIOText(@"music.status.playing"):command==TMQ_RC_PAUSE?TIOText(@"music.status.paused"):
                command==TMQ_RC_NEXT?TIOText(@"music.next"):TIOText(@"music.prev");
  NSString *note=outcome==TIOMediaRemoteOK?word:outcome==TIOMediaRemoteNoAnswer?TIOText(@"music.control.noAnswer"):
-               outcome==TIOMediaRemoteRefused?TIOText(@"music.control.refused"):outcome==TIOMediaRemoteUnsupported?TIOText(@"music.control.unsupported"):
+               outcome==TIOMediaRemoteFailed?[TIOText(@"music.control.failed") stringByReplacingOccurrencesOfString:@"%@" withString:[NSString stringWithFormat:@"0x%02x",[last[@"status"] unsignedIntValue]]]:outcome==TIOMediaRemoteUnsupported?TIOText(@"music.control.unsupported"):
                outcome==TIOMediaRemoteBusy?TIOText(@"music.control.busy"):outcome==TIOMediaRemoteNotReady?TIOText(@"music.control.notReady"):TIOText(@"music.control.notSent");
  _controlNote=note;_controlNoteUntil=[self ownerTime]+(outcome==TIOMediaRemoteOK?3:10);
  if(phone&&_controlPending>=0&&(unsigned)_controlPending==command){

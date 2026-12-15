@@ -30,7 +30,8 @@ WORDS = ["install", "state", "guard_ms", "install_ms", "adoptions", "evidence", 
          "sent_state", "sent_title", "sent_artist", "sent_album", "sent_track", "send_fails", "snapshot_busy", "reads", "now_ms",
          "claimed", "switch_gen", "result_ms", "search_passed", "subscribe_ms", "done_deltas", "player_overdue", "overdue_ms",
          "bad_first", "bad_last", "bad_last_ms", "reserved_47", "resumes", "resume_ms", "pause_ms", "resume_blocked",
-         "rc", "rc_list", "rc_counts", "rc_last"]   # 52-55: TMG25 remote commands (counter page 13)
+         "rc", "rc_list", "rc_counts", "rc_last"]   # 52-55: TMG25 remote commands (counter page 13; rc's top byte: the subscribe
+         # completion or a subscribe call refused at once, 0xff not yet; rc_counts byte 2: commands answered without a write the iPhone saw)
 PACKED = {"install", "state", "evidence_kind", "subscribe", "writes", "fail", "off_phase", "search_passed", "done_deltas", "player_overdue", "bad_first", "bad_last", "resumes", "resume_blocked",
           "rc", "rc_list", "rc_counts", "rc_last"}   # byte-packed: printed as hex
 

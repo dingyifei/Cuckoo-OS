@@ -110,8 +110,8 @@ static BOOL Command(uint8_t c){return c==TMQ_RC_PLAY||c==TMQ_RC_PAUSE||c==TMQ_RC
 static TIOMediaRemoteOutcome OutcomeOf(uint8_t result,uint8_t status){
  switch(result){
   case TMR_OK:return TIOMediaRemoteOK;
-  case TMR_LATE:return status?TIOMediaRemoteRefused:TIOMediaRemoteOK;
-  case TMR_WRITE_FAILED:return TIOMediaRemoteRefused;
+  case TMR_LATE:return status?TIOMediaRemoteFailed:TIOMediaRemoteOK;
+  case TMR_WRITE_FAILED:return TIOMediaRemoteFailed;
   case TMR_UNSUPPORTED:return TIOMediaRemoteUnsupported;
   case TMR_BUSY:case TMR_STALE:return TIOMediaRemoteBusy;
   case TMR_NO_ANSWER:return TIOMediaRemoteNoAnswer;
@@ -128,6 +128,9 @@ static TIOMediaRemoteOutcome OutcomeOf(uint8_t result,uint8_t status){
  // Any answer of ours says the glasses take op 3, with their current state.
  _answers++;_support=TIOMediaRemoteYes;_flags=r.flags;_live=r.live;_supported=r.supported;_knownAt=_clock();
  if(probe){_probing=NO;[self notify];return YES;}
+ // "Not written again" (TMR_STALE, 0xfe) is about a repeat of this id, not about its first write: the command keeps its state, and
+ // its TMR_LATE (or the phone's own time) still decides.
+ if(r.result==TMR_STALE&&r.status==TMR_STALE_OLDER){[self notify];return YES;}
  TIOMediaRemoteOutcome outcome=OutcomeOf(r.result,r.status);
  if(_request==r.request){   // the first answer while the command is out
   _request=0;

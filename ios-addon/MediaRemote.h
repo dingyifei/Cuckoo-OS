@@ -14,7 +14,12 @@
  * One command at a time, each with a new request id (never reused, never 0): a command is out from its send until its final
  * answer, TIOMediaRemoteReplySeconds without one, or (after TMR_NO_ANSWER) its TMR_LATE or TIOMediaRemoteLateSeconds. Nothing
  * is ever sent again on the phone's own initiative: no retry, no resend after a timeout, and no probe while a command is out
- * (a probe would make the command's request no longer the glasses' newest). Only Play, Pause, Next and Previous are sent; never
+ * (a probe would make the command's request no longer the glasses' newest). A command answered TMR_BUSY is done here; the
+ * user's next press goes as a new request id (the TMG25 contract: a BUSY'd command is sent again only as a NEW id, since the
+ * glasses may answer a same-id retry with their cached BUSY). TMR_STALE with status TMR_STALE_OLDER (0xfe, media_codec.h) says
+ * "this older request id was not written again" (the TMG25 fix's ring of the last 8 posted ids): it proves nothing about the
+ * first write, a real TMR_LATE may still follow, so it changes nothing here: the command keeps the state it had until its
+ * TMR_LATE or the phone's own time ends. This client never sends an id twice, so it expects none. Only Play, Pause, Next and Previous are sent; never
  * Toggle. A reply counts only when it comes from the current peer and answers this link's newest probe or command with the
  * same command and origin. */
 typedef NS_ENUM(NSInteger,TIOMediaRemoteSupport){
@@ -29,14 +34,16 @@ typedef NS_ENUM(NSInteger,TIOMediaRemoteSupport){
  *                ignore it: the feed shows what really happened.
  *   NoAnswer     written or being written with no answer from the iPhone yet (TMR_NO_ANSWER), or no reply from the glasses within
  *                the phone's time: it may still take effect.
- *   Refused      the iPhone answered the write with an error (TMR_WRITE_FAILED, or TMR_LATE with a non-zero status). The AP reports
- *                every AMS error as 0x85, the same code as a dropped link: "the app refused it, or the link dropped".
+ *   Failed       the write did not succeed (TMR_WRITE_FAILED, or TMR_LATE with a non-zero status). The status is the iPhone's ATT
+ *                status after the write, or the low byte of a write call the glasses' stack refused at once; the page shows the
+ *                number and names no cause (the TMG25 contract: 0x85 is the same code for an app error and a dropped link).
  *   Unsupported  the iPhone's list for the playing app lacks this command (TMR_UNSUPPORTED); nothing was written.
- *   Busy         an earlier command was still out (TMR_BUSY), or the glasses dropped this one unwritten (TMR_STALE).
+ *   Busy         an earlier command was still out (TMR_BUSY), or the glasses dropped this one unwritten (TMR_STALE, any status
+ *                but 0xfe; see above for 0xfe).
  *   NotReady     AMS is not running with a Remote Command on this link (TMR_NOT_READY, status = the TMR_WHY_* bits).
  *   NotSent      the transport refused the record. */
 typedef NS_ENUM(NSInteger,TIOMediaRemoteOutcome){
- TIOMediaRemotePending,TIOMediaRemoteOK,TIOMediaRemoteNoAnswer,TIOMediaRemoteRefused,TIOMediaRemoteUnsupported,TIOMediaRemoteBusy,
+ TIOMediaRemotePending,TIOMediaRemoteOK,TIOMediaRemoteNoAnswer,TIOMediaRemoteFailed,TIOMediaRemoteUnsupported,TIOMediaRemoteBusy,
  TIOMediaRemoteNotReady,TIOMediaRemoteNotSent
 };
 FOUNDATION_EXPORT const double TIOMediaRemoteProbeSeconds;   // 6: the firmware brief asks for at least 5 s

@@ -77,9 +77,9 @@ static void LinkTests(void){
 
  // 6. The result codes, each with its outcome; nothing claims success but TMR_OK and a TMR_LATE with status 0.
  struct {uint8_t result,status;TIOMediaRemoteOutcome outcome;} codes[]={
-  {TMR_WRITE_FAILED,0x85,TIOMediaRemoteRefused},{TMR_WRITE_FAILED,0x0e,TIOMediaRemoteRefused},{TMR_UNSUPPORTED,0xff,TIOMediaRemoteUnsupported},
+  {TMR_WRITE_FAILED,0x85,TIOMediaRemoteFailed},{TMR_WRITE_FAILED,0x0e,TIOMediaRemoteFailed},{TMR_UNSUPPORTED,0xff,TIOMediaRemoteUnsupported},
   {TMR_NOT_READY,TMR_WHY_PHASE|TMR_WHY_NO_RC,TIOMediaRemoteNotReady},{TMR_BUSY,0xff,TIOMediaRemoteBusy},{TMR_STALE,0xff,TIOMediaRemoteBusy},
-  {TMR_LATE,0,TIOMediaRemoteOK},{TMR_LATE,0x85,TIOMediaRemoteRefused}};
+  {TMR_LATE,0,TIOMediaRemoteOK},{TMR_LATE,0x85,TIOMediaRemoteFailed}};
  for(unsigned i=0;i<sizeof codes/sizeof codes[0];i++){
   CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_PHONE]);TMQCommand q=WireAt(Wire.count-1);
   CHECK([l consume:Reply(LinkPeer,q,codes[i].result,codes[i].status,Listed,codes[i].result==TMR_UNSUPPORTED?0x7:0x1f)]);
@@ -93,9 +93,9 @@ static void LinkTests(void){
  Advance(5);CHECK(l.busy&&![l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]&&Wire.count==sent);
  CHECK([l consume:Reply(LinkPeer,c,TMR_LATE,0,Listed,0x1f)]);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteOK&&[l.last[@"late"] boolValue]&&Outcomes.count==2);
  CHECK([l consume:Reply(LinkPeer,c,TMR_LATE,0,Listed,0x1f)]);CHECK(Outcomes.count==2);   // a copy of it changes nothing
- // ...a late refusal (0x85: the app refused, or the link dropped)...
+ // ...a late failure (0x85: shown as the number, no cause named)...
  CHECK([l send:TMQ_RC_PLAY origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]);
- CHECK([l consume:Reply(LinkPeer,c,TMR_LATE,0x85,Listed,0x1f)]);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteRefused&&[l.last[@"status"] isEqual:@0x85]);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_LATE,0x85,Listed,0x1f)]);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteFailed&&[l.last[@"status"] isEqual:@0x85]);
  // ...or no TMR_LATE at all (a disconnect, a newer post on the glasses): the command is no longer out after 10 s, still NoAnswer.
  CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]);
  sent=Wire.count;Advance(9.99);CHECK(l.busy);Advance(0.01);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer&&Wire.count==sent);
@@ -114,6 +114,29 @@ static void LinkTests(void){
  CHECK([l send:TMQ_RC_PLAY origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);Advance(6);
  CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]);CHECK(l.busy);Advance(9.99);CHECK(l.busy);Advance(0.01);CHECK(!l.busy);
  CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]&&!l.busy);   // settle the link for the next case
+ // 8c. TMR_STALE with status 0xfe (the TMG25 fix: "this older request id was not written again") proves nothing about the first
+ //     write and a real TMR_LATE may still follow: the command keeps the state it had, out or not, until its TMR_LATE or the
+ //     phone's own time ends; nothing is resent. The manager's checked case: A NO_ANSWER, then STALE/0xfe, then A's real LATE.
+ NSUInteger stale0=Outcomes.count;
+ CHECK([l send:TMQ_RC_PAUSE origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);sent=Wire.count;
+ CHECK([l consume:Reply(LinkPeer,c,TMR_STALE,TMR_STALE_OLDER,Listed,0x1f)]);CHECK(l.busy&&Outcome(l)==TIOMediaRemotePending&&Outcomes.count==stale0);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_NO_ANSWER,0xff,Listed,0x1f)]);CHECK(l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_STALE,TMR_STALE_OLDER,Listed,0x1f)]);CHECK(l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer&&Outcomes.count==stale0+1);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_LATE,0,Listed,0x1f)]);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteOK&&Wire.count==sent);
+ //     After the phone's own time: still NoAnswer, no new outcome, and the real LATE still counts.
+ CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_PHONE]);c=WireAt(Wire.count-1);sent=Wire.count;Advance(6);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer);
+ outcomes=Outcomes.count;CHECK([l consume:Reply(LinkPeer,c,TMR_STALE,TMR_STALE_OLDER,Listed,0x1f)]);
+ CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteNoAnswer&&Outcomes.count==outcomes);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_LATE,0x0e,Listed,0x1f)]);CHECK(Outcome(l)==TIOMediaRemoteFailed&&[l.last[@"status"] isEqual:@0x0e]);
+ Advance(600);CHECK(Wire.count==sent);
+ // 8d. BUSY: the command is done here and never sent again by the phone; the user's next press goes as a NEW request id (a same-id
+ //     retry could get the glasses' cached BUSY forever).
+ CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);TMQCommand busy=WireAt(Wire.count-1);
+ CHECK([l consume:Reply(LinkPeer,busy,TMR_BUSY,0xff,Listed,0x1f)]);CHECK(!l.busy&&Outcome(l)==TIOMediaRemoteBusy);
+ sent=Wire.count;Advance(600);CHECK(Wire.count==sent);
+ CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);c=WireAt(Wire.count-1);CHECK(c.request!=busy.request&&c.command==busy.command);
+ CHECK([l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x1f)]&&!l.busy);
+ printf("TMG25 fix contract: STALE/0xfe keeps the command's state until LATE or the phone's time; BUSY never resent, the next press a new id\n");
  // 9. Replies that do not count: another peer, an older command, the right request with another command or origin, a probe answer
  //    with an origin. Each is ours (consumed), none changes the outcome. A switch reply (op 0) is not the remote link's.
  CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_PHONE]);TMQCommand older=c;c=WireAt(Wire.count-1);outcomes=Outcomes.count;

@@ -93,10 +93,11 @@ static void Publish(NSString *title,BOOL playing){
 }
 static NSMutableArray<NSString *> *Announced;static unsigned ControlPosts;
 // The glasses' answer to the command out (as TIOMediaRemoteDidAnswerNotification carries it).
-static void Answer(uint8_t command,uint8_t origin,TIOMediaRemoteOutcome outcome){
+static void AnswerStatus(uint8_t command,uint8_t origin,TIOMediaRemoteOutcome outcome,uint8_t status){
  Out=NO;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaRemoteDidAnswerNotification object:nil
-  userInfo:@{@"command":@(command),@"origin":@(origin),@"outcome":@(outcome),@"result":@0,@"status":@0xff,@"late":@NO,@"at":@(OwnerTime)}];Spin(0.02);
+  userInfo:@{@"command":@(command),@"origin":@(origin),@"outcome":@(outcome),@"result":@0,@"status":@(status),@"late":@NO,@"at":@(OwnerTime)}];Spin(0.02);
 }
+static void Answer(uint8_t command,uint8_t origin,TIOMediaRemoteOutcome outcome){AnswerStatus(command,origin,outcome,0xff);}
 static NSArray *Op(uint8_t command,uint8_t origin){return @[@(command),@(origin)];}
 
 int main(int argc,char **argv){@autoreleasepool{
@@ -130,11 +131,14 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK([player.status isEqual:TIOText(@"music.status.playing")]&&player.shownPlaying&&Announced.count==0&&[player controlEnabled:0]);
  Publish(@"Song One",YES);CHECK(player.playing&&player.shownPlaying);
  OwnerTime+=3;CHECK([player.status isEqual:TIOText(@"music.status.playing")]);   // the song's own status, the same word
- // 3. Pause, refused (the app refused it, or the link dropped): the symbol rolls back, the status line says why, VoiceOver hears it.
+ // 3. Pause, not done (WRITE_FAILED 0x85): the symbol rolls back, the status line gives the status as a number and names no cause
+ //    (the TMG25 contract), VoiceOver hears it.
  [player play:!player.shownPlaying];CHECK([Asked.lastObject isEqual:Op(TMQ_RC_PAUSE,TMQ_FROM_PHONE)]&&!player.shownPlaying&&player.playing);
- Answer(TMQ_RC_PAUSE,TMQ_FROM_PHONE,TIOMediaRemoteRefused);
- CHECK(player.shownPlaying&&[player.status isEqual:TIOText(@"music.control.refused")]&&[Announced.lastObject isEqual:TIOText(@"music.control.refused")]);
- OwnerTime+=9.9;CHECK([player.status isEqual:TIOText(@"music.control.refused")]);OwnerTime+=0.1;CHECK([player.status isEqual:TIOText(@"music.status.playing")]);
+ AnswerStatus(TMQ_RC_PAUSE,TMQ_FROM_PHONE,TIOMediaRemoteFailed,0x85);
+ NSString *notDone=[TIOText(@"music.control.failed") stringByReplacingOccurrencesOfString:@"%@" withString:@"0x85"];
+ CHECK(player.shownPlaying&&[player.status isEqual:notDone]&&[Announced.lastObject isEqual:notDone]&&[notDone containsString:@"0x85"]);
+ CHECK(![notDone.lowercaseString containsString:@"refus"]&&![notDone containsString:@"拒绝"]&&![notDone containsString:@"断开"]);
+ OwnerTime+=9.9;CHECK([player.status isEqual:notDone]);OwnerTime+=0.1;CHECK([player.status isEqual:TIOText(@"music.status.playing")]);
  // 4. Pause accepted, but the app ignores it: after 3 s the symbol follows the song again.
  [player play:NO];Answer(TMQ_RC_PAUSE,TMQ_FROM_PHONE,TIOMediaRemoteOK);CHECK(!player.shownPlaying&&[player.status isEqual:TIOText(@"music.status.paused")]);
  OwnerTime+=2.9;CHECK(!player.shownPlaying);OwnerTime+=0.1;CHECK(player.shownPlaying&&player.playing);
