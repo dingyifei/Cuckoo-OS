@@ -130,6 +130,14 @@ b.w resume_neck_rx
 stock_keepalive:
 .byte 0xf0,0xb5,0x83,0xb0
 b.w resume_keepalive
+@ Stock 1.0.7.22 Live Rewind: the RecallController trigger's prologue (push.w {r4-r10,lr}); a 1.0.7.22 newOnly row.
+.balign 2
+.global stock_recall_trigger
+.type stock_recall_trigger,%function
+.thumb_func
+stock_recall_trigger:
+.byte 0x2d,0xe9,0xf0,0x47
+b.w resume_recall_trigger
 
 .balign 2
 .global stream_register_shim
@@ -211,6 +219,26 @@ lock_hook_open_recorder:
  b.w stock_open_recorder
 1:
  movs r0,#0
+ bx lr
+@ recall_trigger (1.0.7.22 only): RecallController's trigger (this), bool. Its one caller, the screen-off crown wake
+@ with Live Rewind chosen (handleRawWheelWakeEvent), returns the value and the wake path above it ignores it. The
+@ trigger alone opens a Live Rewind round (the round flag the 0x1d receive path tests), starts the audio upload to the
+@ phone and launches the Recall page. A refusal returns 1, stock's own value when a round is already running, so nothing
+@ starts, nothing is shown and nothing is sent. The gate is lock_refuse_can_wakeup's (locked; unlocked with the idle or
+@ fold time passed, which also asks the tick to lock; no lock state in the first minute).
+.balign 2
+.global lock_hook_recall_trigger
+.type lock_hook_recall_trigger,%function
+.thumb_func
+lock_hook_recall_trigger:
+ push {r0-r4,lr}
+ bl lock_refuse_recall
+ cmp r0,#0
+ pop {r0-r4,lr}
+ bne 1f
+ b.w stock_recall_trigger
+1:
+ movs r0,#1
  bx lr
 .balign 2
 .global lock_hook_screen_state

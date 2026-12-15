@@ -214,7 +214,7 @@ int main(void){
  AnchorNode *head=tio_key_interceptors;assert(head&&head->handler(NULL)==0);   /* the anchor never consumes a key */
  assert(key(0x45)==0x45&&key(TIO_STOCK_KEY_CONFIRM)==TIO_STOCK_KEY_CONFIRM&&stock_key_calls==2);
  next_diff=3;assert(wheel(500,2)==3&&stock_wheel_calls==1);
- assert(!lock_refuse_screen(1,1)&&!lock_refuse_can_wakeup()&&!lock_refuse_open_remote_audio()&&!lock_refuse_open_recorder()&&!lock_native_locked());
+ assert(!lock_refuse_screen(1,1)&&!lock_refuse_can_wakeup()&&!lock_refuse_open_remote_audio()&&!lock_refuse_open_recorder()&&!lock_refuse_recall()&&!lock_native_locked());
  /* 2. The phone sets a PIN: enabled, unlocked, the record written. The TLK: gate ignores the fold state. */
  folded=true;TLKCommand pin={.pin={2,0,0,5}};TLKReply r=op(TLK_OP_SET_PIN,&pin);folded=false;
  assert(r.result==TLK_R_OK&&(r.flags&TLK_F_ENABLED)&&!(r.flags&TLK_F_LOCKED)&&writes==1&&files[0].exists);
@@ -224,7 +224,7 @@ int main(void){
  reset_world(true);c=boot();
  assert(c->svc.lock.state==TLK_DARK&&c->dark&&c->locked&&force_off_calls==1&&!screen);
  assert(lock_refuse_screen(1,1)&&!lock_refuse_screen(0,1));
- assert(lock_refuse_can_wakeup()&&lock_refuse_open_remote_audio()&&lock_refuse_open_recorder()&&lock_native_locked());
+ assert(lock_refuse_can_wakeup()&&lock_refuse_open_remote_audio()&&lock_refuse_open_recorder()&&lock_refuse_recall()&&lock_native_locked());
  assert(kws_off==1);
  /* Keys while dark: the double press, holds and five-press are blanked; the factory confirm and the 5 s hold reach
   * stock; back reaches stock while dark; the stock read ran every time (the button hub drains). */
@@ -270,16 +270,16 @@ int main(void){
  /* An input after the idle time with the screen off locks first and is then handled as locked input. */
  screen=false;pmu+=300;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_ENTRY&&screen);
  key(TIO_STOCK_KEY_BACK);assert(c->svc.lock.state==TLK_DARK);
- /* The same for a knob turn: stock's read runs the screen-off crown wake inside it (on 1.0.7.22 Live Rewind and the
-  * crown-chosen apps), so after the idle time with the screen off the turn locks before stock's read and is drained.
-  * With the screen on (reading) past the idle time, stock reads and nothing refuses. */
- r=unlock();assert(c->svc.lock.state==TLK_UNLOCKED&&!lock_refuse_can_wakeup());
+ /* The same for a knob turn (1.0.7.22 Live Rewind): stock's read runs the screen-off crown wake inside it, so after the
+  * idle time with the screen off the turn locks before stock's read and is drained, and the Live Rewind trigger gate
+  * refuses as the assistant gate does. With the screen on (reading) past the idle time, stock reads and nothing refuses. */
+ r=unlock();assert(c->svc.lock.state==TLK_UNLOCKED&&!lock_refuse_recall());
  {int sw=stock_wheel_calls;screen=false;do_tick();pmu+=300;
-  assert(lock_refuse_can_wakeup()&&c->svc.lock.state==TLK_UNLOCKED);   /* refused before any input */
+  assert(lock_refuse_recall()&&lock_refuse_can_wakeup()&&c->svc.lock.state==TLK_UNLOCKED);   /* refused before any input */
   next_diff=-1;assert(wheel(-400,2)==0&&stock_wheel_calls==sw&&topic_n==0&&c->svc.lock.state==TLK_DARK&&c->dark&&c->locked);
-  next_diff=0;assert(lock_refuse_can_wakeup());}
+  next_diff=0;assert(lock_refuse_recall());}
  r=unlock();screen=true;do_tick();pmu+=400;
- {int sw=stock_wheel_calls;assert(!lock_refuse_can_wakeup());next_diff=1;assert(wheel(400,1)==1&&stock_wheel_calls==sw+1&&c->svc.lock.state==TLK_UNLOCKED);}
+ {int sw=stock_wheel_calls;assert(!lock_refuse_recall());next_diff=1;assert(wheel(400,1)==1&&stock_wheel_calls==sw+1&&c->svc.lock.state==TLK_UNLOCKED);}
  pmu-=400;
  /* 7. Fold lock: fold seen by the gate as the panel goes off, unfold after the fold delay. */
  r=unlock();assert(c->svc.lock.state==TLK_UNLOCKED);
@@ -391,8 +391,8 @@ int main(void){
  /* A Pending boot that settles Off does not switch the wake word on (stock does that at its next return to running). */
  reset_world(false);mounted=false;c=boot();do_tick();assert(c->kws_off);int on0=kws_on;mounted=true;ms+=1000;do_tick();assert(c->svc.lock.state==TLK_OFF&&kws_on==on0&&!c->kws_off);
  /* No lock object (not started, or the anchor displaced): the assistant gates refuse in the first minute only. */
- reset_world(true);assert(!lock_anchor_any());ms=5000;assert(lock_refuse_can_wakeup()&&lock_refuse_open_recorder()&&!lock_refuse_screen(1,0));
- ms=PENDING_UNTIL_MS;assert(!lock_refuse_can_wakeup());
+ reset_world(true);assert(!lock_anchor_any());ms=5000;assert(lock_refuse_can_wakeup()&&lock_refuse_open_recorder()&&lock_refuse_recall()&&!lock_refuse_screen(1,0));
+ ms=PENDING_UNTIL_MS;assert(!lock_refuse_can_wakeup()&&!lock_refuse_recall());
  /* 18. Factory reset with one bank write failing: the Off record still wins at the next boot, and the running lock is Off
   *     at once (no later write brings the old record back). */
  memcpy(files,saved,sizeof files);reset_world(true);c=boot();assert(c->svc.lock.state==TLK_DARK);
@@ -516,5 +516,5 @@ int main(void){
   int b=media_boots;for(int i=0;i<3;i++){memset(lv_data,0,sizeof lv_data);lock_hook_key_read(NULL,lv_data);assert(!lock_anchor_any());}
   assert(media_boots==b+3&&media_made==3&&media_freed==3);for(unsigned i=0;i<media_made;i++)assert(!media_blocks[i]);
   timer_fail=false;media_alloc=false;memalign_hook=NULL;free_hook=NULL;media_made=media_freed=0;reset_world(true);}
- puts("PASS lock_native: boot off/locked/damaged, the knob idle lock before stock's read, key consume-and-drop with 0x3d/0x44 to stock, knob drain, PIN entry and notice, idle and fold locks via the screen gate, clock faults, phone ops and gates, anchor repair, reboot during a delay, factory reset clear, cover backstop, view opened after the cover layout, early start, stale key not an event, boot from the first LVGL-thread call, Pending until the first mounted read (late mount locked/Off, never mounted, phone while Pending, no re-entry), gates refuse with no lock in the first minute, factory reset with a failed bank, first-press grace on the PIN screen, the phone's Unlocked lights the panel, head motion (MOTION_ON sent fire-and-forget or refused, motion seen as use only while on), wake lock taken once per lit lock screen and released on every way out, cover raised over the focus-mode overlay only, failure notice dark after its untouched time and shown again at the next press");
+ puts("PASS lock_native: boot off/locked/damaged, the Live Rewind trigger gate and the knob idle lock before stock's read, key consume-and-drop with 0x3d/0x44 to stock, knob drain, PIN entry and notice, idle and fold locks via the screen gate, clock faults, phone ops and gates, anchor repair, reboot during a delay, factory reset clear, cover backstop, view opened after the cover layout, early start, stale key not an event, boot from the first LVGL-thread call, Pending until the first mounted read (late mount locked/Off, never mounted, phone while Pending, no re-entry), gates refuse with no lock in the first minute, factory reset with a failed bank, first-press grace on the PIN screen, the phone's Unlocked lights the panel, head motion (MOTION_ON sent fire-and-forget or refused, motion seen as use only while on), wake lock taken once per lit lock screen and released on every way out, cover raised over the focus-mode overlay only, failure notice dark after its untouched time and shown again at the next press");
 }

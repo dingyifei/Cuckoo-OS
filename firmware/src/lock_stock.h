@@ -57,6 +57,9 @@ extern int stock_neck_rx(void *ept, void *data, size_t len, uint32_t src, void *
 bool lock_refuse_can_wakeup(void);
 bool lock_refuse_open_remote_audio(void);
 bool lock_refuse_open_recorder(void);
+/* 1.0.7.22 Live Rewind: the RecallController trigger entry (trampolines.S lock_hook_recall_trigger). Any thread; the
+   same answer as lock_refuse_can_wakeup. */
+bool lock_refuse_recall(void);
 /* Runs with the screen controller mutex held: read lock state only, never call a screen or nav function. */
 bool lock_refuse_screen(uint32_t new_state, uint32_t source);
 /* Entry of the factory-reset worker (LVGL timer callback, UI thread). Stock arms it only after the ERPC reset reported

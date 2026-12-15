@@ -428,9 +428,18 @@
       "kind": "bl",
       "target": "dump_hook_select",
       "pad": 0
+    },
+    {
+      "offset": "0x64d458",
+      "address": "0x107dd458",
+      "before": "2de9f047",
+      "role": "Entry trampoline recall_trigger",
+      "kind": "bw",
+      "target": "lock_hook_recall_trigger",
+      "pad": 0
     }
   ],
-  "editCount": 43,
+  "editCount": 44,
   "moduleBytes": 864460,
   "moduleVA": "0x10a64774",
   "moduleSHA256": "560b0b8601e6ec833e10618d0feb3690ddc8da2aca25213a48525a4a7c7bdd5b",
@@ -461,7 +470,7 @@
   "newOnly": {
     "base": "1.0.7.22",
     "stockAP": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
-    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py).",
+    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py). Live Rewind lock rule (owner question 5 of the 1.0.7.22 device plan): the RecallController trigger entry, an entry trampoline with one BL caller (the screen-off crown wake), and its resume row, both with no 1.0.6.11 counterpart; pins from the pinned 1.0.7.22 AP by the new_only_block.py window rule.",
     "linkld": [
       {
         "symbol": "stock_records",
@@ -1163,6 +1172,15 @@
             "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
           ]
         }
+      },
+      {
+        "symbol": "resume_recall_trigger",
+        "address": "0x107dd45d",
+        "bytes": "c6b0d0f86c34044604af4bbbd0f87434",
+        "what": "resume of the Live Rewind trigger entry (RecallController this): the entry + 4, Thumb bit",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: Live Rewind (RecallController, business 0x1d) is new in stock 1.0.7.22; stock 1.0.6.11 has no Recall code or strings (re-1.0.7.22 LIVE-REWIND-TRACE.md, app-live-rewind APP-LIVE-REWIND-1.0.37.md section 7)"
+        }
       }
     ],
     "edits": [
@@ -1474,6 +1492,18 @@
             "caller: the only BL to the file sender's entry in either image (m, FRAGMENT-flash-dump-1.0.7.22)",
             "place: 0x32 bytes into its function, 0x105136d8 / 0x106a1970, identical in the function map (m, MAP-AP-FUNCS.tsv)"
           ]
+        }
+      },
+      {
+        "role": "Entry trampoline recall_trigger",
+        "offset": "0x64d458",
+        "address": "0x107dd458",
+        "before": "2de9f047",
+        "pad": 0,
+        "entry": "call",
+        "bytes": "2de9f047c6b0d0f86c34044604af4bbb",
+        "counterpart": {
+          "none": "no 1.0.6.11 counterpart: Live Rewind (RecallController, business 0x1d) is new in stock 1.0.7.22; stock 1.0.6.11 has no Recall code or strings (re-1.0.7.22 LIVE-REWIND-TRACE.md, app-live-rewind APP-LIVE-REWIND-1.0.37.md section 7)"
         }
       }
     ]

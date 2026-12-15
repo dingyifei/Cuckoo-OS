@@ -245,6 +245,7 @@ stock_ft_asked_ldr = 0x106a1df7;
 stock_ft_state_ldr = 0x106a2425;
 stock_rnl_alloc = 0x106b5d25;
 stock_rnl_free = 0x106b5ead;
+resume_recall_trigger = 0x107dd45d;
 
 SECTIONS {
  . = 0x10a64774;

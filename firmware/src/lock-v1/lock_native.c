@@ -577,6 +577,9 @@ bool lock_refuse_can_wakeup(void){
 }
 bool lock_refuse_open_remote_audio(void){return lock_refuse_can_wakeup();}
 bool lock_refuse_open_recorder(void){return lock_refuse_can_wakeup();}
+/* 1.0.7.22 Live Rewind (trampolines.S lock_hook_recall_trigger): the crown-started round that sends the last seconds of
+ * audio to the phone. Refused exactly when the assistant is (owner question 5 of the 1.0.7.22 device plan, default yes). */
+bool lock_refuse_recall(void){bool r=lock_refuse_can_wakeup();if(r)TR("[TurboLock] recall refused");return r;}
 /* screen_state_update(new_state, source), with the screen controller mutex held. It reads the lock's bytes, the PMU
  * clock and stock's fold state (MonitorManager getter, the input monitor's hall read, which logs), writes gate_fold_s and
  * lock_request, and calls no screen, nav or LVGL function. */

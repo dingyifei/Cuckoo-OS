@@ -74,7 +74,10 @@ NEW_ONLY_EDITS={'1.0.6.11':{'Call site board_show':'m8_hook_board_show','Initial
                             'Call site board_show':'m8_hook_board_show',
                             'Initialize board tail after stock constructor':'m8_hook_board_ctor',
                             'Call site dnd_refresh_lang':'dnd_refresh',
-                            'Call site dump_select':'dump_hook_select'}}
+                            'Call site dump_select':'dump_hook_select',
+                            # the Live Rewind lock rule: the RecallController trigger entry (owner question 5 of the
+                            # 1.0.7.22 device plan)
+                            'Entry trampoline recall_trigger':'lock_hook_recall_trigger'}}
 FORMATS=('turboio-rebase-1','turboio-rebase-2')
 VERDICTS=('shift','changed')
 def load(path,name):
