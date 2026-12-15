@@ -378,11 +378,12 @@ UIImage *TIODesignHubIcon(NSString *symbol, NSInteger section){
 
 #pragma mark Status and empty state
 
-/* A capsule: the radius is clamped to half the height, because a 999 pt mask would clip everything. */
+/* A capsule: the radius is clamped to half the height, because a 999 pt mask would clip everything. At the largest text
+ * sizes and over two lines half the height cut the last word, so it stops at radius-lg, as the captions pill does. */
 @interface TIODesignPillView:UIStackView
 @end
 @implementation TIODesignPillView
-- (void)layoutSubviews{[super layoutSubviews];self.layer.cornerRadius=MIN(TIORadiusPill,CGRectGetHeight(self.bounds)/2);}
+- (void)layoutSubviews{[super layoutSubviews];self.layer.cornerRadius=MIN(TIORadiusLG,CGRectGetHeight(self.bounds)/2);}
 @end
 
 /* The word is set in `label`, not in the status color: the status colors on their own 15% tint reach only 3.7 to 4.3:1 in light
