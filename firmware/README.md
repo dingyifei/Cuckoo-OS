@@ -6,6 +6,10 @@ There is one tree. The release label is the single line in [`RELEASE`](RELEASE).
 
 Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
 
+## Flash copy (not in any release)
+
+`src/dump-v1` lets the phone read the glasses' NAND and main NOR, region by region and read-only. It adds caps bit 16 (`TD_CAP_FLASH_DUMP`), one call-site edit (the file sender's entry) and bound stock routines that only read. The phone build that knows bit 16 must be installed first. Nothing of it runs before the first command from the phone's Flash copy page. Design, coverage and guard rails: [docs/flash-dump-design.md](../docs/flash-dump-design.md).
+
 ## Embedded Bluetooth controller file (not in any release)
 
 Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. After a failed update the glasses can run 1.0.6.11 again with another version's file in the resource partition; stock then restarts for ever, without Bluetooth. `src/btc-fallback-v1` is meant to end that loop. It has been linked and run only in EMU-ONLY images in the emulator (queue jobs `lane-g-btcfb-*`), never on glasses, and no released phone build reads its status bit; the next one shows it as "Running on the spare Bluetooth file" on Developer › Glasses runtime.

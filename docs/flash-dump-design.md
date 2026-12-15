@@ -1,0 +1,64 @@
+# Flash copy ("dump")
+
+The owner copies the flash memory of their own glasses to their own phone. The glasses only read. It is for research, and to check that the recovery backup inside the glasses is whole before a risky update.
+
+Phone: Developer > Flash copy (`ios-addon/FlashDump.m`, `FlashDumpUI.m`). Glasses: `firmware/src/dump-v1`. Computer: `tools/flash-dump`. The glasses report the feature with caps bit 16 (`TD_CAP_FLASH_DUMP`). A phone build that does not know the bit refuses the glasses' status record, so the phone build goes first.
+
+## What it covers
+
+| # | Region | Size | |
+|---|---|---|---|
+| 0 | List of files: volumes, bad blocks, block map, folders with names and sizes | up to 64 KiB of text | no file is opened |
+| 1 | Block map of the NAND (block 0) | 128 KiB | |
+| 2 | Fonts | 20 MiB | |
+| 3, 4 | Resources, two copies | 10 MiB each | |
+| 5 | Settings and data | 67.4 MiB | personal |
+| 6 | Recovery backup (the OTA partition) | 18 MiB | |
+| 7 | System flash (the main NOR) | 16 MiB | personal: holds identity and pairing keys |
+| 8 | Spare blocks of the NAND | 2.5 MiB | personal |
+| 9 | Whole NAND by physical block | 128 MiB | personal; the phone does not offer it |
+
+Regions 1 to 6 and 8 together are the whole 128 MiB NAND, as data after error correction. With region 7 the copy holds the NAND and the main NOR. It does **not** hold the Bluetooth core's own 4 MiB NOR or the spare bytes of the NAND pages. The list in region 0 shows file names, also those in the settings partition.
+
+## How it works
+
+The phone sends a command of 32 bytes (`TDQ:`, `dump_codec.h`) on the channel that the lock, battery and music switches use. A command names a region by number and a byte range inside it, at most 2 MiB. It never carries an address. The glasses check it, answer (`TDR:`) and send the range as one file through the phone app's own file receiver, the way stock sends its log archive.
+
+All flash reads run on the thread that stock's file sender uses, in steps of at most 40,960 bytes: first a pass for the MD5 that the receiver needs, then the pieces the phone asks for. Stock's link drops any message that is not out within 3 seconds and tells nobody, so the pieces start at 4,096 bytes and are then sized from the measured speed to take about a second each, 40,960 at most. The stock receiver takes a shorter piece than it asked for. One NAND page is read at a time under stock's own NAND lock, with stock's bad-block map. Pages that cannot be read arrive as zeros and are named in the file's name, with the counts of corrected and unreadable pages.
+
+The one hook sits where stock hands a file message to its sender. A message whose transfer id starts with the dump's own prefix goes to the dump. Every other message goes on to stock unchanged.
+
+## Guard rails
+
+| Rule | Where | Test |
+|---|---|---|
+| No write, erase or format routine is bound or called | `dump_stock.h` is the complete list of stock calls | `dump_readonly_test.py` (linker script, objects), `dump_image_test.py` (the linked image: every call, every address constant, no indirect call; altered listings must fail) |
+| A fixed region table; a range outside it is refused, and checked again before each read | `tdd_range`, `dump_read`, `dump_io_nand_page`, `dump_io_nor` | `dump_core_test.c` (200,000 random steps, no read outside the open segment), `dump_native_test.c` |
+| Nothing starts without a tap, and nothing goes on without a tap | the phone sends only from `startWithPersonal:`; a drop, the app leaving the screen or an error ends the run | `FlashDumpTests.m` |
+| Two drops in a row switch it off until the owner switches it on again. This stops a loop of restarts | `FlashDump.m` | `FlashDumpTests.m` |
+| Not in the first 5 minutes after the glasses start, not while locked, unpaired or updating, not below 20% without a charger, not above 40 °C, not with a temperature that cannot be read (its own result, 18) | `dump_io_gate`, again every second while a segment is open; both gauges must answer. A read that fails at once is tried up to three times. An open segment outlives unreadable temperatures for 5 seconds after the last good pair, and ends at once when a gauge reads too warm | `dump_native_test.c`, `dump_core_test.c` |
+| Never beside stock's own file sender | `dump_io_hold` | `dump_core_test.c` |
+| A silent phone ends the segment after 30 s, an idle session ends after 2 minutes, and all memory is given back | `dump_tick`, `dump_job` | `dump_core_test.c` |
+| Personal regions need two confirmations on the phone and a flag in the command | `TDD_F_CONFIRM` | `dump_core_test.c`, `FlashDumpTests.m` |
+| No state exists before the first command of a session | `dump_command` | `dump_native_test.c` |
+| Files are private to the app, not in phone backups, never uploaded; not while the wire log records | `FlashDump.m` | `FlashDumpTests.m` |
+
+The dump sets one byte of stock's RAM: the sender's own "a file is being sent" flag, so that stock does not start a log transfer in the middle. It also asks for the short connection interval that stock's sender asks for, and gives both back at the end.
+
+Reading is not free of risk. A fault in a read can restart the glasses. Stock may still write its own files while the copy runs, so two parts of one partition can come from different moments. What a file still holds in RAM, because stock has not synced or closed it, is not in the copy.
+
+## Checking the recovery backup
+
+The phone reads region 0 and then region 6 before anything else. On the computer:
+
+    python3 -I tools/flash-dump/check_backup.py <copied folder> --zip <the firmware ZIP last flashed>
+
+The result is COMPLETE, INCOMPLETE, ABSENT or READ ERROR. See [the tool's README](../tools/flash-dump/README.md).
+
+**How long it takes.** The phone measures it. The first run reads the file list and one 2 MiB segment, then stops and shows the bytes, the seconds, and the time for the rest, without and with the personal regions. The same lines stand in the question before every later run. Nothing more is read until a tap. The first figure is an upper estimate: the glasses start with small pieces until they know the speed. Each later segment measures again.
+
+**When a piece was cut off.** The phone's receiver waits for the rest of it and takes later messages as that rest, until enough bytes came, or a message arrives that fits in one Bluetooth packet, or the link is reconnected. Notifications and other answers can be lost meanwhile. The glasses' own "ended" message after 30 seconds is short enough to clear it on a normal link. If the phone shows no answer, it asks the owner to reconnect.
+
+## Device checklist line for an unreadable temperature
+
+If the phone shows "The glasses could not read a battery temperature, so the copy stopped. Restart the glasses once, wait 5 minutes and try again. If this comes back, stop and send the log." (result 18): restart the glasses once, wait 5 minutes and try again; if it comes back, stop and send the log.
