@@ -155,6 +155,16 @@ def check_build(files, base):
     return data
 
 
+def check_status_call(module, base, symbols):
+    """The glasses' status must ask btcfb_in_use: an #if on an undefined name would drop bit 18 without an error."""
+    to = symbols['btcfb_in_use'] & ~1
+    calls = [base + at for at in range(0, len(module) - 3, 2) if build.bl_target(base + at, module[at:at + 4]) == to]
+    functions = sorted((v & ~1, n) for n, v in symbols.items())   # static functions have no Thumb bit in the map
+    callers = [max(f for f in functions if f[0] <= c)[1] for c in calls]
+    source = (FW/'src/diagnostics-v1/diagnostics_service.c').read_text()
+    assert callers and all(re.search(r'\b%s\(' % re.escape(n), source) for n in callers), 'the diagnostics service does not call btcfb_in_use (callers: %s)' % callers
+
+
 def check_zip(path, built, stock_ap, data, site, start, end, pins):
     ap = zipfile.ZipFile(path).read('nuttx_ap.bin')
     for lo, hi in ((start - 0x14, end + 4 * POOL), (end + 4 * POOL, end + 0x178), (site - 0xd7dc, site - 0xd6e4)):   # loader, its caller, btdrv_start_bt
@@ -168,6 +178,17 @@ def check_zip(path, built, stock_ap, data, site, start, end, pins):
     if built:
         symbols = json.loads((built/'symbols.json').read_text())
         assert symbols['btc_load_failed_thunk'] & ~1 == to, 'the hook does not call btc_load_failed_thunk'
+        code = ap[module - FLASH:symbols['btcfb_file'] - FLASH]
+        check_status_call(code, module, symbols)
+        calls = [i for i in range(0, len(code) - 3, 2) if build.bl_target(module + i, code[i:i + 4]) == symbols['btcfb_in_use'] & ~1]
+        for i in calls:
+            code = code[:i] + bytes.fromhex('00bf00bf') + code[i + 4:]
+        try:
+            check_status_call(code, module, symbols)
+        except AssertionError:
+            pass
+        else:
+            raise SystemExit('FAIL: a build without the btcfb_in_use call was accepted')
         at = symbols['btcfb_file'] - FLASH
         assert ap[at:at + len(data)] == data, 'btcfb_file is not the stock file'
     assert ap.count(data) == 1
@@ -192,7 +213,7 @@ def main():
     assert inside == [ROLE], 'other edits in the loader: %s' % inside
     tail = ''
     if a.zip:
-        tail = '; built: the hook calls %#x, the rest of the loader is stock, the file is in the AP once' % check_zip(a.zip, a.built, ap, data, site, start, end, pins)
+        tail = '; built: the hook calls %#x, the rest of the loader is stock, the file is in the AP once%s' % (check_zip(a.zip, a.built, ap, data, site, start, end, pins), ', the diagnostics service calls btcfb_in_use' if a.built else '')
     print('PASS btc image: the hook at %#x is reached only from the loader\'s two error branches, nothing else in the AP points there; constants and literals are the loader\'s, the stock file passes them; 7 bad inputs refused%s' % (site, tail))
 
 
