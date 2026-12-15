@@ -4,7 +4,7 @@
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
-There is one tree. The release label is the single line in [`RELEASE`](RELEASE). `build.py` names the ZIP from it and `tools/phone_pins.py` names the phone pins from it. Each released firmware is an annotated git tag `fw/tmgN`. Run `git show fw/tmgN` to see its ZIP hash and paired phone build. Release history lives in those tags, in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md).
+There is one tree. The release label is the single line in [`RELEASE`](RELEASE). `build.py` names the ZIP from it, and `tools/phone_pins.py` requires a phone package under that label to be the tree's pinned ZIP. A phone package under any other label is checked against its own release tag `fw/<label>` (its ZIP, and its Bluetooth image when the tag pins one), so a new label in `RELEASE` never breaks the pins of a release already on the phone. Each released firmware is an annotated git tag `fw/tmgN`. Run `git show fw/tmgN` to see its ZIP hash and paired phone build. Release history lives in those tags, in git history and in [docs/CHANGELOG.md](../docs/CHANGELOG.md).
 
 Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/OTA.md).
 

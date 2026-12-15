@@ -9,9 +9,12 @@ over). The first package is the default the phone selects at every launch and mu
 listed, must be labelled STOCK-<base>. Any other label is refused.
 For every package this reads the ZIP, checks its manifest, its pinned identity, and that AP, APC1 and BTH all report
 the base (build.py's core_identity). A TMG package's non-AP members must be byte-for-byte the members of the stock ZIP
-of its base (except nuttx_bth.bin in the package whose label is the tree's label, when build-inputs.json has a bth
-block: it must be the BTH image pinned there) and its AP must differ from the stock AP; the TMG package whose label is the tree's label (../RELEASE)
-must also be the ZIP in ../build-inputs.json, on the same stock base. A STOCK-<base> package must equal the base's
+of its base, except nuttx_bth.bin when the label's own build record pins a BTH image (a bth block): then it must be
+exactly that image. The label's record is ../build-inputs.json when the label is the tree's (../RELEASE), else the
+build-inputs.json of the label's release tag fw/<label> (TMG24: fw/tmg24), read with git; with no such tag, or no bth
+block in it, nuttx_bth.bin must be the stock member. The AP must differ from the stock AP. The TMG package whose label
+is the tree's label must also be the ZIP in ../build-inputs.json, on the same stock base, and a TMG package whose label
+has a release tag must be the ZIP that tag records (its archive.sha256), on the same stock base. A STOCK-<base> package must equal the base's
 stock ZIP in every member, the AP and the manifest included: it is the stock package and nothing else. An emulator-only build is never a phone release: a base whose
 phoneRelease is false, an emuOnly tree's label or ZIP, and an -EMU-ONLY- ZIP name are all refused, in every mode
 (--resolve included) before the ZIP is read and before anything is written. Every mode, --resolve included, also
@@ -55,6 +58,7 @@ import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import zipfile
 
@@ -106,6 +110,54 @@ def release_label(root=None):
 
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def tag_name(label):
+    """The release tag of a TMG label: TMG24 -> fw/tmg24, exactly (no other spelling is looked up)."""
+    if not isinstance(label, str) or not TMG_LABEL.fullmatch(label):
+        raise ValueError('not a TMG label: ' + repr(label))
+    return 'fw/' + label.lower()
+
+
+_TAG_RECORDS = {}
+
+
+def tag_record(label, root=None):
+    """The build record (firmware/build-inputs.json) of the label's release tag, read from git in the repository at
+    root (default: this tree's), or None when there is no such tag or the tag has no firmware/build-inputs.json (the
+    tags before the single tree). None never widens a check: the caller then allows no changed nuttx_bth.bin. A git
+    that cannot run fails the caller (OSError), and so does a record that is not JSON."""
+    root = Path(root or ROOT)
+    tag = tag_name(label)
+    key = (str(root), tag)
+    if key not in _TAG_RECORDS:
+        r = subprocess.run(['git', '-C', str(root), 'rev-parse', '-q', '--verify', 'refs/tags/' + tag + '^{commit}'],
+                           capture_output=True, text=True)
+        record = None
+        if r.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', r.stdout.strip()):
+            s = subprocess.run(['git', '-C', str(root), 'show', r.stdout.strip() + ':firmware/build-inputs.json'], capture_output=True)
+            if s.returncode == 0:
+                record = json.loads(s.stdout)
+                if not isinstance(record, dict):
+                    raise ValueError(tag + ': firmware/build-inputs.json is not an object')
+        _TAG_RECORDS[key] = record
+    return copy_record(_TAG_RECORDS[key])
+
+
+def copy_record(record):
+    return None if record is None else json.loads(json.dumps(record))
+
+
+def label_record(label, tree_spec, tree_label, records=None):
+    """The build record that pins a TMG package's label: (record, where), or (None, why there is none). The tree's
+    build-inputs.json for the tree's own label (../RELEASE); otherwise the label's release tag (records(label), default
+    tag_record). It does not depend on which label RELEASE names."""
+    if label == tree_label:
+        return tree_spec, 'build-inputs.json'
+    record = (records or tag_record)(label)
+    if record is None:
+        return None, 'no release tag ' + tag_name(label)
+    return record, tag_name(label) + "'s build-inputs.json"
 
 
 def read_archive(raw, base):
@@ -331,9 +383,10 @@ def resolve(spec, inputs, name='release', build=None, tree_spec=None, tree_label
     return path
 
 
-def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=None):
+def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=None, records=None):
     """Everything the phone compiles in for one package of a release (spec: one entry of packages()), derived from
-    its ZIP and checked against its stock base."""
+    its ZIP and checked against its stock base. records(label) gives a label's release-tag record (default tag_record,
+    from git; tests pass their own)."""
     base = spec['stockBase']
     kind = package_kind(spec['firmware'], base)
     build = build or load_build()
@@ -351,16 +404,21 @@ def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=Non
     stock_manifest, stock_payloads = read_archive(stock_raw, base)
     if set(stock_payloads) != set(payloads):
         raise ValueError(name + ': member names differ from stock ' + base)
-    # A TMG package changes the AP; the tree's own package may also change the Bluetooth core (build-inputs.json bth),
-    # and then only to the BTH image the tree pins.
+    # A TMG package changes the AP. It may also change the Bluetooth core, and then only to the BTH image its label's own
+    # build record pins (bth.BTHSHA256): the tree's build-inputs.json for the tree's label, else the label's release tag.
+    # With no record, or no bth block in it, the Bluetooth core must be the stock member.
     changed = set() if kind == 'STOCK' else {'nuttx_ap.bin'}
-    if kind == 'TMG' and spec['firmware'] == tree_label and 'bth' in tree_spec:
+    record, where = label_record(spec['firmware'], tree_spec, tree_label, records) if kind == 'TMG' else (None, '')
+    if record is not None and 'bth' in record:
         changed.add('nuttx_bth.bin')
-        if sha256(payloads['nuttx_bth.bin']) != tree_spec['bth']['BTHSHA256']:
-            raise ValueError(name + ': nuttx_bth.bin is not the BTH image build-inputs.json pins')
+        if sha256(payloads['nuttx_bth.bin']) != record['bth']['BTHSHA256']:
+            raise ValueError(name + ': nuttx_bth.bin is not the BTH image ' + where + ' pins')
     for member, data in payloads.items():
         if member not in changed and data != stock_payloads[member]:
-            raise ValueError(name + ': ' + member + ' is not the stock ' + base + ' member')
+            why = ''
+            if member == 'nuttx_bth.bin' and kind == 'TMG':
+                why = ' (no BTH image is pinned for %s: %s)' % (spec['firmware'], where if record is None else where + ' has no bth block')
+            raise ValueError(name + ': ' + member + ' is not the stock ' + base + ' member' + why)
     if kind == 'STOCK' and manifest_data != stock_manifest:
         raise ValueError(name + ': OtaFileInfo.json is not the stock ' + base + ' manifest')
     # A TMG package carries its own AP: the stock package under a TMG label is refused.
@@ -371,6 +429,10 @@ def release_pins(name, spec, archive, build=None, tree_spec=None, tree_label=Non
         raise ValueError(name + ': cores differ from stock ' + base)
     if kind == 'TMG' and spec['firmware'] == tree_label and (spec['zip']['sha256'] != tree_spec['archive']['sha256'] or base != tree_spec['stockBase']):
         raise ValueError(name + ': ' + tree_label + ' is the tree label but this is not the ZIP in build-inputs.json')
+    # A package under a released label is that release's ZIP: the one its tag records (whatever RELEASE now says).
+    if kind == 'TMG' and spec['firmware'] != tree_label and record is not None and (
+            spec['zip']['sha256'] != record.get('archive', {}).get('sha256') or base != record.get('stockBase')):
+        raise ValueError(name + ': ' + spec['firmware'] + ' is released as ' + tag_name(spec['firmware']) + ' but this is not the ZIP that tag records')
     pins = pins_for(archive, spec['firmware'], base)
     members = {member: [len(data), sha256(data)] for member, data in payloads.items()}
     members['OtaFileInfo.json'] = [len(manifest_data), sha256(manifest_data)]

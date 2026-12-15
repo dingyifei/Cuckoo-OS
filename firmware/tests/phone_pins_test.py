@@ -2,8 +2,10 @@
 the two packages of a release (a TMG build first, the base's stock package second) and their label checks, the
 emulator-only and superseded-ZIP refusals, rendering, and --check catching a changed or stale output.
 Usage: phone_pins_test.py ZIP [ZIP ...] (release ZIPs in any order; a release ZIP not given is read from $TURBO_INPUTS
-at its releases.json path). The ZIP the tree builds (build-inputs.json archive) must be one of them, either given or
-pinned by a release: today it is C37's ZIP. $TURBO_INPUTS must be set: the stock 1.0.6.11 ZIP is read from there."""
+at its releases.json path). The tree checks never read the live tree, whose label and pins move with every repin: they
+read a fixed tree, fw/tmg24's build-inputs.json (git; the test fails without the tag), labelled TMG24, or a planted
+copy. Its ZIP, C37's TMG24 package, must be given or found at its releases.json path. $TURBO_INPUTS must be set: the
+stock 1.0.6.11 ZIP is read from there."""
 from pathlib import Path
 import contextlib,copy,hashlib,importlib.util,io,json,os,shutil,subprocess,sys,tempfile,zipfile
 FW=Path(__file__).resolve().parents[1]
@@ -65,7 +67,7 @@ def emu_stand_in(plant,release_zip,build):
     if plant=='shape':return stock
     with zipfile.ZipFile(io.BytesIO(stock)) as old:cores={n:old.read(n) for n in CORES}
     return rewrite_zip(Path(release_zip).read_bytes(),cores)
-def emu_planted(tool,why,releases_file,zips,name,plant=None):
+def emu_planted(tool,why,releases_file,zips,name,plant=None,tree_inputs=None):
     with tempfile.TemporaryDirectory(prefix='phone-pins-plant-') as tmp:
         tmp=Path(tmp);fw=tmp/'fw';(fw/'tools').mkdir(parents=True)
         shutil.copy(tool,fw/'tools/phone_pins.py')
@@ -73,7 +75,7 @@ def emu_planted(tool,why,releases_file,zips,name,plant=None):
         else:shutil.copy(FW/'build.py',fw/'build.py')
         # The copy's tree is emuOnly, with its own label and a build record that is no release's ZIP (the real record
         # is C37's ZIP), except where a plant makes the release that record or that label.
-        tree=json.loads((FW/'build-inputs.json').read_text());tree['emuOnly']=True;tree['archive']={**tree['archive'],'sha256':'0'*64}
+        tree=copy.deepcopy(tree_inputs);tree['emuOnly']=True;tree['archive']={**tree['archive'],'sha256':'0'*64}
         (fw/'RELEASE').write_text('TMG99\n')
         # The copy's release keeps its first (TMG) package only; the plants change that package.
         data=json.loads(Path(releases_file).read_text());rel=data['releases'][name];rel['packages']=rel['packages'][:1];spec=rel['packages'][0]
@@ -127,9 +129,12 @@ def main():
                 p=Path(os.environ['TURBO_INPUTS'])/spec['zip']['input']
                 if p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()==spec['zip']['sha256']:zips[spec['zip']['sha256']]=p
     def zip_of(spec):return zips[spec['zip']['sha256']]
-    tree_inputs=json.loads((FW/'build-inputs.json').read_text());tree_label=pp.release_label()
+    # The tree the checks below read: fw/tmg24's build record and label (the tree C37's TMG24 package was built from),
+    # never the live tree. Without the tag the test fails: it does not skip.
+    tree_inputs=pp.tag_record('TMG24');tree_label='TMG24';T=(tree_inputs,tree_label)
+    if tree_inputs is None:raise SystemExit("fw/tmg24 is not a tag of this repository: the tree checks read its firmware/build-inputs.json")
     tree_zip=zips.get(tree_inputs['archive']['sha256'])
-    if tree_zip is None:raise SystemExit('give the ZIP the tree builds (build-inputs.json archive) as an argument')
+    if tree_zip is None:raise SystemExit("give fw/tmg24's ZIP (C37's TMG24 package) as an argument, or put it at its releases.json path")
     build=pp.load_build()
     stock1611=build.stock_zip_path('1.0.6.11');stock10512=build.stock_zip_path('1.0.5.12');stock1055=build.stock_zip_path('1.0.5.5')
     # The one release, written out by hand: C37 on stock 1.0.6.11 for the 1.0.21 full host, with two packages: TMG24
@@ -142,37 +147,40 @@ def main():
     assert (stock21['stockBase'],stock21['acceptCurrent'])==('1.0.6.11',['1.0.5.12','1.0.6.11'])
     assert (stock21['zip']['bytes'],stock21['zip']['sha256'])==(9447267,'5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e')
     stock21_zip=zip_of(stock21);assert stock21_zip.read_bytes()==stock1611.read_bytes()
-    assert c21_zip==tree_zip and (tree_label,tree_inputs['stockBase'])==('TMG24','1.0.6.11')
+    # C37's TMG24 package is the ZIP fw/tmg24 records, with the Bluetooth image that tag pins (written out by hand).
+    assert c21_zip==tree_zip and (c37['zip']['bytes'],c37['zip']['sha256'])==(tree_inputs['archive']['bytes'],tree_inputs['archive']['sha256'])
+    assert tree_inputs['stockBase']=='1.0.6.11' and tree_inputs['bth']['BTHSHA256']=='8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd'
+    with zipfile.ZipFile(c21_zip) as z:assert hashlib.sha256(z.read('nuttx_bth.bin')).hexdigest()==tree_inputs['bth']['BTHSHA256']
     # Version strings, written out by hand.
     assert pp.query_code('1.0.5.12')=='01.00.05.0012' and pp.query_code('1.0.5.5')=='01.00.05.0005' and pp.query_code('1.0.6.11')=='01.00.06.0011'
     assert pp.feed_version_name('1.0.6.11')=='0100060011' and pp.feed_version_name('1.0.5.12')=='0100050012'
     assert pp.os_version('1.0.6.11')=='Strix OS 1.0.6.11'
     for bad in ('1.0.5','1.0.5.12.1','v1.0.5.5','1.0.5.x','',None):refused(lambda:pp.version_parts(bad),'version '+repr(bad))
     # C37's own ZIP passes and yields this policy, with 17 member pins (16 payloads and the manifest) and 16 manifest rows.
-    pins,members,policy=pp.release_pins('c37',c37,c21_zip,build)
+    pins,members,policy=pp.release_pins('c37',c37,c21_zip,build,*T)
     assert (pins['name'],policy['release'],policy['stockBase'],policy['otaVersion'],policy['folder'],policy['feedVersionName'],policy['feedVersionCode'])==('TMG24','c37','1.0.6.11','Strix OS 1.0.6.11','Strix_OS_1.0.6.11','0100060011',100060011)
     assert policy['acceptOsVersions']==['Strix OS 1.0.5.12','Strix OS 1.0.6.11'] and policy['acceptQueryCodes']==['01.00.05.0012','01.00.06.0011']
     assert len(members)==17 and 'OtaFileInfo.json' in members and 'nuttx_ota.bin' in members and 'amap_rtos_sdk' in members and 'rives.bin' not in members
     with zipfile.ZipFile(c21_zip) as z:assert len(json.loads(z.read('OtaFileInfo.json')))==16 and len(z.namelist())==17
     assert members['nuttx_ap.bin']==[pins['apBytes'],pins['apSHA256']]==[tree_inputs['APBytes'],tree_inputs['APSHA256']]
     # The ZIP must be the pinned one: another file, a wrong size or a wrong SHA-256 is refused, in release_pins and in resolve.
-    refused_with(lambda:pp.release_pins('c37',c37,stock1611,build),'c37 with the stock 1.0.6.11 ZIP','ZIP does not match releases.json')
+    refused_with(lambda:pp.release_pins('c37',c37,stock1611,build,*T),'c37 with the stock 1.0.6.11 ZIP','ZIP does not match releases.json')
     for key,value in (('bytes',c37['zip']['bytes']+1),('sha256','0'*64)):
         wrong=copy.deepcopy(c37);wrong['zip'][key]=value
-        refused_with(lambda:pp.release_pins('c37',wrong,c21_zip,build),'c37 with a wrong '+key,'ZIP does not match releases.json')
+        refused_with(lambda:pp.release_pins('c37',wrong,c21_zip,build,*T),'c37 with a wrong '+key,'ZIP does not match releases.json')
         with tempfile.TemporaryDirectory(prefix='phone-pins-pin-') as tmp:
             target=Path(tmp)/c37['zip']['input'];target.parent.mkdir(parents=True);shutil.copyfile(c21_zip,target)
-            refused_with(lambda:pp.resolve(wrong,tmp,'c37',build),'c37 with a wrong '+key+' (--resolve)','release ZIP does not match its pin')
+            refused_with(lambda:pp.resolve(wrong,tmp,'c37',build,*T),'c37 with a wrong '+key+' (--resolve)','release ZIP does not match its pin')
     # Another stock base: the ZIP's own shape and cores are 1.0.6.11, so its bytes refuse it.
     for base in ('1.0.5.12','1.0.5.5'):
         wrong=copy.deepcopy(c37);wrong['stockBase']=base
-        refused_with(lambda:pp.release_pins('c37',wrong,c21_zip,build),'c37 on stock '+base,'not a build on stock '+base)
+        refused_with(lambda:pp.release_pins('c37',wrong,c21_zip,build,*T),'c37 on stock '+base,'not a build on stock '+base)
     # The tree's label must be carried by the tree's own ZIP.
     tree={'archive':{'sha256':'0'*64},'stockBase':c37['stockBase'],'bth':tree_inputs['bth']}   # the real BTH pin, so the ZIP check is what refuses
     refused_with(lambda:pp.release_pins('c37',c37,c21_zip,build,tree,c37['firmware']),'c37 named as the tree release with another ZIP','is the tree label but this is not the ZIP')
     # The stock package passes and yields the stock pins: every member, the AP and the manifest included, is the stock
     # 1.0.6.11 ZIP's; same policy as the TMG package (both accept 1.0.5.12 and 1.0.6.11, both target 1.0.6.11).
-    spins,smembers,spolicy=pp.release_pins('c37',stock21,stock21_zip,build)
+    spins,smembers,spolicy=pp.release_pins('c37',stock21,stock21_zip,build,*T)
     with zipfile.ZipFile(stock1611) as z:stock_rows=z.read('OtaFileInfo.json');stock_ap=z.read('nuttx_ap.bin')
     assert spins['name']=='STOCK-1.0.6.11' and (spins['zipBytes'],spins['zipSHA256'])==(9447267,stock21['zip']['sha256'])
     assert spins['apSHA256']==hashlib.sha256(stock_ap).hexdigest()!=pins['apSHA256'] and spins['manifestSHA256']==hashlib.sha256(stock_rows).hexdigest()
@@ -181,7 +189,7 @@ def main():
     assert pp.package_kind('TMG12','1.0.6.11')=='TMG' and pp.package_kind('STOCK-1.0.6.11','1.0.6.11')=='STOCK'
     for label in ('STOCK-1.0.5.12','stock-1.0.6.11','STOCK','STOCK-','TMG','tmg12','TMG12a','RELEASE','',None,12):
         refused_with(lambda:pp.package_kind(label,'1.0.6.11'),'package label '+repr(label),'unknown package label')
-        refused_with(lambda:pp.release_pins('c37',{**stock21,'firmware':label},stock21_zip,build),'a package labelled '+repr(label),'unknown package label')
+        refused_with(lambda:pp.release_pins('c37',{**stock21,'firmware':label},stock21_zip,build,*T),'a package labelled '+repr(label),'unknown package label')
     # The stock package is the stock ZIP and nothing else: one changed member, a changed AP, or a reformatted manifest
     # (same payloads, rows rewritten) under the STOCK label is refused, each by the stock comparison (pins rewritten to match).
     with zipfile.ZipFile(stock21_zip) as z:simages=bytearray(z.read('images.bin'))
@@ -193,17 +201,17 @@ def main():
         with tempfile.TemporaryDirectory(prefix='phone-pins-stock-') as tmp:
             path=Path(tmp)/'stock.zip';path.write_bytes(raw)
             changed={**stock21,'zip':{'input':'stock/x.zip','bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}}
-            refused_with(lambda:pp.release_pins('c37',changed,path,build),'a STOCK package with '+what,text)
+            refused_with(lambda:pp.release_pins('c37',changed,path,build,*T),'a STOCK package with '+what,text)
     # The TMG ZIP under the STOCK label, and the stock ZIP under a TMG label, are refused.
-    refused_with(lambda:pp.release_pins('c37',{**stock21,'zip':c37['zip']},c21_zip,build),'the TMG24 ZIP under STOCK-1.0.6.11','nuttx_ap.bin is not the stock 1.0.6.11 member')
-    refused_with(lambda:pp.release_pins('c37',{**c37,'firmware':'TMG98','zip':stock21['zip']},stock21_zip,build),'the stock ZIP under a TMG label','carries the stock 1.0.6.11 AP')
+    refused_with(lambda:pp.release_pins('c37',{**stock21,'zip':c37['zip']},c21_zip,build,*T),'the TMG24 ZIP under STOCK-1.0.6.11','nuttx_ap.bin is not the stock 1.0.6.11 member')
+    refused_with(lambda:pp.release_pins('c37',{**c37,'firmware':'TMG98','zip':stock21['zip']},stock21_zip,build,*T),'the stock ZIP under a TMG label','carries the stock 1.0.6.11 AP')
     # Under the tree's own label the stock ZIP is refused first for its Bluetooth core (not the BTH image the tree pins);
     # the tree's ZIP with only its AP put back to stock reaches the stock-AP refusal.
-    refused_with(lambda:pp.release_pins('c37',{**c37,'zip':stock21['zip']},stock21_zip,build),'the stock ZIP under TMG24','nuttx_bth.bin is not the BTH image build-inputs.json pins')
+    refused_with(lambda:pp.release_pins('c37',{**c37,'zip':stock21['zip']},stock21_zip,build,*T),'the stock ZIP under TMG24','nuttx_bth.bin is not the BTH image build-inputs.json pins')
     with zipfile.ZipFile(stock21_zip) as z:stock_ap=z.read('nuttx_ap.bin')
     with tempfile.TemporaryDirectory(prefix='phone-pins-stock-ap-') as tmp:
         raw=rewrite_zip(c21_zip.read_bytes(),{'nuttx_ap.bin':stock_ap});path=Path(tmp)/'tmg-stock-ap.zip';path.write_bytes(raw)
-        refused_with(lambda:pp.release_pins('c37',{**c37,'zip':{'input':'x/tmg-stock-ap.zip','bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}},path,build),'the TMG24 ZIP with the stock AP','carries the stock 1.0.6.11 AP')
+        refused_with(lambda:pp.release_pins('c37',{**c37,'zip':{'input':'x/tmg-stock-ap.zip','bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}},path,build,*T),'the TMG24 ZIP with the stock AP','carries the stock 1.0.6.11 AP')
     # Every member but AP must be the stock 1.0.6.11 member: one changed byte in images.bin (manifest rewritten to match,
     # so only the stock comparison can refuse it), under another label so the tree check does not decide it.
     with zipfile.ZipFile(c21_zip) as z:images=bytearray(z.read('images.bin'))
@@ -211,30 +219,62 @@ def main():
     with tempfile.TemporaryDirectory(prefix='phone-pins-member-') as tmp:
         raw=rewrite_zip(c21_zip.read_bytes(),{'images.bin':bytes(images)});path=Path(tmp)/'member.zip';path.write_bytes(raw)
         changed=copy.deepcopy(c37);changed['firmware']='TMG98';changed['zip']={'input':'tmg98/x.zip','bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
-        refused_with(lambda:pp.release_pins('c37',changed,path,build),'a non-stock images.bin','images.bin is not the stock 1.0.6.11 member')
+        refused_with(lambda:pp.release_pins('c37',changed,path,build,*T),'a non-stock images.bin','images.bin is not the stock 1.0.6.11 member')
     # An emulator-only build is never a phone release. Each probe is refused with its own message, and the same inputs
     # without the emuOnly condition are accepted (the ZIP and label probes use c37, the real release).
-    # C37's ZIP also changes the Bluetooth core, which only the tree's own label may carry; the probes under other labels
-    # use an AP-only copy of it (its nuttx_bth.bin put back to stock), a valid TMG build under any label.
+    # C37's ZIP also changes the Bluetooth core, which only a label whose own record pins that image may carry; the probes
+    # under other labels use an AP-only copy of it (its nuttx_bth.bin put back to stock), labelled TMG98 (no tag), a valid
+    # TMG build under a label with no record.
     with zipfile.ZipFile(stock21_zip) as z:stock_bth=z.read('nuttx_bth.bin')
     ap_dir=tempfile.TemporaryDirectory(prefix='phone-pins-ap-only-');ap_raw=rewrite_zip(c21_zip.read_bytes(),{'nuttx_bth.bin':stock_bth})
     ap_zip=Path(ap_dir.name)/'ap-only.zip';ap_zip.write_bytes(ap_raw)
-    ap_only={**c37,'zip':{'input':'x/ap-only.zip','bytes':len(ap_raw),'sha256':hashlib.sha256(ap_raw).hexdigest()}}
-    refused_with(lambda:pp.release_pins('c37',c37,c21_zip,build,{'archive':{'sha256':'0'*64},'stockBase':c37['stockBase']},'TMG99'),'the tree BTH under another label','nuttx_bth.bin is not the stock 1.0.6.11 member')
+    ap_only={**c37,'firmware':'TMG98','zip':{'input':'x/ap-only.zip','bytes':len(ap_raw),'sha256':hashlib.sha256(ap_raw).hexdigest()}}
     real_tree={'archive':{'sha256':'0'*64},'stockBase':c37['stockBase']}
     pp.release_pins('c37',ap_only,ap_zip,build,real_tree,'TMG99')
+    # The Bluetooth core is keyed by the package label's own build record, never by what RELEASE names (tools/phone_pins.py
+    # label_record). On a later tree (planted: label TMG25, its own pins, its own BTH, no release), C37's TMG24 package
+    # passes with the same pins: its nuttx_bth.bin is the image fw/tmg24 pins (read with git) and its ZIP is the one that
+    # tag records.
+    later={**copy.deepcopy(tree_inputs),'archive':{'bytes':1,'sha256':'2'*64,'md5':'0'*32}}
+    later['bth']={**later['bth'],'BTHSHA256':'3'*64}
+    assert pp.release_pins('c37',c37,c21_zip,build,later,'TMG25')==(pins,members,policy)
+    # A patched BTH that is not the image its label's record pins is refused: on the later tree (fw/tmg24's pin) and under
+    # the tree's own label (the tree's pin); so is the stock BTH under TMG24, whose record pins a patched one.
+    with zipfile.ZipFile(c21_zip) as z:other_bth=bytearray(z.read('nuttx_bth.bin'))
+    other_bth[len(other_bth)//2]^=1;other_raw=rewrite_zip(c21_zip.read_bytes(),{'nuttx_bth.bin':bytes(other_bth)})
+    other_zip=Path(ap_dir.name)/'other-bth.zip';other_zip.write_bytes(other_raw)
+    other={**c37,'zip':{'input':'x/other-bth.zip','bytes':len(other_raw),'sha256':hashlib.sha256(other_raw).hexdigest()}}
+    refused_with(lambda:pp.release_pins('c37',other,other_zip,build,later,'TMG25'),'a BTH fw/tmg24 does not pin, on a TMG25 tree',"nuttx_bth.bin is not the BTH image fw/tmg24's build-inputs.json pins")
+    refused_with(lambda:pp.release_pins('c37',other,other_zip,build,*T),'a BTH the tree does not pin, under the tree label','nuttx_bth.bin is not the BTH image build-inputs.json pins')
+    refused_with(lambda:pp.release_pins('c37',{**ap_only,'firmware':'TMG24'},ap_zip,build,later,'TMG25'),'the stock BTH under TMG24, on a TMG25 tree',"nuttx_bth.bin is not the BTH image fw/tmg24's build-inputs.json pins")
+    # The pin is the record's own: a record (planted in place of the tag) that pins this other BTH and records its ZIP
+    # lets it pass; the same ZIP with no record, or a record with no bth block, must carry the stock BTH (fail closed).
+    planted={**copy.deepcopy(tree_inputs),'archive':{'bytes':len(other_raw),'sha256':other['zip']['sha256']}}
+    planted['bth']={**planted['bth'],'BTHSHA256':hashlib.sha256(bytes(other_bth)).hexdigest()}
+    pp.release_pins('c37',other,other_zip,build,later,'TMG25',lambda label:planted if label=='TMG24' else None)
+    no_bth={k:v for k,v in planted.items() if k!='bth'}
+    refused_with(lambda:pp.release_pins('c37',c37,c21_zip,build,later,'TMG25',lambda label:None),'the tree BTH with no release tag for its label','nuttx_bth.bin is not the stock 1.0.6.11 member (no BTH image is pinned for TMG24: no release tag fw/tmg24)')
+    refused_with(lambda:pp.release_pins('c37',other,other_zip,build,later,'TMG25',lambda label:no_bth),'a patched BTH whose tag has no bth block',"fw/tmg24's build-inputs.json has no bth block")
+    # A package under a released label is the ZIP its tag records, on the tag's base: another archive or base is refused.
+    for key,value in (('archive',{'bytes':1,'sha256':'4'*64}),('stockBase','1.0.5.12')):
+        moved={**copy.deepcopy(tree_inputs),key:value}
+        refused_with(lambda:pp.release_pins('c37',c37,c21_zip,build,later,'TMG25',lambda label:moved),'c37 with a tag record of another '+key,'TMG24 is released as fw/tmg24 but this is not the ZIP that tag records')
+    # Labels map to tags exactly; a label with no tag has no record.
+    assert pp.tag_name('TMG24')=='fw/tmg24' and pp.tag_name('TMG9')=='fw/tmg9'
+    for label in ('tmg24','TMG24a','STOCK-1.0.6.11','fw/tmg24','',None):refused_with(lambda:pp.tag_name(label),'tag of '+repr(label),'not a TMG label')
+    assert pp.tag_record('TMG240') is None and pp.tag_record('TMG024') is None
     with tempfile.TemporaryDirectory(prefix='phone-pins-no-phone-') as tmp:
-        refused_with(lambda:pp.release_pins('c37',c37,c21_zip,no_phone_build(tmp)),'a stock base with no phone release','has no phone release')
+        refused_with(lambda:pp.release_pins('c37',c37,c21_zip,no_phone_build(tmp),*T),'a stock base with no phone release','has no phone release')
     # A ZIP of another base listed under 1.0.6.11 is refused by its own bytes: the stock 1.0.5.12 package.
     old_shape=copy.deepcopy(c37);old_shape['firmware']='TMG98';raw=stock10512.read_bytes()
     old_shape['zip']={'input':'tmg98/x.zip','bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
-    refused_with(lambda:pp.release_pins('c37',old_shape,stock10512,build),'a 1.0.5.12 ZIP listed under 1.0.6.11','not a build on stock 1.0.6.11')
+    refused_with(lambda:pp.release_pins('c37',old_shape,stock10512,build,*T),'a 1.0.5.12 ZIP listed under 1.0.6.11','not a build on stock 1.0.6.11')
     emu_tree={'archive':{'sha256':ap_only['zip']['sha256']},'stockBase':c37['stockBase'],'emuOnly':True}
-    refused_with(lambda:pp.release_pins('c37',ap_only,ap_zip,build,{**emu_tree,'archive':{'sha256':'0'*64}},c37['firmware']),'the label of an emuOnly tree','label of an emuOnly tree')
+    refused_with(lambda:pp.release_pins('c37',ap_only,ap_zip,build,{**emu_tree,'archive':{'sha256':'0'*64}},ap_only['firmware']),'the label of an emuOnly tree','label of an emuOnly tree')
     refused_with(lambda:pp.release_pins('c37',ap_only,ap_zip,build,emu_tree,'TMG99'),'the ZIP of an emuOnly tree','ZIP of an emuOnly tree')
-    refused_with(lambda:pp.release_pins('c37',c37,c21_zip,build,{**tree_inputs,'emuOnly':True}),'c37 under an emuOnly tree','label of an emuOnly tree')
+    refused_with(lambda:pp.release_pins('c37',c37,c21_zip,build,{**tree_inputs,'emuOnly':True},tree_label),'c37 under an emuOnly tree','label of an emuOnly tree')
     emu_name=copy.deepcopy(c37);emu_name['zip']['input']='tmg12/StrixOS-1.0.6.11-TurboIO-TMG12-EMU-ONLY-NOT-FOR-DEVICE.zip'
-    refused_with(lambda:pp.release_pins('c37',emu_name,c21_zip,build),'an -EMU-ONLY- input name','-EMU-ONLY-')
+    refused_with(lambda:pp.release_pins('c37',emu_name,c21_zip,build,*T),'an -EMU-ONLY- input name','-EMU-ONLY-')
     refused_with(lambda:pp.pins_for(stock1055,'TMG9','1.0.6.11'),'a 1.0.5.5 ZIP read with the 1.0.6.11 package shape','payload manifest rows')
     # Same row count, one payload renamed (in the ZIP and its manifest): only the payload-name check can refuse it.
     with tempfile.TemporaryDirectory(prefix='phone-pins-names-') as tmp:
@@ -249,13 +289,20 @@ def main():
         copy_pp=load(tmp/'tools/phone_pins.py','phone_pins_emu_copy');err=io.StringIO()
         with contextlib.redirect_stderr(err):code=copy_pp.main(['--tree-release','--releases',str(tmp/'missing.json')])
         assert code==1 and '--tree-release: emuOnly tree has no phone release' in err.getvalue(),err.getvalue()
-    # On the real tree, --tree-release names C37.
-    out=io.StringIO()
-    with contextlib.redirect_stdout(out):assert pp.main(['--tree-release'])==0
-    assert out.getvalue()=='c37\n',out.getvalue()
+    # --tree-release on a planted copy (the tool, build.py, fw/tmg24's record and a RELEASE): it names C37 for the label
+    # TMG24, and on a later label (TMG25, same record) no release carries the tree build.
+    for label,want in (('TMG24','c37\n'),('TMG25',None)):
+        with tempfile.TemporaryDirectory(prefix='phone-pins-tree-') as tmp:
+            tmp=Path(tmp);(tmp/'tools').mkdir()
+            shutil.copy(FW/'tools/phone_pins.py',tmp/'tools');shutil.copy(FW/'build.py',tmp)
+            (tmp/'build-inputs.json').write_text(json.dumps(tree_inputs));(tmp/'RELEASE').write_text(label+'\n')
+            copy_pp=load(tmp/'tools/phone_pins.py','phone_pins_tree_'+label);out,err=io.StringIO(),io.StringIO()
+            with contextlib.redirect_stdout(out),contextlib.redirect_stderr(err):code=copy_pp.main(['--tree-release','--releases',str(ED/'releases.json')])
+            if want:assert (code,out.getvalue())==(0,want),(code,out.getvalue(),err.getvalue())
+            else:assert code==1 and not out.getvalue() and 'no release carries the tree build '+label in err.getvalue(),err.getvalue()
     # Every mode refuses each emulator-only condition on its own, --resolve included; the unplanted copy resolves c37.
-    emu_planted(FW/'tools/phone_pins.py',None,ED/'releases.json',zips,'c37')
-    for why,(plant,_text) in EMU_PLANTS.items():emu_planted(FW/'tools/phone_pins.py',why,ED/'releases.json',zips,'c37',plant)
+    emu_planted(FW/'tools/phone_pins.py',None,ED/'releases.json',zips,'c37',None,tree_inputs)
+    for why,(plant,_text) in EMU_PLANTS.items():emu_planted(FW/'tools/phone_pins.py',why,ED/'releases.json',zips,'c37',plant,tree_inputs)
     # The superseded TMG12 emulator-only candidates 1 to 3, the first TMG17 and TMG18 ZIPs, TMG21, the first TMG22 ZIP and
     # the two earlier TMG23 candidates (written out by hand): valid 1.0.6.11 builds, so neither the base nor their bytes refuse them under another
     # label. Each is refused by its pin before its ZIP is read (the path given does not exist), in release_pins and in
@@ -280,14 +327,14 @@ def main():
     for sha in superseded:
         old=copy.deepcopy(c37);old['firmware']='TMG22';old['zip']={'input':'tmg22/StrixOS-1.0.6.11-TurboIO-TMG22-CANDIDATE-NOT-APPROVED.zip','bytes':9549068,'sha256':sha}
         with tempfile.TemporaryDirectory(prefix='phone-pins-old-candidate-') as tmp:
-            refused_with(lambda:pp.release_pins('c37',old,Path(tmp)/'missing.zip',build),'superseded candidate '+sha[:8],'this ZIP is superseded')
-            refused_with(lambda:pp.resolve(old,tmp,'c37',build),'superseded candidate '+sha[:8]+' (--resolve)','this ZIP is superseded')
+            refused_with(lambda:pp.release_pins('c37',old,Path(tmp)/'missing.zip',build,*T),'superseded candidate '+sha[:8],'this ZIP is superseded')
+            refused_with(lambda:pp.resolve(old,tmp,'c37',build,*T),'superseded candidate '+sha[:8]+' (--resolve)','this ZIP is superseded')
     assert tree_inputs['archive']['sha256'] not in pp.SUPERSEDED_ZIPS
     # TMG23, released with C36 (fw/tmg23, app/c36) and the way back from C37 + TMG24, is not superseded.
     assert 'd9f53170a2122780e94c66e5674bc28eb043a4c207c44f2c977ce89207040c12' not in pp.SUPERSEDED_ZIPS
     with tempfile.TemporaryDirectory(prefix='phone-pins-resolve-') as tmp:
         target=Path(tmp)/c37['zip']['input'];target.parent.mkdir(parents=True);shutil.copyfile(c21_zip,target)
-        assert pp.resolve(c37,tmp,'c37',build)==target
+        assert pp.resolve(c37,tmp,'c37',build,*T)==target
     # releases.json validation.
     data=json.loads((ED/'releases.json').read_text())
     def bad_releases(mutate,why):
@@ -425,5 +472,5 @@ def main():
             stock_target.write_bytes(sraw)
             raw=bytearray(target.read_bytes());raw[100]^=1;target.write_bytes(raw)
             assert pp.main(['--inputs',str(inputs),'--check',str(ED)])==1 and pp.main(['--inputs',str(inputs),'--resolve','c37'])==1
-    print('PASS phone pins: version strings, C37 (TMG24 on 1.0.6.11, 1021-full) and its policy, its two packages (TMG24 default, STOCK-1.0.6.11 equal to the stock ZIP in every member and the manifest; a changed stock member, AP or manifest, the TMG ZIP under the STOCK label, the stock ZIP under a TMG label and unknown labels refused; --resolve/--verify --package), ZIP size/SHA-256/base/stock-member/tree checks, emulator-only refusals in every mode (base mode on a fixture build.py), superseded candidates refused by pin, releases.json validation (cN names, 1021-full only, 1.0.6.11 only), one block per release with the single release chosen without a define and several releases needing one, --check catches changed and stale outputs')
+    print('PASS phone pins: tree checks on fw/tmg24 (never the live tree), version strings, C37 (TMG24 on 1.0.6.11, 1021-full, the ZIP and BTH fw/tmg24 records) and its policy, the BTH keyed by the label own record (fw/tmg24 on a TMG25 tree; another BTH, no tag, no bth block and another tag ZIP refused), its two packages (TMG24 default, STOCK-1.0.6.11 equal to the stock ZIP in every member and the manifest; a changed stock member, AP or manifest, the TMG ZIP under the STOCK label, the stock ZIP under a TMG label and unknown labels refused; --resolve/--verify --package), ZIP size/SHA-256/base/stock-member/tree checks, emulator-only refusals in every mode (base mode on a fixture build.py), superseded candidates refused by pin, releases.json validation (cN names, 1021-full only, 1.0.6.11 only), one block per release with the single release chosen without a define and several releases needing one, --check catches changed and stale outputs')
 if __name__=='__main__':main()
