@@ -2,6 +2,7 @@
 #include "command.h"
 #include "native_light.h"
 #include "runtime_native.h"
+#include "../btc-fallback-v1/btc_fallback.h"
 #include "../navigation-runtime-v1/menu9.h"
 #include <string.h>
 #define TD_MESSAGE 0x54444731u
@@ -31,7 +32,7 @@ static void emit(const TDSample *sample){
 static uint32_t clock_ms(void *unused){(void)unused;return stream_tick();}
 static bool nand(uint64_t *total,uint64_t *available){uint32_t words[16]={0};return !tap_fs_statfs("/mnt/nand_data",words)&&td_nand_metrics(words,sizeof words,total,available);}
 static void enrich(TDSample *s,const Control *c){
- memcpy(s->build_sha,build_sha,32);tgr_runtime_snapshot(s);if(c&&c->nand_valid){s->extension_valid|=TD_EXT_NAND;s->nand_total=c->nand_total;s->nand_available=c->nand_available;}
+ memcpy(s->build_sha,build_sha,32);tgr_runtime_snapshot(s);if(btcfb_in_use())s->caps|=TD_STATE_OWN_BTC;if(c&&c->nand_valid){s->extension_valid|=TD_EXT_NAND;s->nand_total=c->nand_total;s->nand_available=c->nand_available;}
 }
 static void discard(Control *c){if(!c)return;if(c->slot)c->slot->diagnostics=NULL;if(c->timer)stream_timer_delete(c->timer);stream_free(c);}
 static void tick(void *timer){

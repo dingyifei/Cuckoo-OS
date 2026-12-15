@@ -41,6 +41,10 @@
  * so C37 goes on the phone before TMG24 is flashed (phone_pins). */
 #define TD_CAP_PHONE_MEDIA (1u<<15)
 #define TD_CAPS_TMG24 (TD_CAPS_TMG20|TD_CAP_PHONE_MEDIA)
+/* A state, not a capability: this start runs on the controller file embedded in the AP, because stock could not use
+ * /mnt/nand_resource/bt_controller.bin (btc-fallback-v1). Clear on every healthy start. A phone that does not know the bit
+ * refuses the whole status while it is set. Bits 16 and 17 belong to the flash dump and the backup status word. */
+#define TD_STATE_OWN_BTC (1u<<18)
 enum {TD_SAMPLE=0,TD_STATUS=1,TD_CALIBRATION=2};
 enum {TD_EXT_NAND=1,TD_EXT_TILES=2,TD_EXT_LANGUAGE=4,TD_EXT_CALIBRATION=8};
 #define TD_MAX_LEASE_MS 600000u

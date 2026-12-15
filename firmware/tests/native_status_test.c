@@ -47,6 +47,8 @@ int tap_fs_statfs(const char *path,void *out){assert(!strcmp(path,"/mnt/nand_dat
 bool tgr_runtime_allowed(void){return runtime_allowed;}
 unsigned tgr_knob_command(void *p,const TDCommand *q,uint32_t now){assert(p==app);return q->op==TDQ_KNOB_START?tk_start(&knob,q->session,q->sequence,q->lease_ms,now,true):tk_stop(&knob,q->session,q->sequence,now,true);}
 void tgr_runtime_snapshot(TDSample *s){s->caps=TD_CAPS_TMG9;s->detent=TK_DETENT_DEFAULT;tk_poll(&knob,now_ms,runtime_allowed);if(knob.window){s->extension_valid|=TD_EXT_CALIBRATION;s->calibration_state=knob.state;s->calibration_window=knob.window;s->calibration_elapsed=knob.elapsed;s->calibration_samples=knob.samples;s->calibration_net=knob.net;s->calibration_absolute=knob.absolute;s->calibration_sequence=knob.sequence;}}
+static bool own_btc;
+bool btcfb_in_use(void){return own_btc;}
 static unsigned nibble(uint8_t c){assert((c>='0'&&c<='9')||(c>='a'&&c<='f'));return c<='9'?c-'0':c-'a'+10;}
 int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){assert(business==15&&n==571&&!ctx&&!memcmp(p,(uint8_t[]){8,1,16,6,26,0xb4,4},7));uint8_t raw[256];for(unsigned i=0;i<256;i++)raw[i]=(uint8_t)(16*nibble(p[56+2*i])+nibble(p[57+2*i]));assert(td_decode(raw,sizeof raw,&last));emits++;return 0;}
 static int enqueue(unsigned channel,const TIONativeMessage *m){assert(channel==1&&m->id==TD_MESSAGE&&m->bytes==24);enqueues++;return 0;}
@@ -86,5 +88,7 @@ int main(void){
  // Stock Navigation on top: an open request is discarded and creates nothing, and a running session closes on its own tick.
  reset();set_app(app);home=false;other_app="com.rayneo.liteos.navigation";send((TDCommand){TDQ_START,22,1,600000});assert(emits==0&&!slot.diagnostics&&!timer.user&&allocations==0&&ensures==0);
  reset();send((TDCommand){TDQ_START,23,1,600000});assert(slot.diagnostics&&timer.user);unsigned samples=emits;home=false;other_app="com.rayneo.liteos.navigation";now_ms+=1000;timer.callback(&timer);assert(!slot.diagnostics&&!timer.user&&emits==samples&&frees==allocations);
+ // The embedded controller file in use: bit 18 in status replies and in samples, and nothing else of the word changes; clear again when it is not.
+ for(unsigned on=0;on<3;on++){reset();own_btc=on==1;uint32_t want=TD_CAPS_TMG9|(on==1?TD_STATE_OWN_BTC:0);send((TDCommand){TDQ_STATUS,30,1,0});assert(emits==1&&last.caps==want);runtime_allowed=false;send((TDCommand){TDQ_STATUS,31,1,0});assert(emits==2&&last.caps==want&&last.calibration_result==TK_BLOCKED);runtime_allowed=true;send((TDCommand){TDQ_START,32,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==want);}own_btc=false;
  reset();puts("PASS native status: exact carrier, request-only statfs/probes, gate/owner failures, no status menu/timer creation, calibration and periodic-kind/cache isolation");return 0;
 }

@@ -31,6 +31,13 @@ int main(void){
  s.caps=TD_CAPS_TMG6;assert(!td_encode(&s,wire,sizeof wire));s.detent=TK_DETENT_LEGACY;
  s.caps=TD_CAPS_TMG6;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d)&&!(d.caps&TD_CAP_MENU_CAROUSEL)); /* a TMG7 status still decodes */
  s.detent=TK_DETENT_RAW;s.caps=TD_CAPS_TMG8|(1u<<16);assert(!td_encode(&s,wire,sizeof wire)); /* nothing beyond bit 15 (TMG24) */
+ /* Bit 18 is a state (the embedded controller file is in use): allowed on top of any TMG6-build caps, never from an older
+    build, and it opens no other bit. */
+ assert(TD_STATE_OWN_BTC==(1u<<18)&&!(TD_CAPS_TMG24&TD_STATE_OWN_BTC));
+ s.caps=TD_CAPS_TMG8|TD_STATE_OWN_BTC;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d)&&d.caps==(TD_CAPS_TMG8|TD_STATE_OWN_BTC));
+ s.caps=TD_CAPS_TMG8|TD_STATE_OWN_BTC|(1u<<19);assert(!td_encode(&s,wire,sizeof wire));
+ s.build=TD_BUILD_TMG5;s.caps=TD_CAPS_TMG5|TD_STATE_OWN_BTC;s.detent=TK_DETENT_LEGACY;assert(!td_encode(&s,wire,sizeof wire));
+ s.caps=TD_CAPS_TMG5;assert(td_encode(&s,wire,sizeof wire));s.build=TD_BUILD_TMG6;s.detent=TK_DETENT_RAW;
  /* The C30 phone (this decoder, byte for byte ios-addon/diagnostics.c) reads TMG19 and TMG18 glasses as they are: their
     status samples decode with their own bits, no limit bit (the way back from TMG20 flashes TMG19 with C28, and C30 on
     TMG19 glasses sees 6 battery pages and no limit). */
