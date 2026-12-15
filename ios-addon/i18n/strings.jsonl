@@ -701,6 +701,11 @@
 {"key":"hub.row.subtitleHUD","en":"Subtitle navigation","zh":"字幕导航"}
 {"key":"subtitleHUD.footer.leaveStops","en":"Leaving the app stops the test, even briefly for Control Center or a call.","zh":"离开 App 会停止测试，即使只是短暂打开控制中心或接听电话。"}
 {"key":"subtitleHUD.stop.background","en":"The app went to the background","zh":"应用进入后台"}
+{"key":"subtitleHUD.phase.idle","en":"Not running","zh":"未运行"}
+{"key":"subtitleHUD.phase.starting","en":"Starting…","zh":"正在启动…"}
+{"key":"subtitleHUD.phase.ready","en":"Ready","zh":"已就绪"}
+{"key":"subtitleHUD.phase.stopping","en":"Stopping…","zh":"正在停止…"}
+{"key":"subtitleHUD.phase.uncertain","en":"Exit not confirmed","zh":"未确认退出"}
 {"key":"hub.row.testReplies","en":"Test replies","zh":"测试回复"}
 {"key":"hub.row.todoTest","en":"To-do protocol test","zh":"待办协议测试"}
 {"key":"hub.row.tools","en":"Model tools","zh":"模型工具"}
@@ -2672,6 +2677,8 @@
 {"key":"hub.status.on","en":"On","zh":"开启"}
 {"key":"hub.status.off","en":"Off","zh":"关闭"}
 {"key":"hub.status.glassesLanguage.unsynced","en":"Not synced","zh":"未同步"}
+{"key":"hub.status.languageStatus.blocked","en":"Glasses busy","zh":"眼镜正忙"}
+{"key":"hub.status.languageStatus.unavailable","en":"Unknown","zh":"未知"}
 {"key":"hub.status.aboutMe.set","en":"Set","zh":"已设置"}
 {"key":"hub.search.footer","en":"Search terms go to TinyFish, so it is not for sensitive searches.","zh":"检索词会发送给 TinyFish，因此不适合敏感搜索。"}
 {"key":"hub.search.key.error","en":"A search key starts with sk-tinyfish- and has no spaces.","zh":"搜索密钥以 sk-tinyfish- 开头，且不含空格。"}

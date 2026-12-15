@@ -121,6 +121,12 @@ void TIOSubtitleObserveEvent(NSDictionary *event){
 @interface TIOSubtitlePanel:UITableViewController
 @property NSTimer *timer;
 @end
+/* The test's phase in words: the phase names in SubtitleHUDCore.m are for code and the saved record. */
+static NSString *PhaseText(NSString *phase){
+    NSDictionary<NSString *,NSString *> *words=@{@"idle":TIOText(@"subtitleHUD.phase.idle"),@"starting":TIOText(@"subtitleHUD.phase.starting"),
+        @"ready":TIOText(@"subtitleHUD.phase.ready"),@"stopping":TIOText(@"subtitleHUD.phase.stopping"),@"uncertain":TIOText(@"subtitleHUD.phase.uncertain")};
+    return words[phase?:@"idle"]?:TIOText(@"subtitleHUD.phase.uncertain");
+}
 @implementation TIOSubtitlePanel
 - (void)viewDidLoad{[super viewDidLoad];Ensure();self.title=TIOText(@"hub.row.subtitleHUD");TIOStyleResearchTable(self);Save();}
 - (void)viewWillAppear:(BOOL)a{[super viewWillAppear:a];__weak typeof(self) w=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){[w.tableView reloadData];}];}
@@ -132,7 +138,7 @@ void TIOSubtitleObserveEvent(NSDictionary *event){
     UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
     c.textLabel.text=@[TIOText(@"当前采集状态"),TIOText(@"可选：重新学习官方字幕配置"),TIOText(@"确认眼镜已退出，当前没有任何任务"),TIOText(@"1 · 建立临时预览会话"),TIOText(@"2 · 发 A：7392／右转80米"),TIOText(@"3 · 发 B：9264／右转60米"),TIOText(@"4 · 发 C：3815／右转35米"),TIOText(@"停止测试（需要镜片确认退出）")][p.row];
     c.accessibilityIdentifier=[NSString stringWithFormat:@"subtitle-hud-%ld",(long)p.row];
-    if(p.row==0)c.detailTextLabel.text=[NSString stringWithFormat:TIOText(@"subtitle-hud-v1.1\n%@ · %@\n预览样本：%@ 退出格式：%@\n已发%lu段 · 字幕音频消息%lu\n建立起计时%ld秒（不是镜片亮屏计时）"),Trial.phase,Trial.note,Preview?TIOText(@"有"):TIOText(@"无"),Stop?TIOText(@"有"):TIOText(@"无"),(unsigned long)Trial.frame,(unsigned long)Trial.audioPackets,Trial.began?(long)(Now()-Trial.began):0];
+    if(p.row==0)c.detailTextLabel.text=[NSString stringWithFormat:TIOText(@"subtitle-hud-v1.1\n%@ · %@\n预览样本：%@ 退出格式：%@\n已发%lu段 · 字幕音频消息%lu\n建立起计时%ld秒（不是镜片亮屏计时）"),PhaseText(Trial.phase),Trial.note,Preview?TIOText(@"有"):TIOText(@"无"),Stop?TIOText(@"有"):TIOText(@"无"),(unsigned long)Trial.frame,(unsigned long)Trial.audioPackets,Trial.began?(long)(Now()-Trial.began):0];
     if(p.row==1)c.detailTextLabel.text=TIOText(@"正常使用无需此步骤；仅新配置不兼容时点预览并退出，保存通过校验的配置。");
     if(p.row==2)c.detailTextLabel.text=TIOText(@"需要你实际确认首页且没有录音/智记/提词/对话，不以手机发送成功判断退出。");
     if(p.row==3)c.detailTextLabel.text=TIOText(@"只发临时设置，不发字幕录音启动；等待同SID回执后才能发A。4分钟保护；锁屏/离开时请求退出。");

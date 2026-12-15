@@ -282,7 +282,15 @@ NSString *TIOHubValue(NSString *key, NSDictionary *facts) {
             NSInteger count = [files integerValue];NSString *many = TIOText(@"hub.status.recordings.many");
             value = count == 0 ? TIOText(@"recordings.audio.empty.title") : count == 1 ? TIOText(@"hub.status.recordings.one") : [NSString stringWithFormat:many, (long)count];
         }
-    } else if ([key isEqual:@"languageStatus"]) value = facts[@"languageStatus"];
+    } else if ([key isEqual:@"languageStatus"]) {
+        // LanguageFlag.m's state names are for code and logs; "acked" only after the glasses stored the language.
+        NSDictionary<NSString *, NSString *> *words = @{
+            @"idle":TIOText(@"hub.status.glassesLanguage.unsynced"), @"sending":TIOText(@"kit.sending"), @"acked":TIOText(@"kit.saved"),
+            @"failed":TIOText(@"kit.notSaved"), @"storage":TIOText(@"kit.notSaved"), @"unsupported":TIOText(@"kit.unavailable.firmware"),
+            @"blocked":TIOText(@"hub.status.languageStatus.blocked"), @"unavailable":TIOText(@"hub.status.languageStatus.unavailable")};
+        id state = facts[@"languageStatus"];
+        if ([state isKindOfClass:NSString.class] && [state length]) value = words[state] ?: TIOText(@"hub.status.languageStatus.unavailable");
+    }
     else if ([@[@"glassesLock", @"chargeLimit", @"experimentalOTA", @"firmwareExport", @"appleAI"] containsObject:key]) value = facts[@"text"];
 #if TIO_WIRE_LOG
     else if ([key isEqual:@"wireLog"]) value = facts[@"text"];

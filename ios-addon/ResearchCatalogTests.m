@@ -273,7 +273,15 @@ static void CheckValues(BOOL chinese) {
     Expect(@"focus", @{@"focusRemaining":@124.2,@"focusMinutes":@40}, w(@"2:05 left", @"剩余 2:05"));
     Expect(@"focus", @{@"focusRemaining":@-3,@"focusMinutes":@40}, w(@"40 min", @"40 分钟"));
     Expect(@"focus", @{@"focusRemaining":@0,@"focusMinutes":@0}, w(@"25 min", @"25 分钟"));
-    Expect(@"languageStatus", @{@"languageStatus":@"acked"}, @"acked");
+    // The language link's state names never reach the row: each has its words, a new one reads Unknown.
+    Expect(@"languageStatus", @{@"languageStatus":@"acked"}, w(@"Saved on the glasses", @"已保存到眼镜"));
+    Expect(@"languageStatus", @{@"languageStatus":@"idle"}, w(@"Not synced", @"未同步"));
+    Expect(@"languageStatus", @{@"languageStatus":@"sending"}, w(@"Sending…", @"正在发送…"));
+    for (NSString *state in @[@"failed", @"storage"]) Expect(@"languageStatus", @{@"languageStatus":state}, w(@"Not saved", @"未保存"));
+    Expect(@"languageStatus", @{@"languageStatus":@"unsupported"}, w(@"Needs newer firmware", @"需要更新的固件"));
+    Expect(@"languageStatus", @{@"languageStatus":@"blocked"}, w(@"Glasses busy", @"眼镜正忙"));
+    for (NSString *state in @[@"unavailable", @"some_new_state"]) Expect(@"languageStatus", @{@"languageStatus":state}, w(@"Unknown", @"未知"));
+    Expect(@"languageStatus", @{@"languageStatus":@""}, nil);
     // Home's Music tile: only a song the player follows; Recordings: how many audio files its Audio list has.
     Expect(@"music", @{@"musicPlaying":@YES}, w(@"Playing", @"播放中"));
     Expect(@"music", @{@"musicPlaying":@NO}, w(@"Paused", @"已暂停"));
