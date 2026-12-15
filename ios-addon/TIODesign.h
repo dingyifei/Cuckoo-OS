@@ -90,6 +90,9 @@ FOUNDATION_EXPORT void TIODesignStyleButton(UIButton *button, TIODesignButtonRol
 
 #pragma mark Lists
 
+/* A page's main bar button (Save, Use) as words: semibold accent on the bar's glass, label-tertiary when off. The Done style
+ * fills it with system blue, and its off state drew full-white words on the dark bar, so off looked on. */
+FOUNDATION_EXPORT void TIODesignStyleBarAction(UIBarButtonItem *item);
 FOUNDATION_EXPORT void TIODesignStyleRow(UITableViewCell *cell);
 /* Section header and footer text: footnote in label-secondary. */
 FOUNDATION_EXPORT void TIODesignStyleHeaderLabel(UILabel *label);

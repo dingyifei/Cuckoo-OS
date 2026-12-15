@@ -2064,7 +2064,7 @@
 {"key":"草稿校验失败","en":"Draft validation failed"}
 {"key":"草稿超出本轮传输预算","en":"Draft exceeds this transfer budget"}
 {"key":"蓝牙连接中断，已停止相机，不自动续拍","en":"Bluetooth disconnected; camera stopped. It will not resume capture automatically."}
-{"key":"裁剪为眼镜图标","en":"Crop to glasses icon"}
+{"key":"裁剪为眼镜图标","en":"Crop icon"}
 {"key":"观察方法签名不匹配，未安装","en":"Observer method signature mismatch; not installed."}
 {"key":"计时将回到所选时长。","en":"The timer will return to the selected duration."}
 {"key":"让 Codex 查知识库","en":"Ask Codex to search the knowledge base"}

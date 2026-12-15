@@ -947,11 +947,7 @@ typedef NS_ENUM(NSInteger, TIOKitFormItemKind){KitItemField,KitItemSwitch,KitIte
  // Save sits in the trailing bar; the Turbo hub puts its Close in the outer slot beside it.
  _saveItem=[[UIBarButtonItem alloc]initWithTitle:TIOText(@"common.save") style:UIBarButtonItemStylePlain target:self action:@selector(saveTapped)];
  _saveItem.accessibilityIdentifier=@"kit-form-save";self.navigationItem.rightBarButtonItem=_saveItem;
- // Save as the draft draws it, in tokens: semibold accent words on the bar's glass, label-tertiary when off. The Done style
- // filled it with system blue, and its off state drew full-white words on the dark bar, so off looked on.
- UIFont *bold=TIODesignFontWeight(TIODesignTextStyleBody,UIFontWeightSemibold);_saveItem.tintColor=TIODesignColor(TIODesignColorAccent);
- [_saveItem setTitleTextAttributes:@{NSFontAttributeName:bold,NSForegroundColorAttributeName:TIODesignColor(TIODesignColorAccent)} forState:UIControlStateNormal];
- [_saveItem setTitleTextAttributes:@{NSFontAttributeName:bold,NSForegroundColorAttributeName:TIODesignColor(TIODesignColorLabelTertiary)} forState:UIControlStateDisabled];
+ TIODesignStyleBarAction(_saveItem);
  _failure=[TIOKitFailureLine new];
  return self;
 }

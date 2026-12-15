@@ -180,6 +180,11 @@ static UIColor *WarningToken(UIColor *color){
  return color;
 }
 
+void TIODesignStyleBarAction(UIBarButtonItem *item){
+ UIFont *bold=TIODesignFontWeight(TIODesignTextStyleBody,UIFontWeightSemibold);item.style=UIBarButtonItemStylePlain;item.tintColor=TIODesignColor(TIODesignColorAccent);
+ [item setTitleTextAttributes:@{NSFontAttributeName:bold,NSForegroundColorAttributeName:TIODesignColor(TIODesignColorAccent)} forState:UIControlStateNormal];
+ [item setTitleTextAttributes:@{NSFontAttributeName:bold,NSForegroundColorAttributeName:TIODesignColor(TIODesignColorLabelTertiary)} forState:UIControlStateDisabled];
+}
 void TIODesignStyleRow(UITableViewCell *c){
  UIColor *original=c.textLabel.textColor;BOOL disabled=(c.accessibilityTraits&UIAccessibilityTraitNotEnabled)!=0;
  BOOL warning=IsWarning(original);

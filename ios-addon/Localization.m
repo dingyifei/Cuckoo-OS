@@ -2518,7 +2518,7 @@ static const TIOStringRow Rows[]={
     {"草稿校验失败","Draft validation failed",NULL},
     {"草稿超出本轮传输预算","Draft exceeds this transfer budget",NULL},
     {"蓝牙连接中断，已停止相机，不自动续拍","Bluetooth disconnected; camera stopped. It will not resume capture automatically.",NULL},
-    {"裁剪为眼镜图标","Crop to glasses icon",NULL},
+    {"裁剪为眼镜图标","Crop icon",NULL},
     {"观察方法签名不匹配，未安装","Observer method signature mismatch; not installed.",NULL},
     {"计时将回到所选时长。","The timer will return to the selected duration.",NULL},
     {"让 Codex 查知识库","Ask Codex to search the knowledge base",NULL},
