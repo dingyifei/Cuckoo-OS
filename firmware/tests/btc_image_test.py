@@ -150,6 +150,8 @@ def check_build(files, base):
     refused('two files in the AP', build.audit_embedded_controller, files, good + good, 64, 2 * len(good) - 64, base)
     refused('a file outside the module', build.audit_embedded_controller, files, good, 192, len(good) - 192, base)
     refused('a file cut by the module end', build.audit_embedded_controller, files, good, 64, len(data), base)
+    listed = {'sources': [{'source': 'a.c'}, {'source': build.EMBEDDED_CONTROLLER_SOURCE}]}
+    assert build.embeds_controller(listed) and not build.embeds_controller({'sources': listed['sources'][:1]}), 'embedding must follow the sources list'
     return data
 
 
@@ -186,6 +188,7 @@ def main():
     assert len(data) == size and zlib.crc32(data) ^ 0xffffffff == crc and list(struct.unpack('<4I', data[-16:])) == words, \
         'the stock controller file does not pass the checks in btc_fallback.h'
     inside = [e['role'] for e in pins['edits'] if start - 0x14 <= int(e['address'], 16) < end + 0x178]
+    assert build.embeds_controller(pins), 'the tree has the hook but does not embed the file'
     assert inside == [ROLE], 'other edits in the loader: %s' % inside
     tail = ''
     if a.zip:

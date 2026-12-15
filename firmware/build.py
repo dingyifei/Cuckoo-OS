@@ -464,7 +464,13 @@ def animation_asset():
 
 # The stock Bluetooth controller file a build embeds in the module (src/btc-fallback-v1), by stock base: (member, bytes,
 # SHA-256). It comes from the pinned stock ZIP at build time and is never in the tree. The AP's loader accepts only this file.
+# Only a tree whose sources list names EMBEDDED_CONTROLLER_SOURCE embeds it.
+EMBEDDED_CONTROLLER_SOURCE = 'btc-fallback-v1/btc_fallback.c'
 EMBEDDED_CONTROLLER = {'1.0.6.11': ('bt_controller.bin', 632384, 'dd935af210755d94c43995c62d9ec03e469157cd14965b1642c83d2f1daa440b')}
+
+
+def embeds_controller(spec):
+    return any(row['source'] == EMBEDDED_CONTROLLER_SOURCE for row in spec['sources'])
 
 
 def embedded_controller(files, base):
@@ -676,7 +682,7 @@ def audit(stock_path, candidate_path, spec, twin=0):
     assert not any(ap[len(base)-8:at])
     assert sha(ap[at:at+spec['moduleBytes']]) == spec['moduleSHA256']
     assert not any(ap[at+spec['moduleBytes']:-8])
-    embedded = audit_embedded_controller(stock, ap, at, spec['moduleBytes'], stock_base_name)
+    embedded = audit_embedded_controller(stock, ap, at, spec['moduleBytes'], stock_base_name) if embeds_controller(spec) else {}
     room = module_room(len(base), len(ap), int(spec['moduleVA'], 16), spec['moduleBytes'])
     assert room['moduleHeadroom'] > 0 and room['partitionHeadroom'] > 0, 'module does not fit'
     return {'passed':True, 'baseline':stock_base_name,'stockCores':cores,'customChangedPayloads':changed,**bth_result,
@@ -873,12 +879,13 @@ def build(stock_path, llvm, out, repin=False, compile_only=False, twin=0):
     asm.write_text('.section .rodata.ta_asset,"a",%progbits\n.balign 64\n.global ta_asset\n.type ta_asset,%object\nta_asset:\n.incbin "'+str(animation)+'", 0, 33792\n.size ta_asset, .-ta_asset\n')
     obj = out/'animation-asset.o'
     run([llvm/'clang',*flags,'-c',asm,'-o',obj]); objects.append(obj)
-    # The controller file goes last, so no other constant moves with it.
-    (out/'btc-file.bin').write_bytes(embedded_controller(stock, base_name))
-    asm = out/'btc-file.S'
-    asm.write_text('.section .rodata.btcfb_file,"a",%progbits\n.balign 64\n.global btcfb_file\n.type btcfb_file,%object\nbtcfb_file:\n.incbin "'+str(out/'btc-file.bin')+'"\n.size btcfb_file, .-btcfb_file\n')
-    obj = out/'btc-file.o'
-    run([llvm/'clang',*flags,'-c',asm,'-o',obj]); objects.append(obj)
+    if embeds_controller(spec):
+        # The controller file goes last, so no other constant moves with it.
+        (out/'btc-file.bin').write_bytes(embedded_controller(stock, base_name))
+        asm = out/'btc-file.S'
+        asm.write_text('.section .rodata.btcfb_file,"a",%progbits\n.balign 64\n.global btcfb_file\n.type btcfb_file,%object\nbtcfb_file:\n.incbin "'+str(out/'btc-file.bin')+'"\n.size btcfb_file, .-btcfb_file\n')
+        obj = out/'btc-file.o'
+        run([llvm/'clang',*flags,'-c',asm,'-o',obj]); objects.append(obj)
     if compile_only:
         return {'compiled':len(objects), 'deviceIO':False}
     elf = out/'module.elf'

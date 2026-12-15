@@ -37,7 +37,7 @@ def compile_and_link(build,stock,llvm,out,light_off):
     spec=build.load_spec()
     objects=[out/(str(i)+'-'+(build.HERE/'src'/row['source']).parent.name+'-'+Path(row['source']).stem+'.o') for i,row in enumerate(spec['sources'])]
     objects+=[out/('extra-'+str(i)+'-'+Path(row['path']).stem+'.o') for i,row in enumerate(spec['extras'])]
-    objects+=[out/'animation-asset.o',out/'btc-file.o']
+    objects+=[out/'animation-asset.o']+([out/'btc-file.o'] if build.embeds_controller(spec) else [])
     assert all(o.is_file() for o in objects) and len(objects)==result['compiled'],'object set differs from build.py compile-only output'
     elf=out/'module.elf'
     build.run([llvm/'ld.lld','-T',FW/'link.ld','--entry=m8_hook_ctor',*objects,'-o',elf])
