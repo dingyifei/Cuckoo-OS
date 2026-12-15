@@ -35,12 +35,16 @@ static NSString *ModifiedDescription(NSDictionary *package){
     return [NSString stringWithFormat:@"PRIVATE EXPERIMENT: %@ modified, other %lu payloads unchanged. Runtime unverified.",[changed componentsJoinedByString:@" and "],(unsigned long)same];
 }
 static NSArray<NSString *> *QueryPaths(void){return @[@"/g/xxxxxxxA78p2M",@"/g/xxxxxxxxxxCCXhB"];}
+// The query fields of a request target as written, in order and with any repeats; nil when the target cannot be read.
+static NSArray<NSURLQueryItem *> *QueryFields(NSString *target){
+    NSURLComponents *u=[NSURLComponents componentsWithString:[@"http://127.0.0.1" stringByAppendingString:[target stringByReplacingOccurrencesOfString:@"+" withString:@"%20"]]];
+    return u?(u.queryItems?:@[]):nil;
+}
 // The query fields of a request target, in order, or nil when the target cannot be read or names a field twice.
 static NSArray<NSURLQueryItem *> *QueryItems(NSString *target){
-    NSURLComponents *u=[NSURLComponents componentsWithString:[@"http://127.0.0.1" stringByAppendingString:[target stringByReplacingOccurrencesOfString:@"+" withString:@"%20"]]];
-    if(!u)return nil;NSMutableSet *seen=[NSMutableSet new];
-    for(NSURLQueryItem *item in u.queryItems){if([seen containsObject:item.name])return nil;[seen addObject:item.name];}
-    return u.queryItems?:@[];
+    NSArray<NSURLQueryItem *> *items=QueryFields(target);if(!items)return nil;NSMutableSet *seen=[NSMutableSet new];
+    for(NSURLQueryItem *item in items){if([seen containsObject:item.name])return nil;[seen addObject:item.name];}
+    return items;
 }
 // codes: the accepted current-version query codes of the selected package. "firmware" is a firmware check for glasses
 // the package accepts; "firmware-other" the same check for any other version (answered with no offer); "app" an app
@@ -247,9 +251,10 @@ static void Reply(int fd,NSInteger status,NSData *body,NSString *mime,NSDictiona
             queryKind=kind;
             if([kind isEqual:@"firmware-other"])_otherVersionQueries++;
             // C40 stop 2: a request this server does not recognise closes an open download window and is remembered
-            // (by field names only) for the rest of the process; preparation and authorization refuse while it stands.
+            // (by field names only, as written: a field named twice is listed twice) for the rest of the process;
+            // preparation and authorization refuse while it stands.
             if(ForeignKind(kind)){_foreignRequests++;NSMutableArray *names=[NSMutableArray new];
-                for(NSURLQueryItem *item in QueryItems(target)?:@[])if(names.count<32)[names addObject:Clip(item.name,40)];
+                for(NSURLQueryItem *item in QueryFields(target)?:@[])if(names.count<32)[names addObject:Clip(item.name,40)];
                 _lastForeignRequest=@{@"kind":kind,@"route":Route([[target componentsSeparatedByString:@"?"] firstObject],nil,TIO_FW_OTA_FOLDER),@"fieldNames":names};
                 _archive=nil;_token=nil;_md5=nil;_package=nil;_deadline=0;}
             if(_archive&&[kind isEqual:@"firmware"]){

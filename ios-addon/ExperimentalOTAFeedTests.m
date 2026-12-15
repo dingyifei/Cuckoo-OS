@@ -39,6 +39,11 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert(Query(port,@"/g/xxxxxxxxxxCCXhB?sn=TEST_ONLY")[ @"data"]==NSNull.null);
     assert([feed.status[@"foreignRequests"] intValue]==1&&[feed.status[@"lastForeignRequest"][@"fieldNames"] isEqual:@[@"sn"]]&&[feed.status[@"lastForeignRequest"][@"route"] isEqual:@"query-b"]);
     assert(![[feed.status description] containsString:@"TEST_ONLY"]);
+    // A field named twice is "invalid", and it is remembered with its field names as written, the repeat included.
+    assert(Query(port,@"/g/xxxxxxxA78p2M?sn=TEST_ONLY_A&cu=x&sn=TEST_ONLY_B")[@"data"]==NSNull.null);
+    assert([feed.status[@"foreignRequests"] intValue]==2&&[feed.status[@"lastForeignRequest"][@"kind"] isEqual:@"invalid"]&&[feed.status[@"lastForeignRequest"][@"route"] isEqual:@"query-a"]);
+    assert([feed.status[@"lastForeignRequest"][@"fieldNames"] isEqual:(@[@"sn",@"cu",@"sn"])]);
+    assert(![[feed.status description] containsString:@"TEST_ONLY"]);
     assert([Fetch(port,@"POST",path,@"")[@"code"] intValue]==405);
     assert([Fetch(port,@"GET",path,@"Host: evil.example\r\n")[@"code"] intValue]==400);
     assert([Fetch(port,@"GET",path,@"Transfer-Encoding: chunked\r\n")[@"code"] intValue]==400);
@@ -51,7 +56,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert([feed armArchive:file lifetime:60 error:&error]);NSDictionary *metadata=Query(port,path)[@"data"];
     // Recognised requests that get no offer (an app check, a firmware check for other glasses) leave the window open.
     for(NSString *wrong in @[@"/g/xxxxxxxA78p2M?packageType=app",[path stringByReplacingOccurrencesOfString:Accepted()[0] withString:@"01.00.03.0015"]])assert(Query(port,wrong)[@"data"]==NSNull.null);
-    assert([feed.status[@"armed"] boolValue]&&[feed.status[@"foreignRequests"] intValue]==1&&[feed.status[@"otherVersionQueries"] intValue]==1);
+    assert([feed.status[@"armed"] boolValue]&&[feed.status[@"foreignRequests"] intValue]==2&&[feed.status[@"otherVersionQueries"] intValue]==1);
     // Every accepted current version gets the offer; every other known version gets nothing.
     for(NSString *code in @[@"01.00.03.0015",@"01.00.04.0012",@"01.00.05.0005",@"01.00.05.0012",@"01.00.05.0006",@"1.0.5.12",@"01.00.06.0011"]){
         NSString *query=[path stringByReplacingOccurrencesOfString:Accepted()[0] withString:code];
