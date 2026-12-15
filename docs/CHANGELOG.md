@@ -1,6 +1,6 @@
 # Changelog
 
-> **Frozen (2026-11-15, cleanup(6)):** the entries up to 2026-10-23 are no longer updated, and releases are recorded in the `fw/tmgN` and `app/cN` tags and in [RELEASE.md](../ios-addon/RELEASE.md). The later entries are the phone app's new layout of 2026-12-03 and the rename of 2026-12-08. cleanup(1)–(6) deleted the Android, HarmonyOS, V1, Apple Watch, TVP2/TAR2 and Strix OS 1.0.4.12 research trees it mentions, and most of the screenshots. Links and images that pointed to those deleted files were turned into plain text or removed. The original files stay in git history (for example `git show 5b6c63d:<path>`). In 2026-11 the text was translated from Chinese to English; the facts are unchanged.
+> **Frozen (2026-11-15, cleanup(6)):** the entries up to 2026-10-23 are no longer updated, and releases are recorded in the `fw/tmgN` and `app/cN` tags and in [RELEASE.md](../ios-addon/RELEASE.md). The later entries are the phone app's new layout of 2026-12-03, the rename of 2026-12-08 and the music-controls and Do Not Disturb release, C38 + TMG25. cleanup(1)–(6) deleted the Android, HarmonyOS, V1, Apple Watch, TVP2/TAR2 and Strix OS 1.0.4.12 research trees it mentions, and most of the screenshots. Links and images that pointed to those deleted files were turned into plain text or removed. The original files stay in git history (for example `git show 5b6c63d:<path>`). In 2026-11 the text was translated from Chinese to English; the facts are unchanged.
 
 Update notes and historical acceptance records from 2026-09-22 to 2026-10-23, moved out of the [project home page](../README.md). The text was kept as it was; only the links were fixed, and phrases such as "above" that pointed at home-page content were turned into links. Later firmware versions are in [`firmware/`](../firmware/README.md) and the `fw/tmgN` tags.
 
@@ -12,6 +12,7 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 | Date | Update | Public scope |
 | --- | --- | --- |
+| **[PENDING P1: date]** | [C38 + TMG25: controls and covers for music from any iPhone app, and Do Not Disturb in our style](#music-controls-2026-12) | Phone addon and glasses firmware, released as a pair (tags `app/c38` and `fw/tmg25`, **[PENDING P1]**), on RayNeo AI 1.0.21 (1) and Strix OS 1.0.6.11; music from any app itself came with C37 + TMG24; no signed IPA is published |
 | 2026-12-08 | The project is renamed Cuckoo OS (咕咕OS), formerly Turbo IO | Reader-facing names only, from TMG24: the lens tiles and camera hint, the phone tab, hub title and texts, the update offer, the docs, and firmware ZIPs named `StrixOS-<base>-CuckooOS-<label>-…`; tags, recorded ZIP and IPA names, settings keys, stored files, wire names and code identifiers keep the old name |
 | 2026-12-03 | [The phone app's new layout: Home, Glasses and Settings](#phone-layout-2026-12) | Phone addon source only, no firmware change; released in C34 (tag `app/c34`, 2026-12-04), with TMG22; C33 carried it before it was superseded (C31 has the earlier Turbo page) |
 | 2026-10-23 | [TVP2 / TAR2 native sharp mirroring](#tvp2-tar2-update) | 540×220 pixel for pixel, full frame / zoomed region / grayscale; a user tested on iPhone 17 Pro Max and reported it works; published the as-flashed firmware, a reproducible build, the HD transfer code and a standalone GPLv3 receiver SDK; no personal merged IPA, account or video |
@@ -33,6 +34,28 @@ Newest first. Each entry states its public scope and acceptance limits.
 | 2026-09-22 | [ANIM60 local animation](#animation-test) | Animation experiment source and a standalone firmware candidate; not a general animated-image upload |
 
 > **Custom firmware is experimental. If you are not a developer, do not flash it.** AP changes can still leave the glasses unable to boot or lose OTA. Do not mix firmware, phone gates or authorizations from different candidates. Rolling back to stock is not a guaranteed unbrick. Success on a device does not make it a stable production release.
+
+<a id="music-controls-2026-12"></a>
+
+### [PENDING P1: date] · C38 + TMG25: controls and covers for music from any iPhone app, and Do Not Disturb in our style
+
+C37 + TMG24 (2026-12-14) brought the song from any iPhone app to the glasses. This release lets you control it.
+
+**Controls.** On the glasses' Music page, a press pauses or plays and a turn skips or goes back, in whichever app is playing. The keys go through the phone app, which must be connected. For one second the cover tile shows a symbol and the track row says Paused, Playing, Next or Previous. An app that does not offer a command does not get it.
+
+On the phone, the Music page shows previous, play or pause, and next for the same song. A button the app does not offer is off, and the status line says what became of the command.
+
+**Always on.** Music from any app has no switch any more, on the phone or on the glasses.
+
+**Album covers.** A song from another app gets its cover from Apple's iTunes Search. The phone sends only the title, the artist and the region. The switch Album covers is on by default. A song with no sure match has no cover.
+
+**No Spotify sign-in.** The Client ID, the sign-in page and the control through Spotify's Web API are gone, and C38 deletes the stored Client ID and sign-in from the phone. A song in the Spotify app shows and is controlled like any other app's. What is lost: playback on another Spotify device, starting playback when nothing plays on this iPhone, and Spotify's own covers.
+
+**Do Not Disturb.** The full-screen pages on the glasses get the menu's moon, a ring that fills during the hold, and the 24 px pixel font. RayNeo's words and timers stay. It applies in English, Simplified Chinese, Spanish, French and Italian; other languages keep RayNeo's own look. The boot guard covers the new look too.
+
+The way back is C37 + TMG24. After the flash, close and reopen the RayNeo app. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c38--tmg25).
+
+**[PENDING P4: the result of the owner's device check.]** The emulator and host tests do not show how it looks or works on the glasses.
 
 <a id="phone-layout-2026-12"></a>
 
