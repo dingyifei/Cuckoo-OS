@@ -46,23 +46,21 @@ A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
 ## Current release: C37 + TMG24
 
-**[BLANK B1: the release decision, from the owner's own words: "C37 + TMG24 released on <date>". Until it is filled, this pair is a candidate.]**
-
 Always use the phone build and the firmware as a pair. C37 carries two packages, and you pick one in its flash wizard: TMG24, or stock Strix OS 1.0.6.11 to go back. Install C37 before you flash TMG24: C36 and older phones cannot read TMG24's status. C37 cannot flash TMG23: to go back to TMG23, install C36 first and flash TMG23 from it. Never flash TMG21 or a ZIP the release record calls superseded.
 
 | | |
 |---|---|
 | Phone build | C37: RayNeo AI 1.0.21 (1), full build |
 | Firmware | TMG24: TMG23 (the PIN lock, the battery readout, the charge limit, 12 px pixel text, the dashboard board and the 16 px notification card) plus music from any app (on by default) and the 16 px music page, on stock Strix OS 1.0.6.11 |
-| TMG24 ZIP SHA-256 | **[BLANK B5: draft value, may change: `60e9205f03e95b2bcd2c0cb2d21a85a5b9c3560577e5a79823d0d8c0bff16e9e`]** |
+| TMG24 ZIP SHA-256 | `60e9205f03e95b2bcd2c0cb2d21a85a5b9c3560577e5a79823d0d8c0bff16e9e` |
 
-**[BLANK B4: tags `app/c37` and `fw/tmg24`.]** Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C36 + TMG23, is the way back.
+C37 + TMG24 was released on 2026-12-14 (tags `app/c37` and `fw/tmg24`). Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C36 + TMG23, is the way back.
 
 New in TMG24 and C37:
 
 <a id="music-any-app"></a>
 
-- **Music from any app** (experimental, on by default). While you are not signed in to Spotify, the glasses' music page shows what any music app on your iPhone is playing (Apple Music, a podcast app and so on), with lyrics when they can be found. The glasses read it from the iPhone themselves, over the Bluetooth link they use for notifications. There is no cover, and you pause, play and skip with the glasses' own controls. Signed in to Spotify, the music page shows Spotify as before. During the first 30 s or so after the glasses start, the Music page says it is waiting for the glasses' boot guard.
+- **Music from any app** (experimental, on by default). The glasses' music page shows what any music app on your iPhone is playing (Apple Music, a podcast app and so on), with lyrics when they can be found. The glasses read it from the iPhone themselves, over the Bluetooth link they use for notifications. A song from another app has no cover, and you pause, play and skip it with the glasses' own controls. It works with Spotify signed in too: the page follows the app that is playing, and a Spotify song shows as before. During the first 30 s or so after the glasses start, the Music page says it is waiting for the glasses' boot guard.
 - **It comes back by itself.** When the iPhone tells the glasses its Bluetooth services changed (it can do that at any time on a long connection), the song pauses and comes back on the same connection; the phone shows "Music from any app is reconnecting" meanwhile.
 - **Turning it off.** The C37 build of this release records a wire log, and its Music page has the switch "Music from any app (experimental)". A plain build without the wire log has no such switch. There the glasses keep the last value stored on them, so an Off set once from a wire-log build stays off; otherwise only a boot-guard trip (which also turns the board off) or flashing TMG23 or stock turns it off.
 - **The battery pages show each side.** The Battery page and the Home card show both sides' levels, or none, and a level from an old charge is marked as such. The chosen charge limit is sent again each time the glasses reconnect.
@@ -73,7 +71,7 @@ New in TMG24 and C37:
 
 **If something goes wrong.** The boot guard from TMG23 now covers music from any app too. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging and music from any app off, and the glasses behave like TMG22. Music from any app starts only after the guard decides 'on', about 30 s after each start. While that lasts, the Music page says it is waiting for the boot guard. The full steps are in the [release record](ios-addon/RELEASE.md#way-back-c37--tmg24).
 
-**[BLANK B10: whether and when the C37 IPA was installed on the owner's phone, and what the owner reported. Pending: nothing is installed as of this draft.]** **[BLANK B2: whether and when the owner flashed TMG24, in the owner's words.]** **[BLANK B3: the device check result, or "not reported".]**
+C37 was installed on the owner's phone on 2026-12-14, over the existing app, on the owner's word. The owner flashed TMG24 from the C37 build before it on 2026-12-13. On 2026-12-14 the owner reported "everything pass" and released the pair. That is an overall result; no item-by-item results were reported.
 
 ### What earlier releases added
 
