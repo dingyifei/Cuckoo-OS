@@ -537,7 +537,7 @@
   "newOnly": {
     "base": "1.0.6.11",
     "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
-    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner-approved 2026-12-09; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree. Also TMG25's four remote-command rows (design decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §6): a fourth LDR whose literal gives ANCS's mutex, rnlink's queue post that reaches its control thread, and the mutex lock and unlock; their 1.0.7.22 counterparts are in port-1.0.7.22-rows.json. Also the TMG25 Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang'; owner decisions 8 to 10 of 2026-12-14), whose 1.0.5.12 counterpart both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved (the row's counterpart gives the measured refusal).",
+    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner-approved 2026-12-09; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree. Also TMG25's four remote-command rows (design decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §6): a fourth LDR whose literal gives ANCS's mutex, rnlink's queue post that reaches its control thread, and the mutex lock and unlock; their 1.0.7.22 counterparts are in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json), not in this tree. Also the TMG25 Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang'; owner decisions 8 to 10 of 2026-12-14), whose 1.0.5.12 counterpart both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved (the row's counterpart gives the measured refusal).",
     "linkld": [
       {
         "symbol": "stock_board_show",
@@ -718,7 +718,7 @@
         "bytes": "3d4804af0e4696f75cfa2046fff794fd044698b9",
         "what": "LDR (literal) in ANCS's disconnect callback loading ANCS's recursive mutex, the one that callback frees a conn under; read for the literal only",
         "counterpart": {
-          "none": "1.0.6.11-only: TMG25 remote commands (the AMS hook's Remote Command write from rnlink's control thread) are built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed; the 1.0.7.22 counterpart is in port-1.0.7.22-rows.json"
+          "none": "1.0.6.11-only: TMG25 remote commands (the AMS hook's Remote Command write from rnlink's control thread) are built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed; the 1.0.7.22 counterpart is in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json)"
         }
       },
       {
@@ -727,7 +727,7 @@
         "bytes": "2de9f04f8db004affa601022c7e901100021b818",
         "what": "rnlink's queue post (fn, code, arg, len, ctx): ctx 0 queues fn(code, arg) on rnlink's control thread, which frees a non-NULL arg after the call",
         "counterpart": {
-          "none": "1.0.6.11-only: TMG25 remote commands (the AMS hook's Remote Command write from rnlink's control thread) are built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed; the 1.0.7.22 counterpart is in port-1.0.7.22-rows.json"
+          "none": "1.0.6.11-only: TMG25 remote commands (the AMS hook's Remote Command write from rnlink's control thread) are built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed; the 1.0.7.22 counterpart is in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json)"
         }
       },
       {
@@ -736,7 +736,7 @@
         "bytes": "80b5002100af87f32af880bd80b500aff4f7fdfb80bd80b500aff6f73ef980bd80b5",
         "what": "the POSIX mutex lock; 34 bytes, because no shorter window is unique under the masked match",
         "counterpart": {
-          "none": "1.0.6.11-only: TMG25 remote commands (the AMS hook's Remote Command write from rnlink's control thread) are built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed; the 1.0.7.22 counterpart is in port-1.0.7.22-rows.json"
+          "none": "1.0.6.11-only: TMG25 remote commands (the AMS hook's Remote Command write from rnlink's control thread) are built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed; the 1.0.7.22 counterpart is in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json)"
         }
       },
       {
@@ -745,7 +745,7 @@
         "bytes": "b0b5044600af20b902464b210b480bf081f8051d",
         "what": "the POSIX mutex unlock",
         "counterpart": {
-          "none": "1.0.6.11-only: TMG25 remote commands (the AMS hook's Remote Command write from rnlink's control thread) are built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed; the 1.0.7.22 counterpart is in port-1.0.7.22-rows.json"
+          "none": "1.0.6.11-only: TMG25 remote commands (the AMS hook's Remote Command write from rnlink's control thread) are built and checked on 1.0.6.11 alone, the sole base since 2026-11-13; no 1.0.5.12 counterpart was derived or needed; the 1.0.7.22 counterpart is in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json)"
         }
       }
     ],

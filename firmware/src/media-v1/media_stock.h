@@ -33,8 +33,8 @@ extern const uint8_t stock_ancs_cbtab_ldr[], stock_ancs_slots_ldr[], stock_ancs_
  * disconnect callback, loads ANCS's recursive mutex, the one that callback frees a conn under and that ANCS takes before its
  * own Control Point write; data, never called. rnlink's queue post (fn, code, arg, len, ctx): ctx 0 is its control queue,
  * whose thread (the client socket's task group, higher priority than the LVGL task) runs fn(code, arg) and then frees a
- * non-NULL arg. The mutex lock and unlock (0 = done). All four are newOnly rows (1.0.6.11), each with its 1.0.7.22
- * counterpart in port-1.0.7.22-rows.json. */
+ * non-NULL arg. The mutex lock and unlock (0 = done). All four are newOnly rows (1.0.6.11); their 1.0.7.22
+ * counterparts are in the private port notes, not in this tree. */
 extern const uint8_t stock_ancs_mutex_ldr[];
 extern int stock_ctl_post(void (*)(uint8_t, void *), uint8_t, void *, int, uint8_t);
 extern int stock_mutex_lock(void *), stock_mutex_unlock(void *);

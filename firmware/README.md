@@ -469,7 +469,6 @@ The ZIP SHA-256 of each release is in its tag message and in the [release record
 | `RELEASE` | The release label |
 | `build.py` | Build, audit, repin and `--show` |
 | `build-inputs.json` | Every pin: stock base and hashes, the patch sites, both modules, AP, BTH, ZIP, toolchain and toolchain image |
-| `port-1.0.7.22-rows.json` | Read by no build: the 1.0.7.22 address and pinned bytes of each 1.0.6.11-only stock row added since the 1.0.7.22 table was made, in that tree's newOnly row form, for the port |
 | `toolchain/` | The toolchain container: `Dockerfile`, `compose.yaml`, `run.sh`, `build.sh` and `llvm-sources.json` ([Toolchain](#toolchain)) |
 | `src/` | Module source; `src/stock_layout.h` names every stock offset |
 | `bth-v1/` | The head-motion module for the Bluetooth core's image |
