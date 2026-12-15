@@ -44,16 +44,37 @@
 /* Bits of the caps word above TMG24's. Every bit is listed once, in firmware/status-bits.json, which a test compares with
  * this file and with the phone's copy. A phone that does not know a bit refuses the whole status that carries it, so the
  * phone that knows all of them goes on first. */
-/* The read-only flash copy (dump-v1) and the recovery backup status word: assigned here, sent only by glasses that have them. */
+/* The read-only flash copy (dump-v1): assigned here, sent only by glasses that have it. */
 #define TD_CAP_FLASH_DUMP (1u<<16)
+/* The recovery backup status word (backup_probe.c): the glasses fill it on an explicit status query. */
 #define TD_CAP_BACKUP_STATUS (1u<<17)
+#define TD_CAPS_BACKUP (TD_CAPS_TMG24|TD_CAP_BACKUP_STATUS)
 /* A state, not a capability: this start runs on the controller file embedded in the AP, because stock could not use
  * /mnt/nand_resource/bt_controller.bin (btc-fallback-v1). Clear on every healthy start. */
 #define TD_STATE_OWN_BTC (1u<<18)
 /* What a TMG6-build status may carry: the one mask of the codec, so a new bit is added here and in the list only. */
 #define TD_BITS_KNOWN (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_STATE_OWN_BTC)
 enum {TD_SAMPLE=0,TD_STATUS=1,TD_CALIBRATION=2};
-enum {TD_EXT_NAND=1,TD_EXT_TILES=2,TD_EXT_LANGUAGE=4,TD_EXT_CALIBRATION=8};
+enum {TD_EXT_NAND=1,TD_EXT_TILES=2,TD_EXT_LANGUAGE=4,TD_EXT_CALIBRATION=8,TD_EXT_BACKUP=16};
+/* Backup status word flags. Each says what the glasses saw on /mnt/nand_ota (and two files of /mnt/nand_data/ota), read only. */
+enum {
+ TD_BK_MANIFEST=1u<<0,    /* /mnt/nand_ota/OtaFileInfo.json exists (the installer's first test) */
+ TD_BK_READ=1u<<1,        /* it was read whole */
+ TD_BK_ARRAY=1u<<2,       /* it parses as JSON with an array at the root */
+ TD_BK_OTA_LISTED=1u<<3,  /* an item has Name "nuttx_ota.bin" and BurnMode 1 (the installer's two-pass rollback needs it) */
+ TD_BK_ADOPT_OWED=1u<<4,  /* /mnt/nand_data/ota/OtaFileInfo.json and OtaValidationConfirmed both exist: an adopt is still owed */
+ TD_BK_ADOPTING=1u<<5,    /* /mnt/nand_ota/.OtaFileInfo.json.adopting exists: an adopt is under way or was cut off */
+ TD_BK_VOLUME=1u<<6,      /* free_kib and total_kib are valid (statfs of /mnt/nand_ota) */
+ TD_BK_TOO_BIG=1u<<7,     /* the manifest is larger than the reader's buffer: not parsed */
+ TD_BK_UNSURE=1u<<8,      /* something could not be checked the installer's way (see backup_probe.c); never a pass */
+ TD_BK_TIME=1u<<9,        /* the time budget ran out before every member was checked */
+ TD_BK_ALL=0x3ffu
+};
+typedef struct {
+ uint32_t flags,bytes;          /* bytes: the sizes of the present members, summed (saturates) */
+ uint8_t items,members,present,missing,failed;  /* array items; BurnMode 1/2 members; of those: found, absent, failing a check */
+ uint16_t free_kib,total_kib,ms; /* the partition's free and total space; the time the read took */
+} TDBackupWord;
 #define TD_MAX_LEASE_MS 600000u
 enum TDMetric {
  TD_LV_TOTAL, TD_LV_USED, TD_LV_PEAK, TD_LV_FREE, TD_LV_MAX_BLOCK,
@@ -74,6 +95,7 @@ typedef struct {
  uint32_t calibration_window,calibration_elapsed,calibration_samples;
  int64_t calibration_net;uint64_t calibration_absolute;
  uint32_t calibration_sequence,settings_flags;
+ TDBackupWord backup;
 } TDSample;
 typedef struct {
  uint32_t build,session,started,lease_ms,last_sample,sample_seq,event_seq;

@@ -428,7 +428,7 @@ if selected('shared-sources'):
     common=sorted(set(fw_sources)&set(phone_sources))
     # These must exist on both sides; a missing copy must not pass as 'not shared'.
     required_shared=['tile_config.c','tile_config.h','lang_store.c','lang_store.h','diagnostics.c','diagnostics.h','command.h',
-                     'knob_calibration.c','knob_calibration.h','lock_codec.c','lock_codec.h','battery_codec.c','battery_codec.h','media_codec.c','media_codec.h']
+                     'knob_calibration.c','knob_calibration.h','lock_codec.c','lock_codec.h','battery_codec.c','battery_codec.h','media_codec.c','media_codec.h','backup_word.c','backup_word.h']
     missing=[n+' ('+side+')' for n in required_shared for side,found in (('firmware',fw_sources),('phone',phone_sources)) if n not in found]
     if missing:raise RuntimeError('required shared source missing: '+', '.join(missing))
     stale=sorted(set(shared_exceptions)-set(common))
@@ -546,6 +546,21 @@ if selected('media-caps'):
         ctest('media-caps-c37',[P/'tests/media_caps_test.c',P/'diagnostics.c'],P,['-DEXPECT_TMG24=1'])
         ctest('media-caps-'+earlier.replace('/','-'),[P/'tests/media_caps_test.c',earlier_dir/'diagnostics.c'],earlier_dir,['-DEXPECT_TMG24=0'])
 else:skip('media-caps',unselected('media-caps'))
+seen.add('backup-caps')
+if selected('backup-caps'):
+    # The backup status word (caps bit 17): this tree's decoder takes a bit-17 status, with and without the word, and the newest
+    # released phone's (git show app/cN:ios-addon/diagnostics.{c,h}, highest N) refuses it, so the phone goes on before the glasses.
+    def _release_n(tag):
+        m=re.fullmatch(r'app/c(\d+)',tag);return int(m[1]) if m else None
+    _app_tags=[t for t in subprocess.run(['git','-C',ROOT,'tag','-l','app/c*'],capture_output=True,text=True,check=True).stdout.split() if _release_n(t) is not None]
+    if not _app_tags:raise SystemExit('backup-caps: no app/cN tag to compare with')
+    released=max(_app_tags,key=_release_n);released_dir=out/'backup-caps-released';released_dir.mkdir(parents=True,exist_ok=True)
+    for _name in ('diagnostics.c','diagnostics.h','knob_calibration.h'):
+        (released_dir/_name).write_bytes(subprocess.run(['git','-C',ROOT,'show',released+':ios-addon/'+_name],capture_output=True,check=True).stdout)
+    with collect('backup-caps',lambda:'backup-caps: PASS (this tree accepts a bit-17 status, '+released+' refuses it)'):
+        ctest('backup-caps-this',[P/'tests/backup_caps_test.c',P/'diagnostics.c'],P,['-DEXPECT_BACKUP=1'])
+        ctest('backup-caps-'+released.replace('/','-'),[P/'tests/backup_caps_test.c',released_dir/'diagnostics.c'],released_dir,['-DEXPECT_BACKUP=0'])
+else:skip('backup-caps',unselected('backup-caps'))
 test('runtime-status',['tests/TDRuntimeTests.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','knob_calibration.c'])
 # The old tmg5-native-status run re-ran the frozen TMG5 copy of native_status_host_test.py; with one firmware tree it would repeat tmg4-native-status exactly, so it is dropped.
 test('voice-tts',['VoiceTTSTests.m','VoiceTTSText.m'])

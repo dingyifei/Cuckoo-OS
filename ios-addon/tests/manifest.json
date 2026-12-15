@@ -474,6 +474,10 @@
     "tests/MusicPanelTests.m": {
       "status": "run",
       "group": "music-panel"
+    },
+    "tests/backup_caps_test.c": {
+      "status": "run",
+      "group": "backup-caps"
     }
   }
 }
