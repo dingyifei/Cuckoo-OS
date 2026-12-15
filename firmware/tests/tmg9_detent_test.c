@@ -79,7 +79,7 @@ static void status_pairing(void){
  /* Older builds never claim bit 10, and bit 11 is unknown everywhere. */
  s.build=TD_BUILD_TMG5;s.caps=TD_CAPS_TMG5|TD_CAP_KNOB_DETENT;s.detent=400;assert(!td_encode(&s,wire,sizeof wire));
  s.build=TD_BUILD_TMG4;s.caps=TD_CAPS_ALL|TD_CAP_KNOB_DETENT;assert(!td_encode(&s,wire,sizeof wire));
- s.build=TD_BUILD_TMG6;s.caps=TD_CAPS_TMG24|(1u<<16);assert(!td_encode(&s,wire,sizeof wire));   /* TMG24: bit 15 is TD_CAP_PHONE_MEDIA; bit 16 is still unknown */
+ s.build=TD_BUILD_TMG6;s.caps=TD_CAPS_TMG24|(TD_BITS_KNOWN+1u);assert(!td_encode(&s,wire,sizeof wire));   /* the first bit past the list (firmware/status-bits.json) is unknown */
  s.caps=TD_CAPS_TMG24;assert(td_encode(&s,wire,sizeof wire));
  s.caps=TD_CAPS_TMG19;assert(td_encode(&s,wire,sizeof wire));   /* TMG19 glasses' caps still decode on a TMG20 phone */
  /* td_sample (what the diagnostics core emits for a TMG6-build sample) is a TMG9 sample with the default D, and it decodes. */
