@@ -122,7 +122,36 @@ static NSString *OpOf(NSString *inside){   // the op of a TMQCommand initialiser
 }
 static NSString *Scanned;   // the file being scanned: TMQ_REMOTE is allowed in MediaRemote.m only
 static BOOL QueryOrCounters(NSString *op){return [op isEqual:@"TMQ_QUERY"]||[op isEqual:@"TMQ_COUNTERS"]||([op isEqual:@"TMQ_REMOTE"]&&[Scanned isEqual:@"MediaRemote.m"]);}
+// The calls of TIOMediaRemoteSend in code, counted as an identifier whatever the spacing ("TIOMediaRemoteSend (c, o)" and a
+// line break before the parenthesis count too; a longer name does not).
+static NSUInteger RemoteAsks(NSString *code){
+ static NSRegularExpression *re;static dispatch_once_t once;dispatch_once(&once,^{re=[NSRegularExpression regularExpressionWithPattern:@"\\bTIOMediaRemoteSend\\b" options:0 error:nil];});
+ return [re numberOfMatchesInString:code options:0 range:NSMakeRange(0,code.length)];
+}
+// Every change of the op field of TMQCommand `name` in text that is not a plain assignment of QUERY or COUNTERS (REMOTE in
+// MediaRemote.m): a compound assignment (+=, -=, |=, <<= and the rest), ++ or -- on either side, or any other value. nil when none.
+static NSString *OpChange(NSString *text,NSString *name){
+ NSString *n=[NSRegularExpression escapedPatternForString:name];NSRange all=NSMakeRange(0,text.length);
+ NSString *field=[NSString stringWithFormat:@"\\b%@\\s*(?:\\.|->)\\s*op\\b",n];
+ for(NSString *pattern in @[[field stringByAppendingString:@"\\s*(?:[-+*/%|&^]|<<|>>)=(?!=)"],[field stringByAppendingString:@"\\s*(?:\\+\\+|--)"],
+                             [@"(?:\\+\\+|--)\\s*" stringByAppendingString:field]]){
+  NSTextCheckingResult *m=[[NSRegularExpression regularExpressionWithPattern:pattern options:0 error:nil] firstMatchInString:text options:0 range:all];
+  if(m)return [text substringWithRange:m.range];
+ }
+ NSString *assign=[field stringByAppendingString:@"\\s*=(?!=)\\s*([^;,)}]+)"];
+ for(NSTextCheckingResult *a in [[NSRegularExpression regularExpressionWithPattern:assign options:0 error:nil] matchesInString:text options:0 range:all]){
+  NSString *op=[[text substringWithRange:[a rangeAtIndex:1]] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  if(!QueryOrCounters(op))return op;
+ }
+ return nil;
+}
 static void NoSetRule(const char *dir){
+ // The hardened patterns' own cases (C38 review lens-keys-row-5): each evasion is found, the plain forms pass.
+ Scanned=@"MediaSwitch.m";
+ for(NSString *bad in @[@"q.op-=2;",@"q.op += 1;",@"q.op|=TMQ_SET;",@"q->op <<= 1;",@"q.op++;",@"q.op --;",@"++q.op;",@"-- q->op;",@"q.op=TMQ_SET;",@"q.op = 2;"])CHECK(OpChange(bad,@"q")!=nil);
+ for(NSString *good in @[@"q.op=TMQ_QUERY;",@"q.op = TMQ_COUNTERS;",@"if(q.op==TMQ_SET)return;",@"x=q.op;",@"q.option=3;",@"qq.op=2;"])CHECK(OpChange(good,@"q")==nil);
+ CHECK(RemoteAsks(@"TIOMediaRemoteSend (c, o)")==1&&RemoteAsks(@"TIOMediaRemoteSend\n(c,o)")==1&&RemoteAsks(@"x=TIOMediaRemoteSend;")==1&&RemoteAsks(@"TIOMediaRemoteSendX(c)")==0&&RemoteAsks(@"MyTIOMediaRemoteSend(c)")==0);
+ Scanned=nil;
  // The magic check's own cases: a comment naming the record is fine; each written form is found.
  CHECK(!HasMagic(Code(@"/* \"TMQ1\" op 2 */ x=1; // memcpy(out, \"TMQ1\", 4)\nTMQ1 op 2"))&&!HasMagic(Code(@"s=\"//\"; t='\"'; /* \"TMQ1\" */")));
  for(NSString *bad in @[@"memcpy(out, \"TMQ1\", 4);",@"static const char m[4] = {'T','M','Q','1'};",@"uint8_t m[]={0x54,0x4D,0x51,0x31};",@"put32(out,0x31514D54);",
@@ -141,7 +170,7 @@ static void NoSetRule(const char *dir){
   if([text containsString:@"TMQ_SET"]||[text containsString:@"TIOMediaSwitchSet"]){fprintf(stderr,"SET reference in %s\n",rel.UTF8String);CHECK(0);}
   // TMG25 op 3 (C38): the remote link is asked only from the player's two places, a lens key (origin lens) and a phone button
   // (origin phone), and Toggle is named in no code outside the codec (the lens and the row ask for Play or Pause explicitly).
-  NSString *code=Code(text);NSUInteger asks=[code componentsSeparatedByString:@"TIOMediaRemoteSend("].count-1;if(asks)relays[rel]=@(asks);
+  NSString *code=Code(text);NSUInteger asks=RemoteAsks(code);if(asks)relays[rel]=@(asks);
   if([code containsString:@"TMQ_RC_TOGGLE"]){fprintf(stderr,"Toggle named in the code of %s\n",rel.UTF8String);CHECK(0);}
   if([rel isEqual:@"MusicPlayer.m"])CHECK([code containsString:@"TIOMediaRemoteSend(command,TMQ_FROM_LENS)"]&&[code containsString:@"TIOMediaRemoteSend(command,TMQ_FROM_PHONE)"]);
   if([code containsString:@"[Remote() send:"]&&![rel isEqual:@"MediaRuntime.m"]){fprintf(stderr,"the remote link driven from %s\n",rel.UTF8String);CHECK(0);}
@@ -150,11 +179,8 @@ static void NoSetRule(const char *dir){
   for(NSTextCheckingResult *m in [declared matchesInString:text options:0 range:all]){
    NSString *name=[text substringWithRange:[m rangeAtIndex:1]];
    if([m rangeAtIndex:3].location!=NSNotFound){commands++;NSString *op=OpOf([text substringWithRange:[m rangeAtIndex:3]]);if(!QueryOrCounters(op)){fprintf(stderr,"TMQCommand %s in %s built with op %s\n",name.UTF8String,rel.UTF8String,op.UTF8String);CHECK(0);}}
-   NSString *assign=[NSString stringWithFormat:@"\\b%@\\s*(?:\\.|->)\\s*op\\s*=(?!=)\\s*([^;,)}]+)",[NSRegularExpression escapedPatternForString:name]];
-   for(NSTextCheckingResult *a in [[NSRegularExpression regularExpressionWithPattern:assign options:0 error:nil] matchesInString:text options:0 range:all]){
-    NSString *op=[[text substringWithRange:[a rangeAtIndex:1]] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if(!QueryOrCounters(op)){fprintf(stderr,"TMQCommand %s in %s given op %s\n",name.UTF8String,rel.UTF8String,op.UTF8String);CHECK(0);}
-   }
+   NSString *change=OpChange(code,name);
+   if(change){fprintf(stderr,"TMQCommand %s in %s given op %s\n",name.UTF8String,rel.UTF8String,change.UTF8String);CHECK(0);}
   }
   for(NSTextCheckingResult *m in [literal matchesInString:text options:0 range:all]){
    commands++;NSString *op=OpOf([text substringWithRange:[m rangeAtIndex:1]]);if(!QueryOrCounters(op)){fprintf(stderr,"(TMQCommand) in %s built with op %s\n",rel.UTF8String,op.UTF8String);CHECK(0);}
