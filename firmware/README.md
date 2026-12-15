@@ -8,12 +8,13 @@ Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/O
 
 ## Embedded Bluetooth controller file (not in any release)
 
-Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. After a failed update the glasses can run 1.0.6.11 again with another version's file in the resource partition; stock then restarts for ever, without Bluetooth. `src/btc-fallback-v1` ends that loop.
+Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. After a failed update the glasses can run 1.0.6.11 again with another version's file in the resource partition; stock then restarts for ever, without Bluetooth. `src/btc-fallback-v1` is meant to end that loop. It has been linked and run only in EMU-ONLY images in the emulator (queue jobs `lane-g-btcfb-*`), never on glasses, and no released phone build reads its status bit.
 
-- `build.py` takes the file (632,384 bytes) from the pinned stock ZIP and links it at the end of the module's `.rodata`. It stops on any other size or SHA-256. The file is never in the tree. The audit checks that the AP holds it exactly once.
+- `build.py` takes the file (632,384 bytes) from the pinned stock ZIP and links it at the end of the module's `.rodata`. It stops on any other size or SHA-256. The file is never in the tree. The audit checks that the AP holds it exactly once. Both happen only when the sources list in `build-inputs.json` names `btc-fallback-v1/btc_fallback.c`.
 - The one edit (`Call site btc_load_failed`) replaces the failure log call in stock's loader. Stock's own checks run first, unchanged. A start with a good file runs none of our code (`tests/btc_image_test.py`).
-- After a failure the module logs stock's line, copies the embedded file to stock's buffer and runs the same checks on it. If they fail too, stock fails as before. Nothing is written to storage.
-- While a start runs on the embedded file, the status carries bit 18 (`TD_STATE_OWN_BTC`). A phone that does not know the bit refuses the whole status during such a start, so the phone build that knows it goes on first.
+- When the NAND itself did not start, stock's error goes back unchanged, and stock asserts and restarts as before.
+- After any other failure the module logs stock's line, copies the embedded file to stock's buffer and runs the same checks on it. If they fail too, stock fails as before. Nothing is written to storage.
+- While a start runs on the embedded file, the status carries bit 18 (`TD_STATE_OWN_BTC`). A phone that does not know the bit refuses the whole status during such a start, so the phone build that knows it goes on first. Every status bit is listed once in `status-bits.json`; take the next free bit there.
 
 ## Current release: TMG25
 
