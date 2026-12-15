@@ -10,7 +10,6 @@
 #if TIO_WIRE_LOG
 #import "WireLog.h"
 #import "MusicPlayer.h"
-#import "SpotifyAuth.h"
 #endif
 /* The app's switch link and feed. Before the glasses' first reply the switch reads on. C38 keeps no copy of it on the phone:
  * C37's copy (TurboMediaAnyAppV1) decided the source before that reply, and a stored off stopped the status asks after a
@@ -497,7 +496,6 @@ NSArray<NSArray<NSString *> *> *TIOMediaWireLogRows(void){
  TMPlayer *player=TMPlayer.shared;
  NSString *source=player.benchActive?@"demo: test song is active":
                   player.glassesSource?@"glasses: the phone's any-app song is selected":
-                  TMSpotifyAuth.shared.signedIn&&player.song?@"Spotify signed in: Spotify playback is selected":
                   @"none: no song is selected";
  NSArray *base=@[@[@"Feed latch",whys[d[@"why"]]],
           @[@"Feed status asks",[d[@"asking"]boolValue]?[NSString stringWithFormat:@"asking, next in %.0f s",[d[@"nextAsk"]doubleValue]]:@"not asking"],

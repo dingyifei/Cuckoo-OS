@@ -9,7 +9,6 @@
 // MusicPlayer.m and NativeNavigationUI.m compile unchanged against tests/shims/UIKit/UIKit.h.
 #import "MusicPlayer.h"
 #import "MusicBridge.h"
-#import "SpotifyAPI.h"
 #import <objc/runtime.h>
 #import "NativeNavigationUI.h"
 #import "NativeNavigation.h"
@@ -47,14 +46,14 @@ NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
 id TIOProtocolPlugin(void){return Plugin;}
 NSString *TIOProtocolDevice(void){return @"peer";}
 void TDPDiagConfigure(NSURL *url){(void)url;}
-// Music from any app (MediaRuntime.m) is not linked here: the glasses report no TD_CAP_PHONE_MEDIA, so Spotify alone feeds the player.
+// Music from any app (MediaRuntime.m) is not linked here: the feed is faked by FeedTrack below, the player's only song source.
 static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSDictionary *FeedTrack;
 BOOL TIOMediaSourceAvailable(void){return FeedTrack!=nil;}
 NSDictionary *TIOMediaSwitchStatus(void){return @{};}
 BOOL TIOMediaSupported(void){return NO;}
-static unsigned RemoteAsked;   // TMG25 op 3 (MediaRemote.h): a Spotify page and the demo song never ask for one
+static unsigned RemoteAsked;   // TMG25 op 3 (MediaRemote.h): the empty page and the demo song never ask for one
 BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){RemoteAsked++;return YES;}
 NSNotificationName const TIOMediaRemoteDidAnswerNotification=@"TIOMediaRemoteDidAnswer";
 BOOL TIOMediaRemoteAllows(uint8_t command){return YES;}
@@ -360,13 +359,13 @@ static void BenchTests(void){
  assert([[NSString stringWithUTF8String:text] isEqual:TGBLyricRows(fixture)[0][@"text"]]);
  tm_text(GM,1,text,sizeof text);assert(!strcmp(text,"Hold on to the light"));
  assert(tm_position(GM,Tick32())>=TGB_LYRIC_POSITION_MS-200&&tm_position(GM,Tick32())<TGB_LYRIC_POSITION_MS+1500);   // paused near 0:05
- // The glasses' play and pause keys move the demo clock and never reach Spotify (no state, no network, no poll).
+ // The glasses' play and pause keys move the demo clock and never leave the phone (no op 3, no network).
  uint32_t sid=GM->sid,gen=GM->generation;
  Route(MusicReply(TM_PLAY,TM_OK,1,sid,gen,0,61));assert(SpinUntil(2,^BOOL{return player.playing;}));
  Route(MusicReply(TM_PAUSE,TM_OK,1,sid,gen,0,62));assert(SpinUntil(2,^BOOL{return !player.playing;}));
  Route(MusicReply(TM_NEXT,TM_OK,1,sid,gen,0,63));Route(MusicReply(TM_PREV,TM_OK,1,sid,gen,0,64));Spin(0.3);
  assert(player.benchActive&&[player.song[@"name"] isEqual:@"Demo song"]);
- [player play:YES];[player step:1];[player seek:30];Spin(0.2);assert(!player.playing&&[player.status isEqual:TIOText(@"music.status.paused")]&&player.position<10);   // the Music panel's own controls do nothing while the demo is up
+ [player play:YES];[player step:1];Spin(0.2);assert(!RemoteAsked&&!player.playing&&[player.status isEqual:TIOText(@"music.status.paused")]&&player.position<10);   // the Music panel's own controls do nothing while the demo is up
  // TM_RESUME (the glasses reopened the page) shows the demo song again.
  unsigned opens=MusicOps[TM_OPEN];Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,65));
  assert(SpinUntil(3,^BOOL{return MusicOps[TM_OPEN]==opens+1&&GM->active&&!TMMusicFileInFlight();}));
@@ -396,25 +395,14 @@ static void BenchTests(void){
  printf("  test bench song: lyric rows clipped to 240 B on the glasses, play/pause local, RESUME reopens, stop closes, OTA stage blocks\n");
 }
 
-@interface NextFixture:NSObject
-@property(nonatomic) unsigned calls;
-@end
-@implementation NextFixture
-- (BOOL)signedIn{return YES;}
-- (NSString *)clientID{return @"fixture";}
-- (double)backoffUntil{return 0;}
-- (void)player:(void(^)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval))done{done(nil,TMSpotifyOK,0);}
-- (void)next:(void(^)(TMSpotifyErrorKind,NSTimeInterval))done{self.calls++;done(TMSpotifyOK,0);}
-@end
-static void SpotifyNext(void){
- ResetGlasses();TB=nil;NextFixture *f=[NextFixture new];
- Method api=class_getClassMethod(TMSpotifyAPI.class,@selector(shared)),auth=class_getClassMethod(TMSpotifyAuth.class,@selector(shared));
- IMP fake=imp_implementationWithBlock(^id(id cls){return f;});IMP oldApi=method_setImplementation(api,fake),oldAuth=method_setImplementation(auth,fake);
- TMPlayer *p=TMPlayer.shared;p.glasses=YES;assert(SpinUntil(2,^BOOL{return GM->active&&!TMMusicFileInFlight();}));Spin(.5);
- unsigned clocks=MusicOps[TM_CLOCK];Route(MusicReply(TM_NEXT,TM_OK,3,GM->sid,GM->generation,0,377));
+// T7: lens keys on the empty page (no song from the glasses): NEXT is acknowledged by the next CLOCK and asks for no op 3, and
+// nothing else plays it (C38: the Spotify Web API is gone).
+static void EmptyPageKeys(void){
+ ResetGlasses();TB=nil;FeedTrack=nil;
+ TMPlayer *p=TMPlayer.shared;p.glasses=YES;assert(SpinUntil(2,^BOOL{return GM->active&&!TMMusicFileInFlight();}));Spin(.5);assert(!p.song);
+ unsigned clocks=MusicOps[TM_CLOCK];RemoteAsked=0;Route(MusicReply(TM_NEXT,TM_OK,3,GM->sid,GM->generation,0,377));
  BOOL ack=SpinUntil(.3,^BOOL{return GM->event_ack==377;});
- printf("T7 Spotify NEXT: calls %u, CLOCK acks %d, op 3 asked %u\n",f.calls,ack,RemoteAsked);assert(f.calls==1&&ack&&MusicOps[TM_CLOCK]==clocks+1&&!RemoteAsked);
- method_setImplementation(api,oldApi);method_setImplementation(auth,oldAuth);
+ printf("T7 empty page NEXT: CLOCK acks %d, op 3 asked %u\n",ack,RemoteAsked);assert(ack&&MusicOps[TM_CLOCK]==clocks+1&&!RemoteAsked&&!p.song);
 }
 static void FeedSong(NSString *title){
  FeedTrack=@{@"title":title,@"artist":@"",@"album":@"",@"duration_ms":@42000,@"progress_ms":@0,@"playing":@YES,@"rate":@1};
@@ -445,7 +433,7 @@ int main(int argc,char **argv){@autoreleasepool{
  puts("session pump interleaving");SessionTests();
  puts("music bridge BUSY / NO_SESSION");BridgeTests();
  puts("navigation + music end to end");EndToEnd();
- puts("glasses test bench demo song");BenchTests();SpotifyNext();ExplicitRecovery();
+ puts("glasses test bench demo song");BenchTests();EmptyPageKeys();ExplicitRecovery();
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music while navigating: showOnGlasses with an active session, BUSY/NO_SESSION rest, one file in flight, STOP and urgent UPDATE never yield");

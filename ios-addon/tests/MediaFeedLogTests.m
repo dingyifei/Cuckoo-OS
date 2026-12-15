@@ -8,20 +8,14 @@
 #import "MediaRemote.h"
 
 /* Only the three source-selection properties the diagnostics read. */
-static BOOL Demo,GlassesSong,SignedIn;
+static BOOL Demo,GlassesSong;
 @interface TMPlayer:NSObject
 @end
 @implementation TMPlayer
 + (instancetype)shared{static TMPlayer *p;return p?: (p=[self new]);}
 - (BOOL)benchActive{return Demo;}
 - (BOOL)glassesSource{return GlassesSong;}
-- (NSDictionary *)song{return (GlassesSong||SignedIn)?@{}:nil;}
-@end
-@interface TMSpotifyAuth:NSObject
-@end
-@implementation TMSpotifyAuth
-+ (instancetype)shared{static TMSpotifyAuth *a;return a?: (a=[self new]);}
-- (BOOL)signedIn{return SignedIn;}
+- (NSDictionary *)song{return GlassesSong||Demo?@{}:nil;}
 @end
 
 static NSMutableArray<NSDictionary *> *Notes;
@@ -356,14 +350,16 @@ int main(void){
   }
   printf("empty track forms cleared: %u/2\n",cleared);CHECK(cleared==2);
 
-  NSArray *sources=@[@"none",@"glasses",@"Spotify signed in",@"demo"];
+  // The player's song: none, the glasses' (any app, the only source since C38) or the test bench's demo.
+  NSArray *sources=@[@"none",@"glasses",@"demo"];
   unsigned matched=0;
-  for(unsigned k=0;k<4;k++){
-   Demo=k==3;SignedIn=k>=1;GlassesSong=k==1||k==3;
+  for(unsigned k=0;k<3;k++){
+   Demo=k==2;GlassesSong=k==1;
    NSString *row=ByLabel(TIOMediaWireLogRows())[@"Feed player"];
    if([row hasPrefix:[sources[k] stringByAppendingString:@": "]]&&row.length>[sources[k] length]+2)matched++;
   }
-  printf("Feed player sources with reason: %u/4\n",matched);CHECK(matched==4);
+  Demo=GlassesSong=NO;
+  printf("Feed player sources with reason: %u/3\n",matched);CHECK(matched==3);
 
   SetDevice(@"peer-stopped");Status(tmg24);TIOMediaRefresh();AnswerLive(TMR_LIVE_INSTALLED);
   NSUInteger reads=Requests();TMNRecord track={.kind=TMN_TRACK,.pages=1,.generation=99,.text_pages={1,0,0}};

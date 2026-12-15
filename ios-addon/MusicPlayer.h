@@ -8,8 +8,8 @@ FOUNDATION_EXPORT BOOL TMMusicPauseForOTA(void);
 FOUNDATION_EXPORT BOOL TMMusicFileInFlight(void);
 FOUNDATION_EXPORT BOOL TMMusicFileWaiting(void);
 FOUNDATION_EXPORT void TMMusicPauseForVoice(void);
-// Home's Music tile: @{@"musicPlaying":@(BOOL)} while the player follows a song (it asks Spotify every 3 s while the Music
-// page is open or the glasses show the song), else nil: a song read earlier may have changed since. Never makes the player.
+// Home's Music tile: @{@"musicPlaying":@(BOOL)} while the player follows a song from the glasses' feed (the feed not stopped),
+// else nil: a song read earlier may have changed since. Never makes the player.
 FOUNDATION_EXPORT NSDictionary *TMMusicHubFacts(void);
 /* The Album covers setting (NSUserDefaults, YES unless the user turned it off): covers for songs from the glasses. */
 FOUNDATION_EXPORT NSString *const TMMusicCoversKey;
@@ -26,29 +26,29 @@ FOUNDATION_EXPORT NSNotificationName const TMPlayerControlDidChangeNotification;
 @property(nonatomic,readonly) NSString *status,*bridgeStatus;
 @property(nonatomic) NSInteger mode;
 @property(nonatomic) BOOL glasses,panelVisible;
-/* TMG24 music from any app: the song comes from the glasses (AMS) when the glasses' switch is on and the phone song is
- * selected. The cover comes from the album-cover lookup (CoverLookup.h) while covers is on. The phone's controls row shows for
- * it only while the glasses take remote commands (glassesControls, TMG25: MediaRemote.h); play: and step: then go to the
- * glasses as op 3 with origin phone. */
+/* The song comes from the glasses (AMS: music from any app on this iPhone, TMG24 and later), the only song source. The cover
+ * comes from the album-cover lookup (CoverLookup.h) while covers is on. The phone's controls row shows for it only while the
+ * glasses take remote commands (glassesControls, TMG25: MediaRemote.h); play: and step: then go to the glasses as op 3 with
+ * origin phone. */
 @property(nonatomic,readonly) BOOL glassesSource;
 /* A song from the glasses, and these glasses answered op 3 on this link. */
 @property(nonatomic,readonly) BOOL glassesControls;
-/* The controls row's button for previous (-1), play or pause (0) and next (1) can be pressed: always for a Spotify song; for a
- * glasses song when no command is out and the iPhone's known list does not exclude the command. */
+/* The controls row's button for previous (-1), play or pause (0) and next (1) can be pressed: a glasses song, no command out, and
+ * the iPhone's known list does not exclude the command. NO for anything else. */
 - (BOOL)controlEnabled:(NSInteger)which;
 /* Play or pause as the row shows it: the song's state, except that a phone button's Play or Pause on a glasses song shows at
  * once and is rolled back when the glasses do not take it or the song has not followed 3 s after the iPhone accepted it. */
 @property(nonatomic,readonly) BOOL shownPlaying;
-/* Album covers for songs from the glasses (TMMusicCoversKey, on by default). Spotify's covers do not depend on it. */
+/* Album covers for songs from the glasses (TMMusicCoversKey, on by default). */
 @property(nonatomic) BOOL covers;
+/* The controls row: a glasses song's Play or Pause (play:) and Next or Previous (step:) as op 3; nothing for anything else. */
 - (void)play:(BOOL)value;
 - (void)step:(NSInteger)delta;
-- (void)seek:(double)seconds;
 - (void)showOnGlasses;
 - (void)hideGlasses;
 - (void)refreshNow;
 // Glasses test bench fixture (ds3 p2). Shows a made-up song on the glasses' music page through the normal TMU1 bridge. While it is up
-// the Spotify poll is off and the glasses' play/pause keys act on the demo song only. Only an OTA firmware stage blocks it (NO, status set).
+// the glasses' feed is not followed and the glasses' play/pause keys act on the demo song only. Only an OTA firmware stage blocks it (NO, status set).
 @property(nonatomic,readonly) BOOL benchActive;
 - (BOOL)benchShowTitle:(NSString *)title artist:(NSString *)artist playing:(BOOL)playing positionMs:(uint32_t)position durationMs:(uint32_t)duration lyrics:(NSArray *)lyrics;
 - (void)benchStop;

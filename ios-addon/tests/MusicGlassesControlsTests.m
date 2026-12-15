@@ -12,9 +12,7 @@
 #import "MusicPlayer.h"
 #import "MusicBridge.h"
 #import "MediaRemote.h"
-#import "SpotifyAPI.h"
 #import "MusicLyrics.h"
-#import "SpotifyAuth.h"
 #import "CoverLookup.h"
 #import "TIOLanguage.h"
 #import <objc/runtime.h>
@@ -64,13 +62,6 @@ BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){if(Support!=TIOMediaRemo
 BOOL TIOMediaRemoteAllows(uint8_t command){return (Mask>>command)&1u;}
 NSDictionary *TIOMediaRemoteState(void){return @{@"support":@(Support),@"busy":@(Out)};}
 
-@interface FakeSpotify:NSObject
-@end
-@implementation FakeSpotify
-- (BOOL)signedIn{return NO;}
-- (NSString *)clientID{return @"fixture";}
-- (double)backoffUntil{return 0;}
-@end
 @interface QuietLyrics:TMLyrics
 @end
 @implementation QuietLyrics
@@ -113,8 +104,6 @@ int main(int argc,char **argv){@autoreleasepool{
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
  NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;[defaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [defaults setBool:NO forKey:TMMusicCoversKey];   // this group is about the controls: no cover lookup
- FakeSpotify *spotify=[FakeSpotify new];
- for(Class cls in @[TMSpotifyAuth.class,TMSpotifyAPI.class])method_setImplementation(class_getClassMethod(cls,@selector(shared)),imp_implementationWithBlock(^id(id r){return spotify;}));
  QuietLyrics *lyrics=[[QuietLyrics alloc]initWithHTTP:^(NSURLRequest *r,TMHTTPDone d){abort();}];
  method_setImplementation(class_getClassMethod(TMLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id r){return lyrics;}));
  Asked=[NSMutableArray new];Announced=[NSMutableArray new];
@@ -168,7 +157,7 @@ int main(int argc,char **argv){@autoreleasepool{
  for(NSArray *a in Asked){CHECK([a[1] isEqual:@(TMQ_FROM_PHONE)]&&![a[0] isEqual:@(TMQ_RC_TOGGLE)]);}
  // 8. A song that is not from the glasses (here: none) sends no op 3 from the buttons.
  OwnerTime+=20;Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(0.05);
- NSUInteger asked=Asked.count;CHECK(!player.glassesSource&&!player.glassesControls);[player play:YES];[player step:1];Spin(0.02);CHECK(Asked.count==asked);
+ NSUInteger asked=Asked.count;CHECK(!player.glassesSource&&!player.glassesControls&&![player controlEnabled:-1]&&![player controlEnabled:0]&&![player controlEnabled:1]);[player play:YES];[player step:1];Spin(0.02);CHECK(Asked.count==asked);
  printf("TMG25: %lu op 3 from the buttons (Play, Pause, Next, Previous; never Toggle), symbol rolled back on a refusal, %lu announcements\n",(unsigned long)Asked.count,(unsigned long)Announced.count);
  [defaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];[NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  printf("music-glasses-controls: PASS (%u checks)\n",Checks);

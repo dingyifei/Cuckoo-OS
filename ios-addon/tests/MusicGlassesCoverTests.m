@@ -5,16 +5,14 @@
 // covers switch, off, sends nothing for a song never looked up, stops a lookup that is out before its next request, and
 // keeps a cover made after it went off from being shown or sent; it takes a shown cover back with a new generation and
 // looks the song up when turned on again; a cover made for a song that was replaced meanwhile is dropped; a title the
-// glasses cut finds its cover; a song Spotify owns never asks Apple; a failure brings one retry (20 s, or 60 s after Apple's
+// glasses cut finds its cover; a failure brings one retry (20 s, or 60 s after Apple's
 // rate limit) and then stops. Last, the bridge sends a late cover as 6 COVER packets and never a second cover in one
 // generation.
-// No request reaches the network: the cover lookup runs on the fake transport below, the Spotify cover path on a local
-// fixture, and nothing links MusicHTTP.m. MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h.
+// No request reaches the network: the cover lookup runs on the fake transport below, the app's own transport fails the test if
+// anything asks it, and nothing links MusicHTTP.m. MusicPlayer.m compiles unchanged against tests/shims/UIKit/UIKit.h.
 #import "MusicPlayer.h"
 #import "MusicBridge.h"
-#import "SpotifyAPI.h"
 #import "MusicLyrics.h"
-#import "SpotifyAuth.h"
 #import "CoverLookup.h"
 #import "TIOLanguage.h"
 #import <objc/runtime.h>
@@ -62,22 +60,9 @@ uint32_t TDGlassesCaps(void){return TD_CAPS_TMG24;}
 NSDictionary *TIOMediaNowPlaying(void){return Now;}
 
 static NSData *PNG(void){return [[NSData alloc]initWithBase64EncodedString:@"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIdTEGAAG+AM2Uq7eAAAAAAElFTkSuQmCC" options:0];}
-// The Spotify cover path's transport: only the local fixture host.
-TMHTTP TMDefaultHTTP(void){return ^(NSURLRequest *req,TMHTTPDone done){
- if(![req.URL.host isEqual:@"cover.invalid"]){fprintf(stderr,"FAIL: the Spotify transport was asked for %s\n",req.URL.host.UTF8String);abort();}
- dispatch_async(dispatch_get_main_queue(),^{done(PNG(),[[NSHTTPURLResponse alloc]initWithURL:req.URL statusCode:200 HTTPVersion:nil headerFields:nil],nil);});
-};}
+// The app's own transport: nothing here may ask it (the lookup below has its fake).
+TMHTTP TMDefaultHTTP(void){return ^(NSURLRequest *req,TMHTTPDone done){fprintf(stderr,"FAIL: the app's transport was asked for %s\n",req.URL.host.UTF8String);abort();};}
 
-// Spotify, signed out unless a step signs in.
-static BOOL SignedIn;static NSDictionary *Spotify;
-@interface FakeSpotify:NSObject
-@end
-@implementation FakeSpotify
-- (BOOL)signedIn{return SignedIn;}
-- (NSString *)clientID{return @"fixture";}
-- (double)backoffUntil{return 0;}
-- (void)player:(void(^)(NSDictionary *,TMSpotifyErrorKind,NSTimeInterval))done{done(Spotify,TMSpotifyOK,0);}
-@end
 // Lyrics: answered at once with none, so only the cover is under test.
 @interface QuietLyrics:TMLyrics
 @end
@@ -177,8 +162,6 @@ int main(int argc,char **argv){@autoreleasepool{
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  Searches=[NSMutableArray new];Images=[NSMutableArray new];Catalog=[NSMutableDictionary new];Failing=[NSMutableDictionary new];Slow=[NSMutableDictionary new];
- FakeSpotify *spotify=[FakeSpotify new];
- for(Class cls in @[TMSpotifyAuth.class,TMSpotifyAPI.class])method_setImplementation(class_getClassMethod(cls,@selector(shared)),imp_implementationWithBlock(^id(id r){return spotify;}));
  QuietLyrics *lyrics=[[QuietLyrics alloc]initWithHTTP:^(NSURLRequest *r,TMHTTPDone d){abort();}];
  method_setImplementation(class_getClassMethod(TMLyrics.class,@selector(shared)),imp_implementationWithBlock(^id(id r){return lyrics;}));
  TMCoverLookup *apple=FakeApple();
@@ -241,14 +224,6 @@ int main(int argc,char **argv){@autoreleasepool{
  searches=Searches.count;images=Images.count;player.covers=YES;CHECK(Settle(^BOOL{return player.cover!=nil;}));
  CHECK(Searches.count==searches&&Images.count==images);   // from the caches: no request
  printf("4-6 switch: off sends nothing, on looks up the song, off takes a shown cover back with a new generation\n");
-
- // 7. A song Spotify owns (signed in, Spotify playing the same song) uses Spotify's cover and never asks Apple.
- SignedIn=YES;Spotify=@{@"id":@"sp1",@"type":@"track",@"title":@"Spotify Song",@"artist":@"Example Artist",@"album":@"Album",@"duration_ms":@200000,
-                        @"playing":@YES,@"progress_ms":@0,@"image":[NSURL URLWithString:@"https://cover.invalid/image"]};
- searches=Searches.count;Publish(@"Spotify Song",@"Album",200000,0,YES);
- CHECK(Settle(^BOOL{return player.cover!=nil;})&&!player.glassesSource&&[player.song[@"id"] isEqual:@"sp1"]&&Searches.count==searches);
- SignedIn=NO;Spotify=nil;
- printf("7 Spotify-owned song: Spotify's cover, no search\n");
 
  // 8. A network failure: one retry 20 s later (owner clock), then nothing more. A failed search is not cached, so the AMS
  //    updates in between (position, pause) must not ask again: the song is tried once per ticket.

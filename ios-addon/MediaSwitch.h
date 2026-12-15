@@ -53,7 +53,7 @@ void TIOMediaRefresh(void);
 /* The Music page shown (YES) or hidden (NO). While shown and the glasses' last answer is on + WAITING, the switch is queried
  * again every 5 s (MediaRuntime.m). */
 void TIOMediaPageVisible(BOOL visible);
-/* Supported and the switch on: the music player may take the glasses' now playing, signed in to Spotify or not. */
+/* Supported and the switch on: the music player takes the glasses' now playing, its only song source (C38). */
 BOOL TIOMediaSourceAvailable(void);
 /* The complete track and the latest state, or nil without a complete track: title, artist, album (strings), duration_ms,
  * progress_ms (the position now), playing (BOOL), rate (double, signed), generation, truncated (TMN_TRUNC_* bits: the glasses cut
