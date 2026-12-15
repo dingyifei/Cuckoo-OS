@@ -119,6 +119,7 @@ static void Fresh(NSURL *dir, unsigned long long rotate, unsigned long long cap)
 static void TestRedactionMore(void);
 static void TestRedactionBareId(void);
 static void TestRedactionDeviceIdText(void);
+static void TestRedactionIdentifier(void);
 static void TestRedactionIdInsideWords(void);
 static void TestRedaction(void) {
     for (NSString *k in @[@"token", @"accessToken", @"access_token", @"refresh-token", @"Authorization", @"password", @"apiKey", @"API_KEY", @"APIKey",
@@ -169,6 +170,7 @@ static void TestRedaction(void) {
     TestRedactionMore();
     TestRedactionBareId();
     TestRedactionDeviceIdText();
+    TestRedactionIdentifier();
     TestRedactionIdInsideWords();
 }
 
@@ -199,7 +201,7 @@ static void TestRedactionMore(void) {
     assert([TIOWireLogJSON(@"the token count is high, nothing to hide here")  isEqualToString:@"the token count is high, nothing to hide here"]);
 }
 
-// Every identifier in these three tests is made up.
+// Every identifier in these four tests is made up.
 // A value whose key is just "id": in a map of any depth, in JSON carried as text, and as a name inside a text.
 static void TestRedactionBareId(void) {
     for (NSString *k in @[@"id", @"ID", @"Id", @"_id"]) assert(TIOWireLogKeyIsSensitive(k));
@@ -223,6 +225,21 @@ static void TestRedactionDeviceIdText(void) {
             NSString *r = TIOWireLogJSON([NSString stringWithFormat:@"a %@%@AA:BB:CC:DD:EE:FF, then text", n, sep]);
             assert(([r isEqualToString:[NSString stringWithFormat:@"a %@%@<redacted len=17>, then text", n, sep]]));
         }
+}
+// "identifier", as CoreBluetooth prints a peripheral and a central (its own format strings), with the other separators, and as a key.
+static void TestRedactionIdentifier(void) {
+    NSString *u = @"00000000-1111-2222-3333-444444444444";
+    assert(([TIOWireLogJSON([NSString stringWithFormat:@"<CBPeripheral: 0x100200300, identifier = %@, name = Glasses, mtu = 23, state = connected>", u])
+             isEqualToString:@"<CBPeripheral: 0x100200300, identifier = <redacted len=36>, name = Glasses, mtu = 23, state = connected>"]));
+    assert(([TIOWireLogJSON([NSString stringWithFormat:@"<CBCentral: 0x100200300 identifier = %@, MTU = 185>", u]) isEqualToString:@"<CBCentral: 0x100200300 identifier = <redacted len=36>, MTU = 185>"]));
+    for (NSString *sep in @[@"=", @":", @" : ", @": ", @"\":\""])
+        assert(([TIOWireLogJSON([NSString stringWithFormat:@"Identifier%@%@, end", sep, u]) isEqualToString:[NSString stringWithFormat:@"Identifier%@<redacted len=36>, end", sep]]));
+    assert(TIOWireLogKeyIsSensitive(@"identifier") && TIOWireLogKeyIsSensitive(@"Identifier"));
+    assert([TIOWireLogJSON(@{@"p": @[@{@"identifier": u}]})[@"p"][0][@"identifier"] isEqualToString:@"<redacted len=36>"]);
+    NSDictionary *plain = @{@"bundleIdentifier": @"com.example.app", @"identifiers": @3, @"a": @"the identifier is unknown here", @"b": @"bundleIdentifier = com.example.app", @"c": @"reuse-identifier: cell-one"};
+    assert([TIOWireLogJSON(plain) isEqual:plain]);
+    // Known limit, also in the README: a device ID that stands alone in a text has no name to go by and stays.
+    NSString *alone = [NSString stringWithFormat:@"connected to %@ now", u]; assert([TIOWireLogJSON(alone) isEqualToString:alone]);
 }
 // "id" inside a word, or as a word without a value, hides nothing.
 static void TestRedactionIdInsideWords(void) {

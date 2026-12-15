@@ -94,6 +94,8 @@ BOOL TIOWireLogKeyIsSensitive(NSString *key) {
     for (NSString *t in @[@"deviceid", @"accountid", @"userid"]) if ([joined containsString:t]) return YES;
     // A key that is just "id" (id, ID, _id): the stock app passes device identifiers under it. taskId and businessId stay readable.
     if ([joined isEqualToString:@"id"]) return YES;
+    // "identifier" alone: CBPeripheral and CBCentral carry the device's ID under it. bundleIdentifier stays readable.
+    if ([joined isEqualToString:@"identifier"]) return YES;
     // apiKey, sessionKey, secret_key: "key" closing a longer name. keyCode, keyName and keyboard are left alone.
     NSString *last = words.lastObject;
     if (words.count >= 2 && ([last isEqualToString:@"key"] || [last isEqualToString:@"keys"])) return YES;
@@ -170,9 +172,10 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         bearer = [NSRegularExpression regularExpressionWithPattern:@"\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}" options:NSRegularExpressionCaseInsensitive error:nil];
         jwt = [NSRegularExpression regularExpressionWithPattern:@"\\beyJ[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]*" options:0 error:nil];
         // name=value, name: value, "name":"value" and the same with escaped quotes, for names that contain a credential word or an
-        // identifier (device_id, device-id, deviceId), and for a name that is just "id" or "_id" (not valid, grid or task_id).
+        // identifier (device_id, device-id, deviceId), and for a name that is just "id", "_id" or "identifier", as CoreBluetooth
+        // prints it: "<CBPeripheral: 0x…, identifier = <UUID>, name = …>" (not valid, grid, task_id or bundleIdentifier).
         pair = [NSRegularExpression regularExpressionWithPattern:
-            @"((?<![A-Za-z0-9_-])_?id|[A-Za-z0-9_-]*(?:token|secret|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api_?key|app_?key|access_?key|secret_?key|device[_-]?id|account[_-]?id|user[_-]?id|serial(?:_?number)?|mac_?address|uuid)[A-Za-z0-9_-]*)(\\\\?\"?\\s*[:=]\\s*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})"
+            @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|[A-Za-z0-9_-]*(?:token|secret|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api_?key|app_?key|access_?key|secret_?key|device[_-]?id|account[_-]?id|user[_-]?id|serial(?:_?number)?|mac_?address|uuid)[A-Za-z0-9_-]*)(\\\\?\"?\\s*[:=]\\s*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})"
             options:NSRegularExpressionCaseInsensitive error:nil];
     });
     NSString *out = s;
