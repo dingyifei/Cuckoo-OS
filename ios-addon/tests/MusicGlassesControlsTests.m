@@ -182,6 +182,16 @@ int main(int argc,char **argv){@autoreleasepool{
  Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(0.05);
  OwnerTime+=20;Publish(@"Song One",NO);CHECK(player.glassesSource&&!player.playing&&!player.shownPlaying);
  [player play:!player.shownPlaying];CHECK([Asked.lastObject isEqual:Op(TMQ_RC_PLAY,TMQ_FROM_PHONE)]);Answer(TMQ_RC_PLAY,TMQ_FROM_PHONE,TIOMediaRemoteOK);
+ // 7d. The row's buttons through the player (pressControl:, which = the button's tag - 1, MusicControlsRow.m): Previous, Play or
+ //     Pause by what the row shows (both ways), Next; anything else nothing.
+ OwnerTime+=20;NSUInteger asked7d=Asked.count;
+ [player pressControl:-1];Answer(TMQ_RC_PREVIOUS,TMQ_FROM_PHONE,TIOMediaRemoteOK);CHECK([Asked.lastObject isEqual:Op(TMQ_RC_PREVIOUS,TMQ_FROM_PHONE)]);
+ [player pressControl:1];Answer(TMQ_RC_NEXT,TMQ_FROM_PHONE,TIOMediaRemoteOK);CHECK([Asked.lastObject isEqual:Op(TMQ_RC_NEXT,TMQ_FROM_PHONE)]);
+ OwnerTime+=20;BOOL shown=player.shownPlaying;[player pressControl:0];CHECK([Asked.lastObject isEqual:Op(shown?TMQ_RC_PAUSE:TMQ_RC_PLAY,TMQ_FROM_PHONE)]);
+ Answer(shown?TMQ_RC_PAUSE:TMQ_RC_PLAY,TMQ_FROM_PHONE,TIOMediaRemoteFailed);OwnerTime+=20;
+ shown=player.shownPlaying;[player pressControl:0];CHECK([Asked.lastObject isEqual:Op(shown?TMQ_RC_PAUSE:TMQ_RC_PLAY,TMQ_FROM_PHONE)]);
+ Answer(shown?TMQ_RC_PAUSE:TMQ_RC_PLAY,TMQ_FROM_PHONE,TIOMediaRemoteFailed);
+ [player pressControl:2];[player pressControl:-2];CHECK(Asked.count==asked7d+4);
  printf("link drop with Play out: rolled back, the row shows play, one press plays; lens keys not sent: a 3 s note\n");
  // 8. A song that is not from the glasses (here: none) sends no op 3 from the buttons.
  OwnerTime+=20;Now=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(0.05);

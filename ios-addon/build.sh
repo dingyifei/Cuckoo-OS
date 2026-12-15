@@ -269,6 +269,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   MediaFeed.m \
   MediaRuntime.m \
   MusicUI.m \
+  MusicControlsRow.m \
   music.c \
   -framework AVFoundation \
   -framework CoreImage \

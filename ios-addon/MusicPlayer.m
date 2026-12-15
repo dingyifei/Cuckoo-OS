@@ -378,6 +378,10 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
 - (void)step:(NSInteger)delta{
  if(delta&&_fromGlasses&&!_demo)[self glassesCommand:delta>0?TMQ_RC_NEXT:TMQ_RC_PREVIOUS];
 }
+- (void)pressControl:(NSInteger)which{
+ if(which==0)[self play:!self.shownPlaying];   // explicit Play or Pause by what the row shows, never a toggle
+ else if(which==-1||which==1)[self step:which];
+}
 - (void)showOnGlasses{
  // A navigation session no longer blocks music: the glasses answer OPEN with BUSY while the nav page is on screen (the bridge
  // goes quiet and the glasses' Resume reopens), and the file link is shared packet by packet. Only a firmware stage blocks.

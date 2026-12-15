@@ -466,6 +466,10 @@
     "tests/media_caps_test.c": {
       "status": "run",
       "group": "media-caps"
+    },
+    "tests/MusicControlsRowTests.m": {
+      "status": "run",
+      "group": "music-controls-row"
     }
   }
 }

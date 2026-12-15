@@ -237,8 +237,9 @@ def catalyst_test(name,files,argv=(),extra=()):
     seen.add(name)
     if not selected(name):
         skip(name,unselected(name));return
-    catalyst=['xcrun','clang','-target','arm64-apple-ios16.0-macabi','-fobjc-arc','-fmodules',
-        '-framework','Foundation','-framework','UIKit','-I',P]
+    sdk=subprocess.run(['xcrun','--sdk','macosx','--show-sdk-path'],capture_output=True,text=True).stdout.strip()   # Mac Catalyst's UIKit is in the macOS SDK's iOSSupport
+    catalyst=['xcrun','--sdk','macosx','clang','-target','arm64-apple-ios16.0-macabi','-fobjc-arc','-fmodules','-isysroot',sdk,
+        '-iframework',sdk+'/System/iOSSupport/System/Library/Frameworks','-framework','Foundation','-framework','UIKit','-I',P]
     def body():
         run(name+'-build',catalyst+list(extra)+[P/f for f in files]+['-o',out/name])
         with catalyst_lock:
@@ -501,6 +502,7 @@ test('music-cover-lookup',['tests/CoverLookupTests.m','CoverLookup.m'],[P/'tests
 test('music-glasses-cover',['tests/MusicGlassesCoverTests.m','MusicPlayer.m','MusicBridge.m','NativeNavigationUI.m','NativeNavigation.m','TNVTransport.m','TIOGlassesFileTransport.m','nav_runtime.c','music.c','MusicLyrics.m','MusicCover.m','CoverLookup.m','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-framework','Security','-framework','CoreGraphics','-framework','ImageIO'])
 # TMG25 controls on the Music page (C38): a glasses song's buttons through the real MusicPlayer.m on a faked remote link.
 test('music-glasses-controls',['tests/MusicGlassesControlsTests.m','MusicPlayer.m','MusicBridge.m','NativeNavigationUI.m','NativeNavigation.m','TNVTransport.m','TIOGlassesFileTransport.m','nav_runtime.c','music.c','MusicLyrics.m','MusicCover.m','CoverLookup.m','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-framework','Security','-framework','CoreGraphics','-framework','ImageIO'])
+catalyst_test('music-controls-row',['tests/MusicControlsRowTests.m','MusicControlsRow.m'])   # the controls row with the real UIKit (Mac Catalyst): tags 0-2 press -1, 0, 1; updates keep the same buttons
 test('glasses-bench',['tests/GlassesBenchTests.m','GlassesBench.m','card.c'])
 seen.add('bench-layout')
 if selected('bench-layout'):

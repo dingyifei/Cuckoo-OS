@@ -44,6 +44,9 @@ FOUNDATION_EXPORT NSNotificationName const TMPlayerControlDidChangeNotification;
 /* The controls row: a glasses song's Play or Pause (play:) and Next or Previous (step:) as op 3; nothing for anything else. */
 - (void)play:(BOOL)value;
 - (void)step:(NSInteger)delta;
+/* A press on the controls row's button (TMMusicControlsRow, which = tag - 1): -1 Previous, 0 Play or Pause by what the row shows
+ * (shownPlaying, explicit, never a toggle), 1 Next. */
+- (void)pressControl:(NSInteger)which;
 - (void)showOnGlasses;
 - (void)hideGlasses;
 - (void)refreshNow;

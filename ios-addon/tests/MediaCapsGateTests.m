@@ -28,17 +28,27 @@ static void SectionRule(const char *path){
  // the only song source, so no other song has a row). The play/pause button asks for Play or Pause by what the row shows, never
  // a toggle; each button is enabled by the player (no command out, the iPhone's list), and support changes rebuild the sections.
  BOOL statusOnly=[src containsString:@"case TMMusicSectionNowPlaying: return self.glassesSong ? (self.glassesControls ? 3 : 2) : 1;"]&&
-  [src containsString:@"if (!self.glassesSong || (r == 1 && !self.glassesControls)) r = 2;"]&&
+  [src containsString:@"if (!self.glassesSong || (r == 1 && !self.glassesControls)) return 2;"]&&[src containsString:@"r = [self nowPlayingKindOfRow:r];"]&&
   [src containsString:@"- (BOOL)glassesSong { return TMPlayer.shared.glassesSource; }"]&&
   [src containsString:@"- (BOOL)glassesControls { return TMPlayer.shared.glassesControls; }"]&&
   [src containsString:@"0 : [self tableView:self.tableView numberOfRowsInSection:now];"];
- BOOL buttons=[src containsString:@"else if (sender.tag == 1) [TMPlayer.shared play:!TMPlayer.shared.shownPlaying];"]&&
-  [src containsString:@"button.enabled = [player controlEnabled:(NSInteger)i - 1];"]&&[src containsString:@"BOOL playing = player.shownPlaying;"]&&
+ // The row is MusicControlsRow.m's, built once and updated in place: MusicUI.m builds no button of its own, presses go to the
+ // player (pressControl:, which = tag - 1; music-glasses-controls and music-controls-row pin the mapping), the 0.5 s refresh
+ // updates the row instead of reloading it, and a song or status row is reloaded only when what it shows changed.
+ NSRange refreshRange=[src rangeOfString:@"- (void)refreshNowPlayingRows {"],nextMethod=[src rangeOfString:@"\n}\n" options:0 range:NSMakeRange(refreshRange.location,src.length-refreshRange.location)];
+ NSString *refreshBody=refreshRange.location==NSNotFound?@"":[src substringWithRange:NSMakeRange(refreshRange.location,nextMethod.location-refreshRange.location)];
+ BOOL buttons=![src containsString:@"UIButton buttonWithType"]&&![src containsString:@"controlTapped"]&&
+  [src containsString:@"self.controlsRow.pressed = ^(NSInteger which) { [TMPlayer.shared pressControl:which]; };"]&&
+  [src containsString:@"enabled:^BOOL(NSInteger which) { return [player controlEnabled:which]; }];"]&&[src containsString:@"[self.controlsRow showPlaying:player.shownPlaying"]&&
+  [refreshBody containsString:@"[self updateControlsRow];"]&&[refreshBody containsString:@"if (kind == 1) continue;"]&&
+  [refreshBody containsString:@"if (![content isEqual:self.rowContent[@(kind)]])"]&&
+  [src containsString:@"if (stack.superview == cell.contentView) return cell;"]&&
   [src containsString:@"self.glassesControls != self.previousGlassesControls"]&&
   [src containsString:@"UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, announce);"];
- printf("TMG25 controls row: explicit Play or Pause, buttons enabled by the player, support rebuilds, announcements %d\n",buttons);CHECK(buttons);
+ printf("TMG25 controls row: built once and updated in place, presses to the player, buttons enabled by the player, support rebuilds, announcements %d\n",buttons);CHECK(buttons);
  // X4 (C38): the diagnosis is on the status line in every build, and it alone shows the section.
- BOOL everyBuild=[src containsString:@"\n        NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;\n        if (diagnosis) cell.textLabel.text"]&&
+ BOOL everyBuild=[src containsString:@"\n    NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;\n    return diagnosis ?"]&&
+  [src containsString:@"cell.textLabel.text = [self statusText];"]&&
   [src containsString:@"\n    if ([self liveDiagnosis:status]) return YES;"];
  NSRange refresh=[src rangeOfString:@"- (void)refreshNowPlayingRows {"],partial=[src rangeOfString:@"[self.tableView reloadSections:"];
  NSString *beforePartial=[src substringWithRange:NSMakeRange(refresh.location,partial.location-refresh.location)];

@@ -5,6 +5,7 @@
 #import "TIOLanguage.h"
 #import "TIODesign.h"
 #import "TIOKit.h"
+#import "MusicControlsRow.h"
 
 #if TIO_UI_PREVIEW
 @interface TMPlayer (Preview)
@@ -14,6 +15,8 @@
 
 @interface TMMusicPanel : UITableViewController
 @property(nonatomic,strong) NSTimer *refreshTimer;
+@property(nonatomic,strong) TMMusicControlsRow *controlsRow;   /* built once, updated in place (MusicControlsRow.h) */
+@property(nonatomic,strong) NSMutableDictionary<NSNumber *,NSString *> *rowContent;   /* what each Now playing row shows, by kind */
 @property(nonatomic,strong) id mediaObserver;
 @property(nonatomic,strong) id controlObserver;
 @property(nonatomic) BOOL previousGlassesSource;
@@ -66,6 +69,7 @@
 #if TIO_WIRE_LOG
     self.feedRows = TIOMediaWireLogRows();
 #endif
+    [self.rowContent removeAllObjects];
     [self.tableView reloadData];
 }
 
@@ -117,9 +121,69 @@
     NSInteger now = [self indexOfKind:TMMusicSectionNowPlaying];
     NSInteger rows = now == NSNotFound ? 0 : [self tableView:self.tableView numberOfRowsInSection:now];
     if (now == NSNotFound || self.tableView.numberOfSections <= now || [self.tableView numberOfRowsInSection:now] != rows) return;
+    /* Same structure: the controls row is updated in place (its buttons stay, so a touch or VoiceOver's focus on one survives the
+       tick), and the song and status rows are reloaded only when what they show changed. */
+    [self updateControlsRow];
     NSMutableArray<NSIndexPath *> *paths = [NSMutableArray array];
-    for (NSInteger row = 0; row < rows; row++) [paths addObject:[NSIndexPath indexPathForRow:row inSection:now]];
-    [self.tableView reloadRowsAtIndexPaths:paths withRowAnimation:UITableViewRowAnimationNone];
+    for (NSInteger row = 0; row < rows; row++) {
+        NSInteger kind = [self nowPlayingKindOfRow:row];
+        if (kind == 1) continue;
+        NSString *content = [self nowPlayingContent:kind];
+        if (![content isEqual:self.rowContent[@(kind)]]) [paths addObject:[NSIndexPath indexPathForRow:row inSection:now]];
+    }
+    if (paths.count) [self.tableView reloadRowsAtIndexPaths:paths withRowAnimation:UITableViewRowAnimationNone];
+}
+
+/* The Now playing section's rows by kind: 0 the song, 1 the controls (a glasses song with op 3 only), 2 the status. */
+- (NSInteger)nowPlayingKindOfRow:(NSInteger)r {
+    if (!self.glassesSong || (r == 1 && !self.glassesControls)) return 2;   /* a glasses song without op 3 has no controls row; without a song, the status alone */
+    return r;
+}
+
+- (NSString *)songDetailText {
+    TMPlayer *player = TMPlayer.shared;
+    NSDictionary *song = player.song;
+    NSString *artist = [song[@"artist"] isKindOfClass:NSString.class] ? song[@"artist"] : @"";
+    NSString *detail = [NSString stringWithFormat:@"%@ · %@ / %@", artist, [self clockString:player.position], [self clockString:player.duration]];
+    if (song && self.glassesSong) detail = [NSString stringWithFormat:@"%@ · %@", TIOText(@"music.source.otherApp"), detail];
+    return detail;
+}
+
+- (NSString *)songTitleText {
+    NSDictionary *song = TMPlayer.shared.song;
+    return [song[@"name"] isKindOfClass:NSString.class] ? song[@"name"] : TIOText(@"music.nothing");
+}
+
+- (NSString *)statusText {
+    TMPlayer *player = TMPlayer.shared;
+    NSString *text = [NSString stringWithFormat:@"%@ · %@", player.status ?: TIOText(@"music.nothing"), player.bridgeStatus ?: @""];
+    /* Every build: the any-app diagnosis under the status (C38 removed the wire-log footer that showed it before). */
+    NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;
+    return diagnosis ? [text stringByAppendingFormat:@"\n%@", diagnosis] : text;
+}
+
+/* What a row of the given kind shows, as one string: a reload happens only when it changes. */
+- (NSString *)nowPlayingContent:(NSInteger)kind {
+    if (kind == 0) return [NSString stringWithFormat:@"%@\n%@\n%p", [self songTitleText], [self songDetailText], (void *)TMPlayer.shared.cover];
+    if (kind == 2) return [self statusText];
+    return @"";
+}
+
+- (TMMusicControlsRow *)ensureControlsRow {
+    if (!self.controlsRow) {
+        self.controlsRow = [[TMMusicControlsRow alloc] initWithLabels:@[TIOText(@"music.prev"), TIOText(@"music.playPause"), TIOText(@"music.next")]];
+        self.controlsRow.tintColor = TIODesignColor(TIODesignColorAccent);
+        self.controlsRow.pressed = ^(NSInteger which) { [TMPlayer.shared pressControl:which]; };
+    }
+    return self.controlsRow;
+}
+
+/* A glasses song's row (TMG25): its Play or Pause shows at once and is rolled back if the glasses do not take it (shownPlaying); a
+   button is disabled while a command is out or the playing app's list lacks its command. */
+- (void)updateControlsRow {
+    TMPlayer *player = TMPlayer.shared;
+    [self.controlsRow showPlaying:player.shownPlaying playingValue:TIOText(@"music.status.playing") pausedValue:TIOText(@"music.status.paused")
+                          enabled:^BOOL(NSInteger which) { return [player controlEnabled:which]; }];
 }
 
 /* Board order: now playing (the song from the glasses, or the feed's status alone), Glasses (incl. lyrics), Album covers (one
@@ -211,16 +275,13 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
     TMMusicSection kind = [self kindOfSection:s];
     if (kind == TMMusicSectionNowPlaying) {
         TMPlayer *player = TMPlayer.shared;
-        if (!self.glassesSong || (r == 1 && !self.glassesControls)) r = 2;   /* a glasses song without op 3 has no controls row; without a song, the status alone */
+        r = [self nowPlayingKindOfRow:r];
+        if (!self.rowContent) self.rowContent = [NSMutableDictionary dictionary];
+        if (r != 1) self.rowContent[@(r)] = [self nowPlayingContent:r];
         if (r == 0) {
             UITableViewCell *cell = [self basicCell:@"now-playing"];
-            NSDictionary *song = player.song;
-            cell.textLabel.text = [song[@"name"] isKindOfClass:NSString.class] ? song[@"name"] : TIOText(@"music.nothing");
-            NSString *artist = [song[@"artist"] isKindOfClass:NSString.class] ? song[@"artist"] : @"";
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@ / %@", artist,
-                [self clockString:player.position], [self clockString:player.duration]];
-            if (song && self.glassesSong)
-                cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", TIOText(@"music.source.otherApp"), cell.detailTextLabel.text];
+            cell.textLabel.text = [self songTitleText];
+            cell.detailTextLabel.text = [self songDetailText];
             UIImage *cover = player.cover;
             if (cover) {
                 UIGraphicsBeginImageContextWithOptions(CGSizeMake(56, 56), NO, 0);
@@ -241,31 +302,10 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
             UITableViewCell *cell = [self basicCell:@"controls"];
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
             cell.accessibilityIdentifier = @"music-controls";
-            UIView *oldStack = [cell.contentView viewWithTag:7404];
-            [oldStack removeFromSuperview];
-            UIStackView *stack = [[UIStackView alloc] init];
-            stack.tag = 7404;
-            stack.axis = UILayoutConstraintAxisHorizontal;
-            stack.distribution = UIStackViewDistributionFillEqually;
-            stack.alignment = UIStackViewAlignmentFill;   /* each button is as tall as the row: at least the 44 pt target */
-            stack.spacing = 12;
-            /* A glasses song's row (TMG25): its Play or Pause shows at once and is rolled back if the glasses do not take it
-               (shownPlaying); a button is disabled while a command is out or the playing app's list lacks its command. */
-            BOOL playing = player.shownPlaying;
-            NSArray *symbols = @[@"backward.end.fill", playing ? @"pause.fill" : @"play.fill", @"forward.end.fill"];
-            NSArray *labels = @[TIOText(@"music.prev"), TIOText(@"music.playPause"), TIOText(@"music.next")];
-            for (NSUInteger i = 0; i < symbols.count; i++) {
-                UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-                [button setImage:[UIImage systemImageNamed:symbols[i]] forState:UIControlStateNormal];
-                button.accessibilityLabel = labels[i];
-                if (i == 1) button.accessibilityValue = TIOText(playing ? @"music.status.playing" : @"music.status.paused");
-                button.enabled = [player controlEnabled:(NSInteger)i - 1];
-                button.accessibilityIdentifier = @[@"music-control-previous", @"music-control-play", @"music-control-next"][i];
-                button.tag = i;
-                button.tintColor = TIODesignColor(TIODesignColorAccent);
-                [button addTarget:self action:@selector(controlTapped:) forControlEvents:UIControlEventTouchUpInside];
-                [stack addArrangedSubview:button];
-            }
+            TMMusicControlsRow *stack = [self ensureControlsRow];
+            [self updateControlsRow];
+            if (stack.superview == cell.contentView) return cell;   /* the same row, already in this cell */
+            [stack removeFromSuperview];
             cell.contentView.layoutMargins = UIEdgeInsetsMake(8, 20, 8, 20);
             stack.translatesAutoresizingMaskIntoConstraints = NO;
             [cell.contentView addSubview:stack];
@@ -279,12 +319,9 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
             return cell;
         }
         UITableViewCell *cell = [self basicCell:@"status"];
-        cell.textLabel.text = [NSString stringWithFormat:@"%@ · %@", player.status ?: TIOText(@"music.nothing"), player.bridgeStatus ?: @""];
+        cell.textLabel.text = [self statusText];
         cell.textLabel.textColor = TIODesignColor(TIODesignColorLabelSecondary);
-        /* Every build: the any-app diagnosis under the status (C38 removed the wire-log footer that showed it before). */
-        NSString *diagnosis = TIOMediaSupported() ? [self liveDiagnosis:TIOMediaSwitchStatus()] : nil;
-        if (diagnosis) cell.textLabel.text = [cell.textLabel.text stringByAppendingFormat:@"\n%@", diagnosis];
-        cell.textLabel.numberOfLines = diagnosis ? 0 : 2;
+        cell.textLabel.numberOfLines = [cell.textLabel.text containsString:@"\n"] ? 0 : 2;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
     }
@@ -349,12 +386,6 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 - (NSString *)clockString:(double)value {
     NSInteger seconds = (NSInteger)MAX(0, value);
     return [NSString stringWithFormat:@"%ld:%02ld", (long)(seconds / 60), (long)(seconds % 60)];
-}
-
-- (void)controlTapped:(UIButton *)sender {
-    if (sender.tag == 0) [TMPlayer.shared step:-1];
-    else if (sender.tag == 1) [TMPlayer.shared play:!TMPlayer.shared.shownPlaying];   /* explicit Play or Pause, never a toggle */
-    else [TMPlayer.shared step:1];
 }
 
 - (void)glassesChanged:(UISwitch *)sender { TMPlayer.shared.glasses = sender.isOn; }
