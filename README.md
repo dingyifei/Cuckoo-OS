@@ -6,8 +6,8 @@ English | [中文](README-zh.md)
 
 An unofficial SDK and set of patched builds for RayNeo iO glasses. It has two parts:
 
-- **Phone addon.** Objective-C and C code that runs inside the RayNeo AI iPhone app. It adds music from any app with synced lyrics and controls, Apple Maps navigation, a Pomodoro timer, your own AI model, dashboards and mini-apps.
-- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. The current one adds music from any iPhone app to the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
+- **Phone addon.** Objective-C and C code that runs inside the RayNeo AI iPhone app. It adds music with lyrics from any app on your iPhone, Apple Maps navigation, a Pomodoro timer, your own AI model, dashboards and mini-apps.
+- **Glasses firmware.** Patched Strix OS builds for the glasses, built from one source tree. The current one adds controls for the music playing in any iPhone app, and a Do Not Disturb screen in the project's own style. It keeps the dashboard board, the 16 px notification card, the PIN lock, the battery pages and the pixel text of earlier releases.
 
 It is for developers. It is not a finished product. If you just want to use the glasses, keep the official app and firmware.
 
@@ -23,7 +23,7 @@ The glasses show green on a see-through lens; black here is transparent there. E
 |---|---|---|
 | **Menu.** A carousel of the stock tiles and the Cuckoo OS ones. You choose the order and what is hidden. | <img src="docs/images/readme/glasses-menu.png" width="400" alt="Glasses menu: a row of icons with Music in the centre, the time and battery above"> | <img src="docs/images/readme/phone-menu.png" width="170" alt="Phone page: tile order and visibility"> |
 | **Navigation.** Apple Maps turn-by-turn, with the next turn, the distance and a small route sketch. | <img src="docs/images/readme/glasses-navigation.png" width="400" alt="Glasses navigation: turn right in 100 m onto Market St, with a route sketch"> | <img src="docs/images/readme/phone-navigation.png" width="170" alt="Phone page: a route on the map with a preview of the glasses page"> |
-| **Music and lyrics.** The song any app plays on your iPhone, with synced lyrics; the current line is lowest and brightest. | <img src="docs/images/readme/glasses-music.png" width="400" alt="Glasses lyrics: track name at the top, the current line at the bottom"> | <img src="docs/images/readme/phone-music.png" width="170" alt="Phone page: music settings"> |
+| **Music and lyrics.** The song playing in any app on your iPhone, with synced lyrics; the current line is lowest and brightest. | <img src="docs/images/readme/glasses-music.png" width="400" alt="Glasses lyrics: track name at the top, the current line at the bottom"> | <img src="docs/images/readme/phone-music.png" width="170" alt="Phone page: the playing song with its controls, and the music settings"> |
 | **Focus timer.** A Pomodoro timer that runs on the glasses. | <img src="docs/images/readme/glasses-focus.png" width="400" alt="Glasses focus timer: 18:42 left, session 2 of 4"> | <img src="docs/images/readme/phone-focus.png" width="170" alt="Phone page: focus timer with 15, 25 and 45 minute choices"> |
 | **Dashboard.** A card you lay out yourself, filled from your own data source. | <img src="docs/images/readme/glasses-dashboard.png" width="400" alt="Glasses dashboard card: three lines of text and three meters"> | <img src="docs/images/readme/phone-dashboard.png" width="170" alt="Phone page: the dashboard editor"> |
 | **Mini-apps.** Small pages built with the app SDK; the knob moves the focus and a press selects. | <img src="docs/images/readme/glasses-mini-app.png" width="400" alt="Glasses mini-app: a commute page with two choices"> | |
@@ -44,25 +44,58 @@ A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
 <a id="ios107-update"></a>
 
-## Current release: C37 + TMG24
+## Current release: C38 + TMG25
 
-Always use the phone build and the firmware as a pair. C37 carries two packages, and you pick one in its flash wizard: TMG24, or stock Strix OS 1.0.6.11 to go back. Install C37 before you flash TMG24: C36 and older phones cannot read TMG24's status. C37 cannot flash TMG23: to go back to TMG23, install C36 first and flash TMG23 from it. Never flash TMG21 or a ZIP the release record calls superseded.
+**[PENDING P1: the release decision in the owner's own words, its date, and the tags `app/c38` and `fw/tmg25`. Until this is filled in, the pair is a candidate and not approved for any device.]**
+
+Always use the phone build and the firmware as a pair. C38 carries two packages, and you pick one in its flash wizard: TMG25, or stock Strix OS 1.0.6.11 to go back. C38 cannot flash TMG24: to go back to TMG24, install C37 first and flash TMG24 from it. Never flash TMG21 or a ZIP the release record calls superseded.
 
 | | |
 |---|---|
-| Phone build | C37: RayNeo AI 1.0.21 (1), full build |
-| Firmware | TMG24: TMG23 (the PIN lock, the battery readout, the charge limit, 12 px pixel text, the dashboard board and the 16 px notification card) plus music from any app (on by default) and the 16 px music page, on stock Strix OS 1.0.6.11 |
-| TMG24 ZIP SHA-256 | `60e9205f03e95b2bcd2c0cb2d21a85a5b9c3560577e5a79823d0d8c0bff16e9e` |
+| Phone build | C38: RayNeo AI 1.0.21 (1), full build |
+| Firmware | TMG25: TMG24 plus remote commands for the playing app, their feedback on the Music page, and the restyled Do Not Disturb screen, on stock Strix OS 1.0.6.11 |
+| TMG25 ZIP SHA-256 | `aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7` |
 
-C37 + TMG24 was released on 2026-12-14 (tags `app/c37` and `fw/tmg24`). Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C36 + TMG23, is the way back.
+Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C37 + TMG24, is the way back.
 
-New in TMG24 and C37:
+New in TMG25 and C38:
+
+<a id="music-controls"></a>
+
+### Controls for the music that is playing
+
+- **On the glasses.** On the Music page, press the knob to pause or play; turn it for the next or the previous song. It works for whichever iPhone app is playing, and that app decides which commands it accepts. The keys go through the RayNeo app on the phone, so it must be running and connected.
+- **On the phone.** The Music page shows previous, play or pause, and next for the same song. A button is off when the app does not offer that command, and the status line says what became of the command. The buttons appear a few seconds after the glasses connect.
+- **You see the command on the glasses.** For one second the cover's place shows a symbol and the song's line shows Paused, Playing, Next or Previous. The lyrics stay. A press or a turn on the glasses shows it at once, before the app has answered; a button on the phone shows it once the iPhone has accepted the command.
+- **Music from any app is always on.** The switch is gone, and TMG25 ignores an Off stored by TMG24.
+
+### Album covers for every app
+
+A song from another app now gets its cover, from Apple's iTunes Search. A song with no sure match gets none. The lookup sends the song's title, the artist and your phone's region to Apple. The switch Album covers on the phone's Music page turns it off; it is on by default.
+
+### No Spotify sign-in
+
+You no longer need a Client ID or a sign-in. A song in the Spotify app shows and is controlled like any other app's. C38 no longer follows playback on another Spotify device, cannot start playback when nothing plays on this iPhone, and does not use Spotify's own covers. It deletes the stored Client ID and sign-in from the phone, so if you go back to C37 you set up Spotify again.
+
+<a id="do-not-disturb"></a>
+
+### Do Not Disturb in our style
+
+The full-screen Do Not Disturb pages on the glasses get the menu's moon, a ring that fills while you hold the knob to leave, and the 24 px pixel font. The words are still RayNeo's, and so are the pages and the 3 s hold. This applies in English, Simplified Chinese, Spanish, French and Italian. In every other language the pages stay RayNeo's own. Known limit: if you switch to one of those other languages while Do Not Disturb is on, our art stays, with RayNeo's font, until Do Not Disturb ends.
+
+**If something goes wrong.** The boot guard now also covers the new Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging, music from any app and the new look off, and the glasses behave like TMG22; they get a try back later. The full steps are in the [release record](ios-addon/RELEASE.md#way-back-c38--tmg25).
+
+**[PENDING P4: what the owner reported from the device check of C38 + TMG25.]**
+
+### What earlier releases added
+
+C37 + TMG24 was released on 2026-12-14 (tags `app/c37` and `fw/tmg24`). New in TMG24 and C37:
 
 <a id="music-any-app"></a>
 
-- **Music from any app** (experimental, on by default). The glasses' music page shows what any music app on your iPhone is playing (Apple Music, a podcast app and so on), with lyrics when they can be found. The glasses read it from the iPhone themselves, over the Bluetooth link they use for notifications. A song from another app has no cover, and the glasses cannot pause, play or skip it: use the iPhone. It works with Spotify signed in too: the page follows the app that is playing, and a Spotify song shows as before. During the first 30 s or so after the glasses start, the Music page says it is waiting for the glasses' boot guard.
+- **Music from any app** (experimental, on by default). The glasses' music page shows what any music app on your iPhone is playing (Apple Music, a podcast app and so on), with lyrics when they can be found. The glasses read it from the iPhone themselves, over the Bluetooth link they use for notifications. A song from another app has no cover, and the glasses cannot pause, play or skip it: use the iPhone. It works with Spotify signed in too: the page follows the app that is playing, and a Spotify song shows as before (C38 has no Spotify sign-in). During the first 30 s or so after the glasses start, the Music page says it is waiting for the glasses' boot guard.
 - **It comes back by itself.** When the iPhone tells the glasses its Bluetooth services changed (it can do that at any time on a long connection), the song pauses and comes back on the same connection; the phone shows "Music from any app is reconnecting" meanwhile.
-- **Turning it off.** The C37 build of this release records a wire log, and its Music page has the switch "Music from any app (experimental)". A plain build without the wire log has no such switch. There the glasses keep the last value stored on them, so an Off set once from a wire-log build stays off; otherwise only a boot-guard trip (which also turns the board off) or flashing TMG23 or stock turns it off.
+- **Turning it off.** The released C37 build records a wire log, and its Music page has the switch "Music from any app (experimental)". A plain build without the wire log has no such switch. There the glasses keep the last value stored on them, so an Off set once from a wire-log build stays off; otherwise only a boot-guard trip (which also turns the board off) or flashing TMG23 or stock turns it off.
 - **The battery pages show each side.** The Battery page and the Home card show both sides' levels, or none, and a level from an old charge is marked as such. The chosen charge limit is sent again each time the glasses reconnect.
 - **The music page at 16 px.** The next lyric and the track line use the notification card's 16 px pixel font, and a long current lyric shrinks to five 16 px lines before it is cut short.
 - **Tomorrow on the board.** A schedule entry for tomorrow now shows "tmrw " (or "明日 ") before its title. This was the known issue of TMG23.
@@ -72,8 +105,6 @@ New in TMG24 and C37:
 **If something goes wrong.** The boot guard from TMG23 now covers music from any app too. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging and music from any app off, and the glasses behave like TMG22. Music from any app starts only after the guard decides 'on', about 30 s after each start. While that lasts, the Music page says it is waiting for the boot guard. The full steps are in the [release record](ios-addon/RELEASE.md#way-back-c37--tmg24).
 
 C37 was installed on the owner's phone on 2026-12-14, over the existing app, on the owner's word. The owner flashed TMG24 from the C37 build before it on 2026-12-13. On 2026-12-14 the owner reported "everything pass" and released the pair. That is an overall result; no item-by-item results were reported.
-
-### What earlier releases added
 
 New in TMG23 (C36 is C35's phone code, carrying TMG23):
 
@@ -133,6 +164,7 @@ Each release is an annotated git tag. Run `git show <tag>` to see its ZIP SHA-25
 
 | Phone | Firmware | RayNeo AI host | Stock Strix OS | Tags |
 |---|---|---|---|---|
+| C37 | TMG24 | 1.0.21 (1) | 1.0.6.11 | `app/c37`, `fw/tmg24` |
 | C36 | TMG23 | 1.0.21 (1) | 1.0.6.11 | `app/c36`, `fw/tmg23` |
 | C35 | TMG22 | 1.0.21 (1) | 1.0.6.11 | `app/c35`, `fw/tmg22` |
 | C34 | TMG22 | 1.0.21 (1) | 1.0.6.11 | `app/c34`, `fw/tmg22` |
@@ -166,7 +198,7 @@ You need your own decrypted copy of RayNeo AI 1.0.21 (1), your own signing setup
 
 1. Run the check for each commit: `bash scripts/turbo-gate.sh`. It skips the firmware or phone checks when a recorded pass had the same inputs.
 2. Before packaging, run every check with no cache: `bash scripts/turbo-gate.sh --candidate`. For a release, `--release` adds the release-only firmware checks and the preview screenshots.
-3. Build and sign the tree's phone build (today C37): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
+3. Build and sign the tree's phone build (today C38): `bash scripts/turbo-package.sh --host 1021-full --wire-log <label>`
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
 The stock app inputs this project has published (1.0.7 and older) are listed in [official-apps](official-apps/README.md). They contain no Cuckoo OS code.
@@ -216,7 +248,7 @@ At the end, report what passed, what failed and what was not run. A passing buil
 
 ## Privacy and license
 
-Your keys stay in your own iPhone keychain. Cloud chat uploads audio or recognized text to the service you configure. Releases contain no personal recordings, chats, credentials, logs or signing keys. See [docs/SOURCE_RELEASE.md](docs/SOURCE_RELEASE.md).
+Your keys stay in your own iPhone keychain. Cloud chat uploads audio or recognized text to the service you configure. The lyrics lookup sends the song's title, artist and duration to lrclib.net, and the cover lookup sends the title, the artist and your phone's region to Apple; each has its own switch. Releases contain no personal recordings, chats, credentials, logs or signing keys. See [docs/SOURCE_RELEASE.md](docs/SOURCE_RELEASE.md).
 
 Original code is under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use or paid distribution needs permission. Earlier MIT grants are not revoked; see [docs/LICENSING.md](docs/LICENSING.md). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The pixel font tables in the glasses firmware are made from Fusion Pixel Font and, since TMG23, from GNU Unifont; both stay under the SIL Open Font License 1.1. RayNeo's own app and firmware stay RayNeo's.
 
