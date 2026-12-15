@@ -1268,6 +1268,12 @@ test('the assistant cannot create a to-do: its gate comes first, and no file set
  assert.deepEqual(naming,['TodoProtocol.h','TodoProtocol.m','TodoRuntime.m']);
  for(const f of ['TodoProtocol.m','TodoRuntime.m'])assert.equal(src(f).split('TIOTodoVoiceCreateKey').length-1,1,f);
 });
+// Nothing compiles RemindersSource.m for the host, so the lines the tested files rely on are looked up in its source.
+test('Reminders source: what the host tests cannot see',()=>{
+ const source=fs.readFileSync(new URL('./RemindersSource.m',import.meta.url),'utf8');
+ const once=s=>assert.equal(source.split(s).length-1,1,s);
+ once('if(r.hasRecurrenceRules)d[@"occurrence"]=TIORemindersOccurrence(r.dueDateComponents);');   // which date a row is for
+});
 test('real addon build carries the full 1.0.21 host gate',t=>{
  const addon=path.join(packageTestDirectory,'build/mapkit/TurboIOPrivateAddon.dylib');if(!fs.existsSync(addon))return t.skip('build the embedded addon first');
  assert.ok(packaging.validateFull1021Addon(runFixtureCommand('/usr/bin/nm',['-g',addon],{encoding:'utf8',maxBuffer:64*1024*1024}),fs.readFileSync(addon)));
