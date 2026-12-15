@@ -42,17 +42,18 @@ BLOCKS = (   # (name, first, last): the blocks the font work is measured on (FON
     ('fullwidth', 0xFF00, 0xFFEF), ('emoji', 0x1F000, 0x1FAFF),
 )
 # block -> (chain20 = chain24, card16): today's coverage (feat/tmg25 aa9d71c2, TMG22's default-chain tables, TMG23's
-# turbo-px16 with tmg23n(4b)'s additions). 0 = that surface draws the whole block from stock's fonts.
+# turbo-px16 with tmg23n(4b)'s additions and fonts(2)'s four script blocks). 0 = that surface draws the whole block
+# from stock's fonts.
 EXPECTED = {
-    'basic-latin': (95, 95), 'latin-1': (95, 95), 'latin-ext-a': (0, 0), 'latin-ext-b': (0, 0), 'ipa': (0, 0),
-    'modifier-letters': (0, 2), 'combining': (0, 0), 'greek': (0, 0), 'cyrillic': (0, 0), 'hebrew': (0, 0),
+    'basic-latin': (95, 95), 'latin-1': (95, 95), 'latin-ext-a': (0, 128), 'latin-ext-b': (0, 0), 'ipa': (0, 96),
+    'modifier-letters': (0, 80), 'combining': (0, 0), 'greek': (0, 135), 'cyrillic': (0, 249), 'hebrew': (0, 0),
     'arabic': (0, 0), 'thai': (0, 0), 'hangul-jamo': (0, 0), 'phonetic-ext': (0, 0), 'latin-ext-additional': (0, 0),
     'greek-ext': (0, 0), 'general-punct': (14, 16), 'currency': (0, 1), 'letterlike': (2, 3), 'arrows': (4, 4),
     'math': (0, 29), 'box-geometric': (9, 9), 'misc-symbols-dingbats': (4, 7), 'cjk-punct': (20, 20), 'kana': (1, 1),
     'bopomofo': (0, 0), 'hangul-compat-jamo': (0, 0), 'cjk-ideographs': (3500, 3904), 'hangul-syllables': (0, 0),
     'private-use': (0, 0), 'fullwidth': (96, 97), 'emoji': (0, 0),
 }
-TOTALS = {'chain20': 3841, 'card16': 4294}   # every code point each surface holds, in or out of BLOCKS
+TOTALS = {'chain20': 3841, 'card16': 4980}   # every code point each surface holds, in or out of BLOCKS
 failures = []
 
 

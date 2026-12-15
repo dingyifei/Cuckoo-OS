@@ -40,7 +40,12 @@ Glyph selection: by explicit lists only, both pinned by SHA-256; nothing is sele
                                 18 symbols (en dash, bullet, euro, trade mark, circled 1 to 10, black heart, warning sign,
                                 check mark, fullwidth yen); [named-exceptions] 24 chat interjections outside level 1, each
                                 an owner-approved exception named by code point. 422 code points.
-The union is 4,294 code points; Unifont has one glyph per code point, so one table holds them all. Every selected glyph
+                                fonts(2) (fonts-coverage lane): four script blocks, each every assigned code point of its
+                                Unicode block(s) that is not a mark (Mn, Me, Cf), less the base list (SCRIPT_BLOCKS):
+                                [latin-ext-a] U+0100..017F, 128; [greek] U+0370..03FF, 135; [cyrillic] U+0400..04FF,
+                                249; [ipa] U+0250..02FF (IPA Extensions and Spacing Modifier Letters), 174. 686 code
+                                points, every one an 8 px cell in Unifont.
+The union is 4,980 code points; Unifont has one glyph per code point, so one table holds them all. Every selected glyph
 must be in plane 0, outside the private use area, absent from the three placeholder sources, not shaped like Unifont's
 hex-digit placeholder box, not a combining or format mark (general category Mn, Me or Cf: LVGL draws each code point in
 its own cell and never combines), and an 8x16 or 16x16 cell (DWIDTH 8 / BBX 8 16 0 -2 or DWIDTH 16 / BBX 16 16 0 -2);
@@ -90,8 +95,13 @@ COPYRIGHT = ('Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang,
 CODEPOINTS = os.path.join(HERE, 'font16_codepoints.txt')
 CODEPOINTS_SHA256 = 'd948f09102c6d80f8b586e689de597bec6255e4082f7e62741d40c1bfca701ef'
 ADDITIONS = os.path.join(HERE, 'font16_additions.txt')
-ADDITIONS_SHA256 = 'abc469c6ff679215f257d5fa0a397744d947f8757c2022e4a2666ca2fafb8e9b'
-ADDITION_BLOCKS = (('gb2312-level1', 380), ('symbols', 18), ('named-exceptions', 24))   # in file order, with sizes
+ADDITIONS_SHA256 = 'aea17f46e53d549328c71bce9af31a9d508cf0b22dd2552c9f3252ad19da1a84'
+ADDITION_BLOCKS = (('gb2312-level1', 380), ('symbols', 18), ('named-exceptions', 24),   # in file order, with sizes
+                   ('latin-ext-a', 128), ('greek', 135), ('cyrillic', 249), ('ipa', 174))
+SCRIPT_BLOCKS = {   # fonts(2): block name -> the Unicode ranges its rule takes (assigned, no Mn/Me/Cf, not in the base list)
+    'latin-ext-a': ((0x0100, 0x017F),), 'greek': ((0x0370, 0x03FF),), 'cyrillic': ((0x0400, 0x04FF),),
+    'ipa': ((0x0250, 0x02AF), (0x02B0, 0x02FF)),
+}
 NAMED_REASON = 'chat interjection, owner-approved exception'
 SYMBOLS = (0x2013, 0x2022, 0x20AC, 0x2122) + tuple(range(0x2460, 0x246A)) + (0x2665, 0x26A0, 0x2713, 0xFFE5)
 MARK_CATEGORIES = ('Mn', 'Me', 'Cf')   # combining marks, enclosing marks, format characters: never selected
@@ -101,7 +111,7 @@ LICENSE_COPY = 'unifont-OFL.txt'   # under LICENSES/
 NAME = 'uni16'
 LINE, BASE = 18, 3
 BASE_COUNT = 3872
-CODE_POINT_COUNT = 4294
+CODE_POINT_COUNT = 4980
 LICENSE_HEADER = (
     'turbo-px16 is derived from GNU Unifont 18.0.02 (https://unifoundry.com/unifont/, '
     'https://ftp.gnu.org/gnu/unifont/unifont-18.0.02/). It is a Modified Version of the Font Software: a subset '
@@ -288,12 +298,23 @@ def check_additions(base, blocks):
     if clash or not all(0x4E00 <= c <= 0x9FFF for c in named):
         stop('a named exception is in the base list, GB2312 level 1 or the symbols, or not a CJK ideograph: %s' % (
             ['U+%04X' % c for c in clash] or ['U+%04X' % c for c in named if not 0x4E00 <= c <= 0x9FFF]))
+    for name, ranges in SCRIPT_BLOCKS.items():
+        if b.get(name) != script_rule(ranges, base):
+            stop('the %s block is not every assigned, non-mark code point of %s less the base list' % (
+                name, ', '.join('U+%04X..U+%04X' % r for r in ranges)))
     union = set()
     for _, codes in blocks:
         if union & set(codes):
             stop('the additions blocks overlap')
         union |= set(codes)
     return sorted(union)
+
+
+def script_rule(ranges, base):
+    """fonts(2): the code points of a script block's rule: assigned (general category not Cn), not a mark (MARK_CATEGORIES),
+    not in the base list, in the given Unicode ranges; sorted."""
+    return [c for lo, hi in ranges for c in range(lo, hi + 1)
+            if unicodedata.category(chr(c)) not in ('Cn',) + MARK_CATEGORIES and c not in set(base)]
 
 
 def check_limits(cmaps):
