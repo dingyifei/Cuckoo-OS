@@ -6,23 +6,33 @@ enum { BTCFB_EINVAL = 22, BTCFB_EBADMSG = 74, BTCFB_TRACE = 0x12 };   /* 0x12: t
 
 uint32_t btcfb_literal(const uint8_t *ins) {
   uint16_t h[2];
-  uint32_t value;
+  uint32_t value, offset;
   memcpy(h, ins, sizeof h);
-  if (h[0] != 0xf8dfu) return 0;
+  if (h[0] == 0xf8dfu) offset = h[1] & 0xfffu;
+  else if ((h[0] & 0xf800u) == 0x4800u) offset = (h[0] & 0xffu) * 4u;
+  else return 0;
   const uint8_t *base = (const uint8_t *)(((uintptr_t)ins + 4u) & ~(uintptr_t)3u);
-  memcpy(&value, base + (h[1] & 0xfffu), sizeof value);
+  memcpy(&value, base + offset, sizeof value);
   return value;
 }
 
+bool btcfb_is_buffer(uint32_t at) { return (at >> 24) == 0x39u && !(at & 3u); }
+bool btcfb_is_variable(uint32_t at) { return (at >> 24) == 0x18u; }
+
 #ifndef BTCFB_HOST
-/* The rows' pinned bytes already fix both instructions; the range checks are the second line. */
+/* The rows' pinned bytes already fix the instructions; the range checks are the second line. */
+static uint32_t at_row(const uint8_t *row) { return btcfb_literal((const uint8_t *)((uintptr_t)row & ~(uintptr_t)1u)); }
 uint8_t *btcfb_buffer(void) {
-  uint32_t at = btcfb_literal((const uint8_t *)((uintptr_t)btc_stock_buffer_ldr & ~(uintptr_t)1u));
-  return (at >> 24) == 0x39u && !(at & 3u) ? (uint8_t *)(uintptr_t)at : NULL;
+  uint32_t at = at_row(btc_stock_buffer_ldr);
+  return btcfb_is_buffer(at) ? (uint8_t *)(uintptr_t)at : NULL;
 }
 const volatile uint8_t *btcfb_loaded(void) {
-  uint32_t at = btcfb_literal((const uint8_t *)((uintptr_t)btc_stock_loaded_ldr & ~(uintptr_t)1u));
-  return (at >> 24) == 0x18u ? (const volatile uint8_t *)(uintptr_t)at : NULL;
+  uint32_t at = at_row(btc_stock_loaded_ldr);
+  return btcfb_is_variable(at) ? (const volatile uint8_t *)(uintptr_t)at : NULL;
+}
+const volatile int32_t *btcfb_storage(void) {
+  uint32_t at = at_row(btc_stock_storage_ldr);
+  return btcfb_is_variable(at) && !(at & 3u) ? (const volatile int32_t *)(uintptr_t)at : NULL;
 }
 #endif
 
@@ -37,6 +47,8 @@ int btcfb_check(const uint8_t *data, uint32_t bytes) {
 }
 
 int btcfb_load_failed(int error, uint8_t **buffer, uint32_t *words) {
+  const volatile int32_t *storage = btcfb_storage();
+  if (!storage || *storage) return error;   /* no NAND: stock's assert and restart try it again */
   uint8_t *to = btcfb_buffer();
   if (!error || !to || !buffer || !words) return error;
   memcpy(to, btcfb_file, BTCFB_BYTES);

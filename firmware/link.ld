@@ -228,6 +228,7 @@ btc_stock_trace = 0x10460379;
 btc_stock_crc32 = 0x104b3b6d;
 btc_stock_loaded_ldr = 0x10481ef1;
 btc_stock_buffer_ldr = 0x10481f79;
+btc_stock_storage_ldr = 0x10481ee9;
 
 SECTIONS {
  . = 0x10929204;

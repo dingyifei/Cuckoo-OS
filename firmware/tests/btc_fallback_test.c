@@ -7,21 +7,28 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The three addresses the loader's literals give on stock 1.0.6.11. */
+#define BTCFB_TEST_BUFFER 0x39e0b520u
+#define BTCFB_TEST_LOADED 0x183e69d4u
+#define BTCFB_TEST_STORAGE 0x182502a0u
 static unsigned checks;
 #define CHECK(x) do { checks++; if (!(x)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); exit(1); } } while (0)
 
 uint8_t btcfb_file[BTCFB_BYTES] __attribute__((aligned(64)));
 static uint8_t good[BTCFB_BYTES + 1], ram[16 + BTCFB_BYTES + 16];
 static uint8_t loaded;
+static int32_t storage;
+static const void *crc_data;
 static unsigned crc_calls, traces, hook_calls;
 static char lines[4][200];
-static bool no_buffer;
+static bool no_buffer, no_storage;
 
 uint8_t *btcfb_buffer(void) { return no_buffer ? NULL : ram + 16; }
 const volatile uint8_t *btcfb_loaded(void) { return &loaded; }
+const volatile int32_t *btcfb_storage(void) { return no_storage ? NULL : &storage; }
 uint32_t btc_stock_crc32(const void *data, size_t n, uint32_t c) {
   const uint8_t *p = data;
-  crc_calls++;
+  crc_calls++; crc_data = data;
   while (n--) { c ^= *p++; for (int i = 0; i < 8; i++) c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1u))); }
   return c;
 }
@@ -35,9 +42,9 @@ int btc_stock_trace(unsigned level, const char *f, ...) {
 }
 
 /* Stock's loader, as its code reads (the order of its checks and its error values). */
-typedef struct { int mount, open, stat; const uint8_t *data; uint32_t size, fail_at; } File;
+typedef struct { int nand, open, stat; const uint8_t *data; uint32_t size, fail_at; } File;
 static int loader(const File *f, uint8_t **buffer, uint32_t *words) {
-  int e = f->mount;
+  int e = storage = f->nand;
   uint8_t *to = ram + 16;
   static const uint32_t want[4] = BTCFB_TAIL;
   if (!e && !loaded) {
@@ -62,7 +69,7 @@ static int loader(const File *f, uint8_t **buffer, uint32_t *words) {
 }
 static void reset(void) {
   memset(ram, 0xa5, sizeof ram); memset(lines, 0, sizeof lines);
-  loaded = 0; crc_calls = traces = hook_calls = 0; no_buffer = false;
+  loaded = 0; storage = 0; crc_data = NULL; crc_calls = traces = hook_calls = 0; no_buffer = no_storage = false;
   memcpy(btcfb_file, good, sizeof btcfb_file);
 }
 static bool guards(void) { for (int i = 0; i < 16; i++) if (ram[i] != 0xa5 || ram[16 + BTCFB_BYTES + i] != 0xa5) return false; return true; }
@@ -72,6 +79,7 @@ static void falls_back(File f, int error) {
   CHECK(loader(&f, &b, &w) == 0);
   CHECK(b == ram + 16 && w == 0x26990u && !memcmp(b, good, BTCFB_BYTES) && guards());
   CHECK(hook_calls == 1 && !loaded && btcfb_in_use());
+  CHECK(crc_data == ram + 16);   /* the checks ran on the copy, not on the embedded file */
   snprintf(want, sizeof want, "stock error=%d", error);
   CHECK(traces == 2 && strstr(lines[0], "BTC firmware load failed") && strstr(lines[1], "embedded file in use") && strstr(lines[1], want));
 }
@@ -112,8 +120,16 @@ int main(int argc, char **argv) {
   CHECK(loader(&ok, &b, &w) == 0 && b == ram + 16 && w == 0x26990u);
   CHECK(!hook_calls && !traces && crc_calls == 1 && loaded == 1 && !btcfb_in_use());
 
-  /* Every failure kind. */
-  f = ok; f.mount = -19; falls_back(f, -19);
+  /* The NAND did not start: stock's error comes back, after stock's own line only, and nothing is touched. */
+  static const int nand[] = {-19, -5, 1};
+  for (unsigned i = 0; i < sizeof nand / sizeof *nand; i++) {
+    reset(); b = NULL; w = 7; f = ok; f.nand = nand[i];
+    CHECK(loader(&f, &b, &w) == nand[i] && !b && w == 7 && hook_calls == 1 && traces == 1 && !crc_calls && ram[16] == 0xa5);
+  }
+  reset(); no_storage = true; b = NULL;
+  CHECK(btcfb_load_failed(-2, &b, &w) == -2 && !b && !traces && ram[16] == 0xa5);
+
+  /* Every way the file itself can fail, a resource file system that did not mount (no such file) included. */
   f = ok; f.open = -2; falls_back(f, -2);
   f = ok; f.stat = -5; falls_back(f, -5);
   f = ok; f.fail_at = 4096 * 5; falls_back(f, -5);                         /* a read error or a short read, part way */
@@ -152,6 +168,15 @@ int main(int argc, char **argv) {
   memcpy(code, ldr, 4); memcpy(code + 12, v, 4); CHECK(btcfb_literal(code) == 0x183e69d4u);
   memset(code, 0, sizeof code); memcpy(code + 2, ldr, 4); memcpy(code + 12, v, 4); CHECK(btcfb_literal(code + 2) == 0x183e69d4u);
   code[3] = 0xf0; CHECK(!btcfb_literal(code + 2));
+  /* The 16-bit form: LDR r3,[pc,#8], at both alignments. */
+  memset(code, 0, sizeof code); code[0] = 2; code[1] = 0x4b; memcpy(code + 12, v, 4); CHECK(btcfb_literal(code) == 0x183e69d4u);
+  memset(code, 0, sizeof code); code[2] = 2; code[3] = 0x4b; memcpy(code + 12, v, 4); CHECK(btcfb_literal(code + 2) == 0x183e69d4u);
+  code[3] = 0x53; CHECK(!btcfb_literal(code + 2));
+
+  /* The ranges: the loader's own literals pass (tests/btc_image_test.py checks that these are its values), others do not. */
+  CHECK(btcfb_is_buffer(BTCFB_TEST_BUFFER) && btcfb_is_variable(BTCFB_TEST_LOADED) && btcfb_is_variable(BTCFB_TEST_STORAGE));
+  CHECK(!btcfb_is_buffer(BTCFB_TEST_BUFFER + 2) && !btcfb_is_buffer(0x38e0b520u) && !btcfb_is_buffer(0x3ae0b520u) && !btcfb_is_buffer(0));
+  CHECK(!btcfb_is_variable(0x19000000u) && !btcfb_is_variable(0x17fffffcu) && !btcfb_is_variable(0));
   printf("btc fallback: PASS (%u checks%s)\n", checks, argc > 1 ? ", real file" : "");
   return 0;
 }

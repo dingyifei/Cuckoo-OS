@@ -3,9 +3,12 @@
   python3 -I firmware/tests/btc_image_test.py --stock STOCK.zip [--zip BUILT.zip [--built BUILD_DIR]]
 
 On the stock AP: the loader is the one this module was written for; its log call at the hook is reached only from the two
-error branches, so a start with a good file never gets there; the size, CRC, word count and fixed words in btc_fallback.h are
-the loader's own; the two LDR rows load its buffer and its already-loaded byte, which only the loader uses. On build.py: a
-changed, missing or doubled controller file is refused. On a built ZIP: in the loader and in its callers only the four hook
+error branches, so a start with a good file never gets there. The scan for other ways in covers the whole AP: BL and B.W from any
+halfword, the shorter branches from as far as they reach, and aligned words that hold an address in the block; not covered
+are addresses computed at run time. The size, CRC, word count and fixed words in btc_fallback.h are the loader's own, and
+the stock file has that CRC and those words. The three LDR rows load the loader's buffer, its already-loaded byte, which
+only the loader uses, and the storage status word, which it tests first. On build.py: a changed, missing or doubled
+controller file is refused. On a built ZIP: in the loader and in its callers only the four hook
 bytes differ from stock, they call the thunk, and the AP holds the stock file exactly once, inside the module."""
 import argparse
 import importlib.util
@@ -14,6 +17,7 @@ from pathlib import Path
 import re
 import struct
 import zipfile
+import zlib
 
 FW = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('btc_image_build', FW/'build.py')
@@ -56,8 +60,29 @@ def target(at, h1, h2):
 
 def ldr_literal(ap, ins):
     h1, h2 = struct.unpack_from('<HH', ap, ins - FLASH)
-    assert h1 == 0xf8df, 'not an LDR.W (literal)'
-    return struct.unpack_from('<I', ap, ((ins + 4) & ~3) + (h2 & 0xfff) - FLASH)[0]
+    assert h1 == 0xf8df or h1 & 0xf800 == 0x4800, 'not an LDR (literal)'
+    return struct.unpack_from('<I', ap, ((ins + 4) & ~3) + (h2 & 0xfff if h1 == 0xf8df else (h1 & 0xff) * 4) - FLASH)[0]
+
+
+def ways_in(ap, block, start, end):
+    """Branches and pointers outside [start, end) that reach the block: [(address, what)]. Every halfword is taken as an
+    instruction start, so a hit can be data that only looks like a branch; there is none on the stock AP."""
+    found = []
+    for at in range(0, len(ap) - 4, 2):
+        a = FLASH + at
+        if start <= a < end:
+            continue
+        h1, h2 = struct.unpack_from('<HH', ap, at)
+        if h1 & 0xf800 == 0xf000 and h2 & 0x9000 == 0x9000 and build.bl_target(a, struct.pack('<HH', h1, h2 | 0x4000)) in block:
+            found.append((a, 'BL or B.W'))
+        near = abs(a - block[0])
+        if near < 0x1000 or near < 0x110000 and h1 & 0xf800 == 0xf000 and h2 & 0xd000 == 0x8000:
+            for t in (target(a, h1, None), target(a, h1, h2) if h1 & 0xf800 == 0xf000 else None):
+                if t and t[0] in block:
+                    found.append((a, 'a shorter branch'))
+        if struct.unpack_from('<I', ap, at)[0] & ~1 in block:
+            found.append((a, 'a word with its address'))
+    return sorted(set(found))
 
 
 def check_stock(ap, rows, links):
@@ -77,14 +102,8 @@ def check_stock(ap, rows, links):
     for a, _ in into:                          # both are BNE right after CMP r4, #0: r4 is the error
         assert ap[a - 2 - FLASH:a - FLASH] == b'\x00\x2c' and ap[a + 1 - FLASH] == 0xd1
     assert ap[site - 8 - FLASH:site - 6 - FLASH] == b'\x23\x46', 'mov r3, r4 expected'
-    # No BL or B.W elsewhere in the AP lands in the error block (every halfword taken as a start).
-    for a in range(FLASH, FLASH + len(ap) - 8, 2):
-        if start <= a < end:
-            continue
-        h1, h2 = struct.unpack_from('<HH', ap, a - FLASH)
-        if h1 & 0xf800 == 0xf000 and h2 & 0x9000 == 0x9000:
-            t = build.bl_target(a, struct.pack('<HH', h1, h2 | 0x4000))
-            assert t not in block, 'a branch at %#x reaches the error block' % a
+    others = ways_in(ap, block, start, end)
+    assert not others, 'the error block has ways in from outside the loader: %s' % [(hex(a), w) for a, w in others]
     # r6 and r7 (the outputs) are written once each, at entry, until the pop.
     moves = [a for a, h1, h2 in ins if h2 is None and h1 in (0x4606, 0x460f)]
     assert moves == [start + 4, start + 0xa], 'the output pointers are not set at entry only'
@@ -99,8 +118,16 @@ def check_stock(ap, rows, links):
                         ('last fixed word', tail[3]), ('end of buffer', buffer + size - 16 - 0x630)):
         assert value in pool, 'the loader does not use this %s: %#x' % (name, value)
     assert ap.count(struct.pack('<I', loaded)) == 1, 'the already-loaded byte is used outside the loader'
+    # The storage status word: the first branch into the block is LDR r3, =word; LDR r4, [r3]; CMP r4, #0; BNE.
+    row = links['btc_stock_storage_ldr'] & ~1
+    storage = ldr_literal(ap, row)
+    assert row == into[0][0] - 6 and ap[row + 1 - FLASH] == 0x4b and ap[row + 2 - FLASH:row + 6 - FLASH] == bytes.fromhex('1c68002c'), \
+        'the first branch into the error block is not the storage status test'
+    test = (FW/'tests/btc_fallback_test.c').read_text()
+    for name, value in (('BUFFER', buffer), ('LOADED', loaded), ('STORAGE', storage)):
+        assert int(re.search(r'BTCFB_TEST_%s (0x[0-9a-f]+)u' % name, test).group(1), 16) == value, 'btc_fallback_test.c: %s is not the loader\'s' % name
     assert tail[1] == tail[0] + size and tail[2] == (tail[1] + 0xf8000000 - 0x12a00 - 0x27) & 0xffffffff
-    return site, start, end
+    return site, start, end, size, crc, tail
 
 
 def check_build(files, base):
@@ -154,14 +181,16 @@ def main():
     pins = json.loads((FW/'build-inputs.json').read_text())
     files, _ = build.safe_zip(a.stock, pins['stockZIP'], pins['stockBase'])
     ap = files['nuttx_ap.bin']
-    site, start, end = check_stock(ap, pins['newOnly'], build.link_symbols())
+    site, start, end, size, crc, words = check_stock(ap, pins['newOnly'], build.link_symbols())
     data = check_build(files, pins['stockBase'])
+    assert len(data) == size and zlib.crc32(data) ^ 0xffffffff == crc and list(struct.unpack('<4I', data[-16:])) == words, \
+        'the stock controller file does not pass the checks in btc_fallback.h'
     inside = [e['role'] for e in pins['edits'] if start - 0x14 <= int(e['address'], 16) < end + 0x178]
     assert inside == [ROLE], 'other edits in the loader: %s' % inside
     tail = ''
     if a.zip:
         tail = '; built: the hook calls %#x, the rest of the loader is stock, the file is in the AP once' % check_zip(a.zip, a.built, ap, data, site, start, end, pins)
-    print('PASS btc image: the hook at %#x is reached only from the loader\'s two error branches; constants and literals are the loader\'s; 7 bad inputs refused%s' % (site, tail))
+    print('PASS btc image: the hook at %#x is reached only from the loader\'s two error branches, nothing else in the AP points there; constants and literals are the loader\'s, the stock file passes them; 7 bad inputs refused%s' % (site, tail))
 
 
 if __name__ == '__main__':

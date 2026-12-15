@@ -549,7 +549,7 @@
   "newOnly": {
     "base": "1.0.6.11",
     "stockAP": "9bbf7be31ebb7f8600e6ea4bf51831a151e2af6d4eb8e6ccfcf55d67f2e71260",
-    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner-approved 2026-12-09; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree. Also two of TMG25's four remote-command rows (design decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §6): a fourth LDR whose literal gives ANCS's mutex (no match for its pinned bytes in 1.0.5.12), and the mutex unlock, whose 1.0.5.12 counterpart the independent rule leaves unresolved; the other two, rnlink's queue post that reaches its control thread and the mutex lock, are rows of the rebase table; the 1.0.7.22 counterparts of all four are in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json), not in this tree. Also the TMG25 Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang'; owner decisions 8 to 10 of 2026-12-14), whose 1.0.5.12 counterpart both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved (the row's counterpart gives the measured refusal). Also the embedded controller file's five rows (src/btc-fallback-v1): the failure log call in stock's Bluetooth controller loader ('Call site btc_load_failed') and its callee, the loader's CRC routine, and two LDR instructions whose literals give the loader's buffer and its already-loaded byte at run time, so neither RAM address is written in the tree.",
+    "note": "1.0.6.11-only stock rows of the dashboard board (owner decision 2026-12-06, design RUN ONLY-1061-ROWKIND.md): no 1.0.5.12 counterpart, or one the rebase rules cannot vouch for (evidence in the private board notes REBASE.md). Written by tools/new_only_block.py from the pinned stock APs. Also the notification card layout's layout-pass call ('Call site notif_layout_font'), whose 1.0.5.12 counterpart the independent call-site rule refuses (private notes tmg23-notif/newonly/NEWONLY.md). Also the TMG24 music hook's twelve rows (owner-approved 2026-12-09; design decomp dirty/tmg24-music/DESIGN-v2.1.md): ANCS's five client callbacks and four AP GATT client calls, and three LDR instructions whose literals give ANCS's callback, slot and device tables at run time, so no stock RAM address is written in the tree. Also two of TMG25's four remote-command rows (design decomp dirty/tmg24-music/TMG25-HANDOFF-STUDY-20261214.md §6): a fourth LDR whose literal gives ANCS's mutex (no match for its pinned bytes in 1.0.5.12), and the mutex unlock, whose 1.0.5.12 counterpart the independent rule leaves unresolved; the other two, rnlink's queue post that reaches its control thread and the mutex lock, are rows of the rebase table; the 1.0.7.22 counterparts of all four are in the private port notes (decomp dirty/tmg24-music/tmg25-controls-work/port/FRAGMENT-tmg25-controls-1.0.7.22.json), not in this tree. Also the TMG25 Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang'; owner decisions 8 to 10 of 2026-12-14), whose 1.0.5.12 counterpart both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved (the row's counterpart gives the measured refusal). Also the embedded controller file's six rows (src/btc-fallback-v1): the failure log call in stock's Bluetooth controller loader ('Call site btc_load_failed') and its callee, the loader's CRC routine, and three LDR instructions whose literals give the loader's buffer, its already-loaded byte and the storage status word at run time, so no RAM address is written in the module.",
     "linkld": [
       {
         "symbol": "stock_board_show",
@@ -758,7 +758,7 @@
             16,
             "227355052317ba90abf8a99c30852119ce232afb9550a9fde14ecc992a622a53"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row; found by reading both loaders. The embedded controller file belongs to 1.0.6.11 (the 1.0.5.12 loader wants a file of 625,364 bytes), so the row can never serve a 1.0.5.12 tree and stays out of the table"
+          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
         }
       },
       {
@@ -772,7 +772,7 @@
             16,
             "82c60ce23f04f4d67fd0b9a134c62b9ae36174fd08fd1cd21effb1e116e85025"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row; found by reading both loaders. The embedded controller file belongs to 1.0.6.11 (the 1.0.5.12 loader wants a file of 625,364 bytes), so the row can never serve a 1.0.5.12 tree and stays out of the table"
+          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
         }
       },
       {
@@ -786,7 +786,7 @@
             16,
             "6012674264183c7cc9b704efda1e2812446b43e1d619ad8d918c8d1a30b3673d"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row; found by reading both loaders. The embedded controller file belongs to 1.0.6.11 (the 1.0.5.12 loader wants a file of 625,364 bytes), so the row can never serve a 1.0.5.12 tree and stays out of the table"
+          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
         }
       },
       {
@@ -800,7 +800,21 @@
             16,
             "2a6b1f3b95a8f522999f87a66c425319123740acd0fbc7143e56ed989b5ee75a"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row; found by reading both loaders. The embedded controller file belongs to 1.0.6.11 (the 1.0.5.12 loader wants a file of 625,364 bytes), so the row can never serve a 1.0.5.12 tree and stays out of the table"
+          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
+        }
+      },
+      {
+        "symbol": "btc_stock_storage_ldr",
+        "address": "0x10481ee9",
+        "bytes": "534b1c68002c73d1dff8708198f80040",
+        "what": "data only: the LDR in stock's controller loader whose literal is the address of the storage status word, the result of the NAND start",
+        "counterpart": {
+          "old": "0x10460999",
+          "oldBytes": [
+            16,
+            "2d00834bfc5bc1cb06063de36a9f1e1f49e657608fccca1d67d0e8c5aa69503f"
+          ],
+          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
         }
       }
     ],
@@ -902,7 +916,7 @@
             16,
             "9d95e49191da83636fc19bc35945eba0c77e642a983b8d2cbd2b280d5b564b5d"
           ],
-          "refusedBy": "Not refused: the rebase rules were not run on this row; found by reading both loaders. The embedded controller file belongs to 1.0.6.11 (the 1.0.5.12 loader wants a file of 625,364 bytes), so the row can never serve a 1.0.5.12 tree and stays out of the table"
+          "refusedBy": "Derived by tests/rebase_independent_test.py, which agrees. Kept out of the rebase table because the embedded controller file belongs to 1.0.6.11 only: the 1.0.5.12 loader wants a file of 625,364 bytes"
         }
       }
     ]
