@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "FeatureList.h"
 
 /* The phone UI's places (docs/design-system) and every row on them. A page is named by a string: @"" is the root (Home on
  * the full host and with no profile, the one plain list on the download-only host), @"glasses" and @"settings" are
@@ -40,6 +41,12 @@ FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubSections(NSString *page);
  * row under Developer > Tools. The full profile "ios1037" gets one plain list on the root page: the flash wizard, the language, the wire log
  * (TIO_WIRE_LOG build) and Glasses runtime, and no other page. Any other value gets TIOHubCatalog(). */
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile);
+
+/* Every row belongs to one feature (FeatureList.h). The 1.0.37 host shows the rows whose feature is on there: as pages once
+ * TIOFeature_pages is on, before that the recorder's short list. TIOHubRowsWhere is that paged catalog for any choice of
+ * features; TIOHubFeatureOfKey is the row's feature, -1 for a key that is no row. */
+FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubRowsWhere(BOOL (^on)(TIOFeature feature));
+FOUNDATION_EXPORT NSInteger TIOHubFeatureOfKey(NSString *key);
 /* YES when the root page is one plain list: the host then has no tiles, no gear and no other page, and only the keys of that list
  * open anything. */
 FOUNDATION_EXPORT BOOL TIOHubIsFlat(NSString *profile);

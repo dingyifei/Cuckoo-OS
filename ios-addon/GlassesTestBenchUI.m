@@ -1,4 +1,5 @@
 #import "GlassesTestBenchUI.h"
+#import "FeatureList.h"
 #import "GlassesBench.h"
 #import "DashboardCard.h"
 #import "MusicPlayer.h"
@@ -95,7 +96,8 @@ static NSDictionary *Row(NSString *ident,NSString *kind,NSString *title,NSString
   Row(@"bench-song-position",@"step",TIOText(@"bench.music.position"),[NSString stringWithFormat:positionOf,TGBClockText(self.position),TGBClockText(TGB_LYRIC_DURATION_MS)],NO,nil),
   Row(@"bench-song-stop",@"action",TIOText(@"bench.music.stop"),nil,YES,^{[w stopSong];}),
   Row(@"bench-song-status",@"status",songState,player.bridgeStatus,NO,nil)]]];
- // Dashboard card.
+ // Dashboard card and the timer below: each only where its own feature is on, because it sends as that one.
+ if(TIOFeatureOn(TIOFeature_cards)){
  DCValues card=self.card;NSString *text=TGBCardText(&card);
  NSMutableArray *presets=[NSMutableArray new];
  for(NSString *preset in TGBCardPresetIDs()){
@@ -121,7 +123,9 @@ static NSDictionary *Row(NSString *ident,NSString *kind,NSString *title,NSString
   Row(@"bench-card-send",@"action",TIOText(@"bench.card.send"),nil,YES,^{[w sendCard];}),
   Row(@"bench-card-remove",@"action",TIOText(@"bench.card.remove"),nil,YES,^{[w removeCard];}),
   Row(@"bench-card-status",@"status",TIOText(@"bench.card.status"),TDCBenchNote(),NO,nil)]]];
+ }
  // Pomodoro.
+ if(TIOFeatureOn(TIOFeature_focus)){
  TFFocusBridge *bridge=TFFocusBridge.shared;BOOL paused=bridge.ready&&[bridge.snapshot[@"status"] unsignedIntValue]==TF_PAUSED;
  [sections addObject:[self section:@"bench.timer.header" footer:@"bench.timer.footer" rows:@[
   Row(@"bench-timer-start",@"action",TIOText(@"bench.timer.start"),nil,YES,^{[w timer:TF_START];}),
@@ -129,6 +133,7 @@ static NSDictionary *Row(NSString *ident,NSString *kind,NSString *title,NSString
   Row(@"bench-timer-stop",@"action",TIOText(@"bench.timer.stop"),nil,YES,^{[w timer:TF_STOP];}),
   Row(@"bench-timer-status",@"status",[self timerStateText],bridge.note,NO,nil)]]];
  // What to look for on the glasses.
+ }
  [sections addObject:[self section:@"bench.notes.header" footer:nil rows:@[
   Row(@"bench-note-tile",@"info",TIOText(@"bench.notes.tile.title"),TIOText(TIOGlassesTextKey(@"bench.notes.tile.detail",TIOGlassesSystemNow())),NO,nil),
   Row(@"bench-note-camera",@"info",TIOText(@"bench.notes.camera.title"),TIOText(@"bench.notes.camera.detail"),NO,nil),

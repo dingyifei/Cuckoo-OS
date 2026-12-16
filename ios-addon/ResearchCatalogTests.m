@@ -199,6 +199,37 @@ static void CheckDownloadOnly(NSString *profile) {
     CheckTitles(download, 28);
 }
 
+NSString *TIOHostProfile(void) {return nil;}   // FeatureList.m asks for the running host; here the profile is always given
+
+// Each row's feature, written out: a row under another name would show while its sender is off. Every feature that has a page or a
+// switch of its own has a row; the others are named below.
+static void CheckFeatures(void) {
+    NSDictionary<NSString *, NSArray *> *rowsOf = @{
+        @"base":@[@"experimentalOTA",@"language",@"about",@"developer",@"wireLog",@"status",@"firmwareExport",@"featureCodes"],@"status":@[@"diagnosticsRuntime"],
+        @"navigation":@[@"navigation"],@"camera":@[@"camera",@"cameraCounters"],@"focus":@[@"focus"],@"music":@[@"music",@"testBench"],@"localTranslation":@[@"localTranslation"],@"recordings":@[@"recordings"],
+        @"menu":@[@"menuLayout"],@"cards":@[@"dashboardEditor",@"dashboardCard",@"a2ui"],@"apps":@[@"developerApps"],@"glassesLanguage":@[@"glassesLanguage",@"languageStatus"],
+        @"lock":@[@"glassesLock"],@"chargeLimit":@[@"chargeLimit"],@"battery":@[@"glassesBattery",@"batteryLab"],
+        @"voice":@[@"mode",@"api",@"aboutMe",@"tts",@"ttsSpeed",@"exit",@"capture",@"history",@"archive",@"tools",@"prompt",@"testReplies",@"ttsTest"],
+        @"webSearch":@[@"search"],@"knowledge":@[@"knowledge"],@"assistantAudio":@[@"pauseMusic"],@"appleAI":@[@"appleAI"],@"tray":@[@"tray"],@"todoCreate":@[@"todoTest"],
+        @"crashRecord":@[@"glassesLog"],@"sensorLog":@[@"sensorLog"],@"flashCopy":@[@"flashDump"],@"display":@[@"displayPhone"],@"imageUpload":@[@"imageRXLab"],@"clench":@[@"clenchLab"],@"captions":@[@"subtitleHUD"]};
+    NSMutableDictionary *nameOf = [NSMutableDictionary new];
+    for (NSString *name in rowsOf) for (NSString *key in rowsOf[name]) {assert(!nameOf[key]);nameOf[key] = name;}
+    NSArray<NSDictionary *> *all = TIOHubCatalogForProfile(@"ios1021");
+    for (NSDictionary *row in all) assert([TIOFeatureName(TIOHubFeatureOfKey(row[@"key"])) isEqualToString:nameOf[row[@"key"]]]);
+    for (NSString *key in nameOf) assert(RowForKey(all, key) ? TIOHubFeatureOfKey(key) >= 0 : TIOHubFeatureOfKey(key) == -1);   // not in this build
+    assert(TIOHubFeatureOfKey(@"unknown") == -1);
+    // Without a row of their own: parts of other pages, and what only starts or reads.
+    NSSet *without = [NSSet setWithArray:@[@"runtimeTools",@"pages",@"stayUnlocked",@"noNetwork",@"todoList",@"alwaysOn",@"listHold"]];
+    for (TIOFeature f = 0; f < TIOFeatureCount; f++) assert((rowsOf[TIOFeatureName(f)] == nil) == [without containsObject:TIOFeatureName(f)]);
+    // One feature on at a time: exactly its rows, and everything on is the 1.0.21 list without the export.
+    for (TIOFeature f = 0; f < TIOFeatureCount; f++) {
+        NSArray *rows = [TIOHubRowsWhere(^BOOL(TIOFeature asked) {return asked == f;}) valueForKey:@"key"];
+        for (NSDictionary *row in all) {NSString *key = row[@"key"];assert([rows containsObject:key] == (TIOHubFeatureOfKey(key) == f && ![key isEqualToString:@"firmwareExport"]));}
+    }
+    NSMutableArray *whole = [all mutableCopy];[whole removeObject:RowForKey(all, @"firmwareExport")];
+    assert([TIOHubRowsWhere(^BOOL(TIOFeature asked) {(void)asked;return YES;}) isEqual:whole] && !TIOHubRowsWhere(^BOOL(TIOFeature asked) {(void)asked;return NO;}).count);
+}
+
 // The full 1.0.37 host (C40): exactly four rows in one plain list on the root page, three without the recorder; no export row, no
 // feature row, no other page. Counted against every key the 1.0.21 host can show, so a new row does not reach this host unseen.
 static void CheckRecorder(void) {
@@ -363,6 +394,7 @@ int main(void) {
         // No host profile (preview, Mac tests, an unknown app): the full catalog without the firmware export row.
         NSArray<NSDictionary *> *catalog = TIOHubCatalog();
         CheckFullStructure(nil, NO);
+        CheckFeatures();
         CheckAccounting(nil, NO);
         assert([TIOHubCatalogForProfile(nil) isEqual:catalog] && [TIOHubCatalogForProfile(@"ios107") isEqual:catalog] && [TIOHubCatalogForProfile(@"other") isEqual:catalog]);
         assert([TIOHubSections(@"settings") isEqual:TIOHubSectionsForProfile(@"settings", nil)]);

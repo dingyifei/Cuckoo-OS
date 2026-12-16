@@ -15,84 +15,85 @@ typedef struct {
     __unsafe_unretained NSString *page;
     TIOHubGroup group;
     __unsafe_unretained NSString *code;
+    TIOFeature feature;     // shown only where this one is on (FeatureList.h)
 } TIOHubRowDefinition;
 
 // Page by page, group by group, in the order they are shown. The only dynamic code is the OTA build name, resolved below.
 static const TIOHubRowDefinition Rows[] = {
     // Home: what the glasses are doing and what you can start.
 #if TIO_MAPKIT_ENABLED
-    {@"navigation", @"location.north.line", 0, @"", TIOHubGroupTiles, @"TNV1"},
+    {@"navigation", @"location.north.line", 0, @"", TIOHubGroupTiles, @"TNV1", TIOFeature_navigation},
 #endif
-    {@"camera", @"camera", 0, @"", TIOHubGroupTiles, @"TCM1"},
-    {@"focus", @"timer", 0, @"", TIOHubGroupTiles, @""},
-    {@"music", @"music.note", 2, @"", TIOHubGroupTiles, @"TMU1"},
-    {@"localTranslation", @"character.bubble", 2, @"", TIOHubGroupTiles, @""},
-    {@"recordings", @"waveform.circle", 2, @"", TIOHubGroupTiles, @""},
+    {@"camera", @"camera", 0, @"", TIOHubGroupTiles, @"TCM1", TIOFeature_camera},
+    {@"focus", @"timer", 0, @"", TIOHubGroupTiles, @"", TIOFeature_focus},
+    {@"music", @"music.note", 2, @"", TIOHubGroupTiles, @"TMU1", TIOFeature_music},
+    {@"localTranslation", @"character.bubble", 2, @"", TIOHubGroupTiles, @"", TIOFeature_localTranslation},
+    {@"recordings", @"waveform.circle", 2, @"", TIOHubGroupTiles, @"", TIOFeature_recordings},
 
     // Glasses: the device, its state and everything stored on it.
-    {@"experimentalOTA", @"arrow.down.circle", 0, @"glasses", TIOHubGroupFirmware, @""},
-    {@"menuLayout", @"square.grid.3x3", 0, @"glasses", TIOHubGroupOnGlasses, @""},
-    {@"dashboardEditor", @"rectangle.3.group", 0, @"glasses", TIOHubGroupOnGlasses, @"TCE1"},
-    {@"developerApps", @"square.stack.3d.up", 0, @"glasses", TIOHubGroupOnGlasses, @"TAP1"},
-    {@"glassesLanguage", @"textformat", 0, @"glasses", TIOHubGroupOnGlasses, @""},
-    {@"glassesLock", @"lock", 0, @"glasses", TIOHubGroupProtect, @""},
-    {@"chargeLimit", @"bolt.circle", 0, @"glasses", TIOHubGroupProtect, @""},
-    {@"glassesBattery", @"battery.75percent", 0, @"glasses", TIOHubGroupDetails, @""},
+    {@"experimentalOTA", @"arrow.down.circle", 0, @"glasses", TIOHubGroupFirmware, @"", TIOFeature_base},
+    {@"menuLayout", @"square.grid.3x3", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_menu},
+    {@"dashboardEditor", @"rectangle.3.group", 0, @"glasses", TIOHubGroupOnGlasses, @"TCE1", TIOFeature_cards},
+    {@"developerApps", @"square.stack.3d.up", 0, @"glasses", TIOHubGroupOnGlasses, @"TAP1", TIOFeature_apps},
+    {@"glassesLanguage", @"textformat", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_glassesLanguage},
+    {@"glassesLock", @"lock", 0, @"glasses", TIOHubGroupProtect, @"", TIOFeature_lock},
+    {@"chargeLimit", @"bolt.circle", 0, @"glasses", TIOHubGroupProtect, @"", TIOFeature_chargeLimit},
+    {@"glassesBattery", @"battery.75percent", 0, @"glasses", TIOHubGroupDetails, @"", TIOFeature_battery},
 
     // Settings: the phone app and the assistant.
-    {@"mode", @"sparkles", 1, @"settings", TIOHubGroupAssistant, @""},
+    {@"mode", @"sparkles", 1, @"settings", TIOHubGroupAssistant, @"", TIOFeature_voice},
     // Custom model's page has Deep thinking and Test connection; Web search's page has Test search.
-    {@"api", @"cube", 1, @"settings", TIOHubGroupAssistant, @""},
-    {@"search", @"globe", 1, @"settings", TIOHubGroupAssistant, @""},
-    {@"knowledge", @"books.vertical", 1, @"settings", TIOHubGroupAssistant, @""},
-    {@"aboutMe", @"person.text.rectangle", 1, @"settings", TIOHubGroupAssistant, @""},
-    {@"tts", @"speaker.wave.2", 1, @"settings", TIOHubGroupVoice, @""},
+    {@"api", @"cube", 1, @"settings", TIOHubGroupAssistant, @"", TIOFeature_voice},
+    {@"search", @"globe", 1, @"settings", TIOHubGroupAssistant, @"", TIOFeature_webSearch},
+    {@"knowledge", @"books.vertical", 1, @"settings", TIOHubGroupAssistant, @"", TIOFeature_knowledge},
+    {@"aboutMe", @"person.text.rectangle", 1, @"settings", TIOHubGroupAssistant, @"", TIOFeature_voice},
+    {@"tts", @"speaker.wave.2", 1, @"settings", TIOHubGroupVoice, @"", TIOFeature_voice},
     // "Pause music for the assistant" (AssistantAudio.h): the only row for that setting.
-    {@"pauseMusic", @"pause.circle", 1, @"settings", TIOHubGroupVoice, @""},
-    {@"ttsSpeed", @"speedometer", 1, @"settings", TIOHubGroupVoice, @""},
-    {@"exit", @"waveform", 1, @"settings", TIOHubGroupVoice, @""},
-    {@"capture", @"square.and.arrow.down", 2, @"settings", TIOHubGroupPrivacy, @""},
-    {@"history", @"clock.arrow.circlepath", 1, @"settings", TIOHubGroupPrivacy, @""},
-    {@"archive", @"square.and.arrow.up", 2, @"settings", TIOHubGroupPrivacy, @""},
-    {@"language", @"textformat", 0, @"settings", TIOHubGroupApp, @""},
-    {@"tray", @"dock.rectangle", 0, @"settings", TIOHubGroupApp, @""},
-    {@"about", @"info.circle", 3, @"settings", TIOHubGroupAbout, @""},
-    {@"developer", @"hammer", 3, @"settings", TIOHubGroupAbout, @""},
+    {@"pauseMusic", @"pause.circle", 1, @"settings", TIOHubGroupVoice, @"", TIOFeature_assistantAudio},
+    {@"ttsSpeed", @"speedometer", 1, @"settings", TIOHubGroupVoice, @"", TIOFeature_voice},
+    {@"exit", @"waveform", 1, @"settings", TIOHubGroupVoice, @"", TIOFeature_voice},
+    {@"capture", @"square.and.arrow.down", 2, @"settings", TIOHubGroupPrivacy, @"", TIOFeature_voice},
+    {@"history", @"clock.arrow.circlepath", 1, @"settings", TIOHubGroupPrivacy, @"", TIOFeature_voice},
+    {@"archive", @"square.and.arrow.up", 2, @"settings", TIOHubGroupPrivacy, @"", TIOFeature_voice},
+    {@"language", @"textformat", 0, @"settings", TIOHubGroupApp, @"", TIOFeature_base},
+    {@"tray", @"dock.rectangle", 0, @"settings", TIOHubGroupApp, @"", TIOFeature_tray},
+    {@"about", @"info.circle", 3, @"settings", TIOHubGroupAbout, @"", TIOFeature_base},
+    {@"developer", @"hammer", 3, @"settings", TIOHubGroupAbout, @"", TIOFeature_base},
 
     // Developer, at the bottom of Settings.
 #if TIO_WIRE_LOG
-    {@"wireLog", @"record.circle", 3, @"developer", TIOHubGroupLogs, @""},
+    {@"wireLog", @"record.circle", 3, @"developer", TIOHubGroupLogs, @"", TIOFeature_base},
 #endif
-    {@"glassesLog", @"doc.text.magnifyingglass", 3, @"developer", TIOHubGroupLogs, @""},
-    {@"sensorLog", @"sensor", 3, @"developer", TIOHubGroupLogs, @""},
-    {@"flashDump", @"internaldrive", 3, @"developer", TIOHubGroupLogs, @""},
-    {@"status", @"checkmark.shield", 3, @"developer", TIOHubGroupStatus, @""},
-    {@"languageStatus", @"character.bubble", 3, @"developer", TIOHubGroupStatus, @""},
-    {@"diagnosticsRuntime", @"gauge.with.dots.needle.67percent", 3, @"developer", TIOHubGroupStatus, @"TDG1"},
-    {@"tools", @"wrench.and.screwdriver", 1, @"developer", TIOHubGroupStatus, @""},
-    {@"prompt", @"text.bubble", 1, @"developer", TIOHubGroupStatus, @""},
-    {@"cameraCounters", @"camera.viewfinder", 3, @"developer", TIOHubGroupStatus, @""},
+    {@"glassesLog", @"doc.text.magnifyingglass", 3, @"developer", TIOHubGroupLogs, @"", TIOFeature_crashRecord},
+    {@"sensorLog", @"sensor", 3, @"developer", TIOHubGroupLogs, @"", TIOFeature_sensorLog},
+    {@"flashDump", @"internaldrive", 3, @"developer", TIOHubGroupLogs, @"", TIOFeature_flashCopy},
+    {@"status", @"checkmark.shield", 3, @"developer", TIOHubGroupStatus, @"", TIOFeature_base},
+    {@"languageStatus", @"character.bubble", 3, @"developer", TIOHubGroupStatus, @"", TIOFeature_glassesLanguage},
+    {@"diagnosticsRuntime", @"gauge.with.dots.needle.67percent", 3, @"developer", TIOHubGroupStatus, @"TDG1", TIOFeature_status},
+    {@"tools", @"wrench.and.screwdriver", 1, @"developer", TIOHubGroupStatus, @"", TIOFeature_voice},
+    {@"prompt", @"text.bubble", 1, @"developer", TIOHubGroupStatus, @"", TIOFeature_voice},
+    {@"cameraCounters", @"camera.viewfinder", 3, @"developer", TIOHubGroupStatus, @"", TIOFeature_camera},
     // The test responder, which Answer with no longer lists.
-    {@"testReplies", @"dice", 3, @"developer", TIOHubGroupTests, @""},
-    {@"ttsTest", @"play.circle", 3, @"developer", TIOHubGroupTests, @""},
-    {@"todoTest", @"checklist", 3, @"developer", TIOHubGroupTests, @""},
-    {@"batteryLab", @"battery.100percent.bolt", 3, @"developer", TIOHubGroupLabs, @""},
+    {@"testReplies", @"dice", 3, @"developer", TIOHubGroupTests, @"", TIOFeature_voice},
+    {@"ttsTest", @"play.circle", 3, @"developer", TIOHubGroupTests, @"", TIOFeature_voice},
+    {@"todoTest", @"checklist", 3, @"developer", TIOHubGroupTests, @"", TIOFeature_todoCreate},
+    {@"batteryLab", @"battery.100percent.bolt", 3, @"developer", TIOHubGroupLabs, @"", TIOFeature_battery},
 #if TIO_APPLE_AI
-    {@"appleAI", @"sparkles", 3, @"developer", TIOHubGroupLabs, @""},
+    {@"appleAI", @"sparkles", 3, @"developer", TIOHubGroupLabs, @"", TIOFeature_appleAI},
 #endif
-    {@"testBench", @"testtube.2", 3, @"developer", TIOHubGroupLabs, @"TMU1 TFP1 TDC1"},
+    {@"testBench", @"testtube.2", 3, @"developer", TIOHubGroupLabs, @"TMU1 TFP1 TDC1", TIOFeature_music},
 #if TIO_IMAGE_RX_LAB && TIO_DISPLAY_PHONE
-    {@"displayPhone", @"rectangle.connected.to.line.below", 3, @"developer", TIOHubGroupLabs, @"PHONE 06"},
+    {@"displayPhone", @"rectangle.connected.to.line.below", 3, @"developer", TIOHubGroupLabs, @"PHONE 06", TIOFeature_display},
 #endif
 #if TIO_IMAGE_RX_LAB
-    {@"imageRXLab", @"photo", 3, @"developer", TIOHubGroupLabs, @"N8W FIX 01"},
-    {@"clenchLab", @"waveform.and.magnifyingglass", 3, @"developer", TIOHubGroupLabs, @"CLENCH A1"},
+    {@"imageRXLab", @"photo", 3, @"developer", TIOHubGroupLabs, @"N8W FIX 01", TIOFeature_imageUpload},
+    {@"clenchLab", @"waveform.and.magnifyingglass", 3, @"developer", TIOHubGroupLabs, @"CLENCH A1", TIOFeature_clench},
 #endif
-    {@"dashboardCard", @"chart.bar.xaxis", 3, @"developer", TIOHubGroupLabs, @"TDC1"},
-    {@"a2ui", @"rectangle.on.rectangle", 3, @"developer", TIOHubGroupLabs, @"A2UI 7392/8642"},
-    {@"subtitleHUD", @"text.bubble", 3, @"developer", TIOHubGroupLabs, @"v1.1"},
-    {@"firmwareExport", @"square.and.arrow.up.on.square", 0, @"developer", TIOHubGroupTools, @""},
-    {@"featureCodes", @"list.bullet.rectangle", 3, @"developer", TIOHubGroupTools, @""},
+    {@"dashboardCard", @"chart.bar.xaxis", 3, @"developer", TIOHubGroupLabs, @"TDC1", TIOFeature_cards},
+    {@"a2ui", @"rectangle.on.rectangle", 3, @"developer", TIOHubGroupLabs, @"A2UI 7392/8642", TIOFeature_cards},
+    {@"subtitleHUD", @"text.bubble", 3, @"developer", TIOHubGroupLabs, @"v1.1", TIOFeature_captions},
+    {@"firmwareExport", @"square.and.arrow.up.on.square", 0, @"developer", TIOHubGroupTools, @"", TIOFeature_base},
+    {@"featureCodes", @"list.bullet.rectangle", 3, @"developer", TIOHubGroupTools, @"", TIOFeature_base},
 };
 
 static NSString *FirmwareCode(void) {
@@ -126,7 +127,7 @@ static NSArray<NSString *> *DownloadOnlyKeys(void) {
 
 // The full 1.0.37 host ("ios1037", C40) flashes stock firmware and records. Its whole root list, in this order: the flash wizard, the
 // language, the wire log when the build has it, and Glasses runtime, which is read only there (TDPhoneUI.m). Features are off on that
-// host (TIOHostFeaturesOn), so no other row and no other page.
+// host until its pages are switched on (TIOFeature_pages), so no other row and no other page.
 static NSArray<NSString *> *RecorderKeys(void) {
 #if TIO_WIRE_LOG
     return @[@"experimentalOTA", @"language", @"wireLog", @"diagnosticsRuntime"];
@@ -136,7 +137,7 @@ static NSArray<NSString *> *RecorderKeys(void) {
 }
 
 static BOOL RecorderHost(NSString *profile) {return [profile isEqual:TIO_HOST_PROFILE_1037_FULL];}
-BOOL TIOHubIsFlat(NSString *profile) {return TIOHostProfileIsDownloadOnly(profile) || RecorderHost(profile);}
+BOOL TIOHubIsFlat(NSString *profile) {return TIOHostProfileIsDownloadOnly(profile) || (RecorderHost(profile) && !TIOFeatureOnForProfile(TIOFeature_pages, profile));}
 
 NSString *TIOHubAboutText(NSString *profile) {return RecorderHost(profile) ? TIOText(@"hub.info.body.recorder") : TIOText(@"hub.info.body");}
 NSString *TIOHubLanguageFooter(NSString *profile) {return RecorderHost(profile) ? TIOText(@"hub.language.footer.recorder") : TIOText(@"hub.language.footer");}
@@ -157,17 +158,34 @@ NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile) {
         for (NSString *key in RecorderHost(profile) ? RecorderKeys() : DownloadOnlyKeys()) {
             for (NSUInteger index = 0; index < count; index++) {
                 if (![Rows[index].key isEqualToString:key]) continue;
+                if (RecorderHost(profile) && !TIOFeatureOnForProfile(Rows[index].feature, profile)) continue;
                 [catalog addObject:RowDictionary(&Rows[index], TIOHubPageHome, TIOHubGroupList)];
             }
         }
         return catalog;
     }
+    if (RecorderHost(profile)) return TIOHubRowsWhere(^BOOL(TIOFeature feature) {return TIOFeatureOnForProfile(feature, profile);});
     for (NSUInteger index = 0; index < count; index++) {
         const TIOHubRowDefinition *row = &Rows[index];
         if (!fullHost && [row->key isEqualToString:@"firmwareExport"]) continue;
         [catalog addObject:RowDictionary(row, row->page, row->group)];
     }
     return catalog;
+}
+
+// The paged catalog with the rows whose feature is on. The firmware export reads the 1.0.21 app's own files, so it is never here.
+NSArray<NSDictionary *> *TIOHubRowsWhere(BOOL (^on)(TIOFeature feature)) {
+    NSMutableArray<NSDictionary *> *rows = [NSMutableArray new];
+    for (NSUInteger index = 0; index < sizeof(Rows)/sizeof(Rows[0]); index++) {
+        const TIOHubRowDefinition *row = &Rows[index];
+        if (on(row->feature) && ![row->key isEqualToString:@"firmwareExport"]) [rows addObject:RowDictionary(row, row->page, row->group)];
+    }
+    return rows;
+}
+
+NSInteger TIOHubFeatureOfKey(NSString *key) {
+    for (NSUInteger index = 0; index < sizeof(Rows)/sizeof(Rows[0]); index++) if ([Rows[index].key isEqualToString:key]) return Rows[index].feature;
+    return -1;
 }
 
 NSString *TIOHubGroupTitle(TIOHubGroup group) {
