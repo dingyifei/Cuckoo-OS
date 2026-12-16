@@ -275,6 +275,7 @@ test('feature code asks the feature host check, never the full-host check; the f
  const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
  const version=src('Addon.m').match(/static BOOL VersionMatches\(void\) \{([\s\S]*?)\n\}/);assert.ok(version);
  assert.match(version[1],/return TIOHostFeatureImageMatches\(MainImage\(\),NSBundle\.mainBundle\.infoDictionary\);/);
+ assert.match(src('Addon.m'),/\nBOOL TIOHostFeaturesOn\(void\) \{return VersionMatches\(\);\}\n/); // exported, the same answer
  assert.match(src('AlwaysOnAudioNative.m'),/BOOL valid=TIOHostFeatureImageMatches\(/);assert.match(src('ProtocolContext.m'),/!TIOHostFeatureExpectedUUID\(i\)\)return nil;/);
  const here=new URL('.',import.meta.url),users=[];
  for(const f of fs.readdirSync(here,{recursive:true}))if(/\.(m|h|inc|mm)$/.test(f)&&!/^build\/|Tests?\.m$|^tests\/|^HostCompatibility\.h$/.test(f)&&/TIOHostFull(ImageMatches|ExpectedUUID|MarkerProfile)\(/.test(src(f)))users.push(f);

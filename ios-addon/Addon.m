@@ -1142,6 +1142,7 @@ static BOOL VersionMatches(void) {
     if(![NSBundle.mainBundle.bundleIdentifier isEqual:TargetBundle])return NO;
     return TIOHostFeatureImageMatches(MainImage(),NSBundle.mainBundle.infoDictionary);
 }
+BOOL TIOHostFeaturesOn(void) {return VersionMatches();}
 NSString *TIOHostProfile(void) {
     if(![NSBundle.mainBundle.bundleIdentifier isEqual:TargetBundle])return nil;
     // Same test as the refusal (TIOOTADownloadOnlyHost): a pinned image without its full

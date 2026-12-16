@@ -104,6 +104,10 @@ static inline const struct mach_header *TIOHostMainImage(void) {
     });
     return image;
 }
+// Whether our features are on for the running host: YES on the full 1.0.21/1 build (marker and image), NO on 1.0.37 with or
+// without its marker, on every download-only build and on anything else. The same answer as TIOHostFeatureImageMatches for
+// this process. Defined in Addon.m; a host test or preview without Addon.m defines its own.
+FOUNDATION_EXPORT BOOL TIOHostFeaturesOn(void);
 // Profile of the running host's main executable image; nil when unknown. Defined in Addon.m.
 FOUNDATION_EXPORT NSString *TIOHostProfile(void);
 // YES only on the download-only host when the rayneonet transport hook that
