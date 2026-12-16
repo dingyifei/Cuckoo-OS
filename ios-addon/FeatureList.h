@@ -37,7 +37,7 @@
     X(appleAI,          YES, YES)  \
     X(knowledge,        YES, YES)  \
     X(webSearch,        YES, YES)  \
-    X(assistantAudio,   YES, NO)  \
+    X(assistantAudio,   YES, YES)  \
     X(alwaysOn,         YES, NO)  \
     X(recordings,       YES, NO)  \
     X(localTranslation, YES, NO)  \
