@@ -121,6 +121,7 @@ static void TestRedactionBareId(void);
 static void TestRedactionDeviceIdText(void);
 static void TestRedactionIdentifier(void);
 static void TestRedactionIdInsideWords(void);
+static void TestRedactionSerialAndAddressText(void);
 static void TestRedaction(void) {
     for (NSString *k in @[@"token", @"accessToken", @"access_token", @"refresh-token", @"Authorization", @"password", @"apiKey", @"API_KEY", @"APIKey",
                           @"cookie", @"Cookies", @"signature", @"ticket", @"credential", @"secret", @"clientSecret", @"authToken", @"jwt",
@@ -172,8 +173,24 @@ static void TestRedaction(void) {
     TestRedactionDeviceIdText();
     TestRedactionIdentifier();
     TestRedactionIdInsideWords();
+    TestRedactionSerialAndAddressText();
 }
 
+
+// Serial numbers and addresses written as text under the names that mask a map key, and Swift's Optional(...) around a value.
+static void TestRedactionSerialAndAddressText(void) {
+    for (NSString *t in @[@"mac=AA:BB:CC:DD:EE:FF", @"mac: AA:BB:CC:DD:EE:FF", @"sn=R1234567", @"a, deviceMac=AA:BB:CC:DD:EE:FF", @"glassesSn: R1234567", @"bt_mac=AA:BB:CC:DD:EE:FF",
+                          @"imei=R1234567", @"udid=R1234567", @"address=AA:BB:CC:DD:EE:FF", @"bluetoothAddress: AA:BB:CC:DD:EE:FF", @"sn: Optional(\"R1234567\")",
+                          @"Optional(identifier: Optional(\"R1234567\"))", @"uuid: Optional(R1234567)"]) {
+        NSString *out = TIOWireLogJSON(t);
+        if ([out containsString:@"AA:BB"] || [out containsString:@"R1234567"] || ![out containsString:@"<redacted len="]) { fprintf(stderr, "not masked: %s -> %s\n", t.UTF8String, out.UTF8String); assert(0); }
+    }
+    // Words that only end or begin alike, and a value too short to be one, stay.
+    for (NSString *t in @[@"asn=64512000", @"machine=iPhone17", @"snapshot=12345678", @"macro: expanded", @"addressBook=contacts", @"sn=12", @"state: Optional(\"connected\")"])
+        assert([TIOWireLogJSON(t) isEqualToString:t]);
+    for (NSString *k in @[@"address", @"bluetoothAddress", @"bluetooth_address"]) assert(TIOWireLogKeyIsSensitive(k));
+    assert(!TIOWireLogKeyIsSensitive(@"addressBook"));
+}
 
 static void TestRedactionMore(void) {
     // Bare "key" / "session" / "sign" are credentials only when the value looks like one.
