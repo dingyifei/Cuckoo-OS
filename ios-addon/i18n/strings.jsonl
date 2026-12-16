@@ -203,12 +203,12 @@
 {"key":"flashDump.again","en":"Delete copy and start again","zh":"删除副本并重新开始"}
 {"key":"flashDump.again.title","en":"Delete the copy and start again?","zh":"删除副本并重新开始？"}
 {"key":"flashDump.backup","en":"Recovery backup","zh":"恢复备份"}
-{"key":"flashDump.backup.check","en":"Compare it with your firmware ZIP on the computer (tools/flash-dump).","zh":"请在电脑上与固件 ZIP 比对（tools/flash-dump）。"}
+{"key":"flashDump.backup.check","en":"Compare it on the computer with the ZIP you flashed last (tools/flash-dump).","zh":"请在电脑上与上次刷写的 ZIP 比对（tools/flash-dump）。"}
 {"key":"flashDump.backup.notRead","en":"Not read yet","zh":"尚未读取"}
 {"key":"flashDump.backup.read","en":"Read","zh":"已读取"}
-{"key":"flashDump.confirm.message","en":"The glasses send the list of their files, the recovery backup, then fonts and resources. Nothing on the glasses is changed. Keep the RayNeo app in front and the glasses connected and charging; this can take hours.","zh":"眼镜会依次发送文件列表、恢复备份、字体和资源。眼镜上的内容不会改变。请让 RayNeo 应用保持在前台，眼镜保持连接并充电；可能需要数小时。"}
-{"key":"flashDump.confirm.messageFirst","en":"First the glasses send the list of their files and 2 MB of the recovery backup, to measure the speed. The copy then stops and shows how long the rest takes; nothing more is read until you continue. Nothing on the glasses is changed. Keep the RayNeo app in front and the glasses connected and charging.","zh":"眼镜会先发送文件列表和 2 MB 的恢复备份，用于测量速度。随后复制会停下并显示其余部分所需的时间；在你继续之前不会再读取。眼镜上的内容不会改变。请让 RayNeo 应用保持在前台，眼镜保持连接并充电。"}
-{"key":"flashDump.confirm.messagePersonal","en":"This dump includes personal data. Nothing on the glasses is changed. Keep the RayNeo app in front and the glasses connected and charging; this can take hours.","zh":"这份副本包含个人数据。眼镜上的内容不会改变。请让 RayNeo 应用保持在前台，眼镜保持连接并充电；可能需要数小时。"}
+{"key":"flashDump.confirm.message","en":"The glasses send the list of their files, the recovery backup, then fonts and resources. Nothing on the glasses is changed. Keep the RayNeo app in front and the glasses connected and charging, and make no voice recording until the copy has ended.","zh":"眼镜会依次发送文件列表、恢复备份、字体和资源。眼镜上的内容不会改变。请让 RayNeo 应用保持在前台，眼镜保持连接并充电，复制结束前请勿录音。"}
+{"key":"flashDump.confirm.messageFirst","en":"First the glasses send the list of their files and 2 MB of the recovery backup, to measure the speed. The copy then stops and shows how long the rest takes; nothing more is read until you continue. Nothing on the glasses is changed. Keep the RayNeo app in front and the glasses connected and charging, and make no voice recording until the copy has ended.","zh":"眼镜会先发送文件列表和 2 MB 的恢复备份，用于测量速度。随后复制会停下并显示其余部分所需的时间；在你继续之前不会再读取。眼镜上的内容不会改变。请让 RayNeo 应用保持在前台，眼镜保持连接并充电，复制结束前请勿录音。"}
+{"key":"flashDump.confirm.messagePersonal","en":"This copy includes personal data. Nothing on the glasses is changed. Keep the RayNeo app in front and the glasses connected and charging, and make no voice recording until the copy has ended.","zh":"这份副本包含个人数据。眼镜上的内容不会改变。请让 RayNeo 应用保持在前台，眼镜保持连接并充电，复制结束前请勿录音。"}
 {"key":"flashDump.confirm.title","en":"Copy the glasses' flash?","zh":"复制眼镜闪存？"}
 {"key":"flashDump.delete","en":"Delete copy","zh":"删除副本"}
 {"key":"flashDump.delete.message","en":"The files on this phone are removed. The glasses keep theirs.","zh":"将删除这台手机上的文件，眼镜上的内容不变。"}
@@ -216,26 +216,26 @@
 {"key":"flashDump.detail.amount","en":"%@ of %@","zh":"%@ / %@"}
 {"key":"flashDump.detail.lost","en":"%u pages could not be read","zh":"%u 页无法读取"}
 {"key":"flashDump.detail.lost.one","en":"1 page could not be read","zh":"1 页无法读取"}
-{"key":"flashDump.detail.measured","en":"Measured: %@ in %.0f s. What is left takes up to about %.0f min, or %.0f min with the personal regions.","zh":"实测：%@ 用时 %.0f 秒。其余部分最多约需 %.0f 分钟，包含个人数据区域则最多约需 %.0f 分钟。"}
+{"key":"flashDump.detail.measured","en":"Measured: %@ in %.0f s. What is left takes up to about %.0f min, or %.0f min with personal data.","zh":"实测：%@ 用时 %.0f 秒。其余部分最多约需 %.0f 分钟，加上个人数据则最多约需 %.0f 分钟。"}
 {"key":"flashDump.detail.rate","en":"%.0f KB/s, about %.0f min left","zh":"%.0f KB/s，约剩 %.0f 分钟"}
 {"key":"flashDump.detail.unstable","en":"%u parts did not arrive whole","zh":"%u 段未能完整收到"}
 {"key":"flashDump.detail.unstable.one","en":"1 part did not arrive whole","zh":"1 段未能完整收到"}
-{"key":"flashDump.footer","en":"The copy starts and goes on only when you tap. It stops when the glasses disconnect or the app leaves the screen.","zh":"只有点按后才会开始或继续。眼镜断开或应用离开前台时会停止。"}
-{"key":"flashDump.info","en":"What it is\nA copy of the glasses' own flash memory, made by the glasses and kept on this phone: the list of files, the recovery backup, fonts, resources and, if you allow it, settings and personal data.\n\nWhat it changes\nNothing on the glasses. The firmware part can only read, and only from a fixed list of regions.\n\nWhat it leaves out\nThe Bluetooth core's own memory and the spare bytes of the flash pages.\n\nWhen it does not run\nNot while this app's wire log records. It does not check whether the glasses are recording your voice; the two together have not been tried.\n\nPrivacy\nThe files stay in this app's private folder until you share or delete them. Nothing is uploaded.\n\nIf the glasses drop\nThe copy stops and waits for your tap. After two drops in a row it switches itself off.","zh":"这是什么\n眼镜自身闪存的副本，由眼镜读取并保存在这台手机上：文件列表、恢复备份、字体、资源，以及经你允许后的设置和个人数据。\n\n会改变什么\n不会改变眼镜上的任何内容。固件部分只能读取，而且只能读取固定列表中的区域。\n\n不包含什么\n蓝牙核心自己的存储器，以及闪存页的备用字节。\n\n何时不会运行\n本应用的通信日志录制期间不会复制。复制不会检查眼镜是否正在录音；两者同时进行尚未试过。\n\n隐私\n文件保存在本应用的私有文件夹中，直到你分享或删除。不会上传任何内容。\n\n眼镜断开时\n复制会停止并等待你点按。连续断开两次后会自动关闭。"}
+{"key":"flashDump.footer","en":"The copy starts and goes on only when you tap, and stops when the glasses disconnect or the app leaves the screen.","zh":"只有点按后才会开始或继续；眼镜断开或应用离开前台时会停止。"}
+{"key":"flashDump.info","en":"What it is\nA copy of the glasses' own flash memory, made by the glasses and kept on this phone: the list of files, the recovery backup, fonts, resources and, if you allow it, settings and personal data.\n\nOrder and time\nThe list of files and the recovery backup come first, then fonts and resources. Personal data comes last, and only if you add it. After the first 2 MB the copy stops and shows how long the rest takes. You can stop at any time and go on later, as long as the firmware and the backup on the glasses stay the same.\n\nWhat it changes\nNothing on the glasses. The firmware part can only read, and only from a fixed list of regions.\n\nWhat it leaves out\nThe Bluetooth core's own memory and the spare bytes of the flash pages.\n\nDuring a copy\nMake no voice recording, Lifelog recording or call. Nobody has tried it, and neither the phone nor the glasses check for it.\n\nWhen it does not run\nNot while this app's wire log records: switch it off first on the Wire log page. The glasses refuse in the first 5 minutes after a start, while they are locked or updating, when a battery is too warm, and when one is low without a charger.\n\nChecking the backup\nThe computer tool compares it with the ZIP you flashed last. If it says READ ERROR, stop and send the log. Do not copy again and take the better result.\n\nPrivacy\nThe files stay in this app's private folder until you share or delete them. Nothing is uploaded.\n\nIf the glasses drop\nThe copy stops and waits for your tap. After two drops in a row it switches itself off.","zh":"这是什么\n眼镜自身闪存的副本，由眼镜读取并保存在这台手机上：文件列表、恢复备份、字体、资源，以及经你允许后的设置和个人数据。\n\n顺序和时间\n先复制文件列表和恢复备份，然后是字体和资源。个人数据排在最后，而且只有你加入后才会复制。收到最初的 2 MB 后，复制会停下并显示其余部分所需的时间。你可以随时停止，以后再继续，只要眼镜上的固件和备份没有变化。\n\n会改变什么\n不会改变眼镜上的任何内容。固件部分只能读取，而且只能读取固定列表中的区域。\n\n不包含什么\n蓝牙核心自己的存储器，以及闪存页的备用字节。\n\n复制期间\n请勿录音、使用全天智记录音或通话。这些情况尚未试过，手机和眼镜都不会检查。\n\n何时不会运行\n本应用的通信记录录制期间不会复制，请先在“通信记录”页面关闭。眼镜启动后的 5 分钟内、锁定或更新时、电池温度过高时，以及电量低且未充电时，眼镜会拒绝。\n\n检查备份\n电脑端工具会把备份与上次刷写的 ZIP 比对。如果结果是 READ ERROR，请停止并发送日志。不要重新复制再挑选更好的结果。\n\n隐私\n文件保存在本应用的私有文件夹中，直到你分享或删除。不会上传任何内容。\n\n眼镜断开时\n复制会停止并等待你点按。连续断开两次后会自动关闭。"}
 {"key":"flashDump.personal","en":"Add personal data","zh":"加入个人数据"}
 {"key":"flashDump.personal.action","en":"Copy personal data","zh":"复制个人数据"}
-{"key":"flashDump.personal.footer","en":"Settings, notes, recordings and keys. Needed only for a complete copy.","zh":"设置、笔记、录音和密钥。只有需要完整副本时才用。"}
-{"key":"flashDump.personal.message","en":"These regions hold your settings, notes, recordings and logs, and the glasses' identity and pairing keys.","zh":"这些区域包含你的设置、笔记、录音和日志，以及眼镜的身份信息和配对密钥。"}
-{"key":"flashDump.personal.message2","en":"Anyone who gets these files can read that data. Share them only with your own computer.","zh":"任何得到这些文件的人都能读取这些数据。请只分享到自己的电脑。"}
+{"key":"flashDump.personal.footer","en":"Settings, notes, recordings and keys, needed only for a complete copy.","zh":"设置、笔记、录音和密钥，只有需要完整副本时才用。"}
+{"key":"flashDump.personal.message","en":"These regions hold your settings, notes, recordings and logs, and the glasses' identity, pairing keys and PIN record.","zh":"这些区域包含你的设置、笔记、录音和日志，以及眼镜的身份信息、配对密钥和 PIN 记录。"}
+{"key":"flashDump.personal.message2","en":"Anyone who gets these files can read that data. Share them only with your own computer. Make no voice recording until the copy has ended.","zh":"任何得到这些文件的人都能读取这些数据。请只分享到自己的电脑。复制结束前请勿录音。"}
 {"key":"flashDump.personal.next","en":"Continue","zh":"继续"}
 {"key":"flashDump.personal.title","en":"Add personal data?","zh":"加入个人数据？"}
 {"key":"flashDump.personal.title2","en":"Keep these files private","zh":"请妥善保管这些文件"}
 {"key":"flashDump.problem.asking","en":"Checking the glasses' firmware…","zh":"正在检查眼镜固件…"}
-{"key":"flashDump.problem.away","en":"Glasses not connected","zh":"眼镜未连接"}
+{"key":"flashDump.problem.away","en":"Not connected","zh":"未连接"}
 {"key":"flashDump.problem.battery","en":"The glasses' battery is low and they are not charging.","zh":"眼镜电量不足且未在充电。"}
 {"key":"flashDump.problem.blocked","en":"The glasses are not paired, or an update is running.","zh":"眼镜未配对，或正在更新。"}
 {"key":"flashDump.problem.busy","en":"The glasses are still busy with the last part. Try again in a minute.","zh":"眼镜仍在处理上一段，请一分钟后再试。"}
-{"key":"flashDump.problem.caps","en":"Needs newer glasses firmware","zh":"需要更新的眼镜固件"}
+{"key":"flashDump.problem.caps","en":"Needs newer firmware","zh":"需要更新的固件"}
 {"key":"flashDump.problem.changed","en":"The glasses changed since this copy was started: they have other firmware or another recovery backup. A new copy is needed.","zh":"这份副本开始后，眼镜已发生变化：固件或恢复备份与之前不同。需要重新复制。"}
 {"key":"flashDump.problem.dropped","en":"The glasses disconnected. Check that they work normally before you go on.","zh":"眼镜已断开。继续之前请确认眼镜工作正常。"}
 {"key":"flashDump.problem.dropped2","en":"The glasses disconnected twice in a row. The copy is switched off.","zh":"眼镜连续断开两次，已关闭复制。"}
@@ -248,7 +248,7 @@
 {"key":"flashDump.problem.notNow","en":"Not while the app is in the background or firmware is being installed","zh":"应用在后台或正在安装固件时不可用"}
 {"key":"flashDump.problem.off","en":"Switched off after two drops","zh":"连续断开两次后已关闭"}
 {"key":"flashDump.problem.other","en":"This copy is from other glasses. Delete it to start a new one.","zh":"这份副本来自另一副眼镜。删除后可重新开始。"}
-{"key":"flashDump.problem.recording","en":"Not while the wire log is recording","zh":"通信日志录制期间不可用"}
+{"key":"flashDump.problem.recording","en":"Not while the wire log is recording","zh":"通信记录录制期间不可用"}
 {"key":"flashDump.problem.refused","en":"The glasses refused the request.","zh":"眼镜拒绝了请求。"}
 {"key":"flashDump.problem.running","en":"Already running","zh":"正在进行"}
 {"key":"flashDump.problem.save","en":"The copy could not be saved on this phone.","zh":"无法在这台手机上保存副本。"}
@@ -2790,7 +2790,8 @@
 {"key":"tray.label.navigating","en":"%@, navigating","zh":"%@，正在导航"}
 {"key":"tray.label.arrived","en":"%@, you have arrived","zh":"%@，已到达目的地"}
 {"key":"backup.title","en":"Recovery backup","zh":"恢复备份"}
-{"key":"backup.footer","en":"The glasses keep a copy of the last confirmed update, which the update installer restores if a later update fails. This check repeats the installer's tests of names, sizes and first bytes: the file list is there and readable, it lists the installer (nuttx_ota.bin), every file it lists is there and fits, and the three system images start the way the installer requires. It does not compare the contents, so only the computer tool's COMPLETE opens a flash step. After an update, keep the glasses connected for 5 minutes, then refresh. Read only: the glasses change nothing.","zh":"眼镜会保留上一次确认成功的更新副本；之后的更新失败时，更新安装程序会用它恢复。这里重复安装程序对文件名、大小和开头字节的检查：文件清单存在且可读、清单里有安装程序（nuttx_ota.bin）、清单列出的每个文件都在且大小合适、三个系统镜像的开头符合安装程序的要求。它不比对文件内容，因此只有电脑端工具给出 COMPLETE 才允许进行刷写步骤。更新之后请保持眼镜连接 5 分钟再刷新。只读：眼镜不会改动任何东西。"}
+{"key":"backup.footer","en":"This compares no contents, so only the computer tool's COMPLETE opens a flash step.","zh":"这里不比对文件内容，因此只有电脑端工具给出 COMPLETE 才允许进行刷写步骤。"}
+{"key":"backup.info","en":"Recovery backup\nThe glasses keep a copy of the last confirmed update, which the update installer restores if a later update fails.\n\nWhat is checked\nThe page repeats the installer's tests of names, sizes and first bytes: the file list is there and readable, it lists the installer (nuttx_ota.bin), every file it lists is there and fits, and the three system images start the way the installer requires. It does not compare the contents.\n\nAfter an update\nKeep the glasses connected for more than 5 minutes, then refresh. The glasses only read for this and change nothing.\n\nSpare Bluetooth file\nA Bluetooth line under the glasses' status means that they could not use their normal Bluetooth file and started with the spare one in their firmware. Do not flash. Stop and send the log.","zh":"恢复备份\n眼镜会保留上一次确认成功的更新副本；之后的更新失败时，更新安装程序会用它恢复。\n\n检查什么\n这里重复安装程序对文件名、大小和开头字节的检查：文件清单存在且可读、清单里有安装程序（nuttx_ota.bin）、清单列出的每个文件都在且大小合适、三个系统镜像的开头符合安装程序的要求。它不比对文件内容。\n\n更新之后\n请保持眼镜连接 5 分钟以上再刷新。眼镜只为此读取，不会改动任何东西。\n\n备用蓝牙文件\n眼镜状态下出现“蓝牙”一行，表示眼镜无法使用正常的蓝牙文件，而是用固件中的备用文件启动。请不要刷写。请停止并发送日志。"}
 {"key":"backup.verdict.complete","en":"Backup looks complete","zh":"备份看起来完整"}
 {"key":"backup.verdict.incomplete","en":"Backup looks incomplete","zh":"备份看起来不完整"}
 {"key":"backup.verdict.missing","en":"Backup missing","zh":"没有备份"}

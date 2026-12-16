@@ -26,6 +26,7 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 @implementation TDPanel
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.diagnosticsRuntime");
  self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share)];
+ TIOAttachInfo(self,TIOText(@"hub.row.diagnosticsRuntime"),TIOText(@"backup.info"));
  UILabel *intro=[[UILabel alloc]initWithFrame:CGRectMake(20,0,320,130)];intro.numberOfLines=0;intro.font=TIODesignFont(TIODesignTextStyleFootnote);intro.adjustsFontForContentSizeCategory=YES;intro.textColor=TIODesignColor(TIODesignColorLabelSecondary);
  intro.text=TIOText(@"tmg4.runtime.intro");self.intro=intro;
  self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=90;
