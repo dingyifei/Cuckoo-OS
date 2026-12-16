@@ -17,6 +17,10 @@ apple_args=()
 # (releases.json) must list the --host given. Without --release the build is the only release in releases.json
 # (C39 today); with several releases, --release is required. A release that lists a stock package (releases.json
 # packages, STOCK-<base>) bundles that ZIP too, resolved and checked the same way (phone_pins.py --package).
+# --host 1037 / 1037-full: the RayNeo AI 1.0.37/557 hosts (stock 1.0.7.22 line) are a skeleton and always refused
+# here: a build needs that host's packager row and a release built for it (package.mjs HOST_PROFILES and
+# RELEASE_HOST_NAMES, phone_pins.py HOSTS and RELEASE_BASES, releases.json hosts). Its input would be TURBO_APP1037
+# in package.env.
 # --wire-log: build the addon with the passive channel recorder (TIO_WIRE_LOG=1).
 # --build-only: build and check the addon as a package run would, then stop before
 # anything touches the signing identity or writes a package.
@@ -33,6 +37,7 @@ while [[ $# -gt 1 ]]; do
       case ${2:-} in
         1021|1021-full) host=$2; shift 2 ;;
         107|1011|1011-full) printf 'PACKAGE FAIL: --host %s is no longer supported; the hosts are 1021 and 1021-full\n' "$2" >&2; exit 2 ;;
+        1037|1037-full) printf 'PACKAGE FAIL: --host %s is a skeleton: no release is built for the 1.0.37 host yet; the hosts are 1021 and 1021-full\n' "$2" >&2; exit 2 ;;
         *) echo "$usage" >&2; exit 2 ;;
       esac ;;
     --release) [[ ${2:-} =~ ^c[0-9]+$ && -z $release ]] || { echo "$usage" >&2; exit 2; }; release=$2; shift 2 ;;

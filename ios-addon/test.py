@@ -752,33 +752,44 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
             full_flash={config:'-DTIO_OTA_FLASH_ENABLED=1' in defines for config,(defines,_s,_f) in guard_configs.items()}
             with collect(name):guard_group(name,[args.app1021/'Runner',args.app1021/'Info.plist'] if real and args.app1021 else [],GUARD_SWEEPS[want],test_file,None,full_flash)
         else:skip(name,unselected(name))
+    # The stock host apps whose identity test.py pins, one row per stock app: the values package.mjs HOST_PROFILES,
+    # patch-route.mjs ROUTE_PROFILES, HostCompatibility.h and host-compatibility.mjs hold, which the host groups below
+    # compare against both the real app and those files. Only 1.0.21/1 has a row.
+    HOST_APPS={
+        'ios1021':{'version':'1.0.21','build':'1','uuid':'74DA0780-DCF0-384F-9E84-1AC12F56CDF5',
+            'pins':{'Runner':'9a226b80d3e32b1ec496f45cd51d46bdf5251650225cec99824d9a897f1dd1f2',
+                'Frameworks/App.framework/App':'0a78cf75acdaf7b9d999cf27edd4ba7424640811e77cd309fc4c27fcb8c49273',
+                'Frameworks/RayneoNet.framework/RayneoNet':'d8befe5f3144d21e4725bc27791c55954a210ee11e5738c197dbb1c18350bfa3',
+                'Frameworks/Flutter.framework/Flutter':'4c16499adee04bf904f7795f98e983b9fb593fb93b607ca7941761c2949f0e9a'},
+            'routes':[(b'/xrlauncherapi/v1/signApi/gray/upgrade',46796656),(b'/xrlauncherhwapi/v1/signApi/gray/upgrade',37435136)],
+            'routeOutput':'cd8be91e82bdbc1c98b5dda4fa0d358b91a2187ea4571200760fac0c53cb7852'},
+    }
+    def host_identity_checks(profile,app):
+        # The stock app against its HOST_APPS row, and the row against the packager's and the addon's copies.
+        import plistlib
+        host=HOST_APPS[profile];name=host['version']
+        info=plistlib.loads((app/'Info.plist').read_bytes())
+        assert (info.get('CFBundleIdentifier'),info.get('CFBundleShortVersionString'),str(info.get('CFBundleVersion')),info.get('CFBundleExecutable'))==('com.rayneo.venus.pub',host['version'],host['build'],'Runner'),name+' Info.plist identity'
+        assert not [k for k in info if k.startswith('TIO')] and 'UISupportedDevices' not in info,'stock '+name+' Info.plist expected'
+        package=(P/'package.mjs').read_text()
+        for rel,want in host['pins'].items():
+            got=hashlib.sha256((app/rel).read_bytes()).hexdigest()
+            if got!=want:raise RuntimeError(name+' pin mismatch: '+rel)
+            assert want in package,'package.mjs '+name+' pin missing: '+rel
+        uuid=subprocess.run(['xcrun','dwarfdump','--uuid',app/'Runner'],capture_output=True,text=True,check=True).stdout.split()
+        assert uuid[1]==host['uuid'] and uuid[2]=='(arm64)',name+' Runner UUID'
+        image=(app/'Frameworks/App.framework/App').read_bytes()
+        for route,offset in host['routes']:
+            if image.count(route)!=1 or image.find(route)!=offset:raise RuntimeError(name+' route record moved: '+route.decode())
+        header=(P/'HostCompatibility.h').read_text();compat=(P/'host-compatibility.mjs').read_text()
+        assert '"%s"]&&[build isEqual:@"%s"])return @"%s"'%(host['version'],host['build'],host['uuid']) in header
+        assert "version:'%s',build:'%s',uuid:'%s'"%(host['version'],host['build'],host['uuid'].replace('-','').lower()) in compat
     # The stock 1.0.21/1 app: the same pins as package.mjs (ios1021-download and ios1021 share them), the
     # Runner UUID, the route records at the 1.0.21 offsets, and the download-only guard on the real Runner.
     seen.add('ios1021-host')
     if (selected('ios1021-host')) and args.app1021:
-        import plistlib
         app=args.app1021
-        def host_checks():
-            info=plistlib.loads((app/'Info.plist').read_bytes())
-            assert (info.get('CFBundleIdentifier'),info.get('CFBundleShortVersionString'),str(info.get('CFBundleVersion')),info.get('CFBundleExecutable'))==('com.rayneo.venus.pub','1.0.21','1','Runner'),'1.0.21 Info.plist identity'
-            assert not [k for k in info if k.startswith('TIO')] and 'UISupportedDevices' not in info,'stock 1.0.21 Info.plist expected'
-            pins={'Runner':'9a226b80d3e32b1ec496f45cd51d46bdf5251650225cec99824d9a897f1dd1f2',
-                'Frameworks/App.framework/App':'0a78cf75acdaf7b9d999cf27edd4ba7424640811e77cd309fc4c27fcb8c49273',
-                'Frameworks/RayneoNet.framework/RayneoNet':'d8befe5f3144d21e4725bc27791c55954a210ee11e5738c197dbb1c18350bfa3',
-                'Frameworks/Flutter.framework/Flutter':'4c16499adee04bf904f7795f98e983b9fb593fb93b607ca7941761c2949f0e9a'}
-            package=(P/'package.mjs').read_text()
-            for rel,want in pins.items():
-                got=hashlib.sha256((app/rel).read_bytes()).hexdigest()
-                if got!=want:raise RuntimeError('1.0.21 pin mismatch: '+rel)
-                assert want in package,'package.mjs 1.0.21 pin missing: '+rel
-            uuid=subprocess.run(['xcrun','dwarfdump','--uuid',app/'Runner'],capture_output=True,text=True,check=True).stdout.split()
-            assert uuid[1]=='74DA0780-DCF0-384F-9E84-1AC12F56CDF5' and uuid[2]=='(arm64)','1.0.21 Runner UUID'
-            image=(app/'Frameworks/App.framework/App').read_bytes()
-            for route,offset in [(b'/xrlauncherapi/v1/signApi/gray/upgrade',46796656),(b'/xrlauncherhwapi/v1/signApi/gray/upgrade',37435136)]:
-                if image.count(route)!=1 or image.find(route)!=offset:raise RuntimeError('1.0.21 route record moved: '+route.decode())
-            header=(P/'HostCompatibility.h').read_text();compat=(P/'host-compatibility.mjs').read_text()
-            assert '"1.0.21"]&&[build isEqual:@"1"])return @"74DA0780-DCF0-384F-9E84-1AC12F56CDF5"' in header
-            assert "version:'1.0.21',build:'1',uuid:'74da0780dcf0384f9e841ac12f56cdf5'" in compat
+        def host_checks():host_identity_checks('ios1021',app)
         with collect('ios1021-host'):
             job('ios1021-host-pins',host_checks)
             guard_group('ios1021-host',[app/'Runner',app/'Info.plist'],GUARD_SWEEPS['download-only'])
@@ -802,9 +813,10 @@ if (selected('ota-host-1021')) and args.app1021:
     def route_patch():
         shutil.rmtree(route_out,ignore_errors=True)
         run('ota-host-1021-patch',['node',P/'patch-route.mjs',stock_app,route_out,'ios1021'])
-        if hashlib.sha256((route_out/'App').read_bytes()).hexdigest()!='cd8be91e82bdbc1c98b5dda4fa0d358b91a2187ea4571200760fac0c53cb7852':raise RuntimeError('1.0.21 route output does not match its pin')
+        host=HOST_APPS['ios1021']
+        if hashlib.sha256((route_out/'App').read_bytes()).hexdigest()!=host['routeOutput']:raise RuntimeError('1.0.21 route output does not match its pin')
         report=json.loads((route_out/'report.json').read_text())
-        assert report['profile']=='ios1021' and report['host']=='1.0.21' and [c['offset'] for c in report['changes']]==[46796656,37435136] and report['deviceIO'] is False
+        assert report['profile']=='ios1021' and report['host']==host['version'] and [c['offset'] for c in report['changes']]==[o for _,o in host['routes']] and report['deviceIO'] is False
         # One byte different (far from the two records): the input pin refuses it and no output folder appears.
         near=out/'ota-host-1021-near-App';data=bytearray(stock_app.read_bytes());data[4096]^=1;near.write_bytes(bytes(data))
         refused_out=out/'ota-host-1021-near-route';shutil.rmtree(refused_out,ignore_errors=True)
