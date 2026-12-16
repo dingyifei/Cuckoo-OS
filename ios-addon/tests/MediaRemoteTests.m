@@ -71,7 +71,7 @@ static void LinkTests(void){
   CHECK([l consume:Reply(LinkPeer,q,TMR_OK,0,Listed,0x1f)]&&!l.busy);
  }
  NSUInteger sent=Wire.count;
- for(int bad=0;bad<=255;bad++){if(bad==TMQ_RC_PLAY||bad==TMQ_RC_PAUSE||bad==TMQ_RC_NEXT||bad==TMQ_RC_PREVIOUS)continue;CHECK(![l send:(uint8_t)bad origin:TMQ_FROM_PHONE]);}
+ for(int bad=0;bad<=255;bad++){if(bad==TMQ_RC_PLAY||bad==TMQ_RC_PAUSE||bad==TMQ_RC_NEXT||bad==TMQ_RC_PREVIOUS||bad==TIOMediaRemoteSkipForward||bad==TIOMediaRemoteSkipBackward)continue;CHECK(![l send:(uint8_t)bad origin:TMQ_FROM_PHONE]);}
  CHECK(![l send:TMQ_RC_PLAY origin:0]&&![l send:TMQ_RC_PLAY origin:3]&&Wire.count==sent);   // never Toggle (2), never the probe as a command
  printf("request ids: %lu distinct over %lu records; Toggle, reserved commands and bad origins never sent\n",(unsigned long)ids.count,(unsigned long)Wire.count);
 
@@ -86,6 +86,10 @@ static void LinkTests(void){
   CHECK(!l.busy&&Outcome(l)==codes[i].outcome&&[l.last[@"result"] isEqual:@(codes[i].result)]&&[l.last[@"status"] isEqual:@(codes[i].status)]);
   if(codes[i].result==TMR_UNSUPPORTED)CHECK(l.supported==0x7&&![l allows:TMQ_RC_NEXT]);   // the reply's list is taken at once
  }
+ // 6b. The skips (9 and 10) go out as any command once the list has them.
+ CHECK([l send:TMQ_RC_NEXT origin:TMQ_FROM_LENS]);c=WireAt(Wire.count-1);CHECK([l consume:Reply(LinkPeer,c,TMR_UNSUPPORTED,0xff,Listed,0x0607)]);
+ CHECK([l allows:TIOMediaRemoteSkipForward]&&[l allows:TIOMediaRemoteSkipBackward]&&[l send:TIOMediaRemoteSkipForward origin:TMQ_FROM_LENS]);c=WireAt(Wire.count-1);
+ CHECK(c.command==9&&c.origin==TMQ_FROM_LENS&&[l consume:Reply(LinkPeer,c,TMR_OK,0,Listed,0x0607)]&&Outcome(l)==TIOMediaRemoteOK);
  // 7. NO_ANSWER: it may still act. The command stays out (the glasses answer BUSY until its outcome), so nothing else is sent;
  //    TMR_LATE ends it with the outcome. Nothing is ever resent.
  l=Supported(Listed,0x1f);CHECK([l send:TMQ_RC_PAUSE origin:TMQ_FROM_LENS]);c=WireAt(1);sent=Wire.count;

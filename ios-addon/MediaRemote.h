@@ -19,8 +19,8 @@
  * glasses may answer a same-id retry with their cached BUSY). TMR_STALE with status TMR_STALE_OLDER (0xfe, media_codec.h) says
  * "this older request id was not written again" (the TMG25 fix's ring of the last 8 posted ids): it proves nothing about the
  * first write, a real TMR_LATE may still follow, so it changes nothing here: the command keeps the state it had until its
- * TMR_LATE or the phone's own time ends. This client never sends an id twice, so it expects none. Only Play, Pause, Next and Previous are sent; never
- * Toggle. A reply counts only when it comes from the current peer and answers this link's newest probe or command with the
+ * TMR_LATE or the phone's own time ends. This client never sends an id twice, so it expects none. Only Play, Pause, Next, Previous and the two skips
+ * are sent; never Toggle. A reply counts only when it comes from the current peer and answers this link's newest probe or command with the
  * same command and origin. */
 typedef NS_ENUM(NSInteger,TIOMediaRemoteSupport){
  TIOMediaRemoteUnknown,   // not asked on this link yet
@@ -28,6 +28,9 @@ typedef NS_ENUM(NSInteger,TIOMediaRemoteSupport){
  TIOMediaRemoteYes,       // the glasses answered op 3 on this link (TMG25 and later)
  TIOMediaRemoteNo         // no answer to the probe in time: glasses before TMG25 (a late answer still turns it to Yes)
 };
+/* AMS's "skip forward" and "skip backward" (RemoteCommandIDs 9 and 10): a podcast's or a video's jump of some seconds, as far as the app
+ * makes it. Sent only after the playing app's list refused Next or Previous for a lens key (MusicPlayer.m remoteAnswered). */
+enum{TIOMediaRemoteSkipForward=9,TIOMediaRemoteSkipBackward=10};
 /* What became of a command (TIOMediaRemoteLink.last[@"outcome"]):
  *   Pending      sent, no answer yet
  *   OK           the iPhone accepted the write (TMR_OK, or TMR_LATE with status 0). It reached the playing app, which may still
@@ -78,7 +81,7 @@ FOUNDATION_EXPORT const double TIOMediaRemoteLateSeconds;    // 10: the wait for
 /* Asks again when support is Yes or No, the last answer (or the probe's time-out) is at least `age` seconds old, no probe and no
  * command is out. Support stays as it is until an answer comes. NO when nothing was sent. */
 - (BOOL)reprobe:(double)age;
-/* Sends Play, Pause, Next or Previous with origin TMQ_FROM_PHONE or TMQ_FROM_LENS. Only with support Yes, allowed, a peer and no
+/* Sends Play, Pause, Next, Previous or a skip with origin TMQ_FROM_PHONE or TMQ_FROM_LENS. Only with support Yes, allowed, a peer and no
  * command out. NO when nothing was sent (a transport refusal sets last's outcome to NotSent). */
 - (BOOL)send:(uint8_t)command origin:(uint8_t)origin;
 /* YES for every op 3 TMR: reply (ours), matched or not. */

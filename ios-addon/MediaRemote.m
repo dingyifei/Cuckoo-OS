@@ -8,7 +8,7 @@ BOOL TIOMediaRemoteDecodeReply(NSDictionary *e,TMRReply *out){
  if(!tms_uncarrier(wire.bytes,wire.length,raw,true)||!tmr_decode(raw,32,&r)||r.op!=TMQ_REMOTE)return NO;
  if(out)*out=r;return YES;
 }
-static BOOL Command(uint8_t c){return c==TMQ_RC_PLAY||c==TMQ_RC_PAUSE||c==TMQ_RC_NEXT||c==TMQ_RC_PREVIOUS;}   // never Toggle
+static BOOL Command(uint8_t c){return c==TMQ_RC_PLAY||c==TMQ_RC_PAUSE||c==TMQ_RC_NEXT||c==TMQ_RC_PREVIOUS||c==TIOMediaRemoteSkipForward||c==TIOMediaRemoteSkipBackward;}   // never Toggle
 @implementation TIOMediaRemoteLink {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);double(^_clock)(void);void(^_after)(double,dispatch_block_t);BOOL(^_send)(NSData *);
  NSString *_peer;uint32_t _sequence;NSUInteger _epoch,_answers;

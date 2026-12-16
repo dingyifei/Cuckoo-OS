@@ -168,11 +168,12 @@ static void NoSetRule(const char *dir){
   if(![rel isEqual:@"media_codec.c"]&&HasMagic(Code(text))){fprintf(stderr,"the TMQ1 magic in the code of %s\n",rel.UTF8String);CHECK(0);}
   if([rel isEqual:@"media_codec.c"]||[rel isEqual:@"media_codec.h"]){codec+=[text containsString:@"TMQ_SET"];continue;}
   if([text containsString:@"TMQ_SET"]||[text containsString:@"TIOMediaSwitchSet"]){fprintf(stderr,"SET reference in %s\n",rel.UTF8String);CHECK(0);}
-  // TMG25 op 3 (C38): the remote link is asked only from the player's two places, a lens key (origin lens) and a phone button
-  // (origin phone), and Toggle is named in no code outside the codec (the lens and the row ask for Play or Pause explicitly).
+  // TMG25 op 3 (C38): the remote link is asked only from the player's three places, a lens key (origin lens), the skip that replaces a
+  // knob turn the app has no command for (origin lens) and a phone button (origin phone), and Toggle is named in no
+  // code outside the codec (the lens and the row ask for Play or Pause explicitly).
   NSString *code=Code(text);NSUInteger asks=RemoteAsks(code);if(asks)relays[rel]=@(asks);
   if([code containsString:@"TMQ_RC_TOGGLE"]){fprintf(stderr,"Toggle named in the code of %s\n",rel.UTF8String);CHECK(0);}
-  if([rel isEqual:@"MusicPlayer.m"])CHECK([code containsString:@"TIOMediaRemoteSend(command,TMQ_FROM_LENS)"]&&[code containsString:@"TIOMediaRemoteSend(command,TMQ_FROM_PHONE)"]);
+  if([rel isEqual:@"MusicPlayer.m"])CHECK([code containsString:@"TIOMediaRemoteSend(command,TMQ_FROM_LENS)"]&&[code containsString:@"TIOMediaRemoteSend(skip,TMQ_FROM_LENS)"]&&[code containsString:@"TIOMediaRemoteSend(command,TMQ_FROM_PHONE)"]);
   if([code containsString:@"[Remote() send:"]&&![rel isEqual:@"MediaRuntime.m"]){fprintf(stderr,"the remote link driven from %s\n",rel.UTF8String);CHECK(0);}
   NSUInteger calls=[text componentsSeparatedByString:@"tmq_encode("].count-1;if(calls)encodes[rel]=@(calls);
   NSRange all=NSMakeRange(0,text.length);
@@ -190,9 +191,9 @@ static void NoSetRule(const char *dir){
   (unsigned long)files,(unsigned long)codec,[[[encodes.allKeys sortedArrayUsingSelector:@selector(compare:)] valueForKey:@"description"] componentsJoinedByString:@","].UTF8String,(unsigned long)commands);
  CHECK(files>100&&codec==2);
  CHECK([encodes isEqual:(@{@"MediaSwitch.m":@1,@"MediaRuntime.m":@1,@"MediaRemote.m":@1})]&&commands==4);
- printf("op 3 asked for in %s (declaration, definition, the lens key and the phone button); Toggle in no code outside the codec\n",
+ printf("op 3 asked for in %s (declaration, definition, the lens key, its skip and the phone button); Toggle in no code outside the codec\n",
   [[[relays.allKeys sortedArrayUsingSelector:@selector(compare:)] valueForKey:@"description"] componentsJoinedByString:@","].UTF8String);
- CHECK([relays isEqual:(@{@"MediaRemote.h":@1,@"MediaRuntime.m":@1,@"MusicPlayer.m":@2})]);
+ CHECK([relays isEqual:(@{@"MediaRemote.h":@1,@"MediaRuntime.m":@1,@"MusicPlayer.m":@3})]);
 }
 // Every TMS: request in Sent is a QUERY (op 0, on 0).
 static void OnlyQueriesSent(void){

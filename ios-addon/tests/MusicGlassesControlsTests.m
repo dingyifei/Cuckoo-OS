@@ -190,6 +190,17 @@ int main(int argc,char **argv){@autoreleasepool{
  //    A lens key that is sent sets no note of its own (the answer does).
  NSString *before=player.status;lens.command(@{@"event":@(TM_NEXT),@"request":@302});Spin(0.02);
  CHECK(Asked.count==asked7+1&&[Asked.lastObject isEqual:Op(TMQ_RC_NEXT,TMQ_FROM_LENS)]&&[player.status isEqual:before]);[Asked removeLastObject];Out=NO;
+ // 7b2. A knob turn on an app without next and previous: after the refusal it goes out once as the skip the app's list has, and the status
+ //      line keeps its word for the answer. A list without the skips, and a button on the phone, get the refusal's own line.
+ NSString *(^turn)(uint8_t,uint8_t)=^NSString *(uint8_t command,uint8_t origin){OwnerTime+=20;[Asked removeAllObjects];Out=YES;Answer(command,origin,TIOMediaRemoteUnsupported);return player.status;};
+ Mask=0x0607;NSString *quiet=player.status;
+ CHECK([turn(TMQ_RC_NEXT,TMQ_FROM_LENS) isEqual:quiet]&&[Asked isEqual:(@[Op(TIOMediaRemoteSkipForward,TMQ_FROM_LENS)])]);
+ Answer(TIOMediaRemoteSkipForward,TMQ_FROM_LENS,TIOMediaRemoteOK);CHECK([player.status isEqual:TIOText(@"music.next")]&&Asked.count==1);
+ (void)turn(TMQ_RC_PREVIOUS,TMQ_FROM_LENS);CHECK([Asked isEqual:(@[Op(TIOMediaRemoteSkipBackward,TMQ_FROM_LENS)])]);
+ Answer(TIOMediaRemoteSkipBackward,TMQ_FROM_LENS,TIOMediaRemoteUnsupported);CHECK([player.status isEqual:TIOText(@"music.control.unsupported")]&&Asked.count==1);   // never a third try
+ CHECK([turn(TMQ_RC_NEXT,TMQ_FROM_PHONE) isEqual:TIOText(@"music.control.unsupported")]&&!Asked.count);
+ Mask=0x7;CHECK([turn(TMQ_RC_NEXT,TMQ_FROM_LENS) isEqual:TIOText(@"music.control.unsupported")]&&!Asked.count);
+ Mask=0x1f;OwnerTime+=20;
  // 7c. Through the real remote link (MediaRemote.m): a link drop with Play out settles it as NoAnswer before the link forgets it
  //     (-forget), so the symbol rolls back and VoiceOver hears it once. A drop while waiting for TMR_LATE after the glasses' own
  //     TMR_NO_ANSWER adds no second NoAnswer: still one announcement. When the feed brings the song back paused, the row shows play

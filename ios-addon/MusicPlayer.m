@@ -400,8 +400,14 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  NSDictionary *last=notification.userInfo;TIOMediaRemoteOutcome outcome=(TIOMediaRemoteOutcome)[last[@"outcome"] integerValue];
  if(outcome==TIOMediaRemotePending)return;
  unsigned command=[last[@"command"] unsignedIntValue];BOOL phone=[last[@"origin"] unsignedIntValue]==TMQ_FROM_PHONE;
+ // A knob turn on an app that has no next or previous but a skip (a podcast, a video): the glasses wrote nothing to the iPhone and sent
+ // the app's list with their answer, so the turn goes out as the skip instead.
+ if(outcome==TIOMediaRemoteUnsupported&&!phone&&(command==TMQ_RC_NEXT||command==TMQ_RC_PREVIOUS)){
+  uint8_t skip=command==TMQ_RC_NEXT?TIOMediaRemoteSkipForward:TIOMediaRemoteSkipBackward;
+  if(TIOMediaRemoteAllows(skip)&&TIOMediaRemoteSend(skip,TMQ_FROM_LENS))return;
+ }
  NSString *word=command==TMQ_RC_PLAY?TIOText(@"music.status.playing"):command==TMQ_RC_PAUSE?TIOText(@"music.status.paused"):
-               command==TMQ_RC_NEXT?TIOText(@"music.next"):TIOText(@"music.prev");
+               command==TMQ_RC_NEXT||command==TIOMediaRemoteSkipForward?TIOText(@"music.next"):TIOText(@"music.prev");
  NSString *note=outcome==TIOMediaRemoteOK?word:outcome==TIOMediaRemoteNoAnswer?TIOText(@"music.control.noAnswer"):
                outcome==TIOMediaRemoteFailed?[TIOText(@"music.control.failed") stringByReplacingOccurrencesOfString:@"%@" withString:[NSString stringWithFormat:@"0x%02x",[last[@"status"] unsignedIntValue]]]:outcome==TIOMediaRemoteUnsupported?TIOText(@"music.control.unsupported"):
                outcome==TIOMediaRemoteBusy?TIOText(@"music.control.busy"):outcome==TIOMediaRemoteStale?TIOText(@"music.control.stale"):outcome==TIOMediaRemoteNotReady?TIOText(@"music.control.notReady"):TIOText(@"music.control.notSent");
