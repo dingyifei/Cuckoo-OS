@@ -353,6 +353,9 @@ with zipfile.ZipFile(out/'TurboIO-local-only.ipa') as ipa:
         bundled=ipa.read('Payload/Runner.app/'+entry['resource'])
         assert len(bundled)==entry['zipBytes'] and hashlib.sha256(bundled).hexdigest()==entry['zipSHA256'], 'bundled ZIP in the signed IPA is not package '+entry['name']
     assert stock_only or len(entries)>1 or 'Payload/Runner.app/TurboStockFirmware.zip' not in ipa.namelist(), 'unexpected stock resource'
+# The app's top folder holds the release's ZIPs and no other.
+with zipfile.ZipFile(out/'TurboIO-local-only.ipa') as ipa: top=sorted(n.split('/')[-1] for n in ipa.namelist() if n.startswith('Payload/Runner.app/') and n.count('/')==2 and n.lower().endswith('.zip'))
+assert top==sorted(e['resource'] for e in entries), 'other ZIPs in the app: '+', '.join(top)
 assert [(e['name'],e['zipSHA256']) for e in report['packages']]==[(e['name'],e['zipSHA256']) for e in entries], 'report lists other packages'
 assert report['postSigningRouteVerified'] is True, 'route records not verified after signing'
 digest=hashlib.sha256((out/'TurboIO-local-only.ipa').read_bytes()).hexdigest()

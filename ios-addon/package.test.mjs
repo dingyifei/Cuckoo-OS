@@ -1043,6 +1043,25 @@ test('full 1.0.37 profile and the stock-only release C40: RayNeo\'s own ZIP, no 
  const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8');
  assert.match(s,/const stockOnly=host\.firmware&&stockOnlyRelease\(release\);\n  if\(stockOnly&&firmware\)throw/);assert.match(s,/\.\.\.\(stockOnly\?\{stockOnly:true,contents:STOCK_ONLY_NOTE\}:\{\}\)/);
 });
+// The finished app holds exactly the release's firmware ZIPs, found by what is in them: C40 one, C39 two.
+test('the finished app holds one firmware ZIP for C40 and two for C39, under any name and in any folder',async()=>{
+ const m=await import('./package.mjs'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'one-firmware-')),app=path.join(dir,'Runner.app'),deep=path.join(app,'Frameworks/A.framework');
+ const zip=t=>Buffer.from('PK\x03\x04 made-up '+t+' OtaFileInfo.json','latin1'),stock=zip('stock'),tmg=zip('tmg'),put=(n,b)=>fs.writeFileSync(path.join(app,n),b);
+ const like=(p,...bytes)=>{const packages=p.packages.map((e,i)=>({...e,zipBytes:bytes[i].length,zipSHA256:sha256(bytes[i])}));return {...p,zipBytes:packages[0].zipBytes,zipSHA256:packages[0].zipSHA256,packages};};
+ const c40=like(m.releasePins('c40'),stock),c39=like(m.releasePins('c39'),tmg,stock),no=p=>assert.throws(()=>m.validateBundledFirmware(app,p),/^Error: bundled_firmware_is_not_the_release$/);
+ try{
+  fs.mkdirSync(deep,{recursive:true});put('res.zip',Buffer.from('PK\x03\x04 a map ZIP of RayNeo','latin1'));put('notes.txt','OtaFileInfo.json');
+  no(c40);put('TurboStockFirmware.zip',stock);assert.ok(m.validateBundledFirmware(app,c40));no(c39);
+  put('TurboWeReadCandidate.zip',tmg);assert.ok(m.validateBundledFirmware(app,c39));no(c40); // a TMG ZIP beside it
+  fs.rmSync(path.join(app,'TurboWeReadCandidate.zip'));
+  for(const n of ['other.zip','picture.png','Frameworks/A.framework/x']){put(n,tmg);no(c40);put(n,stock);no(c40);fs.rmSync(path.join(app,n));} // hidden, or the same ZIP twice
+  put('TurboStockFirmware.zip',tmg);no(c40);fs.renameSync(path.join(app,'TurboStockFirmware.zip'),path.join(app,'TurboWeReadCandidate.zip'));put('TurboWeReadCandidate.zip',stock);no(c40);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8'),at=s.indexOf('  if(host.fullHost)validateBundledFirmware(app,release);');
+ assert.ok(at>s.indexOf('path.join(app,STOCK_RESOURCE),stockFirmware')&&at<s.indexOf("run('codesign'")); // after the last ZIP, before signing
+ // C40's report states no approval; C39's keeps its sentence.
+ assert.match(s,/sourceNote:stockOnly\?'[^'`]*This report states no approval\.':`[^`]*The owner approved patching App\.framework and re-signing it for the full \$\{host\.version\} build\.`/);
+});
 // The script itself, stopped by its own checks long before a build: an empty inputs folder and made-up settings.
 test('turbo-package.sh: which ZIP a release needs comes from its entry; a missing one stops the run',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'package-entry-')),script=path.join(packageTestDirectory,'../scripts/turbo-package.sh');
