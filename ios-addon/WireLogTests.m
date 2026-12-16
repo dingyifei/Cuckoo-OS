@@ -1236,6 +1236,16 @@ static void TestLauncherFrames(void) {
         @[@99, Command(@"sync_apps", @"{\"data\":{\"version\":1,\"action\":2,\"apps\":[{\"pkgName\":\"quince\"}]}}"), @"{\"cmd\":\"sync_apps\",\"payload\":{\"data\":{\"action\":\"<hidden number>\",\"apps\":[{\"pkgName\":\"<redacted len=6>\"}],\"version\":\"<hidden number>\"}}}"],
         @[@120, Command(@"later_version", @"{\"data\":\"quince\",\"amount\":48213}"), NSNull.null], @[@3, Command(@"mic_status", @"{\"value\":1},\"note\":\"quince\""), NSNull.null],
         @[@6, Command(@"turbo_media_v1", [NSString stringWithFormat:@"{\"data\":\"%@\"}", song]), @"{\"cmd\":\"turbo_media_v1\",\"payload\":{\"data\":\"<redacted len=64>\"}}"],
+        // "value" beside "mode" is no command's argument when a measurement stands around it.
+        @[@18, Command(@"health_update", @"{\"metrics\":[{\"value\":72,\"mode\":1,\"target\":90}],\"mode\":1,\"value\":72}"), @"{\"cmd\":\"health_update\",\"payload\":{\"metrics\":[{\"mode\":1,\"target\":\"<hidden number>\",\"value\":\"<hidden number>\"}],\"mode\":1,\"value\":\"<hidden number>\"}}"],
+        // Commands of the list in a form they aren't known to have.
+        @[@6, Command(@"turbo_nav_v1", @"{\"data\":\"quince\",\"mode\":0,\"value\":0}"), NSNull.null], @[@6, Command(@"turbo_focus_v1", @"{\"data\":\"00ff\",\"street\":\"quince\"}"), NSNull.null], @[@5, Command(@"set_ai_state", @"{\"value\":\"quince\"}"), NSNull.null], @[@5, Command(@"set_ai_state", @"\"quince\""), NSNull.null],
+        // A key that stands twice, also written with an escape or inside the data: only one of the two is read.
+        @[@3, @"{\"cmd\":\"mic_status\",\"payload\":{\"value\":1},\"payload\":{\"title\":\"quince\"}}", NSNull.null], @[@3, @"{\"cmd\":\"mic_status\",\"\\u0063md\":\"mic_status\",\"payload\":{\"value\":1}}", NSNull.null],
+        @[@3, Command(@"mic_status", @"{\"value\":1,\"value\":48213}"), NSNull.null], @[@3, Command(@"battery_change", @"{\"data\":\"{\\\"lux\\\":1,\\\"lux\\\":48213}\"}"), NSNull.null],
+        // The data of a stock command: words, words or a list in an object, a number somebody was told.
+        @[@16, Command(@"set_ai_model_str", @"{\"data\":\"quince tart\",\"mode\":0,\"value\":0}"), NSNull.null], @[@16, Command(@"set_ai_model_str", @"{\"data\":{\"model\":\"quince\"}}"), NSNull.null],
+        @[@5, Command(@"crown_config", @"{\"data\":\"{\\\"double\\\":1,\\\"note\\\":\\\"quince\\\"}\"}"), NSNull.null], @[@5, Command(@"crown_config", @"{\"data\":[48213,1]}"), NSNull.null], @[@16, Command(@"set_ai_lang", @"{\"data\":\"48213\"}"), NSNull.null],
         // The answer to a card keeps its result. Not a result: a bigger number, a fraction, yes/no, or one with something beside it.
         @[@19, Command(@"weather_update", @"{\"value\":3}"), @"{\"cmd\":\"weather_update\",\"payload\":{\"value\":3}}"], @[@19, Command(@"dashboard_update", @"{\"value\":0}"), @"{\"cmd\":\"dashboard_update\",\"payload\":{\"value\":0}}"],
         @[@19, Command(@"health_update", @"{\"value\":48213}"), @"{\"cmd\":\"health_update\",\"payload\":{\"value\":\"<hidden number>\"}}"], @[@19, Command(@"health_update", @"{\"value\":7.5}"), @"{\"cmd\":\"health_update\",\"payload\":{\"value\":\"<hidden number>\"}}"],
@@ -1243,7 +1253,10 @@ static void TestLauncherFrames(void) {
         @[@127, picture, Len(picture.length)], @[@127, @"TCM:71756e6365", Len(14)]];
     NSString *hex64 = [@"" stringByPaddingToLength:64 withString:@"0af1" startingAtIndex:0];
     NSArray<NSData *> *full = @[Frame(2, Command(@"brightness_change", @"{\"data\":\"\",\"mode\":1,\"value\":5}"), [NSData data]), Frame(1, Command(@"request_general_status", @"{\"data\":\"\",\"mode\":0,\"value\":0}"), [NSData data]), Frame(5, Command(@"crown_config", @"{\"data\":\"{\\\"double\\\":1}\",\"mode\":0,\"value\":0}"), nil),
-        Frame(6, Command(@"turbo_music_v1", @"{\"data\":\"00ff\"}"), nil), Frame(6, Command(@"turbo_media_v1", [NSString stringWithFormat:@"{\"data\":\"%@\"}", track]), nil), Frame(127, [@"TBA:" stringByAppendingString:hex64], nil), Sequence([Frame(5, Command(@"head_gestures", @"{\"data\":\"\"}"), nil) mutableCopy]), Frame(127, [@"TMR:" stringByAppendingString:hex64], nil), Frame(127, [@"TCA:" stringByAppendingString:hex64], nil), Frame(127, [@"TCM:" stringByAppendingString:hex64], nil)];
+        Frame(6, Command(@"turbo_music_v1", @"{\"data\":\"00ff\"}"), nil), Frame(6, Command(@"turbo_media_v1", [NSString stringWithFormat:@"{\"data\":\"%@\"}", track]), nil), Frame(127, [@"TBA:" stringByAppendingString:hex64], nil), Sequence([Frame(5, Command(@"head_gestures", @"{\"data\":\"\"}"), nil) mutableCopy]), Frame(127, [@"TMR:" stringByAppendingString:hex64], nil), Frame(127, [@"TCA:" stringByAppendingString:hex64], nil), Frame(127, [@"TCM:" stringByAppendingString:hex64], nil),
+        // The data that stock commands are known to have: nothing, null, numbers with a name, one word.
+        Frame(3, Command(@"battery_change", @"{\"data\":\"{\\\"chargeType\\\":1,\\\"batt_temp\\\":31}\",\"mode\":1,\"value\":73}"), nil), Frame(3, Command(@"battery_change", @"{\"value\":73,\"mode\":1,\"data\":null}"), nil), Frame(3, Command(@"brightness_change", @"{\"data\":\"{\\\"lux\\\": 12.5}\",\"mode\":1,\"value\":3}"), nil),
+        Frame(16, Command(@"set_ai_lang", @"{\"data\":\"zh-CN\",\"mode\":0,\"value\":0}"), nil), Frame(20, Command(@"life_log_switch", @"{\"data\":{\"delay\":3},\"value\":1}"), nil)];
     NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
     for (NSArray *x in opened) TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": Frame([x[0] unsignedIntegerValue], x[1], nil)}}));
     for (NSData *d in full) (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(d), ^(__unused id v) {});
@@ -1262,7 +1275,7 @@ static void TestLauncherFrames(void) {
     }
     // A page of a song's title keeps the 12 bytes before the text, a piece of a picture the 28 bytes before the checksum; another record of
     // ours keeps its name.
-    failures += Differs(@"song record", r[opened.count - 9][@"value"][@"message"][@"payload"][@"record"], [song substringToIndex:24]);
+    failures += Differs(@"song record", r[opened.count - 23][@"value"][@"message"][@"payload"][@"record"], [song substringToIndex:24]);
     failures += Differs(@"picture", r[opened.count - 2][@"value"][@"message"][@"payload"][@"record"], [picture substringToIndex:60]);
     failures += Differs(@"camera record", r[opened.count - 1][@"value"][@"message"][@"payload"][@"record"], @"TCM:");
     for (NSUInteger i = 0; i < full.count; i++) if (!IsFull(r[opened.count + i][@"arguments"][@"payload"], full[i])) { fprintf(stderr, "launcher frame %lu not in full\n", (unsigned long)i); failures++; }
@@ -2094,6 +2107,9 @@ static void TestOddForms(void) {
     NSString *front = [[@"" stringByPaddingToLength:227 withString:@"-" startingAtIndex:0] stringByAppendingString:@"/Application/"];
     LongNoteText = [NSString stringWithFormat:@"%@%@/x%@", front, uuid, front];
     NSString *shown = TIOWireLogJSON([TIOLongNote new])[@"$desc"];
+    NSString *(^described)(NSString *) = ^NSString *(NSString *t) { LongNoteText = t; return TIOWireLogJSON([TIOLongNote new])[@"$desc"]; };
+    NSString *veryLong = described([@"token=quince1234 " stringByAppendingString:[@"" stringByPaddingToLength:300000 withString:@"-" startingAtIndex:0]]);   // longer than the patterns take
+    failures += Differs(@"very long description", [veryLong substringToIndex:24], @"token=<redacted len=10> ");
     failures += Differs(@"cut description", shown, [[NSString stringWithFormat:@"%@<uuid>/x%@", front, front] substringToIndex:256]);
     TLKCommand q = {.request = 0x01020304, .token = 0x0a0b0c0d, .client = 0x11121314, .op = TLK_OP_SET_PIN, .pin = {7, 3, 9, 1}};
     for (NSUInteger before = 0; before < 6; before++) {

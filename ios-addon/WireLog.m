@@ -410,6 +410,7 @@ static NSDictionary *TextBytes(NSData *d, WLShow show, int depth, NSString **jso
 static NSDictionary *HiddenBytes(NSUInteger length);
 static BOOL IsFieldName(NSString *s);
 static BOOL IsMarker(id v);
+static BOOL OnlyArguments(NSDictionary *map);
 
 // ---- glasses protocol frames: device traffic is kept in full ----
 // The rayneonet glasses frames are what the wire log exists to record: the payload (or data) bytes of
@@ -633,8 +634,34 @@ static NSData *FrameBytes(id value) {
     if ([value isKindOfClass:TIOWireSnapTyped.class]) return [(TIOWireSnapTyped *)value type] == 0 ? [(TIOWireSnapTyped *)value data] : nil;
     return [value isKindOfClass:NSArray.class] ? ListBytes(value) : nil;
 }
+// The names with a value in a JSON text, and in what was read from it. A name that stands twice in one object is read once, so then they differ.
+static NSUInteger NamesWritten(NSString *json) {
+    NSUInteger found = 0; BOOL inText = NO;
+    for (NSUInteger i = 0; i < json.length; i++) {
+        unichar c = [json characterAtIndex:i];
+        if (inText && c == '\\') i++; else if (c == '"') inText = !inText; else if (c == ':' && !inText) found++;
+    }
+    return found;
+}
+static NSUInteger NamesRead(id v) {
+    NSUInteger found = 0;
+    if ([v isKindOfClass:NSDictionary.class]) { found = [(NSDictionary *)v count]; v = [(NSDictionary *)v allValues]; }
+    if ([v isKindOfClass:NSArray.class]) for (id e in (NSArray *)v) found += NamesRead(e);
+    return found;
+}
+// The data of a listed stock command, as it is or as JSON in a text: nothing, or only what the text rule shows, too (a number or yes/no
+// with a name, one short word). Battery and light come as {"chargeType":…} and {"lux":…}.
+static BOOL IsPlainData(id data) {
+    if (!data || data == NSNull.null || [data isEqual:@""]) return YES;
+    if ([data isKindOfClass:NSString.class] && [(NSString *)data hasPrefix:@"{"]) {
+        id map = [NSJSONSerialization JSONObjectWithData:[(NSString *)data dataUsingEncoding:NSUTF8StringEncoding] ?: NSData.data options:0 error:nil];
+        if (NamesRead(map) != NamesWritten(data)) return NO;
+        data = map;
+    }
+    return data && [TextSafe(data, @"code", WLShowAll, 0) isEqual:data];
+}
 // A launcher frame: nil when it stays in full, otherwise what is written. It stays in full only if it can be read to its end, has nothing
-// beside the command, and the command is listed here: requests, settings and states without a name, a place, a health value or a text.
+// beside the command and its arguments, and the command is listed here: requests, settings and states without a name, a place, a health value or a text.
 // Opened are, among others: generalStatus (prescription, name of the glasses), generalSettings, device_name_change, sync_user_name,
 // sync_account_info, focus_mode (hours), sync_time (time zone), set_ai_wakeup_word, glass_preview and sync_apps (apps), the analytics
 // reports, widget_uninstall and turbo_app_v1 (the name somebody gave a card or an app), and every card and configuration of the dashboard (mail, taxi, flight, weather, stocks, clocks, health, the owner's own cards).
@@ -673,6 +700,11 @@ static NSDictionary *LauncherFrame(NSData *frame) {
     if ([command isKindOfClass:NSString.class] && [result isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)result) != CFBooleanGetTypeID() && fabs([result doubleValue]) < 1000 && [result doubleValue] == (double)[result integerValue])
         envelope[@"message"] = [envelope[@"message"] stringByReplacingOccurrencesOfString:@"\"<hidden number>\"" withString:[result stringValue]];
     if (![command isKindOfClass:NSString.class] || ![plain containsObject:command] || [(NSDictionary *)map count] != (payload ? 2u : 1u)) return envelope;
+    // Listed, but in a form that the command isn't known to have: opened.
+    if (NamesRead(map) != NamesWritten(json) || (payload && (![payload isKindOfClass:NSDictionary.class] || !OnlyArguments(payload)))) return envelope;
+    for (NSString *k in @[@"value", @"mode", @"version"]) if (payload[k] && ![payload[k] isKindOfClass:NSNumber.class]) return envelope;
+    if ([command hasPrefix:@"turbo_"] && !([payload[@"data"] isKindOfClass:NSString.class] && OnlyOf(payload[@"data"], @"0123456789abcdef", 4096))) return envelope;   // our records are hex
+    if (![command hasPrefix:@"turbo_"] && !IsPlainData(payload[@"data"])) return envelope;
     if (![command isEqualToString:@"turbo_media_v1"]) return nil;
     // media_codec.h: "TMN1", version, kind, page, pages, generation, 16 bytes, checksum. Kinds 1 (state) and 5 (track) are numbers, 2 to 4 are
     // title, artist and album: their first 12 bytes stay, the text and its checksum don't.
@@ -861,7 +893,8 @@ static id JV(id v, int depth) {
     NSString *desc = nil;
     @try { desc = [v description]; } @catch (__unused id e) { desc = nil; }
     if (![desc isKindOfClass:NSString.class]) return @{@"$class": cls, @"$desc": @"<description unavailable>"};
-    desc = RedactStringAt(desc, depth);   // before it is cut: half an id is no longer seen as one
+    // Masked before it is cut, because half an id is no longer seen as one; but not the whole of a very long one, which the patterns skip.
+    desc = RedactStringAt(desc.length > 4096 ? [desc substringToIndex:4096] : desc, depth);
     return @{@"$class": cls, @"$desc": desc.length > 256 ? [desc substringToIndex:256] : desc};
 }
 
@@ -909,12 +942,18 @@ static BOOL IsParameters(NSString *key) {
     dispatch_once(&o, ^{ names = [NSSet setWithArray:@[@"param", @"params", @"parameter", @"parameters", @"slot", @"slots", @"arg", @"args", @"argument", @"arguments"]]; });
     return [names containsObject:Words(key).lastObject ?: @""];
 }
+// The payload of a launcher command: value, mode, data, and version in the dashboard's.
+static BOOL OnlyArguments(NSDictionary *map) {
+    for (id k in map) if (![@[@"value", @"mode", @"data", @"version"] containsObject:k]) return NO;
+    return YES;
+}
 // The name by which a value is judged. "name" in a connection report and "tag" in a log line say which event or part of the app it is;
-// anywhere else both can be somebody's words. "value" beside "mode" is a launcher command's own argument; anywhere else it can be a measurement.
+// anywhere else both can be somebody's words. "value" beside "mode" is a launcher command's own argument, if the map has nothing but the
+// fields of such a command; anywhere else it can be a measurement.
 static NSString *RuleName(NSDictionary *map, NSString *key) {
     if ([key isEqualToString:@"name"] && [map[@"eventType"] isEqual:@"connectionReport"]) return @"event";
     if ([key isEqualToString:@"tag"] && map[@"level"]) return @"event";
-    if ([key isEqualToString:@"value"] && map[@"mode"] && [map[key] isKindOfClass:NSNumber.class] && fabs([map[key] doubleValue]) < 1000) return @"code";
+    if ([key isEqualToString:@"value"] && map[@"mode"] && [map[key] isKindOfClass:NSNumber.class] && fabs([map[key] doubleValue]) < 1000 && OnlyArguments(map)) return @"code";
     return key;
 }
 // Five digits, or four without a letter: it could be a number that somebody was told.
