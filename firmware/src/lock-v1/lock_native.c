@@ -272,15 +272,23 @@ static void sync_state(LockCtl *c,uint32_t now_ms){
  if(c->locked&&!c->was_folded){if(!c->kws_off||(uint32_t)(now_ms-c->kws_ms)>=KWS_REPEAT_MS){kws_disable();c->kws_off=true;c->kws_ms=now_ms;}}
  else if(!c->locked&&c->kws_off){c->kws_off=false;if(!c->was_folded)kws_enable();}
 }
-/* sync_state, then once per lock: a Live Rewind that is still running ends (docs/lock-design.md §6). Every way into a lock
- * comes through here with c->locked going 0 to 1 (the phone, the idle and fold rules, a locked or Pending boot). The end is
- * stock's own (lock_stock.h), the one a press on the Recall page takes, on the thread stock runs it on. It comes last: the
- * state, the gates and the dark panel (or, after a press, the PIN screen's cover) are already in place, and the trigger
- * gate already refuses a new round. With no round open stock's call only closes what is closed. */
+/* 1.0.7.22: a Muse voice turn that is still running ends when the lock engages (docs/lock-design.md §6a), as it does in
+ * stock when its page goes: cancelled, then the recorder off (lock_stock.h has why in this order). A turn that still waits
+ * for the microphone is cancelled too, so it never starts. The Muse page stays open under the dark. */
+static void muse_end(void){
+ if(!stock_muse_running())return;
+ TR("[TurboLock] muse end");stock_muse_cancel();stock_muse_mic_stop();
+}
+/* sync_state, then once per lock: a Live Rewind and a Muse voice turn that are still running end (docs/lock-design.md §6a).
+ * Every way into a lock comes through here with c->locked going 0 to 1 (the phone, the idle and fold rules, a locked or
+ * Pending boot). Both ends are stock's own (lock_stock.h), Live Rewind's the one a press on the Recall page takes, on the
+ * thread stock runs them on. They come last: the state, the gates and the dark panel (or, after a press, the PIN screen's
+ * cover) are already in place, and the gates already refuse a new round or turn. With no round open stock's call only closes
+ * what is closed; with no turn running Muse is left alone. */
 static void sync(LockCtl *c,uint32_t now_ms){
  bool was=c->locked;
  sync_state(c,now_ms);
- if(c->locked&&!was){TR("[TurboLock] recall end");stock_recall_exit(stock_recall_controller(),1,0);}
+ if(c->locked&&!was){TR("[TurboLock] recall end");stock_recall_exit(stock_recall_controller(),1,0);muse_end();}
 }
 static void tick(void *);
 static LockCtl *any(void){LockCtl *c=lock_anchor_any();return c&&c->magic==LOCK_MAGIC?c:NULL;}
@@ -590,6 +598,12 @@ bool lock_refuse_open_recorder(void){return lock_refuse_can_wakeup();}
 /* 1.0.7.22 Live Rewind (trampolines.S lock_hook_recall_trigger): the crown-started round that sends the last seconds of
  * audio to the phone. Refused exactly when the assistant is (owner question 5 of the 1.0.7.22 device plan, default yes). */
 bool lock_refuse_recall(void){bool r=lock_refuse_can_wakeup();if(r)TR("[TurboLock] recall refused");return r;}
+/* 1.0.7.22 MuseChat's recorder start (its one call, in the capture timer). Refused exactly when the assistant is, so no turn
+ * gets the microphone while locked, whatever opened it; the lock itself has already cancelled the one that was running. */
+int lock_hook_muse_start(void *recorder,unsigned type,void *callback){
+ if(lock_refuse_can_wakeup()){TR("[TurboLock] muse start refused");return 0;}
+ return stock_recorder_start(recorder,type,callback);
+}
 /* screen_state_update(new_state, source), with the screen controller mutex held. It reads the lock's bytes, the PMU
  * clock and stock's fold state (MonitorManager getter, the input monitor's hall read, which logs), writes gate_fold_s and
  * lock_request, and calls no screen, nav or LVGL function. */

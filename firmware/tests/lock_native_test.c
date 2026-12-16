@@ -85,6 +85,21 @@ void stock_recall_exit(void *self,int close_page,unsigned rc){
  if(recall_round)recall_messages++;
  recall_sender=recall_round=recall_page=false;
 }
+/* Stock's Muse voice turn (1.0.7.22), as the static reading has it. The states are stock's numbers; 1 to 6, 10 and 11 count
+ * as running. The cancel ends a running turn and drops its sound; the recorder stop sends the sound of a turn that is just
+ * being finished (2), and does nothing while another thread holds the recorder.
+ * muse_spy looks at the lock at the moment of the cancel. */
+enum {MUSE_NONE=0,MUSE_LISTENING=1,MUSE_FINISHING=2,MUSE_ANSWERING=5,MUSE_CANCELLED=8,MUSE_FAILED=9,MUSE_ON_PHONE=11};
+static int muse_state,muse_cancels,muse_sent,recorder_starts,recorder_result=1;static bool muse_mic,muse_engine_ready=true,muse_recorder_busy;
+static char muse_adapter,muse_sink;static void (*muse_spy)(void);
+static bool muse_active(void){return (muse_state>=1&&muse_state<=6)||muse_state==10||muse_state==11;}
+int stock_muse_running(void){return muse_active()||muse_mic;}
+void stock_muse_cancel(void){assert(stock_muse_running());muse_cancels++;if(muse_spy)muse_spy();if(muse_active())muse_state=MUSE_CANCELLED;}
+void stock_muse_mic_stop(void){
+ if(!muse_mic||muse_recorder_busy)return;
+ muse_mic=false;if(muse_state==MUSE_FINISHING){muse_sent++;muse_state=MUSE_ON_PHONE;}
+}
+int stock_recorder_start(void *recorder,unsigned type,void *callback){assert(recorder==&muse_adapter&&type==6&&callback==&muse_sink);recorder_starts++;return recorder_result;}
 /* The wheel topic: queued x values served as 16-byte records; topic_script, when set, answers instead (a scripted result per
  * read: -1, 0, a short or malformed length). */
 static int topic_reads;static int (*topic_script)(int,void *,size_t);
@@ -265,8 +280,64 @@ static void test_recall_end(void){
  recall_spy=NULL;
 }
 
+/* Stock's 50 ms capture timer: the recorder off when the turn no longer listens, else on through our hook at its one call. */
+static void muse_timer(void){
+ if(muse_mic&&muse_state!=MUSE_LISTENING)stock_muse_mic_stop();
+ if(muse_mic||muse_state!=MUSE_LISTENING||!muse_engine_ready)return;
+ if(lock_hook_muse_start(&muse_adapter,6,&muse_sink))muse_mic=true;else muse_state=MUSE_FAILED;
+}
+/* A Muse voice turn and the lock. At the cancel the lock is complete, as for Live Rewind, and Live Rewind has ended. */
+static void muse_at_lock(void){LockCtl *c=lock_anchor_any();assert(c&&tlk_locked(&c->svc.lock)&&c->locked&&c->dark&&!screen&&!recall_round&&lock_refuse_can_wakeup());}
+static void muse_turn(void){muse_state=MUSE_LISTENING;muse_timer();assert(muse_mic&&muse_state==MUSE_LISTENING);}
+static void muse_ended(int cancels,int sent,int starts){
+ assert(muse_cancels==cancels+1&&muse_state==MUSE_CANCELLED&&!muse_mic);
+ for(int i=0;i<8;i++){ms+=250;do_tick();muse_timer();}   /* once per lock, and nothing starts again */
+ assert(muse_cancels==cancels+1&&muse_state==MUSE_CANCELLED&&!muse_mic&&muse_sent==sent&&recorder_starts==starts);
+}
+static void test_muse(void){
+ TLKCommand pin={.pin={2,0,0,5}};int n,s,r;
+ /* No PIN set, and unlocked with a PIN: a turn starts, runs and is sent as in stock, and stock's own failure is passed on. */
+ reset_world(false);muse_state=MUSE_NONE;muse_mic=false;LockCtl *c=boot();
+ for(int k=0;k<2;k++){
+  screen=true;muse_turn();for(int i=0;i<8;i++){ms+=250;do_tick();muse_timer();}assert(muse_mic&&muse_state==MUSE_LISTENING&&!muse_cancels);
+  muse_state=MUSE_FINISHING;muse_timer();assert(muse_state==MUSE_ON_PHONE&&muse_sent==k+1&&!muse_mic&&!muse_cancels);
+  recorder_result=0;muse_state=MUSE_LISTENING;muse_timer();assert(muse_state==MUSE_FAILED&&!muse_mic);recorder_result=1;
+  if(!k){screen=false;do_tick();pmu+=4000;do_tick();screen=true;assert(c->svc.lock.state==TLK_OFF);(void)op(TLK_OP_SET_PIN,&pin);assert(c->svc.lock.state==TLK_UNLOCKED);}
+ }
+ muse_spy=muse_at_lock;
+ /* Lock now from the phone while Muse listens: cancelled and the recorder off at once, nothing sent. A key, a turn of the
+  * knob, the PIN screen and a second Lock now do not repeat it. */
+ muse_turn();recall_start();n=muse_cancels;s=muse_sent;r=recorder_starts;(void)op(TLK_OP_LOCK_NOW,NULL);assert(c->svc.lock.state==TLK_DARK);muse_ended(n,s,r);
+ key(TIO_STOCK_KEY_CONFIRM);wheel(-400,1);key(TIO_STOCK_KEY_BACK);(void)op(TLK_OP_LOCK_NOW,NULL);assert(c->svc.lock.state==TLK_DARK&&muse_cancels==n+1);
+ /* A turn that appears while locked gets no recorder; after the unlock the next one does. */
+ muse_state=MUSE_LISTENING;muse_timer();assert(muse_state==MUSE_FAILED&&!muse_mic&&recorder_starts==r);
+ (void)unlock();assert(muse_cancels==n+1);muse_turn();assert(recorder_starts==r+1);
+ /* The wearer has just ended the recording and stock's timer has not sent it yet: it is not sent. */
+ muse_state=MUSE_FINISHING;n=muse_cancels;s=muse_sent;r=recorder_starts;(void)op(TLK_OP_LOCK_NOW,NULL);muse_ended(n,s,r);
+ /* Waiting for the wake-word engine when the lock comes: cancelled, and it does not start when the engine is ready. */
+ (void)unlock();muse_engine_ready=false;muse_state=MUSE_LISTENING;muse_timer();assert(!muse_mic);
+ n=muse_cancels;r=recorder_starts;(void)op(TLK_OP_LOCK_NOW,NULL);muse_engine_ready=true;muse_ended(n,s,r);
+ /* Recorded and sent, the answer still to come: this is a running turn too. */
+ (void)unlock();muse_state=MUSE_ANSWERING;n=muse_cancels;(void)op(TLK_OP_LOCK_NOW,NULL);muse_ended(n,s,r);
+ /* No turn: stock's cancel is not called. */
+ (void)unlock();muse_state=MUSE_NONE;n=muse_cancels;(void)op(TLK_OP_LOCK_NOW,NULL);assert(c->svc.lock.state==TLK_DARK&&muse_cancels==n);
+ /* Another thread holds the recorder at that moment: the turn is over at once, stock's timer turns the recorder off. */
+ (void)unlock();muse_turn();n=muse_cancels;r=recorder_starts;muse_recorder_busy=true;(void)op(TLK_OP_LOCK_NOW,NULL);
+ assert(muse_state==MUSE_CANCELLED&&muse_mic);muse_recorder_busy=false;muse_timer();muse_ended(n,s,r);
+ /* The idle rule and the fold rule, and a start that locks. */
+ (void)unlock();muse_turn();screen=false;do_tick();n=muse_cancels;r=recorder_starts;pmu+=300;(void)wheel(-400,1);assert(c->svc.lock.state==TLK_DARK);muse_ended(n,s,r);
+ (void)unlock();muse_turn();n=muse_cancels;r=recorder_starts;folded=true;screen=false;do_tick();assert(muse_cancels==n);
+ pmu+=300;folded=false;lock_boot_early();assert(c->svc.lock.state==TLK_DARK);muse_ended(n,s,r);
+ reset_world(true);muse_state=MUSE_LISTENING;muse_mic=true;n=muse_cancels;r=recorder_starts;c=boot();assert(c->svc.lock.state==TLK_DARK);muse_ended(n,s,r);
+ /* No lock state yet: refused in the first minute only, as the assistant is. */
+ reset_world(true);ms=5000;assert(!lock_hook_muse_start(&muse_adapter,6,&muse_sink)&&recorder_starts==r);
+ ms=PENDING_UNTIL_MS;assert(lock_hook_muse_start(&muse_adapter,6,&muse_sink)==1&&recorder_starts==r+1);
+ muse_spy=NULL;muse_state=MUSE_NONE;muse_mic=false;
+}
+
 int main(void){
  test_recall_end();
+ test_muse();
  const uint8_t PIN[4]={2,0,0,5},BAD[4]={1,1,1,1};
  /* 1. No lock file (an upgrade from TMG12): Off, nothing is touched, every key and knob step reaches stock. */
  reset_world(false);LockCtl *c=boot();
@@ -576,5 +647,5 @@ int main(void){
   int b=media_boots;for(int i=0;i<3;i++){memset(lv_data,0,sizeof lv_data);lock_hook_key_read(NULL,lv_data);assert(!lock_anchor_any());}
   assert(media_boots==b+3&&media_made==3&&media_freed==3);for(unsigned i=0;i<media_made;i++)assert(!media_blocks[i]);
   timer_fail=false;media_alloc=false;memalign_hook=NULL;free_hook=NULL;media_made=media_freed=0;reset_world(true);}
- puts("PASS lock_native: boot off/locked/damaged, a running Live Rewind ended once per lock (phone, idle, fold, boot) after the gates and the dark panel, the Live Rewind trigger gate and the knob idle lock before stock's read, key consume-and-drop with 0x3d/0x44 to stock, knob drain, PIN entry and notice, idle and fold locks via the screen gate, clock faults, phone ops and gates, anchor repair, reboot during a delay, factory reset clear, cover backstop, view opened after the cover layout, early start, stale key not an event, boot from the first LVGL-thread call, Pending until the first mounted read (late mount locked/Off, never mounted, phone while Pending, no re-entry), gates refuse with no lock in the first minute, factory reset with a failed bank, first-press grace on the PIN screen, the phone's Unlocked lights the panel, head motion (MOTION_ON sent fire-and-forget or refused, motion seen as use only while on), wake lock taken once per lit lock screen and released on every way out, cover raised over the focus-mode overlay only, failure notice dark after its untouched time and shown again at the next press");
+ puts("PASS lock_native: boot off/locked/damaged, a running Live Rewind ended once per lock (phone, idle, fold, boot) after the gates and the dark panel, a running or waiting Muse voice turn cancelled the same way and none started while locked, the Live Rewind trigger gate and the knob idle lock before stock's read, key consume-and-drop with 0x3d/0x44 to stock, knob drain, PIN entry and notice, idle and fold locks via the screen gate, clock faults, phone ops and gates, anchor repair, reboot during a delay, factory reset clear, cover backstop, view opened after the cover layout, early start, stale key not an event, boot from the first LVGL-thread call, Pending until the first mounted read (late mount locked/Off, never mounted, phone while Pending, no re-entry), gates refuse with no lock in the first minute, factory reset with a failed bank, first-press grace on the PIN screen, the phone's Unlocked lights the panel, head motion (MOTION_ON sent fire-and-forget or refused, motion seen as use only while on), wake lock taken once per lit lock screen and released on every way out, cover raised over the focus-mode overlay only, failure notice dark after its untouched time and shown again at the next press");
 }

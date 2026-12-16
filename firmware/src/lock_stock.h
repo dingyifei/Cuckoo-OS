@@ -70,6 +70,26 @@ bool lock_refuse_recall(void);
    the protocol's mutexes, which stock's audio worker releases before each send to the link. */
 extern void *stock_recall_controller(void);
 extern void stock_recall_exit(void *controller, int close_page, unsigned rc);
+/* 1.0.7.22 MuseChat, ending a running voice turn (lock_native.c muse_end). A turn is one spoken question to Muse: waiting for
+   the wake-word engine to let go of the microphone, recording, sent, being answered.
+   stock_muse_running: 1 while a turn is anywhere in that or MuseChat's recorder is on, else 0.
+   stock_muse_cancel: stock's own end when the Muse page goes, or is no longer on top. The turn becomes "cancelled", the
+   recorded sound still to be sent is dropped, and the phone is told when part of it was sent. It also clears the replies
+   Muse keeps for the page, so it is called only with a turn running.
+   stock_muse_mic_stop: stops the recorder if MuseChat started it, and lets the wake word follow. If another thread is in the
+   recorder at that moment it does nothing, and MuseChat's 50 ms LVGL timer, which sees the turn is over, tries again; sound
+   recorded until then is dropped, because the turn is over. Stock's page leave calls the two in this order; the other way
+   round, a recording that was just being finished would be sent.
+   LVGL thread only, as in stock. They take MuseLink's mutex (statically initialised, so a boot that locks is safe) and the
+   recorder's. */
+extern int stock_muse_running(void);
+extern void stock_muse_cancel(void);
+extern void stock_muse_mic_stop(void);
+/* RecorderAdapter start (the adapter, the type, the data callback): 1 started, 0 not. The Recorder app, the assistant and
+   MuseChat share it. lock_hook_muse_start stands at MuseChat's own call only (its capture timer, LVGL thread), so the other
+   users keep stock's. A refusal returns 0: stock then ends the turn with its "request failed" error and frees the callback. */
+extern int stock_recorder_start(void *recorder, unsigned type, void *callback);
+int lock_hook_muse_start(void *recorder, unsigned type, void *callback);
 /* Runs with the screen controller mutex held: read lock state only, never call a screen or nav function. */
 bool lock_refuse_screen(uint32_t new_state, uint32_t source);
 /* Entry of the factory-reset worker (LVGL timer callback, UI thread). Stock arms it only after the ERPC reset reported

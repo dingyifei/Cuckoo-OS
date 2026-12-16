@@ -77,7 +77,9 @@ NEW_ONLY_EDITS={'1.0.6.11':{'Call site board_show':'m8_hook_board_show','Initial
                             'Call site dump_select':'dump_hook_select',
                             # the Live Rewind lock rule: the RecallController trigger entry (owner question 5 of the
                             # 1.0.7.22 device plan)
-                            'Entry trampoline recall_trigger':'lock_hook_recall_trigger'}}
+                            'Entry trampoline recall_trigger':'lock_hook_recall_trigger',
+                            # the lock's microphone rules (TMG27): MuseChat's recorder start
+                            'Call site muse_recorder_start':'lock_hook_muse_start'}}
 # trampolines.S m8_rebuild_shim leaves stock's list rebuild from inside it. That is right only while stock's bytes from the
 # rebuild's entry to the records call are exactly these: push {r4,r5,r7,lr}; mov r4,r0; sub sp,#16; add r7,sp,#0; adds r0,r7,#4.
 REBUILD_PROLOGUE='b0b5044684b000af381d'

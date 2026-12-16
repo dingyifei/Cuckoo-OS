@@ -249,6 +249,10 @@ resume_recall_trigger = 0x107dd45d;
 stock_recall_controller = 0x107dbcf1;
 stock_recall_exit = 0x107dc9b5;
 stock_chooser = 0x10701a5d;
+stock_muse_running = 0x106be101;
+stock_muse_cancel = 0x106be39d;
+stock_muse_mic_stop = 0x10737d19;
+stock_recorder_start = 0x1062624d;
 
 SECTIONS {
  . = 0x10a64774;
