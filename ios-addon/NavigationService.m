@@ -141,6 +141,7 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
 @property(nonatomic,readwrite) NSDictionary *display;
 @property BOOL weak,simPaused,glassesStarted,positionLost; // positionLost: the glasses were told there is no GPS
 @property NSTimeInterval lastFixAt;                      // the last fix guidance used
+@property BOOL noRoute;                                  // off the route, and the last search for a new one failed
 @property NSUInteger generation;
 @property NSInteger snapStep;
 @property TIOGuideRerouteState reroute;
@@ -284,6 +285,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     self.seams.directions(r,^(MKRoute *route,NSError *error){
         if(g!=self.generation)return;TIOGuideRoute *guide=route?GuideRoute(route):nil;
         if(reroute)[self traceEvent:guide?@"reroute-found":@"reroute-failed"];
+        self.noRoute=reroute&&!guide;
         if(!guide){self.planning=NO;self.rerouting=NO;self.note=reroute?TIOText(@"nav.note.rerouteFail"):error.localizedDescription.length?[NSString stringWithFormat:FormatText(@"nav.note.noRouteWhy"),error.localizedDescription]:TIOText(@"nav.note.noRoute");[self changed];return;}
         self.route=route;self.guide=guide;self.planning=NO;self.snapStep=0;
         // Save the street map along the whole route now (often still on Wi-Fi); a reroute adds its new corridor.
@@ -293,14 +295,14 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
         [self.delegate navigationService:self foundRoute:reroute]; // the page draws the new line
         [self changed];
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,45*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(g==self.generation&&(self.planning||self.rerouting)){if(self.rerouting)[self traceEvent:@"reroute-timeout"];self.planning=NO;self.rerouting=NO;self.note=TIOText(@"nav.note.timeout");[self changed];}});
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,45*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(g==self.generation&&(self.planning||self.rerouting)){if(self.rerouting){self.noRoute=YES;[self traceEvent:@"reroute-timeout"];}self.planning=NO;self.rerouting=NO;self.note=TIOText(@"nav.note.timeout");[self changed];}});
 }
 
 #pragma mark Navigation
 - (void)startSimulated:(BOOL)sim mode:(NSInteger)mode{
     if(self.navigating||!self.guide||self.planning)return;
     if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}}
-    self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.lastFixAt=self.seams.clock();self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
+    self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.noRoute=NO;self.lastFixAt=self.seams.clock();self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
     self.glassesEverStarted=NO;self.autoStart=NO;self.glassesGone=NO;self.retryAt=0;self.retries=0;
     self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
@@ -435,16 +437,21 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 - (void)updateAt:(double)lat lon:(double)lon course:(double)course speed:(double)speed now:(NSTimeInterval)now{
     if(!self.navigating||self.arrived||!self.guide)return;self.lastOffer=now;
     TIOGuideSnapResult s=TIOGuideSnap(self.guide,lat,lon,self.snapStep);
-    if(!self.simulated&&!self.rerouting&&TIOGuideShouldReroute(&_reroute,s.offRoute,now)){self.rerouting=YES;self.note=TIOText(@"nav.note.offRoute");[self traceEvent:@"reroute"];[self calculateFrom:CLLocationCoordinate2DMake(lat,lon) mode:self.mode reroute:YES];}
+    // A poor fix may lie this far off by itself: no new route for that (a street between tall buildings).
+    double off=self.simulated?0:s.offRoute-TIOGuideFixSlack(self.fix.horizontalAccuracy);
+    if(self.noRoute&&off<=TIOGuideOffRouteMeters){self.noRoute=NO;if([self.note isEqual:TIOText(@"nav.note.rerouteFail")]||[self.note isEqual:TIOText(@"nav.note.timeout")])self.note=nil;} // back on the old route
+    if(!self.simulated&&!self.rerouting&&TIOGuideShouldReroute(&_reroute,off,now)){self.rerouting=YES;self.note=TIOText(@"nav.note.offRoute");[self traceEvent:@"reroute"];[self calculateFrom:CLLocationCoordinate2DMake(lat,lon) mode:self.mode reroute:YES];}
     if(s.offRoute<=TIOGuideOffRouteMeters)self.snapStep=s.step;
     BOOL arrive=TIOGuideArrived(self.guide,s,lat,lon)||(self.simulated&&TIOGuideSimulate(self.guide,self.simElapsed,SimSpeed(self.mode)).done);
-    TIOGuideProgressResult p=TIOGuideProgress(self.guide,s);NSInteger icon=arrive?TIOGuideIconArrive:self.rerouting?TIOGuideIconUnknown:TIOGuideIcon(self.guide,s.step);
-    NSString *turn=self.rerouting&&!arrive?@"Rerouting…":TIOGuideTurnText(icon); // glasses-facing wording, sent unchanged
-    NSString *road=icon==TIOGuideIconArrive?(self.destinationName?:@""):self.rerouting?@"":TIOGuideManeuverRoad(self.guide,s.step);
+    TIOGuideProgressResult p=TIOGuideProgress(self.guide,s);NSInteger icon=arrive?TIOGuideIconArrive:self.rerouting||self.noRoute?TIOGuideIconUnknown:TIOGuideIcon(self.guide,s.step);
+    // No new route to be had (no signal): the nearest turn of a route that is streets away would be a wrong turn here. Say how far off it is.
+    BOOL lost=self.noRoute&&!self.rerouting&&!arrive;
+    NSString *turn=self.rerouting&&!arrive?@"Rerouting…":lost?@"Off route":TIOGuideTurnText(icon); // glasses-facing wording, sent unchanged
+    NSString *road=icon==TIOGuideIconArrive?(self.destinationName?:@""):self.rerouting||lost?@"":TIOGuideManeuverRoad(self.guide,s.step);
     // Show the matched position when close to the route; the raw fix when clearly off it.
     BOOL matched=s.offRoute<=15;double plat=matched?s.lat:lat,plon=matched?s.lon:lon;
     NSArray *ahead=TIOGuideUpcoming(self.guide,s,512);
-    NSMutableDictionary *f=[@{@"phase":@"navigating",@"icon":@(icon),@"meters":@(arrive?0:TIOGuideRoundMeters(p.toManeuver)),@"turn":turn,@"road":road,@"remainingMeters":@(arrive?0:TIOGuideRoundMeters(p.remainingMeters)),@"remainingSeconds":@(arrive?0:60*(long)ceil(p.remainingSeconds/60)),
+    NSMutableDictionary *f=[@{@"phase":@"navigating",@"icon":@(icon),@"meters":@(arrive?0:TIOGuideRoundMeters(lost?s.offRoute:p.toManeuver)),@"turn":turn,@"road":road,@"remainingMeters":@(arrive?0:TIOGuideRoundMeters(p.remainingMeters)),@"remainingSeconds":@(arrive?0:60*(long)ceil(p.remainingSeconds/60)),
         @"simulated":@(self.simulated),@"segment":@(s.step),@"observedAt":@(NSDate.date.timeIntervalSince1970),@"tnrSource":self.simulated?@"mapkit-simulation":@"mapkit-realtime"} mutableCopy];
     [f addEntriesFromDictionary:TNVNormalizeCoordinates(ahead)];
     f[@"navSpeed"]=@(isfinite(speed)&&speed>=0?speed:0);f[@"tnrLocation"]=@[@(plat),@(plon)];f[@"tnrLocationAt"]=@(self.simulated?now:now-MAX(0,-self.fix.timestamp.timeIntervalSinceNow));f[@"navHeading"]=@((unsigned)lround(TIOGuideHeading(course,speed,s.bearing))%360);
@@ -522,7 +529,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     m.title=[NSString stringWithFormat:FormatText(self.simulated?@"nav.summary.simulating":@"nav.summary.navigating"),name];
     NSDictionary *d=self.display;double seconds=d?[d[@"remainingSeconds"] doubleValue]:self.route?self.route.expectedTravelTime:-1;
     NSMutableArray *parts=[NSMutableArray new];
-    if(d)[parts addObject:self.rerouting?TIOText(@"nav.turn.rerouting"):[NSString stringWithFormat:FormatText(@"nav.summary.turn"),TIONavTurnText([d[@"icon"] integerValue]),TIONavMeters([d[@"meters"] doubleValue])]];
+    if(d)[parts addObject:self.rerouting?TIOText(@"nav.turn.rerouting"):self.noRoute?TIOText(@"nav.turn.offRoute"):[NSString stringWithFormat:FormatText(@"nav.summary.turn"),TIONavTurnText([d[@"icon"] integerValue]),TIONavMeters([d[@"meters"] doubleValue])]];
     if(isfinite(seconds)&&seconds>=0){
         NSString *left=[NSString stringWithFormat:FormatText(@"nav.summary.left"),TIONavMinutes(seconds)];[parts addObject:left];
         m.minutesLeft=MAX(1,lround(ceil(seconds/60)));

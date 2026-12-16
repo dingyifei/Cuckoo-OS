@@ -133,9 +133,10 @@ long TIOGuideRoundMeters(double meters){
 TIOGuideRerouteState TIOGuideRerouteInitial(void){return (TIOGuideRerouteState){0,0,-INFINITY};}
 BOOL TIOGuideShouldReroute(TIOGuideRerouteState *s,double offRoute,double now){
     if(!s)return NO;s->strikes=offRoute>TIOGuideOffRouteMeters?s->strikes+1:0;
-    if(s->strikes<3||s->count>=10||now-s->lastAt<30)return NO;
+    if(s->strikes<3||now-s->lastAt<(s->count<10?30:120))return NO;
     s->strikes=0;s->count++;s->lastAt=now;return YES;
 }
+double TIOGuideFixSlack(double accuracy){return isfinite(accuracy)?MAX(0,MIN(30,accuracy-20)):0;}
 BOOL TIOGuideArrived(TIOGuideRoute *r,TIOGuideSnapResult s,double lat,double lon){
     NSArray *end=r.points.lastObject;return s.step==(NSInteger)r.steps.count-1&&TIOGuideDistance(lat,lon,[end[0] doubleValue],[end[1] doubleValue])<=TIOGuideArriveMeters;
 }

@@ -44,6 +44,10 @@ double TIOGuideHeading(double course,double speed,double segmentBearing);
 // Display-sized distance steps, so the glasses get a new number only when it visibly changes.
 long TIOGuideRoundMeters(double meters);
 TIOGuideRerouteState TIOGuideRerouteInitial(void);
+// YES on the third fix in a row off the route: at most every 30 s for a trip's first ten searches, then every 2 minutes. It never
+// stops asking: with no signal every search fails, and ten failures take five minutes.
 BOOL TIOGuideShouldReroute(TIOGuideRerouteState *state,double offRoute,double now);
+// How much of a distance off the route may be the fix's own error, in metres: 0 up to 20 m of accuracy, 30 at most.
+double TIOGuideFixSlack(double horizontalAccuracy);
 BOOL TIOGuideArrived(TIOGuideRoute *route,TIOGuideSnapResult snap,double lat,double lon);
 TIOGuidePose TIOGuideSimulate(TIOGuideRoute *route,double elapsed,double metersPerSecond);

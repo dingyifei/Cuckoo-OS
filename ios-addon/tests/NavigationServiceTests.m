@@ -297,6 +297,23 @@ int main(void){@autoreleasepool{
     assert(w.requests.lastObject.transportType==MKDirectionsTransportTypeAutomobile&&fabs(w.requests.lastObject.source.placemark.coordinate.latitude-far)<1e-9);
     [w answer:DetourRoute()];
     assert(!s.rerouting&&[s.note isEqual:TIOText(@"nav.note.newRoute")]&&s.guide.steps.count==1&&s.guide.points.count==2&&[page.routes.lastObject isEqual:@YES]&&s.navigating);
+    // Off the route with no signal: every search fails. The glasses say Off route and how far, not a turn of a route that is
+    // streets away, and the searches go on: every 30 s, and after ten every 2 minutes.
+    double offLat=Trip[0][0],offLon=Trip[0][1];NSUInteger asked=w.requests.count;w.now+=31;
+    void(^Off)(void)=^{for(int i=0;i<3;i++){w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(offLat,offLon,5,0,10)]];}};
+    Off();assert(s.rerouting&&w.requests.count==asked+1);[w answer:nil];assert(!s.rerouting&&[s.note isEqual:TIOText(@"nav.note.rerouteFail")]);
+    w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(offLat,offLon,5,0,10)]];NSDictionary *off=w.offers.lastObject;
+    long away=TIOGuideRoundMeters(TIOGuideSnap(s.guide,offLat,offLon,0).offRoute);
+    assert([off[@"turn"] isEqual:@"Off route"]&&[off[@"icon"] isEqual:@(TIOGuideIconUnknown)]&&[off[@"road"] isEqual:@""]&&away>500&&[off[@"meters"] isEqual:@(away)]);
+    assert([s.summary.detail hasPrefix:TIOText(@"nav.turn.offRoute")]);
+    w.now+=30;Off();assert(s.rerouting&&w.requests.count==asked+2&&[w.offers.lastObject[@"turn"] isEqual:@"Rerouting…"]);
+    for(int i=0;i<12;i++){[w answer:nil];w.now+=121;Off();assert(s.rerouting&&w.requests.count==asked+3+i);}
+    // Back on the old route: its turns again, and the note goes.
+    [w answer:nil];w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(Detour[0][0],Detour[0][1],5,0,10)]];
+    assert(!s.note&&![w.offers.lastObject[@"turn"] isEqual:@"Off route"]&&w.requests.count==asked+14);
+    // A poor fix beside the route is the fix's own error, not a wrong turn: 55 m off with 50 m accuracy asks for nothing.
+    double beside=Detour[0][0]+55/111319.49;w.now+=200;for(int i=0;i<4;i++){w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(beside,Detour[0][1],50,0,10)]];}
+    assert(w.requests.count==asked+14&&!s.rerouting);
     // Location access revoked during the live trip ends it with the existing note.
     w.locator.status=kCLAuthorizationStatusDenied;[s locationManagerDidChangeAuthorization:w.locator];
     assert(!s.navigating&&w.stops==4&&[s.note isEqual:TIOText(@"nav.note.locationOff")]&&!page.shows&&!w.idle);

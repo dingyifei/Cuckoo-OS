@@ -58,7 +58,8 @@ int main(void){@autoreleasepool{
     assert(!TIOGuideShouldReroute(&r,50,0)&&!TIOGuideShouldReroute(&r,50,1)&&TIOGuideShouldReroute(&r,50,2));
     for(int t=3;t<=6;t++)assert(!TIOGuideShouldReroute(&r,50,t)); // 30 s spacing
     assert(!TIOGuideShouldReroute(&r,5,7)&&!TIOGuideShouldReroute(&r,50,33)&&!TIOGuideShouldReroute(&r,50,34)&&TIOGuideShouldReroute(&r,50,35)&&r.count==2);
-    r.count=10;r.lastAt=-INFINITY;for(int t=0;t<5;t++)assert(!TIOGuideShouldReroute(&r,50,1000+t)); // session cap
+    r.count=10;r.lastAt=1000;r.strikes=0;for(int t=1;t<120;t++)assert(!TIOGuideShouldReroute(&r,50,1000+t));assert(TIOGuideShouldReroute(&r,50,1120)&&r.count==11); // after ten: every 2 minutes, never over
+    assert(TIOGuideFixSlack(5)==0&&TIOGuideFixSlack(20)==0&&TIOGuideFixSlack(35)==15&&TIOGuideFixSlack(80)==30&&TIOGuideFixSlack(-1)==0&&TIOGuideFixSlack(NAN)==0);
 
     s=TIOGuideSnap(route,[P(150,290)[0] doubleValue],[P(150,290)[1] doubleValue],2);assert(TIOGuideArrived(route,s,[P(150,290)[0] doubleValue],[P(150,290)[1] doubleValue]));
     s=TIOGuideSnap(route,[P(150,260)[0] doubleValue],[P(150,260)[1] doubleValue],2);assert(!TIOGuideArrived(route,s,[P(150,260)[0] doubleValue],[P(150,260)[1] doubleValue]));
@@ -68,5 +69,5 @@ int main(void){@autoreleasepool{
     pose=TIOGuideSimulate(route,250/1.4,1.4);assert(!pose.done&&Near(pose.heading,90,1)&&TIOGuideDistance(pose.lat,pose.lon,[P(50,200)[0] doubleValue],[P(50,200)[1] doubleValue])<0.5);
     pose=TIOGuideSimulate(route,1000,1.4);assert(pose.done&&TIOGuideDistance(pose.lat,pose.lon,[route.points.lastObject[0] doubleValue],[route.points.lastObject[1] doubleValue])<0.01);
     pose=TIOGuideSimulate(route,NAN,1.4);assert(!pose.done&&TIOGuideDistance(pose.lat,pose.lon,Lat0,Lon0)<0.5);
-    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, progress/ETA, >=2 upcoming points, icon bands, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing/cap, arrival, simulation");
+    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, progress/ETA, >=2 upcoming points, icon bands, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing (slower after ten, never over) and the fix's own error, arrival, simulation");
 }return 0;}

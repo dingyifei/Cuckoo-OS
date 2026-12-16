@@ -523,6 +523,7 @@ static NSString *LensSymbol(NSInteger icon){
 - (NSString *)turnTextFor:(NSDictionary *)d{
     // The glasses frame carries English wording; the screen shows the same maneuver in the UI language.
     if([d[@"turn"] isEqual:@"Rerouting…"])return TIOText(@"nav.turn.rerouting");
+    if([d[@"turn"] isEqual:@"Off route"])return TIOText(@"nav.turn.offRoute");
     return d[@"icon"]?TurnText([d[@"icon"] integerValue]):(d[@"turn"]?:TIOText(@"nav.turn.follow"));
 }
 - (NSString *)tripLineForSeconds:(double)sec meters:(double)meters{
