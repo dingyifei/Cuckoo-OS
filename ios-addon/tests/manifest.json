@@ -499,6 +499,10 @@
       "status": "run",
       "group": "music-panel"
     },
+    "tests/MusicLeadRowTests.m": {
+      "status": "run",
+      "group": "music-lead-row"
+    },
     "tests/backup_caps_test.c": {
       "status": "run",
       "group": "backup-caps"

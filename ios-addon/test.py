@@ -519,6 +519,7 @@ test('music-glasses-cover',['tests/MusicGlassesCoverTests.m','MusicPlayer.m','Mu
 test('music-glasses-controls',['tests/MusicGlassesControlsTests.m','MusicPlayer.m','MediaRemote.m','media_codec.c','MusicBridge.m','NativeNavigationUI.m','NativeNavigation.m','TNVTransport.m','TIOGlassesFileTransport.m','nav_runtime.c','music.c','MusicLyrics.m','MusicCover.m','CoverLookup.m','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-framework','Security','-framework','CoreGraphics','-framework','ImageIO'])
 catalyst_test('music-controls-row',['tests/MusicControlsRowTests.m','MusicControlsRow.m'])   # the controls row with the real UIKit (Mac Catalyst): tags 0-2 press -1, 0, 1; updates keep the same buttons
 catalyst_test('music-panel',['tests/MusicPanelTests.m','MusicUI.m','MusicControlsRow.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'])   # the Music page with the real UIKit: Now playing always first, the why-line on a page without a glasses song, the controls row built once
+catalyst_test('music-lead-row',['tests/MusicLeadRowTests.m','MusicUI.m'])   # the Lyrics lead row on the Music page: one kept cell, 0 to 3000 ms by 250, not rebuilt under a finger, greyed while lyrics are off
 test('glasses-bench',['tests/GlassesBenchTests.m','GlassesBench.m','card.c'])
 seen.add('bench-layout')
 if selected('bench-layout'):

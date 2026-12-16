@@ -1012,19 +1012,22 @@ def check_tiles(screen,report,lang,stem):
     assert not any(r['movable'] for r in custom) and custom[-1]['switchOn'] is None and custom[-1]['accessory']==3,'the built-in order, not editable'+tag
 # Music (MusicUI.m): Screen timeout is a value row (music); its choice page (music-timeout); a song from another app with the TMG25
 # controls row (music-controls): Previous, Play or pause and Next, each a button of at least 44 pt that can be pressed, the middle one
-# reading the shown state, and the status line starting with the owner's word for the accepted command.
+# reading the shown state, and the status line starting with the owner's word for the accepted command. Both pages end the Glasses
+# group with Lyrics lead, a stepper at its default.
 # Since C38 (owner decision 5) the page has no Spotify section and Developer has no Spotify sign-in: no Spotify word on the page.
 MUSIC_SCREENS=('music','music-timeout','music-controls')
 MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min'],'developer':'Developer',
-                   'controls':['Previous','Play or pause','Next'],'playing':'Playing'},
+                   'controls':['Previous','Play or pause','Next'],'playing':'Playing','lead':['Lyrics lead','0.5 s']},
              'zh-Hans':{'timeout':'熄屏时间','choices':['常亮','30 秒','1 分钟'],'developer':'开发者',
-                        'controls':['上一首','播放或暂停','下一首'],'playing':'播放中'}}
+                        'controls':['上一首','播放或暂停','下一首'],'playing':'播放中','lead':['歌词提前','0.5 秒']}}
 def check_music(screen,report,lang,stem):
     tag=' in '+str(stem);w=MUSIC_WORDS[lang];rows=[r for s in report['sections'] for r in s['rows']]
     # No Spotify anywhere on the page: section titles and footers, every row's title, status and VoiceOver label.
     if screen in ('music','music-controls'):
         texts=[str(s['title']) for s in report['sections']]+[str(s.get('footer')) for s in report['sections']]+[str(r.get(k)) for r in rows for k in ('title','status','axLabel')]
         assert not any('Spotify' in x for x in texts),'no Spotify section, row or footer'+tag+': '+str([x for x in texts if 'Spotify' in x])
+        glasses=report['sections'][1]['rows'];lead=glasses[-1]
+        assert len(glasses)==4 and lead['id']=='music-lyrics-lead' and [lead['axLabel'],lead['axValue']]==w['lead'] and lead['stepperValue']==500 and lead['stepperEnabled'] and lead['axAdjustable']==1,'Lyrics lead is the last Glasses row, a stepper at 0.5 s'+tag+': '+str(lead)
     if screen=='music':
         timeout=[r for r in rows if r['id']=='music-timeout'];assert len(timeout)==1,'one Screen timeout row'+tag
         t=timeout[0];assert t['axLabel']==w['timeout'] and t['axValue'] in w['choices'] and t['accessory']==1 and t['axButton']==1 and t['speedStep'] is None,'Screen timeout is a value row, no segments'+tag+': '+str(t)

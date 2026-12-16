@@ -6,6 +6,7 @@
 #import "TIODesign.h"
 #import "TIOKit.h"
 #import "MusicControlsRow.h"
+#import "MusicLead.h"
 
 #if TIO_UI_PREVIEW
 @interface TMPlayer (Preview)
@@ -19,6 +20,8 @@
 @property(nonatomic,strong) NSMutableDictionary<NSNumber *,NSString *> *rowContent;   /* what each Now playing row shows, by kind */
 @property(nonatomic,strong) id mediaObserver;
 @property(nonatomic,strong) id controlObserver;
+@property(nonatomic,strong) UITableViewCell *leadCell;   /* Lyrics lead: one kept cell, configured again in place (leadRow) */
+@property(nonatomic,weak) UIStepper *leadStepper;
 @property(nonatomic) BOOL previousGlassesSource;
 @property(nonatomic) BOOL previousGlassesControls;
 @property(nonatomic) BOOL previousMediaSupported;
@@ -230,7 +233,7 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch ([self kindOfSection:section]) {
         case TMMusicSectionNowPlaying: return self.glassesSong ? (self.glassesControls ? 3 : 2) : 1;
-        case TMMusicSectionGlasses: return 3;
+        case TMMusicSectionGlasses: return 4;
         case TMMusicSectionCovers: return 1;
 #if TIO_WIRE_LOG
         case TMMusicSectionFeedLog: return (NSInteger)self.feedRows.count;
@@ -381,7 +384,32 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
     }
+    if (kind == TMMusicSectionGlasses && r == 3) return [self leadRow];
     return [self basicCell:@"empty"];
+}
+
+/* Lyrics lead (MusicLead.h): how much earlier the lens shows each line. The page reloads on every media notification, and a new
+   stepper under the finger would drop the touch: the cell is kept and left alone while it is touched. The stepper reports a value
+   once the taps have stopped, and a tap still waiting when the page goes away too (TIOKitStepperRow). */
+- (UITableViewCell *)leadRow {
+    if (!self.leadCell) {
+        self.leadCell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+        self.leadCell.accessibilityIdentifier = @"music-lyrics-lead";
+    }
+    if (!self.leadStepper.tracking) [self configureLeadRow];
+    return self.leadCell;
+}
+
+- (void)configureLeadRow {
+    NSString *title = TIOText(@"music.lyrics.lead");
+    if (![NSUserDefaults.standardUserDefaults boolForKey:@"TurboSpotifyLyricsV1"]) {
+        TIOKitUnavailableRow(self.leadCell, title, TIOText(@"music.lyrics.off"));
+        return;
+    }
+    self.leadStepper = TIOKitStepperRow(self.leadCell, title, TMPlayer.shared.lyricsLead, 0, TM_LEAD_MAX_MS, TM_LEAD_STEP_MS, ^NSString *(double ms) {
+        if (ms <= 0) return TIOText(@"kit.off");
+        return [TIOText(@"music.lyrics.lead.value") stringByReplacingOccurrencesOfString:@"%@" withString:[NSString stringWithFormat:@"%g", ms / 1000]];
+    }, ^(double ms) { TMPlayer.shared.lyricsLead = lround(ms); });
 }
 
 - (NSString *)clockString:(double)value {
@@ -429,6 +457,10 @@ typedef NS_ENUM(NSInteger, TMMusicSection) { TMMusicSectionNowPlaying, TMMusicSe
 - (void)lyricsChanged:(UISwitch *)sender {
     [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"TurboSpotifyLyricsV1"];
     [TMPlayer.shared refreshNow];
+    if (!self.leadCell) return;
+    [self configureLeadRow];   /* greyed while lyrics are off */
+    [self refreshNowPlayingRows];   /* a song can have come or gone since the last tick: the table counts its rows again first, or UIKit throws below */
+    if (self.tableView.window) [UIView performWithoutAnimation:^{ [self.tableView performBatchUpdates:nil completion:nil]; }];   /* its height can differ at large text sizes */
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
