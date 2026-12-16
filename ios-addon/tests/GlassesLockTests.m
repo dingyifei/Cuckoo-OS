@@ -199,6 +199,10 @@ static void FirstContactLocked(void){@autoreleasepool{
  /* Nothing connected: connect them, never "did not answer". */
  {NSString *was=g.peer;g.peer=@"";assert(!g.link.supported&&!g.link.undecided);[g.link lockNow:g.cb];assert([g.link.note isEqual:TIOText(@"lock.note.connect")]);
   [g.link query:g.cb];[g.link motionOn:g.cb];assert(g.wires.count==1&&[g.link.note isEqual:TIOText(@"lock.note.connect")]);g.peer=was;}
+ /* Silent before, and now nothing may go out: the reason is that, an update that was started by its own name. */
+ {g.allowed=NO;[g.link lockNow:g.cb];assert(g.wires.count==1&&[g.link.note isEqual:TIOText(@"lock.note.connect")]);
+  g.link.updateStarted=^BOOL{return YES;};[g.link lockNow:g.cb];assert([g.link.note isEqual:TIOText(@"lock.note.updateStarted")]);
+  [g.link motionOn:g.cb];assert(g.wires.count==1&&[g.link.note isEqual:TIOText(@"lock.note.updateStarted")]);g.link.updateStarted=nil;g.allowed=YES;}
  /* A later visit asks once more (the first QUERY may have been lost); an answer then settles it. */
  g->g.mute=NO;g->g.flags=TLK_F_ENABLED;[g.link query:g.cb];assert(g.wires.count==2&&g.link.known&&g.link.supported&&g.link.model.phase==TIOLockPhaseUnlocked);
  /* Other glasses are still undecided; a fresh sample without the bit ends it with nothing sent. */
