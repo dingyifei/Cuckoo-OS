@@ -13,7 +13,7 @@
     X(status,           YES, YES) /* Glasses runtime: the status question, from a tap */ \
     X(runtimeTools,     YES, YES)  /* Glasses runtime: calibration and collection */ \
     X(pages,            YES, YES)  /* Home, Glasses, Settings and Developer instead of one plain list */ \
-    X(flashCopy,        YES, NO)  \
+    X(flashCopy,        YES, YES)  \
     X(clench,           YES, NO)  \
     X(crashRecord,      YES, NO)  \
     X(sensorLog,        YES, NO)  \
