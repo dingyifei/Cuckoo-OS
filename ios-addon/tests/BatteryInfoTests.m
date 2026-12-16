@@ -1076,9 +1076,11 @@ static void AfterUnlock(void){@autoreleasepool{
   f.link.linkState=^NSInteger{return k==SilentDown?0:1;};[armer noteDevice];
   if(k==Has||k==Restarted){[armer arm:0];while([later runOne]){}assert(f->g.hold.limit.target==80&&!armer.pending);if(k==Restarted)f->g.hold.limit.target=0;}
   else if(k!=Known){f.caps=0;[f.link forgetCaps];}
+  unsigned wantAsked=k==Known||k==Has||k==Restarted||k==Off||k==Unset||k==Flash?0:1;
   NSUInteger before=f.wires.count;
   f.allowed=k!=Flash;f->g.blocked=k==Blocked;f->g.unsafe=k==Unsafe;f->g.mute=k==Silent||k==SilentDown;f->g.failSend=k==SendFails;
   [armer unlocked];
+  if(wantAsked&&k!=FileBusy)assert([later.delays.lastObject isEqual:@4]);   /* the answer to the question gets 4 s */
   if(k==FlashLater)f.allowed=NO;
   if(k==OffLater)st.shown=TIOBatteryLimitOff;
   if(k==OtherGlasses)f.peer=@"other-glasses";
@@ -1086,11 +1088,11 @@ static void AfterUnlock(void){@autoreleasepool{
   unsigned ran=0;while([later runOne])assert(++ran<50);
   if(f.link.busy){WaitIdle(f.link);while([later runOne])assert(++ran<50);}
   unsigned sets=0,others=0;for(NSUInteger i=before;i<f.wires.count;i++){TBQCommand q=Wire(f.wires[i]);if(q.op==TBQ_OP_LIMIT&&q.target==80&&!q.flags)sets++;else others++;}
-  unsigned wantAsked=k==Known||k==Has||k==Restarted||k==Off||k==Unset||k==Flash?0:1;
   unsigned wantSets=k==Lost||k==Known||k==Has||k==Restarted||(k>=Blocked&&k<=SendFails)||k==OtherValue?1:0;
   printf("unlock, %s: questions %u commands %u others %u pending %d\n",names[k],asked,sets,others,armer.pending);
   assert(asked==wantAsked&&sets==wantSets&&!others);
   if(k==Lost||k==Known||k==Has||k==Restarted)assert(f->g.hold.limit.target==80&&!armer.pending&&[armer.armedPeer isEqual:f.peer]);
+  else if(k==FlashLater)assert(!armer.pending);   /* stopped before the send, not refused by the link */
   else if(wantSets)assert(armer.pending);   /* the row says Not saved, with Retry */
  }
  /* Two unlocks before the question is answered: the later one counts, one command in all. */
@@ -1106,16 +1108,17 @@ static void AfterUnlock(void){@autoreleasepool{
   [armer unlocked];while([later runOne]){}printf("unlock after ten tries: questions %u commands %u\n",asked-11,Limits(f,80));
   assert(asked==12&&f.wires.count==1&&Limits(f,80)==1&&f->g.hold.limit.target==80&&!armer.pending);}
  /* Fast and slow tries all used up: a return to the app does nothing. The unlock sends once; when that LIMIT is refused,
-    the next return to the app sends again, because the unlock cleared the counters. */
+    the next three returns to the app send up to 4 times each, because the unlock gave the fast re-arms back, and only those. */
  {Fixture *f=[Fixture new];f.caps=0;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(suite,80);__weak Fixture *w=f;__block BOOL locked=YES;
   TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{if(!locked)w.caps=TD_CAPS_TMG20;return YES;} changed:nil];
   f.link.limitAnswered=^(const uint16_t *words){[armer answered:words];};
   for(unsigned i=0;i<6;i++){[armer arm:2];while([later runOne]){}}
   locked=NO;[armer arm:2];while([later runOne]){}assert(!f.wires.count);   /* used up: the return is silent */
   f->g.blocked=YES;[armer unlocked];while([later runOne]){}assert(Limits(f,80)==1&&f.wires.count==1&&armer.pending);
-  f->g.blocked=NO;[armer arm:2];while([later runOne]){}
-  printf("unlock with all tries used up, refused, then a return to the app: commands %u\n",Limits(f,80));
-  assert(Limits(f,80)==2&&f->g.hold.limit.target==80&&!armer.pending);}
+  for(unsigned i=0;i<4;i++){unsigned had=Limits(f,80);[armer arm:2];while([later runOne]){}
+   printf("unlock with all tries used up, refused, then return %u to the app: commands %u\n",i+1,Limits(f,80)-had);assert(Limits(f,80)-had==(i<3?4:0)&&armer.pending);}
+  [armer unlocked];while([later runOne]){}f->g.blocked=NO;[armer arm:2];while([later runOne]){}
+  assert(Limits(f,80)==15&&f->g.hold.limit.target==80&&!armer.pending);}
 }}
 int main(void){@autoreleasepool{signal(SIGABRT,FailedCheck);AfterUnlock();ReviewedArms();NextArms();
  Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();

@@ -419,9 +419,10 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
 - (void)unlocked{
  NSUInteger mine=++_unlockEpoch;NSString *peer=_link.currentPeer;
  if(!peer.length||![self unlockOwes])return;
- /* The tries used up while the glasses were locked are given back: if this one LIMIT is lost too, the next return to the
-    app or the next differing answer may send it again. Nothing is scheduled here. */
- _slowRetries=0;_resyncs=0;_resyncAt=0;_refusedArms=0;
+ /* Only the fast re-arms used up while the glasses were locked are given back: if this one LIMIT is lost too, the next
+    three returns to the app may send it again, up to 4 times each. The slow tries and the resyncs keep their counts.
+    Nothing is scheduled here. */
+ _refusedArms=0;
  if(_link.caps){[self sendAfterUnlock:peer mine:mine];return;}
  if(!_capsRefresh||!_capsRefresh())return;
  __weak typeof(self) weak=self;_after(4,^{[weak sendAfterUnlock:peer mine:mine];});
@@ -505,7 +506,7 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
 - (void)noteDevice{_lastPeer=_link.currentPeer;}
 /* A fast re-arm, counted: the link-up itself, the same id back and refusals share 3 per link-up or connection, then
    armLater (30 s, at most 10). While every reply is refused or missing, a link-up sends at most 52 LIMITs (3 chains of
-   up to 4, 2 s apart, then 10 of 4, 30 s apart). A matching reply resets the fast count, so otherwise the bound is
+   up to 4, 2 s apart, then 10 of 4, 30 s apart). An accepted unlock sends one and gives only the 3 fast chains back. A matching reply resets the fast count, so otherwise the bound is
    one re-arm per refusal, at least 2 s after it. */
 - (void)arm:(NSTimeInterval)after{if(!_setting.chosen)return;if(_refusedArms<3){_refusedArms++;[self scheduleArm:after];}else [self armLater];}
 /* A device id set. Another id: new glasses, the counters start again and the setting is sent (as before). The same id
