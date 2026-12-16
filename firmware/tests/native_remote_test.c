@@ -394,7 +394,14 @@ int main(void){
   assert(layout_request((TMLCommand){.op=TML_QUERY,.request=64,.client=9},rep)&&!rep[27]&&layout_request((TMLCommand){.op=TML_SET,.request=65,.client=9,.token=77,.generation=u32(rep+16),.rows=2},rep)&&rep[7]==TML_OK&&!rep[27]);
   timer.callback(&timer);assert(text_size==TML_TEXT_SMALL);
   free(timer.user);timer=(HostTimer){0};text_size=-1;assert(fm_menu_rows()==2);timer.callback(&timer);assert(text_size==TML_TEXT_SMALL&&tio_knob_fast(now_ms)==TKF_STRONG);   /* a restart */
+  /* A restart after which nobody opens the menu: the timer reads the record itself, once and not before the guard says on. */
+  free(timer.user);timer=(HostTimer){0};text_size=-1;text_calls=0;host_guard=host_fonts=false;assert(control());{unsigned r=reads;
+   for(int i=0;i<30;i++)timer.callback(&timer);assert(reads==r&&!text_calls);
+   host_guard=true;for(int i=0;i<3;i++)timer.callback(&timer);assert(reads==r+2&&text_calls==3&&text_size==-1);
+   host_fonts=true;for(int i=0;i<3;i++)timer.callback(&timer);assert(reads==r+2&&text_calls==4&&text_size==TML_TEXT_SMALL&&!find()->settings_loaded);
+   assert(fm_menu_rows()==2&&find()->settings_loaded);}
   reset();text_size=-1;assert(fm_menu_rows()==3);timer.callback(&timer);assert(text_size==TML_TEXT_DEFAULT);                              /* nothing stored */
+  reset();text_size=-1;assert(control());timer.callback(&timer);assert(text_size==TML_TEXT_DEFAULT);
  }
  reset();fail_alloc=true;assert(fm_menu_rows()==3&&!timer.user&&reads==0&&fm_tile_count()==TT_ITEMS);reset();fail_timer=true;assert(fm_menu_rows()==3&&!timer.user&&allocations==1&&frees==1&&reads==0);reset();cycle=true;assert(!control()&&nexts==512&&allocations==0);cycle=false;
  {bool was=tgr_runtime_allowed();host_locked=true;assert(!tgr_runtime_allowed());host_locked=false;assert(tgr_runtime_allowed()==was);}   /* locked: no remote, lease or settings family */

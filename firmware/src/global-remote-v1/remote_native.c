@@ -56,7 +56,7 @@ extern unsigned tgr_indev_type(void *);
 extern bool tgr_intercept(void *);
 extern unsigned tgr_group_send(void *,uint32_t);
 extern void tgr_raw_wheel(const void *),tgr_sim_wheel(int);
-typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying,text_due;TKState knob;unsigned synthetic_depth;
+typedef struct {uint32_t magic;void *timer;TGRGate gate;TMLState menu;TLGLanguageState language;TTState tiles;TTVisible active;void *menu_app;bool settings_loaded,pending,applying,text_due,text_read;TKState knob;unsigned synthetic_depth;
  uint32_t remote_ms;bool remote_step;   /* when the phone remote last turned the knob (tio_knob_fast) */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
  bool failed,held;   /* held: a rebuild of stock's waits for the open module page (fm_tiles_hold) */
@@ -101,7 +101,7 @@ static Control *control_by(bool board){
 static Control *control(void){
 #endif
  void *t=NULL;for(unsigned j=0;j<512;j++){t=stream_timer_next(t);if(!t)break;if(*(void(**)(void*))((uint8_t*)t+TIO_STOCK_TIMER_CB)==tick){Control *c=*(Control**)((uint8_t*)t+TIO_STOCK_TIMER_USER);return c&&c->magic==0x54475231&&c->timer==t?c:NULL;}if(j==511)return NULL;}
- Control *c=stream_memalign(8,sizeof *c);if(!c)return NULL;memset(c,0,sizeof *c);c->magic=0x54475231;c->timer=stream_timer_create(tick,1000,c);if(!c->timer){stream_free(c);return NULL;}c->menu.stored=(TMLStored){.rows=3,.bank=1,.readable=true};tt_default(&c->tiles.stored.config);c->tiles.stored.bank=1;c->tiles.stored.readable=true;tt_compact(&c->tiles.stored.config,&c->active);
+ Control *c=stream_memalign(8,sizeof *c);if(!c)return NULL;memset(c,0,sizeof *c);c->magic=0x54475231;c->timer=stream_timer_create(tick,1000,c);if(!c->timer){stream_free(c);return NULL;}c->menu.stored=(TMLStored){.rows=3,.bank=1,.readable=true};tt_default(&c->tiles.stored.config);c->tiles.stored.bank=1;c->tiles.stored.readable=true;tt_compact(&c->tiles.stored.config,&c->active);c->text_due=true;
 #if TIO_BOARD_STORE
  native_log(1,0,0,0,"[TurboBoard] control made by=%s",board?"board":"other");   /* stage 4a, A5: who made the controller */
 #endif
@@ -241,11 +241,16 @@ void tgr_runtime_snapshot(TDSample *s){
 }
 /* The stored text size goes to the fonts of RayNeo's pages here, from this file's own timer on the LVGL thread, and not
  * where the record is read: that can be in the start, before the fonts are in. It waits for the board guard's decision,
- * about 30 s after a start, so a start that keeps failing stays at the size the font module puts in by itself. */
+ * about 30 s after a start, so a start that keeps failing stays at the size the font module puts in by itself.
+ * Stock makes the menu, whose first list loads the settings, only at the first press on the board or for a page of ours:
+ * without it the record is read here, once. The board's show makes the controller right after the guard's decision, so
+ * this timer runs by then. */
 static void text_tick(Control *c){
  _Static_assert((int)TFT_TEXT_SMALL==(int)TML_TEXT_SMALL&&(int)TFT_TEXT_MEDIUM==(int)TML_TEXT_MEDIUM,"one numbering of the text sizes");
 #if TIO_BOARD
- if(c->text_due&&tb_guard_on()&&tft_text_size(tml_text(&c->menu.stored)))c->text_due=false;
+ if(!c->text_due||!tb_guard_on())return;
+ if(!c->settings_loaded&&!c->text_read){c->menu.stored=tml_load(&tml_io);c->text_read=true;}
+ if(tft_text_size(tml_text(&c->menu.stored)))c->text_due=false;
 #else
  (void)c;
 #endif
