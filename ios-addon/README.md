@@ -226,6 +226,18 @@ The wire log records the traffic between the RayNeo app's Dart layer and its nat
 
 Tests: the `wire-log` group.
 
+## Flash copy and the installer mark
+
+Cuckoo › Settings › Developer › Flash copy copies the glasses' flash to the phone, read-only ([design](../docs/flash-dump-design.md)). Its last section, **Installer**, says which of the glasses' two installer copies is in use.
+
+- Read it before you install a newer Strix OS version, and install that only when it says **A**. If it says **B** or **Unclear**, stop and ask.
+- The glasses refuse in the first five minutes after they start.
+- It reads 512 bytes, uses the first 8 and keeps no file. It works while the wire log records, but not while a flash copy runs.
+- The answer is of this connection. It goes back to "Not read" when the glasses disconnect or run other firmware, and when an install starts.
+- Other code asks `TIOInstallerCopyNow()` (`InstallerMark.h`). Only `TIOInstallerCopyA` is a yes. Ask before the install is authorized.
+
+Tests: the `flash-dump` and `flash-dump-page` groups.
+
 ## No-network answers (`TIO_APPLE_AI=1`)
 
 With this flag, the Apple on-device mode (3), or the endpoint mode (2) with Apple fallback, answers after the host's final speech result when no official reply arrives. Keep the RayNeo app in the foreground. After each launch, finish one official Q&A, then choose the mode again in Cuckoo › Settings › Answer with; launch resets Answer with to "RayNeo assistant" (0). Status, the wait time and a copyable event timeline are in Cuckoo › Settings › Developer › Apple Intelligence. The timeline never stores questions, answers or error text.

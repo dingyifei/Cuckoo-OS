@@ -30,24 +30,33 @@ All flash reads run on the thread that stock's file sender uses, in steps of at 
 
 The one hook sits where stock hands a file message to its sender. A message whose transfer id starts with the dump's own prefix goes to the dump. Every other message goes on to stock unchanged.
 
+## The installer mark
+
+The glasses keep their installer twice in the main NOR, copy A at 0x40000 and copy B at 0xe0000. The record at 0x180000 names the copy in use: the word at 4 is `ffffffff` for A and `5a5a5a5a` for B. The word at 0 is `ffffffff` whenever the glasses' own code has written the record. TMG26 installs nothing while it is anything else.
+
+The last section of the page reads this record: one command for region 7, offset 0x180000, 512 bytes, with the confirm flag (`InstallerMark.m`). It is the same run as a copy's, with the same checks, tries and refusals (`initWithSandbox:region:…` in `FlashDump.m`), but it has no folder and no manifest. Anything but the two values above is "Unclear". A file of another length or with a wrong MD5 gives no answer.
+
+It needs no confirmation, because the record holds no personal data. For the same reason it may run while the wire log records. The phone deletes the file before it uses the bytes, and keeps only the answer, in memory, until the glasses disconnect.
+
 ## Guard rails
 
 | Rule | Where | Test |
 |---|---|---|
 | No write, erase or format routine is bound or called | `dump_stock.h` is the complete list of stock calls | `dump_readonly_test.py` (linker script, objects), `dump_image_test.py` (the linked image: every call, every address constant, no indirect call; altered listings must fail) |
 | A fixed region table; a range outside it is refused, and checked again before each read | `tdd_range`, `dump_read`, `dump_io_nand_page`, `dump_io_nor` | `dump_core_test.c` (200,000 random steps, no read outside the open segment), `dump_native_test.c` |
-| Nothing starts without a tap, and nothing goes on without a tap | the phone sends only from `startWithPersonal:`; a drop, the app leaving the screen or an error ends the run | `FlashDumpTests.m` |
+| Nothing starts without a tap, and nothing goes on without a tap | the phone sends only from `startWithPersonal:` (the installer mark's `read` calls it); a drop, the app leaving the screen or an error ends the run | `FlashDumpTests.m` |
 | Two drops in a row switch it off until the owner switches it on again. This stops a loop of restarts | `FlashDump.m` | `FlashDumpTests.m` |
 | Not in the first 5 minutes after the glasses start, not while locked, unpaired or updating, not below 20% without a charger, not above 40 °C, not with a temperature that cannot be read (its own result, 18) | `dump_io_gate`, again every second while a segment is open; both gauges must answer. A read that fails at once is tried up to three times. An open segment outlives unreadable temperatures for 5 seconds after the last good pair, and ends at once when a gauge reads too warm | `dump_native_test.c`, `dump_core_test.c` |
 | Never beside stock's own file sender | `dump_io_hold` | `dump_native_test.c` (the real hold on two host bytes: refused, taken, given back), `dump_core_test.c` with a fake hold. That the two bytes are stock's is shown only by an emulator run that asks for a copy while stock sends a file |
 | A silent phone ends the segment after 30 s, an idle session ends after 2 minutes, and all memory is given back | `dump_tick`, `dump_job` | `dump_core_test.c` |
-| Personal regions need two confirmations on the phone and a flag in the command | `TDD_F_CONFIRM` | `dump_core_test.c`, `FlashDumpTests.m` |
+| Personal regions need two confirmations on the phone and a flag in the command. The installer mark sends the flag without asking: its 512 bytes are not personal | `TDD_F_CONFIRM` | `dump_core_test.c`, `FlashDumpTests.m` |
 | No state exists before the first command of a session | `dump_command` | `dump_native_test.c` |
 | A copy goes on only with the firmware and the backup it was started with: the build the glasses report must be the copy's, and part 6.0, which holds the folder records, is read again and must have the same SHA-256 | `refusalWithPersonal:`, `compare` in `FlashDump.m` | `FlashDumpTests.m` |
 | A phone that fills up stops the copy with its own message: before each part the phone must have room for that part twice and 16 MB more, and a part it cannot write is not asked for again | `ask`, `Keep` in `FlashDump.m` | `FlashDumpTests.m` |
 | Files are private to the app, not in phone backups, never uploaded; "Delete copy" also clears what the app's file receiver still holds of the copy | `FlashDump.m` | `FlashDumpTests.m` |
 | The Sensor log page asks for nothing while a copy runs, and the phone takes the copy's file events before any other reader of them | `SyslogPullUI.m`, `GlassesChannelHook.m` | `FlashDumpPageTests.m` |
-| Not while the wire log records, and the wire log keeps nothing of the copy's file events | `FlashDump.m`, `WireLog.m` | `FlashDumpTests.m`, `WireLogTests.m` |
+| One run at a time: a copy and the installer mark refuse while the other runs, and the mark changes nothing of a copy | `Pair` in `FlashDumpUI.m` | `FlashDumpTests.m`, `FlashDumpPageTests.m` |
+| No copy while the wire log records, and the wire log keeps nothing of the file events, the mark's neither | `FlashDump.m`, `WireLog.m` | `FlashDumpTests.m`, `WireLogTests.m` |
 
 The dump sets one byte of stock's RAM: the sender's own "a file is being sent" flag, so that stock does not start a log transfer in the middle. It also asks for the short connection interval that stock's sender asks for, and gives both back at the end.
 
