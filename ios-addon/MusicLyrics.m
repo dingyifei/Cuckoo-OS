@@ -15,9 +15,41 @@ NSURL *TMLRCLIBSearchURL(NSString *title,NSString *artist){if(!title.length)retu
  c.queryItems=artist.length?@[track,[NSURLQueryItem queryItemWithName:@"artist_name" value:artist]]:@[track];c.percentEncodedQuery=[c.percentEncodedQuery stringByReplacingOccurrencesOfString:@"+" withString:@"%2B"];return c.URL;}
 static NSDictionary *RowsForObject(id obj){if(![obj isKindOfClass:NSDictionary.class])return None();id synced=obj[@"syncedLyrics"];if([synced isKindOfClass:NSString.class]){NSArray *rows=TMParseLRC(synced);return rows.count?@{@"kind":@"synced",@"rows":rows}:None();}id instrumental=obj[@"instrumental"];if([instrumental isKindOfClass:NSNumber.class]&&[instrumental boolValue])return @{@"kind":@"instrumental",@"rows":@[]};return None();}
 NSDictionary *TMLRCLIBRows(NSData *body,NSInteger status,uint32_t durationMs){if(status!=200||!body.length)return None();id obj=[NSJSONSerialization JSONObjectWithData:body options:0 error:nil];if([obj isKindOfClass:NSDictionary.class])return RowsForObject(obj);if([obj isKindOfClass:NSArray.class])for(id item in obj){if(![item isKindOfClass:NSDictionary.class]||![item[@"syncedLyrics"] isKindOfClass:NSString.class])continue;if(durationMs){id duration=item[@"duration"];if(![duration isKindOfClass:NSNumber.class])continue;double dur=[duration doubleValue];if(!isfinite(dur)||dur<0||fabs(dur-durationMs/1000.0)>2)continue;}NSDictionary *r=RowsForObject(item);if([r[@"kind"] isEqual:@"synced"])return r;}return None();}
+// Nothing this long is asked about: it is most likely a podcast, a film or a concert, and its title need not go to lrclib. The rare song
+// of that length gets no lyrics.
+static const uint32_t TMLongestSongMs=30*60*1000;
+// "No synced lyrics" is remembered this long, so two apps that take turns don't ask about the same songs again and again.
+static const NSTimeInterval TMMissSeconds=3600;
 @interface TMLyrics()@property(nonatomic,copy)TMHTTP http;@property NSCache *cache;@end
 @implementation TMLyrics
 + (instancetype)shared{static TMLyrics *s;static dispatch_once_t once;dispatch_once(&once,^{s=[[self alloc]initWithHTTP:TMDefaultHTTP()];});return s;}
 - (instancetype)initWithHTTP:(TMHTTP)http{if((self=[super init])){_http=[http copy];_cache=[NSCache new];_cache.countLimit=50;}return self;}
-- (void)lyricsForID:(NSString *)trackID title:(NSString *)title artist:(NSString *)artist album:(NSString *)album durationMs:(uint32_t)durationMs done:(void(^)(NSArray *,NSString *,BOOL))done{NSDictionary *hit=trackID.length?[_cache objectForKey:trackID]:nil;if(hit){if(done)done(hit[@"rows"],hit[@"kind"],NO);return;}NSURL *get=TMLRCLIBGetURL(title,artist,album,durationMs);if(!title.length){if(done)done(@[],@"none",NO);return;}NSURLRequest *(^request)(NSURL *)=^NSURLRequest *(NSURL *u){NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:u];r.HTTPMethod=@"GET";[r setValue:@"TurboIO-ios107/1.0" forHTTPHeaderField:@"User-Agent"];return r;};__block void(^search)(void);__weak typeof(self) weak=self;search=^{TMLyrics *self=weak;if(!self)return;NSURL *u=TMLRCLIBSearchURL(title,artist);self.http(request(u),^(NSData *b,NSHTTPURLResponse *resp,NSError *err){BOOL failed=err!=nil||(resp.statusCode>=400&&resp.statusCode!=404&&resp.statusCode<=599);NSDictionary *r=failed?None():TMLRCLIBRows(b,resp.statusCode,durationMs);NSString *kind=r[@"kind"];if([kind isEqual:@"synced"]&&trackID.length)[self.cache setObject:r forKey:trackID];if(done)done(r[@"rows"],kind,failed);});};if(!get){search();return;}self.http(request(get),^(NSData *b,NSHTTPURLResponse *resp,NSError *err){BOOL failed=err!=nil||(resp.statusCode>=400&&resp.statusCode!=404&&resp.statusCode<=599);NSDictionary *r=failed?None():TMLRCLIBRows(b,resp.statusCode,durationMs);if(failed){if(done)done(@[],@"none",YES);return;}if([r[@"kind"] isEqual:@"synced"]||[r[@"kind"] isEqual:@"instrumental"]){if(trackID.length)[self.cache setObject:r forKey:trackID];if(done)done(r[@"rows"],r[@"kind"],NO);return;}search();});}
+/* Asks one address after the other until one knows the lyrics: none is found when all of them answered without. A request that failed
+ * ends the lookup as failed, and the player tries again later. */
+- (void)ask:(NSArray<NSURL *> *)urls durationMs:(uint32_t)durationMs done:(void(^)(NSDictionary *found,BOOL failed))done{
+ if(!urls.count){done(None(),NO);return;}
+ NSMutableURLRequest *request=[NSMutableURLRequest requestWithURL:urls[0]];request.HTTPMethod=@"GET";[request setValue:@"TurboIO-ios107/1.0" forHTTPHeaderField:@"User-Agent"];
+ self.http(request,^(NSData *body,NSHTTPURLResponse *response,NSError *error){
+  if(error||(response.statusCode>=400&&response.statusCode!=404&&response.statusCode<=599)){done(None(),YES);return;}
+  NSDictionary *found=TMLRCLIBRows(body,response.statusCode,durationMs);
+  if(![found[@"kind"] isEqual:@"none"]){done(found,NO);return;}
+  [self ask:[urls subarrayWithRange:NSMakeRange(1,urls.count-1)] durationMs:durationMs done:done];
+ });
+}
+- (void)lyricsForID:(NSString *)trackID title:(NSString *)title artist:(NSString *)artist album:(NSString *)album durationMs:(uint32_t)durationMs done:(void(^)(NSArray *,NSString *,BOOL))done{
+ NSDictionary *hit=trackID.length?[_cache objectForKey:trackID]:nil;
+ if(hit&&(!hit[@"until"]||[hit[@"until"] doubleValue]>NSProcessInfo.processInfo.systemUptime)){if(done)done(hit[@"rows"],hit[@"kind"],NO);return;}
+ if(!title.length||durationMs>=TMLongestSongMs){if(done)done(@[],@"none",NO);return;}
+ NSMutableArray<NSURL *> *urls=[NSMutableArray new];NSURL *get=TMLRCLIBGetURL(title,artist,album,durationMs);
+ if(get)[urls addObject:get];
+ [urls addObject:TMLRCLIBSearchURL(title,artist)];
+ [self ask:urls durationMs:durationMs done:^(NSDictionary *found,BOOL failed){
+  if(trackID.length&&!failed){
+   NSMutableDictionary *kept=[found mutableCopy];
+   if([found[@"kind"] isEqual:@"none"])kept[@"until"]=@(NSProcessInfo.processInfo.systemUptime+TMMissSeconds);
+   [self.cache setObject:kept forKey:trackID];
+  }
+  if(done)done(found[@"rows"],found[@"kind"],failed);
+ }];
+}
 @end

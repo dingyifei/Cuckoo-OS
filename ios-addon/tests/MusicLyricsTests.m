@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import "MusicLyrics.h"
+#import <objc/runtime.h>
 #include <assert.h>
 
 @interface TMHTTPTransaction:NSObject
@@ -73,4 +74,14 @@ Call(@"lrclib_get_plain_only.json",@"plain",@"synced",2);Call(@"lrclib_404.json"
 // Per-instance cache: same track id second lookup issues no further request.
 Fixture=@"lrclib_get_hit.json";Seen=[NSMutableArray new];TMHTTP fake=^(NSURLRequest *r,TMHTTPDone d){[Seen addObject:r];d(BodyFor(r.URL.path),[[NSHTTPURLResponse alloc] initWithURL:r.URL statusCode:200 HTTPVersion:@"HTTP/1.1" headerFields:nil],nil);};TMLyrics *l=[[TMLyrics alloc]initWithHTTP:fake];__block int calls=0;void(^done)(void)=^{[l lyricsForID:@"cached" title:@"t" artist:@"a" album:@"" durationMs:213000 done:^(NSArray *r,NSString *k,BOOL f){assert(!f&&[k isEqual:@"synced"]);calls++;}];};done();assert(calls==1);done();assert(calls==2&&Seen.count==1);
 // HTTP errors are surfaced and not cached.
-__block int failures=0;TMHTTP bad=^(NSURLRequest *r,TMHTTPDone d){failures++;d(nil,nil,[NSError errorWithDomain:NSURLErrorDomain code:-1009 userInfo:nil]);};l=[[TMLyrics alloc]initWithHTTP:bad];for(int i=0;i<2;i++){__block BOOL ready=NO;[l lyricsForID:@"fail" title:@"t" artist:@"a" album:@"" durationMs:1 done:^(NSArray *r,NSString *k,BOOL f){assert(f);ready=YES;}];assert(ready);}assert(failures==2);puts("MusicLyricsTests PASS");}return 0;}
+__block int failures=0;TMHTTP bad=^(NSURLRequest *r,TMHTTPDone d){failures++;d(nil,nil,[NSError errorWithDomain:NSURLErrorDomain code:-1009 userInfo:nil]);};l=[[TMLyrics alloc]initWithHTTP:bad];for(int i=0;i<2;i++){__block BOOL ready=NO;[l lyricsForID:@"fail" title:@"t" artist:@"a" album:@"" durationMs:1 done:^(NSArray *r,NSString *k,BOOL f){assert(f);ready=YES;}];assert(ready);}assert(failures==2);
+// A miss is remembered for an hour (get and search each once), then asked again. Uptime is the test's own from here on.
+{__block double uptime=1000;__block unsigned asked=0,answered=0;
+ method_setImplementation(class_getInstanceMethod([NSProcessInfo.processInfo class],@selector(systemUptime)),imp_implementationWithBlock(^NSTimeInterval(id info){return uptime;}));
+ TMLyrics *m=[[TMLyrics alloc]initWithHTTP:^(NSURLRequest *r,TMHTTPDone d){asked++;BOOL get=[r.URL.path isEqual:@"/api/get"];d([@"[]" dataUsingEncoding:NSUTF8StringEncoding],[[NSHTTPURLResponse alloc] initWithURL:r.URL statusCode:get?404:200 HTTPVersion:@"HTTP/1.1" headerFields:nil],nil);}];
+ void(^miss)(uint32_t)=^(uint32_t ms){[m lyricsForID:[NSString stringWithFormat:@"miss %u",ms] title:@"t" artist:@"a" album:@"" durationMs:ms done:^(NSArray *r,NSString *k,BOOL f){assert(!f&&!r.count&&[k isEqual:@"none"]);answered++;}];};
+ miss(180000);assert(asked==2&&answered==1);uptime+=3599;miss(180000);assert(asked==2&&answered==2);uptime+=2;miss(180000);assert(asked==4&&answered==3);
+ // Half an hour and longer is no song: answered at once, nothing asked.
+ miss(30*60*1000);miss(90*60*1000);assert(asked==4&&answered==5);miss(30*60*1000-1);assert(asked==6&&answered==6);
+}
+puts("MusicLyricsTests PASS");}return 0;}
