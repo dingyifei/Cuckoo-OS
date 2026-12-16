@@ -101,6 +101,7 @@ int main(void){@autoreleasepool{
  memset(want,0,2048);assert(!memcmp((const char *)ota.bytes+3*2048,want,2048)&&Dump.lostPages==1&&[Manifest()[@"segments"][@"6.0"][@"lostPages"] isEqual:@[@3]]);   // region page 3 was unreadable: zeros, and named
  assert([[NSFileManager.defaultManager attributesOfItemAtPath:[Box URLByAppendingPathComponent:@"Library/FlashDump/region-06.img"].path error:nil][NSFilePosixPermissions] isEqual:@0600]&&Manifest()[@"regions"][@"6"]&&![Manifest().description containsString:Peer]);
  assert(![NSFileManager.defaultManager contentsOfDirectoryAtPath:[Box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"].path error:nil].count&&Dump.files.count>=3);
+ NSNumber *excluded=nil;assert([[Box URLByAppendingPathComponent:@"Library/FlashDump"] getResourceValue:&excluded forKey:NSURLIsExcludedFromBackupKey error:nil]&&excluded.boolValue);   // not in phone backups
  // A new launch keeps the manifest and starts nothing; a tap goes on with the first part not kept. Other glasses are refused.
  NSUInteger asked=Asked.count;Dump=Make();[Dump tick];Pump(^BOOL{return NO;});assert(Asked.count==asked&&Dump.started&&Dump.backupDone&&!Dump.running);
  Peer=@"glasses-2";assert([[Dump refusal] isEqual:@"flashDump.problem.other"]);Peer=was;Seed(@[@1,@5]);assert([Dump startWithPersonal:NO]);Idle();assert(!Dump.problem&&Dump.finished&&[Asked.lastObject isEqual:@"1.0"]);
@@ -128,6 +129,9 @@ int main(void){@autoreleasepool{
  assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});[Dump cancel];Idle();
  // Personal regions: only after the owner confirmed, with the flag.
  assert([Dump startWithPersonal:YES]);Pump(^BOOL{return [Asked.lastObject hasPrefix:@"5."];});assert([Asked.lastObject isEqual:@"5.0!"]);[Dump cancel];Idle();
+ // What ends a run while it is open: the app leaves the front, or the wire log starts. The glasses are told, and nothing goes on by itself.
+ __block BOOL front=YES,wire=NO;Seed(@[@3]);Dump.allowed=^BOOL{return front;};Dump.recording=^BOOL{return wire;};
+ for(int i=0;i<2;i++){Go();Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});assert(State->open);front=i!=0;wire=i==1;[Dump tick];assert(!Dump.running&&[Dump.problem isEqual:i?@"flashDump.problem.recording":@"flashDump.problem.notNow"]);front=YES;wire=NO;Idle();asked=Asked.count;assert(!State->open&&!Held);Now++;[Dump tick];Pump(^BOOL{return NO;});assert(Asked.count==asked);}
  // Two drops in a row switch it off; nothing restarts by itself when the glasses are back; a kept part clears the count.
  Seed(@[@3]);for(unsigned i=1;i<=2;i++){Go();Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});Peer=nil;[Dump tick];assert(!Dump.running);Peer=was;asked=Asked.count;dump_job(State,DUMP_JOB_CANCEL,NULL);[Jobs removeAllObjects];[Later removeAllObjects];for(int k=0;k<400;k++){Now++;[Dump tick];}Pump(^BOOL{return NO;});assert(Asked.count==asked&&Dump.switchedOff==(i==2));}
  assert([Dump.problem isEqual:@"flashDump.problem.dropped2"]&&![Dump startWithPersonal:NO]&&[[Make() refusal] isEqual:@"flashDump.problem.off"]);[Dump switchOn];assert(![Dump refusal]);
