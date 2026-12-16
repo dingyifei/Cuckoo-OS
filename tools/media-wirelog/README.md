@@ -28,5 +28,9 @@ each set's pages (UTF-8 can straddle pages) and prints the fields, for local rea
 of its generation that follow it in the same file: the generation restarts at every glasses boot, so pages never join
 across files or across a later TRACK of the same generation.
 
+From C41 on, a log no longer holds these pages: a title, artist or album record is written as its envelope with the first 12
+bytes of the record (`record`). The tool finds the STATE and TRACK records in such a log, but no pages, and `--text` has nothing
+to join. Older logs work as before.
+
 Self-test: `python3 -I tests.py`. It compiles a small generator against `ios-addon/media_codec.c` (set `MEDIA_CODEC_DIR`
 to point elsewhere) and builds synthetic captures from its output; nothing comes from a real capture.

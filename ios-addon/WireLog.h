@@ -53,7 +53,7 @@ FOUNDATION_EXPORT TIOWireLogChannelClass TIOWireLogClassifyChannel(NSString *cha
 // Methods whose name contains token, login, auth, password, credential, secret or appidentity: name and size only, on any channel.
 FOUNDATION_EXPORT BOOL TIOWireLogMethodIsSizeOnly(NSString *method);
 // Text traffic, by channel or method name: assistant, speech recognition, captions and translation, memos, notifications, to-dos,
-// calendar, calls, the main plugin's event channel (vad_status) and the app's own log lines. A text there is written as
+// calendar, calls, the map, the taxi link, activity, the volume keys, the main plugin's event channel (vad_status) and the app's own log lines. A text there is written as
 // <redacted len=N>, bytes as their length. Only a code under a known name (type, state, sessionId, language, ...) stays. A text under an
 // unknown name, a number in a list, and everything in the parameters of a spoken command are hidden.
 FOUNDATION_EXPORT BOOL TIOWireLogIsText(NSString *channel, NSString *method);
