@@ -198,13 +198,14 @@ __attribute__((unused)) static uint64_t tree_sig(const Obj *o, uint64_t h) {
   for (uint16_t i = 0; i < o->n; i++) h = tree_sig(o->kids[i], h);
   return h;
 }
-/* Fonts: menu_font(24,0) is the module's 24 px node font (lat24, then cjk24: the 12 px tables, drawn doubled); menu_font(48,0) a stock vector font (not drawn here). */
+/* Fonts: tft_page_font(24) is the module's 24 px node font (lat24, then cjk24: the 12 px tables, drawn doubled); menu_font(48,0) a stock vector font (not drawn here). */
 static TFTFont font24[2], font48;
 static int fail_create, fail_add_event, fail_heap, fail_font, fail_font24;
 void *tio_lv_obj_create_ex(void *p, uint32_t f) { (void)f; return fail_create ? NULL : new_obj(p, K_BOX); }
 static int fail_label;   /* TMG23: label creation fails (a partial page) */
 void *native_label_create(void *p) { return fail_label ? NULL : new_obj(p, K_LABEL); }
-void *menu_font(int a, int b) { (void)b; return a == 24 && !fail_font24 ? (void *)&font24[0] : a == 48 ? (void *)&font48 : NULL; }
+void *tft_page_font(int a) { return a == 24 && !fail_font24 ? (void *)&font24[0] : NULL; }
+void *menu_font(int a, int b) { (void)b; return a == 48 ? (void *)&font48 : NULL; }
 void tio_lv_obj_delete(void *o) { del_obj(o); }
 void tio_lv_obj_remove_flag(void *o, uint32_t f) { ((Obj *)o)->flags &= ~f; ((Obj *)o)->sets++; }
 void tio_lv_obj_add_flag(void *o, uint32_t f) { ((Obj *)o)->flags |= f; ((Obj *)o)->adds++; ((Obj *)o)->sets++; }

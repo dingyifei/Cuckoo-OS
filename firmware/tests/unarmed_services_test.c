@@ -172,7 +172,7 @@ void native_text_color(void *o,uint32_t a,uint32_t b){(void)o;(void)a;(void)b;n.
 /* TMG24: the music page's 16 px rows take the card font (notif-v1 notif_card_font_guarded) through the stock setter: a widget call too. */
 struct TFTFont;static const int32_t card_font_stub[9]={0,0,0,18,3};   /* an lv_font_t-sized stand-in: line_height 18 at byte 12 */
 const struct TFTFont *notif_card_font_guarded(void){n.widgets++;return (const struct TFTFont *)(const void *)card_font_stub;}
-void *menu_font(int px,int pixel){(void)pixel;static int32_t stock16[9]={0,0,0,19,4};assert(px==16);n.widgets++;return stock16;}
+void *tft_page_font(int px){static int32_t stock16[9]={0,0,0,19,4};assert(px==16);n.widgets++;return stock16;}
 int tft_card16_covers(uint32_t c){return c<128||(c>=0x4e00&&c<0x9fa6);}   /* host stand-in for font-v1's table lookup */
 void menu_text_font(void *o,void *f,uint32_t sel){assert(f&&sel==0);(void)o;n.widgets++;}
 static void *r_create(void *parent){(void)parent;n.widgets++;return &widget_objects[2];}

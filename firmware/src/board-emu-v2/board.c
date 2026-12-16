@@ -85,7 +85,7 @@ extern void stock_board_ctor(void *,uint32_t,uint32_t,uint32_t,uint32_t);   /* l
 extern void stock_board_show(void *);                                       /* link.ld: the stock BoardView::show entry (TMG23: its caller's BL is retargeted) */
 extern bool stock_board_event(void *,void *);
 extern void *stock_board_apply(void *,void *,uint32_t,uint32_t,uint32_t);
-extern void *tio_lv_obj_create_ex(void *,uint32_t),*native_label_create(void *),*menu_font(int,int);
+extern void *tio_lv_obj_create_ex(void *,uint32_t),*native_label_create(void *),*tft_page_font(int);
 extern void tio_lv_obj_delete(void *),tio_lv_obj_remove_flag(void *,uint32_t),tio_lv_obj_add_flag(void *,uint32_t);
 extern void tio_lv_obj_set_size(void *,int,int),native_align(void *,int,int,int),native_label_text(void *,const char *);
 extern void menu_text_font(void *,void *,uint32_t),native_text_color(void *,uint32_t,uint32_t);
@@ -211,7 +211,7 @@ static void shown(void *o,bool on){
   if(on&&hidden)tio_lv_obj_remove_flag(o,TIO_STOCK_OBJ_FLAG_HIDDEN);
   else if(!on&&!hidden)tio_lv_obj_add_flag(o,TIO_STOCK_OBJ_FLAG_HIDDEN);
 }
-/* A label in the 24 px pixel table (menu_font(24,0): the TMG22 lat24/cjk24 tables ahead of stock Roboto), left-aligned at
+/* A label in the 24 px pixel table (tft_page_font(24): the TMG22 lat24/cjk24 tables ahead of stock Roboto), left-aligned at
  * (x, y), w wide, 28 high, clipped (never scrolled). Every position is computed here, so no LVGL alignment is involved. */
 void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s){
   void *o;
@@ -223,7 +223,7 @@ void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s){
     place(o,x,y,w,TB_TEXT_H);
     return o;
   }
-  void *f=menu_font(TB_TEXT_SIZE,0);
+  void *f=tft_page_font(TB_TEXT_SIZE);
   o=f?native_label_create(c->root):NULL;
   if(!o){c->ok=false;return NULL;}
   c->k++;
@@ -240,7 +240,7 @@ void *tb_label(TBCur *c,int x,int y,int w,uint32_t color,const char *s){
 void *tb_label_in(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *s,void *f){
   void *o;
   if(c->update){o=child_at(c->root,c->k++);if(!o){c->ok=false;return NULL;}native_label_text(o,s);native_text_color(o,color,0);place(o,x,y,w,h);return o;}
-  if(!f)f=menu_font(TB_TEXT_SIZE,0);
+  if(!f)f=tft_page_font(TB_TEXT_SIZE);
   o=f?native_label_create(c->root):NULL;
   if(!o){c->ok=false;return NULL;}
   c->k++;

@@ -144,6 +144,12 @@ const TFTFont *tft_board_font(int size, int pixel, int kind, int style)
   return f;
 }
 
+/* Our own pages' font of a size (font_test.h). */
+void *tft_page_font(int size)
+{
+  return (void *)(uintptr_t)app_font_get(size, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR);
+}
+
 /* twice: the templates use the 12 px tables for a 24 px font, so the fonts get the doubling callbacks. */
 static void install(int size, const TFTFont *latin, const TFTFont *cjk, int twice)
 {

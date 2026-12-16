@@ -49,7 +49,7 @@
 #error "board-emu-v2 is the board system: firmware_profile.h TIO_BOARD 1 compiles it"
 #endif
 
-extern void *native_label_create(void *),*menu_font(int,int),*stream_canvas_create(void *),*stream_memalign(size_t,size_t);
+extern void *native_label_create(void *),*menu_font(int,int),*tft_page_font(int),*stream_canvas_create(void *),*stream_memalign(size_t,size_t);
 extern void tio_lv_obj_set_size(void *,int,int),native_align(void *,int,int,int),native_label_text(void *,const char *);
 extern void menu_text_font(void *,void *,uint32_t),native_text_color(void *,uint32_t,uint32_t);
 extern void dc_text_mode(void *,int),dc_remove_style(void *),tio_lv_obj_remove_flag(void *,uint32_t);
@@ -154,7 +154,7 @@ void tb_clocks_release(TBTail *t){
     if(k->icon24)for(unsigned i=0;i<8;i++)icons|=k->icon24_kids[i]!=0;
     own|=icons;
     if(own){
-      void *f=TB_INJ(12)?NULL:menu_font(TB_TEXT_SIZE,0);
+      void *f=TB_INJ(12)?NULL:tft_page_font(TB_TEXT_SIZE);
       if(!f){   /* kept: stage 3a's trace 165 (always on) and stage 3b's clock line */
         k->orphan=1;t->font_used=0;tb_fail_event(165u,1u);
         CLOG("[TurboBoard] clock fonts kept=no_font24");return;
@@ -212,7 +212,7 @@ void *tb_icon_label(TBCur *c,int x,int y,int w,int h,uint32_t color,const char *
   if(tb_child_at(c->root,i)!=o)for(i=0;i<256u&&tb_child_at(c->root,i)!=o;i++){}
   if(i<256u){k->icon24_kids[i>>5]|=1u<<(i&31u);c->t->font_used=1;}
   else{   /* cannot be tracked, so release could not move it off icon24. The page is partial either way (c->ok false). */
-    void *f=menu_font(TB_TEXT_SIZE,0);
+    void *f=tft_page_font(TB_TEXT_SIZE);
     c->ok=false;
     if(f){
       /* Round 2 R2-C2: off our font, its private-use text cleared first (as in tb_clocks_release). Round 4 R4-F1: no label
@@ -440,7 +440,7 @@ void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
     if(o->style!=p.style||o->size!=p.size)CLOG("[TurboBoard] main clock drawn style=%u size=%u asked style=%u size=%u",o->style,o->size,p.style,p.size);
     if(L->mark.w){
       bool pm=tb_clock_pm(x->now);
-      void *f=menu_font(TB_TEXT_SIZE,0);
+      void *f=tft_page_font(TB_TEXT_SIZE);
       k->mark=f?label_new(c,f,TIO_LENS_MID,mark_text(x->lang,pm),L->mark.x,L->mark.y,L->mark.w,TB_TEXT_H):NULL;
       k->mark_pm=pm?1u:0u;
       if(!k->mark)c->ok=false;

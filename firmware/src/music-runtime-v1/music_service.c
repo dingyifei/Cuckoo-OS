@@ -28,7 +28,7 @@ typedef struct {
  char raw[TM_CUR_RAW];TMMusic music;TNWidgets api;TMMusicSlot *slot;void *app,*timer,*root,*canvas,*labels[TM_LABELS],*bar;
  Frame frames[2];unsigned front;uint32_t token,last_frame,last_check,last_event,last_wheel;
  uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_result,event_tries,shown_slot,rows_px16;bool shown_ok,shown_next,retired,closing,waiting,focus_transition;TMInput input;
- const void *card,*stock16;   /* the page's two 16 px fonts: turbo-px16 (NULL when the page keeps stock) and stock's, menu_font(16, 0) */
+ const void *card,*stock16;   /* the page's two 16 px fonts: turbo-px16 (NULL when the page keeps stock) and stock's, tft_page_font(16) */
  TMFeedback fb;               /* TMG25: the glyph and word a command shows for TIO_FEEDBACK_MS (music_feedback.h) */
 } Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
@@ -48,7 +48,7 @@ extern void nav_stop_event(void *),native_text_color(void *,uint32_t,uint32_t),m
 struct TFTFont;
 extern const struct TFTFont *notif_card_font_guarded(void);
 extern int tft_card16_covers(uint32_t);   /* font-v1/font_test.c: turbo-px16's table holds the code point */
-extern void *menu_font(int,int);
+extern void *tft_page_font(int);   /* font-v1/font_test.h: the size's font, whatever the text size setting */
 extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
 extern void menu_text_font(void *,void *,uint32_t);
 static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
@@ -101,7 +101,7 @@ static void row_font(Control *c,unsigned row,bool px16){
  native_log(1,0,0,0,"[TurboMusic] row %u font %s",row,px16?"px16":"stock16");
 }
 static void rows_font(Control *c){
- const struct TFTFont *f=notif_card_font_guarded();c->card=f;c->stock16=menu_font(TIO_FONT_MIN,0);c->rows_px16=0;
+ const struct TFTFont *f=notif_card_font_guarded();c->card=f;c->stock16=tft_page_font(TIO_FONT_MIN);c->rows_px16=0;
  if(!f)return;
  row_font(c,TM_ROW_NEXT,true);row_font(c,TM_ROW_TRACK,true);row_font(c,TM_ROW_CUR16,true);
 }

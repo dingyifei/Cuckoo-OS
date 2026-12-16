@@ -80,7 +80,7 @@ const M8RenderAPI m8_native_api={.create_root=create_root,.delete_root=delete_ro
 void *stream_add_event(void *obj,void (*cb)(void *),uint32_t code,void *user){(void)code;Obj *o=obj;assert(o&&o->root&&cb&&!o->on_delete);o->on_delete=cb;o->user=user;return o;}
 void *stream_canvas_create(void *parent){return new_object(parent,false);}
 void *native_label_create(void *parent){return new_object(parent,false);}
-void *menu_font(int size,int style){static uint8_t font[4];(void)style;assert(size>0);return font;}
+void *tft_page_font(int size){static uint8_t font[4];assert(size>0);return font;}
 void stream_canvas_set_buffer(void *o,void *data,int32_t w,int32_t h,uint8_t cf){(void)cf;assert(o&&data&&w>0&&h>0);}
 uint32_t stream_stride(uint32_t w,uint8_t cf){(void)cf;return w;}
 void *stream_display_next(void *p){(void)p;return NULL;}

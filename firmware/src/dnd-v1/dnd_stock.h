@@ -20,9 +20,6 @@ extern void stock_dnd_refresh(void *view);
    overlay's lottie data load calls it until one load succeeds, then no more in that overlay's lifetime ('Call site dnd_lottie'). */
 extern const void *stock_pack_load(const char *name, uint32_t *size);
 
-/* The app font getter's regular route (size, pixel): menu_font(24, 0) is the 24 px default-chain font, whose node holds
-   the module's pixel tables ahead of stock Roboto (font-v1). */
-extern void *menu_font(int size, int pixel);
 /* lv_obj_set_style_text_font (obj, font, selector). */
 extern void menu_text_font(void *obj, void *font, uint32_t selector);
 /* lv_obj_align (obj, align, x, y): stores the alignment and the offsets; LVGL places the object from them at each layout,

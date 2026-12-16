@@ -6,7 +6,7 @@ extern void *stream_add_event(void *,void (*)(void *),uint32_t,void *);
 extern void ce_cache_drop(const void *),ce_header_drop(const void *);
 extern int dc_resolve(void *,void *,void *,const char *,char *,size_t);
 extern void dc_hints(void *,void *),dc_weight(void *,void *),dc_text_mode(void *,int),dc_remove_style(void *);
-extern void *tio_lv_obj_create_ex(void *,uint32_t),*tio_lv_image_create_ex(void *,uint32_t),*native_label_create(void *),*menu_font(int,int);
+extern void *tio_lv_obj_create_ex(void *,uint32_t),*tio_lv_image_create_ex(void *,uint32_t),*native_label_create(void *),*tft_page_font(int);
 extern void tio_lv_obj_delete(void *),tio_lv_image_set_src(void *,const void *),tio_lv_obj_remove_flag(void *,uint32_t);
 extern void tio_lv_obj_set_size(void *,int,int),native_align(void *,int,int,int),native_label_text(void *,const char *),menu_text_font(void *,void *,uint32_t),native_text_color(void *,uint32_t,uint32_t),ce_text_align(void *,int,uint32_t);
 extern void tio_lv_obj_set_style_bg_color(void *,uint32_t,uint32_t),tio_lv_obj_set_style_bg_opa(void *,uint8_t,uint32_t),tio_lv_obj_set_style_radius(void *,int,uint32_t);
@@ -22,7 +22,7 @@ static void place(void *o,int x,int y,int w,int h){tio_lv_obj_set_size(o,w,h);na
 static void *box(void *p,int x,int y,int w,int h,uint32_t color,int radius){void *o=tio_lv_obj_create_ex(p,0);if(!o)return NULL;dc_remove_style(o);tio_lv_obj_remove_flag(o,18);place(o,x,y,w,h);tio_lv_obj_set_style_bg_color(o,color,0);tio_lv_obj_set_style_bg_opa(o,255,0);tio_lv_obj_set_style_radius(o,radius,0);return o;}
 static bool add(void *root,Owner *owner,const TCEItem *q){
  int x=q->x,y=q->y,w=q->w,h=q->h;
- if(q->type==TCE_TEXT){void *font=menu_font(q->a,0);if(!font)return false;void *o=native_label_create(root);if(!o)return false;char text[97];memcpy(text,q->data,q->length);text[q->length]=0;dc_remove_style(o);menu_text_font(o,font,0);native_text_color(o,0x00ff00,0);dc_text_mode(o,4);ce_text_align(o,q->b+1,0);native_label_text(o,text);place(o,x,y,w,h);return true;}
+ if(q->type==TCE_TEXT){void *font=tft_page_font(q->a);if(!font)return false;void *o=native_label_create(root);if(!o)return false;char text[97];memcpy(text,q->data,q->length);text[q->length]=0;dc_remove_style(o);menu_text_font(o,font,0);native_text_color(o,0x00ff00,0);dc_text_mode(o,4);ce_text_align(o,q->b+1,0);native_label_text(o,text);place(o,x,y,w,h);return true;}
  if(q->type==TCE_IMAGE||q->type==TCE_BAR||q->type==TCE_LINE){
   unsigned slot=owner->count;if(slot>=12)return false;unsigned stride=(w+3)&~3u,bytes=stride*h;unsigned start=(owner->used+63)&~63u;if(start+bytes>TCE_PIXEL_BUDGET+12*63)return false;
   uint8_t *pixels=owner->pixels+start;if(!tce_raster(q,pixels,bytes))return false;

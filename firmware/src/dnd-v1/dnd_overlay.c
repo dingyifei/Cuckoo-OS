@@ -79,7 +79,7 @@ void dnd_refresh(void *view)
   if (!dnd_overlay_ours(view)) return;
   /* Our font only while the language is covered. After a switch to another language while this overlay is up, the labels
      keep the font stock's refresh has just set; the art and the places stay ours until stock deletes the overlay. */
-  void *font = dnd_language_covered() ? menu_font(DND_FONT_PX, 0) : NULL;
+  void *font = dnd_language_covered() ? tft_page_font(DND_FONT_PX) : NULL;
   for (size_t i = 0; i < sizeof dnd_labels / sizeof dnd_labels[0]; i++) {
     void *label = slot(view, dnd_labels[i]);
     if (!label) continue;

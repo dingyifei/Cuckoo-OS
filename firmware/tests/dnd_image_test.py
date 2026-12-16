@@ -16,7 +16,7 @@ Checks:
   2. the two callees (stock_dnd_refresh, stock_pack_load) are byte-identical in the built image to stock and pinned by the
      SHA-256 of their stock bytes (the extents the private index gives: the function up to its literal pool);
   3. dnd_refresh's first call (BL or B.W, in instruction order from its entry) is stock_dnd_refresh; dnd_lottie_load calls
-     or tail-calls stock_pack_load; neither calls anything outside stock_dnd_refresh, stock_pack_load, menu_font,
+     or tail-calls stock_pack_load; neither calls anything outside stock_dnd_refresh, stock_pack_load, tft_page_font,
      menu_text_font, native_align, tio_lv_label_get_text, tft_text_covered, tb_guard_on, i18n_manager and
      i18n_current_code (the last two for the covered-language rule), directly or through a linker long-branch thunk,
      or the module helper dnd_language_covered, which calls nothing but i18n_manager and i18n_current_code;
@@ -63,7 +63,7 @@ ENCLOSING = {'Call site dnd_lottie': (0x18, 96, '5b0792b54e2a41fb87f94f0cb99855c
 # The callees: (length, SHA-256 of the stock bytes from the link.ld entry).
 CALLEES = {'stock_dnd_refresh': (102, '09a5f587d54332780a1bccdb77c0f76f9dd4a11d51db010ee5b437556d9eea25'),
            'stock_pack_load': (540, '0b6240cb7302a9f83e8c6908a9b2b9f57b43e84d260e5cc7bfec291c2f1fe492')}
-ALLOWED_CALLS = {'stock_dnd_refresh', 'stock_pack_load', 'menu_font', 'menu_text_font', 'native_align',
+ALLOWED_CALLS = {'stock_dnd_refresh', 'stock_pack_load', 'tft_page_font', 'menu_text_font', 'native_align',
                  'tio_lv_label_get_text', 'tft_text_covered', 'tb_guard_on', 'i18n_manager', 'i18n_current_code'}
 # The module's own helpers the hooks may call when the compiler keeps them out of line, each with the calls it may make.
 HELPERS = {'dnd_language_covered': {'i18n_manager', 'i18n_current_code'}}

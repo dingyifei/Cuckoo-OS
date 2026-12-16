@@ -8,6 +8,10 @@ void tft_preload_shim(void);
 /* TMG22: the target of 'Call site font_board_bold', in place of the board label's app_font_get: the same request, and a
    stock font that falls back into the pixel tables gets the fallback stock gives it. */
 const TFTFont *tft_board_font(int size, int pixel, int kind, int style);
+/* The font of a size (regular) for our own pages: the dashboard, navigation, music, the lock and the other pages of this module. They measure
+   their text with width tables of their own, so their fonts stay the ones those tables were made for, whatever text size the wearer chose for
+   RayNeo's pages (tft_text_size): stock's at 16 and 18 px, the 12 px tables at 20 px, the same doubled at 24 px. LVGL thread only. */
+void *tft_page_font(int size);
 /* board3 (EMU-only board): the 72 px pixel clock, digits '0'..'9' and ':' (tft_clk72 in font_tables.inc, the lat12 glyphs
    six times; digit box 30x48, advance 36). Returns a new lv_font_t in LVGL heap: a copy of the clk72 template with the
    built-in font's glyph descriptor callback and the module's bitmap callback, and no fallback (a code point outside the
@@ -55,7 +59,7 @@ int tft_card16_covers(uint32_t c);
    0 for a NULL or empty text, malformed UTF-8 (a stray continuation byte, an overlong form, a surrogate, a code point past
    U+10FFFF or a cut sequence), a text longer than TFT_TEXT_MAX bytes, or a font that is not the module's. Const reads of the
    module's own tables only: no stock call, any thread. The Do Not Disturb overlay (dnd-v1) uses it per label with
-   menu_font(24, 0): a label whose text the tables lack in part keeps stock's font, so no line mixes the two. */
+   tft_page_font(24): a label whose text the tables lack in part keeps stock's font, so no line mixes the two. */
 #define TFT_TEXT_MAX 512u
 #define TFT_CHAIN_MAX 4u
 int tft_text_covered(const TFTFont *font, const char *utf8);
