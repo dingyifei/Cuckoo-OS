@@ -7,7 +7,7 @@
 
 static const NSTimeInterval ReplySeconds=10,BusyAgain=5,BusySeconds=60,QuietSeconds=90;   /* Quiet: no file event; the glasses end a segment themselves after 30 s */
 static const unsigned TriesMax=3,DropsMax=2;
-static const uint64_t SpareBytes=64ull<<20;
+static const uint64_t SpareBytes=64ull<<20,ReserveBytes=16ull<<20;   /* free besides the copy: to start a run, and before each part */
 /* Regions in the order they are read (see the header). The whole chip once more without the remap lookup (region 9) is in
    the glasses' table but not in this plan. */
 static const uint8_t Order[]={TDD_REGION_INVENTORY,TDD_REGION_OTA,TDD_REGION_NAND_MAP,TDD_REGION_FONT,TDD_REGION_RESOURCE_A,TDD_REGION_RESOURCE_B,
@@ -53,20 +53,22 @@ static NSString *FileSHA256(int fd){
  CC_SHA256_Final(h,&c);return Hex(h,sizeof h);
 }
 /* Copies the received file into the region's file at offset, in pieces; gives the manifest row's digests. nil: refused, and
-   whatever was written there belongs to no manifest row. to nil: the digests only, nothing is written. */
-static NSDictionary *Keep(NSURL *from,NSString *md5,NSString *_Nullable to,uint32_t offset,uint32_t length,BOOL whole){
+   whatever was written there belongs to no manifest row; *local is the errno when this phone could not write it, else 0.
+   to nil: the digests only, nothing is written. */
+static NSDictionary *Keep(NSURL *from,NSString *md5,NSString *_Nullable to,uint32_t offset,uint32_t length,BOOL whole,int *local){
+ *local=0;
  int in=open(from.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW);if(in<0)return nil;
- int out=to?open(to.fileSystemRepresentation,O_RDWR|O_CREAT|O_NOFOLLOW|(whole?O_TRUNC:0),0600):-1;BOOL ok=!to||out>=0;uint32_t at=0;
+ int out=to?open(to.fileSystemRepresentation,O_RDWR|O_CREAT|O_NOFOLLOW|(whole?O_TRUNC:0),0600):-1;BOOL ok=!to||out>=0;uint32_t at=0;if(!ok)*local=errno;
  CC_MD5_CTX m;CC_MD5_Init(&m);CC_SHA256_CTX s;CC_SHA256_Init(&s);NSMutableData *b=[NSMutableData dataWithLength:1<<20];
  while(ok){
   ssize_t n=read(in,b.mutableBytes,b.length);if(n<0){ok=NO;break;}if(!n)break;
   if((uint64_t)at+(uint64_t)n>length){ok=NO;break;}
   CC_MD5_Update(&m,b.bytes,(CC_LONG)n);CC_SHA256_Update(&s,b.bytes,(CC_LONG)n);
-  for(ssize_t w=0;to&&ok&&w<n;){ssize_t k=pwrite(out,(const char *)b.bytes+w,(size_t)(n-w),(off_t)offset+at+w);if(k<=0)ok=NO;else w+=k;}
+  for(ssize_t w=0;to&&ok&&w<n;){ssize_t k=pwrite(out,(const char *)b.bytes+w,(size_t)(n-w),(off_t)offset+at+w);if(k<=0){ok=NO;*local=k?errno:ENOSPC;}else w+=k;}
   at+=(uint32_t)n;
  }
  unsigned char md[CC_MD5_DIGEST_LENGTH],sh[CC_SHA256_DIGEST_LENGTH];CC_MD5_Final(md,&m);CC_SHA256_Final(sh,&s);
- ok=ok&&at==length&&[Hex(md,sizeof md) isEqual:md5]&&(!to||!fsync(out));close(in);if(out>=0)close(out);
+ ok=ok&&at==length&&[Hex(md,sizeof md) isEqual:md5];if(ok&&to&&fsync(out)){ok=NO;*local=errno;}close(in);if(out>=0)close(out);
  return ok?@{@"md5":Hex(md,sizeof md),@"sha256":Hex(sh,sizeof sh)}:nil;
 }
 
@@ -192,7 +194,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  _peerNow=self.peer();_build=[self buildNow];
  if(!_manifest){_manifest=[@{@"format":@"tio-flash-dump-1",@"salt":NSUUID.UUID.UUIDString,@"personal":@NO,@"drops":@0,@"runs":@0,@"segments":[NSMutableDictionary new],@"startedAt":@(floor(NSDate.date.timeIntervalSince1970))} mutableCopy];_manifest[@"peer"]=[self markOf:_peerNow];_manifest[@"build"]=_build;_manifest[@"firmware"]=self.firmware()[@"label"]?:@"";}
  if(personal)_manifest[@"personal"]=@YES;
- for(NSString *k in [self rows].allKeys)if([[self rows][k][@"state"] isEqual:@"unstable"])[[self rows] removeObjectForKey:k];   /* tried again */
+ for(NSString *k in [self rows].allKeys)if([[self rows][k][@"state"] isEqual:@"unstable"]){[self unhash:[k intValue]];[[self rows] removeObjectForKey:k];}   /* tried again */
  _manifest[@"runs"]=@([_manifest[@"runs"] unsignedIntValue]+1);_plan=TIOFlashDumpPlan(self.personal);_problem=nil;_tries=0;_checked=0;_rate=0;_code=0;_run++;[_manifest removeObjectForKey:@"lastStop"];
  if(![self save]){_problem=@"flashDump.problem.save";[self tell];return NO;}
  _sequence=arc4random_uniform(0x10000);_busyFrom=self.clock();[self enter:TIOFlashDumpGreeting];
@@ -231,7 +233,11 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  if(!_part){[self cancelOnGlasses];[self stop:nil];return;}
  _tries=0;[self ask];
 }
+/* The SHA-256 of a region's file is of the whole region: it stands in the manifest only while no part of it is missing. */
+- (void)unhash:(unsigned)region{if(_manifest[@"regions"])[_manifest[@"regions"] removeObjectForKey:[NSString stringWithFormat:@"%u",region]];}
+- (BOOL)wholeWith:(TIOFlashDumpPart *)part{for(TIOFlashDumpPart *p in _plan)if(p.region==part.region&&p.offset!=part.offset&&![self done:p])return NO;return YES;}
 - (void)ask{
+ if(![self roomFor:2ull*_part.length+ReserveBytes]){[self cancelOnGlasses];[self stop:@"flashDump.problem.space"];return;}   /* the receiver's file and the region's */
  _code=0;_busyFrom=self.clock();[self enter:TIOFlashDumpAsking];_partFrom=self.clock();
  if(![self command:(TDDCommand){.op=TDD_OP_SEGMENT,.region=(uint8_t)_part.region,.offset=_part.offset,.length=_part.length,.flags=tdd_regions[_part.region].flags&TDD_RF_PRIVATE?TDD_F_CONFIRM:0}])[self stop:@"flashDump.problem.send"];
 }
@@ -239,9 +245,10 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 - (void)again{
  if(++_tries<TriesMax){[self ask];return;}
  if(_comparing){[self cancelOnGlasses];[self stop:@"flashDump.problem.transfer"];return;}   /* the kept part stays */
- [self rows][_part.key]=[@{@"state":@"unstable",@"region":@(_part.region),@"offset":@(_part.offset),@"length":@(_part.length),@"tries":@(_tries)} mutableCopy];
+ [self rows][_part.key]=[@{@"state":@"unstable",@"region":@(_part.region),@"offset":@(_part.offset),@"length":@(_part.length),@"tries":@(_tries)} mutableCopy];[self unhash:_part.region];
  if(_part.region==TDD_REGION_INVENTORY||_part.region==TDD_REGION_OTA){[[self rows] removeObjectForKey:_part.key];[self cancelOnGlasses];[self stop:@"flashDump.problem.transfer"];return;}   /* the backup is the reason to look: never passed over */
- [self save];[self next];
+ if(![self save]){[[self rows] removeObjectForKey:_part.key];[self cancelOnGlasses];[self stop:@"flashDump.problem.save"];return;}
+ [self next];
 }
 static NSString *Reason(unsigned r){
  switch(r){
@@ -291,13 +298,14 @@ static NSString *Reason(unsigned r){
  NSString *md5=source.lastPathComponent.lowercaseString;   /* the stock receiver names the file by its MD5 */
  if(!source||md5.length!=32){[self drop:event];[self again];return;}
  _manifest[@"received"]=[[self received] arrayByAddingObject:source.lastPathComponent];[self save];[self enter:TIOFlashDumpSaving];NSUInteger run=_run;double took=self.clock()-_partFrom;BOOL comparing=_comparing;NSString *to=comparing?nil:[self file:[self image:p.region]].path;
- uint32_t regionBytes=tdd_regions[p.region].bytes;BOOL last=list||p.offset+p.length==regionBytes;unsigned tries=_tries+1;
+ BOOL last=list||[self wholeWith:p];unsigned tries=_tries+1;
  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
-  NSMutableDictionary *row=[Keep(source,md5,to,p.offset,length,list) mutableCopy];NSString *region=nil;
+  int local=0;NSMutableDictionary *row=[Keep(source,md5,to,p.offset,length,list,&local) mutableCopy];NSString *region=nil;
   [NSFileManager.defaultManager removeItemAtURL:source error:nil];   /* ours, and possibly personal: not left in the receiver's folder */
   if(row&&last&&to){int fd=open(to.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW);if(fd>=0){region=FileSHA256(fd);close(fd);}}
   dispatch_async(dispatch_get_main_queue(),^{
    [self forget:source.lastPathComponent];if(run!=self->_run){if(self->_manifest&&!self.running)[self save];return;}   /* stopped meanwhile: no row, so the segment is asked for again in the next run */
+   if(local){[self cancelOnGlasses];[self stop:local==ENOSPC||local==EDQUOT?@"flashDump.problem.space":@"flashDump.problem.save"];return;}   /* asking again would not help */
    if(!row){[self again];return;}
    if(comparing){
     if([row[@"sha256"] isEqual:[self rows][p.key][@"sha256"]]){self->_comparing=NO;[self next];return;}
@@ -306,7 +314,7 @@ static NSString *Reason(unsigned r){
    [row addEntriesFromDictionary:@{@"state":@"ok",@"region":@(p.region),@"offset":@(p.offset),@"length":@(length),@"corrected":n[@"corrected"],@"lost":n[@"lost"],@"lostPages":n[@"pages"],@"tries":@(tries),@"build":self->_build,@"seconds":@(round(took*10)/10),@"at":@(floor(NSDate.date.timeIntervalSince1970))}];
    [self rows][p.key]=row;self->_manifest[@"drops"]=@0;if(took>0&&!list)self->_rate=length/took;
    BOOL first=NO;if(took>0&&length==TDD_SEGMENT_MAX){first=!self.measuredSeconds;self->_manifest[@"measured"]=@{@"bytes":@(length),@"seconds":@(took)};}
-   if(region){if(!self->_manifest[@"regions"])self->_manifest[@"regions"]=[NSMutableDictionary new];self->_manifest[@"regions"][[NSString stringWithFormat:@"%u",p.region]]=@{@"file":to.lastPathComponent,@"sha256":region};}
+   if(region){if(!self->_manifest[@"regions"])self->_manifest[@"regions"]=[NSMutableDictionary new];self->_manifest[@"regions"][[NSString stringWithFormat:@"%u",p.region]]=@{@"file":to.lastPathComponent,@"sha256":region};}else [self unhash:p.region];
    if(![self save]){[[self rows] removeObjectForKey:p.key];[self cancelOnGlasses];[self stop:@"flashDump.problem.save"];return;}
    if(first&&!self.finished){[self cancelOnGlasses];[self stop:nil];return;}   /* the owner sees the time, and a tap goes on */
    [self next];

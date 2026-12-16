@@ -5,6 +5,7 @@
 #include "../diagnostics.h"
 #include "dump_core.h"
 #include <assert.h>
+#include <sys/stat.h>
 #import <CommonCrypto/CommonDigest.h>
 static NSTimeInterval Now=1000;static unsigned Gate,Reads,Sends;static BOOL Held,BadFile,BadName,Deaf,Mute,OtherTable;static uint32_t Caps=TD_CAPS_SENT;
 static NSString *Peer=@"glasses-1",*Build=@"build-a";static unsigned Backup;   // Backup: changed when the glasses' backup is
@@ -141,6 +142,16 @@ int main(void){@autoreleasepool{
  // A transfer that fails three times is marked and passed over; the backup never is.
  Seed(@[@1]);Go();BadFile=YES;asked=Asked.count-1;Seconds(60);assert(Asked.count>=asked+3&&Asked.count<=asked+6&&Dump.unstable==1&&Dump.finished&&!Dump.problem);BadFile=NO;assert([Dump startWithPersonal:NO]);Idle();assert(!Dump.unstable);
  Seed(@[@0]);Go();BadFile=YES;Seconds(60);BadFile=NO;assert([Dump.problem isEqual:@"flashDump.problem.transfer"]&&!Dump.finished&&!Dump.backupDone);
+ // The SHA-256 of a region is of the whole region, whichever part came last: none while a part is missing, and the file's own once it arrived.
+ NSString *(^hash)(void)=^NSString *{return Manifest()[@"regions"][@"3"][@"sha256"];};NSString *(^real)(void)=^{NSData *d=[NSData dataWithContentsOfURL:[Box URLByAppendingPathComponent:@"Library/FlashDump/region-03.img"]];unsigned char h[32];CC_SHA256(d.bytes,(CC_LONG)d.length,h);NSMutableString *s=[NSMutableString new];for(int i=0;i<32;i++)[s appendFormat:@"%02x",h[i]];return s;};
+ Seed(@[@3]);Lag=0.01;Go();Idle();Lag=0;assert(Dump.measuredSeconds&&!Dump.problem&&!hash());   // the first measured part ends its run
+ Go();assert([Asked.lastObject isEqual:@"3.200000"]);BadFile=YES;for(int i=0;i<60&&!Dump.unstable;i++){Now++;dump_tick(State);[Dump tick];Pump(^BOOL{return Dump.unstable==1||(!Jobs.count&&!Later.count);});}BadFile=NO;for(int i=0;i<60&&Dump.running;i++){Seconds(1);Idle();}assert(Dump.finished&&Dump.unstable==1&&!hash());
+ assert([Dump startWithPersonal:NO]);Idle();assert(Dump.finished&&!Dump.unstable&&[Asked.lastObject isEqual:@"3.200000"]&&[hash() isEqual:real()]);
+ // A phone that fills up during a run: the run stops before the next part is asked for, with its own reason. The same when the
+ // region's file cannot grow although the receiver's could: nothing is asked for again.
+ __block uint64_t room=64ull<<30;Seed(@[@3]);Dump.room=^NSNumber *{return @(room);};Go();Pump(^BOOL{return [Asked.lastObject isEqual:@"3.200000"];});room=2*TDD_SEGMENT_MAX;asked=Asked.count;Idle();assert([Dump.problem isEqual:@"flashDump.problem.space"]&&Asked.count==asked&&!Dump.finished&&!Dump.unstable&&!State->open&&!Held);
+ Seed(@[@3]);Go();Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});asked=Asked.count;NSString *file=[Box URLByAppendingPathComponent:@"Library/FlashDump/region-03.img"].path;assert(!chmod(file.fileSystemRepresentation,0400));Idle();
+ assert(!chmod(file.fileSystemRepresentation,0600)&&[Dump.problem isEqual:@"flashDump.problem.save"]&&Asked.count==asked&&!Dump.unstable&&!State->open&&!Held);
  // The free space counts the personal regions from the tap that adds them, not only from the run after it.
  assert([Dump deleteDump]&&[Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});[Dump cancel];Idle();Seed(@[@5,@7,@8]);assert(Dump.finished&&!Dump.personal);uint64_t personal=0;for(TIOFlashDumpPart *p in all)if(tdd_regions[p.region].flags&TDD_RF_PRIVATE)personal+=p.length;asked=Asked.count;
  Dump.room=^NSNumber *{return @((64ull<<20)+personal-1);};assert(![Dump refusal]&&[[Dump refusalWithPersonal:YES] isEqual:@"flashDump.problem.space"]&&![Dump startWithPersonal:YES]&&!Dump.personal&&Asked.count==asked);

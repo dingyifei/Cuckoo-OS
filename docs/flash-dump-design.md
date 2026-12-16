@@ -44,6 +44,7 @@ The one hook sits where stock hands a file message to its sender. A message whos
 | Personal regions need two confirmations on the phone and a flag in the command | `TDD_F_CONFIRM` | `dump_core_test.c`, `FlashDumpTests.m` |
 | No state exists before the first command of a session | `dump_command` | `dump_native_test.c` |
 | A copy goes on only with the firmware and the backup it was started with: the build the glasses report must be the copy's, and part 6.0, which holds the folder records, is read again and must have the same SHA-256 | `refusalWithPersonal:`, `compare` in `FlashDump.m` | `FlashDumpTests.m` |
+| A phone that fills up stops the copy with its own message: before each part the phone must have room for that part twice and 16 MB more, and a part it cannot write is not asked for again | `ask`, `Keep` in `FlashDump.m` | `FlashDumpTests.m` |
 | Files are private to the app, not in phone backups, never uploaded; "Delete copy" also clears what the app's file receiver still holds of the copy | `FlashDump.m` | `FlashDumpTests.m` |
 | Not while the wire log records, and the wire log keeps nothing of the copy's file events | `FlashDump.m`, `WireLog.m` | `FlashDumpTests.m`, `WireLogTests.m` |
 
