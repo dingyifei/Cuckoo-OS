@@ -12,6 +12,7 @@
 #include "../navigation-runtime-v1/menu9.h"
 #include <string.h>
 #include "../focus-v1/focus_service.h"
+#include "../dnd-v1/dnd_up.h"
 #define TM_MESSAGE 0x544d5531u
 /* The page's labels, by index. Never a bare TM_ name: the index TM_NEXT (1) hid music.h's event TM_NEXT (4) from the code below, and a
  * forward wheel step went out as TM_RESUME. */
@@ -176,8 +177,10 @@ static bool enter(Control *c){if(!owns(c)||!paired()||c->closing)return false;
  if(!render(c,stream_tick()))goto fail;c->api.visible(NULL,c->root,true);if(!wake(c))goto fail;return true;
  fail:c->api.destroy(NULL,c->root);c->root=NULL;release(c);return false;
 }
+/* The page also goes when Do Not Disturb's overlay comes up over it: stock shows the overlay at a key and leaves the menu as it is. The page's hold
+ * would refuse stock's screen-off after the overlay, and the overlay takes the keys that could close the page. */
 static void tick(void *timer){Control *c=*(Control **)((uint8_t *)timer+TIO_STOCK_TIMER_USER);if(!c)return;uint32_t now=stream_tick();
- if(c->root&&!c->closing&&(uint32_t)(now-c->last_check)>=1000){c->last_check=now;if(!owns(c)||!paired())close_view(c,by_itself(c));}
+ if(c->root&&!c->closing&&(uint32_t)(now-c->last_check)>=1000){c->last_check=now;if(!owns(c)||!paired()||dnd_overlay_up())close_view(c,by_itself(c));}
  if(c->root&&!c->closing){if(c->music.awake&&((c->waiting&&(uint32_t)(now-c->music.wake_tick)>30000)||(!c->waiting&&tm_expired(&c->music,now)))){release(c);if(owns(c))(void)nav_force_off();c->music.awake=false;tm_fb_hide(&c->fb);}   /* asleep: no feedback left for the wake press */
   if(c->music.awake&&(uint32_t)(now-c->last_frame)>=33)(void)render(c,now);
  }
@@ -203,7 +206,8 @@ TIOImageResult tm_file_receive(const TIONativeFile *f,TIOCopyEnqueue enqueue){st
 bool tm_message_is_ours(const TIONativeMessage *m){return m&&m->id==TM_MESSAGE;}
 void tm_message_dispatch(const TIONativeMessage *m){TMPacket q;if(!tm_message_is_ours(m)||m->release||m->reserved||m->context||!paired()||!tm_decode(m->data,m->bytes,&q))return;
  void *vm=manager(),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);if(!app&&home())app=nav_ensure_menu(vm);Control *c=control(slot_of(app));if(!c){emit(NULL,TM_ACK,TM_BUSY,q.sid,q.generation,q.sequence);return;}
- enum TMResult r=TM_OK;if(q.op==TM_OPEN&&(!home()||c->closing||tn_slot_visible(navslot(app))||m8_tail_busy(app)))r=TM_BUSY;
+ /* Not under Do Not Disturb's overlay (see tick): the launcher is on top there too. */
+ enum TMResult r=TM_OK;if(q.op==TM_OPEN&&(!home()||dnd_overlay_up()||c->closing||tn_slot_visible(navslot(app))||m8_tail_busy(app)))r=TM_BUSY;
  bool duplicate=q.sid==c->music.sid&&q.sequence==c->music.sequence&&q.crc==c->music.last_crc,was_playing=c->music.playing;
  if(r==TM_OK){r=tm_receive(&c->music,&q,stream_tick());if(r==TM_OK&&!duplicate){if(q.op==TM_OPEN){c->waiting=false;if(!enter(c)){close_view(c,CLOSE_QUIET);r=TM_BUSY;}
     /* The answer to this OPEN says how the page is now. A "closed" still waiting is older, but would go out under the new song's number. */

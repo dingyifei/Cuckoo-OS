@@ -143,6 +143,10 @@ int nav_force_off(void){n.force_off++;return 0;}
 void native_report_activity(void){n.activity++;}
 void native_log(unsigned a,unsigned b,unsigned c,unsigned d,const char *f,...){(void)a;(void)b;(void)c;(void)d;(void)f;n.logs++;}
 void fm_sync(void *app){(void)app;n.fm_syncs++;}
+/* Do Not Disturb's overlay: stock's manager, its view and the view's root. Without a manager there is none. */
+static uint8_t dnd_manager[16],dnd_view[16],dnd_root[4];static bool dnd_hidden;
+void *volatile tio_focus_manager;
+bool native_has_flag(void *o,uint32_t flag){assert(o==dnd_root&&flag==TIO_STOCK_OBJ_FLAG_HIDDEN);return dnd_hidden;}
 bool tn_slot_visible(TNNavSlot *s){(void)s;return false;}bool tu_service_visible(void *p){assert(p==menu);return false;}
 
 /* ---- widgets: any call but the idle query counts ----------------------------------------------------------------- */
@@ -640,6 +644,23 @@ static void closed_case(void){
   destroy_tells=hold_refused=false;assert(!closed_copies(TM_BUSY,1));
 }
 
+/* ---- the music page and Do Not Disturb ---------------------------------------------------------------------------------------- */
+/* Stock hides the menu, and the page with it, when Do Not Disturb comes up. The phone's next song must not open the page under the overlay: BUSY, no
+ * hold, no lit panel, no change of the launcher. Once the overlay is hidden the next OPEN opens it. */
+static void dnd_case(void){
+  {void *p=dnd_view;memcpy(dnd_manager+TIO_STOCK_FOCUS_MGR_OVERLAY,&p,sizeof p);p=dnd_root;memcpy(dnd_view+TIO_STOCK_FOCUS_OVERLAY_ROOT,&p,sizeof p);}
+  armed();dispatch_ok(music_state(TM_OPEN,1,true));tm_slot_hidden(&stale_music);(void)closed_copies(TM_BUSY,1);assert(!tm_slot_visible(&stale_music));
+  tio_focus_manager=dnd_manager;dnd_hidden=false;const Counts c=n;
+  {TIONativeMessage m=music_song(TM_OPEN,2,2,true);tm_message_dispatch(&m);uint8_t r[32];assert(reply_data(r,sizeof r)==32&&r[5]==TM_ACK&&r[6]==TM_BUSY);}
+  for(unsigned i=0;i<30;i++){clock_ms+=100;run_timers();}
+  assert(!tm_slot_visible(&stale_music)&&n.holds==c.holds&&n.screen==c.screen&&n.set_state==c.set_state&&n.widgets==c.widgets);
+  dnd_hidden=true;dispatch_ok(music_song(TM_OPEN,2,3,true));assert(tm_slot_visible(&stale_music)&&n.holds==c.holds+1);
+  /* With the overlay away (the panel was dark) the page is open; a key brings the overlay up over it: the page goes by itself and lets the panel go. */
+  clock_ms+=5000;run_timers();assert(tm_slot_visible(&stale_music)&&n.releases==c.releases);
+  dnd_hidden=false;clock_ms+=1000;run_timers();assert(!tm_slot_visible(&stale_music)&&n.releases==c.releases+1);
+  assert(closed_copies(TM_BUSY,2)&&n.holds==c.holds+1);tio_focus_manager=NULL;
+}
+
 int main(void){
   unsigned runs=0;
   /* SMASHED first: there a skipped canary check finds live slots and fails an assertion; in FILL it would follow the fill
@@ -654,6 +675,7 @@ int main(void){
   feedback_case();
   event_case();
   closed_case();
+  dnd_case();
   reset(FILL,false);
   printf("PASS unarmed services: app, camera, focus and music on %u unarmed menus (fill intact or canary smashed with stale slots, "
          "menu held or made by stock, and canary smashed under an open music or camera page): menu and stale slots byte-identical, "
@@ -664,6 +686,6 @@ int main(void){
          "TMG25 feedback on the armed page: a lens press, a wheel step, a phone command and a CLOCK flip show their glyph and word for 1000 ms, "
          "the press's own CLOCK is not shown again, also after a skip in between, nothing when asleep, on the wake press (nor what showed at the sleep), on back or on the waiting card, never a wake; "
          "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press; "
-         "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN\n",runs);
+         "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN; an OPEN under Do Not Disturb's overlay is BUSY and lights nothing, and an open page goes when the overlay comes up\n",runs);
   return 0;
 }
