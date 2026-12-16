@@ -15,8 +15,9 @@ static void *hold_literal(const uint8_t *ins){if(HoldTest&&ins==stock_ft_asked_l
 #include <stdlib.h>
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);exit(1);}}while(0)
 static int Any,Mon,Ota,Level=80,Charger,Bonded=1,Connected=1,Open=1,Raw[2]={25*256,25*256},Awake=1,ReadFails,NoLeft,NoRight,Reads;static uint32_t Ms=400000,ReadTakes;static void *Slot;static void *SlotPtr=&Slot;
-void *nav_monitors(void){return Mon?NULL:&Any;}void *nav_link(void *m){return m;}void *fm_system(void *m){return m;}void *fm_battery_monitor(void *s){return s;}
-int fm_battery_level(void *b){(void)b;return Level;}int nav_connection(unsigned b){return b==TIO_STOCK_LINK_CONNECTED&&Connected;}unsigned tgr_ota_status(void *s){(void)s;return (unsigned)Ota;}bool nav_bonded(void *l){(void)l;return Bonded;}
+/* Each getter has its own object and takes only its own: the battery monitor comes from the monitors, not from the system. */
+static int Monitors,Link,System,Battery,NoBattery;void *nav_monitors(void){return Mon?NULL:&Monitors;}void *nav_link(void *m){CHECK(m==&Monitors);return &Link;}void *fm_system(void *m){CHECK(m==&Monitors);return &System;}void *fm_battery_monitor(void *m){CHECK(m==&Monitors);return NoBattery?NULL:&Battery;}
+int fm_battery_level(void *b){CHECK(b==&Battery);return Level;}int nav_connection(unsigned b){return b==TIO_STOCK_LINK_CONNECTED&&Connected;}unsigned tgr_ota_status(void *s){CHECK(s==&System);return (unsigned)Ota;}bool nav_bonded(void *l){CHECK(l==&Link);return Bonded;}
 void *gauge_dev_left(void){return NoLeft?NULL:&Raw[0];}void *gauge_dev_right(void){return NoRight?NULL:&Raw[1];}bool gauge_awake(void *d){(void)d;return Awake;}int gauge_read_raw(void *d,unsigned r,uint16_t *o){CHECK(r==0x1b);Reads++;Ms+=ReadTakes;if(ReadFails){if(ReadFails<9)ReadFails--;return -5;}*o=(uint16_t)*(int *)d;return 0;}int gauge_charger_type(void){return Charger;}
 void *stream_memalign(size_t a,size_t n){void *p;CHECK(!posix_memalign(&p,a<8?8:a,n));return p;}void stream_free(void *p){free(p);}uint32_t stream_tick(void){return Ms;}uint32_t tap_random(void){return 7;}
 void native_log(unsigned a,unsigned b,unsigned c,unsigned d,const char *f,...){(void)a;(void)b;(void)c;(void)d;(void)f;}
@@ -52,6 +53,10 @@ int main(void){
  NoRight=1;Raw[0]=41*256;CHECK(hello(&r)&&r==TDD_R_HOT&&!Slot);NoRight=0;Raw[0]=25*256;NoLeft=1;Raw[1]=41*256;CHECK(hello(&r)&&r==TDD_R_HOT&&!Slot);NoLeft=0;Raw[1]=25*256;
  Reads=0;ReadFails=9;CHECK(hello(&r)&&r==TDD_R_NO_TEMP&&Reads==6);Reads=0;ReadTakes=21;CHECK(hello(&r)&&r==TDD_R_NO_TEMP&&Reads==2);ReadTakes=0;ReadFails=2;Reads=0;CHECK(dump_io_gate()==TDD_R_OK&&Reads==4&&!ReadFails);
  Raw[0]=40*256;Raw[1]=-10*256;CHECK(dump_io_gate()==TDD_R_OK);Raw[0]=Raw[1]=25*256;
+ /* Power: 20 % is enough without a charger, 19 % is not, and a charger is enough at any level. No battery monitor: only the charger counts. */
+ struct {int none,level,charger;unsigned result;} p[]={{0,80,0,TDD_R_OK},{0,20,0,TDD_R_OK},{0,19,0,TDD_R_BATTERY},{0,0,0,TDD_R_BATTERY},{0,-1,0,TDD_R_BATTERY},{0,5,1,TDD_R_OK},{0,5,2,TDD_R_OK},{1,80,0,TDD_R_BATTERY},{1,80,1,TDD_R_OK}};
+ for(size_t i=0;i<sizeof p/sizeof *p;i++){NoBattery=p[i].none;Level=p[i].level;Charger=p[i].charger;CHECK(dump_io_gate()==p[i].result);}
+ NoBattery=0;Level=80;Charger=0;
  Ms=299999;CHECK(hello(&r)&&r==TDD_R_EARLY&&!Slot);Ms=300000;Level=5;Charger=1;CHECK(hello(&r)&&r==TDD_R_OK&&Slot);Level=80;Charger=0;
  SlotPtr=NULL;CHECK(!hello(&r));SlotPtr=&Slot;uint8_t junk[74]={8,1,16,127,26,68,'T','B','Q',':'};CHECK(!dump_native_message(junk,74)&&!dump_native_message(junk,10));junk[7]='D';junk[8]='Q';unsigned was=Sends;CHECK(dump_native_message(junk,74)==false&&Sends==was);
  /* The hook: our uuid becomes a job and never reaches stock; everything else reaches stock once, unchanged. */

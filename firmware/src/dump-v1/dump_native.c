@@ -12,8 +12,8 @@
 #include <string.h>
 #define NOT_FROM_HERE (-1)
 /* ---------------------------------------------------------------- messages and the clock, UI thread */
-static bool linked(void **system){
- void *m=nav_monitors(),*l=m?nav_link(m):NULL,*sys=m?fm_system(m):NULL;*system=sys;
+static bool linked(void){
+ void *m=nav_monitors(),*l=m?nav_link(m):NULL,*sys=m?fm_system(m):NULL;
  return l&&sys&&tgr_ota_status(sys)==0&&nav_bonded(l)&&nav_connection(TIO_STOCK_LINK_CONNECTED);   /* as the battery readout's gate */
 }
 /* Both gauges must give a temperature, and neither may be too warm. No record (the gauge did not answer when the glasses
@@ -33,16 +33,15 @@ static unsigned warmth(void){
  if((left&&l>TDD_TEMP_MAX)||(right&&r>TDD_TEMP_MAX))return TDD_R_HOT;
  return left&&right?TDD_R_OK:TDD_R_NO_TEMP;
 }
-static bool powered(void *system){
- void *b=fm_battery_monitor(system);if(b&&fm_battery_level(b)>=TDD_BATTERY_MIN)return true;
+static bool powered(void){
+ void *m=nav_monitors(),*b=m?fm_battery_monitor(m):NULL;if(b&&fm_battery_level(b)>=TDD_BATTERY_MIN)return true;
  return gauge_charger_type()!=0;   /* 0: no source */
 }
 unsigned dump_io_gate(void){
- void *system;
- if(!linked(&system))return TDD_R_BLOCKED;
+ if(!linked())return TDD_R_BLOCKED;
  if(!lock_native_open())return TDD_R_LOCKED;
  if(stream_tick()<TDD_UPTIME_MS)return TDD_R_EARLY;
- if(!powered(system))return TDD_R_BATTERY;
+ if(!powered())return TDD_R_BATTERY;
  return warmth();   /* last, so NO_TEMP means that everything else passed */
 }
 bool dump_native_message(const uint8_t *data,unsigned bytes){
