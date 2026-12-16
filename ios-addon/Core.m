@@ -150,15 +150,23 @@ NSString *TIOSystemPrompt(NSString *model) {
 
 @implementation TIOConversationHistory {
     NSMutableArray<NSDictionary *> *_messages;
+    NSMutableArray<NSNumber *> *_hermes;   // one for each pair of messages
 }
-- (instancetype)init {if((self=[super init]))_messages=[NSMutableArray array];return self;}
+- (instancetype)init {if((self=[super init])){_messages=[NSMutableArray array];_hermes=[NSMutableArray array];}return self;}
 - (NSArray<NSDictionary *> *)snapshot {return [_messages copy];}
-- (void)clear {[_messages removeAllObjects];}
-- (void)appendQuestion:(NSString *)question answer:(NSString *)answer {
+- (NSArray<NSDictionary *> *)snapshotWithoutHermes {
+    NSMutableArray *rows=[NSMutableArray array];
+    for(NSUInteger i=0;i<_hermes.count;i++)if(!_hermes[i].boolValue)[rows addObjectsFromArray:[_messages subarrayWithRange:NSMakeRange(2*i,2)]];
+    return rows;
+}
+- (void)clear {[_messages removeAllObjects];[_hermes removeAllObjects];}
+- (void)appendQuestion:(NSString *)question answer:(NSString *)answer {[self appendQuestion:question answer:answer hermes:NO];}
+- (void)appendQuestion:(NSString *)question answer:(NSString *)answer hermes:(BOOL)hermes {
     if(!question.length||!answer.length||question.length>16000||answer.length>64000)return;
     [_messages addObject:@{@"role":@"user",@"content":[question copy]}];
     [_messages addObject:@{@"role":@"assistant",@"content":[answer copy]}];
-    if(_messages.count>50)[_messages removeObjectsInRange:NSMakeRange(0,_messages.count-50)];
+    [_hermes addObject:@(hermes)];
+    if(_messages.count>50){[_messages removeObjectsInRange:NSMakeRange(0,2)];[_hermes removeObjectAtIndex:0];}
 }
 @end
 

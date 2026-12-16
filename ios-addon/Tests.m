@@ -104,7 +104,11 @@ int main(void) { @autoreleasepool {
     assert([messages[1][@"role"] isEqual:@"user"]&&[messages[50][@"role"] isEqual:@"assistant"]);
     assert([messages.lastObject[@"content"] isEqual:@"当前问题"]);
     assert([payload[@"model"] isEqual:modelID]&&[payload[@"stream"] boolValue]&&[payload[@"max_tokens"] integerValue]==1024);
-    [history clear];assert([history snapshot].count==0&&snapshot.count==50);
+    // What was asked of Hermes is kept beside the rest, also when the oldest go, and left out where it must not go.
+    for(NSUInteger i=0;i<24;i++)[history appendQuestion:[NSString stringWithFormat:@"h%lu",(unsigned long)i] answer:@"own" hermes:i%2];
+    NSArray *others=[history snapshotWithoutHermes];assert([history snapshot].count==50&&others.count==26);
+    assert([others[0][@"content"] isEqual:@"问题29"]&&[others[2][@"content"] isEqual:@"h0"]&&[others.lastObject[@"content"] isEqual:@"own"]&&[others[24][@"content"] isEqual:@"h22"]);
+    [history clear];assert([history snapshot].count==0&&[history snapshotWithoutHermes].count==0&&snapshot.count==50);
     [history appendQuestion:@"" answer:@"不应写入"];[history appendQuestion:@"未完成" answer:@""];assert([history snapshot].count==0);
     NSMutableString *q=[@"可变问题" mutableCopy];[history appendQuestion:q answer:@"完整回答"];[q appendString:@"已修改"];assert([[[history snapshot] firstObject][@"content"] isEqual:@"可变问题"]);
     assert(!TIOChatRequestWithHistory(modelID,@"问题",@[@{@"role":@"system",@"content":@"不可混入系统角色"},@{@"role":@"assistant",@"content":@"回答"}]));

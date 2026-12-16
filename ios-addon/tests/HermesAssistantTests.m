@@ -158,7 +158,7 @@ static NSString *Event(NSInteger seq,NSString *name,NSDictionary *more) {
 static Web *Next(NSUInteger count) {Wait(^BOOL{return Asked.count==count;});return Asked.lastObject;}
 static void Ends(Web *w,NSInteger status,NSString *body) {[w head:status type:@"application/json"];[w say:body];[w end];Settle();}
 static Web *Accept(void) {   // the start accepted, its stream open
-    NSUInteger n=Asked.count;assert([Address(Asked.lastObject) isEqual:[Own stringByAppendingString:@"/v1/runs"]]);
+    Wait(^BOOL{return [Address(Asked.lastObject) isEqual:[Own stringByAppendingString:@"/v1/runs"]];});NSUInteger n=Asked.count;
     [Asked.lastObject head:202 type:@"application/json"];[Asked.lastObject say:[NSString stringWithFormat:@"{\"run_id\":\"%@\"}",Run]];[Asked.lastObject end];
     Web *stream=Next(n+1);assert([Address(stream) hasSuffix:@"/events"]);[stream head:200 type:@"text/event-stream"];return stream;
 }
@@ -198,6 +198,53 @@ static void NeverCustom(void) {
     assert([Address(Next(1)) isEqual:Custom]);[test cancel];
 }
 
+static NSArray *Rows(NSString *question,NSString *answer) {return @[@{@"role":@"user",@"content":question},@{@"role":@"assistant",@"content":answer}];}
+static NSString *Nlp(NSString *text,BOOL done) {return [NSString stringWithFormat:@"nlp [%@] %d",text,done];}
+static NSUInteger Stops(void) {NSUInteger n=0;for(Web *w in Asked)if([Address(w) hasSuffix:@"/stop"])n++;return n;}
+static void StopArrives(void) {Wait(^BOOL{return Stops()==1;});Ends(Asked.lastObject,200,@"{}");assert(!Hermes().tasks.count);}
+
+// Our own lines are shown and stay out of the history; every end of a turn says what happened.
+static void Lines(void) {
+    NSString *q=@"What is new?",*heard=@"asr What is new? 1",*working=Line(@"hermes.working");
+    Fresh(4);Say(q);Web *stream=Accept();Pass(8);[stream say:Event(0,@"message.delta",@{@"delta":@"Hermes says "})];Wait(^BOOL{return Out.count==3;});
+    [stream say:Event(1,@"run.completed",@{@"output":@"Hermes says hi."})];Over();
+    SAME(Out,@[heard,Nlp(working,NO),Nlp(@"\nHermes says ",NO),Nlp(@"hi.",YES),@"done"]);SAME([Controller.history snapshot],Rows(q,@"Hermes says hi."));
+    // That pair goes to Apple later on, never to the Custom model.
+    [Prefs setInteger:2 forKey:@"mode"];Say(@"And now?");SAME(Said(Next(3)),@[@{@"role":@"user",@"content":@"And now?"}]);[Controller cancel];
+    [Prefs setInteger:3 forKey:@"mode"];Say(@"And now?");Over();SAME(AppleAsked[0][@"history"],Rows(q,@"Hermes says hi."));
+    // An answer Apple gave in Hermes' place was meant for Hermes as well.
+    Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];Say(q);NoLink();Settle();SAME([Controller.history snapshot],Rows(q,@"[On-device] Apple says hi."));assert(![Controller.history snapshotWithoutHermes].count);
+    // A failed run: how far it got, then the problem. Not a finished answer, so not in the history.
+    Fresh(4);Say(q);stream=Accept();[stream say:Event(0,@"run.failed",@{@"output":@"Two of three."})];Over();
+    SAME(Out,@[heard,Nlp([NSString stringWithFormat:@"Two of three.\n%@",Line(@"hermes.problem.failed")],YES),@"done"]);assert(![Controller.history snapshot].count);
+    Fresh(4);Say(q);[Accept() say:Event(0,@"run.completed",@{@"output":@""})];Over();SAME(Out,@[heard,Nlp(Line(@"hermes.problem.failed"),YES),@"done"]);assert(![Controller.history snapshot].count);
+    // More than fits on the glasses: the history has all of it.
+    Fresh(4);Say(q);NSString *lots=[@"" stringByPaddingToLength:700 withString:@"abcdefghi " startingAtIndex:0];lots=[lots stringByAppendingString:@"."];
+    [Accept() say:Event(0,@"run.completed",@{@"output":lots})];Over();SAME(Out[1],Nlp([NSString stringWithFormat:@"%@…\n%@",[lots substringToIndex:600],Line(@"hermes.cut")],YES));SAME([Controller.history snapshot],Rows(q,lots));
+    // Permission is given on the phone, not here.
+    Fresh(4);Say(q);[Accept() say:Event(0,@"approval.request",@{@"request_id":@"q1",@"command":@"x"})];Over();SAME(Out,@[heard,Nlp(Line(@"hermes.needsOK"),YES),@"done"]);
+    for(TIOHermesTask *t in Hermes().tasks)[t stop];StopArrives();
+    // In the language of the question.
+    Fresh(4);[Prefs removeObjectForKey:@"hermesAddress"];Say(@"有什么新消息？");Over();SAME(Out[1],Nlp(TIOTextForLanguage(@"hub.mode.hermes.unset",@"zh"),YES));
+}
+
+// An exit word, new speech and another choice stop an open answer. A task that goes on in the background is none of theirs.
+static void Stops4(void) {
+    NSString *q=@"What is new?",*heard=@"asr What is new? 1";
+    for(int how=0;how<3;how++){
+        Fresh(4);Say(q);Web *stream=Accept();[stream say:Event(0,@"message.delta",@{@"delta":@"Hermes "})];Wait(^BOOL{return Out.count==2;});
+        if(how==0)Hear(@"Never mind.",YES);else if(how==1)Hear(@"Wait",NO);else [Controller cancel];   // what -setAnswerMode: does first
+        StopArrives();[stream say:Event(1,@"run.completed",@{@"output":@"Hermes says hi."})];Settle();
+        NSArray *shown=@[heard,@"nlp [Hermes ] 0"];SAME(Out,how==1?[shown arrayByAddingObject:@"asr Wait 0"]:shown);assert(Stopped==(how==0)&&![Controller.history snapshot].count);
+    }
+    Fresh(4);Say(q);Web *stream=Accept();Pass(8);[stream say:@": keepalive\n\n"];Settle();Pass(17);assert(Controller.responseDone);
+    SAME(Out,@[heard,Nlp(Line(@"hermes.working"),NO),Nlp([@"\n" stringByAppendingString:Line(@"hermes.later")],YES),@"done"]);
+    Hear(@"Never mind.",YES);Say(@"And now?");Hear(@"Wait",NO);[Controller cancel];Settle();
+    NSUInteger away=0;for(TIOHermesTask *t in Hermes().tasks)away+=t.phase==TIOHermesAway;
+    assert(away==1&&!Stops());
+    for(TIOHermesTask *t in Hermes().tasks)[t stop];Settle();
+}
+
 int main(void) {@autoreleasepool {
     Method m=class_getClassMethod(NSURLSessionConfiguration.class,@selector(ephemeralSessionConfiguration));StockConfiguration=(void *)method_setImplementation(m,(IMP)OnlyWeb);
     Class helper=objc_allocateClassPair(NSObject.class,"rayneo_venus_sdk_plugin.VoiceAssistantHelper",0);
@@ -207,7 +254,7 @@ int main(void) {@autoreleasepool {
     NSString *suite=[NSString stringWithFormat:@"org.turboio.tests.assistant.%d",getpid()];Prefs=[[NSUserDefaults alloc]initWithSuiteName:suite];
     OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
     Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
-    AsBefore();NeverCustom();
+    AsBefore();NeverCustom();Lines();Stops4();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
-    puts("hermes-assistant: the assistant's choices against stand-ins");
+    puts("hermes-assistant: the four older choices as before, Hermes' answers, lines and stops, and nothing of them to the Custom model");
 }return 0;}

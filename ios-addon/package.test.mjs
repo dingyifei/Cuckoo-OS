@@ -489,7 +489,7 @@ test('full host: Load installs the gate hook on the full host',()=>{
 test('no starter, hook or private start value runs without its name',()=>{
  const addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8'),load=addon.slice(addon.indexOf('static void Load(void)'));
  const guarded={'TIOLanguageFlagStart()':'glassesLanguage','TIOMediaStart()':'music','TIOGlassesLockStart()':'stayUnlocked','TIOChargeLimitStart()':'chargeLimit','TIOBatteryLevelsStart()':'battery',
-  'ImportPrivateBootstrap()':'voice','TIOClenchLabInstallRecovery()':'clench','TCCameraReportLoaded()':'camera'};
+  'ImportPrivateBootstrap()':'voice','[Hermes() restore]':'voice','TIOClenchLabInstallRecovery()':'clench','TCCameraReportLoaded()':'camera'};
  for(const [call,name] of Object.entries(guarded)){
   assert.equal(addon.replace(/static void \w+\(void\)\s*\{/g,'').split(call).length,2,'once: '+call);
   assert.ok(load.includes(`\n            if(TIOFeatureOn(TIOFeature_${name}))${call};`),call);

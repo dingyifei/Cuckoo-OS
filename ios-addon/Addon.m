@@ -182,7 +182,9 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
 // Test connection on the Custom model page: the typed endpoint, model and key in place of the saved ones.
 @property(nonatomic,copy) NSDictionary<NSString *,NSString *> *config;
 @property(nonatomic) BOOL voiceTurn;   // a question from the glasses; the tests on the pages are none
-@property(nonatomic) TIOHermesTask *hermesTask;
+@property(nonatomic) TIOHermesTask *hermesTask;   // while its turn is open; a run that goes on after that is the client's alone
+@property(nonatomic) BOOL hermesTurn;             // asked while Hermes was chosen, also when Apple answers it
+@property(nonatomic,copy) NSString *historyText;  // what history keeps in place of the text on the glasses; nil: that text
 #if TIO_APPLE_AI
 @property(nonatomic) BOOL configMissing;
 @property(nonatomic) BOOL appleCancelled;
@@ -202,12 +204,18 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
     });self.appleTask=task;
     if(!task&&!self.appleCancelled&&outer)outer(@"",YES,TIOAppleErrorMessage(TIOAppleModelAvailability()[@"reason"]?:@"other"));
 }
-- (void)cancel {self.appleCancelled=YES;SEL selector=NSSelectorFromString(@"cancel");if([self.appleTask respondsToSelector:selector])((void(*)(id,SEL))objc_msgSend)(self.appleTask,selector);self.appleTask=nil;[super cancel];}
+- (void)cancelApple {self.appleCancelled=YES;SEL selector=NSSelectorFromString(@"cancel");if([self.appleTask respondsToSelector:selector])((void(*)(id,SEL))objc_msgSend)(self.appleTask,selector);self.appleTask=nil;}
 #endif
+- (void)cancel {
+#if TIO_APPLE_AI
+    [self cancelApple];
+#endif
+    [self.hermesTask stop];self.hermesTask=nil;[super cancel];
+}
 // Apple on-device in place of Hermes, by the switch that does it for the Custom model.
 - (BOOL)appleAnswersHermesQuestion:(NSString *)question {
 #if TIO_APPLE_AI
-    if(TIOAppleShouldFallback(4,self.voiceTurn,[Prefs boolForKey:@"appleFallback"],YES,self.hermesTask.answer.shown.length)&&[TIOAppleModelAvailability()[@"available"] boolValue]){self.hermesTask=nil;[self startAppleQuestion:question marker:YES];return YES;}
+    if(TIOAppleShouldFallback(4,self.voiceTurn,[Prefs boolForKey:@"appleFallback"],YES,self.hermesTask.answer.shown.length)&&[TIOAppleModelAvailability()[@"available"] boolValue]){self.hermesTask=nil;self.historyText=nil;[self startAppleQuestion:question marker:YES];return YES;}
 #endif
     return NO;
 }
@@ -220,20 +228,28 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
 #endif
 }
 - (void)startHermesQuestion:(NSString *)question {
-    __weak typeof(self) weak=self;BOOL ready=HermesReady();
+    __weak typeof(self) weak=self;BOOL ready=HermesReady();self.hermesTurn=YES;self.historyText=@"";
     if(ready){TIOHermesRules rules=Hermes().rules;rules.noLinkEnds=[self appleMayAnswerHermes];Hermes().rules=rules;}
     if(ready)self.hermesTask=[Hermes() ask:question update:^(TIOHermesTask *task,unsigned show,TIOHermesProblem problem){[weak hermesTask:task shows:show problem:problem question:question];}];
     if(self.hermesTask||(!ready&&[self appleAnswersHermesQuestion:question]))return;
-    if(self.update)self.update(@"",YES,ready?HermesProblemLine(TIOHermesRejected,question):HermesLine(@"hub.mode.hermes.unset",question));
+    if(self.update)self.update(ready?HermesProblemLine(TIOHermesRejected,question):HermesLine(@"hub.mode.hermes.unset",question),YES,nil);
 }
 - (void)hermesTask:(TIOHermesTask *)task shows:(unsigned)show problem:(TIOHermesProblem)problem question:(NSString *)question {
     if(problem==TIOHermesNoConnection&&[self appleAnswersHermesQuestion:question])return;
-    NSString *error=nil;
-    if(show&TIOHermesShowProblem)error=HermesProblemLine(problem,question);
-    else if(show&TIOHermesShowLater)error=HermesLine(@"hermes.later",question);
-    else if(show&TIOHermesShowLaterNoLink)error=HermesLine(@"hermes.laterNoLink",question);
-    else if(show&TIOHermesShowNeedsOK)error=HermesLine(@"hermes.needsOK",question);
-    if(self.update)self.update(task.answer.shown,(show&TIOHermesEndsTurn)!=0,error);
+    TIOHermesAnswer *answer=task.answer;BOOL over=(show&TIOHermesEndsTurn)!=0;
+    // Our lines stand beside the answer, so the text only grows; history gets the answer alone, and only a finished one.
+    if(show&TIOHermesShowWorking)[answer note:HermesLine(@"hermes.working",question)];
+    else if(show&TIOHermesShowAnswerEnd){
+        if(answer.cut)[answer note:HermesLine(@"hermes.cut",question)];
+        else if(!answer.full.length)[answer note:HermesProblemLine(TIOHermesRunFailed,question)];
+        self.historyText=answer.full;
+    }
+    else if(show&TIOHermesShowProblem)[answer note:HermesProblemLine(problem,question)];
+    else if(show&TIOHermesShowLater)[answer note:HermesLine(@"hermes.later",question)];
+    else if(show&TIOHermesShowLaterNoLink)[answer note:HermesLine(@"hermes.laterNoLink",question)];
+    else if(show&TIOHermesShowNeedsOK)[answer note:HermesLine(@"hermes.needsOK",question)];
+    if(over)self.hermesTask=nil;
+    if(self.update)self.update(answer.shown,over,nil);
 }
 - (void)startQuestion:(NSString *)question {
     // First of all: what follows sends every other mode to the Custom model's address.
@@ -340,7 +356,7 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
         Diagnostic=@"模型输出不是追加流，已提交错误收尾";return;
     }
     if(delta.length||done){id wrapper=CopyResponse(_responseTemplate,delta,done);if(!wrapper){[_request cancel];_request=nil;_responseDone=YES;OriginalComplete(_listener,NSSelectorFromString(@"onResponseComplete"));Diagnostic=@"回复模板复制失败，已提交收尾";return;}OriginalNlp(_listener,NSSelectorFromString(@"onNlpResult:"),wrapper);_emitted=[text copy];if(TTSOn()&&!error)[VoiceTTS appendFullText:text finished:done];}
-    if(done){_responseDone=YES;if(!error&&_request&&text.length)[_history appendQuestion:_requestQuestion answer:text];Diagnostic=error?@"自定义回复失败，已提交错误收尾":@"自定义回复结束，已提交官方收尾回调";OriginalComplete(_listener,NSSelectorFromString(@"onResponseComplete"));}
+    if(done){_responseDone=YES;if(!error&&_request&&text.length)[_history appendQuestion:_requestQuestion answer:_request.historyText?:text hermes:_request.hermesTurn];Diagnostic=error?@"自定义回复失败，已提交错误收尾":@"自定义回复结束，已提交官方收尾回调";OriginalComplete(_listener,NSSelectorFromString(@"onResponseComplete"));}
 }
 - (BOOL)receiveNlp:(id)response listener:(id)listener {
     NSString *domain=String(Get(response,@"domain")),*intent=String(Get(response,@"intent")),*sub=String(Get(response,@"sub"));
@@ -376,7 +392,8 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
         __weak typeof(self) weakSelf=self;
         TIOTodoSetChatContext(listener,response);
         if(TIOFeatureOn(TIOFeature_todoCreate))_request.createTodo=^(NSString *title,void (^completion)(NSDictionary *result)){TIOTodoCreateFromTool(title,completion);};
-        _requestQuestion=[_asr copy];_request.history=[_history snapshot];
+        _requestQuestion=[_asr copy];NSInteger mode=[Prefs integerForKey:@"mode"];
+        _request.history=mode==3||mode==4?[_history snapshot]:[_history snapshotWithoutHermes];
         _request.update=^(NSString *text,BOOL done,NSString *error){[weakSelf emitText:text done:done error:error generation:gen];};
         [_request startQuestion:_asr];
     }
@@ -1300,6 +1317,8 @@ __attribute__((constructor)) static void Load(void) {
             // Research rows are explicit routes now, not a chain of table hooks.
             [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
             TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);
+            // Hermes tasks from before the app closed go on to their end, whoever answers now. Without one nothing is sent.
+            if(TIOFeatureOn(TIOFeature_voice))[Hermes() restore];
             // Do not automatically resume model takeover. Text capture remains opt-in and persistent.
             [Prefs setInteger:0 forKey:@"mode"]; // Keep the explicitly chosen text-save preference across launches.
             [Prefs removeObjectForKey:@"verifiedChatDomain"];
