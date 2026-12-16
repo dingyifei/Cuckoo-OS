@@ -96,6 +96,10 @@ int main(int argc,char **argv){@autoreleasepool{
     }
     for(NSString *state in @[@"connecting",@"authSuccess"]){TIOOTAFlashObserveLink(@{@"eventType":@"mfiStateChanged",@"newState":@"connected",@"device":@{@"id":Peer,@"isConnected":@YES,@"bleState":state}});assert([Page()[@"installText"] isEqual:[state isEqual:@"connecting"]?waits:again]);}
     TIOOTAFlashObserveLink(@{@"eventType":@"mfiStateChanged",@"newState":@"connected",@"device":@{@"id":@"other-peer",@"isConnected":@YES,@"bleState":@"connecting"}});assert([Page()[@"installText"] isEqual:again]);
+    // A real loss counts, also for an authorization given that early: once Bluetooth LE has come up, and when MFi goes too.
+    Word(@"connected");Reply(New,YES,Peer);assert(Authorize(NULL));Word(@"authSuccess");assert(Stage()==1);Drop();EndedByDrop();
+    Word(@"connecting");Reply(New,YES,Peer);assert(Authorize(NULL)&&Stage()==1);
+    TIOOTAFlashObserveLink(@{@"eventType":@"mfiStateChanged",@"newState":@"disconnected",@"device":@{@"id":Peer,@"isConnected":@NO,@"bleState":@"connecting"}});EndedByDrop();
     // 8. Once the transfer runs, neither the connection nor a reply breaks it off.
     Version(New);assert(Authorize(NULL)&&Start()&&Stage()==2);Drop();Version(Old);Clock+=2000;assert(Stage()==2&&[TIOOTAFlashStatus()[@"revoked"] isEqual:@""]);
     [fm removeItemAtPath:Home error:nil];printf("PASS flash gate 1.0.7.22: stock and a TMG build on the version read on this connection; drops, other replies and early starts refused; deviceIO=false\n");

@@ -577,6 +577,8 @@ void TIOOTAFlashObserveLink(NSDictionary *event){
     if([device isKindOfClass:NSDictionary.class]&&[device[@"id"] isKindOfClass:NSString.class]){   // an MFi event names the Bluetooth LE state as well
         id word=low?event[@"newState"]:device[@"bleState"];
         if(low||[word isKindOfClass:NSString.class])@synchronized(NSProcessInfo.processInfo){LowDevice=[device[@"id"] copy];LowWord=[word isKindOfClass:NSString.class]?[word copy]:@"";}
+        // Bluetooth LE came up, or the glasses are gone altogether: from here on a lost connection is a real one and counts (EndGrant).
+        @synchronized(NSProcessInfo.processInfo){if([GrantDevice isEqual:device[@"id"]]&&([word isEqual:@"authSuccess"]||![up isEqual:@YES]))GrantEarly=NO;}
     }
     BOOL stands=!low||[event[@"newState"] isEqual:@"authSuccess"];
     if(stands&&[up isKindOfClass:NSNumber.class]&&[up boolValue])return;
@@ -641,7 +643,7 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
         if(no){Error(error,no);return NO;}
     }
     BOOL bound=![package[@"otaVersion"] isEqual:OldSystem];   // every package of a newer version
-    @synchronized(NSProcessInfo.processInfo){GrantOfConnection=bound;GrantAsked=asked;GrantEarly=early;GrantChanges=changes;GrantDevice=device;GrantVersion=version;GrantOther=![ObservedDevice isEqual:device]||![ObservedVersion isEqual:version];}
+    @synchronized(NSProcessInfo.processInfo){GrantOfConnection=bound;GrantAsked=asked;GrantEarly=early&&WaitsForLow(device);GrantChanges=changes;GrantDevice=device;GrantVersion=version;GrantOther=![ObservedDevice isEqual:device]||![ObservedVersion isEqual:version];}
     if(![Current() prepareDirectory:dir package:index device:device uptime:Elapsed() error:error])return NO;
     // The files were read in between: a change of the connection or another version reply meanwhile found nothing to take back.
     GrantEnd why=GrantNow();

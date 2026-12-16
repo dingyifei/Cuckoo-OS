@@ -1501,7 +1501,7 @@ static const TIOStringRow Rows[]={
     {"ota.install.revoke","Revoke authorization","撤销授权"},
     {"ota.install.revoked","Authorization revoked","已撤销授权"},
     {"ota.install.sending","Installing · %lu parts verified","安装中 · 已校验 %lu 个分片"},
-    {"ota.install.waits","Bluetooth is still connecting. Keep the glasses near the phone and wait until this text is gone, then tap Authorize install.","蓝牙仍在连接。请将眼镜放在手机旁，等待此提示消失后再点“授权安装”。"},
+    {"ota.install.waits","Bluetooth is still connecting. Keep the glasses near the phone and wait until this text is gone, then tap Authorize install. If it is still here after five minutes, stop and send the log.","蓝牙仍在连接。请将眼镜放在手机旁，等待此提示消失后再点“授权安装”。如果五分钟后仍显示此提示，请停止并发送记录。"},
     {"ota.installer.a","A is in use. The install can go on.","正在使用 A，可以安装。"},
     {"ota.installer.b","B is in use. Do not install anything. Stop and send a screenshot of this page.","正在使用 B。请勿安装任何固件。请停止并发送此页面的截图。"},
     {"ota.installer.button","Read","读取"},
