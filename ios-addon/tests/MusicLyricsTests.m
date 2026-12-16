@@ -62,7 +62,11 @@ NSData *missingDuration=[@"[{\"syncedLyrics\":\"[00:01.00]line\"}]" dataUsingEnc
 NSData *nullDuration=[@"[{\"duration\":null,\"syncedLyrics\":\"[00:01.00]line\"}]" dataUsingEncoding:NSUTF8StringEncoding];assert([TMLRCLIBRows(nullDuration,200,1000)[@"kind"] isEqual:@"none"]);
 NSData *wrongDuration=[@"[{\"duration\":{},\"syncedLyrics\":\"[00:01.00]line\"}]" dataUsingEncoding:NSUTF8StringEncoding];assert([TMLRCLIBRows(wrongDuration,200,1000)[@"kind"] isEqual:@"none"]);
 NSData *stringDuration=[@"[{\"duration\":\"1\",\"syncedLyrics\":\"[00:01.00]line\"}]" dataUsingEncoding:NSUTF8StringEncoding];assert([TMLRCLIBRows(stringDuration,200,1000)[@"kind"] isEqual:@"none"]);
-NSArray *parsed=TMParseLRC(@"[offset:+500]\n[00:01.00][00:02.00]two stamps");assert(parsed.count==2&&[parsed[0][@"ms"] integerValue]==1500);Call(@"lrclib_get_hit.json",@"hit",@"synced",1);
+// The file's own offset: plus makes the lines come earlier, minus later, never before 0.
+NSArray *parsed=TMParseLRC(@"[offset:+500]\n[00:01.00][00:02.00]two stamps");assert(parsed.count==2&&[parsed[0][@"ms"] integerValue]==500&&[parsed[1][@"ms"] integerValue]==1500);
+parsed=TMParseLRC(@"[offset: -250 ]\n[00:01.00]one");assert(parsed.count==1&&[parsed[0][@"ms"] integerValue]==1250);
+parsed=TMParseLRC(@"[offset:3000]\n[00:01.00]one");assert(parsed.count==1&&[parsed[0][@"ms"] integerValue]==0);
+Call(@"lrclib_get_hit.json",@"hit",@"synced",1);
 Fixture=@"lrclib_get_instrumental.json"; // separate fake for instrumental shape
 Call(@"lrclib_get_instrumental.json",@"inst",@"instrumental",1);
 Call(@"lrclib_get_plain_only.json",@"plain",@"synced",2);Call(@"lrclib_404.json",@"404",@"synced",2);
