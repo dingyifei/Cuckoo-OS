@@ -12,7 +12,8 @@ It walks every record for `{"$hex": ...}` byte fields under a `payload` or `data
 - TMN1 uplink records (business 15, cmd `turbo_media_v1`, the exact `tmn_uplink` bytes or any PB envelope with field 3 JSON):
   STATE, TRACK, TITLE / ARTIST / ALBUM pages. A record that is ours but fails CRC or validation prints `BAD <reason>`.
 - `TMS:` / `TMR:` switch carriers (TMQ1 including op 2 counter requests, TMR1, and TMC1 counter pages with each word named as in media_codec.h TMC_W_*,
-  pages 0 to 13; firmware before TMG25 answers the pages below the `pages` its replies carry (11 or 13 on TMG24 builds), TMG25 adds page 13, the remote-command words `rc`, `rc_list`, `rc_counts`, `rc_last`).
+  pages 0 to 15; firmware before TMG25 answers the pages below the `pages` its replies carry (11 or 13 on TMG24 builds), TMG25 adds page 13, the remote-command words `rc`, `rc_list`, `rc_counts`, `rc_last`;
+  firmware with the wake-up measurement adds pages 14 and 15, `eu_kinds`, `eu_same`, `eu_groups`, `ancs_events`, `uplink`, `uplink_fast_ms`, `dark_ticks`, `dark_ms`).
 - TMG25 remote commands, TMQ1 and TMR1 op 3: `tx TMS remote req= cmd= origin=` (the AMS RemoteCommandID by name, `probe` for 0xff;
   origin `phone`, `lens`, or `none` for the probe) and `rx TMR remote ... result= status= flags= supported= live=`, results 5 to 11 by name
   (`stale`, `not_ready`, `write_failed`, `unsupported`, `no_answer`, `busy`, `late`). Records the codec would refuse (a command with the wrong
