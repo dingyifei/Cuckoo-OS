@@ -54,7 +54,7 @@ int main(void){
  tml_encode(raw,&set1);assert(raw[7]==TML_PEER_TMG8&&tml_decode(raw,sizeof raw,&q)&&q.rows==1&&q.caps==TML_PEER_TMG8);
  assert(!tmg7_decode(raw,sizeof raw)); /* TMG7 glasses drop it: the phone must never send it to them */
  raw[7]=0;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q)); /* value 1 without the caps byte is rejected */
- raw[7]=TML_PEER_TMG9+1;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q)); /* any other caps byte is rejected */
+ raw[7]=TML_PEER_FAST+1;fix_crc(raw);assert(!tml_decode(raw,sizeof raw,&q)); /* any other caps byte is rejected */
  for(unsigned rows=2;rows<=3;rows++){
   TMLCommand g={.op=TML_SET,.request=3,.client=7,.token=32,.rows=(uint8_t)rows};tml_encode(raw,&g);
   assert(tml_decode(raw,sizeof raw,&q)&&q.caps==0&&tmg7_decode(raw,sizeof raw)); /* grid SETs are byte-for-byte TMG7 */
