@@ -44,7 +44,11 @@ The measurement hold came with C28 and TMG19 and is in Battery lab: "Measurement
 
 The page Cuckoo › Glasses › Glasses lock came with C24. Its state card locks and unlocks the glasses ("Lock now", "Unlock glasses"), and one group holds "Lock with PIN", the two lock times ("After folding", "When idle"), "Stay unlocked while worn" (on glasses that report head motion) and "Change PIN". The page talks to the lock in the firmware (TMG15 and later); on glasses without it, the page says so and sends nothing more. What the lock does is described in [firmware/README.md](../firmware/README.md) and [docs/lock-design.md](../docs/lock-design.md).
 
-The addon runs its features only on RayNeo AI 1.0.21 (1). It also recognizes 1.0.37 (557), as download-only: no features, no flashing, and no package is built for it. An older RayNeo app (1.0.2 to 1.0.11) gets no profile, no features and no flashing, and the packager refuses to build for it. The download-only build (`--host 1021`, profile `ios1021-download`) carries no firmware and cannot flash.
+The addon runs its features only on RayNeo AI 1.0.21 (1). It also recognizes 1.0.37 (557): there the features stay off. Without the packager's marker 1.0.37 is download-only and cannot flash. With it (`--host 1037-full`, profile `ios1037`) it is C40, which records the traffic and flashes RayNeo's own 1.0.7.22 and nothing else.
+
+C40 is a draft: it is not released and not approved for any device. Its package holds no TMG firmware, so it can't bring the glasses back to TMG.
+
+An older RayNeo app (1.0.2 to 1.0.11) gets no profile, no features and no flashing, and the packager refuses to build for it. The download-only build (`--host 1021`, profile `ios1021-download`) carries no firmware and cannot flash.
 
 The packager accepts only this stock 1.0.21 (1) input:
 
@@ -89,7 +93,7 @@ The stock app, the signing setup and the release ZIPs stay outside the repo. The
 | --- | --- |
 | `TURBO_PROFILE`, `TURBO_SIGN_ID`, `TURBO_DEVICE` | Signing a package |
 | `TURBO_APP1021` | Stock 1.0.21 `Runner.app`: every package, `test.py`'s real-app checks and the gate's `host1021` stage |
-| `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. Optional until a release lists the host `1037-full`; from then on the gate fails without it. When set, the gate also runs `test.py` and the node tests on it. Nothing is packaged for it |
+| `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. Optional until a release lists the host `1037-full`; from then on the gate fails without it. C40 lists it, so the gate needs this now. It may come from `package.env` or from the environment. `turbo-package.sh --host 1037-full` and the gate's `host1037` stage use it too |
 
 No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
 
@@ -124,7 +128,7 @@ The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's 
 | `TIO_OTA_FLASH_ENABLED` | Compiles the firmware wizard and its gate. It does not authorize a flash. |
 | `TIO_IMAGE_RX_LAB`, `TIO_IMAGE_RX_WIDE` | Developer and research tools |
 | `TIO_CLASSIC_BINDINGS` | Links without chained fixups |
-| `TIO_RELEASE=cN` | Selects release `cN` in `FirmwarePins.h`. Needs `TIO_OTA_FLASH_ENABLED=1`. |
+| `TIO_RELEASE=cN` | Selects release `cN` in `FirmwarePins.h`. Needs `TIO_OTA_FLASH_ENABLED=1`. With several releases in `releases.json`, a build without it fails. `preview/build.sh` takes the first release when it is not set |
 | `TIO_APPLE_AI` | Apple on-device answers (see below) |
 | `TIO_WIRE_LOG` | The wire log recorder (see below) |
 | `TIO_DEV` | Turns on `TIO_IMAGE_RX_LAB` |
@@ -146,7 +150,9 @@ The script:
 
 Logs go to `$TURBO_INPUTS/package-logs/`. The script never installs anything.
 
-`--host` is required: `1021-full` for the flashing build, `1021` for the download-only build. Any other host exits with code 2. `--release cN` is needed only when `releases.json` lists more than one release.
+`--host` is required: `1021-full` for the flashing build, `1021` for the download-only build, `1037-full` for C40. Any other host exits with code 2. `--release cN` is needed only when `releases.json` lists more than one release for the host.
+
+`--host 1037-full` also needs `--wire-log`, because recording is what C40 is for. Its release is stock-only: the package holds RayNeo's ZIP and no TMG ZIP, and `report.json` says so. The release's entry in `releases.json` decides this. When the TMG ZIP of a normal release is missing, the script stops.
 
 Options:
 
@@ -170,12 +176,12 @@ It first runs the private-input check, the build and symbol checks, the pins che
 
 - the firmware layout checks (`fw-layout`);
 - one build of the firmware tree that must equal its pinned ZIP (`fw-tree-pin`; at `--release`, `fw-build` makes the build with its object checks and `fw-audit` follows);
-- the node package tests, then the `host1021` stage: two `--build-only` package runs, one per host. `host1021` rebuilds `build/mapkit`, which the node tests read, so it waits for them;
+- the node package tests, then the `host1021` stage: two `--build-only` package runs, one per 1.0.21 host, and the `host1037` stage: one for each release made for 1.0.37. Both rebuild `build/mapkit`, which the node tests read, so they wait for them;
 - the source audit;
 - at `--release`, `fw-rebase` and `fw-reproduce`;
 - at `--release` (or with `--preview`), the preview screenshots, which take about 17 minutes and are the longest lane.
 
-One full `test.py` run for the first release in `releases.json` starts once `fw-layout` and `fw-tree-pin` have passed. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips everything from `test.py` to the host stages. `--serial` runs one stage at a time in the old order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
+One full `test.py` run for the first release in `releases.json` starts once `fw-layout` and `fw-tree-pin` have passed. Every other release then gets the release groups alone. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips everything from `test.py` to the host stages. `--serial` runs one stage at a time in the old order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).
 
 To run `test.py` yourself, from this folder:
 
@@ -184,7 +190,8 @@ python3 test.py --firmware <the release's TMG ZIP> --stock-package <stock 1.0.6.
   --tree-firmware <ZIP built from firmware/> --app1021 <stock 1.0.21 Runner.app> --only <groups>
 ```
 
-- `--firmware` must be the release's TMG ZIP. `--release` defaults to the only release.
+- `--firmware` must be the release's first ZIP: the TMG ZIP, or RayNeo's 1.0.7.22 for C40. `--release` is required while `releases.json` lists more than one release.
+- A stock-only release has its own form of the release groups. What needs a TMG build, two packages or the 1.0.21 host is skipped, and the report gives that reason.
 - `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c39 --package STOCK-1.0.6.11` prints its path.
 - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. It defaults to `--firmware`.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
@@ -194,7 +201,7 @@ python3 test.py --firmware <the release's TMG ZIP> --stock-package <stock 1.0.6.
 - The gate passes `--layout-steps-done` (the `fw-layout` report: those steps are skipped here, with the reason) and `--tree-build` (the `fw-tree-pin` build). Without them, `test.py` runs those steps and builds the tree itself.
 - Logs and test binaries go to `build/tests`, or to `--out`, with `report.json` and `step-seconds.json`.
 
-The release groups are `pins`, `archive`, `directory`, `flash`, `flash-sequence-1021`, `flash-sequence-1037`, `flash-packages`, `release-host`, `feed`, `feed-restart`, `wizard`, `tmg4-wizard`, `tmg4-wizard-1037`, `ios1021-full-guard`, `ios1021-full-edge`, `ios1037-full-guard`, `ios1037-full-edge`, `phone-ota-gate` and `firmware-export`. `flash-sequence-1021` replays the request order recorded during the TMG12 flash of 2026-11-15, with TMG17's sizes. The lock page and its commands are in the `glasses-lock` group. The guard sweeps are compared with digests pinned in `test.py`.
+The release groups are `pins`, `archive`, `directory`, `flash`, `flash-sequence-1021`, `flash-sequence-1037`, `flash-packages`, `release-host`, `feed`, `feed-wirelog`, `feed-restart`, `wizard`, `tmg4-wizard`, `tmg4-wizard-1037`, `ios1021-full-guard`, `ios1021-full-edge`, `ios1037-full-guard`, `ios1037-full-edge`, `phone-ota-gate` and `firmware-export`. `flash-sequence-1021` replays the request order recorded during the TMG12 flash of 2026-11-15, with TMG17's sizes. The lock page and its commands are in the `glasses-lock` group. The guard sweeps are compared with digests pinned in `test.py`.
 
 Run the packager tests with `node --test package.test.mjs`.
 
@@ -206,7 +213,7 @@ Run from the repo root:
 
 ```bash
 bash scripts/repro-check.sh --apple-ai --wire-log   # the flags of a packaged build
-bash scripts/repro-check.sh                         # defaults: --host 1021-full; also --host 1021, --release cN, --rev <commit>
+bash scripts/repro-check.sh                         # defaults: --host 1021-full; also --host 1021 or 1037-full, --release cN, --rev <commit>
 ```
 
 The script builds one commit twice: once from a `git archive` export (no git) and once from a temporary `git worktree` at a path of another length. Both go through `turbo-package.sh --build-only`. It then compares the unsigned `TurboIOPrivateAddon.dylib`, and with `--apple-ai` also `TurboAppleAI.dylib`, byte for byte, and fails on any difference. It builds only committed content, copies the private bootstrap sources from `$TURBO_INPUTS/private-backup/ios107` after their SHA-256 check, signs nothing and touches no device. It is not a gate stage: run it once before a release.
