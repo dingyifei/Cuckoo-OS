@@ -512,6 +512,21 @@ test('no starter, hook or private start value runs without its name',()=>{
  assert.match(load,/\n            TIOStartExperimentalOTAFeedIfMarked\(\);\n/);assert.match(load,/\n            PollEntry\(50\);\n/);
  assert.match(load,/appendFormat:@"features=%@; cuckooCalls=%@; unknownCalls=%@\\n",TIOFeatureNamesOn\(\),traffic\[@"cuckooCalls"\],traffic\[@"unknownCalls"\]\]/);
 });
+// No host test links AssistantAudio.m (AVAudioSession); its rules are in AssistantAudioTests.m. The order of the release, the
+// two ways out of a speech that finds no audio route and the host of all volume-key parts are pinned here: 1.0.37 alone.
+test('a released assistant session goes back to SoloAmbient, and a running volume-key driver keeps its session, on 1.0.37 alone',()=>{
+ const audio=fs.readFileSync(new URL('./AssistantAudio.m',import.meta.url),'utf8');
+ assert.match(audio,/\nstatic BOOL KeysGiveUp\(void\) \{return \[TIOHostProfile\(\) isEqual:TIO_HOST_PROFILE_1037_FULL\];\}\n/);
+ const at=audio.indexOf('\nstatic void Fire(void) {'),fire=audio.slice(at,audio.indexOf('\n}\n',at));assert.ok(at>0);
+ const release=fire.indexOf('[session setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation'),rest=fire.indexOf('BOOL rest=KeysGiveUp()&&TIOAARests(fire,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session))&&\n        [session setCategory:AVAudioSessionCategorySoloAmbient mode:AVAudioSessionModeDefault options:0 error:nil];');
+ assert.ok(release>0&&rest>release);assert.equal(audio.split('AVAudioSessionCategorySoloAmbient').length,2);
+ assert.equal(audio.split('atomic_load(&CallActive),VolumeKeysOn(),').length,3); // the stock player and our own speech
+ assert.ok(audio.includes('Class keys=KeysGiveUp()?NSClassFromString(@"Runner.VolumeKeyInterceptor"):Nil;'));assert.ok(audio.includes('\n    if(listen)OriginalKeyListen='));
+ const from=audio.indexOf('\nTIOAssistantSpeech TIOAssistantAudioSpeechBegin('),speech=audio.slice(from,audio.indexOf('\n}\n',from));assert.ok(from>0);
+ const found=speech.indexOf('NSString *category=session.category,*mode=session.mode;AVAudioSessionCategoryOptions options=session.categoryOptions;'),set=speech.indexOf('if(took&&!SetOurs(session,&categoryError))');
+ assert.ok(found>0&&set>found);assert.ok(speech.includes('if(KeysGiveUp()&&TIOAAPutsBack(took,Turn.owned,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session)))\n            [session setCategory:category mode:mode options:options error:nil];'));
+ assert.equal(speech.split('return noAudio();').length,3);assert.equal(speech.split('return TIOAssistantSpeechNoAudio;').length,2); // both ways out
+});
 // C40: a host with one flat list (download-only, 1.0.37) has no way to a page that is not in it. ResearchCatalogTests.m pins the list;
 // here: the panel asks for it, and opening by key checks it before any screen is made.
 test('flat list hosts: no tiles, no gear, and only a row of the list opens',()=>{

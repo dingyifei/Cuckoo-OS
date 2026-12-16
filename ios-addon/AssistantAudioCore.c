@@ -7,9 +7,10 @@ bool TIOAASessionInUse(TIOAASession s) {
     return !(s.defaultMode && s.options == TIOAAStockPlayerOptions);
 }
 
-TIOAAReason TIOAAEligibility(bool enabled, bool wakeRecent, bool callActive, TIOAASession s) {
+TIOAAReason TIOAAEligibility(bool enabled, bool wakeRecent, bool callActive, bool volumeKeys, TIOAASession s) {
     if (!enabled) return TIOAAReasonOff;
     if (callActive) return TIOAAReasonCall;
+    if (volumeKeys) return TIOAAReasonVolumeKeys;
     if (TIOAASessionInUse(s)) return TIOAAReasonSessionInUse;
     if (!wakeRecent) return TIOAAReasonNoWake;
     return TIOAAEligible;
@@ -93,12 +94,21 @@ TIOAAFire TIOAAOnTimer(TIOAATurn *t, bool callActive, TIOAASession s) {
     return TIOAAFireRelease;
 }
 
+bool TIOAARests(TIOAAFire f, double playerQuiet, TIOAASession s) {
+    return f == TIOAAFireRelease && playerQuiet >= TIOAAEndSeconds && TIOAAStillOurs(true, s);
+}
+
+bool TIOAAPutsBack(bool took, bool owned, double playerQuiet, TIOAASession s) {
+    return took && !owned && playerQuiet >= TIOAAEndSeconds && TIOAAStillOurs(true, s);
+}
+
 const char *TIOAAReasonName(TIOAAReason r) {
     switch (r) {
     case TIOAAEligible: return "eligible";
     case TIOAAReasonOff: return "off";
     case TIOAAReasonNoWake: return "noWake";
     case TIOAAReasonCall: return "call";
+    case TIOAAReasonVolumeKeys: return "volumeKeys";
     case TIOAAReasonSessionInUse: return "sessionInUse";
     }
     return "?";

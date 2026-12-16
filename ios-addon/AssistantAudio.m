@@ -3,6 +3,7 @@
 // (other audio may resume). Rules and the turn model: AssistantAudioCore.h. Static evidence for the stock player:
 // decomp si/carplay-audio-1.0.21/FINDINGS.md. What happens in a car is not established until the owner's car test.
 #import "AssistantAudio.h"
+#import "HostCompatibility.h"
 #import <AVFAudio/AVFAudio.h>
 #import <CallKit/CallKit.h>
 #import <objc/runtime.h>
@@ -69,6 +70,22 @@ static void WatchCalls(void) {
         [watch.observer setDelegate:watch queue:dispatch_get_main_queue()];[watch update];});
 }
 
+// ---- the teleprompter's volume keys on RayNeo AI 1.0.37 ----
+// Its Runner.SystemVolumeDriver starts from Ambient, SoloAmbient or a mixable session. On our Playback with no options
+// it gives up without an error, and every later try meets the same session. 1.0.21 sets Ambient whatever it finds, so
+// nothing here runs there.
+static BOOL KeysGiveUp(void) {return [TIOHostProfile() isEqual:TIO_HOST_PROFILE_1037_FULL];}
+static __weak id KeyInterceptor;   // the Runner.VolumeKeyInterceptor that last got a listener
+static id (*OriginalKeyListen)(id,SEL,id,id);
+static id KeyListenHook(id self,SEL cmd,id arguments,id sink) {KeyInterceptor=self;return OriginalKeyListen(self,cmd,arguments,sink);}
+// Swift Bools, one byte each. The interceptor keeps the driver on while both are set (its reconcile()): the first is
+// setEnabled on venus/volume_key, the second an open venus/volume_key_events stream.
+static BOOL KeyFlag(id keys,const char *name) {
+    Ivar flag=class_getInstanceVariable([keys class],name);
+    return flag&&*((const uint8_t *)(__bridge const void *)keys+ivar_getOffset(flag))==1;
+}
+static BOOL VolumeKeysOn(void) {id keys=KeyInterceptor;return keys&&KeyFlag(keys,"requestedByDart")&&KeyFlag(keys,"hasListener");}
+
 // ---- wire log (wire-log builds only): session state as port types and flags, never port names or identifiers ----
 #if TIO_WIRE_LOG
 static NSArray *PortTypes(NSArray<AVAudioSessionPortDescription *> *ports) {
@@ -124,7 +141,10 @@ static void Fire(void) {
     NSError *error=nil;BOOL ok=YES;
     if(fire==TIOAAFireRelease)ok=[session setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:&error];
     else if(fire==TIOAAFireRetry)Arm(TIOAATimerFallback);
-    if(fire!=TIOAAFireNothing)Note(@"release",@{@"fire":@(TIOAAFireName(fire)),@"ok":@(ok),@"error":@(error.code)});
+    // Also after a NO: with a player still running iOS deactivates the session all the same and only reports it as busy.
+    BOOL rest=KeysGiveUp()&&TIOAARests(fire,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session))&&
+        [session setCategory:AVAudioSessionCategorySoloAmbient mode:AVAudioSessionModeDefault options:0 error:nil];
+    if(fire!=TIOAAFireNothing)Note(@"release",@{@"fire":@(TIOAAFireName(fire)),@"ok":@(ok),@"error":@(error.code),@"rest":@(rest)});
 }
 // Moves the turn on the main queue. Wake, player and response events also refresh the wake window.
 static void Watch(void);
@@ -184,7 +204,7 @@ static BOOL CreateHook(id self,SEL cmd,id argument) {
     PlayerEvent();
     AVAudioSession *session=AVAudioSession.sharedInstance;
     TIOAASession before=Snapshot(session);
-    TIOAAReason reason=TIOAAEligibility(TIOAssistantAudioPausesMusic(),TIOAAWakeRecent(Uptime(),atomic_load(&LastActivity)),atomic_load(&CallActive),before);
+    TIOAAReason reason=TIOAAEligibility(TIOAssistantAudioPausesMusic(),TIOAAWakeRecent(Uptime(),atomic_load(&LastActivity)),atomic_load(&CallActive),VolumeKeysOn(),before);
     if(reason!=TIOAAEligible){
         BOOL result=OriginalCreate(self,cmd,argument);
         Step(TIOAAEventCreate,NO,@{@"reason":@(TIOAAReasonName(reason))});
@@ -230,6 +250,8 @@ BOOL TIOAssistantAudioInstall(void) {
         destroy=class_getInstanceMethod(player,NSSelectorFromString(@"onDestroy"));
     // The method on the shared session's own class (a private subclass would override AVAudioSession's).
     Method category=class_getInstanceMethod(object_getClass(AVAudioSession.sharedInstance),@selector(setCategory:withOptions:error:));
+    Class keys=KeysGiveUp()?NSClassFromString(@"Runner.VolumeKeyInterceptor"):Nil;
+    Method listen=class_getInstanceMethod(keys,NSSelectorFromString(@"onListenWithArguments:eventSink:"));
     NSString *failure=!player?@"RayNeoAudioPlayerAdapterImpl missing":
         !Signature(create,3,"Bc",@[@"@"])?@"onCreate: missing or signature mismatch":
         !Signature(start,2,"Bc",@[])?@"onStart missing or signature mismatch":
@@ -237,7 +259,9 @@ BOOL TIOAssistantAudioInstall(void) {
         !Signature(sendFinish,2,"Bc",@[])?@"onSendFinish missing or signature mismatch":
         !Signature(drained,2,"v",@[])?@"handleBufferQueueDrained missing or signature mismatch":
         !Signature(destroy,2,"Bc",@[])?@"onDestroy missing or signature mismatch":
-        !Signature(category,5,"Bc",@[@"@",@"Q",@"^"])?@"AVAudioSession setCategory:withOptions:error: missing or signature mismatch":nil;
+        !Signature(category,5,"Bc",@[@"@",@"Q",@"^"])?@"AVAudioSession setCategory:withOptions:error: missing or signature mismatch":
+        KeysGiveUp()&&(!Signature(listen,4,"@",@[@"@",@"@"])||!class_getInstanceVariable(keys,"requestedByDart")||!class_getInstanceVariable(keys,"hasListener"))?
+            @"Runner.VolumeKeyInterceptor missing or different":nil;
     if(failure){InstallState=[@"not installed: " stringByAppendingString:failure];return NO;}
     WatchCalls();
     OriginalSetCategory=(void *)method_setImplementation(category,(IMP)SetCategoryHook);
@@ -247,6 +271,7 @@ BOOL TIOAssistantAudioInstall(void) {
     OriginalSendFinish=(void *)method_setImplementation(sendFinish,(IMP)SendFinishHook);
     OriginalDrained=(void *)method_setImplementation(drained,(IMP)DrainedHook);
     OriginalDestroy=(void *)method_setImplementation(destroy,(IMP)DestroyHook);
+    if(listen)OriginalKeyListen=(void *)method_setImplementation(listen,(IMP)KeyListenHook);
 #if TIO_WIRE_LOG
     WatchSessionNotifications();
 #endif
@@ -259,14 +284,22 @@ NSString *TIOAssistantAudioInstallState(void) {return InstallState;}
 TIOAssistantSpeech TIOAssistantAudioSpeechBegin(BOOL (^routeOK)(void)) {
     WatchCalls();
     AVAudioSession *session=AVAudioSession.sharedInstance;
-    TIOAAReason reason=TIOAAEligibility(TIOAssistantAudioPausesMusic(),true,atomic_load(&CallActive),Snapshot(session));
+    TIOAAReason reason=TIOAAEligibility(TIOAssistantAudioPausesMusic(),true,atomic_load(&CallActive),VolumeKeysOn(),Snapshot(session));
     if(reason!=TIOAAEligible){Note(@"speech.unmanaged",@{@"reason":@(TIOAAReasonName(reason))});return TIOAssistantSpeechUnmanaged;}
     NSError *categoryError=nil,*activationError=nil;
-    if(!OursShape(Snapshot(session))&&!SetOurs(session,&categoryError)){
+    NSString *category=session.category,*mode=session.mode;AVAudioSessionCategoryOptions options=session.categoryOptions;
+    BOOL took=!OursShape(Snapshot(session));
+    if(took&&!SetOurs(session,&categoryError)){
         Note(@"speech.unmanaged",@{@"categoryError":@(categoryError.code)});return TIOAssistantSpeechUnmanaged;}
+    // Nothing will play and no release comes: on 1.0.37 the session gets back what it had (our shape stops the volume keys).
+    TIOAssistantSpeech (^noAudio)(void)=^TIOAssistantSpeech{
+        if(KeysGiveUp()&&TIOAAPutsBack(took,Turn.owned,Uptime()-atomic_load(&LastPlayerEvent),Snapshot(session)))
+            [session setCategory:category mode:mode options:options error:nil];
+        return TIOAssistantSpeechNoAudio;
+    };
     // The route is read after the category is set, before anything is activated.
-    if(routeOK&&!routeOK()){Note(@"speech.noRoute",nil);return TIOAssistantSpeechNoAudio;}
-    if(![session setActive:YES error:&activationError]){Note(@"speech.noRoute",@{@"activationError":@(activationError.code)});return TIOAssistantSpeechNoAudio;}
+    if(routeOK&&!routeOK()){Note(@"speech.noRoute",nil);return noAudio();}
+    if(![session setActive:YES error:&activationError]){Note(@"speech.noRoute",@{@"activationError":@(activationError.code)});return noAudio();}
     Step(TIOAAEventSpeechBegin,YES,nil);
     return TIOAssistantSpeechManaged;
 }

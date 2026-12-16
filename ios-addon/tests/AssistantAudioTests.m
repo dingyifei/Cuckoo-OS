@@ -29,13 +29,33 @@ static void Rules(void) {
     assert(!TIOAASessionInUse(S(TIOAACategoryOther, true, 0x1)));                 // Ambient from the volume-key driver, H1
 
     // Eligibility: the setting first, then a call, then the session, then the wake window.
-    assert(TIOAAEligibility(false, true, true, S(TIOAACategoryRecord, true, 0)) == TIOAAReasonOff);
-    assert(TIOAAEligibility(true, true, true, StockPlayer) == TIOAAReasonCall);
-    assert(TIOAAEligibility(true, false, false, S(TIOAACategoryPlayAndRecord, true, 0x8)) == TIOAAReasonSessionInUse);
-    assert(TIOAAEligibility(true, false, false, StockPlayer) == TIOAAReasonNoWake);
-    assert(TIOAAEligibility(true, true, false, StockPlayer) == TIOAAEligible);
-    assert(TIOAAEligibility(true, true, false, Ours) == TIOAAEligible);
-    assert(TIOAAEligibility(true, true, false, S(TIOAACategoryOther, true, 1)) == TIOAAEligible);
+    assert(TIOAAEligibility(false, true, true, false, S(TIOAACategoryRecord, true, 0)) == TIOAAReasonOff);
+    assert(TIOAAEligibility(true, true, true, false, StockPlayer) == TIOAAReasonCall);
+    assert(TIOAAEligibility(true, false, false, false, S(TIOAACategoryPlayAndRecord, true, 0x8)) == TIOAAReasonSessionInUse);
+    assert(TIOAAEligibility(true, false, false, false, StockPlayer) == TIOAAReasonNoWake);
+    assert(TIOAAEligibility(true, true, false, false, StockPlayer) == TIOAAEligible);
+    assert(TIOAAEligibility(true, true, false, false, Ours) == TIOAAEligible);
+    assert(TIOAAEligibility(true, true, false, false, S(TIOAACategoryOther, true, 1)) == TIOAAEligible);
+
+    // The teleprompter's volume keys are on (RayNeo AI 1.0.37): no session is taken, whatever its shape. The driver runs
+    // under Playback with MixWithOthers, and after one stock answer under the player's own 0x29.
+    const TIOAASession driver = S(TIOAACategoryPlayback, true, 0x1);
+    assert(TIOAAEligibility(true, true, false, true, driver) == TIOAAReasonVolumeKeys && TIOAAEligibility(true, true, false, true, StockPlayer) == TIOAAReasonVolumeKeys);
+    assert(TIOAAEligibility(true, true, false, false, driver) == TIOAAEligible && TIOAAEligibility(false, true, false, true, driver) == TIOAAReasonOff);
+    assert(!strcmp(TIOAAReasonName(TIOAAReasonVolumeKeys), "volumeKeys"));
+
+    // After a release the session goes back to SoloAmbient only if it still has our shape, and not while the next answer
+    // is taking it. No other outcome of the timer touches it.
+    assert(TIOAARests(TIOAAFireRelease, TIOAAEndSeconds, Ours) && TIOAARests(TIOAAFireRelease, 600, Ours));
+    assert(!TIOAARests(TIOAAFireRelease, 0.1, Ours));
+    assert(!TIOAARests(TIOAAFireRelease, 600, driver) && !TIOAARests(TIOAAFireRelease, 600, StockPlayer) && !TIOAARests(TIOAAFireRelease, 600, S(TIOAACategoryPlayAndRecord, true, 0x4)));
+    assert(!TIOAARests(TIOAAFireNothing, 600, Ours) && !TIOAARests(TIOAAFireDisown, 600, Ours) && !TIOAARests(TIOAAFireRetry, 600, Ours));
+
+    // Our own speech found nowhere to play: only the attempt that set our shape puts the session back, and not under an
+    // answer that owns it or is just taking it.
+    assert(TIOAAPutsBack(true, false, TIOAAEndSeconds, Ours) && TIOAAPutsBack(true, false, 600, Ours));
+    assert(!TIOAAPutsBack(false, false, 600, Ours) && !TIOAAPutsBack(true, true, 600, Ours) && !TIOAAPutsBack(true, false, 0.1, Ours));
+    assert(!TIOAAPutsBack(true, false, 600, driver) && !TIOAAPutsBack(true, false, 600, StockPlayer));
 
     // The wake window: 180 s from the last activity; never before any, never for a clock that went back.
     assert(!TIOAAWakeRecent(100, 0));

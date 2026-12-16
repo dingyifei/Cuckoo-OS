@@ -42,6 +42,8 @@ HOOKED = [
     (R, 'RayNeoAudioPlayerAdapterImpl', '-', 'onSendFinish', 'B16@0:8', ('Bc', []), 'AssistantAudio.m'),
     (R, 'RayNeoAudioPlayerAdapterImpl', '-', 'handleBufferQueueDrained', 'v16@0:8', ('v', []), 'AssistantAudio.m'),
     (R, 'RayNeoAudioPlayerAdapterImpl', '-', 'onDestroy', 'B16@0:8', ('Bc', []), 'AssistantAudio.m'),
+    # The teleprompter's volume keys (AssistantAudio.m, hooked on 1.0.37 only).
+    (R, 'Runner.VolumeKeyInterceptor', '-', 'onListenWithArguments:eventSink:', '@32@0:8@16@?24', ('@', ['@', '@']), 'AssistantAudio.m'),
     (F, 'FlutterEngine', '-', 'sendOnChannel:message:binaryReply:', 'v40@0:8@16@24@?32', ('v', ['@', '@', '@']), 'DownloadOnlySafety.m'),
     (F, 'FlutterEngine', '-', 'setMessageHandlerOnChannel:binaryMessageHandler:', 'q32@0:8@16@?24', ('vqlQ', ['@', '@']), 'WireLog.m'),
     (F, 'FlutterEngine', '-', 'setMessageHandlerOnChannel:binaryMessageHandler:taskQueue:', 'q40@0:8@16@?24@32', ('vqlQ', ['@', '@', '@']), 'WireLog.m'),

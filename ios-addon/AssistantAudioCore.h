@@ -45,6 +45,7 @@ typedef enum {
     TIOAAReasonOff,              // the setting is off: stock behaviour
     TIOAAReasonNoWake,           // no assistant wake in the last TIOAAWakeWindowSeconds
     TIOAAReasonCall,             // a phone call is active
+    TIOAAReasonVolumeKeys,       // the teleprompter reads the volume keys through this session (RayNeo AI 1.0.37)
     TIOAAReasonSessionInUse,     // captions, a recorder, Agora or the phone-mic (mock/local) path holds the session
 } TIOAAReason;
 
@@ -55,8 +56,9 @@ typedef enum {
 bool TIOAASessionInUse(TIOAASession s);
 
 // Whether an answer (the stock player's onCreate:, or our own spoken answer) gets the Playback handling.
-// wakeRecent is ignored for our own speech (pass true).
-TIOAAReason TIOAAEligibility(bool enabled, bool wakeRecent, bool callActive, TIOAASession s);
+// wakeRecent is ignored for our own speech (pass true). volumeKeys: the stock volume-key driver is on. The session's
+// shape cannot tell that: it runs under Playback with MixWithOthers as well as under the stock player's 0x29.
+TIOAAReason TIOAAEligibility(bool enabled, bool wakeRecent, bool callActive, bool volumeKeys, TIOAASession s);
 
 // An assistant wake or player event in the last 180 s (refreshed by every turn event, so a multi-round dialog stays inside).
 #define TIOAAWakeWindowSeconds 180.0
@@ -118,6 +120,16 @@ typedef enum {
     TIOAAFireRetry,              // a call is active: never deactivate during a call, try again in TIOAAFallbackSeconds
 } TIOAAFire;
 TIOAAFire TIOAAOnTimer(TIOAATurn *t, bool callActive, TIOAASession s);
+
+// Whether the released session goes back to SoloAmbient (RayNeo AI 1.0.37: its volume-key driver gives up on the
+// Playback with no options we would leave). s is read after the release: someone else's session stays as it is.
+// playerQuiet: seconds since the stock player's last event. Less than the release delay means that the next answer is
+// just taking the same shape on the player's thread; that answer's own release puts the session back.
+bool TIOAARests(TIOAAFire f, double playerQuiet, TIOAASession s);
+
+// Whether our own speech that found nowhere to play puts the session back as it found it (RayNeo AI 1.0.37, same reason).
+// took: this attempt set our shape. An owned turn has its own release; playerQuiet and s as above.
+bool TIOAAPutsBack(bool took, bool owned, double playerQuiet, TIOAASession s);
 
 const char *TIOAAReasonName(TIOAAReason r);
 const char *TIOAAEventName(TIOAAEvent e);
