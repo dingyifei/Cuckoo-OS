@@ -37,6 +37,7 @@ static NSString *TMPlayerTrackKey(NSDictionary *state){
  BOOL _resumePending,_lyricsEnabled,_coverLoading,_lyricsLoading;
  BOOL _demo;   // the test bench's fake song is up: the feed is not followed
  BOOL _fromGlasses;   // the song on the page is the glasses' feed
+ BOOL _closedByWearer;   // closed with the glasses' back key, and not opened again there or with "Show on glasses" since
  NSArray *_feedIdentity;BOOL _stateDue;   // _stateDue: the feed has a new song without its own position yet (syncGlassesSource)
  NSUInteger _lyricsRetryTicket;NSTimeInterval _lyricsRetryAt;
  // Album covers for a glasses song (CoverLookup.h): asked once per ticket (AMS sends many updates per song), one retry.
@@ -89,6 +90,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   _bridge.command=^(NSDictionary *q){
    TMPlayer *s=weak;if(!s)return;
    unsigned event=[q[@"event"] unsignedIntValue];s->_request=[q[@"request"] unsignedIntValue];
+   // A page that closes by itself (folded glasses, another page on top) sends no event today; firmware that tells gives another result.
+   s->_closedByWearer=event==TM_VIEW_CLOSED&&[q[@"result"] unsignedIntValue]==TM_OK;
    if(event==TM_VIEW_CLOSED){++s->_viewRevision;s->_resumePending=NO;return;}
    // Where a lens key goes: the test bench's demo song; RESUME opens the page; a song from the glasses (any app) goes back to the
    // glasses as an AMS Remote Command; on the empty page PLAY shows the page again and the other keys do nothing.
@@ -149,7 +152,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (NSInteger)mode{return _mode;}
 - (void)setMode:(NSInteger)value{_mode=MAX(0,MIN(2,value));[NSUserDefaults.standardUserDefaults setInteger:_mode forKey:@"TurboMusicDisplayModeV1"];}
 - (BOOL)glasses{return _glasses;}
-- (void)setGlasses:(BOOL)value{_glasses=value;[NSUserDefaults.standardUserDefaults setBool:value forKey:@"TurboMusicGlassesV1"];if(value){[_bridge recover];[self showOnGlasses];}else [self hideGlasses];}
+- (void)setGlasses:(BOOL)value{_glasses=value;_closedByWearer=NO;[NSUserDefaults.standardUserDefaults setBool:value forKey:@"TurboMusicGlassesV1"];if(value){[_bridge recover];[self showOnGlasses];}else [self hideGlasses];}
 - (BOOL)panelVisible{return _panelVisible;}
 - (void)setPanelVisible:(BOOL)value{_panelVisible=value;if(value)[self refreshNow];}
 - (BOOL)covers{return [NSUserDefaults.standardUserDefaults boolForKey:TMMusicCoversKey];}
@@ -298,7 +301,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  if(!changed&&refined&&duration&&!_cover&&!_coverLoading&&_coverTriedTicket==_ticket&&!(_coverRetryAt&&_coverRetryTicket==_ticket))
   [self fetchGlassesCover:YES searches:NO];
  else [self fetchGlassesCover:NO];
- BOOL resumed=[self finishResume];if(changed&&_glasses&&!resumed&&[self songMayOpen])[self showOnGlasses];
+ BOOL resumed=[self finishResume];if(changed&&_glasses&&!_closedByWearer&&!resumed&&[self songMayOpen])[self showOnGlasses];
  else if(!changed&&drifted)[_bridge changed];
 }
 // The lrclib path with the glasses' title, artist, album and duration.

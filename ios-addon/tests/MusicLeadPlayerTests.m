@@ -142,9 +142,19 @@ int main(void){@autoreleasepool{
  Uptime+=30;[bridge changed];[bridge changed];CHECK(Sent()==93000&&player.position==90);
  player.lyricsLead=500;CHECK(Sent()==90500);
 
- // The page is closed: nothing is asked of the bridge. The next OPEN has the new lead.
- Active=NO;at=Count();player.lyricsLead=1000;CHECK(Only(at,0,0)&&Sent()==90500);
+ // Closed with the glasses' back key: a new song does not open the page.
+ void(^closed)(unsigned)=^(unsigned result){Active=NO;bridge.command(@{@"event":@(TM_VIEW_CLOSED),@"result":@(result),@"request":@6});};
+ closed(TM_OK);at=Count();Publish(@"Song A2",1000,200000,YES);CHECK(Opens==at.opens&&Reopens==at.reopens&&[player.song[@"name"] isEqual:@"Song A2"]);
+ Publish(@"Song A",90000,200000,NO);CHECK(Opens==at.opens&&Reopens==at.reopens);Land(Synced(),@"synced");
+ // Nor is anything asked of the bridge for the lead. Opening Music on the glasses shows the page, with the new lead.
+ at=Count();player.lyricsLead=1000;CHECK(Only(at,0,0)&&Sent()==90500);
  bridge.command(@{@"event":@(TM_RESUME),@"request":@7});CHECK(Only(at,1,0)&&Sent()==91000);
+ // From then on the next song opens it again. So it does on a page that closed by itself: without a word (folded glasses, a navigation, a
+ // start of the app) or with a result that says so.
+ Active=NO;at=Count();Publish(@"Song A3",1000,200000,YES);CHECK(Opens==at.opens+1);
+ closed(TM_BUSY);at=Count();Publish(@"Song A4",1000,200000,YES);CHECK(Opens==at.opens+1);
+ // "Show on glasses" turned on opens the page, and the next song does again.
+ closed(TM_OK);at=Count();player.glasses=YES;CHECK(Only(at,1,0));Active=NO;at=Count();Publish(@"Song A5",1000,200000,YES);CHECK(Opens==at.opens+1);
 
  // A song change while a tap on the stepper still waits: the new song opens once, with the lead as it was, and the settled tap
  // is one clock packet after it.
