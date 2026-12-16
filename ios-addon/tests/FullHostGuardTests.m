@@ -282,12 +282,15 @@ int main(int argc,char **argv){@autoreleasepool{
         for(NSNumber *mode in @[@1,@2,@3,@4])assert(!Allowed(Frame(4,@{@"Mode":mode},nil),@"fixture-peer"));
         AuthorizeRefused(NotHost);
     }
-    // C40 stop 3: a RayNeo AI version the guard does not know (another version and build, no markers, another image:
-    // 1.0.37 today) is neither host, and in every build, whatever its flags, it gets the download-only refusal: the
+    // C40 stop 3: a RayNeo AI version the guard does not know (another version and build, no markers, another image)
+    // is neither host, and in every build, whatever its flags, it gets the download-only refusal: the
     // empty version query passes, every other business-9 frame and every OTA file call is refused, other businesses
     // pass. Authorization is refused at the host check, and the stops name the host.
-    for(NSArray *vb in @[@[TFH_NEAR_VERSION,TFH_NEAR_BUILD],@[@"1.0.37",@"1"]]){
+    // 9.9.9 build 1 stands for a version no build knows: the first assert in the loop fails once it is on the known list
+    // (TIOHostDownloadOnlyUUID), so this test cannot go on with a host that has become known.
+    for(NSArray *vb in @[@[TFH_NEAR_VERSION,TFH_NEAR_BUILD],@[@"9.9.9",@"1"]]){
         Host=@{@"CFBundleIdentifier":@"com.rayneo.venus.pub",@"CFBundleShortVersionString":vb[0],@"CFBundleVersion":vb[1]};
+        assert(!TIOHostDownloadOnlyUUID(Host));
         Image=FakeImage(@"00000000-0000-0000-0000-000000000004");
         assert(!TIOOTAFullHost()&&!TIOOTADownloadOnlyHost()&&TIOOTARayNeoHost()&&!TIOOTAKnownHost());AuthorizeRefused(NotHost);
         assert(Allowed(Frame(1,nil,nil),@"fixture-peer"));assert(!Allowed(Frame(2,nil,nil),@"fixture-peer"));assert(!Allowed(Frame(11,nil,nil),@"fixture-peer"));
@@ -301,7 +304,7 @@ int main(int argc,char **argv){@autoreleasepool{
         assert(stops.count==1&&[stops[0][@"stop"] isEqual:@"host"]&&![TIOOTAFlashStatus()[@"knownHost"] boolValue]);
     }
     // Another app altogether (not RayNeo AI) is not guarded at all by a build without flashing, as before.
-    Host=@{@"CFBundleIdentifier":@"com.example.other",@"CFBundleShortVersionString":@"1.0.37",@"CFBundleVersion":@"1"};
+    Host=@{@"CFBundleIdentifier":@"com.example.other",@"CFBundleShortVersionString":@"9.9.9",@"CFBundleVersion":@"1"};
     assert(!TIOOTARayNeoHost());assert(Allowed(Frame(4,@{@"Mode":@2},nil),@"fixture-peer")==!TIOOTAFlashBuild());
     Host=full;Image=pinned;
     // The export panel's guard row: no flash authorization open, so the gate row is locked.

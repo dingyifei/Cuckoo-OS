@@ -389,7 +389,7 @@ BOOL TIOOTAFullHost(void){
 }
 // The RayNeo AI app, any version (the bundle identifier only).
 BOOL TIOOTARayNeoHost(void){return [NSBundle.mainBundle.infoDictionary[@"CFBundleIdentifier"] isEqual:@"com.rayneo.venus.pub"];}
-// A host whose OTA guard profile this build knows: the download-only or the full 1.0.21 host.
+// A host whose OTA guard profile this build knows: a download-only host (1.0.21/1 or 1.0.37/557) or the full 1.0.21 host.
 BOOL TIOOTAKnownHost(void){return TIOOTADownloadOnlyHost()||TIOOTAFullHost();}
 // ---- the C40 stops, checked before the download window opens and again at authorization ----
 static NSArray<NSDictionary *> *LastStops;
@@ -466,7 +466,7 @@ BOOL TIOOTAFlashBlockCallSnapshot(id call,NSDictionary **teleprompter){
     if(TIOOTADownloadOnlyHost())return DownloadOnlyBlock(call,teleprompter);
     // The full host takes the path below in every build; any other build only when it is a flash build.
     BOOL full=TIOOTAFullHost();
-    // C40 stop 3: a RayNeo AI version the guard does not know (neither 1.0.21 profile; 1.0.37 today) gets the
+    // C40 stop 3: a RayNeo AI version the guard does not know (neither 1.0.21/1 nor 1.0.37/557) gets the
     // download-only refusal in every build, whatever its TIO_* flags: business 9 but the empty version query, and
     // every OTA file call but the stock teleprompter send, are refused.
     if(!full&&TIOOTARayNeoHost())return DownloadOnlyBlock(call,teleprompter);
