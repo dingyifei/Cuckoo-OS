@@ -119,6 +119,24 @@ int main(int argc,char **argv){@autoreleasepool{
   NSDictionary *inactive=@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"test-peer",@"businessId":@15,@"payload":pb}};assert([s consume:inactive]);assert(s.failed&&s.sessionGone);}
  s=[[TNVSession alloc]initWithDevice:@"test-peer" session:61 clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;} cleanup:nil];
  assert([s start:Frame(90) always:NO]);submit(YES,@"link");[s disconnect];assert(s.failed&&!s.sessionGone);
+ // The link is reported down while a route runs.
+ {__block BOOL down=NO;__block unsigned n=0;
+  TNVSession *(^Make)(uint32_t)=^(uint32_t sid){TNVSession *k=[[TNVSession alloc]initWithDevice:@"test-peer" session:sid clock:^{return now;} sender:^(NSData *b,NSString *t,TNVSubmitted done){wire=b;task=t;submit=done;n++;} cleanup:nil];k.linkDown=^{return down;};return k;};
+  void(^Settle)(TNVSession *,NSString *)=^(TNVSession *k,NSString *native){submit(YES,native);[k consume:Ack(wire,0)];[k consume:File(native)];assert(!k.busy);};
+  // Nothing under way: the session ends at the next pump, not one file goes into the dead link for a minute, and a new session may start at once.
+  s=Make(80);assert([s start:Frame(90) always:NO]);Settle(s,@"drop-1");
+  down=YES;now+=0.05;[s pump];assert(s.failed&&!s.active&&!s.busy&&s.replaceable&&!s.sessionGone);
+  for(int i=0;i<1200;i++){now+=0.05;[s offer:Frame(89-i%60)];[s pump];}assert(n==1);
+  // The trip ends while the glasses are away: its one STOP waits, and goes once the link has been back for 2 s.
+  [s stop];now+=0.05;[s pump];assert(n==1);down=NO;now+=0.05;[s pump];now+=1.8;[s pump];assert(n==1);
+  now+=0.2;[s pump];assert(n==2&&((const uint8_t *)wire.bytes)[5]==TN_STOP);Settle(s,@"drop-2");assert(!s.active);for(int i=0;i<200;i++){now+=0.05;[s pump];}assert(n==2);
+  // A file was under way: the link is back soon, but the next session still waits for that file's result, or for the bound.
+  s=Make(81);assert([s start:Frame(90) always:NO]&&n==3);submit(YES,@"lost-1");down=YES;now+=0.05;[s pump];NSTimeInterval at=now;
+  assert(s.failed&&s.busy&&!s.replaceable);down=NO;now=at+TNVAbandonFileSeconds-0.1;[s pump];assert(!s.replaceable);now=at+TNVAbandonFileSeconds+0.01;assert(s.replaceable&&n==3);
+  s=Make(82);assert([s start:Frame(90) always:NO]);submit(YES,@"lost-2");down=YES;now+=0.05;[s pump];down=NO;now+=5;[s pump];assert(!s.replaceable);[s consume:File(@"lost-2")];assert(!s.busy&&s.replaceable&&n==4);
+  // A START asked for while the link reads as down goes on (that state may be wrong); a later drop ends it like any other.
+  down=YES;s=Make(83);assert([s start:Frame(90) always:NO]&&n==5);now+=0.05;[s pump];assert(s.active&&s.busy);Settle(s,@"down-1");assert(s.active);
+  now+=1.1;[s offer:Frame(80)];[s pump];assert(n==6);Settle(s,@"down-2");down=NO;now+=0.05;[s pump];assert(s.active);down=YES;now+=0.05;[s pump];assert(s.failed);}
  // native-navigation-status.json (TNVStatusFile). A two-hour trip pumped every 50 ms, its content changing every second, writes once every
  // TNVStatusFileSeconds (it used to be rewritten every second: 7200 times), and builds its content at most once a second. A failure, a new
  // session or a stop is written at once, and unchanged content is never written again.

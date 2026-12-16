@@ -133,8 +133,9 @@ NSString *TIONavTurnText(NSInteger icon);
 // no return, or refused at the trip's start (the music page was open). One attempt after seams.retryGaps[0] seconds, then
 // further apart, for as long as the trip runs. The same refusals make it wait; it never follows a "session is gone"
 // either. In the background it needs the location background mode, which is what keeps the app running there.
-// After a lost link it is often later than that: while the lost session's file has no result no START may go out, until
-// the file sender gives the file up or TNVAbandonFileSeconds (90 s) have passed since the failure. Nothing is tried while
+// After a lost link it can be later than that. The session ends when the link is reported down and sends nothing more, but a file that
+// was under way by then may be lost: while it has no result no START may go out, until the file sender gives the file up or
+// TNVAbandonFileSeconds (90 s) have passed since the failure. Nothing is tried while
 // the link is known to be down, and the next try is 2 s after it is back.
 // A start the user asked for (a new trip, Reconnect glasses) first closes the glasses' music page, which would refuse it, and
 // goes out 1 s after the page is gone (and once the STOP of a session it replaces is through). When it has not gone after 6 s the start is tried all the same and its refusal leaves the

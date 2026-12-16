@@ -108,6 +108,17 @@ int main(int argc,char **argv){@autoreleasepool{
  assert(TNVCanStart()&&TNVStart(Frame(90))&&Op(Last)==TN_START);Settle();assert(Active()&&!TNVPauseForOTA());
  EndSession();assert(TNVPauseForOTA());assert(![StatusFile()[@"fileLeftBehind"] boolValue]);
 
+ // The link drops with nothing under way: the session ends and no file follows it. The route may start again when the link is back.
+ Now+=1;assert(TNVStart(Frame(85)));Settle();unsigned files=Natives;Link=TIOProtocolLinkDown;
+ for(int i=0;i<600;i++){Now+=0.05;TNVOffer(Frame(84-i%60));TNVPump();}
+ assert(Natives==files&&Failed()&&!Active()&&!Busy()&&!TNVCanStart());
+ Link=TIOProtocolLinkUp;TNVPump();assert(TNVCanStart()&&TNVStart(Frame(60))&&Natives==files+1&&Op(Last)==TN_START);Settle();assert(Active());
+ // It drops with a file under way: no start before that file has its result, however long the link has been back (the fake takes one file at a time).
+ Now+=1.1;TNVOffer(Frame(50));TNVPump();assert(Last&&Op(Last)==TN_UPDATE);Spin();
+ {NSString *native=LastNative;Last=nil;Link=TIOProtocolLinkDown;Now+=0.05;TNVPump();assert(Failed()&&Busy());
+  Link=TIOProtocolLinkUp;Now+=60;TNVPump();assert(!TNVCanStart()&&!TNVStart(Frame(50))&&!Last);
+  assert(TNVConsume(FileEvent(native)));assert(!Busy()&&TNVCanStart()&&TNVPauseForOTA());}
+
  // A session fails on the 8 s deadline with its file unresolved. It blocks a new session for TNVAbandonFileSeconds and
  // keeps the answer NO meanwhile.
  Now+=1;assert(TNVStart(Frame(80))&&Op(Last)==TN_START);Spin();NSString *stuck=LastNative;Last=nil;

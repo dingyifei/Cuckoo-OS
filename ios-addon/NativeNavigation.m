@@ -98,6 +98,7 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  NSTimeInterval _deadline,_lastOffer,_lastCommit,_lastWire,_lastRefresh,_next;NSUInteger _count;unsigned _op;
  NSTimeInterval _yieldSince,_yieldHold;NSUInteger _yields;
  NSTimeInterval _failedAt;BOOL _gone;
+ BOOL _linkWasDown;NSTimeInterval _quietUntil;   // the link at the last look; no farewell before _quietUntil
 }
 - (instancetype)initWithDevice:(NSString *)device session:(uint32_t)sid clock:(NSTimeInterval(^)(void))clock sender:(void(^)(NSData *,NSString *,TNVSubmitted))sender cleanup:(void(^)(NSString *))cleanup{if(!device.length||!sid||!clock||!sender)return nil;if((self=[super init])){_device=[device copy];_sid=sid;_clock=[clock copy];_sender=[sender copy];_cleanup=[cleanup copy];_note=TIOText(@"尚未开始");}return self;}
 - (void)dealloc{free(_mirror);}
@@ -152,12 +153,12 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
  _extended=YES;_mapLatest=[map copy];_poseLatest=[pose copy];_poseAt=[at doubleValue];
  _speedLatest=Number(frame[@"tnrSpeed"],TNR_MAX_SPEED)?[frame[@"tnrSpeed"] unsignedIntValue]:0;
 }
-- (BOOL)start:(NSDictionary *)frame always:(BOOL)always{if(_seq||_active||self.busy||_failed)return NO;TNScene s;if(!TNVScene(frame,always,&s))return NO;[self mapOffer:frame];_source=[@[@"offline-replay",@"amap-simulation",@"amap-realtime",@"mapkit-simulation",@"mapkit-realtime"] containsObject:frame[@"tnrSource"]]?frame[@"tnrSource"]:@"unknown";_always=always;_latest=[NSData dataWithBytes:&s length:sizeof s];_lastOffer=_clock();_active=YES;_note=TIOText(@"正在请求自动打开原生导航");if(![self send:TN_START scene:_latest]){_active=NO;return NO;}return YES;}
+- (BOOL)start:(NSDictionary *)frame always:(BOOL)always{if(_seq||_active||self.busy||_failed)return NO;TNScene s;if(!TNVScene(frame,always,&s))return NO;[self mapOffer:frame];_source=[@[@"offline-replay",@"amap-simulation",@"amap-realtime",@"mapkit-simulation",@"mapkit-realtime"] containsObject:frame[@"tnrSource"]]?frame[@"tnrSource"]:@"unknown";_always=always;_latest=[NSData dataWithBytes:&s length:sizeof s];_lastOffer=_clock();_active=YES;_linkWasDown=self.linkDown&&self.linkDown();_note=TIOText(@"正在请求自动打开原生导航");if(![self send:TN_START scene:_latest]){_active=NO;return NO;}return YES;}
 - (void)offer:(NSDictionary *)frame{if(!_active||_stopping)return;[self mapOffer:frame];TNScene s;if(!TNVScene(frame,_always,&s)){[self stop];return;}_latest=[NSData dataWithBytes:&s length:sizeof s];_lastOffer=_clock();}
 - (void)setAlways:(BOOL)always{_always=always;if(_latest){NSMutableData *d=[_latest mutableCopy];((TNScene *)d.mutableBytes)->mode=always?TN_ALWAYS:TN_SMART;_latest=d;}}
 // After a failure the glasses still show the last frame; send one STOP once no native file is uncertain.
 - (void)farewell{
- if(!_wantFarewell||_farewell||!_failed||_fileBusy||_packet||_seq==UINT32_MAX||[self peerHolds])return;_farewell=YES;_failed=NO;_active=YES;_stopping=YES;
+ if(!_wantFarewell||_farewell||!_failed||_fileBusy||_packet||_seq==UINT32_MAX||_clock()<_quietUntil||[self peerHolds])return;_farewell=YES;_failed=NO;_active=YES;_stopping=YES;
  if(![self send:TN_STOP scene:nil]){_failed=YES;_active=NO;_stopping=NO;}
 }
 - (void)stop{if(_failed){_wantFarewell=YES;[self farewell];return;}if(!_active)return;_stopping=YES;_note=TIOText(@"等待在途包结束后退出导航");[self pump];}
@@ -165,6 +166,11 @@ const NSTimeInterval TNVAbandonFileSeconds=90;
 - (void)backgroundDrainExpired{if(_packet||_fileBusy)[self fail:TIOText(@"锁屏在途文件未确认完成；结果未知，未重试。请回前台检查并退出旧会话。")];}
 - (void)disconnect{[self fail:TIOText(@"连接中断；已停止。眼镜按60秒策略退出常亮，请查看手机。")];}
 - (void)pump{
+ // The link went down since the last look. Whatever goes out now is lost, and a lost file keeps the next START waiting for its result or
+ // TNVAbandonFileSeconds (above). So the session ends here: with nothing under way a new one may start as soon as the link is back; a file that
+ // was under way is waited for as before. Only the change counts: a START the user asked for while the link reads as down goes on.
+ BOOL down=self.linkDown&&self.linkDown(),dropped=down&&!_linkWasDown;_linkWasDown=down;if(down)_quietUntil=_clock()+2;
+ if(dropped&&_active){[self disconnect];return;}
  if(_packet&&_clock()>=_deadline){[self fail:TIOText(@"导航协议超时；停止发送，请确认已刷TNV1固件并用实体键退出旧画面。")];return;}
  if(_wantFarewell&&_failed){[self farewell];return;}
  if(!_active||self.busy||_clock()<_next||[self peerHolds])return;

@@ -92,6 +92,7 @@ BOOL TNVStart(NSDictionary *frame){
  [StatusFile mark];
  Session=[[TNVSession alloc]initWithDevice:device session:(uint32_t)sid clock:^{return NSProcessInfo.processInfo.systemUptime;} sender:^(NSData *packet,NSString *task,TNVSubmitted done){[transport send:packet task:task submitted:done];} cleanup:^(NSString *task){[transport cleanup:task];}];
  Session.peerFileInFlight=^{return TMMusicFileInFlight();};Session.peerWaiting=^{return TMMusicFileWaiting();};
+ Session.linkDown=^BOOL{return TIOProtocolLinkState()==TIOProtocolLinkDown;};
  if(!Timer){Timer=[NSTimer timerWithTimeInterval:0.05 repeats:YES block:^(NSTimer *t){TNVPump();}];[NSRunLoop.mainRunLoop addTimer:Timer forMode:NSRunLoopCommonModes];}
  BOOL started=[Session start:frame always:TNVAlways()];SaveStatus();return started;   // a start is in the file at once
 }

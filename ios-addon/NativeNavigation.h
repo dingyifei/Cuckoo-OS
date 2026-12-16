@@ -23,6 +23,9 @@ extern const NSTimeInterval TNVAbandonFileSeconds;
 // non-urgent slot (pose, passing, routine UPDATE) may be given to it once per window. STOP and urgent UPDATE never yield.
 @property(nonatomic,copy) BOOL(^peerFileInFlight)(void);
 @property(nonatomic,copy) BOOL(^peerWaiting)(void);
+// Asked at every pump, set before -start:. YES: the link to the glasses is reported down. When that becomes so the session ends
+// at once as after -disconnect, and a farewell STOP waits until the link has been back for 2 s.
+@property(nonatomic,copy) BOOL(^linkDown)(void);
 @property(nonatomic,readonly) BOOL fileInFlight;
 // A new session may replace this one: it is not active, and it is not busy, or it failed and its unresolved file has
 // passed TNVAbandonFileSeconds (NativeNavigation.m says why that is safe). busy keeps its meaning for the OTA gates.
