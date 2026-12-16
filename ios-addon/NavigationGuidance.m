@@ -190,6 +190,10 @@ double TIOGuideFixSlack(double accuracy){return isfinite(accuracy)?MAX(0,MIN(30,
 BOOL TIOGuideArrived(TIOGuideRoute *r,TIOGuideSnapResult s,double lat,double lon){
     NSArray *end=r.points.lastObject;return s.step==(NSInteger)r.steps.count-1&&TIOGuideDistance(lat,lon,[end[0] doubleValue],[end[1] doubleValue])<=TIOGuideArriveMeters;
 }
+BOOL TIOGuideResting(TIOGuideRest *s,double lat,double lon,double now,double radius,double seconds){
+    if(!s)return NO;if(s->since<0||TIOGuideDistance(lat,lon,s->lat,s->lon)>radius){*s=(TIOGuideRest){lat,lon,now};return NO;}
+    return now-s->since>=seconds;
+}
 TIOGuidePose TIOGuideSimulate(TIOGuideRoute *r,double elapsed,double mps){
     double d=isfinite(elapsed)&&isfinite(mps)?MAX(0,elapsed*mps):0;return [r poseAt:d];
 }

@@ -62,6 +62,13 @@ static CLLocation *Fix(double lat,double lon,double accuracy,double course,doubl
     return [[CLLocation alloc]initWithCoordinate:CLLocationCoordinate2DMake(lat,lon) altitude:0 horizontalAccuracy:accuracy verticalAccuracy:-1 course:course speed:speed timestamp:NSDate.date];
 }
 
+// Out 880 m and back on a parallel street: the start lies 100 m from the end in a straight line, 1.9 km by the way.
+static const double Loop[4][2]={{37.8000,-122.4100},{37.8000,-122.4000},{37.8009,-122.4000},{37.8009,-122.4100}};
+static FakeRoute *LoopRoute(void){return Route(Loop,4,@[@"Head east on Bay Street",@"Turn left onto Hyde Street",@"Turn left onto North Point Street",@"Arrive at Coit Tower"]);}
+// Round the block to the trip's end from the car park 60 m north of it: 540 m.
+static const double Around[5][2]={{37.8030,-122.4058},{37.8042,-122.4058},{37.8042,-122.4070},{37.8024,-122.4070},{37.8024,-122.4058}};
+static FakeRoute *AroundRoute(void){return Route(Around,5,@[@"Head north on Kearny Street",@"Turn left onto Bay Street",@"Turn left onto Grant Avenue",@"Turn left onto Lombard Street",@"Arrive at Coit Tower"]);}
+
 // The world the service sees.
 @interface World:NSObject
 @property NSTimeInterval now;
@@ -345,6 +352,55 @@ int main(void){@autoreleasepool{
     assert(!s.navigating&&w.stops==stops+1&&[s.endReason isEqual:@"ended-outside-page"]&&[TraceLines(@"mapkit-navigation-trace.jsonl").lastObject[@"reason"] isEqual:@"ended-outside-page"]);
     w.active=NO;
 
+    // A live trip that stops short of its end. Parked 100 m away, the last 25 m never come: two minutes of standing there is the arrival.
+    [s attachPage:page];[s pageWillAppear:page];[s locationManager:w.locator didUpdateLocations:@[Fix(Trip[0][0],Trip[0][1],5,0,0)]];
+    Plan(s,w,ModeDrive);[s startSimulated:NO mode:ModeDrive];
+    double leg=TIOGuideDistance(Trip[2][0],Trip[2][1],Trip[3][0],Trip[3][1]),at=1-100/leg;
+    #define SHORT_LAT (Trip[2][0]+at*(Trip[3][0]-Trip[2][0]))
+    #define SHORT_LON (Trip[2][1]+at*(Trip[3][1]-Trip[2][1]))
+    w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(SHORT_LAT,SHORT_LON,8,0,9)]];
+    for(int i=0;i<11;i++){w.now+=10;[s locationManager:w.locator didUpdateLocations:@[Fix(SHORT_LAT,SHORT_LON,8,0,0)]];assert(!s.arrived);}
+    w.now+=10;[s locationManager:w.locator didUpdateLocations:@[Fix(SHORT_LAT,SHORT_LON,8,0,0)]];
+    assert(s.arrived&&[w.offers.lastObject[@"icon"] isEqual:@(TIOGuideIconArrive)]&&[w.offers.lastObject[@"meters"] isEqual:@0]&&[s.note isEqual:arrived]);[s endTripWithReason:@"test"];w.active=NO;
+    // On foot 100 m away is still on the way, however long the wait.
+    Plan(s,w,ModeWalk);[s startSimulated:NO mode:ModeWalk];for(int i=0;i<30;i++){w.now+=10;[s locationManager:w.locator didUpdateLocations:@[Fix(SHORT_LAT,SHORT_LON,8,0,0)]];}assert(!s.arrived&&!s.rerouting);
+    // 40 m away the fixes stop, inside the building: No GPS first, then the arrival.
+    at=1-40/leg;w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(SHORT_LAT,SHORT_LON,8,0,1.2)]];
+    w.now+=21;[s tick];assert(!s.arrived&&[w.offers.lastObject[@"turn"] isEqual:@"No GPS"]);w.now+=20;[s tick];assert(!s.arrived);
+    w.now+=5;[s tick];assert(s.arrived&&[w.offers.lastObject[@"turn"] isEqual:@"Arrive"]&&[w.offers.lastObject[@"road"] isEqual:@"Coit Tower"]&&[w.offers.lastObject[@"tnrHold"] isEqual:@YES]);
+    [s endTripWithReason:@"test"];w.active=NO;
+    // Standing across the road from the end with the whole way still to drive (a jam, a level crossing): not the arrival, however long.
+    [s planFrom:CLLocationCoordinate2DMake(Loop[0][0],Loop[0][1]) mode:ModeDrive];[w answer:LoopRoute()];[s startSimulated:NO mode:ModeDrive];assert(s.navigating);
+    assert(TIOGuideDistance(Loop[0][0],Loop[0][1],Loop[3][0],Loop[3][1])<150);
+    for(int i=0;i<30;i++){w.now+=10;[s locationManager:w.locator didUpdateLocations:@[Fix(Loop[0][0],Loop[0][1],8,90,0)]];}
+    assert(!s.arrived&&!s.rerouting&&[w.offers.lastObject[@"remainingMeters"] doubleValue]>1500);
+    // The same spot near the end of the way back is the end.
+    for(int i=0;i<14;i++){w.now+=10;[s locationManager:w.locator didUpdateLocations:@[Fix(Loop[3][0],Loop[3][1]+0.0011,8,270,0)]];}assert(s.arrived);
+    [s endTripWithReason:@"test"];w.active=NO;
+    // The car park beside the end, 60 m off the route: a search for a new route starts, then the garage takes the GPS.
+    at=1-40/leg;void(^CarPark)(void)=^{
+        Plan(s,w,ModeDrive);[s startSimulated:NO mode:ModeDrive];w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(SHORT_LAT,SHORT_LON,8,0,3)]];
+        for(int i=0;i<3;i++){w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(Trip[3][0]+60/111319.49,Trip[3][1],8,0,3)]];}assert(s.rerouting&&!s.arrived);};
+    // No signal either, so the search fails: the arrival all the same.
+    CarPark();[w answer:nil];assert(!s.rerouting);w.now+=44;[s tick];assert(!s.arrived&&[w.offers.lastObject[@"turn"] isEqual:@"No GPS"]);
+    w.now+=2;[s tick];assert(s.arrived&&[w.offers.lastObject[@"turn"] isEqual:@"Arrive"]);[s endTripWithReason:@"test"];w.active=NO;
+    // The search finds a new route, 540 m round the block: that counts, not the nothing that was left of the old one.
+    CarPark();[w answer:AroundRoute()];w.now+=60;[s tick];assert(!s.arrived);[s endTripWithReason:@"test"];w.active=NO;
+    // Off the route with no new one, 110 m from the end but with 1.9 km to go: lost, not there.
+    [s planFrom:CLLocationCoordinate2DMake(Loop[0][0],Loop[0][1]) mode:ModeDrive];[w answer:LoopRoute()];[s startSimulated:NO mode:ModeDrive];
+    for(int i=0;i<3;i++){w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(Loop[0][0],Loop[0][1]-0.00052,8,90,3)]];}
+    assert(s.rerouting);[w answer:nil];w.now+=60;[s tick];assert(!s.arrived);[s endTripWithReason:@"test"];w.active=NO;
+    // A jam between tall buildings, 140 m before the end. Poor fixes go on coming, so 45 s are not enough; it takes the two minutes of standing.
+    at=1-140/leg;Plan(s,w,ModeDrive);[s startSimulated:NO mode:ModeDrive];w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(SHORT_LAT,SHORT_LON,8,0,9)]];
+    for(int i=0;i<23;i++){w.now+=5;[s locationManager:w.locator didUpdateLocations:@[Fix(SHORT_LAT,SHORT_LON,90,0,0)]];[s tick];assert(!s.arrived);}
+    for(int i=0;i<2;i++){w.now+=5;[s locationManager:w.locator didUpdateLocations:@[Fix(SHORT_LAT,SHORT_LON,90,0,0)]];[s tick];}assert(s.arrived);[s endTripWithReason:@"test"];w.active=NO;
+    // The same, but the poor fixes move on past the end: the trip goes on, also when they stop.
+    Plan(s,w,ModeDrive);[s startSimulated:NO mode:ModeDrive];w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(SHORT_LAT,SHORT_LON,8,0,9)]];
+    for(int i=0;i<40;i++){w.now+=5;[s locationManager:w.locator didUpdateLocations:@[Fix(Trip[3][0]+0.01,Trip[3][1],90,0,9)]];[s tick];}
+    w.now+=60;[s tick];assert(!s.arrived);[s endTripWithReason:@"test"];w.active=NO;[s pageClosed];
+    #undef SHORT_LAT
+    #undef SHORT_LON
+
     // A missed close: the page goes away without -pageClosed. The service holds it weakly, and the next tick (or the
     // page's -dealloc, through -checkPage) closes it, so the tick and location updates do not run on for ever.
     @autoreleasepool{Page *gone=[Page new];[s attachPage:gone];[s pageWillAppear:gone];assert(s.ticking&&w.locator.updating);}
@@ -373,5 +429,5 @@ int main(void){@autoreleasepool{
     assert([TIOTextForLanguage(@"nav.busy.subtitleHUD",@"en") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"en")]&&[TIOTextForLanguage(@"nav.busy.subtitleHUD",@"zh") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"zh")]);
 
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
-    puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; with no position the glasses say No GPS once and guidance returns with the next fix; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag; the busy note names Live captions or the subtitle navigation test");
+    puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; with no position the glasses say No GPS once and guidance returns with the next fix; standing near the end, or no position there, is the arrival; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag; the busy note names Live captions or the subtitle navigation test");
 }return 0;}

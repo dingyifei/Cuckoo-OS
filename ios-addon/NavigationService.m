@@ -142,6 +142,8 @@ void TIONavigationEndOutsidePage(TIONavigationService *service){if(service.navig
 @property BOOL weak,simPaused,glassesStarted,positionLost; // positionLost: the glasses were told there is no GPS
 @property NSTimeInterval lastFixAt;                      // the last fix guidance used
 @property BOOL noRoute;                                  // off the route, and the last search for a new one failed
+@property TIOGuideRest rest;                             // where the trip stands still near its end
+@property NSTimeInterval anyFixAt;                       // the last fix of any kind, also one too poor for guidance
 @property NSUInteger generation;
 @property NSInteger snapStep;
 @property TIOGuideRerouteState reroute;
@@ -244,7 +246,7 @@ static TIONavigationService *Shared;
     BOOL centerFirst=!self.fix;self.fix=l;
     if(centerFirst)[self.delegate navigationServiceFirstFix:self]; // the page centers the map, or plans a destination chosen before the first fix
     if(!self.navigating||self.simulated||self.arrived)return;
-    NSTimeInterval now=self.seams.clock();
+    NSTimeInterval now=self.seams.clock();self.anyFixAt=now;
     if(l.horizontalAccuracy>50){if(!self.weakSince)self.weakSince=now;if(now-self.weakSince>5&&!self.weak){self.weak=YES;self.note=TIOText(@"nav.note.weak");[self changed];}}
     else{self.weakSince=0;if(self.weak){self.weak=NO;self.note=nil;}}
     if(self.weak||l.horizontalAccuracy>80)return;
@@ -258,10 +260,34 @@ static TIONavigationService *Shared;
 // current, and the keep-alive repeats it every 11 s, so "Turn right, 200 m" would still be there long after the turn. Say
 // so once, and keep what is still true: the next turn and its road. The glasses hide the distance of such a frame (TN_NO_GPS,
 // nav_runtime.h). Guidance comes back with the next good fix.
+// Near the end it is the arrival (endsWithoutGPS): inside the building or the garage there is no fix that could say so.
+static double NearEnd(NSInteger mode){return mode==ModeDrive?150:60;}
+static const NSTimeInterval kEndNoGPS=45,kEndRestDrive=120,kEndRest=90;
+// The way left counts too: across the road or behind the block the end is near in a straight line with kilometres still to go.
+- (BOOL)restsNearEnd:(double)lat lon:(double)lon remaining:(double)remaining now:(NSTimeInterval)now{
+    NSArray *end=self.guide.points.lastObject;double near=NearEnd(self.mode);
+    if(remaining>2*near||TIOGuideDistance(lat,lon,[end[0] doubleValue],[end[1] doubleValue])>near){_rest.since=-1;return NO;}
+    return TIOGuideResting(&_rest,lat,lon,now,20,self.mode==ModeDrive?kEndRestDrive:kEndRest);
+}
+// The same with no fix to go by, from the last fix guidance used and on the route as it is now: a search may have found a new one
+// since. Off the route with no new one to be had (the car park of a place without signal) the straight line counts, within the
+// same limit on the way left as above. Poor fixes that still come are no garage: it then takes as long as standing there with good
+// ones. And the newest fix, however poor, must not lie clear of the end: the trip may have gone on past it.
+- (BOOL)endsWithoutGPS:(NSTimeInterval)now{
+    NSTimeInterval need=now-self.anyFixAt>=kEndNoGPS?kEndNoGPS:self.mode==ModeDrive?kEndRestDrive:kEndRest;
+    NSArray *at=self.display[@"tnrLocation"],*end=self.guide.points.lastObject;if(self.rerouting||now-self.lastFixAt<need||at.count!=2||!end)return NO;
+    double lat=[at[0] doubleValue],lon=[at[1] doubleValue],endLat=[end[0] doubleValue],endLon=[end[1] doubleValue],near=NearEnd(self.mode);
+    CLLocationCoordinate2D newest=self.fix.coordinate;if(TIOGuideDistance(newest.latitude,newest.longitude,endLat,endLon)>2*near+self.fix.horizontalAccuracy)return NO;
+    double left=TIOGuideProgress(self.guide,TIOGuideSnap(self.guide,lat,lon,self.snapStep)).remainingMeters;
+    return self.noRoute?left<=2*near&&TIOGuideDistance(lat,lon,endLat,endLon)<=near:left<=near;
+}
 static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s, and on foot or standing (where iOS may pause between fixes)
 - (void)checkPosition:(NSTimeInterval)now{
-    NSDictionary *d=self.display;if(!self.navigating||self.simulated||self.arrived||self.positionLost||!d)return;
-    if(now-self.lastFixAt<([d[@"navSpeed"] doubleValue]>3?kNoGPSMoving:kNoGPSSlow))return;
+    NSDictionary *d=self.display;if(!self.navigating||self.simulated||self.arrived||!d)return;NSTimeInterval gone=now-self.lastFixAt;
+    if([self endsWithoutGPS:now]){
+        NSMutableDictionary *f=[d mutableCopy];[f addEntriesFromDictionary:@{@"icon":@(TIOGuideIconArrive),@"meters":@0,@"turn":TIOGuideTurnText(TIOGuideIconArrive),@"road":self.destinationName?:@"",@"remainingMeters":@0,@"remainingSeconds":@0,@"tnrHold":@YES}];
+        self.display=f;if(self.glassesStarted){self.seams.glassesOffer(f);self.offers++;}[self arriveWithFrame:f];return;}
+    if(self.positionLost||gone<([d[@"navSpeed"] doubleValue]>3?kNoGPSMoving:kNoGPSSlow))return;
     self.positionLost=YES;self.note=TIOText(@"nav.note.weak");[self traceEvent:@"position-lost"];
     if(self.glassesStarted){
         NSMutableDictionary *f=[d mutableCopy];NSString *turn=d[@"turn"],*road=d[@"road"];BOOL known=[d[@"icon"] integerValue]!=TIOGuideIconUnknown;
@@ -302,7 +328,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 - (void)startSimulated:(BOOL)sim mode:(NSInteger)mode{
     if(self.navigating||!self.guide||self.planning)return;
     if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}}
-    self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.noRoute=NO;self.lastFixAt=self.seams.clock();self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
+    self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.noRoute=NO;self.rest=(TIOGuideRest){0,0,-1};self.lastFixAt=self.anyFixAt=self.seams.clock();self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
     self.glassesEverStarted=NO;self.autoStart=NO;self.glassesGone=NO;self.retryAt=0;self.retries=0;
     self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
@@ -442,8 +468,10 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     if(self.noRoute&&off<=TIOGuideOffRouteMeters){self.noRoute=NO;if([self.note isEqual:TIOText(@"nav.note.rerouteFail")]||[self.note isEqual:TIOText(@"nav.note.timeout")])self.note=nil;} // back on the old route
     if(!self.simulated&&!self.rerouting&&TIOGuideShouldReroute(&_reroute,off,now)){self.rerouting=YES;self.note=TIOText(@"nav.note.offRoute");[self traceEvent:@"reroute"];[self calculateFrom:CLLocationCoordinate2DMake(lat,lon) mode:self.mode reroute:YES];}
     if(s.offRoute<=TIOGuideOffRouteMeters)self.snapStep=s.step;
-    BOOL arrive=TIOGuideArrived(self.guide,s,lat,lon)||(self.simulated&&TIOGuideSimulate(self.guide,self.simElapsed,SimSpeed(self.mode)).done);
-    TIOGuideProgressResult p=TIOGuideProgress(self.guide,s);NSInteger icon=arrive?TIOGuideIconArrive:self.rerouting||self.noRoute?TIOGuideIconUnknown:TIOGuideIcon(self.guide,s.step);
+    // The last 25 m are often not reached: the car park, the platform, the door round the corner. Standing near the end is the end.
+    TIOGuideProgressResult p=TIOGuideProgress(self.guide,s);
+    BOOL arrive=TIOGuideArrived(self.guide,s,lat,lon)||(self.simulated?TIOGuideSimulate(self.guide,self.simElapsed,SimSpeed(self.mode)).done:[self restsNearEnd:lat lon:lon remaining:p.remainingMeters now:now]);
+    NSInteger icon=arrive?TIOGuideIconArrive:self.rerouting||self.noRoute?TIOGuideIconUnknown:TIOGuideIcon(self.guide,s.step);
     // No new route to be had (no signal): the nearest turn of a route that is streets away would be a wrong turn here. Say how far off it is.
     BOOL lost=self.noRoute&&!self.rerouting&&!arrive;
     NSString *turn=self.rerouting&&!arrive?@"Rerouting…":lost?@"Off route":TIOGuideStepText(self.guide,s.step,icon); // glasses-facing wording, sent unchanged

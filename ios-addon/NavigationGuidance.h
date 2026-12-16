@@ -54,4 +54,7 @@ BOOL TIOGuideShouldReroute(TIOGuideRerouteState *state,double offRoute,double no
 // How much of a distance off the route may be the fix's own error, in metres: 0 up to 20 m of accuracy, 30 at most.
 double TIOGuideFixSlack(double horizontalAccuracy);
 BOOL TIOGuideArrived(TIOGuideRoute *route,TIOGuideSnapResult snap,double lat,double lon);
+// Standing: YES once every position since `since` lay within radius metres of the first one, for at least `seconds`.
+typedef struct {double lat,lon,since;} TIOGuideRest; // since < 0: no spot yet
+BOOL TIOGuideResting(TIOGuideRest *rest,double lat,double lon,double now,double radius,double seconds);
 TIOGuidePose TIOGuideSimulate(TIOGuideRoute *route,double elapsed,double metersPerSecond);

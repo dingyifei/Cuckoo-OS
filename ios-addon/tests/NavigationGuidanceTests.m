@@ -82,9 +82,12 @@ int main(void){@autoreleasepool{
     s=TIOGuideSnap(route,[P(150,260)[0] doubleValue],[P(150,260)[1] doubleValue],2);assert(!TIOGuideArrived(route,s,[P(150,260)[0] doubleValue],[P(150,260)[1] doubleValue]));
     s=TIOGuideSnap(route,[P(0,10)[0] doubleValue],[P(0,10)[1] doubleValue],0);assert(!TIOGuideArrived(route,s,[P(150,300)[0] doubleValue],[P(150,300)[1] doubleValue]));
 
+    TIOGuideRest rest={0,0,-1};NSArray *spot=P(0,0),*close=P(12,9),*away=P(30,0);
+    assert(!TIOGuideResting(NULL,0,0,0,20,60)&&!TIOGuideResting(&rest,[spot[0] doubleValue],[spot[1] doubleValue],100,20,60)&&!TIOGuideResting(&rest,[close[0] doubleValue],[close[1] doubleValue],159,20,60)&&TIOGuideResting(&rest,[close[0] doubleValue],[close[1] doubleValue],160,20,60));
+    assert(!TIOGuideResting(&rest,[away[0] doubleValue],[away[1] doubleValue],161,20,60)&&rest.since==161&&!TIOGuideResting(&rest,[spot[0] doubleValue],[spot[1] doubleValue],230,20,60)&&rest.since==230); // moved: from the start again
     TIOGuidePose pose=TIOGuideSimulate(route,0,1.4);assert(!pose.done&&Near(pose.heading,0,1)&&TIOGuideDistance(pose.lat,pose.lon,Lat0,Lon0)<0.5);
     pose=TIOGuideSimulate(route,250/1.4,1.4);assert(!pose.done&&Near(pose.heading,90,1)&&TIOGuideDistance(pose.lat,pose.lon,[P(50,200)[0] doubleValue],[P(50,200)[1] doubleValue])<0.5);
     pose=TIOGuideSimulate(route,1000,1.4);assert(pose.done&&TIOGuideDistance(pose.lat,pose.lon,[route.points.lastObject[0] doubleValue],[route.points.lastObject[1] doubleValue])<0.01);
     pose=TIOGuideSimulate(route,NAN,1.4);assert(!pose.done&&TIOGuideDistance(pose.lat,pose.lon,Lat0,Lon0)<0.5);
-    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, progress/ETA, >=2 upcoming points, icon bands, the side and the exit from Apple's words, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing (slower after ten, never over) and the fix's own error, arrival, simulation");
+    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, progress/ETA, >=2 upcoming points, icon bands, the side and the exit from Apple's words, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing (slower after ten, never over) and the fix's own error, arrival, standing still, simulation");
 }return 0;}
