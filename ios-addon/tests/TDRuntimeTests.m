@@ -11,6 +11,19 @@ static NSData *Packet(TDCommand q,unsigned kind,unsigned state,int64_t net,uint6
  uint8_t bytes[TD_WIRE_BYTES];assert(td_encode(&s,bytes,sizeof bytes));return [NSData dataWithBytes:bytes length:sizeof bytes];
 }
 static NSDictionary *Status(TDRuntimeSession *s){return s.status;}
+// C40: the one command a host without features may send (TDPhoneBridge.m Passes). Of the five commands of command.h only the status
+// question is one; a changed, cut or lengthened copy of it is none either.
+static void StatusQuestionOnly(void){
+ const TDCommand commands[]={{TDQ_START,7,1,600000},{TDQ_STOP,7,2,0},{TDQ_STATUS,7,1,0},{TDQ_KNOB_START,7,1,TK_MAX_LEASE_MS},{TDQ_KNOB_STOP,7,2,0}};unsigned passed=0;
+ for(unsigned i=0;i<5;i++){
+  uint8_t raw[TDQ_BYTES];assert(td_command_encode(commands[i],raw,sizeof raw));NSData *packet=[NSData dataWithBytes:raw length:sizeof raw];
+  BOOL status=commands[i].op==TDQ_STATUS;assert(TDStatusQuestion(packet)==status);passed+=status;
+  if(!status)continue;
+  for(NSUInteger at=0;at<sizeof raw;at++){NSMutableData *bad=[packet mutableCopy];((uint8_t *)bad.mutableBytes)[at]^=1;assert(!TDStatusQuestion(bad));}
+  assert(!TDStatusQuestion([packet subdataWithRange:NSMakeRange(0,23)]));NSMutableData *more=[packet mutableCopy];[more appendBytes:"" length:1];assert(!TDStatusQuestion(more));
+ }
+ assert(passed==1&&!TDStatusQuestion(nil)&&!TDStatusQuestion((NSData *)@"status"));
+}
 static NSData *Carrier(NSData *raw){NSMutableString *hex=[NSMutableString new];const uint8_t *p=raw.bytes;for(NSUInteger i=0;i<raw.length;i++)[hex appendFormat:@"%02x",p[i]];NSData *json=[[NSString stringWithFormat:@"{\"cmd\":\"turbo_diagnostics_v1\",\"payload\":{\"data\":\"%@\"}}",hex]dataUsingEncoding:NSUTF8StringEncoding];assert(json.length==564);uint8_t head[]={8,1,16,6,26,0xb4,4};NSMutableData *out=[NSMutableData dataWithBytes:head length:7];[out appendData:json];return out;}
 static NSDictionary *Event(NSData *raw){return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":@"peer-one",@"payload":Carrier(raw)}};}
 static void LeaseOrdering(void){
@@ -160,7 +173,8 @@ static void StateAfterInvalidate(void){
  assert([r beginCalibration]);[r invalidate];assert([r.status[@"state"] isEqual:@"canceled"]);peer=@"other";
 }
 int main(void){@autoreleasepool{
- TestFirmwareShown();StateAfterInvalidate();BackupWord();BackupAge();BackupKnown();SpareBluetooth();
+ TestFirmwareShown();StateAfterInvalidate();StatusQuestionOnly();
+ BackupWord();BackupAge();BackupKnown();SpareBluetooth();
  for(unsigned family=4;family<=6;family++){SampleBuild=(family<<16)|1;__block TDCommand q;TDRuntimeSession *check=[[TDRuntimeSession alloc]initWithPeer:^{return @"family";} allowed:^BOOL{return YES;} clock:^{return 100.;} send:^BOOL(TDCommand command){q=command;return YES;}];assert([check query]);assert([check receive:Packet(q,TD_STATUS,0,0,0) device:@"family"]);assert(([check.status[@"sample"][@"firmware"] isEqual:[NSString stringWithFormat:@"TMG%u",family]]));}SampleBuild=TD_BUILD_TMG4;
  RejectedStart();LeaseOrdering();GlassesCaps();
  __block NSString *peer=@"peer-one";__block BOOL allowed=YES;__block double now=100;__block TDCommand sent={0};__block unsigned sends=0;__block __weak TDRuntimeSession *weak=nil;

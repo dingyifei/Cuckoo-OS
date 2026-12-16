@@ -234,7 +234,7 @@ def test(name,files,argv=(),extra=(),san=True,runs=None,after=()):
     groups.append(name)
     return job(name,body,after)
 catalyst_lock=threading.Lock()   # catalyst-home is one folder
-def catalyst_test(name,files,argv=(),extra=()):
+def catalyst_test(name,files,argv=(),extra=(),runs=None):
     seen.add(name)
     if not selected(name):
         skip(name,unselected(name));return
@@ -245,7 +245,8 @@ def catalyst_test(name,files,argv=(),extra=()):
         run(name+'-build',catalyst+list(extra)+[P/f for f in files]+['-o',out/name])
         with catalyst_lock:
             home=out/'catalyst-home';(home/'Documents').mkdir(parents=True,exist_ok=True)
-            run(name,[out/name,*argv],env={**os.environ,'CFFIXED_USER_HOME':str(home)})
+            for i,arguments in enumerate(runs if runs is not None else [argv]):
+                run(name+('-'+str(i+1) if runs is not None else ''),[out/name,*arguments],env={**os.environ,'CFFIXED_USER_HOME':str(home)})
         say(name+': PASS')
     groups.append(name)
     return job(name,body)
@@ -578,6 +579,13 @@ if selected('backup-caps'):
         ctest('backup-caps-'+released.replace('/','-'),[P/'tests/backup_caps_test.c',released_dir/'diagnostics.c'],released_dir,['-DEXPECT_BACKUP=0'])
 else:skip('backup-caps',unselected('backup-caps'))
 test('runtime-status',['tests/TDRuntimeTests.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','knob_calibration.c'])
+# C40: the 1.0.37 host runs no features, and nothing of ours may go to the glasses by itself there. Each test runs twice: features
+# off must give 0 calls (no reader called), features on the calls (readers) of the 1.0.21 host, so a test that cannot fail shows up.
+# senders: the one switch, TIOProtocolPlugin, for every kind of message. reactions: the real music code answering the glasses.
+# hook: the real connection hook and router, who reads what, and that the stock app's own traffic is never changed.
+test('features-off-senders',['tests/FeaturesOffSendersTests.m','ProtocolContext.m'],runs=[['off'],['on']])
+catalyst_test('features-off-reactions',['tests/FeaturesOffReactionsTests.m','ProtocolContext.m','MediaRuntime.m','MediaRemote.m','MediaSwitch.m','MediaFeed.m','media_codec.c','MusicPlayer.m','MusicBridge.m','music.c','MusicLyrics.m','MusicCover.m','CoverLookup.m','TIOGlassesFileTransport.m','TDPhoneBridge.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','knob_calibration.c','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','Security','-framework','CoreGraphics','-framework','ImageIO','-framework','NaturalLanguage'],runs=[['off'],['on']])
+catalyst_test('features-off-hook',['tests/FeaturesOffHookTests.m','GlassesChannelHook.m','DisplayPhoneUI.m','ProtocolContext.m','DownloadOnlySafety.m','TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-DTIO_DISPLAY_PHONE=1','-DTIO_IMAGE_RX_LAB=1','-DTIO_NATIVE_NAV=1','-DTIO_DISPLAY_FLASH=1','-framework','NaturalLanguage'],runs=[['off'],['on']])
 # The old tmg5-native-status run re-ran the frozen TMG5 copy of native_status_host_test.py; with one firmware tree it would repeat tmg4-native-status exactly, so it is dropped.
 test('voice-tts',['VoiceTTSTests.m','VoiceTTSText.m'])
 test('assistant-audio',['tests/AssistantAudioTests.m','AssistantAudioCore.c'])

@@ -3,6 +3,7 @@
 #import "TIODesign.h"
 #import "TIOLanguage.h"
 #import "DisplayPhoneUI.h"
+#import "HostCompatibility.h"
 #import "AppBridge.h"
 #import "TodoRuntime.h"
 #import "MenuLayout.h"
@@ -58,8 +59,18 @@ BOOL TDPPhonePauseForOTA(void){
 static NSString *Peer;
 static BOOL PeerInvalidated;
 static void CheckPeer(void){if(!PeerInvalidated&&Peer&&![TIOProtocolDevice() isEqual:Peer]){PeerInvalidated=YES;[Session disconnect];}}
+// One of our own message formats, by its bytes alone (business 15).
+static BOOL OwnMessage(NSDictionary *event){
+ if(![event isKindOfClass:NSDictionary.class]||![event[@"eventType"] isEqual:@"messageReceived"])return NO;
+ NSDictionary *m=event[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"] isEqual:@15]||![m[@"payload"] isKindOfClass:NSData.class])return NO;
+ NSData *data=m[@"payload"];TDPReply r;
+ return TIOLanguageFlagIsReply(event)||TIOMenuLayoutIsReply(event)||TIOGlassesLockIsReply(event)||TIOBatteryIsReply(event)||TIOFlashDumpIsReply(event)||TFDecodeReply(event)||TDPhoneReply(event)||TMMusicReply(event,NULL)||TIOMediaIsMessage(event)||TNVDecodeReply(event,NULL)||tdp_carrier_decode(15,data.bytes,data.length,&r);
+}
 BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  NSCAssert(NSThread.isMainThread,@"main only");
+ // C40: without features only Glasses runtime reads. Any other message in our own formats still ends here, so the stock app
+ // never sees one, but nothing of ours reacts to it: the music reader, for one, would answer it.
+ if(!TIOHostFeaturesOn())return TDDiagnosticsConsume(e)||OwnMessage(e);
  CheckPeer();
  if(TIOLanguageFlagConsume(e))return YES;
  if(TIOMenuLayoutConsume(e))return YES;
@@ -74,9 +85,7 @@ BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  return [Session consumeEvent:e];
 }
 BOOL TDPPhoneRouteReply(NSDictionary *event,void(^completion)(BOOL)){
- if(![event isKindOfClass:NSDictionary.class]||![event[@"eventType"] isEqual:@"messageReceived"])return NO;
- NSDictionary *m=event[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"] isEqual:@15]||![m[@"payload"] isKindOfClass:NSData.class])return NO;
- NSData *data=m[@"payload"];TDPReply r;if(!TIOLanguageFlagIsReply(event)&&!TIOMenuLayoutIsReply(event)&&!TIOGlassesLockIsReply(event)&&!TIOBatteryIsReply(event)&&!TIOFlashDumpIsReply(event)&&!TFDecodeReply(event)&&!TDPhoneReply(event)&&!TMMusicReply(event,NULL)&&!TIOMediaIsMessage(event)&&!TNVDecodeReply(event,NULL)&&!tdp_carrier_decode(15,data.bytes,data.length,&r))return NO;
+ if(!OwnMessage(event))return NO;
  NSDictionary *snapshot=[event copy];void(^work)(void)=^{completion(TDPPhoneConsumeEvent(snapshot));};
  if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);return YES;
 }

@@ -38,7 +38,9 @@ void TIOProtocolObserveLink(NSDictionary *e){
     if(TIOProtocolLinkState()!=before)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
     if(!up)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolGlassesLostNotification object:d[@"id"]];
 }
-id TIOProtocolPlugin(void){return CurrentPlugin;}
+// C40: with features off no sender of ours gets the connection. Every sender asks here and refuses when there is none.
+id TIOProtocolPlugin(void){return TIOHostFeaturesOn()?CurrentPlugin:nil;}
+id TIOProtocolStatusPlugin(void){return CurrentPlugin;}
 NSString *TIOProtocolDevice(void){return CurrentPlugin?CurrentDevice:nil;}
 NSDictionary *TIOProtocolRoute(NSInteger business){return TIOProtocolDevice()?@{@"deviceId":CurrentDevice,@"businessId":@(business)}:nil;}
 BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload){

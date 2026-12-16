@@ -508,6 +508,18 @@
       "status": "run",
       "group": "music-lead-row"
     },
+    "tests/FeaturesOffSendersTests.m": {
+      "status": "run",
+      "group": "features-off-senders"
+    },
+    "tests/FeaturesOffReactionsTests.m": {
+      "status": "run",
+      "group": "features-off-reactions"
+    },
+    "tests/FeaturesOffHookTests.m": {
+      "status": "run",
+      "group": "features-off-hook"
+    },
     "tests/backup_caps_test.c": {
       "status": "run",
       "group": "backup-caps"

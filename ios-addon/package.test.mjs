@@ -495,6 +495,48 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  assert.ok(check>0&&check<install.indexOf('method_setImplementation('));
  assert.doesNotMatch(hook,/static BOOL Sign\(/);
 });
+// C40: every place that can hand a call to RayNeo's connection, and who gives it the connection. A new sender fails here until
+// someone has decided what it does on a host without features (1.0.37): taking TIOProtocolPlugin() is the safe answer, it is nil
+// there. Read from the sources, so it cannot see a call whose method name is put together at run time.
+test('the list of senders: 17 places, 8 callers of the shared one, one user of the status connection',()=>{
+ const root=new URL('./',import.meta.url),files=[];
+ const walk=dir=>{for(const e of fs.readdirSync(new URL(dir,root),{withFileTypes:true})){
+  if(e.isDirectory()){if(!['build','tests','preview','node_modules'].includes(e.name))walk(dir+e.name+'/');}
+  else if(/\.(m|h|c|inc|swift)$/.test(e.name)&&!/Tests?\.(m|c|swift)$/.test(e.name)&&!e.name.includes('PrivateBootstrap'))files.push(dir+e.name);
+ }};
+ walk('');assert.ok(files.length>300,String(files.length));
+ const text=new Map(files.map(f=>[f,fs.readFileSync(new URL(f,root),'utf8')]));
+ const lines=re=>{const n={};for(const [f,t] of text)for(const l of t.split('\n'))if(re.test(l.replace(/^\s*\/\/.*/,'')))n[f]=(n[f]??0)+1;return n;};
+ const own='TIOProtocolPlugin',seen='remembers it from the hook',status='TIOProtocolStatusPlugin';
+ const senders={'ProtocolContext.m':own,'AppBridge.m':own,'DashboardPhone.m':own,'DisplayPhoneUI.m':own,'EditorTransport.m':own,'FocusBridge.m':own,'ImageUploadNative.m':own,
+  'MenuLayoutUI.m':own,'MusicBridge.m':own,'NativeNavigationUI.m':own,'SubtitleHUD.m':own,'camera-v1/CameraUI.m':own,
+  'A2UIProbe.m':seen,'GlassesLogProbe.m':seen,'SyslogPullUI.m':seen,'TDPhoneBridge.m':status};
+ // Not compiled (build.sh takes SubtitleHUD.m), an older copy.
+ const build=text.get('SubtitleHUD.m')&&fs.readFileSync(new URL('build.sh',root),'utf8');assert.doesNotMatch(build,/local-translation\/SubtitleHUD\.m/);
+ const old='local-translation/SubtitleHUD.m',count=f=>f==='MenuLayoutUI.m'?2:1,want=Object.fromEntries([...Object.keys(senders),old].map(f=>[f,count(f)]));
+ // A. The lines that deliver a call. B. The files that name the plugin's method. C. The files that build a call.
+ assert.deepEqual(lines(/objc_msgSend\).*\b[pP]lugin,\s*handle/),want);
+ assert.equal(Object.entries(want).filter(([f])=>f!==old).reduce((n,[,c])=>n+c,0),17);
+ const hook=['GlassesChannelHook.m','DownloadOnlySafety.m'],names=re=>Object.keys(lines(re)).sort();
+ assert.deepEqual(names(/handleMethodCall:result:/),[...Object.keys(want),...hook].sort());
+ assert.deepEqual(names(/methodCallWithMethodName/),[...Object.keys(want),'ExperimentalOTAFlash.m'].sort());   // the gate's checked copy of a stock call
+ // D. The callers of the shared function. E, F. No Swift file and no Bluetooth call of our own.
+ const callers=lines(/TIOProtocolSendBusiness\(/);delete callers['ProtocolContext.m'];delete callers['ProtocolContext.h'];
+ assert.deepEqual(callers,{'BatteryInfoUI.m':1,'ClenchLabUI.m':1,'FlashDumpUI.m':1,'GlassesLockUI.m':1,'LanguageFlagRuntime.m':1,'MediaRuntime.m':3});
+ for(const [f,t] of text)if(f.endsWith('.swift'))assert.doesNotMatch(t,/Flutter|rayneonet/,f);
+ assert.deepEqual(lines(/\b(CBCentralManager|CBPeripheral|EAAccessory|EASession)\b|writeValue:/),{});
+ // Where each one gets the connection.
+ for(const [f,from] of Object.entries(senders)){
+  const t=text.get(f);
+  assert.equal(/\bTIOProtocolPlugin\(/.test(t),from===own,f);assert.equal(/\bTIOProtocolStatusPlugin\(/.test(t),from===status||f==='ProtocolContext.m',f);
+  if(from===seen)assert.match(t,/Plugin\s*=\s*plugin;/,f);
+ }
+ assert.deepEqual(names(/\bTIOProtocolStatusPlugin\(/),['ProtocolContext.h','ProtocolContext.m','TDPhoneBridge.m']);
+ assert.match(text.get('ProtocolContext.m'),/\nid TIOProtocolPlugin\(void\)\{return TIOHostFeaturesOn\(\)\?CurrentPlugin:nil;\}\n/);
+ // Those that remember it, and every other reader that a message could wake, sit behind the features check in the hook
+ // (tests/FeaturesOffHookTests.m runs it).
+ assert.match(text.get('GlassesChannelHook.m'),/TIOProtocolObserveCall\(self,method,args\);if\(!features\)return;TIOA2UIObserveCall\(self,method,args\);TIOGlassesLogObserveCall\(self,method,args\);TIOSyslogObserveCall\(self,method,args\);TIOSubtitleObserveCall\(self,method,args\);/);
+});
 // Wire log port: the hook order is fixed. The stock-traffic evidence must read the original result block
 // (its origin check looks at where the block's code lives; the recorder's wrapper lives in the addon), the
 // recorder wraps before the guard so a blocked call is recorded with the guard's reply, and the guard

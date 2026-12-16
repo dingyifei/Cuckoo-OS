@@ -25,6 +25,9 @@
 @end
 
 #include "command.h"
+/* YES for one whole command that is the status question (TDQ_STATUS) and nothing else: the only command that may go to the
+ * glasses on a host without features. */
+BOOL TDStatusQuestion(NSData *packet);
 // One-shot metadata and calibration ownership, independent of periodic samples.
 /* The headline (a strings.jsonl key) for status[@"backup"]: "Not checked" without an answer that counts now, else the verdict. */
 NSString *TDBackupHeadline(NSDictionary *backup);

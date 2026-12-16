@@ -16,6 +16,7 @@
 #import "EditorTransport.h"
 #import "AppBridge.h"
 #import "FlashDumpUI.h"
+#import "FlashDump.h"
 #import "GlassesLogProbe.h"
 #import "SyslogPullUI.h"
 #import "SubtitleHUD.h"
@@ -27,6 +28,7 @@
 #import "GlassesChannelHook.h"
 #import "ListHold.h"
 #import "DownloadOnlySafety.h"
+#import "HostCompatibility.h"
 #import "MethodHookStages.h"
 #include <stdatomic.h>
 #include <os/lock.h>
@@ -110,9 +112,12 @@ static void MethodHook(id self,SEL cmd,id call,id result){
         nil,
 #endif
         ^(id forwarded,id reply){
-        if(TIOGlassesLogBlockCall(forwarded)){if(reply)((void(^)(id))reply)(@{@"success":@NO,@"message":@"Cuckoo OS crash record fetch is open: this log request is held back"});return;}
-        {NSString *method=Get(forwarded,@"method");id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]){void(^work)(void)=^{TIOProtocolObserveCall(self,method,args);TIOA2UIObserveCall(self,method,args);TIOGlassesLogObserveCall(self,method,args);TIOSyslogObserveCall(self,method,args);TIOSubtitleObserveCall(self,method,args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
-        if([Get(forwarded,@"method") isEqual:@"rayneonet_sendMessage"]){id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]&&[args[@"businessId"] isEqual:@22]){void (^work)(void)=^{TIOTodoObserveSnapshotMessage(args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
+        // C40: without features none of ours watches the calls but the one that remembers the glasses and the connection (Glasses
+        // runtime needs both), and no call is held back.
+        BOOL features=TIOHostFeaturesOn();
+        if(features&&TIOGlassesLogBlockCall(forwarded)){if(reply)((void(^)(id))reply)(@{@"success":@NO,@"message":@"Cuckoo OS crash record fetch is open: this log request is held back"});return;}
+        {NSString *method=Get(forwarded,@"method");id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]){void(^work)(void)=^{TIOProtocolObserveCall(self,method,args);if(!features)return;TIOA2UIObserveCall(self,method,args);TIOGlassesLogObserveCall(self,method,args);TIOSyslogObserveCall(self,method,args);TIOSubtitleObserveCall(self,method,args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
+        if(features&&[Get(forwarded,@"method") isEqual:@"rayneonet_sendMessage"]){id args=Get(forwarded,@"arguments");if([args isKindOfClass:NSDictionary.class]&&[args[@"businessId"] isEqual:@22]){void (^work)(void)=^{TIOTodoObserveSnapshotMessage(args);};if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);}}
         // C34: a teleprompter list with entries waits until the glasses are known not to run TMG21 (ListHold.h).
         if(TIOListHoldIntercept(forwarded,reply,^(id kept){ForwardKept(self,cmd,wireChannel,kept);}))return;
         PriorMethod(self,cmd,forwarded,reply);
@@ -124,33 +129,36 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
 #endif
 #if TIO_IMAGE_RX_LAB
     // Clench Lab: counts only, never consumes; idle cost is one atomic load. Arrival is read before any decode.
-    NSTimeInterval clenchArrival=0;if(TIOClenchTapActive()){clenchArrival=NSProcessInfo.processInfo.systemUptime;@try{TIOClenchTapChannel(channel,[message isKindOfClass:NSData.class]?message.length:0);}@catch(__unused id e){}}
+    NSTimeInterval clenchArrival=0;if(TIOClenchTapActive()&&TIOHostFeaturesOn()){clenchArrival=NSProcessInfo.processInfo.systemUptime;@try{TIOClenchTapChannel(channel,[message isKindOfClass:NSData.class]?message.length:0);}@catch(__unused id e){}}
 #endif
     if([channel isKindOfClass:NSString.class]&&[channel.lowercaseString containsString:@"rayneonet"]&&message.length<262144){
+        // C40: without features only the version read, the connection state and Glasses runtime (TDPPhoneConsumeEvent) read what
+        // the glasses send. Messages and files in our own formats still end here; everything else goes on to the stock app.
+        BOOL features=TIOHostFeaturesOn();
         Class cls=NSClassFromString(@"FlutterStandardMethodCodec");
         @try{if([cls respondsToSelector:@selector(sharedInstance)]){id codec=((id(*)(id,SEL))objc_msgSend)(cls,@selector(sharedInstance));id event=((id(*)(id,SEL,id))objc_msgSend)(codec,NSSelectorFromString(@"decodeEnvelope:"),message);
-            if([event isKindOfClass:NSDictionary.class]){dispatch_async(dispatch_get_main_queue(),^{TCCameraObserveConnection(event);TIOProtocolObserveLink(event);});NSMutableDictionary *copy=[event mutableCopy];id original=copy[@"message"];if([original isKindOfClass:NSDictionary.class]){NSMutableDictionary *m=[original mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;copy[@"message"]=m;}
+            if([event isKindOfClass:NSDictionary.class]){dispatch_async(dispatch_get_main_queue(),^{if(features)TCCameraObserveConnection(event);TIOProtocolObserveLink(event);});NSMutableDictionary *copy=[event mutableCopy];id original=copy[@"message"];if([original isKindOfClass:NSDictionary.class]){NSMutableDictionary *m=[original mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;copy[@"message"]=m;}
                 // The flash copy's own files first: no other reader of file events may take their bytes for its own.
-                if(TIOFlashDumpConsumeFile(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}
+                if(features?TIOFlashDumpConsumeFile(copy):TIOFlashDumpOwnsFile(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}
                 // Sensor log: read-only copy to the main queue, only while its one request is open; the event continues unchanged.
-                if(TIOSyslogCapturing()){NSDictionary *seen=[copy copy];dispatch_async(dispatch_get_main_queue(),^{TIOSyslogObserveEvent(seen);});}
+                if(features&&TIOSyslogCapturing()){NSDictionary *seen=[copy copy];dispatch_async(dispatch_get_main_queue(),^{TIOSyslogObserveEvent(seen);});}
 #if TIO_DISPLAY_PHONE
-                TDPDiagEnvelope(copy);
+                if(features)TDPDiagEnvelope(copy);
 #endif
 #if TIO_IMAGE_RX_LAB
-                TIOClenchTapEvent(copy,clenchArrival); // copies what it keeps; the event continues unchanged
+                if(features)TIOClenchTapEvent(copy,clenchArrival); // copies what it keeps; the event continues unchanged
 #endif
-                if(TIOGlassesLogConsumeEvent(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}}
+                if(features&&TIOGlassesLogConsumeEvent(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}}
 #if TIO_IMAGE_RX_LAB || TIO_DISPLAY_PHONE
             // File results are siblings of messageReceived, not business messages.
             // Only our exact sender task is consumed; foreign events keep Flutter's path.
             if(RouteFileEvent(event, ^BOOL(NSDictionary *e){
-                TAPObserveEvent(e); // Observe on main before the shared file router returns. Do not consume foreign tasks.
+                if(features)TAPObserveEvent(e); // Observe on main before the shared file router returns. Do not consume foreign tasks.
 #if TIO_DISPLAY_PHONE
                 if(TDPPhoneConsumeEvent(e))return YES;
 #endif
 #if TIO_IMAGE_RX_LAB
-                return TIOImageUploadLabConsumeFileEvent(e);
+                return features&&TIOImageUploadLabConsumeFileEvent(e);
 #else
                 return NO;
 #endif
@@ -159,17 +167,17 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
             }))return;
 #endif
             if([event isKindOfClass:NSDictionary.class]&&[event[@"eventType"] isEqual:@"messageReceived"]&&[event[@"message"] isKindOfClass:NSDictionary.class]){
-                NSMutableDictionary *e=[event mutableCopy],*m=[event[@"message"] mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;e[@"message"]=m;TIOOTAFlashObserveEvent(e);NSDictionary *physical=TIOTodoPhysicalStatus(e);
+                NSMutableDictionary *e=[event mutableCopy],*m=[event[@"message"] mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;e[@"message"]=m;TIOOTAFlashObserveEvent(e);NSDictionary *physical=features?TIOTodoPhysicalStatus(e):nil;
 #if TIO_DISPLAY_PHONE
                 if(TCCameraRouteReply(e,^(BOOL owned){if(owned){if(reply)((void(^)(NSData *))reply)(nil);}else PriorSend(self,cmd,channel,message,reply);}))return;
                 if(TDPPhoneRouteReply(e,^(BOOL owned){if(owned){if(reply)((void(^)(NSData *))reply)(nil);}else PriorSend(self,cmd,channel,message,reply);}))return;
 #endif
                 if([m[@"businessId"] isEqual:@20]){
                     // Observe on main, then preserve Flutter delivery for business 20.
-                    void(^work)(void)=^{TIOProtocolObserveEvent(e);TIOBrightnessObserveEvent(e);TIOA2UIObserveEvent(e);TDCObserveEvent(e);TCEObserveEvent(e);TAPObserveEvent(e);TIOSubtitleObserveEvent(e);PriorSend(self,cmd,channel,message,reply);};
+                    void(^work)(void)=^{TIOProtocolObserveEvent(e);if(features){TIOBrightnessObserveEvent(e);TIOA2UIObserveEvent(e);TDCObserveEvent(e);TCEObserveEvent(e);TAPObserveEvent(e);TIOSubtitleObserveEvent(e);}PriorSend(self,cmd,channel,message,reply);};
                     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);return;
                 }
-                dispatch_async(dispatch_get_main_queue(),^{TIOProtocolObserveEvent(e);TIOBrightnessObserveEvent(e);TIOA2UIObserveEvent(e);TDCObserveEvent(e);TCEObserveEvent(e);TAPObserveEvent(e);TIOSubtitleObserveEvent(e);});
+                dispatch_async(dispatch_get_main_queue(),^{TIOProtocolObserveEvent(e);if(!features)return;TIOBrightnessObserveEvent(e);TIOA2UIObserveEvent(e);TDCObserveEvent(e);TCEObserveEvent(e);TAPObserveEvent(e);TIOSubtitleObserveEvent(e);});
                 if(physical)dispatch_async(dispatch_get_main_queue(),^{TIOTodoObservePhysical(physical);});
             }
         }}@catch(NSException *e){}

@@ -134,6 +134,7 @@ NSString *TDSpareBluetoothText(NSDictionary *status){
  NSDictionary *spare=status[@"spare"];if(!spare.count)return nil;
  return [spare[@"current"]boolValue]?TIOText(@"runtime.bluetooth.spare"):[NSString stringWithFormat:TIOText(/*i18n:id*/@"runtime.bluetooth.spareOlder"),TDReadTime(spare[@"read_at"])];
 }
+BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:NSData.class]&&td_command_decode(packet.bytes,packet.length,&q)&&q.op==TDQ_STATUS;}
 @implementation TDRuntimeSession {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);NSTimeInterval(^_clock)(void);BOOL(^_send)(TDCommand);
  NSString *_peer,*_state;NSDictionary *_sample,*_calibration;NSNumber *_estimate;

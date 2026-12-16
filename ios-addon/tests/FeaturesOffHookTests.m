@@ -1,0 +1,201 @@
+// C40: who reads the stock app's traffic on a host without features. The real connection hook (GlassesChannelHook.m with
+// MethodHookStages.h), the real router of our own formats (DisplayPhoneUI.m) and the real ProtocolContext.m, on stand-ins for the
+// Flutter engine and RayNeo's bridge. Every reader of ours is a stub here that writes down that it was called.
+// argv: off | on. Off: only the version read, the connection state and Glasses runtime read; a message or file in one of our own
+// formats ends at the hook without any reaction; everything else reaches the stock app once and unchanged, log traffic included;
+// the stock app's calls go through unchanged and none is held back. On: every reader is called, as before C40.
+#import "FeaturesOffHarness.h"
+#import "GlassesChannelHook.h"
+// Every header the two files import, so that each stand-in below is checked against its real declaration.
+#import "A2UIProbe.h"
+#import "AppBridge.h"
+#import "BatteryInfoUI.h"
+#import "Brightness.h"
+#import "ClenchLab.h"
+#import "DashboardCard.h"
+#import "DisplayDiagnostics.h"
+#import "DisplayHUDRenderer.h"
+#import "DisplayNavigation.h"
+#import "DisplayPhoneSession.h"
+#import "DisplayPhoneTransport.h"
+#import "DisplayPhoneUI.h"
+#import "DownloadOnlySafety.h"
+#import "EditorTransport.h"
+#import "ExperimentalOTAFlash.h"
+#import "ExperimentalOTAGuard.h"
+#import "FlashDump.h"
+#import "FlashDumpUI.h"
+#import "FocusBridge.h"
+#import "GlassesLockUI.h"
+#import "GlassesLogProbe.h"
+#import "ImageUploadUI.h"
+#import "LanguageFlag.h"
+#import "ListHold.h"
+#import "MediaSwitch.h"
+#import "MenuLayout.h"
+#import "MusicBridge.h"
+#import "MusicPlayer.h"
+#import "NativeNavigation.h"
+#import "NativeNavigationUI.h"
+#import "SubtitleHUD.h"
+#import "SyslogPullUI.h"
+#import "TDPhoneBridge.h"
+#import "TDPhoneReply.h"
+#import "TIOConfirm.h"
+#import "TIODesign.h"
+#import "TIOLanguage.h"
+#import "TodoProtocol.h"
+#import "TodoRuntime.h"
+#import "camera-v1/CameraUI.h"
+#import "display_carrier.h"
+#import <objc/runtime.h>
+#import <objc/message.h>
+
+static NSMutableArray<NSString *> *Seen;   // the readers called, in order
+static void See(NSString *who){@synchronized(Seen){[Seen addObject:who];}}
+static NSString *Tag(id e){id p=[e isKindOfClass:NSDictionary.class]&&[e[@"message"] isKindOfClass:NSDictionary.class]?e[@"message"][@"payload"]:nil;return [p isKindOfClass:NSData.class]?[[NSString alloc]initWithData:p encoding:NSUTF8StringEncoding]:nil;}
+
+// ---- Our readers --------------------------------------------------------------------------------------------------------------
+// A format's decoder knows its own tag; its reader writes down that it ran and takes a message with that tag.
+#define FORMAT(tag,is,consume) BOOL is(NSDictionary *e){return [Tag(e) isEqual:@tag];} BOOL consume(NSDictionary *e){if(![Tag(e) isEqual:@tag])return NO;See(@tag);return YES;}
+FORMAT("language",TIOLanguageFlagIsReply,TIOLanguageFlagConsume)
+FORMAT("menu",TIOMenuLayoutIsReply,TIOMenuLayoutConsume)
+FORMAT("lock",TIOGlassesLockIsReply,TIOGlassesLockConsume)
+FORMAT("battery",TIOBatteryIsReply,TIOBatteryConsume)
+FORMAT("flash copy",TIOFlashDumpIsReply,TIOFlashDumpConsume)
+FORMAT("any-app music",TIOMediaIsMessage,TIOMediaConsume)
+NSDictionary *TFDecodeReply(NSDictionary *e){return [Tag(e) isEqual:@"focus"]?e:nil;}
+BOOL TFFocusConsume(NSDictionary *e){if(![Tag(e) isEqual:@"focus"])return NO;See(@"focus");return YES;}
+NSData *TDPhoneReply(NSDictionary *e){return [Tag(e) isEqual:@"diagnostics"]?e[@"message"][@"payload"]:nil;}
+BOOL TDDiagnosticsConsume(NSDictionary *e){if(![Tag(e) isEqual:@"diagnostics"])return NO;See(@"diagnostics");return YES;}
+BOOL TMMusicReply(NSDictionary *e,NSDictionary **out){(void)out;return [Tag(e) isEqual:@"music"];}
+BOOL TMMusicConsume(NSDictionary *e){if(![Tag(e) isEqual:@"music"])return NO;See(@"music");return YES;}
+BOOL TNVDecodeReply(NSDictionary *e,TNReply *out){(void)out;return [Tag(e) isEqual:@"navigation"];}
+BOOL TNVConsume(NSDictionary *e){if(![Tag(e) isEqual:@"navigation"])return NO;See(@"navigation");return YES;}
+bool tdp_carrier_decode(unsigned business,const uint8_t *p,size_t n,TDPReply *r){(void)r;return business==15&&n==7&&!memcmp(p,"display",7);}
+BOOL TCCameraRouteReply(NSDictionary *e,void(^done)(BOOL)){if(![Tag(e) isEqual:@"camera"])return NO;done(YES);return YES;}
+void TCCameraObserveConnection(NSDictionary *e){(void)e;See(@"camera connection");}
+BOOL TIOFlashDumpOwnsFile(NSDictionary *e){return [e[@"fileName"] isEqual:@"flash-copy.part"];}
+BOOL TIOFlashDumpConsumeFile(NSDictionary *e){if(!TIOFlashDumpOwnsFile(e))return NO;See(@"flash copy file");return YES;}
+void TIOBrightnessObserveEvent(NSDictionary *e){(void)e;See(@"brightness");}
+void TIOA2UIObserveEvent(NSDictionary *e){(void)e;See(@"a2ui");}
+void TDCObserveEvent(NSDictionary *e){(void)e;See(@"dashboard card");}
+void TCEObserveEvent(NSDictionary *e){(void)e;See(@"dashboard editor");}
+void TAPObserveEvent(NSDictionary *e){(void)e;See(@"apps");}
+void TIOSubtitleObserveEvent(NSDictionary *e){(void)e;See(@"captions");}
+NSDictionary *TIOTodoPhysicalStatus(NSDictionary *e){(void)e;See(@"to-do status");return @{};}
+void TIOTodoObservePhysical(NSDictionary *p){(void)p;}
+void TIOTodoObserveSnapshotMessage(NSDictionary *a){(void)a;See(@"to-do list");}
+void TIOA2UIObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"a2ui call");}
+void TIOGlassesLogObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"crash record call");}
+void TIOSyslogObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"sensor log call");}
+void TIOSubtitleObserveCall(id plugin,NSString *m,NSDictionary *a){(void)plugin;(void)m;(void)a;See(@"captions call");}
+// A crash record fetch left open by C39: it holds back the stock app's log requests and takes their answers.
+static BOOL LogFetchOpen;
+BOOL TIOGlassesLogBlockCall(id call){return LogFetchOpen&&[[call valueForKey:@"arguments"][@"businessId"] isEqual:@11];}
+BOOL TIOGlassesLogConsumeEvent(NSDictionary *e){return LogFetchOpen&&[e[@"message"][@"businessId"] isEqual:@11];}
+BOOL TIOSyslogCapturing(void){return YES;}
+void TIOSyslogObserveEvent(NSDictionary *e){(void)e;See(@"sensor log");}
+BOOL TIOClenchTapActive(void){return YES;}
+void TIOClenchTapChannel(id c,NSUInteger n){(void)c;(void)n;See(@"clench channel");}
+void TIOClenchTapEvent(NSDictionary *e,NSTimeInterval at){(void)e;(void)at;See(@"clench event");}
+BOOL TIOImageUploadLabConsumeFileEvent(NSDictionary *e){(void)e;See(@"image file");return NO;}
+void TDPDiagEnvelope(id e){(void)e;See(@"display diagnostics");}
+void TDPDiagRecord(NSString *e,NSDictionary *v){(void)e;(void)v;}
+void TDPDiagConfigure(NSURL *u){(void)u;}
+BOOL TIOListHoldIntercept(id call,id reply,void(^forward)(id)){(void)call;(void)reply;(void)forward;return NO;}   // not started: holds nothing
+
+// ---- The gate: it lets everything here through, and reads every message of the glasses -------------------------------------------
+static NSUInteger VersionReads;
+BOOL TIOOTAFlashBlockCallSnapshot(id call,NSDictionary **t){(void)call;(void)t;return NO;}
+void TIOOTAFlashNoteRefused(id call){(void)call;}
+id TIOStockTeleprompterForwardCall(NSDictionary *s){(void)s;return nil;}
+void TIOOTAFlashObserveEvent(NSDictionary *e){(void)e;VersionReads++;}
+NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
+void TIOOTARecordTransportHookReady(void){}
+// ---- The rest of DisplayPhoneUI.m's pages, not used here ------------------------------------------------------------------------
+BOOL TCCameraIdleForOTA(void){return YES;} BOOL TDDiagnosticsPauseForOTA(void){return YES;} BOOL TFFocusIdleForOTA(void){return YES;}
+BOOL TMMusicPauseForOTA(void){return YES;} NSDictionary *TIOTodoRuntimeStatus(void){return @{};}
+BOOL TNVCanStart(void){return NO;} void TNVOffer(NSDictionary *f){(void)f;} BOOL TNVPauseForOTA(void){return YES;} void TNVPump(void){}
+BOOL TNVStart(NSDictionary *f){(void)f;return NO;} NSDictionary *TNVStatus(void){return @{};} void TNVStop(void){}
+UIViewController *TIOImageUploadLabController(void){return nil;}
+void TIOConfirm(UIViewController *h,NSString *t,NSString *m,NSString *a,BOOL d,void(^go)(void)){}
+@implementation TAPPhoneBridge
++ (instancetype)shared{return nil;}
+@end
+@implementation TDPPhoneSession
+@end
+@implementation TDPPhoneTransport
+@end
+
+// ---- The stock app ---------------------------------------------------------------------------------------------------------------
+static NSMutableArray *ToPlugin,*ToDart;   // what reached RayNeo's plugin and the stock app's Dart side
+static void BridgeMethod(id self,SEL cmd,id call,id result){(void)self;(void)cmd;[ToPlugin addObject:call];if(result)((void(^)(id))result)(@{@"success":@YES});}
+static void EngineSend(id self,SEL cmd,NSString *channel,NSData *message,id reply){(void)self;(void)cmd;(void)channel;(void)reply;[ToDart addObject:message];}
+static NSMutableDictionary<NSData *,id> *Events;   // the codec's messages by their bytes
+@interface FlutterStandardMethodCodec:NSObject
+@end
+@implementation FlutterStandardMethodCodec
++ (instancetype)sharedInstance{static id c;static dispatch_once_t once;dispatch_once(&once,^{c=[self new];});return c;}
+- (id)decodeEnvelope:(NSData *)message{return Events[message];}
+@end
+static id Bridge,Engine;
+static void Receive(NSDictionary *event){
+ static unsigned serial;NSData *message=[[NSString stringWithFormat:@"message %u",++serial] dataUsingEncoding:NSUTF8StringEncoding];Events[message]=event;
+ [Seen removeAllObjects];[ToDart removeAllObjects];
+ ((void(*)(id,SEL,id,id,id))objc_msgSend)(Engine,NSSelectorFromString(@"sendOnChannel:message:binaryReply:"),@"com.rayneo/rayneonet_event",message,nil);Spin(0.005);
+ if(ToDart.count)CHECK(ToDart.count==1&&ToDart[0]==message);   // at most once, and the same bytes
+}
+static NSDictionary *Message(int business,NSString *tag){return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@(business),@"deviceId":Peer,@"payload":[FlutterStandardTypedData typedDataWithBytes:[tag dataUsingEncoding:NSUTF8StringEncoding]]}};}
+static NSDictionary *File(NSString *name){return @{@"eventType":@"fileShareSuccess",@"device":@{@"id":Peer},@"role":@"sender",@"taskId":@"t",@"fileName":name};}
+static id StockCall(int business){
+ FlutterMethodCall *call=[FlutterMethodCall methodCallWithMethodName:@"rayneonet_sendMessage" arguments:@{@"deviceId":Peer,@"businessId":@(business),@"payload":[NSData data]}];
+ [Seen removeAllObjects];[ToPlugin removeAllObjects];__block id answer=nil;
+ ((void(*)(id,SEL,id,id))objc_msgSend)(Bridge,NSSelectorFromString(@"handleMethodCall:result:"),call,^(id value){answer=value;});Spin(0.005);
+ if(ToPlugin.count)CHECK(ToPlugin.count==1&&ToPlugin[0]==call);return answer;
+}
+
+int main(int argc,char **argv){@autoreleasepool{
+ CHECK(argc==2&&(!strcmp(argv[1],"off")||!strcmp(argv[1],"on")));Features=!strcmp(argv[1],"on");
+ Seen=[NSMutableArray new];ToPlugin=[NSMutableArray new];ToDart=[NSMutableArray new];Events=[NSMutableDictionary new];
+ Class bridge=objc_allocateClassPair(NSObject.class,"rayneo_venus_sdk_plugin.RayneoNetPluginBridge",0),engine=objc_allocateClassPair(NSObject.class,"FlutterEngine",0);
+ class_addMethod(bridge,NSSelectorFromString(@"handleMethodCall:result:"),(IMP)BridgeMethod,"v@:@@");class_addMethod(engine,NSSelectorFromString(@"sendOnChannel:message:binaryReply:"),(IMP)EngineSend,"v@:@@@");
+ objc_registerClassPair(bridge);objc_registerClassPair(engine);CHECK(TIOInstallGlassesChannelHook());Bridge=[bridge new];Engine=[engine new];
+
+ // 1. The stock app's calls: forwarded as they came. The connection is remembered, for Glasses runtime only when features are off.
+ CHECK([StockCall(20)[@"success"] isEqual:@YES]&&ToPlugin.count==1);
+ CHECK([Seen isEqual:(Features?@[@"a2ui call",@"crash record call",@"sensor log call",@"captions call"]:@[])]);
+ CHECK([TIOProtocolDevice() isEqual:Peer]&&TIOProtocolStatusPlugin()==Bridge&&TIOProtocolPlugin()==(Features?Bridge:nil));
+ StockCall(22);CHECK(ToPlugin.count==1&&[Seen containsObject:@"to-do list"]==Features);
+ // A crash record fetch that C39 left open holds nothing back, and the answers reach the stock app.
+ LogFetchOpen=YES;id answer=StockCall(11);CHECK(ToPlugin.count==(Features?0:1)&&[answer[@"success"] isEqual:@(!Features)]);
+ Receive(Message(11,@"log"));CHECK(ToDart.count==(Features?0:1));LogFetchOpen=NO;
+
+ // 2. Every format of ours ends at the hook. With features its reader runs; without, only Glasses runtime's does.
+ NSArray *formats=@[@"language",@"menu",@"lock",@"battery",@"flash copy",@"focus",@"diagnostics",@"music",@"any-app music",@"navigation",@"camera"];
+ for(NSString *tag in formats){
+  Receive(Message(15,tag));CHECK(ToDart.count==0);
+  if(Features){if(![tag isEqual:@"camera"])CHECK([Seen containsObject:tag]);}
+  else CHECK([Seen isEqual:([tag isEqual:@"diagnostics"]?@[@"diagnostics"]:@[])]);
+ }
+ // A display frame's answer: no page is open, so with features nobody takes it and the stock app gets it, as before.
+ Receive(Message(15,@"display"));CHECK(ToDart.count==(Features?1:0));if(!Features)CHECK(Seen.count==0);
+
+ // 3. The stock app's own messages, on our business number too, arrive once and unchanged; nobody of ours reads them when off.
+ NSUInteger reads=VersionReads;
+ for(NSNumber *business in @[@7,@9,@15,@19,@20,@22]){
+  Receive(Message(business.intValue,@"stock"));CHECK(ToDart.count==1);
+  if(Features)CHECK([Seen containsObject:@"a2ui"]&&[Seen containsObject:@"captions"]&&[Seen containsObject:@"to-do status"]&&[Seen containsObject:@"sensor log"]&&[Seen containsObject:@"clench event"]&&[Seen containsObject:@"display diagnostics"]);
+  else CHECK(Seen.count==0);
+ }
+ CHECK(VersionReads-reads==6);   // the gate's version read sees them all, features or not
+
+ // 4. Files. The stock app's own go on to it; a part of a flash copy ends here.
+ Receive(File(@"lifelog.bin"));CHECK(ToDart.count==1);if(!Features)CHECK(Seen.count==0);else CHECK([Seen containsObject:@"apps"]&&[Seen containsObject:@"image file"]);
+ Receive(File(@"flash-copy.part"));CHECK(ToDart.count==0);CHECK([Seen containsObject:@"flash copy file"]==Features);if(!Features)CHECK(Seen.count==0);
+
+ // 5. The connection state is followed on both; the camera's own reader only with features.
+ Receive(LinkEvent(NO));CHECK(TIOProtocolLinkState()==TIOProtocolLinkDown&&ToDart.count==1);CHECK([Seen containsObject:@"camera connection"]==Features);
+ if(!Features)CHECK(Seen.count==0);
+ printf("PASS: features %s: %lu own formats, stock messages, files, calls and the link (%u checks)\n",argv[1],(unsigned long)formats.count,Checks);
+}return 0;}

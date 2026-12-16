@@ -3,6 +3,7 @@
 #import "TDPhoneReply.h"
 #import "TIOGlassesFileTransport.h"
 #import "ProtocolContext.h"
+#import "HostCompatibility.h"
 #import "ExperimentalOTAFlash.h"
 #import "command.h"
 #import "MusicBridge.h"
@@ -27,16 +28,18 @@
 - (void)stop;
 - (BOOL)consume:(NSDictionary *)e;
 @end
+/* What may go to the glasses: every valid command with features on, only the status question without. */
+static BOOL Passes(NSData *packet){TDCommand q;return TIOHostFeaturesOn()?td_command_decode(packet.bytes,packet.length,&q):TDStatusQuestion(packet);}
 @implementation TDDriver
 - (instancetype)init{if((self=[super init])){
  _peer=[TIOProtocolDevice() copy]?:@"";_store=[[TDPhoneStore alloc]initWithBuild:0 device:_peer];NSString *peer=_peer;
  NSURL *root=[NSURL fileURLWithPath:[NSHomeDirectory()stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/DiagnosticsTDG1"]];
  _transport=[[TIOGlassesFileTransport alloc]initWithRoot:root device:peer currentDevice:^{return TIOProtocolDevice();} call:^BOOL(NSString *method,NSDictionary *args,void(^done)(id)){
   if(!peer.length||![peer isEqual:TIOProtocolDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;
-  id plugin=TIOProtocolPlugin();Class cls=NSClassFromString(@"FlutterMethodCall");SEL make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
+  id plugin=TIOProtocolStatusPlugin();Class cls=NSClassFromString(@"FlutterMethodCall");SEL make=NSSelectorFromString(@"methodCallWithMethodName:arguments:"),handle=NSSelectorFromString(@"handleMethodCall:result:");
   if(!plugin||![cls respondsToSelector:make]||![plugin respondsToSelector:handle])return NO;
   @try{id c=((id(*)(id,SEL,id,id))objc_msgSend)(cls,make,method,args);((void(*)(id,SEL,id,id))objc_msgSend)(plugin,handle,c,[done copy]);return YES;}@catch(NSException *e){return NO;}
- } fileName:@"turbo-diagnostics.tdg" validator:^BOOL(NSData *d){TDCommand p;return td_command_decode(d.bytes,d.length,&p);}];
+ } fileName:@"turbo-diagnostics.tdg" validator:^BOOL(NSData *d){return Passes(d);}];
  __weak typeof(self) weak=self;
  NSURL *reports=[NSURL fileURLWithPath:[NSHomeDirectory()stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/DiagnosticsReports-v2"] isDirectory:YES];
  _run=[[TDPhoneRun alloc]initWithStore:_store root:reports clock:^{return NSProcessInfo.processInfo.systemUptime;} sendStart:^BOOL(uint32_t sid,uint32_t lease){return [weak start:sid lease:lease];} sendStop:^{[weak stop];}];
@@ -50,6 +53,7 @@
 - (BOOL)send:(TDCommand)q{
  if(self.task||![self.peer isEqual:TIOProtocolDevice()]||[TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]!=0)return NO;
  uint8_t raw[24];if(!td_command_encode(q,raw,24))return NO;
+ if(!Passes([NSData dataWithBytes:raw length:24]))return NO;   // before anything is marked as under way: a file never sent must not hold the wizard
  NSString *task=NSUUID.UUID.UUIDString;self.task=task;self.nativeTask=nil;self.early=[NSMutableArray new];self.runtime.fileBusy=YES;__weak typeof(self) weak=self;
  [self.transport send:[NSData dataWithBytes:raw length:24] task:task submitted:^(BOOL ok,NSString *native){TDDriver *s=weak;if(!s||![s.task isEqual:task])return;
   [s.run event:@"file_submitted" fields:@{@"success":@(ok)}];
@@ -93,6 +97,7 @@ BOOL TDGlassesReportTMG8Caps(void){return (TDGlassesCaps()&TD_CAP_MENU_CAROUSEL)
 BOOL TDGlassesReportTMG9DetentCaps(void){return (TDGlassesCaps()&TD_CAP_KNOB_DETENT)!=0;}
 uint32_t TDGlassesDetent(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesDetent]:0;}
 BOOL TDGlassesCapsRefresh(void){
+ if(!TIOHostFeaturesOn())return NO;   // asked for by features; without them only the page asks, on a tap
  if(!Driver.task&&(!Driver||![Driver.peer isEqual:TIOProtocolDevice()])){[Driver.run stop:@"peer_context_changed"];Driver=[TDDriver new];}
  return [Driver.runtime query];
 }

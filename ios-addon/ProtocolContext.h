@@ -3,7 +3,12 @@
 // saved session. Each operation must still require its own device response.
 void TIOProtocolObserveCall(id plugin,NSString *method,NSDictionary *args);
 void TIOProtocolObserveEvent(NSDictionary *event);
+// RayNeo's connection, as every sender of ours takes it: nil until the stock app has used it, and always nil when this
+// host runs no features (TIOHostFeaturesOn).
 id TIOProtocolPlugin(void);
+// The same connection on every host, for Glasses runtime alone (TDPhoneBridge.m), which then sends only its status question.
+// No other file may use it (package.test.mjs checks that).
+id TIOProtocolStatusPlugin(void);
 NSString *TIOProtocolDevice(void);
 NSDictionary *TIOProtocolRoute(NSInteger business);
 extern NSString *const TIOProtocolDeviceDidChangeNotification;

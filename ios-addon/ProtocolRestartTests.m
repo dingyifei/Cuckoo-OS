@@ -1,6 +1,7 @@
 #import "ProtocolContext.h"
 #import "TodoProtocol.h"
 #include <assert.h>
+BOOL TIOHostFeaturesOn(void){return YES;}   // Addon.m's; the host without features is in FeaturesOffSendersTests.m
 static NSString *Root;
 // test.py defines NSHomeDirectory=TIOTestHome for every linked source.
 NSString *NSHomeDirectory(void){assert(Root.length);return Root;}
