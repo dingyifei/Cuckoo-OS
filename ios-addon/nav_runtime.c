@@ -112,12 +112,15 @@ static TNReply handle(TNRuntime *r,const TNUI *u,const uint8_t *p,size_t n,uint3
  else if(op==TN_MODE){if(n!=33||p[32]>TN_ALWAYS)return reply(r,TN_BAD_PACKET);}
  else if(n!=32)return reply(r,TN_BAD_PACKET);
  if(op==TN_START){
-  if(r->active&&!r->hidden)return reply(r,TN_BUSY);
+  /* One phone, one trip at a time, and its ids only grow: a newer START means the phone gave the old session up (a lost link, a slow file, a
+   * restarted app). It takes the open page over, as it always did a kept route; refusing it left the page on the old turn for a minute. */
+  if(r->active&&!r->hidden&&sid<=r->sid)return reply(r,TN_BUSY);
   if(r->active&&sid<=r->sid)return reply(r,TN_STALE);   /* a background route is only replaced by a newer one */
   if(sid<=r->last_sid)return reply(r,TN_STALE);
   if(!u->available(u->ctx))return reply(r,TN_BUSY);
   if(!u->enter(u->ctx,&next))return reply(r,TN_UI_FAILED);
   if(r->hidden){r->last_sid=r->sid;r->active=r->connected=r->awake=r->held=r->hidden=false;}   /* the old data session is replaced (its power hold was released at detach) */
+  else if(r->active)r->last_sid=r->sid;   /* the open page goes on with the new session; so does its power hold */
   memcpy(&r->scene,&next,sizeof next);r->sid=sid;r->active=r->connected=true;r->stale=r->button_valid=false;
   r->last_link=r->last_update=now;
   if(!wake(r,u)){tn_local_exit(r,u);return reply(r,TN_UI_FAILED);}
