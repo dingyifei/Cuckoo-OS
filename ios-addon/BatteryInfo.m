@@ -206,12 +206,15 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
 - (BOOL)levelsReading{return self.busy&&_levelsRead;}
 /* The connection's levels read gives way to anything asked for: it is only for the Home card. */
 - (void)endLevelsRead{if(self.levelsReading)[self finish:nil result:TIOBatteryResultNoReply];}
-- (void)limit:(uint8_t)target flags:(uint8_t)flags done:(void(^)(void))done{
+- (BOOL)sendingAllowed{return _allowed();}
+- (void)limit:(uint8_t)target flags:(uint8_t)flags done:(void(^)(void))done{[self limit:target flags:flags once:NO done:done];}
+- (void)limitOnce:(uint8_t)target flags:(uint8_t)flags done:(void(^)(void))done{[self limit:target flags:flags once:YES done:done];}
+- (void)limit:(uint8_t)target flags:(uint8_t)flags once:(BOOL)once done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
  [self endLevelsRead];
  if(self.busy){if(done)done();return;}
  if(_peerNow().length&&_allowed()&&!self.limitSupported){_note=TIOText(@"battery.limit.unsupported");if(done)done();return;}
- [self send:(TBQCommand){.op=TBQ_OP_LIMIT,.target=target,.flags=flags} done:done probe:NO];
+ [self send:(TBQCommand){.op=TBQ_OP_LIMIT,.target=target,.flags=flags} done:done probe:once];
 }
 - (void)holdOp:(uint8_t)op periods:(uint16_t)periods done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");
@@ -378,7 +381,7 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
  return replaced&&v.oldWords?(TIOBatteryLevels){{-1,-1},NO,{NO,NO}}:v;
 }
 @implementation TIOChargeLimitArmer{TIOBatteryLink *_link;TIOChargeLimitSetting *_setting;void(^_whenIdle)(dispatch_block_t);void(^_after)(NSTimeInterval,dispatch_block_t);
- BOOL(^_capsRefresh)(void);void(^_changed)(void);NSUInteger _armEpoch;unsigned _slowRetries,_resyncs,_refusedArms;double _resyncAt,_armDue;NSString *_lastPeer;BOOL _probeAnswered;}
+ BOOL(^_capsRefresh)(void);void(^_changed)(void);NSUInteger _armEpoch;unsigned _slowRetries,_resyncs,_refusedArms;double _resyncAt,_armDue;NSString *_lastPeer;BOOL _probeAnswered,_onceAnswered;NSUInteger _unlockEpoch;}
 - (instancetype)initWithLink:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting whenIdle:(void(^)(dispatch_block_t))whenIdle after:(void(^)(NSTimeInterval,dispatch_block_t))after capsRefresh:(BOOL(^)(void))capsRefresh changed:(void(^)(void))changed{
  if((self=[super init])){_link=link;_setting=setting;_whenIdle=[whenIdle copy];_after=[after copy];_capsRefresh=[capsRefresh copy];_changed=[changed copy];
   __weak typeof(self) weak=self;
@@ -393,21 +396,45 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
 - (double)now{return _link.clock?_link.clock():NSDate.date.timeIntervalSince1970;}
 - (void)changed{if(_changed)_changed();}
 - (void)send:(int)full link:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting whenIdle:(void(^)(dispatch_block_t))whenIdle done:(void(^)(BOOL ok))done{
- whenIdle(^{[self sendNow:full link:link setting:setting done:done];});
+ whenIdle(^{[self sendNow:full link:link setting:setting once:NO done:done];});
 }
-- (void)sendNow:(int)full link:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting done:(void(^)(BOOL ok))done{
+- (void)sendNow:(int)full link:(TIOBatteryLink *)link setting:(TIOChargeLimitSetting *)setting once:(BOOL)once done:(void(^)(BOOL ok))done{
  __weak typeof(self) weak=self;
  NSUInteger before=link.limitReplies;NSString *peer=link.currentPeer;
  TBQCommand q=[setting commandToSendWithFull:full];BOOL query=q.flags==TBL_F_QUERY;
-  [link limit:q.target flags:q.flags done:^{typeof(self) s=weak;
+  void(^ended)(void)=^{typeof(self) s=weak;
    BOOL ok=link.limitReplies>before&&link.lastResult==TBA_R_OK;
    if(s){
+    if(once&&ok)s->_onceAnswered=YES;   /* answered: runs just after done */
     if(ok&&!full&&!query&&peer.length)s.armedPeer=peer;
     if(!query&&!ok&&link.limitSupported)s.pending=YES;
     if(!query&&!full)s.note=ok||link.busy?nil:link.note;   /* busy: the note is another request's, not this one's */
     [s changed];
    }
-   if(done)done(ok);}];
+   if(done)done(ok);};
+  if(once)[link limitOnce:q.target flags:q.flags done:ended];else [link limit:q.target flags:q.flags done:ended];
+}
+/* An accepted unlock: at most one status question and one LIMIT, both bounded here. Asked directly, not through arm:,
+   whose retries, resyncs and 30 s tries stay as they are. */
+- (void)unlocked{
+ NSUInteger mine=++_unlockEpoch;NSString *peer=_link.currentPeer;
+ if(!peer.length||![self unlockOwes])return;
+ if(_link.caps){[self sendAfterUnlock:peer mine:mine];return;}
+ if(!_capsRefresh||!_capsRefresh())return;
+ __weak typeof(self) weak=self;_after(4,^{[weak sendAfterUnlock:peer mine:mine];});
+}
+/* A limit is chosen, not off, the last reply of this connection does not carry it, and a request may go out now. */
+- (BOOL)unlockOwes{
+ if(!TIOBatteryLimitWireTarget(_setting.shown)||!_link.sendingAllowed)return NO;
+ if(!_link.limitKnown)return YES;
+ uint16_t words[TBA_WORDS];for(unsigned i=0;i<TBA_WORDS;i++)words[i]=[_link limitWord:i];
+ return [_setting differsFromReply:words];
+}
+- (void)sendAfterUnlock:(NSString *)peer mine:(NSUInteger)mine{
+ __weak typeof(self) weak=self;
+ _whenIdle(^{typeof(self) s=weak;
+  if(!s||mine!=s->_unlockEpoch||![s->_link.currentPeer isEqual:peer]||!s->_link.limitSupported||![s unlockOwes])return;
+  [s sendNow:0 link:s->_link setting:s->_setting once:YES done:nil];});
 }
 - (void)armLater{
  if(!_setting.chosen)return;
@@ -441,7 +468,7 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
   if(![link.currentPeer isEqual:peer]||!s->_setting.chosen)return;
   if([s.armedPeer isEqual:peer]&&link.limitKnown&&[link limitWord:TBL_W_TARGET]==TIOBatteryLimitWireTarget(s->_setting.shown)&&
      (([link limitWord:TBL_W_FLAGS]&1)!=0)==s->_setting.reportFull)return;
-  [s sendNow:0 link:link setting:s->_setting done:^(BOOL ok){typeof(self) t=weak;
+  [s sendNow:0 link:link setting:s->_setting once:NO done:^(BOOL ok){typeof(self) t=weak;
    if(!t||ok||mine!=t->_armEpoch)return;
    if(!left){[t armLater];return;}
    t->_armDue=[t now]+2;
@@ -449,12 +476,13 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
   }];
  });
 }
-- (void)newPeer{_armEpoch++;_armDue=0;self.armedPeer=nil;_slowRetries=0;_resyncs=0;_resyncAt=0;_refusedArms=0;}
+- (void)newPeer{_armEpoch++;_unlockEpoch++;_armDue=0;self.armedPeer=nil;_slowRetries=0;_resyncs=0;_resyncAt=0;_refusedArms=0;}
 - (void)answered:(const uint16_t *)words{
  /* Either way an earlier attempt's reason no longer applies: the glasses answered, with the setting or with another one. */
- BOOL probe=_probeAnswered;_probeAnswered=NO;
+ BOOL probe=_probeAnswered,once=_onceAnswered;_probeAnswered=_onceAnswered=NO;
  if(![_setting differsFromReply:words]){_refusedArms=0;if(self.pending||_resyncs||self.note){self.pending=NO;_resyncs=0;self.note=nil;[self changed];}return;}
  self.pending=YES;self.note=nil;self.armedPeer=nil;[self changed];
+ if(once)return;   /* the one LIMIT after an unlock: no second one follows it */
  if(probe){uint8_t target=TIOBatteryLimitWireTarget(_setting.shown);
   if(!target)return;
   if(words[TBL_W_TARGET]!=target){[self arm:0];return;}   /* probe found the limit lost: bounded but not throttled */

@@ -335,8 +335,20 @@ static void Presence(void){@autoreleasepool{
  Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&!page.away&&f.done==5&&f.wires.count==4&&f.link.model.phase==TIOLockPhaseLocked);
  Life(f,c,1,@"UIApplicationWillResignActiveNotification");Life(f,c,0,@"UIApplicationDidBecomeActiveNotification");assert(back==1&&f.wires.count==4);
 }}
+/* C41: `unlocked` runs once per accepted UNLOCK, after done, and for nothing else. */
+static void Unlocked(void){@autoreleasepool{
+ Fixture *f=[Fixture new];f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;__block unsigned n=0;__block BOOL doneFirst=NO;__weak Fixture *w=f;
+ f.link.unlocked=^{n++;doneFirst=w.done>0&&!w.link.busy;};
+ [f.link query:nil];assert(n==0);
+ f->g.blocked=YES;[f.link unlock:f.cb];assert(n==0);f->g.blocked=NO;f.done=0;
+ f->g.session.token^=1;[f.link query:nil];f->g.session.token^=1;[f.link unlock:f.cb];assert(f.link.lastResult==TLK_R_SESSION&&n==0);f.done=0;
+ [f.link unlock:f.cb];assert(f.link.lastResult==TLK_R_OK&&n==1&&doneFirst);
+ [f.link lockNow:nil];[f.link setFold:5 idle:5 done:nil];[f.link setPin:@"1234" done:nil];[f.link acknowledgeFailures:nil];[f.link disable:nil];assert(n==1);
+ f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;[f.link query:nil];f->g.mute=YES;[f.link unlock:nil];[f.link cancel];assert(n==1);
+}}
 int main(void){@autoreleasepool{
  Codec();
+ Unlocked();
  Exchange();
  Matching();
  Caps();

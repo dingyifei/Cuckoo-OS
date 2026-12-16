@@ -69,6 +69,9 @@ extern const double TIOLockTokenUseSeconds; /* a QUERY token is used only this l
 - (void)query:(void(^)(void))done;
 /* Every change reads a fresh token first (QUERY), then sends the one command with it. A refused or lost command is never resent. */
 - (void)unlock:(void(^)(void))done;
+/* Called after done once the glasses accepted an UNLOCK (OK, and no longer locked); never for another command, a refusal or
+ * a missing reply. */
+@property(nonatomic,copy) void(^unlocked)(void);
 - (void)lockNow:(void(^)(void))done;
 - (void)setPin:(NSString *)digits done:(void(^)(void))done;
 - (void)setFold:(NSUInteger)fold idle:(NSUInteger)idle done:(void(^)(void))done;

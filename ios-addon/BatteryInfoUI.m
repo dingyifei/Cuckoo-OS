@@ -8,6 +8,7 @@
 #import "TIOKit.h"
 #import "TIOConfirm.h"
 #import "TDPhoneBridge.h"
+#import "GlassesLockUI.h"
 #import "BatteryLog.h"
 #import "AppPresence.h"
 #include "battery_codec.h"
@@ -102,6 +103,8 @@ void TIOChargeLimitStart(void){
   [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    (void)n;NSString *peer=TIOProtocolDevice();if(peer.length&&![Armer().armedPeer isEqual:peer])[Armer() arm:2];
   }];
+  /* Locked glasses refuse the status question, so the re-arm's tries can be used up before they are unlocked. */
+  [NSNotificationCenter.defaultCenter addObserverForName:TIOGlassesUnlockedNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[Armer() unlocked];}];
   if(last.length){[Armer() arm:5];[Levels() start:3 tries:3];}
  });
 }

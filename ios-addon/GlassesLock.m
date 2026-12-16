@@ -150,7 +150,9 @@ static NSString *ResultNote(unsigned op,unsigned result){
  /* Every reply carries the whole state, whatever the result. */
  _state=r;_known=YES;_silent=_lacks=nil;[self remember:_peer on:YES];
  if(r.op==TLK_OP_QUERY&&r.result==TLK_R_OK){_token=r.token;_tokenAt=now;}
- [self finish:ResultNote(r.op,r.result) result:r.result];return YES;
+ [self finish:ResultNote(r.op,r.result) result:r.result];
+ if(r.op==TLK_OP_UNLOCK&&r.result==TLK_R_OK&&!(r.flags&TLK_F_LOCKED)&&_unlocked)_unlocked();
+ return YES;
 }
 @end
 

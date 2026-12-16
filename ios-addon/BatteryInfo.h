@@ -179,6 +179,10 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
  * request at a time, shared with readAll and the hold: busy means nothing is sent and done runs at once (the caller
  * sees no new reply in limitReplies and tries again). */
 - (void)limit:(uint8_t)target flags:(uint8_t)flags done:(void(^)(void))done;
+/* The same, but silence is not followed by the status check (upTimeout): one frame, whatever comes back. */
+- (void)limitOnce:(uint8_t)target flags:(uint8_t)flags done:(void(^)(void))done;
+/* A request could go out now: the app is in front and no flash has been prepared or started. */
+@property(nonatomic,readonly) BOOL sendingAllowed;
 - (BOOL)consume:(NSDictionary *)event;
 - (void)cancel;
 /* Called once for every hold or limit request when it ends: the op (TBQ_OP_HOLD, TBQ_OP_RELEASE or TBQ_OP_LIMIT), the
@@ -259,6 +263,10 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
 - (void)arm:(NSTimeInterval)after;
 /* A re-arm that could not finish: pending, and tried again 30 s later, at most 10 times per connection. */
 - (void)armLater;
+/* The glasses accepted an unlock. With a limit chosen (not off) that they have not confirmed: the capability bits are
+ * asked for once when not known, then the limit is sent once. No retry, no status check and no resync follows, whatever
+ * comes back: a failure only shows as Not saved. The other re-arms keep their own bounds. */
+- (void)unlocked;
 /* New glasses (another device id): the counters start again. */
 - (void)newPeer;
 /* Every OK LIMIT reply: one that differs from the setting is sent again, at most once per 30 s and 3 times in a row. */

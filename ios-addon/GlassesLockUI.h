@@ -4,6 +4,8 @@
 UIViewController *TIOGlassesLockController(void);
 /* Replies (TKA:) are routed to the app's one lock link through this. */
 BOOL TIOGlassesLockConsume(NSDictionary *event);
+/* Posted on the main queue each time the glasses accepted an unlock from this phone. */
+FOUNDATION_EXPORT NSString *const TIOGlassesUnlockedNotification;
 /* Hub row: always shown (device feedback 5); the page explains when there are no glasses or they lack the lock. The
  * subtitle is the state of the last QUERY (nil before one). TIOGlassesLockHubVisible says whether the connected glasses
  * may have the lock (live caps, seen before, or not yet known: no sample and no unanswered QUERY). TIOGlassesLockHubRefresh asks for a status sample when no capability bits

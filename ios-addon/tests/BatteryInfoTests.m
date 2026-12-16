@@ -1058,7 +1058,54 @@ static void ReviewedArms(void){@autoreleasepool{
   printf("%s: sets %u\n",label.UTF8String,got);assert(got==1);
  }
 }}
-int main(void){@autoreleasepool{signal(SIGABRT,FailedCheck);ReviewedArms();NextArms();
+/* C41: one accepted unlock gives at most one status question and one LIMIT, whatever comes back. The armer is wired as the
+   app wires it; every `after` is run to its end, so a retry, a resync, a status check or a 30 s try would show. */
+static void AfterUnlock(void){@autoreleasepool{
+ enum {Lost,Known,Has,Off,Unset,OldFirmware,NoAnswer,FileBusy,Flash,FlashLater,Blocked,Unsafe,Silent,SilentDown,SendFails,OtherValue,OtherGlasses,Reconnected,Cases};
+ static const char *names[Cases]={"limit lost, abilities not known","abilities known","glasses have it","100 % chosen","nothing chosen","firmware without the limit","question not answered","question not sent","flash started","flash started after the question","command refused","command unsafe","command not answered","command not answered, link down","command not sent","answered with another level","other glasses after the question","reconnected after the question"};
+ NSString *suite=OwnSuite(@"org.turboio.addon.battery.unlock");
+ for(unsigned k=0;k<Cases;k++){
+  Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];
+  TIOChargeLimitSetting *st=ChosenSetting(suite,k==Off?TIOBatteryLimitOff:80);if(k==Unset)[[[NSUserDefaults alloc]initWithSuiteName:suite]removeObjectForKey:@"chargeLimitShown"];
+  assert(st.chosen==(k!=Unset));
+  __block unsigned asked=0;__weak Fixture *w=f;
+  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after
+   capsRefresh:^BOOL{asked++;if(k==FileBusy)return NO;if(k!=NoAnswer)w.caps=k==OldFirmware?TD_CAPS_TMG19:TD_CAPS_TMG20;return YES;} changed:nil];
+  f.link.limitAnswered=^(const uint16_t *words){uint16_t w[TBA_WORDS];memcpy(w,words,sizeof w);if(k==OtherValue)w[TBL_W_TARGET]=60;[armer answered:w];};
+  f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){[armer refused:op flags:flags lost:lost];};
+  f.link.linkState=^NSInteger{return k==SilentDown?0:1;};[armer noteDevice];
+  if(k==Has){[armer arm:0];while([later runOne]){}assert(f->g.hold.limit.target==80&&!armer.pending);}
+  else if(k!=Known){f.caps=0;[f.link forgetCaps];}
+  NSUInteger before=f.wires.count;
+  f.allowed=k!=Flash;f->g.blocked=k==Blocked;f->g.unsafe=k==Unsafe;f->g.mute=k==Silent||k==SilentDown;f->g.failSend=k==SendFails;
+  [armer unlocked];
+  if(k==FlashLater)f.allowed=NO;
+  if(k==OtherGlasses)f.peer=@"other-glasses";
+  if(k==Reconnected){st.shown=TIOBatteryLimitOff;[armer linkUp];st.shown=80;[armer newPeer];}
+  unsigned ran=0;while([later runOne])assert(++ran<50);
+  if(f.link.busy){WaitIdle(f.link);while([later runOne])assert(++ran<50);}
+  unsigned sets=0,others=0;for(NSUInteger i=before;i<f.wires.count;i++){TBQCommand q=Wire(f.wires[i]);if(q.op==TBQ_OP_LIMIT&&q.target==80&&!q.flags)sets++;else others++;}
+  unsigned wantAsked=k==Known||k==Has||k==Off||k==Unset||k==Flash?0:1;
+  unsigned wantSets=k==Lost||k==Known||(k>=Blocked&&k<=SendFails)||k==OtherValue?1:0;
+  printf("unlock, %s: questions %u commands %u others %u pending %d\n",names[k],asked,sets,others,armer.pending);
+  assert(asked==wantAsked&&sets==wantSets&&!others);
+  if(k==Lost||k==Known)assert(f->g.hold.limit.target==80&&!armer.pending&&[armer.armedPeer isEqual:f.peer]);
+  else if(wantSets)assert(armer.pending);   /* the row says Not saved, with Retry */
+ }
+ /* Two unlocks before the question is answered: the later one counts, one command in all. */
+ {Fixture *f=[Fixture new];f.caps=0;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(suite,80);__weak Fixture *w=f;
+  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return YES;} changed:nil];
+  [armer unlocked];[armer unlocked];w.caps=TD_CAPS_TMG20;while([later runOne]){}assert(Limits(f,80)==1);}
+ /* The re-arm's ten tries used up while the glasses were locked: the unlock sends the limit. */
+ {Fixture *f=[Fixture new];f.caps=0;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(suite,80);__weak Fixture *w=f;__block BOOL locked=YES;__block unsigned asked=0;
+  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{asked++;if(!locked)w.caps=TD_CAPS_TMG20;return YES;} changed:nil];
+  f.link.limitAnswered=^(const uint16_t *words){[armer answered:words];};
+  [armer arm:5];while([later runOne]){}assert(asked==11&&!f.wires.count&&armer.pending);
+  locked=NO;while([later runOne]){}assert(!f.wires.count);
+  [armer unlocked];while([later runOne]){}printf("unlock after ten tries: questions %u commands %u\n",asked-11,Limits(f,80));
+  assert(asked==12&&f.wires.count==1&&Limits(f,80)==1&&f->g.hold.limit.target==80&&!armer.pending);}
+}}
+int main(void){@autoreleasepool{signal(SIGABRT,FailedCheck);AfterUnlock();ReviewedArms();NextArms();
  Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
  RemoveOwnSettings();

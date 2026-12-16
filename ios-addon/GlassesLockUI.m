@@ -12,6 +12,7 @@
 #include "lock_codec.h"
 #include "diagnostics.h"
 
+NSString *const TIOGlassesUnlockedNotification=@"TIOGlassesUnlocked";
 static TIOGlassesLockLink *Link(void){
  static TIOGlassesLockLink *link;static dispatch_once_t once;
  dispatch_once(&once,^{link=[[TIOGlassesLockLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
@@ -20,6 +21,7 @@ static TIOGlassesLockLink *Link(void){
  /* Read only: what the flash gate reports (stage 2 and 3). It leaves that only when RayNeo is opened again. */
  link.updateStarted=^BOOL{return [TIOOTAFlashStatus()[@"started"]isEqual:@YES];};
  link.seen=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.lock"];
+ link.unlocked=^{[NSNotificationCenter.defaultCenter postNotificationName:TIOGlassesUnlockedNotification object:nil];};
  /* Control Center or a call only interrupts (AppPresence.h): a request under way finishes; a real background ends it. */
  static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[link cancel];} back:nil];
  });return link;
