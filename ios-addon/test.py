@@ -520,6 +520,7 @@ test('menu-layout',['MenuLayoutTests.m','MenuLayout.m','menu_config.c','tile_mod
 test('glasses-lock',['tests/GlassesLockTests.m','GlassesLock.m','lock_codec.c','AppPresence.m'])   # TLK:/TKA: through the shared codec, token exchange, caps bit 11, caps stale or refused while locked (seen glasses), first contact while locked (QUERY proves the lock), MOTION_ON refused, page model
 test('battery-info',['tests/BatteryInfoTests.m','BatteryInfo.m','BatteryLog.m','battery_codec.c','AppPresence.m','../firmware/src/battery-v1/battery_service.c','../firmware/src/battery-v1/battery_hold.c','../firmware/src/battery-v1/battery_limit.c'])   # TBQ:/TBA: through the shared codec against the firmware services, scaling of every field, caps bits 12 to 14, paging, refusals, timeout, hold, limit
 test('menu-lens',['tests/MenuLensTests.m','MenuLens.m'],extra=['-framework','CoreGraphics'])
+test('menu-picture',['tests/MenuPictureTests.m','MenuPicture.m','MenuLens.m','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c'],[P],['-framework','CoreGraphics'])   # which tiles the picture may show for each Strix OS and tile version, and their names
 test('tile-layout',['tests/TileLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c'],extra=['-DTIO_TILE_GLASSES=1'])
 if selected('tile-layout'):
     run('tile-roundtrip',['python3','-I',P/'tests/tile_roundtrip.py',out/'tile-roundtrip'])

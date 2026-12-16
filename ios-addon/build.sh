@@ -144,6 +144,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   BatteryInfoUI.m \
   battery_codec.c \
   MenuLens.m \
+  MenuPicture.m \
   menu_config.c \
   tile_models.c \
   tile_model_v1.c \

@@ -381,6 +381,10 @@
       "status": "run",
       "group": "menu-lens"
     },
+    "tests/MenuPictureTests.m": {
+      "status": "run",
+      "group": "menu-picture"
+    },
     "tests/TileLayoutTests.m": {
       "status": "run",
       "group": "tile-layout"
