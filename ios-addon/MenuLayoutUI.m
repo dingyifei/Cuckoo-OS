@@ -588,6 +588,11 @@ UIViewController *TIOTileEditorPreviewController(NSString *fixture){
   return YES;
  }];weak=link;TIOTileEditor *c=[[TIOTileEditor alloc]initWithStyle:UITableViewStyleInsetGrouped];c.link=link;
  NSIndexPath *save=[NSIndexPath indexPathForRow:0 inSection:2],*reset=[NSIndexPath indexPathForRow:2 inSection:2];
+ /* The third custom tile moved up one place, then the page's own read, as when the app comes back. */
+ if([fixture isEqual:@"kept"])c.previewAction=^(TIOTileEditor *page){
+  [page tableView:page.tableView moveRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:1] toIndexPath:[NSIndexPath indexPathForRow:1 inSection:1]];[page read];
+  [page.tableView layoutIfNeeded];[page.tableView scrollRectToVisible:[page.tableView rectForSection:2] animated:NO];
+ };
  if(unread)c.previewAction=^(TIOTileEditor *page){[page.tableView scrollToRowAtIndexPath:reset atScrollPosition:UITableViewScrollPositionBottom animated:NO];[page tableView:page.tableView didSelectRowAtIndexPath:save];};
  if(restore)c.previewAction=^(TIOTileEditor *page){[page.tableView scrollToRowAtIndexPath:reset atScrollPosition:UITableViewScrollPositionBottom animated:NO];[page tableView:page.tableView didSelectRowAtIndexPath:reset];};
  if(!leave)return c;

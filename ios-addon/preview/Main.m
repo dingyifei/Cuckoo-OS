@@ -630,7 +630,7 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             UIViewController *page=TIOGlassesTestBenchPreviewController([screen substringFromIndex:6]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen isEqual:@"tiles"] || [screen hasPrefix:@"tiles-"]) {
-            // Tile order with canned glasses: tiles, tiles-v2, tiles-v3, tiles-unread, tiles-leave and tiles-restore (TIOTileEditorPreviewController).
+            // Tile order with canned glasses: tiles, tiles-v2, tiles-v3, tiles-unread, tiles-kept, tiles-leave and tiles-restore (TIOTileEditorPreviewController).
             UIViewController *page=TIOTileEditorPreviewController([screen isEqual:@"tiles"]?@"":[screen substringFromIndex:6]);
             if([page isKindOfClass:UINavigationController.class])navigation=(UINavigationController *)page;else if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"focus-"]) {

@@ -994,19 +994,22 @@ def check_focus(screen,report,lang,stem):
     assert facts['focus-clock']['text']==clock,'clock'+tag+': '+facts['focus-clock']['text']
     reset=facts.get('focus-reset');assert reset and reset['hidden']==(not session),'End and reset only with a session to end'+tag
 # Tile order (MenuLayoutUI.m TIOTileEditorPreviewController): tiles-unread's first read is not sent and Save is tapped after it; tiles-leave
-# edits and taps Back; tiles-restore taps Restore. The last two show their question.
-TILE_SCREENS=('tiles-unread','tiles-leave','tiles-restore')
-TILE_WORDS={'en':{'uncertain':'No verified acknowledgment. Open the glasses menu and read again; no automatic retry.','tiles-leave':'Discard tile changes?','tiles-restore':'Restore the built-in order?'},
-            'zh-Hans':{'uncertain':'未收到有效确认。请打开眼镜菜单并重新读取，不会自动重试。','tiles-leave':'放弃入口的更改？','tiles-restore':'恢复内置顺序？'}}
+# edits and taps Back; tiles-restore taps Restore: these two show their question. tiles-kept edits, then the page reads by itself.
+TILE_SCREENS=('tiles-unread','tiles-kept','tiles-leave','tiles-restore')
+TILE_WORDS={'en':{'kept':'The glasses were read. Your unsaved order is still shown: Save to glasses sends it, Read from glasses replaces it.','uncertain':'No verified acknowledgment. Open the glasses menu and read again; no automatic retry.','tiles-leave':'Discard tile changes?','tiles-restore':'Restore the built-in order?'},
+            'zh-Hans':{'kept':'已读取眼镜上的设置。此处仍显示您未保存的顺序：“保存到眼镜”会发送它，“读取眼镜设置”会替换它。','uncertain':'未收到有效确认。请打开眼镜菜单并重新读取，不会自动重试。','tiles-leave':'放弃入口的更改？','tiles-restore':'恢复内置顺序？'}}
 def check_tiles(screen,report,lang,stem):
     """Save is not offered before the order was read, so a failed read is never followed by a write of the built-in order; leaving
     with an edit and Restore each ask first."""
     tag=' in '+str(stem);w=TILE_WORDS[lang]
-    if screen!='tiles-unread':
+    if screen not in ('tiles-unread','tiles-kept'):
         # The confirm sheet (TIOConfirm); check_confirm pins its warning, its action and Cancel (CONFIRM_SCREENS).
         assert report['controllerClass']=='TIOConfirmSheet' and report['screen']==w[screen],'the question before it acts'+tag+': '+report['controllerClass']+' '+report['screen'];return
     assert report['controllerClass']=='TIOTileEditor','not Tile order'+tag
     sections=report['sections'];actions={r['id']:r for r in sections[2]['rows']};custom=sections[1]['rows']
+    if screen=='tiles-kept':
+        # The edit is still there, Save can send it, and the line under the actions says so.
+        assert all(actions[k]['enabled'] for k in ('tiles-read','tiles-save','tiles-reset')) and sections[2]['footer']==w['kept'],'the kept order'+tag+': '+sections[2]['footer'];return
     assert actions['tiles-save']['enabled'] is False and actions['tiles-read']['enabled'] and actions['tiles-reset']['enabled'],'Save off, Read and Restore on'+tag
     # Without the guard the tapped Save reads again and writes the built-in order: the footer would then say it was saved.
     assert sections[2]['footer']==w['uncertain'],'the tapped Save wrote nothing'+tag+': '+sections[2]['footer']
