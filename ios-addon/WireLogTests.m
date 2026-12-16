@@ -354,6 +354,9 @@ static NSData *CapturedEvent(NSData *payload) {
 static NSData *Bytes300(void);
 static NSData *UpdateFrame(unsigned type, NSString *json, NSData *file);
 static NSData *ListFrame(void);
+static FlutterStandardTypedData *Typed(NSData *d);
+static FlutterMethodCall *Send(id payload);
+static NSArray *Numbers(NSData *d);
 static NSString *HexOf(NSData *d);
 static BOOL IsFull(NSDictionary *b, NSData *d);
 static void TestSpecFixtures(void) {
@@ -582,31 +585,43 @@ static void TestOrigin(void) {
 }
 
 static void TestPassivity(void) {
-    NSURL *dir = TempDir();
-    Fresh(dir, 0, 0);
-    FlutterMethodCall *call = [FlutterMethodCall new]; call.method = @"rayneonet_sendMessage"; call.arguments = @{@"businessId": @22, @"payload": [NSData dataWithBytes:"\x01" length:1], @"token": @"zzz"};
+    NSURL *dir = nil;
     __block int hits = 0; __block id seen = nil;
     id result = ^(id value) { hits++; seen = value; };
+    FlutterMethodCall *call = [FlutterMethodCall new];
+    NSDictionary *value = @{@"success": @YES, @"data": [NSData dataWithBytes:"\xaa" length:1]}, *hidden = @{@"$hidden": @"bytes", @"len": @1};
+    // A device frame, a frame with text, and a call of the assistant: written in three ways, passed on in one.
+    for (NSArray *row in @[@[@"rayneonet_sendMessage", @11], @[@"rayneonet_sendMessage", @22], @[@"voice_assistant_set_runtime_config", NSNull.null]]) {
+        BOOL device = [row[1] isEqual:@11];
+        Fresh(dir = TempDir(), 0, 0);
+        hits = 0; seen = nil;
+        NSDictionary *arguments = @{@"businessId": row[1], @"payload": [NSData dataWithBytes:"\x01" length:1], @"token": @"zzz"};
+        call.method = row[0]; call.arguments = arguments;
 
-    // Inactive: the very same block comes back, so nothing can have changed.
-    assert(TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, result) == result);
-    assert(TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, nil) == nil);
+        // Inactive: the very same block comes back, so nothing can have changed.
+        assert(TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, result) == result);
+        assert(TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, nil) == nil);
 
-    TIOWireLogStart();
-    id wrapped = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, result);
-    assert(wrapped != result && hits == 0);                    // recording the call must not run the result
-    NSDictionary *value = @{@"success": @YES, @"data": [NSData dataWithBytes:"\xaa" length:1]};
-    ((void (^)(id))wrapped)(value);
-    assert(hits == 1 && seen == value);                        // exactly once, with the original object
-    ((void (^)(id))wrapped)(@"again");
-    assert(hits == 2 && [seen isEqual:@"again"]);              // later calls are forwarded too, never swallowed
-    TIOWireLogStop(); TIOWireLogDrainForTest();
-    NSArray *recs = Records(dir);
-    assert(recs.count == 2);                                   // one call, one result (the repeat is not recorded twice)
-    assert([recs[0][@"dir"] isEqualToString:@"d2n.call"] && [recs[0][@"method"] isEqualToString:@"rayneonet_sendMessage"]);
-    assert([recs[0][@"arguments"][@"token"] isEqualToString:@"<redacted len=3>"] && [recs[0][@"arguments"][@"payload"][@"$hex"] isEqualToString:@"01"]);
-    assert([recs[1][@"dir"] isEqualToString:@"d2n.result"] && [recs[1][@"callSeq"] isEqual:recs[0][@"seq"]] && [recs[1][@"latencyMs"] doubleValue] >= 0);
-    assert([recs[1][@"value"][@"data"][@"$hex"] isEqualToString:@"aa"] && [recs[1][@"value"][@"success"] boolValue]);
+        TIOWireLogStart();
+        id wrapped = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, result);
+        assert(wrapped != result && hits == 0);                    // recording the call must not run the result
+        assert(call.arguments == arguments);                       // the plugin still gets the original arguments
+        ((void (^)(id))wrapped)(value);
+        assert(hits == 1 && seen == value);                        // exactly once, with the original object
+        ((void (^)(id))wrapped)(@"again");
+        assert(hits == 2 && [seen isEqual:@"again"]);              // later calls are forwarded too, never swallowed
+        TIOWireLogStop(); TIOWireLogDrainForTest();
+        NSArray *recs = Records(dir);
+        assert(recs.count == 2);                                   // one call, one result (the repeat is not recorded twice)
+        assert([recs[0][@"dir"] isEqualToString:@"d2n.call"] && [recs[0][@"method"] isEqualToString:row[0]]);
+        assert([recs[0][@"arguments"][@"token"] isEqualToString:@"<redacted len=3>"]);
+        assert([recs[1][@"dir"] isEqualToString:@"d2n.result"] && [recs[1][@"callSeq"] isEqual:recs[0][@"seq"]] && [recs[1][@"latencyMs"] doubleValue] >= 0);
+        assert([recs[1][@"value"][@"success"] boolValue]);
+        if (device) assert([recs[0][@"arguments"][@"payload"][@"$hex"] isEqualToString:@"01"] && [recs[1][@"value"][@"data"][@"$hex"] isEqualToString:@"aa"]);
+        else assert([recs[0][@"arguments"][@"payload"] isEqual:hidden] && [recs[1][@"value"][@"data"] isEqual:hidden]);
+    }
+    call.method = @"rayneonet_sendMessage"; call.arguments = @{@"businessId": @9, @"payload": [NSData dataWithBytes:"\x01" length:1]};
+    NSArray *recs = nil;
 
     // An exception inside the observer (injected fault) does not reach the caller; the recorder switches itself off.
     Fresh(dir = TempDir(), 0, 0);
@@ -847,7 +862,7 @@ static void TestNewerShapes(void) {
     ((void (^)(id))wrapped)(@{@"type": @"send_success", @"result": [RayneoSendResult new], @"lost": @[]});
     ((void (^)(id))wrapped)(@{@"type": @"send_error", @"code": @-3}); // a second answer is forwarded, recorded once
     // Events: a new event type, a pigeon value (custom type 0x80) inside an envelope, a cut envelope, and garbage.
-    NSData *received = Envelope(@{@"eventType": @"received", @"message": @{@"businessId": @276, @"seq": @1, @"payload": [NSData dataWithBytes:"\xff" length:1]}});
+    NSData *received = Envelope(@{@"eventType": @"received", @"message": @{@"businessId": @267, @"seq": @1, @"payload": [NSData dataWithBytes:"\xff" length:1]}});
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet_event", received);
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet_event", [NSData dataWithBytes:"\x00\x0d\x01\x07\x01k\x80\x00" length:8]);
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet_event", [received subdataWithRange:NSMakeRange(0, received.length - 3)]);
@@ -855,7 +870,7 @@ static void TestNewerShapes(void) {
     TIOWireLogStop(); TIOWireLogDrainForTest();
     NSArray *r = Records(dir);
     assert(hits == 2 && r.count == 6 && [TIOWireLogStatus()[@"disabledReason"] length] == 0);
-    assert([r[0][@"arguments"][@"businessId"] isEqual:@300] && [r[0][@"arguments"][@"chunk"] isEqual:(@[@0, @3])]);
+    assert([r[0][@"arguments"][@"businessId"] isEqual:@300] && [r[0][@"arguments"][@"chunk"] isEqual:(@{@"$hidden": @"numbers", @"len": @2})]);   // an unknown business number: hidden like a text
     assert([r[1][@"value"][@"type"] isEqualToString:@"send_success"] && [r[1][@"value"][@"result"][@"$class"] isEqualToString:@"RayneoSendResult"]);
     assert([r[2][@"eventType"] isEqualToString:@"received"] && [r[2][@"value"][@"message"][@"payload"][@"$hex"] isEqualToString:@"ff"]);
     for (NSUInteger i = 3; i < 6; i++) assert([r[i][@"codec"] isEqualToString:@"raw"] && [r[i][@"data"][@"$hex"] length] > 0);
@@ -1057,6 +1072,134 @@ static void TestTextTraffic(void) {
                           SHA([said dataUsingEncoding:NSUTF8StringEncoding]), SHA(odd), @"sha256"])
         if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
     if (failures) { fprintf(stderr, "text traffic: %d faults\n", failures); abort(); }
+}
+// Glasses frames that carry speech or text: the envelope is written, its texts and bytes as lengths. Device frames stay in full.
+static NSData *Frame(NSUInteger type, NSString *json, NSData *bytes) {
+    NSMutableData *d = [NSMutableData dataWithBytes:"\x08\x01" length:2];
+    void (^varint)(NSUInteger) = ^(NSUInteger v) { while (v > 127) { PutByte(d, (uint8_t)(v & 127) | 128); v >>= 7; } PutByte(d, (uint8_t)v); };
+    PutByte(d, 0x10); varint(type);
+    if (json) { NSData *u = [json dataUsingEncoding:NSUTF8StringEncoding]; PutByte(d, 0x1a); varint(u.length); [d appendData:u]; }
+    if (bytes) { PutByte(d, 0x22); varint(bytes.length); [d appendData:bytes]; }
+    return d;
+}
+static void TestTextFrames(void) {
+    NSString *chinese = @"\u4e70\u725b\u5976";
+    NSData *todo = Frame(6, @"{\"eventList\":[{\"eventID\":7,\"title\":\"buy milk\",\"status\":0}],\"total\":1,\"isLastBatch\":true}", nil);
+    NSData *caption = Frame(5, [NSString stringWithFormat:@"{\"sid\":\"s-1\",\"mode\":3,\"content\":{\"source_transcript\":\"milk\",\"target_translation\":\"%@\"}}", chinese], nil);
+    NSData *speech = Frame(0xa3, nil, Bytes300()), *plain = [@"buy milk" dataUsingEncoding:NSUTF8StringEncoding], *device = Frame(6, @"{\"cmd\":\"show\",\"title\":\"a song\"}", nil);
+    NSDictionary *todoShown = @{@"len": @(todo.length), @"version": @1, @"type": @6, @"message": @"{\"eventList\":[{\"eventID\":7,\"status\":0,\"title\":\"<redacted len=8>\"}],\"isLastBatch\":true,\"total\":1}"};
+    NSDictionary *captionShown = @{@"len": @(caption.length), @"version": @1, @"type": @5, @"message": @"{\"content\":{\"source_transcript\":\"<redacted len=4>\",\"target_translation\":\"<redacted len=3>\"},\"mode\":3,\"sid\":\"s-1\"}"};
+    NSDictionary *speechShown = @{@"len": @(speech.length), @"version": @1, @"type": @0xa3, @"data": @{@"$hidden": @"bytes", @"len": @300}}, *plainShown = @{@"$hidden": @"bytes", @"len": @8}, *listShown = @{@"$hidden": @"numbers", @"len": @8};
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    FlutterMethodCall *(^send)(id, id) = ^(id business, id payload) { FlutterMethodCall *c = Send(payload); c.arguments = @{@"businessId": business, @"payload": payload, @"customId": @"m-1"}; return c; };
+    // 0 to 4: a to-do list for the glasses, the copy the guard passed on and its reply; another call and its reply. The text of a reply
+    // stays: it names a refusal. Bytes and numbers under another name and deeper inside are hidden, too.
+    id wrapped = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", send(@22, Typed(todo)), ^(__unused id v) {});
+    TIOWireLogBridgeForwarded(wrapped, send(@22, todo));
+    ((void (^)(id))wrapped)(@{@"success": @YES, @"data": todo, @"echo": plain, @"deep": @[@{@"part": plain, @"chunk": @[@0, @3]}, plain, Numbers(plain)], @"list": Numbers(plain)});
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", send(@20, plain), ^(__unused id v) {}))(@{@"success": @NO, @"message": @"not sent"});
+    // 5 to 9: from the glasses, also with an unknown number, one above 255 (277 is 21 on the wire) and none.
+    NSArray *received = @[@[@13, speech], @[@19, caption], @[@99, todo], @[@277, plain]];
+    for (NSArray *x in received) TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": x[0], @"payload": x[1]}}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"payload": plain}}));
+    // 10 and 11: a device frame, and an event without a frame.
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": device}}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"connected", @"device": @{@"name": @"left side"}, @"list": @[@1, @2, @3, @4]}));
+    // 12 to 15: an error as the reply, and a reply that is nothing but bytes.
+    FlutterError *refused = [FlutterError new]; refused.code = @"send"; refused.message = @"not connected"; refused.details = @{@"frame": plain};
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", send(@21, plain), ^(__unused id v) {}))(refused);
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", send(@21, plain), ^(__unused id v) {}))(plain);
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir);
+    assert(r.count == 16);
+    int failures = Differs(@"to-dos, call", r[0][@"arguments"], @{@"businessId": @22, @"payload": todoShown, @"customId": @"m-1"});
+    failures += Differs(@"to-dos, forwarded", r[1][@"arguments"][@"payload"], todoShown);
+    failures += Differs(@"to-dos, reply", r[2][@"value"], @{@"success": @YES, @"data": todoShown, @"echo": plainShown, @"deep": @[@{@"part": plainShown, @"chunk": @{@"$hidden": @"numbers", @"len": @2}}, plainShown, listShown], @"list": listShown});
+    failures += Differs(@"teleprompter, not an envelope", r[3][@"arguments"][@"payload"], plainShown);
+    failures += Differs(@"reply text", r[4][@"value"], @{@"success": @NO, @"message": @"not sent"});
+    NSArray *shown = @[speechShown, captionShown, todoShown, plainShown, plainShown];
+    for (NSUInteger i = 0; i < shown.count; i++) failures += Differs([NSString stringWithFormat:@"received frame %lu", (unsigned long)i], r[5 + i][@"value"][@"message"][@"payload"], shown[i]);
+    if (!IsFull(r[10][@"value"][@"message"][@"payload"], device)) { fprintf(stderr, "device frame not in full\n"); failures++; }
+    failures += Differs(@"event without a frame", r[11][@"value"], @{@"eventType": @"connected", @"device": @{@"name": @"left side"}, @"list": @[@1, @2, @3, @4]});
+    failures += Differs(@"error reply", r[13][@"value"], @{@"$error": @{@"code": @"send", @"message": @"not connected", @"details": @{@"frame": plainShown}}});
+    failures += Differs(@"bytes as the reply", r[15][@"value"], plainShown);
+    for (NSDictionary *one in r) assert(!one[@"_business"] && !one[@"_method"]);
+    NSString *file = FileText();
+    for (NSString *t in @[@"milk", chinese, HexOf([@"milk" dataUsingEncoding:NSUTF8StringEncoding]), HexOf([chinese dataUsingEncoding:NSUTF8StringEncoding]), [HexOf(Bytes300()) substringToIndex:16], @"98,117,121", SHA(todo), SHA(caption), SHA(speech), SHA(plain)])
+        if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "text frames: %d faults\n", failures); abort(); }
+}
+// What stands beside a frame with text, a frame without a number, file pieces, and a sendMessage call that the bridge hook did not record.
+static void TestFramesOtherFields(void) {
+    NSData *words = [@"buy milk" dataUsingEncoding:NSUTF8StringEncoding]; NSDictionary *bytesShown = @{@"$hidden": @"bytes", @"len": @8}, *numbersShown = @{@"$hidden": @"numbers", @"len": @3};
+    NSArray *three = @[@109, @105, @107], *gap = @[@109, NSNull.null, @107]; NSString *base64 = @"bWlsaw==";
+    NSDictionary *beside = @{@"businessId": @21, @"msgId": @"m-1", @"type": @"received", @"priority": @1, @"payload": @"buy milk", @"title": @"milk", @"b64": base64, @"note": three, @"gap": gap, @"message": @"milk", @"errorMessage": @"not sent"};
+    NSDictionary *besideShown = @{@"businessId": @21, @"msgId": @"m-1", @"type": @"received", @"priority": @1, @"payload": Len(8), @"title": Len(4), @"b64": Len(8), @"note": numbersShown, @"gap": numbersShown, @"message": Len(4), @"errorMessage": @"not sent"};
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    // 0 and 1: as a call with its reply, a refusal that repeats words under an unknown name.
+    FlutterMethodCall *call = Send(words); call.arguments = beside;
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, ^(__unused id v) {}))(@{@"success": @NO, @"message": @"not sent", @"errorCode": @-1, @"title": @"milk", @"inner": @{@"message": @"milk"}});
+    // 2 and 3: as an event, and the link's report that it could not send.
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": beside, @"title": @"milk"}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageSendError", @"message": @{@"msgId": @"m-1", @"businessId": @21}, @"errorCode": @-1, @"errorMessage": @"no channel"}));
+    // 4 and 5: without a number, payload and data are hidden as a text, a list, a map and bytes.
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"x", @"message": @{@"payload": @"buy milk"}, @"data": three, @"state": @"two words"}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"x", @"payload": @{@"title": @"milk"}, @"list": @[@{@"data": words}]}));
+    // 6 and 7: a piece of a file, as it comes and with a number beside it.
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"fileShareProgress", @"role": @"sender", @"taskId": @"t-1", @"progress": @50, @"chunkData": words}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"fileShareProgress", @"businessId": @17, @"chunkData": words}));
+    // 8 to 11: a to-do list and a device frame through a handler, the reply first.
+    void (^handler)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"com.rayneo/sdk", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(Envelope(@{@"success": @NO, @"message": @"not sent", @"data": words})); });
+    for (NSNumber *business in @[@22, @11]) handler(MethodCall(@"rayneonet_sendMessage", @{@"businessId": business, @"payload": words}), ^(__unused NSData *d) {});
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir);
+    assert(r.count == 12);
+    int failures = Differs(@"call", r[0][@"arguments"], besideShown);
+    failures += Differs(@"refusal", r[1][@"value"], @{@"success": @NO, @"message": @"not sent", @"errorCode": @-1, @"title": Len(4), @"inner": @{@"message": Len(4)}});
+    failures += Differs(@"event", r[2][@"value"], @{@"eventType": @"messageReceived", @"message": besideShown, @"title": Len(4)});
+    failures += Differs(@"not sent", r[3][@"value"], @{@"eventType": @"messageSendError", @"message": @{@"msgId": @"m-1", @"businessId": @21}, @"errorCode": @-1, @"errorMessage": @"no channel"});
+    failures += Differs(@"no number, text and list", r[4][@"value"], @{@"eventType": @"x", @"message": @{@"payload": Len(8)}, @"data": numbersShown, @"state": @"two words"});
+    failures += Differs(@"no number, map and bytes", r[5][@"value"], @{@"eventType": @"x", @"payload": @{@"title": Len(4)}, @"list": @[@{@"data": bytesShown}]});
+    failures += Differs(@"file piece", r[6][@"value"], @{@"eventType": @"fileShareProgress", @"role": @"sender", @"taskId": @"t-1", @"progress": @50, @"chunkData": bytesShown});
+    failures += Differs(@"file piece with a number", r[7][@"value"], @{@"eventType": @"fileShareProgress", @"businessId": @17, @"chunkData": bytesShown});
+    for (NSUInteger i = 8; i < 12; i += 2) failures += Differs(@"handler, reply", r[i][@"value"], @{@"success": @NO, @"message": @"not sent", @"data": bytesShown});
+    failures += Differs(@"handler, to-dos", r[9][@"arguments"], @{@"businessId": @22, @"payload": bytesShown});
+    if (!IsFull(r[11][@"arguments"][@"payload"], words)) { fprintf(stderr, "handler, device frame not in full\n"); failures++; }
+    if (failures) { fprintf(stderr, "other fields: %d faults\n", failures); abort(); }
+    // Apart from that device frame nothing of the words is in the file.
+    NSMutableArray *rest = [r mutableCopy]; [rest removeObjectAtIndex:11];
+    NSString *file = [rest description];
+    for (NSString *t in @[@"milk", base64, HexOf(words), SHA(words)]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); abort(); }
+}
+// The dashboard's cards travel in launcher frames, which otherwise stay in full. A mail and a recommendation are written as their envelope.
+static void TestPrivateCards(void) {
+    NSString *(^command)(NSString *, NSString *) = ^(NSString *name, NSString *data) { return [NSString stringWithFormat:@"{\"cmd\":\"%@\",\"payload\":{\"data\":\"%@\",\"mode\":0,\"value\":0}}", name, data]; };
+    NSData *mail = Frame(18, command(@"mail_update", @"[{\\\"provider\\\":\\\"home\\\",\\\"unread\\\":2,\\\"mails\\\":[{\\\"sender\\\":\\\"Mum\\\",\\\"title\\\":\\\"milk\\\",\\\"preview\\\":\\\"buy milk\\\"}]}]"), [NSData data]);
+    NSDictionary *mailShown = @{@"version": @1, @"type": @18, @"len": @(mail.length), @"data": @{@"$hidden": @"bytes", @"len": @0},
+        @"message": @"{\"cmd\":\"mail_update\",\"payload\":{\"data\":\"[{\\\"mails\\\":[{\\\"preview\\\":\\\"<redacted len=8>\\\",\\\"sender\\\":\\\"<redacted len=3>\\\",\\\"title\\\":\\\"<redacted len=4>\\\"}],\\\"provider\\\":\\\"<redacted len=4>\\\",\\\"unread\\\":2}]\",\"mode\":0,\"value\":0}}"};
+    NSArray<NSData *> *hidden = @[Frame(18, command(@"recommend_update", @"milk"), nil), Frame(18, command(@"health_update", @"milk"), nil), Frame(19, command(@"mail_update", @"milk"), nil), Frame(18, @"{\"payload\":\"milk\"}", nil), Frame(18, nil, nil)];
+    NSArray<NSData *> *full = @[Frame(6, @"{\"cmd\":\"turbo_music_v1\",\"payload\":{\"data\":\"00ff\"}}", nil), Frame(18, command(@"weather_update", @"Paris"), nil), Frame(18, command(@"widget_install", @""), nil), Frame(19, command(@"dashboard_config", @""), nil),
+                                Frame(20, command(@"mail_update", @""), nil), Bytes300()];
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    // 0 to 5: a mail as a call, the copy the guard passed on, a reply that repeats it, as typed data, as a list, and from the glasses.
+    id wrapped = TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(mail), ^(__unused id v) {});
+    TIOWireLogBridgeForwarded(wrapped, Send(mail));
+    ((void (^)(id))wrapped)(@{@"success": @YES, @"data": mail});
+    (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(Typed(mail)), ^(__unused id v) {});
+    (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(Numbers(mail)), ^(__unused id v) {});
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": mail}}));
+    for (NSData *d in hidden) (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(d), ^(__unused id v) {});
+    for (NSData *d in full) (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(d), ^(__unused id v) {});
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir);
+    assert(r.count == 6 + hidden.count + full.count);
+    int failures = 0;
+    for (NSUInteger i = 0; i < 6; i++) failures += Differs([NSString stringWithFormat:@"mail %lu", (unsigned long)i], i == 2 ? r[i][@"value"][@"data"] : i == 5 ? r[i][@"value"][@"message"][@"payload"] : r[i][@"arguments"][@"payload"], mailShown);
+    for (NSUInteger i = 0; i < hidden.count; i++) { NSDictionary *one = r[6 + i][@"arguments"][@"payload"]; if (one[@"$hex"] || one[@"sha256"] || !one[@"type"]) { fprintf(stderr, "card %lu not hidden\n", (unsigned long)i); failures++; } }
+    for (NSUInteger i = 0; i < full.count; i++) if (!IsFull(r[6 + hidden.count + i][@"arguments"][@"payload"], full[i])) { fprintf(stderr, "launcher frame %lu not in full\n", (unsigned long)i); failures++; }
+    NSString *file = FileText();
+    for (NSString *t in @[@"milk", @"Mum", HexOf([@"milk" dataUsingEncoding:NSUTF8StringEncoding]), SHA(mail), @"109,105,108,107"]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "private cards: %d faults\n", failures); abort(); }
 }
 // Texts that take another way: the main plugin's event channel (captions, proactive AI), the app's log lines on the shared bridge, and the
 // monitoring channel, which sends the question along.
@@ -1601,18 +1744,20 @@ static void TestFirmwareUnknownForms(void) {
     }
     TIOWireLogNativeNote(@"update", @{@"set": [NSSet setWithObject:@{@"businessId": @9, @"payload": piece}]}); records++;
     NSUInteger firstKept = records;
-    // Not firmware, so written as before: another message in full, though it has the same form, and a path and a short list in an update.
+    // Not firmware, so judged as any other message: one of device traffic in full, though it has the same form, one without an id as its
+    // length, and a path and a short list in an update as they are.
     NSMutableData *longFrame = [NSMutableData dataWithLength:2000]; memset(longFrame.mutableBytes, 0xfe, 2000);
-    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"message": @{@"businessId": @22, @"payload": longFrame}}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"message": @{@"businessId": @11, @"payload": longFrame}}));
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"payload": longFrame}));
     NSString *path = @"/Documents/01234567-89AB-CDEF-0123-456789ABCDEF/rayneonet/receive/firmware/update";
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"businessId": @9, @"path": path, @"list": @[@1, @2, @3]}));
-    // Texts that only look long: a SHA-256 in an update, and ordinary text above the limit without an id and as JSON in another message.
+    // Texts that only look long: a SHA-256 in an update, and ordinary text above the limit, without an id (its length is its own) and as JSON
+    // in another message.
     NSString *words = [@"" stringByPaddingToLength:3000 withString:@"plain words, 1, 2, 3. " startingAtIndex:0];
     NSString *inner = [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:@{@"data": words} options:0 error:nil] encoding:NSUTF8StringEncoding];
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"businessId": @9, @"hash": SHA(file)}));
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"payload": words}));
-    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"businessId": @22, @"text": inner}));
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"businessId": @11, @"text": inner}));
     // The older rules see a text of an update whole: a container's UUID in a path, and a PIN record as Base64 in lines.
     TLKCommand pin = {.request = 1, .token = 2, .client = 3, .op = TLK_OP_SET_PIN, .pin = {7, 3, 9, 1}};   // made up
     NSString *record = [LockWire(pin) base64EncodedStringWithOptions:NSDataBase64Encoding76CharacterLineLength];
@@ -1620,10 +1765,10 @@ static void TestFirmwareUnknownForms(void) {
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"businessId": @9, @"path": container, @"lock": record, @"url": [[b64 stringByReplacingOccurrencesOfString:@"+" withString:@"-"] stringByReplacingOccurrencesOfString:@"/" withString:@"_"]}));
     TIOWireLogStop(); TIOWireLogDrainForTest();
     NSArray<NSDictionary *> *r = Records(dir); assert(r.count == firstKept + 7);
-    assert([r[firstKept + 3][@"value"][@"hash"] isEqualToString:SHA(file)] && [r[firstKept + 4][@"value"][@"payload"] isEqualToString:words] && [r[firstKept + 5][@"value"][@"text"] isEqualToString:inner]);
+    assert([r[firstKept + 3][@"value"][@"hash"] isEqualToString:SHA(file)] && [r[firstKept + 4][@"value"][@"payload"] isEqualToString:@"<redacted len=3000>"] && [r[firstKept + 5][@"value"][@"text"] isEqualToString:inner]);
     NSDictionary *older = r[firstKept + 6][@"value"];
     assert([older[@"path"] containsString:@"/Application/<uuid>/Documents/"] && [older[@"lock"] hasPrefix:@"<lock record, unreadable"] && [older[@"url"] isEqualToString:@"<redacted len=400>"]);
-    assert(IsFull(r[firstKept][@"value"][@"message"][@"payload"], longFrame) && IsHead(r[firstKept + 1][@"value"][@"payload"], longFrame));
+    assert(IsFull(r[firstKept][@"value"][@"message"][@"payload"], longFrame) && [r[firstKept + 1][@"value"][@"payload"] isEqual:(@{@"$hidden": @"bytes", @"len": @2000})]);
     assert([r[firstKept + 2][@"value"][@"path"] isEqualToString:path] && [r[firstKept + 2][@"value"][@"list"] isEqual:(@[@1, @2, @3])]);
     NSDictionary *unknown = r[35][@"value"];
     for (NSDictionary *b in @[unknown[@"payload"], unknown[@"message"][@"blob"], r[37][@"value"][@"$error"][@"details"][@"frame"]])
@@ -1887,7 +2032,7 @@ int main(void) {
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();
         TestSizeOnly();
-        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestOtherTrafficUnchanged();
+        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestOtherTrafficUnchanged();
         TestNaming();
         TestBacklogBound();
         TestUnreadObjects();

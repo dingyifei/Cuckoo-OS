@@ -70,6 +70,10 @@ FOUNDATION_EXPORT NSString *TIOWireLogScrubIdentifiers(NSString *s);
 // never its bytes (no SHA-256 when "TLK:" stands in it). Without any business id, 1024 bytes at most. Other glasses protocol frames keep their payload/data bytes in full (up to 64 KiB): rayneonet_sendMessage calls and
 // their replies on a rayneo bridge channel, and receive events on the rayneonet event channel. Every other byte
 // field is written as length, SHA-256 and the first 32 bytes.
+// Only the frames of device traffic, by business number. A frame that carries speech or text (assistant, recorder, captions,
+// teleprompter, notifications, to-dos, proactive AI, and any unknown number) is written as its envelope: version, type, its JSON with
+// every text as its length, and the number of its bytes. So is a launcher card that can carry the owner's texts (mail, recommendations).
+// The other fields of such a message follow the text rule; only the link's own error texts stay. File pieces (chunkData) are a length.
 // Exception, everywhere: a "set PIN" lock record is written as its kind, request number and length, and a "TLK:" record
 // the codec refuses as its length.
 FOUNDATION_EXPORT BOOL TIOWireLogIsProtocolCall(NSString *channel, NSString *method);
