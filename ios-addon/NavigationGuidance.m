@@ -87,17 +87,67 @@ NSArray *TIOGuideUpcoming(TIOGuideRoute *r,TIOGuideSnapResult s,NSUInteger max){
     if(out.count<2){NSUInteger n=r.points.count;return @[r.points[n-2],r.points[n-1]];}
     return out;
 }
-NSString *TIOGuideManeuverRoad(TIOGuideRoute *r,NSInteger k){return k>=0&&k<(NSInteger)r.steps.count?TIOGuideRoadName(r.steps[k].instructions):@"";}
+// What MapKit's English text says about the maneuver itself, before the road's name ("onto ...", "toward ...").
+static NSRegularExpression *Pattern(NSString *p){return [NSRegularExpression regularExpressionWithPattern:p options:NSRegularExpressionCaseInsensitive error:nil];}
+static NSString *Group(NSString *text,NSTextCheckingResult *m,NSUInteger i){NSRange r=m?[m rangeAtIndex:i]:NSMakeRange(NSNotFound,0);return r.location==NSNotFound?@"":[text substringWithRange:r].lowercaseString;}
+static NSString *ManeuverWords(NSString *text){
+    for(NSString *cut in @[@" onto ",@" toward"]){NSRange c=[text rangeOfString:cut options:NSCaseInsensitiveSearch];if(c.location!=NSNotFound)text=[text substringToIndex:c.location];}
+    return text;
+}
+static BOOL AtCircle(NSString *text){text=text.lowercaseString;return [text containsString:@"roundabout"]||[text containsString:@"traffic circle"]||[text containsString:@"rotary"];}
+// A motorway exit or ramp: 1 exit, 2 ramp, 0 neither. "Take the 2nd exit" of a roundabout is not one.
+static int LeavesRoad(NSString *text){
+    static NSRegularExpression *leave;static dispatch_once_t once;dispatch_once(&once,^{leave=Pattern(@"\\btake (?:the )?(?:(?:left|right|next) )?(exit|ramp|off-ramp|on-ramp)\\b");});
+    if(AtCircle(text))return 0;NSString *words=ManeuverWords(text),*kind=Group(words,[leave firstMatchInString:words options:0 range:NSMakeRange(0,words.length)],1);
+    return !kind.length?0:[kind isEqual:@"exit"]?1:2;
+}
+// The icon those words name, or -1: "Turn right", "Take a slight left", "Bear right", "Keep left at the fork", "Take the exit on the right".
+static NSInteger WordedIcon(NSString *text){
+    static NSRegularExpression *side,*exitSide;static dispatch_once_t once;dispatch_once(&once,^{
+        side=Pattern(@"\\b(slight|sharp|hard|bear|keep|stay|merge|turn|take a|make a)\\s+(?:(slight|sharp|hard)\\s+)?(left|right)\\b");
+        exitSide=Pattern(@"\\b(?:exit|ramp)\\b.*\\bon (?:the|your) (left|right)\\b|\\b(left|right) (?:exit|ramp)\\b");});
+    NSString *words=ManeuverWords(text);NSRange all=NSMakeRange(0,words.length);
+    if(LeavesRoad(text)){
+        NSTextCheckingResult *m=[exitSide firstMatchInString:words options:0 range:all];NSString *s=Group(words,m,1);if(!s.length)s=Group(words,m,2);
+        if(s.length)return [s isEqual:@"left"]?TIOGuideIconSlightLeft:TIOGuideIconSlightRight;
+    }
+    NSTextCheckingResult *m=[side firstMatchInString:words options:0 range:all];if(!m)return -1;
+    NSString *verb=Group(words,m,1),*how=Group(words,m,2);BOOL left=[Group(words,m,3) isEqual:@"left"];
+    if([@[@"slight",@"bear",@"keep",@"stay",@"merge"] containsObject:verb]||[how isEqual:@"slight"])return left?TIOGuideIconSlightLeft:TIOGuideIconSlightRight;
+    if([@[@"sharp",@"hard"] containsObject:verb]||how.length)return left?TIOGuideIconSharpLeft:TIOGuideIconSharpRight;
+    return left?TIOGuideIconLeft:TIOGuideIconRight;
+}
+NSString *TIOGuideManeuverRoad(TIOGuideRoute *r,NSInteger k){
+    if(k<0||k>=(NSInteger)r.steps.count)return @"";NSString *text=r.steps[k].instructions,*road=TIOGuideRoadName(text);if(road.length)return road;
+    static NSRegularExpression *toward;static dispatch_once_t once;dispatch_once(&once,^{toward=Pattern(@"\\btowards? ([^,;]+)");}); // a full stop can be part of the name: "St. Louis"
+    NSTextCheckingResult *m=[toward firstMatchInString:text options:0 range:NSMakeRange(0,text.length)];
+    return m?TIOGuideAbbreviate([[text substringWithRange:[m rangeAtIndex:1]] stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" ."]]):@"";
+}
+NSString *TIOGuideStepText(TIOGuideRoute *r,NSInteger k,NSInteger icon){
+    NSString *plain=TIOGuideTurnText(icon);if(k<0||k>=(NSInteger)r.steps.count||icon==TIOGuideIconArrive||icon==TIOGuideIconUnknown)return plain;
+    NSString *text=r.steps[k].instructions,*words=ManeuverWords(text);NSRange all=NSMakeRange(0,words.length);
+    static NSRegularExpression *number,*keep;static dispatch_once_t once;dispatch_once(&once,^{number=Pattern(@"\\bexit ([0-9]+[a-z]?(?:[-/][0-9a-z]{1,4})?)\\b");keep=Pattern(@"\\bkeep (left|right)\\b");});
+    int leaves=LeavesRoad(text);
+    if(leaves==1){NSString *n=Group(words,[number firstMatchInString:words options:0 range:all],1).uppercaseString;return n.length?[@"Take exit " stringByAppendingString:n]:@"Take the exit";}
+    if(leaves==2)return @"Take the ramp";
+    NSString *side=AtCircle(text)?@"":Group(words,[keep firstMatchInString:words options:0 range:all],1);
+    return side.length?[@"Keep " stringByAppendingString:side]:plain;
+}
 NSInteger TIOGuideIcon(TIOGuideRoute *r,NSInteger k){
     NSInteger last=(NSInteger)r.steps.count-1;if(k<0)return TIOGuideIconUnknown;if(k>=last)return TIOGuideIconArrive;
-    NSString *next=r.steps[k].instructions.lowercaseString; // MapKit: a step's text is the maneuver at its end
+    NSString *text=r.steps[k].instructions,*next=text.lowercaseString; // MapKit: a step's text is the maneuver at its end
     if([next containsString:@"u-turn"]||[next containsString:@"make a u"])return TIOGuideIconUTurn;
-    if([next containsString:@"roundabout"]||[next containsString:@"traffic circle"]||[next containsString:@"rotary"])return TIOGuideIconRoundabout;
+    if(AtCircle(text))return TIOGuideIconRoundabout;
+    NSInteger worded=WordedIcon(text);if(worded>=0)return worded;
     double junction=r.cum[[r endOf:k]],stepStart=r.cum[[r startOf:k]],nextEnd=r.cum[[r endOf:k+1]];
     double inFrom=MAX(stepStart,junction-20),outTo=MIN(nextEnd,junction+20);
     if(junction-inFrom<1||outTo-junction<1)return TIOGuideIconStraight;
     TIOGuidePose a=[r poseAt:inFrom],b=[r poseAt:junction],c=[r poseAt:outTo];
     double d=Delta(Bearing(a.lat,a.lon,b.lat,b.lon),Bearing(b.lat,b.lon,c.lat,c.lon)),m=fabs(d);BOOL right=d>0;
+    if(m<20&&LeavesRoad(text)){ // a motorway exit leaves at a few degrees: look further along, and if even that shows no side the words ("Take exit 432B") must do
+        TIOGuidePose e=[r poseAt:MAX(stepStart,junction-40)],f=[r poseAt:MIN(nextEnd,junction+100)];
+        double far=Delta(Bearing(e.lat,e.lon,b.lat,b.lon),Bearing(b.lat,b.lon,f.lat,f.lon));if(fabs(far)>=3)return far>0?TIOGuideIconSlightRight:TIOGuideIconSlightLeft;
+    }
     if(m<20)return TIOGuideIconStraight;if(m<60)return right?TIOGuideIconSlightRight:TIOGuideIconSlightLeft;
     if(m<135)return right?TIOGuideIconRight:TIOGuideIconLeft;if(m<=170)return right?TIOGuideIconSharpRight:TIOGuideIconSharpLeft;
     return TIOGuideIconUTurn;

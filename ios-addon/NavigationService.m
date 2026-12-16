@@ -446,7 +446,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     TIOGuideProgressResult p=TIOGuideProgress(self.guide,s);NSInteger icon=arrive?TIOGuideIconArrive:self.rerouting||self.noRoute?TIOGuideIconUnknown:TIOGuideIcon(self.guide,s.step);
     // No new route to be had (no signal): the nearest turn of a route that is streets away would be a wrong turn here. Say how far off it is.
     BOOL lost=self.noRoute&&!self.rerouting&&!arrive;
-    NSString *turn=self.rerouting&&!arrive?@"Rerouting…":lost?@"Off route":TIOGuideTurnText(icon); // glasses-facing wording, sent unchanged
+    NSString *turn=self.rerouting&&!arrive?@"Rerouting…":lost?@"Off route":TIOGuideStepText(self.guide,s.step,icon); // glasses-facing wording, sent unchanged
     NSString *road=icon==TIOGuideIconArrive?(self.destinationName?:@""):self.rerouting||lost?@"":TIOGuideManeuverRoad(self.guide,s.step);
     // Show the matched position when close to the route; the raw fix when clearly off it.
     BOOL matched=s.offRoute<=15;double plat=matched?s.lat:lat,plon=matched?s.lon:lon;

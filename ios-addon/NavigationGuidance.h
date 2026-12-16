@@ -32,12 +32,16 @@ TIOGuideSnapResult TIOGuideSnap(TIOGuideRoute *route,double lat,double lon,NSInt
 TIOGuideProgressResult TIOGuideProgress(TIOGuideRoute *route,TIOGuideSnapResult snap);
 // Snapped point through the end of the next step, capped at max; always >=2 points.
 NSArray<NSArray<NSNumber *> *> *TIOGuideUpcoming(TIOGuideRoute *route,TIOGuideSnapResult snap,NSUInteger max);
-// Icon for the maneuver at the end of step k (arrive on the last step).
+// Icon for the maneuver at the end of step k (arrive on the last step). Apple's own words decide the side when they name one
+// ("Turn right", "Keep left", "exit on the right"); the bend of the route line decides only when they name none.
 NSInteger TIOGuideIcon(TIOGuideRoute *route,NSInteger step);
 NSString *TIOGuideTurnText(NSInteger icon);
+// The instruction for that maneuver: "Take exit 432B", "Take the ramp", "Keep left", else the icon's words.
+NSString *TIOGuideStepText(TIOGuideRoute *route,NSInteger k,NSInteger icon);
 NSString *TIOGuideRoadName(NSString *instructions);
 NSString *TIOGuideFullRoadName(NSString *instructions);
-// Road entered at the end of step k. MapKit step text describes the maneuver at the end of the step's polyline.
+// Road entered at the end of step k, or the place it leads toward when the text names no road (a motorway exit). MapKit step
+// text describes the maneuver at the end of the step's polyline.
 NSString *TIOGuideManeuverRoad(TIOGuideRoute *route,NSInteger k);
 NSString *TIOGuideAbbreviate(NSString *name);
 double TIOGuideHeading(double course,double speed,double segmentBearing);

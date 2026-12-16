@@ -39,6 +39,23 @@ int main(void){@autoreleasepool{
     for(NSNumber *deg in bands)assert(TIOGuideIcon(Turn(deg.doubleValue,@"Continue"),0)==[bands[deg] integerValue]);
     assert(TIOGuideIcon(Turn(30,@"At the roundabout, take the 2nd exit onto Oak Road"),0)==TIOGuideIconRoundabout);
     assert(TIOGuideIcon(Turn(10,@"Make a U-turn"),0)==TIOGuideIconUTurn);
+    // Apple's words name the side: they win over the bend of the line, which near the junction can be slight or even the other way.
+    NSDictionary *worded=@{@"Turn right onto Mission Street":@(TIOGuideIconRight),@"Take a left onto 5th Street":@(TIOGuideIconLeft),@"Take a slight right onto Pine Street":@(TIOGuideIconSlightRight),
+        @"Bear left onto Main Street":@(TIOGuideIconSlightLeft),@"Keep left at the fork":@(TIOGuideIconSlightLeft),@"Make a sharp right onto Hill Road":@(TIOGuideIconSharpRight),@"Merge right onto US-101 South":@(TIOGuideIconSlightRight),
+        @"Take exit 12 on the left":@(TIOGuideIconSlightLeft),@"Take the right exit toward Oakland":@(TIOGuideIconSlightRight)};
+    for(NSString *text in worded)for(NSNumber *deg in @[@5,@(-30),@45,@100])assert(TIOGuideIcon(Turn(deg.doubleValue,text),0)==[worded[text] integerValue]);
+    // Words that are only part of a road's name name no side.
+    assert(TIOGuideIcon(Turn(2,@"Continue onto Keep Right Lane"),0)==TIOGuideIconStraight&&TIOGuideIcon(Turn(-90,@"Continue onto Turn Right Alley"),0)==TIOGuideIconLeft);
+    // A motorway exit leaves at a few degrees: the side from the line further on, and the words whatever the line shows.
+    assert(TIOGuideIcon(Turn(8,@"Take exit 432B toward San Francisco"),0)==TIOGuideIconSlightRight&&TIOGuideIcon(Turn(-8,@"Take the exit"),0)==TIOGuideIconSlightLeft);
+    assert(TIOGuideIcon(Turn(1,@"Take exit 432B toward San Francisco"),0)==TIOGuideIconStraight&&TIOGuideIcon(Turn(8,@"Continue"),0)==TIOGuideIconStraight);
+    NSDictionary *said=@{@"Take exit 432B toward San Francisco":@"Take exit 432B",@"Take exit 20a onto CA-1 South":@"Take exit 20A",@"Take the exit":@"Take the exit",@"Take the ramp onto I-280 South":@"Take the ramp",
+        @"Keep right at the fork":@"Keep right",@"Turn right onto Mission Street":@"Turn right",@"At the roundabout, take the 2nd exit onto Oak Road":@"Enter roundabout",@"Continue onto Exit 5 Road":@"Continue straight"};
+    for(NSString *text in said){TIOGuideRoute *t=Turn(1,text);NSString *words=TIOGuideStepText(t,0,TIOGuideIcon(t,0));assert([words isEqual:said[text]]&&[words lengthOfBytesUsingEncoding:NSUTF8StringEncoding]<48);}
+    assert([TIOGuideStepText(route,2,TIOGuideIconArrive) isEqual:@"Arrive"]&&[TIOGuideStepText(route,9,TIOGuideIconLeft) isEqual:@"Turn left"]&&[TIOGuideStepText(route,0,TIOGuideIconUnknown) isEqual:@"Follow the route"]);
+    // The road under it: the road taken, or where an exit leads.
+    assert([TIOGuideManeuverRoad(Turn(5,@"Take exit 432B toward San Francisco"),0) isEqual:@"San Francisco"]&&[TIOGuideManeuverRoad(Turn(5,@"Take exit 20A onto CA-1 South toward Santa Cruz"),0) isEqual:@"CA-1 S"]&&[TIOGuideManeuverRoad(Turn(5,@"Take the exit on the left towards Main Street, then keep right"),0) isEqual:@"Main St"]);
+    assert([TIOGuideManeuverRoad(Turn(5,@"Take exit 40A toward St. Louis"),0) isEqual:@"St. Louis"]&&[TIOGuideManeuverRoad(Turn(5,@"Take exit 9 toward Ft. Worth."),0) isEqual:@"Ft. Worth"]); // a full stop inside the name stays, one at the end goes
     assert([TIOGuideTurnText(TIOGuideIconRight) isEqual:@"Turn right"]&&[TIOGuideTurnText(TIOGuideIconArrive) isEqual:@"Arrive"]&&[TIOGuideTurnText(0) isEqual:@"Follow the route"]);
     for(NSInteger icon=0;icon<32;icon++)assert([TIOGuideTurnText(icon) lengthOfBytesUsingEncoding:NSUTF8StringEncoding]<48);
 
@@ -69,5 +86,5 @@ int main(void){@autoreleasepool{
     pose=TIOGuideSimulate(route,250/1.4,1.4);assert(!pose.done&&Near(pose.heading,90,1)&&TIOGuideDistance(pose.lat,pose.lon,[P(50,200)[0] doubleValue],[P(50,200)[1] doubleValue])<0.5);
     pose=TIOGuideSimulate(route,1000,1.4);assert(pose.done&&TIOGuideDistance(pose.lat,pose.lon,[route.points.lastObject[0] doubleValue],[route.points.lastObject[1] doubleValue])<0.01);
     pose=TIOGuideSimulate(route,NAN,1.4);assert(!pose.done&&TIOGuideDistance(pose.lat,pose.lon,Lat0,Lon0)<0.5);
-    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, progress/ETA, >=2 upcoming points, icon bands, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing (slower after ten, never over) and the fix's own error, arrival, simulation");
+    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, progress/ETA, >=2 upcoming points, icon bands, the side and the exit from Apple's words, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing (slower after ten, never over) and the fix's own error, arrival, simulation");
 }return 0;}
