@@ -1,6 +1,7 @@
 // Which tiles the phone's picture of the glasses menu may show, and their names (MenuPicture.h).
 #import "MenuPicture.h"
 #import "MenuLens.h"
+#import "TIOLanguage.h"
 #include <assert.h>
 
 static NSArray<NSNumber *> *const None=nil;
@@ -71,11 +72,35 @@ static void Names(void){
     assert(!TIOMenuTileKey(16,TIOMenuList10722)&&!TIOMenuTileKey(16,TIOMenuListOld));
 }
 
+// Our six are called what the firmware of this tree calls them; RayNeo's nine what its 1.0.7.22 tables say, in English and Chinese.
+static void Words(NSString *root){
+    NSDictionary *stock=@{@0:@[@"Voice Memo",@"录音"],@14:@[@"Translation",@"翻译"],@1:@[@"Live Captions",@"实时字幕"],@2:@[@"Live Answers",@"有问必答"],
+        @3:@[@"To-Dos",@"待办"],@13:@[@"Navigation",@"导航"],@4:@[@"Teleprompter",@"提词器"],@5:@[@"Life Log",@"全天智记"],@6:@[@"Focus",@"勿扰模式"]};
+    NSArray *languages=@[TIOLangEnglish,TIOLangChinese];
+    for(NSNumber *tile in stock)for(NSUInteger i=0;i<2;i++)
+        assert([TIOTextForLanguage(TIOMenuTileKey(tile.unsignedIntegerValue,TIOMenuList10722),languages[i]) isEqual:stock[tile][i]]);
+    NSString *path=[root stringByAppendingPathComponent:@"../firmware/src/common-v1/tio_text.c"];
+    NSString *source=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];assert(source.length);
+    NSArray *ours=@[@"DISPLAY",@"NAVIGATION",@"MUSIC",@"FOCUS",@"APPS",@"CAMERA"];
+    for(NSUInteger k=0;k<ours.count;k++){
+        NSString *pattern=[NSString stringWithFormat:@"\\[TT_TILE_%@\\]=\"([^\"]+)\"",ours[k]];
+        NSRegularExpression *re=[NSRegularExpression regularExpressionWithPattern:pattern options:0 error:nil];
+        NSArray<NSTextCheckingResult *> *found=[re matchesInString:source options:0 range:NSMakeRange(0,source.length)];
+        assert(found.count==2);   // the English table, then the Chinese one
+        for(NSUInteger i=0;i<2;i++){
+            NSString *name=[source substringWithRange:[found[i] rangeAtIndex:1]],*phone=TIOTextForLanguage(TIOMenuTileKey(7+k,TIOMenuList10722),languages[i]);
+            if(![phone isEqual:name]){fprintf(stderr,"%s: the glasses say %s, the phone %s\n",[ours[k] UTF8String],name.UTF8String,phone.UTF8String);exit(1);}
+        }
+    }
+    for(NSString *lang in languages)for(NSString *key in @[@"menu.picture.unknown.a11y",@"menu.info.picture",@"menu.wheel.unread"])assert(![TIOTextForLanguage(key,lang) isEqual:key]);
+}
+
 int main(int argc,char **argv){@autoreleasepool{
-    (void)argc;(void)argv;
+    assert(argc==2);
     Lists();
     Tiles();
     Carousel();
     Names();
+    Words(@(argv[1]));
     puts("MenuPicture PASS: no tile without a known menu, RayNeo's nine and ours on 1.0.7.22, the song line only up to 1.0.6.11");
 }return 0;}

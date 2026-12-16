@@ -2678,6 +2678,18 @@
 {"key":"menu.info.wheel","en":"Wheel step\nThe menu moves one item each time the wheel turns by this many counts. A full turn is about 2000 counts, so 400 moves about 5 items per turn; smaller steps move faster. When you stop tapping, the step is saved on the glasses and then confirmed by reading it back from them; nothing is retried by itself. With newer glasses firmware, lists wrap from the last item to the first; older firmware stops at the ends. Changing the step needs newer firmware on the glasses.","zh":"滚轮步长\n滚轮每转过这么多计数，菜单移动一项。转一整圈约 2000 计数，所以 400 约为每圈 5 项；步长越小，移动越快。停止点按后，步长会保存到眼镜，再从眼镜读回来确认；不会自动重试。较新的眼镜固件中，列表从最后一项回到第一项；较旧的固件停在首项和末项。调整步长需要更新的眼镜固件。"}
 {"key":"menu.info.wheel.any","en":"Wheel step\nOne item for each time the wheel turns by this many counts. On Strix OS 1.0.7.22 this works only inside Cuckoo pages; the main menu keeps RayNeo's own speed. A full turn is about 2000 counts, so 400 moves about 5 items per turn; smaller steps move faster. When you stop tapping, the step is saved on the glasses and then confirmed by reading it back from them; nothing is retried by itself. Changing the step needs newer firmware on the glasses.","zh":"滚轮步长\n滚轮每转过这么多计数，移动一项。在 Strix OS 1.0.7.22 上，这只在咕咕页面内有效；主菜单保持 RayNeo 自己的速度。转一整圈约 2000 计数，所以 400 约为每圈 5 项；步长越小，移动越快。停止点按后，步长会保存到眼镜，再从眼镜读回来确认；不会自动重试。调整步长需要更新的眼镜固件。"}
 {"key":"menu.info.tiles","en":"Tile order and visibility\nDrag the custom tiles into the order you want and switch off the ones you do not need; Camera always shows. Save stores the order on the glasses and checks the copy they keep. Open the menu on the glasses before you save.","zh":"入口顺序与显示\n拖动自定义入口调整顺序，关闭不需要的入口；相机始终显示。保存会把顺序存到眼镜上，并校验眼镜保留的副本。保存前请先在眼镜上打开主菜单。"}
+{"key":"menu.tile.voiceMemo","en":"Voice Memo","zh":"录音"}
+{"key":"menu.tile.translation","en":"Translation","zh":"翻译"}
+{"key":"menu.tile.liveAnswers","en":"Live Answers","zh":"有问必答"}
+{"key":"menu.tile.todos","en":"To-Dos","zh":"待办"}
+{"key":"menu.tile.lifeLog","en":"Life Log","zh":"全天智记"}
+{"key":"menu.tile.focus","en":"Focus","zh":"勿扰模式"}
+{"key":"menu.tile.cuckooDisplay","en":"Cuckoo Display","zh":"咕咕 显示"}
+{"key":"menu.tile.cuckooNav","en":"Cuckoo Nav","zh":"咕咕 导航"}
+{"key":"menu.tile.pomodoro","en":"Pomodoro","zh":"番茄时钟"}
+{"key":"menu.tile.camera","en":"Camera","zh":"遥控拍照"}
+{"key":"menu.picture.unknown.a11y","en":"Glasses menu preview, %@, apps not read yet","zh":"眼镜菜单预览，%@，应用尚未读取"}
+{"key":"menu.info.picture","en":"Picture\nThe picture is approximate and shows only apps the phone knows are on your glasses. On Strix OS 1.0.7.22 it leaves out Muse and plug-in apps. Cuckoo apps appear once the tile order has been read. Empty squares mean the phone does not know yet which apps your glasses have.","zh":"示意图\n示意图仅供参考，只显示手机确认眼镜上已有的应用。在 Strix OS 1.0.7.22 上，不显示 Muse 和插件应用。读取入口顺序后才显示咕咕应用。空方块表示手机还不知道眼镜上有哪些应用。"}
 {"key":"bench.blocked","en":"A firmware transfer is running, so the test bench sends nothing.","zh":"固件传输进行中，测试台不会发送任何内容。"}
 {"key":"bench.blocked.title","en":"Sending is off","zh":"发送已关闭"}
 {"key":"bench.card.field.claude5h","en":"Claude 5-hour usage","zh":"Claude 5 小时用量"}
