@@ -768,7 +768,10 @@ BOOL TIOWireLogIsText(NSString *channel, NSString *method) {
         // and calls (rayneo_native_plugin), and the questions to the map's assistant (queryAgentPoi, agent_frames).
         // Last the app's own log lines, from both sides (onNativeLog, appendPluginLogs): they quote questions, answers and glasses frames.
         names = @[@"_voice_assistant_", @"_ask_ai_", @"_always_on_", @"_live_rewind_", @"_asr_", @"_vad_status_", @"_fuzzy_", @"translat", @"caption", @"subtitle",
-                  @"_tts_", @"_memo_", @"notif", @"_todo_", @"_rayneo_native_plugin_", @"_phone_state_", @"_agent_", @"_logging_", @"_plugin_logs_"];
+                  @"_tts_", @"_memo_", @"notif", @"_todo_", @"_rayneo_native_plugin_", @"_phone_state_", @"_agent_", @"_logging_", @"_plugin_logs_",
+                  // Places, routes and the position (the map plugin, its views, whose names end in a number, and its location messages), the taxi
+                  // link, walking or driving, the title of the teleprompter script (volume_key) and startProactiveAi (user name, position).
+                  @"_native_map_", @"_amap_link_", @"_activity_recognition_", @"_volume_key_", @"_proactive_ai_"];
     });
     // Two channels of the native plugin only measure the app (memory, what keeps it running).
     if ([channel isEqual:@"rayneo_native_plugin/process_memory"] || [channel isEqual:@"rayneo_native_plugin/keepalive_diagnostics"]) return NO;
@@ -1056,7 +1059,9 @@ static NSDictionary *DecodeMessage(NSData *data, BOOL preferEnvelope, BOOL link,
     NSDictionary *hit = nil;
     if (preferEnvelope) hit = TryEnvelope(data) ?: TryMethodCall(data) ?: TryMessage(data);
     else hit = TryMethodCall(data) ?: TryEnvelope(data) ?: TryMessage(data);
-    if (!hit) hit = @{@"codec": @"raw", @"data": data}; // undecodable: head + SHA-256 only, whatever the channel; length only for text traffic
+    // Not the standard codec, so nobody knows what is in it: the pigeon messages have types of their own, and the first 32 bytes of a location
+    // are the position. Its length alone, whatever the channel.
+    if (!hit) return @{@"codec": @"raw", @"data": HiddenLockRecord(data) ?: HiddenBytes(data.length), @"len": @(data.length)};
     hit = WithoutFirmware(hit, nil, asked, 0);
     NSMutableDictionary *out = [(text ? TextSafe(hit, nil, WLShowAll, 0) : JV(hit, 0)) mutableCopy];
     if (text && hit[@"arguments"]) out[@"arguments"] = TextSafe(hit[@"arguments"], nil, WLShowAll, 1);   // the codec's own name, not a command's parameters
@@ -1323,11 +1328,11 @@ static void WLEnqueue(NSMutableDictionary *rec) {
                 }
                 [r removeObjectsForKeys:@[@"_est", @"_method", @"_business"]];
                 if (bytes) {
-                    // Unknown shapes (newer plugin builders, custom codec types) end up as raw hex, never as a lost session.
+                    // Unknown shapes (newer plugin builders, custom codec types) end up as their length, never as a lost session.
                     NSDictionary *d = nil;
                     NSData *question = r[@"_call"]; [r removeObjectForKey:@"_call"];
                     @try { d = DecodeMessage(bytes, [r[@"_env"] boolValue], link, text, question ? UpdateInside(TryMethodCall(question)[@"arguments"], 0) : WLUpdateUnknown); } @catch (__unused id e) { d = nil; }
-                    if (![d isKindOfClass:NSDictionary.class]) d = @{@"codec": @"raw", @"data": text || link ? HiddenBytes(bytes.length) : BytesObject(bytes, nil), @"len": @(bytes.length)};
+                    if (![d isKindOfClass:NSDictionary.class]) d = @{@"codec": @"raw", @"data": HiddenBytes(bytes.length), @"len": @(bytes.length)};
                     [r removeObjectForKey:@"_raw"]; [r removeObjectForKey:@"_env"]; [r removeObjectForKey:@"_proto"];
                     BOOL sizeOnly = [d[@"codec"] isEqual:@"methodCall"] && TIOWireLogMethodIsSizeOnly(PeekMethod(bytes)); // the name as it came, not as it is written
                     for (NSString *k in d) {

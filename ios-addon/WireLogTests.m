@@ -321,7 +321,7 @@ static void TestJSON(void) {
     assert([bt[@"$hex"] length] == 64 && [bt[@"len"] isEqual:@70000] && [bt[@"kind"] isEqualToString:@"typed:uint8"] && [bt[@"sha256"] isEqualToString:SHA(big)]);
     NSMutableData *rawBig = [NSMutableData dataWithLength:100]; memset(rawBig.mutableBytes, 0x80, 100);
     NSDictionary *rawRec = TIOWireLogDecodeMessage(rawBig, NO);
-    assert([rawRec[@"codec"] isEqualToString:@"raw"] && [rawRec[@"data"][@"$hex"] length] == 64 && [rawRec[@"data"][@"len"] isEqual:@100] && [rawRec[@"data"][@"sha256"] isEqualToString:SHA(rawBig)]);
+    assert([rawRec[@"codec"] isEqualToString:@"raw"] && [rawRec[@"data"] isEqual:(@{@"$hidden": @"bytes", @"len": @100})]);
     // Depth is bounded.
     id deep = @"leaf"; for (int i = 0; i < 40; i++) deep = @[deep];
     assert([NSJSONSerialization dataWithJSONObject:TIOWireLogJSON(deep) options:0 error:nil].length < 400);
@@ -435,10 +435,10 @@ static void TestDecoder(void) {
     BOOL ok = NO; id v = TIOWireLogDecodeStandard(typedList, &ok);
     assert(ok && [v[@"values"] isEqual:(@[@7, @-9])] && [v[@"$typed"] isEqualToString:@"int32"]);
 
-    // Custom (pigeon) types, truncation, trailing garbage, and a size that points past the end all fall back to raw hex.
+    // Custom (pigeon) types, truncation, trailing garbage, and a size that points past the end all fall back to a length.
     NSData *pigeon = [NSData dataWithBytes:"\x80\x01\x02" length:3];
     NSDictionary *raw = TIOWireLogDecodeMessage(pigeon, NO);
-    assert([raw[@"codec"] isEqualToString:@"raw"] && [raw[@"data"][@"$hex"] isEqualToString:@"800102"] && [raw[@"len"] isEqual:@3]);
+    assert([raw[@"codec"] isEqualToString:@"raw"] && [raw[@"data"] isEqual:(@{@"$hidden": @"bytes", @"len": @3})] && [raw[@"len"] isEqual:@3]);
     NSData *whole = MethodCall(@"m", @{@"a": @"hello"});
     assert([TIOWireLogDecodeMessage([whole subdataWithRange:NSMakeRange(0, whole.length - 2)], NO)[@"codec"] isEqualToString:@"raw"]);
     NSMutableData *trailing = [whole mutableCopy]; PutByte(trailing, 0);
@@ -846,7 +846,7 @@ static void TestForwarded(void) {
 }
 
 // 1.0.11 (RayneoNet 1.4.0) builds new send_success / send_error / received shapes and assembles streams. The
-// recorder assumes no shape: unknown values, unknown event types and undecodable bytes are kept raw.
+// recorder assumes no shape: unknown values, unknown event types and undecodable bytes are recorded, the last ones as their length.
 @interface RayneoSendResult : NSObject
 @end
 @implementation RayneoSendResult
@@ -951,7 +951,7 @@ static int Differs(NSString *what, id got, id want) {
     fprintf(stderr, "%s:\n  got  %s\n  want %s\n", what.UTF8String, [[got description] UTF8String], [[want description] UTF8String]);
     return 1;
 }
-// Every channel of the app (1.0.21, and the two live rewind ones of 1.0.37) that the recorder takes, and the methods of the shared
+// Every channel of the app (1.0.21 and 1.0.37) that the recorder takes, and the methods of the shared
 // channels, each with its decision. A new name of a later app belongs in one of these lists.
 static void TestTextNames(void) {
     NSArray<NSString *> *texts = @[@"com.rayneo/sdk/vad_status", @"rayneo_native_common/logging", @"rayneo_native_map_plugin/agent_frames", @"rayneo_native_plugin", @"rayneo_native_plugin/calendar_changes",
@@ -959,29 +959,33 @@ static void TestTextNames(void) {
         @"rayneo_translation_plugin/download_progress", @"rayneo_translation_plugin/offline_tts_playback", @"rayneo_translation_plugin/phone_capture_audio", @"rayneo_translation_plugin/tracking_events",
         @"rayneo_venus_sdk_plugin/always_on", @"rayneo_venus_sdk_plugin/always_on_events", @"rayneo_venus_sdk_plugin/ask_ai", @"rayneo_venus_sdk_plugin/ask_ai_asr", @"rayneo_venus_sdk_plugin/ask_ai_asr_events",
         @"rayneo_venus_sdk_plugin/ask_ai_events", @"rayneo_venus_sdk_plugin/asr", @"rayneo_venus_sdk_plugin/asr_events", @"rayneo_venus_sdk_plugin/live_rewind", @"rayneo_venus_sdk_plugin/live_rewind_events",
-        @"rayneo_venus_sdk_plugin/voice_assistant_events", @"venus/phone_state"];
-    NSArray<NSString *> *plain = @[@"com.rayneo/sdk", @"com.rayneo/sdk/rayneonet", @"rayneo_native_map_plugin", @"rayneo_native_map_plugin/navigation_pb", @"rayneo_native_map_plugin/navigation_reroute",
+        @"rayneo_venus_sdk_plugin/voice_assistant_events", @"venus/phone_state", @"rayneo_fuzzy_sdk", @"rayneo_translation_plugin/test_resource_events", @"rayneo_translation_plugin/test_translation_events",
+        // Places and the position, the taxi link, activity, and the title of the teleprompter script. The views' names end in a number.
+        @"rayneo_native_map_plugin", @"rayneo_native_map_plugin/navigation_pb", @"rayneo_native_map_plugin/navigation_reroute", @"rayneo_native_map_view_0", @"rayneo_native_map_view_12", @"venus/volume_key", @"venus/volume_key_events",
+        @"dev.flutter.pigeon.rayneo_activity_recognition_plugin.LocationWakeHostApiV2.start", @"dev.flutter.pigeon.rayneo_activity_recognition_plugin.ActivityRecognitionFlutterApiV2.onActivityEvent",
+        @"dev.flutter.pigeon.rayneo_amap_link_plugin.AmapLinkFlutterApi.onBusinessMessage", @"dev.flutter.pigeon.rayneo_native_map_plugin.LocationFlutterApi.onLocationWithSession",
+        @"dev.flutter.pigeon.rayneo_native_map_plugin.LocationHostApi.getCurrentLocation", @"dev.flutter.pigeon.rayneo_native_map_plugin.LocationHostApi.getCachedLocation"];
+    NSArray<NSString *> *plain = @[@"com.rayneo/sdk", @"com.rayneo/sdk/rayneonet",
         @"rayneo_native_plugin/keepalive_diagnostics", @"rayneo_native_plugin/process_memory", @"rayneo_resource_manager", @"rayneo_venus_sdk_plugin", @"rayneo_venus_sdk_plugin/background_location",
         @"rayneo_venus_sdk_plugin/background_location_events", @"venus/app_launcher/v1", @"venus/app_package_metadata/v1", @"venus/background_runtime", @"venus/bugly_config", @"venus/phone_network",
-        @"venus/volume_key", @"venus/volume_key_events", @"dev.flutter.pigeon.rayneo_activity_recognition_plugin.LocationWakeHostApiV2.start",
-        @"dev.flutter.pigeon.rayneo_amap_link_plugin.AmapLinkFlutterApi.onBusinessMessage", @"dev.flutter.pigeon.rayneo_native_map_plugin.LocationFlutterApi.onLocationWithSession"];
+        @"venus/volcengine_ab/v1", @"dev.flutter.pigeon.rayneo_resource_manager.ResourceManagerFlutterApi.onDownloadProgress", @"dev.flutter.pigeon.rayneo_venus_sdk_plugin.LocationForegroundHostApi.setLocationForegroundState"];
     NSArray<NSString *> *sizeOnly = @[@"com.rayneo.sdk/cloudsync/stream", @"com.rayneo.venus/push", @"com.rayneo.venus/push/msg", @"com.rayneo.venus/push/native_analytics", @"com.rayneo.venus/push/notification_opened",
         @"rayneo_cloud_sync_plugin", @"rayneo_native_plugin/analytics_delivery", @"venus/arms_rum", @"venus/firebase_analytics", @"venus/umeng_analytics"];
-    // Methods of com.rayneo/sdk, rayneo_venus_sdk_plugin and rayneo_native_map_plugin, which carry both kinds.
+    // Methods of com.rayneo/sdk and rayneo_venus_sdk_plugin, which carry both kinds.
     NSArray<NSString *> *textMethods = @[@"appendPluginLogs", @"flushPendingPluginLogs", @"startTranslate", @"restartTranslate", @"stopTranslate", @"initTmkTranslationEngineIfNeeded", @"setCaptionProtocolSid",
         @"setCaptionAudioOrigin", @"updateCaptionPresentationPolicy", @"completeCaptionPresentationSync", @"setupOnlineTTS", @"startOnlineTTS", @"stopOnlineTTS", @"destroyOnlineTTS", @"syncForegroundNotificationContext",
         @"voice_assistant_set_server_headers", @"voice_assistant_set_runtime_config", @"voice_assistant_report_client_action_result", @"always_on_get_work_state", @"asr_start_teleprompter", @"onAsrResult",
-        @"showNotification", @"memo_create", @"queryAgentPoi", @"resetAgentConversation", @"setAgentFavoriteLocations"];
+        @"showNotification", @"memo_create", @"queryAgentPoi", @"resetAgentConversation", @"setAgentFavoriteLocations", @"startProactiveAi", @"stopProactiveAi"];
     NSArray<NSString *> *plainMethods = @[@"", @"rayneonet_sendMessage", @"rayneonet_sendFile", @"rayneonet_connect", @"rayneonet_setDeviceContext", @"rayneonet_getConnectedDevices", @"setTimbre", @"initAIRuntime",
-        @"isAIRuntimeInitialized", @"airuntimeStartWorkflow", @"syncAiRuntimeDeviceContext", @"setLocationBackgroundPrearm", @"startProactiveAi", @"stopProactiveAi", @"configureNativeLogRootPath",
-        @"configureNativeLogLevel", @"stopAssistantIfSharedAudioMatches", @"searchPoi", @"startNavigation", @"getNavigationPb", @"hasResult"];
+        @"isAIRuntimeInitialized", @"airuntimeStartWorkflow", @"syncAiRuntimeDeviceContext", @"setLocationBackgroundPrearm", @"configureNativeLogRootPath",
+        @"configureNativeLogLevel", @"stopAssistantIfSharedAudioMatches", @"hasResult"];
     int failures = 0;
     for (NSArray *row in @[@[texts, @(TIOWireLogChannelFull), @YES], @[plain, @(TIOWireLogChannelFull), @NO], @[sizeOnly, @(TIOWireLogChannelOpaque), NSNull.null]])
         for (NSString *c in row[0]) {
             failures += Differs([c stringByAppendingString:@", class"], @(TIOWireLogClassifyChannel(c)), row[1]);
             if (row[2] != NSNull.null) failures += Differs([c stringByAppendingString:@", text"], @(TIOWireLogIsText(c, nil)), row[2]);
         }
-    for (NSString *c in @[@"com.rayneo/sdk", @"rayneo_venus_sdk_plugin", @"rayneo_native_map_plugin"]) {
+    for (NSString *c in @[@"com.rayneo/sdk", @"rayneo_venus_sdk_plugin"]) {
         for (NSString *m in textMethods) failures += Differs(m, @(TIOWireLogIsText(c, m)), @YES);
         for (NSString *m in plainMethods) failures += Differs(m, @(TIOWireLogIsText(c, m)), @NO);
     }
@@ -1366,6 +1370,42 @@ static void TestTextOtherWays(void) {
     NSString *file = FileText();
     for (NSString *t in @[@"milk", @"Milch", @"remind"]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
     if (failures) { fprintf(stderr, "text by other ways: %d faults\n", failures); abort(); }
+}
+// Places, routes, rides and movement. A message whose codec has types of its own (pigeon) is its length on every channel: its first bytes
+// are the position. Made-up names and numbers.
+static NSData *OwnType(NSArray *values) {   // a list of one object of type 0x81, whose fields are a list
+    NSMutableData *d = [NSMutableData dataWithBytes:"\x0c\x01\x81" length:3]; PutValue(d, values); return d;
+}
+static void TestPlaces(void) {
+    NSString *map = @"rayneo_native_map_plugin", *pigeon = @"dev.flutter.pigeon.rayneo_native_map_plugin.LocationFlutterApi.onLocationWithSession";
+    NSData *position = OwnType(@[@48.213482, @16.482134, @12.5]), *ride = OwnType(@[@"taxi", @1, @"{\"licensePlate\":\"quince\"}"]), *walk = OwnType(@[@"walking", @90]);
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    // 0 to 4: position, ride and activity, the same on a channel nobody knows, and a channel of the resource manager, which is no text traffic.
+    NSArray *own = @[@[pigeon, position], @[@"dev.flutter.pigeon.rayneo_amap_link_plugin.AmapLinkFlutterApi.onBusinessMessage", ride], @[@"dev.flutter.pigeon.rayneo_activity_recognition_plugin.ActivityRecognitionFlutterApiV2.onActivityEvent", walk],
+                     @[@"dev.flutter.pigeon.rayneo_later_plugin.Api.call", position], @[@"dev.flutter.pigeon.rayneo_resource_manager.ResourceManagerFlutterApi.onDownloadStart", ride]];
+    for (NSArray *x in own) TIOWireLogNativeToDart(x[0], x[1]);
+    // 5: the reply to getCurrentLocation.
+    void (^ask)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"dev.flutter.pigeon.rayneo_native_map_plugin.LocationHostApi.getCurrentLocation", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(position); });
+    ask([NSData dataWithBytes:"\x0c\x00" length:2], ^(__unused NSData *d) {});
+    // 7 to 10: a search, a view's pins, the guidance bytes, the start of proactive AI, the volume keys.
+    TIOWireLogNativeToDart(map, MethodCall(@"searchPoi", @{@"keyword": @"quince", @"cityName": @"quince", @"limit": @20, @"mode": @"walk"}));
+    TIOWireLogNativeToDart(@"rayneo_native_map_view_3", MethodCall(@"setPins", @{@"pins": @[@{@"title": @"quince", @"subtitle": @"quince", @"index": @1}]}));
+    TIOWireLogNativeToDart(@"rayneo_native_map_plugin/navigation_pb", Envelope(@{@"data": [@"quince street" dataUsingEncoding:NSUTF8StringEncoding], @"dataType": @2, @"pointCount": @9}));
+    TIOWireLogNativeToDart(@"rayneo_venus_sdk_plugin", MethodCall(@"startProactiveAi", @{@"userName": @"quince", @"deviceName": @"quince", @"taskId": @"t-1", @"languageCode": @"en", @"isStream": @YES}));
+    TIOWireLogNativeToDart(@"venus/volume_key", MethodCall(@"setEnabled", @{@"enabled": @YES, @"manuscriptTitle": @"quince"}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == 12);
+    int failures = 0;
+    for (NSUInteger i = 0; i < own.count; i++) failures += Differs(own[i][0], Steady(r[i]), @{@"dir": @"n2d.message", @"channel": own[i][0], @"codec": @"raw", @"data": @{@"$hidden": @"bytes", @"len": @([(NSData *)own[i][1] length])}});
+    failures += Differs(@"position as a reply", r[5][@"data"], @{@"$hidden": @"bytes", @"len": @(position.length)});
+    failures += Differs(@"search", r[7][@"arguments"], @{@"keyword": Len(6), @"cityName": Len(6), @"limit": @20, @"mode": @"walk"});
+    failures += Differs(@"pins", r[8][@"arguments"], @{@"pins": @[@{@"title": Len(6), @"subtitle": Len(6), @"index": @1}]});
+    failures += Differs(@"guidance", r[9][@"value"], @{@"data": @{@"$hidden": @"bytes", @"len": @13}, @"dataType": @2, @"pointCount": @9});
+    failures += Differs(@"proactive AI", r[10][@"arguments"], @{@"userName": Len(6), @"deviceName": Len(6), @"taskId": @"t-1", @"languageCode": @"en", @"isStream": @YES});
+    failures += Differs(@"volume keys", r[11][@"arguments"], @{@"enabled": @YES, @"manuscriptTitle": Len(6)});
+    NSString *file = FileText(); NSMutableData *number = [NSMutableData new]; PutValue(number, @[@48.213482]);
+    for (NSString *t in @[@"quince", @"walking", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding]), [HexOf(number) substringFromIndex:number.length * 2 - 16], @"sha256", @"$hex"]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "places: %d faults\n", failures); abort(); }
 }
 // The same fields on traffic that carries no texts are written as before.
 static void TestOtherTrafficUnchanged(void) {
@@ -2162,7 +2202,7 @@ int main(void) {
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();
         TestSizeOnly();
-        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestUnreadableFrames(); TestOtherBusinesses(); TestOtherTrafficUnchanged();
+        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestUnreadableFrames(); TestOtherBusinesses(); TestPlaces(); TestOtherTrafficUnchanged();
         TestNaming();
         TestBacklogBound();
         TestUnreadObjects();
