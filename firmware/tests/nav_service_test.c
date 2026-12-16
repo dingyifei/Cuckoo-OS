@@ -215,6 +215,13 @@ static Reply send(unsigned op,uint32_t sid,uint32_t seq){
  assert(n);now_ms+=150;TIONativeMessage m={.id=TN_MESSAGE_ID,.data=b,.bytes=(uint32_t)n};
  unsigned before=replies;tn_message_dispatch(&m);assert(replies==before+1&&last.sid==sid&&last.seq==seq);return last;
 }
+/* A one-road map with its position (TNR_SCENE2), as the phone's road map sends it. */
+static Reply send_map(uint32_t sid,uint32_t seq,uint32_t generation){
+ uint8_t body[44]={0},b[512];const int16_t road[4]={0,0,2000,0};put_word(body,generation);body[4]=320&255;body[5]=320>>8;body[6]=1;body[8]=2;
+ body[16]=2;body[18]=6;memcpy(body+24,road,sizeof road);put_word(body+32,generation);body[40]=90;
+ size_t n=tnr_wrap(b,sizeof b,TNR_SCENE2,sid,seq,body,sizeof body);assert(n);now_ms+=150;TIONativeMessage m={.id=TN_MESSAGE_ID,.data=b,.bytes=(uint32_t)n};
+ unsigned before=replies;tn_message_dispatch(&m);assert(replies==before+1&&last.sid==sid&&last.seq==seq);return last;
+}
 static void back_key(void){HostEvent e={vm};m8_hook_vm_event(&e);}
 /* A visible route: START accepted, the page open and owned, the hold taken. */
 static void start_visible(uint32_t sid){
@@ -379,6 +386,17 @@ int main(void){
    assert(c->runtime.active&&c->runtime.hidden&&c->stash&&trace_count==0);}
   top=NAVIGATION;run_check();assert(!c->runtime.active&&events_42(1)==1);finish();}
 
+ /* 10. The link drops with the page open and the phone starts again with a newer session: the same page takes it, the hold is kept, the old map
+  * goes (the phone's map generations start again after a restart of the app), and the old session's packets find nothing. */
+ {reset();start_visible(101);Control *c=ctl();assert(send_map(101,3,7).result==TN_OK&&c->view->map_state.valid);
+  linked=false;run_check();assert(c->runtime.active&&!c->runtime.hidden&&c->runtime.stale&&!c->runtime.connected);linked=true;
+  TNView *view=c->view;unsigned h=holds,r0=releases;Reply r=send(TN_START,102,1);
+  assert(r.result==TN_OK&&r.active&&!c->runtime.stale&&c->runtime.connected&&c->runtime.sid==102&&c->view==view&&view->open&&roots_created==1&&roots_deleted==0);
+  assert(held_token&&holds==h&&releases==r0&&!view->map_state.valid&&!view->map_state.pending&&trace_count==0);
+  assert(send_map(102,2,1).result==TN_OK&&view->map_state.valid);
+  r=send(TN_UPDATE,101,4);assert(r.result==TN_NO_SESSION);r=send(TN_START,101,5);assert(r.result==TN_BUSY&&c->runtime.sid==102);
+  assert(send(TN_UPDATE,102,3).result==TN_OK&&last.active);finish();}
+
  /* 8. The gate: 999 ms after the previous check nothing ends; at 1000 ms it ends. */
  {reset();start_visible(81);keep_by_back();Control *c=ctl();run_check();uint32_t at=c->last_check;
   assert(send(TN_UPDATE,81,3).result==TN_OK);top=NAVIGATION;
@@ -416,6 +434,6 @@ int main(void){
 #endif
 
  printf("PASS nav_service host (O6: kept and visible routes end under stock Navigation, event 42 results 1 and 2; other apps, "
-        "near-miss names, waiting page, no session and unarmed menu unchanged; 1000 ms gate; no leak)\n");
+        "near-miss names, waiting page, no session and unarmed menu unchanged; 1000 ms gate; a newer START takes over an open page; no leak)\n");
  return 0;
 }

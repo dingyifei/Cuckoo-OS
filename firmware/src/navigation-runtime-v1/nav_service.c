@@ -78,7 +78,11 @@ static bool enter(void *ctx,const TNScene *s){
  void *vm=manager();if(!vm||ptr(vm,TIO_STOCK_MANAGER_MENU)!=c->app)return false;
  /* Use native focus/visibility transition, never just unhide a hidden root. */
  nav_set_state(vm,TIO_STOCK_MANAGER_MENU_OPEN);if(!owns(c))return false;
- if(c->view){if(!c->view->open)return false;c->waiting=false;return tn_view_update(c->view,s,false);}
+ if(c->view){if(!c->view->open)return false;c->waiting=false;if(!tn_view_update(c->view,s,false))return false;
+  /* A START that took an open page over: the old route's map goes, or the new one's first scene (its generations start again after the app
+   * restarts) would be refused as old. A waiting page has none. */
+  if(c->view->map_state.valid||c->view->map_state.pending)(void)tn_view_map(c->view,TNR_CLEAR,NULL,0,stream_tick());
+  return true;}
  TNWidgets a=tn_lvgl_widgets();if(!a.idle(a.ctx))return false;
  TNView *v=stream_memalign(64,sizeof *v);if(!v)return false;memset(v,0,sizeof *v);
  if(!tn_view_open(v,&a,ptr(c->app,TIO_STOCK_MENU_ROOT),s)){stream_free(v);return false;}

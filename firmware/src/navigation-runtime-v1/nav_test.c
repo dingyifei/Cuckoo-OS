@@ -146,6 +146,27 @@ static void background_tests(void){
  assert(r.sid==30&&r.active&&m.sleep==0&&m.enter==2001&&m.leave==2000);
  tn_local_exit(&r,&u);assert(m.enter==m.leave&&m.release==2001&&!r.held&&!r.active);
 }
+/* A newer START takes over an open page: the phone gave the old session up (lost link, slow file, restarted app) while the glasses still show it. */
+static void takeover_tests(void){
+ Mock m={.available=true};TNUI u=api(&m);TNRuntime r;tn_init(&r);TNScene s=scene();
+ assert(send(&r,&u,TN_START,10,1,&s,0).result==TN_OK&&m.enter==1&&r.held);
+ tn_disconnect(&r,&u);assert(r.active&&!r.hidden&&r.stale&&!r.connected);
+ s.distance_m=60;TNReply q=send(&r,&u,TN_START,11,1,&s,5000);assert(q.result==TN_OK&&q.active&&!q.stale);
+ assert(r.active&&!r.hidden&&r.connected&&!r.stale&&r.held&&r.awake&&r.sid==11&&r.last_sid==10&&r.scene.distance_m==60&&m.enter==2&&m.leave==0&&m.release==0);
+ /* The old session is over; an old or equal START changes nothing. */
+ assert(send(&r,&u,TN_UPDATE,10,2,&s,6000).result==TN_NO_SESSION);
+ assert(send(&r,&u,TN_START,10,9,&s,6000).result==TN_BUSY&&send(&r,&u,TN_START,11,2,&s,6000).result==TN_BUSY&&r.sid==11&&r.sequence==1&&m.enter==2);
+ assert(send(&r,&u,TN_UPDATE,11,2,&s,7000).result==TN_OK);
+ /* The phone's session can fail with the link up: the page is neither stale nor disconnected yet. */
+ s.distance_m=55;assert(send(&r,&u,TN_START,12,1,&s,8000).result==TN_OK&&r.sid==12&&r.last_sid==11&&m.enter==3);
+ /* Refused (a call, a busy renderer): the page keeps the session it has. */
+ m.available=false;assert(send(&r,&u,TN_START,13,1,&s,9000).result==TN_BUSY&&r.sid==12&&r.active);m.available=true;
+ m.fail_enter=true;assert(send(&r,&u,TN_START,13,1,&s,9000).result==TN_UI_FAILED&&r.sid==12&&r.active&&r.scene.distance_m==55);m.fail_enter=false;
+ /* Gone dark after a minute without the phone, still open: the new trip lights it again. */
+ tn_tick(&r,&u,8000+TN_IDLE_MS);assert(r.active&&r.stale&&!r.held&&!r.awake&&m.sleep==1);
+ assert(send(&r,&u,TN_START,14,1,&s,70000).result==TN_OK&&r.held&&r.awake&&!r.stale&&m.leave==0);
+ assert(send(&r,&u,TN_STOP,14,2,NULL,71000).result==TN_OK&&!r.active&&m.leave==1&&r.last_sid==14);   /* one page, left once */
+}
 static uint32_t random_state=7392;
 static uint32_t rnd(void){random_state^=random_state<<13;random_state^=random_state>>17;random_state^=random_state<<5;return random_state;}
 static void fuzz(void){
@@ -172,5 +193,5 @@ static void metrics_tests(void){
  tn_clock_text(guarded.text,midnight+3600,midnight+3600+600,false);assert(!strcmp(guarded.text,"01:10"));
  tn_clock_text(guarded.text,midnight,midnight+120,true);assert(strstr(guarded.text,"过期"));assert(guarded.canary=='X');
 }
-int main(void){state_tests();power_tests();reject_tests();background_tests();fuzz();metrics_tests();
- printf("PASS navigation codec, background route state (leave/reopen/stale/silence/replace), 60s inactivity, always-on/disconnect, button wake, physical exit, retry/sequence, UTF-8/bounds, tick wrap, 50000 malformed + 5000 valid scenes; runtime=%zu visual=%zu bytes. No native hardware.\n",sizeof(TNRuntime),sizeof(TNVisual));return 0;}
+int main(void){state_tests();power_tests();reject_tests();background_tests();takeover_tests();fuzz();metrics_tests();
+ printf("PASS navigation codec, background route state (leave/reopen/stale/silence/replace), a newer START taking over an open page, 60s inactivity, always-on/disconnect, button wake, physical exit, retry/sequence, UTF-8/bounds, tick wrap, 50000 malformed + 5000 valid scenes; runtime=%zu visual=%zu bytes. No native hardware.\n",sizeof(TNRuntime),sizeof(TNVisual));return 0;}

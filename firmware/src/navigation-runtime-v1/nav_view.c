@@ -184,7 +184,7 @@ static void publish(TNView *v,TNViewFrame *f){
  /* Distance is the primary line; the instruction follows it on the same baseline. Both slots were placed once, at open:
  * an update changes text and which font step is visible, never a position or a size. */
  fit_distance(f->visual.distance);
- a->text_static(a->ctx,v->distance,f->visual.distance);a->visible(a->ctx,v->distance,true);
+ a->text_static(a->ctx,v->distance,f->visual.distance);a->visible(a->ctx,v->distance,!tn_no_gps(f->visual.turn));   /* no position: the last distance is not true any more */
  unsigned size=pick(turn_fonts,TN_TURN_SIZES,f->visual.turn,NV_TURN_W);
  for(unsigned i=0;i<TN_TURN_SIZES;i++){
   a->text_static(a->ctx,v->turn[i],f->visual.turn);a->visible(a->ctx,v->turn[i],i==size&&f->visual.turn[0]);

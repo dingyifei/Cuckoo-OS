@@ -18,6 +18,7 @@ static bool text_ok(const uint8_t *p,size_t n){
  }return true;
 }
 static size_t bounded(const char *s,size_t max){size_t n=0;while(n<=max&&s[n])n++;return n;}
+bool tn_no_gps(const char *turn){return turn&&!strcmp(turn,TN_NO_GPS);}
 static bool valid(const TNScene *s){
  if(!s||s->icon>=TN_ICON_COUNT||s->mode>TN_ALWAYS||s->point_count>TN_POINTS_MAX||s->heading>=360||
  s->position.x>1023||s->position.y>1023||s->distance_m>1000000||s->remaining_m>10000000||s->remaining_s>604800)return false;
@@ -112,12 +113,15 @@ static TNReply handle(TNRuntime *r,const TNUI *u,const uint8_t *p,size_t n,uint3
  else if(op==TN_MODE){if(n!=33||p[32]>TN_ALWAYS)return reply(r,TN_BAD_PACKET);}
  else if(n!=32)return reply(r,TN_BAD_PACKET);
  if(op==TN_START){
-  if(r->active&&!r->hidden)return reply(r,TN_BUSY);
+  /* One phone, one trip at a time, and its ids only grow: a newer START means the phone gave the old session up (a lost link, a slow file, a
+   * restarted app). It takes the open page over, as it always did a kept route; refusing it left the page on the old turn for a minute. */
+  if(r->active&&!r->hidden&&sid<=r->sid)return reply(r,TN_BUSY);
   if(r->active&&sid<=r->sid)return reply(r,TN_STALE);   /* a background route is only replaced by a newer one */
   if(sid<=r->last_sid)return reply(r,TN_STALE);
   if(!u->available(u->ctx))return reply(r,TN_BUSY);
   if(!u->enter(u->ctx,&next))return reply(r,TN_UI_FAILED);
   if(r->hidden){r->last_sid=r->sid;r->active=r->connected=r->awake=r->held=r->hidden=false;}   /* the old data session is replaced (its power hold was released at detach) */
+  else if(r->active)r->last_sid=r->sid;   /* the open page goes on with the new session; so does its power hold */
   memcpy(&r->scene,&next,sizeof next);r->sid=sid;r->active=r->connected=true;r->stale=r->button_valid=false;
   r->last_link=r->last_update=now;
   if(!wake(r,u)){tn_local_exit(r,u);return reply(r,TN_UI_FAILED);}

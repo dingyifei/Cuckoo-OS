@@ -108,6 +108,9 @@ int main(void){
  strcpy(s.turn,"Continue straight and keep right at the fork");s.distance_m=100;assert(tn_view_update(&v,&s,false));
  assert(m.shown[Turn2]&&shown_of(&m,Turn0,3)==1&&m.fonts[Turn2]==TIO_FONT_MIN);
  strcpy(s.turn,"前方右转");assert(tn_view_update(&v,&s,false));assert(m.shown[Turn0]);
+ /* No position: the words stay, the last distance does not, and the next instruction brings it back. */
+ strcpy(s.turn,TN_NO_GPS);assert(tn_view_update(&v,&s,false));assert(!m.shown[Dist]&&m.shown[Turn0]&&!strcmp(m.strings[Turn0],"No GPS")&&m.shown[Road]);
+ strcpy(s.turn,"Off route");assert(tn_view_update(&v,&s,false));assert(m.shown[Dist]);
  s.turn[0]=0;assert(tn_view_update(&v,&s,false));assert(shown_of(&m,Turn0,3)==0);
  assert(m.alloc==Objects);m.busy=true;assert(!tn_view_close(&v));assert(v.retiring&&m.destroyed==0);assert(!tn_view_update(&v,&s,false));
  m.busy=false;assert(tn_view_close(&v)&&m.destroyed==1);assert(tn_view_close(&v)&&m.destroyed==1);

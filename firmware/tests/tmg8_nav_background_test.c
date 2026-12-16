@@ -42,6 +42,9 @@ int main(void){
  /* It follows the phone's updates (the turn, the distance, the road) with no render and no wake. */
  s=scene(TN_LEFT,640,800,"Mission St");assert(send(&r,&u,TN_UPDATE,1,2,&s,5000).result==TN_OK);
  { Menu v=menu(&r,5500,true,0);shows(&v,"640 m \xc2\xb7 Mission St","800 m to go");assert(v.icon==TN_LEFT); }
+ /* The phone has no position: no title (its distance would be the last one known); the tile line stays. */
+ { TNRuntime blind=r;strcpy(blind.scene.turn,TN_NO_GPS);TSLive l;memset(&l,0,sizeof l);l.phone=true;tn_live_fill(&blind,5500,&l);assert(l.nav_active&&!l.nav_turn);
+   Menu v=menu(&blind,5500,true,0);assert(!v.title&&v.dot&&!strcmp(v.line,"800 m to go")); }
  s=scene(TN_ARRIVE,40,40,"");assert(send(&r,&u,TN_UPDATE,1,3,&s,9000).result==TN_OK);
  { Menu v=menu(&r,9500,true,0);shows(&v,"40 m","40 m to go");assert(v.icon==TN_ARRIVE); }
  /* Chinese. */
