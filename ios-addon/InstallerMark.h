@@ -46,6 +46,7 @@ static inline NSString *TIOInstallerStandText(TIOInstallerStand stand){
 @property(nonatomic,readonly) TIOFlashDump *reader;      /* its blocks, refusal, problem, cancel, tick, replies and file events */
 @property(nonatomic,copy) NSUInteger (^changes)(void);   /* how often a connection came or went (TIOOTAFlashLinkChanges): an answer is of one connection */
 @property(nonatomic,readonly) TIOInstallerCopy inUse;
+@property(nonatomic,readonly) BOOL lapsed;               /* there was an answer and the connection changed since; NO again with the next reading. Ask inUse first */
 - (BOOL)read;                                             /* a tap. NO when it may not start: the reader's refusal says why */
 - (void)noteGlasses;                                      /* compares with what the glasses say now; sends nothing */
 - (void)linkDown;

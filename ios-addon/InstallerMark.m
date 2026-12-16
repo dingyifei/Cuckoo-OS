@@ -30,12 +30,16 @@ BOOL TIOInstallerMarkRequest(NSData *carrier){
 - (NSString *)buildNow{return self.reader.firmware()[@"build"];}
 - (BOOL)read{
  if([self.reader refusal])return NO;
- _found=TIOInstallerCopyNotRead;_peer=self.reader.peer();_build=[self buildNow];_change=self.changes();return [self.reader startWithPersonal:NO];
+ _lapsed=NO;_found=TIOInstallerCopyNotRead;_peer=self.reader.peer();_build=[self buildNow];_change=self.changes();return [self.reader startWithPersonal:NO];
 }
 - (void)noteGlasses{   /* a build that is unknown for now is no change */
- NSString *build=[self buildNow];if(![self.reader.peer() isEqual:_peer]||(build&&![build isEqual:_build])||self.reader.installing()||self.changes()!=_change)_found=TIOInstallerCopyNotRead;
+ NSString *build=[self buildNow];
+ if(self.reader.installing())_found=TIOInstallerCopyNotRead;   /* the authorization used it up */
+ else if(![self.reader.peer() isEqual:_peer]||self.changes()!=_change)[self lapse];
+ else if(build&&![build isEqual:_build])_found=TIOInstallerCopyNotRead;
 }
-- (void)linkDown{_found=TIOInstallerCopyNotRead;[self.reader linkDown];}
+- (void)lapse{if(_found!=TIOInstallerCopyNotRead)_lapsed=YES;_found=TIOInstallerCopyNotRead;}
+- (void)linkDown{[self lapse];[self.reader linkDown];}
 - (void)lost:(NSString *)glasses{if([glasses isEqual:_peer])[self linkDown];}
 - (TIOInstallerCopy)inUse{[self noteGlasses];return _found;}
 @end

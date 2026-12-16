@@ -1096,7 +1096,9 @@ test('full 1.0.37 profile and the stock-only release C40: RayNeo\'s own ZIP, no 
  assert.throws(()=>m.validateResearchPair(symbols,c40.name,Buffer.alloc(c40.zipBytes),c40),/navs3_firmware_identity_mismatch/);assert.throws(()=>m.validateStockPackage(Buffer.alloc(only.zipBytes),c40),/stock_firmware_identity_mismatch/);
  // The same gate in the addon as on ios1021, and the package says in both languages what it holds and that it is no way back.
  const names=[...m.DOWNLOAD_ONLY_GUARD_SYMBOLS,...m.FULL_HOST_GUARD_SYMBOLS].map(n=>'0000000000000000 T '+n);
- const addon=Buffer.from(m.DOWNLOAD_ONLY_GUARD_MARKER+'\0'+m.FULL_HOST_GUARD_MARKER);assert.ok(m.validateFullHostAddon('ios1037',names.join('\n'),addon));
+ const addon=Buffer.from(m.DOWNLOAD_ONLY_GUARD_MARKER+'\0'+m.FULL_HOST_GUARD_MARKER);assert.ok(m.validateFullHostAddon('ios1021',names.join('\n'),addon));
+ assert.throws(()=>m.validateFullHostAddon('ios1037',names.join('\n'),addon),/^Error: wire_log_required$/);assert.throws(()=>m.validateFullHostAddon('ios1037',names.join('\n')+'\n0000000000000000 T _TIOWireLogStartLater',addon),/wire_log_required/);
+ const recorder=names.join('\n')+'\n0000000000000000 T _TIOWireLogStart';assert.ok(m.validateFullHostAddon('ios1037',recorder,addon));
  for(let i=0;i<names.length;i++)assert.throws(()=>m.validateFullHostAddon('ios1037',names.filter((_,j)=>j!==i).join('\n'),addon),/guard_missing/,names[i]);
  assert.match(m.STOCK_ONLY_NOTE.en,/only RayNeo's own firmware, Strix OS 1\.0\.7\.22\. It holds no TMG firmware, so it can't bring/);assert.match(m.STOCK_ONLY_NOTE.zh,/只带 RayNeo 原厂固件 Strix OS 1\.0\.7\.22，不带 TMG 固件，所以不能/);
  const s=fs.readFileSync(new URL('./package.mjs',import.meta.url),'utf8');

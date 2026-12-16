@@ -204,7 +204,10 @@ export function validateFull1021Addon(symbols,addon){
 // The full-host addon check for a profile: ios1021 and ios1037 are the full hosts, with one and the same gate; any other
 // profile has none.
 export function validateFullHostAddon(hostName,symbols,addon){
-  if(hostName==='ios1021'||hostName==='ios1037')return validateFull1021Addon(symbols,addon);
+  if(hostName==='ios1021'||hostName==='ios1037')validateFull1021Addon(symbols,addon);
+  // 1.0.37 is packaged only with the wire log, also when this file is called without turbo-package.sh, which asks for --wire-log itself.
+  if(hostName==='ios1037'&&!/ _TIOWireLogStart$/m.test(String(symbols)))throw Error('wire_log_required');
+  if(hostName==='ios1021'||hostName==='ios1037')return true;
   throw Error('not_a_full_host');
 }
 export function validateOptions(o) {

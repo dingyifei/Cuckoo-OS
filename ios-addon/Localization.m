@@ -1505,6 +1505,8 @@ static const TIOStringRow Rows[]={
     {"ota.installer.b","B is in use. Do not install anything. Stop and send a screenshot of this page.","正在使用 B。请勿安装任何固件。请停止并发送此页面的截图。"},
     {"ota.installer.button","Read","读取"},
     {"ota.installer.dropped","The connection to the glasses changed, so the authorization ended. Nothing was installed this time. Keep the glasses near the phone and wait one minute. Then tap Read in the row above, and authorize again.","与眼镜的连接已变化，授权已失效，本次未安装任何内容。请将眼镜放在手机旁，等待一分钟，再点上一行的“读取”，然后重新授权。"},
+    {"ota.installer.droppedAgain","The connection changed a second time, so this authorization ended too. Nothing was installed. Do not authorize again. Export the log, send it and wait for an answer.","与眼镜的连接再次变化，本次授权也已失效，未安装任何内容。请勿再次授权。请导出记录并发送，然后等待答复。"},
+    {"ota.installer.lapsed","The connection to the glasses changed, so the last answer no longer counts. Tap Read again.","与眼镜的连接已变化，上次的读取结果已失效。请再点一次“读取”。"},
     {"ota.installer.noAnswer","The glasses did not answer. Wait one minute, then tap Read once more. If there is still no answer, stop and send a screenshot of this page.","眼镜没有回应。请等待一分钟，再点一次“读取”。如果仍然没有回应，请停止并发送此页面的截图。"},
     {"ota.installer.noCapability","This firmware can't tell which installer it uses. 1.0.7.22 is installed only over TMG26. Stop here.","此固件无法说明正在使用哪份安装程序。1.0.7.22 只能在 TMG26 上安装。请就此停止。"},
     {"ota.installer.notKnown","The glasses have not said yet what they can do. Tap Read.","眼镜尚未报告其功能。请点“读取”。"},

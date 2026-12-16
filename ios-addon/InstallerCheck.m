@@ -25,6 +25,7 @@ NSString *TIOInstallerCheckText(void){
  TIOInstallerStand stand=TIOInstallerCheckStand();NSString *why=Reason();
  NSDictionary *own=@{@"flashDump.problem.noTemperature":@"flashDump.installer.noTemperature",@"flashDump.problem.noAnswer":@"ota.installer.noAnswer",@"flashDump.problem.transfer":@"ota.installer.noAnswer"};   /* the reader's texts that are about the flash copy */
  if((stand==TIOInstallerStandNotRead||stand==TIOInstallerStandNotKnown)&&why)return TIOText(own[why]?:why);
+ if((stand==TIOInstallerStandNotRead||stand==TIOInstallerStandNotKnown)&&TIOInstallerMarkShared().lapsed)return TIOText(@"ota.installer.lapsed");
  return TIOText(TIOInstallerStandText(stand));
 }
 static void Read(void){Why=nil;if(![TIOInstallerMarkShared() read])Because([Reader() refusal]?:Reader().problem);}

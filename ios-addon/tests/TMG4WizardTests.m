@@ -82,21 +82,21 @@ static void Already(NSString *version){
 }
 static void Installer(void){
  if(!Needed()){assert(![Snapshot(YES)[@"installerNeeded"]boolValue]&&[Snapshot(YES)[@"canAuthorize"]boolValue]);return;}
- [GMark linkDown];GCaps=0;Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.notKnown");
+ [GMark linkDown];GCaps=0;Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.lapsed");
  TIOInstallerCheckRead();Holds(TIOInstallerStandReading,TIOOTACheckPending,2,@"ota.installer.reading");Now+=21;TIOInstallerCheckLook();Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.noAnswer");
  GCaps=GCanRead;GResult=TDD_R_EARLY;TIOInstallerCheckRead();GAnswer(99);Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"flashDump.problem.early");GResult=0;
  GRead(0x5a5a5a5a);Holds(TIOInstallerStandB,TIOOTACheckFail,0,@"ota.installer.b");GRead(1);Holds(TIOInstallerStandUnclear,TIOOTACheckFail,0,@"ota.installer.unclear");
  [GMark linkDown];GCaps=GCannot;Holds(TIOInstallerStandNoCapability,TIOOTACheckFail,0,@"ota.installer.noCapability");GCaps=GCanRead;
  // While a new reading runs the last A doesn't count, and neither does one from before a drop.
  GRead(0xffffffff);assert([Snapshot(YES)[@"canAuthorize"]boolValue]);TIOInstallerCheckRead();Holds(TIOInstallerStandReading,TIOOTACheckPending,2,@"ota.installer.reading");TIOInstallerCheckStop();GQuestions=[NSMutableArray new];Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"flashDump.problem.stopped");
- GRead(0xffffffff);[GMark linkDown];Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");
- for(NSString *word in Words()){GRead(0xffffffff);State(word);Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");}
+ GRead(0xffffffff);[GMark linkDown];Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.lapsed");
+ for(NSString *word in Words()){GRead(0xffffffff);State(word);Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.lapsed");}
  // Without a check nobody is let through; a check off the main thread isn't asked.
  GRead(0xffffffff);__block BOOL away=YES;dispatch_semaphore_t done=dispatch_semaphore_create(0);dispatch_async(dispatch_get_global_queue(0,0),^{away=TIOOTAFlashAuthorize(NULL);dispatch_semaphore_signal(done);});dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);assert(!away);
  TIOOTAFlashSetInstallerCheck(nil);assert(!TIOOTAFlashAuthorize(NULL)&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){return TIOInstallerCheckRefusal(d);});
  // The link drops after the answer, while the files are read: nothing stays authorized.
  NSError *late=nil;TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){(void)d;State(@"interrupt");return nil;});assert(!TIOOTAFlashAuthorize(&late)&&[late.localizedDescription isEqual:TIOText(@"ota.installer.dropped")]&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
- TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){return TIOInstallerCheckRefusal(d);});Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");GRead(0xffffffff);
+ TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){return TIOInstallerCheckRefusal(d);});Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.lapsed");GRead(0xffffffff);
  // A start sent without pause from another thread meanwhile never goes out, also not in the moment before the connection is looked at again.
  TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){(void)d;State(@"interrupt");return nil;});
  for(int round=0;round<5;round++){
@@ -115,13 +115,14 @@ static void Dropped(void){
  NSString *over=TIOText(@"ota.install.expired");assert(Allow(NULL));Now+=899;assert([TIOOTAFlashStatus()[@"stage"]intValue]==1&&[Snapshot(YES)[@"installText"] isEqual:@""]);
  Now+=1;NSDictionary *x=Snapshot(YES);assert([x[@"stage"]intValue]==0&&[x[@"revoked"] isEqual:over]&&[x[@"installText"] isEqual:over]&&[x[@"suggestedStep"]intValue]==3&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"failure"] isEqual:over]);
  ReadA();x=Snapshot(YES);assert([x[@"canAuthorize"]boolValue]&&[x[@"installText"] isEqual:over]);assert(Allow(NULL)&&[Snapshot(YES)[@"revoked"] isEqual:@""]&&TIOOTAFlashCancel());
- BOOL bound=[TRPTarget isEqual:@"Strix OS 1.0.7.22"];assert(Allow(NULL));State(@"authSuccess");assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);for(NSString *word in Words())Says(@"mfiStateChanged",word);assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);State(@"interrupt");
- NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"]intValue]==(bound?0:1)&&(!bound||[s[@"failure"] isEqual:TIOText(@"ota.installer.dropped")])&&Needed()==bound);
+ // Installer() has dropped one already, so here the reason is the one that says to stop; it stays also with A read again.
+ BOOL bound=[TRPTarget isEqual:@"Strix OS 1.0.7.22"];NSString *why=TIOText(@"ota.installer.droppedAgain");assert(Allow(NULL));State(@"authSuccess");assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);for(NSString *word in Words())Says(@"mfiStateChanged",word);assert([TIOOTAFlashStatus()[@"stage"]intValue]==1);State(@"interrupt");
+ NSDictionary *s=TIOOTAFlashStatus();assert([s[@"stage"]intValue]==(bound?0:1)&&(!bound||[s[@"failure"] isEqual:why])&&Needed()==bound);
  if(bound){   // a start that comes afterwards is refused and doesn't overwrite the reason, on the page either
-  assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"failure"] isEqual:TIOText(@"ota.installer.dropped")]&&[Snapshot(YES)[@"revoked"] isEqual:TIOText(@"ota.installer.dropped")]);
-  // The page opens where the reason stands; with A read again it says what is left to do, and nothing is authorized by that.
-  NSDictionary *p=Snapshot(YES);assert([p[@"suggestedStep"]intValue]==3&&[p[@"installText"] isEqual:TIOText(@"ota.installer.dropped")]&&![p[@"canAuthorize"]boolValue]&&[Snapshot(NO)[@"suggestedStep"]intValue]==2);
-  if(!Needed())abort();GRead(0xffffffff);p=Snapshot(YES);assert([p[@"suggestedStep"]intValue]==3&&[p[@"installText"] isEqual:TIOText(@"ota.install.again")]&&[p[@"stage"]intValue]==0&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));
+  assert(!Send(4,@{@"Mode":@2},nil,@"fixture-peer")&&[TIOOTAFlashStatus()[@"failure"] isEqual:why]&&[Snapshot(YES)[@"revoked"] isEqual:why]);
+  // The page opens where the reason stands, and it stands with A read again; nothing is authorized by that.
+  NSDictionary *p=Snapshot(YES);assert([p[@"suggestedStep"]intValue]==3&&[p[@"installText"] isEqual:why]&&![p[@"canAuthorize"]boolValue]&&[Snapshot(NO)[@"suggestedStep"]intValue]==2);
+  if(!Needed())abort();GRead(0xffffffff);p=Snapshot(YES);assert([p[@"suggestedStep"]intValue]==3&&[p[@"installText"] isEqual:why]&&[p[@"stage"]intValue]==0&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));
   assert(TIOOTAFlashCancel()&&[Snapshot(YES)[@"suggestedStep"]intValue]==2);}   // taken back by the owner: no reason, step 2
  if(!bound)assert(TIOOTAFlashCancel());
 }

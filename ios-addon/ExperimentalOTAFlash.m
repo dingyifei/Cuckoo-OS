@@ -488,12 +488,20 @@ static BOOL StartStopped(NSData *frame){
     NSString *request=RequestStop(TIOExperimentalOTAFeedStatus(),NULL);
     return request&&[Current() revokeBeforeStart:request];
 }
+// Takes back an unused authorization because the connection changed. The second time since launch the reason says to stop trying and send the log.
+static NSUInteger GrantsDropped;
+static BOOL DropGrant(void){
+    BOOL again;@synchronized(NSProcessInfo.processInfo){again=GrantsDropped>0;}
+    if(![Current() revokeBeforeStart:TIOText(again?@"ota.installer.droppedAgain":@"ota.installer.dropped")])return NO;
+    @synchronized(NSProcessInfo.processInfo){GrantsDropped++;}
+    return YES;
+}
 // The same for the connection: an authorization counts as given the moment the files are read, a little before TIOOTAFlashAuthorize looks
 // at the connection again. A start in between must not go out when the connection has changed.
 static BOOL StartOnOtherConnection(NSData *frame){
     if(GateStage()!=1||![TIOOTAFrame(frame)[@"type"] isEqual:@4])return NO;
     BOOL changed;@synchronized(NSProcessInfo.processInfo){changed=GrantOfConnection&&LinkChanges!=GrantChanges;}
-    if(changed)[Current() revokeBeforeStart:TIOText(@"ota.installer.dropped")];
+    if(changed)DropGrant();
     return changed;
 }
 BOOL TIOOTAFlashBlockCallSnapshot(id call,NSDictionary **teleprompter){
@@ -545,7 +553,7 @@ void TIOOTAFlashObserveLink(NSDictionary *event){
     BOOL stands=![event[@"eventType"] isEqual:@"bleStateChanged"]||[event[@"newState"] isEqual:@"authSuccess"];
     if(stands&&[up isKindOfClass:NSNumber.class]&&[up boolValue])return;
     BOOL grant;@synchronized(NSProcessInfo.processInfo){LinkChanges++;ObservedHere=NO;grant=GrantOfConnection;}
-    if(grant)[Current() revokeBeforeStart:TIOText(@"ota.installer.dropped")];   // nothing once the transfer runs
+    if(grant)DropGrant();   // nothing once the transfer runs
 }
 NSUInteger TIOOTAFlashLinkChanges(void){@synchronized(NSProcessInfo.processInfo){return LinkChanges;}}
 static NSString *(^InstallerCheck)(NSString *);
@@ -607,9 +615,9 @@ BOOL TIOOTAFlashAuthorize(NSError **error){
     if(![Current() prepareDirectory:dir package:index device:device uptime:Elapsed() error:error])return NO;
     // The files were read in between: a change of the connection meanwhile found nothing to take back.
     if(bound&&TIOOTAFlashLinkChanges()!=changes){
-        NSString *no=TIOText(@"ota.installer.dropped");[Current() revokeBeforeStart:no];
+        DropGrant();NSDictionary *now=[Current() status];NSString *no=[now[@"revoked"] length]?now[@"revoked"]:TIOText(@"ota.installer.dropped");
         // A start that slipped in between goes on, so there the text must not say that nothing was installed.
-        Error(error,[[Current() status][@"started"] boolValue]?TIOText(@"ota.package.locked"):no);return NO;
+        Error(error,[now[@"started"] boolValue]?TIOText(@"ota.package.locked"):no);return NO;
     }
     return YES;
 }

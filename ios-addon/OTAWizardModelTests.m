@@ -286,6 +286,9 @@ static void CheckRevoked(void) {
         assert([at(ended, stand.integerValue)[@"installText"] isEqual:why]);
     // A is read again: the row no longer asks for a reading, and nothing is authorized by it.
     s = at(ended, TIOInstallerStandA); assert([s[@"suggestedStep"] integerValue] == 3 && [s[@"installText"] isEqual:again] && [s[@"stage"] integerValue] == 0);
+    // The second time the reason says not to authorize again, so it stays with A read too. The button is as before.
+    NSString *twice = TIOText(@"ota.installer.droppedAgain"); s = at(Changed(ready, @"flash", @"revoked", twice), TIOInstallerStandA);
+    assert([s[@"installText"] isEqual:twice] && [s[@"suggestedStep"] integerValue] == 3 && [s[@"canAuthorize"] boolValue]);
     // The 15 minutes are over: that reason stays until the next authorization and says itself what to do, also for a package that waits for no reading.
     NSString *over = TIOText(@"ota.install.expired");
     for (NSNumber *needed in @[@YES, @NO]) {

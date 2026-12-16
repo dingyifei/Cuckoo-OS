@@ -57,8 +57,8 @@ int main(void){@autoreleasepool{
  GRead(0x5a5a5a5a);assert(TIOInstallerCheckStand()==TIOInstallerStandB&&Says(@"ota.installer.b")&&Gate());Shut(9,GCommand(GSent.lastObject).sequence);
  GRead(7);assert(TIOInstallerCheckStand()==TIOInstallerStandUnclear&&Says(@"ota.installer.unclear")&&Gate());Shut(9,GCommand(GSent.lastObject).sequence);
  GRead(0xffffffff);assert(!Gate());GResult=TDD_R_EARLY;TIOInstallerCheckRead();GAnswer(99);assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Says(@"flashDump.problem.early")&&Gate());Shut(0,GCommand(GSent.lastObject).sequence);GResult=0;
- GRead(0xffffffff);[GMark linkDown];assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Says(@"ota.installer.notRead")&&Gate());
- GRead(0xffffffff);assert(!Gate());Changes++;assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Gate());   // a change of the connection that the link state does not show
+ GRead(0xffffffff);[GMark linkDown];assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Says(@"ota.installer.lapsed")&&Gate());GCaps=0;assert(Says(@"ota.installer.lapsed"));GCaps=GCanRead;
+ GRead(0xffffffff);assert(!Gate());Changes++;assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Says(@"ota.installer.lapsed")&&Gate());   // a change of the connection that the link state does not show
  TIOInstallerCheckRead();GAnswer(99);Changes++;GDeliver();assert(TIOInstallerCheckStand()==TIOInstallerStandNotRead&&Gate());GQuestions=[NSMutableArray new];   // or one in the middle
  TIOInstallerCheckRead();GAnswer(99);uint32_t broken=GCommand(GSent.lastObject).sequence;[GMark linkDown];GQuestions=[NSMutableArray new];GFile=nil;for(NSString *n in GInbox())[NSFileManager.defaultManager removeItemAtURL:[GBox URLByAppendingPathComponent:[@"tmp/ShareFileRecevier/" stringByAppendingString:n]] error:nil];assert(Says(@"flashDump.problem.dropped")&&Gate());Shut(9,broken);
  // Stop: the session is ended on the glasses, and what still comes of it is no answer.
