@@ -223,6 +223,12 @@ static void CheckRecorder(void) {
     for (NSString *page in @[@"glasses",@"settings",@"developer"]) assert(TIOHubSectionsForProfile(page, profile).count == 0 && TIOHubPathToPage(page, profile) == nil);
     assert([TIOHubPathToPage(@"", profile) isEqual:@[@""]]);
     CheckTitles(rows, 28);
+    // Its own texts, where the 1.0.21 ones would be wrong; every other host keeps those.
+    assert([TIOHubAboutText(profile) isEqualToString:TIOText(@"hub.info.body.recorder")] && [TIOHubAboutText(profile) containsString:@"sends nothing to the glasses by itself"]);
+    assert([TIOHubLanguageFooter(profile) isEqualToString:TIOText(@"hub.language.footer.recorder")] && [TIOHubLanguageFooter(profile) containsString:@"does not change"]);
+    for (id other in @[@"ios1021",@"ios1021-download",@"ios1037-download",@"other"])
+        assert([TIOHubAboutText(other) isEqualToString:TIOText(@"hub.info.body")] && [TIOHubLanguageFooter(other) isEqualToString:TIOText(@"hub.language.footer")]);
+    assert([TIOHubAboutText(nil) isEqualToString:TIOText(@"hub.info.body")]);
     // The other hosts: flat only where it was, and a near miss of the name is not this host.
     assert(TIOHubIsFlat(@"ios1021-download") && TIOHubIsFlat(@"ios1037-download") && !TIOHubIsFlat(@"ios1021") && !TIOHubIsFlat(nil) && !TIOHubIsFlat(@"IOS1037") && !TIOHubIsFlat(@"ios1037 "));
 }

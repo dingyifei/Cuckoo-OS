@@ -442,7 +442,7 @@ static void AlwaysOnHook(id self,SEL cmd,id value) {
 static BOOL FlatHub(void){return TIOHubIsFlat(TIOHostProfile());}
 // About Turbo: only what is about Turbo as a whole. Each other topic is behind the (i) of the page it is about, and the
 // build codes are under Developer › Feature codes.
-static NSString *AboutBody(void){return TIOText(@"hub.info.body");}
+static NSString *AboutBody(void){return TIOHubAboutText(TIOHostProfile());}
 // The (i) of Settings and of Developer: one topic per row that needs more than its title, under the row's name.
 static NSString *PageHelp(NSString *page){
     if ([page isEqual:TIOHubPageSettings]) return [@[TIOText(@"hub.info.topic.mode"),TIOText(@"hub.info.topic.api"),TIOText(@"hub.info.topic.search"),TIOText(@"hub.info.topic.aboutMe"),
@@ -963,7 +963,7 @@ static NSInteger ModeBeforeTestReplies;
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.auto") detail:TIOText(@"hub.language.auto.detail")],
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.en") detail:TIOText(@"hub.language.en.detail")],
             [TIOKitChoice choiceWithTitle:TIOText(@"hub.status.language.zh") detail:TIOText(@"hub.language.zh.detail")]] current:selected];
-        screen=[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.language") model:model footer:TIOText(@"hub.language.footer") chose:^(NSInteger index){
+        screen=[[TIOKitChoiceController alloc]initWithTitle:TIOText(@"hub.row.language") model:model footer:TIOHubLanguageFooter(TIOHostProfile()) chose:^(NSInteger index){
             if (index<0 || index>=values.count) return;
             TIOSetUILanguageOverride(values[index]);
             // WP1's setter invalidates its cache but does not post here.
@@ -1146,6 +1146,10 @@ static BOOL VersionMatches(void) {
 }
 BOOL TIOHostFeaturesOn(void) {return VersionMatches();}
 NSString *TIOHostProfile(void) {
+#if TIO_UI_PREVIEW
+    // -previewHostProfile ios1037 shows the pages as that host has them. No host test and no product build has this.
+    {NSString *shown=[NSUserDefaults.standardUserDefaults stringForKey:@"previewHostProfile"];if(shown.length)return shown;}
+#endif
     if(![NSBundle.mainBundle.bundleIdentifier isEqual:TargetBundle])return nil;
     // Same test as the refusal (TIOOTADownloadOnlyHost): a pinned image without its full
     // marker OR the packager's download-only TIOHostProfile marker. Load, the hub catalog, the guard

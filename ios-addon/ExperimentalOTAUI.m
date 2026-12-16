@@ -5,6 +5,7 @@
 #import "ExperimentalOTAGuard.h"
 #import "ExperimentalOTAFlash.h"
 #import "OTAWizardModel.h"
+#import "HostCompatibility.h"
 #import "ResearchUI.h"
 #import "TIODesign.h"
 #import "TIOConfirm.h"
@@ -816,7 +817,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             } else {detail=TIOText(@"ota.install.notAuthorized");state=TIOOTACheckPending;}
             cell.accessibilityIdentifier=@"ota-install-session";
         } else {
-            cell.textLabel.text=TIOText(@"ota.install.after");
+            cell.textLabel.text=TIOOTAWizardRestartText(TIOHostProfile());
             cell.detailTextLabel.text=@"";
             cell.textLabel.font=TIODesignFont(TIODesignTextStyleFootnote);
             cell.textLabel.textColor=TIODesignColor(TIODesignColorLabelSecondary);

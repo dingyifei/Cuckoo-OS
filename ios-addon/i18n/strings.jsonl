@@ -722,6 +722,7 @@
 {"key":"hub.confirm.history.title","en":"Clear conversation memory?","zh":"清空对话上下文？"}
 {"key":"hub.entry","en":"Cuckoo","zh":"咕咕"}
 {"key":"hub.info.body","en":"What Cuckoo OS is\nCuckoo OS adds features to the RayNeo app on this phone.\n\nVoice\nVoice recognition stays with RayNeo and may use its cloud.\n\nHelp\nA page with more to explain has its own (i).","zh":"咕咕OS 是什么\n咕咕OS 为这台手机上的 RayNeo App 增加功能。\n\n语音\n语音识别仍由 RayNeo 完成，可能经过其云端。\n\n帮助\n需要更多说明的页面都有自己的 (i)。"}
+{"key":"hub.info.body.recorder","en":"What this build is\nThis build installs the original RayNeo firmware and records what the app and the glasses send each other.\n\nWhat is off\nAll Cuckoo OS features are off. Cuckoo OS sends nothing to the glasses by itself.\n\nYour settings\nSettings from the earlier build are kept but not used.","zh":"这个版本是什么\n这个版本用于安装 RayNeo 原厂固件，并记录应用与眼镜之间互相发送的内容。\n\n哪些功能已关闭\n咕咕OS 的所有功能均已关闭。咕咕OS 不会自行向眼镜发送任何内容。\n\n你的设置\n先前版本的设置会保留，但不会使用。"}
 {"key":"hub.info.tools.active","en":"enabled","zh":"已开启"}
 {"key":"hub.info.tools.inactive","en":"not enabled; configure the knowledge connection","zh":"未开启，请在知识库配置连接"}
 {"key":"hub.info.topic.aboutMe","en":"About me\nOptional background the model may use, such as how to address you, your job or your city. Stored only on this iPhone and sent with each request to your own model. Up to 500 characters.","zh":"关于我\n可选。供模型参考的背景信息，如称呼、职业或城市。只存在本机，并随每次自有模型请求发送。最多 500 字。"}
@@ -742,6 +743,7 @@
 {"key":"hub.language.auto.detail","en":"Follows the iPhone’s language.","zh":"跟随 iPhone 的语言。"}
 {"key":"hub.language.en.detail","en":"Cuckoo OS always uses English.","zh":"咕咕OS 始终使用英文。"}
 {"key":"hub.language.footer","en":"The glasses use the same language.","zh":"眼镜也使用同一语言。"}
+{"key":"hub.language.footer.recorder","en":"Only for the Cuckoo OS pages. The language on the glasses does not change.","zh":"仅用于 咕咕OS 的页面，不会更改眼镜上的语言。"}
 {"key":"hub.language.zh.detail","en":"Cuckoo OS always uses Chinese.","zh":"咕咕OS 始终使用中文。"}
 {"key":"hub.mode.apple.detail","en":"Answers on this iPhone, also offline.","zh":"在这台 iPhone 上回答，离线也可用。"}
 {"key":"hub.mode.custom.detail","en":"Questions go to your endpoint.","zh":"问题会发到你的接口地址。"}
@@ -1059,6 +1061,7 @@
 {"key":"ota.info.body","en":"Cuckoo OS serves a verified %1$@ package to RayNeo's own updater on this phone. Only the AP and Bluetooth images differ from stock Strix OS %2$@; a full update still writes the other stock partitions. Nothing is sent to the glasses until you authorize. Back up first. Recovery is not guaranteed.","zh":"咕咕OS 在本机向 RayNeo 自带的升级流程提供已校验的 %1$@ 固件包。只有 AP 镜像和蓝牙镜像与原厂 Strix OS %2$@ 不同，完整升级仍会写入其他原厂分区。授权前不会向眼镜发送任何内容。请先备份，不保证可恢复。"}
 {"key":"ota.info.title","en":"About firmware install","zh":"关于固件安装"}
 {"key":"ota.install.after","en":"When the glasses have reconnected, close RayNeo completely and open it again.","zh":"眼镜重新连接后，请彻底关闭 RayNeo 再重新打开。"}
+{"key":"ota.install.after.recorder","en":"When the glasses restart, leave RayNeo open until they have reconnected.","zh":"眼镜重启后，请保持 RayNeo 打开，直到眼镜重新连接。"}
 {"key":"ota.install.authorize","en":"Authorize install","zh":"授权安装"}
 {"key":"ota.install.authorized","en":"Authorized · tap Start install in RayNeo","zh":"已授权 · 在 RayNeo 点开始安装"}
 {"key":"ota.install.confirm.action","en":"Authorize","zh":"授权"}
@@ -2727,8 +2730,9 @@
 {"key":"hub.row.testBench","en":"Glasses test bench","zh":"眼镜测试台"}
 {"key":"music.status.demo","en":"Demo song from the test bench, not your music","zh":"来自测试台的演示歌曲，并非你的音乐"}
 {"key":"fwexport.host.full","en":"RayNeo AI 1.0.21 (1) · full","zh":"RayNeo AI 1.0.21 (1) · 完整版"}
+{"key":"fwexport.host.full1037","en":"RayNeo AI 1.0.37 (557) · stock flashing only","zh":"RayNeo AI 1.0.37 (557) · 仅刷写原厂固件"}
 {"key":"ota.version.recheck","en":"Open the RayNeo app firmware page first so the glasses report their version. A readback of %@ with the last update confirmed is required.","zh":"请先打开官方固件页，让眼镜报告版本；需要读到 %@ 且上次更新已确认。"}
-{"key":"ota.authorize.host","en":"Not the full RayNeo AI 1.0.21 build with its pinned app image; not authorized.","zh":"不是带固定应用映像的 RayNeo AI 1.0.21 完整版，未授权。"}
+{"key":"ota.authorize.host","en":"This is not a RayNeo AI build that Cuckoo OS can flash with. Nothing was authorized.","zh":"这不是 咕咕OS 可用于刷写的 RayNeo AI 版本，未授权。"}
 {"key":"fwexport.guard.authorized","en":"Flash authorized: the TMG wizard decides","zh":"已授权刷写：由 TMG 向导决定"}
 {"key":"fwexport.guard.authorized.detail","en":"A TMG flash is authorized on this install. Only frames that match the pinned package pass, and the authorization lapses after 15 minutes if no transfer starts.","zh":"本机已授权一次 TMG 刷写。只放行与固定包一致的帧；若 15 分钟内未开始传输，授权失效。"}
 {"key":"fwexport.guard.locked","en":"Flashing locked: OTA transfer refused","zh":"刷写已锁定：拒绝 OTA 传输"}

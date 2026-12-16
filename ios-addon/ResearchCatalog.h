@@ -58,6 +58,11 @@ FOUNDATION_EXPORT NSString *TIOHubPageOfKey(NSString *key, NSString *profile);
  * such page. */
 FOUNDATION_EXPORT NSArray<NSString *> *TIOHubPathToPage(NSString *page, NSString *profile);
 
+/* The text behind the root page's (i), and the line under the language choice. The 1.0.37 host has its own: its features are off, and
+ * the choice there is for our pages only. */
+FOUNDATION_EXPORT NSString *TIOHubAboutText(NSString *profile);
+FOUNDATION_EXPORT NSString *TIOHubLanguageFooter(NSString *profile);
+
 /* The value a row shows on the right: the current state in a word or two, never a description; nil for none. Bounded to
  * 40 composed characters (20 in Chinese), the ellipsis included. facts holds what the phone knows, in memory (Addon.m
  * reads it; nothing here asks the glasses):

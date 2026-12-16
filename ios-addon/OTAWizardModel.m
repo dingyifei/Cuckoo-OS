@@ -1,6 +1,7 @@
 #import "OTAWizardModel.h"
 #import "ExperimentalOTAFlash.h"
 #import "TIOLanguage.h"
+#import "HostCompatibility.h"
 #import <CoreFoundation/CoreFoundation.h>
 
 static BOOL IsAutoUpdateKey(id key) {
@@ -134,6 +135,9 @@ NSString *TIOOTAWizardLastingStopText(NSDictionary *snapshot, NSString *kind) {
     return nil;
 }
 
+NSString *TIOOTAWizardRestartText(NSString *profile) {
+    return [profile isEqual:TIO_HOST_PROFILE_1037_FULL] ? TIOText(@"ota.install.after.recorder") : TIOText(@"ota.install.after");
+}
 NSString *TIOOTAWizardHubStatusKey(NSDictionary *snapshot) {
     switch ([snapshot[@"phase"] integerValue]) {
         case TIOOTAPhaseUnavailable: return @"ota.hub.unavailable";

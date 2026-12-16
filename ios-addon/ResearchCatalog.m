@@ -138,6 +138,9 @@ static NSArray<NSString *> *RecorderKeys(void) {
 static BOOL RecorderHost(NSString *profile) {return [profile isEqual:TIO_HOST_PROFILE_1037_FULL];}
 BOOL TIOHubIsFlat(NSString *profile) {return TIOHostProfileIsDownloadOnly(profile) || RecorderHost(profile);}
 
+NSString *TIOHubAboutText(NSString *profile) {return RecorderHost(profile) ? TIOText(@"hub.info.body.recorder") : TIOText(@"hub.info.body");}
+NSString *TIOHubLanguageFooter(NSString *profile) {return RecorderHost(profile) ? TIOText(@"hub.language.footer.recorder") : TIOText(@"hub.language.footer");}
+
 NSArray<NSDictionary *> *TIOHubCatalog(void) {return TIOHubCatalogForProfile(nil);}
 
 // A tile's title fits one line, so every tile on Home has the same height. Each is its row's title: a function has one
