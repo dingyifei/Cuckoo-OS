@@ -278,6 +278,10 @@
       "status": "run",
       "group": "music-clock"
     },
+    "tests/MusicLeadTests.m": {
+      "status": "run",
+      "group": "music-lead"
+    },
     "tests/NavigationGuidanceTests.m": {
       "status": "run",
       "group": "guidance"
