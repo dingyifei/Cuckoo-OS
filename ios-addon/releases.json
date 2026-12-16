@@ -36,7 +36,7 @@
       ]
     },
     "c40": {
-      "builds": "C40 (draft, not a release, not approved for any device): the recorder and stock flasher for RayNeo AI 1.0.37 (557). The wire log records, the Cuckoo OS features are off, and the wizard flashes one package, RayNeo's own unchanged Strix OS 1.0.7.22, over 1.0.6.11 or over 1.0.7.22 itself. It holds no TMG firmware: after this flash the glasses run RayNeo's firmware alone, and C40 has no way back to a TMG build",
+      "builds": "C40 (draft, not a release, not approved for any device): the recorder and stock flasher for RayNeo AI 1.0.37 (557). The wire log records, the Cuckoo OS features are off, and the wizard flashes one package, RayNeo's own unchanged Strix OS 1.0.7.22, over 1.0.6.11. Glasses that run 1.0.7.22 already are refused. It holds no TMG firmware: after this flash the glasses run RayNeo's firmware alone, and C40 has no way back to a TMG build",
       "hosts": [
         "1037-full"
       ],
@@ -50,8 +50,7 @@
             "sha256": "2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b"
           },
           "acceptCurrent": [
-            "1.0.6.11",
-            "1.0.7.22"
+            "1.0.6.11"
           ]
         }
       ]

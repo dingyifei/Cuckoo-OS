@@ -101,11 +101,13 @@ BOOL TIOOTAFlashCancel(void);
 // Glasses on 1.0.6.11, TMG26 included, hold their installer twice, and an install of a newer stock version can overwrite the copy in use
 // (InstallerCheck.h). So for the stock package of another version TIOOTAFlashAuthorize asks `check` last, on the main thread, with the device it
 // would authorize: nil lets it go on, a text refuses with that text. Without a check, or off the main thread, that package is refused. The same question stands in
-// TIOOTAFlashStatus as installerCheck, also while the glasses' version is not read yet. Only glasses that run 1.0.7.22 already are not
-// asked: exactly that version, read on this connection (here). After a drop the old reading no longer spares them the question.
+// TIOOTAFlashStatus as installerCheck, also while the glasses' version is not read yet.
 void TIOOTAFlashSetInstallerCheck(NSString *_Nullable (^_Nullable check)(NSString *device));
-BOOL TIOOTAInstallerCheckNeeded(NSDictionary *_Nullable package, NSString *_Nullable version, BOOL here);
-// Every decoded rayneonet event. One that tells of a drop or of a new connection, of any device, ends "read on this connection", raises the
+BOOL TIOOTAInstallerCheckNeeded(NSDictionary *_Nullable package);
+// The glasses reported the very version that the stock package would install, and its release doesn't accept it (its acceptOsVersions):
+// there is nothing to install. Only the words go by this: the list alone refuses. TIOOTAFlashStatus has that version as alreadyRuns, else "".
+BOOL TIOOTAAlreadyRuns(NSDictionary *_Nullable package, NSString *_Nullable version);
+// Every decoded rayneonet event. One that tells of a drop or of a new connection, of any device, raises the
 // count below and takes back an unused authorization that rested on the question. Any thread. The count goes up, never down.
 void TIOOTAFlashObserveLink(NSDictionary *event);
 NSUInteger TIOOTAFlashLinkChanges(void);

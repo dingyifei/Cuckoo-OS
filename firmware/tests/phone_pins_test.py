@@ -150,7 +150,7 @@ def main():
     # ZIP (its rule and its pins have a test of their own, phone_release_line_test.py).
     assert list(releases)==['c39','c40'],list(releases)
     stock40=pp.package_spec(releases['c40']);stock40_zip=zip_of(stock40)
-    assert [(p['firmware'],p['kind'],p['stockBase'],p['hosts'],p['acceptCurrent'],p['zip']) for p in pp.packages(releases['c40'])]==[('STOCK-1.0.7.22','STOCK','1.0.7.22',['1037-full'],['1.0.6.11','1.0.7.22'],
+    assert [(p['firmware'],p['kind'],p['stockBase'],p['hosts'],p['acceptCurrent'],p['zip']) for p in pp.packages(releases['c40'])]==[('STOCK-1.0.7.22','STOCK','1.0.7.22',['1037-full'],['1.0.6.11'],
         {'input':'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip','bytes':10720077,'sha256':'2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b'})]
     # C39 on stock 1.0.6.11 for the 1.0.21 full host, with two packages: TMG26
     # (the tree's own ZIP, the default) and stock 1.0.6.11 (the canonical stock ZIP, the same file build.py names).

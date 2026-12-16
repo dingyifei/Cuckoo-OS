@@ -1004,7 +1004,7 @@ test('full 1.0.37 profile and the stock-only release C40: RayNeo\'s own ZIP, no 
  assert.equal(m.stockOnlyRelease(c40),true);assert.equal(m.stockOnlyRelease(c39),false);assert.equal(m.stockOnlyRelease(undefined),false);
  assert.deepEqual(m.releasePackages(c40).map(e=>[e.name,e.kind,e.resource,e.zipBytes,e.zipSHA256]),[['STOCK-1.0.7.22','STOCK','TurboStockFirmware.zip',10720077,'2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b']]);
  assert.deepEqual([c40.name,c40.stockBase,c40.otaVersion,c40.folder,c40.hosts],['STOCK-1.0.7.22','1.0.7.22','Strix OS 1.0.7.22','Strix_OS_1.0.7.22',['1037-full']]);
- assert.deepEqual(c40.acceptOsVersions,['Strix OS 1.0.6.11','Strix OS 1.0.7.22']);assert.equal(m.stockPackage(c40),m.releasePackages(c40)[0]);
+ assert.deepEqual(c40.acceptOsVersions,['Strix OS 1.0.6.11']);assert.equal(m.stockPackage(c40),m.releasePackages(c40)[0]);
  // Neither form passes as the other: C39 without its TMG package, C39's base on C40's package, a second package or a TMG build in C40.
  const only=c40.packages[0],tmg=c39.packages[0],stock11=c39.packages[1];
  for(const [why,bad] of Object.entries({
@@ -1030,7 +1030,7 @@ test('full 1.0.37 profile and the stock-only release C40: RayNeo\'s own ZIP, no 
  // A normal release whose TMG ZIP is missing stops; it doesn't turn into a stock-only one.
  assert.throws(()=>m.validateOptions({...base,host:'ios1021',release:'c39'}),/^Error: exact_host_and_firmware_resource_required$/);
  // The addon names C40 and its one package; C39's addon, or one that carries both, is refused.
- const tail='Strix OS 1.0.6.11, Strix OS 1.0.7.22; target Strix OS 1.0.7.22',mark=p=>'x\0'+m.releaseMarker(p)+tail+'\0y';
+ const tail='Strix OS 1.0.6.11; target Strix OS 1.0.7.22',mark=p=>'x\0'+m.releaseMarker(p)+tail+'\0y';
  assert.ok(m.validateReleaseAddon(Buffer.from(mark(c40)),c40));assert.ok(m.releaseMarker(c40).startsWith('ota release=c40; firmware=STOCK-1.0.7.22; zip=2f040d67'));
  assert.throws(()=>m.validateReleaseAddon(Buffer.from(mark(c39)),c40),/addon_release_mismatch/);assert.throws(()=>m.validateReleaseAddon(Buffer.from(mark(c40)+mark(c39)),c40),/addon_release_mismatch/);
  const symbols='_TIOMenuLayoutController OBJC_CLASS_$_TIORoadMap';

@@ -5,7 +5,7 @@
 // (TMG11) or 1.0.6.11. Its releases.json entry must say the same, or these tests fail.
 #if TFH_HOST_1037
 // The 1.0.37 host's firmware: stock 1.0.7.22 alone, the release C40 (or the same pins from tests/stock1722_pins.py).
-static inline NSArray *TRPAccepted(void){return @[@"Strix OS 1.0.6.11",@"Strix OS 1.0.7.22"];}
+static inline NSArray *TRPAccepted(void){return @[@"Strix OS 1.0.6.11"];}
 static NSString *const TRPTarget=@"Strix OS 1.0.7.22";
 static NSString *const TRPFolder=@"Strix_OS_1.0.7.22";
 #else

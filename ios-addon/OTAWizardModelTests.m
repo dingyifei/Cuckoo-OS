@@ -306,6 +306,14 @@ static void CheckRevoked(void) {
     s = TIOOTAWizardSnapshot(Changed(ended, @"flash", @"installerCheck", @NO)); assert([s[@"suggestedStep"] integerValue] == 2 && ![s[@"installText"] isEqual:why]);
 }
 
+// Glasses on the version that would be installed: the version check fails before an install, and passes once one has run.
+static void CheckAlready(void) {
+    NSDictionary *ready = TIOOTAWizardFixture(@"ready-authorize"), *on = Changed(ready, @"flash", @"alreadyRuns", @"Strix OS 1.0.7.22"), *s = TIOOTAWizardSnapshot(on);
+    assert([TIOOTAWizardSnapshot(ready)[@"canAuthorize"] boolValue] && [TIOOTAWizardSnapshot(ready)[@"alreadyRuns"] isEqual:@""]);
+    assert([s[@"alreadyRuns"] isEqual:@"Strix OS 1.0.7.22"] && [s[@"version"] integerValue] == TIOOTACheckFail && ![s[@"canAuthorize"] boolValue]);   // also beside a version read that counts
+    assert([TIOOTAWizardSnapshot(Changed(on, @"flash", @"stage", @2))[@"version"] integerValue] == TIOOTACheckOK);
+}
+
 // The line under the firmware choice goes by the release's entries.
 static void CheckFolder(void) {
     NSDictionary *clean = @{@"readable":@YES, @"unexpected":@[], @"afterDownload":@YES, @"entries":@[]};
@@ -350,7 +358,7 @@ static void CheckPackageNote(void) {
 int main(void) {
     @autoreleasepool {
         CheckPackageNote();
-        CheckFolder(); CheckRevoked();
+        CheckFolder(); CheckRevoked(); CheckAlready();
         CheckStops();
         CheckLastingStops();
         CheckRecordAtLaunch();

@@ -18,7 +18,7 @@ from pathlib import Path
 import sys
 import zipfile
 
-BASE, LABEL, ACCEPT = '1.0.7.22', 'STOCK-1.0.7.22', ['1.0.6.11', '1.0.7.22']
+BASE, LABEL, ACCEPT = '1.0.7.22', 'STOCK-1.0.7.22', ['1.0.6.11']
 BYTES, SHA256 = 10720077, '2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b'
 HERE = Path(__file__).resolve().parent
 TOOL = HERE.parents[1]/'firmware/tools/phone_pins.py'

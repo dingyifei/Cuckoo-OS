@@ -8,7 +8,7 @@ over). The base picks the release line (RELEASE_LINES), which fixes the rest. On
 ["1021-full"], the 1.0.21 full host; the first package is the default the phone selects at every launch and must be a
 TMG build, and a second one, if listed, must be labelled STOCK-<base>. On 1.0.7.22 the hosts must be exactly
 ["1037-full"], the 1.0.37 full host, and the only package is STOCK-1.0.7.22, RayNeo's own ZIP with the size and hash
-pinned here, for glasses on 1.0.6.11 or 1.0.7.22. Any other label, base, host or shape is refused.
+pinned here, for glasses on 1.0.6.11. Any other label, base, host or shape is refused.
 For every package this reads the ZIP, checks its manifest, its pinned identity, and that AP, APC1 and BTH all report
 the base (build.py's core_identity). A TMG package's non-AP members must be byte-for-byte the members of the stock ZIP
 of its base, except nuttx_bth.bin when the label's own build record pins a BTH image (a bth block): then it must be
@@ -88,9 +88,9 @@ RELEASE_LINES = {
                  'phoneStock': False,
                  'rule': 'the first package must be a TMG build and a second one must be STOCK-1.0.6.11'},
     # RayNeo AI 1.0.37 and stock 1.0.7.22 (C40, the recorder and stock flasher): RayNeo's own ZIP alone, for glasses on
-    # 1.0.6.11 or 1.0.7.22. A TMG build on this base, alone or beside the stock package, is refused: a later release that
+    # 1.0.6.11: on 1.0.7.22 there is nothing to install. A TMG build on this base, alone or beside the stock package, is refused: a later release that
     # carries one needs its own reviewed change here.
-    '1.0.7.22': {'hosts': ('1037-full',), 'shapes': (('STOCK',),), 'accept': ('1.0.6.11', '1.0.7.22'),
+    '1.0.7.22': {'hosts': ('1037-full',), 'shapes': (('STOCK',),), 'accept': ('1.0.6.11',),
                  'stockPin': {'bytes': 10720077, 'sha256': '2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b'},
                  'phoneStock': True, 'rule': 'the only package must be STOCK-1.0.7.22'},
 }

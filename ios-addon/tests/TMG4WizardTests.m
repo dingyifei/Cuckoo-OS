@@ -50,24 +50,25 @@ static void Says(NSString *type,NSString *word){TIOOTAFlashObserveLink(@{@"event
 static void State(NSString *word){Says(@"bleStateChanged",word);}
 // Every word RayNeo AI 1.0.37 knows but "authSuccess", spelled as it spells them, and one nobody knows.
 static NSArray *Words(void){return @[@"disconnected",@"connectFail",@"interrupt",@"connectTimeout",@"connectTimeoutMax",@"clientReady",@"authIng",@"authFailed",@"authInterrupt",@"connecting",@"connected",@"anything"];}
-// Only glasses that said on this connection that they run exactly 1.0.7.22 are not asked.
-static void Spared(NSString *version){
+// The question goes by the package alone, whatever the glasses run.
+static void Asked(void){
  NSDictionary *stock=@{@"kind":@"STOCK",@"otaVersion":@"Strix OS 1.0.7.22"},*older=@{@"kind":@"STOCK",@"otaVersion":@"Strix OS 1.0.6.11"},*ours=@{@"kind":@"TMG",@"otaVersion":@"Strix OS 1.0.7.22"};
- assert(!TIOOTAInstallerCheckNeeded(stock,@"Strix OS 1.0.7.22",YES)&&TIOOTAInstallerCheckNeeded(stock,@"Strix OS 1.0.7.22",NO)&&TIOOTAInstallerCheckNeeded(stock,nil,YES)&&TIOOTAInstallerCheckNeeded(stock,nil,NO));
- for(NSString *v in @[@"Strix OS 1.0.6.11",@"Strix OS 1.0.7.2",@"Strix OS 1.0.7.23",@"Strix OS 1.0.7.220",@"1.0.7.22",@"Strix OS 1.0.7.22 ",@"strix os 1.0.7.22",@""])assert(TIOOTAInstallerCheckNeeded(stock,v,YES));
- assert(!TIOOTAInstallerCheckNeeded(older,@"Strix OS 1.0.6.11",YES)&&!TIOOTAInstallerCheckNeeded(ours,@"Strix OS 1.0.7.22",NO)&&!TIOOTAInstallerCheckNeeded(nil,nil,NO));
- if(![TRPTarget isEqual:@"Strix OS 1.0.7.22"]||![version isEqual:TRPTarget])return;
- // Version read, link dropped, not read again: the read still counts as the version, but the install waits for the installer reading.
- for(NSString *type in @[@"bleStateChanged",@"mfiStateChanged"])for(id down in @[@NO,NSNull.null]){
-  assert(!Needed()&&[Snapshot(YES)[@"canAuthorize"]boolValue]);Link(type,@YES);TIOOTAFlashObserveLink(@{@"eventType":@"batteryChanged"});assert(!Needed());
-  Link(type,down);Link(type,@YES);GCaps=0;assert([TIOOTAFlashStatus()[@"recentTargetVersionRead"]boolValue]&&Needed());Holds(TIOInstallerStandNotKnown,TIOOTACheckAction,1,@"ota.installer.notKnown");
-  Observe(version,YES,@"fixture-peer");assert(!Needed()&&[Snapshot(YES)[@"canAuthorize"]boolValue]);
+ assert(TIOOTAInstallerCheckNeeded(stock)&&!TIOOTAInstallerCheckNeeded(older)&&!TIOOTAInstallerCheckNeeded(ours)&&!TIOOTAInstallerCheckNeeded(nil));
+}
+// Glasses that run the stock package's version already: refused, because the release doesn't list that version, and told so. A release that
+// lists it installs it, and a TMG build that calls itself the same version is another firmware.
+static void Already(NSString *version){
+ NSString *same=@"Strix OS 1.0.7.22",*said=[NSString stringWithFormat:TIOText(@"ota.version.already"),same];NSDictionary *stock=@{@"kind":@"STOCK",@"otaVersion":same,@"acceptOsVersions":@[@"Strix OS 1.0.6.11"]};
+ NSMutableDictionary *lists=[stock mutableCopy],*ours=[stock mutableCopy];lists[@"acceptOsVersions"]=@[@"Strix OS 1.0.6.11",same];ours[@"kind"]=@"TMG";
+ assert(TIOOTAAlreadyRuns(stock,same)&&!TIOOTAAlreadyRuns(lists,same)&&!TIOOTAAlreadyRuns(ours,same)&&!TIOOTAAlreadyRuns(stock,@"Strix OS 1.0.6.11")&&!TIOOTAAlreadyRuns(stock,nil)&&!TIOOTAAlreadyRuns(nil,nil));
+ BOOL target=[TRPTarget isEqual:same];
+ for(NSNumber *confirmed in @[@YES,@NO]){
+  ReadA();Observe(same,confirmed.boolValue,@"fixture-peer");NSDictionary *s=Snapshot(YES);NSError *e=nil;
+  assert([s[@"alreadyRuns"] isEqual:target?same:@""]&&[s[@"version"]intValue]==(target?TIOOTACheckFail:TIOOTACheckAction)&&![s[@"canAuthorize"]boolValue]);
+  assert(!TIOOTAFlashAuthorize(&e)&&[TIOOTAFlashStatus()[@"stage"]intValue]==0&&[e.localizedDescription isEqual:said]==target&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));
+  TIOOTAFlashBlockCall(@{@"method":@"rayneonet_disconnect",@"arguments":@{}});assert([Snapshot(YES)[@"alreadyRuns"] isEqual:@""]);   // gone with the glasses
  }
- for(NSString *word in Words()){State(word);assert(Needed());Observe(version,YES,@"fixture-peer");assert(!Needed());}
- for(NSString *word in Words()){Says(@"mfiStateChanged",word);assert(!Needed());}   // MFi comes and goes while BLE carries the link
- State(@"authSuccess");assert(!Needed());
- for(id word in @[NSNull.null,@7]){TIOOTAFlashObserveLink(@{@"eventType":@"bleStateChanged",@"newState":word,@"device":@{@"id":@"fixture-peer",@"isConnected":@YES}});assert(Needed());Observe(version,YES,@"fixture-peer");}
- TIOOTAFlashObserveLink(@{@"eventType":@"bleStateChanged",@"device":@{@"id":@"fixture-peer",@"isConnected":@YES}});assert(Needed());Observe(version,YES,@"fixture-peer");assert(!Needed());   // no word
+ Observe(same,YES,@"fixture-peer");Observe(version,YES,@"fixture-peer");assert([Snapshot(YES)[@"alreadyRuns"] isEqual:@""]);ReadA();assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
 }
 static void Installer(void){
  if(!Needed()){assert(![Snapshot(YES)[@"installerNeeded"]boolValue]&&[Snapshot(YES)[@"canAuthorize"]boolValue]);return;}
@@ -212,7 +213,7 @@ int main(int argc,char **argv){@autoreleasepool{
  assert(!TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sendMessage",@"arguments":@{@"businessId":@255,@"deviceId":@"fixture-peer",@"payload":Frame(4,@{@"Mode":@4},nil)}}));
  assert(Send(1,nil,nil,@"fixture-peer"));
  Observe(version,YES,@"fixture-peer");assert([TIOOTAFlashStatus()[@"recentTargetVersionRead"]boolValue]);
- assert(Needed()==([TRPTarget isEqual:@"Strix OS 1.0.7.22"]&&[version isEqual:@"Strix OS 1.0.6.11"]));Spared(version);ReadA();Installer();assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
+ assert(Needed()==[TRPTarget isEqual:@"Strix OS 1.0.7.22"]);Asked();ReadA();Installer();Already(version);assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
 
  // The read has no time limit: an hour later it still counts. A disconnect call clears it, and so does any later
  // version reply that is not accepted.

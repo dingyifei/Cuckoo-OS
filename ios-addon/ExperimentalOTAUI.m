@@ -476,7 +476,7 @@ static NSString *InfoBody(void) {
     for (NSDictionary *section in self.checkSections) [groups addObject:[NSString stringWithFormat:@"%@:%@:%@",section[@"title"]?:@"",[section[@"rows"] componentsJoinedByString:@","],section[@"footer"]?:@""]];
     NSString *rows=[self listsChecks]?[groups componentsJoinedByString:@"|"]:[NSString stringWithFormat:@"%lu",(unsigned long)[self rowCount]];
     // The installer row shows its whole reason, so a longer one needs a new height.
-    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@",self.snapshot[@"installText"],self.snapshot[@"folderText"]]];
+    return [NSString stringWithFormat:@"%ld|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@",self.snapshot[@"installText"],[self.snapshot[@"folderText"] stringByAppendingString:self.snapshot[@"alreadyRuns"]]]];
 }
 
 - (NSString *)keyAt:(NSIndexPath *)path {
@@ -514,7 +514,7 @@ static NSString *InfoBody(void) {
         if (stage==3) {tone=TIODesignStatusDanger;failure=TIOFormat(@"ota.install.failed",s[@"failure"]?:@"");}
     }
     // Not OK means either no version was read or the one read is not one the package accepts, so the card says neither.
-    NSString *glasses=[s[@"version"] integerValue]==TIOOTACheckOK?TIOFormat(@"ota.version.accepted",FirmwareName()):TIOText(@"ota.card.unconfirmed");
+    NSString *glasses=[s[@"alreadyRuns"] length]?s[@"alreadyRuns"]:[s[@"version"] integerValue]==TIOOTACheckOK?TIOFormat(@"ota.version.accepted",FirmwareName()):TIOText(@"ota.card.unconfirmed");
     NSString *app=FirmwareName();
     // The 1 s timer calls this every tick. Rebuild the card and re-fit the header only when what they show changes
     // (words, step, availability, width, text size); a rebuilt card would drop the VoiceOver focus every second.
@@ -824,7 +824,8 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             // The version read's one action, the same Fix as on the Install step: where to read it.
             title=TIOText(@"ota.check.version");state=[s[@"version"] integerValue];
             detail=[self versionStatus];
-            if (state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
+            if ([s[@"alreadyRuns"] length]) whole=YES;   // nothing to fix
+            else if (state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
             cell.accessibilityIdentifier=@"ota-check-version";
         } else return;
     } else if (self.step==2) {
@@ -854,7 +855,8 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         if ([key isEqual:@"version"]) {
             title=TIOText(@"ota.check.version");state=[s[@"version"] integerValue];
             detail=[self versionStatus];
-            if (state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
+            if ([s[@"alreadyRuns"] length]) whole=YES;   // nothing to fix
+            else if (state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
             cell.accessibilityIdentifier=@"ota-install-version";
         } else if ([key isEqual:@"directory"]) {
             title=TIOText(@"ota.download.verify");state=[s[@"directory"] integerValue];
@@ -924,6 +926,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
 
 - (NSString *)versionStatus {
     NSDictionary *s=self.snapshot;
+    if ([s[@"alreadyRuns"] length]) return TIOFormat(@"ota.version.already",s[@"alreadyRuns"]);
     if ([s[@"version"] integerValue]!=TIOOTACheckOK) return TIOText(@"ota.version.stale");
     // The read counts only when the selected package accepts the version it reported (TIOOTAFlashStatus).
     return TIOFormat(@"ota.version.accepted",FirmwareName());

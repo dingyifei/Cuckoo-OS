@@ -11,7 +11,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert(TIOOTAPackageCount()==1);NSDictionary *stock=TIOOTAPackageAt(0);assert(stock&&!TIOOTAPackageAt(1));
     assert([stock[@"name"] isEqual:@"STOCK-1.0.7.22"]&&[stock[@"kind"] isEqual:@"STOCK"]&&[stock[@"resource"] isEqual:@"TurboStockFirmware.zip"]);
     assert([stock[@"zipBytes"] intValue]==10720077&&[stock[@"zipSHA256"] isEqual:@"2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b"]);
-    assert([stock[@"acceptOsVersions"] isEqual:(@[@"Strix OS 1.0.6.11",@"Strix OS 1.0.7.22"])]&&[TIO_FW_OTA_VERSION isEqual:@"Strix OS 1.0.7.22"]&&[TIO_FW_OTA_FOLDER isEqual:@"Strix_OS_1.0.7.22"]);
+    assert([stock[@"acceptOsVersions"] isEqual:@[@"Strix OS 1.0.6.11"]]&&[TIO_FW_OTA_VERSION isEqual:@"Strix OS 1.0.7.22"]&&[TIO_FW_OTA_FOLDER isEqual:@"Strix_OS_1.0.7.22"]);
     NSString *name=[NSString stringWithFormat:TIOText(@"ota.package.stockName"),@"1.0.7.22"];assert([TIOOTAPackageDisplayName(stock) isEqual:name]&&[TIOOTAChangedPayloads(stock) isEqual:@[]]);
     // The ZIP: accepted with nothing changed in it; every other ZIP, no data, one changed byte and no package are refused.
     NSData *data=[NSData dataWithContentsOfURL:source];assert(data);NSDictionary *ok=TIOCheckExperimentalOTA(data,stock,&error);assert(ok&&!error);

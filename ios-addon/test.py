@@ -679,7 +679,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         with open(root/'host-1037/stock/nuttx_ap.bin','r+b') as f:f.seek(50);byte=f.read(1)[0]^1;f.seek(50);f.write(bytes([byte]))
     stock1722_pins=('-DTFH_HOST_1037=1',) if stock_only else ('-DTFH_HOST_1037=1','-include',pins_dir/'c40/FirmwarePins.h')
     full_hosts={'1021':((),root/'candidate',root,P/'tests/flash-sequence-1021.json',release_versions,(339,17076818)),
-                '1037':(stock1722_pins,root/'stock1722',root/'host-1037',pins_dir/'c40/flash-sequence.json',['Strix OS 1.0.6.11','Strix OS 1.0.7.22'],(382,19006400))}
+                '1037':(stock1722_pins,root/'stock1722',root/'host-1037',pins_dir/'c40/flash-sequence.json',['Strix OS 1.0.6.11'],(382,19006400))}
     flash_seams={
         '#include <TargetConditionals.h>':'#include <TargetConditionals.h>\n#undef TARGET_OS_IPHONE\n#define TARGET_OS_IPHONE 1',
         '#import "DisplayPhoneUI.h"':'BOOL TDPPhonePauseForOTA(void);',

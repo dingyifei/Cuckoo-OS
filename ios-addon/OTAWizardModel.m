@@ -75,7 +75,9 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     TIOOTACheck protect = flashBuild && [guard[@"transportHookReady"] boolValue] ? TIOOTACheckOK : TIOOTACheckFail;
     TIOAutoUpdateState autoState = TIOOTAAutoUpdateState(prefs);
     TIOOTACheck autoUpdate = autoState == TIOAutoUpdateOff ? TIOOTACheckOK : TIOOTACheckAction;
-    TIOOTACheck version = [flash[@"recentTargetVersionRead"] boolValue] ? TIOOTACheckOK : TIOOTACheckAction;
+    // Glasses that run the version already: nothing for the owner to fix before an install, and how it should be after one.
+    NSString *already = [flash[@"alreadyRuns"] isKindOfClass:NSString.class] ? flash[@"alreadyRuns"] : @"";
+    TIOOTACheck version = already.length ? (stage ? TIOOTACheckOK : TIOOTACheckFail) : [flash[@"recentTargetVersionRead"] boolValue] ? TIOOTACheckOK : TIOOTACheckAction;
     TIOOTACheck directory = source[@"directoryOK"] == nil ? TIOOTACheckPending :
         [source[@"directoryOK"] boolValue] ? TIOOTACheckOK : TIOOTACheckFail;
 
@@ -132,7 +134,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     NSInteger suggestedStep = stage >= 1 ? 3 : !canContinue ? 1 : backToInstall ? 3 : downloadRequired || directory != TIOOTACheckOK ? 2 : 3;
     NSMutableDictionary *snapshot = [@{
         @"package": @(package), @"source": @(downloadSource), @"protect": @(protect),
-        @"autoUpdate": @(autoUpdate), @"version": @(version), @"directory": @(directory),
+        @"autoUpdate": @(autoUpdate), @"version": @(version), @"alreadyRuns": already, @"directory": @(directory),
         @"downloadRequired": @(downloadRequired),
         @"installerNeeded": @(installerNeeded), @"installer": @(installer), @"installerTap": @(installerTap),
         @"installerText": [mark[@"text"] isKindOfClass:NSString.class] ? mark[@"text"] : TIOText(TIOInstallerStandText(stand)),

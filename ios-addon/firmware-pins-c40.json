@@ -19,12 +19,10 @@
   "feedVersionName": "0100070022",
   "feedVersionCode": 100070022,
   "acceptOsVersions": [
-    "Strix OS 1.0.6.11",
-    "Strix OS 1.0.7.22"
+    "Strix OS 1.0.6.11"
   ],
   "acceptQueryCodes": [
-    "01.00.06.0011",
-    "01.00.07.0022"
+    "01.00.06.0011"
   ],
   "packages": [
     {
@@ -42,12 +40,10 @@
       "resource": "TurboStockFirmware.zip",
       "otaVersion": "Strix OS 1.0.7.22",
       "acceptOsVersions": [
-        "Strix OS 1.0.6.11",
-        "Strix OS 1.0.7.22"
+        "Strix OS 1.0.6.11"
       ],
       "acceptQueryCodes": [
-        "01.00.06.0011",
-        "01.00.07.0022"
+        "01.00.06.0011"
       ]
     }
   ]

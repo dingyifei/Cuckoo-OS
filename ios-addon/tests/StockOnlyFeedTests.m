@@ -25,7 +25,7 @@ static NSDictionary *Fetch(uint16_t port,NSString *target,NSString *extra){
 static id Offer(uint16_t port,NSString *path){NSDictionary *r=Fetch(port,path,nil);assert([r[@"code"] intValue]==200);return [NSJSONSerialization JSONObjectWithData:r[@"body"] options:0 error:nil][@"data"];}
 static NSString *Ask(NSString *code){return [@"/g/xxxxxxxA78p2M?packageType=firmware&packageName=strix%20OS&glassesType=S3&deviceType=iOS&versionCode=" stringByAppendingString:code];}
 int main(int argc,const char **argv){@autoreleasepool{
-    assert(argc>=3);NSURL *file=[NSURL fileURLWithPath:@(argv[1])];NSError *error=nil;NSArray *accepted=@[@"01.00.06.0011",@"01.00.07.0022"];
+    assert(argc>=3);NSURL *file=[NSURL fileURLWithPath:@(argv[1])];NSError *error=nil;NSArray *accepted=@[@"01.00.06.0011"];
     assert([TIO_FW_ACCEPTED_QUERY_CODES isEqual:accepted]&&TIOOTAPackageCount()==1&&TIOOTASelectedPackageIndex()==0);const NSUInteger generation=TIOOTASelectionGeneration();
     TIOExperimentalOTAFeed *feed=[TIOExperimentalOTAFeed new];assert([feed startOnPort:0 error:&error]);uint16_t port=feed.port;assert(port);
     // Closed until it is opened: no offer, whatever the glasses run.
@@ -35,8 +35,8 @@ int main(int argc,const char **argv){@autoreleasepool{
     for(int i=2;i<argc;i++){assert([NSData dataWithContentsOfFile:@(argv[i])].length>1000000&&![feed armArchive:[NSURL fileURLWithPath:@(argv[i])] lifetime:60 error:&error]&&![feed.status[@"armed"] boolValue]);}
     assert(![feed armArchive:[file URLByAppendingPathExtension:@"missing"] lifetime:60 error:&error]);
     assert([feed armArchive:file lifetime:60 error:&error]&&[feed.status[@"package"] isEqual:@"STOCK-1.0.7.22"]);
-    // Glasses on 1.0.6.11 and on 1.0.7.22 get the offer; any other version gets nothing, and the window stays open.
-    for(NSString *code in @[@"01.00.05.0005",@"01.00.05.0012",@"01.00.06.0001",@"01.00.07.0002",@"1.0.7.22",@"01.00.08.0001"])assert(Offer(port,Ask(code))==NSNull.null);
+    // Glasses on 1.0.6.11 get the offer. Any other version gets nothing, 1.0.7.22 itself included, and the window stays open.
+    for(NSString *code in @[@"01.00.05.0005",@"01.00.05.0012",@"01.00.06.0001",@"01.00.07.0002",@"01.00.07.0022",@"1.0.7.22",@"01.00.08.0001"])assert(Offer(port,Ask(code))==NSNull.null);
     NSData *zip=[NSData dataWithContentsOfURL:file];uint8_t digest[16];CC_MD5(zip.bytes,(CC_LONG)zip.length,digest);NSMutableString *md5=[NSMutableString new];for(unsigned i=0;i<16;i++)[md5 appendFormat:@"%02x",digest[i]];
     NSDictionary *data=nil;
     for(NSString *code in accepted){data=Offer(port,Ask(code));
@@ -60,5 +60,5 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert(![feed armArchive:file lifetime:60 error:&error]);
 #endif
     [feed stop];assert(!feed.port);
-    NSLog(@"PASS: stock-only release: Stock 1.0.7.22 offered to 1.0.6.11 and 1.0.7.22 only, its own bytes served, %d other ZIPs refused; loopback only, no glasses IO",argc-2);
+    NSLog(@"PASS: stock-only release: Stock 1.0.7.22 offered to 1.0.6.11 only, its own bytes served, %d other ZIPs refused; loopback only, no glasses IO",argc-2);
 }return 0;}

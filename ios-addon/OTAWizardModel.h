@@ -31,6 +31,7 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAFolderNote(NSDictionary *facts, NSDictiona
 // stopMessage (the last check's first message); an unknown host or an unrecognised request blocks every step.
 // revoked says why an authorization ended by itself before the install started ("" when none did). installText is what step 3 says about
 // it: that reason, or once the installer reading is done again that the install can be authorized again; "" when there is nothing to say.
+// alreadyRuns is the version when the glasses run what the stock package would install (flash alreadyRuns), else "": the version check fails.
 // lastingStops lists, for step 1, the stops that last for the whole launch, as {stop:"host"} and {stop:"request", count,
 // fieldNames}: of an unrecognised request the names of its fields only, never a value. It is empty while an install is
 // authorized or running.
