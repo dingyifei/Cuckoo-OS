@@ -7,6 +7,7 @@
 extern BOOL TDPPhoneAutomaticIdle(void);
 #import <UIKit/UIKit.h>
 #import <Security/Security.h>
+#import <UserNotifications/UserNotifications.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import <mach-o/dyld.h>
@@ -137,9 +138,15 @@ static BOOL StoreKey(NSString *host,NSString *key) {
 // Hermes (Answer with 4): its address is in the settings, its key in the Keychain under that address and nowhere else.
 static NSURL *HermesAddress(void){return TIOHermesBase([Prefs stringForKey:@"hermesAddress"]);}
 static BOOL HermesReady(void){NSURL *base=HermesAddress();return base&&TIOHermesKeyValid(ReadKey(base.absoluteString));}
+// An ordinary notification of the app, which iOS passes on to the glasses. One for each task: a later one takes its place.
+static void (^HermesPost)(NSString *task,NSDictionary<NSString *,NSString *> *notice)=^(NSString *task,NSDictionary<NSString *,NSString *> *notice){
+    UNMutableNotificationContent *content=[UNMutableNotificationContent new];content.title=notice[@"title"];content.body=notice[@"body"];content.sound=UNNotificationSound.defaultSound;
+    [UNUserNotificationCenter.currentNotificationCenter addNotificationRequest:[UNNotificationRequest requestWithIdentifier:[@"cuckoo.hermes." stringByAppendingString:task] content:content trigger:nil] withCompletionHandler:nil];
+};
 static TIOHermesClient *Hermes(void){
     static TIOHermesClient *client;static dispatch_once_t once;
-    dispatch_once(&once,^{client=[[TIOHermesClient alloc]initWithStore:Prefs address:^{return HermesAddress();} key:^(NSURL *base){return ReadKey(base.absoluteString);}];});
+    dispatch_once(&once,^{client=[[TIOHermesClient alloc]initWithStore:Prefs address:^{return HermesAddress();} key:^(NSURL *base){return ReadKey(base.absoluteString);}];
+        client.notify=^(TIOHermesTask *task,unsigned notify,TIOHermesProblem problem){HermesPost(task.ident,TIOHermesNotice(task,notify,problem));};});
     return client;
 }
 // A line of ours on the glasses, in the language of the question, as the Custom model's are.
@@ -573,9 +580,9 @@ static TIOHermesHost *HermesHost(void){
     host.save=^(NSString *address,NSString *key){return HermesSave(address,key);};host.remove=^{return HermesRemove();};host.chosen=^BOOL{return [Prefs integerForKey:@"mode"]==4;};
     return host;
 }
-// Clear conversation memory: also the conversation Hermes would go on with.
+// Clear conversation memory: also the conversation Hermes would go on with, and its last answers.
 static void ClearHistory(void){
-    [Controller cancel];[Controller.history clear];[Hermes() newConversation];[Prefs setInteger:0 forKey:@"mode"];
+    [Controller cancel];[Controller.history clear];[Hermes() newConversation];[Hermes() clearAnswers];[Prefs setInteger:0 forKey:@"mode"];
 }
 // The Answer with choice that Test replies replaced, for as long as the app runs (the choice itself starts at the RayNeo
 // assistant on every launch).
@@ -658,6 +665,7 @@ static NSInteger ModeBeforeTestReplies;
         TIOKitRunningItem *item=[TIOKitRunningItem itemWithSymbol:@"timer" title:TIOText(@"hub.row.focus") detail:TIOHubValue(@"focus",focus) end:nil];
         item.open=^{[weak openKey:@"focus"];};item.identifier=@"hub-running-focus";[items addObject:item];
     }
+    [items addObjectsFromArray:TIOHermesStrips(Hermes(),self)];
     return items;
 }
 // Home while it is on screen: the strips and the tiles' state lines change in place, never by a table reload, at most
@@ -804,6 +812,7 @@ static NSInteger ModeBeforeTestReplies;
     // lock bits. The service posts at once for a start or an end and at most once a second for its numbers.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(liveUpdate) name:TIONavigationServiceDidChangeNotification object:nil];
 #endif
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(liveUpdate) name:TIOHermesDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(linkChanged) name:TIOProtocolLinkDidChangeNotification object:nil];
     [self refresh];
 }

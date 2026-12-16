@@ -167,6 +167,7 @@ xcrun --sdk iphoneos clang -arch arm64 -isysroot "$sdk_path" -miphoneos-version-
   -framework NaturalLanguage \
   -framework UIKit \
   -framework Security \
+  -framework UserNotifications \
   -framework UniformTypeIdentifiers \
   -framework CoreLocation \
   -framework AVFAudio \

@@ -73,7 +73,10 @@ static UIViewController *ConnectionForm(TIOHermesHost *host) {
 @end
 @implementation TIOHermesTable
 - (NSArray<TIOHermesGroup *> *)groups {return @[];}
-- (void)viewDidLoad {[super viewDidLoad];TIODesignStyleTable(self);}
+- (void)viewDidLoad {
+    [super viewDidLoad];TIODesignStyleTable(self);
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:TIOHermesDidChangeNotification object:nil];
+}
 - (void)viewWillAppear:(BOOL)animated {[super viewWillAppear:animated];[self refresh];}
 - (void)refresh {self.shown=[self groups];[self.tableView reloadData];}
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t {return (NSInteger)self.shown.count;}
@@ -90,12 +93,92 @@ static UIViewController *ConnectionForm(TIOHermesHost *host) {
 }
 @end
 
+// ---- Tasks
+static NSArray<TIOHermesTask *> *Background(TIOHermesClient *client) {
+    return [client.tasks filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(TIOHermesTask *t,NSDictionary *b){return t.phase==TIOHermesAway||t.phase==TIOHermesStopping;}]];
+}
+// The question, or when it was asked: the phone does not store it, so a restart of the app forgets it.
+static NSString *TaskTitle(TIOHermesTask *t,NSUInteger limit) {
+    if(t.question.length)return TIOHermesExcerpt(t.question,limit);
+    NSString *format=TIOText(@"hermes.task.from");
+    return [NSString stringWithFormat:format,[NSDateFormatter localizedStringFromDate:t.asked dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle]];
+}
+static NSString *TaskState(TIOHermesTask *t) {
+    return TIOText(t.phase==TIOHermesStopping?@"hermes.stopping":t.phase==TIOHermesEnded?@"hermes.state.stopped":t.wants?@"hermes.state.needsOK":@"hermes.working");
+}
+static void AskToStop(UIViewController *from,TIOHermesTask *task) {
+    TIOConfirm(from,TIOText(@"hermes.stop.title"),TIOText(@"hermes.stop.message"),TIOText(@"hermes.stop"),YES,^{[task stop];});
+}
+
+// What was asked, what Hermes wants before it goes on, the whole answer, and Stop.
+@interface TIOHermesTaskPage : TIOHermesTable
+@property(nonatomic) TIOHermesTask *task;
+@property(nonatomic) BOOL asking;               // an answer to the permission question is on its way
+@property(nonatomic,copy) NSString *note;       // what became of it, when it did not arrive
+@end
+@implementation TIOHermesTaskPage
+- (void)viewDidLoad {[super viewDidLoad];self.title=TIOText(@"hub.row.hermes");}
+static TIOHermesRow *TextRow(NSString *ident,NSString *text) {
+    return [TIOHermesRow row:ident fill:^(UITableViewCell *cell){cell.textLabel.text=text;cell.textLabel.numberOfLines=0;TIODesignStyleRow(cell);cell.selectionStyle=UITableViewCellSelectionStyleNone;} tap:nil];
+}
+- (void)allow:(BOOL)allow {
+    if(self.asking)return;
+    self.asking=YES;self.note=nil;[self refresh];__weak typeof(self) weak=self;
+    [self.task allow:allow done:^(NSString *line){weak.asking=NO;weak.note=line;[weak refresh];}];
+}
+- (NSArray<TIOHermesGroup *> *)groups {
+    TIOHermesTask *t=self.task;TIOHermesNews *wants=t.wants;NSString *full=t.answer.full,*note=self.asking?TIOText(@"kit.sending"):self.note?TIOText(self.note):nil;
+    NSMutableArray *groups=[NSMutableArray new];__weak typeof(self) weak=self;
+    [groups addObject:[TIOHermesGroup group:TIOText(@"hermes.group.question") rows:@[TextRow(@"hermes-question",t.question.length?t.question:TaskTitle(t,0))] footer:nil]];
+    if(wants){
+        // A tool's name stands in command and the rest in detail, so both are shown.
+        NSMutableArray *rows=[NSMutableArray new];
+        if(wants.command)[rows addObject:TextRow(@"hermes-command",wants.command)];
+        if(wants.detail)[rows addObject:TextRow(@"hermes-detail",wants.detail)];
+        if(!rows.count)[rows addObject:TextRow(@"hermes-detail",TIOText(@"hermes.ok.noDetails"))];
+        [rows addObject:[TIOHermesRow row:@"hermes-allow" fill:^(UITableViewCell *cell){TIOKitActionRow(cell,TIOText(@"hermes.ok.allow"));} tap:^{[weak allow:YES];}]];
+        [rows addObject:[TIOHermesRow row:@"hermes-deny" fill:^(UITableViewCell *cell){TIOKitDestructiveRow(cell,TIOText(@"hermes.ok.deny"));} tap:^{[weak allow:NO];}]];
+        [groups addObject:[TIOHermesGroup group:TIOText(@"hermes.notify.ok") rows:rows footer:note]];
+    }
+    NSMutableArray *answer=[NSMutableArray new];
+    if(full.length)[answer addObject:TextRow(@"hermes-text",full)];
+    if(t.phase==TIOHermesEnded&&t.problem)[answer addObject:TextRow(@"hermes-problem",TIOText(TIOHermesProblemKey(t.problem)))];
+    if(answer.count)[groups addObject:[TIOHermesGroup group:TIOText(@"hermes.group.answer") rows:answer footer:nil]];
+    if(t.phase!=TIOHermesEnded||!answer.count){
+        NSMutableArray *rows=[NSMutableArray arrayWithObject:[TIOHermesRow row:@"hermes-state" fill:^(UITableViewCell *cell){
+            TIOKitValueRow(cell,TIOText(@"hub.group.status"),TaskState(t));cell.accessoryType=UITableViewCellAccessoryNone;cell.selectionStyle=UITableViewCellSelectionStyleNone;} tap:nil]];
+        if(t.phase==TIOHermesAway)[rows addObject:[TIOHermesRow row:@"hermes-stop" fill:^(UITableViewCell *cell){TIOKitDestructiveRow(cell,TIOText(@"hermes.stop"));} tap:^{AskToStop(weak,t);}]];
+        [groups addObject:[TIOHermesGroup group:nil rows:rows footer:wants?nil:note]];
+    }
+    return groups;
+}
+@end
+static UIViewController *TaskPage(TIOHermesTask *task) {
+    TIOHermesTaskPage *page=[[TIOHermesTaskPage alloc]initWithStyle:UITableViewStyleInsetGrouped];page.task=task;return page;
+}
+
+NSArray<TIOKitRunningItem *> *TIOHermesStrips(TIOHermesClient *client,UIViewController *page) {
+    NSMutableArray *strips=[NSMutableArray new];__weak UIViewController *weak=page;
+    for(TIOHermesTask *t in Background(client)){
+        NSString *detail=[NSString stringWithFormat:@"%@ · %@",TaskState(t),TaskTitle(t,40)];
+        TIOKitRunningItem *strip=[TIOKitRunningItem itemWithSymbol:@"paperplane" title:TIOText(@"hub.row.hermes") detail:detail end:t.phase==TIOHermesAway?^{AskToStop(weak,t);}:nil];
+        strip.open=^{[weak.navigationController pushViewController:TaskPage(t) animated:YES];};
+        strip.identifier=[NSString stringWithFormat:@"hub-running-hermes-%lu",(unsigned long)strips.count];[strips addObject:strip];
+    }
+    return strips;
+}
+
 // Settings › Hermes.
 @interface TIOHermesPage : TIOHermesTable
 @property(nonatomic) TIOHermesHost *host;
 @end
 @implementation TIOHermesPage
 - (void)viewDidLoad {[super viewDidLoad];self.title=TIOText(@"hub.row.hermes");}
+- (TIOHermesRow *)rowOf:(TIOHermesTask *)t ident:(NSString *)ident detail:(NSString *)detail {
+    __weak typeof(self) weak=self;
+    return [TIOHermesRow row:ident fill:^(UITableViewCell *cell){TIOKitValueRow(cell,TaskTitle(t,100),nil);TIOKitRowSetDetail(cell,detail);}
+        tap:^{[weak.navigationController pushViewController:TaskPage(t) animated:YES];}];
+}
 - (NSArray<TIOHermesGroup *> *)groups {
     TIOHermesHost *host=self.host;NSURL *base=host.address();BOOL ready=base&&TIOHermesKeyValid(host.key(base));__weak typeof(self) weak=self;
     NSArray *use=@[
@@ -107,7 +190,14 @@ static UIViewController *ConnectionForm(TIOHermesHost *host) {
         } tap:nil],
         [TIOHermesRow row:@"hermes-new" fill:^(UITableViewCell *cell){TIOKitActionRow(cell,TIOText(@"hub.hermes.new"));}
             tap:^{[host.client newConversation];TIONotice(weak,TIOText(@"hub.hermes.new"),TIOText(@"hub.hermes.new.message"));}]];
-    return @[[TIOHermesGroup group:nil rows:use footer:TIOText(@"hub.hermes.footer")]];
+    NSMutableArray *groups=[NSMutableArray new],*running=[NSMutableArray new],*last=[NSMutableArray new];
+    for(TIOHermesTask *t in Background(host.client))[running addObject:[self rowOf:t ident:[NSString stringWithFormat:@"hermes-task-%lu",(unsigned long)running.count] detail:TaskState(t)]];
+    for(TIOHermesTask *t in host.client.answers)[last addObject:[self rowOf:t ident:[NSString stringWithFormat:@"hermes-answer-%lu",(unsigned long)last.count]
+        detail:t.answer.full.length?TIOHermesExcerpt(t.answer.full,100):TIOText(TIOHermesProblemKey(t.problem))]];
+    if(running.count)[groups addObject:[TIOHermesGroup group:TIOText(@"hermes.group.running") rows:running footer:nil]];
+    [groups addObject:[TIOHermesGroup group:nil rows:use footer:TIOText(@"hub.hermes.footer")]];
+    if(last.count)[groups addObject:[TIOHermesGroup group:TIOText(@"hermes.group.answers") rows:last footer:nil]];
+    return groups;
 }
 @end
 

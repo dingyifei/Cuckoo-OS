@@ -303,6 +303,18 @@ static void File(void) {
     Fresh(0);NSData *short1=json(@{@"address":@"https://other.example",@"key":@"short"});assert([short1 writeToFile:path atomically:YES]);HermesImport();assert(HermesReady()&&[HermesAddress().absoluteString isEqual:Own]&&![files fileExistsAtPath:path]);
 }
 
+// "You'll get a notification" is kept: for a permission and for the end, under the task's id, and the last answers have it.
+static NSMutableArray<NSArray *> *Posted;
+static void Notifies(void) {
+    Fresh(4);[Hermes() clearAnswers];Posted=[NSMutableArray new];Say(@"Look through my mail");Web *stream=Accept();[stream say:Event(0,@"approval.request",@{@"request_id":@"q1",@"command":@"delete_mail"})];Over();
+    SAME(Posted,(@[@[Run,@{@"title":@"Hermes needs your OK",@"body":Line(@"hermes.notify.ok.body")}]]));
+    NSUInteger asked=Asked.count;for(int i=0;i<10&&Asked.count==asked;i++)Pass(1);Ends(Next(asked+1),200,[NSString stringWithFormat:@"{\"run_id\":\"%@\",\"status\":\"completed\",\"output\":\"Three letters.\"}",Run]);
+    SAME(Posted[1],(@[Run,@{@"title":@"Hermes is done",@"body":@"Three letters."}]));assert(Posted.count==2&&Hermes().answers.count==1);
+    // An answer on the glasses needs none.
+    Say(@"What is new?");[Accept() say:Event(0,@"run.completed",@{@"output":@"Nothing."})];Over();assert(Posted.count==2&&Hermes().answers.count==2);
+    ClearHistory();assert(!Hermes().answers.count);
+}
+
 int main(void) {@autoreleasepool {
     Method m=class_getClassMethod(NSURLSessionConfiguration.class,@selector(ephemeralSessionConfiguration));StockConfiguration=(void *)method_setImplementation(m,(IMP)OnlyWeb);
     Class helper=objc_allocateClassPair(NSObject.class,"rayneo_venus_sdk_plugin.VoiceAssistantHelper",0);
@@ -312,7 +324,8 @@ int main(void) {@autoreleasepool {
     NSString *suite=[NSString stringWithFormat:@"org.turboio.tests.assistant.%d",getpid()];Prefs=[[NSUserDefaults alloc]initWithSuiteName:suite];
     OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
     Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
-    AsBefore();NeverCustom();Lines();Stops4();Connection();File();
+    Posted=[NSMutableArray new];HermesPost=^(NSString *task,NSDictionary *notice){[Posted addObject:@[task,notice]];};
+    AsBefore();NeverCustom();Lines();Stops4();Connection();File();Notifies();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
     puts("hermes-assistant: the four older choices as before, Hermes' answers, lines and stops, and nothing of them to the Custom model");
 }return 0;}

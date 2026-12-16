@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <stdio.h>
 #import "HermesClient.h"
+#import "TIOLanguage.h"
 
 static NSString *const Run=@"run_0123456789abcdef0123456789abcdef";
 static NSString *const Address=@"https://hermes.example/p/glasses";
@@ -77,6 +78,7 @@ static TestClient *Client(void) {
     return c;
 }
 static TestClient *Fresh(void) {
+    Settle();   // what the case before sent last
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:Suite];Store=[[NSUserDefaults alloc]initWithSuiteName:Suite];
     for(NSString *k in @[@"hermesRuns",@"hermesConversation"])[Store removeObjectForKey:k];
     Asked=[NSMutableArray new];Timers=[NSMutableArray new];Seen=[NSMutableArray new];Notes=[NSMutableArray new];Sessions=[NSMutableArray new];Closed=0;Now=1000;Base=Address;
@@ -301,9 +303,83 @@ static void TestConnection(void) {
     ask();Elsewhere();Wait(^BOOL{return got.count==10;});Settle();assert([got[9] isEqual:@(TIOHermesNotHermes)]&&Asked.count==10);
 }
 
+static BOOL Kept(NSString *text) {return [[Store persistentDomainForName:Suite].description containsString:text]||[Store.dictionaryRepresentation.description containsString:text];}
+static NSDictionary *Body(Server *s) {return [NSJSONSerialization JSONObjectWithData:s->body options:0 error:nil];}
+
+// The next time the phone asks for the state.
+static Server *Poll(void) {NSUInteger n=Asked.count;for(int i=0;i<70&&Asked.count==n;i++)Pass(1);assert(Asked.count==n+1);Is(Last(),@"GET",State);return Last();}
+
+// The permission question with all that Hermes says, and the wearer's answer to it.
+static void Permission(void) {
+    NSString *approval=[State stringByAppendingString:@"/approval"];TestClient *c=Fresh();TIOHermesTask *t=Ask(c,@"Clean up my mail");
+    __block NSUInteger changes=0;id seen=[NSNotificationCenter.defaultCenter addObserverForName:TIOHermesDidChangeNotification object:c queue:nil usingBlock:^(NSNotification *n){changes++;}];
+    [Accept() say:Event(0,@"approval.request",@{@"request_id":@"q1",@"command":@"delete_mail",@"description":@"Three letters"})];Wait(^BOOL{return t.phase==TIOHermesAway;});
+    assert([t.wants.command isEqual:@"delete_mail"]&&[t.wants.detail isEqual:@"Three letters"]&&Notes.count==1&&changes&&!Kept(@"Three letters"));
+    NSMutableArray *lines=[NSMutableArray new];void (^done)(NSString *)=^(NSString *line){[lines addObject:line?:@"taken"];};
+    // Not delivered: it stays, and can be answered again.
+    [t allow:YES done:done];Is(Next(3),@"POST",approval);assert([Body(Last()) isEqual:(@{@"choice":@"once",@"request_id":@"q1"})]&&[Header(Last(),@"Content-Type") isEqual:@"application/json"]);
+    [Last() fail:NSURLErrorTimedOut];Wait(^BOOL{return lines.count==1;});[t allow:YES done:done];[Next(4) answer:401 json:@{}];Wait(^BOOL{return lines.count==2;});
+    assert([lines isEqual:(@[@"hermes.problem.noConnection",@"hermes.problem.token"])]&&t.wants);
+    // A state request may be out at the same time; its old news does not bring the question back.
+    Pass(5);Server *state=Next(5);Is(state,@"GET",State);NSUInteger before=changes;
+    [t allow:YES done:done];[Next(6) answer:200 json:@{}];Wait(^BOOL{return lines.count==3;});assert([lines[2] isEqual:@"taken"]&&!t.wants&&changes>before);
+    NSDictionary *waiting=@{@"run_id":Run,@"status":@"waiting_for_approval",@"approval":@{@"request_id":@"q1",@"command":@"delete_mail"}};
+    [state answer:200 json:waiting];Settle();assert(!t.wants&&Notes.count==1);
+    // The next question is a new one. Refused, and then too late.
+    NSMutableDictionary *second=[waiting mutableCopy];second[@"approval"]=@{@"request_id":@"q2"};NSUInteger n;[Poll() answer:200 json:second];Wait(^BOOL{return t.wants!=nil;});
+    assert(Notes.count==2&&!t.wants.command&&!t.wants.detail);n=Asked.count;[t allow:NO done:done];Is(Next(n+1),@"POST",approval);assert([Body(Last()) isEqual:(@{@"choice":@"deny",@"request_id":@"q2"})]);
+    [Last() answer:409 json:@{}];Wait(^BOOL{return lines.count==4;});assert([lines[3] isEqual:@"hermes.ok.late"]&&!t.wants);
+    n=Asked.count;[t allow:YES done:done];Settle();assert(Asked.count==n&&[lines.lastObject isEqual:@"hermes.ok.late"]);
+    // Hermes works again: nothing is open any more, and a task that is being stopped asks nothing.
+    second[@"approval"]=@{@"request_id":@"q3"};[Poll() answer:200 json:second];Wait(^BOOL{return t.wants!=nil;});[Poll() answer:200 json:@{@"run_id":Run,@"status":@"running"}];Settle();assert(!t.wants);
+    second[@"approval"]=@{@"request_id":@"q4"};[Poll() answer:200 json:second];Wait(^BOOL{return t.wants!=nil;});
+    n=Asked.count;NSUInteger told=lines.count;[t allow:YES done:done];Next(n+1);Elsewhere();Wait(^BOOL{return lines.count==told+1;});Settle();assert(Asked.count==n+1&&t.wants&&[lines.lastObject isEqual:@"hermes.problem.notHermes"]);[t stop];assert(!t.wants);
+    [NSNotificationCenter.defaultCenter removeObserver:seen];
+}
+
+// What the Hermes page lists: whole answers and how background tasks ended, in memory only.
+static void Answers(void) {
+    TestClient *c=Fresh();TIOHermesTask *t=Ask(c,@"My secret question");NSString *lots=[@"" stringByPaddingToLength:900 withString:@"abcdefghi " startingAtIndex:0];
+    [Accept() say:Event(0,@"run.completed",@{@"output":lots})];Wait(^BOOL{return c.answers.count==1;});
+    assert(c.answers[0]==t&&[t.question isEqual:@"My secret question"]&&t.answer.full.length==899&&!t.problem&&!Kept(@"secret")&&!Kept(@"abcdefghi"));
+    // Nothing to read in these: no answer at all, and one that the wearer stopped.
+    Ask(c,@"Hello");[Last() answer:401 json:@{}];Wait(^BOOL{return !c.tasks.count;});
+    t=Ask(c,@"Hello");Server *stream=Accept();[stream say:Delta(0,@"One ")];Settle();NSUInteger n=Asked.count;[t stop];Is(Next(n+1),@"POST",Stop);[Last() answer:200 json:@{}];Wait(^BOOL{return !c.tasks.count;});assert(c.answers.count==1);
+    // In the background the end counts, with or without text.
+    t=Ask(c,@"Long");Accept();Pass(25);assert(!Kept(@"Long"));[Poll() answer:200 json:@{@"run_id":Run,@"status":@"interrupted"}];Wait(^BOOL{return c.answers.count==2;});
+    assert(c.answers[0]==t&&t.problem==TIOHermesRestarted);
+    t=Ask(c,@"Empty");Accept();Pass(25);[Poll() answer:200 json:@{@"run_id":Run,@"status":@"completed",@"output":@""}];Wait(^BOOL{return c.answers.count==3;});assert(t.problem==TIOHermesRunFailed);
+    for(int i=0;i<25;i++){Ask(c,[NSString stringWithFormat:@"Question %d",i]);[Accept() say:Event(0,@"run.completed",@{@"output":@"Yes."})];Wait(^BOOL{return !c.tasks.count;});}
+    assert(c.answers.count==25&&[c.answers[0].question isEqual:@"Question 24"]&&[c.answers[24].question isEqual:@"Question 0"]);
+    [c clearAnswers];assert(!c.answers.count);
+    // After a restart only the time is left of the question.
+    Ask(c,@"Long");Accept();Pass(25);c=Client();[c restore];assert(c.tasks.count==1&&!c.tasks[0].question&&fabs(c.tasks[0].asked.timeIntervalSinceNow)<60);
+    Ask(c,@"Hello");[Accept() say:Event(0,@"run.completed",@{@"output":@"Yes."})];Wait(^BOOL{return c.answers.count==1;});[c forgetAllWithKey:Key];assert(!c.answers.count);
+}
+
+// The notification: the first 100 characters, and nothing of what a permission is about.
+static void Notices(void) {
+    TestClient *c=Fresh();NSMutableArray<NSDictionary *> *got=[NSMutableArray new];c.notify=^(TIOHermesTask *t,unsigned what,TIOHermesProblem p){assert([t.ident isEqual:Run]);[got addObject:TIOHermesNotice(t,what,p)];};
+    TIOHermesTask *t=Ask(c,@"Long");Accept();Pass(25);
+    [Poll() answer:200 json:@{@"run_id":Run,@"status":@"waiting_for_approval",@"approval":@{@"request_id":@"q1",@"command":@"delete_mail",@"description":@"Three letters"}}];Wait(^BOOL{return got.count==1;});
+    assert([got[0] isEqual:(@{@"title":@"Hermes needs your OK",@"body":@"Open Cuckoo to see what it wants to do."})]);
+    NSString *hundred=[[@"" stringByPaddingToLength:97 withString:@"abcdefghi " startingAtIndex:0] stringByAppendingString:@"👩‍🚀yz"];
+    [Poll() answer:200 json:@{@"run_id":Run,@"status":@"completed",@"output":[hundred stringByAppendingString:@" and more"]}];Wait(^BOOL{return got.count==2;});
+    assert([got[1] isEqual:(@{@"title":@"Hermes is done",@"body":[hundred stringByAppendingString:@"…"]})]&&t.phase==TIOHermesEnded);
+    // A summary of what was not finished, or the reason.
+    Ask(c,@"Long");Accept();Pass(25);[Poll() answer:200 json:@{@"run_id":Run,@"status":@"failed",@"output":@"Two of\n\n three."}];Wait(^BOOL{return got.count==3;});
+    assert([got[2] isEqual:(@{@"title":@"Hermes didn't finish",@"body":@"Two of three."})]);
+    Ask(c,@"Long");Accept();Pass(25);[Poll() answer:404 json:@{}];Wait(^BOOL{return got.count==4;});
+    assert([got[3] isEqual:(@{@"title":@"Hermes didn't finish",@"body":@"Hermes no longer knows this task."})]);
+    Ask(c,@"Long");Accept();Pass(25);[Poll() answer:200 json:@{@"run_id":Run,@"status":@"completed",@"output":@""}];Wait(^BOOL{return got.count==5;});
+    assert([got[4] isEqual:(@{@"title":@"Hermes didn't finish",@"body":@"Hermes couldn't finish this."})]);
+    assert([TIOHermesExcerpt(hundred,100) isEqual:hundred]&&[TIOHermesExcerpt(@" a\n b ",100) isEqual:@"a b"]&&!TIOHermesExcerpt(@"",100).length);
+}
+
 int main(void) {@autoreleasepool {
+    TIOSetUILanguageOverride(@"en");
     Key=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Suite=[NSString stringWithFormat:@"org.turboio.tests.hermes.%d",getpid()];
-    Answer();Starting();Refusals();Joining();Away();Four();Stopping();Restart();OneAddress();Forgotten();TestConnection();
+    Answer();Starting();Refusals();Joining();Away();Four();Stopping();Restart();OneAddress();Forgotten();TestConnection();Permission();Answers();Notices();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:Suite];
     // Once with the real clock and timers: a start that finds no link is tried again by itself.
     Fresh();TestClient *c=[[TestClient alloc]initWithStore:Store address:^{return TIOHermesBase(Address);} key:^(NSURL *base){return Key;}];

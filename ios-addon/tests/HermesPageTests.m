@@ -64,7 +64,9 @@ static void Fresh(BOOL saved){
 
 // ---- The pages, through the table's data source and delegate
 static UINavigationController *Nav;
-static UITableViewController *Top(void){Settle();return (UITableViewController *)Nav.topViewController;}
+static UITableViewController *Top(void){   // without a window nothing appears by itself
+ Settle();UIViewController *page=Nav.topViewController;[page loadViewIfNeeded];[page beginAppearanceTransition:YES animated:NO];[page endAppearanceTransition];return (UITableViewController *)page;
+}
 static UITableViewController *Open(UIViewController *page){Nav=[[UINavigationController alloc]initWithRootViewController:page];Nav.view.frame=CGRectMake(0,0,400,900);[page loadViewIfNeeded];[page beginAppearanceTransition:YES animated:NO];[page endAppearanceTransition];return (UITableViewController *)page;}
 static UITableViewController *Page(void){return Open(TIOHermesController(Host));}
 static NSIndexPath *Find(UITableViewController *page,NSString *ident){
@@ -129,10 +131,67 @@ static void Conversation(void){
  CHECK(![Store stringForKey:@"hermesConversation"]&&[Told isEqual:([NSString stringWithFormat:@"%@|%@",T(@"hub.hermes.new"),T(@"hub.hermes.new.message")])]);
 }
 
+// ---- Tasks
+static NSString *const Run=@"run_0123456789abcdef0123456789abcdef";
+static void Stream(Web *w,NSDictionary *event){
+ [w.client URLProtocol:w didReceiveResponse:[[NSHTTPURLResponse alloc]initWithURL:w.request.URL statusCode:200 HTTPVersion:@"HTTP/1.1" headerFields:@{@"Content-Type":@"text/event-stream"}] cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+ if(!event)return;
+ NSMutableDictionary *j=[@{@"run_id":Run,@"seq":@0} mutableCopy];[j addEntriesFromDictionary:event];NSMutableData *d=[[@"data: " dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];[d appendData:[NSJSONSerialization dataWithJSONObject:j options:0 error:nil]];[d appendBytes:"\n\n" length:2];
+ [w.client URLProtocol:w didLoadData:d];Settle();
+}
+static TIOHermesTask *Ask(NSString *question,NSDictionary *event){
+ NSUInteger n=Requests.count;TIOHermesTask *t=[Host.client ask:question update:^(TIOHermesTask *task,unsigned show,TIOHermesProblem p){(void)task;(void)show;(void)p;}];CHECK(t);
+ [Next(n+1) answer:202 json:@{@"run_id":Run}];Stream(Next(n+2),event);return t;
+}
+static Web *Poll(void){NSUInteger n=Requests.count;for(int i=0;i<70&&Requests.count==n;i++)Pass(1);return Next(n+1);}
+static NSString *Footers(UITableViewController *page){NSMutableString *all=[NSMutableString new];for(NSInteger s=0;s<[page.tableView.dataSource numberOfSectionsInTableView:page.tableView];s++)[all appendFormat:@"%@|",[page.tableView.dataSource tableView:page.tableView titleForFooterInSection:s]?:@""];return all;}
+static BOOL Posts(Web *w,NSString *part){return [w.request.HTTPMethod isEqual:@"POST"]&&[w.request.URL.path hasSuffix:[NSString stringWithFormat:@"/%@/%@",Run,part]];}
+
+// A long task: on Home and on the page, its state, Stop after a question.
+static void Running(void){
+ Fresh(YES);UIViewController *home=[UIViewController new];CHECK(!TIOHermesStrips(Host.client,home).count&&!Find(Page(),@"hermes-task-0"));
+ TIOHermesTask *t=Ask(@"Look through my mail",nil);CHECK(!TIOHermesStrips(Host.client,home).count);   // still an open answer on the glasses
+ Pass(25);CHECK(t.phase==TIOHermesAway);Open(home);NSArray<TIOKitRunningItem *> *strips=TIOHermesStrips(Host.client,home);
+ CHECK(strips.count==1&&[strips[0].title isEqual:@"Hermes"]&&[strips[0].detail isEqual:([NSString stringWithFormat:@"%@ · Look through my mail",T(@"hermes.working")])]&&strips[0].end&&[strips[0].identifier isEqual:@"hub-running-hermes-0"]);
+ strips[0].open();UITableViewController *page=Top();CHECK([Says(page,@"hermes-question") isEqual:@"Look through my mail"]&&[Says(page,@"hermes-state") isEqual:([NSString stringWithFormat:@"Status|%@",T(@"hermes.working")])]&&!Find(page,@"hermes-allow")&&!Find(page,@"hermes-text"));
+ page=Page();CHECK([Says(page,@"hermes-task-0") containsString:@"Look through my mail"]&&[Says(page,@"hermes-task-0") containsString:T(@"hermes.working")]);Tap(page,@"hermes-task-0");page=Top();
+ NSUInteger n=Requests.count;strips[0].end();CHECK([Asked isEqual:([NSString stringWithFormat:@"%@|%@|%@",T(@"hermes.stop.title"),T(@"hermes.stop.message"),T(@"hermes.stop")])]);Asked=nil;Settle();CHECK(Requests.count==n);
+ Tap(page,@"hermes-stop");CHECK(Asked);Yes();Web *stop=Next(n+1);CHECK(Posts(stop,@"stop"));
+ // The open page follows by itself: no second Stop, and no End on Home.
+ CHECK([Says(page,@"hermes-state") containsString:T(@"hermes.stopping")]&&!Find(page,@"hermes-stop")&&!TIOHermesStrips(Host.client,home)[0].end&&[TIOHermesStrips(Host.client,home)[0].detail hasPrefix:T(@"hermes.stopping")]);
+ [stop answer:200 json:@{}];Settle();CHECK([Says(page,@"hermes-state") containsString:T(@"hermes.state.stopped")]&&!TIOHermesStrips(Host.client,home).count&&!Find(Page(),@"hermes-answer-0"));
+}
+
+// Permission: what Hermes wants, both lines of it, and the two answers. The page says when one did not arrive or came too late.
+static void Permission(void){
+ NSDictionary *waits=@{@"event":@"approval.request",@"request_id":@"q1",@"command":@"send_mail",@"description":@"To Anna: I'm late"};
+ Fresh(YES);UIViewController *home=[UIViewController new];TIOHermesTask *t=Ask(@"Write to Anna",waits);CHECK(t.phase==TIOHermesAway);Open(home);TIOKitRunningItem *strip=TIOHermesStrips(Host.client,home)[0];CHECK([strip.detail hasPrefix:T(@"hermes.state.needsOK")]);strip.open();
+ UITableViewController *page=Top();CHECK([Says(page,@"hermes-command") isEqual:@"send_mail"]&&[Says(page,@"hermes-detail") isEqual:@"To Anna: I'm late"]&&Find(page,@"hermes-allow")&&Find(page,@"hermes-deny")&&Find(page,@"hermes-stop"));
+ NSUInteger n=Requests.count;Tap(page,@"hermes-allow");CHECK([Footers(page) containsString:T(@"kit.sending")]);Tap(page,@"hermes-allow");Tap(page,@"hermes-deny");   // once only
+ Web *w=Next(n+1);Settle();CHECK(Requests.count==n+1&&Posts(w,@"approval")&&[[NSJSONSerialization JSONObjectWithData:w->body options:0 error:nil] isEqual:(@{@"choice":@"once",@"request_id":@"q1"})]);
+ [w answer:503 json:@{}];Settle();CHECK([Footers(page) containsString:T(@"hermes.problem.down")]&&Find(page,@"hermes-allow"));
+ Tap(page,@"hermes-allow");[Next(n+2) answer:200 json:@{}];Settle();CHECK(!Find(page,@"hermes-allow")&&!Find(page,@"hermes-command")&&[Says(page,@"hermes-state") containsString:T(@"hermes.working")]&&![Footers(page) containsString:T(@"hermes.problem.down")]);
+ // The next one, without details; refused too late.
+ [Poll() answer:200 json:@{@"run_id":Run,@"status":@"waiting_for_approval",@"approval":@{@"request_id":@"q2"}}];Settle();CHECK([Says(page,@"hermes-detail") isEqual:T(@"hermes.ok.noDetails")]&&!Find(page,@"hermes-command"));
+ n=Requests.count;Tap(page,@"hermes-deny");w=Next(n+1);CHECK([[NSJSONSerialization JSONObjectWithData:w->body options:0 error:nil][@"choice"] isEqual:@"deny"]);[w answer:409 json:@{}];Settle();CHECK([Footers(page) containsString:T(@"hermes.ok.late")]&&!Find(page,@"hermes-deny"));
+}
+
+// The last answers: the start in the list, all of it on its page, and why one is missing.
+static void Last(void){
+ Fresh(YES);NSString *lots=[[@"" stringByPaddingToLength:899 withString:@"abcdefghi " startingAtIndex:0] stringByAppendingString:@"."];Ask(@"Tell me all",@{@"event":@"run.completed",@"output":lots});
+ UITableViewController *page=Page();NSString *row=Says(page,@"hermes-answer-0");CHECK([row containsString:@"Tell me all"]&&[row containsString:@"…"]&&row.length<130);
+ Tap(page,@"hermes-answer-0");UITableViewController *one=Top();CHECK([Says(one,@"hermes-text") isEqual:lots]&&!Find(one,@"hermes-state")&&!Find(one,@"hermes-problem"));
+ Ask(@"Count to three",@{@"event":@"run.failed",@"output":@"One, two"});CHECK([Says(page,@"hermes-answer-0") containsString:@"Count to three"]&&[Says(page,@"hermes-answer-1") containsString:@"Tell me all"]);   // the list follows by itself
+ Tap(page,@"hermes-answer-0");one=Top();CHECK([Says(one,@"hermes-text") isEqual:@"One, two"]&&[Says(one,@"hermes-problem") isEqual:T(@"hermes.problem.failed")]);
+ // After a restart of the app the question is gone; the time is not.
+ Ask(@"Long",nil);Pass(25);TIOHermesClient *again=[[TestClient alloc]initWithStore:Store address:^{return TIOHermesBase(Own);} key:^(NSURL *base){(void)base;return Key;}];again.clock=Host.client.clock;again.after=Host.client.after;[again restore];
+ NSString *detail=TIOHermesStrips(again,page)[0].detail;CHECK([detail containsString:@"Task from "]&&![detail containsString:@"Long"]);
+}
+
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Key=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];
  NSString *suite=[NSString stringWithFormat:@"org.turboio.tests.hermes-page.%d",getpid()];Store=[[NSUserDefaults alloc]initWithSuiteName:suite];
- NotSetUp();Connect();Removing();Conversation();
+ NotSetUp();Connect();Removing();Conversation();Running();Permission();Last();
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
  printf("hermes-page: PASS, %u checks\n",Checks);
 }return 0;}

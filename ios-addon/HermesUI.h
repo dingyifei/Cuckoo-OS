@@ -1,7 +1,8 @@
-// The pages of Hermes: Settings › Hermes with its connection form. What they do to the assistant goes through
+// The pages of Hermes: Settings › Hermes with its connection form, the page of one task, and the strips on Home. What they do to the assistant goes through
 // the host, which Addon.m fills; the client is the assistant's own.
 #import <UIKit/UIKit.h>
 #import "HermesClient.h"
+#import "TIOKit.h"
 
 NS_ASSUME_NONNULL_BEGIN
 @interface TIOHermesHost : NSObject
@@ -15,4 +16,6 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 FOUNDATION_EXPORT UIViewController *TIOHermesController(TIOHermesHost *host);
+// One strip for each task in the background, for Home: it opens the task's page over page, and End asks before it stops.
+FOUNDATION_EXPORT NSArray<TIOKitRunningItem *> *TIOHermesStrips(TIOHermesClient *client, UIViewController *page);
 NS_ASSUME_NONNULL_END

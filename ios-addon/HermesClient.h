@@ -9,8 +9,18 @@ NS_ASSUME_NONNULL_BEGIN
 // ends the turn (TIOHermesEndsTurn), and after stop, nothing more comes.
 typedef void (^TIOHermesUpdate)(TIOHermesTask *task, unsigned show, TIOHermesProblem problem);
 
+// What -tasks, -answers or a task's wants hold has changed. The object is the client.
+FOUNDATION_EXPORT NSNotificationName const TIOHermesDidChangeNotification;
+
 // One question and its run.
 @interface TIOHermesTask : NSObject
+@property(nonatomic,readonly,nullable) NSString *question;   // in memory only: nil for a run found after a restart
+@property(nonatomic,readonly) NSDate *asked;
+@property(nonatomic,readonly,nullable) NSString *ident;      // the run id, once there is one
+@property(nonatomic,readonly) TIOHermesProblem problem;      // how it ended; TIOHermesNoProblem also while it runs or after a stop
+@property(nonatomic,readonly,nullable) TIOHermesNews *wants; // the permission Hermes waits for, with command and detail
+// Gives or refuses that permission, this once. line: the string key of what went wrong, nil when Hermes has the answer.
+- (void)allow:(BOOL)allow done:(void (^)(NSString * _Nullable line))done;
 @property(nonatomic,readonly) TIOHermesAnswer *answer;   // also filled after the turn is over
 @property(nonatomic,readonly) TIOHermesPhase phase;
 - (void)stop;                                            // the answer is not wanted any more, with or without an open turn
@@ -23,6 +33,9 @@ typedef void (^TIOHermesUpdate)(TIOHermesTask *task, unsigned show, TIOHermesPro
 // After the turn is over: the machine's Notify actions.
 @property(nonatomic,copy,nullable) void (^notify)(TIOHermesTask *task, unsigned notify, TIOHermesProblem problem);
 @property(nonatomic,readonly) NSArray<TIOHermesTask *> *tasks;   // every run that has not ended, the oldest first
+// The last 25 that ended with an answer, or in the background, the newest first. In memory only.
+@property(nonatomic,readonly) NSArray<TIOHermesTask *> *answers;
+- (void)clearAnswers;
 // nil for a question that cannot be sent: no valid address and key, or no text. update is never called from inside ask.
 - (nullable TIOHermesTask *)ask:(NSString *)question update:(TIOHermesUpdate)update;
 // Once, when the app starts: goes on with the runs that were stored. Without any it sends nothing.
@@ -39,4 +52,11 @@ typedef void (^TIOHermesUpdate)(TIOHermesTask *task, unsigned show, TIOHermesPro
 @property(nonatomic,copy) double (^clock)(void);
 @property(nonatomic,copy) void (^after)(double seconds, dispatch_block_t work);
 @end
+
+// The start of a text on one line: at most limit characters, then …
+FOUNDATION_EXPORT NSString *TIOHermesExcerpt(NSString *text, NSUInteger limit);
+// The notification for one of the machine's Notify actions: title and body, in the app's language. The first 100 characters
+// of the answer are the most it says; a permission question says nothing of what Hermes wants, since it can be read on the
+// lock screen and on the glasses.
+FOUNDATION_EXPORT NSDictionary<NSString *,NSString *> *TIOHermesNotice(TIOHermesTask *task, unsigned notify, TIOHermesProblem problem);
 NS_ASSUME_NONNULL_END
