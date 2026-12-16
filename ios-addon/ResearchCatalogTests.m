@@ -218,6 +218,10 @@ static void CheckFeatures(void) {
     for (NSDictionary *row in all) assert([TIOFeatureName(TIOHubFeatureOfKey(row[@"key"])) isEqualToString:nameOf[row[@"key"]]]);
     for (NSString *key in nameOf) assert(RowForKey(all, key) ? TIOHubFeatureOfKey(key) >= 0 : TIOHubFeatureOfKey(key) == -1);   // not in this build
     assert(TIOHubFeatureOfKey(@"unknown") == -1);
+    // The hub asks glasses it doesn't know before it opens a page that sends to them, and before no other.
+    NSSet *phoneOnly = [NSSet setWithArray:@[@"base",@"status",@"glassesLanguage",@"voice",@"noNetwork",@"todoCreate",@"todoList",@"appleAI",@"knowledge",@"webSearch",@"assistantAudio",@"alwaysOn",@"recordings",@"localTranslation",@"tray"]];
+    for (NSDictionary *row in all) {NSString *key = row[@"key"];assert(TIOHubKeyUsesGlasses(key) == (![phoneOnly containsObject:nameOf[key]] && ![key isEqualToString:@"cameraCounters"]));}
+    assert(!TIOHubKeyUsesGlasses(@"unknown"));
     // Without a row of their own: parts of other pages, and what only starts or reads.
     NSSet *without = [NSSet setWithArray:@[@"runtimeTools",@"pages",@"stayUnlocked",@"noNetwork",@"todoList",@"alwaysOn",@"listHold"]];
     for (TIOFeature f = 0; f < TIOFeatureCount; f++) assert((rowsOf[TIOFeatureName(f)] == nil) == [without containsObject:TIOFeatureName(f)]);

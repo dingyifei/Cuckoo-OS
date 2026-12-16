@@ -188,6 +188,17 @@ NSInteger TIOHubFeatureOfKey(NSString *key) {
     return -1;
 }
 
+BOOL TIOHubKeyUsesGlasses(NSString *key) {
+    if ([key isEqualToString:@"cameraCounters"]) return NO;   // numbers the phone keeps
+    switch (TIOHubFeatureOfKey(key)) {
+        case TIOFeature_flashCopy: case TIOFeature_clench: case TIOFeature_crashRecord: case TIOFeature_sensorLog: case TIOFeature_lock:
+        case TIOFeature_battery: case TIOFeature_chargeLimit: case TIOFeature_menu: case TIOFeature_display: case TIOFeature_apps:
+        case TIOFeature_camera: case TIOFeature_focus: case TIOFeature_cards: case TIOFeature_music: case TIOFeature_navigation:
+        case TIOFeature_captions: case TIOFeature_imageUpload: return YES;
+        default: return NO;   // Glasses runtime has its own tap, the language choice and the assistant work on the phone
+    }
+}
+
 NSString *TIOHubGroupTitle(TIOHubGroup group) {
     switch (group) {
         case TIOHubGroupFirmware: return TIOText(@"hub.group.firmware");

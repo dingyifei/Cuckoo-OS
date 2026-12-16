@@ -517,7 +517,9 @@ test('flat list hosts: no tiles, no gear, and only a row of the list opens',()=>
  assert.match(addon,/\n- \(BOOL\)home \{return !self\.page\.length&&!FlatHub\(\);\}\n/);assert.match(addon,/\n    if \(!TIOProtocolDevice\(\)\.length\|\|FlatHub\(\)\) return info;\n/);
  const open=addon.slice(addon.indexOf('\n- (void)openKey:(NSString *)key {'),addon.indexOf('\n- (void)chooseAnswerMode {'));
  const check=open.indexOf('\n    if (!TIOHubPageOfKey(key,TIOHostProfile())) return;\n');assert.ok(check>0);
- for(const first of ['TIOFirmwareExportController()','TIOExperimentalOTAController()','TDDiagnosticsController()','TIOWireLogController()','performKey:key'])assert.ok(open.indexOf(first)>check,first);
+ const ask=open.indexOf('\n    if (TIOHubKeyUsesGlasses(key)) {[self askBefore:^{[weak showKey:key];}];return;}\n    [self showKey:key];\n}\n');assert.ok(ask>check);
+ assert.equal(addon.split('showKey:key]').length,3);   // no way to a page around the two checks
+ for(const first of ['TIOFirmwareExportController()','TIOExperimentalOTAController()','TDDiagnosticsController()','TIOWireLogController()','performKey:key'])assert.ok(open.indexOf(first)>ask,first);
  const apple=open.indexOf('TIOAppleAIController()');assert.ok(apple<0||apple>check);
 });
 // The download-only guard depends on Load() installing the rayneonet hook on the
@@ -637,10 +639,10 @@ function checkSenders(text){
  // memory of known glasses move it.
  assert.match(text.get('ProtocolContext.m'),/\nNSString \*TIOProtocolDevice\(void\)\{return TIOGlassesOpen\(\)\?TIOProtocolConnectedDevice\(\):nil;\}\n/);
  assert.deepEqual(names(/\bTIOProtocolConnectedDevice\(/),['Addon.m','FlashDumpUI.m','GlassesVersion.m','ProtocolContext.h','ProtocolContext.m','TDPhoneBridge.m']);
- assert.deepEqual(lines(/\bTIOProtocolConnectedDevice\(/)['Addon.m'],1);assert.match(text.get('FlashDumpUI.m'),/ dump\.peer=\^NSString \*\{return [^}]*:TIOProtocolDevice\(\);\};[\s\S]* reader\.peer=\^NSString \*\{return [^}]*:TIOProtocolConnectedDevice\(\);\};/,'FlashDumpUI.m: the copy takes known glasses only');   // the hub's card; the installer reading, not the copy
+ assert.deepEqual(lines(/\bTIOProtocolConnectedDevice\(/)['Addon.m'],2);assert.match(text.get('FlashDumpUI.m'),/ dump\.peer=\^NSString \*\{return [^}]*:TIOProtocolDevice\(\);\};[\s\S]* reader\.peer=\^NSString \*\{return [^}]*:TIOProtocolConnectedDevice\(\);\};/,'FlashDumpUI.m: the copy takes known glasses only');   // the hub's card and its question; the installer reading, not the copy
  assert.deepEqual(names(/\bTIOGlassesKnown\.shared (answered|silent|known):/),['ProtocolContext.m','TDPhoneBridge.m']);
- // The tapped question passes the closed gate. Two taps start it: Glasses runtime's and the installer reading's. The session's own -ask has one caller.
- assert.deepEqual(names(/\bTDGlassesAsk\(/),['InstallerCheck.m','TDPhoneBridge.h','TDPhoneBridge.m','TDPhoneUI.m']);
+ // The tapped question passes the closed gate. Three taps start it: Glasses runtime's, the hub's and the installer reading's. The session's own -ask has one caller.
+ assert.deepEqual(names(/\bTDGlassesAsk\(/),['Addon.m','InstallerCheck.m','TDPhoneBridge.h','TDPhoneBridge.m','TDPhoneUI.m']);
  assert.deepEqual(names(/\bruntime ask\]/),['TDPhoneBridge.m','TDPhoneUI.m']);assert.match(text.get('TDPhoneUI.m'),/if\(self\.preview\)\{\(void\)\[self\.runtime ask\];return;\}/);
  assert.deepEqual(names(/\bTIOOTAFlashAuthorize\(/),['ExperimentalOTAFlash.h','ExperimentalOTAFlash.m','ExperimentalOTAUI.m']);
  // Speech is no exception (Addon.m links in no test): no stop, no new turn and no stop without a network for glasses that aren't known.

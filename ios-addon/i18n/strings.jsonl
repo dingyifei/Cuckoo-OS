@@ -2950,7 +2950,20 @@
 {"key":"ota.stop.request.noFields","en":"The last one had no fields that could be read.","zh":"最近一次请求中没有可读取的字段。"}
 {"key":"runtime.recorder.intro","en":"Shows what the glasses last answered. Nothing is asked until you tap Refresh status.","zh":"显示眼镜最近一次的回答。点按“刷新状态”之前不会询问眼镜。"}
 {"key":"runtime.recorder.footer","en":"Refresh status sends one small file to the glasses. Only glasses with Cuckoo OS firmware answer it. Do not use it while you record the original firmware or just before you flash.","zh":"“刷新状态”会向眼镜发送一个小文件，只有装有 咕咕OS 固件的眼镜才会回答。记录原厂固件期间或刷写之前请勿使用。"}
-{"key":"runtime.recorder.noAnswer","en":"No answer. Close RayNeo completely and open it again before you use Glasses firmware. The original RayNeo firmware is not expected to answer.","zh":"没有回答。使用“眼镜固件”之前，请完全关闭并重新打开 RayNeo。RayNeo 原厂固件预计不会回答。"}
+{"key":"runtime.ask.installConfirmed","en":"An install is confirmed. Start it in RayNeo, or revoke it in Glasses firmware.","zh":"已确认安装。请在 RayNeo 中开始安装，或在“眼镜固件”中撤销。"}
+{"key":"runtime.ask.installStarted","en":"An install was started. When the glasses have restarted and reconnected, close RayNeo completely and open it again, then ask.","zh":"安装已开始。眼镜重启并重新连接后，请完全关闭并重新打开 RayNeo，然后再询问。"}
+{"key":"runtime.ask.installStopped","en":"The install stopped. Close RayNeo completely and open it again, then ask.","zh":"安装已停止。请完全关闭并重新打开 RayNeo，然后再询问。"}
+{"key":"runtime.ask.noGlasses","en":"RayNeo has not reached the glasses yet. Connect them, then ask again.","zh":"RayNeo 尚未连接到眼镜。请先连接眼镜，然后再询问。"}
+{"key":"runtime.ask.notNow","en":"The glasses can't be asked right now. Try again in a moment.","zh":"暂时无法询问眼镜，请稍后再试。"}
+{"key":"runtime.ask.notDelivered","en":"The question didn't reach the glasses. Ask again.","zh":"问题未送达眼镜，请再次询问。"}
+{"key":"runtime.ask.stuck","en":"The question is still on its way. Close RayNeo completely and open it again, then ask again.","zh":"问题仍在发送中。请完全关闭并重新打开 RayNeo，然后再次询问。"}
+{"key":"runtime.ask.interrupted","en":"The question was interrupted. Keep RayNeo open and the glasses connected, then ask again.","zh":"询问已中断。请保持 RayNeo 打开、眼镜已连接，然后再次询问。"}
+{"key":"hub.ask.title","en":"Ask these glasses?","zh":"询问这副眼镜？"}
+{"key":"hub.ask.message","en":"Cuckoo OS hasn't asked these glasses yet. Ask once; after that it works by itself.","zh":"咕咕OS 尚未询问过这副眼镜。只需询问一次，之后会自动工作。"}
+{"key":"hub.ask.ask","en":"Ask these glasses","zh":"询问这副眼镜"}
+{"key":"hub.ask.without","en":"Open without the glasses","zh":"不使用眼镜，直接打开"}
+{"key":"hub.ask.card","en":"Ask these glasses once to use Cuckoo OS functions","zh":"询问一次这副眼镜，即可使用 咕咕OS 功能"}
+{"key":"hub.ask.other","en":"The glasses answered, but not with Cuckoo OS firmware.","zh":"眼镜已回答，但运行的不是 咕咕OS 固件。"}
 {"key":"ota.package.stockOnlyNote","en":"This build holds only RayNeo's firmware and no TMG, so there is no way back to Cuckoo OS in it. The recovery backup on the glasses stays TMG26's.","zh":"此安装包只含 RayNeo 原厂固件，不含 TMG，因此无法用它恢复 咕咕OS 固件。眼镜上的恢复备份仍是 TMG26 的。"}
 {"key":"ota.folder.title","en":"RayNeo's download folder","zh":"RayNeo 下载文件夹"}
 {"key":"ota.folder.unexpected","en":"Files that don't belong to this build: %@. Don't install: it would be refused. Nothing was deleted. Tap Export logs on the Wire log page, send us the log, and wait for our answer.","zh":"有不属于此安装包的文件：%@。请勿安装，安装会被拒绝。未删除任何文件。请在“通信记录”页面点“导出日志”，把日志发给我们并等待答复。"}

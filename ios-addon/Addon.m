@@ -486,6 +486,7 @@ static NSInteger ModeBeforeTestReplies;
 @property(nonatomic) NSTimer *liveTimer;
 @property(nonatomic) NSTimeInterval liveAt;
 @property(nonatomic) BOOL liveQueued,onScreen;
+@property(nonatomic) NSTimer *askTimer;   // waits for the answer of -askGlasses:
 // Home's Recordings tile: the Audio list's count from the last read (each refresh reads it again, off the main queue).
 @property(nonatomic) NSNumber *recordingFiles;
 @property(nonatomic) BOOL countingRecordings;
@@ -507,6 +508,7 @@ static NSInteger ModeBeforeTestReplies;
     info.status=connected?TIODesignStatusOk:TIODesignStatusNeutral;info.statusWord=TIOText(connected?@"hub.card.connected":@"hub.card.notConnected");
     info.opens=self.home;info.gauges=[self.page isEqual:TIOHubPageGlasses];
     // A host with the flat list asks the glasses nothing for its card, and glasses that aren't known say nothing: name and pill only.
+    if (seen&&!FlatHub()&&!TIOGlassesOpen()) info.statusLine=TIOText(@"hub.ask.card");
     if (!TIOProtocolDevice().length||FlatHub()) return info;
     NSString *lock=TIOGlassesLockHubStatus();
     if (lock.length) info.detail=[lock isEqual:TIOText(@"lock.state.off")]?TIOText(@"hub.card.lockOff"):lock;
@@ -925,16 +927,39 @@ static NSInteger ModeBeforeTestReplies;
     [self openKey:row[@"key"]];
 }
 - (void)openPage:(NSString *)page {TIOPanel *child=[[TIOPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];child.page=page;[self.navigationController pushViewController:child animated:YES];}
-- (void)openGlasses {[self openPage:TIOHubPageGlasses];}
+- (void)openGlasses {__weak typeof(self) weak=self;[self askBefore:^{[weak openPage:TIOHubPageGlasses];}];}
+// Glasses that are connected but not known yet: one question before a page that sends to them. Music, navigation, the focus timer and
+// others also work on the phone alone, so the page opens without it too.
+- (void)askBefore:(dispatch_block_t)open {
+    if (TIOGlassesOpen()||!TIOProtocolConnectedDevice().length) {open();return;}
+    __weak typeof(self) weak=self;
+    TIOChoose(self,TIOText(@"hub.ask.title"),TIOText(@"hub.ask.message"),@[TIOText(@"hub.ask.ask"),TIOText(@"hub.ask.without")],NSNotFound,nil,^(NSInteger index){if (index==0) [weak askGlasses:open];else if (index==1) open();});
+}
+// The answer opens the page, also "blocked", which names the build. Without one a notice says what to do. Leaving this page ends the wait, not the question.
+- (void)askGlasses:(dispatch_block_t)open {
+    NSString *refused=TDAskedText(TDGlassesAsk());if (refused) {TIONotice(self,TIOText(@"hub.ask.ask"),refused);return;}
+    [self.askTimer invalidate];__weak typeof(self) weak=self;
+    self.askTimer=[NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer){
+        typeof(self) me=weak;if (!me.onScreen) {[timer invalidate];return;}
+        NSString *problem=nil;if (!TIOGlassesOpen()&&!(problem=TDGlassesAskProblem())) return;   // still asking
+        [timer invalidate];if (problem) TIONotice(me,TIOText(@"hub.ask.ask"),problem);else open();
+    }];
+}
 - (void)openSettings {[self openPage:TIOHubPageSettings];}
 - (void)openKey:(NSString *)key {
     // A row whose key names a page opens that page (Developer).
     if ([TIOHubSectionsForProfile(key,TIOHostProfile()) count]) {[self openPage:key];return;}
-    UIViewController *screen=nil;
     // The download-only host never shows the TMG flash wizard, even if a stale route asks for it.
     if ([key isEqual:@"experimentalOTA"] && TIOHostProfileIsDownloadOnly(TIOHostProfile())) {TIONotice(self,TIOText(@"hub.row.experimentalOTA"),TIOText(@"fwexport.wizard.blocked"));return;}
     // Only a row this host shows opens its page, whatever asks: a row whose feature is off is not in the catalog.
     if (!TIOHubPageOfKey(key,TIOHostProfile())) return;
+    __weak typeof(self) weak=self;
+    if (TIOHubKeyUsesGlasses(key)) {[self askBefore:^{[weak showKey:key];}];return;}
+    [self showKey:key];
+}
+// What -openKey: has let through.
+- (void)showKey:(NSString *)key {
+    UIViewController *screen=nil;
 #if TIO_APPLE_AI
     if([key isEqual:@"appleAI"]){[self.navigationController pushViewController:TIOAppleAIController() animated:YES];return;}
 #endif

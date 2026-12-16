@@ -47,6 +47,8 @@ FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *pro
  * features; TIOHubFeatureOfKey is the row's feature, -1 for a key that is no row. */
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubRowsWhere(BOOL (^on)(TIOFeature feature));
 FOUNDATION_EXPORT NSInteger TIOHubFeatureOfKey(NSString *key);
+/* The row's page sends to the glasses. On glasses Cuckoo OS doesn't know yet the hub asks before it opens one (ProtocolContext.h). */
+FOUNDATION_EXPORT BOOL TIOHubKeyUsesGlasses(NSString *key);
 /* YES when the root page is one plain list: the host then has no tiles, no gear and no other page, and only the keys of that list
  * open anything. */
 FOUNDATION_EXPORT BOOL TIOHubIsFlat(NSString *profile);

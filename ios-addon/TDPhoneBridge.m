@@ -10,6 +10,7 @@
 #import "NativeNavigation.h"
 #import "MenuLayout.h"
 #import "MediaSwitch.h"
+#import "TIOLanguage.h"
 #import <objc/message.h>
 @interface TDDriver:NSObject
 @property(nonatomic,strong) TDPhoneStore *store;
@@ -125,6 +126,13 @@ TDAsked TDGlassesAsk(void){
  Follow();return [Driver.runtime ask]?TDAskedOut:TDAskedNotNow;
 }
 BOOL TDGlassesAsking(void){return Driver.runtime.pending;}
+NSString *TDAskedText(TDAsked asked){
+ switch(asked){
+  case TDAskedInstallConfirmed:return TIOText(@"runtime.ask.installConfirmed");case TDAskedInstallStarted:return TIOText(@"runtime.ask.installStarted");
+  case TDAskedInstallStopped:return TIOText(@"runtime.ask.installStopped");case TDAskedNoGlasses:return TIOText(@"runtime.ask.noGlasses");
+  case TDAskedNotNow:return TIOText(@"runtime.ask.notNow");default:return nil;}
+}
+NSString *TDGlassesAskProblem(void){return TIOGlassesOpen()||TDGlassesAsking()?nil:TDStatusEndingText(Driver.runtime.ending)?:TIOText(@"hub.ask.other");}
 TDRuntimeSession *TDGlassesSession(TDPhoneRun **run){if(run)*run=Driver.run;return Driver.runtime;}
 @interface TDDriver (TIOCaps) @end
 @implementation TDDriver (TIOCaps)

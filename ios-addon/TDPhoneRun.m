@@ -141,6 +141,11 @@ BOOL TDBackupShowsCopy(NSDictionary *b,TIOGlassesSystem system){
  if([b[@"refresh"]intValue]||system==TIOGlassesSystem10722)return NO;
  return system==TIOGlassesSystemOld||([b[@"flags"]unsignedIntValue]&(TD_BK_ADOPT_OWED|TD_BK_ADOPTING));
 }
+NSString *TDStatusEndingText(TDStatusEnding ending){
+ switch(ending){
+  case TDStatusSilent:return TIOText(@"ota.look.silent");case TDStatusNotDelivered:return TIOText(@"runtime.ask.notDelivered");
+  case TDStatusStuck:return TIOText(@"runtime.ask.stuck");case TDStatusInterrupted:return TIOText(@"runtime.ask.interrupted");default:return nil;}
+}
 NSString *TDReadTime(NSDate *at){return [NSDateFormatter localizedStringFromDate:at dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle];}
 NSString *TDFirmwareShown(NSString *label){return [label isEqual:@"TMG6"]?[NSString stringWithFormat:TIOText(/*i18n:id*/@"tmg4.runtime.orNewer"),label]:label;}
 NSString *TDSpareBluetoothText(NSDictionary *status){
@@ -158,7 +163,7 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
     while a question was out, so its answer is from before. */
  NSDictionary *_backup;NSDate *_answerAt;BOOL _spare,_answerCurrent,_linkLost;
  /* The open or last status question: how it ended, whether its file arrived, whether the owner tapped for it. */
- TDStatusEnding _ending;BOOL _delivered,_tapped;
+ TDStatusEnding _ending;BOOL _delivered,_tapped;NSDictionary *_identity;   /* firmware label and build of the last answer, "blocked" too */
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(NSTimeInterval(^)(void))clock send:(BOOL(^)(TDCommand))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_clock=[clock copy];_send=[send copy];_peer=[peer()copy]?:@"";_state=@"idle";_sample=_calibration=@{};}return self;
@@ -174,7 +179,7 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
  _state=measuring?@"canceled":_sampleAt>0&&[_peer isEqual:_peerNow()]?@"unavailable":@"idle";
  BOOL asked=_pending&&_command.op==TDQ_STATUS;
  _pending=NO;_finishRequested=_cancelRequested=NO;_estimate=nil;_calibration=@{};_epoch++;_answerCurrent=NO;
- if(![_peer isEqual:_peerNow()]){_holdsLease=NO;_startDeliveryUncertain=NO;_sample=@{};_sampleAt=0;_backup=nil;_answerAt=nil;_spare=NO;_ending=TDStatusNotEnded;asked=NO;}   /* other glasses: nothing was asked of them */
+ if(![_peer isEqual:_peerNow()]){_holdsLease=NO;_startDeliveryUncertain=NO;_sample=_identity=@{};_sampleAt=0;_backup=nil;_answerAt=nil;_spare=NO;_ending=TDStatusNotEnded;asked=NO;}   /* other glasses: nothing was asked of them */
  if(asked)[self end:TDStatusInterrupted build:nil];
 }
 - (void)linkChanged:(BOOL)down{_answerCurrent=NO;if(down)_linkLost=YES;}
@@ -228,7 +233,7 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 }
 - (NSDictionary *)status{
  [self poll];NSTimeInterval age=_sampleAt?_clock()-_sampleAt:-1;
- return @{@"state":_state,@"sample":_sample?:@{},@"backup":[self backupAnswer],@"spare":[self spareAnswer],@"calibration":_calibration?:@{},@"estimate":_estimate?:NSNull.null,@"pending":@(_pending),@"fileBusy":@(_fileBusy),@"holdsLease":@(_holdsLease),@"sampleAge":@(age>=0?age:-1)};
+ return @{@"state":_state,@"sample":_sample?:@{},@"identity":_identity?:@{},@"backup":[self backupAnswer],@"spare":[self spareAnswer],@"calibration":_calibration?:@{},@"estimate":_estimate?:NSNull.null,@"pending":@(_pending),@"fileBusy":@(_fileBusy),@"holdsLease":@(_holdsLease),@"sampleAge":@(age>=0?age:-1)};
 }
 - (BOOL)query{return (!_open||_open())&&[self question:NO];}
 - (BOOL)ask{[self poll];if(_pending&&_command.op==TDQ_STATUS){_tapped=YES;return YES;}return [self question:YES];}
@@ -265,5 +270,5 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
  if(command.op==TDQ_STATUS)[self answered:&s];[self pumpFinish];return YES;
 }
 /* The gate may open here, so the sample is already in place. */
-- (void)answered:(const TDSample *)s{[self end:TDStatusAnswered build:_linkLost?nil:BuildHex(s)];}
+- (void)answered:(const TDSample *)s{NSDictionary *all=RuntimeSample(s);_identity=@{@"firmware":all[@"firmware"],@"build":all[@"build"]};[self end:TDStatusAnswered build:_linkLost?nil:BuildHex(s)];}
 @end

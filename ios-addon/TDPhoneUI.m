@@ -6,6 +6,7 @@
 #import "GlassesVersion.h"
 #import "FeatureList.h"
 #import "TDPhoneBridge.h"
+#import "ProtocolContext.h"
 #include "knob_calibration.h"
 #include "backup_word.h"
 /* The wheel step setting moved to Glasses › Menu and wheel (MenuLayoutUI.m); this page keeps the measurements. */
@@ -14,6 +15,7 @@
 @property(nonatomic,strong) TDRuntimeSession *runtime;
 @property(nonatomic) BOOL preview;
 @property(nonatomic) BOOL statusOnly;
+@property(nonatomic,copy) NSString *refused; /* why the last tap sent no question, until one goes out */
 @property(nonatomic,strong) NSTimer *timer;
 @property(nonatomic,strong) UILabel *intro;
 @property(nonatomic) TIOGlassesSystem infoSystem; /* the Strix OS the page's (i) was written for */
@@ -31,7 +33,7 @@ static NSArray *Rows(void){return @[
 static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key);NSString *value=[[NSString alloc]initWithFormat:TIOText(key) arguments:args];va_end(args);return value;}
 @implementation TDPanel
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.diagnosticsRuntime");
- if(!self.statusOnly)self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share)];
+ [self shareButton];
  self.infoSystem=self.system;[self attachInfo];
  UILabel *intro=[[UILabel alloc]initWithFrame:CGRectMake(20,0,320,130)];intro.numberOfLines=0;intro.font=TIODesignFont(TIODesignTextStyleFootnote);intro.adjustsFontForContentSizeCategory=YES;intro.textColor=TIODesignColor(TIODesignColorLabelSecondary);
  self.intro=intro;[self updateIntro];
@@ -46,10 +48,12 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
  title.textColor=look[NSForegroundColorAttributeName]?:TIODesignColor(TIODesignColorLabel);
  title.adjustsFontSizeToFitWidth=YES;title.minimumScaleFactor=.8;title.accessibilityTraits=UIAccessibilityTraitHeader;self.navigationItem.titleView=title;
 }
-/* Without features the line on top says that nothing is asked before the tap, and after a question without an answer what to do:
- * the question's file may still be under way, and the wizard stays closed until it is done or the app was restarted. */
+- (void)shareButton{self.navigationItem.rightBarButtonItem=self.statusOnly?nil:[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share)];}
+/* Where Cuckoo OS asks first, the line on top says that nothing is asked before the tap, and after a question without an answer, or a
+ * tap that sent none, what to do. */
 - (void)updateIntro{
- NSString *text=!self.statusOnly?TIOText(@"tmg4.runtime.intro"):self.runtime.unanswered?TIOText(@"runtime.recorder.noAnswer"):TIOText(@"runtime.recorder.intro");
+ NSString *problem=self.refused;if(!problem&&(self.statusOnly||TIOHostAsksFirst()))problem=TDStatusEndingText(self.runtime.ending);
+ NSString *text=problem?:TIOText(self.statusOnly?@"runtime.recorder.intro":@"tmg4.runtime.intro");
  if([text isEqual:self.intro.text])return;self.intro.text=text;[self.view setNeedsLayout];
 }
 /* The sections on screen, as TDSection values. */
@@ -61,7 +65,7 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 /* The page may be older than the glasses: opened before RayNeo reached them, or with the other pair. It shows the ones it asked. */
 - (void)ask{
  if(self.preview){(void)[self.runtime ask];return;}
- TDPhoneRun *run=nil;(void)TDGlassesAsk();TDRuntimeSession *runtime=TDGlassesSession(&run);if(runtime){self.runtime=runtime;self.run=run;}
+ TDPhoneRun *run=nil;self.refused=TDAskedText(TDGlassesAsk());TDRuntimeSession *runtime=TDGlassesSession(&run);if(runtime){self.runtime=runtime;self.run=run;}[self refresh];
 }
 - (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.timer invalidate];self.timer=nil;[self.run checkpoint];}
 - (void)attachInfo{
@@ -71,7 +75,10 @@ static NSString *RuntimeFormat(NSString *key,...){va_list args;va_start(args,key
 }
 /* The canned glasses of the preview run 1.0.6.11. */
 - (TIOGlassesSystem)system{return self.preview?TIOGlassesSystemOld:TIOGlassesSystemNow();}
-- (void)refresh{[self.run poll];[self.runtime poll];TIOGlassesSystem system=self.system;if(system!=self.infoSystem){self.infoSystem=system;[self attachInfo];}[self updateIntro];[self.tableView reloadData];}
+- (void)refresh{[self.run poll];[self.runtime poll];
+ /* The short page becomes the whole one when its answer makes the glasses known, and the other way round. */
+ BOOL only=!TIOFeatureOn(TIOFeature_runtimeTools)||!TIOGlassesOpen();if(!self.preview&&only!=self.statusOnly){self.statusOnly=only;[self shareButton];}
+ TIOGlassesSystem system=self.system;if(system!=self.infoSystem){self.infoSystem=system;[self attachInfo];}[self updateIntro];[self.tableView reloadData];}
 static NSString *Value(id value){return !value||value==NSNull.null?TIOText(@"未测"):[value description];}
 static NSString *Bytes(id value){return !value||value==NSNull.null?TIOText(@"未测"):[NSByteCountFormatter stringFromByteCount:[value longLongValue] countStyle:NSByteCountFormatterCountStyleMemory];}
 static NSString *RuntimeState(NSString *state){return TIOText([@"tmg4.runtime.state." stringByAppendingString:state?:@"idle"]);}
@@ -147,10 +154,10 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)p{
  (void)tableView;p=[self place:p];UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.selectionStyle=UITableViewCellSelectionStyleNone;c.detailTextLabel.textColor=UIColor.secondaryLabelColor;c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
- NSDictionary *status=self.runtime.status,*sample=status[@"sample"],*cal=status[@"calibration"];
+ NSDictionary *status=self.runtime.status,*sample=status[@"sample"],*identity=status[@"identity"],*cal=status[@"calibration"];
  if(p.section==TDSectionStatus){
   if(p.row==0){c.textLabel.text=TIOText(@"tmg4.runtime.refresh");c.detailTextLabel.text=RuntimeState(status[@"state"]);c.accessibilityIdentifier=@"runtime-refresh";c.userInteractionEnabled=![status[@"pending"]boolValue]&&![status[@"fileBusy"]boolValue];c.textLabel.textColor=c.userInteractionEnabled?TIODesignColor(TIODesignColorAccent):TIODesignColor(TIODesignColorLabelTertiary);c.accessibilityTraits=UIAccessibilityTraitButton|(c.userInteractionEnabled?0:UIAccessibilityTraitNotEnabled);c.selectionStyle=UITableViewCellSelectionStyleDefault;}
-  else if(p.row==1){c.textLabel.text=TIOText(@"tmg4.runtime.identity");c.detailTextLabel.text=sample.count?[NSString stringWithFormat:@"%@\n%@",TDFirmwareShown(sample[@"firmware"]),sample[@"build"]]:TIOText(@"未测");c.detailTextLabel.font=TIODesignMonospacedDigitFont(TIODesignTextStyleCaption);c.detailTextLabel.adjustsFontForContentSizeCategory=YES;c.detailTextLabel.lineBreakMode=NSLineBreakByCharWrapping;}
+  else if(p.row==1){c.textLabel.text=TIOText(@"tmg4.runtime.identity");c.detailTextLabel.text=identity.count?[NSString stringWithFormat:@"%@\n%@",TDFirmwareShown(identity[@"firmware"]),identity[@"build"]]:TIOText(@"未测");c.detailTextLabel.font=TIODesignMonospacedDigitFont(TIODesignTextStyleCaption);c.detailTextLabel.adjustsFontForContentSizeCategory=YES;c.detailTextLabel.lineBreakMode=NSLineBreakByCharWrapping;}
   else if(p.row==2){c.textLabel.text=TIOText(@"tmg4.runtime.caps");c.detailTextLabel.text=sample[@"caps"]?RuntimeFormat(/*i18n:id*/@"tmg4.runtime.caps.format",[sample[@"caps"]unsignedIntValue]):TIOText(@"未测");}
   else if(p.row==3){c.textLabel.text=TIOText(@"tmg4.runtime.nand");BOOL known=[sample[@"nand_total"]isKindOfClass:NSNumber.class]||[sample[@"nand_available"]isKindOfClass:NSNumber.class];c.detailTextLabel.text=known?RuntimeFormat(/*i18n:id*/@"tmg4.runtime.nand.format",Bytes(sample[@"nand_total"]),Bytes(sample[@"nand_available"])):TIOText(@"未测");}
   else if(p.row==4){c.textLabel.text=TIOText(@"tmg4.runtime.language");id language=sample[@"language"],source=sample[@"language_source"];if(!language||language==NSNull.null)c.detailTextLabel.text=TIOText(@"未测");else c.detailTextLabel.text=[NSString stringWithFormat:@"%@ · %@",TIOText([language intValue]?@"tmg4.runtime.lang.zh":@"tmg4.runtime.lang.en"),TIOText([source intValue]==2?@"tmg4.runtime.saved":@"tmg4.runtime.default")];}
@@ -207,12 +214,13 @@ UIViewController *TDPhoneController(TDPhoneRun *run,TDRuntimeSession *runtime,BO
  * is absent) and backup-unchecked (no answer yet); backup-verified, backup-running and backup-previous, from glasses that send a state; backup-older and spare-bluetooth-older (those two, after a link drop); recorder (the
  * 1.0.37 host, before the first tap) and recorder-unanswered (after a question that got no answer). The codec is the real one; only the glasses are simulated. The wheel step fixtures are on the Menu and wheel page (TIOMenuLayoutPreviewController). */
 UIViewController *TDPhonePreviewController(NSString *fixture){
- __block TKState knob={0};__block __weak TDRuntimeSession *weak=nil;BOOL unavailable=[fixture isEqual:@"unavailable"];__block BOOL answered=NO;
- TDRuntimeSession *runtime=[[TDRuntimeSession alloc]initWithPeer:^{return @"preview-runtime";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(TDCommand q){
+ __block TKState knob={0};__block __weak TDRuntimeSession *weak=nil;BOOL unavailable=[fixture isEqual:@"unavailable"];__block BOOL answered=NO;__block NSTimeInterval later=0;
+ TDRuntimeSession *runtime=[[TDRuntimeSession alloc]initWithPeer:^{return @"preview-runtime";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime+later;} send:^BOOL(TDCommand q){
   weak.fileBusy=YES;if(q.op==TDQ_KNOB_START)knob=(TKState){.window=q.session,.sequence=q.sequence,.start_sequence=q.sequence,.state=TK_ACTIVE,.lease_ms=30000,.elapsed=800,.samples=4,.net=2400,.absolute=2400};
   else if(q.op==TDQ_KNOB_STOP){knob.state=TK_FINISHED;knob.sequence=q.sequence;knob.elapsed=2000;knob.samples=8;knob.net=4800;knob.absolute=4800;}
   TDSample s={.build=TD_BUILD_TMG4,.kind=q.op==TDQ_STATUS?TD_STATUS:TD_CALIBRATION,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_ALL,.detent=TK_DETENT_LEGACY};memset(s.build_sha,0x44,32);
-  if([fixture isEqual:@"recorder-unanswered"]||([fixture hasSuffix:@"-older"]&&answered)){weak.fileBusy=NO;return NO;}
+  if([fixture isEqual:@"recorder-unanswered"]){weak.fileBusy=NO;return YES;}   // the file arrives, no answer
+  if(([fixture hasSuffix:@"-older"]&&answered)){weak.fileBusy=NO;return NO;}
   answered=YES;
   if([fixture isEqual:@"backup-unchecked"]){weak.fileBusy=NO;return NO;}
   if([fixture hasPrefix:@"backup"]||[fixture hasPrefix:@"spare-bluetooth"]){
@@ -229,7 +237,7 @@ UIViewController *TDPhonePreviewController(NSString *fixture){
   uint8_t raw[TD_WIRE_BYTES];if(!td_encode(&s,raw,sizeof raw)){weak.fileBusy=NO;return NO;}[weak receive:[NSData dataWithBytes:raw length:sizeof raw] device:@"preview-runtime"];weak.fileBusy=NO;return YES;
  }];weak=runtime;
  if([fixture hasSuffix:@"-older"]){[runtime query];[runtime linkChanged:YES];}
- if([fixture isEqual:@"recorder-unanswered"])[runtime query];
+ if([fixture isEqual:@"recorder-unanswered"]){[runtime ask];[runtime fileDelivered];later=TDAnswerSeconds+1;[runtime poll];}
  if([fixture isEqual:@"completed"]||[fixture isEqual:@"active"]){[runtime beginCalibration];if([fixture isEqual:@"completed"])[runtime finishCalibration];}
  TDPhoneStore *store=[[TDPhoneStore alloc]initWithBuild:TD_BUILD_TMG4 device:@"preview-runtime"];
  NSURL *root=[NSURL fileURLWithPath:[NSTemporaryDirectory()stringByAppendingPathComponent:@"TurboRuntimePreviewReports"] isDirectory:YES];TDPhoneRun *run=[[TDPhoneRun alloc]initWithStore:store root:root clock:^{return NSProcessInfo.processInfo.systemUptime;} sendStart:^BOOL(uint32_t sid,uint32_t lease){(void)sid;(void)lease;return NO;} sendStop:^{}];

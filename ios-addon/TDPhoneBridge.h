@@ -28,6 +28,9 @@ typedef NS_ENUM(NSInteger,TDAsked){
 };
 TDAsked TDGlassesAsk(void);
 BOOL TDGlassesAsking(void);   /* a question is out */
+NSString *TDAskedText(TDAsked asked);   /* why no question went out, nil when one did */
+/* Once the question is over: what to tell the owner when the glasses still aren't known. nil while it is out and when they are. */
+NSString *TDGlassesAskProblem(void);
 /* The session and run of the glasses last asked or shown; nil before. */
 TDRuntimeSession *TDGlassesSession(TDPhoneRun **run);
 /* The firmware label of the connected glasses from their last status sample ("TMG6" covers TMG6 and TMG7), nil when unknown. */

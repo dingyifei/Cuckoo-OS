@@ -57,14 +57,16 @@ static void Gates(void){
  CHECK(Calls.count==0&&!TDGlassesCapsRefresh()&&Calls.count==0&&TDDiagnosticsPauseForOTA()&&Headers().count==3);
  // 1. One tap, one file. The answer opens the gate, features may then ask by themselves, and a new page has every part and asks nothing.
  Tap(0,0);CHECK(Calls.count==1&&Last().op==TDQ_STATUS&&!TIOGlassesOpen());FileDone();Answer(0);CHECK(TIOGlassesOpen()&&InMemory()&&TDGlassesCaps());
+ Refresh();CHECK(Headers().count==6&&Page.navigationItem.rightBarButtonItem&&Calls.count==1);   // the same page, now whole
  [Page viewWillDisappear:NO];Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(0.1);CHECK(Headers().count==6&&Calls.count==1);
  CHECK(TDGlassesCapsRefresh()&&Calls.count==2);FileDone();Answer(0);CHECK(TIOGlassesOpen());
  // 2. The entry goes: the features see no glasses at once, and calibration and collection go out no more. The page still shows the status.
  Known(NO);CHECK(!TIOGlassesOpen()&&!TDGlassesCaps()&&!TDGlassesBuild()&&TDGlassesBackupLook()&&!TDGlassesCapsRefresh()&&![session() beginCalibration]&&Calls.count==2&&TDDiagnosticsPauseForOTA());
  // 3. "Blocked" opens it: it names the build.
- CHECK(TDGlassesAsk()==TDAskedOut&&Calls.count==3);FileDone();Result=TK_BLOCKED;Answer(0);Result=TK_OK;CHECK(TIOGlassesOpen()&&InMemory());
+ BuildByte=0x55;CHECK(TDGlassesAsk()==TDAskedOut&&Calls.count==3&&!TDGlassesAskProblem());FileDone();Result=TK_BLOCKED;Answer(0);Result=TK_OK;BuildByte=0x44;CHECK(TIOGlassesOpen()&&InMemory()&&!TDGlassesAskProblem());
+ Refresh();CHECK([Cell(0,0).detailTextLabel.text isEqual:TIOText(@"tmg4.runtime.state.blocked")]&&[Cell(0,1).detailTextLabel.text containsString:@"5555"]);
  // 4. A build of zeros is not ours: it closes the gate, and opens none.
- BuildByte=0;CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen()&&!InMemory());
+ BuildByte=0;CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen()&&!InMemory()&&[TDGlassesAskProblem() isEqual:TIOText(@"hub.ask.other")]);
  CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen());BuildByte=0x44;
  // 5. An answer to an older question opens nothing.
  Asked=Last();CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen()&&session().pending);Asked=(TDCommand){0};Answer(0);CHECK(TIOGlassesOpen());
@@ -79,7 +81,7 @@ static void Gates(void){
  Spin(2.2);CHECK(session().ending==TDStatusSilent&&!TIOGlassesOpen()&&!InMemory());
  // 8. While an install is confirmed, started or stopped no question goes out, and the caller learns which it is.
  calls=Calls.count;const TDAsked stages[]={TDAskedInstallConfirmed,TDAskedInstallStarted,TDAskedInstallStopped};
- for(Stage=1;Stage<=3;Stage++)CHECK(TDGlassesAsk()==stages[Stage-1]&&Calls.count==calls);Stage=0;
+ for(Stage=1;Stage<=3;Stage++){CHECK(TDGlassesAsk()==stages[Stage-1]&&Calls.count==calls);Tap(0,0);CHECK(Calls.count==calls&&[Intro() isEqual:TDAskedText(stages[Stage-1])]);}Stage=0;
  // 9. The page was opened with one pair, RayNeo goes on to another: the tap asks the new one, and the page shows its answer.
  TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});CHECK(TDGlassesAsk()==TDAskedNoGlasses);
  Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];StockConnects();Tap(0,0);CHECK(Calls.count==calls+1&&[Page valueForKey:@"runtime"]==session());
@@ -124,10 +126,10 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(Calls.count==1&&TDDiagnosticsPauseForOTA());
  // 5. Glasses with the original firmware: the file arrives, no answer within 3 s. The page says what to do before the wizard.
  Tap(0,0);CHECK(Calls.count==2&&Last().op==TDQ_STATUS&&[Intro() isEqual:TIOText(@"runtime.recorder.intro")]);
- FileDone();Spin(4.2);CHECK(Calls.count==2&&runtime.unanswered&&runtime.ending==TDStatusSilent&&[Intro() isEqual:TIOText(@"runtime.recorder.noAnswer")]&&[Intro() containsString:@"Close RayNeo completely"]);
+ FileDone();Spin(4.2);CHECK(Calls.count==2&&runtime.unanswered&&runtime.ending==TDStatusSilent&&[Intro() isEqual:TIOText(@"ota.look.silent")]);
  CHECK(TDDiagnosticsPauseForOTA());   // the file is through, so nothing holds the wizard back
  // 6. The page goes and comes back: nothing is asked, the advice is still there.
  [Page viewWillDisappear:NO];Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(1.2);
- CHECK(Calls.count==2&&[Intro() isEqual:TIOText(@"runtime.recorder.noAnswer")]);
+ CHECK(Calls.count==2&&[Intro() isEqual:TIOText(@"ota.look.silent")]);
  printf("PASS: features off: 0 calls on opening, one per tap, the status question alone (%u checks)\n",Checks);
 }return 0;}

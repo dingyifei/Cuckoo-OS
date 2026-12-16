@@ -53,6 +53,8 @@ typedef NS_ENUM(NSInteger,TDStatusEnding){
  TDStatusStuck,        /* no end of the file in time, or RayNeo did not accept it */
  TDStatusInterrupted,  /* the app left the front, the link went down, other glasses, or nothing was sent */
 };
+/* What to do after an ending without an answer; nil for the other two. */
+NSString *TDStatusEndingText(TDStatusEnding ending);
 @interface TDRuntimeSession:NSObject
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(NSTimeInterval(^)(void))clock send:(BOOL(^)(TDCommand))send;
 /* The automatic question: refused while `open` says no. */
@@ -115,5 +117,6 @@ typedef NS_ENUM(NSInteger,TDStatusEnding){
 @property(nonatomic,readonly) BOOL pending,holdsLease;
 /* The last status question got no answer, whatever the ending. NO before the first question, while one is out and after an answer. */
 @property(nonatomic,readonly) BOOL unanswered;
+/* "sample": the last whole answer. "identity": firmware label and build of the last answer, also of one that refused ("blocked"). */
 @property(nonatomic,readonly) NSDictionary *status;
 @end
