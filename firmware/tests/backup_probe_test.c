@@ -86,9 +86,15 @@ int main(void){
  seed();drop("/mnt/nand_ota/nuttx_bth.bin");w=probe();assert(w.present==6&&w.missing==1);expect(TD_BACKUP_INCOMPLETE,TD_BKR_MEMBER_MISSING,"bth missing");
  seed();find("/mnt/nand_ota/nuttx_ap.bin")->data=stamped;w=probe();assert(w.failed==1);expect(TD_BACKUP_INCOMPLETE,TD_BKR_MEMBER_FAILS,"ap stamped");
  seed();find("/mnt/nand_ota/nuttx_apc1.bin")->len=3;expect(TD_BACKUP_INCOMPLETE,TD_BKR_MEMBER_FAILS,"apc1 head short");
- seed();find("/mnt/nand_ota/nuttx_bth.bin")->size=0x180001;expect(TD_BACKUP_INCOMPLETE,TD_BKR_MEMBER_FAILS,"bth over its window");
- seed();find("/mnt/nand_ota/nuttx_bth.bin")->size=0x180000;expect(TD_BACKUP_COMPLETE,TD_BKR_NONE,"bth at its window");
- seed();find("/mnt/nand_ota/smf.json")->size=0x8001;expect(TD_BACKUP_INCOMPLETE,TD_BKR_MEMBER_FAILS,"smf over its window");
+ /* Every size limit of the installer, written out here and not taken from backup_probe.c: usable at the limit, not one byte over. */
+ static const struct {const char *path;uint32_t limit;} limits[]={
+  {"/mnt/nand_ota/nuttx_ap.bin",0x9f0000},{"/mnt/nand_ota/nuttx_apc1.bin",0x200000},{"/mnt/nand_ota/nuttx_audio.bin",0x1d0000},{"/mnt/nand_ota/nuttx_bth.bin",0x180000},
+  {"/mnt/nand_ota/nuttx_ota.bin",0xa0000},{"/mnt/nand_ota/smf.json",0x8000},{"/mnt/nand_ota/pil_algo_vad_demo.dll",0xf3000}};
+ seed();assert(sizeof limits/sizeof *limits==probe().members);   /* none of the members is left out */
+ for(unsigned i=0;i<sizeof limits/sizeof *limits;i++){
+  char what[96];snprintf(what,sizeof what,"%s at its limit",limits[i].path);seed();find(limits[i].path)->size=limits[i].limit;expect(TD_BACKUP_COMPLETE,TD_BKR_NONE,what);
+  snprintf(what,sizeof what,"%s one byte over its limit",limits[i].path);seed();find(limits[i].path)->size=limits[i].limit+1;expect(TD_BACKUP_INCOMPLETE,TD_BKR_MEMBER_FAILS,what);
+ }
  seed();find("/mnt/nand_ota/nuttx_audio.bin")->data=stamped;expect(TD_BACKUP_COMPLETE,TD_BKR_NONE,"audio has no start-word check");
  seed();find("/mnt/nand_ota/nuttx_audio.bin")->size=0;expect(TD_BACKUP_CANNOT_TELL,TD_BKR_UNSURE,"empty member");
  seed();find("/mnt/nand_ota/nuttx_ota.bin")->err=-5;expect(TD_BACKUP_CANNOT_TELL,TD_BKR_UNSURE,"member stat error");
