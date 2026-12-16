@@ -415,7 +415,7 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
   if(once)[link limitOnce:q.target flags:q.flags done:ended];else [link limit:q.target flags:q.flags done:ended];
 }
 /* An accepted unlock: at most one status question and one LIMIT, both bounded here. Asked directly, not through arm:,
-   whose retries, resyncs and 30 s tries stay as they are. */
+   whose resyncs and 30 s tries stay as they are. */
 - (void)unlocked{
  NSUInteger mine=++_unlockEpoch;NSString *peer=_link.currentPeer;
  if(!peer.length||![self unlockOwes])return;
@@ -506,8 +506,8 @@ TIOBatteryLevels TIOBatteryCardLevelsForLine(TIOBatteryLink *l,BOOL replaced){
 - (void)noteDevice{_lastPeer=_link.currentPeer;}
 /* A fast re-arm, counted: the link-up itself, the same id back and refusals share 3 per link-up or connection, then
    armLater (30 s, at most 10). While every reply is refused or missing, a link-up sends at most 52 LIMITs (3 chains of
-   up to 4, 2 s apart, then 10 of 4, 30 s apart). An accepted unlock sends one and gives only the 3 fast chains back. A matching reply resets the fast count, so otherwise the bound is
-   one re-arm per refusal, at least 2 s after it. */
+   up to 4, 2 s apart, then 10 of 4, 30 s apart). An accepted unlock sends one and gives only the 3 fast chains back. A
+   matching reply resets the fast count, so otherwise the bound is one re-arm per refusal, at least 2 s after it. */
 - (void)arm:(NSTimeInterval)after{if(!_setting.chosen)return;if(_refusedArms<3){_refusedArms++;[self scheduleArm:after];}else [self armLater];}
 /* A device id set. Another id: new glasses, the counters start again and the setting is sent (as before). The same id
    back (the stock app's disconnect call cleared it with no notification, and the link may have come up before it

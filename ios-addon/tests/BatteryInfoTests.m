@@ -1119,6 +1119,12 @@ static void AfterUnlock(void){@autoreleasepool{
    printf("unlock with all tries used up, refused, then return %u to the app: commands %u\n",i+1,Limits(f,80)-had);assert(Limits(f,80)-had==(i<3?4:0)&&armer.pending);}
   [armer unlocked];while([later runOne]){}f->g.blocked=NO;[armer arm:2];while([later runOne]){}
   assert(Limits(f,80)==15&&f->g.hold.limit.target==80&&!armer.pending);}
+ /* An unlock doesn't end the 30 s pause between two resyncs: an answer with another level right after it schedules nothing. */
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];TIOChargeLimitSetting *st=ChosenSetting(suite,80);uint16_t other[TBA_WORDS]={0};other[TBL_W_TARGET]=60;
+  TIOChargeLimitArmer *armer=[[TIOChargeLimitArmer alloc]initWithLink:f.link setting:st whenIdle:^(dispatch_block_t b){b();} after:later.after capsRefresh:^BOOL{return YES;} changed:nil];
+  f.link.limitAnswered=^(const uint16_t *words){[armer answered:words];};
+  [armer answered:other];assert(later.blocks.count==1);while([later runOne]){}assert(!armer.pending);
+  [armer unlocked];while([later runOne]){}NSUInteger n=later.delays.count;[armer answered:other];assert(armer.pending&&later.delays.count==n);}
 }}
 int main(void){@autoreleasepool{signal(SIGABRT,FailedCheck);AfterUnlock();ReviewedArms();NextArms();
  Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardReplaced();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();
