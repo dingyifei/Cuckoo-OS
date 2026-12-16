@@ -13,7 +13,7 @@ C38 carries two firmware packages. You pick one in the wizard: TMG25, or stock S
 | TMG25 (selected at every launch) | `StrixOS-1.0.6.11-CuckooOS-TMG25-CANDIDATE-NOT-APPROVED.zip` | `aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7` |
 | Stock 1.0.6.11 | `Strix-OS-1.0.6.11-members-canonical.zip` | in [RELEASE.md](RELEASE.md#previous-release-c37--tmg24) |
 
-**[PENDING P1: released on (date), with the tags `app/c38` and `fw/tmg25`. Until this is filled in, the pair is a candidate: do not flash it.]**
+C38 + TMG25 was released on 2026-12-15, with the tags `app/c38` and `fw/tmg25`.
 
 The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#current-release-c38--tmg25) and the `c38` entry in `releases.json` at the tag `app/c38`. C38 carries both, so there is nothing to fetch from anywhere else. C38 cannot flash TMG24 or older ([Going back](#going-back)).
 
@@ -112,7 +112,7 @@ The lock record stays on the glasses through a flash, stock included. If you wan
 
 ## Confirmed on a device
 
-- **[PENDING P4: the owner's flash of TMG25 from C38, its date and result.]**
+- **2026-12-15, C38 + TMG25.** The owner flashed TMG25 (`aadba870…`) from the released C38 IPA, installed the same day. On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported.
 - The flash steps worked for every firmware release from TMG15 to TMG24. The dated list is in this file at the tag `app/c37`.
 - The update also completes with the glasses locked (2026-11-23).
 

@@ -6,7 +6,9 @@ This file is the single release record. The full hashes of the released firmware
 
 ## Current release: C38 + TMG25
 
-**[PENDING P1: the owner's release instruction in their own words, its date, and the tags `app/c38` and `fw/tmg25` on their build commits. Until this is filled in, the pair is a candidate and not approved for any device.]**
+Released on the owner's instruction of 2026-12-15: "it is okay to push".
+
+The C38 IPA (wire log, `4a7bfb15…`) was installed over the existing app on the owner's phone on 2026-12-15 at 11:24 PST by the manager session, on the owner's word. The owner flashed TMG25 from it the same day. On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported. The tags `app/c38` and `fw/tmg25` are on the build commit `f21f9249`.
 
 C38 carries two packages, TMG25 and stock 1.0.6.11. **C38 cannot flash TMG24:** going back to TMG24 means installing C37 first, then flashing TMG24 from it. C36 and older refuse TMG25's status, as they refuse TMG24's (caps bit 15). The previous release, C37 + TMG24, is the way back.
 
@@ -23,7 +25,7 @@ C38 is C37 with:
 - **Keys on the glasses for any app.** C38 sends a press or a turn on the Music page back to the glasses as a command for the playing app. A key it cannot send leaves a short note in the phone's status line.
 - **No Spotify sign-in.** The Spotify section of the Music page, the Client ID and Developer › Logs › Spotify sign-in are gone. A song in the Spotify app shows like any other app's, with the same controls and the cover lookup. Gone with the sign-in: playback on another Spotify device, starting playback from the page when nothing plays on this iPhone, and Spotify's own covers. C38 deletes the stored Client ID and sign-in from the phone, once; if the phone's keychain refuses, it tries again at the next start. It revokes nothing at Spotify. The lyrics switch keeps its setting. The glasses are now the only source of songs, so with stock, TMG23 or older on them C38 shows no music.
 
-**Known limits (C38 + TMG25).** Seen in the emulator, in host tests or in the code, not on the glasses. TMG24's known limits, in the [previous release](#previous-release-c37--tmg24), still apply unless a line here replaces them.
+**Known limits (C38 + TMG25).** Seen in the emulator, in host tests or in the code. TMG24's known limits, in the [previous release](#previous-release-c37--tmg24), still apply unless a line here replaces them.
 - **No off switch in any build.** Only a boot-guard trip turns music from any app off while TMG25 is on the glasses.
 - **A command can arrive late.** Right after a connect or a burst of notifications the iPhone's link can be busy. In the emulator one Play waited 7.4 s. The glasses then report no answer; the command may still take effect. Until the late answer comes, or for 10 s, the phone sends no other command: its buttons are off, and a key on the glasses shows its symbol but does nothing.
 - **A key on the glasses shows its symbol before the iPhone answers.** If the app ignores the command, the symbol was shown and nothing changed. The page follows the app's real state. The phone's status line can do the same: it says Paused once the iPhone has accepted the command, even if the app then does nothing.
@@ -50,6 +52,8 @@ C38 is C37 with:
 
 Its pins are the `c38` entry of [releases.json](releases.json) and [firmware-pins-c38.json](firmware-pins-c38.json).
 
+One earlier TMG25 ZIP is superseded: `f9219f538d6e0754dffa5ea17fae72b0f5ad66fc1585b0494afdc1b0e74a0aaa`, from before the firmware review's fixes. It has the same file name and was never pinned for a phone build. Never flash it.
+
 The wire log has a known gap: it does not mask a value whose key is just `id`, or one written as `device-id=` inside a text. A capture can therefore hold device identifiers, so read or share it only after they are removed. The fix is planned for C39.
 
 ### What was checked (C38 + TMG25)
@@ -62,11 +66,11 @@ The wire log has a known gap: it does not mask a value whose key is just `id`, o
 - **Do Not Disturb, in the emulator, on emulator-only builds:** every page in English and Chinese, the hold and its release, a switch between the two, the PIN lock and leaving from the phone behaved as stock's did. The switch, the lock, the phone and twenty on and off cycles ran again with the review fixes. French was drawn too: its texts are whole and fit on two lines, but the page that asks you to leave on the phone was not shown. German and Japanese kept the stock pages. After a switch to German while Do Not Disturb was on, our art stayed with RayNeo's font until it ended. Spanish and Italian were never drawn in the emulator; a host test checks that each of their texts fits on two lines.
 - **Leaving Do Not Disturb from the phone, twelve times in one start, in the emulator:** all twelve closes completed. In 3 of the 12 the 3 s timeout came before the end of the closing animation; none of them left a late animation line. Memory over cycles 6 to 12 moved by 64 bytes, against 92 with the stock look. When the timeout wins, the log has no line for the end of the closing animation. That is not a fault: the two come within about 13 ms of each other with the stock look as well, although the animation came first in all twelve of its closes.
 - **Covers, host tests only:** the matching rules and the network rules run against made-up answers.
-- **Nothing in this list was seen on the glasses.** The owner's "everything pass" of 2026-12-14 is for C37 + TMG24, which has none of it.
+- **Evidence:** everything above is emulator and host evidence. What the owner saw on the glasses is under the device check.
 
 ### Device check (C38 + TMG25)
 
-**[PENDING P4: the owner's result.]** The checklist is in [firmware/README.md](../firmware/README.md#tmg25-device-check).
+On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported. The checklist is in [firmware/README.md](../firmware/README.md#tmg25-device-check).
 
 ### Way back (C38 + TMG25)
 

@@ -12,7 +12,7 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 | Date | Update | Public scope |
 | --- | --- | --- |
-| **[PENDING P1: date]** | [C38 + TMG25: controls and covers for music from any iPhone app, and Do Not Disturb in our style](#music-controls-2026-12) | Phone addon and glasses firmware, released as a pair (tags `app/c38` and `fw/tmg25`, **[PENDING P1]**), on RayNeo AI 1.0.21 (1) and Strix OS 1.0.6.11; music from any app itself came with C37 + TMG24; no signed IPA is published |
+| 2026-12-15 | [C38 + TMG25: controls and covers for music from any iPhone app, and Do Not Disturb in our style](#music-controls-2026-12) | Phone addon and glasses firmware, released as a pair (tags `app/c38` and `fw/tmg25`), on RayNeo AI 1.0.21 (1) and Strix OS 1.0.6.11; music from any app itself came with C37 + TMG24; no signed IPA is published |
 | 2026-12-08 | The project is renamed Cuckoo OS (咕咕OS), formerly Turbo IO | Reader-facing names only, from TMG24: the lens tiles and camera hint, the phone tab, hub title and texts, the update offer, the docs, and firmware ZIPs named `StrixOS-<base>-CuckooOS-<label>-…`; tags, recorded ZIP and IPA names, settings keys, stored files, wire names and code identifiers keep the old name |
 | 2026-12-03 | [The phone app's new layout: Home, Glasses and Settings](#phone-layout-2026-12) | Phone addon source only, no firmware change; released in C34 (tag `app/c34`, 2026-12-04), with TMG22; C33 carried it before it was superseded (C31 has the earlier Turbo page) |
 | 2026-10-23 | [TVP2 / TAR2 native sharp mirroring](#tvp2-tar2-update) | 540×220 pixel for pixel, full frame / zoomed region / grayscale; a user tested on iPhone 17 Pro Max and reported it works; published the as-flashed firmware, a reproducible build, the HD transfer code and a standalone GPLv3 receiver SDK; no personal merged IPA, account or video |
@@ -37,7 +37,7 @@ Newest first. Each entry states its public scope and acceptance limits.
 
 <a id="music-controls-2026-12"></a>
 
-### [PENDING P1: date] · C38 + TMG25: controls and covers for music from any iPhone app, and Do Not Disturb in our style
+### 2026-12-15 · C38 + TMG25: controls and covers for music from any iPhone app, and Do Not Disturb in our style
 
 C37 + TMG24 (2026-12-14) brought the song from any iPhone app to the glasses. This release lets you control it.
 
@@ -55,7 +55,7 @@ On the phone, the Music page shows previous, play or pause, and next for the sam
 
 The way back is C37 + TMG24. After the flash, close and reopen the RayNeo app. The steps are in [OTA.md](../ios-addon/OTA.md), and the hashes, limits and checks in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c38--tmg25).
 
-**[PENDING P4: the result of the owner's device check.]** The emulator and host tests do not show how it looks or works on the glasses.
+On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported. The emulator and host tests do not show how it looks or works on the glasses.
 
 <a id="phone-layout-2026-12"></a>
 

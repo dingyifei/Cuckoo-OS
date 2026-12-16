@@ -8,7 +8,7 @@ Agents never flash. The owner flashes, with the steps in [OTA.md](../ios-addon/O
 
 ## Current release: TMG25
 
-**[PENDING P1: TMG25 was released with C38 on (date), tags `fw/tmg25` and `app/c38`. Until this is filled in, TMG25 is a candidate, not approved for any device.]**
+TMG25 was released with C38 on 2026-12-15 (tags `fw/tmg25` and `app/c38`). The owner flashed TMG25 from C38 on 2026-12-15.
 
 TMG25 is TMG24 plus remote commands for the playing iPhone app, their feedback on the Music page, music from any app that is always on, and the Do Not Disturb overlay in our art style. The release record, with every hash, the known limits and what was checked, is in [RELEASE.md](../ios-addon/RELEASE.md#current-release-c38--tmg25), and the checklist is the [TMG25 device check](#tmg25-device-check). The previous release, C37 + TMG24, is the way back. C38 cannot flash TMG24, so going back starts with installing C37.
 
@@ -195,7 +195,7 @@ These TMG12 limits still apply:
 
 ### TMG25 device check
 
-**[PENDING P4: the owner's result.]**
+On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported.
 
 With C38 installed and TMG25 flashed from it, and the C38 wire-log build recording throughout (Cuckoo › Settings › Developer › Wire log). Wait about 30 s after each start, until the boot guard has decided. If a step restarts or freezes the glasses, stop and see [Going back](../ios-addon/OTA.md#going-back).
 

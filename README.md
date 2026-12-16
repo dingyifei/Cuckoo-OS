@@ -46,7 +46,7 @@ A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
 ## Current release: C38 + TMG25
 
-**[PENDING P1: the release decision in the owner's own words, its date, and the tags `app/c38` and `fw/tmg25`. Until this is filled in, the pair is a candidate and not approved for any device.]**
+C38 + TMG25 was released on 2026-12-15 (tags `app/c38` and `fw/tmg25`). Every hash, the known limits, what was checked, the device check and the way back are in the [release record](ios-addon/RELEASE.md). The previous release, C37 + TMG24, is the way back.
 
 Always use the phone build and the firmware as a pair. C38 carries two packages, and you pick one in its flash wizard: TMG25, or stock Strix OS 1.0.6.11 to go back. C38 cannot flash TMG24: to go back to TMG24, install C37 first and flash TMG24 from it. Never flash TMG21 or a ZIP the release record calls superseded.
 
@@ -85,7 +85,7 @@ The full-screen Do Not Disturb pages on the glasses get the menu's moon, a ring 
 
 **If something goes wrong.** The boot guard now also covers the new Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns the board, the card's paging, music from any app and the new look off, and the glasses behave like TMG22; they get a try back later. The full steps are in the [release record](ios-addon/RELEASE.md#way-back-c38--tmg25).
 
-**[PENDING P4: what the owner reported from the device check of C38 + TMG25.]**
+The C38 IPA (wire log, `4a7bfb15…`) was installed over the existing app on the owner's phone on 2026-12-15 at 11:24 PST by the manager session, on the owner's word. The owner flashed TMG25 from it the same day. On 2026-12-15 the owner reported "the installed tmg25 works", and later "device result past [passed]". That is an overall result; no item-by-item results were reported.
 
 ### What earlier releases added
 
