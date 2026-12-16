@@ -25,7 +25,7 @@
     X(display,          YES, YES)  \
     X(apps,             YES, YES)  \
     X(camera,           YES, YES)  \
-    X(focus,            YES, NO)  \
+    X(focus,            YES, YES)  \
     X(cards,            YES, NO)  /* the dashboard editor, the developer dashboard, A2UI, the test bench's cards */ \
     X(glassesLanguage,  YES, NO)  \
     X(music,            YES, NO)  \
