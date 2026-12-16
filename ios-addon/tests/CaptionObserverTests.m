@@ -13,6 +13,7 @@
 #import "SubtitleHUDCore.h"
 #import "NavigationSubtitleHUD.h"
 #import "ProtocolContext.h"
+#import "KnownForTests.h"
 #import "ResearchUI.h"
 #import "TIOConfirm.h"
 #include <stdio.h>

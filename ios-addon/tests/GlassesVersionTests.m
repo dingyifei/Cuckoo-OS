@@ -2,6 +2,7 @@
 #import "GlassesVersion.h"
 #import "ProtocolContext.h"
 #import "TIOLanguage.h"
+#import "KnownForTests.h"
 #include <assert.h>
 BOOL TIOFeatureOn(TIOFeature feature){return NO;}   // ProtocolContext.m asks it for senders; there are none here
 static void V(NSMutableData *d,NSUInteger n){do{uint8_t b=n&127;n>>=7;if(n)b|=128;[d appendBytes:&b length:1];}while(n);}
@@ -31,6 +32,24 @@ int main(int argc,char **argv){@autoreleasepool{
     Link(YES);TIOGlassesVersionObserveEvent(Reply(9,1,old,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystemOld);
     Link(NO);assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);Link(YES);assert(TIOGlassesSystemNow()==TIOGlassesSystemUnknown);
     TIOGlassesVersionObserveEvent(Reply(9,1,new,@"a"));assert(TIOGlassesSystemNow()==TIOGlassesSystem10722);
+
+    // The memory of known glasses hears every version, also one that no package accepts and one that isn't confirmed; from each pair.
+    TIOGlassesKnown *known=TIOGlassesKnown.shared;
+    TIOGlassesVersionObserveEvent(Reply(9,1,@{@"OsVersion":@"Strix OS 1.0.9.99",@"OtaValidationConfirmed":@NO},@"a"));
+    TIOGlassesVersionObserveEvent(Reply(9,1,old,@"b"));
+    assert([[known versionOf:@"a"] isEqual:@"Strix OS 1.0.9.99"]&&[[known versionOf:@"b"] isEqual:@"Strix OS 1.0.6.11"]&&[known.lastVersionPair isEqual:@"b"]);
+    TIOGlassesVersionObserveEvent(Reply(15,1,new,@"a"));TIOGlassesVersionObserveEvent(Reply(9,5,new,@"a"));TIOGlassesVersionObserveEvent(Reply(9,1,@{@"OsVersion":@7},@"a"));
+    assert([[known versionOf:@"a"] isEqual:@"Strix OS 1.0.9.99"]&&[known.lastVersionPair isEqual:@"b"]);
+    // A link event and RayNeo's own disconnect take the version of that pair; a disconnect that names no pair takes all of them.
+    Link(YES);assert([known versionOf:@"a"]);Link(NO);assert(![known versionOf:@"a"]&&[known versionOf:@"b"]);
+    TIOProtocolObserveCall(plugin,@"rayneonet_disconnect",@{@"deviceId":@"b"});assert(![known versionOf:@"b"]);
+    for(NSString *d in @[@"a",@"b"])TIOGlassesVersionObserveEvent(Reply(9,1,old,d));
+    TIOProtocolObserveCall(plugin,@"rayneonet_sendMessage",@{@"deviceId":@"a"});assert([known versionOf:@"a"]&&[known versionOf:@"b"]);
+    TIOProtocolObserveCall(plugin,@"rayneonet_disconnect",@{});assert(![known versionOf:@"a"]&&![known versionOf:@"b"]);
+    // The glasses' answer to the start of an install: only a refusal is kept, and it stays.
+    for(NSDictionary *r in @[Reply(9,4,@{@"Result":@YES},@"a"),Reply(9,4,@{},@"a"),Reply(9,1,@{@"Result":@NO},@"a"),Reply(15,4,@{@"Result":@NO},@"a")]){TIOGlassesVersionObserveEvent(r);assert(!known.startRefused);}
+    TIOGlassesVersionObserveEvent(Reply(9,4,@{@"Result":@NO},@"a"));assert(known.startRefused);
+    TIOGlassesVersionObserveEvent(Reply(9,4,@{@"Result":@YES},@"a"));assert(known.startRefused);
 
     // Up to 1.0.6.11 every text is today's; on 1.0.7.22 and on an unknown version, the second one.
     NSDictionary *table=TIOGlassesTextTable();

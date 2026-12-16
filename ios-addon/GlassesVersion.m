@@ -1,6 +1,7 @@
 #import "GlassesVersion.h"
 #import "ProtocolContext.h"
 #import "ExperimentalOTAFlash.h"
+#import "GlassesKnown.h"
 static NSString *Device,*Version;
 TIOGlassesSystem TIOGlassesSystemFromVersion(NSString *v){
     if(![v isKindOfClass:NSString.class])return TIOGlassesSystemUnknown;
@@ -17,9 +18,12 @@ void TIOGlassesVersionObserveEvent(NSDictionary *e){
     });
     if(![e isKindOfClass:NSDictionary.class]||![e[@"eventType"] isEqual:@"messageReceived"])return;
     NSDictionary *m=e[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"] isEqual:@9])return;
-    NSDictionary *f=TIOOTAFrame(m[@"payload"]);if(![f[@"type"] isEqual:@1])return;
+    NSDictionary *f=TIOOTAFrame(m[@"payload"]);id j=[f[@"json"] isKindOfClass:NSDictionary.class]?f[@"json"]:nil,v=j[@"OsVersion"],d=m[@"deviceId"];
+    // The memory of known glasses: their answer to the start of an install, and every version, also one that no package accepts.
+    if([f[@"type"] isEqual:@4]&&[j[@"Result"] isEqual:@NO])TIOGlassesKnown.shared.startRefused=YES;
+    if(![f[@"type"] isEqual:@1])return;
+    [TIOGlassesKnown.shared versionRead:v pair:d];
     Device=Version=nil;   // each reply replaces the last one
-    id j=f[@"json"],v=[j isKindOfClass:NSDictionary.class]?j[@"OsVersion"]:nil,d=m[@"deviceId"];
     if([v isKindOfClass:NSString.class]&&[d isKindOfClass:NSString.class]){Device=[d copy];Version=[v copy];}
 }
 TIOGlassesSystem TIOGlassesSystemNow(void){return Device&&[Device isEqual:TIOProtocolDevice()]?TIOGlassesSystemFromVersion(Version):TIOGlassesSystemUnknown;}

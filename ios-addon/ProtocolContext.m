@@ -1,4 +1,5 @@
 #import "ProtocolContext.h"
+#import "GlassesKnown.h"
 #import "CaptionWire.h"
 #import <objc/message.h>
 #import <CommonCrypto/CommonDigest.h>
@@ -9,7 +10,7 @@ static NSString *CurrentDevice;
 static BOOL Text(id v){return [v isKindOfClass:NSString.class]&&[v length]>0&&[v length]<=200;}
 void TIOProtocolObserveCall(id plugin,NSString *method,NSDictionary *args){
     if(![args isKindOfClass:NSDictionary.class])return;
-    if([method hasPrefix:@"rayneonet_"]&&([method.lowercaseString containsString:@"disconnect"]||[method.lowercaseString containsString:@"unbind"]||[method.lowercaseString containsString:@"unpair"])){if(!args[@"deviceId"]||[args[@"deviceId"] isEqual:CurrentDevice]){CurrentPlugin=nil;CurrentDevice=nil;}return;}
+    if([method hasPrefix:@"rayneonet_"]&&([method.lowercaseString containsString:@"disconnect"]||[method.lowercaseString containsString:@"unbind"]||[method.lowercaseString containsString:@"unpair"])){[TIOGlassesKnown.shared linkLost:args[@"deviceId"]];if(!args[@"deviceId"]||[args[@"deviceId"] isEqual:CurrentDevice]){CurrentPlugin=nil;CurrentDevice=nil;}return;}
     if(![@[@"rayneonet_sendMessage",@"rayneonet_sendFile"] containsObject:method]||!plugin||!Text(args[@"deviceId"]))return;
     NSString *previous=CurrentDevice;
     CurrentPlugin=plugin;CurrentDevice=[args[@"deviceId"] copy];
@@ -35,6 +36,7 @@ void TIOProtocolObserveLink(NSDictionary *e){
     BOOL said=[d[@"isConnected"] isKindOfClass:NSNumber.class],up=said&&[d[@"isConnected"] boolValue];
     TIOProtocolLink before=TIOProtocolLinkState();if(!Links)Links=[NSMutableDictionary new];
     if(said)Links[[d[@"id"] copy]]=@(up);
+    if(!up)[TIOGlassesKnown.shared linkLost:d[@"id"]];
     if(TIOProtocolLinkState()!=before)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
     if(!up)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolGlassesLostNotification object:d[@"id"]];
 }

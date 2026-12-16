@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 #import "HostCompatibility.h"
 #import "ProtocolContext.h"
+#import "KnownForTests.h"
 #include <stdio.h>
 #include <stdlib.h>
 static unsigned Checks;

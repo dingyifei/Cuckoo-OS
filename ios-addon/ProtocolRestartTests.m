@@ -1,6 +1,7 @@
 #import "ProtocolContext.h"
 #import "TodoProtocol.h"
 #import "CaptionWire.h"
+#import "tests/KnownForTests.h"
 #include <assert.h>
 BOOL TIOFeatureOn(TIOFeature feature){return YES;}   // FeatureList.m's; a host with features off is in FeaturesOffSendersTests.m
 static NSString *Root;
