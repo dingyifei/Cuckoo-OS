@@ -3,7 +3,11 @@
 /* The phone's reading of the backup status word (shared byte for byte with ios-addon/backup_word.{c,h}). The verdict follows
  * the OTA installer's own usability checks, in the order the installer meets them; see backup_probe.c for the list. */
 #include "diagnostics.h"
-enum TDBackupVerdict {TD_BACKUP_CANNOT_TELL=0,TD_BACKUP_MISSING=1,TD_BACKUP_INCOMPLETE=2,TD_BACKUP_COMPLETE=3};
+enum TDBackupVerdict {
+ TD_BACKUP_CANNOT_TELL=0,TD_BACKUP_MISSING=1,TD_BACKUP_INCOMPLETE=2,TD_BACKUP_COMPLETE=3,
+ /* only from a refresh state (diagnostics.h, TDBackupRefresh) */
+ TD_BACKUP_OLDER=4,TD_BACKUP_RUNNING=5,TD_BACKUP_STALLED=6
+};
 enum TDBackupReason {
  TD_BKR_NONE=0,          /* complete: every check passed */
  TD_BKR_NOT_REPORTED,    /* cannot tell: this status has no backup word (glasses without caps bit 17, or a periodic sample) */
@@ -16,6 +20,14 @@ enum TDBackupReason {
  TD_BKR_MEMBER_MISSING,  /* incomplete: a listed member's file is absent */
  TD_BKR_MEMBER_FAILS,    /* incomplete: a member is larger than its window, or an image lacks the ff ff ff ff start */
  TD_BKR_UNSURE,          /* cannot tell: something could not be checked the installer's way, or the time budget ran out */
+ /* From here on: the refresh state's own reason. */
+ TD_BKR_VERIFIED,        /* complete: the glasses compared every file with the build they run */
+ TD_BKR_RUNNING,
+ TD_BKR_STALLED,
+ TD_BKR_OLDER,           /* older: a whole backup of an earlier build */
+ TD_BKR_NOT_COMPLETE,    /* incomplete: the glasses say so, the file list shows no fault */
+ TD_BKR_NOT_KNOWN,       /* cannot tell: the glasses don't know which build the backup is for */
+ TD_BKR_REFUSED,         /* cannot tell: the state contradicts the rest of the word */
 };
 /* The verdict of one decoded status sample (td_decode's output); *reason when reason is not NULL. */
 enum TDBackupVerdict td_backup_verdict(const TDSample *s,enum TDBackupReason *reason);

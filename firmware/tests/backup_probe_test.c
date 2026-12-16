@@ -139,7 +139,7 @@ int main(void){
   uint8_t wire[TD_WIRE_BYTES];TDSample d;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d));
   s.caps=TD_CAPS_TMG24;assert(!td_encode(&s,wire,sizeof wire));s.caps=TD_CAPS_SENT;                     /* the word needs bit 17 */
   s.kind=TD_SAMPLE;assert(!td_encode(&s,wire,sizeof wire));s.kind=TD_STATUS;                                /* and a status reply */
-  s.backup.flags|=1u<<10;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;
+  s.backup.flags|=1u<<13;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;                             /* the first flag past the refresh state */
   s.backup.missing=1;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;                                 /* present+missing>members */
   s.backup.failed=8;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;
   s.backup.free_kib=s.backup.total_kib+1;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;
