@@ -6,7 +6,7 @@
 #include "dump_core.h"
 #include <assert.h>
 #import <CommonCrypto/CommonDigest.h>
-static NSTimeInterval Now=1000;static unsigned Gate,Reads,Sends;static BOOL Held,BadFile,BadName,Deaf,Mute,OtherTable;static uint32_t Caps=TD_CAPS_FLASH_DUMP;
+static NSTimeInterval Now=1000;static unsigned Gate,Reads,Sends;static BOOL Held,BadFile,BadName,Deaf,Mute,OtherTable;static uint32_t Caps=TD_CAPS_SENT;
 static NSString *Peer=@"glasses-1",*Build=@"build-a";static unsigned Backup;   // Backup: changed when the glasses' backup is
 static NSURL *Box;static TIOFlashDump *Dump;static TDDState *State;
 static NSMutableArray<NSData *> *Jobs;static NSMutableArray<dispatch_block_t> *Later;static NSMutableArray<NSString *> *Asked;
@@ -91,7 +91,7 @@ int main(void){@autoreleasepool{
  assert(TIOFlashDumpOwnsFile(owned(@"74696F64-756D-7031-0000-000100000002",@"receiver"))&&!TIOFlashDumpOwnsFile(owned(@"74696f64756d70310000000100000002",@"sender"))&&!TIOFlashDumpOwnsFile(owned(@"0123456789abcdef0123456789abcdef",@"receiver"))&&!TIOFlashDumpOwnsFile((id)@"x"));
  // Nothing is sent without a tap, and every refusal comes before any send.
  unsigned sends=0;(void)sends;[Dump tick];[Dump linkDown];assert(!Asked.count&&!Jobs.count&&!Later.count&&!State&&!Dump.started);
- Caps=TD_CAPS_TMG24;assert(![Dump startWithPersonal:NO]&&[Dump.problem isEqual:@"flashDump.problem.caps"]);Caps=TD_CAPS_FLASH_DUMP;NSString *was=Peer;Peer=nil;assert([[Dump refusal] isEqual:@"flashDump.problem.away"]);Peer=was;
+ Caps=TD_CAPS_TMG24;assert(![Dump startWithPersonal:NO]&&[Dump.problem isEqual:@"flashDump.problem.caps"]);Caps=TD_CAPS_SENT;NSString *was=Peer;Peer=nil;assert([[Dump refusal] isEqual:@"flashDump.problem.away"]);Peer=was;
  Dump.recording=^BOOL{return YES;};assert([[Dump refusal] isEqual:@"flashDump.problem.recording"]);Dump.recording=^BOOL{return NO;};assert(!State&&!Dump.started&&![Dump refusal]);
  // A run, stopped by a tap after the backup; its files are right and private, the receiver's copies are gone.
  assert([Dump startWithPersonal:NO]&&![Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});assert(Dump.backupDone&&Dump.running&&!Dump.finished);[Dump cancel];Idle();assert([Dump.problem isEqual:@"flashDump.problem.stopped"]&&!State->open&&!Held&&!State->session);

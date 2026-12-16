@@ -66,7 +66,7 @@ bool td_sample(TDDiagnostics *d,uint32_t now,bool connected,TDProbe probe,TDCloc
  uint32_t end=clock?clock(ctx):began,elapsed=end-began;
  if(!td_active(d,end))return false;
  d->last_sample=end;d->sampled=true;d->sample_seq++;if(!d->sample_seq)d->sample_seq=1;
- memset(out,0,sizeof *out);out->caps=d->build==TD_BUILD_TMG6?TD_CAPS_BACKUP:d->build==TD_BUILD_TMG5?TD_CAPS_TMG5:TD_CAPS_ALL;out->detent=(out->caps&TD_CAP_KNOB_DETENT)?TK_DETENT_DEFAULT:(out->caps&TD_CAP_MENU_CAROUSEL)?TK_DETENT_RAW:TK_DETENT_LEGACY;out->build=d->build;out->session=d->session;
+ memset(out,0,sizeof *out);out->caps=d->build==TD_BUILD_TMG6?TD_CAPS_SENT:d->build==TD_BUILD_TMG5?TD_CAPS_TMG5:TD_CAPS_ALL;out->detent=(out->caps&TD_CAP_KNOB_DETENT)?TK_DETENT_DEFAULT:(out->caps&TD_CAP_MENU_CAROUSEL)?TK_DETENT_RAW:TK_DETENT_LEGACY;out->build=d->build;out->session=d->session;
  out->sequence=d->sample_seq;out->tick_ms=end;out->probe_ms=elapsed;out->valid=d->valid;
  memcpy(out->values,d->values,sizeof out->values);out->event_count=d->count;out->events_lost=d->lost;
  /* A slow call cannot be preempted safely. Stop subsequent probes; return the

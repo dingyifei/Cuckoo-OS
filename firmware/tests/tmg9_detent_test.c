@@ -84,7 +84,7 @@ static void status_pairing(void){
  s.caps=TD_CAPS_TMG19;assert(td_encode(&s,wire,sizeof wire));   /* TMG19 glasses' caps still decode on a TMG20 phone */
  /* td_sample (what the diagnostics core emits for a TMG6-build sample) is a TMG9 sample with the default D, and it decodes. */
  TDDiagnostics diag;td_init(&diag,TD_BUILD_TMG6);TDSample out;
- assert(td_start(&diag,5,100,60000)&&td_sample(&diag,100,true,NULL,NULL,NULL,&out)&&out.caps==TD_CAPS_BACKUP&&out.detent==TK_DETENT_DEFAULT&&td_encode(&out,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d));
+ assert(td_start(&diag,5,100,60000)&&td_sample(&diag,100,true,NULL,NULL,NULL,&out)&&out.caps==TD_CAPS_SENT&&out.detent==TK_DETENT_DEFAULT&&td_encode(&out,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d));
 }
 
 /* Decode refusals. */

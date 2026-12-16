@@ -32,8 +32,8 @@ int main(void){
  CHECK(td_decode(tmg24,sizeof tmg24,&got)&&got.caps==TD_CAPS_TMG24&&(got.caps&TD_CAP_PHONE_MEDIA));
  /* The first bit past the list (firmware/status-bits.json) stays refused. */
  put(tmg24+160,TD_CAPS_TMG24|(TD_BITS_KNOWN+1u));put(tmg24+252,td_crc(tmg24,252));CHECK(!td_decode(tmg24,sizeof tmg24,&got));
- /* The glasses' own sampler reports the newest caps for a TMG6 build: TMG24's and the backup word's bit 17. */
- static TDDiagnostics d;td_init(&d,TD_BUILD_TMG6);CHECK(td_start(&d,9,0,1000));TDSample live;CHECK(td_sample(&d,10,true,NULL,NULL,NULL,&live));CHECK(live.caps==TD_CAPS_BACKUP&&(live.caps&TD_CAPS_TMG24)==TD_CAPS_TMG24);
+ /* The glasses' own sampler reports the newest caps for a TMG6 build: TMG24's, the flash copy's bit 16 and the backup word's bit 17. */
+ static TDDiagnostics d;td_init(&d,TD_BUILD_TMG6);CHECK(td_start(&d,9,0,1000));TDSample live;CHECK(td_sample(&d,10,true,NULL,NULL,NULL,&live));CHECK(live.caps==TD_CAPS_SENT&&(live.caps&TD_CAPS_TMG24)==TD_CAPS_TMG24);
  puts("media-caps C37: PASS (TMG24 status accepted, TMG20 status accepted)");
 #else
  CHECK(!td_decode(tmg24,sizeof tmg24,&got));

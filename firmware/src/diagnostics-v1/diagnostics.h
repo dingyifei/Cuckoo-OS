@@ -44,12 +44,12 @@
 /* Bits of the caps word above TMG24's. Every bit is listed once, in firmware/status-bits.json, which a test compares with
  * this file and with the phone's copy. A phone that does not know a bit refuses the whole status that carries it, so the
  * phone that knows all of them goes on first. */
-/* The read-only flash copy (dump-v1): assigned here, sent only by glasses that have it. */
+/* The read-only flash copy (TDQ:/TDR: family, dump-v1). */
 #define TD_CAP_FLASH_DUMP (1u<<16)
 /* The recovery backup status word (backup_probe.c): the glasses fill it on an explicit status query. */
 #define TD_CAP_BACKUP_STATUS (1u<<17)
-#define TD_CAPS_BACKUP (TD_CAPS_TMG24|TD_CAP_BACKUP_STATUS)
-#define TD_CAPS_FLASH_DUMP (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP)
+/* What a TMG26 glasses status says it can do; the state bits come on top of it. */
+#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS)
 /* A state, not a capability: this start runs on the controller file embedded in the AP, because stock could not use
  * /mnt/nand_resource/bt_controller.bin (btc-fallback-v1). Clear on every healthy start. */
 #define TD_STATE_OWN_BTC (1u<<18)

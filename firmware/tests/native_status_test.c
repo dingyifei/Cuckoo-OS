@@ -108,7 +108,7 @@ int main(void){
  // The backup word: only on a gated status query, only with caps bit 17, read only, scratch freed; never on a periodic sample or a knob reply.
  {static const char man[]="[{\"Name\":\"nuttx_ota.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_ap.bin\",\"BurnMode\":1},{\"Name\":\"images.bin\",\"BurnMode\":3}]";
   static const uint8_t erased[4]={0xff,0xff,0xff,0xff};
-  reset();snapshot_caps=TD_CAPS_BACKUP;send((TDCommand){TDQ_STATUS,40,1,0});
+  reset();snapshot_caps=TD_CAPS_SENT;send((TDCommand){TDQ_STATUS,40,1,0});
   assert(emits==1&&(last.extension_valid&TD_EXT_BACKUP)&&last.backup.flags==TD_BK_VOLUME&&last.backup.total_kib==18432&&last.backup.free_kib==5120&&bk_allocs==1&&bk_frees==1&&ota_statfs==1&&!open_calls);
   assert(td_backup_verdict(&last,NULL)==TD_BACKUP_MISSING);
   files[nfiles++]=(HostFile){"/mnt/nand_ota/OtaFileInfo.json",sizeof man-1,(const uint8_t *)man,sizeof man-1};
@@ -121,13 +121,13 @@ int main(void){
   send((TDCommand){TDQ_STATUS,43,1,0});assert(td_backup_verdict(&last,&why)==TD_BACKUP_CANNOT_TELL&&why==TD_BKR_ADOPT);
   unsigned stats=stat_calls;runtime_allowed=false;send((TDCommand){TDQ_STATUS,44,1,0});assert(last.calibration_result==TK_BLOCKED&&!(last.extension_valid&TD_EXT_BACKUP)&&stat_calls==stats);runtime_allowed=true;   /* no word while the gate is shut (OTA running) */
   snapshot_caps=TD_CAPS_TMG9;send((TDCommand){TDQ_STATUS,45,1,0});assert(emits>0&&last.sequence==1&&last.session==45&&!(last.extension_valid&TD_EXT_BACKUP));   /* no bit 17: no word */
-  snapshot_caps=TD_CAPS_BACKUP;fail_heap=true;send((TDCommand){TDQ_STATUS,46,1,0});assert(last.backup.flags==TD_BK_UNSURE&&td_backup_verdict(&last,NULL)==TD_BACKUP_CANNOT_TELL);fail_heap=false;
+  snapshot_caps=TD_CAPS_SENT;fail_heap=true;send((TDCommand){TDQ_STATUS,46,1,0});assert(last.backup.flags==TD_BK_UNSURE&&td_backup_verdict(&last,NULL)==TD_BACKUP_CANNOT_TELL);fail_heap=false;
   stats=stat_calls;send((TDCommand){TDQ_START,47,1,600000});assert(slot.diagnostics&&last.kind==TD_SAMPLE&&!(last.extension_valid&TD_EXT_BACKUP));now_ms+=1000;timer.callback(&timer);assert(last.kind==TD_SAMPLE&&!(last.extension_valid&TD_EXT_BACKUP)&&stat_calls==stats);
  }
  // Both at once: a start on the embedded controller file answers a status query with the word, bit 17 and bit 18; a blocked query and a sample carry bit 18 without the word.
- reset();own_btc=true;snapshot_caps=TD_CAPS_BACKUP;send((TDCommand){TDQ_STATUS,50,1,0});
- assert(emits==1&&last.caps==(TD_CAPS_BACKUP|TD_STATE_OWN_BTC)&&(last.extension_valid&TD_EXT_BACKUP)&&td_backup_verdict(&last,NULL)==TD_BACKUP_MISSING);
- runtime_allowed=false;send((TDCommand){TDQ_STATUS,51,1,0});assert(emits==2&&last.caps==(TD_CAPS_BACKUP|TD_STATE_OWN_BTC)&&!(last.extension_valid&TD_EXT_BACKUP));runtime_allowed=true;
- send((TDCommand){TDQ_START,52,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==(TD_CAPS_BACKUP|TD_STATE_OWN_BTC)&&!(last.extension_valid&TD_EXT_BACKUP));own_btc=false;
+ reset();own_btc=true;snapshot_caps=TD_CAPS_SENT;send((TDCommand){TDQ_STATUS,50,1,0});
+ assert(emits==1&&last.caps==(TD_CAPS_SENT|TD_STATE_OWN_BTC)&&(last.extension_valid&TD_EXT_BACKUP)&&td_backup_verdict(&last,NULL)==TD_BACKUP_MISSING);
+ runtime_allowed=false;send((TDCommand){TDQ_STATUS,51,1,0});assert(emits==2&&last.caps==(TD_CAPS_SENT|TD_STATE_OWN_BTC)&&!(last.extension_valid&TD_EXT_BACKUP));runtime_allowed=true;
+ send((TDCommand){TDQ_START,52,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==(TD_CAPS_SENT|TD_STATE_OWN_BTC)&&!(last.extension_valid&TD_EXT_BACKUP));own_btc=false;
  reset();puts("PASS native status: exact carrier, request-only statfs/probes, gate/owner failures, no status menu/timer creation, calibration and periodic-kind/cache isolation");return 0;
 }

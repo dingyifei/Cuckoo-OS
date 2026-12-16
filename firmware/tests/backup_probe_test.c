@@ -53,7 +53,7 @@ static uint8_t scratch[TD_BK_SCRATCH] __attribute__((aligned(8)));
 static TDBackupWord probe(void){TDBackupWord w;memset(scratch,0xa5,sizeof scratch);td_backup_probe(&io,scratch,sizeof scratch,&w);return w;}
 /* A status sample from glasses with caps bit 17 that carries w, through the wire and back. */
 static TDSample through_wire(TDBackupWord w){
- TDSample s;memset(&s,0,sizeof s);s.build=TD_BUILD_TMG6;s.kind=TD_STATUS;s.session=7;s.sequence=1;s.caps=TD_CAPS_BACKUP;s.detent=TK_DETENT_DEFAULT;
+ TDSample s;memset(&s,0,sizeof s);s.build=TD_BUILD_TMG6;s.kind=TD_STATUS;s.session=7;s.sequence=1;s.caps=TD_CAPS_SENT;s.detent=TK_DETENT_DEFAULT;
  s.extension_valid=TD_EXT_BACKUP;s.backup=w;uint8_t wire[TD_WIRE_BYTES];assert(td_encode(&s,wire,sizeof wire));
  TDSample d;assert(td_decode(wire,sizeof wire,&d));assert(!memcmp(&d.backup,&w,sizeof w));return d;
 }
@@ -129,9 +129,9 @@ int main(void){
   set_manifest(many);w=probe();assert(w.items==41&&w.members==TD_BK_MEMBERS_MAX&&(w.flags&TD_BK_UNSURE));expect(TD_BACKUP_CANNOT_TELL,TD_BKR_UNSURE,"member cap");}
  seed();{TDBackupWord x;td_backup_probe(&io,scratch,TD_BK_SCRATCH-1,&x);assert(x.flags==TD_BK_UNSURE&&!fs.stats&&!fs.reads);td_backup_probe(&io,scratch+1,TD_BK_SCRATCH-1,&x);assert(x.flags==TD_BK_UNSURE&&!fs.stats);}
  /* 8. The wire: refusals and the caps. */
- {seed();TDBackupWord good=probe();TDSample s;memset(&s,0,sizeof s);s.build=TD_BUILD_TMG6;s.kind=TD_STATUS;s.session=7;s.sequence=1;s.caps=TD_CAPS_BACKUP;s.detent=TK_DETENT_DEFAULT;s.extension_valid=TD_EXT_BACKUP;s.backup=good;
+ {seed();TDBackupWord good=probe();TDSample s;memset(&s,0,sizeof s);s.build=TD_BUILD_TMG6;s.kind=TD_STATUS;s.session=7;s.sequence=1;s.caps=TD_CAPS_SENT;s.detent=TK_DETENT_DEFAULT;s.extension_valid=TD_EXT_BACKUP;s.backup=good;
   uint8_t wire[TD_WIRE_BYTES];TDSample d;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d));
-  s.caps=TD_CAPS_TMG24;assert(!td_encode(&s,wire,sizeof wire));s.caps=TD_CAPS_BACKUP;                     /* the word needs bit 17 */
+  s.caps=TD_CAPS_TMG24;assert(!td_encode(&s,wire,sizeof wire));s.caps=TD_CAPS_SENT;                     /* the word needs bit 17 */
   s.kind=TD_SAMPLE;assert(!td_encode(&s,wire,sizeof wire));s.kind=TD_STATUS;                                /* and a status reply */
   s.backup.flags|=1u<<10;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;
   s.backup.missing=1;assert(!td_encode(&s,wire,sizeof wire));s.backup=good;                                 /* present+missing>members */
@@ -142,10 +142,10 @@ int main(void){
   assert(td_decode(wire,sizeof wire,&d)&&td_backup_verdict(&d,NULL)==TD_BACKUP_CANNOT_TELL);
   s.caps=TD_CAPS_TMG24;assert(td_encode(&s,wire,sizeof wire)&&td_decode(wire,sizeof wire,&d));                   /* TMG24 glasses still decode */
   {enum TDBackupReason r;assert(td_backup_verdict(&d,&r)==TD_BACKUP_CANNOT_TELL&&r==TD_BKR_NOT_REPORTED);}
-  s.caps=TD_CAPS_BACKUP;s.extension_valid=TD_EXT_BACKUP;s.backup=good;assert(td_encode(&s,wire,sizeof wire));wire[251]=1;
+  s.caps=TD_CAPS_SENT;s.extension_valid=TD_EXT_BACKUP;s.backup=good;assert(td_encode(&s,wire,sizeof wire));wire[251]=1;
   {uint32_t c=td_crc(wire,252);for(unsigned i=0;i<4;i++)wire[252+i]=(uint8_t)(c>>(8*i));}assert(!td_decode(wire,sizeof wire,&d));  /* the last reserved byte */
-  s.caps=TD_CAPS_BACKUP|(TD_BITS_KNOWN+1u);assert(!td_encode(&s,wire,sizeof wire));                                     /* the first bit past the list (firmware/status-bits.json) stays unknown */
-  static TDDiagnostics dg;td_init(&dg,TD_BUILD_TMG6);assert(td_start(&dg,9,0,1000));TDSample live;assert(td_sample(&dg,10,true,NULL,NULL,NULL,&live)&&live.caps==TD_CAPS_BACKUP&&!live.extension_valid);
+  s.caps=TD_CAPS_SENT|(TD_BITS_KNOWN+1u);assert(!td_encode(&s,wire,sizeof wire));                                     /* the first bit past the list (firmware/status-bits.json) stays unknown */
+  static TDDiagnostics dg;td_init(&dg,TD_BUILD_TMG6);assert(td_start(&dg,9,0,1000));TDSample live;assert(td_sample(&dg,10,true,NULL,NULL,NULL,&live)&&live.caps==TD_CAPS_SENT&&!live.extension_valid);
  }
  printf("backup probe PASS: complete, missing, incomplete (6 kinds), cannot tell (17 kinds), wire refusals; fake file system only\n");
  (void)manifest_text;return 0;

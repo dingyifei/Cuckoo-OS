@@ -64,7 +64,7 @@ static void BackupWord(void){@autoreleasepool{
  __block TDCommand sent;__block __weak TDRuntimeSession *weak=nil;
  TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"bk";} allowed:^BOOL{return YES;} clock:^{return 100.0;} send:^BOOL(TDCommand q){sent=q;return YES;}];weak=r;
  for(unsigned kind=0;kind<3;kind++){
-  assert([r query]);TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=kind?TD_CAPS_BACKUP:TD_CAPS_TMG24,.detent=TK_DETENT_DEFAULT};
+  assert([r query]);TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=kind?TD_CAPS_SENT:TD_CAPS_TMG24,.detent=TK_DETENT_DEFAULT};
   if(kind==1){s.extension_valid=TD_EXT_BACKUP;s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME,.items=16,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};}
   if(kind==2){s.extension_valid=TD_EXT_BACKUP;s.backup=(TDBackupWord){.flags=TD_BK_VOLUME,.free_kib=18000,.total_kib=18432,.ms=3};}
   uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w));assert([r receive:[NSData dataWithBytes:w length:sizeof w] device:@"bk"]);
@@ -82,7 +82,7 @@ static void BackupAge(void){@autoreleasepool{
  for(unsigned way=0;way<11;way++){
   __block TDCommand sent;__block double now=100;__block BOOL allowed=YES,send=YES;__block NSString *peer=@"age";
   TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return peer;} allowed:^BOOL{return allowed;} clock:^{return now;} send:^BOOL(TDCommand q){sent=q;return send;}];
-  NSData *(^reply)(unsigned)=^NSData *(unsigned result){TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_BACKUP,.detent=TK_DETENT_DEFAULT,.calibration_result=result};
+  NSData *(^reply)(unsigned)=^NSData *(unsigned result){TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_SENT,.detent=TK_DETENT_DEFAULT,.calibration_result=result};
    if(result==TK_OK){s.extension_valid=TD_EXT_BACKUP;s.backup=whole;}uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w));return [NSData dataWithBytes:w length:sizeof w];};
   assert(![r.status[@"backup"]count]&&[TDBackupHeadline(r.status[@"backup"])isEqual:@"backup.verdict.notChecked"]);NSDate *before=NSDate.date;
   assert([r query]&&[r receive:reply(TK_OK) device:@"age"]);assert([r.status[@"backup"][@"verdict"]unsignedIntValue]==TD_BACKUP_COMPLETE);
@@ -115,7 +115,7 @@ static void BackupKnown(void){@autoreleasepool{
   {TD_BK_MANIFEST|TD_BK_TOO_BIG,YES,YES},{TD_BK_UNSURE|TD_BK_ADOPTING,NO,YES},{TD_BK_VOLUME|TD_BK_ADOPT_OWED,YES,YES}};
  for(unsigned i=0;i<sizeof rows/sizeof *rows;i++){
   __block TDCommand sent;TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"kn";} allowed:^BOOL{return YES;} clock:^{return 100.0;} send:^BOOL(TDCommand q){sent=q;return YES;}];assert([r query]);
-  TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_BACKUP,.detent=TK_DETENT_DEFAULT,.extension_valid=TD_EXT_BACKUP};
+  TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_SENT,.detent=TK_DETENT_DEFAULT,.extension_valid=TD_EXT_BACKUP};
   s.backup.flags=rows[i].flags;if(rows[i].flags&TD_BK_VOLUME){s.backup.free_kib=5000;s.backup.total_kib=18432;}
   uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w)&&[r receive:[NSData dataWithBytes:w length:sizeof w] device:@"kn"]);
   NSDictionary *b=r.status[@"backup"];assert([b[@"manifest_known"]boolValue]==rows[i].manifest&&[b[@"adopt_known"]boolValue]==rows[i].adopt);
@@ -127,7 +127,7 @@ static void BackupKnown(void){@autoreleasepool{
 static void SpareBluetooth(void){@autoreleasepool{
  __block TDCommand sent;
  TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return @"sb";} allowed:^BOOL{return YES;} clock:^{return 100.0;} send:^BOOL(TDCommand q){sent=q;return YES;}];
- const uint32_t caps[]={TD_CAPS_TMG24,TD_CAPS_TMG24|TD_STATE_OWN_BTC,TD_CAPS_BACKUP,TD_CAPS_BACKUP|TD_STATE_OWN_BTC,TD_CAPS_BACKUP};
+ const uint32_t caps[]={TD_CAPS_TMG24,TD_CAPS_TMG24|TD_STATE_OWN_BTC,TD_CAPS_SENT,TD_CAPS_SENT|TD_STATE_OWN_BTC,TD_CAPS_SENT};
  for(unsigned i=0;i<sizeof caps/sizeof *caps;i++){
   assert([r query]);TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=caps[i],.detent=TK_DETENT_DEFAULT};
   uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w));assert([r receive:[NSData dataWithBytes:w length:sizeof w] device:@"sb"]);
