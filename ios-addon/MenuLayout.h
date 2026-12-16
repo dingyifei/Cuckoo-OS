@@ -49,16 +49,22 @@ extern const double TIOKnobStepDeadlineSeconds; /* from apply to the end of the 
 - (void)reset;
 @end
 
-// Same one-shot transaction ownership as row settings; no optimistic save.
+// Same one-shot transaction ownership as row settings; no optimistic save. A read sends one QUERY per known tile model (versions 3, 2, 1:
+// tile_models.h); the glasses answer only their own, and that reply sets `model`. A SET goes out only in the model of the read that gave
+// its grant. Our six tiles are module indexes 0..5 (Display, Navigation, Music, Focus, My Apps, Camera) in every model.
 @interface TIOTileLayoutLink:NSObject
 @property(nonatomic,readonly) BOOL busy,ready;
-@property(nonatomic,readonly) NSArray<NSNumber *> *order;
-@property(nonatomic,readonly) NSUInteger hide;
+@property(nonatomic,readonly) NSUInteger model;           /* 1, 2 or 3 from the last decoded reply of the current peer; 0 when none */
+@property(nonatomic,readonly) NSUInteger stockCount;      /* that model's fixed stock tiles: 7, 8 or 0; 0 when model is 0 */
+@property(nonatomic,readonly) NSArray<NSNumber *> *tiles; /* our six as module indexes, in menu order; nil until read */
+@property(nonatomic,readonly) NSUInteger hidden;          /* bit k hides module index k (k 0..4); Camera (5) never */
 @property(nonatomic,readonly) NSString *note;
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send;
 - (void)query:(void(^)(void))done;
-- (void)saveOrder:(NSArray<NSNumber *> *)order hide:(NSUInteger)hide done:(void(^)(void))done;
+// Refresh the display snapshot without retaining the returned write grant.
+- (void)queryForDisplay:(void(^)(void))done;
+- (void)saveTiles:(NSArray<NSNumber *> *)tiles hidden:(NSUInteger)hidden done:(void(^)(void))done;
 - (BOOL)consume:(NSDictionary *)event;
 - (void)cancel;
 @end
-BOOL TIOTileLayoutIsReply(NSDictionary *);
+BOOL TIOTileLayoutIsReply(NSDictionary *); /* a tile reply of any known model */

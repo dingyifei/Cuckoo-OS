@@ -119,59 +119,90 @@ const double TIOKnobStepReadbackSeconds=8,TIOKnobStepDeadlineSeconds=20;
 }
 @end
 
-#include "tile_config.h"
-static BOOL TileReply(NSDictionary *e,TTReply *reply){
- if(![e isKindOfClass:NSDictionary.class]||![e[@"eventType"]isEqual:@"messageReceived"])return NO;
- id m=e[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"]isEqual:@15]||![m[@"deviceId"]isKindOfClass:NSString.class]||![m[@"deviceId"]length]||![m[@"payload"]isKindOfClass:NSData.class])return NO;
- NSData *wire=m[@"payload"];uint8_t raw[32];TTReply r;if(!tt_uncarrier(wire.bytes,wire.length,raw,true)||!tt_reply_decode(raw,32,&r))return NO;if(reply)*reply=r;return YES;
+#include "tile_models.h"
+static const TIOTileModel *TileReply(NSDictionary *e,TIOTileReply *reply){
+ if(![e isKindOfClass:NSDictionary.class]||![e[@"eventType"]isEqual:@"messageReceived"])return NULL;
+ id m=e[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"]isEqual:@15]||![m[@"deviceId"]isKindOfClass:NSString.class]||![m[@"deviceId"]length]||![m[@"payload"]isKindOfClass:NSData.class])return NULL;
+ NSData *wire=m[@"payload"];return TIOTileModelOfReply(wire.bytes,wire.length,reply);
 }
-BOOL TIOTileLayoutIsReply(NSDictionary *e){return TileReply(e,NULL);}
+BOOL TIOTileLayoutIsReply(NSDictionary *e){return TileReply(e,NULL)!=NULL;}
 @implementation TIOTileLayoutLink {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);double(^_clock)(void);BOOL(^_send)(NSData *);
- NSString *_peer,*_note;NSArray<NSNumber *> *_order;NSUInteger _hide,_epoch;uint32_t _request,_client,_token,_generation,_expectedGeneration;uint16_t _rank,_targetRank,_targetHide;uint8_t _op;
- double _confirmedAt,_sentAt;void(^_done)(void);
+ NSString *_peer,*_note;NSArray<NSNumber *> *_tiles;NSUInteger _hidden,_model,_epoch;uint32_t _request,_client,_token,_generation,_expectedGeneration;uint16_t _rank,_hideWire,_targetRank,_targetHide;uint8_t _op;
+ double _confirmedAt,_sentAt;BOOL _displayOnly;void(^_done)(void);
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_clock=[clock copy];_send=[send copy];_note=TIOText(@"tmg4.tiles.readFirst");}return self;
 }
 - (BOOL)busy{return _done!=nil;}
 - (BOOL)ready{double now=_clock();return _token&&[_peer isEqual:_peerNow()]&&_allowed()&&now>=_confirmedAt&&now-_confirmedAt<110;}
-- (NSArray<NSNumber *> *)order{return [_peer isEqual:_peerNow()]?_order:nil;}
-- (NSUInteger)hide{return [_peer isEqual:_peerNow()]?_hide:0;}
+- (NSUInteger)model{return [_peer isEqual:_peerNow()]?_model:0;}
+- (NSUInteger)stockCount{const TIOTileModel *m=TIOTileModelFor((unsigned)self.model);return m?m->stock:0;}
+- (NSArray<NSNumber *> *)tiles{return [_peer isEqual:_peerNow()]?_tiles:nil;}
+- (NSUInteger)hidden{return [_peer isEqual:_peerNow()]?_hidden:0;}
 - (NSString *)note{return _note;}
 - (void)finishTile:(NSString *)note{_note=note;_request=0;_epoch++;void(^done)(void)=_done;_done=nil;if(done)done();}
-- (void)cancel{_token=0;_order=nil;[self finishTile:TIOText(@"tmg4.tiles.canceled")];}
-- (void)sendTile:(TTCommand)q done:(void(^)(void))done{
+- (void)cancel{_token=0;_model=0;_tiles=nil;_hidden=0;[self finishTile:TIOText(@"tmg4.tiles.canceled")];}
+- (void)sendTile:(TIOTileCommand)q models:(const TIOTileModel *const *)models count:(NSUInteger)n done:(void(^)(void))done{
  NSAssert(NSThread.isMainThread,@"main only");if(self.busy){if(done)done();return;}
  if(!_allowed()||!_peer.length||![_peer isEqual:_peerNow()]){_token=0;_note=TIOText(@"tmg4.tiles.connect");if(done)done();return;}
- uint8_t raw[32],wire[74];TTCommand verify;tt_encode(raw,&q);if(!tt_decode(raw,32,&verify)){_note=TIOText(@"tmg4.tiles.invalid");if(done)done();return;}tt_carrier(wire,raw,false);
+ uint8_t wire[3][TIO_TILE_WIRE];
+ for(NSUInteger i=0;i<n;i++){
+  if(!models[i]->encode(&q,wire[i])){_note=TIOText(@"tmg4.tiles.invalid");if(done)done();return;}
+ }
  _request=q.request;_client=q.client;_op=q.op;_targetRank=q.rank;_targetHide=q.hide;_sentAt=_clock();_done=done?[done copy]:[^(void){} copy];NSUInteger epoch=++_epoch;
- _note=TIOText(q.op==TT_QUERY?@"tmg4.tiles.reading":@"tmg4.tiles.saving");
- BOOL sent=_send([NSData dataWithBytes:wire length:74]);if(_epoch!=epoch||!self.busy)return;
- if(!sent){_token=0;[self finishTile:TIOText(@"tmg4.tiles.uncertain")];return;}
+ _note=TIOText(q.op==TIO_TILE_QUERY?@"tmg4.tiles.reading":@"tmg4.tiles.saving");
+ for(NSUInteger i=0;i<n;i++){
+  if(!_allowed()||![_peer isEqual:_peerNow()]){[self cancel];return;}
+  BOOL sent=_send([NSData dataWithBytes:wire[i] length:TIO_TILE_WIRE]);
+  if(_epoch!=epoch||!self.busy)return; /* a synchronous answer (or cancel) already finished this transaction */
+  if(!sent){_token=0;[self finishTile:TIOText(@"tmg4.tiles.uncertain")];return;}
+ }
+ _sentAt=_clock();
  __weak typeof(self) weak=self;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy){s->_token=0;[s finishTile:TIOText(@"tmg4.tiles.uncertain")];}});
 }
-- (void)query:(void(^)(void))done{
- if(self.busy){if(done)done();return;}_peer=[_peerNow() copy];_token=0;_client=arc4random_uniform(UINT32_MAX-1)+1;
- TTCommand q={.op=TT_QUERY,.request=arc4random_uniform(UINT32_MAX-1)+1,.client=_client};[self sendTile:q done:done];
+- (void)query:(void(^)(void))done{[self queryDisplayOnly:NO done:done];}
+- (void)queryForDisplay:(void(^)(void))done{[self queryDisplayOnly:YES done:done];}
+- (void)queryDisplayOnly:(BOOL)displayOnly done:(void(^)(void))done{
+ if(self.busy){if(done)done();return;}
+ _displayOnly=displayOnly;
+ NSString *peer=[_peerNow() copy];
+ if(![_peer isEqual:peer]){_model=0;_tiles=nil;_hidden=0;}
+ _peer=peer;_token=0;_client=arc4random_uniform(UINT32_MAX-1)+1;
+ TIOTileCommand q={.op=TIO_TILE_QUERY,.request=arc4random_uniform(UINT32_MAX-1)+1,.client=_client};
+ [self sendTile:q models:TIOTileModelProbe count:3 done:done];
 }
-- (void)saveOrder:(NSArray<NSNumber *> *)order hide:(NSUInteger)hide done:(void(^)(void))done{
+- (void)saveTiles:(NSArray<NSNumber *> *)tiles hidden:(NSUInteger)hidden done:(void(^)(void))done{
  if(self.busy){if(done)done();return;}
  if(!self.ready){_token=0;_note=TIOText(@"tmg4.tiles.expired");if(done)done();return;}
- TTConfig c;tt_default(&c);if(![order isKindOfClass:NSArray.class]||order.count!=13||hide>UINT16_MAX){_note=TIOText(@"tmg4.tiles.invalid");if(done)done();return;}
- for(NSUInteger i=0;i<13;i++){id value=order[i];if(![value isKindOfClass:NSNumber.class]||[value doubleValue]!=[value unsignedIntegerValue]||[value unsignedIntegerValue]>=13){_note=TIOText(@"tmg4.tiles.invalid");if(done)done();return;}c.order[i]=[value unsignedCharValue];}c.hide=(uint16_t)hide;uint16_t rank;
- if(!tt_rank(&c,&rank)){_note=TIOText(@"tmg4.tiles.invalid");if(done)done();return;}
- _expectedGeneration=(_generation&&rank==_rank&&hide==_hide)?_generation:_generation+1;if(!_expectedGeneration)_expectedGeneration=1;
- TTCommand q={.op=TT_SET,.request=arc4random_uniform(UINT32_MAX-1)+1,.client=_client,.token=_token,.generation=_generation,.rank=rank,.hide=(uint16_t)hide};_token=0;[self sendTile:q done:done];
+ const TIOTileModel *m=TIOTileModelFor((unsigned)_model);
+ uint8_t ids[TIO_TILE_OURS];uint16_t rank,hide;
+ if(!m||![tiles isKindOfClass:NSArray.class]||tiles.count!=TIO_TILE_OURS||hidden>TIO_TILE_HIDEABLE)goto invalid;
+ for(unsigned i=0;i<TIO_TILE_OURS;i++){
+  NSNumber *v=tiles[i];
+  if(![v isKindOfClass:NSNumber.class]||v.unsignedIntegerValue>=TIO_TILE_OURS||v.doubleValue!=v.unsignedIntegerValue)goto invalid;
+  ids[i]=v.unsignedCharValue;
+ }
+ if(!m->to_wire(ids,(unsigned)hidden,&rank,&hide))goto invalid;
+ _expectedGeneration=(_generation&&rank==_rank&&hide==_hideWire)?_generation:_generation+1;if(!_expectedGeneration)_expectedGeneration=1;
+ TIOTileCommand q={.op=TIO_TILE_SET,.request=arc4random_uniform(UINT32_MAX-1)+1,.client=_client,.token=_token,.generation=_generation,.rank=rank,.hide=hide};
+ _token=0;[self sendTile:q models:&m count:1 done:done];return;
+invalid:
+ _note=TIOText(@"tmg4.tiles.invalid");if(done)done();
 }
 - (BOOL)consume:(NSDictionary *)event{
- TTReply r;if(!TileReply(event,&r))return NO;
+ TIOTileReply r;const TIOTileModel *m=TileReply(event,&r);if(!m)return NO;
  if(!self.busy||![_peer isEqual:_peerNow()]||![event[@"message"][@"deviceId"]isEqual:_peer]||r.request!=_request||r.client!=_client||r.op!=_op)return YES;
  double now=_clock();if(!_allowed()||now<_sentAt||now-_sentAt>=3){[self cancel];return YES;}_token=0;
- if(r.result!=TT_OK){[self finishTile:TIOText(r.result==TT_STORAGE?@"tmg4.tiles.storage":r.result==TT_SESSION?@"tmg4.tiles.expired":r.result==TT_UNAVAILABLE?@"tmg4.tiles.unavailable":@"tmg4.tiles.blocked")];return YES;}
- if(_op==TT_SET&&(r.rank!=_targetRank||r.hide!=_targetHide||r.generation!=_expectedGeneration)){[self finishTile:TIOText(@"tmg4.tiles.uncertain")];return YES;}
- TTConfig c;if(!tt_unrank(r.rank,r.hide,&c)){[self finishTile:TIOText(@"tmg4.tiles.invalid")];return YES;}
- NSMutableArray *order=[NSMutableArray arrayWithCapacity:13];for(unsigned i=0;i<13;i++)[order addObject:@(c.order[i])];_order=[order copy];_rank=r.rank;_hide=r.hide;_generation=r.generation;_confirmedAt=now;if(_op==TT_QUERY)_token=r.token;
- [self finishTile:TIOText(_op==TT_SET?@"tmg4.tiles.saved":@"tmg4.tiles.loaded")];return YES;
+ if(_op==TIO_TILE_SET&&m->version!=_model){[self finishTile:TIOText(@"tmg4.tiles.uncertain")];return YES;}
+ _model=m->version;
+ if(r.result!=TIO_TILE_OK){[self finishTile:TIOText(r.result==TIO_TILE_STORAGE?@"tmg4.tiles.storage":r.result==TIO_TILE_SESSION?@"tmg4.tiles.expired":r.result==TIO_TILE_UNAVAILABLE?@"tmg4.tiles.unavailable":@"tmg4.tiles.blocked")];return YES;}
+ if(_op==TIO_TILE_SET&&(r.rank!=_targetRank||r.hide!=_targetHide||r.generation!=_expectedGeneration)){[self finishTile:TIOText(@"tmg4.tiles.uncertain")];return YES;}
+ uint8_t ids[TIO_TILE_OURS];unsigned hidden;
+ if(!m->from_wire(r.rank,r.hide,ids,&hidden)){[self finishTile:TIOText(@"tmg4.tiles.invalid")];return YES;}
+ NSMutableArray *tiles=[NSMutableArray arrayWithCapacity:TIO_TILE_OURS];
+ for(unsigned i=0;i<TIO_TILE_OURS;i++)[tiles addObject:@(ids[i])];
+ _tiles=[tiles copy];_hidden=hidden;_rank=r.rank;_hideWire=r.hide;_generation=r.generation;_confirmedAt=now;if(_op==TIO_TILE_QUERY&&!_displayOnly)_token=r.token;
+ [self finishTile:TIOText(_op==TIO_TILE_SET?@"tmg4.tiles.saved":@"tmg4.tiles.loaded")];return YES;
 }
 @end

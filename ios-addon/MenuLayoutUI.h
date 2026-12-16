@@ -11,6 +11,6 @@ UIViewController *TIOTileEditorController(void);
  * @"knob-tmg9-left" (450 tapped, the page left before the tap settled and opened again), @"knob-tmg8" (TMG8 glasses, fixed at 300). */
 UIViewController *TIOMenuLayoutPreviewController(NSString *fixture);
 /* Tile order with canned glasses. fixture: @"" (an order read), @"unread" (the first read fails, then Save is tapped), @"leave" (an edit,
- * then Back) or @"restore" (Restore tapped). */
+ * then Back), @"restore" (Restore tapped) or @"v3" (only the six custom tiles). */
 UIViewController *TIOTileEditorPreviewController(NSString *fixture);
 #endif

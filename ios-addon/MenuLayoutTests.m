@@ -1,7 +1,7 @@
 #import "MenuLayout.h"
 #import "AppPresence.h"
 #include "menu_config.h"
-#include "tile_config.h"
+#include "tile_models.h"
 #include "diagnostics.h"
 #include <assert.h>
 static NSDictionary *Event(TMLCommand q,unsigned rows,unsigned result,uint32_t token,NSString *peer){
@@ -180,7 +180,7 @@ static void Knob(void){@autoreleasepool{
  caps=TD_CAPS_TMG9;peer=@"glasses-other";assert(step.enabled);[step reset];
  puts("MenuLayout knob step PASS: confirmed only by the status read-back, pending/failed states, deadlines and no retry, disabled below TMG9, every D round-trips through the real store");
 }}
-static NSDictionary *TileEvent(TTReply r){uint8_t raw[32],wire[74];tt_reply_encode(raw,&r);tt_carrier(wire,raw,true);return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":@"glasses-a",@"payload":[NSData dataWithBytes:wire length:74]}};}
+static NSDictionary *TileEvent(TIOTileReply r){uint8_t wire[TIO_TILE_WIRE];assert(TIOTileGlassesV1.write(&r,wire));return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":@"glasses-a",@"payload":[NSData dataWithBytes:wire length:74]}};}
 /* An interruption is not a stop (AppPresence.h), wired as MenuLayoutUI.m wires both links: the gate follows the app's state
  * (UIApplicationState 0 active, 1 inactive, 2 background) through TIOAppPresenceAllows, each link's presence cancels on a real
  * background, and the page on screen reads again when the app is active after one. */
@@ -211,11 +211,11 @@ static void Presence(void){@autoreleasepool{
  /* The tile editor's link, the same way. */
  __block NSData *tileSent;TIOTileLayoutLink *tiles=[[TIOTileLayoutLink alloc]initWithPeer:^{return @"glasses-a";} allowed:^BOOL{return TIOAppPresenceAllows(state);} clock:^{return 100.0;} send:^BOOL(NSData *d){tileSent=d;return YES;}];
  TIOAppPresence *tileWire=[[TIOAppPresence alloc]initWithCenter:c left:^{[tiles cancel];} back:nil];
- TTCommand(^tq)(void)=^{uint8_t raw[32];TTCommand t;assert(tt_uncarrier(tileSent.bytes,tileSent.length,raw,false)&&tt_decode(raw,32,&t));return t;};
- [tiles query:nil];TTCommand t=tq();life(1,@"UIApplicationWillResignActiveNotification");assert(tiles.busy&&!tileWire.away);
- TTReply a={.request=t.request,.client=t.client,.token=9,.op=TT_QUERY,.count=13};assert([tiles consume:TileEvent(a)]&&!tiles.busy&&tiles.ready&&tiles.order.count==13);
- [tiles query:nil];t=tq();life(2,@"UIApplicationDidEnterBackgroundNotification");assert(tileWire.away&&!tiles.busy&&!tiles.order);
- a.request=t.request;a.client=t.client;assert([tiles consume:TileEvent(a)]&&!tiles.ready&&!tiles.order);
+ TIOTileCommand(^tq)(void)=^{TIOTileCommand t;assert(TIOTileGlassesV1.read(tileSent.bytes,tileSent.length,&t));return t;};
+ [tiles query:nil];TIOTileCommand t=tq();life(1,@"UIApplicationWillResignActiveNotification");assert(tiles.busy&&!tileWire.away);
+ TIOTileReply a={.request=t.request,.client=t.client,.token=9,.op=TIO_TILE_QUERY,.count=13};assert([tiles consume:TileEvent(a)]&&!tiles.busy&&tiles.ready&&tiles.tiles.count==6&&tiles.model==1);
+ [tiles query:nil];t=tq();life(2,@"UIApplicationDidEnterBackgroundNotification");assert(tileWire.away&&!tiles.busy&&!tiles.tiles);
+ a.request=t.request;a.client=t.client;assert([tiles consume:TileEvent(a)]&&!tiles.ready&&!tiles.tiles);
  life(0,@"UIApplicationDidBecomeActiveNotification");assert(!tileWire.away&&back==2);
 }}
 int main(void){@autoreleasepool{
