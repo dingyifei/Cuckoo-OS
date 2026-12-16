@@ -558,11 +558,12 @@ else:skip('media-caps',unselected('media-caps'))
 seen.add('backup-caps')
 if selected('backup-caps'):
     # The backup status word (caps bit 17): this tree's decoder takes a bit-17 status, with and without the word, and the newest
-    # released phone's (git show app/cN:ios-addon/diagnostics.{c,h}, highest N) refuses it, so the phone goes on before the glasses.
+    # earlier phone release's (git show app/cN:ios-addon/diagnostics.{c,h}, N < 39) refuses it, so the phone goes on before the
+    # glasses. C39 is the first phone with this decoder: its own tag, and every later one, must not be taken for the comparison.
     def _release_n(tag):
         m=re.fullmatch(r'app/c(\d+)',tag);return int(m[1]) if m else None
-    _app_tags=[t for t in subprocess.run(['git','-C',ROOT,'tag','-l','app/c*'],capture_output=True,text=True,check=True).stdout.split() if _release_n(t) is not None]
-    if not _app_tags:raise SystemExit('backup-caps: no app/cN tag to compare with')
+    _app_tags=[t for t in subprocess.run(['git','-C',ROOT,'tag','-l','app/c*'],capture_output=True,text=True,check=True).stdout.split() if (_release_n(t) or 39)<39]
+    if not _app_tags:raise SystemExit('backup-caps: no app/cN tag below c39 to compare with')
     released=max(_app_tags,key=_release_n);released_dir=out/'backup-caps-released';released_dir.mkdir(parents=True,exist_ok=True)
     for _name in ('diagnostics.c','diagnostics.h','knob_calibration.h'):
         (released_dir/_name).write_bytes(subprocess.run(['git','-C',ROOT,'show',released+':ios-addon/'+_name],capture_output=True,check=True).stdout)

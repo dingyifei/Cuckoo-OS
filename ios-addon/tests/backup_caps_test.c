@@ -1,7 +1,7 @@
 /* The caps rule for the backup status word (caps bit 17). Built twice by test.py:
  *   EXPECT_BACKUP=1 against this tree's ios-addon/diagnostics.c: a TMG6 status with TD_CAPS_SENT decodes, with or without
  *                   the word (bytes 232..250), and so does a TMG24 status (glasses that do not have the word yet).
- *   EXPECT_BACKUP=0 against the newest released phone's diagnostics.c (git show app/cN): both bit-17 statuses are refused.
+ *   EXPECT_BACKUP=0 against the newest phone release before C39 (git show app/cN, N < 39): both bit-17 statuses are refused.
  *                   A phone without this decoder drops every status from glasses that send bit 17, so the phone goes first.
  * The bytes are made here by hand from a TMG24 status, so the same bytes are fed to both decoders. */
 #include "diagnostics.h"
