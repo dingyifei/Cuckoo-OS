@@ -1,6 +1,6 @@
 # Cuckoo OS firmware
 
-> **EMU-ONLY-P722: emulator only, not for any device.** This 1.0.7.22 port uses the TMG25 controls and Do Not Disturb overlay. It has no Bluetooth-core module and no head-motion support. The 1.0.7.22 newOnly block has 26 link.ld rows and 15 edits out of 42 total edits. The AP is 10,123,336 bytes, leaving 116,664 under the 10,240,000-byte port cap. The release notes below describe the 1.0.6.11 base, not this emulator image.
+> **EMU-ONLY-P722: emulator only, not for any device.** This 1.0.7.22 port uses the TMG25 controls and Do Not Disturb overlay. It has no Bluetooth-core module and no head-motion support. The 1.0.7.22 newOnly block has 45 link.ld rows and 16 edits out of 43 total edits. It also holds the flash copy and the backup status word of TMG26; its size is written after the repin. The release notes below describe the 1.0.6.11 base, not this emulator image.
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
@@ -32,6 +32,8 @@ The ZIP keeps its pinned file name, `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-N
 `src/dump-v1` lets the phone read the glasses' NAND and main NOR, region by region and read-only. It adds caps bit 16 (`TD_CAP_FLASH_DUMP`), one call-site edit (the file sender's entry) and bound stock routines that only read. C39, the first phone build that knows bit 16, must be installed first. Nothing of it runs before the first command from the phone's Flash copy page. Design, coverage and guard rails: [docs/flash-dump-design.md](../docs/flash-dump-design.md).
 
 ### The spare Bluetooth file (TMG26)
+
+**Not in this tree's 1.0.7.22 build.** `src/btc-fallback-v1` belongs to stock 1.0.6.11. On stock 1.0.7.22 `build-inputs.json` does not list it, so nothing is embedded and no site is hooked: the file does not fit beside that AP, and a 1.0.7.22 image that fails its first start goes back to 1.0.6.11 glasses firmware, which is where the file is needed. Bit 18 stays in `status-bits.json`: 1.0.6.11 glasses send it, and the number is never used again.
 
 Stock's AP starts Bluetooth only with its own version's `bt_controller.bin`. After a failed update the glasses can run 1.0.6.11 again with another version's file in the resource partition; stock then restarts for ever, without Bluetooth. `src/btc-fallback-v1` is meant to end that loop. It has run in the emulator, in EMU-ONLY images and in the TMG26 candidate before its last two fixes, which do not touch this code (nine runs, all passed on 2026-12-15; what they showed is in [RELEASE.md](../ios-addon/RELEASE.md#what-was-checked-c39--tmg26)), never on glasses. C39 is the first phone build that reads its status bit; it shows "Running on the spare Bluetooth file" on Developer › Glasses runtime.
 

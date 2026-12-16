@@ -226,6 +226,25 @@ stock_mutex_lock = 0x104fb56f;
 stock_mutex_unlock = 0x104ef3f9;
 stock_dnd_refresh = 0x1071d643;
 stock_pack_load = 0x1079b3ed;
+stock_stat = 0x10910277;
+stock_find_mtd = 0x10922bfd;
+stock_inode_release = 0x10922a61;
+stock_nand_lock = 0x10976389;
+stock_nand_unlock = 0x10976363;
+stock_nand_map = 0x109977dd;
+stock_nand_read = 0x104b7b2d;
+stock_nand_bad = 0x104b7be1;
+stock_nand_geometry = 0x104b7c9d;
+stock_nor_read = 0x10506611;
+stock_opendir = 0x1096cd59;
+stock_readdir = 0x1096cde3;
+stock_closedir = 0x1096cdad;
+stock_ft_select = 0x106a26c5;
+stock_ft_interval = 0x106a1aff;
+stock_ft_asked_ldr = 0x106a1df7;
+stock_ft_state_ldr = 0x106a2425;
+stock_rnl_alloc = 0x106b5d25;
+stock_rnl_free = 0x106b5ead;
 
 SECTIONS {
  . = 0x10a64774;

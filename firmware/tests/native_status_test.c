@@ -65,6 +65,8 @@ int tap_fs_statfs(const char *path,void *out){if(!strcmp(path,"/mnt/nand_ota")){
 bool tgr_runtime_allowed(void){return runtime_allowed;}
 unsigned tgr_knob_command(void *p,const TDCommand *q,uint32_t now){assert(p==app);return q->op==TDQ_KNOB_START?tk_start(&knob,q->session,q->sequence,q->lease_ms,now,true):tk_stop(&knob,q->session,q->sequence,now,true);}
 void tgr_runtime_snapshot(TDSample *s){s->caps=snapshot_caps;s->detent=TK_DETENT_DEFAULT;tk_poll(&knob,now_ms,runtime_allowed);if(knob.window){s->extension_valid|=TD_EXT_CALIBRATION;s->calibration_state=knob.state;s->calibration_window=knob.window;s->calibration_elapsed=knob.elapsed;s->calibration_samples=knob.samples;s->calibration_net=knob.net;s->calibration_absolute=knob.absolute;s->calibration_sequence=knob.sequence;}}
+/* Only a 1.0.6.11 image carries the controller file, so only it may set bit 18 (btc-fallback-v1); on any other base the bit stays clear. */
+#define OWN_BTC_SENT (TD_STOCK_10611?TD_STATE_OWN_BTC:0)
 static bool own_btc;
 bool btcfb_in_use(void){return own_btc;}
 static unsigned nibble(uint8_t c){assert((c>='0'&&c<='9')||(c>='a'&&c<='f'));return c<='9'?c-'0':c-'a'+10;}
@@ -107,7 +109,7 @@ int main(void){
  reset();set_app(app);home=false;other_app="com.rayneo.liteos.navigation";send((TDCommand){TDQ_START,22,1,600000});assert(emits==0&&!slot.diagnostics&&!timer.user&&allocations==0&&ensures==0);
  reset();send((TDCommand){TDQ_START,23,1,600000});assert(slot.diagnostics&&timer.user);unsigned samples=emits;home=false;other_app="com.rayneo.liteos.navigation";now_ms+=1000;timer.callback(&timer);assert(!slot.diagnostics&&!timer.user&&emits==samples&&frees==allocations);
  // The embedded controller file in use: bit 18 in status replies and in samples, and nothing else of the word changes; clear again when it is not.
- for(unsigned on=0;on<3;on++){reset();own_btc=on==1;uint32_t want=TD_CAPS_TMG9|(on==1?TD_STATE_OWN_BTC:0);send((TDCommand){TDQ_STATUS,30,1,0});assert(emits==1&&last.caps==want);runtime_allowed=false;send((TDCommand){TDQ_STATUS,31,1,0});assert(emits==2&&last.caps==want&&last.calibration_result==TK_BLOCKED);runtime_allowed=true;send((TDCommand){TDQ_START,32,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==want);}own_btc=false;
+ for(unsigned on=0;on<3;on++){reset();own_btc=on==1;uint32_t want=TD_CAPS_TMG9|(on==1?OWN_BTC_SENT:0);send((TDCommand){TDQ_STATUS,30,1,0});assert(emits==1&&last.caps==want);runtime_allowed=false;send((TDCommand){TDQ_STATUS,31,1,0});assert(emits==2&&last.caps==want&&last.calibration_result==TK_BLOCKED);runtime_allowed=true;send((TDCommand){TDQ_START,32,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==want);}own_btc=false;
  // The backup word: only on a gated status query, only with caps bit 17, read only, scratch freed; never on a periodic sample or a knob reply.
  {static const char man[]="[{\"Name\":\"nuttx_ota.bin\",\"BurnMode\":1},{\"Name\":\"nuttx_ap.bin\",\"BurnMode\":1},{\"Name\":\"images.bin\",\"BurnMode\":3}]";
   static const uint8_t erased[4]={0xff,0xff,0xff,0xff};
@@ -129,8 +131,8 @@ int main(void){
  }
  // Both at once: a start on the embedded controller file answers a status query with the word, bit 17 and bit 18; a blocked query and a sample carry bit 18 without the word.
  reset();own_btc=true;snapshot_caps=TD_CAPS_SENT;send((TDCommand){TDQ_STATUS,50,1,0});
- assert(emits==1&&last.caps==(TD_CAPS_SENT|TD_STATE_OWN_BTC)&&(last.extension_valid&TD_EXT_BACKUP)&&td_backup_verdict(&last,NULL)==TD_BACKUP_MISSING);
- runtime_allowed=false;send((TDCommand){TDQ_STATUS,51,1,0});assert(emits==2&&last.caps==(TD_CAPS_SENT|TD_STATE_OWN_BTC)&&!(last.extension_valid&TD_EXT_BACKUP));runtime_allowed=true;
- send((TDCommand){TDQ_START,52,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==(TD_CAPS_SENT|TD_STATE_OWN_BTC)&&!(last.extension_valid&TD_EXT_BACKUP));own_btc=false;
+ assert(emits==1&&last.caps==(TD_CAPS_SENT|OWN_BTC_SENT)&&(last.extension_valid&TD_EXT_BACKUP)&&td_backup_verdict(&last,NULL)==TD_BACKUP_MISSING);
+ runtime_allowed=false;send((TDCommand){TDQ_STATUS,51,1,0});assert(emits==2&&last.caps==(TD_CAPS_SENT|OWN_BTC_SENT)&&!(last.extension_valid&TD_EXT_BACKUP));runtime_allowed=true;
+ send((TDCommand){TDQ_START,52,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==(TD_CAPS_SENT|OWN_BTC_SENT)&&!(last.extension_valid&TD_EXT_BACKUP));own_btc=false;
  reset();puts("PASS native status: exact carrier, request-only statfs/probes, gate/owner failures, no status menu/timer creation, calibration and periodic-kind/cache isolation");return 0;
 }

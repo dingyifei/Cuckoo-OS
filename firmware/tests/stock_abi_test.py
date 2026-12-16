@@ -73,7 +73,8 @@ NEW_ONLY_EDITS={'1.0.6.11':{'Call site board_show':'m8_hook_board_show','Initial
                             'Initialize tail after new stock constructor':'m8_hook_ctor',
                             'Call site board_show':'m8_hook_board_show',
                             'Initialize board tail after stock constructor':'m8_hook_board_ctor',
-                            'Call site dnd_refresh_lang':'dnd_refresh'}}
+                            'Call site dnd_refresh_lang':'dnd_refresh',
+                            'Call site dump_select':'dump_hook_select'}}
 FORMATS=('turboio-rebase-1','turboio-rebase-2')
 VERDICTS=('shift','changed')
 def load(path,name):

@@ -419,9 +419,18 @@
       "target": "dnd_refresh",
       "pad": 0,
       "after": "7af361fe"
+    },
+    {
+      "offset": "0x5119a2",
+      "address": "0x106a19a2",
+      "before": "00f08ffe",
+      "role": "Call site dump_select",
+      "kind": "bl",
+      "target": "dump_hook_select",
+      "pad": 0
     }
   ],
-  "editCount": 42,
+  "editCount": 43,
   "moduleBytes": 864460,
   "moduleVA": "0x10a64774",
   "moduleSHA256": "560b0b8601e6ec833e10618d0feb3690ddc8da2aca25213a48525a4a7c7bdd5b",
@@ -452,7 +461,7 @@
   "newOnly": {
     "base": "1.0.7.22",
     "stockAP": "65a125b69a6cc8dd72a9e63fb5ca2933db82ec0e29a735fe2bfdead382f836ed",
-    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved.",
+    "note": "1.0.7.22-only stock rows (owner decision 2026-12-06, port-1 step S4): the menu as a list of app records (records, tiles, labels, launch by id and knob; steps 4b-4d), none with a 1.0.6.11 counterpart, with the three LVGL image calls of its tile icons, which the 1.0.6.11 tree never called (their 1.0.6.11 addresses were not sought), and the 20 rows the 1.0.6.11 to 1.0.7.22 table retires and carries here with the counterpart it found and two routes each (DESIGN-TABLE-R2 section 6; a resume row is carried with its edit). Written by tools/new_only_block.py from the pinned stock APs; the Call site tile context after is 36 bytes, not the tool's shortest 16, because the independent test's masked search needs 36. Those 36 bytes are 4 bytes of code, the 16-byte literal pool of the function that holds the site and the first 16 bytes of the next function, so the context covers a literal pool and runs past that function's end; it is pinned as exact stock bytes and occurs once in the AP, also with BL/B.W displacements masked. Also TMG25's four remote-command rows (ANCS's mutex literal, rnlink's queue post, the mutex lock and unlock): kept together here so the four controls pins, old counterparts and measured routes stay in one block. The independent rule derives all four. TMG25(18) moves the queue post and lock into the source branch's earlier table, not this port's frozen predecessor. Also the Do Not Disturb overlay's language listener call of its text refresh ('Call site dnd_refresh_lang', TMG25), which both rebase rules refuse: its window runs into the listener's pool word, a RAM address that moved. Also the read-only flash copy's rows and the backup status word's stat call (TMG26; docs/flash-dump-design.md): stock's file sender entry at its one call ('Call site dump_select'), the NAND page read with its lock, bad-block map and test, the NOR copy, folder walks and the sender's helpers, all reads; two of them are LDR instructions whose literals give the sender's two flag addresses at run time. No write, erase or format entry of stock is bound (tests/dump_readonly_test.py).",
     "linkld": [
       {
         "symbol": "stock_records",
@@ -812,6 +821,348 @@
             "masked window: the 1.0.6.11 pinned bytes, BL/B.W displacements masked (build.py masked_hits), occur once in the 1.0.7.22 AP, at 0x104ef3f8; the 20 bytes there are whole instructions and occur once there too (m, tmg25-controls-work/tools/port_rows.py on both stock APs using build.py masked_hits and whole_window)"
           ]
         }
+      },
+      {
+        "symbol": "stock_stat",
+        "address": "0x10910277",
+        "bytes": "98b5012200affff7ecff041e05daeaf788f3",
+        "what": "stat(path, buffer of 0x68 bytes): 0, or -1 with errno set; the size is the 64-bit word at TIO_STOCK_STAT_BYTES",
+        "counterpart": {
+          "old": "0x107e5f83",
+          "oldBytes": [
+            16,
+            "9a14b4dcd57232988e70883375673f277ba7fc325f233572a99b4b0607dfbd95"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_find_mtd",
+        "address": "0x10922bfd",
+        "bytes": "f0b589b00d46044600af28b921b90a46",
+        "what": "find_mtddriver(path, &node): the counted inode of an MTD device node, 0 or a negative errno; asserts only on two NULL arguments",
+        "counterpart": {
+          "old": "0x107f89a5",
+          "oldBytes": [
+            16,
+            "b702b6a8f6adc872de075da917f13b52e0faf0cd692df2c7cbed5113ed8a7ea5"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_inode_release",
+        "address": "0x10922a61",
+        "bytes": "b0b5034600afa0b100f10c01d1e8df2f",
+        "what": "inode_release(node)",
+        "counterpart": {
+          "old": "0x107f83e5",
+          "oldBytes": [
+            16,
+            "ccde1b7a2baf2a7748bee6d503d25a00825c6970bb87e01427c5c2823c73746d"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_nand_lock",
+        "address": "0x10976389",
+        "bytes": "80b500affff7beffeff305833bb9eff31083",
+        "what": "the NAND MTD device's lock (dev): its mutex at +0x28 and the clock vote; stock's block read holds it around a page",
+        "counterpart": {
+          "old": "0x1084bfa5",
+          "oldBytes": [
+            16,
+            "3c18dcc9bb38da8ce4d97b04b339c6127cb55b71c77a39b91ee74fee4f4723d9"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the mutex at +0x28, then the clock vote, with the old lock's arguments and order; the mutex part moved into a helper (m, FRAGMENT-flash-dump-1.0.7.22 nandLock)",
+            "callers: its 7 callers are each followed by the unlock, whose body is unchanged (m, FRAGMENT-flash-dump-1.0.7.22 nandLock)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_nand_unlock",
+        "address": "0x10976363",
+        "bytes": "98b5044600afeff305835bb9eff31081",
+        "what": "the NAND MTD device's unlock (dev)",
+        "counterpart": {
+          "old": "0x1084bfc7",
+          "oldBytes": [
+            16,
+            "681f3562de30e0fd4eda58ced44253014f8ed2b5796ab6a9b1485344f501128f"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_nand_map",
+        "address": "0x109977dd",
+        "bytes": "80b582b00b4b00af1b784bb903200a4a",
+        "what": "the bad-block map lookup (logical block): the physical block or 0xffff; table reads only",
+        "counterpart": {
+          "old": "0x10871f51",
+          "oldBytes": [
+            16,
+            "b161a21f1bb07bc1492ee88c65934e64736f47aa2144b9706843d768634b44ba"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_nand_read",
+        "address": "0x104b7b2d",
+        "bytes": "2de9f041ddf81c8004460d4616461f46",
+        "what": "NAND page read (id, block, page, column, out, bytes): 0, 0x11 corrected, or an error; ECC-corrected data by DMA",
+        "counterpart": {
+          "old": "0x10470a2d",
+          "oldBytes": [
+            16,
+            "97030339d072d2516f185fb17b6583396d4fd4a597688174597f28855131f487"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_nand_bad",
+        "address": "0x104b7be1",
+        "bytes": "10b50446fff706fa50b10b4a0b490020eff71efc40f61c01",
+        "what": "NAND bad-block test (id, block): nonzero when marked bad",
+        "counterpart": {
+          "old": "0x10470ae1",
+          "oldBytes": [
+            16,
+            "cc6a43388b29b76bae2ef267e75f915b51b3954d72dd5d808e14ea3fa8955877"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: read against the old one instruction by instruction, equal but for an assertion's line number and branch targets (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_nand_geometry",
+        "address": "0x104b7c9d",
+        "bytes": "f8b51424dde9066544430e4f3c5db4b1",
+        "what": "NAND geometry (id, &total, &block, &page, &spare, &die): reads the compiled descriptor",
+        "counterpart": {
+          "old": "0x10470cf1",
+          "oldBytes": [
+            16,
+            "8e1440570bdc180828e052033f411b6766bf9985284136a5bda0391e018acb1f"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_nor_read",
+        "address": "0x10506611",
+        "bytes": "2de9f041064600af13480d46904665f373fb",
+        "what": "up_progmem_read(address, out, bytes): a memcpy from the NOR window under stock's NOR semaphore and raised BASEPRI",
+        "counterpart": {
+          "old": "0x104bf159",
+          "oldBytes": [
+            16,
+            "706fff8c264ad9aa5240f232d9eb65941e95e10d371ced24ffc8d2b15589ad37"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_opendir",
+        "address": "0x1096cd59",
+        "bytes": "b0b582b0054602af682095f7b7f30446",
+        "what": "opendir(path)",
+        "counterpart": {
+          "old": "0x108434f9",
+          "oldBytes": [
+            16,
+            "4d7e6917c35c8d706e8d2b475da8dfc4f20a0e3894f2ab6645fa3a041d1af123"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_readdir",
+        "address": "0x1096cde3",
+        "bytes": "98b500af28b98df7d6f5092303600024",
+        "what": "readdir(dir): {type byte, name} or NULL",
+        "counterpart": {
+          "old": "0x10843583",
+          "oldBytes": [
+            16,
+            "b85a13e319a3cc597c13847ca62f2e956107ff270370530f3091abb97205dbd2"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_closedir",
+        "address": "0x1096cdad",
+        "bytes": "b0b5044600af38b98df7f0f509234ff0ff35",
+        "what": "closedir(dir)",
+        "counterpart": {
+          "old": "0x1084354d",
+          "oldBytes": [
+            16,
+            "f43fe3c62009024cdbf09a115ab958d1a57e10e69c7ee78859055f7dcf921346"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_ft_select",
+        "address": "0x106a26c5",
+        "bytes": "2de9f04f97b0c3680546032b04af13d0",
+        "what": "stock's file sender entry (decoded TransferMessage): answers chunk requests of its own transfer; one BL caller, the call site below",
+        "counterpart": {
+          "old": "0x1051442d",
+          "oldBytes": [
+            16,
+            "7fb54dfa94416defa7b215d9e90130d6a6025c3ad89181b16648f51b4ef809a0"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_ft_interval",
+        "address": "0x106a1aff",
+        "bytes": "98b500af0446f9f7b4ff28b1f9f78dff10b92046faf719fe98bd98b5",
+        "what": "stock's file sender helper (units): asks for a GATT connection interval when only GATT is up",
+        "counterpart": {
+          "old": "0x10513867",
+          "oldBytes": [
+            16,
+            "08702ffa7d57bc1601447f0bf5185b75174802c25d1f351fcd60e8f43282cb4e"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: one of two equal bodies, told apart by its callers, the sender start and finish (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_ft_asked_ldr",
+        "address": "0x106a1df7",
+        "bytes": "9a4b1c70002ed3d0f8f76dfc984b2046",
+        "what": "an LDR (literal) at the end of stock's sender start that loads the address of the sender's 'start asked for' byte; data, never called",
+        "counterpart": {
+          "old": "0x10513b5f",
+          "oldBytes": [
+            16,
+            "e29d58b0154973e21a9fb1c8bcb51e1d0374ec53d27216911ad8d384ffaefddb"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "place: 0x6e bytes into the sender start's caller, 0x10513af0 / 0x106a1d88, identical in the function map (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_ft_state_ldr",
+        "address": "0x106a2425",
+        "bytes": "6e4b93f8b03223b9dff8e48198f80060",
+        "what": "an LDR (literal) at the top of stock's send call that loads the sender state's address; data, never called",
+        "counterpart": {
+          "old": "0x1051418d",
+          "oldBytes": [
+            16,
+            "711aa8cc44c2d20b75e107a6c3c9936f1ebeb7b815ea95306dea27693140494d"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "place: 0x24 bytes into the sender start, 0x10514168 / 0x106a2400, identical in the function map (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_rnl_alloc",
+        "address": "0x106b5d25",
+        "bytes": "b0b5051d84b0b5f5006f02af22d3514b",
+        "what": "rnlink's allocator (bytes): its own pool at 2 KiB and above, else the heap; NULL when full",
+        "counterpart": {
+          "old": "0x10526901",
+          "oldBytes": [
+            16,
+            "2b1b5e68dee1131abb94311fe2fd5c489041b2fea4605f01e68f385a80e7614c"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
+      },
+      {
+        "symbol": "stock_rnl_free",
+        "address": "0x106b5ead",
+        "bytes": "80b500af48b150f8042c011fb2f5006f",
+        "what": "rnlink's free",
+        "counterpart": {
+          "old": "0x10526a89",
+          "oldBytes": [
+            16,
+            "b76807bc38abea945f741bb8d6b289263a513e8d9ad5d2552e29bbb6491612ac"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "body: the whole masked body occurs once in the 1.0.7.22 AP, here (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "map: the function map pairs the two addresses (m, MAP-AP-FUNCS.tsv)"
+          ]
+        }
       }
     ],
     "edits": [
@@ -1098,6 +1449,30 @@
             "callers: it is one of the only two BL callers of stock_dnd_refresh in each image, the other being the ensure-step site (0x106b00d0, 0x106b030e; 0x1071d6c0, 0x1071d8fe) (m, decomp dirty/tmg24-music/tmg25-dnd-work/port/evidence-a.txt section 4)",
             "pointer: its function is the language listener, whose pointer | 1 is one aligned word in each image (0x106affbc, 0x1071d5ac) in the pool of the overlay registration function, and both functions read the same overlay-vector word (m, decomp dirty/tmg24-music/tmg25-dnd-work/port/evidence-a.txt section 6)",
             "cluster: all 65 functions of the overlay cluster, the listener included, compare equal at +0x6d5f0 (m, decomp dirty/tmg24-music/tmg25-dnd-work/port/evidence-a.txt section 2)"
+          ]
+        }
+      },
+      {
+        "role": "Call site dump_select",
+        "offset": "0x5119a2",
+        "address": "0x106a19a2",
+        "before": "00f08ffe",
+        "pad": 0,
+        "callee": "stock_ft_select",
+        "context": [
+          "00200093084a3d2308495df69dfe2046fff734fe2046",
+          "0021204610f019fe0437bd4690bddabe0918ddc10918f0b5"
+        ],
+        "counterpart": {
+          "old": "0x1051370a",
+          "oldBytes": [
+            16,
+            "c3d9a8cb51568632c9e413bc5be3a9d6dc19e7a692689ab343a7990573931fbf"
+          ],
+          "refusedBy": "a 1.0.7.22 counterpart exists; the rebase rules were not run on this row: it came after the table was frozen, with the flash copy and the backup word (TMG26), and is carried as a 1.0.7.22 newOnly row with two static routes",
+          "routes": [
+            "caller: the only BL to the file sender's entry in either image (m, FRAGMENT-flash-dump-1.0.7.22)",
+            "place: 0x32 bytes into its function, 0x105136d8 / 0x106a1970, identical in the function map (m, MAP-AP-FUNCS.tsv)"
           ]
         }
       }

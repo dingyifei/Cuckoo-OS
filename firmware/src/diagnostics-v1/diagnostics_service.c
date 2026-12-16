@@ -14,16 +14,17 @@
 #endif
 static const uint8_t build_sha[32]=TMG4_INPUT_SHA_BYTES;
 /* Build identity across stock bases. The status record stays TDG1 v2 with build TD_BUILD_TMG6 ("TMG6") on every base:
- * released phones (C37 and older, ios-addon/diagnostics.c) refuse any other build value, any caps bit outside
- * TD_CAPS_TMG24 and any nonzero byte in 232..251, so the record carries no base field. The base is told apart by
+ * a phone refuses any other build value, any caps bit it does not know and a nonzero byte in 232..251 without bit 17
+ * (C38 and older know TMG24's bits; C39 and later know TD_BITS_KNOWN), so the record carries no base field. The base is told apart by
  * build_sha (the build identity, which hashes stockBase, stockZIP and stockAP) and by stock's own SW_VER/BUILD_VER,
- * which our image does not change. TD_CAPS_BUILT is the caps this image really has: TD_CAPS_TMG24 by default, a subset
+ * which our image does not change. TD_CAPS_BUILT is the caps this image really has: TD_CAPS_SENT by default, a subset
  * on a port image whose feature lanes are not all ported (-DTD_CAPS_BUILT=...). A subset is accepted by every
- * released phone; a superset could never be, which the assertion keeps out. */
+ * phone that knows TD_CAPS_SENT; a superset could never be, which the assertion keeps out. State bits (TD_STATE_*) are
+ * set after the mask. */
 #ifndef TD_CAPS_BUILT
-#define TD_CAPS_BUILT TD_CAPS_TMG24
+#define TD_CAPS_BUILT TD_CAPS_SENT
 #endif
-_Static_assert((TD_CAPS_BUILT&~TD_CAPS_TMG24)==0,"TD_CAPS_BUILT must be a subset of what released phones accept for TMG6");
+_Static_assert((TD_CAPS_BUILT&~TD_CAPS_SENT)==0,"TD_CAPS_BUILT must be a subset of what the phone that goes on first accepts");
 typedef struct {TDDiagnostics d;TDLightOwner owner;TNNavSlot *slot;void *timer;uint32_t command_seq;uint64_t nand_total,nand_available;bool nand_valid;} Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern void stream_timer_delete(void *),*nav_monitors(void),*nav_link(void *);

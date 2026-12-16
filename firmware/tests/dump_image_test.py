@@ -11,7 +11,7 @@
      base (once), one of the two LDR rows, a callee, or inside the module itself: no peripheral, RAM or other stock address.
   4. From the rest of the module the dump is entered at dump_native_message, dump_native_tick and the range rule's table
      only; stock enters it at dump_hook_select.
-  5. --zip: the AP in the ZIP ends with this module.bin, and its call site at 0x1051_370a goes to dump_hook_select.
+  5. --zip: the AP in the ZIP ends with this module.bin, and its call site at 0x106a_19a2 goes to dump_hook_select.
 The checks are then repeated on altered copies of the listing, which must all be refused."""
 from pathlib import Path
 import argparse,importlib.util,re,struct,subprocess,zipfile
@@ -109,16 +109,16 @@ def main():
     made=functions(a.built);got=check(code,names,link,len(module),base,made)
     note='no ZIP given'
     if a.zip:
-        ap=zipfile.ZipFile(a.zip).read('nuttx_ap.bin');at=0x1051_370a-FLASH;h,l=struct.unpack_from('<HH',ap,at)
+        ap=zipfile.ZipFile(a.zip).read('nuttx_ap.bin');at=0x106a_19a2-FLASH;h,l=struct.unpack_from('<HH',ap,at)
         s=h>>10&1;d=(s<<24|(1^((l>>13&1)^s))<<23|(1^((l>>11&1)^s))<<22|(h&0x3ff)<<12|(l&0x7ff)<<1)-((1<<25) if s else 0)
-        hook=[x for x,n in names.items() if n=='dump_hook_select'];assert h&0xf800==0xf000 and l&0xd000==0xd000 and [0x1051_370a+4+d]==hook,'the call site does not go to dump_hook_select'
-        where=ap.find(module);assert where>=0 and where+FLASH==base and ap.find(module,where+1)<0,'the ZIP does not hold this module';note='in the ZIP\'s AP at %#x, hooked at 0x1051_370a'%base
+        hook=[x for x,n in names.items() if n=='dump_hook_select'];assert h&0xf800==0xf000 and l&0xd000==0xd000 and [0x106a_19a2+4+d]==hook,'the call site does not go to dump_hook_select'
+        where=ap.find(module);assert where>=0 and where+FLASH==base and ap.find(module,where+1)<0,'the ZIP does not hold this module';note='in the ZIP\'s AP at %#x, hooked at 0x106a_19a2'%base
     # Altered listings: each must be refused.
     inside=next(i for i,(x,op,ops) in enumerate(code) if got['start']<x<got['end'] and op=='bl');x,op,ops=code[inside]
-    erase=0x1047_094a
-    for what,new in (('a call to the NAND erase','0x%x'%erase),('a call to open',hex(0x107e_5554)),):
+    erase=0x104b_7a4a
+    for what,new in (('a call to the NAND erase','0x%x'%erase),('a call to open',hex(0x1090_f588)),):
         refuse(what,code[:inside]+[(x,op,new)]+code[inside+1:],names,link,len(module),base,made)
-    for what,ins in (('an indirect call',(x,'blx','r3')),('a jump through a register',(x,'bx','r3')),('a NAND controller address',(x,'.word','0x40198000')),('a RAM address',(x,'.word',hex(0x195c_5434))),('the erase entry as a constant',(x,'.word',hex(erase|1))),('a second NOR window',(x,'.word','0x30000000'))):
+    for what,ins in (('an indirect call',(x,'blx','r3')),('a jump through a register',(x,'bx','r3')),('a NAND controller address',(x,'.word','0x40198000')),('a RAM address',(x,'.word',hex(0x1975_dd50))),('the erase entry as a constant',(x,'.word',hex(erase|1))),('a second NOR window',(x,'.word','0x30000000'))):
         refuse(what,code[:inside]+[ins]+code[inside:],names,link,len(module),base,made)
     # The range itself: a dump function elsewhere, a stranger between them, and a call changed in each single function.
     by={n:x for x,n in names.items() if got['start']<=x<got['end']};far=max(names)
