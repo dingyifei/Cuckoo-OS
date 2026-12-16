@@ -1,0 +1,207 @@
+#import "HermesClient.h"
+#include <time.h>
+
+static NSString *const RunsKey=@"hermesRuns",*const ConversationKey=@"hermesConversation";
+static const NSUInteger BodyMost=4*1024*1024,ShownMost=600,AwayMost=3;
+typedef NS_ENUM(NSInteger,TIOHermesRequest) {TIOHermesRequestStart,TIOHermesRequestStream,TIOHermesRequestState,TIOHermesRequestStop};
+
+@interface TIOHermesTask () {
+    @public
+    TIOHermesRun _run;
+    NSURL *_base;                    // a run stays with the Hermes it was started on
+    NSString *_runID,*_conversation,*_requestKey;
+    NSData *_body;                   // the start, the same bytes on every try; in memory only
+    NSDate *_asked;
+    TIOHermesStream *_stream;
+    TIOHermesUpdate _update;
+    __weak TIOHermesClient *_client;
+    // The open request.
+    NSUInteger _token;               // counts them, so nothing late reaches the next one
+    TIOHermesRequest _kind;
+    NSURLSessionDataTask *_request;
+    NSMutableData *_received;
+    double _tickAt;                  // the time of the earliest pending timer, or 0
+}
+@end
+@interface TIOHermesClient () <NSURLSessionDataDelegate>
+- (void)take:(TIOHermesTask *)t event:(TIOHermesEvent)event code:(int)code wait:(double)wait;
+@end
+
+@implementation TIOHermesTask
+- (instancetype)init {if((self=[super init]))_answer=[[TIOHermesAnswer alloc]initWithLimit:ShownMost];return self;}
+- (TIOHermesPhase)phase {return _run.phase;}
+- (void)stop {_update=nil;[_client take:self event:TIOHermesEventStop code:0 wait:0];}
+@end
+
+// Whether a request failed before anything of it was sent. Any other failure may have come after Hermes had it.
+static BOOL NeverLeft(NSURLSessionTask *task,NSError *error) {
+    if(task.countOfBytesSent>0||![error.domain isEqual:NSURLErrorDomain])return NO;
+    switch(error.code){
+        case NSURLErrorNotConnectedToInternet:case NSURLErrorDataNotAllowed:case NSURLErrorInternationalRoamingOff:case NSURLErrorCallIsActive:
+        case NSURLErrorCannotFindHost:case NSURLErrorDNSLookupFailed:case NSURLErrorCannotConnectToHost:case NSURLErrorAppTransportSecurityRequiresSecureConnection:
+        case NSURLErrorSecureConnectionFailed:case NSURLErrorServerCertificateHasBadDate:case NSURLErrorServerCertificateUntrusted:
+        case NSURLErrorServerCertificateHasUnknownRoot:case NSURLErrorServerCertificateNotYetValid:
+            return YES;
+    }
+    return NO;
+}
+
+@implementation TIOHermesClient {
+    NSUserDefaults *_store;
+    NSURL *(^_address)(void);
+    NSString *(^_key)(NSURL *);
+    NSMutableArray<TIOHermesTask *> *_live;
+    NSURLSession *_session;
+}
+- (instancetype)initWithStore:(NSUserDefaults *)store address:(NSURL *(^)(void))address key:(NSString *(^)(NSURL *))key {
+    if((self=[super init])){
+        _store=store;_address=[address copy];_key=[key copy];_live=[NSMutableArray new];_rules=TIOHermesDefaults();
+        _clock=^{return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)/1e9;};   // goes on while the phone sleeps; systemUptime does not
+        _after=^(double seconds,dispatch_block_t work){dispatch_after(dispatch_walltime(NULL,(int64_t)(seconds*NSEC_PER_SEC)),dispatch_get_main_queue(),work);};
+    }
+    return self;
+}
+- (NSArray<TIOHermesTask *> *)tasks {return [_live copy];}
+
+// Hermes lets one run at a time write to a conversation, so a question beside a background task gets another name. A run
+// that is only being stopped gives way at once and does not count.
+- (NSString *)freeConversation {
+    NSString *name=[_store stringForKey:ConversationKey];
+    if(!name.length){name=[@"glasses-" stringByAppendingString:NSUUID.UUID.UUIDString.lowercaseString];[_store setObject:name forKey:ConversationKey];}
+    NSMutableSet *taken=[NSMutableSet new];
+    for(TIOHermesTask *t in _live)if(t.phase==TIOHermesAway||t.phase==TIOHermesDropping)[taken addObject:t->_conversation];
+    NSString *free=name;
+    for(NSUInteger i=2;[taken containsObject:free];i++)free=[name stringByAppendingFormat:@"-%lu",(unsigned long)i];
+    return free;
+}
+- (TIOHermesTask *)ask:(NSString *)question update:(TIOHermesUpdate)update {
+    NSURL *base=_address();NSData *body=TIOHermesStartBody(question);
+    if(!base||!body||!TIOHermesKeyValid(_key(base)))return nil;
+    TIOHermesTask *t=[TIOHermesTask new];
+    t->_run=TIOHermesMake(_rules);t->_client=self;t->_base=base;t->_body=body;t->_update=[update copy];t->_asked=NSDate.date;
+    t->_conversation=[self freeConversation];t->_requestKey=NSUUID.UUID.UUIDString.lowercaseString;
+    [_live addObject:t];
+    [self take:t event:TIOHermesEventStart code:0 wait:0];
+    return t;
+}
+- (void)restore {
+    NSArray *rows=[_store arrayForKey:RunsKey];if(!rows.count)return;
+    NSURL *base=_address();
+    if(base)for(NSDictionary *row in rows){
+        if(![row isKindOfClass:NSDictionary.class]||!TIOHermesRunIDValid(row[@"run"])||![row[@"asked"] isKindOfClass:NSDate.class]||![row[@"conversation"] isKindOfClass:NSString.class])continue;
+        TIOHermesTask *t=[TIOHermesTask new];
+        t->_asked=row[@"asked"];t->_client=self;t->_base=base;t->_runID=row[@"run"];t->_conversation=row[@"conversation"];
+        t->_run=TIOHermesRestore(_rules,_clock(),-t->_asked.timeIntervalSinceNow,[row[@"stop"] isEqual:@YES]);
+        [_live addObject:t];[self schedule:t];
+    }
+    [self save];
+}
+// The runs Hermes may still be working on. No question and no answer.
+- (void)save {
+    NSMutableArray *rows=[NSMutableArray new];
+    for(TIOHermesTask *t in _live)if(t->_runID&&(t.phase==TIOHermesStreaming||t.phase==TIOHermesAway||t.phase==TIOHermesStopping))
+        [rows addObject:@{@"run":t->_runID,@"asked":t->_asked,@"conversation":t->_conversation,@"stop":@(t.phase==TIOHermesStopping)}];
+    if(rows.count)[_store setObject:rows forKey:RunsKey];else [_store removeObjectForKey:RunsKey];
+}
+
+- (void)take:(TIOHermesTask *)t event:(TIOHermesEvent)event code:(int)code wait:(double)wait {
+    NSUInteger away=0;for(TIOHermesTask *other in _live)if(other!=t&&other.phase==TIOHermesAway)away++;
+    t->_run.rules.mayLeave=away<AwayMost;
+    TIOHermesStep step=TIOHermesTake(&t->_run,event,_clock(),code,wait);unsigned todo=step.actions;
+    if(todo&TIOHermesCloseRequest)[self close:t];
+    if(t.phase==TIOHermesEnded)[_live removeObjectIdenticalTo:t];
+    if(todo&(TIOHermesKeep|TIOHermesForget))[self save];
+    if(todo&TIOHermesSendStart)[self send:t kind:TIOHermesRequestStart];
+    if(todo&TIOHermesOpenStream)[self send:t kind:TIOHermesRequestStream];
+    if(todo&TIOHermesAskState)[self send:t kind:TIOHermesRequestState];
+    if(todo&TIOHermesPostStop)[self send:t kind:TIOHermesRequestStop];
+    [self schedule:t];
+    unsigned show=todo&(TIOHermesShowWorking|TIOHermesEndsTurn),notify=todo&(TIOHermesNotifyDone|TIOHermesNotifyProblem|TIOHermesNotifyNeedsOK);
+    TIOHermesUpdate update=t->_update;
+    if(todo&TIOHermesEndsTurn||t.phase==TIOHermesEnded)t->_update=nil;
+    if(update&&(show||(event==TIOHermesEventText&&t.phase==TIOHermesStreaming)))update(t,show,step.problem);
+    if(notify&&_notify)_notify(t,notify,step.problem);
+}
+- (void)schedule:(TIOHermesTask *)t {
+    double at=TIOHermesNextTick(&t->_run);
+    if(!at||(t->_tickAt&&t->_tickAt<=at))return;   // a timer that comes first asks for the next one itself
+    t->_tickAt=at;__weak typeof(self) weak=self;
+    _after(MAX(0,at-_clock()),^{if(t->_tickAt!=at)return;t->_tickAt=0;[weak take:t event:TIOHermesEventTick code:0 wait:0];});
+}
+
+- (void)close:(TIOHermesTask *)t {t->_token++;[t->_request cancel];t->_request=nil;t->_received=nil;}
+- (NSURLSessionConfiguration *)configuration {return NSURLSessionConfiguration.ephemeralSessionConfiguration;}
+- (NSURLSession *)session {
+    if(!_session){
+        NSURLSessionConfiguration *c=[self configuration];
+        c.HTTPCookieStorage=nil;c.HTTPShouldSetCookies=NO;c.URLCache=nil;c.URLCredentialStorage=nil;c.timeoutIntervalForRequest=60;   // the machine closes a silent request sooner
+        _session=[NSURLSession sessionWithConfiguration:c delegate:self delegateQueue:NSOperationQueue.mainQueue];
+    }
+    return _session;
+}
+- (void)send:(TIOHermesTask *)t kind:(TIOHermesRequest)kind {
+    [self close:t];t->_kind=kind;
+    NSURL *base=_address();NSString *key=[base isEqual:t->_base]?_key(base):nil;
+    if(!TIOHermesKeyValid(key)){
+        // Another address, or no key to be had now: the same as no way to Hermes.
+        NSUInteger token=t->_token;
+        dispatch_async(dispatch_get_main_queue(),^{if(t->_token==token)[self take:t event:TIOHermesEventNoLink code:0 wait:0];});
+        return;
+    }
+    NSString *part=kind==TIOHermesRequestStream?@"events":kind==TIOHermesRequestStop?@"stop":nil;
+    NSURL *url=kind==TIOHermesRequestStart?[NSURL URLWithString:[base.absoluteString stringByAppendingString:@"/v1/runs"]]:TIOHermesRunURL(base,t->_runID,part);
+    NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:url];
+    [r setValue:[@"Bearer " stringByAppendingString:key] forHTTPHeaderField:@"Authorization"];
+    [r setValue:kind==TIOHermesRequestStream?@"text/event-stream":@"application/json" forHTTPHeaderField:@"Accept"];
+    if(kind==TIOHermesRequestStart){
+        r.HTTPMethod=@"POST";r.HTTPBody=t->_body;[r setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+        [r setValue:t->_requestKey forHTTPHeaderField:@"Idempotency-Key"];
+        [r setValue:t->_conversation forHTTPHeaderField:@"X-Hermes-Session-Key"];
+    }else if(kind==TIOHermesRequestStop)r.HTTPMethod=@"POST";
+    else if(kind==TIOHermesRequestStream){
+        if(!t->_stream)t->_stream=[[TIOHermesStream alloc]initWithRunID:t->_runID];
+        [t->_stream newConnection];
+        if(t->_stream.lastSeq>=0)[r setValue:[NSString stringWithFormat:@"%ld",(long)t->_stream.lastSeq] forHTTPHeaderField:@"Last-Event-ID"];
+    }
+    t->_received=[NSMutableData new];t->_request=[self.session dataTaskWithRequest:r];[t->_request resume];
+}
+- (TIOHermesTask *)taskOf:(NSURLSessionTask *)request {for(TIOHermesTask *t in _live)if(t->_request==request)return t;return nil;}
+
+// The key never goes to another address.
+- (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)r newRequest:(NSURLRequest *)q completionHandler:(void (^)(NSURLRequest *))done {
+    done(nil);TIOHermesTask *t=[self taskOf:task];if(t)[self over:t response:r error:nil neverLeft:NO];
+}
+- (void)URLSession:(NSURLSession *)s dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
+    TIOHermesTask *t=[self taskOf:task];if(!t)return;
+    if(t->_kind!=TIOHermesRequestStream||![task.response isKindOfClass:NSHTTPURLResponse.class]||((NSHTTPURLResponse *)task.response).statusCode!=200){
+        if(t->_received.length+data.length<=BodyMost){[t->_received appendData:data];return;}
+        [self close:t];[self take:t event:TIOHermesEventBroken code:0 wait:0];return;
+    }
+    NSUInteger token=t->_token;
+    for(TIOHermesNews *news in [t->_stream append:data]){
+        [self take:t news:news];
+        if(t->_token!=token)return;   // that ended the request
+    }
+    if(t->_stream.failed){[self close:t];[self take:t event:TIOHermesEventBroken code:0 wait:0];}
+}
+- (void)take:(TIOHermesTask *)t news:(TIOHermesNews *)news {[t.answer take:news];[self take:t event:news.event code:news.question wait:0];}
+- (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
+    TIOHermesTask *t=[self taskOf:task];if(!t)return;
+    [self over:t response:[task.response isKindOfClass:NSHTTPURLResponse.class]?(NSHTTPURLResponse *)task.response:nil error:error neverLeft:error&&NeverLeft(task,error)];
+}
+// The open request is over: what it means for the run.
+- (void)over:(TIOHermesTask *)t response:(NSHTTPURLResponse *)response error:(NSError *)error neverLeft:(BOOL)neverLeft {
+    NSData *body=t->_received;NSInteger status=response.statusCode;TIOHermesRequest kind=t->_kind;[self close:t];
+    BOOL good=status>=200&&status<300;
+    if(!status||(good&&error)){[self take:t event:neverLeft?TIOHermesEventNoLink:TIOHermesEventBroken code:0 wait:0];return;}
+    if(kind==TIOHermesRequestStart&&status<400){
+        t->_runID=good?TIOHermesAcceptedRunID(body):nil;
+        // A page or a redirect in place of a run id: something else answers at this address.
+        [self take:t event:t->_runID?TIOHermesEventAccepted:TIOHermesEventRefused code:t->_runID?0:404 wait:0];return;
+    }
+    if(!good){[self take:t event:TIOHermesEventRefused code:(int)status wait:MAX(0,[response valueForHTTPHeaderField:@"Retry-After"].doubleValue)];return;}
+    if(kind==TIOHermesRequestStop){[self take:t event:TIOHermesEventStopTaken code:0 wait:0];return;}
+    TIOHermesNews *news=kind==TIOHermesRequestState?TIOHermesState(body,t->_runID):nil;
+    if(news)[self take:t news:news];else [self take:t event:TIOHermesEventBroken code:0 wait:0];   // a stream that ended early, or no state
+}
+@end

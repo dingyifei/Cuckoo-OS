@@ -660,6 +660,7 @@ test('voice-tts',['VoiceTTSTests.m','VoiceTTSText.m'])
 test('assistant-audio',['tests/AssistantAudioTests.m','AssistantAudioCore.c'])
 test('hermes-turn',['tests/HermesTurnTests.m','HermesTurn.c'])
 test('hermes-wire',['tests/HermesWireTests.m','HermesWire.m'])
+test('hermes-client',['tests/HermesClientTests.m','HermesClient.m','HermesWire.m','HermesTurn.c'])
 with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     root=Path(tmp)
     for name,archive in [('stock',release_stock),('candidate',args.firmware),('stock-package',stock_package)]:
