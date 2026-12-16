@@ -10,6 +10,12 @@ static NSDictionary *R(NSString *ident,NSString *ext,NSString *title,BOOL done,N
     [r addEntriesFromDictionary:more];return r;
 }
 static NSString *Wire(NSDictionary *plan,NSString *ident){for(NSString *w in plan[@"map"])if([plan[@"map"][w][@"id"] isEqual:ident])return w;return nil;}
+// The open rows' titles as the glasses show them: important first, then the newest createTime, then the lowest eventID.
+static NSArray *Lens(NSDictionary *plan){
+    NSArray *open=[plan[@"rows"] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"status == 0"]];
+    return [[open sortedArrayUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"isImportant" ascending:NO],
+        [NSSortDescriptor sortDescriptorWithKey:@"createTime" ascending:NO],[NSSortDescriptor sortDescriptorWithKey:@"eventID" ascending:YES]]] valueForKey:@"title"];
+}
 int main(void){@autoreleasepool{
     // IDs: pinned against an independent computation (Python hashlib, low 53 bits of the first 8 bytes, big-endian).
     assert(TIORemindersEventID(@"x:abc")==8360373855383490ULL&&TIORemindersEventID(@"i:local-1")==2609062127211580ULL);
@@ -51,7 +57,7 @@ int main(void){@autoreleasepool{
     NSDictionary *rowB=plan[@"rows"][4],*rowD=plan[@"rows"][5];
     assert([rowB[@"isImportant"] isEqual:@YES]&&[plan[@"rows"][0][@"isImportant"] isEqual:@NO]&&[rowD[@"status"] isEqual:@1]);
     assert([rowB[@"createTime"] unsignedLongLongValue]==(unsigned long long)At(1,9).timeIntervalSince1970*1000ULL);
-    assert([rowB[@"lastModifiedTime"] unsignedLongLongValue]==(unsigned long long)At(2,9).timeIntervalSince1970);
+    assert([rowB[@"lastModifiedTime"] unsignedLongLongValue]==(unsigned long long)At(2,9).timeIntervalSince1970*1000ULL);
     assert([rowB[@"eventID"] unsignedLongLongValue]==TIORemindersEventID(@"x:EB"));
     assert([plan[@"rows"][0][@"eventID"] unsignedLongLongValue]==TIORemindersEventID(@"i:c"));      // no ext: the local id
     assert([plan[@"rows"][2][@"eventID"] unsignedLongLongValue]==TIORemindersEventID(@"i:h"));      // a shared ext names neither
@@ -180,68 +186,42 @@ int main(void){@autoreleasepool{
            TIORemindersOrderFromSetting(TIORemindersOrderSettingValue(TIORemindersOrderStable))==TIORemindersOrderStable);
     assert([TIORemindersOrderSettingKey isEqual:@"TIORemindersOrder"]);
 
-    // Stable order is TIORemindersPlan: the chunkId is ignored, and the fingerprint is still SHA-256 of the sorted rows.
-    assert([TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderStable,7) isEqual:plan]&&[plan[@"order"] isEqual:@"stable"]);
+    // Stable order is TIORemindersPlan, and the fingerprint is SHA-256 of the sorted rows.
+    assert([TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderStable) isEqual:plan]&&[plan[@"order"] isEqual:@"stable"]);
     NSData *rowsJSON=[NSJSONSerialization dataWithJSONObject:plan[@"rows"] options:NSJSONWritingSortedKeys|NSJSONWritingWithoutEscapingSlashes error:nil];
     unsigned char md[CC_SHA256_DIGEST_LENGTH];CC_SHA256(rowsJSON.bytes,(CC_LONG)rowsJSON.length,md);
     NSMutableString *hex=[NSMutableString string];for(int i=0;i<CC_SHA256_DIGEST_LENGTH;i++)[hex appendFormat:@"%02x",md[i]];
     assert([plan[@"fingerprint"] isEqual:hex]);
 
-    // Due order: the same rows in the same order; row i has ID (chunkId << 11) | (i + 1), so ascending ID is our order.
-    NSDictionary *due5=TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,5);
-    assert([due5[@"order"] isEqual:@"due"]&&[[due5[@"rows"] valueForKey:@"title"] isEqual:titles]);
-    for(NSString *k in @[@"open",@"done",@"dropped",@"untitled",@"invalid",@"collisions",@"day"])assert([due5[k] isEqual:plan[k]]);
-    NSArray *ids5=[due5[@"rows"] valueForKey:@"eventID"];
-    for(NSUInteger i=0;i<ids5.count;i++){
-        assert([ids5[i] unsignedLongLongValue]==((5ULL<<11)|(i+1)));
-        NSMutableDictionary *a=[due5[@"rows"][i] mutableCopy],*b=[plan[@"rows"][i] mutableCopy];
-        [a removeObjectForKey:@"eventID"];[b removeObjectForKey:@"eventID"];assert([a isEqual:b]);   // only the ID differs
-        assert([due5[@"map"][[ids5[i] stringValue]] isEqual:plan[@"map"][[plan[@"rows"][i][@"eventID"] stringValue]]]);
+    // The two orders as the glasses sort them (Lens below), from reminders made at different times, which is what decides.
+    NSArray *dated=@[R(@"p",@"EP",@"due 16, newest",NO,@{@"due":At(16,9),@"created":At(13,9)}),
+                     R(@"q",@"EQ",@"due 15, oldest",NO,@{@"due":At(15,9),@"created":At(3,9)}),
+                     R(@"r",@"ER",@"no due, middle",NO,@{@"created":At(8,9)}),
+                     R(@"s",@"ES",@"due 20, important",NO,@{@"due":At(20,9),@"created":At(5,9),@"priority":@1}),
+                     R(@"t",@"ET",@"done today",YES,@{@"completedAt":At(14,10),@"created":At(14,8)})];
+    NSDictionary *stable=TIORemindersPlanInOrder(dated,now,Cal(),0,TIORemindersOrderStable),*due=TIORemindersPlanInOrder(dated,now,Cal(),0,TIORemindersOrderDue);
+    assert([Lens(stable) isEqual:(@[@"due 20, important",@"due 16, newest",@"no due, middle",@"due 15, oldest"])]);
+    assert([Lens(due) isEqual:(@[@"due 20, important",@"due 15, oldest",@"due 16, newest",@"no due, middle"])]);
+    assert([due[@"order"] isEqual:@"due"]);
+    // Only createTime differs; IDs, counts and the map stay, so a flip loses no tick.
+    assert([due[@"rows"] count]==5&&[due[@"map"] isEqual:stable[@"map"]]);
+    for(NSString *k in @[@"open",@"done",@"dropped",@"untitled",@"invalid",@"collisions",@"day"])assert([due[k] isEqual:stable[k]]);
+    for(NSUInteger i=0;i<5;i++){
+        NSMutableDictionary *x=[due[@"rows"][i] mutableCopy],*y=[stable[@"rows"][i] mutableCopy];
+        [x removeObjectForKey:@"createTime"];[y removeObjectForKey:@"createTime"];assert([x isEqual:y]);
     }
-    assert([[ids5 sortedArrayUsingSelector:@selector(compare:)] isEqual:ids5]&&[due5[@"map"] count]==ids5.count);
-    assert(TIOTodoListBodies(due5[@"rows"],5,4096).count==1);
-    // The fingerprint covers the rank only: another chunkId gives new IDs and the same fingerprint; it is not stable's.
-    NSDictionary *due6=TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,6);
-    assert([due6[@"fingerprint"] isEqual:due5[@"fingerprint"]]&&![due6[@"rows"] isEqual:due5[@"rows"]]);
-    assert(![due5[@"fingerprint"] isEqual:plan[@"fingerprint"]]&&[due5[@"fingerprint"] length]==64);
-    assert(![TIORemindersPlanInOrder(@[],now,Cal(),0,TIORemindersOrderDue,1)[@"fingerprint"] isEqual:TIORemindersPlan(@[],now,Cal(),0)[@"fingerprint"]]);   // even empty
-    assert(![TIORemindersPlanInOrder(edited,now,Cal(),0,TIORemindersOrderDue,5)[@"fingerprint"] isEqual:due5[@"fingerprint"]]);
-    assert(!TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,0)&&!TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,0x80000000u));
-    assert(!TIORemindersPlanInOrder(list,now,Cal(),0,(TIORemindersOrder)2,5));
-    // The largest push (999 open and 99 done rows) at the largest chunkId: unique, ascending, inside 53 bits.
+    assert(!TIORemindersPlanInOrder(list,now,Cal(),0,(TIORemindersOrder)2));
+    // The largest push: every createTime differs and falls with the rank.
     NSMutableArray *full=[big mutableCopy];
     for(int i=0;i<120;i++)[full addObject:R([NSString stringWithFormat:@"t%03d",i],@"",@"y",YES,@{@"completedAt":At(14,11)})];
-    NSDictionary *dueMax=TIORemindersPlanInOrder(full,now,Cal(),0,TIORemindersOrderDue,0x7fffffffu);
-    NSArray *idsMax=[dueMax[@"rows"] valueForKey:@"eventID"];
-    assert(idsMax.count==999+99&&[NSSet setWithArray:idsMax].count==idsMax.count&&[[idsMax sortedArrayUsingSelector:@selector(compare:)] isEqual:idsMax]);
-    assert([idsMax.lastObject unsignedLongLongValue]==((0x7fffffffULL<<11)|1098ULL)&&[idsMax.lastObject unsignedLongLongValue]<(1ULL<<53));
+    NSArray *ranks=[TIORemindersPlanInOrder(full,now,Cal(),0,TIORemindersOrderDue)[@"rows"] valueForKey:@"createTime"];
+    assert(ranks.count==999+99);
+    for(NSUInteger i=1;i<ranks.count;i++)assert([ranks[i] unsignedLongLongValue]<[ranks[i-1] unsignedLongLongValue]);
 
-    // The flip, stable to due: the next check pushes; afterwards a tick on either push's ID finds its reminder; the
-    // done row the glasses keep under its stable ID is named for the type 7; the same list again does not push.
-    NSDictionary *f1=TIORemindersStateAfterPush(nil,plan,1);
-    uint32_t c2=TIORemindersNextChunk(f1);
-    NSDictionary *flip=TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,c2);
-    assert(TIORemindersNeedsPush(f1,flip,NO));
-    NSDictionary *f2=TIORemindersStateAfterPush(f1,flip,c2);
-    NSDictionary *merged=TIORemindersStateMap(f2);
-    NSDictionary *want_c=@{@"id":@"c",@"ext":@"",@"completed":@YES};
-    assert([TIORemindersTickWrite(@{@"wireId":Wire(plan,@"c"),@"status":@1},merged,byID) isEqual:want_c]);   // a late stable tick
-    assert([TIORemindersTickWrite(@{@"wireId":Wire(flip,@"c"),@"status":@1},merged,byID) isEqual:want_c]);   // a due tick
-    NSDictionary *doneRows=@{@"items":@[@{@"wireId":Wire(plan,@"d"),@"status":@1},@{@"wireId":Wire(flip,@"d"),@"status":@1}]};
-    assert([TIORemindersStaleDone(doneRows,flip) isEqual:(@[@([Wire(plan,@"d") longLongValue])])]);
-    uint32_t c3=TIORemindersNextChunk(f2);
-    assert(!TIORemindersNeedsPush(f2,TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,c3),NO));
-    // A change in due order: new IDs that no earlier push used; two pushes later an old due ID is unknown, never another reminder.
-    NSDictionary *moved=TIORemindersPlanInOrder(edited,now,Cal(),0,TIORemindersOrderDue,c3);
-    assert(TIORemindersNeedsPush(f2,moved,NO));
-    NSMutableSet *overlap=[NSMutableSet setWithArray:[moved[@"map"] allKeys]];[overlap intersectSet:[NSSet setWithArray:[flip[@"map"] allKeys]]];
-    assert(!overlap.count);
-    NSDictionary *f3=TIORemindersStateAfterPush(f2,moved,c3);
-    assert([TIORemindersTickWrite(@{@"wireId":Wire(flip,@"c"),@"status":@1},TIORemindersStateMap(f3),byID) isEqual:want_c]);
-    uint32_t c4=TIORemindersNextChunk(f3);
-    NSDictionary *f4=TIORemindersStateAfterPush(f3,TIORemindersPlanInOrder(list,now,Cal(),0,TIORemindersOrderDue,c4),c4);
-    assert(!TIORemindersTickWrite(@{@"wireId":Wire(flip,@"c"),@"status":@1},TIORemindersStateMap(f4),byID));
-    // And back to stable: the fingerprint differs again, so that check pushes too.
-    assert(TIORemindersNeedsPush(f4,plan,NO));
-    puts("PASS: reminders model; stable 53-bit IDs, title clamps on whole characters, order and caps, done-today rows, tick and offline write-back, stale done rows, sync state, the order setting (stable and due IDs) and its flip. Synthetic data only.");
+    // The flip pushes once each way; the same list on a later push does not.
+    NSDictionary *f1=TIORemindersStateAfterPush(nil,stable,1);
+    assert(TIORemindersNeedsPush(f1,due,NO)&&!TIORemindersNeedsPush(f1,stable,NO));
+    NSDictionary *f2=TIORemindersStateAfterPush(f1,due,TIORemindersNextChunk(f1));
+    assert(!TIORemindersNeedsPush(f2,TIORemindersPlanInOrder(dated,now,Cal(),0,TIORemindersOrderDue),NO)&&TIORemindersNeedsPush(f2,stable,NO));
+    puts("PASS: reminders model; stable 53-bit IDs, title clamps on whole characters, order and caps, done-today rows, tick and offline write-back, stale done rows, sync state, the order setting as the glasses sort it, and its flip. Synthetic data only.");
 }return 0;}

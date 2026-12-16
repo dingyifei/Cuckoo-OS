@@ -27,12 +27,12 @@ NSDictionary *TIOTodoStatusBody(void){return @{@"eventType":@1,@"todoThirdPartyB
 NSDictionary *TIOTodoQueryBody(BOOL needFullData){return @{@"queryType":@0,@"eventType":@1,@"lastSyncTime":@0,@"eventIDList":@[],@"needFullData":@(needFullData)};}
 static BOOL IsBool(id v){return [v isKindOfClass:NSNumber.class]&&CFGetTypeID((__bridge CFTypeRef)v)==CFBooleanGetTypeID();}
 static BOOL IsInteger(id v){return [v isKindOfClass:NSNumber.class]&&!IsBool(v)&&!CFNumberIsFloatType((__bridge CFNumberRef)v);}
-NSDictionary *TIOTodoRowBody(unsigned long long eventID,NSString *title,BOOL done,BOOL important,unsigned long long createMs,unsigned long long modifiedS){
+NSDictionary *TIOTodoRowBody(unsigned long long eventID,NSString *title,BOOL done,BOOL important,unsigned long long createMs,unsigned long long modifiedMs){
     if(!eventID||eventID>kMaxID||![title isKindOfClass:NSString.class]||!title.length)return nil;
     NSUInteger bytes=[title lengthOfBytesUsingEncoding:NSUTF8StringEncoding];if(!bytes||bytes>kTitleBytes)return nil;
-    if(createMs>kMaxID||modifiedS>kMaxID)return nil;
+    if(createMs>kMaxID||modifiedMs>kMaxID)return nil;
     return @{@"eventType":@1,@"eventID":@(eventID),@"title":title,@"status":@(done?1:0),@"isImportant":@(important),
-             @"createTime":@(createMs),@"lastModifiedTime":@(modifiedS),@"eventSource":@0};
+             @"createTime":@(createMs),@"lastModifiedTime":@(modifiedMs),@"eventSource":@0};
 }
 static BOOL ValidRow(NSDictionary *row){
     if(![row isKindOfClass:NSDictionary.class])return NO;

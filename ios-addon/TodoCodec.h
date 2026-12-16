@@ -17,9 +17,11 @@ FOUNDATION_EXPORT NSDictionary *TIOTodoStatusBody(void);
 FOUNDATION_EXPORT NSDictionary *TIOTodoQueryBody(BOOL needFullData);
 
 // One to-do row as the glasses take it. eventID: 1 ... 2^63-1. title: non-empty, at most 800 bytes of UTF-8.
-// status 0 or 1. createTime in milliseconds, lastModifiedTime in seconds (both as the stock app sends them).
+// status 0 or 1. Both times in milliseconds. The stock app sends lastModifiedTime in seconds, but the glasses compare it
+// as a plain number with the time of a tick made without the phone, which they keep in milliseconds; in seconds a row
+// changed on the phone after such a tick would never open again on the glasses.
 FOUNDATION_EXPORT NSDictionary *_Nullable TIOTodoRowBody(unsigned long long eventID,NSString *title,BOOL done,BOOL important,
-                                                         unsigned long long createMs,unsigned long long modifiedS);
+                                                         unsigned long long createMs,unsigned long long modifiedMs);
 
 // Type 6, the whole to-do list, cut into messages whose JSON is at most `budget` bytes. One chunkId for all of them;
 // batchNo 1..n; isLastBatch only on the last. batchNo 1 clears the glasses' accumulator, later batches of the same

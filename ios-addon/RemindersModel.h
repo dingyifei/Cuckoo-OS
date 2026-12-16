@@ -43,28 +43,22 @@ FOUNDATION_EXPORT NSString *_Nullable TIORemindersClampTitle(NSString *title);
 //   order        "stable" or "due" (TIORemindersPlanInOrder)
 FOUNDATION_EXPORT NSDictionary *TIORemindersPlan(NSArray<NSDictionary *> *reminders,NSDate *now,NSCalendar *calendar,NSUInteger openCap);
 
-// The order the lens shows. The glasses draw open rows important first, then by ascending eventID, whatever order a
-// push sends (emulator run 50-reminders-design-emu-todo, REMINDERS.md section 4), and the dashboard keeps only the
-// first 18 of them (stock 1.0.6.11 DashboardManager). The user picks one of two (owner decision 2026-12-14, "make it a
-// toggle"; phone setting TIORemindersOrderSettingKey, default stable):
-//   Stable  each reminder keeps its hashed eventID (TIORemindersEventID) from push to push. A tick from any earlier
-//           push still finds its reminder. The lens order is the IDs' order, which looks random.
-//   Due     row i of a push (the display order above: open by due date, then done) gets (chunkId << 11) | (i + 1), so
-//           the lens follows due date (important rows still first: the glasses' rule). Every push hands out new IDs;
-//           a tick on the previous push's IDs still resolves through the state's prev map, an older one is unknown
-//           (nil: push again), and no ID ever names a second reminder. The rows, counts and map keys follow the IDs;
-//           the fingerprint covers the rank alone, so a new chunkId with the same reminders does not ask for a push.
-// A flip changes the fingerprint, so the next check pushes the whole list once (and a type 7 for the done rows the
-// glasses keep, TIORemindersStaleDone, as for any push).
+// The order the lens shows. The glasses sort the list themselves: important rows first, then the newest createTime, then
+// the lowest eventID, whatever order a push sends. Their dashboard holds the first 18. The user picks one of two orders
+// (phone setting TIORemindersOrderSettingKey, default stable); both keep each reminder's eventID, so a tick from any
+// earlier push still finds its reminder:
+//   Stable  createTime is the reminder's creation date: the newest reminder stands first.
+//   Due     createTime carries the rank in the order above (open by due date, then done): row i gets a time i seconds
+//           before a fixed one, so the lens follows due date (important rows still first: the glasses' rule).
+// A flip changes the rows and so the fingerprint, and the next check pushes the whole list once.
 typedef NS_ENUM(NSUInteger,TIORemindersOrder){TIORemindersOrderStable=0,TIORemindersOrderDue=1};
 FOUNDATION_EXPORT NSString *const TIORemindersOrderSettingKey;               // the phone setting's key: "TIORemindersOrder"
 // The stored setting's value, "due" or "stable"; anything else, including nothing stored, is Stable.
 FOUNDATION_EXPORT TIORemindersOrder TIORemindersOrderFromSetting(id _Nullable value);
 FOUNDATION_EXPORT NSString *TIORemindersOrderSettingValue(TIORemindersOrder order);
-// TIORemindersPlan in either order. Due order needs the chunkId the push will use (1 to 2^31-1, TIORemindersNextChunk);
-// Stable ignores it. Nil for Due with chunkId 0 or above 2^31-1, or for an unknown order.
+// TIORemindersPlan in either order. Nil for an unknown order.
 FOUNDATION_EXPORT NSDictionary *_Nullable TIORemindersPlanInOrder(NSArray<NSDictionary *> *reminders,NSDate *now,NSCalendar *calendar,
-                                                                  NSUInteger openCap,TIORemindersOrder order,uint32_t chunkId);
+                                                                  NSUInteger openCap,TIORemindersOrder order);
 
 // What a glasses tick asks of Reminders. `tick` is TIOTodoPhysicalStatus's dictionary, `map` the merged map of the
 // last pushes (TIORemindersStateMap), `byID` the current reminders keyed by id.
