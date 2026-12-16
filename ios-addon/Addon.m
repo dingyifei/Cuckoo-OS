@@ -1181,20 +1181,21 @@ __attribute__((constructor)) static void Load(void) {
         @autoreleasepool {
             if(![NSBundle.mainBundle.bundleIdentifier isEqual:TargetBundle])return;
             TIOStartExperimentalOTAFeedIfMarked();
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(),^{TIOCaptionRunFixedProbeIfRequested();});
+            // Features, and with them everything of ours that starts sending by itself, belong to the full 1.0.21 host alone.
+            // The 1.0.37 host records and flashes stock firmware; the download-only and unknown hosts have nothing to start either.
+            BOOL features=VersionMatches();
+            if(features)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(),^{TIOCaptionRunFixedProbeIfRequested();});
             Prefs=[[NSUserDefaults alloc]initWithSuiteName:Domain];
-            // The download-only host sends no addon-originated frame:
-            // no language-flag push, no clench-lab restore.
             BOOL downloadOnly=TIOHostProfileIsDownloadOnly(TIOHostProfile());
-            if(!downloadOnly)TIOLanguageFlagStart();
-            if(!downloadOnly)TIOMediaStart();
-            if(!downloadOnly)TIOGlassesLockStart();
-            if(!downloadOnly)TIOChargeLimitStart();
+            if(features)TIOLanguageFlagStart();
+            if(features)TIOMediaStart();
+            if(features)TIOGlassesLockStart();
+            if(features)TIOChargeLimitStart();
             if(![Prefs boolForKey:@"ttsCloudRemoved"]){BOOL removed=StoreKey(@"",@"");[Prefs removeObjectForKey:@"ttsEngine"];if(removed)[Prefs setBool:YES forKey:@"ttsCloudRemoved"];} // ttsCloudRemoved: cleanup of the deleted Alibaba TTS Keychain item (account "") and engine pref; retry failed deletion next launch
             [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
             TIOSetUserProfile([Prefs stringForKey:@"aboutMe"]);
             Controller=[TIOController new];
-            ImportPrivateBootstrap();
+            if(features)ImportPrivateBootstrap();
             VoiceTTS=[TIOVoiceTTS new];VoiceTTS.fallbackLanguage=AddonUILanguage();VoiceTTS.willBeginTurn=^{TMMusicPauseForVoice();};
             // Research rows are explicit routes now, not a chain of table hooks.
             [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];
@@ -1231,11 +1232,11 @@ __attribute__((constructor)) static void Load(void) {
             // TIOInstallGlassesChannelHook returns at once if the hook is already in place.
             if(TIOOTAFullHost())TIOInstallGlassesChannelHook();
             // C34: a teleprompter list with entries waits for a build identity that is not TMG21's (ListHold.h).
-            if(!downloadOnly&&TIOGlassesChannelHookInstalled())TIOListHoldStart();
+            if(features&&TIOGlassesChannelHookInstalled())TIOListHoldStart();
 #if TIO_IMAGE_RX_LAB
-            if(!downloadOnly)TIOClenchLabInstallRecovery();
+            if(features)TIOClenchLabInstallRecovery();
 #endif
-            TCCameraReportLoaded();
+            if(features)TCCameraReportLoaded();
             NSMutableString *loadInfo=[NSMutableString stringWithFormat:@"setup reached; hooks=%d; version=%d; voiceClass=%d; alwaysOnClass=%d\n",valid,VersionMatches(),voice!=Nil,ao!=Nil];
 #if TIO_DISPLAY_PHONE
 #if TIO_DISPLAY_FLASH
@@ -1244,6 +1245,7 @@ __attribute__((constructor)) static void Load(void) {
             [loadInfo appendString:@"display extension=MUSIC-OTA-PHONE-01; numeric diagnostics; OTA writes disabled; legacy N8W retained\n"];
 #endif
 #endif
+            [loadInfo appendFormat:@"features=%d\n",features];
             [loadInfo appendFormat:@"assistantAudio=%@\n",TIOAssistantAudioInstallState()];
             [loadInfo appendFormat:@"listHold=%@\n",TIOListHoldStatus()[@"started"]];
             [loadInfo appendFormat:@"hostProfile=%@; transportHook=%d; downloadOnlyGuard=%d; stockTraffic=%d\n%@\n",TIOHostProfile()?:@"none",TIOGlassesChannelHookInstalled(),TIOHostDownloadOnlyGuardActive(),TIOGlassesChannelStockTrafficSeen(),TIOOTADownloadOnlyGuardMarker];

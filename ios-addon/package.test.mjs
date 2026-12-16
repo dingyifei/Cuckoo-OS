@@ -429,6 +429,29 @@ test('full host: Load installs the gate hook on the full host',()=>{
  assert.match(hook,/BOOL TIOInstallGlassesChannelHook\(void\)\{if\(Installed\)return YES;/);
  assert.match(hook,/Installed=YES;InstallFailure=nil;TIOOTARecordTransportHookReady\(\);/);
 });
+// C40: what starts by itself at launch runs on the full 1.0.21 host alone. No host test links Addon.m, so the shape is pinned here:
+// each starter, the private start values and the two self-tests stand once in the file, behind the features check, which is asked
+// once at the top of Load. The feed, the hook, the wire log and the entry button do not ask it: the 1.0.37 host needs them.
+test('features off: no starter, hook or private start value runs without the features check',()=>{
+ const addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8'),load=addon.slice(addon.indexOf('static void Load(void)'));
+ const asked=load.indexOf('\n            BOOL features=VersionMatches();\n');assert.ok(asked>0);assert.equal([...load.matchAll(/\bfeatures\s*=(?!%d)/g)].length,1);
+ const guarded=['TIOLanguageFlagStart()','TIOMediaStart()','TIOGlassesLockStart()','TIOChargeLimitStart()','ImportPrivateBootstrap()','TIOClenchLabInstallRecovery()','TCCameraReportLoaded()'];
+ for(const call of guarded){
+  assert.equal(addon.replace(/static void \w+\(void\)\s*\{/g,'').split(call).length,2,'once: '+call);
+  const at=load.indexOf('\n            if(features)'+call+';');assert.ok(at>asked,call);
+ }
+ assert.equal(addon.split('TIOListHoldStart()').length,2);assert.ok(load.includes('\n            if(features&&TIOGlassesChannelHookInstalled())TIOListHoldStart();\n'));
+ assert.equal(addon.split('TIOCaptionRunFixedProbeIfRequested()').length,2);assert.match(load,/\n            if\(features\)dispatch_after\([^\n]*TIOCaptionRunFixedProbeIfRequested\(\);\}\);\n/);
+ // The voice, assistant-audio, no-network and to-do hooks stand behind `valid`, which starts with the same check.
+ assert.match(load,/BOOL valid=VersionMatches\(\)&&/);
+ for(const s of ['if(valid&&VoiceExitReady)TIOAssistantAudioInstall();','if(valid&&VoiceExitReady)TIONoNetworkInstall(','if(valid){TIOInstallGlassesChannelHook();TIOInstallTodoRuntime();}','VoiceExitReady=valid&&'])assert.equal(load.split(s).length,2,s);
+ assert.match(addon,/if\(VersionMatches\(\)\)TIOStartHomeTabBridge\(/);
+ // Any other start call that Load gains has to be decided here.
+ const starts=[...load.matchAll(/\b(TIO\w*?(?:Start|Install)\w*)\(/g)].map(m=>m[1]).filter(n=>!/Installed|InstallState/.test(n));
+ assert.deepEqual([...new Set(starts)].sort(),['TIOAssistantAudioInstall','TIOChargeLimitStart','TIOClenchLabInstallRecovery','TIOGlassesLockStart','TIOInstallGlassesChannelHook','TIOInstallTodoRuntime','TIOLanguageFlagStart','TIOListHoldStart','TIOMediaStart','TIONoNetworkInstall','TIOStartExperimentalOTAFeedIfMarked']);
+ assert.match(load,/\n            TIOStartExperimentalOTAFeedIfMarked\(\);\n/);assert.match(load,/\n            PollEntry\(50\);\n/);
+ assert.match(load,/appendFormat:@"features=%d\\n",features\]/);
+});
 // The download-only guard depends on Load() installing the rayneonet hook on the
 // download-only host; no host test links Addon.m, so pin the source shape here.
 test('download-only host: Load installs only the guard hook and sends nothing on its own',()=>{
@@ -444,8 +467,8 @@ test('download-only host: Load installs only the guard hook and sends nothing on
  assert.match(load,/if\(valid\)\{TIOInstallGlassesChannelHook\(\);TIOInstallTodoRuntime\(\);\}\n(?:\s*\/\/[^\n]*\n)*\s*else if\(downloadOnly\)TIOInstallGlassesChannelHook\(\);/);
  assert.equal([...addon.matchAll(/TIOInstallGlassesChannelHook\(\)/g)].length,3);
  // No addon-originated glasses frames on the download-only host.
- assert.equal([...addon.matchAll(/TIOLanguageFlagStart\(\)/g)].length,1);assert.match(load,/if\(!downloadOnly\)TIOLanguageFlagStart\(\);/);
- assert.equal([...addon.matchAll(/TIOClenchLabInstallRecovery\(\)/g)].length,1);assert.match(load,/if\(!downloadOnly\)TIOClenchLabInstallRecovery\(\);/);
+ assert.equal([...addon.matchAll(/TIOLanguageFlagStart\(\)/g)].length,1);assert.match(load,/if\(features\)TIOLanguageFlagStart\(\);/);
+ assert.equal([...addon.matchAll(/TIOClenchLabInstallRecovery\(\)/g)].length,1);assert.match(load,/if\(features\)TIOClenchLabInstallRecovery\(\);/);
  // The guard row is green only when every part of the safety net is present. The
  // refusal is flag-independent (G1), so the predicate no longer asks for TIOOTAFlashBuild().
  const guard=addon.match(/BOOL TIOHostDownloadOnlyGuardActive\(void\) \{([\s\S]*?)\n\}/);assert.ok(guard);
