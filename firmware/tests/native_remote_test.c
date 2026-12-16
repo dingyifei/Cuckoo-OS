@@ -29,7 +29,8 @@ static uint32_t intercepted_code,intercepted_key,sent_key;
 typedef struct {void *current,*original;uint32_t code;void *user,*parameter,*previous;uint32_t flags;} HostEvent;
 static unsigned snap_count[4],snap_selected[4];
 typedef struct {uint8_t bytes[40];int len;size_t pos;bool writing;} File;
-static File files[3][2];static int file_error,io_fail;static size_t chunk;
+static File files[4][2];static unsigned v3_reads;   /* menu, tiles, language, the version-3 tiles (their reads are counted apart) */
+static int file_error,io_fail;static size_t chunk;
 enum {FAIL_OPEN=1,FAIL_READ,FAIL_READ_ZERO,FAIL_ERROR,FAIL_CLOSE,FAIL_WRITE,FAIL_WRITE_ZERO,FAIL_FLUSH,FAIL_FILENO,FAIL_SYNC,FAIL_READ_BIG,FAIL_WRITE_BIG};
 static void (*host_timer_callback(void *p))(void *){return ((HostTimer *)p)->callback;}
 static void *host_timer_user(void *p){return ((HostTimer *)p)->user;}
@@ -107,8 +108,8 @@ void m8_menu_relabel(void){relabels++;}
 #endif
 int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){assert(business==15&&n==74&&!ctx);memcpy(reply_wire,p,n);return 0;}
 void *tap_fs_fopen(const char *path,const char *mode){
- if(io_fail==FAIL_OPEN){file_error=5;return NULL;}unsigned family=strstr(path,"turbo_tiles_")?1:strstr(path,"turbo_lang_")?2:0;size_t n=strlen(path);unsigned bank=(unsigned)(path[n-5]-'0');assert(bank<2);File *f=&files[family][bank];f->writing=mode[0]=='w';f->pos=0;
- if(f->writing){writes++;f->len=0;}else{reads++;if(f->len<0){file_error=2;return NULL;}}return f;
+ if(io_fail==FAIL_OPEN){file_error=5;return NULL;}unsigned family=strstr(path,"turbo_tiles_v3_")?3:strstr(path,"turbo_tiles_")?1:strstr(path,"turbo_lang_")?2:0;size_t n=strlen(path);unsigned bank=(unsigned)(path[n-5]-'0');assert(bank<2);File *f=&files[family][bank];f->writing=mode[0]=='w';f->pos=0;
+ if(f->writing){assert(family!=3);writes++;f->len=0;}else{if(family==3)v3_reads++;else reads++;if(f->len<0){file_error=2;return NULL;}}return f;
 }
 size_t tap_fs_fread(void *out,size_t size,size_t n,void *handle){File *f=handle;assert(size==1&&!f->writing);if(io_fail==FAIL_READ||io_fail==FAIL_READ_ZERO)return 0;if(io_fail==FAIL_READ_BIG)return n+1;size_t left=(size_t)f->len-f->pos;if(n>left)n=left;if(chunk&&n>chunk)n=chunk;memcpy(out,f->bytes+f->pos,n);f->pos+=n;return n;}
 size_t tap_fs_fwrite(const void *in,size_t size,size_t n,void *handle){File *f=handle;assert(size==1&&f->writing);if(io_fail==FAIL_WRITE||io_fail==FAIL_WRITE_ZERO)return 0;if(io_fail==FAIL_WRITE_BIG)return n+1;if(chunk&&n>chunk)n=chunk;assert(f->pos+n<=40);memcpy(f->bytes+f->pos,in,n);f->pos+=n;f->len=(int)f->pos;return n;}
@@ -119,7 +120,7 @@ int tap_fs_fileno(void *p){(void)p;return io_fail==FAIL_FILENO?-1:5;}
 int tap_fs_fsync(int fd){assert(fd==5);return io_fail==FAIL_SYNC?-1:0;}
 int tap_fs_fclose(void *p){(void)p;return io_fail==FAIL_CLOSE?-1:0;}
 int *tap_fs_errno(void){return &file_error;}
-static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<3;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;host_knob_d=0;host_no_lock=false;host_ui_thread=true;} /* a reboot: the lock's heap state, and so the kept detent, starts zeroed */
+static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<4;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};v3_reads=allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;host_knob_d=0;host_no_lock=false;host_ui_thread=true;} /* a reboot: the lock's heap state, and so the kept detent, starts zeroed */
 static TTReply request(TTCommand q){uint8_t raw[32],wire[74];tt_encode(raw,&q);tt_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);TTReply r;assert(tt_uncarrier(reply_wire,74,raw,true)&&tt_reply_decode(raw,32,&r));return r;}
 static bool layout_request(TMLCommand q,uint8_t reply[32]){uint8_t raw[32],wire[74];tml_encode(raw,&q);tml_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);return tml_uncarrier(reply_wire,74,reply,true);}
 static unsigned remote_request(TGRCommand q){uint8_t raw[32],wire[74];tgr_encode(raw,&q);tgr_carrier(wire,raw,false);TIONativeMessage m={.id=TIO_STOCK_MESSAGE_RNLINK,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);assert(tgr_uncarrier(reply_wire,74,raw,true)&&!memcmp(raw,"TGA1",4));return raw[5];}
@@ -403,6 +404,27 @@ int main(void){
   reset();text_size=-1;assert(fm_menu_rows()==3);timer.callback(&timer);assert(text_size==TML_TEXT_DEFAULT);                              /* nothing stored */
   reset();text_size=-1;assert(control());timer.callback(&timer);assert(text_size==TML_TEXT_DEFAULT);
  }
+#ifdef TT_TUNER_TILE
+ /* The order of a build without the tuner: Camera, Focus, Display (0), Music, My Apps (4), Navigation, with Navigation and My Apps hidden. */
+ {const uint8_t was[6]={5,3,0,2,4,1},is[TT_ITEMS]={6,3,0,2,5,1,4};uint8_t v3[32]={'T','T','C','1',3,6,1u<<1|1u<<4};v3[8]=7;memcpy(v3+12,was,6);w32(v3+28,tt_crc(v3,28));
+  reset();memcpy(files[3][1].bytes,v3,32);files[3][1].len=32;assert(fm_menu_rows()==3);TTStored *s=&find()->tiles.stored;
+  assert(s->readable&&s->generation==7&&s->bank==1&&!memcmp(s->config.order,is,TT_ITEMS)&&s->config.hide==(1u<<1|1u<<5)&&!writes);
+  TTVisible v;assert(fm_tiles_adopt(app,&v)&&v.count==5&&v.ids[0]==TT_CAMERA&&v.ids[4]==4);
+  /* The phone moves the tuner to the front: version 4 in the other bank, the version-3 file stays. The next change fills the second bank. */
+  TTConfig c=s->config;memmove(c.order+1,c.order,TT_ITEMS-1);c.order[0]=4;uint16_t rank;assert(tt_rank(&c,&rank));
+  TTReply q=request((TTCommand){.op=TT_QUERY,.request=70,.client=2});assert(q.result==TT_OK&&q.generation==7);
+  assert(request((TTCommand){.op=TT_SET,.request=71,.client=2,.token=q.token,.generation=7,.rank=rank,.hide=0}).result==TT_OK);
+  assert(writes==1&&files[1][0].len==32&&files[1][0].bytes[4]==TT_VERSION&&files[1][1].len==-1&&!memcmp(files[3][1].bytes,v3,32));
+  free(timer.user);timer=(HostTimer){0};assert(fm_menu_rows()==3);s=&find()->tiles.stored;assert(s->generation==8&&s->bank==0&&s->config.order[0]==4&&!s->config.hide);
+  c.hide=1;assert(tt_store(&tt_io,s,&c)&&files[1][1].len==32&&s->generation==9&&!memcmp(files[3][1].bytes,v3,32));
+  unsigned r3=v3_reads;s->generation=0;assert(tt_load(&tt_io).generation==9&&v3_reads==r3);                      /* both version-4 files: the old ones are not looked at */
+  /* Damaged, cut short, of version 2 or with a tile twice: the standard order, and it can be changed. */
+  TTConfig standard;tt_default(&standard);
+  for(unsigned k=0;k<4;k++){reset();memcpy(files[3][1].bytes,v3,32);files[3][1].len=k==1?31:32;if(k==0)files[3][1].bytes[6]^=4;if(k==2){files[3][1].bytes[4]=2;w32(files[3][1].bytes+28,tt_crc(files[3][1].bytes,28));}
+   if(k==3){memset(files[3][1].bytes+12,3,6);w32(files[3][1].bytes+28,tt_crc(files[3][1].bytes,28));}
+   assert(fm_menu_rows()==3);s=&find()->tiles.stored;assert(s->readable&&!s->generation&&!memcmp(s->config.order,standard.order,TT_ITEMS)&&!s->config.hide&&tt_store(&tt_io,s,&c));}
+ }
+#endif
  reset();fail_alloc=true;assert(fm_menu_rows()==3&&!timer.user&&reads==0&&fm_tile_count()==TT_ITEMS);reset();fail_timer=true;assert(fm_menu_rows()==3&&!timer.user&&allocations==1&&frees==1&&reads==0);reset();cycle=true;assert(!control()&&nexts==512&&allocations==0);cycle=false;
  {bool was=tgr_runtime_allowed();host_locked=true;assert(!tgr_runtime_allowed());host_locked=false;assert(tgr_runtime_allowed()==was);}   /* locked: no remote, lease or settings family */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722

@@ -114,7 +114,7 @@ Cost: 74,000 multiply-adds for a typical reading and 154,000 for the worst of 40
 
 ## The menu file
 
-A seventh module tile changes what the menu file means, so its version rises to 4 and it has its own pair of files on the glasses (`turbo_tiles_v4_0.cfg`, `_1.cfg`). The version 3 files stay as they are for a way back. At the first start with the tuner the menu is in its standard order with nothing hidden. The phone's Menu page must know version 4; an app that knows only 1 to 3 can't read or change the order.
+A seventh module tile changes what the menu file means, so its version rises to 4 and it has its own pair of files on the glasses (`turbo_tiles_v4_0.cfg`, `_1.cfg`). The version 3 files stay as they are for a way back. The glasses read them until the menu is first changed under version 4: your order and what you have hidden stay, and the tuner comes last. Without a good file of either version the menu is in its standard order with nothing hidden. The phone's Menu page must know version 4; an app that knows only 1 to 3 can't read or change the order.
 
 ## Still to check
 
