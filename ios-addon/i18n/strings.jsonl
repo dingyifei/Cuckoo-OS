@@ -1017,6 +1017,7 @@
 {"key":"nav.turn.arrive","en":"Arrive","zh":"到达"}
 {"key":"nav.turn.follow","en":"Follow the route","zh":"沿路线行驶"}
 {"key":"nav.turn.left","en":"Turn left","zh":"左转"}
+{"key":"nav.turn.offRoute","en":"Off route","zh":"已偏离路线"}
 {"key":"nav.turn.rerouting","en":"Rerouting…","zh":"正在重新规划…"}
 {"key":"nav.turn.right","en":"Turn right","zh":"右转"}
 {"key":"nav.turn.roundabout","en":"Enter roundabout","zh":"进入环岛"}

@@ -1429,6 +1429,7 @@ static const TIOStringRow Rows[]={
     {"nav.turn.arrive","Arrive","到达"},
     {"nav.turn.follow","Follow the route","沿路线行驶"},
     {"nav.turn.left","Turn left","左转"},
+    {"nav.turn.offRoute","Off route","已偏离路线"},
     {"nav.turn.rerouting","Rerouting…","正在重新规划…"},
     {"nav.turn.right","Turn right","右转"},
     {"nav.turn.roundabout","Enter roundabout","进入环岛"},
