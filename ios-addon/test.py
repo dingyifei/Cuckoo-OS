@@ -296,6 +296,7 @@ if selected('tmg4-host'):
         ctest('tmg4-knob',[FW/'tests/knob_test.c',FW/'src/diagnostics-v1/knob_calibration.c'],FW/'src')
         ctest('tuner-pitch',[FW/'tests/tuner_pitch_test.c',FW/'src/tuner-v1/tuner_pitch.c'],FW/'src')   # made-up strings: 2 cents, 100 ms, noise, two strings, and the readings of tests/tuner_model.py bit by bit
         ctest('tuner-page',[FW/'tests/tuner_page_test.c',FW/'src/tuner-v1/tuner_pitch.c',FW/'src/tuner-v1/tuner_session.c',FW/'src/tuner-v1/tuner_show.c'],FW/'src')   # every way the page can end gives the microphone back and wipes the sound
+        ctest('tuner-view',[FW/'tests/tuner_view_test.c',FW/'src/tuner-v1/tuner_view.c',FW/'src/common-v1/tio_text.c'],FW/'src')   # the page's drawing: every state, both languages
         run('tuner-private',['python3','-I',FW/'tests/tuner_private_test.py'])   # no file, flash, log or phone message in src/tuner-v1
         run('tmg4-identity',['python3','-I',FW/'tests/identity_test.py'])
         run('tmg25-repin-check',['python3','-I',FW/'tests/repin_check_test.py'])   # firmware/tools/repin.sh: only derived output pins may change, and its preflight refusals (no build)

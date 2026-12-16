@@ -12,7 +12,11 @@ RULES = {
  'has a global struct that can be written': r'^(?:volatile\s+)?(?:struct|union)\b[^;{(]*\{[^}]*\}\s*\w',
  'keeps something between calls': r'\b(?:static|_Thread_local)\s+(?![^;={(]*\bconst\b)(?:[^;={(]*[;=\[]|[^;={(]*\b(?:struct|union)\b[^;={(]*\{[^}]*\}\s*\w)',
 }
-INCLUDES = {'stdbool.h', 'stddef.h', 'stdint.h', 'tuner_pitch.h', 'tuner_session.h', 'tuner_show.h', '../common-v1/tio_ui.h'}
+INCLUDES = {'stdbool.h', 'stddef.h', 'stdint.h', 'string.h', 'tuner_pitch.h', 'tuner_session.h', 'tuner_show.h', 'tuner_stock.h', 'tuner_view.h', 'tuner_service.h',
+ '../common-v1/tio_ui.h', '../common-v1/tio_text.h', '../common-v1/tio_bank.h', '../common-v1/wheel_input.h', '../common-v1/business_idle.h',
+ # the drawing helpers, and the other pages' "is it on the lens" questions
+ '../navigation-runtime-v1/nav_view.h', '../navigation-runtime-v1/nav_lvgl.h', '../navigation-runtime-v1/menu9.h', '../music-runtime-v1/music_service.h',
+ '../focus-v1/focus_service.h', '../focus-v1/focus_menu.h', '../app-runtime-v1/app_service.h', '../camera-v1/camera_native.h'}
 def bare(text): return re.sub(r'//[^\n]*', '', re.sub(r'/\*.*?\*/', ' ', text, flags=re.S))
 def findings(name, text):
     code = bare(text); out = [f'{name}: {what}' for what, rule in RULES.items() if re.search(rule, code, re.M)]
@@ -24,7 +28,7 @@ FINE = ['static const int16_t t[2]={1,2};', 'static int f(int a){int b=a;return 
 def main():
     for m in MUTANTS: assert findings('mutant', m), 'a rule misses: '+m
     for m in FINE: assert not findings('fine', m), 'a rule is too strict: '+m
-    files = sorted(SRC.glob('*.[ch]')); assert [f.name for f in files] == ['tuner_pitch.c', 'tuner_pitch.h', 'tuner_session.c', 'tuner_session.h', 'tuner_show.c', 'tuner_show.h'], files
+    files = sorted(SRC.glob('*.[ch]')); assert [f.name for f in files] == ['tuner_'+n+e for n in ('pitch', 'session', 'show', 'view') for e in ('.c', '.h')], files
     bad = [x for f in files for x in findings(f.name, f.read_text())]
     if bad: sys.exit('\n'.join(bad))
     print('PASS tuner privacy:', len(files), 'files, no file, flash, log, phone message or writable global')
