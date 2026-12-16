@@ -154,7 +154,8 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)p{
  (void)tableView;p=[self place:p];UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];c.selectionStyle=UITableViewCellSelectionStyleNone;c.detailTextLabel.textColor=UIColor.secondaryLabelColor;c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
- NSDictionary *status=self.runtime.status,*sample=status[@"sample"],*identity=TDGlassesInstallStarted()?nil:status[@"identity"],*cal=status[@"calibration"];
+ /* Without the name and code of an answer that still counts, its other rows aren't shown either. Only here: features read their caps elsewhere. */
+ NSDictionary *status=self.runtime.status,*identity=TDGlassesInstallStarted()?nil:status[@"identity"],*sample=identity.count?status[@"sample"]:nil,*cal=status[@"calibration"];
  if(p.section==TDSectionStatus){
   if(p.row==0){c.textLabel.text=TIOText(@"tmg4.runtime.refresh");c.detailTextLabel.text=RuntimeState(status[@"state"]);c.accessibilityIdentifier=@"runtime-refresh";c.userInteractionEnabled=![status[@"pending"]boolValue]&&![status[@"fileBusy"]boolValue];c.textLabel.textColor=c.userInteractionEnabled?TIODesignColor(TIODesignColorAccent):TIODesignColor(TIODesignColorLabelTertiary);c.accessibilityTraits=UIAccessibilityTraitButton|(c.userInteractionEnabled?0:UIAccessibilityTraitNotEnabled);c.selectionStyle=UITableViewCellSelectionStyleDefault;}
   else if(p.row==1){c.textLabel.text=TIOText(@"tmg4.runtime.identity");c.detailTextLabel.text=identity.count?[NSString stringWithFormat:@"%@\n%@",TDFirmwareShown(identity[@"firmware"]),identity[@"build"]]:TIOText(@"未测");c.detailTextLabel.font=TIODesignMonospacedDigitFont(TIODesignTextStyleCaption);c.detailTextLabel.adjustsFontForContentSizeCategory=YES;c.detailTextLabel.lineBreakMode=NSLineBreakByCharWrapping;}
