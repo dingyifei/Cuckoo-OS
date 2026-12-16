@@ -77,7 +77,7 @@ static void Installer(void){
  for(NSString *word in Words()){GRead(0xffffffff);State(word);Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");}
  // Without a check nobody is let through; a check off the main thread isn't asked.
  GRead(0xffffffff);__block BOOL away=YES;dispatch_semaphore_t done=dispatch_semaphore_create(0);dispatch_async(dispatch_get_global_queue(0,0),^{away=TIOOTAFlashAuthorize(NULL);dispatch_semaphore_signal(done);});dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);assert(!away);
- TIOOTAFlashSetInstallerCheck(nil);assert(!TIOOTAFlashAuthorize(NULL)&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){return TIOInstallerCopyNow()!=TIOInstallerCopyA?TIOInstallerCheckText():[d isEqual:TIOProtocolDevice()]?nil:TIOText(@"ota.installer.otherGlasses");});   // InstallerCheck.m's own, as its +load sets it
+ TIOOTAFlashSetInstallerCheck(nil);assert(!TIOOTAFlashAuthorize(NULL)&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){return TIOInstallerCheckRefusal(d);});
  // One A is for one authorization: taken back unused, the next one needs a new reading.
  NSError *e=nil;assert(TIOOTAFlashAuthorize(&e)&&!e&&![Snapshot(YES)[@"canAuthorize"]boolValue]&&![Snapshot(YES)[@"installerNeeded"]boolValue]);assert(TIOOTAFlashCancel());Holds(TIOInstallerStandNotRead,TIOOTACheckAction,1,@"ota.installer.notRead");
  GRead(0xffffffff);assert([Snapshot(YES)[@"canAuthorize"]boolValue]);

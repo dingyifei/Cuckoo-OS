@@ -9,6 +9,7 @@
  * the file of the session it started; both only while it runs. Main thread, but TIOInstallerCheckConsumeFile. */
 NS_ASSUME_NONNULL_BEGIN
 TIOInstallerStand TIOInstallerCheckStand(void);
+NSString *_Nullable TIOInstallerCheckRefusal(NSString *_Nullable device);   /* the gate's question: nil when the glasses it would authorize have said A */
 NSString *TIOInstallerCheckText(void);                       /* what stands under the row, in the UI language */
 void TIOInstallerCheckRead(void);                            /* a tap on Read: reads, after asking for the glasses' status if that is not known */
 void TIOInstallerCheckStop(void);                            /* a tap on Stop. Either does nothing when the row was drawn before the last change */

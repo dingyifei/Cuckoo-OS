@@ -51,13 +51,12 @@ BOOL TIOInstallerCheckConsumeFile(NSDictionary *event){
  NSMutableDictionary *e=[event mutableCopy];[e removeObjectForKey:@"chunkData"];   /* the bytes come from the finished file */
  dispatch_async(dispatch_get_main_queue(),^{if([Reader() expects:e])[Reader() fileEvent:e];});return YES;
 }
+NSString *TIOInstallerCheckRefusal(NSString *device){
+ if(TIOInstallerCopyNow()!=TIOInstallerCopyA)return TIOInstallerCheckText();
+ return [device isEqual:TIOProtocolDevice()]?nil:TIOText(@"ota.installer.otherGlasses");   /* the A is of the glasses that are connected now */
+}
 /* The gate refuses as long as nobody answers it, so a build without this file cannot authorize that install. */
 @interface TIOInstallerCheckSource:NSObject @end
 @implementation TIOInstallerCheckSource
-+ (void)load{
- TIOOTAFlashSetInstallerCheck(^NSString *(NSString *device){
-  if(TIOInstallerCopyNow()!=TIOInstallerCopyA)return TIOInstallerCheckText();
-  return [device isEqual:TIOProtocolDevice()]?nil:TIOText(@"ota.installer.otherGlasses");   /* the A is of the glasses that are connected now */
- });
-}
++ (void)load{TIOOTAFlashSetInstallerCheck(^NSString *(NSString *device){return TIOInstallerCheckRefusal(device);});}
 @end
