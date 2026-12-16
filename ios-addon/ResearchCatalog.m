@@ -125,22 +125,12 @@ static NSArray<NSString *> *DownloadOnlyKeys(void) {
 #endif
 }
 
-// The full 1.0.37 host ("ios1037", C40) flashes stock firmware and records. Its whole root list, in this order: the flash wizard, the
-// language, the wire log when the build has it, and Glasses runtime, which is read only there (TDPhoneUI.m). Features are off on that
-// host until its pages are switched on (TIOFeature_pages), so no other row and no other page.
-static NSArray<NSString *> *RecorderKeys(void) {
-#if TIO_WIRE_LOG
-    return @[@"experimentalOTA", @"language", @"wireLog", @"diagnosticsRuntime"];
-#else
-    return @[@"experimentalOTA", @"language", @"diagnosticsRuntime"];
-#endif
-}
+// The full 1.0.37 host shows the pages with the rows whose feature is on there (FeatureList.h).
+static BOOL FullHost1037(NSString *profile) {return [profile isEqual:TIO_HOST_PROFILE_1037_FULL];}
+BOOL TIOHubIsFlat(NSString *profile) {return TIOHostProfileIsDownloadOnly(profile);}
 
-static BOOL RecorderHost(NSString *profile) {return [profile isEqual:TIO_HOST_PROFILE_1037_FULL];}
-BOOL TIOHubIsFlat(NSString *profile) {return TIOHostProfileIsDownloadOnly(profile) || (RecorderHost(profile) && !TIOFeatureOnForProfile(TIOFeature_pages, profile));}
-
-NSString *TIOHubAboutText(NSString *profile) {return RecorderHost(profile) ? TIOText(@"hub.info.body.recorder") : TIOText(@"hub.info.body");}
-NSString *TIOHubLanguageFooter(NSString *profile) {return RecorderHost(profile) ? TIOText(@"hub.language.footer.recorder") : TIOText(@"hub.language.footer");}
+// Until the glasses' language is on for 1.0.37, the choice is for our pages only.
+NSString *TIOHubLanguageFooter(NSString *profile) {return FullHost1037(profile) && !TIOFeatureOnForProfile(TIOFeature_glassesLanguage, profile) ? TIOText(@"hub.language.footer.recorder") : TIOText(@"hub.language.footer");}
 
 NSArray<NSDictionary *> *TIOHubCatalog(void) {return TIOHubCatalogForProfile(nil);}
 
@@ -151,20 +141,19 @@ NSString *TIOHubTileTitle(NSDictionary *row) {
 }
 
 NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile) {
-    BOOL fullHost = [profile isEqualToString:@"ios1021"];   // not ios1037: that one is the recorder's short list
+    BOOL fullHost = [profile isEqualToString:@"ios1021"];
     NSUInteger count = sizeof(Rows)/sizeof(Rows[0]);
     NSMutableArray<NSDictionary *> *catalog = [NSMutableArray arrayWithCapacity:count];
     if (TIOHubIsFlat(profile)) {
-        for (NSString *key in RecorderHost(profile) ? RecorderKeys() : DownloadOnlyKeys()) {
+        for (NSString *key in DownloadOnlyKeys()) {
             for (NSUInteger index = 0; index < count; index++) {
                 if (![Rows[index].key isEqualToString:key]) continue;
-                if (RecorderHost(profile) && !TIOFeatureOnForProfile(Rows[index].feature, profile)) continue;
                 [catalog addObject:RowDictionary(&Rows[index], TIOHubPageHome, TIOHubGroupList)];
             }
         }
         return catalog;
     }
-    if (RecorderHost(profile)) return TIOHubRowsWhere(^BOOL(TIOFeature feature) {return TIOFeatureOnForProfile(feature, profile);});
+    if (FullHost1037(profile)) return TIOHubRowsWhere(^BOOL(TIOFeature feature) {return TIOFeatureOnForProfile(feature, profile);});
     for (NSUInteger index = 0; index < count; index++) {
         const TIOHubRowDefinition *row = &Rows[index];
         if (!fullHost && [row->key isEqualToString:@"firmwareExport"]) continue;

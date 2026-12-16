@@ -234,38 +234,28 @@ static void CheckFeatures(void) {
     assert([TIOHubRowsWhere(^BOOL(TIOFeature asked) {(void)asked;return YES;}) isEqual:whole] && !TIOHubRowsWhere(^BOOL(TIOFeature asked) {(void)asked;return NO;}).count);
 }
 
-// The full 1.0.37 host (C40): exactly four rows in one plain list on the root page, three without the recorder; no export row, no
-// feature row, no other page. Counted against every key the 1.0.21 host can show, so a new row does not reach this host unseen.
-static void CheckRecorder(void) {
-    NSString *profile = @"ios1037";
-    NSArray<NSDictionary *> *rows = TIOHubCatalogForProfile(profile);
-#if TIO_WIRE_LOG
-    NSArray *keys = @[@"experimentalOTA",@"language",@"wireLog",@"diagnosticsRuntime"];
-#else
-    NSArray *keys = @[@"experimentalOTA",@"language",@"diagnosticsRuntime"];
-#endif
-    assert([[rows valueForKey:@"key"] isEqual:keys] && TIOHubIsFlat(profile));
-    CheckPage(@"", profile, @[@[@(TIOHubGroupList), keys]]);
-    assert([TIOHubSectionsForProfile(@"", profile).firstObject[@"title"] isEqualToString:@""]);
-    NSUInteger closed = 0;
+// The full 1.0.37 host: the 1.0.21 host's rows, in its order and places, less those whose feature is off there and the firmware export. Which
+// features are on is FeatureListTests' matter; here no row may show, or open, without its feature.
+static void Check1037(void) {
+    NSString *profile = @"ios1037"; NSArray<NSDictionary *> *rows = TIOHubCatalogForProfile(profile); NSMutableArray *want = [NSMutableArray new];
+    assert(!TIOHubIsFlat(profile) && TIOFeatureOnForProfile(TIOFeature_pages, profile));
     for (NSDictionary *row in TIOHubCatalogForProfile(@"ios1021")) {
-        NSString *key = row[@"key"];
-        assert(TIOHubSectionsForProfile(key, profile).count == 0 && TIOHubPathToPage(key, profile) == nil); // no row is a page
-        if (![keys containsObject:key]) {assert(!TIOHubPageOfKey(key, profile));closed++;}
-        else {assert([TIOHubPageOfKey(key, profile) isEqualToString:@""]);NSDictionary *own = RowForKey(rows, key);assert([own[@"title"] isEqual:row[@"title"]] && [own[@"icon"] isEqual:row[@"icon"]]);}
+        NSString *key = row[@"key"]; BOOL on = ![key isEqualToString:@"firmwareExport"] && TIOFeatureOnForProfile((TIOFeature)TIOHubFeatureOfKey(key), profile);
+        if (on) [want addObject:row];
+        assert([TIOHubPageOfKey(key, profile) isEqual:row[@"page"]] == on && (TIOHubPageOfKey(key, profile) != nil) == on);
     }
-    assert(closed == TIOHubCatalogForProfile(@"ios1021").count - keys.count && closed > 40);
-    for (NSString *page in @[@"glasses",@"settings",@"developer"]) assert(TIOHubSectionsForProfile(page, profile).count == 0 && TIOHubPathToPage(page, profile) == nil);
-    assert([TIOHubPathToPage(@"", profile) isEqual:@[@""]]);
+    assert([rows isEqual:want]);
+    for (NSString *key in @[@"tray",@"todoTest",@"imageRXLab",@"firmwareExport"]) assert(!RowForKey(rows, key) && !TIOHubPageOfKey(key, profile));   // not in C41 by decision
+    for (NSString *key in @[@"experimentalOTA",@"language",@"about",@"developer",@"diagnosticsRuntime"]) assert(RowForKey(rows, key));
+    // Every page that has a row can be reached from Home, and none is an empty group.
+    for (NSDictionary *row in rows) assert(TIOHubPathToPage(row[@"page"], profile));
+    for (NSString *page in @[@"",@"glasses",@"settings",@"developer"]) for (NSDictionary *section in TIOHubSectionsForProfile(page, profile)) assert([section[@"rows"] count]);
     CheckTitles(rows, 28);
-    // Its own texts, where the 1.0.21 ones would be wrong; every other host keeps those.
-    assert([TIOHubAboutText(profile) isEqualToString:TIOText(@"hub.info.body.recorder")] && [TIOHubAboutText(profile) containsString:@"sends nothing to the glasses by itself"]);
-    assert([TIOHubLanguageFooter(profile) isEqualToString:TIOText(@"hub.language.footer.recorder")] && [TIOHubLanguageFooter(profile) containsString:@"does not change"]);
-    for (id other in @[@"ios1021",@"ios1021-download",@"ios1037-download",@"other"])
-        assert([TIOHubAboutText(other) isEqualToString:TIOText(@"hub.info.body")] && [TIOHubLanguageFooter(other) isEqualToString:TIOText(@"hub.language.footer")]);
-    assert([TIOHubAboutText(nil) isEqualToString:TIOText(@"hub.info.body")]);
-    // The other hosts: flat only where it was, and a near miss of the name is not this host.
-    assert(TIOHubIsFlat(@"ios1021-download") && TIOHubIsFlat(@"ios1037-download") && !TIOHubIsFlat(@"ios1021") && !TIOHubIsFlat(nil) && !TIOHubIsFlat(@"IOS1037") && !TIOHubIsFlat(@"ios1037 "));
+    BOOL language = TIOFeatureOnForProfile(TIOFeature_glassesLanguage, profile);
+    assert([TIOHubLanguageFooter(profile) isEqualToString:TIOText(language ? @"hub.language.footer" : @"hub.language.footer.recorder")]);
+    for (id other in @[@"ios1021",@"ios1021-download",@"ios1037-download",@"other"]) assert([TIOHubLanguageFooter(other) isEqualToString:TIOText(@"hub.language.footer")]);
+    // Flat only where nothing can be flashed or used.
+    assert(TIOHubIsFlat(@"ios1021-download") && TIOHubIsFlat(@"ios1037-download") && !TIOHubIsFlat(@"ios1021") && !TIOHubIsFlat(nil));
 }
 
 // Home's tiles: every title is one line, so the tiles have one height (at most 14 characters in English, 4 in Chinese at
@@ -410,7 +400,7 @@ int main(void) {
         NSMutableArray *withoutExport = [TIOHubCatalogForProfile(@"ios1021") mutableCopy];
         [withoutExport removeObject:RowForKey(withoutExport, @"firmwareExport")];
         assert([withoutExport isEqual:catalog]);
-        CheckDownloadOnly(@"ios1021-download");CheckDownloadOnly(@"ios1037-download");CheckRecorder();
+        CheckDownloadOnly(@"ios1021-download");CheckDownloadOnly(@"ios1037-download");Check1037();
         // The Display page went with its row: it had no control, so no page is left to title.
         assert([TIOTextForLanguage(@"hub.row.brightness", @"en") isEqualToString:@"hub.row.brightness"]);
         CheckTitles(catalog, 28);CheckTitles(TIOHubCatalogForProfile(@"ios1021"), 28);

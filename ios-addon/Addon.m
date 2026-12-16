@@ -439,11 +439,11 @@ static void AlwaysOnHook(id self,SEL cmd,id value) {
     dispatch_async(ArchiveQueue,^{NSError *error=nil;BOOL ok=[Archive recordText:text round:identity role:role at:NSDate.date error:&error];dispatch_async(dispatch_get_main_queue(),^{Diagnostic=ok?TIOText(@"全天智记最终文字已保存到扩展本机归档"):TIOText(@"全天智记归档失败，官方数据未改");});});
 }
 
-// The download-only host and the 1.0.37 host keep one plain list on the root page: no tiles, no gear, no other page.
+// A download-only host keeps one plain list on the root page: no tiles, no gear, no other page.
 static BOOL FlatHub(void){return TIOHubIsFlat(TIOHostProfile());}
 // About Turbo: only what is about Turbo as a whole. Each other topic is behind the (i) of the page it is about, and the
 // build codes are under Developer › Feature codes.
-static NSString *AboutBody(void){return TIOHubAboutText(TIOHostProfile());}
+static NSString *AboutBody(void){return TIOText(@"hub.info.body");}
 // The (i) of Settings and of Developer: one topic per row that needs more than its title, under the row's name.
 static NSString *PageHelp(NSString *page){
     if ([page isEqual:TIOHubPageSettings]) return [@[TIOText(@"hub.info.topic.mode"),TIOText(@"hub.info.topic.api"),TIOText(@"hub.info.topic.search"),TIOText(@"hub.info.topic.aboutMe"),

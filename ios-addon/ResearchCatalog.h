@@ -22,7 +22,7 @@ typedef NS_ENUM(NSInteger, TIOHubGroup) {
     TIOHubGroupTests,
     TIOHubGroupLabs,
     TIOHubGroupTools,
-    TIOHubGroupList,           /* the one plain list of the download-only and the 1.0.37 host (no title) */
+    TIOHubGroupList,           /* the one plain list of the download-only hosts (no title) */
 };
 
 FOUNDATION_EXPORT NSString *const TIOHubPageHome;        /* @"" */
@@ -38,12 +38,11 @@ FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubSections(NSString *page);
 /* Rows for a host profile (TIOHostProfile()). A download-only profile ("ios1021-download", "ios1037-download") gets only the stock firmware
  * export and the language row (and the wire log row in a TIO_WIRE_LOG build), as one plain list on the root page: no TMG
  * flash wizard, no feature rows, no other page. The full profile "ios1021" gets TIOHubCatalog() plus the firmware export
- * row under Developer > Tools. The full profile "ios1037" gets one plain list on the root page: the flash wizard, the language, the wire log
- * (TIO_WIRE_LOG build) and Glasses runtime, and no other page. Any other value gets TIOHubCatalog(). */
+ * row under Developer > Tools. The full profile "ios1037" gets the pages with the rows whose feature is
+ * on there (FeatureList.h), without the firmware export. Any other value gets TIOHubCatalog(). */
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubCatalogForProfile(NSString *profile);
 
-/* Every row belongs to one feature (FeatureList.h). The 1.0.37 host shows the rows whose feature is on there: as pages once
- * TIOFeature_pages is on, before that the recorder's short list. TIOHubRowsWhere is that paged catalog for any choice of
+/* Every row belongs to one feature (FeatureList.h). TIOHubRowsWhere is the 1.0.37 host's catalog for any choice of
  * features; TIOHubFeatureOfKey is the row's feature, -1 for a key that is no row. */
 FOUNDATION_EXPORT NSArray<NSDictionary *> *TIOHubRowsWhere(BOOL (^on)(TIOFeature feature));
 FOUNDATION_EXPORT NSInteger TIOHubFeatureOfKey(NSString *key);
@@ -67,9 +66,7 @@ FOUNDATION_EXPORT NSString *TIOHubPageOfKey(NSString *key, NSString *profile);
  * such page. */
 FOUNDATION_EXPORT NSArray<NSString *> *TIOHubPathToPage(NSString *page, NSString *profile);
 
-/* The text behind the root page's (i), and the line under the language choice. The 1.0.37 host has its own: its features are off, and
- * the choice there is for our pages only. */
-FOUNDATION_EXPORT NSString *TIOHubAboutText(NSString *profile);
+/* The line under the language choice: 1.0.37 has its own while the glasses' language is off there. */
 FOUNDATION_EXPORT NSString *TIOHubLanguageFooter(NSString *profile);
 
 /* The value a row shows on the right: the current state in a word or two, never a description; nil for none. Bounded to

@@ -25,7 +25,7 @@ int main(void) { @autoreleasepool {
     for (id host in @[@"ios1037", @"ios1021-download", @"ios1037-download", @"ios1021 ", @""]) assert(TIOHostAsksFirstForProfile(host));
     assert(TIOHostAsksFirstForProfile(nil));
     // The exact list for 1.0.37. Whoever switches a name on changes this line too.
-    assert([on isEqual:([NSSet setWithArray:@[@"base", @"status", @"runtimeTools"]])]);
+    assert([on isEqual:([NSSet setWithArray:@[@"base", @"status", @"runtimeTools", @"pages"]])]);
     // Off in C41 for good.
     for (NSString *never in @[@"tray", @"todoCreate", @"imageUpload", @"listHold"]) assert([names containsObject:never] && ![on containsObject:never]);
     // A number outside the list is off and has no name.

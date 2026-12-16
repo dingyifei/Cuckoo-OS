@@ -963,7 +963,6 @@ static const TIOStringRow Rows[]={
     {"hub.group.tests","Tests","测试"},
     {"hub.group.tools","Tools","工具"},
     {"hub.group.voice","Voice","语音"},
-    {"hub.info.body.recorder","What this build is\nThis build installs the original RayNeo firmware and records what the app and the glasses send each other.\n\nWhat is off\nAll Cuckoo OS features are off. Cuckoo OS sends nothing to the glasses by itself.\n\nYour settings\nSettings from the earlier build are kept but not used.","这个版本是什么\n这个版本用于安装 RayNeo 原厂固件，并记录应用与眼镜之间互相发送的内容。\n\n哪些功能已关闭\n咕咕OS 的所有功能均已关闭。咕咕OS 不会自行向眼镜发送任何内容。\n\n你的设置\n先前版本的设置会保留，但不会使用。"},
     {"hub.info.topic.developer","Tests\nA test may call the services you set up, such as your own model or web search. A test that passes does not show that the glasses displayed anything.","测试\n测试可能调用你配置的服务，例如自有模型或联网搜索。测试通过不代表眼镜已经显示了内容。"},
     {"hub.info.topic.pauseMusic","Pause music\nPauses music and other audio while the assistant answers, then lets it resume. Off keeps the RayNeo app's own handling, which can leave CarPlay audio at call quality.","暂停音乐\n助手回答时暂停音乐等其他音频，回答后让它继续播放。关闭则保持 RayNeo 应用原有处理，CarPlay 音频可能停留在通话音质。"},
     {"hub.info.topic.voice","Read answers aloud\nAnswers are read aloud on this phone and play through the glasses.","朗读回答\n回答在这台手机上朗读，并通过眼镜播放。"},
