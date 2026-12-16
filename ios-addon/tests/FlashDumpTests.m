@@ -91,7 +91,7 @@ int main(void){@autoreleasepool{
  assert(TIOFlashDumpOwnsFile(owned(@"74696F64-756D-7031-0000-000100000002",@"receiver"))&&!TIOFlashDumpOwnsFile(owned(@"74696f64756d70310000000100000002",@"sender"))&&!TIOFlashDumpOwnsFile(owned(@"0123456789abcdef0123456789abcdef",@"receiver"))&&!TIOFlashDumpOwnsFile((id)@"x"));
  // Nothing is sent without a tap, and every refusal comes before any send.
  unsigned sends=0;(void)sends;[Dump tick];[Dump linkDown];assert(!Asked.count&&!Jobs.count&&!Later.count&&!State&&!Dump.started);
- Caps=TD_CAPS_TMG24;assert(![Dump startWithPersonal:NO]&&[Dump.problem isEqual:@"flashDump.problem.caps"]);Caps=TD_CAPS_SENT;NSString *was=Peer;Peer=nil;assert([[Dump refusal] isEqual:@"flashDump.problem.away"]);Peer=was;
+ Caps=TD_CAPS_TMG24;assert(![Dump startWithPersonal:NO]&&[Dump.problem isEqual:@"flashDump.problem.caps"]);assert(![NSFileManager.defaultManager fileExistsAtPath:[Box URLByAppendingPathComponent:@"Library/FlashDump"].path]);Caps=TD_CAPS_SENT;NSString *was=Peer;Peer=nil;assert([[Dump refusal] isEqual:@"flashDump.problem.away"]);Peer=was;
  Dump.recording=^BOOL{return YES;};assert([[Dump refusal] isEqual:@"flashDump.problem.recording"]);Dump.recording=^BOOL{return NO;};assert(!State&&!Dump.started&&![Dump refusal]);
  // A run, stopped by a tap after the backup; its files are right and private, the receiver's copies are gone.
  assert([Dump startWithPersonal:NO]&&![Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});assert(Dump.backupDone&&Dump.running&&!Dump.finished);[Dump cancel];Idle();assert([Dump.problem isEqual:@"flashDump.problem.stopped"]&&!State->open&&!Held&&!State->session);
@@ -102,9 +102,11 @@ int main(void){@autoreleasepool{
  assert([[NSFileManager.defaultManager attributesOfItemAtPath:[Box URLByAppendingPathComponent:@"Library/FlashDump/region-06.img"].path error:nil][NSFilePosixPermissions] isEqual:@0600]&&Manifest()[@"regions"][@"6"]&&![Manifest().description containsString:Peer]);
  assert(![NSFileManager.defaultManager contentsOfDirectoryAtPath:[Box URLByAppendingPathComponent:@"tmp/ShareFileRecevier"].path error:nil].count&&Dump.files.count>=3);
  NSNumber *excluded=nil;assert([[Box URLByAppendingPathComponent:@"Library/FlashDump"] getResourceValue:&excluded forKey:NSURLIsExcludedFromBackupKey error:nil]&&excluded.boolValue);   // not in phone backups
+ // Why the last run stopped is in the manifest: our name for it, the part and the time; no glasses' result for a tap.
+ NSDictionary *(^last)(void)=^{return Manifest()[@"lastStop"];};assert([last()[@"problem"] isEqual:@"flashDump.problem.stopped"]&&!last()[@"result"]&&[last()[@"part"] isEqual:Asked.lastObject]&&fabs([last()[@"at"] doubleValue]-NSDate.date.timeIntervalSince1970)<60);
  // A new launch keeps the manifest and starts nothing; a tap goes on with the first part not kept. Other glasses are refused.
  NSUInteger asked=Asked.count;Dump=Make();[Dump tick];Pump(^BOOL{return NO;});assert(Asked.count==asked&&Dump.started&&Dump.backupDone&&!Dump.running);
- Peer=@"glasses-2";assert([[Dump refusal] isEqual:@"flashDump.problem.other"]);Peer=was;Seed(@[@1,@5]);assert([Dump startWithPersonal:NO]);Idle();assert(!Dump.problem&&Dump.finished&&[Asked.lastObject isEqual:@"1.0"]);
+ Peer=@"glasses-2";assert([[Dump refusal] isEqual:@"flashDump.problem.other"]);Peer=was;Seed(@[@1,@5]);assert([Dump startWithPersonal:NO]);Idle();assert(!Dump.problem&&Dump.finished&&[Asked.lastObject isEqual:@"1.0"]&&!last());   // a run that ends well leaves none
  // A copy goes on only with the firmware it was started with. Another version, an unknown one and a manifest without one are
  // refused before anything is sent, and nothing is deleted.
  NSURL *img=[Box URLByAppendingPathComponent:@"Library/FlashDump/region-06.img"];NSData *kept=[NSData dataWithContentsOfURL:img];
@@ -155,7 +157,12 @@ int main(void){@autoreleasepool{
  [[NSJSONSerialization dataWithJSONObject:killed options:0 error:nil] writeToURL:list atomically:YES];Dump=Make();assert([Dump deleteDump]&&[held() isEqual:@[stock]]);   // the app was killed before it was copied
  assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.backupDone;});[Dump cancel];Idle();Seed(@[@0]);
  // Refusals of the glasses, a different table, no answer, a receiver that never asks.
- Gate=TDD_R_HOT;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.hot"]);Gate=TDD_R_NO_TEMP;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.noTemperature"]);Gate=0;
+ Gate=TDD_R_HOT;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.hot"]);Gate=TDD_R_NO_TEMP;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.noTemperature"]);
+ // Result 18 stays readable after a new launch and a refusal before the start, changes no state of the copy, and goes when a run starts.
+ assert([last()[@"problem"] isEqual:@"flashDump.problem.noTemperature"]&&[last()[@"result"] isEqual:@(TDD_R_NO_TEMP)]&&TDD_R_NO_TEMP==18&&!last()[@"part"]==!Dump.backupDone&&![Manifest().description containsString:Peer]);
+ NSDictionary *stored=last();Dump=Make();assert([last() isEqual:stored]&&!Dump.problem&&![Dump refusal]);Peer=nil;assert(![Dump startWithPersonal:NO]);Peer=was;assert([last() isEqual:stored]);
+ BOOL done=Dump.finished,backup=Dump.backupDone,stale=Dump.outdated;NSMutableDictionary *bare=Manifest();[bare removeObjectForKey:@"lastStop"];[[NSJSONSerialization dataWithJSONObject:bare options:0 error:nil] writeToURL:list atomically:YES];Dump=Make();assert(Dump.finished==done&&Dump.backupDone==backup&&Dump.outdated==stale&&![Dump refusal]);
+ Gate=0;
  OtherTable=YES;assert([Dump startWithPersonal:NO]);Idle();assert([Dump.problem isEqual:@"flashDump.problem.table"]);OtherTable=NO;
  Mute=YES;assert([Dump startWithPersonal:NO]);Seconds(11);assert([Dump.problem isEqual:@"flashDump.problem.noAnswer"]);Mute=NO;
  Deaf=YES;asked=Asked.count;assert([Dump startWithPersonal:NO]);Pump(^BOOL{return Dump.state==TIOFlashDumpReceiving;});Seconds(400);assert(!Dump.running&&Asked.count==asked+3&&[Dump.problem isEqual:@"flashDump.problem.transfer"]&&!State->open&&!Held);Deaf=NO;

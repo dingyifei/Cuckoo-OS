@@ -77,7 +77,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 
 @implementation TIOFlashDump{
  NSURL *_directory,*_sandbox;NSMutableDictionary *_manifest;NSArray<TIOFlashDumpPart *> *_plan;TIOFlashDumpPart *_part;
- uint32_t _session,_sequence,_asked;unsigned _checked,_tries;NSTimeInterval _since,_again,_busyFrom,_partFrom;NSUInteger _run;NSString *_peerNow,*_build;double _rate;
+ uint32_t _session,_sequence,_asked;unsigned _checked,_tries,_code;NSTimeInterval _since,_again,_busyFrom,_partFrom;NSUInteger _run;NSString *_peerNow,*_build;double _rate;
 }
 - (instancetype)initWithDirectory:(NSURL *)directory sandbox:(NSURL *)sandbox{
  if((self=[super init])){
@@ -137,9 +137,17 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
 }
 - (void)tell{if(self.changed)self.changed();}
 - (void)enter:(TIOFlashDumpState)state{_state=state;_since=self.clock();[self tell];}
-/* The one way out of a run. Nothing restarts it. */
+/* The one way out of a run. Nothing restarts it. The manifest keeps why the last run stopped, until the next one starts:
+   our own name of the problem, the glasses' result number if they gave one, the part and the time. Nothing reads it back. */
 - (void)stop:(NSString *)problem{
- if(!self.running)return;_run++;_state=TIOFlashDumpIdle;_comparing=NO;_session=0;_part=nil;_problem=problem;[self save];[self tell];
+ if(!self.running)return;
+ if(problem){
+  NSMutableDictionary *last=[@{@"problem":problem,@"at":@(floor(NSDate.date.timeIntervalSince1970))} mutableCopy];
+  if(_code)last[@"result"]=@(_code);
+  if(_part)last[@"part"]=_part.key;
+  _manifest[@"lastStop"]=last;
+ }
+ _run++;_state=TIOFlashDumpIdle;_comparing=NO;_session=0;_part=nil;_problem=problem;[self save];[self tell];
 }
 - (BOOL)command:(TDDCommand)q{
  q.sequence=++_sequence;if(q.op!=TDD_OP_HELLO)q.session=_session;_asked=q.sequence;uint8_t raw[32],out[74];tdq_encode(raw,&q);size_t n=tdd_carrier(out,raw,false);
@@ -167,7 +175,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  if(!_manifest){_manifest=[@{@"format":@"tio-flash-dump-1",@"salt":NSUUID.UUID.UUIDString,@"personal":@NO,@"drops":@0,@"runs":@0,@"segments":[NSMutableDictionary new],@"startedAt":@(floor(NSDate.date.timeIntervalSince1970))} mutableCopy];_manifest[@"peer"]=[self markOf:_peerNow];_manifest[@"build"]=_build;_manifest[@"firmware"]=self.firmware()[@"label"]?:@"";}
  if(personal)_manifest[@"personal"]=@YES;
  for(NSString *k in [self rows].allKeys)if([[self rows][k][@"state"] isEqual:@"unstable"])[[self rows] removeObjectForKey:k];   /* tried again */
- _manifest[@"runs"]=@([_manifest[@"runs"] unsignedIntValue]+1);_plan=TIOFlashDumpPlan(self.personal);_problem=nil;_tries=0;_checked=0;_rate=0;_run++;
+ _manifest[@"runs"]=@([_manifest[@"runs"] unsignedIntValue]+1);_plan=TIOFlashDumpPlan(self.personal);_problem=nil;_tries=0;_checked=0;_rate=0;_code=0;_run++;[_manifest removeObjectForKey:@"lastStop"];
  if(![self save]){_problem=@"flashDump.problem.save";[self tell];return NO;}
  _sequence=arc4random_uniform(0x10000);_busyFrom=self.clock();[self enter:TIOFlashDumpGreeting];
  if(![self command:(TDDCommand){.op=TDD_OP_HELLO}]){[self stop:@"flashDump.problem.send"];return NO;}
@@ -206,7 +214,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  _tries=0;[self ask];
 }
 - (void)ask{
- _busyFrom=self.clock();[self enter:TIOFlashDumpAsking];_partFrom=self.clock();
+ _code=0;_busyFrom=self.clock();[self enter:TIOFlashDumpAsking];_partFrom=self.clock();
  if(![self command:(TDDCommand){.op=TDD_OP_SEGMENT,.region=(uint8_t)_part.region,.offset=_part.offset,.length=_part.length,.flags=tdd_regions[_part.region].flags&TDD_RF_PRIVATE?TDD_F_CONFIRM:0}])[self stop:@"flashDump.problem.send"];
 }
 /* The segment did not arrive whole: asked for again, at most TriesMax times, then marked unstable and passed over. */
@@ -224,28 +232,29 @@ static NSString *Reason(unsigned r){
   case TDD_R_MEMORY:return @"flashDump.problem.memory";case TDD_R_STORAGE:return @"flashDump.problem.storage";default:return @"flashDump.problem.refused";
  }
 }
+- (void)refused:(unsigned)result{_code=result;[self stop:Reason(result)];}
 - (BOOL)consume:(NSDictionary *)event{
  TDDReply r;if(!Reply(event,&r))return NO;
  if(!self.running||![event[@"message"][@"deviceId"] isEqual:_peerNow])return YES;
  if(r.op==TDD_OP_END){   /* the open segment ended on the glasses */
   if((_state!=TIOFlashDumpReceiving&&_state!=TIOFlashDumpAsking)||r.session!=_session||r.sequence!=_asked)return YES;
-  if(r.result==TDD_R_TIMEOUT||r.result==TDD_R_SEND)[self again];else [self stop:Reason(r.result)];return YES;
+  if(r.result==TDD_R_TIMEOUT||r.result==TDD_R_SEND){_code=r.result;[self again];}else [self refused:r.result];return YES;
  }
  if(r.sequence!=_asked||_again)return YES;
  if(_state==TIOFlashDumpGreeting&&r.op==TDD_OP_HELLO){
   if(r.result==TDD_R_BUSY)_again=self.clock()+BusyAgain;
-  else if(r.result!=TDD_R_OK)[self stop:Reason(r.result)];
+  else if(r.result!=TDD_R_OK)[self refused:r.result];
   else if(r.a!=TDD_REGIONS||r.b!=TDD_SEGMENT_MAX)[self stop:@"flashDump.problem.table"];
   else{_session=r.session;_checked=0;[self enter:TIOFlashDumpChecking];if(![self command:(TDDCommand){.op=TDD_OP_REGION}])[self stop:@"flashDump.problem.send"];}
  }else if(_state==TIOFlashDumpChecking&&r.op==TDD_OP_REGION){   /* the glasses' table must be this phone's */
   const TDDRegion *t=&tdd_regions[_checked];
-  if(r.result!=TDD_R_OK)[self stop:Reason(r.result)];
+  if(r.result!=TDD_R_OK)[self refused:r.result];
   else if(r.region!=_checked||r.a!=t->bytes||r.b!=t->align||r.c!=t->flags){[self cancelOnGlasses];[self stop:@"flashDump.problem.table"];}
   else if(++_checked==TDD_REGIONS)[self compare];
   else if(![self command:(TDDCommand){.op=TDD_OP_REGION,.region=(uint8_t)_checked}])[self stop:@"flashDump.problem.send"];
  }else if(_state==TIOFlashDumpAsking&&r.op==TDD_OP_SEGMENT){
   if(r.result==TDD_R_BUSY)_again=self.clock()+BusyAgain;
-  else if(r.result!=TDD_R_OK)[self stop:Reason(r.result)];
+  else if(r.result!=TDD_R_OK)[self refused:r.result];
   else [self enter:TIOFlashDumpReceiving];
  }
  return YES;
@@ -291,7 +300,7 @@ static NSString *Reason(unsigned r){
  if(![self.peer() isEqual:_peerNow]){[self linkDown];return;}
  if(self.recording()||!self.allowed()){[self cancelOnGlasses];[self stop:self.recording()?@"flashDump.problem.recording":@"flashDump.problem.notNow"];return;}
  if(_again){
-  if(now-_busyFrom>=BusySeconds){[self cancelOnGlasses];[self stop:@"flashDump.problem.busy"];return;}
+  if(now-_busyFrom>=BusySeconds){[self cancelOnGlasses];_code=TDD_R_BUSY;[self stop:@"flashDump.problem.busy"];return;}
   if(now>=_again){BOOL sent=_state==TIOFlashDumpGreeting?[self command:(TDDCommand){.op=TDD_OP_HELLO}]:[self command:(TDDCommand){.op=TDD_OP_SEGMENT,.region=(uint8_t)_part.region,.offset=_part.offset,.length=_part.length,.flags=tdd_regions[_part.region].flags&TDD_RF_PRIVATE?TDD_F_CONFIRM:0}];if(!sent)[self stop:@"flashDump.problem.send"];}
   return;
  }

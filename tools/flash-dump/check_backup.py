@@ -35,6 +35,19 @@ def kept(manifest):
     return {r['Name']: r for r in rows if r.get('BurnMode') in (1, 2)}
 
 
+def last_stop(record):
+    """[one line on why the phone's last run stopped], or [] without one. For the reader only: no result depends on it."""
+    last = record.get('lastStop')
+    if last is None:
+        return []
+    number = lambda v, top: type(v) is int and 0 < v < top
+    if not isinstance(last, dict) or not re.fullmatch(r'flashDump\.problem\.[A-Za-z0-9]{1,40}', str(last.get('problem'))) or not number(last.get('at'), 1 << 32):
+        return ['last stop: not readable']
+    return ['last stop: %s, %s%s%s' % (time.strftime('%Y-%m-%d %H:%M:%S %z', time.localtime(last['at'])), last['problem'].rsplit('.', 1)[1],
+                                       ', the glasses\' result %d' % last['result'] if number(last.get('result'), 256) else '',
+                                       ', at part %s' % last['part'] if re.fullmatch('[0-9]{1,2}[.][0-9a-f]{1,8}', str(last.get('part'))) else '')]
+
+
 def about(folder):
     """(lines on the firmware and the times of the parts, why the dump cannot be judged or None). The phone's rule for a copy
     that is out of date (FlashDump.m, outdated) ends here in a reason: such a copy gets no result about the backup."""
@@ -50,7 +63,7 @@ def about(folder):
     when = lambda t: time.strftime('%Y-%m-%d %H:%M:%S %z', time.localtime(t))
     lines = ['firmware: %s, build %s' % (record.get('firmware') or 'no label', build) if build else
              'firmware: the manifest does not say',
-             'parts read: %s' % ('oldest %s, newest %s' % (when(times[0]), when(times[-1])) if times else 'the manifest has no times')]
+             'parts read: %s' % ('oldest %s, newest %s' % (when(times[0]), when(times[-1])) if times else 'the manifest has no times')] + last_stop(record)
     if record.get('outdated'):
         return lines, 'the glasses\' backup changed after this copy began: the copy shows an older state and is not judged'
     if not named(build) or unnamed:

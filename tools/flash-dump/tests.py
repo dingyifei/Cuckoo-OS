@@ -215,6 +215,20 @@ def main():
             expect(3, 'the firmware of 1 of 11 parts', image, edit=lambda m: m['segments']['1:0'].pop('build'))
             expect(3, 'the firmware of the copy', image, edit=lambda m: m.update(build='unknown'))   # a filler is no firmware
             expect(3, 'the manifest cannot be read', image, edit=seg('6:0', build=[a]))   # a value the phone never writes
+        # Why the last run stopped is one line of the output and changes no result, also when it is not what the phone writes.
+        stop = lambda **kw: lambda m: m.update(lastStop={'problem': 'flashDump.problem.noTemperature', 'result': 18, 'part': '6.200000', 'at': 1765800000, **kw})
+        said = 'last stop: %s, noTemperature' % stamp(1765800000)
+        for image, result in ((whole, 0), (part, 1), (build({}), 2)):
+            expect(result, said + ", the glasses' result 18, at part 6.200000\n", image, edit=stop())
+            expect(result, said + '\n', image, edit=stop(result=None, part=None))
+            expect(3, said, image, flag=True, edit=stop())
+            for odd in (stop(problem='glasses-1'), stop(at='x'), stop(at=1e99), lambda m: m.update(lastStop=[1])):
+                expect(result, 'last stop: not readable\n', image, edit=odd)
+            expect(result, said + '\n', image, edit=stop(result='RN0011', part='RN0011'))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            C.main([str(t / '1'), '--zip', str(t / 'fw.zip')])
+        assert 'last stop' not in out.getvalue()                                          # a manifest without it
         (t / 'empty').mkdir()
         with contextlib.redirect_stdout(io.StringIO()):
             assert C.main([str(t / 'empty'), '--zip', str(t / 'fw.zip')]) == 3
