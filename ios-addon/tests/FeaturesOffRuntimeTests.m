@@ -15,6 +15,7 @@
 #import "MediaSwitch.h"
 #import "NativeNavigation.h"
 #import "ExperimentalOTAFlash.h"
+#import "GlassesVersion.h"
 #include "knob_calibration.h"
 
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
@@ -23,6 +24,7 @@ BOOL TMMusicReply(NSDictionary *e,NSDictionary **out){(void)e;(void)out;return N
 BOOL TNVDecodeReply(NSDictionary *e,TNReply *out){(void)e;(void)out;return NO;}
 void TIOMenuLayoutSetCapsSource(uint32_t(^caps)(void)){(void)caps;}
 void TIOMediaSetCapsSource(uint32_t(^caps)(double),BOOL(^refresh)(void)){(void)caps;(void)refresh;}
+TIOGlassesSystem TIOGlassesSystemNow(void){return TIOGlassesSystemOld;} NSString *TIOGlassesTextKey(NSString *key,TIOGlassesSystem system){(void)system;return key;}   // glasses on 1.0.6.11: the page has its old rows and texts
 static NSUInteger Synced;void TIOLanguageFlagSync(void){Synced++;}
 void TIONotice(UIViewController *h,NSString *t,NSString *m){(void)h;(void)t;(void)m;}
 void TIOAttachInfo(UIViewController *vc,NSString *title,NSString *body){(void)vc;(void)title;(void)body;}   // the (i) beside the share button

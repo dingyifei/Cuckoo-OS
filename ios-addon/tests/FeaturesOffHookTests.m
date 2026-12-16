@@ -82,6 +82,7 @@ static BOOL Reading;   // the installer reading (InstallerCheckTests.m) runs: on
 BOOL TIOInstallerCheckConsume(NSDictionary *e){if(!Reading||![Tag(e) isEqual:@"flash copy"])return NO;See(@"installer reading");return YES;}
 BOOL TIOInstallerCheckConsumeFile(NSDictionary *e){if(!TIOFlashDumpOwnsFile(e))return NO;See(@"installer file");return YES;}
 void TIOBrightnessObserveEvent(NSDictionary *e){(void)e;See(@"brightness");}
+void TIOGlassesVersionObserveEvent(NSDictionary *e){(void)e;}   // reads the version for texts on every host and sends nothing
 void TIOA2UIObserveEvent(NSDictionary *e){(void)e;See(@"a2ui");}
 void TDCObserveEvent(NSDictionary *e){(void)e;See(@"dashboard card");}
 void TCEObserveEvent(NSDictionary *e){(void)e;See(@"dashboard editor");}
