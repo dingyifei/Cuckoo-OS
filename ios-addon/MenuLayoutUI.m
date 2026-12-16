@@ -129,7 +129,7 @@ typedef NS_ENUM(NSUInteger,TIOMenuLayoutSave){TIOMenuLayoutSaveNone,TIOMenuLayou
 @interface TIOMenuLayoutUI:UITableViewController
 @property(nonatomic,strong) TIOMenuLayoutLink *link;
 @property(nonatomic,strong) TIOTileLayoutLink *tileLink;
-@property(nonatomic) BOOL tilesVisible,readingTiles; /* this page is visible and owns the display-only read, respectively */
+@property(nonatomic) BOOL tilesVisible,readingTiles,tilesWanted; /* this page is visible, owns the display-only read, and has one still to start, respectively */
 @property(nonatomic,copy) NSString *(^firmware)(void); /* firmware label of the last status sample, nil when none */
 @property(nonatomic,copy) BOOL(^refreshCaps)(void); /* asks the glasses for a status sample; NO when none can be asked for now */
 @property(nonatomic,copy) uint32_t(^detent)(void); /* the D of the last fresh status sample (TDGlassesDetent), 0 when unknown */
@@ -214,12 +214,12 @@ static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"
 - (void)refresh{
  BOOL reads=!self.link.busy; /* a busy link answers at once without reading: that is not this page's read */
  __weak typeof(self) w=self;
- [self.link query:^{typeof(self) s=w;if(reads)s.saved=s.link.rows?TIOMenuLayoutSaveNone:TIOMenuLayoutSaveUnread;[s sync];[s render];[s.tableView reloadData];[s askCaps];[s resumeStep];}];[self render];[self.tableView reloadData];
- [self refreshTiles];
+ [self.link query:^{typeof(self) s=w;if(reads)s.saved=s.link.rows?TIOMenuLayoutSaveNone:TIOMenuLayoutSaveUnread;[s sync];[s render];[s.tableView reloadData];[s askCaps];[s resumeStep];[s refreshTiles];}];self.tilesWanted=YES;[self render];[self.tableView reloadData];[self refreshTiles];
 }
+/* Starts only while the layout link is idle (tick tries again), so the tile questions are not sent on top of a layout question or write. */
 - (void)refreshTiles{
- TIOTileLayoutLink *link=self.tileLink;if(!self.tilesVisible||!link||link.busy)return;
- self.readingTiles=YES;__weak typeof(self) weak=self;
+ TIOTileLayoutLink *link=self.tileLink;if(!self.tilesWanted||!self.tilesVisible||!link||link.busy||self.link.busy)return;
+ self.tilesWanted=NO;self.readingTiles=YES;__weak typeof(self) weak=self;
  [link queryForDisplay:^{
   typeof(self) s=weak;if(!s.readingTiles)return;s.readingTiles=NO;
   if(!s.tilesVisible)return;
@@ -235,7 +235,7 @@ static NSString *PerTurn(double detent){return detent>0?MenuFormat(/*i18n:id*/@"
 /* The status sample that carries the caps bit goes stale (TDGlassesCapsFreshSeconds); ask again well before, so the Carousel segment does not flip off on a long visit. */
 - (void)askCaps{self.capsAsked=NSProcessInfo.processInfo.systemUptime;if(self.refreshCaps)(void)self.refreshCaps();}
 - (void)tick{
- [self.step poll];[self render];[self renderWheel];
+ [self.step poll];[self refreshTiles];[self render];[self renderWheel];
  if(!self.link.busy&&NSProcessInfo.processInfo.systemUptime-self.capsAsked>=TDGlassesCapsRefreshSeconds)[self askCaps];
 }
 - (void)setSaved:(TIOMenuLayoutSave)saved{
@@ -497,7 +497,13 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
  [self.link saveTiles:tiles hidden:hidden done:^{typeof(self) s=weak;if(!s.visible)return;if([s.link.tiles isEqual:tiles]&&s.link.hidden==hidden)[s loadDraft];[s.tableView reloadData];}];[self.tableView reloadData];
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t{(void)t;return 3;}
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{(void)t;return s==0?(self.link.model==1?self.link.stockCount:0):s==1?TIO_TILE_OURS:3;}
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{(void)t;return s==0?(NSInteger)[self stockPictures].count:s==1?TIO_TILE_OURS:3;}
+/* The fixed tiles of the version the glasses answered with, less the one the phone has no name for (1.0.6.11's fifth). Empty until they answer. */
+- (NSArray<NSNumber *> *)stockPictures{
+ NSMutableArray<NSNumber *> *all=[NSMutableArray new];
+ for(unsigned id=0;id<self.link.stockCount;id++){unsigned picture=TIOTilePicture((unsigned)self.link.model,id);if(picture!=TIO_TILE_NO_PICTURE)[all addObject:@(picture)];}
+ return all;
+}
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s{
  if(s==0)return [self tableView:t numberOfRowsInSection:0]?TIOText(@"tmg4.tiles.stock"):nil;
  return s==1?TIOText(@"tmg4.tiles.custom"):TIOText(@"tmg4.tiles.changes");
@@ -505,7 +511,7 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{(void)t;return s==1?TIOText(@"tmg4.tiles.instructions"):s==2?self.link.note:nil;}
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
  (void)t;UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];TIOStyleResearchCell(c);c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
- if(p.section==0){c.textLabel.text=TileName(p.row);c.detailTextLabel.text=TIOText(@"tmg4.tiles.fixed");c.selectionStyle=UITableViewCellSelectionStyleNone;}
+ if(p.section==0){NSArray<NSNumber *> *stock=[self stockPictures];c.textLabel.text=p.row<(NSInteger)stock.count?TileName(stock[p.row].unsignedIntegerValue):nil;c.detailTextLabel.text=TIOText(@"tmg4.tiles.fixed");c.selectionStyle=UITableViewCellSelectionStyleNone;}
  else if(p.section==1){BOOL showDraft=self.edited||[self hasReadTiles],editable=[self canChangeTiles];NSUInteger k=showDraft?self.draft[p.row].unsignedIntegerValue:(NSUInteger)p.row;
   c.textLabel.text=TileName(7+k);c.showsReorderControl=editable;c.selectionStyle=UITableViewCellSelectionStyleNone;
   if(k==TIO_TILE_CAMERA){c.detailTextLabel.text=TIOText(@"tmg4.tiles.camera");c.accessoryType=UITableViewCellAccessoryCheckmark;c.editingAccessoryType=UITableViewCellAccessoryCheckmark;}
@@ -566,10 +572,10 @@ UIViewController *TIOTileEditorController(void){TIOTileEditor *c=[[TIOTileEditor
 @end
 /* The page with canned glasses. fixture: @"" (a reversed order read, then Save as Main.m taps it), @"unread" (the first read cannot be sent,
  * the glasses answer later, and Save is tapped: nothing may be written), @"leave" (an edit, then Back: the discard question), @"restore"
- * (Restore tapped: its question) or @"v3" (only our six tiles). leave is pushed over a page, so it has a Back button. */
+ * (Restore tapped: its question), @"v2" (1.0.6.11 glasses) or @"v3" (only our six tiles). leave is pushed over a page, so it has a Back button. */
 UIViewController *TIOTileEditorPreviewController(NSString *fixture){
  BOOL unread=[fixture isEqual:@"unread"],leave=[fixture isEqual:@"leave"],restore=[fixture isEqual:@"restore"];__block NSUInteger sends=0;
- TIOTilePreviewBanks *banks=[[TIOTilePreviewBanks alloc]initWithGlasses:[fixture isEqual:@"v3"]?&TIOTileGlassesV3:&TIOTileGlassesV1];
+ TIOTilePreviewBanks *banks=[[TIOTilePreviewBanks alloc]initWithGlasses:[fixture isEqual:@"v3"]?&TIOTileGlassesV3:[fixture isEqual:@"v2"]?&TIOTileGlassesV2:&TIOTileGlassesV1];
  __block __weak TIOTileLayoutLink *weak=nil;
  TIOTileLayoutLink *link=[[TIOTileLayoutLink alloc]initWithPeer:^{return @"preview-tiles";} allowed:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){
   if(unread&&sends++==0)return NO;

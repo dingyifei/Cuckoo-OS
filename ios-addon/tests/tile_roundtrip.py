@@ -9,8 +9,7 @@
    no write. The same frame with byte 4 set to 2 and bytes 28..31 resealed by the firmware object's tt_crc must then be
    accepted (one reply, one write), so the version byte is the only reason for the refusal.
 
-The phone's own codec and link (tests/TileRoundTripTests.m, MenuLayout.m) are not run here: they stay with the
-1.0.5.12-pair phone track.
+The phone's own link and its three codecs (MenuLayout.m, tile_models.c) are not run here: tests/TileModelTests.m runs them.
 
   python3 -I ios-addon/tests/tile_roundtrip.py <fresh output folder>
 """

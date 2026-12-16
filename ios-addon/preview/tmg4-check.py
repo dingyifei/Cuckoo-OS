@@ -15,7 +15,7 @@ APPEARANCES=('light','dark')
 STANDARD_SIZE='UICTContentSizeCategoryL'
 AX_SIZE='UICTContentSizeCategoryAccessibilityXXXL'
 KNOB_STEP_SCREENS=('knob-tmg9','knob-tmg9-confirmed','knob-tmg9-failed','knob-tmg9-sending','knob-tmg9-left','knob-tmg8')
-TABLE_SCREENS=('tiles','tiles-v3','runtime','knob')
+TABLE_SCREENS=('tiles','tiles-v2','tiles-v3','runtime','knob')
 # Screens whose navigation title is localized today; the others only assert the process language.
 BENCH_SCREENS=('push-testBench','bench-lyrics','bench-song','bench-card','bench-timer')
 # The Glasses lock page with canned glasses (docs/lock-design.md §4): screen -> (phase, switch on, the card's action id or None,
@@ -98,7 +98,7 @@ HUB_VALUES={'en':{'language':'Automatic','glassesLanguage':'Not synced','history
 HUB_SCREEN_VALUES={'settings-unset':{'en':{'mode':'No answer'},'zh-Hans':{'mode':'无法回答'}}}
 HUB_SCREEN_VALUES['settings-nokey']=HUB_SCREEN_VALUES['settings-unset']
 HUB_UNAVAILABLE=('exit','chargeLimit')
-LOCALIZED_TITLE=('tiles','tiles-v3','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings','info-clenchLab','info-knowledge')
+LOCALIZED_TITLE=('tiles','tiles-v2','tiles-v3','layout','layout-tmg7','layout-failed','layout-unread','runtime','knob','captions')+KNOB_STEP_SCREENS+BENCH_SCREENS+tuple(LOCK_SCREENS)+tuple(UNAVAILABLE_SCREENS)+tuple(BATTERY_SCREENS)+BATTERY_HOLD+BATTERY_LOG+BATTERY_LAB+BATTERY_READINGS+BATTERY_CHOICE+tuple(BATTERY_CLOSED)+KIT_SCREENS[1:]+('glasses','settings','settings-unset','settings-nokey','developer','confirm-capture','confirm-capture-answered','confirm-capture-cancelled','info-settings','info-clenchLab','info-knowledge')
 LOCALIZED_TITLE+=('push-api','push-api-saved','push-search','push-search-saved','push-aboutMe','push-aboutMe-saved')   # the form pages (FORM_PAGES below)
 # Glasses › Menu and wheel (MenuLayoutUI.m) with canned glasses: TMG8 (carousel stored), older glasses (three rows, Carousel disabled),
 # a refused layout, a layout read that could not be sent, and the wheel step fixtures.
@@ -203,9 +203,9 @@ def check_flash_copy(screen,report,lang,stem):
 def check_table(screen,report,lang,stem,size):
     sections=report['sections'];text=' '.join([report['screen']]+[s['title'] for s in sections]+[str(r[k]) for s in sections for r in s['rows'] for k in ('title','status')])
     assert 'tmg4.' not in text,'untranslated key in '+str(stem)
-    if screen in ('tiles','tiles-v3'):
+    if screen in ('tiles','tiles-v2','tiles-v3'):
         assert not report['editing'] or report['selectionWhileEditing'],'tile actions are unselectable while reordering'
-        assert len(sections)==3 and len(sections[0]['rows'])==(7 if screen=='tiles' else 0)
+        assert len(sections)==3 and len(sections[0]['rows'])==(0 if screen=='tiles-v3' else 7)
         assert not any(r['movable'] for r in sections[0]['rows'])
         custom=sections[1]['rows'];assert len(custom)==6 and all(r['movable'] for r in custom)
         assert all(r["editingSwitch"] for r in custom if r["switchOn"] is not None),"editing mode hid visibility controls"
