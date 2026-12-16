@@ -43,7 +43,7 @@ static void TestLinkLost(void){
  // The old names never come from the stock app; they are not link events.
  for(NSString *old in @[@"bleStateChange",@"mfiStateChange",@"bondStateChanged",@"discoverStateChanged"])assert(!TCCameraLinkLost(Link(old,@"disconnected",@"glasses-a",@NO),@"glasses-a"));
  // The newState words are a second trigger on the BLE event, "interrupt" (the fixture's word) beside "interrupted".
- for(NSString *word in @[@"disconnected",@"connectFail",@"interrupted",@"interrupt",@"connectTimeOut",@"authFailed",@"authInterrupt"]){
+ for(NSString *word in @[@"disconnected",@"connectFail",@"interrupted",@"interrupt",@"connectTimeout",@"connectTimeoutMax",@"authFailed",@"authInterrupt"]){
   assert(TCCameraLinkLost(Link(@"bleStateChanged",word,@"glasses-a",@YES),@"glasses-a"));
   assert(TCCameraLinkLost(Link(@"bleStateChanged",word,@"glasses-a",nil),@"glasses-a"));
   assert(!TCCameraLinkLost(Link(@"mfiStateChanged",word,@"glasses-a",@YES),@"glasses-a"));   // the MFi side reads disconnected while BLE carries the link

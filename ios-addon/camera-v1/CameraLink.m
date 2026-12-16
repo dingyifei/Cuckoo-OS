@@ -15,7 +15,7 @@ BOOL TCCameraLinkLost(NSDictionary *e,NSString *peer){
  NSString *type=e[@"eventType"];NSDictionary *d=e[@"device"];
  if(![@[@"bleStateChanged",@"mfiStateChanged"] containsObject:type]||![d isKindOfClass:NSDictionary.class]||![d[@"id"] isEqual:peer])return NO;
  if([d[@"isConnected"] isKindOfClass:NSNumber.class]&&![d[@"isConnected"] boolValue])return YES;
- return [type isEqual:@"bleStateChanged"]&&[@[@"disconnected",@"connectFail",@"interrupted",@"interrupt",@"connectTimeOut",@"authFailed",@"authInterrupt"] containsObject:e[@"newState"]];
+ return [type isEqual:@"bleStateChanged"]&&[@[@"disconnected",@"connectFail",@"interrupted",@"interrupt",@"connectTimeout",@"connectTimeoutMax",@"authFailed",@"authInterrupt"] containsObject:e[@"newState"]];
 }
 @implementation TCCameraLink{
  NSString *_peer,*_note;BOOL(^_send)(NSData *);double(^_clock)(void);

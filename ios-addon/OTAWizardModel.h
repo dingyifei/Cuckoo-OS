@@ -89,7 +89,9 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAWizardLookNext(NSDictionary *look, NSDicti
 // confirm is what to ask before going on, title first), and settled. known: these glasses have answered a status question before.
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardLookView(NSDictionary *look, BOOL known);
 // The view while something stands before the look, with nothing to go on with: busy (something ran on the glasses when the gate closed),
-// stuck (the question's file never ended), asking, askingSelf (an automatic question: "Check glasses" makes it the owner's).
+// stuck (the question's file never ended), otherGlasses (the version was read from another pair than the one connected), asking, askingSelf (an automatic question: "Check glasses" makes it the owner's).
 FOUNDATION_EXPORT NSDictionary *TIOOTAWizardLookHold(NSString *hold);
+// The row that stands for these glasses; "none" without a look at them.
+FOUNDATION_EXPORT NSString *TIOOTAWizardLookRow(NSDictionary *look, NSString *device);
 // Whether an install may be authorized on these glasses after this look. NO without a look or for other glasses.
 FOUNDATION_EXPORT BOOL TIOOTAWizardLookSettled(NSDictionary *look, NSString *device);

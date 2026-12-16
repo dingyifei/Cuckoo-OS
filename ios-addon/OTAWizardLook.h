@@ -2,12 +2,13 @@
 /* The wizard's look at the recovery backup on a host that asks first (TIOHostAsksFirst): the rules of OTAWizardModel.h, fed by the
  * status questions (TDPhoneBridge.h), also by those the wizard didn't ask. Nothing is stored; main thread only. */
 
-/* lookNeeded, look, lookDevice, lookKnown, lookHold and startRefused for TIOOTAWizardSnapshot. */
+/* lookNeeded, look, lookDevice, lookKnown, lookHold and startRefused for TIOOTAWizardSnapshot, and lookSeen for TIOOTALookGoOn. */
 NSDictionary *TIOOTALookInputs(void);
 /* "Check glasses": the tapped status question. nil when it is out, else why it isn't. */
 NSString *TIOOTALookCheck(void);
-/* The owner goes on without a good backup. */
-void TIOOTALookGoOn(void);
+/* The owner goes on without a good backup. `seen` is lookSeen of the inputs the page was drawn from when the owner tapped: the pair and the row.
+ * The question after the tap can stay open for long; if either is another one by then, nothing is chosen. */
+void TIOOTALookGoOn(NSDictionary *seen);
 /* The page shows that the question's file is stuck: its glasses have to be asked again after RayNeo's restart, or an automatic question
  * would get stuck there too. */
 void TIOOTALookStuckShown(void);

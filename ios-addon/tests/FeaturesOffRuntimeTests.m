@@ -80,7 +80,7 @@ static void Gates(void){
  // 6. The file fails, or the link is lost: the entry stays, also when an answer comes after the loss; a lost link's answer makes none either.
  CHECK(TDGlassesAsk()==TDAskedOut);FileEnds(NO);CHECK(session().ending==TDStatusNotDelivered&&TIOGlassesOpen()&&TDDiagnosticsPauseForOTA());
  CHECK(TDGlassesAsk()==TDAskedOut);FileDone();TIOProtocolObserveLink(LinkEvent(NO));TIOProtocolObserveLink(LinkEvent(YES));Spin(4.2);CHECK(session().ending==TDStatusInterrupted&&TIOGlassesOpen());
- Known(NO);CHECK(TDGlassesAsk()==TDAskedOut);TIOProtocolObserveLink(LinkEvent(NO));TIOProtocolObserveLink(LinkEvent(YES));FileDone();Answer(0);CHECK(session().ending==TDStatusAnswered&&!TIOGlassesOpen());
+ Known(NO);CHECK(TDGlassesAsk()==TDAskedOut);TIOProtocolObserveLink(LinkEvent(NO));TIOProtocolObserveLink(LinkEvent(YES));FileDone();Answer(0);CHECK(session().ending==TDStatusAnswered&&!TIOGlassesOpen()&&[TDGlassesAskProblem() isEqual:TIOText(@"runtime.ask.interrupted")]);
  // Others are up meanwhile, so the link as a whole never goes down: these glasses' loss counts all the same. While none is up nothing is asked.
  NSDictionary *(^others)(BOOL)=^NSDictionary *(BOOL up){NSMutableDictionary *e=[LinkEvent(up) mutableCopy];e[@"device"]=@{@"id":@"glasses-2",@"isConnected":@(up)};return e;};
  Known(YES);TIOProtocolObserveLink(others(YES));CHECK(TDGlassesAsk()==TDAskedOut);FileDone();TIOProtocolObserveLink(LinkEvent(NO));CHECK(TIOProtocolLinkState()==TIOProtocolLinkUp);TIOProtocolObserveLink(LinkEvent(YES));Spin(4.2);
@@ -115,21 +115,26 @@ static NSString *Refused(BOOL gate){
 }
 static void CheckAnswers(int state){Backup=state;CHECK(!TIOOTALookCheck());CHECK(Says(@"ota.look.reading")&&!Can()&&!Wizard()[@"lookView"][@"check"]);FileDone();Answer(0);}
 static NSUInteger Stored(void){return [[[[NSUserDefaults alloc]initWithSuiteName:KnownSuite] dictionaryForKey:@"known.v1"] count];}   // what RayNeo would read after a restart
+static NSDictionary *Seen(void){return TIOOTALookInputs()[@"lookSeen"];}
+static void GoOnNow(void){TIOOTALookGoOn(Seen());}
 static void Looks(void){
  TIOGlassesKnown *memory=TIOGlassesKnown.shared;NSString *changed=TIOText(@"ota.look.changed");
  // 1. Nothing asked, no version read: no pair to go on for. Opening the wizard asks nothing.
- CHECK(Says(@"ota.look.none")&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);TIOOTALookGoOn();CHECK(!Can());
- [memory versionRead:@"1.0.6.11" pair:Peer];CHECK(Says(@"ota.look.none")&&[GoOn() isEqual:@"ota.look.goOn"]&&!Can()&&[Refused(YES) isEqual:changed]&&Calls.count==0);
+ CHECK(Says(@"ota.look.none")&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);GoOnNow();CHECK(!Can());
+ CHECK(Calls.count==0&&!TIOOTALookCheck());FileDone();Spin(4.2);CHECK(Says(@"ota.look.silent"));GoOnNow();CHECK(!Can());   // a check before the version is read shows its result
+ [memory versionRead:@"1.0.6.11" pair:Peer];CHECK(Says(@"ota.look.silent")&&[GoOn() isEqual:@"ota.look.goOn"]&&!Can()&&[Refused(YES) isEqual:changed]&&Calls.count==1);
  // 2. Original firmware: silent, then the owner goes on.
- CHECK(!TIOOTALookCheck()&&Calls.count==1);FileDone();Spin(4.2);CHECK(Says(@"ota.look.silent")&&!Can());TIOOTALookGoOn();CHECK(Can());
+ CHECK(!TIOOTALookCheck()&&Calls.count==2);FileDone();Spin(4.2);CHECK(Says(@"ota.look.silent")&&!Can());GoOnNow();CHECK(Can());
  // 3. The file fails: its own text, and the choice stands. A tap that can't ask says why.
  CHECK(!TIOOTALookCheck());CHECK(!Can());FileEnds(NO);CHECK(Says(@"runtime.ask.notDelivered")&&Can());
  Stage=1;CHECK([TIOOTALookCheck() isEqual:TIOText(@"runtime.ask.installConfirmed")]);Stage=0;
  // 4. The answers. Verified alone settles by itself; the app left or the link changed: it has to be looked at again.
  CheckAnswers(TD_RF_VERIFIED);CHECK(Says(@"ota.look.verified")&&Can()&&InMemory());[TDGlassesSession(NULL) invalidate];CHECK(Says(@"ota.look.stale")&&!Can()&&[Refused(YES) isEqual:changed]);
  CheckAnswers(TD_RF_VERIFIED);CHECK(Can());TIOProtocolObserveLink(LinkEvent(NO));TIOProtocolObserveLink(LinkEvent(YES));CHECK([Refused(YES) isEqual:changed]&&Says(@"ota.look.stale"));
- CheckAnswers(TD_RF_OLDER);CHECK(Says(@"ota.look.previous")&&[GoOn() isEqual:@"ota.look.goOnAnyway"]&&!Can());TIOOTALookGoOn();CHECK(Can());
- CheckAnswers(-1);CHECK(Says(@"ota.look.unknown")&&!Can());   // glasses that report no backup
+ CheckAnswers(TD_RF_OLDER);CHECK(Says(@"ota.look.previous")&&[GoOn() isEqual:@"ota.look.goOnAnyway"]&&!Can());GoOnNow();CHECK(Can()&&Says(@"ota.look.previous"));   // the row stays
+ // "Go on" was tapped on another row than the one that stands when its question is answered: nothing is chosen. Nor for another pair.
+ NSDictionary *seen=Seen();CheckAnswers(-1);CHECK(Says(@"ota.look.unknown")&&!Can());   // glasses that report no backup
+ TIOOTALookGoOn(seen);CHECK(!Can());TIOOTALookGoOn(nil);CHECK(!Can());seen=Seen();[memory versionRead:@"1.0.6.11" pair:@"glasses-2"];TIOOTALookGoOn(seen);[memory versionRead:@"1.0.6.11" pair:Peer];CHECK(!Can());TIOOTALookGoOn(seen);CHECK(Can());
  // 5. While the confirm is open an automatic question goes out, and its answer says "running": refused both times. The gate isn't asked.
  CheckAnswers(TD_RF_VERIFIED);CHECK(Can()&&TDGlassesCapsRefresh());int asked=Authorized;CHECK([Refused(YES) isEqual:TIOText(@"ota.look.reading")]&&Wizard()[@"lookView"][@"check"]);
  Backup=TD_RF_RUNNING;FileDone();Answer(0);CHECK([Refused(YES) isEqual:changed]&&Says(@"ota.look.running")&&!GoOn()&&Authorized==asked);
@@ -139,8 +144,8 @@ static void Looks(void){
  // 7. "Blocked" names no backup and doesn't get old.
  CheckAnswers(TD_RF_VERIFIED);CHECK(!TIOOTALookCheck());FileDone();Result=TK_BLOCKED;Backup=-1;Answer(0);Result=TK_OK;CHECK(Says(@"ota.look.blocked")&&!GoOn());[TDGlassesSession(NULL) invalidate];CHECK(Says(@"ota.look.blocked"));
  // 8. The version was read from another pair last: that pair has no look, and it isn't the one connected.
- CheckAnswers(TD_RF_VERIFIED);[memory versionRead:@"1.0.6.11" pair:@"glasses-2"];CHECK(Says(@"ota.look.none")&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);
- TIOOTALookGoOn();CHECK([Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);[memory versionRead:@"1.0.6.11" pair:Peer];
+ CheckAnswers(TD_RF_VERIFIED);[memory versionRead:@"1.0.6.11" pair:@"glasses-2"];CHECK(Says(@"ota.installer.otherGlasses")&&!GoOn()&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);
+ GoOnNow();CHECK([Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);[memory versionRead:@"1.0.6.11" pair:Peer];
  // 9. The gate refuses: its text, and the memory stays. It authorizes: every pair is gone, also for a new reader.
  CheckAnswers(TD_RF_VERIFIED);[memory answered:@"glasses-2" build:[@"" stringByPaddingToLength:64 withString:@"5" startingAtIndex:0] tapped:YES linkSeen:YES];CHECK(Stored()==2);
  CHECK([Refused(NO) isEqual:@"the gate"]&&Stored()==2&&TIOGlassesOpen());CHECK(!Refused(YES)&&Stored()==0&&!TIOGlassesOpen());

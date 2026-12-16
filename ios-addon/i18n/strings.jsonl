@@ -2954,7 +2954,7 @@
 {"key":"runtime.ask.installStopped","en":"The install stopped. Close RayNeo completely and open it again, then ask.","zh":"安装已停止。请完全关闭并重新打开 RayNeo，然后再询问。"}
 {"key":"runtime.ask.noGlasses","en":"RayNeo has not reached the glasses yet. Connect them, then ask again.","zh":"RayNeo 尚未连接到眼镜。请先连接眼镜，然后再询问。"}
 {"key":"runtime.ask.notNow","en":"The glasses can't be asked right now. Try again in a moment.","zh":"暂时无法询问眼镜，请稍后再试。"}
-{"key":"runtime.ask.notDelivered","en":"The question didn't reach the glasses. Ask again.","zh":"问题未送达眼镜，请再次询问。"}
+{"key":"runtime.ask.notDelivered","en":"The question didn't reach the glasses. Try again.","zh":"问题未送达眼镜，请重试。"}
 {"key":"runtime.ask.stuck","en":"The question is still on its way. Close RayNeo completely and open it again, then ask again.","zh":"问题仍在发送中。请完全关闭并重新打开 RayNeo，然后再次询问。"}
 {"key":"runtime.ask.interrupted","en":"The question was interrupted. Keep RayNeo open and the glasses connected, then ask again.","zh":"询问已中断。请保持 RayNeo 打开、眼镜已连接，然后再次询问。"}
 {"key":"hub.ask.title","en":"Ask these glasses?","zh":"询问这副眼镜？"}

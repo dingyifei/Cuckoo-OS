@@ -508,7 +508,7 @@ static NSInteger ModeBeforeTestReplies;
     info.status=connected?TIODesignStatusOk:TIODesignStatusNeutral;info.statusWord=TIOText(connected?@"hub.card.connected":@"hub.card.notConnected");
     info.opens=self.home;info.gauges=[self.page isEqual:TIOHubPageGlasses];
     // A host with the flat list asks the glasses nothing for its card, and glasses that aren't known say nothing: name and pill only.
-    if (seen&&!FlatHub()&&!TIOGlassesOpen()) info.statusLine=TIOText(@"hub.ask.card");
+    if (seen&&!FlatHub()&&!TIOGlassesOpen()) info.statusLine=TIOText(TDGlassesAsking()?@"ota.look.reading":@"hub.ask.card");
     if (!TIOProtocolDevice().length||FlatHub()) return info;
     NSString *lock=TIOGlassesLockHubStatus();
     if (lock.length) info.detail=[lock isEqual:TIOText(@"lock.state.off")]?TIOText(@"hub.card.lockOff"):lock;
@@ -932,17 +932,17 @@ static NSInteger ModeBeforeTestReplies;
 // others also work on the phone alone, so the page opens without it too.
 - (void)askBefore:(dispatch_block_t)open {
     if (TIOGlassesOpen()||!TIOProtocolConnectedDevice().length) {open();return;}
-    __weak typeof(self) weak=self;
+    [self.askTimer invalidate];__weak typeof(self) weak=self;   // an earlier tap no longer opens its page
     TIOChoose(self,TIOText(@"hub.ask.title"),TIOText(@"hub.ask.message"),@[TIOText(@"hub.ask.ask"),TIOText(@"hub.ask.without")],NSNotFound,nil,^(NSInteger index){if (index==0) [weak askGlasses:open];else if (index==1) open();});
 }
 // The answer opens the page, also "blocked", which names the build. Without one a notice says what to do. Leaving this page ends the wait, not the question.
 - (void)askGlasses:(dispatch_block_t)open {
     NSString *refused=TDAskedText(TDGlassesAsk());if (refused) {TIONotice(self,TIOText(@"hub.ask.ask"),refused);return;}
-    [self.askTimer invalidate];__weak typeof(self) weak=self;
+    [self.askTimer invalidate];[self linkChanged];__weak typeof(self) weak=self;
     self.askTimer=[NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer){
-        typeof(self) me=weak;if (!me.onScreen) {[timer invalidate];return;}
+        typeof(self) me=weak;if (!me.onScreen||me.navigationController.topViewController!=me) {[timer invalidate];return;}
         NSString *problem=nil;if (!TIOGlassesOpen()&&!(problem=TDGlassesAskProblem())) return;   // still asking
-        [timer invalidate];if (problem) TIONotice(me,TIOText(@"hub.ask.ask"),problem);else open();
+        [timer invalidate];[me linkChanged];if (problem) TIONotice(me,TIOText(@"hub.ask.ask"),problem);else open();
     }];
 }
 - (void)openSettings {[self openPage:TIOHubPageSettings];}

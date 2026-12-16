@@ -457,6 +457,9 @@ static void CheckLook(void) {
     NSDictionary *other = TIOOTAWizardLookNext(chosen, Event(@"B", @"goOn", nil, YES));
     assert(!TIOOTAWizardLookSettled(other, @"A") && !TIOOTAWizardLookSettled(other, @"B") && [other[@"row"] isEqual:@"none"]);
     assert(TIOOTAWizardLookSettled(TIOOTAWizardLookNext(chosen, Event(@"B", @"answer", @"verified", NO)), @"B"));
+    // The row per pair: what "Go on" was tapped on.
+    assert([TIOOTAWizardLookRow(nil, @"A") isEqual:@"none"] && [TIOOTAWizardLookRow(chosen, @"A") isEqual:@"previous"] && [TIOOTAWizardLookRow(chosen, @"B") isEqual:@"none"] && [TIOOTAWizardLookRow(@{@"device":@"A", @"row":@7}, @"A") isEqual:@"none"]);
+    assert([TIOOTAWizardLookRow(TIOOTAWizardLookNext(Answer(nil, @"running", NO), Event(@"B", @"silent", nil, NO)), @"A") isEqual:@"stale"]);
     // What this model doesn't know settles nothing: a strange word, a strange event, a strange row.
     NSDictionary *strange = Answer(chosen, @"perfect", YES);
     assert([strange[@"row"] isEqual:@"stale"] && !TIOOTAWizardLookSettled(strange, @"A") && !TIOOTAWizardLookSettled(Answer(nil, nil, YES), @"A"));
@@ -506,7 +509,7 @@ static void CheckLookInSnapshot(void) {
     assert(![lost[@"canAuthorize"] boolValue] && !lost[@"lookView"][@"goOn"] && [lost[@"lookView"][@"text"] isEqual:(@[@"ota.look.stale", @"ota.look.wayOut"])]);
     // What stands before the look closes Authorize over the best one and offers no way on. Only an automatic question can be taken over.
     inputs[@"look"] = good; assert([TIOOTAWizardSnapshot(inputs)[@"canAuthorize"] boolValue]);
-    for (id hold in @[@"busy", @"stuck", @"asking", @"askingSelf", @"strange"]) {
+    for (id hold in @[@"busy", @"stuck", @"otherGlasses", @"asking", @"askingSelf", @"strange"]) {
         inputs[@"lookHold"] = hold;
         NSDictionary *s = TIOOTAWizardSnapshot(inputs), *view = s[@"lookView"];
         assert(![s[@"canAuthorize"] boolValue] && [view isEqual:TIOOTAWizardLookHold(hold)] && [view[@"text"] count] == 1 && !view[@"goOn"] && [view[@"settled"] isEqual:@NO]);

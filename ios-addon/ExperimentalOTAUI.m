@@ -129,6 +129,7 @@ static NSArray<NSString *> *ContinueChecks(void) { return @[@"package",@"source"
 @property(nonatomic) NSNumber *packageOK;
 @property(nonatomic) NSNumber *directoryOK;
 @property(nonatomic,copy) NSDictionary *folder;   // the last look at RayNeo's download folder (TIOOTAFolderFacts)
+@property(nonatomic,copy) NSDictionary *lookSeen;   // whose recovery backup, and which row, the page shows
 @property(nonatomic) NSError *packageError;
 @property(nonatomic) NSError *directoryError;
 @property(nonatomic) BOOL packageMissing;
@@ -394,7 +395,7 @@ static NSString *InfoBody(void) {
         self.step=MAX(1,MIN(3,[next[@"suggestedStep"] integerValue]));
         self.initializedStep=YES;
     }
-    self.snapshot=next;
+    self.snapshot=next;self.lookSeen=inputs[@"lookSeen"];
     self.checkSections=[self listsChecks]?[self checkSectionsFor:next]:@[];
     NSString *layout=[self layoutSignature];
     BOOL relayout=![layout isEqualToString:self.renderedLayout];self.renderedLayout=layout;
@@ -1168,7 +1169,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         if (self.packageBusy || self.directoryBusy) return;
         self.step=3;self.choseStep=YES;[self refreshSnapshot];
     } else if (self.step==3 && [self goOn]) {
-        NSArray<NSString *> *confirm=[self look][@"confirm"];dispatch_block_t go=^{ if (!FixtureMode) TIOOTALookGoOn();[self refreshSnapshot]; };
+        NSArray<NSString *> *confirm=[self look][@"confirm"];NSDictionary *seen=self.lookSeen;dispatch_block_t go=^{ if (!FixtureMode) TIOOTALookGoOn(seen);[self refreshSnapshot]; };
         if (!confirm.count) { go();return; }   // "Go on anyway": the row is the warning already
         NSMutableArray *message=[NSMutableArray array];for (NSUInteger i=1;i<confirm.count;i++) [message addObject:TIOText(confirm[i])];
         TIOConfirm(self,TIOText(confirm[0]),[message componentsJoinedByString:@"\n\n"],TIOText([self goOn]),YES,go);

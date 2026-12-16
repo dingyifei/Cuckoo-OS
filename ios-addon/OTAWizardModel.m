@@ -364,8 +364,13 @@ BOOL TIOOTAWizardLookSettled(NSDictionary *look, NSString *device) {
     return [LookRow(look)[@"good"] boolValue] || ([look[@"choice"] boolValue] && LookGoOn(look));
 }
 
+NSString *TIOOTAWizardLookRow(NSDictionary *look, NSString *device) {
+    id row = LookFor(Dictionary(look), device)[@"row"];
+    return [row isKindOfClass:NSString.class] ? row : @"none";
+}
+
 NSDictionary *TIOOTAWizardLookHold(NSString *hold) {
-    NSDictionary *text = @{@"busy":@"ota.look.busy", @"stuck":@"ota.look.onItsWay", @"asking":@"ota.look.reading", @"askingSelf":@"ota.look.reading"};
+    NSDictionary *text = @{@"otherGlasses":@"ota.installer.otherGlasses", @"busy":@"ota.look.busy", @"stuck":@"ota.look.onItsWay", @"asking":@"ota.look.reading", @"askingSelf":@"ota.look.reading"};
     NSMutableDictionary *view = [@{@"text":@[text[hold] ?: @"ota.look.changed"], @"settled":@NO, @"hold":hold ?: @""} mutableCopy];
     if ([hold isEqual:@"askingSelf"]) view[@"check"] = @"ota.look.check";
     return view;

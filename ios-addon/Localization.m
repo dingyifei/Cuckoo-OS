@@ -1623,7 +1623,7 @@ static const TIOStringRow Rows[]={
     {"runtime.ask.installStopped","The install stopped. Close RayNeo completely and open it again, then ask.","安装已停止。请完全关闭并重新打开 RayNeo，然后再询问。"},
     {"runtime.ask.interrupted","The question was interrupted. Keep RayNeo open and the glasses connected, then ask again.","询问已中断。请保持 RayNeo 打开、眼镜已连接，然后再次询问。"},
     {"runtime.ask.noGlasses","RayNeo has not reached the glasses yet. Connect them, then ask again.","RayNeo 尚未连接到眼镜。请先连接眼镜，然后再询问。"},
-    {"runtime.ask.notDelivered","The question didn't reach the glasses. Ask again.","问题未送达眼镜，请再次询问。"},
+    {"runtime.ask.notDelivered","The question didn't reach the glasses. Try again.","问题未送达眼镜，请重试。"},
     {"runtime.ask.notNow","The glasses can't be asked right now. Try again in a moment.","暂时无法询问眼镜，请稍后再试。"},
     {"runtime.ask.stuck","The question is still on its way. Close RayNeo completely and open it again, then ask again.","问题仍在发送中。请完全关闭并重新打开 RayNeo，然后再次询问。"},
     {"runtime.bluetooth","Bluetooth","蓝牙"},

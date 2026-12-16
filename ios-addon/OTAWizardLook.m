@@ -24,22 +24,31 @@ static void Ended(NSString *pair,TDStatusEnding ending,BOOL tapped){
 /* An answer counts only while it is the glasses' last word on this connection, with the app in front. "Blocked" names no backup, so it
  * has nothing that could get old. */
 static void Current(void){
+ NSString *now=TIOProtocolConnectedDevice();   /* RayNeo went on to others: their look starts, and a choice made for the first ones is over */
+ if(now&&Look[@"device"]&&![now isEqual:Look[@"device"]])Event(now,@{@"kind":@"stale"});
  BOOL answer=[@[@"verified",@"previous",@"incomplete",@"unknown",@"running",@"stalled"] containsObject:Look[@"row"]?:@""];
  if(answer&&!TDGlassesSession(NULL).pending&&!TDGlassesBackupLook())Event(Look[@"device"],@{@"kind":@"stale"});
 }
 static NSString *Hold(void){
  if(TIOGlassesBusyAtClosing())return @"busy";
  TDRuntimeSession *s=TDGlassesSession(NULL);if(s.fileOverdue)return @"stuck";
- return s.pending||s.fileBusy?(s.tapped?@"asking":@"askingSelf"):nil;
+ if(s.pending||s.fileBusy)return s.tapped?@"asking":@"askingSelf";
+ NSString *pair=Pair(),*now=TIOProtocolConnectedDevice();return pair&&now&&![pair isEqual:now]?@"otherGlasses":nil;   /* a question would go to one pair, the install to the other */
 }
+/* The pair and the row the page shows. */
+static NSDictionary *Seen(void){NSString *pair=Pair()?:TIOProtocolConnectedDevice();return pair?@{@"device":pair,@"row":TIOOTAWizardLookRow(Look,pair)}:nil;}
 NSDictionary *TIOOTALookInputs(void){
  if(!TIOHostAsksFirst())return @{@"lookNeeded":@NO};
- NSString *hold=Hold(),*pair=Pair();Current();   /* Hold looks at the session first, which may end a question */
+ NSString *hold=Hold(),*pair=Pair()?:TIOProtocolConnectedDevice();Current();   /* Hold looks at the session first, which may end a question */
  NSMutableDictionary *in=[@{@"lookNeeded":@YES,@"startRefused":@(TIOGlassesKnown.shared.startRefused),@"look":Look?:@{},@"lookKnown":@(pair&&([Answered containsObject:pair]||[TIOGlassesKnown.shared known:pair]))} mutableCopy];
- in[@"lookDevice"]=pair;in[@"lookHold"]=hold;return in;
+ in[@"lookDevice"]=pair;in[@"lookHold"]=hold;in[@"lookSeen"]=Seen();return in;
 }
 NSString *TIOOTALookCheck(void){return TDAskedText(TDGlassesAsk());}
-void TIOOTALookGoOn(void){Event(Pair(),@{@"kind":@"goOn"});}
+void TIOOTALookGoOn(NSDictionary *seen){
+ NSString *hold=Hold();Current();
+ if(hold||!Pair()||!seen||![seen isEqual:Seen()])return;
+ Event(Pair(),@{@"kind":@"goOn"});
+}
 void TIOOTALookStuckShown(void){TDRuntimeSession *s=TDGlassesSession(NULL);if(s.fileOverdue)[TIOGlassesKnown.shared forget:s.peer];}
 static NSString *Refusal(void){
  NSString *hold=Hold(),*pair=Pair();Current();

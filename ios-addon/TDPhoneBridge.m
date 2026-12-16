@@ -137,7 +137,13 @@ NSString *TDAskedText(TDAsked asked){
   case TDAskedInstallStopped:return TIOText(@"runtime.ask.installStopped");case TDAskedNoGlasses:return TIOText(@"runtime.ask.noGlasses");
   case TDAskedNotNow:return TIOText(@"runtime.ask.notNow");default:return nil;}
 }
-NSString *TDGlassesAskProblem(void){return TIOGlassesOpen()||TDGlassesAsking()?nil:TDStatusEndingText(Driver.runtime.ending)?:TIOText(@"hub.ask.other");}
+NSString *TDGlassesAskProblem(void){
+ if(TIOGlassesOpen()||TDGlassesAsking())return nil;
+ NSString *text=TDStatusEndingText(Driver.runtime.ending);if(text)return text;
+ /* An answer that names no build is none of ours. Any other one came after a lost link, or RayNeo went on to other glasses. */
+ NSString *build=Driver.runtime.status[@"identity"][@"build"];BOOL other=Driver.runtime.ending==TDStatusAnswered&&build.length&&![build stringByReplacingOccurrencesOfString:@"0" withString:@""].length;
+ return other?TIOText(@"hub.ask.other"):TDStatusEndingText(TDStatusInterrupted);
+}
 TDRuntimeSession *TDGlassesSession(TDPhoneRun **run){if(run)*run=Driver.run;return Driver.runtime;}
 @interface TDDriver (TIOCaps) @end
 @implementation TDDriver (TIOCaps)
