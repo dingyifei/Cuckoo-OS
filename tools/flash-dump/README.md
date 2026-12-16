@@ -22,4 +22,22 @@ Two rules for reading a result:
 - A COMPLETE or ABSENT from a version of this tool without the commit "dump(14)" counts only if the dump's manifest lists no lost page in region 6 (the backup area). Older versions could report an older state of the file system when an unreadable page hid the newer one. The glasses' own count decides: it is in each received file's name (`.u<lost>`, hexadecimal), and the phone copies it into the manifest, so the manifest of a copy made by the phone is good; a manifest that a test kit wrote itself is not.
 - READ ERROR is not a reason to dump again and take the better result. Stop, keep the copied files and this tool's output, and ask.
 
-`littlefs_read.py` is a read-only littlefs reader written from littlefs's public specification. It checks every back pointer of a file's blocks, not only the ones it needs: littlefs jumps along the others, and no checksum covers them. A wrong one makes the file damaged (INCOMPLETE, or READ ERROR if its page could not be read). `tests.py` makes its own images and needs no firmware.
+## Which resource area is in use, and its Bluetooth file
+
+    python3 -I tools/flash-dump/check_resource.py <folder> --zip <stock ZIP of the firmware on the glasses> [--zip <another>]
+
+The glasses have two resource areas, regions 3 and 4 of the copy, and each firmware accepts only its own `bt_controller.bin`. `check_resource.py` says which area is in use, prints the file's SHA-256 in both, and compares the one in use with the first ZIP's. Further ZIPs only name what an area holds. The last line is the result.
+
+| Last line | Exit | Meaning |
+|---|---|---|
+| `RESULT: RIGHT, …` | 0 | the area in use holds the first ZIP's file, byte for byte |
+| `RESULT: WRONG, …` | 1 | it holds another one, a damaged one or none |
+| `RESULT: CAN'T TELL, …` | 3 | the copy does not show it. This is not a pass |
+
+Exit code 4 means wrong arguments or `--help`, 5 a ZIP that cannot be used; nothing was judged then.
+
+The area in use is read from the list of files, which shows what the running firmware has mounted at `/mnt/nand_resource` and at `/mnt/nand_resource_backup`. When the copy has the main NOR (region 7, personal), the firmware's own selector word there must agree; a disagreement is never decided. When both areas list the same files and the word is not in the copy, the tool says that it can't tell which area is in use, and gives RIGHT or WRONG only if the result is the same for both. RIGHT is about this one file, not about the rest of the area.
+
+## The reader and the tests
+
+`littlefs_read.py` is a read-only littlefs reader written from littlefs's public specification. It checks every back pointer of a file's blocks, not only the ones it needs: littlefs jumps along the others, and no checksum covers them. A wrong one makes the file damaged (INCOMPLETE, or READ ERROR if its page could not be read). `tests.py` makes its own images and needs no firmware; it also runs `tests_resource.py`.

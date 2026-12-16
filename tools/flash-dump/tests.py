@@ -317,3 +317,5 @@ def main():
 
 if __name__ == '__main__':
     main()
+    import tests_resource                                         # the other tool here; its tests use this file's images
+    tests_resource.main()
