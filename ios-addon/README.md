@@ -89,7 +89,7 @@ The stock app, the signing setup and the release ZIPs stay outside the repo. The
 | --- | --- |
 | `TURBO_PROFILE`, `TURBO_SIGN_ID`, `TURBO_DEVICE` | Signing a package |
 | `TURBO_APP1021` | Stock 1.0.21 `Runner.app`: every package, `test.py`'s real-app checks and the gate's `host1021` stage |
-| `TURBO_APP1037` | Optional: stock 1.0.37 `Runner.app`. When set, the gate also runs `test.py` and the node tests on it. Nothing is packaged for it |
+| `TURBO_APP1037` | Stock 1.0.37 `Runner.app`. Optional until a release lists the host `1037-full`; from then on the gate fails without it. When set, the gate also runs `test.py` and the node tests on it. Nothing is packaged for it |
 
 No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
 

@@ -218,7 +218,8 @@ rm -rf "$GATE/fw-build" "$GATE/tree-build" "$GATE/cache"
 # The external configuration is the only source of packaging inputs. The firmware-only gate reads none of it.
 # TURBO_APP1021 (the stock 1.0.21/1 Runner.app, a read-only test input) may also come from the environment; the
 # stages that need the real app (test, package-test, host1021) require it. TURBO_APP1037 (the stock 1.0.37/557 Runner.app)
-# comes the same way and is optional: when set, test.py and package.test.mjs check the 1.0.37 host on the real app too.
+# comes the same way: when set, test.py and package.test.mjs check the 1.0.37 host on the real app too. It is optional until a release
+# in releases.json lists the host 1037-full; from then on the gate fails without it.
 if [[ $firmware_only == 0 ]]; then
   inherited_app1021=${TURBO_APP1021:-}
   inherited_app1037=${TURBO_APP1037:-}
@@ -230,7 +231,18 @@ if [[ $firmware_only == 0 ]]; then
   TURBO_APP1021=${TURBO_APP1021:-$inherited_app1021}
   TURBO_APP1037=${TURBO_APP1037:-$inherited_app1037}
 fi
-# The optional second host app, as test.py and gate_cache.py arguments (none when it is not set).
+# The releases built for one packager host (releases.json hosts), space separated; empty when there is none.
+releases_for_host() {
+  python3 -I -c 'import json,sys;print(" ".join(n for n,r in json.load(open(sys.argv[1]))["releases"].items() if sys.argv[2] in r.get("hosts",[])))' "$ED/releases.json" "$1"
+}
+# A release for 1.0.37 is never passed without the checks on the real 1.0.37 app.
+if [[ $firmware_only == 0 ]]; then
+  for_1037=$(releases_for_host 1037-full) || { echo 'releases.json could not be read' >&2; exit 1; }
+  if [[ -n $for_1037 && -z $TURBO_APP1037 ]]; then
+    echo "release $for_1037 is made for 1037-full: package.env (or the environment) must set TURBO_APP1037, the stock 1.0.37 Runner.app" >&2; exit 1
+  fi
+fi
+# The second host app, as test.py and gate_cache.py arguments (none when it is not set).
 app1037_args=()
 if [[ $firmware_only == 0 && -n $TURBO_APP1037 ]]; then
   [[ -d "$TURBO_APP1037" ]] || { echo 'TURBO_APP1037 is not a directory' >&2; exit 1; }
@@ -463,7 +475,7 @@ test_stage() {
         ${half_args[@]+"${half_args[@]}"}
     else
       rm -rf "build/tests-$name"
-      python3 test.py --release "$name" --out "build/tests-$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${stock_args[@]+"${stock_args[@]}"} --only "$RELEASE_GROUPS" \
+      python3 test.py --release "$name" --out "build/tests-$name" --firmware "$zip" --tree-firmware "$tree" --tree-stock "$STOCK" --app1021 "$TURBO_APP1021" ${app1037_args[@]+"${app1037_args[@]}"} ${stock_args[@]+"${stock_args[@]}"} --only "$RELEASE_GROUPS" \
         ${half_args[@]+"${half_args[@]}"}
     fi
   done
@@ -476,10 +488,6 @@ package_test_stage() {
   stock=$(stock_package_zip "$(first_release)")
   cd "$ED"
   TIO_TEST_RELEASE_ZIP="$zip" TIO_TEST_STOCK_ZIP="$stock" IOS1021_TEST_APP="$TURBO_APP1021" IOS1037_TEST_APP="$TURBO_APP1037" node --test package.test.mjs apple-ai/package-resources.test.mjs local-translation/package-resources.test.mjs
-}
-# The releases built for one packager host (releases.json hosts), space separated; empty when there is none.
-releases_for_host() {
-  python3 -I -c 'import json,sys;print(" ".join(n for n,r in json.load(open(sys.argv[1]))["releases"].items() if sys.argv[2] in r.get("hosts",[])))' "$ED/releases.json" "$1"
 }
 # The package path of both 1.0.21/1 hosts up to signing (--build-only): download-only (C19), and full for every
 # release built for 1021-full. The real app's test groups run in test_stage and package_test_stage.

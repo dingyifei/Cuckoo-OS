@@ -403,6 +403,27 @@ test('wrappers: --host is required and is 1021 or 1021-full; --host 1021 package
  for(const fn of ['test_stage','package_test_stage','host1021_stage']){const body=gate.slice(gate.indexOf(fn+'() {'),gate.indexOf('\n}\n',gate.indexOf(fn+'() {')));assert.match(body,/^[^\n]*\n  require_app1021\n/,fn);}
  assert.match(gate,/IOS1021_TEST_APP="\$TURBO_APP1021" IOS1037_TEST_APP="\$TURBO_APP1037" node --test package\.test\.mjs/);
 });
+test('gate: a release for 1037-full needs the real 1.0.37 app; other releases do not; every test.py call gets it',()=>{
+ const gate=fs.readFileSync(new URL('../scripts/turbo-gate.sh',import.meta.url),'utf8');
+ const from=gate.indexOf('releases_for_host() {'),to=gate.indexOf('# The stock 1.0.21/1 app, for the stages');assert.ok(from>0&&to>from);
+ assert.ok(from>gate.indexOf('TURBO_APP1037=${TURBO_APP1037:-$inherited_app1037}')); // after package.env is read
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gate-1037-')),app=path.join(dir,'Runner.app');fs.mkdirSync(app);
+ const own=fs.readFileSync(new URL('./releases.json',import.meta.url),'utf8'),made=(...hosts)=>JSON.stringify({schema:1,releases:Object.fromEntries(hosts.map((h,i)=>['c'+(38+i),{hosts:h}]))});
+ const run=(releases,env,firmwareOnly='0')=>{
+  if(releases===null)fs.rmSync(path.join(dir,'releases.json'),{force:true});else fs.writeFileSync(path.join(dir,'releases.json'),releases);
+  return spawnSync('bash',['-c','set -euo pipefail\nED=$1 firmware_only=$2 TURBO_APP1037=$3\n'+gate.slice(from,to)+'\necho "args:${app1037_args[*]+${app1037_args[*]}}"','gate',dir,firmwareOnly,env],{encoding:'utf8'});};
+ try{
+  let r=run(made(['1037-full']),'');assert.equal(r.status,1);assert.match(r.stderr,/release c38 is made for 1037-full: .*TURBO_APP1037/);assert.equal(r.stdout,'');
+  r=run(made(['1021-full'],['1021-full','1037-full']),'');assert.equal(r.status,1);assert.match(r.stderr,/release c39 is made/); // also as the second release
+  r=run(made(['1037-full']),path.join(dir,'missing.app'));assert.equal(r.status,1);assert.match(r.stderr,/not a directory/);
+  r=run(made(['1037-full']),app);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,'args:--app1037 '+app+'\n');
+  for(const releases of [own,made(['1021-full']),made(['1037'],['x1037-full'])]){r=run(releases,'');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,'args:\n');} // as before
+  assert.equal(run(null,'').status,1);assert.equal(run('not json','').status,1); // an unreadable list is no pass
+  assert.equal(run(made(['1037-full']),'','1').status,0); // the firmware-only gate reads no app
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ const calls=gate.split('\n').filter(l=>/^\s*python3 test\.py /.test(l)&&!l.includes('--firmware-only'));assert.equal(calls.length,2);
+ for(const call of calls)assert.ok(call.includes('${app1037_args[@]+"${app1037_args[@]}"}'),call);
+});
 // The full host's export panel model is pure and tested (DownloadOnlySafetyTests); pin the UI's call so
 // the guard row's green still needs the installed hook and a stock call seen in this launch.
 test('full host: the export panel passes the hook state and stock traffic to the guard row model',()=>{
