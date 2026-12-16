@@ -47,11 +47,16 @@ FOUNDATION_EXPORT BOOL TIOInstallWireLogHook(void);
 typedef NS_ENUM(NSInteger, TIOWireLogChannelClass) {
     TIOWireLogChannelIgnored = 0, // not a rayneo / venus channel: never recorded
     TIOWireLogChannelFull,        // recorded in full
-    TIOWireLogChannelOpaque       // cloud, login, account or app-identity traffic: channel name and byte count only
+    TIOWireLogChannelOpaque       // cloud, login, account, analytics or app-identity traffic: channel name and byte count only
 };
 FOUNDATION_EXPORT TIOWireLogChannelClass TIOWireLogClassifyChannel(NSString *channel);
 // Methods whose name contains token, login, auth, password, credential, secret or appidentity: name and size only, on any channel.
 FOUNDATION_EXPORT BOOL TIOWireLogMethodIsSizeOnly(NSString *method);
+// Text traffic, by channel or method name: assistant, speech recognition, captions and translation, memos, notifications, to-dos,
+// calendar, calls, the main plugin's event channel (vad_status) and the app's own log lines. A text there is written as
+// <redacted len=N>, bytes as their length. Only a code under a known name (type, state, sessionId, language, ...) stays. A text under an
+// unknown name, a number in a list, and everything in the parameters of a spoken command are hidden.
+FOUNDATION_EXPORT BOOL TIOWireLogIsText(NSString *channel, NSString *method);
 
 // ---- exposed for the host tests ----
 FOUNDATION_EXPORT BOOL TIOWireLogKeyIsSensitive(NSString *key);

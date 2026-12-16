@@ -164,6 +164,11 @@ static id JV(id v, int depth);
 @end
 @implementation TIOWireSnapError
 @end
+// What the recorder writes itself in a tree (the class of an object it does not read, a typed list, a piece of firmware). Only these stay readable in text
+// traffic: the same names in the traffic are treated like any other.
+static const void *kOwnMark = &kOwnMark;
+static NSDictionary *OwnMark(NSDictionary *d) { objc_setAssociatedObject(d, kOwnMark, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC); return d; }
+static BOOL IsOwnMark(NSDictionary *d) { return objc_getAssociatedObject(d, kOwnMark) != nil; }
 static NSString *TypedName(NSUInteger t) {
     static NSArray *names; static dispatch_once_t o;
     dispatch_once(&o, ^{ names = @[@"uint8", @"int32", @"int64", @"float32", @"float64"]; });
@@ -394,7 +399,7 @@ static BOOL FrameVar(const uint8_t *p, NSUInteger n, NSUInteger *at, uint64_t *v
 // 3 JSON, 4 file bytes, 5 and 6 numbers (TIOOTAFrame in ExperimentalOTAFlash.m reads the same form).
 static NSDictionary *UpdatePiece(NSData *frame) {
     NSDictionary *lock = HiddenLockRecord(frame); // before any digest is made
-    NSDictionary *(^unreadable)(void) = ^NSDictionary *{ return lock ?: @{@"$update": @"unreadable", @"len": @(frame.length), @"sha256": SHA256Hex(frame)}; };
+    NSDictionary *(^unreadable)(void) = ^NSDictionary *{ return OwnMark(lock ?: @{@"$update": @"unreadable", @"len": @(frame.length), @"sha256": SHA256Hex(frame)}); };
     const uint8_t *p = frame.bytes; NSUInteger n = frame.length, at = 0; unsigned seen = 0; uint64_t type = 0;
     NSData *json = nil, *file = nil;
     while (at < n) {
@@ -420,7 +425,7 @@ static NSDictionary *UpdatePiece(NSData *frame) {
         if ([start isKindOfClass:NSNumber.class]) out[@"start"] = start;
         if ([size isKindOfClass:NSNumber.class]) out[@"size"] = size;
     }
-    return out;
+    return OwnMark(out);
 }
 static BOOL NumbersOnly(NSArray *a) { for (id e in a) if (![e isKindOfClass:NSNumber.class]) return NO; return YES; }
 // Bytes written as text: runs of more than 64 characters of hex or Base64, and lists of more than 16 numbers, each replaced
@@ -525,7 +530,12 @@ static void PromoteProtocolFields(id encoded, id original, WLUpdate update) {
     }
 }
 
-static id JVDictionary(NSDictionary *d, int depth) {
+static id TextSafe(id v, NSString *key, BOOL codes, int depth);
+static BOOL IsFieldName(NSString *s);
+static BOOL IsParameters(NSString *key);
+static NSString *RuleName(NSDictionary *map, NSString *key);
+// text: the map belongs to text traffic (below): its values go through TextSafe, and a key that is no field name is hidden, too.
+static id JVDictionary(NSDictionary *d, int depth, BOOL text, BOOL codes) {
     NSMutableArray<NSArray *> *pairs = [NSMutableArray new];
     for (id k in d) {
         NSString *ks = [k isKindOfClass:NSString.class] ? k : [NSString stringWithFormat:@"%@", k];
@@ -538,9 +548,11 @@ static id JVDictionary(NSDictionary *d, int depth) {
         if (++count > kItemCap) { out[@"$truncated"] = @(pairs.count - kItemCap); break; }
         id val = p[1];
         BOOL hide = val != NSNull.null && (TIOWireLogKeyIsSensitive(p[0]) || (KeyIsSoft(p[0]) && LooksLikeCredential(val)));
-        NSString *outKey = TIOWireLogScrubIdentifiers(p[0]);
+        NSString *outKey = text && !IsFieldName(p[0]) ? RedactedMarker([(NSString *)p[0] length]) : TIOWireLogScrubIdentifiers(p[0]);
         if (out[outKey]) outKey = [NSString stringWithFormat:@"%@#%lu", outKey, (unsigned long)count];
-        out[outKey] = hide ? RedactedMarker(ValueLength(val)) : JV(val, depth + 1);
+        if (hide) out[outKey] = RedactedMarker(ValueLength(val));
+        else if (text) out[outKey] = TextSafe(val, RuleName(d, p[0]), codes && !IsParameters(p[0]), depth + 1);
+        else out[outKey] = JV(val, depth + 1);
     }
     return out;
 }
@@ -556,7 +568,7 @@ static id JV(id v, int depth) {
         return v;
     }
     if ([v isKindOfClass:NSData.class]) return BytesObject(v, @"bytes");
-    if ([v isKindOfClass:NSDictionary.class]) return JVDictionary(v, depth);
+    if ([v isKindOfClass:NSDictionary.class]) return JVDictionary(v, depth, NO, NO);
     if ([v isKindOfClass:NSArray.class] || [v isKindOfClass:NSSet.class]) {
         NSArray *a = [v isKindOfClass:NSSet.class] ? [(NSSet *)v allObjects] : v;
         NSDictionary *lock = HiddenLockList(a);
@@ -597,6 +609,126 @@ static id JV(id v, int depth) {
 
 id TIOWireLogJSON(id value) { return JVRecord(value); }
 
+// ============================================================ text traffic: what people say, read and receive
+// On the channels and methods below no text is written, only its length. The rule is closed: a text is shown only under a known name
+// that holds a code (a state, a type, an id, a language) and only if it looks like one, so a field nobody knows is hidden. Field names,
+// numbers with a name, yes/no values, order and times stay. Bytes there are speech or text: length only, no first bytes, and no
+// digest, because a short text is quickly guessed from its digest.
+BOOL TIOWireLogIsText(NSString *channel, NSString *method) {
+    static NSArray<NSString *> *names; static dispatch_once_t o;
+    dispatch_once(&o, ^{
+        // Assistant, speech recognition, captions and translation, spoken answers, memos, notifications, to-dos. vad_status is the main
+        // plugin's event channel: captions with their translation, and the questions and hints of proactive AI. Then calendar, reminders
+        // and calls (rayneo_native_plugin), and the questions to the map's assistant (queryAgentPoi, agent_frames).
+        // Last the app's own log lines, from both sides (onNativeLog, appendPluginLogs): they quote questions, answers and glasses frames.
+        names = @[@"_voice_assistant_", @"_ask_ai_", @"_always_on_", @"_live_rewind_", @"_asr_", @"_vad_status_", @"_fuzzy_", @"translat", @"caption", @"subtitle",
+                  @"_tts_", @"_memo_", @"notif", @"_todo_", @"_rayneo_native_plugin_", @"_phone_state_", @"_agent_", @"_logging_", @"_plugin_logs_"];
+    });
+    // Two channels of the native plugin only measure the app (memory, what keeps it running).
+    if ([channel isEqual:@"rayneo_native_plugin/process_memory"] || [channel isEqual:@"rayneo_native_plugin/keepalive_diagnostics"]) return NO;
+    for (NSString *s in @[channel ?: @"", method ?: @""]) {
+        if (s.length > 200) continue;   // no name is that long
+        NSString *words = [NSString stringWithFormat:@"_%@_", [Words(s) componentsJoinedByString:@"_"]];   // onAsrResult -> _on_asr_result_
+        for (NSString *n in names) if ([words containsString:n]) return YES;
+    }
+    return NO;
+}
+static BOOL OnlyOf(NSString *s, NSString *letters, NSUInteger most) {
+    return s.length && s.length <= most && [s rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:letters].invertedSet].location == NSNotFound;
+}
+#define WL_LETTERS @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_"
+// A key of text traffic is shown if it is written like a field name: one word that starts small, no spaces and no other alphabet. A
+// person's name or a sentence as a key is hidden. New field names stay readable, so their number and order can be followed.
+static BOOL IsFieldName(NSString *s) {
+    return OnlyOf(s, WL_LETTERS, 48) && !([s characterAtIndex:0] >= 'A' && [s characterAtIndex:0] <= 'Z') && !([s characterAtIndex:0] >= '0' && [s characterAtIndex:0] <= '9');
+}
+// What stands under such a name was said: the parameters of a spoken command, or of a tool that the model calls.
+static BOOL IsParameters(NSString *key) {
+    static NSSet<NSString *> *names; static dispatch_once_t o;
+    dispatch_once(&o, ^{ names = [NSSet setWithArray:@[@"param", @"params", @"parameter", @"parameters", @"slot", @"slots", @"arg", @"args", @"argument", @"arguments"]]; });
+    return [names containsObject:Words(key).lastObject ?: @""];
+}
+// The name by which a value is judged. "name" in a connection report and "tag" in a log line say which event or part of the app it is;
+// anywhere else both can be somebody's words.
+static NSString *RuleName(NSDictionary *map, NSString *key) {
+    if ([key isEqualToString:@"name"] && [map[@"eventType"] isEqual:@"connectionReport"]) return @"event";
+    if ([key isEqualToString:@"tag"] && map[@"level"]) return @"event";
+    return key;
+}
+// Five digits, or four without a letter: it could be a number that somebody was told.
+static BOOL LooksLikeNumber(NSString *s) {
+    NSUInteger digits = 0, letters = 0;
+    for (NSUInteger i = 0; i < s.length; i++) { unichar c = [s characterAtIndex:i]; if (c >= '0' && c <= '9') digits++; else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) letters++; }
+    return digits > 4 || (digits == 4 && !letters);
+}
+// A web address or the path of a file: more than one slash, or one in front. "audio/pcm" is neither.
+static BOOL IsAddress(NSString *s) { return [s hasPrefix:@"/"] || [s componentsSeparatedByString:@"/"].count > 2; }
+// The only names whose text is shown, as whole names (errorCode and error_code alike), and only one short word of it. To see another
+// one, add it here. IDs and versions may look like a number. "result" is not here: it is also what a spoken command answered.
+static BOOL IsShown(NSString *s, NSString *key) {
+    static NSSet<NSString *> *codes, *ids; static dispatch_once_t o;
+    dispatch_once(&o, ^{
+        codes = [NSSet setWithArray:@[@"type", @"event", @"eventtype", @"eventname", @"messagetype", @"waketype", @"exittype", @"intentbiztype", @"confirmtype", @"targettype",
+                                      @"action", @"stage", @"state", @"statename", @"status", @"phase", @"code", @"errorcode", @"reasoncode", @"resultcode",
+                                      @"reason", @"endreason", @"rawreason", @"stopreason", @"mode", @"enginemode", @"displaymode", @"layoutmode", @"domain", @"intent", @"sub",
+                                      @"commandname", @"toolname", @"role", @"scope", @"business", @"direction", @"source", @"audiosource", @"audioorigin", @"lang", @"language",
+                                      @"languagecode", @"sourcelanguage", @"targetlanguage", @"transcriptionsourcelanguage", @"level", @"fileprefix", @"codec", @"method"]];
+        ids = [NSSet setWithArray:@[@"sid", @"sessionid", @"runtimesessionid", @"dialogid", @"roundid", @"round", @"taskid", @"requestid", @"commandrequestid", @"queryid",
+                                    @"msgid", @"messageid", @"customid", @"streamid", @"eventid", @"proactivehintid", @"callid", @"traceid", @"version"]];
+    });
+    if (!key || !OnlyOf(s, WL_LETTERS @".:/#+-", 64) || IsAddress(s)) return NO;
+    NSString *name = [Words(key) componentsJoinedByString:@""];
+    return [ids containsObject:name] || ([codes containsObject:name] && !LooksLikeNumber(s));
+}
+static BOOL IsMarker(NSString *s) { return [s hasPrefix:@"<redacted len="] && [s hasSuffix:@">"] && OnlyOf([s substringWithRange:NSMakeRange(14, s.length - 15)], @"0123456789", 12); }
+static NSDictionary *HiddenBytes(NSUInteger length) { return @{@"$hidden": @"bytes", @"len": @(length)}; }
+// key: the name the value stands under; the elements of a list and JSON inside a text have none. codes: NO inside the parameters of a
+// spoken command, where every text, number and yes/no is something that was said.
+static id TextSafe(id v, NSString *key, BOOL codes, int depth) {
+    if (!v || v == NSNull.null) return NSNull.null;
+    if (depth > kDepthCap) return @"<depth limit>";
+    if ([v isKindOfClass:NSString.class]) {
+        NSString *s = v, *lock = HiddenLockText(s);
+        if (lock) return lock;
+        if (IsMarker(s)) return s;   // the firmware pass already wrote a length
+        // JSON carried as text keeps its shape, whatever its length.
+        NSRange start = [s rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet.invertedSet];
+        if (start.length && ([s characterAtIndex:start.location] == '{' || [s characterAtIndex:start.location] == '[')) {
+            NSData *utf8 = [s dataUsingEncoding:NSUTF8StringEncoding];
+            id parsed = utf8 ? [NSJSONSerialization JSONObjectWithData:utf8 options:0 error:nil] : nil, safe = parsed ? TextSafe(parsed, nil, codes, depth + 1) : nil;
+            NSData *json = safe && [NSJSONSerialization isValidJSONObject:safe] ? [NSJSONSerialization dataWithJSONObject:safe options:NSJSONWritingSortedKeys error:nil] : nil;
+            return (json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : nil) ?: RedactedMarker(s.length);
+        }
+        return codes && IsShown(s, key) ? RedactStringAt(s, depth) : RedactedMarker(s.length);
+    }
+    if ([v isKindOfClass:NSNumber.class] || [v isKindOfClass:NSDate.class]) return codes ? JV(v, depth) : @"<hidden number>";
+    NSData *bytes = [v isKindOfClass:NSData.class] ? v : [v isKindOfClass:TIOWireSnapTyped.class] ? [(TIOWireSnapTyped *)v data] : nil;
+    if (bytes) return HiddenLockRecord(bytes) ?: HiddenBytes(bytes.length);
+    if ([v isKindOfClass:NSDictionary.class]) {
+        NSDictionary *m = v;
+        if (!IsOwnMark(m)) return JVDictionary(m, depth, YES, codes);
+        return m[@"$typed"] ? @{@"$typed": m[@"$typed"], @"len": m[@"len"], @"values": @{@"$hidden": @"numbers", @"len": m[@"len"]}} : m;
+    }
+    if ([v isKindOfClass:NSArray.class]) {
+        NSArray *a = v; NSDictionary *lock = HiddenLockList(a);
+        if (lock) return lock;
+        // A number in a list has no name and can be a letter or a piece of speech: hidden, also in a short or a mixed list.
+        NSUInteger numbers = 0, empty = 0; for (id e in a) if ([e isKindOfClass:NSNumber.class]) numbers++; else if (e == NSNull.null) empty++;
+        if (numbers && numbers + empty == a.count) return @{@"$hidden": @"numbers", @"len": @(a.count)};
+        NSMutableArray *out = [NSMutableArray arrayWithCapacity:MIN(a.count, kItemCap)];
+        for (id e in a) {
+            if (out.count >= kItemCap) { [out addObject:@{@"$truncated": @(a.count - kItemCap)}]; break; }
+            [out addObject:[e isKindOfClass:NSNumber.class] ? @"<hidden number>" : TextSafe(e, nil, codes, depth + 1)];
+        }
+        return out;
+    }
+    if ([v isKindOfClass:TIOWireSnapError.class]) {
+        TIOWireSnapError *e = v;
+        return @{@"$error": @{@"code": TextSafe(e.code, @"code", codes, depth + 1), @"message": TextSafe(e.message, @"message", codes, depth + 1), @"details": TextSafe(e.details, @"details", codes, depth + 1)}};
+    }
+    return @{@"$class": NSStringFromClass([v class])};   // no description: it could hold a text
+}
+
 // ============================================================ standard codec decoder (no Flutter dependency)
 typedef struct { const uint8_t *p; NSUInteger n, i; BOOL bad; int depth; } Reader;
 static uint8_t RB(Reader *r) { if (r->i >= r->n) { r->bad = YES; return 0; } return r->p[r->i++]; }
@@ -636,7 +768,7 @@ static id RTyped(Reader *r, NSString *name, NSUInteger width, NSUInteger align, 
         else if (kind == 2) { double x; memcpy(&x, e, 8); [vals addObject:@(x)]; }
         else { float x; memcpy(&x, e, 4); [vals addObject:@(x)]; }
     }
-    return @{@"$typed": name, @"len": @(count), @"values": vals};
+    return OwnMark(@{@"$typed": name, @"len": @(count), @"values": vals});
 }
 
 static id RV(Reader *r) {
@@ -728,16 +860,17 @@ static NSDictionary *TryMessage(NSData *d) {
     return ok ? @{@"codec": @"message", @"value": v} : nil;
 }
 
-// `asked`: for a reply, whose message its call was.
-static NSDictionary *DecodeMessage(NSData *data, BOOL preferEnvelope, BOOL protocolEvent, WLUpdate asked) {
+// `asked`: for a reply, whose message its call was. Firmware is taken out first; the text rule then works on what is left.
+static NSDictionary *DecodeMessage(NSData *data, BOOL preferEnvelope, BOOL protocolEvent, BOOL text, WLUpdate asked) {
     if (!data.length) return @{@"codec": @"empty", @"len": @0};
     NSDictionary *hit = nil;
     if (preferEnvelope) hit = TryEnvelope(data) ?: TryMethodCall(data) ?: TryMessage(data);
     else hit = TryMethodCall(data) ?: TryEnvelope(data) ?: TryMessage(data);
-    if (!hit) hit = @{@"codec": @"raw", @"data": data}; // undecodable: head + SHA-256 only, whatever the channel
+    if (!hit) hit = @{@"codec": @"raw", @"data": data}; // undecodable: head + SHA-256 only, whatever the channel; length only for text traffic
     WLUpdate update = asked != WLUpdateUnknown ? asked : UpdateInside(hit, 0);
     hit = WithoutFirmware(hit, nil, asked, 0);
-    NSMutableDictionary *out = [JV(hit, 0) mutableCopy];
+    NSMutableDictionary *out = [(text ? TextSafe(hit, nil, YES, 0) : JV(hit, 0)) mutableCopy];
+    if (text && hit[@"arguments"]) out[@"arguments"] = TextSafe(hit[@"arguments"], nil, YES, 1);   // the codec's own name, not a command's parameters
     if (protocolEvent && [hit[@"codec"] isEqual:@"envelope"]) {
         id value = hit[@"value"];
         PromoteProtocolFields(out[@"value"], value, update);
@@ -747,7 +880,7 @@ static NSDictionary *DecodeMessage(NSData *data, BOOL preferEnvelope, BOOL proto
     out[@"len"] = @(data.length);
     return out;
 }
-NSDictionary *TIOWireLogDecodeMessage(NSData *data, BOOL preferEnvelope) { return DecodeMessage(data, preferEnvelope, NO, WLUpdateUnknown); }
+NSDictionary *TIOWireLogDecodeMessage(NSData *data, BOOL preferEnvelope) { return DecodeMessage(data, preferEnvelope, NO, NO, WLUpdateUnknown); }
 
 // ============================================================ channel policy
 TIOWireLogChannelClass TIOWireLogClassifyChannel(NSString *channel) {
@@ -758,7 +891,7 @@ TIOWireLogChannelClass TIOWireLogClassifyChannel(NSString *channel) {
     if (!ours) return TIOWireLogChannelIgnored;
     // app_identity: the rayneo_app_identity/key channel of RayNeo AI 1.0.37 (a Keychain key per alias that signs a challenge).
     // health: its rayneo_native_plugin/health_dashboard and health_dashboard_events channels carry what the Health app knows of the owner.
-    for (NSString *t in @[@"http", @"login", @"account", @"oauth", @"passport", @"auth", @"cloud", @"userinfo", @"push", @"analytics", @"app_identity", @"health"])
+    for (NSString *t in @[@"http", @"login", @"account", @"oauth", @"passport", @"auth", @"cloud", @"userinfo", @"push", @"analytics", @"arms_rum", @"app_identity", @"health"])
         if ([l containsString:t]) return TIOWireLogChannelOpaque;
     return TIOWireLogChannelFull;
 }
@@ -866,7 +999,7 @@ static void CloseFile(NSDictionary *footer) {
 static NSDictionary *HeaderRecord(void) {
     return @{@"type": @"header", @"schema": @1, @"tool": @"wirelog", @"started": ISOString(NSDate.date.timeIntervalSince1970),
              @"mono": @(NSProcessInfo.processInfo.systemUptime),
-             @"note": @"records are written by one queue; sort by seq. mono is systemUptime seconds. Redacted values read <redacted len=N>."};
+             @"note": @"records are written by one queue; sort by seq. mono is systemUptime seconds. Redacted values and all texts of the assistant, captions, notifications and the like read <redacted len=N>."};
 }
 
 // File names carry a UTC millisecond stamp that only ever increases within the process and never falls behind the
@@ -964,7 +1097,9 @@ static BOOL IsFlashCopyFile(NSData *raw) {
     return NO;
 }
 
-// rec may carry _raw (NSData) and _env (NSNumber): decoded on the writer queue, not on the caller.
+static NSString *PeekMethod(NSData *d);
+// rec may carry _raw (NSData) and _env (NSNumber): decoded on the writer queue, not on the caller. _method is the method that a reply
+// belongs to: it decides whether the reply is text traffic and is not written.
 static void WLEnqueue(NSMutableDictionary *rec) {
     if (!atomic_load(&gActive)) return;
     NSData *raw = rec[@"_raw"];
@@ -978,6 +1113,7 @@ static void WLEnqueue(NSMutableDictionary *rec) {
                 NSMutableDictionary *r = rec;
                 NSData *bytes = r[@"_raw"];
                 BOOL protocolCall = TIOWireLogIsProtocolCall(r[@"channel"], r[@"method"]);
+                BOOL text = !protocolCall && TIOWireLogIsText(r[@"channel"], r[@"method"] ?: r[@"_method"] ?: PeekMethod(bytes));
                 // A reply has no business id of its own: it is judged by that of its call (_update).
                 WLUpdate call = r[@"_update"] ? [r[@"_update"] integerValue] : UpdateInside(r[@"_jv_arguments"], 0); [r removeObjectForKey:@"_update"];
                 for (NSString *k in @[@"_jv_arguments", @"_jv_value", @"_jv_fields"]) {
@@ -989,20 +1125,20 @@ static void WLEnqueue(NSMutableDictionary *rec) {
                 for (NSString *k in [r.allKeys copy]) {
                     if (![k hasPrefix:@"_jv_"]) continue;
                     id field = nil;
-                    @try { field = JV(r[k], 0); } @catch (__unused id e) { field = @{@"$unencodable": @YES}; }
+                    @try { field = text ? TextSafe(r[k], nil, YES, 0) : JV(r[k], 0); } @catch (__unused id e) { field = @{@"$unencodable": @YES}; }
                     r[[k substringFromIndex:4]] = field;
                     [r removeObjectForKey:k];
                 }
-                [r removeObjectForKey:@"_est"];
+                [r removeObjectsForKeys:@[@"_est", @"_method"]];
                 if (protocolCall) { PromoteProtocolFields(r[@"arguments"], originalArguments, call); PromoteProtocolFields(r[@"value"], originalValue, call != WLUpdateUnknown ? call : UpdateInside(originalValue, 0)); }
                 if (bytes) {
                     // Unknown shapes (newer plugin builders, custom codec types) end up as raw hex, never as a lost session.
                     NSDictionary *d = nil;
                     NSData *question = r[@"_call"]; [r removeObjectForKey:@"_call"];
-                    @try { d = DecodeMessage(bytes, [r[@"_env"] boolValue], [r[@"_proto"] boolValue], question ? UpdateInside(TryMethodCall(question)[@"arguments"], 0) : WLUpdateUnknown); } @catch (__unused id e) { d = nil; }
-                    if (![d isKindOfClass:NSDictionary.class]) d = @{@"codec": @"raw", @"data": BytesObject(bytes, nil), @"len": @(bytes.length)};
+                    @try { d = DecodeMessage(bytes, [r[@"_env"] boolValue], [r[@"_proto"] boolValue], text, question ? UpdateInside(TryMethodCall(question)[@"arguments"], 0) : WLUpdateUnknown); } @catch (__unused id e) { d = nil; }
+                    if (![d isKindOfClass:NSDictionary.class]) d = @{@"codec": @"raw", @"data": text ? HiddenBytes(bytes.length) : BytesObject(bytes, nil), @"len": @(bytes.length)};
                     [r removeObjectForKey:@"_raw"]; [r removeObjectForKey:@"_env"]; [r removeObjectForKey:@"_proto"];
-                    BOOL sizeOnly = [d[@"codec"] isEqual:@"methodCall"] && TIOWireLogMethodIsSizeOnly(d[@"method"]);
+                    BOOL sizeOnly = [d[@"codec"] isEqual:@"methodCall"] && TIOWireLogMethodIsSizeOnly(PeekMethod(bytes)); // the name as it came, not as it is written
                     for (NSString *k in d) {
                         if (sizeOnly && ([k isEqualToString:@"arguments"] || [k isEqualToString:@"value"])) continue;
                         if (!r[k]) r[k] = d[k]; else if (![k isEqualToString:@"len"]) r[[@"decoded_" stringByAppendingString:k]] = d[k];
@@ -1125,7 +1261,7 @@ static BOOL WLPlain(id o) {
 // The call itself: a plain dictionary or Flutter's own FlutterMethodCall class (not a subclass).
 static BOOL WLCallReadable(id call) { return call && (WLPlain(call) || !strcmp(class_getName(object_getClass(call)), "FlutterMethodCall")); }
 static id WLCallField(id call, NSString *key) { return WLCallReadable(call) ? KVC(call, key) : nil; }
-static NSDictionary *WLClassOnly(id o) { return @{@"$class": @(class_getName(object_getClass(o))), @"$unread": @YES}; }
+static NSDictionary *WLClassOnly(id o) { return OwnMark(@{@"$class": @(class_getName(object_getClass(o))), @"$unread": @YES}); }
 
 // A structural copy taken on the calling thread: containers are rebuilt, immutable strings and data are shared,
 // nothing is encoded, redacted or described here. `bytes` accumulates a size estimate for the backlog bound.
@@ -1314,7 +1450,7 @@ id TIOWireLogWrapHandler(NSString *channel, id handler) {
                         r[@"latencyMs"] = @(round((NSProcessInfo.processInfo.systemUptime - t0) * 10000.0) / 10.0);
                         if (certificate) { r[@"opaque"] = @YES; r[@"method"] = peek; r[@"answer"] = CertificateAnswerFromReply(response); }
                         else if (sizeOnly) { r[@"opaque"] = @YES; r[@"bytes"] = @(response.length); if (peek) r[@"method"] = peek; }
-                        else if (response.length) { r[@"_raw"] = [response copy]; r[@"_env"] = @YES; if (question) { r[@"_call"] = question; r[@"_est"] = @(question.length); } } else r[@"len"] = @0;
+                        else if (response.length) { r[@"_raw"] = [response copy]; r[@"_env"] = @YES; r[@"_method"] = peek; if (question) { r[@"_call"] = question; r[@"_est"] = @(question.length); } } else r[@"len"] = @0;
                         WLEnqueue(r);
                     } @catch (NSException *e) { Fail([NSString stringWithFormat:@"%@: %@", e.name, e.reason ?: @""]); }
                 } copy];

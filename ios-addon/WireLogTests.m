@@ -920,6 +920,204 @@ static void TestPrivacy(void) {
     assert([[NSURL fileURLWithPath:dir.path isDirectory:YES] getResourceValue:&excluded forKey:NSURLIsExcludedFromBackupKey error:nil] && excluded.boolValue);
 }
 
+// ---- text traffic: what people say, read and receive is written as its length. Every text here is made up. ----
+static NSString *Len(NSUInteger n) { return [NSString stringWithFormat:@"<redacted len=%lu>", (unsigned long)n]; }
+static NSString *FileText(void) {
+    NSString *all = @"";
+    for (NSURL *u in TIOWireLogFiles()) all = [all stringByAppendingString:[NSString stringWithContentsOfURL:u encoding:NSUTF8StringEncoding error:nil]];
+    return all;
+}
+// The record without the fields that differ from run to run, and without the origin (TestOrigin).
+static NSDictionary *Steady(NSDictionary *r) { NSMutableDictionary *m = [r mutableCopy]; [m removeObjectsForKeys:@[@"seq", @"mono", @"wall", @"thread", @"len", @"callSeq", @"latencyMs", @"origin"]]; return m; }
+static int Differs(NSString *what, id got, id want) {
+    if ([got isEqual:want]) return 0;
+    fprintf(stderr, "%s:\n  got  %s\n  want %s\n", what.UTF8String, [[got description] UTF8String], [[want description] UTF8String]);
+    return 1;
+}
+// Every channel of the app (1.0.21, and the two live rewind ones of 1.0.37) that the recorder takes, and the methods of the shared
+// channels, each with its decision. A new name of a later app belongs in one of these lists.
+static void TestTextNames(void) {
+    NSArray<NSString *> *texts = @[@"com.rayneo/sdk/vad_status", @"rayneo_native_common/logging", @"rayneo_native_map_plugin/agent_frames", @"rayneo_native_plugin", @"rayneo_native_plugin/calendar_changes",
+        @"rayneo_native_plugin/calendar_log", @"rayneo_native_plugin/file_processing_progress", @"rayneo_native_plugin/incoming_call_hint", @"rayneo_native_plugin/phone_state", @"rayneo_translation_plugin",
+        @"rayneo_translation_plugin/download_progress", @"rayneo_translation_plugin/offline_tts_playback", @"rayneo_translation_plugin/phone_capture_audio", @"rayneo_translation_plugin/tracking_events",
+        @"rayneo_venus_sdk_plugin/always_on", @"rayneo_venus_sdk_plugin/always_on_events", @"rayneo_venus_sdk_plugin/ask_ai", @"rayneo_venus_sdk_plugin/ask_ai_asr", @"rayneo_venus_sdk_plugin/ask_ai_asr_events",
+        @"rayneo_venus_sdk_plugin/ask_ai_events", @"rayneo_venus_sdk_plugin/asr", @"rayneo_venus_sdk_plugin/asr_events", @"rayneo_venus_sdk_plugin/live_rewind", @"rayneo_venus_sdk_plugin/live_rewind_events",
+        @"rayneo_venus_sdk_plugin/voice_assistant_events", @"venus/phone_state"];
+    NSArray<NSString *> *plain = @[@"com.rayneo/sdk", @"com.rayneo/sdk/rayneonet", @"rayneo_native_map_plugin", @"rayneo_native_map_plugin/navigation_pb", @"rayneo_native_map_plugin/navigation_reroute",
+        @"rayneo_native_plugin/keepalive_diagnostics", @"rayneo_native_plugin/process_memory", @"rayneo_resource_manager", @"rayneo_venus_sdk_plugin", @"rayneo_venus_sdk_plugin/background_location",
+        @"rayneo_venus_sdk_plugin/background_location_events", @"venus/app_launcher/v1", @"venus/app_package_metadata/v1", @"venus/background_runtime", @"venus/bugly_config", @"venus/phone_network",
+        @"venus/volume_key", @"venus/volume_key_events", @"dev.flutter.pigeon.rayneo_activity_recognition_plugin.LocationWakeHostApiV2.start",
+        @"dev.flutter.pigeon.rayneo_amap_link_plugin.AmapLinkFlutterApi.onBusinessMessage", @"dev.flutter.pigeon.rayneo_native_map_plugin.LocationFlutterApi.onLocationWithSession"];
+    NSArray<NSString *> *sizeOnly = @[@"com.rayneo.sdk/cloudsync/stream", @"com.rayneo.venus/push", @"com.rayneo.venus/push/msg", @"com.rayneo.venus/push/native_analytics", @"com.rayneo.venus/push/notification_opened",
+        @"rayneo_cloud_sync_plugin", @"rayneo_native_plugin/analytics_delivery", @"venus/arms_rum", @"venus/firebase_analytics", @"venus/umeng_analytics"];
+    // Methods of com.rayneo/sdk, rayneo_venus_sdk_plugin and rayneo_native_map_plugin, which carry both kinds.
+    NSArray<NSString *> *textMethods = @[@"appendPluginLogs", @"flushPendingPluginLogs", @"startTranslate", @"restartTranslate", @"stopTranslate", @"initTmkTranslationEngineIfNeeded", @"setCaptionProtocolSid",
+        @"setCaptionAudioOrigin", @"updateCaptionPresentationPolicy", @"completeCaptionPresentationSync", @"setupOnlineTTS", @"startOnlineTTS", @"stopOnlineTTS", @"destroyOnlineTTS", @"syncForegroundNotificationContext",
+        @"voice_assistant_set_server_headers", @"voice_assistant_set_runtime_config", @"voice_assistant_report_client_action_result", @"always_on_get_work_state", @"asr_start_teleprompter", @"onAsrResult",
+        @"showNotification", @"memo_create", @"queryAgentPoi", @"resetAgentConversation", @"setAgentFavoriteLocations"];
+    NSArray<NSString *> *plainMethods = @[@"", @"rayneonet_sendMessage", @"rayneonet_sendFile", @"rayneonet_connect", @"rayneonet_setDeviceContext", @"rayneonet_getConnectedDevices", @"setTimbre", @"initAIRuntime",
+        @"isAIRuntimeInitialized", @"airuntimeStartWorkflow", @"syncAiRuntimeDeviceContext", @"setLocationBackgroundPrearm", @"startProactiveAi", @"stopProactiveAi", @"configureNativeLogRootPath",
+        @"configureNativeLogLevel", @"stopAssistantIfSharedAudioMatches", @"searchPoi", @"startNavigation", @"getNavigationPb", @"hasResult"];
+    int failures = 0;
+    for (NSArray *row in @[@[texts, @(TIOWireLogChannelFull), @YES], @[plain, @(TIOWireLogChannelFull), @NO], @[sizeOnly, @(TIOWireLogChannelOpaque), NSNull.null]])
+        for (NSString *c in row[0]) {
+            failures += Differs([c stringByAppendingString:@", class"], @(TIOWireLogClassifyChannel(c)), row[1]);
+            if (row[2] != NSNull.null) failures += Differs([c stringByAppendingString:@", text"], @(TIOWireLogIsText(c, nil)), row[2]);
+        }
+    for (NSString *c in @[@"com.rayneo/sdk", @"rayneo_venus_sdk_plugin", @"rayneo_native_map_plugin"]) {
+        for (NSString *m in textMethods) failures += Differs(m, @(TIOWireLogIsText(c, m)), @YES);
+        for (NSString *m in plainMethods) failures += Differs(m, @(TIOWireLogIsText(c, m)), @NO);
+    }
+    if (failures) { fprintf(stderr, "names: %d faults\n", failures); abort(); }
+}
+static void TestTextTraffic(void) {
+    NSString *said = @"turn on the light", *chinese = @"\u660e\u5929\u4e0b\u5348\u4e70\u725b\u5976", *events = @"rayneo_venus_sdk_plugin/voice_assistant_events";
+    // Longer than the 262,144 characters up to which the older masking looks at a text.
+    NSString *longText = [@"" stringByPaddingToLength:300000 withString:@"buy milk and eggs " startingAtIndex:0], *longJSON = [NSString stringWithFormat:@" {\"say\":\"%@\",\"n\":3}", longText];
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    NSMutableArray<NSArray *> *want = [NSMutableArray new];   // what, record without its clock fields
+    void (^event)(NSString *, NSDictionary *, NSDictionary *) = ^(NSString *what, NSDictionary *value, NSDictionary *shown) {
+        TIOWireLogNativeToDart(events, Envelope(value));
+        NSMutableDictionary *r = [@{@"dir": @"n2d.message", @"channel": events, @"codec": @"envelope", @"value": shown} mutableCopy]; r[@"eventType"] = shown[@"eventType"];
+        [want addObject:@[what, r]];
+    };
+    event(@"question, while speaking", @{@"eventType": @"asrResult", @"text": @"turn on", @"isFinish": @NO, @"sessionId": @"a1-b2"}, @{@"eventType": @"asrResult", @"text": Len(7), @"isFinish": @NO, @"sessionId": @"a1-b2"});
+    event(@"question, at its end", @{@"eventType": @"asrResult", @"text": said, @"isFinish": @YES}, @{@"eventType": @"asrResult", @"text": Len(17), @"isFinish": @YES});
+    event(@"question, Chinese", @{@"eventType": @"asrResult", @"text": chinese}, @{@"eventType": @"asrResult", @"text": Len(7)});
+    event(@"question, two characters", @{@"eventType": @"asrResult", @"text": @"\u725b\u5976"}, @{@"eventType": @"asrResult", @"text": Len(2)});
+    // A one-word answer looks like a code; a field nobody knows is hidden as well.
+    event(@"answer", @{@"eventType": @"nlpResult", @"domain": @"chat", @"intent": @"chat", @"sub": @"workflow", @"answer": @"Yes", @"spoken": @"", @"query": said, @"brandNew": @"Paris", @"finished": @YES, @"round": @2, @"dialogId": @"d-9", @"errorCode": @-3},
+          @{@"eventType": @"nlpResult", @"domain": @"chat", @"intent": @"chat", @"sub": @"workflow", @"answer": Len(3), @"spoken": Len(0), @"query": Len(17), @"brandNew": Len(5), @"finished": @YES, @"round": @2, @"dialogId": @"d-9", @"errorCode": @-3});
+    event(@"names and values that only look like codes", @{@"status": said, @"moodState": @"tired", @"startTime": @"tomorrow", @"code": @"482913", @"taskId": @"1234567890", @"error_code": @"E_1003", @"$said": @"milk"},
+          @{@"status": Len(17), @"moodState": Len(5), @"startTime": Len(8), @"code": Len(6), @"taskId": @"1234567890", @"error_code": @"E_1003", Len(5): Len(4)});
+    // A to-do by voice: its text is JSON inside JSON, and no word in the parameters of a command is a code.
+    event(@"to-do by voice", @{@"eventType": @"intent", @"commandName": @"create_task", @"commandParams": @{@"task": @"{\"content\":\"buy milk\",\"type\":\"shopping\",\"n\":2,\"more\":\"{\\\"note\\\":\\\"oat\\\"}\"}", @"hour": @7, @"daily": @YES, @"days": @[@2, @4]}},
+          @{@"eventType": @"intent", @"commandName": @"create_task", @"commandParams": @{@"task": @"{\"content\":\"<redacted len=8>\",\"more\":\"{\\\"note\\\":\\\"<redacted len=3>\\\"}\",\"n\":\"<hidden number>\",\"type\":\"<redacted len=8>\"}",
+                                                                                                           @"hour": @"<hidden number>", @"daily": @"<hidden number>", @"days": @{@"$hidden": @"numbers", @"len": @2}}});
+    event(@"parameters under other names", @{@"slots": @{@"type": @"shopping", @"n": @2}, @"parameters": @{@"mode": @"milk"}, @"commandParam": @{@"type": @"shopping"}, @"toolArgs": @{@"state": @"tired"}},
+          @{@"slots": @{@"type": Len(8), @"n": @"<hidden number>"}, @"parameters": @{@"mode": Len(4)}, @"commandParam": @{@"type": Len(8)}, @"toolArgs": @{@"state": Len(5)}});
+    // The call of a tool by a model. The codec's own arguments are no such thing: the log line below keeps its fields.
+    event(@"tool call", @{@"tool_calls": @[@{@"function": @{@"name": @"find_place", @"arguments": @"{\"mode\":\"milk\",\"n\":4}"}}], @"argument": @{@"type": @"milk"}},
+          @{@"tool_calls": @[@{@"function": @{@"name": Len(10), @"arguments": @"{\"mode\":\"<redacted len=4>\",\"n\":\"<hidden number>\"}"}}], @"argument": @{@"type": Len(4)}});
+    // A web address and a path are no codes, also under the name of one. A type with one slash and an id with a colon are.
+    event(@"addresses and paths", @{@"source": @"https://paris.example/walk", @"reason": @"/Paris.txt", @"traceId": @"Documents/Paris/oat", @"audioSource": @"audio/pcm", @"callId": @"a:b-1"},
+          @{@"source": Len(26), @"reason": Len(10), @"traceId": Len(19), @"audioSource": @"audio/pcm", @"callId": @"a:b-1"});
+    // A known name speaks only for a value that stands right under it, and never for a number somebody was told.
+    event(@"words behind a known name", @{@"type": @[@"buy", @"milk"], @"reason": @"[\"buy\",\"milk\"]", @"mode": @"\n[\"milk\"]", @"status": @"555-123-4567", @"code": @"7391", @"errorCode": @"404", @"state": @"v 2"},
+          @{@"type": @[Len(3), Len(4)], @"reason": @"[\"<redacted len=3>\",\"<redacted len=4>\"]", @"mode": @"[\"<redacted len=4>\"]", @"status": Len(12), @"code": Len(4), @"errorCode": @"404", @"state": Len(3)});
+    event(@"names that can hold somebody's words", @{@"field": @"Paris", @"tag": @"milk", @"name": @"Paris", @"result": @"milk", @"$class": @"milk", @"$typed": @"oat"},
+          @{@"field": Len(5), @"tag": Len(4), @"name": Len(5), @"result": Len(4), Len(6): Len(4), [Len(6) stringByAppendingString:@"#2"]: Len(3)});
+    // What a developer needs to follow a fault.
+    event(@"connection report", @{@"eventType": @"connectionReport", @"name": @"ws_connect_success", @"data": @{@"name": @"Paris"}}, @{@"eventType": @"connectionReport", @"name": @"ws_connect_success", @"data": @{@"name": Len(5)}});
+    NSDictionary *known = @{@"eventType": @"a6Send", @"event": @"translate", @"eventName": @"vad", @"messageType": @"asr", @"action": @"begin", @"toolName": @"web_search", @"stage": @"nlp", @"stateName": @"buffering", @"reason": @"link_loss",
+                            @"endReason": @"idle", @"rawReason": @"exit", @"stopReason": @"manual", @"source": @"glasses", @"callId": @"c-1", @"traceId": @"ao_1", @"messageId": @"m-1", @"version": @"1.0.7.22", @"errorMessage": NSNull.null};
+    event(@"names of events, stages and ids", known, known);
+    NSString *swift = [NSString stringWithFormat:@"AsrResult(text: Optional(\"%@\"), isFinish: true)", chinese];
+    event(@"Optional(...)", @{@"text": @"Optional(\"turn on the light\")", @"state": @"Optional(\"milk\")", @"result": swift}, @{@"text": Len(29), @"state": Len(16), @"result": Len(swift.length)});
+    event(@"very long text", @{@"answer": longText, @"state": longText}, @{@"answer": Len(300000), @"state": Len(300000)});
+    event(@"very long JSON", @{@"raw": longJSON}, @{@"raw": @"{\"n\":3,\"say\":\"<redacted len=300000>\"}"});
+    event(@"cut JSON", @{@"raw": @"{\"answer\":\"buy milk"}, @{@"raw": Len(19)});
+    event(@"lists, and texts as names", @{@"parts": @[@"buy", @[@"milk", @4], @{@"n": @4}], said: @YES, @"Paris": @1}, @{@"parts": @[Len(3), @[Len(4), @"<hidden number>"], @{@"n": @4}], Len(17): @YES, Len(5): @1});
+    event(@"speech and text as bytes", @{@"audio": [said dataUsingEncoding:NSUTF8StringEncoding], @"utf8": @[@98, @117, @121, @33], @"short": @[@98, @117], @"cut": @[@[@98], @[NSNull.null, @117]]},
+          @{@"audio": @{@"$hidden": @"bytes", @"len": @17}, @"utf8": @{@"$hidden": @"numbers", @"len": @4}, @"short": @{@"$hidden": @"numbers", @"len": @2}, @"cut": @[@{@"$hidden": @"numbers", @"len": @1}, @{@"$hidden": @"numbers", @"len": @2}]});
+    event(@"credentials as before", @{@"accessToken": @"abc", @"deviceId": @"AA:BB"}, @{@"accessToken": Len(3), @"deviceId": Len(5)});
+    // An error, a bare text and a message nobody can decode.
+    NSMutableData *error = [NSMutableData new]; PutByte(error, 1); PutValue(error, @"asr_failed"); PutValue(error, @"did not understand: buy milk"); PutValue(error, @{@"heard": @"milk"});
+    TIOWireLogNativeToDart(events, error);
+    [want addObject:@[@"error", @{@"dir": @"n2d.message", @"channel": events, @"codec": @"errorEnvelope", @"code": @"asr_failed", @"message": Len(28), @"details": @{@"heard": Len(4)}}]];
+    TIOWireLogNativeToDart(events, Envelope(@"milk"));
+    [want addObject:@[@"bare text", @{@"dir": @"n2d.message", @"channel": events, @"codec": @"envelope", @"value": Len(4)}]];
+    NSMutableData *odd = [Envelope(@"buy milk") mutableCopy]; PutByte(odd, 0xfe);
+    TIOWireLogNativeToDart(events, odd);
+    [want addObject:@[@"undecodable", @{@"dir": @"n2d.message", @"channel": events, @"codec": @"raw", @"data": @{@"$hidden": @"bytes", @"len": @(odd.length)}}]];
+    // Captions, and a log line of the app that quotes the answer.
+    TIOWireLogNativeToDart(@"rayneo_translation_plugin/tracking_events", Envelope(@{@"source_language": @"en", @"source_transcript": said, @"target_translation": chinese, @"mode": @3}));
+    [want addObject:@[@"caption", @{@"dir": @"n2d.message", @"channel": @"rayneo_translation_plugin/tracking_events", @"codec": @"envelope", @"value": @{@"source_language": @"en", @"source_transcript": Len(17), @"target_translation": Len(7), @"mode": @3}}]];
+    TIOWireLogNativeToDart(@"rayneo_native_common/logging", MethodCall(@"onNativeLog", @{@"level": @"info", @"tag": @"Helper", @"message": @"[NLP] answer=\"buy milk\"", @"timestampMillis": @5}));
+    [want addObject:@[@"log line", @{@"dir": @"n2d.message", @"channel": @"rayneo_native_common/logging", @"codec": @"methodCall", @"method": @"onNativeLog", @"arguments": @{@"level": @"info", @"tag": @"Helper", @"message": Len(23), @"timestampMillis": @5}}]];
+    // A method name with a credential word keeps its arguments out, also when the name itself is hidden.
+    TIOWireLogNativeToDart(events, MethodCall(@"set token now", @{@"pin": @7391}));
+    [want addObject:@[@"credential method", @{@"dir": @"n2d.message", @"channel": events, @"codec": @"methodCall", @"method": Len(13), @"opaque": @YES}]];
+    // A typed list (int32, written by hand) keeps the recorder's own mark; its numbers are hidden.
+    TIOWireLogNativeToDart(events, [NSData dataWithBytes:"\x00\x0d\x01\x07\x03pcm\x09\x02\x00\x00\x6d\x00\x00\x00\x69\x00\x00\x00" length:20]);
+    [want addObject:@[@"typed list", @{@"dir": @"n2d.message", @"channel": events, @"codec": @"envelope", @"value": @{@"pcm": @{@"$typed": @"int32", @"len": @2, @"values": @{@"$hidden": @"numbers", @"len": @2}}}}]];
+    // On the shared channel the method name decides, for the reply too.
+    void (^ask)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"com.rayneo/sdk", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(Envelope(@{@"last": @"milk"})); });
+    ask(MethodCall(@"voice_assistant_set_server_headers", @{@"headers": @{@"X-Place": @"Paris"}}), ^(__unused NSData *d) {});
+    [want addObject:@[@"reply", @{@"dir": @"d2n.result", @"channel": @"com.rayneo/sdk", @"codec": @"envelope", @"value": @{@"last": Len(4)}}]];
+    [want addObject:@[@"call", @{@"dir": @"d2n.call", @"channel": @"com.rayneo/sdk", @"codec": @"methodCall", @"method": @"voice_assistant_set_server_headers", @"arguments": @{@"headers": @{Len(7): Len(5)}}}]];
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir);
+    assert(r.count == want.count);
+    int failures = 0;
+    for (NSUInteger i = 0; i < want.count; i++) failures += Differs(want[i][0], Steady(r[i]), want[i][1]);
+    // Nothing of the texts is in the files, also not as hex, Base64 or a digest.
+    NSString *file = FileText();
+    for (NSString *t in @[said, chinese, @"milk", @"Paris", @"oat", @"paris", @"tomorrow", @"tired", @"shopping", @"turn", HexOf([@"milk" dataUsingEncoding:NSUTF8StringEncoding]), HexOf([@"turn" dataUsingEncoding:NSUTF8StringEncoding]),
+                          SHA([said dataUsingEncoding:NSUTF8StringEncoding]), SHA(odd), @"sha256"])
+        if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "text traffic: %d faults\n", failures); abort(); }
+}
+// Texts that take another way: the main plugin's event channel (captions, proactive AI), the app's log lines on the shared bridge, and the
+// monitoring channel, which sends the question along.
+static void TestTextOtherWays(void) {
+    NSString *events = @"com.rayneo/sdk/vad_status", *said = @"remind me to buy milk", *line = @"[VA_EVENT_RECEIVED] IntentRaisedEvent | query=remind me to buy milk params={task: milk}";
+    NSDictionary *logs = @{@"logs": @[@{@"timestampMs": @5, @"level": @"INFO", @"source": @"flutter", @"message": line, @"errorText": @"milk", @"stackTraceText": NSNull.null}]};
+    NSDictionary *logsShown = @{@"logs": @[@{@"timestampMs": @5, @"level": @"INFO", @"source": @"flutter", @"message": Len(line.length), @"errorText": Len(4), @"stackTraceText": NSNull.null}]};
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    // 0 to 2: a caption with its translation, a question and a hint.
+    TIOWireLogNativeToDart(events, Envelope(@{@"type": @"cc", @"event": @"translate", @"data": @{@"text": said, @"translationText": @"Milch kaufen", @"role": @"guest", @"roundId": @"r1", @"finished": @YES}}));
+    TIOWireLogNativeToDart(events, Envelope(@{@"type": @"proactiveAi", @"event": @"onAsrResult", @"data": @{@"text": said, @"taskId": @"t1", @"isFinish": @NO}}));
+    TIOWireLogNativeToDart(events, Envelope(@{@"type": @"proactiveAi", @"event": @"onProactiveHint", @"data": @{@"text": @"{\"question\":\"buy milk\",\"answer\":\"Yes\"}", @"taskId": @"t1"}}));
+    // 3 and 4: log lines as the app sends them, through the bridge, with the reply. An object the recorder does not read keeps its class; the
+    // same name in the traffic does not count. 5 and 6: through a handler, where the reply is written first.
+    FlutterMethodCall *append = [FlutterMethodCall new]; append.method = @"appendPluginLogs"; append.arguments = logs;
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", append, ^(__unused id v) {}))(@{@"unread": [Poison new], @"made": @{@"$class": @"milk", @"$unread": @YES}});
+    void (^handler)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"com.rayneo/sdk", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(Envelope(@"milk")); });
+    handler(MethodCall(@"appendPluginLogs", logs), ^(__unused NSData *d) {});
+    // 7 and 8: the monitoring channel, by size.
+    NSData *report = MethodCall(@"logEvent", @{@"name": @"va_query", @"group": @"voice_assistant", @"attributes": @{@"query": said, @"query_length": @21}});
+    void (^monitor)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"venus/arms_rum", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(Envelope(said)); });
+    monitor(report, ^(__unused NSData *d) {});
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir);
+    assert(r.count == 9);
+    int failures = Differs(@"caption", r[0][@"value"], @{@"type": @"cc", @"event": @"translate", @"data": @{@"text": Len(21), @"translationText": Len(12), @"role": @"guest", @"roundId": @"r1", @"finished": @YES}});
+    failures += Differs(@"question", r[1][@"value"], @{@"type": @"proactiveAi", @"event": @"onAsrResult", @"data": @{@"text": Len(21), @"taskId": @"t1", @"isFinish": @NO}});
+    failures += Differs(@"hint", r[2][@"value"], @{@"type": @"proactiveAi", @"event": @"onProactiveHint", @"data": @{@"text": @"{\"answer\":\"<redacted len=3>\",\"question\":\"<redacted len=8>\"}", @"taskId": @"t1"}});
+    failures += Differs(@"log lines, bridge", Steady(r[3]), @{@"dir": @"d2n.call", @"channel": @"com.rayneo/sdk", @"method": @"appendPluginLogs", @"arguments": logsShown});
+    failures += Differs(@"log lines, bridge reply", r[4][@"value"], @{@"unread": @{@"$class": @"Poison", @"$unread": @YES}, @"made": @{Len(6): Len(4), Len(7): @YES}});
+    failures += Differs(@"log lines, handler reply", r[5][@"value"], Len(4));
+    failures += Differs(@"log lines, handler", Steady(r[6]), @{@"dir": @"d2n.call", @"channel": @"com.rayneo/sdk", @"codec": @"methodCall", @"method": @"appendPluginLogs", @"arguments": logsShown});
+    failures += Differs(@"monitoring", Steady(r[8]), @{@"dir": @"d2n.call", @"channel": @"venus/arms_rum", @"method": @"logEvent", @"opaque": @YES, @"bytes": @(report.length)});
+    NSString *file = FileText();
+    for (NSString *t in @[@"milk", @"Milch", @"remind"]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "text by other ways: %d faults\n", failures); abort(); }
+}
+// The same fields on traffic that carries no texts are written as before.
+static void TestOtherTrafficUnchanged(void) {
+    NSString *channel = @"venus/background_runtime";
+    NSDictionary *value = @{@"eventType": @"route", @"text": @"plain words stay", @"answer": @"Yes", @"list": @[@1, @2, @3, @4, @5], @"two words": @"a b", @"json": @"{\"a\": 1, \"b\" : \"c d\"}"};
+    NSData *bytes = [@"plain" dataUsingEncoding:NSUTF8StringEncoding];
+    NSMutableDictionary *sent = [value mutableCopy], *shown = [value mutableCopy];
+    sent[@"blob"] = bytes; shown[@"blob"] = @{@"$hex": HexOf(bytes), @"len": @5, @"sha256": SHA(bytes), @"kind": @"bytes"};
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    TIOWireLogNativeToDart(channel, Envelope(sent));
+    void (^h)(NSData *, void (^)(NSData *)) = TIOWireLogWrapHandler(@"com.rayneo/sdk", ^(__unused NSData *m, void (^reply)(NSData *)) { reply(Envelope(sent)); });
+    h(MethodCall(@"rayneonet_connect", sent), ^(__unused NSData *d) {});
+    FlutterMethodCall *call = [FlutterMethodCall new]; call.method = @"rayneonet_sendFile"; call.arguments = sent;
+    ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", call, ^(__unused id v) {}))(sent);
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir);
+    assert(r.count == 5);
+    int failures = Differs(@"event", Steady(r[0]), @{@"dir": @"n2d.message", @"channel": channel, @"codec": @"envelope", @"eventType": @"route", @"value": shown});
+    failures += Differs(@"reply", Steady(r[1]), @{@"dir": @"d2n.result", @"channel": @"com.rayneo/sdk", @"codec": @"envelope", @"eventType": @"route", @"value": shown});
+    failures += Differs(@"call", Steady(r[2]), @{@"dir": @"d2n.call", @"channel": @"com.rayneo/sdk", @"codec": @"methodCall", @"method": @"rayneonet_connect", @"arguments": shown});
+    failures += Differs(@"bridge call", Steady(r[3]), @{@"dir": @"d2n.call", @"channel": @"com.rayneo/sdk", @"method": @"rayneonet_sendFile", @"arguments": shown});
+    failures += Differs(@"bridge reply", Steady(r[4]), @{@"dir": @"d2n.result", @"channel": @"com.rayneo/sdk", @"method": @"rayneonet_sendFile", @"value": shown});
+    if (failures) abort();
+}
+
 // The hook's off-main sendFile hop (TIOMethodHookHopToMain): a call made on a background queue re-enters on
 // main, the stock result block runs once and the recorder records the call and its result once, on main.
 static void TestMainThreadHop(void) {
@@ -991,10 +1189,10 @@ static void TestProtocolBytes(void) {
     // 3. The same bytes in another method on the bridge: head + hash.
     FlutterMethodCall *other = [FlutterMethodCall new]; other.method = @"rayneonet_sendFile"; other.arguments = @{@"payload": frame};
     ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", other, ^(__unused id v) {}))(nil);
-    // 4. A receive event on the rayneonet channel: the frame in full. The same event on a non-protocol channel: head.
+    // 4. A receive event on the rayneonet channel: the frame in full. The same event on another channel: head.
     NSData *event = Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @9, @"deviceId": @"AA:BB:CC:DD:EE:FF", @"payload": frame, @"note": @"Documents/user_77/x"}});
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", event);
-    TIOWireLogNativeToDart(@"rayneo_venus_sdk_plugin/asr", event);
+    TIOWireLogNativeToDart(@"rayneo_resource_manager", event);
     // 5. An undecodable 300-byte buffer on the rayneonet channel: head + hash.
     NSMutableData *garbage = [frame mutableCopy]; ((uint8_t *)garbage.mutableBytes)[0] = 0xfe;
     TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", garbage);
@@ -1689,6 +1887,7 @@ int main(void) {
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();
         TestSizeOnly();
+        TestTextNames(); TestTextTraffic(); TestTextOtherWays(); TestOtherTrafficUnchanged();
         TestNaming();
         TestBacklogBound();
         TestUnreadObjects();
