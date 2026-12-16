@@ -479,6 +479,22 @@ static void TestWriter(void) {
     assert(![NSFileManager.defaultManager fileExistsAtPath:dir.path]);
 }
 
+// A recording that starts during a flash copy sees its file events before the copy takes them: none of them leaves a trace.
+static void TestFlashCopySkipped(void) {
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    NSData *secret = [@"flash bytes that are personal, 0123456789" dataUsingEncoding:NSUTF8StringEncoding];
+    NSDictionary *(^event)(NSString *, NSString *) = ^(NSString *type, NSString *task) { return @{@"eventType": type, @"role": @"receiver", @"taskId": task, @"fileName": @"f.bin", @"chunkData": secret}; };
+    NSString *channel = @"com.rayneo/sdk/rayneonet_event";
+    for (NSString *task in @[@"74696f64756d703143178baf00000002", @"74696F64-756D-7031-4317-8BAF00000002"]) {
+        NSData *message = Envelope(event(@"fileShareProgress", task)); TIOWireLogNativeToDart(channel, message);
+        NSMutableData *odd = [message mutableCopy]; [odd appendBytes:"\xfe" length:1]; TIOWireLogNativeToDart(channel, odd);   // not decodable
+        TIOWireLogNativeToDart(channel, Envelope(event(@"fileShareSuccess", task)));
+    }
+    TIOWireLogNativeToDart(channel, Envelope(event(@"fileShareProgress", @"0123456789abcdef0123456789abcdef")));   // stock's own file is recorded as before
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray *recs = Records(dir); assert(recs.count == 1 && [recs[0][@"eventType"] isEqual:@"fileShareProgress"] && [recs[0][@"value"][@"chunkData"][@"len"] isEqual:@(secret.length)]);
+}
+
 static void TestPassivity(void) {
     NSURL *dir = TempDir();
     Fresh(dir, 0, 0);
@@ -924,7 +940,7 @@ int main(void) {
         TestDecoder();
         TestChannelPolicy();
         TestWriter();
-        TestPassivity();
+        TestPassivity(); TestFlashCopySkipped();
         TestSizeOnly();
         TestNaming();
         TestBacklogBound();
