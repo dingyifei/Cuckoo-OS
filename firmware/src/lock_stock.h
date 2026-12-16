@@ -60,6 +60,16 @@ bool lock_refuse_open_recorder(void);
 /* 1.0.7.22 Live Rewind: the RecallController trigger entry (trampolines.S lock_hook_recall_trigger). Any thread; the
    same answer as lock_refuse_can_wakeup. */
 bool lock_refuse_recall(void);
+/* 1.0.7.22 Live Rewind, ending a running round (lock_native.c sync). stock_recall_controller returns the RecallController,
+   a static object (the getter only registers its destructor, once). stock_recall_exit(controller, close_page, rc) is the
+   one end every stock path takes: a press on the Recall page (close_page 1, rc 0), back (1, 1), the hall fold (1, 5), the
+   controller's own timeouts (1, 2), power-off and others. It cancels the audio sender, closes the 0x1d round, tells the
+   phone {"id","rc"} once and leaves the page; while the page is still opening it stops the audio at once and the
+   controller's 50 ms LVGL timer finishes the rest. With no round open it changes nothing that shows. LVGL thread only:
+   stock calls it there from LVGL timers, the launcher's hall message and inside the wheel read. It takes the sender's and
+   the protocol's mutexes, which stock's audio worker releases before each send to the link. */
+extern void *stock_recall_controller(void);
+extern void stock_recall_exit(void *controller, int close_page, unsigned rc);
 /* Runs with the screen controller mutex held: read lock state only, never call a screen or nav function. */
 bool lock_refuse_screen(uint32_t new_state, uint32_t source);
 /* Entry of the factory-reset worker (LVGL timer callback, UI thread). Stock arms it only after the ERPC reset reported

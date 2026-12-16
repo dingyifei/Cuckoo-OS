@@ -220,8 +220,8 @@ static bool cover_raise_over_focus(LockCtl *c){
 }
 static void go_dark(LockCtl *c){c->dark=1;cover_drop(c);(void)nav_force_off();}
 
-/* Brings the panel, the cover and the gates in line with the lock state. UI thread only. */
-static void sync(LockCtl *c,uint32_t now_ms){
+/* Brings the panel, the cover and the gates in line with the lock state. UI thread only, called only by sync below. */
+static void sync_state(LockCtl *c,uint32_t now_ms){
  TLK *t=&c->svc.lock;
  if(t->state!=c->tr_state){TR("[TurboLock] state %u->%u ms=%u dark=%u cover=%u",c->tr_state,t->state,now_ms,c->dark,c->cover!=NULL);c->tr_state=(uint8_t)t->state;}
  c->locked=tlk_locked(t)?1:0;
@@ -271,6 +271,16 @@ static void sync(LockCtl *c,uint32_t now_ms){
  /* Wake word: off while locked and unfolded (stock turns it on at every return to running); back on at unlock. */
  if(c->locked&&!c->was_folded){if(!c->kws_off||(uint32_t)(now_ms-c->kws_ms)>=KWS_REPEAT_MS){kws_disable();c->kws_off=true;c->kws_ms=now_ms;}}
  else if(!c->locked&&c->kws_off){c->kws_off=false;if(!c->was_folded)kws_enable();}
+}
+/* sync_state, then once per lock: a Live Rewind that is still running ends (docs/lock-design.md §6). Every way into a lock
+ * comes through here with c->locked going 0 to 1 (the phone, the idle and fold rules, a locked or Pending boot). The end is
+ * stock's own (lock_stock.h), the one a press on the Recall page takes, on the thread stock runs it on. It comes last: the
+ * state, the gates and the dark panel (or, after a press, the PIN screen's cover) are already in place, and the trigger
+ * gate already refuses a new round. With no round open stock's call only closes what is closed. */
+static void sync(LockCtl *c,uint32_t now_ms){
+ bool was=c->locked;
+ sync_state(c,now_ms);
+ if(c->locked&&!was){TR("[TurboLock] recall end");stock_recall_exit(stock_recall_controller(),1,0);}
 }
 static void tick(void *);
 static LockCtl *any(void){LockCtl *c=lock_anchor_any();return c&&c->magic==LOCK_MAGIC?c:NULL;}

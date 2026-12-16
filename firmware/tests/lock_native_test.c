@@ -74,6 +74,17 @@ unsigned tio_knob_detent(void){return 400;}
 int64_t pmu_rtc_epoch(void){return pmu;}
 void kws_enable(void){kws_on++;}void kws_disable(void){kws_off++;}
 void key_queue_flush(void){flushes++;}
+/* Stock's Live Rewind (1.0.7.22), as the static reading of its controller has it: a round has the audio sender, the open
+ * protocol round and the page; the exit stops all three and sends one exit message, and with no round open does nothing.
+ * recall_spy looks at the lock at the moment of the call. */
+static char recall_this;static bool recall_sender,recall_round,recall_page;static int recall_exits,recall_messages;static void (*recall_spy)(void);
+static void recall_start(void){recall_sender=recall_round=recall_page=true;}
+void *stock_recall_controller(void){return &recall_this;}
+void stock_recall_exit(void *self,int close_page,unsigned rc){
+ assert(self==&recall_this&&close_page==1&&rc==0);recall_exits++;if(recall_spy)recall_spy();
+ if(recall_round)recall_messages++;
+ recall_sender=recall_round=recall_page=false;
+}
 /* The wheel topic: queued x values served as 16-byte records; topic_script, when set, answers instead (a scripted result per
  * read: -1, 0, a short or malformed length). */
 static int topic_reads;static int (*topic_script)(int,void *,size_t);
@@ -206,7 +217,56 @@ static void enter_pin(const uint8_t pin[4]){
  for(unsigned i=0;i<4;i++){for(unsigned k=0;k<pin[i];k++)assert(wheel(-400,1)==0);assert(key(TIO_STOCK_KEY_CONFIRM)==0);}
 }
 
+/* A running Live Rewind ends when the lock engages. At the call the lock is complete: gates closed, panel off. */
+static void recall_at_lock(void){LockCtl *c=lock_anchor_any();assert(c&&tlk_locked(&c->svc.lock)&&c->locked&&c->dark&&!screen&&lock_refuse_recall());}
+static void recall_ended(int exits,int messages){
+ assert(recall_exits==exits+1&&recall_messages==messages+1&&!recall_sender&&!recall_round&&!recall_page&&lock_refuse_recall());
+}
+static void test_recall_end(void){
+ TLKCommand pin={.pin={2,0,0,5}};int e,m;
+ /* No PIN set: nothing here ever ends a round. */
+ reset_world(false);recall_exits=recall_messages=0;recall_start();LockCtl *c=boot();
+ screen=false;do_tick();pmu+=4000;do_tick();key(TIO_STOCK_KEY_CONFIRM);folded=true;do_tick();folded=false;do_tick();
+ assert(c->svc.lock.state==TLK_OFF&&!recall_exits&&recall_sender);
+ /* Unlocked with a PIN: setting it, use and ticks leave the round alone. */
+ screen=true;(void)op(TLK_OP_SET_PIN,&pin);for(int i=0;i<8;i++){ms+=250;do_tick();}key(TIO_STOCK_KEY_CONFIRM);
+ assert(c->svc.lock.state==TLK_UNLOCKED&&!recall_exits&&recall_sender&&recall_round&&recall_page);
+ recall_spy=recall_at_lock;
+ /* By hand (the phone's Lock now): ended once; ticks, keys, turns, the PIN screen and a second Lock now do not repeat it. */
+ e=recall_exits;m=recall_messages;TLKReply r=op(TLK_OP_LOCK_NOW,NULL);assert(r.result==TLK_R_OK);recall_ended(e,m);
+ for(int i=0;i<8;i++){ms+=250;do_tick();}
+ key(TIO_STOCK_KEY_CONFIRM);assert(c->svc.lock.state==TLK_ENTRY);wheel(-400,1);key(TIO_STOCK_KEY_BACK);(void)op(TLK_OP_LOCK_NOW,NULL);
+ assert(c->svc.lock.state==TLK_DARK&&recall_exits==e+1);
+ /* With no round running the call is made and changes nothing: no exit message. */
+ (void)unlock();assert(recall_exits==e+1);m=recall_messages;(void)op(TLK_OP_LOCK_NOW,NULL);
+ assert(c->svc.lock.state==TLK_DARK&&recall_exits==e+2&&recall_messages==m);
+ /* The idle rule: at a wake the screen gate refuses (the tick locks), at a key, and at a knob turn. The gate itself ends
+  * nothing: it runs on other threads. */
+ (void)unlock();screen=false;do_tick();recall_start();e=recall_exits;m=recall_messages;pmu+=300;
+ assert(lock_refuse_screen(1,2)&&lock_refuse_recall()&&recall_exits==e);do_tick();recall_ended(e,m);
+ (void)unlock();screen=false;do_tick();recall_start();e=recall_exits;m=recall_messages;pmu+=300;
+ recall_spy=NULL;key(TIO_STOCK_KEY_CONFIRM);assert(tlk_locked(&c->svc.lock));recall_ended(e,m);recall_spy=recall_at_lock;key(TIO_STOCK_KEY_BACK);
+ (void)unlock();screen=false;do_tick();recall_start();e=recall_exits;m=recall_messages;pmu+=300;
+ (void)wheel(-400,1);assert(c->svc.lock.state==TLK_DARK);recall_ended(e,m);
+ /* The fold rule: at the unfold after the delay, seen by the tick or by the launcher message before stock handles it. */
+ (void)unlock();recall_start();e=recall_exits;m=recall_messages;folded=true;screen=false;do_tick();assert(recall_exits==e);
+ pmu+=300;folded=false;do_tick();assert(c->svc.lock.state==TLK_DARK);recall_ended(e,m);
+ (void)unlock();recall_start();e=recall_exits;m=recall_messages;folded=true;screen=false;do_tick();pmu+=300;folded=false;
+ lock_boot_early();assert(c->svc.lock.state==TLK_DARK);recall_ended(e,m);
+ /* Folded and unfolded within the delay: no lock, so this rule ends nothing (stock ends a round at the fold itself). */
+ (void)unlock();recall_start();e=recall_exits;folded=true;screen=false;do_tick();pmu+=10;folded=false;screen=true;do_tick();
+ assert(c->svc.lock.state==TLK_UNLOCKED&&recall_exits==e&&recall_sender);
+ /* A lock whose state cannot be written: the glasses lock and the round ends all the same. */
+ write_fail=true;e=recall_exits;m=recall_messages;(void)op(TLK_OP_LOCK_NOW,NULL);assert(c->svc.lock.state==TLK_DARK&&c->dark);recall_ended(e,m);write_fail=false;
+ /* At start: a boot that locks, and a boot with the storage not mounted yet (Pending, then locked): once each. */
+ reset_world(true);recall_start();e=recall_exits;m=recall_messages;c=boot();assert(c->svc.lock.state==TLK_DARK);recall_ended(e,m);do_tick();assert(recall_exits==e+1);
+ reset_world(true);mounted=false;recall_start();e=recall_exits;m=recall_messages;c=boot();assert(c->pending);recall_ended(e,m);
+ mounted=true;ms+=PENDING_EVERY_MS;do_tick();assert(!c->pending&&c->svc.lock.state==TLK_DARK&&recall_exits==e+1);
+ recall_spy=NULL;
+}
+
 int main(void){
+ test_recall_end();
  const uint8_t PIN[4]={2,0,0,5},BAD[4]={1,1,1,1};
  /* 1. No lock file (an upgrade from TMG12): Off, nothing is touched, every key and knob step reaches stock. */
  reset_world(false);LockCtl *c=boot();
@@ -516,5 +576,5 @@ int main(void){
   int b=media_boots;for(int i=0;i<3;i++){memset(lv_data,0,sizeof lv_data);lock_hook_key_read(NULL,lv_data);assert(!lock_anchor_any());}
   assert(media_boots==b+3&&media_made==3&&media_freed==3);for(unsigned i=0;i<media_made;i++)assert(!media_blocks[i]);
   timer_fail=false;media_alloc=false;memalign_hook=NULL;free_hook=NULL;media_made=media_freed=0;reset_world(true);}
- puts("PASS lock_native: boot off/locked/damaged, the Live Rewind trigger gate and the knob idle lock before stock's read, key consume-and-drop with 0x3d/0x44 to stock, knob drain, PIN entry and notice, idle and fold locks via the screen gate, clock faults, phone ops and gates, anchor repair, reboot during a delay, factory reset clear, cover backstop, view opened after the cover layout, early start, stale key not an event, boot from the first LVGL-thread call, Pending until the first mounted read (late mount locked/Off, never mounted, phone while Pending, no re-entry), gates refuse with no lock in the first minute, factory reset with a failed bank, first-press grace on the PIN screen, the phone's Unlocked lights the panel, head motion (MOTION_ON sent fire-and-forget or refused, motion seen as use only while on), wake lock taken once per lit lock screen and released on every way out, cover raised over the focus-mode overlay only, failure notice dark after its untouched time and shown again at the next press");
+ puts("PASS lock_native: boot off/locked/damaged, a running Live Rewind ended once per lock (phone, idle, fold, boot) after the gates and the dark panel, the Live Rewind trigger gate and the knob idle lock before stock's read, key consume-and-drop with 0x3d/0x44 to stock, knob drain, PIN entry and notice, idle and fold locks via the screen gate, clock faults, phone ops and gates, anchor repair, reboot during a delay, factory reset clear, cover backstop, view opened after the cover layout, early start, stale key not an event, boot from the first LVGL-thread call, Pending until the first mounted read (late mount locked/Off, never mounted, phone while Pending, no re-entry), gates refuse with no lock in the first minute, factory reset with a failed bank, first-press grace on the PIN screen, the phone's Unlocked lights the panel, head motion (MOTION_ON sent fire-and-forget or refused, motion seen as use only while on), wake lock taken once per lit lock screen and released on every way out, cover raised over the focus-mode overlay only, failure notice dark after its untouched time and shown again at the next press");
 }

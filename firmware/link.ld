@@ -246,6 +246,8 @@ stock_ft_state_ldr = 0x106a2425;
 stock_rnl_alloc = 0x106b5d25;
 stock_rnl_free = 0x106b5ead;
 resume_recall_trigger = 0x107dd45d;
+stock_recall_controller = 0x107dbcf1;
+stock_recall_exit = 0x107dc9b5;
 
 SECTIONS {
  . = 0x10a64774;
