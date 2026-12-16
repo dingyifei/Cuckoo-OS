@@ -463,6 +463,10 @@
       "status": "run",
       "group": "music-glasses-source"
     },
+    "tests/CaptionObserverTests.m": {
+      "status": "run",
+      "group": "caption-observers"
+    },
     "tests/CoverLookupTests.m": {
       "status": "run",
       "group": "music-cover-lookup"

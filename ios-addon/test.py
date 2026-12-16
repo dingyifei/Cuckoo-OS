@@ -547,6 +547,7 @@ test('music-glasses-controls',['tests/MusicGlassesControlsTests.m','MusicPlayer.
 catalyst_test('music-controls-row',['tests/MusicControlsRowTests.m','MusicControlsRow.m'])   # the controls row with the real UIKit (Mac Catalyst): tags 0-2 press -1, 0, 1; updates keep the same buttons
 catalyst_test('music-panel',['tests/MusicPanelTests.m','MusicUI.m','MusicControlsRow.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'])   # the Music page with the real UIKit: Now playing always first, the why-line on a page without a glasses song, the controls row built once
 catalyst_test('music-lead-row',['tests/MusicLeadRowTests.m','MusicUI.m'])   # the Lyrics lead row on the Music page: one kept cell, 0 to 3000 ms by 250, not rebuilt under a finger, greyed while lyrics are off
+catalyst_test('caption-observers',['tests/CaptionObserverTests.m','SubtitleHUD.m','SubtitleHUDCore.m','ProtocolContext.m','TIODesign.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'])   # the caption page's own code: what takes the lens ends our session, RayNeo's tutorial question doesn't, each send takes the connection in use
 test('glasses-bench',['tests/GlassesBenchTests.m','GlassesBench.m','card.c'])
 seen.add('bench-layout')
 if selected('bench-layout'):
