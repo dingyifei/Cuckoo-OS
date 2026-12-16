@@ -26,7 +26,7 @@ typedef struct {
  TNReply reply;
  int64_t eta_local;
  TNRState *stash;   /* TMG8: the map's data while the page is closed and the route goes on (non-NULL exactly while runtime.hidden) */
- uint32_t asked_at,seen_at;bool asked,again;   /* the map without a route: when the waiting page asked the phone for it, when its page opened or was last pressed, and a press on it once its phone had gone */
+ uint32_t asked_at,seen_at;bool asked,told,again;   /* the map without a route: when the waiting page asked the phone for it, whether it says that none came, when its page opened or was last pressed, and a press on it once its phone had gone */
 } Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
 extern void stream_timer_delete(void *),*stream_event_user(void *),*stream_add_event(void *,void (*)(void *),uint32_t,void *);
@@ -142,6 +142,13 @@ static void nearby_kept_check(Control *c){if(stock_navigation()){retire(c);trace
 /* Every tick. The waiting page asks the phone for the map once when the tile opened it, and once for each press on it (both hold the panel; its minute
  * without a press does not). The question is a reply to no packet: session and sequence 0, which a phone that doesn't know it drops. And the open page
  * closes two minutes after it opened or was last pressed, as a route's page closes: the session stays for the tile. */
+/* Five seconds without the phone's map, or without a phone: what is missing, and what helps. */
+static void no_position(Control *c,uint32_t now){
+ if(!c->waiting){c->told=false;return;}if(c->told||(uint32_t)(now-c->waiting_since)<5000)return;
+ TNScene s;memset(&s,0,sizeof s);s.nearby=1;const char *what=tio_text(TT_NAV_NO_POSITION,tio_lang()),*how=tio_text(TT_NAV_OPEN_PHONE,tio_lang());
+ memcpy(s.road,what,strlen(what));memcpy(s.turn,how,strlen(how));   /* both fit in both languages: tests/tio_text_test.c */
+ c->told=render(c,&s,false);   /* a busy renderer: the next tick */
+}
 /* What the waiting page says until the phone's map comes (tn_slot_open fills its own the same way). */
 static TNScene waiting_scene(void){
  TNScene s;memset(&s,0,sizeof s);const char *label=tio_text(TT_NAV_START,tio_lang());size_t n=strlen(label);if(n>TN_TURN_MAX)n=TN_TURN_MAX;memcpy(s.turn,label,n);return s;
@@ -156,7 +163,7 @@ static void nearby_again(Control *c,uint32_t now){
  c->again=c->asked=false;c->waiting=true;c->waiting_since=now;
 }
 static void nearby_tick(Control *c,uint32_t now){
- nearby_again(c,now);
+ nearby_again(c,now);no_position(c,now);
  if(!c->waiting)c->asked=false;
  else if(c->power.token&&(!c->asked||c->asked_at!=c->waiting_since)&&paired()){c->asked=true;c->asked_at=c->waiting_since;emit((TNReply){.result=TN_OK,.awake=true});}
  const TNRuntime *r=&c->runtime;

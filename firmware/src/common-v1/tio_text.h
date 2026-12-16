@@ -63,6 +63,8 @@ enum TIOTextKey {
  TT_NAV_LEFT,
  TT_NAV_HOUR,
  TT_NAV_MIN,
+ TT_NAV_NO_POSITION,     /* the waiting page after 5 s without the phone's map */
+ TT_NAV_OPEN_PHONE,
  /* TMG8 live tile state (focus-v1/tile_state.h): {} is replaced by the figure */
  TT_STATE_PLAYING,
  TT_STATE_TIME_LEFT,

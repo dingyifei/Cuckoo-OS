@@ -23,6 +23,11 @@ int main(void){
   for(unsigned i=0;i<200;i++){now_ms+=1000;run_tick();}assert(replies==2&&sleeps&&!held_token);press();run_tick();assert(replies==3);
   /* The answer turns the waiting page into the map; no page is made or left. */
   unsigned made=roots_created;assert(say(TN_START,900,1,1,1).result==TN_OK&&last.awake&&page_up()&&roots_created==made&&!ctl()->waiting);finish();}
+ /* The waiting page says what is missing after five seconds, also without a phone; the map takes its place as before. */
+ for(unsigned with=0;with<2;with++){reset();linked=with;assert(tn_slot_open(slot));now_ms+=4900;run_tick();TNView *v=ctl()->view;assert(!*v->frames[v->active].visual.wide);
+  render_idle=false;now_ms+=200;run_tick();assert(!*v->frames[v->active].visual.wide);render_idle=true;run_tick();
+  const TNVisual *p=&v->frames[v->active].visual;assert(!strcmp(p->wide,"Open RayNeo AI on the phone")&&!strcmp(p->road,"No position")&&p->nearby&&!p->distance[0]);
+  if(with){assert(say(TN_START,920,1,1,1).result==TN_OK&&page_up());p=&v->frames[v->active].visual;assert(!*p->wide&&!strcmp(p->turn,"Cameron Rd"));}finish();}
  /* 2. No phone: no question. A route kept in the background: its page, no question. */
  {reset();linked=false;assert(tn_slot_open(slot));for(unsigned i=0;i<8;i++){now_ms+=1000;run_tick();}assert(!replies);finish();}
  {reset();start_visible(901);keep_by_back();unsigned n=replies;assert(tn_slot_open(slot));for(unsigned i=0;i<4;i++)run_check();assert(replies==n&&page_up());finish();}
