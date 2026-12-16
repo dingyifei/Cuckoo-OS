@@ -206,7 +206,7 @@ static void TestRedactionLongRuns(void) {
     NSString *base64 = [bytes base64EncodedStringWithOptions:0], *urlSafe = [[base64 stringByReplacingOccurrencesOfString:@"+" withString:@"-"] stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
     for (NSNumber *n in @[@8192, @262144]) {
         NSUInteger length = n.unsignedIntegerValue;
-        for (NSString *t in @[Run(@"a", length), [hex substringToIndex:length], [base64 substringToIndex:length], [urlSafe substringToIndex:length], Run(@"token", length)]) {
+        for (NSString *t in @[Run(@"a", length), [hex substringToIndex:length], [base64 substringToIndex:length], [urlSafe substringToIndex:length], Run(@"token", length), Run(@"session key ", length), Run(@"private-key.", length)]) {
             NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
             NSString *out = TIOWireLogJSON(t);
             NSTimeInterval took = NSProcessInfo.processInfo.systemUptime - t0;
@@ -1549,6 +1549,39 @@ static void TestFreeTextSeparators(void) {
     // "secret" alone begins "secret.key": the longer name is still found, alone, at the end of another name and before more of it.
     for (NSString *name in @[@"client-secret.key", @"my.secret.key", @"secret.key-old", @"secret.key.alias", @"x-secret", @"secret"])
         assert([TIOWireLogJSON([NSString stringWithFormat:@"note %@=abcdefgh1234 end", name]) isEqual:([NSString stringWithFormat:@"note %@=<redacted len=12> end", name])]);
+    // The second list, one line for each name: also with a space between the words and in capitals; as a text, as JSON text, as a piece of
+    // JSON that is not whole, with escaped quotes, and with one more word after a dot.
+    for (NSArray<NSString *> *words in @[
+             @[@"private", @"key"],
+             @[@"sign", @"key"],
+             @[@"session", @"key"],
+             @[@"auth", @"key"],
+             @[@"auth", @"code"],
+             @[@"device", @"mac"],
+             @[@"device", @"sn"],
+             @[@"bluetooth", @"address"],
+         ])
+        for (NSString *between in @[@"", @"_", @".", @"-", @" "]) for (int upper = 0; upper < 2; upper++) {
+            NSString *name = [words componentsJoinedByString:between]; if (upper) name = name.uppercaseString;
+            for (NSString *form in @[@"note %@=%@ end", @"note {%@: %@, end", @"{\"a\":1,\"%@\":\"%@\"}", @"cut {\"%@\":\"%@\", end", @"cut {\\\"%@\\\":\\\"%@\\\" end", @"note %@.old=%@ end", @"note %@.new-one: %@ end"]) {
+                NSString *out = TIOWireLogJSON([NSString stringWithFormat:form, name, @"abcdefgh1234"]), *want = [NSString stringWithFormat:form, name, @"<redacted len=12>"];
+                if (![out isEqualToString:want]) { fprintf(stderr, "second list: %s\n", out.UTF8String); assert([out isEqualToString:want]); }
+            }
+        }
+    // Every name of the first list too with one more word after a dot.
+    for (NSString *name in @[@"token", @"secret", @"secret.key", @"password", @"cookie", @"signature", @"credential", @"ticket", @"authorization", @"api.key", @"app_key", @"access-key", @"device.id", @"account_id", @"userId",
+                             @"app.cert", @"key-alias", @"serial", @"serial.number", @"mac.address", @"uuid", @"id", @"identifier", @"sn", @"imei", @"address", @"deviceMac", @"glassesSn"])
+        for (NSString *form in @[@"note %@.old=%@ end", @"note %@.old: %@ end"]) {
+            NSString *out = TIOWireLogJSON([NSString stringWithFormat:form, name, @"abcdefgh1234"]), *want = [NSString stringWithFormat:form, name, @"<redacted len=12>"];
+            if (![out isEqualToString:want]) { fprintf(stderr, "dot: %s\n", out.UTF8String); assert([out isEqualToString:want]); }
+        }
+    // The second pass takes nothing back: the value of a name inside the value of another one stays hidden.
+    for (NSString *t in @[@"session key: token: abcdefgh1234", @"token.old: secret: abcdefgh1234", @"device sn: password=abcdefgh1234"]) assert([TIOWireLogJSON(t) rangeOfString:@"abcdefgh1234"].location == NSNotFound);
+    // Ordinary text stays as it is.
+    for (NSString *t in @[@"keyboard: qwertz-layout", @"session keyboard: qwertz-layout", @"sessionKeyboard=qwertz-layout", @"author code review: finished", @"author-code=reviewed", @"session started: 12:30:45", @"session.started: yesterday",
+                          @"the design key: chartreuse", @"design-key=chartreuse", @"deviceSnapshot: complete", @"device snapshot: complete", @"device.snooze=tomorrow", @"deviceMachine=iPhone17", @"private keys are never logged", @"auth codec: opus-wide",
+                          @"monkey.island: adventure", @"business.kind: firmware", @"bluetooth state: connected", @"the key is signed"])
+        if (![TIOWireLogJSON(t) isEqualToString:t]) { fprintf(stderr, "ordinary text: %s\n", [TIOWireLogJSON(t) UTF8String]); assert([TIOWireLogJSON(t) isEqualToString:t]); }
     // Words with another word between them stay readable.
     assert([TIOWireLogJSON(@"note device-type-id=abcdefgh1234 end") isEqualToString:@"note device-type-id=abcdefgh1234 end"]);
 }
@@ -1566,7 +1599,8 @@ static NSRegularExpression *PairPattern;
 static NSMutableSet<NSString *> *PairTexts;
 static NSArray *(*PriorMatches)(id, SEL, NSString *, NSMatchingOptions, NSRange);
 static NSArray *WatchedMatches(NSRegularExpression *re, SEL cmd, NSString *text, NSMatchingOptions options, NSRange range) {
-    if ([re.pattern containsString:@"credential|ticket"]) @synchronized (PairTexts) { PairPattern = re; if (text.length <= 400) [PairTexts addObject:[text copy]]; }
+    // The first pass alone; the second one, which has "private" in it, runs on what the first one left.
+    if ([re.pattern containsString:@"credential|ticket"] && ![re.pattern containsString:@"private"]) @synchronized (PairTexts) { PairPattern = re; if (text.length <= 400) [PairTexts addObject:[text copy]]; }
     return PriorMatches(re, cmd, text, options, range);
 }
 static Method MatchesMethod(void) { return class_getInstanceMethod(NSRegularExpression.class, @selector(matchesInString:options:range:)); }

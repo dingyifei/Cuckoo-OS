@@ -240,7 +240,7 @@ static NSString *RedactStringAt(NSString *s, int depth) {
     if (lock) return lock;
     s = TIOWireLogScrubIdentifiers(s);
     if (s.length < 7 || s.length > 262144) return s;   // "id=" and the shortest value masked below
-    static NSRegularExpression *bearer, *jwt, *identity, *pair; static dispatch_once_t o;
+    static NSRegularExpression *bearer, *jwt, *identity, *pair, *more; static dispatch_once_t o;
     dispatch_once(&o, ^{
         bearer = [NSRegularExpression regularExpressionWithPattern:@"\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}" options:NSRegularExpressionCaseInsensitive error:nil];
         jwt = [NSRegularExpression regularExpressionWithPattern:@"\\beyJ[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]*" options:0 error:nil];
@@ -255,13 +255,23 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         // one branch for both (secret, secret.key): the first that fits stays, and the longer one is not tried any more.
         NSMutableArray<NSString *> *ids = [NSMutableArray new];
         for (NSArray<NSString *> *name in IdentifierNames()) [ids addObject:[name componentsJoinedByString:@"[_.-]?"]];
-        NSString *pattern = [NSString stringWithFormat:
-            @"((?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret(?:[_.-]?key)?|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api[_.-]?key|app[_.-]?key|access[_.-]?key|%@|serial(?:[_.-]?number)?|mac[_.-]?address|uuid)[A-Za-z0-9_-]*)"
+        NSString *names = [NSString stringWithFormat:
+            @"(?<![A-Za-z0-9_-])_?id(?:entifier)?|(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:token|secret(?:[_.-]?key)?|password|passwd|cookie|signature|credential|ticket|authorization|authcode|api[_.-]?key|app[_.-]?key|access[_.-]?key|%@|serial(?:[_.-]?number)?|mac[_.-]?address|uuid)[A-Za-z0-9_-]*)"
              "|(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9]+_)?(?:sn|mac|imei|udid)|address|bluetooth_?address)"   // whole names: not asn, machine or snapshot
-             "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID))"       // deviceMac, glassesSn
-             "(\\\\?\"?\\s*[:=]\\s*(?:Optional\\(\\s*)*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})",
+             "|(?<![A-Za-z0-9_-])[A-Za-z0-9]*[a-z0-9](?-i:Sn|SN|Mac|MAC|Imei|IMEI|Udid|UDID)",       // deviceMac, glassesSn
             [ids componentsJoinedByString:@"|"]];
-        pair = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];
+        NSString *value =
+            @"(\\\\?\"?\\s*[:=]\\s*(?:Optional\\(\\s*)*\\\\?\"?)(?!<redacted)([^\"&\\s,}\\\\\\]]{4,})";
+        pair = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"(%@)%@", names, value] options:NSRegularExpressionCaseInsensitive error:nil];
+        // A second pass, after the first one: it can only hide more, also where the value of one of its names is itself a name with a value.
+        // Names whose words may have a space between them, and then end there ("session keyboard" is no name): a key that is private or
+        // signs, a session or auth key, an auth code, the device's MAC and serial number, the Bluetooth address. "sign" is a word of its
+        // own (not "design key"), or starts with a capital after a small letter. mac and sn end the name (not deviceSnapshot).
+        NSString *spaced =
+            @"(?<![A-Za-z0-9_-])(?>[A-Za-z0-9_-]*(?:(?:private|session|auth|(?:(?<![A-Za-z])sign|(?-i:(?<=[a-z0-9])Sign)))(?:[_.-]?key(?!board)| key(?![A-Za-z0-9]))"
+             "|auth(?:[_.-]?code| code(?![A-Za-z0-9]))|bluetooth[ _.-]?address|device[ _.-]?(?:mac|sn)(?![A-Za-z0-9]))[A-Za-z0-9_-]*)";
+        // And any name of either pass with one more word after a dot: token.value, device.id.old.
+        more = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"((?:%@)(?:\\.[A-Za-z0-9_-]++)?+|(?:%@)\\.[A-Za-z0-9_-]++)%@", spaced, names, value] options:NSRegularExpressionCaseInsensitive error:nil];
     });
     NSString *out = s;
     // JSON carried inside a string value: parse it, redact it as a tree, and keep the result only if something changed.
@@ -284,8 +294,9 @@ static NSString *RedactStringAt(NSString *s, int depth) {
         for (NSTextCheckingResult *hit in hits.reverseObjectEnumerator) [m replaceCharactersInRange:hit.range withString:RedactedMarker(hit.range.length)];
         out = [m copy];
     }
-    NSArray<NSTextCheckingResult *> *pairs = [pair matchesInString:out options:0 range:NSMakeRange(0, out.length)];
-    if (pairs.count) {
+    for (NSRegularExpression *re in @[pair, more]) {
+        NSArray<NSTextCheckingResult *> *pairs = [re matchesInString:out options:0 range:NSMakeRange(0, out.length)];
+        if (!pairs.count) continue;
         NSMutableString *m = [out mutableCopy];
         for (NSTextCheckingResult *hit in pairs.reverseObjectEnumerator) { NSRange r = [hit rangeAtIndex:3]; [m replaceCharactersInRange:r withString:RedactedMarker(r.length)]; }
         out = [m copy];
