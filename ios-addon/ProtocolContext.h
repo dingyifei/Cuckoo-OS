@@ -14,6 +14,8 @@ typedef NS_ENUM(NSInteger,TIOProtocolLink){TIOProtocolLinkUnknown=-1,TIOProtocol
 void TIOProtocolObserveLink(NSDictionary *event);   // every decoded rayneonet event, on the main thread
 TIOProtocolLink TIOProtocolLinkState(void);
 extern NSString *const TIOProtocolLinkDidChangeNotification;   // posted when TIOProtocolLinkState() changes
+// Posted at every such event whose device does not say isConnected YES, also while others are up; its object is that device's id.
+extern NSString *const TIOProtocolGlassesLostNotification;
 BOOL TIOProtocolSendBusiness(NSInteger business,NSData *payload);
 // Version/device scoped, sanitized templates only. No payload text, paths,
 // device identifiers, credentials, old session IDs or live-ready flags on disk.

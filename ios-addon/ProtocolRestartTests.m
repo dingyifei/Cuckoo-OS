@@ -38,6 +38,15 @@ int main(int argc,char **argv){@autoreleasepool{
     TIOProtocolObserveLink(link(@"bleStateChanged",@"disconnected",@"glasses-a",@NO));assert(TIOProtocolLinkState()==TIOProtocolLinkUp&&linkPosts==4);
     TIOProtocolObserveLink(link(@"mfiStateChanged",@"disconnected",@"glasses-b",@NO));assert(TIOProtocolLinkState()==TIOProtocolLinkDown&&linkPosts==5);
     [NSNotificationCenter.defaultCenter removeObserver:linkToken];
+    // Each pair that is lost is named, also while another is up. Only isConnected decides: the MFi session closes while the glasses
+    // stay connected. An event that does not say it counts as lost here, and changes nothing of the state above.
+    __block NSMutableArray *lost=[NSMutableArray new];
+    id lostToken=[NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolGlassesLostNotification object:nil queue:nil usingBlock:^(NSNotification *n){[lost addObject:n.object];}];
+    TIOProtocolObserveLink(link(@"bleStateChanged",@"authSuccess",@"glasses-a",@YES));TIOProtocolObserveLink(link(@"bleStateChanged",@"authSuccess",@"glasses-b",@YES));
+    TIOProtocolObserveLink(link(@"mfiStateChanged",@"disconnected",@"glasses-a",@YES));TIOProtocolObserveLink(link(@"bondStateChanged",@"none",@"glasses-a",@NO));TIOProtocolObserveLink(link(@"bleStateChanged",@"disconnected",@"",@NO));assert(!lost.count);
+    TIOProtocolObserveLink(link(@"bleStateChanged",@"disconnected",@"glasses-a",@NO));assert([lost isEqual:@[@"glasses-a"]]&&TIOProtocolLinkState()==TIOProtocolLinkUp);
+    TIOProtocolObserveLink(link(@"mfiStateChanged",@"connected",@"glasses-b",nil));TIOProtocolObserveLink(link(@"bleStateChanged",@"connected",@"glasses-b",@"true"));assert([lost isEqual:(@[@"glasses-a",@"glasses-b",@"glasses-b"])]&&TIOProtocolLinkState()==TIOProtocolLinkUp);
+    [NSNotificationCenter.defaultCenter removeObserver:lostToken];
     NSLog(@"PASS: the glasses link follows the stock app's link events, unknown until the first");
     if([mode isEqual:@"write"]){
         NSDictionary *sub=@{@"config":@{@"font_size":@2,@"content_width":@100,@"max_lines":@5,@"position":@"center",@"is_display":@YES,@"straight_view":@"original"}};assert(TIOProtocolSaveTemplate(@"subtitle",@"device-test",sub));

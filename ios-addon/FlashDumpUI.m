@@ -2,6 +2,7 @@
 #import "FlashDump.h"
 #import "AppPresence.h"
 #import "ExperimentalOTAFlash.h"
+#import "InstallerMark.h"
 #import "ProtocolContext.h"
 #import "TDPhoneBridge.h"
 #import "TIOConfirm.h"
@@ -18,7 +19,21 @@ static NSString *const DumpChanged=@"TIOFlashDumpChanged";
 static NSTimer *Clock;   /* only while a run is open */
 #if TIO_UI_PREVIEW
 static TIOFlashDump *Canned;   /* the flashcopy- screens' copy */
+static TIOInstallerMark *CannedMark;
 #endif
+static TIOInstallerMark *TheMark;   /* made with the copy */
+static TIOFlashDump *Dump(void);
+static TIOInstallerMark *Mark(void){
+#if TIO_UI_PREVIEW
+ if(CannedMark)return CannedMark;
+#endif
+ (void)Dump();return TheMark;
+}
+/* The glasses answer one of the two at a time. */
+static void Pair(TIOFlashDump *copy,TIOInstallerMark *mark){
+ __weak TIOFlashDump *c=copy,*r=mark.reader;copy.other=^NSString *{return r.running?@"flashDump.problem.reading":nil;};mark.reader.other=^NSString *{return c.running?@"flashDump.installer.copying":nil;};
+}
+static TIOFlashDump *Running(void){return Mark().reader.running?Mark().reader:Dump();}   /* the one that runs, or the copy */
 static TIOFlashDump *Dump(void){
 #if TIO_UI_PREVIEW
  if(Canned)return Canned;
@@ -35,25 +50,30 @@ static TIOFlashDump *Dump(void){
   dump.recording=^BOOL{return TIOWireLogActive();};
 #endif
   __weak TIOFlashDump *weak=dump;
-  dump.changed=^{
-   BOOL on=weak.running;if(on!=(Clock!=nil)){
-    [Clock invalidate];Clock=on?[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak tick];if(weak.running)TIOScreenHold(@"flash-copy",YES);}]:nil;TIOScreenHold(@"flash-copy",on);}
+  /* No recording block: the wire log may run, the record holds nothing personal. */
+  TIOInstallerMark *mark=TheMark=[[TIOInstallerMark alloc]initWithSandbox:home];TIOFlashDump *reader=mark.reader;
+  reader.peer=dump.peer;reader.allowed=dump.allowed;reader.installing=dump.installing;reader.caps=dump.caps;reader.firmware=dump.firmware;reader.send=dump.send;Pair(dump,mark);
+  dump.changed=reader.changed=^{
+   BOOL on=Running().running;if(on!=(Clock!=nil)){
+    [Clock invalidate];Clock=on?[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[Running() tick];if(Running().running)TIOScreenHold(@"flash-copy",YES);}]:nil;TIOScreenHold(@"flash-copy",on);}
    [NSNotificationCenter.defaultCenter postNotificationName:DumpChanged object:nil];
   };
   NSNotificationCenter *c=NSNotificationCenter.defaultCenter;
   /* These only ever end a run. */
-  [c addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;if(TIOProtocolLinkState()==TIOProtocolLinkDown)[weak linkDown];}];
-  [c addObserverForName:TDGlassesStatusDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak noteGlasses];[NSNotificationCenter.defaultCenter postNotificationName:DumpChanged object:nil];}];
-  static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:c left:^{[weak cancel];} back:nil];
+  [c addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;if(TIOProtocolLinkState()==TIOProtocolLinkDown){[weak linkDown];[mark linkDown];[NSNotificationCenter.defaultCenter postNotificationName:DumpChanged object:nil];}}];
+  [c addObserverForName:TIOProtocolGlassesLostNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[mark lost:n.object];[NSNotificationCenter.defaultCenter postNotificationName:DumpChanged object:nil];}];   /* the mark only: the copy counts its own drops */
+  [c addObserverForName:TDGlassesStatusDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak noteGlasses];[mark noteGlasses];[NSNotificationCenter.defaultCenter postNotificationName:DumpChanged object:nil];}];
+  static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:c left:^{[weak cancel];[mark.reader cancel];} back:nil];
  });
  return dump;
 }
-BOOL TIOFlashDumpRunning(void){return Dump().running;}
-BOOL TIOFlashDumpConsume(NSDictionary *event){return TIOFlashDumpIsReply(event)&&[Dump() consume:event];}
+BOOL TIOFlashDumpRunning(void){return Running().running;}
+TIOInstallerCopy TIOInstallerCopyNow(void){return Mark().inUse;}
+BOOL TIOFlashDumpConsume(NSDictionary *event){return TIOFlashDumpIsReply(event)&&[Running() consume:event];}
 BOOL TIOFlashDumpConsumeFile(NSDictionary *event){
  if(!TIOFlashDumpOwnsFile(event))return NO;
  NSMutableDictionary *e=[event mutableCopy];[e removeObjectForKey:@"chunkData"];   /* the bytes come from the finished file */
- dispatch_async(dispatch_get_main_queue(),^{[Dump() fileEvent:e];});return YES;
+ dispatch_async(dispatch_get_main_queue(),^{[Running() fileEvent:e];});return YES;   /* a late file of the other is none of its own: it removes it */
 }
 static NSString *Region(unsigned r){
  static NSString *const key[TDD_REGIONS]={@"flashDump.region.list",@"flashDump.region.map",@"flashDump.region.font",@"flashDump.region.resourceA",@"flashDump.region.resourceB",@"flashDump.region.data",@"flashDump.region.backup",@"flashDump.region.nor",@"flashDump.region.spare",@"flashDump.region.chip"};
@@ -85,6 +105,14 @@ static NSString *StateDetail(TIOFlashDump *d){
  if(d.unstable)[l addObject:d.unstable==1?TIOText(@"flashDump.detail.unstable.one"):[NSString stringWithFormat:TIOText(@"flashDump.detail.unstable"),d.unstable]];
  return l.count?[l componentsJoinedByString:@"\n"]:nil;
 }
+static NSString *MarkWord(TIOInstallerCopy c){
+ return TIOText(c==TIOInstallerCopyA?@"flashDump.installer.a":c==TIOInstallerCopyB?@"flashDump.installer.b":c==TIOInstallerCopyUnclear?@"flashDump.installer.unclear":@"flashDump.installer.notRead");
+}
+static NSString *MarkDetail(TIOInstallerMark *m){
+ if(m.reader.running)return TIOText(@"flashDump.state.checking");
+ if(m.inUse==TIOInstallerCopyUnclear)return TIOText(@"flashDump.installer.unclear.detail");
+ NSString *p=m.reader.problem;return p?TIOText([p isEqual:@"flashDump.problem.noTemperature"]?@"flashDump.installer.noTemperature":p):nil;   /* the copy's text speaks of the copy */
+}
 
 /* An action that cannot be taken now. A word or two stand at the row's end; a sentence there would be a narrow column of many
  * lines, so it goes under the title. */
@@ -101,7 +129,7 @@ static void Refused(UITableViewCell *c,NSString *title,NSString *key){
 /* The glasses' caps age out (TDPhoneRun.h). While the page shows and no run is open they are asked for again: the status
  * read every glasses page makes, not a dump command. */
 - (void)look{
- static NSTimeInterval asked;NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;if(Dump().running)return;
+ static NSTimeInterval asked;NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;if(TIOFlashDumpRunning())return;
  if(!TDGlassesCaps()&&TIOProtocolDevice().length&&(asked<=0||now-asked>=20)){asked=now;(void)TDGlassesCapsRefresh();}
  [self refresh];
 }
@@ -111,17 +139,23 @@ static void Refused(UITableViewCell *c,NSString *title,NSString *key){
 /* The rows that fit the copy and the glasses now. The glasses' answers change this at any moment, so the table is never asked
  * about it directly: it draws, answers taps and writes its footers from _rows, taken when it reloads. */
 - (NSArray<NSArray<NSString *> *> *)rowsNow{
- TIOFlashDump *d=Dump();if(Changed(d))return @[@[@"status",@"again"],@[],@[]];
- return @[@[@"status",@"backup",d.running?@"stop":d.switchedOff?@"switchOn":@"run"],d.running||d.personal||!d.backupDone?@[]:@[@"personal"],d.started&&!d.running?@[@"share",@"delete"]:@[]];
+ TIOFlashDump *d=Dump();NSArray *installer=@[@"installer",Mark().reader.running?@"installer-stop":@"installer-read"];if(Changed(d))return @[@[@"status",@"again"],@[],@[],installer];
+ return @[@[@"status",@"backup",d.running?@"stop":d.switchedOff?@"switchOn":@"run"],d.running||d.personal||!d.backupDone?@[]:@[@"personal"],d.started&&!d.running?@[@"share",@"delete"]:@[],installer];
 }
-- (void)refresh{[Dump() noteGlasses];_rows=[self rowsNow];[self.tableView reloadData];}
+- (void)refresh{[Dump() noteGlasses];[Mark() noteGlasses];_rows=[self rowsNow];[self.tableView reloadData];}
 - (NSArray<NSString *> *)rows:(NSInteger)section{if(!_rows){[Dump() noteGlasses];_rows=[self rowsNow];}return _rows[(NSUInteger)section];}
 - (BOOL)applies:(NSString *)row{[Dump() noteGlasses];for(NSArray *s in [self rowsNow])if([s containsObject:row])return YES;return NO;}
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)v{return 3;}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)v{return 4;}
 - (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s{return (NSInteger)[self rows:s].count;}
-- (NSString *)tableView:(UITableView *)v titleForFooterInSection:(NSInteger)s{return s==0?TIOText(@"flashDump.footer"):s==1&&[self rows:1].count?TIOText(@"flashDump.personal.footer"):s==2&&[self rows:2].count?TIOText(@"flashDump.share.footer"):nil;}
+/* A section without rows takes no room. iOS keeps space for its header and footer otherwise, and Installer stands below two that are often empty. */
+- (CGFloat)tableView:(UITableView *)v heightForHeaderInSection:(NSInteger)s{return [self rows:s].count?UITableViewAutomaticDimension:CGFLOAT_MIN;}
+- (CGFloat)tableView:(UITableView *)v heightForFooterInSection:(NSInteger)s{return [self rows:s].count?UITableViewAutomaticDimension:CGFLOAT_MIN;}
+- (NSString *)tableView:(UITableView *)v titleForHeaderInSection:(NSInteger)s{return s==3?TIOText(@"flashDump.installer.title"):nil;}
+- (NSString *)tableView:(UITableView *)v titleForFooterInSection:(NSInteger)s{return s==3?TIOText(@"flashDump.installer.footer"):s==0?TIOText(@"flashDump.footer"):s==1&&[self rows:1].count?TIOText(@"flashDump.personal.footer"):s==2&&[self rows:2].count?TIOText(@"flashDump.share.footer"):nil;}
 - (UITableViewCell *)tableView:(UITableView *)v cellForRowAtIndexPath:(NSIndexPath *)p{
- NSString *k=[self rows:p.section][(NSUInteger)p.row];TIOFlashDump *d=Dump();UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:k];c.accessibilityIdentifier=[@"flash-dump-" stringByAppendingString:[k isEqual:@"stop"]||[k isEqual:@"switchOn"]?@"run":k];   /* one place in the table, three actions */
+ NSString *k=[self rows:p.section][(NSUInteger)p.row];TIOFlashDump *d=Dump();UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:k];c.accessibilityIdentifier=[@"flash-dump-" stringByAppendingString:[k isEqual:@"stop"]||[k isEqual:@"switchOn"]?@"run":[k isEqual:@"installer-stop"]?@"installer-read":k];   /* one place in the table, three actions, and for the mark two */
+ if([k isEqual:@"installer"]){TIOKitValueRow(c,TIOText(@"flashDump.installer"),MarkWord(Mark().inUse));TIOKitRowSetDetail(c,MarkDetail(Mark()));c.accessoryType=UITableViewCellAccessoryNone;c.selectionStyle=UITableViewCellSelectionStyleNone;return c;}
+ if([k isEqual:@"installer-read"]){NSString *no=[Mark().reader refusal];if(no)Refused(c,TIOText(@"flashDump.installer.read"),no);else TIOKitActionRow(c,TIOText(@"flashDump.installer.read"));return c;}
  if([k isEqual:@"status"]||[k isEqual:@"backup"]){
   BOOL status=[k isEqual:@"status"];TIOKitValueRow(c,TIOText(status?@"flashDump.status":@"flashDump.backup"),status?StateWord(d):TIOText(d.backupDone?@"flashDump.backup.read":@"flashDump.backup.notRead"));
   TIOKitRowSetDetail(c,status?StateDetail(d):d.backupDone&&!d.otherFirmware?TIOText(@"flashDump.backup.check"):nil);c.accessoryType=UITableViewCellAccessoryNone;c.selectionStyle=UITableViewCellSelectionStyleNone;return c;
@@ -129,7 +163,7 @@ static void Refused(UITableViewCell *c,NSString *title,NSString *key){
  if([k isEqual:@"again"]){NSString *no=[d refusalForNewCopy];if(no)Refused(c,TIOText(@"flashDump.again"),no);else TIOKitDestructiveRow(c,TIOText(@"flashDump.again"));return c;}
  if([k isEqual:@"delete"]){TIOKitDestructiveRow(c,TIOText(@"flashDump.delete"));return c;}
  if([k isEqual:@"share"]){TIOKitActionRow(c,TIOText(@"flashDump.share"));return c;}
- if([k isEqual:@"stop"]){TIOKitActionRow(c,TIOText(@"flashDump.stop"));return c;}
+ if([k isEqual:@"stop"]||[k isEqual:@"installer-stop"]){TIOKitActionRow(c,TIOText(@"flashDump.stop"));return c;}
  if([k isEqual:@"switchOn"]){TIOKitActionRow(c,TIOText(@"flashDump.switchOn"));return c;}
  NSString *title=TIOText([k isEqual:@"personal"]?@"flashDump.personal":d.started&&!d.finished?@"flashDump.resume":@"flashDump.start"),*no=[k isEqual:@"run"]&&d.finished&&d.otherFirmware?@"flashDump.problem.changed":[k isEqual:@"run"]&&d.finished&&!d.unstable?@"flashDump.state.finished":[d refusalWithPersonal:[k isEqual:@"personal"]];
  if(no)Refused(c,title,no);else TIOKitActionRow(c,title);
@@ -150,6 +184,8 @@ static void Refused(UITableViewCell *c,NSString *title,NSString *key){
   [Dump() noteGlasses];if(!Changed(Dump())||[Dump() refusalForNewCopy]){[weak refresh];return;}
   if([Dump() deleteDump])(void)[Dump() startWithPersonal:NO];});return;}
  if([k isEqual:@"stop"]){[d cancel];return;}
+ if([k isEqual:@"installer-read"]){if(![Mark() read])[self refresh];return;}
+ if([k isEqual:@"installer-stop"]){[Mark().reader cancel];return;}
  if([k isEqual:@"switchOn"]){TIOConfirm(self,TIOText(@"flashDump.switchOn.title"),TIOText(@"flashDump.switchOn.message"),TIOText(@"flashDump.switchOn"),NO,^{[Dump() switchOn];});return;}
  BOOL personal=[k isEqual:@"personal"];
  if((!personal&&!([k isEqual:@"run"]))||(!personal&&d.finished&&!d.unstable))return;
@@ -163,8 +199,9 @@ static void Refused(UITableViewCell *c,NSString *title,NSString *key){
 UIViewController *TIOFlashDumpController(void){return [[TIOFlashDumpPage alloc]initWithStyle:UITableViewStyleInsetGrouped];}
 #if TIO_UI_PREVIEW
 extern TIOFlashDump *TIOFlashCopyFixture(NSString *name);   /* preview/FlashCopyFixtures.m */
+extern TIOInstallerMark *TIOInstallerMarkFixture(NSString *name);
 UIViewController *TIOFlashDumpPreviewController(NSString *fixture){
- Canned=TIOFlashCopyFixture(fixture);Canned.changed=^{[NSNotificationCenter.defaultCenter postNotificationName:DumpChanged object:nil];};
+ Canned=TIOFlashCopyFixture(fixture);CannedMark=TIOInstallerMarkFixture(fixture);Pair(Canned,CannedMark);Canned.changed=CannedMark.reader.changed=^{[NSNotificationCenter.defaultCenter postNotificationName:DumpChanged object:nil];};
  return TIOFlashDumpController();
 }
 #endif
