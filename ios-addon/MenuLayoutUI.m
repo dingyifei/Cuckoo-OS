@@ -7,6 +7,7 @@
 #import "ResearchUI.h"
 #import "TIODesign.h"
 #import "MenuLens.h"
+#import "MenuPicture.h"
 #import "TDPhoneBridge.h"
 #import "TDPhoneRun.h"
 #import "AppPresence.h"
@@ -32,22 +33,23 @@ static TIOMenuLayoutLink *Link(void){
 }
 static TIOTileLayoutLink *TileLink(void);
 BOOL TIOMenuLayoutConsume(NSDictionary *e){return [Link() consume:e]||[TileLink() consume:e];}
-static NSString *TileName(NSUInteger tile);
 /* The phone-side picture of the glasses menu (docs/design-system PhoneMenuLayout, LensMenuCarousel and LensMenuGrid2, 540 x 220
  * glasses pixels): clock and battery, the icons of the chosen layout drawn from the real outlines, the focused name and the
- * carousel status line. Always lens-black with lens-* greens, whatever the phone's appearance. It is a surrogate drawn with
- * the system font, not a firmware render, and says so to VoiceOver. */
+ * carousel status line; for the carousel of 1.0.7.22 only one icon and its name. MenuPicture.h picks the tiles and their names. Always
+ * lens-black with lens-* greens, whatever the phone's appearance. It is a surrogate drawn with the system font, not a firmware render, and
+ * says so to VoiceOver. */
 @interface TIOMenuLensView:UIView
 @property(nonatomic) TIOMenuLensLayout layout;
+@property(nonatomic) BOOL single; /* only the focused tile and its name */
 @property(nonatomic,copy) NSArray<NSNumber *> *visible; /* tile ids in menu order */
 @property(nonatomic) NSUInteger focus; /* index into visible */
 @property(nonatomic,copy) NSString *name,*status;
 @end
 @implementation TIOMenuLensView
 - (instancetype)initWithFrame:(CGRect)frame{self=[super initWithFrame:frame];self.contentMode=UIViewContentModeRedraw;return self;}
-- (void)setLayout:(TIOMenuLensLayout)layout visible:(NSArray<NSNumber *> *)visible focus:(NSUInteger)focus name:(NSString *)name status:(NSString *)status{
- if(_layout==layout&&_focus==focus&&[_visible isEqual:visible]&&[_name isEqual:name]&&[_status isEqual:status])return;
- _layout=layout;_visible=[visible copy];_focus=focus;_name=[name copy];_status=[status copy];[self setNeedsDisplay];
+- (void)setLayout:(TIOMenuLensLayout)layout single:(BOOL)single visible:(NSArray<NSNumber *> *)visible focus:(NSUInteger)focus name:(NSString *)name status:(NSString *)status{
+ if(_layout==layout&&_single==single&&_focus==focus&&[_visible isEqual:visible]&&[_name isEqual:name]&&[_status isEqual:status])return;
+ _layout=layout;_single=single;_visible=[visible copy];_focus=focus;_name=[name copy];_status=[status copy];[self setNeedsDisplay];
 }
 static void LensText(NSString *text,UIFont *font,UIColor *color,CGFloat x,CGFloat width,CGFloat baseline,CGFloat s,NSTextAlignment alignment){
  if(!text.length)return;
@@ -59,15 +61,19 @@ static void LensText(NSString *text,UIFont *font,UIColor *color,CGFloat x,CGFloa
  UIColor *ink[3]={TIODesignColor(TIODesignColorLensFull),TIODesignColor(TIODesignColorLensMid),TIODesignColor(TIODesignColorLensTrack)};
  UIColor *mid=ink[TIOMenuLensInkMid],*high=TIODesignColor(TIODesignColorLensHigh),*full=ink[TIOMenuLensInkFull];
  CGContextRef g=UIGraphicsGetCurrentContext();
- /* Band T: clock at the left of the core, battery at the right. */
- LensText(@"10:00",TIODesignLensFont(TIOLensMinSize,s,UIFontWeightRegular),mid,TIOLensCoreXStart,120,TIOMenuLensClockBaseline(),s,NSTextAlignmentLeft);
- CGContextSaveGState(g);[mid setStroke];[mid setFill];
- UIBezierPath *body=[UIBezierPath bezierPathWithRoundedRect:CGRectMake(471*s,25*s,22*s,10*s) cornerRadius:TIORadiusXS*s];body.lineWidth=2*s;[body stroke];
- UIRectFill(CGRectMake(473*s,27*s,15*s,6*s));CGContextRestoreGState(g);
+ if(!self.single){
+  /* Band T: clock at the left of the core, battery at the right. */
+  LensText(@"10:00",TIODesignLensFont(TIOLensMinSize,s,UIFontWeightRegular),mid,TIOLensCoreXStart,120,TIOMenuLensClockBaseline(),s,NSTextAlignmentLeft);
+  CGContextSaveGState(g);[mid setStroke];[mid setFill];
+  UIBezierPath *body=[UIBezierPath bezierPathWithRoundedRect:CGRectMake(471*s,25*s,22*s,10*s) cornerRadius:TIORadiusXS*s];body.lineWidth=2*s;[body stroke];
+  UIRectFill(CGRectMake(473*s,27*s,15*s,6*s));CGContextRestoreGState(g);
+ }
  /* Icons: the 48 x 48 outline scaled to the slot, 2.6 stroke, round caps and joins, no fill. */
  uint8_t tiles[TIOMenuLensSlotMax];NSUInteger count=MIN(self.visible.count,(NSUInteger)TIOMenuLensSlotMax);
  for(NSUInteger i=0;i<count;i++)tiles[i]=(uint8_t)self.visible[i].unsignedIntegerValue;
- TIOMenuLensSlot slots[TIOMenuLensSlotMax];NSUInteger n=TIOMenuLensSlots(self.layout,tiles,count,self.focus,slots);
+ TIOMenuLensSlot slots[TIOMenuLensSlotMax];NSUInteger n=0;
+ if(!self.single)n=TIOMenuLensSlots(self.layout,tiles,count,self.focus,slots);
+ else if(self.focus<count){slots[0]=TIOMenuLensSingleSlot(tiles[self.focus]);n=1;}
  for(NSUInteger i=0;i<n;i++){
   CGPathRef path=TIOMenuLensIconPath(slots[i].tile);if(!path)continue;
   CGContextSaveGState(g);
@@ -75,6 +81,7 @@ static void LensText(NSString *text,UIFont *font,UIColor *color,CGFloat x,CGFloa
   CGContextSetStrokeColorWithColor(g,ink[slots[i].ink].CGColor);CGContextSetLineWidth(g,TIOMenuLensIconStroke);CGContextSetLineCap(g,kCGLineCapRound);CGContextSetLineJoin(g,kCGLineJoinRound);
   CGContextAddPath(g,path);CGContextStrokePath(g);CGContextRestoreGState(g);
  }
+ if(self.single){LensText(self.name,TIODesignLensFont(TIOLensMinSize,s,UIFontWeightRegular),full,TIOLensCoreXStart,TIOLensCoreXEnd-TIOLensCoreXStart,TIOMenuLensSingleNameBaseline(),s,NSTextAlignmentCenter);return;}
  /* Name (24 px) and, in the carousel, the focused app's status (16 px) under its icon, both centred on the core. */
  LensText(self.name,TIODesignLensFont(TIOLensTitleSize,s,UIFontWeightMedium),full,TIOLensCoreXStart,TIOLensCoreXEnd-TIOLensCoreXStart,TIOMenuLensNameBaseline(self.layout),s,NSTextAlignmentCenter);
  if(self.layout==TIOMenuLensCarousel)LensText(self.status,TIODesignLensFont(TIOLensMinSize,s,UIFontWeightRegular),high,TIOLensCoreXStart,TIOLensCoreXEnd-TIOLensCoreXStart,TIOMenuLensStatusBaseline(),s,NSTextAlignmentCenter);
@@ -131,6 +138,7 @@ typedef NS_ENUM(NSUInteger,TIOMenuLayoutSave){TIOMenuLayoutSaveNone,TIOMenuLayou
 @property(nonatomic,strong) TIOMenuLayoutLink *link;
 @property(nonatomic,strong) TIOTileLayoutLink *tileLink;
 @property(nonatomic) BOOL tilesVisible,readingTiles,tilesWanted; /* this page is visible, owns the display-only read, and has one still to start, respectively */
+@property(nonatomic) BOOL tilesAnswered; /* the glasses answered this page's last tile question and the link has not dropped since: only then does the tile link tell which tiles they have */
 @property(nonatomic,copy) NSString *(^firmware)(void); /* firmware label of the last status sample, nil when none */
 @property(nonatomic,copy) BOOL(^refreshCaps)(void); /* asks the glasses for a status sample; NO when none can be asked for now */
 @property(nonatomic,copy) uint32_t(^detent)(void); /* the D of the last fresh status sample (TDGlassesDetent), 0 when unknown */
@@ -190,8 +198,11 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
  TIOAttachInfo(self,TIOText(@"hub.row.menuLayout"),[self infoText]);
  /* A real background cancels the reads (Link and TileLink); refresh only if this page is back on screen. */
  self.presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:nil back:^{typeof(self) s=weak;if(s.tilesVisible&&s.view.window)[s refresh];}];
+ [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(linkChanged) name:TIOProtocolLinkDidChangeNotification object:nil];
  [self render];[self configureWheel];
 }
+/* An update restarts the glasses: an answer from before the link dropped says nothing about the next one (as in GlassesVersion.m). Nothing is asked here. */
+- (void)linkChanged{if(TIOProtocolLinkState()==TIOProtocolLinkUp)return;self.tilesAnswered=NO;[self render];}
 - (void)viewWillAppear:(BOOL)animated{
  [super viewWillAppear:animated];self.away=NO;[self refresh];
  __weak typeof(self) w=self;[self.poll invalidate];self.poll=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){[w tick];}];
@@ -226,7 +237,7 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
  TIOTileLayoutLink *link=self.tileLink;if(!self.tilesWanted||!self.tilesVisible||!link||link.busy||self.link.busy)return;
  self.tilesWanted=NO;self.readingTiles=YES;__weak typeof(self) weak=self;
  [link queryForDisplay:^{
-  typeof(self) s=weak;if(!s.readingTiles)return;s.readingTiles=NO;
+  typeof(self) s=weak;if(!s.readingTiles)return;s.readingTiles=NO;s.tilesAnswered=s.tileLink.answered;
   if(!s.tilesVisible)return;
   [s render];[s.tableView reloadSections:[NSIndexSet indexSetWithIndex:SectionTiles] withRowAnimation:UITableViewRowAnimationNone];
  }];
@@ -264,7 +275,7 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
  * page's (i). */
 - (NSString *)footer{return self.link.glassesReportTMG8Caps||![self firmwareKnown]?nil:TIOText(@"menu.layout.carouselNeedsFirmware");}
 - (NSString *)layoutName:(NSUInteger)rows{return TIOText(rows==TIOMenuLensCarousel?@"tmg8.layout.seg.carousel":rows==TIOMenuLensRows2?@"tmg8.layout.seg.rows2":@"tmg8.layout.seg.rows3");}
-- (NSString *)infoText{return [@[TIOText(TIOGlassesTextKey(@"menu.info.layout",self.drawnSystem)),TIOText(TIOGlassesTextKey(@"menu.info.wheel",self.drawnSystem)),TIOText(@"menu.info.tiles")] componentsJoinedByString:@"\n\n"];}
+- (NSString *)infoText{return [@[TIOText(TIOGlassesTextKey(@"menu.info.layout",self.drawnSystem)),TIOText(TIOGlassesTextKey(@"menu.info.wheel",self.drawnSystem)),TIOText(@"menu.info.tiles"),TIOText(/*i18n:id*/@"menu.info.picture")] componentsJoinedByString:@"\n\n"];}
 /* The glasses' version can become known, or lapse, with the page open: its texts follow. Not under a finger on the stepper. */
 - (void)followSystem{
  TIOGlassesSystem system=self.system();if(system==self.drawnSystem||self.stepper.tracking)return;
@@ -281,22 +292,13 @@ static NSString *PerTurn(double detent,TIOGlassesSystem system){return detent>0?
  [self.segments setEnabled:tmg8 forSegmentAtIndex:0];[self.segments setEnabled:YES forSegmentAtIndex:1];[self.segments setEnabled:YES forSegmentAtIndex:2];
  self.segments.enabled=!self.link.busy;
  if(self.segments.selectedSegmentIndex!=(NSInteger)self.pick-1)self.segments.selectedSegmentIndex=(NSInteger)self.pick-1;
- uint8_t vis[13];NSMutableArray<NSNumber *> *visible=[NSMutableArray new];TIOTileLayoutLink *link=self.tileLink;
- NSArray<NSNumber *> *tiles=link.tiles;BOOL read=tiles.count==TIO_TILE_OURS;NSUInteger hidden=read?link.hidden:0;
- const TIOTileModel *model=(read?TIOTileModelFor((unsigned)link.model):NULL)?:&TIOTileModelV1; /* no reply: built-in picture */
- for(unsigned stock=0;stock<model->stock;stock++){
-  unsigned picture=TIOTilePicture(model->version,stock);if(picture==TIO_TILE_NO_PICTURE)continue;
-  vis[visible.count]=(uint8_t)picture;[visible addObject:@(picture)];
- }
- for(unsigned i=0;i<TIO_TILE_OURS;i++){
-  unsigned k=read?tiles[i].unsignedIntValue:i;if(k>=TIO_TILE_OURS||(hidden&(1u<<k)))continue;
-  unsigned picture=TIOTilePicture(model->version,model->stock+k);if(picture==TIO_TILE_NO_PICTURE)continue;
-  vis[visible.count]=(uint8_t)picture;[visible addObject:@(picture)];
- }
- NSUInteger focus=0;for(NSUInteger i=0;i<visible.count;i++)if(vis[i]==9)focus=i; /* Music is the focused entry, as on the board */
- NSUInteger tile=visible.count?vis[focus]:9;
- [self.lens setLayout:(TIOMenuLensLayout)self.pick visible:visible focus:focus name:TileName(tile) status:tile==9?TIOText(@"tmg8.layout.preview.status"):@""];
- TIODesignStyleLensPreview(self.lens,[NSString stringWithFormat:TIOText(@"tmg8.layout.preview.a11y"),[self layoutName:self.pick],TileName(tile)]);
+ /* The tiles: by the tile version the glasses answered with on this visit and this connection, or by their Strix OS as RayNeo read it; with neither, empty squares. */
+ TIOTileLayoutLink *link=self.tileLink;NSUInteger model=self.tilesAnswered?link.model:0;TIOMenuList list=TIOMenuListFor(self.system(),model);
+ NSArray<NSNumber *> *visible=TIOMenuPictureTiles(list,model,link.tiles,link.hidden);
+ NSUInteger focus=TIOMenuPictureFocus(visible),tile=visible[focus].unsignedIntegerValue;NSString *name=TIOText(TIOMenuTileKey(tile,list));
+ [self.lens setLayout:(TIOMenuLensLayout)self.pick single:TIOMenuPictureSingle(list,self.pick) visible:visible focus:focus name:name status:TIOMenuPictureHasStatus(list,self.pick,tile)?TIOText(@"tmg8.layout.preview.status"):@""];
+ NSString *layoutName=[self layoutName:self.pick];
+ TIODesignStyleLensPreview(self.lens,list==TIOMenuListUnknown?MenuFormat(/*i18n:id*/@"menu.picture.unknown.a11y",layoutName):[NSString stringWithFormat:TIOText(@"tmg8.layout.preview.a11y"),layoutName,name]);
  /* The footer comes and goes with the caps bit: the section is drawn again only when its words change. */
  NSString *footer=[self footer];
  if(!(footer==self.drawnFooter||[footer isEqual:self.drawnFooter])&&self.tableView.window)[UIView performWithoutAnimation:^{[self.tableView reloadSections:[NSIndexSet indexSetWithIndex:SectionLayout] withRowAnimation:UITableViewRowAnimationNone];}];
@@ -429,7 +431,6 @@ static TIOTileLayoutLink *TileLink(void){
  } clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *data){return TileMenuSend(data);}];
  static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:^{[link cancel];} back:nil];});return link;   /* as Link() */
 }
-static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4.tile.0",@"tmg4.tile.1",@"tmg4.tile.2",@"tmg4.tile.3",@"tmg4.tile.4",@"tmg4.tile.5",@"tmg4.tile.6",@"tmg4.tile.7",@"tmg4.tile.8",@"tmg4.tile.9",@"tmg4.tile.10",@"tmg4.tile.11",@"tmg4.tile.12"};return tile<13?TIOText(keys[tile]):@"";}
 @interface TIOTileEditor:UITableViewController<TIOLeaveGuard>
 @property(nonatomic,strong) TIOTileLayoutLink *link;
 @property(nonatomic,strong) NSMutableArray<NSNumber *> *draft;
@@ -512,6 +513,8 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t{(void)t;return 3;}
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s{(void)t;return s==0?(NSInteger)[self stockPictures].count:s==1?TIO_TILE_OURS:3;}
+/* The glasses' own names once they are known to run 1.0.7.22, else the older ones. */
+- (NSString *)tileName:(NSUInteger)picture{return TIOText(TIOMenuTileKey(picture,TIOMenuListFor(TIOGlassesSystemNow(),self.link.model)));}
 /* The fixed tiles of the version the glasses answered with, less the one the phone has no name for (1.0.6.11's fifth). Empty until they answer. */
 - (NSArray<NSNumber *> *)stockPictures{
  NSMutableArray<NSNumber *> *all=[NSMutableArray new];
@@ -525,9 +528,9 @@ static NSString *TileName(NSUInteger tile){static NSString *const keys[]={@"tmg4
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s{(void)t;return s==1?TIOText(@"tmg4.tiles.instructions"):s==2?TIOTileReadNote(self.link.note,self.kept&&[self hasReadTiles]):nil;}
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
  (void)t;UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];TIOStyleResearchCell(c);c.textLabel.numberOfLines=0;c.detailTextLabel.numberOfLines=0;
- if(p.section==0){NSArray<NSNumber *> *stock=[self stockPictures];c.textLabel.text=p.row<(NSInteger)stock.count?TileName(stock[p.row].unsignedIntegerValue):nil;c.detailTextLabel.text=TIOText(@"tmg4.tiles.fixed");c.selectionStyle=UITableViewCellSelectionStyleNone;}
+ if(p.section==0){NSArray<NSNumber *> *stock=[self stockPictures];c.textLabel.text=p.row<(NSInteger)stock.count?[self tileName:stock[p.row].unsignedIntegerValue]:nil;c.detailTextLabel.text=TIOText(@"tmg4.tiles.fixed");c.selectionStyle=UITableViewCellSelectionStyleNone;}
  else if(p.section==1){BOOL showDraft=self.edited||[self hasReadTiles],editable=[self canChangeTiles];NSUInteger k=showDraft?self.draft[p.row].unsignedIntegerValue:(NSUInteger)p.row;
-  c.textLabel.text=TileName(7+k);c.showsReorderControl=editable;c.selectionStyle=UITableViewCellSelectionStyleNone;
+  c.textLabel.text=[self tileName:7+k];c.showsReorderControl=editable;c.selectionStyle=UITableViewCellSelectionStyleNone;
   if(k==TIO_TILE_CAMERA){c.detailTextLabel.text=TIOText(@"tmg4.tiles.camera");c.accessoryType=UITableViewCellAccessoryCheckmark;c.editingAccessoryType=UITableViewCellAccessoryCheckmark;}
   else{UISwitch *toggle=[UISwitch new];toggle.tag=k;toggle.on=!showDraft||!(self.hidden&(1u<<k));toggle.onTintColor=TIODesignColor(TIODesignColorAccentFill);toggle.accessibilityLabel=c.textLabel.text;toggle.enabled=editable;[toggle addTarget:self action:@selector(visibility:) forControlEvents:UIControlEventValueChanged];c.accessoryView=toggle;c.editingAccessoryView=toggle;}
  }else{[self styleAction:c row:p.row];}
