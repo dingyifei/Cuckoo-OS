@@ -230,6 +230,18 @@ def main():
         last = struct.unpack('<II', Image(far).files['/nuttx_ap.bin'][1])[0] * BLOCK // PAGE
         expect(0, 'nuttx_ap.bin: equal', far)
         expect(3, 'nuttx_ap.bin: unreadable pages', lose(far, last), lost=[last])
+        # A part whose row does not count its unreadable pages: the older state would pass for the present one. No count is not "none".
+        def uncounted(*keys, **kw):
+            def change(m):
+                for k in keys:
+                    m['segments']['6:0'].pop(k)
+                m['segments']['6:0'].update(kw)
+            return change
+        for image in (whole, lose(relog(data, log([tags, gone])), 1), build({}), build(without('nuttx_bth.bin'))):
+            for change in (uncounted('lost', 'lostPages'), uncounted('lost'), uncounted('lostPages'), uncounted(lost=None), uncounted(lostPages=None), uncounted(lost='0'),
+                           uncounted(lost=-1), uncounted(lost=False), uncounted(lostPages=['1']), uncounted(lostPages=[1]), uncounted(lost=1.0, lostPages=[1])):
+                expect(3, 'how many pages could not be read in the part of region 6 at 0x0', image, edit=change)
+        expect(0, 'nuttx_ap.bin: equal', whole, edit=lambda m: m['segments']['1:0'].pop('lost', None))   # other regions are not judged
         expect(3, 'no part at 0x200000', whole, drop=0x200000)
         expect(3, 'not the one the phone received', whole, change=0x200010)
         expect(3, 'cannot be read', flip(whole, 40))

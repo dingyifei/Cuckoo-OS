@@ -9,7 +9,8 @@ keep there (BurnMode 1 and 2) with the ZIP by SHA-256. One of four results, also
   2 ABSENT      the partition is readable and holds no backup (or was never written)
   3 READ ERROR  the dump does not show it: region 6 is missing or damaged, an unreadable page lies where it matters, the
                 file list and the parts of region 6 are of different firmware, the manifest does not name the firmware of
-                the copy and of every part, or the phone found that the glasses' backup changed after the copy began
+                the copy and of every part, or does not count the unreadable pages of each part of region 6, or the phone
+                found that the glasses' backup changed after the copy began
 There is no result, and the backup was not judged, with
   4             wrong arguments, or --help
   5             a ZIP that is missing, damaged, or not what its own OtaFileInfo.json says
@@ -112,12 +113,15 @@ def load(folder):
     if len(image) != BYTES:
         return 'region 6 has %d of %d bytes' % (len(image), BYTES)
     have, lost = {}, set()
+    number = lambda v: type(v) is int and v >= 0
     for r in rows:
         if r.get('state') == 'ok':
+            if not number(r.get('lost')) or not isinstance(r.get('lostPages'), list) or not all(map(number, r['lostPages'])) or len(r['lostPages']) > r['lost']:
+                return 'the manifest does not say how many pages could not be read in the part of region 6 at %s' % (hex(r['offset']) if number(r.get('offset')) else '?')
             have[r['offset']] = r
-            if r.get('lost', 0) > len(r.get('lostPages', [])):     # the glasses name the first eight only
+            if r['lost'] > len(r['lostPages']):                      # the glasses name the first eight only
                 lost.update(range(r['offset'] // 2048, (r['offset'] + r['length']) // 2048))
-            lost.update(r.get('lostPages', []))
+            lost.update(r['lostPages'])
     for at in range(0, BYTES, SEGMENT):
         n = min(SEGMENT, BYTES - at)
         if at not in have or have[at]['length'] != n:
