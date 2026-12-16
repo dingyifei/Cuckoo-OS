@@ -13,6 +13,7 @@
 #import "InstallerCheck.h"
 #import "TDPhoneBridge.h"
 #import "TDPhoneReply.h"
+#import "GlassesVersion.h"
 #define TIOFlashDumpIsReply HookTestFlashDumpIsReply
 #define TIOFlashDumpConsume HookTestFlashDumpConsume
 #define TIOFlashDumpOwnsFile HookTestFlashDumpOwnsFile
@@ -48,6 +49,7 @@ static NSString *(^Gate)(NSString *);void TIOOTAFlashSetInstallerCheck(NSString 
 void TIOMenuLayoutSetCapsSource(uint32_t(^caps)(void)){(void)caps;}
 void TIOMediaSetCapsSource(uint32_t(^caps)(double),BOOL(^refresh)(void)){(void)caps;(void)refresh;}
 void TIOLanguageFlagSync(void){}
+TIOGlassesSystem TIOGlassesSystemNow(void){return TIOGlassesSystemOld;} NSString *TIOGlassesTextKey(NSString *key,TIOGlassesSystem system){(void)system;return key;}
 void TIONotice(UIViewController *h,NSString *t,NSString *m){(void)h;(void)t;(void)m;}
 void TIOAttachInfo(UIViewController *vc,NSString *title,NSString *body){(void)vc;(void)title;(void)body;}
 
@@ -101,7 +103,7 @@ int main(void){@autoreleasepool{
  Class bridge=objc_allocateClassPair(NSObject.class,"rayneo_venus_sdk_plugin.RayneoNetPluginBridge",0),engine=objc_allocateClassPair(NSObject.class,"FlutterEngine",0);
  class_addMethod(bridge,NSSelectorFromString(@"handleMethodCall:result:"),(IMP)Connection,"v@:@@");class_addMethod(engine,NSSelectorFromString(@"sendOnChannel:message:binaryReply:"),(IMP)EngineSend,"v@:@@@");
  objc_registerClassPair(bridge);objc_registerClassPair(engine);CHECK(TIOInstallGlassesChannelHook());Bridge=[bridge new];Engine=[engine new];
- Receive(LinkEvent(YES));StockCall(20);CHECK(Out.count==1&&[TIOProtocolDevice() isEqual:Peer]&&TIOProtocolLinkState()==TIOProtocolLinkUp&&!TIOProtocolPlugin());
+ Receive(LinkEvent(YES));StockCall(20);CHECK(Out.count==1&&!TIOProtocolDevice()&&[TIOProtocolConnectedDevice() isEqual:Peer]&&TIOProtocolLinkState()==TIOProtocolLinkUp&&!TIOProtocolPlugin(TIOFeature_flashCopy));   // connected, not known yet
  [Out removeAllObjects];[Kinds removeAllObjects];CHECK(Gate&&Gate(Peer));
 
  // 1. No tap yet: nothing goes out, also when the page looks, and nothing that comes in is taken.
@@ -110,7 +112,7 @@ int main(void){@autoreleasepool{
  // 2. The tap: the status question alone. The glasses' answer comes in through the hook, and the page's next look starts the reading.
  TIOInstallerCheckRead();Spin(0.05);TDCommand q={0};CHECK([Kinds isEqual:@[@"turbo-diagnostics.tdg"]]&&td_command_decode(Out[0].bytes,Out[0].length,&q)&&q.op==TDQ_STATUS);
  TIOInstallerCheckLook();CHECK(Out.count==1);IgnoresAll(9,1);
- Receive(Status(q));CHECK(ToDart.count==0&&(TDGlassesCaps()&TD_CAP_FLASH_DUMP)&&Out.count==1);
+ Receive(Status(q));CHECK(ToDart.count==0&&(TDGlassesCaps()&TD_CAP_FLASH_DUMP)&&Out.count==1&&TIOGlassesOpen());   // the tapped answer made them known
  TIOInstallerCheckLook();CHECK(Out.count==2&&Request(1).op==TDD_OP_HELLO&&TIOInstallerCheckStand()==TIOInstallerStandReading);
 
  // 3. The reading: the greeting, a row for each region, the record. In between an answer to another request or from another session.
