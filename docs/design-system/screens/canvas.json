@@ -257,6 +257,14 @@
    "h": 2160,
    "title": "Glasses · Do Not Disturb · TMG25 (proposed)",
    "page": "glasses"
+  },
+  "LensTuner.dc.html": {
+   "x": 0,
+   "y": 4960,
+   "w": 1160,
+   "h": 2140,
+   "title": "Glasses · Tuner (proposed)",
+   "page": "glasses"
   }
  },
  "order": [
@@ -284,6 +292,7 @@
   "LensWake.dc.html",
   "LensLock.dc.html",
   "LensDnd.dc.html",
+  "LensTuner.dc.html",
   "LensReader.dc.html",
   "LensRide.dc.html",
   "LensEnglish.dc.html"
