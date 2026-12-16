@@ -52,7 +52,7 @@ typedef struct {
   uint8_t pre_passed;                  /* ... or was passed because ANCS was busy (counted once in cnt.pre_busy) */
   uint8_t pending;                     /* TMA_W_SUBSCRIBE or TMA_W_WRITE while our operation's completion is due; a stop keeps it */
   /* P4-resume (DESIGN-v2.2.md): a Service Changed pause keeps the EU and resumes with the two attribute writes on the same link.
-   * Per link, reset at disconnect: the phase the pause stopped (0: not paused, or a permanent stop), resumes since the last
+   * Per link, reset at disconnect: the phase the pause stopped (0: not paused, or stopped until the link drops), resumes since the last
    * READY (reset there too), whether one ran since READY (resumed_ready is counted once), and the last resume's tick. */
   uint8_t pause_from, resumes_run, resuming, link_resumed;
   uint32_t link_resume_ms;

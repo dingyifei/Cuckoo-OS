@@ -117,6 +117,10 @@ static void fail(TMAState *t, unsigned site, unsigned status) {
   tma_disable(t); t->deadline = 0;
 }
 
+/* Stop on this link only. A search that ended without a usable AMS service, or that stock refused, ends here without fail():
+ * it is the iPhone's answer or the link's state, not a fault of ours. STOPPED blocks the start check and, with no pause_from,
+ * the resume; the disconnect goes back to IDLE, and the next link searches again. No fail_site then: it means off for the
+ * boot, to the phone too. The counts are ams_absent (with pre_status) and discover_fails. */
 static void stop_link(TMAState *t) {
   t->phase = TMA_STOPPED; t->deadline = 0; set_stopped(t, true);
 }
@@ -194,7 +198,8 @@ void tma_on_disconnect(TMAState *t, const TMAStock *s, void *conn) {
  * - the AMS result itself ends our search: with status 0, start != 0 and end >= start we go on to SUBSCRIBE at once;
  * - the one completion before it is ours and is claimed (counted), while ANCS's byte +5 is 0 (ANCS then ignores every
  *   discover event, so nothing it acts on is taken). With +5 == 1 it is ambiguous: passed, and tma_after's busy rule
- *   stops AMS on this link. A non-zero status fails the search at once;
+ *   stops AMS on this link. A non-zero status fails the search at once, on this link only (stop_link). Test for
+ *   non-zero, never for one code: 1.0.7.22 maps APC1's status in the AP (0x10944470), so "not found" (APC1's 0x0a) is 1;
  * - no completion after our result is ever claimed: it belongs to ANCS (a Service Changed rediscovery), which would
  *   otherwise wait for it until the link drops. */
 static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, const uint8_t *uuid, uint16_t start, uint16_t end) {
@@ -206,7 +211,7 @@ static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
     t->claimed++; t->cnt.ams_results++;
     if (t->phase != TMA_SEARCH || t->result_seen) return TMA_CLAIM;   /* a second AMS group, or late after a stop: absorbed */
     t->result_seen = 1; t->deadline = 0; t->cnt.result_ms = s->now_ms(t->stock_ctx);
-    if (status || !start || end < start) { t->cnt.ams_absent++; fail(t, TMC_FAIL_SEARCH, status); stop_link(t); }
+    if (status || !start || end < start) { t->cnt.ams_absent++; stop_link(t); }
     else { t->start = start; t->end = end; next_op(t, s, TMA_SUBSCRIBE); }
     settle(t, s);
     return TMA_CLAIM;
@@ -227,9 +232,11 @@ static int discover(TMAState *t, const TMAStock *s, void *conn, uint8_t status, 
    * posts this completion from that one event. A status-0 completion with no result after it is that event with no AMS
    * group in it (APC1's lookup or malloc failed: count 0) or the AP's results malloc failing. So the search that then waits
    * overdue until disconnect holds no APC1 procedure that ANCS's Service Changed rediscovery could queue behind
-   * (DEVICE-RESULT-1 §1 and §7, CHECK-DEVICE-RESULT-1 §1, B1-TRACE §2-§3; REVIEW-DEVICE2 n1). */
+   * (DEVICE-RESULT-1 §1 and §7, CHECK-DEVICE-RESULT-1 §1, B1-TRACE §2-§3; REVIEW-DEVICE2 n1).
+   * A service missing from APC1's cache: 1.0.6.11 gave no callback at all and the search went overdue; 1.0.7.22 searches
+   * over the air (APC1 0x10cf1ed0) and ends with that search's status (0x10cf20aa), non-zero when the iPhone lists none. */
   t->pre_seen = 1; t->claimed++; t->cnt.pre_completions++; t->cnt.pre_status = status;   /* result_seen stays 0: status 0 is only counted */
-  if (status) { fail(t, TMC_FAIL_SEARCH, status); stop_link(t); settle(t, s); }   /* no result follows a failed search */
+  if (status) { t->cnt.ams_absent++; stop_link(t); settle(t, s); }   /* no result follows a failed search (AP 0x10944abe) */
   return TMA_CLAIM;
 }
 
@@ -381,7 +388,9 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
       t->cnt.start_fires++; t->cnt.searches++;
       t->search_issued = 1; t->result_seen = t->pre_seen = t->pre_passed = 0; t->start = t->end = 0; t->phase = TMA_SEARCH; arm(t, s);
       int r = s->discover(t->stock_ctx, conn, tma_ams_uuid);
-      if (r) { t->cnt.discover_fails++; fail(t, TMC_FAIL_DISCOVER_CALL, (unsigned)r & 0xffu); stop_link(t); }
+      /* Refused: no completion follows, so none is owed (search_issued 0). On 1.0.7.22 also when the link has just gone
+       * (AP 0x10944cec, APC1 0x10cf1e92); 1.0.6.11 hid that (0x1081a658). */
+      if (r) { t->cnt.discover_fails++; t->search_issued = 0; stop_link(t); }
     }
   }
   if (__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE) && t->phase != TMA_STOPPED &&

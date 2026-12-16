@@ -20,6 +20,7 @@ static int busy = 0;                   /* ANCS's byte +5 */
 static bool ams_present = true; static uint8_t our_status[8]; static unsigned our_ops;
 static unsigned ams_groups = 1;        /* AMS service groups in one search's answer */
 static uint8_t search_status;          /* the status of our search's completion (stock posts no result after a non-zero one) */
+static int discover_ret;               /* the search call's own return (non-zero: refused, no completion) */
 static uint32_t clock_ms;
 static void *deleted;                  /* the dispatcher drops events for a deleted conn (N5) */
 static unsigned gatt_calls, queued_search;
@@ -39,6 +40,7 @@ static Ev note(void *c, uint16_t h, const char *d, uint16_t n, bool ours) { Ev e
 /* ---- fake stock behind the core ---- */
 static uint8_t next_status(void) { return our_ops < 8 ? our_status[our_ops++] : 0; }
 static int f_discover(void *ctx, void *conn, const uint8_t *u) { (void)ctx; gatt_calls++; assert(!memcmp(u, tma_ams_uuid, 20));
+  if (discover_ret) return discover_ret;
   if (busy) queued_search++;                               /* would queue behind ANCS: C1 must make this impossible */
   /* Stock order (DEVICE-RESULT-1 §1-§2): the search's completion first, then one result per service group. Not found:
      no callback at all. */
@@ -130,7 +132,7 @@ static void publish(void *ctx) { (void)ctx; table = TMA_W_ALL; }
 static void flush(void) { assert(qh == qt); oracle(false); qh = qt = nlog = 0; }
 static void reset(void) {
   memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
-  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0; hold = have_held = preempt = false;
+  our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0; discover_ret = 0; hold = have_held = preempt = false;
   rc_find_ret = 0; rc_find_handle = RC; rc_finds = 0; rc_sub_status = rc_write_status = 0; rc_sub_ret = rc_write_ret = 0; rc_subs = rc_writes = 0; rc_last_cmd = 0xee;
   rc_hold = rc_have_held = false; busy_hook = pending_hook = NULL;
 }
@@ -147,6 +149,19 @@ static void track(void *c, int attr, const char *v) { char b[64]; b[0] = 2; b[1]
 static void disable_and_settle(void) { tma_disable(&st); push(wr_done(&conn_a, ANCS_CP, 0, false)); run(); }   /* LVGL disables; an ANCS write completion settles the words on the client thread */
 static void disconnect_now(void) { push(ev(EV_DISCONNECT, &conn_a)); run(); }
 static void disable_now(void) { tma_disable(&st); }
+
+/* After a search that failed on A: the link stays stopped with the feature on and every word ours, more ANCS completions on
+ * it start no search and no resume, and the next link searches again and reaches READY. */
+static void only_this_link(void) {
+  TMPSnapshot snap; bool stopped; unsigned calls = gatt_calls;
+  assert(!st.disabled && st.phase == TMA_STOPPED && !st.deadline && !st.cnt.fail_site && !st.cnt.off_reason && table == TMA_W_ALL);
+  clock_ms += 60000; tma_tick(&st, clock_ms); push(sub_done(&conn_a, ANCS_NS, 0, false)); push(wr_done(&conn_a, ANCS_CP, 0, false)); run();
+  assert(gatt_calls == calls && st.phase == TMA_STOPPED && !st.cnt.resumes && !st.cnt.overdue && tma_read(&st, &snap, &stopped) && stopped);
+  push(ev(EV_DISCONNECT, &conn_a)); run(); assert(table == TMA_W_ALL && st.phase == TMA_IDLE);
+  search_status = 0; discover_ret = 0; ams_present = true; ancs_connect(&conn_b);
+  assert(st.conn == &conn_b && st.phase == TMA_READY && st.cnt.searches == 2 && st.cnt.ready == 1 && !st.disabled);
+  assert(tma_read(&st, &snap, &stopped) && !stopped);
+}
 
 int main(void) {
   void *A = &conn_a, *B = &conn_b; TMPSnapshot snap; bool stopped;
@@ -383,14 +398,23 @@ int main(void) {
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); busy = -1; push(disc_done(A, false)); run(); busy = 0; oracle(false);
   assert(!st.cnt.pre_busy && !st.cnt.pre_completions && st.cnt.search_passed == 1);
-  // D4: the leading completion with a non-zero status fails the search at once (no 5 s wait), with its status.
-  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); search_status = 0x85; ancs_connect(A); oracle(false);
-  assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.fail_status == 0x85 && st.cnt.fail_phase == TMA_SEARCH);
-  assert(st.cnt.pre_completions == 1 && !st.cnt.ams_results && !st.deadline && st.cnt.find_status == 0xff && st.cnt.pre_status == 0x85 && !st.cnt.result_ms);
-  // The failed completion gives back at once every word nothing of ours can still arrive on: only discover (our search was
-  // issued) and disconnect stay ours, without waiting for the next passed event.
+  // D4 (port decision D39): the leading completion with a non-zero status fails the search at once, on this link only. 1 is
+  // what the AP of 1.0.7.22 makes of "not found"; 0x85 stands for any other status.
+  { static const uint8_t sts[2] = {1, 0x85};
+    for (unsigned k = 0; k < 2; k++) {
+      reset(); tma_count_init(&st); tma_install(&st, publish, NULL); search_status = sts[k]; ancs_connect(A); oracle(false);
+      assert(st.cnt.ams_absent == 1 && st.cnt.pre_completions == 1 && st.cnt.pre_status == sts[k] && !st.cnt.ams_results && st.cnt.find_status == 0xff && !st.cnt.result_ms);
+      only_this_link(); oracle(false); } }
+  // Switched off while the search is out: the failed completion gives back at once every word nothing of ours can still arrive
+  // on: only discover (our search was issued) and disconnect stay ours, without waiting for the next passed event.
   reset(); tma_install(&st, publish, NULL); search_status = 0x85; push(note(A, ANCS_NS, "d", 1, false)); run();
-  push(wr_done(A, ANCS_CP, 0, false)); step(); step(); assert(st.disabled && table == (TMA_W_DISCOVER | TMA_W_DISCONNECT)); run(); oracle(false);
+  push(wr_done(A, ANCS_CP, 0, false)); step(); assert(st.phase == TMA_SEARCH && table == TMA_W_ALL); tma_disable(&st);
+  step(); assert(table == (TMA_W_DISCOVER | TMA_W_DISCONNECT)); run(); oracle(false);
+  // D4b: the search call refused at once: the same, and no completion of ours is owed. ANCS's own next search, failed, is its own.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); discover_ret = 1; ancs_connect(A); oracle(false);
+  assert(st.cnt.discover_fails == 1 && !st.search_issued && !st.cnt.ams_absent && !st.cnt.pre_completions);
+  busy = 1; push(disc_done_status(A, 1, false)); run(); busy = 0; oracle(false); assert(!st.cnt.pre_busy && !st.cnt.stops && !st.claimed);
+  only_this_link(); oracle(false);
   // D5: two AMS groups in one answer: advance on the first, absorb the second.
   reset(); tma_install(&st, publish, NULL); ams_groups = 2; ancs_connect(A); oracle(false);
   assert(st.phase == TMA_READY && st.start == AMS_START && st.end == AMS_END && st.cnt.ams_results == 2 && st.cnt.pre_completions == 1);
@@ -398,17 +422,17 @@ int main(void) {
   reset(); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); push(disc_done(A, true)); push(disc_done(A, false)); run(); oracle(false);
   assert(st.cnt.pre_completions == 1 && st.phase == TMA_SEARCH && st.cnt.search_passed == 1);
-  // D7: an AMS result with an empty or reversed range is a failed search (ams_absent, TMC_FAIL_SEARCH), never a lookup.
+  // D7: an AMS result with an empty or reversed range is a failed search (ams_absent, this link only), never a lookup.
   for (int k = 0; k < 2; k++) {
     reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
     push(wr_done(A, ANCS_CP, 0, false)); run(); push(disc_done(A, true));
     push(disc_result(A, tma_ams_uuid, k ? AMS_END : 0, k ? AMS_START : 0, true)); run(); oracle(false);
-    assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.ams_absent == 1 && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.find_status == 0xff);
+    assert(st.cnt.ams_absent == 1 && st.cnt.find_status == 0xff); only_this_link(); oracle(false);
   }
-  // An AMS result with a non-zero status (stock forwards results with 0; defensive) is a failed search with that status.
+  // An AMS result with a non-zero status (stock forwards results with 0; defensive) is a failed search too.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "d", 1, false)); run(); ams_present = false;
   push(wr_done(A, ANCS_CP, 0, false)); run(); push(disc_done(A, true)); push(disc_result_status(A, 0x0a)); run(); oracle(false);
-  assert(st.cnt.ams_absent == 1 && st.cnt.fail_site == TMC_FAIL_SEARCH && st.cnt.fail_status == 0x0a && st.cnt.find_status == 0xff && st.phase == TMA_STOPPED);
+  assert(st.cnt.ams_absent == 1 && st.cnt.find_status == 0xff); only_this_link(); oracle(false);
   // D8: a second search after a reconnect claims its own leading completion (pre_seen goes back to 0 at the disconnect).
   reset(); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY && st.cnt.pre_completions == 1);
   push(ev(EV_DISCONNECT, A)); run(); ancs_connect(A); oracle(false);
@@ -684,7 +708,7 @@ int main(void) {
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4-resume, second link, not installed; SR1-SR8 the Service Changed resume in each phase, spacing, bound, boot cap on unready resumes, disconnect, refusals, a failed resume write, notify purity; S14 stop then disable with a write due, "
        "stopped across a reconnect; R1-R9 a late step, the search included, only marked overdue (DEVICE-RESULT-2); D1-D10 stock's completion-first search order: advance on the result, one leading "
-       "completion claimed, a busy one passed and counted once per search, failed and bad results, two groups, reconnect, another link; "
+       "completion claimed, a busy one passed and counted once per search, failed, refused and bad searches stop this link only, two groups, reconnect, another link; "
        "RC1-RC12 TMG25 Remote Command: looked up on the first start, subscribed once per link at READY, its list, write and subscribe completions "
        "claimed whatever their status and never passed, the write word kept while a write is in flight, misses, a refused subscribe, resume, disconnect, a disable or disconnect inside the control thread's run)");
   return 0;
