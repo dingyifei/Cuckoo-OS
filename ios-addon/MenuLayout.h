@@ -50,7 +50,8 @@ extern const double TIOKnobStepDeadlineSeconds; /* from apply to the end of the 
 @end
 
 // Same one-shot transaction ownership as row settings; no optimistic save. A read sends one QUERY per known tile model (versions 3, 2, 1:
-// tile_models.h); the glasses answer only their own, and that reply sets `model`. A SET goes out only in the model of the read that gave
+// tile_models.h); the glasses answer only their own, and that reply sets `model`. After 1.5 s of silence it asks once more, one version at a time.
+// With no answer at all (about 6 s) model is 0, tiles is nil and nothing can be saved: no version is assumed. A SET goes out only in the model of the read that gave
 // its grant. Our six tiles are module indexes 0..5 (Display, Navigation, Music, Focus, My Apps, Camera) in every model.
 @interface TIOTileLayoutLink:NSObject
 @property(nonatomic,readonly) BOOL busy,ready;

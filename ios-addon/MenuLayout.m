@@ -126,6 +126,9 @@ static const TIOTileModel *TileReply(NSDictionary *e,TIOTileReply *reply){
  NSData *wire=m[@"payload"];return TIOTileModelOfReply(wire.bytes,wire.length,reply);
 }
 BOOL TIOTileLayoutIsReply(NSDictionary *e){return TileReply(e,NULL)!=NULL;}
+/* A question or its answer can get lost. After TileSilence seconds without an answer a read asks once more, one version at a time, TileSpacing
+ * seconds apart, then gives up TileWait seconds after the last question. A SET is never repeated. */
+static const double TileSilence=1.5,TileSpacing=0.75,TileWait=3;
 @implementation TIOTileLayoutLink {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);double(^_clock)(void);BOOL(^_send)(NSData *);
  NSString *_peer,*_note;NSArray<NSNumber *> *_tiles;NSUInteger _hidden,_model,_epoch;uint32_t _request,_client,_token,_generation,_expectedGeneration;uint16_t _rank,_hideWire,_targetRank,_targetHide;uint8_t _op;
@@ -159,7 +162,26 @@ BOOL TIOTileLayoutIsReply(NSDictionary *e){return TileReply(e,NULL)!=NULL;}
   if(!sent){_token=0;[self finishTile:TIOText(@"tmg4.tiles.uncertain")];return;}
  }
  _sentAt=_clock();
- __weak typeof(self) weak=self;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy){s->_token=0;[s finishTile:TIOText(@"tmg4.tiles.uncertain")];}});
+ if(q.op==TIO_TILE_QUERY)[self after:TileSilence epoch:epoch run:^(TIOTileLayoutLink *s){[s askAgain:0 epoch:epoch];}];
+ else [self after:TileWait epoch:epoch run:^(TIOTileLayoutLink *s){s->_token=0;[s finishTile:TIOText(@"tmg4.tiles.uncertain")];}];
+}
+/* Runs only while the transaction of `epoch` is still waiting. */
+- (void)after:(double)seconds epoch:(NSUInteger)epoch run:(void(^)(TIOTileLayoutLink *))run{
+ __weak typeof(self) weak=self;
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(seconds*NSEC_PER_SEC)),dispatch_get_main_queue(),^{typeof(self) s=weak;if(s&&s->_epoch==epoch&&s.busy)run(s);});
+}
+/* The second round has its own request number: the glasses' newest answer replaces their grant, so a late answer to the first round must not be
+ * taken for it. Silence to the end leaves no grant and no version: nothing is assumed about the glasses and nothing can be saved. */
+- (void)askAgain:(NSUInteger)i epoch:(NSUInteger)epoch{
+ if(!_allowed()||![_peer isEqual:_peerNow()]){[self cancel];return;}
+ if(i==0){uint32_t last=_request;do _request=arc4random_uniform(UINT32_MAX-1)+1;while(_request==last);}
+ TIOTileCommand q={.op=TIO_TILE_QUERY,.request=_request,.client=_client};uint8_t wire[TIO_TILE_WIRE];
+ _sentAt=_clock();
+ BOOL sent=TIOTileModelProbe[i]->encode(&q,wire)&&_send([NSData dataWithBytes:wire length:sizeof wire]);
+ if(_epoch!=epoch||!self.busy)return; /* answered while sending */
+ if(!sent){_token=0;[self finishTile:TIOText(@"tmg4.tiles.uncertain")];return;}
+ if(i+1<sizeof TIOTileModelProbe/sizeof TIOTileModelProbe[0])[self after:TileSpacing epoch:epoch run:^(TIOTileLayoutLink *s){[s askAgain:i+1 epoch:epoch];}];
+ else [self after:TileWait epoch:epoch run:^(TIOTileLayoutLink *s){s->_token=0;s->_model=0;s->_tiles=nil;s->_hidden=0;[s finishTile:TIOText(@"tmg4.tiles.noAnswer")];}];
 }
 - (void)query:(void(^)(void))done{[self queryDisplayOnly:NO done:done];}
 - (void)queryForDisplay:(void(^)(void))done{[self queryDisplayOnly:YES done:done];}

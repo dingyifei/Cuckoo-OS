@@ -412,6 +412,103 @@ static void DisplayOnlyRead(void){
     assert(link.model==0&&!link.tiles&&link.hidden==0&&[link.note isEqual:TIOText(@"tmg4.tiles.canceled")]);
 }
 
+// Glasses that lose the first `lose` frames, on the real clock and run loop.
+static void Spin(double seconds){CFRunLoopRunInMode(kCFRunLoopDefaultMode,seconds,false);}
+static TIOTileLayoutLink *LossyLink(const TIOTileGlasses *g,void *state,NSMutableArray<NSData *> *frames,NSUInteger lose,NSMutableArray<NSDictionary *> *late){
+    __block __weak TIOTileLayoutLink *weak=nil;
+    double(^clock)(void)=^{return NSProcessInfo.processInfo.systemUptime;};
+    TIOTileLayoutLink *link=[[TIOTileLayoutLink alloc]initWithPeer:^{return @"one";} allowed:^BOOL{return YES;} clock:clock send:^BOOL(NSData *d){
+        [frames addObject:d];
+        uint8_t wire[TIO_TILE_WIRE];
+        if(frames.count<=lose&&!late)return YES;   // the question is lost
+        if(!g->answer(state,d.bytes,d.length,wire,(uint32_t)(clock()*1000),(uint32_t)(40+frames.count)))return YES;
+        NSDictionary *event=WireEvent([NSData dataWithBytes:wire length:sizeof wire],@"one");
+        if(frames.count<=lose){[late addObject:event];return YES;}   // the answer is late
+        dispatch_async(dispatch_get_main_queue(),^{[weak consume:event];});
+        return YES;
+    }];
+    weak=link;
+    return link;
+}
+static unsigned Version(NSData *frame){uint8_t raw[32];Unpack(frame,raw);return raw[4];}
+
+static void LostQuestions(void){
+    const TIOTileGlasses *const glasses[]={&TIOTileGlassesV1,&TIOTileGlassesV2,&TIOTileGlassesV3};
+    const uint8_t saved[TIO_TILE_OURS]={2,0,1,3,4,5};
+    NSArray<NSNumber *> *savedTiles=@[@2,@0,@1,@3,@4,@5];
+    NSMutableArray<TIOTileLayoutLink *> *links=[NSMutableArray new];
+    NSMutableArray<NSMutableArray<NSData *> *> *sent=[NSMutableArray new];
+    void *state[3],*lateState=TIOTileGlassesV2.make(),*quietState=TIOTileGlassesV3.make();
+    for(unsigned i=0;i<3;i++){
+        state[i]=glasses[i]->make();
+        assert(state[i]&&glasses[i]->preset(state[i],saved,0x02));
+        [sent addObject:[NSMutableArray new]];
+        [links addObject:LossyLink(glasses[i],state[i],sent[i],3,nil)];
+        [links[i] query:nil];
+    }
+    // Answers to the first round that arrive after the second round has started.
+    NSMutableArray<NSData *> *lateFrames=[NSMutableArray new];
+    NSMutableArray<NSDictionary *> *late=[NSMutableArray new];
+    TIOTileLayoutLink *lateLink=LossyLink(&TIOTileGlassesV2,lateState,lateFrames,3,late);
+    [lateLink query:nil];
+    // Glasses that stop answering after one good read, and a read cancelled in the second round.
+    assert(TIOTileGlassesV3.preset(quietState,saved,0x02));
+    NSMutableArray<NSData *> *quietFrames=[NSMutableArray new],*cancelFrames=[NSMutableArray new],*setFrames=[NSMutableArray new];
+    TIOTileLayoutLink *quiet=LossyLink(&TIOTileGlassesV3,quietState,quietFrames,NSUIntegerMax,nil);
+    TIOTileLayoutLink *cancelled=LossyLink(&TIOTileGlassesV3,quietState,cancelFrames,NSUIntegerMax,nil);
+    __block NSUInteger quietDone=0,cancelDone=0,setDone=0;
+    [quiet query:nil];
+    uint8_t good[TIO_TILE_WIRE];
+    assert(TIOTileGlassesV3.answer(quietState,quietFrames[0].bytes,quietFrames[0].length,good,1000,7));
+    assert([quiet consume:WireEvent([NSData dataWithBytes:good length:sizeof good],@"one")]&&quiet.ready&&quiet.model==3&&[quiet.tiles isEqual:savedTiles]);
+    [quietFrames removeAllObjects];
+    [quiet query:^{quietDone++;}];
+    [cancelled query:^{cancelDone++;}];
+    // A lost SET: asked once, never again.
+    TIOTileLayoutLink *set=CaptureFrames(setFrames);
+    TIOTileReply a=V3Read(set,setFrames);
+    assert([set consume:Event(&TIOTileGlassesV3,a,@"one")]&&set.ready);
+    [set saveTiles:savedTiles hidden:0x02 done:^{setDone++;}];
+    assert(setFrames.count==4);
+
+    Spin(1.0);
+    assert(quietFrames.count==3&&lateFrames.count==3);
+    Spin(0.8);
+    assert(quietFrames.count==4&&cancelFrames.count==4&&lateFrames.count==4&&late.count==1);
+    assert([lateLink consume:late[0]]&&lateLink.busy&&!lateLink.ready);
+    [cancelled cancel];
+    Spin(4.6);
+
+    for(unsigned i=0;i<3;i++){
+        unsigned version=i+1;
+        NSMutableArray<NSData *> *frames=sent[i];
+        assert(frames.count==3+(4-version));
+        for(NSUInteger k=0;k<frames.count;k++)assert(Version(frames[k])==3-k%3);
+        TIOTileCommand first=ReadCommand(glasses[i],frames[3-version],TIO_TILE_QUERY),second=ReadCommand(glasses[i],frames.lastObject,TIO_TILE_QUERY);
+        assert(first.request!=second.request&&first.client==second.client);
+        assert(links[i].ready&&links[i].model==version&&[links[i].tiles isEqual:savedTiles]&&links[i].hidden==0x02);
+    }
+    // The grant is the newest one: the late link can save.
+    assert(lateLink.ready&&lateLink.model==2);
+    NSUInteger before=lateFrames.count;
+    [lateLink saveTiles:savedTiles hidden:0x02 done:nil];
+    Spin(0.2);
+    assert(lateFrames.count==before+1&&[lateLink.note isEqual:TIOText(@"tmg4.tiles.saved")]&&TIOTileGlassesV2.generation(lateState)==1);
+
+    // Silence: no version, no tiles, no grant, and a save sends nothing.
+    assert(quietDone==1&&!quiet.busy&&!quiet.ready&&quiet.model==0&&quiet.stockCount==0&&!quiet.tiles&&quiet.hidden==0);
+    assert([quiet.note isEqual:TIOText(@"tmg4.tiles.noAnswer")]);
+    assert(quietFrames.count==6);
+    [quiet saveTiles:@[@0,@1,@2,@3,@4,@5] hidden:0 done:nil];
+    assert(quietFrames.count==6);
+    for(NSData *frame in quietFrames){uint8_t raw[32];Unpack(frame,raw);assert(raw[5]==TIO_TILE_QUERY);}
+    assert(TIOTileGlassesV3.generation(quietState)==1);
+    assert(cancelDone==1&&cancelFrames.count==4&&!cancelled.ready&&[cancelled.note isEqual:TIOText(@"tmg4.tiles.canceled")]);
+    assert(setDone==1&&setFrames.count==4&&!set.busy&&!set.ready&&[set.note isEqual:TIOText(@"tmg4.tiles.uncertain")]);
+    for(unsigned i=0;i<3;i++)glasses[i]->destroy(state[i]);
+    TIOTileGlassesV2.destroy(lateState);TIOTileGlassesV3.destroy(quietState);
+}
+
 int main(void){
     @autoreleasepool{
         LegacyV1();
@@ -424,7 +521,8 @@ int main(void){
         PeerResetAndNumberGuard();
         ProbeStopsOnGateOrPeerChange();
         DisplayOnlyRead();
-        NSLog(@"PASS tile phone: reply results; client/op correlation; rank/hide/generation ACKs; unchanged and changed shifted-hide saves; peer reset, cancel, per-send gate/peer and number guard; display-only read, busy skip and stale reply; legacy and versioned probes");
+        LostQuestions();
+        NSLog(@"PASS tile phone: reply results; client/op correlation; rank/hide/generation ACKs; unchanged and changed shifted-hide saves; peer reset, cancel, per-send gate/peer and number guard; display-only read, busy skip and stale reply; lost questions asked once more one at a time, silence leaves no version and no save, a lost SET is not repeated; legacy and versioned probes");
     }
     return 0;
 }
