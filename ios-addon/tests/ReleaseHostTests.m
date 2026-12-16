@@ -39,6 +39,8 @@ int main(int argc,char **argv){@autoreleasepool{
     NSDictionary *off=@{@"fixture_ota_firmware_auto_update":@NO};Host=TFHFullInfo();Image=FakeImage(TFH_UUID);Prefs=off;TIOOTARecordTransportHookReady();
     CHECK(TIOOTAFullHost()&&TIOOTAFlashProtected()&&TFH_HOST_MATCHES(Host)&&[TIOOTAReleaseHostName(Host) isEqual:@"" TFH_D "-full"]);
     CHECK([TIOOTAReleaseHosts() containsObject:@"" TFH_D "-full"]==allowed);
+    // This test asks only about the host. Stock 1.0.7.22 also needs the answer that installer copy A is in use (TMG4WizardTests.m tries the real gate without it), so it is given here.
+    TIOOTAFlashSetInstallerCheck(^NSString *(NSString *device){(void)device;return nil;});
     for(NSString *language in @[@"en",@"zh"])for(NSUInteger i=0;i<TIOOTAPackageCount();i++){
         TIOSetUILanguageOverride(language);NSError *e=nil;CHECK(TIOOTASelectPackage(i,&e));NSDictionary *package=TIOOTASelectedPackage();
         [fm removeItemAtPath:folder error:nil];CHECK([fm copyItemAtPath:@(argv[3+i]) toPath:folder error:nil]);
