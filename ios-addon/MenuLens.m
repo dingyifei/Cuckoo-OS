@@ -3,7 +3,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 const CGFloat TIOMenuLensIconGrid=48,TIOMenuLensIconStroke=2.6;
-/* docs/design-system icons-proposed/paths.json: the 13 icons as one path each, index = tile id. */
+/* One path each, index = tile id. 0 to 12: docs/design-system icons-proposed/paths.json. */
 static NSString *const Icons[TIOMenuLensIconCount][2]={
  {@"recorder",@"M24 6h0a6 6 0 0 1 6 6v10a6 6 0 0 1 -6 6h-0a6 6 0 0 1 -6 -6v-10a6 6 0 0 1 6 -6zM11 22a13 13 0 0 0 26 0M24 35v6M17 41h14"},
  {@"live-captions",@"M12 9h24a6 6 0 0 1 6 6v12a6 6 0 0 1-6 6H22l-8 7v-7h-2a6 6 0 0 1-6-6V15a6 6 0 0 1 6-6zM14 18h20M14 25h12"},
@@ -17,7 +17,10 @@ static NSString *const Icons[TIOMenuLensIconCount][2]={
  {@"music",@"M10 35a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M28 31a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M20 35V11l18-4v24"},
  {@"pomodoro",@"M10 28a14 14 0 1 0 28 0a14 14 0 1 0 -28 0M24 14c-2-4-6-6-10-5 1 4 5 6 10 5zM24 14c2-4 6-6 10-5-1 4-5 6-10 5zM24 14V8M24 28v-6M24 28l4 3"},
  {@"my-apps",@"M11.5 8h6a3.5 3.5 0 0 1 3.5 3.5v6a3.5 3.5 0 0 1 -3.5 3.5h-6a3.5 3.5 0 0 1 -3.5 -3.5v-6a3.5 3.5 0 0 1 3.5 -3.5zM30.5 8h6a3.5 3.5 0 0 1 3.5 3.5v6a3.5 3.5 0 0 1 -3.5 3.5h-6a3.5 3.5 0 0 1 -3.5 -3.5v-6a3.5 3.5 0 0 1 3.5 -3.5zM11.5 27h6a3.5 3.5 0 0 1 3.5 3.5v6a3.5 3.5 0 0 1 -3.5 3.5h-6a3.5 3.5 0 0 1 -3.5 -3.5v-6a3.5 3.5 0 0 1 3.5 -3.5zM30.5 27h6a3.5 3.5 0 0 1 3.5 3.5v6a3.5 3.5 0 0 1 -3.5 3.5h-6a3.5 3.5 0 0 1 -3.5 -3.5v-6a3.5 3.5 0 0 1 3.5 -3.5z"},
- {@"camera",@"M11 14h6l3-5h8l3 5h6a5 5 0 0 1 5 5v17a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5V19a5 5 0 0 1 5-5zM17 27a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"}
+ {@"camera",@"M11 14h6l3-5h8l3 5h6a5 5 0 0 1 5 5v17a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5V19a5 5 0 0 1 5-5zM17 27a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"},
+ {@"stock-navigation",@"M24 43C16 33 11 26 11 19a13 13 0 0 1 26 0c0 7-5 14-13 24zM19 19a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"},
+ {@"translation",@"M7 24a17 17 0 1 0 34 0a17 17 0 1 0 -34 0M7 24h34M24 7c-10 10-10 24 0 34M24 7c10 10 10 24 0 34"},
+ {@"unknown",@"M13 8h22a5 5 0 0 1 5 5v22a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5V13a5 5 0 0 1 5-5z"}
 };
 
 typedef struct {const char *s;const char *end;BOOL bad;} Cursor;
@@ -120,13 +123,15 @@ NSUInteger TIOMenuLensSlots(TIOMenuLensLayout layout,const uint8_t *visible,NSUI
  static const CGFloat cols[3]={92,270,448},ys2[2]={76,133},ys3[3]={70,112,154};
  CGFloat size=rows==2?30:26;NSUInteger focusSlot=NSNotFound;
  for(NSUInteger i=page*perPage;i<count&&i<(page+1)*perPage;i++){
-  NSUInteger j=i-page*perPage,col=j%3,row=j/3;BOOL on=i==focus;
+  NSUInteger j=i-page*perPage,col=j%3,row=j/3;BOOL on=i==focus&&visible[i]!=TIOMenuLensUnknown;
   if(on)focusSlot=n;
   out[n++]=(TIOMenuLensSlot){visible[i],cols[col],rows==2?ys2[row]:ys3[row],on?size+2:size,on?TIOMenuLensInkFull:TIOMenuLensInkMid};
  }
  if(focusSlot!=NSNotFound&&focusSlot!=n-1){TIOMenuLensSlot t=out[focusSlot];out[focusSlot]=out[n-1];out[n-1]=t;}
  return n;
 }
+TIOMenuLensSlot TIOMenuLensSingleSlot(uint8_t tile){return (TIOMenuLensSlot){tile,270,90,68,tile==TIOMenuLensUnknown?TIOMenuLensInkMid:TIOMenuLensInkFull};}
+CGFloat TIOMenuLensSingleNameBaseline(void){return 141;}
 CGFloat TIOMenuLensNameBaseline(TIOMenuLensLayout layout){return layout==TIOMenuLensCarousel?202:204;}
 CGFloat TIOMenuLensStatusBaseline(void){return 159;}
 CGFloat TIOMenuLensClockBaseline(void){return 38;}
