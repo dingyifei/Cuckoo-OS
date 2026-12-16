@@ -13,13 +13,15 @@ C39 carries two firmware packages. You pick one in the wizard: TMG26, or stock S
 | TMG26 (selected at every launch) | `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip` | `572ed6d33360b0113e39a9ff7198d8c737199e346735697d37613ecdbba55fff` |
 | Stock 1.0.6.11 | `Strix-OS-1.0.6.11-members-canonical.zip` | in [RELEASE.md](RELEASE.md#earlier-release-c37--tmg24) |
 
+The name of TMG26's ZIP keeps `CANDIDATE-NOT-APPROVED` even once the release is approved. The SHA-256 and the release line below decide, not the name.
+
 **[PENDING P1: released on (date), with the tags `app/c39` and `fw/tmg26`. Until this is filled in, the pair is a candidate: do not flash it.]**
 
 **Install C39 first, then flash TMG26.** C38 and older refuse TMG26's status.
 
 The glasses must report Strix OS 1.0.5.12 or 1.0.6.11. Both packages install Strix OS 1.0.6.11. Flash only these two ZIPs. Each SHA-256 must match the [release record](RELEASE.md#current-release-c39--tmg26) and the `c39` entry in `releases.json` at the tag `app/c39`. C39 carries both, so there is nothing to fetch from anywhere else. C39 cannot flash TMG25 or older ([Going back](#going-back)).
 
-The hashes, the known limits and the device status are in [RELEASE.md](RELEASE.md). Locked glasses can be flashed; the update runs while they are locked. The steps for an older release are in this file at that release's `app/cN` tag.
+The hashes, the known limits and the device status are in [RELEASE.md](RELEASE.md). Locked glasses can be flashed; the update runs while they are locked. At a release's `app/cN` tag, this file still describes the release before it. The steps for C38 + TMG25 are in this file's git history, in the commits just before C39's guide. Those for C37 + TMG24 are in this file at the tag `app/c38`.
 
 ## Before you start
 
@@ -30,7 +32,7 @@ The hashes, the known limits and the device status are in [RELEASE.md](RELEASE.m
 
 ## Three rules
 
-They hold for every flash. "Tell us" means the developer.
+They hold for every flash. "Tell us" means the developer. "The log" is the wire log (Cuckoo › Settings › Developer › Wire log › **Export logs**). It can hold device identifiers and message contents: share it only privately with the developer, never in a public issue.
 
 ### Rule 1: restarting the glasses with the knob
 
@@ -71,7 +73,7 @@ The steps are the same for both packages. The first attempt is also the dry run.
 The steps name C39's screens. Glasses opens from the status card at the top of Cuckoo, and Developer is the last row of Settings, behind the gear.
 
 1. Install C39 over the existing app. It must be packaged with `--wire-log`, or the Wire log row in step 2 is missing.
-2. Open Cuckoo › Settings › Developer › Wire log. Switch on **Record channel traffic** and tap **Record** in the sheet that asks. Then switch on **Start recording at launch** and tap **Record at launch**. Keep a wire log of every flash; if the gate refuses, this log is what you send.
+2. Open Cuckoo › Settings › Developer › Wire log. Switch on **Record channel traffic** and tap **Record** in the sheet that asks. Then switch on **Start recording at launch** and tap **Record at launch**. Keep a wire log of every flash; if the gate refuses, this log is what you send. It can hold device identifiers and message contents: share it only privately with the developer, never in a public issue.
 3. In RayNeo › Glasses › Software version, switch Auto Update on, then off. This saves the setting the gate reads.
 4. Open Cuckoo › Glasses › Glasses firmware. Charge the glasses above 50%. Then take them off the clip or out of the case, unfold them, and keep them near the phone and connected.
 5. **Check** step: under **Firmware to install**, pick the package. TMG26 is selected each time the app starts; pick **Stock 1.0.6.11** only to go back to stock.
@@ -105,7 +107,7 @@ A refusal shows either as a message in the wizard, or as RayNeo's install failin
 1. Do not change any setting to get past the refusal. Never relax a version, hash or authorization check.
 2. If the Install row reads "Stopped: …", write that line down. Otherwise note what the Install row reads.
 3. Open Cuckoo › Settings › Developer › Wire log and tap **Export logs**.
-4. Hand the screenshots, the failure line and the exported log to the developer. Wait for a corrected build.
+4. Hand the screenshots, the failure line and the exported log to the developer. The log can hold device identifiers and message contents: share it only privately, never in a public issue. Wait for a corrected build.
 
 ## Folder already in use (文件夹已被占用)
 
@@ -116,7 +118,7 @@ This cannot flash the wrong package. Authorization needs all 17 pinned files, `O
 1. Keep the download window open and tap Download again in RayNeo › Glasses › Software version. RayNeo has downloaded the Cuckoo OS package over its own stock files before.
 2. If the check still fails, stop.
 3. Do not delete the app. Do not move or edit RayNeo's files by hand. Do not relax any check.
-4. Export the wire log (Cuckoo › Settings › Developer › Wire log › **Export logs**) and hand it to the developer.
+4. Export the wire log (Cuckoo › Settings › Developer › Wire log › **Export logs**) and hand it to the developer. It can hold device identifiers and message contents: share it only privately with the developer, never in a public issue.
 
 ## After the flash
 
@@ -164,7 +166,7 @@ Recovery backup on the Glasses runtime page checks names, sizes and first bytes 
 
 The glasses roll back on their own only before the new firmware confirms: if they restart before that, or if Bluetooth advertising has not started within about 10 s of the firmware's update service starting. A firmware that hangs before that service starts is not restarted by this limit; if the glasses do not reconnect, follow [rule 2](#rule-2-after-every-flash): look into them first. They roll back to the last update that confirmed, and only if one exists; with none they stay in the installer. Neither case has been seen on a device. See [When an update goes wrong](../docs/recovery.md). Otherwise the flashed firmware stays until you flash something else.
 
-If only C39's phone side misbehaves, leave TMG26 on the glasses, export the wire log and wait for a corrected C39. It installs over the app; no flash is needed. Do not go back to C38 as a stopgap: it refuses TMG26's status.
+If only C39's phone side misbehaves, leave TMG26 on the glasses, export the wire log, share it only privately with the developer, and wait for a corrected C39. It installs over the app; no flash is needed. Do not go back to C38 as a stopgap: it refuses TMG26's status.
 
 If the board, the card, Do Not Disturb or music from any app misbehaves, first turn them off with the boot guard: restart the glasses with the knob by [rule 1](#rule-1-restarting-the-glasses-with-the-knob), four times, each within 15 minutes of a start that reached the home screen. All of them are then off, and the glasses behave like TMG22. The details, and how they come back, are in [RELEASE.md](RELEASE.md#way-back-c39--tmg26). If restarts keep coming with each notification, turn notification forwarding off on the phone. If only the charge limit misbehaves, choose 100 % (off) on the Charge limit page.
 
@@ -185,7 +187,7 @@ The lock record stays on the glasses through a flash, stock included. If you wan
 ## Confirmed on a device
 
 - **[PENDING P4: the owner's flash of TMG26 from C39, its date and result.]**
-- The flash steps worked for every firmware release from TMG15 to TMG25. The owner flashed TMG25 from C38 on 2026-12-15. The dated list of the older ones is in this file at the tag `app/c37`.
+- The flash steps worked for every firmware release from TMG15 to TMG25. The owner flashed TMG25 from C38 on 2026-12-15. The dated list of the older ones, up to TMG24, is in this file at the tag `app/c38`.
 - The update also completes with the glasses locked (2026-11-23).
 
 ## Not yet confirmed on a device

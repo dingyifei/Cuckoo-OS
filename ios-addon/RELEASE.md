@@ -41,7 +41,7 @@ C39 is C38 with:
 | | |
 |---|---|
 | Phone build | C39: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
-| Packages | TMG26 ZIP `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip`, 10,333,545 bytes, SHA-256 `572ed6d33360b0113e39a9ff7198d8c737199e346735697d37613ecdbba55fff` (selected at every launch), and stock 1.0.6.11, the same file as in the previous release |
+| Packages | TMG26 ZIP `StrixOS-1.0.6.11-CuckooOS-TMG26-CANDIDATE-NOT-APPROVED.zip` (the pinned name keeps `CANDIDATE-NOT-APPROVED` even once the release is approved; the SHA-256 and the release line at the top decide), 10,333,545 bytes, SHA-256 `572ed6d33360b0113e39a9ff7198d8c737199e346735697d37613ecdbba55fff` (selected at every launch), and stock 1.0.6.11, the same file as in the previous release |
 | TMG26 `nuttx_ap.bin` | 9,467,464 bytes, SHA-256 `fbb70aa4161fc5efefb866e6eb9b8764a600f5d8b6038fd80b3b814dc0254065`; 646,912 bytes more than TMG25's, 632,384 of them the spare Bluetooth file; 132,536 below the 9,600,000-byte limit; module 1,500,220 bytes |
 | TMG26 `nuttx_bth.bin` | SHA-256 `8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd`, unchanged from TMG25 |
 | TMG26 build identity (status `build`) | `c01c049010a05656de13d9fe8dcd32e4c1bab87c290ea7511362f34cef0a3f51` |
@@ -129,7 +129,7 @@ C38 is C37 with:
 | | |
 |---|---|
 | Phone build | C38: RayNeo AI 1.0.21 (1), full host (`--host 1021-full`) |
-| Packages | TMG25 ZIP `StrixOS-1.0.6.11-CuckooOS-TMG25-CANDIDATE-NOT-APPROVED.zip`, 9,878,997 bytes, SHA-256 `aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7` (selected at every launch), and stock 1.0.6.11, the same file as in the C37 section |
+| Packages | TMG25 ZIP `StrixOS-1.0.6.11-CuckooOS-TMG25-CANDIDATE-NOT-APPROVED.zip` (the pinned name keeps `CANDIDATE-NOT-APPROVED` although the release is approved; the SHA-256 decides), 9,878,997 bytes, SHA-256 `aadba8709f8ebb0a9650196a9e195c8e40533ce1b5275b108fca283d9b27cdd7` (selected at every launch), and stock 1.0.6.11, the same file as in the C37 section |
 | TMG25 `nuttx_ap.bin` | 8,820,552 bytes, SHA-256 `dd6b29151a47b81eedfa81297ddb33e2828dbbffeccedd13ee4ecce760674c1e`; 24,384 bytes more than TMG24's, 779,448 below the 9,600,000-byte limit; module 853,308 bytes |
 | TMG25 `nuttx_bth.bin` | SHA-256 `8a101a702e3f6a2eb327747f246c40ea62ace22e86cd5a86e1acc88679466ffd`, unchanged from TMG24 |
 | TMG25 build identity (status `build`) | `137840eff6b668058e7a308a9c958ee67ba917478a5f5167f79cd198e174c890` |
@@ -494,7 +494,7 @@ Install the C34 wire-log IPA (table above, `3850efa8…`) over the app (never de
 
 ### Way back (C34 + TMG22)
 
-- **C31 + TMG20, the previous release** (tags `app/c31` and `fw/tmg20`). Install the C31 wire-log IPA (C31's table, `423a9aea…`) over the app, then flash TMG20 from C31 as in [OTA.md](OTA.md) at the tag `app/c31`. C34 cannot flash TMG20: it carries only TMG22 and stock. C31 should read TMG22 glasses as it reads TMG20, because TMG22 keeps TMG20's status format and capability bits (read from the code, not tested). Not tested: flashing from C31 while the glasses run TMG22, as for the earlier way-back pairs. Cost: the new layout, CarPlay audio and the pixel text are gone.
+- **C31 + TMG20, the previous release** (tags `app/c31` and `fw/tmg20`). Install the C31 wire-log IPA (C31's table, `423a9aea…`) over the app, then flash TMG20 from C31 as in [OTA.md](OTA.md) at the tag `app/c34` (at `app/c31` the file still describes C28 + TMG19). C34 cannot flash TMG20: it carries only TMG22 and stock. C31 should read TMG22 glasses as it reads TMG20, because TMG22 keeps TMG20's status format and capability bits (read from the code, not tested). Not tested: flashing from C31 while the glasses run TMG22, as for the earlier way-back pairs. Cost: the new layout, CarPlay audio and the pixel text are gone.
 - **Stock Strix OS 1.0.6.11, from C34.** Pick it in the wizard. Stock gives no build identity, so C34 then keeps the teleprompter list from the glasses (the hold's limits, above); with stock glasses, install C31 as well. Cost: the Turbo glasses features and the lock are gone until you flash TMG22 again.
 - Never TMG21 or the first TMG22 ZIP: `phone_pins.py` refuses both.
 
@@ -593,7 +593,7 @@ Both charge less than the limit asks, never more than stock. The owner agreed on
 ### Way back (C31 + TMG20)
 
 - The limit alone: choose 100 % (off). A glasses restart also turns it off, but only until C31 sends it again: with a level chosen, that happens on the next connect while the app is open.
-- Phone and firmware: C31 cannot flash TMG19 (it carries only TMG20 and stock 1.0.6.11). Install C28 (tag `app/c28`) over the app, then flash TMG19 from it straight away, as in [OTA.md](OTA.md) at the tag `app/c28`. Until TMG19 is on the glasses, C28 rejects TMG20's status samples: its Battery page reads 4 pages, and the lock, carousel and knob detent see unknown glasses. Not tested: flashing from C28 while the glasses run TMG20 (as for the earlier way-back pairs).
+- Phone and firmware: C31 cannot flash TMG19 (it carries only TMG20 and stock 1.0.6.11). Install C28 (tag `app/c28`) over the app, then flash TMG19 from it straight away, as in [OTA.md](OTA.md) at the tag `app/c31` (at `app/c28` the file still describes C27 + TMG18). Until TMG19 is on the glasses, C28 rejects TMG20's status samples: its Battery page reads 4 pages, and the lock, carousel and knob detent see unknown glasses. Not tested: flashing from C28 while the glasses run TMG20 (as for the earlier way-back pairs).
 - **Stock Strix OS 1.0.6.11, from C31.** Pick it in the wizard.
 
 ## Superseded test build: C33 + TMG21 (restarts the glasses when the teleprompter has documents)

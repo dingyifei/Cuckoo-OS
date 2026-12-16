@@ -50,7 +50,7 @@ These results come from 15 emulator runs: one clean update as a control, and 14 
 
 ## Three rules
 
-They are the same as in [OTA.md](../ios-addon/OTA.md#three-rules) and hold for every flash. "Tell us" means the developer.
+They are the same as in [OTA.md](../ios-addon/OTA.md#three-rules) and hold for every flash. "Tell us" means the developer. "The log" is the wire log (Cuckoo › Settings › Developer › Wire log › **Export logs**). It can hold device identifiers and message contents: share it only privately with the developer, never in a public issue.
 
 ### Rule 1: restarting the glasses with the knob
 
