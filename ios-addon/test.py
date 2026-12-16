@@ -597,7 +597,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     test('flash',['ExperimentalOTAFlashTests.m',*gate,'ExperimentalOTAFeed.m'],[root/'candidate',root/'stock'],['-lz'])
     test('feed',['ExperimentalOTAFeedTests.m',*gate,'ExperimentalOTAFeed.m'],[args.firmware,stock_package],['-lz','-DTIO_OTA_FEED_ARMING_ENABLED=1'])
     # The same feed test in a wire-log build: every update check and our reply reach the recorder by route, field names and sizes.
-    test('feed-wirelog',['ExperimentalOTAFeedTests.m',*gate,'ExperimentalOTAFeed.m','WireLog.m','DownloadOnlySafety.m'],[args.firmware,stock_package],['-lz','-fmodules','-DTIO_OTA_FEED_ARMING_ENABLED=1','-DTIO_WIRE_LOG=1'])
+    test('feed-wirelog',['ExperimentalOTAFeedTests.m',*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','DownloadOnlySafety.m'],[args.firmware,stock_package],['-lz','-fmodules','-DTIO_OTA_FEED_ARMING_ENABLED=1','-DTIO_WIRE_LOG=1'])
     test('feed-restart',['tests/OTAFeedRestartTests.m',*gate,'ExperimentalOTAFeed.m'],[],['-lz'])
     test('wizard',['OTAWizardModelTests.m','OTAWizardModel.m',*gate,'ExperimentalOTAFeed.m'],[],['-lz'])
     def adapted_policy(name,file,substitutions):
