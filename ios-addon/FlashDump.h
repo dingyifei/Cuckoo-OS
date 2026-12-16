@@ -40,7 +40,7 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 @property(nonatomic,readonly) TIOFlashDumpState state;
 @property(nonatomic,readonly) BOOL running,personal;
 @property(nonatomic,readonly) BOOL switchedOff;                       /* after two drops in a row */
-@property(nonatomic,readonly,nullable) NSString *problem;             /* why the last run ended early: a Localization key */
+@property(nonatomic,readonly,nullable) NSString *problem;             /* why the last run ended early: a Localization key. A start that was refused is no run and changes nothing here */
 @property(nonatomic,readonly) unsigned currentRegion;
 /* Bytes of flash kept and to keep of the plan the manifest was started with, without the list of files; the measured rate, 0 until a segment arrived. */
 @property(nonatomic,readonly) uint64_t bytesDone,bytesTotal;
@@ -54,14 +54,19 @@ NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 /* The glasses changed since this copy was started: its parts are of another firmware, or of none that is known, or the first
    part of the backup region was read again and differs. Such a copy never goes on; only deleting it helps. */
 @property(nonatomic,readonly) BOOL outdated;
+/* The glasses this copy is of said that they run other firmware. A fact of the copy, kept in its manifest: it stays while they
+   are away or their answer is old, until noteGlasses hears the copy's own firmware from them, or the copy is deleted. */
+@property(nonatomic,readonly) BOOL otherFirmware;
+- (void)noteGlasses;                                                  /* compares what the glasses say now, if they say anything; sends nothing */
 @property(nonatomic,readonly) BOOL comparing;                         /* the first backup part is being read again, to compare it */
 @property(nonatomic,readonly) unsigned lostPages,unstable;
 @property(nonatomic,readonly,copy) NSArray<NSURL *> *files;           /* what the share sheet gets */
 /* nil when a run may start now, else the reason (a Localization key). */
 - (NSString *_Nullable)refusal;
 - (NSString *_Nullable)refusalWithPersonal:(BOOL)personal;            /* the same for a run that adds the regions with personal data */
+- (NSString *_Nullable)refusalForNewCopy;                             /* the same for a new copy after this one is deleted */
 /* A tap. personal: the owner confirmed the regions with personal data (kept for this dump). Goes on where the last run
-   ended. NO with `problem` set when it may not start. */
+   ended. NO when it may not start: refusalWithPersonal: says why. */
 - (BOOL)startWithPersonal:(BOOL)personal;
 - (void)cancel;                                                       /* a tap, or the app left the front */
 - (void)switchOn;                                                     /* a tap, after switchedOff */

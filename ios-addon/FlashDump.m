@@ -125,6 +125,14 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  for(NSDictionary *r in [self rows].allValues)if([r[@"state"] isEqual:@"ok"]&&![r[@"build"] isEqual:build])return YES;
  return NO;
 }
+- (BOOL)otherFirmware{return [_manifest[@"otherFirmware"] isEqual:@YES];}
+- (void)noteGlasses{
+ if(!_manifest||self.running)return;NSString *peer=self.peer(),*now=[self buildNow];
+ if(!peer.length||!now||![_manifest[@"peer"] isEqual:[self markOf:peer]])return;
+ BOOL other=![_manifest[@"build"] isEqual:now];if(other==self.otherFirmware)return;
+ if(other)_manifest[@"otherFirmware"]=@YES;else [_manifest removeObjectForKey:@"otherFirmware"];
+ [self save];
+}
 - (BOOL)finished{if(!_manifest||self.outdated)return NO;for(TIOFlashDumpPart *p in _plan)if(![self rows][p.key])return NO;return YES;}
 - (BOOL)backupDone{if(!_manifest||self.outdated)return NO;for(TIOFlashDumpPart *p in _plan)if((p.region==TDD_REGION_INVENTORY||p.region==TDD_REGION_OTA)&&![self done:p])return NO;return YES;}
 - (unsigned)lostPages{unsigned n=0;for(NSDictionary *r in [self rows].allValues)n+=[r[@"lost"] unsignedIntValue];return n;}
@@ -154,23 +162,33 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  _again=0;_since=self.clock();return self.send([NSData dataWithBytes:out length:n]);
 }
 - (NSString *)refusal{return [self refusalWithPersonal:NO];}
-- (NSString *)refusalWithPersonal:(BOOL)personal{
+/* What stands against any run now, whatever copy is on this phone. */
+- (NSString *)refusalNow{
  if(self.running)return @"flashDump.problem.running";
- if(self.switchedOff)return @"flashDump.problem.off";
  if(!self.peer().length)return @"flashDump.problem.away";
  if(!self.caps())return @"flashDump.problem.asking";
  if(!(self.caps()&TD_CAP_FLASH_DUMP))return @"flashDump.problem.caps";
  if(self.recording())return @"flashDump.problem.recording";
  if(!self.allowed())return @"flashDump.problem.notNow";
+ return nil;
+}
+- (BOOL)roomFor:(uint64_t)bytes{NSNumber *room=self.room();return !room||room.unsignedLongLongValue>=bytes;}
+- (NSString *)refusalForNewCopy{
+ NSString *no=[self refusalNow]?:[self buildNow]?nil:@"flashDump.problem.asking";if(no)return no;
+ uint64_t need=SpareBytes,old=0;for(TIOFlashDumpPart *p in TIOFlashDumpPlan(NO))need+=p.length;for(TIOFlashDumpPart *p in _plan)if([self done:p])old+=p.length;   /* the old copy goes first */
+ return [self roomFor:need>old?need-old:0]?nil:@"flashDump.problem.space";
+}
+- (NSString *)refusalWithPersonal:(BOOL)personal{
+ if(!self.running&&self.switchedOff)return @"flashDump.problem.off";
+ NSString *no=[self refusalNow];if(no)return no;
  if(_manifest&&![_manifest[@"peer"] isEqual:[self markOf:self.peer()]])return @"flashDump.problem.other";
  if(![self buildNow])return @"flashDump.problem.asking";
  if(_manifest&&(self.outdated||![_manifest[@"build"] isEqual:[self buildNow]]))return @"flashDump.problem.changed";
  uint64_t need=SpareBytes;for(TIOFlashDumpPart *p in TIOFlashDumpPlan(personal||self.personal))if(![self rows][p.key])need+=p.length;
- NSNumber *room=self.room();if(room&&room.unsignedLongLongValue<need)return @"flashDump.problem.space";
- return nil;
+ return [self roomFor:need]?nil:@"flashDump.problem.space";
 }
 - (BOOL)startWithPersonal:(BOOL)personal{
- NSString *no=[self refusalWithPersonal:personal];if(no){if(!self.running){_problem=no;[self tell];}return NO;}
+ [self noteGlasses];if([self refusalWithPersonal:personal]){if(!self.running)[self tell];return NO;}
  _peerNow=self.peer();_build=[self buildNow];
  if(!_manifest){_manifest=[@{@"format":@"tio-flash-dump-1",@"salt":NSUUID.UUID.UUIDString,@"personal":@NO,@"drops":@0,@"runs":@0,@"segments":[NSMutableDictionary new],@"startedAt":@(floor(NSDate.date.timeIntervalSince1970))} mutableCopy];_manifest[@"peer"]=[self markOf:_peerNow];_manifest[@"build"]=_build;_manifest[@"firmware"]=self.firmware()[@"label"]?:@"";}
  if(personal)_manifest[@"personal"]=@YES;

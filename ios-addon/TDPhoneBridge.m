@@ -61,7 +61,7 @@
 - (void)stop{if(!self.sid)return;if(self.task){self.pendingStop=YES;return;}(void)[self send:(TDCommand){TDQ_STOP,self.sid,2,0}];}
 - (BOOL)consume:(NSDictionary *)e{
  if(![e isKindOfClass:NSDictionary.class])return NO;
- NSData *raw=TDPhoneReply(e);if(raw){NSString *peer=e[@"message"][@"deviceId"];TDSample sample;BOOL accepted=td_decode(raw.bytes,raw.length,&sample)&&(sample.kind==TD_SAMPLE?[self.run receive:raw device:peer]:[self.runtime receive:raw device:peer]);if(!accepted)[self.run event:@"reply_rejected" fields:@{}];return YES;}
+ NSData *raw=TDPhoneReply(e);if(raw){NSString *peer=e[@"message"][@"deviceId"];TDSample sample;BOOL accepted=td_decode(raw.bytes,raw.length,&sample)&&(sample.kind==TD_SAMPLE?[self.run receive:raw device:peer]:[self.runtime receive:raw device:peer]);if(!accepted)[self.run event:@"reply_rejected" fields:@{}];else if(sample.kind!=TD_SAMPLE)[NSNotificationCenter.defaultCenter postNotificationName:TDGlassesStatusDidChangeNotification object:nil];return YES;}
  // Passive, validated metadata only. Do not consume business replies or save titles/lyrics/roads.
  if(self.run.active&&[e[@"message"]isKindOfClass:NSDictionary.class]&&[e[@"message"][@"deviceId"]isEqual:self.peer]){
   NSDictionary *music=nil;TNReply nav={0};
@@ -83,6 +83,7 @@
 }
 @end
 static TDDriver *Driver;
+NSString *const TDGlassesStatusDidChangeNotification=@"TDGlassesStatusDidChange";
 uint32_t TDGlassesCaps(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesCaps]:0;}
 NSString *TDGlassesBuild(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesBuild]:nil;}
 uint32_t TDGlassesCapsAfter(double uptime){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesCapsAfter:uptime]:0;}

@@ -41,6 +41,7 @@ static TIOFlashDump *Dump(void){
   NSNotificationCenter *c=NSNotificationCenter.defaultCenter;
   /* These only ever end a run. */
   [c addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;if(TIOProtocolLinkState()==TIOProtocolLinkDown)[weak linkDown];}];
+  [c addObserverForName:TDGlassesStatusDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak noteGlasses];[NSNotificationCenter.defaultCenter postNotificationName:DumpChanged object:nil];}];
   static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:c left:^{[weak cancel];} back:nil];
  });
  return dump;
@@ -58,7 +59,7 @@ static NSString *Region(unsigned r){
 static NSString *Megabytes(uint64_t n){return [NSString stringWithFormat:@"%.1f MB",n/1048576.0];}
 /* This copy cannot go on: the page offers only to delete it and start again. A finished copy of another firmware is whole, so
  * it stays what it is until a part of it turns out not to match. */
-static BOOL Changed(TIOFlashDump *d){return d.started&&!d.running&&(d.outdated||(!d.finished&&[[d refusal] isEqual:@"flashDump.problem.changed"]));}
+static BOOL Changed(TIOFlashDump *d){return d.started&&!d.running&&(d.outdated||(!d.finished&&d.otherFirmware));}
 static NSString *StateWord(TIOFlashDump *d){
  if(Changed(d))return TIOText(@"flashDump.state.outdated");
  if(d.running)return d.comparing||d.state==TIOFlashDumpGreeting||d.state==TIOFlashDumpChecking?TIOText(@"flashDump.state.checking"):TIOText(@"flashDump.state.reading");
@@ -82,7 +83,7 @@ static NSString *StateDetail(TIOFlashDump *d){
 }
 
 @interface TIOFlashDumpPage:UITableViewController @end
-@implementation TIOFlashDumpPage{NSTimer *_look;}
+@implementation TIOFlashDumpPage{NSTimer *_look;NSArray<NSArray<NSString *> *> *_rows;}
 - (void)viewDidLoad{
  [super viewDidLoad];self.title=TIOText(@"hub.row.flashDump");TIOAttachInfo(self,TIOText(@"hub.row.flashDump"),TIOText(@"flashDump.info"));
  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:DumpChanged object:nil];(void)Dump();
@@ -97,47 +98,54 @@ static NSString *StateDetail(TIOFlashDump *d){
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self look];__weak typeof(self) weak=self;[_look invalidate];_look=[NSTimer scheduledTimerWithTimeInterval:3 repeats:YES block:^(NSTimer *t){(void)t;[weak look];}];}
 - (void)viewDidDisappear:(BOOL)animated{[super viewDidDisappear:animated];[_look invalidate];_look=nil;}
 - (void)dealloc{[NSNotificationCenter.defaultCenter removeObserver:self];}
-- (void)refresh{[self.tableView reloadData];}
-- (NSArray<NSString *> *)rows:(NSInteger)section{
- TIOFlashDump *d=Dump();if(Changed(d))return section==0?@[@"status",@"again"]:@[];
- if(section==0)return @[@"status",@"backup",@"run"];
- if(section==1)return d.running||d.personal||!d.backupDone?@[]:@[@"personal"];
- return d.started&&!d.running?@[@"share",@"delete"]:@[];
+/* The rows that fit the copy and the glasses now. The glasses' answers change this at any moment, so the table is never asked
+ * about it directly: it draws, answers taps and writes its footers from _rows, taken when it reloads. */
+- (NSArray<NSArray<NSString *> *> *)rowsNow{
+ TIOFlashDump *d=Dump();if(Changed(d))return @[@[@"status",@"again"],@[],@[]];
+ return @[@[@"status",@"backup",d.running?@"stop":d.switchedOff?@"switchOn":@"run"],d.running||d.personal||!d.backupDone?@[]:@[@"personal"],d.started&&!d.running?@[@"share",@"delete"]:@[]];
 }
+- (void)refresh{[Dump() noteGlasses];_rows=[self rowsNow];[self.tableView reloadData];}
+- (NSArray<NSString *> *)rows:(NSInteger)section{if(!_rows){[Dump() noteGlasses];_rows=[self rowsNow];}return _rows[(NSUInteger)section];}
+- (BOOL)applies:(NSString *)row{[Dump() noteGlasses];for(NSArray *s in [self rowsNow])if([s containsObject:row])return YES;return NO;}
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)v{return 3;}
 - (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s{return (NSInteger)[self rows:s].count;}
 - (NSString *)tableView:(UITableView *)v titleForFooterInSection:(NSInteger)s{return s==0?TIOText(@"flashDump.footer"):s==1&&[self rows:1].count?TIOText(@"flashDump.personal.footer"):s==2&&[self rows:2].count?TIOText(@"flashDump.share.footer"):nil;}
 - (UITableViewCell *)tableView:(UITableView *)v cellForRowAtIndexPath:(NSIndexPath *)p{
- NSString *k=[self rows:p.section][(NSUInteger)p.row];TIOFlashDump *d=Dump();UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:k];c.accessibilityIdentifier=[@"flash-dump-" stringByAppendingString:k];
+ NSString *k=[self rows:p.section][(NSUInteger)p.row];TIOFlashDump *d=Dump();UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:k];c.accessibilityIdentifier=[@"flash-dump-" stringByAppendingString:[k isEqual:@"stop"]||[k isEqual:@"switchOn"]?@"run":k];   /* one place in the table, three actions */
  if([k isEqual:@"status"]||[k isEqual:@"backup"]){
   BOOL status=[k isEqual:@"status"];TIOKitValueRow(c,TIOText(status?@"flashDump.status":@"flashDump.backup"),status?StateWord(d):TIOText(d.backupDone?@"flashDump.backup.read":@"flashDump.backup.notRead"));
   TIOKitRowSetDetail(c,status?StateDetail(d):d.backupDone?TIOText(@"flashDump.backup.check"):nil);c.accessoryType=UITableViewCellAccessoryNone;c.selectionStyle=UITableViewCellSelectionStyleNone;return c;
  }
- if([k isEqual:@"again"]){TIOKitDestructiveRow(c,TIOText(@"flashDump.again"));return c;}
+ if([k isEqual:@"again"]){NSString *no=[d refusalForNewCopy];if(no)TIOKitUnavailableRow(c,TIOText(@"flashDump.again"),TIOText(no));else TIOKitDestructiveRow(c,TIOText(@"flashDump.again"));return c;}
  if([k isEqual:@"delete"]){TIOKitDestructiveRow(c,TIOText(@"flashDump.delete"));return c;}
  if([k isEqual:@"share"]){TIOKitActionRow(c,TIOText(@"flashDump.share"));return c;}
- if([k isEqual:@"run"]&&d.running){TIOKitActionRow(c,TIOText(@"flashDump.stop"));return c;}
- if([k isEqual:@"run"]&&d.switchedOff){TIOKitActionRow(c,TIOText(@"flashDump.switchOn"));return c;}
+ if([k isEqual:@"stop"]){TIOKitActionRow(c,TIOText(@"flashDump.stop"));return c;}
+ if([k isEqual:@"switchOn"]){TIOKitActionRow(c,TIOText(@"flashDump.switchOn"));return c;}
  NSString *title=TIOText([k isEqual:@"personal"]?@"flashDump.personal":d.started&&!d.finished?@"flashDump.resume":@"flashDump.start"),*no=[k isEqual:@"run"]&&d.finished&&!d.unstable?@"flashDump.state.finished":[d refusalWithPersonal:[k isEqual:@"personal"]];
  if(no)TIOKitUnavailableRow(c,title,TIOText(no));else TIOKitActionRow(c,title);
  return c;
 }
 - (void)tableView:(UITableView *)v didSelectRowAtIndexPath:(NSIndexPath *)p{
  [v deselectRowAtIndexPath:p animated:YES];NSString *k=[self rows:p.section][(NSUInteger)p.row];TIOFlashDump *d=Dump();
+ if(![self applies:k]){[self refresh];return;}   /* drawn before the last answer */
+ __weak TIOFlashDumpPage *weak=self;
  if([k isEqual:@"share"]){
   UIActivityViewController *s=[[UIActivityViewController alloc]initWithActivityItems:d.files applicationActivities:nil];UITableViewCell *c=[v cellForRowAtIndexPath:p];
   s.popoverPresentationController.sourceView=c?:self.view;s.popoverPresentationController.sourceRect=c?c.bounds:CGRectMake(CGRectGetMidX(self.view.bounds),CGRectGetMidY(self.view.bounds),1,1);[self presentViewController:s animated:YES completion:nil];return;
  }
  if([k isEqual:@"delete"]){TIOConfirm(self,TIOText(@"flashDump.delete.title"),TIOText(@"flashDump.delete.message"),TIOText(@"flashDump.delete"),YES,^{(void)[Dump() deleteDump];});return;}
- if([k isEqual:@"again"]){TIOConfirm(self,TIOText(@"flashDump.again.title"),[NSString stringWithFormat:@"%@\n\n%@",TIOText(@"flashDump.delete.message"),TIOText(@"flashDump.confirm.messageFirst")],TIOText(@"flashDump.again"),YES,^{if([Dump() deleteDump])(void)[Dump() startWithPersonal:NO];});return;}
- if([k isEqual:@"run"]&&d.running){[d cancel];return;}
- if([k isEqual:@"run"]&&d.switchedOff){TIOConfirm(self,TIOText(@"flashDump.switchOn.title"),TIOText(@"flashDump.switchOn.message"),TIOText(@"flashDump.switchOn"),NO,^{[Dump() switchOn];});return;}
+ if([k isEqual:@"again"]&&[d refusalForNewCopy]){[self refresh];return;}
+ if([k isEqual:@"again"]){TIOConfirm(self,TIOText(@"flashDump.again.title"),[NSString stringWithFormat:@"%@\n\n%@",TIOText(@"flashDump.delete.message"),TIOText(@"flashDump.confirm.messageFirst")],TIOText(@"flashDump.again"),YES,^{
+  /* Only while a new copy can follow, and only as long as this one is still of no use. */
+  [Dump() noteGlasses];if(!Changed(Dump())||[Dump() refusalForNewCopy]){[weak refresh];return;}
+  if([Dump() deleteDump])(void)[Dump() startWithPersonal:NO];});return;}
+ if([k isEqual:@"stop"]){[d cancel];return;}
+ if([k isEqual:@"switchOn"]){TIOConfirm(self,TIOText(@"flashDump.switchOn.title"),TIOText(@"flashDump.switchOn.message"),TIOText(@"flashDump.switchOn"),NO,^{[Dump() switchOn];});return;}
  BOOL personal=[k isEqual:@"personal"];
  if((!personal&&!([k isEqual:@"run"]))||(!personal&&d.finished&&!d.unstable))return;
  if([d refusalWithPersonal:personal]){[self refresh];return;}
  if(!personal){TIOConfirm(self,TIOText(@"flashDump.confirm.title"),WithMeasured(TIOText(d.personal?@"flashDump.confirm.messagePersonal":d.measuredSeconds?@"flashDump.confirm.message":@"flashDump.confirm.messageFirst")),TIOText(d.started?@"flashDump.resume":@"flashDump.start"),NO,^{(void)[Dump() startWithPersonal:NO];});return;}
  /* Two confirmations, for what these regions hold. */
- __weak TIOFlashDumpPage *weak=self;
  TIOConfirm(self,TIOText(@"flashDump.personal.title"),WithMeasured(TIOText(@"flashDump.personal.message")),TIOText(@"flashDump.personal.next"),NO,^{
   TIOConfirm(weak,TIOText(@"flashDump.personal.title2"),TIOText(@"flashDump.personal.message2"),TIOText(@"flashDump.personal.action"),YES,^{(void)[Dump() startWithPersonal:YES];});});
 }

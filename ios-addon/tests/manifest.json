@@ -246,6 +246,10 @@
       "status": "run",
       "group": "glasses-lock"
     },
+    "tests/FlashDumpPageTests.m": {
+      "status": "run",
+      "group": "flash-dump-page"
+    },
     "tests/FlashDumpTests.m": {
       "status": "run",
       "group": "flash-dump"
