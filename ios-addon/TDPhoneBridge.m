@@ -136,6 +136,7 @@ TDAsked TDGlassesAsk(void){
  Follow();return [Driver.runtime ask]?TDAskedOut:TDAskedNotNow;
 }
 BOOL TDGlassesAsking(void){return Driver.runtime.pending;}
+BOOL TDGlassesInstallStarted(void){return [TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]>=2;}
 NSString *TDAskedText(TDAsked asked){
  switch(asked){
   case TDAskedInstallConfirmed:return TIOText(@"runtime.ask.installConfirmed");case TDAskedInstallStarted:return TIOText(@"runtime.ask.installStarted");

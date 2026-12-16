@@ -195,12 +195,15 @@ int main(int argc,char **argv){@autoreleasepool{
  Tap(0,0);CHECK(Calls.count==1);   // one question at a time
  FileDone();Answer(TD_STATE_OWN_BTC);Refresh();CHECK(Calls.count==1&&TDDiagnosticsPauseForOTA()&&[Intro() isEqual:TIOText(@"runtime.recorder.intro")]);
  CHECK([Cell(0,1).detailTextLabel.text hasPrefix:@"TMG6"]&&[Page tableView:Page.tableView numberOfRowsInSection:0]==8&&[Cell(0,7).accessibilityIdentifier isEqual:@"runtime-spare-bluetooth"]);
+ // Once an install has started, the code of the last answer is no longer shown: it is of the firmware before it.
+ for(Stage=0;Stage<=3;Stage++)CHECK([Cell(0,1).detailTextLabel.text hasPrefix:@"TMG6"]==(Stage<2)&&[Cell(0,1).detailTextLabel.text isEqual:TIOText(@"未测")]==(Stage>=2));Stage=0;
  // 4. The commands of the parts that are gone do not go out either, and none of them leaves the wizard closed.
  CHECK(![runtime beginCalibration]);[runtime finishCalibration];[runtime cancelCalibration];CHECK(![run start]);[run stop:@"user_stop"];CHECK(!TDGlassesCapsRefresh());Spin(0.1);
  CHECK(Calls.count==1&&TDDiagnosticsPauseForOTA());
  // 5. Glasses with the original firmware: the file arrives, no answer within 3 s. The page says what to do before the wizard.
  Tap(0,0);CHECK(Calls.count==2&&Last().op==TDQ_STATUS&&[Intro() isEqual:TIOText(@"runtime.recorder.intro")]);
  FileDone();Spin(4.2);CHECK(Calls.count==2&&runtime.unanswered&&runtime.ending==TDStatusSilent&&[Intro() isEqual:TIOText(@"ota.look.silent")]);
+ CHECK([Cell(0,1).detailTextLabel.text isEqual:TIOText(@"未测")]);   // the code from before doesn't stand beside "No answer"
  CHECK(TDDiagnosticsPauseForOTA());   // the file is through, so nothing holds the wizard back
  // 6. The page goes and comes back: nothing is asked, the advice is still there.
  [Page viewWillDisappear:NO];Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];[Page viewWillAppear:NO];Spin(1.2);

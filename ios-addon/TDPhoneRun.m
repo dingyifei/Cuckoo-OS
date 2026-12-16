@@ -174,7 +174,8 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 - (NSString *)peer{return _peer;}
 - (BOOL)fileOverdue{[self poll];return _fileBusy&&_clock()-_sentAt>=TDStatusFileSeconds;}
 /* Last, when the session's own state is settled: the one told may close the gate, and features react to that. */
-- (void)end:(TDStatusEnding)ending build:(NSString *)build{_ending=ending;if(_ended)_ended(ending,build,_tapped);}
+/* No answer: what runs now may be other firmware, so the name and code of the last answer go. */
+- (void)end:(TDStatusEnding)ending build:(NSString *)build{_ending=ending;if(ending==TDStatusSilent)_identity=@{};if(_ended)_ended(ending,build,_tapped);}
 - (void)invalidate{
  /* Every link change and every time the app leaves the screen: only a measurement under way was canceled by it. Else the last
   * answer, if there is one, is just no longer current. */

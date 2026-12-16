@@ -188,6 +188,11 @@ static void Endings(void){@autoreleasepool{
  uint8_t wire[TD_WIRE_BYTES];assert(td_encode(&blocked,wire,sizeof wire)&&[r receive:[NSData dataWithBytes:wire length:sizeof wire] device:peer]&&last(r,TDStatusAnswered,hex,YES)&&[r.status[@"state"] isEqual:@"blocked"]);
  // Silent: the file arrived and 3 s went by. A second word about the file does not give more time, and a late answer counts for nothing.
  r=fresh();assert([r ask]);now=110;[r fileDelivered];now=112;[r fileDelivered];now=113;[r poll];assert(last(r,TDStatusSilent,@"",YES)&&![r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&ends.count==1);
+ // It also takes the firmware's name and code away; a question that failed on our side leaves them, and the next answer brings them back.
+ r=fresh();assert([r ask]&&[r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&[r.status[@"identity"][@"build"] isEqual:hex]);
+ assert([r ask]);[r transportFailed];assert(r.ending==TDStatusNotDelivered&&[r.status[@"identity"][@"build"] isEqual:hex]);
+ assert([r ask]);[r fileDelivered];now+=3;[r poll];assert(r.ending==TDStatusSilent&&![r.status[@"identity"] count]);
+ assert([r ask]&&[r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&[r.status[@"identity"][@"build"] isEqual:hex]);
  // Stuck: no word of the file for 15 s, or RayNeo did not accept it. Not delivered: the file failed.
  r=fresh();assert([r ask]);now=114.9;[r poll];assert(r.pending&&!r.idleForOTA&&!ends.count);now=115;[r poll];assert(last(r,TDStatusStuck,@"",YES));
  r=fresh();assert([r ask]);[r fileNotAccepted];assert(last(r,TDStatusStuck,@"",YES));
