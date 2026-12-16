@@ -529,6 +529,10 @@
       "status": "run",
       "group": "features-off-hook"
     },
+    "tests/FeaturesOffInstallerTests.m": {
+      "status": "run",
+      "group": "features-off-installer"
+    },
     "tests/FeaturesOffRuntimeTests.m": {
       "status": "run",
       "group": "features-off-runtime"
